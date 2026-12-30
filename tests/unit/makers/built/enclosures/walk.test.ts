@@ -1,14 +1,14 @@
-import { enclosureFields } from '../../../../src/makers/built/enclosures/field';
+import { enclosureFields } from '../../../../../src/makers/built/enclosures/field';
 import { expect, it } from 'vitest';
-import { failed, succeeded } from '../../../../src/core/result';
-import { byName } from '../../../../src/core/random/chain';
-import type { Answer, Faces, Take } from '../../../../src/universe/address/faces';
-import { placeKey } from '../../../../src/universe/address/place-key';
-import { YEAR_STEPS, steps } from '../../../../src/universe/time/clock';
-import { habitatBases, variant } from '../../../../src/makers/built/anywhere/bases';
-import { habitatAt, type HabitatPlan } from '../../../../src/makers/built/anywhere/habitat';
-import type { WorksWithEnclosureSites } from '../../../../src/makers/built/enclosures/gives';
-import plug from '../../../../src/makers/built/enclosures/plug';
+import { failed, succeeded } from '../../../../../src/core/result';
+import { byName } from '../../../../../src/core/random/chain';
+import type { Answer, Faces, Take } from '../../../../../src/universe/address/faces';
+import { placeKey } from '../../../../../src/universe/address/place-key';
+import { YEAR_STEPS, steps } from '../../../../../src/universe/time/clock';
+import { habitatBases, variant } from '../../../../../src/makers/built/anywhere/bases';
+import { habitatAt, type HabitatPlan } from '../../../../../src/makers/built/anywhere/habitat';
+import type { WorksWithEnclosureSites } from '../../../../../src/makers/built/enclosures/gives';
+import plug from '../../../../../src/makers/built/enclosures/plug';
 
 const host = { galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17] as const, body: 'A1' };
 const left = 100n * YEAR_STEPS;
@@ -180,7 +180,7 @@ it('keeps shell failure separate from a power cut and exposes the pressure of th
     const records = [
       { field: '@enclosures.seal', op: 'set', since: String(breachAt), value: 0 },
       { field: '@enclosures.power', op: 'set', since: String(cutAt), value: 0 },
-    ] as import('../../../../src/names/change/record').ChangeRecord[];
+    ] as import('../../../../../src/names/change/record').ChangeRecord[];
     return succeeded({ records, version: 2, value: () => undefined, tile: () => undefined });
   } };
   const take: Take = async name => name === 'changes' ? succeeded(changes as Faces[typeof name]) : launch(name);

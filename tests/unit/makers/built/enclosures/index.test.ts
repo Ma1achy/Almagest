@@ -1,18 +1,18 @@
 import { expect, it } from 'vitest';
-import { spinRadS } from '../../../../src/core/physics/dynamics/shell';
-import { failed, succeeded } from '../../../../src/core/result';
-import type { EnclosureShape, EnclosureSite, LandscapeService, WorksWithEnclosureSites } from '../../../../src/makers/built/enclosures/gives';
-import plug from '../../../../src/makers/built/enclosures/plug';
-import { POWER_CHANGE } from '../../../../src/makers/built/enclosures/power';
-import drumDesign from '../../../../src/makers/built/made/records/base/drum-city.json';
-import type { EvaluatedStationWork } from '../../../../src/makers/built/space-works/levels';
-import type { Changes } from '../../../../src/names/change/gives';
-import type { ChangeRecord } from '../../../../src/names/change/record';
-import type { FieldSite } from '../../../../src/search/field/site';
-import type { VerbAsk, Visit } from '../../../../src/session/plug/contract';
-import type { Answer, Face, Faces, Spot, Take } from '../../../../src/universe/address/faces';
-import { placeKey } from '../../../../src/universe/address/place-key';
-import { steps } from '../../../../src/universe/time/clock';
+import { spinRadS } from '../../../../../src/core/physics/dynamics/shell';
+import { failed, succeeded } from '../../../../../src/core/result';
+import type { EnclosureShape, EnclosureSite, LandscapeService, WorksWithEnclosureSites } from '../../../../../src/makers/built/enclosures/gives';
+import plug from '../../../../../src/makers/built/enclosures/plug';
+import { POWER_CHANGE } from '../../../../../src/makers/built/enclosures/power';
+import drumDesign from '../../../../../src/makers/built/made/records/base/drum-city.json';
+import type { EvaluatedStationWork } from '../../../../../src/makers/built/space-works/levels';
+import type { Changes } from '../../../../../src/names/change/gives';
+import type { ChangeRecord } from '../../../../../src/names/change/record';
+import type { FieldSite } from '../../../../../src/search/field/site';
+import type { VerbAsk, Visit } from '../../../../../src/session/plug/contract';
+import type { Answer, Face, Faces, Spot, Take } from '../../../../../src/universe/address/faces';
+import { placeKey } from '../../../../../src/universe/address/place-key';
+import { steps } from '../../../../../src/universe/time/clock';
 
 const location = { galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17] as const, body: 'A1' };
 const host = placeKey(location);
@@ -173,9 +173,9 @@ it('keeps a saved shutdown date when reading or attempting to cut power from an 
 });
 
 it('samples a drum from the seeded works maker through the registered face', async () => {
-  const { peopleOf, sunlikeSystem } = await import('./space-works/home');
-  const { default: spaceWorks } = await import('../../../../src/makers/built/space-works/plug');
-  const { momentAfterYears } = await import('../../../../src/makers/built/space-works/units');
+  const { peopleOf, sunlikeSystem } = await import('../space-works/home');
+  const { default: spaceWorks } = await import('../../../../../src/makers/built/space-works/plug');
+  const { momentAfterYears } = await import('../../../../../src/makers/built/space-works/units');
   const { system, home } = sunlikeSystem(309);
   const parent = placeKey({ ...location, body: home.id });
   const star = placeKey({ galaxy: location.galaxy, star: location.star });
@@ -186,7 +186,7 @@ it('samples a drum from the seeded works maker through the registered face', asy
   const makers = takeFrom({
     births: { async of(asked) {
       expect(asked).toEqual({ address: star, moment });
-      return succeeded({ address: star, moment, system } as import('../../../../src/universe/births/types').SystemAtMoment);
+      return succeeded({ address: star, moment, system } as import('../../../../../src/universe/births/types').SystemAtMoment);
     } },
     peoples: { async of(asked) {
       return asked.address === parent ? succeeded({ people, sites: () => succeeded([]) })

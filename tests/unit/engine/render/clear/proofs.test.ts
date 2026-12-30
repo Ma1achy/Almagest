@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
-import { nativeAble, runNativeClear } from './native-clear';
+import { nativeAble, runNativeClear } from './native';
 import { CLEAR_PROOF_NAMES, buildClearProof } from './proofs';
 
 const channels = (() => {

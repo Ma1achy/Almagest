@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest';
-import { unit } from '../../../../src/core/math/vec';
-import { failed, succeeded } from '../../../../src/core/result';
-import type { Answer, Faces, Take } from '../../../../src/universe/address/faces';
-import { placeKey } from '../../../../src/universe/address/place-key';
-import { YEAR_STEPS } from '../../../../src/universe/time/clock';
-import plug from '../../../../src/makers/built/enclosures/plug';
-import smallBodies from '../../../../src/makers/cosmos/small-bodies/plug';
-import spaceWorks from '../../../../src/makers/built/space-works/plug';
-import { momentAfterYears } from '../../../../src/makers/built/space-works/units';
-import { peopleOf, sunlikeSystem } from './space-works/home';
+import { unit } from '../../../../../src/core/math/vec';
+import { failed, succeeded } from '../../../../../src/core/result';
+import type { Answer, Faces, Take } from '../../../../../src/universe/address/faces';
+import { placeKey } from '../../../../../src/universe/address/place-key';
+import { YEAR_STEPS } from '../../../../../src/universe/time/clock';
+import plug from '../../../../../src/makers/built/enclosures/plug';
+import smallBodies from '../../../../../src/makers/cosmos/small-bodies/plug';
+import spaceWorks from '../../../../../src/makers/built/space-works/plug';
+import { momentAfterYears } from '../../../../../src/makers/built/space-works/units';
+import { peopleOf, sunlikeSystem } from '../space-works/home';
 
 const galaxy = '10/273/448/247/0', star = [8, 12, 3, 0, 17] as const;
 const universe = { seed: 309, how: { peoples: 1, imagined: 0 } };
@@ -30,7 +30,7 @@ it('opens seeded works without a supplied habitat plan and reads commissioning c
   const people = { ...peopleOf(system, home), bodyAddress: parent };
   const moment = momentAfterYears(people.originMoment, people.plan.steps.stars.firstReachedYears! + 300);
   const works = await spaceWorks.gives.works.open(takeFrom({
-    births: { async of(asked) { return succeeded({ ...asked, system } as import('../../../../src/universe/births/types').SystemAtMoment); } },
+    births: { async of(asked) { return succeeded({ ...asked, system } as import('../../../../../src/universe/births/types').SystemAtMoment); } },
     peoples: { async of(asked) {
       return asked.address === parent ? succeeded({ people, sites: () => succeeded([]) })
         : failed({ kind: 'nothing-there', address: asked.address, what: 'people' });
@@ -42,11 +42,11 @@ it('opens seeded works without a supplied habitat plan and reads commissioning c
     expect(asked.address).toBe(parent);
     when.push(asked.moment);
     return succeeded({ sky: { spinS: 1e8, yearS: 3e7, noonTurn0: 0, spinWay: 1 },
-      forcing: { sampleAt: () => ({ elevationM: 0 }) }, at: () => succeeded({ sunlightWm2: 500, kelvin: 290 }) } as unknown as import('../../../../src/makers/land/climate/gives').Climate);
+      forcing: { sampleAt: () => ({ elevationM: 0 }) }, at: () => succeeded({ sunlightWm2: 500, kelvin: 290 }) } as unknown as import('../../../../../src/makers/land/climate/gives').Climate);
   } };
   const weather: Faces['weather'] = { async of() {
     return succeeded({ at: () => succeeded({ pressurePa: 100000, temperatureK: 310, densityKgM3: 1.8,
-      wind: { meanMS: [5, 12, 0] } }) } as unknown as import('../../../../src/makers/land/weather/gives').Weather);
+      wind: { meanMS: [5, 12, 0] } }) } as unknown as import('../../../../../src/makers/land/weather/gives').Weather);
   } };
   const waters: Faces['waters'] = { async of(asked) {
     const tideM = asked.moment === moment + YEAR_STEPS ? 3 : 0;
@@ -54,10 +54,10 @@ it('opens seeded works without a supplied habitat plan and reads commissioning c
       surfacePresent: true, depthM: 400 + tideM, iceThicknessM: 0, surfaceLevelM: 2 + tideM, flowVectorBodyMS: [2, 0, 0],
       wave: { heightM: 1, significantHeightM: 2 }, column: { warmthK: 278, densityKgM3: 1025, pressurePa: 100000 - heightM * 10000,
         optics: { totalVisibleWm2: 0 }, vent: { active: false } },
-    } as import('../../../../src/makers/land/waters/face').WaterReading) });
+    } as import('../../../../../src/makers/land/waters/face').WaterReading) });
   } };
   const debris = await smallBodies.gives['small-bodies'].open(takeFrom({
-    ages: { async of() { return succeeded({ system: { system } } as import('../../../../src/universe/ages/face').AgeState); } },
+    ages: { async of() { return succeeded({ system: { system } } as import('../../../../../src/universe/ages/face').AgeState); } },
   }));
   const crust: Faces['crust'] = { async of() {
     return succeeded({ at: () => succeeded({ edge: 'none' as const, edgeM: 0, heatWm2: 0.1, crustMyr: 10,
@@ -66,7 +66,7 @@ it('opens seeded works without a supplied habitat plan and reads commissioning c
   const contact: Faces['contact'] = { async of() {
     return succeeded({ sweep: (atM: [number, number, number]) => succeeded({
       atM, normal: unit(atM), what: 'rock', stuffId: 'granite',
-    }) } as unknown as import('../../../../src/engine/simulate/solid/gives').Contact);
+    }) } as unknown as import('../../../../../src/engine/simulate/solid/gives').Contact);
   } };
   const providers = { crust, contact, works, changes, climate, weather, waters, 'small-bodies': debris };
   const face = await plug.gives.enclosures.open(takeFrom(providers));
@@ -107,8 +107,8 @@ it('opens seeded works without a supplied habitat plan and reads commissioning c
 });
 
 it('starts a colony only once its actual lane, lifts or abandoned ship are available', async () => {
-  const { expeditionAt } = await import('../../../../src/makers/built/anywhere/space');
-  const { habitatBases } = await import('../../../../src/makers/built/anywhere/bases');
+  const { expeditionAt } = await import('../../../../../src/makers/built/anywhere/space');
+  const { habitatBases } = await import('../../../../../src/makers/built/anywhere/bases');
   const stations = ['low', 'still', 'close-to-star'].map((orbitUse, i) => ({
     record: { foundedMoment: 0n, placement: { hostBodyId: 'A', orbitUse }, buildDurationYears: 1 + i,
       abandonedAfterYears: 20 + i, propulsion: i === 1 ? {} : undefined },
@@ -116,7 +116,7 @@ it('starts a colony only once its actual lane, lifts or abandoned ship are avail
   const greatWorks = [9, 6, 8, 7].map(buildDurationYears => ({
     record: { foundedMoment: 0n, hostBodyId: 'A', anchorLongitudeRad: buildDurationYears / 2, buildDurationYears },
   }));
-  const works = { stations, greatWorks } as unknown as import('../../../../src/makers/built/space-works/gives').Works;
+  const works = { stations, greatWorks } as unknown as import('../../../../../src/makers/built/space-works/gives').Works;
   const start = (id: string) => expeditionAt(works, 'A', habitatBases.find(base => base.id === id)!, 2n * YEAR_STEPS);
   expect(start('plate')).toBe(3n * YEAR_STEPS);
   expect(start('rim')).toBe(2n * YEAR_STEPS);

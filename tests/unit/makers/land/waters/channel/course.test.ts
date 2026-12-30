@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { bends, Course, type CoursePoint } from '../../../../../src/makers/land/waters/channel/course';
-import { braids, hydraulicsOf, movedStoneM } from '../../../../../src/makers/land/waters/channel/hydraulics';
-import { driftMS, groundM, levelM, turf, type Stretch } from '../../../../../src/makers/land/waters/channel/section';
-import old from './channel-old.json';
+import { bends, Course, type CoursePoint } from '../../../../../../src/makers/land/waters/channel/course';
+import { braids, hydraulicsOf, movedStoneM } from '../../../../../../src/makers/land/waters/channel/hydraulics';
+import { driftMS, groundM, levelM, turf, type Stretch } from '../../../../../../src/makers/land/waters/channel/section';
+import old from './course.reference.json';
 
 const largest: Record<string, number> = {};
 const near = (name: string, now: number, was: number, floor = 1) => { largest[name] = Math.max(largest[name] ?? 0, Math.abs(now - was) / Math.max(Math.abs(was), floor)); };

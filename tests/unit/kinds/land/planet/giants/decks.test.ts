@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cloudBaseBar, cloudDecks, CONDENSATES } from '../../../../../../src/makers/land/weather/giant-decks';
 import { interp } from '../../../../../../src/core/math/table';
-import old from './old-decks.json';
+import old from './decks.reference.json';
 
 // source: cloud/giant-descent decks.py and model.py, run on their own nine planets; the fixture holds their temperature curve and their answers.
 // The old maker took the last of 1400 pressures 1.3 %% apart, and the fixture thins its curve to 140: hence three in a hundred.

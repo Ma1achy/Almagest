@@ -6,7 +6,7 @@ import * as record from '../../../../../../src/makers/life/alien/habitats/record
 import * as globe from '../../../../../../src/makers/life/alien/habitats/globe';
 import * as islands from '../../../../../../src/makers/life/alien/island-ecology/islands';
 import * as world from '../../../../../../src/makers/life/alien/island-ecology/world';
-import old from './old-laws.reference.json';
+import old from './laws.reference.json';
 
 // source: cloud/wild-worlds a1f5b459d; what differs is the shared law now used: newer constants and vapour curve, one colour matrix
 const SHARED: Readonly<Record<string, number>> = { 'laws.shineOf': 1e-4, 'laws.year': 5e-5, 'laws.density': 1e-4, 'laws.boil': 0.02, 'laws.pace': 2e-3, 'laws.blanket': 1e-4, 'world.shine': 5e-3, 'record.WILD': 3e-4, 'globe.GLOBES': 1e-3 };

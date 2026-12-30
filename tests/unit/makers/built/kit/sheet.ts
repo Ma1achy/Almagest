@@ -1,15 +1,15 @@
 import { expect } from 'vitest';
-import { explainFit } from '../../../../src/makers/built/kit/build';
-import type { Body } from '../../../../src/makers/built/kit/float';
-import type { Fitting } from '../../../../src/makers/built/kit/parts';
-import { runDrive } from '../../../../src/makers/built/kit/power';
-import { makePlan, plans } from '../../../../src/makers/built/kit/plans';
-import { listAllSpaceBases } from '../../../../src/makers/built/space-works/design/bases';
-import { workFittings } from '../../../../src/makers/built/space-works/design/fittings';
-import { auditSpaceBase } from '../../../../src/makers/built/space-works/design/synthesize';
-import { BOATS } from '../../../../src/makers/built/towns/buildings/boat/boats';
-import { berthOf } from '../../../../src/makers/built/towns/buildings/boat/berth';
-import type { VehicleReading } from '../../../../src/makers/built/vehicles/record';
+import { explainFit } from '../../../../../src/makers/built/kit/build';
+import type { Body } from '../../../../../src/makers/built/kit/float';
+import type { Fitting } from '../../../../../src/makers/built/kit/parts';
+import { runDrive } from '../../../../../src/makers/built/kit/power';
+import { makePlan, plans } from '../../../../../src/makers/built/kit/plans';
+import { listAllSpaceBases } from '../../../../../src/makers/built/space-works/design/bases';
+import { workFittings } from '../../../../../src/makers/built/space-works/design/fittings';
+import { auditSpaceBase } from '../../../../../src/makers/built/space-works/design/synthesize';
+import { BOATS } from '../../../../../src/makers/built/towns/buildings/boat/boats';
+import { berthOf } from '../../../../../src/makers/built/towns/buildings/boat/berth';
+import type { VehicleReading } from '../../../../../src/makers/built/vehicles/record';
 
 const bath = { densityKgM3: 1025, gravityMS2: 9.81 };
 const hull: Body = { stations: [-5, 5].map(x => ({ x, p: [[-2, 0], [2, 0], [2, 1], [-2, 1]] })) };

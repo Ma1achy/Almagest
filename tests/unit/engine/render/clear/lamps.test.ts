@@ -9,7 +9,7 @@ import { visibleBands } from '../../../../../src/engine/render/matter/surface/an
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { LIQUID_RECORDS } from '../../../../../src/makers/land/waters/liquids';
 import { valueOf } from '../../../names/value';
-import { nativeAble, probeClearWgsl, runNativeClear } from './native-clear';
+import { nativeAble, probeClearWgsl, runNativeClear } from './native';
 
 const scene = () => new ClearScene({ width: 1, height: 1, focalPx: 1 }, visibleBands, valueOf(channelsOf(visibleBands)));
 

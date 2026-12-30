@@ -37,7 +37,7 @@ import { bakeWavePages } from '../../../../../src/engine/render/clear/wave-pages
 import { buildCausticNets, CAUSTIC_MEAN } from '../../../../../src/engine/render/clear/caustic-net';
 import { FourierSea } from '../../../../../src/engine/render/clear/wave-surface';
 import { inverseFft2 } from '../../../../../src/engine/render/clear/inverse-fft';
-import { nativeAble, probeClearWgsl, runNativeClear } from './native-clear';
+import { nativeAble, probeClearWgsl, runNativeClear } from './native';
 
 const channels = (() => {
   const res = channelsOf(visibleBands);

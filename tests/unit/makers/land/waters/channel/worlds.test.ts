@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { channelAt, type ChannelPlace } from '../../../../../src/makers/land/waters/channel/reading';
-import { bedOfSlope } from '../../../../../src/makers/land/waters/channel/banks-of-slope';
-import { unit } from '../../../../../src/makers/land/terrain/noise';
-import type { InlandWaters } from '../../../../../src/makers/land/waters/rivers/inland';
+import { channelAt, type ChannelPlace } from '../../../../../../src/makers/land/waters/channel/reading';
+import { bedOfSlope } from '../../../../../../src/makers/land/waters/channel/banks-of-slope';
+import { unit } from '../../../../../../src/makers/land/terrain/noise';
+import type { InlandWaters } from '../../../../../../src/makers/land/waters/rivers/inland';
 
 const radiusM = 3_000_000;
 const world = (seed: number): { inland: InlandWaters; place: (acrossM: number, groundM: number) => ChannelPlace } => {

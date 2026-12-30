@@ -9,7 +9,7 @@ import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { NONE } from '../../../../../src/universe/common';
 import { valueOf } from '../../../names/value';
-import { nativeAble, runNativeClear } from './native-clear';
+import { nativeAble, runNativeClear } from './native';
 
 const take = facesFor([], { seed: 1, how: NONE })(plug);
 const measure = async (...args: string[]) => valueOf(await measureClear({ args, take, flags: {}, address: null, moment: 0n })) as {

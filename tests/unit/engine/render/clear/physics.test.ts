@@ -17,7 +17,7 @@ import { plugs } from '../../../../../src/session/plug/cards';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { NONE } from '../../../../../src/universe/common';
 import { valueOf } from '../../../names/value';
-import { nativeAble, probeClearWgsl, runNativeClear } from './native-clear';
+import { nativeAble, probeClearWgsl, runNativeClear } from './native';
 
 const channels = valueOf(channelsOf(visibleBands));
 

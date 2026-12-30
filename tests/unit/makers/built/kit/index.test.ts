@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { rest, draughtOf, type Body } from '../../../../src/makers/built/kit/float';
-import { ageVehicle } from '../../../../src/makers/built/kit/life';
-import { evaluateLifecycleAt } from '../../../../src/makers/built/kit/maintenance';
-import { fate } from '../../../../src/makers/built/kit/weathering';
-import * as boat from '../../../../src/makers/built/towns/buildings/boat/float';
-import * as networks from '../../../../src/makers/built/networks/age';
-import * as house from '../../../../src/makers/built/towns/architecture/buildings/house/age';
-import * as vehicles from '../../../../src/makers/built/vehicles/life';
+import { rest, draughtOf, type Body } from '../../../../../src/makers/built/kit/float';
+import { ageVehicle } from '../../../../../src/makers/built/kit/life';
+import { evaluateLifecycleAt } from '../../../../../src/makers/built/kit/maintenance';
+import { fate } from '../../../../../src/makers/built/kit/weathering';
+import * as boat from '../../../../../src/makers/built/towns/buildings/boat/float';
+import * as networks from '../../../../../src/makers/built/networks/age';
+import * as house from '../../../../../src/makers/built/towns/architecture/buildings/house/age';
+import * as vehicles from '../../../../../src/makers/built/vehicles/life';
 
 it('keeps a single loaded hull and maintenance implementation behind existing entry points', () => {
   expect(boat.rest).toBe(rest);
@@ -18,8 +18,8 @@ it('keeps a single loaded hull and maintenance implementation behind existing en
   expect(draughtOf(hull, pose)).toBeCloseTo(0.2);
 });
 
-import { jetPowerW, powerBalance } from '../../../../src/makers/built/kit/power';
-import { jointRating, shellStressPa } from '../../../../src/makers/built/kit/strain';
+import { jetPowerW, powerBalance } from '../../../../../src/makers/built/kit/power';
+import { jointRating, shellStressPa } from '../../../../../src/makers/built/kit/strain';
 
 it('rates drive and shell fittings by their loads', () => {
   const workW = jetPowerW(5, 20);
@@ -31,10 +31,10 @@ it('rates drive and shell fittings by their loads', () => {
   expect(jointRating(10, 20, 2)).toEqual({ loadN: 10, capacityN: 40 });
 });
 
-import { build } from '../../../../src/makers/built/kit/build';
-import type { Fitting } from '../../../../src/makers/built/kit/parts';
-import { runDrive } from '../../../../src/makers/built/kit/power';
-import { steps } from '../../../../src/universe/time/clock';
+import { build } from '../../../../../src/makers/built/kit/build';
+import type { Fitting } from '../../../../../src/makers/built/kit/parts';
+import { runDrive } from '../../../../../src/makers/built/kit/power';
+import { steps } from '../../../../../src/universe/time/clock';
 
 const at = { built: 10n, moment: 10n + steps(0.5), stocks: new Set(['steel']), habits: new Set(['riveted']),
   body: { occupiedWidthM: 0.8, occupiedHeightM: 1.9 } };
@@ -60,7 +60,7 @@ it('fits one drive to multiple loads, counts each connection and refuses missing
   expect(build([{ ...frame, clearance: { widthM: 0.5, heightM: 2 } }], at).ok).toBe(false);
 });
 
-import { durability, trafficWear, unkept } from '../../../../src/makers/built/kit/exposure';
+import { durability, trafficWear, unkept } from '../../../../../src/makers/built/kit/exposure';
 
 it('uses the same traffic contribution for a trail and its own share, and half lives for leaks', () => {
   expect(trafficWear(20, 0)).toBe(1);
@@ -70,10 +70,10 @@ it('uses the same traffic contribution for a trail and its own share, and half l
   expect(durability(1, 4 * 1361).breakupOnsetYears).toBe(scales.breakupOnsetYears / 2);
 });
 
-import { makePlan, plans } from '../../../../src/makers/built/kit/plans';
-import { solidAt, type Shape } from '../../../../src/makers/built/craft/shapes';
-import { HERE } from '../../../../src/makers/built/craft/solid';
-import { STUFF_INDEX } from '../../../../src/makers/built/craft/stuff';
+import { makePlan, plans } from '../../../../../src/makers/built/kit/plans';
+import { solidAt, type Shape } from '../../../../../src/makers/built/craft/shapes';
+import { HERE } from '../../../../../src/makers/built/craft/solid';
+import { STUFF_INDEX } from '../../../../../src/makers/built/craft/stuff';
 
 it('sizes a floating floor, rejects unsupported loads and keeps real fittings at different cell sizes', () => {
   const floor: Fitting<readonly Shape[]> = { ...frame, role: 'floor', massKg: 100, centreM: [0, 0, 0.1],
@@ -95,8 +95,8 @@ it('sizes a floating floor, rejects unsupported loads and keeps real fittings at
   expect(floating.ok && floating.value.held.get('supports')!.liftN).toBeCloseTo(floating.ok ? floating.value.massKg * 8 : Infinity);
 });
 
-import vehicle from '../../../../src/makers/built/vehicles/plug';
-import { NONE } from '../../../../src/universe/common';
+import vehicle from '../../../../../src/makers/built/vehicles/plug';
+import { NONE } from '../../../../../src/universe/common';
 
 it('lists the actual plan records on the bare card without a page or a workshop', async () => {
   const response = await vehicle.verbs[0]!.answer({ args: ['plans'], flags: {}, address: null, seed: 101,
@@ -126,9 +126,9 @@ it('requires an independent supply, accounts for direct losses and isolates a wo
   expect(build([{ ...generator, service: salvage }, lamp], at)).toMatchObject({ error: { kind: 'short-slot', slot: 'powerW' } });
 });
 
-import { launch, type World } from '../../../../src/makers/built/towns/buildings/boat/afloat';
-import { Scene } from '../../../../src/makers/built/towns/ground/kit';
-import { build as machineParts, things } from '../../../../src/makers/life/alien/machines/thing';
+import { launch, type World } from '../../../../../src/makers/built/towns/buildings/boat/afloat';
+import { Scene } from '../../../../../src/makers/built/towns/ground/kit';
+import { build as machineParts, things } from '../../../../../src/makers/life/alien/machines/thing';
 
 it('rebuilds the hull when its ribs or the cell size change at the same address', () => {
   const scene = new Scene();
@@ -170,7 +170,7 @@ it('charges traction and hovering to the shaft after weighing the complete assem
   expect(build([{ ...motor, gives: { shaftW: 500 } }, rotor], at)).toMatchObject({ value: { workW: 500 } });
 });
 
-import { choosePlan } from '../../../../src/makers/built/kit/plans';
+import { choosePlan } from '../../../../../src/makers/built/kit/plans';
 
 it('chooses a workshop by date, available material, local practice, clearance and cost in either order', () => {
   const plan = { name: 'Salvage', parts: ['frame', 'opening'] } as const;
@@ -189,8 +189,8 @@ it('chooses a workshop by date, available material, local practice, clearance an
   expect(choosePlan(plan, [], at)).toEqual({ ok: false, error: { kind: 'no-workshop' } });
 });
 
-import { emitterGives, shipEmitter } from '../../../../src/makers/shared/light/adapters/emit';
-import { FULL_SPECTRUM_BAND, TWELVE_BANDS } from '../../../../src/core/physics/light/spectrum/bands';
+import { emitterGives, shipEmitter } from '../../../../../src/makers/shared/light/adapters/emit';
+import { FULL_SPECTRUM_BAND, TWELVE_BANDS } from '../../../../../src/core/physics/light/spectrum/bands';
 
 it('passes the installed lamp spectrum into the ship reading without counting it again as heat', () => {
   const source: Fitting = { id: 'power', role: 'collector', count: 1, needs: {}, gives: { powerW: 10 } };
@@ -220,9 +220,9 @@ it('charges a transferred engine for the work of its new shaft, even at partial 
   expect(build([mill, engine.value.drive, other, cold], at)).toMatchObject({ value: { inputW: 200, heatW: 100 } });
 });
 
-import * as panels from '../../../../src/makers/built/kit/panels';
-import * as strain from '../../../../src/makers/built/kit/strain';
-import * as habitat from '../../../../src/makers/built/space-works/design/laws';
+import * as panels from '../../../../../src/makers/built/kit/panels';
+import * as strain from '../../../../../src/makers/built/kit/strain';
+import * as habitat from '../../../../../src/makers/built/space-works/design/laws';
 
 it('uses the same panel and shell ratings for an orbital habitat and workshop parts', () => {
   expect(habitat.solveRadiatorBalance).toBe(panels.solveRadiatorBalance);
@@ -232,8 +232,8 @@ it('uses the same panel and shell ratings for an orbital habitat and workshop pa
   expect(sink.ok && sink.value.heatOutW).toBeCloseTo(100);
 });
 
-import { momentAfterYears } from '../../../../src/makers/built/space-works/units';
-import { remnants } from '../../../../src/makers/built/kit/exposure';
+import { momentAfterYears } from '../../../../../src/makers/built/space-works/units';
+import { remnants } from '../../../../../src/makers/built/kit/exposure';
 
 it('leaks by time since abandonment and keeps only surviving structure for reuse', () => {
   const shell = { ...frame, role: 'shell' as const, massKg: 50, service: {

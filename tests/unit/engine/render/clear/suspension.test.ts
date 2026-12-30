@@ -4,7 +4,7 @@ import { packClearScene } from '../../../../../src/engine/render/clear/pack';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { valueOf } from '../../../names/value';
-import { nativeAble, probeClearWgsl } from './native-clear';
+import { nativeAble, probeClearWgsl } from './native';
 
 function water(timeS: number, scatteringShare = 1) {
   const scene = new ClearScene({ width: 1, height: 1, focalPx: 100 }, visibleBands, valueOf(channelsOf(visibleBands)));

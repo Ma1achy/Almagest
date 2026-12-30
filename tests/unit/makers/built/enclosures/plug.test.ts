@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { places } from '../../../../tools/checks/rules.mjs';
-import plug from '../../../../src/makers/built/enclosures/plug';
+import { places } from '../../../../../tools/checks/rules.mjs';
+import plug from '../../../../../src/makers/built/enclosures/plug';
 
 it('keeps the enclosure plug readable without loading a maker and carries all host changes', () => {
   const files = new Map<string, string>();

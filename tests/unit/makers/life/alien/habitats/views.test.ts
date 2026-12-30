@@ -4,7 +4,7 @@ import { view } from '../../../../../../src/makers/life/alien/habitats/views';
 import type { Scene } from '../../../../../../src/makers/life/alien/living-ground/kit';
 import { VIEWS } from '../../../../../../src/makers/life/alien/island-ecology/views';
 import { WORLDVIEWS } from '../../../../../../src/makers/life/alien/island-ecology/worlds';
-import old from './old-views.reference.json';
+import old from './views.reference.json';
 
 interface Seen { scene: Scene; view: Record<string, unknown> }
 const long = it.runIf(!!process.env.ALIEN_LONG);
