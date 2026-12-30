@@ -65,6 +65,14 @@ Not measured in a browser.
 - Small edits outside this job's files: `engine/render/frame/{render.gpu,foresight}.ts`, `engine/render/debug-picture/pass.gpu.ts`, `engine/render/level/{world,galaxies}.ts`, `kinds/land/planet/{requests,land/ground/ask}.ts`, `kinds/land/{hanging-rock,thrown-melt,loose-stones,crag-pieces}/world.ts`, `kinds/life/{fern,tree}/world.ts`.
 - Memory for finished work went from 64 to 256 MB on a computer and from 16 to 32 MB on a phone, and from one minute to ten. That is a choice made here.
 
+## Checks
+
+- `validate:wgsl`, `promises` and `almagest help` pass. `rules` names 27 new places, the same 27 as the branch had before this job.
+- `tsc` names two faults in tests that were there before (`minds/inventory.test.ts`, `farmland/face.test.ts`). The one in `app/main.ts` is mended.
+- The whole test suite was not run: it did not finish in 25 minutes. Run were `engine/run`, most of `session` and `app/flight`, `kinds/land/planet`, `kinds/land/weather`, and `engine/render/{level,web,gpu,frame,memory,crowds,debug-picture,matter/surface}`.
+- What fails there also fails without this job: "no tall wood" in `run/things` and `run/level`, four in `session/field/choices`, `galaxy-clock`, the first load of 913 kB, `soft-browser`, and three files of `land/ground` that do not load. `world-fields/weather/tiles.test.ts` hangs now and then with and without it.
+- No browser and no graphics card was used, so the store's worker, the locks and the shaders ran only against stand-ins.
+
 ## Gone
 
 - The page's thread copying finished work to and from its database.
