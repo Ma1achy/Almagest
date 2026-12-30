@@ -3,12 +3,9 @@ struct ShadeView {
   x: vec3f, squares: f32,
   y: vec3f, texels: f32,
   z: vec3f, deepM: f32,
+  frame: vec4f,
   square: array<ShadeSquare, 3>,
 }
-@group(0) @binding(8) var<uniform> shadeView: ShadeView;
-@group(0) @binding(10) var shadeDepth: texture_depth_2d_array;
-@group(0) @binding(11) var shadeNear: sampler_comparison;
-
 fn onLight(fromEyeM: vec3f) -> vec3f { return vec3f(dot(shadeView.x, fromEyeM), dot(shadeView.y, fromEyeM), dot(shadeView.z, fromEyeM)); }
 
 fn shadeClip(fromEyeM: vec3f, square: u32) -> vec4f {
@@ -17,8 +14,8 @@ fn shadeClip(fromEyeM: vec3f, square: u32) -> vec4f {
   return vec4f(at.x / s.halfM, at.y / s.halfM, 0.5 + 0.5 * at.z / shadeView.deepM, 1.0);
 }
 
-// The share of the sun that things let through, by five looks at the finest square that holds the point.
-fn shadeShare(fromEyeM: vec3f, n: vec3f) -> f32 {
+fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f) -> f32 {
+  if (frame != u32(shadeView.frame.x)) { return 1.0; }
   for (var i = 0u; i < u32(shadeView.squares); i++) {
     let s = shadeView.square[i];
     let texelM = 2.0 * s.halfM / shadeView.texels;

@@ -199,7 +199,6 @@ export class CrowdPipeline {
     private readonly placedBy?: CrowdPipeline,
   ) {}
 
-  // Another eye on the same placed things, such as a square of the sun.
   beside(): CrowdPipeline {
     return new CrowdPipeline(this.device, this.store, false, this.hasIndirectFirstInstance, this.pipes, this.placedBy ?? this);
   }

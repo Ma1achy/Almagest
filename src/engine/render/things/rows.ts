@@ -1,6 +1,6 @@
 import { packHalf2, unpackHalf2 } from '../../../core/memory/f16';
 import type { MaterialRow } from '../../../core/physics/matter/types';
-import { broken } from '../../../core/result';
+import { broken, unhandled } from '../../../core/result';
 import type { Block, FieldType, Four, RowSpec, Two } from '../../run/things/row-spec';
 
 const BLOCKS: readonly Block[] = ['fixed', 'time', 'band'];
@@ -47,7 +47,8 @@ export class RowLayout {
         case 'material': out[o] = materialRow(value as MaterialRow); break;
         case 'unorm4': out[o] = (value as Four).reduce((word, x, i) => (word | Math.round(Math.min(Math.max(x, 0), 1) * 255) << 8 * i) >>> 0, 0); break;
         case 'half2': out[o] = packHalf2(...value as Two); break;
-        default: (value as readonly number[]).forEach((x, i) => { floats[o + i] = x; });
+        case 'vec2f': case 'vec3f': case 'vec4f': case 'quat': floats.set(value as readonly number[], o); break;
+        default: unhandled(field.type);
       }
     }
   }
@@ -61,7 +62,8 @@ export class RowLayout {
         case 'u32': case 'material': out[name] = word; break;
         case 'unorm4': out[name] = [0, 8, 16, 24].map(shift => (word >>> shift & 255) / 255); break;
         case 'half2': out[name] = unpackHalf2(word); break;
-        default: out[name] = [...floats.subarray(o, o + WAYS[type].words)];
+        case 'vec2f': case 'vec3f': case 'vec4f': case 'quat': out[name] = [...floats.subarray(o, o + WAYS[type].words)]; break;
+        default: unhandled(type);
       }
     }
     return out;

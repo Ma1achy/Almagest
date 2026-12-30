@@ -15,7 +15,6 @@ export interface FormLevels {
   readonly data: object;
   readonly scale: number;
   readonly levels: readonly FormLevel[];
-  // The first level whose slots are chosen piece by piece. All of them where no level stands for the whole.
   readonly near: number;
 }
 

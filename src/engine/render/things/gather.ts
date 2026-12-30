@@ -22,15 +22,13 @@ import { SolidSender, type SolidItem, type SolidLevel } from './scene';
 // source: OURS, the same allowance as LIMITS in session/selection.ts
 const ERROR_PX = 1;
 const COARSEST_PX = 16, EXACT_PX = 1e-3;
-// source: thin.wgsl, Cook et al. (2007): a kept thing stays above one pixel wide
+// source: OURS, the least width in thin.wgsl
 const LEAST_PX = 1.5;
-// source: measured in software at 960 by 600; one triangle for each pixel, and three in a wood close by
+// source: OURS, three triangles for each pixel, and a million in a small picture
 const TRIANGLES_PER_PIXEL = 3, LEAST_TRIANGLES = 1e6;
-// Pieces strewn on a disc: distance from its middle in radii, and the share of them there.
 const SPREAD = [[-0.8, 0.14], [-0.4, 0.23], [0, 0.26], [0.4, 0.23], [0.8, 0.14]] as const, ALONE = [[0, 1]] as const;
 const MOST_THINGS = 4096, MOST_PLACED = 120_000;
 const TAKE_BYTES = 8 << 20;
-// A thing takes its pieces when it is this much farther off than the first near level asks, and drops them this much later.
 const PIECES_AHEAD = 1.6, PIECES_LATE = 2.2;
 
 export interface GatherAsk {
@@ -40,7 +38,6 @@ export interface GatherAsk {
   readonly camera: { readonly width: number; readonly height: number };
   readonly focalPx: number;
   readonly bands: Bands;
-  // Every thing at its finest and none thinned, for a picture that others are held against.
   readonly exact?: boolean;
 }
 interface Held { readonly entry: Entry; readonly item: Entry['item']; readonly near: boolean; readonly moment: Moment; readonly bands: Bands; readonly solid: SolidItem }
@@ -107,7 +104,6 @@ export class SolidGather {
 
   private ready({ levels }: FormLevels, level: number): boolean { return levels[level]!.needs.every(key => this.sender!.hasMesh(key)); }
 
-  // The error allowed rises for near and far alike until the picture has room for its triangles.
   private fit(wanted: readonly Wanted[], { camera: { width, height }, focalPx, exact }: GatherAsk): void {
     const most = Math.max(LEAST_TRIANGLES, TRIANGLES_PER_PIXEL * width * height);
     const count = (errorPx: number) => {

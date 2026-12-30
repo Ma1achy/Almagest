@@ -19,6 +19,7 @@ import { packSunlight } from '../matter/surface/sunlight';
 import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
 import { ProgramPipes, SAMPLES, type DrawnCode } from './pipes.gpu';
+import { makeShade, shadeDepth, type StandingShade } from './shade-binding.gpu';
 import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
 import { ThingStore, type LaidForms } from './store.gpu';
 
@@ -65,11 +66,9 @@ class ThingHost implements Host<FlatFrame> {
   private readonly lights = new Map<PlaceKey, Lit>();
   private readonly lightAt = new Map<string, number>();
   private readonly told = new Set<string>();
-  private readonly sampler: GPUSampler;
   private uniform?: GPUBuffer;
   private sunlight?: GPUBuffer;
-  private readonly shadeUniform: GPUBuffer;
-  private depth?: GPUTexture;
+  private readonly standing: StandingShade;
   private readonly noDepth: GPUTexture;
   private seen?: { readonly many: GPUTexture; readonly depth: GPUTexture; readonly one: GPUTexture };
   private prepared?: Prepared;
@@ -80,9 +79,8 @@ class ThingHost implements Host<FlatFrame> {
 
   constructor(private readonly device: GPUDevice, private readonly take: Take, codeOf: DrawnCode, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
     this.pipes = new ProgramPipes(device, navigator.gpu.getPreferredCanvasFormat(), codeOf);
-    this.sampler = device.createSampler({ label: 'Things shade', compare: 'greater-equal', magFilter: 'linear', minFilter: 'linear' });
-    this.shadeUniform = device.createBuffer({ label: 'Things shade', size: 4 * SHADE_FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.noDepth = this.depthOf(1);
+    this.standing = makeShade(device, TEXELS);
+    this.noDepth = shadeDepth(device, 1);
     if (!ready.ok) return;
     const { crowd, store } = ready.value;
     this.eyes.push(crowd, ...HALF_M.map(() => crowd.beside()));
@@ -93,7 +91,7 @@ class ThingHost implements Host<FlatFrame> {
   get waiting(): boolean { return this.lightWaiting || this.drawsWaiting || this.pipes.waiting > 0 || this.ready.ok && this.ready.value.store.waiting; }
   get reusable(): boolean { return !this.waiting; }
   get bytes(): number {
-    let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.shadeUniform.size + (this.depth ? 4 * TEXELS * TEXELS * HALF_M.length : 0);
+    let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + 4 * TEXELS * TEXELS * HALF_M.length;
     if (this.ready.ok) bytes += this.ready.value.store.store.allocatedGpuBytes;
     for (const eye of this.eyes) bytes += eye.bytes;
     return bytes + (this.seen ? (8 * SAMPLES + 4) * this.seen.one.width * this.seen.one.height : 0);
@@ -108,10 +106,6 @@ class ThingHost implements Host<FlatFrame> {
       depth: this.device.createTexture({ label: 'Things depth', format: 'depth32float', size, usage: usage | GPUTextureUsage.TEXTURE_BINDING, sampleCount: SAMPLES }),
       one: this.device.createTexture({ label: 'Things resolved', format, size, usage: usage | GPUTextureUsage.TEXTURE_BINDING }),
     };
-  }
-
-  private depthOf(side: number): GPUTexture {
-    return this.device.createTexture({ label: 'Things shade', format: 'depth32float', size: [side, side, HALF_M.length], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   }
 
   private tell(frame: FlatFrame, fault: Fault | string): false {
@@ -161,10 +155,11 @@ class ThingHost implements Host<FlatFrame> {
       if (!sent.ok) return this.tell(frame, sent.error);
       crowds.push(plan.value);
     }
-    const laid = attempt(() => this.lay(frame, forms, crowds, sky, sun?.squares, store, solids.view.leastPx), (cause): CrowdFault => ({ kind: 'crowd-device', label: 'Things', cause }));
+    const laid = attempt(() => this.lay(frame, forms, crowds, sky, sun, store, solids.view.leastPx), (cause): CrowdFault => ({ kind: 'crowd-device', label: 'Things', cause }));
     if (!laid.ok) return this.tell(frame, laid.error);
     this.prepared = { forms, crowds, shade: !!sun, bands: points.light.bands, groups: laid.value };
     this.drawnRows = crowd.count;
+    if (sun) frame.standing = this.standing;
     return true;
   }
 
@@ -174,7 +169,6 @@ class ThingHost implements Host<FlatFrame> {
     return at;
   }
 
-  // The sky over each frame that things stand in, by the address of the ground drawn there.
   private skies(frame: FlatFrame, spaces: ReadonlyMap<string, number>): Map<string, Daylight> {
     const { scene, reading, points } = frame, { stride, words } = scene.patches, places = new Map<number, PlaceKey>();
     let first = 0;
@@ -226,7 +220,7 @@ class ThingHost implements Host<FlatFrame> {
     return this.device.createBuffer({ label, size: Math.ceil(size / 256) * 512, usage: usage | GPUBufferUsage.COPY_DST });
   }
 
-  private lay(frame: FlatFrame, forms: LaidForms, crowds: readonly PackedCrowd[], sky: ReadonlyMap<string, Daylight>, sun: SunSquares | undefined, store: ThingStore, leastPx: number): GPUBindGroup[] {
+  private lay(frame: FlatFrame, forms: LaidForms, crowds: readonly PackedCrowd[], sky: ReadonlyMap<string, Daylight>, sun: { readonly squares: SunSquares; readonly row: number } | undefined, store: ThingStore, leastPx: number): GPUBindGroup[] {
     const { queue } = this.device, { light } = frame.points!;
     let exposure = light.exposure;
     const own = { get exposure() { return exposure; }, meter: (most: number) => { if (most > 0) exposure = light.gain * Math.PI / most; } };
@@ -234,7 +228,7 @@ class ThingHost implements Host<FlatFrame> {
     const lit = packSunlight(groups, this.lightAt.size, frame.surface ?? own, frame.material!);
     this.sunlight = this.buffer(this.sunlight, 'Things sunlight', Math.max(80, lit.byteLength), GPUBufferUsage.STORAGE);
     queue.writeBuffer(this.sunlight, 0, lit);
-    queue.writeBuffer(this.shadeUniform, 0, sun ? shadeWords(sun) : new Float32Array(SHADE_FLOATS));
+    queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row) : new Float32Array(SHADE_FLOATS));
 
     const table = new Uint32Array(crowds.length * Math.max(1, forms.buckets.length) * STRIDE / 4), floats = new Float32Array(table.buffer);
     crowds.forEach((crowd, eye) => forms.buckets.forEach(({ form, level, made }, i) => {
@@ -244,14 +238,13 @@ class ThingHost implements Host<FlatFrame> {
     }));
     this.uniform = this.buffer(this.uniform, 'Things buckets', table.byteLength, GPUBufferUsage.UNIFORM);
     queue.writeBuffer(this.uniform, 0, table);
-    if (sun) this.depth ??= this.depthOf(TEXELS);
     return crowds.map((_, eye) => {
       const rows = this.eyes[eye]!.rows!, buffer = (binding: number, buffer: GPUBuffer, size?: number) => ({ binding, resource: { buffer, size } });
-      const depth = !eye && sun ? this.depth! : this.noDepth;
+      const depth = !eye && sun ? this.standing.depth : this.noDepth;
       return this.device.createBindGroup({ label: 'Things placed', layout: this.pipes.layouts.placed, entries: [
         buffer(0, this.uniform!, 48), buffer(1, frame.views ?? this.eyes[0]!.rows!.views), buffer(2, rows.cells), buffer(3, rows.instances), buffer(4, rows.visible), buffer(5, rows.counters),
-        buffer(6, store.store.meshVertices), buffer(8, this.shadeUniform), buffer(9, this.sunlight!),
-        { binding: 10, resource: depth.createView({ dimension: '2d-array' }) }, { binding: 11, resource: this.sampler },
+        buffer(6, store.store.meshVertices), buffer(8, this.standing.uniform), buffer(9, this.sunlight!),
+        { binding: 10, resource: depth.createView({ dimension: '2d-array' }) }, { binding: 11, resource: this.standing.sampler },
       ] });
     });
   }
@@ -264,7 +257,7 @@ class ThingHost implements Host<FlatFrame> {
       if (!sent.ok) this.tell(frame, sent.error);
     }
     if (prepared.shade) HALF_M.forEach((_, i) => {
-      const view = this.depth!.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 });
+      const view = this.standing.depth.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 });
       const pass = encoder.beginRenderPass({ label: 'Things shade', colorAttachments: [], depthStencilAttachment: { view, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' } });
       this.paint(pass, frame, i + 1, 'shade');
       pass.end();
@@ -323,8 +316,8 @@ class ThingHost implements Host<FlatFrame> {
     if (this.ready.ok) this.ready.value.store.destroy();
     this.uniform?.destroy();
     this.sunlight?.destroy();
-    this.shadeUniform.destroy();
-    this.depth?.destroy();
+    this.standing.uniform.destroy();
+    this.standing.depth.destroy();
     for (const old of Object.values(this.seen ?? {})) old.destroy();
     this.noDepth.destroy();
   }

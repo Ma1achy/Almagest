@@ -25,7 +25,6 @@ export function thingLayouts(device: GPUDevice) {
     alone: device.createPipelineLayout({ label: 'Things shade', bindGroupLayouts: [placed] }) };
 }
 
-// The two stages of each kind, made when the kind is first near.
 export class ProgramPipes {
   private readonly made = new Map<string, Result<ThingPipes, PipelineFault> | 'coming'>();
   readonly layouts;

@@ -1,5 +1,5 @@
 import { smoothstep01 } from '../../../core/math/smooth';
-import { thinned } from './thin';
+import { thinned } from './thin.twin';
 import type { FlatView } from '../debug-picture/view';
 import {
   defaultCrowdView,

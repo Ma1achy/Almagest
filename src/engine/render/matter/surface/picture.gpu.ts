@@ -1,4 +1,5 @@
 import { SurfacePages } from './pages.gpu';
+import { ShadeBinding } from '../../things/shade-binding.gpu';
 import { attempt, succeeded, unhandled, type Result } from '../../../../core/result';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { AnswerFault, Take } from '../../../../universe/address/faces';
@@ -72,8 +73,9 @@ class SurfaceHost implements Host<Frame> {
   waiting = false;
   drawnRows = 0;
   private readonly pages: SurfacePages;
+  private readonly shade: ShadeBinding;
   get bytes() { return this.pages.bytes + (this.triangles?.size ?? 0) + (this.paths?.size ?? 0) + (this.surrounding?.size ?? 0); }
-  constructor(private readonly device: GPUDevice, private readonly ready: Ready) { this.pages = new SurfacePages(device); }
+  constructor(private readonly device: GPUDevice, private readonly ready: Ready) { this.pages = new SurfacePages(device); this.shade = new ShadeBinding(device); }
 
   private tell(frame: Frame, error: AnswerFault | MatterFault | PipelineFault, address?: string) {
     const faults = frame.reading!.faults;
@@ -151,6 +153,7 @@ class SurfaceHost implements Host<Frame> {
           ...this.pages.bindings,
           ...params ? [{ binding: 5, resource: { buffer: params } }] : [],
         ] }));
+        this.shade.bind(pass, pipeline, 2, frame.standing);
         this.pages.draw(pass, !!params);
         let placed = 0;
         for (const { first, count } of this.ranges) {
@@ -166,5 +169,5 @@ class SurfaceHost implements Host<Frame> {
     return true;
   }
 
-  destroy() { this.pages.destroy(); this.patches?.destroy(); this.triangles?.destroy(); this.paths?.destroy(); this.surrounding?.destroy(); }
+  destroy() { this.pages.destroy(); this.shade.destroy(); this.patches?.destroy(); this.triangles?.destroy(); this.paths?.destroy(); this.surrounding?.destroy(); }
 }

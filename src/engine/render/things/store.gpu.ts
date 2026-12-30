@@ -12,7 +12,6 @@ const UPLOAD_BYTES = 16 << 20;
 interface Row { readonly item: SolidItem; readonly key: string }
 export interface LaidForms { readonly archetypes: readonly CrowdArchetypeSpec[]; readonly buckets: readonly { readonly form: SolidForm; readonly level: number; readonly made: number; readonly corners: number }[] }
 
-// Meshes, rows and pieces of placed things in the one chip store.
 export class ThingStore {
   private readonly rows = new Map<string, Row>();
   private readonly held = new Set<string>();
@@ -48,7 +47,6 @@ export class ThingStore {
     return this.store.ledger.has('mesh', key) ? this.store.ledger.drop('mesh', key, frame) : succeeded(undefined);
   }
 
-  // Stages what is new and lets go of what has left. The first fault is told, and the coarser level stands meanwhile.
   update(scene: SolidScene, material: (row: MaterialRow) => number, frame: number): StoreFault | undefined {
     let fault: StoreFault | undefined;
     const tell = (result: Result<unknown, StoreFault>) => { if (!result.ok) fault ??= result.error; };
@@ -103,7 +101,6 @@ export class ThingStore {
     return { archetypes, buckets };
   }
 
-  // One row of the crowd for each piece, with its places in the store. `light` names the sunlight of a frame.
   crowd(scene: SolidScene, light: (frame: string) => number) {
     const items: SolidItem[] = [], bases: number[] = [];
     for (const { item, key } of this.rows.values()) if (this.ready(key)) { items.push(item); bases.push(this.store.ledger.get('mesh', key)!.offset / 4); }

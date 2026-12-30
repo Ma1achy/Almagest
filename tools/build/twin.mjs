@@ -40,6 +40,9 @@ export const TWINS = {
   'src/core/physics/matter/hapke.twin.ts': {
     from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide'], emit: scalarLaw,
   },
+  'src/engine/render/crowds/thin.twin.ts': {
+    from: 'src/engine/render/crowds/thin.wgsl', functions: ['thinned'], emit: scalarLaw,
+  },
   'src/core/physics/light/fresnel.twin.ts': {
     from: 'src/core/physics/light/fresnel.wgsl', functions: ['fresnel'], emit: scalarLaw,
   },

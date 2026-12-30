@@ -1,5 +1,6 @@
 // #import ./soil.wgsl
 // #import ./sunlight.wgsl
+// #import ../../things/shade.wgsl
 var<private> throughAir: vec3f = vec3f(1.0);
 var<private> fromAir: vec3f;
 var<private> transmission: f32;
@@ -36,6 +37,7 @@ fn sampleGround(p: SurfaceVertex, fp: f32, channel: u32) -> SurfaceSample {
     if (visible > 0.0 && skin.recipe.relief > 0.0) {
       visible *= recipeSun(skin.recipe, local.atM, inBasis(local.basis, face.normal), fp, skin.cause, inBasis(local.basis, shaft.sun), shaft.radiusRad);
     }
+    if (i == 0u && visible > 0.0) { visible *= shadeShare(pages[page].frame, -p.toEyeM, face.normal); }
     if (body.angles > 0u) {
       throughAir = pow(shaft.vertical, vec3f(columnsTo(body, altitudeM, up, p.toEyeM)));
       fromAir += airLight(shaft, -eye, throughAir);

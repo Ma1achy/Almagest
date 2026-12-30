@@ -39,6 +39,9 @@ struct Bucket {
 @group(0) @binding(4) var<storage, read> shownItems: array<ShownItem>;
 @group(0) @binding(5) var<storage, read> crowdCounters: array<u32>;
 @group(0) @binding(6) var<storage, read> pool: array<u32>;
+@group(0) @binding(8) var<uniform> shadeView: ShadeView;
+@group(0) @binding(10) var shadeDepth: texture_depth_2d_array;
+@group(0) @binding(11) var shadeNear: sampler_comparison;
 @group(1) @binding(0) var<storage, read> matter_table: array<vec4u>;
 
 fn material_row(own: u32) -> u32 { return pool[bucket.materials + own]; }
@@ -144,7 +147,6 @@ const GROUND_SENT = 0.18;
   let az = placedTurn(item, vec3f(0.0, 0.0, 1.0));
   let eyeOwn = vec3f(dot(ax, eye), dot(ay, eye), dot(az, eye));
   var n = normalize(c.n);
-  // A sheet is seen from both sides. Its near side faces the eye.
   if (dot(n, eyeOwn) < 0.0) { n = -n; }
   let acrossM = dpdx(c.p);
   let downM = dpdy(c.p);
@@ -166,7 +168,7 @@ const GROUND_SENT = 0.18;
     let shaft = shaftAt(body, i, pointM, up, altitudeM);
     let sun = vec3f(dot(ax, shaft.sun), dot(ay, shaft.sun), dot(az, shaft.sun));
     var clear = shaft.visible;
-    if (i == 0u && clear > 0.0) { clear *= shadeShare(c.fromEyeM, placedTurn(item, n)); }
+    if (i == 0u && clear > 0.0) { clear *= shadeShare(placedCells[item.cellIndex].frameIndex, c.fromEyeM, placedTurn(item, n)); }
     light += shaft.flux * clear * matter_sun(skin, sun, shaft.radiusRad, eyeOwn);
     let open = clamp(c.sky, 0.0, 1.0);
     let ground = GROUND_SENT / 3.14159265 * (shaft.sky + shaft.flux * shaft.visible * max(dot(up, shaft.sun), 0.0));
