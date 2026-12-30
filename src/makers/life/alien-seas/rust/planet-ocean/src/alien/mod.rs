@@ -13,6 +13,7 @@ pub mod plan;
 pub mod seas;
 #[path = "growth/stand.rs"] pub mod stand;
 #[path = "fauna/swim.rs"] pub mod swim;
+#[path = "fauna/ways.rs"] pub mod ways;
 pub mod world;
 
 fn locked<T>(cache: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
