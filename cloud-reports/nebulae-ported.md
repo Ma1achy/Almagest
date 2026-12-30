@@ -12,7 +12,7 @@ Every nebula of the census that has light is now drawn in the page's one volume 
 | sheet | remnants, wind bubbles, bows, ejecta, pulsar threads | `remnant/march.wgsl`, `remnant/build.wgsl` |
 | front | ionised regions, their cavities and dusty walls | `hii-front.wgsl`, `hii-march.wgsl` |
 
-**Not finished.** The page itself was not seen drawing them on a graphics chip, and several kinds in the job are still missing: see "What is left".
+**Not finished.** The page itself was not seen drawing them. Several kinds in the job are still missing: see "What is left".
 
 Pictures: `nebulae-ported/twelve.png` (columns: the twelve nebulae of the table below; rows: visible, H-alpha, 24 um, 1 keV, each row stretched on its own) and `nebulae-ported/shells.png`.
 
@@ -86,6 +86,7 @@ Remnants and bubbles are compared by their carried front alone, without the fold
 - Shaders: `store.wgsl`, `filled.wgsl`, `sheet.wgsl`, `front.wgsl`, `ray.wgsl`, `compose.wgsl`, `sheet-build.wgsl`. All are reached from `src/app/main.ts`.
 - Inputs: records and maps made by files under `src/`, also reached from there. The three regions are taken from the census of galaxy `10/273/448/247/0`; the planetary nebulae, remnants and bubbles are given a seed, mass, age and density by hand and then go through the page's own laws.
 - The pictures were drawn by the page's shaders in software WebGPU, in a small scene with one nebula. The gas round the remnants in the pictures is even, not the galaxy's.
+- The page as a whole: `look --on soft --view interstellar/light --size 96x72` opened, reported no shader error and was still drawing when I stopped it after about eleven minutes. The branch without this work did the same for over twelve minutes. So nothing is shown about the page's picture or its speed, on either side.
 - Shader against its twin on the processor: filled 5e-6, inside a region 6e-6 of the peak. Regions from afar: the whole agrees to 1 %, single pixels on thin bright ridges differ by up to 0.2 of the peak, because rounding moves the steps.
 - One shader broken on purpose (`PN_POWER` 1.3 to 1.1): the difference goes from 1e-5 to 1.37 of the peak.
 - Each kind number from 8 on was read wrongly by the interpreter that the tests use, so their pictures of such kinds were black without a word. `compose.wgsl` now masks the number.
@@ -133,9 +134,9 @@ Remnants and bubbles are compared by their carried front alone, without the fold
 - `npx tsc --noEmit`: three errors, all there before (`src/app/main.ts`, two farmland and minds tests).
 - `npm run rules`: 27 places over the list, the same 27 as before this work. `npm run promises`: none.
 - `npm run validate:wgsl`: passes. `node tools/cli/almagest.mjs help`: passes.
-- New tests: 16, all pass. The whole unit suite was not run.
+- New tests: 14, all pass. The whole unit suite was not run.
 - `live-proof.test.ts`: the proof of seed 1 passes, also close to a nebula. The proof of the Fenoel cloud fails, as it does without this work.
-- `advance.test.ts` and others that need `naga` could not run: it is not installed and not in the lock file.
+- Five tests of `nebular/regions/front.test.ts` cannot run here: they need `naga`, which is not installed and not in the lock file.
 
 ## Every old file
 
