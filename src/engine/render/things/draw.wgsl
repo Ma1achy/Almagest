@@ -115,16 +115,16 @@ fn putCorner(v: u32, shown: u32) -> Put {
   let item = placedItems[put.item];
   let eye = eyes[placedCells[item.cellIndex].frameIndex];
   let c = put.corner;
-  var out: ThingCorner;
-  out.pos = vec4f(dot(eye.right, put.offsetM) * eye.pixelX * eye.focalPx, dot(eye.down, put.offsetM) * eye.pixelY * eye.focalPx, bucket.nearM, -dot(eye.back, put.offsetM));
-  out.item = vec4u(put.item, put.grow, c.part, 0u);
-  out.p = c.p;
-  out.n = c.n;
-  out.wear = vec4f(c.uv, c.edge, c.own);
-  out.fromEyeM = put.offsetM;
-  out.sky = corner_sky;
-  if (film_posed()) { out.item.w = 1u; }
-  return out;
+  var sent: ThingCorner;
+  sent.pos = vec4f(dot(eye.right, put.offsetM) * eye.pixelX * eye.focalPx, dot(eye.down, put.offsetM) * eye.pixelY * eye.focalPx, bucket.nearM, -dot(eye.back, put.offsetM));
+  sent.item = vec4u(put.item, put.grow, c.part, 0u);
+  sent.p = c.p;
+  sent.n = c.n;
+  sent.wear = vec4f(c.uv, c.edge, c.own);
+  sent.fromEyeM = put.offsetM;
+  sent.sky = corner_sky;
+  if (film_posed()) { sent.item.w = 1u; }
+  return sent;
 }
 
 @vertex fn shadeVertex(@builtin(vertex_index) v: u32, @builtin(instance_index) shown: u32) -> @builtin(position) vec4f {
