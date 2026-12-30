@@ -1,5 +1,5 @@
-// source: OURS, the far fern hides as much as the full one at 14 m
-const FERN_FAR = 0.835;
+// source: OURS, the far fern hides as much as the full one in a bank at 16 m
+const FERN_FAR = 0.9;
 fn fern_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = fern_piece_read(piece);
   let own = f32(one.form >> 8u) / 255.0;
