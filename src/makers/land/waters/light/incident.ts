@@ -13,6 +13,8 @@ export interface WaterLight {
   readonly incidentDirectNmgy: Vector3;
   readonly throughDirectNmgy: Vector3;
   readonly skyNmgy: Vector3;
+  readonly sun: Vector3;
+  readonly beamNmgy: Vector3;
 }
 
 export type WaterLightAt = (spot: Spot, water: WaterReading) => Answer<WaterLight | null>;
@@ -29,7 +31,15 @@ export function waterLightAt(light: Pick<LightOf, 'incident'>, spot: Spot, water
   const normal = unit(add(add(direction, east, -water.wave.slopeEast), north, -water.wave.slopeNorth));
   const incidentDirectNmgy: Vector3 = [0, 0, 0], throughDirectNmgy: Vector3 = [0, 0, 0];
   const beam = incident.value;
+  const beamNmgy: Vector3 = [0, 0, 0];
+  let sun: Vector3 = [...beam.sun], strongest = -1;
   for (const source of [beam, ...beam.others ?? []]) {
+    const flux = (source.directNmgy[0]! + source.directNmgy[1]! + source.directNmgy[2]!) * (1 - source.shadow);
+    if (flux > strongest) {
+      strongest = flux;
+      sun = [...source.sun];
+      for (let band = 0; band < 3; band++) beamNmgy[band] = source.directNmgy[band]! * (1 - source.shadow);
+    }
     const cosine = Math.max(0, dot(normal, source.sun));
     const projected = cosine * (1 - source.shadow);
     const transmitted = liquidLightShare(cosine, liquidRecord.refractiveIndex, water.ice.lightTransmissionShare);
@@ -39,5 +49,5 @@ export function waterLightAt(light: Pick<LightOf, 'incident'>, spot: Spot, water
       throughDirectNmgy[band]! += powerNmgy * transmitted;
     }
   }
-  return succeeded({ wavelengthsUm: EYE_WAVELENGTHS_UM, incidentDirectNmgy, throughDirectNmgy, skyNmgy: beam.skyNmgy });
+  return succeeded({ wavelengthsUm: EYE_WAVELENGTHS_UM, incidentDirectNmgy, throughDirectNmgy, skyNmgy: beam.skyNmgy, sun, beamNmgy });
 }

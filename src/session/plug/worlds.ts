@@ -91,6 +91,7 @@ export class OpenWorlds {
   draw(out: FlatScene, request: BareRequest) {
     const [id, view] = request.debug.system?.split('/') ?? [], world = this.worlds.find(([name]) => name === id)?.[1];
     if (world && view) world.drawView?.(out, view, request);
+    if (!request.debug.system) for (const [, one] of this.worlds) one.drawPicture?.(out);
   }
 
   about(key: string) {

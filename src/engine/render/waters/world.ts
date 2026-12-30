@@ -10,6 +10,7 @@ import type { OpenWorld, WorldHost } from '../level/open-world';
 import type { Cell, Extent, WorldLevel } from '../level/world';
 import type { GroundSamples } from '../matter/gives';
 import { drawWaterTile, enteringLightNmgy, waterView } from './mesh';
+import { waterFaces } from './record';
 import { waterTile, type WaterTile } from './tile';
 import { lowerWater, type DrawTile, type WaterUnderlay } from './underlay';
 
@@ -44,6 +45,7 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
   const waiting = new Set<string>();
   const faults = new Set<string>();
   let active: ReturnType<typeof waterView>;
+  let pictured = false;
   waters.moved?.(moved => {
     for (const address of visits.keys()) if (touches(moved, address)) visits.delete(address);
     host.wake();
@@ -77,12 +79,16 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       seen.add(address);
       let visit = visits.get(address);
       if (!visit) {
-        visit = { asked: { address, moment: eye.time }, lit: active === 'light', tiles: new WeakMap() };
+        visit = { asked: { address, moment: eye.time }, lit: pictured || active === 'light', tiles: new WeakMap() };
         visits.set(address, visit);
         heard(open(visit), 'Read waters at ' + address);
       }
       if (!visit.reading) { waiting.add(address); return; }
-      if (!visit.reading.ok) { faults.add(address + ' ' + answerWords(visit.reading.error)); return; }
+      if (!visit.reading.ok) {
+        // A world with nowhere for water to collect is usual in a picture, and no fault of it.
+        if (!pictured || visit.reading.error.kind !== 'nothing-there') faults.add(address + ' ' + answerWords(visit.reading.error));
+        return;
+      }
       let surface = visit.tiles.get(page);
       if (!surface) {
         surface = waterTile(page, visit.reading.value.water, visit.reading.value.lightAt);
@@ -101,17 +107,31 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
     roots: ['waters'],
     begin(request) {
       active = waterView(request.debug.system);
+      pictured = !request.debug.system;
       for (const [address, { asked, lit }] of visits) {
-        if (!active || asked.moment !== request.time || !seen.has(address) || lit !== (active === 'light')) visits.delete(address);
+        if (!active && !pictured || asked.moment !== request.time || !seen.has(address) || lit !== (pictured || active === 'light')) visits.delete(address);
       }
       seen.clear();
       selected.length = 0;
       waiting.clear();
       faults.clear();
     },
-    levels: (): Readonly<Record<string, WorldLevel<Cell>>> => active ? { waters: level } : {},
+    levels: (): Readonly<Record<string, WorldLevel<Cell>>> => active || pictured ? { waters: level } : {},
     get late() { return [...waiting]; },
     get faults() { return [...faults]; },
+    drawPicture(out) {
+      if (!pictured || !selected.length) return;
+      const under = lowerWater(selected, underlay);
+      const previous = out.by;
+      selected.forEach(({ address, frame, tile }, slot) => {
+        out.by = address;
+        const space = out.space(frame);
+        waterFaces(tile, under.mesh(slot, tile.pointsM), (a, b, c) => {
+          for (const { pointM, words } of [a, b, c]) out.waterVertex(space, pointM, words);
+        });
+      });
+      out.by = previous;
+    },
     drawView(out, view) {
       const mode = waterView('waters/' + view);
       if (!mode || !selected.length) return;
