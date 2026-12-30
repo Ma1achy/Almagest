@@ -136,7 +136,9 @@ export interface CrowdViewport {
   readonly logDepthSpan?: number;
 }
 
+export interface LevelEye { readonly rows: Float32Array; readonly nearM: Metres; readonly targetErrorPx: Pixels }
 export interface CrowdPlan extends CrowdViewport {
+  readonly levelsBy?: LevelEye;
   readonly switches: CrowdSwitches;
   readonly archetypes: readonly CrowdArchetypeSpec[];
   readonly cells: readonly CrowdCellSpec[];

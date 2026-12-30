@@ -28,9 +28,9 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let shoot = f32(bunch * pool[it.made + 1u] + v / pool[it.made]);
   let stays = far_stays(shoot, tree.own, 1.0 - gone);
   let lot = fract(0.754877666 * f32(v / 3u) + 0.569840291 * shoot + tree.own);
-  let wood = bitcast<f32>(pool[it.made + 6u]);
+  let left = unpack2x16float(pool[it.made + 6u]);
   let part = select(select(1u, 3u, g.four.x > 0.1), 2u, g.four.x > 0.5);
-  let stood = select(part, select(select(1u, 3u, lot < wood + bitcast<f32>(pool[it.made + 7u])), 2u, lot < wood), part == 1u);
+  let stood = select(part, select(select(1u, 3u, lot < left.x + left.y), 2u, lot < left.x), part == 1u);
   return Vertex(size * mix(g.mid, g.p, stays), g.n, g.four.zw, stood, g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
 }
 
@@ -44,6 +44,7 @@ fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
   if (h.part == 1u) {
     var m = mat_at(tree.leaf, p, n, fp, Cause(0.0, h.own, up, 0.2));
     let rib = select(0.0, 1.0 - smoothstep(0.0, 0.08, abs(h.uv.x - 0.5)), it.level > 3u);
+    if (it.level > 0u) { m.shade *= bitcast<f32>(pool[it.made + 7u]); }
     m.shade *= (0.8 + 0.4 * h.own) * (1.0 + 0.3 * rib * clamp(1.0 - fp / 0.004, 0.0, 1.0));
     m.open *= 0.25 + 0.75 * h.edge;
     return m;

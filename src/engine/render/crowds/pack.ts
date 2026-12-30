@@ -42,6 +42,9 @@ export interface PackedCrowd {
   readonly targetErrorPx: number;
   readonly minSizePx: number;
   readonly logDepthSpan: number;
+  readonly levelRows: number;
+  readonly levelNearM: number;
+  readonly levelErrorPx: number;
   readonly flags: number;
   readonly cellCount: number;
   readonly instanceCount: number;
@@ -242,10 +245,12 @@ export function packPlaced(
   }
 
   const sortBins = switches.depthSort ? Math.max(1, Math.min(128, options.sortBins ?? DEFAULT_SORT_BINS)) : 1;
-  const views = view && view.rows.count > 0
+  const seen = view && view.rows.count > 0
     ? new Float32Array(view.rows.floats.subarray(0, view.rows.count * view.rows.stride))
     : defaultCrowdView(width, height, focalPx, options.nowS ?? 0, options.growS ?? 1);
-  const frameCount = Math.floor(views.length / 24);
+  const frameCount = Math.floor(seen.length / 24), { levelsBy } = input;
+  const views = levelsBy ? new Float32Array(2 * seen.length) : seen;
+  if (levelsBy) { views.set(seen); views.set(levelsBy.rows.subarray(0, seen.length), seen.length); }
 
   const cellBuf = new Float32Array(Math.max(1, cells.length) * CELL_WORDS);
   const cellWords = new Uint32Array(cellBuf.buffer);
@@ -356,6 +361,9 @@ export function packPlaced(
     targetErrorPx,
     minSizePx,
     logDepthSpan: input.logDepthSpan ?? 40,
+    levelRows: levelsBy ? frameCount : 0,
+    levelNearM: levelsBy?.nearM ?? nearM,
+    levelErrorPx: levelsBy?.targetErrorPx ?? targetErrorPx,
     flags: switchesToMask(switches),
     cellCount: cells.length,
     instanceCount: placed.count,
@@ -386,7 +394,7 @@ export function cullUniformWords(
   sliceCount: number,
   hiz: PackedHizLayout,
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(20);
+  const words = new Uint32Array(24);
   const floats = new Float32Array(words.buffer);
   words[0] = packed.width >>> 0;
   words[1] = packed.height >>> 0;
@@ -403,11 +411,13 @@ export function cullUniformWords(
   words[12] = hiz.levels >>> 0;
   words[13] = packed.pickOffset >>> 0;
   words[14] = packed.countsOffset >>> 0;
-  words[15] = 0;
+  words[15] = packed.levelRows;
   floats[16] = packed.nearM;
   floats[17] = packed.targetErrorPx;
   floats[18] = packed.minSizePx;
   floats[19] = packed.logDepthSpan;
+  floats[20] = packed.levelNearM;
+  floats[21] = packed.levelErrorPx;
   return words;
 }
 

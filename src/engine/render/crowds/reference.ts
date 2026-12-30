@@ -315,11 +315,12 @@ export function evaluateReferenceCrowd(
     const arch = archetypes[inst.archetypeIndex]!;
     const firstB = firstBucketOf[inst.archetypeIndex]!;
     const whole = inst.whole ?? { centre: inst.centre ?? [0, 0, 0], radiusM: inst.radiusM };
-    const levelDepthM = Math.max(nearM, cameraPositionOf(views, cell.frameIndex, beside(whole.centre)).depthM - whole.radiusM);
+    const by = input.levelsBy, from = cameraPositionOf(by?.rows ?? views, cell.frameIndex, beside(whole.centre));
+    const levelDistanceM = Math.max(by?.nearM ?? nearM, Math.hypot(from.camX, from.camY, from.depthM) - whole.radiusM), allowedPx = by?.targetErrorPx ?? targetErrorPx;
     let desired = 0;
     if (switches.lodSelect) {
       for (let l = arch.lods.length - 1; l >= 0; l--) {
-        if ((arch.lods[l]!.errorM * (inst.sized ? inst.scaleM : 1) / levelDepthM) * cam.focalPx <= targetErrorPx) {
+        if ((arch.lods[l]!.errorM * (inst.sized ? inst.scaleM : 1) / levelDistanceM) * from.focalPx <= allowedPx) {
           desired = l;
           break;
         }

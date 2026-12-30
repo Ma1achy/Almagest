@@ -344,7 +344,7 @@ export class CrowdPipeline {
         this.cullGroup = makeGroup(this.device, this.pipes.layouts.cull, [
           this.cullUniform, this.viewsBuf, this.cellsBuf, this.instancesBuf,
           this.lodsBuf, this.hizBuf, this.scratchBuf, this.countersBuf,
-        ], 80);
+        ], 96);
       }
       if (compactDirty || !this.compactGroup) {
         this.compactGroup = makeGroup(this.device, this.pipes.layouts.compact, [

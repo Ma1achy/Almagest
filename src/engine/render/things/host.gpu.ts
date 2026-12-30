@@ -25,7 +25,7 @@ import { ThingStore, type LaidForms } from './store.gpu';
 
 type Fault = StoreFault | CrowdFault | AnswerFault;
 const SWITCHES = { ...ALL_CROWD_SWITCHES, occlusionCull: false, parentGrowth: false };
-const SHADE_LEAST_PX = 0.75, SHADE_ERROR_PX = 0.5;
+const SHADE_LEAST_PX = 0.75;
 const STRIDE = 256;
 
 function say(fault: Fault): string {
@@ -142,11 +142,12 @@ class ThingHost implements Host<FlatFrame> {
     const limit = Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize);
     const seen: CrowdPlan = { width: camera.width, height: camera.height, nearM: NEAR_M, targetErrorPx: solids.view.errorPx, minSizePx: solids.view.leastPx, logDepthSpan: 32, switches: SWITCHES, archetypes: forms.archetypes, cells };
     const focalPx = cameraFocalPx(camera), sun = this.sunOf(frame, crowd.items.map(item => item.frame), spaces, sky);
+    const levelsBy = { rows: points.view.rows.floats, nearM: NEAR_M, targetErrorPx: solids.view.errorPx };
     const plans = [packPlaced(seen, crowd, points.view, focalPx, limit)];
     if (sun) for (let i = 0; i < HALF_M.length; i++) {
       const count = points.view.rows.count, floats = squareView(sun.squares, i, count, sun.row, sun.metres);
       const rows = Object.assign(Object.create(points.view.rows) as typeof points.view.rows, { floats });
-      plans.push(packPlaced({ ...seen, width: TEXELS, height: TEXELS, nearM: SQUARE_NEAR_M, targetErrorPx: SHADE_ERROR_PX, minSizePx: SHADE_LEAST_PX }, crowd, { rows }, squareFocalPx(i), limit));
+      plans.push(packPlaced({ ...seen, width: TEXELS, height: TEXELS, nearM: SQUARE_NEAR_M, levelsBy, minSizePx: SHADE_LEAST_PX }, crowd, { rows }, squareFocalPx(i), limit));
     }
     const crowds: PackedCrowd[] = [];
     for (const [i, plan] of plans.entries()) {
