@@ -98,7 +98,9 @@ export const CONDENSATES: readonly Condensate[] = [
 
 const PA_PER_BAR = 1e5;
 const SCAN_STEPS = 96, HALVINGS = 24;
-const SHALLOWEST_BAR = 1e-5, DEEPEST_BAR = 800;
+const SHALLOWEST_BAR = 1e-5, DEEPEST_BAR = 1000;
+// source: model.py, a base under 800 bar is left out.
+const DEEPEST_DECK_BAR = 800;
 
 // source: decks.py bases, the deepest place where the vapour first saturates going up; a gas wet all the way down has none.
 export function cloudBaseBar(wet: (bar: number) => boolean): number | null {
@@ -150,7 +152,7 @@ export const MOST_DECKS = 3;
 
 // source: model.py _decks: decks closer than half a thickness act as one; a deck under 6 % of the thickest, or 45 times deeper than the first, is not seen.
 export function cloudDecks(air: GiantAir, make: Make, warmthAtBar: (bar: number) => number, altitudeAtBarM: (bar: number) => number, cover: number, storm: number): GiantCloudDeck[] {
-  const found = CONDENSATES.map(c => deckAt(c, air, make.metals, warmthAtBar)).filter((d): d is DeckAt => d !== null).sort((a, b) => a.bar - b.bar);
+  const found = CONDENSATES.map(c => deckAt(c, air, make.metals, warmthAtBar)).filter((d): d is DeckAt => d !== null && d.bar <= DEEPEST_DECK_BAR).sort((a, b) => a.bar - b.bar);
   const heaps: Heap[] = [];
   for (const d of found) {
     const heap: Heap = { of: d.condensate, bar: d.bar, warmthK: d.warmthK, depth: d.depth, thicknessM: 0.52 * d.scaleM, baseM: altitudeAtBarM(d.bar), scattering: d.condensate.scattering, warmingK: d.warmingK };

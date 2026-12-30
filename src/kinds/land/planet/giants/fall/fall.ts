@@ -4,12 +4,12 @@ import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { glowOf, holdersAt } from '../../../../../makers/cosmos/interiors/places/holds';
 import type { InsideProfile } from '../../../../../makers/cosmos/interiors/records';
 import { insideAtDepth } from '../../../../../makers/cosmos/interiors/face';
-import type { GiantAir } from '../../../../../makers/land/weather/giant-mean';
 import { deckExtinctionPerM, giantWeatherAt } from '../../../../../makers/land/weather/giants';
 import { starFluxWm2, type GiantRecord, type WeatherWorld } from '../../../../../makers/land/weather/records';
 import { sunElevationRad } from '../../../../../makers/land/weather/sun';
 import type { Body } from '../../../../../universe/systems/record';
 import type { Moment } from '../../../../../universe/time/clock';
+import { airOf } from './air';
 import { levelAt, type Level } from './column';
 import { glowWm2, lightThrough, rayleighPerM, sightM, type Colour } from './light';
 import { ringPasses, towardStar } from './rings';
@@ -40,8 +40,6 @@ export interface FallSample extends Level {
   readonly holds: readonly string[];
 }
 
-export const airOf = (world: WeatherWorld): GiantAir =>
-  ({ seed: world.seed, gravityMS2: world.gravityMS2, warmthK: world.meanTemperatureK, molarKg: world.molarMassKg, locked: world.sky.locked });
 
 export function decksAt({ record, world }: Falling, direction: Vector3, moment: Moment): readonly Deck[] {
   return giantWeatherAt(record, world, direction, 0, moment).cloudDecks.map(deck => ({
