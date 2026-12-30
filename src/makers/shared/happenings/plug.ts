@@ -38,11 +38,11 @@ export default {
     flags: {
       address: 'place address key or universe',
     },
-    options: ['here', 'at', 'kind', 'distance'],
+    options: ['here', 'at', 'kind', 'distance', 'lat', 'lon'],
     checks: [
       { holds: ({ flags }) => flags.distance === undefined || Number(flags.distance) > 0, say: 'Give --distance as a positive number of metres.' },
     ],
-    help: 'What happens at an address and when: storms, flares, eclipses, tides, quakes, eruptions, falls, novae, supernovae, kilonovae, torn stars, migrations, works, and saved changes. Units: seconds, m, m/s, Mw, VEI, J, W, kg.',
+    help: 'What happens at an address and when: storms, flares, eclipses, tides, quakes, eruptions, falls, novae, supernovae, kilonovae, torn stars, migrations, works, and saved changes. At a place on a world (--lat, --lon): rain, snow and hail, bows and halos, mirage, aurora, snow lying, flood, landslide and fire. Units: seconds, m, m/s, Mw, VEI, J, W, kg.',
     example: 'happenings kinds',
     photographExample: 'happenings next eclipse',
     needs: 'a visited star (go star) or --address',
