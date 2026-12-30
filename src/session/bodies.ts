@@ -63,7 +63,7 @@ export class FlatBodies {
   get maps() { return heldGlobes(); }
   get waiting() { return this.loadingGlobes.size + this.standing; }
 
-  private ensureGlobe(planet: Planet, radiusM: number, reason: Reason = 'screen'): boolean {
+  private ensureGlobe(planet: Planet, radiusM: number, reason: Reason = 'screen', radiusPx = 0): boolean {
     if (planet.giant || held(planet, radiusM)) return true;
     if (typeof Worker === 'undefined' && !this.jobs()) {
       globeOf(planet, radiusM);
@@ -75,7 +75,7 @@ export class FlatBodies {
     const visible = reason === 'screen', loading = visible ? this.loadingGlobes : this.globesAhead;
     if (!loading.has(k) && !this.setbacks.waits(k)) {
       loading.add(k);
-      void import('../kinds/land/planet/requests').then(({ climateOf }) => climateOf(this.jobs() ?? work(), planet, radiusM, reason)).then(() => {
+      void import('../kinds/land/planet/requests').then(({ climateOf }) => climateOf(this.jobs() ?? work(), planet, radiusM, reason, undefined, () => radiusPx)).then(() => {
         this.setbacks.over(k);
         if (!visible) return;
         loading.delete(k);
@@ -169,7 +169,7 @@ export class FlatBodies {
         if (!land) continue;
         const awayM = near && focalPx ? Math.hypot(...convert(at, scene.frame).offset.map((x, i) => x - sphere.position[i]!)) : Infinity;
         const radiusPx = radiusM * (focalPx ?? 0) / Math.max(awayM, radiusM), visible = radiusPx >= WORLD_GLOBE_START_PX;
-        if (land.planet && !this.ensureGlobe(land.planet, radiusM, visible ? 'screen' : near ? 'nearby' : 'search')) continue;
+        if (land.planet && !this.ensureGlobe(land.planet, radiusM, visible ? 'screen' : near ? 'nearby' : 'search', radiusPx)) continue;
         const depth = land.planet?.giant ? depthBar : undefined;
         const key = groundKey(groundOf(scene, sphere.id), radiusM, land, depth);
         if (this.keep.has(key) || this.ledger.get(key, false) || this.setbacks.waits(key)) continue;

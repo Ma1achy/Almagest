@@ -162,6 +162,22 @@ export class FlatHost implements Host<FlatFrame> {
   private redirected = false;
   redraw() { this.redirected = true; }
   present() { this.targets?.present(this.context); }
+  private openLight() {
+    if (this.screen || this.openingScreen || this.screenFault) return;
+    this.openingScreen = true;
+    heard(import('../picture/screen.gpu').then(({ openScreen }) => openScreen(this.device, this.format)).then(opened => {
+      this.openingScreen = false;
+      if (this.destroyed) {
+        if (opened.ok) opened.value.destroy();
+        return;
+      }
+      if (opened.ok) {
+        this.screen = opened.value;
+        this.applyCameraChain?.(opened.value);
+      } else this.screenFault = opened.error.message;
+      if (this.screenMode) this.wake();
+    }), 'Could not open the light picture');
+  }
   onTime?: () => void;
   externalTiming = false;
   private seenWebRevision = 0;
@@ -226,25 +242,10 @@ export class FlatHost implements Host<FlatFrame> {
       this.picture.prepare(frame);
       this.prepared = frame;
     }
+    if (!lit && frame.reading && !frame.reading.late.length) this.openLight();
     if (lit) {
       this.revision = this.light.revision;
-      if (!this.screen && !this.openingScreen && !this.screenFault) {
-        this.openingScreen = true;
-        heard(import('../picture/screen.gpu').then(({ openScreen }) => openScreen(device, this.format)).then(opened => {
-          this.openingScreen = false;
-          if (this.destroyed) {
-            if (opened.ok) opened.value.destroy();
-            return;
-          }
-          if (opened.ok) {
-            this.screen = opened.value;
-            this.applyCameraChain?.(opened.value);
-          } else {
-            this.screenFault = opened.error.message;
-          }
-          this.wake();
-        }), 'Could not open the light picture');
-      }
+      this.openLight();
       if (this.screenFault) {
         const faults = frame.reading?.faults;
         if (faults && !faults.includes(this.screenFault)) faults.push(this.screenFault);

@@ -7,7 +7,11 @@ const FIRST_COUNTED = {
   warm: { latePxS: 349.9, holes: 0 },
   reload: { latePxS: 8093.4, holes: 6 },
 } as const;
-const BUDGET = FIRST_COUNTED;
+const BUDGET = {
+  cold: { latePxS: 3182, holes: 0 },
+  warm: { latePxS: 5.3, holes: 0 },
+  reload: { latePxS: 151.5, holes: 0 },
+} as const;
 
 it('flies from the web to the ground cold, warm and after a reload within the budget of lateness', async () => {
   const visits = valueOf(await flyVisits(1));
@@ -19,6 +23,7 @@ it('flies from the web to the ground cold, warm and after a reload within the bu
   for (const { visit, latePxS, holes, lateAtRest } of visits) {
     expect(latePxS, visit).toBeLessThanOrEqual(BUDGET[visit].latePxS);
     expect(holes, visit).toBeLessThanOrEqual(BUDGET[visit].holes);
+    expect(latePxS, visit).toBeLessThan(FIRST_COUNTED[visit].latePxS / 2);
     expect(lateAtRest, visit).toBe(0);
   }
 }, 240_000);

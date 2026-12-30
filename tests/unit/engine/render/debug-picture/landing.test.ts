@@ -143,3 +143,47 @@ it('makes only the searched world coarse when the system is distant but open', a
   ground.end(systems, eye);
   expect(stop).toHaveBeenCalledOnce();
 });
+
+it('starts a globe ahead in its system and at once from three pixels, and leaves the ball standing until all six roots are there', async () => {
+  const { positionAt, childFrame } = await import('../../../../../src/core/physics/frames/coordinates');
+  const { Jobs } = await import('../../../../../src/engine/run/jobs/queue');
+  const { WORLDS } = await import('../../../../../src/makers/land/planet-sites/living/record');
+  const planet = { ...WORLDS.wet, seed: 90210 }, radiusM = 6.4e6;
+  const frame = childFrame(universeFrame(), { kind: 'system', id: 'near', radius: 1e13, unitPc: 1 });
+  const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };
+  const spheres = [{ id: 'a', position: [0, 0, 0] as [number, number, number], temperatureK: 290, radiusM, land }];
+  const systems = [{ scene: { frame, spheres, time: 0n, detailed: 1 }, frames: { scene: frame, known: [] } }];
+  const jobs = new Jobs({ size: 4, stop() {}, run: () => new Promise(() => {}) });
+  const asked: string[] = [], request = vi.spyOn(jobs, 'request').mockImplementation((_plan, job, _data, reason) => {
+    asked.push(job + ' ' + reason);
+    return Promise.resolve({ globe: {}, weather: new Uint8Array(4) }) as never;
+  });
+  const ground = new FlatBodies(() => {}, () => ({ ask: vi.fn(), stop() {} }), () => jobs);
+  const look = async (distanceM: number) => {
+    ground.begin();
+    ground.end(systems, positionAt(frame, [0, 0, distanceM]), undefined, undefined, 500);
+    await vi.dynamicImportSettled();
+  };
+  await look(500 * radiusM);
+  await look(400 * radiusM);
+  expect(asked).toEqual(['globe nearby']);
+  await look(150 * radiusM);
+  expect(asked).toEqual(['globe nearby', 'globe screen']);
+  request.mockRestore();
+  jobs.stop();
+
+  const replies: (() => void)[] = [], out = new FlatScene();
+  const bare = new FlatBodies(() => {}, () => ({ stop() {}, ask: (_job, done) => { replies.push(() => done({
+    heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0, shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined }, 1)); } }));
+  const body = { own: universeFrame(), address: 'land', distanceM: 1e7, sphere: { radiusM, land: { seed: 8, gravity: 9, oldestGyr: 4 } },
+    view: { eye: [0, 0, 8400], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], widthPx: 800, heightPx: 600, focalPx: 400 } } as unknown as GroundBody;
+  const level = bare.level(), cells = () => { bare.begin(); const all = [...level.here(body, {} as Eye)]; for (const cell of all) level.flat(cell, {} as Eye, out, 5, 2); bare.end(); return all.length; };
+  expect(cells()).toBe(0);
+  expect(replies).toHaveLength(6);
+  for (const reply of replies.splice(0, 5)) reply();
+  expect(cells()).toBe(0);
+  expect(bare.waiting).toBe(1);
+  replies.splice(0, 1)[0]!();
+  expect(cells()).toBeGreaterThanOrEqual(6);
+  expect(bare.unmade).toBe(0);
+});

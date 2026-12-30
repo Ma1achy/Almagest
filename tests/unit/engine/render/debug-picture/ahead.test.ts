@@ -87,13 +87,20 @@ it('makes what stands where the eye will be, and keeps it back until it is there
   jobs.stop();
 });
 
-it.each([false, true])('gives guesses at most half the makers and requires slices for long guesses (sliced %s)', sliced => {
+it.each([false, true])('gives guesses all makers but one while nothing is asked for, half beside a picture that is, and requires slices for long guesses (sliced %s)', sliced => {
   const source = { id: 'wood', jobs: { cell: { estimateMs: 5000, run: () => ({}), ...sliced && { *steps() { yield; return {}; } } } } } as JobSource, run = vi.fn(() => new Promise<object>(() => {}));
   const jobs = new Jobs({ size: 6, stop() {}, run });
   for (let i = 0; i < 20; i++) jobs.ask(source, 'cell', i, PERHAPS_PX / 2);
   jobs.begin(source);
-  expect(run).toHaveBeenCalledTimes(sliced ? 3 : 0);
+  expect(run).toHaveBeenCalledTimes(sliced ? 5 : 0);
   jobs.stop();
+  run.mockClear();
+  const beside = new Jobs({ size: 6, stop() {}, run });
+  void beside.request(source, 'cell', 'seen', 'screen').catch(() => {});
+  for (let i = 0; i < 20; i++) beside.ask(source, 'cell', i, PERHAPS_PX / 2);
+  beside.begin(source);
+  expect(run).toHaveBeenCalledTimes(sliced ? 4 : 1);
+  beside.stop();
 });
 
 it('stands on the ground that a patch draws, and a patch does not take the place of a whole page', () => {

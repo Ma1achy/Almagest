@@ -49,7 +49,7 @@ export function tellMap(jobs: Jobs, note: MapNote | null): void {
   if (note) jobs.know(GROUND_MAP, note.map, note);
 }
 
-export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, reason: Reason, signal?: AbortSignal): Promise<Climate> {
+export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, reason: Reason, signal?: AbortSignal, errorPx?: () => number): Promise<Climate> {
   const job = { planet, radiusM }, k = keyOf(planet, radiusM);
   const ready = jobs.peek<Climate>(planetPlan, 'globe', job);
   const have = held(planet, radiusM);
@@ -62,7 +62,7 @@ export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, rea
     }
     return { globe: have, weather };
   }
-  const made = ready ?? await jobs.request<Climate>(planetPlan, 'globe', job, reason, signal);
+  const made = ready ?? await jobs.request<Climate>(planetPlan, 'globe', job, reason, signal, errorPx);
   maps.set(made.globe, made.weather);
   if (reason === 'screen' || reason === 'standing' || reason === 'sheet') hold(k, made.globe);
   return made;
