@@ -152,9 +152,11 @@ const FINE: readonly ((f: Form) => Fine)[] = [
   () => ({ cell: 1, hairs: 0.4 })
 ];
 const OFF: readonly ((a: Animal) => number)[] = [a => 0.5 * a.longM, a => a.longM / 60, a => Math.max(1.2 * own(a.form), a.longM / 170), a => own(a.form), a => 0.3 * own(a.form)];
+// source: OURS, measured: one body of a cast takes 25 to 90 s to grow at any level on one core
+const HUNG_MS = 900_000;
 const MS = [4000, 12000, 60000, 60000], MAKE = { skin: skinWords, hair: hairWords, scales: plateWords };
 const job = (make: keyof typeof MAKE, l: number) => ({
-  estimateMs: MS[l]!,
+  estimateMs: MS[l]!, hungMs: HUNG_MS,
   keep: MADE_BY,
   of: (a: Animal) => a.form,
   run: (f: Form): Made => MAKE[make](f.being, { ...FINE[l]!(f), level: l }, f.pieces[make === 'skin' ? 0 : make === 'hair' ? 1 : 2] || 1) });

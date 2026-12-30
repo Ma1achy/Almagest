@@ -22,8 +22,8 @@ const ADDRESS = '10/273/448/247/0>8/12/3/0/17>A1/0/12/2048/2048';
 
 const mirrored = ([x, y, z]: Vector3): Vector3 => [x, y, -z];
 
-export interface Look { scene: string; of: string; distanceM: number; errorPx?: number; turn?: number; scale?: number; bare?: boolean }
-export interface Shown { png: string; cover: number; colour: number[]; counts: unknown; numbers: unknown; bytes: number; draws: number; meshes: number; faults: string[]; frames: number }
+export interface Look { scene: string; of: string; distanceM: number; errorPx?: number; turn?: number; waitS?: number; scale?: number; bare?: boolean }
+export interface Shown { png: string; cover: number; colour: number[]; counts: unknown; numbers: unknown; bytes: number; draws: number; meshes: number; jobs: unknown; faults: string[]; frames: number }
 
 const loaded = import.meta.glob<Record<string, unknown>>('../../../src/kinds/*/*/scenes.ts');
 async function scenes(kind: string): Promise<readonly KindScene[]> {
@@ -80,7 +80,7 @@ async function stage(name: string, of: string) {
   return had;
 }
 
-export async function look({ scene: name, of, distanceM, errorPx, turn = 0.245, scale: over = 1, bare }: Look, toUpM = 3): Promise<Shown> {
+export async function look({ scene: name, of, distanceM, errorPx, turn = 0.245, waitS = 80, scale: over = 1, bare }: Look, toUpM = 3): Promise<Shown> {
   const { gather, out, index } = await stage(name, of), width = SIDE[0] * over, height = SIDE[1] * over;
   const to: Vector3 = [0, groups(of).length > 1 ? 10 : 0, RADIUS_M + toUpM], back = unit([Math.sin(turn), -Math.cos(turn), 0.12]), stands: Vector3 = [to[0] + back[0] * distanceM, to[1] + back[1] * distanceM, Math.max(RADIUS_M + 1.6, to[2] + back[2] * distanceM)];
   const away = unit(sub(stands, to)), right = unit(cross([0, 0, 1], away)), down = scale(cross(away, right), -1), eye = mirrored(stands);
@@ -100,7 +100,7 @@ export async function look({ scene: name, of, distanceM, errorPx, turn = 0.245, 
   device.queue.writeBuffer(viewsBuffer, 0, rows.floats, 0, 24);
   let frames = 0, settled = 0, draws = 0;
   const pack = Math.ceil(width * 4 / 256) * 256, read = device.createBuffer({ size: pack * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-  for (const until = performance.now() + 80_000; performance.now() < until && settled < 3; frames++) {
+  for (const until = performance.now() + 1000 * waitS; performance.now() < until && settled < 3; frames++) {
     if (bare) out.solidsOut.show(new Map(), { errorPx: 1, leastPx: 1.5 });
     else gather.show(out.solidsOut, { entries: index.all(), now: now as never, ahead: [], camera: { width, height }, focalPx, bands: visibleBands, errorPx });
     const edit = out.solidsOut.take();
@@ -119,7 +119,7 @@ export async function look({ scene: name, of, distanceM, errorPx, turn = 0.245, 
     host.submitted?.();
     await device.queue.onSubmittedWorkDone();
     settled = !gather.missing && !host.waiting && (ready || bare) ? settled + 1 : 0;
-    await new Promise(go => setTimeout(go, gather.missing || host.waiting ? 30 : 0));
+    await new Promise(go => setTimeout(go, gather.missing || host.waiting ? 250 : 0));
   }
   await read.mapAsync(GPUMapMode.READ);
   const bytes = new Uint8Array(read.getMappedRange()), canvas = document.createElement('canvas');
@@ -134,6 +134,6 @@ export async function look({ scene: name, of, distanceM, errorPx, turn = 0.245, 
   }
   context.putImageData(image, 0, 0);
   read.unmap(); read.destroy(); colour.destroy(); depth.destroy(); viewsBuffer.destroy();
-  return { png: canvas.toDataURL('image/png'), cover: cover / (width * height), colour: sum.map(v => v / Math.max(1, cover)), counts: readCrowdCounts(), numbers: { ...gather.numbers }, bytes: host.bytes, draws, meshes: out.solids.meshes.size, faults: [...reading.faults, ...errors.splice(0)], frames };
+  return { png: canvas.toDataURL('image/png'), cover: cover / (width * height), colour: sum.map(v => v / Math.max(1, cover)), counts: readCrowdCounts(), numbers: { ...gather.numbers }, bytes: host.bytes, draws, meshes: out.solids.meshes.size, jobs: { made: jobs.count.made, failed: jobs.count.failed, asked: gather.missing, list: jobs.list().map(({ job, state }) => job + ' ' + state) }, faults: [...reading.faults, ...errors.splice(0)], frames };
 }
 Object.assign(globalThis, { thingsPath: { open, look } });

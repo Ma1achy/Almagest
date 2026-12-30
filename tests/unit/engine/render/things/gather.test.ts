@@ -7,6 +7,8 @@ import { ItemIndex } from '../../../../../src/engine/run/things/items';
 import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { INSTANCE_BIT, INSTANCE_WORDS } from '../../../../../src/engine/render/crowds/types';
 import { scenes } from '../../../../../src/kinds/life/tree/scenes';
+import { scenes as animals } from '../../../../../src/kinds/life/animal/scenes';
+import { levelsOf } from '../../../../../src/engine/render/things/levels';
 import { sourceOfKind, WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
 
 it('gives each leaf bunch of an oak its own sphere on the crown', () => {
@@ -26,4 +28,17 @@ it('gives each leaf bunch of an oak its own sphere on the crown', () => {
     expect(new Uint32Array(placed.buffer)[at + 19]! & INSTANCE_BIT.mirrored).toBe(INSTANCE_BIT.mirrored);
     expect(placed[at + 3]).toBeCloseTo(group.reachM, 3);
   });
+});
+
+it('asks the crew only for the parts that an item has', () => {
+  const kind = WORLD_KINDS.find(k => k.id === 'animal')!, item = animals.find(s => s.name === 'scale')!.items[5]!, asked: string[] = [];
+  const { levels } = levelsOf(kind, item);
+  expect(item.groups!.map(g => g.mesh)).toEqual([0]);
+  for (const { slots, needs } of levels.slice(1)) {
+    expect(needs).toHaveLength(1);
+    expect(slots.slice(1).every(use => !use.job && !use.corners)).toBe(true);
+    asked.push(slots[0]!.job!);
+  }
+  expect(asked).toEqual(['skin1', 'skin2', 'skin3', 'skin3']);
+  expect(levelsOf(kind, { ...item, groups: [{ ...item.groups![0]!, mesh: 1 }] }).key).not.toBe(levelsOf(kind, item).key);
 });

@@ -1,4 +1,4 @@
-import type { Made, SurfaceError } from '../../../makers/shared/records/things';
+import type { Item, Made, SurfaceError } from '../../../makers/shared/records/things';
 import { jobKey, recordText } from '../../run/jobs/queue';
 import { LIGHT_ERROR } from '../../run/level/choose';
 import type { AnyKind, LevelMesh } from '../../run/things/kind';
@@ -20,9 +20,11 @@ export interface FormLevels {
 
 export const inputOf = (kind: AnyKind, job: string, data: object): object => (kind.jobs![job]!.of?.(data) ?? data);
 
-const known = new WeakMap<object, FormLevels>();
-export function levelsOf(kind: AnyKind, data: object): FormLevels {
-  const had = known.get(data);
+type Parted = Pick<Item<object, object>, 'data' | 'groups' | 'whole'>;
+const known = new WeakMap<object, Map<string, FormLevels>>();
+export function levelsOf(kind: AnyKind, { data, groups, whole }: Parted): FormLevels {
+  const filled = (slot: number) => !!whole || !groups || groups.some(g => (g.mesh ?? 0) === slot && g.count > 0);
+  const some = kind.levels[0]!, empty = [some, ...some.more ?? []].flatMap((_, slot) => filled(slot) ? [] : [slot]).join(), forms = known.get(data) ?? new Map<string, FormLevels>(), had = forms.get(empty);
   if (had?.kind === kind) return had;
   const scale = kind.detailScale?.(data) ?? 1;
   const slot = ({ needs, corners = 0, omitted, measuresWhole }: LevelMesh): SlotUse => ({
@@ -30,14 +32,14 @@ export function levelsOf(kind: AnyKind, data: object): FormLevels {
     ...omitted && { omitted: jobKey(kind, omitted, inputOf(kind, omitted, data)) },
   });
   const levels = kind.levels.map((level): FormLevel => {
-    const slots = [level, ...level.more ?? []].map(slot), { lengthM, light } = level.error(data);
+    const slots = [level, ...level.more ?? []].map((mesh, n): SlotUse => filled(n) ? slot(mesh) : { corners: 0 }), { lengthM, light } = level.error(data);
     return { whole: !!level.whole, slots, needs: slots.flatMap(use => use.key ? [use.key] : []), nominalM: light > LIGHT_ERROR ? Infinity : lengthM / scale };
   });
   const near = Math.max(0, levels.findIndex(level => !level.whole));
   const inputs = new Set(levels.flatMap(level => level.slots.flatMap(use => use.job ? [recordText(inputOf(kind, use.job, data))] : [])));
   const nominal = kind.detailScale ? [] : levels.map(level => level.nominalM.toPrecision(6));
-  const form: FormLevels = { key: [kind.id, ...inputs, ...nominal].join('|'), kind, data, scale, levels, near };
-  known.set(data, form);
+  const form: FormLevels = { key: [kind.id, ...inputs, ...nominal, ...empty && [`without ${empty}`]].join('|'), kind, data, scale, levels, near };
+  forms.set(empty, form); known.set(data, forms);
   return form;
 }
 

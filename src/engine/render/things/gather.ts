@@ -70,7 +70,7 @@ export class SolidGather {
     if (things.length > MOST_THINGS) things.length = MOST_THINGS;
     const wanted = things.map((s): Wanted => {
       this.refine(s.entry);
-      const { kind, item } = s.entry, form = levelsOf(kind, item.data), errors = errorsOf(form, this.facts);
+      const { kind, item } = s.entry, form = levelsOf(kind, item), errors = errorsOf(form, this.facts);
       let soonM = s.distM;
       for (const later of ask.ahead) soonM = Math.min(soonM, seen(s.entry, later)?.distM ?? Infinity);
       const wasNear = this.held.get(s.entry.key)?.near ?? false;
@@ -93,7 +93,7 @@ export class SolidGather {
   private refine(entry: Entry): void {
     const { kind, item } = entry;
     if (!item.whole || !kind.refine) return;
-    for (const level of levelsOf(kind, item.data).levels) {
+    for (const level of levelsOf(kind, item).levels) {
       const parts = level.needs.map(key => this.parts.get(key)).find(Boolean);
       if (!parts) continue;
       entry.item = kind.refine(item, parts);
