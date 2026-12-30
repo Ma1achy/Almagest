@@ -7,6 +7,7 @@ import type { Spot } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import type { VerbAsk, VerbFault } from '../plug/contract';
 import { EXTINCTION, lifeEdits } from './edits';
+import { TAKEN } from './crowds';
 
 export async function lifeAtAddress(ask: VerbAsk): Promise<Result<unknown, VerbFault>> {
   const [action, ...rest] = ask.args, named = action === 'why' || action === 'gone' || action === 'remove';
@@ -16,6 +17,7 @@ export async function lifeAtAddress(ask: VerbAsk): Promise<Result<unknown, VerbF
   }
   const { galaxy, star, body } = parsed.value, address = placeKey({ galaxy, star, body });
   const on = { address, moment: ask.moment };
+  if (action === 'crowds' || action === 'ones' || action === 'take') return crowdsAt(ask, address, action, rest);
   const found = await atPlace(ask.take, 'life', on);
   if (!found.ok) return found;
   const life = found.value;
@@ -75,4 +77,31 @@ export async function lifeAtAddress(ask: VerbAsk): Promise<Result<unknown, VerbF
     }
     default: return failed({ kind: 'usage', say: 'Choose web, numbers, fuels, why, gone or remove at this address' });
   }
+}
+
+const MOST_ONES = 200;
+
+async function crowdsAt(ask: VerbAsk, address: string, action: 'crowds' | 'ones' | 'take', rest: readonly string[]): Promise<Result<unknown, VerbFault>> {
+  const on = { address, moment: ask.moment };
+  if (action === 'take') {
+    if (!ask.visit) return failed({ kind: 'part-not-in-yet', what: 'saving what was taken away on this visit' });
+    const saved = await ask.visit.change(address, TAKEN, rest[0]!);
+    return saved.ok ? succeeded({ address, taken: rest[0]!, moment: String(ask.moment) }) : saved;
+  }
+  const dir = dirAsked(rest);
+  if (!dir.ok) return dir;
+  const found = await atPlace(ask.take, 'crowds', on);
+  if (!found.ok) return found;
+  const crowds = found.value, spot: Spot = { direction: [...dir.value], cellM: Number(ask.flags.cell ?? PATCH_M) }, cell = crowds.cellAt(spot);
+  if (action === 'ones') {
+    const ones = crowds.ones(cell, 0, MOST_ONES);
+    return ones.ok ? succeeded({ address, moment: String(ask.moment), cell, ...ones.value }) : ones;
+  }
+  const crowded = crowds.cell(cell), census = crowds.census(spot);
+  if (!crowded.ok) return crowded;
+  if (!census.ok) return census;
+  return succeeded({
+    address, moment: String(ask.moment), cell, areaM2: crowded.value.areaM2, why: census.value.why,
+    forms: crowded.value.forms.map(({ entry, living }) => ({ id: entry.form.id, name: entry.form.name, group: entry.form.group, medium: entry.form.medium, motion: entry.form.motion, count: living, cover: entry.cover, heightM: entry.form.heightM, season: entry.leaf, why: entry.why })),
+  });
 }
