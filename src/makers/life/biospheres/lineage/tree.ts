@@ -113,9 +113,11 @@ function step(world: LineageWorld, atlas: Atlas, state: State, at: number): Stat
     const fed = (p: number) => !g.eats.length || g.eats.some(food => held.get(food)!.has(p));
     const fit = atlas.provinces.filter(p => habitable(world, g, p, climate) && fed(p.index)).map(p => p.index);
     const fits = new Set(fit);
+    const struck = new Set<number>();
     for (const [p, id] of old) {
       const killed = shock && draw(byName(world.seed, 'land', `dies:${g.guild}:${atlas.provinces[p]!.name}:${at}`), 'lineage.dies') < shock.severity * g.frail;
-      if (fits.has(p) && !killed && !removed.has(id)) now.set(p, id);
+      if (killed || removed.has(id)) struck.add(p);
+      else if (fits.has(p)) now.set(p, id);
     }
     const born = (id: string, parent: string | undefined, home: number, cause: Cause) => branches.set(id, { id, guild: g.guild, parent, bornStep: at, home, cause });
 
@@ -127,7 +129,8 @@ function step(world: LineageWorld, atlas: Atlas, state: State, at: number): Stat
         for (const p of part) now.set(p, child);
       }
     }
-    const empty = fit.filter(p => !now.has(p));
+    // source: PRIOR, what a crisis empties stays empty for one step before others move in (recovery took millions of years after the great dyings, Alroy 2008)
+    const empty = fit.filter(p => !now.has(p) && !struck.has(p));
     const given = new Map<number, string>();
     for (const part of componentsOf(open, empty)) {
       const near = open.flatMap(([a, b]) => part.includes(a) && now.has(b) ? [now.get(b)!] : part.includes(b) && now.has(a) ? [now.get(a)!] : []).sort();
