@@ -7,6 +7,7 @@ import type { LakeRelease } from './storage';
 import { riverSpeedMS } from './inland';
 
 export interface RiverRouting {
+  readonly annual?: { readonly landRainM3S: number; readonly toSeaM3S: number; readonly inlandM3S: number };
   readonly cellM: number;
   readonly downstream: Int32Array;
   readonly directions: Float32Array;

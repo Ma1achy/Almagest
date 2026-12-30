@@ -1,7 +1,6 @@
-import { matterOf } from '../../../../core/physics/matter/base.twin';
-import type { Family } from '../../../../core/physics/matter/types';
+import type { SurfaceFamily } from './index';
 
-export const plain: Family = {
+export const plain: SurfaceFamily = {
   id: 'plain',
   numbers: ['scratch spacing m', 'scratch width m', 'scratch slope'],
   wgsl: /* wgsl */`
@@ -20,5 +19,4 @@ fn mat_plain(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   return m;
 }
 `,
-  twin: (r, _p, n) => matterOf(r, n),
 };

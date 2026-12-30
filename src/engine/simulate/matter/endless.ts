@@ -2,7 +2,7 @@ import { betweenPatterns, patterned } from './patterns';
 import { LOOSE_GRAINS } from './families/grains';
 import { broken, failed, succeeded, type Result } from '../../../core/result';
 import { KINDS } from './kinds';
-import { exposureForms } from './mixture';
+import { blockSpacingM, exposureForms } from './mixture';
 import { GROWS } from './age';
 import { FAMILIES, family } from './families/index';
 import { materialRandom, materialHash } from './laws';
@@ -64,7 +64,7 @@ function shapeMaterial(seed: number, place: PlaceFacts, ground: readonly number[
   const measured = place.groundShares !== undefined;
   if (!place.sediment && (measured ? !place.loose : x < 0.62 - 0.1 * wet)) {
     const size = place.grainM ?? from(1.2e-3, 0.02);
-    return row('crystal', mix(4), { rough: some(0.35, 0.75), reliefM: from(0.006, 0.02), piece: { length: size, height: 0, depth: 0, joint: 0 }, own: [!measured && ground.length > 1 && u() < 0.4 ? some(0.02, 0.25) : 0, size * from(2.5, 8), some(0.05, 0.25), some(0.03, 0.15), from(0.2, 1.2)] });
+    return row('crystal', mix(4), { rough: some(0.35, 0.75), reliefM: from(0.006, 0.02), piece: { length: size, height: 0, depth: 0, joint: blockSpacingM }, own: [!measured && ground.length > 1 && u() < 0.4 ? some(0.02, 0.25) : 0, size * from(2.5, 8), some(0.05, 0.25), some(0.03, 0.15), from(0.2, 1.2)] });
   }
   if (place.sediment || !measured && x < 0.62 + 0.15 * wet) return row('layered', mix(4), { rough: some(0.6, 0.9), reliefM: from(0.006, 0.016), piece: { length: 0, height: from(0.02, 0.7), depth: 0, joint: 0 }, own: [u() ** 2 * 0.8, some(0, 6.28), from(0.004, 0.04), some(0.05, 0.25), from(0.003, 0.08), from(0.006, 0.06), some(0, 0.2), from(0.15, 0.6), some(0.1, 0.6)] });
   const size = place.grainM ?? from(0.01, 0.4) * low, round = measured ? some(0, 1) : Math.min(wet * some(0.5, 1.3), 1), dunes = !measured && u() < 0.25 * (1 - wet) + 0.05;

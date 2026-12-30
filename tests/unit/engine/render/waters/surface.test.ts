@@ -1,3 +1,7 @@
+import froth from '../../../../../src/engine/render/waters/froth.wgsl?raw';
+import harmonic from '../../../../../src/engine/render/clear/harmonic.wgsl?raw';
+import glitter from '../../../../../src/engine/render/clear/glitter.wgsl?raw';
+import attenuation from '../../../../../src/engine/render/clear/attenuation.wgsl?raw';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { CELLS, direction, nodeAt } from '../../../../../src/core/math/geometry/cube';
@@ -9,10 +13,11 @@ import { FlatScene, WATER_VERTEX_WORDS } from '../../../../../src/engine/render/
 import { GROUND_SIDE } from '../../../../../src/engine/render/debug-picture/sphere';
 import { resolveWgslModule } from '../../../../../src/engine/render/gpu/wgsl-modules';
 import type { GroundSamples } from '../../../../../src/engine/render/matter/gives';
-import { pageWaves, waterFaces } from '../../../../../src/engine/render/waters/record';
+import { cornerWaves, pageWaves, waterFaces } from '../../../../../src/engine/render/waters/record';
 import { waterTile } from '../../../../../src/engine/render/waters/tile';
 import { openWaters } from '../../../../../src/makers/land/waters/face';
 import { waterLightAt } from '../../../../../src/makers/land/waters/light/incident';
+import beckmann from '../../../../../src/core/physics/light/within/beckmann.wgsl?raw';
 import erf from '../../../../../src/core/math/integration/erf.wgsl?raw';
 import fresnelWgsl from '../../../../../src/core/physics/light/fresnel.wgsl?raw';
 import mirror from '../../../../../src/engine/render/waters/mirror.wgsl?raw';
@@ -54,10 +59,15 @@ function record(windMS: number, bedM: number) {
   // As the eye sees it from so far that every wave is in the spread: level water, and the slopes of all its waves.
   const much = words[7]!, spread = much * much * waves.rows.slice(2).reduce((s, m) => s + 0.5 * (m[0] ** 2 + m[1] ** 2) * m[2] ** 2, waves.rows[0]![3]);
   const level = [...unit(tile.pointsM[0]!), words[3]!, words[4]!, words[5]!, words[6]!, spread, ...words.slice(8)];
-  return { words: level, corner: words, faces, tile, waves };
+  return { water, words: level, corner: words, faces, tile, waves };
 }
 
-const sources = { 'core/math/integration/erf.wgsl': erf, 'core/physics/light/fresnel.wgsl': fresnelWgsl, 'engine/render/waters/mirror.wgsl': mirror, 'engine/render/waters/surface.wgsl': surface };
+const sources = {
+  'core/physics/light/within/beckmann.wgsl': beckmann,
+  'engine/render/waters/froth.wgsl': froth,
+  'engine/render/clear/harmonic.wgsl': harmonic,
+  'engine/render/clear/glitter.wgsl': glitter,
+  'engine/render/clear/attenuation.wgsl': attenuation, 'core/math/integration/erf.wgsl': erf, 'core/physics/light/fresnel.wgsl': fresnelWgsl, 'engine/render/waters/mirror.wgsl': mirror, 'engine/render/waters/surface.wgsl': surface };
 const LOOKS = 8;
 // Looks from 8 deg to 80 deg above the water, toward and across the sun; under water, up from below at the same slopes.
 function shade(words: readonly number[], under: boolean) {
@@ -178,6 +188,7 @@ it('adds each page\'s waves as the processor adds them, and spreads what is too 
     climateAt: () => ({ warmthK: 288, windEastMS: 10, windNorthMS: 0, rainMYr: 1, currentWarmingK: 0, inlandShare: 0 }),
   }));
   const { wave } = valueOf(face.at({ dir: toward, footprintM: 0.02 }, 0n));
+  expect(new Set(wave.modes.map(m => Math.atan2(m.sinDir, m.cosDir))).size).toBeGreaterThan(12);
   const steep = (m: (typeof wave.modes)[number]) => m.kPerM * m.shoalKScale * m.ampM * m.weight;
   const kept = [...wave.modes].sort((a, b) => steep(b) - steep(a)).slice(0, 48).map(m => ({ ...m, ampM: m.ampM * m.weight, weight: 1 }));
   const spots = [[0, 0], [1.5, -2], [6, 3], [-11, 7], [20, 25]] as const;
@@ -185,6 +196,8 @@ it('adds each page\'s waves as the processor adds them, and spreads what is too 
   const code = `@group(0) @binding(0) var<storage, read> seaModes: array<vec4f>;
 @group(0) @binding(1) var<storage, read> spots: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> answer: array<vec4f>;
+fn sea_row(row: u32) -> vec4f { return seaModes[row]; }
+${harmonic}
 ${wavesWgsl}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = spots[id.x]; let s = sea_tilt(0u, p.xy, p.z, 1.0); answer[id.x] = vec4f(s.slope, s.spread, 0.0); }`;
   const read = (given: number[]) => {
@@ -205,6 +218,22 @@ ${wavesWgsl}
   expect(worst).toBeLessThan(0.02 * most);
   const far = read([0, 0, 1e5, 0]);
   expect([far[0], far[1]]).toEqual([0, 0]);
+  expect(far[2]).toBeCloseTo(waves.farSpread, 6);
   expect(far[2]! / wave.totalSlopeVariance).toBeGreaterThan(0.95);
   expect(far[2]! / wave.totalSlopeVariance).toBeLessThan(1.05);
+});
+
+it('makes the same anchor on the shared edge when the two pages have different deepest corners', () => {
+  const { tile, water, waves } = open;
+  const reversed = { ...tile, corners: [...tile.corners].reverse(), pointsM: [...tile.pointsM].reverse() };
+  const other = valueOf(pageWaves(water, 0n, reversed));
+  const left = valueOf(cornerWaves(water, tile, waves));
+  const right = valueOf(cornerWaves(water, reversed, other));
+  expect(left[0]!.rows).not.toEqual(left[1]!.rows);
+  expect(left.map(a => a.rows)).toEqual(right.reverse().map(a => a.rows));
+  const vertices = new Set<number>();
+  waterFaces(tile, tile.pointsM, waves, 0, (a, b, c) => {
+    for (const v of [a, b, c]) vertices.add(v.words[0]!);
+  }, left.map((waves, table) => ({ waves, table })));
+  expect(vertices.size).toBe(tile.pointsM.length);
 });

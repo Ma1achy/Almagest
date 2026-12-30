@@ -1,6 +1,4 @@
-import { VolumeKind } from '../../types';
-import { SplatArchetype } from '../../types';
-import type { Vec3, Mat3 } from './map';
+import type { Mat3 } from './map';
 
 // source: Hamilton quaternion [x, y, z, w] to row-major rotation.
 export function quatToMat3(qx: number, qy: number, qz: number, qw: number, out: Mat3): Mat3 {
@@ -34,53 +32,4 @@ export function mat3ToQuatXyzw(m: Mat3): [number, number, number, number] {
   }
   const l = Math.hypot(x, y, z, w) || 1;
   return [x / l, y / l, z / l, w / l];
-}
-
-export const DEFORM_SIGMA_MIN = 0.5;
-export const DEFORM_SIGMA_MAX = 3.0;
-export const DEFORM_ANISOTROPY_MAX = 3.0;
-
-export function isConvected(archetype: number): boolean {
-  return (
-    archetype === SplatArchetype.HII_NEBULA ||
-    archetype === VolumeKind.CLUSTER ||
-    archetype === SplatArchetype.POINT_STAR
-  );
-}
-
-// source: Gram–Schmidt on the two largest axes after transport by J / scale.
-export function convectAxes(J: Mat3, Rq: Mat3, sx: number, sy: number, sz: number, out: Mat3): boolean {
-  const s = [sx, sy, sz];
-  const k1 = s[0]! >= s[1]! ? (s[0]! >= s[2]! ? 0 : 2) : s[1]! >= s[2]! ? 1 : 2;
-  const r1 = (k1 + 1) % 3;
-  const r2 = (k1 + 2) % 3;
-  const k2 = s[r1]! >= s[r2]! ? r1 : r2;
-  const k3 = 3 - k1 - k2;
-  const push = (k: number): Vec3 => [
-    J[0]! * Rq[k]! + J[1]! * Rq[3 + k]! + J[2]! * Rq[6 + k]!,
-    J[3]! * Rq[k]! + J[4]! * Rq[3 + k]! + J[5]! * Rq[6 + k]!,
-    J[6]! * Rq[k]! + J[7]! * Rq[3 + k]! + J[8]! * Rq[6 + k]!,
-  ];
-  const u = push(k1);
-  const lu = Math.hypot(u[0], u[1], u[2]);
-  if (!(lu > 1e-12)) return false;
-  for (let a = 0; a < 3; a++) u[a] = u[a]! / lu;
-  const v = push(k2);
-  const d = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
-  for (let a = 0; a < 3; a++) v[a] = v[a]! - d * u[a]!;
-  const lv = Math.hypot(v[0], v[1], v[2]);
-  if (!(lv > 1e-9 * lu)) return false;
-  for (let a = 0; a < 3; a++) v[a] = v[a]! / lv;
-  const parity = (k2 - k1 + 3) % 3 === 1 ? 1 : -1;
-  const w: Vec3 = [
-    parity * (u[1] * v[2] - u[2] * v[1]),
-    parity * (u[2] * v[0] - u[0] * v[2]),
-    parity * (u[0] * v[1] - u[1] * v[0]),
-  ];
-  for (let a = 0; a < 3; a++) {
-    out[a * 3 + k1] = u[a]!;
-    out[a * 3 + k2] = v[a]!;
-    out[a * 3 + k3] = w[a]!;
-  }
-  return true;
 }

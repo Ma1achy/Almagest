@@ -18,12 +18,13 @@ import { EndlessWeb, workedTiles } from '../web/stream';
 import { observerPlace, visitEpoch } from '../web/visit-clock';
 
 const MAKE_MS = 4;
+const scope = self;
 
-self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
+scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const result = await openAddress(data);
-  if (!result.ok) { self.postMessage({ refused: result.error.message } satisfies BareMessage); return; }
+  if (!result.ok) { scope.postMessage({ refused: result.error.message } satisfies BareMessage); return; }
   const { opened, sky, root, near, now, emissionEtaMpc } = result.value, how = data.how ?? NONE, causes = catalogueCauses(how);
-  const wake = (news?: unknown, behind?: boolean) => { self.postMessage({ wake: true, news, behind } satisfies BareMessage); };
+  const wake = (news?: unknown, behind?: boolean) => { scope.postMessage({ wake: true, news, behind } satisfies BareMessage); };
   const galaxies = new OpenGalaxies(sky, root, undefined, () => { wake(); }, undefined, now);
   const clock = { seed: data.seed, how, mode: data.mode ?? 'everywhere', stoppedAt: data.stoppedAt };
   const worlds = openPlugs(plugs, clock, () => { wake(); });
@@ -43,14 +44,15 @@ self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   galaxies.useEpoch(now, data.mode === 'light-stopped' ? data.stoppedAt?.place : undefined);
   galaxies.hold(opened.frames.scene, opened.params, 0, near.key, emissionEtaMpc);
 
-  self.onmessage = answering(async ({ data: request }: MessageEvent<BareRequest>) => {
+  scope.onmessage = answering(async ({ data: request }: MessageEvent<BareRequest>) => {
     const visit = visitEpoch(data, request.time);
-    if (!visit.ok) { self.postMessage({ refused: visit.error.message } satisfies BareMessage); return; }
+    if (!visit.ok) { scope.postMessage({ refused: visit.error.message } satisfies BareMessage); return; }
     const epoch = recipeNow(how, visit.value.moment);
     if (!epoch.ok) {
       web.cancelWork();
       galaxies.cancelWork();
-      await answerFrame(selection, request, wake, epoch.error);
+      const { result, transfer } = await answerFrame(selection, request, wake, epoch.error);
+      scope.postMessage(result, { transfer });
       return;
     }
     const observer = data.mode === 'light-running' ? observerPlace(cameraPlace(request.camera, request.frames), root) : visit.value.stopped;
@@ -66,10 +68,11 @@ self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, epoch: epoch.value, nowS: request.nowS, seen: { camera, frames },
       about: (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined }); };
     if (!first) lookRound();
-    await answerFrame(selection, picture.request, wake, undefined, picture.time);
+    const { result, transfer } = await answerFrame(selection, picture.request, wake, undefined, picture.time);
+    scope.postMessage(result, { transfer });
     if (first) lookRound();
     await (crew ??= startCrew());
     if (galaxies.make(MAKE_MS)) wake();
   });
-  self.postMessage({ opened } satisfies BareMessage);
+  scope.postMessage({ opened } satisfies BareMessage);
 });

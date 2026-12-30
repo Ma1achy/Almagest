@@ -1,36 +1,30 @@
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { buildGalaxyStructureContext } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
-import { emitStarClustersSubsystem } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/star-clusters';
-import { SplatBufferWriter } from '../../../../../../src/makers/cosmos/galaxy/subsystems/writer';
-import { packHalf2x16AsU32 } from '../../../../../../src/makers/cosmos/galaxy/types';
 import {
   buildCanonicalObDonorCatalogue,
 } from '../../../../../../tools/build/tables/ob-donor-catalogue';
 
-const digest = (values: ArrayBufferView) => createHash('sha256')
-  .update(new Uint8Array(values.buffer, values.byteOffset, values.byteLength))
-  .digest('hex');
-
 describe('offline canonical OB donor catalogue', () => {
   it.each(['spiral', 'barred', 'flocculent'] as const)(
-    'captures %s without changing packed generation',
+    'captures %s without changing the stellar and nebular records',
     (presetId) => {
       const catalogue = buildCanonicalObDonorCatalogue({ presetId });
       const { canonicalParams, canonicalSceneKey, donors } = catalogue;
       const control = generateProceduralSplats(canonicalParams);
       const captured = generateProceduralSplats(canonicalParams, { obRootDonorSceneRevision: canonicalSceneKey });
       expect(control).not.toHaveProperty('obRootDonors');
-      expect(digest(captured.splats)).toBe(digest(control.splats));
-      expect(digest(captured.residuals)).toBe(digest(control.residuals));
+      expect(captured.structureCtx.clusters).toEqual(control.structureCtx.clusters);
+      expect(captured.structureCtx.hii).toEqual(control.structureCtx.hii);
+      expect(captured.structureCtx.gas?.ionised).toEqual(control.structureCtx.gas?.ionised);
       expect(captured.obRootDonors).toEqual(donors);
       expect(donors.length).toBeGreaterThan(0);
       const record = donors[0]!;
-      const words = new Uint32Array(captured.splats.buffer);
-      expect(words[record.macroIndex * 16 + 13]).toBe(packHalf2x16AsU32(record.logAgeYr, record.logZSolar));
-      expect(words[record.macroIndex * 16 + 15]).toBe(80000 + record.id.candidateIndex);
+      const cluster = captured.structureCtx.clusters?.[record.macroIndex];
+      expect(cluster?.center).toEqual(record.positionHr);
+      expect(cluster?.logAgeYr).toBe(record.logAgeYr);
+      expect(cluster?.logZSolar).toBe(record.logZSolar);
+      expect(cluster?.seed).toBe(80000 + record.id.candidateIndex);
       const donorsBySlot = new Map(donors.map(donor => [donor.macroIndex, donor]));
       const anchors = captured.structureCtx.anchors.filter(anchor => anchor.kind === 1);
       expect(anchors.length).toBeGreaterThan(0);
@@ -43,27 +37,6 @@ describe('offline canonical OB donor catalogue', () => {
       expect(record.id.sceneRevision).toBe(canonicalSceneKey);
     },
   );
-
-  it('keeps young anchors without macro ownership after the writer fills', () => {
-    const params = SCENARIO_BY_ID.get('spiral')!.params;
-    const context = buildGalaxyStructureContext(params);
-    const writer = new SplatBufferWriter(1);
-    const capture: NonNullable<Parameters<typeof emitStarClustersSubsystem>[3]> = {
-      sceneRevision: 'capacity-fixture', records: [],
-    };
-    emitStarClustersSubsystem(writer, context, {
-      nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0,
-      nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0,
-      nObMax: 3, obLum1e6LsunR: 1, sfActivity: 1, exactBudgetMode: true,
-    }, capture);
-
-    expect(writer.count).toBe(1);
-    expect(capture.records.map(donor => donor.macroIndex)).toEqual([0]);
-    expect(context.anchors.map(anchor => anchor.kind)).toEqual([1, 1, 1]);
-    expect(context.anchors[0]?.macroRootSlot).toBe(0);
-    expect(context.anchors[1]).not.toHaveProperty('macroRootSlot');
-    expect(context.anchors[2]).not.toHaveProperty('macroRootSlot');
-  });
 
   it('normalizes default values and changes identity when full physical allocation changes', () => {
     const standard = buildCanonicalObDonorCatalogue({ presetId: 'spiral' });

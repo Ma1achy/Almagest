@@ -30,6 +30,10 @@ export function squareMetresToHectares(areaM2: SquareMetres): Hectares {
   return areaM2 / SQUARE_METRES_PER_HA;
 }
 
+export function celsiusToKelvin(temperatureC: number): Kelvin {
+  return temperatureC + ZERO_KELVIN_CELSIUS;
+}
+
 export function kelvinToCelsius(temperatureK: Kelvin): number {
   return temperatureK - ZERO_KELVIN_CELSIUS;
 }

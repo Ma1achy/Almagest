@@ -10,7 +10,11 @@ export default {
     // source: cloud/alien-lands acf744467, Holm field and lift threshold
     imaginedLand: { name: 'Floating land', unit: 'field strength', usual: 0, least: 0, most: 9, step: 0.05 },
   },
-  reads: ['ground', 'landforms', 'crust', 'changes', 'minerals', 'climate', 'waters'],
+  reads: ['picture', 'substances', 'light', 'ground', 'landforms', 'crust', 'changes', 'minerals', 'climate', 'waters', 'ages', 'star-tree'],
+  finders: [
+    { names: ['ringed world', 'ringed planet', 'ringed', 'rings'], read: async ask => (await import('./find')).findRinged(ask) },
+    { names: ['giant', 'giant planet', 'giant world'], read: async ask => (await import('./find')).findGiants(ask) },
+  ],
   doctor: async (ask, take) => (await import('./land/doctor')).groundDoctor(ask, take),
   verbs: [{
     flags: { relief: 'flag' },
@@ -23,6 +27,15 @@ export default {
     landforms: { from: ['ground', 'crust', 'minerals', 'climate', 'waters'], open: async take => (await import('./land/forms')).formsFrom(take) },
     ground: { from: ['crust', 'changes', 'minerals', 'waters', 'climate'], open: async (take, universe?: UniverseAsked) =>
       (await import('./land/ground/face')).groundFromSetting(take, universe?.how.systems?.['planet.imaginedLand']) },
+  },
+  picture: {
+    host: 'surface',
+    async open(lease, take) {
+      const [{ openSurface }, { materialFrame }] = await Promise.all([
+        import('../../../engine/render/matter/surface/picture.gpu'), import('./land/page/material'),
+      ]);
+      return openSurface(lease, take, materialFrame());
+    },
   },
   fields: {
     order: -1,

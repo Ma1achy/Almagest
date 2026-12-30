@@ -160,11 +160,8 @@ it('brings what a maker did from its worker to the worker of the page, and on on
   await done;
   expect(spanLog.since(from).spans).toEqual([{ lane: 'maker worker 1', name: 'web tiles tile', startMs: 5000, ms: 40 }]);
   crew.stop();
-  const posted: { spans?: unknown[] }[] = [];
-  vi.stubGlobal('self', { postMessage: (answer: { spans?: unknown[] }) => { posted.push(answer); } });
   const selection = { answer: () => ({ result: {} as { spans?: unknown[] }, transfer: [] }) };
-  await answerFrame(selection as never, { debug: {} } as never, () => {});
-  await answerFrame(selection as never, { debug: {} } as never, () => {});
-  expect(posted.map(p => p.spans?.length)).toEqual([expect.any(Number), undefined]);
-  vi.unstubAllGlobals();
+  const first = await answerFrame(selection as never, { debug: {} } as never, () => {});
+  const second = await answerFrame(selection as never, { debug: {} } as never, () => {});
+  expect([first.result.spans?.length, second.result.spans?.length]).toEqual([expect.any(Number), undefined]);
 });

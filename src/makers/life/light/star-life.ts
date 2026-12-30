@@ -1,4 +1,5 @@
 import { lightSpeedMS } from '../../../core/physics/constants';
+import { ASTROPHAGE_CELL } from '../star-life/constants';
 import type { StarLifeFace } from '../star-life/face';
 import type { Vec3 } from '../../shared/light/records';
 import type { EmitterRecord } from '../../shared/light/adapters/emit/record';
@@ -27,7 +28,7 @@ export function starLifeLightEmitters(p: StarLifeGlowParams): readonly EmitterRe
   const shellAreaM2 = 4 * Math.PI * p.starRadiusM * p.starRadiusM * Math.min(1, coverMean);
   const petrovaHz = lightSpeedMS / arc.petrovaWavelengthM;
   // source: ASTROPHAGE_CELL.driveLineWidthRatio = 1/300 (makers/life/star-life/constants.ts).
-  const petrovaSigmaHz = petrovaHz / 300;
+  const petrovaSigmaHz = petrovaHz * ASTROPHAGE_CELL.driveLineWidthRatio;
   const out: EmitterRecord[] = [];
 
   if (shellAreaM2 > 0) {

@@ -1,3 +1,4 @@
+import { galaxyLightPlan } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { stellarView } from '../../../../../../src/engine/render/camera/flight/stellar';
 import { describe, expect, it } from 'vitest';
 import {
@@ -26,7 +27,7 @@ import {
   displaySupplements,
   SURVEY_PRESETS,
 } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
-import { PROJECTED_SPLAT_2D_FLOATS, RADIATIVE_SPLAT_3D_FLOATS, SPLAT_RESIDUAL_FLOATS } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { PROJECTED_SPLAT_2D_FLOATS, RADIATIVE_SPLAT_3D_FLOATS, SPLAT_RESIDUAL_FLOATS, SplatComponent, Word, metaComponent } from '../../../../../../src/makers/cosmos/galaxy/types';
 import type { ObsState } from '../../../../../../src/makers/cosmos/galaxy/obs';
 import type { PersistentGalaxyState } from '../../../../../../src/engine/render/camera/persistent';
 import { makeTestObs } from './observation';
@@ -124,7 +125,13 @@ export function checkBuffers() {
           unrestricted: true,
         }),
       );
-      expect(gen.count).toBe(256 + 48 + 5);
+      const words = new Uint32Array(gen.splats.buffer, gen.splats.byteOffset, gen.splats.length);
+      const foreground = Array.from({ length: gen.count }, (_, i) => words[i * RADIATIVE_SPLAT_3D_FLOATS + Word.meta]!)
+        .filter(meta => metaComponent(meta) === SplatComponent.FOREGROUND_STAR);
+      expect(foreground).toHaveLength(5);
+      expect(gen.structureCtx.armsEff).toBe(12);
+      expect(galaxyLightPlan(gen.structureCtx).totalStellarLum1e6LsunR).toBeGreaterThan(0);
+      expect(gen.dustColumnBudget).toBeGreaterThan(0);
       expect(gen.splats.length).toBe(gen.count * 16);
       expect(gen.residuals.every((v) => v === 0)).toBe(true);
     });
@@ -206,7 +213,12 @@ export function checkBuffers() {
 
       for (const preset of Object.values(PRESETS)) {
         const g = generateProceduralSplats({ ...preset, nStellar: 120, nDustEmit: preset.nDustEmit > 0 ? 32 : 0 });
-        expect(g.count).toBeGreaterThan(0);
+        const contexts = g.galaxies?.map(galaxy => galaxy.ctx) ?? [g.structureCtx];
+        for (const ctx of contexts) {
+          const diffuse = galaxyLightPlan(ctx).totalStellarLum1e6LsunR;
+          expect(diffuse).toBeGreaterThan(0);
+          expect(Number.isFinite(diffuse)).toBe(true);
+        }
         expect(g.splats.every((v) => Number.isFinite(v))).toBe(true);
       }
 

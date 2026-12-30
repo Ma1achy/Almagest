@@ -115,6 +115,12 @@ fn make_sky(world: usize, cells: usize, w: usize, hours: f64) -> Result<(), Faul
         flow: [0.0; 3],
         plain: false,
         packed: true,
+        relief: None,
+        fog: None,
+        vox: vec![],
+        hold: None,
+        hold2: None,
+        catch: None,
     });
     Ok(())
 }
@@ -203,3 +209,4 @@ mod light_request;
 mod parcel;
 mod page_request;
 mod storm_request;
+mod volume;

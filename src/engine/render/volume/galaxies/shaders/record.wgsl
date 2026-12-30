@@ -5,7 +5,7 @@
 const GALAXY_HEAD_ROWS: u32 = 170u;
 const GALAXY_HEAD_PLACE: u32 = 0u;  // radiusLimit, halfZ, dustOn, style
 const GALAXY_HEAD_GAS_GEOM: u32 = 1u;  // rMin, lnSpan, nR, nPhi
-const GALAXY_HEAD_GAS_MISC: u32 = 2u;  // liftedHeight, digHeight, dustRise
+const GALAXY_HEAD_GAS_MISC: u32 = 2u;  // liftedHeight, digHeight, dustRise, clouds
 const GALAXY_HEAD_MAPS: u32 = 3u;  // gasMap, gasAux, starMap, layerMap
 const GALAXY_HEAD_MAP_SIZES: u32 = 4u;  // gasMips, starSize, starMips, layerSize
 const GALAXY_HEAD_MAP_EXTENTS: u32 = 5u;  // starHalf, layerHalf, calmBase, calmLoss
@@ -35,7 +35,7 @@ const GALAXY_HEAD_GROUPS: u32 = 34u;  // 8 rows
 const GALAXY_HEAD_GAS_ROWS: u32 = 42u;  // 128 rows
 // end of the rows of GALAXY_HEAD
 // rows of GALAXY_COLOUR: written by tools/build/rows/write.mjs, do not edit
-const GALAXY_COLOUR_ROWS: u32 = 215u;
+const GALAXY_COLOUR_ROWS: u32 = 216u;
 const GALAXY_COLOUR_EXTINCTION: u32 = 0u;  // r, g, b, most
 const GALAXY_COLOUR_ALBEDO: u32 = 1u;  // r, g, b, scattered
 const GALAXY_COLOUR_PHASE: u32 = 2u;  // r, g, b, qPah
@@ -46,7 +46,8 @@ const GALAXY_COLOUR_DIG: u32 = 13u;  // r, g, b
 const GALAXY_COLOUR_GROUPS: u32 = 14u;  // 8 rows
 const GALAXY_COLOUR_DUST_IR: u32 = 22u;  // 64 rows
 const GALAXY_COLOUR_ESCAPE: u32 = 86u;  // r, g, b, known
-const GALAXY_COLOUR_ESCAPE_PARTS: u32 = 87u;  // 128 rows
+const GALAXY_COLOUR_MEASURED: u32 = 87u;  // r, g, b
+const GALAXY_COLOUR_ESCAPE_PARTS: u32 = 88u;  // 128 rows
 // end of the rows of GALAXY_COLOUR
 
 const GAL_STYLE_ACCEPTED: u32 = 1u;

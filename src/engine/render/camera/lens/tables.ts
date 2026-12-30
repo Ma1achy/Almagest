@@ -91,6 +91,7 @@ const PETZVAL_85_SURFACES: readonly LensSurface[] = [
   { radiusMm: -97.607, thicknessMm: 27.810, glassIndex: 1.0, abbeNumber: 0, semiDiameterMm: 21.6, coating: 'uncoated' },
 ];
 
+// source: ESTIMATE, no iris or mould scans. Seeded blade errors 0–1.5% of radius and mould heights 0–0.055 µm span the design records.
 export const LENS_PRESCRIPTIONS: Readonly<Record<string, LensPrescription>> = {
   'double-gauss-50': {
     id: 'double-gauss-50',

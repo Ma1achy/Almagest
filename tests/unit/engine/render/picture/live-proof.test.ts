@@ -95,9 +95,7 @@ it('proves seed 1 galaxy outside with dark lanes, inside, and nebula in WGSL mat
 
   const outside = renderPose([0, 0, 6], 64)!;
   const inside = renderPose([0.1, 0, 0], 64)!;
-  const nebula = outside.light.regions.find(child => child.address.endsWith('>hii-region'))!;
-  const near = scale(nebula.atPc, 1 / frame.unitPc);
-  near[2] += 2 * nebula.radiusPc / frame.unitPc;
+  const [x, y, z, radiusPc] = outside.light.regions.rows, near = scale([x!, y!, z! + 2 * radiusPc!], 1 / frame.unitPc);
   const close = renderPose(near, 64)!;
 
   expect(inside.inventory.watts).toEqual(outside.inventory.watts);

@@ -12,7 +12,7 @@ import { neighbours } from './lookup';
 
 interface Neighbour { address: string; atPc: Vec3; gasPerCm3: number }
 
-type OpenField = (laws: GalaxyLaws, how: UniverseAsked['how'], moment: Moment, seed: number) => Promise<Answer<{ branches(): Answer<StellarBranches> }>>;
+type OpenField = (laws: GalaxyLaws, how: UniverseAsked['how'], moment: Moment, seed: number) => Promise<Answer<{ unitPc: number; branches(): Answer<StellarBranches> }>>;
 
 export function treeOfStars(take: Take, { seed, how }: UniverseAsked, openField: OpenField) {
   const galaxies = inGalaxy(take, laws => succeeded(laws));
@@ -34,7 +34,7 @@ export function treeOfStars(take: Take, { seed, how }: UniverseAsked, openField:
     }
     const tree = {
       branches,
-      near: (middlePc: Vec3, radiusPc: number, most: number) => neighbours(cells, clusters, middlePc, radiusPc, most),
+      near: (middlePc: Vec3, radiusPc: number, most: number) => neighbours(cells, clusters, middlePc, radiusPc, most, members.unitPc),
       starsPerPc3(atPc: Vec3, cellPc: number) {
         const sample = stellarCell(laws, moment, atPc, cellPc);
         return sample.ok ? succeeded(sample.value.starsPerPc3) : sample;
@@ -46,7 +46,7 @@ export function treeOfStars(take: Take, { seed, how }: UniverseAsked, openField:
         },
         within(middlePc: Vec3, radiusPc: number) {
           const result: Neighbour[] = [];
-          for (const star of neighbours(cells, clusters, middlePc, radiusPc, Infinity)) {
+          for (const star of neighbours(cells, clusters, middlePc, radiusPc, Infinity, members.unitPc)) {
             const row = neighbour(star);
             if (!row.ok) return row;
             result.push(row.value);

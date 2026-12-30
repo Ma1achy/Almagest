@@ -34,6 +34,7 @@ const OWNED_FILES = [
   'src/engine/render/camera/lens/eye/pack.ts',
   'src/engine/render/camera/lens/eye/record.ts',
   'src/engine/render/camera/lens/eye/sight.gpu.ts',
+  'src/engine/render/camera/lens/eye/shaders.ts',
   'src/engine/render/camera/lens/eye/skin.ts',
   'src/engine/render/camera/lens/eye/vision.ts',
   'src/engine/render/camera/lens/passes.gpu.ts',
@@ -92,7 +93,7 @@ describe('true-picture architectural rules, bare imports and three-cause optical
     const plantedBare = new Map(files);
     plantedBare.set(
       'src/engine/render/camera/plug.ts',
-      `${files.get('src/engine/render/camera/plug.ts')!}\nvoid import('../film/record');\n`,
+      `${files.get('src/engine/render/camera/plug.ts')!}\nimport '../film/record';\n`,
     );
     expect(barePage(plantedBare).violations.some(v => v.file === 'src/engine/render/camera/plug.ts' && v.rule === 'bare')).toBe(true);
 

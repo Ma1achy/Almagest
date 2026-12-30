@@ -25,7 +25,7 @@ export async function settlementsAsked(ask: BuiltVerbAsk): Promise<Answer<unknow
     if (!native.ok) return native;
     const { stage, alive, elapsedYears, populationCount, reasons } = evaluateCivilisationAt(native.value, ask.moment);
     const { originMoment, milestones, fall } = native.value;
-    return succeeded({ address, originMoment, stage, alive, elapsedYears, populationCount, reasons, milestones, fall });
+    return succeeded({ address, originMoment, lineage: native.value.lineage, stage, alive, elapsedYears, populationCount, reasons, milestones, fall });
   }
   const actions: readonly string[] = ['summary', 'sites', 'land', 'town', 'routes', 'why'];
   if (!actions.includes(action)) return failed({ kind: 'outside-law', law: 'settlements', says: 'Choose summary, sites, land, town, routes or why.' });

@@ -1,6 +1,6 @@
 import { nativeDevice } from './lens/native-device';
 import { drawCameraWgslNative } from './native-pass';
-import { sensorPitchMm, signedCircleOfConfusionMm } from '../../../../../src/engine/render/camera/capture/focus';
+import { exposureMap, needsDefocus, sensorParams, type LensJob } from '../../../../../src/engine/render/camera/lens/defocus';
 import {
   DEFAULT_VISIBLE_BANDS,
   type AtmosphereConditions,
@@ -16,16 +16,15 @@ import type { CameraStageSwitches, InstrumentRecord } from '../../../../../src/e
 import { eyeOfMedium } from '../../../../../src/engine/render/camera/lens/eye/record';
 import { EyeSight } from '../../../../../src/engine/render/camera/lens/eye/sight.gpu';
 import {
-  BOKEH_LEVEL_COUNT,
   buildDiffractionPlanForInstrument,
   nextPowerOfTwo,
-  packBokehParams,
+  packBrightSourcesBuffer,
   packRayTracedGlareBuffers,
   spreadOnGrid,
 } from '../../../../../src/engine/render/camera/lens/gpu-pack';
 import { prescriptionFromLensDesign, type LensPrescription } from '../../../../../src/engine/render/camera/lens/prescription';
 import srgbWgsl from '../../../../../src/engine/render/shaders/srgb.wgsl?raw';
-import bokehSource from '../../../../../src/engine/render/camera/shaders/bokeh.wgsl?raw';
+import { bokehCode } from '../../../../../src/engine/render/camera/lens/defocus.gpu';
 import { PassBook } from '../../../../../src/engine/render/camera/lens/passes.gpu';
 import { Transform } from '../../../../../src/engine/render/camera/lens/transform.gpu';
 import focusMotionSource from '../../../../../src/engine/render/camera/shaders/focus-motion.wgsl?raw';
@@ -63,6 +62,7 @@ export interface WgslCameraRunInput {
 export interface WgslCameraRunResult {
   readonly width: number;
   readonly height: number;
+  readonly focusPlane: Float32Array;
   readonly stride: number;
   readonly rgb: Uint8Array;
   readonly screenWords: Uint32Array;
@@ -100,84 +100,20 @@ function runApertureSpread(seen: SeenPlane, psfRgb: Float32Array, psfSize: numbe
   });
 }
 
-function runBokehPyramidNative(
-  plane: Float32Array,
-  aux: Float32Array,
-  prescription: LensPrescription,
-  width: number,
-  height: number,
-  stride: number,
-  pixelScaleArcsec: number,
-  focusDistanceM: number,
-  fNumber: number,
-  maxBokehRadiusPx: number,
-  obstructionRatio: number,
-  threads: number,
-): Float32Array {
-  const pitchMm = sensorPitchMm(prescription.nominalFocalLengthMm, pixelScaleArcsec);
-  const baseOpts = {
-    width,
-    height,
-    stride,
-    level: 0,
-    srcWidth: width,
-    srcHeight: height,
-    dstWidth: width,
-    dstHeight: height,
-    focusDistanceM,
-    fNumber,
-    pitchMm,
-    maxBokehRadiusPx,
-    isBefore: false,
-    obstructionRatio,
-  };
-  const p0 = packBokehParams(prescription, baseOpts);
-
-  const behindLevels: Float32Array[] = [
-    new Float32Array(drawCameraWgslNative(bokehSource, [p0, plane, aux, DUMMY_BUF, DUMMY_BUF, new Float32Array(width * height * 4)], [width, height], threads, 'bokeh_apart_behind')),
-  ];
-  const beforeLevels: Float32Array[] = [
-    new Float32Array(drawCameraWgslNative(bokehSource, [p0, plane, aux, DUMMY_BUF, DUMMY_BUF, new Float32Array(width * height * 4)], [width, height], threads, 'bokeh_apart_before')),
-  ];
-  const radiiLevels: Float32Array[] = [
-    new Float32Array(drawCameraWgslNative(bokehSource, [p0, plane, aux, DUMMY_BUF, DUMMY_BUF, new Float32Array(width * height * 4)], [width, height], threads, 'bokeh_apart_radii')),
-  ];
-
-  const dims: [number, number][] = [[width, height]];
-  for (let l = 1; l < BOKEH_LEVEL_COUNT; l++) {
-    const [sw, sh] = dims[l - 1]!;
-    const dw = Math.max(1, Math.ceil(sw / 2));
-    const dh = Math.max(1, Math.ceil(sh / 2));
-    dims.push([dw, dh]);
-    const pc = packBokehParams(prescription, { ...baseOpts, level: l, srcWidth: sw, srcHeight: sh, dstWidth: dw, dstHeight: dh });
-    behindLevels.push(new Float32Array(drawCameraWgslNative(bokehSource, [pc, behindLevels[l - 1]!, DUMMY_BUF, DUMMY_BUF, DUMMY_BUF, new Float32Array(dw * dh * 4)], [dw, dh], threads, 'bokeh_coarser')));
-    beforeLevels.push(new Float32Array(drawCameraWgslNative(bokehSource, [pc, beforeLevels[l - 1]!, DUMMY_BUF, DUMMY_BUF, DUMMY_BUF, new Float32Array(dw * dh * 4)], [dw, dh], threads, 'bokeh_coarser')));
-    radiiLevels.push(new Float32Array(drawCameraWgslNative(bokehSource, [pc, radiiLevels[l - 1]!, DUMMY_BUF, DUMMY_BUF, DUMMY_BUF, new Float32Array(dw * dh * 4)], [dw, dh], threads, 'bokeh_coarser')));
-  }
-
-  const runLayer = (isBefore: boolean): Float32Array => {
-    const levels = isBefore ? beforeLevels : behindLevels;
-    let accum = new Float32Array(width * height * 4);
-    for (let l = 0; l < BOKEH_LEVEL_COUNT; l++) {
-      const [lw, lh] = dims[l]!;
-      const ps = packBokehParams(prescription, { ...baseOpts, level: l, srcWidth: lw, srcHeight: lh, dstWidth: lw, dstHeight: lh, isBefore });
-      const spread = new Float32Array(drawCameraWgslNative(bokehSource, [ps, levels[l]!, radiiLevels[l]!, DUMMY_BUF, DUMMY_BUF, new Float32Array(lw * lh * 4)], [lw, lh], threads, 'bokeh_spread_layer'));
-      accum = new Float32Array(drawCameraWgslNative(bokehSource, [ps, accum, spread, DUMMY_BUF, DUMMY_BUF, new Float32Array(width * height * 4)], [width, height], threads, 'bokeh_accumulate_level'));
-    }
-    return accum;
-  };
-
-  const behindSum = runLayer(false);
-  const beforeSum = runLayer(true);
-  return new Float32Array(
-    drawCameraWgslNative(
-      bokehSource,
-      [p0, plane, behindSum, beforeSum, radiiLevels[0]!, new Float32Array(stride * height * 4)],
-      [width, height],
-      threads,
-      'bokeh_together',
-    ),
-  );
+export function runDefocusNative(
+  plane: Float32Array, aux: Float32Array, job: LensJob, threads: number, source?: string,
+  behind?: Float32Array, embedded = true,
+) {
+  const { settings, sources } = job;
+  const { width, height, stride } = settings;
+  const mapped = exposureMap(job);
+  if (!mapped.ok) throw new Error(JSON.stringify(mapped.error));
+  const map = mapped.value;
+  const config = sensorParams(map, settings, !!behind, embedded && sources.length > 0, sources.length);
+  const output = new Float32Array(stride * height * 4);
+  const buffers = [config, map.lines, map.splats.data, packBrightSourcesBuffer(sources, map.splats.debits), plane, aux, behind ?? DUMMY_BUF, output];
+  const image = new Float32Array(drawCameraWgslNative(bokehCode(source), buffers, [width, height], threads, 'bokeh'));
+  return { image, map };
 }
 
 export function runCameraWgslChain(
@@ -326,34 +262,18 @@ export function runCameraWgslChain(
 
   let current: Float32Array = plane;
 
-  if (stages.focus !== false && Number.isFinite(instrument.focus.focusDistanceM)) {
-    const pitchMm = sensorPitchMm(prescription.nominalFocalLengthMm, input.pixelScaleArcsec);
-    let maxCoc = 0;
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const d = aux[(y * stride + x) * 4]!;
-        const c = Math.abs(signedCircleOfConfusionMm(d > 1e20 ? Infinity : d, instrument.focus.focusDistanceM, prescription.nominalFocalLengthMm, activeF) * 0.5 / Math.max(pitchMm, 1e-9));
-        if (c > maxCoc) maxCoc = c;
-      }
-    }
-    if (maxCoc >= 0.45) {
-      current = runBokehPyramidNative(
-        current,
-        aux,
-        prescription,
-        width,
-        height,
-        stride,
-        input.pixelScaleArcsec,
-        instrument.focus.focusDistanceM,
-        activeF,
-        instrument.focus.maxBokehRadiusPx ?? 24,
-        instrument.pupil?.centralObstructionRatio ?? 0,
-        threads,
-      );
-    }
+  const focusDistanceM = instrument.focus.focusDistanceM;
+  const nearestDepthM = (input.points ?? []).reduce((nearest, point) => Math.min(nearest, point.depthM ?? Infinity),
+    input.depthM?.reduce((nearest, depthM) => depthM > 0 ? Math.min(nearest, depthM) : nearest, Infinity) ?? Infinity);
+  const defocus = stages.focus !== false && needsDefocus(prescription, focusDistanceM, nearestDepthM);
+  if (defocus) {
+    const settings = {
+      width, height, stride, focusDistanceM, nearestDepthM, pixelScaleArcsec: input.pixelScaleArcsec, fNumber: activeF, bands,
+    };
+    current = runDefocusNative(current, aux, { lens: prescription, settings, sources: gpuSources }, threads).image;
   }
 
+  const focusPlane = current;
   const focusMotionPack = packFocusMotionParams(instrument, { ...stages, focus: false }, {
     width,
     height,
@@ -379,7 +299,7 @@ export function runCameraWgslChain(
     const eye = eyeOfMedium(instrument.medium);
     current = onDevice({ ...seen, plane: current }, threads, (device, encoder, from, to) =>
       new EyeSight(device).encode(encoder, eye.record, { ...eye.state, momentS: input.momentS ?? 0 }, {
-        plane: { ...seen, buffer: from }, pixelRad: Math.sqrt(pxSr), lamps: gpuSources, meanRgb, adaptingCdM2: adaptCd,
+        plane: { ...seen, buffer: from }, pixelRad: Math.sqrt(pxSr), sources: gpuSources, meanRgb, adaptingCdM2: adaptCd,
       }, to));
   }
   const diffPlan = buildDiffractionPlanForInstrument(instrument, {
@@ -387,7 +307,7 @@ export function runCameraWgslChain(
     pixelScaleArcsec: input.pixelScaleArcsec,
     bands,
     prescriptionOverride: input.prescriptionOverride,
-    enabled: stages.lensAndStars !== false,
+    enabled: stages.lensAndStars !== false && !defocus,
   });
   if (diffPlan.active) current = runApertureSpread({ ...seen, plane: current }, diffPlan.nearPsfRgb, diffPlan.nearSize, threads);
 
@@ -477,6 +397,7 @@ export function runCameraWgslChain(
     height,
     stride,
     rgb,
+    focusPlane,
     screenWords,
     metered,
     afterOptics,

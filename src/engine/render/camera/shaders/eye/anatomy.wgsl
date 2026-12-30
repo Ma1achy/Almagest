@@ -5,6 +5,10 @@ struct Lid {
   thickness: f32,
   passes: vec3f,
   margin_at: u32,
+  fold: f32,
+  plate: f32,
+  roots: f32,
+  lashes: vec2f,
 }
 
 struct Lash {
@@ -24,11 +28,12 @@ fn window_mm() -> f32 { return anatomy[2].y; }
 fn toward() -> vec2f { return anatomy[2].zw; }
 
 fn lid_of(i: u32) -> Lid {
-  let at = u32(anatomy[1].x) + i * 3u;
+  let at = u32(anatomy[1].x) + i * 4u;
   let a = anatomy[at];
   let b = anatomy[at + 1u];
   let c = anatomy[at + 2u];
-  return Lid(a.xy, a.zw, b.xy, b.z, c.xyz, u32(b.w));
+  let d = anatomy[at + 3u];
+  return Lid(a.xy, a.zw, b.xy, b.z, c.xyz, u32(b.w), c.w, d.x, d.y, d.zw);
 }
 
 fn lash_of(i: u32) -> Lash {

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { able as hasNative, runNative } from '../../../../helpers/native';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../../src/core/physics/frames/coordinates';
 import { FlatView } from '../../../../../../src/engine/render/debug-picture/view';
 import {
@@ -31,6 +32,9 @@ fn volumeMedium(pointM: vec3f, _footM: f32, boundIndex: u32) -> VolumeMedium {
   m.stepHintM = 0.0;
   m.roughness = q.w;
   m.surfaceNormal = vec3f(0.0);
+  m.iceShare = 0.0;
+  m.rainShare = 0.0;
+  m.sunVisible = 1.0;
   if (pointM.z < p.x) {
     m.stepHintM = p.x - pointM.z;
     return m;
@@ -250,4 +254,126 @@ it('keeps volBillow continuous across cell boundaries and rejects oversized tile
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('checkSeam', 1, { 0: { 14: out } });
   expect(Math.abs(out[0]! - out[1]!)).toBeLessThan(0.01);
   expect(Math.abs(out[2]! - out[3]!)).toBeLessThan(0.01);
+});
+
+it('conserves energy and matches Eddington slab reflectance at optical depths 10, 20 and 50', () => {
+  // source: Twomey (1977) two-stream conservative slab reflectance for g = 0.86, overhead sun, black ground: 0.41 / 0.58 / 0.78.
+  const expected = [
+    { tau: 10, refl: 0.41, tol: 0.06 },
+    { tau: 20, refl: 0.58, tol: 0.06 },
+    { tau: 50, refl: 0.78, tol: 0.06 },
+  ];
+  const nMu = 12;
+  const mus = Array.from({ length: nMu }, (_, i) => (i + 0.5) / nMu);
+  const weights = Array.from({ length: nMu }, () => 1 / nMu);
+  const depthM = 1000;
+  const fullCode = volumeCode(slabMedium);
+  const startAt = fullCode.indexOf('const VOL_NO_GRID');
+  const nativeBody = [
+    fullCode.slice(fullCode.indexOf('const INV_FOUR_PI'), startAt),
+    fullCode.slice(startAt),
+  ].join('\n')
+    .replace(/struct VolumeVertex\s*\{[\s\S]*?\}\s*@vertex\s+fn\s+volumeVertex[\s\S]*?\n\}/, '')
+    .replace(/struct VolumePixel\s*\{[\s\S]*$/, '')
+    .replace(/@group\(0\) @binding\(4\)/g, '@group(0) @binding(0)')
+    .replace(/@group\(0\) @binding\(5\)/g, '@group(0) @binding(1)')
+    .replace(/@group\(0\) @binding\(6\)/g, '@group(0) @binding(2)')
+    .replace(/@group\(0\) @binding\(7\)/g, '@group(0) @binding(3)')
+    .replace(/@group\(0\) @binding\(8\)/g, '@group(0) @binding(4)')
+    .replace(/@group\(0\) @binding\(9\)/g, '@group(0) @binding(5)')
+    .replace(/@group\(0\) @binding\(16\)/g, '@group(0) @binding(6)') + `
+@group(0) @binding(7) var<storage, read> probeDirs: array<vec4f>;
+@group(0) @binding(8) var<storage, read_write> probeOut: array<vec4f>;
+@compute @workgroup_size(1) fn probeMany(@builtin(global_invocation_id) gid: vec3u) {
+  let d = probeDirs[gid.x];
+  let r = marchVolume(0u, normalize(d.xyz), 0.01, 0.5, 1e30);
+  probeOut[gid.x] = vec4f(r.light, r.transmission.x);
+}`;
+  const sweepFull = volumeSweepCode(slabMedium);
+  const sweepBody = sweepFull.slice(sweepFull.indexOf('const INV_FOUR_PI'))
+    .replace(/struct SweepUniform\s*\{[\s\S]*?\}\s*@group\(0\) @binding\(14\)[^\n]*\n/, '')
+    .replace(/@compute\s+@workgroup_size[\s\S]*$/, '')
+    .replace(/@group\(0\) @binding\(8\) var<storage, read> volumeLightCells: array<vec4f>;\n/, '')
+    .replace(/\bvolumeLightCells\b/g, 'sweepCells')
+    .replace(/@group\(0\) @binding\(4\)/g, '@group(0) @binding(0)')
+    .replace(/@group\(0\) @binding\(5\)/g, '@group(0) @binding(1)')
+    .replace(/@group\(0\) @binding\(6\)/g, '@group(0) @binding(2)')
+    .replace(/@group\(0\) @binding\(7\)/g, '@group(0) @binding(3)')
+    .replace(/@group\(0\) @binding\(9\)/g, '@group(0) @binding(4)')
+    .replace(/@group\(0\) @binding\(16\)/g, '@group(0) @binding(5)')
+    .replace(/@group\(0\) @binding\(15\)/g, '@group(0) @binding(7)') + `
+@group(0) @binding(6) var<storage, read> swCfg: array<u32>;
+@compute @workgroup_size(1) fn sweepAll(@builtin(global_invocation_id) _gid: vec3u) {
+  let nx = swCfg[0]; let ny = swCfg[1]; let nz = swCfg[2];
+  for (var p = 0u; p < 2u; p++) {
+    for (var k = 0u; k < nz; k++) {
+      let iz = select(k, nz - 1u - k, p == 0u);
+      for (var iy = 0u; iy < ny; iy++) {
+        for (var ix = 0u; ix < nx; ix++) {
+          sweepLightCell(0u, 0u, ix, iy, iz, p);
+        }
+      }
+    }
+  }
+}`;
+  const runSide = (vol: VolumeBoundRecord, eyeM: [number, number, number], dirs: readonly [number, number, number][]) => {
+    if (!hasNative) return dirs.map(d => runRay(vol, eyeM, d, 1e30, true).light[0]);
+    const view = new FlatView();
+    view.rows.next();
+    const backZ = eyeM[2] < 0 ? -1 : 1;
+    view.rows.floats.set([...eyeM, 2 / 16, 0, 0, 0, -2 / 16, 1, 0, 0, 16, 0, 1, 0, 1, 0, 0, backZ, 0]);
+    const tiled = valueOf(volumeTiles([{ cell: [0, 0, 0], frame, volumes: [vol] } as VolumeSpace], view, 16, 16, 1, 16, 1e7));
+    if (vol.lightGrid) {
+      const g = vol.lightGrid;
+      const swept = runNative(sweepBody, [
+        tiled.data[0]!, tiled.data[1]!, tiled.data[2]!, tiled.data[3]!,
+        tiled.extras[0]!, tiled.airData, new Uint32Array([g.nx, g.ny, g.nz]), tiled.data[4]!,
+      ], 1);
+      tiled.data[4]!.set(swept);
+    }
+    const dirBuf = new Float32Array(dirs.length * 4);
+    dirs.forEach((d, i) => dirBuf.set([d[0], d[1], d[2], 0], i * 4));
+    const out = runNative(nativeBody, [
+      tiled.data[0]!, tiled.data[1]!, tiled.data[2]!, tiled.data[3]!, tiled.data[4]!,
+      tiled.extras[0]!, tiled.airData, dirBuf, new Float32Array(dirs.length * 4),
+    ], dirs.length);
+    return dirs.map((_, i) => out[i * 4]!);
+  };
+  for (const { tau, refl, tol } of expected) {
+    const ext = tau / depthM;
+    const slab = new Float32Array([
+      0, depthM, ext, ext * 0.99998,
+      0.86, 0.0, 0.0, 0.0,
+      0, 0, 0, 0,
+    ]);
+    const vol: VolumeBoundRecord = {
+      leastM: [-20000, -20000, 0], sizeM: [40000, 40000, depthM],
+      maxExtinctionPerM: ext, maxEmissionPerM: 0, minStepM: 12,
+      up: [0, 0, 1], surfaceM: 0, recordFirst: 0, recordCount: 1,
+      lamps: [{ direction: [0, 0, 1], angularRadiusRad: 0.0046, fluxNmgy: [1, 1, 1], kind: 0 }],
+      lightGrid: {
+        originM: [-20000, -20000, 0],
+        axisX: [1, 0, 0], axisY: [0, 1, 0], axisZ: [0, 0, 1],
+        sizeM: [40000, 40000, depthM],
+        nx: 4, ny: 4, nz: 24, surfaceM: 0, baseM: 0,
+        skyNmgy: [0, 0, 0], groundNmgy: [0, 0, 0], localReachM: 0,
+      },
+      flags: VOLUME_FLAG_SELF_SHADOW | VOLUME_FLAG_MULTI_SCATTER,
+      maxSteps: 260, extras: [slab],
+    };
+    const upDirs = mus.map(mu => [Math.sqrt(1 - mu * mu), 0, -mu] as [number, number, number]);
+    const dnDirs = mus.map(mu => [Math.sqrt(1 - mu * mu), 0, mu] as [number, number, number]);
+    const upVals = runSide(vol, [0, 0, depthM + 500], upDirs);
+    const dnVals = runSide(vol, [0, 0, -500], dnDirs);
+    let reflected = 0;
+    let transmitted = 0;
+    for (let i = 0; i < mus.length; i++) {
+      reflected += 2 * Math.PI * weights[i]! * mus[i]! * upVals[i]!;
+      transmitted += 2 * Math.PI * weights[i]! * mus[i]! * dnVals[i]!;
+    }
+    const direct = Math.exp(-tau);
+    expect(Math.abs(reflected - refl)).toBeLessThan(tol);
+    expect(reflected + transmitted + direct).toBeGreaterThan(0.92);
+    expect(reflected + transmitted + direct).toBeLessThan(1.15);
+  }
 });

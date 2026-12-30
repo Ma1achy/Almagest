@@ -82,7 +82,8 @@ fn pack_screen(@builtin(global_invocation_id) gid: vec3u) {
     let local_scotopic = 1.0 - clamp((log_local - log_lo) / log_span, 0.0, 1.0);
     var lin = mix(photopic, scotopic, local_scotopic);
     let floor_lim = bridge.eye_tint.w * 0.25;
-    lin = select(clamp(lin, vec3f(0.0), vec3f(1.0)), vec3f(0.0), lin < vec3f(floor_lim));
+    let seen_y = rec709_luma(lin);
+    lin = clamp(lin * max(0.0, seen_y - floor_lim) / (max(seen_y, 1e-9) * (1.0 - floor_lim)), vec3f(0.0), vec3f(1.0));
     srgb = linear_to_srgb(lin);
   } else if (bridge.mode == 3u) {
     let black = bridge.vignette.z;

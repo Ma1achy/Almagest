@@ -5,7 +5,7 @@
 use crate::{
     math::*,
     noise::*,
-    weather::{dot, frame, V},
+    weather::{add, dot, frame, unit, V},
 };
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Seed {
@@ -27,9 +27,12 @@ pub struct Feet {
     pub out: f32,
     pub least: f32,
     pub vary: f32,
+    pub lobe0: f32,
+    pub max_lobes: usize,
 }
-// source: cloud/planet-clouds-4, cloud/whole-weather c5066c406
-pub const WHOLE: Feet = Feet { n: 18, out: 1.02, least: 0.24, vary: 0.24 };
+// source: cloud/planet-clouds-4 grow.rs, cloud/whole-weather c5066c406
+pub const CUMULUS: Feet = Feet { n: 11, out: 0.92, least: 0.20, vary: 0.26, lobe0: 2.4, max_lobes: 400_000 };
+pub const WHOLE: Feet = Feet { n: 18, out: 1.02, least: 0.24, vary: 0.24, lobe0: 1.35, max_lobes: 36_000 };
 #[derive(Clone, Copy)]
 pub struct Puff {
     pub p: [f32; 3],
@@ -128,7 +131,7 @@ pub fn thermals(s: &Seed, out: &mut Vec<Puff>) {
     if big {
         for p in out.iter_mut() {
             if p.p[2] + p.r > s.base + s.top * 1.02 {
-                p.p[2] = s.base + s.top * 1.02 - p.r
+                p.p[2] = s.base + s.top * 1.02 - p.r;
             }
         }
     }
@@ -203,10 +206,6 @@ fn skirts(s: &Seed, out: &mut Vec<Puff>) {
 }
 
 fn collar(s: &Seed, out: &mut Vec<Puff>) {
-    let mature = smooth(0.42, 0.68, s.life);
-    if mature <= 0.01 {
-        return;
-    }
     let [ux, uy] = s.wind;
     let zt = s.base + s.top;
     let o = s.lean_at(s.top * 0.8);
@@ -214,9 +213,9 @@ fn collar(s: &Seed, out: &mut Vec<Puff>) {
         let far = (0.25 + 0.75 * h01(s.id, i, 51)).sqrt();
         let a = std::f32::consts::PI + (h01(s.id, i, 52) - 0.5) * 3.9;
         let q = (std::f32::consts::PI - a).abs().max(0.02);
-        let rim = (s.stop * q / q.sin().max(0.12)).min(1.7 * s.stop) * mature;
+        let rim = (s.stop * q / q.sin().max(0.12)).min(1.7 * s.stop);
         let d = rim * far * 0.97;
-        let r = (0.17 * s.stop * (0.55 + 0.75 * h01(s.id, i, 53))) * (1.15 - 0.45 * far) * (0.45 + 0.55 * mature);
+        let r = (0.17 * s.stop * (0.55 + 0.75 * h01(s.id, i, 53))) * (1.15 - 0.45 * far);
         let (x, y) = (d * a.cos(), d * a.sin());
         let z = zt - 0.75 - (0.1 + 1.6 * h01(s.id, i, 54)) * (1.0 - 0.75 * far) - 0.25 * far;
         out.push(Puff {
@@ -261,17 +260,25 @@ pub fn grow_puffs(s: &Seed, clock: f64, min_r: f32, max_puffs: usize) -> Vec<Puf
     }
     let turn = if s.kind == 1 { 2.4 } else { 7.0 };
     let mut from = 0usize;
-    let lobe_cap = if s.kind == 1 { 2 } else { 2 };
+    let lobe_cap = if s.kind == 1 { 3 } else { 2 };
+    let base_len = all.len();
+    let free = max_puffs.saturating_sub(base_len);
     for g in 0..lobe_cap {
         let to = all.len();
         if to >= max_puffs { break; }
+        let gen_share = if s.kind == 1 {
+            [0.50, 0.36, 0.14][g as usize]
+        } else {
+            [0.65, 0.35][g as usize]
+        };
+        let gen_limit = (to + ((free as f32 * gen_share) as usize).max(16)).min(max_puffs);
         let mut more = Vec::new();
-        let cutoff = if g == 0 { min_r * 1.4 } else { min_r * 2.4 };
+        let cutoff = if g == 0 { min_r * 1.25 } else if g == 1 { min_r * 1.75 } else { min_r * 2.2 };
         let phase = (clock * turn * (1.0 + g as f64)).fract() as f32;
         let count_per = if s.kind == 1 {
-            if g == 0 { 14 } else { 6 }
+            [12u32, 7, 5][g as usize]
         } else {
-            if g == 0 { 10 } else { 5 }
+            [10u32, 5][g as usize]
         };
         let mut eligible = Vec::new();
         for j in from..to {
@@ -287,13 +294,13 @@ pub fn grow_puffs(s: &Seed, clock: f64, min_r: f32, max_puffs: usize) -> Vec<Puf
             lobes_n(&q, hash(j as i32, s.id as i32, g, 5), phase, count_per, &mut more);
             let mut write = before;
             for read in before..more.len() {
-                if more[read].r >= min_r * 0.55 {
+                if more[read].r >= min_r * 0.50 {
                     more[write] = more[read];
                     write += 1;
                 }
             }
             more.truncate(write);
-            if to + more.len() >= max_puffs { break; }
+            if to + more.len() >= gen_limit { break; }
         }
         from = to;
         all.extend(more);
@@ -357,7 +364,7 @@ impl Vox {
             for g in 0..3 {
                 let to = all.len();
                 let mut more = vec![];
-                let min_r = (if g == 0 { 1.35 } else { 2.4 }) * cell as f32;
+                let min_r = (if g == 0 { s.feet.lobe0 } else { 2.4 }) * cell as f32;
                 for j in from..to {
                     let q = all[j];
                     if q.r > min_r && q.dry < 0.9 && q.q > 0.5 {
@@ -369,7 +376,7 @@ impl Vox {
                         );
                     }
                 }
-                if more.len() > 36_000 {
+                if more.len() > s.feet.max_lobes {
                     break;
                 }
                 from = to;
@@ -558,4 +565,101 @@ impl Vox {
         }
         Some((r[0], r[1], self.foot[j * n + i]))
     }
+    pub fn axes(&self) -> (V, V) {
+        (self.e, self.n)
+    }
+    pub fn raw(&self) -> (&[[f32; 2]], &[f32]) {
+        (&self.d, &self.foot)
+    }
+    #[inline]
+    pub fn way(&self, p: V) -> f64 {
+        let room = 0.75 * self.cell + 0.05;
+        match self.read(p) {
+            Some((s, _, _)) => (-s as f64 - room).max(0.0),
+            None => {
+                let rr = dot(p, p).sqrt();
+                let z = rr - self.r;
+                let over = z - (self.nz as f64 - 1.0) * self.cell;
+                if dot(p, self.c) < 0.9 * rr {
+                    return 50.0;
+                }
+                let (x, y) = self.xy(sc(p, 1.0 / rr));
+                let out = (x.abs().max(y.abs())) as f64 - self.half + self.cell;
+                over.max(out).max(0.02)
+            }
+        }
+    }
+    #[inline]
+    pub fn ext(&self, p: V, foot: f64, flow: V) -> Option<(f32, f32)> {
+        let (s, dry, base) = self.read(p)?;
+        let c = self.cell as f32;
+        let room = 0.75 * c + 0.05;
+        if s < -room {
+            return Some((0.0, -s - room));
+        }
+        let blk = Block::get();
+        let rr = dot(p, p).sqrt();
+        let z = (rr - self.r) as f32;
+        let hz = z - base;
+        let q = add(p, flow, -1.0);
+        let mut l = 3.4 * self.cell;
+        let mut t = 0f32;
+        let mut lost = 0f32;
+        let calm = smooth(0.0, 0.25, hz);
+        let mut fray = 0f32;
+        let ice = smooth(8.0, 11.0, z);
+        let dry = dry.max(0.55 * ice);
+        for o in 0..7 {
+            let k = ((l / foot - 2.0) / 2.4).clamp(0.0, 1.0) as f32;
+            let a = 0.36 * l as f32;
+            if k > 0.0 {
+                let g = 1.0 / l;
+                let b = blk.read([
+                    (0.8 * q[0] + 0.6 * q[1]) * g + 5.1 * o as f64,
+                    (0.8 * q[1] - 0.6 * q[0]) * g,
+                    q[2] * g - 3.3 * o as f64,
+                ]);
+                t += k * a * (b[0] - 0.02) * 3.0;
+                fray += k * a * b[1 + o % 3];
+            } else {
+                lost += a * a;
+            }
+            l /= 2.05;
+            if (l as f32) < 0.006 {
+                break;
+            }
+        }
+        let g = s + t * (0.60 + 0.40 * calm) * (1.0 - 0.5 * dry) + 2.6 * dry * fray
+            - 1.5 * dry * dry * c.max(0.05);
+        let soft = (0.008 + 0.35 * foot as f32 + 0.5 * lost.sqrt() + 0.4 * dry * c.max(0.05)).min(0.6);
+        let e = smooth(-0.7 * soft, soft, g)
+            * smooth(-0.01, 0.05, hz + 0.06 * (t / c.max(0.02)).clamp(-1.0, 1.0));
+        if e <= 0.0 {
+            return Some((0.0, 0.0));
+        }
+        let e = e * (1.0 - smooth(0.42, 0.72, dry) * (1.0 - ice));
+        let w = 22.0 + 112.0 * smooth(0.0, 1.5, hz).powf(0.55);
+        let heart = 0.70 + 0.30 * smooth(0.0, 0.25, g);
+        Some((
+            e * (w * heart * (1.0 - 0.96 * smooth(0.0, 0.85, dry) * (1.0 - ice))).min(140.0),
+            0.0,
+        ))
+    }
+}
+
+pub struct Hold {
+    pub c: V,
+    pub r: f64,
+    pub near: f64,
+    pub far: f64,
+    pub least: f32,
+}
+impl Hold {
+    pub fn has(&self, d: V, big: bool, rad: f32) -> bool {
+        let a = dot(d, self.c).clamp(-1.0, 1.0).acos() * self.r;
+        a < if big { self.far } else { self.near } && (big || rad > self.least)
+    }
+}
+pub fn spot(d: V, dv: V, r: f64) -> V {
+    unit(add(d, dv, -1.0 / r))
 }

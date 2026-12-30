@@ -14,12 +14,11 @@ import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/cosmos/g
 import { chooseFields, fieldList, findFields, sciences } from '../../../../src/search/field/list.dev';
 import { addressedFieldService, type FieldRequest } from '../../../../src/search/field/service';
 import { fields } from '../../../../src/search/fields';
-import { makePage } from '../../../../src/kinds/land/planet/land/page/index';
-import type { Page } from '../../../../src/makers/land/planet-sites/land/pack';
+import { samplePatch, type Patch } from '../../../../src/kinds/land/planet/land/ground/patch';
 import type { PageMaker } from '../../../../src/kinds/land/planet/land/page/maker';
-import { world as landWorld, type Land } from '../../../../src/makers/land/planet-sites/land/ground/relief';
-import type { PageName } from '../../../../src/kinds/land/planet/land/page/table';
+import { world as landWorld } from '../../../../src/makers/land/planet-sites/land/ground/relief';
 import { FlatBodies } from '../../../../src/session/bodies';
+import { SIDE } from '../../../../src/session/things/ground';
 import { FieldViews } from '../../../../src/session/field/view';
 import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { OpenUniverse } from '../../../../src/session/world';
@@ -73,7 +72,8 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   sky.around(stands, .1, NOW, LEAST[2], (key, rows) => { tree.addTile(key, rows); });
   const galaxies = new OpenGalaxies(sky, universeFrame());
   const session = { camera, clock: new UniverseClock(), params, address, changes: new UniverseChanges({ seed: place.seed }),
-    flightFrames: () => ({ scene, known: [scene] }), gpu: { bodies: null }, flat: { heldStars: () => [record] }, anticipate() {}, markDirty: () => {} };
+    flightFrames: () => ({ scene, known: [scene] }), gpu: { bodies: null }, flat: { heldStars: () => [record] }, anticipate() {}, markDirty: () => {},
+    notice(message: string) { failures.push(message); } };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);
   const jobs = new Jobs(workerCrew(() => { throw Error('No worker of the crew samples fields'); }, 2));
   const service = addressedFieldService(session.changes);
@@ -83,9 +83,9 @@ function world(asked: FieldRequest[], failures: string[] = []) {
     if (!reply.ok) failures.push(request.field + ': ' + reply.error.message);
     return reply;
   }, () => {});
-  const maker = { stop() {}, ask: ({ land, radiusM, face, level, i, j }: PageName & { land: Land; radiusM: number }, done: (page: Page) => void) =>
-    queueMicrotask(() => done(makePage(landWorld(land, radiusM), face, level, i, j))) };
-  const selection = new BareSelection(new FlatBodies(() => {}, () => maker as unknown as PageMaker<Page>), undefined, views, new OpenUniverse({ tree, space: { frame: universeFrame(), cell: stands.cell } }, galaxies));
+  const maker: PageMaker<Patch> = { stop() {}, ask: (job, done) =>
+    queueMicrotask(() => done(samplePatch(landWorld(job.land, job.radiusM), job, SIDE), 0)) };
+  const selection = new BareSelection(new FlatBodies(() => {}, () => maker), undefined, views, new OpenUniverse({ tree, space: { frame: universeFrame(), cell: stands.cell } }, galaxies));
   let first = true, sent: unknown;
   const frame = (text: string | undefined, bodies = false) => {
     const data = { camera, frames: trip.flightFrames(), debug: { ...DEBUG, fields: text ? valueOf(chooseFields(text)) : undefined },
@@ -153,8 +153,11 @@ it('says of a field not in yet that it is not, and asks nothing for it', async (
 
 it('hangs numbers, orbits and a ball\'s own field on the nodes of an opened system', async () => {
   at.trip.stars.open({ ...star, star: true, mass: 1 });
-  at.trip.go(place.where.body!);
-  expect(at.trip.stars.scene!.of).toEqual(star.in);
+  const ready = at.trip.stars.ready;
+  expect(ready).toBeDefined();
+  valueOf(await ready!);
+  expect(at.trip.go(place.where.body!)).toBe(true);
+  expect(at.trip.stars.scene?.of).toEqual(star.in);
   at.frame(undefined, true);
   const before = at.triangles(), lines = at.selection.out.lines.count, n = asked.length;
   const result = await at.settle('star.mass,system.axis,planet.range,planet.height', true);

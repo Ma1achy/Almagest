@@ -1,0 +1,25 @@
+import { reachableShader } from '../matter/surface/reachable';
+import { wgslName, type AnyDrawnKind } from '../../run/things/kind';
+import { FAMILIES } from '../../simulate/matter/families/index';
+import { matterCode } from '../matter/compose';
+import thinWgsl from '../crowds/thin.wgsl?raw';
+import sunlightWgsl from '../matter/surface/sunlight.wgsl?raw';
+import shaftWgsl from '../matter/surface/shaft.wgsl?raw';
+import kindWgsl from '../shaders/kind.wgsl?raw';
+import phaseWgsl from '../shaders/phase.wgsl?raw';
+import srgbWgsl from '../shaders/srgb.wgsl?raw';
+import drawWgsl from './draw.wgsl?raw';
+import headWgsl from './head.wgsl?raw';
+import { layoutsOf } from './layouts';
+import shadeWgsl from './shade.wgsl?raw';
+
+// source: matter/families/section.wgsl reads the rock that a fragment was cut from
+const PARENTS = ['layered', 'crystal'];
+const PLACE = /\bKIND_/g;
+
+export function programCode(kind: AnyDrawnKind): string {
+  const { row, piece } = layoutsOf(kind), name = wgslName(kind.id), films = /\bposed_film\b/.test(kind.gpu.wgsl);
+  return reachableShader([srgbWgsl, phaseWgsl, sunlightWgsl, shaftWgsl, thinWgsl, `const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl,
+    matterCode(FAMILIES, new Set([...PARENTS, ...kind.matter ?? []])), row.wgsl(name), piece.fields.length ? piece.wgsl(name + '_piece') : '', kind.gpu.wgsl,
+    shadeWgsl, `fn film_posed() -> bool { return ${films ? 'posed_film' : 'false'}; }`, drawWgsl.replace(PLACE, name + '_')].join('\n'));
+}

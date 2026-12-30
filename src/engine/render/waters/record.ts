@@ -4,7 +4,8 @@ import { eastNorthAt } from '../../../makers/land/waters/compass';
 import type { Waters } from '../../../makers/land/waters/gives';
 import { latticeSizeM, modesAt } from '../../../makers/land/waters/sea/wave-modes';
 import type { Answer } from '../../../universe/address/faces';
-import type { Moment } from '../../../universe/time/clock';
+import { PARTICLE_DESIGNS } from '../../../makers/shared/particles/designs';
+import { phase, rate, type Moment } from '../../../universe/time/clock';
 import { clipWet } from './shore-clip';
 import type { WaterTile } from './tile';
 
@@ -22,6 +23,9 @@ export interface PageWaves {
   readonly originM: Vector3;
   readonly east: Vector3;
   readonly north: Vector3;
+  readonly farSpread: number;
+  readonly longestM: number;
+  readonly moment: Moment;
   readonly slopeVariance: number;
   readonly rows: readonly (readonly [number, number, number, number])[];
 }
@@ -29,7 +33,10 @@ export interface PageWaves {
 export function pageWaves(water: Waters, moment: Moment, tile: WaterTile): Answer<PageWaves> {
   let deepest = 0;
   tile.corners.forEach(({ clearanceM }, i) => { if (clearanceM > tile.corners[deepest]!.clearanceM) deepest = i; });
-  const originM = tile.pointsM[deepest]!;
+  return wavesAt(water, moment, tile.pointsM[deepest]!);
+}
+
+function wavesAt(water: Waters, moment: Moment, originM: Vector3): Answer<PageWaves> {
   const direction = unit(originM);
   const found = water.at({ direction, cellM: EVERY_WAVE_M });
   if (!found.ok) return found;
@@ -41,10 +48,27 @@ export function pageWaves(water: Waters, moment: Moment, tile: WaterTile): Answe
     .map(m => ({ ...m, ampM: m.ampM * m.weight, weight: 1 }));
   const drawn = kept.reduce((s, m) => s + 0.5 * steep(m) ** 2, 0);
   const local = modesAt(scale(direction, radiusM), latticeSizeM(radiusM), east, north, wave.seed, kept, moment);
-  return succeeded({ originM, east, north, slopeVariance: wave.totalSlopeVariance, rows: [
+  const longestM = kept.reduce((max, m) => Math.max(max, 2 * Math.PI / m.kPerM), 0);
+  const farSpread = local.reduce((sum, m) => sum + 0.5 * (m.eastPerM ** 2 + m.northPerM ** 2) * m.ampM ** 2,
+    Math.max(0, wave.totalSlopeVariance - drawn));
+  return succeeded({ originM, east, north, longestM, farSpread, moment, slopeVariance: wave.totalSlopeVariance, rows: [
     [...east, Math.max(0, wave.totalSlopeVariance - drawn)], [...north, local.length],
     ...local.map(m => [m.eastPerM, m.northPerM, m.ampM, m.phaseRad] as const),
   ] });
+}
+
+export function cornerWaves(water: Waters, tile: WaterTile, page: PageWaves): Answer<PageWaves[]> {
+  const corners: PageWaves[] = [];
+  for (let i = 0; i < tile.corners.length; i++) {
+    const point = tile.pointsM[i]!;
+    if (tile.corners[i]!.clearanceM <= 0 || point === page.originM) corners.push(page);
+    else {
+      const read = wavesAt(water, page.moment, point);
+      if (!read.ok) return read;
+      corners.push(read.value);
+    }
+  }
+  return succeeded(corners);
 }
 
 function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: number, from: number, pointM: Vector3): WaterVertex | undefined {
@@ -53,7 +77,17 @@ function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: numbe
   const away = sub(pointM, waves.originM);
   // source: waves die as depth and ice take them, as this corner's reading has it against the middle's
   const much = waves.slopeVariance > 0 ? Math.min(1.5, Math.sqrt(water.wave.totalSlopeVariance / waves.slopeVariance)) : 0;
-  const { extinctionRgbPerM, deepReflectanceRgb } = water.column.optics;
+  const { extinctionRgbPerM, deepReflectanceRgb, pigmentScatteringPerM } = water.column.optics;
+  const { body, emission } = PARTICLE_DESIGNS.plankton!.parts;
+  const [smallM, largeM] = body.diameterRangeM;
+  const radiusM = (smallM + largeM) / 4;
+  // source: stationary birth rate times lifetime divided by layer thickness, bounded by available projected area per volume.
+  const concentration = emission.ratePerM2PerS * emission.maxLifeS / (2 * emission.halfExtentM[2]);
+  const scatteringPerM = concentration * Math.PI * radiusM ** 2;
+  const grainShare = pigmentScatteringPerM > 0 ? Math.min(1, scatteringPerM / pigmentScatteringPerM) : 0;
+  const cellM = Math.cbrt(1 / concentration);
+  const settlingMS = -emission.initialVelocityMps[2];
+  const fallM = cellM * phase(waves.moment, rate(cellM / settlingMS));
   return { pointM, words: [
     table, dot(away, waves.east), dot(away, waves.north), Math.max(0, tile.corners[at]!.clearanceM),
     ...light.sun, much,
@@ -61,11 +95,25 @@ function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: numbe
     ...light.skyNmgy, water.wave.freshFoamShare,
     ...extinctionRgbPerM, water.liquidRecord.refractiveIndex,
     ...deepReflectanceRgb, water.iceCoverShare,
+    light.angularRadiusRad, water.ice.lightTransmissionShare, len(pointM), waves.longestM,
+    waves.farSpread * much * much, water.wave.seed, water.wave.breakingShare, water.wave.shoreWetnessShare,
+    cellM, radiusM, grainShare, fallM,
   ] };
 }
 
 export function waterFaces(tile: WaterTile, pointsM: readonly Vector3[], waves: PageWaves, table: number,
-  emit: (a: WaterVertex, b: WaterVertex, c: WaterVertex) => void) {
-  clipWet<WaterVertex>(tile, pointsM, (at, wet) => waterCorner(tile, waves, table, at, tile.corners[at]!.clearanceM > 0 ? at : wet, pointsM[at]!),
-    (a, b, share, pointM) => ({ pointM, words: a.words.map((x, i) => i === DEPTH_WORD ? 0 : x + share * (b.words[i]! - x)) }), emit);
+  emit: (a: WaterVertex, b: WaterVertex, c: WaterVertex) => void,
+  anchors?: readonly { waves: PageWaves; table: number }[]) {
+  clipWet<WaterVertex>(tile, pointsM, (at, wet) => {
+    const from = tile.corners[at]!.clearanceM > 0 ? at : wet;
+    const anchor = anchors?.[from];
+    return waterCorner(tile, anchor?.waves ?? waves, anchor?.table ?? table, at, from, pointsM[at]!);
+  }, (a, b, share, pointM) => {
+    const wet = a.words[DEPTH_WORD]! > 0 ? a : b;
+    const anchor = anchors?.find(item => item.table === wet.words[0])?.waves ?? waves;
+    const away = sub(pointM, anchor.originM);
+    const words = a.words.map((x, i) => x + share * (b.words[i]! - x));
+    words.splice(0, 4, wet.words[0]!, dot(away, anchor.east), dot(away, anchor.north), 0);
+    return { pointM, words };
+  }, emit);
 }

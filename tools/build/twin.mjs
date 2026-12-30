@@ -6,7 +6,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { matterRecord } from './twin-matter.mjs';
 import { WgslParser } from '../../node_modules/wgsl_reflect/wgsl_reflect.module.js';
 
 import { scalarLaw } from './twin-scalar.mjs';
@@ -40,6 +39,9 @@ export const TWINS = {
   'src/core/physics/matter/hapke.twin.ts': {
     from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide'], emit: scalarLaw,
   },
+  'src/engine/render/crowds/thin.twin.ts': {
+    from: 'src/engine/render/crowds/thin.wgsl', functions: ['thinned'], emit: scalarLaw,
+  },
   'src/core/physics/light/fresnel.twin.ts': {
     from: 'src/core/physics/light/fresnel.wgsl', functions: ['fresnel'], emit: scalarLaw,
   },
@@ -53,7 +55,7 @@ export const TWINS = {
     from: 'src/core/math/integration/erf.wgsl', functions: ['erf', 'erfc'], emit: scalarLaw,
   },
   'src/makers/cosmos/galaxy/physics/remnant/front.twin.ts': {
-    from: 'src/kinds/cosmos/remnant/build.wgsl',
+    from: 'src/engine/render/volume/nebulae/sheet-build.wgsl',
     functions: ['rb_around', 'rb_blast', 'rb_steps_r', 'rb_layer', 'rb_density', 'rb_target', 'rb_weight', 'rb_blend', 'rb_column', 'rb_lines'],
     inputs: { rb_lines: 'RB_SPEEDS: u32, RB_DONES: u32, RB_SPEED: array<f32>, RB_DONE: array<f32>, RB_LINES: array<vec4f>' },
   },
@@ -71,7 +73,6 @@ export const TWINS = {
     from: 'src/engine/render/shaders/srgb.wgsl',
     functions: ['REC709_LUMA', 'rec709_luma', 'linear_to_srgb_scalar', 'linear_to_srgb', 'srgb_to_linear_scalar', 'srgb_to_linear'],
   },
-  'src/core/physics/matter/base.twin.ts': { from: 'src/engine/render/matter/base.wgsl', functions: ['matter_of'], emit: matterRecord },
   'src/engine/simulate/surface/ball.twin.ts': { from: 'src/engine/render/shaders/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
   'src/makers/shared/motion/law.twin.ts': {
     from: 'src/makers/shared/motion/law.wgsl',
@@ -100,7 +101,7 @@ export function declaration(text, name) {
   throw Error(`${name}: no end found`);
 }
 
-const camel = name => /^[A-Z0-9_]+$/.test(name) ? name : name.replace(/_(\w)/g, (_, c) => c.toUpperCase());
+export const camel = name => /^[A-Z0-9_]+$/.test(name) ? name : name.replace(/_(\w)/g, (_, c) => c.toUpperCase());
 const SHORT = { f: 'f32', u: 'u32', i: 'i32' };
 function typeOf(node) {
   const name = node.name, vec = /^vec([234])([fui])?$/.exec(name);

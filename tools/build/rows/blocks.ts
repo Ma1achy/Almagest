@@ -7,6 +7,7 @@ import { BodyRows, CapRows, CraftRows, PieceRows } from '../../../src/kinds/cosm
 import { HiiRows, ShellRows, VtBandRows, VtEyeRows, VtFrameRows, VtGasBlock, VtPartRows, VtSysRows } from '../../../src/engine/render/volume/layout';
 import { StudyRows } from '../../../src/engine/render/nebulae/rows';
 import { GalaxyColour, GalaxyHead } from '../../../src/engine/render/volume/galaxies/layout';
+import { NebulaRow } from '../../../src/engine/render/volume/nebulae/layout';
 import { TreeChip, treeWalk } from '../../../src/engine/render/volume/tree/chip';
 
 const V = 'src';
@@ -17,6 +18,7 @@ export const blocks: readonly (readonly [file: string, ...tables: Pick<Table, 'p
   ['src/kinds/cosmos/remnant/march.wgsl', ShellRows],
   ['src/engine/render/nebulae/host.wgsl', StudyRows],
   ['src/engine/render/volume/galaxies/shaders/record.wgsl', GalaxyHead, GalaxyColour],
+  ['src/engine/render/volume/nebulae/shaders/store.wgsl', NebulaRow],
   ['src/engine/render/volume/tree/walk.wgsl', TreeChip, numbers('TREE_WALK', { u32: treeWalk })],
   [`${V}/kinds/cosmos/nebula/crafted/gas.wgsl`, CraftRows, PieceRows, CapRows, BodyRows],
 ];

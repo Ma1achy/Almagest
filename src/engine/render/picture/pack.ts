@@ -182,6 +182,10 @@ function packLamps(scene: LightScene, prims: FloatArena): number {
 function packCustomVolume(cv: CustomVolumeGiver, emitterId: number, prims: FloatArena, volumes: VolumeStore): number {
   const off = prims.vec4Count, at = [0, 0, 0, 0];
   cv.blocks?.forEach((block, i) => { if (i < VOLUME_BLOCKS) at[i] = volumes.place(block); });
+  if (cv.rows) {
+    const firsts = new Map(cv.kept?.map(block => [block.key, volumes.place(block)]));
+    at[VOLUME_BLOCKS - 1] = volumes.place(cv.rows(key => firsts.get(key)));
+  }
   prims.push4(cv.least[0], cv.least[1], cv.least[2], cv.edge);
   prims.push4Bits(cv.unitM, cv.frame & 0x3fffffff, cv.hookId, emitterId, 14);
   prims.push4(cv.params[0], cv.params[1], cv.params[2], cv.params[3]);

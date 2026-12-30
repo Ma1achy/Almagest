@@ -38,7 +38,7 @@ export function worldLevels(request: BareRequest, { around, selection, webSelect
   const levels: Record<string, WorldLevel<Cell>> = {
     ...around.levels(request, camera, webSelection),
     ...starBranches(request, selection, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []), scenes, around.charts, around.nearby, !!shot, !!ground),
-    ...ground && { ground: ground.level(patches, request.depthBar) },
+    ...ground && { ground: ground.level(patches, request.depthBar, worlds?.groundTake && { take: worlds.groundTake, moment: request.time }) },
     ...plugged?.levels,
     ...changeMarks?.length && { changes: changeLevel(changeMarks) },
   };

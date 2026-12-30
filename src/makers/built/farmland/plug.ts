@@ -14,10 +14,10 @@ export default {
   views: [{ id: 'fields', label: 'Field boundaries', sentence: 'Show the dated survey of fields and pastures.', flat: true, bare: true }],
   fields: { open: () => import('../../../engine/simulate/farmland/field').then(module => module.farmFields) },
   verbs: [{
-    name: 'farmland', calculates: true, words: 'summary|fields REGION|crop FIELD|food REGION|access FIELD MOVER|water FIELD|why FIELD|proof REGION',
+    name: 'farmland', calculates: true, words: 'summary|first|fields REGION|crop FIELD|food REGION|access FIELD MOVER|water FIELD|why FIELD|proof REGION',
     inputs: 'action address?:string mover?:string',
-    actions: { summary: [0, 0], fields: [1, 1], crop: [1, 1], food: [1, 1], access: [2, 2], water: [1, 1], why: [1, 1], proof: [1, 1] },
-    help: 'Read fields in square metres, crop seasons, food stores in grams, routes and water in litres per second, or compare a region through time.',
+    actions: { summary: [0, 0], first: [0, 0], fields: [1, 1], crop: [1, 1], food: [1, 1], access: [2, 2], water: [1, 1], why: [1, 1], proof: [1, 1] },
+    help: 'Read the first field or all fields in square metres, crop seasons, food stores in grams, routes and water in litres per second, or compare a region through time.',
     flags: { address: 'world address' }, example: 'farmland summary',
     answer: ask => import('../../../engine/simulate/farmland/asked').then(module => module.farmlandAsked(ask)),
   }],

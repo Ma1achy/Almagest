@@ -15,7 +15,7 @@ export interface Facts {
   readonly leafy: boolean;
   readonly nobody: boolean;
   readonly ore: number;
-  readonly woodShare: number;
+  readonly wood: boolean;
   readonly fossilJ: number;
   readonly fuelGap: string | null;
   readonly nativeMetalKg: number;
@@ -47,13 +47,13 @@ const brought = (f: Facts, step: StepId) => f.brings.has(step);
 
 // source: Belcher & McElwain 2008, Science 321: no fire spreads under 15 % oxygen
 export const FIRE_OXYGEN = 0.15;
-// source: OURS, on the scale of WorldCauses where Earth has 0.6 of ore and 0.35 of wood
-const LEAST_ORE = 0.05, LEAST_WOOD = 0.02;
+// source: OURS, on the scale of WorldCauses where Earth has 0.6
+const LEAST_ORE = 0.05;
 export const LEAST_PAYLOAD = 1e-4, LEAST_SHIP_C = 0.05, MOVES_STAR_SHARE = 0.3;
 
 const oreNear = need(f => f.ore >= LEAST_ORE || brought(f, 'metal'), f => `ore ${said(f.ore)}: too little lies near the ground`);
 const fireAtHand = need(f => !f.inWater && f.dryLandM2 > 0 && f.oxygenShare >= FIRE_OXYGEN && f.plantsWm2 > 0 || brought(f, 'metal'), () => 'without fire metal requires workable native metal');
-const woodToBurn = need(f => f.woodShare >= LEAST_WOOD && f.plantsWm2 > 0 || brought(f, 'metal'), f => f.fuelGap ? `no wood for charcoal, and ${f.fuelGap}` : 'no wood for charcoal, and no coal');
+const woodToBurn = need(f => f.wood || brought(f, 'metal'), f => f.fuelGap ? `no wood for charcoal, and ${f.fuelGap}` : 'no wood for charcoal, and no coal');
 const someone = need(f => !f.nobody, () => 'nobody can live here');
 const coal = need(f => f.fossilJ > 0 || brought(f, 'metal'), f => f.fuelGap ? `no wood for charcoal, and ${f.fuelGap}` : 'no wood for charcoal, and no coal');
 const driven = need(f => f.waterTurnsW > 0 || f.sunW > 1e9, () => 'nothing to drive it: no fuel, water, wind or light');
@@ -93,7 +93,7 @@ export const ABILITIES: readonly Ability<Facts, AbilityId, Pace>[] = [
   ] },
   { id: 'steam', hands: 200, opens: 'raise steam', choosable: true, ways: [{ via: null, after: ['metal'], pace: 'steam', needs: [
     need(f => !f.inWater && f.oxygenShare >= FIRE_OXYGEN && f.plantsWm2 > 0 || brought(f, 'steam'), () => 'no combustion for a boiler'),
-    need(f => f.fossilJ > 0 || f.woodShare >= LEAST_WOOD && f.plantsWm2 > 0, f => f.fuelGap ?? 'nothing to burn under a boiler')] }] },
+    need(f => f.fossilJ > 0 || f.wood, f => f.fuelGap ?? 'nothing to burn under a boiler')] }] },
   { id: 'electric', hands: 2000, opens: 'make current', choosable: true, ways: [
     { via: null, after: ['metal', 'steam'], pace: 'electric' },
     { via: 'by water currents', after: ['metal'], needs: [underWater, driven], pace: 'electric' },

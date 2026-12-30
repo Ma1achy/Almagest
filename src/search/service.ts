@@ -3,8 +3,7 @@ import type { scan } from './hunt/ranking';
 import { spawn } from '../core/workers/spawn';
 import { nextTurn } from '../core/workers/turn';
 import { openCatalogue } from '../universe/catalogue';
-import type { Where } from '../names/place/where';
-import type { StarAt } from '../names/place/where';
+import { galaxyKey, type StarAt, type Where } from '../names/place/where';
 import type { FieldRequest, addressedFieldService } from './field/service';
 import type { FieldPage } from './field/page';
 import type { AskFar } from './distance/far.worker';
@@ -13,13 +12,19 @@ import { galaxiesOf } from '../universe/census/causes';
 import { UniverseChanges } from '../names/change/updates';
 import type { ChangeRecord } from '../names/change/record';
 import type { GroundTileDiff } from '../names/place/ground-tile';
-import { Tagged, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
+import { failed } from '../core/result';
+import { sayFault, type Answer, type AnswerFault } from '../universe/address/faces';
+import { nowIn } from '../universe/time/now';
+import { placeKey } from '../universe/address/place-key';
+import type { Plug } from '../session/plug/contract';
+import type { DatedCraft } from './catalogue/craft';
+import { Tagged, asksForShips, type ReadCraft, type MissingCraft, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
 import { Finder, SEARCH_BATCH, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find/match';
 
 export type ToSearch = { do: 'hunt'; id: number; request?: HuntRequest } | { do: 'field'; id: number; request: FieldRequest } | { do: 'open'; seed?: number }
   | { do: 'changes'; records: readonly ChangeRecord[]; tiles: readonly GroundTileDiff[] }
   | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
-export type FromSearch = { hunt?: Progress; page?: FieldPage; id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string };
+export type FromSearch = { hunt?: Progress; page?: FieldPage; id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string; fault?: AnswerFault };
 
 let helper: Worker | undefined, failFar: (() => void) | undefined, before: Promise<unknown> = Promise.resolve();
 const askFar = <T>(q: AskFar): Promise<T | null> => {
@@ -42,6 +47,23 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
   let changes = new UniverseChanges(), finder = new Finder(null, changes.seed, undefined, undefined, changes);
   let more = outside, stop: AbortController | undefined, counting: AbortController | undefined;
   let scenes: SceneEntry[] = [];
+  let readingFaces: Promise<ReturnType<typeof import('../session/plug/visit-faces').visitFaces>> | undefined;
+  const searchWorker: Plug = { id: 'catalogue-search-worker', name: 'Catalogue search', ticket: 'debug-hunt', reads: ['works'] };
+  const readCraft: ReadCraft = async (look, star): Promise<Answer<DatedCraft>> => {
+    const galaxy = galaxyKey(look.galaxy);
+    if (!star.in) return failed({ kind: 'nothing-there', address: galaxy, what: 'a catalogue star for space works' });
+    const store = changes, how = look.how ?? NONE;
+    if (look.moment === undefined && look.now && look.now.eta !== nowIn(how).eta) {
+      return failed({ kind: 'outside-law', law: 'space works', says: 'Give the visit moment to read dated works.' });
+    }
+    readingFaces ??= import('../session/plug/visit-faces').then(module => module.visitFaces());
+    const [{ datedCraftAt }, faces] = await Promise.all([import('./catalogue/craft'), readingFaces]);
+    const take = faces({ seed: store.seed, how }, store).take(searchWorker);
+    return datedCraftAt(take, { address: placeKey({ galaxy, star: star.in }), moment: look.moment ?? 0n });
+  };
+  const noShips = (question: Asked): AnswerFault | undefined => question.tags.some(({ id }) => asksForShips(id))
+    ? { kind: 'part-not-in-yet', what: 'a catalogue of ships in flight' } : undefined;
+  const faultReply = (id: number, fault: AnswerFault) => post({ id, hits: [], error: sayFault(fault), fault, done: true });
   const answer = async (m: ToSearch) => {
     const id = m && typeof m === 'object' && 'id' in m ? m.id : 0;
     try {
@@ -90,21 +112,37 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
         case 'count': { counting?.abort(); const mine = counting = new AbortController(); post({ id, hits: [], count: await finder.count(m.texts, mine.signal), done: true }); return; }
         case 'find': {
           stop?.abort(); counting?.abort();
-          const mine = stop = new AbortController(), most = Math.min(1e4, Math.max(1, m.max ?? 100)), tagged = new Tagged(finder), look = finder.look, on = !!more && !!look && tagged.inside(m.question); let found: Found[] = [], n = 0, work = 0, reach: Reach | undefined;
+          const shipFault = noShips(m.question);
+          if (shipFault) return faultReply(id, shipFault);
+          const mine = stop = new AbortController(), most = Math.min(1e4, Math.max(1, m.max ?? 100)), tagged = new Tagged(finder, readCraft), look = finder.look, on = !!more && !!look && tagged.inside(m.question); let found: Found[] = [], n = 0, work = 0, reach: Reach | undefined, fault: AnswerFault | undefined;
           const tell = (done: boolean) => { post({ id, hits: [], found, ...reach && { reach }, done }); found = []; };
-          const go = async (all: Iterable<Found | Reach | null>): Promise<boolean> => {
-            for (const x of all) {
+          const go = async (all: AsyncIterable<Found | Reach | MissingCraft | null>): Promise<boolean> => {
+            for await (const x of all) {
+              if (x && 'fault' in x) { fault = x.fault; return false; }
               if (x && 'id' in x) { found.push(x); if (!n++ || n >= most) tell(false); if (n >= most) return false; } else if (x) reach = x;
               if (++work % SEARCH_BATCH === 0) { if (found.length || reach) tell(false); await nextTurn(); if (mine.signal.aborted) return false; }
             }
             return true;
           };
           if (await go(tagged.find(m.question, on)) && on) for (let k = 0; ; k++) { const stars = await more!(look!, k); if (mine.signal.aborted) break; if (!stars || !await go(tagged.ring(m.question, stars, k))) { if (!stars && reach) reach = { ...reach, done: true }; break; } if (reach?.done) break; }
+          if (fault) return faultReply(id, fault);
           tell(true); return;
         }
         case 'tags': {
-          counting?.abort(); const mine = counting = new AbortController(), g = new Tagged(finder).open(m.question); let work = 0;
-          for (;;) { const x = g.next(); if (x.done) { post({ id, hits: [], open: x.value, done: true }); return; } if (++work % SEARCH_BATCH === 0) { await nextTurn(); if (mine.signal.aborted) { post({ id, hits: [], done: true }); return; } } }
+          counting?.abort();
+          const shipFault = noShips(m.question);
+          if (shipFault) return faultReply(id, shipFault);
+          const mine = counting = new AbortController(), g = new Tagged(finder, readCraft).open(m.question);
+          let work = 0;
+          for (;;) {
+            const x = await g.next();
+            if (x.done) { post({ id, hits: [], open: x.value, done: true }); return; }
+            if (x.value) return faultReply(id, x.value.fault);
+            if (++work % SEARCH_BATCH === 0) {
+              await nextTurn();
+              if (mine.signal.aborted) { post({ id, hits: [], done: true }); return; }
+            }
+          }
         }
         case 'about': { const h = finder.about(m.where); post({ id, hits: h ? [h] : [], done: true }); return; }
         case 'ask': {

@@ -9,6 +9,7 @@ import { fieldPart, sub3 } from './field';
 import type { BodyOval } from './ovals';
 import { sceneOrbits } from './placement';
 import { sunParts } from './sun';
+import { landAtDate } from './terrain';
 import { worksPart } from './works';
 import { worldPart } from './world';
 
@@ -44,6 +45,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: Vector3 |
   for (const { b, d } of first) {
     const axes = basisInScene(turnOf(s, b, time));
     const world = worldPart(s, b, positionM(b.id), axes);
+    if (view?.dated && world.land) world.land = landAtDate(world.land, time);
     if (view?.oval && d < view.focalPx * b.radius && b.air > 0) {
       world.aurora = view.oval(b.id, axes, flip);
     } else if (!view?.dated && (view?.all || closest?.b === b) && d < 30 * b.radius) {

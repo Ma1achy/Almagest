@@ -17,27 +17,23 @@ struct GlareParams {
 @group(0) @binding(4) var<storage, read> sources: array<vec4f>;
 @group(0) @binding(5) var<storage, read_write> plane_out: array<vec4f>;
 
-const PI_F = 3.14159265359;
+fn iris_rim(turn: f32) -> f32 {
+  let turns = u32(params.aperture.y);
+  let place = fract(turn) * f32(turns);
+  let k = u32(place) % turns;
+  let next = (k + 1u) % turns;
+  let first = u32(params.aperture.z);
+  return mix(ghost_meta[first + k / 4u][k % 4u], ghost_meta[first + next / 4u][next % 4u], fract(place));
+}
 
 fn glare_iris_clip(u_merid: f32, v_merid: f32, cos_phi: f32, sin_phi: f32) -> f32 {
-  let blades = params.aperture.y;
-  let wide_open = params.aperture.x;
-  let f_num = params.sensor.z;
-  if (blades < 2.5 || f_num <= wide_open * 1.02) { return 1.0; }
+  if (params.aperture.y < 1.0) { return 1.0; }
   let x = u_merid * cos_phi - v_merid * sin_phi;
   let y = u_merid * sin_phi + v_merid * cos_phi;
   let r = length(vec2f(x, y));
   if (r <= 1e-4) { return 1.0; }
-  let sector = (2.0 * PI_F) / blades;
-  let angle = atan2(y, x) - params.aperture.z;
-  let wrapped = angle - sector * floor(angle / sector) - 0.5 * sector;
-  let half_s = 0.5 * sector;
-  let poly_r = sqrt(PI_F / (blades * tan(half_s))) / max(0.2, cos(wrapped));
-  let stop_ratio = clamp((f_num / wide_open - 1.0) / 0.55, 0.0, 1.0);
-  let blade_arc_ratio = params.aperture.w;
-  let curve_eff = select(0.0, clamp((wide_open / f_num) / max(blade_arc_ratio, 1.0), 0.0, 1.0), blade_arc_ratio > 0.0 && blade_arc_ratio < 50.0);
-  let boundary = 1.0 + stop_ratio * (1.0 - curve_eff) * (poly_r - 1.0);
-  return smoothstep(boundary + 0.045, boundary - 0.045, r);
+  let rim = iris_rim(atan2(y, x) / 6.28318530718);
+  return smoothstep(rim + 0.045, rim - 0.045, r);
 }
 
 fn unpack_iris_uv(word_f: f32) -> vec2f {

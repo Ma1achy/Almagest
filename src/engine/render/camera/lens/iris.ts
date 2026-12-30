@@ -184,6 +184,18 @@ export function irisSignedDistanceMm(geom: IrisGeometry, xMm: Millimetres, yMm: 
   return sd;
 }
 
+export function irisRim(geom: IrisGeometry, turns: number): Float32Array<ArrayBuffer> {
+  return Float32Array.from({ length: turns }, (_, k) => {
+    const turn = (2 * Math.PI * k) / turns, x = Math.cos(turn), y = Math.sin(turn);
+    let inside = 0, outside = geom.wideOpenRadiusMm;
+    for (let step = 0; step < 24; step++) {
+      const middle = (inside + outside) / 2;
+      if (irisSignedDistanceMm(geom, x * middle, y * middle) < 0) inside = middle; else outside = middle;
+    }
+    return inside / geom.pupilRadiusMm;
+  });
+}
+
 export function evaluateIrisTransmittance(
   geom: IrisGeometry,
   xMm: Millimetres,

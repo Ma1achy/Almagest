@@ -29,7 +29,9 @@ export function projection(side: number, centreM: Vector3, widthM: number, axis:
   const depth = new Float32Array(side * side).fill(-Infinity), light = new Float32Array(side * side);
   const x = (axis + 1) % 3, y = (axis + 2) % 3, scale = side / widthM;
   const ox = side / 2 - centreM[x]! * scale, oy = side / 2 - centreM[y]! * scale;
-  function draw({ p, f, light: sky }: Surface) {
+  function draw({ p, f, light: sky }: Surface, contributions?: Float64Array) {
+    const weights = contributions && new Float32Array(depth.length * 3);
+    const triangles = contributions && new Uint32Array(depth.length);
     for (let t = 0; t < f.length; t += 3) {
       const a = 3 * f[t]!, b = 3 * f[t + 1]!, c = 3 * f[t + 2]!;
       const ax = ox + p[a + x]! * scale, ay = oy + p[a + y]! * scale;
@@ -51,12 +53,23 @@ export function projection(side: number, centreM: Vector3, widthM: number, axis:
         const d = z + u * uz + v * vz, at = j * side + i;
         if (d <= depth[at]!) continue;
         depth[at] = d;
+        if (weights && triangles) {
+          triangles[at] = t;
+          weights[3 * at] = cosine * (1 - u - v);
+          weights[3 * at + 1] = cosine * u;
+          weights[3 * at + 2] = cosine * v;
+        }
         if (visible) for (let k = 0; k < 3; k++) {
           visible[at * 9 + k] = p[a + k]!;
           visible[at * 9 + k + 3] = p[b + k]!;
           visible[at * 9 + k + 6] = p[c + k]!;
         }
         light[at] = cosine * (sky ? sky[a / 3]! * (1 - u - v) + sky[b / 3]! * u + sky[c / 3]! * v : 1);
+      }
+    }
+    if (contributions && weights && triangles) {
+      for (let i = 0; i < depth.length; i++) if (depth[i]! > -Infinity) {
+        for (let k = 0; k < 3; k++) contributions[f[triangles[i]! + k]!]! += weights[3 * i + k]!;
       }
     }
   }

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { nextTurn } from '../../../src/core/workers/turn';
 import { failed, succeeded } from '../../../src/core/result';
 import { lifeWorldOf } from '../../../src/kinds/land/planet/living/life-of-body';
 import { livingPlanet } from '../../../src/makers/land/planet-sites/living/of-body';
@@ -18,11 +19,16 @@ const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], 
 
 it('reuses the dated life web until an edit or a new date changes its inputs', async () => {
   let version = 0, reads = 0;
+  let firstTurn: Promise<number> | undefined;
   const chemistry = { gases: planet.gases, pressurePa: sea.air, temperatureK: sea.warmth, ageGyr: system.spec.age };
   const answers = {
     changes: () => ({ version, records: [] }),
     ages: () => ({ body: sea, system: { system }, ageGyr: system.spec.age }),
-    ground: () => ({ heatAt: () => succeeded(0.1), heightAt: () => { reads++; return succeeded(5); } }),
+    ground: () => ({ heatAt: () => succeeded(0.1), heightAt: () => {
+      firstTurn ??= nextTurn().then(() => reads);
+      reads++;
+      return succeeded(5);
+    } }),
     minerals: () => ({ profile: { airSea: chemistry } }),
     climate: () => ({ yearAt: () => succeeded([]) }),
     waters: () => ({}),
@@ -35,6 +41,7 @@ it('reuses the dated life web until an edit or a new date changes its inputs', a
   expect(first.ok).toBe(true);
   const built = reads;
   expect(built).toBeGreaterThan(0);
+  expect(await firstTurn).toBeLessThan(built);
   const again = await face.of({ address, moment: 0n });
   expect(again).toEqual(first);
   expect(reads).toBe(built);

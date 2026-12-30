@@ -1,3 +1,4 @@
+import { dense } from './dense';
 import { describe, expect, it } from 'vitest';
 import { builtInInstrumentRecords } from '../../../../../../src/engine/render/camera/capture/presets';
 import { LENS_PRESCRIPTIONS } from '../../../../../../src/engine/render/camera/lens/tables';
@@ -8,7 +9,7 @@ function linearAt(res: ReturnType<typeof runCameraWgslChain>, x: number, y: numb
   return [res.afterSensor[o]!, res.afterSensor[o + 1]!, res.afterSensor[o + 2]!];
 }
 
-describe('Pass 3: multi-layer pyramid bokeh in shipping WGSL', () => {
+describe('Pupil splats in shipping WGSL', () => {
   const recs = builtInInstrumentRecords();
 
   it('produces mirror donut ring, spherical rim inversion across focus, LoCA rim tint and sharp foreground occlusion', () => {
@@ -113,6 +114,14 @@ describe('Pass 3: multi-layer pyramid bokeh in shipping WGSL', () => {
     };
     const behindRatio = ratioEdgeToCenter(behindOut);
     const frontRatio = ratioEdgeToCenter(frontOut);
-    expect(Math.abs(frontRatio - behindRatio)).toBeGreaterThan(0.18);
+    const ratio = (depthM: number) => {
+      const image = dense(LENS_PRESCRIPTIONS['double-gauss-50']!, W, H, 120, 1.8, 1.5, { xPx: 48, yPx: 32, depthM });
+      const at = (dx: number) => image.get(32)!.get(48 + dx)!.green;
+      return Math.max(...[5, 6, 7, 8].map(at)) / at(0);
+    };
+    const exact = ratio(0.95) - ratio(100);
+    if (process.env.LENS_CHECK) console.log({ exact, frontRatio, behindRatio });
+    expect(exact).toBeGreaterThan(0);
+    expect(frontRatio - behindRatio).toBeCloseTo(exact, 1);
   }, 45000);
 });

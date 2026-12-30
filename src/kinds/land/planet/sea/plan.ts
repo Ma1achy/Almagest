@@ -9,6 +9,3 @@ export interface SeaPlan {
   wind: { n: number; levels: [number, number, number][]; data: Uint16Array };
   R: number;
 }
-export interface SeaSky { dome: { w: number; h: number; mips: Uint16Array[] }; haze: { w: number; h: number; data: Uint16Array; reach: number }; share: { n: number; data: Uint16Array; mean: number }; sun: Vector3; sky: Vector3; radius: number; star: Vector3 }
-export interface SeaCamera { z: number; f: Vector3; r: Vector3; u: Vector3;   px: number }
-export type SeaSources = Record<'sea-patch' | 'sea-fft' | 'sea-mips' | 'sea-foam' | 'sea-mesh' | 'sea-light', string>;

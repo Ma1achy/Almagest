@@ -2,7 +2,7 @@ import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import { succeeded } from '../../../../core/result';
 import type { Answer, Face, Faces } from '../../../../universe/address/faces';
 import type { TownPlot } from '../../settlements/town';
-import { footprintOf, plotPoint } from './footprint';
+import { footprintOf, plotPoint, rangesOf } from './footprint';
 import type { PlotFrame } from './gives';
 
 export interface Foundation {
@@ -26,9 +26,12 @@ export function surveyFoundation(plot: TownPlot, ground: Ground, centreDir: Vec3
   };
   let highestM = -Infinity, lowestM = Infinity;
   // source: towns/buildings/scene.ts, the existing foundation survey uses the corners, edge midpoints and centre.
-  for (const along of [0, 0.5, 1]) {
+  const wings = rangesOf(plot, frame);
+  if (!wings.ok) return wings;
+  const bases = [{ atM: [0, 0] as const, widthM, depthM }, ...wings.value];
+  for (const { atM: [x, y], widthM: w, depthM: d } of bases) for (const along of [0, 0.5, 1]) {
     for (const across of [0, 0.5, 1]) {
-      const sample = heightAt(...plotPoint(frame, widthM * across, depthM * along));
+      const sample = heightAt(...plotPoint(frame, x + w * across, y + d * along));
       if (!sample.ok) return sample;
       highestM = Math.max(highestM, sample.value);
       lowestM = Math.min(lowestM, sample.value);

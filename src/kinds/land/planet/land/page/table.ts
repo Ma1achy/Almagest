@@ -1,14 +1,15 @@
 import { latticePage } from '../../../../../core/random/lattice.twin';
 import { broken } from '../../../../../core/result';
 import { DEEPEST } from '../../../../../core/math/geometry/cube';
+import { PAGE_TABLE_ENTRIES, PAGE_TABLE_PROBES, pageNameWord, type PageSlotName } from '../../../../../engine/render/ground/bounds';
 
-export interface PageName { ball: number; face: number; level: number; i: number; j: number }
+export type PageName = PageSlotName;
 export const BALLS = 256;
-export const ENTRIES = 16384;
-export const PROBES = 16, FADE = 0.4;
+export const ENTRIES = PAGE_TABLE_ENTRIES;
+export const PROBES = PAGE_TABLE_PROBES, FADE = 0.4;
 const NONE = -1;
 
-export const nameWord = (n: PageName) => n.ball | n.face << 8 | n.level << 11;
+export const nameWord = pageNameWord;
 export function hashName(word: number, i: number, j: number): number { return latticePage(word, i, j, 0); }
 
 export class PageTable {

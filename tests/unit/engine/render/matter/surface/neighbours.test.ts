@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { materialFrame } from '../../../../../../src/kinds/land/planet/land/page/material';
-import { surfaceCode } from '../../../../../../src/engine/render/matter/surface/shader';
+import { surfaceSamplingCode } from '../../../../../../src/engine/render/matter/surface/shader';
 import { MatterTable } from '../../../../../../src/engine/render/matter/table';
 import { KINDS } from '../../../../../../src/engine/simulate/matter/kinds';
 import { EYE } from '../../../../../../src/engine/render/matter/sheet.dev';
 import { able, runNative } from '../../../../helpers/native';
 
-const full = surfaceCode(materialFrame());
-const code = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn sampleGround')) + `
+const full = surfaceSamplingCode(materialFrame());
+const code = full + `
 @group(0) @binding(1) var<storage, read_write> readings: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x / 8u;
@@ -41,7 +41,7 @@ it.runIf(able)('keeps measured weathering in the kilometre pixel and turns sand 
   const table = new MatterTable();
   table.add(KINDS.granite());
   table.add(KINDS['dune sand']());
-  const body = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn sampleGround')) + `
+  const body = full + `
 @group(0) @binding(1) var<storage, read_write> readings: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec3f(f32(id.x), 2.0, 0.0);
@@ -75,7 +75,7 @@ it.runIf(able)('keeps measured weathering in the kilometre pixel and turns sand 
 it.runIf(able)('grades shingle across measured tide levels without changing the mean exposed beach', () => {
   const table = new MatterTable();
   table.add(KINDS.shingle(7));
-  const body = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn sampleGround')) + `
+  const body = full + `
 @group(0) @binding(1) var<storage, read_write> readings: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let levelM = 2.0 * f32(id.x) - 1.0;
@@ -113,7 +113,7 @@ it.runIf(able)('grades shingle across measured tide levels without changing the 
 it.runIf(able)('keeps the light of every constituent beyond the four inspection slots', () => {
   const table = new MatterTable();
   for (const make of [KINDS.granite, KINDS.soil, KINDS.shingle, KINDS.snow, KINDS.basalt]) table.add(make());
-  const body = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn sampleGround')) + `
+  const body = full + `
 @group(0) @binding(1) var<storage, read_write> readings: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let area = groundSupport(vec3i(0,0,10000), vec3f(50));

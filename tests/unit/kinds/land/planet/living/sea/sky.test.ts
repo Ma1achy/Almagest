@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { seaPlan, windPage } from '../../../../../../../src/kinds/land/planet/living/sea/index';
 import { madeHere, WINDS } from '../../../../../../../src/kinds/land/planet/living/sea/plan';
-import { cloudAir } from '../../../../../../../src/kinds/land/planet/cloud/atmosphere';
 import { cloudPages, aimed, column, finestKm, weatherMap, whirls, widthKm, CLOUD_PAGES } from '../../../../../../../src/kinds/land/planet/living/air/weather';
 import { MAP } from '../../../../../../../src/engine/render/worlds/weather-files';
 import { globeOf } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { WORLDS, airOf, wet } from '../../../../../../../src/makers/land/planet-sites/living/record';
-import { airTables } from '../../../../../../../src/makers/land/planet-sites/air';
-import { SUN, whole } from '../../../../../../../src/kinds/land/planet/data';
+import { whole } from '../../../../../../../src/kinds/land/planet/data';
 import type { WaveWindView } from '../../../../../../../src/makers/land/weather';
 import { swing, livingHeat } from '../../../../../../../src/kinds/land/planet/living/ground/heat';
 import { reflectAt, tops } from '../../../../../../../src/kinds/land/planet/living/giants/model';
-import { WIND_ROWS } from '../../../../../../../src/kinds/land/planet/living/compose';
 
 const P = WORLDS.wet, R = 6.2e6;
 describe('waves', () => {
@@ -31,8 +28,8 @@ describe('waves', () => {
     expect(whole(p.wind.data[16]!)).toBe(-1);
     expect(whole(p.wind.data[17]!)).toBe(0);
   });
-  it('stand in tiles of falling size, for winds up to 80 m/s, in no more room than the passes have', () => {
-    expect(p.amp.length).toBe(p.bands.length * p.n ** 2 * 2); expect(p.n).toBeLessThanOrEqual(256); expect(p.bands.length).toBeLessThanOrEqual(8); expect(p.table.length).toBeLessThanOrEqual(4 * WIND_ROWS); expect(p.choppy).toBeGreaterThan(0); expect(p.choppy).toBeLessThanOrEqual(1);
+  it('stand in tiles of falling size, for winds up to 80 m/s', () => {
+    expect(p.amp.length).toBe(p.bands.length * p.n ** 2 * 2); expect(p.n).toBeLessThanOrEqual(256); expect(p.bands.length).toBeLessThanOrEqual(8); expect(p.table.length).toBe((p.bands.length + 1) * WINDS); expect(p.choppy).toBeGreaterThan(0); expect(p.choppy).toBeLessThanOrEqual(1);
     p.bands.slice(1).forEach((b, i) => { expect(b.L).toBeLessThan(p.bands[i]!.L); expect(b.k0).toBeGreaterThan(p.bands[i]!.k0); });
     [2, 5, 9, 14].reduce((was, w) => { expect(slopes(w)).toBeGreaterThan(was); return slopes(w); }, 0); for (const w of [20, 40, 80]) { expect(slopes(w) / slopes(14)).toBeGreaterThan(0.75); expect(slopes(w) / slopes(14)).toBeLessThan(1.05); }
   });
@@ -65,11 +62,6 @@ describe('weather', () => {
 });
 
 describe('light on clouds and heat', () => {
-  const bands = { channels: [[[0.61, 1]], [[0.55, 1]], [[0.46, 1]]] as [number, number][][], z: 0 }, half = (h: number) => { const e = h >> 10 & 31, m = h & 1023; return e ? (1 + m / 1024) * 2 ** (e - 15) : m * 2 ** -24; };
-  it('is red at the horizon and white overhead, and gone past it', () => {
-    const t = airTables(airOf(P)!, R, P.gravity, bands, [0.1, 0.1, 0.1]), a = cloudAir(t, 6200, [0.1, 0.1, 0.1]), at = (i: number, c: number) => half(a.sun[4 * (SUN[0] + i) + c]!);
-    expect(at(SUN[0] - 1, 0) / at(SUN[0] - 1, 2)).toBeLessThan(1.3); const low = 22; expect(at(low, 0)).toBeGreaterThan(3 * at(low, 2)); expect(at(0, 0)).toBe(0);
-  });
   it('swings little under thick air and much under thin', () => {
     expect(swing(P)).toBeLessThan(12); expect(swing(WORLDS.dry)).toBeGreaterThan(30); expect(swing(WORLDS.thick)).toBeLessThan(swing(P));
     const h = livingHeat(P, 1e-4, Array.from({ length: 8 }, () => ({ inertia: 80, takes: [1], emits: () => 1 }))); expect(Math.max(...h)).toBeLessThan(325); expect(Math.min(...h)).toBeGreaterThan(220);

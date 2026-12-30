@@ -1,3 +1,5 @@
+import { flightLens } from '../../engine/render/camera/flight/field-of-view';
+import { clearLock } from '../../engine/render/camera/flight/lens/lock';
 import { heard } from '../../core/workers/spawn';
 import {
   cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly,
@@ -228,6 +230,14 @@ export class BareSteer {
     this.session.markDirty();
   }
 
+  flyAddress(to: Pose, centre: Vector3, radius: number, frame: Frame, lensDeg?: number) {
+    this.still();
+    clearLock(this.camera);
+    this.trip = new BareCourse(this.travel!, to, centre, radius, undefined, frame);
+    if (lensDeg !== undefined) Object.assign(this.camera, flightLens(this.camera, lensDeg));
+    this.session.markDirty();
+  }
+
   halt() {
     this.trip = undefined;
     this.descending = false;
@@ -316,9 +326,9 @@ export class BareSteer {
   }
 
   async pick(xPx?: number, yPx?: number, kind?: 'star' | 'galaxy', turn?: () => Promise<void>) {
-    if (this.travel || this.trip) return false;
+    if (this.travel?.stars.frame || this.trip) return false;
     const found = await findFlight(this.session, xPx === undefined || yPx === undefined ? undefined : [xPx, yPx], kind, turn);
-    if (this.travel || this.trip) return false;
+    if (this.travel?.stars.frame || this.trip) return false;
     if (!found.ok) { this.message = found.error.say; return false; }
     const hit = found.value;
     if (!hit) { this.message = kind === 'galaxy' ? 'No galaxy here' : 'No star here'; return false; }
@@ -415,7 +425,7 @@ export class BareSteer {
 
   leave() {
     const travel = this.travel;
-    if (!travel) return;
+    if (!travel?.stars.frame) return;
     this.still();
     this.message = '';
     const view = travel.galaxyView();

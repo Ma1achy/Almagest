@@ -2,6 +2,7 @@ import { failed, succeeded, unhandled, type Result } from '../../../../core/resu
 import type { Answer, AnswerFault, Take } from '../../../../universe/address/faces';
 import { placeParts, WHOLE_UNIVERSE, type PlaceKey } from '../../../../universe/address/place-key';
 import type { Common } from '../../../../universe/common';
+import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { bodyOf, worldSeed, type Body, type StarSystem } from '../../../../universe/systems/record';
 import { systemAt } from '../../../../universe/births/face';
 import { calendarOf } from '../../../../universe/time/calendar';
@@ -66,6 +67,13 @@ const LAW_SOURCES: Readonly<Record<string, string>> = {
   eruption: 'crust face (volcanic vents and heat flux)',
   storm: 'weather face (active synoptic, tropical, dust, and giant vortices)',
   lightning: 'weather face (convective flash rate)',
+  ...Object.fromEntries(['rain', 'drizzle', 'freezing-rain', 'snowfall', 'sleet', 'hail', 'virga', 'shelf-cloud', 'dust-wall', 'whirlwind'].map(k => [k, 'weather face, hour by hour at the place (--lat, --lon)'])),
+  ...Object.fromEntries(['rainbow', 'second-bow', 'fog-bow', 'glory', 'corona', 'halo', 'far-halo', 'sun-dogs', 'sun-pillar', 'zenith-arc', 'green-flash', 'mirage', 'night-shining-cloud'].map(k => [k, 'light in drops, ice and air of the weather at the place and the height of the sun'])),
+  ...Object.fromEntries(['snow-lying', 'wet-ground', 'flood', 'landslide', 'frost', 'dew', 'settled-dust'].map(k => [k, 'the ground, from the rain, snow, warmth and dust of the thirty days before'])),
+  fire: 'lightning on dry plants, spread by the wind of each hour',
+  'burn-scar': 'ash and regrowth after a fire',
+  aurora: 'magnetism face (the oval about the true magnetic axis), dark and clear hours',
+  airglow: 'light the upper air gives back at night',
   'storm-surge': 'waters face (wind-driven coastal surge)',
   'river-flood': 'waters face (runoff flood stage)',
   drought: 'waters face (low-water deficit)',
@@ -176,8 +184,11 @@ export async function happeningsVerb(ask: HappeningsVerbAsk): Promise<Result<obj
   if (!(distanceFlag > 0 && Number.isFinite(distanceFlag))) {
     return failed({ kind: 'usage', say: 'Give --distance as a positive radius in metres' });
   }
-  const here = Boolean(ask.flags.here);
-  const area: Area | undefined = here ? { middle: [1, 0, 0], radiusM: distanceFlag } : undefined;
+  const lat = Number(ask.flags.lat ?? 0), lon = Number(ask.flags.lon ?? 0);
+  if (!(Math.abs(lat) <= 90 && Number.isFinite(lon))) return failed({ kind: 'usage', say: 'Give --lat from -90 to 90 and --lon as degrees' });
+  const here = Boolean(ask.flags.here) || ask.flags.lat !== undefined || ask.flags.lon !== undefined;
+  const up = Math.PI / 180, middle: Vector3 = [Math.cos(lat * up) * Math.cos(lon * up), Math.cos(lat * up) * Math.sin(lon * up), Math.sin(lat * up)];
+  const area: Area | undefined = here ? { middle, radiusM: distanceFlag } : undefined;
 
   const chosenAddress = rawAddress === 'universe' ? WHOLE_UNIVERSE : (rawAddress ?? ask.address);
   let calendar: Happenings;

@@ -1,3 +1,5 @@
+import { townSurvey } from '../../../../../src/makers/built/settlements/town/survey';
+import type { WorldCivilisation } from '../../../../../src/makers/built/settlements/world';
 import { expect, it, vi } from 'vitest';
 import { stuffById } from '../../../../../src/core/physics/matter/substances/face';
 import { sorted } from '../../../../../src/engine/simulate/solid/geometry/bodies';
@@ -49,13 +51,26 @@ const stuff = {
 };
 
 it('reads the same seeded house before abandonment and a thousand years later', async () => {
-  const plotsAt = vi.fn((moment: bigint) => ({ infrastructure: () => succeeded({
-    regions: [{ centreDir: [1, 0, 0], grid: { stepM: 30 },
-      towns: moment < abandoned ? [{ site: { foundedMoment: built }, town: { plots: [plot] } }] : [] }],
-  }) }));
+  const plotsAt = vi.fn((moment: bigint) => ({ foundedYear: 40, plots: [plot], moment }));
+  const survey = vi.fn((moment: bigint) => {
+    const formerSite = { address: site, moment: best };
+    const settlements = moment < abandoned ? { sites: [{ address: site, moment }] } : {
+      sites: [], beforeAbandonment: { moment: best },
+      ruins: [{ address: site, formerSite, abandonedYear: 50 }],
+    };
+    return succeeded({ record: { originMoment: 0n, fall: { years: 50 } }, snapshot: { moment }, regions: [{ centreDir: [1, 0, 0], grid: { stepM: 30 },
+      settlements, town: (at: { moment: bigint }) => plotsAt(at.moment) }] });
+  });
   const readers = {
-    peoples: () => ({ people: { fall: { years: 50 }, originMoment: 0n, baseRecord: { body }, causes: { gravityMs2: 9.8 } } }),
-    networks: plotsAt,
+    peoples: (moment: bigint) => ({ people: { fall: { years: 50 }, originMoment: 0n, baseRecord: { body },
+      causes: { gravityMs2: 9.8, radiusM: 6_371_000 } }, town: async (address: string) => {
+        const answer = survey(moment);
+        return townSurvey(answer.value as unknown as WorldCivilisation, address);
+      } }),
+    life: () => ({ web: () => succeeded({ cover: { share: 0.6, heightM: 0.3 }, species: [
+      { record: { role: 'producer', id: 'grass' }, densityPerM2: 4 },
+      { record: { role: 'eater', id: 'grazer' }, densityPerM2: 1 },
+    ] }) }),
     climate: () => ({ at: () => succeeded({ soilWetness: 0.7 }) }),
     substances: () => stuff,
     ground: () => ({ radiusM: 6_371_000, at: () => succeeded({ heightM: 30 }) }),
@@ -68,6 +83,9 @@ it('reads the same seeded house before abandonment and a thousand years later', 
   }) as Take;
   const face = await buildings.gives.buildings.open(take, fixture);
   const last = await face.of({ address, moment: ruin });
+  expect(last).toMatchObject({ ok: true, value: { regrowth: succeeded({
+    coverShare: 0.6, heightM: 0.3, producers: [{ id: 'grass', densityPerM2: 4 }],
+  }) } });
   const first = await face.of({ address, moment: best });
   expect(first).toMatchObject({ ok: true, value: { design: 'five-foot', repairShare: 1, rooms: [{ id: 'front-room' }, { id: 'room-1' }] } });
   expect(first).toMatchObject({ ok: true, value: { placement: { originM: [0, 0, 30] }, site: { radiusM: 6_371_000 } } });
@@ -84,6 +102,7 @@ it('reads the same seeded house before abandonment and a thousand years later', 
   if (!intact.ok || !ruined.ok) return;
   const triangleCount = (meshes: typeof intact.value.meshes) => meshes.reduce((count, mesh) => count + mesh.triangles, 0);
   expect(triangleCount(ruined.value.meshes)).toBeLessThan(triangleCount(intact.value.meshes));
+  expect(survey.mock.calls.flat()).toEqual([ruin, best, ruin, best]);
   expect(plotsAt.mock.calls.flat()).toEqual([best, best, best, best]);
 });
 

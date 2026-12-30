@@ -16,7 +16,10 @@ import {
   VISIBLE_WORDS,
   type CrowdCounts,
   type CrowdFault,
+  type CrowdInstanceSpec,
+  type CrowdPlan,
   type CrowdSceneInput,
+  type PackedInstances,
   type CrowdSlice,
   type IndirectBucketDraw,
   type SurvivingInstance,
@@ -39,6 +42,9 @@ export interface PackedCrowd {
   readonly targetErrorPx: number;
   readonly minSizePx: number;
   readonly logDepthSpan: number;
+  readonly levelRows: number;
+  readonly levelNearM: number;
+  readonly levelErrorPx: number;
   readonly flags: number;
   readonly cellCount: number;
   readonly instanceCount: number;
@@ -157,14 +163,65 @@ export function planCrowdSlices(instanceCount: number, maxPerSlice = MAX_INSTANC
   return slices;
 }
 
-export function packCrowdScene(
-  input: CrowdSceneInput,
-  view: FlatView | undefined,
+export function packInstances(instances: readonly CrowdInstanceSpec[]): Result<PackedInstances, CrowdFault> {
+  const data = new Float32Array(Math.max(1, instances.length) * INSTANCE_WORDS), words = new Uint32Array(data.buffer);
+  for (let i = 0; i < instances.length; i++) {
+    const inst = instances[i]!;
+    if (!(inst.radiusM >= 0 && inst.scaleM > 0)) {
+      return failed({ kind: 'invalid-crowd', says: `Instance ${i} needs non-negative radiusM and positive scaleM.` });
+    }
+    putInstance(data, words, i, inst);
+  }
+  return succeeded({ data, count: instances.length });
+}
+
+export function putInstance(data: Float32Array, words: Uint32Array, i: number, inst: CrowdInstanceSpec): void {
+  const base = i * INSTANCE_WORDS;
+  for (let axis = 0; axis < 3; axis++) {
+    const [high, low] = splitHighLow(inst.position[axis]!);
+    data[base + axis] = high;
+    data[base + 4 + axis] = low;
+    data[base + 12 + axis] = inst.parentOffset?.[axis] ?? 0;
+    data[base + 20 + axis] = inst.reflectance[axis]!;
+    data[base + 24 + axis] = inst.centre?.[axis] ?? 0;
+    data[base + 28 + axis] = (inst.whole ? inst.whole.centre : inst.centre)?.[axis] ?? 0;
+  }
+  data[base + 3] = inst.radiusM;
+  data[base + 7] = inst.scaleM;
+  data.set(inst.rotation, base + 8);
+  data[base + 15] = inst.bornS ?? 0;
+  words[base + 16] = inst.archetypeIndex;
+  words[base + 17] = inst.cellIndex;
+  words[base + 18] = inst.emitterId ?? 0;
+  words[base + 19] = INSTANCE_BIT.live | (inst.keepPoint ? INSTANCE_BIT.keepPoint : 0) | (inst.opaque ?? true ? INSTANCE_BIT.opaque : 0) |
+    (inst.thin ? INSTANCE_BIT.thin : 0) | (inst.sized ? INSTANCE_BIT.sized : 0) |
+    (inst.mirrored ? INSTANCE_BIT.mirrored : 0);
+  data[base + 23] = inst.emittedScale ?? 0;
+  data[base + 27] = inst.lot ?? 0;
+  data[base + 31] = inst.whole?.radiusM ?? inst.radiusM;
+}
+
+interface PackOptions { readonly sortBins?: number; readonly maxInstancesPerSlice?: number; readonly nowS?: number; readonly growS?: number }
+
+export function packCrowdScene(input: CrowdSceneInput, view: Rows | undefined, focalPx: number, limitBytes: number, options: PackOptions = {}): Result<PackedCrowd, CrowdFault> {
+  for (const [i, inst] of input.instances.entries()) {
+    if (!input.cells[inst.cellIndex]) return failed({ kind: 'invalid-crowd', says: `Instance ${i} references unknown cell ${inst.cellIndex}.` });
+    if (!input.archetypes[inst.archetypeIndex]) return failed({ kind: 'invalid-crowd', says: `Instance ${i} references unknown archetype ${inst.archetypeIndex}.` });
+  }
+  const placed = packInstances(input.instances);
+  return placed.ok ? packPlaced(input, placed.value, view, focalPx, limitBytes, options) : placed;
+}
+
+type Rows = Pick<FlatView, 'rows'>;
+export function packPlaced(
+  input: CrowdPlan,
+  placed: PackedInstances,
+  view: Rows | undefined,
   focalPx: number,
   limitBytes: number,
-  options: { readonly sortBins?: number; readonly maxInstancesPerSlice?: number; readonly nowS?: number; readonly growS?: number } = {},
+  options: PackOptions = {},
 ): Result<PackedCrowd, CrowdFault> {
-  const { width, height, nearM, targetErrorPx, minSizePx, archetypes, cells, instances, switches } = input;
+  const { width, height, nearM, targetErrorPx, minSizePx, archetypes, cells, switches } = input;
   if (!(width > 0 && height > 0 && focalPx > 0 && nearM > 0)) {
     return failed({ kind: 'invalid-crowd', says: 'Supply positive viewport size, focal length and near distance.' });
   }
@@ -188,25 +245,22 @@ export function packCrowdScene(
   }
 
   const sortBins = switches.depthSort ? Math.max(1, Math.min(128, options.sortBins ?? DEFAULT_SORT_BINS)) : 1;
-  const views = view && view.rows.count > 0
+  const seen = view && view.rows.count > 0
     ? new Float32Array(view.rows.floats.subarray(0, view.rows.count * view.rows.stride))
     : defaultCrowdView(width, height, focalPx, options.nowS ?? 0, options.growS ?? 1);
-  const frameCount = Math.floor(views.length / 24);
+  const frameCount = Math.floor(seen.length / 24), { levelsBy } = input;
+  const views = levelsBy ? new Float32Array(2 * seen.length) : seen;
+  if (levelsBy) { views.set(seen); views.set(levelsBy.rows.subarray(0, seen.length), seen.length); }
 
   const cellBuf = new Float32Array(Math.max(1, cells.length) * CELL_WORDS);
   const cellWords = new Uint32Array(cellBuf.buffer);
   const cellCounts = new Uint32Array(cells.length);
   const cellFirst = new Uint32Array(cells.length).fill(0xffffffff);
-  for (let i = 0; i < instances.length; i++) {
-    const inst = instances[i]!;
-    if (inst.cellIndex < 0 || inst.cellIndex >= cells.length) {
-      return failed({ kind: 'invalid-crowd', says: `Instance ${i} references unknown cell ${inst.cellIndex}.` });
-    }
-    if (inst.archetypeIndex < 0 || inst.archetypeIndex >= archetypes.length) {
-      return failed({ kind: 'invalid-crowd', says: `Instance ${i} references unknown archetype ${inst.archetypeIndex}.` });
-    }
-    if (cellFirst[inst.cellIndex] === 0xffffffff) cellFirst[inst.cellIndex] = i;
-    cellCounts[inst.cellIndex]!++;
+  const placedWords = new Uint32Array(placed.data.buffer, placed.data.byteOffset, placed.data.length);
+  for (let i = 0; i < placed.count; i++) {
+    const cell = placedWords[i * INSTANCE_WORDS + 17]!;
+    if (cellFirst[cell] === 0xffffffff) cellFirst[cell] = i;
+    cellCounts[cell]!++;
   }
 
   for (let c = 0; c < cells.length; c++) {
@@ -241,47 +295,6 @@ export function packCrowdScene(
     cellBuf[base + 13] = cell.growS;
     cellBuf[base + 14] = cell.coarseLowerM;
     cellBuf[base + 15] = cell.minPixelSize;
-  }
-
-  const instBuf = new Float32Array(Math.max(1, instances.length) * INSTANCE_WORDS);
-  const instWords = new Uint32Array(instBuf.buffer);
-  for (let i = 0; i < instances.length; i++) {
-    const inst = instances[i]!;
-    if (!(inst.radiusM >= 0 && inst.scaleM > 0)) {
-      return failed({ kind: 'invalid-crowd', says: `Instance ${i} needs non-negative radiusM and positive scaleM.` });
-    }
-    const base = i * INSTANCE_WORDS;
-    const [hx, lx] = splitHighLow(inst.position[0]);
-    const [hy, ly] = splitHighLow(inst.position[1]);
-    const [hz, lz] = splitHighLow(inst.position[2]);
-    const off = inst.parentOffset ?? [0, 0, 0];
-    instBuf[base] = hx;
-    instBuf[base + 1] = hy;
-    instBuf[base + 2] = hz;
-    instBuf[base + 3] = inst.radiusM;
-    instBuf[base + 4] = lx;
-    instBuf[base + 5] = ly;
-    instBuf[base + 6] = lz;
-    instBuf[base + 7] = inst.scaleM;
-    instBuf[base + 8] = inst.rotation[0];
-    instBuf[base + 9] = inst.rotation[1];
-    instBuf[base + 10] = inst.rotation[2];
-    instBuf[base + 11] = inst.rotation[3];
-    instBuf[base + 12] = off[0];
-    instBuf[base + 13] = off[1];
-    instBuf[base + 14] = off[2];
-    instBuf[base + 15] = inst.bornS ?? 0;
-    instWords[base + 16] = inst.archetypeIndex >>> 0;
-    instWords[base + 17] = inst.cellIndex >>> 0;
-    instWords[base + 18] = (inst.emitterId ?? 0) >>> 0;
-    let iFlags = INSTANCE_BIT.live;
-    if (inst.keepPoint) iFlags |= INSTANCE_BIT.keepPoint;
-    if (inst.opaque ?? true) iFlags |= INSTANCE_BIT.opaque;
-    instWords[base + 19] = iFlags >>> 0;
-    instBuf[base + 20] = inst.reflectance[0];
-    instBuf[base + 21] = inst.reflectance[1];
-    instBuf[base + 22] = inst.reflectance[2];
-    instBuf[base + 23] = inst.emittedScale ?? 0;
   }
 
   const lodWords = new Uint32Array(Math.max(8, archetypes.length * ARCHETYPE_WORDS + bucketCount * BUCKET_WORDS));
@@ -319,15 +332,15 @@ export function packCrowdScene(
   const pickOffset = cells.length;
   const countsOffset = STATS_WORDS;
   const firstsOffset = countsOffset + bucketCount * sortBins;
-  const scratchWords = Math.max(4, pickOffset + instances.length * 3);
+  const scratchWords = Math.max(4, pickOffset + placed.count * 3);
   const counterWords = Math.max(STATS_WORDS, firstsOffset + bucketCount);
   const indirectWords = Math.max(INDIRECT_WORDS, bucketCount * INDIRECT_WORDS);
-  const visibleWords = Math.max(VISIBLE_WORDS, instances.length * VISIBLE_WORDS);
+  const visibleWords = Math.max(VISIBLE_WORDS, placed.count * VISIBLE_WORDS);
 
   const largestBytes = Math.max(
     views.byteLength,
     cellBuf.byteLength,
-    instBuf.byteLength,
+    placed.data.byteLength,
     lodWords.byteLength,
     scratchWords * 4,
     counterWords * 4,
@@ -337,9 +350,9 @@ export function packCrowdScene(
   if (largestBytes > limitBytes) {
     return failed({ kind: 'crowd-limit', bytes: largestBytes, limitBytes });
   }
-  const bufferBytes = views.byteLength + cellBuf.byteLength + instBuf.byteLength + lodWords.byteLength
+  const bufferBytes = views.byteLength + cellBuf.byteLength + placed.data.byteLength + lodWords.byteLength
     + (scratchWords + counterWords + indirectWords + visibleWords) * 4;
-  const slices = planCrowdSlices(instances.length, options.maxInstancesPerSlice);
+  const slices = planCrowdSlices(placed.count, options.maxInstancesPerSlice);
 
   return succeeded({
     width,
@@ -348,9 +361,12 @@ export function packCrowdScene(
     targetErrorPx,
     minSizePx,
     logDepthSpan: input.logDepthSpan ?? 40,
+    levelRows: levelsBy ? frameCount : 0,
+    levelNearM: levelsBy?.nearM ?? nearM,
+    levelErrorPx: levelsBy?.targetErrorPx ?? targetErrorPx,
     flags: switchesToMask(switches),
     cellCount: cells.length,
-    instanceCount: instances.length,
+    instanceCount: placed.count,
     archetypeCount: archetypes.length,
     bucketCount,
     sortBins,
@@ -365,7 +381,7 @@ export function packCrowdScene(
     slices,
     views,
     cells: cellBuf,
-    instances: instBuf,
+    instances: placed.data,
     lods: lodWords,
     bucketArchetype,
     bucketLod,
@@ -378,7 +394,7 @@ export function cullUniformWords(
   sliceCount: number,
   hiz: PackedHizLayout,
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(20);
+  const words = new Uint32Array(24);
   const floats = new Float32Array(words.buffer);
   words[0] = packed.width >>> 0;
   words[1] = packed.height >>> 0;
@@ -395,11 +411,13 @@ export function cullUniformWords(
   words[12] = hiz.levels >>> 0;
   words[13] = packed.pickOffset >>> 0;
   words[14] = packed.countsOffset >>> 0;
-  words[15] = 0;
+  words[15] = packed.levelRows;
   floats[16] = packed.nearM;
   floats[17] = packed.targetErrorPx;
   floats[18] = packed.minSizePx;
   floats[19] = packed.logDepthSpan;
+  floats[20] = packed.levelNearM;
+  floats[21] = packed.levelErrorPx;
   return words;
 }
 

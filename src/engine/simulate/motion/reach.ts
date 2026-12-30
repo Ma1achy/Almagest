@@ -59,6 +59,17 @@ export interface PoseOptions {
   wind?: WindField;
 }
 
+export interface SurfaceGridState {
+  readonly id: string;
+  readonly level: MotionLevel;
+  readonly cols: number;
+  readonly rows: number;
+  readonly positionsM: Float32Array;
+  readonly normals: Float32Array;
+  readonly workVertices: number;
+  readonly errorM: number;
+}
+
 export const UNREACHED_M = 1e-3;
 export const UNREACHED_RAD = 0.02;
 

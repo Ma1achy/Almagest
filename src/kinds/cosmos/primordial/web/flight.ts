@@ -11,25 +11,28 @@ import type { WebView } from './view';
 export const STOPS = [[.004, .55, 110], [.5, 1.1, 80], [2, 1.1, 90], [4, 1, 70], [7, .8, 80], [11, .8, 70]] as const;
 const CROSS = 46;
 export const FPS = 24, OPENING = 84, DARK = 190, TAN = Math.tan(34 * Math.PI / 180);
-export function flightWay(): { x: Float64Array; lit: number } {
+export function flightWay(law = defaultCosmology()): { x: Float64Array; lit: number } {
   const v: number[] = [];
   STOPS.forEach(([z, s, n], i) => {
     for (let k = 0; k < n; k++) v.push(s);
     const next = STOPS[i + 1]; if (!next) return;
-    const here = defaultCosmology().comovingMpc(z) + s * n, there = defaultCosmology().comovingMpc(next[0]), t = Array.from({ length: CROSS }, (_, k) => (k + .5) / CROSS), w = t.map(q => Math.sin(Math.PI * q) ** 2), base = t.map(q => s * (1 - q) + next[1] * q), sum = (a: number[]) => a.reduce((p, q) => p + q, 0), k = (there - here - sum(base)) / sum(w);
+    const here = law.comovingMpc(z) + s * n, there = law.comovingMpc(next[0]), t = Array.from({ length: CROSS }, (_, k) => (k + .5) / CROSS), w = t.map(q => Math.sin(Math.PI * q) ** 2), base = t.map(q => s * (1 - q) + next[1] * q), sum = (a: number[]) => a.reduce((p, q) => p + q, 0), k = (there - here - sum(base)) / sum(w);
     base.forEach((b, j) => v.push(b + w[j]! * k));
   });
-  const x: number[] = []; let at = defaultCosmology().comovingMpc(STOPS[0][0]); for (const s of v) { x.push(at); at += s; }
-  const z0 = defaultCosmology().redshiftAtComovingMpc(x[x.length - 1]! + 60), a = Math.log(1 + z0), b = Math.log(1 + 1150);
-  return { x: Float64Array.from([...x, ...Array.from({ length: DARK }, (_, i) => defaultCosmology().comovingMpc(Math.exp(a + (b - a) * i / (DARK - 1)) - 1))]), lit: x.length };
+  const x: number[] = []; let at = law.comovingMpc(STOPS[0][0]); for (const s of v) { x.push(at); at += s; }
+  const z0 = law.redshiftAtComovingMpc(x[x.length - 1]! + 60), a = Math.log(1 + z0), b = Math.log(1 + 1150);
+  return { x: Float64Array.from([...x, ...Array.from({ length: DARK }, (_, i) => law.comovingMpc(Math.exp(a + (b - a) * i / (DARK - 1)) - 1))]), lit: x.length };
 }
 export interface Flight { x: Float64Array; lit: number; v: Float64Array; melt: Float64Array }
-let made: Flight | undefined;
-export function flight(): Flight {
-  if (made) return made;
-  const { x, lit } = flightWay(), n = x.length, v = x.map((_, i) => (x[Math.min(n - 1, i + 1)]! - x[Math.max(0, i - 1)]!) / (i && i < n - 1 ? 2 : 1)), raw = v.slice(0, lit).map(s => Math.min(1, Math.max(0, (s - 1.5) / 4))), melt = raw.slice(), LEAD = 14;
+const flightsByLaw = new WeakMap<ReturnType<typeof defaultCosmology>, Flight>();
+export function flight(law = defaultCosmology()): Flight {
+  const cached = flightsByLaw.get(law);
+  if (cached) return cached;
+  const { x, lit } = flightWay(law), n = x.length, v = x.map((_, i) => (x[Math.min(n - 1, i + 1)]! - x[Math.max(0, i - 1)]!) / (i && i < n - 1 ? 2 : 1)), raw = v.slice(0, lit).map(s => Math.min(1, Math.max(0, (s - 1.5) / 4))), melt = raw.slice(), LEAD = 14;
   for (let s = 1; s <= LEAD; s++) { let k = 1 - s / (LEAD + 1); k = k * k * (3 - 2 * k); for (let i = 0; i < lit; i++) melt[i] = Math.max(melt[i]!, k * (i + s < lit ? raw[i + s]! : 0), k * (i >= s ? raw[i - s]! : 0)); }
-  return made = { x, lit, v, melt };
+  const built = { x, lit, v, melt };
+  flightsByLaw.set(law, built);
+  return built;
 }
 export const SPAN = [-OPENING / FPS, (STOPS.reduce((n, s) => n + s[2], 0) + CROSS * (STOPS.length - 1) + DARK - 1) / FPS] as const;
 const at = (a: ArrayLike<number>, i: number) => { const k = Math.min(a.length - 1, Math.max(0, i)), j = Math.min(a.length - 2, Math.floor(k)); return a[j]! + (a[j + 1]! - a[j]!) * (k - j); };

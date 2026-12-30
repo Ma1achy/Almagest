@@ -24,7 +24,10 @@ import { pluggedJobs, pluggedNews } from '../../../../src/session/plug/jobs';
 import { causesIn, isOn, listPlugs, plugFaults, valueOf } from '../../../../src/session/plug/register';
 import { openPlugs } from '../../../../src/session/plug/worlds';
 import { notOnBare, verbs } from '../../../../src/ui/verbs.mjs';
-import { commonIn, NONE, sameLaws, setCommon, type Settings } from '../../../../src/universe/common';
+import { commonIn, cosmologyIn, NONE, sameLaws, setCommon, type Settings } from '../../../../src/universe/common';
+import primordial from '../../../../src/kinds/cosmos/primordial/plug';
+import { positionAt, UNIVERSE_CELL_PC, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
+import { cosmicGyrAt, momentFromDeltaGyr } from '../../../../src/universe/time/now';
 
 declare module '../../../../src/universe/address/faces' {
   interface Faces { testWarmth: Face<number>; testWind: Face<number>; testWoods: Face<number> }
@@ -180,6 +183,31 @@ it('keeps the order of ids whatever arrives first, and what was put by hand befo
   worlds.begin(request); worlds.begin(request);
   expect(worlds.levels(asked).roots).toEqual(['a', 'b']);
   expect(seen).toEqual([items, undefined]);
+});
+
+it('asks for first light by view, eye or epoch and keeps pending work out of ordinary visits', () => {
+  const frames = flightFrames(1), camera = defaultCamera(), cosmos = cosmologyIn(NONE);
+  const home: BareRequest = { ...request, address: 'home', frames, camera, time: 0n };
+  const root = frames.scene.parent!;
+  const distancePc = cosmos.comovingMpc(6) * UNIVERSE_CELL_PC;
+  const flyPos: Vec3 = [0, 0, 0];
+  const far = { ...camera, mode: 'fly' as const, flyPos, place: { at: positionAt(root, [distancePc, 0, 0]), flyPos } };
+  const early = momentFromDeltaGyr(cosmos.ageGyr(6) - cosmicGyrAt(0n, NONE));
+  const visits: BareRequest[] = [{ ...home, debug: { ...home.debug, system: 'primordial/first-light' } },
+    { ...home, camera: far }, { ...home, time: early }];
+  for (const needed of visits) {
+    const worlds = openPlugs([primordial], HERE, () => {});
+    const choose = (data: BareRequest) => {
+      worlds.begin(data);
+      const levels = { web: level() };
+      worlds.hang(levels);
+      levels.web.attached?.({ address: 'web' }, eye);
+      return worlds.late;
+    };
+    expect(choose(home)).toEqual([]);
+    expect(choose(needed)).toEqual(['primordial']);
+    expect(choose(home)).toEqual([]);
+  }
 });
 
 it('tells of a system that throws or takes a strange name, and the others stand', async () => {

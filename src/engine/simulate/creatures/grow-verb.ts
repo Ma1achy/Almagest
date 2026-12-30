@@ -1,15 +1,9 @@
+import type { AddressedVerbAsk } from '../../../universe/address/verb';
 import { failed, type Result } from '../../../core/result';
 import type { GrownBody } from '../../../makers/life/creatures/growth/types';
-import type { AnswerFault, Take } from '../../../universe/address/faces';
-import type { Moment } from '../../../universe/time/clock';
+import type { AnswerFault } from '../../../universe/address/faces';
 
-interface Request {
-  readonly args: readonly string[];
-  readonly flags: Readonly<Record<string, string>>;
-  readonly address: string | null;
-  readonly take: Take;
-  readonly moment: Moment;
-}
+type Request = Omit<AddressedVerbAsk, 'seed'>;
 type GrowFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
 import { atPlace } from '../../run/fields/addressed';
 

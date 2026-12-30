@@ -1,0 +1,29 @@
+import { placeKey, placeParts, type PlaceKey } from '../../../universe/address/place-key';
+import type { FlatScene } from '../debug-picture/scene';
+import type { FrameReading } from '../level/world';
+
+export function groundPlaces(scene: FlatScene, reading: Pick<FrameReading, 'made' | 'soil'>, tell: (message: string) => void) {
+  const places = new Map<string, PlaceKey>();
+  const frameId = (index: number) => {
+    const space = scene.spaces[index];
+    if (!space) tell('Supply a ground frame for daylight at row ' + index);
+    return space?.frame.id;
+  };
+  for (const batch of reading.soil?.batches ?? []) {
+    const id = frameId(batch.frame);
+    if (id !== undefined) places.set(id, batch.address);
+  }
+  const { stride, words } = scene.patches;
+  let first = 0;
+  for (const { level, address, ends, packed } of reading.made ?? []) {
+    const start = first;
+    first = ends[0]!;
+    if (packed || level !== 'ground' || first === start) continue;
+    const id = frameId(words[start * stride + 7]!);
+    if (id === undefined || places.has(id)) continue;
+    const parts = placeParts(address);
+    if (!parts.ok || !parts.value.body) tell('Supply a body key for ' + address);
+    else places.set(id, placeKey({ ...parts.value, ground: undefined }));
+  }
+  return places;
+}

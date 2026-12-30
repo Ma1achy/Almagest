@@ -14,7 +14,7 @@ interface Window {
   almagest?: {
     run: (line: string) => Promise<string>;
     readonly ready: boolean;
-    ask: (words: string[], signal?: AbortSignal, waits?: { turn?(): Promise<void> }) => Promise<unknown>;
+    ask: (words: string[], signal?: AbortSignal, waits?: { turn?(): Promise<void>; pending?(): readonly string[] }) => Promise<unknown>;
     console: { readonly entries: Pick<import('./ui/commands/console').Console['entries'][number],'kind'|'text'>[] };
   };
 }

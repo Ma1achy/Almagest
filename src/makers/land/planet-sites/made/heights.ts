@@ -1,3 +1,5 @@
+import { quantizeShares } from '../land/pack';
+import { soilMixture, soilNames } from './soils';
 import { siteGrid } from './site-grid';
 import { slopes } from '../land/ground/tangent';
 import { HEIGHT_CHANNELS } from '../../surfaces/relief/height.ts';
@@ -12,7 +14,7 @@ import { PAINT_UM } from '../land/paint';
 import { sat, scale } from '../../terrain/noise';
 import type { Sheet } from '../land/ground/relief';
 
-export interface Painting extends Sheet { sent: Float32Array; warm?: Float32Array; second?: Float32Array; crack?: Float32Array; lamp?: Float32Array }
+export interface Painting extends Sheet { soils?: Uint8Array; sent: Float32Array; warm?: Float32Array; second?: Float32Array; crack?: Float32Array; lamp?: Float32Array }
 type Painter = (m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number) => Painting;
 const each = (face: number, level: number, x0: number, y0: number, nx: number, o: number) => onOld(direction(face, nodeAt(level, x0 + o % nx), nodeAt(level, y0 + Math.floor(o / nx))));
 const plain = (x0: number, y0: number, nx: number, ny: number, h = new Float64Array(nx * ny)): Sheet => { const none = new Float32Array(0); return { x0, y0, nx, ny, h, lost: new Float32Array(nx * ny), age: none, fresh: none, held: none, wake: none, rubble: none, m: new Float64Array(0) }; };
@@ -27,12 +29,17 @@ const clouded: Painter = (m, face, level, x0, y0, nx, ny) => {
 };
 const settled: Painter = (m, face, level, x0, y0, nx, ny) => {
   const s = madeSheet(m, face, level, x0, y0, nx, ny), n = nx * ny, CH = m.channels, R = m.old.R, fp = texelM(R, level), sent = new Float32Array(3 * n), second = new Float32Array(n), alb = new Float64Array(3);
+  const mix = soilMixture(m.colour!.mats);
+  const soils = new Uint8Array(soilNames.length * n);
   const slope = slopes(s, face, level, R, () => madeSheet(m, face, level, x0 - 1, y0 - 1, nx + 2, ny + 2));
   for (let o = 0; o < n; o++) {
     const x = o % nx, y = Math.floor(o / nx), d = each(face, level, x0, y0, nx, o), ch = s.c.subarray(o * CH, (o + 1) * CH); second[o] = 0.5 * sat(ch[HEIGHT_CHANNELS.c]!); ch[HEIGHT_CHANNELS.c] = 0;
-    const g = m.colour!.ground(scale(d, R + s.h[o]!), d, s.h[o]!, slope(x, y), ch, fp, alb); sent.set(alb, 3 * o); s.lost[o]! += g.rough;
+    const g = m.colour!.ground(scale(d, R + s.h[o]!), d, s.h[o]!, slope(x, y), ch, fp, alb, mix.cover);
+    sent.set(alb, 3 * o);
+    s.lost[o]! += g.rough;
+    quantizeShares(mix.shares, 0, soils, soilNames.length * o, soilNames.length);
   }
-  return { ...s, sent, second };
+  return { ...s, sent, second, soils };
 };
 const ways = (face: number, level: number, x0: number, y0: number, nx: number, ny: number) => { const out = new Float64Array(3 * nx * ny); for (let o = 0; o < nx * ny; o++) out.set(each(face, level, x0, y0, nx, o), 3 * o); return out; };
 const geology: Painter = (m, face, level, x0, y0, nx, ny) => {

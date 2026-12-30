@@ -99,34 +99,38 @@ export function turbulentGustAt(
     if (visible <= 0 || wavelengthM < minLambda) continue;
 
     const lifeS = clampValue((3 * wavelengthM) / (0.12 * meanRefSpeed), 4, 3600);
-    const lifeTicks = steps(lifeS);
-    const halfTicks = lifeTicks >> 1n;
+    // source: two adjacent octave periods on fixed clocks, with squared crossfade weights summing to one.
+    const logPeriod = Math.log2(lifeS), firstBand = Math.floor(logPeriod);
+    const phase = (Math.PI / 2) * (logPeriod - firstBand);
+    const periodWeights = [Math.cos(phase), Math.sin(phase)];
     const freq = (world.radiusM + altitudeM) / wavelengthM;
     const sigma = Math.sqrt(bandVar);
 
-    for (let gen = 0; gen < 2; gen++) {
-      const win = window(moment, lifeTicks, gen === 0 ? 0n : halfTicks);
-      const weight = Math.sin(Math.PI * win.share);
-      if (weight < 1e-3) continue;
-      const ageS = (win.share - 0.5) * lifeS;
-      const shiftX = (meanVelMS[0] * ageS) / wavelengthM;
-      const shiftY = (meanVelMS[1] * ageS) / wavelengthM;
-      const shiftZ = (meanVelMS[2] * ageS) / wavelengthM;
-      const px = dir[0] * freq - shiftX + 7.1 * octave;
-      const py = dir[1] * freq - shiftY - 4.3 * octave;
-      const pz = dir[2] * freq - shiftZ + 2.9 * gen;
-      const seed = windowSeed(world.seed, `weather.gust.${octave}`, win.number, gen);
-      const sample = sphereNoiseWithGrad3(px, py, pz, seed);
-      const curl = cross3(dir, sample.grad);
-      const amp = (sigma * visible * weight) / 2.6;
-      gx += curl[0] * amp;
-      gy += curl[1] * amp;
-      gz += curl[2] * amp;
-      if (includeVertical) {
-        const verticalAmp = 0.42 * sigma * visible * weight * smoothRange(0, 25, altitudeM) * sample.value;
-        gx += dir[0] * verticalAmp;
-        gy += dir[1] * verticalAmp;
-        gz += dir[2] * verticalAmp;
+    for (const [i, share] of periodWeights.entries()) {
+      if (share === 0) continue;
+      const band = firstBand + i, periodS = 2 ** band, periodTicks = steps(periodS);
+      const halfTicks = periodTicks >> 1n;
+      for (let gen = 0; gen < 2; gen++) {
+        const win = window(moment, periodTicks, gen === 0 ? 0n : halfTicks);
+        const weight = share * Math.sin(Math.PI * win.share);
+        if (weight === 0) continue;
+        const shift = (win.share - 0.5) * periodS / wavelengthM;
+        const px = dir[0] * freq - meanVelMS[0] * shift + 7.1 * octave;
+        const py = dir[1] * freq - meanVelMS[1] * shift - 4.3 * octave;
+        const pz = dir[2] * freq - meanVelMS[2] * shift + 2.9 * gen;
+        const seed = windowSeed(world.seed, `weather.gust.${octave}`, win.number, 2 * band + gen);
+        const sample = sphereNoiseWithGrad3(px, py, pz, seed);
+        const curl = cross3(dir, sample.grad);
+        const amp = (sigma * visible * weight) / 2.6;
+        gx += curl[0] * amp;
+        gy += curl[1] * amp;
+        gz += curl[2] * amp;
+        if (includeVertical) {
+          const verticalAmp = 0.42 * sigma * visible * weight * smoothRange(0, 25, altitudeM) * sample.value;
+          gx += dir[0] * verticalAmp;
+          gy += dir[1] * verticalAmp;
+          gz += dir[2] * verticalAmp;
+        }
       }
     }
   }

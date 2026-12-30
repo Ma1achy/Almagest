@@ -12,7 +12,7 @@ export function buildTownFuelHub(
     town,
     site,
     choice,
-    steamYear,
+    snapshot,
     electricYear,
     industryYear,
     burnsForPower,
@@ -24,6 +24,7 @@ export function buildTownFuelHub(
     makeLink,
   } = ctx;
 
+  const mineralFuel = snapshot.development.active.has('steam') && snapshot.development.energy.fossilW > 0;
   const yardId = `${netId}/source/wood-yard-0`;
   const yardPt: LocalPoint2 = [town.centre[0] - 55, town.centre[1] - 42];
   const yardZ = elevAt(yardPt);
@@ -32,7 +33,7 @@ export function buildTownFuelHub(
       id: yardId,
       netKind: 'fuel',
       role: 'source',
-      subkind: steamYear !== null ? 'coal-oil-works' : 'wood-yard',
+      subkind: mineralFuel ? 'coal-oil-works' : 'wood-yard',
       at: yardPt,
       elevationM: yardZ,
       capacity: Math.max(
@@ -41,7 +42,7 @@ export function buildTownFuelHub(
       ),
       builtYear: 0,
       why:
-        steamYear !== null
+        mineralFuel
           ? 'coal and mineral oil yard expanded over founding timber yard'
           : 'communal firewood and charcoal store',
     }),

@@ -9,7 +9,7 @@ import { type TidalMapInputs } from '../scene/tides/sheet';
 import { buildGalaxyScene, groupTides, isComposed, type GroupTides } from '../scene/galaxy-spec';
 import { generateProceduralSplats, type GalaxyEmitOverrides, type GeneratedSplatBuffers } from '../presets/procedural/index';
 import { galaxySteps, makeRemnants, type Blasts } from '../presets/procedural/emission';
-import { isolated, assembleScene, emissionSettings, emitPlacedGalaxy } from '../presets/procedural/assembly';
+import { assembleScene, emissionSettings, emitPlacedGalaxy } from '../presets/procedural/assembly';
 import { CameraStarfieldRefiner, generateBaseStars, joinStars, placedStars, regionStars } from '../subsystems/stars/camera-starfield';
 import { isDynamicalMergerEnabled, prewarmMerger } from '../sim/merger/sim';
 import { RADIATIVE_SPLAT_3D_FLOATS, type ProceduralGalaxyParams } from '../types';
@@ -99,13 +99,13 @@ async function build(params: ProceduralGalaxyParams, reuse: boolean, times?: Rec
   if (!worker || reuse || isComposed(params) && !params.mergerActive) {
     if (!isComposed(params)) {
       const value = await runSliced(params, { onShare }, {});
-      return { data: isolated(value, params) };
+      return { data: value };
     }
     return { data: generateProceduralSplats(params, { onShare }) };
   }
   if (!params.mergerActive) {
     let pending: Promise<Float32Array<ArrayBuffer> | null> | undefined;
-    const value = await runSliced(params, {
+    const data = await runSliced(params, {
       onShare,
       onBirthsReady(ctx, resolved) {
         if (!companion || resolved <= 0 || params.enableCameraStars === false || params.scaffoldOnly ||
@@ -117,7 +117,6 @@ async function build(params: ProceduralGalaxyParams, reuse: boolean, times?: Rec
       },
     }, {}, job => dispatch<ReturnType<typeof makeRemnants>>(worker, job));
     if (times) times.regions = profileMs();
-    const data = isolated(value, params);
     const field = await pending;
     if (!field) return { data };
     return { data, stars: joinStars([{ buf: field, count: field.length / RADIATIVE_SPLAT_3D_FLOATS }, regionStars(data.structureCtx)], false) };
@@ -220,7 +219,6 @@ export function startCatalogue(initial: (scenario: string | null) => ProceduralG
       }
       const part = progenitor(data.params, new TidalMap(data.map), data.settings, data.budget);
       const transfer: ArrayBuffer[] = [part.data.splats.buffer, part.data.residuals.buffer, part.stars.buf.buffer];
-      if (part.data.flowDisturbance) transfer.push(part.data.flowDisturbance.buffer);
       self.postMessage(part, { transfer });
     };
   } else {

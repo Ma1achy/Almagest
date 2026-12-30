@@ -3,6 +3,7 @@ import { dustLane } from '../lanes';
 import { galaxyScale } from '../../scene/units';
 import * as clouds from '../../physics/gas/clouds';
 import type { showcaseClusters } from '../../generator/star-clusters';
+import { molecularBirthSite } from '../../physics/gas/structure/births';
 import { birthplace, sceneDust } from '../../physics/gas/birthplace';
 import { carried, placeContext } from '../../physics/gas/flow/place-disc';
 import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../../physics/galaxy-model';
@@ -110,41 +111,32 @@ export function emitStarClustersSubsystem(
       const mass = 1 / (1 - .99 * clouds.random(seed, i, 11));
       if (ctx.gas && typeof ctx.gas.sigma === 'function') {
         const gas = ctx.gas;
-        const site = clouds.molecularSite(gas, i, seed, showcase ? true : undefined);
-        const hub = sampleSfComplexHub(ctx, u1);
-        const radius = site ? site.r / gas.kpcPerUnit : hub?.rShock ?? .1 + 2 * u1;
-        const phi = site?.phi ?? hub?.phiShock ?? u0 * 2 * Math.PI;
-        const r = radius * gas.kpcPerUnit;
+        const { r, phi } = molecularBirthSite(gas, i, seed);
+        const radius = r / gas.kpcPerUnit;
         const kin = evalSpiralKinematics(ctx, radius);
+        const local = showcase
+          ? showcase.birthplace(placed, placed.gas!, dust!, i, clock.generation, r, phi)
+          : birthplace(placed.gas!, dust!, i, clock.generation, r, phi);
+        const born = carried(placed, ctx, local);
         // source: Corbelli+2017 (M33)
-        let downstream: number;
+        const free = showcase ? showcase.freeMyr(clock.ageMyr) : freeMyr(clock.ageMyr);
+        const turn = kin.driftPerUnitTime * (free / 20);
+        const ct = Math.cos(turn), st = Math.sin(turn);
+        const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
+        x = ct * born[0] - st * born[1] + g1 * dispersion;
+        y = st * born[0] + ct * born[1] + g2 * dispersion;
+        z = born[2] + g3 * dispersion * .32;
+        moved = [x - born[0], y - born[1], z - born[2]];
         if (showcase) {
           const column = Math.max(0, gas.sigma('H2', r, phi));
-          const born = carried(placed, ctx, showcase.birthplace(placed, placed.gas!, dust!, i, clock.generation, r, phi));
-          const free = showcase.freeMyr(clock.ageMyr);
-          const turn = kin.driftPerUnitTime * (free / 20), ct = Math.cos(turn), st = Math.sin(turn);
-          const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
-          downstream = phi + turn;
-          x = ct * born[0] - st * born[1] + g1 * dispersion;
-          y = st * born[0] + ct * born[1] + g2 * dispersion;
-          z = born[2] + g3 * dispersion * .32;
-          moved = [x - born[0], y - born[1], z - born[2]];
           const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
           const formation = 1 - hot * (1 - smoothstep01(.65, 1.6, Math.hypot(x, y) / Math.max(.06, p.bulgeSize)));
           w = (.00001 + .99999 * formation) * column / (column + 5) * evalQuench(radius);
         } else {
-          const free = freeMyr(clock.ageMyr);
-          downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
-          const born = carried(placed, ctx, birthplace(placed.gas!, dust!, i, clock.generation, r, downstream));
-          const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
-          moved = [g1 * dispersion, g2 * dispersion, g3 * dispersion * .32];
-          x = born[0] + moved[0]!;
-          y = born[1] + moved[1]!;
-          z = born[2] + moved[2]!;
           w = birthFactor(ctx, radius, x, y) / barShear(ctx, Math.hypot(x, y));
         }
         logZ = oh12(gas.tables.profiles, r) - 8.69;
-        obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
+        obTang = phi + turn + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
         const rEff = Math.max(p.bulgeSize * (1.0 + 0.42 * ctx.wEllip), 0.08);
         const r = rEff * (0.36 + 1.18 * Math.pow(u1, 0.78));

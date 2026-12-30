@@ -6,7 +6,7 @@ export default {
   ticket: '112, 258',
   reads: ['picture', 'substances', 'light', 'ages'],
   gives: {
-    picture: { from: ['ages'], open: async take => (await import('./picture')).groundPicture(take) },
+    picture: { from: ['ages', 'ground', 'crust', 'substances', 'climate', 'weather'], open: async take => (await import('./picture')).groundPicture(take) },
   },
   doctor: ({ address }) => address
     ? { of: 'surface', state: 'healthy', says: 'Read the ground along a body direction.', next: 'surface 1 0 0 1 ' + address + ' --why' }
@@ -90,13 +90,4 @@ export default {
     { order: 113, id: 'grey-material', label: 'Grey material', sentence: 'Show the incident light on an eighteen percent grey card.', bare: true,
       onBare: ({ material }) => material('grey-material') },
   ],
-  picture: {
-    host: 'surface',
-    async open(lease, take) {
-      const [{ openSurface }, { materialFrame }] = await Promise.all([
-        import('../../engine/render/matter/surface/picture.gpu'), import('../../kinds/land/planet/land/page/material'),
-      ]);
-      return openSurface(lease, take, materialFrame());
-    },
-  },
 } satisfies Plug;

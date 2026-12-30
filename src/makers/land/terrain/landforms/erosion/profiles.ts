@@ -1,4 +1,7 @@
 import { broken } from '../../../../../core/result';
+import { wallRise } from '../water/channels/karst';
+import { rimPool } from '../water/channels/pools';
+import { crevasseDepthM } from '../water/ice/crevasses';
 import { drumlinProfile } from '../water/ice/till';
 import { cross, dot, len, sub, type Vector3 } from '../../../../../core/math/vec';
 import { crackSpacing, JOINT_RATIO } from '../../history/laws';
@@ -18,6 +21,7 @@ export interface ReliefPart {
   readonly lengthM: number;
   readonly reliefM: number;
   readonly along: Vector3;
+  readonly slope?: number;
   readonly openingM: number;
 }
 
@@ -27,7 +31,7 @@ export interface ReliefSite {
   readonly parts: readonly ReliefPart[];
 }
 
-type Profile = (x: number, y: number, part: ReliefPart, cellM: number) => number;
+type Profile = (x: number, y: number, part: ReliefPart, cellM: number, pool?: (depthM: number) => void) => number;
 
 const bowl: Profile = (x, y) => Math.max(0, 1 - x * x - y * y);
 // source: estimated footprint of a resistant core, outer quarter for retreat and half-length for glacial taper.
@@ -40,6 +44,26 @@ const cone: Profile = (x, y) => {
 
 const profiles = {
   bowl, cap, trough, cone,
+  tower: (x, y, part, cellM) => {
+    const radiusM = part.widthM / 2;
+    // source: channels/scenes.ts karst steepness and channels/karst.ts roof cap.
+    const wall = wallRise((1 - Math.hypot(x, y)) * radiusM, part.reliefM, radiusM, 5);
+    return Math.min(1, wall * 1.02) * bowl(x, y, part, cellM);
+  },
+  crevasses: (x, y, part, cellM) => {
+    const depthM = crevasseDepthM(x * part.lengthM / 2, y * part.widthM / 2, cellM, () => [1, 0, 1]);
+    return cap(x, y, part, cellM) * Math.min(1, depthM / -part.reliefM);
+  },
+  pools: (x, y, part, cellM, pool) => {
+    const spacingM = part.reliefM;
+    const weight = cap(x, y, part, cellM) * shown(spacingM, cellM);
+    if (!weight) return 0;
+    const uphillM = -x * part.lengthM / 2;
+    const slope = part.slope!;
+    const sample = rimPool(y * part.widthM / 2, uphillM, spacingM, cellM, part.seed, (_, rise) => rise * slope);
+    if (sample.depthM > 0) pool?.(sample.depthM * weight);
+    return (sample.heightM - uphillM * slope) * weight / spacingM;
+  },
   crest: (x, y, part, cellM) => {
     const wavelengthM = part.lengthM / 4;
     train(x * part.lengthM / 2, y * part.widthM / 2, wavelengthM, 1, part.seed);
@@ -69,7 +93,7 @@ const profiles = {
   streamlined: drumlinProfile,
 } satisfies Record<string, Profile>;
 
-export function reliefAt(sites: readonly ReliefSite[], d: Vector3, radiusM: number, cellM: number, trace?: HeightForm[], baseM = 0) {
+export function reliefAt(sites: readonly ReliefSite[], d: Vector3, radiusM: number, cellM: number, trace?: HeightForm[], baseM = 0, pool?: (depthM: number) => void) {
   let totalM = baseM;
   for (const site of sites) {
     if (len(sub(d, site.centre)) * radiusM >= site.reachM) continue;
@@ -82,7 +106,7 @@ export function reliefAt(sites: readonly ReliefSite[], d: Vector3, radiusM: numb
       const y = dot(d, cross(site.centre, along)) * radiusM * 2 / widthM;
       if (Math.abs(y) >= 1) continue;
       const beforeM = totalM;
-      totalM += visible * part.reliefM * profiles[part.profile](x, y, part, cellM);
+      totalM += visible * part.reliefM * profiles[part.profile](x, y, part, cellM, pool && (depthM => pool(visible * depthM)));
       const heightChangeM = totalM - beforeM;
       if (!Number.isFinite(heightChangeM)) broken('Give ' + id + ' a finite height change in metres.');
       if (heightChangeM === 0) continue;

@@ -2,9 +2,11 @@ import { expect, it } from 'vitest';
 import { scenarioState } from '../../../../engine/run/config/scenario-state';
 import { erf } from '../../../../../../src/engine/render/camera/telescope/optics/psf';
 import { StellarField } from '../../../../../../src/engine/render/points/stellar/footprint.gpu';
+import { catalogue } from '../../../../../../src/engine/render/points/stellar/cones';
 import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { fieldLF, stellarBins, stellarSample, SOLAR_R } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/luminosity';
-import { hash, SIDE, splitCounts, StellarTree } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/tree';
+import { SIDE, splitCounts, StellarTree } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/tree';
 import { resolvedStarFracOf } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
 
 const radius = 11.5;
@@ -310,19 +312,19 @@ it('resolves an old helium clump and a rising lower main sequence below the gian
 });
 
 it('keeps light, spectrum and seed of every single star in their words, as its packet has them', () => {
-  const { camera, params } = scenarioState(384, 320, 'spiral'), data = generateProceduralSplats(params), words = new Uint32Array(data.splats.buffer, data.splats.byteOffset, data.splats.length);
+  const { camera, params } = scenarioState(384, 320, 'spiral'), data = generateProceduralSplats(params);
   Object.assign(camera, { orbitDistance: 20912.27087115975, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1, focalLength_mm: 1.28e7 });
   const reserved = resolvedStarFracOf(params, data.structureCtx);
   let bytes = new ArrayBuffer(0);
   const device = { queue: { writeBuffer: (_b: unknown, _o: number, raw: ArrayBuffer, from: number, length: number) => { bytes = raw.slice(from, from + length); } } };
   const n = new StellarField().upload(device, {} as GPUBuffer, 0, new Float32Array(65536), data, camera, reserved), f = new Float32Array(bytes), u = new Uint32Array(bytes);
   expect(n).toBeGreaterThan(100);
-  const packets = new Map<number, number>();
-  for (let i = 0; i < data.count; i++) packets.set(hash(params.seed ^ words[16 * i + 15]! ^ Math.imul(i, 0x9e3779b9)) >>> 0, words[16 * i + 13]!);
+  const packets = new Map(catalogue(data, fieldLF(reserved)).map(packet => [packet.seed, packet.spec]));
   for (let i = 0; i < n; i++) {
-    const o = 16 * i, x = [0, 1, 2].map(c => f[o + c]!);
-    expect(packets.has(u[o + 15]!)).toBe(true);
-    expect(u[o + 13]).toBe(packets.get(u[o + 15]!));
+    const o = stride * i, x = [0, 1, 2].map(c => f[o + c]!);
+    const seed = u[o + Word.seed_id]!;
+    expect(packets.has(seed)).toBe(true);
+    expect(u[o + Word.spec01]).toBe(packets.get(seed));
     const light = Math.log1p(Math.exp(f[o + 12]!)); expect(light).toBeGreaterThan(0); expect(light).toBeLessThan(1);
     expect([f[o + 11], f[o + 5], f[o + 6]]).toEqual([2, Math.fround(0.0001), Math.fround(0.0001)]);
     for (let c = 0; c < 3; c++) expect(Math.abs(f[o + 8 + c]!)).toBeLessThanOrEqual(Math.max(Math.abs(x[c]!), 1e-6) * 2 ** -23);

@@ -3,7 +3,7 @@ import { attenuationKLambda, haPerMillionLsunR } from '../../../spectrum/emissio
 import { alphaB, caseBPerPhoton, lineRestUm } from '../../../../../../core/physics/light/gas/recombination';
 import type { ObRootDonor } from '../../../subsystems/stars/star-clusters';
 import { smoothstep01 } from '../../../subsystems/galaxy-field';
-import { molecularSite } from '../clouds';
+import { molecularBirthSite } from '../structure/births';
 import type { AnalyticDiscGas } from '../field';
 
 // source: Case B, low-density hydrogen at 10⁴ K.
@@ -23,7 +23,7 @@ export function stromgrenPc(q: number, ne: number) {
 function carriedBirth(field: AnalyticDiscGas, donor: ObRootDonor, ageMyr: number) {
   // source: Kennicutt+1989 (M^-2 slope)
   const weight = donor.birthMsun * smoothstep01(1, 3, ageMyr) * Math.exp(-Math.max(0, ageMyr - 3) / 2.4);
-  const birth = molecularSite(field, donor.id.candidateIndex, field.frame.params.seed >>> 0);
+  const birth = molecularBirthSite(field, donor.id.candidateIndex, field.frame.params.seed >>> 0);
   const dx = donor.movedHr[0] * field.kpcPerUnit;
   const dy = donor.movedHr[1] * field.kpcPerUnit;
   return { weight, birth, dx, dy };

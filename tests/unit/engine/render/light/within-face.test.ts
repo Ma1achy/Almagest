@@ -70,3 +70,8 @@ it('offers the same modes to the tool and shader and passes on missing faces', a
   expect(await inspectWithin({ ...ask, args: ['why'] })).toMatchObject({ ok: false, error: { kind: 'usage' } });
   expect(await inspectWithin({ ...ask, take: facesFor([card], universe)(card) })).toMatchObject({ ok: false, error: { kind: 'not-in-yet', face: 'picture' } });
 });
+
+it('describes a missing face through the light plug doctor', async () => {
+  const doctor = await card.doctor({ address, moment, seed, how: NONE }, facesFor([card], universe)(card));
+  expect(doctor).toMatchObject({ state: 'late', says: expect.stringContaining('picture') });
+});

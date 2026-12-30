@@ -6,7 +6,6 @@ vi.mock('../../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model', as
 
 import { expect, it } from 'vitest';
 import {
-  catalogueMetrics,
   components,
   distribution,
   edge,
@@ -15,7 +14,10 @@ import {
 } from '../../../../../../../tools/measure/dust/dust-metrics';
 import { generateProceduralSplats, PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { kpcPerUnit } from '../../../../../../../src/core/physics/dynamics/units';
-import { defaultCamera } from '../../../../../../../src/engine/render/camera/flight/state';
+import { mapColumn, cloudCount } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/density';
+import { CLOUD_ROWS, GAS_MAP_R, GAS_MAP_PHI } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps';
+import { gasMaps } from './gas/grid/maps';
+import { cameraScalePx, defaultCamera } from '../../../../../../../src/engine/render/camera/flight/state';
 
 it('keeps scene geometry fixed as the physical disc size varies', () => {
   expect(kpcPerUnit(3.85)).toBeCloseTo(7);
@@ -53,15 +55,30 @@ it('uses only the high latitude aperture as the covering denominator', () => {
   expect(profile.highFraction).toBe(0.5);
 });
 
-it('closes the packed budget independently of the projected grid', () => {
+it('closes the gas map budget independently of the projected grid', () => {
   const scene = generateProceduralSplats({ ...PRESETS.spiral, seed: 628 });
-  const m = catalogueMetrics(scene);
-  expect(m.closureError).not.toBeNull();
-  expect(m.closureError!).toBeLessThan(0.01);
-  expect(m.hs).toBeGreaterThan(0);
-  expect(m.hd).toBeGreaterThan(0);
-  expect(m.face.arm.pixels).toBeGreaterThan(0);
-  expect(() =>
-    renderMetrics(new Float32Array(3), defaultCamera(32, 32), scene.structureCtx, m.hd),
-  ).toThrow();
+  const ctx = scene.structureCtx, gas = ctx.gas!;
+  const maps = gasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI);
+  const edgeAt = (i: number) => maps.rMin * Math.exp(maps.lnSpan * i / GAS_MAP_R);
+  let columnArea = 0;
+  for (let row = 0; row < GAS_MAP_R; row++) {
+    const area = Math.PI * (edgeAt(row + 1) ** 2 - edgeAt(row) ** 2) / GAS_MAP_PHI;
+    for (let azimuth = 0; azimuth < GAS_MAP_PHI; azimuth++) {
+      const at = 4 * (row * GAS_MAP_PHI + azimuth);
+      columnArea += area * (maps.map[at]! + maps.map[at + 1]! + maps.map[at + 2]! + maps.map[at + 3]! + maps.aux[at + 3]!);
+    }
+  }
+  for (let i = 0; i < cloudCount(maps); i++) columnArea += maps.clouds[4 * CLOUD_ROWS * i + 3]!;
+  expect(scene.dustColumnBudget).toBeGreaterThan(0);
+  expect(Math.abs(columnArea / scene.dustColumnBudget - 1)).toBeLessThan(0.01);
+  expect(gas.tables.vertical.hStarPc).toBeGreaterThan(0);
+  expect(scene.hZDust).toBeGreaterThan(0);
+
+  const side = 32, camera = { ...defaultCamera(side, side), inclDeg: 0, azDeg: 0, paDeg: 0 };
+  const scale = cameraScalePx(camera);
+  const columns = Float32Array.from({ length: side * side }, (_, index) =>
+    mapColumn(maps, (index % side + .5 - side / 2) / scale, (Math.floor(index / side) + .5 - side / 2) / scale));
+  const projected = renderMetrics(columns, camera, ctx, scene.hZDust);
+  expect('arm' in projected ? projected.arm.pixels : 0).toBeGreaterThan(0);
+  expect(() => renderMetrics(new Float32Array(3), camera, ctx, scene.hZDust)).toThrow();
 });

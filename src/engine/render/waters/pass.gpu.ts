@@ -1,9 +1,18 @@
-import { attempt, type Result } from '../../../core/result';
+import { ThingHits } from '../things/hits.gpu';
+import type { LightScene } from '../picture/contract';
+import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
+import { waterPart, waterVolumes } from './part';
+import type { Answer } from '../../../universe/address/faces';
+import froth from './froth.wgsl?raw';
+import harmonic from '../clear/harmonic.wgsl?raw';
+import glitter from '../clear/glitter.wgsl?raw';
+import attenuation from '../clear/attenuation.wgsl?raw';
+import { attempt, failed, type Result } from '../../../core/result';
 import srgb from '../shaders/srgb.wgsl?raw';
 import flat from '../debug-picture/pass.wgsl?raw';
 import fresnel from '../../../core/physics/light/fresnel.wgsl?raw';
+import beckmann from '../../../core/physics/light/within/beckmann.wgsl?raw';
 import erf from '../../../core/math/integration/erf.wgsl?raw';
-import mirror from './mirror.wgsl?raw';
 import surfaceWgsl from './surface.wgsl?raw';
 import waves from './waves.wgsl?raw';
 import pass from './pass.wgsl?raw';
@@ -15,9 +24,13 @@ import { uploadRows, type FlatRows } from '../debug-picture/rows.gpu';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 
 const SOURCES = {
+  'engine/render/waters/froth.wgsl': froth,
+  'engine/render/clear/harmonic.wgsl': harmonic,
+  'engine/render/clear/glitter.wgsl': glitter,
+  'engine/render/clear/attenuation.wgsl': attenuation,
   'core/math/integration/erf.wgsl': erf,
+  'core/physics/light/within/beckmann.wgsl': beckmann,
   'core/physics/light/fresnel.wgsl': fresnel,
-  'engine/render/waters/mirror.wgsl': mirror,
   'engine/render/waters/surface.wgsl': surfaceWgsl,
   'engine/render/waters/pass.wgsl': pass,
   'engine/render/waters/waves.wgsl': waves,
@@ -28,22 +41,22 @@ export const waterCode = () => [flat, srgb, resolveWgslModule('engine/render/wat
 const deviceFault = (cause: unknown) => ({ kind: 'water-device', cause } as const);
 type Ready = Result<GPURenderPipeline, PipelineFault>;
 
-async function prepareWater(device: GPUDevice): Promise<Ready> {
+async function prepareWater(device: GPUDevice, crossing = false): Promise<Ready> {
   const made = attempt(() => ({ module: device.createShaderModule({ label: 'Water', code: waterCode() }),
     format: navigator.gpu.getPreferredCanvasFormat() }), cause => ({ kind: 'pipeline', label: 'Water', message: 'Could not open water shader', cause } as const));
   if (!made.ok) return made;
   const { module, format } = made.value;
   return renderPipeline(device, 'Water', {
     label: 'Water', layout: 'auto', primitive: { topology: 'triangle-list' },
-    vertex: { module, entryPoint: 'waterVertex', constants: { nearM: NEAR_M } },
-    fragment: { module, entryPoint: 'waterPixel', targets: [{ format,
+    vertex: { module, entryPoint: crossing ? 'crossingVertex' : 'waterVertex', constants: { nearM: NEAR_M } },
+    fragment: crossing ? { module, entryPoint: 'crossingHit', targets: [{ format: 'rgba32uint' }, { format: 'rgba32uint' }] } : { module, entryPoint: 'waterPixel', targets: [{ format,
       blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' },
   });
 }
 
 export async function openWaterPass(lease: Lease): Promise<Host<FlatFrame>> {
-  return new WaterHost(lease.device, await prepareWater(lease.device));
+  return new WaterHost(lease.device, await prepareWater(lease.device), await prepareWater(lease.device, true), await ThingHits.open(lease.device));
 }
 
 class WaterHost implements Host<FlatFrame> {
@@ -55,9 +68,32 @@ class WaterHost implements Host<FlatFrame> {
   private exposure?: GPUBuffer;
   private readonly word = new Float32Array(4);
   drawnRows = 0;
-  constructor(private readonly device: GPUDevice, private readonly ready: Ready) {}
+  private revision = 0;
+  constructor(private readonly device: GPUDevice, private readonly ready: Ready,
+    private readonly crossing: Ready, private readonly hits: ThingHits) {}
+
+  volumeShaderParts() { return [waterPart]; }
+
+  giveLight({ scene, points }: FlatFrame, picture: LightScene) {
+    return waterVolumes(scene, picture, ++this.revision, points?.view);
+  }
+
+  encodeSurfaceHits({ views, points, scene }: FlatFrame, step: SurfaceHitEncodeStep, preserve = false): Answer<void> {
+    if (!this.crossing.ok) return failed({ kind: 'outside-law', law: 'waters', says: this.crossing.error.message });
+    if (!views || !points || !this.rows) return failed({ kind: 'part-not-in-yet', what: 'Water camera and corners' });
+    const pipeline = this.crossing.value;
+    return this.hits.encode(step, preserve, points.light.bands, pass => {
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: views } }, { binding: 4, resource: { buffer: this.rows! } },
+      ] }));
+      pass.draw(scene.water.count);
+      return scene.water.count;
+    });
+  }
+
   get needs() { return this.ready.ok ? ['scene', 'surface', 'views', 'pass'] as const : []; }
-  get bytes() { return (this.rows?.size ?? 0) + (this.modes?.size ?? 0) + (this.exposure?.size ?? 0); }
+  get bytes() { return this.hits.bytes + (this.rows?.size ?? 0) + (this.modes?.size ?? 0) + (this.exposure?.size ?? 0); }
 
   private tell(frame: FlatFrame, text: string) {
     const faults = frame.reading?.faults;
@@ -109,5 +145,5 @@ class WaterHost implements Host<FlatFrame> {
     return drawn.ok || this.tell(frame, 'Water device error. ' + String(drawn.error.cause));
   }
 
-  destroy() { this.rows?.destroy(); this.modes?.destroy(); this.exposure?.destroy(); }
+  destroy() { this.hits.destroy(); this.rows?.destroy(); this.modes?.destroy(); this.exposure?.destroy(); }
 }

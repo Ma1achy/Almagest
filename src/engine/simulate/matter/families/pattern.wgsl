@@ -10,8 +10,7 @@ fn pixelSpanM(direction: vec3f, fp: f32) -> f32 {
 
 // source: variance of the mean of independent cells falls as inverse area
 fn grainVisible(sizeM: f32, fp: f32) -> f32 {
-  let across = sizeM / max(fp, 1e-9);
-  return smoothstep(1.0, 2.0, across);
+  return shows(4.0 * sizeM, fp) * sizeM / length(vec2f(sizeM, fp));
 }
 
 struct RepeatLayer {
@@ -85,4 +84,43 @@ fn wornCause(r: MaterialRow, cause: Cause, p: vec3f, fp: f32) -> Cause {
   let rate = layerSignal(wear, p, fp, r.seed + 48u);
   here.age += min(cause.age, 1.0 - cause.age) * wear.sizeSpread * rate;
   return here;
+}
+
+struct Fabric {
+  cleavage: f32, grainM: f32, poreM: f32, voidShare: f32,
+  shellM: f32, bandM: f32, rind: u32, filmGrainM: f32,
+}
+
+fn rockFabric(r: MaterialRow) -> Fabric {
+  let words = matter_table[r.layers + LAYER_COUNT - 2u];
+  let split = unpack2x16float(words.x);
+  let holes = unpack2x16float(words.y);
+  let deposits = unpack2x16float(words.z);
+  return Fabric(split.x, split.y, holes.x, holes.y, deposits.x, deposits.y, wide_row(words.w & 65535u), unpack2x16float(words.w).y);
+}
+
+// source: two neighbouring sieve classes. Coarse grains sit proud of the smaller grains that pack the spaces between.
+fn grainSlope(at: Flat, sizeM: f32, slope: f32, fp: f32, seed: u32, grade: f32) -> vec4f {
+  let seen = grainVisible(sizeM, fp);
+  if (seen <= 0.0 || slope <= 0.0) { return vec4f(0); }
+  let grain = cells2(at.q / sizeM, seed);
+  let coarse = mr(grain.id, 1) < 0.5 * (1.0 + grade);
+  var sample = grain;
+  if (!coarse && sizeM > 2.0 * fp) { sample = cells2(at.q * (2.0 / sizeM), seed + 1u); }
+  let offset = sample.to.xy;
+  let pitchM = select(0.5 * sizeM, sizeM, coarse);
+  let strength = grainVisible(pitchM, fp) * slope * pitchM / length(vec2f(pitchM, fp));
+  heightM -= 0.5 * pitchM * strength * dot(offset, offset);
+  let id = sample.id;
+  return vec4f(strength * (at.u * offset.x + at.v * offset.y), mr(id, 0));
+}
+
+fn grainWeather(r: MaterialRow, p: vec3f, fp: f32, weather: Cause) -> Cause {
+  if (heightOnly) { return weather; }
+  return wornCause(r, weather, p, fp);
+}
+
+fn coatWeather(r: MaterialRow, p: vec3f, fp: f32, weather: Cause) -> Cause {
+  if (r.form >= 2u) { return weather; }
+  return wornCause(r, weather, p, fp);
 }

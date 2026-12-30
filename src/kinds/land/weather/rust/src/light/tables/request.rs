@@ -1,3 +1,5 @@
+#[path = "pack.rs"]
+mod pack;
 use super::{ready, Fault, TABLES};
 use crate::{air::Opt, base::*, field::*, grid::*, look::Lit, truth::trace};
 use std::cell::RefCell;
@@ -23,178 +25,6 @@ pub extern "C" fn air_room(words: usize) -> *mut f32 {
 #[no_mangle]
 pub extern "C" fn air_ptr() -> *const f32 {
     WORDS.with_borrow(|v| v.as_ptr())
-}
-
-// source: planet-air solved four-band atmosphere and phase tables packed as vec4f records for the GPU volume march.
-#[no_mangle]
-pub extern "C" fn air_pack(index: usize) -> i32 {
-    FIELDS.with_borrow(|fields| {
-        let Some(field) = fields.get(index) else {
-            return Fault::InvalidIndex as i32;
-        };
-        let sc = &field.scene;
-        let sky = &sc.sky;
-        let Some(solved) = &sky.solved else {
-            return Fault::MissingInput as i32;
-        };
-        const N_NODES: usize = 128;
-        const N_PHASE: usize = 512;
-        const N_TZ: usize = 48;
-        const N_TM: usize = 64;
-        let n_zn = solved.zn.len();
-        let n_ax = solved.ax.len();
-        let nc = solved.nc;
-        let n_order = solved.n;
-        let k_scat = sky.k.min(2);
-        let lamp_count = sc.suns.len().min(4);
-
-        let mut out: Vec<f32> = Vec::new();
-        let push4 = |v: &mut Vec<f32>, a: [f32; 4]| v.extend_from_slice(&a);
-        let push_pad = |v: &mut Vec<f32>, src: &[f32]| {
-            v.extend_from_slice(src);
-            while v.len() % 4 != 0 {
-                v.push(0.0);
-            }
-        };
-
-        out.resize(12 * 4, 0.0);
-
-        let off_lamps = out.len() / 4;
-        for i in 0..4 {
-            if i < lamp_count {
-                let s = &sc.suns[i];
-                push4(&mut out, [s.d[0], s.d[1], s.d[2], s.radius_rad]);
-                push4(&mut out, s.e);
-            } else {
-                push4(&mut out, [0.0; 4]);
-                push4(&mut out, [0.0; 4]);
-            }
-        }
-
-        let off_phase_meta = out.len() / 4;
-        let k0 = sky.k;
-        for idx in [k0, (k0 + 1).min(sky.phase.len() - 1), (k0 + 3).min(sky.phase.len() - 1)] {
-            let ph = &sky.phase[idx];
-            push4(&mut out, ph.omega);
-            push4(&mut out, ph.g);
-            push4(&mut out, ph.f);
-        }
-
-        let off_scat_chi = out.len() / 4;
-        for c in 0..2 {
-            for l in 0..5 {
-                if c < solved.scat.len() && l <= n_order {
-                    let s = &solved.scat[c];
-                    let w = (2 * l + 1) as f32;
-                    push4(&mut out, bmap(|b| w * s.chi[l][b] * s.sca[b]));
-                } else {
-                    push4(&mut out, [0.0; 4]);
-                }
-            }
-        }
-
-        let off_nodes = out.len() / 4;
-        let top_m = solved.top as f32;
-        for i in 0..N_NODES {
-            let u = i as f32 / (N_NODES - 1) as f32;
-            let z_m = top_m * u * u * 0.999999;
-            let z_km = z_m * 1e-3;
-            let loc = solved.local(z_m);
-            let node = sky.node(z_km);
-            push4(&mut out, loc.ext);
-            push4(&mut out, bk(node.sca[0], 1e-3));
-            push4(&mut out, if k_scat >= 2 { bk(node.sca[1], 1e-3) } else { [0.0; 4] });
-            push4(
-                &mut out,
-                [
-                    loc.sca[0],
-                    if k_scat >= 2 { loc.sca[1] } else { 0.0 },
-                    sky.scale(z_km) * 1e3,
-                    0.0,
-                ],
-            );
-        }
-
-        let off_emin = out.len() / 4;
-        let mut emin_vals = [0.0f32; N_TZ];
-        for i in 0..N_TZ {
-            let u = i as f32 / (N_TZ - 1) as f32 * (solved.tz - 1) as f32;
-            let k = (u as usize).min(solved.tz - 2);
-            let f = u - k as f32;
-            emin_vals[i] = solved.emin[k] + f * (solved.emin[k + 1] - solved.emin[k]);
-        }
-        push_pad(&mut out, &emin_vals);
-
-        let off_tsun = out.len() / 4;
-        let half_pi = std::f32::consts::FRAC_PI_2;
-        for i in 0..N_TZ {
-            let u = i as f64 / (N_TZ - 1) as f64;
-            let z_m = solved.top * u * u;
-            let e0 = emin_vals[i] as f64;
-            for j in 0..N_TM {
-                let x = j as f64 / (N_TM - 1) as f64;
-                let e = e0 + (half_pi as f64 - e0) * x * x;
-                let v = solved.lit(z_m, e.sin());
-                push4(&mut out, [v[0], v[1], v[2], v[3]]);
-            }
-        }
-
-        let off_zn = out.len() / 4;
-        push_pad(&mut out, &solved.zn);
-
-        let off_ax = out.len() / 4;
-        push_pad(&mut out, &solved.ax);
-
-        let off_gd = out.len() / 4;
-        for v in &solved.gd {
-            push4(&mut out, *v);
-        }
-
-        let off_sh_a = out.len() / 4;
-        for v in &solved.a {
-            push4(&mut out, *v);
-        }
-
-        let off_phase = out.len() / 4;
-        let air1_idx = if k_scat >= 2 { 1 } else { 0 };
-        let drop_idx = k0;
-        let ice_idx = (k0 + 1).min(sky.phase.len() - 1);
-        let rain_idx = (k0 + 3).min(sky.phase.len() - 1);
-        for (slot, idx) in [0usize, air1_idx, drop_idx, ice_idx, rain_idx].into_iter().enumerate() {
-            let ph = &sky.phase[idx];
-            for i in 0..N_PHASE {
-                let u = i as f32 / (N_PHASE - 1) as f32;
-                let cos_t = (PI * u * u).cos();
-                let val = if slot == 1 && k_scat < 2 { [1.0; 4] } else { ph.at(cos_t) };
-                push4(&mut out, val);
-            }
-        }
-
-        let total_vec4s = out.len() / 4;
-        let header: [[f32; 4]; 12] = [
-            [solved.r as f32, top_m, k_scat as f32, n_order as f32],
-            sky.albedo,
-            sc.night,
-            sky.rgb[0],
-            sky.rgb[1],
-            sky.rgb[2],
-            solved.lam,
-            [lamp_count as f32, N_NODES as f32, N_PHASE as f32, n_zn as f32],
-            [n_ax as f32, N_TZ as f32, N_TM as f32, nc as f32],
-            [off_nodes as f32, off_emin as f32, off_tsun as f32, off_zn as f32],
-            [off_ax as f32, off_gd as f32, off_sh_a as f32, off_phase as f32],
-            [off_scat_chi as f32, off_phase_meta as f32, off_lamps as f32, total_vec4s as f32],
-        ];
-        for (k, row) in header.iter().enumerate() {
-            out[k * 4..k * 4 + 4].copy_from_slice(row);
-        }
-
-        let words_len = out.len();
-        WORDS.with_borrow_mut(|v| {
-            *v = out;
-        });
-        words_len as i32
-    })
 }
 
 fn request(f: impl FnOnce(&mut Vec<f32>) -> Result<usize, Fault>) -> i32 {
@@ -259,6 +89,7 @@ pub extern "C" fn air_open(nodes: usize, angles: usize, order: usize) -> i32 {
         words[0] = solved.sweeps as f32;
         words[1] = solved.residual as f32;
         let oxygen = solved.oxygen_cd_m2;
+        let lam = solved.lam;
         let mut scene = Scene::new(sky, suns[0].d);
         if oxygen > 0. {
             // source: planet-air.md section 13, five airglow shells scaled with O(1S) strength
@@ -270,7 +101,26 @@ pub extern "C" fn air_open(nodes: usize, angles: usize, order: usize) -> i32 {
                 });
             }
         }
+        let plates = if has(TABLES[2]) {
+            suns.iter()
+                .map(|s| {
+                    if s.d[2] > 0.01 {
+                        Some(crate::phase::ice::PlateTable::build(
+                            lam,
+                            s.d[2].clamp(-1.0, 1.0).asin(),
+                            s.radius_rad,
+                            262_144,
+                        ))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        } else {
+            vec![]
+        };
         scene.suns = suns;
+        scene.plates = plates;
         scene.night = night;
         Ok(FIELDS.with_borrow_mut(|fields| {
             fields.push(Field {
@@ -324,7 +174,7 @@ pub extern "C" fn air_cells(
                 if data.iter().all(|v| *v == 0.) {
                     continue;
                 }
-                if (kind == ICE && !has(TABLES[2])) || (kind == RAIN && !has(TABLES[3])) {
+                if kind == RAIN && !has(TABLES[3]) {
                     return Err(Fault::MissingInput);
                 }
                 dense.push(Dense::of(
@@ -465,8 +315,19 @@ pub extern "C" fn air_surface(index: usize, height_m: f32) -> i32 {
     })
 }
 
-#[path = "../phase/ice.rs"]
-mod ice;
+#[no_mangle]
+pub extern "C" fn air_pack(index: usize) -> i32 {
+    FIELDS.with_borrow(|fields| {
+        let Some(field) = fields.get(index) else {
+            return Fault::InvalidIndex as i32;
+        };
+        let data = pack::pack_scene(&field.scene, &field.levels);
+        let len = data.len();
+        WORDS.with_borrow_mut(|words| *words = data);
+        len as i32
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn air_ice(radius_rad: f32, samples: usize) -> i32 {
     request(|words| {
@@ -477,7 +338,7 @@ pub extern "C" fn air_ice(radius_rad: f32, samples: usize) -> i32 {
         {
             return Err(Fault::InvalidRecord);
         }
-        let data = ice::make(bmap(|i| words[i]), radius_rad, samples)?;
+        let data = crate::phase::ice::make(bmap(|i| words[i]), radius_rad, samples)?;
         words.copy_from_slice(&data);
         super::install(2, data)?;
         Ok(0)

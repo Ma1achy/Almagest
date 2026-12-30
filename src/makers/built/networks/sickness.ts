@@ -1,5 +1,7 @@
-import { traceDownhillPath, gridCellOf, type RegionGrid } from '../settlements/siting/terrain';
-import { clampUnit, distance2M, smoothStep, type Metres, type Ratio } from '../settlements/units';
+import { smoothstep01 as smoothStep } from '../../../core/math/smooth';
+import { clamp } from '../../../core/math/vec';
+import type { RegionGrid } from '../settlements/siting/terrain';
+import { distance2M, type Metres, type Ratio } from '../settlements/units';
 import type {
   LinkFlowReading,
   Net,
@@ -40,14 +42,14 @@ export function evaluateWasteWaterSickness(
       const inflow = solvedWaste.net.links
         .filter(l => l.toNodeId === node.id || (l.bidirectional && l.fromNodeId === node.id))
         .reduce((s, l) => s + (solvedWaste.linkFlows[l.id]?.flowOut ?? 0), 0);
-      const strength = clampUnit(inflow > 0 ? 0.85 : node.demandBase > 0 ? 0.5 : 0.35);
+      const strength = clamp(inflow > 0 ? 0.85 : node.demandBase > 0 ? 0.5 : 0.35, 0, 1);
       if (strength > 0) {
         wasteHazards.push({ node, rawStrength: strength, why: 'untreated waste tip discharges near surface water' });
       }
     } else if (node.subkind === 'clean-works') {
       const working = node.state !== 'ruined' && node.state !== 'failed' && isNodePowered(node);
-      const cleaned = working ? clampUnit(node.treatmentShare) : 0;
-      const untreated = clampUnit(1 - cleaned);
+      const cleaned = working ? clamp(node.treatmentShare, 0, 1) : 0;
+      const untreated = clamp(1 - cleaned, 0, 1);
       if (untreated > 0.12) {
         wasteHazards.push({
           node,
@@ -60,7 +62,7 @@ export function evaluateWasteWaterSickness(
     } else if (reading && !reading.satisfied && reading.shortfall > 0) {
       wasteHazards.push({
         node,
-        rawStrength: clampUnit(reading.shortfall / Math.max(1e-6, reading.requestedDemand)),
+        rawStrength: clamp(reading.shortfall / Math.max(1e-6, reading.requestedDemand), 0, 1),
         why: 'blocked or broken drain overflows into street ground',
       });
     }
@@ -101,18 +103,14 @@ export function evaluateWasteWaterSickness(
       let hydrologicallyLinked = distM <= maxSeepageM && dropM >= -1.5;
 
       if (!hydrologicallyLinked && hydrology?.grid && dropM >= 0) {
-        const grid = hydrology.grid;
-        const startCell = gridCellOf(grid, hazard.node.at[0], hazard.node.at[1]);
-        const targetCell = gridCellOf(grid, waterNode.at[0], waterNode.at[1]);
-        const path = traceDownhillPath(grid, startCell, 48);
-        hydrologicallyLinked = path.some(step => step.cell === targetCell);
+        hydrologicallyLinked = hydrology.grid.drainsTo(hazard.node.at, waterNode.at, 48);
       }
 
       if (!hydrologicallyLinked) continue;
 
       const proximity = smoothStep(maxSeepageM * 1.5, 8, Math.min(distM, maxSeepageM * 1.4));
       const slopeBoost = dropM > 0 ? 1 : 0.65;
-      const contam = clampUnit(hazard.rawStrength * proximity * slopeBoost);
+      const contam = clamp(hazard.rawStrength * proximity * slopeBoost, 0, 1);
       if (contam <= 0.02) continue;
 
       const prev = sourceContamination.get(waterNode.id);
@@ -151,7 +149,7 @@ export function evaluateWasteWaterSickness(
         if (uContam <= 0.01) continue;
         const vNode = solvedWater.net.nodes.find(n => n.id === v);
         if (vNode?.role === 'source' && !sourceContamination.has(v)) continue;
-        const attenuated = clampUnit(uContam * 0.92);
+        const attenuated = clamp(uContam * 0.92, 0, 1);
         if (attenuated > (contamByNode.get(v) ?? 0) + 1e-4) {
           contamByNode.set(v, attenuated);
           originByNode.set(v, originByNode.get(u) ?? u);
@@ -169,7 +167,7 @@ export function evaluateWasteWaterSickness(
     const prev = solvedWater.nodeFlows[node.id]!;
     const contam = contamByNode.get(node.id) ?? 0;
     const deliveredWater = prev.delivered > 0 || node.role === 'source';
-    const sicknessRate = deliveredWater ? clampUnit(contam * 0.78) : 0;
+    const sicknessRate = deliveredWater ? clamp(contam * 0.78, 0, 1) : 0;
     updatedNodeFlows[node.id] = {
       ...prev,
       contaminationShare: deliveredWater ? contam : 0,

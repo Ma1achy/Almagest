@@ -18,14 +18,15 @@ export default {
       : { of: 'material target', state: 'late', says: 'Select a ground tile to sample its material.', next: 'stuff sheet' };
   },
   verbs: [{
-    name: 'stuff', calculates: true, options: ['why'], words: 'list [KIND or TEXT]|show NAME|recipe NAME|set NAME LAYER FIELD VALUE|sheet [VIEW]|here', inputs: 'action name? layer? field? value?', actions: { list: [0], set: [4, 4], show: [1], recipe: [1], sheet: [0, 1], here: [0, 0] }, example: 'stuff show steel',
-    help: 'List substances, read their properties and sources, inspect a recipe, its rock sections and sound, or get the live shader and buffers for a material sheet in metres. Add --why to a sheet to count material hashes per pixel after the RGB values. Use stuff set shingle pieces spacingM 0.08 on a body. Use here for the ground or sheet endless for 48 places on the body.',
+    name: 'stuff', calculates: true, options: ['why'], words: 'list [KIND or TEXT]|show NAME|recipe NAME|set NAME LAYER FIELD VALUE|sheet [VIEW]|slant [VIEW]|here', inputs: 'action name? layer? field? value?', actions: { list: [0], set: [4, 4], show: [1], recipe: [1], sheet: [0, 1], slant: [0, 1], here: [0, 0] }, example: 'stuff show steel',
+    help: 'List substances, read their properties and sources, inspect a recipe, its rock sections and sound, or get the live shader and buffers for a material sheet or 960x600 standing-height slanted view in metres. Add --why to a sheet or slant view to count material hashes per pixel after the RGB values. Use stuff set shingle pieces spacingM 0.08 on a body. Use here for the ground or sheet endless for 48 places on the body.',
     answer: async ask => {
       const { args } = ask;
       if (args[0] === 'set') return (await import('./adjust')).adjust(ask);
       if (args[0] === 'here' || (args[0] === 'sheet' && args[1] === 'endless'))
         return (await import('./places.dev')).places(ask, args[0] === 'sheet');
       if (args[0] === 'sheet') return (await import('./sheet.dev')).sheetAt(ask);
+      if (args[0] === 'slant') return (await import('./sheet.dev')).slantAt(ask);
       if (args[0] === 'recipe') return (await import('./recipe')).recipeOf(args.slice(1).join(' '), ask);
       const told = (await import('./verb')).stuffAsked(args);
       if (told.ok) return told;

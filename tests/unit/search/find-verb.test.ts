@@ -69,3 +69,30 @@ it('queries the web in Mpc and the star tree in pc and marks only returned addre
   expect(stars).toHaveBeenCalledWith([0, 0, 0], 8, expect.any(Number));
   expect(local).toMatchObject({ ok: true, value: { marks: [{ address: placeKey({ galaxy, star }), label: expect.stringMatching(/^UnS /), moment }] } });
 });
+
+it('follows stars to living populations and reports missing histories without treating ruins as people', async () => {
+  const worlds = ['A1', 'A2', 'A3'].map(id => ({ kind: 'planet', air: 100000, id }));
+  const age = { system: { system: { bodies: worlds } } } as unknown as AgeState;
+  const home = placeKey({ galaxy, star, body });
+  const provider: Plug = { id: 'survey', name: 'Survey', ticket: 'test', gives: {
+    ages: { open: async () => ({ of: async () => succeeded(age) }) },
+    'star-tree': { open: async () => ({ of: async () => succeeded({
+      near: () => [{ address: placeKey({ galaxy, star }), place: star, atPc: [0, 6, 0] as Vec3, massSun: 3, ageGyr: 4 }],
+      starsPerPc3: vi.fn(),
+    }) }) },
+    'native-peoples': { open: async () => ({ of: async asked => {
+      expect(asked.moment).toBe(moment);
+      const alive = asked.address === home;
+      if (asked.address.endsWith('A3')) return failed({ kind: 'part-not-in-yet', what: 'dated life' });
+      return succeeded({ census: { alive, populationCount: alive ? 437 : 0, stage: alive ? 'farming' : 'ruins' } } as unknown as import('../../../src/makers/built/settlements/gives').NativePeople);
+    } }) },
+  } };
+  const how = { ...NONE, peoples: 1 };
+  const take = facesFor([catalogue, provider], { seed: 17, how })(catalogue);
+  const answer = await catalogue.verbs[0].answer({ take, seed: 17, how, moment, address: null,
+    args: ['people', galaxy], flags: { 'within-pc': '1000' } });
+  expect(answer).toMatchObject({ ok: true, value: {
+    matches: [{ address: home, numbers: [{ value: 437, unit: 'people' }] }],
+    marks: [{ address: home, moment }], unavailable: [{ fault: { what: 'dated life' } }],
+  } });
+});

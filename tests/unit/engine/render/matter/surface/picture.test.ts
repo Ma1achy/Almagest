@@ -102,7 +102,7 @@ it('leaves a lit parent visible when a finer recipe is missing, even if the chil
 });
 
 it('uses the selected triangles, exposure, table and shared depth again on a held pass', async () => {
-  const { frame, host, matter, prepare, woke, asked, sample, pipeline, draw, write, moved, stop } = await open(true);
+  const { frame, host, matter, device, prepare, woke, asked, sample, pipeline, draw, write, moved, stop } = await open(true);
   expect(prepare()).toBe(false);
   expect(frame.surface.covered).not.toHaveBeenCalled();
   await woke;
@@ -112,13 +112,19 @@ it('uses the selected triangles, exposure, table and shared depth again on a hel
   expect(host.draw(frame)).toBe(true);
   expect(draw).toHaveBeenCalledWith(6, 1, 3, 3);
   expect(frame.surface.covered).toHaveBeenCalledWith([{ first: 3, count: 6 }]);
-  expect(pipeline.mock.calls.map(([d]) => d.depthStencil?.depthCompare)).toEqual(['greater-equal', 'equal']);
+  expect(pipeline.mock.calls.map(([d]) => d.depthStencil?.depthCompare)).toEqual(['greater-equal', 'equal', 'greater-equal', 'greater-equal']);
+  const modules = (device.createShaderModule as ReturnType<typeof vi.fn>).mock.calls.map(([d]) => d as { label?: string; code: string });
+  const near = modules.find(m => m.label?.startsWith('Surface near'));
+  expect(near?.code).toContain('fn mat_crystal');
+  expect(near?.code).toContain('fn mat_metal');
+  expect(near?.code).not.toContain('fn mat_leaf');
+  expect(near?.code).not.toContain('fn mat_sawn');
   const sent = write.mock.calls.find(([b]) => b.label === 'Surface triangles')![2] as Float32Array;
   expect(sent[23]).toEqual(.5);
   expect(new Uint32Array(sent.buffer)[27]).toBe(1);
   const held = { setPipeline: vi.fn(), setBindGroup: vi.fn(), draw: vi.fn() } as unknown as GPURenderPassEncoder;
   expect(matter.readSurface!(held, {} as GPUBuffer, matter.forPass(held)).ok).toBe(true);
-  expect(held.setBindGroup).toHaveBeenCalledTimes(2);
+  expect(held.setBindGroup).toHaveBeenCalledTimes(3);
   expect(held.draw).toHaveBeenCalledWith(6, 1, 3, 3);
   expect(write.mock.calls.filter(([b]) => b.label === 'Picture matter')).toHaveLength(1);
   moved('elsewhere');

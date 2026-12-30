@@ -73,11 +73,13 @@ describe('settlements bones', () => {
     const surface = plainGround();
     const grid = buildRegionGrid(surface, 5150, { size: 64, halfExtentM: 9600 });
 
-    const settledYear = record.plan.steps.farming.firstReachedYears! + 1;
-    const snapCamp = evaluateCivilisationAt(record, momentAtElapsedYears(origin, 0));
-    const snap0 = evaluateCivilisationAt(record, momentAtElapsedYears(origin, settledYear));
-    const snap100 = evaluateCivilisationAt(record, momentAtElapsedYears(origin, settledYear + 100));
-    const snap1000 = evaluateCivilisationAt(record, momentAtElapsedYears(origin, settledYear + 1000));
+    const snapCamp = evaluateCivilisationAt(record, origin);
+    const cultivated = record.plan.steps.farming.firstReachedYears!;
+    expect(cultivated).toBeGreaterThan(0);
+    const settled = momentAtElapsedYears(origin, cultivated);
+    const snap0 = evaluateCivilisationAt(record, settled);
+    const snap100 = evaluateCivilisationAt(record, momentAtElapsedYears(settled, 100));
+    const snap1000 = evaluateCivilisationAt(record, momentAtElapsedYears(settled, 1000));
 
     const regCamp = planRegionSettlements(grid, record, snapCamp, `${causes.bodyAddress}/region/0`, 5150, { maxSites: 10 });
     const reg0 = planRegionSettlements(grid, record, snap0, `${causes.bodyAddress}/region/0`, 5150, { maxSites: 10 });
@@ -95,6 +97,9 @@ describe('settlements bones', () => {
     const town100 = buildTownAt(site100, grid, record, snap100);
     const town1000 = buildTownAt(site1000, grid, record, snap1000);
 
+    expect(town0.townAgeYears).toBe(0);
+    expect(siteCamp.tier).toBe('camp');
+    expect(town0.centre).toEqual(siteCamp.centre);
     expect(townCamp.address).toBe(founderAddr);
     expect(townCamp.plots).toHaveLength(0);
     expect(townCamp.streets).toHaveLength(0);

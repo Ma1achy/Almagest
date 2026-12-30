@@ -36,3 +36,16 @@ if (target) for (const name of process.env.MATTER_VIEWS!.split(',')) {
     writeFileSync(target + name + '.rgb', Uint8Array.from(rgb, x => Math.round(255 * x)));
   });
 }
+
+it.runIf(able)('counts both material samples and the eight terrain corners for a fracture noise sample', () => {
+  const job = valueOf(sheetJob({ ...SHEETS.coast!, px: 1 }, true));
+  const code = job.shader.slice(0, job.shader.indexOf('@compute')) + `
+@compute @workgroup_size(1) fn main() {
+  let h = mh(1, 2, 3, 4u);
+  let value = terrainNoise(vec3f(0.25), h);
+  out[0] = f32(materialHashes);
+  out[1] = value;
+}`;
+  const out = runNative(code, [Uint32Array.from(job.tableU32), Float32Array.from(job.givenF32), new Float32Array(2)], 1);
+  expect(out[0], 'Count both lattice paths at their shared hash function.').toEqual(9);
+});

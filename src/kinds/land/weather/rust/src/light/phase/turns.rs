@@ -24,7 +24,7 @@ pub(super) fn distribution(p: &[B]) -> (Vec<f32>, Vec<f32>, Vec<u16>) {
     (pdf, cdf, inv)
 }
 impl Phase {
-    pub fn haze_table(&self, mix: &[B], pm: &[B], f: B, fm: B, n: usize) -> Vec<B> {
+    pub fn haze_table(&self, mix: &[B], pm: &[B], f: B, fm: B, n: usize, residual: [bool; 4]) -> Vec<B> {
         let mut b = vec![B0; NA * NB];
         let me = self;
         fill(&mut b, NA, |k, row| {
@@ -51,7 +51,9 @@ impl Phase {
                     let v = series(&c, theta(x).cos());
                     let j = (x as usize).min(NT - 2);
                     let m = blerp(pm[j], pm[j + 1], x - j as f32);
-                    bmap(|q| v[q] + up(q, 0.0) * (p[q] - f[q] * t * m[q]))
+                    bmap(|q| {
+                        if residual[q] { p[q] } else { v[q] + up(q, 0.0) * (p[q] - f[q] * t * m[q]) }
+                    })
                 }
             }
         });

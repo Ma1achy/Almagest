@@ -2,12 +2,8 @@ import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { hillFraction } from '../../../core/physics/orbits/roche';
 import { gasScaleM } from '../../../core/physics/matter/gas-scale';
 import { surfaceGas } from '../../../universe/systems/air/surface';
-import { noteFault } from '../../../core/workers/spawn';
 import { LEAF_OXYGEN, oxygenHistory, PEOPLE_AGE_GYR } from '../../../universe/systems/air/oxygen';
 import { byName, childOf, draw } from '../../../core/random/chain';
-import type { LaidRecord } from '../../shared/records/things';
-import type { Vector3 } from '../../../core/physics/matter/types';
-import { onOrbit } from '../made/orbit';
 import { gravity, luminosity, massOf, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 
 // source: ESTIMATE, share of neighbours visited by ships
@@ -45,9 +41,3 @@ export function roundsOf(s: StarSystem, b: Body): readonly Round[] {
   }
   own.set(b, out); return out;
 }
-export const roundsLaid = (s: StarSystem, b: Body, flip: (v: readonly number[]) => Vector3): LaidRecord[] => roundsOf(s, b).flatMap((r): LaidRecord | [] => {
-  const placed = onOrbit(s, b.id, '', { heightM: r.heightM, incRad: r.incRad, node: r.node, phase: r.phase }, flip, r.kind === 'space-station' ? 'station' : 'ship');
-  if (!placed.ok) { noteFault(`No body '${placed.error.about}' to go round.`); return []; }
-  const { turn, way } = placed.value;
-  return { kind: r.kind, line: JSON.stringify({ seed: r.seed, sunWm2: r.sunWm2, shade: r.shade }), body: b.id, offset: [0, 0, 0], turn: turn as LaidRecord['turn'], way: way as LaidRecord['way'] };
-});

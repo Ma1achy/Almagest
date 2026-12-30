@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
-import { matterAt } from '../../../../../src/engine/render/matter/compose';
+import { samples, type Sample } from '../../../engine/render/matter/twin';
 import { KINDS, type KindOfMatter } from '../../../../../src/engine/simulate/matter/kinds';
-import * as L from '../../../../../src/engine/simulate/matter/laws';
+import { dot } from '../../../../../src/core/math/vec';
 import { matterSkins } from '../../../engine/render/matter/skin';
 import { readMaterial } from '../../../engine/render/matter/read';
 import { packMaterial } from '../../../../../src/engine/render/matter/row';
@@ -17,14 +17,15 @@ export const row = (k: KindOfMatter, seed = 1) => readMaterial(packMaterial(KIND
 const lying: ReadonlySet<KindOfMatter> = new Set<KindOfMatter>(['shingle', 'scree', 'seabed sand', 'soil', 'snow', 'ice', 'leaf', 'gravel', 'dune sand', 'lava rubble', 'asphalt', 'salt crust', 'dry mud', 'old snow', 'blue ice', 'cobbles', 'dark floor']);
 export const steep: ReadonlySet<KindOfMatter> = new Set(names.filter(k => !lying.has(k)));
 export function means(r: MaterialRow, wall: boolean, fp: number, wide: number, N: number, c: Cause) {
-  const out = [0, 0, 0, 0, 0], n: Vector3 = wall ? [0, 1, 0] : [0, 0, 1], matters = [];
+  const out = [0, 0, 0, 0, 0], n: Vector3 = wall ? [0, 1, 0] : [0, 0, 1], points: Sample[] = [];
   for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
     const u = (a + random()) * wide / N, v = (b + random()) * wide / N;
-    matters.push(matterAt(r, wall ? [u, 0, v] : [u, v, 0], n, fp, c));
+    points.push([r, wall ? [u, 0, v] : [u, v, 0], n, fp, c]);
   }
+  const matters = samples(points);
   const skins = matterSkins(matters, EYE);
   matters.forEach((m, k) => {
-    const s = skins[k]!, z = Math.max(L.dot(m.n, n), .05);
+    const s = skins[k]!, z = Math.max(dot(m.n, n), .05);
     [s.sent[0] + s.mirror[0], s.sent[1] + s.mirror[1], s.sent[2] + s.mirror[2], m.open, m.rough ** 2 + 1 / z ** 2 - 1].forEach((x, i) => { out[i]! += x / N / N; });
   });
   return out;
@@ -45,14 +46,17 @@ export const kindsPass = (part: number): void => describe.each(names.filter((_, 
     }
   });
   it('is a surface: shares add up, a normal of length 1, numbers in range', () => {
-    for (let i = 0; i < 400; i++) {
-      const z = 2 * random() - 1, a = 7 * random(), q = Math.sqrt(1 - z * z), r = row(k, i), m = matterAt(r, [90 * random(), 90 * random(), 90 * random()], [q * Math.cos(a), q * Math.sin(a), z], 10 ** (-5 + 6 * random()), { edge: random(), own: random(), up: z, age: random() });
+    const points = Array.from<unknown, Sample>({ length: 400 }, (_, i) => {
+      const z = 2 * random() - 1, a = 7 * random(), q = Math.sqrt(1 - z * z), r = row(k, i);
+      return [r, [90 * random(), 90 * random(), 90 * random()], [q * Math.cos(a), q * Math.sin(a), z], 10 ** (-5 + 6 * random()), { edge: random(), own: random(), up: z, age: random() }];
+    });
+    for (const m of samples(points)) {
       expect(m.share.reduce((x, y) => x + y, 0)).toBeCloseTo(1, 6); expect(Math.hypot(...m.n)).toBeCloseTo(1, 6);
       m.share.forEach((x, j) => { expect(x).toBeGreaterThan(-1e-9); if (m.sub[j] === NONE) expect(x).toBeLessThan(1e-9); });
       for (const x of [m.rough, m.open]) { expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(1); }
       expect(m.shade).toBeGreaterThan(.3); expect(m.shade).toBeLessThan(1.7); expect(m.filmUm).toBeGreaterThanOrEqual(0); expect(m.thickM).toBeGreaterThanOrEqual(0);
     }
   });
-  it('has relatives by seed', () => { const p: Vector3 = [.0313, .017, .0419], c: Cause = { edge: 0, own: .5, up: 1, age: .5 }, all = new Set(Array.from({ length: 12 }, (_, s) => JSON.stringify(matterAt(row(k, s + 1), p, [0, .6, .8], 1e-4, c)))); expect(all.size).toBe(12); });
+  it('has relatives by seed', () => { const p: Vector3 = [.0313, .017, .0419], c: Cause = { edge: 0, own: .5, up: 1, age: .5 }, all = new Set(samples(Array.from({ length: 12 }, (_, s) => [row(k, s + 1), p, [0, .6, .8], 1e-4, c])).map(m => JSON.stringify(m))); expect(all.size).toBe(12); });
   it('names films that are opaque where they are whole', () => { const r = row(k); if (r.film !== NONE) expect(2e-6 * r.filmUm * SUBSTANCES[r.film]!.scatterPerM!).toBeGreaterThan(2.8); });
 });

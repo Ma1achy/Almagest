@@ -41,6 +41,17 @@ export interface PrefetchedStarfieldCell {
   sourceAnchors?: ArrayBuffer;
 }
 
+// source: an exponential layer above and below its plane, cut where a thousandth of it is left
+const laplace = (u: number, height: number) => {
+  const side = 2 * u - 1;
+  return -Math.sign(side) * height * 0.85 * Math.log(Math.max(1 - Math.abs(side) * 0.96, 1e-3));
+};
+// source: OURS, a star that would fall outside its cell is turned back at the wall; held at the wall it would draw the cell, and the plane of the disc is a wall
+const inCell = (at: number, least: number, size: number) => {
+  const turns = Math.abs((at - least) / size) % 2;
+  return least + size * Math.min(turns > 1 ? 2 - turns : turns, 0.999);
+};
+
 export class StarfieldCells extends StarfieldModel {
   ingestPrefetchedCells(
     modelKey: string,
@@ -79,7 +90,7 @@ export class StarfieldCells extends StarfieldModel {
 
     for (const sight of poses) {
       if (out.length >= maxNewCells) break;
-      visitCells(starCells(sight, this.ctx, this.past, true), ({ level, edge }, x, y, z, key53) => {
+      visitCells(starCells(sight, this.ctx, this.past), ({ level, edge }, x, y, z, key53) => {
         if (((x + y + z) % shards + shards) % shards !== shard) return true;
         const held = known.delete(key53);
         known.add(key53);
@@ -168,7 +179,7 @@ export class StarfieldCells extends StarfieldModel {
       hubs.push([
         minX + (0.15 + 0.70 * u32ToF01(hx)) * cellSize,
         minY + (0.15 + 0.70 * u32ToF01(hy)) * cellSize,
-        Math.min(Math.max(zProbe + (u32ToF01(hz) - 0.5) * cellSize * 0.6, minZ), maxZ),
+        cellSize > 2.5 * hzDisc ? inCell(zMidplane + laplace(u32ToF01(hz), hzDisc), minZ, cellSize) : minZ + u32ToF01(hz) * cellSize,
       ]);
     }
 
@@ -190,19 +201,16 @@ export class StarfieldCells extends StarfieldModel {
         const thH = 2.0 * Math.PI * u32ToF01(h1);
         const czH = 2.0 * u32ToF01(h2) - 1.0;
         const szH = Math.sqrt(Math.max(1.0 - czH * czH, 0.0));
-        x = Math.min(Math.max(hub[0] + rEffHub * szH * Math.cos(thH), minX), minX + cellSize * 0.999);
-        y = Math.min(Math.max(hub[1] + rEffHub * szH * Math.sin(thH), minY), minY + cellSize * 0.999);
-        z = Math.min(Math.max(hub[2] + rEffHub * czH * 0.7, minZ), maxZ);
+        x = inCell(hub[0] + rEffHub * szH * Math.cos(thH), minX, cellSize);
+        y = inCell(hub[1] + rEffHub * szH * Math.sin(thH), minY, cellSize);
+        z = inCell(hub[2] + rEffHub * czH * 0.7, minZ, cellSize);
       } else if (
         cellSize > 2.5 * hzDisc &&
         zMidplane >= minZ - hzDisc &&
         zMidplane <= maxZ + hzDisc &&
         (h0 & 3) !== 0
       ) {
-        const uLap = u32ToF01(h2) * 2.0 - 1.0;
-        const zCand =
-          zMidplane +
-          Math.sign(uLap) * hzDisc * 0.85 * Math.log(Math.max(1.0 - Math.abs(uLap) * 0.96, 1e-3));
+        const zCand = zMidplane + laplace(u32ToF01(h2), hzDisc);
         if (zCand >= minZ && zCand <= maxZ) z = zCand;
       }
 

@@ -1,7 +1,7 @@
 import type { PlaceWeb } from './web';
-import { smooth, sat } from '../../land/terrain/noise';
 import { direction, faceOf } from '../../../core/math/geometry/cube';
 import { two } from '../../../core/math/det';
+import { fireRiskOf } from '../../../core/physics/matter/fire-weather';
 import type { Spot } from '../../../universe/address/faces';
 
 export interface SphereCell { readonly face: number; readonly level: number; readonly i: number; readonly j: number }
@@ -56,6 +56,5 @@ export function sumsOver(webs: readonly { readonly web: PlaceWeb; readonly areaM
 }
 
 export function fireRisk({ place: { dry } }: PlaceWeb): number {
-  // source: PRIOR, neither bare desert nor wet wood burns, nor anything under 12 % of oxygen (Belcher & McElwain 2008: 15 %)
-  return !dry || dry.oxygenShare < 0.12 ? 0 : sat(smooth(0.08, 0.22, dry.wetness) * smooth(0.62, 0.34, dry.wetness) * smooth(4, 24, dry.warmestMonthC));
+  return dry ? fireRiskOf(dry.oxygenShare, dry.wetness, dry.warmestMonthC) : 0;
 }

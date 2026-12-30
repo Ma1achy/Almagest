@@ -4,16 +4,14 @@ import { valueOf } from '../../../../names/value';
 import { materialFrame } from '../../../../../../src/kinds/land/planet/land/page/material';
 import { materialRow, NONE } from '../../../../../../src/core/physics/matter/types';
 import { substance } from '../../../../../../src/core/physics/matter/substances';
-import { surfaceCode } from '../../../../../../src/engine/render/matter/surface/shader';
+import { surfaceSamplingCode } from '../../../../../../src/engine/render/matter/surface/shader';
 import { visibleBands, type SurfacePoint } from '../../../../../../src/engine/render/matter/surface/answers';
 import type { SurfacePass } from '../../../../../../src/engine/render/matter/surface/picture.gpu';
 import { packTriangles } from '../../../../../../src/engine/render/matter/surface/triangles';
 import { MatterTable } from '../../../../../../src/engine/render/matter/table';
 import type { Vec3 } from '../../../../../../src/core/physics/frames/coordinates';
 
-const full = surfaceCode(materialFrame());
-const code = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn apartM')) +
-  full.slice(full.indexOf('fn groundReturn'), full.indexOf('@fragment fn surfacePixel')) + `
+const code = surfaceSamplingCode(materialFrame()) + `
 @group(0) @binding(10) var<storage, read_write> readings: array<f32>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   var p: SurfaceVertex;

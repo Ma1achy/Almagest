@@ -183,12 +183,10 @@ fn tiny_strand(o: u32, g: vec3f, uv: vec2f, n: vec3f, out: vec3f) -> Matter {
   let x = normalize(vec3f(e.x + select(f, -f, e.x >= 0.0), e.y + select(f, -f, e.y >= 0.0), e.z));
   let c = clamp(old_v(o + 2u) * g, vec3f(0.002), vec3f(0.98));
   let b = old_f(o + 9u);
-  let q = 5.969 - 0.215 * b + 2.532 * b * b - 10.73 * b * b * b + 5.574 * b * b * b * b + 0.245 * b * b * b * b * b;
-  let soak = log(c) / q;
   let across = cross(x, out);
   let m = old_matter(OldMat(4u, 0u, 0u, c, vec3f(0.0), 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, vec3f(0.0)), Dressed(c * 0.6, vec3f(0.0), n, 0.6), vec3f(0.0));
   tissue.strand = x;
-  tissue.takes = soak * soak;
+  tissue.takes = fibreAbsorption(c, b);
   tissue.spread = vec4f(old_f(o + 8u), b, 0.0, 0.0);
   tissue.film = vec4f(0.035, 0.0, clamp(dot(n, across) / max(length(across), 1e-4), -0.98, 0.98), 1.0);
   tissue.colours = mat3x3f(old_bands(vec3f(1.0, 0.0, 0.0)), old_bands(vec3f(0.0, 1.0, 0.0)), old_bands(vec3f(0.0, 0.0, 1.0)));

@@ -1,3 +1,4 @@
+// #import ./thin.wgsl
 struct CrowdView {
   origin: vec3f, pixelX: f32,
   residual: vec3f, pixelY: f32,
@@ -21,6 +22,8 @@ struct CrowdInstance {
   parentOffset: vec3f, bornS: f32,
   archetypeIndex: u32, cellIndex: u32, emitterId: u32, instFlags: u32,
   reflectance: vec3f, emittedScale: f32,
+  centre: vec3f, lot: f32,
+  whole: vec3f, wholeRadiusM: f32,
 }
 
 struct CrowdParams {
@@ -39,11 +42,15 @@ struct CrowdParams {
   hizLevels: u32,
   pickOffset: u32,
   countsOffset: u32,
-  pad0: u32,
+  levelRows: u32,
   nearM: f32,
   targetErrorPx: f32,
   minSizePx: f32,
   logDepthSpan: f32,
+  levelNearM: f32,
+  levelErrorPx: f32,
+  spare0: f32,
+  spare1: f32,
 }
 
 @group(0) @binding(0) var<uniform> crowd_cfg: CrowdParams;
@@ -140,7 +147,7 @@ fn cr_lod_bucket_base(bucketIdx: u32) -> u32 {
   return crowd_cfg.archetypeCount * 8u + bucketIdx * 8u;
 }
 
-fn cr_pick_bucket(archetypeIndex: u32, effDepthM: f32, focalPx: f32) -> vec2u {
+fn cr_pick_bucket(archetypeIndex: u32, scaleM: f32, effDepthM: f32, focalPx: f32) -> vec2u {
   let archOff = archetypeIndex * 8u;
   let firstBucket = crowd_lods[archOff];
   let lodCount = crowd_lods[archOff + 1u];
@@ -151,8 +158,8 @@ fn cr_pick_bucket(archetypeIndex: u32, effDepthM: f32, focalPx: f32) -> vec2u {
     loop {
       let bOff = cr_lod_bucket_base(firstBucket + lvl);
       let errM = bitcast<f32>(crowd_lods[bOff + 4u]);
-      let errPx = (errM / effDepthM) * focalPx;
-      if (errPx <= crowd_cfg.targetErrorPx) {
+      let errPx = (errM * scaleM / effDepthM) * focalPx;
+      if (errPx <= crowd_cfg.levelErrorPx) {
         desired = lvl;
         break;
       }
@@ -265,7 +272,7 @@ fn cullInstances(@builtin(global_invocation_id) gid: vec3u) {
     grow = smoothstep(0.0, 1.0, (viewRow.nowS - born) / dur);
   }
   let grownLo = inst.posLo + (1.0 - grow) * inst.parentOffset;
-  let cam = cr_camera_pos(cell.frameIndex, inst.posHi, grownLo);
+  let cam = cr_camera_pos(cell.frameIndex, inst.posHi, grownLo + inst.centre);
 
   if ((crowd_cfg.flags & 2u) != 0u && cr_outside_frustum(cam.x, cam.y, cam.z, inst.radiusM, cam.w)) {
     atomicAdd(&crowd_counters[2u], 1u);
@@ -274,7 +281,9 @@ fn cullInstances(@builtin(global_invocation_id) gid: vec3u) {
   let effDepth = max(crowd_cfg.nearM, cam.z - inst.radiusM);
   let diamPx = 2.0 * (inst.radiusM / effDepth) * cam.w;
   let keepPt = (inst.instFlags & 2u) != 0u || (cell.cellFlags & 4u) != 0u;
-  if ((crowd_cfg.flags & 4u) != 0u && !keepPt && diamPx < crowd_cfg.minSizePx) {
+  let thin = (inst.instFlags & 8u) != 0u;
+  if ((crowd_cfg.flags & 4u) != 0u && diamPx < crowd_cfg.minSizePx &&
+      select(!keepPt, thinned(diamPx, crowd_cfg.minSizePx, inst.lot) <= 0.0, thin)) {
     atomicAdd(&crowd_counters[3u], 1u);
     return;
   }
@@ -283,7 +292,8 @@ fn cullInstances(@builtin(global_invocation_id) gid: vec3u) {
     return;
   }
 
-  let picked = cr_pick_bucket(inst.archetypeIndex, effDepth, cam.w);
+  let whole = cr_camera_pos(crowd_cfg.levelRows + cell.frameIndex, inst.posHi, grownLo + inst.whole);
+  let picked = cr_pick_bucket(inst.archetypeIndex, select(1.0, inst.scaleM, (inst.instFlags & 16u) != 0u), max(crowd_cfg.levelNearM, length(whole.xyz) - inst.wholeRadiusM), whole.w);
   let bucketIdx = picked.x;
   if (bucketIdx == 0xffffffffu) {
     atomicAdd(&crowd_counters[6u], 1u);

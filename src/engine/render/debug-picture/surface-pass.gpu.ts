@@ -4,11 +4,11 @@ import type { FrameLight } from './light';
 import type { FlatView } from './view';
 
 export function surfacePass(light: FrameLight, vertices: GPUBuffer, wake: () => void,
-  covered: (ranges: readonly SurfaceRange[]) => void, view: FlatView): SurfacePass {
+  covered: (ranges: readonly SurfaceRange[]) => void, view: FlatView, hits = false): SurfacePass {
   const { bands, gain } = light;
   let exposure = light.exposure;
   return {
-    bands, view, vertices, wake, covered,
+    bands, view, vertices, wake, covered, hits,
     get exposure() { return exposure; },
     meter(irradianceNmgy) {
       // source: Lambert's cosine law, a normal white card has radiance E / pi.

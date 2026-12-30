@@ -5,7 +5,7 @@ import { packHalf2, toHalf } from '../../../core/memory/f16';
 import { packMaterial, row16, two16 } from './row';
 
 export const LAYER_WORDS = 4 * (layers.length + 2);
-export function layerWords(row: SurfaceRecipe) {
+export function layerWords(row: SurfaceRecipe, local = (id: number) => id) {
   const words = new Uint32Array(LAYER_WORDS);
   if (row.layers) for (const [i, name] of layers.entries()) {
     const layer = row.layers[name];
@@ -21,7 +21,7 @@ export function layerWords(row: SurfaceRecipe) {
     packHalf2(structure.cleavage ?? 0, structure.grainM ?? 0),
     packHalf2(structure.poreM ?? 0, structure.voidShare ?? 0),
     packHalf2(structure.shellM ?? 0, structure.bandM ?? 0),
-    two16(row16(structure.rind ?? NONE), toHalf(structure.filmGrainM ?? 0)),
+    two16(row16(local(structure.rind ?? NONE)), toHalf(structure.filmGrainM ?? 0)),
   ], 4 * layers.length);
   return words;
 }

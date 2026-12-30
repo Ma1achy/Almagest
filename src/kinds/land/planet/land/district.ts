@@ -10,7 +10,7 @@ import type { Waters } from '../../../../makers/land/waters/gives';
 import { coverOf } from '../../../../makers/land/planet-sites/land/ground/cover';
 import type { World } from '../../../../makers/land/planet-sites/land/ground/relief';
 import type { IncisedSheet } from '../../../../makers/land/planet-sites/living/ground/relief';
-import { DISTRICT_M, deposits, type District } from '../../../../makers/land/terrain/landforms/erosion/deposits';
+import { DISTRICT_M, deposits, resolvesDistrict, type District } from '../../../../makers/land/terrain/landforms/erosion/deposits';
 import type { ReliefSite } from '../../../../makers/land/terrain/landforms/erosion/profiles';
 import type { World as Weather } from '../../../../makers/land/terrain/history/world';
 import type { Answer } from '../../../../universe/address/faces';
@@ -35,7 +35,9 @@ export function districts(terrain: World, weather: Weather, minerals: Minerals, 
   function observe({ tile, dir, reachM }: Cell): Answer<District> {
     if (!climate.ok) return climate;
     if (!waters.ok) return waters;
-    const { page, heightM, rise, level } = elevation(terrain, dir, reachM);
+    const { page, rise, level } = elevation(terrain, dir, reachM);
+    const h = page.reliefM ?? page.h;
+    const heightM = h[4]!;
     const spot = { direction: dir, heightM, cellM: reachM };
     const rock = minerals.at(spot);
     if (!rock.ok) return rock;
@@ -48,7 +50,6 @@ export function districts(terrain: World, weather: Weather, minerals: Minerals, 
       rain: annualRainMYr, T: seaLevelKelvin, yT: (warmestMonthKelvin - coldestMonthKelvin) / 2,
       age: Math.min(weather.age, rock.value.formation.crustAgeGyr * 1e9) };
     const east = across(dir), north = cross(dir, east);
-    const h = page.h;
     const hollow = (meanFour(h[1]!, h[3]!, h[5]!, h[7]!) - heightM) / texelM(radiusM, level);
     const cover = coverOf(local, rock.value, heightM, len(rise), {
       gx: dot(rise, east), gy: dot(rise, north), hollow, rise: -hollow,
@@ -64,7 +65,7 @@ export function districts(terrain: World, weather: Weather, minerals: Minerals, 
   }
   function relief(d: Vector3, widthM: number, cellM: number): Answer<ReliefSite[]> {
     const result: ReliefSite[] = [];
-    if (cellM >= DISTRICT_M / 2) return succeeded(result);
+    if (!resolvesDistrict(cellM)) return succeeded(result);
     for (const cell of groundFootprint(radiusM, d, widthM + DISTRICT_M, DISTRICT_M)) {
       const key = groundPart(cell.tile);
       let site = sites.get(key);

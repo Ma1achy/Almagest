@@ -1,11 +1,8 @@
 import { keepPlaces } from '../../../../../src/makers/cosmos/galaxy/physics/gas/flow/place-disc';
 import { expect, it } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { buildGalaxyScene } from '../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
-import { deformSplatRange, placeBaseCatalogue, TidalMap } from '../../../../../src/makers/cosmos/galaxy/scene/deformation';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../../src/makers/cosmos/galaxy/types';
-import { buildGalaxyStructureContext } from '../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
-import { CameraStarfieldRefiner, joinStars, placedStars, regionStars } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
+import { CameraStarfieldRefiner, joinStars, regionStars } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 
 it.each(['spiral', 'barred', 'elliptical'] as const)(
   'matches serial %s stars word for word at the worker handoff', preset => {
@@ -57,20 +54,4 @@ it('moves the resolved outer layer continuously as thickness and warp change', (
   const full = shift(1);
   expect(full).toBeGreaterThan(0);
   expect(shift(.25) / full).toBeCloseTo(.25, 2);
-});
-
-it('preserves every packed point-star word when sharing the rigid shape transform', () => {
-  const p = PRESETS.antennae_merger;
-  const scene = buildGalaxyScene(p);
-  expect(scene.galaxies).toHaveLength(2);
-  for (const {spec, map} of scene.galaxies) {
-    expect(map).toBeInstanceOf(TidalMap);
-    const ctx = buildGalaxyStructureContext(spec.params, false);
-    const {buf, count} = placedStars(ctx, null, p.nStellar);
-    expect(count).toBeGreaterThan(1);
-    const serial = new Float32Array(buf.buffer.slice(0));
-    deformSplatRange(serial, new Uint32Array(serial.buffer), 0, count, map!);
-    placeBaseCatalogue(buf, count, map!);
-    expect(Buffer.from(buf.buffer).equals(Buffer.from(serial.buffer))).toBe(true);
-  }
 });

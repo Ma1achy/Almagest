@@ -3,6 +3,11 @@ import { withRows } from '../../../../../../src/core/memory/table';
 import { valueOf } from '../../../../names/value';
 import { able } from '../../../../helpers/native';
 import { GalaxyColour, GalaxyHead } from '../../../../../../src/engine/render/volume/galaxies/layout';
+import { TreeOnChip } from '../../../../../../src/engine/render/volume/tree/chip';
+import type { Shell } from '../../../../../../src/makers/cosmos/galaxy/physics/remnant/shells';
+import type { DrawnNebula } from '../../../../../../src/engine/render/volume/nebulae/contract';
+import { farthest } from '../../../../../../src/engine/render/volume/nebulae/reach';
+import { nebulaRows } from '../../../../../../src/engine/render/volume/nebulae/rows';
 import { GalaxyCells } from '../../../../../../src/engine/render/volume/galaxies/cells';
 import { marchedParts } from '../../../../../../src/engine/render/volume/galaxies/matter';
 import { TreeChip } from '../../../../../../src/engine/render/volume/tree/chip';
@@ -89,7 +94,9 @@ describe('a galaxy marched through the tree', () => {
       const up = (i + 0.5) / turns, { mean } = draw(open, { eye: [0, -500 * Math.sqrt(1 - up * up), 500 * up], at: [0, 0, 0], fov }, side, side);
       for (let c = 0; c < 3; c++) seen[c]! += mean[c]! * (side * pixel * 500) ** 2 / turns;
     }
-    console.log('escape', told, seen);
+    const guess = [0, 1, 2].map(c => open.colour[GalaxyColour.float('escape') + c]!);
+    console.log('escape', told, seen, 'guessed', guess);
+    for (let c = 0; c < 3; c++) expect(Math.abs(guess[c]! / seen[c]! - 1)).toBeLessThan(0.3);
     for (let c = 0; c < 3; c++) expect(Math.abs(told[c]! / seen[c]! - 1)).toBeLessThan(0.03);
   }, 240000);
 
@@ -149,6 +156,20 @@ describe('a galaxy marched through the tree', () => {
     const middle = (list: number[]) => list.sort((p, q) => p - q)[list.length >> 1]!;
     expect(crossed.length).toBeGreaterThan(50);
     expect(middle(crossed)).toBeLessThan(1.35 * middle(within));
+  }, 120000);
+
+  it.runIf(able)('meets each nebula once on its way through the tree, and gives its whole light', async () => {
+    const open = await seedOne(), radius = 0.02, at: [number, number, number] = [0.31, 0.12, 0.004], far = 9;
+    const nebula: DrawnNebula = { address: 'one', at, radius, radiusPc: 90, phase: [0, 0, 0], dustToGas: 0, groupsW: [[0, 0, 0], [1, 2, 3], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]],
+      sheet: { shell: { id: 'one', kind: 0, slope: 0.05, field: [0, 0, 1], along: 1 } as Shell } };
+    const list = [nebula, { ...nebula, address: 'two', at: [-0.4, 0.3, 0.01] as [number, number, number] }];
+    const cells = new GalaxyCells(open.matter.peaks), clear = { ...open, colour: new Float32Array(open.colour.length), cells, chip: new TreeOnChip(open.tree.tree, 0, cells, 'nebulae') };
+    cells.hold({ key: 'two', count: 2, rows: Float64Array.from(list.flatMap(one => [...one.at, farthest(one)])) });
+    const lit = { ...clear, nebulae: [nebulaRows({ key: 'two', list }, clear.colour, 1, { first: () => undefined, sheet: () => undefined })] };
+    const fov = 14, side = 240, pixel = 2 * Math.tan(fov * Math.PI / 360) / side, { mean } = draw(lit, { eye: [0.05, 0.2, far], at: [0.05, 0.21, 0], fov }, side, side);
+    const { mean: none } = draw({ ...lit, nebulae: undefined }, { eye: [0.05, 0.2, far], at: [0.05, 0.21, 0], fov }, side, side);
+    expect(Math.max(...none)).toBe(0);
+    mean.forEach((x, c) => expect(Math.abs(x * (side * pixel * far) ** 2 / (2 * (c + 1)) - 1)).toBeLessThan(0.05));
   }, 120000);
 
   it.runIf(able)('breaks when one line of its shader is broken', async () => {

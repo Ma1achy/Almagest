@@ -1,0 +1,642 @@
+import { attempt, failed, succeeded, type Result } from '../../../../core/result';
+import { heard } from '../../../../core/workers/spawn';
+import type { Answer, Take } from '../../../../universe/address/faces';
+import { cameraFocalPx, cameraViewKey } from '../../../../engine/render/camera/flight/state';
+import { NEAR_M } from '../../../../engine/render/debug-picture/view';
+import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
+import type { Lease } from '../../../../engine/render/gpu/lease.gpu';
+import { compiled, computePipeline, renderPipeline } from '../../../../engine/render/gpu/pipelines.gpu';
+import { channelsOf, type Channels } from '../../../../engine/render/picture/bands';
+import type { LightScene, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
+import { sight } from '../../../../engine/render/picture/projection';
+import type { BodySpace } from '../../../../engine/render/volume/scene/bodies';
+import { PIECES_A_PASS, ThreadRows } from '../corona/threads/rows';
+import { StarTableCache } from './cache';
+import {
+  addStarLampsAndFallback,
+  daylightWhiteBalance,
+  mergeStarSurfaceHits,
+  packStars,
+  starComposeUniformWords,
+  type PackedStars,
+  type StarInput,
+} from './pack';
+import { starRecordFromAge, type StarPictureRecord, type StarSpace } from './records';
+import { starComposeCode, starKeepCode, starNetBuildCode, starOverCode, starPresentCode, starThreadCode } from './shader-code';
+
+const NET_MAP_SIDE = 1024;
+const NET_SLICE_ROWS = 128;
+
+interface StarPipelines {
+  readonly composeLayout: GPUBindGroupLayout;
+  readonly compose: GPUComputePipeline;
+  readonly threads: GPURenderPipeline;
+  readonly keep: GPUComputePipeline;
+  readonly overLayout: GPUBindGroupLayout;
+  readonly over: GPUComputePipeline;
+  readonly netLayout: GPUBindGroupLayout;
+  readonly netBuild: GPUComputePipeline;
+  readonly presentLayout: GPUBindGroupLayout;
+  readonly present: GPURenderPipeline;
+}
+
+type PipelineFault = { readonly kind: 'pipeline'; readonly label: string; readonly message: string; readonly cause?: unknown };
+
+async function buildPipelines(device: GPUDevice): Promise<Result<StarPipelines, PipelineFault>> {
+  const modules = attempt(() => {
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    const composeMod = device.createShaderModule({ label: 'Star picture compose', code: starComposeCode() });
+    const threadMod = device.createShaderModule({ label: 'Star corona threads', code: starThreadCode() });
+    const keepMod = device.createShaderModule({ label: 'Star thread keep', code: starKeepCode() });
+    const overMod = device.createShaderModule({ label: 'Star thread over', code: starOverCode() });
+    const netMod = device.createShaderModule({ label: 'Pulsar web map', code: starNetBuildCode() });
+    const presentMod = device.createShaderModule({ label: 'Star picture present', code: starPresentCode() });
+    const composeLayout = device.createBindGroupLayout({
+      label: 'Star picture compose',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 3, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'uint', viewDimension: '2d' } },
+        { binding: 4, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '3d' } },
+        { binding: 5, visibility: GPUShaderStage.COMPUTE, sampler: { type: 'filtering' } },
+        { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      ],
+    });
+    const overLayout = device.createBindGroupLayout({
+      label: 'Star thread over',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float', viewDimension: '2d' } },
+        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 3, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba32uint', viewDimension: '2d' } },
+      ],
+    });
+    const netLayout = device.createBindGroupLayout({
+      label: 'Pulsar web map',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      ],
+    });
+    const presentLayout = device.createBindGroupLayout({
+      label: 'Star picture present',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+      ],
+    });
+    return { format, composeMod, threadMod, keepMod, overMod, netMod, presentMod, composeLayout, overLayout, netLayout, presentLayout };
+  }, cause => ({ kind: 'pipeline', label: 'Stars', message: 'Could not open star picture shaders. ' + String(cause), cause } as const));
+  if (!modules.ok) return modules;
+
+  const { format, composeMod, threadMod, keepMod, overMod, netMod, presentMod, composeLayout, overLayout, netLayout, presentLayout } = modules.value;
+  const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
+  const alpha: GPUBlendState = {
+    color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+    alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+  };
+  const pipes = await compiled([
+    computePipeline(device, 'Star picture compose', {
+      label: 'Star picture compose',
+      layout: device.createPipelineLayout({ label: 'Star picture compose', bindGroupLayouts: [composeLayout] }),
+      compute: { module: composeMod, entryPoint: 'composeStars' },
+    }),
+    renderPipeline(device, 'Star corona threads', {
+      label: 'Star corona threads',
+      layout: 'auto',
+      primitive: { topology: 'triangle-strip' },
+      vertex: { module: threadMod, entryPoint: 'thread_corner' },
+      fragment: { module: threadMod, entryPoint: 'thread_pixel', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] },
+    }),
+    computePipeline(device, 'Star thread keep', {
+      label: 'Star thread keep',
+      layout: 'auto',
+      compute: { module: keepMod, entryPoint: 'keep' },
+    }),
+    computePipeline(device, 'Star thread over', {
+      label: 'Star thread over',
+      layout: device.createPipelineLayout({ label: 'Star thread over', bindGroupLayouts: [overLayout] }),
+      compute: { module: overMod, entryPoint: 'overStep' },
+    }),
+    computePipeline(device, 'Pulsar web map', {
+      label: 'Pulsar web map',
+      layout: device.createPipelineLayout({ label: 'Pulsar web map', bindGroupLayouts: [netLayout] }),
+      compute: { module: netMod, entryPoint: 'maps' },
+    }),
+    renderPipeline(device, 'Star picture present', {
+      label: 'Star picture present',
+      layout: device.createPipelineLayout({ label: 'Star picture present', bindGroupLayouts: [presentLayout] }),
+      vertex: { module: presentMod, entryPoint: 'starCorner' },
+      fragment: { module: presentMod, entryPoint: 'starPresent', targets: [{ format, blend: alpha }] },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' },
+    }),
+  ]);
+  if (!pipes.ok) return failed(pipes.error);
+  const [compose, threads, keep, over, netBuild, present] = pipes.value;
+  return succeeded({ composeLayout, compose, threads, keep, overLayout, over, netLayout, netBuild, presentLayout, present });
+}
+
+export async function openStars({ device }: Lease, take: Take): Promise<Host<FlatFrame>> {
+  return new StarPictureHost(device, take);
+}
+
+class StarPictureHost implements Host<FlatFrame> {
+  readonly name = 'body';
+  readonly needs = ['scene', 'points', 'views', 'pass', 'reading'] as const;
+  readonly reusable = true;
+  readonly chipMs = null;
+  drawnRows = 0;
+
+  private readonly cache = new StarTableCache();
+  private readonly ageRecords = new Map<string, StarPictureRecord | null>();
+  private readonly ageAsking = new Set<string>();
+  private uniformBuf?: GPUBuffer;
+  private headersBuf?: GPUBuffer;
+  private tablesBuf?: GPUBuffer;
+  private hitsBuf?: GPUBuffer;
+  private readbackBuf?: GPUBuffer;
+  private presentUniformBuf?: GPUBuffer;
+  private overStateBuf?: GPUBuffer;
+  private threadLightTex?: GPUTexture;
+  private threadKeptTex?: GPUTexture;
+  private netTex?: GPUTexture;
+  private netSampler?: GPUSampler;
+  private builtWebKey = '';
+  private mapping = false;
+  private destroyed = false;
+  private cachedHits?: { readonly key: string; readonly grid: SurfaceHitGrid; readonly addresses: readonly string[] };
+  private lastWidth = 0;
+  private lastHeight = 0;
+  private lastWb: readonly [number, number, number] = [1, 1, 1];
+  private wakeCallback?: () => void;
+  private ready?: Result<StarPipelines, PipelineFault>;
+  private building = false;
+
+  constructor(
+    private readonly device: GPUDevice,
+    private readonly take: Take,
+  ) {
+    this.cache.onReady(() => this.wakeCallback?.());
+  }
+
+  get waiting(): boolean {
+    return this.building || this.cache.waiting || this.ageAsking.size > 0;
+  }
+
+  get bytes(): number {
+    let total = 0;
+    for (const buf of [this.uniformBuf, this.headersBuf, this.tablesBuf, this.hitsBuf, this.readbackBuf, this.presentUniformBuf, this.overStateBuf]) {
+      total += buf?.size ?? 0;
+    }
+    if (this.threadLightTex) total += this.threadLightTex.width * this.threadLightTex.height * 8;
+    if (this.threadKeptTex) total += this.threadKeptTex.width * this.threadKeptTex.height * 16;
+    if (this.netTex) total += this.netTex.width * this.netTex.height * this.netTex.depthOrArrayLayers * 8;
+    return total;
+  }
+
+  private fault(frame: FlatFrame, says: string): boolean {
+    const faults = frame.reading?.faults;
+    if (faults && !faults.includes(says)) faults.push(says);
+    return false;
+  }
+
+  private ensureBuffer(current: GPUBuffer | undefined, size: number, usage: GPUBufferUsageFlags, label: string): GPUBuffer {
+    const aligned = Math.max(16, Math.ceil(size / 16) * 16);
+    if (current && current.size >= aligned) return current;
+    current?.destroy();
+    return this.device.createBuffer({ label, size: aligned, usage });
+  }
+
+  private ensureTextures(width: number, height: number): void {
+    const { device } = this;
+    if (!this.threadKeptTex || this.threadKeptTex.width !== width || this.threadKeptTex.height !== height) {
+      this.threadLightTex?.destroy();
+      this.threadKeptTex?.destroy();
+      this.threadLightTex = device.createTexture({
+        label: 'Star threads light',
+        size: [width, height],
+        format: 'rgba16float',
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      });
+      this.threadKeptTex = device.createTexture({
+        label: 'Star threads kept',
+        size: [width, height],
+        format: 'rgba32uint',
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+      });
+    }
+    if (!this.netTex) {
+      this.netTex = device.createTexture({
+        label: 'Pulsar web empty',
+        size: [2, 2, 2],
+        dimension: '3d',
+        format: 'rgba16float',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+    }
+    this.netSampler ??= device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge' });
+  }
+
+  private resolveAgeStar(address: string, galaxyAddress: string, positionM: readonly [number, number, number], moment: bigint): void {
+    const key = `${address}@${moment}`;
+    if (this.ageRecords.has(key) || this.ageAsking.has(key)) return;
+    this.ageAsking.add(key);
+    heard((async () => {
+      const ages = await this.take('ages');
+      if (!ages.ok) { this.ageRecords.set(key, null); return; }
+      const state = await ages.value.of({ address, moment });
+      if (!state.ok) { this.ageRecords.set(key, null); return; }
+      const rec = starRecordFromAge(state.value, address, galaxyAddress, [positionM[0], positionM[1], positionM[2]], moment);
+      this.ageRecords.set(key, rec ?? null);
+    })().finally(() => {
+      this.ageAsking.delete(key);
+      if (!this.destroyed) this.wakeCallback?.();
+    }), 'Could not read star age record for ' + address);
+  }
+
+  private collectInputs(frame: FlatFrame, emitterOf: (address: string) => number): StarInput[] {
+    const view = frame.points?.view;
+    if (!view) return [];
+    const moment = frame.reading?.eye.time ?? 0n;
+    const out: StarInput[] = [];
+    const seen = new Set<string>();
+    const spaces: (StarSpace & BodySpace)[] = frame.scene.spaces;
+    for (let i = 0; i < spaces.length; i++) {
+      const space = spaces[i]!;
+      const axis = sight(view, i);
+      if (space.stars) {
+        for (const record of space.stars) {
+          seen.add(record.address);
+          out.push({ record, sight: axis, emitterId: emitterOf(record.address) });
+        }
+      }
+      if (space.emitters) {
+        for (const em of space.emitters) {
+          if (seen.has(em.address)) continue;
+          const key = `${em.address}@${moment}`;
+          const resolved = this.ageRecords.get(key);
+          if (resolved) {
+            seen.add(em.address);
+            out.push({ record: resolved, sight: axis, emitterId: emitterOf(em.address) });
+          } else if (resolved === undefined) {
+            this.resolveAgeStar(em.address, em.galaxyAddress, em.positionM, moment);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  private encodeNetBuild(encoder: GPUCommandEncoder, pipes: StarPipelines, packed: PackedStars): void {
+    if (!packed.webSeeds || !packed.webKey || packed.webKey === this.builtWebKey) return;
+    const { device } = this;
+    const { count, split, a, b, full, amp, seeds } = packed.webSeeds;
+    const side = NET_MAP_SIDE + 2;
+    const stride = Math.ceil(side / 32) * 32;
+    this.netTex?.destroy();
+    this.netTex = device.createTexture({
+      label: 'Pulsar web map',
+      size: [side, side, 2],
+      dimension: '3d',
+      format: 'rgba16float',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    const seedBuf = device.createBuffer({ label: 'Pulsar web seeds', size: seeds.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    const cellsBuf = device.createBuffer({ label: 'Pulsar web cells', size: 16 * stride * NET_SLICE_ROWS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    device.queue.writeBuffer(seedBuf, 0, seeds);
+    const jobBufs: GPUBuffer[] = [];
+    for (let y = 0; y < side; y += NET_SLICE_ROWS) {
+      const rows = Math.min(NET_SLICE_ROWS, side - y);
+      const jobBuf = device.createBuffer({ label: 'Pulsar web job', size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      jobBufs.push(jobBuf);
+      const words = new Uint32Array(12);
+      words.set([NET_MAP_SIDE, count, count * split, y]);
+      new Float32Array(words.buffer).set([a, b, full, amp], 4);
+      words[8] = rows;
+      words[9] = stride;
+      device.queue.writeBuffer(jobBuf, 0, words);
+      const group = device.createBindGroup({
+        layout: pipes.netLayout,
+        entries: [
+          { binding: 0, resource: { buffer: jobBuf } },
+          { binding: 1, resource: { buffer: seedBuf } },
+          { binding: 2, resource: { buffer: cellsBuf } },
+        ],
+      });
+      const pass = encoder.beginComputePass({ label: 'Build pulsar web map' });
+      pass.setPipeline(pipes.netBuild);
+      pass.setBindGroup(0, group);
+      pass.dispatchWorkgroups(Math.ceil(side / 8), Math.ceil(rows / 8));
+      pass.end();
+      encoder.copyBufferToTexture(
+        { buffer: cellsBuf, bytesPerRow: 8 * stride, rowsPerImage: rows },
+        { texture: this.netTex, origin: [0, y, 0] },
+        [side, rows, 2],
+      );
+    }
+    this.builtWebKey = packed.webKey;
+    heard(device.queue.onSubmittedWorkDone().finally(() => {
+      seedBuf.destroy();
+      cellsBuf.destroy();
+      for (const buf of jobBufs) buf.destroy();
+    }), 'Cleanup pulsar web staging buffers');
+  }
+
+  private renderThreadSets(
+    encoder: GPUCommandEncoder,
+    pipes: StarPipelines,
+    lightView: GPUTextureView,
+    viewRows: Float32Array<ArrayBuffer>,
+    sets: readonly { readonly points: Float32Array<ArrayBuffer>; readonly perCurve: number }[],
+    clearAlpha: number,
+    tempBuffers: GPUBuffer[],
+  ): void {
+    const { device } = this;
+    let first = true;
+    const list = sets.length ? sets : [null];
+    for (const set of list) {
+      const points = set ? set.points : null;
+      const perCurve = set ? set.perCurve : 2;
+      const pieces = points ? (points.length / 8 / perCurve) * (perCurve - 1) : 0;
+      const stepCount = Math.max(1, pieces);
+      for (let at = 0; at < stepCount; at += PIECES_A_PASS) {
+        const rp = encoder.beginRenderPass({
+          label: 'Star threads',
+          colorAttachments: [{
+            view: lightView,
+            loadOp: first ? 'clear' : 'load',
+            storeOp: 'store',
+            clearValue: [0, 0, 0, clearAlpha],
+          }],
+        });
+        first = false;
+        if (points && pieces > 0) {
+          const rows = viewRows.slice();
+          rows[ThreadRows.float('up', 'points')] = perCurve;
+          const uBuf = device.createBuffer({ label: 'Thread view', size: rows.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+          const pBuf = device.createBuffer({ label: 'Thread points', size: points.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          device.queue.writeBuffer(uBuf, 0, rows);
+          device.queue.writeBuffer(pBuf, 0, points);
+          tempBuffers.push(uBuf, pBuf);
+          rp.setPipeline(pipes.threads);
+          rp.setBindGroup(0, device.createBindGroup({
+            layout: pipes.threads.getBindGroupLayout(0),
+            entries: [
+              { binding: 0, resource: { buffer: uBuf } },
+              { binding: 1, resource: { buffer: pBuf } },
+            ],
+          }));
+          rp.draw(4, Math.min(pieces - at, PIECES_A_PASS), 0, at);
+        }
+        rp.end();
+      }
+    }
+  }
+
+  private encodeThreads(encoder: GPUCommandEncoder, pipes: StarPipelines, packed: PackedStars): void {
+    const { device } = this;
+    const passData = packed.threadPass;
+    const lightView = this.threadLightTex!.createView();
+    const keptView = this.threadKeptTex!.createView();
+    const tempBuffers: GPUBuffer[] = [];
+
+    if (passData?.layers && passData.layers.length > 0 && passData.overEye) {
+      const stateBytes = packed.width * packed.height * 16;
+      this.overStateBuf = this.ensureBuffer(this.overStateBuf, stateBytes, GPUBufferUsage.STORAGE, 'Star over state');
+      const eye = passData.overEye;
+      const runOver = (mode: number, flags: number): void => {
+        const uWords = new Uint32Array(20);
+        const uFloats = new Float32Array(uWords.buffer);
+        uWords[0] = packed.width;
+        uWords[1] = packed.height;
+        uWords[2] = mode;
+        uWords[3] = flags;
+        uFloats.set([eye.eye[0], eye.eye[1], eye.eye[2], eye.focal], 4);
+        uFloats.set([eye.right[0], eye.right[1], eye.right[2], 0], 8);
+        uFloats.set([eye.up[0], eye.up[1], eye.up[2], 0], 12);
+        uFloats.set([eye.ahead[0], eye.ahead[1], eye.ahead[2], 0], 16);
+        const uBuf = device.createBuffer({ label: 'Over params', size: uWords.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        device.queue.writeBuffer(uBuf, 0, uWords);
+        tempBuffers.push(uBuf);
+        const op = encoder.beginComputePass({ label: 'Star over step' });
+        op.setPipeline(pipes.over);
+        op.setBindGroup(0, device.createBindGroup({
+          layout: pipes.overLayout,
+          entries: [
+            { binding: 0, resource: { buffer: uBuf } },
+            { binding: 1, resource: lightView },
+            { binding: 2, resource: { buffer: this.overStateBuf! } },
+            { binding: 3, resource: keptView },
+          ],
+        }));
+        op.dispatchWorkgroups(Math.ceil(packed.width / 8), Math.ceil(packed.height / 8));
+        op.end();
+      };
+      runOver(0, 0);
+      for (let i = 0; i < passData.layers.length; i++) {
+        const layer = passData.layers[i]!;
+        this.renderThreadSets(encoder, pipes, lightView, passData.viewRows, layer.sets, 0, tempBuffers);
+        const isLast = i === passData.layers.length - 1;
+        runOver(1, (layer.limbMod ? 1 : 0) | (isLast ? 2 : 0));
+      }
+    } else {
+      const dummyView = passData?.viewRows ?? new Float32Array(4 * ThreadRows.rows);
+      this.renderThreadSets(encoder, pipes, lightView, dummyView, passData?.sets ?? [], passData ? passData.scalePow2 : 0, tempBuffers);
+      const kp = encoder.beginComputePass({ label: 'Keep star threads' });
+      kp.setPipeline(pipes.keep);
+      kp.setBindGroup(0, device.createBindGroup({
+        layout: pipes.keep.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: lightView },
+          { binding: 1, resource: keptView },
+        ],
+      }));
+      kp.dispatchWorkgroups(Math.ceil(packed.width / 8), Math.ceil(packed.height / 8));
+      kp.end();
+    }
+    if (tempBuffers.length) {
+      heard(device.queue.onSubmittedWorkDone().finally(() => {
+        for (const buf of tempBuffers) buf.destroy();
+      }), 'Cleanup star thread staging buffers');
+    }
+  }
+
+  // source: OURS, the passes are made when the first star shows a disc; made with the page they held its opening for minutes on slow devices
+  private build(): void {
+    if (this.building) return;
+    this.building = true;
+    heard(buildPipelines(this.device).then(made => {
+      this.building = false;
+      this.ready = made;
+      this.wakeCallback?.();
+    }), 'The passes of a near star could not be made');
+  }
+
+  private frameKey(frame: FlatFrame): string {
+    const rev = frame.points?.light.revision ?? 0;
+    return [frame.reading?.selectionId, cameraViewKey(frame.camera), rev].join('/');
+  }
+
+  prepare(frame: FlatFrame): boolean {
+    this.drawnRows = 0;
+    const { ready } = this;
+    if (ready && !ready.ok) return this.fault(frame, ready.error.message);
+    const { points, camera } = frame;
+    if (!points) return false;
+    if (frame.surface?.wake) this.wakeCallback = () => frame.surface!.wake();
+    const bands = points.light.bands;
+    const channels = channelsOf(bands);
+    if (!channels.ok) return this.fault(frame, 'Star picture channels invalid.');
+
+    const key = this.frameKey(frame);
+    const inputs = this.collectInputs(frame, () => 0);
+    if (!inputs.length) return false;
+    const numbered: StarInput[] = inputs.map((item, idx) => ({ ...item, emitterId: idx + 1 }));
+
+    const projection = { width: camera.width, height: camera.height, focalPx: cameraFocalPx(camera) };
+    const packed = packStars(numbered, projection, channels.value, this.cache, false);
+    if (!packed.ok) return this.fault(frame, packed.error.kind === 'outside-law' ? packed.error.says : 'Could not pack stars.');
+    if (!packed.value.starCount) return false;
+
+    if (!ready) { this.build(); return false; }
+    const pipes = ready.value;
+    const { device } = this;
+    const pixels = camera.width * camera.height;
+    const hitsBytes = pixels * 16 * 4;
+    const limit = Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize);
+    if (hitsBytes > limit) return this.fault(frame, 'Star picture exceeds device storage limit.');
+
+    const ran = attempt(() => {
+      this.ensureTextures(camera.width, camera.height);
+      const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
+      const uniform = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
+      this.uniformBuf = this.ensureBuffer(this.uniformBuf, 32, uniform, 'Star compose uniform');
+      this.headersBuf = this.ensureBuffer(this.headersBuf, packed.value.headers.byteLength, storage, 'Star headers');
+      this.tablesBuf = this.ensureBuffer(this.tablesBuf, packed.value.tables.byteLength, storage, 'Star tables');
+      this.hitsBuf = this.ensureBuffer(this.hitsBuf, hitsBytes, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC, 'Star surface hits');
+      this.presentUniformBuf = this.ensureBuffer(this.presentUniformBuf, 32, uniform, 'Star present uniform');
+
+      device.queue.writeBuffer(this.uniformBuf, 0, starComposeUniformWords(packed.value));
+      device.queue.writeBuffer(this.headersBuf, 0, packed.value.headers);
+      device.queue.writeBuffer(this.tablesBuf, 0, packed.value.tables);
+
+      const encoder = device.createCommandEncoder({ label: 'Star picture compute' });
+      this.encodeNetBuild(encoder, pipes, packed.value);
+      this.encodeThreads(encoder, pipes, packed.value);
+
+      const cp = encoder.beginComputePass({ label: 'Compose stars' });
+      cp.setPipeline(pipes.compose);
+      cp.setBindGroup(0, device.createBindGroup({
+        layout: pipes.composeLayout,
+        entries: [
+          { binding: 0, resource: { buffer: this.uniformBuf } },
+          { binding: 1, resource: { buffer: this.headersBuf } },
+          { binding: 2, resource: { buffer: this.tablesBuf } },
+          { binding: 3, resource: this.threadKeptTex!.createView() },
+          { binding: 4, resource: this.netTex!.createView() },
+          { binding: 5, resource: this.netSampler! },
+          { binding: 6, resource: { buffer: this.hitsBuf } },
+        ],
+      }));
+      cp.dispatchWorkgroups(Math.ceil(camera.width / 8), Math.ceil(camera.height / 8));
+      cp.end();
+
+      let doCopy = false;
+      if (!this.mapping && key !== this.cachedHits?.key) {
+        this.readbackBuf = this.ensureBuffer(this.readbackBuf, hitsBytes, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, 'Star hits readback');
+        encoder.copyBufferToBuffer(this.hitsBuf, 0, this.readbackBuf, 0, hitsBytes);
+        doCopy = true;
+      }
+
+      device.queue.submit([encoder.finish()]);
+      this.lastWidth = camera.width;
+      this.lastHeight = camera.height;
+      this.lastWb = daylightWhiteBalance(channels.value);
+
+      if (doCopy && this.readbackBuf) {
+        this.mapping = true;
+        const buf = this.readbackBuf;
+        const w = camera.width;
+        const h = camera.height;
+        const addresses = inputs.map(item => item.record.address);
+        heard(buf.mapAsync(GPUMapMode.READ).then(() => {
+          if (this.destroyed) return;
+          const copy = new Float32Array(buf.getMappedRange().slice(0));
+          buf.unmap();
+          this.cachedHits = { key, grid: { width: w, height: h, data: copy }, addresses };
+          this.wakeCallback?.();
+        }).finally(() => {
+          this.mapping = false;
+        }), 'Could not read back star hits for light picture');
+      }
+    }, cause => ({ kind: 'gpu', cause } as const));
+
+    if (!ran.ok) return this.fault(frame, 'Could not run star picture. ' + String(ran.error.cause));
+    this.drawnRows = packed.value.starCount;
+    return true;
+  }
+
+  giveLight(frame: FlatFrame, scene: LightScene, channels: Channels): Answer<void> {
+    const inputs = this.collectInputs(frame, address => scene.emitterId(address));
+    if (!inputs.length) return succeeded(undefined);
+    const key = this.frameKey(frame);
+    const matched = this.cachedHits && this.cachedHits.key === key
+      && this.cachedHits.grid.width === scene.view.width
+      && this.cachedHits.grid.height === scene.view.height;
+    if (matched) {
+      mergeStarSurfaceHits(scene, this.cachedHits!.grid, this.cachedHits!.addresses);
+    }
+    addStarLampsAndFallback(inputs, scene, channels, !!matched);
+    return succeeded(undefined);
+  }
+
+  draw(frame: FlatFrame): boolean {
+    if (!this.ready?.ok || !frame.pass || !this.hitsBuf || !this.presentUniformBuf || !this.drawnRows) return false;
+    const pipes = this.ready.value;
+    const pass = frame.pass;
+    const hitsBuf = this.hitsBuf;
+    const presentUniformBuf = this.presentUniformBuf;
+    const exposure = frame.surface?.exposure ?? frame.points?.light.exposure ?? 1;
+    const uWords = new Uint32Array(8);
+    const uFloats = new Float32Array(uWords.buffer);
+    uWords[0] = this.lastWidth;
+    uWords[1] = this.lastHeight;
+    uFloats[2] = exposure;
+    uFloats[3] = NEAR_M;
+    uFloats[4] = this.lastWb[0];
+    uFloats[5] = this.lastWb[1];
+    uFloats[6] = this.lastWb[2];
+    uFloats[7] = 0;
+    const drawn = attempt(() => {
+      this.device.queue.writeBuffer(presentUniformBuf, 0, uWords);
+      pass.setPipeline(pipes.present);
+      pass.setBindGroup(0, this.device.createBindGroup({
+        layout: pipes.presentLayout,
+        entries: [
+          { binding: 0, resource: { buffer: presentUniformBuf } },
+          { binding: 1, resource: { buffer: hitsBuf } },
+        ],
+      }));
+      pass.draw(3);
+    }, cause => ({ kind: 'draw', cause } as const));
+    if (!drawn.ok) return this.fault(frame, 'Could not present star picture. ' + String(drawn.error.cause));
+    return true;
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    this.uniformBuf?.destroy();
+    this.headersBuf?.destroy();
+    this.tablesBuf?.destroy();
+    this.hitsBuf?.destroy();
+    this.readbackBuf?.destroy();
+    this.presentUniformBuf?.destroy();
+    this.overStateBuf?.destroy();
+    this.threadLightTex?.destroy();
+    this.threadKeptTex?.destroy();
+    this.netTex?.destroy();
+    this.cachedHits = undefined;
+  }
+}

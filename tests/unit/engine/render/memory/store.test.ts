@@ -317,3 +317,16 @@ describe('unified chip memory ledger and GPU store', () => {
     store.destroy();
   });
 });
+
+it('joins a returned range to the unused end of each fixed mesh buffer, including after clear', () => {
+  const ledger = new MemoryLedger(tinyBudget());
+  for (let frame = 0; frame < 2; frame++) {
+    const mesh = { kind: 'mesh', key: 'mesh', frame, owner: 'things', pinned: true } as const;
+    expect(ledger.claim({ ...mesh, bytes: 512, secondaryBytes: 256 }).ok).toBe(true);
+    expect(ledger.drop('mesh', mesh.key, frame).ok).toBe(true);
+    expect(ledger.claim({ ...mesh, bytes: 1024, secondaryBytes: 512 })).toMatchObject({
+      ok: true, value: { offset: 0, secondaryOffset: 0 },
+    });
+    ledger.clear();
+  }
+});

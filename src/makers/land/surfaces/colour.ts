@@ -73,10 +73,18 @@ export class Colour {
     const dust = w === 'mars' ? 0.15 + (0.3 + 0.4 * ((id >>> 9) & 255) / 255) * smooth(0.6, 0.95, up + 0.2 * grain) : w === 'earth' ? 0.12 * smooth(0.7, 1, up) : 0.25;
     if (base) for (let i = 0; i < this.n; i++) alb[i] = mix(base[i]! * v * (1 + 0.1 * grain), alb[i]!, dust); else for (let i = 0; i < this.n; i++) alb[i]! *= 1.25 * v; k.rough = 0.05; if (w === 'earth') k.soil = false;
   }
-  ground(p: Vector3, u: Vector3, alt: number, tan: number, ch: Float64Array, fp: number, alb: Float64Array): Ground {
+  ground(p: Vector3, u: Vector3, alt: number, tan: number, ch: Float64Array, fp: number, alb: Float64Array, cover?: (material: Float64Array, area: number) => void): Ground {
     const w = this.w, m = this.mats, n = this.n, k = GROUND, s = w.seed + 800; k.soil = false; k.rough = 0.02; k.surge = 1.6; k.width = 0.06;
     const mot = groundMottle(p, fp, s);
-    const put = (x: Float64Array, q: number) => { for (let i = 0; i < n; i++) alb[i] = alb[i]! + (x[i]! - alb[i]!) * q; }, set = (x: Float64Array) => { for (let i = 0; i < n; i++) alb[i] = x[i]!; }, mul = (q: number) => { for (let i = 0; i < n; i++) alb[i]! *= q; };
+    const put = (x: Float64Array, q: number) => {
+      cover?.(x, q);
+      for (let i = 0; i < n; i++) alb[i] = alb[i]! + (x[i]! - alb[i]!) * q;
+    };
+    const set = (x: Float64Array) => {
+      cover?.(x, 1);
+      for (let i = 0; i < n; i++) alb[i] = x[i]!;
+    };
+    const mul = (q: number) => { for (let i = 0; i < n; i++) alb[i]! *= q; };
     switch (w.kind) {
       case 'earth': {
         const T = ch[HEIGHT_CHANNELS.a]! - 273.15 - 0.0065 * Math.max(alt, 0) + 0.8 * mot, damp = sat(ch[HEIGHT_CHANNELS.damp]!), r = ch[HEIGHT_CHANNELS.b]! * (1 + 0.05 * mot) * (0.72 + 0.9 * damp), steep = smooth(0.62, 1.0, tan + 0.09 * mot), soft = 1 - steep;

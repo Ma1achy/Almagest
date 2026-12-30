@@ -1,4 +1,5 @@
-import { sourcesOf } from '../../simulate/matter/sections';
+import { wetScatterRatio } from '../../simulate/matter/light/grain';
+import { sourcesOf, structures } from '../../simulate/matter/sections';
 import { NONE } from '../../../core/physics/matter/types';
 import { LAYER_WORDS, layerWords, recipeKey } from './layers';
 import type { SurfaceRecipe } from '../../simulate/matter/patterns';
@@ -21,7 +22,8 @@ export function substanceFloats(s: Substance, bands: Bands): number[] {
   const metal = s.metal, sent = metal ? [0, 0, 0] : mean3(bands, x => interpolateAt(s.um, s.sent, x));
   const mirror = metal ? mean3(bands, x => mirrored(interpolateAt(s.um, metal.n, x), interpolateAt(s.um, metal.k, x))) : [0, 0, 0];
   const loss = s.lossPerM ? mean3(bands, x => interpolateAt(s.um, s.lossPerM!, x)) : [0, 0, 0];
-  return [...sent, mirrorFront(s.index), ...mirror, Number(!!metal), ...loss, s.scatterPerM ?? 0, ...(metal ? mirror : sent).map(x => 1 - x), s.inertia];
+  const ratio = !metal && s.scatterPerM && s.index > 1 ? wetScatterRatio(s.index) : 1;
+  return [...sent, mirrorFront(s.index), ...mirror, Number(!!metal), ...loss, s.scatterPerM ?? 0, ...(metal ? mirror : sent).map(x => 1 - x), ratio];
 }
 
 export function planckFloats(bands: Bands): Float32Array {
@@ -43,8 +45,8 @@ export class MatterTable {
   }
   get materials(): readonly MaterialRow[] { return this.rows; }
 
-  words(bands: Bands, detail: 'intrinsic' | 'surface' = 'intrinsic'): Uint32Array<ArrayBuffer> {
-    const n = this.substances.length, sub = 1;
+  words(bands: Bands, detail: 'intrinsic' | 'surface' = 'intrinsic', compact = false): Uint32Array<ArrayBuffer> {
+    const sub = 1;
     const patterns = detail === 'surface' && this.rows.some(r => r.layers);
     const rows = [...this.rows];
     const parents = new Map<SurfaceRecipe, number>();
@@ -56,25 +58,38 @@ export class MatterTable {
       parents.set(source, index);
       return index;
     })) : [];
+    const ids = new Map<number, number>();
+    const local = (id: number) => {
+      if (!compact || id === NONE) return id;
+      if (!ids.has(id)) ids.set(id, ids.size);
+      return ids.get(id)!;
+    };
+    if (compact) for (const row of rows) {
+      row.sub.forEach(local);
+      local(row.film);
+      local(structures[row.design ?? '']?.rind ?? NONE);
+    }
+    const substances = compact ? [...ids.keys()].map(id => this.substances[id] ?? broken('Supply the substance for row ' + id)) : this.substances;
+    const n = substances.length;
     const planck = sub + 4 * (n + parents.size), first = planck + PLANCK.steps;
     const mat = first + (patterns ? rows.length * LAYER_WORDS / 4 : 0);
     const out = new Uint32Array(4 * (mat + 4 * Math.max(rows.length, 1))), f = new Float32Array(out.buffer);
     out.set([sub, mat, planck, PLANCK.steps]);
-    this.substances.forEach((s, i) => f.set(substanceFloats(s, bands), 4 * sub + SUBSTANCE_FLOATS * i));
+    substances.forEach((s, i) => f.set(substanceFloats(s, bands), 4 * sub + SUBSTANCE_FLOATS * i));
     // source: area integral of the opaque mineral spectra in each unresolved parent rock
     for (const [rock, index] of parents) {
       const mean = new Float64Array(SUBSTANCE_FLOATS);
       rock.sub.forEach((id, slot) => {
         if (id === NONE) return;
-        if (id >= n) broken('Include all minerals of a fragment in the substance table');
-        const offset = 4 * sub + id * SUBSTANCE_FLOATS;
+        if (local(id) >= n) broken('Include all minerals of a fragment in the substance table');
+        const offset = 4 * sub + local(id) * SUBSTANCE_FLOATS;
         for (let i = 0; i < mean.length; i++) mean[i]! += rock.share[slot]! * f[offset + i]!;
       });
       f.set(mean, 4 * sub + (n + index - this.rows.length) * SUBSTANCE_FLOATS);
     }
     f.set(planckFloats(bands), 4 * planck);
     if (patterns) rows.forEach((r, i) => {
-      const words = layerWords(r);
+      const words = layerWords(r, local);
       words.fill(NONE, LAYER_WORDS - 4);
       if (links[i]) words.set(links[i], LAYER_WORDS - 4);
       out.set(words, 4 * first + i * LAYER_WORDS);
@@ -83,9 +98,9 @@ export class MatterTable {
       const parent = links[i];
       const component = (slot: number) => {
         const rock = parent?.[slot];
-        return rock === undefined || rock === NONE ? r.sub[slot]! : n + rock - this.rows.length;
+        return rock === undefined || rock === NONE ? local(r.sub[slot]!) : n + rock - this.rows.length;
       };
-      packMaterial({ ...r, sub: [component(0), component(1), component(2), component(3)] }, out, 4 * mat + MATERIAL_WORDS * i);
+      packMaterial({ ...r, film: local(r.film), sub: [component(0), component(1), component(2), component(3)] }, out, 4 * mat + MATERIAL_WORDS * i);
     });
     return out;
   }

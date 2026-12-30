@@ -4,6 +4,7 @@ import { smoothstep01 } from '../../../../core/math/smooth';
 export interface FogFlow {
   reducedGravityMS2: number;
   seaDepthM: number;
+  eatMPerH?: number;
 }
 
 export interface FogPatch {
@@ -20,6 +21,7 @@ function advanceFog(flow: FogFlow, groundM: Float64Array, wet: Uint8Array, heigh
   east: Float64Array, north: Float64Array, eastMS: number, northMS: number, cellM: number,
   side: number, makeMPerH: number, maxDt: number) {
   const { reducedGravityMS2, seaDepthM } = flow;
+  const eatMPerH = flow.eatMPerH ?? 0;
   const speedMS = Math.hypot(eastMS, northMS);
   let deepest = 1;
   for (let i = 0; i < height.length; i++) if (height[i]! > deepest) deepest = height[i]!;
@@ -44,6 +46,7 @@ function advanceFog(flow: FogFlow, groundM: Float64Array, wet: Uint8Array, heigh
     let next = height[i]! + dt / cellM * (incoming - east[i]! - north[i]!);
     if (seaDepthM) {
       if (wet[i]) next += dt * (seaDepthM - next) / 2400;
+      else if (eatMPerH > 0) next -= dt * eatMPerH / 3600;
     } else if (makeMPerH > 0) {
       next += dt * makeMPerH / 3600 * (1 - wet[i]!);
       next -= dt * next * (0.02 + 0.03 * smoothstep01(150, 500, next)) / 3600 * 1.6;
@@ -89,6 +92,15 @@ export function solveFogPatch(flow: FogFlow, groundM: Float64Array, wet: Uint8Ar
     const gx = groundM[j * side + Math.min(side - 1, i + 1)]! - groundM[j * side + Math.max(0, i - 1)]!;
     const gy = groundM[Math.min(side - 1, j + 1) * side + i]! - groundM[Math.max(0, j - 1) * side + i]!;
     slopeM[o] = Math.min(300, Math.max(Math.abs(gx), Math.abs(gy)) / 2);
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const sd = outDepth.slice(), se = outEast.slice(), sn = outNorth.slice();
+    for (let j = 1; j < side - 1; j++) for (let i = 1; i < side - 1; i++) {
+      const o = j * side + i;
+      outDepth[o] = 0.5 * sd[o]! + 0.125 * (sd[o - 1]! + sd[o + 1]! + sd[o - side]! + sd[o + side]!);
+      outEast[o] = 0.5 * se[o]! + 0.125 * (se[o - 1]! + se[o + 1]! + se[o - side]! + se[o + side]!);
+      outNorth[o] = 0.5 * sn[o]! + 0.125 * (sn[o - 1]! + sn[o + 1]! + sn[o - side]! + sn[o + side]!);
+    }
   }
   return { side, depthM: outDepth, eastMS: outEast, northMS: outNorth, lidM, slopeM };
 }

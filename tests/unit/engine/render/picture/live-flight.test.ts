@@ -9,7 +9,7 @@ import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { Collector } from '../../../../../src/engine/render/picture/collect';
 import * as packing from '../../../../../src/engine/render/picture/pack';
-import { createSurfaceHitGrid, LightScene, SURFACE_HIT_FLOATS, writeSurfaceHit, type VolumeShaderPart } from '../../../../../src/engine/render/picture/contract';
+import { createSurfaceHitGrid, LightScene, SURFACE_HIT_FLOATS, writeSurfaceHit, type CustomVolumeGiver, type VolumeShaderPart } from '../../../../../src/engine/render/picture/contract';
 import { pictureExact, pictureMode } from '../../../../../src/engine/render/picture/mode';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
 import { traceReference } from '../../../../../src/engine/render/picture/reference';
@@ -30,9 +30,7 @@ function makeGalaxyFlatScene(frames: ReturnType<typeof flightFrames>, starCount:
     address: 'galaxy-test',
     watts: [1e36, 1.2e36, 1.1e36],
     parts: [],
-    regions: [
-      { address: 'hii-0', kind: 'ionised', form: 'hii-region', atPc: [0, 0, -2000], radiusPc: 15, hAlphaErgPerS: 1e39 },
-    ],
+    regions: { key: 'hii-0', count: 1, rows: Float32Array.of(0, 0, -2000, 15, 1e32, 2e31, 2e31), takenW: [1e32, 2e31, 2e31] },
   };
   space.emitters = [];
   for (let s = 0; s < starCount; s++) {
@@ -259,7 +257,7 @@ fn test_vol_reading(reading: u32) -> u32 { return 0u; }
     }
   }
   lightScene.surfaceHits = hits;
-  lightScene.add({
+  const cloud: CustomVolumeGiver = {
     kind: 'custom-volume',
     address: 'custom-cloud',
     frame: 0,
@@ -268,7 +266,8 @@ fn test_vol_reading(reading: u32) -> u32 { return 0u; }
     unitM: 1,
     hookId: 7,
     params: [10, 100, 0.01, 0.02],
-  });
+  };
+  lightScene.add(cloud);
   lightScene.add({ kind: 'far', address: 'far', radianceWm2Sr: [0.2, 0.2, 0.2] });
 
   const gpu = runGpuBinnedPicture(lightScene, { view, volumeParts: [volumePart] });
@@ -296,6 +295,10 @@ fn test_vol_reading(reading: u32) -> u32 { return 0u; }
       encodedHits++;
       receivedStride = target.strideFloats;
       target.markWritten();
+      return succeeded(undefined);
+    },
+    giveLight(_frame, picture) {
+      picture.add(cloud);
       return succeeded(undefined);
     },
     volumeShaderParts: () => [volumePart],

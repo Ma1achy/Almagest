@@ -14,7 +14,7 @@ import { LightScene } from '../../../../../src/engine/render/picture/contract';
 import { discPixelArea } from '../../../../../src/engine/render/picture/disc';
 import { GalaxyColours } from '../../../../../src/engine/render/volume/galaxies/part-colour';
 import { observed } from '../volume/galaxies/run';
-import { galaxyScene, packGalaxyRegions } from '../../../../../src/engine/render/picture/galaxy';
+import { galaxyScene, packNebulaPoints } from '../../../../../src/engine/render/picture/galaxy';
 import { createPackArenas, packLightMatter, packLightScene } from '../../../../../src/engine/render/picture/pack';
 import { traceReference } from '../../../../../src/engine/render/picture/reference';
 import {
@@ -311,9 +311,9 @@ it('proves Seed 1 view interstellar/light 640x360 has <= 8 slots/pixel, bounded 
     const index = spaces.findIndex(space => space.light);
     if (index < 0) return;
     const light = spaces[index]!.light!;
-    const packedRegions = light.regions.length > 0 ? packGalaxyRegions(light.regions, channels, frame.unitPc, index) : undefined;
+    const points = packNebulaPoints(light.regions, channels, frame.unitPc, index);
     const scene = new LightScene({ width: camera.width, height: camera.height, focalPx: reading.eye.focalPx }, visibleBands, channels);
-    valueOf(galaxyScene(scene, light, frame.unitPc, index, [0, 0, 0], { observed: { revision: 0, bands: observed }, colours: new GalaxyColours(), shelf: flatScene.volumes }, packedRegions));
+    valueOf(galaxyScene(scene, light, frame.unitPc, index, [0, 0, 0], { observed: { revision: 0, bands: observed }, colours: new GalaxyColours(), shelf: flatScene.volumes }, points));
     return { scene, view, light, cellsBefore: countBeforeFrame, cellsAfter: tree.tree.count };
   };
 
@@ -382,7 +382,7 @@ it('proves Seed 1 view interstellar/light 640x360 has <= 8 slots/pixel, bounded 
 }, 120000);
 
 it('verifies dispatch chunk bounds across every pass up to 4K and 200k primitives, plus analytical disc area flux conservation', () => {
-  expect(PASS_WORK_BOUNDS.length).toBe(20);
+  expect(PASS_WORK_BOUNDS.length).toBe(21);
   const layout = valueOf(computeBinLayout(3840, 2160, 16, 200_000, 12_000, 512 << 20));
   const plan = planBinDispatches(layout);
   assertCoversExactRange(plan.clearMeta, layout.metaWideBase, MAX_META_WORDS_PER_DISPATCH, 'clearMeta');

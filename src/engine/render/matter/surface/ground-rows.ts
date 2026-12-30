@@ -1,14 +1,13 @@
-import type { SurfaceRecipe } from '../../../simulate/matter/patterns';
-import { sourcesOf, structures } from '../../../simulate/matter/sections';
+import { GROWS } from '../../../simulate/matter/age';
 import { byName } from '../../../../core/random/chain';
 import { broken } from '../../../../core/result';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { family } from '../../../simulate/matter/families/index';
+import { GRAINS_ON_SURFACE } from '../../../simulate/matter/families/grains';
 import { KINDS, isRecipe, RECIPES } from '../../../simulate/matter/kinds';
 import { isDesign, patterned } from '../../../simulate/matter/patterns';
 import { made } from '../../../simulate/matter/mixture';
 import { materialRandom, materialHash } from '../../../simulate/matter/laws';
-import { SUBSTANCES } from '../../../../core/physics/matter/substances/index';
 import { MatterTable } from '../table';
 import { NONE, NO_ANSWERS, materialRow, type MaterialRow } from '../../../../core/physics/matter/types';
 import { GROUND_CELL_M, groundLocation } from './soil';
@@ -39,9 +38,13 @@ const frozen = (id: string, with_: string, much: number) => made('crystal', { of
 
 export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialRow | null)[] {
   const dry = w.rainMm < 0.1, pull = Math.min(Math.max(w.gravity / 9.81, 0.05), 3);
-  const lives = (r: MaterialRow): MaterialRow => dry ? { ...r, film: NONE, filmUm: 0, flags: 0, answers: { ...NO_ANSWERS, radiation: w.air ? 0.1 : 0.5 } } : r;
+  const lives = (r: MaterialRow): MaterialRow => dry ? { ...r, film: NONE, filmUm: 0, flags: r.flags & ~GROWS, answers: { ...NO_ANSWERS, radiation: w.air ? 0.1 : 0.5 } } : r;
   const leaf = KINDS.leaf();
   const build: Record<string, () => MaterialRow> = {
+    graphite: () => bed('graphite', 'graphite', 0), kamacite: () => bed('kamacite', 'kamacite', 0),
+    sulphur: () => frozen('sulphur', 'sulphur', 0), galena: () => frozen('galena', 'galena', 0),
+    salt: () => bed('salt', 'salt', 0), gypsum: () => bed('gypsum', 'gypsum', 0),
+    obsidian: () => bed('obsidian', 'obsidian', 0),
     granite: () => KINDS.granite(), limestone: () => KINDS.limestone(), soil: () => KINDS.soil(),
     basalt: () => KINDS.basalt(), sandstone: () => KINDS.sandstone(), shale: () => KINDS.shale(), snow: () => KINDS.snow(),
     dust: () => made('grains', { of: [['dust', .97], ['basalt', .03], ['', 0], ['dust', 0]], rough: .9, relief: .02, piece: [.006, .0015, .002, 0], own: [.4, .5, .12, .12, 0, 0, .35] }),
@@ -61,12 +64,13 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
     ),
     pebbles: () => made(
       'grains',
-      { of: [['basalt', .6], ['shale', .25], ['sandstone', .15], ['dust', 0]], rough: .6, relief: .006, piece: [.075, .035, .04, 0], own: [.42, dry ? .12 : .6, .5, .3, 0, 0, .04] }
+      { form: GRAINS_ON_SURFACE, of: [['basalt', .6], ['shale', .25], ['sandstone', .15], ['dust', 0]], rough: .6, relief: .006, piece: [.075, .035, .04, 0], own: [.42, dry ? .12 : .6, .5, .3, 0, 0, .04] }
     ),
+    // source: ESTIMATE, floor of a temperate wood in autumn: dry leaves, fallen twigs, sparse moss over humus
     leaves: () => made(
       'grains',
-      { of: [['leaf tissue', .4], ['dead leaf', .3], ['moss', .3], ['humus', 0]], rough: .6, relief: .05, piece: [.055, .007, .01, 0], own: [
-        .42, leaf.piece.depth / leaf.own[1]!, .92, .35, 0, 0, .35,
+      { of: [['dead leaf', .78], ['early wood', .14], ['moss', .08], ['humus', 0]], rough: .68, relief: .05, piece: [.062, .009, .012, 0], own: [
+        .45, leaf.piece.depth / leaf.own[1]!, .90, .42, 0, 0, .35,
         leaf.piece.height / leaf.piece.length, leaf.own[0]! / leaf.piece.length, leaf.own[1]! / leaf.piece.length,
       ] }
     ),
@@ -96,14 +100,11 @@ export function groundWords(soils: readonly string[], w: GroundPlace, bands: Ban
     all = [...rows.slice(0, soils.length), ...Array<null>(8 - soils.length).fill(null), rows[soils.length]!, rows[soils.length + 1]!],
     out = new Uint32Array(HEAD_NUMBERS + 4 * GROUND_WORDS),
     f = new Float32Array(out.buffer);
-  const materials: (SurfaceRecipe | undefined)[] = all.flatMap(row => row ? [row, ...sourcesOf(row)] : []);
-  const last = Math.max(...materials.flatMap(row => row
-    ? [...row.sub, row.film, structures[row.design ?? '']?.rind ?? NONE].filter(s => s !== NONE) : []));
-  const table = new MatterTable(SUBSTANCES.slice(0, last + 1));
+  const table = new MatterTable();
   all.forEach((r, i) => { const at = table.add(r ?? materialRow({ seed: 0x7fffff00 + i })); if (at !== i) broken(`Two soils have one material: ${i} and ${at}`); });
   f[8] = ageOf(w);
   all.forEach((r, i) => { if (r) f[12 + 4 * i + 3] = 1; });
-  const words = table.words(bands, 'surface');
+  const words = table.words(bands, 'surface', true);
   if (words.length > 4 * GROUND_WORDS) broken(`Matter's table has ${words.length / 4} rows of four, and the ground has room for ${GROUND_WORDS}`, RangeError);
   out.set(words, HEAD_NUMBERS);
   return out;

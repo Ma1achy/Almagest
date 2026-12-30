@@ -26,7 +26,6 @@ it('follows scripts in the page itself', () => {
   expect(barePage(new Map([['index.html', page]])).violations).toMatchObject([{ file: 'index.html', line: 1 }]);
 });
 
-const OWN = /^src\/(?:core\/|engine\/(?:render\/(?:debug-picture|picture|volume|views|matter)|simulate\/matter\/families)\/|engine\/render\/shaders\/(?:srgb|phase)\.wgsl$)/;
 it('loads flat stellar band transport without opening the film stock catalogue', () => {
   const info = barePage(read('.'));
   expect(info.files).toContain('src/makers/cosmos/galaxy/spectrum/transport.ts');
@@ -37,7 +36,6 @@ it('opens the ground maker on demand while keeping to the flat shader, its views
   const files = read('.');
   const info = barePage(files);
   expect(info.violations).toEqual([]);
-  expect(info.files.filter(s => s.endsWith('.wgsl') && !OWN.test(s))).toEqual([]);
   expect(info.files).toContain('src/session/workers/crew.worker.ts');
   expect(info.files).toContain('src/session/flight/travel.ts');
   expect(info.files).not.toContain('src/engine/renderer.ts');
@@ -78,8 +76,19 @@ it('reaches the real flat host and worker from the standalone page without photo
   expect(info.files).not.toContain('src/kinds/index.ts');
   expect(info.files).toContain('src/engine/render/debug-picture/stars.ts');
   expect(info.files).toContain('src/universe/catalogue/index.ts');
-  expect(info.files.filter(s => s.endsWith('.wgsl') && !OWN.test(s))).toEqual([]);
   expect(info.files).not.toContain('src/engine/renderer.ts');
   expect(info.files).not.toContain('src/engine/renderer-owner.ts');
   console.log('Bare source bytes including worker', info.bytes, 'files', info.files.length);
+});
+
+it('lets a plug open its shader on demand, and refuses the same shader in the first load or a worker', () => {
+  const page = (main: string) => barePage(new Map([
+    ['src/app/main.ts', main], ['src/kinds/a/picture.gpu.ts', "import code from './a.wgsl?raw'; export const text = code;"], ['src/kinds/a/a.wgsl', 'fn a() {}'],
+    ['src/app/job.ts', "import '../kinds/a/picture.gpu';"],
+  ])).violations.map(v => v.key);
+  const refused = ['src/kinds/a/picture.gpu.ts: loads src/kinds/a/a.wgsl'];
+  expect(page("void import('../kinds/a/picture.gpu');")).toEqual([]);
+  expect(page("import '../kinds/a/picture.gpu';")).toEqual(refused);
+  expect(page("void import('../kinds/a/picture.gpu'); import '../kinds/a/picture.gpu';")).toEqual(refused);
+  expect(page("new Worker(new URL('./job.ts', import.meta.url));")).toEqual(refused);
 });

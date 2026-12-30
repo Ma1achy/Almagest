@@ -38,10 +38,10 @@ fn volFbm(p: vec3f, octaves: u32, gain: f32, seed: u32) -> f32 {
   return total / sqrt(max(norm, 1e-6));
 }
 
-// source: planet-clouds noise.rs Block[0] Worley F1 cauliflower domes; jitter in [0.30, 0.70] keeps 2x2x2 C0-seamless.
+// source: planet-clouds noise.rs Block[0] Worley F1 cauliflower domes; clamped at excluded-cell distance 0.72 for C0 continuity.
 fn volBillow(p: vec3f, seed: u32) -> f32 {
   let base = vec3i(floor(p - vec3f(0.5)));
-  var minD2 = 0.6084;
+  var minD2 = 0.5184;
   for (var dz = 0; dz <= 1; dz++) {
     for (var dy = 0; dy <= 1; dy++) {
       for (var dx = 0; dx <= 1; dx++) {
@@ -51,13 +51,13 @@ fn volBillow(p: vec3f, seed: u32) -> f32 {
           f32(h & 1023u),
           f32((h >> 10u) & 1023u),
           f32((h >> 20u) & 1023u),
-        ) * (0.40 / 1023.0) + vec3f(0.30);
+        ) * (0.56 / 1023.0) + vec3f(0.22);
         let delta = vec3f(cell) + jitter - p;
         minD2 = min(minD2, dot(delta, delta));
       }
     }
   }
-  return 0.55 - sqrt(minD2);
+  return (0.55 - sqrt(minD2)) * 1.48;
 }
 
 // source: 3x3 Worley F1 and F2 in plane for cellular cloud decks and stratocumulus domes.

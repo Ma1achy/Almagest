@@ -37,6 +37,7 @@ export interface DepthOpticsReading {
   readonly totalVisibleWm2: number;
   readonly surfaceShare: number;
   readonly bestWavelengthNm: number;
+  readonly pigmentScatteringPerM: number;
   readonly minAttenuationPerM: number;
   readonly clearnessM: number;
   readonly deepReflectanceRgb: readonly [r: number, g: number, b: number];
@@ -99,6 +100,9 @@ export function openWaterMatter(
   };
 }
 
+// source: Morel and Bricaud pigment scattering used in bandOpticsPerM.
+const pigmentScattering = (mgM3: number) => mgM3 > 0 ? 0.30 * Math.pow(mgM3, 0.62) : 0;
+
 export function bandOpticsPerM(
   liquid: LiquidRecord,
   matter: DissolvedMatter,
@@ -137,7 +141,7 @@ export function bandOpticsPerM(
     );
   }
 
-  const bPigment = matter.chlorophyllMgM3 > 0 ? 0.30 * Math.pow(matter.chlorophyllMgM3, 0.62) : 0;
+  const bPigment = pigmentScattering(matter.chlorophyllMgM3);
   const backRatio = matter.chlorophyllMgM3 > 0
     ? (0.002 + 0.02 * clamp(0.5 - 0.25 * Math.log10(matter.chlorophyllMgM3), 0, 1)) * (550 / nm)
     : 0;
@@ -241,6 +245,7 @@ export function opticsAtDepth(
     totalVisibleWm2,
     surfaceShare,
     bestWavelengthNm,
+    pigmentScatteringPerM: pigmentScattering(matter.chlorophyllMgM3),
     minAttenuationPerM: Number.isFinite(minKd) ? minKd : 400,
     clearnessM,
     deepReflectanceRgb: [

@@ -10,7 +10,8 @@ import { geologySoon } from '../../makers/land/terrain/geology';
 import type { Answer, AnswerFault, Faces, PlaceAsked, Take } from '../../universe/address/faces';
 import { placeKey, placeParts, type PlaceKey } from '../../universe/address/place-key';
 import type { Body, StarSystem } from '../../universe/systems/record';
-import { seconds, YEAR_S } from '../../universe/time/clock';
+import { YEAR_S } from '../../universe/time/clock';
+import { landAtDate } from '../star-systems/terrain';
 import { bodyAsked } from './body';
 import { crustSurface } from './surface';
 
@@ -90,8 +91,7 @@ export function crustFrom(take: Take): Faces['crust'] {
     const inside = await interior.value.of(asked);
     if (!inside.ok) return inside;
     const recipe = crustSurface(system, body, inside.value);
-    const elapsedGyr = seconds(asked.moment) / YEAR_S / 1e9;
-    const surface = recipe && { ...recipe, land: { ...recipe.land, elapsedGyr } };
+    const surface = recipe && { ...recipe, land: landAtDate(recipe.land, asked.moment) };
     if (isSmallBody(body)) {
       const absent = failed({ kind: 'nothing-there', address: asked.address, what: 'a planetary crust on this small body' });
       return succeeded({ surface, at: () => absent });

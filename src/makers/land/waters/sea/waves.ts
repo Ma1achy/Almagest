@@ -203,6 +203,7 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
   const refractionBlend = gradNorm > 5e-4 ? smooth(0.8 * peakWavelengthM, 0.08 * peakWavelengthM, Math.max(effectiveDepthM, 0)) : 0;
 
   const built = buildWaveModes({
+    seed: input.seed,
     deepState,
     localShape,
     swells: input.swells,

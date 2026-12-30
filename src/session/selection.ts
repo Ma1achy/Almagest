@@ -86,7 +86,7 @@ export class BareSelection {
     this.worlds?.begin(data);
     around.begin(data);
     const byKind: ByKind | undefined = shot && new Map(), web = emptyWebSelection();
-    views?.begin(data, bodies);
+    views?.begin(data);
     const made = worldLevels(data, { around, selection, webSelection: web, bodies, scenes: this.scenes, supplied: this.supplied, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
     ground?.begin(data.ahead);
@@ -136,6 +136,7 @@ export class BareSelection {
     if (stars) this.told = stars;
     reading.selectionId = ++this.selectionId;
     const edits = out.take(transfer), volumes = out.volumes.take(transfer);
+    const solids = out.solidsOut.take();
     if (reading.soil) for (const item of reading.made!) if (item.packed) delete item.page;
     const base = fresh ? stars.base.baseStars.slice() : undefined;
     const starStats = addressed?.stats;
@@ -148,11 +149,11 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits, volumes,
+    const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits, volumes, solids,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, patches, things: count, late, coming: reading.coming, error,
       workerMs: profileMs() - start };
-    this.previous = { ...result, edits: edits.map(() => undefined), volumes: settledNews(volumes), web: undefined, structure: undefined, base: undefined, dynamic: undefined };
+    this.previous = { ...result, edits: edits.map(() => undefined), volumes: settledNews(volumes), solids: undefined, web: undefined, structure: undefined, base: undefined, dynamic: undefined };
     return { result, transfer };
   }
 }

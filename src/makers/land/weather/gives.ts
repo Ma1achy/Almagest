@@ -19,6 +19,7 @@ export interface Weather {
   at(spot: Spot, use?: 'sustained'): Answer<WeatherSample>;
   windMS(spot: Spot): Answer<Vec3>;
   rainAt?(spot: Spot, moment: Moment): Answer<number>;
+  dated?(spot: Spot, moment: Moment): Answer<WeatherSample>;
   lamps?(spot?: Spot, context?: WeatherLampContext): Answer<readonly CandidateLightSource[]>;
   readonly storms?: readonly StormRecord[];
   track?(storm: StormRecord, samples: number): Answer<readonly StormTrackPoint[]>;

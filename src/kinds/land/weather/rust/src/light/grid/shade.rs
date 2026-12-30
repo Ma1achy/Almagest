@@ -29,7 +29,7 @@ impl Level {
                             *x = [-1.0; KINDS];
                             continue;
                         }
-                        if sc.hit(mad(p, sc.sky.up(p), 0.5 * hz), sun.d, 1e9).is_some() {
+                        if sc.hit_hills(mad(p, sc.sky.up(p), 0.5 * hz), sun.d) {
                             *x = [90.0; KINDS];
                             continue;
                         }

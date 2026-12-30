@@ -6,7 +6,12 @@ export default {
   ticket: 'settlements',
   world: { under: ['systems'], open: host => import('../../../engine/render/settlements/open').then(m => m.openSettlements(host)) },
   onlyWith: 'peoples',
-  reads: ['ages', 'life', 'minerals', 'interior', 'ground', 'waters', 'climate', 'ways', 'peoples', 'native-peoples', 'star-tree', 'civilisations', 'changes', 'buildings'],
+  reads: ['ages', 'life', 'minerals', 'interior', 'ground', 'waters', 'climate', 'ways', 'substances', 'peoples', 'native-peoples', 'star-tree', 'civilisations', 'changes', 'buildings'],
+  finders: [
+    { names: ['peoples', 'people', 'inhabited'], read: async ask => (await import('./find')).findPeoples(ask, 'people') },
+    { names: ['town', 'towns', 'settlement'], read: async ask => (await import('./find')).findPeoples(ask, 'town') },
+    { names: ['ruin', 'ruins'], read: async ask => (await import('./find')).findPeoples(ask, 'ruin') },
+  ],
   changes: {
     treatyWith: { of: 'star', name: 'Treaty with another people', unit: 'star address' },
     atWarWith: { of: 'star', name: 'War with another people', unit: 'star address' },
@@ -18,7 +23,7 @@ export default {
     inputs: 'action input?:string', actions: { summary: [0, 0], sites: [0, 1], land: [0, 1], town: [0, 1], routes: [0, 1],
       why: [0, 1], native: [0, 0], history: [0, 0], remains: [1, 1] },
     help: 'Read towns, routes and ruins. Native checks for peoples that arose here. History samples twenty dates. Remains reads building decay for up to eight plots by default.',
-    flags: { address: 'body address', at: 'seconds', many: 'how many buildings' }, example: 'settlements why --at 0',
+    flags: { address: 'body address', at: 'seconds', ticks: 'exact clock ticks', many: 'how many buildings' }, example: 'settlements why --at 0',
     answer: async ask => {
       const { settlementDate } = await import('./date');
       const date = settlementDate(ask);
@@ -49,9 +54,9 @@ export default {
   }] as const,
   gives: {
     civilisations: { from: ['star-tree', 'ages', 'native-peoples', 'life', 'minerals', 'interior'], open: (take, universe) => import('../../../engine/simulate/settlements/civilisations').then(m => m.openCivilisations(take, universe)) },
-    'native-peoples': { from: ['ages', 'life', 'minerals', 'interior'], open: (take, universe) => import('../../../engine/simulate/settlements/native').then(m => m.openNativePeoples(take, universe)) },
+    'native-peoples': { from: ['changes', 'ages', 'life', 'minerals', 'interior', 'waters'], open: (take, universe) => import('../../../engine/simulate/settlements/native').then(m => m.openNativePeoples(take, universe)) },
     peoples: {
-      from: ['native-peoples', 'civilisations', 'ages', 'life', 'minerals', 'ground', 'waters', 'climate', 'ways'],
+      from: ['changes', 'native-peoples', 'civilisations', 'ages', 'life', 'minerals', 'ground', 'waters', 'climate', 'ways', 'substances'],
       open: async (take, universe) => {
         const [{ openPeoples }, { withSurfacePlans }] = await Promise.all([
           import('../../../engine/simulate/settlements/face'), import('./people/surface-face'),

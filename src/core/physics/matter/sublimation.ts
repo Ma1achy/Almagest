@@ -1,7 +1,7 @@
 import { boltzmannJK } from '../constants';
 import { exp } from '../../math/det';
 import { exitanceWm2, temperatureKFromFlux } from '../light/stellar';
-import { waterPressurePa } from './vapour';
+import { type VapourRecord, saturationVapourPressurePa, waterPressurePa } from './vapour';
 
 interface Ice {
   readonly moleculeKg: number;
@@ -16,6 +16,15 @@ export const waterIce: Ice = {
 export const carbonMonoxideIce: Ice = {
   moleculeKg: 4.6517e-26, latentJKg: 2.13e5, pressurePa: t => 1.26e9 * exp(-764 / t),
 };
+
+// source: specific gas constant k/m.
+export function volatileOf(vapour: VapourRecord): Ice {
+  return {
+    moleculeKg: boltzmannJK / vapour.gasConstantJKgK,
+    latentJKg: vapour.latentHeatJKg,
+    pressurePa: t => saturationVapourPressurePa(vapour, t),
+  };
+}
 
 // source: Hertz–Knudsen mass flux into vacuum, grey emission and latent cooling in equilibrium, 53 bits in a binary64 significand.
 export function sublimation(ice: Ice, absorbedWm2: number, emissivity: number) {

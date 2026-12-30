@@ -78,7 +78,8 @@ export function airFrom(take: Take, seed: number): Faces['air'] {
           const cells = airCells(clouds.value, weather.value, waters?.ok ? waters.value : undefined, point, radiusM, giant);
           if (!cells.ok) return cells;
           const { lamps, albedo, oxygenCdM2, nightWm2SrUm } = lightHere.value;
-          const profile = skyProfile(world, air, { ...lamps[0]!, radiusM, albedo, oxygenCdM2 });
+          const dust = { opticalDepth: sky.dust.opticalDepth, mixedDepthM: sample.value.wind.mixedDepthM };
+          const profile = skyProfile(world, air, { ...lamps[0]!, radiusM, albedo, oxygenCdM2, dust });
           const view = transport(program.value, profile, lamps, cells.value, heightM, bodySeed, nightWm2SrUm);
           return view.ok ? succeeded({ ...view.value, volume: { ...view.value.volume, radiusM, topM } }) : view;
         },

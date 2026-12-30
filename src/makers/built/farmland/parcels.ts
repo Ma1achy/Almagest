@@ -40,7 +40,11 @@ function longAxis(ring: Ring): LocalPoint2 {
   return Math.max(...east) - Math.min(...east) >= Math.max(...north) - Math.min(...north) ? [1, 0] : [0, 1];
 }
 
-export function parcelsIn({ centreM: [eastM, northM], sideM, grade, pattern, holdings }: ParcelCell): readonly Ring[] {
+export function parcelsIn(cell: ParcelCell): readonly Ring[] {
+  return [...surveyParcels(cell)];
+}
+
+export function* surveyParcels({ centreM: [eastM, northM], sideM, grade, pattern, holdings }: ParcelCell): Generator<Ring> {
   if (!Number.isSafeInteger(holdings) || holdings < 1 || !Number.isFinite(sideM) || sideM <= 0) {
     broken('A parcel cell needs a positive side in metres and a positive whole number of holdings');
   }
@@ -50,19 +54,17 @@ export function parcelsIn({ centreM: [eastM, northM], sideM, grade, pattern, hol
   const slope = hypot(...grade);
   const fixed: LocalPoint2 | undefined = pattern === 'contour strips' && slope > 0 ? [grade[0] / slope, grade[1] / slope]
     : pattern === 'open strips' ? [1, 0] : undefined;
-  const parcels: Ring[] = [];
-  function lay(ring: Ring, count: number): void {
+  function* lay(ring: Ring, count: number): Generator<Ring> {
     if (count === 1) {
-      parcels.push(ring);
+      yield ring;
       return;
     }
     const before = Math.floor(count / 2);
     const [left, right] = divide(ring, fixed ?? longAxis(ring), (least, most) => least + (most - least) * before / count);
-    lay(left, before);
-    lay(right, count - before);
+    yield* lay(left, before);
+    yield* lay(right, count - before);
   }
-  lay(cell, holdings);
-  return parcels;
+  yield* lay(cell, holdings);
 }
 
 export function parcelsWithin(ring: Ring, [eastM, northM]: LocalPoint2, sideM: number): Ring {

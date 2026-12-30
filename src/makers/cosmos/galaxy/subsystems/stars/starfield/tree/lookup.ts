@@ -6,6 +6,7 @@ import { placeKey, placeParts, starPart } from '../../../../../../../universe/ad
 import { drifterAtCell, isDrifterCell } from '../../../../../../../universe/births/drifters';
 import { birthMomentOf, ageMyrAtMoment } from '../../../../../../../universe/births/history';
 import { catalogueAddress } from '../../../../../../../universe/catalogue/address';
+import { binaryDriftCells, binaryLevel, vtCellSize } from '../../../../../../../universe/web/lattice';
 import type { Moment } from '../../../../../../../universe/time/clock';
 import { CLUSTER_RANK } from '../../../../physics/nebular/families';
 import type { DrifterNear, StarCell, StarCluster, TreeStar } from '../../gives';
@@ -69,10 +70,11 @@ export function starIn(galaxy: string, field: StarBlocks, block: StarBlocks['blo
   return star ? succeeded(star) : absent;
 }
 
-export function neighbours(cells: readonly StarCell[], clusters: readonly StarCluster[], middlePc: Vec3, radiusPc: number, most: number) {
+export function neighbours(cells: readonly StarCell[], clusters: readonly StarCluster[], middlePc: Vec3, radiusPc: number, most: number, unitPc: number) {
   const hits: { star: TreeStar; distance: number }[] = [];
   if (!(most > 0 && radiusPc >= 0)) return [];
   const away = (point: Vec3) => magnitude(sub(point, middlePc));
+  const marginPc = binaryDriftCells(binaryLevel) * vtCellSize(binaryLevel) * unitPc;
   let reach = radiusPc;
   function include(star: TreeStar) {
     const distance = away(star.atPc);
@@ -90,7 +92,7 @@ export function neighbours(cells: readonly StarCell[], clusters: readonly StarCl
       return { cell, distance };
     }).sort((a, b) => a.distance - b.distance);
     for (const { cell, distance } of order) {
-      if (distance > reach) break;
+      if (distance > reach + marginPc) break;
       for (const star of cell.stars()) include(star);
       descend(cell.children());
     }

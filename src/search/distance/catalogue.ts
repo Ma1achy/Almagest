@@ -1,7 +1,7 @@
+import type { Answer } from '../../universe/address/faces';
 import { countedBlock } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/blocks';
 import { failed, succeeded } from '../../core/result';
 import type { TreeStar } from '../../makers/cosmos/galaxy/subsystems/stars/gives';
-import type { Answer } from '../../universe/address/faces';
 import { placeKey } from '../../universe/address/place-key';
 import type { StarField, LocatedStar } from './field';
 import { catalogueStar } from './reading';

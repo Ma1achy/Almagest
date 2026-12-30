@@ -1,0 +1,70 @@
+fn flatSent(row: u32) -> vec3f {
+  let r = unpack_material(row);
+  var sent = vec3f(0.0);
+  for (var i = 0u; i < 4u; i++) {
+    if (r.sub[i] != NO_ROW && r.share[i] > 0.0) { sent += r.share[i] * substance_row(r.sub[i]).sent; }
+  }
+  if (r.film != NO_ROW && r.film_um > 0.0) {
+    let f = substance_row(r.film);
+    sent = mix(f.sent, sent, exp(-2e-6 * r.film_um * (f.loss + f.scatter)));
+  }
+  return sent;
+}
+
+fn diffuseReturn(page: u32, triangle: u32, body: u32, shaft: Shaft) -> vec3f {
+  let neighbour = pages[page].facets[triangle];
+  let weights = soilWeights(soilNode(page, triangle, 0u));
+  var sent = vec3f(0.0);
+  for (var k = 0u; k < 8u; k++) {
+    let row = soilRow(body, k);
+    if (row != NO_ROW && weights[k] > 0.0) {
+      sent += weights[k] * flatSent(row);
+    }
+  }
+  return sent * (shaft.sky + shaft.visible * shaft.flux * clamp(dot(neighbour.normal, shaft.sun), 0.0, 1.0));
+}
+struct TerrainLight { visible: f32, open: f32, bounce: vec3f, reflected: vec3f }
+
+// source: projected solid angle integral of a Lambertian hemisphere, eight azimuth sectors
+fn terrainLight(page: u32, triangle: u32, shaft: Shaft, mirrorRay: vec3f) -> TerrainLight {
+  let face = pages[page].facets[triangle];
+  let square = i32(triangle / 2u);
+  let centre = vec2i(square % SOIL_SIDE, square / SOIL_SIDE) + vec2i(BORDER);
+  let slope = dot(face.normal, shaft.sun);
+  let sun = shaft.sun - face.normal * slope;
+  let directions = array<vec2i, 8>(vec2i(1,0), vec2i(1,1), vec2i(0,1), vec2i(-1,1), vec2i(-1,0), vec2i(-1,-1), vec2i(0,-1), vec2i(1,-1));
+  var result = TerrainLight(shaft.visible, 1.0, vec3f(0.0), vec3f(0.0));
+  var best = -2.0;
+  var reflected = -2.0;
+  for (var i = 0u; i < 8u; i++) {
+    var horizon = -1.0;
+    var toward = vec3f(0.0);
+    var hit = NO_ROW;
+    for (var step = 1; step <= BORDER; step++) {
+      let cell = centre + directions[i] * step;
+      let slot = pages[page].halo[cell.x + cell.y * ACROSS];
+      if (slot == NO_ROW) { continue; }
+      let other = pages[slot / (FACETS / 2u)].facets[2u * (slot % (FACETS / 2u)) + triangle % 2u];
+      let offset = vec3f(other.cell - face.cell) * GROUND_CELL + (other.restM - face.restM);
+      let ray = normalize(offset);
+      let height = dot(ray, face.normal);
+      if (height > horizon) { horizon = height; toward = ray; hit = slot; }
+    }
+    if (hit == NO_ROW) { continue; }
+    let azimuth = normalize(toward - face.normal * horizon);
+    let alignment = dot(sun, azimuth);
+    if (alignment > best) {
+      best = alignment;
+      result.visible = min(shaft.visible, discAbove(slope - max(0.0, horizon), sin(shaft.radiusRad)));
+    }
+    let mirror = dot(azimuth, mirrorRay);
+    let fraction = clamp(horizon, 0.0, 1.0) * clamp(horizon, 0.0, 1.0) / 8.0;
+    if (fraction > 0.0 || mirror > reflected) {
+      let back = diffuseReturn(hit / (FACETS / 2u), 2u * (hit % (FACETS / 2u)) + triangle % 2u, pages[page].body, shaft);
+      result.open -= fraction;
+      result.bounce += fraction * back;
+      if (mirror > reflected) { reflected = mirror; result.reflected = back / 3.14159265; }
+    }
+  }
+  return result;
+}

@@ -37,5 +37,5 @@ export async function answerFrame(selection: BareSelection, request: BareRequest
     told = done.seen;
     result.spans = done.spans;
   }
-  self.postMessage(result, { transfer });
+  return { result, transfer };
 }

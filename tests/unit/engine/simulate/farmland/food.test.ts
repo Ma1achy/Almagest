@@ -39,3 +39,20 @@ it('rejects counting a harvest twice, claiming another region’s field or shipp
   expect(countFarmFood({ ...log, events: [cut] }, 10n, new Map())).toMatchObject({ ok: false, error: { law: 'farm harvest' } });
   expect(countFarmFood({ ...log, events: [cut, shipment] }, 10n, fields)).toMatchObject({ ok: false, error: { law: 'farm food stores' } });
 });
+
+it('counts a measured regional stock with its cut fields and dated movements, never a future count', async () => {
+  const { FOOD_COUNT, foodStores, foodCount } = await import('../../../../../src/engine/simulate/networks/stores');
+  const { valueOf } = await import('../../../names/value');
+  const address = '10/273/448/247/0>8/12/3/0/17>A1>thing region/1';
+  const take = (async () => ({ ok: true, value: { of: async () => ({ ok: true, value: { records: [
+    { op: 'set', field: FOOD_COUNT, since: '2', value: '500 2000,harvest 770 5/1 rye,departure 170,ration 120' },
+  ] } }) } })) as unknown as import('../../../../../src/universe/address/faces').Take;
+  const at = (moment: bigint) => foodStores(take, { regions: [{ regionAddress: address }], snapshot: { moment } } as unknown as import('../../../../../src/makers/built/settlements/world').WorldCivilisation);
+  const count = valueOf((await at(2n)).foodLog(address));
+  expect(countFarmFood(count, 2n, new Map([[address + '/farmland/5/1', 55]]))).toMatchObject({
+    ok: true, value: { storedG: 980n, grownG: 770n, shippedG: 170n, eatenG: 120n },
+  });
+  expect((await at(1n)).foodLog(address)).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
+  expect(foodCount(address, 2n, '500 400')).toMatchObject({ ok: false });
+  expect(foodCount(address, 2n, '500 600,arrival -9')).toMatchObject({ ok: false });
+});

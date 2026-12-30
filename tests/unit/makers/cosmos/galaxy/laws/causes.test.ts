@@ -6,8 +6,8 @@ import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/
 import { galaxyAt } from '../../../../../../src/makers/cosmos/galaxy/laws/place';
 import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD, proceduralParamsFromRecord, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { shapeFromCauses, tidalIndexFromNeighbours } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/shape';
-import { meetingGridAt } from '../../../../../../src/makers/cosmos/galaxy/laws/local/parcels';
-import { starAtMeetingMoment } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/meetings';
+import { buildMeetingParcelGrid, meetingGridAt, sampleMeetingMatter } from '../../../../../../src/makers/cosmos/galaxy/laws/local/parcels';
+import { openMeetingContext, starAtMeetingMoment } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/meetings';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { unevenOfBulge } from '../../../../../../src/universe/census/galaxy';
 import { steps, YEAR_S } from '../../../../../../src/universe/time/clock';
@@ -38,6 +38,20 @@ describe('the usual look is one record among others', () => {
 });
 
 describe('galaxies that are meeting', () => {
+  it('carries deformation and relaxation into the same grid as the dust mass', () => {
+    const params = { ...PRESETS.antennae_merger, mTime: 24 };
+    const meeting = openMeetingContext('record/meeting', params.seed, params);
+    const grid = buildMeetingParcelGrid(meeting, meeting.referenceMoment);
+    const settled = [...grid.cells].find(([, cell]) => cell.dustMassMsun > 0 && cell.relaxSum > .9 * cell.weight);
+    expect(settled).toBeDefined();
+    const [key, cell] = settled!;
+    const [x, y, z] = key.split('/').map(value => (Number(value) + .5) * grid.cellKpc);
+    const read = sampleMeetingMatter(grid, [x!, y!, z!]);
+    expect(read.relaxedShare).toBeCloseTo(cell.relaxSum / cell.weight, 12);
+    expect(read.stretch).toBeCloseTo(cell.stretchSum / cell.weight, 12);
+    expect([...grid.cells.values()].some(cell => cell.stretchSum > 1.5 * cell.weight)).toBe(true);
+    expect([...grid.cells.values()].reduce((sum, cell) => sum + cell.dustMassMsun, 0) / grid.totalDustMsun).toBeCloseTo(1, 10);
+  });
   it('shares parcel samples at a moment and recomputes them when time changes', () => {
     const laws = openGalaxyLaws(recordFromProceduralParams(PRESETS.antennae_merger, 'record/meeting'));
     const now = laws.record.referenceMoment;

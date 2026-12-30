@@ -163,8 +163,12 @@ function listedAt(world: LifeWorld, barriers: BarrierGraph, stage: LifeStage, ag
   return [...known, ...strange].flatMap(settled).sort((a, b) => a.id < b.id ? -1 : 1);
 }
 
+// source: PRIOR, the regional radiation spans the first 200 million years of each new habitat.
+export const RADIATION_GYR = 0.2;
+
 function nativesOf(world: LifeWorld, barriers: BarrierGraph, conditions: ConditionsDoor, stage: LifeStage, timeline: EraTimeline, region: RegionInfo): SpeciesRecord[] {
-  const place = conditions.at(region.centerDir, PRESENT), home = place.ok ? region.isSea ? place.value.wet : place.value.dry : undefined;
+  const place = !region.isSea && conditions.dryAt ? conditions.dryAt(region.centerDir, PRESENT) : conditions.at(region.centerDir, PRESENT);
+  const home = place.ok ? region.isSea ? place.value.wet : place.value.dry : undefined;
   if (!home) return [];
   const regionSeed = byName(world.worldSeed, 'community', region.address), clades = CLADES[region.isSea ? 'sea' : 'land'], coast = barriers.byTheSea(region.id);
   return (region.isSea ? SEA_BRANCHES : LAND_BRANCHES).filter(b => ERA_ORDER[b.minEra] <= ERA_ORDER[stage]).map(({ key, role, minEra, size, mixed }) => {
@@ -172,7 +176,7 @@ function nativesOf(world: LifeWorld, barriers: BarrierGraph, conditions: Conditi
     return branchGrown(world, seed, {
       id: `life:${world.worldSeed}:${region.address}:${key}`, name: generatedName(seed, role), cladeId: clades[role], parentId: clades[role], role,
       media: mixed ? mediaDrawn(seed, home, coast) : region.isSea ? IN_SEA : ON_LAND, origin: world.imagined > 0 ? 'imagined' : 'ordinary', minEra,
-      divergedGyr: (region.isSea ? timeline.reefGyr : minEra === 'complex' ? timeline.complexGyr : timeline.forestGyr) + 0.2 * draw(seed, 'branch.since'),
+      divergedGyr: (region.isSea ? timeline.reefGyr : minEra === 'complex' ? timeline.complexGyr : timeline.forestGyr) + RADIATION_GYR * draw(seed, 'branch.since'),
       regionHome: region.id, home, warmerC: 8 * (draw(seed, 'branch.warmer') - 0.5), sizeClass: size < 0 ? draw(seed, 'branch.size') : clamp01(size + 0.2 * (draw(seed, 'branch.size') - 0.5)),
     });
   });

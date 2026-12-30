@@ -1,4 +1,4 @@
-import { clamp } from '../../../../core/math/vec';
+import { clamp, type Vector3 } from '../../../../core/math/vec';
 import {
   BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_QPAH, BAND_LUT_N_STAR, BAND_LUT_N_UMIN, BAND_LUT_N_Z, LUT_AGE,
 } from '../../../../makers/cosmos/galaxy/spectrum/band-table';
@@ -9,7 +9,10 @@ import { dustOptics } from '../../../../core/physics/light/spectrum/opacity';
 import { nuOfUm } from '../../../../core/physics/light/spectrum/domain';
 import sedTable from '../../../../generated/default_sed_v2.json';
 import type { GalaxyMixture } from './mixture';
+import { escapeEstimate } from './escape';
 import { GALAXY_DUST_IR_ROWS, GALAXY_ESCAPE_HANDS, GALAXY_LIGHT_GROUPS, GALAXY_POPULATIONS, GalaxyColour } from './layout';
+
+export interface KnownEscape { readonly share: Vector3; readonly exact: boolean }
 
 // source: Draine & Li 2007 MW3.1 diffuse dust power per H at U = 1 and V-band cross section per gram.
 const DUST_IR_POWER_PER_H = 4.47e-24;
@@ -47,7 +50,7 @@ function dustIr(lut: Float32Array, whole: readonly number[]): Float32Array {
   return out;
 }
 
-export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation): Float32Array {
+export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation, known?: KnownEscape): Float32Array {
   const { lut, kExt } = compileBandLut(observed), restUm = resolveBandWavelengthsUm(observed).map(um => um / (1 + observed.redshiftZ));
   const grains = restUm.map(um => dustOptics(nuOfUm(um)));
   const populations = Array.from({ length: GALAXY_POPULATIONS }, () => [0, 0, 0, 0]);
@@ -64,7 +67,8 @@ export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation):
     populations.forEach((row, p) => { for (let c = 0; c < 4; c++) sum[c]! += row[c]! * (p < 3 ? group.core : group.disc); });
     groups.set([...share(sum), sum[3]!], 4 * i);
   });
-  const unitCm = mixture.kpcPerUnit * KPC_CM;
+  const unitCm = mixture.kpcPerUnit * KPC_CM, albedo: Vector3 = [grains[0]!.albedo, grains[1]!.albedo, grains[2]!.albedo];
+  const escape = known?.share ?? escapeEstimate(mixture.columns, [kExt[0], kExt[1], kExt[2]], albedo);
   return GalaxyColour.write({
     extinction: { r: kExt[0], g: kExt[1], b: kExt[2], most: Math.max(...kExt) },
     albedo: { r: grains[0]!.albedo, g: grains[1]!.albedo, b: grains[2]!.albedo, scattered: mixture.scattered },
@@ -79,7 +83,8 @@ export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation):
     dig: { r: share(dig)[0]!, g: share(dig)[1]!, b: share(dig)[2]! },
     groups,
     dustIr: dustIr(lut, whole),
-    escape: { r: 1, g: 1, b: 1, known: 0 },
+    escape: { r: escape[0], g: escape[1], b: escape[2], known: known?.exact ? 1 : 0 },
+    measured: { r: 0, g: 0, b: 0 },
     escapeParts: new Float32Array(8 * GALAXY_ESCAPE_HANDS),
   });
 }

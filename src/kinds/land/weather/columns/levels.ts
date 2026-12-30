@@ -8,6 +8,7 @@ import { broken, succeeded } from '../../../../core/result';
 import type { bricksAhead } from './ahead';
 import { fillVolume } from './fill';
 import type { CloudSlots, VolumeStore } from '../../../../engine/render/volume/clouds/store';
+import type { CloudSpace } from '../../../../engine/render/volume/clouds/samples';
 import type { VolumeSpace } from '../../../../engine/render/volume/march/layout';
 import type { VtTree } from '../../../../engine/render/volume/tree';
 import { placeKey, type PlaceParts } from '../../../../universe/address/place-key';
@@ -110,6 +111,7 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
         if (!result.ok) return result;
         const filled = result.value;
         if (!filled) return succeeded(undefined);
+        if ('density' in filled) return succeeded({ ...filled, slot });
         if (!('maxExtinctionPerM' in filled)) return broken('A lit cloud volume needs its extinction bound');
         const active = filled.maxExtinctionPerM > 0 || filled.maxEmissionPerM > 0;
         return succeeded({ ...filled, slot: active ? slot : undefined });
@@ -117,6 +119,14 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
       if (!packed.ok) return tell(JSON.stringify(packed.error));
       const volume = packed.value;
       if (!volume) return;
+      if ('density' in volume) {
+        const index = out.space(own);
+        const space: Partial<CloudSpace> = out.spaces[index]!;
+        if (space.cloudBricks) space.cloudBricks.push(volume);
+        else Object.assign(space, { cloudBricks: [volume] });
+        drawn.set(address, { level, leastM, mostM, edgeM, slot: volume.slot, samples: volume.samples, fillMs });
+        return;
+      }
       const { slot } = volume;
       const active = volume.maxExtinctionPerM > 0 || volume.maxEmissionPerM > 0;
       if (slot === undefined && active) tell('Cloud volume store full. Keeping coarse bounds until slots are free.');

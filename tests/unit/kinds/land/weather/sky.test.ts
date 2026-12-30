@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { airMaterial, skyProfile } from '../../../../../src/engine/render/volume/air/profile';
 import { vacuumView } from '../../../../../src/engine/render/volume/air/vacuum';
 import { dropPhase } from '../../../../../src/engine/render/light/sky/drops';
+import { skyLighting } from '../../../../../src/engine/render/light/sky/lamps';
 import { airOf, WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import { WATER_VAPOUR } from '../../../../../src/core/physics/matter/vapour';
 
@@ -68,6 +69,28 @@ it('builds profiles for thin air, gas giants, thick CO2 and sulphur worlds', () 
   const sulphurProfile = skyProfile(sulphurWorld, airMaterial(sulphurWorld)!, boundary);
   expect(sulphurProfile.every(Number.isFinite)).toBe(true);
   expect(new Uint32Array(sulphurProfile.buffer, 0, 6)[3]).toBe(2);
+
+  const wetProfile = skyProfile(WORLDS.wet, airMaterial(WORLDS.wet)!, boundary);
+  expect(new Uint32Array(wetProfile.buffer, 0, 6)[3]).toBe(3);
+  const phaseStart = 6 + 4 + 16 + 512 + 44 + 12 + 4 * (512 + 4) + 512 + 8;
+  const idx90 = Math.round(Math.sqrt(0.5) * 1023);
+  expect(wetProfile[phaseStart + idx90 * 4]!).toBeGreaterThan(0.75);
+  const co2PhaseStart = 6 + 4 + 16 + 512 + 44 + 12 + 4 * (512 + 4) + 512 + 8;
+  const co2Profile = skyProfile(WORLDS.dry, airMaterial(WORLDS.dry)!, boundary);
+  expect(co2Profile[co2PhaseStart + idx90 * 4]!).toBeGreaterThan(wetProfile[phaseStart + idx90 * 4]!);
+
+  const tarWorld = { ...WORLDS.thick, water: 0, gravity: 1.352, warmth: 94, pressure: 146700, gases: { ch4: 0.05 }, haze: 4.5, hazeKind: 'tar' as const };
+  const tarProfile = skyProfile(tarWorld, airMaterial(tarWorld)!, { ...boundary, radiusM: 2575000 });
+  const aerosolStart = phaseStart + 1024 * 4;
+  const acidStart = aerosolStart + 512 + 8 + 1024 * 4;
+  const column = (start: number) => {
+    let total = 0;
+    for (let i = 1; i < 512; i++) total += (2 * i - 1) * (wetProfile[start + i - 1]! + wetProfile[start + i]!);
+    return total;
+  };
+  expect(wetProfile[acidStart]!).toBeLessThan(wetProfile[aerosolStart]!);
+  expect(column(acidStart) / column(aerosolStart)).toBeCloseTo(1, 6);
+  expect(tarProfile[aerosolStart + 250]!).toBeGreaterThan(tarProfile[aerosolStart]! * 0.5);
 });
 
 it('serves airless worlds with exact spherical horizon, star discs and night background', () => {
@@ -88,4 +111,24 @@ it('serves airless worlds with exact spherical horizon, star discs and night bac
   expect(view.surface.skyWm2Um[0]).toBeCloseTo(Math.PI * 0.001, 6);
   expect(view.emission).toEqual({ oxygenCdM2: 0, nightWm2SrUm: [0.001, 0.001, 0.001, 0.001] });
   expect(view.rays(Float32Array.of(0, 0, 0), 0.001).ok).toBe(false);
+});
+
+it('keeps faint distant echoes from body-centre sources when local surface lighting folds them into background', () => {
+  const star = { id: 'A', direction: [0, 0, 1] as const, distanceM: 1e11, angularHalfWidthRad: 0.004, irradianceWm2: 100, isEcho: false };
+  const echo = { id: 'A->A8', direction: [1, 0, 0] as const, distanceM: 5e11, angularHalfWidthRad: 1e-6, irradianceWm2: 1e-7, isEcho: true };
+  const light = {
+    takes: () => ({ ok: true as const, value: { reflected: 0.12 } }),
+    sources: (_band: unknown, spot?: unknown) => ({
+      ok: true as const,
+      value: {
+        strong: spot ? [star] : [star, echo],
+        hidden: [],
+        background: { totalIrradianceWm2: 0 },
+      },
+    }),
+  };
+  const got = skyLighting(light as never, { direction: [0, 0, 1], cellM: 500, heightM: 50 }, false);
+  expect(got.ok).toBe(true);
+  if (!got.ok) return;
+  expect(got.value.lamps.map(l => l.id)).toEqual(['A', 'A->A8']);
 });

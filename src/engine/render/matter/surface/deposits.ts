@@ -35,6 +35,7 @@ function readDeposits(sample: Sample, { face, level, i: x, j: y }: GroundSamples
       const { soilWetness, kelvin, snowCover } = climate.value;
       fields.set([soilWetness, kelvin, snowCover], offset + 4);
     }
+    if (waters.ok) fields[offset + 4] = Math.max(fields[offset + 4]!, waters.value.shoreWetnessShare);
     if (waters.ok && waters.value.bodyKind === 'sea') {
       const { highWaterM, tidalRangeM, significantHeightM, swashDepthM } = waters.value;
       fields.set([highWaterM, tidalRangeM, significantHeightM, swashDepthM], offset + 12);

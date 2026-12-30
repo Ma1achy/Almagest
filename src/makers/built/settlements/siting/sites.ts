@@ -1,3 +1,4 @@
+import type { Quay } from '../town/quay';
 import { settlementPart } from '../address';
 import { childOf } from '../../../../core/random/chain';
 import type { CivilisationSnapshot, WorldPeopleRecord } from '../people';
@@ -39,6 +40,8 @@ export interface SettlementSite extends SitePlace {
   readonly rank: number;
   readonly tier: SettlementTier;
   readonly isHarbour: boolean;
+  readonly quay?: Quay;
+  readonly approaches?: readonly (readonly LocalPoint2[])[];
   readonly isMining: boolean;
   readonly suitability: SiteSuitability;
   readonly hinterlandHa: Hectares;

@@ -5,6 +5,8 @@ var<private> gal_opened: u32;
 fn galaxyBegin() {
   gal_opened = 0u;
   gal_noise_reads = 0u;
+  gal_share = select(0.5, 1.0, compose_cfg.round == 0u);
+  neb_none();
 }
 
 fn galaxyReading(reading: u32) -> u32 {
@@ -28,6 +30,7 @@ fn galaxySpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f3
   if (!(stop > hit.x)) { return vec2f(1.0, 0.0); }
   galOpen(slot, blocks.x, blocks.y, blocks.z, eyeF, frameRay, hit.x, stop, 1.0 / compose_cfg.focalPx, seed);
   gal_rays[slot].dark = prim_data[primOff + 2u].w;
+  gal_rays[slot].nebulae = blocks.w;
   gal_opened = slot + 1u;
   return vec2f(hit.x, stop) * unitM;
 }
@@ -37,6 +40,7 @@ fn galaxyGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let whole = prim_data[primOff + 2u].xyz;
   let resolved = prim_data[primOff + 4u].xyz;
   let escape = volume_store[bitcast<vec4u>(prim_data[primOff + 3u]).y + GALAXY_COLOUR_ESCAPE].xyz;
-  part.light *= max(vec3f(0.0), whole / escape - resolved);
+  part.light = part.light * max(vec3f(0.0), whole / escape - resolved) + gal_rays[slot].own;
+  gal_rays[slot].own = vec3f(0.0);
   return part;
 }

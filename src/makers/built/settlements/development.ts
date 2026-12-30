@@ -19,6 +19,7 @@ export interface WorldGives {
   readonly uraniumKg: number;
   readonly heatFlowWm2: number;
   readonly reliefM: number;
+  readonly availableRunoffM3Yr?: number;
   readonly neighbours: number;
   readonly feedstockKg: number;
   readonly workableNativeMetalKg?: number;
@@ -152,8 +153,6 @@ export const settleYears = (generationYears: Years): Years => log(SENDS_HEADS / 
 // source: OURS, food from one part in a hundred of the light under glass
 const GLASS = 0.01;
 
-// source: OURS, on the scale of WorldCauses where Earth has 0.35
-const LEAST_WOOD = 0.02;
 // source: Smil 2017, Energy and Civilization: wood and beasts of 500 W a head before coal
 const WOOD_PER_HEAD_W = 500;
 // source: Smil 2015, Power Density: a forest gives a fifth of its growth for good
@@ -163,8 +162,8 @@ const FOSSIL_START_PER_HEAD_W = 0.4e18 / YEAR_S / 0.9e9, FOSSIL_PER_YEAR = log(4
 // source: Smil 2017: all energy from 44 EJ in 1900 to 400 EJ in 2000
 export const POWER_PER_YEAR = log(400 / 44) / 100;
 const NEW_START_PER_HEAD_W = 1;
-// source: Fekete 2002: 0.38 of the rain on land runs off; a turbine takes 0.9
-const RUNOFF = 0.38, TURBINE = 0.9, WATER_KG_M3 = 1000;
+// source: hydroelectric power is mass flow times gravity times head. PRIOR, 90% turbine efficiency.
+const TURBINE = 0.9, WATER_KG_M3 = 1000;
 // source: Miller, Gans & Kleidon 2011: 18 to 68 TW can be taken from Earth's winds over land
 const WIND_WM2_AT_EARTH = 40e12 / 1.49e14, EARTH_FLUX_WM2 = 1361, WIND_LEAST_PA = 1e4;
 // source: OURS, a twentieth of the land under collectors; 0.2 is a silicon panel's share (Green 2023, efficiency tables)
@@ -270,12 +269,16 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
 
   const bringsAtom = brings.has('atom');
   const stays = options.choosesToStay ?? (brings.size === 0 && draw(peopleSeed, 'people.stays.small') < 0.1 * (people.sacred.workShare + 1 - people.society.wealthInequality));
-  const wood = causes.woodShare >= LEAST_WOOD && plantsWm2 > 0;
+  // source: PRIOR, the first charcoal workshop needs fuel for one working household. powerOn caps subsequent use at regrowth.
+  const woodMostW = land * clampUnit(causes.woodShare) * plantsWm2 * WOOD_FOR_GOOD, wood = woodMostW >= people.demography.householdSize * WOOD_PER_HEAD_W;
   const { fossilFuelJ } = gives, fossil = typeof fossilFuelJ === 'number' && fossilFuelJ > 0;
   const fuelGap = typeof fossilFuelJ === 'number' ? null : `${fossilFuelJ.what} is not in yet`;
   if (fuelGap) unknown.push(fuelGap);
 
-  const waterW = inWater ? gives.underwaterPowerW ?? 0 : land * rainMYr / YEAR_S * RUNOFF * WATER_KG_M3 * gravityMs2 * gives.reliefM * TURBINE;
+  const runoff = gives.availableRunoffM3Yr;
+  if (!inWater && runoff === undefined) unknown.push('runoff after withdrawals');
+  const waterW = inWater ? gives.underwaterPowerW ?? 0
+    : runoff === undefined ? 0 : runoff / YEAR_S * WATER_KG_M3 * gravityMs2 * gives.reliefM * TURBINE;
   const windW = !inWater && pressurePa >= WIND_LEAST_PA ? land * WIND_WM2_AT_EARTH * fluxWm2 / EARTH_FLUX_WM2 : 0;
   const sunW = inWater ? 0 : land * COLLECTOR_LAND * groundLightWm2 * COLLECTOR;
   const groundHeatW = inWater ? 0 : land * gives.heatFlowWm2 * HEAT_ENGINE, turns = waterW + windW + groundHeatW;
@@ -285,11 +288,13 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
   const shellM2 = 4 * Math.PI * orbitRadiusM * orbitRadiusM, collects = Math.min(SWARM_MOST, gives.feedstockKg / COLLECTOR_KG_M2 / shellM2, powerAtKardashevW(mostKardashev) / starLuminosityW), swarmMostW = collects * starLuminosityW;
   const wants = LEAST_C + (Math.min(SAIL_C, FUSION_C + (SAIL_C - FUSION_C) * collects) - LEAST_C) * draw(peopleSeed, 'people.fleet.speed');
   const affords = Math.min(wants, Math.sqrt(swarmMostW / 2 / fleetPowerW(1)));
-  const facts: Facts = { inWater, dryLandM2: land, oxygenShare: oxygenFraction, plantsWm2, farms, leafy, nobody, ore: causes.oreRichness, woodShare: causes.woodShare,
+  const facts: Facts = { inWater, dryLandM2: land, oxygenShare: oxygenFraction, plantsWm2, farms, leafy, nobody, ore: causes.oreRichness, wood,
     fossilJ: fossil ? fossilFuelJ : 0, fuelGap, nativeMetalKg: gives.workableNativeMetalKg ?? 0, ventMetalKg: gives.ventMetalKg ?? 0, waterTurnsW: turns, sunW,
     uraniumKg: gives.uraniumKg, splits, fissileShare: fissile, systemAgeGyr: causes.systemAgeGyr, waterShare, temperatureK, deltaVMs: deltaV, chemicalShare: chemical, nuclearShare: nuclear,
     neighbours: gives.neighbours, feedstockKg: gives.feedstockKg, starLuminosityW, swarmMostW, heatMostW, fleetC: affords, collects, brings };
   const web = solveWeb(ABILITIES, facts, stays);
+  const electricAtLanding = brings.has('electric') && web.electric.reached;
+  if (electricAtLanding) widen(0, FIELDS.electric);
   const why = (id: DevelopmentStepId) => { const at = web[id]; return at.reached ? '' : at.why; };
   const via = (id: DevelopmentStepId) => { const at = web[id]; return at.reached ? at.via : null; };
   const open = (id: DevelopmentStepId, years: () => Years, reason: () => string) => web[id].reached ? (yes(id, years(), reason(), via(id)), true) : (no(id, why(id)), false);
@@ -304,13 +309,16 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
   if (open('steam', () => lived('steam'), () => fossil ? `${said(fossilFuelJ)} J of fuel that old life laid down` : `wood alone: ${fuelGap ?? 'no recoverable coal or oil'}`)) {
     steps.steam = { ...steps.steam, passedVia: brings.has('steam') ? 'brought along' : fossil ? null : 'by wood' };
     const from = steps.steam.firstReachedYears!;
-    if (fossil) { opens('fossilW', from, Infinity, FOSSIL_START_PER_HEAD_W, fossilFuelJ); widen(from, FIELDS.steam); }
+    if (fossil) {
+      opens('fossilW', from, Infinity, FOSSIL_START_PER_HEAD_W, fossilFuelJ);
+      if (!electricAtLanding) widen(from, FIELDS.steam);
+    }
   }
 
   if (open('electric', () => lived('electric'), () => `water ${said(waterW)} W, wind ${said(windW)} W, sun ${said(sunW)} W, ground ${said(groundHeatW)} W to be had`)) {
     const from = steps.electric.firstReachedYears!;
     opens('waterW', from, waterW); opens('windW', from, windW); opens('sunW', from, sunW); opens('groundHeatW', from, groundHeatW);
-    widen(from, FIELDS.electric);
+    if (!electricAtLanding) widen(from, FIELDS.electric);
   }
 
   if (open('atom', () => bringsAtom ? 0 : lived(splits ? 'atom' : 'fusion'), () => splits ? `${said(gives.uraniumKg)} kg of uranium, ${said(fissile * 100)} % of it splits` : 'uranium is missing or too old: heavy hydrogen from the sea, much later')) {
@@ -324,7 +332,7 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
     () => `${said(deltaV / 1000)} km/s, ${said(arrives * 100)} % of a rocket arrives${waits > 1 ? `: ${said(waits)} years till they can feed one` : ''}`);
 
   const half: Omit<DevelopmentPlan, 'web' | 'opened' | 'steps' | 'citiesYears' | 'sailsYears' | 'fleetSpeedC' | 'nobody' | 'stopSummary'> = { peopleSeed, people, pieces, sources, needPerHeadW, heatMostW, starLuminosityW, unknown, leaveDeltaVMs: deltaV, wildFoodHeadsPerHa,
-    handFoodCapacityHeads, woodMostW: wood && has('fire') ? land * clampUnit(causes.woodShare) * plantsWm2 * WOOD_FOR_GOOD : 0 };
+    handFoodCapacityHeads, woodMostW: has('fire') ? woodMostW : 0 };
   if (!web.system.reached) no('system', why('system'));
   else {
     const from = steps.orbit.firstReachedYears!, liftedKgYear = Math.max(1, powerOn(half, from).totalPowerUsedW * YEAR_S * LIFT_SHARE_OF_POWER * arrives / 13.4e6);

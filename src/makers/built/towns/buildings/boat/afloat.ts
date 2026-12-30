@@ -15,10 +15,10 @@ interface Afloat {
   b: Boat; m: number[]; inv: (p: Vector3) => Vector3; pose: { z: number; trim: number; heel: number };
   yaw: number; at: Vector3; speed: number; outline: [number, number][]; p: Placed;
 }
-const rotated = (yaw: number, trim: number, heel: number): number[][] => {
+export const rotated = (yaw: number, trim: number, heel: number): [Vector3, Vector3, Vector3] => {
   const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(trim), st = Math.sin(trim), ch = Math.cos(heel), sh = Math.sin(heel);
-  const X = [cy * ct, sy * ct, st], Y0 = [-sy, cy, 0], Z0 = [-cy * st, -sy * st, ct];
-  return [X, Y0.map((v, i) => v * ch + Z0[i]! * sh), Z0.map((v, i) => v * ch - Y0[i]! * sh)];
+  const X: Vector3 = [cy * ct, sy * ct, st], Y0 = [-sy, cy, 0], Z0 = [-cy * st, -sy * st, ct];
+  return [X, Y0.map((v, i) => v * ch + Z0[i]! * sh) as Vector3, Z0.map((v, i) => v * ch - Y0[i]! * sh) as Vector3];
 };
 const kept = new WeakMap<Scene, Map<string, { obj: number; mesh: Mesh; key: string }>>();
 export function launch(sc: Scene, W: World, p: Placed): Afloat {

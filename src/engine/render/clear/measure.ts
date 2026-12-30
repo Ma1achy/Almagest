@@ -278,7 +278,7 @@ export const clearFields: readonly ClearFieldSpec[] = [{
   finest: 'Surface interface',
   cost: 'One light-face read per world and date',
   source: 'Fresnel and Beer-Lambert transmission through the 1 m liquid column',
-  reads: ['light'],
+  reads: [],
   faces: ['light'],
   state: 'used',
   async from(asked, take): Promise<Answer<() => number | null>> {

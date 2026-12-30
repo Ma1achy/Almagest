@@ -14,6 +14,7 @@ const LIST_COUNT_MOST = (1 << LIST_COUNT_BITS) - 1;
 
 export interface CellBounds {
   readonly items: number;
+  readonly revision: number;
   most(lo: readonly number[], edge: number, out: Float32Array, at: number): void;
   touches(item: number, lo: readonly number[], edge: number): boolean;
 }
@@ -25,6 +26,7 @@ export class TreeOnChip {
   private known = new Float32Array(0);
   private asked = new Uint8Array(0);
   private made = -1;
+  private bounded = -1;
   private buffer = new Float32Array(4 * 1024);
   private used = 0;
 
@@ -50,8 +52,9 @@ export class TreeOnChip {
 
   sync(): boolean {
     const { tree, system, bounds } = this, root = tree.roots[system];
-    if (!root || tree.made === this.made) return false;
+    if (!root || tree.made === this.made && bounds.revision === this.bounded) return false;
     this.made = tree.made;
+    this.bounded = bounds.revision;
     const first = tree.box(root.first), roots = root.dims[0] * root.dims[1] * root.dims[2];
     const order: number[] = Array.from({ length: roots }, (_, i) => root.first + i);
     const everything = Array.from({ length: bounds.items }, (_, i) => i), lists: number[] = [];

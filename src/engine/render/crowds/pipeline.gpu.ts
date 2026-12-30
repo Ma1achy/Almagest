@@ -184,6 +184,7 @@ export class CrowdPipeline {
   private drawGroup?: GPUBindGroup;
   private hizLayout: PackedHizLayout = hizPyramidLayout(0, 0);
   private mapping = false;
+  private written?: PackedCrowd['instances'];
   private copiedStats = false;
   private destroyed = false;
   private lastPackedMeta: Pick<PackedCrowd, 'slices' | 'bufferBytes'> = { slices: [], bufferBytes: 0 };
@@ -195,12 +196,22 @@ export class CrowdPipeline {
     private readonly ownsStore: boolean,
     readonly hasIndirectFirstInstance: boolean,
     private readonly pipes: CrowdPipelines,
+    private readonly placedBy?: CrowdPipeline,
   ) {}
+
+  beside(): CrowdPipeline {
+    return new CrowdPipeline(this.device, this.store, false, this.hasIndirectFirstInstance, this.pipes, this.placedBy ?? this);
+  }
+
+  get rows() {
+    const { viewsBuf: views, cellsBuf: cells, instancesBuf: instances, visibleBuf: visible, countersBuf: counters, indirectBuf: indirect } = this;
+    return views && cells && instances && visible && counters && indirect ? { views, cells, instances, visible, counters, indirect } : undefined;
+  }
 
   private allBuffers(): readonly (GPUBuffer | undefined)[] {
     return [
       this.hizUniform, this.cullUniform, this.compactUniform, this.drawUniform,
-      this.viewsBuf, this.cellsBuf, this.instancesBuf, this.lodsBuf,
+      this.viewsBuf, ...this.placedBy ? [] : [this.cellsBuf, this.instancesBuf], this.lodsBuf,
       this.depthInputBuf, this.hizBuf, this.scratchBuf, this.countersBuf,
       this.indirectBuf, this.visibleBuf, this.readbackBuf,
     ];
@@ -244,9 +255,9 @@ export class CrowdPipeline {
 
       const vw = this.ensureBuffer(this.viewsBuf, packed.views.byteLength, storage, 'Crowd views');
       this.viewsBuf = vw.buffer; cullDirty ||= vw.changed; drawDirty ||= vw.changed;
-      const cl = this.ensureBuffer(this.cellsBuf, packed.cells.byteLength, storage, 'Crowd cells');
+      const cl = this.sharedBuffer('cellsBuf') ?? this.ensureBuffer(this.cellsBuf, packed.cells.byteLength, storage, 'Crowd cells');
       this.cellsBuf = cl.buffer; cullDirty ||= cl.changed; drawDirty ||= cl.changed;
-      const ins = this.ensureBuffer(this.instancesBuf, packed.instances.byteLength, storage, 'Crowd instances');
+      const ins = this.sharedBuffer('instancesBuf') ?? this.ensureBuffer(this.instancesBuf, packed.instances.byteLength, storage, 'Crowd instances');
       this.instancesBuf = ins.buffer; cullDirty ||= ins.changed; drawDirty ||= ins.changed;
       const ld = this.ensureBuffer(this.lodsBuf, packed.lods.byteLength, storage, 'Crowd lods');
       this.lodsBuf = ld.buffer; cullDirty ||= ld.changed; compactDirty ||= ld.changed; drawDirty ||= ld.changed;
@@ -316,8 +327,11 @@ export class CrowdPipeline {
       this.device.queue.writeBuffer(this.cullUniform, 0, cullTable);
       this.device.queue.writeBuffer(this.compactUniform, 0, compactTable);
       this.device.queue.writeBuffer(this.viewsBuf, 0, packed.views);
-      this.device.queue.writeBuffer(this.cellsBuf, 0, packed.cells);
-      this.device.queue.writeBuffer(this.instancesBuf, 0, packed.instances);
+      if (!this.placedBy) {
+        this.device.queue.writeBuffer(this.cellsBuf, 0, packed.cells);
+        if (ins.changed || this.written !== packed.instances) this.device.queue.writeBuffer(this.instancesBuf, 0, packed.instances);
+        this.written = packed.instances;
+      }
       this.device.queue.writeBuffer(this.lodsBuf, 0, packed.lods);
       if (depthInput) {
         this.device.queue.writeBuffer(this.depthInputBuf, 0, depthInput.data);
@@ -330,7 +344,7 @@ export class CrowdPipeline {
         this.cullGroup = makeGroup(this.device, this.pipes.layouts.cull, [
           this.cullUniform, this.viewsBuf, this.cellsBuf, this.instancesBuf,
           this.lodsBuf, this.hizBuf, this.scratchBuf, this.countersBuf,
-        ], 80);
+        ], 96);
       }
       if (compactDirty || !this.compactGroup) {
         this.compactGroup = makeGroup(this.device, this.pipes.layouts.compact, [
@@ -474,6 +488,11 @@ export class CrowdPipeline {
     this.destroyed = true;
     for (const buf of this.allBuffers()) buf?.destroy();
     if (this.ownsStore) this.store.destroy();
+  }
+
+  private sharedBuffer(name: 'cellsBuf' | 'instancesBuf') {
+    const buffer = this.placedBy?.[name];
+    return buffer && { buffer, changed: buffer !== this[name] };
   }
 
   private ensureBuffer(

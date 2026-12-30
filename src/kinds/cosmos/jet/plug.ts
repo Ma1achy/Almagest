@@ -7,7 +7,7 @@ export default {
   reads: ['galaxy', 'holes', 'light', 'ages'],
   world: {
     under: ['galaxies', 'stars'],
-    open: async host => (await import('./world')).jetWorld(host),
+    open: async host => (await import('./view')).jetWorld(host),
   },
   views: [{
     id: 'flow',

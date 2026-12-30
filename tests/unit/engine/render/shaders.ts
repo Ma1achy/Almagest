@@ -21,7 +21,6 @@ import hideWgsl from '../../../../src/kinds/life/microscopic/tissues/skin.wgsl?r
 import zWgsl from '../../../../src/kinds/life/microscopic/tissues/geometry.wgsl?raw';
 import { layersCode, pictureCode, pointsCode as skyPoints, raysCode, sweepCode } from '../../../../src/kinds/land/weather/march/sky';
 import { blurCode, domeCode } from '../../../../src/kinds/land/weather/march/dome';
-import { frothCode } from '../../../../src/kinds/land/planet/living/sea/levels';
 import { towardCode } from '../../../../src/kinds/land/weather/march/fill';
 import { mapCodes } from '../../../../src/kinds/land/weather/columns/windows';
 import { viewCode } from '../../../../src/engine/render/light/lens/view-rows';
@@ -35,6 +34,10 @@ import earlyWebWgsl from '../../../../src/kinds/cosmos/primordial/web/pass.wgsl?
 import earlyDarkWgsl from '../../../../src/kinds/cosmos/primordial/web/dark.wgsl?raw';
 import earlyStampsWgsl from '../../../../src/kinds/cosmos/primordial/web/stamps.wgsl?raw';
 import { drawnShader } from '../../../../src/engine/render/drawn/records';
+import { galaxyPart } from '../../../../src/engine/render/volume/galaxies/part';
+import { sheetBuildCode } from '../../../../src/engine/render/volume/nebulae/sheet-job';
+import { volumeCode, volumeSweepCode } from '../../../../src/engine/render/volume/march/shader';
+import remnantMedium from '../../../../src/engine/render/volume/march/remnant.wgsl?raw';
 import { composeCode } from '../../../../src/engine/render/picture/shader-code';
 import leakSource from '../../../../src/engine/render/film/instant/leak.wgsl?raw';
 import instantSource from '../../../../src/engine/render/film/shaders/instant.wgsl?raw';
@@ -54,6 +57,8 @@ export const studies = (): Record<string, string> => ({
 
 export const shaders = (): Record<string, string> => ({
   ...Object.fromEntries((['cells', 'marks', 'page'] as const).map(k => [`drawn-${k}`, drawnShader(k)])), 'light-compose': composeCode([]),
+  'light-compose-galaxies': composeCode([galaxyPart]), 'light-measure-galaxies': galaxyPart.measure!.modules.join('\n'), 'nebula-shell': sheetBuildCode(),
+  'volume-remnant': volumeCode(remnantMedium), 'volume-remnant-sweep': volumeSweepCode(remnantMedium),
   'film-leak': leakSource, 'film-instant': instantSource, 'look-rows': flat + rowsCode, 'look-census': flat + rowsCode + censusCode, 'look-paint': paintCode, 'gas-maps': latticeWgsl + gasMaps, 'gas-maps-accepted': acceptedGasMaps,
   'birth-boiled': boiledCode(), 'birth-belts': beltsCode(), 'birth-field': fieldCode(),
   'star-threads': `${erfWgsl}\n${curvesWgsl}\n${threadsWgsl}`, 'star-threads-kept': threadsKeepWgsl,
@@ -72,6 +77,6 @@ export const shaders = (): Record<string, string> => ({
   'small-hide': srgbWgsl + zWgsl + filmWgsl + fresnelWgsl + radiationWgsl + ratioWgsl + hideWgsl,
   'small-swarm': swarmWgsl,
   'study-planetary-build': PLANETARY_BUILD_WGSL, 'study-net-build': NET_BUILD_WGSL,
-  warmth: heatCode, 'sea-froth': frothCode(),
+  warmth: heatCode,
   'matter-tiles': bakeCode(), water: waterCode(), 'early-first-light': firstLightWgsl, 'early-web': srgbWgsl + earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-rays': raysCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
 });

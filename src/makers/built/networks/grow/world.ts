@@ -1,6 +1,6 @@
+import { clamp } from '../../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { placeKey, placeParts } from '../../../../universe/address/place-key';
-import { clampUnit } from '../../settlements/units';
 import type { WorldCivilisation } from '../../settlements/world';
 import { choosePeopleNetSuite, type PeopleNetChoice } from '../choice';
 import { buildRegionInfrastructure, type RegionInfrastructure } from './region';
@@ -51,6 +51,17 @@ export function buildWorldInfrastructure(
   peoplesRarity: number,
   options: WorldInfrastructureOptions = {},
 ): Result<WorldInfrastructure, InfrastructureFault> {
+  const towns = infrastructureByTown(worldCiv, peoplesRarity, options);
+  let next = towns.next();
+  while (!next.done) next = towns.next();
+  return next.value;
+}
+
+export function* infrastructureByTown(
+  worldCiv: WorldCivilisation | null,
+  peoplesRarity: number,
+  options: WorldInfrastructureOptions = {},
+): Generator<void, Result<WorldInfrastructure, InfrastructureFault>> {
   if (peoplesRarity <= 0 && !worldCiv) {
     return failed({ kind: 'peoples-off' });
   }
@@ -68,20 +79,16 @@ export function buildWorldInfrastructure(
     worldCiv.snapshot,
   );
 
-  const regions: RegionInfrastructure[] = worldCiv.regions.map(reg =>
-    buildRegionInfrastructure(
-      reg.regionAddress,
-      reg.regionSeed,
-      reg.centreDir,
-      reg.grid,
-      reg.settlements,
-      reg.routes,
+  const regions: RegionInfrastructure[] = [];
+  for (const reg of worldCiv.regions) {
+    regions.push(yield* buildRegionInfrastructure(
+      reg,
       worldCiv.causes,
       worldCiv.record,
       worldCiv.snapshot,
       options.cutIds,
-    ),
-  );
+    ));
+  }
 
   const worldScale = buildWorldScaleNets(
     worldCiv.causes.bodyAddress,
@@ -199,8 +206,8 @@ export function buildWorldInfrastructure(
   const returnFlowM3S = Math.max(0, totalWasteLps * 1e-3);
   const damStorageM3 = damCount * 2.4e6;
   const corridorDensityPerM = barrierLengthM / Math.max(1e6, totalRegionAreaM2);
-  const habitatFragmentationShare = clampUnit(corridorDensityPerM * 850);
-  const waterQualityShare = clampUnit(1 - untreatedEffluentM3S / Math.max(0.05, riverWithdrawalM3S + 0.2));
+  const habitatFragmentationShare = clamp(corridorDensityPerM * 850, 0, 1);
+  const waterQualityShare = clamp(1 - untreatedEffluentM3S / Math.max(0.05, riverWithdrawalM3S + 0.2), 0, 1);
 
   const environment: WorldEnvironmentImpact = {
     nightLightPowerW,

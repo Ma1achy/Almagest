@@ -6,7 +6,7 @@ import { worldFor } from '../../../engine/run/fields/near';
 import { climateFromGlobe, climateOverDryGround } from '../../../kinds/land/planet/living/air/weather-climate';
 import { broadGroundM } from '../../../kinds/land/planet/living/ground/broad';
 import { MONTHS, sampleClimateAt, sampleClimateMonth, type ClimateSample, type WorldClimate } from '../../../makers/land/climate';
-import { groundHeight } from '../../../makers/land/planet-sites/land/ground/relief';
+import { groundRelief } from '../../../makers/land/planet-sites/land/ground/relief';
 import { finerClimate, type Globe } from '../../../makers/land/planet-sites/living/globe';
 import { livingPlanet } from '../../../makers/land/planet-sites/living/of-body';
 import type { Climate } from '../../../makers/land/climate/gives';
@@ -64,7 +64,7 @@ async function localClimate(take: Take, asked: PlaceAsked): Promise<Answer<{
   const planet = livingPlanet(system, body);
   const land = worldFor(landOf(system, body), body.radius);
   const climate = climateOver(land, planet);
-  const heightM = groundHeight(land, 0);
+  const heightM = groundRelief(land, 0);
   return succeeded({ climate, heightM, system, bodyId: body.id,
     forcing: () => forcingOf(climate, () => climateOverDryGround(climate, heightM)) });
 }

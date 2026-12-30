@@ -42,7 +42,7 @@ export async function census(ask: InspectionAsk): Promise<Result<unknown, VerbFa
   const { inspection, flags, args, how } = ask, query = queryWords(args);
   if (!inspection || !query.length) return failed({ kind: 'usage', say: 'Open a visit and use census QUESTION --worlds N.' });
   const worlds = Number(flags.worlds ?? 10), seed = Number(flags.seed ?? ask.seed);
-  // source: .job/older/a-town.md, stellar neighbourhood used for the ocean-world survey
+  // source: the ocean-world stellar-neighbourhood survey cited in d00a18b03~1.
   const mostStars = Number(flags.stars ?? Math.max(64, worlds)), radiusPc = Number(flags.radius ?? 1000);
   if (![worlds, seed, mostStars].every(Number.isSafeInteger) || worlds < 1 || seed < 0 || mostStars < 1 || !Number.isFinite(radiusPc) || radiusPc <= 0) {
     return failed({ kind: 'usage', say: 'Use positive whole --worlds and --stars, a whole --seed and a positive --radius in parsecs.' });

@@ -1,0 +1,199 @@
+// #import ../crowds/thin.wgsl
+// #import ../matter/surface/sunlight.wgsl
+// #import ./head.wgsl
+// #import ./shade.wgsl
+struct EyeView {
+  origin: vec3f, pixelX: f32,
+  residual: vec3f, pixelY: f32,
+  right: vec3f, focalPx: f32,
+  down: vec3f, metres: f32,
+  back: vec3f, shift: f32,
+  nowS: f32, growS: f32, inGalaxy: f32, spare: f32,
+}
+struct PlacedCell {
+  posHi: vec3f, radiusM: f32,
+  posLo: vec3f, frameIndex: u32,
+  parentIndex: u32, cellFlags: u32, firstInstance: u32, instanceCount: u32,
+  bornS: f32, growS: f32, coarseLowerM: f32, minPixelSize: f32,
+}
+struct PlacedItem {
+  posHi: vec3f, radiusM: f32,
+  posLo: vec3f, scaleM: f32,
+  quat: vec4f,
+  parentOffset: vec3f, bornS: f32,
+  archetypeIndex: u32, cellIndex: u32, emitterId: u32, instFlags: u32,
+  row: u32, piece: u32, joints: u32, pieces: u32,
+  centre: vec3f, lot: f32,
+  whole: vec3f, wholeRadiusM: f32,
+}
+struct ShownItem { instanceIndex: u32, bucketIndex: u32, depthKey: u32, growBits: u32 }
+struct Bucket {
+  index: u32, firstsOffset: u32, indirectFirst: u32, level: u32,
+  made: u32, mesh: u32, square: u32, materials: u32,
+  nearM: f32, leastPx: f32, spare0: f32, spare1: f32,
+}
+@group(0) @binding(0) var<uniform> bucket: Bucket;
+@group(0) @binding(1) var<storage, read> eyes: array<EyeView>;
+@group(0) @binding(2) var<storage, read> placedCells: array<PlacedCell>;
+@group(0) @binding(3) var<storage, read> placedItems: array<PlacedItem>;
+@group(0) @binding(4) var<storage, read> shownItems: array<ShownItem>;
+@group(0) @binding(5) var<storage, read> crowdCounters: array<u32>;
+@group(0) @binding(6) var<storage, read> pool: array<u32>;
+@group(0) @binding(8) var<uniform> shadeView: ShadeView;
+@group(0) @binding(10) var shadeDepth: texture_depth_2d_array;
+@group(0) @binding(11) var shadeNear: sampler_comparison;
+@group(1) @binding(0) var<storage, read> matter_table: array<vec4u>;
+
+fn material_row(own: u32) -> u32 { return pool[bucket.materials + own]; }
+
+struct Standing { head: Head, offsetM: vec3f, centreM: vec3f, swell: f32 }
+fn inFrame(v: EyeView, m: vec3f) -> vec3f { return vec3f(dot(v.right, m), dot(v.down, m), dot(v.back, m)); }
+
+// source: core/physics/frames/stand.ts, a world's frame is mirrored along z
+fn placedTurn(item: PlacedItem, v: vec3f) -> vec3f { return turned(v, item.quat) * vec3f(1.0, 1.0, select(1.0, -1.0, (item.instFlags & 32u) != 0u)); }
+fn lampPosition(body: Atmosphere) -> vec3f { return bitcast<vec4f>(sunlight[body.first + body.spheres]).xyz; }
+
+fn standing(item: PlacedItem, there: f32) -> Standing {
+  let v = eyes[placedCells[item.cellIndex].frameIndex];
+  let rel = (item.posHi - v.origin) + (item.posLo - v.residual) - v.shift * v.back;
+  let up = normalize(item.posHi);
+  let ax = placedTurn(item, vec3f(1.0, 0.0, 0.0));
+  let ay = placedTurn(item, vec3f(0.0, 1.0, 0.0));
+  let az = placedTurn(item, vec3f(0.0, 0.0, 1.0));
+  let body = atmosphere(item.instFlags >> 8u);
+  let sunM = lampPosition(body) - item.posHi * v.metres;
+  let sun = normalize(sunM);
+  var it: Head;
+  it.at = inFrame(v, rel) * v.metres;
+  it.x = inFrame(v, ax);
+  it.y = inFrame(v, ay);
+  it.z = inFrame(v, az);
+  it.row = item.row;
+  it.made = bucket.made;
+  it.level = bucket.level;
+  it.mesh = bucket.mesh;
+  it.item = item.emitterId;
+  it.up = vec3f(dot(ax, up), dot(ay, up), dot(az, up));
+  it.sun = vec3f(dot(ax, sun), dot(ay, sun), dot(az, sun));
+  it.rise_km = (length(item.posHi) * v.metres - body.radiusM) * 1e-3;
+  it.there = there;
+  it.shown = 1.0;
+  it.joints = item.joints;
+  it.pieces = item.pieces;
+  it.pixel = 1.0 / v.focalPx;
+  let middle = rel * v.metres + item.centre * v.metres;
+  let depthM = max(bucket.nearM, -dot(v.back, middle) - item.radiusM);
+  var swell = 1.0;
+  if ((item.instFlags & 8u) != 0u) { swell = thinned(2.0 * item.radiusM / depthM * v.focalPx, bucket.leastPx, item.lot); }
+  return Standing(it, rel * v.metres, item.centre * v.metres, swell);
+}
+
+struct ThingCorner {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat) item: vec4u,
+  @location(1) @interpolate(perspective, centroid) p: vec3f,
+  @location(2) @interpolate(perspective, centroid) n: vec3f,
+  @location(3) @interpolate(perspective, centroid) wear: vec4f,
+  @location(4) @interpolate(perspective, centroid) fromEyeM: vec3f,
+  @location(5) @interpolate(perspective, centroid) sky: f32,
+}
+
+struct Put { corner: Vertex, offsetM: vec3f, item: u32, grow: u32 }
+fn putCorner(v: u32, shown: u32) -> Put {
+  let first = select(crowdCounters[bucket.firstsOffset + bucket.index], 0u, bucket.indirectFirst != 0u);
+  let seen = shownItems[first + shown];
+  let item = placedItems[seen.instanceIndex];
+  let own = standing(item, bitcast<f32>(seen.growBits));
+  corner_sky = 1.0;
+  let corner = KIND_pose(own.head, item.piece, v);
+  let fromM = placedTurn(item, corner.p);
+  return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), seen.instanceIndex, seen.growBits);
+}
+
+@vertex fn thingVertex(@builtin(vertex_index) v: u32, @builtin(instance_index) shown: u32) -> ThingCorner {
+  let put = putCorner(v, shown);
+  let item = placedItems[put.item];
+  let eye = eyes[placedCells[item.cellIndex].frameIndex];
+  let c = put.corner;
+  var sent: ThingCorner;
+  sent.pos = vec4f(dot(eye.right, put.offsetM) * eye.pixelX * eye.focalPx, dot(eye.down, put.offsetM) * eye.pixelY * eye.focalPx, bucket.nearM, -dot(eye.back, put.offsetM));
+  sent.item = vec4u(put.item, put.grow, c.part, 0u);
+  sent.p = c.p;
+  sent.n = c.n;
+  sent.wear = vec4f(c.uv, c.edge, c.own);
+  sent.fromEyeM = put.offsetM;
+  sent.sky = corner_sky;
+  if (film_posed()) { sent.item.w = 1u; }
+  return sent;
+}
+
+@vertex fn shadeVertex(@builtin(vertex_index) v: u32, @builtin(instance_index) shown: u32) -> @builtin(position) vec4f {
+  let put = putCorner(v, shown);
+  if (film_posed()) { return vec4f(0.0, 0.0, -1.0, 1.0); }
+  return shadeClip(put.offsetM, bucket.square);
+}
+
+// source: mean reflectance of land without snow, Cess and Vulis (1989)
+const GROUND_SENT = 0.18;
+
+struct ThingLight { leaving: vec3f, normal: vec3f, exposure: f32, through: vec3f, between: vec3f }
+fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
+  let item = placedItems[c.item.x];
+  let own = standing(item, bitcast<f32>(c.item.y));
+  let it = own.head;
+  let metres = eyes[placedCells[item.cellIndex].frameIndex].metres;
+  let eye = -normalize(c.fromEyeM);
+  let ax = placedTurn(item, vec3f(1.0, 0.0, 0.0));
+  let ay = placedTurn(item, vec3f(0.0, 1.0, 0.0));
+  let az = placedTurn(item, vec3f(0.0, 0.0, 1.0));
+  let eyeOwn = vec3f(dot(ax, eye), dot(ay, eye), dot(az, eye));
+  var n = normalize(c.n);
+  if (dot(n, eyeOwn) < 0.0) { n = -n; }
+  let acrossM = dpdx(c.p);
+  let downM = dpdy(c.p);
+  pixelAcrossM = acrossM;
+  pixelDownM = downM;
+  let fp = max(length(acrossM), length(downM));
+  corner_sky = c.sky;
+  let m = KIND_matter(it, Hit(c.p, n, c.wear.xy, c.item.z, c.wear.z, c.wear.w), fp);
+  let skin = matter_skin(m);
+  let body = atmosphere(item.instFlags >> 8u);
+  let pointM = item.posHi * metres + placedTurn(item, c.p);
+  let up = normalize(pointM);
+  let altitudeM = max(0.0, length(item.posHi) * metres - body.radiusM + dot(up, placedTurn(item, c.p)));
+  let upOwn = vec3f(dot(ax, up), dot(ay, up), dot(az, up));
+  var light = matter_warm(skin, m.kelvin) + matter_lamp(m) + maker_glow;
+  var through = vec3f(1.0);
+  var between = vec3f(0.0);
+  for (var i = 0u; i < body.stars; i++) {
+    let shaft = shaftAt(body, i, pointM, up, altitudeM);
+    let sun = vec3f(dot(ax, shaft.sun), dot(ay, shaft.sun), dot(az, shaft.sun));
+    var clear = shaft.visible;
+    if (i == 0u && clear > 0.0) { clear *= shadeShare(placedCells[item.cellIndex].frameIndex, c.fromEyeM, placedTurn(item, n)); }
+    light += shaft.flux * clear * matter_sun(skin, sun, shaft.radiusRad, eyeOwn);
+    let open = clamp(c.sky, 0.0, 1.0);
+    let ground = GROUND_SENT / 3.14159265 * (shaft.sky + shaft.flux * shaft.visible * max(dot(up, shaft.sun), 0.0));
+    let ambient = hemisphereAmbient(skin.n, upOwn, open * shaft.sky, open * ground);
+    let view = mirrorView(skin, n, eyeOwn);
+    light += matterSurroundings(skin, eyeOwn, ambient, open * mix(ground, shaft.sky / 3.14159265, skyShare(view, upOwn)), ground);
+    if (path && body.angles > 0u) {
+      through = pow(shaft.vertical, vec3f(columnsTo(body, altitudeM, up, -c.fromEyeM)));
+      between += airLight(shaft, -eye, through);
+    }
+  }
+  return ThingLight(light, placedTurn(item, skin.n), body.exposure, through, between);
+}
+
+@fragment fn thingPixel(c: ThingCorner) -> @location(0) vec4f {
+  let s = thingLight(c, true);
+  return vec4f(clamp((s.through * s.leaving + s.between) * s.exposure, vec3f(0.0), vec3f(1.0)), 1.0);
+}
+
+struct ThingHit { @location(0) geometry: vec4u, @location(1) radiance: vec4u }
+@fragment fn thingHit(c: ThingCorner) -> ThingHit {
+  let s = thingLight(c, false);
+  let item = placedItems[c.item.x];
+  let eye = eyes[placedCells[item.cellIndex].frameIndex];
+  let normal = inFrame(eye, s.normal);
+  return ThingHit(bitcast<vec4u>(vec4f(normal, length(c.fromEyeM))), vec4u(bitcast<vec3u>(s.leaving), item.emitterId));
+}

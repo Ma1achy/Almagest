@@ -43,30 +43,27 @@ fn sweepReadPlane(grid: VolumeLightGrid, uv: vec2f, iz: u32, slot: u32) -> vec4f
   return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
 }
 
-// source: planet-clouds sunvol.rs, top-down plane sweep accumulating lamp optical depth and L0+L1 SH bounced light.
-@compute @workgroup_size(8, 8)
-fn sweepLightPlane(@builtin(global_invocation_id) id: vec3u) {
-  let bound = volumeBounds[sweepUniform.boundIndex];
-  let grid = volumeLightGrids[sweepUniform.gridIndex];
-  if (id.x >= grid.nx || id.y >= grid.ny) { return; }
-  let iz = sweepUniform.layerIndex;
+fn sweepLightCell(boundIndex: u32, gridIndex: u32, ix: u32, iy: u32, iz: u32, directionFlag: u32) {
+  let bound = volumeBounds[boundIndex];
+  let grid = volumeLightGrids[gridIndex];
+  if (ix >= grid.nx || iy >= grid.ny) { return; }
   let cellSize = grid.sizeM / vec3f(f32(grid.nx), f32(grid.ny), f32(grid.nz));
   let cellFootM = max(cellSize.x, max(cellSize.y, cellSize.z)) * 0.55;
-  let rel = vec3f(f32(id.x) + 0.5, f32(id.y) + 0.5, f32(iz) + 0.5) / vec3f(f32(grid.nx), f32(grid.ny), f32(grid.nz));
+  let rel = vec3f(f32(ix) + 0.5, f32(iy) + 0.5, f32(iz) + 0.5) / vec3f(f32(grid.nx), f32(grid.ny), f32(grid.nz));
   let pointM = sweepCellPoint(grid, rel);
 
-  let m = volumeMedium(pointM, cellFootM, sweepUniform.boundIndex);
+  let m = volumeMedium(pointM, cellFootM, boundIndex);
   let extMean = (m.extinctionPerM.x + m.extinctionPerM.y + m.extinctionPerM.z) / 3.0;
   let dz = cellSize.z;
 
-  if (sweepUniform.directionFlag == 0u) {
+  if (directionFlag == 0u) {
     var tau01 = vec4f(0.0);
     var tau23 = vec4f(0.0);
     let lamps = min(bound.lampCount, 4u);
     for (var li = 0u; li < lamps; li++) {
       let lamp = volumeLamps[bound.lampFirst + li];
       if (lamp.kind == 1u) { continue; }
-      let dir = lamp.direction;
+      let dir = lamp.direction * 1.0;
       let upCos = max(abs(dot(grid.axisZ, dir)), 0.06);
       let pathM = min(dz / upCos, max(grid.sizeM.x, grid.sizeM.y) * 0.5);
       var aboveTau = 0.0;
@@ -82,7 +79,7 @@ fn sweepLightPlane(@builtin(global_invocation_id) id: vec3u) {
       let sub = 4u;
       for (var s = 0u; s < sub; s++) {
         let midP = pointM + dir * (pathM * (f32(s) + 0.5) / f32(sub));
-        let sm = volumeMedium(midP, cellFootM, sweepUniform.boundIndex);
+        let sm = volumeMedium(midP, cellFootM, boundIndex);
         segTau += ((sm.extinctionPerM.x + sm.extinctionPerM.y + sm.extinctionPerM.z) / 3.0) * (pathM / f32(sub));
       }
       let total = min(aboveTau + segTau, 120.0);
@@ -93,21 +90,21 @@ fn sweepLightPlane(@builtin(global_invocation_id) id: vec3u) {
     }
     var skyAbove = 1.0;
     if (iz + 1u < grid.nz) {
-      let prevSky = sweepCells[sweepCellIndex(grid, id.x, id.y, iz + 1u, 2u)].w;
+      let prevSky = sweepCells[sweepCellIndex(grid, ix, iy, iz + 1u, 2u)].w;
       skyAbove = prevSky / (1.0 + 0.14 * extMean * dz);
     } else {
       skyAbove = 1.0 / (1.0 + 0.07 * extMean * dz);
     }
-    sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 0u)] = tau01;
-    sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 1u)] = tau23;
-    sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 2u)] = vec4f(grid.skyNmgy * (skyAbove / (2.0 * VOL_PI)), skyAbove);
-    sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 4u)] = vec4f(0.0, 0.0, 0.0, 1.0);
+    sweepCells[sweepCellIndex(grid, ix, iy, iz, 0u)] = tau01;
+    sweepCells[sweepCellIndex(grid, ix, iy, iz, 1u)] = tau23;
+    sweepCells[sweepCellIndex(grid, ix, iy, iz, 2u)] = vec4f(grid.skyNmgy * (skyAbove / (2.0 * VOL_PI)), skyAbove);
+    sweepCells[sweepCellIndex(grid, ix, iy, iz, 4u)] = vec4f(0.0, 0.0, 0.0, 1.0);
   } else {
-    var tau01 = sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 0u)];
-    var tau23 = sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 1u)];
+    var tau01 = sweepCells[sweepCellIndex(grid, ix, iy, iz, 0u)];
+    var tau23 = sweepCells[sweepCellIndex(grid, ix, iy, iz, 1u)];
     var groundBelow = 1.0;
     if (iz > 0u) {
-      let prevBelow = sweepCells[sweepCellIndex(grid, id.x, id.y, iz - 1u, 3u)].w;
+      let prevBelow = sweepCells[sweepCellIndex(grid, ix, iy, iz - 1u, 3u)].w;
       groundBelow = prevBelow / (1.0 + 0.14 * extMean * dz);
     } else {
       groundBelow = 1.0 / (1.0 + 0.07 * extMean * dz);
@@ -116,7 +113,7 @@ fn sweepLightPlane(@builtin(global_invocation_id) id: vec3u) {
     for (var li = 0u; li < lamps; li++) {
       let lamp = volumeLamps[bound.lampFirst + li];
       if (lamp.kind == 1u) { continue; }
-      let dir = lamp.direction;
+      let dir = lamp.direction * 1.0;
       let upCos = max(abs(dot(grid.axisZ, dir)), 0.06);
       let pathM = min(dz / upCos, max(grid.sizeM.x, grid.sizeM.y) * 0.5);
       var belowTau = 0.0;
@@ -134,16 +131,22 @@ fn sweepLightPlane(@builtin(global_invocation_id) id: vec3u) {
       else if (li == 2u) { tau23.y = total; }
       else { tau23.w = total; }
     }
-    let skyRec = sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 2u)];
+    let skyRec = sweepCells[sweepCellIndex(grid, ix, iy, iz, 2u)];
     let skyDown = grid.skyNmgy * (skyRec.w / (2.0 * VOL_PI));
     let groundUp = grid.groundNmgy * (groundBelow / (2.0 * VOL_PI));
     let sh0 = skyDown + groundUp;
     let dipole = skyDown - groundUp;
-    sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 0u)] = tau01;
-    sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 1u)] = tau23;
-    sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 2u)] = vec4f(sh0, skyRec.w);
-    sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 3u)] = vec4f(dipole * grid.axisZ.x, groundBelow);
-    sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 4u)] = vec4f(dipole * grid.axisZ.y, sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 4u)].w);
-    sweepCells[sweepCellIndex(grid, id.x, id.y, iz, 5u)] = vec4f(dipole * grid.axisZ.z, 0.0);
+    sweepCells[sweepCellIndex(grid, ix, iy, iz, 0u)] = tau01;
+    sweepCells[sweepCellIndex(grid, ix, iy, iz, 1u)] = tau23;
+    sweepCells[sweepCellIndex(grid, ix, iy, iz, 2u)] = vec4f(sh0, skyRec.w);
+    sweepCells[sweepCellIndex(grid, ix, iy, iz, 3u)] = vec4f(dipole * grid.axisZ.x, groundBelow);
+    sweepCells[sweepCellIndex(grid, ix, iy, iz, 4u)] = vec4f(dipole * grid.axisZ.y, sweepCells[sweepCellIndex(grid, ix, iy, iz, 4u)].w);
+    sweepCells[sweepCellIndex(grid, ix, iy, iz, 5u)] = vec4f(dipole * grid.axisZ.z, 0.0);
   }
+}
+
+// source: planet-clouds sunvol.rs, top-down plane sweep accumulating lamp optical depth and L0+L1 SH bounced light.
+@compute @workgroup_size(8, 8)
+fn sweepLightPlane(@builtin(global_invocation_id) id: vec3u) {
+  sweepLightCell(sweepUniform.boundIndex, sweepUniform.gridIndex, id.x, id.y, sweepUniform.layerIndex, sweepUniform.directionFlag);
 }

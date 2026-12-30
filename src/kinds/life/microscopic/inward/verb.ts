@@ -1,7 +1,7 @@
+import type { AddressedVerbAsk } from '../../../../universe/address/verb';
 import { failed, succeeded, type Result } from '../../../../core/result';
-import type { AnswerFault, Take } from '../../../../universe/address/faces';
+import type { AnswerFault } from '../../../../universe/address/faces';
 import type { Common } from '../../../../universe/common';
-import type { Moment } from '../../../../universe/time/clock';
 import type { InwardSubject } from '../gives';
 import { seedForInward } from './address';
 import { buildInwardProfile, defaultStuffIdForSubject, resolveStuff, subjectForStuff } from './chemistry';
@@ -9,14 +9,8 @@ import { childrenOf, explainInwardStep, resolveInwardAddress, stepAt, walkLadder
 
 export type InwardVerbFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
 
-export interface InwardVerbAsk {
-  readonly args: readonly string[];
-  readonly flags: Readonly<Record<string, string>>;
-  readonly seed: number;
+export interface InwardVerbAsk extends AddressedVerbAsk {
   readonly how: Common;
-  readonly moment: Moment;
-  readonly address: string | null;
-  readonly take: Take;
 }
 
 export interface InwardDoctorAsk {

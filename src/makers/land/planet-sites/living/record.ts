@@ -60,7 +60,7 @@ export function rayleigh(g: Gases): number {
 /** The old makers of alien places gave a grain its middle radius, um, and its spread as a log-normal has them (studio-worlds/airs.py `MIE`): here as effective radius and variance (Hansen and Travis 1974). */
 const spread = (um: number, wide: number, index: number, absorbs: readonly (readonly [number, number])[] | number): Omit<Air['dust'], 'depth'> => ({ radiusUm: um * exp(2.5 * wide * wide), variance: exp(wide * wide) - 1, index, absorbs: typeof absorbs === 'number' ? [[0.3, absorbs], [3, absorbs]] : absorbs });
 // source: ESTIMATE, typical salt/dust/tar/ice aerosol indices
-const HAZE: Record<Planet['hazeKind'], Omit<Air['dust'], 'depth'>> = {
+export const HAZE: Record<Planet['hazeKind'], Omit<Air['dust'], 'depth'>> = {
   salt: { radiusUm: 0.35, variance: 0.25, index: 1.42, absorbs: [[0.3, 0.002], [0.55, 0.001], [1, 0.002], [2.5, 0.01], [3, 0.15], [3.5, 0.02], [6, 0.06], [9, 0.25], [12, 0.1], [20, 0.2]] },
   dust: { radiusUm: 1.5, variance: 0.3, index: 1.5, absorbs: [[0.38, 0.0145], [0.44, 0.0095], [0.5, 0.006], [0.55, 0.004], [0.6, 0.0024], [0.67, 0.0014], [0.75, 0.0011], [1, 0.001], [2.5, 0.002], [3, 0.03], [6, 0.05], [8, 0.2], [9.5, 0.9], [12, 0.3], [20, 0.6], [30, 0.4]] },
   tar: { radiusUm: 0.45, variance: 0.2, index: 1.65, absorbs: [[0.3, 0.2], [0.4, 0.11], [0.5, 0.045], [0.6, 0.017], [0.7, 0.009], [0.9, 0.005], [2, 0.004], [3, 0.08], [3.4, 0.12], [5, 0.02], [7, 0.06], [12, 0.04]] },

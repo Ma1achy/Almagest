@@ -12,7 +12,7 @@ export interface VisitTools {
   passes(): Answer;
   buffer(action: string, name: string, flags: Record<string, string>): Answer;
   texture(action: string, name: string | undefined, flags: Record<string, string>): Answer;
-  travel(args: readonly string[], withinS: number, settle?: boolean): Answer;
+  travel(args: readonly string[], withinS: number, settle?: boolean, flags?: Readonly<Record<string, string>>): Answer;
   picture(withinS: number): Answer;
   pixel(args: readonly string[], flags: Readonly<Record<string, string>>): Answer;
   dump(args: readonly string[], flags: Readonly<Record<string, string>>): Answer;

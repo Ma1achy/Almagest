@@ -1,30 +1,26 @@
-import { failed, succeeded } from '../../../core/result';
+import { attempt, failed, succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
 import { FilmPass, type FilmStageSwitches } from '../film/pass.gpu';
 import srgbWgsl from '../shaders/srgb.wgsl?raw';
-import { sensorPitchMm } from './capture/focus';
+import { needsDefocus } from './lens/defocus';
+import { DefocusPass, type RearLayer } from './lens/defocus.gpu';
 import { DEFAULT_VISIBLE_BANDS, type LightBand } from './capture/input';
 import { builtInInstrumentRecords } from './capture/presets';
 import type { CameraStageSwitches, InstrumentRecord } from './capture/records';
 import {
-  BOKEH_LEVEL_COUNT,
-  BOKEH_PARAMS_BYTES,
   GLARE_ATLAS_PARAMS_BYTES,
   buildDiffractionPlanForInstrument,
   nextPowerOfTwo,
-  packBokehParams,
   packRayTracedGlareBuffers,
   spreadOnGrid,
 } from './lens/gpu-pack';
 import { eyeOfMedium, type EyeRecord, type EyeState } from './lens/eye/record';
 import { EyeFace } from './lens/eye/face.gpu';
 import { EyeSight } from './lens/eye/sight.gpu';
-import type { SkinNumbers } from './lens/eye/skin';
 import { PassBook } from './lens/passes.gpu';
 import { prescriptionFromLensDesign } from './lens/prescription';
 import { Transform } from './lens/transform.gpu';
 import bridgeWgsl from './picture-bridge.wgsl?raw';
-import bokehWgsl from './shaders/bokeh.wgsl?raw';
 import focusMotionWgsl from './shaders/focus-motion.wgsl?raw';
 import glareWgsl from './shaders/glare.wgsl?raw';
 import lookPackWgsl from './shaders/look-pack.wgsl?raw';
@@ -43,7 +39,6 @@ import {
 
 export const pictureBridgeSource = srgbWgsl + bridgeWgsl;
 export const focusMotionSource = focusMotionWgsl;
-export const bokehSource = bokehWgsl;
 export const glareSource = glareWgsl;
 export const sensorSource = sensorWgsl;
 export const lookPackSource = srgbWgsl + lookPackWgsl;
@@ -56,10 +51,19 @@ export interface GpuRadianceTarget {
   readonly buffer: GPUBuffer;
   readonly bytes: number;
   readonly pixelScaleArcsec?: number;
+  readonly nearestDepthM?: number;
   readonly meanRgb?: readonly [number, number, number];
   readonly adaptingCdM2?: number;
   readonly sources?: readonly GpuBrightSource[];
-  readonly lamps?: readonly { readonly xPx: number; readonly yPx: number; readonly depthM: number; readonly wattsPerM2: readonly [number, number, number] }[];
+  readonly behind?: RearLayer;
+}
+
+export interface LampSeen {
+  readonly xPx: number;
+  readonly yPx: number;
+  readonly depthM: number;
+  readonly wattsPerM2: readonly [number, number, number];
+  readonly radiusRad?: number;
 }
 
 export interface GpuScreenTarget {
@@ -109,20 +113,13 @@ function defaultPixelScaleArcsec(instrument: InstrumentRecord, width: number): n
 export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeSignal, BridgeDeveloped> {
   private readonly unpackPipe: GPUComputePipeline;
   private readonly focusPipe: GPUComputePipeline;
-  private readonly bokehApartBehindPipe: GPUComputePipeline;
-  private readonly bokehApartBeforePipe: GPUComputePipeline;
-  private readonly bokehApartRadiiPipe: GPUComputePipeline;
-  private readonly bokehCoarserPipe: GPUComputePipeline;
-  private readonly bokehSpreadPipe: GPUComputePipeline;
-  private readonly bokehAccumPipe: GPUComputePipeline;
-  private readonly bokehTogetherPipe: GPUComputePipeline;
+  private defocus?: DefocusPass;
   private readonly glarePipe: GPUComputePipeline;
   private readonly sensorPipe: GPUComputePipeline;
   private readonly packPipe: GPUComputePipeline;
 
   private readonly bridgeParamsBuf: GPUBuffer;
   private readonly focusParamsBuf: GPUBuffer;
-  private readonly bokehParamsBuf: GPUBuffer;
   private readonly spreadBook: PassBook;
   private readonly transform: Transform;
   private eyeSight?: EyeSight;
@@ -142,14 +139,6 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
   private fftPongBuf?: GPUBuffer;
   private fftW = 0;
   private fftH = 0;
-
-  private bokehBehindLevels: GPUBuffer[] = [];
-  private bokehBeforeLevels: GPUBuffer[] = [];
-  private bokehRadiiLevels: GPUBuffer[] = [];
-  private bokehSpreadBuf?: GPUBuffer;
-  private bokehAccumA?: GPUBuffer;
-  private bokehAccumB?: GPUBuffer;
-  private bokehBeforeSum?: GPUBuffer;
 
   private filmPass?: FilmPass;
   private planeA?: GPUBuffer;
@@ -172,7 +161,6 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     instrument: InstrumentRecord = builtInInstrumentRecords().camera50!,
     stages: CameraStageSwitches = {},
     format: GPUTextureFormat = 'rgba8unorm',
-    private readonly lidSkin?: SkinNumbers,
   ) {
     this.device = device;
     this.instrument = instrument;
@@ -180,7 +168,6 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.format = format;
     const unpackMod = device.createShaderModule({ label: 'camera unpack radiance', code: pictureBridgeSource });
     const focusMod = device.createShaderModule({ label: 'camera focus motion', code: focusMotionSource });
-    const bokehMod = device.createShaderModule({ label: 'camera pyramid bokeh', code: bokehSource });
     const glareMod = device.createShaderModule({ label: 'camera ray-traced glare', code: glareSource });
     const sensorMod = device.createShaderModule({ label: 'camera sensor', code: sensorSource });
     const packMod = device.createShaderModule({ label: 'camera look pack', code: lookPackSource });
@@ -190,13 +177,6 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
 
     this.unpackPipe = pipe(unpackMod, 'unpack_radiance');
     this.focusPipe = pipe(focusMod, 'camera_focus_motion');
-    this.bokehApartBehindPipe = pipe(bokehMod, 'bokeh_apart_behind');
-    this.bokehApartBeforePipe = pipe(bokehMod, 'bokeh_apart_before');
-    this.bokehApartRadiiPipe = pipe(bokehMod, 'bokeh_apart_radii');
-    this.bokehCoarserPipe = pipe(bokehMod, 'bokeh_coarser');
-    this.bokehSpreadPipe = pipe(bokehMod, 'bokeh_spread_layer');
-    this.bokehAccumPipe = pipe(bokehMod, 'bokeh_accumulate_level');
-    this.bokehTogetherPipe = pipe(bokehMod, 'bokeh_together');
     this.glarePipe = pipe(glareMod, 'camera_glare');
     this.sensorPipe = pipe(sensorMod, 'camera_sensor');
     this.packPipe = pipe(packMod, 'pack_screen');
@@ -205,7 +185,6 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     const storageUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     this.bridgeParamsBuf = device.createBuffer({ label: 'camera bridge params', size: BRIDGE_PARAMS_BYTES, usage: uniformUsage });
     this.focusParamsBuf = device.createBuffer({ label: 'camera focus params', size: FOCUS_MOTION_PARAMS_BYTES, usage: uniformUsage });
-    this.bokehParamsBuf = device.createBuffer({ label: 'camera bokeh params', size: BOKEH_PARAMS_BYTES, usage: uniformUsage });
     this.glareParamsBuf = device.createBuffer({ label: 'camera glare params', size: GLARE_ATLAS_PARAMS_BYTES, usage: uniformUsage });
     this.sensorParamsBuf = device.createBuffer({ label: 'camera sensor params', size: SENSOR_PARAMS_BYTES, usage: uniformUsage });
     this.sourcesBuf = device.createBuffer({ label: 'camera bright sources', size: 64 * 32, usage: storageUsage });
@@ -215,19 +194,13 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
   }
 
   get bytes(): number {
-    let total = (this.planeA?.size ?? 0) + (this.planeB?.size ?? 0) + (this.auxBuf?.size ?? 0) +
+    const total = (this.planeA?.size ?? 0) + (this.planeB?.size ?? 0) + (this.auxBuf?.size ?? 0) +
       (this.screenBuf?.size ?? 0) + (this.meterBuf?.size ?? 0) +
       (this.ghostMetaBuf?.size ?? 0) + (this.ghostPatchesBuf?.size ?? 0) +
       (this.otfBuf?.size ?? 0) + (this.kernelWaves?.size ?? 0) + (this.fftPingBuf?.size ?? 0) + (this.fftPongBuf?.size ?? 0) +
-      this.spreadBook.bytes + (this.eyeSight?.bytes ?? 0) +
-      (this.bokehSpreadBuf?.size ?? 0) + (this.bokehAccumA?.size ?? 0) +
-      (this.bokehAccumB?.size ?? 0) + (this.bokehBeforeSum?.size ?? 0) +
-      this.bridgeParamsBuf.size + this.focusParamsBuf.size + this.bokehParamsBuf.size +
-      this.glareParamsBuf.size + this.sensorParamsBuf.size +
+      this.spreadBook.bytes + (this.eyeSight?.bytes ?? 0) + (this.eyeFace?.bytes ?? 0) + (this.defocus?.bytes ?? 0) +
+      this.bridgeParamsBuf.size + this.focusParamsBuf.size + this.glareParamsBuf.size + this.sensorParamsBuf.size +
       this.sourcesBuf.size + this.dummyBuf.size;
-    for (const b of this.bokehBehindLevels) total += b.size;
-    for (const b of this.bokehBeforeLevels) total += b.size;
-    for (const b of this.bokehRadiiLevels) total += b.size;
     return total;
   }
 
@@ -239,46 +212,10 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.stages = stages;
   }
 
+  get eyeWaiting(): number { return this.eyeSight?.waiting ?? 0; }
+
   setEye(record: EyeRecord, state: EyeState) {
     this.eye = { record, state };
-  }
-
-  private dropBokehBuffers() {
-    for (const b of this.bokehBehindLevels) b.destroy();
-    for (const b of this.bokehBeforeLevels) b.destroy();
-    for (const b of this.bokehRadiiLevels) b.destroy();
-    this.bokehBehindLevels = [];
-    this.bokehBeforeLevels = [];
-    this.bokehRadiiLevels = [];
-    this.bokehSpreadBuf?.destroy();
-    this.bokehAccumA?.destroy();
-    this.bokehAccumB?.destroy();
-    this.bokehBeforeSum?.destroy();
-    this.bokehSpreadBuf = undefined;
-    this.bokehAccumA = undefined;
-    this.bokehAccumB = undefined;
-    this.bokehBeforeSum = undefined;
-  }
-
-  private ensureBokehBuffers(width: number, height: number) {
-    if (this.bokehBehindLevels.length === BOKEH_LEVEL_COUNT && this.bokehAccumA && this.bokehAccumA.size >= width * height * 16) return;
-    this.dropBokehBuffers();
-    const rw = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
-    let lw = width;
-    let lh = height;
-    for (let l = 0; l < BOKEH_LEVEL_COUNT; l++) {
-      const bytes = Math.max(64, lw * lh * 16);
-      this.bokehBehindLevels.push(this.device.createBuffer({ label: `bokeh behind L${l}`, size: bytes, usage: rw }));
-      this.bokehBeforeLevels.push(this.device.createBuffer({ label: `bokeh before L${l}`, size: bytes, usage: rw }));
-      this.bokehRadiiLevels.push(this.device.createBuffer({ label: `bokeh radii L${l}`, size: bytes, usage: rw }));
-      lw = Math.max(1, Math.ceil(lw / 2));
-      lh = Math.max(1, Math.ceil(lh / 2));
-    }
-    const fullBytes = Math.max(64, width * height * 16);
-    this.bokehSpreadBuf = this.device.createBuffer({ label: 'bokeh spread', size: fullBytes, usage: rw });
-    this.bokehAccumA = this.device.createBuffer({ label: 'bokeh accum A', size: fullBytes, usage: rw });
-    this.bokehAccumB = this.device.createBuffer({ label: 'bokeh accum B', size: fullBytes, usage: rw });
-    this.bokehBeforeSum = this.device.createBuffer({ label: 'bokeh before sum', size: fullBytes, usage: rw });
   }
 
   private ensureFftBuffers(fftW: number, fftH: number) {
@@ -306,7 +243,6 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.auxBuf?.destroy();
     this.screenBuf?.destroy();
     this.meterBuf?.destroy();
-    this.dropBokehBuffers();
     this.filmPass?.destroy();
     this.filmPass = undefined;
     this.width = width;
@@ -327,107 +263,6 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       : DEFAULT_VISIBLE_BANDS;
   }
 
-  private encodeBokehPyramid(
-    encoder: GPUCommandEncoder,
-    inputPlane: GPUBuffer,
-    outputPlane: GPUBuffer,
-    pixelScaleArcsec: number,
-    fNumber: number,
-  ): void {
-    this.ensureBokehBuffers(this.width, this.height);
-    const prescription = prescriptionFromLensDesign(this.instrument.lens);
-    const pitchMm = sensorPitchMm(this.instrument.lens.focalLengthMm, pixelScaleArcsec);
-    const maxRadius = this.instrument.focus.maxBokehRadiusPx ?? 24;
-    const focusM = this.instrument.focus.focusDistanceM;
-    const obs = this.instrument.pupil?.centralObstructionRatio ?? 0;
-
-    const dispatch = (
-      pipe: GPUComputePipeline,
-      a: GPUBuffer,
-      b: GPUBuffer,
-      c: GPUBuffer,
-      d: GPUBuffer,
-      out: GPUBuffer,
-      gx: number,
-      gy: number,
-      paramsBuf: ArrayBuffer,
-    ) => {
-      this.device.queue.writeBuffer(this.bokehParamsBuf, 0, paramsBuf);
-      const group = this.device.createBindGroup({
-        layout: pipe.getBindGroupLayout(0),
-        entries: [
-          { binding: 0, resource: { buffer: this.bokehParamsBuf } },
-          { binding: 1, resource: { buffer: a } },
-          { binding: 2, resource: { buffer: b } },
-          { binding: 3, resource: { buffer: c } },
-          { binding: 4, resource: { buffer: d } },
-          { binding: 5, resource: { buffer: out } },
-        ],
-      });
-      const pass = encoder.beginComputePass({ label: 'camera bokeh' });
-      pass.setPipeline(pipe);
-      pass.setBindGroup(0, group);
-      pass.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 8));
-      pass.end();
-    };
-
-    const baseOpts = {
-      width: this.width,
-      height: this.height,
-      stride: this.stride,
-      level: 0,
-      srcWidth: this.width,
-      srcHeight: this.height,
-      dstWidth: this.width,
-      dstHeight: this.height,
-      focusDistanceM: focusM,
-      fNumber,
-      pitchMm,
-      maxBokehRadiusPx: maxRadius,
-      isBefore: false,
-      obstructionRatio: obs,
-    };
-    const p0 = packBokehParams(prescription, baseOpts);
-    dispatch(this.bokehApartBehindPipe, inputPlane, this.auxBuf!, this.dummyBuf, this.dummyBuf, this.bokehBehindLevels[0]!, this.width, this.height, p0);
-    dispatch(this.bokehApartBeforePipe, inputPlane, this.auxBuf!, this.dummyBuf, this.dummyBuf, this.bokehBeforeLevels[0]!, this.width, this.height, p0);
-    dispatch(this.bokehApartRadiiPipe, inputPlane, this.auxBuf!, this.dummyBuf, this.dummyBuf, this.bokehRadiiLevels[0]!, this.width, this.height, p0);
-
-    const dims: [number, number][] = [[this.width, this.height]];
-    for (let l = 1; l < BOKEH_LEVEL_COUNT; l++) {
-      const [sw, sh] = dims[l - 1]!;
-      const dw = Math.max(1, Math.ceil(sw / 2));
-      const dh = Math.max(1, Math.ceil(sh / 2));
-      dims.push([dw, dh]);
-      const pc = packBokehParams(prescription, { ...baseOpts, level: l, srcWidth: sw, srcHeight: sh, dstWidth: dw, dstHeight: dh });
-      dispatch(this.bokehCoarserPipe, this.bokehBehindLevels[l - 1]!, this.dummyBuf, this.dummyBuf, this.dummyBuf, this.bokehBehindLevels[l]!, dw, dh, pc);
-      dispatch(this.bokehCoarserPipe, this.bokehBeforeLevels[l - 1]!, this.dummyBuf, this.dummyBuf, this.dummyBuf, this.bokehBeforeLevels[l]!, dw, dh, pc);
-      dispatch(this.bokehCoarserPipe, this.bokehRadiiLevels[l - 1]!, this.dummyBuf, this.dummyBuf, this.dummyBuf, this.bokehRadiiLevels[l]!, dw, dh, pc);
-    }
-
-    const runLayer = (isBefore: boolean): GPUBuffer => {
-      const levels = isBefore ? this.bokehBeforeLevels : this.bokehBehindLevels;
-      encoder.clearBuffer(this.bokehAccumA!, 0, this.width * this.height * 16);
-      let accSrc = this.bokehAccumA!;
-      let accDst = this.bokehAccumB!;
-      for (let l = 0; l < BOKEH_LEVEL_COUNT; l++) {
-        const [lw, lh] = dims[l]!;
-        const ps = packBokehParams(prescription, { ...baseOpts, level: l, srcWidth: lw, srcHeight: lh, dstWidth: lw, dstHeight: lh, isBefore });
-        dispatch(this.bokehSpreadPipe, levels[l]!, this.bokehRadiiLevels[l]!, this.dummyBuf, this.dummyBuf, this.bokehSpreadBuf!, lw, lh, ps);
-        dispatch(this.bokehAccumPipe, accSrc, this.bokehSpreadBuf!, this.dummyBuf, this.dummyBuf, accDst, this.width, this.height, ps);
-        [accSrc, accDst] = [accDst, accSrc];
-      }
-      if (isBefore) {
-        encoder.copyBufferToBuffer(accSrc, 0, this.bokehBeforeSum!, 0, this.width * this.height * 16);
-        return this.bokehBeforeSum!;
-      }
-      return accSrc;
-    };
-
-    const beforeSum = runLayer(true);
-    const behindSum = runLayer(false);
-    dispatch(this.bokehTogetherPipe, inputPlane, behindSum, beforeSum, this.bokehRadiiLevels[0]!, outputPlane, this.width, this.height, p0);
-  }
-
   private encodeFftDiffraction(encoder: GPUCommandEncoder, inputPlane: GPUBuffer, outputPlane: GPUBuffer, psfRgb: Float32Array, psfSize: number, cacheKey: string): void {
     const reach = psfSize >> 1;
     const size = [nextPowerOfTwo(this.width + reach), nextPowerOfTwo(this.height + reach)] as const;
@@ -444,19 +279,16 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.spreadBook.upload();
   }
 
-  private lampsOf(scene: GpuRadianceTarget, pixelScaleArcsec: number): readonly GpuBrightSource[] {
-    const [r0, r1, r2, g0, g1, g2, b0, b1, b2] = spectralProjectionRows(this.instrument, this.bandsOf(scene));
+  brightSource({ xPx, yPx, depthM, radiusRad = 0, wattsPerM2: [a, b, c] }: LampSeen, pixelScaleArcsec: number): GpuBrightSource {
+    const [r0, r1, r2, g0, g1, g2, b0, b1, b2] = spectralProjectionRows(this.instrument, DEFAULT_VISIBLE_BANDS);
     const pixelSr = ((pixelScaleArcsec * Math.PI) / 648000) ** 2;
-    const projected = (scene.lamps ?? []).map(({ xPx, yPx, depthM, wattsPerM2: [a, b, c] }): GpuBrightSource => ({
-      xPx, yPx, depthM, fluxRgb: [Math.max(0, r0 * a + r1 * b + r2 * c) / pixelSr, Math.max(0, g0 * a + g1 * b + g2 * c) / pixelSr, Math.max(0, b0 * a + b1 * b + b2 * c) / pixelSr],
-    }));
-    return [...(scene.sources ?? []), ...projected];
+    const projected = (x: number, y: number, z: number) => Math.max(0, x * a + y * b + z * c) / pixelSr;
+    return { xPx, yPx, depthM, fluxRgb: [projected(r0, r1, r2), projected(g0, g1, g2), projected(b0, b1, b2)], radiusPx: radiusRad / Math.sqrt(pixelSr) };
   }
 
   encodeEyeFromFront(encoder: GPUCommandEncoder, moment: bigint, pupilMm: number, size: readonly [number, number], output: GPUBuffer): Answer<GPUBuffer> {
     if (this.instrument.medium.kind !== 'eye') return failed({ kind: 'nothing-there', address: this.instrument.id, what: 'an eye' });
-    if (!this.lidSkin) return failed({ kind: 'part-not-in-yet', what: 'scattering and loss of living skin' });
-    this.eyeFace ??= new EyeFace(this.device, this.lidSkin);
+    this.eyeFace ??= new EyeFace(this.device);
     const { record, state } = this.eye ?? eyeOfMedium(this.instrument.medium);
     this.eyeFace.encode(encoder, record, { ...state, momentS: Number(moment) * 1e-6 }, pupilMm, size, output);
     return succeeded(output);
@@ -464,11 +296,11 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
 
   private encodeEye(encoder: GPUCommandEncoder, scene: GpuRadianceTarget, step: GpuCameraStep, sources: readonly GpuBrightSource[], pixelScaleArcsec: number, adaptingCdM2: number, input: GPUBuffer, output: GPUBuffer): void {
     if (this.instrument.medium.kind !== 'eye') return;
-    this.eyeSight ??= new EyeSight(this.device, this.lidSkin);
+    this.eyeSight ??= new EyeSight(this.device);
     const { record, state } = this.eye ?? eyeOfMedium(this.instrument.medium);
     this.eyeSight.encode(encoder, record, { ...state, momentS: Number(step.moment) * 1e-6 }, {
       plane: { buffer: input, width: this.width, height: this.height, stride: this.stride },
-      pixelRad: (pixelScaleArcsec * Math.PI) / 648000, lamps: sources, meanRgb: scene.meanRgb ?? [0, 0, 0], adaptingCdM2,
+      pixelRad: (pixelScaleArcsec * Math.PI) / 648000, sources, meanRgb: scene.meanRgb ?? [0, 0, 0], adaptingCdM2,
     }, output);
   }
 
@@ -516,8 +348,22 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       Math.min(this.instrument.lens.fNumberRange[1], this.instrument.focus.fNumber ?? exposure.fNumber),
     );
 
-    if (this.stages.focus !== false && Number.isFinite(this.instrument.focus.focusDistanceM)) {
-      this.encodeBokehPyramid(step.encoder, current, spare, pixelScaleArcsec, activeF);
+    const prescription = prescriptionFromLensDesign(this.instrument.lens);
+    const focusDistanceM = this.instrument.focus.focusDistanceM;
+    const defocus = this.stages.focus !== false && needsDefocus(prescription, focusDistanceM, scene.nearestDepthM);
+    if (defocus) {
+      const exposed = attempt(() => {
+        this.defocus ??= new DefocusPass(this.device);
+        return this.defocus.encode(step.encoder, current, this.auxBuf!, spare, {
+          lens: prescription, sources: scene.sources ?? [],
+          settings: {
+            width: this.width, height: this.height, stride: this.stride, focusDistanceM, pixelScaleArcsec, fNumber: activeF, bands,
+            nearestDepthM: scene.nearestDepthM,
+          },
+        }, scene.behind);
+      }, cause => ({ kind: 'not-loaded', face: 'camera optics', why: String(cause) } as const));
+      if (!exposed.ok) return exposed;
+      if (!exposed.value.ok) return exposed.value;
       [current, spare] = [spare, current];
     }
 
@@ -548,7 +394,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       [current, spare] = [spare, current];
     }
 
-    const sources = this.lampsOf(scene, pixelScaleArcsec);
+    const sources = scene.sources ?? [];
     if (this.instrument.medium.kind === 'eye' && this.stages.lensAndStars !== false) {
       this.encodeEye(step.encoder, scene, step, sources, pixelScaleArcsec, scene.adaptingCdM2 ?? refCdM2, current, spare);
       [current, spare] = [spare, current];
@@ -557,14 +403,13 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       fNumber: activeF,
       pixelScaleArcsec,
       bands,
-      enabled: this.stages.lensAndStars !== false,
+      enabled: this.stages.lensAndStars !== false && !defocus,
     });
     if (diffPlan.active) {
       this.encodeFftDiffraction(step.encoder, current, spare, diffPlan.nearPsfRgb, diffPlan.nearSize, diffPlan.cacheKey);
       [current, spare] = [spare, current];
     }
 
-    const prescription = prescriptionFromLensDesign(this.instrument.lens);
     const glarePack = packRayTracedGlareBuffers(prescription, {
       width: this.width,
       height: this.height,
@@ -712,7 +557,6 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
   destroy() {
     this.filmPass?.destroy();
     this.filmPass = undefined;
-    this.dropBokehBuffers();
     this.planeA?.destroy();
     this.planeB?.destroy();
     this.auxBuf?.destroy();
@@ -725,7 +569,6 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.fftPongBuf?.destroy();
     this.bridgeParamsBuf.destroy();
     this.focusParamsBuf.destroy();
-    this.bokehParamsBuf.destroy();
     this.kernelWaves?.destroy();
     this.eyeSight?.destroy();
     this.eyeFace?.destroy();
@@ -734,6 +577,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.sensorParamsBuf.destroy();
     this.sourcesBuf.destroy();
     this.dummyBuf.destroy();
+    this.defocus?.destroy();
   }
 }
 
@@ -742,7 +586,6 @@ export function createGpuCameraChain(
   instrument?: InstrumentRecord,
   stages?: CameraStageSwitches,
   format?: GPUTextureFormat,
-  lidSkin?: SkinNumbers,
 ): CameraPictureChain {
-  return new CameraPictureChain(device, instrument, stages, format, lidSkin);
+  return new CameraPictureChain(device, instrument, stages, format);
 }

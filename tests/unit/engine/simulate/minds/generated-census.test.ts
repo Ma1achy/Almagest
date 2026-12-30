@@ -1,3 +1,7 @@
+import type { Spot, Take } from '../../../../../src/universe/address/faces';
+import { atPlace } from '../../../../../src/engine/run/fields/addressed';
+import { valueOf } from '../../../names/value';
+import { isAnimal, surfaceCells } from '../../../../../src/makers/life/biospheres/fields';
 import { expect, it } from 'vitest';
 import { USUAL_UNIVERSE } from '../../../../../src/core/random/universe';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
@@ -10,6 +14,28 @@ import { keyOf } from '../../../../../src/universe/catalogue';
 import { sessionFor } from '../../../engine/render/frame/session';
 import { woodland } from '../../../search/field/woodland';
 
+it('reads the seed 12 animal census and accounts for the groups in its home tile', async () => {
+  const address = '10/35/0/47/0>12/0/-1/-1/2>A3';
+  const seed = 12;
+  // source: seed 12 in the ten-seed survey, at the first tool user's founding date
+  const moment = -810502146811166774176222876n;
+  const take = (await sessionFor(seed, defaultCamera()).faces()).take(minds);
+  const ground = valueOf(await atPlace(take, 'ground', { address, moment }));
+  const home = surfaceCells(ground.radiusM, 2).find(({ cell }) => cell.face === 5 && cell.i === 3 && cell.j === 1)!;
+  const spot = { ...home.spot, cellM: 40 };
+  const reading = await atPlace(take, 'minds', { address, moment });
+  if (!reading.ok) expect.fail(JSON.stringify(reading.error));
+  const numbers = reading.value.numbers?.(spot, 1e6);
+  if (!numbers?.ok) expect.fail(JSON.stringify(numbers?.error));
+  const web = valueOf(valueOf(await atPlace(take, 'life', { address, moment })).web(spot));
+  const fauna = web.species.filter(({ record }) => isAnimal(record));
+  expect(numbers.value.populations.map(row => row.speciesId)).toEqual(fauna.map(({ record }) => record.id));
+  expect(numbers.value.populations).toHaveLength(11);
+  expect(numbers.value.populations.reduce((count, row) => count + row.count, 0)).toBeGreaterThan(0);
+
+  await checkInventory(take, address, moment, spot);
+});
+
 it('runs the woodland animal census example and accounts for the groups in its home tile', async () => {
   const words = wordsOf(minds.verbs[0]!.example), request = parse(words);
   const home = woodland().address;
@@ -20,18 +46,25 @@ it('runs the woodland animal census example and accounts for the groups in its h
   expect(numbers.populations).toHaveLength(16);
 
   const take = (await session.faces()).take(minds);
-  const face = await take('minds');
-  if (!face.ok) expect.fail(JSON.stringify(face.error));
-  const reading = await face.value.of({ address, moment: 0n });
-  if (!reading.ok) expect.fail(JSON.stringify(reading.error));
   const spot = { direction: request.args.slice(1, 4).map(Number) as [number, number, number], cellM: Number(request.args[4]) };
 
+  await checkInventory(take, address, 0n, spot);
+});
+
+async function checkInventory(take: Take, address: string, moment: bigint, spot: Spot) {
+  const reading = await atPlace(take, 'minds', { address, moment });
+  if (!reading.ok) expect.fail(JSON.stringify(reading.error));
   const residents = await reading.value.inventory?.(spot);
   if (!residents?.ok) expect.fail(JSON.stringify(residents?.error));
   const inventory = residents.value;
   expect(inventory.groups.length).toBeGreaterThan(0);
   const tileNumbers = reading.value.numbers?.(inventory.spot, inventory.areaM2);
   if (!tileNumbers?.ok) expect.fail(JSON.stringify(tileNumbers?.error));
+  for (const row of tileNumbers.value.populations) {
+    const groups = inventory.groups.filter(group => group.population.speciesId === row.speciesId);
+    expect(groups).toHaveLength(row.groupCount);
+    expect(groups.reduce((total, group) => total + group.count, 0)).toBe(row.count);
+  }
   expect(inventory.groups.reduce((count, group) => count + group.count, 0))
     .toBe(tileNumbers.value.populations.reduce((count, population) => count + population.count, 0));
-}, 60_000);
+}

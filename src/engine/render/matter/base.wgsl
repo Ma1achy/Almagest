@@ -35,59 +35,34 @@ struct SubstanceRow {
   sent: vec3f, front: f32,
   mirror: vec3f, metal: f32,
   loss: vec3f, scatter: f32,
-  warm: vec3f, inertia: f32,
+  warm: vec3f, wetScatterRatio: f32,
 }
 
 fn wide_row(x: u32) -> u32 { return select(x, NO_ROW, x == 0xffffu); }
 
 fn unpack_material(row: u32) -> MaterialRow {
   let o = matter_table[0].y + 4u * row;
-  let a = matter_table[o];
-  let b = matter_table[o + 1u];
-  let c = matter_table[o + 2u];
-  let d = matter_table[o + 3u];
+  let a = matter_table[o]; let b = matter_table[o + 1u]; let c = matter_table[o + 2u]; let d = matter_table[o + 3u];
   var r: MaterialRow;
   let first = matter_table[0].z + matter_table[0].w;
   if (first > 0u && first < matter_table[0].y) { r.layers = first + LAYER_COUNT * row; }
-  r.family = a.x & (DEPTH_BIT - 1u);
-  r.form = (a.x >> 8u) & 255u;
-  r.flags = (a.x >> 16u) & 0xffffu;
-  r.seed = a.y;
+  r.family = a.x & (DEPTH_BIT - 1u); r.form = (a.x >> 8u) & 255u; r.flags = (a.x >> 16u) & 0xffffu; r.seed = a.y;
   r.sub = vec4u(wide_row(a.z & 0xffffu), wide_row((a.z >> 16u) & 0xffffu), wide_row(a.w & 0xffffu), wide_row((a.w >> 16u) & 0xffffu));
-  r.share = unpack4x8unorm(b.x);
-  r.film = wide_row(b.y & 0xffffu);
-  r.film_um = unpack2x16float(b.y).y;
-  let surface = unpack2x16float(b.z);
-  r.rough = surface.x;
-  r.relief = surface.y;
+  r.share = unpack4x8unorm(b.x); r.film = wide_row(b.y & 0xffffu); r.film_um = unpack2x16float(b.y).y;
+  let surface = unpack2x16float(b.z); r.rough = surface.x; r.relief = surface.y;
   r.piece = vec4f(unpack2x16float(b.w), unpack2x16float(c.x));
-  r.answers = unpack4x8unorm(c.y);
-  r.ages = unpack4x8unorm(c.z);
+  r.answers = unpack4x8unorm(c.y); r.ages = unpack4x8unorm(c.z);
   if ((a.x & DEPTH_BIT) != 0u) { r.ages.w += 256.0 / 255.0; }
-  let o0 = unpack2x16float(c.w);
-  let o1 = unpack2x16float(d.x);
-  let o2 = unpack2x16float(d.y);
-  let o3 = unpack2x16float(d.z);
-  let o4 = unpack2x16float(d.w);
-  r.own[0] = o0.x;
-  r.own[1] = o0.y;
-  r.own[2] = o1.x;
-  r.own[3] = o1.y;
-  r.own[4] = o2.x;
-  r.own[5] = o2.y;
-  r.own[6] = o3.x;
-  r.own[7] = o3.y;
-  r.own[8] = o4.x;
-  r.own[9] = o4.y;
+  let o0 = unpack2x16float(c.w); let o1 = unpack2x16float(d.x); let o2 = unpack2x16float(d.y); let o3 = unpack2x16float(d.z); let o4 = unpack2x16float(d.w);
+  r.own[0] = o0.x; r.own[1] = o0.y; r.own[2] = o1.x; r.own[3] = o1.y; r.own[4] = o2.x;
+  r.own[5] = o2.y; r.own[6] = o3.x; r.own[7] = o3.y; r.own[8] = o4.x; r.own[9] = o4.y;
   return r;
 }
 
 fn substance_row(row: u32) -> SubstanceRow {
   let o = matter_table[0].x + 4u * row;
-  let a = bitcast<vec4f>(matter_table[o]);
-  let b = bitcast<vec4f>(matter_table[o + 1u]);
-  let c = bitcast<vec4f>(matter_table[o + 2u]);
-  let d = bitcast<vec4f>(matter_table[o + 3u]);
+  let a = bitcast<vec4f>(matter_table[o]); let b = bitcast<vec4f>(matter_table[o + 1u]);
+  let c = bitcast<vec4f>(matter_table[o + 2u]); let d = bitcast<vec4f>(matter_table[o + 3u]);
   return SubstanceRow(a.xyz, a.w, b.xyz, b.w, c.xyz, c.w, d.xyz, d.w);
 }
 

@@ -1,3 +1,5 @@
+import { ShellParticles } from '../../../../../src/engine/render/drawn/shell-particles';
+import { CpuShells as SheetShells } from '../../../../../src/engine/render/drawn/sheets/shells/kernel';
 import { expect, it } from 'vitest';
 import {
   detectRungsCpu as sharedDetect,
@@ -14,6 +16,7 @@ import {
   shellRungs as simRungs,
 } from '../../../../../src/engine/render/drawn/sheets/shells/sim';
 import {
+  CpuShells as LineShells,
   detectRungsCpu as lineDetect,
   limbAlphas as lineLimb,
   radialHalfPeriod as linePeriod,
@@ -36,4 +39,19 @@ it('shares one tidal shell rung solver and cache between sheets and lines', () =
   const params = { seed: 7, shellTime: 18, shellStars: 200, shellAxis: 30, auto: 1 };
   expect(simRungs(params)).toBe(lineRungs(params));
   expect(sharedPeriod(2.5)).toBeGreaterThan(0);
+});
+
+it('uses one particle integrator and keeps identical position and velocity words for sheets and lines', () => {
+  for (const auto of [0, 1]) {
+    const params = { seed: 7, shellTime: 18, shellStars: 200, shellAxis: 30, auto };
+    const lines = new LineShells(params);
+    const sheets = new SheetShells(params);
+    for (const shells of [lines, sheets]) {
+      expect(shells.init).toBe(ShellParticles.prototype.init);
+      expect(shells.integrate).toBe(ShellParticles.prototype.integrate);
+      shells.run();
+    }
+    expect(Buffer.from(lines.xs.buffer)).toEqual(Buffer.from(sheets.xs.buffer));
+    expect(Buffer.from(lines.vs.buffer)).toEqual(Buffer.from(sheets.vs.buffer));
+  }
 });

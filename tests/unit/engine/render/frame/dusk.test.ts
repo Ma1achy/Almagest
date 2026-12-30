@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { able, runNative } from '../../../helpers/native';
 import { valueOf } from '../../../names/value';
 import { materialFrame } from '../../../../../src/kinds/land/planet/land/page/material';
-import { surfaceCode } from '../../../../../src/engine/render/matter/surface/shader';
+import { surfaceSamplingCode } from '../../../../../src/engine/render/matter/surface/shader';
 import { HEADER, SOIL_WORDS } from '../../../../../src/engine/render/matter/surface/soil';
 import { MatterTable } from '../../../../../src/engine/render/matter/table';
 import { packSunlight } from '../../../../../src/engine/render/matter/surface/sunlight';
@@ -35,11 +35,9 @@ it.runIf(able)('reads the real ground shader before exposure at the seed one wal
   soil[2] = 0;
   soil.set(page.rows!, HEADER);
   const sunlight = packSunlight([{ batch, sky, index: 0, ...palette }], 1, {
-    bands: visibleBands, vertices: {} as GPUBuffer, exposure: 1, covered() {}, wake() {},
+    exposure: 1,
   }, add);
-  const full = surfaceCode(materialFrame());
-  const code = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn apartM')) +
-    full.slice(full.indexOf('fn groundReturn'), full.indexOf('@fragment fn surfacePixel')) + `
+  const code = surfaceSamplingCode(materialFrame()) + `
 @group(0) @binding(10) var<storage, read_write> result: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   var p: SurfaceVertex;

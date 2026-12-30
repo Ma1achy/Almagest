@@ -20,7 +20,9 @@ export const VT_LEVEL_MAX = CLIPMAP_DEPTH;
 export const binaryLevel = 8, companionRank = 1500;
 export const binarySeparationCells = (draw: number) => 0.005 + 0.025 * draw;
 export const binaryVerticalScale = 0.3;
-export const cellReach = (level: number) => level >= binaryLevel ? 1.99 : 1.96;
+// source: the tapered radial support of a camera-starfield level, in cell widths.
+export const STELLAR_REACH_CELLS = 1.96;
+export const binaryDriftCells = (level: number) => level >= binaryLevel ? binarySeparationCells(1) : 0;
 
 export function vtCellSize(level: number): number {
   return CLIPMAP_CELL * det.two(1 - level);

@@ -2,9 +2,9 @@
 use super::{blend, families, sources, streak, warp_};
 use crate::{
     field::Cloud,
-    grow::{Feet, Seed, Vox},
+    grow::{Seed, Vox, CUMULUS},
     kinds::Storm,
-    math::{mix, smooth},
+    math::smooth,
     noise::{noise, sc},
     shapes::{Roof, Stuff},
     weather::{add, dot, frame, unit, V},
@@ -168,7 +168,7 @@ pub fn collect_puffs(
     let base_seed = Seed {
         d: up, base: air.base, rad: air.radius, top: depth, life: 0.5, wind, id: key,
         lean: [0.0; 2], stop: 0.0, kind: 0,
-        feet: Feet { n: 11, out: 0.92, least: 0.20, vary: 0.26 },
+        feet: CUMULUS,
     };
     let mut out = PackedPuffs { clusters: Vec::new(), puffs: Vec::new(), roofs: Vec::new() };
     let xy_of = |d: V| -> (f32, f32) {
@@ -206,18 +206,18 @@ pub fn collect_puffs(
             let core = Seed { d, id, life, lean: s.lean, kind: 1, rad: tower_rad * 0.85, stop, ..base_seed };
             let remaining = max_puffs.saturating_sub(out.puffs.len());
             if remaining > 16 {
-                let min_r = (foot_km * 1.1).max(0.11);
-                let core_puffs = crate::grow::grow_puffs(&core, age, min_r, remaining.min(3500));
-                push_clustered(&core_puffs, ox, oy, 1.0, 0.095, 1, 1.6, &mut out.clusters, &mut out.puffs);
+                let min_r = (foot_km * 0.95).max(0.085);
+                let core_puffs = crate::grow::grow_puffs(&core, age, min_r, remaining.min(5400));
+                push_clustered(&core_puffs, ox, oy, 1.0, 0.085, 1, 1.5, &mut out.clusters, &mut out.puffs);
             }
             for sub in followers(core, r) {
                 let (fx, fy) = xy_of(sub.d);
                 if fx.hypot(fy) > half_km + 2.5 * sub.rad { continue; }
                 let left = max_puffs.saturating_sub(out.puffs.len());
                 if left < 12 { break; }
-                let min_r = (foot_km * 1.2).max(0.10);
-                let sub_puffs = crate::grow::grow_puffs(&sub, age, min_r, left.min(450));
-                push_clustered(&sub_puffs, fx, fy, 1.0, 0.085, 1, 1.6, &mut out.clusters, &mut out.puffs);
+                let min_r = (foot_km * 1.1).max(0.085);
+                let sub_puffs = crate::grow::grow_puffs(&sub, age, min_r, left.min(600));
+                push_clustered(&sub_puffs, fx, fy, 1.0, 0.075, 1, 1.5, &mut out.clusters, &mut out.puffs);
             }
         }
     } else {
@@ -361,7 +361,7 @@ impl Nursery {
         let seed = Seed {
             d: up, base: air.base, rad: air.radius, top: depth, life: 0.5, wind, id: key,
             lean: [0.0; 2], stop: 0.0, kind: 0,
-            feet: Feet { n: 11, out: 0.92, least: 0.20, vary: 0.26 },
+            feet: CUMULUS,
         };
         let mut wet = 0.0f32;
         if let Some(mut s) = air.storm {

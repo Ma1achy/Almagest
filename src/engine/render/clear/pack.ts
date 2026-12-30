@@ -1,3 +1,4 @@
+import { tileUniformWords } from '../tile-uniform';
 import { skyDomeSunCamDir, sunFluxFromSky, writeDome } from './skylight';
 import { dot, len, scale, unit, type Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
@@ -378,13 +379,8 @@ export function packClearScene(
 }
 
 export function clearUniformWords(packed: PackedClearScene, firstTile: number, tileBatch: number): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(CLEAR_UNIFORM_WORDS);
+  const words = tileUniformWords(CLEAR_UNIFORM_WORDS, packed, firstTile, tileBatch);
   const floats = new Float32Array(words.buffer);
-  words[0] = packed.width;
-  words[1] = packed.height;
-  words[2] = packed.tilePx;
-  words[3] = firstTile;
-  words[4] = tileBatch;
   words[5] = packed.lampCount;
   words[6] = packed.passMask;
   words[7] = packed.maxBounces;

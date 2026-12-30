@@ -1,3 +1,4 @@
+import { settlementPart } from '../../../../../src/makers/built/settlements/address';
 import { it, expect, describe } from 'vitest';
 import { makeSimpleNode, makeSimpleLink, checkHouseCompliance } from './flow';
 import {
@@ -149,9 +150,12 @@ describe('civilisation infrastructure', () => {
     const grid = buildRegionGrid(ground, 6174, { size: 64, halfExtentM: 9600 });
 
     const lit = yearOf(record, 'electric') + 300;
-    for (const yr of [20, record.plan.citiesYears! + 100, yearOf(record, 'steam') + 50, lit]) {
+    const farming = record.plan.steps.farming.firstReachedYears;
+    expect(farming).not.toBeNull();
+    const firstHouses = Math.ceil(farming!);
+    for (const yr of [firstHouses, record.plan.citiesYears! + 100, yearOf(record, 'steam') + 50, lit]) {
       const snap = evaluateCivilisationAt(record, momentAtElapsedYears(origin, yr));
-      const reg = planRegionSettlements(grid, record, snap, `${causes.bodyAddress}/region/0`, 6174, { maxSites: 6 });
+      const reg = planRegionSettlements(grid, record, snap, settlementPart(causes.bodyAddress, 'region/0'), 6174, { maxSites: 6 });
       const site = reg.sites[0]!;
       const town = buildTownAt(site, grid, record, snap);
       const townInfra = buildTownInfrastructure(town, site, grid, causes, record, snap, [1, 0, 0]);
@@ -159,6 +163,12 @@ describe('civilisation infrastructure', () => {
       expect(townInfra.houses.length).toBe(town.plots.length);
       expect(checkHouseCompliance(townInfra.houses)).toBe(true);
 
+      if (yr === 20) {
+        expect(site.tier).toBe('camp');
+        expect(town.plots).toHaveLength(0);
+        continue;
+      }
+      expect(town.plots.length).toBeGreaterThan(1);
       if (yr === lit) {
         const highTier = townInfra.houses.filter(h => h.houseTier >= 2);
         expect(highTier.length).toBeGreaterThan(0);
@@ -170,7 +180,9 @@ describe('civilisation infrastructure', () => {
         }
       }
 
-      const cutWaterSpur = `${town.plots[1]!.id}/spur/water`;
+      const plot = town.plots[1];
+      expect(plot, `At year ${yr} the settled town has a second plot`).toBeDefined();
+      const cutWaterSpur = `${plot!.id}/spur/water`;
       const cutTownInfra = buildTownInfrastructure(
         town,
         site,
@@ -182,7 +194,7 @@ describe('civilisation infrastructure', () => {
         new Set([cutWaterSpur]),
       );
       expect(checkHouseCompliance(cutTownInfra.houses)).toBe(true);
-      const affectedHouse = cutTownInfra.houses.find(h => h.plotId === town.plots[1]!.id)!;
+      const affectedHouse = cutTownInfra.houses.find(h => h.plotId === plot!.id)!;
       if (affectedHouse.houseTier >= 1) {
         expect(affectedHouse.missingNets.some(m => m.kind === 'water' && m.reason.length > 0)).toBe(true);
       }

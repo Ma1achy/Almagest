@@ -95,7 +95,7 @@ export function galaxyMatter(ctx: GalaxyStructureContext, side: number, { shadow
   GalaxyHead.write({
     place: { radiusLimit: radius, halfZ, dustOn: dustOn ? 1 : 0, style: (accepted ? GALAXY_STYLE_ACCEPTED : 0) | (lens ? GALAXY_STYLE_LENS : 0) },
     gasGeom: { rMin, lnSpan, nR: gas ? side : 1, nPhi: gas ? side : 1 },
-    gasMisc: { liftedHeight: lifted, digHeight, dustRise: accepted ? 0 : DUST_RISE_KPC / k },
+    gasMisc: { liftedHeight: lifted, digHeight, dustRise: accepted ? 0 : DUST_RISE_KPC / k, clouds: clouds.halves.length / 3 },
     maps: { gasMap: firsts[0]!, gasAux: firsts[1]!, starMap: firsts[2]!, layerMap: firsts[3]! },
     mapSizes: { gasMips: gasMap.mipCount, starSize: side, starMips: stars.mipCount, layerSize: LAYER_SIDE },
     mapExtents: { starHalf: STAR_HALF, layerHalf: LAYER_HALF, calmBase: accepted ? 0 : CALM, calmLoss: accepted || !gp ? 0 : calmLoss(gp, k) },

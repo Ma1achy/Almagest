@@ -1,3 +1,4 @@
+import { packOrnaments } from './vector-ornaments';
 // source: ADR 0006, vector drawings.
 
 export interface VectorRecord {
@@ -89,28 +90,7 @@ export function packVectors(lib: Partial<VectorLibrary>): PackedVectors {
         }
       table[o + 1] = segs.length / 4 - (table[o] ?? 0);
       table[o + 7] = densRun - (table[o + 6] ?? 0);
-      table[o + 2] = dots.length / 4;
-      for (const d of r.d) {
-        const x = d[0] ?? 0;
-        const y = d[1] ?? 0;
-        dots.push(x, y, d[2] ?? 0, Math.abs(Math.round(x * 997 + y * 131)));
-      }
-      table[o + 3] = r.d.length;
-      table[o + 4] = blobs.length / 8;
-      for (const b of r.b) {
-        const t = b[4] ?? 0;
-        blobs.push(
-          b[0] ?? 0,
-          b[1] ?? 0,
-          b[2] ?? 0,
-          b[3] ?? 0,
-          Math.cos(t),
-          Math.sin(t),
-          Math.abs(Math.round((b[0] ?? 0) * 991)),
-          0,
-        );
-      }
-      table[o + 5] = r.b.length;
+      packOrnaments(r, table, o, dots, blobs);
     });
   dens.push(densRun);
   const pad = (x: number[], k: number) => (x.length ? x : new Array<number>(k).fill(0));

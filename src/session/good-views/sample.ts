@@ -1,4 +1,5 @@
-import { direction as cubeDirection, faceOf, levelForCellM } from '../../core/math/geometry/cube';
+import { tileForDirection as addressTile } from '../../universe/address/tile-spot';
+import { direction as cubeDirection } from '../../core/math/geometry/cube';
 import { add, clamp, cross, dot, len, PI, scale, sub, TAU, unit, unitOr } from '../../core/math/vec';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { TWELVE_BANDS } from '../../core/physics/light/spectrum/bands';
@@ -93,12 +94,7 @@ export function tileCenterDirection(tile: TileAt): Vec3 {
 }
 
 export function tileForDirection(dir: Vec3, radiusM: number, cellM: number): TileAt {
-  const level = levelForCellM(radiusM, Math.max(cellM, 0.25));
-  const { face, u, v } = faceOf([dir[0], dir[1], dir[2]]);
-  const wide = 2 ** level;
-  const i = clamp(Math.floor(((u + 1) * 0.5) * wide), 0, wide - 1);
-  const j = clamp(Math.floor(((v + 1) * 0.5) * wide), 0, wide - 1);
-  return { face, level, i, j };
+  return addressTile(dir, radiusM, Math.max(cellM, 0.25));
 }
 
 export function tangentBasisAt(dir: Vec3): TangentBasis {

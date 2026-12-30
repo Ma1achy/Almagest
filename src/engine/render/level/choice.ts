@@ -31,6 +31,7 @@ class ChoicePool {
     this.count = 0;
     this.rankByLevel.clear();
     const names = Object.keys(world.levels);
+    names.sort((a, b) => Number(!!world.levels[a]!.gathersStanding) - Number(!!world.levels[b]!.gathersStanding));
     this.levelCount = names.length;
     if (this.steadyByRank.length < names.length) this.steadyByRank = new Uint8Array(names.length);
     for (let i = 0; i < names.length; i++) {

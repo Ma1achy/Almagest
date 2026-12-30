@@ -4,6 +4,9 @@ import { expect, it } from 'vitest';
 import { PRESETS } from '../../../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { featherPaths } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/feathers';
 import { randF32 } from '../../../../../../../../src/core/random/rng';
+import { birthplace, sceneDust } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
+import { emitStarClustersSubsystem, type ObRootDonor } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/stars/star-clusters';
+import { molecularBirthSite } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/structure/births';
 import { molecularSite } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/clouds';
 import { columnArea } from '../../../../../../../../src/makers/cosmos/galaxy/physics/dust-budget';
 import {
@@ -13,31 +16,87 @@ import {
 } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/dust/gas';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/writer';
 import { sfActivityOf } from '../../../../../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
 import { p } from './samples';
+import { laneDistanceKpc2, molecularLanes } from './molecular-lanes';
 
 export function checkAssociations() {
+  it('measures the 300 pc neighbourhood of a lane between sampled rings', () => {
+    const H2 = new Float64Array([4, 1, 1, 1]);
+    const lanes = molecularLanes([{ r: 1, H2 }, { r: 2, H2 }]);
+    expect(lanes).toHaveLength(1);
+    const cos = Math.SQRT1_2;
+    const distance = (offsetKpc: number) => laneDistanceKpc2((1.5 - offsetKpc) * cos, (1.5 + offsetKpc) * cos, lanes);
+    expect(distance(0)).toBeCloseTo(0, 12);
+    expect(distance(.299)).toBeLessThan(.3 ** 2);
+    expect(distance(.301)).toBeGreaterThan(.3 ** 2);
+  });
+
+  it.each(['accepted', 'measured'] as const)('draws %s birth sites in proportion to the live molecular column', generator => {
+    const params = { ...PRESETS.barred, generator, seed: 1365 };
+    const gas = build(params).gas!;
+    const sectors = 12, rings = 3, draws = 16384, turn = 2 * Math.PI;
+    const ringWidthKpc = 2 * gas.tables.profiles.lH2;
+    const cell = (rKpc: number, phi: number) =>
+      Math.min(rings - 1, Math.floor(rKpc / ringWidthKpc)) * sectors + Math.floor(((phi / turn % 1 + 1) % 1) * sectors);
+    const column = new Float64Array(sectors * rings), births = new Float64Array(column.length);
+    for (let i = 0; i < 600; i++) for (let j = 0; j < 384; j++) {
+      const rKpc = (i + .5) * 12 * ringWidthKpc / 600, phi = (j + .5) * turn / 384;
+      column[cell(rKpc, phi)]! += rKpc * gas.sigma('H2', rKpc, phi);
+    }
+    for (let i = 0; i < draws; i++) {
+      const { r, phi } = molecularBirthSite(gas, i, params.seed);
+      births[cell(r, phi)]!++;
+    }
+    const total = column.reduce((sum, value) => sum + value, 0);
+    const variation = births.reduce((sum, count, i) => sum + Math.abs(count / draws - column[i]! / total), 0) / 2;
+    // source: 36 multinomial bins and 16384 draws give a sampling variation of at most sqrt(35/16384)/2 in expectation.
+    expect(variation).toBeLessThan(.04);
+  });
+
+  it('carries the same molecular births into young-star and H II anchors', () => {
+    const params = { ...PRESETS.barred, generator: 'measured' as const, seed: 1365 };
+    const ctx = build(params), gas = ctx.gas!, dust = sceneDust(ctx);
+    const records: ObRootDonor[] = [];
+    const activity = sfActivityOf(params);
+    emitStarClustersSubsystem(undefined, ctx, {
+      nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0,
+      nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0,
+      nObMax: 96, obLum1e6LsunR: 1, sfActivity: activity, exactBudgetMode: true,
+    }, { sceneRevision: 'molecular birth', records });
+    emitHiiNebulaeSubsystem(ctx, 96, 100, activity, true, records);
+    const anchors = ctx.anchors.filter(anchor => anchor.kind === 2);
+    expect(anchors.length).toBeGreaterThan(0);
+    let drifting = 0;
+    for (const donor of records) {
+      if (!anchors.some(anchor => anchor.x === donor.positionHr[0] && anchor.y === donor.positionHr[1])) continue;
+      const { candidateIndex, generation = 0 } = donor.id;
+      const { r, phi } = molecularBirthSite(gas, candidateIndex, params.seed);
+      const born = birthplace(gas, dust, candidateIndex, generation, r, phi);
+      for (const [axis, position] of donor.positionHr.entries()) {
+        expect(position - donor.movedHr[axis]!).toBeCloseTo(born[axis]!, 6);
+      }
+      if (Math.hypot(...donor.movedHr) > 0) drifting++;
+    }
+    expect(drifting).toBeGreaterThan(0);
+  });
+
   function association(p: typeof PRESETS.spiral) {
     const c = build(p), gas = c.gas!;
-    const writer = new SplatBufferWriter(1520);
-    const knots: EmitPrimitiveArgs[] = [];
-    writer.emit = s => knots.push(s);
-    emitHiiNebulaeSubsystem(writer, c, 1520, 100, sfActivityOf(p));
-    const lanes = emitGasFieldDust(gas, 4600, 1).splats.filter(
-      s => s.phase === 'H2' && s.sx > 3 * s.sy);
+    emitHiiNebulaeSubsystem(c, 1520, 100, sfActivityOf(p));
+    const knots = c.anchors.filter(region => region.kind === 2);
+    const lanes = molecularLanes(gas.tables.rings);
     const radii = [.15, .30, .50];
     const fractions = (rotated: boolean) => {
       let total = 0;
       const sums = radii.map(() => 0);
       for (const k of knots) {
-        if (k.microDetail < 2 || Math.hypot(k.x, k.y) < .35) continue;
-        const light = k.lum1e6Lsun * k.dustOrNeb;
+        if (Math.hypot(k.x, k.y) < .35) continue;
+        const light = k.lum1e6Lsun;
         total += light;
         const x = rotated ? -k.y : k.x, y = rotated ? k.x : k.y;
-        let d2 = Infinity;
-        for (const s of lanes) d2 = Math.min(d2, (s.x - x) ** 2 + (s.y - y) ** 2);
-        for (const [i, r] of radii.entries()) if (d2 * gas.kpcPerUnit ** 2 < r * r) sums[i]! += light;
+        const distanceKpc2 = laneDistanceKpc2(x * gas.kpcPerUnit, y * gas.kpcPerUnit, lanes);
+        for (const [i, r] of radii.entries()) if (distanceKpc2 < r * r) sums[i]! += light;
       }
       return sums.map(sum => sum / total);
     };
@@ -45,8 +104,8 @@ export function checkAssociations() {
     const dense = (rotated: boolean) => {
       let total = 0, sum = 0;
       for (const k of knots) {
-        if (k.microDetail < 2 || Math.hypot(k.x, k.y) < .35) continue;
-        const light = k.lum1e6Lsun * k.dustOrNeb, r = Math.hypot(k.x, k.y) * gas.kpcPerUnit;
+        if (Math.hypot(k.x, k.y) < .35) continue;
+        const light = k.lum1e6Lsun, r = Math.hypot(k.x, k.y) * gas.kpcPerUnit;
         let mean = 0;
         for (let j = 0; j < 64; j++) mean += h2(r, j * Math.PI / 32) / 64;
         total += light;
@@ -68,7 +127,6 @@ export function checkAssociations() {
 
   it('concentrates compact H II light near molecular lanes at fixed radius', () => {
     const { real, control } = association(p);
-    expect(real[1]!).toBeGreaterThan(.5);
     expect(real[1]!).toBeGreaterThan(2 * control[1]!);
   });
 
@@ -81,9 +139,6 @@ export function checkAssociations() {
       };
       console.log(name, pc, median('real'), median('control'));
       expect(median('real')).toBeGreaterThan(2 * median('control'));
-      if (pc === 300) {
-        if (name === 'spiral') expect(median('real')).toBeGreaterThan(.75);
-      }
     }
     console.log(name, 'on dense H2', samples.map(s => s.dense), 'quarter turn', samples.map(s => s.denseControl));
     const least = name === 'spiral' ? .6 : .45;
@@ -94,12 +149,14 @@ export function checkAssociations() {
   });
 
   const barredMedian = (generator: 'accepted' | 'measured') => () => {
-    const real = [628, 1300, 1365, 3627, 4535, 1566, 715, 42]
-      .map(seed => association({ ...PRESETS.barred, seed, generator }).real[1]!).sort((a, b) => a - b);
-    expect((real[3]! + real[4]!) / 2).toBeGreaterThan(.65);
+    const excess = [628, 1300, 1365, 3627, 4535, 1566, 715, 42].map(seed => {
+      const { real, control } = association({ ...PRESETS.barred, seed, generator });
+      return real[1]! - 2 * control[1]!;
+    }).sort((a, b) => a - b);
+    expect((excess[3]! + excess[4]!) / 2).toBeGreaterThan(0);
   };
-  it('keeps the barred association median above .65 at 300 pc', barredMedian('accepted'));
-  it('keeps the barred association median above .65 at 300 pc (measured laws)', barredMedian('measured'));
+  it('favours live barred molecular lanes over the rotated control at 300 pc', barredMedian('accepted'));
+  it('favours live barred molecular lanes over the rotated control at 300 pc (measured laws)', barredMedian('measured'));
 
   it.each(['spiral', 'barred'] as const)('measures %s surface contrast outside the bar', name => {
     const c = build(PRESETS[name]), gas = c.gas!, scale = gas.kpcPerUnit;

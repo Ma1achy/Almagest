@@ -1,0 +1,75 @@
+import type { Item, Made, SurfaceError } from '../../../makers/shared/records/things';
+import { jobKey, recordText } from '../../run/jobs/queue';
+import { LIGHT_ERROR } from '../../run/level/choose';
+import type { AnyKind, LevelMesh } from '../../run/things/kind';
+import { measuredM } from '../../simulate/surface/measure';
+
+export interface MeshFacts { readonly error?: SurfaceError; readonly index: number; readonly corners: number }
+export const factsOf = (made: Made): MeshFacts => ({ error: made.error, index: made.index.length, corners: made.corners ?? 0 });
+
+export interface SlotUse { readonly job?: string; readonly key?: string; readonly corners: number; readonly omitted?: string; readonly measuresWhole?: true }
+export interface FormLevel { readonly whole: boolean; readonly slots: readonly SlotUse[]; readonly nominalM: number; readonly needs: readonly string[] }
+export interface FormLevels {
+  readonly key: string;
+  readonly kind: AnyKind;
+  readonly data: object;
+  readonly scale: number;
+  readonly levels: readonly FormLevel[];
+  readonly near: number;
+}
+
+export const inputOf = (kind: AnyKind, job: string, data: object): object => (kind.jobs![job]!.of?.(data) ?? data);
+
+type Parted = Pick<Item<object, object>, 'data' | 'groups' | 'whole'>;
+const known = new WeakMap<object, Map<string, FormLevels>>();
+export function levelsOf(kind: AnyKind, { data, groups, whole }: Parted): FormLevels {
+  const filled = (slot: number) => !!whole || !groups || groups.some(g => (g.mesh ?? 0) === slot && g.count > 0);
+  const some = kind.levels[0]!, empty = [some, ...some.more ?? []].flatMap((_, slot) => filled(slot) ? [] : [slot]).join(), forms = known.get(data) ?? new Map<string, FormLevels>(), had = forms.get(empty);
+  if (had?.kind === kind) return had;
+  const scale = kind.detailScale?.(data) ?? 1;
+  const slot = ({ needs, corners = 0, omitted, measuresWhole }: LevelMesh): SlotUse => ({
+    corners, measuresWhole, ...needs?.job && { job: needs.job, key: jobKey(kind, needs.job, inputOf(kind, needs.job, data)) },
+    ...omitted && { omitted: jobKey(kind, omitted, inputOf(kind, omitted, data)) },
+  });
+  const lightAllowed = Math.max(LIGHT_ERROR, kind.levels.at(-1)!.error(data).light);
+  const levels = kind.levels.map((level): FormLevel => {
+    const slots = [level, ...level.more ?? []].map((mesh, n): SlotUse => filled(n) ? slot(mesh) : { corners: 0 }), { lengthM, light } = level.error(data);
+    return { whole: !!level.whole, slots, needs: slots.flatMap(use => use.key ? [use.key] : []), nominalM: light > lightAllowed ? Infinity : lengthM / scale };
+  });
+  const near = Math.max(0, levels.findIndex(level => !level.whole));
+  const inputs = new Set(levels.flatMap(level => level.slots.flatMap(use => use.job ? [recordText(inputOf(kind, use.job, data))] : [])));
+  const nominal = kind.detailScale ? [] : levels.map(level => level.nominalM.toPrecision(6));
+  const form: FormLevels = { key: [kind.id, ...inputs, ...nominal, ...empty && [`without ${empty}`]].join('|'), kind, data, scale, levels, near };
+  forms.set(empty, form); known.set(data, forms);
+  return form;
+}
+
+export function errorsOf({ kind, levels }: FormLevels, facts: ReadonlyMap<string, MeshFacts>): number[] {
+  const errors = levels.map(({ slots, nominalM }) => {
+    if (!kind.detailScale) return nominalM;
+    let mostM = 0, measured = false;
+    for (const use of slots) {
+      const error = use.key && facts.get(use.key)?.error;
+      if (error) {
+        measured = true;
+        const lengthM = measuredM(error, kind.distributed);
+        if (use.measuresWhole) return lengthM;
+        mostM = Math.max(mostM, lengthM);
+      } else if (use.key) return nominalM;
+      if (use.omitted) mostM = Math.max(mostM, facts.get(use.omitted)?.error?.omittedM ?? nominalM);
+    }
+    return measured ? mostM : nominalM;
+  });
+  for (let i = errors.length - 2; i >= 0; i--) errors[i] = Math.max(errors[i]!, errors[i + 1]!);
+  return errors;
+}
+
+export function levelAt(errors: readonly number[], allowedM: number): number {
+  const level = errors.findIndex(error => error <= allowedM);
+  return level < 0 ? errors.length - 1 : level;
+}
+
+export const cornersOf = (use: SlotUse, facts: ReadonlyMap<string, MeshFacts>): number => {
+  const mesh = use.key ? facts.get(use.key) : undefined;
+  return mesh ? mesh.corners || mesh.index : use.key ? 0 : use.corners;
+};

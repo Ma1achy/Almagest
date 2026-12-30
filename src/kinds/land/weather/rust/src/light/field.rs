@@ -26,7 +26,7 @@ mod cells;
 pub struct Sky {
     pub haze: haze::Haze,
     pub solved: Option<air::Air>,
-    bare: Option<air::Air>,
+    pub bare: Option<air::Air>,
     pub nodes: Vec<Node>,
     cap: Vec<f32>,
     pub k: usize,
@@ -48,12 +48,17 @@ impl Sky {
         Self::from_tables(dir, &format!("{dir}/{name}.air"), drop, air::Opt { nodes_mu: 40, ups: 8, around: 8, order, bend, delta: 1.0, beta: 0.7, quality: 0.6 })
     }
     pub fn from_tables(dir: &str, path: &str, drop: &str, opt: air::Opt) -> Sky {
-        let raw = air::Air::load(&path);
+        let mut raw = air::Air::load(&path);
         let mut solved = air::Air::load(&path);
         solved.solve_kept(&opt, &path);
-        let mut bare = air::Air::load(&path);
-        bare.quality = opt.quality;
-        bare.sunlight(opt.bend);
+        let mist = &raw.scat[usize::from(raw.scat.len() > 1)];
+        let mist_phase = Phase::new(mist.phase.clone(), B1, true);
+        let mist_sca = mist.sca;
+        for (direct, residual) in raw.scat.iter_mut().zip(&solved.scat) {
+            direct.use_residual(residual);
+        }
+        raw.quality = opt.quality;
+        raw.sunlight(opt.bend);
         let four = |v: &air::V| [v[0], v[1], v[2], v[3]];
         let k = raw.scat.len();
         assert!(k <= KA);
@@ -90,14 +95,12 @@ impl Sky {
             .collect();
         let mut phase: Vec<Phase> =
             raw.scat.iter().map(|s| Phase::new(s.phase.iter().map(four).collect(), B1, true)).collect();
-        let mist_i = if k > 1 { 1 } else { 0 };
         phase.push(Phase::load(&format!("{dir}/{drop}.ph")));
         let icy = format!("{dir}/ice.ph");
         phase.push(if has(&icy) { Phase::load(&icy) } else { Phase::hg(0.75) });
-        phase.push(Phase::new(raw.scat[mist_i].phase.iter().map(four).collect(), B1, true));
+        phase.push(mist_phase);
         let wet = format!("{dir}/rain.ph");
         phase.push(if has(&wet) { Phase::load(&wet) } else { Phase::hg(0.9) });
-        let s = four(&raw.scat[mist_i].sca);
         let mut rgb = [B0; 3];
         for c in 0..3 {
             rgb[c] = bmap(|b| raw.rgb[c][b])
@@ -109,9 +112,9 @@ impl Sky {
             e: four(&raw.e),
             albedo: four(&raw.albedo),
             rgb,
-            mist: bmap(|b| s[b] / s[2]),
+            mist: bmap(|b| mist_sca[b] / mist_sca[2]),
             solved: Some(solved),
-            bare: Some(bare),
+            bare: Some(raw),
             nodes,
             cap,
             k,
@@ -493,6 +496,14 @@ pub struct Dense {
 }
 impl Dense {
     #[inline]
+    pub fn block_dims(&self) -> [usize; 3] {
+        self.m
+    }
+    #[inline]
+    pub fn cap_blocks(&self) -> &[f32] {
+        &self.cap
+    }
+    #[inline]
     pub fn near(&self, q: V) -> bool {
         let mut o = 0;
         let mut m = 1;
@@ -551,12 +562,16 @@ pub struct Ground {
     pub albedo: Vec<B>,
     pub hi: f32,
     top: Vec<f32>,
-    nb: usize,
+    pub nb: usize,
     pub glow: Vec<B>,
     pub grain: f32,
     pub eye: [f32; 2],
 }
 impl Ground {
+    #[inline]
+    pub fn top_blocks(&self) -> &[f32] {
+        &self.top
+    }
     #[inline]
     fn uv(&self, x: f32, y: f32) -> Option<(usize, usize, f32, f32)> {
         let (u, v) = ((x + self.half) / self.cell - 0.5, (y + self.half) / self.cell - 0.5);
@@ -643,6 +658,7 @@ pub struct Scene {
     pub waves: f32,
     pub sea_dome: Option<Box<crate::look::SkyDome>>,
     pub suns: Vec<Sun>,
+    pub plates: Vec<Option<crate::phase::ice::PlateTable>>,
     pub sparks: Vec<Spark>,
     pub night: B,
     pub shells: Vec<crate::glow::Shell>,
@@ -662,6 +678,7 @@ impl Scene {
             waves: 0.035,
             sea_dome: None,
             suns: vec![Sun { d: sun, e, radius_rad }],
+            plates: vec![],
             sparks: vec![],
             night: B0,
             shells: vec![],
@@ -874,6 +891,50 @@ impl Scene {
             n += 1;
             if t >= end || n > 4000 {
                 return base.filter(|b| *b < far);
+            }
+        }
+    }
+    pub fn hit_hills(&self, o: V, d: V) -> bool {
+        let Some(g) = &self.ground else { return false };
+        if g.hi <= 0.0 {
+            return false;
+        }
+        let end = 2.5 * g.half;
+        let mut t = 0f32;
+        let mut n = 0;
+        loop {
+            let p = mad(o, d, t);
+            let q = self.arc(p);
+            let rise = dot(self.sky.up(p), d);
+            let mut st;
+            if q[2] > g.hi {
+                if rise >= 0.0 {
+                    return false;
+                }
+                st = ((q[2] - g.hi) / -rise).min(50.0).max(0.02);
+            } else {
+                if q[0].abs().max(q[1].abs()) > g.half {
+                    if q[0] * d[0] + q[1] * d[1] > 0.0 {
+                        return false;
+                    }
+                    st = 0.5;
+                } else {
+                    let h = g.z(q[0], q[1]);
+                    if h > 0.0 && q[2] <= h {
+                        return true;
+                    }
+                    let z = (q[2] - h).max(0.0);
+                    let roof = g.peak(q[0], q[1], 0.0);
+                    st = (0.6 * g.cell).max(0.35 * z);
+                    if q[2] > roof {
+                        st = st.max(0.9 * g.near_edge(q, d));
+                    }
+                }
+            }
+            t += st;
+            n += 1;
+            if t >= end || n > 4000 {
+                return false;
             }
         }
     }

@@ -15,11 +15,11 @@ export function groundProbe(list: readonly Substance[], place: GroundPlace) {
   const raw = groundWords(list, place, BANDS);
   const baked = runNative(groundStatsCode(), [raw], 10);
   const words = new Uint32Array(baked.buffer, baked.byteOffset, raw.length);
-  function run(n: number, given: number[], body: string, each: number, eye = groundEye([0, 0, 1], R, 0, place), under: V3 = [0, 0, 1], aboveM = 2): Float32Array {
+  function run(n: number, given: number[], body: string, each: number, eye = groundEye([0, 0, 1], R, 0, place), under: V3 = [0, 0, 1], aboveM = 2, pixelRad = .0005): Float32Array {
     const all = words.slice(); all.set(eye); const code = groundMatterCode(groundFrameWgsl + '\n' + wgsl).replace('@group(0) @binding(23) var<uniform> near_ground', '@group(0) @binding(0) var<storage, read> near_ground');
     const soil = Array.from({ length: 8 }, (_, i) => list[i] ? [.65, .55, .45].map(um => reflectance(list[i]!, um)) : [.3, .3, .3]);
-    const lands = new Float32Array([...under, R / 1e3, aboveM / 1e3, .0005, 0, 0, ...soil.flatMap(s => [...s, 0])]);
-    return runNative(`struct Lie { slope: vec3f, spread: f32, sent: vec3f, high: f32, strewn: vec4f, soils: array<f32, 8>, grain: vec3f, sand: vec3f }
+    const lands = new Float32Array([...under, R / 1e3, aboveM / 1e3, pixelRad, 0, 0, ...soil.flatMap(s => [...s, 0])]);
+    return runNative(`struct Lie { slope: vec3f, spread: f32, sent: vec3f, high: f32, strewn: vec4f, soils: array<f32, 8>, grain: vec3f, sand: vec3f, open: f32, mean_open: f32 }
   struct SoilHere { sent: vec3f, inertia: f32 }
   struct BodyHere { under: vec3f, radius: f32, above: f32, pixel: f32, pad0: f32, pad1: f32, soils: array<SoilHere, 8> }
   struct LandsHere { bodies: array<BodyHere, 1> }

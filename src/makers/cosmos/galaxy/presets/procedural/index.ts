@@ -8,7 +8,7 @@ import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { type ObRootDonor } from '../../subsystems/stars/star-clusters';
 import { type ProceduralGalaxyParams } from '../../types';
 import { PRESETS, type CorePresetId } from '../galaxies';
-import { isolated, emissionSettings, emitPlacedGalaxy, assembleScene } from './assembly';
+import { emissionSettings, emitPlacedGalaxy, assembleScene } from './assembly';
 import { generateGalaxySplats } from './emission';
 
 export { f16BitsToF32 };
@@ -57,7 +57,6 @@ export interface GeneratedSplatBuffers {
   hRDust: number;
   hZDust: number;
   ringREff: number;
-  flowDisturbance?: Float32Array<ArrayBuffer>;
 }
 
 export interface GalaxyEmitOverrides {
@@ -74,7 +73,7 @@ export function generateProceduralSplats(
 ): GeneratedSplatBuffers {
   const scene = buildGalaxyScene(params);
   if (scene.galaxies.length === 1 && scene.galaxies[0]!.map === null) {
-    return isolated(generateGalaxySplats(params, options), params);
+    return generateGalaxySplats(params, options);
   }
   const parts = scene.galaxies.map(({ spec, map }) =>
     emitPlacedGalaxy(spec.params, map, emissionSettings(params, scene, spec.params), options));

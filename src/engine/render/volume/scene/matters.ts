@@ -8,7 +8,7 @@ import type { Jobs } from '../../../run/jobs/queue';
 import { cameraIn } from '../../camera/flight/view-axes';
 import type { FlatScene } from '../../debug-picture/scene';
 import type { GalaxyMatter } from '../galaxies/matter';
-import { GalaxyCells } from '../galaxies/cells';
+import { GalaxyCells, type NebulaSpheres } from '../galaxies/cells';
 import type { GalaxyPart } from '../galaxies/part-colour';
 import type { Eye } from '../../level/world';
 import type { StarHome } from '../../star-life/level';
@@ -38,7 +38,7 @@ const sideFor = (radiusPx: number) => SIDES.find(side => 2 * radiusPx < 0.6 * si
 
 export class GalaxyMatters {
   private readonly kept = new BoundedMap<string, Kept>(MOST_KEPT);
-  private readonly trees = new WeakMap<GalaxyMatter, { tree: VtTree; chip: TreeOnChip }>();
+  private readonly trees = new WeakMap<GalaxyMatter, { tree: VtTree; cells: GalaxyCells; chip: TreeOnChip }>();
   private seen = new Set<string>();
 
   constructor(
@@ -81,7 +81,7 @@ export class GalaxyMatters {
     }), 'Matter of the galaxy at ' + address);
   }
 
-  partsOf(home: StarHome, eye: Eye, out: FlatScene, tell: (fault: AnswerFault) => void): GalaxyPart[] {
+  partsOf(home: StarHome, eye: Eye, out: FlatScene, tell: (fault: AnswerFault) => void, nebulae?: NebulaSpheres): GalaxyPart[] {
     const { address, galaxy, radiusM, distanceM } = home, flat = galaxy.stars?.tree, revision = this.revisionOf(address);
     this.seen.add(address);
     let kept = this.kept.get(address);
@@ -101,11 +101,15 @@ export class GalaxyMatters {
     return kept.parts.slice(0, flat.frames.length).map((matter, system) => {
       const name = `${address}/${system}/${matter.side}${matter.shadowed ? '' : '/first'}/${revision}`;
       let held = this.trees.get(matter);
-      if (held?.tree !== flat.tree) this.trees.set(matter, held = { tree: flat.tree, chip: new TreeOnChip(flat.tree, system, new GalaxyCells(matter.peaks), name + '/tree') });
+      if (held?.tree !== flat.tree) {
+        const cells = new GalaxyCells(matter.peaks);
+        this.trees.set(matter, held = { tree: flat.tree, cells, chip: new TreeOnChip(flat.tree, system, cells, name + '/tree') });
+      }
+      if (system === 0) held!.cells.hold(nebulae);
       held!.chip.sync();
       const frame = flat.frames[system]!;
       const { chip } = held!;
-      return { matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
+      return { galaxy: `${address}/${system}/${revision}`, side: matter.side, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
         radius: matter.radius, mixture: matter.mixture, frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum };
     });
   }

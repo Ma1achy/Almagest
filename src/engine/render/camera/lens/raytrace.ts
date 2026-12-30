@@ -1,3 +1,4 @@
+import { intersectSurface, interactSurface, surfaceNormalAt } from './surface';
 import type { Millimetres } from '../../../../core/units';
 import type { CatEyeGeometry } from '../capture/records';
 import { interfaceReflectanceFromCos, lensAxialTransmission } from './coating';
@@ -49,6 +50,7 @@ export interface RayTraceHit {
   readonly dirZ: number;
   readonly irisUMm: number;
   readonly irisVMm: number;
+  readonly clearanceMm: Millimetres;
   readonly maxRelAperture: number;
   readonly weight: number;
   readonly oplMm: number;
@@ -71,143 +73,6 @@ export interface LensDerivedOptics {
   readonly rmsSpotRadiusMm: Millimetres;
 }
 
-function surfaceSagZ(r2: number, surface: LensSurface): number {
-  const radius = surface.radiusMm;
-  let z = 0;
-  if (Number.isFinite(radius) && Math.abs(radius) > 1e-6) {
-    const c = 1 / radius;
-    const conic = surface.conic ?? 0;
-    const disc = 1 - (1 + conic) * c * c * r2;
-    if (disc <= 0) return NaN;
-    z = (c * r2) / (1 + Math.sqrt(disc));
-  }
-  const a4 = surface.asphereA4 ?? 0;
-  const a6 = surface.asphereA6 ?? 0;
-  if (a4 !== 0 || a6 !== 0) {
-    const r4 = r2 * r2;
-    z += a4 * r4 + a6 * r4 * r2;
-  }
-  return z;
-}
-
-function surfaceNormalAt(x: number, y: number, surface: LensSurface): Vec3 {
-  const r2 = x * x + y * y;
-  const radius = surface.radiusMm;
-  let dzDrOverR = 0;
-  if (Number.isFinite(radius) && Math.abs(radius) > 1e-6) {
-    const c = 1 / radius;
-    const conic = surface.conic ?? 0;
-    const disc = Math.max(1e-9, 1 - (1 + conic) * c * c * r2);
-    dzDrOverR = c / Math.sqrt(disc);
-  }
-  const a4 = surface.asphereA4 ?? 0;
-  const a6 = surface.asphereA6 ?? 0;
-  if (a4 !== 0 || a6 !== 0) {
-    dzDrOverR += 4 * a4 * r2 + 6 * a6 * r2 * r2;
-  }
-  const nx = -x * dzDrOverR;
-  const ny = -y * dzDrOverR;
-  const nz = 1;
-  const invLen = 1 / Math.hypot(nx, ny, nz);
-  return { x: nx * invLen, y: ny * invLen, z: nz * invLen };
-}
-
-function intersectSurface(
-  ox: number,
-  oy: number,
-  oz: number,
-  dx: number,
-  dy: number,
-  dz: number,
-  zVertex: number,
-  surface: LensSurface,
-): { readonly t: number; readonly x: number; readonly y: number; readonly z: number } | null {
-  const radius = surface.radiusMm;
-  const isFlat = !Number.isFinite(radius) || Math.abs(radius) < 1e-6;
-  const hasAsphere = (surface.conic ?? 0) !== 0 || (surface.asphereA4 ?? 0) !== 0 || (surface.asphereA6 ?? 0) !== 0;
-
-  let t: number;
-  if (isFlat) {
-    if (Math.abs(dz) < 1e-12) return null;
-    t = (zVertex - oz) / dz;
-  } else {
-    const cz = zVertex + radius;
-    const ez = oz - cz;
-    const b = ox * dx + oy * dy + ez * dz;
-    const c = ox * ox + oy * oy + ez * ez - radius * radius;
-    const disc = b * b - c;
-    if (disc < 0) return null;
-    const sqrtDisc = Math.sqrt(disc);
-    const t1 = -b - sqrtDisc;
-    const t2 = -b + sqrtDisc;
-    const z1 = oz + t1 * dz - zVertex;
-    const z2 = oz + t2 * dz - zVertex;
-    t = Math.abs(z1) <= Math.abs(z2) ? t1 : t2;
-  }
-
-  if (hasAsphere) {
-    for (let iter = 0; iter < 5; iter++) {
-      const px = ox + t * dx;
-      const py = oy + t * dy;
-      const pz = oz + t * dz;
-      const sag = surfaceSagZ(px * px + py * py, surface);
-      if (!Number.isFinite(sag)) return null;
-      const fVal = pz - (zVertex + sag);
-      if (Math.abs(fVal) < 1e-9) break;
-      const n = surfaceNormalAt(px, py, surface);
-      const dfDt = n.x * dx + n.y * dy + n.z * dz;
-      if (Math.abs(dfDt) < 1e-9) return null;
-      t -= (fVal * n.z) / dfDt;
-    }
-  }
-
-  const x = ox + t * dx;
-  const y = oy + t * dy;
-  const z = oz + t * dz;
-  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
-  return { t, x, y, z };
-}
-
-function interactSurface(
-  dx: number,
-  dy: number,
-  dz: number,
-  nx: number,
-  ny: number,
-  nz: number,
-  nFrom: number,
-  nTo: number,
-  reflect: boolean,
-): { readonly dx: number; readonly dy: number; readonly dz: number; readonly cosInc: number } | null {
-  let fnx = nx;
-  let fny = ny;
-  let fnz = nz;
-  let cosInc = -(dx * fnx + dy * fny + dz * fnz);
-  if (cosInc < 0) {
-    fnx = -fnx;
-    fny = -fny;
-    fnz = -fnz;
-    cosInc = -cosInc;
-  }
-  if (reflect) {
-    const rx = dx + 2 * cosInc * fnx;
-    const ry = dy + 2 * cosInc * fny;
-    const rz = dz + 2 * cosInc * fnz;
-    const inv = 1 / Math.hypot(rx, ry, rz);
-    return { dx: rx * inv, dy: ry * inv, dz: rz * inv, cosInc };
-  }
-  const eta = nFrom / nTo;
-  const sinT2 = eta * eta * Math.max(0, 1 - cosInc * cosInc);
-  if (sinT2 >= 1) return null;
-  const cosT = Math.sqrt(1 - sinT2);
-  const k = eta * cosInc - cosT;
-  const tx = eta * dx + k * fnx;
-  const ty = eta * dy + k * fny;
-  const tz = eta * dz + k * fnz;
-  const inv = 1 / Math.hypot(tx, ty, tz);
-  return { dx: tx * inv, dy: ty * inv, dz: tz * inv, cosInc };
-}
-
 const DEAD_HIT: RayTraceHit = {
   survived: false,
   sensorXMm: 0,
@@ -217,6 +82,7 @@ const DEAD_HIT: RayTraceHit = {
   dirZ: 1,
   irisUMm: 0,
   irisVMm: 0,
+  clearanceMm: -Infinity,
   maxRelAperture: 99,
   weight: 0,
   oplMm: 0,
@@ -235,74 +101,8 @@ export function traceRayThroughLens(
   stopRadiusMm?: number,
   sensorZOverrideMm?: number,
 ): RayTraceHit {
-  const count = surfaces.length;
-  if (count === 0) return DEAD_HIT;
-  const zPos = surfaceVertexPositionsMm(surfaces);
-  const { before, after } = refractiveIndicesBeforeAfter(surfaces, wavelengthNm);
-  const invD = 1 / Math.hypot(dirX, dirY, dirZ);
-  let ox = originX;
-  let oy = originY;
-  let oz = originZ;
-  let dx = dirX * invD;
-  let dy = dirY * invD;
-  let dz = dirZ * invD;
-  let weight = 1.0;
-  let opl = 0.0;
-  let maxRel = 0.0;
-  let irisU = 0;
-  let irisV = 0;
-
-  for (let i = 0; i < count; i++) {
-    const s = surfaces[i]!;
-    const hit = intersectSurface(ox, oy, oz, dx, dy, dz, zPos[i]!, s);
-    if (!hit) return DEAD_HIT;
-    const rHit = Math.hypot(hit.x, hit.y);
-    const limit = s.isStop && stopRadiusMm !== undefined ? Math.min(s.semiDiameterMm, stopRadiusMm) : s.semiDiameterMm;
-    const rel = rHit / Math.max(1e-6, limit);
-    if (rel > maxRel) maxRel = rel;
-    if (rHit > limit) return DEAD_HIT;
-    if ((s.innerSemiDiameterMm ?? 0) > 0 && rHit < s.innerSemiDiameterMm!) return DEAD_HIT;
-    if (s.isStop) {
-      irisU = hit.x;
-      irisV = hit.y;
-    }
-    opl += hit.t * before[i]!;
-    ox = hit.x;
-    oy = hit.y;
-    oz = hit.z;
-    if (!s.isStop) {
-      const n = surfaceNormalAt(ox, oy, s);
-      const next = interactSurface(dx, dy, dz, n.x, n.y, n.z, before[i]!, after[i]!, s.isMirror === true);
-      if (!next) return DEAD_HIT;
-      const refl = interfaceReflectanceFromCos(before[i]!, after[i]!, next.cosInc, wavelengthNm, s);
-      weight *= s.isMirror ? refl : 1 - refl;
-      dx = next.dx;
-      dy = next.dy;
-      dz = next.dz;
-    }
-  }
-
-  const sensorZ = sensorZOverrideMm ?? (zPos[count - 1]! + surfaces[count - 1]!.thicknessMm);
-  if (Math.abs(dz) < 1e-12) return DEAD_HIT;
-  const tSensor = (sensorZ - oz) / dz;
-  const sx = ox + tSensor * dx;
-  const sy = oy + tSensor * dy;
-  opl += tSensor * after[count - 1]!;
-
-  return {
-    survived: true,
-    sensorXMm: sx,
-    sensorYMm: sy,
-    dirX: dx,
-    dirY: dy,
-    dirZ: dz,
-    irisUMm: irisU,
-    irisVMm: irisV,
-    maxRelAperture: maxRel,
-    weight,
-    oplMm: opl,
-    minHitRatio: maxRel,
-  };
+  const ctx = prepareRayTraceContext(surfaces, wavelengthNm, sensorZOverrideMm);
+  return traceOpticalPath(ctx, originX, originY, originZ, dirX, dirY, dirZ, stopRadiusMm);
 }
 
 export function traceGhostRayWithContext(
@@ -317,9 +117,24 @@ export function traceGhostRayWithContext(
   dirZ: number,
   stopRadiusMm: number,
 ): RayTraceHit {
+  return traceOpticalPath(ctx, originX, originY, originZ, dirX, dirY, dirZ, stopRadiusMm, { bounceA, bounceB });
+}
+
+export function traceOpticalPath(
+  ctx: PreparedRayTraceContext,
+  originX: number,
+  originY: number,
+  originZ: number,
+  dirX: number,
+  dirY: number,
+  dirZ: number,
+  stopRadiusMm = Infinity,
+  ghost?: { readonly bounceA: number; readonly bounceB: number },
+  extendToCut = false,
+): RayTraceHit {
   const { surfaces, zPos, before, after, layers, wavelengthNm, sensorZMm } = ctx;
   const count = surfaces.length;
-  if (bounceA <= bounceB || bounceA >= count || bounceB < 0) return DEAD_HIT;
+  if (count === 0) return DEAD_HIT;
   const invD = 1 / Math.hypot(dirX, dirY, dirZ);
   let ox = originX;
   let oy = originY;
@@ -328,10 +143,11 @@ export function traceGhostRayWithContext(
   let dy = dirY * invD;
   let dz = dirZ * invD;
   let weight = 1.0;
+  let clearanceMm = Infinity;
   let maxRel = 0.0;
   let irisU = 0;
   let irisV = 0;
-  let hasIris = false;
+  let oplMm = 0;
 
   const stepSurface = (idx: number, forwardPass: boolean, forceReflect: boolean): boolean => {
     const s = surfaces[idx]!;
@@ -342,13 +158,13 @@ export function traceGhostRayWithContext(
     const limit = s.isStop ? Math.min(s.semiDiameterMm, stopRadiusMm) : s.semiDiameterMm;
     const rel = rHit / Math.max(1e-6, limit);
     if (rel > maxRel) maxRel = rel;
-    if (rHit > s.semiDiameterMm * 1.001) return false;
-    if ((s.innerSemiDiameterMm ?? 0) > 0 && rHit < s.innerSemiDiameterMm!) return false;
+    clearanceMm = Math.min(clearanceMm, limit - rHit);
+    if (s.innerSemiDiameterMm) clearanceMm = Math.min(clearanceMm, rHit - s.innerSemiDiameterMm);
+    if (!extendToCut && clearanceMm < 0) return false;
+    oplMm += hit.t * (forwardPass ? before[idx]! : after[idx]!);
     if (s.isStop) {
-      if (rHit > limit) return false;
       irisU = hit.x;
       irisV = hit.y;
-      hasIris = true;
       ox = hit.x;
       oy = hit.y;
       oz = hit.z;
@@ -365,22 +181,24 @@ export function traceGhostRayWithContext(
     if (!next) return false;
     const refl = interfaceReflectanceFromCos(nFrom, nTo, next.cosInc, wavelengthNm, s, layers[idx]);
     weight *= doReflect ? refl : 1 - refl;
-    if (!(weight > 1e-14)) return false;
+    if (!(weight > 0)) return false;
     dx = next.dx;
     dy = next.dy;
     dz = next.dz;
     return true;
   };
 
-  for (let i = 0; i < bounceA; i++) {
-    if (!stepSurface(i, true, false)) return DEAD_HIT;
+  if (ghost) {
+    const { bounceA, bounceB } = ghost;
+    if (bounceA <= bounceB || bounceA >= count || bounceB < 0) return DEAD_HIT;
+    for (let i = 0; i <= bounceA; i++) {
+      if (!stepSurface(i, true, i === bounceA)) return DEAD_HIT;
+    }
+    for (let i = bounceA - 1; i >= bounceB; i--) {
+      if (!stepSurface(i, false, i === bounceB)) return DEAD_HIT;
+    }
   }
-  if (!stepSurface(bounceA, true, true)) return DEAD_HIT;
-  for (let i = bounceA - 1; i > bounceB; i--) {
-    if (!stepSurface(i, false, false)) return DEAD_HIT;
-  }
-  if (!stepSurface(bounceB, false, true)) return DEAD_HIT;
-  for (let i = bounceB + 1; i < count; i++) {
+  for (let i = ghost ? ghost.bounceB + 1 : 0; i < count; i++) {
     if (!stepSurface(i, true, false)) return DEAD_HIT;
   }
 
@@ -398,11 +216,12 @@ export function traceGhostRayWithContext(
     dirX: dx,
     dirY: dy,
     dirZ: dz,
-    irisUMm: hasIris ? irisU : 0,
-    irisVMm: hasIris ? irisV : 0,
+    irisUMm: irisU,
+    irisVMm: irisV,
+    clearanceMm,
     maxRelAperture: maxRel,
     weight,
-    oplMm: 0,
+    oplMm: oplMm + tSensor * after[count - 1]!,
     minHitRatio: maxRel,
   };
 }

@@ -1,3 +1,4 @@
+import lattice from '../../../core/random/lattice.wgsl?raw';
 import phase from '../shaders/phase.wgsl?raw';
 import srgb from '../shaders/srgb.wgsl?raw';
 import bin from './bin.wgsl?raw';
@@ -17,12 +18,20 @@ export const resolveCode = () => [srgb, resolve].join('\n');
 export const exposeCode = () => [srgb, expose].join('\n');
 export const screenCode = () => screen;
 
+const partKey = ({ id, hookId }: VolumeShaderPart) => `${id}:${hookId}`;
+export const partsKey = (parts: readonly VolumeShaderPart[]) => parts.map(partKey).join(',');
+
+export function partsHeld<P extends VolumeShaderPart>(offered: readonly P[], held: readonly { readonly hookId: number }[], builtKey: string): P[] {
+  const hooks = new Set(held.map(volume => volume.hookId)), built = new Set(builtKey.split(','));
+  return offered.filter(part => hooks.has(part.hookId) || built.has(partKey(part)));
+}
+
 export function composeCode(volumeParts: readonly VolumeShaderPart[] = []): string {
   const cases = (call: (part: VolumeShaderPart) => string) =>
     volumeParts.map(part => `  if (hookId == ${part.hookId}u) { return ${call(part)}; }`).join('\n');
-  return [phase, compose]
+  return [phase, lattice, compose]
     .join('\n')
-    .replace('// #place volume_functions', () => [...new Set(volumeParts.flatMap(part => part.modules))].join('\n'))
+    .replace('// #place volume_functions', () => [...new Set(volumeParts.flatMap(part => part.modules))].filter(code => code !== lattice).join('\n'))
     .replace('  // #place volume_span_cases', () => cases(part => `${part.spanFn}(slot, primOff, frameRay, eyeF, opaqueM, seed)`))
     .replace('  // #place volume_begin', () => volumeParts.map(part => `  ${part.beginFn}();`).join('\n'))
     .replace('  // #place volume_reading', () => volumeParts.length ? '  return ' + volumeParts.map(part => `${part.readingFn}(reading)`).join(' + ') + ';' : '')

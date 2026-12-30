@@ -3,12 +3,14 @@ import type { Answer, Take } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
 import { historyOf } from './people/history';
 
-export async function settlementsHistory({ address, flags, moment, take }: {
+interface HistoryAsk {
   readonly address: string | null;
   readonly flags: Readonly<Record<string, string>>;
   readonly moment: Moment;
   readonly take: Take;
-}): Promise<Answer<unknown>> {
+}
+
+export async function settlementsHistory({ address, flags, moment, take }: HistoryAsk): Promise<Answer<unknown>> {
   const world = flags.address ?? address;
   if (!world) return failed({ kind: 'outside-law', law: 'settlements', says: 'Give a world address with --address.' });
   const face = await take('peoples');

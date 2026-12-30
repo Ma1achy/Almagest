@@ -151,3 +151,13 @@ it('retains the worker selection for a host that needs it without asking again f
     pictures.destroy();
   });
 });
+
+it('places standing solids between water and points with the optical passes last', async () => {
+  const { open, pictures } = visit(), log: string[] = [];
+  const order = ['body', 'surface', 'water', 'solid', 'point', 'volume', 'lens', 'telescope', 'film'] as const;
+  await planted([...order].reverse().map(name => plug(name, log, vi.fn())), async () => {
+    expect((await open()).ok).toBe(true);
+    expect(log).toEqual(order.map(name => 'open ' + name));
+    pictures.destroy();
+  });
+});

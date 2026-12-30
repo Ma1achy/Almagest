@@ -1,3 +1,4 @@
+import { Table } from '../../../../core/memory/table';
 import { phase, rate, type Moment } from '../../../../universe/time/clock';
 import type { Vec3 } from '../growth/surface-noise';
 
@@ -19,6 +20,17 @@ export const SPARK = {
   gather: 0.945,
   thick: 0.0075,
 } as const;
+
+export const SparkRows = new Table('SPARK', {
+  right: ['x', 'y', 'z', 'focal'],
+  up: ['x', 'y', 'z', 'wide'],
+  ahead: ['x', 'y', 'z', 'high'],
+  flow: ['x', 'y', 'z', 'hour'],
+  crowd: ['thick', 'pad0', 'pad1', 'inside'],
+  look: ['light', 'fall', 'open', 'focus'],
+  count: ['many', 'each', 'gather', 'still'],
+  boxes: 8,
+} as const);
 
 const ONE_HOUR_RATE = rate(3600);
 
@@ -55,15 +67,16 @@ export function sparkStateAt(
   }
   const hourPhase01 = phase(now, ONE_HOUR_RATE);
   const stillExposure01 = 1 - Math.min(1, Math.max(0, (Math.abs(exposureStepS) - 0.2) / 1.8));
-  const packedFloats = new Float32Array(4 * 15);
-  packedFloats.set([rows[0][0], rows[0][1], rows[0][2], focalPx], 0);
-  packedFloats.set([rows[1][0], rows[1][1], rows[1][2], widthPx], 4);
-  packedFloats.set([rows[2][0], rows[2][1], rows[2][2], heightPx], 8);
-  packedFloats.set([flowDir[0], flowDir[1], flowDir[2], hourPhase01], 12);
-  packedFloats.set([SPARK.thick, 0, 0, inside01], 16);
-  packedFloats.set([SPARK.light, SPARK.fall, SPARK.open, SPARK.focus], 20);
-  packedFloats.set([BOXES.many, BOXES.each, SPARK.gather, stillExposure01], 24);
-  packedFloats.set(boxes, 28);
+  const packedFloats = SparkRows.write({
+    right: { x: rows[0][0], y: rows[0][1], z: rows[0][2], focal: focalPx },
+    up: { x: rows[1][0], y: rows[1][1], z: rows[1][2], wide: widthPx },
+    ahead: { x: rows[2][0], y: rows[2][1], z: rows[2][2], high: heightPx },
+    flow: { x: flowDir[0], y: flowDir[1], z: flowDir[2], hour: hourPhase01 },
+    crowd: { thick: SPARK.thick, pad0: 0, pad1: 0, inside: inside01 },
+    look: { light: SPARK.light, fall: SPARK.fall, open: SPARK.open, focus: SPARK.focus },
+    count: { many: BOXES.many, each: BOXES.each, gather: SPARK.gather, still: stillExposure01 },
+    boxes,
+  });
   return { hourPhase01, stillExposure01, inside01, boxes, packedFloats };
 }
 

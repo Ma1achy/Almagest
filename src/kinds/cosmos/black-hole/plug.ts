@@ -10,6 +10,9 @@ export default {
     primordialMass: { name: 'Mass of each primordial hole', unit: 'log₁₀ kg', usual: 19, least: 19, most: 21, step: 1 },
   },
   reads: ['hole-records', 'ages', 'galaxy', 'gas-levels', 'star-tree'],
+  finders: [
+    { names: ['black hole', 'black holes'], read: async ask => (await import('./find')).findHoles(ask) },
+  ],
   gives: {
     'hole-records': { from: ['ages', 'galaxy', 'gas-levels'], open: async (take, universe) => (await import('./face')).holeRecordsFace(take, universe) },
     holes: { from: ['hole-records'], open: async take => (await import('./face')).holesFace(take) },

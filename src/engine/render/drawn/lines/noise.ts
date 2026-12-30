@@ -1,3 +1,4 @@
+import { hermiteWeightF32 } from '../../../../core/math/smooth';
 // source: ADR 0004, deliberate divergence 5 from app23.js L74.
 import { pcg4d, u32ToUnit } from '../../../../core/random/rng';
 import { Stream } from './galaxy/streams';
@@ -92,8 +93,8 @@ export function vnoise(
   const yi = Math.floor(y);
   const xf = f(x - xi);
   const yf = f(y - yi);
-  const u = f(f(xf * xf) * f(3 - f(2 * xf)));
-  const v = f(f(yf * yf) * f(3 - f(2 * yf)));
+  const u = hermiteWeightF32(xf);
+  const v = hermiteWeightF32(yf);
   const ix = xi | 0;
   const iy = yi | 0;
   const a = corner(ix, iy, seed, salt, field);

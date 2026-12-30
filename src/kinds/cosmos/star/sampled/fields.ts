@@ -8,8 +8,8 @@ type Sampler = (site: { readonly point: { readonly dir?: Vec3 } }) => number | n
 const CELL_RADII = Math.PI / 180;
 
 export const starFields = [{
-  id: 'star.temperature', name: 'Warmth of the face', scale: 'star', family: 'physics', unit: 'K', range: 'sample', colour: 'linear', shape: 'sun',
-  finest: 'surface direction', cost: 'one field of one star', state: 'used', source: 'stars face', reads: ['stars'],
+  id: 'star.surfaceTemperature', name: 'Local surface temperature', scale: 'star', family: 'physics', unit: 'K', range: 'sample', colour: 'linear', shape: 'sun',
+  finest: 'surface direction', cost: 'one field of one star', state: 'used', source: 'stars face', reads: [], faces: ['stars'],
   async from(asked: PlaceAsked, take: Take): Promise<Answer<Sampler>> {
     const stars = await take('stars');
     if (!stars.ok) return stars;

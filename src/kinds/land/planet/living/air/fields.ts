@@ -32,7 +32,7 @@ interface AirFieldEntry {
 function columnField(id: string, name: string, unit: string, source: string,
   pick: (column: { scaleM: number; hazeOpticalDepth: number; dustOpticalDepth: number }) => number): AirFieldEntry {
   return {
-    id, name, unit, reads: ['air'], faces: ['air'], family: 'physics', shape: 'globe', scale: 'planet',
+    id, name, unit, reads: [], faces: ['air'], family: 'physics', shape: 'globe', scale: 'planet',
     range: 'sample', colour: 'linear', state: 'used', finest: 'ground cell', cost: 'one weather column', source,
     async from(asked, take) {
       const air = await atPlace(take, 'air', asked);

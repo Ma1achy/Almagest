@@ -1,5 +1,7 @@
 import type { CauseStep } from '../../engine/render/frame/choice';
 import type { Named } from '../../names/name';
+import type { MissingFact } from '../../universe/address/find';
+export type { MissingFact };
 import type { Answer, AnswerFault, PlaceAsked } from '../../universe/address/faces';
 
 export interface Reading { readonly what: string; readonly value: number; readonly unit: string }
@@ -13,11 +15,6 @@ export interface FactPreview {
   readonly name: Named;
   readonly tags: readonly string[];
   readonly numbers: readonly Reading[];
-}
-export interface MissingFact {
-  readonly address: string;
-  readonly stage: string;
-  readonly fault: AnswerFault;
 }
 export interface Facts extends FactPreview, PlaceAsked {
   readonly number: string | null;

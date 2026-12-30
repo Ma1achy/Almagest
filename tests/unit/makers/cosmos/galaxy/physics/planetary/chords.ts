@@ -1,6 +1,6 @@
 import traverse from '../../../../../../../src/engine/render/volume/shaders/vt-traverse.wgsl?raw';
 import shader from '../../../../../../../src/kinds/cosmos/nebula/planetary/march.wgsl?raw';
-import type { PnTexels } from '../../../../../../../src/kinds/cosmos/nebula/planetary/map';
+import type { PnTexels } from '../../../../../../../src/makers/cosmos/galaxy/physics/planetary/texels';
 import { f16BitsToF32 } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/half';
 import { declaration } from '../../../../../../../tools/build/twin.mjs';
 import { runNative } from '../../../../../helpers/native';
@@ -51,7 +51,7 @@ function sample(name: string, source: string) {
 
 const glow = declaration(shader, 'pn_glow')!;
 const loop = glow.slice(glow.indexOf('var push ='), glow.indexOf('  } else {', glow.indexOf('sum *= dt')));
-const code = `${steps}
+export const chordCode = `${steps}
 ${sampling}
 ${['PN_UNIT', 'PN_POWER', 'PN_COARSE_Z', 'vt_oct'].map(name => declaration(shader, name)).join('\n')}
 const VT_TILES_NEBULAE = 0.0;
@@ -79,5 +79,5 @@ ${sample('pn_light', shader)}
 
 export function chords(t: PnTexels, rays: Float32Array) {
   const grid = Float32Array.of(t.n + 2, t.n + 2, t.m, t.rOutPc, 0, 0, t.n, t.m, t.rmsPc, 0, 0, 0);
-  return runNative(code, [grid, Float32Array.from(t.texels, f16BitsToF32), rays], rays.length / 4);
+  return runNative(chordCode, [grid, Float32Array.from(t.texels, f16BitsToF32), rays], rays.length / 4);
 }

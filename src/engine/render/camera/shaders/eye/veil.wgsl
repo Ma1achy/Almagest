@@ -3,11 +3,11 @@ struct VeilPass {
   view: vec4f,
   skin_through: vec4f,
   skin_back: vec4f,
+  skin_loss: vec4f,
   mean_light: vec4f,
   glare: vec4f,
   hair_dark: vec4f,
   hair_red: vec4f,
-  hair_back: vec4f,
   sources: array<vec4f, 18>,
 }
 
@@ -17,6 +17,8 @@ struct VeilPass {
 @group(0) @binding(3) var<storage, read_write> veil_out: array<vec4f>;
 
 // #import anatomy.wgsl
+// #import lid.wgsl
+// #import noise.wgsl
 
 const PI = 3.14159265;
 
@@ -39,7 +41,7 @@ fn light_lashes(@builtin(global_invocation_id) gid: vec3u) {
   let up_out = asin(clamp(dot(lash.along, away), -1.0, 1.0));
   let flat_out = normalize(away - lash.along * dot(lash.along, away));
   let loss = veil.hair_dark.w * veil.hair_dark.rgb + veil.hair_red.w * veil.hair_red.rgb;
-  var light = veil.hair_back.rgb * veil.mean_light.rgb;
+  var light = (0.06 + 0.25 * exp(-2.0 * loss)) * veil.mean_light.rgb;
   for (var i = 0u; i < veil.size.w; i++) {
     let from_light = veil.sources[i * 3u].xyz;
     let strength = veil.sources[i * 3u + 1u].rgb;
@@ -101,14 +103,15 @@ fn veil_over_view(@builtin(global_invocation_id) gid: vec3u) {
       let shade = 1.0 - edge(gap.x, 0.35) * edge(gap.y, 0.35);
       if (shade <= 0.0) { continue; }
       let height = margin_of(lid, gap.z).y;
-      let place = vec3f(p + slope * height, height + 10.45);
+      let place = vec3f(p + slope * height, height + anatomy[4].x);
       let normal = place / length(place);
       var through = veil.mean_light.rgb;
       for (var s = 0u; s < veil.size.w; s++) {
         through += veil.sources[s * 3u + 1u].rgb * max(dot(normal, veil.sources[s * 3u].xyz), 0.0) / PI;
       }
       let rim = clamp(1.0 - edge(gap.x, 0.35), 0.0, 1.0);
-      let own = through * veil.skin_through.rgb + 0.5 * (1.0 - rim) * veil.mean_light.rgb * veil.skin_back.rgb;
+      let above = along_lid(lid, p + slope * height).y - margin_of(lid, gap.z).x;
+      let own = through * light_through(lid, gap.z, above, veil.skin_through.rgb, veil.skin_loss.rgb) + 0.5 * (1.0 - rim) * veil.mean_light.rgb * veil.skin_back.rgb;
       glow += clear * shade * own * (1.0 - lid.passes);
       clear *= mix(vec3f(1.0), lid.passes, shade);
       bare *= 1.0 - shade;

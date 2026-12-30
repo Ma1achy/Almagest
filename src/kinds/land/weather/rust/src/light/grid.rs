@@ -65,6 +65,14 @@ pub struct Plan {
     pub flat: f32,
 }
 impl Level {
+    #[inline]
+    pub fn nu_count(&self) -> usize {
+        self.nu
+    }
+    #[inline]
+    pub fn solid_flags(&self) -> &[bool] {
+        &self.solid
+    }
     #[inline(always)]
     fn id(&self, i: usize, j: usize, k: usize) -> usize {
         (k * self.n[1] + j) * self.n[0] + i

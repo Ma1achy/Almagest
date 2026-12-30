@@ -1,6 +1,4 @@
 import type { Vector3 as Triple, Quat as Quaternion } from '../../math/vec';
-import type { Matter } from './base.twin';
-export type { Matter } from './base.twin';
 
 export type Vector3 = Readonly<Triple>;
 export type Quat = Readonly<Quaternion>;
@@ -72,6 +70,22 @@ export interface MaterialRow {
   answers: Answers;
   thickM: number;
   own: readonly number[];
+}
+
+export interface Matter {
+  sub: [number, number, number, number];
+  share: [number, number, number, number];
+  n: Vector3;
+  rough: number;
+  kelvin: number;
+  shade: number;
+  open: number;
+  wet: number;
+  film: number;
+  filmUm: number;
+  thickM: number;
+  below: number;
+  lamp: [number, number];
 }
 
 export interface Cause {

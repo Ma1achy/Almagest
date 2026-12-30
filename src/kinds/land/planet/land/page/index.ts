@@ -18,22 +18,34 @@ const RINGS = 8, REACH_CELLS = 5;
 export const shareOf = (p: Page, k: number, c: number) => (c < 4 ? p.share[4 * k + c]! : p.state[4 * k + 3]!) / 255;
 
 export function makePage(w: World, face: number, level: number, i: number, j: number): Page {
+  const run = makePageSteps(w, face, level, i, j);
+  let step = run.next();
+  while (!step.done) step = run.next();
+  return step.value;
+}
+
+export function* makePageSteps(w: World, face: number, level: number, i: number, j: number): Generator<void, Page> {
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
+  yield;
   const page = packHeight(s, R, face, level, i, j, listOf(w).length);
   if (w.made && !w.placed) return dressMade(page, s, w.made, face, level, i, j, w);
-  horizons(w, face, level, i, j, s, page.horizon);
+  yield* horizonSteps(w, face, level, i, j, s, page.horizon);
   const by = s.paint ?? grownOn(w, texel, s, face, level) ?? s.skin;
   if (by?.share.some(x => x > 0)) return painted(page, w, face, level, i, j, s, by);
   const K = listOf(w).length, shares = new Float64Array(STORE * STORE * K), sum = new Float64Array(K), one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] };
-  for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
-    const o = (y + 1) * W + x + 1, k = y * STORE + x, d = direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1));
-    matter(w, d, s, o, steep(w, face, level, s, x + 1, y + 1), texel, one);
-    page.height[2 * k + 1] = s.lost[o]!;
-    shares.set(one.share, k * K);
-    one.share.forEach((v, q) => { sum[q]! += v; });
-    page.state[4 * k] = Math.round(255 * one.loose);
-    if (one.wet !== undefined) { page.state[4 * k + 1] = Math.round(255 * one.wet); page.state[4 * k + 2] = Math.round(255 * one.water!); }
-    one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v)); });
+  for (let y = 0; y < STORE; y++) {
+    if (y > 0 && (y & 15) === 0) yield;
+    for (let x = 0; x < STORE; x++) {
+      const o = (y + 1) * W + x + 1, k = y * STORE + x, d = direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1));
+      matter(w, d, s, o, steep(w, face, level, s, x + 1, y + 1), texel, one);
+      page.height[2 * k + 1] = s.lost[o]!;
+      shares.set(one.share, k * K);
+      one.share.forEach((v, q) => { sum[q]! += v; });
+      page.state[4 * k] = Math.round(255 * one.loose);
+      if (one.wet !== undefined) page.state[4 * k + 1] = Math.round(255 * one.wet);
+      if (one.water !== undefined) page.state[4 * k + 2] = Math.round(255 * one.water);
+      one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v)); });
+    }
   }
   packShares(page, shares, sum);
   return page;
@@ -70,6 +82,7 @@ function painted(page: Page, w: World, face: number, level: number, i: number, j
       page.state[4 * k + 1] = Math.round(255 * mix(one.wet ?? 0, s.skin.wet[o]!, p));
       if (w.living) page.state[4 * k + 2] = Math.round(255 * one.water!);
     }
+    if (!w.living && s.poolsM?.[o]) page.state[4 * k + 2] = Math.round(255 * by.water[o]!);
     if (by.hidden) page.state[4 * k + 3] = Math.round(255 * by.hidden[o]! * p);
     one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v * (w.living?.grown ? 1 : 1 - p))); });
   }
@@ -90,11 +103,12 @@ export function compass(d: Vector3): Vector3[] {
   return COMPASS_DIRS.map(([c, s]) => add(scale(e, c), scale(n, s)));
 }
 
-function horizons(w: World, face: number, level: number, i: number, j: number, own: Sheet, out: Int8Array): void {
+function* horizonSteps(w: World, face: number, level: number, i: number, j: number, own: Sheet, out: Int8Array): Generator<void, void> {
   const R = w.radiusM, texel = texelM(R, level), rings = [own], far = Math.min(Math.sqrt(2 * R * 2.5e4), 0.35 * R);
   for (let k = 1; k <= Math.min(RINGS, level); k++) {
     const a = two(k), x0 = Math.floor(i * CELLS / a) - REACH_CELLS, y0 = Math.floor(j * CELLS / a) - REACH_CELLS;
     rings.push(sheet(w, face, level - k, x0, y0, Math.floor((i + 1) * CELLS / a) + REACH_CELLS + 3 - x0, Math.floor((j + 1) * CELLS / a) + REACH_CELLS + 3 - y0));
+    yield;
   }
   const last = rings.length - 1, half = CELLS / 2 * two(level);
   const steps: { cd: number; sd: number; r: Sheet; a: number }[] = [];
@@ -102,21 +116,24 @@ function horizons(w: World, face: number, level: number, i: number, j: number, o
     const k = Math.min(Math.max(Math.round(log2(D / texel / 3)), 0) + 1, last);
     steps.push({ cd: cos(D / R), sd: sin(D / R), r: rings[k]!, a: two(k) });
   }
-  for (let y = 0; y < HALF; y++) for (let x = 0; x < HALF; x++) {
-    const X = i * CELLS + 2 * (x - 1), Y = j * CELLS + 2 * (y - 1), a = X - own.x0, b = Y - own.y0;
-    if (a < 0 || b < 0 || a >= own.nx || b >= own.ny) continue;
-    const d = direction(face, nodeAt(level, X), nodeAt(level, Y)), h0 = own.h[b * own.nx + a]!, ways = compass(d);
-    for (let q = 0; q < DIRECTIONS; q++) {
-      let top = -1;
-      for (const { cd, sd, r, a: scaleA } of steps) {
-        const p = add(scale(d, cd), scale(ways[q]!, sd)), f = face >> 1, front = p[f]! * (face & 1 ? -1 : 1);
-        if (front < 0.2) break;
-        const u = clampTo((p[(f + 1) % 3]! / front + 1) * half / scaleA - r.x0, r.nx), v = clampTo((p[(f + 2) % 3]! / front + 1) * half / scaleA - r.y0, r.ny), iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv, o = iv * r.nx + iu;
-        const h = (r.h[o]! * (1 - fu) + r.h[o + 1]! * fu) * (1 - fv) + (r.h[o + r.nx]! * (1 - fu) + r.h[o + r.nx + 1]! * fu) * fv;
-        const up = (R + h) * cd - (R + h0);
-        top = Math.max(top, up / hypot(up, (R + h) * sd));
+  for (let y = 0; y < HALF; y++) {
+    if (y > 0 && (y & 7) === 0) yield;
+    for (let x = 0; x < HALF; x++) {
+      const X = i * CELLS + 2 * (x - 1), Y = j * CELLS + 2 * (y - 1), a = X - own.x0, b = Y - own.y0;
+      if (a < 0 || b < 0 || a >= own.nx || b >= own.ny) continue;
+      const d = direction(face, nodeAt(level, X), nodeAt(level, Y)), h0 = own.h[b * own.nx + a]!, ways = compass(d);
+      for (let q = 0; q < DIRECTIONS; q++) {
+        let top = -1;
+        for (const { cd, sd, r, a: scaleA } of steps) {
+          const p = add(scale(d, cd), scale(ways[q]!, sd)), f = face >> 1, front = p[f]! * (face & 1 ? -1 : 1);
+          if (front < 0.2) break;
+          const u = clampTo((p[(f + 1) % 3]! / front + 1) * half / scaleA - r.x0, r.nx), v = clampTo((p[(f + 2) % 3]! / front + 1) * half / scaleA - r.y0, r.ny), iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv, o = iv * r.nx + iu;
+          const h = (r.h[o]! * (1 - fu) + r.h[o + 1]! * fu) * (1 - fv) + (r.h[o + r.nx]! * (1 - fu) + r.h[o + r.nx + 1]! * fu) * fv;
+          const up = (R + h) * cd - (R + h0);
+          top = Math.max(top, up / hypot(up, (R + h) * sd));
+        }
+        out[(y * HALF + x) * DIRECTIONS + q] = Math.round(127 * Math.sign(top) * Math.sqrt(Math.abs(top)));
       }
-      out[(y * HALF + x) * DIRECTIONS + q] = Math.round(127 * Math.sign(top) * Math.sqrt(Math.abs(top)));
     }
   }
 }

@@ -41,6 +41,7 @@ function clearMountainWeather(): WeatherSample {
     pressureAnomalyPa: 0,
     temperatureK: 278.15,
     surfaceTemperatureK: 278.15,
+    groundTemperatureK: 278.15,
     dewPointK: 268.15,
     mixingRatioKgKg: 0.002,
     relativeHumidity: 0.3,

@@ -15,7 +15,7 @@ export const GALAXY_STYLE_LENS = 2;
 export const GalaxyHead = new Table('GALAXY_HEAD', {
   place: ['radiusLimit', 'halfZ', 'dustOn', 'style:u32'],
   gasGeom: ['rMin', 'lnSpan', 'nR', 'nPhi'],
-  gasMisc: ['liftedHeight', 'digHeight', 'dustRise'],
+  gasMisc: ['liftedHeight', 'digHeight', 'dustRise', 'clouds:u32'],
   maps: ['gasMap:u32', 'gasAux:u32', 'starMap:u32', 'layerMap:u32'],
   mapSizes: ['gasMips:u32', 'starSize:u32', 'starMips:u32', 'layerSize:u32'],
   mapExtents: ['starHalf', 'layerHalf', 'calmBase', 'calmLoss'],
@@ -56,5 +56,6 @@ export const GalaxyColour = new Table('GALAXY_COLOUR', {
   groups: GALAXY_LIGHT_GROUPS,
   dustIr: GALAXY_DUST_IR_ROWS,
   escape: ['r', 'g', 'b', 'known'],
+  measured: ['r', 'g', 'b'],
   escapeParts: 2 * GALAXY_ESCAPE_HANDS,
 } as const);

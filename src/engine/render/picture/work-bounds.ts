@@ -22,11 +22,20 @@ export const MAX_TILES_PER_SLICE = 64;
 export const MAX_LIVE_TILES_PER_FRAME = 4_096;
 export const MAX_LIVE_WORK_PER_FRAME = 67_108_864;
 export const MAX_CUSTOM_VOLUMES = 8;
-// source: shaders/march.wgsl, a hundred steps of a usual ray through a galaxy, each some twenty reads of the store.
-export const CUSTOM_VOLUME_WORK = 2_048;
-// source: shaders/march.wgsl GAL_LONG_PLAIN, GAL_SHORT_PLAIN and GAL_DOUBLE_IN; twenty doublings pass any box from its least step.
-export const CUSTOM_VOLUME_STEPS = 96 + 224 + 2 * 6 * 20;
-export const LIGHT_ROUNDS = 8;
+// source: galaxies/shaders/march.wgsl, a hundred steps of a usual ray through a galaxy and one nebula, each some twenty reads of the store.
+export const CUSTOM_VOLUME_WORK = 3_072;
+// source: nebulae/shaders/ray.wgsl NEB_MOST and front.wgsl HII_KNOTS, the longest walk of the three forms.
+export const NEBULA_STEPS = 24 * 96;
+// source: shaders/march.wgsl GAL_LONG_PLAIN, GAL_SHORT_PLAIN and GAL_DOUBLE_IN; twenty doublings pass any box from its least step. The rounds of a still picture take half steps.
+const DOUBLED_STEPS = 2 * 6 * 20;
+export const MEASURE_STEPS = 96 + 224 + DOUBLED_STEPS;
+export const CUSTOM_VOLUME_STEPS = 96 + 2 * 224 + DOUBLED_STEPS;
+// source: a first look and eight even draws of each step
+export const LIGHT_ROUNDS = 9;
+// source: measured on the chip, 96 rays one after another in each of 64 invocations were stopped at 194 ms, two milliseconds a ray; one ray each stays under ten
+export const MAX_MEASURE_STEPS_PER_INVOCATION = MEASURE_STEPS;
+export const MAX_MEASURE_STEPS_PER_DISPATCH = 128 * MEASURE_STEPS;
+export const MEASURE_BLEND_FRAMES = 12;
 const EXACT_DISPATCHES = 32;
 
 export interface BinLayout {
@@ -103,9 +112,10 @@ export const PASS_WORK_BOUNDS: readonly PassWorkBound[] = [
   { pass: 'binAccumSlices', maxWorkPerInvocation: '4 lock-free fixed-point atomics', maxWorkPerDispatch: `${MAX_PRIMS_PER_DISPATCH} prims` },
   { pass: 'binFinalizePixels', maxWorkPerInvocation: '<=28 comparisons (<=8 pts) or 8 slice reconstructions', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'reprojectPicture', maxWorkPerInvocation: '4 bilinear reads + 1 depth/motion warp', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
-  { pass: 'composeTile', maxWorkPerInvocation: `<=${MAX_PIXEL_POINT_SLOTS} point slots, <=192 O(M log M) events, <=${MAX_HETERO_SUBSTEPS} hetero substeps, analytic disc area, <=${MAX_CUSTOM_VOLUMES} volumes of <=${CUSTOM_VOLUME_STEPS} own steps and one a tree cell and point slot`, maxWorkPerDispatch: `<=${MAX_COMPOSE_WORK_PER_DISPATCH} ray work units` },
-  { pass: 'galaxyEscape', maxWorkPerInvocation: `96 rays of <=${CUSTOM_VOLUME_STEPS} steps`, maxWorkPerDispatch: '64 invocations, once a galaxy and colour' },
-  { pass: 'galaxyEscapeSum', maxWorkPerInvocation: '64 pairs of rows', maxWorkPerDispatch: '1 invocation' },
+  { pass: 'composeTile', maxWorkPerInvocation: `<=${MAX_PIXEL_POINT_SLOTS} point slots, <=192 O(M log M) events, <=${MAX_HETERO_SUBSTEPS} hetero substeps, analytic disc area, <=${MAX_CUSTOM_VOLUMES} volumes of <=${CUSTOM_VOLUME_STEPS} own steps and one a tree cell and point slot, <=${NEBULA_STEPS} steps in nebulae`, maxWorkPerDispatch: `<=${MAX_COMPOSE_WORK_PER_DISPATCH} ray work units` },
+  { pass: 'galaxyEscape', maxWorkPerInvocation: `1 ray of <=${MAX_MEASURE_STEPS_PER_INVOCATION} steps`, maxWorkPerDispatch: `<=${MAX_MEASURE_STEPS_PER_DISPATCH} steps, one dispatch a frame, 32 frames once a galaxy and colour` },
+  { pass: 'galaxyEscapeSum', maxWorkPerInvocation: '64 pairs of rows, then 1 blend', maxWorkPerDispatch: '1 invocation' },
+  { pass: 'shellOfNebula', maxWorkPerInvocation: '<=121 neighbour reads or <=70 octaves of noise', maxWorkPerDispatch: '512 x 512 texels of shape or 256 x 256 of light, <=340 dispatches in two submissions, once a shell' },
   { pass: 'resolvePicture', maxWorkPerInvocation: '<=81 neighbor reads (stride<=4)', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'meterClear', maxWorkPerInvocation: '1 atomic store', maxWorkPerDispatch: '260 words' },
   { pass: 'meterBins', maxWorkPerInvocation: `<=${METER_BLOCK_PX * METER_BLOCK_PX} pixel reads + run-length coalesced bin atomics`, maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },

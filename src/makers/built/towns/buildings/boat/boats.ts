@@ -39,7 +39,7 @@ const finish = (
   };
 };
 const post = (H: Hands, a: Vector3, b: Vector3, d: number, n: string, taper = 0.3) => H.beam(a, b, d, d, n, { round: true, taper });
-const ring = (H: Hands, c: Vector3, r0: number, r1: number, axis: Vector3, name: string, tone?: Vector3): void => {
+export const ring = (H: Hands, c: Vector3, r0: number, r1: number, axis: Vector3, name: string, tone?: Vector3): void => {
   const x = unit(cross(axis, [0.1, 0.2, 1])), y = cross(axis, x), n = 14, k = 8, m = H.mat(name), b = H.M.nv;
   for (let i = 0; i <= n; i++) for (let j = 0; j <= k; j++) {
     const a = TAU * i / n, q = TAU * j / k, d = add(scale(x, Math.cos(a)), scale(y, Math.sin(a)));

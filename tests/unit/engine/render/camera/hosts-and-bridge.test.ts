@@ -1,3 +1,5 @@
+import { dense } from './lens/dense';
+import { prescriptionFromLensDesign } from '../../../../../src/engine/render/camera/lens/prescription';
 import { describe, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
@@ -137,8 +139,16 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
       {},
       1,
     );
+    const lens = prescriptionFromLensDesign(records.camera50!.lens);
+    const sample = (focusM: number) => dense(lens, width, height, 120, 1.8, focusM, lampPt[0]!).get(14)!.get(28)!.red;
+    const linear = (photo: typeof sharpInf) => photo.focusPlane[(14 * photo.stride + 28) * 4]!;
+    const exact = sample(1.25) / sample(Infinity);
+    const ratio = linear(bokehNear) / linear(sharpInf);
+    if (process.env.LENS_CHECK) console.log({ exact, ratio });
+    expect(exact).toBeLessThan(1);
+    expect(ratio).toBeCloseTo(exact, 1);
     const ringIdx = (14 * width + 28) * 3;
-    expect(bokehNear.rgb[ringIdx]!).toBeGreaterThan(sharpInf.rgb[ringIdx]! + 20);
+    expect([sharpInf.rgb[ringIdx], bokehNear.rgb[ringIdx]]).toEqual([255, 255]);
   });
 
   it('registers lens, telescope and film hosts in frame order and drives all GpuCameraChain stages', async () => {
@@ -215,7 +225,10 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
         }
       }
     }
-    expect(computePass.dispatchWorkgroups.mock.calls.length).toBeGreaterThanOrEqual(25);
+    expect(computePass.dispatchWorkgroups).toHaveBeenCalledTimes(6);
+    expect(sim.device.createComputePipeline).toHaveBeenCalledWith(expect.objectContaining({
+      compute: expect.objectContaining({ entryPoint: 'bokeh' }),
+    }));
 
     computePass.dispatchWorkgroups.mockClear();
     const idealChain = createGpuCameraChain(sim.device, builtInInstrumentRecords().ideal!);
@@ -241,7 +254,7 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
     const first = computePass.dispatchWorkgroups.mock.calls.length;
     expect(page.optics(pictured, eyeStep).ok).toBe(true);
     expect(computePass.dispatchWorkgroups.mock.calls.length - first).toBeLessThan(first / 4);
-    expect(eyeChain.encodeEyeFromFront(step.encoder, 0n, 3, [64, 48], dummyBuf)).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
+    expect(eyeChain.encodeEyeFromFront(step.encoder, 0n, 3, [64, 48], dummyBuf)).toMatchObject({ ok: true });
     eyeChain.destroy();
 
     const gpu = { lease, submitted: vi.fn() } as unknown as GpuContext;

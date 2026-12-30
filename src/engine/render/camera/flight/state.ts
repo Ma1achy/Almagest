@@ -269,6 +269,11 @@ export function cameraEye(cam: CameraState): [number,number,number] {
   return cam.panGal.map((x,i)=>x+d*r[i+6]!) as typeof cam.panGal;
 }
 
+export function projectionShift(depth: number) {
+  const t = Math.max(0, Math.min(1, (depth - 6) / 6));
+  return depth * t * t * (3 - 2 * t);
+}
+
 export function cameraFrame(cam: CameraState) {
   const eye = cameraEye(cam), r = cameraRotationMatrix(cam);
   if (cam.aim) {
@@ -281,8 +286,7 @@ export function cameraFrame(cam: CameraState) {
   }
   const axial = eye.reduce((a,x,i)=>a+x*r[i+6]!,0) /
     (r[6]!**2+r[7]!**2+r[8]!**2);
-  const t = Math.max(0,Math.min(1,(axial-6)/6));
-  const shift = axial*t*t*(3-2*t);
+  const shift = projectionShift(axial);
   const anchor = cam.mode !== 'fly' && shift === axial ? cam.panGal : eye;
   const projection = anchor === eye ? shift : anchor.reduce((a,x,i)=>a+x*r[i+6]!,0) /
     (r[6]!**2+r[7]!**2+r[8]!**2);

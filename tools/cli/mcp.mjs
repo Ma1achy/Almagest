@@ -20,7 +20,7 @@ export const left={
 export const names=verbs.filter(v=>v.on.length && !Object.hasOwn(left,v.name)).map(v=>v.name);
 const tool=(name,description,properties={},required=[])=>({name,description,inputSchema:{type:'object',properties,required,additionalProperties:false}});
 export const tools=[
-  tool('open','Open a private visit with an optional seed and settings such as imagined=1,peoples=1, or connect using the code shown by the visitor.',{on:{enum:['twin','soft','chip','screen']},page:string,scene:string,size:string,view:string,seed:string,change:string,code:string}),
+  tool('open','Open a private visit with an optional seed and settings such as imagined=1,peoples=1, or connect using the code shown by the visitor.',{on:{enum:['twin','soft','chip','screen']},page:string,scene:string,size:string,view:string,seed:string,change:string,code:string,arrive:{type:'boolean'},within:string,distance:string,height:string,aim:string,lens:string,at:string,ticks:string,spot:string}),
   tool('do','Run a verb. Supply arguments as individual command line words. Use --schema for the answer form.',{verb:{enum:names},args},['verb']),
   tool('look','Capture the picture and its numbers.',{args}),
   tool('read','Read bytes from a returned file. Continue with the next offset. Contents are base64.',{file:string,offset:{type:'integer',minimum:0},count:{type:'integer',minimum:1,maximum:maxPartBytes}},['file']),
@@ -122,9 +122,10 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
           const channel=await pageHost(pair.open(input.code));
           engine={...await start(parse(['open','--on','soft']),channel),on:'visitor'};
         } else {
-          for (const key of ['on','page','scene','size','view','seed','change']) {
+          for (const key of ['on','page','scene','size','view','seed','change','arrive','within','distance','height','aim','lens','at','ticks','spot']) {
             const value=input[key] ?? flags[key];
-            if (value) words.push('--'+key,value);
+            if (value === true) words.push('--'+key);
+            else if (value) words.push('--'+key,value);
           }
           engine=await launch(parse(words));
         }
@@ -136,6 +137,13 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
       if (ask.flags.schema) return content(await answerFor(ask,words));
       if (ask.name==='read' && ask.flags.file)
         return content(await answerFor(ask,words,engine,undefined,readPart(ask.flags,files)));
+      if (!engine && (ask.name === 'shots' || ask.name === 'look' && ask.flags.shot)) {
+        const standalone = await launch(ask);
+        try {
+          const answer = await answerFor(ask, words, standalone, register);
+          return content(answer, files.get(answer.pictures?.[0]?.file));
+        } finally { await standalone.close(); }
+      }
       if (!engine) usage('Open a visit first');
       if (['session','out','with','previous','page','scene','on','march'].some(key=>key in ask.flags))
         usage('Choose the device and scene at open. Files are assigned by the server');

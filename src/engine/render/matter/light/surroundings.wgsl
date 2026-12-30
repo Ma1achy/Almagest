@@ -42,7 +42,8 @@ fn hemisphereAmbient(n: vec3f, up: vec3f, skyLight: vec3f, groundRadiance: vec3f
 // source: geometric series for diffuse multi-bounce inter-reflection inside a cavity of sky visibility open
 fn cavityBounce(open: f32, albedo: vec3f) -> vec3f {
   let o = clamp(open, 0.0, 1.0);
-  return o / max(vec3f(1.0) - (1.0 - o) * albedo * 0.82, vec3f(0.18));
+  if (o == 0.0) { return vec3f(0.0); }
+  return o / (o + (1.0 - o) * (1.0 - albedo));
 }
 
 fn matterSurroundings(s: Skin, eye: vec3f, sky: vec3f, reflected: vec3f, behind: vec3f) -> vec3f {
@@ -50,9 +51,10 @@ fn matterSurroundings(s: Skin, eye: vec3f, sky: vec3f, reflected: vec3f, behind:
   let coatCos = max(dot(s.coat_n, eye), 1e-3);
   let coatF = s.coat * (WATER_FRONT + (1.0 - WATER_FRONT) * mirror_grow(coatCos));
   let coatPass = 1.0 - coatF;
-  let mirror = (mirror_metal(s, cosine) + mirror_glass(s, cosine)) * coatPass + vec3f(coatF);
-  let diffuse = s.sent * past_front(s, cosine) * coatPass * sky / 3.14159265;
+  let parts = skyParts(s, cosine);
+  let mirror = parts.reflected * coatPass + vec3f(coatF);
+  let diffuse = parts.diffuse * coatPass * sky / 3.14159265;
   let cavity = cavityBounce(s.open, s.sent);
-  let specOpen = select(s.open, s.open * s.open, s.coat > 0.0 || s.open < 0.85);
-  return cavity * diffuse + specOpen * mirror * reflected + matter_sky_behind(s, behind * 3.14159265, eye);
+
+  return cavity * diffuse + s.open * mirror * reflected + matter_sky_behind(s, behind * 3.14159265, eye);
 }

@@ -4,7 +4,7 @@ import { interfaceReflectance, lensAxialTransmission } from './coating';
 import { stopRadiusForFNumberMm, traceParaxialLens } from './paraxial';
 import type { LensPrescription } from './prescription';
 import { prepareRayTraceContext, traceGhostRayWithContext } from './raytrace';
-import { cameraBandSpectralWeights } from './wave';
+import { sevenBands } from './opening';
 
 export const GHOST_PATCH_SIZE = 40;
 export const GHOST_FIELD_SAMPLES = 7;
@@ -198,7 +198,7 @@ export function buildLensFlareAtlas(
   const enpRadiusMm = paraxial.effectiveFocalLengthMm / (2 * activeF);
   const transmission = Math.max(0.1, lensAxialTransmission(surfaces, 550));
   const invTransmission = 1 / transmission;
-  const spectral = cameraBandSpectralWeights(bands, 7, 430, 660);
+  const spectral = sevenBands(bands);
 
   const candidates: { bounceA: number; bounceB: number; estWeight: number }[] = [];
   let nPrev = 1.0;

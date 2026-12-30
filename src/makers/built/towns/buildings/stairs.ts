@@ -20,10 +20,19 @@ export function roomBox(frame: Frame3, what: string, [x0, y0, x1, y1]: FloorBoun
 
 export function stairFloors(
   frame: Frame3, ground: FloorBounds, upper: FloorBounds, storeysM: readonly number[], body: RoomBody, thicknessM: number,
-): Answer<{ stairs: RoomStair[]; floors: ContactBox[]; steps: ContactBox[]; areasM2: number[] }> {
+): Answer<{ stairs: RoomStair[]; floors: ContactBox[]; steps: ContactBox[]; areasM2: number[]; clearCentreM?: number }> {
   const stairs: RoomStair[] = [], floors: ContactBox[] = [], steps: ContactBox[] = [];
   const widthM = body.doorWidthM;
   const areasM2: number[] = [];
+  const leftM = Math.max(ground[0], upper[0]), frontM = Math.max(ground[1], upper[1]);
+  const rightM = Math.min(ground[2], upper[2]), backM = Math.min(ground[3], upper[3]);
+  const flights = storeysM.slice(0, -1).map(riseM => {
+    const count = Math.ceil(riseM / body.stepRiseM);
+    const stepM = riseM / count;
+    return { count, stepM, treadM: stairTreadM(stepM) };
+  });
+  const turn = flights.some(({ count, treadM }) => (count - 1) * treadM + 2 * widthM > backM - frontM);
+  const runM = Math.max(0, ...flights.map(({ count, treadM }) => (Math.ceil(count / 2) - 1) * treadM));
   let floorM = 0, opening: FloorBounds | undefined;
   for (const [floor, riseM] of storeysM.entries()) {
     const bounds = floor ? upper : ground;
@@ -37,36 +46,49 @@ export function stairFloors(
     }
     areasM2.push(slabs.reduce((area, [x0, y0, x1, y1]) => area + (x1 - x0) * (y1 - y0), 0));
     if (floor === storeysM.length - 1) break;
-    const leftM = Math.max(slabLeftM, upper[0]), frontM = Math.max(slabFrontM, upper[1]);
-    const rightM = Math.min(slabRightM, upper[2]), backM = Math.min(slabBackM, upper[3]);
-    const count = Math.ceil(riseM / body.stepRiseM);
-    const stepM = riseM / count;
-    const treadM = stairTreadM(stepM);
-    const front = floor % 2 === 0;
+    const { count, stepM, treadM } = flights[floor]!;
+    const front = turn || floor % 2 === 0;
     const x0 = front ? leftM : rightM - widthM;
     const x1 = x0 + widthM;
     const y0 = front ? frontM + widthM : backM - widthM;
-    const y1 = y0 + (front ? 1 : -1) * treadM * (count - 1);
-    const lowM = Math.min(y0, y1), highM = Math.max(y0, y1);
-    if (riseM - thicknessM < body.heightM || rightM - leftM < 2 * widthM ||
-      lowM < frontM + widthM || highM > backM - widthM || !Number.isSafeInteger(count) || count < 2 ||
-      (rightM - leftM) * (backM - frontM) - widthM * (highM - lowM) < body.minRoomM2) {
+    const y1 = turn ? y0 + runM : y0 + (front ? 1 : -1) * treadM * (count - 1);
+    const lowM = Math.min(y0, y1), highM = Math.max(y0, y1) + (turn ? widthM : 0);
+    const stairWidthM = turn ? 2 * widthM : widthM;
+    const headroomM = turn && flights.length > 1 ? riseM - 2 * body.stepRiseM - thicknessM : riseM - thicknessM;
+    if (headroomM < body.heightM || rightM - leftM < stairWidthM + widthM ||
+      lowM < frontM + widthM || highM > (turn ? backM : backM - widthM) ||
+      !Number.isSafeInteger(count) || count < (turn ? 4 : 2) ||
+      (rightM - leftM) * (backM - frontM) - stairWidthM * (highM - lowM) < body.minRoomM2) {
       return failed({ kind: 'outside-law', law: 'stairs', says: 'There is too little room for steps and landings that fit the residents.' });
     }
-    opening = [x0, lowM, x1, highM];
-    const points = [place(frame, (x0 + x1) / 2, y0, floorM)];
-    for (let step = 0; step < count - 1; step++) {
-      const startM = y0 + (front ? 1 : -1) * treadM * step;
-      const endM = y0 + (front ? 1 : -1) * treadM * (step + 1);
-      const topM = floorM + stepM * (step + 1);
-      const tread: FloorBounds = [x0, Math.min(startM, endM), x1, Math.max(startM, endM)];
-      steps.push(roomBox(frame, 'stairs', tread, floorM, topM));
-      points.push(place(frame, (x0 + x1) / 2, (startM + endM) / 2, topM));
+    opening = [x0, lowM, x0 + stairWidthM, highM];
+    const points = [place(frame, x0 + widthM / 2, y0, floorM)];
+    function flight(xM: number, startM: number, endM: number, startStep: number, endStep: number) {
+      const treads = endStep - startStep - 1;
+      const edge = (i: number) => startM + (endM - startM) * i / treads;
+      for (let i = 0; i < treads; i++) {
+        const a = edge(i), b = edge(i + 1);
+        const topM = floorM + stepM * (startStep + i + 1);
+        const tread: FloorBounds = [xM, Math.min(a, b), xM + widthM, Math.max(a, b)];
+        const bottomM = turn && floor ? topM - stepM - thicknessM : floorM;
+        steps.push(roomBox(frame, 'stairs', tread, bottomM, topM));
+        points.push(place(frame, xM + widthM / 2, (a + b) / 2, topM));
+      }
     }
+    if (turn) {
+      const middle = Math.ceil(count / 2);
+      const landingM = floorM + middle * stepM;
+      flight(x0, y0, y1, 0, middle);
+      steps.push(roomBox(frame, 'stairs', [x0, y1, x1 + widthM, highM],
+        floor ? landingM - stepM - thicknessM : floorM, landingM));
+      for (const edgeM of [x0, x1]) points.push(place(frame, edgeM + widthM / 2, y1 + widthM / 2, landingM));
+      flight(x1, y1, y0, middle, count);
+    } else flight(x0, y0, y1, 0, count);
     floorM += riseM;
-    points.push(place(frame, (x0 + x1) / 2, y1, floorM));
+    points.push(place(frame, (turn ? x1 : x0) + widthM / 2, turn ? y0 : y1, floorM));
     stairs.push({ id: 'stairs-' + (floor + 1), from: floor ? 'room-' + floor : 'front-room',
       to: 'room-' + (floor + 1), widthM, stepRiseM: stepM, points });
   }
-  return succeeded({ stairs, floors, steps, areasM2 });
+  const clearCentreM = turn ? (leftM + 2 * widthM + rightM) / 2 : undefined;
+  return succeeded({ stairs, floors, steps, areasM2, clearCentreM });
 }

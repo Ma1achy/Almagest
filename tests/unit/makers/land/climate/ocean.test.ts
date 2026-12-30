@@ -1,11 +1,25 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { fresnel } from '../../../../../src/core/physics/light/fresnel.twin';
 import { roughInterfaceReflectance } from '../../../../../src/core/physics/light/within/rough-interface';
 import { cellAlbedo } from '../../../../../src/makers/land/climate/solve/albedo';
 import { oceanInterfaceReflectance, oceanReflectance } from '../../../../../src/makers/land/climate/solve/ocean';
 import { makeState } from '../../../../../src/makers/land/climate/solve/state';
-import { makeSea, WATER } from '../../../../../src/makers/land/surfaces/sea';
+import { makeSea, WATER, waterOptics } from '../../../../../src/makers/land/surfaces/sea';
 import { CLIMATES } from './worlds';
+
+it('computes sea slopes and water optics without host transcendental functions', () => {
+  const exp = vi.spyOn(Math, 'exp'), log = vi.spyOn(Math, 'log');
+  try {
+    expect(makeSea(12, WATER).mss).toBeGreaterThan(0);
+    expect(waterOptics(.55, 0).a).toBeGreaterThan(0);
+    expect(waterOptics(.55, .2).bb).toBeGreaterThan(0);
+    expect(exp).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  } finally {
+    exp.mockRestore();
+    log.mockRestore();
+  }
+});
 
 it('recovers flat-water Fresnel, and the rough-slope lookup converges to the full integral', () => {
   // source: Fresnel equations at normal incidence, R = ((n - 1) / (n + 1))².

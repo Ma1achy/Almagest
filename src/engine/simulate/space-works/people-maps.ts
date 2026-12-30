@@ -1,5 +1,6 @@
 import type { NumberRamp } from '../../../makers/cosmos/galaxy/obs';
 import {
+  standingStations,
   type GroundSlotKind,
   type SystemSpaceWorks,
 } from '../../../makers/built/space-works';
@@ -53,12 +54,8 @@ export function buildSpaceWorksPeopleMaps(
   if (!body) return [];
 
   const bodySlots = systemWorks.groundSlots.filter(s => s.bodyId === bodyId);
-  const bodyStations = systemWorks.stations.filter(
-    st =>
-      (st.record.placement.hostBodyId === bodyId || st.record.placement.secondaryBodyId === bodyId) &&
-      st.lifecycle.stage !== 'not-yet-begun' &&
-      st.lifecycle.stage !== 'fallen',
-  );
+  const bodyStations = standingStations(systemWorks).filter(({ record }) =>
+    record.placement.hostBodyId === bodyId || record.placement.secondaryBodyId === bodyId);
   const deltaWm2 = directSunlightChangeWm2(system, systemWorks, bodyId);
   if (bodySlots.length === 0 && bodyStations.length === 0 && !deltaWm2) return [];
 

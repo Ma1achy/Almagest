@@ -1,15 +1,15 @@
+import { vectorSlots, WarpKind } from './vector-slots';
 import { broken } from '../../../../../core/result';
 // source: ADR 0003, 0006, 0010, vector placement.
 import type { Params } from '../../lines/params';
 import type { StructLayout } from '../../lines/galaxy/instance';
 import {
-  DRAWING_WORDS,
   packVectors,
   type PackedVectors,
   type VectorLibrary,
 } from '../../lines/vector';
 import { PLATE, UNIT_SCALE, project, type Camera } from '../../lines/camera';
-import { dimsLines, type RibbonDesc } from './ribbons';
+import { dimsLines } from './ribbons';
 import { inclKeep } from './project-kernel';
 import { wobbleAmplitude } from '../../lines/galaxy/warp';
 import {
@@ -40,16 +40,6 @@ const words = (name: string, fields: [string, 'u32' | 'f32' | 'vec2<f32>' | 'vec
   );
   return { name, size: off, align, fields: out };
 };
-
-export const WarpKind = {
-  none: 0,
-  rewind: 1,
-  post: 2,
-  tide: 3,
-  tideScreen: 4,
-  lens: 5,
-  lensCounter: 6,
-} as const;
 
 export const VINST_LAYOUT: StructLayout = words('VInst', [
   ['m', 'vec4<f32>'],
@@ -116,15 +106,6 @@ export function drawingOf(lib: PackedVectors, row: Pick<VectorRow, 'atlas' | 'ti
   return lib.first[row.atlas] + row.tile;
 }
 
-function slots(lib: PackedVectors, d: number, warp: number) {
-  const o = d * DRAWING_WORDS;
-  return {
-    caps: (warp !== WarpKind.none ? lib.table[o + 7] : lib.table[o + 1]) ?? 0,
-    dots: lib.table[o + 3] ?? 0,
-    blobs: lib.table[o + 5] ?? 0,
-  };
-}
-
 export function describeVectors(
   P: Params,
   V: Variation,
@@ -151,14 +132,7 @@ export function describeVectors(
     },
     companions,
   );
-  const drawings: number[] = [];
-  const warps: number[] = [];
-  const capFirst: number[] = [];
-  const dotFirst: number[] = [];
-  const blobFirst: number[] = [];
-  let nCap = 0;
-  let nDot = 0;
-  let nBlob = 0;
+  const slots = vectorSlots(lib);
   for (const r of rows) {
     const d = drawingOf(lib, r);
     const w =
@@ -169,42 +143,15 @@ export function describeVectors(
           : r.warp
             ? WarpKind.rewind
             : WarpKind.none;
-    drawings.push(d);
-    warps.push(w);
-    capFirst.push(nCap);
-    dotFirst.push(nDot);
-    blobFirst.push(nBlob);
-    const s = slots(lib, d, w);
-    nCap += s.caps;
-    nDot += s.dots;
-    nBlob += s.blobs;
+    slots.add(d, w);
   }
   if (tide !== undefined && hatchTiles)
-    for (const tile of hatchTiles) {
-      const d = lib.first.penlines + tile;
-      drawings.push(d);
-      warps.push(WarpKind.tide);
-      capFirst.push(nCap);
-      dotFirst.push(nDot);
-      blobFirst.push(nBlob);
-      const s = slots(lib, d, WarpKind.tide);
-      nCap += s.caps;
-      nDot += s.dots;
-      nBlob += s.blobs;
-    }
+    for (const tile of hatchTiles) slots.add(lib.first.penlines + tile, WarpKind.tide);
   const pen = penWeights(P.pen);
   return {
     lib,
     parts,
-    drawings,
-    warps,
-    capFirst,
-    dotFirst,
-    blobFirst,
-    nInst: drawings.length,
-    nCapSlots: nCap,
-    nDots: nDot,
-    nBlobs: nBlob,
+    ...slots.packed(),
     penLine: pen.line,
     penDot: pen.dot,
     streamKeep: 0.55 + 0.45 * P.streams,
@@ -212,35 +159,6 @@ export function describeVectors(
     ...(tide !== undefined ? { tide } : {}),
     ...(tide !== undefined && hatchTiles ? { hatchTiles: [...hatchTiles] } : {}),
   };
-}
-
-export function hatchRows(R: RibbonDesc, cam: Camera): VectorRow[] {
-  const z = cam.zoom;
-  return R.lanes.hatches.map((h) => {
-    const qa = project(h.a, cam);
-    const qb = project(h.b, cam);
-    const dx = qb[0] - qa[0];
-    const dy = qb[1] - qa[1];
-    const dl = Math.hypot(dx, dy);
-    const d0x = dl === 0 ? 1 : dx / dl;
-    const d0y = dl === 0 ? 0 : dy / dl;
-    const cd = Math.cos(h.dAng);
-    const sd = Math.sin(h.dAng);
-    const ux = d0x * cd - d0y * sd;
-    const uy = d0x * sd + d0y * cd;
-    const on = h.offN * z;
-    const L = h.len * z;
-    const Lf = L * 0.28;
-    return {
-      atlas: 'penlines',
-      tile: h.tile,
-      x: qa[0] + -d0y * on + ux * (h.offF * z),
-      y: qa[1] + d0x * on + h.offY * z + uy * (h.offF * z),
-      m: [ux * L, uy * L, -(uy * Lf), ux * Lf],
-      ps: 0.38,
-      alpha: 1,
-    };
-  });
 }
 
 export interface VectorView {

@@ -117,6 +117,7 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
   const readySteer = async () => await steer() ?? usage('The first picture is not up yet. Ask again');
   const faces = await session.faces();
   const seed = obs?.universeSeed ?? USUAL_UNIVERSE, request: MeasureRequest & AgentRequest = { args, flags, how, seed, moment: session.clock.now, address: addressOfVisit(session),
+    finders: name === 'find' ? faces.cards.flatMap(own => (own.finders ?? []).map(card => ({ card, take: faces.take(own) }))) : undefined,
     live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: faces.take(card.readsAll ? { ...plug, reads: faceNames(faces.cards) } : plug), room: card.readsAll ? faceRoom(how, faces.cards) : undefined,
     visit: { ...commandVisit(session, waits, readySteer, (name, withinS) => showView(session, waits, name, withinS === undefined ? undefined : withinS * 1000), faces),
       get inspection() { return inspectVisit(session, faces, request); } },

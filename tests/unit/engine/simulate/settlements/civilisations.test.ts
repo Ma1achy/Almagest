@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
-import { arrivalYears, buildCivilisationFromRecord, deriveWorldPeople, expeditionSites, lightTravelTicksForPc, momentAtElapsedYears, settleYears, starFromPeoples, type Polity } from '../../../../../src/makers/built/settlements';
+import { arrivalYears, buildCivilisationFromRecord, deriveWorldPeople, evaluateCivilisationAt, expeditionSites, LANDING_HEADS, lightTravelTicksForPc, momentAtElapsedYears, settleYears, starFromPeoples, type Polity } from '../../../../../src/makers/built/settlements';
 import plugin from '../../../../../src/makers/built/settlements/plug';
 import { galaxySeed, type StarPlace } from '../../../../../src/universe/address';
 import type { FaceName, PlaceAsked, Take } from '../../../../../src/universe/address/faces';
@@ -69,10 +69,16 @@ it('builds colony towns from the original dated record', () => {
   const cause = { ...EARTH, bodyAddress: placeKey({ galaxy, star: daughter, body: body.id }) };
   const recorded = deriveWorldPeople(cause, { peoplesRarity: 1 }, { originMoment: origin, origin: 'arrived', forcePresent: true });
   expect(recorded).toMatchObject({ originMoment: origin, origin: 'arrived' });
+  expect(evaluateCivilisationAt(recorded!, origin).populationCount).toBe(LANDING_HEADS);
   const world = buildCivilisationFromRecord(recorded!, momentAtElapsedYears(origin, 2000), undefined, { ...LAND, regionCount: 1, gridSize: 24 });
   expect(world.record).toBe(recorded);
+  const starts = recorded!.plan.pieces.map(piece => piece.from);
+  expect(starts).toEqual([...starts].sort((a, b) => a - b));
+  expect(world.snapshot.populationCount).toBeGreaterThanOrEqual(LANDING_HEADS);
   expect(world.snapshot.moment).toBe(momentAtElapsedYears(origin, 2000));
-  expect(world.regions.flatMap(region => region.settlements.sites).length).toBeGreaterThan(0);
+  expect(world.snapshot.alive, world.snapshot.reasons.join('\n')).toBe(true);
+  expect(world.snapshot.populationCount, world.snapshot.reasons.join('\n')).toBeGreaterThan(0);
+  expect(world.regions.flatMap(region => region.settlements.sites).length, world.snapshot.reasons.join('\n')).toBeGreaterThan(0);
 });
 
 it('keeps a self-sustaining colony independent when its mother people falls', () => {

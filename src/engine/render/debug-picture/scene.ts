@@ -1,16 +1,23 @@
+import type { Entry } from '../../run/things/items';
+import { Table } from '../../../core/memory/table';
 import { VolumeShelf, type VolumeNews } from '../picture/volume-shelf';
+import { RELIEF_WORDS } from '../ground/relief';
 import { SOIL_WORDS } from '../matter/surface/soil';
 import { Spectra } from './spectra';
 import { broken } from '../../../core/result';
 import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
 import { FlatRows, type FlatEdits } from './rows';
+import { SolidScene, SolidSender, type SolidEdit } from '../things/scene';
 
 export const Shape = { disc: 0, square: 1, diamond: 2, cross: 3, pin: 4 } as const;
 export type MarkShape = typeof Shape[keyof typeof Shape];
 export type FlatPoint = readonly [number, number, number];
 export type BitmapFont = Readonly<Record<string, string>>;
 export const SCREEN = 0xffffffff;
-export const WATER_VERTEX_WORDS = 32;
+export const waterRows = new Table('WATER', {
+  high: 1, low: 1, location: 1, sun: 1, beam: 1, sky: 1, extinction: 1, deep: 1, boundary: 1, spectrum: 1, grains: 1,
+} as const);
+export const WATER_VERTEX_WORDS = 4 * waterRows.rows;
 const ZERO: Vec3 = [0, 0, 0], MARK = new Float64Array(3);
 
 function position(rows: FlatRows, at: number, frame: number, p: ArrayLike<number>, from: number, colour: number) {
@@ -44,11 +51,15 @@ export class FlatScene {
   owners?: Map<FlatRows, string[]>;
   beside?: { slot: number; level: 'web' | 'sea'; address: string; words: Uint32Array; inline?: boolean; galaxy?(row: number): Int32Array | undefined }[];
   litStars = false;
+  readonly relief = new FlatRows(RELIEF_WORDS);
   readonly soil = new FlatRows(SOIL_WORDS);
   readonly water = new FlatRows(WATER_VERTEX_WORDS);
   readonly waves = new FlatRows(4);
   readonly soilSlots = new Map<Uint32Array, number>();
   readonly spectra = new Spectra();
+  readonly solids = new SolidScene();
+  readonly standing: Entry[] = [];
+  readonly solidsOut = new SolidSender();
   readonly marks = new FlatRows(12);
   readonly lines = new FlatRows(8);
   readonly patches = new FlatRows(8);
@@ -62,7 +73,8 @@ export class FlatScene {
   }
 
   take(transfer: ArrayBuffer[]) {
-    const groups = this.water.changed || this.waves.changed ? [...this.groups, this.spectra, this.soil, this.water, this.waves] :
+    const groups = this.relief.changed ? [...this.groups, this.spectra, this.soil, this.water, this.waves, this.relief] :
+      this.water.changed || this.waves.changed ? [...this.groups, this.spectra, this.soil, this.water, this.waves] :
       this.soil.changed ? [...this.groups, this.spectra, this.soil] : this.litStars || this.spectra.changed ? [...this.groups, this.spectra] : this.groups;
     return groups.map(rows => {
       const edit = rows.take();
@@ -71,19 +83,22 @@ export class FlatScene {
     });
   }
 
-  apply({ spaces, edits, volumes }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[]; volumes?: VolumeNews }) {
+  apply({ spaces, edits, volumes, solids }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[]; volumes?: VolumeNews; solids?: SolidEdit }) {
     if (volumes) this.volumes.apply(volumes);
+    if (solids) this.solids.apply(solids);
     this.spaces.length = 0;
     for (const space of spaces) this.spaces.push(space);
     for (let i = 0; i < edits.length; i++) {
       const edit = edits[i];
-      if (edit) (this.groups[i] ?? [this.spectra, this.soil, this.water, this.waves][i - this.groups.length]!).apply(edit);
+      if (edit) (this.groups[i] ?? [this.spectra, this.soil, this.water, this.waves, this.relief][i - this.groups.length]!).apply(edit);
     }
   }
 
   clear() {
     this.volumes.begin();
+    this.standing.length = 0;
     this.soil.clear();
+    this.relief.clear();
     this.water.clear();
     this.waves.clear();
     this.spectra.clear();

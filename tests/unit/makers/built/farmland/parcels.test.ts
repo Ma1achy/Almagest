@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parcelsIn, type ParcelCell } from '../../../../../src/makers/built/farmland/parcels';
+import { surveyParcels, parcelsIn, type ParcelCell } from '../../../../../src/makers/built/farmland/parcels';
 import { polygonAreaM2 } from '../../../../../src/makers/built/settlements/units';
 
 const cell: ParcelCell = { centreM: [100, -70], sideM: 80, grade: [0.3, 0.2], pattern: 'contour strips', holdings: 2 };
@@ -19,6 +19,7 @@ describe('farm parcels', () => {
     const parcels = parcelsIn(survey);
     expect(parcels).toHaveLength(survey.holdings);
     expect(parcelsIn(survey)).toEqual(parcels);
+    expect(surveyParcels(survey).next().value).toEqual(parcels[0]);
     expect(parcels.map(polygonAreaM2)).toEqual(Array(survey.holdings).fill(expect.closeTo(cell.sideM ** 2 / survey.holdings)));
   });
 });

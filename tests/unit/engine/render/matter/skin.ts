@@ -24,8 +24,9 @@ fn substance_row(row: u32) -> SubstanceRow {
   return SubstanceRow(substances[o].xyz, substances[o].w, substances[o + 1u].xyz, substances[o + 1u].w,
     substances[o + 2u].xyz, substances[o + 2u].w, substances[o + 3u].xyz, substances[o + 3u].w);
 }
-${pass.slice(0, pass.indexOf('fn told_grow'))}
-${pass.slice(pass.indexOf('fn matter_skin'), pass.indexOf('fn mirror_grow'))}
+${pass.slice(0, pass.indexOf('// source: cloud/space-builders'))}
+${pass.slice(pass.indexOf('fn surface_skin('), pass.indexOf('fn mirror_grow'))}
+fn matter_skin(m: Matter) -> Skin { return surface_skin(m); }
 fn row_at(i: u32) -> u32 { return select(u32(data[i]), NO_ROW, data[i] < 0.0); }
 fn read_matter(i: u32) -> Matter {
   var m: Matter;
@@ -51,7 +52,7 @@ fn read_matter(i: u32) -> Matter {
 }`;
 
 const layerShader = `${structs}
-${pass.slice(pass.indexOf('struct Layer'), pass.indexOf('// source: cloud/space-builders'))}
+${pass.slice(pass.indexOf('struct Layer'), pass.indexOf('fn diffusion_depth_m'))}
 @group(0) @binding(0) var<storage, read> data: array<f32>;
 @group(0) @binding(1) var<storage, read_write> result: array<f32>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {

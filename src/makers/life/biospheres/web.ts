@@ -6,7 +6,7 @@ import type { EraList, RegionKind } from './era-list';
 import { bodyOfOneGram, buriedShare, isTall, NO_MATTER, plus, uptakeOf, type Matter } from './habitat/matter';
 import { inRealm, livesIn, MEDIA, skillOf, uses, type Realm } from './habitat/media';
 import { evaluateNeeds, homeRealm, localVariation, wetFaceOf, type LocalVariant, type NeedEvaluation } from './habitat/niche';
-import type { LifeStage, Role, SpeciesRecord } from './record';
+import { withinTolerance, type LifeStage, type Role, type SpeciesRecord } from './record';
 import { dayPhaseAt, seasonAt, worldLeafColour, type LifeWorld } from './habitat/world';
 
 const J_PER_GC = 40_000;
@@ -126,7 +126,7 @@ const fieldW = (node: Node): number => {
 
 interface WebAsk { readonly world: LifeWorld; readonly list: EraList; readonly barriers: BarrierGraph; readonly place: Place; readonly without?: ReadonlySet<string>; readonly with?: ReadonlySet<string>; readonly cleared?: boolean }
 
-function nodesHere({ world, list, place, without, with: brought, cleared }: WebAsk, region: RegionInfo | undefined, sea: RegionInfo | undefined) {
+function crownNodes({ world, list, place, without, with: brought, cleared }: WebAsk, region: RegionInfo | undefined, sea: RegionInfo | undefined) {
   const kinds: RegionKind[] = [...region ? list.ofRegion(region) : [], ...sea ? list.ofRegion(sea) : []], here = new Set(kinds.map(k => k.species.id));
   for (const id of brought ?? []) { const species = here.has(id) ? undefined : list.find(id); if (species) kinds.push({ species, reachScore: 1, reason: 'Brought here' }); }
   const nodeOf = ({ species, reachScore }: RegionKind, light?: number): Node[] => {
@@ -139,8 +139,29 @@ function nodesHere({ world, list, place, without, with: brought, cleared }: WebA
   const top = crowns.reduce((most, n) => Math.max(most, n.needs.fit), 0), crownShare = dry ? sat(0.94 * top * smooth(0.05, 0.35, dry.wetness) * smooth(0.03, 0.25, dry.soilShare)) : 0;
   const heightM = crowns.reduce((most, n) => Math.max(most, n.record.body.heightM.value * n.variant.heightScale), 0) * (0.55 + 0.45 * crownShare);
   const lai = crowns.length ? crowns.reduce((a, n) => a + n.record.body.lai.value, 0) / crowns.length * crownShare : 0, understoryLight = (dry?.lightShare ?? 0) * Math.exp(-0.48 * lai);
-  const rest = kinds.filter(k => !isTall(k.species)).flatMap(k => nodeOf(k, k.species.role === 'producer' || k.species.role === 'decomposer' ? understoryLight : undefined));
-  return { nodes: [...crowns, ...rest].sort((a, b) => a.record.id < b.record.id ? -1 : 1), cover: { share: crownShare, heightM, understoryLight }, looked: kinds.length };
+  return { kinds, nodeOf, crowns, cover: { share: crownShare, heightM, understoryLight } };
+}
+
+function nodesHere(ask: WebAsk, region: RegionInfo | undefined, sea: RegionInfo | undefined) {
+  const { kinds, nodeOf, crowns, cover } = crownNodes(ask, region, sea);
+  const rest = kinds.filter(k => !isTall(k.species)).flatMap(k => nodeOf(k, k.species.role === 'producer' || k.species.role === 'decomposer' ? cover.understoryLight : undefined));
+  return { nodes: [...crowns, ...rest].sort((a, b) => a.record.id < b.record.id ? -1 : 1), cover, looked: kinds.length };
+}
+
+export function needsWetForCover({ list, without, with: brought, cleared }: Omit<WebAsk, 'place'>, region: RegionInfo | undefined, elevationM: number): boolean {
+  if (cleared) return false;
+  const kinds: RegionKind[] = region ? [...list.ofRegion(region)] : [];
+  const here = new Set(kinds.map(k => k.species.id));
+  for (const id of brought ?? []) { const species = here.has(id) ? undefined : list.find(id); if (species) kinds.push({ species, reachScore: 1, reason: 'Brought here' }); }
+  return kinds.some(({ species }) => isTall(species) && !without?.has(species.id) && uses(species.media, 'water') && withinTolerance(species.needs.depthM, elevationM) > 0);
+}
+
+export function coverAtPlace(ask: WebAsk): PlaceWeb['cover'] {
+  const { world, barriers, place } = ask;
+  const region = place.dry ? barriers.regionAt(place.dir, false) : undefined;
+  const seaRegion = place.wet || place.fresh ? barriers.regionAt(place.dir, true) : undefined;
+  const { cover } = crownNodes(ask, region, seaRegion);
+  return { ...cover, leafColour: worldLeafColour(world.starTempK) };
 }
 
 const POOLS = [{ realm: 'dry', of: 'litter' }, { realm: 'dry', of: 'bodies' }, { realm: 'wet', of: 'litter' }, { realm: 'wet', of: 'bodies' }] as const;

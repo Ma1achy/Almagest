@@ -104,7 +104,7 @@ describe('civilisation infrastructure', () => {
     expect(sunChoice.activeKinds).toContain('light');
   });
 
-  it('grows the same net across 0, 100, and 1,000 years as one story and leaves ruins and dead turning relays', () => {
+  it('grows the same net from farming through steam as one story and leaves ruins and dead turning relays', () => {
     const causes = sampleCauses(5150);
     const origin = 0n;
     const whole = peopleOf(causes);
@@ -112,7 +112,11 @@ describe('civilisation infrastructure', () => {
     const record: WorldPeopleRecord = { ...whole, fall: { years: fallen, cause: 'test' } };
     const grid = buildRegionGrid(ground, 5150, { size: 64, halfExtentM: 9600 });
 
-    const t0 = townOf(record, 0, grid);
+    const farming = record.plan.steps.farming.firstReachedYears;
+    expect(farming).not.toBeNull();
+    expect(townOf(record, 0, grid).town.camp).toBeDefined();
+    const t0 = townOf(record, Math.ceil(farming!), grid);
+    expect(t0.town.camp).toBeUndefined();
     const t100 = townOf(record, record.plan.citiesYears! + 100, grid);
     const t1000 = townOf(record, yearOf(record, 'steam') + 100, grid);
 

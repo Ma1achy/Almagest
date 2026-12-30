@@ -1,5 +1,5 @@
 import { VolumeKind } from '../../../src/makers/cosmos/galaxy/types';
-import { discDustRatio } from '../../../src/makers/cosmos/galaxy/physics/gas/field';
+import { discDustRatio, type AnalyticDiscGas } from '../../../src/makers/cosmos/galaxy/physics/gas/field';
 import {
   cameraScalePx,
   cameraRotationMatrix,
@@ -440,9 +440,18 @@ function cloudFit(masses: number[]) {
   return { points, gamma: points.length > 2 ? line(points).slope : null };
 }
 
-export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(scene)) {
+export function gasColumnProfile(field: AnalyticDiscGas, diffuse = false) {
+  const column = diffuse ? field.diffuseTauFaceOn.bind(field) : field.tauFaceOn.bind(field);
+  return radialSummary(Array.from({ length: 16 }, (_, i) => {
+    let tau = 0;
+    for (let j = 0; j < 64; j++) tau += column((i + .5) * field.model.rd / 4, (j + .5) * Math.PI / 32);
+    return tau / 64;
+  }));
+}
+
+export function gasMetrics(scene: GeneratedSplatBuffers) {
   const ctx = scene.structureCtx, field = ctx.gas;
-  if (!field?.catalogue) return null;
+  if (!field) return null;
   const { tables: t, catalogue: c, model: m } = field, g = t.profiles;
   const { mHI, mH2 } = g.masses;
   const at = (r: number) => verticalAt(t.vertical, r);
@@ -456,8 +465,8 @@ export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(
   const h2Fit = line(profile.slice(10, 51).map(a => [a.r / m.rd, Math.log(a.h2)]));
   const transition = g.lH2 * Math.log(g.sigmaH2(0) / g.hi0);
   const rWang = g.atomic ? g.rHI : g.rb + g.hOut * Math.log(g.hi0 / params.helium);
-  const arm = c.clouds.filter(a => a.e >= .9), ia = c.clouds.filter(a => a.e <= .1);
-  const mfArm = cloudFit(arm.map(a => a.mass)), mfIa = cloudFit(ia.map(a => a.mass));
+  const arm = c?.clouds.filter(a => a.e >= .9), ia = c?.clouds.filter(a => a.e <= .1);
+  const mfArm = arm && cloudFit(arm.map(a => a.mass)), mfIa = ia && cloudFit(ia.map(a => a.mass));
   const speed = sum([5, 6, 7].map(x => m.circularSpeed(x * m.rd))) / 3;
   const groups: number[][] = [[], []];
   for (const a of t.rings) if (a.r >= m.rd && a.r < 2 * m.rd) {
@@ -468,24 +477,10 @@ export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(
       groups[Number(evalSpiralResponse(ctx, r, phi, phase).ridge >= .5)]!.push(w * g.sigmaH2(a.r));
     });
   }
-  const f = scene.splats, u = new Uint32Array(f.buffer, f.byteOffset, f.length);
-  let ir = 0;
-  for (let o = 0; o < f.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
-    if (metaArchetype(u[o + Word.meta]!) !== SplatArchetype.FRACTAL_DUST) continue;
-    const amp = f[o + Word.log_amp]!;
-    ir += amp > 20 ? amp : Math.log1p(Math.exp(amp));
-  }
-  const vertical = at(.5 * g.r25);
-  // The RT-comparable central tau is that of the diffuse dust alone
-  // (Popescu+2011): fit the same quarter-Rd annuli as the face-on map.
-  const diffuse = radialSummary(Array.from({ length: 16 }, (_, i) => {
-    let s = 0;
-    for (let j = 0; j < 64; j++) s += field.diffuseTauFaceOn((i + .5) * m.rd / 4, (j + .5) * Math.PI / 32);
-    return s / 64;
-  }));
+  const vertical = at(.5 * g.r25), diffuse = gasColumnProfile(field, true), all = gasColumnProfile(field);
   const keys = Object.keys(params) as (keyof typeof params)[];
   return {
-    mHI, mH2, mDust: c.mDust, mDustDraine: c.mDust * params.dgDraine / params.dgSolar,
+    mHI, mH2, mDust: t.dustMass, mDustDraine: t.dustMass * params.dgDraine / params.dgSolar,
     btfrResidualDex: Math.log10(g.masses.stars + mHI + mH2) - 3.85 * Math.log10(speed) - 1.99,
     rd: m.rd, r25: g.r25, sigmaHIMax: g.hi0, hiProfileClamped: g.hiProfileClamped,
     rHIOverR25: rWang / g.r25, wangResidualDex: Math.log10(rWang / g.rWang),
@@ -497,13 +492,14 @@ export function gasMetrics(scene: GeneratedSplatBuffers, cat = catalogueMetrics(
       const r = 10 + i / 10;
       return Math.abs(at(r).HI.hwhm / kk(r) - 1);
     })),
-    sigmaHIAtR25: dispersionHI(1), tauV0RT: diffuse.tauV0RT, tauV0Total: cat.face.tauV0RT, tauCentreAnnulus: cat.face.centralTau,
-    dustScaleOverRd: cat.face.scaleOverRd, extraplanarFraction: t.ep, extraplanarHkpc: t.epHeight,
-    cloudSlope: { arm: mfArm.gamma, interarm: mfIa.gamma }, cloudM0: { arm: Math.max(...arm.map(a => a.upper)) },
-    sigmaCloudMedian: percentile(c.clouds.map(a => a.sigma), .5), clamps: c.clamps,
+    sigmaHIAtR25: dispersionHI(1), tauV0RT: diffuse.tauV0RT, tauV0Total: all.tauV0RT, tauCentreAnnulus: all.centralTau,
+    dustScaleOverRd: all.scaleOverRd, extraplanarFraction: t.ep, extraplanarHkpc: t.epHeight,
+    cloudSlope: { arm: mfArm?.gamma, interarm: mfIa?.gamma },
+    cloudM0: { arm: arm?.length ? Math.max(...arm.map(a => a.upper)) : undefined },
+    sigmaCloudMedian: c && percentile(c.clouds.map(a => a.sigma), .5), clamps: c?.clamps,
     h2Contrast: ratio(distribution(groups[1]!).mean, distribution(groups[0]!).mean),
-    closure: { dust: Math.abs(c.mDust / t.dustMass - 1), HI: Math.abs(c.mHI / mHI - 1), H2: Math.abs(c.mH2 / mH2 - 1) },
-    irClosure: ir / scene.absorbedBol1e6Lsun, absorbed: scene.absorbedBol1e6Lsun,
+    closure: c && { dust: Math.abs(c.mDust / t.dustMass - 1), HI: Math.abs(c.mHI / mHI - 1), H2: Math.abs(c.mH2 / mH2 - 1) },
+    irClosure: ratio(scene.emittedIr1e6Lsun, scene.absorbedBol1e6Lsun), absorbed: scene.absorbedBol1e6Lsun,
     profile, mfArm, mfIa, provenance: keys.filter(k => provenance(k).gate === 'soft'),
   };
 }

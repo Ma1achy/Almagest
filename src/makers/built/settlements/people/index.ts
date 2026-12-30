@@ -1,3 +1,4 @@
+import type { ToolUseOrigin } from '../../../life/biospheres/gives';
 import { childOf, draw } from '../../../../core/random/chain';
 import { carriedBy } from '../../../../universe/common';
 import { LEAF_OXYGEN, PEOPLE_AGE_GYR } from '../../../../universe/systems/air/oxygen';
@@ -30,6 +31,7 @@ export interface WorldCauses {
   readonly radiusM: Metres;
   readonly gravityMs2: number;
   readonly temperatureK: Kelvin;
+  readonly foundingTemperatureK?: Kelvin;
   readonly pressurePa: number;
   readonly waterShare: Ratio;
   readonly rainMYr: number;
@@ -98,6 +100,7 @@ export interface WorldPeopleRecord {
   readonly peopleSeed: number;
   readonly origin: 'native' | 'arrived';
   readonly originReason: string;
+  readonly lineage?: ToolUseOrigin;
   readonly originMoment: Moment;
   readonly plan: DevelopmentPlan;
   readonly fall: Fall;
@@ -137,12 +140,16 @@ export interface CivilisationSnapshot {
   readonly reasons: readonly string[];
 }
 
+export function settledWarmthFits(temperatureK: Kelvin): boolean {
+  return temperatureK >= 255 && temperatureK <= 325;
+}
+
 export function settledAirFits(pressurePa: number): boolean {
   return pressurePa >= 1.5e4 && pressurePa <= 6e5;
 }
 
 export function isWorldHabitableForPeople(causes: WorldCauses, includeOtherSocieties: boolean): { readonly fit: boolean; readonly origin: 'native' | 'arrived'; readonly reason: string } {
-  const temperate = causes.temperatureK >= 255 && causes.temperatureK <= 325 && settledAirFits(causes.pressurePa);
+  const temperate = settledWarmthFits(causes.foundingTemperatureK ?? causes.temperatureK) && settledAirFits(causes.pressurePa);
   const nativeEligible =
     temperate &&
     causes.waterShare >= 0.08 &&

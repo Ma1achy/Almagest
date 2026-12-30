@@ -12,7 +12,7 @@ import {
   type SwarmCollectorAtMoment,
 } from './great';
 import { planSystemGroundSlots, type GroundSpaceSlot } from './ground-slots';
-import { evaluateWorkLifecycleAt, type WorkLifecycleSnapshot } from './lifecycle';
+import { workStands, evaluateWorkLifecycleAt, type WorkLifecycleSnapshot } from './lifecycle';
 import {
   evaluatePlacementAtMoment,
   systemTotalStarLuminosityW,
@@ -111,6 +111,10 @@ export interface SystemSpaceWorks {
   readonly systemKardashev: number;
 }
 
+export function standingStations(works: SystemSpaceWorks): readonly EvaluatedStationWork[] {
+  return works.stations.filter(({ lifecycle }) => workStands(lifecycle.stage));
+}
+
 export interface RegionSpaceWorksSummary {
   readonly regionAddress: string;
   readonly moment: Moment;
@@ -187,7 +191,7 @@ export function evaluateSystemSpaceWorks(system: StarSystem, systemAddress: stri
       if (work.totalWetMassKg > leftKg) { refusals.push({ item: work.id, fault: { kind: 'insufficient-system-mass', workKind: work.family, neededKg: work.totalWetMassKg, availableKg: leftKg } }); continue; }
       leftKg -= work.totalWetMassKg;
       kept.push(work);
-      const lifecycle = evaluateWorkLifecycleAt(work, at), stands = lifecycle.stage !== 'not-yet-begun' && lifecycle.stage !== 'fallen';
+      const lifecycle = evaluateWorkLifecycleAt(work, at), stands = workStands(lifecycle.stage);
       stations.push({ record: work, lifecycle, orbitState: evaluatePlacementAtMoment(system, work.placement, at, lifecycle.currentOrbitalRadiusM), activeMassKg: lifecycle.currentMassKg, activePowerW: lifecycle.activePowerW, activeHeatOutW: lifecycle.activeHeatOutW,
         activeDimmedStarlightW: stands ? work.dimmedStarlightW * lifecycle.builtShare * lifecycle.intactShare : 0 });
     }

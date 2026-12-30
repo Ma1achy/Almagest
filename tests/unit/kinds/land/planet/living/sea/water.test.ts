@@ -1,11 +1,8 @@
-import fresnel from '../../../../../../../src/core/physics/light/fresnel.wgsl?raw';
 import { expect, it } from 'vitest';
-import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import waterWgsl from '../../../../../../../src/kinds/land/planet/living/sea/surface.wgsl?raw';
 import { soaks } from '../../../../../../../src/makers/land/planet-sites/living/gas';
 import { keyOf } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { WORLDS } from '../../../../../../../src/makers/land/planet-sites/living/record';
-import { DEPTHS, HEIGHTS, INDEX, KEPT, SOURCES, STEEPEST, UPS, WATER_ROWS, byGrains, byMolecules, byShore, depthAt, mirror, onLevel, optics, pigment, pure, solve, seaIn, sentUp, waterOf, waterSteps, type Water } from '../../../../../../../src/makers/land/planet-sites/living/water';
+import { DEPTHS, HEIGHTS, KEPT, SOURCES, UPS, WATER_ROWS, byGrains, byMolecules, byShore, depthAt, mirror, onLevel, optics, pigment, pure, solve, seaIn, sentUp, waterOf, waterSteps, type Water } from '../../../../../../../src/makers/land/planet-sites/living/water';
 
 const SEA: Water = { chl: 0.12, cdom: 0, silt: 0, chalk: 0 };
 it('takes light as measured waters do', () => {
@@ -38,24 +35,17 @@ it('converges without exhausting the scattering rounds as the sun moves', () => 
   }
 });
 
-it('the shader reads back what was solved, and the surface from below is a bright circle in a mirror', () => {
-  const steps = waterSteps(SEA, (_, f) => f([0.62, 0.54, 0.45][_]!), [0.1, 0.1, 0.1]); let r = steps.next(); while (!r.done) r = steps.next();
-  const table = r.value as Float32Array, text = waterWgsl.slice(waterWgsl.indexOf('const WATER_STEPS'), waterWgsl.indexOf('// The light just under the surface')), pts = [[0, 0.3, -0.7], [3, 5, -0.2], [HEIGHTS, 9.5, 0.6], [HEIGHTS, 0, 0.1]], out = new Float32Array(pts.length * 8);
-  expect(table.length).toBe(4 * WATER_ROWS); expect(Number(/W_LEVEL = (\d+)u/.exec(waterWgsl)![1])).toBe(WATER_ROWS - 2 * SOURCES * DEPTHS); expect(Number(/W_STEEP = ([\d.]+)/.exec(waterWgsl)![1])).toBeCloseTo(STEEPEST, 4);
-  new WgslExec(new WgslParser().parse(`struct AirData { water: array<vec4f, ${WATER_ROWS}> }
-@group(0) @binding(0) var<storage, read> air: AirData;
-@group(0) @binding(1) var<storage, read> at: array<vec4f>;
-@group(0) @binding(2) var<storage, read_write> out: array<vec4f>;
-${fresnel}\n${text}
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = at[id.x]; out[2u * id.x] = vec4f(deep_read(u32(p.x), 0u, p.y, p.z), fresnel(0.9, 1.0 / WATER_N)); out[2u * id.x + 1u] = vec4f(deep_level(u32(p.x), p.y, true), deep_grains(cos(0.5))); }`)).dispatchWorkgroups('main', [pts.length, 1, 1], { 0: { 0: table, 1: new Float32Array(pts.flatMap(p => [...p, 0])), 2: out } });
-  const deepest = table[7]!;
-  pts.forEach(([s, layer, slope], i) => {
-    const l = solve(optics(SEA, 0.45), s! < HEIGHTS ? STEEPEST + (1 - STEEPEST) * s! / (HEIGHTS - 1) : 0, s! < HEIGHTS ? () => 0 : c => (1 - mirror(c, 1 / INDEX)) * INDEX ** 2, deepest, 0.1), u = Math.min(Math.max((slope! + 1) / 2 * UPS - 0.5, 0), UPS - 1.001), a = Math.floor(u), k = Math.floor(layer!), v = (kk: number) => l.along[kk * UPS + a]! * (1 - u + a) + l.along[kk * UPS + a + 1]! * (u - a), f = layer! - k;
-    expect(out[8 * i + 2]! / (v(k) * (1 - f) + v(k + 1) * f)).toBeCloseTo(1, 3); expect(out[8 * i + 6]! / (onLevel(l, k, true) * (1 - f) + onLevel(l, k + 1, true) * f)).toBeCloseTo(1, 3);
-    expect(out[8 * i + 3]).toBeCloseTo(mirror(0.9, 1 / INDEX), 4); expect(out[8 * i + 7]! / byGrains(Math.cos(0.5))).toBeCloseTo(1, 1);
-  });
-  const lit = (c: number, k: number, up: boolean) => table[4 * (WATER_ROWS - 2 * SOURCES * DEPTHS + 2 * (HEIGHTS * DEPTHS + k) + (up ? 0 : 1)) + c]!, k = Math.round(Math.sqrt(60 / deepest) * (DEPTHS - 1));
-  expect(lit(2, k, true)).toBeGreaterThan(50 * lit(0, k, true)); expect(lit(2, k, true)).toBeGreaterThan(5 * lit(2, k, false)); expect(table.every(Number.isFinite)).toBe(true);
+it('keeps the blue upwelling of the solved water column', () => {
+  const steps = waterSteps(SEA, (channel, sample) => sample([0.62, 0.54, 0.45][channel]!), [0.1, 0.1, 0.1]);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const table = step.value;
+  const level = Math.round(Math.sqrt(60 / table[7]!) * (DEPTHS - 1));
+  const row = WATER_ROWS - 2 * SOURCES * DEPTHS + 2 * (HEIGHTS * DEPTHS + level);
+  expect(table).toHaveLength(4 * WATER_ROWS);
+  expect(table[4 * row + 2]!).toBeGreaterThan(50 * table[4 * row]!);
+  expect(table[4 * row + 2]!).toBeGreaterThan(5 * table[4 * (row + 1) + 2]!);
+  expect(table.every(Number.isFinite)).toBe(true);
 });
 it('is one water from above and from inside, and keeps the look of the sea that was accepted', () => {
   const band = (c: number, f: (um: number) => number) => f([0.62, 0.55, 0.45][c]!), o = seaIn(waterOf(WORLDS.wet), band), now = o.map(sentUp), was = [0.62, 0.55, 0.45].map(um => { const a = soaks(um) + 0.022 * Math.exp(-(((um - 0.44) / 0.07) ** 2)) + 0.008, s = 0.0019 * (0.5 / um) ** 4.3 + 0.0012 * (0.55 / um); return 0.33 * s / (a + s); });

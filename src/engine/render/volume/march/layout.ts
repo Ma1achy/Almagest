@@ -9,6 +9,7 @@ export const VOLUME_FLAG_MULTI_SCATTER = 4;
 export const VOLUME_FLAG_AIR_COUPLED = 8;
 export const VOLUME_FLAG_SEA_SURFACE = 16;
 export const VOLUME_FLAG_SUN_DISC = 32;
+export const VOLUME_FLAG_PORTED_SKY = 64;
 export const VOLUME_LIGHT_STRIDE = 6;
 export const VOLUME_TILE_WORDS = 8;
 export const VOLUME_BOUND_WORDS = 24;
@@ -56,7 +57,22 @@ export interface VolumeBoundRecord {
   readonly maxSteps: number;
   readonly slot?: number;
   readonly extras?: readonly Float32Array[];
-  readonly rebase?: (offsetsVec4: readonly number[], extras: readonly Float32Array[]) => void;
+  readonly offsets?: readonly VolumeOffset[];
+  readonly sharedBillows?: boolean;
+}
+
+export interface VolumeOffset {
+  readonly word: number;
+  readonly buffer: number;
+  readonly wordsPerUnit: 1 | 4;
+}
+
+export function placeVolumeOffsets(record: VolumeBoundRecord, firstWord: readonly number[], config: Float32Array) {
+  if (!record.offsets) return;
+  const words = new Uint32Array(config.buffer, config.byteOffset, config.length);
+  for (const { word, buffer, wordsPerUnit } of record.offsets) {
+    words[word] = words[word]! + firstWord[buffer]! / wordsPerUnit;
+  }
 }
 
 export interface VolumeSpace extends FlatSpace {

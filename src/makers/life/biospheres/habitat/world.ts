@@ -101,13 +101,13 @@ export function complexLifeAgeGyr(world: LifeClock, ageGyr: number): number | nu
   if (now.stage !== 'complex') return null;
   const earliest = now.timeline.complexGyr;
   if (lifeStageAt(world, earliest).stage === 'complex') return earliest;
-  let before = earliest, after = ageGyr;
-  while (after - before > 1e-9) {
-    const between = (before + after) / 2;
-    if (lifeStageAt(world, between).stage === 'complex') after = between;
-    else before = between;
+  let beforeYr = Math.floor(earliest * 1e9), afterYr = Math.ceil(ageGyr * 1e9);
+  while (afterYr - beforeYr > 1) {
+    const betweenYr = Math.floor((beforeYr + afterYr) / 2);
+    if (lifeStageAt(world, betweenYr / 1e9).stage === 'complex') afterYr = betweenYr;
+    else beforeYr = betweenYr;
   }
-  return after;
+  return Math.min(ageGyr, afterYr / 1e9);
 }
 
 export function earthLikeness(world: LifeWorld): number {

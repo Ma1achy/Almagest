@@ -1,3 +1,4 @@
+import { reefForm, type ReefForm } from '../../../makers/life/reef/standing';
 import type { LaidMaker } from '../../../makers/shared/laid/scene';
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
 import { type Copy, type Laid, shapesOf } from '../../../makers/shared/laid/shapes';
@@ -7,8 +8,11 @@ import { type AllSeaPlace, isAllSea, seaSeen } from '../../../makers/life/alien-
 import { rockScene } from '../../../makers/life/alien-seas/rock';
 import { eyeLamps, seaLamps, seaMaker, seaScene, type SeaPlace } from '../../../makers/life/alien-seas/core';
 
-type Ask = { sea: SeaPlace } | { rock: SeaPlace } | { allSea: AllSeaView };
-const maker: LaidMaker<Ask> = { version: `${seaMaker.version} ${allSeaMaker.version}`, scene: a => 'sea' in a ? seaMaker.scene(a) : 'rock' in a ? rockScene(a.rock) : allSeaMaker.scene(a) };
+type Ask = { reef: ReefForm } | { sea: SeaPlace } | { rock: SeaPlace } | { allSea: AllSeaView };
+const maker: LaidMaker<Ask> = {
+  version: `${seaMaker.version} ${allSeaMaker.version} reef-growth-1`,
+  scene: a => 'reef' in a ? reefForm(a.reef) : 'sea' in a ? seaMaker.scene(a) : 'rock' in a ? rockScene(a.rock) : allSeaMaker.scene(a),
+};
 export const allSeaLaid = (allSea: AllSeaView) => shapesOf({ allSea }, allSeaScene(allSea));
 export const seaLaid = (sea: SeaPlace) => shapesOf({ sea }, seaScene(sea));
 export const rockLaid = (rock: SeaPlace) => shapesOf({ rock }, rockScene(rock));

@@ -129,7 +129,7 @@ export class FlatGround {
     const { table } = this, parent = table.above(slot);
     const points = this.points[slot] = samples.pointsM;
     // source: three double coordinates per vertex plus the packed soil rows
-    const gridBytes = points.length * 3 * Float64Array.BYTES_PER_ELEMENT + (samples.rows?.byteLength ?? 0);
+    const gridBytes = points.length * 3 * Float64Array.BYTES_PER_ELEMENT + (samples.rows?.byteLength ?? 0) + (samples.relief?.byteLength ?? 0);
     const fine = this.blending.get(slot);
     const bytes = gridBytes + (fine && fine !== samples ? gridBytes + samples.shares.byteLength : 0);
     this.bytes += bytes - this.sizes[slot]!;
@@ -215,7 +215,7 @@ export class FlatGround {
       if (share === 1) { blending.delete(slot); this.mesh(slot, fine); continue; }
       blending.set(slot, fine);
       const { pointsM, fields, shares: soils } = refineGrid(this.samples[parent]!, fine, SIDE, name, share, nodeFields);
-      const samples = { ...fine, pointsM, shares: soils };
+      const samples = { ...fine, pointsM, shares: soils, detailShare: share };
       samples.rows = soilRows(samples, fields);
       this.mesh(slot, samples);
     }
@@ -293,7 +293,7 @@ export class FlatGround {
       this.setbacks.over(key);
       answers.push({ name, page, ms, ahead: asked.ahead });
       this.delivered.push({ land, radiusM, name, page });
-      if ('heightM' in page && this.delivered.length < TOGETHER && (asked.ahead ? pending.size > 0 : [...pending.values()].some(p => !p.ahead))) return;
+      if (name.level > 0 && 'heightM' in page && this.delivered.length < TOGETHER && (asked.ahead ? pending.size > 0 : [...pending.values()].some(p => !p.ahead))) return;
       this.wake(this.delivered);
       this.delivered = [];
     }, why => {

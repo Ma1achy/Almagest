@@ -187,3 +187,29 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
   expect(cells()).toBeGreaterThanOrEqual(6);
   expect(bare.unmade).toBe(0);
 });
+
+it('asks the dated ground face for resolved district pages of the ordinary globe', async () => {
+  const own = universeFrame();
+  const land = { seed: 1, gravity: 9.8, oldestGyr: 4 };
+  const place = { galaxy: '10/263/248/270/0', star: [0, 0, 0, 0, 24222] as const, body: 'C3' };
+  const body = { address: 'land', sphere: { radiusM: 1000, land }, place,
+    own, system: own, view: { eye: [0, 0, 5000], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 400, widthPx: 800, heightPx: 600 } } as GroundBody;
+  const resolved = { ...land, reliefSites: [] };
+  const seen: { address: string; moment: bigint }[] = [];
+  const take = (async () => ({ ok: true, value: { of: async (asked: typeof seen[number]) => {
+    seen.push(asked);
+    return { ok: true, value: { radiusM: 1000, land, pageLand: () => resolved } };
+  } } })) as import('../../../../../src/universe/address/faces').Take;
+  let delivered!: () => void;
+  const started = new Promise<void>(resolve => { delivered = resolve; });
+  const ask = vi.fn<PageMaker<Patch>['ask']>(() => delivered());
+  const bodies = new FlatBodies(() => {}, () => ({ ask, stop() {} }));
+  const level = bodies.level(undefined, undefined, { take, moment: 92n });
+  bodies.begin();
+  level.here(body, {} as Eye);
+  await started;
+  expect(seen[0]?.address).toContain('10/263/248/270/0>0/0/0/0/24222>C3>ground ');
+  expect(seen[0]?.moment).toBe(92n);
+  expect(ask.mock.calls[0]![0].land).toBe(resolved);
+  bodies.end();
+});

@@ -1,6 +1,6 @@
 import { able, runNative } from '../../../helpers/native';
 import { materialFrame } from '../../../../../src/kinds/land/planet/land/page/material';
-import { surfaceCode } from '../../../../../src/engine/render/matter/surface/shader';
+import { surfaceSamplingCode } from '../../../../../src/engine/render/matter/surface/shader';
 import { MatterTable } from '../../../../../src/engine/render/matter/table';
 import { HEADER, SOIL_WORDS } from '../../../../../src/engine/render/matter/surface/soil';
 import { packSunlight } from '../../../../../src/engine/render/matter/surface/sunlight';
@@ -13,6 +13,9 @@ import { facesFor } from '../../../../../src/session/plug/faces';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 import { openCatalogue, keyOf } from '../../../../../src/universe/catalogue';
 import { NONE } from '../../../../../src/universe/common';
+import { ageRefusal } from '../../../../../src/universe/ages/addressed';
+import { stateAt, type AgeState } from '../../../../../src/universe/ages/face';
+import type { Face } from '../../../../../src/universe/address/faces';
 import { steps } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
 import { FrameLight } from '../../../../../src/engine/render/debug-picture/light';
@@ -31,7 +34,9 @@ it('keeps the seed 1 walk in polar night at the epoch and follows one rotation i
   const where = readNumber('UnS 4P6B EHH4-KV-A1-Y');
   if ('wrong' in where) return expect.fail(where.wrong);
   const address = placeKey({ galaxy: keyOf(where.galaxy), star: where.star, body: where.body });
-  const take = facesFor(plugs, { seed: 1, how: NONE })(plugs.find(p => p.id === 'surface')!);
+  const universe = { seed: 1, how: NONE };
+  const surface = plugs.find(p => p.id === 'surface')!;
+  const take = facesFor(plugs, universe)(surface);
   const dated = valueOf(await valueOf(await take('ages')).of({ address, moment: 0n }));
   const body = dated.body!;
   const light = valueOf(await take('light'));
@@ -40,15 +45,31 @@ it('keeps the seed 1 walk in polar night at the epoch and follows one rotation i
   await meter.ready;
   const star = new FarStars(openCatalogue({ seed: 1 }), 1).star(where.galaxy, where.star!)!;
   const { system } = dated.system!;
+  const ages = plugs.find(plug => plug.gives?.ages)!;
+  const of: Face<AgeState>['of'] = async asked => {
+    expect(asked.address).toBe(address);
+    const age = stateAt({ spec: system.spec, body: body.id }, asked.moment);
+    return age.ok ? age : ageRefusal(age.error, asked.address);
+  };
+  const local = { ...ages, gives: { ages: { open: async () => ({ of }) } } };
+  const localTake = facesFor(plugs.map(plug => plug === ages ? local : plug), universe)(surface);
+  const localLight = valueOf(await localTake('light'));
   const orbit = sceneOrbits(system, 0n);
   const berth = valueOf(BareTravel.prototype.berth.call({ camera: defaultCamera(900,560), stars: { system } } as unknown as BareTravel, '', star.at));
   const to = unit(sub(berth.at, orbit.positionM(body.id)));
   const direction = orbit.basisInScene(turnOf(system, body, 0n)).map(axis => dot(axis,to)) as Vector3;
   const band = valueOf(bandAroundUm(.55));
+  // source: season scan at the arrival bearing, first northern spring after the epoch.
+  const springS = 1700000;
   const sample = async (timeS: number) => {
-    const sky = valueOf(await light.of({ address, moment: steps(timeS) }));
+    const asked = { address, moment: steps(timeS) };
+    const sky = valueOf(await localLight.of(asked));
     const spot = { direction, cellM: 1 };
     const beam = valueOf(sky.incident(spot, meter.bands));
+    if (timeS === 0 || timeS === springS) {
+      const fromCatalogue = valueOf(await light.of(asked));
+      expect(beam).toEqual(valueOf(fromCatalogue.incident(spot, meter.bands)));
+    }
     const sine = dot(beam.sun, direction);
     return { sky, spot, beam, sine };
   };
@@ -58,9 +79,8 @@ it('keeps the seed 1 walk in polar night at the epoch and follows one rotation i
     expect(beam.shadow).toBe(1);
     expect(beam.skyNmgy).toEqual([0,0,0]);
   }
-  // source: season scan at the arrival bearing, first northern spring after the epoch.
   const day = [];
-  for (let i = 0; i <= 16; i++) day.push(await sample(Math.round(1700000 + body.day * i / 16)));
+  for (let i = 0; i <= 16; i++) day.push(await sample(Math.round(springS + body.day * i / 16)));
   const noon = day.reduce((a, b) => a.sine > b.sine ? a : b);
   const sunlit = day.filter(({ beam }) => !beam.shadow);
   expect(day[0]!.beam.shadow).toBe(1);
@@ -90,9 +110,7 @@ it('keeps the seed 1 walk in polar night at the epoch and follows one rotation i
   expect(starLight).toBeDefined();
   expect(dot(starLight!.direction, noon.beam.sun)).toBeCloseTo(1, 5);
   if (!able) return;
-  const full = surfaceCode(materialFrame());
-  const code = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn apartM')) +
-    full.slice(full.indexOf('fn groundReturn'), full.indexOf('@fragment fn surfacePixel')) + `
+  const code = surfaceSamplingCode(materialFrame()) + `
 @group(0) @binding(10) var<storage, read_write> readings: array<f32>;
 @compute @workgroup_size(1) fn main() {
   var p: SurfaceVertex;

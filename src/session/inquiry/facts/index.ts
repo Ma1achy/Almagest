@@ -13,6 +13,7 @@ import { askOf, missingStep, reading, step, type Before } from './step';
 import { birthSteps, galaxySteps } from './formation';
 import type { FactPreview, FactStep, Facts, MissingFact } from '../gives';
 import { siteFacts } from './site';
+import { orbitFacts } from './orbit';
 
 export function factsFace(take: Take, universe: UniverseAsked): Face<Facts> {
   const namer = new Namer(null, universe.seed);
@@ -63,24 +64,28 @@ async function factsAt(take: Take, universe: UniverseAsked, namer: Namer, asked:
     body.kind === 'star' ? reading('Effective temperature', body.temperature, 'K') : reading('Mean warmth', planet?.value.meanK ?? body.warmth, 'K'),
     ...planet?.ok ? [reading('Surface gravity', planet.value.gravityMS2, 'm/s²'), reading('Pressure', planet.value.airPa, 'Pa')] : [],
   ]);
-  const local = await siteFacts(take, asked, parts, body.radius, seed => namer.starWord(galaxy, { seed }));
+  const orbit = await orbitFacts(take, asked, parts, universe.how.peoples);
+  if (!orbit.ok) return orbit;
+  const local = orbit.value.own
+    ? succeeded({ steps: [orbit.value.own], nearby: [], unavailable: [] })
+    : await siteFacts(take, asked, parts, body.radius, seed => namer.starWord(galaxy, { seed }));
   if (!local.ok) return local;
   const formation = birthSteps(systemAsked, parts, system!, knownSystem);
   const lineage = body.kind === 'star' && formation[0]?.stage === 'star' ? formation.slice(1) : formation;
   const own = local.value.steps[0] ?? bodyStep;
   const name = own === bodyStep ? [changes.name ?? bodyName, ...(parts.body && body.kind !== 'star' ? [systemName] : []), galaxyName]
     : [changes.name ?? own.value, bodyName, systemName, galaxyName];
-  const nearby = local.value.nearby.map(entry => preview(entry, [entry.value, bodyName, systemName, galaxyName]));
+  const nearby = [...local.value.nearby, ...orbit.value.nearby].map(entry => preview(entry, [entry.value, bodyName, systemName, galaxyName]));
   const bodies = parts.body ? [] : knownSystem.bodies.map(member => {
     const at = placeKey({ ...parts, body: member.id });
     const item = preview(step({ ...asked, address: at }, member.kind, kindOf(member), [reading('Mass', member.mass, 'kg'), reading('Radius', member.radius, 'm')]),
       [names?.get(member.id) ?? (member.name || member.id), systemName, galaxyName]);
-    return { ...item, tags: [...new Set([...item.tags, ...bodyTags(member, knownSystem, universe.how)])] };
+    return { ...item, tags: [...new Set([...item.tags, ...bodyTags(member, knownSystem, universe.how, orbit.value.stations)])] };
   });
   const previews = await previewsAt(take, asked, [...nearby, ...bodies]);
   const sheet = answer(asked, own, [...changes.steps, ...local.value.steps, bodyStep, ...lineage, ...outer], number, name, previews.items,
-    [...local.value.unavailable ?? [], ...previews.faults]);
-  return succeeded(own === bodyStep ? { ...sheet, tags: [...new Set([...sheet.tags, ...bodyTags(body, knownSystem, universe.how)])] } : sheet);
+    [...local.value.unavailable ?? [], ...orbit.value.faults, ...previews.faults]);
+  return succeeded(own === bodyStep ? { ...sheet, tags: [...new Set([...sheet.tags, ...bodyTags(body, knownSystem, universe.how, orbit.value.stations)])] } : sheet);
 }
 
 async function previewsAt(take: Take, asked: PlaceAsked, previews: readonly FactPreview[]) {

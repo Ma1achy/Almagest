@@ -8,12 +8,11 @@ import plug from '../../../src/session/star-systems/plug';
 import { facesFor } from '../../../src/session/plug/faces';
 import { SystemScenes } from '../../../src/session/star-systems/births/dated';
 import { formationView } from '../../../src/session/star-systems/births/formation-view';
-import type { AgeState } from '../../../src/universe/ages/face';
+import { stateAt, type AgeState } from '../../../src/universe/ages/face';
+import { ageRefusal } from '../../../src/universe/ages/addressed';
 import type { Face } from '../../../src/universe/address/faces';
-import { placeKey } from '../../../src/universe/address/place-key';
 import { NONE } from '../../../src/universe/common';
-import { YEAR_STEPS, steps } from '../../../src/universe/time/clock';
-import { momentFromDeltaGyr } from '../../../src/universe/time/now';
+import { steps } from '../../../src/universe/time/clock';
 import { sceneFrame } from '../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { AU } from '../../../src/universe/systems/record';
@@ -22,6 +21,7 @@ import { causalRingsOf } from '../../../src/universe/births/satellites/rings';
 import { ringsOf } from '../../../src/kinds/cosmos/ring/record';
 import ages from '../../../src/session/ages/plug';
 import { valueOf } from '../names/value';
+import { catalogueJourney } from '../universe/ages/catalogue-journey';
 
 const first = makeSystem({ seed: 5, mass: 1, age: 4.6, metals: 0 });
 const second = makeSystem({ seed: 33, mass: 1, age: 4.6, metals: 0 });
@@ -144,18 +144,24 @@ it('draws a ring only when its dated origin exists and passes its formation reco
 });
 
 it('places the seeded catalogue cloud, disc and white dwarf and retraces the same scene', async () => {
-  const address = placeKey({ galaxy: '10/297/449/222/0', star: [14, 11265, 1, 0, 2] });
-  const take = facesFor([plug, ages], universe)(plug), face = valueOf(await take('ages'));
-  const today = valueOf(await face.of({ address, moment: 0n }));
-  const born = today.born!, death = today.changes.find(event => event.what === 'planetary nebula')!;
-  const giant = born + momentFromDeltaGyr(today.star!.dates.giantTipGyr);
-  const dates = [born - momentFromDeltaGyr(.0004), born + momentFromDeltaGyr(.001), 0n, giant, death.moment + YEAR_STEPS];
+  const catalogue = facesFor([plug, ages], universe)(plug);
+  const { address, dates, spec } = await catalogueJourney(valueOf(await catalogue('ages')));
+  const of: Face<AgeState>['of'] = async asked => {
+    expect(asked.address).toBe(address);
+    const reading = stateAt({ spec }, asked.moment);
+    return reading.ok ? reading : ageRefusal(reading.error, asked.address);
+  };
+  const take = facesFor([plug, { ...ages, gives: { ages: { open: async () => ({ of }) } } }], universe)(plug);
   const scenes = new SystemScenes();
-  const picture = async (moment: bigint) => valueOf(await scenes.at(take, { ...a, address, moment }));
+  const picture = async (moment: bigint) => {
+    const reading = await scenes.at(take, { ...a, address, moment });
+    if (!reading.ok) expect.fail(`${address} at ${moment}: ${JSON.stringify(reading.error)}`);
+    return reading.value;
+  };
   const before: Awaited<ReturnType<typeof picture>>[] = [];
   for (const time of dates) before.push(await picture(time));
   expect(before[0]?.spheres).toEqual([]);
-  const cloudRecord = valueOf(await face.of({ address, moment: dates[0]! })).system!.formation!.cloud;
+  const cloudRecord = valueOf(await of({ address, moment: dates[0] })).system!.formation!.cloud;
   expect(before[0]!.frame.radius).toBe(cloudRecord.coreRadiusAu * AU);
   expect(before[1]?.spheres.some(sphere => sphere.birth)).toBe(true);
   expect(before[2]?.spheres.some(sphere => sphere.star)).toBe(true);

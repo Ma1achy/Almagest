@@ -21,6 +21,10 @@ it('has no .twin file that the tool does not write', () => {
   expect(there.sort()).toEqual(Object.keys(TWINS).sort());
 });
 
+it('builds the plain matter reference only for the tests that need it', () => {
+  expect(Object.keys(TWINS)).not.toContain('src/core/physics/matter/base.twin.ts');
+});
+
 it.each(Object.keys(TWINS))('%s is what the tool writes now', path => { expect(readFileSync(join(root, path), 'utf8')).toBe(write(root, path)); });
 
 it('gives what the shader gives, corner for corner of the ball', () => {

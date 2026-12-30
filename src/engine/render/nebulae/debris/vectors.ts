@@ -1,6 +1,6 @@
 import { finite3 } from '../../../../core/math/geometry/finite3';
 import { failed, succeeded, type Result } from '../../../../core/result';
-import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/population';
+import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
 import type { Vector3 } from '../types';
 
 type JsonRow<T> = T extends Vector3 ? number[] : { [K in keyof T]: JsonRow<T[K]> };

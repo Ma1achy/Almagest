@@ -64,7 +64,7 @@ export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | n
 }
 
 export function composedStarCatalogue(scene: GalaxyScene, budget: number) {
-  const contexts = scene.galaxies.map(({ spec }) => buildGalaxyStructureContext(spec.params, !scene.dynamics));
+  const contexts = scene.galaxies.map(({ spec }) => buildGalaxyStructureContext(spec.params));
   const stars = joinStars(scene.galaxies.map(({ map }, i) => placedStars(contexts[i]!, map, budget)));
   return { contexts, stars };
 }

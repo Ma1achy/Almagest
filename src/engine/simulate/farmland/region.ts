@@ -1,7 +1,8 @@
+import { nextTurn } from '../../../core/workers/turn';
 import { failed, succeeded } from '../../../core/result';
 import type { FarmCell, FarmRegion, FieldBoundary } from '../../../makers/built/farmland/gives';
 import { arablePattern } from '../../../makers/built/farmland/holding';
-import { parcelsIn } from '../../../makers/built/farmland/parcels';
+import { surveyParcels } from '../../../makers/built/farmland/parcels';
 import { LAND_USE_CODE } from '../../../makers/built/settlements/siting/sites';
 import { gridPointOf } from '../../../makers/built/settlements/siting/terrain';
 import { polygonAreaM2, polygonCentroid, SQUARE_METRES_PER_HA } from '../../../makers/built/settlements/units';
@@ -17,7 +18,7 @@ function largestUse(budget: Record<FieldBoundary['use'], number>): FieldBoundary
   return arableUses.reduce((largest, use) => budget[use] > budget[largest] ? use : largest);
 }
 
-export function layFarmRegion(world: WorldCivilisation, region: WorldRegionPatch, waters: Waters): Answer<FarmRegion> {
+export async function layFarmRegion(world: WorldCivilisation, region: WorldRegionPatch, waters: Waters, firstOnly = false): Promise<Answer<FarmRegion>> {
   const { grid, settlements, centreDir: centre, regionAddress: address } = region;
   const parts = placeParts(address);
   if (!parts.ok || !parts.value.body) return failed({ kind: 'outside-law', law: 'farm region', says: 'Use the addressed settlement plan.' });
@@ -58,28 +59,36 @@ export function layFarmRegion(world: WorldCivilisation, region: WorldRegionPatch
     });
     const thing = `${parent.thing}/farmland/${i}`;
     const cellAddress = placeKey({ ...parent, thing });
-    const rings = parcelsIn({ centreM, sideM: cellM, grade: [grid.gradEast[i]!, grid.gradNorth[i]!], pattern, holdings });
+    const rings = surveyParcels({ centreM, sideM: cellM, grade: [grid.gradEast[i]!, grid.gradNorth[i]!], pattern, holdings });
     const fields: FieldBoundary[] = [];
-    const plots = rings.flatMap((ring, index) => clearOfCorridors(ring).map((ringM, part) => ({ ringM, index, part })));
-    for (const { ringM, index, part } of plots) {
-      const use = chooseUse();
-      if (budget[use] <= 0) break;
-      const planAreaM2 = polygonAreaM2(ringM), centreM = polygonCentroid(ringM);
-      if (planAreaM2 === 0) continue;
-      let wet = false;
-      for (const point of [centreM, ...ringM]) {
-        const direction = localToSphereDir(centre, ...point, radiusM);
-        const water = waters.at({ direction: [...direction], cellM: Math.sqrt(planAreaM2) });
-        if (!water.ok) return water;
-        if (water.value.surfacePresent) { wet = true; break; }
+    let index = -1;
+    parcels: for (const ring of rings) {
+      index++;
+      if (index % grid.size === 0) await nextTurn();
+      for (const [part, ringM] of clearOfCorridors(ring).entries()) {
+        const use = chooseUse();
+        if (budget[use] <= 0) break parcels;
+        const planAreaM2 = polygonAreaM2(ringM), centreM = polygonCentroid(ringM);
+        if (planAreaM2 === 0) continue;
+        let wet = false;
+        for (const point of [centreM, ...ringM]) {
+          const direction = localToSphereDir(centre, ...point, radiusM);
+          const water = waters.at({ direction: [...direction], cellM: Math.sqrt(planAreaM2) });
+          if (!water.ok) return water;
+          if (water.value.surfacePresent) { wet = true; break; }
+        }
+        if (wet) continue;
+        const suffix = part ? `${index}/${part}` : String(index);
+        fields.push({ address: placeKey({ ...parent, thing: `${thing}/${suffix}` }), settlement: site.address, settlementCentreM: site.centre,
+          ringM, centreM, planAreaM2, pattern, use, soilFertility: grid.soilWorth[i]!, grade, distanceToFreshWaterM: grid.distToFreshWaterM[i]! });
+        budget[use] -= planAreaM2;
+        if (firstOnly) break parcels;
       }
-      if (wet) continue;
-      const suffix = part ? `${index}/${part}` : String(index);
-      fields.push({ address: placeKey({ ...parent, thing: `${thing}/${suffix}` }), settlement: site.address, settlementCentreM: site.centre,
-        ringM, centreM, planAreaM2, pattern, use, soilFertility: grid.soilWorth[i]!, grade, distanceToFreshWaterM: grid.distToFreshWaterM[i]! });
-      budget[use] -= planAreaM2;
     }
-    if (fields.length) cells.push({ address: cellAddress, centreM, fields });
+    if (fields.length) {
+      cells.push({ address: cellAddress, centreM, fields });
+      if (firstOnly) break;
+    }
   }
   return succeeded({ address, centre, spanM, cellM, cells });
 }

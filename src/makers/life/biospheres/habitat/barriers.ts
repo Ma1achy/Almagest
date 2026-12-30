@@ -108,12 +108,26 @@ export function measuredBarriers(
   gridN = BARRIER_GRID,
   liquidSea = true,
 ): Answer<BarrierGraph> {
+  const rows = barrierRows(elevationAt, radiusM, gridN, liquidSea);
+  for (;;) {
+    const row = rows.next();
+    if (row.done) return row.value;
+  }
+}
+
+export function* barrierRows(
+  elevationAt: (dir: Dir3, cellM: number) => Answer<number>,
+  radiusM: number,
+  gridN: number,
+  liquidSea: boolean,
+): Generator<void, Answer<BarrierGraph>> {
   const dirs = barrierDirections(gridN), elev = new Float32Array(dirs.length);
   const cellM = 2 * radiusM / gridN;
   for (const [index, dir] of dirs.entries()) {
     const height = elevationAt(dir, cellM);
     if (!height.ok) return height;
     elev[index] = height.value;
+    if ((index + 1) % gridN === 0) yield;
   }
   return succeeded(graphFrom(dirs, elev, radiusM, gridN, liquidSea));
 }

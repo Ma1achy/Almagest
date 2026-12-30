@@ -29,3 +29,10 @@ it.each([
   }
   expect(queries).toHaveLength(1);
 });
+
+it('preserves exact historical ticks across the settlement command', async () => {
+  const { settlementDate } = await import('../../../../../src/makers/built/settlements/date');
+  const ticks = '-377507380844869985003030325';
+  expect(settlementDate({ flags: { ticks }, moment: 0n })).toEqual(succeeded(BigInt(ticks)));
+  expect(settlementDate({ flags: { at: '1', ticks }, moment: 0n })).toMatchObject({ ok: false });
+});

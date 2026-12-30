@@ -1,3 +1,4 @@
+import { datumBoundsM } from '../../../makers/land/planet-sites/land/ground/datum';
 import { galaxySeed, placeOf, starPlace } from '../../../universe/address';
 import { placeKey, type PlaceParts } from '../../../universe/address/place-key';
 import { catalogueAddress } from '../../../universe/catalogue/address';
@@ -89,7 +90,7 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
       }
     },
     size({ sphere, distanceM, ring }) {
-      const radiusM = ring ? sphere.ring!.outer : sphere.radiusM;
+      const radiusM = ring ? sphere.ring!.outer : sphere.land?.datum ? datumBoundsM(sphere.land.datum).high : sphere.radiusM;
       const patchable = !ring && !!(sphere.land || sphere.planet?.giant);
       return { radiusM, distanceM, errorM: patchable ? radiusM / LAND_PX : 0 };
     },
@@ -108,7 +109,7 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
       // source: flat-sphere, sagitta of a circular arc, with the original mesh limit
       const side = Math.min(64, Math.max(2, Math.ceil(Math.sqrt(radiusPx))));
       if (isRing) ring(out, frame, sphere.ring!.inner, sphere.ring!.outer, 8 * side, sphere.planet || sphere.spin?.axes ? undefined : sphere.spin?.pole);
-      else ball(out, frame, own ? centre : position, radiusM, colour, side);
+      else ball(out, frame, own ? centre : position, radiusM, colour, side, sphere.land?.datum);
     },
   };
 }

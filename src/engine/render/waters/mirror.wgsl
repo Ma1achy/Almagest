@@ -1,9 +1,9 @@
-// #import ../../../core/math/integration/erf.wgsl
+// #import ../../../core/physics/light/within/beckmann.wgsl
 // #import ../../../core/physics/light/fresnel.wgsl
 // source: cloud/ocean-2 render.rs (water)
 fn slope_shade(c: f32, s2: f32) -> f32 {
   let v = c / sqrt(2.0 * s2 * max(1.0 - c * c, 1e-9)); if (v > 2.5) { return 0.0; } if (v < 0.02) { return 14.1; }
-  let x = exp(-v * v); let er = erfc(v); return 0.5 * (x / (v * 1.7724539) - er);
+  return beckmann_lambda(v);
 }
 fn water_mirror(up: vec3f, n: vec3f, d: vec3f, spread: vec3f, ior: f32, star: vec3f, sun: vec3f, whole: vec3f, disc: f32, east: vec3f, north: vec3f) -> vec4f {
   let v = -d; let vz = max(dot(v, up), 1e-4); let e = normalize(d - up * dot(d, up) + 1e-6 * east); let l = cross(up, e); let nz = max(dot(n, up), 0.05); let s1 = -dot(n, e) / nz; let s2 = -dot(n, l) / nz;

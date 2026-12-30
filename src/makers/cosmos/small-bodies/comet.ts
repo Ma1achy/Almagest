@@ -248,10 +248,12 @@ function tailsOf({ fromStarM, velocityMs, radiusM }: CometState, watts: number):
   };
 }
 
+export type DustOrbit = Pick<CometState, 'fromStarM' | 'velocityMs' | 'starWatts' | 'starKg'>;
+
 // source: Finson & Probstein 1968, grains let go an age ago, to third order in the angle gone round since: a t^2 / 2 outward, w a t^3 / 3 behind
-function dustTail({ fromStarM, velocityMs, starWatts, starKg }: CometState, grainM: number, ageS: number): Vector3 {
+export function dustTail({ fromStarM, velocityMs, starWatts, starKg }: DustOrbit, grainM: number, ageS: number, densityKgM3 = DUST_DENSITY): Vector3 {
   const distanceM = len(fromStarM), out = scale(fromStarM, 1 / distanceM), across = add(velocityMs, scale(out, -dot(velocityMs, out)));
-  const push = dustBeta(starWatts, starKg, grainM) * G * starKg / (distanceM * distanceM);
+  const push = dustBeta(starWatts, starKg, grainM, densityKgM3) * G * starKg / (distanceM * distanceM);
   const age2 = ageS * ageS;
   return add(scale(out, push * age2 / 2), scale(across, -push * age2 * ageS / (3 * distanceM)));
 }

@@ -1,7 +1,9 @@
 import type { Pixels } from '../../../../core/units';
-import fftConvolveSource from '../shaders/fft-convolve.wgsl?raw';
+import fftConvolveWgsl from '../shaders/fft-convolve.wgsl?raw';
 import { packFftParams, stockhamStages } from './gpu-pack';
 import type { Pass, PassBook } from './passes.gpu';
+
+export const fftConvolveSource = fftConvolveWgsl;
 
 type FftNumbers = Parameters<typeof packFftParams>[0];
 

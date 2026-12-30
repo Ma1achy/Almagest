@@ -1,4 +1,5 @@
 import { Dice } from '../../../../../core/random/dice';
+import type { LivingSkin } from '../../../../../core/physics/matter/substances/living';
 import { HAIRS } from '../../../../../core/physics/matter/substances/hair';
 import type { EyeMediumRecord } from '../../capture/records';
 import type { Degrees, Millimetres, Seconds, UnitInterval } from '../../../../../core/units';
@@ -40,6 +41,8 @@ export interface LidRecord {
   readonly squintMm: Millimetres;
   readonly shutMm: Millimetres;
   readonly thicknessMm: Millimetres;
+  readonly plateMm: Millimetres;
+  readonly foldMm: Millimetres;
   readonly tear: { readonly heightMm: Millimetres; readonly radiusMm: Millimetres };
   readonly followsGaze: UnitInterval;
   readonly passes: Rgb;
@@ -63,6 +66,7 @@ export interface EyeRecord {
   readonly pupilMm?: Millimetres;
   readonly waveUm: EyeWaveUm;
   readonly lids: readonly LidRecord[];
+  readonly skin: LivingSkin;
   readonly corona: UnitInterval;
   readonly fringes: UnitInterval;
   readonly directional: boolean;
@@ -108,12 +112,12 @@ const LOWER_LASHES: LashRecord = {
 export const HUMAN_LIDS: readonly LidRecord[] = [
   {
     comesFromDeg: 90, cornersMm: [-13, 14], cornerHeightsMm: [-2.3, -0.9], peakMm: 0.35, bend: 2.1,
-    openMm: 3.8, squintMm: 0.42, shutMm: -4.3, thicknessMm: 2, tear: { heightMm: 0.23, radiusMm: 0.24 },
+    openMm: 3.8, squintMm: 0.42, shutMm: -4.3, thicknessMm: 2, plateMm: 10, foldMm: 8.5, tear: { heightMm: 0.23, radiusMm: 0.24 },
     followsGaze: 0.92, passes: [0, 0, 0], lashes: UPPER_LASHES,
   },
   {
     comesFromDeg: -90, cornersMm: [-14, 13], cornerHeightsMm: [0.9, 2.3], peakMm: -0.8, bend: 2,
-    openMm: 5.2, squintMm: 0.38, shutMm: 4.2, thicknessMm: 1.8, tear: { heightMm: 0.27, radiusMm: 0.31 },
+    openMm: 5.2, squintMm: 0.38, shutMm: 4.2, thicknessMm: 1.8, plateMm: 4, foldMm: 6, tear: { heightMm: 0.27, radiusMm: 0.31 },
     followsGaze: 0.6, passes: [0, 0, 0], lashes: LOWER_LASHES,
   },
 ];
@@ -129,8 +133,12 @@ export function seededWave(seed: number): EyeWaveUm {
   };
 }
 
+// source: melanosomes fill 1 to 43 % of the epidermis from light to dark skin (Jacques, quoted in Applied Optics 2010, Pilon and others). ESTIMATE within it: 6 %.
+// source: ESTIMATE: 4 % blood in skin and muscle together, three quarters of it with oxygen, set so that some .5 % of green light passes as Bierman, Figueiro & Rea (2011) measured; epidermis of the lid .05 mm
+export const HUMAN_SKIN: LivingSkin = { melanosomes: 0.06, blood: 0.04, oxygen: 0.75, epidermisMm: 0.05 };
+
 export function humanEye(seed = 19): EyeRecord {
-  return { seed, ageYears: 28, pigment: 0.5, pupil: PUPILS.round, waveUm: seededWave(seed), lids: HUMAN_LIDS, corona: 0.7, fringes: 0.35, directional: true };
+  return { seed, ageYears: 28, pigment: 0.5, pupil: PUPILS.round, waveUm: seededWave(seed), lids: HUMAN_LIDS, skin: HUMAN_SKIN, corona: 0.7, fringes: 0.35, directional: true };
 }
 
 export function eyeOfMedium(medium: EyeMediumRecord): { readonly record: EyeRecord; readonly state: EyeState } {

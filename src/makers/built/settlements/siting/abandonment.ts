@@ -1,6 +1,6 @@
 import type { Fall } from '../development';
 import type { CivilisationSnapshot } from '../people';
-import type { LandUseKind, RegionSettlements, RuinSite } from './sites';
+import type { LandUseKind, RegionSettlements, RuinSite, SettlementSite } from './sites';
 import type { RegionGrid } from './terrain';
 
 export function abandonedRegion(grid: RegionGrid, occupied: RegionSettlements, before: CivilisationSnapshot,
@@ -25,4 +25,14 @@ export function abandonedRegion(grid: RegionGrid, occupied: RegionSettlements, b
     totalUrbanPopulationCount: 0, totalRuralPopulationCount: 0, totalFoodCapacityHeads: 0,
     totalArableHa: 0, totalWoodHa: 0, rankExponentApplied: occupied.rankExponentApplied,
   };
+}
+
+export function occupiedRegion(region: RegionSettlements): RegionSettlements {
+  return region.beforeAbandonment ? { ...region, sites: region.ruins.map(ruin => ruin.formerSite) } : region;
+}
+
+export function surveyedRegion(region: RegionSettlements, sites: readonly SettlementSite[]): RegionSettlements {
+  if (!region.beforeAbandonment) return { ...region, sites };
+  const ruins = region.ruins.map((ruin, index) => ({ ...ruin, formerSite: sites[index]! }));
+  return { ...region, ruins };
 }

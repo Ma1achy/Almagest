@@ -14,7 +14,10 @@ fn giant_seen(b: Ball, d: vec3f, m: vec3f, sin_t: f32, cos_t: f32, pixel: f32) -
   let k = giant_row(3u);
   let l = giant_row(4u);
   let c = giant_row(5u);
-  giant = GiantRow(k.x, k.y, k.z, k.w, l.x, l.y, l.z, l.w, c.x, c.y, c.z, c.w);
+  let ext = giant_row(GIANT_HEAT + GIANT_HEATS + 0u).rgb;
+  let albedo = giant_row(GIANT_HEAT + GIANT_HEATS + 1u).rgb;
+  let cool = giant_row(GIANT_HEAT + GIANT_HEATS + 2u).rgb;
+  giant = GiantRow(k.x, k.y, k.z, k.w, l.x, l.y, l.z, l.w, c.x, c.y, c.z, c.w, ext, albedo, cool);
   giant_own = b.glow * (1.0 - b.albedo / 3.0) * giant_row(6u).x;
   let offset = cross(b.dir, m) * cos_t - b.dir * sin_t * sin_t;
   let away = b.dist / b.radius;

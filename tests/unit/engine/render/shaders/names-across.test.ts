@@ -10,11 +10,8 @@ const names = (path: string, shader: string) => {
 
 it.each([
   ['universe/address/field.ts', 'kinds/cosmos/birth-disc/belts/field.wgsl'],
-  ['kinds/land/planet/living/air/earth.ts', 'kinds/land/planet/living/air/earth.wgsl'],
   ['engine/render/drawn/marks/coats.ts', 'engine/render/drawn/paint/shaders/oil.wgsl'],
   ['core/physics/matter/types.ts', 'engine/render/matter/base.wgsl'],
-  ['names/picture/alpha.ts', 'kinds/land/planet/shaders/solid/common.wgsl'],
-  ['kinds/land/rock-roof/world.ts', 'kinds/land/planet/shaders/solid/common.wgsl'],
   ['session/galaxy/star.ts', 'kinds/cosmos/star/shaders/star.wgsl'],
   ['universe/sky/index.ts', 'kinds/land/weather/march/picture.wgsl'],
   ['kinds/life/microscopic/tissues/leaf.ts', 'kinds/life/microscopic/cell.wgsl'],

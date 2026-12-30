@@ -27,7 +27,7 @@ export type PaintKind = 'first-earth' | 'earth' | WorldKind;
 export type MadeKind = SoilKind | FirstKind | PaintKind | GeoWorld | SiteWorld | GrownWorld;
 export interface GrownWorld { grown: 'ice' | 'moon' | 'lava' | 'io' | 'magma'; radiusM: number; gravity: number; age: number; star: { T: number; flux: number; radius: number }; axis?: Vector3 }
 interface Piece { focus(d: Vector3, rad: number): void; at(d: Vector3, fields: Float64Array, out: { h: number; c: Float64Array }): void; broad?(d: Vector3, fields: Float64Array, ask?: boolean): number | null; known?: number | null }
-export interface MadeWorld { kind: MadeKind; seed?: number; old: { R: number; kind: Kind; craters?: unknown; age?: number; star?: { T: number; flux: number; radius: number }; axis?: Vector3 }; channels: number; broad: (d: Vector3, out: Float64Array, at?: number) => void; piece: (mid: Vector3, rad: number, texel: number) => Piece;   colour?: Pick<Colour, 'ground'> }
+export interface MadeWorld { kind: MadeKind; seed?: number; old: { R: number; kind: Kind; craters?: unknown; age?: number; star?: { T: number; flux: number; radius: number }; axis?: Vector3 }; channels: number; broad: (d: Vector3, out: Float64Array, at?: number) => void; piece: (mid: Vector3, rad: number, texel: number) => Piece;   colour?: Pick<Colour, 'ground' | 'mats'> }
 const isFirst = (k: MadeKind): k is FirstKind => typeof k === 'string' && k.startsWith('first-') && k !== 'first-earth';
 const isGrown = (k: MadeKind): k is GrownWorld => typeof k === 'object' && 'grown' in k;
 export const sortOf = (k: MadeKind): MadeKind => isGrown(k) ? k.grown : isFirst(k) ? k.slice(6) as SoilKind : k;

@@ -1,3 +1,4 @@
+import { Table } from '../../../../core/memory/table';
 import { phase, rate, type Moment } from '../../../../universe/time/clock';
 import { ASTROPHAGE_CELL, PHYSICS, planckRadiance } from '../constants';
 import { LUMP_MEAN, LUMPS } from '../flight/arc';
@@ -168,6 +169,13 @@ export function arcHourPhases(now: Moment, epoch: Moment): Vec3 {
   ];
 }
 
+export const ArcRows = new Table('ARC', {
+  eye: ['x', 'y', 'z', 'focal'],
+  shine: ['out', 'back', 'days', 'points'],
+  hour: ['a', 'b', 'c', 'cloth'],
+  share: ['a', 'b', 'c', 'mean'],
+} as const);
+
 export function arcUniformFloats(
   eye: PetrovaEye,
   scene: PetrovaScene,
@@ -179,24 +187,17 @@ export function arcUniformFloats(
 ): Float32Array<ArrayBuffer> {
   const unitRadiance = planckRadiance(filter.at, UNIT_K) * filter.wide;
   const [phaseA, phaseB, phaseC] = arcHourPhases(now, epoch);
-  return Float32Array.of(
-    eye.eye[0],
-    eye.eye[1],
-    eye.eye[2],
-    eye.focal,
-    made.shine[0]! / unitRadiance * (scene.flying?.out ?? 1),
-    made.shine[1]! / unitRadiance * (scene.flying?.back ?? 1),
-    scene.days,
-    POINTS,
-    phaseA,
-    phaseB,
-    phaseC,
-    clothBlend,
-    LUMPS[0][1],
-    LUMPS[1][1],
-    LUMPS[2][1],
-    LUMP_MEAN,
-  );
+  return ArcRows.write({
+    eye: { x: eye.eye[0], y: eye.eye[1], z: eye.eye[2], focal: eye.focal },
+    shine: {
+      out: made.shine[0]! / unitRadiance * (scene.flying?.out ?? 1),
+      back: made.shine[1]! / unitRadiance * (scene.flying?.back ?? 1),
+      days: scene.days,
+      points: POINTS,
+    },
+    hour: { a: phaseA, b: phaseB, c: phaseC, cloth: clothBlend },
+    share: { a: LUMPS[0][1], b: LUMPS[1][1], c: LUMPS[2][1], mean: LUMP_MEAN },
+  });
 }
 
 export const cellThermalInFilter = (filter: LineFilter = PETROVA_FILTER): number =>

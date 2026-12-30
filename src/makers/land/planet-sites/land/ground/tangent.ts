@@ -1,5 +1,5 @@
 import { direction, nodeAt } from '../../../../../core/math/geometry/cube';
-import { add, clamp, dot, len, scale, sub, type Vector3 } from '../../../../../core/math/vec';
+import { add, clamp, dot, len, scale, sub, unit, type Vector3 } from '../../../../../core/math/vec';
 import type { Sheet } from './relief';
 
 export function steep(w: { radiusM: number }, face: number, level: number, s: Pick<Sheet, 'h' | 'nx' | 'x0' | 'y0'>, x: number, y: number): Vector3 {
@@ -17,6 +17,18 @@ export function tangent(s: Pick<Sheet, 'nx' | 'h'>, at: (x: number, y: number) =
   const u = (height(x + 1, y) - height(x - 1, y)) / a;
   const v = (height(x, y + 1) - height(x, y - 1)) / b;
   return add(scale(along, (u - c * v) / (a * (1 - c * c))), scale(across, (v - c * u) / (b * (1 - c * c))));
+}
+
+export function tangentAt(d: Vector3, radiusM: number, stepM: number, height: (direction: Vector3) => number): Vector3 {
+  const step = stepM / radiusM, rise: Vector3 = [0, 0, 0];
+  // source: centred Cartesian differences of the radial extension h(x / |x|), projected onto the surface tangent plane.
+  for (const axis of [0, 1, 2] as const) {
+    const ahead: Vector3 = [...d], behind: Vector3 = [...d];
+    ahead[axis] += step;
+    behind[axis] -= step;
+    rise[axis] = (height(unit(ahead)) - height(unit(behind))) / (2 * stepM);
+  }
+  return sub(rise, scale(d, dot(rise, d)));
 }
 
 export function slopes(s: Sheet, face: number, level: number, radiusM: number, halo: () => Pick<Sheet, 'h' | 'nx'>) {

@@ -12,7 +12,7 @@ import { studyStarOf } from '../../../../makers/cosmos/magnetism/star/model';
 import type { StarSkin } from '../../../../makers/cosmos/magnetism/star/gives';
 import { coronaK, FLARE_K, flaresAt, type Flare } from '../flare-law';
 import { capPoints, capShare } from './cap';
-import { cellHere, resolvedShare, type Cells, type CellHere } from './granules';
+import { cellHere, type Cells, type CellHere } from './granules';
 
 export type StarEnvironment = Extract<BodyEnvironment, { kind: 'star' }>;
 
@@ -71,8 +71,9 @@ export function starSurface(environment: StarEnvironment, moment: Moment): StarS
       let temperatureK = warmthK * clear + (laws?.tu ?? warmthK) * dark.umbra + (laws?.tp ?? warmthK) * dark.penumbra;
       let upMS = 0;
       if (cells) {
-        const { signal } = cellHere(cells, radiusM, inside.faceSeed, at, moment), seen = signal * resolvedShare(cells.sizeM, spot.cellM) * clear;
-        temperatureK *= 1 + cells.contrastShare * seen;
+        const { signal } = cellHere(cells, radiusM, inside.faceSeed, at, moment, spot.cellM);
+        const seen = signal * clear;
+        temperatureK *= Math.pow(Math.max(1 + cells.contrastShare * seen, 0.25), 0.25);
         upMS = flowMS * seen;
       }
       for (const flare of flaresNow()) temperatureK += Math.max(0, FLARE_K - temperatureK) * flare.share * capShare(cellRad, flare.size, angle(at, flare.at));

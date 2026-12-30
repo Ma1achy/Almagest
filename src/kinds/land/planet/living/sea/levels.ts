@@ -1,47 +1,6 @@
-import latticeWgsl from '../../../../../core/random/lattice.wgsl?raw';
-import froth from '../../shaders/sea/froth.wgsl?raw';
-import common from '../../shaders/sea/common.wgsl?raw';
-import read from '../../shaders/sea/read.wgsl?raw';
-import { resolveWgslModule } from '../../../../../engine/render/gpu/wgsl-modules';
-
-export const FOAM_CELLS = 512, FOAM_PAGES = 4, WINDOW_S = 11;
-export const frothCode = () => resolveWgslModule('froth.wgsl', { 'froth.wgsl': froth, 'common.wgsl': latticeWgsl + common, 'read.wgsl': read });
-const LOW_M = [30, 150, 700, 3000], HIGH_M = [400, 1600, 6400];
-export const AGES: readonly number[] = (() => { const a: number[] = []; for (let t = 0; t < WINDOW_S; t += t < 3 ? 0.15 : 0.45) a.push(t); return a.reverse(); })();
-export const AT_ONCE = 3;
-const LONGEST_S = 0.6, SHORTEST_S = 0.05;
-
-export type Page = readonly [x: number, y: number, half: number];
-export interface FoamWant { at: readonly [number, number]; high: number; ahead: readonly [number, number] | null; seconds: number; waves: string }
-interface Pages { slot: 0 | 1; at: number; pages: readonly Page[]; key: string; waves: string }
-export interface FoamStep { slot: 0 | 1; seconds: number; dt: number; first: boolean; show: boolean; pages: readonly Page[] }
-
-export class FoamClock {
-  shown: Pages | null = null; private build: Pages & { from: number; done: number } | null = null; private want: FoamWant | null = null; private turn = NaN; private high = false;
-  get making() { return !!this.build; }
-  private pagesOf(w: FoamWant): readonly Page[] {
-    this.high = w.high > (this.high ? 360 : 440);
-    if (!w.ahead) this.turn = NaN; else { const a = Math.atan2(w.ahead[1], w.ahead[0]) / (Math.PI / 4); if (!(Math.abs(((a - this.turn) % 8 + 12) % 8 - 4) < 0.8)) this.turn = Math.round(a); }
-    const c = Number.isNaN(this.turn) ? [0, 0] : [Math.cos(this.turn * Math.PI / 4), Math.sin(this.turn * Math.PI / 4)];
-    return (this.high ? HIGH_M : LOW_M).map(h => { const grid = h / 4; return [Math.round((w.at[0] + 0.8 * h * c[0]!) / grid) * grid, Math.round((w.at[1] + 0.8 * h * c[1]!) / grid) * grid, h] as const; });
-  }
-  ask(w: FoamWant | null): void {
-    this.want = w; if (!w) { this.shown = this.build = null; return; }
-    const t = w.seconds, s = this.shown, b = this.build; if (s && (s.waves !== w.waves || t < s.at - 1e-3 || t - s.at > LONGEST_S)) this.shown = null;
-    if (b && (b.waves !== w.waves || t < b.from - 1e-3 || t - Math.max(b.from, b.at) > 30)) this.build = null;
-    const pages = this.pagesOf(w), key = JSON.stringify(pages);
-    if (!this.build && this.shown?.key !== key) this.build = { slot: this.shown?.slot === 0 ? 1 : 0, at: -Infinity, pages, key, waves: w.waves, from: t, done: 0 };
-  }
-  steps(): FoamStep[] {
-    const o: FoamStep[] = [], w = this.want, b = this.build; if (!w) return o;
-    if (b) for (let i = 0; i < AT_ONCE && this.build; i++) {
-      const first = b.done === 0, seconds = b.done < AGES.length ? b.from - AGES[b.done]! : Math.min(b.at + 0.15, w.seconds), dt = first ? 0 : seconds - b.at; b.at = seconds; b.done++;
-      const show = b.done >= AGES.length && b.at >= w.seconds - 1e-3; o.push({ slot: b.slot, seconds, dt, first, show, pages: b.pages }); if (show) { this.shown = b; this.build = null; }
-    }
-    const s = this.shown; if (s && w.seconds - s.at >= SHORTEST_S) { o.push({ slot: s.slot, seconds: w.seconds, dt: w.seconds - s.at, first: false, show: true, pages: s.pages }); s.at = w.seconds; }
-    return o;
-  }
-}
+const FOAM_CELLS = 512;
+const HIGH_M = [400, 1600, 6400];
+type Page = readonly [x: number, y: number, half: number];
 
 export interface Levels { from: number; step: number; winds: number; of: Float32Array }
 export const levelsOf = (b: ArrayBuffer): Levels => { const f = new Float32Array(b); return { from: f[0]!, step: f[1]!, winds: f[2]!, of: f.subarray(6) }; };

@@ -5,6 +5,7 @@ export interface VolumeBlock {
   readonly revision: number;
   readonly data: Float32Array;
   readonly room?: number;
+  learn?(answer: Float32Array): void;
 }
 
 interface Held { fresh: boolean; first: number; vec4s: number; revision: number; block: VolumeBlock; used: boolean }
@@ -62,7 +63,7 @@ export class VolumeStore {
     }
   }
 
-  measured(keys: readonly string[]): boolean {
+  renewed(keys: readonly string[]): boolean {
     let fresh = false;
     for (const key of keys) {
       const held = this.held.get(key);
@@ -70,6 +71,8 @@ export class VolumeStore {
     }
     return fresh;
   }
+
+  block(key: string): VolumeBlock | undefined { return this.held.get(key)?.block; }
 
   first(key: string): number { return this.held.get(key)?.first ?? 0; }
 

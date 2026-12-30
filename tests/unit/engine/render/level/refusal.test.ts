@@ -40,3 +40,18 @@ it.each([0, 1])('breaks equal infinite projections by address (error in metres: 
   expect(address(['a', 'b'])).toEqual(['a']);
   expect(address(['b', 'a'])).toEqual(['a']);
 });
+
+it('collects standing things after every habitat regardless of plug order', () => {
+  const order: string[] = [];
+  const level = (address: string) => ({
+    here: () => [{ address }], size: () => ({ distanceM: 1, radiusM: 1, errorM: 0 }),
+    children: () => [], flat: () => { order.push(address); },
+  });
+  const world: World = { roots: ['things', 'reef'], levels: {
+    things: { ...level('things'), gathersStanding: true }, reef: level('reef'),
+  } };
+  const reading = emptyReading({ ...makeTestEye(universeFrame(), [0, 0, 0], 0n), focalPx: 1 });
+  const roots = ask(world, reading, { address: 'root' }, world.roots);
+  make(world, reading, choose(world, reading, roots, { budget: 2, errorPx: 1 }), new FlatScene());
+  expect(order).toEqual(['reef', 'things']);
+});

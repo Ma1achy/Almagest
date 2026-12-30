@@ -6,6 +6,9 @@ export default {
   name: 'Stars and clusters',
   ticket: '8',
   reads: ['galaxy', 'star-tree'],
+  finders: [
+    { names: ['cluster', 'star cluster'], read: async ask => (await import('./starfield/tree/find')).findClusters(ask) },
+  ],
   gives: {
     'star-tree': { from: ['galaxy'], open: async (take, universe) => {
       const { catalogueField } = await import('../../../../../search/distance/tree');

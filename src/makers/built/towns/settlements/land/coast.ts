@@ -1,4 +1,5 @@
 // source: cloud/settlements d2f53bc62 settlements/coast.ts
+import { arm } from '../../../settlements/town/exposure';
 import { CELL_WIDTH_M, Heap, GRID_SIDE, type Region, WIDE, sat, smooth } from './index.ts';
 import { type Point2, along, dist, length, relax, resample, toLine } from './geo.ts';
 import type { World } from '../growth/history.ts';
@@ -159,13 +160,11 @@ export class Coast {
     }
   }
   private arm(e: { p: Point2; t: Point2; out: Point2 }, front: [Point2, Point2], year: number, place: number): void {
-    const f = (s: number) => this.R.open(e.p[0] + e.t[0] * s * 250 + e.out[0] * 180, e.p[1] + e.t[1] * s * 250 + e.out[1] * 180);
-    const s = f(1) > f(-1) ? 1 : -1, r = 62, pts: Point2[] = [];
     void front;
-    for (let k = 0; k <= 10; k++) {
-      const a = k / 10 * 1.85, u = s * r * 1.15 * Math.cos(a), v = r * 1.05 * Math.sin(a) - 6;
-      pts.push([e.p[0] + e.t[0] * u + e.out[0] * v, e.p[1] + e.t[1] * u + e.out[1] * v]);
-    }
+    const pts = arm((alongM, outM) => [
+      e.p[0] + e.t[0] * alongM + e.out[0] * outM,
+      e.p[1] + e.t[1] * alongM + e.out[1] * outM,
+    ], (x, y) => this.R.open(x, y));
     const deep = Math.max(...pts.map(p => this.depth(...p)));
     this.arms.push({
       id: `arm-${place + 1}`, kind: 'breakwater', way: '', mover: 'boat',

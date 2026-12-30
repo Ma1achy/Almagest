@@ -31,7 +31,87 @@ impl Sky {
             * smooth(b + 0.25, b - 0.05, z)
     }
     #[inline]
+    pub fn ext(&self, p: V, foot: f64) -> (f32, f32, Col, f64) {
+        let mut a = self.cloud(p, foot);
+        if let (Some(f), Some(g)) = (&self.fog, &self.relief) {
+            let k = f.ext(g, p, foot);
+            if self.kind == 1 {
+                a.1 += k;
+            } else {
+                a.0 += k;
+            }
+        }
+        a
+    }
+
+    #[inline]
+    pub fn mist(&self, d: V) -> f32 {
+        match (&self.fog, &self.relief) {
+            (Some(f), Some(g)) => f.lid(g, d),
+            _ => -1.0,
+        }
+    }
+
+    #[inline]
+    pub fn way(&self, p: V) -> f64 {
+        let mut w = 1e9f64;
+        for v in &self.vox {
+            w = w.min(v.way(p));
+        }
+        w
+    }
+
+    pub fn gather(&mut self, h: &crate::grow::Hold) -> Vec<crate::grow::Seed> {
+        self.hold = None;
+        self.catch = Some(std::sync::Mutex::new(Default::default()));
+        let me = &*self;
+        let (e, n) = frame(h.c);
+        for (half, step) in [(h.near, 0.24f64), (h.far, 2.0)] {
+            if half <= 0.0 {
+                continue;
+            }
+            let m = (2.0 * half / step) as usize;
+            par(m, |j| {
+                let mut f = [0f32; C];
+                for i in 0..m {
+                    let (x, y) = ((i as f64 + 0.5) * step - half, (j as f64 + 0.5) * step - half);
+                    let d = unit(add(add(h.c, e, x / me.r), n, y / me.r));
+                    me.fine.read(d, &mut f);
+                    me.column(d, if step < 1.0 { 0.05 } else { 0.5 }, &f);
+                }
+            });
+        }
+        let map = self
+            .catch
+            .take()
+            .expect("catch was set before gather")
+            .into_inner()
+            .expect("catch mutex holds no poison");
+        map.into_values()
+            .map(|x| x.1)
+            .filter(|s| h.has(s.d, s.kind > 0, s.rad))
+            .collect()
+    }
+
+    #[inline]
     pub fn cloud(&self, p: V, foot: f64) -> (f32, f32, Col, f64) {
+        let mut a = self.pages_at(p, foot);
+        for v in &self.vox {
+            if let Some((e, _)) = v.ext(p, foot, sc(self.flow, self.hours - 48.0)) {
+                if e > 0.0 {
+                    a.0 += e;
+                    a.2[10] = 1.0;
+                    a.2[9] = 1.0;
+                    a.2[15] = 9.0;
+                }
+                break;
+            }
+        }
+        a
+    }
+
+    #[inline]
+    fn pages_at(&self, p: V, foot: f64) -> (f32, f32, Col, f64) {
         let rr = dot(p, p).sqrt();
         let z = (rr - self.r) as f32;
         let d = sc(p, 1.0 / rr);

@@ -1,11 +1,9 @@
 import type { showcaseGas } from '../generator/gas/hii-nebulae';
 import type { GalaxyStructureContext } from './galaxy-field';
 import type { ObRootDonor } from './stars/star-clusters';
-import type { SplatBufferWriter } from './writer';
 import { emitIonisedGas } from './ionised';
 
 export function emitHiiNebulaeSubsystem(
-  _points: SplatBufferWriter | undefined,
   ctx: GalaxyStructureContext,
   nMaxPool: number,
   totalNebLum1e6LsunR: number,

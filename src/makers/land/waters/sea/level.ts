@@ -174,11 +174,11 @@ export function tidePoolAt(
   east: Vector3,
   north: Vector3,
   radiusM: number,
+  bedM = bedAt(dir),
 ): { hasPool: boolean; poolLevelM: number; poolDepthM: number } {
   const none = { hasPool: false, poolLevelM: seaStillLevelM, poolDepthM: 0 };
   const highWaterM = seaStillLevelM - tide.heightM + 0.5 * tide.equilibriumRangeM;
   if (tide.equilibriumRangeM < 0.08) return none;
-  const bedM = bedAt(dir);
   if (bedM <= seaStillLevelM || bedM >= highWaterM) return none;
   let rimM = highWaterM;
   const a = POOL_REACH_M / radiusM;
@@ -236,6 +236,7 @@ export function annualWaterBudget(
   totalRiverDischargeToSeaM3S: number,
   meanLandRainMYr: number,
   stepsInYear = 24,
+  surveyedLandRainM3S?: number,
 ): AnnualWaterBudget {
   const sphereAreaM2 = 4 * Math.PI * inputs.radiusM * inputs.radiusM;
   const seaAreaM2 = sphereAreaM2 * clamp(inputs.waterShare, 0, 1);
@@ -247,7 +248,7 @@ export function annualWaterBudget(
   const baseLandVolumeM3 = landAreaM2 * (2.4 + 3.5 * sat(meanLandRainMYr / 1.2));
   const baseAirVapourVolumeM3 = sphereAreaM2 * 0.025 * Math.exp(0.05 * clamp(inputs.warmthK - 288, -50, 25));
 
-  const landRainFluxMeanM3S = landAreaM2 * Math.max(0, meanLandRainMYr) / YEAR_S;
+  const landRainFluxMeanM3S = surveyedLandRainM3S ?? landAreaM2 * Math.max(0, meanLandRainMYr) / YEAR_S;
   const riverMeanM3S = Math.min(landRainFluxMeanM3S, Math.max(0, totalRiverDischargeToSeaM3S));
   const landEvapMeanM3S = Math.max(0, landRainFluxMeanM3S - riverMeanM3S);
   const seaEvapExcessMeanM3S = riverMeanM3S;

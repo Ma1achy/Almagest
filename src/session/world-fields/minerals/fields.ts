@@ -3,7 +3,7 @@ import { broadGroundM } from '../../../kinds/land/planet/living/ground/broad';
 import { groundCauses } from '../../../kinds/land/planet/living/ground/changes';
 import { doseHandoffAtPlace } from '../../../makers/cosmos/magnetism/face';
 import { sampleClimateMonth } from '../../../makers/land/climate';
-import { groundHeight, type World } from '../../../makers/land/planet-sites/land/ground/relief';
+import { groundRelief, type World } from '../../../makers/land/planet-sites/land/ground/relief';
 import type { CrustPlace } from '../../../makers/land/planet-sites/living/gives';
 import { finerClimate } from '../../../makers/land/planet-sites/living/globe';
 import { smooth } from '../../../makers/land/terrain/noise';
@@ -62,7 +62,7 @@ function groundOf(site: FieldSite, dir: Dir): GroundCauses | undefined {
 }
 
 function heightOf(world: World) {
-  const made = groundHeight(world, 0);
+  const made = groundRelief(world, 0);
   heights.set(world, made);
   return made;
 }

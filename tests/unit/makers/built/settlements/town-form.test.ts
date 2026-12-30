@@ -42,3 +42,30 @@ it('puts a mill at a surveyed stream fall and leaves it out where no stream driv
     kind: 'water-mill', at: village.centre, elevationM: 40, why: expect.stringContaining('flow'),
   }));
 });
+
+it('lays powered quarters only after the local power milestone, with room for industrial yards', () => {
+  const steam = record.plan.steps.steam.firstReachedYears!;
+  const snapshot = at(steam + 150);
+  const city = planRegionSettlements(grid, record, snapshot, 'test/region', 17).sites[0]!;
+  const town = buildTownAt(city, grid, record, snapshot);
+  const streets = town.streets.filter(street => street.id.includes('/street/q'));
+  expect(streets.length).toBeGreaterThan(0);
+  for (const street of streets) expect(town.foundedYear + street.builtYear).toBeGreaterThanOrEqual(steam);
+  // source: cloud/settlements d2f53bc62 towns.ts ERAS, shed and terrace blocks
+  const spans = streets.map(({ points: [a, b] }) => Math.round(Math.hypot(b![0] - a![0], b![1] - a![1])));
+  expect(spans).toContain(260);
+  expect(spans).toContain(130);
+});
+
+it('keeps groundwater below ground and follows the measured stream where one flows', () => {
+  const dry = { ...grid, streams: [], nearestSurfaceWater: () => undefined,
+    wellDepthM: new Float32Array(grid.size * grid.size).fill(7) };
+  const wells = buildTownAt(village, dry, record, early);
+  expect(wells.works).toContainEqual(expect.objectContaining({ kind: 'well-house', wellDepthM: 7 }));
+  expect(wells.waterChannel.points).toHaveLength(0);
+  const [eastM, northM] = village.centre;
+  const stream = { id: 'flow', points: [[eastM, northM + 32], [eastM + 17, northM + 28]] as const,
+    widthsM: [2, 3], elevationsM: [44, 42], drainageKm2: 1, order: 1 as const };
+  const bank = buildTownAt(village, { ...grid, streams: [stream] }, record, early);
+  expect(bank.waterChannel).toMatchObject({ points: stream.points, elevationsM: stream.elevationsM, widthM: 2 });
+});

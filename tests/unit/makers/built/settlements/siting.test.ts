@@ -1,3 +1,5 @@
+import { succeeded, failed } from '../../../../../src/core/result';
+import { readRegionGrid } from '../../../../../src/makers/built/settlements/siting/terrain';
 import { expect, it } from 'vitest';
 import { buildRegionGrid, deriveWorldPeople, evaluateCivilisationAt, momentAtElapsedYears, planRegionSettlements } from '../../../../../src/makers/built/settlements';
 import { EARTH } from './civilisation-worlds';
@@ -32,4 +34,18 @@ it('keeps a mining settlement while its people and measured resources still stan
   const read = planRegionSettlements(grid, people, now, 'test/region', 17);
   expect(read.sites.filter(site => site.isMining).length).toBeGreaterThan(2);
   expect(read.ruins).toHaveLength(0);
+});
+
+it('hands back control between survey rows and reports the first failed sample', () => {
+  let samples = 0;
+  const missing = failed({ kind: 'missing' as const });
+  const rows = readRegionGrid(() => ++samples === 9 ? missing : succeeded({
+    elevationM: 1, sea: false, depthM: 0, freshWater: true, fertility: 1, temperatureK: 290, rainMYr: 1,
+  }), 17, { size: 8 });
+  expect(rows.next().done).toBe(false);
+  expect(samples).toBe(0);
+  expect(rows.next().done).toBe(false);
+  expect(samples).toBe(8);
+  expect(rows.next()).toEqual({ done: true, value: missing });
+  expect(samples).toBe(9);
 });

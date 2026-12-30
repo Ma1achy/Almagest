@@ -37,6 +37,7 @@ export interface District {
 
 // source: water/ice/till.ts, Clark et al. 2009, drumlin lengths 250–1000 m.
 export const DISTRICT_M = 512;
+export const resolvesDistrict = (cellM: number) => cellM < DISTRICT_M / 2;
 
 export function deposits(district: District): ReliefSite {
   const { seed, centre, gradient, heightM, hollow, ageYr, exposure, material, air, water, incisionM } = district;
@@ -48,7 +49,7 @@ export function deposits(district: District): ReliefSite {
   const ageGyr = ageYr / 1e9;
   function add(id: string, cause: string, profile: ReliefPart['profile'], reliefM: number, widthM: number, lengthM: number, along = downhill) {
     if (!(Math.abs(reliefM) > 0 && widthM > 0 && lengthM > 0 && ageYr > 0)) return;
-    parts.push({ id, cause, profile, seed: byName(seed, 'land', id), reliefM, widthM, lengthM, along, ageGyr, openingM: get(state, 'open') });
+    parts.push({ id, cause, profile, slope, seed: byName(seed, 'land', id), reliefM, widthM, lengthM, along, ageGyr, openingM: get(state, 'open') });
   }
   const stack = column(seed), bed = stack.beds[bedAt(stack, heightM)]!;
   const widthM = bed.thick;
@@ -84,6 +85,9 @@ export function deposits(district: District): ReliefSite {
     const { lengthM, widthM: breadthM, heightM: crestM } = drumlin(byName(seed, 'land', 'till'));
     if (dry && looseM > 0) add('drumlin', 'Sliding ice moulds soft till', 'streamlined',
       ice * Math.min(crestM, wearM), breadthM, lengthM);
+    if (slope > 0 && hollow < 0)
+      add('crevasses', 'Glacier ice stretches across a convex break in slope', 'crevasses',
+        -ice * Math.min(fallM, wearM), breadthM, lengthM);
     if (slope > 0) add(heightM > 0 && heightM < ice * Math.min(fallM, wearM) && water.present ? 'fjord' : 'glacial trough', 'Moving ice scours a broad valley', 'trough',
       -ice * Math.min(fallM, wearM), breadthM, lengthM);
   }
@@ -94,11 +98,21 @@ export function deposits(district: District): ReliefSite {
   if (dry && hollow > 0 && weather.evap > 0 && material.soil?.salinity > 0)
     add('salt pan', 'Evaporation leaves salts in a closed depression', 'bowl',
       Math.min(hollow * widthM, evaporite(weather.evap, ageYr, material.soil.salinity)), widthM, widthM);
+  if (dry && water.present && weather.runoff > 0 && weather.evap > 0 && material.soil?.salinity > 0 && slope > 0 && slope < stable) {
+    // source: ESTIMATE, salt-stairs form spacing 8.5 m for a 5 m bed, limited by site width and evaporite supply.
+    const spacingM = Math.min(widthM, 8.5 / 5 * Math.min(5, evaporite(weather.evap, ageYr, material.soil.salinity)));
+    add('rim pools', 'Saline runoff deposits mineral dams across the slope', 'pools', spacingM, widthM, 2 * widthM);
+  }
   if (dry && air.annualRunoffMYr > 0) {
     const carbonate = (material.minerals.calcite ?? 0) + (material.minerals.dolomite ?? 0);
-    if (carbonate > 0 && water.bodyKind === 'ground-water')
-      add('karst', 'Runoff dissolves carbonate above the water table', 'bowl',
-        -Math.min(Math.max(0, heightM - water.waterTableM), carbonate * ageYr * rate.rot, widthM), widthM, widthM);
+    if (carbonate > 0 && water.bodyKind === 'ground-water') {
+      const availableM = Math.max(0, heightM - water.waterTableM);
+      const dissolvedM = carbonate * ageYr * rate.rot;
+      const dropM = Math.min(availableM, dissolvedM, widthM);
+      add('karst', 'Runoff dissolves carbonate above the water table', 'bowl', -dropM, widthM, widthM);
+      if (dissolvedM > availableM)
+        add('tower karst', 'Coalescing hollows leave a steep carbonate remnant', 'tower', dropM, widthM, widthM);
+    }
     if (weather.evap > weather.runoff && slope > 0 && rock.beds)
       add('badlands', 'Intermittent runoff dissects exposed beds', 'gullies', -Math.min(fallM, wearM), widthM, 2 * widthM);
     if (bankM > 0) {

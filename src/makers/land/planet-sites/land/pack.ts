@@ -4,11 +4,22 @@ import { add, len, scale } from '../../terrain/noise';
 
 export const HALF = CELLS / 2 + 2, DIRECTIONS = 8;
 export interface Page {
+  soils?: Uint8Array;
   height: Float32Array; share: Uint8Array; state: Uint8Array; cover: Uint8Array; horizon: Int8Array;
   midM: number; lowM: number; highM: number;
   steepest: number;
   names: [number, number, number, number, number]; rest: Float32Array;
 }
+export function quantizeShares(shares: Float64Array | Float32Array, start: number, out: Uint8Array, at: number, count: number) {
+  let total = 0, used = 0;
+  for (let i = 0; i < count; i++) {
+    total += shares[start + i]!;
+    const end = Math.round(255 * Math.min(total, 1));
+    out[at + i] = end - used;
+    used = end;
+  }
+}
+
 export function packShares(page: Page, shares: Float64Array, sum: Float64Array): void {
   const K = sum.length;
   const top = [...sum.keys()].sort((a, b) => sum[b]! - sum[a]! || a - b), left = top.slice(5), other = left.reduce((a, q) => a + sum[q]!, 0);
@@ -16,7 +27,7 @@ export function packShares(page: Page, shares: Float64Array, sum: Float64Array):
   for (const q of left) page.rest[q] = other > 0 ? sum[q]! / other : 1 / left.length;
   const whole = new Uint8Array(K);
   for (let k = 0; k < STORE * STORE; k++) {
-    for (let q = 0, run = 0, last = 0; q < K; q++) { run += shares[k * K + q]!; const now = Math.round(255 * Math.min(run, 1)); whole[q] = now - last; last = now; }
+    quantizeShares(shares, k * K, whole, 0, K);
     page.names.forEach((q, c) => { if (c < 4) page.share[4 * k + c] = whole[q]!; else page.state[4 * k + 3] = whole[q]!; });
   }
 }

@@ -30,13 +30,13 @@ export function buildTownInfrastructure(
   const streetPipeIdsByStreet = new Map<string, Partial<Record<NetKindId, string>>>();
   for (const s of town.streets) streetPipeIdsByStreet.set(s.id, {});
 
-  for (const kind of ctx.choice.activeKinds) {
+  for (const kind of town.camp ? [] : ctx.choice.activeKinds) {
     const nodes: NetNode[] = [];
     const links: NetLink[] = [];
     const reasons: string[] = [];
     const netId = `${town.address}/net/${kind}`;
 
-    let hubNodeId: string;
+    let hubNodeId: string | undefined;
     if (kind === 'water') {
       hubNodeId = buildTownWaterHub(ctx, netId, nodes, links, reasons);
     } else if (kind === 'waste') {
@@ -51,6 +51,7 @@ export function buildTownInfrastructure(
       hubNodeId = buildTownCivicHub(ctx, kind, netId, nodes, links);
     }
 
+    if (hubNodeId === undefined) continue;
     attachStreetsAndPlots(ctx, kind, netId, hubNodeId, nodes, links, reasons, streetPipeIdsByStreet);
 
     nets.push({

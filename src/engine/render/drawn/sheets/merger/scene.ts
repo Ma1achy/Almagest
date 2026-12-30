@@ -1,3 +1,4 @@
+import { WarpKind } from '../marks/vector-slots';
 import { broken } from '../../../../../core/result';
 import type { Params } from '../../lines/params';
 import { Draws } from '../../lines/rng';
@@ -35,7 +36,7 @@ import {
 import { buildScene, type GalaxyScene, type SceneOptions } from '../scene';
 import { NO_PICKS } from '../../lines/parts';
 import { packedLibrary } from '../marks/vectors';
-import { WarpKind, VINST_LAYOUT, VINST_WORDS, type VectorDesc, type VectorView } from '../marks/vectors';
+import { VINST_LAYOUT, VINST_WORDS, type VectorDesc, type VectorView } from '../marks/vectors';
 import { KNOT_POOL } from '../galaxy';
 import { handArrays } from '../hand';
 import type { ShellSceneOptions } from '../shells/scene';

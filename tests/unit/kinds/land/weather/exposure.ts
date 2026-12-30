@@ -8,6 +8,8 @@ export interface ExposeOptions {
   glare?: number;
   key?: number;
   sat?: number;
+  stars?: number;
+  transmission?: Float32Array;
 }
 
 const M_SRGB_XYZ = [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]] as const;
@@ -160,10 +162,42 @@ function spreadGlare(rgb: Float32Array, width: number, height: number, fovDeg: n
   return out;
 }
 
+// source: planet-air/develop.py, naked-eye star counts and Planckian colours attenuated by ray transmission.
+function addStars(rgb: Float32Array, tr: Float32Array, width: number, height: number, fovDeg: number, gain: number): Float32Array {
+  const out = new Float32Array(rgb);
+  const px = (2 * Math.tan(fovDeg * Math.PI / 360) * 180 / Math.PI) / width;
+  const om = (px * Math.PI / 180) ** 2;
+  const count = Math.min(250000, Math.round(width * height * px * px / 41253 * 10 ** (0.51 * 11.5 + 0.5)));
+  let state = 0x9e3779b9;
+  const rand = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let n = 0; n < count; n++) {
+    const m = 11.5 + Math.log10(rand() + 1e-12) / 0.51;
+    const lux = 10 ** (-0.4 * (m + 14.18)) * gain;
+    const g = Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+    const temp = 10 ** (3.80 + 0.13 * g);
+    const col = [(temp / 6500) ** -0.9, 1, (temp / 6500) ** 1.1];
+    const luma = rec709Luma(col);
+    const x = rand() * (width - 1), y = rand() * (height - 1);
+    const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+    const scale = lux / (om * luma);
+    for (const [a, b, q] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]] as const) {
+      const o = 3 * ((j + b) * width + (i + a));
+      for (let c = 0; c < 3; c++) out[o + c]! += scale * q * col[c]! * Math.max(0, tr[o + c]!);
+    }
+  }
+  return out;
+}
+
 // source: planet-air/develop.py, glare, log metering, Bradford white balance, soft gamut and three-layer film curve.
 export function expose(rgb: Float32Array, ev: number, options: ExposeOptions = {}): Uint8Array {
-  const { width, height, fov = 65, wb = 5500, glare = 1, key, sat = 1.18 } = options;
+  const { width, height, fov = 65, wb = 5500, glare = 1, key, sat = 1.18, stars = 0, transmission } = options;
   const metered = rgb;
+  const lit = stars > 0 && transmission && width && height ? addStars(rgb, transmission, width, height, fov, stars) : rgb;
   let exposure = key ?? 0;
   if (!exposure) {
     const light = new Float32Array(metered.length / 3);
@@ -181,7 +215,7 @@ export function expose(rgb: Float32Array, ev: number, options: ExposeOptions = {
     exposure = 0.42 / Math.exp(sum / Math.max(1, light.length - start));
   }
   exposure *= 2 ** ev;
-  const source = width && height && glare > 0 ? spreadGlare(rgb, width, height, fov, glare) : rgb;
+  const source = width && height && glare > 0 ? spreadGlare(lit, width, height, fov, glare) : lit;
   const wbMat = balanceMatrix(wb);
   const out = new Uint8Array(rgb.length);
   const layers = [[0.93, 0.05, 0.02], [0.025, 0.95, 0.025], [0.02, 0.05, 0.93]];

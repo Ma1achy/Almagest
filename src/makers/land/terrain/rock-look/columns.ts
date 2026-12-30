@@ -31,3 +31,32 @@ export function columns(C: Columns, x: number, y: number, z: number, fp: number)
   let d = best; if (d < 0.03) { if (fp < 0.04) d += facets(x, y, z, 0.2, 0.07, C.seed + 20, 0.15); if (fp < 0.015) d += facets(x, y, z, 0.055, 0.05, C.seed + 21, 0.15); let l = 0.09, am = 0.0011; for (let q = 0; q < 3 && l > 3 * fp; q++, l *= 0.45, am *= 0.55) d += am * noise3D(x / l, y / l + 3 * q, z / l, C.seed + 22 + q); } return d * 0.8;
 }
 const blunt = (a: number, b: number, r: number) => { const A = a + r, B = b + r; return Math.min(Math.max(A, B), 0) + Math.hypot(Math.max(A, 0), Math.max(B, 0)) - r; };
+
+export interface ColumnHitSnapshot {
+  readonly distanceM: number;
+  readonly id: number;
+  readonly sideM: number;
+  readonly jointM: number;
+  readonly pieceId: number;
+  readonly faceIndex: number;
+  readonly topM: number;
+  readonly widthM: number;
+  readonly centerXM: number;
+  readonly centerYM: number;
+}
+
+export function sampleColumns(spec: Columns, xM: number, yM: number, zM: number, cellM: number): ColumnHitSnapshot {
+  const distanceM = columns(spec, xM, yM, zM, cellM);
+  return {
+    distanceM,
+    id: PILLAR.id,
+    sideM: PILLAR.side,
+    jointM: PILLAR.joint,
+    pieceId: PILLAR.piece,
+    faceIndex: PILLAR.face,
+    topM: PILLAR.top,
+    widthM: PILLAR.width,
+    centerXM: PILLAR.x,
+    centerYM: PILLAR.y,
+  };
+}

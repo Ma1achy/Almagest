@@ -57,7 +57,7 @@ struct NearGround {
     if (part < 1e-3) { continue; }
     if (i == 8u) { m.share = vec4f(m.share.xyz / part, 0.0); }
     let sent = matter_skin(m).sent;
-    sum += part * sent / max(whole, vec3f(1e-3)) * (1.0 + 0.7 * (m.open / mean.open - 1.0));
+    sum += part * sent / max(whole, vec3f(1e-3));
     all += part;
   }
   near_ground.mean[i] = vec4f(whole, mean.open);

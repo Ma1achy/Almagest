@@ -16,6 +16,7 @@ const columns = {
   sheet:'printable page and number of panels',near:'targets with distanceM',views:'name, label, colours, numbers and availability',
   check:'condition, actual and pass',buffer:'buffer descriptions or first, rows, as and nonFinite',texture:'textures or channels, format, dimensions and nonFinite',
   gen:'generation inputs, trace, differences or map numbers',physics:'frame, body, orbit, sweep or ray measurements',
+  find:'Addresses, distances, dates, matching facts, flight commands and search coverage', shots:'Named picture records or twin address and eye checks',
   hunt:'Ranked addresses with measurements and search progress',pixel:'Eye-ordered fragments, RGB contributions, screen values and residual, or projected candidates on the twin',compare:'changes by path or image differences',
 };
 const number = {type:'number'}, string={type:'string'}, object={type:'object'};

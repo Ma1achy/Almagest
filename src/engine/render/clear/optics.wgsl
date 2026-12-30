@@ -4,7 +4,8 @@
 // #import ../../../core/random/lattice.wgsl
 // #import ../../../core/random/gradient.wgsl
 
-const CLR_PI: f32 = 3.14159265359;
+// #import ./glitter.wgsl
+// #import ./attenuation.wgsl
 const CLR_EPS: f32 = 1e-3;
 const CLR_FAR_M: f32 = 1e12;
 const CLR_FAR_DEPTH: f32 = 1e38;
@@ -148,23 +149,6 @@ fn clr_pixel_hash(px: u32, py: u32, salt: u32) -> f32 {
   return f32(lattice_water(px, py, salt, 0x51a7u)) / 4294967296.0;
 }
 
-fn clr_ortho_u(axis: vec3f) -> vec3f {
-  let guide = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(axis.y) < 0.9);
-  return normalize(cross(axis, guide));
-}
-
-fn clr_eff_len(k: f32, lengthM: f32) -> f32 {
-  let tau = k * lengthM;
-  if (tau < 0.05) {
-    return lengthM * (1.0 - tau * (0.5 - tau * (1.0 / 6.0 - tau * (1.0 / 24.0 - tau / 120.0))));
-  }
-  return (1.0 - exp(-min(80.0, tau))) / k;
-}
-
-fn clr_eff_vec(k: vec3f, lengthM: f32) -> vec3f {
-  return vec3f(clr_eff_len(k.x, lengthM), clr_eff_len(k.y, lengthM), clr_eff_len(k.z, lengthM));
-}
-
 // #import ./film.wgsl
 
 // source: Lekner & Dorf (1988) internal-reflection darkening of wet porous surfaces.
@@ -209,18 +193,7 @@ fn clr_liquid_phase(cosTheta: f32, molPerM: vec3f, partPerM: vec3f) -> vec3f {
   return molPerM * phase.x + partPerM * phase.y;
 }
 
-fn clr_sphere_span(orig: vec3f, dir: vec3f, centre: vec3f, rad: f32) -> vec2f {
-  let oc = orig - centre;
-  let b = dot(oc, dir);
-  let c = dot(oc, oc) - rad * rad;
-  let disc = b * b - c;
-  if (disc <= 0.0) { return vec2f(1.0, 0.0); }
-  let root = sqrt(disc);
-  let t0 = -b - root;
-  let t1 = -b + root;
-  if (t1 <= 0.0) { return vec2f(1.0, 0.0); }
-  return vec2f(t0, t1);
-}
+// #import ./grains.wgsl
 
 fn clr_box_span(orig: vec3f, dir: vec3f, least: vec3f, most: vec3f) -> vec2f {
   var t0 = -1e30;

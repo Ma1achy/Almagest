@@ -4,12 +4,13 @@ import type { Common } from '../../../universe/common';
 import { PHYSICS } from './constants';
 import { assembleStarLifeFace, type StarLifeFace } from './face';
 import { strands as strandsOf } from './flight/arc';
+import { seededStarArcField } from './flight/field-lines';
 import { approvedArc, straightFlightS } from './flight/flown';
 import { crowdAt, crowdDepth, LAND } from './flight/quarry';
 import { seenCoverFromDirection } from './growth/cover';
 import { evenly } from './growth/mat';
 import { spreadToStarAt, type SpreadFault, type StarSpreadAsk } from './growth/spread';
-import { KEPT_ARC_FIELD, type Vec3 } from './growth/surface-noise';
+import type { Vec3 } from './growth/surface-noise';
 import { traceWindSpiralStrand } from './growth/wind-spiral';
 import {
   DEFAULT_HUNTER_LETHAL_N2_BAR,
@@ -97,8 +98,9 @@ export function buildStarLifeDebugOverlay(options: {
     const { arc } = face;
     const yearDays = kepler3(orbitM, host.massKg) / PHYSICS.dayS;
     const straightS = straightFlightS(orbitM);
+    const starField = seededStarArcField(host);
     const place = {
-      field: KEPT_ARC_FIELD,
+      field: starField,
       radiusM: host.radiusM,
       seed: face.origin?.originSeed ?? 1,
       strands: Math.max(8, options.strandCount ?? 12),
@@ -127,7 +129,7 @@ export function buildStarLifeDebugOverlay(options: {
       const az = 2 * Math.PI * s / FIELD_LINES;
       const polar = s % 2 === 0 ? 1 : -1;
       radii(traceWindSpiralStrand({
-        starField: KEPT_ARC_FIELD,
+        starField,
         starRadiusM: host.radiusM,
         starRotationPeriodS: Math.max(host.rotationPeriodS, PHYSICS.dayS),
         windSpeedMps: SLOW_WIND_MPS,

@@ -83,6 +83,7 @@ export class BareSession {
       enterOrbitFromFly(this.camera);
     } else Object.assign(this.camera, bareCamera(this.camera.width, this.camera.height), { place: undefined });
     this.remember({ frame, params });
+    this.travel?.inScene(this.eye!);
     this.markDirty();
   }
 
@@ -104,8 +105,8 @@ export class BareSession {
     this.travel?.followGalaxy(moved);
   }
 
-  async openAddress(address: string): Promise<Result<void, { kind: 'galaxy visit'; message: string }>> {
-    if (address === this.address) return succeeded(undefined);
+  async axesAt(address: string): Promise<Result<GalaxyAxes, { kind: 'galaxy visit'; message: string }>> {
+    if (address === this.address) return succeeded(this.axes.get(address)!);
     const { flat } = this;
     if (!flat) return failed({ kind: 'galaxy visit', message: 'Waiting for the picture' });
     const reply = await flat.inquire({ of: 'galaxy-address', address });
@@ -116,6 +117,20 @@ export class BareSession {
       return failed({ kind: 'galaxy visit', message: fault ? timeLimitWords(fault) : 'The galaxy could not be opened' });
     }
     if (!found.ok) return failed({ kind: 'galaxy visit', message: 'message' in found.error ? found.error.message : 'Choose a galaxy in the catalogue' });
+    return succeeded(found.value);
+  }
+
+  useAxes(axes: GalaxyAxes) {
+    Object.assign(this.camera, cameraIn(this.camera, this.flightFrames(), axes.frame));
+    this.remember(axes);
+    this.travel?.inScene(this.eye!);
+    this.markDirty();
+  }
+
+  async openAddress(address: string) {
+    if (address === this.address) return succeeded(undefined);
+    const found = await this.axesAt(address);
+    if (!found.ok) return found;
     this.leave();
     this.orbitIn(found.value, false);
     return succeeded(undefined);

@@ -37,6 +37,7 @@ const ACTIVE_CODE_FILES = [
   'src/makers/cosmos/galaxy/subsystems/near/starfield.ts',
   'src/makers/cosmos/galaxy/subsystems/near/stars.ts',
   'src/makers/cosmos/galaxy/scene/carried.ts',
+  'src/makers/cosmos/galaxy/scene/deformation.ts',
   'src/makers/cosmos/galaxy/scene/stellar/cell.ts',
   'src/makers/cosmos/galaxy/scene/stellar/places.ts',
   'src/engine/render/points/stellar/cones.ts',
@@ -66,8 +67,12 @@ const BLOB_PATTERNS: readonly { readonly re: RegExp; readonly message: string }[
     message: 'Found volume SplatArchetype in active code. Emit only POINT_STAR records for individual stars.',
   },
   {
-    re: /\bcollideDust\b/,
-    message: 'Found retired dust-blob collision pass. Carry gas and dust through the field grid instead.',
+    re: /\b(collideDust|emitFractalDustSubsystem)\b/,
+    message: 'Found a retired dust-packet maker. Use the shared gas and dust column field.',
+  },
+  {
+    re: /\b(deformSplatRange|writeMappedSplat)\b/,
+    message: 'Found retired tidal packet deformation. Place the live point, region or cluster records.',
   },
 ];
 
@@ -113,6 +118,8 @@ it('keeps retired blob records, writers, dust collisions and shader rows out of 
 it('catches planted blob regressions in code, shaders and drawn anchors', () => {
   expect(checkText('planted.ts', 'writer.volumeCell({ archetype: VolumeKind.STELLAR });', BLOB_PATTERNS).length).toBe(2);
   expect(checkText('planted.ts', 'const a = SplatArchetype.FRACTAL_DUST; collideDust(parts);', BLOB_PATTERNS).length).toBe(2);
+  expect(checkText('planted.ts', 'emitFractalDustSubsystem(writer, ctx);', BLOB_PATTERNS).length).toBe(1);
+  expect(checkText('planted.ts', 'deformSplatRange(buf, words, start, end, map);', BLOB_PATTERNS).length).toBe(1);
   expect(checkText('planted.wgsl', 'const VOLUME_STELLAR = 6u; struct SplatResidual {}', SHADER_BLOB_PATTERNS).length).toBe(1);
   expect(checkText('planted-anchors.ts', 'const g = generateProceduralSplats(params); return g.splats;', DRAWN_BLOB_PATTERNS).length).toBe(1);
 });

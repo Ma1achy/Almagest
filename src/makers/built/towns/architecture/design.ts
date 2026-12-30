@@ -1,4 +1,6 @@
 // source: cloud/architecture 3d05d7467 architecture/design.ts
+import type { ShedBase } from './shed';
+import type { MeasuredRange } from './ranges';
 import { type Face, type Hands, Rand, TAU, type Vector3, add, flat, mix, scale, sub, unit, wall } from './buildings/solid.ts';
 import { type Wing, frameOf, heightOf, sideFace } from './buildings/house/index.ts';
 import { type Roof, layCover, place, rise, roof } from './buildings/house/roof.ts';
@@ -13,7 +15,7 @@ import { planked } from './buildings/hull.ts';
 import { type Ornament, type Way, copy, forWealth, kindOf } from './way.ts';
 export type Use = 'home' | 'shop' | 'workshop' | 'market' | 'worship' | 'school' | 'station' | 'bridge' | 'palace' | 'fort' | 'tower' | 'factory' | 'power' | 'hall' | 'grave';
 export const USES: Use[] = ['home', 'shop', 'workshop', 'market', 'worship', 'school', 'station', 'bridge', 'palace', 'fort', 'tower', 'factory', 'power', 'hall', 'grave'];
-export interface Need { use: Use; seed: number; wealth: number; w?: number; d?: number; party?: [boolean, boolean]; years?: number; storeys?: number }
+export interface Need { survey?: { shed?: ShedBase; ranges: readonly MeasuredRange[]; section: Way['plan']['kind']; widthM: number; depthM: number; stepRiseM: number }; use: Use; seed: number; wealth: number; w?: number; d?: number; party?: [boolean, boolean]; years?: number; storeys?: number }
 type C3 = Vector3;
 painted('pine', 'whitelead', [0.56, 0.54, 0.47], { worn: 0.3 });
 const EARTHY = new Set(['mud', 'limewash', 'plaster', 'felt']);

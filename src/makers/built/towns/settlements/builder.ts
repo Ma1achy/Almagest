@@ -1,4 +1,5 @@
 // source: cloud/settlements d2f53bc62 settlements/builder.ts
+import { lotRoll as rnd } from '../../settlements/town/variation';
 import { type Scene, type Vector3, UNIT } from '../ground/kit.ts';
 import { type Kind, church, houseOf, raise } from '../architecture/buildings/kinds.ts';
 import { SETTLEMENT } from '../architecture/buildings/practice';
@@ -8,7 +9,6 @@ import type { Region } from './land/index.ts';
 import { sat, smooth } from './land/index.ts';
 import type { Lot } from './towns.ts';
 import { block } from './plan.ts';
-import { rnd } from './pen.ts';
 import { type Point2, area } from './land/geo.ts';
 export const craft = (year: number): number =>
   0.36 + 0.10 * smooth(1300, 1550, year) + 0.18 * smooth(1550, 1760, year)

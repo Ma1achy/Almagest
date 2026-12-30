@@ -24,6 +24,8 @@ it('keeps zero, missing data, labels and powers of ten distinct', () => {
   expect(p.key.map(k => k.value)).toEqual([0, ...Array.from({ length: 9 }, (_, i) => 10 ** (i / 4))]);
   expect([...p.rgba.slice(12, 16)]).toEqual(p.key[5]!.rgba);
   expect(colourSamples(f, [-1])).toMatchObject({ ok: false, error: { message: expect.stringContaining('positive') } });
+  const petrova = valueOf(colourSamples(fieldOf('star-life.petrova'), [0, 1e20, 1e21]));
+  expect(petrova.key.map(entry => entry.value).filter(value => value === 0 || value === 1e20 || value === 1e21)).toEqual([0, 1e20, 1e21]);
   const labels = valueOf(colourSamples(fieldOf('universe.shape'), ['wall', null, 'node']));
   expect(labels.labels[labels.values[0]!]).toBe('wall');
   expect(labels.labels[labels.values[2]!]).toBe('node');
@@ -51,7 +53,9 @@ it('returns the same shared nodes across detail, borders and independent worker 
 });
 
 function fixture() {
-  const host = woodland();
+  const woodedWorld = woodland();
+  const region = [...woodedWorld.regions()].find(([, region]) => (region.elements?.Fe ?? 0) > 0)?.[0];
+  const host = woodedWorld.source.host({ ...woodedWorld.address, region });
   expect(host.body()?.make).toBe('sea');
   expect(host.regions().has(host.address.region!)).toBe(true);
   expect(host.regions().get(host.address.region!)!.elements!.Fe).toBeGreaterThan(0);
@@ -75,7 +79,9 @@ function fixture() {
       centre: { webMpc: point.webMpc, groundLevel: level }, pointer: point, eye: { ...point, discKpc: [0, 0, 0] },
       ...surface && { face, u, v, halfFace: 2 * step },
     };
-    const first = valueOf(fieldPage(host, field.id, view)), list = [first];
+    const result = fieldPage(host, field.id, view);
+    if (!result.ok) expect.fail(`${field.id}: ${result.error.message}`);
+    const first = result.value, list = [first];
     if (first.pointer?.state === 'not in yet') expect(first.pointer.value).toBeNull();
     if (field.shape === 'disc' && field.sample) list.push(valueOf(fieldPage(host, field.id, { ...view, edge: true })));
     for (const p of list) {

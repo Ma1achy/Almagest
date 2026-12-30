@@ -66,3 +66,7 @@ export function stampLabel(rgb: Uint8Array, width: number, height: number, text:
     }
   }
 }
+
+export function checkLabel(name: string) {
+  return 'CHECK - ' + name;
+}

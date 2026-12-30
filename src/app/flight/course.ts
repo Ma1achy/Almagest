@@ -1,5 +1,5 @@
 import { enterFlyFromOrbit } from '../../engine/render/camera/flight/state';
-import { positionAt, convert } from '../../core/physics/frames/coordinates';
+import { positionAt, convert, type Frame } from '../../core/physics/frames/coordinates';
 import type { GalaxyAxes } from '../../engine/render/frame/choice';
 import { galaxyDistance } from '../../session/flight/galaxy-eye';
 import type { BareSession } from '../../session/index';
@@ -12,9 +12,9 @@ export class BareCourse {
   private u = 0;
   private readonly way: Flight;
 
-  constructor(private readonly travel: BareTravel, to: Pose, centre: Vector3, radius: number, readonly end?: () => void) {
+  constructor(private readonly travel: BareTravel, to: Pose, centre: Vector3, radius: number, readonly end?: () => void, private readonly frame?: Frame) {
     if (travel.camera.mode !== 'fly') enterFlyFromOrbit(travel.camera);
-    const from = travel.place();
+    const from = travel.place(frame);
     this.way = flight({ at: from.at, rows: rowsOf(from.rows) }, to, { centre, radius });
   }
 
@@ -31,7 +31,8 @@ export class BareCourse {
   advance(dt: number) {
     this.u = Math.min(1, this.u + dt / this.way.seconds);
     const { at, rows } = this.way.at(this.u);
-    this.travel.put({ at, rows: rows.flat() });
+    const frame = this.frame && (this.travel.flightFrames().known.find(known => known.id === this.frame!.id) ?? this.frame);
+    this.travel.put({ at, rows: rows.flat() }, frame);
     return this.u === 1;
   }
 }

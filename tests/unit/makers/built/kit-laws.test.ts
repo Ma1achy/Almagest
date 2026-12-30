@@ -104,7 +104,6 @@ it('keeps the legacy list closed across built makers, their adapters and drawing
     'src/makers/built/towns/architecture/build.ts P.kind house — ' + choice,
     'src/makers/built/towns/architecture/build.ts P.kind house — ' + choice,
     'src/makers/built/towns/architecture/buildings/kinds.ts W.name tower — ' + choice,
-    'src/makers/built/towns/settlements/plan.ts l.plan — ' + choice,
   ];
   expect(paths.flatMap(path => faults(path, readFileSync(path, 'utf8'))).sort()).toEqual(legacy.sort());
 });

@@ -9,7 +9,7 @@ import { elapsedGyr, lawsAt, litNowAt, type DarkTime } from '../../universe/time
 import { succeeded, type Result } from '../../core/result';
 import { galaxySeed, isPlace, placeOf, type StarPlace } from '../../universe/address/index';
 import { seedOf as universeSeed } from '../../core/random/universe';
-import { compareStars, isCrowd } from '../../names/place/where';
+import { compareStars, galaxyKey, isCrowd } from '../../names/place/where';
 import { BORN } from '../../universe/systems/stars/remnant';
 import { galaxyOf } from '../galaxy/scene';
 import { MOST, MOST_EVER, outward, placed } from './scene';
@@ -101,6 +101,7 @@ export class StarSystemHost {
   saved: SavedSystem | null = null;
   system: StarSystem | null = null; frame: Frame | null = null; scene: BodyScene | null = null;
   most = MOST;
+  private parent?: Frame;
   private made: StarSystem | null = null;
   private readonly readings = new SystemReading();
   private readonly ovals = new DatedOvals(asked => this.session.readMagnetism(asked), answer => {
@@ -125,7 +126,8 @@ export class StarSystemHost {
     return elements ? { ...saved, elements } : saved;
   }
   open(saved: SavedSystem): void {
-    this.openAddress = null;
+    this.openAddress = this.addressOf(saved);
+    this.parent = this.session.flightFrames().scene;
     this.readings.clear();
     this.ovals.clear();
     this.date = undefined;
@@ -159,8 +161,8 @@ export class StarSystemHost {
     this.all.balls = [];
     const at = this.openAddress!, next = this.plain ? this.made! : applySystem(this.session.changes, at.galaxy, at.star, this.made!).system;
     this.system = withLife(next, this.how);
-    const address = systemAddress(this.session.activeScenario.id, this.saved!.star ? at.star.in : undefined);
-    this.frame = this.scenes.frame(this.system, this.session.flightFrames().scene, this.saved!.at, address, this.date && datedReachM(this.date, this.system));
+    const address = systemAddress(galaxyKey(at.galaxy), this.saved!.star ? at.star.in : undefined);
+    this.frame = this.scenes.frame(this.system, this.frame?.parent ?? this.parent!, this.saved!.at, address, this.date && datedReachM(this.date, this.system));
     this.built = this.session.changes.key + this.session.changes.version;
     this.key = ''; this.update();
   }
@@ -179,7 +181,7 @@ export class StarSystemHost {
   update(): void {
     if (!this.saved) return;
     this.openAddress ??= this.addressOf(this.saved);
-    const address = systemAddress(this.session.activeScenario.id, this.saved.star ? this.openAddress.star.in : undefined);
+    const address = systemAddress(galaxyKey(this.openAddress.galaxy), this.saved.star ? this.openAddress.star.in : undefined);
     const common = this.common();
     const time = this.session.clock.now, observed = BigInt(this.saved.observedAt ?? '0');
     if (!common.ok || !address && this.saved.age + elapsedGyr(time - observed) <= 0) {
@@ -195,7 +197,7 @@ export class StarSystemHost {
     const how = common.value, other = !sameLaws(how, this.how);
     if (address) {
       if (!this.frame) {
-        this.frame = systemAnchor(this.session.flightFrames().scene, this.saved.at, address);
+        this.frame = systemAnchor(this.session.flightFrames().known.find(frame => frame.id === this.parent?.id) ?? this.parent!, this.saved.at, address);
         this.session.setBodies(null);
       }
       const answer = this.readings.at(time, () => this.session.readDate({ address, moment: time }), answer => {

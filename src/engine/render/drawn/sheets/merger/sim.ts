@@ -1,3 +1,4 @@
+import { relativeOrbitStart } from './orbit-start';
 /**
  * Mergers: two galaxies on a parabolic orbit with test stars (restricted N-body), ADR 0009.
  * Reference: `simulateMerger`, `mergerGalaxyParams`, `snapAt`, `frameOf`, `unionFrame`
@@ -247,14 +248,7 @@ function coreTrackOf(
   const rp = p.mPeri;
   const A: [number, number] = [0.22, 0.22 * Math.sqrt(q)];
   const f0 = MERGER_F0;
-  const rr0 = (2 * rp) / (1 + Math.cos(f0));
-  const h = Math.sqrt(Mt * 2 * rp);
-  const ox = rr0 * Math.cos(f0);
-  const oy = rr0 * Math.sin(f0);
-  const vr = (Mt / h) * Math.sin(f0);
-  const vt = (Mt / h) * (1 + Math.cos(f0));
-  const ovx = vr * Math.cos(f0) - vt * Math.sin(f0);
-  const ovy = vr * Math.sin(f0) + vt * Math.cos(f0);
+  const { ox, oy, ovx, ovy } = relativeOrbitStart(Mt, rp, f0);
   const Dh = Math.tan(f0 / 2);
   const t0 = Math.sqrt((2 * rp * rp * rp) / Mt) * (Dh + (Dh * Dh * Dh) / 3);
   const auto = (p.orbitAuto ?? 0) > 0;
@@ -633,14 +627,7 @@ export function initialCore(p: MergerParams, g: number): CoreState {
   const Mt = 1 + q;
   const rp = p.mPeri;
   const f0 = MERGER_F0;
-  const rr0 = (2 * rp) / (1 + Math.cos(f0));
-  const h = Math.sqrt(Mt * 2 * rp);
-  const ox = rr0 * Math.cos(f0);
-  const oy = rr0 * Math.sin(f0);
-  const vr = (Mt / h) * Math.sin(f0);
-  const vt = (Mt / h) * (1 + Math.cos(f0));
-  const ovx = vr * Math.cos(f0) - vt * Math.sin(f0);
-  const ovy = vr * Math.sin(f0) + vt * Math.cos(f0);
+  const { ox, oy, ovx, ovy } = relativeOrbitStart(Mt, rp, f0);
   const ek = p.mEcc || 1;
   const c =
     g === 0

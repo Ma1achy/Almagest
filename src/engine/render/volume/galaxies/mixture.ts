@@ -7,6 +7,7 @@ import { discMetals, thickMetals } from '../../../../makers/cosmos/galaxy/physic
 import { barShare } from '../../../../makers/cosmos/galaxy/physics/stellar/bar';
 import { DIG_FRACTION } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import type { GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { dustColumns, type DustColumn } from './escape';
 import { GALAXY_LIGHT_GROUPS } from './layout';
 
 export interface StarShare {
@@ -30,6 +31,7 @@ export interface GalaxyMixture {
   readonly dig: number;
   readonly scattered: number;
   readonly groups: readonly LightGroup[];
+  readonly columns: readonly DustColumn[];
 }
 
 const LEAST_Z = -1.2, MOST_Z = 0.25;
@@ -87,5 +89,6 @@ export function galaxyMixture(ctx: GalaxyStructureContext): GalaxyMixture {
     dig: all * budget.hii * DIG_FRACTION,
     scattered: scatteredLight(p),
     groups: lightGroups(p.bulgeSize, p.barLen, ctx.barAngleRad),
+    columns: p.gasFraction !== 0 && (p.dust ?? 1) > 0 ? dustColumns(ctx) : [],
   };
 }

@@ -13,6 +13,9 @@ import type { Channels } from './bands';
 import { DEFAULT_METER, NEUTRAL_FILM, type Exposure, type NeutralFilmRecord } from './camera';
 import { Collector } from './collect';
 import { galaxyPart } from '../volume/galaxies/part';
+import { VolumeMeasures, type PartMeasure } from './volume-measures.gpu';
+import { SheetMaps } from '../volume/nebulae/sheet.gpu';
+import { seenNebulae } from './galaxy';
 import { SURFACE_HIT_FLOATS, type VolumeShaderPart } from './contract';
 import { rayReading, type LightMode } from './mode';
 import {
@@ -28,7 +31,7 @@ import {
   type PackedMatter,
 } from './pack';
 import { reprojectTransform, snapshotCamera, type CameraSnap } from './reproject';
-import { binCode, composeCode, exposeCode, exposeUniformWords, reprojectCode, resolveCode, screenCode } from './shader-code';
+import { binCode, composeCode, exposeCode, exposeUniformWords, partsHeld, partsKey, reprojectCode, resolveCode, screenCode } from './shader-code';
 import {
   computeBinLayout,
   exactTilesPerSlice,
@@ -51,9 +54,9 @@ export { MAX_TILES_PER_SLICE };
 
 const OWN_PARTS: readonly VolumeShaderPart[] = [galaxyPart];
 
-const MEASURES = OWN_PARTS.flatMap(part => part.measure ? [{ hookId: part.hookId, ...part.measure }] : []);
-export const LIGHT_COMPUTE_PIPELINES = 17 + MEASURES.reduce((n, { entries }) => n + entries.length, 0);
-const MEASURED_BLOCKS = 2;
+const MEASURES: readonly PartMeasure[] = OWN_PARTS.flatMap(part => part.measure ? [{ hookId: part.hookId, ...part.measure }] : []);
+const entriesOf = ({ piece, sum, blend }: PartMeasure) => [piece, sum, blend];
+export const LIGHT_COMPUTE_PIPELINES = 17 + MEASURES.flatMap(entriesOf).length;
 
 export type ScreenFault = { readonly kind: 'screen'; readonly message: string };
 const fault = (cause: unknown): ScreenFault => ({ kind: 'screen', message: 'Could not present light. ' + String(cause) });
@@ -63,6 +66,7 @@ export interface GpuSurfaceHitTarget {
   readonly height: number;
   readonly strideFloats: typeof SURFACE_HIT_FLOATS;
   readonly buffer: GPUBuffer;
+  readonly hasPriorHits?: boolean;
   markWritten(): void;
 }
 
@@ -183,7 +187,7 @@ export async function openScreen(
     expose: device.createShaderModule({ label: 'Expose light radiance', code: exposeCode() }),
     present: device.createShaderModule({ label: 'Read radiance', code: screenCode() }),
     measures: MEASURES.map(({ modules }) => device.createShaderModule({ label: 'Measure volumes', code: modules.join('\n') })),
-    measureLayout: layoutOf(device, 'Measure volumes', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'write']),
+    measureLayout: layoutOf(device, 'Measure volumes', GPUShaderStage.COMPUTE, ['uniform', 'write']),
     binLayout: layoutOf(device, 'Bin light tiles', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'read', 'write', 'write', 'write', 'write']),
     reprojectLayout: layoutOf(device, 'Reproject light radiance', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'write']),
     composeLayout: layoutOf(device, 'Compose light tiles', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'read', 'read', 'read', 'read', 'write', 'read']),
@@ -217,7 +221,7 @@ export async function openScreen(
       fragment: { module: m.present, entryPoint: 'readPixel', targets: [{ format }] },
       depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' },
     }),
-    ...MEASURES.flatMap(({ entries }, i) => entries.map(entryPoint =>
+    ...MEASURES.flatMap((measure, i) => entriesOf(measure).map(entryPoint =>
       computePipeline(device, 'Measure volumes ' + entryPoint, { label: 'Measure volumes', layout: m.measureLayout.pipeline, compute: { module: m.measures[i]!, entryPoint } }))),
   ] as const);
   if (!pipes.ok) return failed(fault(pipes.error.message));
@@ -309,6 +313,9 @@ function chooseLiveStride(tileCount: number, override?: 1 | 2 | 4): 1 | 2 | 4 {
 export class LightScreen {
   private readonly collector = new Collector();
   private readonly arenas = createPackArenas();
+  private readonly sheets: SheetMaps;
+  private readonly measures: VolumeMeasures;
+  private wakeNow = () => {};
 
   private binUniform?: GPUBuffer;
   private reprojectUniform?: GPUBuffer;
@@ -341,7 +348,6 @@ export class LightScreen {
   private presentedBuf?: GPUBuffer;
   private presentGroup?: GPUBindGroup;
   private volumeBuf?: GPUBuffer;
-  private measureUniform?: GPUBuffer;
   private volumeKey = '';
   private recompilingVolume = false;
 
@@ -405,7 +411,11 @@ export class LightScreen {
   constructor(
     private readonly device: GPUDevice,
     private readonly pipes: ScreenPipelines,
-  ) {}
+  ) {
+    this.sheets = new SheetMaps(device, () => this.wakeNow());
+    this.collector.sheets = this.sheets;
+    this.measures = new VolumeMeasures(device, { layout: pipes.layouts.measure, of: pipes.measures }, MEASURES, () => this.wakeNow());
+  }
 
   get exact(): boolean { return this.exactMode; }
   set exact(on: boolean) {
@@ -431,7 +441,7 @@ export class LightScreen {
       this.binUniform, this.reprojectUniform, this.composeUniform, this.resolveUniform, this.exposeUniform,
       this.viewsBuf, this.primIndexBuf, this.primBuf, this.projBuf, this.tileMetaBuf, this.tileDataBuf, this.ptAccumBuf,
       this.cloudLayersBuf, this.cloudDensityBuf, this.surfaceHitsBuf,
-      this.sparseBuf, this.historyA, this.historyB, this.meterBuf, this.readbackBuf, this.screenBuf, this.volumeBuf, this.measureUniform,
+      this.sparseBuf, this.historyA, this.historyB, this.meterBuf, this.readbackBuf, this.screenBuf, this.volumeBuf,
     ]) {
       total += buf?.size ?? 0;
     }
@@ -452,7 +462,7 @@ export class LightScreen {
   }
 
   syncVolumeParts(parts: readonly GpuVolumeShaderPart[], wake: () => void): void {
-    const key = parts.map(p => `${p.id}:${p.hookId}`).join(',');
+    const key = partsKey(parts);
     if (key === this.volumeKey || this.recompilingVolume) return;
     this.recompilingVolume = true;
     const layout = this.device.createPipelineLayout({ label: 'Compose light tiles', bindGroupLayouts: [this.pipes.layouts.compose] });
@@ -483,12 +493,16 @@ export class LightScreen {
         this.reprojectGroups = [undefined, undefined];
         this.resolveGroups = [undefined, undefined];
       }
+      if (this.uploadedMatter?.hasSurfaceHits) {
+        this.device.queue.writeBuffer(sh.buffer, 0, this.uploadedMatter.surfaceHits);
+      }
       this.gpuSurfaceHitsWritten = false;
       return {
         width,
         height,
         strideFloats: SURFACE_HIT_FLOATS,
         buffer: sh.buffer,
+        hasPriorHits: this.uploadedMatter?.hasSurfaceHits === true,
         markWritten: () => { this.gpuSurfaceHitsWritten = true; },
       } as GpuSurfaceHitTarget;
     }, fault);
@@ -609,10 +623,11 @@ export class LightScreen {
         this.device.queue.writeBuffer(this.cloudLayersBuf, 0, matter.cloudLayers);
         this.device.queue.writeBuffer(this.cloudDensityBuf, 0, matter.cloudDensity);
         matterBytes = matter.primIndex.byteLength + matter.primitives.byteLength + matter.cloudLayers.byteLength + matter.cloudDensity.byteLength;
-        if (matter.hasSurfaceHits) {
-          this.device.queue.writeBuffer(this.surfaceHitsBuf, 0, matter.surfaceHits);
-          matterBytes += matter.surfaceHits.byteLength;
-        }
+      }
+      if (!hasGpuSurfaceHits && matter.hasSurfaceHits && (uploadMatter || this.gpuSurfaceHitsWritten)) {
+        this.device.queue.writeBuffer(this.surfaceHitsBuf, 0, matter.surfaceHits);
+        matterBytes += matter.surfaceHits.byteLength;
+        this.gpuSurfaceHitsWritten = false;
       }
 
       if (binDirty || !this.binGroup) {
@@ -674,11 +689,6 @@ export class LightScreen {
       return failed(fault('Reduce the image size to fit the device storage limit.'));
     }
 
-    const volumeParts = hosts.volumeShaderParts();
-    if (volumeParts.length > 0 || this.volumeKey.length > 0) {
-      this.syncVolumeParts(volumeParts, wake);
-    }
-
     const gain = light.gain;
     const exact = this.exactMode;
     this.collector.light.observe(light.observation);
@@ -686,8 +696,10 @@ export class LightScreen {
     this.collector.light.gain = light.gain;
     this.collector.dark = mode === 'dark-matter';
 
+    this.wakeNow = wake;
+    this.sheets.choose(seenNebulae(frame.scene.spaces, view, focalPx));
     const matterSig = this.collector.matterSignature(frame, hosts);
-    const sceneKey = [matterSig, cameraViewKey(frame.camera), Math.max(1, rayReading(mode)), exact ? 'exact' : 'live'].join('/');
+    const sceneKey = [matterSig, hosts.surfaceRevision, cameraViewKey(frame.camera), Math.max(1, rayReading(mode)), exact ? 'exact' : 'live', this.measures.finished].join('/');
     const key = [sceneKey, mode, gain].join('/');
 
     if (this.shownReady && (this.shownWidth !== width || this.shownHeight !== height)) {
@@ -722,7 +734,10 @@ export class LightScreen {
 
     this.arenas.volumes.refresh(frame.scene.volumes);
 
-    const matter = this.uploadedMatter;
+    this.syncVolumeParts(partsHeld(hosts.volumeShaderParts(), this.uploadedMatter.customBlocks, this.volumeKey), wake);
+
+    const matter = this.uploadedMatter, measuring = this.measures.waiting(matter, this.arenas.volumes);
+    if (measuring) wake();
     const bands = this.uploadedBands;
     const channels = this.uploadedChannels;
     const layoutRes = computeBinLayout(width, height, tilePx, matter.primitiveCount, matter.generalCount, limit);
@@ -752,7 +767,7 @@ export class LightScreen {
         this.pendingExact = undefined;
       }
       if (!this.pendingExact) {
-        if (key === this.shownKey && !uploadMatter) {
+        if (key === this.shownKey && !uploadMatter && !measuring) {
           this.recordPageStats(startMs, gatherMs, packMs, 0, 0, matter.primitiveCount, binLayout.maxPtSlots, 1, true, true);
           return succeeded(frame.force);
         }
@@ -916,8 +931,8 @@ export class LightScreen {
     const sweeps = phaseNow + (nextCursor === sweepStart ? 1 : 0);
     const endsRound = sweeps >= activeStride * activeStride;
     const nextPhase = endsRound ? 0 : sweeps;
-    const settledAfter = endsRound && roundNow + 1 >= (matter.customCount > 0 ? LIGHT_ROUNDS : 1);
-    if (endsRound) this.liveRound = roundNow + 1;
+    const settledAfter = endsRound && !measuring && roundNow + 1 >= (matter.customCount > 0 ? LIGHT_ROUNDS : 1);
+    if (endsRound) this.liveRound = measuring && roundNow + 1 >= LIGHT_ROUNDS ? 1 : roundNow + 1;
 
     this.liveTileCursor = nextCursor;
     this.livePhase = nextPhase;
@@ -1023,29 +1038,6 @@ export class LightScreen {
     return { width, height, buffer: this.screenBuf!, meter: this.meterBuf! };
   }
 
-  private encodeMeasures(encoder: GPUCommandEncoder, matter: PackedMatter): void {
-    const { volumes } = this.arenas, todo = matter.customBlocks.filter(({ keys }) => volumes.measured(keys.slice(0, MEASURED_BLOCKS)));
-    if (!todo.length) return;
-    const strideWords = UNIFORM_ALIGN_BYTES / 4, scratch = this.scratchFor(todo.length);
-    todo.forEach(({ keys }, i) => { for (let k = 0; k < 4; k++) scratch[i * strideWords + k] = keys[k] ? volumes.first(keys[k]!) : 0; });
-    this.measureUniform = this.ensureBuffer(this.measureUniform, todo.length * UNIFORM_ALIGN_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, 'Volume measures').buffer;
-    this.device.queue.writeBuffer(this.measureUniform, 0, scratch);
-    const group = groupOf(this.device, this.pipes.layouts.measure, [this.measureUniform, this.volumeBuf!], UNIFORM_ALIGN_BYTES);
-    const pass = encoder.beginComputePass({ label: 'Measure volumes' });
-    todo.forEach(({ hookId }, i) => {
-      let at = 0;
-      for (const { hookId: own, entries } of MEASURES) {
-        if (own === hookId) for (let k = 0; k < entries.length; k++) {
-          pass.setPipeline(this.pipes.measures[at + k]!);
-          pass.setBindGroup(0, group, [i * UNIFORM_ALIGN_BYTES]);
-          pass.dispatchWorkgroups(1, 1, 1);
-        }
-        at += entries.length;
-      }
-    });
-    pass.end();
-  }
-
   private encodeBin(encoder: GPUCommandEncoder, geom: FrameGeometry): number {
     const { binLayout, binPlan, focalPx } = geom;
     const strideWords = UNIFORM_ALIGN_BYTES / 4;
@@ -1111,6 +1103,7 @@ export class LightScreen {
       const strideWords = UNIFORM_ALIGN_BYTES / 4;
       const gx = Math.ceil(geom.width / WORKGROUP_2D);
 
+      if (this.volumeBuf) this.measures.encode(encoder, matter, this.arenas.volumes, this.volumeBuf);
       if (runBin) {
         binDispatches = this.encodeBin(encoder, geom);
       }
@@ -1153,7 +1146,6 @@ export class LightScreen {
       }
 
       if (!reexposeOnly && tileBatch > 0) {
-        this.encodeMeasures(encoder, matter);
         const liveMode = !exact && stride > 1;
         const chunks = planComposeDispatches(firstTile, tileBatch, geom.tilePx, stride, matter.generalCount, matter.lampCount, matter.customCount);
         const scratch = this.scratchFor(chunks.length);
@@ -1283,6 +1275,7 @@ export class LightScreen {
   }
 
   submitted(): void {
+    this.measures.submitted();
     if (!this.copiedStats || this.mapping || !this.readbackBuf || this.destroyed) return;
     this.copiedStats = false;
     this.mapping = true;
@@ -1333,7 +1326,8 @@ export class LightScreen {
     this.readbackBuf?.destroy();
     this.screenBuf?.destroy();
     this.volumeBuf?.destroy();
-    this.measureUniform?.destroy();
+    this.measures.destroy();
+    this.sheets.destroy();
     this.pendingExact = this.scheduled = this.completedExact = undefined;
     this.shownReady = false;
   }

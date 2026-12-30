@@ -1,20 +1,9 @@
 // #import ../../../../../engine/render/shaders/phase.wgsl
 // source: sea-maker/core foam.rs (Foam::read, Lace::cover); m
-struct Froth { life: f32, fresh: f32, plume: f32, drawn: f32 }
 struct FoamState { sg: f32, rows: f32, wind: f32, on: f32, way: vec2f, time: f32, cells: f32, page0: vec4f, page1: vec4f, page2: vec4f, page3: vec4f }
 const FOAM_RATE = 0.080;
 const FOAM_SHARES = 32.0;
 fn foam_ring(rq: u32) -> vec4f { if (rq == 0u) { return foam.page0; } if (rq == 1u) { return foam.page1; } if (rq == 2u) { return foam.page2; } return foam.page3; }
-fn foam_hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
-  return lattice_water(u32(x), u32(y), u32(z), s);
-}
-fn foam_fade(t: vec3f) -> vec3f { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
-fn foam_way(wi: i32, wj: i32, ws: u32, wp: vec2f) -> f32 { let wa = f32(foam_hash(wi, wj, 0, ws) >> 28u) * 0.39269908; return cos(wa) * wp.x + sin(wa) * wp.y; }
-fn foam_noise(nx: f32, ny: f32, ns: u32) -> f32 {
-  let ci = i32(floor(nx)); let cj = i32(floor(ny)); let cf = vec2f(nx - floor(nx), ny - floor(ny)); let cw = foam_fade(vec3f(cf, 0.0));
-  let c00 = foam_way(ci, cj, ns, cf); let c10 = foam_way(ci + 1, cj, ns, cf - vec2f(1.0, 0.0)); let c01 = foam_way(ci, cj + 1, ns, cf - vec2f(0.0, 1.0)); let c11 = foam_way(ci + 1, cj + 1, ns, cf - vec2f(1.0, 1.0));
-  return 1.45 * mix(mix(c00, c10, cw.x), mix(c01, c11, cw.x), cw.y);
-}
 fn foam_noise3(nx: f32, ny: f32, nz: f32, ns: u32) -> f32 {
   let base = floor(vec3f(nx, ny, nz)); let part = vec3f(nx, ny, nz) - base; let w3 = foam_fade(part); var r = 0.0;
   for (var q = 0; q < 8; q++) {
@@ -73,32 +62,11 @@ fn froth_at(x: vec2f, u: f32, fp: f32) -> Froth {
   }
   o.drawn = smoothstep(12.0, 24.0, u) * (1.0 - 0.8 * o.fresh); return o;
 }
-fn lace_map(mx: vec2f, tx: f32) -> vec3f {
-  let lod = min(log2(max(tx * 1024.0, 1.0)), 7.999); let low = u32(lod); var r = vec3f(0.0);
-  for (var z = 0u; z < 2u; z++) {
-    let k = select(1.0 - fract(lod), fract(lod), z == 1u); if (k <= 0.0) { continue; } let n = 1024 >> (low + z); let at = mx * f32(n) - 0.5; let c = vec2i(floor(at)); let t = at - floor(at); let m = vec2i(n - 1);
-    r += k * mix(mix(lace_cell(low + z, c & m), lace_cell(low + z, (c + vec2i(1, 0)) & m), t.x), mix(lace_cell(low + z, (c + vec2i(0, 1)) & m), lace_cell(low + z, (c + vec2i(1, 1)) & m), t.x), t.y);
-  }
-  return r;
-}
-fn lace_cover(x: vec2f, life0: f32, fp: f32) -> vec2f {
-  if (life0 <= 2e-4) { return vec2f(0.0); }
-  let y = x + 1.9 * vec2f(foam_noise(x.x / 13.0, x.y / 13.0, 93u), foam_noise(x.x / 13.0, x.y / 13.0, 94u)); let a = lace_map(y / 7.3, fp / 7.3); let near = clamp((0.22 - fp) * 6.0, 0.0, 1.0);
-  let close = near > 0.0; let l = select(31.0, 0.83, close); let k = select(0.75 * clamp((fp - 0.22) * 4.0, 0.0, 1.0), 0.20 * near, close); let c = select(0.6, 0.8, close); let s = select(0.8, 0.6, close); var b = vec3f(0.5, 0.33, 0.0); if (k > 0.0) { b = lace_map(vec2f(c * y.x - s * y.y, s * y.x + c * y.y) / l, fp / l); }
-  let wide = sqrt(12.0 * (max(a.y - a.x * a.x, 0.0) + k * k * max(b.y - b.x * b.x, 0.0) + 2e-5)); let u = a.x + k * (b.x - 0.5); let lump = a.z + 0.6 * select(k, near, close) * b.z;
-  let m = 0.6 * foam_noise(x.x / 9.7, x.y / 9.7, 91u) + 0.6 * foam_noise(x.x / 3.9, x.y / 3.9, 92u) + 0.4 * foam_noise(x.x / 1.7, x.y / 1.7, 95u); let life = clamp(life0 + 2.8 * life0 * (1.0 - life0) * m, 0.0, 1.0);
-  let row = clamp(2.0 * (log2(max(fp, 1e-4)) + 8.0), 0.0, 25.999); let i = u32(row); let place = (0.5 - sin(asin(1.0 - 2.0 * life) / 3.0)) * 32.0; let j = min(u32(place), 31u); let t = place - f32(j);
-  let level = mix(mix(lace_level(i * 33u + j), lace_level(i * 33u + j + 1u), t), mix(lace_level(i * 33u + 33u + j), lace_level(i * 33u + 34u + j), t), row - f32(i)); return vec2f(clamp((level - u) / wide + 0.5, 0.0, 1.0), lump);
-}
 // source: sea-maker/core render.rs (wet, froth)
 fn sea_bubbles(bd: f32) -> vec3f { let bu = clamp(bd, 0.0, 0.9999) * 15.0; let bi = u32(floor(bu)); return mix(sea_row(2u + bi), sea_row(3u + bi), bu - floor(bu)); }
 fn sea_through(tl: f32) -> vec3f { let tu = clamp(tl / (tl + 4.0), 0.0, 0.9999) * 32.0; let ti = min(u32(floor(tu)), 30u); return mix(sea_row(18u + ti), sea_row(19u + ti), min(tu - f32(ti), 1.0)); }
 fn sea_lobe(lc: f32, lg: f32) -> f32 { return phase_hg(lc, lg); }
 fn sea_phase(pc: f32) -> f32 { return 0.62 * sea_lobe(pc, 0.90) + 0.34 * sea_lobe(pc, 0.55) + 0.04 * INV_FOUR_PI; }
-fn froth_light(fr: Froth, lump: f32, facing: f32, star_up: f32, sun: vec3f, sky: vec3f) -> vec3f {
-  let mu = max(facing, 0.0) * 0.7 + 0.3 * max(star_up, 0.0); let al = (0.32 + 0.26 * fr.fresh + 0.10 * fr.life) * (1.0 + 0.55 * lump);
-  return (sun * mu * max(1.0 + 0.8 * lump, 0.15) + sky * (1.0 + 0.40 * lump)) * clamp(al, 0.08, 0.85) / 3.14159265;
-}
 var<private> foam_cover: f32;
 fn old_wet(mirror: vec4f, g: vec2f, v: vec3f, star: vec3f, x: vec2f, high: f32, fr: Froth, sun: vec3f, sky: vec3f, hs: f32, fp: f32, dist: f32) -> vec3f {
   var cover: vec2f;

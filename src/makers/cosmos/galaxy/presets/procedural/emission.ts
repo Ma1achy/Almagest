@@ -24,6 +24,7 @@ import { dustColumn } from '../../subsystems/dust/fractal';
 import { buildGalaxyStructureContext, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../subsystems/hii-nebulae';
 import { emitStarClustersSubsystem, type ObRootDonor, type ObRootDonorCapture } from '../../subsystems/stars/star-clusters';
+import { C_GLOBULAR } from '../../subsystems/stars/cluster-budgets';
 import { SplatBufferWriter } from '../../subsystems/writer';
 import { RADIATIVE_SPLAT_3D_FLOATS, SPLAT_RESIDUAL_FLOATS, type ProceduralGalaxyParams } from '../../types';
 import { type ProceduralGenerationOptions, type GeneratedSplatBuffers, type GalaxyEmitOverrides } from './index';
@@ -63,9 +64,9 @@ export function* galaxySteps(
   const donorCapture: ObRootDonorCapture | undefined = sceneRevision === undefined
     ? undefined
     : { sceneRevision, records: [] };
-  if (params.gasFraction === 0 && overrides.dustBudget === undefined)
+  if (params.gasFraction === 0)
     params = { ...params, enableFractalDust: false, enableHiiNebulae: false };
-  const ctx = buildGalaxyStructureContext(params, overrides.dustBudget === undefined);
+  const ctx = buildGalaxyStructureContext(params);
   options?.onShare?.(.02);
   const subj = params.subjectMode ?? 'galaxy';
   const seed = params.seed >>> 0;
@@ -91,7 +92,7 @@ export function* galaxySteps(
     if (nDiffPool > 0) settleDisc(own, samples, exactBudgetMode, light, stars);
   };
   settleHeights(ctx);
-  const drawnIn = Object.keys(overrides).length || !ctx.gas?.tables?.mH2 ? null : placeParams(ctx.params);
+  const drawnIn = !ctx.gas?.tables?.mH2 ? null : placeParams(ctx.params);
   if (drawnIn) {
     const key = JSON.stringify([drawnIn, nDiffPool]);
     if (placeDisc?.key !== key) { const own = buildGalaxyStructureContext(drawnIn, true); settleHeights(own); placeDisc = { key, ctx: own }; }
@@ -101,7 +102,7 @@ export function* galaxySteps(
   function emitRegions(donors?: readonly ObRootDonor[]) {
     if (!nHiiMax || sfActivity <= 1e-4) return;
     const lum = luminosity * light.hii * burstGain;
-    emitHiiNebulaeSubsystem(undefined, ctx, nHiiMax, lum, sfActivity, exactBudgetMode, donors, showcase ? showcaseGas : undefined);
+    emitHiiNebulaeSubsystem(ctx, nHiiMax, lum, sfActivity, exactBudgetMode, donors, showcase ? showcaseGas : undefined);
   }
   const capture = donorCapture ?? (ctx.gas && nHiiMax && nObMax
     ? { sceneRevision: 'local', records: [] } : undefined);
@@ -173,6 +174,19 @@ export function* galaxySteps(
   options?.onShare?.(.96);
   if (overrides.dustBudget === undefined) options?.onBirthsReady?.(ctx, resolvedStarLum);
   if (ctx.gas) emitRegions(nObMax ? capture?.records : undefined);
+  const mappedStars = ctx.hii ? ctx.gas?.ionised.mappedStars ?? 0 : 0;
+  if (luminosity > 0) {
+    let youngLum = 0, globularLum = 0;
+    for (const cluster of ctx.clusters ?? []) {
+      if (cluster.concentration === C_GLOBULAR) globularLum += cluster.lum1e6LsunR;
+      else youngLum += cluster.lum1e6LsunR;
+    }
+    const ob = youngLum / luminosity, gc = globularLum / luminosity, hii = mappedStars / luminosity;
+    const diffuse = 1 - light.resolved - ob - gc - hii;
+    if (diffuse < 0) broken('Keep resolved, regional and cluster starlight within the galaxy luminosity.');
+    ctx.stellarAllocation = { diffuse, hii, ob, gc, agn: 0 };
+  }
+  const resolvedRegionStars = clusterStarLum(ctx);
 
   options?.onShare?.(.97);
 
@@ -199,11 +213,11 @@ export function* galaxySteps(
     residuals,
     count: finalCount,
     structureCtx: ctx,
-    resolvedStarLum1e6LsunR: resolvedStarLum + clusterStarLum(ctx),
+    resolvedStarLum1e6LsunR: resolvedStarLum + resolvedRegionStars,
     mappedLineLum1e6LsunR: ctx.gas?.ionised?.mapped ?? 0,
-    mappedStarLum1e6LsunR: (ctx.gas?.ionised?.mappedStars ?? 0) - clusterStarLum(ctx),
+    mappedStarLum1e6LsunR: mappedStars - resolvedRegionStars,
     absorbedBol1e6Lsun: absorbedBol,
-    emittedIr1e6Lsun: nDustMaxPool > 0 ? absorbedBol : 0,
+    emittedIr1e6Lsun: balance?.emittedIr ?? 0,
     hRDust: balance?.hR ?? DUST_RD_RATIO * SCENE_RD,
     dustColumnBudget,
     hZDust: balance?.hZ ?? Math.max(params.thick * 0.34, 0.022),

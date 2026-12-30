@@ -7,7 +7,7 @@ import { add, clamp, cross, dot, fbm, hash4, len, lost, noise, ridges, sat, scal
 import type { Substance } from '../spectra';
 import { climateOf, lies, weathered, type Weathered } from '../weathered';
 import { globeLevel } from '../../../../life/alien/sites/globe';
-import { lieOf, type PlacedLand } from '../../made/placed';
+import { waterCode, lieOf, type PlacedLand } from '../../made/placed';
 import { grows, type Lie } from '../../site-place';
 import { FIRST, insideOf, type Inside } from '../inside';
 import { stampPatchCraters } from '../../../terrain/craters-stamp';
@@ -16,6 +16,7 @@ import { FIELDS, RELIEF_FIELDS, plateRelief } from '../../../terrain/landforms/p
 import { heightForms } from '../../../terrain/landforms/causes';
 import type { HeightForm } from '../../../terrain/landforms/gives';
 import type { Skin, Surface } from './skin';
+import { datumBoundsM, type Datum } from './datum';
 import { compose } from './compose';
 import type { PlacedPassage } from '../../../terrain/landforms/water/channels/passage';
 import type { Edits } from './edits';
@@ -31,6 +32,8 @@ import { STUFF, type Stuff } from '../../../../cosmos/small-bodies/substance';
 export interface SmallLand { body: SmallBody; stuff: Stuff }
 
 export interface Land {
+  minerals?: import('./minerals').SurfaceMinerals;
+  datum?: Datum;
   elapsedGyr?: number;
   reliefSites?: readonly import('../../../terrain/landforms/erosion/profiles').ReliefSite[];
   skins?: readonly Skin[]; passages?: readonly PlacedPassage[]; edits?: Edits; crust?: import('../../../../../universe/elements').Inventory; seed: number; gravity: number; oldestGyr: number;   inside?: number;   close?: boolean;   planet?: Planet;   place?: PlacedLand;   made?: MadeKind;   strewn?: Strewn;   grown?: boolean;   floats?: number; small?: SmallLand }
@@ -52,13 +55,18 @@ export interface World extends Omit<Land, 'made' | 'inside' | 'small'> {
 const EMPTY_INSIDE: Inside = { swells: [], shields: [], rift: null, low: FIRST.low };
 const EMPTY_WEATHERED: Weathered = new Float64Array(0);
 export const TOP_M = 23000, BOTTOM_M = -12000;
-export function endsOf(land: Pick<Land, 'small'> | undefined, radiusM: number): { top: number; bottom: number } {
+export function endsOf(land: Pick<Land, 'small' | 'datum'> | undefined, radiusM: number): { top: number; bottom: number } {
+  if (land?.datum) {
+    const { high, low } = datumBoundsM(land.datum);
+    return { top: high - radiusM + TOP_M, bottom: low - radiusM + BOTTOM_M };
+  }
   if (!land?.small) return { top: TOP_M, bottom: BOTTOM_M };
   const f = formOf(land.small.body);
   const { lowM, highM } = boundsOf(f, radiusM);
   return { top: highM, bottom: lowM };
 }
-export function unevenOf(land: Pick<Land, 'small'> | undefined, radiusM: number): boolean {
+export function unevenOf(land: Pick<Land, 'small' | 'datum'> | undefined, radiusM: number): boolean {
+  if (land?.datum) return true;
   if (!land?.small) return false;
   const { top, bottom } = endsOf(land, radiusM);
   return Math.max(Math.abs(top), Math.abs(bottom)) > 0.05 * radiusM;
@@ -123,6 +131,8 @@ function settled(w: World): World {
 const TWO32 = two(32);
 
 export interface Sheet {
+  reliefM?: Float64Array;
+  poolsM?: Float32Array;
   skin?: Surface;
   paint?: ReturnType<typeof import('../../made/placed').paint>;
   x0: number; y0: number; nx: number; ny: number;
@@ -184,7 +194,7 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
   return out;
 }
 export function sheetPlaces(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: Sheet; fill(i: number): void } {
-  if (!w.living || w.made || w.strewn || w.placed || w.reliefSites?.length || w.skins?.length || w.passages?.length || w.edits?.length || w.changeM || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny), fill() {} };
+  if (w.datum || !w.living || w.made || w.strewn || w.placed || w.reliefSites?.length || w.skins?.length || w.passages?.length || w.edits?.length || w.changeM || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny), fill() {} };
   const lazy = livingPlaces(w.living, face, level, x0, y0, nx, ny), done = new Uint8Array(nx * ny);
   return { sheet: lazy.sheet, fill: i => { if (!done[i]) { done[i] = 1; lazy.fill(i); } } };
 }
@@ -283,6 +293,10 @@ function between(h: Float64Array, o: number, side: number, a: number, b: number)
   return (h[o]! * (1 - a) + h[o + 1]! * a) * (1 - b) + (h[o + side]! * (1 - a) + h[o + side + 1]! * a) * b;
 }
 
+export function groundRelief(w: World, level: number) {
+  return groundHeight(w.datum ? { ...w, datum: undefined } : w, level);
+}
+
 export function groundHeight(w: World, level: number): (d: Vector3) => number {
   const n = CELLS / 2 * two(level), last = [-1, -1, -1];
   let h: Float64Array;
@@ -306,6 +320,7 @@ const LIES = new Float64Array(4);
 const below = (x: number) => 1 / (1 + exp(-1.7 * x));
 
 export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3, texel: number, out: Matter): void {
+  out.water = s.poolsM ? waterCode(s.poolsM[i]!) : undefined;
   if (w.living) return livingMatter(w.living, d, s as LivingSheet, i, rise, texel, out);
   if (w.small) {
     const tan = len(rise), fresh = sat(0.75 * s.fresh[i]!), rubble = s.rubble[i]!;
@@ -325,7 +340,7 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
     out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
     return;
   }
-  const o = i * FIELDS, m = s.m, h = s.h[i]!, seed = w.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), p = scale(d, w.radiusM), tan = len(rise), blows = wind(d, seed), rubble = s.rubble[i]!;
+  const o = i * FIELDS, m = s.m, h = (s.reliefM ?? s.h)[i]!, seed = w.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), p = scale(d, w.radiusM), tan = len(rise), blows = wind(d, seed), rubble = s.rubble[i]!;
   const spread = Math.sqrt(s.lost[i]! / 2 + 0.0016), wall = below((tan - 0.5) / spread), rift = m[o + RELIEF_FIELDS.rift]!, low = m[o + RELIEF_FIELDS.low]!, fresh = 0.75 * s.fresh[i]!;
   const pile = h + 420 * n(14, 41) + 90 * n(90, 42), bed = (thick: number, k: number) => shown(2 * thick, texel * Math.max(tan, 0.02)) * noise(0.5, 0.5, pile / thick, seed + k);
   const laid = sat(0.25 + 0.5 * smooth(0.02, 0.35, rift) + 0.25 * smooth(0.5, 1.5, n(5, 43)) + 0.3 * low - 0.25), hard = sat(0.5 + 0.35 * bed(900, 44) + 0.3 * bed(210, 45) + 0.25 * bed(38, 46));

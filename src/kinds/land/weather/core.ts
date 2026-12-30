@@ -20,8 +20,21 @@ export interface Core {
   begin(world: number, nx: number, days: number, seed: number): number; spin(steps: number): number; wake(world: number, nx: number, days: number): number; run(steps: number): number;
   sky(world: number, cells: number, w: number, hours: number): number; fine(): number; fill(): number; flow(x: number, y: number, z: number): number;
   lay(x: number, y: number, z: number, half: number, size: number): number; bare(): number; storms(): number; stormy(x: number, y: number, z: number, half: number, size: number, x0: number, y0: number, across: number): number; light_table(kind: number): number; light_check(kind: number, cells: number, height: number, bearing: number, rays: number): number; whole_sky(world: number, seconds: number): number; whole_layers(world: number, seconds: number): number; whole_roof(world: number, seconds: number, x: number, y: number): number; whole_plans(world: number, seconds: number): number; whole_page(world: number, seconds: number, layer: number, ring: number, row: number, end: number): number; packed(i: number, j0: number, j1: number): number; spans(i: number): number; lumps(): void;
+  relief_set(cx: number, cy: number, cz: number, half: number, nx: number, datum: number, carveK: number): number;
+  relief_cast(sx: number, sy: number, sz: number): number;
+  relief_wave(wx: number, wy: number, damp: number): number;
+  relief_data(part: number): number;
+  relief_z(dx: number, dy: number, dz: number): number;
+  fog_solve(q: number, clock: number, sx: number, sy: number, sz: number): number;
+  fog_data(part: number): number;
+  vox_clear(): number;
+  vox_grow(cx: number, cy: number, cz: number, half: number, nx: number, top: number, nearKm: number, farKm: number, leastKm: number, stormsOnly: number): number;
+  vox_data(idx: number, part: number): number;
+  sunvol_build(cx: number, cy: number, cz: number, half: number, nx: number, nz: number, top: number, sx: number, sy: number, sz: number): number;
+  page_load(cx: number, cy: number, cz: number, half: number, size: number): number;
+  sky_sample(): number;
 }
-const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), '187198c575e3');
+const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), '0e9481aa9c1a');
 export { core as weatherCore };
 export const WEATHER_MAKER = core.version;
 export interface Storm { c: Vector3; reachKm: number }

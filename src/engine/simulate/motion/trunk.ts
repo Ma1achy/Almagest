@@ -149,9 +149,9 @@ export function placeTrunk<E extends Fault>(stepping: Stepping<E>, sample: WaySa
   const mostLeanM = 0.15 * body.hipHeightM, wantedLean = vLen([overFeet * supX, overFeet * supY, 0]) / mostLeanM;
   const lean = overFeet / Math.sqrt(1 + wantedLean * wantedLean);
 
-  const crouchWalkM = !body.legs.length ? 0 : body.hipHeightM * (0.025 + 0.035 * gait.runShare + 0.25 * sample.crouchShare + 0.08 * sample.grazeShare);
+  const crouchWalkM = !body.legs.length ? 0 : body.hipHeightM * (0.025 + 0.035 * gait.runShare + 0.25 * sample.crouchShare + 0.14 * sample.grazeShare);
   const rootTilt = clampRotationToLimits(
-    qEulerZyx(0, slopePitchRad + sway.tiltRad[1] + 0.08 * sample.grazeShare, slopeRollRad + bankRollRad + sway.tiltRad[0]),
+    qEulerZyx(0, slopePitchRad + sway.tiltRad[1] + 0.22 * sample.grazeShare, slopeRollRad + bankRollRad + sway.tiltRad[0]),
     body.joints[0]!.record.limitsRad,
   );
   const worldRot = qMul(yawRot, rootTilt);

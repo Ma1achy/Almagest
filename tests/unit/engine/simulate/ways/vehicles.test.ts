@@ -168,3 +168,84 @@ it('reads the same fitted parts and dated material through the vehicle card and 
   const missing = await opened();
   expect(await missing.verb(['fit', car])).toMatchObject({ error: { kind: 'part-not-in-yet' } });
 });
+
+it('takes orders, surveyed roads and weighed loads from their actual stations', async () => {
+  const { vehicleWorks } = await import('../../../../../src/engine/simulate/networks/transport');
+  const { roadbed } = await import('../../../../../src/engine/simulate/settlements/roadbed');
+  const { valueOf } = await import('../../../names/value');
+  const way = corridor();
+  const survey = { ...way, knots: way.knots.map((knot, i) => ({ ...knot, cumulativeDistanceM: i * 130 })) };
+  let count = 0;
+  const ground = { at: () => succeeded({ roadbed: { bearingPa: ++count === 1 ? 90000 : 40000, clearanceM: 4, lanesPerDirection: 1 },
+    wayTerrain: { slopeTan: 0.02 } }) } as unknown as import('../../../../../src/kinds/land/planet/land/ground/gives').Ground;
+  const vehicleSurvey = valueOf(roadbed(ground, survey));
+  const route = { id: 'track', mover: 'cart', kind: 'road', fromAddress: yard, toAddress: market, waySurvey: survey,
+    widthM: 4, vehicleSurvey, freight: [{ ...supplied.freight[0]!, way: thing('region/1/track') }] };
+  const towns = [yard, market].map(address => ({ town: { address, works: [],
+    plots: [{ use: 'work-smith', commissions: address === yard ? [commission] : [] }] } }));
+  const infrastructure = (roads: unknown[]) => ({ bodyAddress: world, regions: [{ towns }],
+    worldCiv: { regions: [{ regionAddress: thing('region/1'), routes: { routes: roads, missing: [] } }] } }
+  ) as unknown as import('../../../../../src/makers/built/networks/grow/world').WorldInfrastructure;
+  const made = valueOf(vehicleWorks(infrastructure([route])));
+  expect(made.corridors).toMatchObject([{ id: thing('region/1/track'), minBearingPa: 40000, sweptClearanceM: 4 }]);
+  expect(made.freight).toEqual(route.freight);
+  const { face } = await opened(made);
+  expect(valueOf(await face.of({ address: world, moment })).summary()).toMatchObject({ ok: true, value: { shipments: 1 } });
+  expect(vehicleWorks(infrastructure([{ ...route, vehicleSurvey: undefined }]))).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
+});
+
+it('measures roadbed bearing and grade from ground normals and substances when roadbed is absent', async () => {
+  const { roadbed } = await import('../../../../../src/engine/simulate/settlements/roadbed');
+  const { valueOf } = await import('../../../names/value');
+  const way = corridor();
+  const survey = { ...way, knots: way.knots.map((knot, i) => ({ ...knot, cumulativeDistanceM: i * 130 })) };
+  const ground = { at: ({ direction }: { direction: [number, number, number] }) =>
+    succeeded({ heightM: 0, normal: direction, rockId: 'basalt', looseM: 0.2 }) } as unknown as import('../../../../../src/kinds/land/planet/land/ground/gives').Ground;
+  const substances: Substances = {
+    at: () => succeeded({ sound: { bed: { bearingPa: 50_000, pieceM: 1e-3, rattleShare: 1 }, youngPa: 1e8 } }) as never,
+    stuff: () => failed({ kind: 'nothing-there', address: world, what: 'rock' }),
+    material: () => failed({ kind: 'nothing-there', address: world, what: 'material' }),
+  };
+  expect(valueOf(roadbed(ground, survey, { substances, widthM: 7 }))).toMatchObject({
+    medium: 'ground', minBearingPa: 50_000, lanesPerDirection: 1, sweptClearanceM: 4.5, maxGradeTan: 0,
+  });
+  expect(valueOf(roadbed(ground, survey, { substances, widthM: 4.2 }))).toMatchObject({
+    singleTrack: true, lanesPerDirection: 1,
+  });
+});
+
+it('derives dated vehicle commissions and freight from town workshops and surveyed corridors', async () => {
+  const { vehicleWorks } = await import('../../../../../src/engine/simulate/networks/transport');
+  const { deriveWorldPeople, evaluateCivilisationAt, momentAtElapsedYears } = await import('../../../../../src/makers/built/settlements');
+  const { EARTH, EARTH_GIVES } = await import('../../../makers/built/settlements/civilisation-worlds');
+  const { valueOf } = await import('../../../names/value');
+  const record = deriveWorldPeople({ ...EARTH, bodyAddress: world, gives: EARTH_GIVES }, { peoplesRarity: 1 },
+    { forcePresent: true, originMoment: 0n, development: { choosesToStay: false } })!;
+  const steamMoment = momentAtElapsedYears(0n, record.plan.steps.steam.firstReachedYears! + 120);
+  const snapshot = evaluateCivilisationAt(record, steamMoment);
+  const way = corridor();
+  const survey = { ...way, knots: way.knots.map((knot, i) => ({ ...knot, cumulativeDistanceM: i * 130 })) };
+  const route = {
+    id: 'route-road-1', mover: 'cart' as const, kind: 'road' as const, fromAddress: yard, toAddress: market,
+    waySurvey: survey, widthM: 7, traffic: 0.8,
+    vehicleSurvey: { medium: 'ground' as const, minBearingPa: 60_000, sweptClearanceM: 4.5, maxGradeTan: 0.02, lanesPerDirection: 1 },
+  };
+  const towns = [yard, market].map((address, i) => ({
+    town: { address, works: [], squares: [], plots: [{ id: address + '/plot/shop', use: i === 0 ? 'work-smith' : 'home-shop' }] },
+  }));
+  const infrastructure = {
+    bodyAddress: world,
+    regions: [{ towns }],
+    worldCiv: {
+      causes: record.causes, record, snapshot,
+      regions: [{ regionAddress: thing('region/0'), routes: { routes: [route], missing: [] } }],
+    },
+  } as unknown as import('../../../../../src/makers/built/networks/grow/world').WorldInfrastructure;
+  const made = valueOf(vehicleWorks(infrastructure));
+  expect(made.commissions.length).toBe(1);
+  expect(made.freight.length).toBe(1);
+  const face = await vehicle.gives.vehicles.open(given(made), { seed, how });
+  const read = valueOf(await face.of({ address: world, moment: steamMoment }));
+  expect(valueOf(read.summary())).toMatchObject({ shipments: 1, lanes: 1, moving: 1 });
+  expect(valueOf(await read.why(made.commissions[0]!.address))).toMatchObject({ kind: 'working-design', age: { state: 'working' } });
+});

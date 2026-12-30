@@ -1,7 +1,7 @@
-import { CELLS, direction, finestLevel, nodeAt, texelM } from '../../../core/math/geometry/cube';
+import { tileSpot } from '../../../universe/address/tile-spot';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { WorldPeopleRecord } from '../../../makers/built/settlements/people';
-import type { AnswerFault, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
+import type { AnswerFault, PlaceAsked, Take } from '../../../universe/address/faces';
 import { placeKey, type PlaceParts } from '../../../universe/address/place-key';
 import { YEAR_S, steps } from '../../../universe/time/clock';
 import { askOf, missingStep, reading, step, type Before } from './step';
@@ -23,11 +23,9 @@ export async function siteFacts(take: Take, asked: PlaceAsked, parts: PlaceParts
     const found = await askOf(take, 'peoples', bodyAt);
     return found.ok ? succeeded({ steps: [peopleStep(asked, found.value.people, localName)], nearby: [] }) : found;
   }
-  const { face, level, i, j } = tile, side = 2 ** level;
-  if (face < 0 || face >= 6 || level < 0 || level > finestLevel(radiusM) || i < 0 || i >= side || j < 0 || j >= side) {
-    return failed({ kind: 'outside-law', law: 'ground address', says: 'Choose a tile on the ground of this body' });
-  }
-  const spot: Spot = { direction: direction(face, nodeAt(level, (i + 0.5) * CELLS), nodeAt(level, (j + 0.5) * CELLS)), cellM: texelM(radiusM, level) * CELLS };
+  const centre = tileSpot(tile, radiusM);
+  if (!centre.ok) return centre;
+  const spot = centre.value;
   const [ground, climate, waters, life, weather, peoples] = await Promise.all([
     askOf(take, 'ground', bodyAt), askOf(take, 'climate', bodyAt), askOf(take, 'waters', bodyAt),
     askOf(take, 'life', bodyAt), askOf(take, 'weather', bodyAt), askOf(take, 'peoples', bodyAt),

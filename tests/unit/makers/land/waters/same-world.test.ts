@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
+import { CELLS, direction, faceOf, levelForCellM, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { broadGroundM } from '../../../../../src/kinds/land/planet/living/ground/broad';
 import { CLIMATE_SIDE, broad, large, lapse, readAt } from '../../../../../src/makers/land/planet-sites/living/globe';
@@ -44,6 +44,11 @@ function windingOnto(on: Vector3, texelM: number): Vector3 {
 describe('water comes from the ground, crust and climate that the world has', () => {
   it('reads the floor of the sea and the coast from the ground the pages are made from', () => {
     const at = face(world);
+    for (const dir of spread(24)) {
+      const told = at(dir, 5000);
+      if (told.bodyKind === 'sea') expect(told.bedHeightM).toBeCloseTo(broadGroundM(planet, globe, dir, levelForCellM(radiusM, 5000)), 6);
+      expect(world.bedHeightM(dir)).toBe(broadGroundM(planet, globe, dir));
+    }
     for (const level of [5, 9]) {
       const cellM = texelM(radiusM, level), half = radiusM / cellM;
       let sea = 0, land = 0;
@@ -179,5 +184,51 @@ describe('water comes from the ground, crust and climate that the world has', ()
     const told = face(windy(18))(here).wave;
     expect(told.swellSignificantHeightM).toBeGreaterThan(0.3);
     expect(told.directionNorth).toBeLessThan(0);
+  });
+
+  it('reads high dry ground-water from local neighbours without probing distant ocean fetch', () => {
+    let bedReads = 0;
+    const highland = face({
+      ...world,
+      rivers: undefined,
+      lakes: undefined,
+      closedBasinAt: undefined,
+      bedHeightM: () => { bedReads++; return 400; },
+      climateAt: d => ({ warmthK: 288, windEastMS: 12, windNorthMS: 0, rainMYr: 0.4 + 0.3 * Math.sin(40 * d[1]), currentWarmingK: 0, inlandShare: 0.2 }),
+    });
+    const told = highland([1, 0, 0], 1000);
+    expect(told.surfacePresent).toBe(false);
+    expect(told.bodyKind).toBe('ground-water');
+    expect(told.flowEastMS).toBeLessThan(0);
+    expect(bedReads).toBe(5);
+  });
+
+  it('reads coarse deep-sea surface presence and salinity from local bed depths without strait or fetch rays', () => {
+    let bedReads = 0;
+    const ocean = face({
+      ...world,
+      rivers: undefined,
+      lakes: undefined,
+      closedBasinAt: undefined,
+      bedHeightM: () => { bedReads++; return -400; },
+      climateAt: () => ({ warmthK: 288, windEastMS: 12, windNorthMS: 0, rainMYr: 1, currentWarmingK: 0, inlandShare: 0 }),
+    });
+    const told = ocean([1, 0, 0], 2500);
+    expect(told.surfacePresent).toBe(true);
+    expect(told.bodyKind).toBe('sea');
+    expect(told.depthM).toBeCloseTo(400, 1);
+    expect(told.saltGKg).toBeCloseTo(34.8, 6);
+    expect(bedReads).toBe(5);
+    expect(told.saltGKg).toBeCloseTo(told.column.saltGKg, 12);
+    expect(told.wave.heightM).toBe(0);
+    expect(told.wave.swashDepthM).toBe(0);
+
+    bedReads = 0;
+    const mid = ocean([1, 0, 0], 450);
+    expect(mid.surfacePresent).toBe(true);
+    expect(mid.bodyKind).toBe('sea');
+    expect(bedReads).toBe(5);
+    expect(mid.wave.heightM).toBe(0);
+    expect(mid.wave.swashDepthM).toBe(0);
   });
 });

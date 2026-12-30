@@ -79,8 +79,9 @@ export function worldAnnualBudget(
   const meanOceanDepthM = seaNodes > 0 ? seaDepthSum / seaNodes : 2500;
   const meanLandRainMYr = landNodes > 0 ? landRainSum / landNodes : 0.75;
 
-  let riverToSeaM3S = 0;
-  if (world.rivers && world.rivers.length >= RIVER_STRIDE) {
+  const annual = world.riverRouting?.()?.annual;
+  let riverToSeaM3S = annual?.toSeaM3S ?? 0;
+  if (!annual && world.rivers && world.rivers.length >= RIVER_STRIDE) {
     const n = Math.floor(world.rivers.length / RIVER_STRIDE);
     const starts = new Set<string>();
     const outlets = new Set<string>();
@@ -124,5 +125,5 @@ export function worldAnnualBudget(
     liquidDensityKgM3: rho,
     system: world.system,
     bodyId: world.bodyId,
-  }, meanOceanDepthM, riverToSeaM3S, meanLandRainMYr, stepsInYear);
+  }, meanOceanDepthM, riverToSeaM3S, meanLandRainMYr, stepsInYear, annual?.landRainM3S);
 }

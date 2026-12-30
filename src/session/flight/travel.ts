@@ -1,3 +1,4 @@
+import { flightLens } from '../../engine/render/camera/flight/field-of-view';
 import { noteFault } from '../../core/workers/spawn';
 import { failed, succeeded, type Result } from '../../core/result';
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, orbitRotationMatrix, ride } from '../../engine/render/camera/flight/state';
@@ -78,7 +79,8 @@ export class BareTravel {
   constructor(private readonly session: BareSession, private readonly seed: number, outside = session.flightFrames()) {
     registerBandTransport(channelBands);
     this.obs.universeSeed = seed;
-    this.obs.universeAt = session.address;
+    this.obs.universeAt = outside.scene.id;
+
     this.frames = this.outside = outside;
   }
 
@@ -96,6 +98,12 @@ export class BareTravel {
   buffers() { return groundHeld.buffers(); }
 
   flightFrames() { return this.frames; }
+
+  inScene(outside: FlightFrames) {
+    this.outside = outside;
+    this.obs.universeAt = outside.scene.id;
+    this.showSystem();
+  }
 
   followGalaxy(moved: Reframed) {
     this.outside = moved.flight(this.outside);
@@ -190,14 +198,14 @@ export class BareTravel {
     this.session.markDirty();
   }
 
-  berth(id: string, from?: readonly number[]): Result<Place, BodyFault> {
+  berth(id: string, from?: readonly number[], distanceFromCentreM?: number, lensDeg?: number): Result<Place, BodyFault> {
     const sphere = id ? this.stars.ball(id) : undefined;
     if (id && !sphere) return missingBody(id);
     const reachM = sphere ? sphere.radiusM : this.stars.system?.bodies.length ? systemReachM(this.stars.system) : this.stars.frame!.radius;
     const { camera } = this, rotation = orbitRotationMatrix(camera);
     // source: tangent cone of a sphere fitted to the short side of the canvas
-    const half = Math.atan(Math.min(camera.width, camera.height) / (2 * cameraFocalPx({ ...camera, mode: 'fly' })));
-    const distanceM = reachM / Math.sin(half), centre = sphere?.position ?? [0, 0, 0];
+    const half = Math.atan(Math.min(camera.width, camera.height) / (2 * cameraFocalPx(flightLens(camera, lensDeg))));
+    const distanceM = distanceFromCentreM ?? reachM / Math.sin(half), centre = sphere?.position ?? [0, 0, 0];
     let rows = Array.from(rotation), back = rows.slice(6, 9) as Vec3;
     if (from) {
       const to = unit(from.map((x, i) => x - centre[i]!) as Vec3), axis = cross(back, to), sin = len(axis);

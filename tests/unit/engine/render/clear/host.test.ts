@@ -1,3 +1,4 @@
+import { tileUniformWords } from '../../../../../src/engine/render/tile-uniform';
 import { expect, it } from 'vitest';
 import { ClearScene, type ClearMedium } from '../../../../../src/engine/render/clear/contract';
 import { bakeSdfBrick } from '../../../../../src/engine/render/clear/grid-fields';
@@ -68,4 +69,12 @@ it('reports a missing refracted path at the surface address before publishing li
   expect(giveClearSpans(clear, light)).toMatchObject({ ok: false,
     error: { kind: 'part-not-in-yet', what: expect.stringContaining('pane 8') } });
   expect(light.volumes).toHaveLength(0);
+});
+
+it('packs one common tile dispatch prefix with room for pass-specific words', () => {
+  const dimensions = { width: 93, height: 87, tilePx: 8 };
+  const packed = valueOf(packClearScene(scene(), 1 << 20));
+  const words = clearUniformWords({ ...packed, ...dimensions }, 13, 5);
+  expect([...tileUniformWords(7, dimensions, 13, 5)]).toEqual([93, 87, 8, 13, 5, 0, 0]);
+  expect([...words.subarray(0, 5)]).toEqual([93, 87, 8, 13, 5]);
 });

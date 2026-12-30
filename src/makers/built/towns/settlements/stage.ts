@@ -1,4 +1,5 @@
 // source: cloud/settlements d2f53bc62 settlements/stage.ts
+import { lotRoll as rnd } from '../../settlements/town/variation';
 import { type Affine, Mesh, Scene, UNIT, type Vector3, hash4, mix, scale } from '../ground/kit.ts';
 import '../../../life/flora/growth/species/varieties';
 import { BUSHES, SPECIES } from '../../../life/flora/growth/species';
@@ -18,7 +19,7 @@ import { Index, type Point2, area, box, centre, dist, inside, near, resample, to
 import { type Cover, type Piece, hash as H, sway } from './land/fields.ts';
 import type { Towns } from './towns.ts';
 import { mass } from './mass.ts';
-import { Pen, mats, rnd } from './pen.ts';
+import { Pen, mats } from './pen.ts';
 import { boat } from './boats.ts';
 import { can, put as putBuilt } from './builder.ts';
 import { terraceHeightM } from './terrace';

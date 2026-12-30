@@ -27,6 +27,11 @@ impl SkyDome {
     }
 
     #[inline]
+    pub fn raw(&self) -> &[B] {
+        &self.sky
+    }
+
+    #[inline]
     pub fn at(&self, dir: V) -> B {
         let el = dir[2].clamp(0.0, 1.0).asin();
         let az = dir[1].atan2(dir[0]).rem_euclid(std::f32::consts::TAU);
@@ -162,6 +167,18 @@ impl Waves {
         let f_mean = (f_sum * inv_w).clamp(0.0, 1.0);
         if dome.is_some() {
             return (bk(back, inv_w), f_mean);
+        }
+        if n[2] <= 0.999 {
+            // source: planet-air view.rs, distant ocean sky reflection from local ambient sky irradiance.
+            let mut amb = bk(lit.sc.night, PI);
+            if let Some(a) = &lit.sc.sky.solved {
+                for s in &lit.sc.suns {
+                    badd(&mut amb, bmul(a.ground_sky(dot(n, s.d)), s.e), 1.0);
+                }
+            }
+            let el = dot(v, n).clamp(0.0, 1.0);
+            let k = (0.65 + 1.4 * (1.0 - el).powi(3)) / PI;
+            return (bk(amb, f_mean * k), f_mean);
         }
         if deep > 0 {
             return (B0, f_mean);

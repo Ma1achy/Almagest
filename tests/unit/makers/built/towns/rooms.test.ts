@@ -54,3 +54,27 @@ describe('rooms and doors cut into the same building', () => {
     expect(answer.value.rooms[1]!.widthM).toBeCloseTo(8.22);
   });
 });
+
+it('turns back across a full landing when a straight flight cannot fit the measured depth', () => {
+  const house = { ...wing(), w: 6.5, d: 7, storeys: [3.1, 3, 3] };
+  const answer = fitRooms(house, body);
+  if (!answer.ok) throw new Error(JSON.stringify(answer.error));
+  const { stairs, floors, rooms } = answer.value;
+  expect(stairs).toHaveLength(2);
+  for (const { points, widthM } of stairs) {
+    expect(points.at(-1)![1]).toBeCloseTo(points[0]![1]);
+    expect(points.at(-1)![0] - points[0]![0]).toBeCloseTo(widthM);
+    const top = points.at(-1)![2];
+    const slabs = floors.filter(part => Math.abs(part.c[2] + part.half[2] - top) < 1e-8);
+    expect(slabs.length).toBeGreaterThan(0);
+    for (const [i, [x, y, z]] of points.entries()) {
+      if (i) expect(z - points[i - 1]![2]).toBeLessThanOrEqual(body.stepRiseM + 1e-8);
+      if (i && i < points.length - 1) {
+        expect(slabs.some(part => Math.abs(part.c[0] - x) < part.half[0] && Math.abs(part.c[1] - y) < part.half[1])).toBe(false);
+      }
+    }
+  }
+  expect(rooms.every(room => room.areaM2 >= body.minRoomM2)).toBe(true);
+  expect(rooms.every(room => room.centreM[0] > house.wall.t + 2 * body.doorWidthM)).toBe(true);
+  expect(fitRooms({ ...wing(), d: 4, storeys: [3, 3] }, body)).toMatchObject({ ok: false, error: { law: 'stairs' } });
+});

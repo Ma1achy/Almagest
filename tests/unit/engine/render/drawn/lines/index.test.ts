@@ -1,3 +1,5 @@
+import { componentSamples } from '../../../../makers/cosmos/galaxy/scene/stellar/samples';
+import { stellarComponentModel } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { describe, it, expect } from 'vitest';
 import { whole, hash, bitmapSheets, sheets } from '../art';
 import { type Params, withDefaults, ringROf } from '../../../../../../src/engine/render/drawn/lines/params';
@@ -229,10 +231,13 @@ describe('what stands beside and before a galaxy', () => {
     await new Promise(r => setTimeout(r));
     const { g, f } = make({ seed: 7, companions: .9 }), at = new Map(f.placed.pens.concat(f.placed.stamps as never).filter(q => q.least < 0).map(q => [q.centre.join(), q]));
     expect(at.size).toBe(3);
+    const model = stellarComponentModel(g.structureCtx);
+    const count = Math.round(g.structureCtx.params.nStellar * model.plan.fDwarfComps);
+    const stars = componentSamples(model, 'companions', count);
     for (const q of at.values()) {
-      let n = 0;
-      for (let i = 0; i < g.count; i++) n += Number(Math.hypot(g.splats[16 * i]! - q.centre[0], g.splats[16 * i + 1]! - q.centre[1], g.splats[16 * i + 2]! - q.centre[2]) < .5);
-      expect(n).toBeGreaterThan(20);
+      const [x, y, z] = q.centre;
+      const nearby = stars.filter(star => Math.hypot(star.x - x, star.y - y, star.z - z) < .5);
+      expect(nearby.length).toBeGreaterThan(20);
       expect(Math.hypot(...q.normal)).toBeCloseTo(1, 4);
     }
   });

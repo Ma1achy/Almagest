@@ -1,8 +1,9 @@
 import { faceOf, onFace } from '../../../core/math/geometry/cube';
 import { NONE } from '../../../core/physics/matter/types';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
+import { BOUNDS_WORDS, reliefBounds } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
-import { ACROSS, BORDER, GROUND_SIDE as SIDE, HEADER } from '../matter/surface/soil';
+import { ACROSS, BORDER, GROUND_SIDE as SIDE, HEADER, RELIEF_AT } from '../matter/surface/soil';
 import type { FlatScene } from '../debug-picture/scene';
 import type { FrameReading } from '../level/world';
 
@@ -86,7 +87,7 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
     else batch.ranges.push({ first: start, count });
     item.packed = true;
   }
-  const { soil, soilSlots } = scene;
+  const { soil, soilSlots, relief } = scene;
   if (!groups.size) { soilSlots.clear(); return; }
   const previous = new Map(soilSlots);
   soilSlots.clear();
@@ -103,13 +104,16 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
       if (!level) slots.set(key, level = new Map());
       level.set(tile.i + tile.j * 2 ** tile.level, batch.firstPage + index);
     }
+    const bounds = reliefBounds(blocks);
     for (const { page, first, count } of blocks) {
       const at = soil.next(), slot = soil.count - 1, { tile } = page;
       header.set([first, count, batches.length, batch.frame, tile.face, tile.level, tile.i, tile.j]);
       for (let y = 0; y < ACROSS; y++) for (let x = 0; x < ACROSS; x++)
         header[8 + y * ACROSS + x] = neighbour(slots, tile, x - BORDER, y - BORDER);
       soilSlots.set(page.rows!, slot);
-      if (previous.get(page.rows!) !== slot) {
+      const refresh = previous.get(page.rows!) !== slot;
+      const oldRelief = soil.words[at + RELIEF_AT];
+      if (refresh) {
         soil.words.set(header, at);
         soil.words.set(page.rows!, at + HEADER);
         soil.dirty(at);
@@ -117,9 +121,24 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
         soil.words.set(header, at);
         soil.dirty(at, at + HEADER);
       }
+      if (page.relief) {
+        const start = relief.next();
+        const envelope = bounds.get(slot - batch.firstPage)!;
+        if (refresh || oldRelief !== relief.count) {
+          relief.floats.set(page.relief, start);
+          relief.floats.set(envelope, start);
+          relief.dirty(start);
+          soil.words[at + RELIEF_AT] = relief.count;
+          soil.floats[at + RELIEF_AT + 1] = page.detailShare ?? 1;
+          soil.dirty(at + RELIEF_AT, at + RELIEF_AT + 2);
+        } else if (envelope.some((value, i) => relief.floats[start + i] !== value)) {
+          relief.floats.set(envelope, start);
+          relief.dirty(start, start + BOUNDS_WORDS);
+        }
+      }
     }
     batches.push(batch);
   }
   reading.soil = { batches, other };
-  reading.bytes += soil.bytes;
+  reading.bytes += soil.bytes + relief.bytes;
 }

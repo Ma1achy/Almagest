@@ -69,7 +69,7 @@ function inverse(m: Square): Mat3 {
 }
 const BRADFORD: Square = [[.8951, .2664, -.1614], [-.7502, 1.7135, .0367], [.0389, -.0685, 1.0296]];
 export const LUMA: readonly [number, number, number] = [REC709_LUMA[0]!, REC709_LUMA[1]!, REC709_LUMA[2]!];
-const RGB_XYZ: Square = [[.4123908, .3575843, .1804808], LUMA, [.0193308, .1191948, .9505322]];
+export const RGB_XYZ: Square = [[.4123908, .3575843, .1804808], LUMA, [.0193308, .1191948, .9505322]];
 
 /** Planckian locus, Kim et al. (2002) cubic fit, 1667-25000 K. */
 export function planckXyz(kelvin: number) {

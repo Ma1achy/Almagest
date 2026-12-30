@@ -1,5 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { atPlace } from '../../engine/run/fields/addressed';
+import type { LifeEvolution } from '../../makers/life/biospheres/gives';
 import { PATCH_M } from '../../makers/life/biospheres';
 import { carbonFuelEnergyJ, fuelCause, matureFuelKgC } from '../../makers/life/biospheres/habitat/fuel-survey';
 import { dirAsked } from '../../search/place-asked';
@@ -8,6 +9,16 @@ import { placeKey, placeParts } from '../../universe/address/place-key';
 import type { VerbAsk, VerbFault } from '../plug/contract';
 import { EXTINCTION, lifeEdits } from './edits';
 import { TAKEN } from './crowds';
+
+function evolutionReading({ toolUsers, complexLifeSince, ...stage }: LifeEvolution) {
+  return {
+    ...stage, complexLifeSince: complexLifeSince?.toString() ?? null,
+    toolUsers: toolUsers.ok ? succeeded(toolUsers.value.map(origin => ({
+      ...origin, since: String(origin.since),
+      ...origin.evidence && { evidence: { ...origin.evidence, observed: String(origin.evidence.observed) } },
+    }))) : toolUsers,
+  };
+}
 
 export async function lifeAtAddress(ask: VerbAsk): Promise<Result<unknown, VerbFault>> {
   const [action, ...rest] = ask.args, named = action === 'why' || action === 'gone' || action === 'remove';
@@ -24,7 +35,7 @@ export async function lifeAtAddress(ask: VerbAsk): Promise<Result<unknown, VerbF
   if (action === 'evolution') {
     const { evolution } = life;
     if (!evolution) return failed({ kind: 'part-not-in-yet', what: 'dated stages of life' });
-    return succeeded({ address, moment: String(ask.moment), ...evolution, complexLifeSince: evolution.complexLifeSince?.toString() ?? null });
+    return succeeded({ address, moment: String(ask.moment), ...evolutionReading(evolution) });
   }
   if (action === 'reserves') {
     const fuels = await life.fuelSurvey?.();
@@ -32,7 +43,7 @@ export async function lifeAtAddress(ask: VerbAsk): Promise<Result<unknown, VerbF
     if (!fuels.ok) return fuels;
     return succeeded({
       ...fuels.value,
-      ...life.evolution && { evolution: { ...life.evolution, complexLifeSince: life.evolution.complexLifeSince?.toString() ?? null } },
+      ...life.evolution && { evolution: evolutionReading(life.evolution) },
     });
   }
   const dir = dirAsked(named ? rest.slice(1) : rest);

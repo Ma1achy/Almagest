@@ -6,13 +6,8 @@ import { formOf, levelForm, type OnBare } from '../view-forms.dev';
 const hosts = ['universe', 'galaxies', 'ground', 'sea', 'clouds', 'air', 'volume', 'march',
   'stars', 'planets', 'moons', 'rings', 'water', 'particles'] as const;
 
-export const things = ['alien-animal', 'alien-things', 'alien-wild', 'animal', 'beech-wood', 'far-wood',
-  'fern', 'floating-isle', 'fungi', 'ground-pieces', 'hanging-rock', 'herb', 'laid-building', 'laid-things',
-  'loose-stones', 'made-thing', 'ossar', 'works', 'place-things', 'rock-place', 'rock-roof',
-  'rock-wall', 'sea-isle', 'sea-life', 'small-life', 'space-ship', 'space-station', 'standing-mist',
-  'template', 'thrown-melt', 'tree'] as const;
-
-export const levelViews = [...hosts, ...things];
+const kindLevels = (await Promise.all(plugCards.flatMap(plug => plug.levelViews ? [plug.levelViews()] : []))).flat().sort();
+export const levelViews = [...new Set([...hosts, ...kindLevels])];
 export type LevelView = typeof levelViews[number];
 
 export const colours = ['#080b14', '#e550ff', '#258fff', '#ff3930', '#ffd740', '#808898', '#46f7c5', '#ffffff'];

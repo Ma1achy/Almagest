@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import aboutWgsl from '../../../../../../../src/kinds/land/planet/land/page/about.wgsl?raw';
+import aboutWgsl from './about.wgsl?raw';
 
 const R = 6371;
 /** Hills of up to 500 m about a basin, m; the lake lies at 0. */

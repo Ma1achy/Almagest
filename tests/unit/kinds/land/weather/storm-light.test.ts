@@ -8,9 +8,9 @@ import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/ph
 import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import type { CloudColumn } from '../../../../../src/engine/render/volume/clouds/gives';
-import { cloudCode } from '../../../../../src/engine/render/volume/clouds/picture.gpu';
+import { cloudCode } from './brick-rays';
 import { litBrick, type CloudSpace } from '../../../../../src/engine/render/volume/clouds/samples';
-import { cloudTiles } from '../../../../../src/engine/render/volume/clouds/tiles';
+import { cloudTiles } from './layer-tiles';
 import { atPlace } from '../../../../../src/engine/run/fields/addressed';
 import plug from '../../../../../src/kinds/land/weather/plug';
 import { dirAsked } from '../../../../../src/search/place-asked';

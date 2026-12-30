@@ -2,24 +2,52 @@ import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { generateGalaxySplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/emission';
 import { buildGalaxyScene } from '../../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatFlags, Word } from '../../../../../../../src/makers/cosmos/galaxy/types';
+import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { composedStarCatalogue } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/catalogue';
+import { galaxyLight } from '../../scene/light';
 
-it('gives a galaxy its budget of light in a scene, and the lines of its mapped regions on top of it alone', () => {
-  const scene = buildGalaxyScene({ ...findScenario('Merger: long tails')!.params, nStellar: 2400, nDustEmit: 480 });
-  const p = scene.galaxies[0]!.spec.params;
-  const light = (dustBudget?: number) => {
-    const g = generateGalaxySplats(p, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget }), words = new Uint32Array(g.splats.buffer, g.splats.byteOffset, g.splats.length);
-    let all = g.resolvedStarLum1e6LsunR + g.mappedLineLum1e6LsunR + g.mappedStarLum1e6LsunR;
-    for (let i = 0; i < g.count; i++) if (!((words[i * STRIDE + Word.meta]! >>> 14) & SplatFlags.IS_DUST_EMISSION)) {
-      const x = g.splats[i * STRIDE + Word.log_amp]!;
-      all += x > 20 ? x : Math.log1p(Math.exp(x));
-    }
-    return { all, lines: g.mappedLineLum1e6LsunR };
-  };
-  const L = p.intrinsicLum1e6LsunR, placed = light(p.nDustEmit), alone = light();
-  expect(Math.abs(placed.all / L - 1)).toBeLessThan(2e-5);
+const scene = buildGalaxyScene({ ...findScenario('Merger: long tails').params, nStellar: 2400, nDustEmit: 480 });
+const params = scene.galaxies[0]!.spec.params;
+const budget = params.intrinsicLum1e6LsunR;
+
+function light(dustBudget?: number) {
+  const made = generateGalaxySplats(params, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget });
+  return galaxyLight(made);
+}
+
+it('uses the same gas and ionising population with a placed dust budget', () => {
+  const placed = light(params.nDustEmit);
+  const alone = light();
   expect(alone.lines).toBeGreaterThan(0);
-  expect(alone.all).toBeGreaterThan(L);
-  expect(alone.all - L).toBeLessThan(alone.lines);
-  expect(alone.all / L - 1).toBeLessThan(.005);
+  expect(placed).toEqual(alone);
+});
+
+it('uses that equilibrium context in the placed resolved-star catalogue', () => {
+  const { contexts } = composedStarCatalogue(scene, 0);
+  expect(contexts).toHaveLength(scene.galaxies.length);
+  for (const ctx of contexts) {
+    expect(ctx.gas?.tables.mH2).toBeGreaterThan(0);
+  }
+});
+
+it('gives a placed progenitor its budget of light', () => {
+  const placed = light(params.nDustEmit);
+  expect(placed.clusters).toBeGreaterThan(0);
+  expect(Math.abs((placed.all - placed.lines) / budget - 1), JSON.stringify({ budget, ...placed })).toBeLessThan(2e-5);
+});
+
+it('adds the lines of a galaxy’s mapped regions when it is made alone', () => {
+  const alone = light();
+  expect(alone.lines).toBeGreaterThan(0);
+  expect(alone.all).toBeGreaterThan(budget);
+  expect(Math.abs(alone.all - budget - alone.lines) / budget).toBeLessThan(2e-5);
+  expect(alone.all / budget - 1).toBeLessThan(.005);
+});
+
+it('draws a merger starburst’s brighter clusters from its stellar luminosity budget', () => {
+  const params = { ...findScenario('antennae_merger').params, nStellar: 2800, nDustEmit: 600, mTime: 10 };
+  expect(buildGalaxyScene(params).starburstGain).toBeGreaterThan(1);
+  const { all, lines, clusters } = galaxyLight(generateProceduralSplats(params));
+  expect(clusters).toBeGreaterThan(0);
+  expect(Math.abs((all - lines) / params.intrinsicLum1e6LsunR - 1)).toBeLessThan(2e-5);
 });

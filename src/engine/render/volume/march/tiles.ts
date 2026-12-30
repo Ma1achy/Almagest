@@ -1,10 +1,12 @@
 import { each } from '../../../../core/math/geometry/components';
 import { dot, len, sub, type Vector3 } from '../../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../../core/result';
+import { airHead } from '../air/record';
 import type { FlatSpace } from '../../debug-picture/scene';
 import type { FlatView } from '../../debug-picture/view';
 import {
   packLamp,
+  placeVolumeOffsets,
   packLightGrid,
   VOLUME_BOUND_WORDS,
   VOLUME_FLAG_AIR_COUPLED,
@@ -64,7 +66,7 @@ function projectBound(
   const axis = (start: number) => each(i => floats[frame * stride + start + i]!);
   const horizontal = axis(8), vertical = axis(12), back = axis(16), focal = floats[frame * stride + 11]!;
   const pixelRad = 1 / Math.max(focal, 1);
-  if ((volume.flags & VOLUME_FLAG_AIR_COUPLED) !== 0 && volume.airData && volume.airData.length >= 48) {
+  if ((volume.flags & VOLUME_FLAG_AIR_COUPLED) !== 0 && volume.airData) {
     const distanceM = len(each(k => Math.max(leastM[k]!, -leastM[k]! - volume.sizeM[k]!, 0)));
     return { volume, frame, leastM, eyeM, distanceM, pixelRad, left: 0, right: width, top: 0, bottom: height };
   }
@@ -107,7 +109,13 @@ export function volumeTiles(
     const volumes = (space as Partial<VolumeSpace>).volumes;
     if (!volumes) continue;
     for (const volume of volumes) {
-      const hasAir = Boolean(volume.airData && volume.airData.length >= 48);
+      const hasAir = volume.airData !== undefined;
+      if (hasAir !== ((volume.flags & VOLUME_FLAG_AIR_COUPLED) !== 0)) {
+        return failed({ kind: 'volume-room', says: 'Air data and the coupling flag disagree. Supply the solved table together with its flag.' });
+      }
+      if (volume.airData && (volume.airData.length < airHead.rows * 4 || volume.airData.length % 4 !== 0)) {
+        return failed({ kind: 'volume-room', says: 'The air table is incomplete. Pack the whole solved field in rows of four words.' });
+      }
       if (volume.maxExtinctionPerM <= 0 && volume.maxEmissionPerM <= 0 && !hasAir) continue;
       const item = projectBound(volume, frame, view, width, height);
       if (!item) continue;
@@ -147,6 +155,10 @@ export function volumeTiles(
   const boundWords = new Uint32Array(bounds.buffer);
   const lampWords = new Uint32Array(lamps.buffer);
   const gridWords = new Uint32Array(grids.buffer);
+  if (visible.length === 0) {
+    boundWords[20] = VOLUME_NO_GRID;
+    boundWords[23] = VOLUME_NO_AIR;
+  }
 
   visible.sort((a, b) => b.distanceM - a.distanceM);
 
@@ -183,7 +195,7 @@ export function volumeTiles(
       nextGrid++;
     }
     let airOffset = VOLUME_NO_AIR;
-    if (volume.airData && volume.airData.length >= 48) {
+    if (volume.airData) {
       airOffset = nextAirFloat >> 2;
       airData.set(volume.airData, nextAirFloat);
       nextAirFloat += volume.airData.length;
@@ -199,7 +211,7 @@ export function volumeTiles(
         slices.push(dst.subarray(extraOffsets[k]!, extraOffsets[k]! + src.length));
         extraOffsets[k]! += src.length;
       }
-      volume.rebase?.(offsetsVec4, slices);
+      placeVolumeOffsets(volume, offsetsVec4.map(row => row * 4), slices[0]!);
     }
     const at = index * VOLUME_BOUND_WORDS;
     bounds.set([...leastM, volume.maxExtinctionPerM, ...volume.sizeM, volume.maxEmissionPerM,

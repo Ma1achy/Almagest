@@ -2,7 +2,7 @@ import hapkeWgsl from '../../../../../src/core/physics/matter/hapke.wgsl?raw';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import lawsWgsl from '../../../../../src/kinds/land/planet/land/page/laws.wgsl?raw';
+import lawsWgsl from './land/page/laws.wgsl?raw';
 import { cloudLand, grains, groundSent } from '../../../../../src/makers/land/terrain/cloud-ground/index';
 import { WORLDS } from '../../../../../src/makers/land/surfaces/worlds';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';

@@ -1,4 +1,6 @@
+import type { AddressedVerbAsk } from '../../universe/address/verb';
 import type { VisitTools } from '../agent-tools/controls';
+import type { PlugCard } from '../../core/plugs/cards';
 import type { ViewCard } from '../../core/plugs/views';
 import type { Result } from '../../core/result';
 import type { CameraState } from '../../engine/render/camera/flight/state';
@@ -10,6 +12,7 @@ import type { Inquiry } from '../../engine/render/frame/choice';
 import type { PictureReply } from '../../engine/render/frame/questions';
 import type { JobSource } from '../../engine/run/jobs/queue';
 import type { HostLevel, OpenWorld, WorldHost } from '../../engine/render/level/open-world';
+import type { FinderCard } from '../../universe/address/find';
 import type { Field, Science } from '../../search/field';
 import type { Moment } from '../../universe/time/clock';
 import type { Common, Law, OrderedLaw } from '../../universe/common';
@@ -48,18 +51,13 @@ export interface FaceRoom {
   elsewhere(seed: number): Take;
   png(width: number, height: number, rgba: Uint8Array): Promise<Result<string, { readonly kind: 'usage'; readonly say: string }>>;
 }
-export interface VerbAsk {
+export interface VerbAsk extends AddressedVerbAsk {
   readonly room?: FaceRoom;
+  readonly finders?: readonly { readonly card: FinderCard; readonly take: Take }[];
   readonly live?: Live;
-  readonly args: readonly string[];
-  readonly flags: Readonly<Record<string, string>>;
-  readonly seed: number;
   readonly how: Common;
-  readonly moment: Moment;
-  readonly address: string | null;
   readonly bodies?: readonly Body[];
   readonly system?: StarSystem;
-  readonly take: Take;
   page?(verb: string): Promise<Result<unknown, VerbFault>>;
   readonly visit?: Visit;
 }
@@ -97,8 +95,7 @@ export interface JobPlug {
   open(group?: 'eager' | 'rest', takeFor?: TakeFor): Promise<readonly JobSource[]>;
   news?(topic: string, value: unknown): Promise<void> | void;
 }
-export interface Plug {
-  readonly id: string;
+export interface Plug extends PlugCard {
   readonly name: string;
   readonly ticket: string;
   readonly onlyWith?: string;
@@ -106,10 +103,16 @@ export interface Plug {
   readonly causes?: Readonly<Record<string, Cause>>;
   readonly reads?: readonly FaceName[];
   readonly gives?: { readonly [F in FaceName]?: Giving<F> };
-  readonly world?: { readonly under?: readonly HostLevel[]; open(host: WorldHost): Promise<OpenWorld> };
+  readonly world?: {
+    readonly under?: readonly HostLevel[];
+    readonly when?: { readonly earlyRedshift: number; readonly pictureModes?: true };
+    open(host: WorldHost): Promise<OpenWorld>;
+  };
   readonly picture?: { readonly host: HostName; open(lease: Lease, take: Take): Promise<Host<FlatFrame>> };
+  readonly finders?: readonly FinderCard[];
   readonly fields?: { readonly science?: Science; readonly order?: number; open(): Promise<readonly Field[]> };
   readonly views?: readonly ViewCard[];
+  levelViews?(): Promise<readonly string[]>;
   readonly verbs?: readonly VerbCard[];
   readonly changes?: Changes | (() => Promise<Changes>);
   readonly jobs?: ((takeFor: TakeFor) => Promise<readonly JobSource[]>) | JobPlug;

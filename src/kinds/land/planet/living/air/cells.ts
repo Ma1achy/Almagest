@@ -10,12 +10,15 @@ import { VT_INTERIOR } from '../../../../../universe/web/lattice';
 export interface AirCells {
   data: Float32Array;
   width: number;
+  layers?: number;
   cellM: number;
   layerM: number;
   sea: boolean;
   ice: boolean;
+  pristineIce?: boolean;
   rain: boolean;
   radiusUm?: number;
+  variance?: number;
   refractiveIndex?: number;
 }
 
@@ -70,11 +73,10 @@ export function airCells(clouds: Clouds, weather: Weather, waters: Waters | unde
       const liquid = (medium.extinctionPerKm - medium.extinctionPerKm * medium.iceShare) * taper;
       const dampM = Math.max(0, Math.min(highM, mixedDepthM) - lowM);
       const dampKm = mixedDepthM > 0 ? mistBaseKm * (dampM / layerM) * Math.exp(-(lowM + highM) / (2 * mixedDepthM)) : 0;
-      const mistKm = (medium.dustOpticalDepth / (layerM / 1000) + dampKm) * taper;
       const rainKm = medium.rainPerKm * taper;
       data[at] = liquid;
       data[at + volume] = frozen;
-      data[at + 2 * volume] = mistKm;
+      data[at + 2 * volume] = dampKm * taper;
       data[at + 3 * volume] = rainKm;
       ice ||= frozen > 0;
       rain ||= rainKm > 0;

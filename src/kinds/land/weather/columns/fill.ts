@@ -2,6 +2,7 @@ import { len, type Vector3 } from '../../../../core/math/vec';
 import { succeeded } from '../../../../core/result';
 import { visibleBands } from '../../../../engine/render/matter/surface/answers';
 import type { AtmosphericBox, CloudBrick, Clouds } from '../../../../engine/render/volume/clouds/gives';
+import { litBrick, type LitBrick } from '../../../../engine/render/volume/clouds/samples';
 import type { VolumeBoundRecord } from '../../../../engine/render/volume/march/layout';
 import type { Answer } from '../../../../universe/address/faces';
 
@@ -12,7 +13,7 @@ export interface Fill extends AtmosphericBox {
   eyeM?: Vector3;
 }
 
-export type Filled = Answer<CloudBrick | VolumeBoundRecord | undefined>;
+export type Filled = Answer<CloudBrick | LitBrick | VolumeBoundRecord | undefined>;
 
 export function fillVolume(clouds: Clouds, box: Fill): Filled {
   const { eyeM, centreM, edgeM, side } = box;
@@ -24,5 +25,7 @@ export function fillVolume(clouds: Clouds, box: Fill): Filled {
   const sky = opened.value;
   const heightM = len(centreM) - sky.surfaceM, reachM = Math.sqrt(3) * edgeM / 2;
   if (!sky.varying && (heightM + reachM < 0 || heightM - reachM > sky.topM || !sky.topM)) return succeeded(undefined);
-  return succeeded(undefined);
+  const made = litBrick(sky, box.leastM, edgeM, eyeM, visibleBands, undefined, side);
+  if (!made.ok) return made;
+  return succeeded(made.value.layers.length ? made.value : undefined);
 }

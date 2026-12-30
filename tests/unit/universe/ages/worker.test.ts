@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import * as procedural from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import * as population from '../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/census';
+import { starAtAddress } from '../../../../src/search/distance/addressed';
 import * as catalogue from '../../../../src/universe/catalogue';
 import { catalogueAges } from '../../../../src/session/ages/catalogue';
 import { NONE } from '../../../../src/universe/common';
@@ -58,7 +59,11 @@ it('shares the draw between exact clock ticks while dating the members of each c
   const ages = catalogueAges({ seed, how: NONE });
   const count = vi.spyOn(population, 'census');
   const build = vi.spyOn(procedural, 'generateProceduralSplats');
-  for (const moment of [0n, 1n, 2n]) expect(valueOf(await ages.of({ address, moment })).catalogue?.address).toBe(address);
+  for (const moment of [0n, 1n, 2n]) {
+    expect(valueOf(await ages.of({ address, moment })).catalogue?.address).toBe(address);
+    expect(count).toHaveBeenCalledTimes(Number(moment) || 1);
+    expect(valueOf(starAtAddress({ seed, how: NONE, address, moment })).star.in).toEqual(where.star!.in);
+  }
   expect(count.mock.calls.map(call => call[3])).toEqual([0n, 1n, 2n]);
   expect(build).toHaveBeenCalledTimes(1);
 });
@@ -71,4 +76,13 @@ it('reports unavailable workers on a page without doing the work on its thread',
     ok: false, error: { kind: 'not-loaded', face: 'ages', why: expect.stringContaining('star worker') },
   });
   expect(build.mock.calls.length).toBe(0);
+});
+
+it('refuses an incomplete star address without drawing a galaxy', () => {
+  const build = vi.spyOn(procedural, 'generateProceduralSplats');
+  const address = '10/263/248/270/0';
+  expect(starAtAddress({ ...universe, address, moment: 0n })).toEqual({
+    ok: false, error: { kind: 'nothing-there', address, what: 'star' },
+  });
+  expect(build).not.toHaveBeenCalled();
 });

@@ -1,3 +1,4 @@
+import { rockPages } from '../../ground/rocks';
 import { placementOf } from './placement';
 import { depositPages, pageReadings } from './deposits';
 import type { SurfaceRecipe } from '../../../simulate/matter/patterns';
@@ -96,7 +97,7 @@ export async function catalogueFor(_picture: PictureOf, take: Take, asked: Place
 }
 
 type Sample = (spot: Spot, bands: Bands, page?: GroundSamples, eyeM?: Vec3) => Answer<SurfacePoint>;
-export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'full' | 'deposits' = 'full'): Promise<Answer<WithDaylight & Pick<PictureOf, 'palette'> & { sample: Sample; deposits?: ReturnType<typeof depositPages> }>> {
+export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'full' | 'deposits' = 'full'): Promise<Answer<WithDaylight & Pick<PictureOf, 'palette'> & { sample: Sample; rocks?: ReturnType<typeof rockPages>; deposits?: ReturnType<typeof depositPages> }>> {
   const picture = await faces.picture.of(asked);
   if (!picture.ok) return picture;
   const light = await lightAtBody(faces.light, asked, picture.value.design);
@@ -130,5 +131,6 @@ export async function atPlace(faces: SurfaceFaces, asked: PlaceAsked, mode: 'ful
     return succeeded({ recipe, corners, weather: here.weather, waterReturn: here.waterReturn, heightM: here.heightM, nearby: page && here.sky?.returns, placement: here.placement, normal: here.normal, pointM: here.pointM, cause: here.cause, light: beam.value });
   };
   const deposits = read ? depositPages(read) : undefined;
-  return succeeded({ sample, palette, deposits, daylight: light.value.daylight });
+  const rocks = picture.value.rockAt && rockPages(picture.value.rockAt);
+  return succeeded({ sample, palette, rocks, deposits, daylight: light.value.daylight });
 }

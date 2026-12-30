@@ -3,6 +3,7 @@ import { failed, succeeded } from '../../../../core/result';
 import type { Answer } from '../../../../universe/address/faces';
 import type { AirLamp, AirView } from '../../../../universe/systems/air/gives';
 import { skyBandsUm, skyRgb } from '../../light/sky/bands';
+import { packVacuumAir } from './record';
 
 export function vacuumView(lamps: readonly AirLamp[], albedo: readonly number[], radiusM: number, heightM: number,
   nightWm2SrUm: readonly number[] = [0, 0, 0, 0]): AirView {
@@ -20,6 +21,7 @@ export function vacuumView(lamps: readonly AirLamp[], albedo: readonly number[],
     volume: { radiusM, topM: 0 },
     surface: { albedo: [...albedo], directWm2Um, skyWm2Um },
     emission: { oxygenCdM2: 0, nightWm2SrUm: [...nightWm2SrUm] },
+    pack: () => succeeded(packVacuumAir(radiusM, albedo, nightWm2SrUm, lamps)),
     rays(directions, pixelRad, paths = 0): Answer<{ radianceWm2SrUm: Float32Array; transmission?: Float32Array; tracedWm2SrUm?: Float32Array }> {
       const count = directions.length / 3;
       if (!Number.isInteger(count) || !count || !(pixelRad > 0 && Number.isFinite(pixelRad))
@@ -56,9 +58,10 @@ export function vacuumView(lamps: readonly AirLamp[], albedo: readonly number[],
             const c = Math.max(-1, Math.min(1, dot(d, lamp.eastNorthUp)));
             const angle = Math.sqrt(Math.max(0, 2 * (1 - c)));
             if (angle < radius) {
-              const frac = angle / radius;
-              // source: sky-light look/sight.rs, linear limb darkening across the star disc.
-              const weight = (0.4 + 0.9 * Math.sqrt(Math.max(0, 1 - frac * frac))) / (Math.PI * radius * radius);
+              const r2 = (angle * angle) / (radius * radius);
+              // source: planet-air view.rs, wavelength-dependent limb darkening across the star disc.
+              const dark = 0.93 - 0.55 * (skyBandsUm[k]! - 0.39) / 0.31;
+              const weight = (1 - dark + dark * Math.sqrt(Math.max(0, 1 - r2))) / ((1 - dark / 3) * Math.PI * radius * radius);
               value += (lamp.fluxWm2Um[k] ?? 0) * weight;
             }
           }

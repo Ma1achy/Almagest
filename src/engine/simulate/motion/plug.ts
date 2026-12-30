@@ -1,4 +1,6 @@
-import type { Plug } from '../../../session/plug/contract';
+import type { Answer } from '../../../universe/address/faces';
+import type { Sample } from '../../../search/field';
+import type { ToolPlug as Plug } from '../../../session/plug/cards';
 
 export default {
   id: 'body-motion',
@@ -8,6 +10,28 @@ export default {
   gives: { motion: {
     from: ['bodies', 'minds', 'ground', 'contact', 'planet', 'weather'],
     open: (take, universe) => import('./face').then(m => m.openMotion(take, universe)),
+  } },
+  fields: { async open() {
+    const [{ texelM }, { succeeded }, { sayFault }, { motionSwaySpeed }] = await Promise.all([
+      import('../../../core/math/geometry/cube'), import('../../../core/result'),
+      import('../../../session/plug/register'), import('./field'),
+    ]);
+    return [{
+      id: 'ground.motion', name: 'Surface motion speed', unit: 'm/s', scale: 'ground', shape: 'ground',
+      family: 'physics', science: 'physics', range: 'sample', colour: 'linear', finest: 'ground cell',
+      cost: 'one weather sample', state: 'used', source: 'Aerodynamic sway speed from local wind and ground',
+      reads: [], faces: ['ground', 'weather', 'planet'],
+      async from(asked, take): Promise<Answer<Sample>> {
+        const opened = await motionSwaySpeed(asked, take);
+        if (!opened.ok) return opened;
+        return succeeded<Sample>(({ body, point }) => {
+          const world = body();
+          if (!world || !point.dir || point.groundLevel === undefined) return 'Choose a ground cell';
+          const reading = opened.value({ direction: point.dir, cellM: texelM(world.radius, point.groundLevel) });
+          return reading.ok ? reading.value : sayFault(reading.error);
+        });
+      },
+    }];
   } },
   verbs: [{
     name: 'poses', calculates: true, words: 'individual ID|stand SPECIES NUMBER AGE X Y Z CELL_M',

@@ -1,4 +1,6 @@
 import { failed, succeeded } from '../../core/result';
+import { nextTurn } from '../../core/workers/turn';
+import { BARRIER_GRID, barrierRows } from '../../makers/life/biospheres/habitat/barriers';
 import { atPlace } from '../../engine/run/fields/addressed';
 import { lifeWorldOf } from '../../kinds/land/planet/living/life-of-body';
 import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
@@ -6,15 +8,16 @@ import { conditionsDoor, measuredWorldLife, type WorldLife } from '../../makers/
 import type { ConditionsFault } from '../../makers/life/biospheres/habitat/conditions';
 import { burialWindows, type BurialWindow } from '../../makers/life/biospheres/habitat/fuels';
 import { lifeStageAt, type LifeChange } from '../../makers/life/biospheres/habitat/world';
-import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
+import type { Answer, Faces, PlaceAsked, Take } from '../../universe/address/faces';
 import type { Common } from '../../universe/common';
 import { worldSeed } from '../../universe/systems/record';
 import type { Moment } from '../../universe/time/clock';
 import { elapsedGyr, momentFromDeltaGyr } from '../../universe/time/now';
 import { habitatAt, type DatedHabitat } from './habitat';
 
-export async function datedHabitat(take: Take, asked: PlaceAsked, how: Common, edits: readonly LifeChange[]): Promise<Answer<DatedHabitat>> {
-  const aged = await atPlace(take, 'ages', asked);
+export async function datedHabitat(take: Take, asked: PlaceAsked, how: Common, edits: readonly LifeChange[],
+  ages?: Faces['ages']): Promise<Answer<DatedHabitat>> {
+  const aged = await (ages ? ages.of(asked) : atPlace(take, 'ages', asked));
   if (!aged.ok) return aged;
   const { body, ageGyr, system, phase } = aged.value;
   if (!body || body.kind === 'star' || ageGyr === null || !system || phase === 'gone' || phase === 'not yet') {
@@ -30,10 +33,24 @@ export async function datedHabitat(take: Take, asked: PlaceAsked, how: Common, e
     const world = lifeWorldOf(datedPlanet, body.radius, asked.address, imagined, edits);
     return {
       ...world, worldSeed: worldSeed(system.system, body),
-      ageGyr: ageGyr - elapsedGyr(asked.moment), oxygenAgeGyr: chemistry.ageGyr,
+      ageGyr: system.system.spec.age, oxygenAgeGyr: chemistry.ageGyr,
       liquidSea: chemistry.sea !== undefined,
     };
   });
+}
+
+export async function lifeFromHabitat(habitat: DatedHabitat): Promise<Answer<WorldLife>> {
+  const { world } = habitat;
+  const conditions = conditionsDoor(habitat);
+  const rows = barrierRows(conditions.heightAt, world.radiusM, BARRIER_GRID, world.liquidSea);
+  for (;;) {
+    const row = rows.next();
+    if (row.done) {
+      const measured = row.value;
+      return measured.ok ? measuredWorldLife(world, conditions, BARRIER_GRID, measured.value) : measured;
+    }
+    await nextTurn();
+  }
 }
 
 interface Chronology {
@@ -48,18 +65,19 @@ export async function lifeChronology(
   const { genesisGyr } = lifeStageAt(today.world, ageGyr).timeline;
   const since = asked.moment - momentFromDeltaGyr(ageGyr - genesisGyr);
   const windows = burialWindows(asked.moment, since, edits.map(edit => edit.sinceMoment));
-  const past = new Map<Moment, () => Answer<WorldLife>>();
+  const past = new Map<Moment, Answer<WorldLife>>();
   for (const { buriedAt } of windows) {
     const habitat = await datedHabitat(take, { ...asked, moment: buriedAt }, how, edits);
-    let opened: Answer<WorldLife> | undefined;
-    past.set(buriedAt, () => opened ??= habitat.ok ? measuredWorldLife(habitat.value.world, conditionsDoor(habitat.value)) : habitat);
+    const opened = habitat.ok ? await lifeFromHabitat(habitat.value) : habitat;
+    past.set(buriedAt, opened);
+    if (!opened.ok) break;
   }
   return {
     windows,
     at(moment) {
       if (moment === asked.moment) return succeeded(today);
       const open = past.get(moment);
-      return open ? open() : failed({ kind: 'part-not-in-yet', what: 'a dated habitat for this burial interval' });
+      return open ?? failed({ kind: 'part-not-in-yet', what: 'a dated habitat for this burial interval' });
     },
   };
 }

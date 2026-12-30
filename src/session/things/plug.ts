@@ -4,12 +4,17 @@ export default {
   id: 'things',
   name: 'Plants and stones',
   ticket: 'thing-levels',
-  reads: ['things', 'ground', 'changes', 'minds'],
+  reads: ['things', 'ground', 'changes', 'minds', 'light', 'works'],
   gives: { things: { from: ['ground', 'changes'], open: async take => {
     const [{ openThings }, { WORLD_KINDS }] = await Promise.all([import('./face'), import('../../kinds/shared/registry/world')]);
     return openThings(take, WORLD_KINDS);
   } } },
+  picture: { host: 'solid', open: async (lease, take) => {
+    const [{ openThings }, { drawnCode }] = await Promise.all([import('../../engine/render/things/host.gpu'), import('../../kinds/shared/registry/drawn')]);
+    return openThings(lease, take, drawnCode);
+  } },
   world: { under: ['ground'], open: host => import('./crew').then(m => m.pageThings(host)) },
+  levelViews: () => import('../../kinds/shared/registry/world').then(m => m.WORLD_KINDS.map(kind => kind.id)),
   views: [{
     id: 'things/census', label: 'Animal census', sentence: 'Mark animal census tiles on the measured ground.',
     scale: 'Each label gives the number of animals represented by its tile.', flat: true,

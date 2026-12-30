@@ -2,7 +2,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'vitest';
 import { builtInInstrumentRecords } from '../../../../../../src/engine/render/camera/capture/presets';
-import { EyeSight, type EyeLamp } from '../../../../../../src/engine/render/camera/lens/eye/sight.gpu';
+import type { GpuBrightSource } from '../../../../../../src/engine/render/camera/picture-layout';
+import { EyeSight } from '../../../../../../src/engine/render/camera/lens/eye/sight.gpu';
 import { EyeFace } from '../../../../../../src/engine/render/camera/lens/eye/face.gpu';
 import { CALM_EYE, humanEye, PUPILS, type EyeRecord, type EyeState } from '../../../../../../src/engine/render/camera/lens/eye/record';
 import { packBridgeParams } from '../../../../../../src/engine/render/camera/picture-layout';
@@ -15,9 +16,7 @@ const ONLY = process.env.EYE_ONLY?.split(',');
 const W = Number(process.env.EYE_W ?? 480), H = Math.round(W * 0.625);
 
 type Paint = (x: number, y: number) => readonly [number, number, number];
-interface Shot { eye?: Partial<EyeRecord>; state?: Partial<EyeState>; fovDeg: number; adapt: number; show?: number; paint: Paint; lamps?: (tan: number) => EyeLamp[] }
-
-const SKIN = { index: 1.4, scatterPerM: [1090, 1590, 1790], lossPerM: [41, 435, 415] } as const;
+interface Shot { eye?: Partial<EyeRecord>; state?: Partial<EyeState>; fovDeg: number; adapt: number; show?: number; paint: Paint; lamps?: (tan: number) => GpuBrightSource[] }
 
 const mixed = (a: readonly number[], b: readonly number[], t: number) => a.map((v, i) => v + (b[i]! - v) * t) as unknown as readonly [number, number, number];
 const waves = (x: number, k: number) => Math.sin(x * k + 1.3 * Math.sin(x * k * 0.37)) * 0.5 + Math.sin(x * k * 2.3 + 2) * 0.27 + Math.sin(x * k * 5.1) * 0.13;
@@ -34,8 +33,8 @@ const day: Paint = (x, y) => {
   return hut ? [3800, 3300, 2600] : [1050 * field, 1350 * field, 520 * field];
 };
 const night: Paint = (x, y) => (y > -0.05 + 0.02 * waves(x, 9) ? [0.004, 0.005, 0.009] : [0.05, 0.04, 0.026]);
-const lamp = (x: number, y: number, lux: number, colour: readonly number[]) => (tan: number): EyeLamp => ({
-  xPx: x * W / 2 + W / 2, yPx: H / 2 - y * W / 2, fluxRgb: colour.map(c => (c * lux) / (tan * tan)) as unknown as readonly [number, number, number],
+const lamp = (x: number, y: number, lux: number, colour: readonly number[]) => (tan: number): GpuBrightSource => ({
+  xPx: x * W / 2 + W / 2, yPx: H / 2 - y * W / 2, depthM: 100, fluxRgb: colour.map(c => (c * lux) / (tan * tan)) as unknown as readonly [number, number, number],
 });
 const WARM = [1.35, 0.95, 0.45], COOL = [0.85, 1, 1.2];
 const street = [
@@ -50,12 +49,13 @@ const SHOTS: Record<string, Shot> = {
   'day, open': { fovDeg: 70, adapt: 3000, paint: day },
   'day, half shut': { fovDeg: 70, adapt: 3000, paint: day, state: { squint: 0.75 } },
   'day, nearly shut': { fovDeg: 70, adapt: 2000, paint: day, state: { squint: 0.93 } },
-  'shut, sun on the lid': { fovDeg: 70, adapt: 1500, show: 6500, paint: day, state: { shut: 1 }, lamps: tan => [lamp(0.2, 0.75, 1e5, [1, 0.97, 0.9])(tan)] },
+  'shut, sun on the lid': { fovDeg: 70, adapt: 1500, show: 4000, paint: day, state: { shut: 1 }, lamps: tan => [lamp(0.2, 0.75, 1e5, [1, 0.97, 0.9])(tan)] },
   'sun just outside': { fovDeg: 70, adapt: 3000, paint: day, state: { squint: 0.5 }, lamps: tan => [lamp(0.35, 0.72, 1e5, [1, 0.97, 0.9])(tan)] },
   'lamp at night, open': { fovDeg: 50, adapt: 0.05, show: 0.6, paint: night, lamps: tan => [lamp(0, 0.1, 2, WARM)(tan)] },
   'lamp at night, squint': { fovDeg: 50, adapt: 0.05, show: 0.6, paint: night, state: { squint: 0.72 }, lamps: tan => [lamp(0, 0.1, 2, WARM)(tan)] },
   'lamp close, open': { fovDeg: 9, adapt: 0.05, show: 6, paint: () => [0.004, 0.005, 0.009], lamps: tan => [lamp(0, 0, 0.5, WARM)(tan)] },
   'lamp close, squint': { fovDeg: 9, adapt: 0.05, show: 6, paint: () => [0.004, 0.005, 0.009], state: { squint: 0.72 }, lamps: tan => [lamp(0, 0, 0.5, WARM)(tan)] },
+  'street, squint': { fovDeg: 60, adapt: 0.3, show: 0.8, paint: night, state: { squint: 0.72 }, lamps: tan => street.map(([x, y, lux, colour]) => lamp(x, y, lux, colour)(tan)) },
   'street of lamps': { fovDeg: 60, adapt: 0.3, show: 0.8, paint: night, lamps: tan => street.map(([x, y, lux, colour]) => lamp(x, y, lux, colour)(tan)) },
   'Moon': { fovDeg: 14, adapt: 0.5, show: 25, paint: (x, y) => {
     const tan = Math.tan(7 * Math.PI / 180), deg = Math.hypot(x - 0.05, y - 0.05) * tan * 180 / Math.PI;
@@ -73,7 +73,7 @@ it.skipIf(!DIR)('draws the check sheet of what the eye sees', () => {
   mkdirSync(DIR!, { recursive: true });
   const native = nativeDevice(3);
   const eyeRecord = builtInInstrumentRecords().eye!;
-  const record = { ...eyeRecord, tone: { ...eyeRecord.tone, contrastFloor: 0 } } as typeof eyeRecord;
+  const record = eyeRecord;
   for (const [name, shot] of Object.entries(SHOTS)) {
     if (ONLY && !ONLY.some(part => name.includes(part))) continue;
     const began = Date.now();
@@ -85,15 +85,19 @@ it.skipIf(!DIR)('draws the check sheet of what the eye sees', () => {
     }
     const lamps = shot.lamps?.(tan) ?? [];
     for (const { xPx, yPx, fluxRgb } of lamps) {
-      const x = Math.round(xPx - 0.5), y = Math.round(yPx - 0.5);
-      if (x >= 0 && y >= 0 && x < W && y < H) fluxRgb.forEach((v, c) => { words[(y * W + x) * 4 + c]! += v; });
+      for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]].map(([dx, dy]) => [Math.floor(xPx) + dx!, Math.floor(yPx) + dy!] as const)) {
+        const share = Math.max(0, 1 - Math.abs(xPx - x)) * Math.max(0, 1 - Math.abs(yPx - y));
+        if (x >= 0 && y >= 0 && x < W && y < H) fluxRgb.forEach((v, c) => { words[(y * W + x) * 4 + c]! += v * share; });
+      }
     }
     const bytes = W * H * 16;
     const plane = native.device.createBuffer({ size: bytes, usage: 0 }), out = native.device.createBuffer({ size: bytes, usage: 0 });
     native.write(plane, words);
     const eye = { ...humanEye(19), ...shot.eye }, state = { ...CALM_EYE, ...shot.state };
-    const seen = new EyeSight(native.device, SKIN);
-    native.run(encoder => seen.encode(encoder, eye, state, { plane: { buffer: plane, width: W, height: H, stride: W }, pixelRad: tan, lamps, meanRgb: mean as [number, number, number], adaptingCdM2: shot.adapt }, out));
+    const seen = new EyeSight(native.device);
+    const look = () => native.run(encoder => seen.encode(encoder, eye, state, { plane: { buffer: plane, width: W, height: H, stride: W }, pixelRad: tan, sources: lamps, meanRgb: mean as [number, number, number], adaptingCdM2: shot.adapt }, out));
+    look();
+    for (let frame = 0; seen.waiting > 0 && frame < 60; frame++) look();
     const file = name.replace(/[^a-z]+/gi, '-');
     writeFileSync(join(DIR!, `${file}.f32`), new Uint8Array(native.read(out).buffer));
     const bridge = packBridgeParams(record, {}, { width: W, height: H, stride: W, alreadySrgb: false, refGreyCdM2: shot.show ?? shot.adapt * 0.6, adaptCdM2: shot.show ?? shot.adapt });
@@ -107,16 +111,18 @@ it.skipIf(!DIR)('draws the check sheet of what the eye sees', () => {
 const FACES: Record<string, { eye?: Partial<EyeRecord>; state?: Partial<EyeState>; pupilMm: number }> = {
   'front: calm': { pupilMm: 3.2 }, 'front: squint': { pupilMm: 2.4, state: { squint: 0.72 } }, 'front: blink half way': { pupilMm: 3.2, state: { shut: 0.5 } },
   'front: shut': { pupilMm: 3.2, state: { shut: 1 } }, 'front: another seed, pale': { pupilMm: 5, eye: { ...humanEye(77), pigment: 1.2 } },
+  'front: shut, brown skin': { pupilMm: 3.2, state: { shut: 1 }, eye: { skin: { ...humanEye().skin, melanosomes: 0.22 } } },
+  'front: calm, dark skin': { pupilMm: 3.2, eye: { seed: 5, pigment: 0.1, skin: { ...humanEye().skin, melanosomes: 0.4 } } },
   'front: slit, no lashes': { pupilMm: 7, eye: { pupil: PUPILS['vertical-slit'], pigment: 1, lids: humanEye().lids.map(({ lashes: _, ...lid }) => lid) } },
 };
 it.skipIf(!DIR || process.env.EYE_FACES === 'no')('draws the eye from the front', () => {
   mkdirSync(DIR!, { recursive: true });
-  const native = nativeDevice(3), face = new EyeFace(native.device, SKIN);
+  const native = nativeDevice(3), face = new EyeFace(native.device);
   for (const [name, { eye, state, pupilMm }] of Object.entries(FACES)) {
     const out = native.device.createBuffer({ size: W * H * 16, usage: 0 });
     native.run(encoder => face.encode(encoder, { ...humanEye(19), ...eye }, { ...CALM_EYE, ...state }, pupilMm, [W, H], out));
     const light = native.read(out), bytes = new Uint8Array(W * H * 4);
-    for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) bytes[i * 4 + c] = Math.round(255 * Math.min(1, Math.max(0, light[i * 4 + c]!)) ** (1 / 2.2));
+    for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) bytes[i * 4 + c] = Math.round(255 * Math.min(1, Math.max(0, light[i * 4 + c]! / 26000)) ** (1 / 2.2));
     for (let i = 0; i < W * H; i++) bytes[i * 4 + 3] = 255;
     writeFileSync(join(DIR!, `${name.replace(/[^a-z]+/gi, '-')}.rgba`), bytes);
   }

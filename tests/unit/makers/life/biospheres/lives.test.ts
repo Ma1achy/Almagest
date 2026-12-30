@@ -11,6 +11,13 @@ import { GROUPS, LIFE_KEYS, LIFE_WORDS, lifeOn, needs } from '../../../../../src
 import { outward } from '../../../../../src/session/star-systems/scene';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 import type { Body, StarSystem, Vector3 } from '../../../../../src/universe/systems/record';
+import { craftAt } from '../../../../../src/search/catalogue/craft';
+import { findPlaces } from '../../../../../src/search/find/verb';
+import { factsFace } from '../../../../../src/session/inquiry/facts';
+import { succeeded } from '../../../../../src/core/result';
+import type { FaceName, Faces, Take } from '../../../../../src/universe/address/faces';
+import { valueOf } from '../../../names/value';
+import { datedHome } from '../../built/space-works/home';
 import { ALL, every, systemsOf, told } from './sample';
 
 const SOME: Common = { imagined: .4, peoples: .5 };
@@ -36,11 +43,35 @@ describe('what lives where', () => {
       for (const { s, b } of sample) {
         const own = withLife(s, how), at = own.bodies.find(x => x.id === b.id)!, life = lifeOn(s, b, how), scene = sceneAt(own, at), ball = scene.spheres.find(x => x.id === b.id)!;
         if (life?.ordinary) expect(herb.wanted!({ spheres: [ball] } as never), b.id).toBeTruthy(); else if (herb.wanted!({ spheres: [ball] } as never)) expect(plantsOn(livingPlanet(own, at)).green).toBe(false); expect(!!life?.imagined).toBe(!!wildOn(ball.land)); if (life?.ordinary) yes++;
-        const laid = (scene.laid ?? []).filter(l => l.body === b.id), has = (k: string) => laid.some(l => l.kind === k); expect(!!life?.peoples?.includes('stations')).toBe(has('space-station')); expect(!!life?.peoples?.includes('ships')).toBe(has('space-ship'));
+
       }
       expect(yes).toBeGreaterThan(10);
     }
   });
+  it('finds the stations that stand at the requested date', async () => {
+    const { system, home, address, early, moment, take, universe } = await datedHome();
+    const stations = valueOf(await craftAt(take, { address, moment }));
+    expect(stations.length).toBeGreaterThan(0);
+    for (const body of system.bodies) {
+      const present = lifeOn(system, body, ALL, stations)?.peoples?.includes('stations') ?? false;
+      expect(present).toBe(stations.some(craft => craft.station.record.placement.hostBodyId === body.id));
+    }
+    expect(lifeOn(system, home, NONE, stations)?.peoples).toBeUndefined();
+
+    const facts = factsFace(take, universe);
+    const from: Take = async <F extends FaceName>(name: F) => name === 'facts' ? succeeded(facts as Faces[F]) : take(name);
+    const ask = { args: ['station'], flags: {}, address, take: from, ...universe };
+    const later = valueOf(await findPlaces({ ...ask, moment }));
+    expect(later.matches.map(match => match.address)).toEqual(stations.map(craft => craft.station.record.address));
+    const first = valueOf(await findPlaces({ ...ask, moment: early }));
+    expect(first.matches).toEqual([]);
+    const ships = valueOf(await findPlaces({ ...ask, args: ['ship'], moment }));
+    expect(ships.matches).toEqual([]);
+    expect(ships.unavailable).toContainEqual({
+      address, stage: 'ship', fault: { kind: 'part-not-in-yet', what: 'a catalogue of ships in flight' },
+    });
+  });
+
   it('is the same however often and in whatever order it is asked, and leaves the record alone', () => {
     const s = systems.find(q => q.bodies.some(b => lifeOn(q, b, ALL)?.imagined))!, before = JSON.stringify(s), a = s.bodies.map(b => JSON.stringify(lifeOn(s, b, ALL))); s.bodies.forEach(b => lifeOn(s, b, NONE)); expect([...s.bodies].reverse().map(b => JSON.stringify(lifeOn(s, b, ALL))).reverse()).toEqual(a); expect(JSON.stringify(s)).toBe(before);
     for (const b of s.bodies) { expect(lifeOn(s, b, NONE)?.imagined).toBeUndefined(); expect(lifeOn(s, b, NONE)?.peoples).toBeUndefined(); expect(lifeOn(s, b, NONE)?.ordinary).toEqual(lifeOn(s, b, ALL)?.ordinary); }

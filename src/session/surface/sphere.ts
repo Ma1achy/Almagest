@@ -8,7 +8,9 @@ import { WORLDS } from '../../makers/land/planet-sites/living/record';
 import { LAND_VIEWS, landScene } from '../../kinds/land/planet/land/views';
 import { placeKey, type PlaceParts } from '../../universe/address/place-key';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
+import { systemWithAge } from '../../universe/systems/dated';
 import { surfaceOf } from '../star-systems/surface';
+import { landAtDate } from '../star-systems/terrain';
 
 export async function pictureSphere(take: Take, asked: PlaceAsked, parts: PlaceParts): Promise<Answer<{ sphere: Pick<Sphere, 'land' | 'radiusM' | 'air'>; design?: DesignSky }>> {
   const { address } = asked;
@@ -34,5 +36,6 @@ export async function pictureSphere(take: Take, asked: PlaceAsked, parts: PlaceP
   if (!dated.ok) return dated;
   const { system, body } = dated.value;
   if (!body || !system || body.kind === 'star') return failed({ kind: 'nothing-there', address, what: 'solid ground at this date' });
-  return succeeded({ sphere: surfaceOf(system.system, body) });
+  const sphere = surfaceOf(systemWithAge(system.system, system.ageGyr), body);
+  return succeeded({ sphere: sphere.land ? { ...sphere, land: landAtDate(sphere.land, asked.moment) } : sphere });
 }

@@ -28,7 +28,9 @@ fn recipeSun(recipe: MaterialRow, pointM: vec3f, shape: vec3f, cellM: f32, cause
   // source: sample the horizon at logarithmic intervals out to one radius or the shadow of a standing piece, whichever is shorter
   var endM = cellM;
   if (recipe.family == LOOSE_BED && recipe.layers > 0u) {
-    endM = max(cellM, min(0.5 * recipe.piece.x, recipe.piece.y * run / elevation));
+    let pieceEndM = min(0.5 * recipe.piece.x, recipe.piece.y * run / elevation);
+    let rippleEndM = select(0.0, min(0.5 * recipe.own[4], recipe.own[5] * run / elevation), recipe.own[4] > 0.0 && recipe.own[5] > 0.0);
+    endM = max(cellM, max(pieceEndM, rippleEndM));
   }
   let steps = select(0u, 3u, endM > cellM);
   var visible = 1.0;

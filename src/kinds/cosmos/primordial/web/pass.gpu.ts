@@ -1,6 +1,7 @@
 import { WEB } from '../ask';
-import type { DarkMade } from './dark';
+import { darkOf, type DarkMade } from './dark';
 import { neighbourRows } from './flight';
+import { blockOf, peopleOf } from './map';
 import { BLOCK, POINTS, SIDE, blocksInView } from '../view-blocks';
 import type { WebView } from './view';
 import type { Jobs } from '../../../../engine/run/jobs/queue';
@@ -18,7 +19,7 @@ const HALOS = 512, LEVELS = 7, MOST = 800;
 const AT_REST = 3, MOVING = 48, AT_ONCE = 96;
 
 export class EarlyWeb {
-  private readonly pipes: { move: GPUComputePipeline; lay: GPUComputePipeline }; private readonly tones = new Map<GPUTextureFormat, GPURenderPipeline>(); private readonly module: GPUShaderModule;
+  private readonly pipes: { move: GPUComputePipeline; lay: GPUComputePipeline }; private readonly tones = new Map<string, GPURenderPipeline>(); private readonly module: GPUShaderModule;
   private readonly stars_: Partial<Record<Mark, GPURenderPipeline>> = {}; private field?: { texture: GPUTexture; made: Pick<DarkMade, 'most' | 'spread'> };
   private readonly uniform: GPUBuffer; private readonly tone: GPUBuffer; private readonly given: GPUBuffer; private readonly halos: GPUBuffer; private readonly moved: GPUBuffer;
   private sums: GPUBuffer[] = []; private stars?: GPUTexture; private readonly people = new Map<string, People>(); private near?: People; private laid = 1;
@@ -101,13 +102,67 @@ export class EarlyWeb {
     p.end(); q.submit([e.finish()]);
   }
 
-  encode(enc: GPUCommandEncoder, target: GPUTextureView, format: GPUTextureFormat, v: WebView, width: number, height: number): void {
-    if (this.front < 0) return;
-    let pipe = this.tones.get(format);
-    if (!pipe) this.tones.set(format, pipe = this.device.createRenderPipeline({ label: 'early web tone', layout: 'auto', vertex: { module: this.module, entryPoint: 'vs_full' }, fragment: { module: this.module, entryPoint: 'fs_tone', targets: [{ format }] } }));
+  prepareDirect(v: WebView, width: number, height: number, maxBlocks = 24): boolean {
+    const w = Math.ceil(width / 2), h = Math.ceil(height / 2);
+    if (this.size[0] !== w || this.size[1] !== h) {
+      let n = 0, a = w, b = h;
+      for (let l = 0; l < LEVELS; l++) { n += a * b; a = (a + 1) >> 1; b = (b + 1) >> 1; }
+      retire(this.device, ...this.sums, this.stars);
+      this.size = [w, h];
+      this.key = '';
+      this.front = -1;
+      this.sums = [0, 1].map(i => this.device.createBuffer({ label: `early web: sums ${i}`, size: 8 * n, usage: 0x80 | 0x8 }));
+      this.stars = this.device.createTexture({ label: 'early web: galaxies', size: [width, height], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    }
+    const eyes = v.eyes ?? [v.eye];
+    const list = eyes.length ? blocksInView(v.eye, v.rows, [v.tan, v.tan * height / width], v.near, v.far + (v.shut ?? 0)).slice(0, maxBlocks) : [];
+    const key = JSON.stringify([v.seed, eyes, v.rows, v.tan, v.near, v.far, v.fade, v.soft, v.sub, v.refine, v.knots, w, h, v.dark?.frame, list.length && v.redshift(list[0]!)]);
+    if (v.dark && !this.field) this.takeField(darkOf(v.seed));
+    for (const p of v.people) {
+      const k = JSON.stringify(p);
+      if (!this.people.has(k)) this.people.set(k, this.rows(peopleOf(p).rows));
+    }
+    if (key !== this.key || this.front < 0) {
+      this.key = key;
+      const target = this.front === 0 ? 1 : 0;
+      const clearEnc = this.device.createCommandEncoder();
+      clearEnc.clearBuffer(this.sums[target]!);
+      this.device.queue.submit([clearEnc.finish()]);
+      for (const cell of list) {
+        const z = v.redshift(cell);
+        const name = `${v.seed}|${z}|${cell}`;
+        let block = this.blocks.get(name);
+        if (!block) {
+          block = blockOf({ seed: v.seed, z, cell });
+          this.blocks.set(name, block);
+        }
+        for (const eye of eyes) this.lay(block, cell, v, eye, this.sums[target]!, v.refine, v.sub);
+      }
+      this.front = target;
+      this.laid = Math.max(1, eyes.length);
+      this.frontCoarse = false;
+    }
+    const enc = this.device.createCommandEncoder({ label: 'early web stars' });
+    this.encodeStarsPass(enc, v, width, height);
+    this.device.queue.submit([enc.finish()]);
+    return this.front >= 0;
+  }
+
+  private encodeStarsPass(enc: GPUCommandEncoder, v: WebView, width: number, height: number): void {
     const s = enc.beginRenderPass({ label: 'early web galaxies', colorAttachments: [{ view: this.stars!.createView(), loadOp: 'clear', clearValue: [0, 0, 0, 0], storeOp: 'store' }] });
-    const uniform = (label: string, n: number, v: number[]) => { const u = this.device.createBuffer({ label: `early web: ${label}`, size: 4 * n, usage: 0x48, mappedAtCreation: true }); new Float32Array(u.getMappedRange()).set(v); u.unmap(); retire(this.device, u); return { buffer: u }; };
-    const put = (kind: Mark, what: GPUBindingResource[], ...n: [number, number?]) => { const p = this.pipe(kind); s.setPipeline(p); s.setBindGroup(0, this.device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: what.map((resource, binding) => ({ binding, resource })) })); s.draw(...n); };
+    const uniform = (label: string, n: number, vals: number[]) => {
+      const u = this.device.createBuffer({ label: `early web: ${label}`, size: 4 * n, usage: 0x48, mappedAtCreation: true });
+      new Float32Array(u.getMappedRange()).set(vals);
+      u.unmap();
+      retire(this.device, u);
+      return { buffer: u };
+    };
+    const put = (kind: Mark, what: GPUBindingResource[], ...n: [number, number?]) => {
+      const p = this.pipe(kind);
+      s.setPipeline(p);
+      s.setBindGroup(0, this.device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: what.map((resource, binding) => ({ binding, resource })) }));
+      s.draw(...n);
+    };
     const share = v.share ?? 1, shut = v.shut ?? 0, d = v.dark, foc = width / 2 / v.tan;
     if (d && this.field) {
       const { made, texture } = this.field, k = Math.min(made.spread.length - 1, d.frame), j = Math.floor(k), spread = made.spread[j]! + (k - j) * ((made.spread[j + 1] ?? made.spread[j]!) - made.spread[j]!);
@@ -119,6 +174,40 @@ export class EarlyWeb {
     if (v.grain) put('grain', [uniform('grain', 12, [width, height, v.tan, 0, ...v.grain.noise.map(c => c * width / 1600), 0, ...v.grain.dark, 0])], 3);
     if (v.neighbours && this.near) put('stamp', [uniform('neighbours', 24, [...camera(1), 0, 1e9, 1e9, v.neighbours * (width / 1280) ** 2, 0, 0, 0, 1]), { buffer: this.near.buffer }], 4, this.near.count);
     s.end();
+  }
+
+  private tonePipeline(format: GPUTextureFormat, withDepth: boolean): GPURenderPipeline {
+    const key = `${format}|${withDepth ? 'depth' : 'flat'}`;
+    let pipe = this.tones.get(key);
+    if (!pipe) {
+      pipe = this.device.createRenderPipeline({
+        label: 'early web tone',
+        layout: 'auto',
+        vertex: { module: this.module, entryPoint: 'vs_full' },
+        fragment: { module: this.module, entryPoint: 'fs_tone', targets: [{ format }] },
+        depthStencil: withDepth ? { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' } : undefined,
+      });
+      this.tones.set(key, pipe);
+    }
+    return pipe;
+  }
+
+  drawIntoPass(pass: GPURenderPassEncoder, format: GPUTextureFormat, v: WebView, width: number, height: number): boolean {
+    if (this.front < 0 || !this.stars) return false;
+    const share = v.share ?? 1;
+    const pipe = this.tonePipeline(format, true);
+    this.device.queue.writeBuffer(this.tone, 0, Float32Array.of(...this.size, width, height, v.mean, v.boost, v.lift * share, v.melt, v.exposure, v.sat ?? 1.2, v.floor * share, this.laid));
+    pass.setPipeline(pipe);
+    pass.setBindGroup(1, this.device.createBindGroup({ layout: pipe.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: this.tone } }, { binding: 1, resource: { buffer: this.sums[this.front]! } }, { binding: 2, resource: this.stars.createView() }] }));
+    pass.draw(3);
+    return true;
+  }
+
+  encode(enc: GPUCommandEncoder, target: GPUTextureView, format: GPUTextureFormat, v: WebView, width: number, height: number): void {
+    if (this.front < 0) return;
+    const pipe = this.tonePipeline(format, false);
+    this.encodeStarsPass(enc, v, width, height);
+    const share = v.share ?? 1;
     this.device.queue.writeBuffer(this.tone, 0, Float32Array.of(...this.size, width, height, v.mean, v.boost, v.lift * share, v.melt, v.exposure, v.sat ?? 1.2, v.floor * share, this.laid));
     const p = enc.beginRenderPass({ label: 'early web tone', colorAttachments: [{ view: target, loadOp: 'load', storeOp: 'store' }] });
     p.setPipeline(pipe);

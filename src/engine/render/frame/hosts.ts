@@ -10,15 +10,18 @@ import { profileMs } from '../../../core/tape/profile';
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { BareEnds } from '../debug-picture/draws';
-import type { PicturePass } from '../debug-picture/passes.gpu';
+import type { PictureEncoder, PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
+import type { StandingShade } from '../things/shade-binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
 
-export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
+export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
   readonly points?: PointPass;
   readonly surface?: SurfacePass;
   readonly surfaceHits?: GpuSurfaceHitTarget;
+  standing?: StandingShade;
+  matterFor?(pass: PicturePass['pass']): PicturePass['bindMatter'];
   camera: CameraState;
   frames: FlightFrames;
   scene: FlatScene;
@@ -33,9 +36,13 @@ export interface Host<F> {
   readonly needs: readonly Need<F>[];
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
   giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
-  encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
+  readonly surfaceRevision?: string;
+  prepareSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
+  encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep, preserve?: boolean): Answer<void>;
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
   prepare(frame: F): boolean;
+  beforePass?(encoder: PictureEncoder, frame: F): void;
+  submitted?(): void;
   draw(frame: F): boolean;
   destroy(): void;
   readonly reusable?: boolean;
@@ -100,11 +107,18 @@ export class Hosts<F> {
 
   get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight || host.encodeSurfaceHits)); }
   get hasLightGivers() { return this.active.some(({ host }) => !!host.giveLight); }
-  get hasSurfaceHitEncoders() { return this.active.some(({ host }) => !!host.encodeSurfaceHits); }
+  get surfaceRevision() { return this.active.map(({ host }) => host.surfaceRevision ?? 0).join(','); }
+  get hasSurfaceHitEncoders() { return this.active.some(({ host, ready }) => ready && !!host.encodeSurfaceHits); }
 
   encodeSurfaceHits(frame: F, step: SurfaceHitEncodeStep): Answer<void> {
-    for (const { host } of this.active) if (host.encodeSurfaceHits) {
-      const sent = host.encodeSurfaceHits(frame, step);
+    for (const { host, ready } of this.active) if (ready && host.prepareSurfaceHits) {
+      const sent = host.prepareSurfaceHits(frame, step);
+      if (!sent.ok) return sent;
+    }
+    let preserve = 'hasPriorHits' in step.target && step.target.hasPriorHits === true;
+    const target = { ...step.target, markWritten() { preserve = true; step.target.markWritten(); } };
+    for (const { host, ready } of this.active) if (ready && host.encodeSurfaceHits) {
+      const sent = host.encodeSurfaceHits(frame, { ...step, target }, preserve);
       if (!sent.ok) return sent;
     }
     return succeeded(undefined);
@@ -140,6 +154,11 @@ export class Hosts<F> {
       this.readings[i]!.prepareMs = profileMs() - start;
     }
   }
+
+  beforePass(encoder: PictureEncoder, frame: F) {
+    for (const { host, ready } of this.active) if (ready) host.beforePass?.(encoder, frame);
+  }
+  submitted() { for (const { host, ready } of this.active) if (ready) host.submitted?.(); }
 
   get reusable() { return this.active.every(part => part.host.reusable); }
   get waiting() { return this.active.some(part => part.host.waiting); }

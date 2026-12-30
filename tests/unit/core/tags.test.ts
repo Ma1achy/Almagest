@@ -1,10 +1,12 @@
 import { valueOf } from '../names/value';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Vector3 } from '../../../src/names/place/where';
 import type { Galaxy } from '../../../src/universe/census/galaxy';
+import { datedHome } from '../makers/built/space-works/home';
+import { craftAt, datedCraftAt } from '../../../src/search/catalogue/craft';
 import { FarStars } from '../../../src/search/distance/far';
 import { Finder } from '../../../src/search/find/match';
-import { answers, readTags, sortsFor, TAG_WORDS, type Asked, type Found, type Reach } from '../../../src/search/tagged';
+import { answers, readTags, sortsFor, TAG_WORDS, Tagged, type Asked, type Found, type Reach } from '../../../src/search/tagged';
 import { SearchClient, type Port } from '../../../src/search/client';
 import { serveSearch, type FromSearch, type ToSearch } from '../../../src/search/service';
 import { HOME } from '../../../src/session/universe';
@@ -14,7 +16,7 @@ import { FAMILIES, MEASURES, openIn, tagOf, TAGS, tagsOf, thingsIn, type Thing }
 import { ALL, finder as f, look, on, run, sky, stars, tagged as g } from './catalogue';
 
 describe('the table', () => {
-  it('each tag finds something in one universe or another', () => {
+  it('each tag finds something in one universe or another', async () => {
     const unseen = new Set(TAGS);
     const galaxyTags = TAGS.filter(tag => tag.of.includes('galaxy'));
     const systemTags = TAGS.filter(tag => tag.of.some(kind => kind !== 'galaxy' && kind !== 'nebula'));
@@ -32,6 +34,9 @@ describe('the table', () => {
         if (!waiting(systemTags)) break;
       }
     }
+    const { system, address, moment, take, universe } = await datedHome();
+    const stations = valueOf(await craftAt(take, { address, moment }));
+    for (const thing of thingsIn(system, universe.how, stations)) see(thing);
     for (const sight of look.sights!) see({ of: 'nebula', sight });
     for (const how of [ALL, commonIn({ began: 2 })]) {
       if (!waiting(galaxyTags)) break;
@@ -52,22 +57,44 @@ describe('the table', () => {
   });
 });
 describe('the search', () => {
-  it('keeps to its numbers, and to how far it may go', () => {
-    const q: Asked = { ...on('planet'), ranges: { warmth: [273, 303], distance: [0, 15] } }, { found, reach } = run(q); expect(found.length).toBeGreaterThan(5); expect(found.every(x => x.facts.warmth! >= 273 && x.facts.warmth! <= 303 && x.distance! <= 15)).toBe(true); expect(reach!.pc).toBeLessThanOrEqual(15); expect(reach!.stars).toBeLessThan(stars.length);
-    expect(run({ tags: [], ranges: { gravity: [.9, 1.1] } }, 5).found.every(x => x.of === 'world')).toBe(true); expect(run({ tags: [] }).found).toEqual([]);
+  it('keeps to its numbers, and to how far it may go', async () => {
+    const q: Asked = { ...on('planet'), ranges: { warmth: [273, 303], distance: [0, 15] } }, { found, reach } = await run(q); expect(found.length).toBeGreaterThan(5); expect(found.every(x => x.facts.warmth! >= 273 && x.facts.warmth! <= 303 && x.distance! <= 15)).toBe(true); expect(reach!.pc).toBeLessThanOrEqual(15); expect(reach!.stars).toBeLessThan(stars.length);
+    expect((await run({ tags: [], ranges: { gravity: [.9, 1.1] } }, 5)).found.every(x => x.of === 'world')).toBe(true); expect((await run({ tags: [] })).found).toEqual([]);
   });
-  it('looks only where something can answer', () => {
+  it('looks only where something can answer', async () => {
     expect([...sortsFor(on('barred'))]).toEqual(['galaxy']);
     expect([...sortsFor(on('barred', 'rings'))]).toEqual([]);
     expect([...sortsFor(on('two-suns'))]).toEqual(['system', 'star', 'world', 'comet']);
-    expect(run(on('barred', 'rings'))).toMatchObject({ found: [], reach: { done: true, stars: 0, galaxies: 0 } });
+    expect(await run(on('barred', 'rings'))).toMatchObject({ found: [], reach: { done: true, stars: 0, galaxies: 0 } });
   });
-  it('says what may be there and is not sure, and never a finds-of-a-kind', () => { const l = run(on('alien'), 5).found; expect(l).toHaveLength(5); for (const x of l) { expect(x.may).toEqual(['alien']); expect(x.facts.land).toBeDefined(); } expect(JSON.stringify(run(on('planet'), 200).found)).not.toMatch(/find/); });
-  it('counts what each tag would show, and which one leaves nothing', () => {
-    const go = (q: Asked) => { const o = g.open(q); let v = o.next(); while (!v.done) v = o.next(); return v.value; }, near = f.atHand().slice(0, 300).flatMap(star => thingsIn(f.system(star), ALL)), a = go(on('planet')); expect(a.more).toBe(true); expect(a.total).toBe(near.filter(x => answers(on('planet'), x)).length);
+  it('says what may be there and is not sure, and never a finds-of-a-kind', async () => { const l = (await run(on('alien'), 5)).found; expect(l).toHaveLength(5); for (const x of l) { expect(x.may).toEqual(['alien']); expect(x.facts.land).toBeDefined(); } expect(JSON.stringify((await run(on('planet'), 200)).found)).not.toMatch(/find/); });
+  it('counts what each tag would show, and which one leaves nothing', async () => {
+    const go = async (q: Asked) => { const o = g.open(q); let v = await o.next(); while (!v.done) v = await o.next(); return v.value; }, near = f.atHand().slice(0, 300).flatMap(star => thingsIn(f.system(star), ALL)), a = await go(on('planet')); expect(a.more).toBe(true); expect(a.total).toBe(near.filter(x => answers(on('planet'), x)).length);
     for (const id of ['rings', 'moons', 'hot', 'two-suns', 'moon']) expect(a.tags.find(t => t.id === id)?.count ?? 0, id).toBe(near.filter(x => tagsOf(x).some(t => t.id === id) && answers(on('planet', id), x)).length);
-    const none = go(on('comet', 'rings')); expect(none.total).toBe(0); expect(none.without.map(w => w.id)).toEqual(['comet', 'rings']); expect(none.without.every(w => w.count > 0)).toBe(true);
+    const none = await go(on('comet', 'rings')); expect(none.total).toBe(0); expect(none.without.map(w => w.id)).toEqual(['comet', 'rings']); expect(none.without.every(w => w.count > 0)).toBe(true);
   });
+  it('reads the requested date for orbital tags and preserves a missing provider', async () => {
+    const { system, take, missing, address, early, moment, universe } = await datedHome();
+    const finder = new Finder(sky);
+    const conventional = vi.spyOn(finder, 'system');
+    const read = async (at: bigint, source: typeof take) => {
+      finder.move({ ...look, stars: stars.slice(0, 1), how: universe.how, moment: at });
+      const tagged = new Tagged(finder, request => datedCraftAt(source, { address, moment: request.moment! }));
+      const rows = [];
+      for await (const row of tagged.find(on('station'))) if (row && ('id' in row || 'fault' in row)) rows.push(row);
+      return rows;
+    };
+    expect(await read(early, take)).toEqual([]);
+    const later = await read(moment, take);
+    const standing = valueOf(await craftAt(take, { address, moment }));
+    const addresses = system.bodies.flatMap(body => standing
+      .filter(({ station }) => station.record.placement.hostBodyId === body.id)
+      .map(({ station }) => station.record.address));
+    expect(later.map(row => 'id' in row && row.id)).toEqual(addresses);
+    expect(await read(moment, missing)).toEqual([{ fault: { kind: 'not-in-yet', face: 'peoples', asker: 'space-works' } }]);
+    expect(conventional).not.toHaveBeenCalled();
+  });
+
   it('goes through the worker, the first at once, and ends when told', async () => {
     let answer: ((m: ToSearch) => Promise<void>) | undefined; const port: Port = { onmessage: null, postMessage: m => { queueMicrotask(() => { answer!(m as ToSearch).catch(() => undefined); }); } }; const sent: FromSearch[] = []; answer = serveSearch(m => { sent.push(m); port.onmessage?.({ data: m }); });
     const c = new SearchClient(port, 1); c.move({ ...look, stars: stars.slice(0, 600) }); const got: Found[] = []; let reach: Reach | undefined; for await (const x of c.find(on('planet', 'rings'), { max: 30 })) if ('reach' in x) reach = x.reach; else got.push(x);

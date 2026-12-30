@@ -55,7 +55,7 @@ export function fitRooms(wing: Wing, body: RoomBody, fitApproach = false): Answe
   const upperBounds = wing.upper && wing.storeys.length > 1 ? floorBounds(wing.upper.t - (wing.jetty ?? 0)) : ground;
   const flights = stairFloors(frame, ground, upperBounds, wing.storeys, body, floorThicknessM);
   if (!flights.ok) return flights;
-  const { stairs, floors, steps, areasM2 } = flights.value;
+  const { stairs, floors, steps, areasM2, clearCentreM } = flights.value;
   const doors: RoomDoor[] = [
     { id: 'front', from: 'outside', to: 'front-room', atM: place(frame, door.u, 0, 0), widthM, heightM },
   ];
@@ -73,7 +73,7 @@ export function fitRooms(wing: Wing, body: RoomBody, fitApproach = false): Answe
   }
   const room = (id: string, links: string[], floor: number, depthM: number, yM: number, zM = 0): Room => ({
     id, use: 'dwelling', floor, doors: links, areaM2: innerWidthM * depthM,
-    widthM: innerWidthM, depthM, heightM: wing.storeys[floor]! - floorThicknessM, centreM: place(frame, sideM / 2, yM, zM),
+    widthM: innerWidthM, depthM, heightM: wing.storeys[floor]! - floorThicknessM, centreM: place(frame, clearCentreM ?? sideM / 2, yM, zM),
   });
   const rooms = divided
     ? [room('front-room', ['front', 'between'], 0, depthM, wallM + depthM / 2),

@@ -1,5 +1,6 @@
 import { CELLS, texelM } from '../../../core/math/geometry/cube';
-import { len, scale, unit, type Vector3 } from '../../../core/math/vec';
+import { eastNorthAt } from '../../../makers/land/waters/compass';
+import { add, len, scale, unit, type Vector3 } from '../../../core/math/vec';
 import { succeeded } from '../../../core/result';
 import type { Waters } from '../../../makers/land/waters/gives';
 import type { WaterLight, WaterLightAt } from '../../../makers/land/waters/light/incident';
@@ -38,7 +39,11 @@ export function waterTile(page: GroundSamples, waters: Waters, lightAt?: WaterLi
     const light = clearanceM > 0 && lightAt ? lightAt(spot, water) : succeeded(null);
     if (!light.ok) return light;
     corners.push({ reading: water, clearanceM, ...(light.value && { light: light.value }) });
-    pointsM.push(water.surfacePresent ? scale(direction, surfaceRadiusM) : groundM);
+    if (water.surfacePresent) {
+      const [east, north] = eastNorthAt(direction);
+      const sideways = add(scale(east, water.wave.horizontalEastM), scale(north, water.wave.horizontalNorthM));
+      pointsM.push(add(scale(direction, surfaceRadiusM), sideways));
+    } else pointsM.push(groundM);
   }
   return succeeded({ groundM: page.pointsM, pointsM, corners });
 }

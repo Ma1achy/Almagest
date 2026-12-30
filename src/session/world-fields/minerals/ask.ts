@@ -7,7 +7,7 @@ import { broadGroundM } from '../../../kinds/land/planet/living/ground/broad';
 import { groundCauses } from '../../../kinds/land/planet/living/ground/changes';
 import { doseHandoffAtPlace } from '../../../makers/cosmos/magnetism/face';
 import { sampleClimateAt } from '../../../makers/land/climate';
-import { groundHeight } from '../../../makers/land/planet-sites/land/ground/relief';
+import { groundRelief } from '../../../makers/land/planet-sites/land/ground/relief';
 import { finerClimate } from '../../../makers/land/planet-sites/living/globe';
 import { globeOf } from '../../../makers/land/planet-sites/living/ground/relief';
 import { livingPlanet } from '../../../makers/land/planet-sites/living/of-body';
@@ -79,7 +79,7 @@ function buildDirectSampler(
   const hasAir = !isGiant && (planet.pressure > 0 || body.air > 0);
   const globe = !isGiant && lives(system, body) ? globeOf(planet, body.radius) : undefined;
   const dryWorld = !isGiant && !globe ? worldFor(landOf(system, body), body.radius) : undefined;
-  const dryHeight = dryWorld ? groundHeight(dryWorld, 0) : undefined;
+  const dryHeight = dryWorld ? groundRelief(dryWorld, 0) : undefined;
   const heightAt = globe
     ? (dir: Dir) => broadGroundM(planet, globe, [dir[0], dir[1], dir[2]])
     : dryHeight
@@ -157,7 +157,7 @@ async function openForVerb(
       return (dir: Dir) => broadGroundM(planet, globe, [dir[0], dir[1], dir[2]]);
     }
     const world = worldFor(landOf(system, body), body.radius);
-    const fn = groundHeight(world, 0);
+    const fn = groundRelief(world, 0);
     return (dir: Dir) => fn([dir[0], dir[1], dir[2]]);
   })();
 

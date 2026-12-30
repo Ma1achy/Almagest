@@ -4,7 +4,7 @@ import { noteFault } from '../../core/workers/spawn';
 import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
 import { lapse } from '../../makers/land/planet-sites/living/globe';
 import { wet, type Planet } from '../../makers/land/planet-sites/living/record';
-import { groundHeight, type World } from '../../makers/land/planet-sites/land/ground/relief';
+import { groundRelief, type World } from '../../makers/land/planet-sites/land/ground/relief';
 import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/climate';
 import { faceOf } from '../../core/math/geometry/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../engine/run/fields/near';
@@ -58,7 +58,7 @@ const climates = new WeakMap<World, WorldClimate>();
 export function climateOver(w: World, p: Planet): WorldClimate {
   const had = climates.get(w);
   if (had) return had;
-  const high = groundHeight(w, 0), laws = { lapseKM: lapse(p), hasWater: wet(p) };
+  const high = groundRelief(w, 0), laws = { lapseKM: lapse(p), hasWater: wet(p) };
   const made = buildWorldClimate(climateRecordFromPlanet(p, w.radiusM, laws), d => high([...d]));
   climates.set(w, made);
   return made;

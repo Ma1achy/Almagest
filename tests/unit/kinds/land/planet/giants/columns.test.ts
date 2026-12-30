@@ -3,10 +3,8 @@ import { valueOf } from '../../../../names/value';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { columnsSoon, flatOf, kindOf, heatOf } from '../../../../../../src/kinds/land/planet/giants/look';
-import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns, LIGHT, TILES } from '../../../../../../src/kinds/land/planet/giants/columns';
+import { ACROSS, DOWN, PHASES, seen, soft, tile, type Columns } from '../../../../../../src/kinds/land/planet/giants/columns';
 import { KINDS } from '../../../../../../src/kinds/land/planet/giants/kinds';
-import { LAM } from '../../../../../../src/engine/simulate/light/visible-bands';
-import { livingPart } from '../../../../../../src/kinds/land/planet/living/compose';
 import { WORLDS } from '../../../../../../src/makers/land/planet-sites/living/record';
 import XYZ from '../../../../../giants/xyz.json';
 
@@ -23,9 +21,6 @@ it('with its last steps of colour has X, Y and Z just as views.py gives them, at
   const GAIN = { saturn: [1.17, 1.17, .89], neptune: [.96, 1, 1.06], uranus: [1, 1.04, 1.02] } as const, all = valueOf(await columnsSoon()); let far = 0;
   for (const [k, g] of Object.entries(GAIN)) { const c = all[k]!; expect(KINDS[k as 'saturn'].gain).toEqual(g); for (const a of [0, 3, 8] as const) for (let i = 0; i < c.depths * c.dyes; i++) { const bare = tile(c, XYZ, a, i), own = tile(c, XYZ, a, i, g); bare.forEach((x, n) => { const p = Math.floor(n / 3), u = Math.sin(Math.PI * (p % ACROSS / (ACROSS - 1) - .5)), v = Math.sin(Math.PI / 2 * Math.floor(p / ACROSS) / (DOWN - 1)), in_ = Math.min(1, .988 / Math.max(Math.hypot(u, v), 1e-9)), t = PHASES[a] * Math.PI / 180, star = u * in_ * Math.sin(t) + Math.sqrt(1 - in_ * in_ * (u * u + v * v)) * Math.cos(t); far = Math.max(far, soft(star) * Math.abs(own[n]! - x * g[n % 3]!)); }); } }
   expect(far).toBeLessThan(1e-4);
-});
-it('is read where it lies: tiles, angles and places of the shader are those of the tables', () => {
-  const code = livingPart.module; expect(code).toContain(`vec2f(column * ${ACROSS}.0, row * ${DOWN}.0)`); expect(code).toContain(`vec2f(${LIGHT[0]}.0, ${LIGHT[1]}.0)`); expect(code).toContain(`array<f32, ${PHASES.length}>(${PHASES.map(p => `${p}.0`).join(', ')})`); expect(TILES).toBeGreaterThanOrEqual(KINDS.jupiter.depths.length * KINDS.jupiter.dyes.length + 2); expect(LAM.length).toBe(8);
 });
 it('goes by the warmth of its tops, and its shape by its turning', () => {
   const p = { ...WORLDS.giant, like: undefined }; expect([58, 100, 125, 300, 1500].map(warmth => kindOf({ ...p, seed: 1, warmth }))).toEqual(['neptune', 'saturn', 'jupiter', 'veiled', 'hot']); expect(flatOf(p, 6.0268e7)).toBeCloseTo(.098, 1); expect(flatOf(WORLDS.giant, 6e7)).toBe(.098);

@@ -48,13 +48,31 @@ const sech2Peak = (d: number, h: number) => {
   return rate * e / (1 + e) ** 2;
 };
 
+export interface NebulaSpheres { readonly key: string; readonly count: number; readonly rows: Float64Array }
+
 export class GalaxyCells implements CellBounds {
-  readonly items: number;
+  revision = 0;
+  private readonly clouds: number;
+  private nebulae?: NebulaSpheres;
   private readonly found = new Float64Array(FIELDS + 1);
 
-  constructor(private readonly peaks: GalaxyPeaks) { this.items = peaks.cloudHalves.length / 3; }
+  constructor(private readonly peaks: GalaxyPeaks) { this.clouds = peaks.cloudHalves.length / 3; }
+
+  get items(): number { return this.clouds + (this.nebulae?.count ?? 0); }
+
+  hold(nebulae?: NebulaSpheres): void {
+    if (nebulae?.key === this.nebulae?.key) return;
+    this.nebulae = nebulae;
+    this.revision++;
+  }
 
   touches(item: number, lo: readonly number[], edge: number): boolean {
+    if (item >= this.clouds) {
+      const { rows } = this.nebulae!, at = 4 * (item - this.clouds);
+      let away2 = 0;
+      for (let axis = 0; axis < 3; axis++) away2 += Math.max(lo[axis]! - rows[at + axis]!, 0, rows[at + axis]! - lo[axis]! - edge) ** 2;
+      return away2 <= rows[at + 3]! ** 2;
+    }
     const { cloudCentres, cloudHalves } = this.peaks;
     for (let axis = 0; axis < 3; axis++) {
       const centre = cloudCentres[3 * item + axis]!, half = cloudHalves[3 * item + axis]!;

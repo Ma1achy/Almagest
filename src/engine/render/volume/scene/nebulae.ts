@@ -1,0 +1,200 @@
+import { BoundedMap } from '../../../../core/memory/cache';
+import { dot, sub } from '../../../../core/math/vec';
+import { convert, positionAt, type Frame, type Vec3 } from '../../../../core/physics/frames/coordinates';
+import { attemptAsync } from '../../../../core/result';
+import { heard, noteFault } from '../../../../core/workers/spawn';
+import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
+import { SOLAR_OH } from '../../../../core/physics/light/spectrum/abundances';
+import { sayFault, type Answer, type AnswerFault, type UniverseAsked } from '../../../../universe/address/faces';
+import { written, YEAR_STEPS, type Moment } from '../../../../universe/time/clock';
+import { existingWork, hasWorkers, work } from '../../../run/jobs/index';
+import { mapSizes } from '../../../run/level/visible';
+import { cameraRotationMatrix } from '../../camera/flight/state';
+import { cameraIn } from '../../camera/flight/view-axes';
+import type { FlatScene } from '../../debug-picture/scene';
+import type { Eye } from '../../level/world';
+import type { Channels } from '../../picture/bands';
+import type { StarHome } from '../../star-life/level';
+import type { NebulaSpheres } from '../galaxies/cells';
+import { gasColours } from '../nebulae/colours';
+import type { DrawnNebula, DrawnNebulae, FilledShape, FrontShape, GasGrid, Mapped } from '../nebulae/contract';
+import { NEBULAE_MOST } from '../nebulae/layout';
+import type { FilledAsk, FilledMade, StirMade } from '../nebulae/make';
+import { hydrogenWatts, nebulaPoints, type NebulaPoints } from '../nebulae/points';
+import { farthest } from '../nebulae/reach';
+import { sheetPhase } from '../nebulae/sheet-job';
+import { interstellarJobs, type GalaxyRegionsAsk, type GalaxyRegionsResult, type NebulaLightAsk, type NebulaLightResult, type NebulaFrontAsk, type NebulaFrontResult, type ShellGasAsk, type ShellGasResult } from './jobs';
+import type { MatterQueue } from './matters';
+
+// source: e0d9805e3 kinds/nebula/pn-gpu.ts SIZES and hii-gpu.ts SIZES: maps by size, how many, and the radius in pixels that wants one
+const FILLED = [{ n: 160, m: 60, px: 60, count: 1 }, { n: 96, m: 40, px: 3, count: 4 }] as const;
+const FRONTS = [{ n: 128, px: 60, count: 2 }, { n: 64, px: 3, count: 40 }] as const;
+const SHELLS = [{ n: 1, px: 3, count: 76 }] as const;
+// source: a shell of a young remnant grows by a thousandth of its radius in about a year; the census moves with the date that is asked
+const LASTS: Moment = 10n * YEAR_STEPS;
+const MOST_KEPT = 16;
+const FORMS_KEPT = 72;
+// source: the widest regions of a galaxy reach a hundredth of its radius, and show a form from three pixels on
+const SHAPED_PX = 100;
+
+interface Held { readonly n: number; map?: string; shape?: FilledShape | FrontShape; data?: Float32Array; helium?: number }
+interface Kept {
+  readonly revision: number;
+  readonly moment: Moment;
+  wanted?: boolean;
+  nebulae?: readonly NebulaNear[];
+  readonly asked: Set<string>;
+  readonly held: Map<string, Held>;
+  readonly ready: Map<string, Held>;
+  readonly gas: Map<string, GasGrid>;
+  readonly watts: Map<string, Float32Array>;
+  points?: NebulaPoints;
+  drawn?: DrawnNebulae;
+  spheres?: NebulaSpheres;
+}
+
+interface Seen { readonly focalPx: number; readonly width: number; readonly height: number }
+const BEHIND = 0.03;
+const aheadOf = (home: StarHome, eye: Eye): Vec3 => {
+  const turned = cameraRotationMatrix(cameraIn(home.camera, eye.frames, home.galaxy.frame));
+  return [-turned[6]!, -turned[7]!, -turned[8]!];
+};
+
+export interface NebulaeSeen { readonly points: NebulaPoints; readonly drawn?: DrawnNebulae; readonly spheres?: NebulaSpheres }
+
+const lit = (children: readonly NebulaNear[]) => children.filter(child => child.radiusPc > 0 && (child.hAlphaErgPerS || child.oIii5007ErgPerS));
+// source: e0d9805e3 kinds/nebula/shaders/pn-march.wgsl
+const phaseOf = (seed: number): Vec3 => [0.6180339 * (seed % 4096) % 1, 0.7548777 * (seed % 4096) % 1, 0.5698403 * (seed % 4096) % 1];
+const viewed = (words: Uint32Array<ArrayBuffer>) => new Float32Array(words.buffer, words.byteOffset, words.length);
+
+export class GalaxyNebulae {
+  private readonly kept = new BoundedMap<string, Kept>(MOST_KEPT);
+  private stir?: Float32Array;
+  private seen = new Set<string>();
+
+  constructor(
+    private readonly universe: UniverseAsked,
+    private readonly wake: () => void,
+    private readonly jobs?: MatterQueue,
+  ) {}
+
+  get late(): string[] {
+    const late = [...this.kept].filter(([address, { asked }]) => asked.size > 0 && this.seen.has(address)).map(([address]) => address);
+    this.seen = new Set();
+    return late;
+  }
+
+  clear(): void { this.kept.clear(); }
+
+  private ask<T>(kept: Kept, name: string, job: keyof typeof interstellarJobs.jobs, wish: object, urgent: boolean, take: (made: T) => void): void {
+    const queue = this.jobs ?? (hasWorkers() ? existingWork() ?? work() : undefined);
+    if (!queue || kept.asked.has(name)) return;
+    kept.asked.add(name);
+    heard(attemptAsync(() => queue.request<T & object>(interstellarJobs, job, wish, urgent ? 'going' : 'nearby'),
+      (why): AnswerFault => ({ kind: 'not-loaded', face: 'nebulae', why: String(why) })).then(made => {
+      kept.asked.delete(name);
+      if (made.ok) take(made.value);
+      else noteFault('The shape of a nebula could not be made; it stays an even ball', sayFault(made.error));
+      this.wake();
+    }), 'The shape of a nebula');
+  }
+
+  private place(address: string, { moment, revision }: Kept): GalaxyRegionsAsk {
+    const { seed, how } = this.universe;
+    return { seed, how, address, ticks: written(moment), revision };
+  }
+
+  private shapeOf(address: string, kept: Kept, { address: name, seed, atPc, radiusPc, shell }: NebulaNear, n: number): void {
+    if (shell) {
+      if (kept.gas.has(name)) return;
+      const wish: ShellGasAsk = { ...this.place(address, kept), atPc, radiusPc: shell.radiusPc };
+      return this.ask<ShellGasResult>(kept, name, 'shell-gas', wish, false, ({ result }) => { if (result.ok) kept.gas.set(name, result.value); });
+    }
+    if (kept.held.get(name)?.n === n) return;
+    const held: Held = { n }, take = (map: Mapped<FilledShape | FrontShape>, helium?: number) => {
+      const { texels, ...shape } = map;
+      Object.assign(held, { map: `${name}/${n}`, shape, data: viewed(texels), helium });
+      if (kept.held.get(name) === held) kept.ready.set(name, held);
+    };
+    kept.held.set(name, held);
+    const size = FILLED.find(filled => filled.n === n);
+    if (size && radiusPc > 0 && kept.nebulae?.find(near => near.address === name)?.ionisingPhotonsPerS === undefined) {
+      const wish: FilledAsk = { seed, n, m: size.m };
+      return this.ask<FilledMade>(kept, `${name}/${n}`, 'filled', wish, true, ({ map, helium }) => take(map, helium));
+    }
+    const wish: NebulaFrontAsk = { ...this.place(address, kept), nebula: name, side: n };
+    this.ask<NebulaFrontResult>(kept, `${name}/${n}`, 'front', wish, true, ({ result }) => { if (result.ok) take(result.value); });
+  }
+
+  private choose(address: string, kept: Kept, nebulae: readonly NebulaNear[], eyePc: Vec3, ahead: Vec3, { focalPx, height, width }: Seen): NebulaNear[] {
+    const measure = (nebula: NebulaNear) => ({
+      key: nebula.address,
+      radiusPx: focalPx * nebula.radiusPc / Math.max(Math.hypot(...sub(nebula.atPc, eyePc)), nebula.radiusPc / 100),
+      held: kept.ready.get(nebula.address)?.n ?? 0,
+    });
+    const least = FRONTS[1].px * .7, near = nebulae.filter(nebula => measure(nebula).radiusPx >= least), edge = focalPx / Math.hypot(focalPx, width / 2, height / 2);
+    // source: OURS, the nebulae that send the eye most light get a form first, and those outside the picture last
+    const flux = ({ atPc, radiusPc, hAlphaErgPerS = 0, oIii5007ErgPerS = 0 }: NebulaNear) => {
+      const away = sub(atPc, eyePc), far = Math.max(Math.hypot(...away), radiusPc);
+      return (hAlphaErgPerS + oIii5007ErgPerS) / far ** 2 * (dot(away, ahead) + radiusPc > edge * far ? 1 : BEHIND);
+    };
+    const brightest = (some: NebulaNear[], most: number) => some.length <= most ? some : some.map(nebula => ({ nebula, light: flux(nebula) })).sort((a, b) => b.light - a.light).slice(0, most).map(({ nebula }) => nebula);
+    const own = near.filter(({ shell }) => !shell);
+    const want = new Map([
+      ...mapSizes(FILLED, brightest(own.filter(nebula => nebula.oIii5007ErgPerS !== undefined && nebula.ionisingPhotonsPerS === undefined), 5), measure).want,
+      ...mapSizes(FRONTS, brightest(own.filter(nebula => nebula.ionisingPhotonsPerS !== undefined), 42), measure).want,
+      ...mapSizes(SHELLS, brightest(near.filter(({ shell }) => shell), SHELLS[0].count), measure).want,
+    ]);
+    for (const [nebula, n] of want) this.shapeOf(address, kept, nebula, n);
+    const wanted = new Set([...want.keys()].map(nebula => nebula.address));
+    for (const name of kept.held.keys()) if (kept.held.size > FORMS_KEPT && !wanted.has(name)) { kept.held.delete(name); kept.ready.delete(name); }
+    return [...want.keys()].filter(nebula => nebula.shell || kept.ready.has(nebula.address)).slice(0, NEBULAE_MOST);
+  }
+
+  of(home: StarHome, eye: Eye, children: readonly NebulaNear[], revision: number, bands: Channels, bandsKey: string, frame?: Frame): NebulaeSeen {
+    const { address, galaxy } = home, shaped = home.radiusM * eye.focalPx >= SHAPED_PX * home.distanceM;
+    this.seen.add(address);
+    let kept = this.kept.get(address);
+    if (!kept || kept.revision !== revision || eye.time - kept.moment > LASTS || kept.moment - eye.time > LASTS) {
+      kept = { revision, moment: eye.time, asked: new Set(), held: new Map(), ready: new Map(), gas: new Map(), watts: new Map() };
+      this.kept.set(address, kept);
+    }
+    if (shaped && !kept.nebulae && !kept.wanted) {
+      const made = kept;
+      made.wanted = true;
+      this.ask<GalaxyRegionsResult>(made, 'nebulae', 'nebulae', this.place(address, made), true, ({ result }: { result: Answer<readonly NebulaNear[]> }) => { if (result.ok) made.nebulae = result.value; });
+      if (!this.stir) this.ask<StirMade>(made, 'stir', 'stir', {}, true, ({ words }) => { this.stir = viewed(words); });
+    }
+    const nebulae = kept.nebulae ?? lit(children), { unitPc } = galaxy.frame;
+    const eyePc = convert(eye.at, galaxy.frame).offset.map(x => x * unitPc) as Vec3;
+    const chosen = shaped && frame && this.stir ? this.choose(address, kept, nebulae, eyePc, aheadOf(home, eye), { focalPx: eye.focalPx, ...home.camera }) : [];
+    if (shaped && kept.nebulae && !kept.watts.has(bandsKey)) {
+      const wish: NebulaLightAsk = { ...this.place(address, kept), nebulae, bands: bands.bands, bandsKey }, { watts: given } = kept;
+      this.ask<NebulaLightResult>(kept, 'light ' + bandsKey, 'nebula-light', wish, true, ({ result }) => { if (result.ok) given.set(bandsKey, result.value); });
+    }
+    const watts = kept.watts.get(bandsKey);
+    const key = [address, revision, String(kept.moment), kept.nebulae ? 1 : 0, watts ? 1 : 0, bandsKey, ...chosen.map(({ address: name, shell }) => name + (shell ? kept.gas.has(name) : kept.ready.get(name)!.map))].join('|');
+    if (kept.points?.key !== key) {
+      const colours = gasColours(bands), list = frame ? chosen.map((nebula): DrawnNebula => {
+        const { address: name, atPc, seed, shell, oxygenOh12 = SOLAR_OH } = nebula, ready = kept.ready.get(name);
+        const radiusPc = ready?.shape && 'meanPc' in ready.shape ? ready.shape.meanPc : nebula.radiusPc;
+        return {
+          address: name, at: convert(positionAt(galaxy.frame, atPc.map(x => x / unitPc) as Vec3), frame).offset, radius: radiusPc / frame.unitPc, radiusPc,
+          phase: shell ? sheetPhase(shell.key) : phaseOf(seed), groupsW: colours.groups(nebula, ready?.helium), dustToGas: 10 ** (oxygenOh12 - SOLAR_OH),
+          ...shell ? { sheet: { shell, gas: kept.gas.get(name) } } : { shape: ready!.shape, map: ready!.map },
+        };
+      }) : [];
+      kept.points = nebulaPoints(key, nebulae, watts ?? hydrogenWatts(nebulae, bands), bands, new Set(chosen.map(nebula => nebula.address)));
+      kept.drawn = list.length ? { key, list, stir: 'nebulae/stir' } : undefined;
+      kept.spheres = list.length ? { key, count: list.length, rows: Float64Array.from(list.flatMap(nebula => [...nebula.at, farthest(nebula)])) } : undefined;
+    }
+    return { points: kept.points!, drawn: kept.drawn, spheres: kept.spheres };
+  }
+
+  hold(address: string, out: FlatScene): void {
+    const kept = this.kept.get(address);
+    if (!kept?.drawn) return;
+    out.volumes.hold({ key: 'nebulae/stir', revision: 0, data: this.stir! });
+    for (const { map, address: name } of kept.drawn.list) if (map) out.volumes.hold({ key: map, revision: 0, data: kept.ready.get(name)!.data! });
+  }
+}

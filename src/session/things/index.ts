@@ -1,6 +1,6 @@
 import { cameraFocalPx, type CameraState } from '../../engine/render/camera/flight/state';
 import { type FlightFrames } from '../../core/physics/frames/flight';
-import { WORLD_KINDS } from '../../kinds/shared/registry/world';
+import { sourceOfKind, WORLD_KINDS } from '../../kinds/shared/registry/world';
 import type { BodyScene } from '../../engine/simulate/worlds/scene';
 import { pick } from '../../engine/run/level/choose';
 import type { Jobs } from '../../engine/run/jobs/queue';
@@ -17,6 +17,8 @@ import { Things, type Chosen } from '../../engine/run/things';
 import type { BareRequest, EyeThen, FlatItems } from '../../engine/render/frame/choice';
 import type { ByKind, OpenWorld, WorldAsk } from '../../engine/render/level/open-world';
 import { groundsInView, type SeenGrounds } from './placement-view';
+import { SolidGather } from '../../engine/render/things/gather';
+import { visibleBands } from '../../engine/render/matter/surface/answers';
 
 const PIN_PX = 5, STAND_IN = 0xff8a8a8a;
 const FOOT: Vec3 = [0, 0, 0], TOP: Vec3 = [0, 0, 0];
@@ -39,9 +41,11 @@ export class FlatThings implements OpenWorld {
   private readonly places = placing(WORLD_KINDS);
   private batch = false;
   readonly skeletons: Skeletons;
+  readonly solids: SolidGather;
   private ahead?: { eyes?: readonly EyeThen[]; override: Chosen | null; seen: SeenGrounds };
   constructor(private readonly jobs: Jobs, wake: () => void) {
     this.skeletons = new Skeletons(WORLD_KINDS, jobs);
+    this.solids = new SolidGather(jobs, sourceOfKind);
     jobs.onDone(() => { if (!this.batch || !jobs.active) wake(); });
     this.things.placer.tallies = true;
   }
@@ -69,7 +73,7 @@ export class FlatThings implements OpenWorld {
 
   begin({ items }: BareRequest) { this.count = 0; if (items) this.set(items); }
   levels({ request, camera, bodies, shot, systems }: WorldAsk) {
-    return { things: this.level(bodies, camera, request.ahead, !shot || shot.things, shot?.byKind, systems) };
+    return { things: this.level(bodies, camera, request, !shot || shot.things, shot?.byKind, systems) };
   }
 
   about(key: string) {
@@ -80,7 +84,7 @@ export class FlatThings implements OpenWorld {
   get faults() { return this.jobs.faults; }
   count = 0;
 
-  level(scene: BodyScene | null, camera: CameraState, ahead: readonly EyeThen[] | undefined, shown: boolean, byKind?: ByKind, systems?: WorldAsk['systems']): WorldLevel<Cell> {
+  level(scene: BodyScene | null, camera: CameraState, { ahead, picture, pictureBands, debug }: BareRequest, shown: boolean, byKind?: ByKind, systems?: WorldAsk['systems']): WorldLevel<Cell> {
     return {
       here: (_, eye) => scene ? [{ address: `${eye.address}/${scene.frame.id}/things` }] : [],
       size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }),
@@ -89,8 +93,11 @@ export class FlatThings implements OpenWorld {
         this.batch = !!byKind;
         const now = scene && this.place(scene, camera, frames, ahead, systems);
         if (!now || !shown) return;
-        this.count += this.draw(out, camera, now, byKind ?? new Map());
-        return [...Array.from({ length: this.things.placer.missing }, (_, i) => `${address}/cell ${i + 1}`), ...Array.from({ length: this.skeletons.missing }, (_, i) => `${address}/plant ${i + 1}`)];
+        const pictured = !!picture && !debug.items && !byKind;
+        if (pictured) this.solid(out, camera, now, ahead, pictureBands);
+        const missing = pictured ? this.solids.missing : this.skeletons.missing;
+        this.count += pictured ? this.solids.numbers.things : this.draw(out, camera, now, byKind ?? new Map());
+        return [...Array.from({ length: this.things.placer.missing }, (_, i) => `${address}/cell ${i + 1}`), ...Array.from({ length: missing }, (_, i) => `${address}/plant ${i + 1}`)];
       },
     };
   }
@@ -109,6 +116,12 @@ export class FlatThings implements OpenWorld {
       return chosen ? settingsOf(kind, chosen) : undefined;
     }, () => jobs, this.places, undefined, cameraFocalPx(camera), ahead.grounds);
     return new FramesNow(camera, frames, scene.time);
+  }
+
+  private solid(out: FlatScene, camera: CameraState, now: FramesNow, ahead: readonly EyeThen[] = [], bands = visibleBands) {
+    const later = ahead.flatMap(({ bodies, camera, frames }) => bodies ? [new FramesNow(camera, frames, bodies.time)] : []);
+    this.solids.show(out.solidsOut, { entries: out.standing.length ? [...this.things.index.all(), ...out.standing] : this.things.index.all(), now, ahead: later, camera, focalPx: cameraFocalPx(camera), bands });
+    for (const id of out.solidsOut.frames()) { const frame = now.frame(id); if (frame) out.space(frame); }
   }
 
   private draw(out: FlatScene, camera: CameraState, now: FramesNow, byKind: ByKind) {

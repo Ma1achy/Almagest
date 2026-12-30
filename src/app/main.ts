@@ -108,7 +108,7 @@ function launch(place: import('../session/workers/address').Destination, time: M
     get ready() { return !!session.flat?.answer; },
     console: { entries: [] },
     run: async line => (await import('../ui/agent/console-answer.dev')).consoleAnswer(await window.almagest!.ask(line.trim().split(/\s+/))),
-    ask: async (words, signal, waits?: { turn?(): Promise<void> }) => {
+    ask: async (words, signal, waits?: { turn?(): Promise<void>; pending?(): readonly string[] }) => {
       signal?.throwIfAborted();
       await loadTitle();
       await visit.enter();

@@ -1,7 +1,7 @@
 import { grainM } from '../../../core/physics/matter/substances/face';
 import { designed } from './patterns';
 import { FINISHES } from './finishes';
-import { made } from './mixture';
+import { blockSpacingM, made } from './mixture';
 
 export const KINDS = designed({
   shingle: (seed = 1) => made(
@@ -31,11 +31,12 @@ export const KINDS = designed({
   'seabed sand': (seed = 1) => made(
     'grains',
     {
-      of: [['calcite', .7], ['quartz', .3], ['', 0], ['beach sand', 0]],
-      rough: .75,
-      relief: .014,
-      piece: [.012, .003, .003, 0],
-      own: [.4, .7, .035, .2, .14, .010, .05, .15],
+      of: [['calcite', .62], ['quartz', .38], ['', 0], ['beach sand', 0]],
+      rough: .78,
+      relief: .012,
+      piece: [.0045, .0014, .0014, 0],
+      // source: Allen (1982) wave-formed sand ripple steepness H/L ≈ 0.16 (0.022 m on 0.14 m wavelength)
+      own: [.4, .7, .012, .2, .14, .022, .05, .15],
       film: ['dirt', 80],
       answers: { life: .15 } },
     seed
@@ -49,7 +50,7 @@ export const KINDS = designed({
       piece: [.016, .006, .01, 0],
       // source: specimen design, root fragments three humus grains across and one fifth of the fines from broken clods
       own: [.38, .3, .55, .22, 0, 0, .3, .2, 0, 3 * grainM('humus')],
-      film: ['moss coat', 4000],
+      exposure: 'shoots', film: ['moss coat', 4000],
       answers: { life: .22 } },
     seed
   ),
@@ -60,7 +61,7 @@ export const KINDS = designed({
       rough: .45,
       relief: .012,
       // source: owner’s upper bound for feldspar, specimen prior for cleavage roughness
-      piece: [grainM('granite'), 0, 0, 0],
+      piece: [grainM('granite'), 0, 0, blockSpacingM],
       own: [.06, .005, .18, .1, .5, 0, 0, grainM('biotite'), .14],
       film: ['grey lichen', 400],
       answers: { life: .6 } },
@@ -218,7 +219,8 @@ export const KINDS = designed({
     'crystal',
     // source: fine basalt specimen. Design priors for lath aspect, modal fractions and calcite occupying part of the original pore volume.
     { of: [['basalt', .989], ['albite', .006], ['', 0], ['calcite', .005]], rough: .6, relief: .016,
-      piece: [grainM('basalt'), 0, 0, 0], own: [0, 0, .12, .1, .5, 0, 0, 0, 0, 5],
+      // source: land-kinds/lands/wet.ts COLS cooling joint spacing in metres
+      exposure: 'columnar', piece: [grainM('basalt'), 0, 0, .46], own: [0, 0, .12, .1, .5, 0, 0, 0, 0, 5],
       film: ['grey lichen', 400], answers: { life: .35 } },
     seed
   ),

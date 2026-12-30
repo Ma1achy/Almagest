@@ -29,6 +29,7 @@ export interface Extent { distanceM: number; radiusM: number; errorM: number }
 
 export interface WorldLevel<T extends Cell, Parent extends Cell = Cell> {
   readonly steady?: true;
+  readonly gathersStanding?: true;
   here(cell: Parent, eye: Eye): Iterable<T>;
   size(item: T, eye: Eye): Extent;
   attached?(item: T, eye: Eye): readonly string[];

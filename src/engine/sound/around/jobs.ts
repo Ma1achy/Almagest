@@ -23,7 +23,7 @@ export function soundRequest(universe: UniverseAsked, address: string, at: Momen
   return { universe, address, hour: String(floorDiv(at, HOUR)), cell: cellOf(walker.atM, ROOM_CELL_M), speedMps: Math.round(walker.speedMps * 10) / 10 };
 }
 
-// source: .job/trace.json on the seeded rain route, in milliseconds. A detailed query includes two web samples, material and contact.
+// source: seeded rain-route timings recorded in d00a18b03~1, in milliseconds.
 export const soundPlan = { id: 'world-sound', jobs: {
   sum: { estimateMs: 250, keep: 'sum-1', remember: true, alone: () => 'sound sum' },
   studio: { estimateMs: 36000, keep: 'studio-1', alone: () => 'sound studio' },

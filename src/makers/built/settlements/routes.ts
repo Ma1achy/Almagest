@@ -1,3 +1,5 @@
+import type { VehicleWorks } from '../vehicles/gives';
+import type { VehicleWay } from '../ways/vehicle-way';
 import { failed, succeeded, unhandled, type Result } from '../../../core/result';
 import type { AnswerFault } from '../../../universe/address/faces';
 import type { FoundWay } from '../ways/routes/search';
@@ -10,6 +12,8 @@ import { distance2M, type LocalPoint2, type Metres, type Moment, type Years } fr
 export type RouteKind = 'lane' | 'road' | 'canal' | 'rail' | 'wire' | 'ship-lane';
 
 export interface RouteSegment {
+  readonly freight?: VehicleWorks['freight'];
+  readonly crossings?: VehicleWorks['crossings'];
   readonly id: string;
   readonly kind: RouteKind;
   readonly mover: MoverKey;
@@ -23,6 +27,7 @@ export interface RouteSegment {
   readonly traffic: number;
   readonly why: string;
   readonly waySurvey?: FoundWay;
+  readonly vehicleSurvey?: Omit<VehicleWay, 'id' | 'way' | 'halfWidthM'>;
 }
 
 export type CrossingWorkKind = 'bridge' | 'ford' | 'lock';
@@ -50,6 +55,8 @@ export interface WayAsk {
   readonly to: LocalPoint2;
   readonly by: MoverKey;
   readonly on: 'land' | 'water';
+  readonly kind?: RouteKind;
+  readonly widthM?: Metres;
   readonly when: Moment;
   readonly worn: readonly (readonly LocalPoint2[])[];
 }
@@ -60,6 +67,7 @@ export interface WayFinder {
 export interface RegionalWay {
   readonly points: readonly LocalPoint2[];
   readonly waySurvey?: FoundWay;
+  readonly vehicleSurvey?: Omit<VehicleWay, 'id' | 'way' | 'halfWidthM'>;
 }
 export const NO_WAYS_YET: WayFinder = { find: (): Result<never, NoWay> => failed({ kind: 'not-in-yet' }) };
 
@@ -88,7 +96,7 @@ function evenlyAlong(line: readonly LocalPoint2[], stepM: Metres): LocalPoint2[]
   });
 }
 
-function findNearestSeaCell(grid: RegionGrid, siteCell: number, maxRadius = 6): number {
+export function findNearestSeaCell(grid: RegionGrid, siteCell: number, maxRadius = 6): number {
   const cx = siteCell % grid.size;
   const cy = (siteCell / grid.size) | 0;
   let best = -1;
@@ -221,18 +229,18 @@ export function* regionRouteSearches(
     meta: Omit<RouteMeta, 'id'>): Generator<WayAsk, boolean, Result<RegionalWay, NoWay>> {
     if (meta.builtYear > snapshot.elapsedYears) return false;
     const found = yield { from, to, by: meta.mover, on: meta.kind === 'ship-lane' || meta.kind === 'canal' ? 'water' : 'land',
-      when: snapshot.moment, worn };
+      kind: meta.kind, widthM: meta.widthM, when: snapshot.moment, worn };
     const lost = (why: string, fault?: AnswerFault) => {
       missing.push({ kind: meta.kind, fromAddress: meta.fromAddress, toAddress: meta.toAddress, why, ...fault && { fault } });
       return false;
     };
     if (!found.ok) return lost(sayNoWay(found.error), 'fault' in found.error ? found.error.fault : undefined);
-    const { waySurvey } = found.value;
+    const { waySurvey, vehicleSurvey } = found.value;
     const points = evenlyAlong(found.value.points, grid.stepM * CLOSE_ENOUGH);
     if (points.length < 2) return lost('the way found has no length');
     const built = buildSegment(grid, points, { ...meta, id: `route-${meta.kind}-${routes.length + 1}` });
     if (!routeKeepsToItsGround(grid, built.segment)) return lost('the way found leaves its ground: a road in the sea or a ship on land');
-    routes.push(waySurvey ? { ...built.segment, waySurvey } : built.segment);
+    routes.push(waySurvey ? { ...built.segment, waySurvey, vehicleSurvey } : built.segment);
     works.push(...built.works);
     return true;
   }

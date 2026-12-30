@@ -1,6 +1,7 @@
+import { clamp } from '../../../../core/math/vec';
 import { byName, childOf } from '../../../../core/random/chain';
 import type { CivilisationSnapshot, WorldCauses, WorldPeopleRecord } from '../../settlements/people/index';
-import { clampUnit, type Metres, type UnitDir3 } from '../../settlements/units';
+import type { Metres, UnitDir3 } from '../../settlements/units';
 import { stampAgedElement } from '../age';
 import { matchDesignBaseForWork } from '../bases';
 import { solveCoupledNets } from '../flow/coupled';
@@ -38,7 +39,7 @@ export function buildWorldScaleNets(
   const hasGlobalGrid = stages.has('electric');
   const hasNavigation = stages.has('sails');
   const worldKinds: readonly NetKindId[] = ['power', 'messages', 'ways', 'fuel', 'keeping'];
-  const techRatio = clampUnit((snapshot.craft.iron + snapshot.craft.steel + snapshot.craft.beyond) / 3);
+  const techRatio = clamp((snapshot.craft.iron + snapshot.craft.steel + snapshot.craft.beyond) / 3, 0, 1);
   const keeper: KeeperKind = !snapshot.alive ? 'abandoned' : snapshot.craft.beyond >= 0.8 ? 'automated' : 'crown';
 
   const nets: Net[] = [];

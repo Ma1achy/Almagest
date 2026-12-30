@@ -8,7 +8,8 @@ import { exitanceWm2 } from '../../../core/physics/light/stellar';
 import { density } from '../../../makers/land/planet-sites/land/craters';
 import { dryRockWarmthK, madeMatter } from '../../../kinds/land/planet/land/made/matter';
 import { steep } from '../../../kinds/land/planet/land/page/index';
-import { listOf, matter, sheet, type Matter } from '../../../makers/land/planet-sites/land/ground/relief';
+import { groundRelief, listOf, matter, sheet, type Matter } from '../../../makers/land/planet-sites/land/ground/relief';
+import { tangentAt } from '../../../makers/land/planet-sites/land/ground/tangent';
 import {
   BIOMES, LIFE_LEVELS, biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt,
   volcanicHeatAt, waterDepthAt,
@@ -16,27 +17,30 @@ import {
 import { growing, LIVE, type IncisedSheet, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
 import { wet } from '../../../makers/land/planet-sites/living/record';
 import { causeLevel } from '../../../makers/land/planet-sites/living/ground/causes';
-import { slopeAt } from '../../../makers/life/flora/sites/grown';
 import { entries, log, missing, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
 
 const finest = 'terrain level down to ' + FINEST_TEXEL_M + ' m';
 const surface = entries('ground', 'ground', finest, 'four nodes', 'groundOfCell → Fields.at → placement');
 const node = entries('ground', 'ground', finest, 'one node and neighbours', 'sheet and steep → matter → ground page');
+const composition = entries('ground', 'ground', 'ground cause lattice on living worlds', 'one node and neighbours', 'sheet → matter');
 const roots = entries('ground', 'ground', 'root lattice, about 8 m', 'four nodes', 'Causes.at → growth and placement');
+const grade = entries('ground', 'ground', 'root lattice, about 8 m', 'four ground readings', 'groundRelief → tangentAt');
 const at = (s: FieldSite) => s.ground(s.point.dir!, s.point.groundLevel);
 type Material = Matter & {
   exposure?: number; fresh?: number; held?: number;
-  incisionM?: number; slope: number; surfaceK: number; riverFlow?: number; volcanicHeat?: number;
+  incisionM?: number; surfaceK: number; riverFlow?: number; volcanicHeat?: number;
   ice?: number; biome: string; life: string; waterDepth?: number; rain?: number; names: readonly string[];
 };
-const made = new WeakMap<FieldSite, Material>();
-function material(s: FieldSite) {
+const made = new WeakMap<FieldSite, { level: number; value: Material }>();
+function material(s: FieldSite, of: 'page' | 'composition' = 'page') {
   const w = s.world();
   if (!w) return;
+  const { face, u, v } = faceOf(s.point.dir!), causes = causeLevel(w.radiusM);
+  const requested = s.point.groundLevel ?? causes;
+  const level = of === 'composition' && w.living ? Math.min(requested, causes) : requested;
   const old = made.get(s);
-  if (old) return old;
-  const { face, u, v } = faceOf(s.point.dir!), level = s.point.groundLevel ?? causeLevel(w.radiusM);
+  if (old?.level === level) return old.value;
   const n = CELLS / 2 * 2 ** level, x = Math.round((u + 1) * n), y = Math.round((v + 1) * n);
   const d = direction(face, nodeAt(level, x), nodeAt(level, y));
   const page = sheet(w, face, level, x - 1, y - 1, 3, 3);
@@ -45,7 +49,7 @@ function material(s: FieldSite) {
   const names = listOf(w);
   const result: Material = {
     share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0],
-    slope: tan, surfaceK: 215, biome: 'Bare rock', life: 'None', names,
+    surfaceK: 215, biome: 'Bare rock', life: 'None', names,
   };
   let T = 215, R = 0, wood = 0, grass = 0, lavaShare = 0, wDepth = 0;
   let ch: Float64Array | undefined, chOff = 0;
@@ -78,7 +82,7 @@ function material(s: FieldSite) {
   result.ice = iceShareAt(w, result, ch, chOff);
   result.biome = BIOMES[biomeIndexAt(w, h, T, wDepth, result.ice ?? 0, wood, grass, result.loose, lavaShare)]!;
   result.life = LIFE_LEVELS[lifeIndexAt(w.living?.planet, d, T, wDepth, R, wood, grass)]!;
-  made.set(s, result);
+  made.set(s, { level, value: result });
   return result;
 }
 export const groundFields = withScience([
@@ -105,17 +109,17 @@ export const groundFields = withScience([
   }, ['ground.exposure'], log),
   node('generation', 'fresh', 'Fresh rock thrown out', 'share', s => material(s)?.fresh, ['ground.exposure'], share),
   node('generation', 'held', 'Sand held by crater floors', 'share', s => material(s)?.held, [], share),
-  node('physics', 'loose', 'Loose cover', 'share', s => material(s)?.loose, [], share),
-  node('physics', 'soaked', 'Surface wetness', 'share', s => material(s)?.wet, [], share),
-  ...LIVE.map((name, i) => node('chemistry', 'matter' + i, name, 'surface share', s => material(s)?.share[i], [], share)),
+  composition('physics', 'loose', 'Loose cover', 'share', s => material(s, 'composition')?.loose, [], share),
+  composition('physics', 'soaked', 'Surface wetness', 'share', s => material(s, 'composition')?.wet, [], share),
+  ...LIVE.map((name, i) => composition('chemistry', 'matter' + i, name, 'surface share', s => material(s, 'composition')?.share[i], [], share)),
   ...['over 2 m', '0.5–2 m', '0.125–0.5 m', 'under 0.125 m'].map((width, i) =>
-    node('generation', 'grain' + i, 'Loose pieces ' + width, 'cover', s => material(s)?.cover[i], [], share)),
+    composition('generation', 'grain' + i, 'Loose pieces ' + width, 'cover', s => material(s, 'composition')?.cover[i], [], share)),
   node('physics', 'surfaceWarmth', 'Surface temperature', 'K', s => material(s)?.surfaceK, ['planet.mean']),
   node('physics', 'rain', 'Rain on the ground', 'm/yr', s => material(s)?.rain, ['planet.rain'], log),
-  { ...node('chemistry', 'matter', 'Surface materials', 'share', s => {
-    const m = material(s);
+  { ...composition('chemistry', 'matter', 'Surface materials', 'share', s => {
+    const m = material(s, 'composition');
     return m && m.names[m.share.reduce((best, x, i) => x > m.share[best]! ? i : best, 0)];
-  }), mix: (s: FieldSite) => material(s) },
+  }), mix: (s: FieldSite) => material(s, 'composition') },
   node('generation', 'incision', 'River incision', 'm', s => material(s)?.incisionM, ['ground.height'], log),
   node('physics', 'riverFlow', 'River discharge', 'm³/s', s => material(s)?.riverFlow, ['ground.water'], log),
   node('physics', 'volcanicHeat', 'Volcanic heat flux', 'W/m²', s => material(s)?.volcanicHeat, ['planet.gravity'], log),
@@ -148,7 +152,12 @@ export const groundFields = withScience([
   },
   node('generation', 'biome', 'Surface biome', 'kind', s => material(s)?.biome, ['ground.surfaceWarmth', 'ground.loose']),
   node('generation', 'life', 'Habitability', 'kind', s => material(s)?.life, ['ground.surfaceWarmth', 'planet.pressure']),
-  roots('physics', 'slope', 'Slope', 'rise/run', s => s.plants() ? slopeAt(s.plants()!, s.point.dir!) : material(s)?.slope),
+  grade('physics', 'slope', 'Slope', 'rise/run', s => {
+    const w = s.world();
+    if (!w) return;
+    const level = causeLevel(w.radiusM);
+    return len(tangentAt(s.point.dir!, w.radiusM, texelM(w.radiusM, level), groundRelief(w, level)));
+  }),
   roots('physics', 'warmth', 'Temperature at roots', '°C', s => s.forest()?.here.T, ['planet.warmth']),
   roots('physics', 'swing', 'Seasonal temperature range', 'K', s => s.forest()?.here.swing, ['planet.inland', 'planet.pressure']),
   roots('physics', 'bank', 'Distance to bank', 'm', s => s.forest()?.here.bank),

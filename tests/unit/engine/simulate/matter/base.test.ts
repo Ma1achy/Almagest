@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { matterOf } from '../../../../../src/core/physics/matter/base.twin';
+import { matterOf } from '../../render/matter/initial-matter';
 import { materialRow, NONE } from '../../../../../src/core/physics/matter/types';
 
 it('starts a surface with its own mixture and the decoded physical thickness', () => {

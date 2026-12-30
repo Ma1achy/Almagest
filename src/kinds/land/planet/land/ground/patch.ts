@@ -79,7 +79,14 @@ export function sampleGasPatch(
   };
 }
 
-export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face' | 'level' | 'i' | 'j'> & Partial<PageJob>, side: number): Patch {
+export function samplePatch(w: World, job: Pick<PageJob, 'face' | 'level' | 'i' | 'j'> & Partial<PageJob>, side: number): Patch {
+  const run = samplePatchSteps(w, job, side);
+  let step = run.next();
+  while (!step.done) step = run.next();
+  return step.value;
+}
+
+export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob, 'face' | 'level' | 'i' | 'j'> & Partial<PageJob>, side: number): Generator<void, Patch> {
   if (w.planet?.giant) return sampleGasPatch(w.planet, w.radiusM, { face, level, i, j }, side);
   const count = (side + 1) ** 2, texel = texelM(w.radiusM, level) * CELLS / side;
   const heightM = new Float64Array(count), names = listOf(w);
@@ -106,13 +113,15 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
   const plateVelMmYr = crust ? new Float32Array(count * 3) : undefined;
   const floorAgeMyr = crust ? new Float32Array(count) : undefined;
   const volcanicHeatWm2 = hasVolcanic ? new Float32Array(count) : undefined;
-  const waterDepthM = isWet || w.skins?.length ? new Float32Array(count) : undefined;
+  const waterDepthM = isWet || w.skins?.length || w.reliefSites?.length ? new Float32Array(count) : undefined;
   const riverFlowM3S = isWet && globe!.rivers.length > 0 ? new Float32Array(count) : undefined;
   const ice = hasIce ? new Float32Array(count) : undefined;
   const soil: Matter = { share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0] };
   let lowM = Infinity, highM = -Infinity;
   gatherFor(w, face, level, i * CELLS - 1, j * CELLS - 1, CELLS + 2);
-  for (let y = 0, n = 0; y <= side; y++) for (let x = 0; x <= side; x++, n++) {
+  for (let y = 0, n = 0; y <= side; y++) {
+    if (y > 0) yield;
+    for (let x = 0; x <= side; x++, n++) {
     const a = i * CELLS + x * CELLS / side, b = j * CELLS + y * CELLS / side;
     const up = direction(face, nodeAt(level, a), nodeAt(level, b));
     const page = sheet(w, face, level, a - 1, b - 1, 3, 3);
@@ -127,7 +136,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
     let chOff = 0;
 
     if (w.made) {
-      ({ warmthK: T, lavaShare, ch, chOff } = madeMatter(w, w.made, page, up, h, tan, texel, names, soil));
+      ({ warmthK: T, lavaShare, ch, chOff } = madeMatter(w, w.made, page, up, page.reliefM?.[4] ?? h, tan, texel, names, soil));
     } else {
       matter(w, up, page, 4, rise, texel, soil);
       waters[n] = soil.water ?? 0;
@@ -153,6 +162,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
     }
     shares.set(soil.share, n * names.length);
 
+    if (page.poolsM?.[4] && waterDepthM) waterDepthM[n] = wDepth = page.poolsM[4];
     if (page.skin && waterDepthM) waterDepthM[n] = wDepth = page.skin.depthM[4]!;
     warmthK[n] = T;
     soilArr[n] = soil.loose;
@@ -166,6 +176,7 @@ export function samplePatch(w: World, { face, level, i, j }: Pick<PageJob, 'face
     if (ice) ice[n] = iceHere;
     biome[n] = biomeIndexAt(w, h, T, wDepth, iceHere, wood, grass, soil.loose, lavaShare);
     life[n] = lifeIndexAt(planet, up, T, wDepth, R, wood, grass);
+    }
   }
 
   return {

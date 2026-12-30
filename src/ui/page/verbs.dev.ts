@@ -87,12 +87,12 @@ export async function pageVerb(name: string, ask: PageAsk): Answer {
     case 'doctor': return tools.doctor(args.join(' ') || undefined, !!flags.quick);
     case 'lod': return tools.levels(first);
     case 'debug': return tools.debug(first);
-    case 'go': return tools.travel(args, within, !flags.arrive);
+    case 'go': return tools.travel(args, within, !flags.arrive, flags);
     case 'goto': return tools.travel(args, within);
     case 'look': {
       if (session.held && (first || flags.view)) return unusable('A frame is held. Use look alone for its picture, or run first');
       if (first) {
-        const went = await tools.travel(args, within, !flags.arrive);
+        const went = await tools.travel(args, within, !flags.arrive, flags);
         if (!went.ok) return went;
       }
       if (flags.view) {

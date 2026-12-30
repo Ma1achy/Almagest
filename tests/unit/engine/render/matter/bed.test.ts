@@ -135,3 +135,33 @@ it('keeps projected size, contact area and resolved stone geometry on one calibr
   expect.soft(source, 'Use the common mean radius for each projected and resolved size.').not.toMatch(/\b0\.39\b/);
   expect.soft(source, 'Read the isolated footprint from the shared area calibration.').not.toMatch(/\b0\.456\b/);
 });
+
+it.runIf(able)('loses ripple relief where sand slides, with no grain-size switch at a twentieth of a pitch', () => {
+  const table = new MatterTable();
+  const sand = KINDS['seabed sand'](1);
+  const code = matterCode() + `
+@group(0) @binding(0) var<storage, read> matter_table: array<vec4u>;
+@group(0) @binding(1) var<storage, read_write> result: array<vec2f>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  var row = unpack_material(0u);
+  let slope = 0.5 + 0.025 * f32(id.x % 5u);
+  let normal = normalize(vec3f(0, -slope, 1));
+  let p = vec3f(0.589, 0.258, 0);
+  let cause = Cause(0, 0.5, normal.z, 0.3);
+  row.piece.x = row.own[4] * select(0.049, 0.051, id.x >= 5u);
+  let wet = mat_young(row, p, normal, 0.001, cause);
+  let first = heightM;
+  row.own[5] = 0.0;
+  let flatBed = mat_young(row, p, normal, 0.001, cause);
+  result[id.x] = vec2f(first - heightM, length(wet.n - flatBed.n));
+}`;
+  table.add(sand);
+  const data = runNative(code, [table.words(EYE, 'surface'), new Float32Array(20)], 10);
+  // source: land-kinds/matter.ts sand at (0.589, 0.258), slope 0.5 to 0.6, normalised by the height change at 0.5.
+  const fractions = [1, .84375, .5, .15625, 0];
+  expect(Math.abs(data[0]!)).toBeGreaterThan(1e-6);
+  for (let i = 0; i < 10; i++) {
+    expect(data[2 * i]! / data[0]!).toBeCloseTo(fractions[i % 5]!, 4);
+    if (i % 5 === 4) expect(data[2 * i + 1]).toBe(0);
+  }
+});

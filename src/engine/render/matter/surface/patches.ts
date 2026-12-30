@@ -97,6 +97,7 @@ export class SurfacePatches {
       if (!recipes.ok) { tell(address, recipes.error); continue; }
       const deposits = opened.value.deposits?.(frame.scene.soil, batch, sky.value.radiusM);
       if (deposits && !deposits.ok) { tell(address, deposits.error); continue; }
+      if (frame.surface?.hits && opened.value.rocks?.(frame.scene.soil, batch, this.wake, error => tell(address, error))) this.waiting = true;
       this.soil.push({ index, batch, sky: sky.value, ...recipes.value });
       this.covered.push(...batch.ranges);
     }

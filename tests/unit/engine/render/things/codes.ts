@@ -1,0 +1,17 @@
+import { thingHitsCode } from '../../../../../src/engine/render/things/hits.gpu';
+import { drawnCode } from '../../../../../src/kinds/shared/registry/drawn';
+import { surfaceCode } from '../../../../../src/engine/render/matter/surface/shader';
+import join from '../../../../../src/engine/render/things/join.wgsl?raw';
+import srgb from '../../../../../src/engine/render/shaders/srgb.wgsl?raw';
+import { materialFrame } from '../../../../../src/kinds/land/planet/land/page/material';
+import { sourceOfKind, WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
+
+export async function shaders(): Promise<Record<string, string>> {
+  const out: Record<string, string> = { 'thing-hits': thingHitsCode, 'thing-ground': surfaceCode(materialFrame()), 'thing-join': srgb + join };
+  for (const { id } of WORLD_KINDS) {
+    const code = await drawnCode({ id, source: sourceOfKind(id)! });
+    if (!code.ok) throw Error('No drawing for ' + id);
+    out['thing-' + id] = code.value;
+  }
+  return out;
+}

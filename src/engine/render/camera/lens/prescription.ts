@@ -1,5 +1,6 @@
 import type { Degrees, Millimetres } from '../../../../core/units';
 import type { CoatingKind, LensDesignRecord, OpticalSurface } from '../capture/records';
+import { LENS_PRESCRIPTIONS } from './tables';
 
 export interface ThinFilmLayer {
   readonly index: number;
@@ -86,21 +87,22 @@ export function prescriptionFromLensDesign(lens: LensDesignRecord): LensPrescrip
   const bladeCount = blades && blades.count >= 3 ? Math.floor(blades.count) : 0;
   const curvature = blades ? Math.max(0, Math.min(1, blades.curvature)) : 0;
   const bladeRadiusRatio = curvature <= 1e-3 ? Infinity : 1 / curvature;
-  const sensorScale = lens.focalLengthMm < 12 ? 9.8 : 36;
+  const source = LENS_PRESCRIPTIONS[lens.id];
+  const sensorScale = source?.sensorWidthMm ?? (lens.focalLengthMm < 12 ? 9.8 : 36);
   return {
     id: lens.id,
     name: lens.name,
     nominalFocalLengthMm: lens.focalLengthMm,
     fNumberRange: lens.fNumberRange,
     sensorWidthMm: sensorScale,
-    sensorHeightMm: sensorScale * (2 / 3),
+    sensorHeightMm: source?.sensorHeightMm ?? sensorScale * (2 / 3),
     surfaces,
     iris: {
       bladeCount,
       bladeRadiusRatio,
       turnDeg: blades?.turnDeg ?? 0,
-      bladeErrorFrac: bladeCount > 0 ? 0.012 : 0,
-      seed: lens.condition.dustSeed ?? 17,
+      bladeErrorFrac: bladeCount > 0 ? source?.iris.bladeErrorFrac ?? 0 : 0,
+      seed: lens.condition.dustSeed ?? source?.iris.seed ?? 17,
       dustCount: Math.round(Math.max(0, Math.min(1, lens.condition.dirt)) * 18),
       scratchCount: Math.round(Math.max(0, Math.min(1, lens.condition.scratches)) * 6),
     },

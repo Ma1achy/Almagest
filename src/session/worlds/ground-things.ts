@@ -9,6 +9,7 @@ interface Group extends Cell { item: Cell; level: WorldLevel<Cell>; eye: Eye }
 export function groundThings(world: OpenWorld, ask: WorldAsk): WorldLevel<Group, Patch> {
   const asked = new Set<string>();
   return {
+    gathersStanding: true,
     *here(patch, eye) {
       const frame = patch.frame.parent?.parent;
       if (frame?.kind !== 'system') broken('Supply the system frame of the ground patch');

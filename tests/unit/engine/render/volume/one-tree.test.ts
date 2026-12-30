@@ -85,6 +85,13 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
     const n = picture(0);
     const digest = () => fingerprint(records.subarray(0, n * stride), weights.subarray(0, n), tree.nodeBuffer());
     const first = digest();
+    if (camera.mode === 'fly') {
+      const beforeTurn = fingerprint(records.subarray(0, n * stride));
+      const turned = picture(1);
+      expect(turned).toBe(n);
+      expect(fingerprint(records.subarray(0, turned * stride))).toBe(beforeTurn);
+      picture(0);
+    }
     const batch = 64;
     let frame = 1;
     const samples: number[] = [];
@@ -97,7 +104,7 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
     expect(digest()).toBe(first);
     return first;
   });
-  expect(cuts).toEqual(['898e74e2', '63bb4893', '44385820', 'e1a0ae85']);
+  expect(cuts).toEqual(['8f046d01', '820d9775', '9344bc34', '8702b3cc']);
 });
 
 it('assigns each signed cell once, even across the root edge, a full tree and a gap over 32 levels', () => {

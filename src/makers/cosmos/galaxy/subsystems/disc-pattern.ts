@@ -112,6 +112,7 @@ export interface GalaxyStructureContext {
   uneven?: UnevenTable | null;
   readonly useDustColumn: boolean;
   gas: AnalyticDiscGas | null;
+  stellarAllocation?: { diffuse: number; hii: number; ob: number; gc: number; agn: number };
   readonly equilibriumGas: boolean;
   readonly warpStart?: number;
   readonly warpLimit?: number;

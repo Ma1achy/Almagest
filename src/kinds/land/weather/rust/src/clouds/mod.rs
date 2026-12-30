@@ -18,17 +18,28 @@ pub struct Sky {
     pub flow: V,
     pub plain: bool,
     pub packed: bool,
+    pub relief: Option<valley::Relief>,
+    pub fog: Option<drain::Fog>,
+    pub vox: Vec<crate::grow::Vox>,
+    pub hold: Option<crate::grow::Hold>,
+    pub hold2: Option<crate::grow::Hold>,
+    pub catch: Option<std::sync::Mutex<std::collections::BTreeMap<u32, (f64, crate::grow::Seed)>>>,
 }
 
-mod cloud_land;
-mod cloud_page;
+#[path = "ground/land.rs"]
+mod land;
+#[path = "ground/page.rs"]
+mod page;
 mod column;
+pub(crate) mod drain;
 mod families;
+pub(crate) mod star_depth;
 pub(crate) mod thermal;
+pub(crate) mod valley;
 pub(crate) mod wisps;
 mod density;
-pub use cloud_land::Land;
-pub use cloud_page::Page;
+pub use land::Land;
+pub use page::Page;
 
 #[inline]
 pub(crate) fn blend(t: f32, f: f32) -> f32 {

@@ -21,21 +21,22 @@ export const observed = {
 };
 
 export interface Shot { readonly eye: Vector3; readonly at: Vector3; readonly fov: number }
-export interface Open { readonly matter: GalaxyMatter; readonly colour: Float32Array; readonly tree: FlatTree; readonly chip: TreeOnChip }
+export interface Open { readonly matter: GalaxyMatter; readonly colour: Float32Array; readonly tree: FlatTree; readonly chip: TreeOnChip; readonly cells: GalaxyCells; nebulae?: readonly Float32Array[] }
 
 export function openGalaxy(ctx: GalaxyStructureContext, side: number, shadowed = false): Open {
   const matter = galaxyMatter(ctx, side, { shadowed }), data = { structureCtx: ctx };
   const tree = new FlatTree(sceneFrame(ctx.units.kpcPerUnit), data, gasDiscsOf(data));
-  return { matter, colour: galaxyColour(matter.mixture, observed), tree, chip: new TreeOnChip(tree.tree, 0, new GalaxyCells(matter.peaks), 'test') };
+  const cells = new GalaxyCells(matter.peaks);
+  return { matter, colour: galaxyColour(matter.mixture, observed), tree, cells, chip: new TreeOnChip(tree.tree, 0, cells, 'test') };
 }
 
-export function store({ matter, colour, chip }: Open): { rows: Float32Array; at: readonly [number, number, number] } {
+export function store({ matter, colour, chip, nebulae = [] }: Open): { rows: Float32Array; at: readonly [number, number, number, number] } {
   chip.sync();
-  const parts = [matter.rows, colour, chip.data], rows = new Float32Array(parts.reduce((n, part) => n + part.length, 0));
+  const parts = [matter.rows, colour, chip.data, ...nebulae], rows = new Float32Array(parts.reduce((n, part) => n + part.length, 0));
   const at: number[] = [];
   let first = 0;
   for (const part of parts) { rows.set(part, first); at.push(first / 4); first += part.length; }
-  return { rows, at: at as unknown as [number, number, number] };
+  return { rows, at: [at[0]!, at[1]!, at[2]!, at[3] ?? 0] };
 }
 
 const plain = (code: string) => code.replace(/^\/\/\s*#import\s+.+$/gm, '');
@@ -56,9 +57,10 @@ export const constant = (code: string, name: string, value: string) => {
 
 export const evenSteps = (share: number) => (code: string) => {
   let out = code;
+  out = out.replace('gal_share * min(min(side, up), near)', 'min(side, up)');
   for (const [name, value] of [['GAL_LONG_PLAIN', '1e9'], ['GAL_SHORT_PLAIN', '1e9'], ['GAL_ROUNDS', '1000000u'], ['GAL_THIN', '0.0'], ['GAL_STEP_WIDER', '1.0'],
     ['GAL_LONG_SIDE', `${0.13 * share}`], ['GAL_LONG_UP', `${0.7 * share}`], ['GAL_SHORT_SIDE', `${0.022 * share}`], ['GAL_SHORT_UP', `${0.3 * share}`]] as const) out = constant(out, name, value);
-  return out.replaceAll('1.4 * ray.pixel * ray.at', '0.0');
+  return out.replaceAll('1.4 * ray.pixel * ray.at', '0.0').replace('max(min(wide * plain, clear), 0.0)', 'plain');
 };
 
 export interface Picture { readonly light: (x: number, y: number) => Vector3; readonly rows: Float32Array; readonly mean: Vector3; readonly long: number; readonly short: number; readonly noise: number; readonly screens: number; readonly cells: number; readonly empty: number }
@@ -84,11 +86,13 @@ export function draw(open: Open, shot: Shot, width: number, height: number, edit
   if (stop <= start) { return; }
   let at = bitcast<vec4u>(ask[4]);
   gal_noise_reads = 0u;
+  neb_none();
   galOpen(0u, at.x, at.y, at.z, ask[3].xyz, d, start, stop, 1.0 / ask[0].w, fract(ask[1].w + f32(lattice_weather(id.x, id.y, 0u, 7u) & 0xffffu) / 65536.0));
+  gal_rays[0].nebulae = at.w;
   let part = galGo(0u, 1e30, true);
   let ray = gal_rays[0];
   let i = 4u * (id.y * ${width}u + id.x);
-  told[i] = vec4f(part.light, 1.0);
+  told[i] = vec4f(part.light + ray.own, 1.0);
   told[i + 1u] = vec4f(part.transmission, ray.depth);
   told[i + 2u] = vec4f(f32(ray.long), f32(ray.short), f32(gal_noise_reads), f32(ray.screens));
   told[i + 3u] = vec4f(f32(ray.cells), f32(ray.empty), f32(ray.level), 0.0);
@@ -111,10 +115,17 @@ ${body}
 
 export function escapeOf(open: Open): Vector3 {
   const { rows, at } = store(open), { modules } = galaxyPart.measure!;
-  const code = modules.map(plain).join('\n').replace(/@compute[\s\S]*?\n\}\n/g, '').replace('var<uniform> gal_escape: vec4u;', 'var<storage, read> gal_escape: vec4u;') + `
+  const code = modules.map(plain).join('\n').replace(/@compute[\s\S]*?\n\}\n/g, '').replace(/^var<workgroup>.*$/m, '').replace('var<uniform> gal_escape: vec4u;', 'var<storage, read> gal_escape: vec4u;') + `
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (id.x < GAL_ESCAPE_HANDS) { galEscapeHand(id.x); } else { galEscapeSum(); }
+  if (id.x == GAL_ESCAPE_HANDS) { galEscapeSum(); return; }
+  var all = GalEscaped(vec3f(0.0), vec3f(0.0));
+  for (var k = 0u; k < 64u; k++) {
+    let one = galEscapeRay(64u * id.x + k);
+    all.seen += one.seen;
+    all.given += one.given;
+  }
+  galEscapeKeep(id.x, all);
 }`;
-  const out = runNative(code, [new Uint32Array([...at, 0]), rows], 65), first = 4 * at[1] + GalaxyColour.float('escape');
+  const out = runNative(code, [new Uint32Array(at), rows], 65), first = 4 * at[1] + GalaxyColour.float('measured');
   return [out[first]!, out[first + 1]!, out[first + 2]!];
 }

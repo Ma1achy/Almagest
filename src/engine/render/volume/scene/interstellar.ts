@@ -2,6 +2,8 @@ import { attachBodyLight, BodyLight } from './bodies';
 import { BoundedMap } from '../../../../core/memory/cache';
 import type { EmittingHome, LuminousSpace } from './radiance';
 import { GalaxyMatters, type MatterQueue } from './matters';
+import { GalaxyNebulae } from './nebulae';
+import { NO_NEBULAE } from '../nebulae/points';
 import { pictureMode } from '../../picture/mode';
 import { channelsOf, powerW, type Channels } from '../../picture/bands';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
@@ -48,6 +50,8 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
   const bodies = new BodyLight(host, wakeAll);
   const revisions = new Map<string, number>();
   const matters = new GalaxyMatters(host, wakeAll, address => revisions.get(address) ?? 0, jobsOverride);
+
+  const nebulae = new GalaxyNebulae(host, wakeAll, jobsOverride);
 
   function forget(entry: Pending) {
     entry.stop?.();
@@ -160,6 +164,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       if (!anyVisible) {
         clearAll();
         matters.clear();
+        nebulae.clear();
         return;
       }
       for (const entry of [...pending.values()]) {
@@ -174,7 +179,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       const waitingEntries = [...pending.values()]
         .filter(entry => entry.used && (!entry.answer || entry.wattsLoading.size > 0))
         .map(entry => entry.address);
-      return [...new Set([...waitingEntries, ...matters.late])];
+      return [...new Set([...waitingEntries, ...matters.late, ...nebulae.late])];
     },
     get faults() { return faults; },
     get held() { return { pending, drawn, matters: matters.held }; },
@@ -213,8 +218,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
               const power = ensureWatts(entry, bands.value, bKey);
               if (!power) return;
               if (!power.ok) { tell(power.error); return; }
-              const regions = field.children.filter(child => child.hAlphaErgPerS && child.radiusPc > 0);
-              const light = { address, watts: power.value, regions, parts: [] };
+              const light = { address, watts: power.value, regions: NO_NEBULAE, parts: [] };
               yield { ...home, field, light };
             } else if ('children' in field) yield { address, field, frame: home.galaxy.frame, radiusM: home.radiusM, distanceM: home.distanceM };
             else yield home;
@@ -227,7 +231,14 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
           if ('light' in home) {
             const space: LuminousSpace = out.spaces[out.space(home.galaxy.frame)]!;
             space.light = home.light;
-            home.light.parts = matters.partsOf(home, eye, out, tell);
+            const { frames } = home.galaxy.stars?.tree ?? {};
+            if (bands && bands.ok) {
+              const seen = nebulae.of(home, eye, home.field?.children ?? [], revisions.get(home.address) ?? 0, bands.value, bKey, frames?.length === 1 ? frames[0] : undefined);
+              home.light.regions = seen.points;
+              home.light.nebulae = seen.drawn;
+              home.light.parts = matters.partsOf(home, eye, out, tell, seen.spheres);
+              if (home.light.parts.length) nebulae.hold(home.address, out);
+            }
             drawn.set(home.address, home.light);
             return;
           }

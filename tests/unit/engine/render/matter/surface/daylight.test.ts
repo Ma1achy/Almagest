@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { able, runNative } from '../../../../helpers/native';
 import { materialFrame } from '../../../../../../src/kinds/land/planet/land/page/material';
-import { surfaceCode } from '../../../../../../src/engine/render/matter/surface/shader';
+import { surfaceCode, surfaceSamplingCode } from '../../../../../../src/engine/render/matter/surface/shader';
 import { packSunlight, type LitGround } from '../../../../../../src/engine/render/matter/surface/sunlight';
 import type { SurfacePass } from '../../../../../../src/engine/render/matter/surface/picture.gpu';
 import { HEADER, soilRows, SOIL_WORDS } from '../../../../../../src/engine/render/matter/surface/soil';
@@ -26,8 +26,7 @@ it.runIf(able)('validates the complete vertex and fragment stages including the 
   }
 });
 
-const code = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn apartM')) +
-  full.slice(full.indexOf('fn groundReturn'), full.indexOf('@fragment fn surfacePixel')) + `
+const code = surfaceSamplingCode(materialFrame()) + `
 @group(0) @binding(10) var<storage, read_write> result: array<f32>;
 @compute @workgroup_size(1) fn main() {
   var p: SurfaceVertex;

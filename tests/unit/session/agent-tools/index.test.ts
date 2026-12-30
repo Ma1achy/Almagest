@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { failed, succeeded } from '../../../../src/core/result';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
+import { whyLate } from '../../../../src/session/agent-tools/why.dev';
 import { picked } from '../../../../src/session/inquiry/pick';
 import { LAWS } from '../../../../src/session/inquiry/laws';
 import { askBare } from '../../../../src/ui/agent/serve.dev';
+import { NONE } from '../../../../src/universe/common';
 import { visit } from '../visit';
 
 vi.mock('../../../../src/session/web/reach', async original => ({ ...await original<typeof import('../../../../src/session/web/reach')>(), REACH: [0, 0, 0, 0, 0, 1, 1] }));
@@ -28,10 +31,13 @@ describe('tools for agents on the bare page', () => {
   });
   it('waits until the state holds', async () => {
     await page.settle();
-    expect((await ask<Told>('until late=0 --within 60')).holds).toBe(true);
+    const reading = await ask<Told>('until late=0 --within 60');
+    expect(reading.holds, reading.summary).toBe(true);
   });
-  it('says that nothing is late in a finished picture', async () => {
-    expect((await ask('why-late')).summary).toBe('Nothing is late in this picture and no job is under way');
+  it('distinguishes a finished picture from the work still queued', async () => {
+    const reading = await ask<Told>('why-late --all');
+    if (reading.jobs.length) expect(reading.summary).toContain(`0 late in the picture (none); ${reading.jobs.length} jobs`);
+    else expect(reading.summary).toBe('Nothing is late in this picture and no job is under way');
   });
   it('names what is at a pixel and finds it there again', async () => {
     const first = await ask<Told>('what');
@@ -57,6 +63,18 @@ describe('tools for agents on the bare page', () => {
   it('names the numbers it has when asked for one it has not', async () => {
     await expect(ask('until lateness=0')).rejects.toThrow('No number called lateness. Names: ');
   });
+});
+
+it('says that nothing is late and no job is under way when the picture and queue are both idle', async () => {
+  const answer = await whyLate({
+    args: [], flags: {}, address: null, moment: 0n, seed: 1, how: NONE,
+    take: async face => failed({ kind: 'not-in-yet', face, asker: 'why-late test' }),
+    live: {
+      numbers: () => ({ late: 0 }), failure: () => '', ms: () => 0, turn: async () => {},
+      inquire: async () => succeeded({ late: [], jobs: [], failing: [], faults: [] }),
+    },
+  });
+  expect(answer).toMatchObject({ ok: true, value: { summary: 'Nothing is late in this picture and no job is under way', jobs: [] } });
 });
 
 it('points at lines of code that are there', async () => {

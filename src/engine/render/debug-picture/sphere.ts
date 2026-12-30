@@ -1,3 +1,4 @@
+import { datumRadiusM, type Datum } from '../../../makers/land/planet-sites/land/ground/datum';
 import { direction } from '../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { FlatScene } from './scene';
@@ -20,12 +21,13 @@ export function grid(out: FlatScene, frame: number, points: Vec3[], side: number
   });
 }
 
-export function ball(out: FlatScene, frame: number, at: Vec3, radiusM: number, colour: number, side: number) {
+export function ball(out: FlatScene, frame: number, at: Vec3, radiusM: number, colour: number, side: number, datum?: Datum) {
   for (let face = 0; face < 6; face++) {
     const points: Vec3[] = [];
     for (let y = 0; y <= side; y++) for (let x = 0; x <= side; x++) {
       const d = direction(face, 2 * x / side - 1, 2 * y / side - 1);
-      points.push([at[0] + radiusM * d[0], at[1] + radiusM * d[1], at[2] + radiusM * d[2]]);
+      const distanceM = datum ? datumRadiusM(datum, d) : radiusM;
+      points.push([at[0] + distanceM * d[0], at[1] + distanceM * d[1], at[2] + distanceM * d[2]]);
     }
     grid(out, frame, points, side, colour);
   }

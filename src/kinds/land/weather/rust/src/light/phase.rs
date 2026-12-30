@@ -1,8 +1,18 @@
 use crate::base::*;
 pub const NT: usize = 1024;
 pub const NM: usize = 900;
+#[path = "phase/ice.rs"]
+pub mod ice;
 #[path = "phase/turns.rs"]
 mod turns;
+// source: Joseph, Wiscombe & Weinman 1976.
+pub fn forward_fraction(g: f32) -> f32 { g * g }
+
+// source: Henyey & Greenstein 1941, phase with spherical mean one.
+pub fn hg_at(g: f32, mu: f32) -> f32 {
+    (1.0 - g * g) / (1.0 + g * g - 2.0 * g * mu).powf(1.5)
+}
+
 pub struct Phase {
     cdf: Vec<f32>,
     pdf: Vec<f32>,
@@ -43,7 +53,7 @@ impl Phase {
             (0..NT)
                 .map(|i| {
                     let m = theta(i as f32).cos();
-                    [(1.0 - g * g) / (1.0 + g * g - 2.0 * g * m).powf(1.5); 4]
+                    [hg_at(g, m); 4]
                 })
                 .collect(),
             B1,
@@ -97,7 +107,7 @@ impl Phase {
         let p: Vec<B> = p.iter().map(|x| bmap(|k| x[k] / c0[k] as f32)).collect();
         let chi: Vec<B> = chi.iter().map(|c| bmap(|k| c[k] as f32)).collect();
         let g = chi[1];
-        let f = bmap(|k| g[k] * g[k]); /* source: slab1d.py (g^2 delta-scaling) */
+        let f = bmap(|k| forward_fraction(g[k])); /* source: slab1d.py (g^2 delta-scaling) */
         let f = if bmax(g) < 0.05 { B0 } else { f };
         let (pdf, cdf, inv) = turns::distribution(&p);
         let mut o = Phase { pdf, cdf, inv, bent: vec![], bent_less: vec![], p, chi, omega, f, g };

@@ -115,3 +115,14 @@ describe('a body of the engine', () => {
 });
 
 it('asked for a star without any, the verb says so', () => expect(runSettlementsVerb({ action: 'star' }, null)).toMatchObject({ ok: false }));
+
+it('uses woodland regrowth for the first workshop and only runoff left after withdrawals for power', () => {
+  const world = { ...EARTH, woodShare: 0.01, gives: { ...EARTH_GIVES, fossilFuelJ: 0, availableRunoffM3Yr: 0 } };
+  const dry = planOf(world);
+  expect(dry.steps.metal.possible).toBe(true);
+  expect(dry.steps.steam.passedVia).toBe('by wood');
+  expect(dry.sources.some(source => source.id === 'waterW')).toBe(false);
+  const river = planOf({ ...world, gives: { ...world.gives, availableRunoffM3Yr: 1e10 } });
+  expect(river.sources.some(source => source.id === 'waterW')).toBe(true);
+  expect(planOf({ ...world, woodShare: 1e-18 }).steps.metal.possible).toBe(false);
+});

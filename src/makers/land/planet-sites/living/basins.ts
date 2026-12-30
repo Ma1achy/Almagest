@@ -43,7 +43,8 @@ export function balance(b: Basins, { same, near }: Nodes, w: Ways): Uint8Array {
     if (over) { wet[way[last]!] = 2; let z = level; for (let i = way[last + 1] ?? rim, q = 0; i >= 0 && !w.sea(i) && q < n; i = to[i]!, q++) { if (fill[i]! <= z && !out.has(i)) break; fill[i] = z = Math.max(z - .4, .5); } }
   }
   if (b.level.length > 1) {
-    const waits = new Int32Array(n), ready: number[] = []; for (const i of w.order) { flow[i] = 0; if (to[i]! >= 0) waits[to[i]!]!++; } for (const i of w.order) if (!waits[i]) ready.push(i);
+    flow.fill(0);
+    const waits = new Int32Array(n), ready: number[] = []; for (const i of w.order) { if (to[i]! >= 0) waits[to[i]!]!++; } for (const i of w.order) if (!waits[i]) ready.push(i);
     while (ready.length) { const i = ready.pop()!, j = to[i]!; flow[i]! += w.runs[i]!; if (j < 0) continue; flow[j]! += flow[i]! * w.keeps[i]!; if (!--waits[j]! && !w.sea(j)) ready.push(j); }
   }
   for (let i = 0; i < n; i++) { const s = same[i]!; b.at[i] = b.at[s]!; b.lift[i] = b.lift[s]!; }

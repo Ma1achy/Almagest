@@ -15,7 +15,8 @@ import { evalLocalGalaxyDensity3D } from '../../../../../src/makers/cosmos/galax
 import {
   buildGalaxyStructureContext as build, evalSpiralKinematics,
 } from '../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../src/makers/cosmos/galaxy/types';
+import { stellarComponentModel } from '../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
+import { componentSamples } from './scene/stellar/samples';
 
 
 vi.mock('../../../../../src/makers/cosmos/galaxy/physics/galaxy-model', async importOriginal => ({
@@ -83,16 +84,14 @@ it.each([1300, 1301])('places the x2, inner and R1/R2 rings at bar resonances fo
   expect(inner * m.kpcPerUnit).toBeCloseTo(m.resonances.cr[0]!, 10);
   expect(outer * m.kpcPerUnit).toBeCloseTo(m.resonances.olr[0]!, 10);
 
-  const f = scene.splats, words = new Uint32Array(f.buffer, f.byteOffset, f.length);
+  const model = stellarComponentModel(c);
   const co = Math.cos(c.barAngleRad), si = Math.sin(c.barAngleRad);
   const radii: number[][] = [[], []];
-  for (let o = 0; o < f.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
-    const id = words[o + Word.seed_id]!;
-    if (id < 300000 || id >= 400000) continue;
-    const a = co * f[o]! + si * f[o + 1]!, b = co * f[o + 1]! - si * f[o]!;
-    const olr = id % 3 === 2;
-    const q = olr ? 0.82 : 0.88;
-    radii[Number(olr)]!.push(olr && seed % 2 === 0 ? Math.hypot(a / q, b) : Math.hypot(a, b / q));
+  for (const { x, y } of componentSamples(model, 'ring', c.params.nStellar)) {
+    const a = co * x + si * y, b = co * y - si * x;
+    const atOuterRing = Math.hypot(x, y) > (inner + outer) / 2;
+    const q = atOuterRing ? 0.82 : 1 - 0.12 * c.wBar;
+    radii[Number(atOuterRing)]!.push(Math.hypot(a, b / q));
   }
   radii.forEach((rs, i) => {
     expect(rs.length).toBeGreaterThan(10);

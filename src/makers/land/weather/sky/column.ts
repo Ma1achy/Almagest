@@ -56,6 +56,7 @@ export interface WeatherSample {
   readonly pressureAnomalyPa: number;
   readonly temperatureK: number;
   readonly surfaceTemperatureK: number;
+  readonly groundTemperatureK: number;
   readonly dewPointK: number;
   readonly mixingRatioKgKg: number;
   readonly relativeHumidity: number;
@@ -319,6 +320,7 @@ function columnAt(
     pressureAnomalyPa: stormOut.pressureAnomalyPa,
     temperatureK: altTempK,
     surfaceTemperatureK,
+    groundTemperatureK,
     dewPointK: altDewK,
     mixingRatioKgKg: altQ,
     relativeHumidity: altRh,

@@ -2,6 +2,7 @@ import { each } from '../../../core/math/geometry/components';
 import { add, len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { parsecM } from '../../../core/physics/constants';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
+import { BoundedMap } from '../../../core/memory/cache';
 import { succeeded } from '../../../core/result';
 import { Word } from '../../../makers/cosmos/galaxy/types';
 import { compileBandLut } from '../../../makers/cosmos/galaxy/spectrum/transport';
@@ -21,8 +22,9 @@ import type { LuminousSpace } from '../volume/scene/radiance';
 import { channelsOf, inWatts, type Channels } from './bands';
 import { LightScene, type PackedFramePointBatch } from './contract';
 import { GalaxyColours, type Observed } from '../volume/galaxies/part-colour';
-import { galaxyScene, packGalaxyRegions, type MarchFrom, type PackedRegions } from './galaxy';
-import type { NebulaNear } from '../../../makers/cosmos/galaxy/physics/nebular/gives';
+import { galaxyScene, packNebulaPoints, type MarchFrom } from './galaxy';
+import type { NebulaPoints } from '../volume/nebulae/points';
+import type { MadeSheet } from '../volume/nebulae/sheet.gpu';
 import { sight } from './projection';
 import { addSceneToPicture } from './reference';
 import { Picture } from './target';
@@ -37,11 +39,6 @@ interface CachedStars {
   pointsW: Map<string, Vector3>;
   bandsRev: number;
   spacesKey: string;
-}
-
-interface CachedRegions {
-  readonly key: string;
-  readonly packed: PackedRegions;
 }
 
 const FOUR_PI = 4 * Math.PI;
@@ -61,7 +58,9 @@ export class Collector {
   private lastSpectraPass = -1;
   private starCacheKey = '';
   private starCache?: CachedStars;
-  private readonly regionCache = new WeakMap<readonly NebulaNear[], CachedRegions>();
+  private readonly pointCache = new BoundedMap<string, PackedFramePointBatch>(16);
+  sheets?: { readonly revision: number; of(address: string): MadeSheet | undefined };
+  private passes = 0;
 
   private observed(): Observed {
     const { light } = this, own = light.observation ?? {
@@ -73,16 +72,11 @@ export class Collector {
   }
 
   private marchFrom({ volumes }: FlatScene): MarchFrom {
-    return { observed: this.observed(), colours: this.colours, shelf: volumes, dark: this.dark };
+    return { observed: this.observed(), colours: this.colours, shelf: volumes, dark: this.dark, pass: this.passes++, sheet: address => this.sheets?.of(address) };
   }
 
-  private ensureRegions(regions: readonly NebulaNear[], channels: Channels, unitPc: number, frameIndex: number): PackedRegions {
-    const key = `${this.light.revision}|${unitPc}|${frameIndex}|${regions.length}`;
-    const hit = this.regionCache.get(regions);
-    if (hit && hit.key === key) return hit.packed;
-    const packed = packGalaxyRegions(regions, channels, unitPc, frameIndex);
-    this.regionCache.set(regions, { key, packed });
-    return packed;
+  private ensurePoints(points: NebulaPoints, channels: Channels, unitPc: number, frameIndex: number): PackedFramePointBatch {
+    return this.pointCache.getOrMake(`${points.key}|${unitPc}|${frameIndex}`, () => packNebulaPoints(points, channels, unitPc, frameIndex));
   }
 
   private ensureStarCache(scene: FlatScene, channels: Channels): CachedStars {
@@ -222,7 +216,7 @@ export class Collector {
     for (let i = 0; i < spaces.length; i++) {
       const s = spaces[i]!;
       if (s.light) {
-        sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.length}`;
+        sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.key}:${s.light.nebulae ? this.sheets?.revision : ''}`;
         for (const part of s.light.parts) sig += `:${part.matter}:${part.treeRoom}:${part.lum}`;
       }
       if (s.emitters?.length) {
@@ -295,10 +289,8 @@ export class Collector {
     for (let i = 0; i < spaces.length; i++) {
       const space = spaces[i]!;
       if (!space.light) continue;
-      const packedRegions = space.light.regions.length > 0
-        ? this.ensureRegions(space.light.regions, channels.value, space.frame.unitPc, i)
-        : undefined;
-      const result = galaxyScene(out, space.light, space.frame.unitPc, i, pointsW.get(space.light.address) ?? [0, 0, 0], this.marchFrom(scene), packedRegions);
+      const points = this.ensurePoints(space.light.regions, channels.value, space.frame.unitPc, i);
+      const result = galaxyScene(out, space.light, space.frame.unitPc, i, pointsW.get(space.light.address) ?? [0, 0, 0], this.marchFrom(scene), points);
       if (!result.ok) return result;
     }
 

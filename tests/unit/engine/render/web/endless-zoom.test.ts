@@ -42,3 +42,13 @@ it('an aim moves the origin only: the eye and the choice of star list stay', () 
   expect(cameraFrame(a).eye).toEqual(cameraFrame(b).eye);
   expect(projectedFraction(a)).toBe(projectedFraction(b));
 });
+
+it('keeps the projected fraction when an eye at the same range turns', () => {
+  const toward: CameraState = { ...defaultCamera(W, W), mode: 'fly', flyPos: [9, 0, 0] };
+  aimCamera(toward, [0, 0, 0]);
+  const away = { ...toward };
+  aimCamera(away, [18, 0, 0]);
+  expect(projectedFraction(toward)).toBeGreaterThan(0);
+  expect(projectedFraction(toward)).toBeLessThan(1);
+  expect(projectedFraction(away)).toBe(projectedFraction(toward));
+});

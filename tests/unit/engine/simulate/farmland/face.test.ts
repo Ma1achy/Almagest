@@ -61,6 +61,9 @@ it('reads addressed fields from the same settlement census throughout the year a
   const region = dry.value.regions[0]!;
   const fields = region.cells.flatMap(cell => cell.fields);
   expect(fields.length).toBeGreaterThan(0);
+  const first = (moment: bigint) => farmland.verbs[0]!.answer({ seed, how, address, moment, flags: {}, args: ['first'], take });
+  expect(await first(moment)).toMatchObject({ ok: true, value: { field: fields[0], planMoment: String(moment) } });
+  expect(await first(0n)).toMatchObject({ ok: false, error: { kind: 'nothing-there' } });
   expect(new Set(fields.map(field => field.address)).size).toBe(fields.length);
   expect(placeParts(fields[0]!.address)).toMatchObject({ ok: true, value: { body: 'A1', thing: expect.stringContaining('/farmland/') } });
   for (const season of [3n, 1n, 2n]) {

@@ -4,6 +4,7 @@ import { starCells } from './star-cells';
 import { copySplatRecords, RADIATIVE_SPLAT_3D_FLOATS } from '../../types';
 import type { StellarView } from '../../scene/stellar/view';
 import { pixelFootprint } from '../../../../../core/math/geometry/projection';
+import { STELLAR_REACH_CELLS } from '../../../../../universe/web/lattice';
 import { CORE_CELLS } from '../../scene/stellar/focus';
 import { galaxyScale } from '../../scene/units';
 import { smoothstep01 } from '../galaxy-field';
@@ -94,10 +95,10 @@ export class CameraStarfieldRefiner extends ProjectedCells {
     spans.length = 0;
     const stride = RADIATIVE_SPLAT_3D_FLOATS;
     const distance = (x: number, y: number, z: number) => Math.sqrt(x*x + y*y + z*z);
-    const taper = (r: number) => r <= CORE_CELLS ? 1 : r >= 1.96 ? 0 : 1 - smoothstep01(CORE_CELLS, 1.96, r);
+    const taper = (r: number) => r <= CORE_CELLS ? 1 : r >= STELLAR_REACH_CELLS ? 0 : 1 - smoothstep01(CORE_CELLS, STELLAR_REACH_CELLS, r);
     const kpcPerUnit = this.ctx.params.solarNeighbourhood ? galaxyScale(this.ctx.params) : 0;
     visitCells(view, (window, ix, iy, iz, key53, owner) => {
-      const { level, edge: cs, fx: lFx, fy: lFy, fz: lFz, scale: lobeScale, bulge: wBulgeLobe, coverage } = window;
+      const { level, edge: cs, fx: lFx, fy: lFy, fz: lFz, scale: lobeScale, bulge: wBulgeLobe } = window;
       const { block, sourceAnchors, hit } = this.visibleCell(level, ix, iy, iz, cs, key53);
       if (hit) hits++;
       else misses++;
@@ -132,7 +133,7 @@ export class CameraStarfieldRefiner extends ProjectedCells {
       // source: the radial taper ends before two cell widths from the focus. The projected fade is one throughout if even that far edge fills 50 pixels.
       const farthest = Math.max(offset + 2 * cs, nearClip);
       const measured = kpcPerUnit ? this.measuredStars(block, kpcPerUnit) : null;
-      const fullSize = !wBulgeLobe && !measured && coverage(farthest) === 1 && cs / pixelFootprint(farthest, focalPx) > 50;
+      const fullSize = !wBulgeLobe && !measured && cs / pixelFootprint(farthest, focalPx) > 50;
       for (let pIdx = 0; pIdx < nPrims; pIdx++) {
         const bo = pIdx * RADIATIVE_SPLAT_3D_FLOATS;
         const px = block[bo] ?? 0;
@@ -152,7 +153,7 @@ export class CameraStarfieldRefiner extends ProjectedCells {
         const sP = 1/pixelFootprint(Math.max(dEyePrim,nearClip),focalPx);
         const cellPx = sP * cs;
         const wProj = cellPx >= 50 ? 1 : cellPx <= 24 ? 0 : smoothstep01(24, 50, cellPx);
-        let wPrim = wRad * wProj * local * coverage(dEyePrim);
+        let wPrim = wRad * wProj * local;
         if (wPrim && measured?.[pIdx]) {
           wPrim *= proceduralShare(dEyePrim * kpcPerUnit, (pz - eyeZ) * kpcPerUnit, measured[pIdx]!);
         }
@@ -179,6 +180,9 @@ export class CameraStarfieldRefiner extends ProjectedCells {
         records, weights, owners, outSplats, outWeights, outSourceAnchors, weightStartIdx, written, maxDynamicSlots,
         view, spans,
       );
+    }
+    for (let i = 0, at = 0; i < written; i++, at += stride) {
+      if (!view.visible(outSplats[at]!, outSplats[at + 1]!, outSplats[at + 2]!)) outWeights[weightStartIdx + i] = 0;
     }
     if (collectDebug) {
       let first = 0;

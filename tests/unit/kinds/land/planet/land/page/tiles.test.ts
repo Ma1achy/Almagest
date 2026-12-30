@@ -10,7 +10,7 @@ import { makePage } from '../../../../../../../src/kinds/land/planet/land/page/i
 import { groundHeight, world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { ENTRIES, FADE, PROBES, PageTable, hashName, nameWord, type PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
 import type { Vector3 } from '../../../../../../../src/core/physics/light/sunlight';
-import landWgsl from '../../../../../../../src/kinds/land/planet/land/page/pages.wgsl?raw';
+import landWgsl from './pages.wgsl?raw';
 
 const MARS = 3389.5;
 const up = (n: PageName): PageName => ({ ...n, level: n.level - 1, i: n.i >> 1, j: n.j >> 1 }), text = (n: PageName) => Object.values(n).join('/');

@@ -1,13 +1,16 @@
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
-import type { Nebulae, NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
+import type { Nebulae } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { GalaxyPart } from '../galaxies/part-colour';
+import type { DrawnNebulae } from '../nebulae/contract';
+import type { NebulaPoints } from '../nebulae/points';
 import type { FlatSpace } from '../../debug-picture/scene';
 import type { StarHome } from '../../star-life/level';
 
 export interface GalaxyLight {
   readonly address: string;
   readonly watts: Vec3;
-  readonly regions: readonly NebulaNear[];
+  regions: NebulaPoints;
+  nebulae?: DrawnNebulae;
   parts: readonly GalaxyPart[];
 }
 

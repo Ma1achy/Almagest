@@ -16,10 +16,8 @@ export function regionalProvision(grid: RegionGrid, ownerByCell: Int32Array, cor
     const fishHeads = core.isHarbour ? 450 * (0.4 + people.baseRecord.food.fish * 4) : 0;
     return Math.floor((core.arableHa + core.pastureHa * 0.35) / Math.max(0.04, snapshot.landPerHeadHa) + fishHeads);
   };
-  const capacityAt = (core: CandidateCore) => campIndices.has(core.index)
-    ? foodAt(core) : Math.floor(foodAt(core) / Math.max(0.25, snapshot.localFoodShare));
-  return { towns, camps, campIndices, foodAt, capacityAt,
-    capacity: cores.reduce((sum, core) => sum + capacityAt(core), 0),
-    campCapacity: camps.reduce((sum, core) => sum + capacityAt(core), 0),
+  return { towns, camps, campIndices, foodAt, capacityAt: foodAt,
+    capacity: cores.reduce((sum, core) => sum + foodAt(core), 0),
+    campCapacity: camps.reduce((sum, core) => sum + foodAt(core), 0),
   };
 }

@@ -1,5 +1,6 @@
 import { valueOf } from '../names/value';
 import { beforeAll } from 'vitest';
+import { failed } from '../../../src/core/result';
 import { draw } from '../../../src/core/random/chain';
 import { sights } from '../../../src/names/place/sights';
 import { type StarAt, type Vector3 } from '../../../src/names/place/where';
@@ -21,5 +22,14 @@ beforeAll(() => {
   const { place, galaxy } = valueOf(sky.recordNow(HOME, nowIn(ALL).eta)), data = generateProceduralSplats(galaxyScene(galaxy as Galaxy, drawnSeed(1, HOME), 'laptop_32k'));
   look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars, how: ALL, sights: sights(data.structureCtx, 4700) }; finder = new Finder(sky); finder.move(look); tagged = new Tagged(finder);
 });
-export const run = (q: Asked, most = Infinity) => { const found: Found[] = []; let reach: Reach | undefined; for (const x of tagged.find(q)) { if (x && 'id' in x) { found.push(x); if (found.length >= most) break; } else if (x) reach = x; } return { found, reach }; };
+export const run = async (q: Asked, most = Infinity) => {
+  const found: Found[] = [];
+  let reach: Reach | undefined;
+  for await (const x of tagged.find(q)) {
+    if (x && 'fault' in x) valueOf(failed(x.fault));
+    else if (x && 'id' in x) { found.push(x); if (found.length >= most) break; }
+    else if (x) reach = x;
+  }
+  return { found, reach };
+};
 export const on = (...ids: string[]): Asked => ({ tags: ids.map(id => id[0] === '!' ? { id: id.slice(1), not: true } : { id }) });

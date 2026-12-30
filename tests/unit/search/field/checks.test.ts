@@ -8,9 +8,7 @@ import { fields, readField } from '../../../../src/search/fields';
 import { fieldSite, type FieldPoint } from '../../../../src/search/field/site';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
 
-const KNOWN: string[] = [
-  'ground.slope: face edge',
-];
+const KNOWN: string[] = [];
 
 // source: a step across a border far below the finest texel of ground
 const HAIR = 1e-9;
@@ -26,14 +24,14 @@ function points(host: ReturnType<typeof woodland>) {
   const v = nodeAt(level, (side - cell) * CELLS + CELLS / 4);
   const node = direction(face, nodeAt(level, cell * CELLS + CELLS / 2), v);
   const border = 2 * cell / side - 1;
-  const across = (dir: (off: number) => Vec3) => [dir(-HAIR), dir(HAIR)] as const;
-  const seams = { 'patch border': across(off => direction(face, border + off, v)), 'face edge': across(off => direction(0, 1 + off, .31)) };
+  const seams = { 'patch border': (off: number) => direction(face, border + off, v), 'face edge': (off: number) => direction(0, 1 + off, .31) };
+  const edges = Object.values(seams).flatMap(direction => [direction(-HAIR), direction(HAIR)]);
   const by: Partial<Record<Field['shape'], FieldPoint[]>> = {
     web: [0, 1, 2].map(i => ({ webMpc: [mpc[0] + i * 1.7, mpc[1] - i, mpc[2] + .3 * i] })),
     disc: [1, 2, 3].map(i => ({ discKpc: [radiusKpc * i, .4 * i, .02 * i] })),
     space: [.5, 1, 2].map(k => ({ systemM: at.map(x => x * k) as Vec3 })),
-    globe: [node, ...Object.values(seams).flat()].map(dir => ({ dir })),
-    ground: [node, ...Object.values(seams).flat()].map(dir => ({ dir, groundLevel: level })),
+    globe: [node, ...edges].map(dir => ({ dir })),
+    ground: [node, ...edges].map(dir => ({ dir, groundLevel: level })),
   };
   return { by, seams, node, level };
 }
@@ -81,7 +79,15 @@ it('reads every field finite, inside its range, the same in any order and withou
     const values = forward.get(field.id)!.filter((v): v is number => typeof v === 'number');
     const slack = 1e-4 * Math.max(1e-12, ...values.map(Math.abs));
     const differ = (a: FieldValue | null, b: FieldValue | null) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > slack : a !== b;
-    for (const [name, [a, b]] of Object.entries(seams)) if (differ(at(a), at(b))) failed.add(`${field.id}: ${name}`);
+    for (const [name, dir] of Object.entries(seams)) {
+      const a = at(dir(-HAIR)), b = at(dir(HAIR));
+      if (field.id === 'ground.slope') {
+        const insideA = at(dir(-HAIR / 2)), insideB = at(dir(HAIR / 2));
+        expect([a, b, insideA, insideB]).toEqual(Array.from({ length: 4 }, () => expect.any(Number)));
+        // source: linear extrapolation of each side to the shared direction.
+        if (differ(2 * Number(insideA) - Number(a), 2 * Number(insideB) - Number(b))) failed.add(`${field.id}: ${name}`);
+      } else if (differ(a, b)) failed.add(`${field.id}: ${name}`);
+    }
     if (field.shape === 'ground' && differ(at(node), at(node, level + 1))) failed.add(`${field.id}: level join`);
   }
   console.log(`${sampled.length} fields sampled, ${valued} with a value at these points\n` + [...failed].sort().join('\n'));

@@ -1,5 +1,12 @@
+// #import ../../../core/physics/light/within/beckmann.wgsl
 // #import ../../../core/math/integration/erf.wgsl
-// #import ./optics.wgsl
+// #import ../../../core/physics/light/fresnel.wgsl
+
+const CLR_PI: f32 = 3.14159265359;
+fn clr_ortho_u(axis: vec3f) -> vec3f {
+  let guide = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(axis.y) < 0.9);
+  return normalize(cross(axis, guide));
+}
 
 // source: Walter et al. (2007) GGX microfacet specular BRDF with Smith height-correlated visibility.
 fn clr_ggx(nrm: vec3f, viewOut: vec3f, lightDir: vec3f, rough: f32) -> vec2f {
@@ -21,7 +28,7 @@ fn clr_ggx(nrm: vec3f, viewOut: vec3f, lightDir: vec3f, rough: f32) -> vec2f {
 fn clr_beckmann_lambda(c: f32, variance: f32) -> f32 {
   if (c >= 1.0) { return 0.0; }
   let a = c / sqrt(variance * (1.0 - c * c));
-  return 0.5 * (exp(-a*a) / (sqrt(CLR_PI) * a) - erfc(a));
+  return beckmann_lambda(a);
 }
 
 // source: Cox & Munk (1954) total mean square slope. Walter et al. (2007) eqs. 20, 21, radiance toward viewer.

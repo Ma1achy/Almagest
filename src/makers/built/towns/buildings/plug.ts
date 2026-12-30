@@ -5,7 +5,7 @@ export default {
   name: 'Buildings',
   ticket: 'built-things',
   onlyWith: 'peoples',
-  reads: ['buildings', 'building-contact', 'peoples', 'networks', 'climate', 'substances', 'waters', 'ground', 'changes'],
+  reads: ['town-works', 'buildings', 'building-contact', 'peoples', 'networks', 'life', 'climate', 'substances', 'waters', 'ground', 'changes'],
   changes: {
     started: { of: 'thing', name: 'Start building', unit: 'true' },
     opened: { of: 'thing', name: 'Open building', unit: 'true' },
@@ -15,13 +15,11 @@ export default {
     reopened: { of: 'thing', name: 'Reopen building', unit: 'true' },
   },
   gives: { buildings: {
-    from: ['peoples', 'networks', 'climate', 'substances', 'ground', 'changes'],
-    open: async (take, universe) => {
-      const [{ openBuildings }, { localToSphereDir }] = await Promise.all([
-        import('./face'), import('../../../../engine/render/settlements/draw'),
-      ]);
-      return openBuildings(take, universe, localToSphereDir);
-    },
+    from: ['peoples', 'life', 'climate', 'substances', 'ground', 'changes'],
+    open: (take, universe) => import('./face').then(module => module.openBuildings(take, universe)),
+  }, 'town-works': {
+    from: ['peoples', 'waters', 'climate', 'ground'],
+    open: (take, universe) => import('./works').then(module => module.openWorks(take, universe)),
   }, 'building-contact': {
     from: ['buildings'],
     open: take => import('../../../../engine/render/settlements/contact').then(module => module.openBuildingContact(take)),
@@ -31,7 +29,7 @@ export default {
   fields: { open: () => import('./field').then(module => module.buildingFields) },
   verbs: [{
     name: 'building', calculates: true, words: '[ADDRESS]', inputs: 'address?:string',
-    help: 'Read a building’s rooms, passages, wall load in pascals and repair at the date of the visit.',
+    help: 'Read a building or town work, including its rooms or berths and its mesh at the requested scale.',
     flags: { cell: 'cell size in metres', passages: 'flag', contact: 'flag' },
     example: 'building "10/273/448/247/0>11/0/0/0/39>A1>thing region/2/settlement/7/bldg/p0-0"',
     answer: ask => import('./inspect').then(module => module.buildingAsked(ask)),

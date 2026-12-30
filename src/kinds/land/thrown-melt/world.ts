@@ -8,11 +8,14 @@ import type { Made } from '../../../makers/shared/records/things';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { faceOf } from '../../../core/math/geometry/cube';
 import { siteOf, TURN, there } from '../../../makers/land/planet-sites/site-place';
+import { seededClotData, seededMeltsInCell, type SeededMelt } from './seeded';
 
 type Kelvin = number;
 type Metres = number;
 
-export interface Melt { site: string; bolts: boolean; count: number; wide: number; mid: Vector3; half: Vector3; kelvin: Kelvin; share: number }
+export interface NamedMelt { site: string; bolts: boolean; count: number; wide: number; mid: Vector3; half: Vector3; kelvin: Kelvin; share: number }
+export type Melt = NamedMelt | SeededMelt;
+export const isSeededMelt = (melt: Melt): melt is SeededMelt => 'kind' in melt && melt.kind === 'seeded';
 export const WORDS = 6;
 const WIDE_M = 0.12;
 export const FAR: Metres = 64, WIDEST: Metres = 4;
@@ -23,7 +26,7 @@ const list = (site: string, bolts: boolean): Float32Array => { if (site === JET)
 const shutter = (site: string, bolts: boolean): number => bolts ? STROKE_S : site === JET ? 1 / 30 : lavaPlace(site).scene.shutter;
 const glows = (d: Float32Array, o: number) => { const q = lampOf(d.subarray(o + 7, o + 10), 1); return { heat: q.heat, much: q.much, kelvin: kelvinOf(q.heat, 1), share: Math.exp(LAMP[1].low + LAMP[1].span * q.much) }; };
 
-export function meltsOf(site: string): Melt[] {
+export function meltsOf(site: string): NamedMelt[] {
   return [false, true].flatMap(bolts => {
     const d = list(site, bolts), n = d.length / 10; if (!n) return [];
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], open = shutter(site, bolts); let wide = 0, share = 0, warm = 0, area = 0;
@@ -44,7 +47,9 @@ export function meltsOf(site: string): Melt[] {
   });
 }
 export function streaks(m: Melt): Made {
-  const d = list(m.site, m.bolts), open = shutter(m.site, m.bolts), words = new Uint32Array(m.count * WORDS), f = new Float32Array(words.buffer), v = new DataView(words.buffer), index = new Uint32Array(6 * (m.count + m.wide)); let at = 0;
+  const d = isSeededMelt(m) ? seededClotData(m.spec) : list(m.site, m.bolts);
+  const open = isSeededMelt(m) ? m.spec.shutterS : shutter(m.site, m.bolts);
+  const words = new Uint32Array(m.count * WORDS), f = new Float32Array(words.buffer), v = new DataView(words.buffer), index = new Uint32Array(6 * (m.count + m.wide)); let at = 0;
   for (let k = 0; k < m.count; k++) {
     const o = 10 * k, w = WORDS * k, r = d[o + 6]!, g = glows(d, o);
     for (let a = 0; a < 3; a++) { f[w + a] = d[o + a]! - m.mid[a]!; v.setInt16(4 * (w + 3) + 2 * a, Math.round(Math.max(-1, Math.min(1, d[o + 3 + a]! * open / FAR)) * 32767), true); }
@@ -53,18 +58,26 @@ export function streaks(m: Melt): Made {
   }
   return { index, words };
 }
-export const item = (n: number, frame: string, m: Melt) => ({ n, place: { frame, offset: [...there({ R: lavaPlace(m.site).R, from: [0, 0] }, ...m.mid)] as [number, number, number], turn: TURN }, data: m });
+export const item = (n: number, frame: string, m: NamedMelt) => ({ n, place: { frame, offset: [...there({ R: lavaPlace(m.site).R, from: [0, 0] }, ...m.mid)] as [number, number, number], turn: TURN }, data: m });
 
 export const thrownMelt = worldKind({
   id: 'thrown-melt',
   under: ['body'],
-  wanted: s => s.spheres.some(x => { const m = x.land?.made && siteOf(x.land.made); return !!m && throwing(m.site); }) ? {} : null,
+  wanted: s => s.spheres.some(x => {
+    const m = x.land?.made && siteOf(x.land.made);
+    if (m && throwing(m.site)) return true;
+    return !!(x.land && !x.land.small && !x.land.made && ((x.land.inside ?? 0) > 0.35 || x.land.planet));
+  }) ? {} : null,
   place: {
     layers: [{ cellM: 2000, reachM: 20000 }],
     *items(ctx, cell) {
-      const made = ctx.body?.land?.made, site = made && siteOf(made); if (!site || !throwing(site.site)) return;
-      const n = 2 ** cell.level;
-      for (const [k, m] of meltsOf(site.site).entries()) { const it = item(k, cell.frame, m), a = faceOf(it.place.offset); if (a.face === cell.at[0] && Math.floor((a.u + 1) / 2 * n) === cell.at[1] && Math.floor((a.v + 1) / 2 * n) === cell.at[2]) yield it; }
+      const made = ctx.body?.land?.made, site = made && siteOf(made);
+      if (site && throwing(site.site)) {
+        const n = 2 ** cell.level;
+        for (const [k, m] of meltsOf(site.site).entries()) { const it = item(k, cell.frame, m), a = faceOf(it.place.offset); if (a.face === cell.at[0] && Math.floor((a.u + 1) / 2 * n) === cell.at[1] && Math.floor((a.v + 1) / 2 * n) === cell.at[2]) yield it; }
+        return;
+      }
+      yield* seededMeltsInCell(ctx, cell);
     },
   },
   reachM: i => Math.hypot(...i.data.half),

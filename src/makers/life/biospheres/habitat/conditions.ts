@@ -49,6 +49,7 @@ export type ConditionsFault = AnswerFault | { readonly kind: 'before-the-world';
 export interface ConditionsDoor {
   heightAt(dir: Dir3, cellM: number): Answer<number>;
   at(dir: Dir3, date: Moment, cellM?: number): Result<Place, ConditionsFault>;
+  dryAt?(dir: Dir3, date: Moment, cellM?: number): Result<Place, ConditionsFault>;
 }
 
 export interface WaterHere { readonly salty: boolean; readonly depthM: number; readonly warmthC: number; readonly freezesC: number; readonly saltPpt: number; readonly dimsPerM: readonly [upper: number, below: number] }
@@ -131,6 +132,31 @@ function faceAt(from: ConditionsFrom, dir: Dir3, elevationM: number, slope: numb
 
 export function conditionsDoor(from: ConditionsFrom): ConditionsDoor {
   const { world } = from, kept = new BoundedMap<string, Result<Place, ConditionsFault>>(512);
+  const dryKept = new BoundedMap<string, Result<Place, ConditionsFault>>(512);
+  const makeDry = (dir: Dir3, date: Moment, cellM: number): Result<Place, ConditionsFault> => {
+    const ageGyr = worldAgeAt(world.ageGyr, date);
+    if (ageGyr <= 0) return failed({ kind: 'before-the-world', ageGyr });
+    const here = from.heightAt(dir, cellM);
+    if (!here.ok) return here;
+    if (here.value < 0) return make(dir, date, cellM);
+    const spanM = Math.max(PATCH_M, cellM), outer = ringAt(dir, spanM / world.radiusM);
+    const cardinal: number[] = [];
+    for (const index of [0, 2, 4, 6]) {
+      const h = from.heightAt(outer[index]!, cellM);
+      if (!h.ok) return h;
+      cardinal.push(h.value);
+    }
+    const toEast = (cardinal[0]! - cardinal[2]!) / (2 * spanM);
+    const toNorth = (cardinal[1]! - cardinal[3]!) / (2 * spanM);
+    const slope = Math.hypot(toEast, toNorth);
+    const aspectSun = clamp((dir[2] >= 0 ? -1 : 1) * toNorth / Math.sqrt(1 + slope * slope) * Math.min(1, 4 * Math.abs(dir[2])), -1, 1);
+    const dryAt = faceAt(from, dir, here.value, slope, aspectSun, oxygenAtAge(world, ageGyr), cellM);
+    if (!dryAt.ok) return dryAt;
+    return succeeded({
+      dir, date, ageGyr, landShare: 1, freshShare: 0, dry: dryAt.value,
+      landWithinM: 0, waterWithinM: Infinity,
+    });
+  };
   const make = (dir: Dir3, date: Moment, cellM: number): Result<Place, ConditionsFault> => {
     const ageGyr = worldAgeAt(world.ageGyr, date);
     if (ageGyr <= 0) return failed({ kind: 'before-the-world', ageGyr });
@@ -179,6 +205,13 @@ export function conditionsDoor(from: ConditionsFrom): ConditionsDoor {
     heightAt: (dir, cellM) => from.heightAt(dir, cellM),
     at(dir, date, cellM = PATCH_M) {
       const since = spanStart(date), made = kept.getOrMake(`${dir.join()}@${since}/${cellM}`, () => make(dir, since, cellM));
+      return made.ok ? succeeded({ ...made.value, date }) : made;
+    },
+    dryAt(dir, date, cellM = PATCH_M) {
+      const since = spanStart(date), key = `${dir.join()}@${since}/${cellM}`;
+      const full = kept.get(key);
+      if (full) return full.ok ? succeeded({ ...full.value, date }) : full;
+      const made = dryKept.getOrMake(key, () => makeDry(dir, since, cellM));
       return made.ok ? succeeded({ ...made.value, date }) : made;
     },
   };

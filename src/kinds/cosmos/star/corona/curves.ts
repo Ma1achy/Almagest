@@ -10,7 +10,21 @@ export interface SpiculeStar {   mm: number;   spic: number; seed: number; super
 const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: Vector3): Vector3 => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
 const sum = (...t: (readonly [number, Vector3])[]): Vector3 => [0, 1, 2].map(k => t.reduce((s, [w, v]) => s + w * v[k]!, 0)) as Vector3, clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 const level = (m: Vector3): [Vector3, Vector3] => { const e = unit(cross(Math.abs(m[2]) < .9 ? [0, 0, 1] : [1, 0, 0], m)); return [e, cross(m, e)]; };
-/** Jets in bushes along the network, in the strip round the edge that this eye sees. A bush shares a lean and fans outward; heights, ages and widths differ from jet to jet. Sizes from Pereira et al. 2012, as the study has them. */
+// source: Leenaarts, Carlsson & Rouppe van der Voort, ApJ 749, 136 (2012); Vernazza, Avrett & Loeser, ApJS 45, 635 (1981)
+function hAlphaNonLteSource(r: number, heightMm: number, spic: number): number {
+  const rr = Math.max(r, 1);
+  const c = Math.sqrt(Math.max(1 - 1 / (rr * rr), 0));
+  const dilution = 0.5 * (1 - c);
+  const a2 = Math.max(rr * rr - 1, 0);
+  const jMu = a2 > 1e-5 ? 0.25 * (1 - 0.5 * (a2 / rr) * Math.log((rr + 1) / Math.max(rr - 1, 1e-6))) : 0.25;
+  const jBar = 0.168 * (0.45 * dilution + 0.55 * jMu);
+  const ne = 1.0e11 * Math.exp(-Math.min(Math.max(heightMm, 0) / Math.max(1.6 * spic, 0.1), 40));
+  const c32 = ne * 1.4e-5;
+  const eps = c32 / (c32 + 4.41e7);
+  const bRatio = (Math.exp(21927 / 5778) - 1) / (Math.exp(21927 / 6300) - 1);
+  return (1 - eps) * jBar + eps * bRatio;
+}
+
 export function spicules(star: SpiculeStar, cam: CurveEye, d: Draw, reach = .17, points = 14): Curves {
   const mm = star.mm / star.spic, D = Math.hypot(...cam.eye), near = unit(cam.eye), even = (a: number, b: number) => a + (b - a) * d.u(), logn = (mean: number, wide: number) => mean * Math.exp(wide * d.n());
   const tan = Math.acos(Math.min(1 / D, 1)), half = Math.atan(cam.half), a0 = sum([1, cam.ahead], [-dot(cam.ahead, near), near]), a = Math.hypot(...a0) > 1e-6 ? unit(a0) : cam.right, b = cross(near, a);
@@ -25,7 +39,7 @@ export function spicules(star: SpiculeStar, cam: CurveEye, d: Draw, reach = .17,
       const grow = falls ? 4 * ph * (1 - ph) : Math.min(1, ph * 1.9), alive = falls ? 1 : clamp((1 - ph) / .35, 0, 1), tall = Math.exp(clamp(Math.log(4.6) + .34 * d.n(), 0, Math.log(9))) * high * clamp(grow, .05, 1), bend = [.016 * d.n(), .016 * d.n()], sway = d.u(), w0 = logn(.125, .28), deep = logn(1, .7) * alive * .95 / (w0 * 1.77 / mm), light = Math.exp(.34 * d.n() + glow);
       for (let n = 0; n < points; n++) {
         const u = n / (points - 1), z = u * tall, s = .17 * Math.sin(2 * Math.PI * (u * .9 + sway)) * u, off = [0, 1].map(k => (way[k]! * z + bend[k]! * z * z + s * q[k]!) / mm), P = sum([1 + z / mm, foot], [off[0]!, e], [off[1]!, f]), tau = deep * (1 - u * u) ** 1.3 * Math.exp(-.13 * z);
-        out.push(P[0], P[1], P[2], w0 * (1 - .15 * u) / mm, tau, tau * (.062 + .050 * Math.exp(-z / 2.4)) * light);
+        out.push(P[0], P[1], P[2], w0 * (1 - .15 * u) / mm, tau, tau * hAlphaNonLteSource(1 + z / mm, z * star.spic, star.spic) * light);
       }
     }
   }
@@ -53,7 +67,7 @@ export function curtain(star: Pick<SpiculeStar, 'mm' | 'hours'>, c: Curtain, d: 
   const extra = Math.floor(n / 260), out = new Float32Array((n + extra) * m * 6); let at = 0;
   const put = (x: number, y: number, z: number, wide: number, tau: number, light: number) => {
     const p = unit(sum([1, mid], [x / mm, ax], [y / mm, sd])), r = 1 + Math.max(z, .02) / mm, w = wide / mm, em = tau / (w * 1.7725), high = 1 + Math.max(z, 0) / mm;
-    out.set([p[0] * r, p[1] * r, p[2] * r, w, em, em * .165 * .5 * (1 - Math.sqrt(Math.max(1 - 1 / (high * high), 0))) * light], at); at += 6;
+    out.set([p[0] * r, p[1] * r, p[2] * r, w, em, em * hAlphaNonLteSource(high, Math.max(z, 0), 1) * light], at); at += 6;
   };
   for (let i = 0; i < n; i++) {
     const k = pick(), x0 = clamp(k.at + .5 * d.n() * k.wide, -hl * .985, hl * .985), hx = crest(x0), f = feet.reduce((b, v, j) => Math.abs(x0 - v) < Math.abs(x0 - feet[b]!) ? j : b, 0), near = Math.exp(-(((x0 - feet[f]!) / (1.6 * fw[f]!)) ** 2)), down = d.u() < near * .9 + .06;

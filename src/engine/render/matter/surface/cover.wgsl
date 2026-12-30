@@ -34,7 +34,7 @@ fn coveredSkin(a: Skin, b: Skin, part: f32) -> Skin {
     mix(a.coat, b.coat, part), mix_rough(a.coat_rough, b.coat_rough, part),
     normalize(mix(a.coat_n, b.coat_n, part)), mix(a.wrap, b.wrap, part),
     mix(a.subsurface, b.subsurface, part), mix(a.glint, b.glint, part),
-    normalize(mix(a.glint_n, b.glint_n, part)), mix_rough(a.glint_rough, b.glint_rough, part));
+    normalize(mix(a.glint_n, b.glint_n, part)), mix_rough(a.glint_rough, b.glint_rough, part), mix(a.eon, b.eon, part));
 }
 
 fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, cause: Cause) -> GroundSkin {
@@ -59,20 +59,9 @@ fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, caus
     }
     if (!snow && bed.w > 0.0) {
       here.age = mix(here.age, bed.x / bed.w, bed.w);
-      if (recipe.family == CRYSTAL_FAMILY || recipe.family == LAYERED_FAMILY) {
-        recipe.rough = mix_rough(recipe.rough, bed.z / bed.w, bed.x);
-        if (recipe.family == CRYSTAL_FAMILY && bed.y > 0.0) {
-          let spread = repeatLayer(recipe, 0u).sizeSpread;
-          let sizeM = recipe.piece.x;
-          let grainM = clamp(bed.y / bed.w, sizeM * (1.0 - spread), sizeM * (1.0 + spread));
-          recipe.piece.x = mix(sizeM, grainM, bed.x);
-        }
-      }
+    // #place bed
     }
-    if (recipe.family == GRAINS_FAMILY) {
-      recipe.transportMS = inBasis(local.basis, cover.deposits.flow.xyz);
-      recipe.shoreGrade = shoreGrade(cover.deposits.shoreM, climate.w);
-    }
+    // #place transport
     if (climate.y > 0.0 && (recipe.flags & 1u) == 1u) {
       recipe.answers.w *= surfaceWeather.x;
     }

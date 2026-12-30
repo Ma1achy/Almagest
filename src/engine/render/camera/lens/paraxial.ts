@@ -114,19 +114,7 @@ export function traceParaxialLens(surfaces: readonly LensSurface[], wavelengthNm
   const { signedBefore, signedAfter } = refractiveIndicesBeforeAfter(surfaces, wavelengthNm);
   const stopIndex = findStopIndex(surfaces);
 
-  let y = 1.0;
-  let u = 0.0;
-  const marginalY = new Array<number>(count);
-  for (let i = 0; i < count; i++) {
-    marginalY[i] = y;
-    const s = surfaces[i]!;
-    if (!s.isStop) {
-      u = paraxialRefractOrReflect(y, u, s.radiusMm, signedBefore[i]!, signedAfter[i]!);
-    }
-    if (i < count - 1) {
-      y += s.thicknessMm * u;
-    }
-  }
+  const { y, u, marginalY } = marginalRay(surfaces, signedBefore, signedAfter, 1, 0);
 
   const finalDir = Math.sign(signedAfter[count - 1]!) || 1;
   const eflMm = Math.abs(u) > 1e-12 ? -finalDir / u : 1e6;
@@ -216,4 +204,41 @@ export function stopRadiusForFNumberMm(paraxial: ParaxialSummary, fNumber: numbe
 
 export function lensBreathingFromParaxial(paraxial: ParaxialSummary): number {
   return Math.max(0.1, Math.min(2.5, 1 / Math.max(0.35, paraxial.pupilMagnification)));
+}
+
+// source: Smith, Modern Optical Engineering, ch. 2. Launch unit height at the entrance pupil with slope 1/object distance.
+export function focusedSensorZMm(
+  surfaces: readonly LensSurface[],
+  paraxial: ParaxialSummary,
+  focusDistanceM: number,
+): Millimetres {
+  const { signedBefore, signedAfter } = refractiveIndicesBeforeAfter(surfaces, 587.56);
+  const slope = 1e-3 / focusDistanceM;
+  const heightMm = 1 - paraxial.entrancePupilZMm * slope;
+  const { y, u } = marginalRay(surfaces, signedBefore, signedAfter, heightMm, slope);
+  return paraxial.surfaceZMm[surfaces.length - 1]! - y / u;
+}
+
+// source: Smith, Modern Optical Engineering, ch. 2 (paraxial y-nu marginal ray trace)
+function marginalRay(
+  surfaces: readonly LensSurface[],
+  signedBefore: readonly number[],
+  signedAfter: readonly number[],
+  y: number,
+  u: number,
+) {
+  const count = surfaces.length;
+  const marginalY = new Array<number>(count);
+  for (let i = 0; i < count; i++) {
+    marginalY[i] = y;
+    const s = surfaces[i]!;
+    if (!s.isStop) {
+      u = paraxialRefractOrReflect(y, u, s.radiusMm, signedBefore[i]!, signedAfter[i]!);
+    }
+    if (i < count - 1) {
+      y += s.thicknessMm * u;
+    }
+  }
+
+  return { y, u, marginalY };
 }

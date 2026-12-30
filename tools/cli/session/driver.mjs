@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse, usage, devices } from '../../../src/ui/verbs.mjs';
 import { handPage, startHand } from './hand-page.mjs';
+import { checkShots, shotFlight, shotList, shotNamed, shotStart } from './shots.mjs';
 import { onlySession, restingBrowser } from '../rest.mjs';
 
 export const settings = {
@@ -13,6 +14,11 @@ export const settings = {
 
 export async function start(ask, connected) {
   const { flags, name } = ask;
+  if (!connected && name === 'shots') {
+    if (flags.on && flags.on !== 'twin') usage('Use --on twin with shots');
+    return { on: 'twin', close() {}, run: request => runShots(request) };
+  }
+  if (!connected && name === 'look' && flags.shot) return shotVisit(ask);
   if (name === 'record') {
     const { readyToRecord, routeOf } = await import('../inspect/screen-record.mjs');
     readyToRecord(flags);
@@ -42,6 +48,12 @@ export async function start(ask, connected) {
     validate(request);
     host.guardRequest?.();
     const { flags, name, args } = request;
+    if (name === 'shots') return runShots(request);
+    if (name === 'look' && flags.shot) {
+      const capture = await shotVisit(request);
+      try { return await capture.run(request); }
+      finally { await capture.close(); }
+    }
     if (name === 'bench') return (await import('../profile/bench.mjs')).routeCosts(host, request);
     if (name === 'doctor' && flags.chain) return (await import('../chain.mjs')).worldChain(run, flags.chain);
     if (name === 'record') return (await import('../inspect/screen-record.mjs')).recordVisit(host, flags);
@@ -55,7 +67,7 @@ export async function start(ask, connected) {
     if (name==='diff' || name==='stats' && args.length) return (await import('../inspect/metrics.mjs')).readRecordings(args);
     if (name === 'compare' || name === 'gen' && args[0] === 'diff' && args.slice(1).every(x=>x.endsWith('.json')))
       return (await import('../inspect/compare.mjs')).compare(name==='compare'?args:args.slice(1), flags);
-    if (flags.scene && host.run) await host.run(parse(['go', flags.scene]));
+    if (flags.scene && host.run && name !== 'open') await host.run(toScene(flags));
     if (name === 'shader') {
       const result = await (await import('../inspect/shader.mjs')).shader(host, on, args, flags);
       if (flags.out && args[0] !== 'text') writeFileSync(flags.out,JSON.stringify(result));
@@ -83,7 +95,7 @@ export async function start(ask, connected) {
       const { connectRecorder } = await import('../inspect/screen-record.mjs');
       await connectRecorder(host);
     }
-    if (name === 'open' && flags.scene) await run(parse(['go', flags.scene]));
+    if (name === 'open' && flags.scene) await run(toScene(flags));
     if (name === 'open' && flags.view) await run(parse(['view',flags.view]));
     return { ...host, on, close: async () => { rest?.end(); try { await host.close(); } finally { leave(); } }, resting: () => rest?.resting ?? false,
       setRegister(register) {host.register=register;}, run: host.pause ? async request => {
@@ -91,4 +103,39 @@ export async function start(ask, connected) {
       finally { await host.pause(); }
     } : request => during(() => run(request)) };
   } catch (error) { rest?.end(); await host.close(); leave(); throw error; }
+}
+
+function toScene({ scene, ...flags }) {
+  const options = ['height', 'within', 'arrive', 'distance', 'lens', 'aim', 'at', 'ticks', 'spot'];
+  return parse(['go', scene, ...options.filter(key => flags[key] !== undefined)
+    .map(key => flags[key] === true ? '--' + key : '--' + key + '=' + flags[key])]);
+}
+
+function runShots({ args, flags }) {
+  if (!args.length) return { shots: shotList() };
+  return checkShots(args.slice(1), async setup => (await import('../twin/page.mjs')).bareTwin(setup, settings.define), flags.within);
+}
+
+async function shotVisit(ask) {
+  const { flags } = ask;
+  if (ask.args.length || flags.scene || flags.view) usage('Use --shot alone for the destination and view');
+  const shot = shotNamed(flags.shot);
+  if (shot.reason) usage(shot.name + ': ' + shot.reason);
+  if (flags.on === 'twin') usage('The twin checks shot addresses. Use --on soft, chip or screen for a picture');
+  const { shot: name, ...captureFlags } = flags;
+  const setup = shotStart(shot);
+  const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true ? 'bare' : flags.page,
+    size: flags.size ?? setup.size, march: flags.march } };
+  const visit = await start(open);
+  try {
+    await visit.run(shotFlight(shot, flags.within));
+    await visit.run(parse(['view', shot.view, ...flags.within ? ['--within', flags.within] : []]));
+    return { ...visit, run: async () => {
+      const picture = await visit.run({ name: 'look', args: [], flags: { ...captureFlags, settled: true } });
+      return { ...picture, shot: name, old: shot.old };
+    } };
+  } catch (error) {
+    await visit.close();
+    throw error;
+  }
 }

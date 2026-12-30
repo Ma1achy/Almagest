@@ -7,10 +7,15 @@ import { computePipeline, renderPipeline, type Compiled } from '../../gpu/pipeli
 import { volumeCode, volumeSweepCode } from './shader';
 import { volumeTiles, type VolumeSweepJob } from './tiles';
 
-export async function openVolume({ device }: Lease, mediumWgsl: string, label = 'Volume'): Promise<Host<FlatFrame>> {
+export async function openVolume(
+  { device }: Lease,
+  mediumWgsl: string,
+  label = 'Volume',
+  skyGiverWgsl?: string,
+): Promise<Host<FlatFrame>> {
   const opened = attempt(() => ({
-    module: device.createShaderModule({ label, code: volumeCode(mediumWgsl) }),
-    sweepModule: device.createShaderModule({ label: `${label} sweep`, code: volumeSweepCode(mediumWgsl) }),
+    module: device.createShaderModule({ label, code: volumeCode(mediumWgsl, skyGiverWgsl) }),
+    sweepModule: device.createShaderModule({ label: `${label} sweep`, code: volumeSweepCode(mediumWgsl, skyGiverWgsl) }),
     format: navigator.gpu.getPreferredCanvasFormat(),
   }), cause => ({ kind: 'pipeline', label, message: `Could not open ${label} shader. ${String(cause)}`, cause } as const));
   if (!opened.ok) return new VolumeHost(device, opened, opened, label);

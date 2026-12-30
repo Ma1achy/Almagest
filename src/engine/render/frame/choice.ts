@@ -15,6 +15,7 @@ import type { BodyScene } from '../../simulate/worlds/scene';
 import type { VolumeNews } from '../picture/volume-shelf';
 import type { FlatEdits } from '../debug-picture/rows.gpu';
 import type { BitmapFont, FlatSpace } from '../debug-picture/scene';
+import type { SolidEdit } from '../things/scene';
 import type { Cell } from '../../run/things/kind';
 import type { Item } from '../../../makers/shared/records/things';
 import type { AskedJob } from '../../run/jobs/queue';
@@ -85,6 +86,7 @@ export interface BareAnswer {
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];
   volumes?: VolumeNews;
+  solids?: SolidEdit;
   stars?: CameraStarfieldStats;
   tree?: TreePicture & { rootLevel: number };
   structure?: GalaxyStructureContext;

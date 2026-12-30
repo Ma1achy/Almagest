@@ -19,6 +19,22 @@ export interface LifeEvolution {
 export interface ToolUseOrigin {
   readonly speciesId: string;
   readonly since: Moment;
+  readonly evidence?: {
+    readonly spot: Spot;
+    readonly observed: Moment;
+    readonly divergedGyr: number;
+    readonly meanWarmthC: number;
+    readonly teachers: number;
+    readonly grip: string;
+    readonly massKg: number;
+    readonly learningW: number;
+    readonly social: string;
+    readonly groupSize: number;
+    readonly eatsGM2Yr: number;
+    readonly eatenGM2Yr: number;
+    readonly generationYr: number;
+    readonly generations: number;
+  };
 }
 
 export interface PeopleLifeHistory {
@@ -30,6 +46,7 @@ export interface PeopleLifeHistory {
 
 export interface Life {
   web(spot: Spot): Answer<PlaceWeb>;
+  cover?(spot: Spot): Answer<PlaceWeb['cover']>;
   numbers(spot: Spot, areaM2: number): Answer<MindsSummary>;
   fuels(spot: Spot): Answer<Fuels> | Promise<Answer<Fuels>>;
   fuelSurvey?(): Promise<Answer<FuelSurvey>>;

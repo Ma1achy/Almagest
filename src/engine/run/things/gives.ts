@@ -14,7 +14,7 @@ export interface ThingGround {
   };
 }
 export interface ThingHere {
-  readonly address: string; readonly kind: string; readonly heightM: number; readonly item: Item<object, object>;
+  readonly address: string; readonly kind: string; readonly atM: Vec3; readonly heightM: number; readonly item: Item<object, object>;
   readonly level?: number; readonly heightBound?: true;
 }
 export interface Things {

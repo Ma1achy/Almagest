@@ -1,7 +1,7 @@
 import type { CivilisationSnapshot } from '../../settlements/people/index';
 import type { RouteNetwork, RouteSegment } from '../../settlements/routes';
 import type { RegionSettlements } from '../../settlements/siting/sites';
-import { sampleGridField, type RegionGrid } from '../../settlements/siting/terrain';
+import type { RegionGrid } from '../../settlements/siting/terrain';
 import type { LocalPoint2, Metres } from '../../settlements/units';
 import { NET_KIND_RECORDS } from '../kinds';
 import type { NetStages } from '../stages';
@@ -319,7 +319,7 @@ export function buildRegionalNet(ctx: RegionNetBuilder, kind: NetKindId): Net {
             bNode,
             true,
             seaRoute.points,
-            seaRoute.points.map(([e, n]) => sampleGridField(grid, grid.elevationM, e, n)),
+            seaRoute.points.map(([e, n]) => grid.elevationAtM(e, n)),
             0.4,
             120000,
             Math.max(seaRoute.builtYear, stages.since('electric') ?? 0),

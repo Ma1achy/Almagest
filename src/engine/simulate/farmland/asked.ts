@@ -5,6 +5,7 @@ import { atPlace } from '../../run/fields/addressed';
 import { answerWords } from '../settlements/face-fault';
 import { accessTo, irrigationAt } from './connections';
 import { foodIn } from './food';
+import { firstField } from './face';
 import { farmlandProof } from './proof';
 
 interface FarmAsk {
@@ -19,6 +20,7 @@ export async function farmlandAsked(ask: FarmAsk): Promise<Answer<unknown>> {
   const address = ask.flags.address ?? ask.address;
   if (!address) return failed({ kind: 'outside-law', law: 'farmland', says: 'Choose a world or give its address with --address.' });
   const [action = 'summary', selection, mover] = ask.args;
+  if (action === 'first') return firstField(ask.take, { address, moment: ask.moment });
   if (action === 'proof') return selection ? farmlandProof(ask.take, { address, moment: ask.moment }, selection)
     : failed({ kind: 'outside-law', law: 'farmland proof', says: 'Give one region address from farmland summary.' });
   const reading = await atPlace(ask.take, 'farmland', { address, moment: ask.moment });
@@ -50,7 +52,7 @@ export async function farmlandAsked(ask: FarmAsk): Promise<Answer<unknown>> {
     }
     return failed({ kind: 'nothing-there', address: selection ?? address, what: 'a field at this date' });
   }
-  return failed({ kind: 'outside-law', law: 'farmland', says: 'Choose summary, fields, crop, food, access, water, why or proof.' });
+  return failed({ kind: 'outside-law', law: 'farmland', says: 'Choose summary, first, fields, crop, food, access, water, why or proof.' });
 }
 
 export async function farmlandDoctor({ address, moment }: Pick<FarmAsk, 'address' | 'moment'>, take?: Take) {

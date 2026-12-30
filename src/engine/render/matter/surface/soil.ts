@@ -1,3 +1,4 @@
+import { datumRadiusM } from '../../../../makers/land/planet-sites/land/ground/datum';
 import { add, cross, dot, len, scale, sub, unit } from '../../../../core/math/vec';
 import { broken } from '../../../../core/result';
 import { GROUND_SIDE, gridFaces } from '../../debug-picture/sphere';
@@ -16,9 +17,12 @@ export const ACROSS = GROUND_SIDE + 2 * BORDER;
 export const HEADER = 8 + ACROSS ** 2;
 const FACET_WORDS = 12, NODE_WORDS = 12;
 export const SOIL_NODES = (GROUND_SIDE + 1) ** 2, DEPOSIT_WORDS = 16;
-export const SOIL_WORDS = HEADER + FACET_WORDS * FACETS + (NODE_WORDS + DEPOSIT_WORDS) * SOIL_NODES;
+export const RELIEF_AT = HEADER + FACET_WORDS * FACETS + NODE_WORDS * SOIL_NODES;
+export const ROCK_AT = RELIEF_AT + 4;
+export const ROCK_WORDS = 32 + 8;
+export const SOIL_WORDS = ROCK_AT + ROCK_WORDS + DEPOSIT_WORDS * SOIL_NODES;
 
-export function soilRows({ pointsM, names, shares, radiusM }: GroundSamples, fields: Float32Array) {
+export function soilRows({ pointsM, names, shares, radiusM, datum }: GroundSamples, fields: Float32Array) {
   if (names.length > 8 || pointsM.length !== (GROUND_SIDE + 1) ** 2) broken('Fit eight soils and the corners of a ground page');
   const words = new Uint32Array(SOIL_WORDS - HEADER), data = new Float32Array(words.buffer);
   let at = 0;
@@ -32,14 +36,18 @@ export function soilRows({ pointsM, names, shares, radiusM }: GroundSamples, fie
     words.set(cell, at + 4);
     words[at + 7] = a | b << 8 | c << 16;
     data.set(dot(normal, centre) < 0 ? scale(normal, -1) : normal, at + 8);
-    data[at + 11] = len(sub(q, p));
+    data[at + 11] = len(sub(r, p));
     at += FACET_WORDS;
   });
   for (let i = 0; i < pointsM.length; i++, at += NODE_WORDS) {
     data.set(shares.subarray(i * names.length, (i + 1) * names.length), at);
     data.set(fields.subarray(4 * i, 4 * i + 4), at + 8);
   }
-  for (let i = 0; i < pointsM.length; i++) data[at + DEPOSIT_WORDS * i + 7] = len(pointsM[i]!) - radiusM;
+  at = ROCK_AT + ROCK_WORDS - HEADER;
+  for (let i = 0; i < pointsM.length; i++) {
+    const p = pointsM[i]!;
+    data[at + DEPOSIT_WORDS * i + 7] = len(p) - (datum ? datumRadiusM(datum, p) : radiusM);
+  }
   return words;
 }
 

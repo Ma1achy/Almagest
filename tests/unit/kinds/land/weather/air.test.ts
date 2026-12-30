@@ -104,6 +104,7 @@ it('forms the inner ice halo at the minimum deviation of hexagonal crystals', ()
   const red = (deg: number) => phase[4 * (1 + Math.round(Math.sqrt(deg / 180) * 1023)) + 3]!;
   expect(red(22.2)).toBeGreaterThan(red(20));
   expect(red(22.2)).toBeGreaterThan(red(26));
+  expect(red(0.2)).toBeLessThan(red(22.2) * 40);
 });
 
 it('carries a supplied oxygen line through the dark column without a solar source', () => {
@@ -120,6 +121,11 @@ it('carries a supplied oxygen line through the dark column without a solar sourc
   row().set([0, 0, 1]);
   expect(core.air_rays(index, 0, 0.001, 0, 0, 0)).toBe(0);
   expect(row()[2]).toBeGreaterThan(0);
+  const r0 = 6371 + 400, rTan = 6371 + 200;
+  const sinDip = -Math.sqrt(1 - (rTan / r0) ** 2), cosDip = Math.sqrt(1 - sinDip * sinDip);
+  row().set([0, cosDip, sinDip, 0, 0, 0, 0, 0]);
+  expect(core.air_rays(index, 400000, 0.001, 0, 0, 0)).toBe(0);
+  expect(row()[3]).toBeGreaterThan(0);
 }, 30000);
 
 it('preserves the shadow on ground, cloud and haze when one beam is split between lamps', () => {
@@ -365,4 +371,128 @@ it('keeps sky smooth across the cell box exit at dusk and reports surface direct
   expect(daySurface[6]).toBeGreaterThan(500);
   expect(daySurface[8]).toBeGreaterThan(daySurface[11]!);
   expect(core.air_surface(dayIndex, -1)).toBeLessThan(0);
+}, 60000);
+
+it('forms sundogs and parhelic circle on horizontal ice plates and keeps ground direct sun un-double-shadowed', () => {
+  const core = maker(), air = compactAir();
+  expect(install(core, air)).toBe(0);
+  const drops = readFileSync(new URL('../../../../fixtures/weather/whole-drops.bin', import.meta.url));
+  expect(install(core, new Float32Array(drops.buffer, drops.byteOffset, drops.byteLength / 4), 1)).toBe(0);
+  const iceLen = 4 * 1025;
+  let at = core.air_room(iceLen);
+  new Float32Array(core.memory.buffer, at, iceLen).set(air.subarray(10, 14));
+  expect(core.air_ice(air[8]!, 32768)).toBe(0);
+
+  const el = 20 * Math.PI / 180;
+  const sun = [0, Math.cos(el), Math.sin(el)];
+  at = core.air_room(8);
+  new Float32Array(core.memory.buffer, at, 8).set([...sun, air[8]!, ...air.slice(14, 18)]);
+  const index = core.air_open(12, 4, 2);
+  expect(index).toBeGreaterThanOrEqual(0);
+
+  const side = 16, plane = side * side, volume = plane * side;
+  const grid = new Float32Array(plane + 4 * volume);
+  grid.fill(0.55, plane + volume + 8 * plane, plane + volume + 9 * plane);
+  at = core.air_room(grid.length);
+  new Float32Array(core.memory.buffer, at, grid.length).set(grid);
+  expect(core.air_cells(index, side, side, 1500, 1000, 0)).toBe(0);
+
+  const rayDir = (azDeg: number, elDeg: number) => {
+    const a = azDeg * Math.PI / 180, e = elDeg * Math.PI / 180;
+    return [Math.cos(e) * Math.sin(a), Math.cos(e) * Math.cos(a), Math.sin(e)];
+  };
+  const rays = new Float32Array(4 * 8);
+  rays.set(rayDir(23.4, 20), 0);
+  rays.set(rayDir(36, 20), 8);
+  rays.set(rayDir(36, 25), 16);
+  rays.set(rayDir(12, 20), 24);
+  at = core.air_room(rays.length);
+  new Float32Array(core.memory.buffer, at, rays.length).set(rays);
+  expect(core.air_rays(index, 120, 0.001, 0, 0, 1)).toBe(0);
+  const out = new Float32Array(core.memory.buffer, at, rays.length).slice();
+  expect(out[3]).toBeGreaterThan(out[8 + 3]! * 1.4);
+  expect(out[8 + 2]).toBeGreaterThan(out[16 + 2]! * 1.15);
+  expect(out[24 + 2]).toBeGreaterThan(0);
+
+  const darkAir = compactAir();
+  darkAir.set([0.02, 0.02, 0.02, 0.02], 18);
+  const brightAir = compactAir();
+  brightAir.set([0.40, 0.40, 0.40, 0.40], 18);
+  const measureGround = (profile: Float32Array) => {
+    expect(install(core, profile)).toBe(0);
+    const pAt = core.air_room(8);
+    new Float32Array(core.memory.buffer, pAt, 8).set([0, Math.cos(0.45), Math.sin(0.45), profile[8]!, ...profile.slice(14, 18)]);
+    const idx = core.air_open(12, 4, 2);
+    expect(idx).toBeGreaterThanOrEqual(0);
+    const fogGrid = new Float32Array(plane + 4 * volume);
+    fogGrid.fill(2.5, plane, plane + 2 * plane);
+    const gAt = core.air_room(fogGrid.length);
+    new Float32Array(core.memory.buffer, gAt, fogGrid.length).set(fogGrid);
+    expect(core.air_cells(idx, side, side, 200, 100, 0)).toBe(0);
+    const rAt = core.air_room(8);
+    new Float32Array(core.memory.buffer, rAt, 8).set([0, 0.5, -0.866, 0, 0, 0, 0, 0]);
+    expect(core.air_rays(idx, 220, 0.001, 0, 0, 1)).toBe(0);
+    return new Float32Array(core.memory.buffer, rAt, 4)[2]!;
+  };
+  const darkSeen = measureGround(darkAir), brightSeen = measureGround(brightAir);
+  expect(brightSeen).toBeGreaterThan(darkSeen * 2.5);
+
+  const roughCore = maker(), roughAir = compactAir();
+  expect(install(roughCore, roughAir)).toBe(0);
+  expect(install(roughCore, new Float32Array(drops.buffer, drops.byteOffset, drops.byteLength / 4), 1)).toBe(0);
+  let rAt = roughCore.air_room(8);
+  new Float32Array(roughCore.memory.buffer, rAt, 8).set([...sun, roughAir[8]!, ...roughAir.slice(14, 18)]);
+  const roughIdx = roughCore.air_open(12, 4, 2);
+  expect(roughIdx).toBeGreaterThanOrEqual(0);
+  const layers = 8, rVol = plane * layers;
+  const roughGrid = new Float32Array(plane + 4 * rVol);
+  roughGrid.fill(0.45, plane + rVol + 6 * plane, plane + rVol + 7 * plane);
+  rAt = roughCore.air_room(roughGrid.length);
+  new Float32Array(roughCore.memory.buffer, rAt, roughGrid.length).set(roughGrid);
+  expect(roughCore.air_cells(roughIdx, side, layers, 1500, 1500, 0)).toBe(0);
+  const roughRays = new Float32Array(3 * 8);
+  roughRays.set(rayDir(18, 20), 0);
+  roughRays.set(rayDir(23.4, 20), 8);
+  roughRays.set(rayDir(28, 20), 16);
+  rAt = roughCore.air_room(roughRays.length);
+  new Float32Array(roughCore.memory.buffer, rAt, roughRays.length).set(roughRays);
+  expect(roughCore.air_rays(roughIdx, 120, 0.001, 0, 0, 1)).toBe(0);
+  const rOut = new Float32Array(roughCore.memory.buffer, rAt, roughRays.length).slice();
+  expect(rOut[3]).toBeGreaterThan(rOut[8 + 3]!);
+  expect(rOut[8 + 3]).toBeGreaterThan(rOut[16 + 3]!);
+}, 60000);
+
+it('keeps high dusk cirrus lit by refracted sunset over coastal hills instead of unrefracted sphere shadow', () => {
+  const core = maker(), air = compactAir();
+  expect(install(core, air)).toBe(0);
+  const drops = readFileSync(new URL('../../../../fixtures/weather/whole-drops.bin', import.meta.url));
+  expect(install(core, new Float32Array(drops.buffer, drops.byteOffset, drops.byteLength / 4), 1)).toBe(0);
+  const el = -3.8 * Math.PI / 180;
+  let at = core.air_room(8);
+  new Float32Array(core.memory.buffer, at, 8).set([0, Math.cos(el), Math.sin(el), air[8]!, ...air.slice(14, 18)]);
+  const index = core.air_open(24, 4, 2);
+  expect(index).toBeGreaterThanOrEqual(0);
+  const side = 16, layers = 12, plane = side * side, volume = plane * layers;
+  const grid = new Float32Array(plane + 4 * volume);
+  for (let j = 0; j < side; j++) for (let i = 0; i < 6; i++) grid[j * side + i] = 800;
+  grid.fill(0.5, plane + volume + 9 * plane, plane + volume + 10 * plane);
+  at = core.air_room(grid.length);
+  new Float32Array(core.memory.buffer, at, grid.length).set(grid);
+  expect(core.air_cells(index, side, layers, 4000, 1000, 1)).toBe(0);
+  const rays = new Float32Array(8);
+  rays.set([0, Math.cos(0.45), Math.sin(0.45)], 0);
+  at = core.air_room(8);
+  new Float32Array(core.memory.buffer, at, 8).set(rays);
+  expect(core.air_rays(index, 60, 0.001, 0, 0, 1)).toBe(0);
+  const withHills = new Float32Array(core.memory.buffer, at, 4).slice();
+  grid.fill(0, 0, plane);
+  at = core.air_room(grid.length);
+  new Float32Array(core.memory.buffer, at, grid.length).set(grid);
+  expect(core.air_cells(index, side, layers, 4000, 1000, 1)).toBe(0);
+  at = core.air_room(8);
+  new Float32Array(core.memory.buffer, at, 8).set(rays);
+  expect(core.air_rays(index, 60, 0.001, 0, 0, 1)).toBe(0);
+  const flatSea = new Float32Array(core.memory.buffer, at, 4).slice();
+  expect(withHills[3]).toBeGreaterThan(0);
+  expect(withHills[3]! / flatSea[3]!).toBeGreaterThan(0.95);
 }, 60000);

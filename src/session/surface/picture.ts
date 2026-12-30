@@ -1,3 +1,4 @@
+import { plumbUp } from '../../makers/land/planet-sites/land/ground/datum';
 import { soilFields } from '../../engine/render/matter/surface/soil';
 import { cragPatch, cragSite } from '../../kinds/land/planet/land/page/crag';
 import { log2 } from '../../core/math/det';
@@ -51,7 +52,12 @@ export function groundPicture(take: Take): Face<PictureOf> {
       if (missing) return failed({ kind: 'part-not-in-yet', what: 'ground recipe for ' + missing });
       return succeeded({ rows, age: ageOf(place) });
     };
-    return succeeded({ design, palette, surface({ direction, cellM }, drawn): Answer<SurfaceHere> {
+    const rockAt: PictureOf['rockAt'] = async spot => {
+      const { rockWallFromFaces } = await import('../../kinds/land/rock-wall/adapter');
+      const wall = await rockWallFromFaces(take, asked, spot);
+      return wall.ok ? succeeded(wall.value.record) : wall;
+    };
+    return succeeded({ design, palette, ...!design && { rockAt }, surface({ direction, cellM }, drawn): Answer<SurfaceHere> {
       if (!(cellM > 0 && Number.isFinite(cellM) && len(direction) > 0 && Number.isFinite(len(direction))))
         return failed({ kind: 'outside-law', law: 'ground', says: 'Give a finite direction and a positive cell width in metres' });
       const up = unit(direction);
@@ -95,7 +101,7 @@ export function groundPicture(take: Take): Face<PictureOf> {
       const weather = groundFields?.kelvin && { wet: groundFields.wet, kelvin: groundFields.kelvin };
       return succeeded({ stuffId, triangle: facet, groundFields, ...weather && { weather }, normal, recipe, roughness: recipe.rough, coveredM: texelM(radiusM, level) * CELLS / SIDE,
         pointM, ...drawn ? { sky: groundSky(drawn, pointM, normal) } : { page }, heightM: distanceM - radiusM,
-        cause: { edge: 1 - share, own: share, up: dot(normal, up), age: ageOf(place) },
+        cause: { edge: 1 - share, own: share, up: dot(normal, plumbUp(land.datum, up)), age: ageOf(place) },
         placement: { index: best, reason: stuffId + ' has the largest material share on this triangle (' + share + ')' } });
     } });
   } };

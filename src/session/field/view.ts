@@ -1,9 +1,8 @@
 import { faceOf } from '../../core/math/geometry/cube';
 import { universeFrame, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
 import type { BareRequest } from '../../engine/render/frame/choice';
-import type { BodyScene } from '../../engine/simulate/worlds/scene';
 import { SCREEN, type FlatScene } from '../../engine/render/debug-picture/scene';
-import type { GroundBody, SystemStar } from '../../engine/render/level/system';
+import type { GroundBody } from '../../engine/render/level/system';
 import type { StarHome } from '../../engine/render/star-life/level';
 import type { Cell, Eye, World, WorldLevel } from '../../engine/render/level/world';
 import type { Jobs } from '../../engine/run/jobs/queue';
@@ -19,9 +18,6 @@ import { FieldPointer } from './pointer';
 import * as draw from './draw';
 import type { UniverseChanges } from '../../names/change/updates';
 import type { Common } from '../../universe/common';
-import type { StarPlace } from '../../universe/address';
-import { placeParts } from '../../universe/address/place-key';
-import { pictureAddress } from '../inquiry/picture-address';
 import type { PatchView } from '../things/ground';
 
 type Chosen = FieldChoice['list'][number];
@@ -54,7 +50,6 @@ export function fieldPageName(field: string, node: string, part: string, depthBa
 export class FieldViews {
   private readonly queue: FieldQueue;
   private data?: BareRequest;
-  private readonly systems = new Map<string, { scene: { of?: StarPlace } }>();
   private fieldState?: FieldDebug['fieldState'];
   private get changeCount() { return this.fieldState?.revision ?? this.changes?.version ?? 0; }
   private get recipe() { return this.fieldState?.how ?? this.how; }
@@ -71,10 +66,8 @@ export class FieldViews {
   get waiting() { return this.queue.waiting; }
   private get choice() { return this.data?.debug.fields; }
 
-  begin(data: BareRequest, supplied: BodyScene | null) {
+  begin(data: BareRequest) {
     this.data = data;
-    this.systems.clear();
-    if (supplied) this.systems.set(supplied.frame.id, { scene: supplied });
     const { fieldState } = data.debug as FieldDebug;
     if (fieldState) this.fieldState = fieldState;
     this.nodes = new Map();
@@ -91,8 +84,7 @@ export class FieldViews {
       levels[name] = {
         ...level,
         here: (parent, eye) => {
-          const source = name === 'systems' ? this.hearSystem(parent as SystemStar) : parent;
-          const items = [...level.here(source, eye)];
+          const items = [...level.here(parent, eye)];
           for (const item of items) this.note(name, level, item, eye);
           return items;
         },
@@ -102,14 +94,6 @@ export class FieldViews {
       };
     }
     return { ...world, levels };
-  }
-
-  private hearSystem(parent: SystemStar): SystemStar {
-    return { ...parent, materialize: () => {
-      const read = parent.materialize();
-      if (read) this.systems.set(read.scene.frame.id, read);
-      return read;
-    } };
   }
 
   private note(level: string, of: WorldLevel<Cell>, item: Cell, eye: Eye) {
@@ -159,11 +143,9 @@ export class FieldViews {
       const galaxy = catalogueAddress(owner.address);
       return galaxy.ok ? { ...at, galaxy: galaxy.value } : 'not in yet: ' + galaxy.error.kind;
     }
-    const key = pictureAddress(owner.address, this.systems);
-    if (!key) return 'not in yet for a system without a catalogue place';
-    const parsed = placeParts(key);
-    if (!parsed.ok) return 'not in yet for a system without a catalogue place';
-    const { star, galaxy: galaxyKey } = parsed.value, galaxy = catalogueAddress(galaxyKey);
+    const place = owner.body.place;
+    if (!place?.star) return 'not in yet for a system without a catalogue place';
+    const { star } = place, galaxy = catalogueAddress(place.galaxy);
     if (!galaxy.ok) return 'not in yet: ' + galaxy.error.kind;
     const { sphere } = owner.body;
     if (node.kind === 'patch') {

@@ -1,4 +1,10 @@
+import beckmann from '../../../core/physics/light/within/beckmann.wgsl?raw';
+import grains from './grains.wgsl?raw';
+import focus from './focus.wgsl?raw';
+import harmonic from './harmonic.wgsl?raw';
+import attenuation from './attenuation.wgsl?raw';
 import erf from '../../../core/math/integration/erf.wgsl?raw';
+import surfaceHit from '../shaders/surface-hit.wgsl?raw';
 import hits from './hits.wgsl?raw';
 import suspension from './suspension.wgsl?raw';
 import ambient from './ambient.wgsl?raw';
@@ -28,8 +34,14 @@ import waterField from './water-field.wgsl?raw';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 
 const modules = {
+  'engine/render/clear/focus.wgsl': focus,
+  'engine/render/clear/grains.wgsl': grains,
+  'engine/render/clear/harmonic.wgsl': harmonic,
+  'engine/render/clear/attenuation.wgsl': attenuation,
+  'engine/render/shaders/surface-hit.wgsl': surfaceHit,
   'engine/render/clear/hits.wgsl': hits,
   'core/math/integration/erf.wgsl': erf,
+  'core/physics/light/within/beckmann.wgsl': beckmann,
   'core/physics/light/fresnel.wgsl': fresnel,
   'core/physics/light/front.wgsl': front,
   'core/random/gradient.wgsl': gradient,

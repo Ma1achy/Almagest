@@ -1,6 +1,14 @@
+import { failed, succeeded } from '../../../../../src/core/result';
+import type { Face, Faces, Take } from '../../../../../src/universe/address/faces';
+import { placeKey } from '../../../../../src/universe/address/place-key';
+import { systemAt } from '../../../../../src/universe/births/face';
+import { valueOf } from '../../../names/value';
+import type { SystemAtMoment } from '../../../../../src/universe/births/types';
+import type { Peoples } from '../../../../../src/makers/built/settlements/gives';
+import spaceWorks from '../../../../../src/makers/built/space-works/plug';
 import { causesOfBody } from '../../../../../src/engine/render/settlements';
 import { ALL_PEOPLE_BASES, deriveWorldPeople, type DevelopmentOptions, type PeopleBaseRecord, type WorldPeopleRecord } from '../../../../../src/makers/built/settlements';
-import { ASTRONOMICAL_UNIT_M } from '../../../../../src/makers/built/space-works';
+import { ASTRONOMICAL_UNIT_M, momentAfterYears } from '../../../../../src/makers/built/space-works';
 import { formSystem } from '../../../../../src/universe/systems/make';
 import { EARTH_KG, EARTH_M, SUN_K, SUN_M, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
 
@@ -102,4 +110,39 @@ const EARTH_GROUND = { waterShare: 0.71, oxygenFraction: 0.21, rainMYr: 1, plant
 export function peopleOf(system: StarSystem, home: Body, baseRecord: PeopleBaseRecord = human, development: DevelopmentOptions = { choosesToStay: false }): WorldPeopleRecord {
   const causes = causesOfBody(system, home, `system/${home.id}`, 1, EARTH_GROUND)!;
   return deriveWorldPeople(causes, { peoplesRarity: 1 }, { peopleSeed: 4243 + baseRecord.seed, originMoment: 0n, baseRecord, development })!;
+}
+
+export async function datedHome() {
+  const { system, home } = sunlikeSystem(309);
+  const location = { galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17] as const };
+  const address = placeKey(location), bodyAddress = placeKey({ ...location, body: home.id });
+  const record = { ...peopleOf(system, home), bodyAddress };
+  const early = record.originMoment;
+  const moment = momentAfterYears(early, record.plan.steps.stars.firstReachedYears! + 300);
+  const universe = { seed: 101, how: { peoples: 1, imagined: 0 } };
+  const births: Face<SystemAtMoment> = {
+    async of(asked) {
+      const generated = systemAt({ kind: 'spec', address: asked.address, spec: system.spec }, asked.moment,
+        { how: universe.how, datedSystem: system });
+      return succeeded(valueOf(generated));
+    },
+  };
+  const peoples: Face<Peoples> = {
+    async of(asked) {
+      return asked.address === bodyAddress
+        ? succeeded({ people: record, sites: () => succeeded([]) })
+        : failed({ kind: 'nothing-there', address: asked.address, what: 'peoples' });
+    },
+  };
+  const takeFrom = (faces: Partial<Faces>): Take => async name => {
+    const face = faces[name];
+    return face ? succeeded(face) : failed({ kind: 'not-in-yet', face: name, asker: spaceWorks.id });
+  };
+  const works = await spaceWorks.gives.works.open(takeFrom({ births, peoples }), universe);
+  const missingWorks = await spaceWorks.gives.works.open(takeFrom({ births }), universe);
+  return {
+    system, home, address, bodyAddress, early, moment, universe, works,
+    take: takeFrom({ births, peoples, works }),
+    missing: takeFrom({ works: missingWorks }),
+  };
 }

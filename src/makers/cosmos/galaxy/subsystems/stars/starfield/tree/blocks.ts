@@ -4,7 +4,7 @@ import { isPlace, type StarPlace } from '../../../../../../../universe/address';
 import type { Answer } from '../../../../../../../universe/address/faces';
 import { placeKey } from '../../../../../../../universe/address/place-key';
 import { DRIFTER_RANK_OFFSET, drifterCellOf, isDrifterCell } from '../../../../../../../universe/births/drifters';
-import { vtCellSize, VT_LEVEL_MAX } from '../../../../../../../universe/web/lattice';
+import { VT_LEVEL_MAX } from '../../../../../../../universe/web/lattice';
 import { MIN_STAR_MASS_SUNS } from '../../../../../../../universe/ages/stellar-track';
 import type { StarBlock, StarCell, StellarBranches, StellarSum, TreeStar, DrifterNear } from '../../gives';
 
@@ -64,14 +64,12 @@ export function resolveBlock(field: StarBlocks, level: number, cell: Vec3, budge
   const rows: TreeStar[] = [];
   let { count, massSun, lightLsunR } = budget;
   if (level < 1 || count < 2) return { rows, rest: budget };
-  const edgePc = vtCellSize(level) * field.unitPc;
   let tried = 0;
   const end = leaf ? VT_LEVEL_MAX : level;
   for (const at of samples(level, cell, end, leaf ? count : 1)) {
     const block = field.block(...at);
     if (!block.ok) return broken('A populated cell must have valid block coordinates.');
     for (const star of block.value.stars) {
-      if (star.atPc.some((n, i) => Math.floor(n / edgePc) !== cell[i])) continue;
       const remain = massSun - star.massSun;
       if (count <= 1 || star.lightLsunR >= lightLsunR || remain < (count - 1) * MIN_STAR_MASS_SUNS ||
           remain > (count - 1) * upperMassSun) continue;

@@ -1,3 +1,4 @@
+import { exp, log, pow } from '../../../core/math/det';
 import { fresnel } from '../../../core/physics/light/fresnel.twin';
 import { type Vector3, Rand, clamp, normalQuantile, normalCdf, noise, shown, smooth } from './core.ts';
 
@@ -9,15 +10,15 @@ export const METHANE: Liquid = { g: 1.35, tension: 3.2e-5, n: 1.29, push: 9.9 };
 export interface Sea { U: number; kp: number; Hs: number; mss: number; liquid: Liquid; k: Float64Array; cum: Float64Array; short: number }
 // source: Pierson-Moskowitz; Cox & Munk 0.003+0.00512 U
 export function makeSea(U: number, liquid: Liquid): Sea {
-  const g = liquid.g, kp = g * (0.877 / U) ** 2, n = 160, lo = Math.log(kp / 6), km = Math.sqrt(g / liquid.tension), hi = Math.log(km * 6);
+  const g = liquid.g, kp = g * (0.877 / U) ** 2, n = 160, lo = log(kp / 6), km = Math.sqrt(g / liquid.tension), hi = log(km * 6);
   const k = new Float64Array(n), long = new Float64Array(n), high = new Float64Array(n);
   let m0 = 0, a = 0, b = 0; const d = (hi - lo) / (n - 1);
   for (let i = 0; i < n; i++) {
-    const x = Math.exp(lo + i * d); k[i] = x;
-    const grav = 0.0081 / 2 * Math.exp(-0.74 * (g / (x * U * U)) ** 2);
-    const keep = Math.exp(-((x / (12 * kp)) ** 0.5) * 0.35);
+    const x = exp(lo + i * d); k[i] = x;
+    const grav = 0.0081 / 2 * exp(-0.74 * (g / (x * U * U)) ** 2);
+    const keep = exp(-Math.sqrt(x / (12 * kp)) * 0.35);
     long[i] = grav * keep;
-    high[i] = grav * (1 - keep) * (1 + 3.2 * Math.exp(-((Math.log(x / km) / 1.1) ** 2))) * Math.exp(-((x / (4 * km)) ** 2));
+    high[i] = grav * (1 - keep) * (1 + 3.2 * exp(-((log(x / km) / 1.1) ** 2))) * exp(-((x / (4 * km)) ** 2));
     m0 += grav / (x * x) * d; a += long[i]! * d; b += high[i]! * d;
   }
   const eq = U * Math.sqrt(liquid.push), total = eq < threshold(liquid) ? 0.0005 : 0.003 + 0.00512 * eq, short = Math.max(0.05, (total - a) / b), cum = new Float64Array(n);
@@ -70,9 +71,10 @@ const AW = [0.0066, 0.0045, 0.0064, 0.0098, 0.0127, 0.0204, 0.0409, 0.0565, 0.08
 export function waterOptics(um: number, C: number): { a: number; bb: number } {
   let i = 0; while (i < AL.length - 2 && um > AL[i + 1]!) i++;
   const a0 = AW[i]! + (AW[i + 1]! - AW[i]!) * clamp((um - AL[i]!) / (AL[i + 1]! - AL[i]!), 0, 1);
-  const pig = Math.exp(-(((um - 0.44) / 0.045) ** 2)) + 0.45 * Math.exp(-(((um - 0.675) / 0.012) ** 2)) + 0.18;
-  const ap = 0.05 * C ** 0.65 * pig, ay = 0.2 * 0.05 * C ** 0.65 * Math.exp(-14 * (um - 0.44));
-  return { a: a0 + ap + ay, bb: 0.5 * 0.0029 * (0.5 / um) ** 4.3 + 0.012 * 0.3 * C ** 0.62 * (0.55 / um) };
+  const pig = exp(-(((um - 0.44) / 0.045) ** 2)) + 0.45 * exp(-(((um - 0.675) / 0.012) ** 2)) + 0.18;
+  const pigmentPower = pow(C, 0.65);
+  const ap = 0.05 * pigmentPower * pig, ay = 0.2 * 0.05 * pigmentPower * exp(-14 * (um - 0.44));
+  return { a: a0 + ap + ay, bb: 0.5 * 0.0029 * pow(0.5 / um, 4.3) + 0.012 * 0.3 * pow(C, 0.62) * (0.55 / um) };
 }
 export function waterColour(um: number, C: number, z: number, rb: number): number {
   const { a, bb } = waterOptics(um, C), deep = 0.33 * bb / (a + bb), K = 1.15 * (a + bb), R = deep + (rb - deep) * Math.exp(-2.2 * K * Math.max(z, 0));

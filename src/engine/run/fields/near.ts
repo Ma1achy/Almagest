@@ -1,7 +1,7 @@
 import { BoundedMap } from '../../../core/memory/cache';
 import type { Metres, UnitInterval } from '../../../core/units';
 import { CELLS, faceOf } from '../../../core/math/geometry/cube';
-import { groundHeight, sheetPlaces, world, type Land, type Sheet, type World } from '../../../makers/land/planet-sites/land/ground/relief';
+import { groundHeight, groundRelief, sheetPlaces, world, type Land, type Sheet, type World } from '../../../makers/land/planet-sites/land/ground/relief';
 import { finerClimate } from '../../../makers/land/planet-sites/living/globe';
 import { sampleClimateMonths, type ClimateMonthEntry } from '../../../makers/land/climate';
 import { DEEP_M, type LivingSheet } from '../../../makers/land/planet-sites/living/ground/relief';
@@ -53,7 +53,7 @@ export function groundOfCell(land: Land | undefined, radiusM: number, cell: Cell
 
 function groundPage(w: World, cell: Cell): GroundNow {
   const [face, i, j] = cell.at, nodes = CELLS / 2 * 2 ** cell.level, side = CELLS + 1;
-  type Samples = Pick<Sheet, 'h' | 'rubble'> & Partial<Pick<LivingSheet, 'water'>>;
+  type Samples = Pick<Sheet, 'h' | 'rubble' | 'reliefM' | 'poolsM'> & Partial<Pick<LivingSheet, 'water'>>;
   let s: Samples | null = null, fill: (i: number) => void = () => {}, outside: ((d: [number, number, number]) => number) | null = null;
   const read = (d: Vector3, field: keyof Samples): number | null => {
     const at = faceOf([...d]), x = (at.u + 1) * nodes - CELLS * i, y = (at.v + 1) * nodes - CELLS * j;
@@ -63,20 +63,39 @@ function groundPage(w: World, cell: Cell): GroundNow {
       s = lazy.sheet;
       fill = lazy.fill;
     }
-    const v = s[field]!, a = Math.min(CELLS - 1, Math.max(0, Math.floor(x))), b = Math.min(CELLS - 1, Math.max(0, Math.floor(y))), p = x - a, q = y - b, o = b * side + a;
+    const v = s[field];
+    if (!v) return null;
+    const a = Math.min(CELLS - 1, Math.max(0, Math.floor(x))), b = Math.min(CELLS - 1, Math.max(0, Math.floor(y))), p = x - a, q = y - b, o = b * side + a;
     fill(o); fill(o + 1); fill(o + side); fill(o + side + 1);
     return (v[o]! * (1 - p) + v[o + 1]! * p) * (1 - q) + (v[o + side]! * (1 - p) + v[o + side + 1]! * p) * q;
   };
   const height = (d: Vector3) => read(d, 'h') ?? (outside ??= groundHeight(w, cell.level))([...d]), broken = (d: Vector3) => read(d, 'rubble') ?? 0;
-  if (!w.living || !wet(w.living.planet)) return { height, broken };
-  const depth = (d: Vector3) => { const h = height(d);
-  if (h < 0) return -h;
-  const v = read(d, 'water') ?? 0;
-  return v <= 0.125 ? 0 : Math.max(0.05, DEEP_M * Math.max(0, 2 * v - 1) ** 2); };
-  const { globe } = w.living, seasons = (d: Vector3) => sampleClimateMonths(globe.seasonal, d, height(d), finerClimate(globe, [...d]));
+  const pools = w.reliefSites?.some(site => site.parts.some(part => part.profile === 'pools'));
+  const pool = (d: Vector3) => pools ? read(d, 'poolsM') ?? 0 : 0;
+  const outsideRelief = w.datum && groundRelief(w, cell.level);
+  const local = outsideRelief ? (d: Vector3) => read(d, 'reliefM') ?? outsideRelief([...d]) : height;
+  const ocean = w.living && wet(w.living.planet);
+  const water = (d: Vector3) => {
+    const depthM = pool(d);
+    if (depthM > 0) return height(d) + depthM;
+    if (!ocean) return null;
+    const h = local(d);
+    if (h < 0) return height(d) - h;
+    return (read(d, 'water') ?? 0) > 0.125 ? height(d) : null;
+  };
+  if (!w.living || !ocean) return pools ? { height, broken, depth: pool, water } : { height, broken };
+  const depth = (d: Vector3) => {
+    const depthM = pool(d);
+    if (depthM > 0) return depthM;
+    const h = local(d);
+    if (h < 0) return -h;
+    const v = read(d, 'water') ?? 0;
+    return v <= 0.125 ? 0 : Math.max(0.05, DEEP_M * Math.max(0, 2 * v - 1) ** 2);
+  };
+  const { globe } = w.living, seasons = (d: Vector3) => sampleClimateMonths(globe.seasonal, d, local(d), finerClimate(globe, [...d]));
   const climate = (d: Vector3) => {
     const year = seasons(d), mean = (of: (m: ClimateMonthEntry) => number) => year.reduce((sum, m) => sum + of(m), 0) / year.length;
     return { kelvin: mean(m => m.kelvin), rainMm: mean(m => m.rainMm) };
   };
-  return { height, broken, depth, seasons, climate, water: d => { const h = height(d); return h < 0 ? 0 : (read(d, 'water') ?? 0) > 0.125 ? h : null; } };
+  return { height, broken, depth, seasons, climate, water };
 }

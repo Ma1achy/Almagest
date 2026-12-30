@@ -3,9 +3,15 @@ struct Transect {
 }
 
 // source: test conditions. A 256 m catchment, 10 cm relief at one metre, one metre per second downhill at unit slope. Water table through the origin.
-fn transect(p: vec3f, n: vec3f, fp: f32, age: f32, wet: f32, seed: u32, originM: f32, flowMS: vec3f) -> Transect {
+fn transect(p: vec3f, n: vec3f, fp: f32, age: f32, wet: f32, seed: u32) -> Transect {
   let sizeM = 256.0;
   let relief = 0.1;
+  heightM = 0.0;
+  let current = bumps(vec3f(0.0), relief, sizeM, 1.0, seed);
+  let flowMS = n * dot(n, current.xyz) - current.xyz;
+  heightM = 0.0;
+  let datum = bumps(vec3f(0.0), relief, sizeM, fp, seed);
+  let originM = heightM;
   heightM = 0.0;
   let terrain = bumps(p, relief, sizeM, fp, seed);
   let levelM = heightM;

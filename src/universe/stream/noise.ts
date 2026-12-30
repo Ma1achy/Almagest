@@ -1,3 +1,4 @@
+import { hermiteWeightF32 } from '../../core/math/smooth';
 import { pcg4d } from '../../core/random/rng';
 import { STREAM_PHOTO_NOISE } from '../stream/names';
 
@@ -26,8 +27,8 @@ export function vnoise2d(xIn: number, yIn: number, seed: number, salt: number): 
   const yi = Math.floor(y);
   const xf = f(x - xi);
   const yf = f(y - yi);
-  const u = f(f(xf * xf) * f(3 - f(2 * xf)));
-  const v = f(f(yf * yf) * f(3 - f(2 * yf)));
+  const u = hermiteWeightF32(xf);
+  const v = hermiteWeightF32(yf);
   const ix = xi | 0;
   const iy = yi | 0;
   const a = corner2d(ix, iy, seed, salt);
@@ -60,9 +61,9 @@ export function vnoise3d(
   const xf = f(x - xi);
   const yf = f(y - yi);
   const zf = f(z - zi);
-  const u = f(f(xf * xf) * f(3 - f(2 * xf)));
-  const v = f(f(yf * yf) * f(3 - f(2 * yf)));
-  const w = f(f(zf * zf) * f(3 - f(2 * zf)));
+  const u = hermiteWeightF32(xf);
+  const v = hermiteWeightF32(yf);
+  const w = hermiteWeightF32(zf);
   const ix = xi | 0;
   const iy = yi | 0;
   const iz = zi | 0;

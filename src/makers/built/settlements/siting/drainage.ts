@@ -213,6 +213,7 @@ export function fillDefenceAndHarbour(
   stepM: Metres,
   elevationM: Float32Array,
   isSea: Uint8Array,
+  seaDepthM: Float32Array,
   slopeRatio: Float32Array,
   distToSeaM: Float32Array,
   distToFreshWaterM: Float32Array,
@@ -226,12 +227,12 @@ export function fillDefenceAndHarbour(
   for (let i = 0; i < total; i++) {
     if (isSea[i]) continue;
     defenceWorth[i] = clampUnit((elevationM[i]! - localMeanElev[i]!) / 25);
-    if (distToSeaM[i]! <= stepM * 1.6 && elevationM[i]! < 20 && slopeRatio[i]! < 0.16) {
+    if (distToSeaM[i]! <= stepM * 1.6 && slopeRatio[i]! < 0.16) {
       const cx = i % size;
       const cy = (i / size) | 0;
       let seaCount = 0;
       let landShelter = 0;
-      let maxDepth = 0;
+      let maxDepthM = 0, nearestM2 = Infinity, levelM = -Infinity;
       for (let dy = -3; dy <= 3; dy++) {
         for (let dx = -3; dx <= 3; dx++) {
           const nx = cx + dx;
@@ -240,15 +241,21 @@ export function fillDefenceAndHarbour(
           const nIdx = ny * size + nx;
           if (isSea[nIdx]) {
             seaCount++;
-            maxDepth = Math.max(maxDepth, -elevationM[nIdx]!);
+            maxDepthM = Math.max(maxDepthM, seaDepthM[nIdx]!);
+            const distanceM2 = (dx * dx + dy * dy) * stepM * stepM;
+            if (distanceM2 < nearestM2) {
+              nearestM2 = distanceM2;
+              levelM = elevationM[nIdx]! + seaDepthM[nIdx]!;
+            }
           } else {
             landShelter++;
           }
         }
       }
+      if (elevationM[i]! - levelM >= 20) continue;
       const shelterBalance = 4 * (seaCount / 49) * (landShelter / 49);
       const riverBonus = 1 + 0.5 * smoothStep(400, 0, distToFreshWaterM[i]!);
-      harbourWorth[i] = clampUnit(shelterBalance * smoothStep(0.5, 8, maxDepth) * riverBonus);
+      harbourWorth[i] = clampUnit(shelterBalance * smoothStep(0.5, 8, maxDepthM) * riverBonus);
     }
   }
 }

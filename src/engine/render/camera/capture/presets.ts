@@ -111,7 +111,7 @@ export function instrumentFromCameraPreset(id: PhysicalCameraPresetId, surveyId?
           maxPupilMm: 7.0,
           coronaStrength: 0.75,
           lashStrength: 0.35,
-          squint: 0.15,
+          squint: 0,
           lashTiltDeg: 0,
           stilesCrawford: true,
           rodSensitivityBoost: 3.0,

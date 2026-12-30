@@ -458,9 +458,10 @@ fn pic_part_source(part: VolumePart, opacity: vec3f, lengthM: f32) -> vec3f {
   return part.light / pic_eff_vec(opacity, lengthM);
 }
 
-// source: Jimenez (2014) interleaved gradient noise for one draw a pixel; rounds share one step evenly (van der Corput 1935).
+// source: Jimenez (2014) interleaved gradient noise for the first look; the rounds after it share one step evenly (van der Corput 1935) from a draw of each pixel's own.
 fn pic_ray_seed(px: u32, py: u32, round: u32) -> f32 {
-  return fract(52.9829189 * fract(0.06711056 * f32(px) + 0.00583715 * f32(py)) + f32(reverseBits(round) >> 8u) / 16777216.0);
+  if (round == 0u) { return fract(52.9829189 * fract(0.06711056 * f32(px) + 0.00583715 * f32(py))); }
+  return fract(f32(lattice_weather(px, py, 0u, 7u) >> 8u) / 16777216.0 + f32(reverseBits(round - 1u) >> 8u) / 16777216.0);
 }
 
 fn pic_bayer_rank(dx: u32, dy: u32, stride: u32, phase: u32) -> u32 {
@@ -1296,7 +1297,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   if (depthOfVolume && pic_custom_seen.x > 0.0) { depthM = pic_custom_seen.y / pic_custom_seen.x; }
   if (compose_cfg.round > 0u) {
     let before = radiance_buf[pixelIdx];
-    let share = 1.0 / f32(compose_cfg.round + 1u);
+    let share = 1.0 / f32(compose_cfg.round);
     rad = mix(before.radiance, rad, share);
     trans = mix(before.transmission, trans, share);
   }

@@ -1,3 +1,5 @@
+import { texelM } from '../../../../../core/math/geometry/cube';
+import { resolvesDistrict } from '../../../../../makers/land/terrain/landforms/erosion/deposits';
 import { heard } from '../../../../../core/workers/spawn';
 import { failed, succeeded } from '../../../../../core/result';
 import { atPlace } from '../../../../../engine/run/fields/addressed';
@@ -40,6 +42,7 @@ export function addressedMaker<P>(source: GroundSource, maker: PageMaker<P>): Pa
   const reading = new Set<() => void>();
   return {
     ask(job, done, refuse, reason, errorPx) {
+      if (!resolvesDistrict(texelM(job.radiusM, job.level))) return maker.ask(job, done, refuse, reason, errorPx);
       let drop: ReturnType<PageMaker<P>['ask']>;
       function cancel() { reading.delete(cancel); drop?.(); }
       reading.add(cancel);

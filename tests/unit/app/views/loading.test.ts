@@ -43,19 +43,17 @@ it.each(['', 'numbers=0'])('opens the requested view once on entry and honours %
 });
 
 it('loads the worker overlay and timing log only when requested and forwards each span once', async () => {
-  const postMessage = vi.fn();
-  vi.stubGlobal('self', { postMessage });
   const selection = { answer: () => ({ result: {}, transfer: [] }) } as unknown as BareSelection;
   const request = { debug: {} } as BareRequest;
-  await answerFrame(selection, request, vi.fn());
+  const frames = [await answerFrame(selection, request, vi.fn())];
   expect(selection.overlay).toBeUndefined();
   expect(jobTimes.log).toBeUndefined();
   request.profile = request.debug.showAxesAndDustBox = true;
-  await answerFrame(selection, request, vi.fn());
+  frames.push(await answerFrame(selection, request, vi.fn()));
   expect(selection.overlay).toBeTypeOf('function');
   const span = { lane: 'maker', name: 'tiles', startMs: 1, ms: 2 };
   jobTimes.log!.note(span);
-  await answerFrame(selection, request, vi.fn());
-  await answerFrame(selection, request, vi.fn());
-  expect(postMessage.mock.calls.map(([frame]) => frame.spans)).toEqual([undefined, undefined, [span], undefined]);
+  frames.push(await answerFrame(selection, request, vi.fn()));
+  frames.push(await answerFrame(selection, request, vi.fn()));
+  expect(frames.map(({ result }) => result.spans)).toEqual([undefined, undefined, [span], undefined]);
 });

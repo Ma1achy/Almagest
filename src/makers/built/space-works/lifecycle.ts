@@ -28,6 +28,11 @@ export type WorkLifecycleStage =
   | 'breaking-up'
   | 'fallen';
 
+export function workStands(stage: WorkLifecycleStage): boolean {
+  return stage !== 'not-yet-begun' && stage !== 'fallen';
+}
+
+
 export interface WorkLifecycleSnapshot {
   readonly moment: Moment;
   readonly ageYears: Years;

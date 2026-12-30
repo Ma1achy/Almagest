@@ -33,7 +33,7 @@ it.runIf(able)('keeps broad slopes visible after the last facet disappears and d
     expect(new Set(transport).size, 'Carry crests along one reference current across each sheet').toBe(1);
     for (const channel of [0,2]) {
       const sample = values.filter((_,j) => j % 3 === channel);
-      expect.soft(Math.max(...sample) - Math.min(...sample), panel.label).toBeGreaterThan(.1);
+      expect.soft(Math.max(...sample) - Math.min(...sample), panel.label + ' channel ' + channel).toBeGreaterThan(.1);
     }
   }
 });

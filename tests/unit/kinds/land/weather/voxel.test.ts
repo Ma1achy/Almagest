@@ -38,7 +38,7 @@ it('casts a local shadow across part of a lower cloud in one brick', () => {
 
 it('interpolates fractional positions in all three axes of the packed shader', async () => {
   const { WgslExec, WgslParser } = await import('wgsl_reflect/wgsl_reflect.module.js');
-  const { cloudCode } = await import('../../../../../src/engine/render/volume/clouds/picture.gpu');
+  const { cloudCode } = await import('./brick-rays');
   const code = cloudCode() + `
 @group(0) @binding(8) var<storage, read_write> output: array<vec4f>;
 @compute @workgroup_size(1) fn readVoxel() {
@@ -84,7 +84,7 @@ it('refuses a fractional grid before sampling', () => {
 
 it('blends unequal neighbouring slices across their shared diagnostic boundary', async () => {
   const { WgslExec, WgslParser } = await import('wgsl_reflect/wgsl_reflect.module.js');
-  const { cloudCode } = await import('../../../../../src/engine/render/volume/clouds/picture.gpu');
+  const { cloudCode } = await import('./brick-rays');
   const cloud = brick({ ...sky, boundariesM: [0, 25, 100] });
   const code = cloudCode() + `
 @group(0) @binding(8) var<storage, read_write> output: array<vec4f>;

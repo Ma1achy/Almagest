@@ -26,7 +26,6 @@ export default {
       say: 'Give --height and --distance in metres and --within in seconds.' }],
     answer: async ask => (await import('./view')).cloudView(ask),
   }] as const,
-  picture: { host: 'volume', open: async lease => (await import('../../../engine/render/volume/clouds/volume')).openCloudVolume(lease) },
   world: { under: ['galaxies', 'systems'], open: async host => (await import('./clouds')).cloudWorld(host) },
   views: [{ id: 'light', label: 'Cloud light', sentence: 'Trace the light through cloud, fog and falling rain.', bare: true, flat: true },
     { id: 'cells', label: 'Cloud cells', sentence: 'Outline cells containing cloud or fog and trace falling particles nearby.', flat: true, bare: true }],

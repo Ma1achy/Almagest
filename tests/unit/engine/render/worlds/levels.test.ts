@@ -2,7 +2,7 @@ import { valueOf } from '../../../names/value';
 import { openWeb } from '../web/open';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, widened, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
-import { STORE } from '../../../../../src/core/math/geometry/cube';
+import { STORE, texelM } from '../../../../../src/core/math/geometry/cube';
 import { positionAt, childFrame, PC_PER_KM } from '../../../../../src/core/physics/frames/coordinates';
 import { TURN_ROOM, type BareAnswer, type BareRequest } from '../../../../../src/engine/render/frame/choice';
 import { DEBUG } from '../../../../../src/engine/run/config/debug-overlay';
@@ -109,7 +109,7 @@ it('has the stars of an eye that turned on while the answer was made', async () 
   expect(cut.lost).toBeGreaterThan(0);
 });
 
-it('asks the crew for named ground patches once, nearest first, and takes their rows on the next frame', async () => {
+it('asks the crew for all six named ground roots once before opening their detail', async () => {
   const frames = flightFrames(1), unitPc = PC_PER_KM / 1000;
   const system = childFrame(frames.scene, { kind: 'system', id: 'system', unitPc, radius: 1e10 });
   const ground = childFrame(system, { kind: 'body', id: 'system/moon/ground', unitPc });
@@ -134,16 +134,21 @@ it('asks the crew for named ground patches once, nearest first, and takes their 
     },
   });
   const world = new BareSelection(new FlatBodies(() => {}, () => pageMaker(undefined, jobs)), undefined, undefined, openWeb());
-  const { reading } = world.answer(request).result;
-  expect(reading.faults).toEqual([]);
-  expect(reading.late).toHaveLength(6);
-  expect(reading.late).toEqual(reading.choices.map(c => 'ground ' + c.address));
-  expect(reading.choices[0]!.distanceM).toBeLessThan(reading.choices[1]!.distanceM);
+  const first = world.answer(request).result;
+  expect(first.reading.faults).toEqual([]);
+  expect(first.reading.late).toEqual(['ground home/system/moon']);
+  expect(first.patches).toBe(0);
   world.answer(request);
   while (jobs.count.made < 6) { crewDone.shift()?.(); await new Promise(resolve => setImmediate(resolve)); }
-  expect(order).toEqual(reading.choices.map(c => Number(c.address.split('/')[3])));
+  expect(order).toEqual([0, 1, 2, 3, 4, 5]);
   const next = world.answer(request).result;
   expect(next.patches).toBe(6);
   expect(next.reading.bytes).toBeGreaterThan(0);
+  const radiusM = request.bodies!.spheres[0]!.radiusM, cellM = texelM(radiusM, 0);
+  const close = { ...camera, place: { ...camera.place, at: positionAt(ground, [cellM, 2 * cellM, radiusM + 4 * cellM]) } };
+  const detail = world.answer({ ...request, camera: close }).result.reading;
+  const requested = detail.choices.filter(choice => detail.late.includes('ground ' + choice.address));
+  expect(requested.length).toBeGreaterThan(1);
+  expect(requested[0]!.distanceM).toBeLessThan(requested[1]!.distanceM);
   jobs.stop();
 });

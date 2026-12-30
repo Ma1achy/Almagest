@@ -304,16 +304,16 @@ fn old_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f, f
         + 0.4 * old_noise(vec3f(fu * 6.1, fv * 5.3, 9.0)) * old_sat(1.6 - 180.0 * f);
       let big = old_noise(q * 1.7 + vec3f(3.0, 1.0, 7.0)) + 0.55 * old_noise(q * 4.3);
       let warts = old_smooth(0.30, 0.52, old_noise(q * 9.0) + 0.45 * old_noise(q * 21.0) * old_sat(1.6 - 42.0 * f)) * m.spot * old_sat(1.6 - 18.0 * f);
-      let grain = old_noise(q * 60.0) * old_sat(1.6 - 120.0 * f);
       let scale = old_smooth(0.1, 0.6, old_noise(vec3f(fu * 0.55 + wob, fv * 3.4 - 0.6 * sin(fu), 3.0)) + 0.25 * big) * m.spot * old_sat(1.6 - 16.0 * f) * select(0.55, 0.8, m.vein == 1u);
-      let old = old_smooth(0.35, 0.95, big + 0.35 * f1);
+      // source: Stokes adding rule for identical reciprocal layers, scales and warts cover the base tissue independently
+      let extra = 1.0 - (1.0 - scale) * (1.0 - warts);
+      let added = tran * tran / max(vec3f(1e-6), 1.0 - refl * refl);
+      refl += extra * refl * added;
+      tran = mix(tran, added, extra);
+      // source: original cap margin coverage in the dress record
       let rim = select(0.0, old_smooth(0.80, 1.0, v), m.vein == 0u);
-      let k = 1.0 + 0.17 * f1 + 0.20 * big + 0.08 * grain;
-      refl *= k;
-      refl = mix(refl, refl * vec3f(0.62, 0.50, 0.40), 0.75 * scale + 0.35 * rim);
-      refl = mix(refl, min(refl * 1.5 + vec3f(0.10, 0.095, 0.075), vec3f(0.6)), 0.55 * warts);
-      refl = mix(refl, refl * vec3f(0.55, 0.43, 0.30), 0.55 * old);
-      tran *= k * (1.0 - 0.55 * scale) * (1.0 - 0.5 * old) * (1.0 + 0.9 * rim);
+      refl *= 1.0 - rim;
+      tran = mix(tran, vec3f(1.0), rim);
       var a = 0.0;
       var b = 0.0;
       let f3 = array<vec2f, 3>(vec2f(3.1, 0.16), vec2f(11.0, 0.15), vec2f(37.0, 0.16));

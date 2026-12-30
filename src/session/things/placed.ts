@@ -19,6 +19,7 @@ interface LocalItem {
   readonly item: Item<object, object>;
   readonly distanceM: number;
   readonly reachM: number;
+  readonly centreM: Vector3;
 }
 
 const tooWide = (): Result<never, AnswerFault> => failed({ kind: 'outside-law', law: 'placed cells', says: 'Ask for a smaller area of the ground.' });
@@ -66,7 +67,7 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
         if (!holds(scope, address) || removed.has(address)) continue;
         const reachM = kind.reachM(item), centreM = scale(poseOf(item.place, when, metresPerUnit).offset, metresPerUnit);
         const distanceM = Math.max(0, len(sub(centreM, eyeM)) - reachM);
-        if (distanceM <= radiusM) near.push({ address, kind, item, distanceM, reachM });
+        if (distanceM <= radiusM) near.push({ address, kind, item, distanceM, reachM, centreM });
       }
     }
     return succeeded(near.sort((a, b) => a.distanceM - b.distanceM || (a.address < b.address ? -1 : 1)));
@@ -83,9 +84,9 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
       if (!height.ok) return height;
       const seen = select(scale(direction, ground.radiusM + (spot.heightM ?? height.value)), height.value, radiusM, false);
       if (!seen.ok) return seen;
-      return succeeded(seen.value.slice(0, most).map(({ address, kind, item, reachM }) => {
+      return succeeded(seen.value.slice(0, most).map(({ address, kind, item, reachM, centreM }) => {
         const height = kind.heightM?.(item.data);
-        return { address, kind: kind.id, item, heightM: height ?? 2 * reachM, ...height === undefined && { heightBound: true as const },
+        return { address, kind: kind.id, item, atM: centreM, heightM: height ?? 2 * reachM, ...height === undefined && { heightBound: true as const },
           level: wanted(kind.levels, item.data, { lengthM: spot.cellM, light: LIGHT_ERROR }) };
       }));
     },

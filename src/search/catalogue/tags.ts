@@ -1,18 +1,18 @@
 import type { Galaxy, Kind as GalaxyKind } from '../../universe/census/galaxy';
 import type { Sight, SightKind } from '../../names/place/sights';
 import { ovalOf } from '../../kinds/cosmos/aurora/magnetism';
-import type { Round } from '../../makers/built/craft/round';
+import type { CatalogueCraft } from './craft';
 import { starKind, worldKind, type WorldKind } from '../../names/place/where';
 import { groundLaw } from '../../engine/simulate/worlds/grown';
 import { livingPlanet, magnetOf, mayShine } from '../../makers/land/planet-sites/living/of-body';
 import { wet } from '../../makers/land/planet-sites/living/record';
 import type { StarKind } from '../../search/ask';
 import type { Common, Kind as Setting } from '../../universe/common';
-import { craftOn, LIFE_WORDS, lifeOn, type Group, type LifeWord } from './lives';
+import { LIFE_WORDS, lifeOn, type Group, type LifeWord } from './lives';
 import { AU, EARTH_KG, EARTH_M, gravity, luminosity, SUN_KG, SUN_M, type Body, type StarSystem } from '../../universe/systems/record';
 
-interface InSystem { system: StarSystem;   how: Common }
-export type Thing = { of: 'galaxy'; galaxy: Galaxy } | { of: 'nebula'; sight: Sight } | { of: 'system' } & InSystem | { of: 'star' | 'world' | 'comet'; body: Body } & InSystem | { of: 'craft'; body: Body; craft: Round } & InSystem;
+interface InSystem { system: StarSystem; how: Common; works?: readonly CatalogueCraft[] }
+export type Thing = { of: 'galaxy'; galaxy: Galaxy } | { of: 'nebula'; sight: Sight } | { of: 'system' } & InSystem | { of: 'star' | 'world' | 'comet'; body: Body } & InSystem | { of: 'craft'; body: Body; craft: CatalogueCraft } & InSystem;
 export type ThingKind = Thing['of'];
 export type Family = 'kind' | 'form' | 'has' | 'star' | 'life' | 'peoples' | 'conditions';
 export const FAMILIES: readonly { id: Family; word: string }[] = [{ id: 'kind', word: 'Kind' }, { id: 'form', word: 'Form' }, { id: 'has', word: 'Has' }, { id: 'star', word: 'Star' }, { id: 'life', word: 'Life' }, { id: 'peoples', word: 'Peoples' }, { id: 'conditions', word: 'Conditions' }];
@@ -40,13 +40,18 @@ function aurora({ system: s, body: b }: World): boolean {
   const oval = ovalOf(magnetOf(s, b, watts, far / AU), [1, 0, 0]); return !!oval && oval.own.flux > MIN_AURORA_MW_M2;
 }
 const law = ({ system, body }: World) => ground(body) ? groundLaw(system, body, Math.min(3.9, Math.max(.1, .9 * system.spec.age)))?.grown : undefined;
-const lives = (word: LifeWord, group: Group, x: World): Answer => { const l = lifeOn(x.system, x.body, x.how); return !!l?.[group]?.includes(word) && (!l.may?.includes(group === 'imagined' ? 'imagined' : word) || 'may'); };
+const lives = (word: LifeWord, group: Group, x: World): Answer => { const l = lifeOn(x.system, x.body, x.how, x.works); return !!l?.[group]?.includes(word) && (!l.may?.includes(group === 'imagined' ? 'imagined' : word) || 'may'); };
+
+export const SHIP_TAGS = [
+  { id: 'ship', word: 'Ship', also: ['spaceship', 'space ship'] },
+  { id: 'visited-by-ships', word: 'Visited by ships', also: ['with ships'] },
+] as const;
 
 export const TAGS: readonly Tag[] = [
   ask('galaxy', 'Galaxy', 'kind', ['galaxy'], () => true), ask('nebula', 'Nebula', 'kind', ['nebula'], () => true, ['nebulae']), ask('system', 'Star system', 'kind', ['system'], () => true),
   star('star', 'Star', 'kind', x => x.body.make !== 'hole', ['sun']), star('black-hole', 'Black hole', 'kind', x => x.body.make === 'hole'),
   world('planet', 'Planet', 'kind', x => x.body.kind === 'planet' || !!x.body.twin), world('moon', 'Moon', 'kind', x => x.body.kind === 'moon' && !x.body.twin), world('small-world', 'Small world', 'kind', x => x.body.kind === 'dwarf', ['dwarf planet', 'asteroid']), ask('comet', 'Comet', 'kind', ['comet'], () => true),
-  ask('station', 'Station', 'kind', ['craft'], x => x.craft.kind === 'space-station', ['space station'], 'peoples'), ask('ship', 'Ship', 'kind', ['craft'], x => x.craft.kind === 'space-ship', ['spaceship', 'space ship'], 'peoples'),
+  ask('station', 'Station', 'kind', ['craft'], x => x.craft.kind === 'space-station', ['space station'], 'peoples'),
 
   galaxies('spiral', 'Spiral', ['spiral', 'barred spiral']), galaxies('barred', 'Barred', ['barred spiral'], ['with a bar']), galaxies('lenticular', 'Lenticular', ['lenticular']), galaxies('elliptical', 'Elliptical', ['elliptical']), galaxies('irregular', 'Irregular', ['irregular']),
   galaxies('clumpy', 'Clumpy', ['clumpy']), galaxies('merging', 'Merging', ['merger'], ['merger', 'colliding']), galaxies('compact', 'Compact', ['compact']), ask('ring-galaxy', 'Ring of stars', 'form', ['galaxy'], x => x.galaxy.ring > 0, ['ring galaxy', 'ringed galaxy']),
@@ -66,7 +71,7 @@ export const TAGS: readonly Tag[] = [
 
   world('plants', LIFE_WORDS.plants.label, 'life', x => lives('plants', 'ordinary', x) || lives('plants', 'imagined', x), ['life', 'vegetation']), world('forests', LIFE_WORDS.forests.label, 'life', x => lives('forests', 'ordinary', x), ['wood', 'trees']),
   world('alien', 'Alien life', 'life', x => lives('plants', 'imagined', x) || lives('fungi', 'imagined', x), ['alien', 'imagined life'], 'imagined'), world('fungi', LIFE_WORDS.fungi.label, 'life', x => lives('fungi', 'imagined', x), ['fungi', 'fungus', 'mushroom'], 'imagined'),
-  world('peopled', 'Peopled', 'peoples', x => lives('stations', 'peoples', x), ['civilisation', 'civilization', 'people', 'inhabited'], 'peoples'), world('visited-by-ships', 'Visited by ships', 'peoples', x => lives('ships', 'peoples', x), ['with ships'], 'peoples'),
+  world('peopled', 'Peopled', 'peoples', x => lives('stations', 'peoples', x), ['civilisation', 'civilization', 'people', 'inhabited'], 'peoples'),
 
   world('hot', 'Hot', 'conditions', x => x.body.warmth > 330), world('mild', 'Mild', 'conditions', x => ground(x.body) && x.body.warmth >= 273 && x.body.warmth <= 303, ['habitable', 'warm']), world('cold', 'Cold', 'conditions', x => x.body.warmth < 250),
   world('locked', 'One face to its star', 'conditions', x => x.body.kind === 'planet' && x.body.locked, ['locked', 'tidally locked']), world('airless', 'No air', 'conditions', x => ground(x.body) && x.body.air < 1, ['airless']), world('thick-air', 'Thick air', 'conditions', x => ground(x.body) && x.body.air > 2e5),
@@ -77,10 +82,10 @@ export const tagOf = (id: string): Tag | undefined => BY_ID.get(id);
 export function tagsOf(x: Thing): { id: string; may?: true }[] { return TAGS.flatMap(t => { const a = t.test(x); return a ? [{ id: t.id, ...a === 'may' && { may: true as const } }] : []; }); }
 
 const structuralFeatures = new Set(['rings', 'bright-rings', 'moons', 'many-moons', 'planets']);
-export function bodyTags(body: Body, system: StarSystem, how: Common): readonly string[] {
+export function bodyTags(body: Body, system: StarSystem, how: Common, works?: readonly CatalogueCraft[]): readonly string[] {
   const of = body.kind === 'star' || body.kind === 'comet' ? body.kind : 'world';
-  return TAGS.filter(tag => (tag.family === 'kind' || tag.family === 'form' || tag.family === 'star' || tag.family === 'conditions' || structuralFeatures.has(tag.id))
-    && tag.test({ of, body, system, how }) === true).map(tag => tag.id);
+  return TAGS.filter(tag => (tag.family === 'kind' || tag.family === 'form' || tag.family === 'star' || tag.family === 'conditions' || tag.family === 'peoples' || structuralFeatures.has(tag.id))
+    && tag.test({ of, body, system, how, works }) === true).map(tag => tag.id);
 }
 const SAME: Readonly<Record<string, string>> = { hot: 'warmth', mild: 'warmth', cold: 'warmth', airless: 'air', 'thick-air': 'air', 'light-pull': 'pull', 'heavy-pull': 'pull', 'two-suns': 'suns', 'many-suns': 'suns' };
 const ALONE = new Set(['forests', 'many-arms', 'ring-galaxy', 'dwarf-galaxy', 'double-planet', 'fed', 'dead-sun', 'locked', 'short-day']);
@@ -112,10 +117,15 @@ export const MEASURES: readonly Measure[] = [
   measure('stars', 'Stars', 'Suns', ['galaxy'], 1e6, 1e12, x => x.galaxy.stars),
 ];
 export const measureOf = (id: string): Measure | undefined => MEASURES.find(m => m.id === id);
-export const thingsIn = (system: StarSystem, how: Common): Thing[] => [
-  { of: 'system', system, how },
-  ...system.bodies.flatMap((body): Thing[] => [
-    { of: body.kind === 'star' ? 'star' : body.kind === 'comet' ? 'comet' : 'world', system, body, how },
-    ...craftOn(system, body, how).map((craft): Thing => ({ of: 'craft', system, body, craft, how })),
-  ]),
-];
+export function thingsIn(system: StarSystem, how: Common, craft: readonly CatalogueCraft[] = []): Thing[] {
+  const works = how.peoples > 0 ? craft : [];
+  return [
+    { of: 'system', system, how },
+    ...system.bodies.flatMap((body): Thing[] => [
+      { of: body.kind === 'star' || body.kind === 'comet' ? body.kind : 'world', system, body, how, works },
+      ...works.filter(work => work.station.record.placement.hostBodyId === body.id).map((craft): Thing => ({
+        of: 'craft', system, body, craft, how,
+      })),
+    ]),
+  ];
+}

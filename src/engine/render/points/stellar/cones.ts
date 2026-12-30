@@ -397,17 +397,18 @@ export function populations(data: StellarPackets, camera: CameraState, reserved:
     !(params.intrinsicLum1e6LsunR > 0)
   )
     return undefined;
-  const { origin, shift, axial } = cameraFrame(camera);
+  const { eye, origin, shift } = cameraFrame(camera);
+  const range = Math.hypot(...eye);
   const focal = cameraFocalPx(camera);
   const frame: Frame = { origin: [...origin], shift, r: Array.from(cameraRotationMatrix(camera)) };
-  const pitch = axial / focal;
+  const pitch = range / focal;
   const reference = (params.intrinsicLum1e6LsunR * 1e6 * Math.exp(-2)) / (2 * Math.PI * SCENE_RD ** 2);
   const lf = fieldLF(reserved);
   const ml = stellarBudget(params).stellarMass / (params.intrinsicLum1e6LsunR * 1e6);
   return { frame, bins: lf.map(({ share, power: l }, b) => {
     const density = reference * (b === lf.length - 1 ? ml / 0.4 : share / (100 * l));
     const onset = b === lf.length - 1 ? 4 : 6;
-    const focus = prefetch ? onset * axial * Math.sqrt(density) : focal;
+    const focus = prefetch ? onset * range * Math.sqrt(density) : focal;
     const spacing = 1 / (pitch * Math.sqrt(density));
     return { share, wx: (camera.width / 2 + 12) / focus, wy: (camera.height / 2 + 12) / focus,
       fade: distant * smooth((spacing - onset) / (onset === 4 ? 2 : 10)) };

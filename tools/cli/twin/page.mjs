@@ -4,6 +4,7 @@ import { fetchWithFiles } from './files.mjs';
 import { keepingDevice } from './device.mjs';
 import { fakePage } from './dom.mjs';
 import { bareQuery } from './query.mjs';
+import { workerPending } from './pending.mjs';
 import { bundle, maps, URL_KEPT, workerBundle } from './bundle.mjs';
 import { pageHost } from '../remote.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
@@ -30,6 +31,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   const [width, height] = (flags.size ?? '320x240').split('x').map(Number);
   const page = fakePage(graphics.context, width, height);
   const due = new Map(), faults = [], scopes = [], live = new Set(), timers = new Set();
+  const pending = () => [...live].flatMap(worker => worker.pending.list());
   let closed = false;
   let flying = 0;
   const later = f => { flying++; setImmediate(() => { flying--; f(); }); };
@@ -53,7 +55,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
       if (this.closed || !this.peer || this.peer.closed) return;
       const copy = structuredClone(data);
       const target = this.peer;
-      schedule(() => { if (!target.closed) target.onmessage?.({ data: copy }); });
+      later(() => { if (!closed && !target.closed) target.onmessage?.({ data: copy }); });
     }
     close() { this.closed = true; }
   }
@@ -63,15 +65,28 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
       const found = workers.find(([end]) => String(url).endsWith(end));
       if (!found) throw Error('This worker is not in the twin: ' + String(url).split('/').at(-1));
       const id = scopes.length, waiting = [], webTiles = new Set();
+      const name = found[1].split('/').at(-1);
+      this.pending = workerPending(name, id + 1);
       const scope = scopes[id] = {
         onmessage: null,
         postMessage: (data, options) => {
           const copy = structuredClone(data, options?.transfer ? { transfer: options.transfer } : undefined);
-          (webTiles.delete(copy?.id) ? aside : later)(() => { if (live.has(this)) this.onmessage?.({ data: copy }); });
+          (webTiles.delete(copy?.id) ? aside : later)(() => {
+            if (!live.has(this)) return;
+            this.pending.received(copy);
+            this.onmessage?.({ data: copy });
+          });
         },
       };
       live.add(this);
-      const failed = e => { if (!live.has(this)) return; faults.push(e.message); this.onerror?.({ message: e.message, preventDefault() {} }); };
+      const failed = e => {
+        if (!live.has(this)) return;
+        const description = this.pending.list();
+        const message = [`${name} #${id + 1}: ${e.message}`, ...description].join(', ');
+        faults.push(message);
+        live.delete(this);
+        this.onerror?.({ message, preventDefault() {} });
+      };
       this.send = data => (data?.source === 'web tiles' && webTiles.add(data.id) ? aside : later)(() => { if (!live.has(this)) return; try { scope.onmessage?.({ data }); } catch (e) { failed(e); } });
       // What a worker throws after a wait ends that worker, not this server.
       scope.setTimeout = (f, ms, ...a) => setTimeout(() => { try { f(...a); } catch (e) { failed(e); } }, ms);
@@ -79,7 +94,12 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
       flying++;
       workerBundle(`import './${found[1]}';`, define, `\nconst self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;` + anew(),
         'worker ' + (id + 1) + ' ' + found[1], () => live.has(this))
-        .then(() => { if (!live.has(this)) return; for (const data of waiting) this.send(data); this.waiting = null; })
+        .then(() => {
+          if (!live.has(this)) return;
+          this.pending.started();
+          for (const data of waiting) this.send(data);
+          this.waiting = null;
+        })
         .catch(failed)
         .finally(() => { flying--; });
     }
@@ -107,6 +127,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
       const realTransfer = list.filter(item => !isPort(item));
       const prepared = list.some(isPort) ? strip(data) : data;
       const copy = restore(structuredClone(prepared, realTransfer.length ? { transfer: realTransfer } : undefined));
+      this.pending.sent(copy);
       if (this.waiting) this.waiting.push(copy); else this.send(copy);
     }
     terminate() { live.delete(this); }
@@ -189,13 +210,13 @@ const { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, M
     await bundle(`import './src/app/main.ts';`, define, scope + anew(), 'page');
     const until = performance.now() + 60_000;
     while (!window.almagest?.ready && !faults.length && performance.now() < until) await turn();
-    if (!window.almagest) throw Error('The bare page did not open. ' + [page.output.value, ...faults].join(' '));
+    if (!window.almagest) throw Error('The bare page did not open. ' + [page.output.value, ...faults, ...pending()].join(' '));
     const host = await pageHost({
       close,
       async call(ask) {
         try {
           const heap = ['bench', 'watch'].includes(ask.name) ? await import('../profile/heap.mjs') : undefined;
-          return await window.almagest.ask(pageWords(ask), undefined, { turn, measureHeap: heap?.measureHeap });
+          return await window.almagest.ask(pageWords(ask), undefined, { turn, pending, measureHeap: heap?.measureHeap });
         } catch (error) { throw reported(error); }
       },
     }, { graphics: false, engine: 'bare' });

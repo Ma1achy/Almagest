@@ -12,7 +12,7 @@ interface Site {
 export const transportField = {
   id: 'ground.transportLength', name: 'Transport length', unit: 'm', scale: 'ground', shape: 'ground',
   family: 'physics', range: 'sample', colour: 'powers of ten', finest: 'ground cell', cost: 'One material and light sample',
-  state: 'used', source: 'Mean transport length of the green band by surface share', reads: ['within'], faces: ['within'],
+  state: 'used', source: 'Mean transport length of the green band by surface share', reads: [], faces: ['within'],
   async from(asked: PlaceAsked, take: Take): Promise<Answer<(site: Site) => number | string | undefined>> {
     const opened = await atPlace(take, 'within', asked);
     if (!opened.ok) return opened;

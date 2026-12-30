@@ -75,9 +75,7 @@ it('measures the same dated galaxy outside, inside and at a resolved nebula befo
   expect(outside.inventory.regionsW[0]).toBeGreaterThan(0);
   const inside = make([.1, 0, 0], 256)!;
   expect(inside.inventory.watts).toEqual(outside.inventory.watts);
-  const nebula = outside.light.regions.find(child => child.address.endsWith('>hii-region'))!;
-  const near = scale(nebula.atPc, 1 / frame.unitPc);
-  near[2] += 2 * nebula.radiusPc / frame.unitPc;
+  const [x, y, z, radiusPc] = outside.light.regions.rows, near = scale([x!, y!, z! + 2 * radiusPc!], 1 / frame.unitPc);
   const close = make(near, 256)!;
   for (const { result, inventory } of [outside, inside, close]) {
     expect(result.radianceWm2Sr.every(x => x >= 0 && Number.isFinite(x))).toBe(true);

@@ -39,6 +39,7 @@ function sampleWeather(overrides: { cloudCover?: number; windMS?: number; cape?:
     pressureAnomalyPa: 0,
     temperatureK: 280.15,
     surfaceTemperatureK: 280.15,
+    groundTemperatureK: 280.15,
     dewPointK: 270.15,
     mixingRatioKgKg: 0.002,
     relativeHumidity: 0.35,

@@ -8,10 +8,10 @@ import type { Patch } from '../ground/patch';
 import type { PageJob } from './work';
 
 export interface PageMaker<P = Page> { ask(job: PageJob, done: (page: P, ms: number) => void, failed: (why: string) => void, reason?: Reason, errorPx?: () => number): (() => void) | void; stop(): void }
-export function drawnMaker(side: number): PageMaker<Page | Patch> {
-  const patch = pageMaker(side), whole = pageMaker();
+export function drawnMaker(side: number, pool?: Jobs): PageMaker<Page | Patch> {
+  const patch = pageMaker(side, pool), whole = pageMaker(undefined, pool);
   return {
-    ask: (job, ...rest) => ((job.land.place || job.land.made) && !cragSite(job.land.made) ? whole : patch as PageMaker<Page | Patch>).ask(job, ...rest),
+    ask: (job, ...rest) => (((job.land.place || (job.land.made && job.level > 0)) && !cragSite(job.land.made)) ? whole : patch as PageMaker<Page | Patch>).ask(job, ...rest),
     stop() { patch.stop(); whole.stop(); },
   };
 }

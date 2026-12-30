@@ -5,7 +5,6 @@ import { hillsAt, onward, SETS, placed, setFor, shareFor } from '../../../../../
 import { reaches, ROOM, wordRooms } from '../../../../../src/kinds/land/weather/columns/windows';
 import { towardCode, volBytes } from '../../../../../src/kinds/land/weather/march/fill';
 import { marchWords, pictureCode, skyWords } from '../../../../../src/kinds/land/weather/march/sky';
-import oldWeather from '../../../../../src/kinds/land/planet/living/air/earth.wgsl?raw';
 import { carried, type Eye } from '../../../../../src/engine/render/worlds/weather-view';
 import { fineAt, surfaceMap, SURFACE_TEMPERATURE, WIND_COMPONENT } from '../../../../../src/kinds/land/weather/surface';
 import { MAP } from '../../../../../src/engine/render/worlds/weather-files';
@@ -68,5 +67,5 @@ it('asks the core for a hurricane where one may reach a tile, and nowhere else',
 });
 it('draws the sky for the water at the height where the water reads it, and lays new maps there', () => {
   const MIRROR_KM = SETS[0]!.under;
-  expect(Number(oldWeather.match(/OLD_SEA_M = ([\d.]+)/)![1])).toBe(1000 * MIRROR_KM); expect(setFor(MIRROR_KM - 1e-6).name).not.toBe(setFor(MIRROR_KM).name);
+  expect(MIRROR_KM).toBe(2); expect(setFor(MIRROR_KM - 1e-6).name).not.toBe(setFor(MIRROR_KM).name);
 });

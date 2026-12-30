@@ -1,14 +1,8 @@
 import { expect, it } from 'vitest';
-import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { succeeded } from '../../../../../src/core/result';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
-import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
-import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import type { CloudColumn } from '../../../../../src/engine/render/volume/clouds/gives';
-import { cloudCode } from '../../../../../src/engine/render/volume/clouds/picture.gpu';
-import { litBrick, type CloudSpace } from '../../../../../src/engine/render/volume/clouds/samples';
-import { cloudTiles } from '../../../../../src/engine/render/volume/clouds/tiles';
-import { valueOf } from '../../../names/value';
+import type { CloudSpace } from '../../../../../src/engine/render/volume/clouds/samples';
 
 const radiusM = 6e6;
 const sky: CloudColumn = {
@@ -18,48 +12,6 @@ const sky: CloudColumn = {
   incident: () => succeeded({ sun: [0, 0, 1], shadow: 0, skyNmgy: [0, 0, 0], directNmgy: [1, 1, 1], angularRadiusRad: 0 }),
 };
 const frame = childFrame(universeFrame(), { id: 'body', kind: 'body', unitPc: PC_PER_KM / 1000 });
-
-function measure(heightM: number, sign: number, width: number) {
-  const eyeM: [number, number, number] = [0, 0, radiusM + heightM];
-  const view = new FlatView();
-  view.rows.next();
-  view.rows.floats.set([...eyeM, 2 / width, 0, 0, 0, -2 / width, 1, 0, 0, width, 0, 1, 0, 1, 0, 0, -sign, 0]);
-  const brick = valueOf(litBrick(sky, [-50, -50, radiusM], 100, eyeM, visibleBands, 0));
-  const space: CloudSpace = { cell: [0, 0, 0], frame, cloudBricks: [brick] };
-  expect(cloudTiles([space], view, width, width, 1, 16, 4).ok).toBe(false);
-  const { data, count } = valueOf(cloudTiles([space], view, width, width, 1, 16, 1e7));
-  expect(count).toBeGreaterThan(0);
-  const code = cloudCode() + `
-@group(0) @binding(8) var<storage, read_write> output: array<vec4f>;
-@compute @workgroup_size(1) fn testRay() {
-  let r = cloudRay(bricks[0], vec3f(0.0, 0.0, ${sign}.0));
-  output[0] = vec4f(r.light.x, r.transmission, r.firstM, f32(r.samples));
-  output[1] = vec4f(f32(r.reads));
-}`;
-  const out = new Float32Array(8);
-  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('testRay', 1, {
-    0: { 4: data[0]!, 5: data[1]!, 6: data[2]!, 7: data[3]!, 8: out },
-  });
-  return { light: out[0]!, transmission: out[1]!, firstM: out[2]!, samples: out[3]!, reads: out[4]!, ground: brick.groundPass };
-}
-
-it('marches the packed weather brick from orbit and inside, clips at ground and counts the samples', () => {
-  const outside = measure(200, -1, 16);
-  expect(outside.firstM).toBeCloseTo(100, 3);
-  expect(outside.transmission / outside.ground).toBeCloseTo(Math.exp(-4.5), 5);
-  expect(outside.samples).toBeGreaterThanOrEqual(10);
-  // source: emulated 100 m crossing, ten bilinear samples, two neighbouring planes and the ground.
-  expect(outside.samples).toBe(10);
-  expect(outside.reads).toBe(4 * (outside.samples + 2 + 1));
-  expect(outside.light).toBeGreaterThan(0);
-  expect(measure(200, -1, 32)).toEqual(outside);
-  const inside = measure(50, 1, 16);
-  expect(inside.samples).toBe(5);
-  expect(inside.reads).toBe(4 * inside.samples);
-  expect(inside.firstM).toBe(0);
-  expect(inside.transmission).toBeCloseTo(Math.exp(-2.25), 5);
-  expect(inside.samples).toBeLessThan(outside.samples);
-});
 
 it('uses the galaxy tree and returns its brick leases after the picture', async () => {
   const { CloudSlots } = await import('../../../../../src/engine/render/volume/clouds/store');

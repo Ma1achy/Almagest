@@ -20,6 +20,7 @@ import { stellarPlan } from '../../subsystems/stars/diffuse/allocation';
 import { solveSersicMge15, type MgeShell15 } from '../../subsystems/stars/diffuse/profile';
 import type { ProceduralGalaxyParams } from '../../types';
 import { mapPoint, newMapSample, type DeformationMap } from '../deformation';
+import { tidalLogAgeYr } from '../tides/age';
 import { buildGalaxyScene, isComposed } from '../galaxy-spec';
 import { stellarLight } from './populations';
 
@@ -72,8 +73,9 @@ export function sampleExponentialRadius(u: number): number {
 export function galaxyLightPlan(ctx: GalaxyStructureContext) {
   const p = ctx.params;
   const old = isAccepted(p);
-  const light = old ? accepted.stellarLight(p, ctx) : stellarLight(p, ctx);
-  return stellarPlan(ctx, Math.max(1, Math.round(p.nStellar)), p.intrinsicLum1e6LsunR * light.diffuse, false, light, old ? catalogueStars : undefined);
+  const light = { ...(old ? accepted.stellarLight(p, ctx) : stellarLight(p, ctx)), ...ctx.stellarAllocation };
+  return stellarPlan(ctx, Math.max(1, Math.round(p.nStellar)), p.intrinsicLum1e6LsunR * light.diffuse, false, light,
+    old ? catalogueStars : undefined);
 }
 
 export function stellarComponentModel(ctx: GalaxyStructureContext): StellarComponentModel {
@@ -389,6 +391,7 @@ export function galaxyPlaceSource(input: DrawnGalaxyInput): StellarPlaceSource {
 
 export function mapStellarPlace(map: DeformationMap | null, place: SampledStellarPlace, smp = newMapSample()): SampledStellarPlace {
   if (!map) return place;
-  const mapped = mapPoint(map, [place.x, place.y, place.z], place.part < 2, smp).x;
-  return { ...place, x: mapped[0]!, y: mapped[1]!, z: mapped[2]! };
+  const disc = place.part === 4;
+  const [x, y, z] = mapPoint(map, [place.x, place.y, place.z], place.part < 2, smp).x;
+  return { ...place, x, y, z, logAge: disc ? tidalLogAgeYr(place.logAge, map, smp) : place.logAge };
 }

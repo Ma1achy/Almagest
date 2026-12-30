@@ -1,8 +1,7 @@
-import { add, bend, bumps, cells2, ease, flatOf, lineOf, lose, matterOf, materialHash, mix, mix4, materialRandom, mul, oneOf, own, patches, seen, slot, wave3 } from '../laws';
-import type { Family, Vector3 } from '../../../../core/physics/matter/types';
+import type { SurfaceFamily } from './index';
 
 
-export const courses: Family = {
+export const courses: SurfaceFamily = {
   id: 'courses',
   numbers: ['spread of shade', 'tilt of a face', 'worn border of a piece m', 'uneven outline m', 'longest bump m', 'share of pits', 'pit m', 'upturn at shrinking edges'],
   wgsl: /* wgsl */`
@@ -35,7 +34,49 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
     var worn = vec2f(0.0);
     let ease_in = bevel + 0.5 * fp;
     let round = 0.8 * bevel / (ease_in + 1e-6);
-    if (scattered) {
+    if (scattered && r.layers > 0u && r.own[7] > 0.5) {
+      // source: ground-history/cells.ts splits, recursive T-junction shrinkage cracks cutting each mud plate along its longer side
+      let spanM = 2.0 * min(l, h);
+      let sj = floor(q.y / spanM);
+      let jb0 = sj + 0.55 * (mr(mh(i32(sj), 5, 0, r.seed), 0) - 0.5);
+      let jb1 = sj + 1.0 + 0.55 * (mr(mh(i32(sj) + 1, 5, 0, r.seed), 0) - 0.5);
+      var rowJ = i32(sj); var lo = jb0; var hi = jb1;
+      if (q.y / spanM < lo) { rowJ -= 1; hi = lo; lo = f32(rowJ) + 0.55 * (mr(mh(rowJ, 5, 0, r.seed), 0) - 0.5); }
+      else if (q.y / spanM >= hi) { rowJ += 1; lo = hi; hi = f32(rowJ + 1) + 0.55 * (mr(mh(rowJ + 1, 5, 0, r.seed), 0) - 0.5); }
+      let sx = q.x / spanM + 0.618 * f32(rowJ) + mr(mh(rowJ, 7, 0, r.seed), 0);
+      let si = floor(sx);
+      let ib0 = si + 0.55 * (mr(mh(i32(si), rowJ, 0, r.seed + 1u), 0) - 0.5);
+      let ib1 = si + 1.0 + 0.55 * (mr(mh(i32(si) + 1, rowJ, 0, r.seed + 1u), 0) - 0.5);
+      var colI = i32(si); var ax0 = ib0; var ax1 = ib1;
+      if (sx < ax0) { colI -= 1; ax1 = ax0; ax0 = f32(colI) + 0.55 * (mr(mh(colI, rowJ, 0, r.seed + 1u), 0) - 0.5); }
+      else if (sx >= ax1) { colI += 1; ax0 = ax1; ax1 = f32(colI + 1) + 0.55 * (mr(mh(colI + 1, rowJ, 0, r.seed + 1u), 0) - 0.5); }
+      var u = sx - ax0; var v = q.y / spanM - lo; var w = ax1 - ax0; var ht = hi - lo;
+      id = mh(colI, rowJ, 0, r.seed + 2u);
+      var eMin = min(min(u, w - u), min(v, ht - v));
+      var outDir = select(vec2f(0.0, select(-1.0, 1.0, v < ht - v)), vec2f(select(-1.0, 1.0, u < w - u), 0.0), min(u, w - u) < min(v, ht - v));
+      for (var lv = 0; lv < 3; lv++) {
+        let frac = 0.34 + 0.32 * mr(id, 0);
+        let skew = 0.32 * (mr(id, 1) - 0.5);
+        if (w >= ht) {
+          let cut = frac * w + skew * (v - 0.5 * ht);
+          let dist = u - cut;
+          if (abs(dist) < eMin) { eMin = abs(dist); outDir = vec2f(select(-1.0, 1.0, dist < 0.0), 0.0); }
+          if (dist < 0.0) { w *= frac; id = mh(i32(id), 1, lv, r.seed); }
+          else { u -= frac * w; w *= 1.0 - frac; id = mh(i32(id), 2, lv, r.seed); }
+        } else {
+          let cut = frac * ht + skew * (u - 0.5 * w);
+          let dist = v - cut;
+          if (abs(dist) < eMin) { eMin = abs(dist); outDir = vec2f(0.0, select(-1.0, 1.0, dist < 0.0)); }
+          if (dist < 0.0) { ht *= frac; id = mh(i32(id), 3, lv, r.seed); }
+          else { v -= frac * ht; ht *= 1.0 - frac; id = mh(i32(id), 4, lv, r.seed); }
+        }
+      }
+      d = eMin * spanM;
+      // source: land-kinds/matter.ts mud upturned curled plate lips along drying fissures
+      let curlDecay = max(0.11 * min(l, h), 1e-3);
+      let curlSlope = exp(-max(d - 0.5 * joint, 0.0) / curlDecay) * round;
+      worn = outDir * curlSlope;
+    } else if (scattered) {
       let k = cells2(q / vec2f(l, h), r.seed);
       id = k.id;
       d = k.edge * min(l, h);
@@ -86,19 +127,23 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
           grey *= 1.0 - 0.32 * hair + 0.08 * (mr(sub.id, 0) - 0.5) * subSeen * (1.0 - gap);
         }
       } else if (scattered && r.piece.z == 0.0 && bevel > 0.05) {
-        // source: crusty crystalline evaporative salt ridges along polygon rims
-        let rimBand = (1.0 - smoothstep(0.0, 1.4 * bevel, d - 0.5 * joint)) * f;
-        let crustM = 0.03 * min(l, h);
+        // source: land-kinds/matter.ts salt & ground-history/ground.ts thrust-up broken crystalline salt ridges on flat dusty polygons
+        let rimBand = (1.0 - smoothstep(0.0, 1.8 * bevel, d - 0.5 * joint)) * f;
+        let slabRise = (1.0 - smoothstep(0.0, 0.32 * min(l, h), d)) * f;
+        let crustM = 0.04 * min(l, h);
         let crustSeen = shows(crustM, fp);
-        if (crustSeen > 0.0 && rimBand > 0.02) {
+        if (crustSeen > 0.0 && rimBand > 0.01) {
           let cr = wave3(p / crustM, r.seed + 21u);
-          slope += cr.xyz * (0.38 * rimBand * crustSeen);
-          if (cr.w > 0.35) {
-            surfaceOptics.glint = max(surfaceOptics.glint, 0.65 * rimBand * crustSeen);
-            surfaceOptics.glintRough = 0.05;
+          let brok = smoothstep(-0.3, 0.7, cr.w);
+          heightM += 0.028 * rimBand * (0.4 + 0.6 * brok) + 0.012 * slabRise * slabRise;
+          slope += cr.xyz * (0.48 * rimBand * crustSeen) - (at.u * worn.x + at.v * worn.y) * (0.85 * rimBand);
+          if (cr.w > 0.30) {
+            surfaceOptics.glint = max(surfaceOptics.glint, 0.72 * rimBand * crustSeen);
+            surfaceOptics.glintRough = 0.045;
             surfaceOptics.glintN = normalize(n + cr.xyz * 1.4);
           }
         }
+        grey *= 1.0 + 0.08 * rimBand - 0.06 * (1.0 - rimBand) * f;
       } else if (!scattered && cSpread > 0.05) {
         // source: kiln firing mottling on brick and cut masonry plus crown traffic polish on domed cobbles
         let mottleM = 0.55 * min(l, h);
@@ -140,31 +185,9 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
   return throughRock(section, m, at, n, fp, c);
 }
 `,
-  twin(r, p, n, fp) {
-    const m = matterOf(r, n), at = flatOf(p, n), l = Math.max(r.piece.length, 1e-3), h = Math.max(r.piece.height, 1e-3), least = Math.min(l, h), joint = Math.min(Math.max(r.piece.joint, 0), 0.4 * least), f = seen(least, fp);
-    let gap = r.form === 3 ? Math.min(1, 1.9 * joint / least) : 1 - (1 - joint / l) * (1 - joint / h), made = oneOf(r.share, 3, 0, 0), grey = 1, slope: Vector3 = [0, 0, 0], self: Vector3 = [0, 0, 0];
-    const bevel = Math.min(Math.max(own(r, 2), 0), 0.3 * least), deep = 0.7 * r.piece.depth / Math.max(r.piece.depth + joint, 1e-5);
-    if (f > 0) {
-      let [qx, qy] = at.q, id = 0, d = 0, worn: [number, number] = [0, 0];
-      const easeIn = bevel + 0.5 * fp, round = 0.8 * bevel / (easeIn + 1e-6), by = (x: number) => round * (1 - ease(0, easeIn, x - 0.5 * joint));
-      if (own(r, 3) > 0) { const w = wave3(mul(p, 2.2 / h), r.seed + 2); qx += w[0] * 0.4 * own(r, 3); qy += w[1] * 0.4 * own(r, 3); }
-      if (r.form === 3) { const k = cells2(qx / l, qy / h, r.seed), e = Math.max(Math.hypot(k.to[0], k.to[1]), 1e-4); id = k.id; d = k.edge * least; worn = [k.to[0] / e * by(d), k.to[1] / e * by(d)]; }
-      else {
-        const j = Math.floor(qy / h), x = qx / l + (r.form === 0 ? 0.5 * (j - 2 * Math.floor(0.5 * j)) : 0) + (r.form === 1 ? materialRandom(materialHash(j, 5, 0, r.seed), 0) : 0), i = Math.floor(x + 0.5), border = i + (r.form === 1 ? 0.6 * (materialRandom(materialHash(i, j, 1, r.seed), 0) - 0.5) : 0);
-        id = materialHash(x < border ? i - 1 : i, j, 2, r.seed);
-        const dx = (x - border) * l, y = qy - j * h, dy = y > 0.5 * h ? y - h : y;
-        d = Math.min(Math.abs(dx), Math.abs(dy)); worn = [Math.sign(dx) * by(Math.abs(dx)), Math.sign(dy) * by(Math.abs(dy))];
-      }
-      gap = mix(gap, lineOf(d, joint, fp), f); made = oneOf(r.share, 3, materialRandom(id, 1), f); grey += own(r, 0) * (2 * materialRandom(id, 2) - 1) * f; self = [materialRandom(id, 5), materialRandom(id, 6), materialRandom(id, 7)];
-      const s = worn.map((w, k) => w + (materialRandom(id, 3 + k) - 0.5) * 2 * own(r, 1));
-      slope = add(mul(at.u, s[0]! * f), at.v, s[1]! * f);
-    }
-    const pit = patches(add(p, self), Math.max(own(r, 6), 1e-3), own(r, 5), fp, r.seed + 6), b = bumps(add(p, self, 3), r.reliefM, Math.max(own(r, 4), 1e-3), fp, r.seed + 9);
-    return { ...m, share: mix4(made, slot(r, 3), gap), n: bend(n, add([b[0], b[1], b[2]], slope, 1 - gap)), rough: lose(r.rough, b[3] + (1 - f * f) * (0.667 * own(r, 1) ** 2 + 0.5 * bevel / least)), shade: mix(grey, 1, gap) * (1 - 0.15 * pit), open: (1 - deep * gap) * (1 - 0.5 * pit) };
-  },
 };
 
-export const sawn: Family = {
+export const sawn: SurfaceFamily = {
   id: 'sawn',
   numbers: ['ring m', 'spread of shade', 'tilt of a board', 'fibre m', 'slope of fibres', 'share of places with a knot', 'knot m'],
   wgsl: /* wgsl */`
@@ -281,21 +304,4 @@ fn mat_sawn(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   return m;
 }
 `,
-  twin(r, p, n, fp, c) {
-    const m = matterOf(r, n), at = flatOf(p, n), stands = r.form === 1, q = stands ? [at.q[1], at.q[0]] as const : at.q, l = Math.max(r.piece.length, 1e-2), h = Math.max(r.piece.height, 1e-3), joint = Math.min(Math.max(r.piece.joint, 0), 0.3 * h), fh = seen(h, fp), ring = Math.max(own(r, 0), 2e-4);
-    const j = Math.floor(q[1] / h), x = q[0] / l + materialRandom(materialHash(j, 5, 0, r.seed), 0), i = Math.floor(x), id = materialHash(i, j, 2, r.seed), y = q[1] - j * h, ends = Math.min(x - i, 1 - x + i) * l;
-    const gap = mix(Math.min(1, joint / h), Math.max(lineOf(Math.min(y, h - y), joint, fp), lineOf(ends, joint, fp)), fh), self = (id & 1023) * 0.37;
-    const years = r.answers.time * Math.sqrt(Math.min(Math.max(c.age, 0), 1));
-    let ridge = 0, late = 0.225, bulge = 0;
-    const many = Math.min(Math.max(own(r, 5), 0), 1), size = own(r, 6), fk = seen(size, fp);
-    let knot = 0.0172 * many;
-    if (fk > 0 && many > 0) { const k = cells2(q[0] * 0.35 / (8 * size) + self, q[1] / (8 * size) + self, r.seed + 4), far = Math.hypot(k.to[0] / 0.35, k.to[1] * 1.2) * 8 / (0.6 + 0.7 * materialRandom(k.id, 1)), there = +(materialRandom(k.id, 0) < many); knot = mix(knot, there * (1 - ease(0.85, 1.1, far)), fk); bulge = there * Math.exp(-0.35 * far * far) * size; }
-    const hx = (materialRandom(id, 1) - 0.5) * 2.4 * h - y + 0.5 * h, hy = (0.15 + 1.3 * materialRandom(id, 2)) * h, f = seen(ring * Math.min(Math.hypot(hx, hy) / Math.max(Math.abs(hx), 1e-5), 12), fp);
-    if (f > 0) {
-      const sway = wave3([q[0] * 1.4 + self, q[1] * 6, 0], r.seed + 1)[3], d = Math.hypot(hx, hy) + sway * 0.012 + bulge, phase = d / ring - Math.floor(d / ring);
-      late = mix(late, ease(0.55, 0.95, phase) * (1 - ease(0.95, 1, phase)), f); ridge = 0.5 * years * f * Math.sin(6.2831853 * phase) * Math.sign(-hx);
-    }
-    const fibre = Math.max(own(r, 3), 1e-4), ff = seen(fibre, fp), across = (ff > 0 ? wave3([q[0] / (30 * fibre) + self, q[1] / fibre, 0], r.seed + 3)[1] * own(r, 4) * ff : 0) + ridge + 2 * own(r, 2) * (materialRandom(id, 4) - 0.5) * fh, b = bumps(p, r.reliefM, 0.3, fp, r.seed + 9), sunk = 0.45 * years * (1 - late);
-    return { ...m, share: mix4(mix4(mix4(slot(r, 0), slot(r, 1), late), slot(r, 2), knot), slot(r, 3), gap), n: bend(n, add([b[0], b[1], b[2]], stands ? at.u : at.v, across * (1 - gap))), rough: lose(r.rough, b[3] + (1 - ff * ff) * 0.59 * own(r, 4) ** 2 + (1 - fh * fh) * 0.333 * own(r, 2) ** 2 + 0.125 * years * years * (1 - f * f)), shade: (1 + own(r, 1) * (2 * materialRandom(id, 3) - 1) * fh * (1 - gap)) * (1 - 0.5 * sunk), open: (1 - 0.85 * gap) * (1 - sunk) };
-  },
 };

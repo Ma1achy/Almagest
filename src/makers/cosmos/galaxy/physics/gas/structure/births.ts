@@ -1,0 +1,17 @@
+import { goldenStep, random } from '../clouds';
+import type { AnalyticDiscGas } from '../field';
+import { bins, turn } from './azimuth';
+import { azimuth, modulation, radialPair } from './columns';
+
+export function molecularBirthSite(field: AnalyticDiscGas, index: number, seed: number) {
+  const { tables } = field;
+  const exponential = -Math.log(Math.max(1e-10, random(seed, index, 7) * random(seed, index, 8)));
+  const r = tables.profiles.molecularRadius((1 + exponential) * Math.exp(-exponential), tables.profiles.lH2 * exponential);
+  const ring = radialPair(tables, r);
+  const rank = (random(seed, 0, 1) + index * goldenStep) % 1;
+  // source: A centred triangular basis is the convolution of two equal-width uniform kernels.
+  const phi = azimuth(ring, false, rank) + (random(seed, index, 12) - .5) * turn / bins;
+  let peak = 0;
+  for (let i = 0; i < bins; i++) peak = Math.max(peak, (1 - ring.f) * ring.a.H2[i]! + ring.f * ring.b.H2[i]!);
+  return { r, phi, ridge: modulation(ring, 'H2', phi) / peak };
+}

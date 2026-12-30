@@ -2,7 +2,7 @@ import { failed, succeeded, type Result } from '../../core/result';
 import type { BareSession } from '../../session/index';
 import { usage } from '../verbs.mjs';
 
-export interface Waits { measureHeap?: import('../../session/plug/contract').Live['measureHeap']; turn?(): Promise<void> }
+export interface Waits { measureHeap?: import('../../session/plug/contract').Live['measureHeap']; turn?(): Promise<void>; pending?(): readonly string[] }
 export interface Late { kind: 'late'; late: string[]; seconds: number }
 
 const nextFrame = () => new Promise<void>(done => { requestAnimationFrame(() => done()); });
@@ -12,7 +12,7 @@ export function lateness(session: BareSession) {
   const flat = session.flat;
   if (!flat?.answer) return { busy: true, late: ['the first picture'] };
   const late = [...flat.answer.reading.late];
-  if (flat.numbers.late && !late.length) late.push('an answer');
+  if (flat.numbers.late && !late.length) late.push('picture work');
   return { busy: flat.waiting || session.changed && !session.uncapped, late };
 }
 
@@ -29,7 +29,11 @@ export async function settled(session: BareSession, waits: Waits, mostMs = patie
     const { busy, late } = lateness(session);
     still = busy || late.length ? 0 : still + 1;
     if (still >= STILL_TURNS) return succeeded(true);
-    if (performance.now() - began >= mostMs) return failed({ kind: 'late', late: late.length ? late : ['an answer'], seconds: mostMs / 1000 });
+    if (performance.now() - began >= mostMs) {
+      const pending = waits.pending?.() ?? [];
+      const reasons = [...late, ...pending];
+      return failed({ kind: 'late', late: reasons.length ? reasons : ['the page frame'], seconds: mostMs / 1000 });
+    }
   }
 }
 

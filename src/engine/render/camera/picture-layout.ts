@@ -51,6 +51,7 @@ export interface GpuBrightSource {
   readonly yPx: number;
   readonly depthM: number;
   readonly fluxRgb: readonly [number, number, number];
+  readonly radiusPx?: number;
 }
 
 function scotopicWeight(nm: number): number {

@@ -9,7 +9,7 @@ import { AU, type Body, type StarSystem } from '../../universe/systems/record';
 import { surfaceOf } from '../star-systems/surface';
 
 export function crustSurface(system: StarSystem, body: Body, inside: InsideProfile): SurfaceRecipe | undefined {
-  const { land, radiusM } = surfaceOf(system, body);
+  const { land, radiusM } = surfaceOf(system, body, inside);
   if (!land) return undefined;
   const planet = land.planet ?? livingPlanet(system, body);
   const sky = planet.sky;

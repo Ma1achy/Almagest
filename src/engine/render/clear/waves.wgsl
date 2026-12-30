@@ -1,3 +1,4 @@
+// #import ./harmonic.wgsl
 // #import ./optics.wgsl
 
 struct ClrWaveEval {
@@ -112,13 +113,8 @@ fn clr_wave_height(waveIdx: u32, u: f32, v: f32, fp: f32) -> f32 {
   for (var i = 0u; i < count; i++) {
     let wA = prim_data[wOff + 3u + 2u * i];
     let wB = prim_data[wOff + 4u + 2u * i];
-    let wl = (2.0 * CLR_PI) / max(1e-4, wA.z);
-    let atten = clr_smooth01(0.85, 0.2, fp / wl);
-    if (atten <= 0.0) { continue; }
-    let arg = wA.z * (wA.x * u + wA.y * v) + wB.x;
-    let c = cos(arg);
-    let s = sin(arg);
-    hVal += atten * wA.w * (c + 0.5 * wB.y * (c * c - s * s));
+    let component = wave_harmonic(wA.xy * wA.z, vec2f(u, v), wB.x, wA.w, wB.y, fp);
+    hVal += component.heightM;
   }
   hVal += clr_wave_micro(u, v, h0.z, h0.w, seed, fp);
   return hVal;
@@ -149,22 +145,12 @@ fn clr_wave_eval(waveIdx: u32, u: f32, v: f32, fp: f32) -> ClrWaveEval {
   for (var i = 0u; i < count; i++) {
     let wA = prim_data[wOff + 3u + 2u * i];
     let wB = prim_data[wOff + 4u + 2u * i];
-    let k = wA.z;
-    let wl = (2.0 * CLR_PI) / max(1e-4, k);
-    let atten = clr_smooth01(0.85, 0.2, fp / wl);
-    let ak = wA.w * k;
-    slopeVarAdd += 0.5 * (1.0 - atten * atten) * ak * ak;
-    if (atten <= 0.0) { continue; }
-    let arg = k * (wA.x * u + wA.y * v) + wB.x;
-    let c = cos(arg);
-    let s = sin(arg);
-    let amp = atten * wA.w;
-    let sharp = wB.y;
-    hVal += amp * (c + 0.5 * sharp * (c * c - s * s));
-    let dArg = -amp * k * (s + 2.0 * sharp * s * c);
-    su += dArg * wA.x;
-    sv += dArg * wA.y;
-    curv += -amp * k * k * (c + 2.0 * sharp * (c * c - s * s));
+    let component = wave_harmonic(wA.xy * wA.z, vec2f(u, v), wB.x, wA.w, wB.y, fp);
+    hVal += component.heightM;
+    su += component.slope.x;
+    sv += component.slope.y;
+    curv += component.curvaturePerM;
+    slopeVarAdd += component.variance;
   }
   if (h0.z > 0.0 && h0.w > 0.0) {
     let s0 = h0.w;

@@ -6,18 +6,53 @@ export default {
   ticket: 'star-life',
   onlyWith: 'imagined',
   reads: ['ages', 'magnetism', 'star-tree', 'changes', 'star-life'],
+  finders: [
+    { names: ['star-life', 'bloom'], read: async ask => (await import('./find')).findBlooms(ask) },
+  ],
   gives: {
     'star-life': {
       from: ['ages', 'magnetism', 'star-tree', 'changes'],
       open: async (take, universe) => (await import('./catalogue-face')).catalogueStarLife(take, universe),
     },
   },
+  world: {
+    under: ['stars', 'systems'],
+    open: async host => (await import('../../../engine/render/star-life/world')).starLifeWorld(host),
+  },
+  picture: {
+    host: 'body',
+    open: async lease => (await import('../../../engine/render/star-life/host.gpu')).openStarLifeHost(lease),
+  },
+  views: [
+    {
+      id: 'petrova',
+      label: 'Petrova line (25.984 um)',
+      sentence: 'Narrow 25.984 micrometre filter on the Astrophage drive line in pink-red, with veils and sparks near the stream.',
+      bare: true,
+    },
+    {
+      id: 'petrova-line-only',
+      label: 'Petrova line only',
+      sentence: 'Narrow 25.984 micrometre filter with off-band thermal continuum subtracted.',
+      bare: true,
+    },
+  ],
   fields: { science: 'life', open: async () => (await import('./fields')).starLifeFields },
   doctor: async () => (await import('./health')).checkStarLife(),
   verbs: [{
-    name: 'star-life', words: 'star|particle|inspect|history|light [ADDRESS]', inputs: 'action address?', actions: { star: [0, 0], particle: [0, 0], inspect: [0, 1], history: [0, 0], light: [0, 0] }, example: 'star-life particle',
-    flags: { years: 'years from the first landing', points: 'how many dates to tell', um: 'wavelength in micrometres' },
-    help: 'Read the cell design, check whether Astrophage could live here, inspect an outbreak at the clock date, tell what one landed cell would do to the star and its wet worlds over --years, or how a cell takes in and gives off light at --um. Outbreaks require imagined life.',
+    name: 'star-life',
+    words: 'star|particle|inspect|history|light|petrova [ADDRESS]',
+    inputs: 'action address?',
+    actions: { star: [0, 0], particle: [0, 0], inspect: [0, 1], history: [0, 0], light: [0, 0], petrova: [0, 1] },
+    example: 'star-life petrova',
+    flags: {
+      years: 'years from the first landing',
+      points: 'how many dates to tell',
+      um: 'wavelength in micrometres',
+      radii: 'distance from the Petrova stream in star radii',
+      lineOnly: 'subtract off-band thermal continuum (1 or true)',
+    },
+    help: 'Read the cell design, check whether Astrophage could live here, inspect an outbreak or its 25.984 um Petrova filter at the clock date, tell what one landed cell would do to the star and its wet worlds over --years, or how a cell takes in and gives off light at --um. Outbreaks require imagined life.',
     answer: async ({ args: [action, target], flags, system, how, take, address, moment }) => {
       if (action === 'light') {
         const um = Number(flags.um ?? 25.984);
@@ -30,6 +65,16 @@ export default {
         const at = target ?? address;
         if (!at) return { ok: false, error: { kind: 'usage', say: 'Give a star address or use go star' } };
         return (await import('./inspect')).inspectStarLife(take, at, moment);
+      }
+      if (action === 'petrova') {
+        const at = target ?? address;
+        if (!at) return { ok: false, error: { kind: 'usage', say: 'Give a star address or use go star' } };
+        const nearRadii = flags.radii !== undefined ? Number(flags.radii) : undefined;
+        if (nearRadii !== undefined && !(nearRadii >= 0 && Number.isFinite(nearRadii))) {
+          return { ok: false, error: { kind: 'usage', say: 'Give --radii as a non-negative number of star radii' } };
+        }
+        const lineOnly = flags.lineOnly === '1' || flags.lineOnly === 'true';
+        return (await import('./petrova-verb')).petrovaReport(take, at, moment, { lineOnly, nearRadii });
       }
       if (!system) return { ok: false, error: { kind: 'usage', say: 'No star here. Use go star' } };
       const [{ starHostFromSystem }, { starLifeOfStar }] = await Promise.all([import('./spread/host'), import('./verb')]), star = starHostFromSystem(system);

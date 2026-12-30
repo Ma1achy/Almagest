@@ -42,6 +42,7 @@ it('reads ruin materials and losses from the building face and preserves missing
   const site = ruins.regions[0]!.settlements.ruins[0]!;
   const askedBuildings: PlaceAsked[] = [];
   const decay = { design: 'surveyed design', wallStuff: 'limestone', wet: 0.4, repairShare: 0.1,
+    fallenStones: 24, regrowth: succeeded({ coverShare: 0.7, heightM: 0.2, producers: [] }),
     losses: { cover: 1, timber: 0.9, floor: 0.6 } };
   const missing = { kind: 'part-not-in-yet', what: 'timber weathering' } as const;
   const take = (async (face: string) => succeeded(face === 'peoples'

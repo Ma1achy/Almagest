@@ -8,10 +8,14 @@ struct WaterVertex {
   sky: vec3f, fresh: f32,
   extinction: vec3f, ior: f32,
   deep: vec3f, ice: f32,
+  boundary: vec4f,
+  spectrum: vec4f,
+  grains: vec4f,
 }
 @group(0) @binding(4) var<storage, read> waters: array<WaterVertex>;
 @group(0) @binding(5) var<uniform> waterExposure: vec4f;
 @group(0) @binding(6) var<storage, read> seaModes: array<vec4f>;
+fn sea_row(row: u32) -> vec4f { return seaModes[row]; }
 
 struct WaterFragment {
   @builtin(position) pos: vec4f,
@@ -47,4 +51,21 @@ struct WaterFragment {
   var seen: WaterSeen;
   if (dot(toEye, up) >= 0.0) { seen = water_above(w, toEye); } else { seen = water_under(w, toEye, eyeM); }
   return vec4f(linear_to_srgb(seen.light * waterExposure.x), 1.0 - rec709_luma(seen.lets));
+}
+
+struct Crossing {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) @interpolate(flat) triangle: u32,
+}
+
+@vertex fn crossingVertex(@builtin(vertex_index) i: u32) -> Crossing {
+  let corner = i % 3u;
+  return Crossing(clip(waters[i].point), vec2f(f32(corner == 1u), f32(corner == 2u)), i / 3u);
+}
+
+struct CrossingHit { @location(0) shape: vec4u, @location(1) light: vec4u }
+
+@fragment fn crossingHit(f: Crossing) -> CrossingHit {
+  return CrossingHit(bitcast<vec4u>(vec4f(f.uv, 0.0, -f32(f.triangle + 1u))), vec4u(0u));
 }

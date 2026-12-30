@@ -1,8 +1,9 @@
 import type { Lease } from '../../gpu/lease.gpu';
 import { openVolume } from '../march/picture.gpu';
-import { volumeCode, volumeSweepCode } from '../march/shader';
-import cloudMedium from './medium.wgsl?raw';
+import { volumeCode, volumeMarchCode, volumeSweepCode } from '../march/shader';
+import { cloudGiverCode } from './laws';
 
-export const cloudVolumeCode = () => volumeCode(cloudMedium);
-export const cloudSweepCode = () => volumeSweepCode(cloudMedium);
-export const openCloudVolume = (lease: Lease) => openVolume(lease, cloudMedium, 'Clouds');
+export const cloudMarchCode = () => volumeMarchCode('', cloudGiverCode());
+export const cloudVolumeCode = () => volumeCode('', cloudGiverCode());
+export const cloudSweepCode = () => volumeSweepCode('', cloudGiverCode());
+export const openCloudVolume = (lease: Lease) => openVolume(lease, '', 'Clouds', cloudGiverCode());

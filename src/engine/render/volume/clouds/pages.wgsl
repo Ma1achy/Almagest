@@ -1,0 +1,361 @@
+// #import ./config.wgsl
+// source: cloud/planet-clouds-4 clouds.rs (Page, Sky::pages_at, Sky::clear_, Sky::rain, Sky::face)
+
+struct PageRead {
+  c: array<f32, 24>,
+  tx: f32,
+}
+
+fn page_slot(base: u32, s: u32) -> u32 { return base + 8u + s * 5u; }
+
+fn page_uv(base: u32, s: u32, p: vec3f) -> vec2f {
+  let ps = page_slot(base, s);
+  let sc = cl_config(ps);
+  let se = cl_config(ps + 1u);
+  let sn = cl_config(ps + 2u);
+  let sk = cl_config(ps + 3u);
+  let r = cl_r(base);
+  let rr = r + cl_height(base, p);
+  let q = vec3f(dot(se.xyz, p) + se.w, dot(sn.xyz, p) + sn.w, dot(sc.xyz, p) + sc.w) / rr;
+  if (q.z < -0.2) { return vec2f(-1.0); }
+  let l = length(q.xy);
+  let h = sk.y;
+  let k = select(atan2(l, q.z) / max(l, 1e-12), 1.0, l < 1e-9) * r / sk.x;
+  let u = q.xy * k + h - 0.5;
+  if (any(u < vec2f(1.0)) || any(u >= vec2f(2.0 * h - 2.0))) { return vec2f(-1.0); }
+  return u;
+}
+
+fn page_word(at: u32) -> u32 {
+  return bitcast<u32>(cl_page_word(at));
+}
+
+fn page_texel(base: u32, s: u32, idx: u32) -> array<f32, 24> {
+  let sat = bitcast<vec4u>(cl_config(page_slot(base, s) + 4u));
+  let at = sat.x + idx * CLOUD_WORDS;
+  var q: array<u32, 8>;
+  for (var i = 0u; i < 8u; i++) { q[i] = page_word(at + i); }
+  var c: array<f32, 24>;
+  let a = unpack2x16float(q[0]);
+  let b = unpack2x16float(q[1]);
+  c[0] = a.x; c[1] = a.y; c[3] = b.x; c[4] = b.y;
+  let h = unpack4x8unorm(q[2]);
+  c[12] = h.x * 10.0 + 1.0; c[13] = c[12] + h.y * 2.55; c[7] = h.z * 17.4 + 3.0; c[6] = c[7] - h.w * 6.4;
+  let e = unpack4x8unorm(q[3]) * 4.47;
+  let last = q[7];
+  let on = last >> 16u;
+  let k = select(vec4f(0.0), max(e * e * e * e, vec4f(1e-6)), (vec4u(on) & vec4u(1u, 2u, 4u, 8u)) != vec4u(0u));
+  c[2] = k.x; c[5] = k.y; c[14] = k.z; c[8] = k.w;
+  let m = unpack4x8unorm(q[4]);
+  c[15] = m.x; c[10] = m.y; c[22] = m.z; c[11] = m.w * 75.0;
+  c[9] = 0.42 + 0.58 * cl_sm(0.0, 0.1, c[22]);
+  let l = unpack4x8unorm(q[5]) * 3.2 - 1.6;
+  c[16] = l.x; c[17] = l.y; c[18] = l.z; c[19] = l.w;
+  let w = unpack2x16float(q[6]);
+  c[20] = w.x; c[21] = w.y; c[23] = unpack2x16float(last & 0xffffu).x;
+  return c;
+}
+
+fn page_bilinear(base: u32, s: u32, u: vec2f) -> array<f32, 24> {
+  let i = vec2u(u);
+  let f = u - vec2f(i);
+  let n = bitcast<vec4u>(cl_config(page_slot(base, s) + 4u)).z;
+  let o = i.y * n + i.x;
+  var a = page_texel(base, s, o);
+  var b = page_texel(base, s, o + 1u);
+  var c = page_texel(base, s, o + n);
+  var d = page_texel(base, s, o + n + 1u);
+  var res: array<f32, 24>;
+  for (var k = 0u; k < CLOUD_K; k++) {
+    res[k] = mix(mix(a[k], b[k], f.x), mix(c[k], d[k], f.x), f.y);
+  }
+  return res;
+}
+
+fn page_read(base: u32, p: vec3f) -> PageRead {
+  var got: PageRead;
+  got.tx = 1e9;
+  var w = -1.0;
+  let nSheets = cl_counts(base).x;
+  for (var s = 0u; s < nSheets; s++) {
+    let u = page_uv(base, s, p);
+    if (u.x < 0.0) { continue; }
+    var c = page_bilinear(base, s, u);
+    let sk = cl_config(page_slot(base, s) + 3u);
+    let tx = sk.x;
+    if (w >= 0.0) {
+      for (var k = 0u; k < CLOUD_K; k++) { got.c[k] = mix(c[k], got.c[k], w); }
+      got.tx = mix(tx, got.tx, w);
+      return got;
+    }
+    let h = sk.y;
+    let e = 1.0 - max(abs(u.x - h), abs(u.y - h)) / h;
+    got.c = c;
+    got.tx = tx;
+    if (e > 0.12) { return got; }
+    w = cl_sm(0.0, 0.12, e);
+  }
+  return got;
+}
+
+fn page_clear_way(base: u32, p: vec3f, z: f32, am: f32) -> f32 {
+  let nSheets = cl_counts(base).x;
+  for (var s = 0u; s < nSheets; s++) {
+    let u = page_uv(base, s, p);
+    if (u.x < 0.0) { continue; }
+    let ps = page_slot(base, s);
+    let sk = cl_config(ps + 3u);
+    let sat = bitcast<vec4u>(cl_config(ps + 4u));
+    let h = sk.y;
+    if (max(abs(u.x - h), abs(u.y - h)) / h > 0.85) { continue; }
+    var best = 0.0;
+    var spanBase = sat.y;
+    for (var lv = 0u; lv < 3u; lv++) {
+      let bl = 8u << (2u * lv);
+      let m = sat.z / bl + 1u;
+      let q = spanBase + (u32(u.y) / bl * m + u32(u.x) / bl) * 8u;
+      var g = 1e6;
+      for (var k = 0u; k < 4u; k++) {
+        let b = cl_field(q + 2u * k) - select(0.45, 1.15, k == 2u);
+        let t = cl_field(q + 2u * k + 1u) + 1.05;
+        if (t < b) { continue; }
+        if (z > t) { g = min(g, z - t); }
+        else if (z < b) { g = min(g, b - z); }
+        else { g = -1.0; }
+      }
+      if (g <= 0.0) { break; }
+      best = max(best, min(sk.x * f32(bl), g / am));
+      spanBase += m * m * 8u;
+    }
+    return best;
+  }
+  return 0.0;
+}
+
+fn page_face(base: u32, p: vec3f, slope: vec2f) -> vec3f {
+  let nSheets = cl_counts(base).x;
+  for (var s = 0u; s < nSheets; s++) {
+    if (page_uv(base, s, p).x >= 0.0) {
+      let ps = page_slot(base, s);
+      return normalize(cl_up(base, p) - cl_config(ps + 1u).xyz * slope.x - cl_config(ps + 2u).xyz * slope.y);
+    }
+  }
+  return cl_up(base, p);
+}
+
+fn cl_layer(zz: f32, b: f32, t: f32, rb: f32, rt: f32) -> f32 {
+  if (zz <= b || zz >= t) { return 0.0; }
+  return min((zz - b) / rb, 1.0) * min((t - zz) / rt, 1.0);
+}
+
+struct PageLumps {
+  near: bool,
+  nw: f32,
+  u: f32,
+  wd: f32,
+}
+
+fn page_fill(l: PageLumps, k: f32, profile: f32, heap0: f32, solid: f32) -> f32 {
+  let m = k * profile;
+  let heap = min(heap0, 1.0) * l.nw;
+  if (!l.near || heap < 0.02 || m <= 0.0) { return m; }
+  let ks = max(solid, 1.25 * k);
+  let f = clamp((m / ks - 0.13) * 3.4 + 0.10, 0.0, 1.15);
+  return mix(m, ks * cl_sm(-l.wd, l.wd, f - l.u) * cl_sm(0.0, 0.12, f), heap);
+}
+
+fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
+  var res: VolumeSkySample;
+  res.grown = false;
+  let z = cl_height(base, p);
+  let first = page_read(base, p);
+  res.c = first.c;
+  res.tx = first.tx;
+  if (first.tx > 1e8) { return res; }
+  var c = first.c;
+  var c0 = first.c;
+  if (z > max(max(c[1], c[4]), max(c[7], c[13])) + 1.0) { return res; }
+  let rKm = cl_r(base);
+  let up = cl_up(base, p);
+  let body = cl_on_body(base, p);
+  let big = cl_sm(2.5, 7.0, c[4] - c[3]) * cl_sm(0.5, 6.0, c[5] * (c[4] - c[3]));
+  let depth = select(c[4] - c[3], c[1] - c[0], z < c[1] + 0.3);
+  var zz = z;
+  var l = PageLumps(
+    foot < 2.7 && z < max(c[1], c[4]) + 0.9 && (c[2] > 0.0 || c[5] > 0.0),
+    1.0 - cl_sm(0.30, 0.90, foot),
+    0.0,
+    1.0,
+  );
+  if (l.near) {
+    var am = 0.0;
+    var tot = 1e-6;
+    var lost = 0.0;
+    var size = 3.4;
+    var v = vec3f(0.0);
+    var lump = 0.0;
+    var b0 = 0.0;
+    let rises = body - (cl_on_body(base, up) - cl_v4(base, 5u).xyz) * (3.6 * cl_gone(base));
+    let hs = max(c[10] * select(1.0 - cl_sm(0.04, 0.22, foot), 1.0, c[15] > 0.02), big) * (1.0 - cl_sm(0.35, 1.05, foot));
+    var ragged = array<f32, 8>(0.0, 0.0, 0.7, 0.6, 0.45, 0.3, 0.2, 0.1);
+    for (var i = 0u; i < 8u; i++) {
+      let fit = 1.0 - cl_sm(0.45, 1.1, size / max(depth, 0.25));
+      let fade = clamp((size / foot - 2.2) / 2.6, 0.0, 1.0);
+      let a = fit * pow(size / 3.4, 0.55);
+      tot += a * a;
+      lost += a * a * (1.0 - fade * fade);
+      if (fade * fit > 0.0) {
+        let pf = cl_config(base + 18u + i);
+        let s = cl_billow(
+          base,
+          pf.xyz + vec3f(0.8 * rises.x + 0.6 * rises.y, 0.8 * rises.y - 0.6 * rises.x, rises.z) * pf.w,
+        );
+        b0 += (s.x + 0.45 * s.y) * fade * ragged[i];
+        am += s.x * fade * a;
+        lump += s.x * fade * fit * size * 0.95;
+        if (i < 7u) {
+          v += s.yzw * (fade * fit * size * select(0.30, select(0.22, 0.42, c[22] > 0.01), i < 3u));
+        }
+      }
+      size /= 2.05;
+    }
+    l.u = 1.0 - cl_cdf(am / (0.165 * sqrt(tot)));
+    l.wd = 0.07 + 0.6 * sqrt(lost / tot);
+    if (hs > 0.05) {
+      let lift = cl_sm(0.0, 0.35, (z - min(c[0], select(1e9, c[3], c[5] > 0.0))) / max(depth, 0.2));
+      let q = p + cl_off_body(base, v) * (hs * (0.75 + 0.25 * lift));
+      let r = page_read(base, q);
+      if (r.tx < 1e8) {
+        c = r.c;
+        res.tx = r.tx;
+        zz = z + ((cl_height(base, q) - z) * 0.8 - 0.35 * lump * hs) * lift - 0.055 * hs * (1.0 - lift) * clamp(b0 * 2.4, -1.5, 1.5);
+      }
+    }
+  }
+  let h1 = c[1] - c[0];
+  let h2 = c[4] - c[3];
+  let eaten = l.u * sqrt(max(l.u, 0.0));
+  var lo = 0.0;
+  if (c[2] > 0.0 && h1 > 0.01) {
+    let rt = mix(0.22, 0.42, c[10]) * h1;
+    let rb = select(0.12 * h1, min(0.12 * h1, 0.06), l.near);
+    lo = page_fill(l, c[2], cl_layer(zz, c[0], c[1], rb, rt) * h1 / (h1 - 0.5 * (rb + rt)), c[10] * 1.3 * (1.0 - cl_sm(0.04, 0.22, foot)), 30.0);
+  }
+  if (l.near && c[15] > 0.01 && l.nw > 0.0) {
+    let hz = zz - c[0];
+    var e = 0.0;
+    if (hz > 0.0 && hz < h1) {
+      let low = 1.0 - cl_sm(0.0, clamp(0.30 * h1, 0.10, 0.45), hz);
+      let g = c[15] * (1.0 - pow(hz / h1, 2.4)) - 0.13 * low;
+      e = 34.0 * (0.25 + 0.75 * cl_sm(0.0, 0.16, hz)) * cl_sm(-l.wd * 0.55 - 0.10 * low, l.wd * 0.55 + 0.10 * low, g / 0.62 - eaten) * cl_sm(0.0, 0.03, hz) * cl_sm(0.0, 0.05, g);
+    }
+    lo = mix(lo, e, l.nw * cl_sm(0.0, 0.015, c[15]));
+  }
+  var de = 0.0;
+  if (c[5] > 0.0 && h2 > 0.0) {
+    let rb = min(0.10 * h2, 0.25);
+    let rt = min(0.14 * h2, 1.1);
+    de = page_fill(l, c[5], cl_layer(zz, c[3], c[4], rb, rt) * h2 / (h2 - 0.5 * (rb + rt)), cl_sm(0.36, 0.6, c[9]), 17.0);
+  }
+  if (l.near && c[22] > 0.0 && l.nw > 0.0) {
+    let hz = zz - c[3];
+    var e = 0.0;
+    if (hz > 0.0 && hz < h2) {
+      let x = hz / h2;
+      let g = c[22] * (1.0 - x * x * x * x * x) - 0.10 * (1.0 - cl_sm(0.0, 0.8, hz)) - 0.12 * cl_sm(0.10, 0.5, x) * (1.0 - cl_sm(0.7, 1.0, x));
+      e = 30.0 * (0.25 + 0.75 * cl_sm(0.0, 0.25, hz)) * cl_sm(-l.wd * 0.55, l.wd * 0.55, g / 0.62 - eaten) * cl_sm(0.0, 0.03, hz) * cl_sm(0.0, 0.05, g);
+    }
+    de = mix(de, e, l.nw);
+  }
+  var mi = 0.0;
+  if (c0[14] > 0.0 && z > c0[12] && z < c0[13]) {
+    let x = (z - c0[12]) / (c0[13] - c0[12]);
+    mi = c0[14] * 6.0 * x * (1.0 - x);
+    if (c0[23] > 0.01) {
+      mi *= mix(1.0, 1.45 * cl_sm(0.02, 0.30, abs(fract(x * (c0[13] - c0[12]) / 0.30) - 0.5)) + 0.10, c0[23] * cl_sm(0.35, 0.9, c0[13] - c0[12]));
+    }
+  }
+  if (foot < 0.22 && c0[8] * (c0[7] - c0[6]) > 0.4 && z > c0[6] - 0.6 && z < c0[7] + 0.6) {
+    let g = 1.0 - cl_sm(0.09, 0.22, foot);
+    let firm = cl_sm(0.6, 2.2, c0[7] - c0[6]);
+    let upBody = cl_on_body(base, up);
+    var v = vec3f(0.0);
+    var size = 5.2;
+    for (var i = 0u; i < 4u; i++) {
+      let k = clamp((size / foot - 1.8) / 2.4, 0.0, 1.0);
+      if (k > 0.0) {
+        let ic = cl_config(base + 26u + i);
+        let s = cl_billow(base, ic.xyz + body * ic.w);
+        v += s.yzw * (k * size * 0.17) + upBody * (0.10 * s.x * k * size);
+      }
+      size /= 2.1;
+    }
+    let q = p + cl_off_body(base, v) * (g * (0.25 + 0.75 * firm));
+    var r = page_read(base, q);
+    if (r.tx < 1e8) {
+      let rise = (cl_height(base, q) - z) * g;
+      c0[6] = r.c[6] - rise;
+      c0[7] = r.c[7] - rise;
+      c0[8] = r.c[8];
+      for (var k = 16u; k < 22u; k++) { c0[k] = r.c[k]; }
+      c0[23] = r.c[23];
+    }
+  }
+  let e_ = cl_east(base, up);
+  let n_ = cross(up, e_);
+  if (c0[14] > 6.0 && c0[23] < 0.01 && z <= c0[12] && z > c0[12] - 1.1) {
+    let h = c0[12] - z;
+    let q = cl_on_body(base, vec3f(p.xy, p.z + rKm) - (e_ * c0[20] + n_ * c0[21]) * (0.05 * h * h)) * (6371.0 / (rKm + z));
+    var m = 0.0;
+    if (5.2 > 2.0 * foot) { m += 0.9 * cl_noise(q / 5.2, 97u); }
+    if (1.5 > 2.0 * foot) { m += 0.7 * cl_noise(q / 1.5, 98u); }
+    if (0.5 > 2.0 * foot) { m += 0.5 * cl_noise(q / 0.5, 99u); }
+    mi += 0.05 * c0[14] * cl_sm(0.25, 1.3, m) * exp(-1.9 * h);
+  }
+  var hi = 0.0;
+  if (c0[8] > 0.0 && z > c0[6] && z < c0[7]) {
+    let y = (z - c0[6]) / (c0[7] - c0[6]);
+    if (foot < 0.6) {
+      let h = c0[7] - z;
+      var q = page_read(base, p + (e_ * c0[20] + n_ * c0[21]) * (0.052 * h * h * (1.0 + z / rKm))).c;
+      let x = clamp((q[7] - z) / max(q[7] - q[6], 0.05), 0.0, 1.0);
+      let head = cl_sm(0.0, 0.10, x) * pow(1.0 - x, 0.8) * (1.0 + 1.3 * exp(-x * x / 0.0256)) / 0.70;
+      let thick = cl_sm(2.5, 7.0, max(q[8] * (q[7] - q[6]), c0[8] * (c0[7] - c0[6])));
+      hi = mix(
+        q[8] * head,
+        c0[8] * mix(1.16 * cl_sm(0.0, 0.10, y) * cl_sm(0.0, 0.20, 1.0 - y), 6.0 * y * (1.0 - y), cl_sm(0.10, 0.5, foot)),
+        thick,
+      );
+    } else {
+      hi = c0[8] * 6.0 * y * (1.0 - y);
+    }
+  }
+  let ice = cl_sm(6.0, 10.0, z);
+  res.drops = lo + mi + de * (1.0 - ice);
+  res.ice = hi + de * ice;
+  res.c = c;
+  return res;
+}
+
+fn page_rain_at(base: u32, p: vec3f, foot: f32, c: VolumeSkySample) -> f32 {
+  let much = c.c[11];
+  if (much < 0.2) { return 0.0; }
+  let z = cl_height(base, p);
+  let b = max(c.c[3], 0.5);
+  if (z > b + 0.25 || z < 0.0) { return 0.0; }
+  let h = b - z;
+  let up = cl_up(base, p);
+  let e = cl_east(base, up);
+  let u = cl_on_body(base, vec3f(p.xy, p.z + cl_r(base)) - (e * c.c[20] + cross(up, e) * c.c[21]) * (0.018 * h));
+  let q = u * (6371.0 / length(u));
+  var m = 0.0;
+  var L = array<f32, 4>(3.1, 1.3, 0.55, 0.24);
+  var A = array<f32, 4>(0.7, 0.65, 0.5, 0.35);
+  for (var i = 0u; i < 4u; i++) {
+    let v = (1.0 - cl_sm(0.25, 0.7, foot / L[i])) * A[i];
+    if (v > 0.0) { m += v * cl_noise(q / L[i], 95u + i); }
+  }
+  return 0.030 * (much - 0.2) * cl_sm(0.2, 6.0, much) * exp(1.1 * m)
+    * cl_sm(-0.25, 0.9, z / b + 0.35 * min(much / 30.0, 1.5))
+    * (1.0 - cl_sm(b - 0.05, b + 0.25, z));
+}

@@ -1,3 +1,4 @@
+import { areaWeight, catchments } from './catchments';
 import { asin, atan2, cos, exp, hypot, positivePower, pow, pow2, sin, tanh, two } from '../../../../core/math/det';
 import { hadleyEdgeRad } from '../../../../core/physics/matter/circulation';
 import { profileMs } from '../../../../core/tape/profile';
@@ -112,7 +113,7 @@ export function* globeSteps(p: Planet, radiusM: number, keepRouting = false): Ge
     dirs[3 * i] = d[0]; dirs[3 * i + 1] = d[1]; dirs[3 * i + 2] = d[2];
     if ((i + 1) % (NODES(GLOBE_SIDE) / 6) === 0) yield;
   }
-  const by = Array.from({ length: Math.ceil(n1 / 7) }, (_, i) => i * 7).sort((a, b) => all[a]! - all[b]!), area = (i: number) => { const m = Math.max(Math.abs(dirs[3 * i]!), Math.abs(dirs[3 * i + 1]!), Math.abs(dirs[3 * i + 2]!)); return m * m * m; };
+  const by = Array.from({ length: Math.ceil(n1 / 7) }, (_, i) => i * 7).sort((a, b) => all[a]! - all[b]!), area = (i: number) => areaWeight(dirs, i);
   const whole = by.reduce((a, i) => a + area(i), 0);
   let shore = p.outlines ? 0 : all[by[0]!]! - 1, run = 0;
   if (!p.outlines) for (const i of by) { run += area(i); if (run > p.water * whole) break; shore = all[i]!; }
@@ -122,7 +123,7 @@ export function* globeSteps(p: Planet, radiusM: number, keepRouting = false): Ge
   const air = yield* climate(p, radiusM, h);
   tape?.step('globe: winds, warmth and rain', { pressure: p.pressure, day: p.day, tilt: p.tilt }, air);
   yield;
-  const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.rain, air.warmth, keepRouting) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
+  const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.seasonal.solution, air.warmth, keepRouting) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
   tape?.step('globe: rivers and lakes', { rivers: p.rivers !== false }, water);
   return { shore, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), ms: profileMs() - t0 };
 }
@@ -145,7 +146,7 @@ function* crustedSteps(p: Planet, radiusM: number, keepRouting: boolean): Genera
   yield;
   const air = yield* climate(p, radiusM, h.map((x, i) => basins.shut[i] ? Math.max(x, 2) : x));
   yield;
-  const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.rain, air.warmth, keepRouting, basins, around) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
+  const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.seasonal.solution, air.warmth, keepRouting, basins, around) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
   return { shore: 0, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), crust, basins, ms: profileMs() - t0 };
 }
 
@@ -200,7 +201,7 @@ function nodes(dirs: Float32Array): Nodes & { dir(i: number): Vector3 } {
 }
 
 // source: Barnes et al. 2014 (priority-flood)
-function rivers(p: Planet, radiusM: number, h: Float32Array, dirs: Float32Array, rain: Float32Array, warmth: Float32Array, keepRouting: boolean, basins?: Basins, around = nodes(dirs)): { rivers: Float32Array; lakes: Float32Array; riverRouting?: RiverRouting } {
+function rivers(p: Planet, radiusM: number, h: Float32Array, dirs: Float32Array, climate: WorldClimate['solution'], warmth: Float32Array, keepRouting: boolean, basins?: Basins, around = nodes(dirs)): { rivers: Float32Array; lakes: Float32Array; riverRouting?: RiverRouting } {
   const n = h.length, { same, near, dir } = around, sea = (i: number) => h[i]! <= 0 && !basins?.shut[i], to = new Int32Array(n).fill(-1), fill = new Float32Array(n), seen = new Uint8Array(n), order: number[] = [];
   const heap: number[] = [], less = (a: number, b: number) => fill[a]! < fill[b]! || fill[a] === fill[b] && a < b;
   const push = (i: number) => { let k = heap.push(i) - 1; while (k) { const u = k - 1 >> 1; if (!less(i, heap[u]!)) break; heap[k] = heap[u]!; k = u; } heap[k] = i; };
@@ -212,17 +213,26 @@ function rivers(p: Planet, radiusM: number, h: Float32Array, dirs: Float32Array,
     const i = pop(); if (!sea(i)) order.push(i);
     for (const j of near(i)) if (!seen[j]) { seen[j] = 1; to[j] = i; fill[j] = Math.max(ground(j), fill[i]! + step(j)); push(j); }
   }
-  const flow = new Float64Array(n), runs = new Float64Array(n), keeps = new Float64Array(n), lacks = new Float64Array(n), cell = radiusM * Math.PI / 2 / GLOBE_SIDE, out: number[] = [], lakes: number[] = [], jit = (i: number): Vector3 => {
+  const flow = new Float64Array(n), keeps = new Float64Array(n).fill(1), cell = radiusM * Math.PI / 2 / GLOBE_SIDE, out: number[] = [], lakes: number[] = [], jit = (i: number): Vector3 => {
     const d = dir(i), E = eastOf(d), M = cross(d, E), a = 2 * Math.PI * hash4(i, 1, 0, p.seed) / TWO32, r = 0.36 * cell / radiusM * Math.sqrt(hash4(i, 2, 0, p.seed) / TWO32);
     return unit(add(d, add(scale(E, r * cos(a)), scale(M, r * sin(a)))));
   };
+  const { runs, lacks, landRainM3S, coastal } = catchments(climate, gridOf(climate.cellsAFace), order, dirs, same);
   for (let k = order.length - 1; k >= 0; k--) {
-    const i = order[k]!, d = dir(i), T = readAt(warmth, CLIMATE_SIDE, d) - lapse(p) * h[i]!, R = readAt(rain, CLIMATE_SIDE, d), take = 1.0 * exp(0.07 * clamp(T - 288, -60, 25)), m = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]));
-    const rt = R / take, off = R - R / Math.sqrt(0.9 + rt * rt), loss = 0.02 * Math.max(take - R, 0);
-    flow[i]! += runs[i] = Math.max(off, 0) * cell * cell * 1.62 * m * m * m / 3.156e7; keeps[i] = 1 - loss; lacks[i] = Math.max(take - R, 0) * cell * cell * 1.62 * m * m * m / 3.156e7;
-    if (to[i]! >= 0) flow[to[i]!]! += flow[i]! * (1 - loss);
+    const i = order[k]!;
+    flow[i]! += runs[i]!;
+    if (to[i]! >= 0) flow[to[i]!]! += flow[i]!;
   }
   const LEAST = 60, under = basins && balance(basins, around, { h, ground, fill, to, flow, order, needs: i => lacks[i]!, runs, keeps, sea, step });
+  for (const i of coastal.values()) flow[i]! += runs[i]!;
+  let toSeaM3S = 0, inlandM3S = 0;
+  if (keepRouting) {
+    for (let i = 0; i < n; i++) {
+      if (to[i]! >= 0) continue;
+      if (sea(i)) toSeaM3S += flow[i]!;
+      else inlandM3S += flow[i]!;
+    }
+  }
   const reachStarts: number[] | undefined = keepRouting ? [] : undefined;
   const course = new Float32Array(n); for (const i of order) { const j = to[i]!; if (flow[i]! < LEAST || j < 0) continue; const fall = Math.max(fill[i]! - Math.max(fill[j]!, 0), 0) / cell; course[i] = Math.max(course[i]!, fall); course[j] = Math.max(course[j]!, fall); }
   for (const i of order) {
@@ -233,6 +243,7 @@ function rivers(p: Planet, radiusM: number, h: Float32Array, dirs: Float32Array,
     if (h[i]! > 0 && !basins?.at[i] && fill[i]! > 6 && (dip > 260 || luck < (cool < 280 ? 0.16 : 0.05))) { const u4 = hash4(i, 4, 0, p.seed) / TWO32; lakes.push(...jit(i), Math.min(cell * (0.07 + 0.2 * u4 * u4), 25 / Math.max(course[i]!, 1e-6)), fill[i]!, 25 + 0.25 * Math.min(Math.max(dip, 0), 800)); }
   }
   const riverRouting: RiverRouting | undefined = reachStarts && {
+    annual: { landRainM3S, toSeaM3S, inlandM3S },
     cellM: cell, downstream: to, directions: dirs, reachStarts: Uint32Array.from(reachStarts),
     runoffM3S: runs, meanDischargeM3S: flow, throughShare: keeps, submerged: under,
   };

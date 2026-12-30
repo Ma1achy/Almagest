@@ -1,10 +1,10 @@
+import { clamp } from '../../../../core/math/vec';
 import { byName } from '../../../../core/random/chain';
 import type { CivilisationSnapshot, WorldCauses, WorldPeopleRecord } from '../../settlements/people/index';
-import type { RouteNetwork, RouteSegment } from '../../settlements/routes';
-import type { RegionSettlements } from '../../settlements/siting/sites';
-import { gridPointOf, sampleGridField, type RegionGrid } from '../../settlements/siting/terrain';
-import { buildTownAt } from '../../settlements/town';
-import { clampUnit, distance2M, type LocalPoint2, type Metres, type UnitDir3 } from '../../settlements/units';
+import type { RouteSegment } from '../../settlements/routes';
+import type { RegionGrid } from '../../settlements/siting/terrain';
+import type { WorldRegionPatch } from '../../settlements/world';
+import type { LocalPoint2, Metres, UnitDir3 } from '../../settlements/units';
 import { stampAgedElement } from '../age';
 import { matchDesignBaseForWork } from '../bases';
 import { choosePeopleNetSuite, type PeopleNetChoice } from '../choice';
@@ -22,7 +22,7 @@ import type {
 } from '../types';
 import { buildRegionalNet } from './region-net';
 import { buildTownInfrastructure } from './town';
-import type { TownInfrastructure } from './town/context';
+import { polylineLengthM, type TownInfrastructure } from './town/context';
 
 export interface RegionInfrastructure {
   readonly regionAddress: string;
@@ -52,41 +52,31 @@ function findHighRidgePoint(grid: RegionGrid): { readonly at: LocalPoint2; reado
       bestIdx = i;
     }
   }
-  return { at: gridPointOf(grid, bestIdx), elevationM: Math.max(1, grid.elevationM[bestIdx]!) };
+  return { at: grid.pointM(bestIdx), elevationM: Math.max(1, grid.elevationM[bestIdx]!) };
 }
 
-function polylineLengthM(points: readonly LocalPoint2[]): Metres {
-  let len = 0;
-  for (let i = 1; i < points.length; i++) len += distance2M(points[i - 1]!, points[i]!);
-  return Math.max(1, len);
-}
-
-export function buildRegionInfrastructure(
-  regionAddress: string,
-  regionSeed: number,
-  centreDir: UnitDir3,
-  grid: RegionGrid,
-  settlements: RegionSettlements,
-  routes: RouteNetwork,
+export function* buildRegionInfrastructure(
+  region: WorldRegionPatch,
   causes: WorldCauses,
   peopleRecord: WorldPeopleRecord,
   snapshot: CivilisationSnapshot,
   cutIds?: ReadonlySet<string>,
-): RegionInfrastructure {
+): Generator<void, RegionInfrastructure> {
+  const { regionAddress, regionSeed, centreDir, grid, settlements, routes } = region;
   const choice = choosePeopleNetSuite(peopleRecord, causes, snapshot);
   const ageYears = Math.max(0, snapshot.elapsedYears);
-  const techRatio = clampUnit(
-    (snapshot.craft.stone + snapshot.craft.iron + snapshot.craft.steel + snapshot.craft.beyond) / 4,
-  );
+  const techRatio = clamp((snapshot.craft.stone + snapshot.craft.iron + snapshot.craft.steel + snapshot.craft.beyond) / 4, 0, 1);
 
-  const towns: TownInfrastructure[] = settlements.sites.map(site => {
-    const plan = buildTownAt(site, grid, peopleRecord, snapshot, snapshot.moment);
-    return buildTownInfrastructure(plan, site, grid, causes, peopleRecord, snapshot, centreDir, cutIds);
-  });
+  const towns: TownInfrastructure[] = [];
+  for (const site of settlements.sites) {
+    yield;
+    const plan = region.town(site);
+    towns.push(buildTownInfrastructure(plan, site, grid, causes, peopleRecord, snapshot, centreDir, cutIds));
+  }
 
   const stages = netStagesOf(peopleRecord, snapshot.elapsedYears);
   const elevAt = (pt: LocalPoint2): Metres =>
-    Math.max(0, sampleGridField(grid, grid.elevationM, pt[0], pt[1]));
+    Math.max(0, grid.elevationAtM(pt[0], pt[1]));
 
   const stampRegPart = (id: string, kind: NetKindId, subkind: string, builtYear: number) => {
     const itemSeed = byName(regionSeed, 'part', id);

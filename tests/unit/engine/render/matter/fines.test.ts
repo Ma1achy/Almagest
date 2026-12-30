@@ -1,3 +1,4 @@
+import { fromHalf, toHalf } from '../../../../../src/core/memory/f16';
 import { it, expect } from 'vitest';
 import { matterCode } from '../../../../../src/engine/render/matter/compose';
 import { EYE } from '../../../../../src/engine/render/matter/sheet.dev';
@@ -86,4 +87,23 @@ it.runIf(able)('scatters broken shell arcs in either direction without making ev
   expect.soft(arcs.length / 65536).toBeLessThan(.01);
   expect.soft(arcs.filter(x => x < 0).length).toBeGreaterThan(arcs.length / 4);
   expect.soft(arcs.filter(x => x > 0).length).toBeGreaterThan(arcs.length / 4);
+});
+
+it.runIf(able)('counts a single grain as sediment only and aggregates above it as clods', () => {
+  const table = new MatterTable();
+  table.add(KINDS.soil());
+  const code = matterCode() + `
+@group(0) @binding(0) var<storage, read> matter_table: array<vec4u>;
+@group(0) @binding(1) var<storage, read_write> floorShare: array<f32>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  var row = unpack_material(0u);
+  let grains = 1.0 + f32(id.x) * 0.5;
+  row.piece.x = grains * rockFabric(row).grainM / (2.0 * CLAST_RADIUS);
+  let m = mat_grains(row, vec3f(0), vec3f(0,0,1), 1.0, Cause(0.0, 0.5, 1.0, 0.0));
+  floorShare[id.x] = m.share.w;
+}`;
+  const [one, between, two] = runNative(code, [table.words(EYE, 'surface'), new Float32Array(3)], 3);
+  expect(one).toBe(1 - fromHalf(toHalf(KINDS.soil().own[7]!)));
+  expect(one).toBeGreaterThan(between!);
+  expect(between).toBeGreaterThan(two!);
 });

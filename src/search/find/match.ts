@@ -43,6 +43,7 @@ export interface Told { note: string }
 export interface Count { counts: number[]; of: number }
 export interface SceneEntry { id: string; label: string; seed: number }
 export interface Look {
+  moment?: import('../../universe/time/clock').Moment;
   now?: Now;
   galaxy: GalaxyAt;
   place?: Place;

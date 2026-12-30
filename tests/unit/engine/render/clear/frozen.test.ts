@@ -1,3 +1,4 @@
+import { picturePath } from '../../../helpers/picture-path';
 import type { Vector3 } from '../../../../../src/core/math/vec';
 import { PARTICLE_DESIGNS } from '../../../../../src/makers/shared/particles/designs';
 import { expect, it } from 'vitest';
@@ -157,7 +158,8 @@ it.runIf(nativeAble && pictureSeeds.length > 0).each(pictureSeeds)('draws frozen
   expect(rendered.radianceWm2Sr.every(Number.isFinite)).toBe(true);
   expect(rendered.depthM.some(d => d > 0 && d < 100)).toBe(true);
   const pixels = Uint8Array.from(rendered.radianceWm2Sr, v => Math.round(255 * linearToSrgbScalar(v * (lakeView ? 20 : 3))));
-  writePng('.job/rounds/CHECK-' + seed + '.png', width, height, pixels);
+  const path = picturePath('CHECK-' + seed + '.png');
+  if (path) writePng(path, width, height, pixels);
 }, 120000);
 
 it.runIf(nativeAble)('allows a closed cavity to lose its entire sky hemisphere', () => {

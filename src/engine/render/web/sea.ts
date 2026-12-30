@@ -156,6 +156,28 @@ export class WebSea {
     };
   }
 
+  standSamples(tile: SeaTile, octant: number): { readonly positionMpc: Vec3; readonly lightSun: number; readonly form: number; readonly spreadMpc: number }[] {
+    const { level, wide } = tile;
+    const look = this.look(level);
+    const count = look.number ? standsPerOctant(level) : 0;
+    if (!count) return [];
+    const volumePerStand = ((wide / 2) ** 3) / count;
+    const spreadMpc = (wide / 2) / Math.max(1, standsSide(level)) * 0.5;
+    const out: { readonly positionMpc: Vec3; readonly lightSun: number; readonly form: number; readonly spreadMpc: number }[] = [];
+    for (let n = 0; n < count; n++) {
+      const { own, share, densityWeight } = this.sampleStand(tile, octant, n);
+      let form = 0;
+      for (let left = ((share[0] + share[1] + share[2]) * MIX) % 1 - look.forms[0]!; left > 0 && form < look.forms.length - 1;) {
+        left -= look.forms[++form]!;
+      }
+      const lightSun = look.lightSun * volumePerStand * densityWeight;
+      if (lightSun > 0) {
+        out.push({ positionMpc: own, lightSun, form, spreadMpc });
+      }
+    }
+    return out;
+  }
+
   within(eye: Vec3, radiusMpc: number) {
     let number = 0, lightSun = 0;
     for (const tile of this.tiles.values()) for (let octant = 0; octant < 8; octant++) {

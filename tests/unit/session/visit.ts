@@ -66,8 +66,13 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
           if (name === 'address.worker.ts') {
             const scope = scopes.get(worker)!;
             if (!scope.onmessage) {
+              const before = globalThis.self;
               vi.stubGlobal('self', scope);
-              await import('../../../src/session/workers/address.worker');
+              try {
+                await import('../../../src/session/workers/address.worker');
+              } finally {
+                vi.stubGlobal('self', before);
+              }
             }
             scope.onmessage!({ data });
           } else if (name === 'star.worker.ts') {

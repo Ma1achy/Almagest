@@ -56,3 +56,16 @@ it('samples shared corners at their footprint, reuses unchanged rows, and passes
   const fault = failed({ kind: 'not-loaded', face: 'minerals', why: 'missing data' });
   expect(depositPages(() => ({ minerals: fault, climate: missing, waters: missing, transport: missing }))(soil, batch, 800)).toEqual(fault);
 });
+
+it('retains moisture on exposed sand between swashes', () => {
+  const missing = failed({ kind: 'part-not-in-yet', what: 'minerals' });
+  const read = pageReadings(({ direction }) => ({
+    minerals: missing, transport: missing, climate: missing,
+    waters: succeeded({ surfacePresent: false, liquid: null, flowVectorBodyMS: direction, depthM: 0, waterTableM: 0,
+      bodyKind: 'sea' as const, highWaterM: 1, tidalRangeM: 1, significantHeightM: 0.4,
+      shoreWetnessShare: 0.75, swashDepthM: 0, saltGKg: 35, riverDischargeM3S: 0 }),
+  }));
+  const page = { tile: { face: 0, level: 2, i: 0, j: 1 }, names: ['sand'], pointsM: [], radiusM: 800, shares: new Float32Array(0) };
+  const got = read(page, new Uint32Array(SOIL_WORDS));
+  expect(got.ok && got.value[4]).toBe(0.75);
+});

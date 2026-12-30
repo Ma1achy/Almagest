@@ -5,6 +5,13 @@ export default {
   name: 'Nebulae and gas',
   ticket: '84',
   reads: ['galaxy', 'nebulae', 'gas-levels', 'star-tree'],
+  finders: [
+    { names: ['planetary nebula'], read: async ask => (await import('./find')).findNebulae(ask, ['planetary']) },
+    { names: ['remnant', 'supernova remnant'], read: async ask => (await import('./find')).findNebulae(ask, ['remnant']) },
+    { names: ['glowing region', 'glowing nebula'], read: async ask => (await import('./find')).findNebulae(ask, ['ionised']) },
+    { names: ['nebula', 'nebulae'], read: async ask => (await import('./find')).findNebulae(ask, ['planetary', 'remnant', 'ionised', 'cloud', 'reflection', 'dark']) },
+    { names: ['cloud', 'dark cloud'], read: async ask => (await import('./find')).findNebulae(ask, ['cloud', 'dark']) },
+  ],
   gives: {
     'gas-levels': { from: ['galaxy'], open: async take => (await import('./face')).gasLevels(take) },
     nebulae: { from: ['galaxy'], open: async take => (await import('./face')).nebulae(take) },

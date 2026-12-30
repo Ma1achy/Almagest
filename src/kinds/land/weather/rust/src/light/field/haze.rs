@@ -1,8 +1,8 @@
 // source: sky-light field.rs, column-weighted forward peak
 use super::*;
 pub struct Haze {
-    tables: Vec<Vec<B>>,
-    fbar: B,
+    pub tables: Vec<Vec<B>>,
+    pub fbar: B,
 }
 impl Haze {
     pub fn new(raw: &air::Air, solved: &air::Air, phase: &[Phase], bend: bool) -> Self {
@@ -16,7 +16,9 @@ impl Haze {
         let share: Vec<B> = solved
             .scat
             .iter()
-            .map(|c| bmap(|b| c.peak[b] / (c.peak[b] + c.sca[b]).max(1e-30)))
+            .map(|c| bmap(|b| {
+                if c.eddington[b] { 0. } else { c.peak[b] / (c.peak[b] + c.sca[b]).max(1e-30) }
+            }))
             .collect();
         let col: Vec<f32> = (0..k)
             .map(|c| {
@@ -33,7 +35,9 @@ impl Haze {
             .collect();
 
         let hazy: Vec<usize> = (0..k).filter(|c| bmax(share[*c]) > 0.02).collect();
-        let w = |c: usize| bmap(|b| raw.scat[c].sca[b] * col[c]);
+        let w = |c: usize| bmap(|b| {
+            if solved.scat[c].eddington[b] { 0. } else { raw.scat[c].sca[b] * col[c] }
+        });
         let all = hazy.iter().fold(B0, |a, c| {
             let v = w(*c);
             bmap(|b| a[b] + v[b])
@@ -53,7 +57,7 @@ impl Haze {
                 .collect();
             let pm: Vec<B> = (0..crate::phase::NT).map(|i| blend(&|c| phase[c].p[i])).collect();
             for c in &hazy {
-                haze[*c] = phase[*c].haze_table(&mix, &pm, share[*c], fbar, order)
+                haze[*c] = phase[*c].haze_table(&mix, &pm, share[*c], fbar, order, solved.scat[*c].eddington)
             }
         }
         Self { tables: haze, fbar }

@@ -14,6 +14,9 @@ import { mpcOf } from '../../../../src/universe/catalogue/index';
 
 it('has one cause graph with callable makers and explicit gaps at every scale', () => {
   expect(JSON.parse(JSON.stringify(fieldTable))).toEqual(fieldTable);
+  const registered = new Set(fields.map(field => field.id));
+  const missing = fields.flatMap(field => field.reads.filter(id => !registered.has(id)).map(id => [field.id, id]));
+  expect(missing).toEqual([]);
   const done = new Set<string>();
   function visit(id: string, path: string[]) {
     if (done.has(id)) return;
@@ -35,6 +38,23 @@ it('has one cause graph with callable makers and explicit gaps at every scale', 
   expect(done.size).toBe(fields.length);
   for (const scale of scales) expect(new Set(fields.filter(f => f.scale === scale).map(f => f.family)))
     .toEqual(new Set(['physics', 'chemistry', 'generation']));
+});
+
+it('resolves the point temperature and the whole star temperature separately', () => {
+  expect(fieldOf('star.temperature')).toMatchObject({ sample: expect.any(Function) });
+  expect(fieldOf('star.surfaceTemperature')).toMatchObject({ from: expect.any(Function), reads: [], faces: ['stars'] });
+});
+
+it('registers world face dependencies as faces instead of field identifiers', () => {
+  expect(fieldOf('planet.strangeChemistry')).toMatchObject({
+    reads: [],
+    faces: ['interior', 'climate', 'crust', 'waters', 'weather', 'ages', 'light'],
+  });
+  expect(fieldOf('ground.motion')).toMatchObject({ reads: [], faces: ['ground', 'weather', 'planet'] });
+  expect(fieldOf('universe.firstLightTemperature')).toMatchObject({ reads: [] });
+  expect(fieldOf('universe.comptonY')).toMatchObject({ reads: [], faces: ['web'] });
+  expect(fieldOf('ground.reefCover')).toMatchObject({ reads: [], faces: ['waters', 'climate', 'ground', 'life', 'light', 'substances'] });
+  expect(fieldOf('ground.rockWallRelief')).toMatchObject({ reads: [], faces: ['ground', 'crust', 'substances', 'climate', 'weather'] });
 });
 
 it('reads the actual seed one catalogue from the web to root level in any order', () => {

@@ -9,27 +9,33 @@ import { groundThings } from '../worlds/ground-things';
 import { untilLoaded } from '../until-loaded';
 import type { Plug } from './contract';
 import { facesFor } from './faces';
-import { isOn, valueOf } from './register';
+import { giverOf, isOn, valueOf } from './register';
+import { neededAt } from './need';
 
 type Levels = Record<string, WorldLevel<Cell>>;
-interface Later { readonly plugs: readonly Plug[]; host(plug: Plug): WorldHost }
+interface Later { readonly plugs: readonly Plug[]; readonly universe: WebRequest; host(plug: Plug): WorldHost }
 const mayName = (id: string, level: string) => level === id || level.startsWith(id + '/');
 
 export class OpenWorlds {
   private worlds: (readonly [string, OpenWorld])[];
   private readonly asked = new Set<string>();
   private readonly fresh = new Set<OpenWorld>();
+  private readonly inactive = new Set<string>();
   private readonly under = new Map<string, readonly string[]>([['things', ['ground']]]);
   private items?: BareRequest['items'];
   private told: string[] = [];
 
-  constructor(open: Readonly<Record<string, OpenWorld>> = {}, private readonly later?: Later) {
+  constructor(open: Readonly<Record<string, OpenWorld>> = {}, private readonly later?: Later, readonly groundTake?: WorldHost['take']) {
     this.worlds = Object.entries(open);
-    for (const { id, world } of later?.plugs ?? []) if (world?.under) this.under.set(id,
-      world.under.map(parent => typeof parent === 'string' ? parent : parent.level));
+    for (const { id, world } of later?.plugs ?? []) {
+      if (world?.under) this.under.set(id, world.under.map(parent => typeof parent === 'string' ? parent : parent.level));
+      if (world?.when) this.inactive.add(id);
+    }
   }
 
-  start() { for (const plug of this.later?.plugs ?? []) if (!plug.world!.under) this.ask(plug); }
+  start() {
+    for (const plug of this.later?.plugs ?? []) if (!plug.world!.under && !plug.world!.when) this.ask(plug);
+  }
 
   private ask(plug: Plug) {
     if (this.asked.has(plug.id)) return;
@@ -45,13 +51,24 @@ export class OpenWorlds {
   begin(request: BareRequest) {
     this.told = [];
     if (request.items) this.items = request.items;
-    for (const [, world] of this.worlds) world.begin?.(this.fresh.delete(world) && this.items ? { ...request, items: this.items } : request);
+    if (this.later) for (const plug of this.later.plugs) {
+      if (!plug.world?.when) continue;
+      if (!neededAt(plug.id, plug.world.when, request, this.later.universe.how)) this.inactive.add(plug.id);
+      else {
+        this.inactive.delete(plug.id);
+        if (!plug.world.under) this.ask(plug);
+      }
+    }
+    for (const [id, world] of this.worlds) if (!this.inactive.has(id)) {
+      world.begin?.(this.fresh.delete(world) && this.items ? { ...request, items: this.items } : request);
+    }
   }
-  news(request: BareRequest) { return this.worlds.some(([, world]) => world.news?.(request)); }
+  news(request: BareRequest) { return this.worlds.some(([id, world]) => !this.inactive.has(id) && world.news?.(request)); }
 
   levels(ask: WorldAsk): { roots: string[]; spaces: FlatSpace[]; levels: Levels } {
     const roots: string[] = [], spaces: FlatSpace[] = [], levels: Levels = {};
     for (const [id, world] of this.worlds) {
+      if (this.inactive.has(id)) continue;
       const made = attempt(() => world.levels(ask), why => ({ kind: 'threw', why: String(why) }));
       if (!made.ok) { this.told.push(`${id}: ${made.error.why}`); continue; }
       for (const [name, level] of Object.entries(made.value)) {
@@ -69,13 +86,14 @@ export class OpenWorlds {
       const level = levels[parent];
       if (!level) continue;
       const more = this.worlds.flatMap(([id, world]) => this.under.get(id)?.includes(parent) ? world.roots.filter(name => levels[name]) : []);
-      const waits = this.later?.plugs.filter(plug => this.under.get(plug.id)?.includes(parent) && !this.asked.has(plug.id)) ?? [];
+      const waits = this.later?.plugs.filter(plug => this.under.get(plug.id)?.includes(parent) && !this.asked.has(plug.id) && !this.inactive.has(plug.id)) ?? [];
       if (more.length || waits.length) levels[parent] = this.hung(level, more, waits);
     }
   }
   private hung(level: WorldLevel<Cell>, more: readonly string[], waits: readonly Plug[]): WorldLevel<Cell> {
     return {
       ...level.steady && { steady: true },
+      ...level.gathersStanding && { gathersStanding: true },
       here: (cell, eye) => level.here(cell, eye),
       size: (item, eye) => level.size(item, eye),
       flat: (item, eye, scene, radiusPx, errorPx) => level.flat(item, eye, scene, radiusPx, errorPx),
@@ -89,9 +107,11 @@ export class OpenWorlds {
   }
 
   draw(out: FlatScene, request: BareRequest) {
-    const [id, view] = request.debug.system?.split('/') ?? [], world = this.worlds.find(([name]) => name === id)?.[1];
-    if (world && view) world.drawView?.(out, view, request);
-    if (!request.debug.system) for (const [, one] of this.worlds) one.drawPicture?.(out);
+    const [owner, view] = request.debug.system?.split('/') ?? [];
+    for (const [id, world] of this.worlds) if (!this.inactive.has(id)) {
+      if (owner === id && view) world.drawView?.(out, view, request);
+      if (!owner || request.pictureBands) world.drawPicture?.(out);
+    }
   }
 
   about(key: string) {
@@ -103,15 +123,17 @@ export class OpenWorlds {
 
   get late() {
     const here = new Set(this.worlds.map(([id]) => id));
-    return [...[...this.asked].filter(id => !here.has(id)), ...this.worlds.flatMap(([, world]) => world.late ?? [])];
+    return [...[...this.asked].filter(id => !here.has(id) && !this.inactive.has(id)),
+      ...this.worlds.flatMap(([id, world]) => this.inactive.has(id) ? [] : world.late ?? [])];
   }
-  get faults() { return [...this.told, ...this.worlds.flatMap(([, world]) => world.faults ?? [])]; }
+  get faults() { return [...this.told, ...this.worlds.flatMap(([id, world]) => this.inactive.has(id) ? [] : world.faults ?? [])]; }
   get count() { return this.worlds.reduce((sum, [, world]) => sum + (world.count ?? 0), 0); }
   get held() { return Object.fromEntries(this.worlds.map(([id, world]) => [id, world.held ?? world])); }
 }
 
 export function openPlugs(list: readonly Plug[], universe: WebRequest, wake: () => void, shared?: ReturnType<typeof facesFor>) {
   const { how } = universe, take = shared ?? facesFor(list, universe);
-  return new OpenWorlds({}, { plugs: list.filter(plug => plug.world && isOn(plug, how)),
-    host: plug => ({ ...universe, take: take(plug), wake, cause: name => valueOf(plug, name, how) }) });
+  const ground = giverOf(list, 'ground');
+  return new OpenWorlds({}, { universe, plugs: list.filter(plug => plug.world && isOn(plug, how)),
+    host: plug => ({ ...universe, take: take(plug), wake, cause: name => valueOf(plug, name, how) }) }, ground && isOn(ground, how) ? take(ground) : undefined);
 }

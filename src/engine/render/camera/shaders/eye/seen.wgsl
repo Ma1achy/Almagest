@@ -24,12 +24,19 @@ fn veil_at(place: vec2f, layer: u32) -> vec3f {
   return mix(mix(veil_in[base].rgb, veil_in[base + 1u].rgb, f.x), mix(veil_in[base + wide].rgb, veil_in[base + wide + 1u].rgb, f.x), f.y);
 }
 
+fn lamp_taken(lamp: u32, pixel: vec2f) -> f32 {
+  let away = abs(pixel - near_in[lamp * 2u].xy);
+  return max(0.0, 1.0 - away.x) * max(0.0, 1.0 - away.y);
+}
+
 @compute @workgroup_size(8, 8)
 fn behind_veil(@builtin(global_invocation_id) gid: vec3u) {
   if (gid.x >= seen.size.x || gid.y >= seen.size.y) { return; }
   let at = gid.y * seen.size.z + gid.x;
   let place = (vec2f(gid.xy) + 0.5) / vec2f(seen.size.xy);
-  seen_out[at] = vec4f(max(plane_in[at].rgb, vec3f(0.0)) * veil_at(place, 0u) + veil_at(place, 1u), 1.0);
+  var light = plane_in[at].rgb;
+  for (var i = 0u; i < u32(seen.accept.y); i++) { light -= near_in[i * 2u + 1u].rgb * lamp_taken(i, vec2f(gid.xy)); }
+  seen_out[at] = vec4f(max(light, vec3f(0.0)) * veil_at(place, 0u) + veil_at(place, 1u), 1.0);
 }
 
 fn near_at(cell: vec2i) -> vec3f {
@@ -107,4 +114,34 @@ fn spread_sums(@builtin(global_invocation_id) gid: vec3u) {
   seen_out[0] = vec4f(near_in[0].xyz, 1.0);
   seen_out[1] = vec4f(far_in[0].xyz, 1.0);
   seen_out[2] = plane_in[0];
+}
+
+fn stamp_at(first: u32, place: vec2f) -> vec3f {
+  let size = u32(seen.accept.z);
+  if (any(place < vec2f(0.0)) || any(place >= vec2f(f32(size - 1u)))) { return vec3f(0.0); }
+  let cell = vec2u(place);
+  let f = fract(place);
+  let at = first + cell.y * size + cell.x;
+  return mix(mix(far_in[at].rgb, far_in[at + 1u].rgb, f.x), mix(far_in[at + size].rgb, far_in[at + size + 1u].rgb, f.x), f.y);
+}
+
+@compute @workgroup_size(8, 8)
+fn lamps_seen(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x >= seen.size.x || gid.y >= seen.size.y) { return; }
+  let at = gid.y * seen.size.z + gid.x;
+  let pixel = vec2f(facet_pixel(gid.xy));
+  let size = u32(seen.accept.z);
+  let ratio = seen.accept.w;
+  var light = plane_in[at].rgb;
+  for (var i = 0u; i < u32(seen.accept.y); i++) {
+    let lamp = near_in[i * 2u];
+    let slot = u32(lamp.z);
+    let first = 64u + slot * 2u * size * size;
+    let away = pixel - lamp.xy;
+    let middle = f32(size / 2u);
+    var spread = stamp_at(first, away + middle) + stamp_at(first + size * size, away / ratio + middle) / (ratio * ratio);
+    spread += max(vec3f(1.0) - far_in[slot].rgb, vec3f(0.0)) * lamp_taken(i, pixel);
+    light += near_in[i * 2u + 1u].rgb * veil_at((lamp.xy + 0.5) / vec2f(seen.size.xy), 0u) * spread;
+  }
+  seen_out[at] = vec4f(light, 1.0);
 }

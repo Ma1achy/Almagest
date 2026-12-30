@@ -5,6 +5,8 @@ import type { Answer } from '../../../universe/address/faces';
 import type { BuiltVerbAsk } from '../settlements/asked';
 import { atPlace } from '../../run/fields/addressed';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
+import { WORKSHOP_STOCK, workshopStock } from './workshops';
+import { FOOD_COUNT, foodCount } from './stores';
 import { CLOSED_LINK } from './changes';
 import { runInfrastructureVerb, sayInfrastructureFault, type InfrastructureVerbAction } from './verb';
 
@@ -18,13 +20,38 @@ export async function infrastructureAsked(ask: NetworkVerbAsk): Promise<Answer<u
   const { galaxy, star, body } = parts.value;
   const address = placeKey({ galaxy, star, body });
   const [action = 'summary', input, ...rest] = ask.args;
-  const actions: readonly string[] = ['summary', 'net', 'trace', 'cut', 'years', 'slots', 'why', 'trade', 'close'];
-  if (!actions.includes(action)) return failed({ kind: 'outside-law', law: 'infrastructure', says: 'Choose summary, net, trace, cut, close, years, slots, why or trade.' });
+  const actions: readonly string[] = ['summary', 'workshops', 'vehicles', 'stock', 'count', 'net', 'trace', 'cut', 'years', 'slots', 'why', 'trade', 'close'];
+  if (!actions.includes(action)) return failed({ kind: 'outside-law', law: 'infrastructure', says: 'Choose summary, workshops, vehicles, stock, count, net, trace, cut, close, years, slots, why or trade.' });
   const found = await atPlace(ask.take, 'networks', { address, moment: ask.moment });
   if (!found.ok) return found;
+  if (action === 'vehicles') return found.value.vehicleWorks?.()
+    ?? failed({ kind: 'part-not-in-yet', what: 'vehicle works' });
+  if (action === 'workshops') return found.value.workshops ? succeeded(await found.value.workshops())
+    : failed({ kind: 'part-not-in-yet', what: 'workshop sites and loads' });
   const world = found.value.infrastructure?.('ground');
   if (!world) return failed({ kind: 'part-not-in-yet', what: 'dated infrastructure' });
   if (!world.ok) return world;
+  if (action === 'stock') {
+    if (!ask.visit) return failed({ kind: 'part-not-in-yet', what: 'saving a stock count on this visit' });
+    if (!input || !world.value.regions.some(region => region.towns.some(({ town }) =>
+      town.plots.some(plot => plot.id === input && plot.use.startsWith('work-'))))) {
+      return failed({ kind: 'outside-law', law: 'stock', says: 'Choose a workshop on this world.' });
+    }
+    const stock = workshopStock(rest[0] ?? '');
+    if (!stock.ok) return stock;
+    const saved = await ask.visit.change(input, WORKSHOP_STOCK, rest[0]!);
+    return saved.ok ? succeeded({ address: input, moment: String(ask.moment), items: stock.value }) : saved;
+  }
+  if (action === 'count') {
+    if (!ask.visit) return failed({ kind: 'part-not-in-yet', what: 'saving a food count on this visit' });
+    if (!input || !world.value.regions.some(region => region.regionAddress === input)) {
+      return failed({ kind: 'outside-law', law: 'food count', says: 'Choose a farm region on this world.' });
+    }
+    const counted = foodCount(input, ask.moment, rest[0] ?? '');
+    if (!counted.ok) return counted;
+    const saved = await ask.visit.change(input, FOOD_COUNT, rest[0]!);
+    return saved.ok ? succeeded({ address: input, moment: String(ask.moment), unit: 'g' }) : saved;
+  }
   if (action === 'close') {
     if (!ask.visit) return failed({ kind: 'part-not-in-yet', what: 'saving a network closure on this visit' });
     const link = allNetsInWorld(world.value).flatMap(net => net.links).find(item => item.id === input);

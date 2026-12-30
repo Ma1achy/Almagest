@@ -9,16 +9,30 @@ import type { LivingSheet } from '../../living/ground/relief';
 import type { Sheet, World } from './relief';
 import { passageFloor, passageRange } from './bore';
 import { weatherSurface } from './skin';
+import { datumRadiusM } from './datum';
 import { editM } from './edits';
 
 export function compose(w: World, face: number, level: number, s: Sheet): Sheet {
   const { x0, y0, nx, ny } = s;
   const at = (i: number) => direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx)));
   const measured: HeightForm[] = [];
+  function setDepth(i: number, depthM: number) {
+    const code = waterCode(depthM);
+    if (s.skin) {
+      s.skin.depthM[i] = depthM;
+      s.skin.water[i] = code;
+    }
+    if (w.living) (s as LivingSheet).water[i] = code;
+    if (s.paint) s.paint.water[i] = code;
+    if (s.poolsM) s.poolsM[i] = depthM;
+  }
   if (w.reliefSites?.length) {
     const texel = texelM(w.radiusM, level);
     for (let i = 0; i < nx * ny; i++) {
-      s.h[i] = reliefAt(w.reliefSites, at(i), w.radiusM, texel, w.traces?.index === i ? measured : undefined, s.h[i]!);
+      s.h[i] = reliefAt(w.reliefSites, at(i), w.radiusM, texel, w.traces?.index === i ? measured : undefined, s.h[i]!, depthM => {
+        const pools = s.poolsM ??= new Float32Array(nx * ny);
+        pools[i] = Math.max(pools[i]!, depthM);
+      });
     }
   }
   if (w.skins?.length) weatherSurface(w.skins, w.radiusM, texelM(w.radiusM, level), s, at, w.traces);
@@ -46,6 +60,9 @@ export function compose(w: World, face: number, level: number, s: Sheet): Sheet 
       s.h[i]! += deltaM;
     }
   }
+  if (s.poolsM) for (const [i, depthM] of s.poolsM.entries()) {
+    if (depthM > 0) setDepth(i, depthM);
+  }
   if (w.passages) for (const passage of w.passages) {
     const floor = passageFloor(passage, w.radiusM, cellM);
     const { stream } = passage;
@@ -57,13 +74,14 @@ export function compose(w: World, face: number, level: number, s: Sheet): Sheet 
       if (bedM === uncutM) continue;
       const rangeM = surface?.(d);
       const depthM = rangeM === undefined ? 0 : Math.max(0, rangeM - w.radiusM - bedM);
-      const code = waterCode(depthM);
-      if (s.skin) {
-        s.skin.depthM[i] = depthM;
-        s.skin.water[i] = code;
-      }
-      if (w.living) (s as LivingSheet).water[i] = code;
-      if (s.paint) s.paint.water[i] = code;
+      setDepth(i, depthM);
+    }
+  }
+  if (w.datum) {
+    s.reliefM = s.h;
+    s.h = new Float64Array(nx * ny);
+    for (let i = 0; i < nx * ny; i++) {
+      s.h[i] = s.reliefM[i]! + (datumRadiusM(w.datum, at(i)) - w.radiusM);
     }
   }
   return s;

@@ -72,3 +72,26 @@ export function jointed(x: number, y: number, z: number, L: number, long: number
   const k = stretch(c, s, 0.7), c0 = line(k, s, 0.7), c1 = line(k + 1, s, 0.7), t = hash(k >> (bit(hash(k >> 1, 5, s), 0) < 0.6 ? 1 : 0), 1, s), A = a + bit(t, 0), i = stretch(A, t, 0.7), a0 = line(i, t, 0.7), a1 = line(i + 1, t, 0.7), r = hash(t, bit(hash(i, k, s), 0) < 0.5 ? i : 0, 5), B = b + bit(r, 0), j = stretch(B, r, 0.7), b0 = line(j, r, 0.7), b1 = line(j + 1, r, 0.7);
   const ea = Math.min(A - a0, a1 - A), eb = Math.min(B - b0, b1 - B) * long, ec = Math.min(c - c0, c1 - c); CELL.id = hash3(i, j, k, s + 9); CELL.e = Math.min(ea, eb, ec) * L; CELL.a = (A - a0) / (a1 - a0) - 0.5; CELL.b = (B - b0) / (b1 - b0) - 0.5; CELL.c = (c - c0) / (c1 - c0) - 0.5;
 }
+
+export interface BlockHitSnapshot {
+  readonly distanceM: number;
+  readonly id: number;
+  readonly bedIndex: number;
+  readonly hardness: number;
+  readonly bedUp: number;
+  readonly edgeM: number;
+  readonly thicknessM: number;
+}
+
+export function sampleBlocks(cut: Cut, xM: number, yM: number, zM: number, cellM: number): BlockHitSnapshot {
+  const distanceM = blocks(cut, xM, yM, zM, cellM);
+  return {
+    distanceM,
+    id: HIT.id,
+    bedIndex: HIT.bed,
+    hardness: HIT.hard,
+    bedUp: HIT.up,
+    edgeM: HIT.edge,
+    thicknessM: HIT.thick,
+  };
+}

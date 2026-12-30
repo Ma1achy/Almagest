@@ -66,7 +66,7 @@ export function stars({ debug }: Pick<BareRequest, 'debug'>, selected: StarSelec
       else {
         home.heart?.(out);
         const most = Math.floor(marksFor(of.radiusPx, selected.each));
-        stars.drawCatalogue(out, out.space(galaxy.frame), most);
+        stars.drawCatalogue(out, out.space(galaxy.frame), most, of.camera);
         if (most > stars.catalogue && stars instanceof FlatStars) stars.drawField(out, out.space(galaxy.frame), of.camera, most - stars.catalogue);
       }
       of.marks += out.marks.count - first;

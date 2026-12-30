@@ -14,19 +14,21 @@ import { beforeFall, evaluateCivilisationAt } from './people/evaluate';
 import { buildRegionRoutes, type RouteNetwork, type WayFinder } from './routes';
 import { planRegionSettlements, type RegionSettlements, type SettlementSite } from './siting/sites';
 import { surveyRegions, type RegionCentre, type RegionReading } from './siting/survey';
-import { buildRegionGrid, type RegionGrid, type SurfaceQuery } from './siting/terrain';
+import { buildRegionGrid, finishSurvey, type RegionGrid, type SurfaceQuery } from './siting/terrain';
 import { buildTownAt, type TownPlan } from './town';
 import {
   clampUnit,
   type Metres,
   type Moment,
   type PopulationCount,
+  SQUARE_METRES_PER_HA,
   type Ratio,
   type UnitDir3,
   type Watts,
 } from './units';
 
 export interface WorldRegionPatch {
+  town(site: SettlementSite): TownPlan;
   readonly index: number;
   readonly regionAddress: string;
   readonly regionSeed: number;
@@ -37,6 +39,7 @@ export interface WorldRegionPatch {
   readonly populationShare: Ratio;
   readonly settlements: RegionSettlements;
   readonly routes: RouteNetwork;
+  readonly formerRoutes?: RouteNetwork;
   readonly nightLightPowerW: Watts;
   readonly smokeFluxKgS: number;
 }
@@ -101,31 +104,36 @@ export function buildCivilisationFromRecord(
   overrides: PeopleWorldOverrides | undefined,
   options: WorldBuildOptions,
 ): WorldCivilisation {
-  const built = readWorldCivilisation<never>(record, currentMoment, overrides, options,
-    (seed, direction, size, halfExtentM) =>
-      succeeded(buildRegionGrid(options.surfaceFactory(seed, direction, record.causes), seed, { size, halfExtentM })));
+  const built = finishSurvey(readWorldCivilisation<never>(record, currentMoment, overrides, options,
+    function* (seed, direction, size, halfExtentM) {
+      return succeeded(buildRegionGrid(options.surfaceFactory(seed, direction, record.causes), seed, { size, halfExtentM }));
+    }));
   return built.ok ? built.value : unhandled(built.error);
 }
 
-export function readWorldCivilisation<E extends Fault>(
+export function* readWorldCivilisation<E extends Fault>(
   record: WorldPeopleRecord,
   currentMoment: Moment,
   overrides: PeopleWorldOverrides | undefined,
   options: Omit<WorldBuildOptions, 'surfaceFactory'>,
   readGrid: RegionReading<E>,
-): Result<WorldCivilisation, E> {
+): Generator<void, Result<WorldCivilisation, E>> {
   const { causes } = record;
   const snapshot = evaluateCivilisationAt(record, currentMoment, overrides);
   const beforeAbandonment = snapshot.elapsedYears >= record.fall.years
     ? beforeFall(record, overrides)
     : undefined;
   const regionCount = Math.max(1, options.regionCount ?? 6);
-  const gridSize = options.gridSize ?? 64;
-  const halfExtentM = options.halfExtentM ?? 9600;
   const maxSitesPerRegion = options.maxSitesPerRegion ?? 10;
+  const group = record.lineage?.evidence?.groupSize;
+  const wild = record.plan.wildFoodHeadsPerHa;
+  // source: PRIOR, survey the catchment needed by one founding group per core, limited to each region's share of land.
+  const catchmentHa = group && wild > 0 ? Math.min(record.totalLandHa / regionCount, group * maxSitesPerRegion / wild) : undefined;
+  const halfExtentM = options.halfExtentM ?? (catchmentHa ? Math.sqrt(catchmentHa * SQUARE_METRES_PER_HA) / 2 : 9600);
+  const gridSize = options.gridSize ?? 64;
 
   const picked = options.survey
-    ? surveyRegions(record, regionCount, gridSize, halfExtentM, readGrid)
+    ? yield* surveyRegions(record, regionCount, gridSize, halfExtentM, readGrid)
     : succeeded(latticeRegions(record.peopleSeed, regionCount));
   if (!picked.ok) return picked;
   const centres = picked.value;
@@ -143,7 +151,7 @@ export function readWorldCivilisation<E extends Fault>(
   for (const centre of centres) {
     const { seed: regionSeed, direction: dir, cell } = centre;
     const regionAddress = settlementPart(causes.bodyAddress, `region/${cell}`);
-    const read = readGrid(regionSeed, dir, gridSize, halfExtentM);
+    const read = yield* readGrid(regionSeed, dir, gridSize, halfExtentM);
     if (!read.ok) return read;
     const grid = read.value;
     const populationShare = centre.weight / weightSum;
@@ -156,7 +164,7 @@ export function readWorldCivilisation<E extends Fault>(
     });
     const routes = buildRegionRoutes(grid, settlements, snapshot, options.waysFactory?.(dir, causes.radiusM));
     rawGrids.push(grid);
-    rawSettlements.push(settlements);
+    rawSettlements.push(withApproaches(settlements, routes));
     rawRoutes.push(routes);
     totalWorldPopulationCount += settlements.totalPopulationCount;
     totalWorldFoodCapacityHeads += settlements.totalFoodCapacityHeads;
@@ -176,7 +184,15 @@ export function readWorldCivilisation<E extends Fault>(
     totalNightLightPowerW += nightLightPowerW;
     totalSmokeFluxKgS += smokeFluxKgS;
 
+    const plans = new WeakMap<SettlementSite, TownPlan>();
     regions.push({
+      town(site) {
+        const known = plans.get(site);
+        if (known) return known;
+        const town = buildTownAt(site, this.grid, record, beforeAbandonment ?? snapshot);
+        plans.set(site, town);
+        return town;
+      },
       index: i,
       regionAddress: settlements.regionAddress,
       regionSeed: settlements.regionSeed,
@@ -205,6 +221,17 @@ export function readWorldCivilisation<E extends Fault>(
   });
 }
 
+export function withApproaches(settlements: RegionSettlements, network: RouteNetwork): RegionSettlements {
+  const sites = settlements.sites.map(site => ({
+    ...site,
+    approaches: network.routes
+      .filter(route => route.kind !== 'wire' && route.kind !== 'ship-lane'
+        && (route.fromAddress === site.address || route.toAddress === site.address))
+      .map(route => route.points),
+  }));
+  return { ...settlements, sites };
+}
+
 export function findSettlementByAddress(
   world: WorldCivilisation,
   address: string,
@@ -223,7 +250,7 @@ export function buildTownByAddress(
 ): TownPlan | null {
   const found = findSettlementByAddress(world, address);
   if (!found) return null;
-  return buildTownAt(found.site, found.region.grid, world.record, world.snapshot, world.snapshot.moment);
+  return found.region.town(found.site);
 }
 
 export function tangentBasisAt(dir: UnitDir3): { readonly east: UnitDir3; readonly north: UnitDir3 } {

@@ -1,13 +1,26 @@
 import { expect, it, vi } from 'vitest';
-import { cellsRound, fieldSources, placing, settingsOf, type NearGround, type Placed } from '../../../../../src/engine/run/things/place';
+import { fieldsWith, groundOfCell } from '../../../../../src/engine/run/fields/near';
+import { cellsRound, fieldSources, placeContext, placing, settingsOf, type NearGround, type Placed } from '../../../../../src/engine/run/things/place';
+import { CELL, treesIn } from '../../../../../src/engine/simulate/life/tree/sown';
 import { herb } from '../../../../../src/kinds/life/herb';
 import { tree } from '../../../../../src/kinds/life/tree';
 import { farWood } from '../../../../../src/kinds/life/forest-canopy';
 import { sheet, sheetPlaces, world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import type { LivingSheet } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
+import { plantsOn } from '../../../../../src/makers/land/planet-sites/living/of-body';
 import { filmGround } from '../../simulate/life/film-ground';
 
 const kinds = [tree, herb, farWood];
+
+it('lands on a seeded sea world that grows a tall stand', () => {
+  const { ground, world: { land } } = filmGround();
+  expect(plantsOn(land.planet!).woods).toBe(true);
+  const cell = { ...cellsRound(ground, CELL, 200)[0]!, layer: 0 };
+  const fields = fieldsWith([tree], groundOfCell(land, ground.radiusM, cell));
+  const context = placeContext(tree, cell, ground, fields, settingsOf(tree));
+  expect([...treesIn(context, cell)].length).toBeGreaterThan(300);
+  expect([...treesIn(context, cell, true, 24)].length).toBeGreaterThan(20);
+});
 
 it('works out a place of a living ground by itself, the same as in its whole rectangle', () => {
   const { ground: g } = filmGround(), w = world(g.land!, g.radiusM);

@@ -43,8 +43,9 @@ export const feedingJobs: JobSource & { jobs: { flow: { estimateMs: number; keep
 const FLOWS = 4;
 export const askFlow = (seed: number): FlowAsk => ({ seed: 1 + seed % FLOWS });
 
-export function feedingRows(p: Pair, look: FeedingLook, rowOf: [number, number], view: (v: readonly number[]) => Vector3, eyeKm: readonly number[], bands: Bands, t: Moment, rays = 2): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(4 * LAYER_TEXELS), km = p.a / 1e5, axes = [0, 1, 2].map(i => view(look.axes.slice(3 * i, 3 * i + 3))), eye = axes.map(a => -(a[0]! * eyeKm[0]! + a[1]! * eyeKm[1]! + a[2]! * eyeKm[2]!) / km), light = innerLight(p, bands), s = p.set, r = rate(look.period);
+export function feedingRows(p: Pair, look: FeedingLook, rowOf: [number, number], view: (v: readonly number[]) => Vector3, eyeKm: readonly number[], bands: Bands, t: Moment, rays = 2, logShift = 0): Float32Array<ArrayBuffer> {
+  const invShift = logShift > 0 ? Math.exp(-logShift) : 1;
+  const out = new Float32Array(4 * LAYER_TEXELS), km = p.a / 1e5, axes = [0, 1, 2].map(i => view(look.axes.slice(3 * i, 3 * i + 3))), eye = axes.map(a => -(a[0]! * eyeKm[0]! + a[1]! * eyeKm[1]! + a[2]! * eyeKm[2]!) / km), light = innerLight(p, bands).map(v => v * invShift) as Vector3, s = p.set, r = rate(look.period);
   const share1 = phase(t, r), orbits = seconds(t) / look.period, T = TAU * orbits, { head, rows } = ringTable(p, look.seed, orbits), wrap = (x: number) => x % 4000, xyz = (v: readonly number[]) => ({ x: v[0]!, y: v[1]!, z: v[2]! });
   const pick = <K extends string>(...k: K[]) => Object.fromEntries(k.map(n => [n, s[n]!])) as Record<K, number>;
   FeedingRows.writeSome({ x: { ...xyz(axes[0]!), eater: rowOf[0] }, y: { ...xyz(axes[1]!), giver: rowOf[1] }, z: { ...xyz(axes[2]!), km }, a: pick('q', 'rd', 'hr', 'tau'), b: pick('tex', 'heat', 'shock', 'bulge'), c: pick('phi', 'ri', 'spot', 'spray'), d: pick('warp', 'warpAt', 'wind', 'line'), e: { r: light[0], g: light[1], b: light[2], stW: s.stW! }, f: pick('stTau', 'stT', 'rin', 'rwd'), g: pick('twd', 'pot0', 'xl1', 'lit'),

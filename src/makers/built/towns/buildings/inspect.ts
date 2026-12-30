@@ -12,6 +12,17 @@ interface BuildingAsk extends Visit {
 export async function buildingAsked(ask: BuildingAsk): Promise<Answer<unknown>> {
   const address = ask.args[0] ?? ask.address;
   if (!address) return failed({ kind: 'outside-law', law: 'building', says: 'Give a building address from a town plan.' });
+  if (address.includes('/work/')) {
+    const works = await ask.take('town-works');
+    if (!works.ok) return works;
+    const work = await works.value.of({ address, moment: ask.moment });
+    if (!work.ok) return work;
+    const { at, ...info } = work.value;
+    if (ask.flags.cell === undefined) return succeeded(info);
+    const cellM = Number(ask.flags.cell);
+    const mesh = at({ direction: info.site.centreDir, cellM });
+    return mesh.ok ? succeeded({ ...info, cellM, triangles: mesh.value.meshes.reduce((n, part) => n + part.triangles, 0) }) : mesh;
+  }
   const face = await ask.take('buildings');
   if (!face.ok) return face;
   const answer = await face.value.of({ address, moment: ask.moment });

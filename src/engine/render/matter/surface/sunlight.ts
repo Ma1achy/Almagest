@@ -13,7 +13,7 @@ export interface LitGround {
 }
 
 // source: five vec4s per body, two per stellar disc, two per air sample, one for total vertical scattering and one per occulting sphere in sunlight.wgsl
-export function packSunlight(groups: LitGround[], batches: number, surface: SurfacePass, material: NonNullable<FlatFrame['material']>) {
+export function packSunlight(groups: LitGround[], batches: number, surface: Pick<SurfacePass, 'exposure' | 'meter'>, material: NonNullable<FlatFrame['material']>) {
   let size = 20 * batches, brightest = 0;
   for (const { sky } of groups) {
     size += sky.lamps.reduce((sum, lamp) => sum + 8 + lamp.air.length, 0) + 4 * sky.occluders.length;

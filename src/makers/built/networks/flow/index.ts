@@ -1,5 +1,6 @@
+import { clamp } from '../../../../core/math/vec';
 import type { PeopleBaseRecord } from '../../settlements/records';
-import { clampUnit, type UnitDir3, type Watts } from '../../settlements/units';
+import type { UnitDir3, Watts } from '../../settlements/units';
 import { evaluateNetClockLoad } from './clock-load';
 import { buildFlowAdjacency, routeFlowToTarget, type FlowGraphState } from './graph';
 import { NET_KIND_RECORDS } from '../kinds';
@@ -152,6 +153,12 @@ export function solveNetFlow(net: Net, context: FlowSolveContext): SolvedNet {
     linkPumpPowerW,
     linkLatencyS,
     sharedPowerPoolW,
+    scratchCost: new Float64Array(nodeCount),
+    scratchPrevNode: new Int32Array(nodeCount),
+    scratchPrevArc: new Array(nodeCount).fill(null),
+    scratchVisited: new Uint8Array(nodeCount),
+    heapCost: new Float64Array(Math.max(16, linkCount * 2 + nodeCount)),
+    heapNode: new Int32Array(Math.max(16, linkCount * 2 + nodeCount)),
   };
 
   const userOrder = net.nodes
@@ -248,7 +255,7 @@ export function solveNetFlow(net: Net, context: FlowSolveContext): SolvedNet {
     const flowIn = linkFlowIn[li]!;
     const loss = linkLoss[li]!;
     const flowOut = linkFlowOut[li]!;
-    const loadShare = link.bearsNow > 0 ? clampUnit(flowIn / link.bearsNow) : 0;
+    const loadShare = link.bearsNow > 0 ? clamp(flowIn / link.bearsNow, 0, 1) : 0;
     const isCut = cuts.has(link.id);
     const linkState = isCut ? 'failed' : loadShare > 0.96 && link.state === 'working' ? 'strained' : link.state;
     if (loadShare > 0.98) overloadedLinkIds.push(link.id);

@@ -3,8 +3,11 @@ import { family } from './families/index';
 import { GROWS } from './age';
 import { substance } from '../../../core/physics/matter/substances/index';
 
+// source: rock-look/scenes.ts GCUT, mean spacing of primary joints in the block design
+export const blockSpacingM = 1.1;
+
 type Mix = readonly [string, number][];
-export const exposureForms = { veins: 2, sorted: 4, drifted: 8, brushed: 16, sediment: 32 } as const;
+export const exposureForms = { veins: 2, sorted: 4, drifted: 8, brushed: 16, sediment: 32, columnar: 64, detached: 128, shoots: 256 } as const;
 interface Made {
   exposure?: keyof typeof exposureForms;
   of: Mix; rough: number; relief?: number; form?: number; piece?: readonly [length: number, height: number, depth: number, joint: number];

@@ -1,8 +1,8 @@
-// What a place has of the sky and of the light that the land about it sends on (kinds/land/planet/land/page/about.wgsl), against many rays. The shader's own text runs in the wgsl_reflect interpreter on
+// What a place has of the sky and of the light that the land about it sends on (about.wgsl), against many rays. The shader's own text runs in the wgsl_reflect interpreter on
 // land given by a formula; the truth walks the same land in small steps, every ray up to eight bounces, and knows the exact sun.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import aboutWgsl from '../../../../../../../src/kinds/land/planet/land/page/about.wgsl?raw';
+import aboutWgsl from './about.wgsl?raw';
 
 type V = [number, number, number];
 const R = 6371, SUN = 3, SKY = 0.6;   // km; light on a face turned to the sun, and of the sky on level ground

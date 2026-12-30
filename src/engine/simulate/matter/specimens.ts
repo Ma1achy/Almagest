@@ -12,12 +12,14 @@ export const shoreSpecimens = new Map<string, SurfaceRecipe>([
 ]);
 
 // source: test shore, one grain deep, covering half the substrate before wear
-for (const [label, id, living] of [
-  ['salt','salt',false], ['silt','silt',false], ['moss','moss coat',true], ['lichen','grey lichen',true],
+for (const [label, id, flags] of [
+  ['salt','salt',exposureForms.sediment], ['silt','silt',exposureForms.sediment],
+  ['moss','moss coat',GROWS | exposureForms.shoots], ['lichen','grey lichen',GROWS],
 ] as const) {
   const bed = KINDS.shingle();
+  const living = (flags & GROWS) !== 0;
   shoreSpecimens.set(label + ' on shingle', {
-    ...bed, film: substance(id), filmUm: 1e6 * grainM(id), flags: living ? GROWS : exposureForms.sediment,
+    ...bed, film: substance(id), filmUm: 1e6 * grainM(id), flags,
     answers: { ...bed.answers, life: living ? .5 : 0, wind: living ? 0 : .5 },
   });
 }

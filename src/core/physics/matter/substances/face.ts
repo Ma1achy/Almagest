@@ -2,6 +2,7 @@ import type { SolidBody, Substance } from '../types';
 import { broken, failed, succeeded, type Result } from '../../../result';
 import { BASE_STUFF_SEEDS } from './tables/base';
 import { EXTRA_STUFF_SEEDS } from './tables/extra';
+import { mineralSeed } from './tables/minerals';
 import { buildStuff } from './tables/build';
 import { bedOf, expansionOf, heatOf, poresOf, type NamedPhysicalNumber, type Stuff, type StuffSeed } from './tables/numbers';
 import { PLANT_STUFF_SEEDS } from './tables/plant';
@@ -12,7 +13,15 @@ const bulkIce = BASE_STUFF_SEEDS.find(seed => seed.id === 'clear ice') ?? broken
 // source: Beer limit for the crystal between explicitly modelled inclusions in the ice family
 const crystalIce = { ...bulkIce, id: 'bubble-free ice', scatterPerM: 0,
   opticsSource: bulkIce.opticsSource + ' Crystal between inclusions, no volume scattering.' };
-const SEEDS: readonly StuffSeed[] = [...BASE_STUFF_SEEDS, ...PLANT_STUFF_SEEDS, ...EXTRA_STUFF_SEEDS, crystalIce];
+// source: Handbook of Mineralogy, galena PbS, density kg/m³ and Mohs hardness. ESTIMATE, bulk elastic and thermal properties of PbS grains.
+const galena = {
+  ...mineralSeed({
+    id: 'galena', formula: 'Pb S', bonding: 'sulphide-halide', rho: 7580, youngGPa: 70, nu: 0.28,
+    mohs: 2.5, meltK: 1387, cp: 210, eps: 17, spec: { index: 4, greyCm: 100000 },
+  }),
+  opticsSource: 'ESTIMATE, opaque PbS frost without a measured grain spectrum, visible index 3–5 and absorption 50000–200000 per cm.',
+};
+const SEEDS: readonly StuffSeed[] = [...BASE_STUFF_SEEDS, ...PLANT_STUFF_SEEDS, ...EXTRA_STUFF_SEEDS, crystalIce, galena];
 
 const ROWS: ReadonlyMap<string, number> = new Map(SEEDS.map(({ id }, row) => [id, row]));
 if (ROWS.size !== SEEDS.length) broken('two stuffs of one name');

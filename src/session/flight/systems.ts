@@ -24,6 +24,8 @@ export class FlightSystems {
     return host;
   }
 
+  unselect() { this.target = undefined; this.visit.setBodies(null); }
+
   get size() { return this.hosts.size; }
   get focus() { return this.target === undefined ? this.search : this.hosts.get(this.target)!; }
 

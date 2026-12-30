@@ -7,8 +7,8 @@ import { catalogueAddress } from '../../universe/catalogue/address';
 import { galaxiesOf } from '../../universe/census/causes';
 import { cosmologyIn } from '../../universe/common';
 import { nowAt, timeLimitWords, type Now } from '../../universe/time/now';
-import { FarStars } from './far';
 import type { LocatedStar } from './field';
+import { FarStars } from './far';
 
 export type StarQuestion = PlaceAsked & UniverseAsked;
 export type StarReading = { star: LocatedStar; unitPc: number };

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SAYS, against, hiddenSources, places, type Listed, type Rule } from '../../tools/checks/rules.mjs';
+import { privatePlaces } from '../../tools/checks/code/private.mjs';
+import { repeatedPlaces } from '../../tools/checks/slop/index.mjs';
 import { triageRules } from '../../tools/checks/architecture/triage.mjs';
 
 type Files = Record<string, string>;
@@ -14,6 +16,46 @@ it.each(['crag', 'samples'])('uses deterministic powers in the %s terrain page c
   const file = `src/kinds/land/planet/land/page/${name}.ts`;
   expect(rules({ [file]: readFileSync(file, 'utf8') })).not.toContain('exact');
 });
+it('keeps rock-wall, reef, and first-light sources and fixtures portable', () => {
+  const folders = [
+    'src/kinds/land/rock-wall',
+    'src/makers/land/terrain/rock-look',
+    'src/makers/life/reef',
+    'src/kinds/cosmos/primordial',
+    'tests/unit/kinds/land/rock-wall',
+    'tests/unit/makers/life/reef',
+    'tests/unit/kinds/cosmos/primordial',
+  ];
+  const paths = folders.flatMap(folder => readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && /\.(ts|mjs|wgsl|rs|py)$/.test(entry.name))
+    .map(entry => join(entry.parentPath, entry.name)));
+  paths.push('tests/unit/engine/simulate/settlements/street.test.ts');
+  const files = new Map(paths.map(path => [path, readFileSync(path, 'utf8')]));
+  const faults = () => privatePlaces(files).filter(fault => fault.rule === 'private-path' || fault.rule === 'scratch');
+  expect(faults()).toEqual([]);
+
+  const sample = 'tests/unit/example.ts';
+  files.set(sample, ['/Volumes', 'Example Disk', '.job', 'rounds'].join('/'));
+  expect(faults().map(({ file, rule }) => ({ file, rule }))).toEqual([
+    { file: sample, rule: 'private-path' },
+    { file: sample, rule: 'scratch' },
+  ]);
+});
+
+it('shares the addressed request shape across rock-wall and first-light verbs', () => {
+  const consumers = [
+    'src/kinds/cosmos/primordial/verb.ts',
+    'src/kinds/land/rock-wall/verb.ts',
+  ];
+  const paths = [
+    'src/engine/render/camera/flight/lens/inspect.ts',
+    'src/kinds/cosmos/jet/inspect.ts',
+    ...consumers,
+  ];
+  const files = new Map(paths.map(path => [path, readFileSync(path, 'utf8')]));
+  expect(repeatedPlaces(files).filter(fault => consumers.includes(fault.file))).toEqual([]);
+});
+
 const there: Files = { 'src/session/universe.ts': 'export type Stage = 1;', 'src/core/sum.ts': 'export const sum = (a: number, b: number) => a + b; export const all = (a: number[]) => a[0];', 'src/engine/pack.ts': 'export const pack = (a: number) => a;', 'src/engine/w.worker.ts': 'export interface Reply { a: number }', 'src/engine/s.ts': "spawn('w', () => new Worker(new URL('./w.worker.ts', import.meta.url)), stop);", 'src/ui/drawing/screen.ts': 'export const screen = 1;', 'src/engine/run/things/kind.ts': 'export type Kind = 1;', 'src/core/random/rng.ts': 'export const rng = 1;', 'src/kinds/life/tree/index.ts': 'export const tree = 1;', 'src/kinds/life/tree/bark.wgsl': 'const b = 1;' };
 
 describe('each rule catches what is planted against it', () => {
@@ -144,6 +186,16 @@ describe('a shared file names no system', () => {
     expect(said({ ...register, [agent]: `${useRegister}\nimport { gust } from '../../makers/wind/law';` })).toEqual([
       ['plug', 'imports wind/law.ts'],
     ]);
+  });
+  it('keeps shared face contracts out of the light plug implementation list', () => {
+    const files = [
+      'src/session/plug/register.ts',
+      'src/universe/address/faces.ts',
+      'src/engine/render/light/within/plug.ts',
+      'src/engine/render/light/within/doctor.ts',
+    ];
+    const source = Object.fromEntries(files.map(file => [file, readFileSync(file, 'utf8')]));
+    expect(found(source).filter(place => place.rule === 'plug')).toEqual([]);
   });
   it.each<[string, string, string]>([
     ['src/session/levels.ts', "import { gust } from '../makers/wind/law';", 'imports wind/law.ts'],

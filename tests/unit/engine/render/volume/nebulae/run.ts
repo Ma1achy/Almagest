@@ -1,0 +1,48 @@
+import phase from '../../../../../../src/engine/render/shaders/phase.wgsl?raw';
+import erf from '../../../../../../src/core/math/integration/erf.wgsl?raw';
+import type { Vector3 } from '../../../../../../src/core/math/vec';
+import type { DrawnNebula, GasPower, NebulaShape, Words } from '../../../../../../src/engine/render/volume/nebulae/contract';
+import type { MadeSheet } from '../../../../../../src/engine/render/volume/nebulae/sheet.gpu';
+import { nebulaRows } from '../../../../../../src/engine/render/volume/nebulae/rows';
+import { nebulaShaders } from '../../../../../../src/engine/render/volume/nebulae/shaders';
+import { GalaxyColour } from '../../../../../../src/engine/render/volume/galaxies/layout';
+import { runNative } from '../../../../helpers/native';
+
+const zero: Vector3 = [0, 0, 0];
+export const unitPower: GasPower = [[1, 0, 0], [0, 1, 0], [0, 0, 1], zero, zero, zero];
+
+export function drawn(shape: NebulaShape, more: Partial<DrawnNebula> = {}): DrawnNebula {
+  return { address: 'g>0/3/0/0/1>nebula', at: [0, 0, 0], radius: 1, radiusPc: 1, phase: [.1, .2, .3], groupsW: unitPower, dustToGas: 0, map: 'map', ...shape.form === 1 ? {} : { shape }, ...more };
+}
+
+export interface Told { readonly light: Vector3; readonly depth: number }
+
+export function walkRays(nebula: DrawnNebula, texels: Words, rays: readonly { readonly eye: Vector3; readonly way: Vector3 }[], pixel: number,
+  { sheet, edit = code => code }: { sheet?: MadeSheet; edit?: (code: string) => string } = {}): Told[] {
+  const words = new Float32Array(texels.buffer, texels.byteOffset, texels.length), first = Math.ceil(words.length / 4), colour = new Float32Array(4 * GalaxyColour.rows).fill(.6);
+  const rows = nebulaRows({ key: 'one', list: [nebula] }, colour, 1, { first: key => key === (sheet?.block.key ?? 'map') ? 0 : undefined, sheet: () => sheet });
+  const store = new Float32Array(4 * first + rows.length), ask = new Float32Array(8 * rays.length);
+  store.set(words);
+  store.set(rows, 4 * first);
+  rays.forEach(({ eye, way }, i) => ask.set([...eye, 0, ...way, 0], 8 * i));
+  const code = edit([phase, `
+@group(0) @binding(0) var<storage, read> volume_store: array<vec4f>;
+@group(0) @binding(1) var<storage, read> ask: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> told: array<vec4f>;
+`, erf, ...nebulaShaders].join('\n').replace(/^\/\/\s*#import\s+.+$/gm, '')) + `
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let ray = neb_ray(${first}u, ask[2u * id.x].xyz, ask[2u * id.x + 1u].xyz, ${pixel.toExponential()});
+  var sum = vec4f(0.0);
+  for (var k = 0u; k < ray.count; k++) { sum += vec4f(ray.emission[k], ray.extinction[k].y) * ((ray.to_m - ray.from_m) / f32(ray.count)); }
+  told[id.x] = sum;
+}`;
+  const out = runNative(code, [store, ask, new Float32Array(4 * rays.length)], rays.length);
+  return rays.map((_, i) => ({ light: [out[4 * i]!, out[4 * i + 1]!, out[4 * i + 2]!], depth: out[4 * i + 3]! }));
+}
+
+export function wholeLight(nebula: DrawnNebula, texels: Words, side: number, half: number, sheet?: MadeSheet): Vector3 {
+  const far = 1e3, step = 2 * half / side;
+  const rays = Array.from({ length: side * side }, (_, i) => ({ eye: [(i % side + .5) * step - half, (Math.floor(i / side) + .5) * step - half, -far] as Vector3, way: [0, 0, 1] as Vector3 }));
+  const told = walkRays(nebula, texels, rays, step / far, { sheet });
+  return [0, 1, 2].map(c => told.reduce((sum, { light }) => sum + light[c]!, 0) * step * step) as Vector3;
+}

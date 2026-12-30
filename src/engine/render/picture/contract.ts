@@ -128,11 +128,20 @@ export interface CustomVolumeGiver {
   readonly params: readonly [number, number, number, number];
   readonly more?: readonly [number, number, number, number];
   readonly blocks?: readonly VolumeBlock[];
+  readonly kept?: readonly VolumeBlock[];
+  rows?(first: (key: string) => number | undefined): VolumeBlock;
 }
 
 export interface VolumeMeasure {
   readonly modules: readonly string[];
-  readonly entries: readonly string[];
+  readonly piece: string;
+  readonly pieces: number;
+  readonly groups: number;
+  readonly raysEach: number;
+  readonly sum: string;
+  readonly blend: string;
+  readonly answerFloat: number;
+  readonly knownFloat: number;
 }
 
 export interface VolumeShaderPart {

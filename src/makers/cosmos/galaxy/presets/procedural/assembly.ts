@@ -1,32 +1,20 @@
 import { mapPoint, newMapSample } from '../../scene/deformation';
 import { buildGalaxyScene } from '../../scene/galaxy-spec';
-import { galaxyScale } from '../../scene/units';
 import { isAccepted } from '../../generator';
-import { VT_IDENTITY, vtPlace } from '../../scene/placement';
+import { vtPlace } from '../../scene/placement';
 import { CARRY_MOST, carriedGas, moveBirths } from '../../scene/carried';
 import { youngGroups } from '../../physics/stars/young';
 import { mat3ToQuatXyzw, quatToMat3 } from '../../scene/tides/axes';
 import { mul3 } from '../../scene/tides/matrix';
-import { buildGalaxyStructureContext, type ClusterNebulaAnchor, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import type { ClusterNebulaAnchor } from '../../subsystems/galaxy-field';
 import { C_GLOBULAR } from '../../subsystems/stars/cluster-budgets';
 import type { ClusterUnresolvedSource } from '../../subsystems/stars/cluster-king';
 import { type ObRootDonor } from '../../subsystems/stars/star-clusters';
 import { Word, copySplatRecords, RADIATIVE_SPLAT_3D_FLOATS, SPLAT_RESIDUAL_FLOATS, type ProceduralGalaxyParams } from '../../types';
 import { type ProceduralGenerationOptions, type GeneratedSplatBuffers, type GalaxyEmitOverrides } from './index';
-import { withLight } from './light';
 import { generateGalaxySplats } from './emission';
 
-export function withFrame(ctx: GalaxyStructureContext): GalaxyStructureContext {
-  if (ctx.gas) return withLight(ctx);
-  const params = { ...ctx.params, gasFraction: 1e-7, collisionalRing: 0, polarRing: 0, ramPressure: 0, kpcPerUnit: galaxyScale(ctx.params) };
-  const { gas } = buildGalaxyStructureContext(params, true);
-  return { ...withLight(ctx), params, gas, gasFree: true };
-}
-
-export function isolated(only: GeneratedSplatBuffers, params: ProceduralGalaxyParams) {
-  const ctx = only.structureCtx;
-  return ctx.gas || (params.subjectMode ?? 'galaxy') !== 'galaxy' ? only : { ...only, galaxies: [{ ctx: withFrame(ctx), place: VT_IDENTITY }] };
-}
+export { withLight as withFrame } from './light';
 
 export function emissionSettings(params: ProceduralGalaxyParams,
   scene: ReturnType<typeof buildGalaxyScene>, child: ProceduralGalaxyParams): GalaxyEmitOverrides {
@@ -44,7 +32,7 @@ export function emitPlacedGalaxy(params: ProceduralGalaxyParams,
   settings: GalaxyEmitOverrides, options?: ProceduralGenerationOptions) {
   const part = generateGalaxySplats(params, options, settings);
   if (!map) return part;
-  const place = vtPlace(map), own = map.kind === 'tidal' ? withLight(part.structureCtx.gas ? part.structureCtx : buildGalaxyStructureContext(params, true)) : undefined;
+  const place = vtPlace(map), own = map.kind === 'tidal' && part.structureCtx.gas ? part.structureCtx : undefined;
   const whole = isAccepted(params) && !map.starsStay;
   const field = own && !whole ? carriedGas(own, map, place, settings.carried) : undefined;
   if (own && field) {
@@ -90,11 +78,12 @@ export function assembleScene(
         words[o] = (words[o]! + (gi << 24)) >>> 0;
       }
     }
-    const place = g.map ? vtPlace(g.map) : undefined;
-    const placeRot = place ? Float64Array.from(place.rotation) : undefined;
+    const scale = g.map?.scale ?? 1;
+    const placeRot = g.map ? mapPoint(g.map, [0, 0, 0], true, smp).J.map(axis => axis / scale) : undefined;
+    const clustersInPlacedFrame = part.carried?.field.born === true;
     for (const c of part.structureCtx.clusters ?? []) {
-      const x = g.map ? mapPoint(g.map, [...c.center], c.concentration === C_GLOBULAR, smp).x : c.center;
-      const scale = g.map?.scale ?? 1;
+      const rigid = clustersInPlacedFrame || c.concentration === C_GLOBULAR;
+      const x = g.map ? mapPoint(g.map, [...c.center], rigid, smp).x : c.center;
       let quat: readonly [number, number, number, number] = c.quat;
       if (placeRot) {
         quatToMat3(c.quat[0], c.quat[1], c.quat[2], c.quat[3], rq);
@@ -137,11 +126,11 @@ export function assembleScene(
     splats: splats.subarray(0, total * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>,
     residuals: new Float32Array(new ArrayBuffer(total * SPLAT_RESIDUAL_FLOATS * 4)),
     count: total,
-    structureCtx: { ...first.structureCtx, params, anchors, clusters, placedPopulations: true },
+    structureCtx: { ...first.structureCtx, params, anchors, clusters, stellarAllocation: undefined, placedPopulations: true },
     galaxies: scene.galaxies.map((g, i) => {
       const own = parts[i]!.structureCtx, torn = parts[i]!.carried;
       if (torn) return { ctx: torn.ctx, place: vtPlace(g.map), carried: torn.field };
-      return { ctx: withFrame(own.gas ? own : buildGalaxyStructureContext(g.spec.params, true)), place: vtPlace(g.map) };
+      return { ctx: own, place: vtPlace(g.map) };
     }),
     resolvedStarLum1e6LsunR: resolved,
     mappedLineLum1e6LsunR: mapped,

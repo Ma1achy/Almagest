@@ -19,6 +19,8 @@ import { NONE } from '../../../../src/universe/common';
 import { fieldPageName, FieldViews } from '../../../../src/session/field/view';
 import { keyOf, openCatalogue } from '../../../../src/universe/catalogue/index';
 import { HOME } from '../../../../src/universe/address/home';
+import { placeKey } from '../../../../src/universe/address/place-key';
+import type { StarPlace } from '../../../../src/universe/address';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
 import { valueOf } from '../../names/value';
 
@@ -69,7 +71,7 @@ describe('field page name holds date and change count', () => {
         frames: { scene, known: [scene] }, viewChanged: true, seed: 1,
         debug,
       };
-      views.begin(request, null);
+      views.begin(request);
       const hung = views.hang({
         roots: ['galaxies'],
         levels: {
@@ -123,12 +125,13 @@ it('opens the system field once at each visible system, using each place rather 
   const { frame: scene } = valueOf(galaxyIn(sky, universeFrame(), HOME));
   const frames = { scene, known: [scene] }, camera = defaultCamera(640, 480);
   views.begin({ camera, frames, address: galaxy, time: 0n, seed: 1, viewChanged: true,
-    debug: { ...DEBUG, fields: valueOf(chooseFields('system.age')) } }, null);
+    debug: { ...DEBUG, fields: valueOf(chooseFields('system.age')) } });
   const world = views.hang({
     roots: ['systems'], levels: { systems: {
       here(parent) {
         const system = parent as SystemStar, made = system.materialize();
-        return ['A', 'B'].map(id => ({ address: system.address + '/' + id, system: made!.scene.frame, sphere: { id, radiusM: 1 } }));
+        return ['A', 'B'].map(id => ({ address: system.address + '/' + id, system: made!.scene.frame,
+          place: { galaxy, star: made!.scene.of, body: id }, sphere: { id, radiusM: 1 } }));
       },
       size: () => ({ distanceM: 1, radiusM: 1, errorM: 0 }),
       children: () => [],
@@ -136,9 +139,10 @@ it('opens the system field once at each visible system, using each place rather 
     } },
   });
   for (const index of [1, 2]) {
-    const frame = { ...scene, id: 'system-' + index };
-    const parent = { address: galaxy + '/' + frame.id, materialize: () => ({
-      scene: { frame, time: 0n, of: [1, 2, 3, 4, index], spheres: [], detailed: 0 }, frames,
+    const star: StarPlace = [1, 2, 3, 4, index];
+    const frame = { ...scene, id: placeKey({ galaxy, star }) };
+    const parent = { address: frame.id, materialize: () => ({
+      scene: { frame, time: 0n, of: star, spheres: [], detailed: 0 }, frames,
     }) } satisfies SystemStar;
     world.levels.systems!.here(parent, { focalPx: 500 } as never);
   }

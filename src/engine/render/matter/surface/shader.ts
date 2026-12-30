@@ -1,36 +1,47 @@
+import { groundTrace } from '../../ground/shader';
+import intersection from '../../ground/intersection.wgsl?raw';
+import vertex from './vertex.wgsl?raw';
+import corners from './corners.wgsl?raw';
+import varyings from './varyings.wgsl?raw';
+import triangles from './triangles.wgsl?raw';
+import read from './read.wgsl?raw';
+import additional from './additional.wgsl?raw';
+import grey from './grey.wgsl?raw';
+import placed from './placed.wgsl?raw';
+import readings from './readings.wgsl?raw';
+import weights from './weights.wgsl?raw';
+import facing from './facing.wgsl?raw';
+import terrainLight from './terrain-light.wgsl?raw';
+import shaft from './shaft.wgsl?raw';
+import sky from './sky.wgsl?raw';
+import passage from './passage.wgsl?raw';
+import bed from './bed.wgsl?raw';
+import transport from './transport.wgsl?raw';
+import { reachableShader } from './reachable';
 import { substance } from '../../../../core/physics/matter/substances';
 import { ACROSS, BORDER, FACETS, GROUND_SIDE } from './soil';
 import { SURROUNDING } from './triangles';
 import phase from '../../shaders/phase.wgsl?raw';
 import sunlight from './sunlight.wgsl?raw';
+import shade from '../../things/shade.wgsl?raw';
 import soil from './soil.wgsl?raw';
 import neighbours from './neighbours.wgsl?raw';
 import cover from './cover.wgsl?raw';
 import groundLight from './ground-light.wgsl?raw';
 import { broken } from '../../../../core/result';
-import { family } from '../../../simulate/matter/families/index';
-import { matterCode } from '../compose';
-import readings from '../../views/debug/reading.wgsl?raw';
+import { FAMILIES, family } from '../../../simulate/matter/families/index';
+import { matterCode, type MatterCodeOptions } from '../compose';
+import debug from '../../views/debug/reading.wgsl?raw';
 import srgb from '../../shaders/srgb.wgsl?raw';
+import exposure from './exposure.wgsl?raw';
 import sample from './sample.wgsl?raw';
 import { surfaceChannels } from './channels';
 import flat from '../../debug-picture/pass.wgsl?raw';
+import footprint from './footprint.wgsl?raw';
+import hit from './hit.wgsl?raw';
 import pass from './pass.wgsl?raw';
 
-export function sampleCode() {
-  const names = surfaceChannels.map((id, i) => 'const ' + id.replaceAll('-', '_').toUpperCase() + ' = ' + i + 'u;');
-  const matter = matterCode().replace(/\bout\b/g, 'towardsViewer');
-  const measured = matter
-    .replace(/(fn lose\([^{]+\{)/, '$1 reliefSlope2 += slope2;')
-    .replaceAll('return body + specular;', 'reflectedSun = specular; return body + specular;');
-  if (!measured.includes('reflectedSun =') || !measured.includes('reliefSlope2 +='))
-    broken('Expose the shine in matter_sun and the slope variance in lose to surface readings');
-  return [srgb, readings, ...names, 'const METAL_FAMILY = ' + family('metal') + 'u;',
-    'const FRESH_SNOW = ' + substance('fine snow') + 'u;',
-    'const AGED_SNOW = ' + substance('old snow') + 'u;',
-    ...['grains','layered','crystal'].map(id => 'const ' + id.toUpperCase() + '_FAMILY = ' + family(id) + 'u;'),
-    'var<private> reflectedSun: vec3f;', 'var<private> reliefSlope2: f32;', measured, sample].join('\n');
-}
+export type SurfaceTarget = 'both' | 'soil' | 'triangles';
 
 const sizes = `const HALO_SIZE = ${ACROSS ** 2}u;
 const BORDER = ${BORDER}i;
@@ -39,4 +50,114 @@ const ACROSS = ${ACROSS}i;
 const FACETS = ${FACETS}u;
 const NODES = ${(1 + GROUND_SIDE) ** 2}u;
 const SURROUNDING = ${SURROUNDING}u;`;
-export const surfaceCode = (ground: string) => [flat, sampleCode(), ground, neighbours, sizes, phase, sunlight, soil, cover, groundLight, pass].join('\n');
+const STANDING = `${shade}
+@group(2) @binding(0) var<uniform> shadeView: ShadeView;
+@group(2) @binding(1) var shadeDepth: texture_depth_2d_array;
+@group(2) @binding(2) var shadeNear: sampler_comparison;`;
+const BARE = 'fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f) -> f32 { return 1.0; }';
+
+const view = reachableShader(flat, ['vertices', 'clip', 'corner']);
+const views = [view, debug, sunlight, sizes, weights, soil, facing, corners, varyings, vertex];
+
+function fillSlot(source: string, name: string, body: string): string {
+  const mark = '// #place ' + name;
+  if (source.split(mark).length !== 2) broken('Provide one surface shader slot for ' + name);
+  return source.replace(mark, body);
+}
+
+const channelIds = new Map(surfaceChannels.map((id, i) => [id.replaceAll('-', '_').toUpperCase(), i + 'u']));
+
+function channelValues(source: string): string {
+  return source.replace(/\b[A-Z][A-Z_0-9]*\b/g, name => channelIds.get(name) ?? name);
+}
+
+function buildSample(only: ReadonlySet<string> | undefined, options: MatterCodeOptions, includeReading: boolean, target: SurfaceTarget, exportChannels = false): string {
+  const matter = matterCode(FAMILIES, only, { ...options, columnar: only?.has('columnar') }).replace(/\bout\b/g, 'towardsViewer');
+  const measured = matter
+    .replace(/(fn lose\([^{]+\{)/, '$1 reliefSlope2 += slope2;')
+    .replaceAll('return body + specular;', 'reflectedSun = specular; return body + specular;');
+  if (!measured.includes('reflectedSun =') || !measured.includes('reliefSlope2 +='))
+    broken('Expose the shine in matter_sun and the slope variance in lose to surface readings');
+  const familyConsts = [
+    'const METAL_FAMILY = ' + family('metal') + 'u;',
+    'const FRESH_SNOW = ' + substance('fine snow') + 'u;',
+    'const AGED_SNOW = ' + substance('old snow') + 'u;',
+    ...['grains', 'layered', 'crystal'].map(id => 'const ' + id.toUpperCase() + '_FAMILY = ' + family(id) + 'u;'),
+  ];
+  const head = includeReading ? [debug] : [];
+  if (exportChannels) for (const [name, value] of channelIds) head.push('const ' + name + ' = ' + value + ';');
+  return [srgb, ...head, ...familyConsts, 'var<private> reflectedSun: vec3f;', 'var<private> reliefSlope2: f32;',
+    measured, sample, includeReading ? exposure : '', target === 'soil' ? '' : placed, includeReading ? channelValues(readings) : ''].join('\n');
+}
+
+export function sampleCode() {
+  return buildSample(undefined, { detail: 'near', extras: true, mixed: true, read: true }, true, 'both', true);
+}
+
+export function surfaceVertexCode(): string {
+  return reachableShader(['const NO_ROW = 0xffffffffu;', ...views].join('\n'));
+}
+
+export function surfaceSkyCode(): string {
+  return reachableShader([srgb, phase, sunlight, shaft, sky, varyings,
+    `@fragment fn surfacePixel(p: SurfaceVertex) -> @location(0) vec4f {
+  return skyColour(atmosphere(p.triangle), p.toEyeM, normalize(p.offsetM));
+}`].join('\n'));
+}
+
+function fragmentPass(ground: string, target: SurfaceTarget, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, trace = false): string {
+  const rock = !only || only.has('crystal') || only.has('layered');
+  const grains = !far && (!only || only.has('grains'));
+  const deposits = fillSlot(fillSlot(cover, 'bed', rock ? bed : ''), 'transport', grains ? transport : '');
+  const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, deposits, varyings, passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
+  const light = fillSlot(fillSlot(groundLight, 'intersection', trace ? intersection : ''), 'shadow',
+    trace ? 'if (visible > 0.0) { visible *= groundShadow(shaft.sun, fp); }' : '');
+  if (target !== 'triangles') modules.push(phase, sunlight, shaft, soil, terrainLight, trace ? groundTrace : '', light);
+  if (target !== 'soil') modules.push(corners, triangles);
+  const soilCall = 'return sampleGround(p, footprintM, channel);';
+  const triangleCall = 'return sampleTriangle(p, channel, footprintM);';
+  modules.push(`fn sampleVertex(p: SurfaceVertex, channel: u32, footprintM: f32) -> SurfaceSample {
+  ${target === 'both' ? 'if (p.page != NO_ROW) { ' + soilCall + ' }' : ''}
+  ${target === 'soil' ? soilCall : triangleCall}
+}`);
+  return modules.join('\n');
+}
+
+export function groundHitSampling(ground: string, standing: boolean) {
+  const sample = buildSample(undefined, { groundTrace: true, detail: 'near', extras: false, mixed: false, read: false }, false, 'both');
+  return [sample, fragmentPass(ground, 'both', false, undefined, false, standing, true), footprint].join('\n');
+}
+
+export function surfaceHitCode(ground: string): string {
+  return reachableShader([reachableShader(flat, ['views']), groundHitSampling(ground, true), hit].join('\n'));
+}
+
+export function surfaceFarCode(ground: string, target: SurfaceTarget = 'both'): string {
+  return reachableShader([buildSample(undefined, { detail: 'far', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, undefined, true), footprint, exposure, pass].join('\n'));
+}
+
+export function surfaceNearCode(ground: string, only: ReadonlySet<string>, target: SurfaceTarget = 'both'): string {
+  return reachableShader([buildSample(only, { detail: 'near', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, only), footprint, exposure, pass].join('\n'));
+}
+
+export function surfaceReadCode(ground: string, only?: ReadonlySet<string>, target: SurfaceTarget = 'both'): string {
+  const options: MatterCodeOptions = only
+    ? { detail: 'near', extras: false, mixed: false, read: true }
+    : { detail: 'far', extras: false, mixed: false, read: true };
+  return reachableShader([buildSample(only, options, true, target), fragmentPass(ground, target, true, only, !only), footprint, read].join('\n'));
+}
+
+export function surfaceSamplingCode(ground: string, standing = false): string {
+  return [buildSample(undefined, { detail: 'near', extras: false, mixed: false, read: true }, true, 'both', true),
+    fragmentPass(ground, 'both', true, undefined, false, standing), sky, footprint].join('\n');
+}
+
+export const surfaceCode = (ground: string) =>
+  [view, surfaceSamplingCode(ground, true), facing, vertex, fillSlot(pass, 'sky', 'if (p.page == 0x40000000u) { return skyColour(atmosphere(p.triangle), p.toEyeM, normalize(p.offsetM)); }'), read].join('\n');
+
+export function shaderStats(code: string) {
+  const lines = code.split('\n').filter(line => line.trim().length > 0).length;
+  const branches = (code.match(/\b(?:if|switch|case|for|while|select)\b|&&|\|\|/g) ?? []).length;
+  const controlBranches = (code.match(/\b(?:if|switch|case|for|while)\b/g) ?? []).length;
+  return { lines, branches, controlBranches };
+}

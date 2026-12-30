@@ -19,3 +19,14 @@ export function boulders(H: Heap, x: number, y: number, z: number, up: number, f
       for (let n = 0; n < 12; n += 4) { const c = u * L.cut[n]! + v * L.cut[n + 1]! + w * L.cut[n + 2]! - L.cut[n + 3]!; if (c > d) d = c; } if (d < 0.12 * D) { const l = 0.3 * D; d += H.rough * D * (noise3D(x / l, y / l, z / l, L.id & 255) + 0.45 * noise3D(x / l * 2.3, y / l * 2.3, z / l * 2.3, 7)); } if (d < best) { best = d; STONE.id = L.id; STONE.size = D; } } }
   return best * 0.85;
 }
+
+export interface BoulderHitSnapshot {
+  readonly distanceM: number;
+  readonly id: number;
+  readonly sizeM: number;
+}
+
+export function sampleBoulders(heap: Heap, xM: number, yM: number, zM: number, upM: number, cellM: number): BoulderHitSnapshot {
+  const distanceM = boulders(heap, xM, yM, zM, upM, cellM);
+  return { distanceM, id: STONE.id, sizeM: STONE.size };
+}

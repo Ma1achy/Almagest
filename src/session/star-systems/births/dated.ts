@@ -5,6 +5,7 @@ import type { AgeState } from '../../../universe/ages/face';
 import type { SystemAgeState } from '../../../universe/ages/system';
 import type { RingOriginRecord, SystemAtMoment } from '../../../universe/births/gives';
 import { AU, type StarSystem } from '../../../universe/systems/record';
+import { systemWithAge } from '../../../universe/systems/dated';
 import { systemReachM } from '../../../engine/simulate/worlds/system/reach';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import { orbitAxesInScene, outward, systemFrame, type Axes } from '../placement';
@@ -51,7 +52,8 @@ export async function systemDate(take: Take, asked: PlaceAsked): Promise<Result<
 }
 
 export function datedScene(date: SystemDate, frame: Frame, eyeM: Vec3 | null, focalPx = 1, system = date.system, oval?: BodyOval): FormationScene {
-  const dressed = date.rings ? withDatedRings(system, date.rings) : system;
+  const atDate = systemWithAge(system, date.ageGyr);
+  const dressed = date.rings ? withDatedRings(atDate, date.rings) : atDate;
   const scene = { ...placed(dressed, frame, date.moment, eyeM, undefined, undefined, { focalPx, before: [], all: true, dated: true, oval }),
     orbitAxes: orbitAxesInScene(outward(dressed)) };
   if (!date.formation) return scene;

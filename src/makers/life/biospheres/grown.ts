@@ -80,7 +80,7 @@ export function branchGrown(world: LifeWorld, seed: number, ask: BranchAsk): Spe
     { name: 'stem', kind: 'support', quantities: { heightM: quantity(heightM, 'm', 0.02, 120), widthM: quantity(Math.max(0.01, heightM * 0.04 * pull ** 0.3), 'm', 0.005, 8) }, tags: ['structural'] },
     { name: 'collector', kind: 'foliage', quantities: { radiusM: quantity(canopyM, 'm', 0.02, 35) }, tags: ['photosynthetic'] },
   ] : role === 'decomposer' ? [{ name: 'mycelium', kind: 'network', quantities: { reachM: quantity(0.5 + 2 * sizeClass, 'm', 0.05, 15) }, tags: ['saprotroph'] }]
-    : [...used.map(limb), { name: hunts ? 'jaws' : 'crop', kind: 'feeding', quantities: { gapeM: quantity(Math.max(0.005, lengthM * (hunts ? 0.18 : 0.09)), 'm', 0.001, 2.5) }, tags: [role] }];
+    : [...used.map(limb), { name: hunts ? 'jaws' : 'crop', kind: 'feeding', quantities: { gapeM: quantity(Math.max(0.005, lengthM * (hunts ? 0.18 : 0.09)), 'm', 0.001, 2.5) }, tags: hunts ? [role, 'grasping'] : [role] }];
 
   const span = 10 + 7 * u('tspan'), rain = home.rainMmYr, drier = rain * (0.35 + 0.25 * u('rlo')), wetter = Math.max(drier + 400, rain * (1.6 + 0.8 * u('rhi')));
   const shade = role === 'producer' ? Math.max(0.015, 0.36 * (1 - u('shade'))) : 0, dry = swims ? 0 : 1, depth = swims ? home.depthM : 300;

@@ -45,3 +45,10 @@ export const WEB: JobSource = { id: 'web', jobs: {
   beam: { estimateMs: WEB_TIMES.beam, keep: EARLY_MAKER, run: (a: { seed: number; from: number; to: number }) => beamOf(a) },
   dark: { estimateMs: WEB_TIMES.dark, run: (a: { seed: number }) => darkOf(a.seed) },
 } };
+
+export function primordialJobs(): readonly JobSource[] {
+  return [
+    { ...EARLY, id: 'primordial/early' },
+    { ...WEB, id: 'primordial/web' },
+  ];
+}

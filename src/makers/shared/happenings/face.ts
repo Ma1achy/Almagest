@@ -4,6 +4,7 @@ import { placeKey, placeParts, WHOLE_UNIVERSE, type PlaceKey } from '../../../un
 import type { Dated } from '../../../universe/ages/face';
 import { bodyOf, stars, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import { YEAR_S, type Moment } from '../../../universe/time/clock';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { formations } from './births';
 import { HappeningCalendar, NOBODY, type CalendarFault, type PeoplesHappenings, type Wanted } from './calendar';
 import type { Happenings, MissingLaw } from './gives';
@@ -16,12 +17,22 @@ import { peopleHappenings, workHappenings } from './laws/peoples';
 import { galaxyTransients, systemTransients } from './laws/transients';
 import { waterHappenings } from './laws/waters';
 import { weatherLightning, weatherStorms } from './laws/weather';
+import { auroraLaws } from './laws/aurora';
+import { fireLaws, fuelFrom } from './laws/burning';
+import { landLaws } from './laws/land';
+import { placeHours } from './laws/place-hours';
+import { skySightLaws } from './laws/sky-sights';
+import type { Weather } from '../../land/weather/gives';
+import { fireRiskOf } from '../../../core/physics/matter/fire-weather';
+import type { BodyEnvironment } from '../../cosmos/magnetism/face';
 import { lives } from './lives';
 import { novae } from './novae';
 import { overlaps, type Happening, type HappeningLaw, type Span, type Told } from './record';
 import { eclipses, tides } from './sky';
 
 const RARE_S = 1e9 * YEAR_S;
+// source: CODATA and IAU 2015, sunlight at the Earth's distance, W/m2.
+const EARTH_SUNLIGHT_WM2 = 1361;
 
 function hasSolidGround(body: Body): boolean {
   return body.make === 'rock' || body.make === 'sea' || body.make === 'ice';
@@ -152,6 +163,48 @@ async function addStellarFlares(
   return null;
 }
 
+async function addHourlyLaws(
+  take: Take,
+  worldAddress: PlaceKey,
+  system: StarSystem,
+  world: Body,
+  moment: Moment,
+  weather: Required<Pick<Weather, 'dated'>>,
+  environment: Extract<BodyEnvironment, { kind: 'world' }> | undefined,
+  laws: HappeningLaw[],
+  missing: MissingLaw[],
+): Promise<AnswerFault | null> {
+  const placeFor = placeHours(weather), seed = worldSeed(system, world);
+  laws.push(...skySightLaws(worldAddress, placeFor), ...landLaws(worldAddress, placeFor));
+  if (environment) {
+    laws.push(...auroraLaws(worldAddress, {
+      seed,
+      radiusM: world.radius,
+      oval: environment.oval,
+      fieldTurnRad: environment.field.rotationAngleRad,
+      starShare: environment.insolationWm2 / EARTH_SUNLIGHT_WM2,
+    }, placeFor));
+  }
+  if (world.make !== 'sea') return null;
+  const lifeFace = await take('life');
+  if (!lifeFace.ok) return noteMissing(missing, 'fire', lifeFace.error);
+  const life = await lifeFace.value.of({ address: worldAddress, moment });
+  if (!life.ok) return noteMissing(missing, 'fire', life.error);
+  const grown = new Map<string, ReturnType<typeof fuelFrom> | undefined>();
+  const vegetation = (direction: Vector3) => {
+    const key = direction.map(x => x.toFixed(4)).join();
+    if (!grown.has(key)) {
+      const web = life.value.web({ direction, cellM: 100 });
+      const dry = web.ok ? web.value.place.dry : undefined;
+      const burns = web.ok && dry && fireRiskOf(dry.oxygenShare, dry.wetness, dry.warmestMonthC) > 0;
+      grown.set(key, burns ? fuelFrom(web.value.cover.share, web.value.cover.heightM) : undefined);
+    }
+    return grown.get(key);
+  };
+  laws.push(...fireLaws(worldAddress, seed, vegetation, placeFor));
+  return null;
+}
+
 async function addWorldLaws(
   take: Take,
   universe: UniverseAsked,
@@ -186,6 +239,7 @@ async function addWorldLaws(
     }
   }
 
+  let environment: Extract<BodyEnvironment, { kind: 'world' }> | undefined;
   const magFace = await take('magnetism');
   if (magFace.ok) {
     const env = await magFace.value.of({ address: worldAddress, moment });
@@ -193,6 +247,7 @@ async function addWorldLaws(
       const hard = noteMissing(missing, 'geomagnetic-storm', env.error);
       if (hard) return hard;
     } else if (env.value.kind === 'world') {
+      environment = env.value;
       const geo = geomagneticStorms(worldAddress, world.name, moment, env.value.wind, env.value.oval);
       if (geo) laws.push(geo);
     }
@@ -210,7 +265,12 @@ async function addWorldLaws(
     } else {
       const stormLaw = weatherStorms(worldAddress, world.radius, air.value);
       if (stormLaw) laws.push(stormLaw);
-      laws.push(weatherLightning(worldAddress, moment, air.value));
+      const { dated } = air.value;
+      if (!dated) laws.push(weatherLightning(worldAddress, moment, air.value));
+      else {
+        const hard = await addHourlyLaws(take, worldAddress, system, world, moment, { dated }, environment, laws, missing);
+        if (hard) return hard;
+      }
     }
   }
 

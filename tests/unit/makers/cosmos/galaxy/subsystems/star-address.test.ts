@@ -5,10 +5,12 @@ import { FarStars } from '../../../../../../src/search/distance/far';
 import { facesFor } from '../../../../../../src/session/plug/faces';
 import { placeKey } from '../../../../../../src/universe/address/place-key';
 import { openCatalogue, keyOf } from '../../../../../../src/universe/catalogue';
+import { HOME } from '../../../../../../src/universe/address/home';
+import { USUAL_UNIVERSE } from '../../../../../../src/core/random/universe';
 import { NONE } from '../../../../../../src/universe/common';
 import type { Address } from '../../../../../../src/universe/interface';
 import { SINGLE_STAR_LEVEL } from '../../../../../../src/session/galaxy/star';
-import { companionRank, VT_LEVEL_MAX } from '../../../../../../src/universe/web/lattice';
+import { binaryLevel, companionRank, vtCellIndex, vtCellSize, VT_LEVEL_MAX } from '../../../../../../src/universe/web/lattice';
 import { valueOf } from '../../../../names/value';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -130,6 +132,26 @@ it('sums the actual camera block with companions and remnants, including the gap
   expect(dead).toBeGreaterThan(0);
   expect(companions).toBeGreaterThan(0);
   expect(branches.block(-1, 0, 0, 0)).toMatchObject({ ok: false, error: { kind: 'outside-law' } });
+});
+
+it('finds a companion by position outside the cell that owns its birth address', async () => {
+  const seed = USUAL_UNIVERSE, address = keyOf(HOME);
+  const field = valueOf(new FarStars(openCatalogue({ seed }), seed).open(HOME));
+  const take = facesFor([galaxy, stars], { seed, how: NONE })(stars);
+  const tree = valueOf(await valueOf(await take('star-tree')).of({ address, moment }));
+  const branches = tree.branches!;
+  const level = binaryLevel, edgePc = vtCellSize(level) * field.unitPc;
+  const x = vtCellIndex(.45, level), y = vtCellIndex(.12, level);
+  const crossing = [];
+  for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++) {
+    const rows = valueOf(branches.block(level, i, j, 0)).stars;
+    crossing.push(...rows.filter(row => row.atPc.some((pointPc, axis) => Math.floor(pointPc / edgePc) !== row.place[axis + 1])));
+  }
+  expect(crossing.length).toBeGreaterThan(0);
+  for (const row of crossing) {
+    expect(valueOf(branches.star(row.address))).toEqual(row);
+    expect(tree.near(row.atPc, 0, Infinity)).toEqual([row]);
+  }
 });
 
 it('resolves a seeded cluster and a bright star through the numbered worker and Find', async () => {

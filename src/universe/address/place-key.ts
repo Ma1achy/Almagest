@@ -26,15 +26,19 @@ export function placeParts(key: string): Result<PlaceParts, PlaceKeyFault> {
   const [galaxy, starText, body, ...rest] = key.split(WITHIN), refused = failed({ kind: 'not-a-place', key } as const);
   if (!galaxy) return refused;
   if (starText === undefined) return succeeded({ galaxy });
-  const star = starText.split('/').map(Number);
+  const words = starText.split('/');
+  if (words.some(word => !/^-?\d+$/.test(word))) return refused;
+  const star = words.map(Number);
   if (!isPlace(star)) return refused;
   if (body === undefined) return succeeded({ galaxy, star });
   if (!body || body.startsWith(GROUND) || body.startsWith(THING)) return refused;
   let ground: TileAt | undefined, thing: string | undefined;
   for (const part of rest) {
-    if (part.startsWith(THING) && !thing) thing = part.slice(THING.length);
+    if (part.startsWith(THING) && part.length > THING.length && !thing) thing = part.slice(THING.length);
     else if (part.startsWith(GROUND) && !ground && !thing) {
-      const [face, level, i, j, more] = part.slice(GROUND.length).split('/').map(Number);
+      const words = part.slice(GROUND.length).split('/');
+      if (words.some(word => !/^-?\d+$/.test(word))) return refused;
+      const [face, level, i, j, more] = words.map(Number);
       if (more !== undefined || ![face, level, i, j].every(Number.isSafeInteger)) return refused;
       ground = { face: face!, level: level!, i: i!, j: j! };
     } else return refused;

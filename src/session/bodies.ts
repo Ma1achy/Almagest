@@ -1,3 +1,6 @@
+import type { Take } from '../universe/address/faces';
+import type { Moment } from '../universe/time/clock';
+import { designPlace } from '../engine/render/level/system';
 import { broken } from '../core/result';
 import { holds, placeKey, placeParts, type PlaceKey } from '../universe/address/place-key';
 import { globeOf, held, heldGlobes, keyOf, mapNote, type MapNote } from '../makers/land/planet-sites/living/ground/relief';
@@ -90,10 +93,10 @@ export class FlatBodies {
     return false;
   }
 
-  level(patches?: PatchView, depthBar?: number): WorldLevel<PatchCell, GroundBody> {
+  level(patches?: PatchView, depthBar?: number, dated?: { take: Take; moment: Moment }): WorldLevel<PatchCell, GroundBody> {
     return {
       steady: true,
-      here: ({ sphere, own, view, address, place, distanceM }) => {
+      here: ({ sphere, own, view, address, place, distanceM, system }) => {
         const { radiusM, planet } = sphere, land = surface(sphere);
         if (!land || !own || !view) return [];
         const depth = land.planet?.giant ? depthBar : undefined;
@@ -103,7 +106,10 @@ export class FlatBodies {
         let ground = saved instanceof FlatGround ? saved : undefined;
         if (!ground) {
           if (land.planet && !this.ensureGlobe(land.planet, radiusM)) return [];
-          ground = new FlatGround(land, radiusM, this.wake, this.maker(), depth);
+          const source = dated && place?.body && !land.small && !planet?.giant && !designPlace(system, sphere)
+            ? { take: dated.take, asked: { address: placeKey(place), moment: dated.moment }, roofReady: () => false }
+            : undefined;
+          ground = new FlatGround(land, radiusM, this.wake, this.maker(), depth, source);
         }
         const pages = ground.select(view, true);
         this.active.add(key);

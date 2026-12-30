@@ -4,13 +4,15 @@ import type { Moment } from '../../../universe/time/clock';
 import { formerTownAt } from './ruin';
 import { elapsedYearsBetween } from './units';
 
-export async function remainsAsked({ args, address, flags, moment, take }: {
+interface RemainsAsk {
   readonly args: readonly string[];
   readonly address: string | null;
   readonly flags: Readonly<Record<string, string>>;
   readonly moment: Moment;
   readonly take: Take;
-}): Promise<Answer<unknown>> {
+}
+
+export async function remainsAsked({ args, address, flags, moment, take }: RemainsAsk): Promise<Answer<unknown>> {
   const worldAddress = flags.address ?? address, siteAddress = args[1];
   const count = flags.many === undefined ? 8 : Number(flags.many);
   if (!worldAddress || !siteAddress || !Number.isSafeInteger(count) || count < 0) {
@@ -37,8 +39,8 @@ export async function remainsAsked({ args, address, flags, moment, take }: {
         buildings.push({ address: plot.building.id, reason: reading.error });
         continue;
       }
-      const { design, wallStuff, wet, repairShare, losses } = reading.value;
-      buildings.push({ address: plot.building.id, design, wallStuff, wet, repairShare, losses });
+      const { design, wallStuff, wet, repairShare, losses, fallenStones, regrowth, interiorFault } = reading.value;
+      buildings.push({ address: plot.building.id, design, wallStuff, wet, repairShare, losses, fallenStones, regrowth, interiorFault });
     }
   }
   return succeeded({

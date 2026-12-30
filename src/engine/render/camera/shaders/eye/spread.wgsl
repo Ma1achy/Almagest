@@ -19,7 +19,10 @@ struct SpreadPass {
 @group(0) @binding(5) var<storage, read_write> spread_out: array<vec4f>;
 
 // #import anatomy.wgsl
+// #import noise.wgsl
 // #import ../../../../../core/random/lattice.wgsl
+
+var<private> step_rad: f32;
 
 const TURNS = 720u;
 const RADII = 72u;
@@ -144,19 +147,6 @@ fn streaks_at(turn: f32, deg: f32, tears: bool) -> vec3f {
   return mix(low, high, k - f32(row));
 }
 
-fn chance(cell: vec2i, salt: u32) -> f32 {
-  let word = lattice_terrain(bitcast<u32>(cell.x), bitcast<u32>(cell.y), salt, spread.grid.w);
-  return f32(word >> 8u) / 16777216.0;
-}
-
-fn smooth_chance(p: vec2f, salt: u32) -> f32 {
-  let c = vec2i(floor(p));
-  let f = smoothstep(vec2f(0.0), vec2f(1.0), fract(p));
-  return mix(
-    mix(chance(c, salt), chance(c + vec2i(1, 0), salt), f.x),
-    mix(chance(c + vec2i(0, 1), salt), chance(c + vec2i(1, 1), salt), f.x), f.y) - 0.5;
-}
-
 fn needle(turn: f32, along: f32, doubling: f32, salt: u32) -> f32 {
   let cells = i32(floor(6.2831853 * exp2(doubling)));
   let place = vec2f(turn * f32(cells), along);
@@ -171,7 +161,7 @@ fn needle(turn: f32, along: f32, doubling: f32, salt: u32) -> f32 {
 // source: speckle of many small particles before the retina, its grain wavelength / pupil and its pattern growing with the wavelength, so that the colours draw each grain out into a needle along the radius: the ciliary corona, van den Berg et al. (2005) PMID 15980257
 fn grain(away: vec2f, wavelength: f32) -> f32 {
   let r = length(away);
-  let finest = max(2.2 * spread.scale.x, 0.00055 / (2.0 * pupil_radius()));
+  let finest = max(2.2 * step_rad, 0.00055 / (2.0 * pupil_radius()));
   let doubling = max(log2(r / finest), 0.0);
   let turn = fract(atan2(away.y, away.x) / 6.2831853);
   let along = log(r / wavelength) / 0.045;
@@ -195,7 +185,7 @@ fn balanced(xyz: vec3f) -> vec3f {
 
 fn corona(away: vec2f, deg: f32) -> vec3f {
   let base = spread.glare.x / (deg * deg * deg) + spread.glare.y / (deg * deg) + spread.glare.z / deg + spread.glare.w;
-  let coarse = spread.scale.x * 2.0 * pupil_radius() / 0.00055;
+  let coarse = step_rad * 2.0 * pupil_radius() / 0.00055;
   // source: ESTIMATE of the reach: the needles are described as a crown some degrees across, and run into an even haze further out
   let contrast = spread.shares.y / max(1.0, sqrt(coarse / 6.0)) * (1.0 - smoothstep(2.0, 6.0, deg));
   let ramp = smoothstep(0.1, 0.3, deg);
@@ -217,7 +207,6 @@ fn corona(away: vec2f, deg: f32) -> vec3f {
 fn spread_at(cell: vec2i, layer_at: u32) -> vec3f {
   let size = i32(spread.layers.x);
   let d = vec2f(cell - vec2i(size >> 1u));
-  let step_rad = spread.scale.x;
   let away = vec2f(d.x, -d.y) * step_rad;
   let r = max(length(away), 0.35 * step_rad);
   let deg = r * 57.2957795;
@@ -252,36 +241,68 @@ fn from_middle(cell: vec2u) -> vec2i {
   return vec2i(cell) - select(vec2i(0), vec2i(grid), cell >= (grid >> vec2u(1u)));
 }
 
+fn near_light(d: vec2i) -> vec3f {
+  return spread_at(d + vec2i(i32(spread.layers.x) / 2), 0u) * near_share(length(vec2f(d)));
+}
+
+fn far_light(d: vec2i) -> vec3f {
+  let half = i32(spread.layers.x) / 2;
+  let r = length(vec2f(d));
+  let taken = near_share(r * spread.scale.y);
+  if (taken >= 1.0) { return vec3f(0.0); }
+  return spread_at(d + vec2i(half), spread.layers.z) * (1.0 - taken) * (1.0 - smoothstep(0.8, 1.0, r / f32(half)));
+}
+
 @compute @workgroup_size(8, 8)
 fn near_spread(@builtin(global_invocation_id) gid: vec3u) {
+  step_rad = spread.scale.x;
   if (gid.x >= spread.grid.x || gid.y >= spread.grid.y) { return; }
   let half = i32(spread.layers.x) / 2;
   let d = from_middle(gid.xy);
   var light = vec3f(0.0);
   if (max(abs(d.x), abs(d.y)) <= half) {
-    light = spread_at(d + vec2i(half), 0u) * near_share(length(vec2f(d)));
+    light = near_light(d);
   }
   spread_out[gid.y * spread.grid.x + gid.x] = vec4f(light, 0.0);
 }
 
 @compute @workgroup_size(8, 8)
 fn far_spread(@builtin(global_invocation_id) gid: vec3u) {
+  step_rad = spread.scale.x * spread.scale.y;
   if (gid.x >= spread.grid.x || gid.y >= spread.grid.y) { return; }
   let half = i32(spread.layers.x) / 2;
   let d = from_middle(gid.xy);
   var light = vec3f(0.0);
-  if (max(abs(d.x), abs(d.y)) <= half) {
-    let r = length(vec2f(d));
-    let taken = near_share(r * spread.scale.y);
-    if (taken < 1.0) {
-      light = spread_at(d + vec2i(half), spread.layers.z) * (1.0 - taken) * (1.0 - smoothstep(0.8, 1.0, r / f32(half)));
-    }
-  }
+  if (max(abs(d.x), abs(d.y)) <= half) { light = far_light(d); }
   spread_out[gid.y * spread.grid.x + gid.x] = vec4f(light, 0.0);
 }
 
 @compute @workgroup_size(1)
 fn middle_spread(@builtin(global_invocation_id) gid: vec3u) {
+  step_rad = spread.scale.x;
   if (gid.x > 0u) { return; }
   spread_out[0] = vec4f(spread_at(vec2i(i32(spread.layers.x) / 2), 0u), 1.0);
+}
+
+fn lamp_cells(lamp: u32) -> u32 { return 64u + lamp * 2u * spread.layers.x * spread.layers.x; }
+
+@compute @workgroup_size(8, 8)
+fn lamp_spread(@builtin(global_invocation_id) gid: vec3u) {
+  let size = spread.layers.x;
+  if (gid.x >= size || gid.y >= 2u * size) { return; }
+  let far = gid.y >= size;
+  step_rad = spread.scale.x * select(1.0, spread.scale.y, far);
+  let d = vec2i(vec2u(gid.x, gid.y % size)) - vec2i(i32(size) / 2);
+  var light: vec3f;
+  if (far) { light = far_light(d); } else { light = near_light(d); }
+  spread_out[lamp_cells(spread.grid.z) + gid.y * size + gid.x] = vec4f(light, 0.0);
+}
+
+@compute @workgroup_size(1)
+fn lamp_sum(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x > 0u) { return; }
+  let first = lamp_cells(spread.grid.z);
+  var sum = vec3f(0.0);
+  for (var i = 0u; i < 2u * spread.layers.x * spread.layers.x; i++) { sum += spread_out[first + i].rgb; }
+  spread_out[spread.grid.z] = vec4f(sum, 1.0);
 }

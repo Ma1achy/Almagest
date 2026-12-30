@@ -4,7 +4,7 @@ import { tidalPlace } from '../placement';
 import { hermiteWeights } from '../../sim/merger/interpolation';
 import { type MergerFlowLattice } from '../../sim/merger/records';
 import type { Vec3, Mat3, RelaxRole } from './map';
-import { EMITTER_SCALE } from './splat';
+import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 
 export interface TidalMapInputs {
   coreSim: Vec3;
@@ -126,10 +126,10 @@ export class TidalSheet {
     if (role === 'star') {
       const u = this.uni;
       seedUniforms(seed, u);
-      const x = Math.hypot(px, py) / EMITTER_SCALE;
+      const x = Math.hypot(px, py) / SCENE_RD;
       const pl = this.plunge;
       const rem = this.m.remnant;
-      const aH = REMNANT_HERNQUIST_A * EMITTER_SCALE * s;
+      const aH = REMNANT_HERNQUIST_A * SCENE_RD * s;
       const spacing = (r: number) => Math.cbrt(Math.max(r, 1e-3 * aH)) * (r + aH);
       const sizeAt = (r: number) => Math.min(Math.max(
         (spacing(r) / spacing(2.414 * aH)) * Math.exp(-0.5 * (x - 1.68)), 0.6), 3.0) * Math.cbrt(REMNANT_THICKEN);
@@ -178,7 +178,7 @@ export class TidalSheet {
     }
     const R = Math.hypot(px, py);
     const rs = SETTLED_GAS_CONTRACT * R;
-    const w = SETTLED_GAS_WARP * smooth01(1.0 * EMITTER_SCALE, 3.0 * EMITTER_SCALE, rs);
+    const w = SETTLED_GAS_WARP * smooth01(1.0 * SCENE_RD, 3.0 * SCENE_RD, rs);
     let g: Vec3 = [L[0] + w * (sY * n[0] - L[0]), L[1] + w * (sY * n[1] - L[1]), L[2] + w * (sY * n[2] - L[2])];
     const gl = Math.hypot(g[0], g[1], g[2]) || 1;
     g = [g[0] / gl, g[1] / gl, g[2] / gl];

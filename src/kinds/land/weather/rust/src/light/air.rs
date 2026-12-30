@@ -39,7 +39,11 @@ impl<T> Out<T> {
     }
 }
 
+#[path = "air_peak.rs"]
+mod air_peak;
+
 pub struct Scat {
+    pub eddington: [bool; NL],
     pub prof: Vec<f32>,
     pub sca: V,
     pub abs: V,
@@ -136,6 +140,7 @@ impl Air {
                     abs,
                     phase: ph.chunks_exact(nl).map(|row| std::array::from_fn(|i| row[i])).collect(),
                     chi: vec![],
+                    eddington: [false; NL],
                     peak: ZERO,
                 }
             })
@@ -481,7 +486,7 @@ impl Air {
         self.beta = o.beta;
         let n = o.order;
         let nt = 4096;
-        for s in self.scat.iter_mut() {
+        for (index, s) in self.scat.iter_mut().enumerate() {
             let mut chi = vec![ZERO; n + 2];
             let np = s.phase.len();
             let mut tot = ZERO;
@@ -512,18 +517,7 @@ impl Air {
                 }
             }
             if o.delta > 0. {
-                let f = chi[n + 1];
-                for q in 0..NL {
-                    let d = o.delta * f[q].clamp(0., 0.95);
-                    s.peak[q] = s.sca[q] * d;
-                    s.sca[q] *= 1. - d;
-                    for l in 0..=n {
-                        chi[l][q] = (chi[l][q] - d) / (1. - d)
-                    }
-                    for p in s.phase.iter_mut() {
-                        p[q] /= 1. - d
-                    }
-                }
+                air_peak::scale_peak(s, &mut chi, n, o.delta, self.top as f32, index > 0);
             }
             s.chi = chi
         }

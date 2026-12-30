@@ -20,12 +20,12 @@ afterEach(() => { vi.restoreAllMocks(); });
 const sky = openCatalogue({ seed: 1 });
 const digest = (data: ArrayBufferView) => createHash('sha256').update(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)).digest('hex').slice(0,16);
 
-// source: Seed 1 at clock zero before removing the volume records, measured by this test.
+// source: Seed 1 at clock zero with the live equilibrium gas and molecular birth records, measured by this test.
 const baseline = {
-  group: ['3aae24d0c8295ef1','2606419e2a232485','41a795d37c70841d','79bb4bfea2b65858','6ae9a6c30b2d3aa3','040d6f4912706a2c'],
-  'compact-group': ['d191e5e20227ecdb','f9b8c276717490c1','7de52260ff2ddcf0','42ffa69890f6f131','01506fa6faadc093','213e5615cdf011c2'],
-  cluster: ['35e542467029b4dd','48844857b009d051','c378d036dcc6c8d5','1b5d534d5bc04b20','d5686084325dc37f','58a425ef91a92433'],
-  merger: ['b77bc31a90570856','2d6ab04db34035f9','af3ae9cf001563a0','7b3aa4268c2dbba9','e06868e05bd1adfa','fe67e11c4f5947b4','3abe03484f24dec2'],
+  group: ['3aae24d0c8295ef1','9bcaf1ccc5b2bad9','4709740aedf20c77','79bb4bfea2b65858','21e3548b989ca847','040d6f4912706a2c'],
+  'compact-group': ['d191e5e20227ecdb','aaf387cee39f386f','696ecb5dab995d1f','42ffa69890f6f131','5d36a1589f87c641','213e5615cdf011c2'],
+  cluster: ['35e542467029b4dd','7c2f9710fd73bf19','e6175654d488f7f2','1b5d534d5bc04b20','c385e82fff49f1f7','58a425ef91a92433'],
+  merger: ['7ec15ced4ee2c20c','194fca6a07fa6ca9','af3ae9cf001563a0','7b3aa4268c2dbba9','e06868e05bd1adfa','b4da1d372463a5c8','3abe03484f24dec2'],
 };
 
 for (const [name, expected] of Object.entries(baseline)) it(name, () => {

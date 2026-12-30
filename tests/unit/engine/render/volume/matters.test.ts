@@ -95,8 +95,10 @@ it('makes the matter of a galaxy coarse first in a worker, keeps it until the fi
       }
     }
     for (const item of ready) {
-      if (item.job === 'regions') {
+      if (item.job === 'regions' || item.job === 'nebulae') {
         item.resolve({ result: succeeded([]) });
+      } else if (item.job === 'stir') {
+        item.resolve({ words: new Uint32Array(4) });
       } else {
         const { side, shadowed } = item.data as GalaxyMatterAsk;
         item.resolve({ result: succeeded(marchedParts(laws.structure).map(ctx => galaxyMatter(ctx, 64, { shadowed: false })).map(matter => ({ ...matter, side, shadowed }))) });
@@ -136,6 +138,7 @@ it('makes the matter of a galaxy coarse first in a worker, keeps it until the fi
     return { reading, light: space?.light, news: out.volumes.take([]) };
   };
 
+  const asked = () => pendingJobs.filter(j => j.job === 'matter').map(j => (j.data as GalaxyMatterAsk).side);
   stepFrame([0, 0, 6]);
   expect(syncGasCalls).toBe(0);
   await new Promise(r => setTimeout(r, 0));
@@ -147,13 +150,13 @@ it('makes the matter of a galaxy coarse first in a worker, keeps it until the fi
   const waiting = stepFrame([0, 0, 6]);
   expect(waiting.light!.parts).toHaveLength(0);
   expect(world.late).toContain(address);
-  expect(pendingJobs.map(j => (j.data as GalaxyMatterAsk).side)).toEqual([64]);
+  expect(asked()).toEqual([64]);
 
   await flushJobs(j => j.job === 'matter');
   const coarse = stepFrame([0, 0, 6]);
+  await flushJobs(j => j.job === 'nebulae' || j.job === 'stir');
   expect(coarse.light!.parts).toHaveLength(1);
-  const [asked] = pendingJobs.map(j => (j.data as GalaxyMatterAsk).side);
-  expect(asked).toBeGreaterThan(64);
+  expect(asked()[0]).toBeGreaterThan(64);
   expect(stepFrame([0, 0, 6]).light!.parts[0]!.matter).toBe(coarse.light!.parts[0]!.matter);
 
   await flushJobs(j => j.job === 'matter');

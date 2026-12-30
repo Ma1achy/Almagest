@@ -1,5 +1,6 @@
+import { nextTurn } from '../../../core/workers/turn';
 import { failed, succeeded, unhandled } from '../../../core/result';
-import { allNetsInWorld, buildWorldInfrastructure, type WorldInfrastructure } from '../../../makers/built/networks/grow/world';
+import { allNetsInWorld, infrastructureByTown, type WorldInfrastructure } from '../../../makers/built/networks/grow/world';
 import type { Networks } from '../../../makers/built/networks/gives';
 import type { SystemSpace } from '../../../makers/built/networks/grow/system';
 import type { NetKindId } from '../../../makers/built/networks/types';
@@ -7,6 +8,9 @@ import type { Answer, AnswerFault, Face, PlaceAsked, Take, UniverseAsked } from 
 import { placeKey, placeParts } from '../../../universe/address/place-key';
 import { places } from '../../../universe/systems/orbits/orbit';
 import { atPlace } from '../../run/fields/addressed';
+import { foodStores } from './stores';
+import { vehicleWorks } from './transport';
+import { workshops } from './workshops';
 import { closedLinksAt } from './changes';
 
 async function spaceAt(take: Take, asked: PlaceAsked): Promise<Answer<SystemSpace>> {
@@ -24,13 +28,16 @@ async function spaceAt(take: Take, asked: PlaceAsked): Promise<Answer<SystemSpac
     : failed({ kind: 'nothing-there', address: asked.address, what: 'the home world at this date' });
 }
 
-function reading(world: WorldInfrastructure, orbitFault?: AnswerFault): Networks {
+function reading(take: Take, world: WorldInfrastructure, stores: Awaited<ReturnType<typeof foodStores>>, orbitFault?: AnswerFault): Networks {
   const nets = allNetsInWorld(world);
   const solved = [
     world.worldSolvedByKind, world.system.solvedByKind, world.stars?.solvedByKind,
     ...world.regions.flatMap(region => [region.solvedByKind, ...region.towns.map(town => town.solvedByKind)]),
   ].flatMap(scope => Object.values(scope ?? {}));
   return {
+    ...stores,
+    vehicleWorks: () => vehicleWorks(world),
+    workshops: () => workshops(take, world),
     infrastructure: part => part === 'orbit' && orbitFault ? failed(orbitFault) : succeeded(world),
     nets: (kind?: NetKindId) => succeeded(kind ? nets.filter(net => net.kind === kind) : nets),
     flow: id => {
@@ -52,8 +59,14 @@ export async function openNetworks(take: Take, { how }: UniverseAsked): Promise<
     const reachedOrbit = world.value.record.plan.steps.orbit.firstReachedYears;
     const space = reachedOrbit === null || reachedOrbit > world.value.snapshot.elapsedYears
       ? succeeded(undefined) : await spaceAt(take, asked);
-    const built = buildWorldInfrastructure(world.value, how.peoples, { cutIds: cuts.value, space: space.ok ? space.value : undefined });
-    if (built.ok) return succeeded(reading(built.value, space.ok ? undefined : space.error));
+    const towns = infrastructureByTown(world.value, how.peoples, { cutIds: cuts.value, space: space.ok ? space.value : undefined });
+    let next = towns.next();
+    while (!next.done) {
+      await nextTurn();
+      next = towns.next();
+    }
+    const built = next.value;
+    if (built.ok) return succeeded(reading(take, built.value, await foodStores(take, world.value), space.ok ? undefined : space.error));
     const fault = built.error;
     switch (fault.kind) {
       case 'absent-on-world': return failed({ kind: 'nothing-there', address: asked.address, what: 'infrastructure' });

@@ -1,0 +1,22 @@
+import { airOffsets } from './record';
+import erf from '../../../../core/math/integration/erf.wgsl?raw';
+import beckmann from '../../../../core/physics/light/within/beckmann.wgsl?raw';
+import fresnel from '../../../../core/physics/light/fresnel.wgsl?raw';
+import lattice from '../../../../core/random/lattice.wgsl?raw';
+import gradient from '../../../../core/random/gradient.wgsl?raw';
+import srgb from '../../shaders/srgb.wgsl?raw';
+import tables from './tables.wgsl?raw';
+import scattering from './scattering.wgsl?raw';
+import terrain from './terrain.wgsl?raw';
+import field from './field.wgsl?raw';
+import density from './density.wgsl?raw';
+import cloud from './cloud.wgsl?raw';
+import sea from './sea.wgsl?raw';
+import airglow from '../../../../core/physics/light/gas/airglow.wgsl?raw';
+import glow from './glow.wgsl?raw';
+import sight from './sight.wgsl?raw';
+import closure from '../march/closure.wgsl?raw';
+import interval from '../march/air.wgsl?raw';
+
+export const airLaws = [closure, erf, beckmann, fresnel, lattice, gradient, srgb, airOffsets(), tables, scattering, terrain, field, density, cloud, sea, airglow, glow, sight];
+export const airModules = [...airLaws, interval];

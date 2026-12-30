@@ -6,10 +6,10 @@ export const between = (from: number, to: number, share: number) => from + (to -
 export const MARGIN_SAMPLES = 33;
 
 // source: Gullstrand schematic eye: cornea radius 7.8 mm, globe radius 12 mm with its centre 13.5 mm behind the apex, entrance pupil 3.05 mm behind the apex.
-const CORNEA_MM = 7.8;
-const GLOBE_MM = 12;
+export const CORNEA_MM = 7.8;
+export const GLOBE_MM = 12;
 const APEX_MM = 3.05;
-const GLOBE_CENTRE_MM = APEX_MM - 13.5;
+export const GLOBE_CENTRE_MM = APEX_MM - 13.5;
 
 export interface MarginPoint {
   readonly inner: readonly [number, number, number];

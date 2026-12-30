@@ -1,11 +1,10 @@
 import { scheduler } from 'node:timers/promises';
-import { existsSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { writePng } from '../../../../../tools/cli/png.mjs';
 import { add, cross, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { bandFromUm } from '../../../../../src/core/physics/light/spectrum/bands';
 import { atPlace } from '../../../../../src/engine/run/fields/addressed';
-import { skyPicture } from '../../../../../src/engine/render/volume/air/picture';
 import plug from '../../../../../src/kinds/land/planet/living/air/plug';
 import { UniverseChanges } from '../../../../../src/names/change/updates';
 import { FieldSource } from '../../../../../src/search/field/site';
@@ -17,8 +16,10 @@ import { catalogueAddress } from '../../../../../src/universe/catalogue/address'
 import { NONE } from '../../../../../src/universe/common';
 import { steps, written } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
+import { picturePath } from '../../../helpers/picture-path';
 import { expose } from './exposure';
-import { stampLabel } from './label';
+import { checkLabel, stampLabel } from './label';
+import { drawAirFrameWgsl } from './native-air';
 
 interface Pick {
   readonly kind: string;
@@ -39,7 +40,7 @@ function sunlitSpot(starDir: Vector3, elevationDeg: number): Vector3 {
 }
 
 it('draws other generated air from the same seeded catalogue', async () => {
-  if (!process.env.AIR_WORLDS && !existsSync('.job/render-worlds.txt')) {
+  if (!process.env.AIR_WORLDS) {
     expect(plug.gives.air.from).toEqual(['planet', 'weather', 'clouds', 'ground', 'waters', 'light']);
     return;
   }
@@ -91,28 +92,35 @@ it('draws other generated air from the same seeded catalogue', async () => {
     }
     const air = await atPlace(take, 'air', { address, moment });
     const column = air.ok ? air.value.at({ direction: spotDir, cellM: 500, heightM: 50 }) : air;
-    const view = column.ok ? column.value.open() : column;
+    if (!column.ok) {
+      report.push({ ...info, error: column.error });
+      continue;
+    }
+    const view = column.value.open();
     if (!view.ok) {
       report.push({ ...info, error: view.error });
       continue;
     }
-    const sunEnu = view.value.lamps[0]?.eastNorthUp ?? [0, 1, 0.3];
+    const lamp = view.value.lamps[0];
+    if (!lamp || !view.value.pack) return expect.fail('Supply a lamp and solved tables for ' + address);
+    const sunEnu = lamp.eastNorthUp;
     const horiz = Math.hypot(sunEnu[0], sunEnu[1]);
     const hx = horiz > 1e-4 ? sunEnu[0] / horiz : 0, hy = horiz > 1e-4 ? sunEnu[1] / horiz : 1;
     const pitch = 8 * Math.PI / 180;
     const forward: Vector3 = [hx * Math.cos(pitch), hy * Math.cos(pitch), Math.sin(pitch)];
     const right: Vector3 = [hy, -hx, 0];
     const width = 1088, height = 612, fov = 58;
-    const picture = await skyPicture(view.value, { width, height, focalPx: width / (2 * Math.tan(fov * Math.PI / 360)), forward, right }, () => scheduler.yield());
-    if (!picture.ok) report.push({ ...info, error: picture.error });
-    else {
-      const pixels = expose(picture.value, -0.2, { width, height, fov, wb: 5500, glare: 1 });
-      stampLabel(pixels, width, height, 'NEW - ' + kind + ' ' + Math.round(pressurePa) + ' PA ' + Math.round(starK) + ' K', 12, 12);
-      const file = '.job/rounds/world-' + (++drawn) + '-' + kind + '.png';
-      writePng(file, width, height, pixels);
-      report.push({ ...info, file, scaleM: column.ok ? column.value.scaleM : 0, lamps: view.value.lamps.slice(0, 3), sky: view.value.sky, cells: view.value.cells });
-    }
-    writeFileSync('.job/skies.json', JSON.stringify(report, null, 2));
+    const focalPx = width / (2 * Math.tan(fov * Math.PI / 360));
+    const packed = valueOf(view.value.pack());
+    const picture = drawAirFrameWgsl(packed, [0, 0, 0.05], width, height, focalPx, forward, right, false, true, true);
+    expect(picture.rgb.every(Number.isFinite)).toBe(true);
+    const pixels = expose(picture.rgb, -0.2, { width, height, fov, wb: 5500, glare: 1 });
+    const file = picturePath('CHECK-world-' + (++drawn) + '-' + kind + '.png');
+    stampLabel(pixels, width, height, checkLabel(kind) + ' ' + Math.round(pressurePa) + ' PA ' + Math.round(starK) + ' K', 12, 12);
+    if (file) writePng(file, width, height, pixels);
+    report.push({ ...info, file, scaleM: column.value.scaleM, lamps: view.value.lamps.slice(0, 3), sky: view.value.sky, cells: view.value.cells });
+    const reportFile = picturePath('skies.json');
+    if (reportFile) writeFileSync(reportFile, JSON.stringify(report, null, 2));
   }
   expect(drawn, JSON.stringify(report)).toBe(6);
 }, 3600000);

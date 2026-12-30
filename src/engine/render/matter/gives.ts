@@ -5,6 +5,9 @@ import type { TileAt } from '../../../universe/address/place-key';
 import type { Answer, Spot } from '../../../universe/address/faces';
 
 export interface GroundSamples {
+  readonly relief?: Float32Array;
+  readonly detailShare?: number;
+  readonly datum?: import('../../../makers/land/planet-sites/land/ground/datum').Datum;
   readonly rows?: Uint32Array;
   readonly missing?: string;
   readonly tile: TileAt;
@@ -45,6 +48,7 @@ export interface SurfaceHere {
   readonly recipe?: MaterialRow;
 }
 export interface PictureOf {
+  rockAt?(spot: Spot): Promise<Answer<import('../../../makers/land/terrain/rock-look/records').RockFaceRecord>>;
   readonly design?: DesignSky;
   palette?(names: readonly string[]): Answer<{ rows: readonly (MaterialRow | null)[]; age: number }>;
   surface(spot: Spot, page?: GroundSamples): Answer<SurfaceHere>;

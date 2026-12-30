@@ -57,6 +57,7 @@ export interface AirView {
     transmission?: Float32Array;
     tracedWm2SrUm?: Float32Array;
   }>;
+  pack?(): Answer<Float32Array>;
 }
 
 export interface AirColumn {

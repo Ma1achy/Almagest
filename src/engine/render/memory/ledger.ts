@@ -118,12 +118,18 @@ function toHandle(entry: InternalEntry): AllocationHandle {
   };
 }
 
+function arenaRanges(capacity: number) {
+  const ranges = new Ranges();
+  ranges.give(ranges.take(capacity), capacity);
+  return ranges;
+}
+
 export class MemoryLedger {
   private readonly entries = new Map<string, InternalEntry>();
   private readonly childCounts = new Map<string, number>();
   private readonly owners = new Map<string, OwnerTrack>();
   private readonly primaryRanges: Record<ResourceKind, Ranges>;
-  private meshIndexRanges = new Ranges();
+  private meshIndexRanges: Ranges;
   private readonly kindState: Record<ResourceKind, KindState>;
   private nextId = 1;
   private generation = 1;
@@ -143,12 +149,13 @@ export class MemoryLedger {
 
   constructor(readonly budget: StoreBudget = defaultStoreBudget(), onEvict?: (handle: AllocationHandle) => void) {
     this.onEvict = onEvict;
+    this.meshIndexRanges = arenaRanges(budget.meshIndexBytes);
     this.primaryRanges = {
-      mesh: new Ranges(),
-      instance: new Ranges(),
-      brick: new Ranges(),
-      page: new Ranges(),
-      texture: new Ranges(),
+      mesh: arenaRanges(this.capacityUnits('mesh')),
+      instance: arenaRanges(this.capacityUnits('instance')),
+      brick: arenaRanges(this.capacityUnits('brick')),
+      page: arenaRanges(this.capacityUnits('page')),
+      texture: arenaRanges(this.capacityUnits('texture')),
     };
     this.kindState = {
       mesh: { bytes: 0, entries: 0, pinnedEntries: 0, pinnedBytes: 0, usedUnits: 0, evictions: 0, dedupHits: 0 },
@@ -498,10 +505,10 @@ export class MemoryLedger {
     this.childCounts.clear();
     this.owners.clear();
     for (const kind of RESOURCE_KINDS) {
-      this.primaryRanges[kind] = new Ranges();
+      this.primaryRanges[kind] = arenaRanges(this.capacityUnits(kind));
       this.kindState[kind] = { bytes: 0, entries: 0, pinnedEntries: 0, pinnedBytes: 0, usedUnits: 0, evictions: 0, dedupHits: 0 };
     }
-    this.meshIndexRanges = new Ranges();
+    this.meshIndexRanges = arenaRanges(this.budget.meshIndexBytes);
     this.usedBytes = this.coarseBytes = this.pinnedBytes = 0;
     this.uploadedBytesThisFrame = this.pendingUploadBytes = this.pendingUploadItems = 0;
   }

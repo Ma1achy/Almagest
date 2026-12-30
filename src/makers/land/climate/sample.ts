@@ -150,7 +150,7 @@ export function seasonStateAt(sky: ClimateSky, moment: Moment): SeasonState {
 const WARMEST_AFTER_NOON_RAD = 0.52;
 
 const _idx = new Int32Array(4);
-const _w = new Float32Array(4);
+const _w = new Float64Array(4);
 
 function read4(arr: Float32Array): number {
   return (

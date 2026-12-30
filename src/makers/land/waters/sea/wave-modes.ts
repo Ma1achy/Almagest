@@ -206,6 +206,7 @@ export interface BuiltWaveModes {
 }
 
 export function buildWaveModes(spec: {
+  readonly seed: number;
   readonly deepState: WaveState;
   readonly localShape: WaveShape;
   readonly swells: readonly SwellTrain[];
@@ -288,10 +289,11 @@ export function buildWaveModes(spec: {
     const bVal = curvatureSpectrumB(localShape, k) * calmSq;
     if (bVal <= 1e-14) continue;
 
+    const rotation = unitRandom(ik, WAVENUMBER_BINS, ANGLE_BINS, spec.seed);
     let dirNorm = 0;
     const dirSamples: number[] = [];
     for (let ia = 0; ia < ANGLE_BINS; ia++) {
-      const az = ia * dTheta;
+      const az = (ia + rotation) * dTheta;
       const relAngle = angleDiffRad(az, refractedTargetWindDir);
       const sVal = directionalSpread(localShape, k, relAngle) * dTheta;
       dirSamples.push(sVal);
@@ -311,7 +313,7 @@ export function buildWaveModes(spec: {
       const fracAngle = dirSamples[ia]! * scaleNorm;
       const modeSlopeVar = bVal * dLnK * fracAngle * envSq;
       const modeHeightVar = (modeSlopeVar / (k * k)) * shoaling * shoaling;
-      addRay(k, ia * dTheta, modeHeightVar, modeSlopeVar, resWeight, omega0, periodS0, ik * 32 + ia + 1);
+      addRay(k, (ia + rotation) * dTheta, modeHeightVar, modeSlopeVar, resWeight, omega0, periodS0, ik * 32 + ia + 1);
     }
   }
 
@@ -328,10 +330,11 @@ export function buildWaveModes(spec: {
     const targetSwDir = sw.directionRad + refractionBlend * 0.85 * angleDiffRad(shoreAngleRad, sw.directionRad);
     const spreadWidth = Math.max(sw.directionalSpreadRad, 0.28);
 
+    const rotation = unitRandom(sIdx + WAVENUMBER_BINS, WAVENUMBER_BINS, ANGLE_BINS, spec.seed);
     let swNorm = 0;
     const swWeights: number[] = [];
     for (let ia = 0; ia < ANGLE_BINS; ia++) {
-      const az = ia * dTheta;
+      const az = (ia + rotation) * dTheta;
       const da = angleDiffRad(az, targetSwDir);
       const wAz = Math.exp(-0.5 * (da / spreadWidth) ** 2);
       swWeights.push(wAz);
@@ -345,7 +348,7 @@ export function buildWaveModes(spec: {
       const rayShare = swWeights[ia]! * invSwNorm;
       const modeHeightVar = ((dampedHs * shoaling) ** 2 / 16) * rayShare;
       const modeSlopeVar = modeHeightVar * kSw * kSw;
-      addRay(kSw, ia * dTheta, modeHeightVar, modeSlopeVar, resWeight, omegaSw, periodSw, 800 + sIdx * 32 + ia);
+      addRay(kSw, (ia + rotation) * dTheta, modeHeightVar, modeSlopeVar, resWeight, omegaSw, periodSw, 800 + sIdx * 32 + ia);
     }
   }
 

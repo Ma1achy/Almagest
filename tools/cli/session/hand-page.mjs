@@ -7,6 +7,7 @@ import { chipBrowser, screenBrowser, softBrowser } from '../browser/soft-browser
 import { buildId, guardPage, softCanvas, judge } from '../gpu-safe/guard.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 import { usage } from '../../../src/ui/verbs.mjs';
+import { bareQuery } from '../twin/query.mjs';
 import { newerThan } from './newer.mjs';
 import { picture, readThings } from './see.mjs';
 import { hands, padInThePage } from './hand.mjs';
@@ -16,7 +17,12 @@ export const handPage = value => typeof value === 'string' && /^bare(\?.*)?$/.te
 export const pagePaths = { bare: 'index.html' };
 
 export async function startHand(flags, settings, on = 'soft') {
-  const [kind, query = ''] = (flags.page ?? 'bare').split(/\?(.*)/s);
+  const [kind, supplied = ''] = (flags.page ?? 'bare').split(/\?(.*)/s);
+  const startup = new URLSearchParams(supplied);
+  if (flags.seed !== undefined || flags.change !== undefined) {
+    for (const [key, value] of new URLSearchParams(bareQuery({ seed: flags.seed, change: flags.change }))) startup.set(key, value);
+  }
+  const query = startup.toString();
   const [width, height] = (flags.size ?? '1280x800').split('x').map(Number);
   const timeout = 1000 * Number(flags.within ?? 180);
   const soft = on !== 'chip' && on !== 'screen', screen = on === 'screen', scale = Number(process.env.GPU_PROBE ?? 0);

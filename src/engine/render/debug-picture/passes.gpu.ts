@@ -8,6 +8,8 @@ export interface PicturePass {
   readonly bindMatter: ReturnType<PictureMatter['forPass']>;
 }
 
+export type PictureEncoder = GPUCommandEncoder;
+
 export class FlatPasses {
   private readonly colour: GPURenderPassColorAttachment;
   private readonly depth: GPURenderPassDepthStencilAttachment;

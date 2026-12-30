@@ -16,3 +16,17 @@ it('keeps the reflected share in the substance slot read by the shader', () => {
   const output = run(words, new Float32Array(4), indices.length, 2, 'out[o] = substance_row(i).front; out[o + 1u] = WATER_FRONT;');
   expect([...output]).toEqual(front.flatMap(value => [value, front[1]]));
 });
+
+it('integrates grain returns over the incident hemisphere before mixing wet and dry layers', async () => {
+  const { grainReturn, wetScatterRatio } = await import('../../../../../../src/engine/simulate/matter/light/grain');
+  const { optics } = await import('../../../../../../src/engine/simulate/matter/light/front');
+  expect(grainReturn(1)).toBe(0);
+  expect(wetScatterRatio(optics.WATER_INDEX)).toBe(0);
+  for (const index of [1.45,1.5,1.54,1.66,2.42]) {
+    const wet = grainReturn(index / optics.WATER_INDEX, 4096);
+    const dry = grainReturn(index, 4096);
+    expect(Math.abs(wetScatterRatio(index) - wet / dry)).toBeLessThan(.002);
+    const grain = { ...SUBSTANCES[0]!, index, metal: undefined, scatterPerM: 4000 };
+    expect(substanceFloats(grain, bands)[15]).toBeCloseTo(wet / dry, 2);
+  }
+});

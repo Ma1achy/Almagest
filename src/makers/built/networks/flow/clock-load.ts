@@ -1,6 +1,7 @@
+import { clamp } from '../../../../core/math/vec';
 import { phase, rate, YEAR_S } from '../../../../universe/time/clock';
 import type { PeopleBaseRecord } from '../../settlements/records';
-import { clampUnit, type Moment, type Ratio, type UnitDir3 } from '../../settlements/units';
+import type { Moment, Ratio, UnitDir3 } from '../../settlements/units';
 import type { NetKindRecord } from '../types';
 
 // source: Earth mean solar day 86400 s; principal lunar semidiurnal M2 tide period 44714 s (12.4206 h).
@@ -47,7 +48,7 @@ export function evaluateNetClockLoad(
 
   const sunElevationWave = Math.sin((rawDay - 0.25) * 2 * Math.PI);
   const isNight = sunElevationWave < 0;
-  const solarSupplyFactor = clampUnit(Math.max(0, sunElevationWave) * 1.15);
+  const solarSupplyFactor = clamp(Math.max(0, sunElevationWave) * 1.15, 0, 1);
 
   const sightless = env.people !== undefined && env.people.senses.sight <= 0.01;
   const eveningBell = Math.exp(-(((localHour - 19.5) / 2.6) ** 2)) + 0.45 * Math.exp(-(((localHour - 7.5) / 2.0) ** 2));

@@ -26,7 +26,7 @@ export function dressMade(page: Page, source: Sheet, m: MadeWorld, face: number,
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, d = onOld(at(x + 1, y + 1)), ch = s.c.subarray(o * m.channels, (o + 1) * m.channels), e = tangent(s, at, R, x + 1, y + 1);
     alb.fill(0);
-    const g = m.colour!.ground(scale(d, R + s.h[o]!), d, s.h[o]!, len(e), ch, texel, alb), spread = Math.min(s.lost[o]! + g.rough, ROUGHEST);
+    const g = m.colour!.ground(scale(d, R + s.h[o]!), d, (s.reliefM ?? s.h)[o]!, len(e), ch, texel, alb), spread = Math.min(s.lost[o]! + g.rough, ROUGHEST);
     let dark = 1;
     for (let q = 0; q < K - 1; q++) { const v = Math.max(alb[q]!, 0) / BRIGHT; shares[k * K + q] = v; sum[q]! += v; dark -= v; }
     shares[k * K + K - 1] = Math.max(dark, 0); sum[K - 1]! += Math.max(dark, 0);
@@ -46,6 +46,7 @@ export function dressMade(page: Page, source: Sheet, m: MadeWorld, face: number,
 function paintedPage(page: Page, s: Painting, m: MadeWorld, hidden: Float32Array): Page {
   const W = s.nx, hot = lawOf({ made: m.kind }).hot !== 0;
   page.names = [PAINTED, 0, 0, 0, 0];
+  page.soils = s.soils;
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, spread = Math.min(s.lost[o]!, ROUGHEST), mean = (s.sent[3 * o]! + s.sent[3 * o + 1]! + s.sent[3 * o + 2]!) / 3;
     for (let c = 0; c < 3; c++) page.share[4 * k + c] = Math.round(255 * Math.sqrt(sat(s.sent[3 * o + c]!)));

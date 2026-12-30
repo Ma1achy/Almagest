@@ -1,10 +1,16 @@
 import { broken, failed, succeeded, type Result } from '../../../../core/result';
 import { isWild } from '../../../../makers/life/flora/trees/wild';
 import { type Place, Skel, type Species, grow, leafArea, wood } from '../../../../makers/life/flora/grow';
-import { GOLD, Mesh, Rand, type Vector3, dot, mad, noise, sat, unit } from '../../../../makers/life/flora/kit';
+import { GOLD, Mesh, Rand, type Vector3, cross, dot, mad, noise, sat, sub, unit } from '../../../../makers/life/flora/kit';
 import { type Shoot, shoot } from '../../../../makers/life/flora/leaf';
-import { shootForm, shootMaterial, shootRadiiM } from './detail';
-import { type Put, bunches, corners, repeatBunches, triangles } from '../../../../makers/life/flora/pack';
+import { shootForm, shootMaterial, shootRadiiM, shootShares } from './detail';
+import { CORNER, type Put, bunches, corners, repeatBunches, triangles } from '../../../../makers/life/flora/pack';
+import { packHalf2, unpackHalf2 } from '../../../../core/memory/f16';
+import { BoundedMap } from '../../../../core/memory/cache';
+import { drawBunches } from '../../surface/bunches';
+import { projection } from '../../surface/measure';
+import { facesOf } from '../../solid/geometry/bodies';
+import type { Faces } from '../../../run/things/solid';
 import { sharedMesh } from '../../surface/level/mesh';
 import type { Skin } from '../../../../makers/life/flora/bark';
 import { TREES } from '../../../../makers/life/flora/trees/all';
@@ -151,13 +157,67 @@ function gather(K: Skel, radiiM: number[]): Pick<Form, 'puts' | 'bunches' | 'rea
 }
 
 export function leaves(k: FormKey, level: number): Made {
-  return repeatBunches(leafForms(k, level), formOf(k).puts, VARIANTS);
+  const made = repeatBunches(leafForms(k, level), formOf(k).puts, VARIANTS);
+  return level < TRUTH ? heldTo(k, made, level) : made;
+}
+const TRUTH = 6, SIDE = 384, ROUNDS = 3, TURNS = 6, SHARES_AT = 6;
+interface Seen { area: number; facing: number; open: number; wood: number }
+function turned(p: Float32Array, turn: number): Float32Array {
+  const c = Math.cos(Math.PI * turn / TURNS), s = Math.sin(Math.PI * turn / TURNS), out = p.slice();
+  for (let i = 0; i < p.length; i += 3) { out[i] = c * p[i]! - s * p[i + 1]!; out[i + 1] = s * p[i]! + c * p[i + 1]!; }
+  return out;
+}
+function seenOf(k: FormKey, made: Made, trunk: Faces): Seen {
+  const reachM = formOf(k).reachM, all: Seen = { area: 0, facing: 0, open: 0, wood: 0 };
+  const wood = { ...trunk, light: new Float32Array(trunk.p.length / 3).fill(-1) };
+  for (let turn = 0; turn < TURNS; turn++) {
+    const see = () => projection(SIDE, [0, 0, reachM / 2], 2 * reachM, 0), view = see(), lit = see(), twigs = see();
+    drawBunches(made, ({ p, f, light, twig }) => { const at = turned(p, turn); view.draw({ p: at, f }); lit.draw({ p: at, f, light }); twigs.draw({ p: at, f, light: twig }); });
+    view.draw({ ...wood, p: turned(wood.p, turn) });
+    for (const [i, depth] of view.depth.entries()) if (depth > -Infinity) {
+      all.area++;
+      if (view.light[i]! < 0 || twigs.light[i]! > 0) all.wood++; else { all.facing += view.light[i]!; all.open += lit.light[i]!; }
+    }
+  }
+  return all;
+}
+const trunkOf = (k: FormKey, level: number) => facesOf(timber(k, level), CORNER);
+const truths = new BoundedMap<string, Seen>(64);
+// source: OURS, the leaves of a coarser crown grow or shrink alike until the crown hides as much as the full one from six sides, lie as open to the sky and show as much wood
+function heldTo(k: FormKey, made: Made, level: number): Made {
+  const { words } = made, first = words[4]!, truth = truths.getOrMake(nameOf(k), () => seenOf(k, leaves(k, TRUTH), trunkOf(k, TRUTH)));
+  const open = (s: Seen) => s.open / Math.max(1e-6, s.facing), trunk = trunkOf(k, level);
+  if (!truth.area || truth.area === truth.wood) return made;
+  let seen = seenOf(k, made, trunk);
+  for (let round = 0; round < ROUNDS; round++) {
+    const size = Math.sqrt(truth.area / Math.max(1, seen.area)), light = open(truth) / Math.max(1e-6, open(seen));
+    for (let o = first + 5; o < words.length; o += 6) {
+      const word = words[o]!, was = 0.25 + 0.75 * (word >>> 28) / 15, held = (was * light - 0.25) / 0.75 * 15;
+      words[o] = (Math.round(Math.min(65535, (word & 65535) * size)) | word & 0x0fff0000 | Math.min(15, Math.max(0, Math.floor(held + GOLD * (o - first) / 6 % 1))) << 28) >>> 0;
+    }
+    seen = seenOf(k, made, trunk);
+  }
+  const missing = Math.max(0, truth.wood / truth.area - seen.wood / seen.area) / Math.max(1e-6, 1 - seen.wood / seen.area), [, tips] = unpackHalf2(words[SHARES_AT]!);
+  words[SHARES_AT] = packHalf2(Math.min(1, missing), tips);
+  return made;
 }
 export function leafForms(k: FormKey, level: number): Made {
   return sharedMesh(leafForms, JSON.stringify([k.species, k.bare ?? 0, level]), () => {
     const forms = formOf(k).shoots.map(s => shootForm(s, level, k.bare));
-    return bunches(forms, [], EACH);
+    return withShares(bunches(forms, [], EACH), k, level);
   });
+}
+
+const FINEST = 7;
+const sharesOf = (k: FormKey, level: number) => {
+  const { shoots } = formOf(k), all = shoots.map(s => shootShares(s, level, k.bare));
+  return { wood: all.reduce((sum, x) => sum + x.wood, 0) / all.length, extra: all.reduce((sum, x) => sum + x.extra, 0) / all.length };
+};
+// source: tree/draw.wgsl, tree_pose reads the two shares of leaves that stand for twigs and tips left out of a coarser form
+function withShares(made: Made, k: FormKey, level?: number): Made {
+  const full = sharesOf(k, FINEST), own = level === undefined ? { wood: 0, extra: 0 } : sharesOf(k, level), leaf = Math.max(1e-6, 1 - own.wood - own.extra);
+  made.words[SHARES_AT] = packHalf2(Math.max(0, full.wood - own.wood) / leaf, Math.max(0, full.extra - own.extra) / leaf);
+  return made;
 }
 
 const litBy = (open: number) => sat(0.1 + 1.2 * open);
@@ -203,7 +263,26 @@ export function crown(k: FormKey, level: number): Made {
     M.tri(ids[0]!, ids[1]!, ids[2]!, LEAF); M.tri(ids[0]!, ids[2]!, ids[3]!, LEAF);
     return { mesh: M, four: () => [0, 0.5, 0.5, 0.5] as const };
   });
-  return bunches(forms, puts, n);
+  return heldTo(k, withShares(bunches(forms, puts, n), k), level);
+}
+interface Leans { ways: Vector3[]; until: number[]; all: number }
+const leansOfShoots = new WeakMap<Shoot, Leans>();
+function leansOf(s: Shoot): Leans {
+  const had = leansOfShoots.get(s);
+  if (had) return had;
+  const { mesh } = shootForm(s, FINEST), made: Leans = { ways: [], until: [], all: 0 };
+  for (let t = 0; t < mesh.nt; t++) if (mesh.m[t] === LEAF) {
+    const [a, b, c] = [0, 1, 2].map(j => mesh.at(mesh.f.a[3 * t + j]!)) as [Vector3, Vector3, Vector3], n = cross(sub(b, a), sub(c, a)), wide = Math.hypot(...n);
+    if (!(wide > 0)) continue;
+    made.all += wide; made.ways.push(unit(n)); made.until.push(made.all);
+  }
+  leansOfShoots.set(s, made);
+  return made;
+}
+// source: OURS, a blade that stands for many leaves lies as one of them does, drawn by its share of their sheet
+function leanOf(f: Form, p: Put, fraction: number): Vector3 {
+  const { ways, until, all } = leansOf(f.shoots[p.variant % VARIANTS]!), at = until.findIndex(sum => sum >= fraction * all), n = ways[at] ?? [1, 0, 0], y = cross(p.along, p.up);
+  return unit([0, 1, 2].map(k => p.up[k]! * n[0] + y[k]! * n[1] + p.along[k]! * n[2]) as Vector3);
 }
 export function gathered(k: FormKey, n: number, seen: number): { puts: Put[]; all: number } {
   const f = formOf(k),
@@ -214,11 +293,11 @@ export function gathered(k: FormKey, n: number, seen: number): { puts: Put[]; al
   const spread = 0.5 * f.S.shoot.len, R = new Rand(71 + k.stand), puts: Put[] = [];
   if (!(all > 0)) for (let i = 0; i < n; i++) puts.push({ at: [0, 0, 0], along: [0, 0, 1], up: [1, 0, 0], size: 0, tone: 0.5, lit: 0.5, variant: 0 });
   else {
-    const shoots = f.puts.flatMap((p, i) => p && weight[i]! > 0 ? [{ ...p, up: [sky[4 * i + 1]!, sky[4 * i + 2]!, sky[4 * i + 3]!] as Vector3, size: Math.sqrt(weight[i]!) }] : []);
+    const shoots = f.puts.flatMap((p, i) => p && weight[i]! > 0 ? [{ ...p, size: Math.sqrt(weight[i]!) }] : []);
     return { all, puts: thin(shoots, n, {
       fraction: () => R.u(),
       place(p, i) {
-        const x = unit(mad(p.up, R.dir(), 0.9)), way = R.dir(), z = unit(mad(way, x, -dot(way, x)));
+        const x = leanOf(f, p, R.u()), way = R.dir(), z = unit(mad(way, x, -dot(way, x)));
         const at = mad(p.at, R.dir(), spread), tone = sat(0.5 + 0.35 * (R.u() - 0.5) + 0.5 * (p.tone - 0.5));
         return { ...p, at, along: z, up: x, tone, variant: i % 4 };
       },

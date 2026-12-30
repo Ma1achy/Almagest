@@ -27,6 +27,7 @@ export async function depositSources(take: Take, asked: PlaceAsked) {
         flowVectorBodyMS: liquid.value.flowVectorBodyMS, depthM: liquid.value.depthM, waterTableM: liquid.value.waterTableM,
         bodyKind: liquid.value.bodyKind, highWaterM: liquid.value.harbour.highWaterM,
         tidalRangeM: liquid.value.harbour.tidalRangeM, significantHeightM: liquid.value.wave.significantHeightM,
+        shoreWetnessShare: liquid.value.wave.shoreWetnessShare,
         swashDepthM: liquid.value.wave.swashDepthM, saltGKg: liquid.value.saltGKg, riverDischargeM3S: liquid.value.riverDischargeM3S }) : liquid,
     };
   };

@@ -84,9 +84,6 @@ export const FOG_TEXEL_KM = 2;
 let land: { of: Globe; under: LandUnder } | null = null;
 export const underOf = (p: Planet, radiusM: number, g: Globe) => (land?.of === g ? land : land = { of: g, under: new LandUnder({ planet: p, radiusM, globe: g }) }).under;
 export const WEATHER_STEP_H = 0.5;
-export const STRIDES = [1, 2, 6, 24, 48, 192] as const;
-const STATE_S = 2.5;
-export const strideFor = (speed: number) => STRIDES.find(n => n * WEATHER_STEP_H >= Math.abs(speed) * STATE_S) ?? STRIDES.at(-1)!;
 export const widthKm = (i: number, radiusKm: number, side: number, finest: number) => { const last = 2 * radiusKm / side; return i === CLOUD_PAGES - 1 ? last : finest * (last / finest) ** (i / (CLOUD_PAGES - 1)); };
 export function layFog(f: Fog, o: Float32Array, at: number): void {
   if (f.thick <= 0) return;

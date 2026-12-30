@@ -1,4 +1,5 @@
 import { smoothstep01 } from '../../../core/math/smooth';
+import { thinned } from './thin.twin';
 import type { FlatView } from '../debug-picture/view';
 import {
   defaultCrowdView,
@@ -292,7 +293,8 @@ export function evaluateReferenceCrowd(
       inst.position[1] + (1 - grow) * offset[1],
       inst.position[2] + (1 - grow) * offset[2],
     ];
-    const cam = cameraPositionOf(views, cell.frameIndex, grown);
+    const beside = (by: readonly [number, number, number] = [0, 0, 0]): [number, number, number] => [grown[0] + by[0], grown[1] + by[1], grown[2] + by[2]];
+    const cam = cameraPositionOf(views, cell.frameIndex, beside(inst.centre));
 
     if (switches.frustumCull && sphereOutsideView(cam.camX, cam.camY, cam.depthM, inst.radiusM, cam.focalPx, width, height, nearM)) {
       culledFrustum++;
@@ -300,7 +302,8 @@ export function evaluateReferenceCrowd(
     }
     const effDepth = Math.max(nearM, cam.depthM - inst.radiusM);
     const diamPx = 2 * (inst.radiusM / effDepth) * cam.focalPx;
-    if (switches.sizeCull && !(inst.keepPoint || cell.keepPoint) && diamPx < minSizePx) {
+    const gone = inst.thin ? thinned(diamPx, minSizePx, inst.lot ?? 0) <= 0 : !(inst.keepPoint || cell.keepPoint);
+    if (switches.sizeCull && diamPx < minSizePx && gone) {
       culledSmall++;
       continue;
     }
@@ -311,10 +314,13 @@ export function evaluateReferenceCrowd(
 
     const arch = archetypes[inst.archetypeIndex]!;
     const firstB = firstBucketOf[inst.archetypeIndex]!;
+    const whole = inst.whole ?? { centre: inst.centre ?? [0, 0, 0], radiusM: inst.radiusM };
+    const by = input.levelsBy, from = cameraPositionOf(by?.rows ?? views, cell.frameIndex, beside(whole.centre));
+    const levelDistanceM = Math.max(by?.nearM ?? nearM, Math.hypot(from.camX, from.camY, from.depthM) - whole.radiusM), allowedPx = by?.targetErrorPx ?? targetErrorPx;
     let desired = 0;
     if (switches.lodSelect) {
       for (let l = arch.lods.length - 1; l >= 0; l--) {
-        if ((arch.lods[l]!.errorM / effDepth) * cam.focalPx <= targetErrorPx) {
+        if ((arch.lods[l]!.errorM * (inst.sized ? inst.scaleM : 1) / levelDistanceM) * from.focalPx <= allowedPx) {
           desired = l;
           break;
         }

@@ -40,8 +40,7 @@ export function skyLighting(light: LightOf, spot: Spot, oxygen: boolean): Answer
     if (!local.ok) return local;
     const directions = [...local.value.strong, ...local.value.hidden];
     for (const source of outside.value.strong) {
-      const here = directions.find(s => s.id === source.id);
-      if (!here) return failed({ kind: 'part-not-in-yet', what: 'local sky direction for ' + source.id });
+      const here = directions.find(s => s.id === source.id) ?? source;
       const d = here.direction;
       const lamp = lamps.get(source.id) ?? {
         id: source.id, eastNorthUp: [dot(d, east), dot(d, north), dot(d, spot.direction)],

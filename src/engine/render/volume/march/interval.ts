@@ -1,0 +1,48 @@
+import air from './air.wgsl?raw';
+import coupled from './coupled.wgsl?raw';
+import scatter from './scatter.wgsl?raw';
+
+export const cloudInterval = [coupled, scatter, air
+  .replace('// #place cloud_path', `var region: CloudRegion;
+  var detail = vec3i(0);
+  var gone = vec3f(1.0);
+  var coarseDepth = 0.0;
+  let swap = 1.2 / (0.45 + 1.1 * segment.jitter);`)
+  .replace('// #place cloud_region', `if (t >= region.endKm - dist) {
+      region = cloudRegion(segment.bound, oKm, d, max(region.endKm, dist + t));
+      nextT = -1.0;
+    }
+    let coverage = cloudCoverage(region, dist + t, foot);
+    needCoarse = coverage.x < 1.0 || cloudCoverage(region, dist + t + coverage.y, foot).x < 1.0;
+    bd.y = min(region.endKm - dist - t, coverage.y);`)
+  .replace('// #place cloud_step', `var sample: CloudSample;
+    let cloudFootKm = max(foot, 0.004);
+    if (region.present && (coverage.x > 0.0 || cloudCoverage(region, dist + t + ds, foot).x > 0.0)) {
+      sample = cloudSample(region.cfg, region.axes * p + region.offsetKm, region.axes * d,
+        dist + t, cloudFootKm, t1, hz, swap, ds, detail);
+      detail = sample.detail;
+      reads.x += sample.reads;
+      if (sample.refine) { continue; }
+      ds = sample.lengthKm;
+      let fineShare = cloudCoverage(region, dist + t + 0.5 * ds, foot).x;
+      sample.depth *= fineShare;
+      coarseShare = 1.0 - fineShare;
+    }`)
+  .replace('// #place cloud_shadow', `if (region.present && sunCount > 0u) {
+        let fineShade = cloudShade(region.cfg, region.axes * c + region.offsetKm, region.axes * airV3(sunBase), cloudFootKm, hz);
+        shade = mix(fineShade, 1.0, coarseShare);
+      }`)
+  .replace('// #place cloud_light', `if (sample.depth > 0.0) {
+      let point = region.axes * (p + d * (ds * hz)) + region.offsetKm;
+      let coarsePerKm = ext.x + ext.y + ext.w + ext.z * mistCol;
+      let lit = cloudLight(base, region, sample, point, d, cloudFootKm, swap, hz, max(0.0, t1 - coarseDepth), gone, (ea + coarsePerKm) * ds);
+      gone = lit.gone;
+      lum += ta * airEx(-coarseDepth) * lit.radiance;
+      reads.z += lit.shadowSteps;
+      extraDepth = sample.depth;
+    }`)
+  .replace('// #place cloud_stop', `coarseDepth += all * ds;
+    if (gone.z < 0.008) {
+      return AirRayResult(lum, vec4f(0.0), 0u, dist, steps, reads.x, reads.y, reads.z);
+    }`),
+];
