@@ -1,18 +1,15 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import { atPlace } from '../../run/fields/addressed';
-import { momentOf, type Asked, type AskedFault } from '../goods/asked';
+import { goodsAsOf, type Asked, type AskedFault } from '../goods/asked';
 
 export async function dwellersAsked(ask: Asked): Promise<Result<unknown, AskedFault>> {
-  const address = ask.flags.address ?? ask.address;
-  if (!address) return failed({ kind: 'usage', say: 'Give a world address with --address.' });
-  const moment = ask.flags.at === undefined ? ask.moment : momentOf(ask.flags.at);
-  if (moment === undefined) return failed({ kind: 'usage', say: 'Give --at as seconds.' });
-  const goods = await atPlace(ask.take, 'goods', { address, moment });
-  if (!goods.ok) return goods;
+  const found = await goodsAsOf(ask);
+  if (!found.ok) return found;
+  const { address, moment, goods } = found.value;
   const dwellers = await atPlace(ask.take, 'dwellers', { address, moment });
   if (!dwellers.ok) return dwellers;
-  const [action = 'crowd', townNumber, number] = ask.args, town = goods.value.all.towns[Number(townNumber)];
-  if (!town) return failed({ kind: 'nothing-there', address, what: `town ${townNumber} of ${goods.value.all.towns.length}` });
+  const [action = 'crowd', townNumber, number] = ask.args, town = goods.all.towns[Number(townNumber)];
+  if (!town) return failed({ kind: 'nothing-there', address, what: `town ${townNumber} of ${goods.all.towns.length}` });
   if (action === 'crowd') {
     const crowd = dwellers.value.crowd(town.town.address);
     return crowd.ok ? succeeded({ town: town.town.address, heads: town.town.heads, marks: crowd.value }) : crowd;
