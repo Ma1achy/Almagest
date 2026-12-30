@@ -31,7 +31,11 @@ const making = (id: string, w: Written): Making => ({ id, takes: parcels(w.takes
 
 // source: OURS, batch figures of the order of hand-craft and works records (Smil 2017, Energy and Civilization, for field, mill and smelting hours and heat); masses close in each
 export const MAKINGS: readonly Making[] = [
-  making('grow grain', { gives: [['grain', 100]], wastes: [['straw and husk', 150], ['spent water', 100000]], water: 100200, air: 50, work: 25, needs: ['farming'], place: 'field', hours: 2000, learn: 2 }),
+  // source: Smil 2017, Energy and Civilization: an hour of work or more to a kilogram of grain by hand, some minutes by engine
+  making('grow grain', { gives: [['grain', 100]], wastes: [['straw and husk', 150], ['spent water', 100000]], water: 100200, air: 50, work: 200, needs: ['farming'], place: 'field', hours: 2000, learn: 2 }),
+  making('plough grain with beasts', { gives: [['grain', 100]], wastes: [['straw and husk', 150], ['spent water', 100000]], water: 100200, air: 50, work: 90, needs: ['herding'], place: 'field', hours: 2000, learn: 2 }),
+  making('farm grain by steam', { gives: [['grain', 100]], wastes: [['straw and husk', 150], ['spent water', 100000]], water: 100200, air: 50, work: 20, power: 30, needs: ['steam'], place: 'field', hours: 2000, learn: 2 }),
+  making('farm grain by current', { gives: [['grain', 100]], wastes: [['straw and husk', 150], ['spent water', 100000]], water: 100200, air: 50, work: 3, power: 60, needs: ['electric'], place: 'field', hours: 2000, learn: 2 }),
   making('grow greens', { gives: [['greens', 100]], wastes: [['trimmings', 20], ['spent water', 20000]], water: 20100, air: 20, work: 40, needs: ['farming'], place: 'field', hours: 1500, learn: 1 }),
   making('gather wild food', { gives: [['greens', 10]], wastes: [['peel', 1]], water: 0, air: 11, work: 8, place: 'field', learn: 3 }),
   making('grow under water', { gives: [['greens', 100]], wastes: [['fronds', 20]], water: 100, air: 20, work: 30, needs: ['farming'], place: 'water', hours: 1500, learn: 2 }),

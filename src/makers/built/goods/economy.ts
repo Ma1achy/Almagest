@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import type { AbilityId } from '../settlements/development/abilities';
+import { ABILITIES, type AbilityId } from '../settlements/development/abilities';
 import { goodOf } from './goods';
 import { MAKINGS, type Making } from './makings';
 import { WANTED, type Wanted } from './needs';
@@ -54,6 +54,9 @@ const RAW: Readonly<Record<string, (c: Circumstances) => boolean>> = {
   'hunt': c => !c.inWater,
   'grow under water': c => c.inWater,
   'grow grain': c => !c.inWater,
+  'plough grain with beasts': c => !c.inWater,
+  'farm grain by steam': c => !c.inWater,
+  'farm grain by current': c => !c.inWater,
   'grow greens': c => !c.inWater,
   'dig clay': c => !c.inWater,
   'quarry': c => !c.inWater,
@@ -74,7 +77,7 @@ export function runnable(c: Circumstances): { readonly makes: ReadonlyMap<string
   const makes = new Map<string, Making>(), whyNot = new Map<string, string>();
   const stopped = (m: Making): string | undefined => {
     const lacking = m.needs.find(a => !c.able.has(a));
-    if (lacking) return `nobody can yet ${lacking === 'metal' ? 'work metal' : lacking}`;
+    if (lacking) return `nobody can yet ${ABILITIES.find(a => a.id === lacking)!.opens}`;
     if (RAW[m.id] && !RAW[m.id]!(c)) return `${m.id} is not possible here`;
     if (m.powerJ > 0 && !(c.powerW > 0)) return 'there is no power';
     if (m.heatJ > 0 && !c.fuelled) return 'there is nothing to burn';
@@ -88,8 +91,8 @@ export function runnable(c: Circumstances): { readonly makes: ReadonlyMap<string
       if (short) continue;
       for (const out of m.gives) {
         const had = makes.get(out.good);
-        if (had && (had.workHours / had.gives[0]!.kg) <= m.workHours / m.gives[0]!.kg) continue;
-        if (had && m.takes.some(p => dependsOn(makes, p.good, out.good))) continue;
+        if (had && hoursPerKg(had, out.good) <= hoursPerKg(m, out.good)) continue;
+        if ([...m.takes, ...m.tools].some(p => dependsOn(makes, p.good, out.good))) continue;
         makes.set(out.good, m);
         grew = true;
       }
@@ -103,9 +106,14 @@ export function runnable(c: Circumstances): { readonly makes: ReadonlyMap<string
   return { makes, whyNot };
 }
 
-function dependsOn(makes: ReadonlyMap<string, Making>, good: string, on: string): boolean {
+const hoursPerKg = (m: Making, good: string) => m.workHours / m.gives.find(p => p.good === good)!.kg;
+
+function dependsOn(makes: ReadonlyMap<string, Making>, good: string, on: string, seen = new Set<string>()): boolean {
   if (good === on) return true;
-  return (makes.get(good)?.takes ?? []).some(p => dependsOn(makes, p.good, on));
+  if (seen.has(good)) return false;
+  seen.add(good);
+  const m = makes.get(good);
+  return [...m?.takes ?? [], ...m?.tools ?? []].some(p => dependsOn(makes, p.good, on, seen));
 }
 
 export function chooseGood(wanted: Wanted, makes: ReadonlyMap<string, Making>): string | undefined {
