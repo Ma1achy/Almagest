@@ -1,4 +1,4 @@
-import { len, scale, unit, type Vector3 } from '../../../core/math/vec';
+import { len, scale, type Vector3 } from '../../../core/math/vec';
 import { discArea } from '../camera/meter/subject';
 import type { Picture } from './target';
 
@@ -11,7 +11,6 @@ export interface Disc {
   transparent?: boolean;
   lampOnly?: boolean;
   motionPx?: readonly [number, number];
-  shaded?(atM: Vector3): number;
 }
 
 export function disc(picture: Picture, source: Disc) {
@@ -40,7 +39,6 @@ export function disc(picture: Picture, source: Disc) {
     const offset = Math.hypot(i + .5 - u, j + .5 - v);
     const fraction = radiusPx ? Math.min(1, offset / radiusPx) : 0;
     const nearM = distanceM - radiusM * Math.sqrt(1 - fraction ** 2);
-    const lit = source.shaded && radiusM > 0 ? source.shaded(scale(unit([i + .5 - width / 2, j + .5 - height / 2, focalPx]), nearM)) : 1;
-    ray.add({ address, emitterId, motionPx, kind: 'point', distanceM: nearM, coverage, lampOnly, irradianceWm2: scale(irradianceWm2, share * lit) });
+    ray.add({ address, emitterId, motionPx, kind: 'point', distanceM: nearM, coverage, lampOnly, irradianceWm2: scale(irradianceWm2, share) });
   }, { left, top, right, bottom });
 }

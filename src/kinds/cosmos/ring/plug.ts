@@ -1,8 +1,8 @@
 import type { ToolPlug as Plug } from '../../../session/plug/cards';
 
 export default {
-  id: 'rings',
-  name: 'Rings of worlds',
+  id: 'ring-light',
+  name: 'Light of rings',
   ticket: '10',
   reads: ['light'],
   world: {

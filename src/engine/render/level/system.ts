@@ -28,13 +28,11 @@ export interface GroundBody extends Cell {
   own?: Frame;
   distanceM: number;
   ring: boolean;
-  /** The world's picture address, for a ring that belongs to it. */
   globe?: string;
   family?: RingFamily;
   view?: { eye: Vec3; axes: [Vec3, Vec3, Vec3]; widthPx: number; heightPx: number; focalPx: number };
 }
 
-/** What lights a ring and crosses it, in metres in the system's frame. */
 export interface RingFamily {
   eyeM: Vec3;
   pole: Vec3;

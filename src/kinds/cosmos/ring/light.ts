@@ -4,7 +4,7 @@ import { gasScaleM } from '../../../core/physics/matter/gas-scale';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { attemptAsync } from '../../../core/result';
 import { heard } from '../../../core/workers/spawn';
-import { RING_EDGE, RING_MOONS, RUNGS, LOW, ringAxes, rung, type RingSheet } from '../../../engine/render/picture/ring';
+import { RING_EDGE, RING_MOONS, ringAxes, type RingSheet } from '../../../engine/render/picture/ring';
 import type { BareRequest } from '../../../engine/render/frame/choice';
 import type { FlatScene } from '../../../engine/render/debug-picture/scene';
 import type { WorldHost } from '../../../engine/render/level/open-world';
@@ -18,7 +18,7 @@ import type { Answer, AnswerFault } from '../../../universe/address/faces';
 import { pastIce } from './bands';
 import { ringsLaid, type RingWork } from './jobs/work';
 import { edgeTable, stoneScale } from './shade';
-import { look } from './table';
+import { look, LOW, rung, RUNGS } from './table';
 import { rungsFor } from './view';
 
 const ACROSS = [1024, 512] as const, HELD = 8;
@@ -33,7 +33,6 @@ function edge(): Float32Array {
   return edgeRows = out;
 }
 
-/** The least and most that a ray from the eye leans on the ring's plane, over its whole breadth. */
 export function leans(eye: Vector3, pole: Vector3, fromM: number, toM: number): [number, number] {
   const [x, y] = ringAxes(pole);
   let low = 1, high = 0;
@@ -45,7 +44,6 @@ export function leans(eye: Vector3, pole: Vector3, fromM: number, toM: number): 
   return [Math.max(low * .97, LOW), Math.min(Math.max(high * 1.03, 2 * LOW), 1)];
 }
 
-/** The star that lights the ring most: the others are not drawn. */
 function brightest(family: RingFamily, centre: Vector3) {
   let best: RingFamily['suns'][number] | undefined, most = 0;
   for (const sun of family.suns) {
@@ -125,7 +123,7 @@ export class RingLights {
           dust, stonesScale: stoneScale(work.rings.power), stonesLaw: { power: work.rings.power, surge: work.rings.surge },
           rungs: { first: rungs.rung, each: rungs.each, held: HELD }, looks, means: work.commons[i]!, edge: edge(), moons,
         };
-        (space.rings ??= []).push({ address: `${body.address}/${i}`, globe: body.globe!, centreM: centre as Vec3, pole: pole as Vec3,
+        (space.rings ??= []).push({ address: `${body.globe}/ring/${i}`, globe: body.globe!, centreM: centre as Vec3, pole: pole as Vec3,
           sunM: sun.position as Vec3, sunRadiusM: sun.radiusM, sunW: power.value, sheet });
       }
     };

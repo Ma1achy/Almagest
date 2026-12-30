@@ -25,7 +25,7 @@ export const SEED = 42, GALAXY = '10/14/-56/9/0';
 
 /** The first star of one cell of a galaxy whose seeded system holds a ringed world, found through the ages face by address and date. */
 export async function ringedPlace(seed = SEED, most = 400) {
-  const rings = plugs.find(plug => plug.id === 'rings')!;
+  const rings = plugs.find(plug => plug.id === 'ring-light')!;
   const take = facesFor(plugs, { seed, how: NONE })({ ...rings, reads: ['ages', 'light'] });
   const ages = await take('ages');
   if (!ages.ok) throw Error(JSON.stringify(ages.error));

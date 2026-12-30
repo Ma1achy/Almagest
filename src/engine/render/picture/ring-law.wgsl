@@ -53,8 +53,7 @@ fn ring_dust(c: f32) -> f32 {
   return o;
 }
 
-// Share of the star seen past the planet, flattened and with air at its edge that bends light (Baum and Code 1953): five slices of the star's disc. width: the star's angular radius.
-// p and s: the point and the way to the star, in planet radii, with z along the pole. tall: equatorial over polar radius.
+// source: Baum and Code 1953, light bent by the air at a planet's edge.
 fn ring_eclipse(edge: u32, tall: f32, haze: f32, p: vec3f, s: vec3f, width: f32) -> f32 {
   let stretch = vec3f(1.0, 1.0, tall);
   let q = p * stretch;
@@ -78,7 +77,6 @@ fn ring_eclipse(edge: u32, tall: f32, haze: f32, p: vec3f, s: vec3f, width: f32)
   o = min(o, 1.0);
   return select(1.0 - (1.0 - o) / (soft * soft), o, soft <= 1.0);
 }
-// Share left of the star past one moon: `to` leads from the point to the moon, `s` to the star.
 fn ring_moon_share(to: vec3f, radius: f32, s: vec3f, width: f32) -> f32 {
   let d = dot(to, s);
   if (d <= radius) { return 1.0; }

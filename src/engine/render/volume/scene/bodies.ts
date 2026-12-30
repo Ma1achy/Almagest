@@ -15,7 +15,6 @@ import type { RingSheet } from '../../picture/ring';
 export type BodyLightCollector = (body: GroundBody, out: FlatScene) => readonly string[] | undefined;
 const collectors = new WeakMap<object, BodyLightCollector>();
 
-/** A ring of a world as the light picture takes it: places in metres in the system's frame, the star's power in watts in each channel. */
 export interface RingLight { address: string; globe: string; centreM: Vec3; pole: Vec3; sunM: Vec3; sunRadiusM: number; sunW: Vec3; sheet: RingSheet }
 
 export function attachRingLight<T extends Cell, P extends Cell>(level: WorldLevel<T, P>, collect: BodyLightCollector): WorldLevel<T, P> {

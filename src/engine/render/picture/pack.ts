@@ -85,7 +85,6 @@ interface TileItem {
   readonly nearM: number;
 }
 
-/** One ring as the compose shader reads it: its head, its moons, then its tables, from `off` in the primitives. */
 function pushRing(prims: number[], ring: RingGiver, emitterId: number): number {
   const off = prims.length >>> 2, { sheet, centreM, pole, sunDir, sunWidth, irradianceWm2 } = ring;
   const [ex, ey] = ringAxes(pole), head = 10 + RING_MOONS;

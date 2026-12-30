@@ -301,7 +301,6 @@ fn pic_cloud_voxel(primOff: u32, layerIdx: u32, point: vec3f, heightM: f32) -> v
 
 fn ring_texel(i: u32) -> vec4f { return prim_data[i]; }
 
-// A ring's head in the primitives: see pushRing in pack.ts.
 struct RingAt { hit: f32, at: vec3f, r: f32 }
 fn ring_cross(off: u32, dir: vec3f, start: vec3f) -> RingAt {
   let centre = prim_data[off];
@@ -359,8 +358,7 @@ fn ring_seen(off: u32, dir: vec3f, focalPx: f32) -> RingSeen {
   return RingSeen(c_.hit, radiance, rows.a.x);
 }
 
-// Share of the star's light that reaches a point of the planet through its own ring.
-fn ring_over_globe(off: u32, atM: vec3f) -> f32 {
+fn ring_over_globe(off: u32, atM: vec3f, focalPx: f32) -> f32 {
   let head = prim_data[off];
   let v1 = prim_data[off + 1u];
   let v2 = prim_data[off + 2u];
@@ -368,8 +366,17 @@ fn ring_over_globe(off: u32, atM: vec3f) -> f32 {
   if (abs(dot(sun, v1.xyz)) < 1e-6) { return 1.0; }
   let c_ = ring_cross(off, sun, atM);
   if (c_.hit < 0.0) { return 1.0; }
+  // source: cloud/ringed-giants scene.py, the rings' shadow on the globe.
+  let pole = v1.xyz;
+  let width = prim_data[off + 3u].w;
   let across = bitcast<u32>(v2.y);
-  let span = ring_span(across, v1.w, v2.x, c_.r, 2.0 * v2.x / f32(across));
+  let q = c_.at - dot(c_.at, pole) * pole;
+  let lean = abs(dot(q, sun)) / max(c_.r, 1e-9);
+  let height = max(abs(dot(sun, pole)), 1e-4);
+  let far = pic_len(atM) / head.w;
+  let facing = max(-dot(normalize(atM - head.xyz), atM) / pic_len(atM), 0.15);
+  let w = sqrt(0.5 * sq(far / focalPx / facing * lean / height) + sq(1.6 * width * c_.hit / head.w * sqrt(sq(lean / height) + 1.0)));
+  let span = ring_span(across, v1.w, v2.x, c_.r, w);
   if (!(span.z > 0.0)) { return 1.0; }
   let means = bitcast<u32>(prim_data[off + 6u].w);
   return ring_mean(means, across, span.x, span.y, span.w).b.x + 1.0 - span.z;
@@ -715,7 +722,10 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       var lit = 1.0;
       if ((flags & 4u) == 0u) {
         let shade = bitcast<u32>(prim_data[off + 3u].x);
-        if (shade != 0u && v0.w > 0.0) { lit = ring_over_globe(shade - 1u, camRay * nearM); }
+        if (shade != 0u && v0.w > 0.0) {
+          let hit = pic_sphere_hit(camRay, v0.xyz, v0.w);
+          lit = ring_over_globe(shade - 1u, camRay * select(dot(camRay, v0.xyz), hit.x, hit.y > hit.x), focalPx);
+        }
       }
       pts[ptCount] = RayPoint(v1.xyz * (share * lit / solidAngleSr), cov, eId, v2.zw, select(0u, 1u, (flags & 8u) != 0u));
       ptDist[ptCount] = nearM;

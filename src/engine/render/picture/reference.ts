@@ -2,12 +2,12 @@ import { each } from '../../../core/math/geometry/components';
 import { cross, dot, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { phaseCs } from '../../../core/physics/light/phase.twin';
+import { broken } from '../../../core/result';
 import type { FlatView } from '../debug-picture/view';
 import { cloud } from './cloud';
 import type { AtmosphereGiver, Bounds, LightScene, Projection } from './contract';
 import { disc } from './disc';
 import { bounds, boxSpan, frameSight, sphere, type Sight } from './projection';
-import { ringAlong, ringOverGlobe } from './ring';
 import { Picture, type Radiance } from './target';
 
 const AIR_STEPS = 16;
@@ -233,18 +233,9 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
   for (const air of scene.atmospheres) {
     addAtmosphere(picture, air);
   }
-  for (const ring of scene.rings) {
-    const box = projectCameraBox(scene.view, ring.centreM, ring.sheet.radiusM * (ring.sheet.r0 + ring.sheet.wide));
-    picture.add((ray, x, y) => {
-      const seen = ringAlong(ring.sheet, ring, cameraRayDir(scene.view, x, y), scene.view.focalPx);
-      if (!seen) return;
-      const through: Vec3 = [seen.passes, seen.passes, seen.passes];
-      ray.add({ kind: 'surface', address: ring.address, emitterId: ring.emitterId, distanceM: seen.distanceM, radianceWm2Sr: seen.radianceWm2Sr, transmission: through });
-    }, box);
-  }
+  if (scene.rings.length) broken('Read a picture with rings from the chip: their law is written in compose.wgsl alone');
   for (const pt of scene.points) {
-    const ring = pt.ringShade === undefined ? undefined : scene.rings[pt.ringShade];
-    disc(picture, ring ? { ...pt, shaded: atM => ringOverGlobe(ring.sheet, ring, atM) } : pt);
+    disc(picture, pt);
   }
   if (scene.far.length) {
     const sum: Vec3 = [0, 0, 0];
