@@ -162,3 +162,16 @@ Nothing removed. One change to existing code: `productionGM2Yr` in `biospheres/w
 
 ## Checks
 
+- `npx tsc --noEmit`: no error in `makers/life` or its tests. Errors elsewhere were there before this branch.
+- Tests of the three additions (16) pass.
+- `npm run rules`: no new place from these files. The new places it lists are in other folders.
+- `npm run promises`: no new place when last run, before the last few small edits.
+- `npm run validate:wgsl`: 297 files, 0 errors. No shader was changed.
+- `help` lists `tree`, `rounds`, `elsewhere`.
+- The full unit suite did not finish: it was stopped after one hour. In what ran, 41 files had a failing test.
+  - A base run (cut off after ten minutes) and separate base runs of the fast checks showed the same failures where compared; the one in `repeats.test.ts` was this branch's and is mended.
+  - `happenings/face.test.ts`: one test fails on the base too; the other timed out at ten minutes under load and was not rerun.
+  - `files.test.ts` failed on the base alone.
+  - Files the suite had not reached were not run.
+- `every-verb.test.mjs` already fails on the base. It will also want an example and an effect in `tools/cli/inspect` for `tree`, `rounds` and `elsewhere`, which this job did not add (not its files).
+- Nothing was looked at on a graphics chip: no change can be seen.

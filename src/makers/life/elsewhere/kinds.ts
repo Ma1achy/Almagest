@@ -1,4 +1,5 @@
 import { conductiveIceM } from '../../../core/physics/matter/lid';
+import { gravityM3KgS2 } from '../../../core/physics/constants';
 import { tidalFluxWm2 } from '../../../core/physics/orbits/tides';
 import { byName, draw } from '../../../core/random/chain';
 import * as det from '../../../core/math/det';
@@ -45,7 +46,7 @@ export const PLACE_KINDS: readonly PlaceKind[] = [
   { kind: 'kneaded-moon', words: 'a moon kneaded by the pull of its giant', made: seed => {
     const u = drawer(seed, 'kneaded-moon'), massKg = logOf(u, 'mass', 1e22, 2e23), radiusM = u('radius', 1.2e6, 2.6e6), waterShare = u('water', 0.02, 0.45), surfaceK = u('surface', 70, 130);
     const heat = OWN_HEAT + tidalFluxWm2({ massKg, radiusM, waterShare, ironShare: 0.2, surfaceWarmthK: surfaceK }, { hostMassKg: logOf(u, 'host', 5e25, 2e27), semiMajorAxisM: logOf(u, 'far', 2e8, 2e9), eccentricity: u('e', 0.001, 0.03) });
-    const gravity = 6.674e-11 * massKg / (radiusM * radiusM);
+    const gravity = gravityM3KgS2 * massKg / (radiusM * radiusM);
     const at = sea(surfaceK, heat, gravity, radiusM * waterShare * 0.33, u('age', 0.5, 4.5), 'sea of a kneaded moon');
     return { ...at, facts: { ...at.facts, waterShare } };
   } },
