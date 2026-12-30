@@ -7,7 +7,6 @@ import type { FlowTube, JetSystemRecord } from './record';
 export interface Bead { readonly atM: Vector3; readonly radiusM: number; readonly watts: Vector3 }
 export interface Window { readonly band: SpectralBand; readonly weight: number; readonly channel: number }
 
-// source: ESTIMATE, balls a tube that still show a bent tail.
 export const BEADS_A_TUBE = 24;
 
 function segments(tube: FlowTube) {
@@ -21,7 +20,6 @@ function segments(tube: FlowTube) {
   return out;
 }
 
-/** A jet as glowing balls: the power of its tubes by their volumes, the dust ring and the cavity about the source. Each band's watts are kept whole. */
 export function beadsOf(record: JetSystemRecord, windows: readonly Window[]): Bead[] {
   const jet: Vector3 = [0, 0, 0], ring: Vector3 = [0, 0, 0], cavity: Vector3 = [0, 0, 0];
   for (const { band, weight, channel } of windows) {

@@ -1,11 +1,11 @@
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { paths } from '../../../../../src/engine/simulate/light/lens/path/paths';
-import pathsWgsl from '../../../../../src/engine/render/light/lens/path/paths.wgsl?raw';
-import bentHost from '../../../../../src/kinds/cosmos/black-hole/bent-host.wgsl?raw';
+import pathsWgsl from '../../../../../src/engine/render/volume/holes/paths.wgsl?raw';
+import bentHost from '../../../../../src/engine/render/volume/holes/bent-host.wgsl?raw';
 import type { DiscTables } from '../../../../../src/kinds/cosmos/black-hole/core';
-import discWgsl from '../../../../../src/kinds/cosmos/black-hole/disc.wgsl?raw';
-import kindWgsl from '../../../../../src/kinds/cosmos/black-hole/kind.wgsl?raw';
-import { HEAD, ROW, rowsWgsl } from '../../../../../src/kinds/cosmos/black-hole/disc/rows';
+import discWgsl from '../../../../../src/engine/render/volume/holes/disc.wgsl?raw';
+import kindWgsl from '../../../../../src/engine/render/volume/holes/kind.wgsl?raw';
+import { HEAD, ROW, rowsWgsl } from '../../../../../src/engine/render/volume/holes/rows';
 import { runNative } from '../../../helpers/native';
 
 const SECOND = 1n << 32n;

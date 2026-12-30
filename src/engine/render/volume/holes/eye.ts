@@ -1,11 +1,10 @@
 import { across, cross, dot, len, scale, sub, unit, type Vector3 } from '../../../../core/math/vec';
-import type { Projection } from '../../../../engine/render/picture/contract';
-import type { Sight } from '../../../../engine/render/picture/projection';
+import type { Projection } from '../../picture/contract';
+import type { Sight } from '../../picture/projection';
 import { parsecM } from '../../../../core/physics/constants';
 import type { Frame } from '../../../../core/physics/frames/coordinates';
 import type { SeenHole } from './seen';
-import { reachRg } from '../index';
-import { turned } from '../disc/distance';
+import { turned } from './distance';
 
 export interface Window { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 
@@ -31,7 +30,6 @@ export function eyeOf(hole: SeenHole, sight: Sight, frame: Pick<Frame, 'unitPc'>
   };
 }
 
-/** The part of the picture that can hold gas: a square about the hole, cut by the picture, a tenth wider for the far side bent light lifts. */
 export function windowOf(centreM: Vector3, reachM: number, { width, height, focalPx }: Projection): Window | null {
   const [x, y, depth] = centreM, distance = len(centreM), whole = { x: 0, y: 0, w: width, h: height };
   const half = distance > 1.05 * reachM ? 1.1 * reachM / Math.sqrt(distance * distance - reachM * reachM) : Infinity;
@@ -71,4 +69,4 @@ export function marchOf(from: EyeOfHole, window: Window, tableR: number, reach: 
   return { window, wide, high, view: rows, units };
 }
 
-export const reachM = (hole: SeenHole) => reachRg(hole.disc) * hole.gravityRadiusM;
+export const reachM = (hole: SeenHole) => hole.reachRg * hole.gravityRadiusM;

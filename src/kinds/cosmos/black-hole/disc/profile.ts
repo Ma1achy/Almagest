@@ -1,7 +1,7 @@
 import { failed, succeeded } from '../../../../core/result';
 import type { Answer } from '../../../../universe/address/faces';
 import { makeTables, type HoleDisc } from '../index';
-import { HEAD, RADII, ROW } from './rows';
+import { HEAD, RADII, ROW } from '../../../../engine/render/volume/holes/rows';
 
 export interface Annulus { readonly radiusM: number; readonly heightM: number; readonly temperatureK: number }
 

@@ -3,7 +3,7 @@ import { heldFile, unreadable } from '../../../core/loading/held-file';
 // source: exp/hole-disc, cloud/disc-volume-4
 import { DISCS } from '../../../universe/systems/stars/hole';
 import { DiscTables } from './core';
-import { TORN_STAR } from './disc/feed';
+import { TORN_STAR } from '../../../engine/render/volume/holes/feed';
 
 import type { HoleDisc } from '../../../universe/systems/stars/feeding/hole-disc';
 export { discOf, gravityM, thinDisc, type HoleDisc } from '../../../universe/systems/stars/feeding/hole-disc';
@@ -21,5 +21,5 @@ export async function makeTables(r: HoleDisc) {
 }
 
 export const reachRg = (r: HoleDisc) => r.state === 'torn' ? 1.02 * TORN_STAR.reach : 1.5 * r.outerRg;
-export { hottest } from './disc/rows';
+export { hottest } from '../../../engine/render/volume/holes/rows';
 export { SHADOW_RG } from '../../../universe/systems/stars/hole';

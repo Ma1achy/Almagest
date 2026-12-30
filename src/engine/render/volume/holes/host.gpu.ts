@@ -1,14 +1,14 @@
 import { len } from '../../../../core/math/vec';
 import { succeeded } from '../../../../core/result';
 import { heard, noteFault } from '../../../../core/workers/spawn';
-import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
-import type { Lease } from '../../../../engine/render/gpu/lease.gpu';
-import type { FlatView } from '../../../../engine/render/debug-picture/view';
-import { inWatts, type Channels } from '../../../../engine/render/picture/bands';
-import type { LightScene } from '../../../../engine/render/picture/contract';
-import { layOver } from '../../../../engine/render/picture/layer';
-import { sight } from '../../../../engine/render/picture/projection';
-import { lensPoints } from '../../../../engine/render/light/lens/points';
+import type { FlatFrame, Host } from '../../frame/hosts';
+import type { Lease } from '../../gpu/lease.gpu';
+import type { FlatView } from '../../debug-picture/view';
+import { inWatts, type Channels } from '../../picture/bands';
+import type { LightScene } from '../../picture/contract';
+import { layOver } from '../../picture/layer';
+import { sight } from '../../picture/projection';
+import { lensPoints } from '../../light/lens/points';
 import type { Answer } from '../../../../universe/address/faces';
 import { eyeOf, type EyeOfHole } from './eye';
 import { Marcher, type Seen } from './march.gpu';
@@ -16,6 +16,8 @@ import type { HoleSpace, SeenHole } from './seen';
 
 // source: OURS, two holes of one picture, the widest first: the pictures of each are tens of megabytes.
 const MOST_HOLES = 2;
+
+const checksum = (rows: Float32Array) => new Uint32Array(rows.buffer, rows.byteOffset, rows.length).reduce((sum, word) => Math.imul(sum ^ word, 16777619) >>> 0, 2166136261);
 
 interface Held { key: string; seen: Seen | null; marching?: string }
 
@@ -50,7 +52,7 @@ export class HoleHost implements Host<FlatFrame> {
     const shown = here.slice(0, MOST_HOLES);
     for (const address of this.held.keys()) if (!shown.some(row => row.hole.address === address)) this.held.delete(address);
     for (const { hole, from } of shown) {
-      const key = JSON.stringify([from, hole.disc, hole.moment.toString(), channels.bands, out.view]);
+      const key = JSON.stringify([from, hole.hottestK, hole.rows.length, checksum(hole.rows), channels.bands, out.view]);
       let row = this.held.get(hole.address);
       if (!row) this.held.set(hole.address, row = { key: '', seen: null });
       if (row.key !== key) {

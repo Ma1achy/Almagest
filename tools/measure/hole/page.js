@@ -1,13 +1,13 @@
 import { paths } from '/src/engine/simulate/light/lens/path/paths.ts';
 import { planckRows } from '/src/engine/render/light/lens/sky/planck-rows.ts';
 import { makeTables, thinDisc, gravityM } from '/src/kinds/cosmos/black-hole/index.ts';
-import * as newRows from '/src/kinds/cosmos/black-hole/disc/rows.ts';
-import newDisc from '/src/kinds/cosmos/black-hole/disc.wgsl?raw';
-import newKind from '/src/kinds/cosmos/black-hole/kind.wgsl?raw';
-import newHost from '/src/kinds/cosmos/black-hole/bent-host.wgsl?raw';
+import * as newRows from '/src/engine/render/volume/holes/rows.ts';
+import newDisc from '/src/engine/render/volume/holes/disc.wgsl?raw';
+import newKind from '/src/engine/render/volume/holes/kind.wgsl?raw';
+import newHost from '/src/engine/render/volume/holes/bent-host.wgsl?raw';
 import newFill from '/src/kinds/cosmos/black-hole/fill.wgsl?raw';
-import newPaths from '/src/engine/render/light/lens/path/paths.wgsl?raw';
-import { HoleHost } from '/src/kinds/cosmos/black-hole/picture/host.gpu.ts';
+import newPaths from '/src/engine/render/volume/holes/paths.wgsl?raw';
+import { HoleHost } from '/src/engine/render/volume/holes/host.gpu.ts';
 import { LightScene } from '/src/engine/render/picture/contract.ts';
 import { traceReference } from '/src/engine/render/picture/reference.ts';
 import { channelsOf } from '/src/engine/render/picture/bands.ts';
@@ -179,7 +179,9 @@ async function chain(device) {
   floats.set([1, 0, 0], 8); floats.set([0, Math.sin(e) * -1, -Math.cos(e)], 12); floats.set([0, -Math.cos(e), Math.sin(e)], 16);
   const view = { rows: { stride: 24, floats }, eye: () => eyeAt };
   const channels = channelsOf(BANDS).value;
-  const frame = { scene: { spaces: [{ frame: { id: 'proof', unitPc }, cell: [0, 0, 0], holes: [{ address: 'proof-hole', atM: [0, 0, 0], gravityRadiusM: rg, axis: [0, 0, 1], disc: DISC, moment: 0n }] }] } };
+  const { discRows } = await import('/src/kinds/cosmos/black-hole/disc/seen.ts');
+  const tables = (await discRows(DISC, 0n)).value;
+  const frame = { scene: { spaces: [{ frame: { id: 'proof', unitPc }, cell: [0, 0, 0], holes: [{ address: 'proof-hole', atM: [0, 0, 0], gravityRadiusM: rg, axis: [0, 0, 1], ...tables }] }] } };
   const made = () => {
     const scene = new LightScene({ width, height, focalPx }, BANDS, channels);
     for (let i = -3; i <= 3; i++) scene.add({ kind: 'point', address: 'star ' + i, centreM: [i * 3 * rg, -9 * rg, 4 * distance], radiusM: 0, irradianceWm2: [1e-9, 1e-9, 1e-9] });
@@ -205,7 +207,7 @@ export async function run() {
   device.onuncapturederror = e => console.log('device: ' + e.error.message);
   const probe = await makeTables(DISC);
   const { radiance } = await import('/src/core/physics/light/planck.ts');
-  const { hottest } = await import('/src/kinds/cosmos/black-hole/disc/rows.ts');
+  const { hottest } = await import('/src/engine/render/volume/holes/rows.ts');
   UNIT = Math.ceil(Math.log2(radiance(hottest(probe.value.rows()), .45, 0))) - 15;
   const pictures = {}, angles = {};
   const oldSide = await side(device, 'old'), newSide = await side(device, 'new');

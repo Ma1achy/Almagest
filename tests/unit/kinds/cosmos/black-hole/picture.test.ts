@@ -1,12 +1,11 @@
 import { expect, it } from 'vitest';
-import { eyeOf, windowOf } from '../../../../../src/kinds/cosmos/black-hole/picture/eye';
-import { thinDisc } from '../../../../../src/kinds/cosmos/black-hole';
+import { eyeOf, windowOf } from '../../../../../src/engine/render/volume/holes/eye';
 import { parsecM } from '../../../../../src/core/physics/constants';
 import type { Sight } from '../../../../../src/engine/render/picture/projection';
 
 const view = { width: 100, height: 60, focalPx: 80 };
 const sight: Sight = { eye: [0, 0, 100 / parsecM], camera: ([x, y, z]) => [x, -y, -z], ray: () => [0, 0, 1] };
-const hole = { address: 'h', atM: [0, 0, 0] as [number, number, number], gravityRadiusM: 2, axis: [0, 0, 1] as [number, number, number], disc: thinDisc(10, .1, 20, 1), moment: 0n };
+const hole = { address: 'h', atM: [0, 0, 0] as [number, number, number], gravityRadiusM: 2, axis: [0, 0, 1] as [number, number, number], rows: new Float32Array(4), hottestK: 1e5, reachRg: 30 };
 
 it('stands the eye in the disc frame, in units of GM/c^2, looking at the hole', () => {
   const from = eyeOf(hole, sight, { unitPc: 1 });

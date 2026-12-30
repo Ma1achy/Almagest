@@ -8,7 +8,8 @@ import type { StarHome } from '../../../../engine/render/star-life/level';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
 import { touches } from '../../../../universe/address/place-key';
 import type { HoleRecord } from '../gives';
-import type { HoleSpace } from '../picture/seen';
+import type { HoleSpace } from '../../../../engine/render/volume/holes/seen';
+import { discRows, type DiscRows } from './seen';
 import { heartAddress } from '../heart';
 import { profileOf, type Annulus } from './profile';
 import { drawJets } from './jets';
@@ -21,6 +22,7 @@ interface Reading extends PlaceAsked {
   answer?: Answer<HoleRecord>;
   loading?: true;
   profile?: Answer<Annulus[]>;
+  seen?: Answer<DiscRows>;
 }
 interface Heart extends Cell { home: StarHome; record: HoleRecord; reading: Reading; radiusM: number }
 
@@ -80,8 +82,17 @@ export function heartView(host: WorldHost): OpenWorld {
     flat({ home, record, reading }, eye, out, radiusPx) {
       if (lit) {
         if (!record.disc || !('light' in record)) return;
+        if (!reading.seen && !reading.loading) {
+          reading.loading = true;
+          heard(attemptAsync(() => discRows(record.disc!, reading.moment), fault).then(result => {
+            delete reading.loading;
+            reading.seen = result.ok ? result.value : result;
+            wake(reading);
+          }), 'Disc gas at ' + record.address);
+        }
+        if (!reading.seen?.ok) return;
         const space: HoleSpace = out.spaces[out.space(home.galaxy.frame)]!;
-        (space.holes ??= []).push({ address: record.address, atM: [0, 0, 0], gravityRadiusM: record.gravityRadiusM, axis: record.light.axis, disc: record.disc, moment: reading.moment });
+        (space.holes ??= []).push({ address: record.address, atM: [0, 0, 0], gravityRadiusM: record.gravityRadiusM, axis: record.light.axis, ...reading.seen.value });
         return;
       }
       if (radiusPx < 1) return;
@@ -113,7 +124,7 @@ export function heartView(host: WorldHost): OpenWorld {
     },
     get late() { return [...readings.values()].filter(row => row.used && (!row.answer || row.loading)).map(row => row.address); },
     get faults() {
-      return [...readings.values()].flatMap(row => [row.answer, row.profile].flatMap(answer =>
+      return [...readings.values()].flatMap(row => [row.answer, row.profile, row.seen].flatMap(answer =>
         answer && !answer.ok && answer.error.kind !== 'nothing-there' ? [JSON.stringify(answer.error)] : []));
     },
     about: key => readings.get(key)?.answer,

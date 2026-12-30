@@ -4,18 +4,15 @@ import { radiance } from '../../../../core/physics/light/planck';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { attemptAsync, failed, succeeded, type Result } from '../../../../core/result';
 import { len } from '../../../../core/math/vec';
-import { computePipeline } from '../../../../engine/render/gpu/pipelines.gpu';
-import { planckRows } from '../../../../engine/render/light/lens/sky/planck-rows';
-import { paths } from '../../../../engine/simulate/light/lens/path/paths';
-import { RayTable } from '../../../../engine/simulate/light/lens/mass/table';
-import { hottest, makeTables, type HoleDisc } from '../index';
-import { HEAD, ROW } from '../disc/rows';
-import { tableDistance } from '../disc/distance';
+import { computePipeline } from '../../gpu/pipelines.gpu';
+import { planckRows } from '../../light/lens/sky/planck-rows';
+import { paths } from '../../../simulate/light/lens/path/paths';
+import { RayTable } from '../../../simulate/light/lens/mass/table';
+import type { Projection } from '../../picture/contract';
+import { tableDistance } from './distance';
 import { marchCode } from './code';
 import { marchOf, reachM, windowOf, type EyeOfHole, type MarchSettings, type Window } from './eye';
 import type { SeenHole } from './seen';
-import type { Projection } from '../../../../engine/render/picture/contract';
-import { reachRg } from '../index';
 
 const PATHS = 256, HALF = 128;
 // source: WebGPU limit of 16384 texels a strip keeps one submission short.
@@ -34,11 +31,10 @@ export interface Seen {
   readonly rays: RayTable;
 }
 
-/** The disc along bent rays, marched in strips and read back: the light by channel in nMgy/sr and the share that passes. */
 export class Marcher {
   private pipe?: Promise<Result<GPUComputePipeline, MarchFault>>;
   private table?: { r: number; buffers: readonly [GPUBuffer, GPUBuffer]; rays: RayTable };
-  private disc?: { key: string; rows: GPUBuffer; clocks: (t: bigint) => Float32Array; hottest: number; free: () => void };
+  private disc?: { of: Float32Array; rows: GPUBuffer };
   private heats?: { key: string; buffer: GPUBuffer };
   private dummy?: { textures: readonly GPUTexture[]; sampler: GPUSampler; ages: GPUBuffer };
   constructor(private readonly device: GPUDevice) {}
@@ -57,19 +53,11 @@ export class Marcher {
     })();
   }
 
-  private async tables(disc: HoleDisc) {
-    const key = JSON.stringify(disc);
-    if (this.disc?.key === key) return succeeded(this.disc);
-    const made = await makeTables(disc);
-    if (!made.ok) return failed(fault(made.error.message));
-    const rows = new Float32Array(4 * ROW.all);
-    rows.set(made.value.rows());
-    rows[HEAD.indexOf('contrast')] = 1;
-    rows.set(made.value.law(), 4 * ROW.law);
-    this.disc?.free();
-    const buffer = this.buffer('black hole disc rows', rows);
-    this.disc = { key, rows: buffer, hottest: hottest(rows), clocks: t => made.value.clocks(t), free: () => { made.value.free(); buffer.destroy(); } };
-    return succeeded(this.disc);
+  private rows(of: Float32Array<ArrayBuffer>) {
+    if (this.disc?.of === of) return this.disc.rows;
+    this.disc?.rows.destroy();
+    this.disc = { of, rows: this.buffer('black hole disc rows', of) };
+    return this.disc.rows;
   }
 
   private paths(r: number) {
@@ -90,20 +78,18 @@ export class Marcher {
   async march(hole: SeenHole, from: EyeOfHole, bands: Bands, view: Projection, settings?: MarchSettings): Promise<Result<Seen | null, MarchFault>> {
     const r = len(from.eye), window = windowOf(from.centreM, reachM(hole), view);
     // source: the table of paths does not hold for an eye as near the horizon as 3 GM/c^2; under two pixels the far light of the disc stands.
-    if (!window || r < 3 || reachRg(hole.disc) / r * view.focalPx < 2) return succeeded(null);
+    if (!window || r < 3 || hole.reachRg / r * view.focalPx < 2) return succeeded(null);
     const pipe = await this.pipeline();
     if (!pipe.ok) return pipe;
-    const disc = await this.tables(hole.disc);
-    if (!disc.ok) return disc;
-    const peak = each(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(disc.value.hottest, um, bands.z), 0));
+    const rows = this.rows(hole.rows);
+    const peak = each(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(hole.hottestK, um, bands.z), 0));
     const units = each(c => 2 ** (Math.ceil(Math.log2(Math.max(peak[c]!, 1e-30))) - 15));
-    const march = marchOf(from, window, tableDistance(r), reachRg(hole.disc), units, view, settings);
+    const march = marchOf(from, window, tableDistance(r), hole.reachRg, units, view, settings);
     const table = this.paths(tableDistance(r)), rest = this.rest(), bandKey = JSON.stringify(bands);
     if (this.heats?.key !== bandKey) {
       this.heats?.buffer.destroy();
       this.heats = { key: bandKey, buffer: this.buffer('black hole heats', planckRows(bands)) };
     }
-    this.device.queue.writeBuffer(disc.value.rows, 16 * ROW.clocks, new Float32Array(disc.value.clocks(hole.moment)));
     const { wide, high } = march, rowBytes = Math.ceil(wide * 16 / 256) * 256;
     const seen = this.device.createTexture({ label: 'black hole light', format: 'rgba32uint', size: [wide, high], usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
     const read = this.device.createBuffer({ label: 'black hole read', size: rowBytes * high, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -111,10 +97,10 @@ export class Marcher {
     const strip = stripRows(wide);
     const done = await attemptAsync(async () => {
       for (let y = 0; y < high; y += strip) {
-        const rows = march.view.slice();
-        new Uint32Array(rows.buffer)[19] = y;
-        this.device.queue.writeBuffer(uniform, 0, rows);
-        const resources: readonly GPUBindingResource[] = [{ buffer: disc.value.rows }, rest.textures[0]!.createView(), rest.textures[1]!.createView(), rest.sampler,
+        const strips = march.view.slice();
+        new Uint32Array(strips.buffer)[19] = y;
+        this.device.queue.writeBuffer(uniform, 0, strips);
+        const resources: readonly GPUBindingResource[] = [{ buffer: rows }, rest.textures[0]!.createView(), rest.textures[1]!.createView(), rest.sampler,
           { buffer: table.buffers[0] }, { buffer: table.buffers[1] }, { buffer: uniform }, seen.createView(), { buffer: this.heats!.buffer }, { buffer: rest.ages }];
         const bindings = [0, 1, 2, 3, 4, 5, 6, 7, 10, 11];
         const encoder = this.device.createCommandEncoder({ label: 'black hole strip' }), pass = encoder.beginComputePass();
@@ -147,7 +133,7 @@ export class Marcher {
   }
 
   destroy() {
-    this.disc?.free();
+    this.disc?.rows.destroy();
     this.table?.buffers.forEach(b => b.destroy());
     this.heats?.buffer.destroy();
     this.dummy?.textures.forEach(t => t.destroy());

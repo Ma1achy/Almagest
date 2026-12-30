@@ -9,11 +9,11 @@ import type { DiscTables } from '../../../../../src/kinds/cosmos/black-hole/core
 import { paths } from '../../../../../src/engine/simulate/light/lens/path/paths';
 import { bentTo } from '../../../../../src/engine/simulate/light/lens/bend';
 import { RayTable } from '../../../../../src/engine/simulate/light/lens/mass/table';
-import { tableDistance, turned } from '../../../../../src/kinds/cosmos/black-hole/disc/distance';
+import { tableDistance, turned } from '../../../../../src/engine/render/volume/holes/distance';
 import { planckRows } from '../../../../../src/engine/render/light/lens/sky/planck-rows';
 import { compute } from '../../../engine/render/shaders/compute';
-import disc from '../../../../../src/kinds/cosmos/black-hole/disc.wgsl?raw';
-import { HEAD, ROW, rowsWgsl } from '../../../../../src/kinds/cosmos/black-hole/disc/rows';
+import disc from '../../../../../src/engine/render/volume/holes/disc.wgsl?raw';
+import { HEAD, ROW, rowsWgsl } from '../../../../../src/engine/render/volume/holes/rows';
 import { marchDisc } from './march';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { unit } from '../../../../body/poses';

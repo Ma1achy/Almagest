@@ -1,14 +1,14 @@
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
-import type { FlatSpace } from '../../../../engine/render/debug-picture/scene';
-import type { HoleDisc } from '../index';
+import type { FlatSpace } from '../../debug-picture/scene';
 
 export interface SeenHole {
   readonly address: string;
   readonly atM: Vec3;
   readonly gravityRadiusM: number;
   readonly axis: Vec3;
-  readonly disc: HoleDisc;
-  readonly moment: bigint;
+  readonly rows: Float32Array<ArrayBuffer>;
+  readonly hottestK: number;
+  readonly reachRg: number;
 }
 
 export interface HoleSpace extends FlatSpace { holes?: SeenHole[] }
