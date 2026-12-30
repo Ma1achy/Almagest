@@ -3,8 +3,8 @@ import { bentScene, BEFORE_GALAXY, LENS_PLACES, readBent } from '../../../../../
 import { pointRows, resolvedShare, starSky, CELLS } from '../../../../../../src/engine/render/light/lens/sky/points';
 import { compileBandLut } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
-import { SHIFT_ARCHETYPE, SHIFT_FLAGS, SHIFT_PROVENANCE, SplatArchetype } from '../../../../../../src/generated/abi.gen';
+import { STELLAR_POINT_FLOATS, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { SHIFT_ARCHETYPE, SHIFT_FLAGS, SHIFT_PROVENANCE, SourceShape } from '../../../../../../src/generated/abi.gen';
 import { fedHole } from '../../../../../../src/engine/simulate/worlds/scene';
 import { readSystem } from '../../../../../../src/session/star-systems/system';
 import { PLACES } from '../../../../../../src/ui/place/index';
@@ -35,7 +35,7 @@ it(
   () => { expect(Math.hypot(...BEFORE_GALAXY)).toBeCloseTo(Math.sqrt(329), 6); expect(BEFORE_GALAXY[2]).toBeCloseTo(13.7 / .9925 * .9925, 0); }
 );
 it('sorts the stars into the cells the shader looks in, each with its light at its distance', () => {
-  const n = RADIATIVE_SPLAT_3D_FLOATS,
+  const n = STELLAR_POINT_FLOATS,
     records = new Float32Array(3 * n),
     { lut, kExt } = compileBandLut(makeDefaultObs()),
     put = (i: number, at: number[]) => { records.set(at, i * n + Word.pos); records[i * n + Word.log_amp] = 1; records[i * n + Word.quat + 3] = 2; };
@@ -49,13 +49,13 @@ it('sorts the stars into the cells the shader looks in, each with its light at i
   expect(starSky([{ records, count: 3 }], [0, 0, 0], lut, kExt, 1, 2.5).count).toBe(1);
 });
 it('takes from the model\'s own list its points alone, each with the share the detector tells apart, and leaves the dust out of a star measured through it', () => {
-  const n = RADIATIVE_SPLAT_3D_FLOATS,
+  const n = STELLAR_POINT_FLOATS,
     records = new Float32Array(4 * n),
     u = new Uint32Array(records.buffer),
     { lut, kExt } = compileBandLut(makeDefaultObs()),
     put = (i: number, at: number[], meta: number) => { records.set(at, i * n + Word.pos); records[i * n + Word.log_amp] = 1; u[i * n + Word.meta] = meta; };
-  const point = (prov: number, flags = 0) => (SplatArchetype.POINT_STAR << SHIFT_ARCHETYPE | prov << SHIFT_PROVENANCE | flags << SHIFT_FLAGS) >>> 0;
-  put(0, [1, 0, 0], point(0)); put(1, [0, 1, 0], point(2)); put(2, [0, 0, 1], SplatArchetype.HII_NEBULA << SHIFT_ARCHETYPE); put(3, [0, 0, 2], point(0, 2));
+  const point = (prov: number, flags = 0) => (SourceShape.POINT_STAR << SHIFT_ARCHETYPE | prov << SHIFT_PROVENANCE | flags << SHIFT_FLAGS) >>> 0;
+  put(0, [1, 0, 0], point(0)); put(1, [0, 1, 0], point(2)); put(2, [0, 0, 1], SourceShape.HII_NEBULA << SHIFT_ARCHETYPE); put(3, [0, 0, 2], point(0, 2));
   records.set([0, 0, 0, 1], 3 * n + Word.quat); records[3 * n + Word.dust_or_neb] = -5; u[3 * n + Word.spec23] = 0xbc00 << 16 >>> 0;
   const rows = pointRows(records, 4); expect([...rows]).toEqual([0, 1, 3]);
   const optics = new Float32Array(64);

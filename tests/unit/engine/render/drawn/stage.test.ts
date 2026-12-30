@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { firstDots } from '../../../../../src/engine/render/drawn/lines/dots';
 import { type CameraState, defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { beforeAll, vi, describe, it, expect } from 'vitest';
-import { generateProceduralSplats, defaultParams } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, defaultParams } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { recorder } from './recorder';
 import { DrawnStage } from '../../../../../src/engine/render/drawn/paint/stage.gpu';
 import { recording } from '../gpu/recording';
@@ -35,7 +35,7 @@ beforeAll(
   () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', () => new Promise(() => {}));
-    scene = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), ANCHORS, 256, 160, sheets);
+    scene = drawnScene(makeGalaxyPopulation(defaultParams({ seed: 11 })), ANCHORS, 256, 160, sheets);
   }
 );
 function stage() {
@@ -258,7 +258,7 @@ describe('pencil illustrations', () => {
   it(
     'makes the same strokes for the same galaxy, arms in many',
     () => {
-      const g = generateProceduralSplats(defaultParams({ seed: 11 })), a = pencilPaths(g.structureCtx), b = pencilPaths(g.structureCtx);
+      const g = makeGalaxyPopulation(defaultParams({ seed: 11 })), a = pencilPaths(g.structureCtx), b = pencilPaths(g.structureCtx);
       expect(a).toEqual(b);
       expect(a.data.length).toBe(a.count * PATH_WORDS);
       expect(a.data.every(Number.isFinite)).toBe(true);

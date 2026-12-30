@@ -66,8 +66,14 @@ export class CausedPlace implements Living {
   private bed(x: number, y: number, sample: number): number { return this.land.high(x + this.o.eye[0], y + this.o.eye[1], sample); }
   base(x: number, y: number): number { return Math.max(this.bed(x, y, 0.5), this.land.water ?? -Infinity); }
   deep(x: number, y: number): number { return Math.max(0, (this.land.water ?? -Infinity) - this.bed(x, y, 0.5)); }
+  surface(x: number, y: number, sampleM: number) {
+    const path = this.o.path?.(x + this.o.eye[0], y + this.o.eye[1]) ?? 0;
+    const z = this.bed(x, y, sampleM) - (path && sampleM < 0.5 ? 0.035 * path : 0);
+    return { z, path };
+  }
   ground(x: number, y: number, sample: number): { z: number; sent: Vector3 } {
-    const P = this.o, L = this.land, c = L.cause, X = x + P.eye[0], Y = y + P.eye[1], z0 = L.high(X, Y, sample), path = P.path?.(X, Y) ?? 0, z = z0 - (path && sample < 0.5 ? 0.035 * path : 0);
+    const P = this.o, L = this.land, c = L.cause, X = x + P.eye[0], Y = y + P.eye[1];
+    const { z, path } = this.surface(x, y, sample);
     const n = noise(X / 2.3, Y / 2.3, 1, 9) * (sample < 1.2 ? 1 : 0) + noise(X / 11, Y / 11, 1, 10) * (sample < 6 ? 1 : 0) + noise(X / 75, Y / 75, 1, 11), d = noise(X / 0.33, Y / 0.33, 2, 12) * smooth(0.16, 0.08, sample);
     const e = Math.max(0.4, sample), sl = Math.hypot(L.high(X + e, Y, sample) - L.high(X - e, Y, sample), L.high(X, Y + e, sample) - L.high(X, Y - e, sample)) / (2 * e), under = sat(1.3 - 1.5 * this.stems.light(X, Y)) * this.mass;
     let v = scale(this.soil, 1 + 0.16 * n + 0.10 * d);

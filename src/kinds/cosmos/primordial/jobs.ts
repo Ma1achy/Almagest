@@ -1,3 +1,4 @@
+import { clusterWork } from './web/cluster-work';
 import type { JobSource } from '../../../engine/run/jobs/queue';
 import { BEND_RINGS, EARLY_MAKER, RINGS, bakePart, clusterPart, deflection, project, skyPiece, type Triple } from './core';
 import { BAKED, PART, PIECE, TIMES, WEB_TIMES, slabSize, type BakeAsk, type PatchAsk, type PieceAsk } from './ask';
@@ -48,6 +49,7 @@ export const WEB: JobSource = { id: 'web', jobs: {
 
 export function primordialJobs(): readonly JobSource[] {
   return [
+    clusterWork,
     { ...EARLY, id: 'primordial/early' },
     { ...WEB, id: 'primordial/web' },
   ];

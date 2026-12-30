@@ -3,6 +3,7 @@ struct BinParams {
   tilesY: u32, primCount: u32, maxTileItems: u32, maxPtSlots: u32,
   focalPx: f32, pxInfoOffset: u32, ptSlotsOffset: u32, maxWidePrims: u32,
   chunkStart: u32, chunkCount: u32, auxStart: u32, auxCount: u32,
+  webFirstPrimitive: u32, webFirstRow: u32, spareA: u32, spareB: u32,
 }
 
 struct BinView {
@@ -288,7 +289,12 @@ fn binProject(@builtin(global_invocation_id) gid: vec3u) {
   bin_proj[2u * primIdx] = vec4f(0.0, 0.0, 0.0, 0.0);
   bin_proj[2u * primIdx + 1u] = vec4f(0.0, 0.0, 0.0, 0.0);
 
-  let entry = bin_index[primIdx];
+  var entry: u32;
+  if (primIdx < bin_cfg.webFirstPrimitive) {
+    entry = bin_index[primIdx];
+  } else {
+    entry = (BIN_FRAME_POINT << 28u) | (bin_cfg.webFirstRow + 3u * (primIdx - bin_cfg.webFirstPrimitive));
+  }
   let kind = (entry >> 28u) & 0xfu;
   let off = entry & 0x0fffffffu;
   let w = f32(bin_cfg.width);
@@ -443,6 +449,8 @@ fn binProject(@builtin(global_invocation_id) gid: vec3u) {
     let centreM = bin_cam_from_rel(v, bin_frame_rel(v, v0.xyz)) * unitM;
     let distM = bin_len(centreM);
     let radM = v0.w;
+    let web = (flags & WEB_POINT_FLAG) != 0u;
+    if (web && web_outside(distM, v2.w)) { return; }
     let resolvedVol = (flags & 2u) != 0u && (radM * f >= 0.5 * distM || radM >= distM);
     if (resolvedVol) {
       let rect = bin_project_cam_sphere(centreM, radM);
@@ -464,7 +472,8 @@ fn binProject(@builtin(global_invocation_id) gid: vec3u) {
       if (u < 0.0 || u >= w || py < 0.0 || py >= h) { return; }
       let px = min(bin_cfg.width - 1u, u32(floor(u)));
       let iy = min(bin_cfg.height - 1u, u32(floor(py)));
-      let irrad = (v1.xyz / (4.0 * BIN_PI * distM)) / distM;
+      var irrad = (v1.xyz / (4.0 * BIN_PI * distM)) / distM;
+      if (web) { irrad = web_irradiance(v1, off, distM, v2.w); }
       let cov = select(min(1.0, BIN_PI * radPx * radPx), 0.0, (flags & 1u) != 0u);
       bin_emit_single_pt(primIdx, px, iy, distM - radM, cov, irrad, bitcast<u32>(v1.w));
       return;

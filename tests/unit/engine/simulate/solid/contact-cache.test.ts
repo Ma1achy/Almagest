@@ -168,3 +168,27 @@ it('uses solid ground on a dry world without asking a planetary water face', asy
   });
   expect(input.waterOpens()).toBe(0);
 });
+
+it('uses one worker water reading in a footprint and clock tick, then reads again on motion or a new tick', async () => {
+  const { waterJobs, waterUnderfoot } = await import('../../../../../src/engine/simulate/solid/underfoot');
+  const { NONE } = await import('../../../../../src/universe/common');
+  const { Jobs } = await import('../../../../../src/engine/run/jobs/queue');
+  const moments: bigint[] = [];
+  const water = waterJobs(() => (async () => succeeded({ async of({ moment }: { moment: bigint }) {
+    moments.push(moment);
+    return succeeded({ at: () => succeeded({ surfacePresent: true, surfaceLevelM: 3, flowVectorBodyMS: [1, 0, 0] }) });
+  } })) as Take)[0]!.jobs.underfoot;
+  const jobs = new Jobs({ size: 1, stop() {}, async run(_, name, data) {
+    expect(name).toBe('underfoot');
+    return water.run(data as Parameters<typeof water.run>[0]);
+  } });
+  const sample = waterUnderfoot(() => jobs, { seed: 1, how: NONE });
+  const read = (s: number, x = 0) => sample({ address, moment: steps(s) }, visitor([x, 0, radiusM], [1, 0, 0]));
+  expect(await read(0)).toMatchObject({ ok: true, value: { surfaceLevelM: 3 } });
+  await read(STEP_SECONDS);
+  expect(moments).toEqual([0n]);
+  await read(STEP_SECONDS, 1);
+  await read(1, 1);
+  expect(moments).toEqual([0n, 0n, steps(1)]);
+  jobs.stop();
+});

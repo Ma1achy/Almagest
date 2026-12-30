@@ -36,11 +36,11 @@ export async function engineFailure(argv,error,engine) {
 function location(at={}) {
   return {address:null,frame:null,moment:null,build:localBuild,settings:{},...at};
 }
-export async function answerFor(ask,argv,engine,register,provided) {
+export async function answerFor(ask,argv,engine,register,provided,progress) {
   const {name,flags,args}=ask;
   const special=flags.schema || name==='help';
   const value=flags.schema ? schema(name==='help' && args.length ? args[0] : name) : name==='help' ? help(args[0]) :
-    provided!==undefined ? provided : await engine.run(ask) ?? null;
+    provided!==undefined ? provided : await engine.run(ask,progress) ?? null;
   const at=location(await engine?.context?.());
   const on=engine?.on;
   if (on) at.settings={...at.settings,on};

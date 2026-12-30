@@ -69,3 +69,29 @@ it('retains moisture on exposed sand between swashes', () => {
   const got = read(page, new Uint32Array(SOIL_WORDS));
   expect(got.ok && got.value[4]).toBe(0.75);
 });
+
+it('applies worker deposits only to the tile and heights that requested them', async () => {
+  const { soil } = new FlatScene();
+  const batch = { address: 'body', names: ['soil'], ranges: [], firstPage: 0, pages: 1, vertices: 96, frame: 0 };
+  const start = soil.next();
+  soil.words.set([0, 2, 0, 1], start + 4);
+  const at = start + SOIL_WORDS - SOIL_NODES * DEPOSIT_WORDS;
+  const wake = vi.fn();
+  const request = vi.fn(async (_tile: unknown, _radiusM: number, fields: Float32Array) => {
+    fields[5] = fields[7]! + 270;
+    return succeeded(fields);
+  });
+  const write = depositPages({ request });
+  expect(write(soil, batch, 800, wake)).toEqual(succeeded(true));
+  soil.floats[at + 7] = 5;
+  await Promise.resolve();
+  expect(write(soil, batch, 800, wake)).toEqual(succeeded(true));
+  expect(soil.floats[at + 5]).toBe(0);
+  await Promise.resolve();
+  expect(write(soil, batch, 800, wake)).toEqual(succeeded(false));
+  expect(soil.floats[at + 5]).toBe(275);
+  expect(wake).toHaveBeenCalledTimes(2);
+  soil.words[start + 6] = 1;
+  expect(write(soil, batch, 800, wake)).toEqual(succeeded(true));
+  expect(request).toHaveBeenCalledTimes(3);
+});

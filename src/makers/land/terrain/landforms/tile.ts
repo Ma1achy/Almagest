@@ -5,14 +5,14 @@ export const meanFour = (a: number, b: number, c: number, d: number) => (a + b +
 
 export class Tile {
   n: number; dx: number; lv: Float32Array[]; wrap: boolean;
-  constructor(h: Float32Array, n: number, dx: number, wrap = true) {
+  constructor(h: Float32Array, n: number, dx: number, wrap = true, reduce = meanFour) {
     this.n = n; this.dx = dx; this.wrap = wrap; this.lv = [h];
     for (let side = n; side > 1; side >>= 1) {
       const fine = this.lv.at(-1)!;
       const half = side >> 1, coarse = new Float32Array(half * half);
       for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) {
         const first = 2 * y * side + 2 * x;
-        coarse[y * half + x] = meanFour(fine[first]!, fine[first + 1]!, fine[first + side]!, fine[first + side + 1]!);
+        coarse[y * half + x] = reduce(fine[first]!, fine[first + 1]!, fine[first + side]!, fine[first + side + 1]!);
       }
       this.lv.push(coarse);
     }

@@ -9,6 +9,7 @@ import type { KindName } from '../giants/kinds';
 import type { MapWork } from '../giants/jobs/work';
 import type { StarLook } from '../../../../makers/cosmos/magnetism/star/look';
 import type { Ground } from './ground';
+import type { Crust } from '../../../../makers/land/planet-sites/living/crust';
 
 export type Scale =
   | { of: 'amount'; low: number; high: number; log?: true; ramp?: NumberRamp; steps?: number }
@@ -31,10 +32,13 @@ export interface WorldMap {
     edges?: { names: readonly string[]; all(at?: number): Iterable<Edge> };
     spots?: { names: readonly string[]; all(at?: number): Iterable<Spot> };
     along?: { of: 'depth' | 'month' | 'age'; names: readonly string[]; first: number };
+    history?: { readonly agesMyr: readonly number[]; read(d: Vector3, agoMyr: number): number };
+    landAt?(d: Vector3, agoMyr: number): boolean;
     on?: 'ring';
+    annulus?: { readonly innerM: number; readonly outerM: number; readonly axisymmetric?: true; read(radiusM: number, angleRad: number): number };
     says?(d: Vector3, at?: number): string | undefined;
 }
-export interface Known { planet?: Planet; land?: Land; radiusM: number; globe?: Globe; ground?: Ground;   icy?: boolean;
+export interface Known { planet?: Planet; land?: Land; radiusM: number; globe?: Globe; ground?: Ground; crust?: Crust;  icy?: boolean;
     star?: { look: StarLook; kelvin: number; time: Moment };
     gas?: { kind: KindName; map: MapWork };
   suns?: { now: readonly { to: Vector3; flux: number }[]; tilt: number; noonS?: number };

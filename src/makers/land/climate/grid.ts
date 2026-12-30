@@ -1,3 +1,4 @@
+import { eastNorth } from '../../../core/physics/frames/stand';
 import { broken } from '../../../core/result';
 import { PI, QUARTER_PI, asin, atan, atan2, clamp, tan } from './math';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
@@ -108,13 +109,9 @@ export class ClimateGrid {
           dir[3 * i + 2] = d[2];
           lat[i] = asin(d[2]);
           lon[i] = atan2(d[1], d[0]);
-          const rHoriz = Math.sqrt(d[0] * d[0] + d[1] * d[1]);
-          const ex = rHoriz < 1e-6 ? 0 : -d[1] / rHoriz;
-          const ey = rHoriz < 1e-6 ? 1 : d[0] / rHoriz;
-          eastVec[3 * i] = ex; eastVec[3 * i + 1] = ey; eastVec[3 * i + 2] = 0;
-          northVec[3 * i] = -d[2] * ey;
-          northVec[3 * i + 1] = d[2] * ex;
-          northVec[3 * i + 2] = d[0] * ey - d[1] * ex;
+          const [east, north] = eastNorth(d);
+          eastVec.set(east, 3 * i);
+          northVec.set(north, 3 * i);
 
           const k0 = chartDir(f, x, y, n);
           const k1 = chartDir(f, x + 1, y, n);

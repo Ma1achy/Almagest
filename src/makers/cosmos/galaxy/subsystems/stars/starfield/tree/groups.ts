@@ -7,15 +7,24 @@ import { placeKey } from '../../../../../../../universe/address/place-key';
 import { dwarf, redLight } from '../../../../../../../universe/systems/bodies';
 import { VT_INTERIOR } from '../../../../../../../universe/web/lattice';
 import { censusAt } from '../../../../laws/nebulae';
-import { memberCount, memberStar, structuresAt } from '../../../../laws/structure/structures';
+import { memberCount, memberStar, structuresAt, youngCluster } from '../../../../laws/structure/structures';
 import type { GalaxyStructureChild } from '../../../../laws/types';
 import { clusterPlace, type Family } from '../../../../physics/nebular/families';
 import { brightestIn } from '../../../../physics/nebular/sources';
 import { reading } from '../../../../physics/reading';
-import type { StarCluster, TreeStar } from '../../gives';
+import type { StarCluster, StellarSum, TreeStar } from '../../gives';
 
 const ORDINARY = 2 ** 30;
 const BLOCK = VT_INTERIOR ** 2;
+
+function groupBudget(child: GalaxyStructureChild, primary?: ReturnType<typeof brightestIn>) {
+  const massSun = primary && child.stellarMassMsun - primary.massSun < MIN_STAR_MASS_SUNS ? primary.massSun : child.stellarMassMsun;
+  const fieldMass = massSun - (primary?.massSun ?? 0);
+  const other = { ...child, stellarMassMsun: fieldMass };
+  const others = fieldMass > 0 ? memberCount(other) : 0;
+  const count = others + Number(!!primary);
+  return { count, massSun, fieldMass, other, others };
+}
 
 function group(galaxy: string, family: Family, child: GalaxyStructureChild,
   slot: number, generation: number, cluster: number, primary?: ReturnType<typeof brightestIn>): StarCluster {
@@ -23,11 +32,7 @@ function group(galaxy: string, family: Family, child: GalaxyStructureChild,
   const atPc = (point: GalaxyStructureChild['centreKpc']) =>
     family.atPc(young ? family.frontKpc(point) : point, 'star', child.seed);
   const placeAt = (index: number) => clusterPlace(family.part, slot, generation, cluster, ORDINARY + index);
-  const massSun = primary && child.stellarMassMsun - primary.massSun < MIN_STAR_MASS_SUNS ? primary.massSun : child.stellarMassMsun;
-  const fieldMass = massSun - (primary?.massSun ?? 0);
-  const other = { ...child, stellarMassMsun: fieldMass };
-  const others = fieldMass > 0 ? memberCount(other) : 0;
-  const count = others + Number(!!primary);
+  const { count, massSun, fieldMass, other, others } = groupBudget(child, primary);
   const source = primary && dwarf(primary.massSun);
   const sourceLight = source ? redLight(source.radius, source.temperature) : 0;
   const remainingLight = child.lightLsunR * fieldMass / massSun;
@@ -67,30 +72,51 @@ function group(galaxy: string, family: Family, child: GalaxyStructureChild,
   };
 }
 
-export function groupsOf(galaxy: string, parts: readonly Family[]): Answer<StarCluster[]> {
-  const groups: StarCluster[] = [];
+type VisitGroup = (family: Family, child: GalaxyStructureChild, slot: number, generation: number,
+  cluster: number, primary?: ReturnType<typeof brightestIn>) => void;
+
+function visitGroups(parts: readonly Family[], visit: VisitGroup, wanted?: TreeStar['place']): Answer<void> {
   for (const family of parts) {
+    if (wanted && wanted[0] !== clusterPlace(family.part, 0, 0, 0, 0)[0]) continue;
     const { laws, history, moment } = family;
     const old = reading(structuresAt(history, moment, ['globular-cluster']));
     if (!old.ok) return old;
     for (const [i, child] of old.value.entries()) {
-      if (child.ageGyr > 0) groups.push(group(galaxy, family, child, -1, 0, i));
+      if (wanted && (wanted[1] !== -1 || wanted[2] !== 0 || wanted[3] !== i)) continue;
+      if (child.ageGyr > 0) visit(family, child, -1, 0, i);
+      if (wanted) return succeeded(undefined);
     }
     const census = reading(censusAt(laws, moment));
     if (!census.ok) return census;
     if (!census.value) continue;
-    const young = reading(structuresAt(laws, moment, ['young-cluster']));
-    if (!young.ok) return young;
-    let index = 0;
     for (const region of census.value.regions) {
       const complex = census.value.complexes[region.complex]!;
       for (const member of region.members) {
+        if (wanted && (wanted[1] !== complex.slot || wanted[2] !== complex.generation || wanted[3] !== member.k)) continue;
         const primary = brightestIn(family, complex, [member]);
-        groups.push(group(galaxy, family, young.value[index++]!, complex.slot, complex.generation, member.k, primary));
+        visit(family, youngCluster(laws, moment, complex, member), complex.slot, complex.generation, member.k, primary);
+        if (wanted) return succeeded(undefined);
       }
     }
   }
-  return succeeded(groups);
+  return succeeded(undefined);
+}
+
+export function resolvedSum(base: StellarSum, parts: readonly Family[]): Answer<StellarSum> {
+  let { count, massSun, lightLsunR } = base;
+  const result = visitGroups(parts, (_, child, _slot, _generation, _cluster, primary) => {
+    const sum = groupBudget(child, primary);
+    count += sum.count;
+    massSun += sum.massSun;
+    lightLsunR += child.lightLsunR;
+  });
+  return result.ok ? succeeded({ count, massSun, lightLsunR }) : result;
+}
+
+export function groupsOf(galaxy: string, parts: readonly Family[], wanted?: TreeStar['place']): Answer<StarCluster[]> {
+  const groups: StarCluster[] = [];
+  const result = visitGroups(parts, (...args) => groups.push(group(galaxy, ...args)), wanted);
+  return result.ok ? succeeded(groups) : result;
 }
 
 export function inGroup(group: StarCluster, rank: number, address: string): Answer<TreeStar> {

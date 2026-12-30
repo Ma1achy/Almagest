@@ -14,18 +14,21 @@ export function toneFamily(obs: ObsState): ToneFamily {
 
 export function displayLevels(obs: ObsState): [number, number, number, number] {
   const l = DISPLAY_LEVELS[toneFamily(obs)], look = lookFor(obs);
+  if (look?.recipe) return [0, look.recipe.brightestShare, 1, 0];
   return look ? [.02, .995, look.margin, 0] : [l.black, l.white, l.margin, 0];
 }
 
 export function lookLevel(obs: ObsState): [number, number, number, number] {
   const look = lookFor(obs);
-  return look ? [look.black, Math.min(.6, look.key*(obs.displayGainMult ?? 1))**(1/look.contrast), ...look.stretch] : [0, 0, 0, 0];
+  return look && !look.recipe ? [look.black, Math.min(.6, look.key*(obs.displayGainMult ?? 1))**(1/look.contrast), ...look.stretch] : [0, 0, 0, 0];
 }
 
 const LUMA: readonly [number, number, number] = [REC709_LUMA[0]!, REC709_LUMA[1]!, REC709_LUMA[2]!];
 const unboosted = new Map<Hydrogen, [number, number, number]>();
 
 export function meterWeights(obs: ObsState): readonly [number, number, number] {
+  const recipe = lookFor(obs)?.recipe;
+  if (recipe) return [recipe.white[0] / 3, recipe.white[1] / 3, recipe.white[2] / 3];
   const gain = lookFor(obs)?.hydrogen ?? 1, known = unboosted.get(gain);
   if (gain === 1) return LUMA;
   if (known) return known;

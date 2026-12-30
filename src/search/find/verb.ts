@@ -6,6 +6,8 @@ import type { VerbAsk, VerbFault } from '../../session/plug/contract';
 import { placeParts, WHOLE_UNIVERSE } from '../../universe/address/place-key';
 import type { Moment } from '../../universe/time/clock';
 import { peopleAt } from './people';
+import { findGalaxies, galaxyWords } from './galaxy';
+import { KINDS } from '../../universe/census/galaxy';
 import { LIMITS } from './match';
 import { asksForShips, readTags } from '../tagged';
 import { catalogueNear, type ReadPreviews } from '../catalogue/near';
@@ -18,20 +20,26 @@ export interface FindPage {
   readonly matches: readonly FactPreview[];
   readonly marks: readonly { readonly address: string; readonly label: string; readonly moment: Moment }[];
   readonly unavailable: readonly MissingFact[];
+  readonly candidate?: { address: string; haloMassSun: number; unverified: string };
+  readonly covered?: { readonly examined: number; readonly radiusMpc: number; readonly coveredMpc: number; readonly truncated: boolean };
 }
 
 export async function findAsked(ask: VerbAsk): Promise<Result<unknown, VerbFault>> {
-  const near = ask.args.lastIndexOf('near');
+  const near = ask.args.length >= 3 && ask.args.at(-2) === 'near' ? ask.args.length - 2 : -1;
   if (near >= 0 && (near === 0 || near + 2 !== ask.args.length)) return failed({ kind: 'usage', say: 'Use find WHAT near ADDRESS' });
   const last = ask.args.at(-1) ?? '';
-  const legacy = near < 0 && ask.args.length > 1 && (last.includes('/') || isNumber(last));
+  const legacy = near < 0 && ask.args.length > 1 && (last.includes('/') && /^-?\d/.test(last) || isNumber(last));
   const words = ask.args.slice(0, near >= 0 ? near : legacy ? -1 : undefined).join(' ');
   const scope = near >= 0 || legacy ? last : ask.address ?? WHOLE_UNIVERSE;
   const query = normal(words);
-  if (query === 'kinds') return succeeded({ kinds: ask.finders?.flatMap(({ card }) => card.names) ?? [] });
+  if (query === 'kinds') return succeeded({ kinds: ['galaxy', ...KINDS, ...ask.finders?.flatMap(({ card }) => card.names) ?? []] });
   const most = Number(ask.flags.n ?? LIMITS.results);
   if (!Number.isSafeInteger(most) || most < 1 || most > LIMITS.results) {
     return failed({ kind: 'usage', say: `Choose a result count from 1 to ${LIMITS.results}` });
+  }
+  const galaxy = galaxyWords(words);
+  if (galaxy) {
+    return findGalaxies(ask, galaxy, scope, near >= 0 || legacy);
   }
   const finder = ask.finders?.some(({ card }) => finderFor(query, card));
   if (finder && (query !== 'people' || near >= 0 || ask.flags.within !== undefined) || ask.flags.within !== undefined) {
@@ -46,6 +54,10 @@ export async function findPlaces(ask: VerbAsk): Promise<Result<FindPage, VerbFau
   const most = Number(ask.flags.n ?? LIMITS.results);
   if (!Number.isSafeInteger(most) || most < 1 || most > LIMITS.results) {
     return failed({ kind: 'usage', say: `Choose a result count from 1 to ${LIMITS.results}` });
+  }
+  const galaxy = galaxyWords(words || ask.flags.tags || '');
+  if (galaxy) {
+    return findGalaxies(ask, galaxy, scope, scope !== ask.address && scope !== WHOLE_UNIVERSE);
   }
   const exact = isNumber(words);
   const address = addressed(exact ? words : scope);

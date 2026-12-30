@@ -57,6 +57,7 @@ export interface WeatherWorld {
   readonly landRoughnessM: number;
   readonly giant?: GiantRecord;
   readonly vapour: VapourRecord;
+  readonly co2Share?: number;
 }
 
 export interface ClimateMeanSample {

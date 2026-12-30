@@ -20,4 +20,25 @@ export interface ViewCard {
   readonly flat?: boolean;
   readonly bare?: boolean;
   readonly aliases?: readonly string[];
+  readonly marks?: Omit<MarkView, 'world'> & { readonly fromWorld?: true };
+}
+
+export type MarkLayer = 'patches' | 'lines' | 'marks' | 'letters';
+export interface MarkView {
+  readonly levels?: readonly string[];
+  readonly layers?: readonly MarkLayer[];
+  readonly catalogue?: true;
+  readonly catalogueAll?: true;
+  readonly webCells?: true;
+  readonly axes?: true;
+  readonly channel?: OctreeChannel;
+  readonly world?: string;
+  readonly surfaceFace?: 'sound' | 'contact';
+}
+
+export interface MarkOverlay {
+  readonly id: string;
+  readonly marks: MarkView;
+  readonly strength: number;
+  readonly through: boolean;
 }

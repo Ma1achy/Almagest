@@ -4,11 +4,11 @@ import { PC, T_CMB, integrateLog, nuOfUm, planck } from '../../../../../../../sr
 import { dustOptics } from '../../../../../../../src/core/physics/light/spectrum/opacity';
 import { KAPPA_D } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/light/metallicity';
 import { dustHeating } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/heating';
-import { generateGalaxySplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/emission';
+import { populateGalaxy } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/population';
 import { PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 
 it('closes the stellar heating budget with the dust mass and Planck spectrum of each annulus', () => {
-  const made = generateGalaxySplats({ ...PRESETS.spiral, nStellar: 2400, smallNebulae: false });
+  const made = populateGalaxy({ ...PRESETS.spiral, nStellar: 2400, smallNebulae: false });
   const ctx = made.structureCtx, gas = ctx.gas!;
   const { absorbed, emittedIr, thermal } = dustHeating(ctx, gas);
   expect(absorbed).toBeGreaterThan(0);

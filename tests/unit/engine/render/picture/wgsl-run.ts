@@ -5,6 +5,7 @@ import {
   composeUniformWords,
   createPackArenas,
   defaultViewRows,
+  HISTORY_PIXEL_BYTES,
   METER_WORDS,
   packLightMatter,
   packLightScene,
@@ -93,6 +94,7 @@ export function runGpuPicture(
   const packed = valueOf(packLightScene(scene, view, limitBytes, tilePx));
   const pixels = packed.width * packed.height;
   const radianceBuf = new Float32Array((pixels * RADIANCE_PIXEL_BYTES) / 4);
+  const walked = new Float32Array(radianceBuf.length);
   const compose = composeExec();
   const batchSize = tilesPerBatch ?? packed.tileCount;
   const groupsPerTileSide = Math.ceil(packed.tilePx / WORKGROUP_2D);
@@ -111,12 +113,17 @@ export function runGpuPicture(
         4: packed.cloudBricks,
         5: new Float32Array(16),
         6: packed.surfaceHits,
-        7: radianceBuf,
+        7: walked,
         8: packed.volumeStore,
       },
     });
   }
 
+  const { width, height, surfaceHits, hasSurfaceHits } = packed;
+  const uniform = resolveUniformWords(width, height, 1, hasSurfaceHits, 0, height);
+  resolveExec().dispatchWorkgroups('resolvePicture', [Math.ceil(width / WORKGROUP_2D), Math.ceil(height / WORKGROUP_2D), 1], {
+    0: { 0: { uniform }, 1: walked, 2: surfaceHits, 3: new Float32Array(pixels * HISTORY_PIXEL_BYTES / 4), 4: radianceBuf },
+  });
   const meterBuf = new Uint32Array(METER_WORDS);
   const screenBuf = new Uint32Array(1 + pixels);
   runExpose(packed.width, packed.height, mode, exposure, film, radianceBuf, meterBuf, screenBuf);
@@ -232,7 +239,7 @@ export function runGpuBinOnly(
   const bin = binExec();
   const runChunks = (entry: string, chunks: typeof plan.clearMeta) => {
     for (const chunk of chunks) {
-      const uniform = binUniformWords(layout, focalPx, chunk);
+      const uniform = binUniformWords(layout, focalPx, chunk, matter.webSpan);
       bin.dispatchWorkgroups(entry, [chunk.groupsX, 1, 1], {
         0: {
           0: { uniform },
@@ -274,7 +281,7 @@ export function runGpuBinnedPicture(
     volumeParts?: readonly VolumeShaderPart[];
     stride?: 1 | 2 | 4;
     settleFrames?: number;
-    prevRadiance?: Float32Array;
+    previous?: { history: Float32Array; resolvedBuf: Float32Array };
     reproject?: {
       prevFocalPx: number;
       prevRightFromCurr: readonly [number, number, number];
@@ -294,7 +301,7 @@ export function runGpuBinnedPicture(
     volumeParts = [],
     stride = 1,
     settleFrames = 1,
-    prevRadiance,
+    previous,
     reproject,
   } = options;
   const { width, height, focalPx } = scene.view;
@@ -306,9 +313,9 @@ export function runGpuBinnedPicture(
   const rowChunks = planRowDispatches(width, height);
   const gx = Math.ceil(width / WORKGROUP_2D);
 
+  const history = new Float32Array(pixels * HISTORY_PIXEL_BYTES / 4);
   if (stride > 1) {
-    const prevBuf = prevRadiance ?? new Float32Array((pixels * RADIANCE_PIXEL_BYTES) / 4);
-    const hasHistory = !!prevRadiance;
+    const hasHistory = !!previous;
     for (const chunk of rowChunks) {
       const rUniform = reprojectUniformWords(
         width,
@@ -327,7 +334,7 @@ export function runGpuBinnedPicture(
         chunk.rowCount,
       );
       reprojectExec().dispatchWorkgroups('reprojectPicture', [gx, Math.ceil(chunk.rowCount / WORKGROUP_2D), 1], {
-        0: { 0: { uniform: rUniform }, 1: prevBuf, 2: matter.surfaceHits, 3: sparseBuf },
+        0: { 0: { uniform: rUniform }, 1: previous?.history ?? history, 2: matter.surfaceHits, 3: previous?.resolvedBuf ?? resolvedBuf, 4: sparseBuf },
       });
     }
   }
@@ -379,7 +386,7 @@ export function runGpuBinnedPicture(
   for (const chunk of rowChunks) {
     const resUniform = resolveUniformWords(width, height, settled ? 1 : stride, matter.hasSurfaceHits, chunk.rowStart, chunk.rowCount);
     resolveExec().dispatchWorkgroups('resolvePicture', [gx, Math.ceil(chunk.rowCount / WORKGROUP_2D), 1], {
-      0: { 0: { uniform: resUniform }, 1: sparseBuf, 2: matter.surfaceHits, 3: resolvedBuf },
+      0: { 0: { uniform: resUniform }, 1: sparseBuf, 2: matter.surfaceHits, 3: history, 4: resolvedBuf },
     });
   }
 
@@ -392,6 +399,7 @@ export function runGpuBinnedPicture(
     tileMeta: binned.tileMeta,
     tileData,
     sparseBuf,
+    history,
     resolvedBuf,
     ...decodeOutput(pixels, resolvedBuf, meterBuf, screenBuf),
   };

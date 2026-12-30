@@ -4,7 +4,7 @@ import { EMPTY_CELL_F32 } from '../points';
 import { StarfieldCells } from '../cells';
 import { broken } from '../../../../../../../core/result';
 import { wordOf } from '../../../../../../../universe/address';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../../../types';
+import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../types';
 import type { StellarBranches } from '../../gives';
 
 interface Points {

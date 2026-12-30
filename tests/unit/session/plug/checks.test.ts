@@ -122,6 +122,20 @@ it('answers for a giver that is not there, is off, reads in a circle or did not 
   await expect(facesFor([base('b')], HERE)(base('b'))('testWind')).rejects.toThrow('among what it reads');
 });
 
+it('walks a shared face dependency once and reuses a checked giver', async () => {
+  const reads = vi.fn(() => [] as const);
+  const leaf = base('leaf', { gives: { testWarmth: { get from() { return reads(); }, open: async () => says(1) } } });
+  const middle = base('middle', { gives: { testWind: { from: ['testWarmth'], open: async () => says(2) } } });
+  const top = base('top', { gives: { testWoods: { from: ['testWarmth', 'testWind'], open: async () => says(3) } } });
+  const reader = base('reader', { reads: ['testWoods'] });
+  const take = facesFor([leaf, middle, top, reader], HERE)(reader);
+  const opened = await take('testWoods');
+  expect(opened.ok).toBe(true);
+  expect(await take('testWoods')).toBe(opened);
+  expect(await take('testWoods')).toBe(opened);
+  expect(reads).toHaveBeenCalledTimes(1);
+});
+
 it('carries word of a change along everything that was asked, until nobody listens', async () => {
   let tell = (_: readonly string[]) => {}, kelvin = 280;
   const sun = base('sun', { gives: { testWarmth: { open: async () => ({ of: async () => succeeded(kelvin), moved: hear => { tell = hear; return () => { tell = () => {}; }; } }) } } });

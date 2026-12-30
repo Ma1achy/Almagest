@@ -1,6 +1,6 @@
 import { makerMs } from './measure';
 import { noteFault, spawn } from '../../../core/workers/spawn';
-import { attempt } from '../../../core/result';
+import { attempt, broken } from '../../../core/result';
 import { deadlineAction } from '../../../core/workers/deadline-action';
 import { profileMs } from '../../../core/tape/profile';
 import { isMobile } from '../../../core/runtime/browser';
@@ -12,13 +12,14 @@ export { AHEAD_MS };
 
 export const jobTimes: { log?: SpanLog } = {};
 
-export interface CrewCall { id: number; source: string; job: string; data: unknown; slices?: boolean }
+export interface CrewCall { shared?: string; id: number; source: string; job: string; data: unknown; slices?: boolean }
 export interface CrewStep { id: number; step: 'resume' | 'drop' }
 export interface Paused { id: number; paused: true; part?: object }
 export const READY = { id: 0, ready: true } as const;
 export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object;   ms?: number; atMs?: number } | { id: number; error: string };
 interface Call {
+  shared?: string;
   lost?: number;
   sentPart?: boolean;
   hungMs?: number;
@@ -46,6 +47,7 @@ interface Hand {
   paused: Map<number, Call>;
   calls: Map<number, Call>;
   holds: Set<string>;
+  input?: object;
   ready?: boolean;
   gone?: boolean;
   deadline: ReturnType<typeof deadlineAction> }
@@ -156,9 +158,17 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       if (c.alone !== undefined) h.holds.add(c.alone);
       h.calls.set(id, c);
       if (h.ready && h.calls.size === 1) watch(h);
+      const shared = c.shared;
+      const input = shared && (c.data as Record<string, object>)[shared];
+      let data = c.data;
+      if (input && shared && h.input === input) {
+        const { [shared]: omitted, ...rest } = c.data as Record<string, unknown>;
+        data = rest;
+      }
       const sent = attempt(() => h.worker.postMessage({
-        id, source: c.source, job: c.job, data: c.data, ...c.pause && { slices: true },
+        id, source: c.source, job: c.job, data, ...input && { shared }, ...c.pause && { slices: true },
       } satisfies CrewCall, c.move ?? []), cause => ({ kind: 'send', cause } as const));
+      if (sent.ok && input) h.input = input;
       if (!sent.ok) {
         h.calls.delete(id);
         watch(h);
@@ -190,7 +200,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       news.push({ topic, name, value });
       for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
     },
-    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs) => new Promise((yes, no) => give({ sector, source, job, data, estimateMs, hungMs, alone, move, pause, yes, no })),
+    run: (source, job, data, estimateMs, alone, sector, move, pause, hungMs, shared) => new Promise((yes, no) => give({ sector, source, job, data, estimateMs, hungMs, alone, move, pause, shared, yes, no })),
     stop: () => {
       for (const h of all.splice(0)) {
         h.deadline.cancel();
@@ -231,5 +241,16 @@ export function answerJobs(sources: readonly JobSource[], prepared?: Parameters<
       }
     }
     return result;
+  };
+}
+
+export function sharedInput() {
+  let input: object | undefined;
+  return ({ shared, data }: CrewCall) => {
+    if (!shared) return;
+    const local = data as Record<string, object>;
+    if (shared in local) input = local[shared];
+    else if (input) local[shared] = input;
+    else broken('Send the shared input before the first job that reads it.');
   };
 }

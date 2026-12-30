@@ -34,7 +34,7 @@ function quantileKinds(rows: readonly number[], total: number): Float32Array {
   return out;
 }
 
-export function fieldInput(ctx: GalaxyStructureContext, _splats?: Float32Array, _count = 0): FieldInput {
+export function fieldInput(ctx: GalaxyStructureContext): FieldInput {
   const p = ctx.params;
   const seed = p.seed >>> 0;
   const accepted = isAccepted(p);
@@ -206,7 +206,7 @@ export function fieldInput(ctx: GalaxyStructureContext, _splats?: Float32Array, 
     kinds,
     ...accepted && { inner: innerWeighted / (light[0] || 1) },
     height: Float32Array.from({ length: 257 }, (_, i) => h(i / 64)[1]),
-    warp: { warpStart: ctx.warpStart, warpLimit: ctx.warpLimit, warpAngleRad: ctx.warpAngleRad, params: { warpStrength: ctx.params.warpStrength } },
+    warp: { warpStart: ctx.warpStart, warpLimit: ctx.warpLimit, warpSide: ctx.warpSide, warpWind: ctx.warpWind, warpAngleRad: ctx.warpAngleRad, params: { warpStrength: ctx.params.warpStrength } },
     seed,
   };
 }

@@ -14,18 +14,18 @@ it('bounds each pipeline and compiles only the requested geometry or shading law
   for (const [name, code] of Object.entries(stages)) {
     validateWgsl(name, code);
     const stats = report[name] = shaderStats(code);
-    // source: near grains budget in the landing compiler report and measured stone traversal in this test.
-    expect(stats.lines, name).toBeLessThanOrEqual(2354);
+    // source: near grains budget in the landing compiler report, 2354 lines, and 44 to take a pixel to the place on its page that its ray met.
+    expect(stats.lines, name).toBeLessThanOrEqual(2398);
     expect(stats.branches, name).toBeLessThanOrEqual(468);
     expect(stats.loops, name).toBeLessThanOrEqual(30);
     const geometry = code.includes('fn groundGeometry(');
-    expect(code.includes('fn groundContact('), name).toBe(geometry);
+    expect(code.includes('fn groundContact('), name).toBe(geometry && name !== 'ground-flat');
     expect(code.includes('fn lightMatter('), name).toBe(!geometry);
     expect(code.includes('fn rock_boulders_eval('), name).toBe(name.startsWith('ground-stones-'));
     expect(code.includes('fn rock_columns_field_eval('), name).toBe(name === 'ground-columns');
     expect(code.includes('fn rock_crag_field_eval('), name).toBe(name === 'ground-crags');
     expect(code.includes('fn rock_blocks_field_eval('), name).toBe(name === 'ground-blocks');
-    expect(code.includes('textureLoad(groundIdentity'), name).toBe(name.startsWith('ground-soil-'));
+    expect(code.includes('textureLoad(groundIdentity'), name).toBe(name.startsWith('ground-soil-') || name === 'ground-far-soil');
     if (geometry) expect(code).not.toContain('fn matter_sun(');
   }
   console.log('GROUND_STATS', JSON.stringify(report));
@@ -49,6 +49,7 @@ it('keeps pending pages coarse independently and shares one shade across differe
   const tell = vi.fn();
   const plan = groundDraws(soil, groups, new Set(), program => program.stage === 'crags' ? undefined : programName(program), tell);
   expect(plan.far).toEqual([{ firstPage: 3, pages: 1, vertices: 96 }]);
+  expect(plan.geometry.get('Ground flat'), 'a page still waiting is laid flat before it is shaded').toEqual(plan.far);
   expect([...plan.shading.keys()]).toEqual(['Ground soil shading grains']);
   expect(plan.geometry.get('Ground columns')).toEqual([{ firstPage: 1, pages: 1, vertices: 96 }]);
   expect(plan.geometry.get('Ground stones grains')).toEqual(plan.geometry.get('Ground blocks'));

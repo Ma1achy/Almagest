@@ -43,6 +43,7 @@ export interface Living {
   open?(x: Metres, y: Metres): number;
   base(x: Metres, y: Metres): Metres;
   deep(x: Metres, y: Metres): Metres;
+  surface?(xM: Metres, yM: Metres, sampleM: Metres): { z: Metres };
   ground(x: Metres, y: Metres, sampleM: Metres): { z: Metres; sent: Vector3 };
   trees(x0: Metres, y0: Metres, x1: Metres, y1: Metres, large?: boolean): Iterable<Grown>;
   plants(q: number, band: number, x0: Metres, y0: Metres, x1: Metres, y1: Metres, amount?: number): Iterable<Sprout>;

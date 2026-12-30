@@ -74,6 +74,8 @@ export interface TelescopePupilRecord {
 
 export interface FocusSettings {
   readonly focusDistanceM: Metres;
+  readonly auto?: boolean;
+  readonly nearestM?: Metres;
   readonly fNumber?: number;
   readonly enableBreathing?: boolean;
   readonly maxBokehRadiusPx?: number;
@@ -167,15 +169,11 @@ export interface FilmMediumRecord {
 
 export interface EyeMediumRecord {
   readonly kind: 'eye';
-  readonly minPupilMm: Millimetres;
-  readonly maxPupilMm: Millimetres;
   readonly coronaStrength: UnitInterval;
   readonly lashStrength: UnitInterval;
   readonly squint: UnitInterval;
   readonly lashTiltDeg: Degrees;
-  readonly stilesCrawford: boolean;
-  readonly rodSensitivityBoost: number;
-  readonly darkAdaptation: UnitInterval;
+  readonly adaptationSpeed: number;
 }
 
 export type MediumRecord = DetectorRecord | FilmMediumRecord | EyeMediumRecord;

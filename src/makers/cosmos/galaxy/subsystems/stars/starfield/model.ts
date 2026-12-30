@@ -3,7 +3,7 @@ import { encodeCellKey53 } from '../../../../../../universe/web/lattice';
 import { type TreeCell } from '../../../../../../universe/web/octree';
 import { EditCache } from '../../../scene/edit-cache';
 import { buildGalaxyScene, isComposed } from '../../../scene/galaxy-spec';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../types';
+import { STELLAR_POINT_FLOATS } from '../../../types';
 import { clusterStarLum } from '../../../scene/regions/hii-clusters';
 import type { ClusterNebulaAnchor, GalaxyStructureContext } from '../../galaxy-field';
 import type { CameraStarfieldStats } from './stats';
@@ -51,7 +51,7 @@ export class StarfieldModel {
   drawn = 0;
   protected lastPoseKey = '';
   protected lastMemoStats: CameraStarfieldStats | null = null;
-  protected lastMemoSplatsRef: Float32Array | null = null;
+  protected lastMemoPoints: Float32Array | null = null;
   protected lastMemoWeightsRef: Float32Array | null = null;
   protected lastMemoSourceAnchorsRef: Int32Array | undefined;
 
@@ -158,7 +158,7 @@ export class StarfieldModel {
       this.volume = null;
       this.buildVolume = merger ? () => sceneDensityVolumeFor(p) : null;
       this.baseStarsBuf = cached;
-      this.baseStarCount = cached.length / RADIATIVE_SPLAT_3D_FLOATS;
+      this.baseStarCount = cached.length / STELLAR_POINT_FLOATS;
       return {baseStars: cached, baseCount: this.baseStarCount};
     }
     if (merger) {
@@ -168,14 +168,14 @@ export class StarfieldModel {
       this.buildVolume = () => buildSceneDensityVolume(scene, contexts);
       this.baseStarsBuf = stars;
       this.stars.put(key, this.baseStarsBuf, this.baseStarsBuf.byteLength);
-      this.baseStarCount = this.baseStarsBuf.length / RADIATIVE_SPLAT_3D_FLOATS;
+      this.baseStarCount = this.baseStarsBuf.length / STELLAR_POINT_FLOATS;
       return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
     }
 
     this.volume = this.buildVolume = null;
     this.baseStarsBuf = joinStars([generateBaseStars(ctx, resolvedStarLum1e6LsunR - clusterStarLum(ctx), p.nStellar, 1), regionStars(ctx)], false);
     this.stars.put(key, this.baseStarsBuf, this.baseStarsBuf.byteLength);
-    this.baseStarCount = this.baseStarsBuf.length / RADIATIVE_SPLAT_3D_FLOATS;
+    this.baseStarCount = this.baseStarsBuf.length / STELLAR_POINT_FLOATS;
     return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
   }
 
@@ -195,42 +195,42 @@ export class StarfieldModel {
   protected curCopiedCells = new Float64Array(1024);
 
   protected copiedChanges(
-    compacted: boolean, outSplats: Float32Array, written: number, maxDynamicSlots: number, copiedCellCount: number,
+    compacted: boolean, outPoints: Float32Array, written: number, maxDynamicSlots: number, copiedCellCount: number,
   ) {
-    const stride = RADIATIVE_SPLAT_3D_FLOATS;
+    const stride = STELLAR_POINT_FLOATS;
     let unchangedPrefix = 0;
-    let splatsChanged: boolean;
+    let pointsChanged: boolean;
     if (compacted) {
-      const words = new Uint32Array(outSplats.buffer, outSplats.byteOffset, written * stride);
+      const words = new Uint32Array(outPoints.buffer, outPoints.byteOffset, written * stride);
       const limit = this.prevCopiedCount === -1 ? Math.min(written, this.compactCount) * stride : 0;
       let i = 0;
       while (i < limit && words[i] === this.compactWords[i]) i++;
       unchangedPrefix = Math.floor(i / stride);
-      splatsChanged = unchangedPrefix !== written || this.compactCount !== written;
+      pointsChanged = unchangedPrefix !== written || this.compactCount !== written;
       if (this.compactWords.length < words.length) this.compactWords = new Uint32Array(maxDynamicSlots * stride);
       this.compactWords.set(words);
       this.compactCount = written;
       this.prevCopiedCount = -1;
     } else {
       this.compactCount = 0;
-      splatsChanged = copiedCellCount !== this.prevCopiedCount;
+      pointsChanged = copiedCellCount !== this.prevCopiedCount;
       const common = Math.min(copiedCellCount, this.prevCopiedCount);
       for (let i = 0; i < common; i++) {
         const k = 2 * i;
         if (this.curCopiedCells[k] !== this.prevCopiedCells[k] ||
             this.curCopiedCells[k+1] !== this.prevCopiedCells[k+1]) {
-          splatsChanged = true;
+          pointsChanged = true;
           break;
         }
         unchangedPrefix += this.curCopiedCells[k+1]!;
       }
-      if (splatsChanged) {
+      if (pointsChanged) {
         const length = copiedCellCount * 2;
         if (this.prevCopiedCells.length < length) this.prevCopiedCells = new Float64Array(Math.max(length, 1024));
         this.prevCopiedCells.set(this.curCopiedCells.subarray(0, length));
         this.prevCopiedCount = copiedCellCount;
       }
     }
-    return { splatsChanged, unchangedPrefix };
+    return { pointsChanged, unchangedPrefix };
   }
 }

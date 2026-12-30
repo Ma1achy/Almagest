@@ -108,7 +108,7 @@ export function sameCameraSnapshot(first: CameraSnapshot, second: CameraSnapshot
   return true;
 }
 
-function splatBilinear(grid: Float64Array, width: number, height: number, gx: number, gy: number, weight: number) {
+function depositBilinear(grid: Float64Array, width: number, height: number, gx: number, gy: number, weight: number) {
   const x0 = Math.floor(gx);
   const y0 = Math.floor(gy);
   const fx = gx - x0;
@@ -253,7 +253,7 @@ export function compareProjectedFrames(
     if (sx < 0 || sy < 0 || sx >= nextCamera.widthPx || sy >= nextCamera.heightPx) continue;
     const gx = sx / binPx - 0.5;
     const gy = sy / binPx - 0.5;
-    splatBilinear(warpedPrev, gridW, gridH, gx, gy, mark.light);
+    depositBilinear(warpedPrev, gridW, gridH, gx, gy, mark.light);
     prevTotal += mark.light;
   }
 
@@ -263,7 +263,7 @@ export function compareProjectedFrames(
     if (sx < 0 || sy < 0 || sx >= nextCamera.widthPx || sy >= nextCamera.heightPx) continue;
     const gx = sx / binPx - 0.5;
     const gy = sy / binPx - 0.5;
-    splatBilinear(current, gridW, gridH, gx, gy, mark.light);
+    depositBilinear(current, gridW, gridH, gx, gy, mark.light);
     nextTotal += mark.light;
     const bx = Math.min(gridW - 1, Math.max(0, Math.floor(sx / binPx)));
     const by = Math.min(gridH - 1, Math.max(0, Math.floor(sy / binPx)));

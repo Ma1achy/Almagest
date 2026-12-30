@@ -9,14 +9,13 @@ import { KIND_COUNT, type Moments, addGalaxyMoment, emptyMoments, subMomentsOf }
 export const MARK_STRIDE = 12;
 export const DIRECT_LEAF_MAX = 24;
 
-interface SummaryMark {
+export interface CellLight {
   readonly subIdx: number;
   readonly count: number;
   readonly middleMpc: Vec3;
   readonly spreadMpc: number;
   readonly summedLightSun: number;
-  readonly colour: number;
-  readonly sizePx: number;
+  readonly forms: Float64Array;
 }
 
 export interface BuiltMarks {
@@ -25,7 +24,7 @@ export interface BuiltMarks {
   readonly standsFor: number;
   readonly summedLightSun: number;
   readonly counts: Uint32Array;
-  readonly summaries: readonly SummaryMark[];
+  readonly summaries: readonly CellLight[];
   spaceIndex: number;
 }
 
@@ -86,10 +85,11 @@ export class CellMarks {
     return { words, markCount, standsFor: markCount, summedLightSun, counts, summaries: [], spaceIndex };
   }
 
-  buildClosedMarks(node: WebNode, spaceIndex: number): BuiltMarks {
-    if (node.moments.count <= DIRECT_LEAF_MAX) {
-      return node.closedMarks = this.buildDirectMarks(node, spaceIndex);
-    }
+  private readonly summaries = new WeakMap<WebNode, readonly CellLight[]>();
+
+  lightIn(node: WebNode): readonly CellLight[] {
+    const cached = this.summaries.get(node);
+    if (cached) return cached;
     node.topSet ??= new Set<number>(node.top);
     const grid = subMomentsOf(node);
     const subTop = new Map<number, Moments>();
@@ -100,9 +100,7 @@ export class CellMarks {
       addGalaxyMoment(acc, this.tree.xMpc[g]!, this.tree.yMpc[g]!, this.tree.zMpc[g]!, this.tree.lightSun[g]!, this.tree.form[g]!);
     }
 
-    const summaries: SummaryMark[] = [];
-    const restForms = new Float64Array(KIND_COUNT);
-
+    const summaries: CellLight[] = [];
     for (let s = 0; s < 64; s++) {
       const m = grid[s];
       if (!m || !m.count) continue;
@@ -115,22 +113,17 @@ export class CellMarks {
       const mz = (m.lz - (sub?.lz ?? 0)) / restLight;
       const meanSq = (m.lSq - (sub?.lSq ?? 0)) / restLight;
       const spreadMpc = restCount > 1 ? Math.sqrt(Math.max(0, (meanSq - (mx * mx + my * my + mz * mz)) / 3)) : 0;
-      let formSum = 0;
-      for (let f = 0; f < KIND_COUNT; f++) {
-        const v = Math.max(0, m.forms[f]! - (sub?.forms[f] ?? 0));
-        restForms[f] = v;
-        formSum += v;
-      }
-      const strength = lightStrength(restLight);
-      const colour = this.tree.style === 'neighbours' ? 0xff84d6ff : mixFormColour(restForms, formSum, strength);
-      // source: flight-marks.ts single-mark range [1..2.2 px], growing gently by log count up to 3.2 px without solid blocks
-      const sizePx = this.tree.style === 'neighbours' ? 4 : Math.min(3.2, 1 + 1.2 * strength + 0.18 * Math.log2(restCount));
-      summaries.push({
-        subIdx: s, count: restCount, middleMpc: [mx, my, mz], spreadMpc,
-        summedLightSun: restLight, colour, sizePx,
-      });
+      const forms = new Float64Array(KIND_COUNT);
+      for (let f = 0; f < KIND_COUNT; f++) forms[f] = Math.max(0, m.forms[f]! - (sub?.forms[f] ?? 0));
+      summaries.push({ subIdx: s, count: restCount, middleMpc: [mx, my, mz], spreadMpc, summedLightSun: restLight, forms });
     }
+    this.summaries.set(node, summaries);
+    return summaries;
+  }
 
+  buildClosedMarks(node: WebNode, spaceIndex: number): BuiltMarks {
+    if (node.moments.count <= DIRECT_LEAF_MAX) return node.closedMarks = this.buildDirectMarks(node, spaceIndex);
+    const summaries = this.lightIn(node);
     const markCount = node.top.length + summaries.length;
     const words = new Uint32Array(markCount * MARK_STRIDE);
     const floats = new Float32Array(words.buffer);
@@ -152,9 +145,13 @@ export class CellMarks {
       counts[idx] = s.count;
       standsFor += s.count;
       summedLightSun += s.summedLightSun;
-      const leastPx = this.tree.style === 'neighbours' ? 2 : s.sizePx;
+      const strength = lightStrength(s.summedLightSun), total = s.forms.reduce((sum, light) => sum + light, 0);
+      const colour = this.tree.style === 'neighbours' ? 0xff84d6ff : mixFormColour(s.forms, total, strength);
+      // source: flight-marks.ts single-mark range [1..2.2 px], growing gently by log count up to 3.2 px without solid blocks
+      const sizePx = this.tree.style === 'neighbours' ? 4 : Math.min(3.2, 1 + 1.2 * strength + 0.18 * Math.log2(s.count));
+      const leastPx = this.tree.style === 'neighbours' ? 2 : sizePx;
       this.writeMark(floats, words, idx * MARK_STRIDE, spaceIndex,
-        s.middleMpc[0], s.middleMpc[1], s.middleMpc[2], s.colour, s.sizePx, leastPx, shape, s.summedLightSun);
+        s.middleMpc[0], s.middleMpc[1], s.middleMpc[2], colour, sizePx, leastPx, shape, s.summedLightSun);
       idx++;
     }
     return node.closedMarks = { words, markCount, standsFor, summedLightSun, counts, summaries, spaceIndex };

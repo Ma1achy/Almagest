@@ -1,4 +1,4 @@
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../types';
+import { STELLAR_POINT_FLOATS as STRIDE, Word } from '../../types';
 import { LIMIT_STEP_MAG, NearWord } from './view';
 
 export class NearRows {

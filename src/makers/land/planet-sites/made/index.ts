@@ -17,7 +17,7 @@ import { CELLS, direction, nodeAt, texelM } from '../../../../core/math/geometry
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Sheet } from '../land/ground/relief';
 import type { Substance } from '../land/spectra';
-import { onOld, type SiteWorld } from '../site-place';
+import { type SiteWorld } from '../site-place';
 
 export type SoilKind = Exclude<Kind, 'earth' | 'ocean'>;
 // source: cloud/planet-surfaces
@@ -105,7 +105,7 @@ export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind)
 export interface MadeSheet extends Sheet { c: Float64Array; map: Float32Array }
 const BLOCK = 9, COARSE = 8;
 export function madeSheet(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): MadeSheet {
-  const w = m.old, CH = m.channels, n = nx * ny, R = w.R, texel = texelM(R, level), none = new Float32Array(0), at = (x: number, y: number) => onOld(direction(face, nodeAt(level, x), nodeAt(level, y)));
+  const w = m.old, CH = m.channels, n = nx * ny, R = w.R, texel = texelM(R, level), none = new Float32Array(0), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));
   const out: MadeSheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: none, fresh: none, held: none, wake: none, rubble: none, m: new Float64Array(0), c: new Float64Array(n * CH), map: new Float32Array(n) };
   const mid = at(x0 + (nx - 1) / 2, y0 + (ny - 1) / 2), away = (a: Vector3, b: Vector3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const rad = 1.06 * R * Math.max(...[[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1]].map(([x, y]) => away(at(x0 + x!, y0 + y!), mid)), texel / R), patch = m.piece(mid, rad, texel);

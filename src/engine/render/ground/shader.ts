@@ -10,17 +10,24 @@ import boulders from '../../../makers/land/terrain/rock-look/solid/boulders.wgsl
 import solid from '../../../makers/land/terrain/rock-look/solid/field.wgsl?raw';
 import { BLOCK_CELLS, BLOCK_SIDE, BLOCKS_PER_PAGE, TEXELS_PER_PAGE } from './bounds';
 import cone from './cone.wgsl?raw';
+import reliefPage from './relief-page.wgsl?raw';
+import page from './page.wgsl?raw';
+import unraised from './unraised.wgsl?raw';
+import cover from './cover.wgsl?raw';
 import stones from './stones.wgsl?raw';
 import trace from './trace.wgsl?raw';
 import contact from './contact.wgsl?raw';
 
 // source: per-ray work budget for the surface pass, including six bisections of a four-pixel bracket.
 export const GROUND_STEPS = 32, GROUND_SOLID_STEPS = 640, GROUND_REFINE = 6, GROUND_SHADOW = 12;
+// source: a ray crosses at most 128 of the cells of a page and 16 of its blocks
+const PAGE_STEPS = 2 * CELLS + 2 * BLOCK_SIDE;
 const sizes = `
 const GROUND_STEPS = ${GROUND_STEPS}u;
 const GROUND_SOLID_STEPS = ${GROUND_SOLID_STEPS}u;
 const GROUND_REFINE = ${GROUND_REFINE}u;
 const GROUND_SHADOW = ${GROUND_SHADOW}u;
+const PAGE_STEPS = ${PAGE_STEPS}u;
 const RELIEF_BLOCKS = ${BLOCKS_PER_PAGE}u;
 const RELIEF_NODES = ${TEXELS_PER_PAGE}u;
 const RELIEF_BLOCK = ${BLOCK_CELLS}.0;
@@ -31,7 +38,13 @@ const RELIEF_STORE = ${STORE}u;
 
 const fields = { columns: 'rock_columns_field_eval', crags: 'rock_crag_field_eval', blocks: 'rock_blocks_field_eval' };
 
-export function groundTrace(stage?: GroundStage) {
+export const reliefCover = () => [sizes, reliefPage, cover].join('\n');
+// source: OURS, a drawn page stands as a shell around its ground, so a ray begins where it comes in; a bare facet lies inside, and its ray goes back first
+export const pageEntry = (raised: boolean) => page.replace('  // #place unraised\n', raised ? '' : unraised);
+export const pageMoves = page.slice(page.indexOf('fn uprightAt'), page.indexOf('fn enterPage'));
+export const nodeCover = 'struct Soils { low: vec4f, high: vec4f }\nfn pageSoils(p: SurfaceVertex) -> Soils { return Soils(p.low, p.high); }';
+
+export function groundTrace(stage?: Exclude<GroundStage, 'flat'>) {
   let gap = stones, start = contact;
   if (stage) {
     const soil = stage === 'relief' || stage === 'stones';
@@ -43,5 +56,5 @@ export function groundTrace(stage?: GroundStage) {
     }
     start = start.replace('// #place role', 'if (field.cliff == ' + soil + ') { return flat; }');
   }
-  return [sizes, noise, helpers, blocks, columns, crag, boulders, solid, cone, gap, trace, start].join('\n');
+  return [noise, helpers, blocks, columns, crag, boulders, solid, pageEntry(!!stage), cone, gap, trace, start].join('\n');
 }

@@ -12,6 +12,7 @@ import { newerThan } from './newer.mjs';
 import { picture, readThings } from './see.mjs';
 import { hands, padInThePage } from './hand.mjs';
 import { recordDevice, watchPipelines } from '../inspect/record.mjs';
+import { releaseVisit } from './release.mjs';
 
 export const handPage = value => typeof value === 'string' && /^bare(\?.*)?$/.test(value);
 export const pagePaths = { bare: 'index.html' };
@@ -39,6 +40,7 @@ export async function startHand(flags, settings, on = 'soft') {
     closed = true;
     try {
       if (guard && !screen) await take();
+      if (process.env.GPU_COSTS) for (const [name, ms, how] of [...costs.values()].sort((a, b) => b[1] - a[1]).slice(0, 24)) console.log('GPU COST', ms.toFixed(1), name, how?.chip?.says ?? '');
       await guard?.finish();
       if (guard && scale) judge([...costs.values()], scale, { state: guard });
     } finally {
@@ -83,6 +85,13 @@ export async function startHand(flags, settings, on = 'soft') {
     await open();
     // A film's hand only acts: reading the page and taking its picture between two moves would hold the frames that are being filmed.
     const hand = await hands({ page, context, errors, events, open, timeout, only: !soft || /\bstamp=1\b/.test(query) });
+    const release = screen && releaseVisit(page, timeout);
+    const command = async request => {
+      if (release && ['go', 'view', 'where'].includes(request.name)) return (await release(request)).value;
+      if (!await page.evaluate(() => !!window.almagest?.ask)) usage(request.name + ' is not in yet on this page. Use see and hand');
+      const reply = await page.evaluate(words => window.almagest.ask(words), pageWords(request));
+      return reply.value;
+    };
     const run = async ({ name, args, flags }) => {
       if (name === 'see') {
         const seen = await page.evaluate(readThings), out = flags.out ?? 'see.png';
@@ -93,16 +102,16 @@ export async function startHand(flags, settings, on = 'soft') {
           place: await hand.place(), errors: [...errors], out };
       }
       if (name === 'look') {
+        const flight = flags.within ? { within: flags.within } : {};
+        if (args.length) await command({ name: 'go', args, flags: flight });
+        if (flags.view) await command({ name: 'view', args: [flags.view], flags: flight });
         const out = flags.out ?? 'look.png';
         writeFileSync(out, await picture(page, timeout));
         return { ...page.viewportSize(), out };
       }
       if (name === 'hand') return hand.act(args, flags);
       if (name === 'faults') return (await import('./faults.mjs')).faults({ page, hand: { ...hand, open }, args, flags, events, on });
-      // Every other verb is the page's own to answer, where it can.
-      if (!await page.evaluate(() => !!window.almagest?.ask)) usage(name + ' is not in yet on this page. Use see and hand');
-      const reply = await page.evaluate(words => window.almagest.ask(words), pageWords({ name, args, flags }));
-      return reply.value;
+      return command({ name, args, flags });
     };
     return { run, close, page, ...soft && { profiled: page }, info: { page: kind, width, height, on, ...visible && { pid: visible.pid } }, context: async () => ({ settings: { page: flags.page ?? 'bare', ...page.viewportSize() ?? { width, height } } }),
       onDeath: stop => { browser.on('disconnected', stop); page.on('crash', stop); } };

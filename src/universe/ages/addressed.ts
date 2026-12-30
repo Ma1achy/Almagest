@@ -2,7 +2,6 @@ import { failed, succeeded, unhandled, type Result } from '../../core/result';
 import type { AnswerFault, Face, PlaceAsked } from '../address/faces';
 import type { StarPlace } from '../address';
 import { placeParts, WHOLE_UNIVERSE } from '../address/place-key';
-import type { Sky } from '../catalogue';
 import { catalogueAddress } from '../catalogue/address';
 import type { Common } from '../common';
 import type { Address } from '../interface';
@@ -24,12 +23,15 @@ export function ageRefusal(error: AgeFault, address: string): Result<never, Answ
 
 export interface StarReference {
   readonly spec: Spec;
+  readonly referenceMoment: PlaceAsked['moment'];
   catalogueAt(moment: PlaceAsked['moment']): Promise<Result<import('./gives').CatalogueStar, AnswerFault>>;
 }
 
-type ResolveStar = (galaxy: Address, star: StarPlace) => Promise<Result<StarReference, AnswerFault>>;
+type ResolveStar = (galaxy: Address, star: StarPlace, moment: PlaceAsked['moment']) => Promise<Result<StarReference, AnswerFault>>;
 
-export function agesFace(sky: Sky, how: Common, resolveStar: ResolveStar): Face<AgeState> {
+type ReadGalaxy = (galaxy: Address, moment: PlaceAsked['moment']) => Promise<Result<AgeState, AgeFault>>;
+
+export function agesFace(readGalaxy: ReadGalaxy, how: Common, resolveStar: ResolveStar): Face<AgeState> {
   return {
     async of({ address, moment }: PlaceAsked): Promise<Result<AgeState, AnswerFault>> {
       if (address === WHOLE_UNIVERSE) {
@@ -42,9 +44,11 @@ export function agesFace(sky: Sky, how: Common, resolveStar: ResolveStar): Face<
       if (!galaxy.ok) return failed({ kind: 'nothing-there', address, what: 'Choose a galaxy address' });
       const { star, body, thing } = parts.value;
       if (thing) return failed({ kind: 'part-not-in-yet', what: 'the ages of things on the ground' });
-      const source = star ? await resolveStar(galaxy.value, star) : succeeded(undefined);
+      const source = star ? await resolveStar(galaxy.value, star, moment) : succeeded(undefined);
       if (!source.ok) return source;
-      const age = stateAt(source.value ? { spec: source.value.spec, body } : { sky, address: galaxy.value, how }, moment);
+      const age = source.value
+        ? stateAt({ spec: source.value.spec, referenceMoment: source.value.referenceMoment, body }, moment)
+        : await readGalaxy(galaxy.value, moment);
       if (!age.ok) return ageRefusal(age.error, address);
       if (!source.value || age.value.phase === 'not yet' || age.value.phase === 'gone') return age;
       const catalogue = await source.value.catalogueAt(moment);

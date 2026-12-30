@@ -4,14 +4,14 @@ export default {
   id: 'weather',
   name: 'Weather',
   ticket: 'weather',
-  reads: ['planet', 'climate', 'weather', 'ages', 'star-tree'],
+  reads: ['planet', 'crust', 'climate', 'weather', 'ages', 'star-tree'],
   finders: [
     { names: ['clouds', 'world with clouds'], read: async ask => (await import('./find')).findWeather(ask, 'clouds') },
     { names: ['storms', 'storm'], read: async ask => (await import('./find')).findWeather(ask, 'storms') },
     { names: ['world with seas, clouds and storms', 'seas, clouds and storms', 'seas clouds and storms'], read: async ask => (await import('./find')).findWeather(ask, 'wet') },
     { names: ['clouds and storms', 'world with clouds and storms'], read: async ask => (await import('./find')).findWeather(ask, 'both') },
   ],
-  gives: { weather: { from: ['planet', 'climate'], open: async take => (await import('./face')).weatherFrom(take) } },
+  gives: { weather: { from: ['planet', 'crust', 'climate'], open: async take => (await import('./face')).weatherFrom(take) } },
   fields: { science: 'climate', open: () => import('./fields').then(m => m.weatherFields) },
   verbs: [{
     name: 'weather', calculates: true, words: 'LAT LON', inputs: 'latitude:number:deg longitude:number:deg', example: 'weather 10 20', needs: 'a visited star (go star)', options: ['kind', 'height'],

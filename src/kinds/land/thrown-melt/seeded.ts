@@ -1,4 +1,5 @@
-import { add, across, clamp, cross, scale, unit } from '../../../core/math/vec';
+import { inFrame, standing } from '../../../core/physics/frames/stand';
+import { add, clamp, scale, unit } from '../../../core/math/vec';
 import type { Quat, Vector3 } from '../../../core/physics/matter/types';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Kelvin, Metres, MetresPerSecond2, Seconds, WattsPerM2 } from '../../../core/units';
@@ -45,7 +46,6 @@ export interface MeltClotPoint {
 export type MeltFault = { readonly kind: 'outside-law'; readonly law: string; readonly says: string };
 
 const WIDE_M = 0.12;
-const IDENTITY_QUAT: Quat = [0, 0, 0, 1];
 let cachedCool: ReturnType<typeof cool> | null = null;
 let cachedGlow: ReturnType<typeof glowTable> | null = null;
 
@@ -135,9 +135,7 @@ export function seededMeltFromVent(spec: SeededVentSpec): Result<SeededMelt, Mel
 export function seededMeltClotPoints(melt: SeededMelt): readonly MeltClotPoint[] {
   const data = seededClotData(melt.spec);
   const out: MeltClotPoint[] = [];
-  const up = unit(melt.spec.ventOriginM);
-  const east = across(up);
-  const north = cross(up, east);
+  const turn = standing(unit(melt.spec.ventOriginM));
   for (let offset = 0; offset < data.length; offset += 10) {
     const lx = data[offset]!;
     const ly = data[offset + 1]!;
@@ -147,11 +145,8 @@ export function seededMeltClotPoints(melt: SeededMelt): readonly MeltClotPoint[]
     const vz = data[offset + 5]! * melt.spec.shutterS;
     const radiusM = data[offset + 6]!;
     const lamp = lampOf(data.subarray(offset + 7, offset + 10), 1);
-    const positionM = add(
-      add(add(melt.spec.ventOriginM, scale(east, lx)), scale(north, ly)),
-      scale(up, lz),
-    );
-    const travelM = add(add(scale(east, vx), scale(north, vy)), scale(up, vz));
+    const positionM = add(melt.spec.ventOriginM, inFrame(turn, [lx, ly, lz]));
+    const travelM = inFrame(turn, [vx, vy, vz]);
     out.push({
       positionM,
       travelM,
@@ -195,10 +190,11 @@ export function* seededMeltsInCell(
   });
   if (!built.ok) return;
 
-  const offset = add(ventOriginM, scale(unit(mid.dir), built.value.mid[2]));
+  const turn = standing(unit(ventOriginM));
+  const offset = add(ventOriginM, inFrame(turn, built.value.mid));
   yield {
     n: 0,
-    place: { frame: cell.frame, offset: [offset[0], offset[1], offset[2]], turn: IDENTITY_QUAT },
+    place: { frame: cell.frame, offset, turn },
     data: built.value,
   };
 }

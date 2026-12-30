@@ -107,15 +107,11 @@ export function instrumentFromCameraPreset(id: PhysicalCameraPresetId, surveyId?
     medium: isEye
       ? {
           kind: 'eye',
-          minPupilMm: 2.0,
-          maxPupilMm: 7.0,
           coronaStrength: 0.75,
           lashStrength: 0.35,
           squint: 0,
           lashTiltDeg: 0,
-          stilesCrawford: true,
-          rodSensitivityBoost: 3.0,
-          darkAdaptation: 1.0,
+          adaptationSpeed: 1,
         }
       : {
           kind: 'digital',
@@ -149,7 +145,7 @@ export function instrumentFromCameraPreset(id: PhysicalCameraPresetId, surveyId?
           scotopicTint: [0.84, 0.94, 1.0],
           mesopicLowCdM2: 0.003,
           mesopicHighCdM2: 3.0,
-          contrastFloor: 0.015,
+          contrastFloor: 0.004,
         }
       : survey
         ? {
@@ -304,7 +300,7 @@ export function builtInInstrumentRecords(): Readonly<Record<string, InstrumentRe
     name: 'Phone, main camera',
     family: 'camera',
     lens: LENS_DESIGNS['phone-wide-7']!,
-    focus: { focusDistanceM: Infinity, fNumber: 1.8 },
+    focus: { focusDistanceM: Infinity, fNumber: 1.8, auto: true, nearestM: 0.12 },
     mount: { kind: 'fixed', handHeldJitterArcsec: 4 },
     exposure: { program: 'Auto', metering: 'matrix', exposureS: 1 / 60, fNumber: 1.8, iso: 100, stackCount: 4 },
     medium: {

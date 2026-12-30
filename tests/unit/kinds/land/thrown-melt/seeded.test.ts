@@ -1,3 +1,5 @@
+import { add, sub, len } from '../../../../../src/core/math/vec';
+import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { describe, expect, it } from 'vitest';
 import type { Cell, PlaceContext } from '../../../../../src/engine/run/things/kind';
 import { isSeededMelt, JET, meltsOf, streaks, thrownMelt, WORDS } from '../../../../../src/kinds/land/thrown-melt/world';
@@ -49,6 +51,9 @@ describe('seeded thrown-melt volcanic vents and light-picture points', () => {
 
     const points = seededMeltClotPoints(built.value);
     expect(points.length).toBe(built.value.count);
+    const local = new Float32Array(made.words.buffer);
+    expect(points[0]!.positionM[0]).toBeCloseTo(-local[1]! - built.value.mid[1], 5);
+    expect(points[0]!.positionM[1]).toBeCloseTo(local[0]! + built.value.mid[0], 5);
     expect(points[0]!.kelvin).toBeGreaterThan(600);
     expect(points[0]!.radiusM).toBeGreaterThan(0);
     expect(Number.isFinite(points[0]!.positionM[2])).toBe(true);
@@ -72,6 +77,13 @@ describe('seeded thrown-melt volcanic vents and light-picture points', () => {
         chanceIn: () => () => 0.5,
       };
       const items = [...thrownMelt.place!.items(ctx, cell)];
+      for (const { data, place } of items) {
+        if (!isSeededMelt(data)) return expect.fail('Expected a generated vent');
+        const local = new Float32Array(streaks(data).words.buffer);
+        const point = inFrame(place.turn, [local[0]!, local[1]!, local[2]!]);
+        const drawn = add(place.offset, point);
+        expect(len(sub(drawn, seededMeltClotPoints(data)[0]!.positionM))).toBeLessThan(1e-5);
+      }
       placed += items.length;
     }
     expect(placed).toBeGreaterThan(0);

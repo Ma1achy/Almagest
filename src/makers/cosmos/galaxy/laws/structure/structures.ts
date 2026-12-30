@@ -10,7 +10,7 @@ import { axisOf, turnOf } from '../../../../../universe/time/light';
 import { MYR_PER_KPC_PER_KMS } from '../../../../../core/physics/dynamics/units';
 import { failed, succeeded, type Result } from '../../../../../core/result';
 import { YEAR_S, seconds, type Moment } from '../../../../../universe/time/clock';
-import { memberRandom } from '../../physics/nebular/census';
+import { memberRandom, type Member, type Complex } from '../../physics/nebular/census';
 import { families } from '../../physics/nebular/families';
 import { inKiloparsecs } from '../../physics/reading';
 import { dyingMass } from '../../physics/nebular/chain';
@@ -150,6 +150,18 @@ function metYoungClusters(laws: GalaxyLaws, moment: Moment): Result<GalaxyStruct
   return succeeded(out);
 }
 
+export function youngCluster(laws: GalaxyLaws, moment: Moment, x: Complex, m: Member): GalaxyStructureChild {
+  return {
+    address: `${complexAddress(laws.record.address, x)}/cluster/${m.k}`, kind: 'young-cluster',
+    seed: Math.floor(memberRandom(laws.record.seed, x, m.k, 0)[0] * 4294967296) >>> 0,
+    centreKpc: placeOfCensus(laws, m.at, moment),
+    // source: Portegies Zwart, McMillan & Gieles 2010 ARA&A 48 431: young clusters have half-light radii of about 1 pc
+    radiusKpc: 0.01, halfLightPc: 1, stellarMassMsun: m.msun,
+    // source: Bruzual & Charlot 2003 MNRAS 344 1000: a population under 10 Myr gives some 20 Lsun for each Msun
+    lightLsunR: 20 * m.msun, ageGyr: m.ageMyr / 1000, ironDex: x.logZ, alphaDex: 0,
+  };
+}
+
 function youngClusters(laws: GalaxyLaws, moment: Moment): Result<GalaxyStructureChild[], GalaxyLawsError> {
   if (laws.meeting) return metYoungClusters(laws, moment);
   const census = censusAt(laws, moment);
@@ -157,15 +169,7 @@ function youngClusters(laws: GalaxyLaws, moment: Moment): Result<GalaxyStructure
   const c = census.value, out: GalaxyStructureChild[] = [];
   if (c) for (const region of c.regions) {
     const x = c.complexes[region.complex]!;
-    for (const m of region.members) out.push({
-      address: `${complexAddress(laws.record.address, x)}/cluster/${m.k}`, kind: 'young-cluster',
-      seed: Math.floor(memberRandom(laws.record.seed, x, m.k, 0)[0] * 4294967296) >>> 0,
-      centreKpc: placeOfCensus(laws, m.at, moment),
-      // source: Portegies Zwart, McMillan & Gieles 2010 ARA&A 48 431: young clusters have half-light radii of about 1 pc
-      radiusKpc: 0.01, halfLightPc: 1, stellarMassMsun: m.msun,
-      // source: Bruzual & Charlot 2003 MNRAS 344 1000: a population under 10 Myr gives some 20 Lsun for each Msun
-      lightLsunR: 20 * m.msun, ageGyr: m.ageMyr / 1000, ironDex: x.logZ, alphaDex: 0,
-    });
+    for (const m of region.members) out.push(youngCluster(laws, moment, x, m));
   }
   return succeeded(out);
 }

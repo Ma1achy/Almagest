@@ -11,16 +11,21 @@ fn flatSent(row: u32) -> vec3f {
   return sent;
 }
 
-fn diffuseReturn(page: u32, triangle: u32, body: u32, shaft: Shaft) -> vec3f {
+// what each soil of the body sends back, worked out once a pixel and read by every neighbour
+var<private> soilSent: array<vec3f, 8>;
+fn readSoils(body: u32) {
+  for (var k = 0u; k < 8u; k++) {
+    let row = soilRow(body, k);
+    soilSent[k] = vec3f(0.0);
+    if (row != NO_ROW) { soilSent[k] = flatSent(row); }
+  }
+}
+
+fn diffuseReturn(page: u32, triangle: u32, shaft: Shaft) -> vec3f {
   let neighbour = pages[page].facets[triangle];
   let weights = soilWeights(soilNode(page, triangle, 0u));
   var sent = vec3f(0.0);
-  for (var k = 0u; k < 8u; k++) {
-    let row = soilRow(body, k);
-    if (row != NO_ROW && weights[k] > 0.0) {
-      sent += weights[k] * flatSent(row);
-    }
-  }
+  for (var k = 0u; k < 8u; k++) { sent += weights[k] * soilSent[k]; }
   return sent * (shaft.sky + shaft.visible * shaft.flux * clamp(dot(neighbour.normal, shaft.sun), 0.0, 1.0));
 }
 struct TerrainLight { visible: f32, open: f32, bounce: vec3f, reflected: vec3f }
@@ -60,7 +65,7 @@ fn terrainLight(page: u32, triangle: u32, shaft: Shaft, mirrorRay: vec3f) -> Ter
     let mirror = dot(azimuth, mirrorRay);
     let fraction = clamp(horizon, 0.0, 1.0) * clamp(horizon, 0.0, 1.0) / 8.0;
     if (fraction > 0.0 || mirror > reflected) {
-      let back = diffuseReturn(hit / (FACETS / 2u), 2u * (hit % (FACETS / 2u)) + triangle % 2u, pages[page].body, shaft);
+      let back = diffuseReturn(hit / (FACETS / 2u), 2u * (hit % (FACETS / 2u)) + triangle % 2u, shaft);
       result.open -= fraction;
       result.bounce += fraction * back;
       if (mirror > reflected) { reflected = mirror; result.reflected = back / 3.14159265; }

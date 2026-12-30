@@ -4,14 +4,16 @@ import { markPixels, type MarkInquiry } from './mark-pixels';
 import { picked, pixelCandidates } from './pick';
 import { galaxyAt, widestGalaxy } from './galaxy';
 import { catalogueAddress } from '../galaxy/scene';
+import { startOf } from '../galaxy/start';
 import type { BareSelection } from '../selection';
 
 export function inquiry(selection: BareSelection, request: BareRequest, ask: Inquiry) {
   if (ask.of === 'late') return async (result: BareAnswer) => waiting(selection, result);
   if (ask.of === 'galaxy-address') return async () => {
     const address = catalogueAddress(ask.address);
-    return address.ok ? selection.around.axesAt(address.value) : address;
+    return address.ok ? await selection.around.axesAt(address.value) : address;
   };
+  if (ask.of === 'galaxy-near') return async () => selection.around.nearest({ start: startOf(ask.start), fromMpc: [...ask.fromMpc] }) ?? null;
   const out = selection.out;
   out.owners = new Map();
   out.beside = [];
@@ -35,18 +37,22 @@ function waiting(selection: BareSelection, { reading }: BareAnswer) {
   }
   return {
     late: [...groups].map(([what, count]) => ({ what, count })),
-    jobs: [...work?.wishes() ?? []].map(({ data, key, ...wish }) => ({ ...wish, about: key.slice(0, 120) })),
+    jobs: [
+      ...selection.ground?.opening ?? [],
+      ...[...work?.wishes() ?? []].map(({ data, key, ...wish }) => ({ ...wish, about: key.slice(0, 120) })),
+    ],
     failing: work?.retries ?? [],
     overBudget: reading.over,
     globesWaiting: selection.ground?.waiting ?? false,
     queue: work?.status(),
     standing: standing(selection),
+    landings: selection.ground?.landings,
     faults: reading.faults,
   };
 }
 function standing({ ground, around }: BareSelection) {
   return {
-    ground: { ready: ground?.patches ?? 0, coarse: (ground?.late ?? 0) - (ground?.unmade ?? 0), missing: (ground?.unmade ?? 0) + (ground?.waiting ?? 0) },
+    ground: { ready: ground?.patches ?? 0, coarse: (ground?.late ?? 0) - (ground?.unmade ?? 0), missing: (ground?.unmade ?? 0) + (ground?.waiting ?? 0), withoutDetail: ground?.sheets ?? 0 },
     galaxies: around.standing,
   };
 }

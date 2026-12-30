@@ -119,7 +119,7 @@ export function bareTitle(canvas: HTMLCanvasElement, store: Storage | undefined,
       world.step(last ? Math.min(.1, (now - last) / 1000) : 0);
       last = now;
       glass.read(now);
-      marks?.frame(digicam.outside);
+      marks?.frame(digicam.outside, now);
       sounds?.frame(now);
     },
   };

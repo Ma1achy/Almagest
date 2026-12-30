@@ -19,8 +19,8 @@ import type { Made } from '../../../../makers/shared/records/things';
 import { thin } from '../../surface/reduce';
 
 export const STANDS = [{ age: 1, crowd: 0.15 }, { age: 0.85, crowd: 0.55 }, { age: 0.6, crowd: 0.55 }, { age: 0.35, crowd: 0.4 }] as const;
-export interface FormKey { species: string; stand: number; g: number; as?: Place; bare?: number; log?: { r: number; L: number; ground: readonly number[]; id: number } }
-export const nameOf = (k: FormKey): string => JSON.stringify([k.species, k.stand, k.g, ...k.as || k.bare || k.log ? [k.as ?? 0, k.bare ?? 0, k.log ?? 0] : []]);
+export interface FormKey { species: string; stand: number; g: number; as?: Place; bare?: number; weathered?: { silicaM: number }; log?: { r: number; L: number; ground: readonly number[]; id: number } }
+export const nameOf = (k: FormKey): string => JSON.stringify([k.species, k.stand, k.g, ...k.as || k.bare || k.log ? [k.as ?? 0, k.bare ?? 0, k.log ?? 0, ...k.weathered ? [k.weathered] : []] : []]);
 export const EACH = 64;
 const { wood: WOOD, leaf: LEAF } = shootMaterial, VARIANTS = 4;
 export function speciesOf(id: string): Result<Species, { kind: 'tree'; id: string }> {
@@ -32,6 +32,8 @@ export function placedSpecies(id: string): Species {
   return species.ok ? species.value : broken(`No tree '${id}'`);
 }
 const barkOf = (id: string, seed: number) => id === 'oak' ? undefined : skinOf(TREES[id]!.bark, seed);
+// source: USDA Wood Handbook, wood without bark checks along its grain as it dries, a few millimetres deep
+const checked = (id: string, seed: number) => skinOf({ ...TREES[id]!.bark, kind: 'fibre', cell: 0.35, depth: 0.006, moss: 0, lichen: 0 }, seed);
 const tipOf = (S: Species) => S.shoot.extra;
 
 export interface Bunch { at: Vector3; reachM: number }
@@ -185,7 +187,7 @@ const trunkOf = (k: FormKey, level: number) => facesOf(timber(k, level), CORNER)
 const truths = new BoundedMap<string, Seen>(64);
 // source: OURS, the leaves of a coarser crown grow or shrink alike until the crown hides as much as the full one from six sides, lie as open to the sky and show as much wood
 function heldTo(k: FormKey, made: Made, level: number): Made {
-  const { words } = made, first = words[4]!, truth = truths.getOrMake(nameOf(k), () => seenOf(k, leaves(k, TRUTH), trunkOf(k, TRUTH)));
+  const { words } = made, first = words[4]!, truth = truths.getOrMake(nameOf(k), () => seenOf(k, leaves(k, TRUTH), trunkOf(k, WOODS.length)));
   const open = (s: Seen) => s.open / Math.max(1e-6, s.facing), trunk = trunkOf(k, level);
   if (!truth.area || truth.area === truth.wood) return made;
   let seen = seenOf(k, made, trunk);
@@ -316,6 +318,10 @@ const WOODS = [
 ] as const;
 const LOGS_M = [0.3, 0.2, 0.12, 0.08, 0.05, 0.025, 0.012] as const;
 export function timber(k: FormKey, level: number): Made {
+  return sharedMesh(timber, 'tree timber/' + level + '/' + nameOf(k), () => makeTimber(k, level));
+}
+
+function makeTimber(k: FormKey, level: number): Made {
   if (k.log) {
     const { mesh, skins } = logged(k, LOGS_M[level - 1]!);
     return { index: triangles(mesh), words: corners(mesh, i => { const s = skins.get(i); return s ? [s.furrow, s.crust, s.moss, 1] : [0, 0, 0, 1]; }) };
@@ -323,6 +329,6 @@ export function timber(k: FormKey, level: number): Made {
   const f = formOf(k),
     o = WOODS[level - 1]!,
     skins = new Map<number, Skin>(),
-    M = wood(f.S, f.K, WOOD, o.level, { fine: o.fine, top: 3.2, cut: o.cut, seed: 40 + k.stand, skin: barkOf(k.species, 40 + k.stand), note: (i, s) => skins.set(i, s) }, new Mesh());
+    M = wood(f.S, f.K, WOOD, o.level, { fine: o.fine, top: 3.2, cut: o.cut, seed: 40 + k.stand, skin: (k.weathered ? checked : barkOf)(k.species, 40 + k.stand), note: (i, s) => skins.set(i, s) }, new Mesh());
   return { index: triangles(M), words: corners(M, i => { const s = skins.get(i); return s ? [s.furrow, s.crust, s.moss, 1] : [0, 0.25, 0, 0]; }) };
 }

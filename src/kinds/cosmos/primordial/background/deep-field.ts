@@ -131,7 +131,7 @@ function bandWm2PerNJy(telescope: TelescopeExposureRecord, band: number): number
   return W_M2_HZ_PER_NJY * dNuHz;
 }
 
-function splatDisc(
+function drawDisc(
   buffer: Float32Array,
   width: number,
   height: number,
@@ -265,7 +265,7 @@ export function deepFieldFromCatalogue(ask: DeepFieldAsk, sky: Sky = held(ask.se
       const clumpShare = resolved ? 0.1 + 0.55 * clumpy : 0;
 
       if (!ask.resolvedOnlyInGrid || sizePx > 1.2) {
-        splatDisc(
+        drawDisc(
           radianceNJyPerPx,
           width,
           height,
@@ -308,7 +308,7 @@ export function deepFieldFromCatalogue(ask: DeepFieldAsk, sky: Sky = held(ask.se
             const ku = knot[0]! / halfKpc * sizePx;
             const kv = knot[1]! / halfKpc * sizePx * axisRatio;
             const share = (knot[4]! / totalWeight) * clumpShare;
-            splatDisc(
+            drawDisc(
               radianceNJyPerPx,
               width,
               height,

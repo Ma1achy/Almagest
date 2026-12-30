@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { NEAR_ROWS } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
 import { NearGroups } from '../../../../../../src/engine/render/points/stellar/groups.gpu';
 import { keep, nearInput, NearStars, pictureLimit, wholeSky } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word, type ProceduralGalaxyParams } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as STRIDE, Word, type ProceduralGalaxyParams } from '../../../../../../src/makers/cosmos/galaxy/types';
 
 afterEach(() => new Promise<void>(done => { setTimeout(done); }));
 const EYE = [.595, 0, .0216], WIDE = 756, HIGH = 472, FOCAL = .5 * HIGH / Math.tan(20 * Math.PI / 180);
 const VIEW = { eye: EYE, ahead: [-1, 0, 0], half: Math.atan(.5 * Math.hypot(WIDE, HIGH) / FOCAL), limit: pictureLimit((206264.8 / FOCAL) ** 2, 1e-30) };
-const made = (p: ProceduralGalaxyParams) => { const g = generateProceduralSplats(p); return { ctx: g.structureCtx, splats: g.splats, count: g.count }; };
-function framed({ ctx, splats, count }: ReturnType<typeof made>) {
-  const near = new NearStars(nearInput(ctx, splats, count)!), { records: r, count: n } = near.list(VIEW), out = { above: 0, below: 0, older: near.older };
+const made = (p: ProceduralGalaxyParams) => { const g = makeGalaxyPopulation(p); return { ctx: g.structureCtx }; };
+function framed({ ctx }: ReturnType<typeof made>) {
+  const near = new NearStars(nearInput(ctx, true)!), { records: r, count: n } = near.list(VIEW), out = { above: 0, below: 0, older: near.older };
   for (let o = 0; o < n * STRIDE; o += STRIDE) {
     const [x, y, z] = EYE.map((e, i) => r[o + i]! - e) as [number, number, number];
     if (x < 0 && Math.abs(y / x) * FOCAL <= WIDE / 2 && Math.abs(z / x) * FOCAL <= HIGH / 2) out[z > 0 ? 'above' : 'below']++;
@@ -31,7 +31,7 @@ describe('single stars near the eye in the accepted look', () => {
     for (let e = 0; e < 8; e++) {
       const a = e * Math.PI / 4,
         eye = [1.1 * Math.cos(a), 1.1 * Math.sin(a), .01],
-        input = nearInput(g.ctx, g.splats, g.count)!,
+        input = nearInput(g.ctx, true)!,
         near = new NearStars({ ...input, real: false }),
         list = near.list(wholeSky(eye, VIEW.limit)),
         k = keep(list.deep);
@@ -45,7 +45,7 @@ describe('single stars near the eye in the accepted look', () => {
     }
     console.log(`light of the groups in reach ${all.toPrecision(3)}, taken from the glow ${taken.toPrecision(3)}, in points ${points.toPrecision(3)}, left out ${left.toPrecision(3)}, 1e6 Lsun`);
     expect(Math.abs((points + left) / taken - 1)).toBeLessThan(.15);
-    const input = nearInput(g.ctx, g.splats, g.count)!, wide = pictureLimit((206264.8 / 324) ** 2, 1e-30), glow = (eye: number[], limit: number, box: number[]) => {
+    const input = nearInput(g.ctx, true)!, wide = pictureLimit((206264.8 / 324) ** 2, 1e-30), glow = (eye: number[], limit: number, box: number[]) => {
       const k = keep(limit); let all = 0, kept = 0;
       for (let i = 0; i < input.rows.length / 5; i++) {
         const [x, y, z] = [input.rows[5 * i]! - eye[0]!, input.rows[5 * i + 1]! - eye[1]!, input.stars[2 * i + 1]! - eye[2]!] as [number, number, number], d2 = x * x + y * y + z * z;
@@ -71,9 +71,9 @@ describe('single stars near the eye in the accepted look', () => {
     const flight = new NearStars(input); flight.list(VIEW);
     console.log('light left out in the flight', flight.left.toPrecision(3), '1e6 Lsun of', flight.near.reduce((t, q) => t + q.light, 0).toPrecision(3), 'in reach');
     expect(flight.left).toBeGreaterThan(0);
-    const groups = new NearGroups(g.ctx, g.splats, g.count);
+    const groups = new NearGroups(g.ctx, true);
     groups.update(VIEW, true);
-    const atSun = new NearGroups(g.ctx, g.splats, g.count); atSun.update({ ...VIEW, eye: home, limit: wide }, true);
+    const atSun = new NearGroups(g.ctx, true); atSun.update({ ...VIEW, eye: home, limit: wide }, true);
     expect(atSun.inverseReach).toBeCloseTo(1 / input.reach, 9);
     const rows = groups.drawn([new Float32Array(1), new Float32Array(1)], [1, 1, 1], 'any');
     expect(rows.map(r => [r.length, r.every(v => v === 0)])).toEqual([[8 * NEAR_ROWS, true], [8 * NEAR_ROWS, true]]);

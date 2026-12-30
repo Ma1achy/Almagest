@@ -20,6 +20,10 @@ export class VolumeStore {
 
   get vec4s(): number { return Math.max(1, this.ranges.end); }
 
+  biggest(count: number): { key: string; vec4s: number }[] {
+    return [...this.held].map(([key, { vec4s }]) => ({ key, vec4s })).sort((a, b) => b.vec4s - a.vec4s).slice(0, count);
+  }
+
   begin(): void {
     for (const held of this.held.values()) held.used = false;
   }

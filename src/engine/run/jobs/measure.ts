@@ -4,6 +4,7 @@ export const makerMs = new WeakMap<object, number>();
 
 export interface WorkSample {
   maker: string;
+  plannedMs?: number;
   level: number | null;
   made: number;
   ms: number;
@@ -14,6 +15,10 @@ export interface WorkSample {
   used: number;
   kept: number;
   latePxS: number;
+}
+
+export function outsidePlan(plannedMs: number, actualMs: number) {
+  return actualMs > 10 * plannedMs || plannedMs > 10 * actualMs;
 }
 
 export class WorkMeasures {
@@ -78,7 +83,10 @@ export class WorkMeasures {
   }
 
   report() {
-    const makers = Array.from(this.rows.values(), row => ({ ...row }));
+    const makers = Array.from(this.rows.values(), row => ({
+      ...row, ...row.made && row.plannedMs && outsidePlan(row.plannedMs, row.ms / row.made)
+        ? { revise: 'Set the plan within a factor of ten of measured worker time.' } : {},
+    }));
     let guesses = 0, used = 0, hits = 0, made = 0, kept = 0;
     for (const row of makers) {
       guesses += row.guesses; used += row.used; hits += row.hits; made += row.made; kept += row.kept;

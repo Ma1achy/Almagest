@@ -14,8 +14,12 @@ import { attempt, succeeded } from '../core/result';
 import { holdEye, readEye } from './flight/eye';
 import { openingSaves, saveFor, worldDestination, worldQuery } from './destination';
 import { pictureMode } from './picture/mode';
+import { firstLightWaiting } from '../engine/render/frame/first-light';
 import { barePlace } from './place-reading';
+import { addressedVisit } from './flight/addressed-visit';
+import { installJobPort } from '../session/workers/job-port';
 
+installJobPort();
 const canvas = document.querySelector('canvas')!, status = document.querySelector('output')!;
 const storage = attempt(() => localStorage, cause => ({ kind: 'no storage', cause } as const));
 if (!storage.ok) noteFault('This browser cannot keep your settings', String(storage.error.cause));
@@ -28,7 +32,7 @@ const startsOutside = !location.search && !door;
 const { shelf, fault } = openingSaves(location.search, store);
 if (fault) noteFault('The list of saves could not be read', fault.kind);
 const query = worldQuery(location.search, shelf);
-const { font, uncapped } = pictureMode(query);
+const { font, uncapped, lightView } = pictureMode(query);
 const destination = door ? succeeded((await import('./picture/door')).pictureDestination(door)) : worldDestination(query, shelf);
 const time = read(door ? String(door.moment) : query.get('time') ?? '0');
 if (!destination.ok) status.value = destination.error.why;
@@ -46,6 +50,9 @@ function launch(place: import('../session/workers/address').Destination, time: M
   window.addEventListener('memorypressure', () => session.control('pressure'));
   visibility(document.hidden);
   session.uncapped = uncapped;
+  session.debug.system = lightView;
+  const waitingForLight = firstLightWaiting(session);
+  if (!startsOutside && waitingForLight) status.value = waitingForLight;
   const slot = saveFor(query, shelf)?.id ?? 0;
   session.saveOf = () => slot;
   const eye = readEye(query.get('eye'));
@@ -72,6 +79,7 @@ function launch(place: import('../session/workers/address').Destination, time: M
   const visit = visitControls(session, canvas, query, () => !!title?.digicam.outside, () => {
     heard(loadTitle().then(() => { title?.enter(); }), 'The title screen could not be opened');
   });
+  Object.assign(globalThis, { almagestVisit: addressedVisit(session, visit.steer) });
 
   async function open() {
     if (!navigator.gpu) { showTitle(); status.value = 'WebGPU is unavailable'; return; }
@@ -87,12 +95,16 @@ function launch(place: import('../session/workers/address').Destination, time: M
       const flat = session.flat, answer = flat?.answer;
       if (frame || flat?.numbers.error) showTitle();
       const epoch = litNowAt(place.how ?? NONE, session.clock.now);
+      const openingLight = firstLightWaiting(session);
       if (!epoch.ok) status.value = timeLimitWords(epoch.error);
       else if (answer?.galaxyTime && !answer.galaxyTime.ok && answer.reading.eye.address === session.address) {
         status.value = answer.galaxyTime.error.kind === 'merged' ? 'This galaxy has merged, so its last position is kept.' :
           'This galaxy has no place at this time, so its last position is kept.';
       }
+      else if (session.startFault) status.value = session.startFault;
       else if (flat?.numbers.error) status.value = 'Not in yet. ' + flat.numbers.error;
+      else if (openingLight && !title?.digicam.outside) status.value = openingLight;
+      else if (session.findingStart) status.value = 'Finding the opening galaxy';
       else if (kept) status.value = kept;
       else if (frame) status.value = frame.held ? 'Making the galaxy' : answer?.reading.eye.address ?? '';
     }, undefined, () => performance.now());
@@ -104,11 +116,11 @@ function launch(place: import('../session/workers/address').Destination, time: M
       else if (linked?.ok && linked.value.missing.length) session.notice('Opened with missing parts: ' + linked.value.missing.join(', '));
     }
   }
-  window.almagest = {
+  if (import.meta.env.DEV) window.almagest = {
     get ready() { return !!session.flat?.answer; },
     console: { entries: [] },
     run: async line => (await import('../ui/agent/console-answer.dev')).consoleAnswer(await window.almagest!.ask(line.trim().split(/\s+/))),
-    ask: async (words, signal, waits?: { turn?(): Promise<void>; pending?(): readonly string[] }) => {
+    ask: async (words, signal, waits?: import('../ui/agent/settled').Waits) => {
       signal?.throwIfAborted();
       await loadTitle();
       await visit.enter();

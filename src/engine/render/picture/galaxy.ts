@@ -72,7 +72,7 @@ function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, pe
     scene.add({
       kind: 'custom-volume', address, emitterId: scene.emitterId(address), frame, unitM, hookId: GALAXY_HOOK,
       least: [-radius, -radius, -radius], edge: 2 * radius,
-      params: [...scale(watts, share), dark ? 1 : 0], more: [...scale(resolvedW, share), 0],
+      params: [...scale(watts, share), dark ? 1 : 0], more: [...scale(resolvedW, share), 0], beside: part.near,
       blocks: [matter, colour, tree],
       ...kept && { kept, rows: first => nebulaBlock(part.matter, pass, nebulae!, colour, perSr / unitM / unitM, { first, sheet }) },
     });

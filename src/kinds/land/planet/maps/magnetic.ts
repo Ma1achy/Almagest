@@ -1,3 +1,4 @@
+import { eastNorth } from '../../../../core/physics/frames/stand';
 import { solarLuminosityW, solarRadiusM } from '../../../../core/physics/constants';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import {
@@ -6,6 +7,7 @@ import {
   fieldOnGround,
   stellarWindAt,
   worldBubbleOf,
+  type FieldModel,
 } from '../../../../makers/cosmos/magnetism/face';
 import { rotateZ } from '../../../../core/physics/dynamics/harmonics';
 import { solveInside, type InsideBodyInput } from '../../../../makers/cosmos/interiors/face';
@@ -13,14 +15,17 @@ import { AU, EARTH_KG, SUN_KG } from '../../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../../core/physics/orbits/period';
 import type { Known, Spot, WorldMap } from './record';
 
+export function measuredMagneticMap(id: string, field: FieldModel): WorldMap | undefined {
+  if (!(field.surfaceMaxT > 0)) return undefined;
+  return { id, name: 'Magnetic field', group: 'Body', unit: 'T', fastest: field.surfaceMaxT,
+    scale: { of: 'signed', most: field.surfaceMaxT },
+    read(dir) { const value = fieldOnGround(field, dir); return value.ok ? value.value.radialT : NaN; },
+    way(dir) { const value = fieldOnGround(field, dir); return value.ok ? eastNorthMagneticAt(value.value.vectorT, dir, 1) : [NaN, NaN]; },
+  };
+}
+
 function eastNorthMagneticAt(vectorT: Vector3, dir: Vector3, scaleFactor: number): readonly [number, number] {
-  const xy = Math.hypot(dir[0], dir[1]);
-  const east: Vector3 = xy > 1e-6 ? [-dir[1] / xy, dir[0] / xy, 0] : [0, 1, 0];
-  const north: Vector3 = [
-    dir[1] * east[2] - dir[2] * east[1],
-    dir[2] * east[0] - dir[0] * east[2],
-    dir[0] * east[1] - dir[1] * east[0],
-  ];
+  const [east, north] = eastNorth(dir);
   return [
     (vectorT[0] * east[0] + vectorT[1] * east[1] + vectorT[2] * east[2]) * scaleFactor,
     (vectorT[0] * north[0] + vectorT[1] * north[1] + vectorT[2] * north[2]) * scaleFactor,

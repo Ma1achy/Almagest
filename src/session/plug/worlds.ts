@@ -1,9 +1,12 @@
+import { existingWork } from '../../engine/run/jobs/index';
 import { attempt } from '../../core/result';
 import { heard } from '../../core/workers/spawn';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import type { FlatScene, FlatSpace } from '../../engine/render/debug-picture/scene';
 import type { OpenWorld, WorldAsk, WorldHost } from '../../engine/render/level/open-world';
-import type { Cell, WorldLevel } from '../../engine/render/level/world';
+import { pictureMode } from '../../engine/render/picture/mode';
+import { drawsMarkLayer } from '../../engine/render/debug-picture/marks';
+import type { Cell, FrameReading, WorldLevel } from '../../engine/render/level/world';
 import type { WebRequest } from '../../universe/web/gives';
 import { groundThings } from '../worlds/ground-things';
 import { untilLoaded } from '../until-loaded';
@@ -14,6 +17,11 @@ import { neededAt } from './need';
 
 type Levels = Record<string, WorldLevel<Cell>>;
 interface Later { readonly plugs: readonly Plug[]; readonly universe: WebRequest; host(plug: Plug): WorldHost }
+const overlayFor = (id: string, { debug }: BareRequest) => pictureMode(debug.system) ? debug.overlays?.find(({ marks }) => marks.world?.startsWith(id + '/')) : undefined;
+const viewForWorld = (id: string, request: BareRequest): BareRequest => {
+  const overlay = overlayFor(id, request);
+  return overlay ? { ...request, debug: { ...request.debug, system: overlay.marks.world } } : request;
+};
 const mayName = (id: string, level: string) => level === id || level.startsWith(id + '/');
 
 export class OpenWorlds {
@@ -32,6 +40,8 @@ export class OpenWorlds {
       if (world?.when) this.inactive.add(id);
     }
   }
+
+  get universe() { return this.later?.universe; }
 
   start() {
     for (const plug of this.later?.plugs ?? []) if (!plug.world!.under && !plug.world!.when) this.ask(plug);
@@ -60,7 +70,8 @@ export class OpenWorlds {
       }
     }
     for (const [id, world] of this.worlds) if (!this.inactive.has(id)) {
-      world.begin?.(this.fresh.delete(world) && this.items ? { ...request, items: this.items } : request);
+      const own = viewForWorld(id, request);
+      world.begin?.(this.fresh.delete(world) && this.items ? { ...own, items: this.items } : own);
     }
   }
   news(request: BareRequest) { return this.worlds.some(([id, world]) => !this.inactive.has(id) && world.news?.(request)); }
@@ -69,7 +80,7 @@ export class OpenWorlds {
     const roots: string[] = [], spaces: FlatSpace[] = [], levels: Levels = {};
     for (const [id, world] of this.worlds) {
       if (this.inactive.has(id)) continue;
-      const made = attempt(() => world.levels(ask), why => ({ kind: 'threw', why: String(why) }));
+      const made = attempt(() => world.levels({ ...ask, request: viewForWorld(id, ask.request) }), why => ({ kind: 'threw', why: String(why) }));
       if (!made.ok) { this.told.push(`${id}: ${made.error.why}`); continue; }
       for (const [name, level] of Object.entries(made.value)) {
         if (mayName(id, name)) levels[name] = name === 'things' ? groundThings(world, ask) : level;
@@ -106,11 +117,24 @@ export class OpenWorlds {
     };
   }
 
-  draw(out: FlatScene, request: BareRequest) {
-    const [owner, view] = request.debug.system?.split('/') ?? [];
+  draw(out: FlatScene, request: BareRequest, reading?: FrameReading) {
+    const collection = out.markCollection;
     for (const [id, world] of this.worlds) if (!this.inactive.has(id)) {
-      if (owner === id && view) world.drawView?.(out, view, request);
-      if (!owner || request.pictureBands) world.drawPicture?.(out);
+      const overlays = collection?.rows.filter(({ marks }) => marks.world?.startsWith(id + '/')) ?? [];
+      if (overlays.length && collection && world.drawView) {
+        for (const overlay of overlays) {
+          const before = out.groups.map(rows => rows.count);
+          const [, view] = overlay.marks.world!.split('/');
+          out.markLayers = new Set((['lines', 'marks', 'letters', 'patches'] as const).filter(layer => drawsMarkLayer(overlay.marks, layer)));
+          world.drawView(out, view!, request, reading, overlay.marks);
+          collection.add(overlay, before, out.groups.map(rows => rows.count));
+        }
+        out.markLayers = collection.layersAt('');
+      } else {
+        const [owner, view] = request.debug.system?.split('/') ?? [];
+        if (owner === id && view) world.drawView?.(out, view, request, reading);
+      }
+      world.drawPicture?.(out);
     }
   }
 
@@ -135,5 +159,5 @@ export function openPlugs(list: readonly Plug[], universe: WebRequest, wake: () 
   const { how } = universe, take = shared ?? facesFor(list, universe);
   const ground = giverOf(list, 'ground');
   return new OpenWorlds({}, { universe, plugs: list.filter(plug => plug.world && isOn(plug, how)),
-    host: plug => ({ ...universe, take: take(plug), wake, cause: name => valueOf(plug, name, how) }) }, ground && isOn(ground, how) ? take(ground) : undefined);
+    host: plug => ({ ...universe, take: take(plug), jobs: existingWork, wake, cause: name => valueOf(plug, name, how) }) }, ground && isOn(ground, how) ? take(ground) : undefined);
 }

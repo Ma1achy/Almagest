@@ -21,6 +21,7 @@ export interface Eye extends View {
 export type Standing = 'ready' | 'coarse' | 'missing';
 export interface Cell {
   address: string;
+  readonly standIn?: true;
   standing?(): { is: Standing; frame: Frame; position: Vec3 };
   pictureKey?: string;
   picturePage?(): GroundSamples | undefined;

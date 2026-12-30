@@ -1,4 +1,5 @@
-import { across, add, cross, unit } from '../../../core/math/vec';
+import { eastNorth, eastOf } from '../../../core/physics/frames/stand';
+import { add, unit } from '../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Minerals } from '../../../makers/land/minerals/gives';
 import { ORE_KINDS, type PlaceMatterRecord } from '../../../makers/land/minerals';
@@ -233,8 +234,7 @@ export function openHill(
 
   for (const [spanM, cellM] of refineSteps) {
     const center = bestDir;
-    const east = across([center[0], center[1], center[2]]);
-    const north = cross([center[0], center[1], center[2]], east);
+    const [east, north] = eastNorth(center);
     const halfRad = spanM / radiusM;
     for (let j = -3; j <= 3; j++) {
       for (let i = -3; i <= 3; i++) {
@@ -267,7 +267,7 @@ export function openHill(
     });
   }
 
-  const east = across([bestDir[0], bestDir[1], bestDir[2]]);
+  const east = eastOf(bestDir);
   const stepKm = Math.min(3, Math.max(0.2, (radiusM / 1e3) * 0.002));
   const transect: HillTransectPoint[] = [];
   for (let k = -4; k <= 4; k++) {

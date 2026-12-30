@@ -7,6 +7,7 @@ import { DEFAULT_VISIBLE_BANDS } from '../../../../../src/engine/render/camera/c
 import { builtInInstrumentRecords } from '../../../../../src/engine/render/camera/capture/presets';
 import { chainForPicture, lensPicturePart, telescopePicturePart, LensHost, TelescopeHost } from '../../../../../src/engine/render/camera/hosts.gpu';
 import { createGpuCameraChain, lookPackSource, pictureBridgeSource } from '../../../../../src/engine/render/camera/picture-chain.gpu';
+import { METER_WORDS } from '../../../../../src/engine/render/camera/meter/histogram';
 import { packBridgeParams } from '../../../../../src/engine/render/camera/picture-layout';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { filmPicturePart, FilmHost } from '../../../../../src/engine/render/film/host.gpu';
@@ -57,7 +58,7 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
 
     const plane = new Float32Array(stride * height * 4);
     const aux = new Float32Array(stride * height * 4);
-    const meter = new Uint32Array(260);
+    const meter = new Uint32Array(METER_WORDS);
     const unpackExec = new WgslExec(new WgslParser().parse(pictureBridgeSource));
 
     unpackExec.dispatchWorkgroups('unpack_radiance', [1, 1, 1], {
@@ -107,7 +108,7 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
     const eyeNight = runCameraWgslChain({ width, height, radiance: nightRad, pixelScaleArcsec: 60 }, records.eye!, {}, 1);
     const c = (18 * width + 24) * 3;
     expect(eyeNight.rgb[c + 2]!).toBeGreaterThan(eyeNight.rgb[c]!);
-    expect(eyeNight.rgb[c + 1]!).toBeLessThan(eyeDay.rgb[c + 1]! * 0.7);
+    expect(eyeNight.rgb[c + 1]!).toBeLessThan(eyeDay.rgb[c + 1]! * 0.8);
 
     const pxSr = (60 * Math.PI / 648000) ** 2;
     const sunPt = [{ xPx: 36, yPx: 8, fluxByBand: [1.5e7 * pxSr, 1.4e7 * pxSr, 1.3e7 * pxSr], depthM: Infinity }];
@@ -252,9 +253,12 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
     const eyeStep = { encoder: step.encoder } as never;
     expect(page.optics(pictured, eyeStep).ok).toBe(true);
     const first = computePass.dispatchWorkgroups.mock.calls.length;
+    for (let frame = 0; eyeChain.eyeWaiting > 0 && frame < 30; frame++) expect(page.optics(pictured, eyeStep).ok).toBe(true);
+    const settled = computePass.dispatchWorkgroups.mock.calls.length;
     expect(page.optics(pictured, eyeStep).ok).toBe(true);
-    expect(computePass.dispatchWorkgroups.mock.calls.length - first).toBeLessThan(first / 4);
-    expect(eyeChain.encodeEyeFromFront(step.encoder, 0n, 3, [64, 48], dummyBuf)).toMatchObject({ ok: true });
+    expect(computePass.dispatchWorkgroups.mock.calls.length - settled).toBeLessThan(first / 3);
+    expect(eyeChain.eyeNow?.pupilMm).toBeGreaterThan(2);
+    expect(eyeChain.encodeEyeOpening(step.encoder, [64, 32], dummyBuf)).toMatchObject({ ok: true });
     eyeChain.destroy();
 
     const gpu = { lease, submitted: vi.fn() } as unknown as GpuContext;

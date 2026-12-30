@@ -1,9 +1,11 @@
+import { requireCatalogueWork } from '../../../../universe/catalogue/access';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { boltzmannJK, lightSpeedUmS, megaparsecCm, protonKg, solarLuminosityErgS } from '../../../../core/physics/constants';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { noteFault } from '../../../../core/workers/spawn';
 // source: cloud/early-universe web_view.py (Region, matter)
-import { keyOf, openCatalogue, placeOf, type Sky } from '../../../../universe/catalogue/index';
+import { catalogueKey, keyOf, openCatalogue, placeOf, type Sky } from '../../../../universe/catalogue/index';
+import type { CatalogueCauses } from '../../../../universe/catalogue/cosmology';
 import { defaultCosmology } from '../../../../core/physics/cosmology';
 import { clear } from '../../../../universe/kernels';
 import { pack, region, sample } from '../../../../universe/address/field';
@@ -22,8 +24,8 @@ const THOMSON_MPC_PER_ME_C2 = 6.6524587e-25 * megaparsecCm / 510.99895;
 const THOMSON_MPC_CM3 = 6.6524587e-25 * megaparsecCm;
 
 // source: cosmology.py (r200, t_virial); cMpc, MK
-export const edgeOf = (M: number): number => cosmos.r200MeanMpc(M);
-export function heatOf(M: number, z: number): number { const r = edgeOf(M) / (1 + z), v2 = 4.30091e-9 * M / r * 1e6; return .59 * protonKg * v2 / (2 * boltzmannJK) / 1e6; }
+export const edgeOf = (M: number, law = cosmos): number => law.r200MeanMpc(M);
+export function heatOf(M: number, z: number, law = cosmos): number { const r = edgeOf(M, law) / (1 + z), v2 = 4.30091e-9 * M / r * 1e6; return .59 * protonKg * v2 / (2 * boltzmannJK) / 1e6; }
 
 // source: Arnaud et al. (2010) eqs. 5 & 13: universal pressure profile P_500 (keV cm^-3) and dimensionless gNFW shape.
 export function clusterPressureProfile(massSolar: number, z: number, law = cosmos): { readonly r500Mpc: number; readonly p500KevCm3: number; readonly temperatureKev: number } {
@@ -83,28 +85,42 @@ export interface BlockMade {
   halos: Float32Array<ArrayBuffer>;
 }
 
-const CATALOGUE_CACHE = new BoundedMap<number, { seed: number; sky: Sky }>(4);
-export const held = (seed: number) => CATALOGUE_CACHE.getOrMake(seed, () => ({ seed, sky: openCatalogue({ seed, fieldRoom: 70e6, hostRoom: 12e6 }) }));
+const CATALOGUE_CACHE = new BoundedMap<string, { seed: number; sky: Sky }>(4);
+export const held = (seed: number, causes?: CatalogueCauses) => CATALOGUE_CACHE.getOrMake(catalogueKey(seed, causes),
+  () => ({ seed, sky: openCatalogue({ seed, causes, fieldRoom: 70e6, hostRoom: 12e6 }) }));
+type ClusterCatalogue = Pick<Sky, 'hosts'> & Partial<Pick<Sky, 'law'>>;
 
-export function halosInChecked(sky: Pick<Sky, 'hosts'>, cornerMpc: Vec3, wideMpc: number, z: number): Result<ClusterHalo[], CellFault> {
-  const D = cosmos.growth(z), D2 = cosmos.growth2(z), out: ClusterHalo[] = [];
-  const kVel = (1 / (1 + z)) * cosmos.hubbleKmSPerMpc * cosmos.expansion(z);
-  const d1 = cosmos.growthSlope(z), d2 = cosmos.growth2Slope(z);
+export function halosInChecked(sky: ClusterCatalogue, cornerMpc: Vec3, wideMpc: number, z: number): Result<ClusterHalo[], CellFault> {
+  for (const work = halosInSteps(sky, cornerMpc, wideMpc, z);;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+export function* halosInSteps(sky: ClusterCatalogue, cornerMpc: Vec3, wideMpc: number, z: number, causes?: CatalogueCauses):
+  Generator<void, Result<ClusterHalo[], CellFault>> {
+  requireCatalogueWork();
+  const law = sky.law ?? cosmos;
+  const D = law.growth(z), D2 = law.growth2(z), out: ClusterHalo[] = [];
+  const secondGrowthToday = law === cosmos ? D2_NOW : law.growth2(0);
+  const kVel = (1 / (1 + z)) * law.hubbleKmSPerMpc * law.expansion(z);
+  const d1 = law.growthSlope(z), d2 = law.growth2Slope(z);
   for (let level = 6; level <= LEVEL; level++) {
     const size = TILE * 512 / 2 ** level, reach = 4 * 1.6 * 512 / 2 ** level, lo = cornerMpc.map(c => Math.floor((c - reach) / size)), hi = cornerMpc.map(c => Math.floor((c + wideMpc + reach) / size));
     for (let a = lo[0]!; a <= hi[0]!; a++) for (let b = lo[1]!; b <= hi[1]!; b++) for (let c = lo[2]!; c <= hi[2]!; c++) {
+      yield;
       const tile = sky.hosts(level, [a, b, c]);
       if (!tile.ok) return failed(tile.error);
       const t: HostTile = tile.value;
       for (let i = 0; i < t.count; i++) {
         if (10 ** t.logM[i]! < LEAST_HALO) break;
-        const M = z > 0 ? pathFor(t.logM[i]!, t.speed[i]!).mass(z) : 10 ** t.logM[i]!, R = cosmos.radiusMpc(M);
+        const M = z === 0 ? 10 ** t.logM[i]! : pathFor(t.logM[i]!, t.speed[i]!, causes).mass(z), R = law.radiusMpc(M);
         if (M < 1e10) continue;
         const first: Vec3 = [0, 0, 0], now: Vec3 = [0, 0, 0], velocityKmS: Vec3 = [0, 0, 0];
         let d2Dist = 0;
         for (let q = 0; q < 3; q++) {
           const today = t.corner[q]! + t.at[3 * i + q]! - cornerMpc[q]!, p = t.pull[3 * i + q]!, p2 = t.pull2[3 * i + q]!;
-          first[q] = today - p - p2 * D2_NOW; now[q] = first[q]! + p * D + p2 * D2;
+          first[q] = today - p - p2 * secondGrowthToday; now[q] = first[q]! + p * D + p2 * D2;
           velocityKmS[q] = kVel * (p * d1 + p2 * d2);
           const e = Math.max(0, -first[q]!, first[q]! - wideMpc); d2Dist += e * e;
         }
@@ -114,9 +130,9 @@ export function halosInChecked(sky: Pick<Sky, 'hosts'>, cornerMpc: Vec3, wideMpc
             firstMpc: first,
             nowMpc: now,
             lagrangianMpc: R,
-            r200Mpc: edgeOf(M),
+            r200Mpc: edgeOf(M, law),
             massSolar: M,
-            temperatureMk: heatOf(M, z),
+            temperatureMk: heatOf(M, z, law),
             velocityKmS,
           });
         }
@@ -126,7 +142,7 @@ export function halosInChecked(sky: Pick<Sky, 'hosts'>, cornerMpc: Vec3, wideMpc
   return succeeded(out.sort((a, b) => b.lagrangianMpc - a.lagrangianMpc));
 }
 
-export function halosIn(sky: Pick<Sky, 'hosts'>, cornerMpc: Vec3, wideMpc: number, z: number): number[][] {
+export function halosIn(sky: ClusterCatalogue, cornerMpc: Vec3, wideMpc: number, z: number): number[][] {
   const checked = halosInChecked(sky, cornerMpc, wideMpc, z);
   if (!checked.ok) { noteFault(checked.error.message, String(checked.error.index)); return []; }
   return checked.value.map(h => [...h.firstMpc, h.lagrangianMpc, ...h.nowMpc, h.r200Mpc, h.temperatureMk, 0, 0, 0]);

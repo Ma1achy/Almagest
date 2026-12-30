@@ -165,7 +165,7 @@ export function placeAt(p: Place, t: Moment, metres: number): Standing {
   if (w.keeps === 'stars') return { offset, own: each(lies) };
   const [fixed, free] = w.keeps === 'world' ? [unit(at), go] : [unit(go), at];
   const beside = unit(add(free, fixed, -dot(free, fixed)));
-  const y = cross(beside, fixed);
+  const y = cross(fixed, beside);
   return {
     offset,
     own: each(v => {

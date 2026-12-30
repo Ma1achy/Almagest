@@ -7,7 +7,7 @@ export function crustFields(maps: CrustMaps, water: number) {
   const count = nodes.length / CRUST.all;
   const field = () => new Float32Array(count);
   const h = field(), thickKm = field(), floorAge = field(), built = field();
-  const heat = field(), quakes = field(), range = field(), speed = field(), edgeKm = field();
+  const heat = field(), quakes = field(), range = field(), upliftIndex = field(), speed = field(), edgeKm = field();
   const edge = new Uint8Array(count), plate = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
     const at = i * CRUST.all;
@@ -21,10 +21,11 @@ export function crustFields(maps: CrustMaps, water: number) {
     edgeKm[i] = nodes[at + CRUST.edgeKm]!;
     heat[i] = nodes[at + CRUST.heat]!;
     quakes[i] = nodes[at + CRUST.quakes]!;
-    range[i] = positivePower(sat((nodes[at + CRUST.uplift]! - 6) / 75), .8);
+    upliftIndex[i] = nodes[at + CRUST.uplift]!;
+    range[i] = positivePower(sat((upliftIndex[i]! - 6) / 75), .8);
   }
   const ages = { n: maps.coarse, list: historyOf(maps, water) };
-  return { n: maps.fine, h, thickKm, floorAge, built, heat, quakes, range, edge, speed, edgeKm, plate, plates, vents, edges, ages };
+  return { n: maps.fine, h, thickKm, floorAge, built, heat, quakes, range, upliftIndex, edge, speed, edgeKm, plate, plates, vents, edges, ages };
 }
 
 function historyOf(maps: CrustMaps, water: number) {

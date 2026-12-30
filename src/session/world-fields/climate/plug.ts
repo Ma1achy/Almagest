@@ -4,10 +4,10 @@ export default {
   id: 'world-climate',
   name: 'Climate',
   ticket: 'climate',
-  reads: ['planet', 'works', 'networks', 'farmland', 'climate', 'worked-climate', 'town-impact'],
+  reads: ['planet', 'crust', 'works', 'networks', 'farmland', 'climate', 'worked-climate', 'town-impact'],
   gives: {
-    climate: { from: ['planet'], open: async take => (await import('./face')).climateFrom(take) },
-    'worked-climate': { from: ['planet', 'works'], open: async take => (await import('./face')).workedClimateFrom(take) },
+    climate: { from: ['planet', 'crust'], open: async take => (await import('./face')).climateFrom(take) },
+    'worked-climate': { from: ['planet', 'crust', 'works'], open: async take => (await import('./face')).workedClimateFrom(take) },
     'town-impact': { from: ['networks'], open: async take => (await import('./impacts')).townImpactFrom(take) },
   },
   fields: { open: async () => [...(await import('./fields')).climateFields, ...(await import('./impact-fields')).impactFields] },

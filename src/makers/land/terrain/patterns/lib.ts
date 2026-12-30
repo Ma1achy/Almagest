@@ -8,8 +8,9 @@ export const COST = { noise: 0, cell: 0, wave: 0, stone: 0, matter: 0, read: 0, 
 export function hash(x: number, y: number, s: number): number { return latticeTerrain(x, y, 0, s) | 0; }
 export function hash3(x: number, y: number, z: number, s: number): number { return latticeTerrain(x, y, z, s) | 0; }
 export const bit = (h: number, k: number) => ((h >>> k) & 1023) / 1023;
+export const gradientLength2D = 4.636;
 const N = 256, CX = new Float64Array(N), CY = new Float64Array(N), GX = new Float64Array(N), GY = new Float64Array(N), GZ = new Float64Array(N);
-for (let i = 0; i < N; i++) { const a = i / N * 2 * Math.PI, z = 1 - (2 * i + 1) / N, b = i * 2.399963229728653, r = Math.sqrt(1 - z * z); CX[i] = Math.cos(a) * 4.636; CY[i] = Math.sin(a) * 4.636; GX[i] = r * Math.cos(b) * 5.2423; GY[i] = r * Math.sin(b) * 5.2423; GZ[i] = z * 5.2423; }
+for (let i = 0; i < N; i++) { const a = i / N * 2 * Math.PI, z = 1 - (2 * i + 1) / N, b = i * 2.399963229728653, r = Math.sqrt(1 - z * z); CX[i] = Math.cos(a) * gradientLength2D; CY[i] = Math.sin(a) * gradientLength2D; GX[i] = r * Math.cos(b) * 5.2423; GY[i] = r * Math.sin(b) * 5.2423; GZ[i] = z * 5.2423; }
 export function noise2D(x: number, y: number, s: number): number {
   COST.noise++; const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * a * (a * (a * 6 - 15) + 10), v = b * b * b * (b * (b * 6 - 15) + 10), p = hash(i, j, s) & 255, q = hash(i + 1, j, s) & 255, r = hash(i, j + 1, s) & 255, t = hash(i + 1, j + 1, s) & 255;
   const e = CX[p]! * a + CY[p]! * b, f = CX[q]! * (a - 1) + CY[q]! * b, g = CX[r]! * a + CY[r]! * (b - 1), h = CX[t]! * (a - 1) + CY[t]! * (b - 1); return (e + (f - e) * u) * (1 - v) + (g + (h - g) * u) * v;

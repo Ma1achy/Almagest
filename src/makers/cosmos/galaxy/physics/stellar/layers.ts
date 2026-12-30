@@ -62,7 +62,7 @@ export function starLayers(ctx: GalaxyStructureContext | undefined, n: number, a
 export function layerReach(ctx: GalaxyStructureContext, radius: number): number {
   const start = ctx.warpStart ?? 1.25, dr = Math.max(0, Math.min(radius, 14.4) - start), w = ctx.params.warpStrength ?? 0;
   const c = ctx.corrugation, ripple = c?.amplitudePc ? c.amplitudePc * c.waves.length / 3 / 1000 / ctx.units.kpcPerUnit : 0;
-  return Math.max(0, w) * dr * dr / (1 + (ctx.warpLimit ?? .45) * dr * dr) + ripple;
+  return Math.max(0, w) * (1 + (ctx.warpSide ?? 0)) * dr * dr / (1 + (ctx.warpLimit ?? .45) * dr * dr) + ripple;
 }
 
 export const LAYER_MAP = 256;

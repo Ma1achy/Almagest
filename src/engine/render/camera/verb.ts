@@ -4,14 +4,15 @@ import { depthOfFieldRangeM, focusBreathingScale, signedCircleOfConfusionMm } fr
 import { surfaceCoatingReflectance, traceLensGhosts } from './capture/flare';
 import { DEFAULT_VISIBLE_BANDS } from './capture/input';
 import { summarizeCameraCapture } from './capture/meter';
-import { LENS_DESIGNS, listInstrumentRecords, resolveInstrumentRecord } from './capture/presets';
+import { builtInInstrumentRecords, LENS_DESIGNS, listInstrumentRecords, resolveInstrumentRecord } from './capture/presets';
 import { cameraFocalPx, cameraFovYDeg, type CameraState } from './flight/state';
-import { inspectEye } from './lens/eye/inspect';
+import { eyeFrom, inspectEye } from './lens/eye/inspect';
 import { CALM_EYE, humanEye, PUPILS, type EyeRecord, type EyeState, type PupilName } from './lens/eye/record';
 import { glarePerSr, pupilDiameterMm } from './lens/eye/vision';
 import { traceParaxialLens } from './lens/paraxial';
 import { LENS_PRESCRIPTIONS } from './lens/tables';
 import { exposureLimits, shutter } from './meter/exposure';
+import { eyeColourSense } from './picture-layout';
 
 type CameraFault = { readonly kind: 'usage'; readonly say: string } | { readonly kind: 'part-not-in-yet'; readonly what: string };
 interface CameraRequest {
@@ -36,7 +37,7 @@ function visitFraming(camera: CameraState, physical: CameraState): CameraState {
 const isPupil = (name: string): name is PupilName => Object.hasOwn(PUPILS, name);
 const withinShare = (value: number) => value >= 0 && value <= 1;
 
-function eyeVerb([choice = 'inspect', size, third]: readonly string[], seed: number): Result<unknown, CameraFault> {
+function eyeVerb([choice = 'inspect', size, third, fourth]: readonly string[], seed: number): Result<unknown, CameraFault> {
   const eye = humanEye(seed);
   const answer = (record: EyeRecord, state: Partial<EyeState>, luminance = 0.05, outline = false) => succeeded(inspectEye(record, { ...CALM_EYE, ...state }, luminance, outline));
   switch (choice) {
@@ -77,7 +78,13 @@ function eyeVerb([choice = 'inspect', size, third]: readonly string[], seed: num
         glareAge30Deg10: glarePerSr(10, 30, eye.pigment), glareAge70Deg10: glarePerSr(10, 70, eye.pigment),
       });
     }
-    default: return misused('Choose eye inspect, pupil-view, squint, blink, gaze, age, lashes or pupil.');
+    case 'adapt': {
+      const from = Number(size ?? '0.01'), to = Number(third ?? '12000'), speed = Number(fourth ?? '1');
+      if (!(from > 0 && to > 0 && speed > 0 && speed <= 1000)) return misused('Give the light before and after in cd/m^2, and the speed of getting used to it: 1 is true time, up to 1000.');
+      const { rodShare } = eyeColourSense(builtInInstrumentRecords().eye!), field = (cdM2: number) => ({ fieldCdM2: cdM2, usualCdM2: cdM2, rodShare, lamps: [] });
+      return succeeded(eyeFrom(eye, field(from), field(to), speed));
+    }
+    default: return misused('Choose eye inspect, pupil-view, squint, blink, gaze, age, lashes, pupil or adapt.');
   }
 }
 

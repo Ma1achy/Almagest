@@ -10,6 +10,7 @@ import { OpenGalaxies } from '../../../../../src/session/galaxy/galaxies';
 import { BareSelection } from '../../../../../src/session/selection';
 import { OpenUniverse } from '../../../../../src/session/world';
 import { galaxyIn } from '../../../../../src/session/galaxy/frame';
+import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
 import { webRoute } from '../../../../../src/session/flight/web';
 import { keyOf, NOW, openCatalogue } from '../../../../../src/universe/catalogue/index';
 import { LEAST } from '../../../../../src/universe/catalogue/hosts';
@@ -35,7 +36,7 @@ function visitor() {
       frames: { scene: root, known: [root, goal.frame] },
       bodies: null,
       viewChanged: true,
-      debug: { ...DEBUG, showAxesAndDustBox: false, showOctree: false } };
+      debug: { ...DEBUG, system: 'bare', showAxesAndDustBox: false, showOctree: false } };
     let selected = world.select(request);
     while (galaxies.make(Infinity)) selected = world.select(request);
     expect(selected.error).toBe('');
@@ -76,4 +77,18 @@ it('goes from the web into a galaxy with the web about it in every picture and n
   }
   expect(seen.has(goal.frame.id)).toBe(true);
   for (const i of [way.length - 1, way.length >> 1, 40, 3]) expect(look(way[i]!).digest).toBe(rows[i]!.digest);
+});
+
+it('keeps the light of the web about the eye all the way in, with no marks asked for', async () => {
+  const galaxies = new OpenGalaxies(sky, root), universe = new OpenUniverse({ tree, space: { frame: root, cell: group.galaxy.place.cell as Vec3 } }, galaxies);
+  const world = new BareSelection(undefined, undefined, undefined, universe);
+  let points = 0;
+  for (const mpc of way.filter((_, i) => i % 8 === 0)) {
+    const { result } = world.answer({ address: 'web', time: 0n, camera: eyeAt(mpc), frames: { scene: root, known: [root, goal.frame] }, bodies: null,
+      viewChanged: true, litStars: true, pictureBands: visibleBands, debug: { ...DEBUG } });
+    points = result.webLight === null ? 0 : result.webLight?.count ?? points;
+    expect(points, `points of light at ${mpc} Mpc`).toBeGreaterThan(0);
+    expect(world.out.marks.count).toBe(0);
+    await new Promise(done => setImmediate(done));
+  }
 });

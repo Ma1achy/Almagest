@@ -4,8 +4,9 @@ import { colour, galaxy } from '../../../../src/universe/census/galaxy';
 import { pathOf } from '../../../../src/universe/census/population';
 import { addLight, BAND_COUNT } from '../../../../src/universe/census/starlight';
 import { stellarBudget } from '../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
-import { f16BitsToF32, generateProceduralSplats } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as W, SplatArchetype, SplatComponent, Word } from '../../../../src/makers/cosmos/galaxy/types';
+import { f16BitsToF32, makeGalaxyPopulation } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { CameraStarfieldRefiner } from '../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
+import { metaArchetype, metaComponent, STELLAR_POINT_FLOATS as W, GalacticComponent, Word } from '../../../../src/makers/cosmos/galaxy/types';
 
 const list = JSON.parse(readFileSync(new URL('eight.json', import.meta.url), 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];
 const f = (x: number, d = 2) => x.toFixed(d), only = process.argv.slice(2).filter(a => !a.includes('/'));
@@ -13,16 +14,18 @@ console.log('name | light r 1e9 rec/drawn | mass 1e10 rec/drawn | g-r bare rec/d
 for (const q of list) {
   if (only.length && !only.includes(q.what)) continue;
   const name = { hi: q.hi, lo: q.lo }, g = galaxy({ name, path: pathOf(name, q.halo, q.z), t: q.t, infall: q.infall ?? undefined }), p = drawnParams(g);
-  const s = generateProceduralSplats(p), n = s.count, part: Record<string, number> = {}, sum = new Float64Array(BAND_COUNT), one = new Float64Array(BAND_COUNT);
+  const s = makeGalaxyPopulation(p);
+  const { baseStars, baseCount } = new CameraStarfieldRefiner().setModel(q.what, s.structureCtx, s.resolvedStarLum1e6LsunR);
+  const words = new Uint32Array(baseStars.buffer, baseStars.byteOffset, baseStars.length);
+  const part: Record<string, number> = {}, sum = new Float64Array(BAND_COUNT), one = new Float64Array(BAND_COUNT);
   let L = 0, A = 0, young = 0;
-  for (let i = 0; i < n; i++) {
-    const o = i * W, a = s.splats[o + Word.log_amp]!; if (a < -16) continue;
-    const l = a > 20 ? a : Math.log1p(Math.exp(a)), m = s.splats.length && new Uint32Array(s.splats.buffer, s.splats.byteOffset)[o + Word.meta]!, w = new Uint32Array(s.splats.buffer, s.splats.byteOffset)[o + Word.spec01]!;
-    const arch = metaArchetype(m), flags = arch === SplatArchetype.DUST_CLOUD;
-    if (flags) continue;
+  for (let i = 0; i < baseCount; i++) {
+    const o = i * W, a = baseStars[o + Word.log_amp]!; if (a < -16) continue;
+    const l = a > 20 ? a : Math.log1p(Math.exp(a)), m = words[o + Word.meta]!, w = words[o + Word.spec01]!;
+    const arch = metaArchetype(m);
     const age = f16BitsToF32(w & 0xffff), z = f16BitsToF32(w >>> 16);
     if (age < 5.9) continue;
-    const k = Object.keys(SplatComponent).find(c => (SplatComponent as Record<string, unknown>)[c] === metaComponent(m)) + '/' + arch;
+    const k = Object.keys(GalacticComponent).find(c => (GalacticComponent as Record<string, unknown>)[c] === metaComponent(m)) + '/' + arch;
     part[k] = (part[k] ?? 0) + l; L += l; A += l * age; if (age < 7.5) young += l;
     one.fill(0); const y = 10 ** age; addLight(1, y * 0.97, y * 1.03, z, one);
     for (let b = 0; b < BAND_COUNT; b++) sum[b]! += l * one[b]! / one[4]!;

@@ -14,7 +14,7 @@ export default {
       answer: ask => import('./visit.dev').then(m => m.fromVisit(ask, visit => visit.history())) },
     { order: 12, name: 'clear', words: '', help: 'Clear console history', example: 'clear',
       answer: ask => import('./visit.dev').then(m => m.fromVisit(ask, visit => visit.clearHistory())) },
-    { order: 14, name: 'open', words: '', help: 'Start a private session. It ends after 120 s without a question, or --idle seconds, at most 600', example: 'open', photographExample: 'open --on twin', options: ['idle', 'title', 'size', 'scene', 'view', 'march', 'seed', 'change', 'height', 'within', 'arrive', 'distance', 'lens', 'aim', 'at', 'ticks', 'spot'], byTool: true,
+    { order: 14, name: 'open', words: '', help: 'Start a private session. It ends after 120 s without a question, or --idle seconds, at most 600', example: 'open', photographExample: 'open --on twin', flags: { hands: '1 to 6 maker threads on the twin' }, options: ['idle', 'title', 'size', 'scene', 'view', 'march', 'seed', 'change', 'height', 'within', 'arrive', 'distance', 'lens', 'aim', 'at', 'ticks', 'spot'], byTool: true,
       answer: async () => ({ ok: false, error: { kind: 'usage', say: 'open is answered by the tool' } }) },
     { order: 15, name: 'close', words: '[session]', help: 'Close a named session', example: 'close --session NAME', needs: 'an open visit', byTool: true,
       answer: async () => ({ ok: false, error: { kind: 'usage', say: 'close is answered by the tool' } }) },

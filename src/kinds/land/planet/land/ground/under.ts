@@ -1,3 +1,4 @@
+import type { PageName, PageTable } from '../page/table';
 import { axisOf } from '../../../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { FlatScene } from '../../../../../engine/render/debug-picture/scene';
@@ -47,6 +48,7 @@ export class Underlay {
   private readonly keep: Float64Array;
   private readonly minR: Float64Array;
   private readonly maxR: Float64Array;
+  private readonly sunkM: Float64Array;
   readonly lowerM: Float64Array;
   readonly covered: Uint8Array;
   private readonly lowered: ({ of: readonly Vec3[]; keep: number; points: Vec3[] } | undefined)[] = [];
@@ -57,11 +59,12 @@ export class Underlay {
     this.keep = new Float64Array(slots).fill(1);
     this.minR = new Float64Array(slots).fill(Infinity);
     this.maxR = new Float64Array(slots);
+    this.sunkM = new Float64Array(slots);
     this.lowerM = new Float64Array(slots);
     this.covered = new Uint8Array(slots);
   }
 
-  set(slot: number, face: number, i: number, j: number, points: readonly Vec3[], coarse?: readonly Vec3[]) {
+  set(slot: number, face: number, i: number, j: number, points: readonly Vec3[], coarse?: readonly Vec3[], sunkM = 0) {
     if (!coarse) return;
     this.ratio[slot] = fitRatio(face, coarse, points, (i & 1) + 2 * (j & 1));
     let low = Infinity, high = 0;
@@ -70,6 +73,7 @@ export class Underlay {
       if (r < low) low = r;
       if (r > high) high = r;
     }
+    this.sunkM[slot] = sunkM;
     this.coarseMinR[slot] = low;
     this.coarseMaxR[slot] = high;
   }
@@ -97,7 +101,7 @@ export class Underlay {
     this.covered[up]! |= 1 << (i & 1) + 2 * (j & 1);
     if (this.coarseMinR[slot]! < this.minR[up]!) this.minR[up] = this.coarseMinR[slot]!;
     if (this.coarseMaxR[slot]! > this.maxR[up]!) this.maxR[up] = this.coarseMaxR[slot]!;
-    const bound = (1 - 1e-9) * keep * this.ratio[slot]!;
+    const bound = (1 - 1e-9) * keep * this.ratio[slot]! - this.sunkM[slot]! / this.coarseMinR[slot]!;
     if (bound < this.keep[up]!) this.keep[up] = Math.max(MIN_KEEP, bound);
   }
 
@@ -112,15 +116,41 @@ export class Underlay {
   }
 }
 
-export function cubeEdges(level: number, i: number, j: number): number[][] {
-  const last = 2 ** level - 1, row = (from: number, step: number) => Array.from({ length: SIDE + 1 }, (_, k) => from + k * step);
-  return [...i === 0 ? [row(0, SIDE + 1)] : [], ...i === last ? [row(SIDE, SIDE + 1)] : [], ...j === 0 ? [row(0, 1)] : [], ...j === last ? [row(SIDE * (SIDE + 1), 1)] : []];
+const row = (from: number, step: number) => Array.from({ length: SIDE + 1 }, (_, k) => from + k * step);
+const borders = [row(0, SIDE + 1), row(SIDE, SIDE + 1), row(0, 1), row(SIDE * (SIDE + 1), 1)];
+
+export function openEdges(table: PageTable, picture: number, name: PageName, points: Vec3[], mesh: (slot: number) => Vec3[]) {
+  let mask = 0;
+  const last = 2 ** name.level - 1;
+  for (let side = 0; side < borders.length; side++) {
+    const axis = side < 2 ? 'i' : 'j';
+    const index = name[axis] + (side % 2 ? 1 : -1);
+    const other = index < 0 || index > last ? -1 : table.find({ ...name, [axis]: index });
+    if (other >= 0 && table.wanted[other] === picture) {
+      const next = mesh(other), opposite = borders[side ^ 1]!;
+      if (borders[side]!.every((at, k) => {
+        const a = points[at]!, b = next[opposite[k]!]!;
+        return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+      })) continue;
+    }
+    mask |= 1 << side;
+  }
+  return mask;
 }
 
-export function wall(out: FlatScene, frame: number, edge: readonly Vec3[], footM: number, colour: number) {
-  const foot = edge.map((p): Vec3 => { const k = Math.min(1, footM / radius(p)); return [p[0] * k, p[1] * k, p[2] * k]; });
-  for (let k = 1; k < edge.length; k++) {
-    out.triangle(frame, edge[k - 1]!, edge[k]!, foot[k - 1]!, colour);
-    out.triangle(frame, foot[k - 1]!, edge[k]!, foot[k]!, colour);
+export function walls(out: FlatScene, frame: number, { face, i, j }: PageName, mask: number,
+  points: Vec3[], parent: Vec3[] | undefined, footM: number, colour: number) {
+  if (!mask) return;
+  const foot: Vec3[] = [];
+  const lower = (p: Vec3, ratio: number) => foot.push([p[0] / ratio, p[1] / ratio, p[2] / ratio]);
+  if (parent) projectedRadii(face, parent, points, (i & 1) + 2 * (j & 1), lower);
+  else for (const p of points) lower(p, Math.max(1, radius(p) / footM));
+  for (let side = 0; side < borders.length; side++) if (mask & 1 << side) {
+    const edge = borders[side]!;
+    for (let k = 1; k < edge.length; k++) {
+      const a = edge[k - 1]!, b = edge[k]!;
+      out.triangle(frame, points[a]!, points[b]!, foot[a]!, colour);
+      out.triangle(frame, foot[a]!, points[b]!, foot[b]!, colour);
+    }
   }
 }

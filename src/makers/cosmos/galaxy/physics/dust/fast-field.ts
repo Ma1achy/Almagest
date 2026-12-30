@@ -1,12 +1,13 @@
 import type { SceneDust } from '../gas/birthplace';
+import { gamerOf } from './field';
 import {
-  type Drawn, gamerBoth, GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_K, GAMER_OCTAVE_RMS, GAMER_OFFSETS,
-  GAMER_ROTATIONS, gamerDrive, gamerLut, gamerNoise, gamerResolve, gamerSpectrum, LUT_N, LUT_ZMAX
+  type Drawn, gamerAges, gamerBoth, GAMER_BAND, GAMER_BANDS, GAMER_K, GAMER_OCTAVE_RMS, GAMER_OFFSETS,
+  GAMER_ROTATIONS, gamerDrive, gamerLut, gamerNoise, gamerResolve, gamerSpectrum, gamerSums, LANE_SQUEEZE, LANE_WARP, laneShift, LUT_N, LUT_ZMAX
 } from './gamer';
 
 export const lagOut = { lag: 0, wide: 1 };
 export function fastField(p: SceneDust) {
-  const { f, band } = gamerSpectrum(GAMER_DEFAULTS, p.ratio), lut4 = gamerLut(GAMER_DEFAULTS, p.ratio), lut = new Float64Array(lut4.length / 4);
+  const g = gamerOf(p), { f, band } = gamerSpectrum(g, p.ratio), ages = gamerAges(g, f), lut4 = gamerLut(g, p.ratio), lut = new Float64Array(lut4.length / 4);
   for (let i = 0; i < lut.length; i++) lut[i] = lut4[4 * i]!;
   const M = new Float64Array(12 * GAMER_K), scale = f.map(x => x / p.topPeriod), drive = p.drive ?? [0, 0];
   for (let k = 0; k < GAMER_K; k++) {
@@ -19,9 +20,45 @@ export function fastField(p: SceneDust) {
     return gamerNoise(M[o]! * x + M[o + 1]! * y + M[o + 2]! * z + M[o + 9]!, M[o + 3]! * x + M[o + 4]! * y + M[o + 5]! * z + M[o + 10]!, M[o + 6]! * x + M[o + 7]! * y + M[o + 8]! * z + M[o + 11]!);
   };
   const came = new Float64Array(GAMER_BANDS);
+  const read = (b: number, zr: number, su: number) => {
+    const u = Math.min(LUT_N - 1, Math.max(0, Math.sqrt(Math.min(zr, LUT_ZMAX) / LUT_ZMAX) * LUT_N - 0.5)), v = su * (LUT_N - 1);
+    const i = Math.min(LUT_N - 2, Math.floor(u)), j = Math.min(LUT_N - 2, Math.floor(v)), fu = u - i, fv = v - j, o = LUT_N * (j + LUT_N * b) + i;
+    return (1 - fv) * (lut[o]! + fu * (lut[o + 1]! - lut[o]!)) + fv * (lut[o + LUT_N]! + fu * (lut[o + LUT_N + 1]! - lut[o + LUT_N]!));
+  };
+  const lanes = (wx: number, wy: number, up: number, footprint: number, ln?: Float64Array) => {
+    const wz = (up - (p.flat ? 0 : p.plane(wx, wy))) * p.vertical, radius = Math.sqrt(wx * wx + wy * wy), a = turn(radius, 0), strain = turn(radius, 1);
+    let moved: readonly [number, number, number] = [0, 0, 0], log = 0;
+    came.fill(1);
+    for (let b = 0; b < GAMER_BANDS; b++) {
+      const sums = gamerSums(g, b), shift = [0, 0];
+      let square = 0, share = 0;
+      sums.forEach((own, which) => {
+        let sum = 0, unresolved = 0, driven = 0;
+        for (const j of own) {
+          const k = b * GAMER_BAND + j, e = strain * ages[k]!, stretch = Math.max(0.5 * (Math.abs(e) + Math.sqrt(4 + e * e)), p.vertical) * (b ? LANE_SQUEEZE : 1);
+          const w = gamerResolve(footprint * stretch * scale[k]!), ak = band[k]! * gamerDrive(b, radius, drive, f[k]!);
+          driven += ak * ak; unresolved += (1 - w * w) * ak * ak;
+          if (w <= 0) continue;
+          const ca = Math.cos(a * ages[k]!), sa = Math.sin(a * ages[k]!);
+          sum += w * ak * noise(k, ca * wx - sa * wy + moved[0], sa * wx + ca * wy + moved[1], wz + moved[2]);
+        }
+        const z = sum / Math.sqrt(driven) / GAMER_OCTAVE_RMS;
+        square += z * z; share += unresolved / driven / sums.length; shift[which] = z * LANE_WARP / scale[b * GAMER_BAND]!;
+      });
+      const su = Math.min(1, Math.sqrt(share));
+      if (ln) ln[b] = 0;
+      if (su >= 1) break;
+      const l = read(b, Math.sqrt(square), su);
+      log += l;
+      if (ln) ln[b] = l;
+      moved = laneShift(moved, shift[0]!, shift[1]!);
+    }
+    return Math.exp(log);
+  };
   const one = (wx: number, wy: number, up: number, footprint: number, ln?: Float64Array, drawn?: Drawn) => {
-    const wz = up - (p.flat ? 0 : p.plane(wx, wy)), radius = Math.sqrt(wx * wx + wy * wy), a = turn(radius, 0), g = turn(radius, 1), ca = Math.cos(a), sa = Math.sin(a);
-    const x = ca * wx - sa * wy, y = sa * wx + ca * wy, z = wz * p.vertical, stretch = Math.max(0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)), p.vertical);
+    if (p.lanes) return lanes(wx, wy, up, footprint, ln);
+    const wz = up - (p.flat ? 0 : p.plane(wx, wy)), radius = Math.sqrt(wx * wx + wy * wy), a = turn(radius, 0), strain = turn(radius, 1), ca = Math.cos(a), sa = Math.sin(a);
+    const x = ca * wx - sa * wy, y = sa * wx + ca * wy, z = wz * p.vertical, stretch = Math.max(0.5 * (Math.abs(strain) + Math.sqrt(4 + strain * strain)), p.vertical);
     const here = drawn && drawn.inner > 0 ? drawn : undefined;
     let hx = x, hy = y, hz = z, apart = 0;
     if (here) {
@@ -43,9 +80,7 @@ export function fastField(p: SceneDust) {
       if (ln) ln[b] = 0;
       const su = Math.min(1, Math.sqrt(unresolved / driven));
       if (su >= 1) break;
-      const u = Math.min(LUT_N - 1, Math.max(0, Math.sqrt(Math.min(Math.abs(sum) / Math.sqrt(driven) / GAMER_OCTAVE_RMS, LUT_ZMAX) / LUT_ZMAX) * LUT_N - 0.5)), v = su * (LUT_N - 1);
-      const i = Math.min(LUT_N - 2, Math.floor(u)), j = Math.min(LUT_N - 2, Math.floor(v)), fu = u - i, fv = v - j, o = LUT_N * (j + LUT_N * b) + i;
-      const l = (1 - fv) * (lut[o]! + fu * (lut[o + 1]! - lut[o]!)) + fv * (lut[o + LUT_N]! + fu * (lut[o + LUT_N + 1]! - lut[o + LUT_N]!));
+      const l = read(b, Math.abs(sum) / Math.sqrt(driven) / GAMER_OCTAVE_RMS, su);
       log += l;
       if (ln) ln[b] = l;
     }

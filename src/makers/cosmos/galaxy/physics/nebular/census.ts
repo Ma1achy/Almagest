@@ -43,7 +43,7 @@ export interface Region {
   star: SolarMasses; n: HydrogenPerCm3;
   members: Member[];
 }
-export interface Member { k: number; msun: SolarMasses; ageMyr: number; at: V3 }
+export interface Member { k: number; star: SolarMasses; rank: number; msun: SolarMasses; ageMyr: number; at: V3 }
 export interface Blast { complex: number; at: V3; ageKyr: number; msun: SolarMasses }
 export interface Census {
   complexes: Complex[]; regions: Region[]; blasts: Blast[];
@@ -179,7 +179,7 @@ function sweep(list: Complex[], pc: number) {
   }
 }
 
-interface Cluster extends Member { q: number; star: number; radius: number }
+interface Cluster extends Member { q: number; radius: number }
 
 export function eachHeavyStar(seed: number, c: { slot: number; generation: number }, k: number, msun: number, fn: (mass: number, j: number) => void) {
   const mean = L.HEAVY_PER_MSUN * msun;
@@ -238,13 +238,13 @@ export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, ac
       const [a, b, g] = four(seed, c.slot, 17 + 8 * (c.generation & 1023) + 8192 * (k + 1));
       const far = k ? c.cloudPc * a * pc : 0, z = 2 * b - 1, across = far * Math.sqrt(1 - z * z);
       const at: V3 = [c.at[0] + across * Math.cos(2 * Math.PI * g), c.at[1] + across * Math.sin(2 * Math.PI * g), c.at[2] + 0.6 * far * z];
-      let q = 0, star = 0;
+      let q = 0, star = 0, primaryRank = -1;
       eachHeavyStar(seed, c, k, m, (M, j) => {
         const life = L.starLife(M);
         out.stars++;
         if (age < life) {
           q += L.starQ(M) * L.starFade(age / life);
-          if (M > star) star = M;
+          if (M > star) { star = M; primaryRank = j; }
           const wr = L.wrTime(M, c.logZ);
           if (wr && age > life - wr) out.wolfRayet.push({ complex: index, at, msun: M, sinceMyr: age - life + wr });
         }
@@ -257,7 +257,7 @@ export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, ac
           }
         }
       });
-      if (q > 0) here.push({ k, msun: m, ageMyr: age, at, q, star, radius: L.regionRadius(q, age, c.cloudPc, c.cloudN, c.discN) });
+      if (q > 0) here.push({ k, msun: m, ageMyr: age, at, q, star, rank: primaryRank, radius: L.regionRadius(q, age, c.cloudPc, c.cloudN, c.discN) });
     }
     out.ccRate += dying / 5e4;
     const total = here.reduce((s, x) => s + x.q, 0);
@@ -271,7 +271,7 @@ export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, ac
     let found: Region[] = here.map(
       x => ({
         complex: index, at: x.at, radiusPc: x.radius, q: x.q, held: 0, ageMyr: x.ageMyr, msun: x.msun,
-        clusters: 1, star: x.star, n: 0, members: [{ k: x.k, msun: x.msun, ageMyr: x.ageMyr, at: x.at }]
+        clusters: 1, star: x.star, n: 0, members: [{ k: x.k, star: x.star, rank: x.rank, msun: x.msun, ageMyr: x.ageMyr, at: x.at }]
       })
     );
     for (let joined = found.length > 1, pass = 0; joined && pass < 6; pass++) {

@@ -1,19 +1,19 @@
 import type { NearRequest } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/groups.worker';
 import { afterEach, expect, it, vi } from 'vitest';
-import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { inReach, nearThreshold } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/near-light';
 import { NearGroups } from '../../../../../../src/engine/render/points/stellar/groups.gpu';
 import { nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearInput, type NearView } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
 import { NEAR_ROWS } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as STRIDE, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { half } from '../../../../../../src/makers/cosmos/galaxy/scene/regions/young-map';
 import { bandLight, drawnShares, K_R } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/starfield';
 import { compileBandLut } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 
-const { structureCtx: ctx, splats, count: catalogueCount } = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured'));
-const field = { ...nearInput(ctx, splats, catalogueCount)!, real: false };
+const { structureCtx: ctx } = makeGalaxyPopulation(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured'));
+const field = { ...nearInput(ctx, true)!, real: false };
 
 const breathe = () => new Promise<void>((done) => { setTimeout(done); });
 afterEach(breathe);

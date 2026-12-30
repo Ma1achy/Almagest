@@ -86,6 +86,7 @@ fn veil_over_view(@builtin(global_invocation_id) gid: vec3u) {
   let slope = slope_of(gid.xy);
   let radius = pupil_radius();
   let reach = 1.2 * radius;
+  let soft = max(0.35, 2.0 * reach / f32(ACROSS));
   var all = 0.0;
   var open = 0.0;
   var shaded = vec3f(0.0);
@@ -100,7 +101,7 @@ fn veil_over_view(@builtin(global_invocation_id) gid: vec3u) {
     for (var i = 0u; i < lid_count(); i++) {
       let lid = lid_of(i);
       let gap = lid_gap(lid, p, slope);
-      let shade = 1.0 - edge(gap.x, 0.35) * edge(gap.y, 0.35);
+      let shade = 1.0 - edge(gap.x, soft) * edge(gap.y, soft);
       if (shade <= 0.0) { continue; }
       let height = margin_of(lid, gap.z).y;
       let place = vec3f(p + slope * height, height + anatomy[4].x);
@@ -109,7 +110,7 @@ fn veil_over_view(@builtin(global_invocation_id) gid: vec3u) {
       for (var s = 0u; s < veil.size.w; s++) {
         through += veil.sources[s * 3u + 1u].rgb * max(dot(normal, veil.sources[s * 3u].xyz), 0.0) / PI;
       }
-      let rim = clamp(1.0 - edge(gap.x, 0.35), 0.0, 1.0);
+      let rim = clamp(1.0 - edge(gap.x, soft), 0.0, 1.0);
       let above = along_lid(lid, p + slope * height).y - margin_of(lid, gap.z).x;
       let own = through * light_through(lid, gap.z, above, veil.skin_through.rgb, veil.skin_loss.rgb) + 0.5 * (1.0 - rim) * veil.mean_light.rgb * veil.skin_back.rgb;
       glow += clear * shade * own * (1.0 - lid.passes);
@@ -133,7 +134,7 @@ fn veil_over_view(@builtin(global_invocation_id) gid: vec3u) {
         if (j != lash.lid) { seen *= 1.0 - lid_shade(lid_of(j), p, slope, 0.35); }
       }
       let run = lash.along.xy - slope * lash.along.z;
-      let part = seen * 2.0 * lash.radius * lash.span * length(run) / area;
+      let part = seen * 2.0 * 0.5 * (lash.radius + lash.far_radius) * lash.span * length(run) / area;
       stopped += part;
       lashes += part * lit_in[i].rgb;
     }
@@ -145,13 +146,10 @@ fn veil_over_view(@builtin(global_invocation_id) gid: vec3u) {
   let here = normalize(vec3f(slope, 1.0));
   for (var s = 0u; s < veil.size.w; s++) {
     let from_light = veil.sources[s * 3u].xyz;
-    if (from_light.z < 0.05) { continue; }
-    let apart = length(slope - from_light.xy / from_light.z) / veil.view.z;
-    let beyond = select(1.0, smoothstep(0.8, 1.0, apart), veil.sources[s * 3u + 2u].x > 0.5);
-    if (beyond <= 0.0) { continue; }
+    if (from_light.z < 0.05 || veil.sources[s * 3u + 2u].x > 0.5) { continue; }
     let deg = clamp(acos(clamp(dot(here, from_light), -1.0, 1.0)) * 57.2957795, 0.3, 100.0);
     let base = veil.glare.x / (deg * deg * deg) + veil.glare.y / (deg * deg) + veil.glare.z / deg + veil.glare.w;
-    light += veil.sources[s * 3u + 1u].rgb * base * beyond * share_toward(from_light.xy / from_light.z);
+    light += veil.sources[s * 3u + 1u].rgb * base * share_toward(from_light.xy / from_light.z);
   }
   let at = gid.y * veil.size.x + gid.x;
   veil_out[at] = vec4f(clear, stopped);

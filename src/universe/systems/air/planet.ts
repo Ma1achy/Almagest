@@ -24,6 +24,9 @@ export function surfaceAt(pressurePa: number, water: number, bareK: number, cold
   if (water > 5e-5 && pressurePa > 2e4 && bareK > 235 && bareK < 330) return 'sea';
   return water > .05 || bareK < 170 && cold ? 'ice' : 'rock';
 }
+// source: ESTIMATE, the existing seasonal sea envelope in makers/land/planet-sites/wet.ts (235 K to the pressure-adjusted warm limit).
+export const openSeaClimate = (warmthK: number, pressurePa: number): boolean =>
+  pressurePa > 1000 && warmthK > 235 && warmthK < 372 + 28 * det.log10(pressurePa / 101325);
 export function planet(c: Chance, p: Seedling & { sample: Ingredients }, seed: number, about: string, host: number, watts: number, spec: Spec, sway: number, tip: number): Body {
   const { a, own: j, sample } = p, flux = watts / SUN_W / (a * a);
   const e = p.e ?? Math.min(rayleigh(c.u(STREAM_IDS.orbit, j, 0), sway), .6) * (a < .05 ? .2 : 1);

@@ -1,28 +1,25 @@
 import { buildGalaxyStructureContext, type GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import { buildGalaxyScene, isComposed } from '../../../../makers/cosmos/galaxy/scene/galaxy-spec';
-import { withFrame } from '../../../../makers/cosmos/galaxy/presets/procedural/assembly';
-import { isAccepted } from '../../../../makers/cosmos/galaxy/generator/index';
-import { BAR_Q } from '../../../../makers/cosmos/galaxy/physics/stellar/bar';
+import { withFrame } from '../../../../makers/cosmos/galaxy/presets/procedural/placements';
+import { acceptedMark, isAccepted } from '../../../../makers/cosmos/galaxy/generator/index';
 import { solarLayer } from '../../../../makers/cosmos/galaxy/physics/dust/density';
-import { GAMER_DEFAULTS, LUT_N, LUT_NA, gamerLut } from '../../../../makers/cosmos/galaxy/physics/dust/gamer';
+import { gamerOf } from '../../../../makers/cosmos/galaxy/physics/dust/field';
+import { LUT_N, LUT_NA, gamerLut, type GamerParams } from '../../../../makers/cosmos/galaxy/physics/dust/gamer';
 import { CALM, prepareGasMaps, rasterRows, type GasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import { GAS_TABLE, GasParams } from '../../../../makers/cosmos/galaxy/physics/dust/gas/rows';
-import { vtDustField } from '../../../../makers/cosmos/galaxy/physics/dust/gas/eddy';
+import { hasLanes, vtDustField } from '../../../../makers/cosmos/galaxy/physics/dust/gas/eddy';
 import { localCavity } from '../../../../makers/cosmos/galaxy/subsystems/local-ism';
 import { stellarPattern } from '../../../../makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
-import { clamp } from '../../../../core/math/vec';
 import { calmLoss, vtSolarLayer } from '../fill-tables';
 import { peakLevels, type GalaxyPeaks } from './cells';
 import {
-  GALAXY_LIGHT_GROUPS, GALAXY_SHADOW, GALAXY_STYLE_ACCEPTED, GALAXY_STYLE_LENS, GALAXY_THREAD_LUT_BANDS, GALAXY_THREAD_LUT_N, GalaxyHead,
+  GALAXY_LIGHT_GROUPS, GALAXY_STYLE_ACCEPTED, GALAXY_STYLE_PLACED, GALAXY_STYLE_SLIM_BAR, GALAXY_THREAD_LUT_BANDS, GALAXY_THREAD_LUT_N, GalaxyHead,
 } from './layout';
-import { buildLayerMap, buildMipChain2D, buildStarSurfaceMap, cloudRows } from './maps';
+import { buildLayerMap, buildMipChain2D, buildStarMaps, cloudRows, inHalves, unevenGas } from './maps';
 import { galaxyMixture, type GalaxyMixture } from './mixture';
-import { buildShadowResidualGrid } from './shadow';
 
 export interface GalaxyMatter {
   readonly side: number;
-  readonly shadowed: boolean;
   readonly lum: number;
   readonly rows: Float32Array;
   readonly mixture: GalaxyMixture;
@@ -31,21 +28,21 @@ export interface GalaxyMatter {
   readonly halfZ: number;
 }
 
-const STAR_HALF = 4.6;
-const LAYER_HALF = 6;
-const LAYER_SIDE = 64;
-const LEAST_RADIUS = 5.2;
-const MOST_RADIUS = 7.5;
+const LAYER_SIDE = 256;
+// source: e0d9805e3 volumetric-lighting.ts, four e-folds past the isophote of 1 Msun/pc2 of hydrogen
+const LEAST_RADIUS = 4.6, GAS_FOLDS = 4;
 const DUST_RISE_KPC = 0.16;
 const HALO_DUST = 0.085;
 const PATTERN_FIT = 20 + 256 * 12;
 
-let threadTable: Float32Array | undefined;
-function threads(): Float32Array {
-  if (threadTable) return threadTable;
-  const rgba = gamerLut(GAMER_DEFAULTS, 2, LUT_N, LUT_NA), table = new Float32Array(GALAXY_THREAD_LUT_N ** 2 * GALAXY_THREAD_LUT_BANDS);
+const threadTables = new Map<GamerParams, Float32Array>();
+function threads(of: GamerParams): Float32Array {
+  const kept = threadTables.get(of);
+  if (kept) return kept;
+  const rgba = gamerLut(of, 2, LUT_N, LUT_NA), table = new Float32Array(GALAXY_THREAD_LUT_N ** 2 * GALAXY_THREAD_LUT_BANDS);
   for (let i = 0; i < table.length; i++) table[i] = rgba[4 * i]!;
-  return threadTable = table;
+  threadTables.set(of, table);
+  return table;
 }
 
 export function marchedParts(ctx: GalaxyStructureContext): GalaxyStructureContext[] {
@@ -54,34 +51,33 @@ export function marchedParts(ctx: GalaxyStructureContext): GalaxyStructureContex
     : [withFrame(ctx)];
 }
 
-export function galaxyMatter(ctx: GalaxyStructureContext, side: number, { shadowed = true, haloMsun = 1e12 } = {}): GalaxyMatter {
+export function galaxyMatter(ctx: GalaxyStructureContext, side: number, haloMsun = 1e12): GalaxyMatter {
   const p = ctx.params, k = ctx.units.kpcPerUnit, accepted = isAccepted(p), mixture = galaxyMixture(ctx);
   const dustOn = !!ctx.gas && (p.dust ?? 1) > 0 && p.gasFraction !== 0;
-  const radius = Math.min(MOST_RADIUS, Math.max(LEAST_RADIUS, ctx.gas ? (ctx.gas.tables.profiles.rHI + 3.5 * ctx.gas.tables.profiles.hOut) / k : LEAST_RADIUS));
+  const radius = Math.max(LEAST_RADIUS, ctx.gas ? (ctx.gas.tables.profiles.rHI + GAS_FOLDS * ctx.gas.tables.profiles.hOut) / k : 0), pattern = stellarPattern(ctx, radius), starSide = 2 * side, half = 2 ** Math.ceil(Math.log2(1.05 * radius));
   const halfZ = Math.max(2.2, 0.45 * radius);
   let gas: GasMaps | null = null;
   if (ctx.gas) {
     const prepared = prepareGasMaps(ctx.gas, ctx, side, side, true, accepted);
     gas = rasterRows(ctx.gas, ctx, prepared.rows, prepared, side, accepted);
+    if (ctx.uneven) gas = unevenGas(gas, ctx.uneven, side);
   }
   const none = new Float32Array(4), gasMap = gas ? buildMipChain2D(gas.map, side, side) : { data: none, mipCount: 1 };
   const gasAux = gas ? buildMipChain2D(gas.aux, side, side) : { data: none, mipCount: 1 };
-  const stars = buildMipChain2D(buildStarSurfaceMap(ctx, side, STAR_HALF, accepted, !accepted), side, side);
-  const layers = buildLayerMap(ctx, LAYER_SIDE, LAYER_HALF);
-  const shadowXy = Math.min(radius, LEAST_RADIUS), shadowZ = Math.min(halfZ, 1.8);
-  const shadow = buildShadowResidualGrid(dustOn && shadowed ? gas : null, mixture.groups, shadowXy, shadowZ, 1);
+  const faces = buildStarMaps(ctx, pattern, starSide, half), stars = buildMipChain2D(faces.light, starSide, starSide), tall = buildMipChain2D(faces.tall, starSide, starSide);
+  const layers = buildLayerMap(ctx, LAYER_SIDE, half);
   const clouds = gas && dustOn ? cloudRows(gas) : { rows: new Float32Array(0), halves: new Float32Array(0) };
 
-  const parts = [gasMap.data, gasAux.data, stars.data, layers, threads(), shadow, clouds.rows];
+  const parts = [inHalves(gasMap.data), inHalves(gasAux.data), inHalves(stars.data), inHalves(layers), threads(gamerOf({ lanes: hasLanes(ctx) })), clouds.rows, inHalves(tall.data)];
   const firsts: number[] = [];
   let length = GalaxyHead.rows;
   for (const part of parts) { firsts.push(length); length += Math.ceil(part.length / 4); }
-  const rows = new Float32Array(4 * length);
-  parts.forEach((part, i) => rows.set(part, 4 * firsts[i]!));
+  const rows = new Float32Array(4 * length), words = new Uint32Array(rows.buffer);
+  parts.forEach((part, i) => { if (part instanceof Uint32Array) words.set(part, 4 * firsts[i]!); else rows.set(part, 4 * firsts[i]!); });
 
   const gp = gas?.params, read = (at: number) => gp![at]!;
   const profile = gp ? gp.slice(GasParams.float('profile'), GasParams.float('profile') + 8 * GAS_TABLE) : new Float32Array(8 * GAS_TABLE).fill(0.02);
-  const pattern = stellarPattern(ctx, radius), field = vtDustField(ctx, p, true, gp), shear = ctx.gas?.tables.shear;
+  const field = vtDustField(ctx, p, true, gp), shear = ctx.gas?.tables.shear;
   const turn = new Float32Array(16), groupRows = new Float32Array(4 * GALAXY_LIGHT_GROUPS);
   if (shear) turn.set(shear.turn.slice(0, 16));
   mixture.groups.forEach((group, i) => groupRows.set([...group.centre, group.softRadius], 4 * i));
@@ -91,17 +87,17 @@ export function galaxyMatter(ctx: GalaxyStructureContext, side: number, { shadow
   const solar = vtSolarLayer(ctx) ?? { amp: [0, 0, 0, 0], plane: 0, heights: [0.015, 0.025, 0.05] };
   const lifted = gp ? read(GasParams.float('misc', 'lifted')) : 0.1, digHeight = gp ? read(GasParams.float('misc', 'digHeight')) : 0.2;
   const rMin = gp ? read(GasParams.float('geom', 'rMin')) : 0.005, lnSpan = gp ? read(GasParams.float('geom', 'lnSpan')) : 6;
-  const lens = p.bar > 0.1;
+  const mark = accepted ? acceptedMark(p) : 0;
   GalaxyHead.write({
-    place: { radiusLimit: radius, halfZ, dustOn: dustOn ? 1 : 0, style: (accepted ? GALAXY_STYLE_ACCEPTED : 0) | (lens ? GALAXY_STYLE_LENS : 0) },
+    place: { radiusLimit: radius, halfZ, dustOn: dustOn ? 1 : 0, style: (accepted ? GALAXY_STYLE_ACCEPTED : 0) | (mark >= 8 ? GALAXY_STYLE_PLACED : 0) | (mark === 1 || mark === 16 ? GALAXY_STYLE_SLIM_BAR : 0) },
     gasGeom: { rMin, lnSpan, nR: gas ? side : 1, nPhi: gas ? side : 1 },
     gasMisc: { liftedHeight: lifted, digHeight, dustRise: accepted ? 0 : DUST_RISE_KPC / k, clouds: clouds.halves.length / 3 },
     maps: { gasMap: firsts[0]!, gasAux: firsts[1]!, starMap: firsts[2]!, layerMap: firsts[3]! },
-    mapSizes: { gasMips: gasMap.mipCount, starSize: side, starMips: stars.mipCount, layerSize: LAYER_SIDE },
-    mapExtents: { starHalf: STAR_HALF, layerHalf: LAYER_HALF, calmBase: accepted ? 0 : CALM, calmLoss: accepted || !gp ? 0 : calmLoss(gp, k) },
-    parts: { threads: firsts[4]!, shadow: firsts[5]!, clouds: firsts[6]!, groups: mixture.groups.length },
-    shadowDims: { ...GALAXY_SHADOW, halfXy: shadowXy },
-    shadowExt: { halfZ: shadowZ, haloMass: haloMsun / 1e12, haloRadius: Math.max(4.8, radius), haloPlaneZ: 0 },
+    mapSizes: { gasMips: gasMap.mipCount, starSize: starSide, starMips: stars.mipCount, layerSize: LAYER_SIDE },
+    starMaps: { tall: firsts[6]! },
+    mapExtents: { starHalf: half, layerHalf: half, calmBase: accepted ? 0 : CALM, calmLoss: accepted || !gp ? 0 : calmLoss(gp, k) },
+    parts: { threads: firsts[4]!, clouds: firsts[5]!, groups: mixture.groups.length },
+    haloExt: { haloMass: haloMsun / 1e12, haloRadius: Math.max(4.8, radius), haloPlaneZ: 0 },
     haloDust: { haloHeight: 0.78, haloExtentZ: 1.15, haloStrength: dustOn ? HALO_DUST * (p.dust ?? 1) : 0, haloFreq: 0.34 },
     bubble0: { cx: cavity[0]!, cy: cavity[1]!, cz: cavity[2]!, radius: cavity[3]! },
     bubble1: { north: cavity[4]!, south: cavity[6]!, shell: wall, on: bubble ? 1 : 0 },
@@ -112,18 +108,17 @@ export function galaxyMatter(ctx: GalaxyStructureContext, side: number, { shadow
     gamerShape: { strengthOn: field[4]!, coreRadius: field[5]!, driveFull: field[6]!, driveSmall: field[7]! },
     gamerPhase: { phaseX: field[8]!, phaseY: field[9]!, phaseZ: field[10]!, flatMode: field[11]! },
     gamerAmp: field.subarray(12, 28),
-    gamerMeta: { alpha: field[28]!, octaveRms: field[29]!, decay: field[30]!, filamentBands: 0 },
+    gamerMeta: { alpha: field[28]!, octaveRms: field[29]!, decay: field[30]!, filamentBands: field[31]! },
     shearTurn: turn,
     stellarBar: {
       cosBar: pattern[0]!, sinBar: pattern[1]!, barLen: pattern[2]!,
-      barMinor: p.barLen * (accepted ? p.barWidth ?? 0.066 : clamp(p.barWidth ?? BAR_Q, 0.15, 0.8)),
+      barMinor: pattern[3]!,
     },
     stellarBulge: { bulgeRe: pattern[4]!, bulgeFlat: pattern[5]!, sersicN: pattern[6]!, bpPseudobulge: pattern[7]! },
-    stellarDisc: { height: Math.max(0.01, pattern[11]!), warpStrength: p.warpStrength ?? 0, warpAngleRad: (p.warpAngleDeg ?? 0) * Math.PI / 180 },
+    stellarDisc: { height: Math.max(0.01, pattern[11]!), barEnds: ctx.uneven?.barEnds ?? 0 },
     bulgeFit: { bn: pattern[16]!, slope: pattern[17]!, norm: pattern[18]!, floorNorm: pattern[PATTERN_FIT + 3]! },
     haloGeom: { haloRe: pattern[PATTERN_FIT]!, haloFlat: pattern[PATTERN_FIT + 1]!, haloN: pattern[PATTERN_FIT + 2]! },
     haloFit: { bn: pattern[PATTERN_FIT + 4]!, slope: pattern[PATTERN_FIT + 5]!, norm: pattern[PATTERN_FIT + 6]!, floorNorm: pattern[PATTERN_FIT + 7]! },
-    lensParams: { lensRadius: Math.max(0.15, 0.82 * p.barLen), lensShare: lens ? 0.28 : 0 },
     groups: groupRows,
     gasRows: profile,
   }, rows);
@@ -138,5 +133,5 @@ export function galaxyMatter(ctx: GalaxyStructureContext, side: number, { shadow
       most: solar.amp.reduce((sum, amp, i) => sum + amp * (i < 3 ? 0.4534498 / solar.heights[i]! : 0.5 / lifted), 0),
     } } : {},
   };
-  return { side, shadowed, lum: p.intrinsicLum1e6LsunR, rows, mixture, peaks, radius, halfZ };
+  return { side, lum: p.intrinsicLum1e6LsunR, rows, mixture, peaks, radius, halfZ };
 }

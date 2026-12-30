@@ -6,8 +6,8 @@ export const between = (from: number, to: number, share: number) => from + (to -
 export const MARGIN_SAMPLES = 33;
 
 // source: Gullstrand schematic eye: cornea radius 7.8 mm, globe radius 12 mm with its centre 13.5 mm behind the apex, entrance pupil 3.05 mm behind the apex.
-export const CORNEA_MM = 7.8;
-export const GLOBE_MM = 12;
+const CORNEA_MM = 7.8;
+const GLOBE_MM = 12;
 const APEX_MM = 3.05;
 export const GLOBE_CENTRE_MM = APEX_MM - 13.5;
 
@@ -22,19 +22,26 @@ function eyeFrontMm(offAxisMm: number): Millimetres {
   return Math.max(cornea, globe);
 }
 
-export function lidHeightMm(lid: LidRecord, state: EyeState): Millimetres {
-  const awake = between(lid.openMm, lid.squintMm, clamp(state.squint, 0, 1));
-  const lag = GLOBE_MM * Math.sin((state.gazeUpDeg * Math.PI) / 180) * (1 - lid.followsGaze);
-  return between(awake - lag * Math.sin((lid.comesFromDeg * Math.PI) / 180), lid.shutMm, clamp(state.shut, 0, 1));
+export interface LidCurve {
+  readonly heightMm: Millimetres;
+  readonly peakMm: Millimetres;
+  readonly bendPerMm: number;
+  readonly tilt: number;
 }
 
-export function marginAt(lid: LidRecord, heightMm: Millimetres, alongMm: Millimetres): MarginPoint {
-  const [near, far] = lid.cornersMm;
-  const across = clamp((alongMm - near) / (far - near), 0, 1);
-  const corner = between(lid.cornerHeightsMm[0], lid.cornerHeightsMm[1], across);
-  const atPeak = between(lid.cornerHeightsMm[0], lid.cornerHeightsMm[1], (lid.peakMm - near) / (far - near));
-  const side = alongMm < lid.peakMm ? (alongMm - lid.peakMm) / (near - lid.peakMm) : (alongMm - lid.peakMm) / (far - lid.peakMm);
-  const v = corner + (heightMm - atPeak) * (1 - clamp(side, 0, 1) ** lid.bend);
+export function lidCurve(lids: readonly LidRecord[], index: number, state: EyeState): LidCurve {
+  const lid = lids[index]!, shut = clamp(state.shut, 0, 1), { blink } = lid;
+  const awake = between(lid.openMm, lid.squintMm, clamp(state.squint, 0, 1));
+  const lag = GLOBE_MM * Math.sin((state.gazeUpDeg * Math.PI) / 180) * (1 - lid.followsGaze);
+  const onto = 'atMm' in lid.shuts ? lid.shuts.atMm - lid.openMm + awake : -lidCurve(lids, lid.shuts.onLid, state).heightMm;
+  return {
+    heightMm: between(awake - lag * Math.sin((lid.comesFromDeg * Math.PI) / 180), onto, shut),
+    peakMm: lid.peakMm + blink.slidesMm * shut, bendPerMm: lid.bendPerMm / (1 + blink.flattens * shut), tilt: 4 * shut * (1 - shut) * blink.tilt,
+  };
+}
+
+export function marginAt(curve: LidCurve, alongMm: Millimetres): MarginPoint {
+  const v = curve.heightMm - curve.bendPerMm * (alongMm - curve.peakMm) ** 2 - curve.tilt * alongMm;
   const z = eyeFrontMm(Math.hypot(alongMm, v));
   const length = Math.hypot(alongMm, v, z - GLOBE_CENTRE_MM);
   return { inner: [alongMm, v, z], outward: [alongMm / length, v / length, (z - GLOBE_CENTRE_MM) / length] };
@@ -46,12 +53,12 @@ export function toView(lid: LidRecord, along: number, up: number): Pair {
   return [along * s + up * c, up * s - along * c];
 }
 
-export function marginTable(lid: LidRecord, state: EyeState): Float32Array {
-  const heightMm = lidHeightMm(lid, state);
+export function marginTable(lids: readonly LidRecord[], index: number, state: EyeState): Float32Array {
+  const lid = lids[index]!, curve = lidCurve(lids, index, state);
   const table = new Float32Array(MARGIN_SAMPLES * 4);
   for (let i = 0; i < MARGIN_SAMPLES; i++) {
     const along = between(lid.cornersMm[0], lid.cornersMm[1], i / (MARGIN_SAMPLES - 1));
-    const { inner, outward } = marginAt(lid, heightMm, along);
+    const { inner, outward } = marginAt(curve, along);
     table.set([inner[1], inner[2], inner[1] + lid.thicknessMm * outward[1], inner[2] + lid.thicknessMm * outward[2]], i * 4);
   }
   return table;

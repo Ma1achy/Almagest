@@ -26,7 +26,7 @@ fn far_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let high = select(0.0, 1.0, k == 2u || k == 4u || k == 5u);
     let way = select(vec2f(c, s), vec2f(-s, c), v >= 6u);
     let half_ = max(one.size * body[3], 0.4 * far * it.pixel) * mix(1.15, 0.4, high);
-    return Vertex(one.at + vec3f(way * across * half_, high * one.size * mix(body[0], body[1], 0.55)), normalize(vec3f(way * across + 0.7 * vec2f(-way.y, way.x), 0.0)), vec2f(0.5), 0u, 0.5, own);
+    return Vertex(one.at + vec3f(way * across * half_, high * one.size * mix(body[0], body[1], 0.55)), normalize(vec3f(way * across + 0.7 * vec2f(-way.y, way.x), 0.0)), vec2f(0.5, high * one.size * mix(body[0], body[1], 0.55)), 0u, 0.5, own);
   }
   if (it.level == 0u) {
     let i = v - 12u;
@@ -64,7 +64,10 @@ fn far_wood_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let row = far_wood_read(it.row);
   let n = normalize(h.n);
   let up = dot(n, it.up);
-  if (h.part == 0u) { return mat_at(row.bark, h.p, n, fp, Cause(0.3, h.own, up, 0.4)); }
+  if (h.part == 0u) {
+    let foot = f32(row.silica > 0.0) * (1.0 - smoothstep(0.23 * row.silica, row.silica + 1e-6, h.uv.y));
+    return mat_mixed(vec4u(row.bark, row.foot, row.bark, row.bark), vec4f(1.0 - 0.97 * foot, 0.97 * foot, 0.0, 0.0), h.p, n, fp, Cause(0.3, h.own, up, 0.4));
+  }
   var m = mat_at(array<u32, 5>(row.leaf0, row.leaf1, row.leaf2, row.leaf3, row.leaf4)[min(h.part - 1u, 4u)], h.p, n, fp, Cause(0.0, h.own, up, 0.2));
   m.shade *= 0.8 + 0.4 * h.own;
   m.open *= 0.25 + 0.75 * h.edge;

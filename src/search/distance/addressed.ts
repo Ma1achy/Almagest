@@ -1,3 +1,5 @@
+import type { PointCache } from './members';
+import type { GalaxyDraw } from '../../session/galaxy/draw';
 import { BoundedMap } from '../../core/memory/cache';
 import { failed } from '../../core/result';
 import type { Answer, PlaceAsked, UniverseAsked } from '../../universe/address/faces';
@@ -25,12 +27,12 @@ export function catalogueAt(seed: number, how: UniverseAsked['how'], now?: Now, 
   return catalogues.getOrMake(key, () => new FarStars(skyAt(seed, how), seed, how, now, moment));
 }
 
-export function starAtAddress({ address, seed, how, moment }: StarQuestion): Answer<StarReading> {
+export function starAtAddress({ address, seed, how, moment }: StarQuestion, draw?: GalaxyDraw, cache?: PointCache): Answer<StarReading> {
   const parts = placeParts(address);
   if (!parts.ok || !parts.value.star) return failed({ kind: 'nothing-there', what: 'star', address });
   const home = catalogueAddress(parts.value.galaxy);
   if (!home.ok) return failed({ kind: 'nothing-there', what: 'catalogue galaxy', address });
   const now = nowAt(how, moment, cosmologyIn(how));
   if (!now.ok) return failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(now.error) });
-  return catalogueAt(seed, how, now.value, parts.value.star[0] ? moment : undefined).point(home.value, parts.value.star);
+  return catalogueAt(seed, how, now.value, parts.value.star[0] ? moment : undefined).point(home.value, parts.value.star, draw, cache);
 }

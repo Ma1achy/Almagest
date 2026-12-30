@@ -8,7 +8,7 @@ struct GalScreen {
 
 // source: good-march vt-sample.wgsl vt_prims_march, a Gaussian cloud is one screen where the ray passes nearest.
 fn galCloudScreen(base: u32, item: u32, o: vec3f, d: vec3f, begin: f32, to: f32, pixel: f32) -> GalScreen {
-  let row = base + galHeadU(base, GALAXY_HEAD_PARTS).z + GAL_CLOUD_ROWS * item;
+  let row = base + galHeadU(base, GALAXY_HEAD_PARTS).y + GAL_CLOUD_ROWS * item;
   let r0 = volume_store[row];
   let r1 = volume_store[row + 1u];
   let r2 = volume_store[row + 2u];

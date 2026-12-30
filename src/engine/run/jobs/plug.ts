@@ -33,12 +33,12 @@ export default {
         if (!result.ok) return result;
         const ahead = result.value?.queue?.ahead;
         const { standing } = result.value ?? {};
-        return ahead ? { ok: true, value: { ...ahead, ...standing && { standing } } }
+        return ahead ? { ok: true, value: { ...ahead, landings: result.value?.landings, ...standing && { standing } } }
           : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
       },
     },
     {
-      name: 'pops', calculates: true, words: '[way|all|planted|fields|visits]', inputs: 'action?',
+      name: 'pops', calculates: true, liveActions: ['landing'], words: '[way|all|planted|fields|visits|landing]', inputs: 'action?',
       actions: {
         all: [0, 0],
         web: [0, 0],
@@ -49,9 +49,10 @@ export default {
         planted: [0, 0],
         fields: [0, 0],
         visits: [0, 0],
+        landing: [0, 0],
       },
       example: 'pops planted',
-      help: 'Measure pops, mark travel in pixels, lateness in ms and still-eye drift across standard flight ways, check planted pops, list measured field level strategies, or fly from the web to the ground cold, warm and after a reload.',
+      help: 'Use landing to count ground shifts over one pixel on the live visit. Measure pops, mark travel in pixels, lateness in ms and still-eye drift across standard flight ways, check planted pops, list measured field level strategies, or fly from the web to the ground cold, warm and after a reload.',
       answer: async ask => (await import('../../../session/web/unseen-verb')).popsVerb(ask),
     },
   ],

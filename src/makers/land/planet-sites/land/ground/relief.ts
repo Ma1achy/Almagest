@@ -26,7 +26,8 @@ import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from '../../made/index';
 import { madeHeights } from '../../made/heights';
 import type { Planet } from '../../living/record';
-import { LIVE, globeOf, livingMatter, livingPlaces, livingSheet, type Living, type LivingSheet } from '../../living/ground/relief';
+import type { Globe, GlobeForm } from '../../living/globe';
+import { LIVE, globeOf, livingMatter, livingPlaces, livingSheet, type Living, type Forming, type LivingSheet } from '../../living/ground/relief';
 import { boundsOf, formOf, reach as formReach, type Form, type SmallBody } from '../../../../cosmos/small-bodies/form';
 import { STUFF, type Stuff } from '../../../../cosmos/small-bodies/substance';
 
@@ -36,6 +37,8 @@ export interface Land {
   minerals?: import('./minerals').SurfaceMinerals;
   datum?: Datum;
   elapsedGyr?: number;
+  craterSpanGyr?: number;
+  weathering?: import('../../../terrain/history/world').World;
   reliefSites?: readonly import('../../../terrain/landforms/erosion/profiles').ReliefSite[];
   skins?: readonly Skin[]; passages?: readonly PlacedPassage[]; edits?: Edits; crust?: import('../../../../../universe/elements').Inventory; seed: number; gravity: number; oldestGyr: number;   inside?: number;   close?: boolean;   planet?: Planet;   place?: PlacedLand;   made?: MadeKind;   strewn?: Strewn;   grown?: boolean;   floats?: number; small?: SmallLand }
 export interface SmallWorldState { body: SmallBody; stuff: Stuff; form: Form; far: (d: Vector3) => number; fastFar: (d: Vector3) => number; topM: number; bottomM: number }
@@ -51,6 +54,7 @@ export interface World extends Omit<Land, 'made' | 'inside' | 'small'> {
   basins: Crater[];
   weathered: Weathered;
   living?: Living;
+  forming?: Forming;
   small?: SmallWorldState;
 }
 const EMPTY_INSIDE: Inside = { swells: [], shields: [], rift: null, low: FIRST.low };
@@ -72,7 +76,7 @@ export function unevenOf(land: Pick<Land, 'small' | 'datum'> | undefined, radius
   const { top, bottom } = endsOf(land, radiusM);
   return Math.max(Math.abs(top), Math.abs(bottom)) > 0.05 * radiusM;
 }
-export function world(land: Land, radiusM: number): World {
+export function world(land: Land, radiusM: number, map?: GlobeForm | Globe): World {
   if (land.small) {
     const { body, stuff } = land.small;
     const form = formOf(body);
@@ -116,13 +120,17 @@ export function world(land: Land, radiusM: number): World {
       law: emptyLaw,
       basins: [],
       weathered: EMPTY_WEATHERED,
-      living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM), ...grows(land) && { grown: true } },
+      ...map && 'h' in map ? { forming: { planet: land.planet, radiusM, globe: map } }
+        : { living: { planet: land.planet, radiusM, globe: map ?? globeOf(land.planet, radiusM), ...grows(land) && { grown: true } } },
     });
   }
-  const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6, wet: [exposure(3.55), exposure(3.75)] };
+  const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6,
+    ...!land.weathering && { wet: [exposure(3.55), exposure(3.75)] },
+    ...land.craterSpanGyr !== undefined && { maxExposurePerKm2: exposure(land.craterSpanGyr) },
+  };
   const inside = land.inside === undefined ? FIRST : insideOf(land.inside, land.gravity);
   const wide = basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900).filter(k => k.R < 2e5 || k.n1 > exposure(3.7));
-  return settled({ ...land, made: undefined, small: undefined, radiusM, law, inside, low: inside.low, basins: wide, weathered: weathered(climateOf(land)) });
+  return settled({ ...land, made: undefined, small: undefined, radiusM, law, inside, low: inside.low, basins: wide, weathered: weathered(land.weathering ?? climateOf(land)) });
 }
 function settled(w: World): World {
   if (w.place) { const lie = lieOf(w.place, direction), { radiusM } = w; w.placed = { lie, level: w.place.level ?? (w.place.alien && globeLevel(w.place.alien.id)) ?? groundHeight(w, Math.max(0, Math.round(log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
@@ -176,7 +184,7 @@ function cratersRound(w: World, texel: number, c: Vector3, r: number): Round {
 }
 const rounds = new WeakMap<World, Round>();
 export function gatherFor(w: World, face: number, level: number, x0: number, y0: number, wide: number): void {
-  if (w.made || w.living || w.small) return;
+  if (w.made || w.living || w.forming || w.small) return;
   const R = w.radiusM, at = (x: number, y: number) => scale(direction(face, nodeAt(level, x), nodeAt(level, y)), R), c = at(x0 + wide / 2, y0 + wide / 2);
   const r = 1.02 * Math.max(...[[0, 0], [wide, 0], [0, wide], [wide, wide]].map(([a, b]) => len(add(at(x0 + a!, y0 + b!), scale(c, -1)))));
   rounds.set(w, cratersRound(w, texelM(R, level), c, r));
@@ -188,15 +196,16 @@ function cratersOf(w: World, texel: number, c: Vector3, r: number): Pick<Round, 
     (k.within === undefined ? near(k, c, r) : hypot(k.c[0] - c[0], k.c[1] - c[1], k.c[2] - c[2]) <= r + k.within);
   return { craters: round.craters.filter(touches), behind: round.behind.filter(k => k.within === undefined || touches(k)) };
 }
-export function sheet(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
+export function sheet(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number, heightOnly = false): Sheet {
   const trace = w.traces && { index: w.traces.index, forms: [] as HeightForm[], impact: impactTrace(stamp) };
-  const out = compose(w, face, level, wild(w, face, level, x0, y0, nx, ny, trace));
+  const out = compose(w, face, level, wild(w, face, level, x0, y0, nx, ny, trace), heightOnly);
   if (w.traces && trace) w.traces.forms.push(...heightForms([...trace.impact.forms(), ...trace.forms]));
   return out;
 }
 export function sheetPlaces(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: Sheet; fill(i: number): void } {
-  if (w.datum || !w.living || w.made || w.strewn || w.placed || w.reliefSites?.length || w.skins?.length || w.passages?.length || w.edits?.length || w.changeM || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny), fill() {} };
-  const lazy = livingPlaces(w.living, face, level, x0, y0, nx, ny), done = new Uint8Array(nx * ny);
+  const planet = w.living ?? w.forming;
+  if (w.datum || !planet || w.made || w.strewn || w.placed || w.reliefSites?.length || w.skins?.length || w.passages?.length || w.edits?.length || w.changeM || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny, true), fill() {} };
+  const lazy = livingPlaces(planet, face, level, x0, y0, nx, ny), done = new Uint8Array(nx * ny);
   return { sheet: lazy.sheet, fill: i => { if (!done[i]) { done[i] = 1; lazy.fill(i); } } };
 }
 function onShape(w: World, s: SmallWorldState, texel: number, at: (x: number, y: number) => Vector3,
@@ -228,7 +237,8 @@ interface GroundTrace {
 
 function wild(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number, trace?: GroundTrace): Sheet {
   if (w.made) return madeHeights(w.made, face, level, x0, y0, nx, ny);
-  if (w.living) return livingSheet(w.living, face, level, x0, y0, nx, ny);
+  const planet = w.living ?? w.forming;
+  if (planet) return livingSheet(planet, face, level, x0, y0, nx, ny);
   const n = nx * ny, out: Sheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: new Float32Array(n), fresh: new Float32Array(n), held: new Float32Array(n), wake: new Float32Array(n), rubble: new Float32Array(n), m: new Float64Array(n * FIELDS) };
   const R = w.radiusM, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));
   const body = w.small && onShape(w, w.small, texel, at, out);

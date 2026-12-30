@@ -12,7 +12,7 @@ import { deepFieldFromCatalogue, SPACE_TELESCOPE_10MIN } from './background/deep
 import { renderFirstLightSheet } from './background/sheet';
 import { earlyReady } from './core';
 import { packGasMarches, solveGasVolume } from './gas/march';
-import { packYoungGalaxy, splatYoungPoints } from './gas/young/march';
+import { packYoungGalaxy, drawYoungPoints } from './gas/young/march';
 import {
   buildFirstLightPlan,
   polarisedTopBand,
@@ -319,7 +319,7 @@ class PrimordialGpuHost implements Host<FlatFrame> {
       const packed = packYoungGalaxy(built.value, width, height, { steps: 110, coarse: 48 });
       if (!packed.ok) return failed(gpuError('early-galaxy', JSON.stringify(packed.error)));
       const basePts = new Float32Array(4 * pixels);
-      splatYoungPoints(basePts, width, height, packed.value.points);
+      drawYoungPoints(basePts, width, height, packed.value.points);
       const uBuf = this.upload('young-uniform', packed.value.uniform, GPUBufferUsage.UNIFORM);
       const lBuf = this.upload('linear', basePts, GPUBufferUsage.STORAGE);
       if (!uBuf.ok) return uBuf;

@@ -69,6 +69,11 @@ fn unpack_radiance(@builtin(global_invocation_id) gid: vec3u) {
   plane_out[row_idx] = vec4f(projected, 1.0);
   aux_out[row_idx] = vec4f(s.depth_m, 0.0, s.motion_px.x, s.motion_px.y);
 
+  let off_middle = vec2f(f32(x), f32(y)) - 0.5 * vec2f(bridge.size);
+  if (dot(off_middle, off_middle) < 0.0144 * f32(bridge.size.y) * f32(bridge.size.y) && s.depth_m > 0.0) {
+    atomicAdd(&meter_out[260u + u32(clamp(floor(2.0 * (log2(s.depth_m) + 6.0)), 0.0, 63.0))], 1u);
+  }
+
   let luma = rec709_luma(projected);
   if (s.samples > 0u) {
     atomicAdd(&meter_out[257], s.samples);

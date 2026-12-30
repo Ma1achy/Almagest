@@ -9,7 +9,8 @@ struct SoilPage {
   halo: array<u32, HALO_SIZE>,
   facets: array<Facet, FACETS>,
   nodes: array<SoilNode, NODES>,
-  relief: u32, detailShare: f32, padding: vec2u,
+  relief: u32, detailShare: f32, edges: u32, soils: u32,
+  shell: vec4f,
   rock: array<f32, 32>,
   sizesM: vec3f, reposeTan: f32,
   wear: f32, roughM: f32, cover: f32, reachM: f32,
@@ -18,6 +19,9 @@ struct SoilPage {
 @group(0) @binding(8) var<storage, read> pages: array<SoilPage>;
 fn soilRow(body: u32, index: u32) -> u32 {
   return sunlight[5u * body + 2u + index / 4u][index % 4u];
+}
+fn facetNodes(page: u32, triangle: u32) -> vec3u {
+  return (vec3u(pages[page].facets[triangle].corners) >> vec3u(0u, 8u, 16u)) & vec3u(255u);
 }
 fn nodeIndex(page: u32, triangle: u32, vertex: u32) -> u32 {
   let corners = pages[page].facets[triangle].corners;

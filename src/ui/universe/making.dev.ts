@@ -13,8 +13,8 @@ import { openCatalogue, NOW } from '../../universe/catalogue/index';
 import { HOME } from '../../universe/address/home';
 import { drawnSeed } from '../../universe/address/index';
 import { catalogueAddress, galaxyScene } from '../../session/galaxy/scene';
-import { generateProceduralSplats } from '../../makers/cosmos/galaxy/presets/procedural/index';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/cosmos/galaxy/types';
+import { makeGalaxyPopulation } from '../../makers/cosmos/galaxy/presets/procedural/index';
+import { STELLAR_POINT_FLOATS } from '../../makers/cosmos/galaxy/types';
 import { base64Of, pngOf } from '../picture/png.dev';
 import { againOf, faultsOf, firstParting, summary } from './making-faults.dev';
 import { usage } from '../verbs.mjs';
@@ -107,11 +107,12 @@ function galaxy(words: string[], inputs: Changes) {
   const params = galaxyScene(entry.galaxy, drawnSeed(universe, address));
   const changed = { ...params, ...Object.fromEntries(Object.entries(inputs).filter(([k]) => k !== 'seed' && k in params)) };
   tape?.step('halo and galaxy: values of the scene', { record: entry.galaxy }, changed);
-  const made = generateProceduralSplats(changed);
-  const at: number[] = [], stride = RADIATIVE_SPLAT_3D_FLOATS;
-  for (let i = 0; i < made.count; i += Math.max(1, Math.floor(made.count / 20000))) at.push(made.splats[i * stride]!, made.splats[i * stride + 1]!);
-  tape?.step('galaxy: stars, gas and dust', { seed: changed.seed }, { count: made.count, splats: made.splats }, { kind: 'points', at });
-  return { count: made.count };
+  const made = makeGalaxyPopulation(changed);
+  const at: number[] = [], stride = STELLAR_POINT_FLOATS;
+  const foreground = made.foreground, count = (foreground?.length ?? 0) / stride;
+  if (foreground) for (let i = 0; i < count; i += Math.max(1, Math.floor(count / 20000))) at.push(foreground[i * stride]!, foreground[i * stride + 1]!);
+  tape?.step('galaxy: stars, gas and dust', { seed: changed.seed }, { count, foreground }, { kind: 'points', at });
+  return { count };
 }
 
 export const visiting = (spec: Spec | undefined) => { here = spec; };

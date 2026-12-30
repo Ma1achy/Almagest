@@ -16,6 +16,7 @@ export default {
   gives: {
     'hole-records': { from: ['ages', 'galaxy', 'gas-levels'], open: async (take, universe) => (await import('./face')).holeRecordsFace(take, universe) },
     holes: { from: ['hole-records'], open: async take => (await import('./face')).holesFace(take) },
+    'disc-profile': { from: ['hole-records'], open: async take => (await import('./disc/face')).discProfile(take) },
   },
   world: { under: ['galaxies'], open: async host => (await import('./disc/view')).heartView(host) },
   views: [{ id: 'structure', label: 'Black hole structure', sentence: 'Trace both jets and the disc temperature before light bends.', flat: true }],

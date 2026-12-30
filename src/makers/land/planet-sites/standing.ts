@@ -1,3 +1,4 @@
+import { eastNorth } from '../../../core/physics/frames/stand';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 export interface Relief { cells: number; halves: readonly [number, number]; h: readonly [Float32Array, Float32Array]; high: number }
@@ -35,7 +36,7 @@ export function beside(o: { from: Vector3; suns: readonly Vector3[]; pole: Vecto
   return best!;
 }
 export function reliefAbout(middle: Vector3, pole: Vector3, radiusM: number, height: (d: Vector3, cellM: number) => number, reachM: number, cells = 96): LocalRelief {
-  const up = unit(middle), east = unit(Math.abs(dot(up, pole)) < .999 ? cross(pole, up) : cross([up[1], up[2], up[0]], up)), north = cross(up, east), zero = height(up, 2 * reachM / cells), halves = [reachM, 9 * reachM] as const; let high = 0;
+  const up = unit(middle), [east, north] = eastNorth(up, pole), zero = height(up, 2 * reachM / cells), halves = [reachM, 9 * reachM] as const; let high = 0;
   const h = halves.map(half => { const g = new Float32Array(cells * cells); for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) { const x = ((i + .5) / cells * 2 - 1) * half, y = ((j + .5) / cells * 2 - 1) * half; g[j * cells + i] = height(unit(add(add(up, east, x / radiusM), north, y / radiusM)), 2 * half / cells) - zero - (x * x + y * y) / (2 * radiusM); high = Math.max(high, g[j * cells + i]!); } return g; });
   return { cells, halves, h: [h[0]!, h[1]!], high, up, east, north, zero };
 }
@@ -95,4 +96,4 @@ export function stand(g: Ground, n = 3): Stand[] {
   const out: Stand[] = []; for (const t of order()) { if (t.draft.score > 0 && out.every(o => o.wait !== t.wait || Math.abs(((o.heading - t.heading + 540) % 360) - 180) > 30 || Math.hypot(...add(o.place, t.place, -1)) * g.radiusM > .2 * g.reachM)) out.push(t); if (out.length === n) break; }
   return out;
 }
-export function lookOf(s: Stand, pole: Vector3): Vector3 { const up = s.place, east = unit(Math.abs(dot(up, pole)) < .999 ? cross(pole, up) : cross([up[1], up[2], up[0]], up)), north = cross(up, east), a = s.heading / DEG, b = s.pitch / DEG; return unit(add(add(up.map(x => x * Math.sin(b)) as Vector3, east, Math.cos(a) * Math.cos(b)), north, Math.sin(a) * Math.cos(b))); }
+export function lookOf(s: Stand, pole: Vector3): Vector3 { const up = s.place, [east, north] = eastNorth(up, pole), a = s.heading / DEG, b = s.pitch / DEG; return unit(add(add(up.map(x => x * Math.sin(b)) as Vector3, east, Math.cos(a) * Math.cos(b)), north, Math.sin(a) * Math.cos(b))); }

@@ -5,13 +5,13 @@ import { join, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { foundTexts } from './found.mjs';
-import { softBrowser } from '../../cli/browser/soft-browser.mjs';
+import { chipBrowser, softBrowser } from '../../cli/browser/soft-browser.mjs';
 
-const root = resolve(import.meta.dirname, '../../..'), dir = mkdtempSync(join(tmpdir(), 'chrome-wgsl-')), only = process.argv[2] ?? '';
+const root = resolve(import.meta.dirname, '../../..'), dir = mkdtempSync(join(tmpdir(), 'chrome-wgsl-')), metal = process.argv.includes('--metal'), only = process.argv.slice(2).find(word => word !== '--metal') ?? '';
 const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(dir, 'vite'), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 let bad = 0, n = 0, builds = 0, browser;
 async function openCompiler() {
-  browser = await softBrowser(chromium);
+  browser = await (metal ? chipBrowser : softBrowser)(chromium);
   const page = await browser.newPage(), url = 'http://localhost/wgsl';
   await page.route(url, r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await page.goto(url);

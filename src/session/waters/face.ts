@@ -9,11 +9,10 @@ import { sayWatersFault } from '../../makers/land/waters/verb';
 import { swellTracks } from './storms';
 import type { Answer, AnswerFault, Faces, PlaceAsked, Spot, Take } from '../../universe/address/faces';
 import { YEAR_S } from '../../universe/time/clock';
-import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
 import { wet } from '../../makers/land/planet-sites/wet';
 import { waterAccess, waterSupply, type WaterSupply } from './supply';
 
-const watersFault = (fault: WatersFault): AnswerFault => fault.kind === 'surface-forcing' ? fault.cause
+export const watersFault = (fault: WatersFault): AnswerFault => fault.kind === 'surface-forcing' ? fault.cause
   : { kind: 'outside-law', law: 'waters', says: sayWatersFault(fault) };
 
 const rainMmHToMetresPerYear = (rainMmH: number): number => rainMmH * YEAR_S / (3600 * 1000);
@@ -27,20 +26,26 @@ export async function watersAtDate(take: Take, asked: PlaceAsked): Promise<Answe
   if (!planets.ok) return planets;
   const found = await planets.value.of(asked);
   if (!found.ok) return found;
-  const { system, body, airPa } = found.value;
-  const planet = livingPlanet(system, body);
-  if (planet.giant) return failed({ kind: 'nothing-there', address: asked.address, what: 'surface on which water can collect' });
+  const { system, body } = found.value;
+  if (body.make === 'giant' || body.make === 'neptune') return failed({ kind: 'nothing-there', address: asked.address, what: 'surface on which water can collect' });
+  const crust = await take('crust');
+  if (!crust.ok) return crust;
+  const openedSurface = await crust.value.of(asked);
+  if (!openedSurface.ok) return openedSurface;
+  const surface = openedSurface.value.surface;
+  if (!surface?.planet) return failed({ kind: 'part-not-in-yet', what: 'the surface and atmospheric inputs to the water cycle' });
+  const { planet, radiusM } = surface;
   const climates = await take('climate');
   if (!climates.ok) return climates;
   const climate = await climates.value.of(asked);
   if (!climate.ok) return climate;
-  const weather = airPa > 0 ? await weatherAtDate(take, asked) : succeeded(undefined);
+  const weather = planet.pressure > 0 ? await weatherAtDate(take, asked) : succeeded(undefined);
   if (!weather.ok) return weather;
   const air = weather.value;
-  const held = await globeSoon(planet, body.radius);
+  const held = await globeSoon(planet, radiusM);
   if (!held.ok) return held;
   const globe = held.value;
-  const world = watersWorldOf({ planet, globe, radiusM: body.radius, system, bodyId: body.id });
+  const world = watersWorldOf({ planet, globe, radiusM, system, bodyId: body.id });
   const rainAt = air?.rainAt;
   const opened = openWaters({
     ...world,

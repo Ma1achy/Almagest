@@ -109,7 +109,7 @@ export function sampleWaterPlace(
     : { hit: NO_INLAND, riverInfluenceShare: 0 };
 
   const refLiquid = worldLiquid ?? LIQUID_RECORDS.water;
-  const refSalt = inland.kind === 'river' || inland.kind === 'lake'
+  const refSalt = inland.spring ? inland.spring.saltGKg : inland.kind === 'river' || inland.kind === 'lake'
     ? 0.08
     : inland.kind === 'closed-sea' && inland.salty
       ? Math.max(120, baseOpenSeaSaltGKg * 3.5)
@@ -282,7 +282,7 @@ export function sampleWaterPlace(
 
   let bodyKind: WaterBodyKind = 'none';
   if (surfacePresent) {
-    if (pool.hasPool) bodyKind = 'pool';
+    if (pool.hasPool || inland.kind === 'pool' && inlandSurface) bodyKind = 'pool';
     else if (inland.kind === 'river' && inlandSurface) bodyKind = 'river';
     else if ((inland.kind === 'lake' || inland.kind === 'closed-sea') && inlandSurface) bodyKind = 'lake';
     else bodyKind = 'sea';
@@ -302,7 +302,7 @@ export function sampleWaterPlace(
     : worldLiquid;
 
   const surfaceLiquidWarmthK = surfacePresent
-    ? Math.max(freezingWarmthK(localLiquidRecord, refSalt), climate.warmthK)
+    ? Math.max(freezingWarmthK(localLiquidRecord, refSalt), inland.spring?.warmthK ?? climate.warmthK)
     : climate.warmthK;
 
   const riverFreshShare = bodyKind === 'river' || bodyKind === 'lake' ? 1 : riverInfluenceShare;
@@ -311,7 +311,7 @@ export function sampleWaterPlace(
     if (cachedColumn) return cachedColumn;
     const starInfo = illuminationAt(world, dir, momentNow);
     const oxygenGasShare = world.gases?.o2 ?? 0;
-    const matter = openWaterMatter(
+    const matter = inland.spring?.matter ?? openWaterMatter(
       localLiquidRecord, surfaceLiquidWarmthK, oxygenGasShare,
       world.haze ?? 0.1, world.hazeKind, effectiveDepthM, riverInfluenceShare,
     );

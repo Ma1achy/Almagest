@@ -1,6 +1,6 @@
 import { pageLand, addressedLand, addressedMaker } from '../../../../../../../src/kinds/land/planet/land/page/addressed';
 import { groundFootprint } from '../../../../../../../src/kinds/land/planet/land/ground/footprint';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { samplePatch } from '../../../../../../../src/kinds/land/planet/land/ground/patch';
 import { makePage } from '../../../../../../../src/kinds/land/planet/land/page';
 import { groundHeight, world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
@@ -166,4 +166,77 @@ it('includes the containing district even on an exact dyadic corner at every lat
     const d = direction(i % 6, (i % 17 - 8) / 9, (i % 23 - 11) / 12);
     expect(groundFootprint(radiusM, d, 0, 512).length).toBeGreaterThan(0);
   }
+});
+
+it('opens one dated ground source for neighbouring pages and names each wait until handoff or cancellation', async () => {
+  const inputs = faces(true);
+  let opened = 0;
+  const face = await plug.gives.ground.open((async name => {
+    if (name === 'crust') opened++;
+    return inputs(name);
+  }) as Take);
+  const source = { asked: { address, moment: 92n }, take: (async () => succeeded(face)) as Take, roofReady: () => false };
+  const maker = addressedMaker(source, { stop() {}, ask(job, done) { done(job.land, 0); } });
+  const tile = { radiusM, face: 0, level: 13, i: 4096, j: 4096, land: surface.land as Parameters<typeof maker.ask>[0]['land'] };
+  const read = (i: number) => new Promise((done, refuse) => maker.ask({ ...tile, i }, done, refuse, 'screen', () => 74));
+  const first = read(tile.i), second = read(tile.i + 1);
+  const cancel = maker.ask({ ...tile, i: tile.i + 2 }, () => expect.fail('Cancelled tile reached a worker'), expect.fail);
+  expect(maker.opening?.()).toHaveLength(3);
+  cancel?.();
+  expect(maker.opening?.()).toHaveLength(2);
+  expect(maker.opening?.()[0]).toMatchObject({ state: 'opening ground source', askedPx: 74, about: address + '>ground 0/13/4096/4096' });
+  const pages = await Promise.all([first, second]);
+  expect(opened).toBe(1);
+  expect(pages[0]).not.toBe(pages[1]);
+  expect(maker.opening?.()).toEqual([]);
+  const independent = await addressedLand(source, { ...tile, i: tile.i + 1 });
+  expect(independent).toEqual(succeeded({ land: pages[1], radiusM }));
+  maker.stop();
+});
+
+it('shares one opening across worker tiles and opens again on a new date', async () => {
+  const { districtJob } = await import('../../../../../../../src/kinds/land/planet/land/page/district');
+  const { NONE } = await import('../../../../../../../src/universe/common');
+  const { SIDE } = await import('../../../../../../../src/kinds/land/planet/land/ground/under');
+  const opened: bigint[] = [], asked: string[] = [];
+  const job = districtJob(() => {
+    const take = faces(true);
+    const face = plug.gives.ground.open((async name => {
+      asked.push(name);
+      return take(name);
+    }) as Take);
+    return (async () => succeeded({ async of(here: { address: string; moment: bigint }) {
+      opened.push(here.moment);
+      return (await face).of(here);
+    } })) as Take;
+  });
+  const make = (i: number, ticks = '10') => job.run({
+    ...ground, i, land: { ...surface.land, made: 'moon' }, radiusM, side: SIDE,
+    district: { universe: { seed: 1, how: NONE }, address, ticks },
+  });
+  const pending = Promise.all([make(1), make(2)]);
+  const pages = await pending;
+  expect(pages.every(page => page.ok)).toBe(true);
+  expect(opened).toEqual([10n]);
+  expect(asked.sort()).toEqual(['changes', 'climate', 'crust', 'minerals', 'waters']);
+  expect((await make(1, '11')).ok).toBe(true);
+  expect(opened).toEqual([10n, 11n]);
+});
+
+it('starts water and climate as soon as the crust permits them while minerals and changes are still pending', async () => {
+  const requested: string[] = [];
+  const inputs = faces(true);
+  let release!: () => void;
+  const held = new Promise<void>(done => { release = done; });
+  const face = await plug.gives.ground.open((async name => {
+    requested.push(name);
+    if (name === 'changes' || name === 'minerals') await held;
+    return inputs(name);
+  }) as Take);
+  const opening = face.of({ address, moment: 1n });
+  await vi.dynamicImportSettled();
+  const before = requested.slice();
+  release();
+  expect((await opening).ok).toBe(true);
+  expect(before.sort()).toEqual(['changes', 'climate', 'crust', 'minerals', 'waters']);
 });

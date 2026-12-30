@@ -5,7 +5,8 @@ import { saysOfSave } from '../../names/saving/fault';
 import type { BareSession } from '../../session/index';
 import type { VerbAsk, VerbFault } from '../../session/plug/contract';
 import { values } from '../../universe/systems/edit';
-import type { Waits } from '../agent/settled.dev';
+import type { Waits } from '../agent/settled';
+import { settledView } from '../agent/settled.dev';
 import { changeVerb } from '../saving/changes-verbs.dev';
 import { savesOf } from '../saving/door';
 import { universesVerb } from '../universe/verb.dev';
@@ -37,7 +38,7 @@ async function written(session: BareSession) {
 
 async function history(name: string, ask: PageAsk): Answer {
   const { session, settle } = ask, kept = await keptOf(session);
-  const said = await changeVerb({ changes: kept.store, moved: () => session.changesMoved(), undo: () => kept.undo(), redo: () => kept.redo(), fly: key => kept.flyTo(key) }, name, [...ask.ask.args]);
+  const said = await changeVerb({ changes: kept.store, visit: kept, moved: () => session.changesMoved(), undo: () => kept.undo(), redo: () => kept.redo(), fly: key => kept.flyTo(key) }, name, [...ask.ask.args]);
   const saved = await written(session), only = name === 'changes' && ['list', 'why', 'overlay', 'link', 'file', undefined].includes(ask.ask.args[0]);
   return succeeded({ ...said, ...saved, ...!only && await settle() });
 }
@@ -101,6 +102,17 @@ export async function pageVerb(name: string, ask: PageAsk): Answer {
       }
       return tools.picture(within);
     }
+  }
+  if (name === 'overlay' || name === 'overlays') {
+    const { listedOverlays, showOverlay } = await import('../../session/views/overlays.dev');
+    if (name === 'overlays') return succeeded({ overlays: listedOverlays(session) });
+    const shown = showOverlay(session, args.join(' '), flags.strength === undefined ? 1 : Number(flags.strength), !!flags.through);
+    if (!shown.ok) return unusable(shown.error.message);
+    if (session.held) {
+      const done = await settledView(session, waits, host.lateMs(ask.ask));
+      return succeeded({ overlays: shown.value, ...!done.ok && { stillLate: done.error.late } });
+    }
+    return succeeded({ overlays: shown.value, ...await ask.settle() });
   }
   if (name === 'flight') return (await import('../agent/tape.dev')).tapeAsked(session, request.args, request.seed, { steer, waits });
   const action = pageVerbs(host)[name];

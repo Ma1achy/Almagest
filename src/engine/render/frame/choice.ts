@@ -1,5 +1,5 @@
 import type { Result } from '../../../core/result';
-import type { RecordFault } from '../../../universe/interface';
+import type { Place, RecordFault } from '../../../universe/interface';
 import type { DarkTime } from '../../../universe/time/now';
 import type { Moment } from '../../../universe/time/clock';
 import type { StarSystem } from '../../../universe/systems/record';
@@ -22,6 +22,7 @@ import type { AskedJob } from '../../run/jobs/queue';
 import type { Chosen } from '../../run/things';
 import type { TreePicture } from '../volume/scene/look';
 import type { Span } from '../../run/profile/span-log.dev';
+import type { WebLightUpdate } from '../picture/contract';
 
 export interface ChangeMark {
   frame: string;
@@ -41,13 +42,15 @@ export interface EyeThen {   inS: number; camera: CameraState; frames: FlightFra
 export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
 export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
   | { readonly of: 'galaxy'; readonly at?: readonly [number, number] }
-  | { readonly of: 'galaxy-address'; readonly address: string };
+  | { readonly of: 'galaxy-address'; readonly address: string }
+  | { readonly of: 'galaxy-near'; readonly start: string; readonly fromMpc: readonly [number, number, number] };
 
 export interface BareRequest {
   litStars?: boolean;
   picture?: boolean;
   pictureBands?: import('../../../core/physics/light/emission/bands').Bands;
   inquire?: Inquiry;
+  inquiryId?: number;
   profile?: boolean;
     address: string;
   time: Moment;
@@ -77,6 +80,7 @@ export interface BareAnswer {
   epoch?: number;
   timeFault?: DarkTime;
   told?: unknown;
+  inquiryId?: number;
     coarse: boolean;
   reading: FrameReading;
   memory?: Record<string, number>;
@@ -96,6 +100,7 @@ export interface BareAnswer {
   galaxies: number;
   standsFor?: number;
   web?: WebDraw;
+  webLight?: WebLightUpdate | null;
   catalogue?: Map<number, { level: string; address: string }>;
   patches: number;
     groundLevels?: Record<number, number>;
@@ -111,6 +116,10 @@ export interface Opening {
   frames: FlightFrames;
   catalogueMs: { record: number };
 }
-export type BareMessage = BareAnswer | { refused: string } | { opened: Opening } | { wake: true; news?: unknown; behind?: boolean };
+export interface WebOpening {
+  centre: Place;
+  frames: FlightFrames;
+}
+export type BareMessage = BareAnswer | { refused: string } | { opened: Opening } | { webOpened: WebOpening } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
 export interface BareParts { pictures?: import('./guests').PictureParts; font: BitmapFont; worker(): Worker; learn(news: unknown): void;
     buffers?(): Record<string, unknown> }

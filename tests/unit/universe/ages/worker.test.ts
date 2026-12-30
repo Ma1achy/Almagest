@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 it('sends concurrent stellar dates through one worker without generating the galaxy on the page', async () => {
-  const build = vi.spyOn(procedural, 'generateProceduralSplats');
+  const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
   const sent: { id: number; address: string }[] = [];
   const workers: Hand[] = [];
   class Hand {
@@ -39,7 +39,7 @@ it('sends concurrent stellar dates through one worker without generating the gal
 
 it('looks up the bright rank without counting the galaxy or opening other cells', async () => {
   const count = vi.spyOn(population, 'census');
-  const build = vi.spyOn(procedural, 'generateProceduralSplats');
+  const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
   const opened = vi.spyOn(catalogue, 'openCatalogue');
   const ages = catalogueAges(universe);
   const first = valueOf(await ages.of(asked));
@@ -58,7 +58,7 @@ it('shares the draw between exact clock ticks while dating the members of each c
   const address = placeKey({ galaxy: keyOf(where.galaxy), star: where.star!.in });
   const ages = catalogueAges({ seed, how: NONE });
   const count = vi.spyOn(population, 'census');
-  const build = vi.spyOn(procedural, 'generateProceduralSplats');
+  const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
   for (const moment of [0n, 1n, 2n]) {
     expect(valueOf(await ages.of({ address, moment })).catalogue?.address).toBe(address);
     expect(count).toHaveBeenCalledTimes(Number(moment) || 1);
@@ -69,17 +69,17 @@ it('shares the draw between exact clock ticks while dating the members of each c
 });
 
 it('reports unavailable workers on a page without doing the work on its thread', async () => {
-  const build = vi.spyOn(procedural, 'generateProceduralSplats');
+  const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
   vi.stubGlobal('document', {});
   vi.stubGlobal('Worker', undefined);
-  expect(await catalogueAges(universe).of(asked)).toMatchObject({
+  expect(await catalogueAges({ ...universe, seed: universe.seed + 1 }).of(asked)).toMatchObject({
     ok: false, error: { kind: 'not-loaded', face: 'ages', why: expect.stringContaining('star worker') },
   });
   expect(build.mock.calls.length).toBe(0);
 });
 
 it('refuses an incomplete star address without drawing a galaxy', () => {
-  const build = vi.spyOn(procedural, 'generateProceduralSplats');
+  const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
   const address = '10/263/248/270/0';
   expect(starAtAddress({ ...universe, address, moment: 0n })).toEqual({
     ok: false, error: { kind: 'nothing-there', address, what: 'star' },

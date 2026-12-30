@@ -14,13 +14,13 @@ it('validates every split surface shader variant with naga and cuts size to a th
     ['sky', surfaceSkyCode()],
     ['far-soil', surfaceFarCode(ground, 'soil')],
     ['far-triangles', surfaceFarCode(ground, 'triangles')],
-    ['far-both', surfaceFarCode(ground, 'both')],
     ['near-crystal-soil', surfaceNearCode(ground, new Set(['crystal']), 'soil')],
     ['near-layered-soil', surfaceNearCode(ground, new Set(['layered']), 'soil')],
     ['near-crystal-metal-tri', surfaceNearCode(ground, new Set(['crystal', 'metal']), 'triangles')],
     ['near-grains-soil', surfaceNearCode(ground, new Set(['grains']), 'soil')],
     ['near-grains-crystal-soil', surfaceNearCode(ground, new Set(['grains', 'crystal']), 'soil')],
-    ['read-far', surfaceReadCode(ground)],
+    ['read-far-soil', surfaceReadCode(ground, undefined, 'soil')],
+    ['read-far-triangles', surfaceReadCode(ground, undefined, 'triangles')],
     ['compat-full', surfaceCode(ground)],
   ];
   const report: Record<string, ReturnType<typeof shaderStats>> = {};
@@ -34,14 +34,14 @@ it('validates every split surface shader variant with naga and cuts size to a th
   expect(report['vertex']!.branches).toBeLessThanOrEqual(BASELINE_BRANCHES / 3);
   expect(report['sky']!.lines).toBeLessThanOrEqual(BASELINE_LINES / 3);
   expect(report['sky']!.branches).toBeLessThanOrEqual(BASELINE_BRANCHES / 3);
-  expect(report['far-both']!.lines).toBeLessThanOrEqual(BASELINE_LINES / 3);
-  expect(report['far-both']!.branches).toBeLessThanOrEqual(BASELINE_BRANCHES / 3);
   expect(report['far-soil']!.lines).toBeLessThanOrEqual(BASELINE_LINES / 3);
   expect(report['far-soil']!.branches).toBeLessThanOrEqual(BASELINE_BRANCHES / 3);
   expect(report['far-triangles']!.lines).toBeLessThanOrEqual(BASELINE_LINES / 3);
   expect(report['far-triangles']!.branches).toBeLessThanOrEqual(BASELINE_BRANCHES / 3);
-  expect(report['read-far']!.lines).toBeLessThanOrEqual(BASELINE_LINES / 3);
-  expect(report['read-far']!.branches).toBeLessThanOrEqual(BASELINE_BRANCHES / 3);
+  for (const target of ['soil', 'triangles']) {
+    expect(report['read-far-' + target]!.lines).toBeLessThanOrEqual(BASELINE_LINES / 3);
+    expect(report['read-far-' + target]!.branches).toBeLessThanOrEqual(BASELINE_BRANCHES / 3);
+  }
   expect(report['near-crystal-soil']!.lines).toBeLessThanOrEqual(1900);
   expect(report['near-crystal-soil']!.branches).toBeLessThanOrEqual(360);
   expect(report['near-layered-soil']!.lines).toBeLessThanOrEqual(1900);
@@ -54,11 +54,12 @@ it('validates every split surface shader variant with naga and cuts size to a th
 
 it('omits unused families from near shaders and uses one data loop without family switches in far shaders', () => {
   const ground = materialFrame();
-  const far = surfaceFarCode(ground, 'both');
-  expect(far).not.toContain('switch r.family');
-  expect(far).not.toContain('fn mat_grains');
-  expect(far).not.toContain('fn mat_crystal');
-  expect(far).not.toContain('fn fur_light');
+  for (const far of [surfaceFarCode(ground, 'soil'), surfaceFarCode(ground, 'triangles')]) {
+    expect(far).not.toContain('switch r.family');
+    expect(far).not.toContain('fn mat_grains');
+    expect(far).not.toContain('fn mat_crystal');
+    expect(far).not.toContain('fn fur_light');
+  }
 
   const crystalOnly = surfaceNearCode(ground, new Set(['crystal']), 'soil');
   expect(crystalOnly).toContain('fn mat_crystal');
@@ -94,7 +95,7 @@ it('keeps only helpers reachable from each surface entry, including calls throug
 it('keeps vertex declarations out of fragment modules and rejects a missing view export', async () => {
   const { reachableShader } = await import('../../../../../../src/engine/render/matter/surface/reachable');
   expect(() => reachableShader('fn renamed() {}', ['clip'])).toThrow('Export the requested shader declaration clip');
-  for (const target of ['triangles', 'soil', 'both'] as const) {
+  for (const target of ['triangles', 'soil'] as const) {
     const code = surfaceFarCode(materialFrame(), target);
     expect(code).not.toContain('@vertex');
     expect(code).not.toContain('fn apartM');
@@ -105,7 +106,7 @@ it('keeps vertex declarations out of fragment modules and rejects a missing view
 
 it('reads standing shade on soil, triangle and inspection fragments only', () => {
   const ground = materialFrame();
-  for (const target of ['both', 'soil', 'triangles'] as const) {
+  for (const target of ['soil', 'triangles'] as const) {
     for (const code of [surfaceFarCode(ground, target), surfaceNearCode(ground, new Set(['crystal']), target), surfaceReadCode(ground, undefined, target)]) {
       validateWgsl('standing-' + target, code);
       expect(code).toContain('@group(2) @binding(1) var shadeDepth');

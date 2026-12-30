@@ -2,7 +2,7 @@ import type { ClimateRecord, ClimateSky } from '../../../../../src/makers/land/c
 
 const DAY = 86400, YEAR = 365.25 * DAY, RAD = Math.PI / 180;
 const SKY: ClimateSky = {
-  yearS: YEAR, spinS: 86164, spinWay: -1, locked: false, tiltRad: 23.44 * RAD, eccentricity: 0.0167, perihelionTurn: 0.79,
+  yearS: YEAR, spinS: 86164, spinWay: 1, locked: false, tiltRad: 23.44 * RAD, eccentricity: 0.0167, perihelionTurn: 0.79,
   yearTurn0: 0, noonTurn0: 0, suns: [{ fluxWm2: 1361, teffK: 5772, companion: false }],
 };
 const EARTH: ClimateRecord = {

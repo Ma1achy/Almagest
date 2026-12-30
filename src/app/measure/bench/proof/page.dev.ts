@@ -1,7 +1,7 @@
 import { broken } from '../../../../core/result';
 import { type MeasureAsk } from '../../visit.dev';
 import { frameCounts } from '../../../../ui/agent/serve.dev';
-import { settled } from '../../../../ui/agent/settled.dev';
+import { settled } from '../../../../ui/agent/settled';
 
 export async function opening(ask: MeasureAsk) {
   const { session, waits, request } = ask;

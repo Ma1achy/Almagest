@@ -1,12 +1,11 @@
 struct Lid {
   turn: vec2f,
   corners: vec2f,
-  tear: vec2f,
-  thickness: f32,
-  passes: vec3f,
   margin_at: u32,
+  thickness: f32,
   fold: f32,
   plate: f32,
+  passes: vec3f,
   roots: f32,
   lashes: vec2f,
 }
@@ -17,7 +16,8 @@ struct Lash {
   along: vec3f,
   span: f32,
   lid: u32,
-  slab: i32,
+  hair: u32,
+  far_radius: f32,
 }
 
 fn lid_count() -> u32 { return u32(anatomy[0].x); }
@@ -33,7 +33,7 @@ fn lid_of(i: u32) -> Lid {
   let b = anatomy[at + 1u];
   let c = anatomy[at + 2u];
   let d = anatomy[at + 3u];
-  return Lid(a.xy, a.zw, b.xy, b.z, c.xyz, u32(b.w), c.w, d.x, d.y, d.zw);
+  return Lid(a.xy, a.zw, u32(b.x), b.y, b.z, b.w, c.xyz, c.w, d.xy);
 }
 
 fn lash_of(i: u32) -> Lash {
@@ -41,7 +41,7 @@ fn lash_of(i: u32) -> Lash {
   let a = anatomy[at];
   let b = anatomy[at + 1u];
   let c = anatomy[at + 2u];
-  return Lash(a.xyz, a.w, b.xyz, b.w, u32(c.x), i32(c.y));
+  return Lash(a.xyz, a.w, b.xyz, b.w, u32(c.x), u32(c.y), c.z);
 }
 
 fn along_lid(lid: Lid, p: vec2f) -> vec2f {

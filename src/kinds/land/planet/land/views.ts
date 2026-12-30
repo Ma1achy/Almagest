@@ -15,11 +15,11 @@ import { sceneFrame } from '../../../../universe/time/scene-frames';
 import { thinAir } from '../../../../makers/land/planet-sites/air';
 import { AU_M, SUN_RADIUS_M, type BodyScene } from '../../../../engine/simulate/worlds/scene';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { WORLDS as LIVING, airOf, type Planet } from '../../../../makers/land/planet-sites/living/record';
+import { JUPITER, WORLDS as LIVING, airOf, type Planet } from '../../../../makers/land/planet-sites/living/record';
 import { hasCloud } from '../../../../makers/land/terrain/cloud';
 import { geologyOf, oldWorld, sortOf, type MadeKind } from '../../../../makers/land/planet-sites/made';
 import { broken } from '../../../../core/result';
-import { onOld, siteOf } from '../../../../makers/land/planet-sites/site-place';
+import { siteOf } from '../../../../makers/land/planet-sites/site-place';
 
 export interface LandView {
   id: string; name: string; made: MadeKind;
@@ -80,19 +80,22 @@ const atmospheres = {
 };
 // source: makers/land/terrain/landforms/water/channels/scenes.ts (ior); K
 const METHANE = { index: 1.28, freezes: 90.7 };
+// source: NASA Jupiter fact sheet, equatorial radius; albedo ESTIMATE; the turn about its pole as the old scenes had it
+const JUPITER_RADIUS_M = 7.15e7;
+const jupiterAt = (id: string, positionOf: (farM: number) => Vector3, farM: number) => ({ id, position: positionOf(farM), radiusM: JUPITER_RADIUS_M, temperatureK: 0, albedo: 0.45, gravity: JUPITER.gravity, inertia: 20000, planet: JUPITER, spin: { pole: [-0.03, 0.02, 1] as Vector3, periodS: JUPITER.day } });
 export function landScene(v: LandView): BodyScene {
   const w = oldWorld(v.made), far = Math.sin(w.star.radius), dir = galacticDirection(75, 18), k = 4.1 / (1e3 * MILKY_WAY_KPC_PER_UNIT), radiusM = SUN_RADIUS_M * (w.star.T < 5000 ? 0.72 : w.star.T < 5500 ? 0.86 : 1), at: Vector3 = [radiusM / far, 0, 0];
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: v.id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as Vector3, radius: 40 * AU_M });
-  const from = (p: Vector3, s = 1) => { const q = onOld(p); return at.map((x, i) => x + s * q[i]!) as Vector3; };
+  const from = (p: Vector3, s = 1) => at.map((x, i) => x + s * p[i]!) as Vector3;
   const site = siteOf(v.made), lakes = site?.wet && site.air === 'titan' ? { planet: { ...TAR, gravity: w.g, clouds: 'off' as const, rivers: false, water: 0, liquid: METHANE } } : null, sea = !lakes && ( geologyOf(v.made)?.geology === 'terra' || v.made === 'earth' || site?.wet);
   const atmosphere = site?.air ? atmospheres[site.air]
     : sortOf(v.made) === 'mars' || geologyOf(v.made)?.geology === 'rust' ? atmospheres.mars
     : geologyOf(v.made)?.geology === 'terra' || sortOf(v.made) === 'earth' || v.made === 'first-earth' ? atmospheres.earth : undefined;
   const trace = site && !atmosphere && hasCloud(site.site) ? { pressurePa: 1e-7, temperatureK: 15000 * 0.04 * w.g / gasConstantJMolK, molarKg: 0.04, rayleighM2: 1e-31, dust: { ...thinAir.dust, depth: 0 } } : undefined;
-  const giant = v.id === 'io-day' ? [{ id: 'giant', position: from(v.fwd, 4.217e8), radiusM: 7.15e7, temperatureK: 0, albedo: 0.45, gravity: 24.8, inertia: 20000, planet: LIVING.giant, spin: { pole: [-0.03, 0.02, 1] as Vector3, periodS: 35730 } }] : [];
-  const b = v.behind, FAR_OFF = 3e8, behind = b ? [{ id: 'behind', position: from(b.way, FAR_OFF), radiusM: FAR_OFF * Math.sin(b.rad), temperatureK: 0, albedo: 0.4, gravity: 10, inertia: 20000, ...(b.giant ? { planet: LIVING.giant, spin: { pole: [-0.03, 0.02, 1] as Vector3, periodS: 35730 } } : {}) }] : [];
+  const giant = v.id === 'io-day' ? [jupiterAt('giant', farM => from(v.fwd, farM), 4.217e8)] : [];
+  const b = v.behind, FAR_OFF = 3e8, behind = !b ? [] : b.giant ? [jupiterAt('behind', farM => from(b.way, farM), JUPITER_RADIUS_M / Math.sin(b.rad))] : [{ id: 'behind', position: from(b.way, FAR_OFF), radiusM: FAR_OFF * Math.sin(b.rad), temperatureK: 0, albedo: 0.4, gravity: 10, inertia: 20000 }];
   const s2 = v.second, twin = s2 ? [{ id: 'sun b', position: from(s2.way, 2 * radiusM / Math.sin(s2.rad)), radiusM: 2 * radiusM, temperatureK: w.star.T * (s2.share * (far / Math.sin(s2.rad)) ** 2) ** .25 }] : [];
-  return { frame, detailed: twin.length ? 2 : 1, time: 0n, look: { eye: from(v.eye), fwd: onOld(v.fwd), up: onOld(v.up), fov: v.fov }, ...(v.hours === undefined ? {} : { hours: v.hours }), ...oldPicture(v), spheres: [
+  return { frame, detailed: twin.length ? 2 : 1, time: 0n, look: { eye: from(v.eye), fwd: v.fwd, up: v.up, fov: v.fov }, ...(v.hours === undefined ? {} : { hours: v.hours }), ...oldPicture(v), spheres: [
     { id: 'sun a', position: from(v.sun, radiusM / far), radiusM, temperatureK: w.star.T },
     { id: 'world', position: at, radiusM: w.R, temperatureK: 0, albedo: sortOf(v.made) === 'ice' ? 0.6 : v.made === 'first-earth' ? 0.3 : 0.12, gravity: w.g, ...(lakes ?? {}), ...(sea ? { planet: { ...(v.id.startsWith('world-') ? OPEN : SEA), gravity: w.g } } : {}), land: { seed: w.seed, gravity: w.g, oldestGyr: w.age, made: v.made }, 
       groundDesign: { gases: atmosphere?.gases, wetSurface: !!(sea || lakes || site?.wet) },

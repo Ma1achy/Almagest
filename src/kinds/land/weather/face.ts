@@ -1,3 +1,4 @@
+import { sampledRelief } from './columns/wave-samples';
 import { BoundedMap } from '../../../core/memory/cache';
 import { each } from '../../../core/math/geometry/components';
 import { add, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
@@ -39,10 +40,11 @@ export function cloudsFrom(take: Take, seed: number, grow = true): Faces['clouds
     const light = await atPlace(take, 'light', asked);
     const bodySeed = byName(seed, 'body', address);
     // source: one brick of column references per dated atmosphere, including slant paths.
+    const resolve = sampledRelief(weather.value);
     const columns = new BoundedMap<string, ReturnType<Clouds['column']>>(VT_INTERIOR ** 3);
     const column: Clouds['column'] = spot => {
       const key = [...spot.direction, spot.cellM].join('/');
-      return columns.getOrMake(key, () => openColumn(weather.value, waters, light, bodySeed, spot, column, read));
+      return columns.getOrMake(key, () => openColumn(weather.value, waters, light, bodySeed, spot, column, read, resolve));
     };
     return succeeded({
       column,
@@ -74,7 +76,7 @@ export function cloudsFrom(take: Take, seed: number, grow = true): Faces['clouds
         const surfaceM = radiusM + groundM;
         const lowM = len(each(i => Math.max(box.leastM[i]!, -box.mostM[i]!, 0))) - surfaceM;
         const highM = len(each(i => Math.max(Math.abs(box.leastM[i]!), Math.abs(box.mostM[i]!)))) - surfaceM;
-        const local = overRelief(air.value, { direction: up, cellM }, waters.ok ? waters.value : undefined, groundM);
+        const local = overRelief(air.value, { direction: up, cellM }, waters.ok ? waters.value : undefined, groundM, weather.value);
         if (!local.ok) return local;
         const sky = local.value.sky;
         let topM = sky.fog.depthM;

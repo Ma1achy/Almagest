@@ -2,7 +2,6 @@ import { expect, it } from 'vitest';
 import { geoHeights } from '../../../../../../../src/makers/land/terrain/geology';
 import { CELLS, DEEPEST, direction, faceOf, nodeAt } from '../../../../../../../src/core/math/geometry/cube';
 import { drawnHeight, heldHeight, heldWhole, holdPage } from '../../../../../../../src/makers/land/planet-sites/land/ground/held';
-import { onOld } from '../../../../../../../src/makers/land/planet-sites/site-place';
 import { makePage } from '../../../../../../../src/kinds/land/planet/land/page/index';
 import { world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import type { Vector3 } from '../../../../../../../src/core/physics/light/sunlight';
@@ -16,7 +15,7 @@ it('are the ground itself, finer as pages come', () => {
   for (const level of [0, 3, 6, 9]) {
     const n = 2 ** level, i = Math.floor((u + 1) / 2 * n), j = Math.floor((v + 1) / 2 * n), texel = R / (32 * n);
     const p = makePage(w, face, level, i, j), slack = texel * p.steepest; holdPage(land, R, { face, level, i, j }, p);
-    const own = geoHeights(made, onOld(d), texel)[0]!; console.log('level', level, 'held', H(d).toFixed(1), 'slack', slack.toFixed(1), 'own', own.toFixed(1), 'm; texel', texel.toFixed(0));
+    const own = geoHeights(made, d, texel)[0]!; console.log('level', level, 'held', H(d).toFixed(1), 'slack', slack.toFixed(1), 'own', own.toFixed(1), 'm; texel', texel.toFixed(0));
     expect(Math.abs(H(d) + slack - own)).toBeLessThan(0.05 * texel);
   }
   const page = makePage(w, face, 3, 0, 0); for (let k = 0; k < 700; k++) holdPage(land, R, { face, level: 12, i: k, j: 1 }, page);

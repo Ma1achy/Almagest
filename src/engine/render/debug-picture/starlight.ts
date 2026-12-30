@@ -1,11 +1,12 @@
 import { PC_PER_KM } from '../../../core/physics/frames/coordinates';
 import { len, unit, type Vector3 } from '../../../core/math/vec';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as stride } from '../../../makers/cosmos/galaxy/types';
 import { compileBandLut } from '../../../makers/cosmos/galaxy/spectrum/transport';
 import { makeDefaultObs } from '../camera/defaults';
 import { starSky } from '../light/lens/sky/points';
 import { bandRadiance } from '../light/planck-table';
 import type { FrameLight } from './light';
+import { Spectra } from './spectra';
 import type { FlatScene } from './scene';
 import type { FlatView } from './view';
 import type { SurfaceRange } from '../matter/surface/patches';
@@ -14,7 +15,7 @@ export class Starlight {
   private bands?: FrameLight['bands'];
   private table?: ReturnType<typeof compileBandLut>;
 
-  collect({ marks, spectra, spaces }: FlatScene, view: FlatView, light: FrameLight, exposure: number) {
+  collect({ spectra, spaces }: FlatScene, view: FlatView, light: FrameLight, exposure: number) {
     const { rows } = view;
     const ranges: SurfaceRange[] = [];
     const data = new Float32Array(spectra.count * 8), words = new Uint32Array(data.buffer);
@@ -31,17 +32,19 @@ export class Starlight {
     const groups = new Map<number, { eye: Vector3; indices: number[] }>();
     const { floats } = spectra;
     for (let i = 0; i < spectra.count * spectra.stride; i += spectra.stride) {
-      const mark = spectra.words[i]!, at = mark * marks.stride, frame = marks.words[at + 7]!;
+      const mark = spectra.words[i]!, at = i + Spectra.position, frame = spectra.words[at + 3]!;
       let group = groups.get(frame);
       if (!group) {
         groups.set(frame, group = { eye: view.eye(frame), indices: [] });
       }
-      const range = ranges.at(-1);
-      if (range && range.first + range.count === mark) range.count++;
-      else ranges.push({ first: mark, count: 1 });
+      if (mark !== 0xffffffff) {
+        const range = ranges.at(-1);
+        if (range && range.first + range.count === mark) range.count++;
+        else ranges.push({ first: mark, count: 1 });
+      }
       const temperatureK = floats[i + 2]!;
       if (!temperatureK) { group.indices.push(i); continue; }
-      const delta = [0,1,2].map(k => marks.floats[at+k]! + marks.floats[at+4+k]! - group.eye[k]!) as Vector3;
+      const delta = [0,1,2].map(k => floats[at+k]! + floats[at+4+k]! - group.eye[k]!) as Vector3;
       const distanceM = len(delta) * rows.floats[frame * rows.stride + 15]!;
       if (distanceM <= 0) continue;
       // source: projected solid angle of a stellar disc, pi (radius / distance)^2.

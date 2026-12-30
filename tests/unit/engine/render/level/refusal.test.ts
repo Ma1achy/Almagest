@@ -41,6 +41,28 @@ it.each([0, 1])('breaks equal infinite projections by address (error in metres: 
   expect(address(['b', 'a'])).toEqual(['a']);
 });
 
+it('keeps the light from a stand-in and asks the parent for attachments once', () => {
+  const parent = { address: 'cell', slot: 1 };
+  const light = { address: 'cell/marks', slot: 1, standIn: true } as const;
+  const world: World = { roots: ['web'], levels: {
+    web: {
+      here: cell => [cell === parent ? light : parent],
+      size: cell => ({ distanceM: 1, radiusM: 2, errorM: cell === parent ? 2 : 0 }),
+      children: () => ['web'], attached: () => ['gas'], flat: () => {},
+    },
+    gas: {
+      here: cell => [{ address: cell.address + '/gas' }],
+      size: () => ({ distanceM: 1, radiusM: 1, errorM: 0 }),
+      children: () => [], flat: () => {},
+    },
+  } };
+  const reading = emptyReading({ ...makeTestEye(universeFrame(), [0, 0, 0], 0n), focalPx: 1 });
+  const roots = ask(world, reading, { address: 'root' }, world.roots);
+  make(world, reading, choose(world, reading, roots, { budget: 2, errorPx: 1 }), new FlatScene());
+  expect(reading.choices.map(choice => choice.address).sort()).toEqual(['cell/gas', light.address]);
+  expect(reading.faults).toEqual([]);
+});
+
 it('collects standing things after every habitat regardless of plug order', () => {
   const order: string[] = [];
   const level = (address: string) => ({

@@ -4,6 +4,7 @@ import type { BandObservation } from '../../../../makers/cosmos/galaxy/spectrum/
 import type { VolumeBlock } from '../../picture/volume-store';
 import { galaxyColour, type KnownEscape } from './colour';
 import { GalaxyColour } from './layout';
+import { LIGHT_TABLE_ROWS } from './light-table';
 import type { GalaxyMixture } from './mixture';
 
 export interface GalaxyPart {
@@ -17,6 +18,7 @@ export interface GalaxyPart {
   readonly frame: number;
   readonly unitPc: number;
   readonly lum: number;
+  readonly near?: VolumeBlock;
 }
 
 export interface Observed {
@@ -25,6 +27,7 @@ export interface Observed {
 }
 
 const EXACT_SIDE = 128;
+const LIT_SIDE = 256;
 
 export class GalaxyColours {
   private readonly held = new BoundedMap<string, VolumeBlock>(64);
@@ -34,7 +37,7 @@ export class GalaxyColours {
     const known = this.held.get(matter);
     if (known?.revision === revision) return known;
     const name = `${galaxy}@${revision}`, block: VolumeBlock = {
-      key: matter + '/colour', revision, data: galaxyColour(mixture, bands, this.shares.get(name)),
+      key: matter + '/colour', revision, ...side >= LIT_SIDE && { room: GalaxyColour.rows + LIGHT_TABLE_ROWS }, data: galaxyColour(mixture, bands, this.shares.get(name)),
       learn: answer => {
         const share: Vector3 = [answer[0]!, answer[1]!, answer[2]!];
         this.shares.set(name, { share, exact: side >= EXACT_SIDE });

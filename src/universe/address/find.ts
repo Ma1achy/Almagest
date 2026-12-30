@@ -4,6 +4,7 @@ import type { Body, StarSystem } from '../systems/record';
 import type { PlaceParts } from './place-key';
 
 export interface FindMatch {
+  readonly moment?: PlaceAsked['moment'];
   readonly address: string;
   readonly atPc: Vec3;
   readonly radiusM: number;

@@ -24,7 +24,7 @@ export function gasMaps({ gas, planet }: Known): WorldMap[] {
   if (!gas || !planet) return [];
   const K = KINDS[gas.kind], jets = FLOWS[gas.kind]().jets, lats = jets.map(j => j[0]), winds = jets.map(j => j[1]), { size: [w, h], layers } = gas.map.levels[0]!, shift = planet.like ? 0 : planet.seed * .61803398875 % 1;
   const texel = (d: Vector3, c: number) => {
-    const x = ((Math.atan2(-d[1], d[0]) / (2 * Math.PI) + shift) % 1 + 1) % 1 * w - .5, y = (asin(d[2]) / Math.PI + .5) * h - .5, i = Math.floor(x), j = Math.floor(y), p = x - i, q = y - j;
+    const x = ((Math.atan2(d[1], d[0]) / (2 * Math.PI) + shift) % 1 + 1) % 1 * w - .5, y = (asin(d[2]) / Math.PI + .5) * h - .5, i = Math.floor(x), j = Math.floor(y), p = x - i, q = y - j;
     const at = (a: number, b: number) => layers[0]![4 * (Math.min(h - 1, Math.max(0, b)) * w + (a % w + w) % w) + c]! / 255; return (at(i, j) * (1 - p) + at(i + 1, j) * p) * (1 - q) + (at(i, j + 1) * (1 - p) + at(i + 1, j + 1) * p) * q;
   };
   const east = (d: Vector3) => interp(asin(d[2]) / DEG, lats, winds), most = round(Math.max(...winds.map(Math.abs)));

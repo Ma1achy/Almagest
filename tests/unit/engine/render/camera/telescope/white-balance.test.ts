@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import meter from '../../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
 import { LOOKS, LUMA, STARLIGHT, SUNLIGHT, lookMatrix, rebalance, whiteFor, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
-import { installIdeal, installLook } from '../../../../../../src/engine/render/camera/graph/observe';
+import { installIdeal, installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
 import { scenarioState } from '../../../run/config/scenario-state';
 
 const part = (s: string, from: string, to: string) => s.slice(s.indexOf(from), s.indexOf(to, s.indexOf(from)));

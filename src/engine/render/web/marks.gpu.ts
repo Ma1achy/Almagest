@@ -13,6 +13,7 @@ export class WebMarks {
   private readonly allBatches: Batch[] = [];
   private readonly cells = new Map<number, Slice[]>();
   private readonly byBuffer = new Map<GPUBuffer, BufferEntry[]>();
+  private pending: { web: WebDraw; stride: number }[] = [];
   private selectedPasses?: Slice[][];
   private camera?: GPUBuffer;
   private loaded = 0;
@@ -25,6 +26,21 @@ export class WebMarks {
 
   get bytes() { return this.allBatches.reduce((sum, batch) => sum + batch.buffer.size, 0); }
   get passCount() { return this.selectedPasses ? this.selectedPasses.length : Math.ceil(this.count / MARKS_PER_PASS); }
+
+  receive(web: WebDraw, stride: number) {
+    if (web.anew) this.pending.length = 0;
+    const previous = this.pending.at(-1)?.web;
+    if (previous && !previous.anew && !previous.words?.length) this.pending.pop();
+    this.pending.push({ web, stride });
+  }
+
+  uploadReceived() {
+    if (!this.pending.length) return;
+    const before = this.totalUploadBytes, queued = this.pending;
+    this.pending = [];
+    for (const { web, stride } of queued) this.update(web, stride);
+    this.lastUploadBytes = this.totalUploadBytes - before;
+  }
 
   add(words: Uint32Array<ArrayBuffer>, stride: number) {
     const bytes = stride * Uint32Array.BYTES_PER_ELEMENT;
@@ -178,6 +194,7 @@ export class WebMarks {
     this.passes.length = this.allBatches.length = this.loaded = this.count = 0;
     this.cells.clear();
     this.byBuffer.clear();
+    this.pending.length = 0;
     this.selectedPasses = undefined;
     this.camera = undefined;
   }

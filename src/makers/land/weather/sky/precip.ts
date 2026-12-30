@@ -181,13 +181,12 @@ export function finishSkyDiagnosis(
     };
   }
 
-  const earthLike = world.vapour.name === 'water' && world.meanTemperatureK > 275 && world.meanTemperatureK < 310;
-  const upper: UpperClouds = earthLike
-    ? {
-      nacreousStrength: smoothRange(52, 66, col.absLatDeg) * smoothRange(0.55, 0.95, -col.seasonSummer) * smoothRange(300, 900, col.ridgeWaveAmpM),
-      noctilucentStrength: smoothRange(0.62, 0.95, col.seasonSummer) * smoothRange(48, 58, col.absLatDeg) * smoothRange(-5.5, -7.5, col.solarElevationDeg) * smoothRange(-17, -14, col.solarElevationDeg),
-    }
-    : { nacreousStrength: 0, noctilucentStrength: 0 };
+  const upper: UpperClouds = {
+    nacreousStrength: 1 - sheets.reduce((clear, sheet) => sheet.cause === 'upper-atmosphere' && sheet.grains ? clear * (1 - sheet.cover) : clear, 1),
+    noctilucentStrength: world.vapour.frost?.mesosphericIce && world.meanTemperatureK > 275 && world.meanTemperatureK < 310
+      ? smoothRange(0.62, 0.95, col.seasonSummer) * smoothRange(48, 58, col.absLatDeg) * smoothRange(-5.5, -7.5, col.solarElevationDeg) * smoothRange(-17, -14, col.solarElevationDeg)
+      : 0,
+  };
 
   const rhoSfc = col.pressurePa[0]! / (specificGasConstant(world) * Math.max(col.temperatureK[0]!, 30));
   // source: Kok (2010) saltation threshold wind scaling with air density and gravity
@@ -270,7 +269,6 @@ export function finishSkyDiagnosis(
     if (storm.rollCloud > 0.5) activePhenomena.push('Volutus');
   }
   if (fog.intensity > 0.15) activePhenomena.push(`Fog: ${fog.cause}`);
-  if (upper.nacreousStrength > 0.4) activePhenomena.push('Nacreous');
   if (upper.noctilucentStrength > 0.4) activePhenomena.push('Noctilucent');
   if (dust.stormActive) activePhenomena.push('Dust storm');
   if (dust.haboobWall > 0.4) activePhenomena.push('Dust wall');

@@ -1,6 +1,7 @@
+import { eastNorth as frameAt } from '../../../../core/physics/frames/stand';
 // source: cloud/planet-clouds-4 views.rs, render.rs, clouds.rs, grow.rs, fog.rs, relief.rs, sunvol.rs; km
 import { smoothstep01 } from '../../../../core/math/smooth';
-import { add, cross, dot, len, scale, unit, type Vector3 } from '../../../../core/math/vec';
+import { add, dot, len, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import { broken } from '../../../../core/result';
 import type { VolumeOffset } from '../march/layout';
 import { packHalf2 } from '../march/half';
@@ -135,12 +136,6 @@ export interface CloudPackedSkyBuffers {
   readonly hasFog: boolean;
   readonly hasRelief: boolean;
   readonly hasSurf: boolean;
-}
-
-function frameAt(d: Vector3): [Vector3, Vector3] {
-  const s = Math.hypot(d[0], d[1]);
-  const e: Vector3 = s < 1e-9 ? [1, 0, 0] : [-d[1] / s, d[0] / s, 0];
-  return [e, cross(d, e)];
 }
 
 function wrap16(x: number): number {

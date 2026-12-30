@@ -6,7 +6,7 @@ import { moment, seconds } from '../../universe/time/clock';
 import type { BareSession } from '../../session/index';
 import type { VerbFault } from '../../session/plug/contract';
 import type { Steers } from './serve.dev';
-import { turnOf, type Waits } from './settled.dev';
+import { turnOf, type Waits } from './settled';
 import { heard } from '../../core/workers/spawn';
 
 interface Drive { readonly steer: Steers; readonly waits: Waits }

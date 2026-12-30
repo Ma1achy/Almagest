@@ -2,24 +2,26 @@ import { succeeded, type Result } from '../../../../core/result';
 import type { PastEvent, PastFault, WorldState } from './record';
 
 interface Watch {
+  readonly field?: PastEvent['field'];
   key(state: WorldState): string;
   says(before: WorldState, after: WorldState): { readonly what: string; readonly why: string };
 }
 
 const celsius = (kelvin: number) => Math.round(kelvin - 273.15);
 const AIR_GONE_PA = 100;
+export const hasAir = (state: Pick<WorldState, 'airPa'>) => state.airPa > AIR_GONE_PA;
 const CRUSTS: Readonly<Record<WorldState['tectonics'], string>> = {
   'mobile-lid': 'moving plates', episodic: 'a lid that breaks now and then', 'stagnant-lid': 'a stagnant lid', 'pipe-heat': 'heat pipes', none: 'no solid crust',
 };
 const lid = (state: WorldState) => CRUSTS[state.tectonics];
 
 const WATCHES: readonly Watch[] = [
-  { key: s => s.sea, says: (_, after) => ({
+  { field: 'sea', key: s => s.sea, says: (_, after) => ({
     what: after.sea === 'liquid' ? 'A sea of liquid water stands' : after.sea === 'ice' ? 'The water freezes'
       : after.sea === 'vapour' ? 'The water turns to vapour' : 'The surface water is gone',
     why: `the surface is at ${celsius(after.warmthK)} °C under ${after.airPa.toPrecision(3)} Pa of air`,
   }) },
-  { key: s => s.tectonics, says: (before, after) => ({
+  { field: 'tectonics', key: s => s.tectonics, says: (before, after) => ({
     what: `The crust goes from ${lid(before)} to ${lid(after)}`,
     why: `${after.heatWm2.toPrecision(2)} W/m² leaves the inside, and the surface water is ${after.sea}`,
   }) },
@@ -32,9 +34,9 @@ const WATCHES: readonly Watch[] = [
     why: after.dynamo ? `the core loses heat fast enough to turn over, with ${lid(after)} above`
       : `the core no longer loses heat fast enough, with ${lid(after)} above`,
   }) },
-  { key: s => s.airPa > AIR_GONE_PA ? 'air' : 'bare', says: (before, after) => ({
-    what: after.airPa > AIR_GONE_PA ? 'An air gathers' : 'The air is lost',
-    why: after.airPa > AIR_GONE_PA ? 'the ground has given off more gas than space has taken'
+  { field: 'air', key: s => hasAir(s) ? 'air' : 'bare', says: (before, after) => ({
+    what: hasAir(after) ? 'An air gathers' : 'The air is lost',
+    why: hasAir(after) ? 'the ground has given off more gas than space has taken'
       : `the star has stripped ${after.airLostPa.toPrecision(3)} Pa of gas, more than there was; before: ${before.airPa.toPrecision(3)} Pa`,
   }) },
   { key: s => s.gasShare > 0 ? 'envelope' : 'none', says: (_, after) => ({
@@ -61,7 +63,7 @@ export function eventsBetween(before: WorldState, after: WorldState,
       if (watch.key(mid.value) === watch.key(early)) early = mid.value;
       else late = mid.value;
     }
-    out.push({ ageGyr: late.ageGyr, moment: late.moment, ...watch.says(early, late) });
+    out.push({ ageGyr: late.ageGyr, moment: late.moment, ...watch.field && { field: watch.field }, ...watch.says(early, late) });
   }
   return succeeded(out.sort((a, b) => a.ageGyr - b.ageGyr));
 }

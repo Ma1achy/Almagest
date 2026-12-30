@@ -12,7 +12,7 @@ import { weatherSurface } from './skin';
 import { datumRadiusM } from './datum';
 import { editM } from './edits';
 
-export function compose(w: World, face: number, level: number, s: Sheet): Sheet {
+export function compose(w: World, face: number, level: number, s: Sheet, heightOnly = false): Sheet {
   const { x0, y0, nx, ny } = s;
   const at = (i: number) => direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx)));
   const measured: HeightForm[] = [];
@@ -41,7 +41,7 @@ export function compose(w: World, face: number, level: number, s: Sheet): Sheet 
   if (w.placed) broaden(w.place!, w.placed.lie, w.placed.level, w.radiusM, nx * ny, at, s.h, (s as Partial<LivingSheet>).water);
   const cellM = texelM(w.radiusM, level);
   if (w.placed && paints(w.place!, cellM)) {
-    const layer = paint(w.place!, w.placed.lie, w.placed.level, w.radiusM, cellM, nx * ny, at, !!w.living);
+    const layer = paint(w.place!, w.placed.lie, w.placed.level, w.radiusM, cellM, nx * ny, at, !!w.living, heightOnly);
     for (const [i, share] of layer.share.entries()) if (share > 0) s.h[i] = mix(s.h[i]!, layer.h[i]!, share);
     s.paint = layer;
   } else if (w.strewn && cellM < COLOUR_M[0]) {

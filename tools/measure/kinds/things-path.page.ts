@@ -20,7 +20,6 @@ import { sourceOfKind, WORLD_KINDS } from '../../../src/kinds/shared/registry/wo
 const RADIUS_M = 6_371_000, GROUND = 'proof/earth/ground', SIDE = [480, 320] as const;
 const ADDRESS = '10/273/448/247/0>8/12/3/0/17>A1/0/12/2048/2048';
 
-const mirrored = ([x, y, z]: Vector3): Vector3 => [x, y, -z];
 
 export interface Look { scene: string; of: string; distanceM: number; errorPx?: number; turn?: number; waitS?: number; scale?: number; bare?: boolean }
 export interface Shown { png: string; cover: number; colour: number[]; counts: unknown; numbers: unknown; bytes: number; draws: number; meshes: number; jobs: unknown; faults: string[]; frames: number }
@@ -35,7 +34,7 @@ const FOLDERS: Record<string, string> = { tree: 'tree', herb: 'herb', animal: 'a
 export function placeOn(items: readonly Item<object, object>[], by: Vector3 = [0, 0, 0]): Item<object, object>[] {
   return items.map(item => {
     const [x, y, z] = item.place.offset;
-    return { ...item, place: { ...item.place, frame: GROUND, offset: mirrored([x + by[0], y + by[1], RADIUS_M + z + by[2]]) } };
+    return { ...item, place: { ...item.place, frame: GROUND, offset: [x + by[0], y + by[1], RADIUS_M + z + by[2]] } };
   });
 }
 
@@ -47,7 +46,7 @@ export async function open() {
   device = await adapter.requestDevice({ requiredLimits: { maxBufferSize: Math.min(limits.maxBufferSize, 256 << 20), maxStorageBufferBindingSize: Math.min(limits.maxStorageBufferBindingSize, 256 << 20) } });
   device.addEventListener('uncapturederror', event => { errors.push((event as GPUUncapturedErrorEvent).error.message.slice(0, 600)); });
   matter = new PictureMatter(device);
-  const sun: Vector3 = mirrored(scale(unit([-0.55, -0.6, 0.5]), 1.496e11));
+  const sun: Vector3 = scale(unit([-0.55, -0.6, 0.5]), 1.496e11);
   const lamp = { id: 'sun', positionM: sun, radiusM: 6.957e8 };
   const day = daylightAt(RADIUS_M, undefined, { lamps: [{ ...lamp, channels: visibleBands.channels.map((_, index) => ({ index, band: {} as never, weight: 1, fluxNmgy: 1 })) }], occluders: [] } as never);
   if (!day.ok) throw Error('No daylight');
@@ -83,12 +82,12 @@ async function stage(name: string, of: string) {
 export async function look({ scene: name, of, distanceM, errorPx, turn = 0.245, waitS = 80, scale: over = 1, bare }: Look, toUpM = 3): Promise<Shown> {
   const { gather, out, index } = await stage(name, of), width = SIDE[0] * over, height = SIDE[1] * over;
   const to: Vector3 = [0, groups(of).length > 1 ? 10 : 0, RADIUS_M + toUpM], back = unit([Math.sin(turn), -Math.cos(turn), 0.12]), stands: Vector3 = [to[0] + back[0] * distanceM, to[1] + back[1] * distanceM, Math.max(RADIUS_M + 1.6, to[2] + back[2] * distanceM)];
-  const away = unit(sub(stands, to)), right = unit(cross([0, 0, 1], away)), down = scale(cross(away, right), -1), eye = mirrored(stands);
+  const away = unit(sub(stands, to)), right = unit(cross([0, 0, 1], away)), down = scale(cross(away, right), -1), eye = stands;
   const camera = { mode: 'fly', width, height, fovYDeg: 40, flyPos: [0, 0, 0], flyQuat: [0, 0, 0, 1] };
   const focalPx = height / 2 / Math.tan(20 * Math.PI / 180);
-  const now = { time: 0n, in: (id: string) => id === GROUND ? { eye, axes: [right, down, away].map(mirrored), metres: 1 } : null };
+  const now = { time: 0n, in: (id: string) => id === GROUND ? { eye, axes: [right, down, away], metres: 1 } : null };
   const rows = new FlatRows(24, 1), at = rows.next(), high = eye.map(Math.fround);
-  rows.floats.set([...high, 2 / width, ...eye.map((x, i) => x - high[i]!), -2 / height, ...mirrored(right), focalPx, ...mirrored(down), 1, ...mirrored(away), 0, 0, 1, 0, 0], at);
+  rows.floats.set([...high, 2 / width, ...eye.map((x, i) => x - high[i]!), -2 / height, ...right, focalPx, ...down, 1, ...away, 0, 0, 1, 0, 0], at);
   const view = { rows, eye: () => eye };
   const frameOf = { id: GROUND, kind: 'body', parent: null, unitPc: 1, cellSize: 0 };
   out.spaces.length = 0; out.space(frameOf as never);

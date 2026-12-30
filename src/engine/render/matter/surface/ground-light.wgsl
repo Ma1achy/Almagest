@@ -1,4 +1,4 @@
-fn sampleGround(vertex: SurfaceVertex, fp: f32, channel: u32) -> SurfaceSample {
+fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSample {
   // #place base
   // #place contact
   var skin = groundSkin(cover, area, altitudeM, face.normal, fp, cause);
@@ -7,6 +7,7 @@ fn sampleGround(vertex: SurfaceVertex, fp: f32, channel: u32) -> SurfaceSample {
   let view = mirrorView(skin.optics, face.normal, eye);
   let mirrorRay = groundRay(view, up);
   var sample: SurfaceSample;
+  readSoils(index);
   var totalSky = vec3f(0.0);
   var totalGround = vec3f(0.0);
   var reflected = vec3f(0.0);
@@ -17,7 +18,7 @@ fn sampleGround(vertex: SurfaceVertex, fp: f32, channel: u32) -> SurfaceSample {
     var visible = terrain.visible;
     // #place shadow
     heightM = skin.contact.heightM;
-    if (visible > 0.0 && skin.recipe.relief > 0.0) {
+    if (visible > 0.0 && largestFeatureM(skin.recipe) > fp) {
       visible *= recipeSun(skin.recipe, local.atM, inBasis(local.basis, face.normal), fp, skin.cause, inBasis(local.basis, shaft.sun), shaft.radiusRad);
     }
 // #place air-begin

@@ -45,7 +45,7 @@ export async function whyLate(ask: VerbAsk): Answer {
   const summary = !count && !jobs.length && !failing.length ? 'Nothing is late in this picture and no job is under way' :
     `${count} late in the picture (${late.map(l => `${l.count} ${l.what}`).join(', ') || 'none'}); ${jobs.length} jobs (${Object.entries(states).map(([k, n]) => `${n} ${k}`).join(', ') || 'none'}); ${failing.length} keep failing`;
   return succeeded({
-    summary,
+    summary, standing: asked.value.standing,
     ...passed && { starved: `${passed.source}/${passed.job} has waited ${round(passed.waitedMs / 1000)} s for a whole worker and would change ${round(passed.askedPx)} px, while short jobs that change less keep every worker's queue full (Jobs.startShort, src/engine/run/jobs/queue.ts)` },
     jobs: all ? sorted.map(told) : grouped(sorted).slice(0, SHOWN),
     ...!all && jobs.length > 1 && { each: 'why-late --all' },

@@ -1,3 +1,6 @@
+import type { Weather } from '../../../../makers/land/weather/gives';
+import { terrainWake } from '../../../../makers/land/weather/sky/wake';
+import { waveLayer } from '../../../../makers/land/weather/sky/wave-ice';
 import { add, cross, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import { failed, succeeded } from '../../../../core/result';
 import type { Waters } from '../../../../makers/land/waters/gives';
@@ -30,14 +33,15 @@ export function leeLiftM(at: Ground, wavelengthM: number): Answer<number> {
       const next = at(-(i + 1) * stepM, offsetM, wavelengthM / 6);
       if (!next.ok) return next;
       const slopeM = next.value.heightM - previous.value.heightM;
-      liftM += slopeM * Math.cos(2 * Math.PI * i / 26) * Math.exp(-i / (1.5 * 26)) / 3;
+      const responseM = slopeM * Math.exp(-i / (1.5 * 26)) / 3;
+      liftM += responseM * Math.cos(2 * Math.PI * i / 26);
       previous = next;
     }
   }
   return succeeded(liftM);
 }
 
-export function overRelief(air: WeatherSample, spot: Spot, waters: Waters | undefined, surfaceM: number): Answer<WeatherSample> {
+export function overRelief(air: WeatherSample, spot: Spot, waters: Waters | undefined, surfaceM: number, weather?: Weather): Answer<WeatherSample> {
   const { wind, sky, radiusM } = air;
   const { fog } = sky;
   if (!fog.flow && !sky.sheets.some(s => s.wave)) return succeeded(air);
@@ -61,9 +65,36 @@ export function overRelief(air: WeatherSample, spot: Spot, waters: Waters | unde
   }
   const sheets = [];
   for (const sheet of sky.sheets) {
-    if (!sheet.wave || spot.cellM >= sheet.cellWidthM) { sheets.push(sheet); continue; }
+    if (!sheet.wave || !sheet.grains && spot.cellM >= sheet.cellWidthM) { sheets.push(sheet); continue; }
     const along = unit(eastNorthToTangent(spot.direction, sheet.wave.eastMS, sheet.wave.northMS));
     const at = ground(waters, spot.direction, radiusM, along);
+    if (sheet.grains) {
+      const side = 32;
+      const stepM = sheet.cellWidthM / 6;
+      const heights = new Float64Array(side * side);
+      for (let i = 0; i < heights.length; i++) {
+        const bed = at((i % side - side / 2) * stepM, (Math.floor(i / side) - side / 2) * stepM, stepM);
+        if (!bed.ok) return bed;
+        heights[i] = bed.value.heightM;
+      }
+      let vapour: Float64Array | undefined;
+      if (weather && sheet.grains.crest.gas.transported) {
+        const across = cross(spot.direction, along);
+        vapour = new Float64Array(9);
+        for (let j = 0; j < vapour.length; j++) {
+          const offsetM = (j / (vapour.length - 1) - 0.5) * side * stepM;
+          const direction = unit(add(spot.direction, across, offsetM / radiusM));
+          const local = weather.at({ direction, cellM: spot.cellM, heightM: 0 }, 'sustained');
+          if (!local.ok) return local;
+          const fraction = local.value.upperVapourFraction;
+          if (fraction === undefined) return failed({ kind: 'part-not-in-yet', what: 'vapour above the tropopause' });
+          vapour[j] = fraction;
+        }
+      }
+      const grains = terrainWake(sheet.grains, heights, stepM, vapour);
+      if (grains) sheets.push({ ...sheet, ...waveLayer(grains, sheet.kindName, sheet.cause === 'upper-atmosphere', sheet.iceShare) });
+      continue;
+    }
     const lift = leeLiftM(at, sheet.cellWidthM);
     if (!lift.ok) return lift;
     // source: planet-clouds-4 clouds.rs, moist crest thickness and optical depth. Use the diagnosed condensation height and humidity.

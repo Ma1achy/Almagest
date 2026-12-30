@@ -1,5 +1,5 @@
 import { MILKY_WAY } from '../../catalogue/milky-way';
-import { unevenArms, unevenParams } from '../../physics/gas/flow/uneven';
+import { unevenArms, unevenParams, unevenWarp } from '../../physics/gas/flow/uneven';
 import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../../physics/galaxy-model';
 import { GalaxyPotential } from '../../physics/potential';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
@@ -23,6 +23,11 @@ import { boxMullerF32 } from './rotation';
 import { corrugation } from './warp';
 import { spurCurve } from './spurs';
 
+export function discPotential(params: ProceduralGalaxyParams) {
+  const equilibrium = !params.collisionalRing && !params.polarRing && !params.ramPressure;
+  return new GalaxyPotential(galaxyInput(params, equilibrium && USE_GAS_FIELD));
+}
+
 export function discPattern(given: ProceduralGalaxyParams, patternOnly = false): { ctx: GalaxyStructureContext; model: GalaxyPotential } {
   const params = unevenParams(given);
   const seed = params.seed >>> 0;
@@ -30,11 +35,10 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
     ? Math.max(0, Math.ceil(params.arms))
     : Math.min(Math.max(0, Math.ceil(params.arms)), 8);
   const winding: 1 | -1 = (params.winding ?? 1) < 0 ? -1 : 1;
-  const equilibrium = !params.collisionalRing && !params.polarRing && !params.ramPressure;
-  const model = new GalaxyPotential(galaxyInput(params, equilibrium && USE_GAS_FIELD));
+  const model = discPotential(params);
   const potential = USE_GALAXY_POTENTIAL ? model : null;
   const requested = Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;
-  const pitchRad = potential?.pitchRad ?? (model.profiles ? .8 * requested + .2 * model.pitchRad : requested);
+  const pitchRad = params.pitchOffsetDeg !== undefined ? model.pitchRad : potential?.pitchRad ?? (model.profiles ? .8 * requested + .2 * model.pitchRad : requested);
   const tanPitch = Math.tan(pitchRad);
 
   const floccClamped = Math.min(Math.max(params.flocc, 0.0), 1.0);
@@ -91,7 +95,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
       phase, rMax, wiggleAmp, wiggleFreq, wigglePhase, wave, beat });
   }
 
-  unevenArms(params, arms);
+  unevenArms(params, arms, tanPitch);
 
   // Quasi-periodic Poisson-clustered Kim & Ostriker (2002, 2006) magneto-Jeans sheared feathers (30-55 deg to arm!)
   const rBarMin = 0.18 * (1.0 - wBar) + wBar * (rBarTipFull + 0.04);
@@ -172,6 +176,7 @@ export function discPattern(given: ProceduralGalaxyParams, patternOnly = false):
     equilibriumGas: !!model.profiles,
     ...(model.profiles?.ring ? { warpStart: MILKY_WAY.warp.startKpc / scale, warpLimit: MILKY_WAY.warp.limit }
       : model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
+    ...unevenWarp(params, winding),
     units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },
     potential,
     rings,

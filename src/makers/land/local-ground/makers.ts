@@ -121,7 +121,7 @@ export function hiddenAt(m: Maker, points: ArrayLike<number>, sample: number): F
   );
 }
 
-export function fullAt(m: Maker, points: ArrayLike<number>, sample: number): Float32Array {
+export function fullAt(m: Maker, points: ArrayLike<number>, sample: number, heightOnly = false): Float32Array {
   if (isSmall(m)) {
     const out = new Float32Array(points.length / 2 * GROUND);
     for (let i = 0; i < points.length / 2; i++) out.set([SMALL_FLOOR.z, ...SMALL_FLOOR.sent, 0.95], i * GROUND);
@@ -162,6 +162,10 @@ export function fullAt(m: Maker, points: ArrayLike<number>, sample: number): Flo
   const p = livingPlace(m);
   const out = new Float32Array(points.length / 2 * GROUND);
   for (let i = 0; i < points.length / 2; i++) {
+    if (heightOnly && p.surface) {
+      out[i * GROUND] = p.surface(points[2 * i]!, points[2 * i + 1]!, sample).z;
+      continue;
+    }
     const g = p.ground(points[2 * i]!, points[2 * i + 1]!, sample);
     out.set([g.z, ...g.sent, 0.95], i * GROUND);
   }

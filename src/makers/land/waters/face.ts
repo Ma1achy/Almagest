@@ -8,6 +8,7 @@ import type { Gases } from '../../../universe/systems/air/sea';
 import { unit } from '../terrain/noise';
 import { floatOnWaters, worldAnnualBudget } from './budget';
 import type { DepthColumnReading } from './depth';
+import type { DissolvedMatter } from './light/optics';
 import type {
   HarbourReading,
   ParticlesWaterReading,
@@ -34,10 +35,17 @@ export interface LocalClimateSample extends LocalClimateForLevel {
   readonly riverSwell?: number;
 }
 
+export interface SpringWater {
+  readonly warmthK: number;
+  readonly saltGKg: number;
+  readonly matter: DissolvedMatter;
+}
+
 export interface ClosedBasinSample {
   readonly closed: boolean;
   readonly levelM: number;
   readonly salty: boolean;
+  readonly spring?: SpringWater;
 }
 
 export interface WatersSpatialIndex {

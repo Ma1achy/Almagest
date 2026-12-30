@@ -10,7 +10,7 @@ import { WebTree } from '../../../../src/engine/render/web/tree';
 import { workerCrew } from '../../../../src/engine/run/jobs/crew';
 import { SCREEN } from '../../../../src/engine/render/debug-picture/scene';
 import { Jobs } from '../../../../src/engine/run/jobs/queue';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS, Word } from '../../../../src/makers/cosmos/galaxy/types';
 import { chooseFields, fieldList, findFields, sciences } from '../../../../src/search/field/list.dev';
 import { addressedFieldService, type FieldRequest } from '../../../../src/search/field/service';
 import { fields } from '../../../../src/search/fields';
@@ -64,7 +64,7 @@ const sky = openCatalogue({ seed: place.seed }), star = resolveStar(place, sky, 
 const address = keyOf(place.where.galaxy);
 
 function world(asked: FieldRequest[], failures: string[] = []) {
-  const camera = defaultCamera(640, 480), record = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS);
+  const camera = defaultCamera(640, 480), record = new Float32Array(STELLAR_POINT_FLOATS);
   record.set(star.at);
   new Uint32Array(record.buffer)[Word.seed_id] = wordOf(star.in!);
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });

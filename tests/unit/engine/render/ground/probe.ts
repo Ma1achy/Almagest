@@ -5,7 +5,8 @@ import { reachableShader } from '../../../../../src/engine/render/matter/surface
 
 export function probeGeometry(setup: string, family: string) {
   const shader = surfaceGeometryCode(materialFrame(), 'stones', family)
-    .replace(/@fragment fn groundGeometry[\s\S]*?downPage = dpdy\(vertex.pageUV\);/, 'fn groundGeometry(vertex: SurfaceVertex, fp: f32) -> GroundGeometry {')
+    .replace('@fragment fn groundGeometry(vertex: SurfaceVertex)', 'fn groundGeometry(vertex: SurfaceVertex, givenM: f32)')
+    .replace('let fp = groundPixelSizeM(p, face.normal);', 'let fp = givenM;')
     .replaceAll('discard;', 'return GroundGeometry();');
   return reachableShader(shader + '\n' + soil.slice(soil.indexOf('fn nodeIndex(')) + setup.slice(0, setup.indexOf('let s = sampleGround(')) + `
     let hit = groundGeometry(p, pixel);

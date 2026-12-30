@@ -1,6 +1,5 @@
-import { cameraQuaternion, type CameraState } from '../../engine/render/camera/flight/state';
+import { type CameraState } from '../../engine/render/camera/flight/state';
 import { screenRows } from '../../engine/render/camera/flight/orientation';
-import { quatToRowMajorCam } from '../../core/physics/frames/rotation';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import type { BareSession } from '../index';
 import { convert, type FramePosition, type Vec3 } from '../../core/physics/frames/coordinates';
@@ -20,10 +19,10 @@ export function eyeOf({ camera, travel }: BareSession): Eye {
   const position = place && place.flyPos.every((v, i) => v === camera.flyPos?.[i]) ?
     { frame: place.at.frame.id, cell: [...place.at.cell] as Vec3, offset: [...place.at.offset] as Vec3 } : undefined;
   const eye: Eye = { camera: held, ...position && { position } };
-  const system = travel?.stars.saved;
+  const design = travel?.stars.focus.design;
+  const system = design ? { design: design.scene.frame.id } : travel?.stars.saved;
   if (!travel || !system) return eye;
-  const { at } = travel.place();
-  const rows = Array.from(quatToRowMajorCam(cameraQuaternion(camera)));
+  const { at, rows: seen } = travel.place(), rows = Array.from(screenRows(Float64Array.from(seen)));
   return { ...eye, star: { system, body: travel.target, at, rows } };
 }
 

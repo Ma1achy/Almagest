@@ -153,7 +153,7 @@ pub fn fall(
         let dir = v.unit();
         for k in 0..steps {
             let q = *p + dir * (l * ((k as f32 + 0.5) / steps as f32 - 0.5));
-            o.splat(q, r, area / steps as f32);
+            o.deposit_area(q, r, area / steps as f32);
         }
     }
     let _ = solid;

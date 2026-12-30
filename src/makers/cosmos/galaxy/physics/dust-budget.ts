@@ -7,7 +7,7 @@ export function columnArea(sx: number, sy: number, sz: number) {
   return (sx * sy * sz) / Math.min(sx, sy, sz);
 }
 
-export function splatTau(massDust: number, sx: number, sy: number, sz: number, kpcPerUnit: number) {
+export function cloudOpticalDepth(massDust: number, sx: number, sy: number, sz: number, kpcPerUnit: number) {
   return KAPPA_D * massDust / (2 * Math.PI * columnArea(sx, sy, sz) * (1000 * kpcPerUnit) ** 2);
 }
 

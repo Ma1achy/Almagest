@@ -40,7 +40,7 @@ const UNPROVED: readonly string[] = [
   'laid-records', 'long-lens', 'sight', 'small-and-dark', 'star-life', 'star-tree', 'vehicles', 'work-queue', 'world-sound',
 ];
 
-it.each([['motion-render', 'light'], ['reef', 'waters']])('reports what %s could not load before a visit', async (id, face) => {
+it.each([['motion-render', 'light'], ['reef', 'waters'], ['primordial', 'ages'], ['strange-worlds', 'interior']])('reports what %s could not load before a visit', async (id, face) => {
   const plug = plugs.find(plug => plug.id === id)!;
   const how = commonIn({}), ask = { seed: 1, how, moment: 0n, address: null };
   const take = async (asked: string) => failed({ kind: 'not-loaded', face: asked, why: 'planted' });
@@ -57,3 +57,27 @@ it('has every system check say so when nothing it reads loads', { timeout: 120_0
   expect(blind.sort()).toEqual([...UNPROVED].sort());
 });
 
+
+it('checks the live frame without opening faces and reports each deep check as it runs', async () => {
+  const { doctor } = await import('../../../../src/ui/agent/doctor.dev');
+  const events: string[] = [];
+  const session = {
+    ...sound(), obs: {},
+    faces: async () => {
+      events.push('faces');
+      return { cards: [{ ...plugs[0], doctor: () => { events.push('check'); } }], take: () => undefined };
+    },
+  };
+  await doctor(session as never, undefined, true);
+  expect(events).toEqual([]);
+  const full = await doctor(session as never, undefined, false, step => events.push(step.ms === undefined ? 'start' : 'done'));
+  expect(events).toEqual(['faces', 'start', 'check', 'done']);
+  expect(full.timings).toEqual([{ id: plugs[0]!.id, ms: expect.any(Number) }]);
+});
+
+it('reports the ground levels that actually reached the frame', async () => {
+  const { lod } = await import('../../../../src/ui/agent/more.dev');
+  const session = sound();
+  Object.assign(session.flat.answer, { groundLevels: { 2: 4, 9: 1 } });
+  expect(lod(session as never, undefined).groundLevels).toEqual({ 2: 4, 9: 1 });
+});

@@ -67,6 +67,7 @@ export interface WorldState {
 export interface PastEvent {
   readonly ageGyr: number;
   readonly moment: Moment;
+  readonly field?: 'sea' | 'air' | 'tectonics';
   readonly what: string;
   readonly why: string;
 }

@@ -108,7 +108,8 @@ export function recordFromCensusGalaxy(
     rBandLightLsun: galaxy.light.r,
     drawn,
     causes,
-    shape: drawnShape(causes, drawn, seed),
+    shape: { ...drawnShape(causes, drawn, seed), barLengthKpc: galaxy.barLength },
+    censusKind: galaxy.kind,
     look: options.look ?? MEASURED_LOOK,
   };
 }

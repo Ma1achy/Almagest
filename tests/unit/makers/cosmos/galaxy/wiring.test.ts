@@ -9,7 +9,7 @@ import { abundanceMatch, spiralHaloMass } from '../../../../../src/makers/cosmos
 import { swingTanPitch } from '../../../../../src/makers/cosmos/galaxy/physics/potential';
 import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../../../../src/core/physics/dynamics/units';
 import { ALL_SCENARIOS } from '../../../../../src/makers/cosmos/galaxy/presets/index';
-import { defaultParams, generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { defaultParams, makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { buildGalaxyScene } from '../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 import { evalLocalGalaxyDensity3D } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 import {
@@ -75,7 +75,7 @@ it('uses the same frequency tables after transfer to the LOD worker', () => {
 });
 
 it.each([1300, 1301])('places the x2, inner and R1/R2 rings at bar resonances for seed %i', seed => {
-  const scene = generateProceduralSplats({ ...PRESETS.barred, seed, nRings: 2, ringR: 3.5 });
+  const scene = makeGalaxyPopulation({ ...PRESETS.barred, seed, nRings: 2, ringR: 3.5 });
   const c = scene.structureCtx;
   const m = c.potential!;
   const { inner, outer, x2 } = c.rings!;
@@ -124,7 +124,7 @@ it('derives each progenitor from its share of light and retains the primary fram
   const models = galaxies.map(g => build(g.spec.params, false));
   expect(models).toHaveLength(2);
   expect(models[0]!.units).not.toEqual(models[1]!.units);
-  const generated = generateProceduralSplats(p);
+  const generated = makeGalaxyPopulation(p);
   expect(generated.structureCtx.units).toEqual(models[0]!.units);
   expect(generated.galaxies?.map(({ ctx }) => ctx.units)).toEqual(models.map(ctx => ctx.units));
   expect(models.every(ctx => ctx.gas === null)).toBe(true);

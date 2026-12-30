@@ -93,11 +93,13 @@ export class FlatThings implements OpenWorld {
         this.batch = !!byKind;
         const now = scene && this.place(scene, camera, frames, ahead, systems);
         if (!now || !shown) return;
-        const pictured = !!picture && !debug.items && !byKind;
+        const pictured = !!picture && (!!pictureBands || !debug.items) && !byKind;
         if (pictured) this.solid(out, camera, now, ahead, pictureBands);
-        const missing = pictured ? this.solids.missing : this.skeletons.missing;
-        this.count += pictured ? this.solids.numbers.things : this.draw(out, camera, now, byKind ?? new Map());
-        return [...Array.from({ length: this.things.placer.missing }, (_, i) => `${address}/cell ${i + 1}`), ...Array.from({ length: missing }, (_, i) => `${address}/plant ${i + 1}`)];
+        const missing = pictured ? this.solids.waitingFor : Array.from({ length: this.skeletons.missing }, (_, i) => 'plant ' + (i + 1));
+        const marked = out.marksLayer('marks') || out.marksLayer('lines');
+        const marks = marked ? this.draw(out, camera, now, byKind ?? new Map()) : 0;
+        this.count += pictured ? this.solids.numbers.things : marks;
+        return [...Array.from({ length: this.things.placer.missing }, (_, i) => `${address}/cell ${i + 1}`), ...missing.map(what => `${address}/${what}`)];
       },
     };
   }

@@ -22,7 +22,12 @@ export const HEADER = 8 + ACROSS ** 2;
 export const FACET_WORDS = 12, NODE_WORDS = 12;
 export const SOIL_NODES = (GROUND_SIDE + 1) ** 2, DEPOSIT_WORDS = 16;
 export const RELIEF_AT = HEADER + FACET_WORDS * FACETS + NODE_WORDS * SOIL_NODES;
-export const ROCK_AT = RELIEF_AT + 4;
+export const EDGES_AT = RELIEF_AT + 2;
+// source: the four bits below name the open sides of a page, this one a page with finer ones over all of it
+export const COVERED = 16;
+export const SOILS_AT = RELIEF_AT + 3;
+export const SHELL_AT = RELIEF_AT + 4;
+export const ROCK_AT = RELIEF_AT + 8;
 export const SCREE_AT = ROCK_AT + 32;
 export const ROCK_WORDS = SCREE_AT - ROCK_AT + 8;
 export const SOIL_WORDS = ROCK_AT + ROCK_WORDS + DEPOSIT_WORDS * SOIL_NODES;
@@ -76,4 +81,18 @@ export function soilFields(rows: Uint32Array, corners: number[], weights: number
   const field = (channel: number) => nodes.reduce((sum, node, i) => sum + weights[i]! * node[channel]!, 0);
   const kelvin = field(1);
   return { shares, wet: field(0), ...kelvin > 0 && { kelvin }, pebbles: field(2), water: field(3) };
+}
+
+
+export function edgedPages() {
+  const saved = new WeakMap<GroundSamples, GroundSamples>();
+  return (grid: GroundSamples, edges: number) => {
+    const last = saved.get(grid);
+    if (last?.rows?.[EDGES_AT - HEADER] === edges) return last;
+    const rows = grid.rows!.slice();
+    rows[EDGES_AT - HEADER] = edges;
+    const page = { ...grid, rows };
+    saved.set(grid, page);
+    return page;
+  };
 }

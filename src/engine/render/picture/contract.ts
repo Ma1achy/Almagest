@@ -7,6 +7,7 @@ import type { LitBrick } from '../volume/clouds/samples';
 import { encodeWithin, type WithinHit } from '../light/within/hit';
 import type { Channels } from './bands';
 import type { VolumeBlock } from './volume-store';
+import type { WebBands } from '../web/spectrum';
 
 export const SURFACE_HIT_FLOATS = 20;
 
@@ -116,6 +117,22 @@ export interface PackedFramePointBatch {
   readonly generalCandidates: number;
 }
 
+export const FRAME_POINT_WORDS = 12;
+export const WEB_POINT_FLAG = 32;
+
+export interface WebLightUpdate {
+  readonly revision: number;
+  readonly generalCandidates: number;
+  readonly count?: number;
+  readonly rows?: Float32Array<ArrayBuffer>;
+  readonly bands?: WebBands;
+}
+
+export interface PackedWebLight extends PackedFramePointBatch {
+  readonly revision: number;
+  readonly bands: WebBands;
+}
+
 export interface CustomVolumeGiver {
   readonly kind: 'custom-volume';
   readonly address: string;
@@ -129,6 +146,7 @@ export interface CustomVolumeGiver {
   readonly more?: readonly [number, number, number, number];
   readonly blocks?: readonly VolumeBlock[];
   readonly kept?: readonly VolumeBlock[];
+  readonly beside?: VolumeBlock;
   rows?(first: (key: string) => number | undefined): VolumeBlock;
 }
 
@@ -146,6 +164,15 @@ export interface VolumeMeasure {
 
 export type Space = 'deep' | 'body';
 
+export interface FillStep { readonly entry: string; readonly first: number; readonly order: number; readonly groups: number }
+
+export interface VolumeFill {
+  readonly modules: readonly string[];
+  readonly workBytes: number;
+  readonly steps: readonly FillStep[];
+  readonly bandsFrom: number;
+}
+
 export interface VolumeShaderPart {
   readonly id: string;
   readonly space: Space;
@@ -156,6 +183,7 @@ export interface VolumeShaderPart {
   readonly beginFn: string;
   readonly readingFn: string;
   readonly measure?: VolumeMeasure;
+  readonly fill?: VolumeFill;
 }
 
 export interface BodyShaderPart extends VolumeShaderPart {
@@ -291,6 +319,7 @@ export class LightScene {
   readonly points: PointGiver[] = [];
   readonly framePoints: FramePointGiver[] = [];
   readonly framePointBatches: PackedFramePointBatch[] = [];
+  webLight?: PackedWebLight;
   readonly customVolumes: CustomVolumeGiver[] = [];
   readonly far: FarLightGiver[] = [];
   readonly lamps: LampGiver[] = [];

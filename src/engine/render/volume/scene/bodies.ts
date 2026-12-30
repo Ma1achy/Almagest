@@ -11,7 +11,7 @@ import type { GroundBody } from '../../level/system';
 import type { Cell, World, WorldLevel } from '../../level/world';
 import { powerW, type Channels } from '../../picture/bands';
 
-export type BodyLightCollector = (body: GroundBody, out: FlatScene) => readonly string[] | undefined;
+export type BodyLightCollector = (body: GroundBody, out: FlatScene) => true | false | readonly string[];
 const collectors = new WeakMap<object, BodyLightCollector>();
 
 export function attachBodyLight<T extends Cell, P extends Cell>(level: WorldLevel<T, P>, collect: BodyLightCollector): WorldLevel<T, P> {
@@ -64,11 +64,11 @@ export class BodyLight {
   }
 
   collect(request: BareRequest, channels: Channels, tell: (fault: AnswerFault) => void) {
-    return (body: GroundBody, out: FlatScene): readonly string[] | undefined => {
+    return (body: GroundBody, out: FlatScene): ReturnType<BodyLightCollector> => {
       const address = body.pictureKey;
       if (!address || !body.place) {
         tell({ kind: 'part-not-in-yet', what: 'Address for light from ' + body.address });
-        return;
+        return false;
       }
       let entry = this.pending.get(address);
       if (!entry) {
@@ -79,10 +79,11 @@ export class BodyLight {
       entry.used = true;
       if (!entry.answer) return [address];
       const power = entry.answer.ok ? powerW(entry.answer.value, channels) : entry.answer;
-      if (!power.ok) { tell(power.error); return; }
+      if (!power.ok) { tell(power.error); return false; }
       const space: BodySpace = out.spaces[out.space(body.system)]!;
       const { position, radiusM } = body.sphere;
       (space.emitters ??= []).push({ galaxyAddress: body.place.galaxy, address, positionM: position, radiusM, watts: power.value });
+      return true;
     };
   }
 }
@@ -98,9 +99,10 @@ export function withBodyLight(world: World): World {
       const before = scene.spectra.count;
       const late = systems.flat(item, eye, scene, radiusPx, errorPx);
       if (body.ring || body.chart && !body.chart.resolved.has(body.sphere.id)) return late;
-      scene.spectra.discardAfter(before);
-      const waiting = collect(body, scene);
-      return waiting && late ? [...late, ...waiting] : waiting ?? late;
+      const light = collect(body, scene);
+      if (light === true) scene.spectra.discardAfter(before);
+      if (typeof light === 'boolean') return late;
+      return late ? [...late, ...light] : light;
     },
   } } };
 }

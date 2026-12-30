@@ -1,15 +1,15 @@
 import { cameraViewKey, cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../camera/flight/state';
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../universe/stream/names';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../../../../makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as STRIDE, SourceShape, GalacticComponent, Word } from '../../../../makers/cosmos/galaxy/types';
 import { associationOffset, clusterSources, clusterUnresolvedSources, kingTable, sampleKingRadius, type ClusterUnresolvedSource } from '../../../../makers/cosmos/galaxy/subsystems/stars/cluster-king';
 import { smoothstep01, type GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
-import { SplatBufferWriter } from '../../../../makers/cosmos/galaxy/subsystems/writer';
+import { StellarPointWriter } from '../../../../makers/cosmos/galaxy/subsystems/writer';
 import { DARK_MARGIN, foreground, detectionLimit, clusterLuminosityFunction, memberRankStep } from '../../../../makers/cosmos/galaxy/subsystems/stars/members';
 
 const CAPACITY = 32768;
 
-function place(writer: SplatBufferWriter, s: ClusterUnresolvedSource, seed: number, j: number, lum: number) {
+function place(writer: StellarPointWriter, s: ClusterUnresolvedSource, seed: number, j: number, lum: number) {
   const draw = (k: number) => randF32(seed, STREAM_PHOTO_KNOTS, s.seed, 4 * j + k);
   const loose = s.concentration === .5;
   const [dx,dy,dz] = loose ? associationOffset(s.seed,Math.floor(draw(3)*4)) : [0,0,0];
@@ -27,8 +27,8 @@ function place(writer: SplatBufferWriter, s: ClusterUnresolvedSource, seed: numb
     sx: 1e-4, sy: 1e-4, sz: 1e-4, qx: 0, qy: 0, qz: 0, qw: 1,
     lum1e6Lsun: lum, u0: s.logAgeYr, u1: s.logZSolar,
     tauV0: 0, microDetail: 0, dustOrNeb: 0, clsId: 1,
-    component: s.concentration === 1.5 ? SplatComponent.HALO : SplatComponent.CLUMP,
-    archetype: SplatArchetype.POINT_STAR,
+    component: s.concentration === 1.5 ? GalacticComponent.HALO : GalacticComponent.CLUMP,
+    archetype: SourceShape.POINT_STAR,
     seedId: (Math.imul(s.seed, 0x9e3779b1) + j) >>> 0,
   });
   if (lum < 1e-8) writer.buf[(writer.count - 1) * STRIDE + Word.log_amp] = Math.log(Math.expm1(lum));
@@ -38,7 +38,7 @@ const DARK_TRAVEL = .01;
 
 export class ClusterFrame {
   readonly sources: ClusterUnresolvedSource[];
-  readonly members: SplatBufferWriter;
+  readonly members: StellarPointWriter;
   private readonly slots = new Map<number, number>();
   private readonly placementSeeds: Float64Array;
   private readonly drawRanks: Float64Array;
@@ -100,7 +100,7 @@ export class ClusterFrame {
     this.sources = list.filter(s => !groups || s.concentration === 1.5);
     this.totals = this.sources.map(s => s.lum1e6LsunR);
     this.functions = this.sources.map(s => clusterLuminosityFunction(s.lum1e6LsunR, s.logAgeYr));
-    this.members = new SplatBufferWriter(this.sources.length ? CAPACITY : 1);
+    this.members = new StellarPointWriter(this.sources.length ? CAPACITY : 1);
     this.owners = new Int32Array(this.members.capacity);
     this.lights = new Float64Array(this.members.capacity);
     this.ranks = new Uint32Array(this.members.capacity);

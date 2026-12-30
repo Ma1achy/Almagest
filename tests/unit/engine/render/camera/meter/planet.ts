@@ -4,7 +4,7 @@ import srgbWgsl from '../../../../../../src/engine/render/shaders/srgb.wgsl?raw'
 import hist from '../../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
 import reading from '../../../../../../src/engine/render/camera/meter/light-reading.wgsl?raw';
 import constants from '../../../../../../src/generated/shaders/constants.gen.wgsl?raw';
-import { installLook } from '../../../../../../src/engine/render/camera/graph/observe';
+import { installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
 import type { LookId } from '../../../../../../src/engine/render/camera/graph/looks';
 import { displayLevels, lookLevel, meterWeights } from '../../../../../../src/engine/render/camera/observe/tone';
 import { besideLook, worldMeter, worldShare } from '../../../../../../src/engine/render/camera/meter/scene-exposure';

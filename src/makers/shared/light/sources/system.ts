@@ -1,5 +1,6 @@
+import { turn, turnBack } from '../../../../core/physics/frames/coordinates';
 import { localSources } from './local';
-import { add, dot, scale, unit, type Vector3 } from '../../../../core/math/vec';
+import { add, unit, type Vector3 } from '../../../../core/math/vec';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { AnswerFault, PlaceAsked, Spot, Take } from '../../../../universe/address/faces';
 import { placeKey, type PlaceParts } from '../../../../universe/address/place-key';
@@ -73,10 +74,8 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
   if (!selected) return failed({ kind: 'nothing-there', address, what: 'body' });
   const { body, light, record } = selected;
   const centre = positions.get(body.id)!;
-  // source: session/star-systems/placement.ts basisInScene reverses the second ground axis.
-  const [x, y, z] = turnOf(system, body, moment);
-  const local = (v: Readonly<Vector3>): Vector3 => [dot(v, x), -dot(v, y), dot(v, z)];
-  const outward = ([a, b, c]: Vector3) => add(add(scale(x, a), y, -b), z, c);
+  const axes = turnOf(system, body, moment).flat();
+  const local = (v: Readonly<Vector3>) => turn(axes, v);
   const onGround = (source: ResolvedLightSource) => ({ ...source, direction: local(source.direction) });
   let orbit: ReturnType<typeof orbitSources> | undefined;
   const column = (spot: Spot) => body.mix && airColumn(address, body, body.mix.gases, spot.heightM ?? 0, spot.cellM ** 2);
@@ -86,7 +85,7 @@ export async function systemLight(asked: PlaceAsked, parts: PlaceParts, age: Sys
     const radiusM = body.radius + (spot?.heightM ?? 0);
     orbit ??= orbitSources(system, members, body.id, primary?.id, moment, positions, built);
     if (lamps && spot) return localSources(asked, body.radius, local, orbit, airAbove, spot, band, lamps);
-    const normal = spot && unit(outward(spot.direction));
+    const normal = spot && unit(turnBack(axes, spot.direction));
     const answer = lightAnswer(sourcesForPlace({
       moment, band, ...orbit, airAbove, sample: lamps?.sample,
       candidates: [...orbit.candidates, ...lamps?.systemCandidates ?? [], ...lamps?.candidates ?? []],

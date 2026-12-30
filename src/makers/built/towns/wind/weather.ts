@@ -1,5 +1,6 @@
+import { eastNorth } from '../../../../core/physics/frames/stand';
 // source: cloud/buildings 18d744f11 planet-wind/weather.ts
-import { type Vector3, Rand, clamp, cross, dot, hash4, mix, noiseGradient, noise, sat, scale, smooth, unit } from '../../../land/surfaces/core.ts';
+import { type Vector3, Rand, clamp, cross, dot, hash4, mix, noiseGradient, noise, sat, scale, smooth } from '../../../land/surfaces/core.ts';
 import { type WindBody, engineSpeed } from './body.ts';
 
 export interface WeatherState { v: Vector3; dT: number; depth: number; wet: number; press: number }
@@ -77,7 +78,7 @@ export class SeededWeather implements Weather {
   at(d: Vector3, t: number, o: WeatherState): WeatherState {
     const b = this.b, k = this.k, lat = Math.asin(clamp(d[2], -1, 1)) * 180 / Math.PI, wob = this.waves(d, t);
     const x = (lat + 0.13 * this.belt * wob.a) / this.belt, ax = Math.abs(x), ns = Math.sign(x);
-    const r = Math.hypot(d[0], d[1]) + 1e-9, E: Vector3 = [-d[1] / r, d[0] / r, 0], N = cross(d, E), sg = Math.sign(b.spin) || 1;
+    const [E, N] = eastNorth(d), sg = Math.sign(b.spin) || 1;
     let e = 0, n = 0; o.dT = b.dT; o.depth = b.depth; o.press = 0;
     if (b.locked) {
       // source: tidally locked circulation models
@@ -111,7 +112,7 @@ export class SeededWeather implements Weather {
       }
       for (let a = 0; a < 3; a++) v[a]! += V * (T[a]! * Math.cos(inflow) - I[a]! * Math.sin(inflow));
       if (q.front && u > 0.08 && u < 3.2) {
-        const ec = unit([-q.c[1], q.c[0], 0]), nc = cross(q.c, ec), hs = Math.sign(q.c[2]) || 1;
+        const [ec, nc] = eastNorth(q.c), hs = Math.sign(q.c[2]) || 1;
         const X = b.R * dot(d, ec) / q.rm, Y = hs * b.R * dot(d, nc) / q.rm;
         if (Y < 0.25) {
           const xf = 0.9 * Math.sin(Math.min(-Y, 2.6) * 0.62 + 0.15) * Math.exp(-0.05 * Y * Y) - 0.12 * Y * Y * 0.5;
@@ -137,7 +138,7 @@ export class MapWeather implements Weather {
     const x = lon * m.nx - 0.5 + m.nx, j = y | 0, i = Math.floor(x), fx = x - i, fy = y - j;
     let q = t / m.dt; q = this.loop ? ((q % m.nt) + m.nt) % m.nt : clamp(q, 0, m.nt - 1);
     const a = Math.min(q | 0, m.nt - 1), c = this.loop ? (a + 1) % m.nt : Math.min(a + 1, m.nt - 1), ft = q - a;
-    const r = Math.hypot(d[0], d[1]) + 1e-9, N2 = m.nx * m.ny;
+    const N2 = m.nx * m.ny;
     const rd = (A: Float32Array | undefined, z: number) => {
       if (!A) return z;
       const g = (k: number) => {
@@ -146,7 +147,7 @@ export class MapWeather implements Weather {
       };
       return mix(g(a), g(c), ft);
     };
-    const e = rd(m.u, 0), n = rd(m.v, 0), E: Vector3 = [-d[1] / r, d[0] / r, 0], N = cross(d, E);
+    const e = rd(m.u, 0), n = rd(m.v, 0), [E, N] = eastNorth(d);
     o.v = [E[0] * e + N[0] * n, E[1] * e + N[1] * n, N[2] * n];
     o.dT = rd(m.dT, this.b.dT); o.depth = rd(m.depth, this.b.depth); o.wet = rd(m.wet, 0.05); o.press = 0; return o;
   }

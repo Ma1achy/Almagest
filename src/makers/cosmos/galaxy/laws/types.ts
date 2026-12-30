@@ -1,3 +1,4 @@
+import type { Kind } from '../../../../universe/census/galaxy';
 import type { StarPlace } from '../../../../universe/address';
 import type { Moment } from '../../../../universe/time/clock';
 import type { Atom, Inventory } from '../../../../universe/elements';
@@ -139,6 +140,7 @@ export interface GalaxyLawRecord {
   readonly shape: GalaxyShapeRecord;
   readonly look: GalaxyLookRecord;
   readonly drawn?: ProceduralGalaxyParams;
+  readonly censusKind?: Kind;
 }
 
 export interface GasPhaseState {

@@ -16,3 +16,26 @@ it('does not pass a late reply from the old maker to the new request', async () 
   expect(made.get(second)).toEqual({ from: 'new' });
   expect(made.get(first)).toEqual({ from: 'old' });
 });
+
+it('shares the cancellation value when a flight leaves many requests behind', async () => {
+  const { Jobs, workCancelled } = await import('../../../../../src/engine/run/jobs/queue');
+  const { EndlessWeb } = await import('../../../../../src/session/web/stream');
+  const { positionAt, universeFrame } = await import('../../../../../src/core/physics/frames/coordinates');
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => {}), stop() {} });
+  const source = { id: 'tiles', jobs: { make: { estimateMs: 20 } } };
+  const signals: AbortSignal[] = [], replies: Promise<unknown>[] = [];
+  const web = new EndlessWeb((tile, signal) => {
+    signals.push(signal);
+    const reply = jobs.request<import('../../../../../src/engine/simulate/web/work').TileAnswer>(source, 'make', tile, 'going', signal);
+    replies.push(reply.catch(cause => cause));
+    return reply;
+  }, undefined, { reach: [1] });
+  try {
+    web.look(positionAt(universeFrame(), [0, 0, 0]));
+    expect(signals.length).toBeGreaterThan(1);
+    web.cancelWork();
+    for (const signal of signals) expect(signal.reason).toBe(workCancelled);
+    for (const reply of await Promise.all(replies)) expect(reply).toBe(workCancelled);
+    expect(workCancelled.name).toBe('AbortError');
+  } finally { web.destroy(); jobs.stop(); }
+});

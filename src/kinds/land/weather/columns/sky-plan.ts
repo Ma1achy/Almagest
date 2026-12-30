@@ -1,5 +1,6 @@
+import { eastNorth } from '../../../../core/physics/frames/stand';
 // source: cloud/planet-clouds-4 views.rs, place.ts; cause-driven page, voxel, relief, fog and star-depth plan; km
-import { add, cross, dot, scale, unit, type Vector3 } from '../../../../core/math/vec';
+import { add, dot, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import { failed, succeeded } from '../../../../core/result';
 import type { Waters } from '../../../../makers/land/waters/gives';
 import { weatherSurfaceM } from '../../../../makers/shared/particles/cover';
@@ -84,9 +85,7 @@ function horizonDirection(eyeDir: Vector3, forwardBody: Vector3): Vector3 {
   ];
   const l = Math.hypot(flat[0], flat[1], flat[2]);
   if (l > 1e-4) return [flat[0] / l, flat[1] / l, flat[2] / l];
-  const s = Math.hypot(eyeDir[0], eyeDir[1]);
-  const e: Vector3 = s < 1e-9 ? [1, 0, 0] : [-eyeDir[1] / s, eyeDir[0] / s, 0];
-  return cross(eyeDir, e);
+  return eastNorth(eyeDir)[1];
 }
 
 function stepAhead(eyeDir: Vector3, fwd: Vector3, km: number, radiusKm: number): Vector3 {
@@ -213,9 +212,7 @@ export function sampleReliefFromWaters(
   if (nx < 8 || halfKm <= 0 || radiusKm <= 0) {
     return failed({ kind: 'outside-law', law: 'relief patch', says: 'Give positive radius, half width and at least 8 cells.' });
   }
-  const s = Math.hypot(centerDir[0], centerDir[1]);
-  const e: Vector3 = s < 1e-9 ? [1, 0, 0] : [-centerDir[1] / s, centerDir[0] / s, 0];
-  const n = cross(centerDir, e);
+  const [e, n] = eastNorth(centerDir);
   const cellKm = (2 * halfKm) / nx;
   const cellM = cellKm * 1000;
   const h = nx * 0.5;

@@ -1,4 +1,7 @@
+import { clusterWork } from '../../../../../src/kinds/cosmos/primordial/web/cluster-work';
+import type { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { afterEach, describe, expect, it } from 'vitest';
+import { scheduler } from 'node:timers/promises';
 import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 import { NONE } from '../../../../../src/universe/common';
 import { momentAtCosmicGyr } from '../../../../../src/universe/ages/cosmic-time';
@@ -7,6 +10,10 @@ import { held } from '../../../../../src/kinds/cosmos/primordial/web/map';
 import { addressRow, keyOf } from '../../../../../src/universe/rows';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
+import { makeFrame } from '../../../../../src/engine/render/frame/world';
+import type { BareRequest } from '../../../../../src/engine/render/frame/choice';
+import { DEBUG } from '../../../../../src/engine/run/config/debug-overlay';
+import { primordialWorld } from '../../../../../src/kinds/cosmos/primordial/web/world';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { LightScene } from '../../../../../src/engine/render/picture/contract';
@@ -63,7 +70,7 @@ function makeScene(width: number, height: number, bands = visibleBands): LightSc
 }
 
 describe('primordial light-picture integration', () => {
-  afterEach(() => new Promise(resolve => setTimeout(resolve, 0)));
+  afterEach(() => scheduler.yield());
 
   it('draws the first-light wall with dipole, polarisation, SZ cluster shadows, recombination slab volumes, and GPU parity', async () => {
     const [east, north, fwd] = frameFor(AXIS);
@@ -496,6 +503,7 @@ describe('primordial light-picture integration', () => {
     const darkCpu = traceReference(darkScene);
     expect(darkCpu.radianceWm2Sr[0]).toBeGreaterThan(0);
 
+    expect((await earlySoon()).ok).toBe(true);
     const universe = { seed: 1, how: NONE };
     const take = facesFor([primordial], universe)(primordial);
     const host = await openPrimordialPicture(undefined, take);
@@ -503,19 +511,26 @@ describe('primordial light-picture integration', () => {
     const frames = flightFrames(1);
     const camera = { ...defaultCamera(), width: 8, height: 6 };
     const flatScene = new FlatScene();
-    const spaceIdx = flatScene.space(frames.scene);
-    (flatScene.spaces[spaceIdx] as PrimordialSpace).primordial = {
-      seed: 1,
-      how: NONE,
-      moment: 0n,
-      view: 'primordial/web-gas',
-    };
+    const request: BareRequest = { seed: 1, camera, frames, time: 0n, address: frames.scene.id,
+      debug: { ...DEBUG, system: 'primordial/web-gas' }, viewChanged: true };
+    let job: Promise<unknown> | undefined;
+    const jobs = { request: (_source, _name, ask) => job = Promise.resolve(clusterWork.jobs.region.run(ask as never)) } as Pick<Jobs, 'request'>;
+    const world = primordialWorld({ ...universe, take, jobs: () => jobs, cause: () => 0, wake: () => {} });
+    world.begin!(request);
+    world.levels({ request, camera, bodies: null });
+    expect(world.late).toEqual(expect.arrayContaining([expect.stringMatching(/^primordial\/clusters /)]));
+    await job;
+    await scheduler.yield();
+    const supplied = world.levels({ request, camera, bodies: null });
+    makeFrame({ roots: world.roots, levels: supplied }, request, { errorPx: 1, budget: 8 }, flatScene);
+    const space = (flatScene.spaces as PrimordialSpace[]).find(space => space.primordial)!;
+    expect(space.primordial?.clusters?.length).toBeGreaterThan(0);
     const webScene = makeScene(8, 6, microwaveBands);
     valueOf(host.giveLight!({ camera, frames, scene: flatScene, force: true }, webScene, webScene.channels));
     expect(webScene.points.length + webScene.volumes.length).toBeGreaterThan(0);
     expect(webScene.surfaceHits).toBeDefined();
 
-    (flatScene.spaces[spaceIdx] as PrimordialSpace).primordial = {
+    space.primordial = {
       seed: 1,
       how: NONE,
       moment: 0n,
@@ -536,14 +551,14 @@ describe('primordial light-picture integration', () => {
       ...universe, moment: 0n, address: null, args: [], flags: { steps: '8' }, take,
     }));
     expect(flightReply).toMatchObject({ steps: 8 });
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await scheduler.yield();
 
     const bubbleReply = valueOf(await primordial.verbs[2]!.answer({
       ...universe, moment: 0n, address: null, args: [], flags: { z: '11' }, take,
     }));
     expect(bubbleReply).toMatchObject({ redshift: 11 });
     expect((bubbleReply as { address: string }).address).not.toContain('primordial/');
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await scheduler.yield();
 
     const deepReply = valueOf(await primordial.verbs[1]!.answer({
       ...universe, moment: 0n, address: null, args: [], flags: { exposure: '600', 'from-mpc': '3200', slices: '1' }, take,
@@ -558,7 +573,7 @@ describe('primordial light-picture integration', () => {
     const fieldList = await primordial.fields.open();
     expect(fieldList.length).toBe(4);
     const jobs = await primordial.jobs();
-    expect(jobs.map(j => j.id)).toEqual(['primordial/early', 'primordial/web']);
+    expect(jobs.map(j => j.id)).toEqual(['primordial/clusters', 'primordial/early', 'primordial/web']);
   });
 
   it('compiles zero GPU pipelines in bare mode, dispatches every shipping WGSL view into FlatHost pass, and surfaces GPU faults', async () => {
@@ -663,7 +678,7 @@ describe('primordial light-picture integration', () => {
         const frame = mkFrame(view);
         expect(gpuHost.prepare(frame)).toBe(true);
         expect(gpuHost.draw(frame)).toBe(true);
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await scheduler.yield();
       }
       expect(reading.faults).toEqual([]);
       expect(pipelines).toContain('primordial foreground');

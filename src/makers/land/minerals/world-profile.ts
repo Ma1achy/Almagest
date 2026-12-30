@@ -13,6 +13,7 @@ import { airSeaAtMoment, type AirSeaState, type ChemistryTimeError } from './che
 import type { SoilOptics } from './optics';
 import { balanceUnitInventories, buildRawBlueprints, mineralizeUnit } from './profile/blueprints';
 import { rawProvinceWeights } from './profile/provinces';
+import type { SurfacePast } from '../../cosmos/interiors/past/surface';
 
 export type BodyRegime =
   | 'airless-rock'
@@ -83,6 +84,7 @@ export interface WorldMineralProfile {
   readonly hostGiantDipoleT: number;
   readonly hostOrbitRadii: number;
   readonly hostBeltDoseSvYr?: number;
+  readonly liquidHistory?: { readonly today: boolean; readonly lastEndedGyrAgo?: number };
 }
 
 // source: total solar irradiance, IAU 2015 resolution B3, W/m^2
@@ -186,9 +188,10 @@ export interface ProfileAsk {
   readonly groundAt?: GroundAt;
   readonly crustAt?: CrustAt;
   readonly hostMagnetism?: HostMagnetism;
+  readonly past?: SurfacePast;
 }
 
-export function buildWorldProfile({ system, body, moment, groundAt, crustAt, hostMagnetism }: ProfileAsk): Result<WorldMineralProfile, ChemistryTimeError> {
+export function buildWorldProfile({ system, body, moment, groundAt, crustAt, hostMagnetism, past }: ProfileAsk): Result<WorldMineralProfile, ChemistryTimeError> {
   const seed = ownSeed(system, body), chain = worldSeed(system, body), recordAgeGyr = system.spec.age;
   const { mix } = body, made = inventoriesWithoutMix(body, system.spec.elements ?? solar);
   const crustNow = mix?.layers.crust ?? made.crust, mantle = mix?.layers.mantle ?? made.mantle, waterShare = mix?.water ?? made.waterShare;
@@ -213,7 +216,7 @@ export function buildWorldProfile({ system, body, moment, groundAt, crustAt, hos
     crust: crustNow,
     mantle,
     sea: mix?.layers.sea ?? made.sea,
-  }, moment);
+  }, moment, past?.now);
   if (!chemistry.ok) return failed(chemistry.error);
   const airSea = chemistry.value;
 
@@ -244,6 +247,7 @@ export function buildWorldProfile({ system, body, moment, groundAt, crustAt, hos
   }));
 
   const giant = body !== host && (host.make === 'giant' || host.make === 'neptune');
+  const lastSea = past?.formerSeas.at(-1);
 
   return succeeded({
     bodyId: body.id,
@@ -263,6 +267,7 @@ export function buildWorldProfile({ system, body, moment, groundAt, crustAt, hos
     crust,
     units,
     airSea,
+    ...past && { liquidHistory: { today: past.now.sea === 'liquid', lastEndedGyrAgo: lastSea && past.now.ageGyr - lastSea.toGyr } },
     heatAxis,
     hostGiantDipoleT: hostMagnetism?.dipoleSurfaceT ?? 0,
     hostOrbitRadii: hostMagnetism?.orbitRadii ?? (giant && body.orbit ? body.orbit.a / host.radius : 0),

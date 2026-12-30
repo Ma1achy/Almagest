@@ -1,6 +1,8 @@
 import { hypot, positivePower } from '../../../../core/math/det';
+import { len, sub } from '../../../../core/math/vec';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { add, clamp, dot, noise, sat, scale, shown, smooth, unit } from '../../terrain/noise';
+import type { SpringWater } from '../face';
 import type { InlandWaterHit } from '../sea/level';
 
 export const RIVER_STRIDE = 10;
@@ -33,13 +35,24 @@ export function bentPlaceM(placeM: Vector3, texelM: number, radiusM: number, see
   return scale(unit(b), radiusM);
 }
 
+export function directionOfRiver(riverM: Vector3, texelM: number, radiusM: number, seed: number, toleranceM: number): Vector3 {
+  let placeM = riverM;
+  // source: the channel survey in tests/unit/kinds/land/planet/living/ground/river-site.ts, 16 corrections by the residual.
+  for (let i = 0; i < 16; i++) {
+    const residualM = sub(riverM, bentPlaceM(placeM, texelM, radiusM, seed));
+    if (len(residualM) < toleranceM) break;
+    placeM = scale(unit(add(placeM, residualM)), radiusM);
+  }
+  return unit(placeM);
+}
+
 export interface InlandWaters {
   readonly seed: number;
   readonly radiusM: number;
   readonly rivers?: Float32Array;
   readonly lakes?: Float32Array;
   readonly spatialIndex?: { readonly cellsAcross: number; readonly start: Uint32Array; readonly list: Uint32Array };
-  readonly closedBasinAt?: (dir: Vector3) => { readonly closed: boolean; readonly levelM: number; readonly salty: boolean } | undefined;
+  readonly closedBasinAt?: (dir: Vector3) => { readonly closed: boolean; readonly levelM: number; readonly salty: boolean; readonly spring?: SpringWater } | undefined;
 }
 
 export const NO_INLAND: InlandWaterHit = { kind: 'none', baseLevelM: 0, baseDepthM: 0, dischargeM3S: 0, flowEastMS: 0, flowNorthMS: 0, salty: false, distanceToEdgeM: Infinity };
@@ -96,7 +109,7 @@ export function inlandWaterAt(
   if (closed?.closed && closed.levelM > 0) {
     const bedM = bedAt(dir);
     if (bedM < closed.levelM) {
-      return { hit: { ...NO_INLAND, kind: 'closed-sea', baseLevelM: closed.levelM, baseDepthM: closed.levelM - bedM, salty: closed.salty, distanceToEdgeM: 0 }, riverInfluenceShare: 0 };
+      return { hit: { ...NO_INLAND, kind: closed.spring ? 'pool' : 'closed-sea', spring: closed.spring, baseLevelM: closed.levelM, baseDepthM: closed.levelM - bedM, salty: closed.salty, distanceToEdgeM: 0 }, riverInfluenceShare: 0 };
     }
   }
 

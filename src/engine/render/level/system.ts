@@ -1,3 +1,4 @@
+import { WORLD_GLOBE_START_PX } from '../../run/level/field-levels';
 import { datumBoundsM } from '../../../makers/land/planet-sites/land/ground/datum';
 import { galaxySeed, placeOf, starPlace } from '../../../universe/address';
 import { placeKey, type PlaceParts } from '../../../universe/address/place-key';
@@ -32,8 +33,6 @@ export interface GroundBody extends Cell {
   view?: { eye: Vec3; axes: [Vec3, Vec3, Vec3]; widthPx: number; heightPx: number; focalPx: number };
 }
 
-// source: body/shaders/trace.wgsl, radius at which land is read
-const LAND_PX = 6;
 const centre: Vec3 = [0, 0, 0];
 export const planetColour = 0xffffac68;
 // source: minimum width requested for the bare system marks
@@ -92,7 +91,7 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
     size({ sphere, distanceM, ring }) {
       const radiusM = ring ? sphere.ring!.outer : sphere.land?.datum ? datumBoundsM(sphere.land.datum).high : sphere.radiusM;
       const patchable = !ring && !!(sphere.land || sphere.planet?.giant);
-      return { radiusM, distanceM, errorM: patchable ? radiusM / LAND_PX : 0 };
+      return { radiusM, distanceM, errorM: patchable ? radiusM / WORLD_GLOBE_START_PX : 0 };
     },
     children: body => groundAvailable && body.view && !body.ring && (body.sphere.land || body.sphere.planet?.giant) ? ['ground'] : [],
     flat({ sphere, chart, system, own, ring: isRing }, _, out, radiusPx) {
@@ -101,10 +100,11 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
       const sun = sphere.albedo === undefined, colour = sun ? heatColour(sphere.temperatureK) : planetColour;
       if (!chart && !isRing && radiusPx < ballPx(sun)) {
         if (out.litStars && sun && sphere.temperatureK > 0 && !sphere.hole)
-          out.spectra.put(out.marks.count, 1, undefined, 0, sphere.temperatureK, radiusM);
+          out.spectra.put(out.space(system), position, out.marksLayer('marks') ? out.marks.count : 0xffffffff, 1, undefined, 0, sphere.temperatureK, radiusM);
         out.mark(out.space(system), ...position, colour, 0, leastPx?.(sun) ?? 3, Shape.disc, 2 * radiusM);
         return;
       }
+      if (!out.marksLayer('patches')) return;
       const frame = out.space(own ?? system);
       // source: flat-sphere, sagitta of a circular arc, with the original mesh limit
       const side = Math.min(64, Math.max(2, Math.ceil(Math.sqrt(radiusPx))));

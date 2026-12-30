@@ -1,3 +1,4 @@
+import { shareDraws } from '../search/distance/galaxy';
 import { plannedStepS, type TravelPlan } from '../engine/run/level/forecast';
 import type { WorkState } from '../engine/run/memory/port';
 import { type Recovery } from '../engine/render/gpu/recovery/restore';
@@ -19,20 +20,24 @@ import { PictureHosts } from '../engine/render/frame/picture-hosts';
 import type { ChangeShelf } from '../names/change/shelf';
 import type { UniverseChanges } from '../names/change/updates';
 import { UniverseClock } from '../universe/time/clock';
-import { failed, succeeded, type Result } from '../core/result';
+import { work } from '../engine/run/jobs/index';
+import { attempt, failed, succeeded, type Result } from '../core/result';
 import type { RecordFault } from '../universe/interface';
 import { timeLimitWords } from '../universe/time/now';
 import { heard } from '../core/workers/spawn';
 import type { BareChanges } from './saving/kept-changes';
-import { commonIn, type Settings } from '../universe/common';
+import { commonIn, NONE, type Settings } from '../universe/common';
 import { seedOf } from '../core/random/universe';
 import type { visitFaces } from './plug/visit-faces';
 import type { BareLook } from './views/index.dev';
 import { freshViewing } from './views/words';
+import type { GalaxyWish } from './galaxy/search';
 import type { BareTravel } from './flight/travel';
 import type { Destination } from './workers/address';
 
 const NO_MARKS: ChangeMark[] = [];
+// source: OURS, five questions a second while a galaxy is looked for
+const ASK_AGAIN_MS = 200;
 
 export class BareSession {
   readonly clock: UniverseClock;
@@ -45,6 +50,8 @@ export class BareSession {
   private readonly axes = new Map<string, GalaxyAxes>();
   private eye?: FlightFrames;
   private readonly galaxyRide = new GalaxyRide();
+  private addressWorker?: Worker;
+  private endDraws?: () => void;
   private workerOpened = false;
   private readonly opens: (() => void)[] = [];
   private dirty = true;
@@ -55,6 +62,15 @@ export class BareSession {
   get forecast() { return this.plan; }
   anticipate(plan?: TravelPlan<BareSession['camera']>) {
     this.plan = plan;
+    const worker = this.addressWorker;
+    if (worker && this.workerOpened && plan?.search) {
+      const landing = this.travel?.landingWish(plan.search.address);
+      if (landing) {
+        if (landing.star) work().know('catalogue star', landing.star.key, landing.star);
+        const sent = attempt(() => worker.postMessage({ landing }), why => ({ kind: 'preparation' as const, why }));
+        if (!sent.ok) this.notice('Could not prepare the landing. ' + String(sent.error.why));
+      }
+    }
     this.markDirty();
   }
   flightStepS(stepS: number, halfDistanceS: number) {
@@ -66,11 +82,16 @@ export class BareSession {
     if (state !== 'pressure') this.state = state;
     (this.flat ?? this.detached)?.control(state);
   }
-    held = false;
+  held = false;
+  drawingHeldView = false;
   onWake?: () => void;
   get start() { return this.destination.start ?? 'spiral'; }
   get params() { return this.axes.get(this.address)!.params; }
-  get address() { return this.eye?.scene.id ?? ''; }
+  get address() { return this.eye?.scene.kind === 'universe' ? '' : this.eye?.scene.id ?? ''; }
+  get findingStart() { return this.eye?.scene.kind === 'universe' && !this.startRefused; }
+  private startRefused?: string;
+  get startFault() { return this.startRefused; }
+  get sceneUnitPc() { return this.eye!.scene.unitPc; }
   get structure() { return this.flat?.starFrame === this.address ? this.flat.structure : undefined; }
   travel?: BareTravel;
   look?: BareLook;
@@ -120,6 +141,16 @@ export class BareSession {
     return succeeded(found.value);
   }
 
+  async axesNear({ start, fromMpc }: GalaxyWish, wanted: () => boolean): Promise<Result<GalaxyAxes, { kind: 'galaxy visit'; message: string }> | undefined> {
+    while (wanted() && this.flat) {
+      const reply = await this.flat.inquire({ of: 'galaxy-near', start, fromMpc });
+      if (!reply.ok) return failed({ kind: 'galaxy visit', message: reply.error.say });
+      const found = reply.value as Result<GalaxyAxes, { kind: string; message: string }> | null;
+      if (found) return found.ok ? found : failed({ kind: 'galaxy visit', message: found.error.message });
+      await new Promise(done => setTimeout(done, ASK_AGAIN_MS));
+    }
+  }
+
   useAxes(axes: GalaxyAxes) {
     Object.assign(this.camera, cameraIn(this.camera, this.flightFrames(), axes.frame));
     this.remember(axes);
@@ -143,7 +174,7 @@ export class BareSession {
     return travel;
   }
 
-  async whenOpened() { if (!this.eye) await new Promise<void>(done => { this.opens.push(done); }); }
+  async whenOpened() { if (!this.address && !this.startRefused) await new Promise<void>(done => { this.opens.push(done); }); }
 
   async visit(found?: BareTravel) {
     await this.keeping();
@@ -201,7 +232,9 @@ export class BareSession {
       },
       worker: () => {
         const worker = new Worker(new URL('./workers/address.worker.ts', import.meta.url), { type: 'module' });
-        worker.postMessage({ ...destination, at: this.eye?.scene.id ?? destination.at, time: this.clock.now });
+        this.addressWorker = worker;
+        this.endDraws?.();
+        worker.postMessage({ ...destination, at: this.address || destination.at, time: this.clock.now });
         return worker;
       },
       learn: news => { this.travel?.learn(news); },
@@ -215,8 +248,30 @@ export class BareSession {
       }
       if (lease.active && this.flat) {
         this.flat.openedAt(start);
+        this.flat.onOpenFault = why => {
+          this.startRefused = why;
+          for (const done of this.opens.splice(0)) done();
+          this.markDirty();
+        };
+        this.flat.onWebOpen = data => {
+          this.eye = data.frames;
+          const { cellSize } = data.frames.scene, { cell, offset } = data.centre;
+          this.camera.panGal = [0, 1, 2].map(axis => cell[axis]! * cellSize + offset[axis]!) as [number, number, number];
+          this.camera.place = undefined;
+          this.workerOpened = true;
+          this.markDirty();
+        };
         this.flat.onOpen = data => {
-          if (!this.eye) this.remember({ frame: data.frames.scene, params: data.params });
+          const axes = { frame: data.frames.scene, params: data.params };
+          if (this.findingStart) {
+            if (this.camera.mode === 'fly') this.orbitIn(axes);
+            else {
+              this.camera.panGal = [0, 0, 0];
+              this.camera.place = undefined;
+              this.remember(axes);
+            }
+          } else if (!this.eye) this.remember(axes);
+          if (this.addressWorker) this.endDraws = shareDraws(this.addressWorker, destination.seed, destination.how ?? NONE);
           this.workerOpened = true;
           for (const done of this.opens.splice(0)) done();
         };
@@ -231,6 +286,7 @@ export class BareSession {
       }
     }, () => {
       if (this.gpu.phase === 'closed') {
+        this.endDraws?.();
         this.detached?.close();
         this.detached = undefined;
       } else if (this.workerOpened && this.flat) this.detached = this.flat.detach();
@@ -246,9 +302,12 @@ export class BareSession {
 
   markDirty() { this.dirty = true; this.onWake?.(); }
 
-  get changed() { return !this.held && this.dirty; }
+  get changed() { return (!this.held || this.drawingHeldView) && this.dirty; }
 
-  wantsFrame() { return !this.held && (this.dirty || this.later || this.uncapped && !!this.flat?.ready); }
+  wantsFrame() {
+    return this.held ? this.drawingHeldView && (this.dirty || this.later) :
+      this.dirty || this.later || this.uncapped && !!this.flat?.ready;
+  }
 
   frame(width: number, height: number) {
     const began = profileMs(), { flat, camera } = this;
@@ -258,7 +317,7 @@ export class BareSession {
       this.dirty = true;
     }
     if (!this.workerOpened || !this.ready || !this.wantsFrame() || !flat || flat.saturated) return;
-    this.travel?.syncClock();
+    if (!this.held) this.travel?.syncClock();
     const behind = !this.dirty && this.later;
     this.dirty = this.later = false;
     if (this.debug.fields || this.fieldWire.active) this.fieldWire.prepare(flat, this.kept?.store, commonIn(this.obs));

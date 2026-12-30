@@ -7,15 +7,15 @@ import { SurfacePages } from './pages.gpu';
 import { ShadeBinding } from '../../things/shade-binding.gpu';
 import { attempt, failed, succeeded, unhandled, type Result } from '../../../../core/result';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
-import type { AnswerFault, Take } from '../../../../universe/address/faces';
+import type { AnswerFault, Take, UniverseAsked } from '../../../../universe/address/faces';
 import type { FlatFrame, Host } from '../../frame/hosts';
 import type { Lease } from '../../gpu/lease.gpu';
-import { compiled, renderPipeline, type PipelineFault } from '../../gpu/pipelines.gpu';
+import { renderPipeline, type PipelineFault } from '../../gpu/pipelines.gpu';
 import { NEAR_M, type FlatView } from '../../debug-picture/view';
 import { deviceFault, type MatterFault } from './binding.gpu';
 import { surfaceFault, surfaceFaces, type SurfaceFaces, type SurfacePoint } from './answers';
 import { SurfacePatches, type SurfaceRange } from './patches';
-import { packTriangles } from './triangles';
+import { packTriangles, type PackedTriangles } from './triangles';
 import { surfaceFarCode, surfaceGeometryCode, surfaceHitCode, surfaceNearCode, surfaceReadCode, surfaceSkyCode, surfaceVertexCode, type SurfaceTarget } from './shader';
 import { exposureForms } from '../../../simulate/matter/mixture';
 import { FAMILIES } from '../../../simulate/matter/families/index';
@@ -35,8 +35,7 @@ export interface SurfacePass {
   covered(ranges: readonly SurfaceRange[]): void;
 }
 type Frame = FlatFrame;
-type Pipelines = [GPURenderPipeline, GPURenderPipeline, GPURenderPipeline, GPURenderPipeline];
-type Ready = Result<{ faces: SurfaceFaces; pipes: Pipelines; vertex: GPUShaderModule; format: GPUTextureFormat; ground: string }, AnswerFault | PipelineFault>;
+type Ready = Result<{ faces: SurfaceFaces; vertex: GPUShaderModule; format: GPUTextureFormat; ground: string }, AnswerFault | PipelineFault>;
 function message(error: AnswerFault | MatterFault | PipelineFault): string {
   switch (error.kind) {
     case 'matter-limit': return 'Fit ' + error.bytes + ' bytes of matter in ' + error.limitBytes;
@@ -75,10 +74,10 @@ function patchFamilies(patches: readonly (SurfaceRange & { points: SurfacePoint[
   return out;
 }
 
-function makePipeline(device: GPUDevice, vertex: GPUShaderModule, fragment: GPUShaderModule, entryPoint: string, format: GPUTextureFormat, debug: boolean, label = entryPoint) {
+function makePipeline(device: GPUDevice, vertex: GPUShaderModule, fragment: GPUShaderModule, entryPoint: string, format: GPUTextureFormat, debug: boolean, label = entryPoint, raised = false) {
   return renderPipeline(device, label, {
     label, layout: 'auto', primitive: { topology: 'triangle-list' },
-    vertex: { module: vertex, entryPoint: 'surfaceVertex', constants: { nearM: NEAR_M } },
+    vertex: { module: vertex, entryPoint: 'surfaceVertex', constants: { nearM: NEAR_M, raised: Number(raised) } },
     fragment: { module: fragment, entryPoint, targets: entryPoint === 'surfaceHit' || entryPoint === 'groundGeometry'
       ? [{ format: 'rgba32uint' }, { format: 'rgba32uint' }]
       : [{ format: debug ? 'rgba32float' : format,
@@ -87,30 +86,22 @@ function makePipeline(device: GPUDevice, vertex: GPUShaderModule, fragment: GPUS
   });
 }
 
-async function prepareSurface(device: GPUDevice, take: Take, ground: string): Promise<Ready> {
-  const faces = await surfaceFaces(take);
+async function prepareSurface(device: GPUDevice, take: Take, ground: string, universe?: UniverseAsked): Promise<Ready> {
+  const faces = await surfaceFaces(take, universe);
   if (!faces.ok) return faces;
-  const made = attempt(() => ({
-    vertex: device.createShaderModule({ label: 'Surface vertex', code: surfaceVertexCode() }),
-    coarse: device.createShaderModule({ label: 'Ground far', code: surfaceHitCode(ground) }),
-    far: device.createShaderModule({ label: 'Surface far', code: surfaceFarCode(ground, 'both') }),
-    read: device.createShaderModule({ label: 'Surface read', code: surfaceReadCode(ground) }),
-    sky: device.createShaderModule({ label: 'Surface sky', code: surfaceSkyCode() }),
-    format: navigator.gpu.getPreferredCanvasFormat(),
-  }), cause => ({ kind: 'pipeline', label: 'Surface', message: 'Could not open surface shader', cause } as const));
-  if (!made.ok) return made;
-  const { vertex, coarse, far, read, sky, format } = made.value;
-  const pipes = await compiled([
-    makePipeline(device, vertex, far, 'surfacePixel', format, false),
-    makePipeline(device, vertex, read, 'readSurface', format, true),
-    makePipeline(device, vertex, sky, 'surfacePixel', format, false),
-    makePipeline(device, vertex, coarse, 'surfaceHit', format, false, 'Ground far'),
-  ]);
-  return pipes.ok ? succeeded({ faces: faces.value, pipes: pipes.value, vertex, format, ground }) : pipes;
+  const vertex = attempt(() => device.createShaderModule({ label: 'Surface vertex', code: surfaceVertexCode() }),
+    cause => ({ kind: 'pipeline', label: 'Surface', message: 'Could not open surface shader', cause } as const));
+  return vertex.ok ? succeeded({ faces: faces.value, vertex: vertex.value, format: navigator.gpu.getPreferredCanvasFormat(), ground }) : vertex;
 }
 
-export async function openSurface(lease: Lease, take: Take, ground: string): Promise<Host<FlatFrame>> {
-  return new SurfaceHost(lease.device, await prepareSurface(lease.device, take, ground), await ThingHits.open(lease.device));
+const WHOLE = {
+  far: { key: 'Surface far', entry: 'surfacePixel', code: surfaceFarCode },
+  read: { key: 'Surface read', entry: 'readSurface', code: (ground: string, target: SurfaceTarget) => surfaceReadCode(ground, undefined, target) },
+  coarse: { key: 'Ground far', entry: 'surfaceHit', code: (ground: string, target: SurfaceTarget) => surfaceHitCode(ground, undefined, target) },
+} as const;
+
+export async function openSurface(lease: Lease, take: Take, ground: string, universe?: UniverseAsked): Promise<Host<FlatFrame>> {
+  return new SurfaceHost(lease.device, await prepareSurface(lease.device, take, ground, universe), await ThingHits.open(lease.device));
 }
 
 type CachedNear = 'pending' | GPURenderPipeline | PipelineFault;
@@ -123,6 +114,7 @@ class SurfaceHost implements Host<Frame> {
   private triangles?: GPUBuffer;
   private paths?: GPUBuffer;
   private surrounding?: GPUBuffer;
+  private uploaded?: PackedTriangles;
   private patches?: SurfacePatches;
   private revision = 0;
   surfaceRevision = '';
@@ -133,6 +125,7 @@ class SurfaceHost implements Host<Frame> {
   private soilNearKey?: string;
   private triNearKey?: string;
   waiting = false;
+  private handedOver = false;
   drawnRows = 0;
   private readonly pages: SurfacePages;
   private readonly shade: ShadeBinding;
@@ -152,16 +145,27 @@ class SurfaceHost implements Host<Frame> {
     }
   }
 
-  private request(key: string, entry: string, code: (ground: string) => string, wake: () => void): CachedNear {
+  private request(key: string, entry: string, code: (ground: string) => string, wake: () => void, raised = false): CachedNear {
     const cached = this.nearPipes.get(key);
-    if (cached) return cached;
+    if (cached) {
+      if (cached === 'pending') this.waiting = true;
+      return cached;
+    }
     if (!this.ready.ok) return 'pending';
+    // source: OURS, the browser reads a shader's text before it does anything else, 30 to 100 ms for the ground's, so a frame hands over one
+    if (this.handedOver) { this.waiting = true; return 'pending'; }
+    this.handedOver = true;
     const { vertex, format, ground } = this.ready.value;
     const mod = attempt(() => this.device.createShaderModule({ label: key, code: code(ground) }),
       cause => ({ kind: 'pipeline', label: key, message: 'Could not open ' + key + '. ' + String(cause), cause } as const));
-    if (!mod.ok) { this.nearPipes.set(key, mod.error); return mod.error; }
+    if (!mod.ok) {
+      this.nearPipes.set(key, mod.error);
+      wake();
+      return mod.error;
+    }
+    this.waiting = true;
     this.nearPipes.set(key, 'pending');
-    heard(makePipeline(this.device, vertex, mod.value, entry, format, false, key).then(res => {
+    heard(makePipeline(this.device, vertex, mod.value, entry, format, entry === 'readSurface', key, raised).then(res => {
       this.nearPipes.set(key, res.ok ? res.value : res.error);
       this.revision++;
       wake();
@@ -169,7 +173,19 @@ class SurfaceHost implements Host<Frame> {
     return 'pending';
   }
 
-  private requestNear(target: Exclude<SurfaceTarget, 'both'>, families: ReadonlySet<string>, wake: () => void) {
+  private whole(frame: Frame, name: keyof typeof WHOLE, target: SurfaceTarget) {
+    const { key, entry, code } = WHOLE[name];
+    return this.built(frame, key + ' ' + target, entry, ground => code(ground, target));
+  }
+
+  private built(frame: Frame, key: string, entry: string, code: (ground: string) => string): GPURenderPipeline | undefined {
+    const pipe = this.request(key, entry, code, () => frame.surface!.wake());
+    if (pipe === 'pending') { this.waiting = true; return undefined; }
+    if ('kind' in pipe) { this.tell(frame, pipe); return undefined; }
+    return pipe;
+  }
+
+  private requestNear(target: SurfaceTarget, families: ReadonlySet<string>, wake: () => void) {
     if (!families.size) return undefined;
     const key = 'Surface near ' + target + ':' + [...families].sort().join(',');
     this.request(key, 'surfacePixel', ground => surfaceNearCode(ground, families, target), wake);
@@ -178,6 +194,7 @@ class SurfaceHost implements Host<Frame> {
 
   prepare(frame: Frame) {
     this.waiting = false;
+    this.handedOver = false;
     this.drawnRows = 0;
     this.ranges.length = 0;
     this.draws = undefined;
@@ -205,12 +222,14 @@ class SurfaceHost implements Host<Frame> {
     this.drawnRows = pages.value;
     this.inspect = material.inspect;
     if (surface.hits) {
+      if (this.patches.soil.length) this.whole(frame, 'coarse', 'soil');
+      if (patches.length) this.whole(frame, 'coarse', 'triangles');
       const triangles = new Set(patches.flatMap(patch => patch.points.map(point => FAMILIES[point.recipe.family]!.id)));
       this.draws = groundDraws(frame.scene.soil, this.patches.soil, triangles, program => {
         const { stage, family } = program, key = programName(program);
         const pipe = stage === 'soil' || stage === 'triangles'
-          ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage), () => surface.wake())
-          : this.request(key, 'groundGeometry', ground => surfaceGeometryCode(ground, stage, family), () => surface.wake());
+          ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage), () => surface.wake(), stage === 'soil')
+          : this.request(key, 'groundGeometry', ground => surfaceGeometryCode(ground, stage, family), () => surface.wake(), stage !== 'flat');
         if (pipe === 'pending') {
           this.waiting = true;
           this.report(frame, key + ' is compiling. Drawing far triangles.');
@@ -224,7 +243,10 @@ class SurfaceHost implements Host<Frame> {
     const packed = packTriangles(patches, surface, material, limit);
     if (!packed.ok) return this.tell(frame, packed.error);
     const { triangles, paths, surrounding, count, ranges } = packed.value;
-    const upload = (buffer: GPUBuffer | undefined, data: Float32Array<ArrayBuffer>, label: string) => {
+    const upload = (buffer: GPUBuffer | undefined, data: Float32Array<ArrayBuffer>, previous: Float32Array | undefined, label: string) => {
+      const words = new Uint32Array(data.buffer);
+      const last = previous && new Uint32Array(previous.buffer);
+      if (buffer && last?.length === words.length && words.every((word, i) => word === last[i])) return buffer;
       if (!buffer || buffer.size < data.byteLength) {
         const next = device.createBuffer({ label, size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         buffer?.destroy();
@@ -233,12 +255,15 @@ class SurfaceHost implements Host<Frame> {
       device.queue.writeBuffer(buffer, 0, data);
       return buffer;
     };
+    const previous = this.uploaded;
+    this.uploaded = undefined;
     const sent = attempt(() => {
-      this.triangles = upload(this.triangles, triangles, 'Surface triangles');
-      this.paths = upload(this.paths, paths, 'Surface paths');
-      this.surrounding = upload(this.surrounding, surrounding, 'Ground neighbours');
+      this.triangles = upload(this.triangles, triangles, previous?.triangles, 'Surface triangles');
+      this.paths = upload(this.paths, paths, previous?.paths, 'Surface paths');
+      this.surrounding = upload(this.surrounding, surrounding, previous?.surrounding, 'Ground neighbours');
     }, deviceFault);
     if (!sent.ok) return this.tell(frame, sent.error);
+    this.uploaded = packed.value;
     this.ranges = ranges;
     this.drawnRows += count;
     const minCellM = reading.choices.reduce((best, choice) => Math.min(best, choice.distanceM / Math.max(reading.eye.focalPx, 1)), Infinity);
@@ -255,6 +280,10 @@ class SurfaceHost implements Host<Frame> {
       return failed({ kind: 'outside-law', law: 'ground hits', says: 'Bind surface matter and match the camera dimensions.' });
     if (!this.ranges.length && !this.patches?.soil.length) return succeeded(undefined);
     if (!this.draws) return failed({ kind: 'part-not-in-yet', what: 'ground hit draws' });
+    const { shading, far, triangles } = this.draws;
+    const soil = !!shading.size || !!far.length && !!this.whole(frame, 'coarse', 'soil');
+    const other = !!this.ranges.length && (!!triangles.length || !!this.whole(frame, 'coarse', 'triangles'));
+    if (!soil && !other) return succeeded(undefined);
     const draw = (pass: GPURenderPassEncoder, contacts: GPUTextureView[] | 'geometry') =>
       Number(this.draw({ ...frame, pass, bindMatter: matterFor(pass) }, contacts));
     return this.hits.encode(step, preserve, surface.bands, draw, 'ground',
@@ -264,7 +293,6 @@ class SurfaceHost implements Host<Frame> {
   draw(frame: Frame, hit?: GPUTextureView[] | 'geometry') {
     const { pass, views, surface, bindMatter } = frame;
     if (!this.ready.ok || !surface || !pass || !views || !bindMatter) return this.tell(frame, { kind: 'part-not-in-yet', what: 'surface bindings' });
-    const { pipes } = this.ready.value;
     const readyPipe = (key: string | undefined) => {
       const entry = key ? this.nearPipes.get(key) : undefined;
       if (!entry || entry === 'pending') return undefined;
@@ -274,7 +302,7 @@ class SurfaceHost implements Host<Frame> {
       }
       return entry;
     };
-    const bindGroup = (pipeline: GPURenderPipeline, soilOnly: boolean, params?: GPUBuffer) => this.device.createBindGroup({
+    const bindGroup = (pipeline: GPURenderPipeline, soilOnly: boolean, params?: GPUBuffer, deferred = false) => this.device.createBindGroup({
       layout: pipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: views } }, { binding: 1, resource: { buffer: surface.vertices } },
@@ -284,8 +312,8 @@ class SurfaceHost implements Host<Frame> {
         ],
         { binding: 7, resource: { buffer: this.surrounding ?? this.pages.buffer } },
         ...this.pages.bindings,
-        ...hit === 'geometry' ? [this.pages.reliefBinding] : hit && soilOnly
-          ? hit.map((resource, i) => ({ binding: 11 + i, resource })) : [],
+        ...hit && deferred ? [this.pages.reliefBinding] : [],
+        ...hit && hit !== 'geometry' && deferred ? hit.map((resource, i) => ({ binding: 11 + i, resource })) : [],
         ...params ? [{ binding: 5, resource: { buffer: params } }] : [],
       ],
     });
@@ -298,61 +326,73 @@ class SurfaceHost implements Host<Frame> {
         }
       };
       if (params) {
-        const pipeline = pipes[1];
-        const bound = bind(pipeline, 1, surface.bands);
-        if (!bound.ok) return bound;
-        return attempt(() => {
-          pass.setPipeline(pipeline);
-          pass.setBindGroup(0, bindGroup(pipeline, false, params));
-          if (hit !== 'geometry') this.shade.bind(pass, pipeline, 2, frame.standing);
-          this.pages.draw(pass, true);
-          triangles();
-        }, deviceFault);
+        for (const target of ['soil', 'triangles'] as const) {
+          const soil = target === 'soil';
+          if (!(soil ? this.patches!.soil : this.ranges).length) continue;
+          const pipeline = this.whole(frame, 'read', target);
+          if (!pipeline) continue;
+          const bound = bind(pipeline, 1, surface.bands);
+          if (!bound.ok) return bound;
+          const drawn = attempt(() => {
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, bindGroup(pipeline, soil, params));
+            this.shade.bind(pass, pipeline, 2, frame.standing);
+            if (soil) this.pages.draw(pass, true);
+            else triangles();
+          }, deviceFault);
+          if (!drawn.ok) return drawn;
+        }
+        return succeeded(undefined);
       }
-      const farPipe = hit ? pipes[3] : pipes[0];
-      const use = (pipeline: GPURenderPipeline, soilOnly: boolean) => {
-        const bound = bind(pipeline, 1, surface.bands);
+      const farPipe = (target: SurfaceTarget) => this.whole(frame, hit ? 'coarse' : 'far', target);
+      const use = (pipeline: GPURenderPipeline, soilOnly: boolean, deferred = false) => {
+        // a page laid flat has no material and no fine heights
+        const bound = pipeline === this.draws?.laid ? succeeded(undefined) : bind(pipeline, 1, surface.bands);
         if (!bound.ok) return bound;
         return attempt(() => {
           pass.setPipeline(pipeline);
-          pass.setBindGroup(0, bindGroup(pipeline, soilOnly));
+          pass.setBindGroup(0, bindGroup(pipeline, soilOnly, undefined, deferred));
           if (hit !== 'geometry') this.shade.bind(pass, pipeline, 2, frame.standing);
         }, deviceFault);
       };
       if (hit) {
         const { geometry, shading, far } = this.draws!;
         for (const [pipe, runs] of hit === 'geometry' ? geometry : shading) {
-          const bound = use(pipe, true);
+          const bound = use(pipe, true, pipe !== this.draws!.laid);
           if (!bound.ok) return bound;
           const drawn = attempt(() => this.pages.drawSoil(pass, runs), deviceFault);
           if (!drawn.ok) return drawn;
         }
         if (hit === 'geometry') return succeeded(undefined);
-        if (far.length) {
-          const bound = use(farPipe, false);
+        const pipe = far.length ? farPipe('soil') : undefined;
+        if (pipe) {
+          const bound = use(pipe, true, true);
           if (!bound.ok) return bound;
           const drawn = attempt(() => this.pages.drawSoil(pass, far), deviceFault);
           if (!drawn.ok) return drawn;
         }
       } else if (this.patches!.soil.length > 0) {
         if (this.patches!.soil.some(({ sky }) => sky.angles > 0)) {
-          const skyPipe = pipes[2];
-          const drawn = attempt(() => {
+          const skyPipe = this.built(frame, 'Surface sky', 'surfacePixel', surfaceSkyCode);
+          if (skyPipe) { const drawn = attempt(() => {
             pass.setPipeline(skyPipe);
             pass.setBindGroup(0, bindGroup(skyPipe, true));
             this.pages.drawSky(pass);
           }, deviceFault);
+          if (!drawn.ok) return drawn; }
+        }
+        const pipe = readyPipe(this.soilNearKey) ?? farPipe('soil');
+        if (pipe) {
+          const bound = use(pipe, true);
+          if (!bound.ok) return bound;
+          const drawn = attempt(() => this.pages.drawSoil(pass), deviceFault);
           if (!drawn.ok) return drawn;
         }
-        const soilPipe = readyPipe(this.soilNearKey);
-        const bound = use(soilPipe ?? farPipe, !!soilPipe);
-        if (!bound.ok) return bound;
-        const drawn = attempt(() => this.pages.drawSoil(pass), deviceFault);
-        if (!drawn.ok) return drawn;
       }
       if (this.ranges.length > 0) {
-        const programs = hit ? this.draws!.triangles : [readyPipe(this.triNearKey) ?? farPipe];
-        for (const pipe of programs.length ? programs : [farPipe]) {
+        const near = hit ? this.draws!.triangles : [readyPipe(this.triNearKey)].filter(pipe => pipe !== undefined);
+        for (const pipe of near.length ? near : [farPipe('triangles')]) {
+          if (!pipe) continue;
           const bound = use(pipe, false);
           if (!bound.ok) return bound;
           const drawn = attempt(triangles, deviceFault);

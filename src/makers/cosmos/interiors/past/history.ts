@@ -86,9 +86,9 @@ export async function worldPast(asked: PastAsked, spaceAt: SpaceAt): Promise<Res
     events(untilGyr = todayGyr): Result<readonly PastEvent[], PastFault> {
       if (untilGyr < 0) return failed({ kind: 'before-birth', ageGyr: untilGyr });
       const out: PastEvent[] = [];
-      let before = atAge(ladderGyr(0));
+      let before = atAge(0);
       const end = gone ? Math.min(untilGyr, gone.ageGyr * (1 - 1e-9)) : untilGyr;
-      for (let index = 1; ladderGyr(index - 1) < end; index++) {
+      for (let index = 0; (index === 0 ? 0 : ladderGyr(index - 1)) < end; index++) {
         if (!before.ok) return before;
         const after = atAge(Math.min(ladderGyr(index), end));
         if (!after.ok) return after;

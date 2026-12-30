@@ -16,6 +16,7 @@ import { spurCurve } from './disc/spurs';
 
 export interface ArmVariation {
   pitchMult: number;
+  bent?: Float64Array;
   amp: number;
   phase: number;
   rMax: number;
@@ -116,6 +117,8 @@ export interface GalaxyStructureContext {
   readonly equilibriumGas: boolean;
   readonly warpStart?: number;
   readonly warpLimit?: number;
+  readonly warpSide?: number;
+  readonly warpWind?: number;
   readonly units: { kpcPerUnit: number; m200Solar: number };
   readonly potential: GalaxyPotential | null;
   readonly rings: { x2: number; inner: number; outer: number } | null;

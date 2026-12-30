@@ -6,7 +6,7 @@ import { ALPHA_B, PC_CM } from '../../../../../../../src/makers/cosmos/galaxy/ph
 import { discMean, regionPast } from '../../../../../../../src/makers/cosmos/galaxy/scene/regions/hii-clusters';
 import { fastField } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/fast-field';
 import { sceneDust, sceneField } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
-import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { withGenerator } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { scenarioState } from '../../../../../engine/run/config/scenario-state';
 import { boundEddy, EDDY_MOST, eddyStrain, stirFlow, stirTile, STIR_N } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/stir';
@@ -57,7 +57,7 @@ describe('overlapping clouds', () => {
 });
 describe('births', () => {
   const standInGas = (generator: 'accepted' | 'measured') => () => {
-    const ctx = generateProceduralSplats(withGenerator(scenarioState(256, 256).params, generator)).structureCtx, gas = ctx.gas!, dust = sceneDust(ctx), pc = 1 / (1000 * gas.kpcPerUnit);
+    const ctx = makeGalaxyPopulation(withGenerator(scenarioState(256, 256).params, generator)).structureCtx, gas = ctx.gas!, dust = sceneDust(ctx), pc = 1 / (1000 * gas.kpcPerUnit);
     const field = sceneField(dust), quick = fastField(dust), mean = discMean(ctx, gas), young = ctx.hii!.clusters.filter(c => c.ageMyr < 2.5 && c.gathers?.length);
     const at = (p: readonly number[], c: (typeof young)[number]) => {
       const o = drawnGas(c.gathers!, p as [number, number, number], 1 / pc);

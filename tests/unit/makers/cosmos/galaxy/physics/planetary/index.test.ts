@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { findScenario } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { stellarBudget } from '../../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import {
   haLum, o3Lum, planetaryNebulae, pnlfCount, pnlfMag, PN_CUTOFF, PN_FLOATS, PNLF_SLOPE, PNLF_SPAN, type PnPopulation
@@ -114,7 +114,7 @@ describe('a galaxy of them', () => {
   let ctx: GalaxyStructureContext, p: PnPopulation;
   const at = (i: number, a: number) => p.data[i * PN_FLOATS + a]!;
   beforeAll(() => {
-    ctx = generateProceduralSplats(findScenario('milky_way')!.params).structureCtx;
+    ctx = makeGalaxyPopulation(findScenario('milky_way')!.params).structureCtx;
     p = planetaryNebulae(ctx);
   });
 

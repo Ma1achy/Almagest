@@ -17,6 +17,7 @@ import { VT_INTERIOR, VT_LEVEL_MAX, vtCellSize, vtRootLevel } from '../../../../
 export interface Atmosphere extends Cell {
   own: Frame;
   place: PlaceParts;
+  galaxy?: string;
   radiusM: number;
   clouds: Clouds;
   giant?: boolean;
@@ -35,9 +36,9 @@ export interface Volume extends Atmosphere {
 export function cloudLevels(drawn: Map<string, object>, tell: (message: string) => void, slots: CloudSlots, outlines = false, ahead?: ReturnType<typeof bricksAhead>): WorldLevel<Volume, Atmosphere | Volume> {
   return {
     *here(parent) {
-      const { place, own, radiusM, clouds, giant } = parent;
-      const store = 'node' in parent ? parent.store : slots.at(place.galaxy);
-      if (!store) return tell('Shared volume tree not in yet for ' + place.galaxy);
+      const { place, own, radiusM, clouds, giant, galaxy = place.galaxy } = parent;
+      const store = 'node' in parent ? parent.store : slots.at(galaxy);
+      if (!store) return tell('Shared volume tree not in yet for ' + galaxy);
       const { tree } = store;
       let first: number, count: number, rootLevel: number;
       if ('node' in parent) {
@@ -62,6 +63,7 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
         const { lo: leastM, edge: edgeM } = tree.box(node);
         const mostM = each(i => leastM[i]! + edgeM);
         const centreM = each(i => leastM[i]! + edgeM / 2);
+        if (clouds.holds && !clouds.holds(centreM, Math.sqrt(3) * edgeM / 2)) continue;
         if (giant && len(centreM) + Math.sqrt(3) * edgeM / 2 <= radiusM) continue;
         const address = placeKey({ ...place, thing: ['cloud', tree.level(node), ...tree.cell(node)].join(' ') });
         ready.push({ own, place, radiusM, clouds, giant, node, rootLevel, address, leastM, mostM, edgeM, centreM, tree, store });
@@ -75,7 +77,8 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
       const errorM = edgeM / (2 * VT_INTERIOR);
       return { distanceM, radiusM: Math.sqrt(3) * edgeM / 2, errorM };
     },
-    children({ node, rootLevel, tree }) {
+    children({ node, rootLevel, tree, edgeM, clouds }) {
+      if (clouds.finestM !== undefined && edgeM / VT_INTERIOR <= clouds.finestM) return [];
       // source: VtTree.cell holds signed 32-bit indices with two root cells on either side plus the outer shell.
       return tree.level(node) < Math.min(VT_LEVEL_MAX, rootLevel + 29) ? ['cloud-volumes/cells'] : [];
     },

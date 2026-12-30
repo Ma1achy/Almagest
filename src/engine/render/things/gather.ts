@@ -2,7 +2,7 @@ import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { broken } from '../../../core/result';
 import { NONE, type MaterialRow } from '../../../core/physics/matter/types';
 import type { Bands } from '../../../core/physics/light/emission/bands';
-import { cross, dot, type Vector3 } from '../../../core/math/vec';
+import type { Vector3 } from '../../../core/math/vec';
 import { each } from '../../../core/math/geometry/components';
 import type { Made, MadeParts } from '../../../makers/shared/records/things';
 import type { Moment } from '../../../universe/time/clock';
@@ -51,6 +51,7 @@ export class SolidGather {
   private kinds = new Set<AnyKind>();
   private errorPx = ERROR_PX;
   missing = 0;
+  waitingFor: readonly string[] = [];
   numbers = { things: 0, placed: 0, triangles: 0, forms: 0, errorPx: ERROR_PX };
 
   constructor(private readonly jobs: Jobs, private readonly sourceOf: (id: string) => string | undefined) {}
@@ -130,7 +131,7 @@ export class SolidGather {
   }
 
   private ask(wanted: readonly Wanted[], focalPx: number): void {
-    const { jobs } = this, kinds = new Set<AnyKind>(), awaited = new Set<string>();
+    const { jobs } = this, kinds = new Set<AnyKind>(), awaited = new Map<string, string>();
     for (const { s, form, errors, inPicture, soonM } of wanted) {
       const { kind, levels, scale } = form;
       if (!kind.jobs) continue;
@@ -143,7 +144,7 @@ export class SolidGather {
           if (!use.key || !use.job) continue;
           this.sender!.use(use.key);
           if (this.sender!.hasMesh(use.key) || jobs.hopeless(use.key)) continue;
-          if (shown) awaited.add(use.key);
+          if (shown) awaited.set(use.key, kind.id + ' ' + use.key);
           jobs.ask(kind, use.job, inputOf(kind, use.job, form.data), priority);
         }
       };
@@ -157,6 +158,7 @@ export class SolidGather {
     this.kinds = kinds;
     if (kinds.size) jobs.begin(...kinds);
     this.missing = awaited.size;
+    this.waitingFor = [...awaited.values()];
   }
 
   private lay(wanted: readonly Wanted[], ask: GatherAsk): void {
@@ -204,8 +206,8 @@ export class SolidGather {
     row.write(rowValues(kind, data, now.time, bands), words, 0, materialRow);
     const jointsAt = row.words, piecesAt = jointsAt + joints * JOINT_WORDS;
     if (joints) kind.joints!.at(data, now.time, new Float32Array(words.buffer, 4 * jointsAt, joints * JOINT_WORDS));
-    const [a, b, c] = own, mirrored = dot(cross(a, b), c) < 0, k = mirrored ? -1 : 1;
-    const rotation = mat3ToQuat([a[0], b[0], c[0], a[1], b[1], c[1], k * a[2], k * b[2], k * c[2]]);
+    const [a, b, c] = own;
+    const rotation = mat3ToQuat([a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]]);
     const inFrame = ([x, y, z]: readonly [number, number, number]): Vector3 => each(i => size * (x * a[i]! + y * b[i]! + z * c[i]!) / metres);
     const together = form.near > 0, thin = reachM < 2 || !!item.pieces && !together;
     let at = 0, from = 0;
@@ -220,7 +222,7 @@ export class SolidGather {
         const alone = !!spot && group.count > 1;
         const centre = inFrame(alone ? spot : group.at), heightM = alone ? kind.heightM?.(item.data, own) ?? group.reachM * size : 0;
         putInstance(placed, placedWords, at, {
-          cellIndex: 0, archetypeIndex: forms[slot]!, position: [...offset], scaleM: form.scale, sized: true, rotation, mirrored,
+          cellIndex: 0, archetypeIndex: forms[slot]!, position: [...offset], scaleM: form.scale, sized: true, rotation,
           radiusM: alone ? Math.min(Math.max(heightM, 0.02), group.reachM * size) : Math.min(group.reachM * size, reachM), emitterId: item.n, reflectance: [0, 0, 0], centre, thin, lot: lotOf(item.n, i),
           ...together && { whole: { centre: [0, 0, 0], radiusM: reachM } },
         });

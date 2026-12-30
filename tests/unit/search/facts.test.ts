@@ -101,6 +101,12 @@ it('reads the seeded home galaxy through its real plug and accepts its catalogue
   if (!first.ok) throw Error(JSON.stringify(first.error));
   expect(first).toMatchObject({ ok: true, value: { address: galaxy, number: expect.stringMatching(/^UnG /), numbers: expect.arrayContaining([
     { what: 'Halo mass', value: expect.any(Number), unit: 'solar masses' },
+    { what: 'Star formation', value: expect.any(Number), unit: 'solar masses/year' },
+    { what: 'Cold gas share', value: expect.any(Number), unit: 'fraction' },
+    { what: 'Spiral arms', value: expect.any(Number), unit: 'count' },
+    { what: 'Arm pitch', value: expect.any(Number), unit: 'degrees' },
+    { what: 'Bar strength', value: expect.any(Number), unit: 'fraction' },
+    { what: 'Bulge share', value: expect.any(Number), unit: 'fraction' },
   ]) } });
   expect(await card.answer({ ...ask, args: [(first.value as { number: string }).number.toLowerCase()] })).toEqual(first);
 });

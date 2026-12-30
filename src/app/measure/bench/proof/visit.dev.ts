@@ -11,7 +11,7 @@ import { groundHeight, world, type Land } from '../../../../makers/land/planet-s
 import { MOST, outward, placed, systemFrame } from '../../../../session/star-systems/scene';
 import { sceneFrame } from '../../../../universe/time/scene-frames';
 import { CameraStarfieldRefiner } from '../../../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS } from '../../../../makers/cosmos/galaxy/types';
 import { vtCellIndex, vtCellSize } from '../../../../universe/web/lattice';
 import { FarStars } from '../../../../search/distance/far';
 import { specOf } from '../../../../search/find/match';
@@ -83,7 +83,7 @@ export function visit(sky: Sky, stop: Stop, reverse: boolean) {
     const block = refiner.cell(...cell);
     const words = new Uint32Array(block.buffer, block.byteOffset, block.length);
     const stars: Star[] = [];
-    for (let i = 0; i < block.length; i += RADIATIVE_SPLAT_3D_FLOATS) {
+    for (let i = 0; i < block.length; i += STELLAR_POINT_FLOATS) {
       const star = starOf(seed, ctx, held(block, words, i));
       if (star.light > 0) {
         assert.deepEqual(star.in.slice(0, 4), cell);

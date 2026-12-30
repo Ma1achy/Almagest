@@ -13,8 +13,8 @@ import { reflectedBeams } from './echoes';
 import { overRelief } from './relief';
 import { condensate } from './condensate';
 
-export function openColumn(weather: Weather, waters: Answer<Waters>, light: Answer<LightOf>, seed: number, spot: Spot,
-  nearby: NonNullable<CloudColumn['nearby']>, read?: ParcelReader): Answer<CloudColumn> {
+export function openColumn(weather: Weather, waters: Answer<Waters>, light: Answer<Pick<LightOf, 'incident'> & Partial<Pick<LightOf, 'sources'>>>, seed: number, spot: Spot,
+  nearby: NonNullable<CloudColumn['nearby']>, read?: ParcelReader, resolve = overRelief): Answer<CloudColumn> {
   const { direction, cellM } = spot;
   const distance = len(direction);
   if (!(distance > 0 && cellM > 0 && Number.isFinite(distance + cellM)))
@@ -34,7 +34,7 @@ export function openColumn(weather: Weather, waters: Answer<Waters>, light: Answ
     if (surfacePresent && liquidRecord) surfaceReflection = diffuseReflection(liquidRecord.refractiveIndex) * (1 - iceCoverShare);
   }
   const surfaceM = radiusM + groundM;
-  const local = overRelief(air.value, { direction: up, cellM }, waters.ok ? waters.value : undefined, groundM);
+  const local = resolve(air.value, { direction: up, cellM }, waters.ok ? waters.value : undefined, groundM);
   if (!local.ok) return local;
   const forms = parcels(local.value, read);
   const spans = forms.map(({ baseM, topM }) => [baseM, topM] as const);
@@ -62,8 +62,10 @@ export function openColumn(weather: Weather, waters: Answer<Waters>, light: Answ
       const incident = light.value.incident({ direction: up, cellM, heightM: heightM + groundM, eyeM }, bands);
       if (!incident.ok) return incident;
       const { others = [] } = incident.value;
-      if ([incident.value, ...others].some(beam => beam.shadow < 1)) return incident;
-      const reflected = echoes.get(bands) ?? reflectedBeams(light.value, { direction: up, cellM, heightM: groundM + topM / 2 }, bands);
+      const { sources } = light.value;
+      // a named design lists its suns alone, and no body that hands their light on
+      if (!sources || [incident.value, ...others].some(beam => beam.shadow < 1)) return incident;
+      const reflected = echoes.get(bands) ?? reflectedBeams({ sources }, { direction: up, cellM, heightM: groundM + topM / 2 }, bands);
       echoes.set(bands, reflected);
       if (!reflected.ok) return reflected;
       return succeeded({ ...incident.value, others: [...others, ...reflected.value], echoes: reflected.value.length });

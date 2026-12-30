@@ -1,8 +1,15 @@
-import { placeKey } from '../../universe/address/place-key';
+import { placeKey, placeParts } from '../../universe/address/place-key';
 import type { StarPlace } from '../../universe/address';
 import { catalogueAddress } from '../galaxy/scene';
+import { designNamed, designSystem } from '../worlds/design';
 
 export function pictureAddress(raw: string, scenes: ReadonlyMap<string, { scene: { of?: StarPlace } }>, thing?: string): string | undefined {
+  const parsed = placeParts(raw);
+  if (parsed.ok && placeKey(parsed.value) === raw) {
+    const { galaxy, star, ground } = parsed.value;
+    const designed = star ? designSystem(placeKey({ galaxy, star })) : designNamed(galaxy);
+    if (designed || catalogueAddress(galaxy).ok) return placeKey({ ...parsed.value, thing: ground ? thing ?? parsed.value.thing : undefined });
+  }
   const split = raw.indexOf('/system-');
   if (split < 0) return catalogueAddress(raw).ok ? placeKey({ galaxy: raw }) : undefined;
   const galaxy = raw.slice(0, split);

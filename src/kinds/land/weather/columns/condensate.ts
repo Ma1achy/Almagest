@@ -1,9 +1,9 @@
 import { WATER_VAPOUR, type VapourRecord } from '../../../../core/physics/matter/vapour';
-import { clamp } from '../../../../core/math/vec';
+import { clamp, dot, len } from '../../../../core/math/vec';
 import { PARTICLE_DESIGNS } from '../../../../makers/shared/particles/designs';
 import { fallingRateMmH, precipitationShare } from '../../../../engine/simulate/particles/shower';
 import type { WeatherSample } from '../../../../makers/land/weather/sky/column';
-import { extinctionPerKm } from '../../../../makers/land/weather/sky/clouds';
+import { extinctionPerKm } from '../../../../core/physics/light/dust/extinction';
 import { rainExtinctionPerKm } from '../../../../makers/land/weather/sky/precip';
 import { cloudShare, type Footprint } from '../../../../makers/shared/particles/cover';
 import { parcels } from './parcels';
@@ -48,6 +48,42 @@ export function condensate(air: WeatherSample, place: Footprint, lowM: number, h
   for (const form of forms) {
     const bottomM = Math.max(lowM, form.baseM), endM = Math.min(highM, form.topM);
     if (bottomM >= endM) continue;
+    const grains = form.sheet?.grains;
+    if (grains) {
+      const { width, stepM, samples, crest, frame } = grains;
+      const height = samples.length / width;
+      const reachM = place.cellM / 2;
+      const alongM = frame ? dot(place.surfaceM, frame.along) : 0;
+      const acrossM = frame ? dot(place.surfaceM, frame.across) : 0;
+      const offsetM = frame ? frame.surfaceM - len(place.surfaceM) : 0;
+      const axis = (count: number, offset: number) => {
+        const centre = (count - 1) / 2 + offset / stepM;
+        const half = reachM / stepM;
+        const start = Math.max(0, Math.floor(centre - half + 0.5)), end = Math.min(count, Math.ceil(centre + half + 0.5));
+        const share = (i: number) => (Math.min(centre + half, i + 0.5) - Math.max(centre - half, i - 0.5)) / Math.min(count, 2 * half);
+        return { start, end, share };
+      };
+      const x = axis(width, alongM), y = axis(height, acrossM);
+      let covered = 0;
+      for (let j = y.start; j < y.end; j++) for (let i = x.start; i < x.end; i++) {
+        const grain = samples[j * width + i]!;
+        if (!grain.radiusUm) continue;
+        const share = x.share(i) * y.share(j);
+        const spanM = Math.min(endM, grain.topM + offsetM) - Math.max(bottomM, grain.baseM + offsetM);
+        if (share <= 0 || spanM <= 0) continue;
+        // source: area of the triangular saturation surplus over the full depth of the sheet.
+        const weight = share * spanM / (2 * (highM - lowM));
+        const mean = grain.extinctionPerKm * weight;
+        waterKgM3 += grain.massKgM3 * weight;
+        iceKgM3 += grain.massKgM3 * weight * form.iceShare!;
+        extinction += mean;
+        radiusSum += mean * grain.radiusUm;
+        indexSum += mean * crest.gas.refractiveIndex;
+        covered += share;
+      }
+      clear *= 1 - Math.min(1, covered);
+      continue;
+    }
     let covered = 0, density = 0, ice = 0, rain = 0;
     for (let i = 0; i < samples; i++) {
       const heightM = (bottomM + endM) / 2 + (endM - bottomM) * ((i + 0.5) / samples - 0.5);

@@ -36,7 +36,7 @@ it.each([
   ['src/engine/render/camera/senses/pass.gpu.ts', 'src/engine/render/camera/senses/samples.ts'],
   ['src/kinds/cosmos/star/layer.gpu.ts', 'src/kinds/cosmos/star/flares.ts'],
   ['src/engine/render/points/stellar/cluster-frame.gpu.ts', 'src/makers/cosmos/galaxy/subsystems/stars/members.ts'],
-  ['src/engine/render/points/stellar/footprint.gpu.ts', 'src/makers/cosmos/galaxy/scene/stellar/projection.ts'],
+  ['src/engine/render/points/stellar/field.gpu.ts', 'src/makers/cosmos/galaxy/scene/stellar/projection.ts'],
   ['src/engine/render/volume/tree/pool.gpu.ts', 'src/engine/render/volume/tree/slots.ts'],
   ['src/engine/render/volume/tree/tiles.gpu.ts', 'src/engine/render/volume/tree/stir.ts'],
   ['src/engine/render/light/lens/view/layer.gpu.ts', 'src/engine/render/light/lens/view-rows.ts'],

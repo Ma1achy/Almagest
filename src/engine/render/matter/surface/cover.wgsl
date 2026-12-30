@@ -67,7 +67,9 @@ fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, caus
     }
 // #place optics-begin
     reliefSlope2 = 0.0;
-    let young = mat_young(recipe, local.atM, n, fp, here);
+    var young: Matter;
+    if (largestFeatureM(recipe) <= fp) { young = mat_unresolved(recipe, local.atM, n, fp); }
+    else { young = mat_young(recipe, local.atM, n, fp, here); }
     let aged = mat_aged(recipe, young, local.atM, fp, here);
     var one = surfaceMaterial(recipe, local.atM, n, fp, aged);
     one.n = local.basis * one.n;

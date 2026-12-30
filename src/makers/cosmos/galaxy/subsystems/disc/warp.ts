@@ -54,7 +54,7 @@ export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: 
   return background + w * (inner * z / (1000 * k) - background);
 }
 
-export type DiscWarp = Pick<GalaxyStructureContext, 'warpStart' | 'warpLimit' | 'warpAngleRad'> & {
+export type DiscWarp = Pick<GalaxyStructureContext, 'warpStart' | 'warpLimit' | 'warpSide' | 'warpWind' | 'warpAngleRad'> & {
   params: Pick<ProceduralGalaxyParams, 'warpStrength'>;
 };
 
@@ -65,5 +65,6 @@ export function evalDiscWarpZ(ctx: DiscWarp, r: number, phi: number): number {
   if (wStr <= 1e-4 || r <= start) return 0;
   const dr = r - start;
   const amp = (wStr * (dr * dr)) / (1.0 + (ctx.warpLimit ?? 0.45) * dr * dr);
-  return amp * Math.sin(phi - ctx.warpAngleRad);
+  const lift = Math.sin(phi - ctx.warpAngleRad - (ctx.warpWind ?? 0) * Math.log(r / start));
+  return amp * lift * (1 + (ctx.warpSide ?? 0) * lift);
 }

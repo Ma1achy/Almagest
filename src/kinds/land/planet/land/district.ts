@@ -1,7 +1,8 @@
+import { eastNorth } from '../../../../core/physics/frames/stand';
 import { meanFour } from '../../../../makers/land/terrain/landforms/tile';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { texelM } from '../../../../core/math/geometry/cube';
-import { across, cross, dot, len, type Vector3 } from '../../../../core/math/vec';
+import { dot, len, type Vector3 } from '../../../../core/math/vec';
 import { byName } from '../../../../core/random/chain';
 import { succeeded } from '../../../../core/result';
 import type { Climate } from '../../../../makers/land/climate/gives';
@@ -49,7 +50,7 @@ export function districts(terrain: World, weather: Weather, minerals: Minerals, 
     const local = { ...weather, gust: windSpeedMS > 0 && !water.value.surfacePresent ? weather.gust : 0,
       rain: annualRainMYr, T: seaLevelKelvin, yT: (warmestMonthKelvin - coldestMonthKelvin) / 2,
       age: Math.min(weather.age, rock.value.formation.crustAgeGyr * 1e9) };
-    const east = across(dir), north = cross(dir, east);
+    const [east, north] = eastNorth(dir);
     const hollow = (meanFour(h[1]!, h[3]!, h[5]!, h[7]!) - heightM) / texelM(radiusM, level);
     const cover = coverOf(local, rock.value, heightM, len(rise), {
       gx: dot(rise, east), gy: dot(rise, north), hollow, rise: -hollow,

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse, usage, devices } from '../../../src/ui/verbs.mjs';
 import { handPage, startHand } from './hand-page.mjs';
-import { checkShots, shotFlight, shotList, shotNamed, shotStart } from './shots.mjs';
+import { checkShots, findShot, shotFlight, shotList, shotNamed, shotStart } from './shots.mjs';
 import { onlySession, restingBrowser } from '../rest.mjs';
 
 export const settings = {
@@ -13,7 +13,9 @@ export const settings = {
 };
 
 export async function start(ask, connected) {
-  const { flags, name } = ask;
+  const { name } = ask;
+  const shot = !connected && (name === 'go' || name === 'look') ? findShot(ask.args.join(' ')) : undefined;
+  const flags = shot?.address ? { ...shotStart(shot), ...ask.flags } : ask.flags;
   if (!connected && name === 'shots') {
     if (flags.on && flags.on !== 'twin') usage('Use --on twin with shots');
     return { on: 'twin', close() {}, run: request => runShots(request) };
@@ -44,7 +46,7 @@ export async function start(ask, connected) {
     : await (await import('./page.mjs')).startPage(on, flags, settings)); }
   const rest = on === 'soft' && !connected ? restingBrowser() : undefined;
   const during = work => rest ? rest.during(work) : work();
-  const run = async request => {
+  const run = async (request, progress) => {
     validate(request);
     host.guardRequest?.();
     const { flags, name, args } = request;
@@ -74,7 +76,7 @@ export async function start(ask, connected) {
       return result;
     }
     if (name === 'check') await host.begin?.();
-    let result = await host.run(request);
+    let result = await host.run(request, progress);
     if (name==='look' && flags.describe) result=await (await import('../inspect/evidence.mjs')).describeLook(result,flags,host);
     if (name === 'check') {
       const until = performance.now() + Number(flags.within ?? 0)*1000;
@@ -98,27 +100,31 @@ export async function start(ask, connected) {
     if (name === 'open' && flags.scene) await run(toScene(flags));
     if (name === 'open' && flags.view) await run(parse(['view',flags.view]));
     return { ...host, on, close: async () => { rest?.end(); try { await host.close(); } finally { leave(); } }, resting: () => rest?.resting ?? false,
-      setRegister(register) {host.register=register;}, run: host.pause ? async request => {
-      try { return await run(request); }
+      setRegister(register) {host.register=register;}, run: host.pause ? async (request, progress) => {
+      try { return await run(request, progress); }
       finally { await host.pause(); }
-    } : request => during(() => run(request)) };
+    } : (request, progress) => during(() => run(request, progress)) };
   } catch (error) { rest?.end(); await host.close(); leave(); throw error; }
 }
 
 function toScene({ scene, ...flags }) {
-  const options = ['height', 'within', 'arrive', 'distance', 'lens', 'aim', 'at', 'ticks', 'spot'];
+  const options = ['height', 'within', 'arrive', 'distance', 'lens', 'aim', 'at', 'ticks', 'spot', 'stand'];
   return parse(['go', scene, ...options.filter(key => flags[key] !== undefined)
     .map(key => flags[key] === true ? '--' + key : '--' + key + '=' + flags[key])]);
 }
 
 function runShots({ args, flags }) {
   if (!args.length) return { shots: shotList() };
+  if (args[0] !== 'check') {
+    if (args.length !== 1) usage('Use shots NAME or shots check [NAME]');
+    return { shots: [shotNamed(args[0])] };
+  }
   return checkShots(args.slice(1), async setup => (await import('../twin/page.mjs')).bareTwin(setup, settings.define), flags.within);
 }
 
 async function shotVisit(ask) {
   const { flags } = ask;
-  if (ask.args.length || flags.scene || flags.view) usage('Use --shot alone for the destination and view');
+  if (ask.args.length || flags.scene) usage('Use --shot alone for the destination');
   const shot = shotNamed(flags.shot);
   if (shot.reason) usage(shot.name + ': ' + shot.reason);
   if (flags.on === 'twin') usage('The twin checks shot addresses. Use --on soft, chip or screen for a picture');
@@ -129,7 +135,6 @@ async function shotVisit(ask) {
   const visit = await start(open);
   try {
     await visit.run(shotFlight(shot, flags.within));
-    await visit.run(parse(['view', shot.view, ...flags.within ? ['--within', flags.within] : []]));
     return { ...visit, run: async () => {
       const picture = await visit.run({ name: 'look', args: [], flags: { ...captureFlags, settled: true } });
       return { ...picture, shot: name, old: shot.old };

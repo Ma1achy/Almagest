@@ -3,10 +3,12 @@ import type { BareRequest } from '../../engine/render/frame/choice';
 import type { Cell, Eye, WorldLevel } from '../../engine/render/level/world';
 import { systems, type SystemStar, type SystemView } from '../../engine/render/level/system';
 import { stars, type StarHome, type StarSelection } from '../../engine/render/star-life/level';
-import type { BodyScene } from '../../engine/simulate/worlds/scene';
+import { systemFrames, type BodyScene } from '../../engine/simulate/worlds/scene';
 import { placeParts } from '../../universe/address/place-key';
 import type { SystemCharts } from '../map/charts';
 import type { FormationScene } from '../star-systems/births/dated';
+import { designSystem } from './design';
+import { isDesignBranch } from './design-branches';
 import type { NearbySystems } from './nearby';
 
 type Orbit = ReturnType<SystemCharts['here']> extends Generator<infer T> ? T : never;
@@ -33,9 +35,20 @@ export function starBranches(request: BareRequest, selection: StarSelection, del
         } };
     }
   }
+  function suppliedStar(bodies: BodyScene, eye: Eye, designed = false): Star {
+    const address = [bodies.frame.parent?.id ?? eye.address, bodies.frame.id].join('/');
+    return { scene: bodies, address, materialize: () => {
+      const frames = designed && !eye.frames.known.some(frame => frame.id === bodies.frame.id)
+        ? { ...eye.frames, known: [...eye.frames.known, ...systemFrames(bodies).known] } : eye.frames;
+      const made = { scene: bodies, frames };
+      scenes.set(bodies.frame.id, made);
+      return made;
+    } };
+  }
   const layer: WorldLevel<Field | Star, Cell> = {
     steady: true,
     *here(parent, eye) {
+      if (isDesignBranch(parent)) { const scene = parent.designedSystem; yield suppliedStar(delivered.get(scene.frame.id) ?? scene, eye, true); return; }
       if ('galaxy' in parent) {
         const home = parent as StarHome;
         yield* field.here(home, eye);
@@ -43,15 +56,11 @@ export function starBranches(request: BareRequest, selection: StarSelection, del
         return;
       }
       if (charts) yield* chartStars(charts, eye);
-      for (const bodies of delivered.values()) if (!known?.has(bodies.frame.id)) yield {
-        scene: bodies,
-        address: [eye.address, bodies.frame.id].join('/'),
-        materialize: () => {
-          const made = { scene: bodies, frames: eye.frames };
-          scenes.set(bodies.frame.id, made);
-          return made;
-        },
-      };
+      for (const bodies of delivered.values()) {
+        if (known?.has(bodies.frame.id)) continue;
+        if (designSystem(bodies.frame.id)) continue;
+        yield suppliedStar(bodies, eye);
+      }
     },
     size(item, eye) {
       if ('part' in item) return field.size(item, eye);

@@ -1,0 +1,71 @@
+import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
+import { coverOf, packCoverShares, pageRelief } from '../../../../../engine/render/ground/relief';
+import { listOf, matter, sheet, type Matter, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { PAINT_UM } from '../../../../../makers/land/planet-sites/land/paint';
+import { siteGrid } from '../../../../../makers/land/planet-sites/made/site-grid';
+import { siteOf } from '../../../../../makers/land/planet-sites/site-place';
+import { recordedSite } from '../../../../../makers/land/terrain/site';
+import type { TileAt } from '../../../../../universe/address/place-key';
+import { paintSoils, type Patch } from '../ground/patch';
+import { steep } from './index';
+
+interface Fine { height: Float32Array; cover: Uint32Array }
+// source: OURS, a sixth of a page between two pauses, 10 to 25 ms on the test Mac under load
+const BAND = 12;
+
+function* worldTexels(world: World, { face, level, i, j }: TileAt, middleM: number): Generator<void, Fine> {
+  const texel = texelM(world.radiusM, level), width = STORE + 2, names = listOf(world);
+  const x0 = i * CELLS - 2, y0 = j * CELLS - 2;
+  const frost = world.minerals?.frost;
+  const height = new Float32Array(2 * STORE * STORE), cover = new Uint32Array(STORE * STORE);
+  const soil: Matter = { share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0] };
+  for (let first = 0; first < STORE; first += BAND) {
+    yield;
+    const rows = Math.min(BAND, STORE - first);
+    const page = sheet(world, face, level, x0, y0 + first, width, rows + 2, true);
+    for (let y = 1; y <= rows; y++) for (let x = 1; x <= STORE; x++) {
+      const at = y * width + x, texelAt = (first + y - 1) * STORE + x - 1;
+      const up = direction(face, nodeAt(level, x0 + x), nodeAt(level, y0 + first + y));
+      height[2 * texelAt] = page.h[at]! - middleM;
+      if (frost) {
+        // the two soils of groundSamples, bed and frost
+        cover[texelAt] = packCoverShares((page.reliefM ?? page.h)[at]! >= frost.aboveM ? [0, 1] : [1, 0]);
+        continue;
+      }
+      if (world.minerals) { cover[texelAt] = packCoverShares([1]); continue; }
+      matter(world, up, page, at, steep(world, face, level, page, x, y), texel, soil);
+      paintSoils(page, at, soil.share, 0);
+      cover[texelAt] = packCoverShares(soil.share);
+    }
+  }
+  return { height, cover };
+}
+
+export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Patch) {
+  const { face, level, i, j } = tile;
+  const design = siteOf(world.made);
+  const ground = design && recordedSite(design.site, PAINT_UM);
+  const middleM = (patch.lowM + patch.highM) / 2;
+  if (!world.made) {
+    const { height, cover } = yield* worldTexels(world, tile, middleM);
+    patch.relief = pageRelief({ height }, side, texelM(world.radiusM, level));
+    coverOf(patch.relief).set(cover);
+    return patch;
+  }
+  const x = i * CELLS - 1, y = j * CELLS - 1;
+  const { soils } = ground ?? {}, exposed = soils?.exposed;
+  const height = new Float32Array(2 * STORE * STORE);
+  const cover = exposed && new Uint32Array(STORE * STORE);
+  const place = ground && { flat: ground.flat, height: exposed ?? ground.bed ?? ground.height };
+  for (let row = 0; row < STORE; row++) {
+    yield;
+    const { h } = place
+      ? siteGrid(place, world.radiusM, face, level, x, y + row, STORE, 1, 1, 1,
+        cover && (col => { cover[row * STORE + col] = packCoverShares(soils!.sample()); }))
+      : sheet(world, face, level, x, y + row, STORE, 1, true);
+    for (let col = 0; col < STORE; col++) height[2 * (row * STORE + col)] = h[col]! - middleM;
+  }
+  patch.relief = pageRelief({ height }, side, texelM(world.radiusM, level));
+  if (cover) coverOf(patch.relief).set(cover);
+  return patch;
+}

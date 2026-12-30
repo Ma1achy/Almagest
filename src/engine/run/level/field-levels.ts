@@ -70,12 +70,12 @@ export const FIELD_LEVEL_TABLE: readonly FieldCostRecord[] = [
   {
     id: 'galaxy.full',
     domain: 'galaxy',
-    field: 'splats-gas-dust-stars',
+    field: 'gas-dust-stars',
     fullCostMs: 4872.0,
     coarseCostMs: 102.7,
     strategy: chooseFieldStrategy(4872.0),
     coarseLaw: 'firstStars coarse starfield',
-    fineGrid: 'full procedural splats, gas midplanes and starfield (madeGalaxy)',
+    fineGrid: 'gas midplanes and full star catalogue (madeGalaxy)',
     startWholeRadiusPx: 12,
   },
   {

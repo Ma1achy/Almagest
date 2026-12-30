@@ -88,14 +88,16 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
     for (;;) {
       const step = work.next();
       if (step.done) {
+        if (!step.value) return { tally: null };
         const { dir } = cellMiddle(a.cell, a.ground.radiusM), r = a.ground.radiusM + ctx.fields.at('land.height', { body: a.ground.body, dir, radiusM: a.ground.radiusM });
-        return { tally: step.value && { ...step.value, at: [dir[0] * r, dir[1] * r, dir[2] * r] } };
+        return { tally: { ...step.value, at: [dir[0] * r, dir[1] * r, dir[2] * r] } };
       }
       if (nowMs() - since >= REST_MS) { yield; since = nowMs(); }
     }
   }
   return { id: 'place', jobs: { tally: {
-    estimateMs: CELL_TAKES_MS, keep: 'tally-1', remember: true,
+    // source: Node seed 1 A1, 0.17 to 3.51 ms per count over deep water, before worker measurements.
+    estimateMs: 1, keep: 'tally-1', remember: true,
     hungMs: CELL_HUNG_MS,
     run: (a: PlaceAsk) => atOnce(count(a)),
     steps: count }, cell: { estimateMs: CELL_TAKES_MS, keep: 'cell-1', remember: true, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
@@ -131,19 +133,19 @@ interface Held {
   there: boolean;
   stale?: boolean;
   made?: Item<object, object>[];
+  radiusPx: number;
   far: number;
   late: boolean }
 /** source: exp/near-first (fceff68fa). */
 const NEAR_M = 60;
-const CELL_PX = 6;
+
 export const MOST_CELLS = 3000;
 const NOWHERE: readonly NearGround[] = [];
-const cellPx = (far: number) => far < 1 ? CELL_PX * (1 - 0.9 * far) : 0.8 * PERHAPS_PX / far;
 
-function apparentCell(g: NearGround, cell: Cell, focalPx: number) {
+function apparentCell(g: NearGround, cell: Cell, focalPx: number, fromM = 0) {
   const { dir, reachM } = cellMiddle(cell, g.radiusM);
   const distanceM = Math.hypot(...dir.map((x, i) => x * (g.radiusM + (g.highM ?? 0)) - g.eyeM[i]!));
-  return focalPx * reachM / Math.max(reachM, distanceM);
+  return focalPx * reachM / Math.max(reachM, distanceM, fromM);
 }
 
 export function closestGround(grounds: NearGround[]): NearGround | null {
@@ -189,7 +191,7 @@ export class Placer {
           g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, [...choices].map(([kind, chosen]) => [kind.id, chosen]),
         ])))].sort()
       ]);
-    const key = JSON.stringify([whole, focalPx, grounds.map(g => g.eyeM.map(x => Math.round(x / least)))]);
+    const key = JSON.stringify([whole, focalPx, grounds.map(g => [g.highM, ...g.eyeM.map(x => Math.round(x / least))])]);
     if (key !== this.key || ahead !== this.ahead) {
       this.ahead = ahead;
       const want = new Map<string, Held>();
@@ -228,6 +230,7 @@ export class Placer {
               some: same ? had!.some : undefined,
               made: same ? had!.made : undefined,
               tally: same ? had!.tally : undefined,
+              radiusPx: apparentCell(g, cell, focalPx, l.fromM),
               far: rank + Math.max(0, nth + 1 - grounds.length),
               late: !kind.place!.steps && (distanceM > NEAR_M || nth >= grounds.length),
               ask }
@@ -237,11 +240,7 @@ export class Placer {
       this.omitted = Math.max(0, want.size - MOST_CELLS);
       let list = [...want];
       if (this.omitted) {
-        const byFrame = new Map([...ahead, ...grounds].map(g => [g.frame, g]));
-        const all = list.map(entry => {
-          const [key, { cell }] = entry;
-          return { key, entry, radiusPx: apparentCell(byFrame.get(cell.frame)!, cell, focalPx) };
-        });
+        const all = list.map(entry => ({ key: entry[0], entry, radiusPx: entry[1].radiusPx }));
         list = largest(all, MOST_CELLS, new Set(this.held.keys())).map(x => x.entry);
       }
       list.sort((a, b) => a[1].far - b[1].far || (a[0] < b[0] ? -1 : 1));
@@ -263,7 +262,8 @@ export class Placer {
       const name = jobKey(source, 'cell', h.ask), made = h.made ?? came.get(name)?.items;
       if (!made) {
         h.failed ||= queue.hopeless(name);
-        queue.ask(source, 'cell', h.ask, cellPx(h.far), h.sector, h.late);
+        const visible = h.far < 1;
+        queue.ask(source, 'cell', h.ask, visible ? h.radiusPx : 0.8 * PERHAPS_PX / h.far, h.sector, h.late, visible);
         if (h.far < 1) { this.waiting++; if (!h.failed) coming++; }
         const some = early.get(name);
         if (some && h.far < 1 && !h.there) {
@@ -275,7 +275,7 @@ export class Placer {
         if (this.tallies && !h.there && h.far < 1 && h.kind.place!.tally) {
           const tallied = jobKey(source, 'tally', h.ask), got = came.get(tallied)?.tally;
           if (got !== undefined) { h.tally = got; changed = true; }
-          else if (h.tally === undefined && !queue.hopeless(tallied)) queue.ask(source, 'tally', h.ask, CELL_PX + cellPx(h.far), h.sector);
+          else if (h.tally === undefined && !queue.hopeless(tallied)) queue.ask(source, 'tally', h.ask, h.radiusPx, h.sector, false, true);
         }
         continue;
       }

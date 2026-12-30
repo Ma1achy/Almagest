@@ -5,12 +5,14 @@ import { seconds } from '../../universe/time/clock';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { commonIn, type Common } from '../../universe/common';
 import type { BareSession } from '../../session/index';
-import type { DoctorLine, ToolPlug } from '../../session/plug/cards';
+import { profileMs } from '../../core/tape/profile';
+import { plugs, type DoctorLine, type ToolPlug } from '../../session/plug/cards';
 import { addressOfVisit } from '../../session/inquiry/visit-address';
 import { isOn, listPlugs, plugFaults } from '../../session/plug/register';
 import { bodyFaults } from '../inspect/body-faults.dev';
 import { poseOf } from '../flight/moves.dev';
-import { lateness } from './settled.dev';
+import { lateness } from './settled';
+import { firstLightWaiting } from '../../engine/render/frame/first-light';
 
 type Line = DoctorLine;
 type State = Line['state'];
@@ -18,6 +20,16 @@ type State = Line['state'];
 const line = (of: string, state: State, says: string, next?: string): Line => ({ of, state, says, ...next && { next } });
 const some = (list: readonly string[], most = 3) => list.slice(0, most).join('; ') + (list.length > most ? ` and ${list.length - most} more` : '');
 const MB = 1 << 20;
+
+export function lightCoverage(session: BareSession): Line[] {
+  const opening = firstLightWaiting(session);
+  const boot = opening ? [line('light picture', 'late', opening, 'frame')] : [];
+  const { flat } = session;
+  const reading = flat?.answer?.reading;
+  if (!flat?.host.lightMode || !reading) return boot;
+  const missing = new Set(reading.faults.filter(text => /part-not-in-yet|not in yet|reconcile the point and line power/i.test(text)));
+  return [...boot, ...[...missing].map(text => line('light picture', 'late', text, 'frame'))];
+}
 // source: OURS, a frame longer than 30 a second allow is told
 const SLOW_MS = 1000 / 30;
 
@@ -76,18 +88,30 @@ function systems(how: Common, plugs: readonly ToolPlug[]): Line {
 
 export const CORE_CHECKS = [graphics, frames, waiting, faults, choices, eye, clock, bodies, memory];
 
-export async function doctor(s: BareSession, where?: string, quick = false) {
+export async function doctor(s: BareSession, where?: string, quick = false, progress?: import('./settled').Waits['doctorProgress']) {
   const obs = s.travel?.obs ?? s.obs, how = commonIn(obs);
   const place = where === undefined ? undefined : addressed(where);
   if (place && !place.ok) usage(place.error.say);
   const asked = { seed: obs?.universeSeed ?? USUAL_UNIVERSE, how, moment: s.clock.now, address: place?.value ?? addressOfVisit(s) };
-  const { cards, take } = await s.faces();
-  const own = quick ? [] : cards.filter(plug => isOn(plug, how) && plug.doctor);
-  const checks = await Promise.all(own.map(plug => plug.doctor?.(asked, take(plug))));
-  const lines = [...CORE_CHECKS.map(look => look(s)), systems(how, cards), ...checks.filter(line => line !== undefined)];
+  const lines = [...CORE_CHECKS.map(look => look(s)), ...lightCoverage(s), systems(how, plugs)];
+  const timings: { id: string; ms: number }[] = [];
+  if (!quick) {
+    const { cards, take } = await s.faces();
+    const own = cards.filter(plug => isOn(plug, how) && plug.doctor);
+    for (const plug of own) {
+      const step = { id: plug.id, index: timings.length + 1, total: own.length };
+      progress?.(step);
+      const start = profileMs();
+      const check = await plug.doctor!(asked, take(plug));
+      const ms = profileMs() - start;
+      timings.push({ id: plug.id, ms });
+      progress?.({ ...step, ms });
+      if (check) lines.push(check);
+    }
+  }
   const of = (state: State) => lines.filter(l => l.state === state).map(l => l.of);
   return {
-    lines: lines.map(l => `${l.state.padEnd(7)} ${l.of}: ${l.says}`), checks: lines,
+    lines: lines.map(l => `${l.state.padEnd(7)} ${l.of}: ${l.says}`), checks: lines, timings,
     findings: lines.filter(l => l.state !== 'healthy').map(l => ({ severity: l.state === 'fails' ? 'error' : 'warning', text: `${l.of}: ${l.says}`, value: 1, next: l.next ?? 'frame' })),
     summary: { run: quick ? 'quick' : 'full', healthy: of('healthy').length, late: of('late').join(', ') || 'nothing', fails: of('fails').join(', ') || 'nothing' },
   };

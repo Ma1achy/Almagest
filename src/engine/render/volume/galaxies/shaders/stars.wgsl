@@ -38,44 +38,33 @@ fn galBulgeDensity(base: u32, p: vec3f, voxel: f32, dz: f32, accepted: bool) -> 
   return dens;
 }
 
-// source: Gadotti 2011 generalised-ellipse bar plus optional round lens.
-fn galBarDensity(base: u32, p: vec3f, dz: f32, accepted: bool, hasLens: bool) -> f32 {
+// source: e0d9805e3 stellar-field.wgsl bar_density and al_bar, Gadotti (2011) generalised ellipse or the slender bar of the accepted look.
+fn galBarDensity(base: u32, p: vec3f, dz: f32, slim: bool) -> f32 {
   let bar = galHead(base, GALAXY_HEAD_STELLAR_BAR);
   let bulge = galHead(base, GALAXY_HEAD_STELLAR_BULGE);
-  let disc = galHead(base, GALAXY_HEAD_STELLAR_DISC);
-  let lens = galHead(base, GALAXY_HEAD_LENS_PARAMS);
   let major = max(0.04, bar.z);
-  let u = abs(dot(p.xy, bar.xy)) / major;
+  let x = dot(p.xy, bar.xy);
+  let u = abs(x) / major;
+  if (u >= 1.0) { return 0.0; }
   let y = dot(p.xy, vec2f(-bar.y, bar.x));
-  let s = max(0.015, bulge.x / 1.678);
-  let hzBase = mix(0.72, 0.4, bulge.w) * max(0.01, disc.x);
-  var barLight = 0.0;
-  if (u < 1.0) {
-    let minor = max(0.025, bar.w);
-    if (accepted) {
-      let lobe = 0.25 * major * bulge.w * tanh(min(10.0, dot(p.xy, p.xy) / (s * s))) * exp(-4.0 * u * u);
-      let wings = galSheet(p.z, hzBase + 0.5 * lobe, dz);
-      barLight = (1.0 - u * u) * exp(-abs(y) / minor) * wings / (2.666667 * major * minor);
-    } else {
-      let a = log2(max(vec2f(u, abs(y) / minor), vec2f(1e-6)));
-      let e = exp2(2.7 * a.x) + exp2(2.7 * a.y);
-      if (e < 1.0) {
-        let light = exp(-2.904 * pow(e, 0.514403)) - 0.0548;
-        let hz = hzBase * GAL_SECH2_CONV;
-        let r2 = dot(p.xy, p.xy) / (major * major);
-        let wings = galSheet(p.z, hz + bulge.w * max(0.12 * major - hz, 0.0) * (1.0 - exp(-25.0 * r2)) * exp(-7.98 * r2 * r2 * sqrt(r2)), dz);
-        barLight = light * wings / (0.65276 * major * minor);
-      }
-    }
+  let minor = max(0.025, bar.w);
+  let disc = galHead(base, GALAXY_HEAD_STELLAR_DISC);
+  let hz = mix(0.72, 0.4, bulge.w) * max(0.01, disc.x);
+  // source: backup/asymmetry stellar-field.wgsl, a bar's ends need not be alike.
+  let ends = 1.0 + disc.y * (x / major) * smoothstep(0.62, 0.9, u);
+  if (slim) {
+    let s = max(0.015, bulge.x / 1.678);
+    let lobe = 0.25 * major * bulge.w * tanh(min(10.0, dot(p.xy, p.xy) / (s * s))) * exp(-4.0 * u * u);
+    return ends * (1.0 - u * u) * exp(-abs(y) / minor) * galSheet(p.z, hz + 0.5 * lobe, dz) / (2.666667 * major * minor);
   }
-  if (hasLens && lens.y > 0.0) {
-    let lr = max(0.1, lens.x);
-    let q = length(p.xy) / lr;
-    let lensFace = exp(-q * q * 1.45) * (1.0 - smoothstep(0.85, 1.35, q)) / (2.17 * lr * lr);
-    let lensVert = galSheet(p.z, hzBase * 1.25, dz);
-    barLight = mix(barLight, lensFace * lensVert, lens.y);
-  }
-  return barLight;
+  let a = log2(max(vec2f(u, abs(y) / minor), vec2f(1e-6)));
+  let e = exp2(2.7 * a.x) + exp2(2.7 * a.y);
+  if (e >= 1.0) { return 0.0; }
+  let light = exp(-2.904 * pow(e, 0.514403)) - 0.0548;
+  let thin = hz * GAL_SECH2_CONV;
+  let r2 = dot(p.xy, p.xy) / (major * major);
+  let wings = galSheet(p.z, thin + bulge.w * max(0.12 * major - thin, 0.0) * (1.0 - exp(-25.0 * r2)) * exp(-7.98 * r2 * r2 * sqrt(r2)), dz);
+  return ends * light * wings / (0.65276 * major * minor);
 }
 
 fn galHaloDensity(base: u32, p: vec3f, voxel: f32) -> f32 {
@@ -89,65 +78,62 @@ fn galHaloDensity(base: u32, p: vec3f, voxel: f32) -> f32 {
   return density / (flat * re * re * re);
 }
 
-struct GalLayers {
-  old: f32,
-  young: f32,
-  heights: vec4f,
+// source: e0d9805e3 stellar-field.wgsl own_layer, few groups of young stars stand over one place, each at its own height.
+fn galOwnLayer(light: vec2f, tall: vec4f, lay: vec4f) -> vec4f {
+  let at = tall.xz / max(light, vec2f(1e-9));
+  let wide = sqrt(max(tall.yw / max(light, vec2f(1e-9)) - at * at, vec2f(0.01))) / 0.9069;
+  let known = vec2<bool>(tall.y > 0.0, tall.w > 0.0);
+  let middle = lay.x + lay.z * select(vec2f(0.0), at, known);
+  let high = lay.z * select(vec2f(1.0), wide, known);
+  return vec4f(middle.x, high.x, middle.y, high.y);
 }
 
-fn galLayers(base: u32, p: vec3f, height: f32, accepted: bool) -> GalLayers {
-  let disc = galHead(base, GALAXY_HEAD_STELLAR_DISC);
-  if (accepted) {
-    let r = length(p.xy);
-    let past = max(r - 1.0, 0.0);
-    let warp = disc.y * 0.1 * past * past * (p.y * cos(disc.z) - p.x * sin(disc.z)) / max(r, 1e-6);
-    return GalLayers(p.z - warp, p.z - warp, vec4f(0.68, 0.68, 0.25, 0.25) * height);
-  }
-  let uv = (p.xy / galHead(base, GALAXY_HEAD_MAP_EXTENTS).y + 1.0) * 0.5;
-  var layer = vec4f(0.0, 0.0, 0.25 * height, 0.45 * height);
-  if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
-    layer = galSampleLevel(base + galHeadU(base, GALAXY_HEAD_MAPS).w, galHeadU(base, GALAXY_HEAD_MAP_SIZES).w, uv, false);
-  }
-  let young = max(0.16 * height, layer.z);
-  return GalLayers(p.z - layer.y, p.z - layer.x, vec4f(0.68 * height, max(0.35 * height, layer.w), young, max(0.12 * height, young)));
-}
-
-// source: the star map holds four whole surfaces, each with an integral of one: old, middle or inner old, young, knots or inner young.
-fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32) -> vec3f {
+// source: e0d9805e3 stellar-field.wgsl disc_density, al_disc and stellar_emissivity. The star map holds old stars, knots, the skirt and middle-aged stars or the pattern of young ones, the layer map the planes and heights of gas and stars.
+fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32, keeps: vec4f) -> vec3f {
   let style = galHeadU(base, GALAXY_HEAD_PLACE).w;
   let accepted = (style & GAL_STYLE_ACCEPTED) != 0u;
-  let height = galHead(base, GALAXY_HEAD_STELLAR_DISC).x;
-  let layers = galLayers(base, p, height, accepted);
+  let h = galHead(base, GALAXY_HEAD_STELLAR_DISC).x;
+  let half = galHead(base, GALAXY_HEAD_MAP_EXTENTS).x;
+  let uv = (p.xy / half + 1.0) * 0.5;
+  let inside = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
+  let maps = galHeadU(base, GALAXY_HEAD_MAPS);
+  let size = galHeadU(base, GALAXY_HEAD_MAP_SIZES);
+  let lay = galSampleLevel(base + maps.w, 0u, size.w, clamp(uv, vec2f(0.0), vec2f(1.0)), false);
   let r = length(p.xy);
-  let thick = exp(-r / 0.423) * select(galSlab(layers.old, 2.15 * height, dz), galSheet(layers.old, 2.15 * height, dz), accepted) / (6.283185 * 0.423 * 0.423);
+  let z = p.z - lay.y;
   let spectra = colour + GALAXY_COLOUR_POPULATIONS;
+  let thick = exp(-r / 0.423) * select(galSlab(z, 2.15 * h, dz), galSheet(z, 2.15 * h, dz), accepted) / (6.283185 * 0.423 * 0.423);
   var j = volume_store[spectra + 4u].xyz * thick;
-
-  if (min(abs(layers.old), abs(layers.young)) < 8.0 * height + dz) {
-    let half = galHead(base, GALAXY_HEAD_MAP_EXTENTS).x;
-    let uv = (p.xy / half + 1.0) * 0.5;
-    if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
-      let size = galHeadU(base, GALAXY_HEAD_MAP_SIZES);
-      let lod = log2(max(foot * f32(size.y) / (2.0 * half), 1.0));
-      let surface = galSampleMip(base + galHeadU(base, GALAXY_HEAD_MAPS).z, size.y, size.z, uv, lod, false);
-      let first = select(galSlab(layers.old, layers.heights.x, dz), galSheet(layers.old, layers.heights.x, dz), accepted);
-      j += volume_store[spectra + 3u].xyz * (surface.x * first)
-        + volume_store[spectra + 6u].xyz * (surface.y * galSheet(layers.old, layers.heights.y, dz))
-        + volume_store[spectra + 5u].xyz * (surface.z * galSheet(layers.young, layers.heights.z, dz))
-        + volume_store[spectra + 7u].xyz * (surface.w * galSheet(layers.young, layers.heights.w, dz));
+  if (inside && min(abs(z), abs(p.z - lay.x)) < 8.0 * h + dz) {
+    let lod = log2(max(foot * f32(size.y) / (2.0 * half), 1.0));
+    let surf = galSampleMip(base + maps.z, size.y, size.z, uv, lod, false);
+    var young = vec2f(0.0);
+    if (surf.y + surf.z > 0.0) {
+      let own = galOwnLayer(surf.yz, galSampleMip(base + galHeadU(base, GALAXY_HEAD_STAR_MAPS).x, size.y, size.z, uv, lod, false), lay);
+      young = surf.yz * vec2f(galSheet(p.z - own.x, own.y, dz), galSheet(p.z - own.z, own.w, dz));
     }
+    if (accepted) {
+      let inner = exp(-r / 0.55);
+      let field = surf.x * galSheet(z, 0.68 * h, dz);
+      if ((style & GAL_STYLE_PLACED) == 0u) {
+        let pattern = surf.w * galSheet(z, 0.25 * h, dz);
+        young = vec2f(pattern * (1.0 - inner) / 0.75, 4.0 * pattern * inner);
+      }
+      j += volume_store[spectra + 3u].xyz * (keeps.x * field * (1.0 - inner) / 0.75) + volume_store[spectra + 6u].xyz * (keeps.w * 4.0 * field * inner);
+    } else {
+      j += volume_store[spectra + 3u].xyz * (keeps.x * surf.x * galSlab(z, 0.68 * h, dz)) + volume_store[spectra + 6u].xyz * (keeps.w * surf.w * galSheet(z, lay.w, dz));
+    }
+    j += volume_store[spectra + 5u].xyz * (keeps.y * young.x) + volume_store[spectra + 7u].xyz * (keeps.z * young.y);
   }
-
   j += volume_store[spectra].xyz * galBulgeDensity(base, p, foot, dz, accepted);
-  let bar = galBarDensity(base, p, dz, accepted, (style & GAL_STYLE_LENS) != 0u);
+  let bar = galBarDensity(base, p, dz, (style & GAL_STYLE_SLIM_BAR) != 0u);
   if (bar > 0.0) { j += volume_store[spectra + 2u].xyz * bar; }
-  j += volume_store[spectra + 1u].xyz * galHaloDensity(base, p, foot);
-  return j;
+  return j + volume_store[spectra + 1u].xyz * galHaloDensity(base, p, foot);
 }
 
 // source: Navarro, Frenk and White (1997), density of a dark halo, in the blue it is shown in.
 fn galDarkMatter(base: u32, p: vec3f) -> vec3f {
-  let mass = max(galHead(base, GALAXY_HEAD_SHADOW_EXT).y, 0.05);
+  let mass = max(galHead(base, GALAXY_HEAD_HALO_EXT).x, 0.05);
   let x = max(length(p), 0.05) / (1.6 * pow(mass, 0.333));
   return vec3f(0.12, 0.35, 0.85) * (0.04 * mass / (x * (1.0 + x) * (1.0 + x)));
 }

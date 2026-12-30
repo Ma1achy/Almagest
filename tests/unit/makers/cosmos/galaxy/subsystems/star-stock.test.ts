@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { Word, RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { Word, STELLAR_POINT_FLOATS as stride } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { wordOf } from '../../../../../../src/universe/address';
 import { SINGLE_STAR_LEVEL } from '../../../../../../src/session/galaxy/star';
 import { companionRank, VT_LEVEL_MAX, vtCellIndex, vtCellSize } from '../../../../../../src/universe/web/lattice';

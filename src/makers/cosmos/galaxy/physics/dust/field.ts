@@ -2,7 +2,7 @@ export { fft3 } from '../../../../../core/math/fft';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
 import type { DustFieldParams, ShearFn } from './frame';
-import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type Drawn, type GamerParams } from './gamer';
+import { GAMER_DEFAULTS, GAMER_LANES, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type Drawn, type GamerParams } from './gamer';
 
 export * from './frame';
 
@@ -111,10 +111,11 @@ export function inverseWeight(stars: number, r25Kpc: number) {
   const h = Math.log10(stars / (Math.PI * (1000 * r25Kpc) ** 2 * 100));
   return h >= -1.040841 && h <= .108085 ? Math.max(0, .059197666 + .059866056 * h) : undefined;
 }
-export function dustFieldUniform(p: DustFieldParams, g: GamerParams = GAMER_DEFAULTS) {
+export const gamerOf = (p: Pick<DustFieldParams, 'lanes'>) => p.lanes ? GAMER_LANES : GAMER_DEFAULTS;
+export function dustFieldUniform(p: DustFieldParams, g: GamerParams = gamerOf(p)) {
   const { band } = gamerSpectrum(g, p.ratio);
   return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength > 0 ? 1 : 0, p.core, ...(p.drive ?? [0, 0]), ...p.phase, p.flat ? 1 : 0,
-    ...band, g.alpha, GAMER_OCTAVE_RMS, g.decay, 0);
+    ...band, g.alpha, GAMER_OCTAVE_RMS, g.decay, g.sheets ?? 0);
 }
 
 
@@ -134,7 +135,7 @@ export type TileSampler = (uvw: readonly [number, number, number], lod: number) 
 
 export const dustPoint = (p: readonly [number, number, number], height: number): [number, number, number] => [p[0], p[1], height];
 
-export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS, drawn?: Drawn) {
+export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = gamerOf(p), drawn?: Drawn) {
   if (p.strength === 0) return 1;
   return gamerPhi(gamerSum(p, g, world, footprint, shear, drawn), g, p.ratio);
 }

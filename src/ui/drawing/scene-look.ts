@@ -1,4 +1,4 @@
-import { installLook } from '../../engine/render/camera/graph/observe';
+import { installLook } from '../../engine/render/camera/graph/ideal';
 import type { LookId } from '../../engine/render/camera/graph/looks';
 import type { ObsState } from '../../makers/cosmos/galaxy/obs';
 import type { SenseObs } from '../../makers/cosmos/galaxy/obs';

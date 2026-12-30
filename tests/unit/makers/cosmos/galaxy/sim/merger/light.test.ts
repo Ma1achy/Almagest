@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { generateGalaxySplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/emission';
+import { populateGalaxy } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/population';
 import { buildGalaxyScene } from '../../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
-import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { composedStarCatalogue } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/catalogue';
 import { galaxyLight } from '../../scene/light';
 
@@ -11,7 +11,7 @@ const params = scene.galaxies[0]!.spec.params;
 const budget = params.intrinsicLum1e6LsunR;
 
 function light(dustBudget?: number) {
-  const made = generateGalaxySplats(params, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget });
+  const made = populateGalaxy(params, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget });
   return galaxyLight(made);
 }
 
@@ -47,7 +47,7 @@ it('adds the lines of a galaxy’s mapped regions when it is made alone', () => 
 it('draws a merger starburst’s brighter clusters from its stellar luminosity budget', () => {
   const params = { ...findScenario('antennae_merger').params, nStellar: 2800, nDustEmit: 600, mTime: 10 };
   expect(buildGalaxyScene(params).starburstGain).toBeGreaterThan(1);
-  const { all, lines, clusters } = galaxyLight(generateProceduralSplats(params));
+  const { all, lines, clusters } = galaxyLight(makeGalaxyPopulation(params));
   expect(clusters).toBeGreaterThan(0);
   expect(Math.abs((all - lines) / params.intrinsicLum1e6LsunR - 1)).toBeLessThan(2e-5);
 });

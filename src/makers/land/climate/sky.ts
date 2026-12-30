@@ -1,3 +1,4 @@
+import { spinWay } from '../../../core/physics/orbits/period';
 import { eccentricAnomaly, meanTurnAt } from '../../../core/physics/orbits/ellipse';
 import { equator, orbitAxes } from '../../../universe/systems/orbits/orbit';
 import {
@@ -50,7 +51,7 @@ export function sunHeightAt(sky: ClimateSky, yearTurn: number): SunHeight {
 
 export function noonTurnAt(sky: ClimateSky, spinTurn: number, longitudeRad: number): number {
   const rightAscension = atan2(cos(sky.tiltRad) * sin(longitudeRad), cos(longitudeRad));
-  return spinTurn + sky.noonTurn0 - rightAscension / TAU;
+  return spinTurn + sky.spinWay * (sky.noonTurn0 - rightAscension / TAU);
 }
 
 function roundsAStar(system: StarSystem, body: Body): Body {
@@ -92,9 +93,8 @@ export function skyOf(system: StarSystem, body: Body): ClimateSky | undefined {
   const heldTurn = body.locked && body.orbit ? body.orbit.phase + 0.5 : body.turn;
   return {
     yearS: periodOf(system, host.id),
-    spinS: body.locked && body.orbit ? periodOf(system, body.id) : body.day,
-    // source: rows of session/star-systems/scene.ts `placed`: the ground's middle axis is turned about, so a world that turns forward turns towards the ground's west
-    spinWay: body.day < 0 ? 1 : -1,
+    spinS: body.locked && body.orbit ? periodOf(system, body.id) : Math.abs(body.day),
+    spinWay: body.locked && body.orbit ? 1 : spinWay(body.day),
     locked,
     tiltRad,
     eccentricity: e,

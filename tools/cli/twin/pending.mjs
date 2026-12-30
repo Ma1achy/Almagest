@@ -13,7 +13,7 @@ export function workerPending(name, number) {
           const job = data.job ?? data.do ?? data.name ?? 'read';
           requests.set(id, `${data.source ? data.source + ' / ' : ''}${job} (job ${id})`);
         }
-      } else if (name === 'address.worker.ts') {
+      } else if (name === 'address.worker.ts' && !data.landing) {
         requests.set(name, data.camera ? `make picture at ${data.address}` : `open ${data.at ?? 'the starting place'}`);
       } else if (name === 'field.worker.ts' || name === 'strips.worker.ts') {
         requests.set(name, data?.kind ?? (data?.wanted ? 'make sound strips' : 'measure sound'));

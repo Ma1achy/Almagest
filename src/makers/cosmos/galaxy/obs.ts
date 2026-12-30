@@ -16,7 +16,7 @@ import type {
   ViewSurveyModeId,
 } from './types';
 
-export type LookId = 'signature' | 'eye' | 'gallery' | 'night' | 'bench' | 'world';
+export type LookId = 'signature' | 'eye' | 'gallery' | 'portrait' | 'night' | 'bench' | 'world';
 export type DarkRange = 'galaxy' | 'sky' | 'web';
 export type DarkPlace = 'field' | 'cluster' | 'collision';
 export interface DarkObs {

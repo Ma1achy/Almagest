@@ -14,6 +14,7 @@ import { birthSteps, galaxySteps } from './formation';
 import type { FactPreview, FactStep, Facts, MissingFact } from '../gives';
 import { siteFacts } from './site';
 import { orbitFacts } from './orbit';
+import { worldCauses } from './ground';
 
 export function factsFace(take: Take, universe: UniverseAsked): Face<Facts> {
   const namer = new Namer(null, universe.seed);
@@ -67,7 +68,7 @@ async function factsAt(take: Take, universe: UniverseAsked, namer: Namer, asked:
   const orbit = await orbitFacts(take, asked, parts, universe.how.peoples);
   if (!orbit.ok) return orbit;
   const local = orbit.value.own
-    ? succeeded({ steps: [orbit.value.own], nearby: [], unavailable: [] })
+    ? succeeded({ steps: [orbit.value.own], nearby: [], unavailable: [], forward: undefined })
     : await siteFacts(take, asked, parts, body.radius, seed => namer.starWord(galaxy, { seed }));
   if (!local.ok) return local;
   const formation = birthSteps(systemAsked, parts, system!, knownSystem);
@@ -83,8 +84,11 @@ async function factsAt(take: Take, universe: UniverseAsked, namer: Namer, asked:
     return { ...item, tags: [...new Set([...item.tags, ...bodyTags(member, knownSystem, universe.how, orbit.value.stations)])] };
   });
   const previews = await previewsAt(take, asked, [...nearby, ...bodies]);
-  const sheet = answer(asked, own, [...changes.steps, ...local.value.steps, bodyStep, ...lineage, ...outer], number, name, previews.items,
-    [...local.value.unavailable ?? [], ...orbit.value.faults, ...previews.faults]);
+  const forward = local.value.forward;
+  const chain = forward ? [...worldCauses(systemAsked, bodyAsked, knownSystem, body, formation.find(entry => entry.stage === 'star')), ...forward]
+    : [...changes.steps, ...local.value.steps, bodyStep, ...lineage, ...outer];
+  const sheet = answer(asked, own, chain, number, name, previews.items,
+    [...local.value.unavailable ?? [], ...orbit.value.faults, ...previews.faults], !!forward);
   return succeeded(own === bodyStep ? { ...sheet, tags: [...new Set([...sheet.tags, ...bodyTags(body, knownSystem, universe.how, orbit.value.stations)])] } : sheet);
 }
 
@@ -108,12 +112,15 @@ async function previewsAt(take: Take, asked: PlaceAsked, previews: readonly Fact
 const kindOf = (body: Body) => body.kind === 'star' ? starKind(body) : body.kind === 'comet' ? 'comet' : worldKind(body);
 
 function preview(own: Before, [name, ...parents]: readonly string[]): FactPreview {
-  return { address: own.address, name: { name: name!, full: [name, ...parents].join(', ') }, tags: [...new Set([own.stage, own.value])], numbers: own.numbers };
+  return { address: own.address, name: { name: name!, full: [name, ...parents].join(', ') }, tags: [...new Set([own.stage, own.value, ...own.tags ?? []])], numbers: own.numbers };
 }
 
 function answer(asked: PlaceAsked, own: Before, chain: readonly Before[], number: string | null,
-  names: readonly string[], nearby: readonly FactPreview[], unavailable: readonly MissingFact[] = []): Facts {
-  const steps: FactStep[] = chain.map((entry, index) => ({ ...entry, from: chain[index + 1] ? [chain[index + 1]!.stage] : [] }));
+  names: readonly string[], nearby: readonly FactPreview[], unavailable: readonly MissingFact[] = [], forward = false): Facts {
+  const steps: FactStep[] = chain.map((entry, index) => {
+    const source = chain[index + (forward ? -1 : 1)];
+    return { ...entry, from: source ? [source.stage] : [] };
+  });
   return { ...preview(own, names), ...asked, number, nearby, ...unavailable.length && { unavailable }, why(what) {
     const start = what ? steps.findIndex(entry => entry.stage === what || entry.numbers.some(reading => reading.what.toLowerCase() === what)) : 0;
     return start >= 0 ? succeeded(steps.slice(start)) : failed({ kind: 'nothing-there', address: asked.address, what });

@@ -1,9 +1,10 @@
 import { timeLimitWords, type DarkTime } from '../universe/time/now';
+import { sayFault } from '../universe/address/faces';
 import type { ForecastRequest } from '../engine/run/level/forecast';
 import type { WorkPort } from '../engine/run/memory/port';
 import { connectWork, existingWork } from '../engine/run/jobs/index';
 import { profileMs } from '../core/tape/profile';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS } from '../makers/cosmos/galaxy/types';
 import type { BareAnswer, BareRequest, ChangeMark } from '../engine/render/frame/choice';
 import type { SystemView } from '../engine/render/level/system';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
@@ -20,6 +21,7 @@ import type { FieldViews } from './field/view';
 import { worldLevels, type BareShot } from './levels';
 import type { OpenUniverse } from './world';
 import type { ByKind } from '../engine/render/level/open-world';
+import { frameMarks, vectorMarks } from './views/mark-selection';
 import type { OpenWorlds } from './plug/worlds';
 
 // source: the ground's room of 3,072 patches (ground.ts), and as many cells of stars, balls and rings beside them
@@ -53,12 +55,14 @@ export class BareSelection {
     const { camera, debug, frames, address, time } = data;
     if (data.font) {
       this.out = new FlatScene(data.font);
+      this.around.resetLight();
       this.told = undefined;
       if (this.previous) for (const held of this.around.held) {
         if (held && 'sent' in held && held.sent && 'tree' in held) held.tree.noteSent(held.sent, 0, 0, true);
       }
     }
     this.out.litStars = !!data.litStars;
+    const marks = this.out.markCollection = frameMarks(data);
     this.scenes.clear();
     for (const [id, scene] of this.supplied) {
       if (scene.time !== time || !frames.known.some(frame => frame.id === id)) this.supplied.delete(id);
@@ -86,11 +90,12 @@ export class BareSelection {
     this.worlds?.begin(data);
     around.begin(data);
     const byKind: ByKind | undefined = shot && new Map(), web = emptyWebSelection();
+    web.catalogue = marks.all || marks.rows.some(({ marks }) => marks.catalogue);
     views?.begin(data);
     const made = worldLevels(data, { around, selection, webSelection: web, bodies, scenes: this.scenes, supplied: this.supplied, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
-    ground?.begin(data.ahead);
-    const reading = makeFrame(world, { seed: data.seed, address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.picture || data.look || debug.items);
+    ground?.begin(data.ahead, data.nowS);
+    const reading = makeFrame(world, { seed: data.seed, address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.picture || data.look || debug.items || marks.rows.some(({ marks }) => marks.world));
     ground?.end(this.scenes.values(), reading.eye.at, data.depthBar, data.search, reading.eye.focalPx);
     if (ground) reading.faults.push(...ground.faults);
     if (worlds) { reading.late.push(...worlds.late); reading.faults.push(...worlds.faults); }
@@ -98,15 +103,17 @@ export class BareSelection {
     reading.late.push(...around.late);
     reading.coming = around.coming ?? 0;
     reading.faults.push(...around.faults);
+    if (ground?.sheets) for (let i = 1; i <= ground.sheets; i++) reading.late.push('ground detail ' + i);
+    else if (ground?.refining) reading.late.push('ground detail');
     if (ground?.loading) reading.late.push('globes');
     for (const address of ground?.balls ?? []) reading.late.push('ground ' + address);
     const finish = () => {
+      out.markLayers = marks.layersAt('');
       views?.draw(out);
-      worlds?.draw(out, data);
+      worlds?.draw(out, data, reading);
       if (data.cause) drawCausePanel(out, camera, data.cause);
-      const space = out.space(frames.scene);
-      this.overlay?.(out, space, debug, tree ? { ...tree, cursor: null } : null, frames.scene.unitPc / 1000, !shot);
-      web.finish?.();
+      if (this.overlay) vectorMarks(out, data, marks, selection, this.overlay, tree, !shot);
+      if (web.catalogue) web.finish?.();
       reading.bytes = out.soil.bytes + out.groups.reduce((sum, rows) => sum + rows.bytes, 0);
     };
     return { reading, tree, stats, visited, open: selection.open, late: reading.late.length, groundLate: ground?.late ?? 0, error: reading.faults.join('\n'),
@@ -126,10 +133,16 @@ export class BareSelection {
       const ms = { clock: 0, eye: 0, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
       return { result: { ...last, reading: { ...last.reading, allocatedRowBytes: 0, ms }, workerMs: profileMs() - start }, transfer: [] };
     }
-    const { reading, tree, stats, late, error, count, visited, patches, galaxies, standsFor, web, open, finish } = this.select(data, undefined, coarse, timeFault);
+    const { reading, tree, stats, count, visited, patches, galaxies, standsFor, web, open, finish } = this.select(data, undefined, coarse, timeFault);
     finish();
     const workMs = existingWork()?.shown();
     const transfer: ArrayBuffer[] = [], { out } = this;
+    const light = this.around.light(out, web, timeFault ? undefined : data.pictureBands, this.worlds?.universe?.how);
+    const webLight = light.ok ? light.value : null;
+    if (this.around.lightWaiting) reading.late.push('web spectra');
+    if (!light.ok) reading.faults.push(sayFault(light.error));
+    if (webLight?.rows) transfer.push(webLight.rows.buffer);
+    if (webLight?.bands) transfer.push(webLight.bands.rows.buffer);
     const addressed = open.find(g => g.galaxy.address === data.address);
     const stars = addressed?.stars instanceof FlatStars ? addressed.stars : undefined;
     const fresh = !!stars && stars !== this.told;
@@ -140,8 +153,8 @@ export class BareSelection {
     if (reading.soil) for (const item of reading.made!) if (item.packed) delete item.page;
     const base = fresh ? stars.base.baseStars.slice() : undefined;
     const starStats = addressed?.stats;
-    const dynamic = stars && (fresh || starStats?.splatsChanged) ?
-      stars.dynamic.slice(0, (starStats?.dynamicPrimCount ?? 0) * RADIATIVE_SPLAT_3D_FLOATS) : undefined;
+    const dynamic = stars && (fresh || starStats?.pointsChanged) ?
+      stars.dynamic.slice(0, (starStats?.dynamicPrimCount ?? 0) * STELLAR_POINT_FLOATS) : undefined;
     if (base) transfer.push(base.buffer);
     if (dynamic) transfer.push(dynamic.buffer);
     if (web.update) {
@@ -151,9 +164,9 @@ export class BareSelection {
     }
     const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits, volumes, solids,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
-      web: web.update, patches, things: count, late, coming: reading.coming, error,
+      web: web.update, webLight, patches, things: count, late: reading.late.length, coming: reading.coming, error: reading.faults.join('\n'),
       workerMs: profileMs() - start };
-    this.previous = { ...result, edits: edits.map(() => undefined), volumes: settledNews(volumes), solids: undefined, web: undefined, structure: undefined, base: undefined, dynamic: undefined };
+    this.previous = { ...result, edits: edits.map(() => undefined), volumes: settledNews(volumes), solids: undefined, web: undefined, webLight: undefined, structure: undefined, base: undefined, dynamic: undefined };
     return { result, transfer };
   }
 }

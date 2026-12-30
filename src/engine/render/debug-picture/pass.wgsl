@@ -24,6 +24,7 @@ struct Letter {
 @group(0) @binding(3) var<storage, read> letters: array<Letter>;
 
 override nearM: f32;
+override fixedPins: bool = true;
 
 fn pixels() -> vec2f { return vec2f(views[0].pixelX, views[0].pixelY); }
 
@@ -78,7 +79,7 @@ fn markPoint(m: Mark) -> Point {
 
 fn markPosition(m: Mark) -> vec4f {
   var pos = clip(markPoint(m));
-  if ((m.shape & 7u) == 4u && pos.w >= nearM) { pos.z = 0.5 * pos.w; }
+  if (fixedPins && (m.shape & 7u) == 4u && pos.w >= nearM) { pos.z = 0.5 * pos.w; }
   return pos;
 }
 

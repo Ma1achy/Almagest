@@ -1,4 +1,4 @@
-// #import ../../points/splat-types.wgsl
+// #import ../../points/point-types.wgsl
 // #import ../../volume/shaders/light-planes-float.wgsl
 
 

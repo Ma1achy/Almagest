@@ -13,7 +13,7 @@ export const kinds = [
 
 export type BareLayer = Lowercase<typeof kinds[number][0]>;
 export interface LayerChoice { layers?: readonly BareLayer[] }
-export interface BareEnds { readonly bareEnds?: readonly number[] }
+export interface BareEnds { readonly bareEnds?: readonly number[]; readonly markOverlays?: readonly import('./marks').OverlayRows[] }
 
 export const isLayer = (word: string): word is BareLayer => kinds.some(([name]) => name.toLowerCase() === word);
 

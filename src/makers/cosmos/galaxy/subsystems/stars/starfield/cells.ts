@@ -13,14 +13,14 @@ import { visitCells } from '../../../../../../universe/web/octree';
 import { starCells } from '../star-cells';
 import { mainSequenceWeight, maxPhysicalStarLum1e6LsunR } from '../../../scene/stellar/luminosity';
 import { STREAM_OCTREE_BASE } from '../../volume-grid';
-import { copySplatRecords, RADIATIVE_SPLAT_3D_BYTES } from '../../../types';
+import { copyPointRecords, STELLAR_POINT_BYTES } from '../../../types';
 import type { StellarView } from '../../../scene/stellar/view';
 import { pcg4d } from '../../../../../../core/random/rng';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, SplatProvenance, Word, packPopulationBits, packSplatFlags } from '../../../types';
+import { STELLAR_POINT_FLOATS, SourceShape, GalacticComponent, SourceProvenance, Word, packPopulationBits, packSourceFlags } from '../../../types';
 import { smoothstep01 } from '../../galaxy-field';
 import { evalDiscWarpZ } from '../../disc/warp';
 import { evalTngStellarPopulation } from '../../disc/features';
-import { SplatBufferWriter } from '../../writer';
+import { StellarPointWriter } from '../../writer';
 import { ownedByCatalogue } from '../../../scene/stellar/solar-neighbourhood';
 import { u32ToF01 } from './draws';
 import { evalLocalGalaxyDensity3D } from './sampling';
@@ -28,8 +28,8 @@ import { EMPTY_CELL_F32, lightOf, stellarAgeLogYears, writePoint } from './point
 import { StarfieldModel } from './model';
 
 const dynamicMeta = Uint32Array.from({length: 16}, (_, i) =>
-  packPopulationBits(i & 1, SplatComponent.DISC, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-    packSplatFlags({archetype: SplatArchetype.POINT_STAR, hierarchyLevel: i >> 1})));
+  packPopulationBits(i & 1, GalacticComponent.DISC, SourceProvenance.PROCEDURAL_SUB_PSF_LOD,
+    packSourceFlags({archetype: SourceShape.POINT_STAR, hierarchyLevel: i >> 1})));
 
 const maxFieldStars = 76;
 
@@ -64,9 +64,9 @@ export class StarfieldCells extends StarfieldModel {
       if (!this.cellCache.has(e.key53)) {
         const bytes = e.bytes ?? e.buffer.byteLength;
         let sourceAnchors: Int32Array | undefined;
-        if (bytes % RADIATIVE_SPLAT_3D_BYTES !== 0) broken('Truncated worker splat block');
+        if (bytes % STELLAR_POINT_BYTES !== 0) broken('Truncated worker point block');
         if (this.trackYoungAnchors && bytes !== 0) {
-          const n = bytes / (RADIATIVE_SPLAT_3D_FLOATS * Float32Array.BYTES_PER_ELEMENT);
+          const n = bytes / (STELLAR_POINT_FLOATS * Float32Array.BYTES_PER_ELEMENT);
           if (!Number.isInteger(n) || e.sourceAnchors?.byteLength !== n * Int32Array.BYTES_PER_ELEMENT) continue;
           sourceAnchors = new Int32Array(e.sourceAnchors);
           if (sourceAnchors.some(id => id !== -1 && this.ctx?.anchors[id]?.kind !== 1)) continue;
@@ -97,7 +97,7 @@ export class StarfieldCells extends StarfieldModel {
         if (held) return true;
         const { block, sourceAnchors } = this.getOrGenerateOctreeCell(level, x, y, z, edge, key53);
         const copy = new Float32Array(new ArrayBuffer(block.byteLength));
-        copySplatRecords(copy, 0, block, block.length / RADIATIVE_SPLAT_3D_FLOATS);
+        copyPointRecords(copy, 0, block, block.length / STELLAR_POINT_FLOATS);
         out.push({ key53, buffer: copy.buffer,
           ...(sourceAnchors ? { sourceAnchors: sourceAnchors.slice().buffer } : {}) });
         return out.length < maxNewCells;
@@ -106,7 +106,7 @@ export class StarfieldCells extends StarfieldModel {
     return out;
   }
 
-  private readonly cellWriter = new SplatBufferWriter(maxFieldStars * 2);
+  private readonly cellWriter = new StellarPointWriter(maxFieldStars * 2);
 
   candidates(level: number, ix: number, iy: number, iz: number): Float32Array { return this.ctx ? this.getOrGenerateOctreeCell(level, ix, iy, iz, vtCellSize(level)).block : EMPTY_CELL_F32; }
 
@@ -267,7 +267,7 @@ export class StarfieldCells extends StarfieldModel {
       }
     }
 
-    const block = writer.buf.slice(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS);
+    const block = writer.buf.slice(0, writer.count * STELLAR_POINT_FLOATS);
     const owners = this.trackYoungAnchors ? new Int32Array(writer.count).fill(-1) : undefined;
     this.insertCache(key53, block, owners);
     return { block, sourceAnchors: owners, hit: false };
@@ -277,11 +277,11 @@ export class StarfieldCells extends StarfieldModel {
     let lums = this.measured.get(block);
     if (lums !== undefined) return lums;
     lums = null;
-    for (let i = 0, o = 0; o < block.length; i++, o += RADIATIVE_SPLAT_3D_FLOATS) {
+    for (let i = 0, o = 0; o < block.length; i++, o += STELLAR_POINT_FLOATS) {
       const logAmp = block[o + Word.log_amp]!;
       const lum = lightOf(logAmp);
       if (!ownedByCatalogue(block[o]!, block[o + 1]!, block[o + 2]!, lum, kpcPerUnit)) continue;
-      lums ??= new Float32Array(block.length / RADIATIVE_SPLAT_3D_FLOATS);
+      lums ??= new Float32Array(block.length / STELLAR_POINT_FLOATS);
       lums[i] = lum;
     }
     this.measured.set(block, lums);

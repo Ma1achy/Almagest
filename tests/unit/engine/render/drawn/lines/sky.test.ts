@@ -19,7 +19,7 @@ import { lensAsk } from '../../../../../../src/engine/render/drawn/lines/sky/len
 import { scenarioState } from '../../../run/config/scenario-state';
 import { pageAsk } from '../../../../../../src/engine/render/drawn/lines/page/index';
 import { PagePicture } from '../../../../../../src/engine/render/drawn/lines/page/picture';
-import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { drawnScene } from '../../../../../../src/engine/render/drawn/placement/anchors';
 import { FirstSky } from '../../../../../../src/engine/render/drawn/lines/galaxy/scene';
 
@@ -171,7 +171,7 @@ describe('the first engine\'s stars and sky', () => {
     expect(p.stamps.concat(p.pens as never).every(q => q.board === true && q.normal.every(v => !v))).toBe(true);
   });
   it('draws a lone star with its glare and nothing of a galaxy, and hangs its deep field on the page', () => {
-    const g = generateProceduralSplats(findScenario('star_bright').params),
+    const g = makeGalaxyPopulation(findScenario('star_bright').params),
       s = drawnScene(g, 500, 32, 16, sheets),
       base = s.first!.placed.stamps.filter(q => q.group === 'base');
     expect(base.length).toBeGreaterThan(6000);

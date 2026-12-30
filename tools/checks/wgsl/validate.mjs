@@ -66,7 +66,7 @@ function reflectWhole(code) {
 }
 
 const EXPECTED_STRUCT_SIZES = {
-  RadiativeSplat3D: 64,
+  StellarPoint: 64,
   TileProjectedPrim: 80,
   PreppedSpike: 32,
   SplatResidual: 64,
@@ -98,7 +98,7 @@ for (const f of files) {
     const code = resolveImports(f);
     const reflect = reflectWhole(code);
     for (const s of reflect.structs) {
-      if (s.name === 'RadiativeSplat3D') {
+      if (s.name === 'StellarPoint') {
         // Independent ABI assertion, including the scalar following each vec3.
         const layout = s.members.map(({ name, offset, type }) =>
           [name, offset, type.format ? `${type.name}<${type.format.name}>` : type.name]);

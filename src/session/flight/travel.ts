@@ -1,14 +1,17 @@
+import { SEARCH_DWELL_MS } from '../../engine/run/level/forecast';
+import { starNote } from '../../search/distance/notes';
+import type { LandingWish } from '../things/landing';
 import { flightLens } from '../../engine/render/camera/flight/field-of-view';
-import { noteFault } from '../../core/workers/spawn';
+import { heard, noteFault } from '../../core/workers/spawn';
 import { failed, succeeded, type Result } from '../../core/result';
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, orbitRotationMatrix, ride } from '../../engine/render/camera/flight/state';
 import { cameraQuaternionFromRows } from '../../engine/render/camera/flight/orientation';
-import type { Reframed } from '../../core/physics/frames/reframe';
+import { Reframed } from '../../core/physics/frames/reframe';
 import { type FlightFrames } from '../../core/physics/frames/flight';
-import { positionAt, convert, settle, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
+import { positionAt, convert, convertVector, settle, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
 import { drawnOf, type BodyScene } from '../../engine/simulate/worlds/scene';
 import { surfaceOf } from '../star-systems/scene';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS } from '../../makers/cosmos/galaxy/types';
 import { systemReachM } from '../../engine/simulate/worlds/system/reach';
 import { groundOf } from '../../engine/simulate/surface/frame';
 import { cross, dot, len, spin, unit } from '../../core/math/vec';
@@ -16,14 +19,15 @@ import type { Body, StarSystem } from '../../universe/systems/record';
 import { commonIn } from '../../universe/common';
 import type { AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import { makeDefaultObs } from '../../engine/render/camera/defaults';
-import { registerBandTransport } from '../../engine/render/debug-picture/light';
-import { channelBands } from '../../makers/cosmos/galaxy/spectrum/transport';
+import { registerObservedBands } from '../../engine/render/debug-picture/light';
+import { observedBands } from '../../engine/render/debug-picture/observed-bands';
 import { readSystem, seedSystem, type SavedSystem } from '../star-systems/system';
 import { FlightSystems } from './systems';
 import { groundHeld } from '../things/held-ground';
 import { galaxyDistance } from './galaxy-eye';
 import { causeChainAt } from '../inquiry/causes';
 import { nextTurn } from '../../core/workers/turn';
+import { designSystem, seatOf, type Design } from '../worlds/design';
 import { placeKey } from '../../universe/address/place-key';
 import { sayFault } from '../plug/register';
 import { systemFaces } from '../star-systems/births/reader';
@@ -42,10 +46,11 @@ export function hasGround(system: StarSystem, body: Body) {
   return !!land && !planet?.giant;
 }
 
-// source: level/forecast.ts, the rest over a place after which it is made ahead; a choice needs none
-const CHOSEN_MS = 200;
 // source: nearest star systems looked through for a world with ground
 const STARS_SEARCHED = 200;
+
+const turnedRows = (rows: ArrayLike<number>, from: Frame | null, to: Frame | null) => from && to
+  ? [0, 3, 6].flatMap(k => unit(convertVector([rows[k]!, rows[k + 1]!, rows[k + 2]!], from, to))) : Array.from(rows);
 
 export class BareTravel {
   readonly stars = new FlightSystems(this);
@@ -77,7 +82,7 @@ export class BareTravel {
   }
 
   constructor(private readonly session: BareSession, private readonly seed: number, outside = session.flightFrames()) {
-    registerBandTransport(channelBands);
+    registerObservedBands(observedBands);
     this.obs.universeSeed = seed;
     this.obs.universeAt = outside.scene.id;
 
@@ -136,9 +141,37 @@ export class BareTravel {
   setBodies() { this.showSystem(); }
 
   visitSaved(saved: unknown): boolean {
+    if (typeof saved === 'object' && saved && 'design' in saved && typeof saved.design === 'string') {
+      const design = designSystem(saved.design);
+      if (!design) return false;
+      this.openDesign(design);
+      return true;
+    }
     const star = readSystem(saved);
     if (star) this.stars.open(star);
     return !!star && !!this.stars.frame;
+  }
+
+  // the ground opens at once where it stands; its galaxy is looked for meanwhile and laid round it when it is found
+  openDesign(design: Design) {
+    const host = this.stars.openDesign(design);
+    if (host.frame!.parent!.parent!.id !== this.session.address) heard(this.seat(design), 'The galaxy round ' + design.name);
+    return host;
+  }
+  underWay = () => false;
+  private async seat(design: Design) {
+    const here = () => this.session.travel === this && this.stars.focus.design === design;
+    const axes = await this.session.axesNear(design.home.wish, here);
+    if (!axes) return;
+    if (!axes.ok) { this.session.notice(axes.error.message); return; }
+    while (here() && this.underWay()) await nextTurn();
+    if (!here()) return;
+    const stood = this.place(), { flyVel } = this.camera;
+    this.session.useAxes(axes.value);
+    this.stars.follow(new Reframed(seatOf(design, axes.value.frame)));
+    this.showSystem();
+    this.put(stood);
+    this.camera.flyVel = flyVel;
   }
 
   find(xPx: number, yPx: number) {
@@ -156,7 +189,7 @@ export class BareTravel {
   private placeAmongStars(eye: readonly number[]): readonly number[] {
     if (this.stars.system) return eye;
     const far: number[] = [];
-    for (const block of this.renderer.heldStars()) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= block.length; o += RADIATIVE_SPLAT_3D_FLOATS) far.push(Math.hypot(block[o]!, block[o + 1]!, block[o + 2]!));
+    for (const block of this.renderer.heldStars()) for (let o = 0; o + STELLAR_POINT_FLOATS <= block.length; o += STELLAR_POINT_FLOATS) far.push(Math.hypot(block[o]!, block[o + 1]!, block[o + 2]!));
     far.sort((a, b) => a - b);
     if (!far.length || Math.hypot(...eye) <= far[Math.floor(.99 * far.length)]!) return eye;
     const across = Math.hypot(eye[0]!, eye[1]!), half = far[far.length >> 1]!;
@@ -182,8 +215,10 @@ export class BareTravel {
 
   place(frame: Frame = this.stars.frame ?? this.frames.scene): Place & { frame: Frame } {
     const at = convert(cameraPlace(this.camera, this.frames), frame).offset;
-    return { frame, at: [...at] as Vec3, rows: Array.from(cameraRotationMatrix(this.camera)) };
+    return { frame, at: [...at] as Vec3, rows: this.stageRows(cameraRotationMatrix(this.camera)) };
   }
+
+  private stageRows(sceneRows: ArrayLike<number>) { return turnedRows(sceneRows, this.frames.scene, this.stars.frame); }
 
   heightM(id: string, way: Vec3) {
     const sphere = this.sphere(id);
@@ -193,7 +228,7 @@ export class BareTravel {
   put({ at, rows }: Place, frame: Frame = this.stars.frame ?? this.frames.scene) {
     const { camera } = this, place = settle({ frame, cell: [0, 0, 0], offset: [...at] }, this.frames.known);
     const flyPos = [...convert(place, this.frames.scene).offset] as Vec3;
-    Object.assign(camera, { mode: 'fly', flyPos, place: { at: place, flyPos: [...flyPos] }, flyQuat: cameraQuaternionFromRows(rows), flyVel: [0, 0, 0], goToFlight: null, aim: undefined, flyBankRad: 0 });
+    Object.assign(camera, { mode: 'fly', flyPos, place: { at: place, flyPos: [...flyPos] }, flyQuat: cameraQuaternionFromRows(turnedRows(rows, this.stars.frame, this.frames.scene)), flyVel: [0, 0, 0], goToFlight: null, aim: undefined, flyBankRad: 0 });
     this.stars.update();
     this.session.markDirty();
   }
@@ -206,7 +241,7 @@ export class BareTravel {
     // source: tangent cone of a sphere fitted to the short side of the canvas
     const half = Math.atan(Math.min(camera.width, camera.height) / (2 * cameraFocalPx(flightLens(camera, lensDeg))));
     const distanceM = distanceFromCentreM ?? reachM / Math.sin(half), centre = sphere?.position ?? [0, 0, 0];
-    let rows = Array.from(rotation), back = rows.slice(6, 9) as Vec3;
+    let rows = this.stageRows(rotation), back = rows.slice(6, 9) as Vec3;
     if (from) {
       const to = unit(from.map((x, i) => x - centre[i]!) as Vec3), axis = cross(back, to), sin = len(axis);
       if (len(to) > 0) {
@@ -221,7 +256,7 @@ export class BareTravel {
   galaxyView(): Place {
     const rows = Array.from(orbitRotationMatrix(this.camera)), distance = galaxyDistance(this.camera);
     const eye = positionAt(this.outside.scene, rows.slice(6).map(x => x * distance) as Vec3);
-    return { at: convert(eye, this.stars.frame!).offset, rows };
+    return { at: convert(eye, this.stars.frame!).offset, rows: this.stageRows(rows) };
   }
 
   galaxyCentre() { return convert({ frame: this.outside.scene, cell: [0, 0, 0], offset: [0, 0, 0] }, this.stars.frame!).offset; }
@@ -234,9 +269,19 @@ export class BareTravel {
     return succeeded(undefined);
   }
 
+  landingWish(address: string): LandingWish | undefined {
+    const id = this.target, scene = this.stars.scene, galaxy = scene?.frame.parent?.id;
+    if (!id || !scene?.of || !galaxy || address !== placeKey({ galaxy, star: scene.of, body: id })) return;
+    const sphere = this.sphere(id);
+    if (!sphere?.land?.planet || sphere.land.planet.giant || sphere.land.small || sphere.groundDesign) return;
+    const star = starNote({ seed: this.seed, how: commonIn(this.obs), address: placeKey({ galaxy, star: scene.of }), moment: 0n });
+    return { frame: groundOf(scene, id), land: sphere.land, radiusM: sphere.radiusM, asked: { address, moment: this.clock.now }, star };
+  }
+
   private foresee(id: string) {
     const scene = this.stars.scene, galaxy = scene?.frame.parent?.id;
-    this.session.anticipate(id && scene?.of && galaxy ? { search: { address: placeKey({ galaxy, star: scene.of, body: id }), dwellMs: CHOSEN_MS } } : undefined);
+    if (this.stars.focus.design) return;
+    this.session.anticipate(id && scene?.of && galaxy ? { search: { address: placeKey({ galaxy, star: scene.of, body: id }), dwellMs: SEARCH_DWELL_MS } } : undefined);
   }
 
   go(id: string) {

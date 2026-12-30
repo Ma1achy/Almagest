@@ -13,6 +13,7 @@ import type {
   CloudSheetInput,
   CloudVolumeInput,
 } from '../../../../engine/render/volume/clouds/records';
+import type { GrainSheet } from '../../../../engine/render/light/sky/grains';
 import type { VolumeLampRecord, VolumeLightGridRecord } from '../../../../engine/render/volume/march';
 import { weatherCore, type Core } from '../core';
 import type { Vector3 } from '../../../../core/math/vec';
@@ -147,7 +148,7 @@ export function cloudRecordsFromWeather(
     readonly sunDisc?: boolean;
     readonly slot?: number;
   },
-): CloudVolumeInput {
+): CloudVolumeInput & { grainSheets: GrainSheet[] } {
   const { east, north } = localEastNorth(up);
   const forms = cloudForms(air);
   const lifetime = 21600n * SECOND;
@@ -156,6 +157,7 @@ export function cloudRecordsFromWeather(
   const clusters: CloudClusterInput[] = [];
   const puffs: CloudPuffInput[] = [];
   const sheets: CloudSheetInput[] = [];
+  const grainSheets: GrainSheet[] = [];
 
   const ordered = [...forms].sort((a, b) => Number(Boolean(b.tower)) - Number(Boolean(a.tower)));
   const totalBudget = options?.maxPuffs ?? 12000;
@@ -198,6 +200,10 @@ export function cloudRecordsFromWeather(
       continue;
     }
     const { sheet } = form;
+    if (sheet?.grains) {
+      grainSheets.push({ ...sheet, grains: sheet.grains });
+      continue;
+    }
     if (sheet) {
       const windMag = Math.hypot(sheet.driftEastMS, sheet.driftNorthMS);
       const shearMag = Math.hypot(form.flow.shearEastMS, form.flow.shearNorthMS);
@@ -268,7 +274,7 @@ export function cloudRecordsFromWeather(
     up,
     surfaceM,
     leastM: options?.leastM ?? [-halfM, -halfM, surfaceM],
-    sizeM: options?.sizeM ?? [2 * halfM, 2 * halfM, 16000],
+    sizeM: options?.sizeM ?? [2 * halfM, 2 * halfM, Math.max(16000, ...grainSheets.map(sheet => sheet.topM))],
     freezeM: air.lift.freezingLevelM,
     glaciationM: air.lift.glaciationLevelM,
     minStepM: options?.minStepM ?? Math.max(12, footM),
@@ -276,6 +282,7 @@ export function cloudRecordsFromWeather(
     clusters,
     puffs,
     sheets,
+    grainSheets,
     fog: options?.fog,
     lamps: options?.lamps ?? [],
     lightGrid: options?.lightGrid,

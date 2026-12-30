@@ -1,5 +1,5 @@
 import * as det from '../../../../../core/math/det';
-import { dot } from '../../../../../core/math/vec';
+import { tangentToEastNorth } from '../../../../../makers/land/weather/math';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { glowOf, holdersAt } from '../../../../../makers/cosmos/interiors/places/holds';
 import type { InsideProfile } from '../../../../../makers/cosmos/interiors/records';
@@ -76,7 +76,7 @@ export function fallSampleAt(falling: Falling, direction: Vector3, bar: number, 
   const passes = starUp > 0 ? ringPasses(ring, place, towardStar(world, direction, moment)) : 1;
   const reaching = lightThrough({ bar, cloudDepth, gravityMS2: world.gravityMS2, molarKg: world.molarMassKg }, starUp);
   const sunlight: Colour = [reaching[0] * passes, reaching[1] * passes, reaching[2] * passes];
-  const [eastMS, northMS] = eastNorth(direction, weather.windTangentMS);
+  const [eastMS, northMS] = tangentToEastNorth(direction, weather.windTangentMS);
   const deeper = bar > 100 ? insideAtDepth(profile, Math.max(0, -level.altitudeM)) : null;
   if (deeper?.ok) within.push(deeper.value.zoneName.toLowerCase());
   // source: Kaspi et al. 2018 Nature 555, 223, the jets die away over some tens of bars; the weather law ends at 100 bar and this carries it on.
@@ -91,12 +91,4 @@ export function fallSampleAt(falling: Falling, direction: Vector3, bar: number, 
     stormCover: weather.activeStormCover, lightningPerKm2H: within.includes('water cloud') ? weather.lightningRatePerKm2H : 0,
     holds: holdersAt(bar * 1e5, level.warmthK).map(holder => holder.name),
   };
-}
-
-function eastNorth(direction: Vector3, wind: Vector3): [number, number] {
-  const across = det.hypot(direction[0], direction[1]);
-  if (across < 1e-9) return [wind[0], wind[1]];
-  const east: Vector3 = [-direction[1] / across, direction[0] / across, 0];
-  const north: Vector3 = [-direction[2] * east[1], direction[2] * east[0], across];
-  return [dot(wind, east), dot(wind, north)];
 }

@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { scenarioState } from '../../../../engine/run/config/scenario-state';
 import { erf } from '../../../../../../src/engine/render/camera/telescope/optics/psf';
-import { StellarField } from '../../../../../../src/engine/render/points/stellar/footprint.gpu';
+import { StellarField } from '../../../../../../src/engine/render/points/stellar/field.gpu';
 import { catalogue } from '../../../../../../src/engine/render/points/stellar/cones';
-import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { fieldLF, stellarBins, stellarSample, SOLAR_R } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/luminosity';
 import { SIDE, splitCounts, StellarTree } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/tree';
 import { resolvedStarFracOf } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
@@ -32,7 +32,7 @@ it('conserves flux across a fixed off-axis sky aperture while the sensor pitch c
     sensorShortMm: 6.4,
     framingCrop: 1,
   });
-  const data = generateProceduralSplats(params);
+  const data = makeGalaxyPopulation(params);
   const reserved = resolvedStarFracOf(params, data.structureCtx);
   const field = new StellarField();
   const bins = stellarBins(100, 10, 0, fieldLF(reserved));
@@ -172,7 +172,7 @@ it('retains star positions, luminosities and colours when the viewing cone skips
 
 function spiralCamera(zoom: number) {
   const { camera, params } = scenarioState(384, 320, 'spiral');
-  const data = generateProceduralSplats(params);
+  const data = makeGalaxyPopulation(params);
   Object.assign(camera, {
     orbitDistance: 20912.27087115975,
     panGal: [0.95, 0.42, 0],
@@ -312,7 +312,7 @@ it('resolves an old helium clump and a rising lower main sequence below the gian
 });
 
 it('keeps light, spectrum and seed of every single star in their words, as its packet has them', () => {
-  const { camera, params } = scenarioState(384, 320, 'spiral'), data = generateProceduralSplats(params);
+  const { camera, params } = scenarioState(384, 320, 'spiral'), data = makeGalaxyPopulation(params);
   Object.assign(camera, { orbitDistance: 20912.27087115975, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1, focalLength_mm: 1.28e7 });
   const reserved = resolvedStarFracOf(params, data.structureCtx);
   let bytes = new ArrayBuffer(0);

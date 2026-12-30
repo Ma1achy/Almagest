@@ -7,7 +7,9 @@ import { surfaceCoatingReflectance, traceLensGhosts } from './capture/flare';
 import { detectorDarkCurrentEPerS, effectiveCollectingAreaM2 } from './capture/meter';
 import type { CameraStageSwitches, InstrumentRecord } from './capture/records';
 import { photonsPerM2SrS, ARCSEC_PER_RADIAN, STERADIANS_PER_ARCSEC2 } from './capture/input';
+import type { EyeColourSense } from './lens/eye/senses.gpu';
 import { packBrightSourcesBuffer } from './lens/gpu-pack';
+import { REC709_LUMA } from '../../../core/physics/light/srgb.twin';
 import { PHYSICAL_CAMERA_PRESETS } from '../../run/config/physical-cameras.gen';
 
 // source: CIE 1951 scotopic luminous efficacy peak 1700 lm/W at 507 nm
@@ -21,7 +23,6 @@ export const SENSOR_PARAMS_BYTES = 96;
 export const TONE_MODE = {
   filmPass: 0,
   natural: 1,
-  eyeVision: 2,
   survey: 3,
   press: 4,
   radio: 5,
@@ -94,9 +95,21 @@ export function spectralProjectionRows(
   return [g0, 0, 0, 0, g1, 0, 0, 0, g2];
 }
 
+export function eyeColourSense(instrument: InstrumentRecord, bands: readonly LightBand[] = DEFAULT_VISIBLE_BANDS): EyeColourSense & { readonly rodShare: number } {
+  const { tone } = instrument, rows = spectralProjectionRows(instrument, bands);
+  const [tintRgb, least, kelvin] = tone.kind === 'eye-vision' ? [tone.scotopicTint, tone.contrastFloor, tone.photopicWhiteKelvin] as const : [[1, 1, 1] as const, 0, 5772] as const;
+  const sees = [0, 1, 2].map(channel => {
+    const { wavelengthUm, fractionalBandwidth } = bands[Math.min(channel, bands.length - 1)]!;
+    return { gain: rows[channel * 4]!, rods: scotopicWeight(wavelengthUm * 1000) * SCOTOPIC_LM_PER_W, white: planckUm(wavelengthUm, kelvin) * wavelengthUm * fractionalBandwidth };
+  });
+  const rod = (channel: number) => sees[channel]!.rods / Math.max(1e-30, sees[channel]!.gain);
+  const white = sees.map(({ gain, white: light }) => gain * light), sum = REC709_LUMA.reduce((total, share, channel) => total + share * white[channel]!, 0);
+  // source: ESTIMATE: how light a night seen by rods alone is drawn on a lit screen
+  return { rodsRgb: [rod(0), rod(1), rod(2)], tintRgb, nightShare: 0.55, least, rodShare: white.reduce((total, light, channel) => total + rod(channel) * light, 0) / sum };
+}
+
 export function toneModeForInstrument(instrument: InstrumentRecord, alreadySrgb: boolean, flatCard = false): number {
-  if (alreadySrgb || instrument.tone.kind === 'film-pass') return TONE_MODE.filmPass;
-  if (instrument.tone.kind === 'eye-vision') return TONE_MODE.eyeVision;
+  if (alreadySrgb || instrument.tone.kind === 'film-pass' || instrument.tone.kind === 'eye-vision') return TONE_MODE.filmPass;
   if (flatCard && (instrument.tone.kind === 'survey' || instrument.tone.kind === 'press')) return TONE_MODE.natural;
   if (instrument.tone.kind === 'survey') return TONE_MODE.survey;
   if (instrument.tone.kind === 'press') return TONE_MODE.press;
@@ -111,7 +124,6 @@ export interface BridgePackOptions {
   readonly stride: number;
   readonly alreadySrgb: boolean;
   readonly refGreyCdM2: number;
-  readonly adaptCdM2?: number;
   readonly blackFloor?: number;
   readonly whiteSpan?: number;
   readonly flatCard?: boolean;
@@ -193,32 +205,6 @@ export function packBridgeParams(
     eyeScotopicVec = [tone.hardWeight[0], tone.hardWeight[1], tone.hardWeight[2], 0];
   } else if (tone.kind === 'press' && !flatCard) {
     eyeTintVec = [tone.balance[0], tone.balance[1], tone.balance[2], 0];
-  } else {
-    const adaptCd = Math.max(1e-7, opts.adaptCdM2 ?? opts.refGreyCdM2);
-    const eyeLow = tone.kind === 'eye-vision' ? tone.mesopicLowCdM2 : 0.003;
-    const eyeHigh = tone.kind === 'eye-vision' ? tone.mesopicHighCdM2 : 3.0;
-    const eyeTint = tone.kind === 'eye-vision' ? tone.scotopicTint : [0.58, 0.78, 1.0] as const;
-    const eyeFloor = tone.kind === 'eye-vision' ? tone.contrastFloor : 0;
-
-    const vWeights = bands.map(b => Math.max(0.05, observer(b.wavelengthUm * 1000)[1]) * PHOTOPIC_LM_PER_W);
-    const sWeights = bands.map(b => scotopicWeight(b.wavelengthUm * 1000) * SCOTOPIC_LM_PER_W);
-    const kelvin = tone.kind === 'eye-vision' ? tone.photopicWhiteKelvin : 5772;
-    const perBand = bands.map(b => Math.max(1e-30, planckUm(b.wavelengthUm, kelvin) * b.wavelengthUm * b.fractionalBandwidth));
-    let photopicRef = 0;
-    let scotopicRef = 0;
-    for (let b = 0; b < bands.length; b++) {
-      photopicRef += perBand[b]! * vWeights[b]!;
-      scotopicRef += perBand[b]! * sWeights[b]!;
-    }
-    const scotopicPerPhotopic = Math.max(1e-9, scotopicRef / Math.max(1e-30, photopicRef));
-    eyeVec = [adaptCd, eyeLow, eyeHigh, scotopicPerPhotopic];
-    eyeTintVec = [eyeTint[0], eyeTint[1], eyeTint[2], eyeFloor];
-    eyeScotopicVec = [
-      sWeights[0]! / Math.max(1e-30, mat[0]),
-      sWeights[Math.min(1, bands.length - 1)]! / Math.max(1e-30, mat[4]),
-      sWeights[Math.min(2, bands.length - 1)]! / Math.max(1e-30, mat[8]),
-      0,
-    ];
   }
 
   f32.set([

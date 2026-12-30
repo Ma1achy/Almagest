@@ -1,4 +1,11 @@
-import { cragPatch, cragSite } from './crag';
+import { heldRegion } from '../../../../../makers/land/terrain/landforms/water/place';
+import { heldPlaces } from '../../../../../makers/land/terrain/patterns/place';
+import { reliefSteps } from './relief';
+import { firstGround, season } from './first';
+import { world } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import type { Globe, GlobeForm } from '../../../../../makers/land/planet-sites/living/globe';
+import { sitePatchSteps } from './site';
+import { siteGridOnly } from '../../../../../makers/land/planet-sites/site-place';
 import { profileMs } from '../../../../../core/tape/profile';
 import '../../../../../makers/life/alien/ossar/code';
 import { sampleGasPatch, samplePatchSteps, type Patch } from '../ground/patch';
@@ -9,7 +16,7 @@ import { ownerBytes } from '../../../../../engine/run/memory/owner-bytes';
 import { heldGlobes } from '../../../../../makers/land/planet-sites/living/ground/relief';
 import { planetPlan } from '../../requests';
 
-export interface PageJob { land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }
+export interface PageJob { relief?: true; district?: import('./district').District; preview?: GlobeForm | Globe; land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }
 export interface MadePage { page: Page | Patch; ms: number }
 
 export function* pageSteps(job: PageJob): Generator<void, MadePage> {
@@ -17,16 +24,14 @@ export function* pageSteps(job: PageJob): Generator<void, MadePage> {
     const t = profileMs();
     return { page: sampleGasPatch(job.land.planet, job.radiusM, job, job.side, job.depthBar), ms: profileMs() - t };
   }
-  const site = cragSite(job.land.made);
-  if (site && job.side) {
-    const t = profileMs();
-    return { page: cragPatch(site, job.radiusM, job, job.side), ms: profileMs() - t };
+  const w = job.preview ? world(job.land, job.radiusM, job.preview) : worldFor(job.land, job.radiusM);
+  function* make(): Generator<void, Page | Patch> {
+    if (!job.side) return yield* makePageSteps(w, job.face, job.level, job.i, job.j);
+    const patch = yield* (siteGridOnly(w) ? sitePatchSteps : samplePatchSteps)(w, job, job.side);
+    return job.relief ? yield* reliefSteps(w, job, job.side, patch) : patch;
   }
-  const w = worldFor(job.land, job.radiusM);
   yield;
-  const run: Generator<void, Page | Patch> = job.side
-    ? samplePatchSteps(w, job, job.side)
-    : makePageSteps(w, job.face, job.level, job.i, job.j);
+  const run = make();
   let ms = 0;
   let started = profileMs();
   let next = run.next();
@@ -49,9 +54,12 @@ export function pageOf(job: PageJob): MadePage {
 
 const { page, patch, deep, held } = planetPlan.jobs;
 export const groundJobs = {
+  form: { ...planetPlan.jobs.form, run: firstGround },
+  season: { ...planetPlan.jobs.season, run: season },
+  preview: { ...planetPlan.jobs.preview, run: pageOf, steps: pageSteps },
   page: { ...page, run: pageOf, steps: pageSteps },
   patch: { ...patch, run: pageOf, steps: pageSteps },
   deep: { ...deep, run: pageOf, steps: pageSteps },
-  held: { ...held, run: () => ownerBytes({ maps: heldGlobes(), worlds: heldWorlds() }) },
+  held: { ...held, run: () => ownerBytes({ sites: heldPlaces(), region: heldRegion(), maps: heldGlobes(), worlds: heldWorlds() }) },
 };
 export const loadClimateJobs = () => import('../../living/air/climate-work').then(m => m.climateJobs);

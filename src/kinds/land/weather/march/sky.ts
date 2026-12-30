@@ -1,3 +1,5 @@
+import { dot } from '../../../../core/math/vec';
+import { eastNorth as frameAt } from '../../../../core/physics/frames/stand';
 import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import { broken } from '../../../../core/result';
 // source: kinds/land/weather/rust/src/clouds/mod.rs; km
@@ -17,8 +19,7 @@ export type Vector3 = readonly [number, number, number];
 export const skyLayout = { SKY_BYTES: 416, SHEETS: 2, WORDS: 8 } as const;
 export const { SKY_BYTES, SHEETS, WORDS } = skyLayout;
 export const fieldCode = () => field, marchCode = () => `${phaseWgsl}\n${closureWgsl}\n${field}\n${march}`, pointsCode = () => `${field}\n${points}`, layersCode = () => `${field}\n${layers}\n${layerPoints}`, raysCode = () => `${phaseWgsl}\n${closureWgsl}\n${field}\n${march}\n${rays}`, pictureCode = () => `${phaseWgsl}\n${closureWgsl}\n${field}\n${march}\n${picture}`, sweepCode = () => sweep;
-const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const frameAt = (d: Vector3): [Vector3, Vector3] => { const r = Math.max(Math.hypot(d[0], d[1]), 1e-9), e: Vector3 = [-d[1] / r, d[0] / r, 0]; return [e, cross(d, e)]; };
+export { frameAt };
 export interface SheetAt { c: Vector3; half: number; size: number }
 export const spanCount = (size: number) => [8, 32, 128].reduce((s, b) => s + 8 * (Math.floor(size / b) + 1) ** 2, 0);
 const whole = (x: number) => x - 16 * Math.floor(x / 16);

@@ -114,7 +114,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           const { clouds, particles } = entry;
           for (const reading of [clouds, particles]) if (reading && !reading.ok &&
               !(reading.error.kind === 'nothing-there' && reading.error.what === 'an atmosphere')) tell(JSON.stringify(reading.error));
-          const atmosphere = clouds?.ok ? { address, own, place, radiusM: sphere.radiusM, giant: sphere.planet?.giant, clouds: clouds.value } : undefined;
+          const atmosphere = clouds?.ok ? { address, own, place, galaxy: slots.over(body.system) ?? place.galaxy, radiusM: sphere.radiusM, giant: sphere.planet?.giant, clouds: clouds.value } : undefined;
           yield { address, body, atmosphere, contact: entry.contact, particles: particles?.ok ? particles.value : undefined };
         },
         size: ({ body }) => ({ distanceM: body.distanceM, radiusM: body.sphere.radiusM, errorM: 0 }),

@@ -63,7 +63,7 @@ describe('on an ellipse', () => {
           up = each(i => now.offset[i]! / r),
           step = away(now.offset, next.offset),
           go = each(k => (next.offset[k]! - now.offset[k]!) / step);
-        expect(det(now.own)).toBeCloseTo(-1, 9);
+        expect(det(now.own)).toBeCloseTo(1, 9);
         if (keeps === 'world') { expect(dot(now.own[2], up)).toBeCloseTo(1, 9);
         expect(dot(now.own[0], go)).toBeGreaterThan(.9);
         expect(Math.abs(dot(now.own[1], go))).toBeLessThan(1e-3); }

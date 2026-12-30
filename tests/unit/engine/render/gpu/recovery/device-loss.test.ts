@@ -4,7 +4,7 @@ import { recovery } from '../../../../../../src/app/storage/recovery';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import { GpuContext, Lease, devicePlan } from '../../../../../../src/engine/render/gpu/context.gpu';
 import { MemoryPressure, viewport } from '../../../../../../src/engine/render/gpu/recovery/state';
-import {sanitiseSplats} from '../../../../../../src/engine/render/gpu/finite';
+import {sanitisePoints} from '../../../../../../src/engine/render/gpu/finite';
 import {scenarioState} from '../../../run/config/scenario-state';
 
 function deferred<T>() {
@@ -223,15 +223,15 @@ it('selects a smaller sort variant and SDR after pipeline faults', async () => {
   expect(owner.phase).toBe('ready');
 });
 
-it('preserves packed integer fields when suppressing a non-finite splat', () => {
+it('preserves packed integer fields when suppressing a non-finite point', () => {
   const record = new Float32Array(16);
   const words = new Uint32Array(record.buffer);
   for (const i of [3,13,14,15]) words[i] = 0xffffffff;
   const notice = vi.fn();
-  sanitiseSplats(record, 1, notice);
+  sanitisePoints(record, 1, notice);
   expect(notice).not.toHaveBeenCalled();
   record[0] = Infinity;
-  sanitiseSplats(record, 1, notice);
+  sanitisePoints(record, 1, notice);
   expect(notice).toHaveBeenCalledOnce();
   expect(record[0]).toBe(0);
   expect(words[15]).toBe(0xffffffff);

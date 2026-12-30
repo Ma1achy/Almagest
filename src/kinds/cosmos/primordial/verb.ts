@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../../core/result';
-import type { AnswerFault, Take } from '../../../universe/address/faces';
+import { sayFault, type AnswerFault, type Take } from '../../../universe/address/faces';
 import type { AddressedVerbAsk } from '../../../universe/address/verb';
 import type { Common } from '../../../universe/common';
 import { written, type Moment } from '../../../universe/time/clock';
@@ -123,6 +123,9 @@ export async function primordialDoctor(ask: PrimordialDoctorAsk, take?: Take): P
   if (take) {
     for (const name of ['ages', 'light', 'galaxy', 'star-tree'] as const) {
       const got = await take(name);
+      if (!got.ok && (got.error.kind === 'not-loaded' || got.error.kind === 'circle')) {
+        return { of: 'primordial', state: 'fails', says: sayFault(got.error), next: 'first-light' };
+      }
       faceNotes.push(`${name}: ${got.ok ? 'ready' : got.error.kind}`);
     }
   }

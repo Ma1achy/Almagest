@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import types from '../../../../src/engine/render/points/splat-types.wgsl?raw';
+import types from '../../../../src/engine/render/points/point-types.wgsl?raw';
 import { metaArchetype, metaProvenance } from '../../../../src/generated/abi.gen';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, Word } from '../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as STRIDE, SourceShape, Word } from '../../../../src/makers/cosmos/galaxy/types';
 import type { Vec3 } from '../../../../src/universe/interface';
 import { asPoint, FAMILY_GALAXY, OF_THE_SKY, pointRecords, shares, type PointFrame } from '../../../../src/engine/render/points/galaxies';
 import { dimming, skyTable, spectrumAt, type View } from '../../../../src/universe/sky/index';
@@ -33,7 +33,7 @@ it('stands where the galaxy stands, to a thousandth of a pixel of a long lens', 
   list.forEach((g, i) => {
     const o = i * STRIDE, p = [0, 1, 2].map(k => r[o + Word.pos + k]! + r[o + Word.quat + k]!), u = g.at.map((x, a) => x - frame.middle[a]!);
     const away = Math.hypot(...AXES.map((a, k) => a[0] * u[0]! + a[1] * u[1]! + a[2] * u[2]! - p[k]! * frame.unitMpc)) / Math.hypot(...u); expect(away * 5e7).toBeLessThan(1e-3);
-    const m = words[o + Word.meta]!; expect(metaArchetype(m)).toBe(SplatArchetype.POINT_STAR); expect(metaProvenance(m)).toBe(OF_THE_SKY); expect(m >>> 23 & 7).toBe(FAMILY_GALAXY);
+    const m = words[o + Word.meta]!; expect(metaArchetype(m)).toBe(SourceShape.POINT_STAR); expect(metaProvenance(m)).toBe(OF_THE_SKY); expect(m >>> 23 & 7).toBe(FAMILY_GALAXY);
   });
 });
 it('gives neither point nor row to the galaxy the march draws, and rows to those past the room of the points', () => {

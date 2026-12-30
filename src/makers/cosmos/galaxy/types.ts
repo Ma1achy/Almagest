@@ -1,7 +1,7 @@
 import type { Fraction, SolarMassesPerYear } from './laws/types';
 import { broken } from '../../../core/result';
 import {
-  RADIATIVE_SPLAT_3D_FLOATS, SHIFT_FLAGS, SplatFlags, SplatEmitterFamily, withClassId, withComponent, withProvenance,
+  STELLAR_POINT_FLOATS, SHIFT_FLAGS, SourceFlags, SourceSpectrum, withClassId, withComponent, withProvenance,
   withLevel, withArchetype, withFamily, withFrame,
 } from '../../../generated/abi.gen';
 
@@ -24,7 +24,7 @@ type DiscScaleLengths = number;
 
 export const VolumeKind = { STELLAR: 6, CLUSTER: 7 } as const;
 
-export function packSplatFlags(opts: {
+export function packSourceFlags(opts: {
   isDustEmission?: boolean;
   isForegroundStar?: boolean;
   isDustExtinction?: boolean;
@@ -35,12 +35,12 @@ export function packSplatFlags(opts: {
 }): number {
   let f = 0;
   const lvl = opts.hierarchyLevel ?? 0;
-  if (opts.isDustEmission) f |= SplatFlags.IS_DUST_EMISSION;
-  if (opts.isForegroundStar) f |= SplatFlags.IS_FOREGROUND_STAR;
-  if (opts.isDustExtinction) f |= SplatFlags.IS_DUST_EXTINCTION;
+  if (opts.isDustEmission) f |= SourceFlags.IS_DUST_EMISSION;
+  if (opts.isForegroundStar) f |= SourceFlags.IS_FOREGROUND_STAR;
+  if (opts.isDustExtinction) f |= SourceFlags.IS_DUST_EXTINCTION;
   let m = withLevel(f << SHIFT_FLAGS, lvl);
   m = withArchetype(m, opts.archetype ?? 0);
-  m = withFamily(m, opts.emitterFamily ?? (opts.isDustEmission ? SplatEmitterFamily.DL07 : SplatEmitterFamily.CONTINUUM));
+  m = withFamily(m, opts.emitterFamily ?? (opts.isDustEmission ? SourceSpectrum.DL07 : SourceSpectrum.CONTINUUM));
   return withFrame(m, opts.frameId ?? 0) >>> SHIFT_FLAGS;
 }
 
@@ -79,6 +79,8 @@ export type { FieldChoice, OctreeChannel, ShaderDebugMode };
 export interface DebugOverlayConfig {
   fields?: FieldChoice;
   system?: string;
+  markView?: import('../../../core/plugs/views').MarkView;
+  overlays?: readonly import('../../../core/plugs/views').MarkOverlay[];
   items?: boolean;
   showAxesAndDustBox: boolean;
   showOctree: boolean;
@@ -280,15 +282,15 @@ export function packPopulationBits(
   flags = 0,
 ): number {
   if (!Number.isInteger(flags) || flags < 0 || flags > (0xffffffff >>> SHIFT_FLAGS)) {
-    broken('Invalid extended splat flags', RangeError);
+    broken('Invalid extended source flags', RangeError);
   }
   return withProvenance(withComponent(withClassId(flags << SHIFT_FLAGS, clsId), component), provenance);
 }
 
-export function copySplatRecords(dst: Float32Array, start: number, src: Float32Array, count: number): void {
-  const n = count * RADIATIVE_SPLAT_3D_FLOATS;
-  if (!Number.isInteger(count) || count < 0 || n > src.length) broken('Invalid splat count', RangeError);
+export function copyPointRecords(dst: Float32Array, start: number, src: Float32Array, count: number): void {
+  const n = count * STELLAR_POINT_FLOATS;
+  if (!Number.isInteger(count) || count < 0 || n > src.length) broken('Invalid point count', RangeError);
   new Uint32Array(dst.buffer, dst.byteOffset, dst.length).set(
-    new Uint32Array(src.buffer, src.byteOffset, n), start * RADIATIVE_SPLAT_3D_FLOATS,
+    new Uint32Array(src.buffer, src.byteOffset, n), start * STELLAR_POINT_FLOATS,
   );
 }

@@ -6,10 +6,12 @@ import { placeKey, type PlaceParts } from '../../../universe/address/place-key';
 import { YEAR_S, steps } from '../../../universe/time/clock';
 import { askOf, missingStep, reading, step, type Before } from './step';
 import type { MissingFact } from '../gives';
+import { groundCauses } from './ground';
 
 interface SiteFacts {
   readonly steps: readonly Before[];
   readonly nearby: readonly Before[];
+  readonly forward?: readonly Before[];
   readonly unavailable?: readonly MissingFact[];
 }
 
@@ -71,7 +73,12 @@ export async function siteFacts(take: Take, asked: PlaceAsked, parts: PlaceParts
   const storm = sky.ok ? sky.value.nearestStorm : null;
   if (storm) nearby.push(step({ ...thing(`storm:${storm.id}`), moment: storm.birthMoment }, 'storm', storm.name,
     [reading('Radius', storm.radiusM, 'm'), reading('Peak wind', storm.peakWindMS, 'm/s')], sky.ok ? sky.value.reasons : []));
-  if (!parts.thing) return surface.ok ? succeeded({ steps: under.slice(-1), nearby, unavailable }) : surface;
+  if (!parts.thing) {
+    if (!surface.ok) return surface;
+    const groundStep = under.at(-1)!;
+    const forward = await groundCauses(take, bodyAt, tileAt, spot, { ground: groundStep, elevationM: surface.value.heightM, climate: air, water, life: web });
+    return succeeded({ steps: [groundStep], nearby, unavailable, forward });
+  }
   const named = nearby.find(entry => entry.address === asked.address);
   if (!named) {
     const kind = parts.thing.split(':')[0];

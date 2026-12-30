@@ -4,9 +4,15 @@ import srgb from '../shaders/srgb.wgsl?raw';
 import bin from './bin.wgsl?raw';
 import compose from './compose.wgsl?raw';
 import expose from './expose.wgsl?raw';
+import radiance from './radiance.wgsl?raw';
+import history from './history.wgsl?raw';
 import reproject from './reproject.wgsl?raw';
 import resolve from './resolve.wgsl?raw';
 import screen from './screen.wgsl?raw';
+import webSpectrum from '../web/spectrum.wgsl?raw';
+import { nearestWebMpc, WEB_BAND_STEPS } from '../web/spectrum';
+import { mpcToMetres } from '../../simulate/web/entries';
+import { WEB_POINT_FLAG } from './contract';
 import type { Space, VolumeShaderPart } from './contract';
 import { DEFAULT_METER, NEUTRAL_FILM, filmCurveWords, type Exposure, type NeutralFilmRecord } from './camera';
 import type { Channels } from './bands';
@@ -14,10 +20,17 @@ import { lookMatrix, SUNLIGHT } from '../camera/graph/looks';
 import { rayReading, type LightMode } from './mode';
 import { MAX_BODY_SPACES, METER_BLOCK_PX } from './work-bounds';
 
-export const binCode = () => bin;
-export const reprojectCode = () => [srgb, reproject].join('\n');
-export const resolveCode = () => [srgb, resolve].join('\n');
-export const exposeCode = () => [srgb, expose].join('\n');
+const webCode = (primitives: string) => [
+  `const WEB_POINT_FLAG: u32 = ${WEB_POINT_FLAG}u;`,
+  `const WEB_BAND_STEPS: u32 = ${WEB_BAND_STEPS}u;`,
+  `const WEB_NEAREST_M: f32 = ${mpcToMetres(nearestWebMpc)};`,
+  webSpectrum.replaceAll('web_primitives', primitives),
+].join('\n');
+
+export const binCode = () => [webCode('bin_prims'), bin].join('\n');
+export const reprojectCode = () => [srgb, radiance, history, reproject].join('\n');
+export const resolveCode = () => [srgb, radiance, history, resolve].join('\n');
+export const exposeCode = () => [srgb, radiance, expose].join('\n');
 export const screenCode = () => screen;
 
 const partKey = ({ id, hookId }: VolumeShaderPart) => `${id}:${hookId}`;
@@ -36,7 +49,7 @@ export const bodySpaces = (parts: readonly VolumeShaderPart[], held: readonly { 
 export function composeCode(volumeParts: readonly VolumeShaderPart[] = [], space: Space = 'deep'): string {
   const cases = (call: (part: VolumeShaderPart) => string) =>
     volumeParts.map(part => `  if (hookId == ${part.hookId}u) { return ${call(part)}; }`).join('\n');
-  return [phase, lattice, compose]
+  return [phase, lattice, webCode('prim_data'), radiance, compose]
     .join('\n')
     .replace('// #place volume_functions', () => [...new Set(volumeParts.flatMap(part => part.modules))].filter(code => code !== lattice).join('\n'))
     .replace('// #place space', () => `const IN_BODY_SPACE: bool = ${space === 'body'};`)
@@ -52,11 +65,11 @@ export const METER_LOG_MIN = -100;
 export const METER_LOG_MAX = 100;
 export const METER_BINS = 256;
 
-export type ScreenRgb = readonly (readonly number[])[];
-const PLAIN_RGB: ScreenRgb = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+export type ScreenColourMatrix = readonly (readonly number[])[];
+const PLAIN_RGB: ScreenColourMatrix = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 // source: CIE 1931 colour of three cone channels, at the white of sunlight
-export function screenRgb({ bands, wm2PerNmgy }: Channels): ScreenRgb {
+export function screenColourMatrix({ bands, wm2PerNmgy }: Channels): ScreenColourMatrix {
   if (!bands.filters) return PLAIN_RGB;
   const mean = (wm2PerNmgy[0] + wm2PerNmgy[1] + wm2PerNmgy[2]) / 3;
   return lookMatrix(SUNLIGHT).map(row => row.map((v, c) => v * mean / wm2PerNmgy[c]!));
@@ -70,7 +83,7 @@ export function exposeUniformWords(
   curve: NeutralFilmRecord = NEUTRAL_FILM,
   rowStart = 0,
   rowCount = height,
-  toRgb: ScreenRgb = PLAIN_RGB,
+  toRgb: ScreenColourMatrix = PLAIN_RGB,
 ): Uint32Array<ArrayBuffer> {
   const meter = exposure.meter ?? DEFAULT_METER;
   const film = filmCurveWords(curve);

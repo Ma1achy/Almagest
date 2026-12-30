@@ -11,6 +11,9 @@ import hits from './hits.wgsl?raw';
 export const thingHitsCode = surfaceHit + hits;
 const fault = (cause: unknown): AnswerFault => ({ kind: 'outside-law', law: 'solid hits', says: String(cause) });
 
+// source: OURS, a shaded ground pixel took 0.8 us on an M3 with every page still coarse, so one pass of these stays near 50 ms at the worst
+const GROUND_PIXELS_PER_PASS = 65_536;
+
 export class ThingHits {
   private textures?: { geometry: GPUTexture; radiance: GPUTexture; depth: GPUTexture };
   private contacts?: GPUTexture[];
@@ -51,19 +54,19 @@ export class ThingHits {
       const { geometry, radiance, depth } = this.resize(width, height);
       const views = [geometry.createView(), radiance.createView()];
       const slices = planRowDispatches(width, height);
+      const strips = source === 'ground' ? planRowDispatches(width, height, GROUND_PIXELS_PER_PASS) : [{ rowStart: 0, rowCount: height }];
       const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder) => number) => {
-        const pass = encoder.beginRenderPass({
-          label, colorAttachments: targets.map(view => ({ view, loadOp: 'clear', storeOp: 'store' } as const)),
-          depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthClearValue: 0, depthStoreOp: 'discard' },
-        });
         let drawn = 0;
-        if (source === 'ground') {
-          for (const { rowStart, rowCount } of slices) {
-            pass.setScissorRect(0, rowStart, width, rowCount);
-            drawn += draw(pass);
-          }
-        } else drawn = draw(pass);
-        pass.end();
+        for (const [i, { rowStart, rowCount }] of strips.entries()) {
+          const last = i === strips.length - 1;
+          const pass = encoder.beginRenderPass({
+            label, colorAttachments: targets.map(view => ({ view, loadOp: i ? 'load' : 'clear', storeOp: 'store' } as const)),
+            depthStencilAttachment: { view: depth.createView(), depthLoadOp: i ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last ? 'discard' : 'store' },
+          });
+          if (strips.length > 1) pass.setScissorRect(0, rowStart, width, rowCount);
+          drawn += draw(pass);
+          pass.end();
+        }
         return drawn;
       };
       let contacts: GPUTextureView[] = [];

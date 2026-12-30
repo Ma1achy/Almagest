@@ -11,7 +11,7 @@ import { worldFor } from '../fields/near';
 import type { Cell, PlaceContext } from './kind';
 import type { Quat } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import { grows, onOld, onPlace, siteOf, type Lie } from '../../../makers/land/planet-sites/site-place';
+import { grows, onPlace, siteOf, type Lie } from '../../../makers/land/planet-sites/site-place';
 import { cellMiddle, inCell } from './place';
 import { inFrame, standing } from '../../../core/physics/frames/stand';
 
@@ -31,14 +31,21 @@ const LOADS: Readonly<Record<string, Maker>> = { 'lava-embers': 'lava cinder' };
 export const hasLoad = (land: { made?: MadeKind } | undefined): boolean => { const m = land?.made && siteOf(land.made); return !!m && m.site in LOADS; };
 function loadOn(body: Body): { maker: Maker; heading: number; lie: Lie; level: number } | null {
   const m = body.land?.made && siteOf(body.land.made), maker = m && LOADS[m.site]; if (!maker) return null;
-  return { maker, heading: Math.PI, lie: { mid: onOld([...PLACE]), x: onOld([...EAST]), y: onOld([...NORTH]), reachM: reachOf(maker) }, level: 0 };
+  return { maker, heading: 0, lie: { mid: PLACE, x: EAST, y: NORTH, reachM: reachOf(maker) }, level: 0 };
 }
+const SITE_REACH_M = 2000;
+// a cell of a world made around one drawn place, in the metres east and north of its middle
+export const siteCell = (body: Body, cell: Cell): MadeCell | null =>
+  cellAbout(body, cell, { maker: 'grown' as Maker, heading: 0, lie: { mid: PLACE, x: EAST, y: NORTH, reachM: SITE_REACH_M }, level: 0 });
 // source: makers/land/planet-sites/made/strewn.ts, ground height in metres
 export function madeCell(body: Body, cell: Cell, height?: (dir: Vector3) => number): MadeCell | null {
   if (body.land?.strewn && height) return strewnCell(body, body.land.strewn, cell, height);
   const place = body.land?.place ?? loadOn(body);
   if (!place) return null;
-  const { lie, level: zero } = 'lie' in place ? place : worldFor(body.land!, body.radiusM).placed!,
+  return cellAbout(body, cell, 'lie' in place ? place : { ...worldFor(body.land!, body.radiusM).placed!, maker: place.maker, heading: place.heading });
+}
+function cellAbout(body: Body, cell: Cell, place: { maker: Maker; heading: Radians; lie: Lie; level: Metres }): MadeCell | null {
+  const { lie, level: zero } = place,
     R = body.radiusM,
     middle = cellMiddle(cell, R),
     on = (v: Vector3) => [dot(v, lie.x) * R, dot(v, lie.y) * R] as const,
@@ -76,15 +83,21 @@ export function grownCell(body: Body, cell: Cell, fields: Fields): (MadeCell & {
   const mid = cellMiddle(cell, R).dir,
     heading = causes.heading(face, [...mid]),
     turn = standing(mid, heading),
-    axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const,
-    k = R + fields.at('land.height', at(mid)),
-    origin: Vector3 = [mid[0] * k, mid[1] * k, mid[2] * k];
+    axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const;
+  let centre: Vector3 | undefined;
+  const origin = () => {
+    if (!centre) {
+      const k = R + fields.at('land.height', at(mid));
+      centre = [mid[0] * k, mid[1] * k, mid[2] * k];
+    }
+    return centre;
+  };
   return {
-    maker: 'grown' as Maker, grown: ground, heading, zero: 0, box, wholeM: Infinity, origin, turn,
+    maker: 'grown' as Maker, grown: ground, heading, zero: 0, box, wholeM: Infinity, get origin() { return origin(); }, turn,
     there: (x, y, z) => { const d = dir(x, y), r = R + z; return [d[0] * r, d[1] * r, d[2] * r]; },
     uv: p => { const q = faceOf([...p]), u = (q.u + 1) / 2 * n - i, v = (q.v + 1) / 2 * n - j;
     return q.face !== face || u < 0 || u >= 1 || v < 0 || v >= 1 ? null : [u, v]; },
-    own: p => { const q = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]]; return [dot(q, axes[0]), dot(q, axes[1]), dot(q, axes[2])]; },
+    own: p => { const at = origin(), q = [p[0] - at[0], p[1] - at[1], p[2] - at[2]]; return [dot(q, axes[0]), dot(q, axes[1]), dot(q, axes[2])]; },
   };
 }
 function strewnCell(body: Body, strewn: Strewn, cell: Cell, height: (dir: Vector3) => number): MadeCell | null {

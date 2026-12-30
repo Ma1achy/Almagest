@@ -10,7 +10,7 @@ import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
 import { LADDERS } from '../../../../../src/makers/shared/small/ladder';
 import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { PopulationWeights } from '../../../../../src/makers/cosmos/galaxy/scene/stellar/partition';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as STRIDE, Word } from '../../../../../src/makers/cosmos/galaxy/types';
 import { sessionFor } from '../frame/session';
 import { BareTravel } from '../../../../../src/session/flight/travel';
 import { galaxyScene } from '../../../../../src/session/galaxy/scene';

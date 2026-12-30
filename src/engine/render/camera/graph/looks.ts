@@ -3,7 +3,9 @@ import type { Kelvin } from '../../../../core/units';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { CONE_XYZ, type Hydrogen } from '../../../../core/physics/light/filters/cones';
 import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
+
 import { FILM, GREY, filmK, type FilmUse } from './film-curve';
+import { HUBBLE_PORTRAIT, type FilterRecipe } from './filter-recipe';
 import { hardware } from './hardware';
 import { OLD_FILMS, type OldFilm, type OldFilmId } from '../../../run/config/films';
 
@@ -31,6 +33,7 @@ export interface Look {
   whiten: number;
   film?: OldFilm | OldFilmId;
   even?: true;
+  recipe?: FilterRecipe;
 }
 
 export const LOOKS = {
@@ -40,6 +43,8 @@ export const LOOKS = {
     contrast:1.35, shoulder:2.2, detail:.3, edge:.5, size:3, span:1.8, chroma:1.7, chromaLimit:.17, rolloff:.7, whiten:4},
   gallery: {name:'Hubble gallery', white:5000, atRest:true, hydrogen:5, glare:.1, reach:.75, black:.9, margin:2, key:.085, stretch:[2.5,48],
     contrast:1.5, shoulder:3, detail:.7, edge:.35, size:2.6, span:1.6, chroma:2.4, chromaLimit:.2, rolloff:.75, whiten:5},
+  portrait: {name:'Hubble portrait', white:5000, atRest:true, hydrogen:1, glare:.1, reach:.75, black:0, margin:1, key:.085, stretch:[1,1],
+    contrast:1, shoulder:3, detail:0, edge:.35, size:2.6, span:1.6, chroma:1, chromaLimit:.2, rolloff:.75, whiten:5, recipe:HUBBLE_PORTRAIT},
   night: {name:'Night', white:5600, atRest:true, hydrogen:5, glare:.2, reach:.85, black:1, margin:2.5, key:.045, stretch:[2.5,36],
     contrast:1.9, shoulder:2.2, detail:.8, edge:.4, size:3.4, span:1.8, chroma:2, chromaLimit:.17, rolloff:.85, whiten:3.5},
   bench: {name:'Laboratory bench', white:5772, atRest:true, hydrogen:5, glare:.001, reach:.85, black:.01, margin:1.02, key:.4, stretch:[.05,.3],
@@ -50,7 +55,7 @@ export const LOOKS = {
 export type LookId = keyof typeof LOOKS;
 export const filmOf = (l: Look): OldFilm | undefined => typeof l.film === 'string' ? OLD_FILMS[l.film] : l.film;
 
-export const DEFAULT_LOOK: LookId = 'signature';
+export { DEFAULT_LOOK } from '../default-look';
 
 export function lookFor(o: ObsState): Look | undefined {
   return o.look && o.presentMode === 1 && !o.pressProcessing && !o.tonemapMode &&
@@ -140,10 +145,21 @@ export function lookWeights(l: Look, height: number) {
 }
 
 export const LOOK_FLOATS = 80;
+const RECIPE_FORM = 4;
 
 function setFilm(out: Float32Array, film: OldFilm) {
   film.mix.forEach((row, i) => out.set(row, 32 + 4*i));
   if (film.curve) { const { a, b, c, d, e, gain, wide } = film.curve; out.set([a, b, c, d, e, gain, Number(!!wide), 1], 44); } else out[12] = film.power;
+}
+function setRecipe(out: Float32Array, { white, softness, hueGain, blackShare, exposure }: FilterRecipe, peak: number) {
+  white.forEach((gain, c) => { out[5*c] = gain; });
+  out[3] = RECIPE_FORM;
+  out[7] = peak;
+  out.set([softness, hueGain, blackShare], 12);
+  out[17] = 1;
+  out.set(exposure.electronsPerNmgy, 52);
+  out.set(exposure.skyNmgyArcsec2, 56);
+  out[60] = exposure.readElectrons2;
 }
 export function lookUniform(
   look: Look | undefined,
@@ -157,6 +173,7 @@ export function lookUniform(
   const out = new Float32Array(LOOK_FLOATS);
   if (white) { white.matrix.forEach((row, i) => out.set(row, 20 + 4*i)); out[23] = white.auto ? 2 : 1; }
   if (!look) return out;
+  if (look.recipe) { setRecipe(out, look.recipe, peak); return out; }
   const m = lookMatrix(look.white);
   m.forEach((row, i) => out.set(row, 4*i));
   const film = filmOf(look), beside = world && filmOf(world);

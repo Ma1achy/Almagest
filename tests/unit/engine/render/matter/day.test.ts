@@ -27,10 +27,12 @@ import { sceneOrbits } from '../../../../../src/session/star-systems/placement';
 import { turnOf } from '../../../../../src/universe/systems/orbits/orbit';
 import { bandAroundUm } from '../../../../../src/core/physics/light/spectrum/bands';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
+import { flightFrames } from '../../../../../src/universe/time/scene-frames';
+import type { BareSession } from '../../../../../src/session/index';
 import { BareTravel } from '../../../../../src/session/flight/travel';
-import { dot, sub, unit, type Vector3 } from '../../../../../src/core/math/vec';
+import { add as addVector, dot, sub, unit, type Vector3 } from '../../../../../src/core/math/vec';
 
-it('keeps the seed 1 walk in polar night at the epoch and follows one rotation in spring', async () => {
+it('checks the seed 1 arrival and follows the original polar site through winter night and one spring rotation', async () => {
   const where = readNumber('UnS 4P6B EHH4-KV-A1-Y');
   if ('wrong' in where) return expect.fail(where.wrong);
   const address = placeKey({ galaxy: keyOf(where.galaxy), star: where.star, body: where.body });
@@ -55,11 +57,21 @@ it('keeps the seed 1 walk in polar night at the epoch and follows one rotation i
   const localTake = facesFor(plugs.map(plug => plug === ages ? local : plug), universe)(surface);
   const localLight = valueOf(await localTake('light'));
   const orbit = sceneOrbits(system, 0n);
-  const berth = valueOf(BareTravel.prototype.berth.call({ camera: defaultCamera(900,560), stars: { system } } as unknown as BareTravel, '', star.at));
+  const travel = new BareTravel({ camera: defaultCamera(900, 560) } as BareSession, universe.seed, flightFrames(1));
+  travel.stars.system = system;
+  const berth = valueOf(travel.berth('', star.at));
   const to = unit(sub(berth.at, orbit.positionM(body.id)));
-  const direction = orbit.basisInScene(turnOf(system, body, 0n)).map(axis => dot(axis,to)) as Vector3;
+  const arrival = orbit.basisInScene(turnOf(system, body, 0n)).map(axis => dot(axis, to)) as Vector3;
+  const atArrival = valueOf(await localLight.of({ address, moment: 0n }));
+  const arriving = valueOf(atArrival.incident({ direction: arrival, cellM: 1 }, meter.bands));
+  const observerM = addVector(orbit.positionM(body.id), to, body.radius);
+  const toStar = unit(sub(orbit.positionM(body.about!), observerM));
+  expect(dot(arriving.sun, arrival)).toBeCloseTo(dot(toStar, to), 5);
+  expect(arriving.shadow).toBe(0);
+  // source: seed 1 epoch berth at UnS 4P6B EHH4-KV-A1-Y before the orbital reflection was removed, in maker coordinates.
+  const direction: Vector3 = [-0.13194455756511098, -0.24390363987951474, 0.9607817900972475];
   const band = valueOf(bandAroundUm(.55));
-  // source: season scan at the arrival bearing, first northern spring after the epoch.
+  // source: season scan at the polar site, first northern spring after the epoch.
   const springS = 1700000;
   const sample = async (timeS: number) => {
     const asked = { address, moment: steps(timeS) };

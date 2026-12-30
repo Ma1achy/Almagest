@@ -125,11 +125,11 @@ fn bokeh(@builtin(global_invocation_id) gid: vec3u) {
   var rgb = extended_light(gid.xy, local_d);
   let span = bin_at(gid.xy);
   for (var i = 0u; i < span.y; i++) {
-    let at = span.x + i * SPLAT_ROWS;
-    let weight = bins[at + SPLAT_SHARE];
+    let at = span.x + i * BOKEH_ROWS;
+    let weight = bins[at + BOKEH_SHARE];
     let source = u32(weight.w) * POINT_ROWS;
     let d = vergence(points[source + POINT_POSITION].z);
-    let hit = first_hit(bins[at + SPLAT_LINE], local_d, d);
+    let hit = first_hit(bins[at + BOKEH_LINE], local_d, d);
     if (hit.d <= d) {
       rgb += weight.rgb * points[source + POINT_FLUX].rgb;
     }

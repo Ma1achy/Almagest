@@ -13,7 +13,7 @@ it('flies 200 continuous frames in bareTwin on strict WebGPU with a whole pictur
   try {
     for (let i = 0; i < 40; i++) {
       await twin.turn();
-      if (sim.draws.some(d => d.label === 'Read radiance')) break;
+      if (sim.dispatches.some(d => d.label === 'Look tone')) break;
     }
 
     const openedStatus = await twin.run(parse(['light-picture', 'status']));
@@ -22,7 +22,7 @@ it('flies 200 continuous frames in bareTwin on strict WebGPU with a whole pictur
     expect(openedStatus.stride).toBe(4);
     expect(openedStatus.binDispatches).toBeGreaterThanOrEqual(5);
     expect(openedStatus.composeDispatches).toBeGreaterThanOrEqual(1);
-    expect(openedStatus.passBounds.length).toBe(22);
+    expect(openedStatus.passBounds.length).toBe(25);
 
     let framesWithWholePicture = 0;
     let framesWithReproject = 0;
@@ -35,7 +35,7 @@ it('flies 200 continuous frames in bareTwin on strict WebGPU with a whole pictur
       await twin.turn();
       const stepDispatches = sim.dispatches.slice(dispatchStart);
       const stepDraws = sim.draws.slice(drawStart);
-      const developed = stepDispatches.some(d => d.label === 'Develop light screen');
+      const developed = stepDispatches.some(d => d.label === 'Look tone');
       const presented = stepDraws.some(d => d.label === 'Read radiance');
       const reprojected = stepDispatches.some(d => d.label === 'Reproject light radiance');
       if (developed && presented) framesWithWholePicture++;

@@ -28,6 +28,9 @@ export interface TravelPlan<Camera> {
   readonly search?: { address: PlaceKey; dwellMs: number };
 }
 
+// source: making-ahead, two tenths of a second resting over a search result.
+export const SEARCH_DWELL_MS = 200;
+
 export interface ForecastRequest { search?: PlaceKey }
 
 // source: planet globe build time ~1.0-1.5 s (planetPlan.jobs.globe estimateMs = 1000); look ahead at least 1 s for coarse arrival
@@ -66,8 +69,7 @@ export class Forecast<Camera extends MovingEye> {
   next(camera: Camera, flight: FlightFrames, nowS: number, changed: boolean, workMs = AHEAD_MS, plan?: TravelPlan<Camera>) {
     if (!changed) return this.views;
     const views = this.views = new Array<ForecastView<Camera>>();
-    // source: making-ahead, two tenths of a second resting over a search result
-    this.search = plan?.search && plan.search.dwellMs >= 200 ? plan.search.address : undefined;
+    this.search = plan?.search && plan.search.dwellMs >= SEARCH_DWELL_MS ? plan.search.address : undefined;
     if (plan?.route) for (const { camera, frames: { scene, known }, inS } of plan.route)
       views.push({ camera, frames: { scene, known }, inS, chosen: true });
     const { cameraPlace, flyBy, jumped, extrapolateCamera } = this.motion;

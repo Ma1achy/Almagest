@@ -7,7 +7,7 @@ import { chooseFields, fieldList } from '../../../../src/search/field/list.dev';
 import type { BareSession } from '../../../../src/session/index';
 import { plugs } from '../../../../src/session/plug/cards';
 import { askBare } from '../../../../src/ui/agent/serve.dev';
-import { settled } from '../../../../src/ui/agent/settled.dev';
+import { settled } from '../../../../src/ui/agent/settled';
 import { onBare } from '../../../../src/ui/verbs.mjs';
 import { visit } from '../../session/visit';
 import { sessionFor } from '../../engine/render/frame/session';

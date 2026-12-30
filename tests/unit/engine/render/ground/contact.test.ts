@@ -3,7 +3,6 @@ import { meterContact } from './meter';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findEarthGlacierPose, findIceChaosPose, findMarsPlainPose, headingAt } from './planet-bridge';
-import { onOld } from '../../../../../src/makers/land/planet-sites/site-place';
 import { world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { WORLDS } from '../../../../../src/makers/land/surfaces/worlds';
 import { makePage } from '../../../../../src/kinds/land/planet/land/page';
@@ -56,20 +55,40 @@ const entry = `
   let dx = select(b-a,c-a,second);
   let dy = select(c-a,c-b,second);
   let step = fp / max(length(dx), length(dy));
-  acrossPage = vec2f(step / f32(SOIL_SIDE), 0.0);
-  downPage = vec2f(0.0, step / f32(SOIL_SIDE));
+  let n = cross(dx, dy);
+  p.uPerM = cross(dy, n) / (dot(n, n) * f32(SOIL_SIDE));
+  p.vPerM = cross(n, dx) / (dot(n, n) * f32(SOIL_SIDE));
   let pixel = surfacePixelSizeM(dx * step, dy * step);
   let s = sampleGround(p, pixel, NO_ROW);
   let o = 3u * (id.y * u32(size.x) + id.x);
   result[o] = vec4f(s.direct + s.scattered + s.glow, f32(contactPoint.steps));
-  result[o+1u] = vec4f(contactPoint.normal, contactPoint.offsetM);
+  result[o+1u] = vec4f(contactPoint.normal, contactPoint.offsetM + pagePlace.movedM);
   result[o+2u] = vec4f(f32(contactPoint.found), contactPoint.stoneM, 0, 0);
   if (probe[0].w > 0.0 && contactPoint.steps > 0u && (probe[0].w == 1.0 || size.x <= 6.0 || (id.x % 2u == 0u && id.y % 2u == 0u))) {
     result[o+2u] = vec4f(0);
+    if (field.reachM == 0.0) {
+      let row = pages[0].relief - 1u;
+      let normal = pagePlace.facet;
+      let way = inBasis(pagePlace.basis, -normalize(p.toEyeM));
+      let along = vec2f(dot(pagePlace.du, way.xy), dot(pagePlace.dv, way.xy));
+      let plane = pagePlane(row, p.triangle, uv * RELIEF_CELLS);
+      let fall = dot(way, normal) / normal.z;
+      var t = min(0.0, (reliefPages[row].bounds.y + 1.0) / fall);
+      for (var k = 0u; k < 262144u; k++) {
+        let at = uv * RELIEF_CELLS + along * t;
+        if (all(at >= vec2f(0.0)) && all(at <= vec2f(RELIEF_CELLS)) && fall * t <= pageHeightM(row, at) - plane.z - dot(plane.xy, along * t)) {
+          result[o+2u] = vec4f(pagePlace.normal, t);
+          break;
+        }
+        t += probe[0].w * fp / 64.0;
+      }
+      return;
+    }
     let d = groundDirection;
-    var t = coneStartM(d, fp, length(p.toEyeM));
+    var t = coneStartM(d, fp, length(p.toEyeM)) + pagePlace.movedM;
+    let d0 = d;
     for (var k = 0u; k < 32768u; k++) {
-      let pos = field.baseM + d * t;
+      let pos = field.baseM + d0 * (t - pagePlace.movedM);
       if (groundGap(pos, fp).x <= 0.0) {
         result[o+2u] = vec4f(groundBasis * solidNormal(pos, fp), t);
         break;
@@ -125,31 +144,25 @@ it.runIf(able)('finds both signs of relief across block boundaries and agrees wi
   expect(normal).toBeLessThan(.02);
 }, 120000);
 
-it.runIf(able)('returns the unmodified matter light and triangle at a one-facet footprint', () => {
+it.runIf(able)('keeps the shape of the page however slantwise and wide the pixel, and the bare facet where the page is level', () => {
   const boundary = sizeM / GROUND_SIDE;
-  const far = draw(boundary, 12, false);
-  expect(far[0]).toBeGreaterThan(0);
-  expect(far).toEqual(draw(boundary, 12, false, new Float32Array(relief.length)));
-  const near = draw(boundary * .999, 12, false);
-  const atTexel = draw(1, 12, false);
-  let depthM = 0, normal = 0, colour = 0;
-  for (let i = 0; i < near.length; i += 12) {
-    expect(atTexel[i+3]).toBeGreaterThan(0);
-    depthM = Math.max(depthM, Math.abs(near[i+7]!));
-    normal = Math.max(normal, Math.hypot(...[0,1,2].map(k => near[i+4+k]! - far[i+4+k]!)));
-    colour = Math.max(colour, ...[0,1,2].map(k => Math.abs(near[i+k]! - far[i+k]!)));
+  const level = pageRelief({ height: new Float32Array(height.length) }, GROUND_SIDE, 1);
+  const flat = draw(boundary, 12, false, level), wide = draw(boundary, 12, false), narrow = draw(1, 12, false);
+  let bent = 0;
+  for (let i = 0; i < flat.length; i += 12) {
+    expect(Math.abs(flat[i + 7]!)).toBeLessThan(1e-4);
+    expect([...flat.slice(i + 4, i + 7)].map(x => +x.toFixed(4))).toEqual([0, 0, 1]);
+    for (let k = 4; k < 8; k++) expect(wide[i + k]).toBeCloseTo(narrow[i + k]!, 4);
+    bent = Math.max(bent, Math.hypot(wide[i + 4]!, wide[i + 5]!));
   }
-  console.log({ boundary, depthM, normal, colour });
-  expect(depthM).toBeLessThan(.001);
-  expect(normal).toBeLessThan(.001);
-  expect(colour).toBeLessThan(.001);
+  expect(bent).toBeGreaterThan(.1);
 }, 120000);
 
 for (const [made, poseAt] of [['ice', findIceChaosPose], ['mars', findMarsPlainPose], ['earth', findEarthGlacierPose]] as const) {
   it.runIf(able && (made !== 'earth' || !!process.env.CHECK_GLACIER))('checks the traced maker page against fine steps and the unshifted table on ' + made, () => {
     const pose = poseAt(), { seed, g, age, R, star } = WORLDS[made];
     const land = { made, seed, gravity: g, oldestGyr: age };
-    const { face, u, v } = faceOf(onOld(pose.anchor));
+    const { face, u, v } = faceOf(pose.anchor);
     const level = levelForCellM(R, 1);
     const tile = { face, level, i: Math.floor((u + 1) * 2 ** (level - 1)), j: Math.floor((v + 1) * 2 ** (level - 1)) };
     const page = makePage(world(land, R), face, level, tile.i, tile.j);
@@ -168,14 +181,14 @@ for (const [made, poseAt] of [['ice', findIceChaosPose], ['mars', findMarsPlainP
     new Float32Array(soil.buffer)[RELIEF_AT + 1] = 1;
     const site = { seed, gravity: g, ageGyr: age, rainMm: 0, air: false };
     const matter = new MatterTable();
-    const sun = onOld(headingAt(pose.anchor, pose.sunAzDeg, pose.sunElDeg));
+    const sun = headingAt(pose.anchor, pose.sunAzDeg, pose.sunElDeg);
     const lamp = { id: 'sun', positionM: add(points[12]!, scale(sun, R)), radiusM: R * Math.sin(star.radius) };
     const rays = packSunlight([{ ...group, batch: { ...group.batch, names: samples.names }, rows: groundRows(samples.names, site), age: ageOf(site),
       sky: { ...group.sky, radiusM: R, occluders: [lamp], lamps: [{ ...group.sky.lamps[0]!, disc: lamp }] } }], 1,
       { exposure: 1 }, Object.assign((row: Parameters<MatterTable['add']>[0]) => matter.add(row), { inspect() {} }));
     const fp = texelM(R, level) / 5;
     function render(width: number, height: number, walk: boolean, code = trace) {
-      const probe = new Float32Array([width, height, fp, Number(walk), ...scale(onOld(pose.anchor), 100), 0,
+      const probe = new Float32Array([width, height, fp, Number(walk), ...scale(pose.anchor, 100), 0,
         ...points.flatMap(p => [...sub(p, points[12]!), 0])]);
       return drawNative(code, [matter.words(visibleBands), probe, other, other, other, other, other, other, soil, rays, samples.relief!,
         new Float32Array(width * height * 12)], [width, height], 2);
@@ -300,4 +313,43 @@ it.runIf(able)('traces the rock maker’s beds, columns, crags and individual sc
       if (heap) expect(stones).toBeGreaterThan(0);
     }
   }
+}, 120000);
+
+it.runIf(able)('begins a grazing ray over its own page, never at the eye', () => {
+  const grid = height.slice();
+  // a ridge along one edge of the page leaves its facets with a steep plane and a high envelope
+  for (let y = -1; y <= CELLS + 1; y++) for (let x = -1; x <= CELLS + 1; x++)
+    grid[2 * ((y + 1) * STORE + x + 1)] = 9 * Math.exp(-(((x - 9) / 5) ** 2)) * (1 + 0.3 * Math.sin(y / 5));
+  const mesh = pointsM.map(([x, y, z]): Vec3 => [x, y, z + grid[2 * ((y + 1) * STORE + x + 1)]!]);
+  const rows = pages.slice();
+  rows.set(soilRows({ tile: { face: 4, level: 0, i: 0, j: 0 }, radiusM, names, pointsM: mesh,
+    shares: new Float32Array(mesh.length).fill(1) }, new Float32Array(mesh.length * 4)), HEADER);
+  rows[RELIEF_AT] = 1;
+  new Float32Array(rows.buffer)[RELIEF_AT + 1] = 1;
+  const side = 48;
+  let outside = 0, atEye = 0, hits = 0, missed = 0, depthM = 0, steps = 0;
+  for (const eye of [[-900, 0, 60], [900, 40, 60], [-60, 700, 45], [-3000, 100, 90]]) {
+    const data = draw(.25, side, false, pageRelief({ height: grid }, GROUND_SIDE, 1), rows, mesh, eye);
+    const fine = draw(.25, side, 4, pageRelief({ height: grid }, GROUND_SIDE, 1), rows, mesh, eye);
+    const away = Math.hypot(...eye);
+    for (let i = 0; i < data.length; i += 12) {
+      const met = data[i + 8]! > 0, offsetM = data[i + 7]!;
+      const x = (i / 12 % side + .5) * sizeM / side, y = (Math.floor(i / 12 / side) + .5) * sizeM / side;
+      const over = (t: number, rimM: number) => [x - eye[0]! / away * t, y - eye[1]! / away * t].every(v => v > -rimM && v < sizeM + rimM);
+      if (over(fine[i + 11]!, 0) && i / 12 % 2 === 0 && Math.floor(i / 12 / side) % 2 === 0 && Math.hypot(...fine.slice(i + 8, i + 11)) > .5) {
+        if (!met) missed++;
+        else depthM = Math.max(depthM, Math.abs(offsetM - fine[i + 11]!));
+      }
+      steps = Math.max(steps, data[i + 3]!);
+      if (!met) continue;
+      hits++;
+      if (away + offsetM < 1) atEye++;
+      if (!over(offsetM, 1)) outside++;
+    }
+  }
+  console.log({ hits, outside, atEye, missed, depthM, steps });
+  expect(missed).toBe(0);
+  expect(hits).toBeGreaterThan(1000);
+  expect(atEye).toBe(0);
+  expect(outside).toBe(0);
 }, 120000);

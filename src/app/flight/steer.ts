@@ -1,3 +1,4 @@
+import { WAIT_HIGH_M } from '../../session/things/landing';
 import { flightLens } from '../../engine/render/camera/flight/field-of-view';
 import { clearLock } from '../../engine/render/camera/flight/lens/lock';
 import { heard } from '../../core/workers/spawn';
@@ -12,7 +13,6 @@ import { drawnOf, type Sphere } from '../../engine/simulate/worlds/scene';
 import { Feet } from '../../engine/simulate/solid/feet';
 import { NOT_MADE } from '../../engine/simulate/solid/ground/triangles';
 import { heldCount } from '../../makers/land/planet-sites/land/ground/held';
-import { galaxyScale } from '../../makers/cosmos/galaxy/scene/units';
 import type { BareSession } from '../../session/index';
 import type { BareTravel } from '../../session/flight/travel';
 import { sayFault } from '../../session/plug/register';
@@ -29,8 +29,6 @@ import { contactForFlight } from './ground-face';
 import { nextTurn } from '../../core/workers/turn';
 
 const NEAR_GROUND = .2;
-// source: a flight waits here for the first page of the ground, m over the ball
-const WAIT_HIGH_M = 30_000;
 
 const level = (v: Vector3, up: Vector3): Vector3 => add(v, up, -dot(v, up));
 
@@ -61,7 +59,7 @@ export class BareSteer {
     this.contact = contactForFlight(session);
     this.pace = new Pace({
       camera: () => session.camera, frames: () => session.flightFrames(), walking: () => this.walking, inSystem: () => !!this.travel?.stars.system,
-      unitM: () => galaxyScale(session.params) * 1000 * 1000 / PC_PER_KM, gravityMs2: () => this.under()?.sphere.gravity ?? 9.81,
+      unitM: () => session.sceneUnitPc * 1000 / PC_PER_KM, gravityMs2: () => this.under()?.sphere.gravity ?? 9.81,
       anchors: () => session.structure?.anchors ?? [], changed: () => session.markDirty(),
     });
   }
@@ -76,7 +74,7 @@ export class BareSteer {
   get flying() { return !!this.trip; }
   get moving() { return !!this.trip || this.descending || !!this.glide || this.walking && !!(this.feet?.speed || this.contact?.speedMS) || Math.hypot(...this.camera.flyVel ?? [0, 0, 0]) > 0; }
 
-  private rows() { return rowsOf(cameraRotationMatrix(this.camera)); }
+  private rows() { return rowsOf(this.travel?.place().rows ?? cameraRotationMatrix(this.camera)); }
   private pose(frame?: Frame): Pose { const p = this.travel!.place(frame); return { at: p.at, rows: rowsOf(p.rows) }; }
   private put(p: Pose, frame?: Frame) { this.travel!.put({ at: p.at, rows: p.rows.flat() }, frame); }
 
@@ -236,6 +234,23 @@ export class BareSteer {
     this.trip = new BareCourse(this.travel!, to, centre, radius, undefined, frame);
     if (lensDeg !== undefined) Object.assign(this.camera, flightLens(this.camera, lensDeg));
     this.session.markDirty();
+    return this.trip.seconds;
+  }
+
+  finishLandingLeg() {
+    if (this.descending && !this.trip) this.descend();
+    const plannedS = this.finishCourse();
+    if (this.descending && !this.trip) this.descend();
+    return plannedS;
+  }
+
+  finishCourse() {
+    const trip = this.trip;
+    if (!trip) return;
+    this.trip = undefined;
+    trip.finish();
+    trip.end?.();
+    return trip.seconds;
   }
 
   halt() {

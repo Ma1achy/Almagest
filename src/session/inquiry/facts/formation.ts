@@ -1,3 +1,5 @@
+import type { GalaxyLawRecord } from '../../../makers/cosmos/galaxy/laws/types';
+import { galaxyNumbers, galaxyTags } from '../../../search/catalogue/galaxy';
 import { spacing, TIDE } from '../../../universe/address/field';
 import type { Answer, PlaceAsked, Take } from '../../../universe/address/faces';
 import type { PlaceParts } from '../../../universe/address/place-key';
@@ -10,11 +12,8 @@ import { askOf, missingStep, reading, step, type Before } from './step';
 export async function galaxySteps(take: Take, asked: PlaceAsked): Promise<readonly Before[]> {
   const [galaxy, ages, web] = await Promise.all([askOf(take, 'galaxy', asked), askOf(take, 'ages', asked), askOf(take, 'web', asked)]);
   const born = ages.ok ? ages.value.changes.find(event => event.what === 'born') : undefined;
-  const own = galaxy.ok ? step(asked, 'galaxy', galaxy.value.record.shape.kind, [
-    reading('Halo mass', galaxy.value.record.causes.haloMassMsun, 'solar masses'),
-    reading('Stellar mass', galaxy.value.record.causes.stellarMassMsun, 'solar masses'),
-    reading('Cosmic age at observation', galaxy.value.record.causes.cosmicTimeGyr, 'Gyr'),
-  ], born ? [`Formed at ${born.moment}. ${born.why}`] : []) : missingStep(asked, 'galaxy', galaxy.error);
+  const own = galaxy.ok ? galaxyStep(asked, galaxy.value.record, born ? [`Formed at ${born.moment}. ${born.why}`] : [])
+    : missingStep(asked, 'galaxy', galaxy.error);
   if (!web.ok) return [own, missingStep(asked, 'web', web.error)];
   if (!ages.ok) return [own, missingStep(asked, 'web', ages.error)];
   const position = ages.value.galaxy?.record?.place;
@@ -54,4 +53,13 @@ export function birthSteps(asked: PlaceAsked, parts: PlaceParts, births: Answer<
     reading('Core mass', cloud.coreMassKg, 'kg'), reading('Dust mass', cloud.dustMassKg, 'kg'), reading('Free fall', cloud.freeFallMyr, 'Myr'),
   ], events.filter(event => event.kind === 'core-collapse').map(event => event.summary)));
   return formation;
+}
+
+function galaxyStep(asked: PlaceAsked, { causes, shape, censusKind }: GalaxyLawRecord, reasons: string[]): Before {
+  const kind = censusKind ?? shape.kind.replaceAll('-', ' ');
+  const fields = { halo: causes.haloMassMsun, stars: causes.stellarMassMsun, age: causes.meanStellarAgeGyr,
+    sfr: causes.sfrMsunPerYr, hi: causes.hiMassMsun, h2: causes.h2MassMsun, arms: shape.armCount,
+    pitch: shape.pitchDeg, bar: shape.barStrength, barLength: shape.barLengthKpc, bulge: causes.bulgeShare };
+  return { ...step(asked, 'galaxy', kind, [...galaxyNumbers(fields), reading('Cosmic age at observation', causes.cosmicTimeGyr, 'Gyr')], reasons),
+    tags: galaxyTags(fields, kind) };
 }

@@ -1,4 +1,4 @@
-// #import ../../points/splat-types.wgsl
+// #import ../../points/point-types.wgsl
 // #import ../../shaders/srgb.wgsl
 
 struct AutoExposureUniform {

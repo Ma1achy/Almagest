@@ -1,9 +1,7 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { keepPlaces, placeContext, placeParams } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/place-disc';
-import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, metaArchetype } from '../../../../../../src/generated/abi.gen';
-import { VolumeKind } from '../../../../../../src/makers/cosmos/galaxy/types';
 
 const base = findScenario('spiral')!.params;
 it.each([
@@ -11,12 +9,10 @@ it.each([
   ['accepted look with the regions of its pictures', { generator: 'accepted', starGroups: 'pattern', regionMaker: 'showcase' }],
   ['measured laws', { generator: 'measured' }],
 ] as const)('moves young clusters steadily with thickness and warp (%s)', (_, laws) => {
-  const scene = (p: object) => { const d = generateProceduralSplats({ ...base, ...laws, ...p }),
-    pc = 1000 * d.structureCtx.gas!.kpcPerUnit,
-    w = new Uint32Array(d.splats.buffer, d.splats.byteOffset, d.splats.length);
-  const packets = new Map<number, number[]>();
-  for (let i = 0; i < d.count; i++) if (metaArchetype(w[i * F + Word.meta]!) === VolumeKind.CLUSTER) packets.set(w[i * F + Word.seed_id]!, [...d.splats.subarray(i * F, i * F + 3)]);
-  return { ctx: d.structureCtx, pc, packets, clusters: new Map(d.structureCtx.hii!.clusters.map(c => [c.id, c])) }; };
+  const scene = (p: object) => { const d = makeGalaxyPopulation({ ...base, ...laws, ...p }),
+    pc = 1000 * d.structureCtx.gas!.kpcPerUnit;
+  expect(d.foreground).toBeUndefined();
+  return { ctx: d.structureCtx, pc, clusters: new Map(d.structureCtx.hii!.clusters.map(c => [c.id, c])) }; };
 const moves = (a: Map<unknown, number[]>, b: Map<unknown, number[]>, pc: number) => {
   expect([...b.keys()].sort()).toEqual([...a.keys()].sort());
   let flat = 0, all = 0;
@@ -29,7 +25,7 @@ const centres = (s: ReturnType<typeof scene>) => new Map([...s.clusters].map(([k
   const at = (p: object) => scene({ ...home, ...p }), usual = scene({});
   expect(placeContext(usual.ctx)).toBe(usual.ctx);
   for (const [a, b] of [[usual, at({ thick: .101 })], [at({ thick: .2 }), at({ thick: .21 })], [at({ warpStrength: .3 }), at({ warpStrength: .31 })]] as const) {
-    for (const m of [moves(centres(a), centres(b), a.pc), moves(a.packets, b.packets, a.pc)]) { expect(m.flat).toBeLessThan(.01); expect(m.all).toBeLessThan(120); }
+    for (const m of [moves(centres(a), centres(b), a.pc)]) { expect(m.flat).toBeLessThan(.01); expect(m.all).toBeLessThan(120); }
   }
   const thick = at({ thick: .2 }), own = [...thick.clusters.values()].filter(c => c.gather);
   if ('regionMaker' in laws) expect(own).toHaveLength(0); else expect(own.length).toBeGreaterThan(10);

@@ -1,3 +1,4 @@
+import { spinWay } from '../../../core/physics/orbits/period';
 import { gasConstantJMolK } from '../../../core/physics/constants';
 import { nitrogen, type Gases } from '../../../universe/systems/air/sea';
 import {
@@ -106,7 +107,7 @@ function skyOfSetPlanet(planet: PlanetLike): ClimateSky {
   return {
     yearS: locked ? spinS : EARTH_YEAR_S,
     spinS,
-    spinWay: -1,
+    spinWay: spinWay(planet.day),
     locked,
     tiltRad: planet.tilt,
     eccentricity: 0,

@@ -2,15 +2,17 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { toneCode } from '../../../../../src/engine/render/camera/developed/code';
 import { lookedAt, lookNumbers, meterNumbers } from '../../../../../src/engine/render/camera/developed/numbers';
+import { discArea, subjectOf } from '../../../../../src/engine/render/camera/meter/subject';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { LOOKS } from '../../../../../src/engine/render/camera/graph/looks';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
-import { screenRgb } from '../../../../../src/engine/render/picture/shader-code';
+import { exposeCode, exposeUniformWords, screenColourMatrix } from '../../../../../src/engine/render/picture/shader-code';
 import { filterWindows } from '../../../../../src/core/physics/light/filters/windows';
 import { bandMean, lineFilterWeight } from '../../../../../src/core/physics/light/gas/recombination';
 import { bandWidthHz, integrateBandWatts, narrowLineShare } from '../../../../../src/core/physics/light/spectrum/bands';
 import { nuOfUm } from '../../../../../src/core/physics/light/spectrum/domain';
-import { FrameLight, registerBandTransport } from '../../../../../src/engine/render/debug-picture/light';
-import { channelBands } from '../../../../../src/makers/cosmos/galaxy/spectrum/transport';
+import { FrameLight, registerObservedBands } from '../../../../../src/engine/render/debug-picture/light';
+import { observedBands } from '../../../../../src/engine/render/debug-picture/observed-bands';
 import { valueOf } from '../../../names/value';
 import before from '../../../../fixtures/looks/signature-tones.json';
 
@@ -24,6 +26,13 @@ it('sees by default through the eye bands of the Signature look, with its number
   const meter = meterNumbers(seen.obs, 640, 360);
   expect([...meter.slice(36, 39)].map(x => +x.toFixed(6))).toEqual([.02, .995, 2.2]);
   expect([...meter.slice(40, 44)].map(x => +x.toFixed(6))).toEqual([.9, +(.072 ** (1 / 1.6)).toFixed(6), 2.5, 45]);
+});
+
+it('meters the galaxy aimed at as the old program did: half the picture at least, however small it stands', () => {
+  const camera = { ...defaultCamera(640, 360), orbitDistance: 40 }, [x, y, radius, weight] = subjectOf(camera, [], 1), numbers = meterNumbers(seen.obs, 640, 360, [x, y, radius, weight]);
+  expect(Math.abs(x - 320)).toBeLessThan(1);
+  expect(Math.abs(weight * discArea(x, y, radius, 640, 360) / (640 * 360) - .5)).toBeLessThan(.001);
+  expect([...numbers.slice(12, 16)]).toEqual([...Float32Array.of(x, y, radius, weight)]);
 });
 
 it('keeps starlight and every bright line at the strength the filter curves give them', () => {
@@ -42,12 +51,31 @@ it('keeps starlight and every bright line at the strength the filter curves give
 });
 
 it('shows flat light of the eye bands as sunlit white on a screen without a look', () => {
-  registerBandTransport(channelBands);
+  registerObservedBands(observedBands);
   const light = new FrameLight();
   light.observe(seen.obs);
   const channels = valueOf(channelsOf(light.bands)), sun = seen.obs.bandIds.map((id, c) => channels.wm2PerNmgy[c]! * bandMean(id, um => 1 / (um ** 3 * Math.expm1(14387.769 / (um * 5772)))));
-  const rgb = screenRgb(channels).map(row => row.reduce((sum, v, c) => sum + v * sun[c]!, 0));
+  const rgb = screenColourMatrix(channels).map(row => row.reduce((sum, v, c) => sum + v * sun[c]!, 0));
   for (const c of rgb) expect(Math.abs(c / rgb[1]! - 1)).toBeLessThan(.03);
+});
+
+it('uses the packed screen colour matrix in exposure', () => {
+  registerObservedBands(observedBands);
+  const light = new FrameLight();
+  light.observe(seen.obs);
+  const matrix = screenColourMatrix(valueOf(channelsOf(light.bands)));
+  const uniform = exposeUniformWords(1, 1, 'light', { gain: 1 }, undefined, 0, 1, matrix);
+  const input = [1, .5, .25];
+  const expected = matrix.map(row => row.reduce((sum, value, channel) => sum + value * input[channel]!, 0));
+  const actual = new Float32Array(4);
+  const code = exposeCode() + `
+@group(0) @binding(4) var<storage, read_write> result: array<vec4f>;
+@compute @workgroup_size(1) fn check() { result[0] = vec4f(screen_rgb(vec3f(1.0, 0.5, 0.25)), 0.0); }
+`;
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('check', [1, 1, 1], {
+    0: { 0: { uniform }, 4: actual },
+  });
+  expected.forEach((value, channel) => expect(actual[channel]).toBeCloseTo(value, 6));
 });
 
 it('gives each colour and brightness the tone that the old program gave it', () => {

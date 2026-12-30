@@ -107,7 +107,7 @@ export function telescopePicturePart(instrument?: InstrumentRecord, stages?: Cam
   return { name: 'Telescope optics', host: 'telescope', open: lease => openTelescopeHost(lease, instrument, stages) };
 }
 
-export type SeenFrom = Pick<GpuRadianceTarget, 'meanRgb' | 'adaptingCdM2' | 'nearestDepthM' | 'behind'> & {
+export type SeenFrom = Pick<GpuRadianceTarget, 'meanRgb' | 'adaptingCdM2' | 'viewerS' | 'nearestDepthM' | 'behind'> & {
   readonly moment: bigint;
   readonly pixelScaleArcsec: number;
   readonly lamps: readonly LampSeen[];

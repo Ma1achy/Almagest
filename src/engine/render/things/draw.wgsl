@@ -49,8 +49,10 @@ fn material_row(own: u32) -> u32 { return pool[bucket.materials + own]; }
 struct Standing { head: Head, offsetM: vec3f, centreM: vec3f, swell: f32 }
 fn inFrame(v: EyeView, m: vec3f) -> vec3f { return vec3f(dot(v.right, m), dot(v.down, m), dot(v.back, m)); }
 
-// source: core/physics/frames/stand.ts, a world's frame is mirrored along z
-fn placedTurn(item: PlacedItem, v: vec3f) -> vec3f { return turned(v, item.quat) * vec3f(1.0, 1.0, select(1.0, -1.0, (item.instFlags & 32u) != 0u)); }
+fn placedTurn(item: PlacedItem, v: vec3f) -> vec3f {
+  let local = vec3f(v.x, select(v.y, -v.y, (item.instFlags & 32u) != 0u), v.z);
+  return turned(local, item.quat);
+}
 fn lampPosition(body: Atmosphere) -> vec3f { return bitcast<vec4f>(sunlight[body.first + body.spheres]).xyz; }
 
 fn standing(item: PlacedItem, there: f32) -> Standing {

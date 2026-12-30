@@ -1,14 +1,14 @@
 import { galaxyLightPlan } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { generateGalaxySplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/emission';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { populateGalaxy } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/population';
 import { newMapSample } from '../../../../../../src/makers/cosmos/galaxy/scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from '../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 import { evaluateDynamicalMerger, GAS_DEPLETION_TIME_MYR } from '../../../../../../src/makers/cosmos/galaxy/sim/merger/sim';
 import { MERGER_TIME_UNIT_MYR } from '../../../../../../src/makers/cosmos/galaxy/sim/merger/dynamics/collisions';
 import { tierBudgets } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
-import { RADIATIVE_SPLAT_3D_FLOATS as F, SplatComponent } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as F, GalacticComponent } from '../../../../../../src/makers/cosmos/galaxy/types';
 
 export function checkComposition() {
   it('shares light across three independently seeded rigid placements', () => {
@@ -70,7 +70,7 @@ export function checkComposition() {
 
   it('keeps foreground luminosities independent of the primary mass share', () => {
     const foreground = (mergerActive: boolean): number[] => {
-      const { splats, count } = generateProceduralSplats({
+      const { foreground } = makeGalaxyPopulation({
         ...PRESETS.antennae_merger,
         mergerActive,
         mergerMassRatio: 1,
@@ -78,10 +78,11 @@ export function checkComposition() {
         nDustEmit: 0,
         nFgStars: 2,
       });
-      const words = new Uint32Array(splats.buffer);
+      const points = foreground!, count = points.length / F;
+      const words = new Uint32Array(points.buffer);
       const light: number[] = [];
       for (let i = 0; i < count; i++) {
-        if (((words[i * F + 3]! >>> 8) & 0xf) === SplatComponent.FOREGROUND_STAR) light.push(splats[i * F + 12]!);
+        if (((words[i * F + 3]! >>> 8) & 0xf) === GalacticComponent.FOREGROUND_STAR) light.push(points[i * F + 12]!);
       }
       return light;
     };
@@ -116,10 +117,10 @@ export function checkComposition() {
     expect(a!.intrinsicLum1e6LsunR + b!.intrinsicLum1e6LsunR).toBeCloseTo(p.intrinsicLum1e6LsunR, 6);
     expect(Math.abs(a!.nStellar + b!.nStellar - p.nStellar)).toBeLessThanOrEqual(1);
 
-    const merged = generateProceduralSplats(p);
+    const merged = makeGalaxyPopulation(p);
     const overrides = { exactBudgetMode: Math.round(p.nStellar) <= 1800, starburstGain: scene.starburstGain };
     const parts = scene.galaxies.map(({ spec }) =>
-      generateGalaxySplats(spec.params, undefined, { ...overrides, dustBudget: spec.params.nDustEmit }),
+      populateGalaxy(spec.params, undefined, { ...overrides, dustBudget: spec.params.nDustEmit }),
     );
     expect(merged.galaxies).toHaveLength(parts.length);
     const placed = merged.galaxies!.reduce((sum, part) => sum + galaxyLightPlan(part.ctx).totalStellarLum1e6LsunR, 0);

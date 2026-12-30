@@ -222,6 +222,10 @@ export const unevenOfBulge = (bulgeShare: number) => 1 - smooth(0.72, 0.94, bulg
 export const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'] as const;
 export type Kind = typeof KINDS[number];
 
+const barTiming = (cosmicGyr: number) => smooth(-1, 13, cosmicGyr);
+const barDraw = (name: Name) => uniform(name, 11);
+export const mayFormBar = (name: Name, cosmicGyr: number) => barDraw(name) < LAW.barTop * barTiming(cosmicGyr);
+
 export interface Ask { name: Name; path: Path; /** Gyr after the start. */ t: number; /** Gyr; when it fell into `host`. */ infall?: number; host?: number; past?: Past }
 
 const logistic = (x: number) => 1 / (1 + det.exp(-x));
@@ -387,7 +391,9 @@ function grow(c: Ladder, n: Name, path: Path, past: Past, steps: number, now: nu
   return { stars, bulge, bulgeR, quietAt, quietTau, last, ageSum, major };
 }
 
-export function galaxy(ask: Ask): Galaxy {
+export function galaxy(ask: Ask): Galaxy;
+export function galaxy(ask: Ask, acceptsStars: (stellarMassSun: number) => boolean): Galaxy | undefined;
+export function galaxy(ask: Ask, acceptsStars?: (stellarMassSun: number) => boolean): Galaxy | undefined {
   const { name: n, path, t: now } = ask, past = ask.past ?? scratch, c = ladderOf(path.causes), cosmos = c.cosmos;
   const infall = ask.infall ?? Infinity, z = cosmos.redshiftAtAgeGyr(now);
   const own = LAW.own * normal(n, 1), limit = LAW.quietSpread * normal(n, 2) + det.log10(path.causes?.cooling ?? 1), spinN = normal(n, 4);
@@ -402,6 +408,7 @@ export function galaxy(ask: Ask): Galaxy {
   const first = firstRung(steps);
   if (first) for (const a of [past.rate, past.disc, past.oxygen, past.centre, past.brought]) a.fill(0, 0, first);
   const { stars, bulge, bulgeR, quietAt, quietTau, last, ageSum, major } = grow(c, n, path, past, steps, now, z, infall, zIn, haloNow, own, limit, spinN, events, first);
+  if (acceptsStars && !acceptsStars(stars)) return undefined;
   const base = (tt: number, zz: number, h: number) =>
     cosmos.baryonShare * (tt > infall ? path.slope(zIn) * thinning(cosmos, zz, zIn) : path.slope(zz)) * efficiency(h, zz) *
     det.pow10(own + LAW.slow * flicker(n, 16, tt, LAW.slowGyr) - det.whole(LAW.slow, 2) * 1.151);
@@ -458,8 +465,8 @@ export function galaxy(ask: Ask): Galaxy {
   const clumpy = (1 - dead) * (1 - 0.5 * settled) * Math.min(1, 1.5 * share * det.pow10(0.25 * normal(n, 32)));
   const shaken = (m: Merger | undefined, span: number) => m && m.ratio > 0.05 ? Math.min(1, 2.2 * det.pow(m.ratio, 0.6)) * det.exp(-det.whole((now - m.t) * det.pow(1 + held(z), 0.9) / span, 2)) : 0;
   const disturbed = Math.max(shaken(last, 0.6), shaken(next, 0.45));
-  const disc = bt < 0.7, uBar = uniform(n, 11);
-  const barChance = LAW.barTop * settled * det.pow(smooth(8.6, 10.6, logM), 0.7) * (1 - 0.55 * share) * (1 - 0.6 * bt) * (1 - 0.8 * disturbed) * smooth(-1, 13, now);
+  const disc = bt < 0.7, uBar = barDraw(n);
+  const barChance = LAW.barTop * settled * det.pow(smooth(8.6, 10.6, logM), 0.7) * (1 - 0.55 * share) * (1 - 0.6 * bt) * (1 - 0.8 * disturbed) * barTiming(now);
   const bar = disc && uBar < barChance ? (0.35 + 0.6 * (1 - uBar / Math.max(1e-6, barChance))) * (0.3 + 0.7 * smooth(8.8, 10, logM)) * (1 - 0.75 * clumpy) : 0;
   const armed = disc && dead < 0.5 && settled > 0.4 && logM > 8.8 && uniform(n, 12) < smooth(8.8, 10.1, logM) * smooth(0.35, 0.75, settled) * Math.max(0.12, 1 - 1.3 * clumpy);
   const a = uniform(n, 13), arms = !armed ? 0 : a < 0.62 + 0.1 * Number(disturbed > 0.2) ? 2 : a < 0.8 ? 3 : a < 0.92 ? 4 : a < 0.96 ? 1 : 5;

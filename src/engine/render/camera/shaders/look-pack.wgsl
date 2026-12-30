@@ -54,37 +54,6 @@ fn pack_screen(@builtin(global_invocation_id) gid: vec3u) {
 
   if (bridge.mode == 0u) {
     srgb = clamp(px, vec3f(0.0), vec3f(1.0));
-  } else if (bridge.mode == 2u) {
-    let adapt_cd = max(1e-7, bridge.eye.x);
-    let log_lo = log2(max(1e-7, bridge.eye.y)) * 0.3010299957;
-    let log_hi = log2(max(bridge.eye.y * 2.0, bridge.eye.z)) * 0.3010299957;
-    let log_span = max(0.2, log_hi - log_lo);
-    let log_adapt = log2(adapt_cd) * 0.3010299957;
-    let scotopic_share = 1.0 - clamp((log_adapt - log_lo) / log_span, 0.0, 1.0);
-    let perceived_key = 0.18 * (1.0 - 0.72 * scotopic_share);
-    let half_sat = 1.0 / perceived_key - 1.0;
-
-    let rel = px / adapt_cd;
-    let y_rel = rec709_luma(rel);
-    let mapped_y = y_rel / (y_rel + half_sat);
-    let ratio = select(0.0, mapped_y / y_rel, y_rel > 1e-12);
-    let desat = clamp((mapped_y - 0.65) / 0.35, 0.0, 1.0);
-    let sat = 1.0 - 0.85 * desat * desat;
-    let photopic = clamp(vec3f(mapped_y) + sat * (rel * ratio - vec3f(mapped_y)), vec3f(0.0), vec3f(1.0));
-
-    let scotopic_cd = dot(px, bridge.eye_scotopic.xyz);
-    let scotopic_rel = scotopic_cd / max(1e-7, adapt_cd * bridge.eye.w);
-    let mapped_s = scotopic_rel / (scotopic_rel + half_sat);
-    let scotopic = vec3f(mapped_s) * bridge.eye_tint.xyz;
-
-    let local_cd = max(adapt_cd, y_rel * adapt_cd * 0.25);
-    let log_local = log2(max(1e-7, local_cd)) * 0.3010299957;
-    let local_scotopic = 1.0 - clamp((log_local - log_lo) / log_span, 0.0, 1.0);
-    var lin = mix(photopic, scotopic, local_scotopic);
-    let floor_lim = bridge.eye_tint.w * 0.25;
-    let seen_y = rec709_luma(lin);
-    lin = clamp(lin * max(0.0, seen_y - floor_lim) / (max(seen_y, 1e-9) * (1.0 - floor_lim)), vec3f(0.0), vec3f(1.0));
-    srgb = linear_to_srgb(lin);
   } else if (bridge.mode == 3u) {
     let black = bridge.vignette.z;
     let span = max(1e-12, bridge.vignette.y);

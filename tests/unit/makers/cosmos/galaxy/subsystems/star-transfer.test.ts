@@ -23,7 +23,7 @@ it('prepares the tree off the page and reads the bright row and a refined cell f
   await import('../../../../../../src/session/workers/star.worker');
   vi.resetModules();
   const page = await import('../../../../../../src/makers/cosmos/galaxy/presets/procedural/index');
-  const pageBuild = vi.spyOn(page, 'generateProceduralSplats');
+  const pageBuild = vi.spyOn(page, 'makeGalaxyPopulation');
   const sent: unknown[] = [];
   const before: number[] = [];
   class Hand {
@@ -36,7 +36,7 @@ it('prepares the tree off the page and reads the bright row and a refined cell f
     }
   }
   vi.stubGlobal('Worker', Hand);
-  const build = vi.spyOn(procedural, 'generateProceduralSplats');
+  const build = vi.spyOn(procedural, 'makeGalaxyPopulation');
   const face = valueOf(await facesFor([galaxy, stars], { seed, how })(stars)('star-tree'));
   const tree = valueOf(await face.of({ address, moment })).branches!;
   expect(before).toEqual([0]);

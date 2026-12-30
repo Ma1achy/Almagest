@@ -79,15 +79,15 @@ it('returns the same nearest worker ring on repeated frames', () => {
 
 it('reads packed stellar ages and composition with the galaxy half decoder', async () => {
   const { held } = await import('../../../../../../src/session/galaxy/star');
-  const { Word, RADIATIVE_SPLAT_3D_FLOATS } = await import('../../../../../../src/makers/cosmos/galaxy/types');
-  const block = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS);
+  const { Word, STELLAR_POINT_FLOATS } = await import('../../../../../../src/makers/cosmos/galaxy/types');
+  const block = new Float32Array(STELLAR_POINT_FLOATS);
   const words = new Uint32Array(block.buffer);
   words[Word.spec01] = 0x7e004880;
   expect(held(block, words, 0)).toMatchObject({ age: 1, metals: NaN });
 });
 
 it('keeps the extra bright ranks of the highest draw tier at the same date in ages, the tree and search', async () => {
-  const { momentFromDeltaGyr, nowIn } = await import('../../../../../../src/universe/time/now');
+  const { elapsedGyr, momentFromDeltaGyr, nowIn } = await import('../../../../../../src/universe/time/now');
   const { default: ages } = await import('../../../../../../src/session/ages/plug');
   const { catalogueStar } = await import('../../../../../../src/search/distance/reading');
   const { tierBudgets } = await import('../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field');
@@ -106,6 +106,9 @@ it('keeps the extra bright ranks of the highest draw tier at the same date in ag
   const dated = valueOf(await valueOf(await take(ages)('ages')).of({ address, moment }));
   expect(dated.catalogue).toEqual(row);
   expect(dated.ageGyr).toBe(row.ageGyr);
+  expect(dated.star?.ageGyr).toBe(row.ageGyr);
+  expect(dated.system?.moment).toBe(moment);
+  expect(elapsedGyr(moment - dated.born!)).toBeCloseTo(row.ageGyr, 10);
 });
 
 it('sums the actual camera block with companions and remnants, including the gaps in trial ranks', async () => {
@@ -186,8 +189,8 @@ it('uses the same point decoder for a held star and cluster spectra', async () =
   const half = await import('../../../../../../src/makers/cosmos/galaxy/presets/procedural/half');
   const { withArchetype } = await import('../../../../../../src/generated/abi.gen');
   const { clusterUnresolvedSources } = await import('../../../../../../src/makers/cosmos/galaxy/subsystems/stars/cluster-king');
-  const { Word, VolumeKind, RADIATIVE_SPLAT_3D_FLOATS } = await import('../../../../../../src/makers/cosmos/galaxy/types');
-  const block = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS);
+  const { Word, VolumeKind, STELLAR_POINT_FLOATS } = await import('../../../../../../src/makers/cosmos/galaxy/types');
+  const block = new Float32Array(STELLAR_POINT_FLOATS);
   const words = new Uint32Array(block.buffer);
   words[Word.spec01] = 0xb8004880;
   words[Word.spec23] = 0x3c000000;

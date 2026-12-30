@@ -6,7 +6,7 @@ import bins from '../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import meter from '../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
 import { DEFAULT_LOOK, LOOKS, lookUniform, type LookId } from '../../../../../src/engine/render/camera/graph/looks';
 import { OLD_FILMS } from '../../../../../src/engine/run/config/films';
-import { installLook } from '../../../../../src/engine/render/camera/graph/observe';
+import { installLook } from '../../../../../src/engine/render/camera/graph/ideal';
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../src/engine/render/camera/optics';
 import { LAND_VIEWS, landScene } from '../../../../../src/kinds/land/planet/land/views';
 import { WORLD_NAMES, livingScene } from '../../../../../src/kinds/land/planet/living/example';
@@ -54,7 +54,7 @@ const worlds = (): {
 const opened = (scene: BodyScene): LookId | undefined => { const o = first(), now = lookOf(scene.seenIn, o, null).obs ?? o;
 return besideLook(scene, now, bandsOf(now)) ? 'world' : now.look; };
 it('opens no scene of a world in the look for galaxies', () => {
-  expect(DEFAULT_LOOK).toBe('gallery'); const all = worlds(); expect(all.length).toBeGreaterThan(90);
+  expect(DEFAULT_LOOK).toBe('signature'); const all = worlds(); expect(all.length).toBeGreaterThan(90);
   for (const { id, scene } of all) expect(['world', 'eye'], id).toContain(opened(scene));
   for (const [id, look] of [
     ['mars-globe', 'world'],
@@ -103,17 +103,17 @@ it('leaves galaxies, nebulae and holes as they were, to the bit', () => {
   const o = first(),
     bands = bandsOf(o);
   expect(besideLook(null, o, bands)).toBeUndefined();
-  expect(lookIn(null, o, bands)).toBe(LOOKS.gallery);
+  expect(lookIn(null, o, bands)).toBe(LOOKS.signature);
   expect(worldMeter(null, lookIn(null, o, bands), bands)).toEqual([0, 0, 0, 0]);
   const world = worldOf('two-suns'),
     hole: BodyScene = { ...world, spheres: [...world.spheres, { id: 'hole', position: [0, 0, 0], radiusM: 1e4, temperatureK: 0, hole: {} as never }] },
     sun: BodyScene = { ...world, spheres: world.spheres.filter(s => s.albedo === undefined) };
-  for (const s of [hole, sun]) { expect(seenIn(s)).toBeUndefined(); expect(besideLook(s, o, bands)).toBeUndefined(); expect(lookIn(s, o, bands)).toBe(LOOKS.gallery); }
+  for (const s of [hole, sun]) { expect(seenIn(s)).toBeUndefined(); expect(besideLook(s, o, bands)).toBeUndefined(); expect(lookIn(s, o, bands)).toBe(LOOKS.signature); }
   // source: gallery rows in b89082df1
   const u = lookUniform(LOOKS.gallery, 500, 1);
   expect([...u.subarray(20)].every(x => x === 0)).toBe(true);
   expect([u[3], u[11], ...u.subarray(12, 19)].map(x => +x!.toFixed(6))).toEqual([1.75, .1, 1.5, 3, 2.4, .2, .7, .35, 5]);
-  expect(lookLevel(o)).toEqual([.9, .085 ** (1 / 1.5), 2.5, 48]); expect(lookUniform(LOOKS.gallery, 500, 1, undefined, undefined)).toEqual(u);
+  expect(lookLevel(o)).toEqual([.9, .072 ** (1 / 1.6), 2.5, 45]); expect(lookUniform(LOOKS.gallery, 500, 1, undefined, undefined)).toEqual(u);
 });
 it('goes over without a step from the galaxy to a world, and stays there on its ground', () => {
   const half = .55, high = .8, at = (far: number, off = 0) => worldShare([{ eyeKm: [far * Math.sin(off), 0, -far * Math.cos(off)], radiusKm: 6000 }], half, high);

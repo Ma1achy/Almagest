@@ -272,6 +272,8 @@ class ThingHost implements Host<FlatFrame> {
 
   encodeSurfaceHits(frame: FlatFrame, step: SurfaceHitEncodeStep, preserve = false): Answer<void> {
     if (!this.prepared) return succeeded(undefined);
+    this.draws = 0;
+    if (!this.paintable(frame)) return succeeded(undefined);
     return this.hits.encode(step, preserve, this.prepared.bands, pass => this.draws = this.paint(pass, frame, 0, 'hit'));
   }
 
@@ -294,6 +296,18 @@ class ThingHost implements Host<FlatFrame> {
     pass.setBindGroup(0, this.device.createBindGroup({ layout: join.value.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.seen.one.createView() }, { binding: 1, resource: this.seen.depth.createView() }] }));
     pass.draw(3);
     return true;
+  }
+
+  private paintable(frame: FlatFrame): boolean {
+    const { buckets } = this.prepared!.forms;
+    let any = false;
+    for (const [n, program] of frame.scene.solids.programs.entries()) {
+      if (!buckets.some(({ form, corners }) => form.program === n && corners)) continue;
+      const pipes = this.pipes.of(program);
+      if (pipes === 'coming') this.drawsWaiting = true;
+      else any ||= pipes.ok;
+    }
+    return any;
   }
 
   private paint(pass: GPURenderPassEncoder, frame: FlatFrame, eye: number, stage: 'see' | 'shade' | 'hit'): number {

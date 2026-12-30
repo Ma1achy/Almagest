@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../src/core/result';
-import { flightTarget } from '../../../../src/session/flight/address.dev';
+import { flightTarget } from '../../../../src/session/flight/address';
 import { flightLens } from '../../../../src/engine/render/camera/flight/field-of-view';
 import { cameraFovYDeg, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
-import { flightOptions } from '../../../../src/session/flight/options.dev';
+import { flightOptions } from '../../../../src/session/flight/options';
 import { findAsked } from '../../../../src/search/find/verb';
 import type { FinderCard } from '../../../../src/universe/address/find';
 import { findRinged, findGiants } from '../../../../src/kinds/land/planet/find';
@@ -106,7 +106,8 @@ it('validates the dated flight and camera settings together', () => {
   expect(flightOptions({ at: '2', aim: '90,-12', lens: '38', height: '18', spot: '0,0' })).toMatchObject({
     ok: true, value: { moment, aimDeg: [90, -12], lensDeg: 38, heightM: 18, spot: [1, 0, 0] },
   });
-  const invalid: Record<string, string>[] = [{ at: '2', ticks: '0' }, { height: '2', distance: '90' }, { aim: '90,' }, { lens: '180' }];
+  const invalid: Record<string, string>[] = [{ at: '2', ticks: '0' }, { height: '2', distance: '90' }, { aim: '90,' }, { lens: '180' }, { stand: '8.2,0' }, { stand: '8.2,,0' }, { stand: '8,0,0', distance: '9' }];
+  expect(flightOptions({ stand: '8.2,0,0.02' })).toMatchObject({ ok: true, value: { standKpc: [8.2, 0, 0.02] } });
   for (const flags of invalid) {
     expect(flightOptions(flags).ok).toBe(false);
   }

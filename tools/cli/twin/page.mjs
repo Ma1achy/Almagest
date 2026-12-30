@@ -5,12 +5,14 @@ import { keepingDevice } from './device.mjs';
 import { fakePage } from './dom.mjs';
 import { bareQuery } from './query.mjs';
 import { workerPending } from './pending.mjs';
-import { bundle, workerBundle } from './bundle.mjs';
+import { Worker as Thread } from 'node:worker_threads';
+import { bundle, bundled, workerBundle } from './bundle.mjs';
 import { pageHost } from '../remote.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 
 const workers = [
   ['/search/find/match.worker.ts', 'src/search/find/match.worker.ts'],
+  ['/universe/catalogue/query.worker.ts', 'src/universe/catalogue/query.worker.ts'],
   ['/grid/field.worker.ts', 'src/ui/field/grid/field.worker.ts'],
   ['/apart.worker.ts', 'src/ui/agent/apart.worker.ts'],
   ['/star.worker.ts', 'src/session/workers/star.worker.ts'],
@@ -27,12 +29,19 @@ function keptHere() {
   return { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: k => { kept.delete(k); }, clear: () => kept.clear(), key: i => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
 }
 
+export function twinCores({ hands }) {
+  if (!hands) return 1;
+  // source: handCount in engine/run/jobs/crew reserves one desktop core through four cores, then two through eight.
+  return Number(hands) + (Number(hands) <= 3 ? 1 : 2);
+}
+
 export async function bareTwin(flags, define, graphics = keepingDevice(), showTitle = false) {
   const [width, height] = (flags.size ?? '320x240').split('x').map(Number);
   const page = fakePage(graphics.context, width, height);
   const due = new Map(), faults = [], scopes = [], live = new Set(), timers = new Set();
   const pending = () => [...live].flatMap(worker => worker.pending.list());
   let closed = false;
+  const threadCode = new Map();
   let flying = 0;
   const later = f => { flying++; setImmediate(() => { flying--; f(); }); };
   const aside = f => setTimeout(f, 20).unref();
@@ -92,6 +101,25 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
       scope.setTimeout = (f, ms, ...a) => setTimeout(() => { try { f(...a); } catch (e) { failed(e); } }, ms);
       this.waiting = waiting;
       flying++;
+      if (flags.hands && ['crew.worker.ts', 'star.worker.ts'].includes(name)) {
+        if (!threadCode.has(name)) threadCode.set(name, bundled(`import './${found[1]}';`, define));
+        threadCode.get(name).then(code => {
+          if (!live.has(this)) return;
+          const thread = this.thread = new Thread(new URL('./hand.mjs', import.meta.url), { workerData: code });
+          thread.on('error', failed);
+          thread.on('messageerror', failed);
+          if (name === 'star.worker.ts') thread.once('online', () => this.pending.started());
+          thread.on('message', data => {
+            if (!live.has(this)) return;
+            if (data.ready) this.pending.started();
+            this.pending.received(data);
+            this.onmessage?.({ data });
+          });
+          for (const data of waiting) thread.postMessage(data);
+          this.waiting = null;
+        }).catch(failed).finally(() => { flying--; });
+        return;
+      }
       workerBundle(`import './${found[1]}';`, define, `\nconst self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;` + anew(),
         'worker ' + (id + 1) + ' ' + found[1], () => live.has(this))
         .then(() => {
@@ -105,6 +133,11 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
     }
     postMessage(data, transfer) {
       const list = Array.isArray(transfer) ? transfer : transfer?.transfer ?? [];
+      if (this.thread) {
+        this.thread.postMessage(data, list);
+        this.pending.sent(data);
+        return;
+      }
       const kept = new Map();
       const strip = value => {
         if (isPort(value)) { const key = kept.size; kept.set(key, value); return { __twinPort: key }; }
@@ -130,7 +163,10 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
       this.pending.sent(copy);
       if (this.waiting) this.waiting.push(copy); else this.send(copy);
     }
-    terminate() { live.delete(this); }
+    terminate() {
+      live.delete(this);
+      this.thread?.terminate().catch(error => faults.push(String(error)));
+    }
   }
   const window = new EventTarget();
   window.setTimeout = (call, ms, ...args) => {
@@ -143,7 +179,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   set('localStorage', keptHere());
   set('addEventListener', window.addEventListener.bind(window)); set('removeEventListener', window.removeEventListener.bind(window));
   set('__bareWorkers', scopes); set('window', window); set('document', page.document); set('Worker', Worker);
-  set('navigator', { gpu: graphics.gpu, userAgent: 'twin', hardwareConcurrency: 1 });
+  set('navigator', { gpu: graphics.gpu, userAgent: 'twin', hardwareConcurrency: twinCores(flags) });
   const query = bareQuery(flags);
   set('location', { search: showTitle && !flags.scene && query === '?menu=0' ? '' : query, hash: '', href: 'twin:/index.html' });
   set('innerWidth', width); set('innerHeight', height);
@@ -170,7 +206,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   set('GPUTextureUsage', { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 });
   set('GPUShaderStage', { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 }); set('GPUMapMode', { READ: 1, WRITE: 2 });
   set('__bareDraws', graphics.draws);
-  for (const name of ['almagestPlace', 'almagestWords']) before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+  for (const name of ['almagestPlace', 'almagestVisit', 'almagestWords']) before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
   async function turn() {
     await new Promise(r => setImmediate(r));
     if (closed) return;
@@ -188,7 +224,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
     due.clear();
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
-    live.clear();
+    for (const worker of live) worker.terminate();
     for (const [name, was] of before) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name];
   };
   try {
@@ -204,9 +240,9 @@ const { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, M
     if (!window.almagest) throw Error('The bare page did not open. ' + [page.output.value, ...faults, ...pending()].join(' '));
     const host = await pageHost({
       close,
-      async call(ask) {
+      async call(ask, progress) {
         const heap = ['bench', 'watch'].includes(ask.name) ? await import('../profile/heap.mjs') : undefined;
-        return window.almagest.ask(pageWords(ask), undefined, { turn, pending, measureHeap: heap?.measureHeap });
+        return window.almagest.ask(pageWords(ask), undefined, { turn, pending, measureHeap: heap?.measureHeap, doctorProgress: progress, findProgress: progress });
       },
     }, { graphics: false, engine: 'bare' });
     // A step of the mouse wheel on the picture, as the page hears it.

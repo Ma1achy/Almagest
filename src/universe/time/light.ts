@@ -1,14 +1,18 @@
 import { succeeded } from '../../core/result';
 import { cellIndex } from '../rows';
 import { type Name, uniform } from '../census/chance';
-import { galaxy, type Galaxy } from '../census/galaxy';
+import { galaxy, KINDS, type Galaxy } from '../census/galaxy';
 import { BAND_NAMES, BANDS, BAND_COUNT } from '../census/starlight';
 import { ENTRY_BYTES, LOG_STEP, LOG_ZERO, type GalaxyRecord, type Vec3 } from '../interface';
 import { exp, log, log10, pow, pow10, whole } from '../../core/math/det';
 import { direction, type Member, type Moment } from '../catalogue/members';
 
-export const recordOf = (m: Member, t: Moment): Galaxy =>
-  galaxy({ name: m.name, path: m.path, t: t.t, infall: m.from?.t, host: m.from && m.from.t < t.t ? m.into!.mass(t.z) : undefined });
+export function recordOf(m: Member, t: Moment): Galaxy;
+export function recordOf(m: Member, t: Moment, acceptsStars: (stellarMassSun: number) => boolean): Galaxy | undefined;
+export function recordOf(m: Member, t: Moment, acceptsStars?: (stellarMassSun: number) => boolean): Galaxy | undefined {
+  const ask = { name: m.name, path: m.path, t: t.t, infall: m.from?.t, host: m.from && m.from.t < t.t ? m.into!.mass(t.z) : undefined };
+  return acceptsStars ? galaxy(ask, acceptsStars) : galaxy(ask);
+}
 
 const LNB = BAND_NAMES.map(b => log(BANDS[b]));
 export const SUN = 4.65;
@@ -35,7 +39,6 @@ export function magnitudeOf(light: ArrayLike<number>, at: number, ratio: number,
   return SUN - 2.5 * log10(lightAt(light, at, 0.6166 * ratio) / ratio * hydrogen(0.6166, z, ratio * (1 + z) - 1)) + 5 * log10(dMpc) + 25;
 }
 
-const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'] as const;
 export const kindNumber = (k: Galaxy['kind']) => KINDS.indexOf(k);
 
 // source: docs/universe-catalogue.md (laws from memory unless noted)

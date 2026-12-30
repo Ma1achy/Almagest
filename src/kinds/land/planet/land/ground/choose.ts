@@ -17,7 +17,7 @@ export const chosenPages = new WeakMap<PageTable, Map<number, Chosen>>();
 export const UNMADE_KM = -30;
 
 const levelOf = (table: PageTable, slot: number) => table.names[3 * slot]! >>> 11 & 31;
-export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity): Read[] {
+export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity, readyParents = false): Read[] {
   const out: Read[] = [], width = texelKm(radiusKm);
   let floor = Infinity;
   const unmade = heights.unmadeKm ?? (radiusKm > -UNMADE_KM ? UNMADE_KM : -0.95 * radiusKm);
@@ -29,7 +29,7 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
       out.push({ name, slot, when });
       if (out.length > enough) return out;
       const { face, level, i, j } = name;
-      if (from < 0 || level >= finest) continue;
+      if (from < 0 || level >= finest || readyParents && slot < 0) continue;
       const m = 3 * slot, place = slot >= 0 && heights.mid && heights.reach ? { mid: [heights.mid[m]!, heights.mid[m + 1]!, heights.mid[m + 2]!] as Vector3, reach: heights.reach[slot]! } : patchOf(radiusKm, face, level, i, j);
       const patch = { ...place, low: heights.low[from]!, high: heights.high[from]! }, voxel = width(level + 1);
       if (heights.drowned !== undefined && level > 3 && (patch.high < heights.drowned || level > levelOf(table, from) + 1)) continue;

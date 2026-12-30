@@ -1,16 +1,17 @@
 import type { Vector3 } from '../../../../../core/math/vec';
 import type { SceneDust } from '../../physics/gas/birthplace';
-import { GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, LUT_N, gamerLut, gamerResolve } from '../../physics/dust/gamer';
+import { GAMER_BAND, GAMER_BANDS, LUT_N, gamerLut, gamerResolve, type GamerParams } from '../../physics/dust/gamer';
 import type { AnalyticDiscGas } from '../../physics/gas/field';
 import { verticalAt } from '../../physics/gas/flow/vertical';
 import { atomicColumn, molecularColumn } from '../../physics/gas/profiles';
 import { MSUN_PC3_PER_H } from '../../physics/nebular/regions/front';
 
-const fastRowMaxCache = new Map<number, Float64Array>();
-export function fastRowMax(ratio: number): Float64Array {
-  let cached = fastRowMaxCache.get(ratio);
+const fastRowMaxCache = new Map<string, Float64Array>();
+export function fastRowMax(g: GamerParams, ratio: number): Float64Array {
+  const key = `${ratio}|${g.sheets ?? ''}`;
+  let cached = fastRowMaxCache.get(key);
   if (cached) return cached;
-  const lut4 = gamerLut(GAMER_DEFAULTS, ratio);
+  const lut4 = gamerLut(g, ratio);
   cached = new Float64Array(GAMER_BANDS * LUT_N);
   for (let b = 0; b < GAMER_BANDS; b++) {
     let suffix = 0;
@@ -22,7 +23,7 @@ export function fastRowMax(ratio: number): Float64Array {
       cached[b * LUT_N + j] = suffix;
     }
   }
-  fastRowMaxCache.set(ratio, cached);
+  fastRowMaxCache.set(key, cached);
   return cached;
 }
 

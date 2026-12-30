@@ -1,5 +1,5 @@
 import type { Kiloparsecs, Megaparsecs, Pixels, UnitInterval } from '../../../core/units';
-import { packHalf2x16AsU32, packPopulationBits, packSplatFlags, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../../../makers/cosmos/galaxy/types';
+import { packHalf2x16AsU32, packPopulationBits, packSourceFlags, STELLAR_POINT_FLOATS as STRIDE, SourceShape, GalacticComponent, Word } from '../../../makers/cosmos/galaxy/types';
 import type { Vec3 } from '../../../universe/interface';
 import { coloursOf, dimming, halfLight, type Seen } from '../../../universe/sky';
 
@@ -18,7 +18,7 @@ export interface PointFrame {
 }
 export function pointRecords(list: readonly Seen[], waves: readonly number[], f: PointFrame, count = Math.min(list.length, MOST_POINTS)): Float32Array<ArrayBuffer> {
   const out = new Float32Array(count * STRIDE), words = new Uint32Array(out.buffer), key = waves.join();
-  const meta = packPopulationBits(0, SplatComponent.HALO, OF_THE_SKY, packSplatFlags({ archetype: SplatArchetype.POINT_STAR, emitterFamily: FAMILY_GALAXY }));
+  const meta = packPopulationBits(0, GalacticComponent.HALO, OF_THE_SKY, packSourceFlags({ archetype: SourceShape.POINT_STAR, emitterFamily: FAMILY_GALAXY }));
   for (let i = 0; i < count; i++) {
     const s = list[i]!, o = i * STRIDE, u = [0, 1, 2].map(a => s.at[a]! - f.middle[a]!);
     f.axes.forEach((a, k) => { const x = (a[0] * u[0]! + a[1] * u[1]! + a[2] * u[2]!) / f.unitMpc;

@@ -1,3 +1,4 @@
+import { heard } from '../core/workers/spawn';
 import { existingWork } from '../engine/run/jobs/index';
 import { jobTimes } from '../engine/run/jobs/crew';
 import { anyVectorOverlayActive } from '../engine/run/config/debug-overlay';
@@ -7,9 +8,9 @@ import type { BareSelection } from './selection';
 
 let told = 0;
 
-export async function answerFrame(selection: BareSelection, request: BareRequest, wake: () => void, timeFault?: DarkTime, galaxyTime?: GalaxyTime) {
+export async function answerFrame(selection: BareSelection, request: BareRequest, wake: () => void, timeFault?: DarkTime, galaxyTime?: GalaxyTime, tell?: (id: number, value: unknown) => void) {
   if (request.profile && !jobTimes.log) await import('../engine/run/profile/span-log.dev');
-  if (!timeFault && !selection.overlay && anyVectorOverlayActive(request.debug)) {
+  if (!timeFault && !selection.overlay && (anyVectorOverlayActive(request.debug) || request.debug.markView?.axes || request.debug.overlays?.some(({ marks }) => marks.axes || marks.channel))) {
     selection.overlay = (await import('../engine/render/views/debug/overlay.dev')).debugGeometry;
   }
   if (!timeFault && request.debug.fields && !selection.views) selection.views = (await import('./field/crew')).fieldViews(() => { wake(); });
@@ -23,8 +24,13 @@ export async function answerFrame(selection: BareSelection, request: BareRequest
     result.catalogue = new Map(selection.out.beside.map(({ slot, level, address }) => [slot, { level, address }]));
     if (!inquiry) selection.out.beside = undefined;
   }
-  if (inquiry) result.told = await inquiry(result);
-  else if (request.inquire && timeFault) result.told = null;
+  const id = request.inquiryId;
+  if (inquiry && tell && id !== undefined && (request.inquire?.of === 'galaxy-address' || request.inquire?.of === 'galaxy')) {
+    heard(inquiry(result).then(value => tell(id, value)), 'Could not answer the galaxy inquiry');
+  } else if (inquiry || request.inquire && timeFault) {
+    result.inquiryId = id;
+    result.told = inquiry ? await inquiry(result) : null;
+  }
   result.groundLevels = selection.ground?.levels;
   if (request.look) result.queue = existingWork()?.status();
   if (request.debug.items) result.asked = existingWork()?.list();

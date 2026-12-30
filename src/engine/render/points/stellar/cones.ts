@@ -18,18 +18,18 @@ import { type VtPlace } from '../../../../makers/cosmos/galaxy/scene/placement';
 import {
   packHalf2x16AsU32,
   packPopulationBits,
-  SplatArchetype,
-  SplatComponent,
+  SourceShape,
+  GalacticComponent,
   withArchetype,
   Word,
-  RADIATIVE_SPLAT_3D_FLOATS as stride,
+  STELLAR_POINT_FLOATS as stride,
 } from '../../../../makers/cosmos/galaxy/types';
 import { fieldLF, stellarBins } from '../../../../makers/cosmos/galaxy/scene/stellar/luminosity';
 import { galaxyScale } from '../../../../makers/cosmos/galaxy/scene/units';
 import { hash } from '../../../../makers/cosmos/galaxy/scene/stellar/tree';
 import { smooth, FIELD_CAP } from '../../../../makers/cosmos/galaxy/scene/stellar/projection';
 import { projectedFraction } from '../../camera/flight/stellar';
-import { type StellarPackets } from './footprint';
+import { type StellarPackets } from './field';
 
 export const REUSE_MARGIN = 0.15;
 export const SUPERSET_CAP = 2 * FIELD_CAP;
@@ -192,7 +192,7 @@ export function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) 
         bins: stellarBins(lum, logAge, logZ, lf),
         axes: placed.axes,
         seed,
-        meta: withArchetype(packPopulationBits(clsId, component, 0, 0), SplatArchetype.POINT_STAR),
+        meta: withArchetype(packPopulationBits(clsId, component, 0, 0), SourceShape.POINT_STAR),
       });
     };
 
@@ -206,7 +206,7 @@ export function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) 
         const axB = prolate ? shell.sigma * qBulge : shell.sigma * (0.92 + 0.08 * qBulge);
         const axC = prolate ? shell.sigma * qBulge * 0.96 : shell.sigma * qBulge;
         pushRoot(0, 0, 0, zRotatedAxes(axA, axB, axC, Math.cos(pa), Math.sin(pa)),
-          totalLum * plan.wBulge * shell.lumFrac, 10.0, -0.05, SplatComponent.BULGE, 0, 10000 + k);
+          totalLum * plan.wBulge * shell.lumFrac, 10.0, -0.05, GalacticComponent.BULGE, 0, 10000 + k);
       });
     }
 
@@ -218,7 +218,7 @@ export function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) 
         const axB = prolate ? shell.sigma * qHalo : shell.sigma * (0.92 + 0.08 * qHalo);
         const axC = prolate ? shell.sigma * qHalo * 0.96 : shell.sigma * qHalo;
         pushRoot(0, 0, 0, zRotatedAxes(axA, axB, axC, Math.cos(pa), Math.sin(pa)),
-          totalLum * plan.wHalo * shell.lumFrac, 10.05, -1.2, SplatComponent.HALO, 0, 20000 + k);
+          totalLum * plan.wHalo * shell.lumFrac, 10.05, -1.2, GalacticComponent.HALO, 0, 20000 + k);
       });
     }
 
@@ -244,7 +244,7 @@ export function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) 
         const lx = cell.u * bLen;
         const ly = cell.v * bLen + ctx.winding * Math.sign(cell.u || 1) * barHook(au) * bLen + bLen * plan.bend * cell.u * cell.u;
         pushRoot(cB * lx - sB * ly, sB * lx + cB * ly, 0, barAxes,
-          totalLum * plan.wBar * cell.w / Math.max(barSum, 1e-12), 9.8 - 0.2 * au, -0.1, SplatComponent.BAR, 0, 30000 + idx);
+          totalLum * plan.wBar * cell.w / Math.max(barSum, 1e-12), 9.8 - 0.2 * au, -0.1, GalacticComponent.BAR, 0, 30000 + idx);
       });
     }
 
@@ -263,7 +263,7 @@ export function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) 
         const z = evalDiscWarpZ(ctx, Math.hypot(x, y), Math.atan2(y, x));
         const ang = Math.atan2(y, x);
         pushRoot(x, y, z, zRotatedAxes(0.065 * rMajor, 0.55 * rMajor * dPhi, hz, Math.cos(ang), Math.sin(ang)),
-          totalLum * plan.wRing / nRing, 9.1, -0.05, SplatComponent.DISC, 0, 35000 + k);
+          totalLum * plan.wRing / nRing, 9.1, -0.05, GalacticComponent.DISC, 0, 35000 + k);
       }
     }
 
@@ -309,7 +309,7 @@ export function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) 
             cell.x, cell.y, cell.z,
             zRotatedAxes(0.55 * cell.dr, Math.max(0.55 * cell.r * dPhi, 0.04), cell.hz, Math.cos(cell.phi), Math.sin(cell.phi)),
             thinLum * cell.w / Math.max(wSum, 1e-12),
-            cell.age, cell.logZ, SplatComponent.DISC, cell.cls, 400000 + idx,
+            cell.age, cell.logZ, GalacticComponent.DISC, cell.cls, 400000 + idx,
           );
         });
       }
@@ -339,7 +339,7 @@ export function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) 
             cell.x, cell.y, cell.z,
             zRotatedAxes(0.55 * cell.dr, Math.max(0.55 * cell.r * dPhi, 0.06), cell.hz, Math.cos(cell.phi), Math.sin(cell.phi)),
             thickLum * cell.w / Math.max(wSum, 1e-12),
-            9.88, logZ, SplatComponent.DISC, 0, 500000 + idx,
+            9.88, logZ, GalacticComponent.DISC, 0, 500000 + idx,
           );
         });
       }

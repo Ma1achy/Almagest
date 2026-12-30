@@ -7,7 +7,7 @@ import { params as physics } from '../../../../../../src/makers/cosmos/galaxy/ph
 import { galaxyScale } from '../../../../../../src/makers/cosmos/galaxy/scene/units';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { evalSpiralResponse } from '../../../../../../src/makers/cosmos/galaxy/subsystems/disc/stellar-response';
-import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { nearInput } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
 import sed from '../../../../../../src/generated/default_sed_v2.json';
 import { scenarioState } from '../../../../engine/run/config/scenario-state';
@@ -95,7 +95,7 @@ describe('Milky Way scenario', () => {
 
 it('draws the far ultraviolet the star formation rate implies', () => {
   // Kennicutt & Evans (2012): log SFR = log(nu L_nu, FUV) - 43.35, over 0.1-0.2 um (ln 2 of nu L_nu).
-  const { structureCtx } = generateProceduralSplats(p);
+  const { structureCtx } = makeGalaxyPopulation(p);
   const near = nearInput(structureCtx, true)!;
   const lam = sed.scrubber.wavelength_um as number[], ages = sed.grids.log10_age_yr, solar = sed.scrubber.star_cont[3]!;
   const uv = solar.map(s => lam.reduce((t, l, i) => !i || l >= .2 ? t : t + s[i]! * 2.998e14 * (1 / lam[i - 1]! - 1 / l), 0)

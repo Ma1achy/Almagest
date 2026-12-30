@@ -3,7 +3,6 @@ import { astronomicalUnitM, solarMassKg, solarRadiusM, solarTemperatureK, stefan
 /**
  * The record of a star system: stars, planets, moons, rings, belts and comets as plain numbers. It is made once from a seed (make.ts),
  * may be edited (edit.ts), and says where everything is at any moment (orbit.ts). Metres, kilograms, seconds, radians, kelvins.
- * Axes are right-handed here, the system's plane square to z; place.ts turns them into the scene's, which are left-handed.
  */
 import { kepler3, gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import type { Vector3 as Triple } from '../../core/math/vec';

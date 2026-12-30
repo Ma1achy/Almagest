@@ -25,13 +25,20 @@ export const isOn = (plug: Plug, how: Common) => !plug.onlyWith || valueOf(plug,
 
 const givings = (plug: Plug): Readonly<Record<string, { from?: readonly FaceName[] }>> => plug.gives ?? {};
 export const giverOf = (list: readonly Plug[], face: FaceName) => list.find(plug => plug.gives?.[face]);
-export function circleFrom(list: readonly Plug[], face: FaceName, path: readonly FaceName[] = []): readonly FaceName[] | undefined {
-  if (path.includes(face)) return [...path, face];
-  if (!giverOf(list, face)) return;
-  for (const next of givings(giverOf(list, face)!)[face]?.from ?? []) {
-    const circle = circleFrom(list, next, [...path, face]);
-    if (circle) return circle;
+export function circleFrom(list: readonly Plug[], face: FaceName): readonly FaceName[] | undefined {
+  const clear = new Set<FaceName>(), path: FaceName[] = [];
+  function visit(next: FaceName): readonly FaceName[] | undefined {
+    if (path.includes(next)) return [...path, next];
+    if (clear.has(next)) return;
+    path.push(next);
+    for (const child of giverOf(list, next)?.gives?.[next]?.from ?? []) {
+      const circle = visit(child);
+      if (circle) return circle;
+    }
+    path.pop();
+    clear.add(next);
   }
+  return visit(face);
 }
 export { sayFault };
 
@@ -67,7 +74,7 @@ export const viewsIn = (list: readonly Plug[]) => list.flatMap(plug => (plug.vie
 export const viewsOn = (settings: Parameters<typeof commonIn>[0]) => viewsIn(plugs.filter(plug => isOn(plug, commonIn(settings))));
 export function viewNamed(name: string, list: readonly Plug[] = plugs) {
   const low = name.toLowerCase();
-  return viewsIn(list).find(v => v.id === low || v.label.toLowerCase() === low);
+  return viewsIn(list).find(v => v.id === low || v.label.toLowerCase() === low || v.aliases?.includes(low));
 }
 export function verbNamed(name: string, list: readonly Plug[] = plugs) {
   for (const plug of list) for (const card of plug.verbs ?? []) if (card.name === name) return { plug, card };

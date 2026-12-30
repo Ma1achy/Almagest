@@ -96,6 +96,34 @@ struct GalThreads {
   first: f32,
 }
 
+// source: makers/cosmos/galaxy/physics/dust/gamer.ts, from cloud/galaxy-real 129a8dc23: the finer bands run along the coarser strands, and each eddy has the shear of its own turnover.
+const GAL_LANE_WARP: f32 = 0.03;
+const GAL_LANE_SQUEEZE: f32 = 1.2;
+
+struct GalOctaveFrame {
+  at: vec3f,
+  stretch: f32,
+}
+
+fn galEddyAge(freq: f32) -> f32 { return pow(max(freq, 1.0), -0.666666667); }
+fn galStretch(strain: f32) -> f32 { return 0.5 * (abs(strain) + sqrt(4.0 + strain * strain)); }
+
+fn galTurned(p: vec3f, angle: f32) -> vec3f {
+  let c = cos(angle);
+  let s = sin(angle);
+  return vec3f(c * p.x - s * p.y, s * p.x + c * p.y, p.z);
+}
+
+fn galUnseen(unresolved: vec2f, driven: vec2f) -> f32 {
+  return min(1.0, sqrt(dot(unresolved, 1.0 / max(driven, vec2f(1e-20))) / select(1.0, 2.0, driven.y > 0.0)));
+}
+
+// source: makers/cosmos/galaxy/physics/dust/gamer.ts gamerDrive, no eddy is larger than its layer.
+fn galGamerDrive(r: f32, reach: vec2f, freq: f32) -> f32 {
+  if (r >= reach.x) { return 1.0; }
+  return 1.0 - smoothstep(0.0, 1.0, 1.0 / (max(reach.y + (1.0 - reach.y) * r / reach.x, 0.25) * freq) - 1.0);
+}
+
 fn galThreads(base: u32, world: vec3f, footFine: f32, footCoarse: f32) -> GalThreads {
   let lutStart = base + galHeadU(base, GALAXY_HEAD_PARTS).x;
   let shape = galHead(base, GALAXY_HEAD_GAMER_SHAPE);
@@ -107,30 +135,34 @@ fn galThreads(base: u32, world: vec3f, footFine: f32, footCoarse: f32) -> GalThr
   let gamerMeta = galHead(base, GALAXY_HEAD_GAMER_META);
   let r = length(world.xy);
   let sh = galShear(base, r) * gScale.z;
-  let ca = cos(sh.x);
-  let sa = sin(sh.x);
-  let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), gScale.w);
-  let q = vec3f(ca * world.x - sa * world.y, sa * world.x + ca * world.y, world.z * gScale.w) / max(gScale.x, 1e-6);
-  let fpF = max(footFine, 0.0) / max(gScale.x, 1e-6);
-  let fpC = max(footCoarse, max(footFine, 0.0)) / max(gScale.x, 1e-6);
+  let sheets = u32(gamerMeta.w);
+  let lanes = sheets > 0u;
+  let top = max(gScale.x, 1e-6);
+  let own = vec3f(world.xy, world.z * gScale.w) / top;
+  let whole = GalOctaveFrame(galTurned(own, sh.x), max(galStretch(sh.y), gScale.w));
+  let fpF = max(footFine, 0.0) / top;
+  let fpC = max(footCoarse, max(footFine, 0.0)) / top;
   let wantCoarse = footCoarse > footFine;
 
   var phiF = 1.0;
   var phiC = 1.0;
   var phiFirst = 1.0;
   var f0 = 1.0;
+  var moved = vec3f(0.0);
 
   for (var b = 0u; b < 4u; b++) {
     let ampRow = galHead(base, GALAXY_HEAD_GAMER_AMP + b);
-    var sumF = 0.0;
-    var sumC = 0.0;
-    var unF = 0.0;
-    var unC = 0.0;
+    let squeeze = select(1.0, GAL_LANE_SQUEEZE, lanes && b > 0u);
+    var sumF = vec2f(0.0);
+    var sumC = vec2f(0.0);
+    var unF = vec2f(0.0);
+    var unC = vec2f(0.0);
+    var driven = vec2f(0.0);
     var freq = f0;
     var hasF = false;
     var hasC = false;
-    let skipBand = gScale.y >= 1.04 && fpF * stretch * f0 >= 0.5;
-    if (skipBand) {
+    let least = select(whole.stretch, max(galStretch(sh.y * galEddyAge(f0)), gScale.w), lanes) * squeeze;
+    if (gScale.y >= 1.04 && fpF * least * f0 >= 0.5) {
       for (var j = 0u; j < 4u; j++) {
         freq *= gScale.y * GAL_GAMER_LAC[4u * b + j];
       }
@@ -139,30 +171,38 @@ fn galThreads(base: u32, world: vec3f, footFine: f32, footCoarse: f32) -> GalThr
     }
     for (var j = 0u; j < 4u; j++) {
       let k = 4u * b + j;
-      let ak = ampRow[j];
-      let wF = galGamerResolve(fpF * stretch * freq);
-      let wC = select(wF, galGamerResolve(fpC * stretch * freq), wantCoarse);
-      unF += (1.0 - wF * wF) * ak * ak;
-      unC += (1.0 - wC * wC) * ak * ak;
+      let ak = ampRow[j] * select(1.0, galGamerDrive(r, shape.zw, freq), b == 0u);
+      let sum = select(vec2f(1.0, 0.0), vec2f(0.0, 1.0), lanes && b >= sheets && (j == 1u || j == 2u));
+      var frame = whole;
+      if (lanes) {
+        let age = galEddyAge(freq);
+        frame = GalOctaveFrame(galTurned(own, sh.x * age) + moved, max(galStretch(sh.y * age), gScale.w) * squeeze);
+      }
+      driven += sum * (ak * ak);
+      let wF = galGamerResolve(fpF * frame.stretch * freq);
+      let wC = select(wF, galGamerResolve(fpC * frame.stretch * freq), wantCoarse);
+      unF += sum * ((1.0 - wF * wF) * ak * ak);
+      unC += sum * ((1.0 - wC * wC) * ak * ak);
       if (wF > 0.0) {
         hasF = true;
         hasC = hasC || (wC > 0.0);
         gal_noise_reads += 1u;
-        let n = galGamerNoise(GAL_GAMER_ROT[k] * (q * freq) + 17.0 * galOctaveOffset(f32(k)) + 31.0 * phase);
-        sumF += wF * ak * n;
-        if (wantCoarse && wC > 0.0) { sumC += wC * ak * n; }
+        let n = ak * galGamerNoise(GAL_GAMER_ROT[k] * (frame.at * freq) + 17.0 * galOctaveOffset(f32(k)) + 31.0 * phase);
+        sumF += sum * (wF * n);
+        if (wantCoarse && wC > 0.0) { sumC += sum * (wC * n); }
       }
       freq *= gScale.y * GAL_GAMER_LAC[k];
     }
     if (hasF) {
-      let suF = min(1.0, sqrt(unF) * gamerMeta.y);
-      let bandPhiF = exp(galGamerLutRead(lutStart, b, sumF, suF));
+      let unit = 1.0 / (sqrt(max(driven, vec2f(1e-20))) * gamerMeta.y);
+      let z = sumF * unit;
+      let bandPhiF = exp(galGamerLutRead(lutStart, b, length(z), galUnseen(unF, driven)));
       phiF *= bandPhiF;
       if (b == 0u) { phiFirst = bandPhiF; }
       if (wantCoarse && hasC) {
-        let suC = min(1.0, sqrt(unC) * gamerMeta.y);
-        phiC *= exp(galGamerLutRead(lutStart, b, sumC, suC));
+        phiC *= exp(galGamerLutRead(lutStart, b, length(sumC * unit), galUnseen(unC, driven)));
       }
+      if (lanes) { moved += (z.x * vec3f(0.36, 0.48, 0.8) + z.y * vec3f(0.8, -0.6, 0.0)) * (GAL_LANE_WARP / f0); }
     }
     f0 = freq;
   }

@@ -4,9 +4,10 @@ import { it } from 'vitest';
 import { builtInInstrumentRecords } from '../../../../../../src/engine/render/camera/capture/presets';
 import type { GpuBrightSource } from '../../../../../../src/engine/render/camera/picture-layout';
 import { EyeSight } from '../../../../../../src/engine/render/camera/lens/eye/sight.gpu';
-import { EyeFace } from '../../../../../../src/engine/render/camera/lens/eye/face.gpu';
 import { CALM_EYE, humanEye, PUPILS, type EyeRecord, type EyeState } from '../../../../../../src/engine/render/camera/lens/eye/record';
-import { packBridgeParams } from '../../../../../../src/engine/render/camera/picture-layout';
+import { eyeLives } from '../../../../../../src/engine/render/camera/lens/eye/alive';
+import { EyeSenses } from '../../../../../../src/engine/render/camera/lens/eye/senses.gpu';
+import { eyeColourSense, packBridgeParams } from '../../../../../../src/engine/render/camera/picture-layout';
 import { lookPackSource } from '../../../../../../src/engine/render/camera/picture-chain.gpu';
 import { drawCameraWgslNative } from '../native-pass';
 import { nativeDevice } from './native-device';
@@ -64,7 +65,7 @@ const SHOTS: Record<string, Shot> = {
   } },
   'slit pupil and third lid': { fovDeg: 60, adapt: 60, show: 60, paint: (x, y) => day(x, y).map(v => v * 0.02) as unknown as readonly [number, number, number], eye: { pupil: PUPILS['vertical-slit'], pupilMm: 9, lids: [
     { ...BARE[0]!, openMm: 6.5, squintMm: 6.5 }, { ...BARE[1]!, openMm: 6.5, squintMm: 6.5 },
-    { ...BARE[1]!, comesFromDeg: 180, cornersMm: [-11, 11], cornerHeightsMm: [6, 6], peakMm: 0, openMm: 7, squintMm: 0, thicknessMm: 0.4, tear: { heightMm: 0, radiusMm: 0 }, passes: [0.55, 0.52, 0.46] },
+    { ...BARE[1]!, comesFromDeg: 180, cornersMm: [-11, 11], peakMm: 0, bendPerMm: 0, openMm: 7, squintMm: 0, thicknessMm: 0.4, passes: [0.55, 0.52, 0.46] },
   ] }, state: { squint: 0.86 } },
   'facet eye': { fovDeg: 90, adapt: 3000, paint: day, eye: { pupil: PUPILS.round, pupilMm: 2, lids: [], facets: { apartDeg: 1.6, acceptDeg: 1.6 } } },
 };
@@ -100,30 +101,12 @@ it.skipIf(!DIR)('draws the check sheet of what the eye sees', () => {
     for (let frame = 0; seen.waiting > 0 && frame < 60; frame++) look();
     const file = name.replace(/[^a-z]+/gi, '-');
     writeFileSync(join(DIR!, `${file}.f32`), new Uint8Array(native.read(out).buffer));
-    const bridge = packBridgeParams(record, {}, { width: W, height: H, stride: W, alreadySrgb: false, refGreyCdM2: shot.show ?? shot.adapt * 0.6, adaptCdM2: shot.show ?? shot.adapt });
-    const screen = new Uint32Array(drawCameraWgslNative(lookPackSource, [bridge, native.read(out), new Uint32Array(1 + W * H)], [W, H], 3));
+    const life = eyeLives(eye, undefined, { fieldCdM2: shot.adapt, usualCdM2: shot.show ?? shot.adapt, rodShare: eyeColourSense(record).rodShare, lamps: [] }, 0, 1), shown = native.device.createBuffer({ size: bytes, usage: 0 });
+    native.run(encoder => new EyeSenses(native.device).encode(encoder, { buffer: out, width: W, height: H, stride: W }, life, eyeColourSense(record), 1, shown));
+    const bridge = packBridgeParams(record, {}, { width: W, height: H, stride: W, alreadySrgb: true, refGreyCdM2: 1 });
+    const screen = new Uint32Array(drawCameraWgslNative(lookPackSource, [bridge, native.read(shown), new Uint32Array(1 + W * H)], [W, H], 3));
     writeFileSync(join(DIR!, `${file}.rgba`), new Uint8Array(screen.buffer, 4));
     console.log(name, W, H, `${Date.now() - began} ms`, native.dispatched.length);
     native.dispatched.length = 0;
   }
-}, 900000);
-
-const FACES: Record<string, { eye?: Partial<EyeRecord>; state?: Partial<EyeState>; pupilMm: number }> = {
-  'front: calm': { pupilMm: 3.2 }, 'front: squint': { pupilMm: 2.4, state: { squint: 0.72 } }, 'front: blink half way': { pupilMm: 3.2, state: { shut: 0.5 } },
-  'front: shut': { pupilMm: 3.2, state: { shut: 1 } }, 'front: another seed, pale': { pupilMm: 5, eye: { ...humanEye(77), pigment: 1.2 } },
-  'front: shut, brown skin': { pupilMm: 3.2, state: { shut: 1 }, eye: { skin: { ...humanEye().skin, melanosomes: 0.22 } } },
-  'front: calm, dark skin': { pupilMm: 3.2, eye: { seed: 5, pigment: 0.1, skin: { ...humanEye().skin, melanosomes: 0.4 } } },
-  'front: slit, no lashes': { pupilMm: 7, eye: { pupil: PUPILS['vertical-slit'], pigment: 1, lids: humanEye().lids.map(({ lashes: _, ...lid }) => lid) } },
-};
-it.skipIf(!DIR || process.env.EYE_FACES === 'no')('draws the eye from the front', () => {
-  mkdirSync(DIR!, { recursive: true });
-  const native = nativeDevice(3), face = new EyeFace(native.device);
-  for (const [name, { eye, state, pupilMm }] of Object.entries(FACES)) {
-    const out = native.device.createBuffer({ size: W * H * 16, usage: 0 });
-    native.run(encoder => face.encode(encoder, { ...humanEye(19), ...eye }, { ...CALM_EYE, ...state }, pupilMm, [W, H], out));
-    const light = native.read(out), bytes = new Uint8Array(W * H * 4);
-    for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) bytes[i * 4 + c] = Math.round(255 * Math.min(1, Math.max(0, light[i * 4 + c]! / 26000)) ** (1 / 2.2));
-    for (let i = 0; i < W * H; i++) bytes[i * 4 + 3] = 255;
-    writeFileSync(join(DIR!, `${name.replace(/[^a-z]+/gi, '-')}.rgba`), bytes);
-  }
-}, 300000);
+}, 2400000);

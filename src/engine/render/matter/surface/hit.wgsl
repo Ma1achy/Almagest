@@ -5,9 +5,10 @@ struct GroundHit {
 }
 
 @fragment fn surfaceHit(p: SurfaceVertex) -> GroundHit {
-  let fp = surfacePixelSizeM(dpdx(p.offsetM), dpdy(p.offsetM));
+  var fp = surfacePixelSizeM(dpdx(p.offsetM), dpdy(p.offsetM));
   // #place identity
   let sample = sampleVertex(p, NO_ROW, fp);
+  // #place seen
   // #place placement
   let v = views[p.frame];
   let normal = inBasis(mat3x3f(v.right, v.down, v.back), sample.skin.n);

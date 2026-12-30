@@ -27,6 +27,7 @@ template <> constexpr int N<decltype(float4{} == float4{})> = 4;
 #endif
 #include "packed.h"
 namespace metal {
+inline uint reverse_bits(uint x) { return __builtin_bitreverse32(x); }
 inline float atan2(float y, float x) { return std::atan2(y, x); }
 using ::float2; using ::float3; using ::float4; using ::int2; using ::int3; using ::int4; using ::uint2; using ::uint3; using ::uint4; using ::bool2; using ::bool3; using ::bool4;
 #define EACH template <class V, int n = N<V>, class = std::enable_if_t<(n > 0)>>
@@ -45,6 +46,7 @@ EACH static inline float length(V a) { return std::sqrt(dot(a, a)); } EACH stati
 static inline float3 cross(float3 a, float3 b) { return float3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 template <class T> static inline T smoothstep(T a, T b, T x) { T t = clamp((x - a) / (b - a), (T)0.0f, (T)1.0f); return t * t * (3.0f - 2.0f * t); }
 template <class T, class C> static inline T select(T a, T b, C c) { if constexpr (std::is_arithmetic_v<C>) return c ? b : a; else { T o; for (int i = 0; i < N<T>; i++) o[i] = c[i] ? b[i] : a[i]; return o; } }
+  template <class T> static inline T step(T edge, T x) { if constexpr (std::is_arithmetic_v<T>) return x < edge ? 0.0f : 1.0f; else { T o; for (int i = 0; i < N<T>; i++) o[i] = x[i] < edge[i] ? 0.0f : 1.0f; return o; } }
 template <class C> static inline bool all(C c) { if constexpr (std::is_same_v<C, bool>) return c; else { bool r = true; for (int i = 0; i < N<C>; i++) r = r && c[i]; return r; } }
 template <class C> static inline bool any(C c) { if constexpr (std::is_same_v<C, bool>) return c; else { bool r = false; for (int i = 0; i < N<C>; i++) r = r || c[i]; return r; } }
 static inline float2 unpack_snorm2x16_to_float(uint w) { auto f = [](int16_t x) { float q = x / 32767.0f; return q < -1 ? -1.0f : q; }; return float2{f((int16_t)(w & 0xffff)), f((int16_t)(w >> 16))}; }
@@ -56,11 +58,14 @@ template <class V, class... A> static inline V make(A... a) { V o; int i = 0; (l
 }
 namespace metal {
 struct float3x3 { float3 c[3]; float3x3() : c{} {} float3x3(float3 x, float3 y, float3 z) : c{x, y, z} {} float3& operator[](int i) { return c[i]; } const float3& operator[](int i) const { return c[i]; } };
+struct float2x3 { float3 c[2]; float2x3() : c{} {} float2x3(float3 x, float3 y) : c{x, y} {} float3& operator[](int i) { return c[i]; } const float3& operator[](int i) const { return c[i]; } };
 static inline float3 operator*(const float3x3& m, float3 v) { return m.c[0] * v.x + m.c[1] * v.y + m.c[2] * v.z; }
 static inline float3x3 operator*(const float3x3& m, float s) { return {m.c[0] * s, m.c[1] * s, m.c[2] * s}; }
 }
 template <class T, class U> static inline T as_type(U u) { static_assert(sizeof(T) == sizeof(U)); T t; memcpy(&t, &u, sizeof t); return t; }
-struct half2 { float x, y; operator float2() const { return float2{x, y}; } };
+struct half2 { float x, y; half2(float a, float b) : x(a), y(b) {} explicit half2(float2 v) : x(v.x), y(v.y) {} operator float2() const { return float2{x, y}; } };
+static inline uint half_bits(float x) { const _Float16 h = (_Float16)x; unsigned short w; __builtin_memcpy(&w, &h, 2); return w; }
+template <> inline uint as_type<uint, half2>(half2 h) { return half_bits(h.x) | half_bits(h.y) << 16; }
 template <> inline half2 as_type<half2, uint>(uint w) { return {metal::half_of(w & 0xffff), metal::half_of(w >> 16)}; }
 static std::vector<uint32_t> words(const char* p) { FILE* f = fopen(p, "rb"); fseek(f, 0, SEEK_END); std::vector<uint32_t> b(ftell(f) / 4); rewind(f); fread(b.data(), 4, b.size(), f); fclose(f); return b; }
 

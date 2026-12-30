@@ -5,13 +5,13 @@ import { defaultCamera } from '../../../../../src/engine/render/camera/flight/st
 import { ClusterFrame } from '../../../../../src/engine/render/points/stellar/cluster-frame.gpu';
 import { catalogue } from '../../../../../src/engine/render/points/stellar/cones';
 import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/galaxies';
-import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { fieldLF } from '../../../../../src/makers/cosmos/galaxy/scene/stellar/luminosity';
 import { fieldInput } from '../../../../../src/makers/cosmos/galaxy/subsystems/near/population';
 import {
   metaArchetype,
-  RADIATIVE_SPLAT_3D_FLOATS as STRIDE,
-  SplatArchetype,
+  STELLAR_POINT_FLOATS as STRIDE,
+  SourceShape,
   Word,
 } from '../../../../../src/makers/cosmos/galaxy/types';
 
@@ -21,11 +21,11 @@ interface Violation {
 }
 
 const ACTIVE_CODE_FILES = [
-  'src/makers/cosmos/galaxy/presets/procedural/emission.ts',
-  'src/makers/cosmos/galaxy/presets/procedural/assembly.ts',
+  'src/makers/cosmos/galaxy/presets/procedural/population.ts',
+  'src/makers/cosmos/galaxy/presets/procedural/placements.ts',
   'src/makers/cosmos/galaxy/presets/procedural/heating.ts',
-  'src/makers/cosmos/galaxy/presets/procedural/subjects.ts',
-  'src/makers/cosmos/galaxy/catalogue/work.ts',
+  'src/makers/cosmos/galaxy/presets/procedural/foreground.ts',
+  'src/makers/cosmos/galaxy/catalogue/prepare.ts',
   'src/makers/cosmos/galaxy/subsystems/writer.ts',
   'src/makers/cosmos/galaxy/subsystems/hii-nebulae.ts',
   'src/makers/cosmos/galaxy/subsystems/ionised.ts',
@@ -41,8 +41,8 @@ const ACTIVE_CODE_FILES = [
   'src/makers/cosmos/galaxy/scene/stellar/cell.ts',
   'src/makers/cosmos/galaxy/scene/stellar/places.ts',
   'src/engine/render/points/stellar/cones.ts',
-  'src/engine/render/points/stellar/footprint.ts',
-  'src/engine/render/points/stellar/footprint.gpu.ts',
+  'src/engine/render/points/stellar/field.ts',
+  'src/engine/render/points/stellar/field.gpu.ts',
   'src/engine/render/points/stellar/groups.gpu.ts',
   'src/engine/render/points/stellar/cluster-frame.gpu.ts',
 ] as const;
@@ -79,13 +79,13 @@ const BLOB_PATTERNS: readonly { readonly re: RegExp; readonly message: string }[
 const SHADER_BLOB_PATTERNS: readonly { readonly re: RegExp; readonly message: string }[] = [
   {
     re: /\b(VOLUME_STELLAR|VOLUME_CLUSTER|SplatResidual|conic_row_tile_span_i32|pack_tile_entry|splat_scores)\b/,
-    message: 'Found retired splat shader row in splat-types.wgsl. Keep only point and camera uniform helpers.',
+    message: 'Found retired splat shader row in point-types.wgsl. Keep only point and camera uniform helpers.',
   },
 ];
 
 const DRAWN_BLOB_PATTERNS: readonly { readonly re: RegExp; readonly message: string }[] = [
   {
-    re: /\bgenerateProceduralSplats\b|\bg\.splats\b/,
+    re: /\bmakeGalaxyPopulation\b|\bg\.foreground\b/,
     message: 'Found splat generator read in hand-drawn anchor placement. Sample places from shared stellar laws instead.',
   },
 ];
@@ -105,8 +105,8 @@ it('keeps retired blob records, writers, dust collisions and shader rows out of 
     violations.push(...checkText(file, readFileSync(file, 'utf8'), BLOB_PATTERNS));
   }
   violations.push(...checkText(
-    'src/engine/render/points/splat-types.wgsl',
-    readFileSync('src/engine/render/points/splat-types.wgsl', 'utf8'),
+    'src/engine/render/points/point-types.wgsl',
+    readFileSync('src/engine/render/points/point-types.wgsl', 'utf8'),
     SHADER_BLOB_PATTERNS,
   ));
   for (const file of DRAWN_ANCHOR_FILES) {
@@ -121,16 +121,17 @@ it('catches planted blob regressions in code, shaders and drawn anchors', () => 
   expect(checkText('planted.ts', 'emitFractalDustSubsystem(writer, ctx);', BLOB_PATTERNS).length).toBe(1);
   expect(checkText('planted.ts', 'deformSplatRange(buf, words, start, end, map);', BLOB_PATTERNS).length).toBe(1);
   expect(checkText('planted.wgsl', 'const VOLUME_STELLAR = 6u; struct SplatResidual {}', SHADER_BLOB_PATTERNS).length).toBe(1);
-  expect(checkText('planted-anchors.ts', 'const g = generateProceduralSplats(params); return g.splats;', DRAWN_BLOB_PATTERNS).length).toBe(1);
+  expect(checkText('planted-anchors.ts', 'const g = makeGalaxyPopulation(params); return g.foreground;', DRAWN_BLOB_PATTERNS).length).toBe(1);
 });
 
 it('emits zero volume blobs across spiral, barred, elliptical and merger scenes while supplying laws, clusters and anchors', () => {
   for (const name of ['spiral', 'barred', 'elliptical', 'antennae_merger'] as const) {
     const params = { ...PRESETS[name], smallNebulae: false, enableHiiNebulae: false, enableFractalDust: false, nDustEmit: 0 };
-    const made = generateProceduralSplats(params);
-    const words = new Uint32Array(made.splats.buffer, made.splats.byteOffset, made.splats.length);
-    for (let i = 0; i < made.count; i++) {
-      expect(metaArchetype(words[i * STRIDE + Word.meta]!)).toBe(SplatArchetype.POINT_STAR);
+    const made = makeGalaxyPopulation(params);
+    const points = made.foreground;
+    if (points) {
+      const words = new Uint32Array(points.buffer, points.byteOffset, points.length);
+      for (let i = Word.meta; i < words.length; i += STRIDE) expect(metaArchetype(words[i]!)).toBe(SourceShape.POINT_STAR);
     }
     const roots = catalogue({ structureCtx: made.structureCtx, galaxies: made.galaxies }, fieldLF(0));
     expect(roots.length).toBeGreaterThan(0);

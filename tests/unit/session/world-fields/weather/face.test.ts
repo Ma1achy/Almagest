@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { succeeded } from '../../../../../src/core/result';
+import { failed, succeeded } from '../../../../../src/core/result';
 import { weatherWorldFromPlanet } from '../../../../../src/kinds/land/planet/living/air/weather-climate';
 import { livingPlanet } from '../../../../../src/makers/land/planet-sites/living/of-body';
 import { specificGasConstant } from '../../../../../src/makers/land/weather/records';
@@ -10,6 +10,8 @@ import { makeSystem } from '../../../../../src/universe/systems/make';
 import { gravity } from '../../../../../src/universe/systems/record';
 import { NONE } from '../../../../../src/universe/common';
 import { placeKey } from '../../../../../src/universe/address/place-key';
+import { EARTH } from '../../../../../src/makers/land/terrain/history/world';
+import { valueOf } from '../../../names/value';
 
 it('reads a giant atmosphere from the planet face without requiring a ground climate', async () => {
   const { system, body } = Array.from({ length: 20 }, (_, index) => makeSystem({
@@ -37,4 +39,23 @@ it('reads a giant atmosphere from the planet face without requiring a ground cli
   const { pressurePa, temperatureK, mixingRatioKgKg } = sample.value;
   const dryKgM3 = pressurePa / ((specificGasConstant(world) + mixingRatioKgKg * world.vapour.gasConstantJKgK) * temperatureK);
   expect(sample.value).toMatchObject({ densityKgM3: expect.closeTo(dryKgM3 + mixingRatioKgKg * dryKgM3, 10) });
+});
+
+it('uses the dated pressure of the ground even when the body record has air', async () => {
+  const system = makeSystem({ seed: 16, mass: 1, age: 4.6, metals: 0 });
+  const body = system.bodies.find(row => row.kind === 'planet' && row.make === 'sea')!;
+  const surface = livingPlanet(system, body);
+  expect(surface.pressure).toBeGreaterThan(0);
+  const provider: Plug = {
+    id: 'dated-surface', name: 'Dated surface', ticket: 'test', gives: {
+      planet: { open: async () => ({ of: async () => succeeded({ system, body, gravityMS2: surface.gravity, meanK: surface.warmth, airPa: surface.pressure, airShares: {} }) }) },
+      crust: { open: async () => ({ of: async () => succeeded({
+        surface: { planet: { ...surface, pressure: 0 }, land: { seed: surface.seed, gravity: surface.gravity, oldestGyr: surface.age }, radiusM: body.radius, weathering: { ...EARTH, p: 0 } },
+        at: () => failed({ kind: 'part-not-in-yet', what: 'crust in this fixture' }),
+      }) }) },
+    },
+  };
+  const take = facesFor([provider, plug], { seed: 1, how: NONE })({ id: 'test', name: 'Test', ticket: 'test', reads: ['weather'] });
+  const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: body.id });
+  expect(await valueOf(await take('weather')).of({ address, moment: 0n })).toEqual({ ok: false, error: { kind: 'nothing-there', address, what: 'an atmosphere' } });
 });

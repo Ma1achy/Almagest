@@ -30,11 +30,11 @@ export default {
   },
   picture: {
     host: 'surface',
-    async open(lease, take) {
+    async open(lease, take, universe) {
       const [{ openSurface }, { materialFrame }] = await Promise.all([
         import('../../../engine/render/matter/surface/picture.gpu'), import('./land/page/material'),
       ]);
-      return openSurface(lease, take, materialFrame());
+      return openSurface(lease, take, materialFrame(), universe);
     },
   },
   fields: {
@@ -59,11 +59,14 @@ export default {
     { order: 53, id: 'part', label: 'Body path', sentence: 'Show the highest numbered part reached by the ray.', scale: ['None', 'Ball test', 'Point', 'Face', 'Land', 'Air', 'Cloud', 'Reflection'] },
   ],
   jobs: {
-    eager: ['page', 'patch', 'deep', 'held'],
+    eager: ['form', 'season', 'preview', 'district', 'page', 'patch', 'deep', 'held'],
     topics: ['ground map'],
-    open: async group => {
+    open: async (group, takeFor) => {
       const [{ planetPlan }, work] = await Promise.all([import('./requests'), import('./land/page/work')]);
-      return [{ id: planetPlan.id, jobs: group === 'eager' ? work.groundJobs : await work.loadClimateJobs() }];
+      const jobs = group === 'eager'
+        ? { ...work.groundJobs, ...takeFor && { district: (await import('./land/page/district')).districtJob(takeFor) } }
+        : await work.loadClimateJobs();
+      return [{ id: planetPlan.id, jobs }];
     },
     news: async (_topic, value) => {
       (await import('../../../makers/land/planet-sites/living/ground/relief')).takeMap(value as MapNote);

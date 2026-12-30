@@ -18,11 +18,10 @@ const YEAR = steps(YEAR_S);
 const DAY = steps(86400);
 
 const worldEventsPlug = plugs.find(p => p.id === 'world-events')!;
+const withoutMinds = plugs.filter(plug => !plug.gives?.minds);
 
-function openWith(seed: number, how = NONE, extraPlugs: readonly Plug[] = []) {
-  const list = [...plugs, ...extraPlugs];
-  const take = facesFor(list, { seed, how })(worldEventsPlug);
-  return { take, list };
+function openWith(seed: number, how = NONE, list: readonly Plug[] = plugs) {
+  return facesFor(list, { seed, how })(worldEventsPlug);
 }
 
 describe('happenings face on a seeded universe (#7)', () => {
@@ -33,7 +32,7 @@ describe('happenings face on a seeded universe (#7)', () => {
   const rockAddress = placeKey({ galaxy, star: rockPlace.where.star!.in, body: rockPlace.where.body });
   const seaGalaxy = keyOf(seaPlace.where.galaxy);
   const seaAddress = placeKey({ galaxy: seaGalaxy, star: seaPlace.where.star!.in, body: seaPlace.where.body });
-  const sharedTake = openWith(rockPlace.seed).take;
+  const sharedTake = openWith(rockPlace.seed);
 
   it('answers for the whole universe, a galaxy, a star system, and a rocky world', async () => {
     const face = await sharedTake('happenings');
@@ -142,7 +141,8 @@ describe('happenings face on a seeded universe (#7)', () => {
 
   it('reports not-in-yet for minds, peoples, and works when imagined/peoples are enabled without givers', async () => {
     const how = { imagined: 1, peoples: 1 };
-    const { take } = openWith(rockPlace.seed, how);
+    const list = withoutMinds.filter(plug => !plug.gives?.peoples && !plug.gives?.works);
+    const take = openWith(rockPlace.seed, how, list);
     const face = await take('happenings');
     expect(face.ok).toBe(true);
     if (!face.ok) return;
@@ -172,7 +172,7 @@ describe('happenings face on a seeded universe (#7)', () => {
         },
       },
     };
-    const { take } = openWith(rockPlace.seed, how, [mockMinds]);
+    const take = openWith(rockPlace.seed, how, [...withoutMinds, mockMinds]);
     const face = await take('happenings');
     expect(face.ok).toBe(true);
     if (!face.ok) return;
@@ -185,7 +185,7 @@ describe('happenings face on a seeded universe (#7)', () => {
   });
 
   it('refuses invalid place addresses as a value', async () => {
-    const { take } = openWith(rockPlace.seed);
+    const take = openWith(rockPlace.seed);
     const face = await take('happenings');
     expect(face.ok).toBe(true);
     if (!face.ok) return;

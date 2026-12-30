@@ -1,4 +1,5 @@
-import type { OctreeChannel, ShaderDebugMode, ViewCard } from '../../../../core/plugs/views';
+import type { MarkView, OctreeChannel, ShaderDebugMode, ViewCard } from '../../../../core/plugs/views';
+import { marksOf } from './mark-card.dev';
 import { isLayer, type LayerChoice } from '../../debug-picture/draws';
 import { plugCards } from '../../../../core/plugs/cards';
 import { formOf, levelForm, type OnBare } from '../view-forms.dev';
@@ -26,6 +27,7 @@ export interface View extends LayerChoice {
   bare?: boolean;
   onBare?: OnBare;
   aliases?: string[];
+  marks?: MarkView;
 }
 
 function view(id: string, label: string, sentence: string, scale: string | readonly string[] = '0 black, half the maximum pink, maximum yellow', more: Partial<View> = {}): View {
@@ -37,8 +39,9 @@ const pluggedViews: readonly View[] = plugCards.flatMap(owner => (owner.views ??
   .filter((entry): entry is ViewCard & { readonly order: number } => entry.order !== undefined)
   .map(card => {
     const { order, id, label, sentence, scale, aliases, onBare: _form, ...more } = card;
+    const marks = marksOf(card, id);
     const onBare = formOf(owner.id, card);
-    return { order, entry: view(id, label, sentence, scale, { ...more, ...onBare && { onBare }, ...aliases && { aliases: [...aliases] } }) };
+    return { order, entry: view(id, label, sentence, scale, { ...more, marks, ...onBare && { onBare }, ...aliases && { aliases: [...aliases] } }) };
   })).sort((a, b) => a.order - b.order).map(row => row.entry);
 
 export const views: readonly View[] = [
@@ -51,7 +54,7 @@ export function viewByName(name: string) {
   name = name.toLowerCase();
   const [base, ...layers] = name.split('+');
   if (base && layers.length) {
-    const view = views.find(v => v.id === base && (v.id === 'bare' || v.channel));
+    const view = views.find(v => v.id === base && (v.marks?.catalogueAll || v.channel));
     if (!view) return;
     if (layers.length === 1 && layers[0] === 'none') return { ...view, id: name, layers: [] };
     if (!layers.every(isLayer) || new Set(layers).size !== layers.length) return;

@@ -1,5 +1,6 @@
-// #import ../../points/splat-types.wgsl
+// #import ../../points/point-types.wgsl
 // #import ../look-common.wgsl
+// #import ./recipe.wgsl
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> flux: array<vec4f>;
@@ -67,6 +68,10 @@ fn developLook(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= size.x || y >= size.y) { return; }
   let i = y * size.x + id.x;
   if (i == 0u) { screen[0] = size.x; }
+  if (look.m0.w > 3.5) {
+    screen[1u + i] = pack4x8unorm(vec4f(recipe_developed(flux[i].xyz, vec2u(id.x, y), obs.flux_cfg.x, meter[6], look), 1.0));
+    return;
+  }
   let rgb = look_developed(flux[i].xyz, vec2f(vec2u(id.x, y)) + 0.5);
   screen[1u + i] = pack4x8unorm(vec4f(linear_to_srgb(rgb), 1.0));
 }

@@ -1,6 +1,10 @@
+import type { MarkOverlay, MarkView } from '../../../core/plugs/views';
+import type { OverlayRows } from './marks';
+import type { openMarks } from './marks.gpu';
+import type { GpuSurfaceHitTarget } from '../picture/screen.gpu';
 import { transportKey, type BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation-key';
-import { LookChain } from '../camera/developed/chain.gpu';
-import { lookedAt } from '../camera/developed/numbers';
+import type { LookChain } from '../camera/developed/chain.gpu';
+import type { lookedAt } from '../camera/developed/numbers';
 import type { LookId } from '../camera/graph/looks';
 import { FrameLight } from './light';
 import { heard, noteFault } from '../../../core/workers/spawn';
@@ -90,6 +94,45 @@ export class FlatHost implements Host<FlatFrame> {
   private applyCameraChain?: (screen: LightScreen) => void;
   private readonly wake = () => { this.refresh = true; this.redraw(); this.onPicture?.(); };
   private readonly visible = new BareLayers();
+  markOverlays?: readonly MarkOverlay[];
+  markView?: MarkView;
+  axes = false;
+  private marks?: Extract<Awaited<ReturnType<typeof openMarks>>, { ok: true }>['value'];
+  private marksOpening = false;
+  private marksFault?: string;
+  private frameMarks?: readonly OverlayRows[];
+  private marksKey?: string;
+  private occluders?: GpuSurfaceHitTarget;
+
+  get catalogueMarks() {
+    return this.screenMode ? !!this.markOverlays?.some(({ marks }) => marks.catalogue) : !this.markView || !!this.markView.catalogue;
+  }
+
+  private requestedMarks(frame: FlatFrame) {
+    const rows = frame.reading?.markOverlays;
+    if (!rows?.length) return;
+    if (!this.screenMode) return this.markView ? rows.filter(({ marks }) => JSON.stringify(marks) === JSON.stringify(this.markView)) : undefined;
+    return rows.flatMap(row => {
+      if (!row.id) return this.axes && row.marks.axes ? [row] : [];
+      const chosen = this.markOverlays?.find(({ id }) => row.id === id);
+      return chosen ? [{ ...row, strength: chosen.strength, through: chosen.through }] : [];
+    });
+  }
+
+  private openMarks() {
+    if (this.marks || this.marksOpening || this.marksFault) return;
+    this.marksOpening = true;
+    const loaded = attemptAsync(() => import('./marks.gpu').then(({ openMarks }) => openMarks(this.device, this.format)),
+      cause => ({ kind: 'overlay module', message: 'Could not load the overlays. ' + String(cause) }));
+    heard(loaded.then(opened => {
+      this.marksOpening = false;
+      const result = opened.ok ? opened.value : opened;
+      if (!result.ok) this.marksFault = result.error.message;
+      else if (this.destroyed) result.value.destroy();
+      else this.marks = result.value;
+      if (!this.destroyed) this.wake();
+    }), 'The overlay pipelines could not open');
+  }
   set layers(choice: readonly BareLayer[] | undefined) { this.visible.layers = choice; }
   get lightMode() { return this.screenMode; }
   set lightMode(mode: LightMode | undefined) {
@@ -104,18 +147,32 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screen) this.screen.exact = on;
     this.redraw();
   }
-  get lightWaiting() { return !!this.screenMode && (this.openingScreen || !!this.screen?.waiting); }
+  get lightWaiting() { return this.marksOpening || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting); }
+  get lightShown() { return !!this.screenMode && !!this.screen?.ready; }
   get lightStats() { return this.screen?.stats; }
-  private readonly looks: LookChain;
+  private looks?: LookChain;
+  private lookedAt?: typeof lookedAt;
+  private observation?: BandObservation;
+  private chosenLook?: LookId;
+  private seeThroughLook() {
+    const { observation, chosenLook, looks, lookedAt } = this;
+    if (looks && lookedAt) looks.asked = chosenLook && lookedAt(observation, chosenLook);
+    return this.light.observe(looks?.asked?.obs ?? observation);
+  }
   private seenKey?: string;
   see(obs: BandObservation | undefined, look: LookId | undefined): boolean {
     const key = [look, obs && [obs.look, obs.displayGainMult, transportKey(obs)].join()].join('/');
     if (this.seenKey !== key) {
       this.seenKey = key;
-      this.looks.asked = look && lookedAt(obs, look);
+      this.observation = obs;
+      this.chosenLook = look;
       this.redraw();
+      return this.seeThroughLook();
     }
-    return this.light.observe(this.looks.asked?.obs ?? obs);
+    return false;
+  }
+  aim(camera: CameraState, frames: FlightFrames, galaxy: string): void {
+    this.looks?.aim(camera, frames, galaxy);
   }
   setCameraChain<Optical, Signal, Developed>(chain?: GpuCameraChain<Optical, Signal, Developed>) {
     this.applyCameraChain = screen => screen.setCameraChain(chain);
@@ -126,7 +183,7 @@ export class FlatHost implements Host<FlatFrame> {
   readonly webMarks: WebMarks;
   get chipMs() { return this.time?.ms ?? null; }
   get bytes() {
-    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes + (this.matter?.bytes ?? 0) + (this.screen?.bytes ?? 0) + this.looks.bytes;
+    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes + (this.matter?.bytes ?? 0) + (this.screen?.bytes ?? 0) + (this.looks?.bytes ?? 0);
     for (const host of this.picture.readings) bytes += host.bytes;
     for (const group of this.groups) bytes += group.buffer?.size ?? 0;
     // source: depth32float, the flat colour targets and the two timestamp buffers
@@ -139,7 +196,7 @@ export class FlatHost implements Host<FlatFrame> {
   readonly writtenBy = new Float64Array(kinds.length + 1);
   readonly againBy = new Float64Array(kinds.length + 1);
   readonly stats = { frame: 0, bytes: 0, written: 0, marks: 0, lines: 0, triangles: 0, letters: 0, viewMs: 0, uploadMs: 0, submitMs: 0,
-    picturePasses: 0, matterBytes: 0, matterWrittenBytes: 0 };
+    picturePasses: 0, markRows: 0, markPasses: 0, markWrittenBytes: 0, matterBytes: 0, matterWrittenBytes: 0 };
   readonly time?: FlatTime;
   private readonly camera = new Storage();
   private readonly groups = kinds.map(() => new Storage());
@@ -154,8 +211,6 @@ export class FlatHost implements Host<FlatFrame> {
     context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
     this.passes = new FlatPasses(overlay);
     this.light.onBands = this.wake;
-    this.looks = new LookChain(device, this.wake);
-    this.setCameraChain(this.looks);
     if (timing && device.features.has('timestamp-query')) this.time = new FlatTime(device);
   }
 
@@ -191,18 +246,28 @@ export class FlatHost implements Host<FlatFrame> {
   private openLight() {
     if (this.screen || this.openingScreen || this.screenFault) return;
     this.openingScreen = true;
-    heard(import('../picture/screen.gpu').then(({ openScreen }) => openScreen(this.device, this.format)).then(opened => {
+    const loaded = attemptAsync(() => Promise.all([import('../picture/screen.gpu').then(({ openScreen }) => openScreen(this.device, this.format)),
+      import('../camera/developed/chain.gpu'), import('../camera/developed/numbers')]),
+      cause => ({ kind: 'light modules', message: 'Could not load the light picture. ' + String(cause) }));
+    heard(loaded.then(result => {
       this.openingScreen = false;
-      if (this.destroyed) {
-        if (opened.ok) opened.value.destroy();
-        return;
+      if (!result.ok) this.screenFault = result.error.message;
+      else {
+        const [opened, { LookChain }, { lookedAt }] = result.value;
+        if (!opened.ok) this.screenFault = opened.error.message;
+        else if (this.destroyed) opened.value.destroy();
+        else {
+          this.screen = opened.value;
+          this.screen.exact = this.screenExact;
+          this.lookedAt = lookedAt;
+          this.looks = new LookChain(this.device, this.wake);
+          heard(this.looks.open(), 'The look could not be opened');
+          this.seeThroughLook();
+          if (!this.applyCameraChain) this.setCameraChain(this.looks);
+          else this.applyCameraChain(opened.value);
+        }
       }
-      if (opened.ok) {
-        this.screen = opened.value;
-        this.screen.exact = this.screenExact;
-        this.applyCameraChain?.(opened.value);
-      } else this.screenFault = opened.error.message;
-      if (this.screenMode) this.wake();
+      if (!this.destroyed && this.screenMode) this.wake();
     }), 'Could not open the light picture');
   }
   onTime?: () => void;
@@ -216,10 +281,22 @@ export class FlatHost implements Host<FlatFrame> {
     this.view.update(camera, frames, scene.spaces);
     if (this.look) this.seen = { camera, frames };
     const views = this.view.rows;
-    const overlay = this.visible.update(frame.reading) || this.webMarks.revision !== this.seenWebRevision || this.webMarks.count + scene.marks.count !== stats.marks
+    const marks = this.requestedMarks(frame);
+    const marksKey = JSON.stringify(marks?.map(({ id, strength, through }) => [id, strength, through]));
+    if (this.marksKey !== marksKey) { this.marksKey = marksKey; this.redraw(); }
+    this.frameMarks = marks;
+    if (this.frameMarks?.length) {
+      this.openMarks();
+      if (this.marksFault && frame.reading && !frame.reading.faults.includes(this.marksFault)) frame.reading.faults.push(this.marksFault);
+    }
+    const rowsForPicture = (group: number) => !this.screenMode && !this.markView || !!this.screenMode && (group === 0 || !!this.look)
+      || !!this.frameMarks?.some(({ spans }) => spans.some(span => span.group === group));
+    const catalogueCount = this.catalogueMarks ? this.webMarks.count : 0;
+    const catalogueChanged = this.webMarks.revision !== this.seenWebRevision;
+    const overlay = this.visible.update(frame.reading) || catalogueChanged || catalogueCount + (rowsForPicture(2) ? scene.marks.count : 0) !== stats.marks
       || force || resize || this.redirected;
     let changed = views.changed || this.refresh;
-    for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
+    for (let i = 0; i < scene.groups.length; i++) changed ||= rowsForPicture(i) && scene.groups[i]!.changed;
     changed ||= scene.spectra.changed || scene.water.changed || scene.waves.changed;
     const guests = this.picture.readings.length > 0;
     const previousReading = this.prepared?.reading;
@@ -228,10 +305,10 @@ export class FlatHost implements Host<FlatFrame> {
     if (guests && (frame.surface || !sameSelection || !this.picture.reusable || this.revision !== this.light.revision)) changed = true;
     const lit = this.screenMode;
     const screenNeedsWork = !!lit && (!this.screen || this.screen.waiting || changed || overlay || this.revision !== this.light.revision);
-    if (!changed && !overlay && !screenNeedsWork) { stats.written = stats.matterWrittenBytes = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
+    if (!changed && !overlay && !screenNeedsWork) { stats.written = stats.markWrittenBytes = stats.matterWrittenBytes = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
     const limit = device.limits.maxStorageBufferBindingSize;
     if (views.bytes > limit) { noteFault('Reduce the number of Flat view rows to fit this device'); return false; }
-    for (let i = 0; i < kinds.length; i++) if (scene.groups[i]!.bytes > limit) {
+    for (let i = 0; i < kinds.length; i++) if (rowsForPicture(i) && scene.groups[i]!.bytes > limit) {
       noteFault('Reduce the number of ' + kinds[i]![0] + ' to fit this device');
       return false;
     }
@@ -248,9 +325,10 @@ export class FlatHost implements Host<FlatFrame> {
     stats.bytes = views.bytes;
     for (let i = 0; i < kinds.length; i++) {
       const group = this.groups[i]!, rows = scene.groups[i]!, kind = kinds[i]!;
+      if (previous !== this.camera.buffer) group.group = undefined;
+      if (!rowsForPicture(i)) { this.writtenBy[i] = this.againBy[i] = 0; continue; }
       stats.bytes += rows.bytes;
       stats.written += this.note(i, group, group.upload(device, rows, kind[0]));
-      if (previous !== this.camera.buffer) group.group = undefined;
       if (rows.count && !group.group) group.group = device.createBindGroup({
         layout: this.pipes[i]!.getBindGroupLayout(0), entries: [
           { binding: 0, resource: { buffer: this.camera.buffer! } },
@@ -261,7 +339,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.refresh = false;
     if (guests && changed) {
       this.revision = this.light.revision;
-      const lightOnly = !!(lit && this.screen);
+      const lightOnly = !!lit;
       const vertices = this.groups[0]!.buffer;
       const surface = frame.surface ?? ((!lightOnly || this.picture.hasSurfaceLight) && scene.patches.count && vertices && this.picture.needs('surface')
         ? surfacePass(this.light, vertices, this.wake, ranges => { this.visible.covered = ranges; }, this.view, lightOnly) : undefined);
@@ -271,7 +349,6 @@ export class FlatHost implements Host<FlatFrame> {
       else this.picture.prepare(frame);
       this.prepared = frame;
     }
-    if (!lit && frame.reading && !frame.reading.late.length) this.openLight();
     if (lit) {
       this.revision = this.light.revision;
       this.openLight();
@@ -291,7 +368,9 @@ export class FlatHost implements Host<FlatFrame> {
     }
     scene.spectra.clean();
     this.seenWebRevision = this.webMarks.revision;
-    stats.marks = this.webMarks.count + scene.marks.count; stats.lines = scene.lines.count / 2;
+    stats.markWrittenBytes = (catalogueChanged ? this.webMarks.lastUploadBytes : 0) + this.writtenBy[1]! + this.writtenBy[2]! + this.writtenBy[3]!;
+    stats.marks = catalogueCount + (rowsForPicture(2) ? scene.marks.count : 0);
+    stats.lines = rowsForPicture(1) ? scene.lines.count / 2 : 0;
     stats.triangles = scene.patches.count / 3; stats.letters = scene.letters.count;
     stats.uploadMs = profileMs() - upload;
     return true;
@@ -314,12 +393,14 @@ export class FlatHost implements Host<FlatFrame> {
     const colour = this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
+    this.occluders = undefined;
     if (this.screenMode && this.screen) {
       if (this.picture.hasSurfaceHitEncoders && this.prepared) {
         const target = this.screen.beginSurfaceHits(width, height);
         if (target.ok) {
           const hitSent = this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder });
-          if (!hitSent.ok) {
+          if (hitSent.ok) this.occluders = target.value;
+          else {
             const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
             const msg = JSON.stringify(hitSent.error);
             if (faults && !faults.includes(msg)) faults.push(msg);
@@ -338,10 +419,12 @@ export class FlatHost implements Host<FlatFrame> {
         else if (!faults) noteFault(ran.error.message);
       }
     }
-    if (this.prepared && !(this.screenMode && this.screen?.ready)) this.picture.beforePass(encoder, this.framed());
+    if (this.prepared && !this.screenMode) this.picture.beforePass(encoder, this.framed());
+    stats.markRows = stats.markPasses = 0;
     this.encode(encoder, this.passes, scene, Infinity, time);
+    this.encodeMarks(encoder, colour, width, height);
     stats.picturePasses = 0;
-    for (const host of this.picture.readings) if (host.drawn) stats.picturePasses++;
+    if (!this.screenMode) for (const host of this.picture.readings) if (host.drawn) stats.picturePasses++;
     if (this.screenMode && this.screen?.ready) stats.picturePasses++;
     stats.matterBytes = this.matter?.bytes ?? 0;
     stats.matterWrittenBytes = this.matter?.writtenBytes ?? 0;
@@ -365,7 +448,7 @@ export class FlatHost implements Host<FlatFrame> {
 
   private encode(encoder: GPUCommandEncoder, attach: FlatPasses, scene: FlatScene, upTo: number, time?: FlatTime, told?: (draw: Draw) => void) {
     const litShown = !!(this.screenMode && this.screen?.ready);
-    const passes = !litShown && this.visible.catalogue ? Math.max(1, this.webMarks.passCount) : 1;
+    const passes = !this.screenMode && !this.markView && this.visible.catalogue ? Math.max(1, this.webMarks.passCount) : 1;
     time?.begin(passes);
     let pass = attach.begin(encoder, 0, passes, time), n = 0;
     this.visible.covered = [];
@@ -374,20 +457,21 @@ export class FlatHost implements Host<FlatFrame> {
       n++;
       told?.({ name: rayReading(this.screenMode ?? 'light') ? 'Ray ' + this.screenMode : 'Light', rows: this.screen!.stats.lightTiles });
     }
-    if (!litShown && this.picture.readings.length) {
+    if (!this.screenMode && !this.markView && this.picture.readings.length) {
       this.picture.draw({ ...this.framed(), pass, bindMatter: this.matter?.forPass(pass) }, upTo, host => {
         n++;
         told?.({ name: host.name, rows: host.drawnRows });
       });
     }
     for (let i = 0; i < kinds.length; i++) {
-      if (litShown && (i === 0 || i === 2)) continue;
+      if (this.screenMode || this.markView) break;
       if (!litShown && this.visible.catalogue && kinds[i]![0] === 'Marks') for (let p = 0; p < this.webMarks.passCount && n < upTo; p++) {
         if (p) {
           pass.end();
           pass = attach.begin(encoder, p, passes, time);
         }
         const rows = this.webMarks.draw(pass, this.pipes[i]!, this.camera.buffer!, p);
+        if (rows) { this.stats.markRows += rows; this.stats.markPasses = Math.max(this.stats.markPasses, p + 1); }
         n++;
         told?.({ name: 'Catalogue marks ' + p, rows });
       }
@@ -401,9 +485,23 @@ export class FlatHost implements Host<FlatFrame> {
         } else if (first) pass.draw(count, 1, first);
         else pass.draw(count);
       });
-      if (rows) { n++; told?.({ name: kinds[i]![0], rows }); }
+      if (rows) { this.stats.markRows += rows; this.stats.markPasses = Math.max(this.stats.markPasses, passes); n++; told?.({ name: kinds[i]![0], rows }); }
     }
     pass.end();
+  }
+
+  private encodeMarks(encoder: GPUCommandEncoder, colour: GPUTextureView, width: number, height: number, replay?: Draw[]) {
+    if (!this.marks || !this.frameMarks?.length || !this.camera.buffer || this.screenMode && !this.screen?.ready) return;
+    const encoded = this.marks.encode(encoder, colour, this.camera.buffer, this.groups.map(group => group.buffer),
+      this.webMarks, this.frameMarks, width, height, this.occluders);
+    if (!encoded.ok) {
+      const faults = this.prepared?.reading?.faults;
+      if (!faults) noteFault(encoded.error.message);
+      else if (!faults.includes(encoded.error.message)) faults.push(encoded.error.message);
+      return;
+    }
+    if (replay) replay.push(...encoded.value.draws);
+    else { this.stats.markRows += encoded.value.rows; this.stats.markPasses += encoded.value.draws.length; }
   }
 
   replay(scene: FlatScene, colour: GPUTextureView, depth: GPUTextureView, upTo = Infinity) {
@@ -414,6 +512,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.encode(encoder, attach, scene, upTo, undefined, draw => draws.push(draw));
     const all = this.picture.readings.filter(row => row.drawn).length + (this.visible.catalogue ? this.webMarks.passCount : 0)
       + scene.groups.filter((rows, i) => this.visible.uncovered(i, rows.count, () => undefined) > 0).length;
+    if (upTo >= all) this.encodeMarks(encoder, colour, this.canvas.width, this.canvas.height, draws);
     if (upTo >= all && this.seen) this.look?.encode(encoder, colour, scene, this.canvas.width, this.canvas.height, this.seen.camera, this.seen.frames, false);
     this.device.queue.submit([encoder.finish()]);
     return draws;
@@ -428,8 +527,9 @@ export class FlatHost implements Host<FlatFrame> {
 
   destroy() {
     this.destroyed = true;
+    this.marks?.destroy();
     this.screen?.destroy();
-    this.looks.destroy();
+    this.looks?.destroy();
     this.screen = undefined;
     this.picture.destroy();
     this.matter?.destroy();

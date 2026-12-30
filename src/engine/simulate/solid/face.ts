@@ -1,3 +1,4 @@
+import type { WalkingWater, Underfoot } from './underfoot';
 import { BoundedMap } from '../../../core/memory/cache';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { failed, succeeded, type Result } from '../../../core/result';
@@ -28,7 +29,13 @@ interface Scenery {
   readonly landNear: ReturnType<typeof holdNearby>;
 }
 
-export async function openContact(take: Take): Promise<Face<Contact>> {
+export interface WalkingContact {
+  step(...args: Parameters<Contact['step']>): ReturnType<Contact['step']> | Promise<ReturnType<Contact['step']>>;
+}
+
+export function openContact(take: Take): Promise<Face<Contact>>;
+export function openContact(take: Take, sample: Underfoot): Promise<Face<WalkingContact>>;
+export async function openContact(take: Take, sample?: Underfoot): Promise<Face<Contact | WalkingContact>> {
   async function sceneryAt(place: PlaceAsked): Promise<Result<Scenery, AnswerFault>> {
     const placed = await atPlace(take, 'things', place);
     if (!placed.ok) return placed;
@@ -41,7 +48,7 @@ export async function openContact(take: Take): Promise<Face<Contact>> {
   const scenery = new BoundedMap<string, { window: ReturnType<typeof changeWindow>; placed: ReturnType<typeof sceneryAt> }>(4);
   const indexed = new WeakMap<Faces, Bodies>();
 
-  return { async of(asked): Promise<Result<Contact, AnswerFault>> {
+  return { async of(asked): Promise<Result<Contact | WalkingContact, AnswerFault>> {
     const parts = placeParts(asked.address);
     if (!parts.ok || !parts.value.body) return failed({ kind: 'nothing-there', address: asked.address, what: 'a world for contact' });
     const { galaxy, star, body } = parts.value;
@@ -59,7 +66,7 @@ export async function openContact(take: Take): Promise<Face<Contact>> {
       return staticContact;
     }
     const { placed, contactGround, ground, landNear } = staticContact.value;
-    const water = contactGround.dry ? succeeded(undefined) : await atPlace(take, 'waters', place);
+    const water = contactGround.dry || sample ? succeeded(undefined) : await atPlace(take, 'waters', place);
     if (!water.ok) return water;
     const when = stepOf(asked.moment);
 
@@ -111,7 +118,7 @@ export async function openContact(take: Take): Promise<Face<Contact>> {
       return succeeded({ atM: touch.at, normal: touch.n, what: touch.what, stuffId: typeof stuff === 'string' ? stuff : touch.what, stuff });
     };
 
-    const motion = (who: Visitor, wish: Wish, gravityMS2: number, eyesM?: number): Result<Visitor, AnswerFault> => {
+    const motion = (who: Visitor, wish: Wish, gravityMS2: number, eyesM?: number, sampled?: WalkingWater): Result<Visitor, AnswerFault> => {
       if (!Number.isFinite(gravityMS2) || gravityMS2 < 0 || !who.eye.every(Number.isFinite) || !(len(who.eye) > 0))
         return failed({ kind: 'outside-law', law: 'contact motion', says: 'Give a position away from the centre and nonnegative gravity.' });
       const direction = unit(who.eye), { body } = bodyOf(who);
@@ -119,7 +126,7 @@ export async function openContact(take: Take): Promise<Face<Contact>> {
         return failed({ kind: 'part-not-in-yet', what: 'ground under the visitor' });
       const waterPlace = water.value?.at({ direction, cellM: 2 * body.r });
       if (waterPlace && !waterPlace.ok) return waterPlace;
-      const liquid = waterPlace?.value;
+      const liquid = sampled ?? waterPlace?.value;
       const waterHere = liquid && { surfaceM: liquid.surfacePresent ? liquid.surfaceLevelM : undefined, flowMS: liquid.flowVectorBodyMS };
       const flowMS = waterHere ? len(waterHere.flowMS) : 0;
       const region = spaceAt(who.eye, 2 * (body.r + body.tall) + (len(who.v) + flowMS) * STEP_SECONDS, true);
@@ -130,7 +137,13 @@ export async function openContact(take: Take): Promise<Face<Contact>> {
       return succeeded(next);
     };
 
-    return succeeded({ near, sweepBody, step: motion,
+    if (sample && !contactGround.dry) return succeeded<WalkingContact>({
+      async step(who, wish, gravityMS2, eyesM) {
+        const water = await sample(place, who);
+        return water.ok ? motion(who, wish, gravityMS2, eyesM, water.value) : water;
+      },
+    });
+    return succeeded<Contact>({ near, sweepBody, step: motion,
       sweep: (atM, wayM, r) => sweepBody(atM, wayM, { r, tall: 0, up: unit(atM) }),
       waterAt: spot => water.value?.at(spot) ?? failed({ kind: 'nothing-there', address: place.address, what: 'surface liquid' }),
     });

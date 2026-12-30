@@ -38,6 +38,13 @@ export function meetingDisturbance(causes: GalaxyCausesRecord): number {
   return Math.max(last, next);
 }
 
+// source: Hubble (1926) sequence, a disc without arms is a lenticular once its star formation has ended
+export function discKind(ended: boolean, { armCount, flocculence, barStrength }: Pick<GalaxyShapeRecord, 'armCount' | 'flocculence' | 'barStrength'>): GalaxyShapeRecord['kind'] {
+  if (armCount === 0) return ended ? 'lenticular' : 'irregular';
+  if (flocculence > 0.68 && barStrength === 0) return 'flocculent';
+  return barStrength > 0.2 ? 'barred-spiral' : 'spiral';
+}
+
 export function shapeFromCauses(
   causes: GalaxyCausesRecord,
   seed: number,
@@ -198,11 +205,7 @@ export function shapeFromCauses(
     disturbed > 0.58 ? 'merger'
     : collisionalRingStrength > 0.35 || polarRingStrength > 0.35 ? 'ring'
     : isSpheroid ? 'elliptical'
-    : quenched > 0.55 ? 'lenticular'
-    : armCount === 0 ? 'irregular'
-    : flocculence > 0.68 && barStrength === 0 ? 'flocculent'
-    : barStrength > 0.2 ? 'barred-spiral'
-    : 'spiral';
+    : discKind(quenched > 0.55, { armCount, flocculence, barStrength });
 
   return {
     kind,

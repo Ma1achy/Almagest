@@ -70,6 +70,11 @@ describe('each rule catches what is planted against it', () => {
     ['layer', 'src/makers/a.wgsl', '// #import ../kinds/life/tree/bark.wgsl'],
     ['place', 'src/things/a.ts', 'export const thing = 1;'],
     ['chance', 'src/ui/b.ts', 'const x = Math.random();'],
+    ['retired-splat', 'src/makers/a.ts', 'const generateProceduralSplats = 1;'],
+    ['retired-splat', 'src/makers/a.wgsl', 'const PROJECTED_SPLAT_2D_FLOATS = 16u;'],
+    ['retired-splat', 'src/makers/a.rs', 'fn splat() {}'],
+    ['retired-splat', 'src/makers/default.json', '{"subsplats_per_complex":8}'],
+    ['retired-splat', 'src/makers/splat.ts', 'export const point = 1;'],
     ['unchecked', 'src/makers/a.ts', '// @ts-nocheck\nexport const wall = 1;'],
     ['unchecked', 'src/makers/a.ts', 'export const wall = 1;\n  // @ts-ignore\nwall.door;'],
     ['exact', 'src/universe/a.ts', 'const a = (x: number) => Math.exp(x);'],
@@ -112,6 +117,13 @@ describe('each rule catches what is planted against it', () => {
     ['frame', 'src/universe/a.ts', "const f = childFrame(root, { id: 'scene', kind: 'galaxy', unitPc: 1 });"],
     ['stage', 'src/session/bare/a.ts', "import type { Stage } from '../universe';"],
   ])('%s in %s', (rule, file, text) => { expect(rules({ ...there, 'src/engine/q.dev.ts': 'export const dev = 1;', [file]: text })).toEqual([rule]); });
+
+  it('allows named lens stamps and the word plate', () => {
+    expect(rules({
+      'src/engine/render/camera/lens/splats.ts': 'export const sensorSplats = 1;',
+      'src/engine/render/camera/capture/presets.ts': 'export const glassPlate = 1;',
+    })).toEqual([]);
+  });
 
   it('a sound worker whose source goes to the page as it is written, and one by its address', () => {
     const own = { 'src/engine/t.worker.ts': 'const x = 1;' };

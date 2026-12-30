@@ -1,7 +1,7 @@
 import { cross, dot, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
 import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
 import { SAME_EYE_M, wishOfSteps, type Steps } from '../../engine/simulate/solid/feet';
-import type { Contact } from '../../engine/simulate/solid/gives';
+import type { WalkingContact } from '../../engine/simulate/solid/face';
 import { viewOf, visitor, type Visitor } from '../../engine/simulate/solid/visitor';
 import type { AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import type { Moment } from '../../universe/time/clock';
@@ -14,10 +14,10 @@ interface WalkingAsk extends PlaceAsked {
   readonly gravityMS2: number;
 }
 export interface WalkingFrame { readonly eyeM: Vector3; readonly floating: boolean; readonly speedMS: number }
-type ReadContact = (asked: PlaceAsked) => Promise<Result<Pick<Contact, 'step'>, AnswerFault>>;
+type ReadContact = (asked: PlaceAsked) => Promise<Result<WalkingContact, AnswerFault>>;
 
 export class FlightContact {
-  private held?: { readonly address: PlaceAsked['address']; readonly moment: Moment; readonly contact: Pick<Contact, 'step'>; readonly changes?: { readonly version: number }; readonly version?: number };
+  private held?: { readonly address: PlaceAsked['address']; readonly moment: Moment; readonly contact: WalkingContact; readonly changes?: { readonly version: number }; readonly version?: number };
   private line = Promise.resolve();
   private visit = 0;
   private walker?: { readonly address: string; readonly who: Visitor };
@@ -57,11 +57,12 @@ export class FlightContact {
       if (visit !== this.visit || !eyeM) return;
       const result = !opened.ok ? opened : opened.value;
       if (!result.ok) { publish(result); return; }
-      publish(this.move(result.value, eyeM, ask));
+      const moved = await this.move(result.value, eyeM, ask, visit);
+      if (visit === this.visit && eye()) publish(moved);
     });
   }
 
-  private move(contact: Pick<Contact, 'step'>, eyeM: Vector3, { address, ahead, right, move, gravityMS2 }: WalkingAsk): Result<WalkingFrame, AnswerFault> {
+  private async move(contact: WalkingContact, eyeM: Vector3, { address, ahead, right, move, gravityMS2 }: WalkingAsk, visit: number): Promise<Result<WalkingFrame, AnswerFault>> {
     const had = this.walker;
     const who = had?.address === address && len(sub(viewOf(had.who).eye, eyeM)) <= SAME_EYE_M
       ? { ...had.who } : { ...visitor(eyeM, ahead), high: EYES };
@@ -69,10 +70,13 @@ export class FlightContact {
     const top = unit(cross(right, who.ahead));
     who.top = dot(top, eyeM) < 0 ? scale(top, -1) : top;
     const hand = dot(cross(who.ahead, who.top), right) < 0 ? -1 : 1;
-    const moved = contact.step(who, wishOfSteps(move, hand), gravityMS2, EYES);
+    const moved = await contact.step(who, wishOfSteps(move, hand), gravityMS2, EYES);
     if (!moved.ok) return failed(moved.error);
-    this.walker = { address, who: moved.value };
-    this.speedMS = len(moved.value.v);
-    return succeeded({ eyeM: viewOf(moved.value).eye, floating: moved.value.swims, speedMS: this.speedMS });
+    const speedMS = len(moved.value.v);
+    if (visit === this.visit) {
+      this.walker = { address, who: moved.value };
+      this.speedMS = speedMS;
+    }
+    return succeeded({ eyeM: viewOf(moved.value).eye, floating: moved.value.swims, speedMS });
   }
 }

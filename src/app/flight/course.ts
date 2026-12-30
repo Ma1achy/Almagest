@@ -28,6 +28,10 @@ export class BareCourse {
     return new BareCourse(travel, to, centre, 0, () => session.orbitIn(axes));
   }
 
+  get seconds() { return this.way.seconds; }
+
+  finish() { this.advance(this.seconds); }
+
   advance(dt: number) {
     this.u = Math.min(1, this.u + dt / this.way.seconds);
     const { at, rows } = this.way.at(this.u);

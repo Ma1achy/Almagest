@@ -50,7 +50,7 @@ async function built(contents,define,head,mapped) {
     stdin:{contents,resolveDir:process.cwd()}, platform:'node', format:'esm', bundle:true,write:false,
     plugins:[inputs],loader:{'.wgsl':'text','.css':'empty'},banner:{js:banner},logLevel:'error',
     ...mapped && {sourcemap:'external',outfile:'bundle.js'},
-    define:{...define,'import.meta.env':'{}','import.meta.url':JSON.stringify(import.meta.url)},
+    define:{...define,'import.meta.env.DEV':'true','import.meta.env':'{}','import.meta.url':JSON.stringify(import.meta.url)},
   });
   const map = outputFiles.find(f => f.path.endsWith('.map'));
   return {code:outputFiles.find(f => f !== map).contents, map:map && JSON.parse(map.text)};

@@ -104,11 +104,13 @@ fn galSheetD(base: u32, p: vec3f, foot: f32) -> f32 {
 
 struct GalColumn {
   dust: f32,
+  plain: f32,
   hii: f32,
   dig: f32,
   at: f32,
-  coldH: f32,
   leastH: f32,
+  strand: f32,
+  deep: f32,
 }
 
 fn galStepShare(da: f32, db: f32, h: f32, whole: f32, atA: f32, atMid: f32, atB: f32, stepLen: f32) -> f32 {
@@ -128,7 +130,7 @@ fn galGasColumn(base: u32, pa: vec3f, pb: vec3f, da: f32, db: f32, stepLen: f32,
   let h = heights.h;
   let rate = 1.813799364 / h.z;
   let frac = galProfileAt(da * rate, db * rate, jitter);
-  var column = GalColumn(0.0, 0.0, 0.0, frac, h.y, min(h.x, min(h.y, h.z)));
+  var column = GalColumn(0.0, 0.0, 0.0, 0.0, frac, min(h.x, min(h.y, h.z)), 1.0, 0.0);
   let nearest = select(0.0, min(abs(da), abs(db)), da * db > 0.0);
   if (nearest > 10.0 * h.z + 5.0 * h.w) { return column; }
   let p = mix(pa, pb, frac);
@@ -136,10 +138,10 @@ fn galGasColumn(base: u32, pa: vec3f, pb: vec3f, da: f32, db: f32, stepLen: f32,
   if (place.edge <= 0.0) { return column; }
   let aux = galGasMap(base, maps.y, place);
   let dm = 0.5 * (da + db);
-  if (aux.z > 0.0) {
+  if (aux.y + aux.z > 0.0) {
     let young = aux.z * place.edge;
     column.hii = max(0.0, young * galStepShare(da, db, h.x, galGaussCdf(db, h.x) - galGaussCdf(da, h.x), galGauss(da, h.x), galGauss(dm, h.x), galGauss(db, h.x), stepLen));
-    column.dig = young * galStepShare(da, db, heights.dig, galExpCdfDiff(da, db, heights.dig), galExpP(da, heights.dig), galExpP(dm, heights.dig), galExpP(db, heights.dig), stepLen);
+    column.dig = aux.y * place.edge * galStepShare(da, db, heights.dig, galExpCdfDiff(da, db, heights.dig), galExpP(da, heights.dig), galExpP(dm, heights.dig), galExpP(db, heights.dig), stepLen);
   }
   if (galHead(base, GALAXY_HEAD_PLACE).z <= 0.0) { return column; }
   let gas = galGasMap(base, maps.x, place);
@@ -161,10 +163,16 @@ fn galGasColumn(base: u32, pa: vec3f, pb: vec3f, da: f32, db: f32, stepLen: f32,
   let extents = galHead(base, GALAXY_HEAD_MAP_EXTENTS);
   let calm = extents.z * exp(-min(extents.w * aux.z, 40.0));
   var dust = (cold * threads.fine + warm * mix(threads.fine, threads.first, calm)) * (1.0 - cavity.blend);
+  var plain = (cold + warm) * (1.0 - cavity.blend);
   if (cavity.blend > 0.0) {
-    dust += dot(galSolarLayerColumn(base, cavity, pa.z, pb.z, stepLen, h.w), vec4f(1.0)) * threads.fine / max(threads.coarse, 1e-3);
+    let layer = dot(galSolarLayerColumn(base, cavity, pa.z, pb.z, stepLen, h.w), vec4f(1.0));
+    plain += layer;
+    dust += layer * threads.fine / max(threads.coarse, 1e-3);
   }
   column.dust = dust * cavity.factor;
+  column.strand = threads.fine;
+  column.deep = dot(gas, vec4f(1.0)) + aux.w;
+  column.plain = plain * cavity.factor;
   return column;
 }
 

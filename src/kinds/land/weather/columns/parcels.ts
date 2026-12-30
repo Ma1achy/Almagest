@@ -88,6 +88,7 @@ export function parcels(air: WeatherSample, read?: ParcelReader): ParcelForm[] {
   const lifetime = 21600n * SECOND;
   const generations = [0n, lifetime / 2n].map(offset => window(air.moment, lifetime, offset));
   return forms.filter(form => form.outflowM === undefined).map(form => {
+    if (form.sheet?.grains) return form;
     const words = record(form, air);
     const span = read(words, 0, { seed: 0, surfaceM: [0, 0, 0], cellM: 0 }, 0, 0);
     const baseM = span[0]! * 1000, topM = span[1]! * 1000;

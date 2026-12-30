@@ -111,6 +111,7 @@ export interface CloudLayer {
     readonly belowEastMS: number; readonly belowNorthMS: number;
   };
   readonly wave?: { eastMS: number; northMS: number };
+  readonly grains?: import('./crest').GrainField;
   readonly radiusUm?: number;
   readonly flow?: import('./flow').ParcelFlow;
   readonly condensate?: import('../records').VapourRecord;
@@ -225,6 +226,7 @@ export interface VerticalColumnArrays {
 }
 
 export interface ColumnProfileInput extends VerticalColumnArrays {
+  readonly hemisphereSinDeclination?: number;
   readonly lift: ParcelLift;
   readonly surfaceTemperatureK: number;
   readonly groundTemperatureK: number;

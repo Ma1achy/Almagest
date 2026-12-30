@@ -21,7 +21,7 @@ it('sends the galaxies as marks before any stars, and on a turn no row that the 
     expect(host.draw(page, camera, frames, true)).toBe(true);
     return data;
   };
-  const camera = defaultCamera(1512, 945), debug = { ...DEBUG };
+  const camera = defaultCamera(1512, 945), debug = { ...DEBUG, system: 'bare' };
   const next: BareRequest = { address: opened.address, frames: opened.frames, camera, debug, time: 0n, viewChanged: true };
   const first = show(await ask({ ...next, font: GLYPHS }));
   expect(first.error).toBe('');

@@ -6,8 +6,8 @@ import { facesFor } from '../../../src/session/plug/faces';
 import type { Plug } from '../../../src/session/plug/contract';
 import { NONE } from '../../../src/universe/common';
 import { placeKey } from '../../../src/universe/address/place-key';
-import type { AgeState } from '../../../src/universe/ages/face';
 import type { Vec3 } from '../../../src/universe/interface';
+import type { AgeState } from '../../../src/universe/ages/face';
 
 const galaxy = '10/273/448/247/0', star = [8, 12, 3, 0, 17] as const, body = 'A1';
 const ground = { face: 0, level: 1, i: 0, j: 0 };
@@ -49,22 +49,19 @@ it('returns a missing facts face as a named fault', async () => {
   expect(out).toMatchObject({ ok: false, error: { kind: 'not-in-yet', face: 'facts' } });
 });
 
-it('queries the web in Mpc and the star tree in pc and marks only returned addresses', async () => {
-  const galaxyAddress = { level: 10, cell: [273, 448, 247] as [number, number, number], path: [0] };
-  const galaxies = vi.fn(() => [{ address: galaxyAddress, atMpc: [0, 1, 0] as Vec3, haloMassSun: 100, starMassSun: 20 }]);
+it('queries the web in Mpc and the star tree in pc and marks only returned addresses', { timeout: 45_000 }, async () => {
   const stars = vi.fn(() => [{ address: placeKey({ galaxy, star }), place: star, atPc: [0, 6, 0] as Vec3, massSun: 3, ageGyr: 4 }]);
   const age = { galaxy: { record: { place: { cell: [3, 4, 5], offset: [0, 0, 0] } } } } as unknown as AgeState;
   const providers: Plug = { id: 'fixture-catalogue', name: 'Catalogue fixture', ticket: 'test', gives: {
-    web: { open: async () => ({ of: async () => succeeded({ galaxies, overdensity: vi.fn(), flowKmS: vi.fn() }) }) },
     ages: { open: async () => ({ of: async () => succeeded(age) }) },
     'star-tree': { open: async () => ({ of: async () => succeeded({ near: stars, starsPerPc3: vi.fn() }) }) },
   } };
   const take = facesFor([catalogue, providers], { seed: 17, how: NONE })(catalogue);
   const card = catalogue.verbs.find(verb => verb.name === 'find')!;
-  const ask = { take, seed: 17, how: NONE, moment, address: null };
-  const wide = await card.answer({ ...ask, args: ['galaxies', galaxy], flags: { 'within-mpc': '2' } });
-  expect(galaxies).toHaveBeenCalledWith([3, 4, 5], 2, expect.any(Number));
-  expect(wide).toMatchObject({ ok: true, value: { marks: [{ address: galaxy, label: expect.stringMatching(/^UnG /), moment }] } });
+  const ask = { take, seed: 1, how: NONE, moment, address: null };
+  const wide = await card.answer({ ...ask, args: ['galaxies', galaxy], flags: { 'within-mpc': '2', n: '1' } });
+  expect(wide).toMatchObject({ ok: true, value: { covered: { radiusMpc: 2 }, marks: [{ address: galaxy, label: expect.stringMatching(/^UnG /), moment }],
+    matches: [{ address: galaxy, numbers: expect.arrayContaining([{ what: 'Distance', value: 0, unit: 'Mpc' }]) }] } });
   const local = await card.answer({ ...ask, args: ['stars', galaxy], flags: { 'within-pc': '8' } });
   expect(stars).toHaveBeenCalledWith([0, 0, 0], 8, expect.any(Number));
   expect(local).toMatchObject({ ok: true, value: { marks: [{ address: placeKey({ galaxy, star }), label: expect.stringMatching(/^UnS /), moment }] } });

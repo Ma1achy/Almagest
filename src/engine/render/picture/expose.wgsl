@@ -1,3 +1,4 @@
+// #import ./radiance.wgsl
 // #import ../shaders/srgb.wgsl
 
 struct ExposeParams {
@@ -9,14 +10,8 @@ struct ExposeParams {
   red: vec4f, green: vec4f, blue: vec4f,
 }
 
-struct RadianceSample {
-  radiance: vec3f, depthM: f32,
-  transmission: vec3f, samples: u32,
-  motionPx: vec2f, emitterId: u32, flags: u32,
-}
-
 @group(0) @binding(0) var<uniform> expose_cfg: ExposeParams;
-@group(0) @binding(1) var<storage, read> radiance_in: array<RadianceSample>;
+@group(0) @binding(1) var<storage, read> radiance_in: array<RadiancePixel>;
 @group(0) @binding(2) var<storage, read_write> meter_buf: array<atomic<u32>>;
 @group(0) @binding(3) var<storage, read_write> screen_buf: array<u32>;
 

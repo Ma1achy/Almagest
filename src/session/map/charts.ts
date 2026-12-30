@@ -74,19 +74,21 @@ export class SystemCharts implements WorldLevel<ChartCell> {
   children() { return []; }
 
   flat({ chart, frame, camera }: ChartCell, { time, focalPx }: Eye, out: FlatScene, radiusPx: number) {
+    const lines = out.marksLayer('lines'), marks = out.marksLayer('marks'), letters = out.marksLayer('letters');
+    if (!lines && !marks && !letters) return;
     const space = out.space(frame), { record, spheres, resolved, signs, names } = chart;
     // source: from the catalogue point's radius to room for five mark widths beside a mark
     const share = smoothstep01(POINT_PX / 2, 6 * systemMarkPx, radiusPx);
     const visible = Math.round(share * 255);
     if (visible) {
       if (chart.paths?.time !== time) chart.paths = new SystemPaths(time, this.make(record, time));
-      chart.paths.draw(out, space, share);
+      if (lines) chart.paths.draw(out, space, share);
     }
-    if (signs.keep(out, space, this.layout)) {
+    if (signs.keep(out, space, 4 * this.layout + Number(marks) + 2 * Number(letters))) {
       if (visible) this.earlier.push(names);
       return;
     }
-    if (visible < 255) {
+    if (marks && visible < 255) {
       const sun = record.bodies.find(b => b.kind === 'star' && b.temperature > 0);
       if (sun && !resolved.has(sun.id)) {
         if (out.owners) out.by = sun.id + ' ' + sun.name;
@@ -94,7 +96,7 @@ export class SystemCharts implements WorldLevel<ChartCell> {
         out.by = '';
       }
     }
-    if (!visible) { signs.finish(); return; }
+    if (!visible || !marks && !letters) { signs.finish(); return; }
     const { bodies, ships } = chart.paths!.map;
     names.begin();
     for (const [i, body] of bodies.entries()) {
@@ -106,16 +108,15 @@ export class SystemCharts implements WorldLevel<ChartCell> {
       const shape = star ? Shape.cross : moon ? Shape.diamond : Shape.disc;
       if (out.owners) out.by = body.id + ' ' + body.name;
       if (!resolved.has(body.id)) out.mark(space, ...body.at, faded(colour, share), 0, systemMarkPx, shape, 2 * radiusM);
-      names.add(camera, focalPx, body.at, radiusM, body.name, colour, share, moon ? source.orbit?.a : undefined);
+      if (letters) names.add(camera, focalPx, body.at, radiusM, body.name, colour, share, moon ? source.orbit?.a : undefined);
     }
     for (const ship of ships) {
       if (out.owners) out.by = ship.id + ' ' + ship.label;
       out.mark(space, ...ship.at, faded(shipColour, share), 0, systemMarkPx, Shape.square);
-      names.add(camera, focalPx, ship.at, 0, ship.label, shipColour, share);
+      if (letters) names.add(camera, focalPx, ship.at, 0, ship.label, shipColour, share);
     }
     out.by = '';
-    names.draw(out, space, camera, this.earlier);
-    this.earlier.push(names);
+    if (letters) { names.draw(out, space, camera, this.earlier); this.earlier.push(names); }
     signs.finish();
   }
 }

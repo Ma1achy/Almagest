@@ -5,7 +5,7 @@ import { catalogueAddress } from '../../session/galaxy/scene';
 import type { Visit } from '../../session/plug/contract';
 import type { AnswerFault } from '../../universe/address/faces';
 import { placeParts } from '../../universe/address/place-key';
-import type { Waits } from './settled.dev';
+import type { Waits } from './settled';
 import { picturePort } from '../picture/port';
 import { visitTools } from './visit-tools.dev';
 
@@ -20,7 +20,7 @@ export function commandVisit(s: BareSession, waits: Waits, steer: () => Promise<
     look(camera) { Object.assign(s.camera, camera); s.markDirty(); },
     setMoment(moment) { s.clock.now = moment; s.markDirty(); },
     async go(address): Promise<Result<void, AnswerFault>> {
-      const went = await (await import('../flight/address.dev')).goAddress(s, await steer(), waits, address, {}, 60);
+      const went = await (await import('../flight/address')).goAddress(s, await steer(), waits, address, {}, 60);
       if (went.ok) return succeeded(undefined);
       return went.error.kind === 'usage' ? failed({ kind: 'outside-law', law: 'Travel', says: went.error.say }) : failed(went.error);
     },

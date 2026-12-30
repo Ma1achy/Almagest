@@ -1,4 +1,4 @@
-// #import ../points/splat-types.wgsl
+// #import ../points/point-types.wgsl
 // #import ./look-common.wgsl
 // #import ../volume/light/packed.wgsl
 

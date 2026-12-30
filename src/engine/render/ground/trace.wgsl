@@ -7,7 +7,7 @@ var<private> groundDirection: vec3f;
 
 fn groundAdvance(gap: vec4f, direction: vec3f, fp: f32) -> f32 {
   // source: directional Lipschitz bound of the page plus its residual height field
-  let rate = abs(dot(direction, field.normal)) + field.bounds.z * length(direction.xy);
+  let rate = abs(dot(direction, field.normal)) + field.steep * length(direction.xy);
   var stepM = gap.y / max(rate, 1e-6);
   if (field.cliff || field.grain) { stepM = min(gap.y, stepM); }
   if (field.sizesM.x > 0.0) { stepM = min(gap.w / max(1.0, rate), stepM); }
@@ -22,7 +22,7 @@ fn traceGround(direction: vec3f, fp: f32, eyeM: f32) -> GroundContact {
   let fall = -dot(field.normal, direction);
   if (fall <= 0.0) { return hit; }
   var t = coneStartM(direction, fp, eyeM);
-  let end = (field.reachM - field.bounds.x * field.normal.z + fp) / fall;
+  let end = (field.reachM + fp) / fall;
   var last = t;
   var above = 0.0;
   // source: a normal thickness spans 1/cos(incidence) times as much ray length among stones.
@@ -53,6 +53,7 @@ fn traceGround(direction: vec3f, fp: f32, eyeM: f32) -> GroundContact {
     } else {
       if (t >= end || i + 1u == steps) { break; }
       t = min(end, t + groundAdvance(gap, direction, fp));
+      if (t > 0.0 && !overPage(t * direction.xy)) { break; }
     }
   }
   if (hit.found) {
@@ -65,13 +66,14 @@ fn traceGround(direction: vec3f, fp: f32, eyeM: f32) -> GroundContact {
 }
 
 fn groundShadow(sun: vec3f, fp: f32) -> f32 {
-  if (!contactPoint.found) { return 1.0; }
+  if (!contactPoint.found || field.reachM == 0.0) { return 1.0; }
   let origin = field.baseM + groundDirection * contactPoint.offsetM + inBasis(groundBasis, contactPoint.normal) * (0.5 * fp);
   let direction = inBasis(groundBasis, sun);
   var t = fp;
   for (var i = 0u; i < GROUND_SHADOW; i++) {
     let p = origin + direction * t;
-    if (dot(p - field.baseM, field.normal) > field.bounds.y + field.reachM && dot(direction, field.normal) > 0.0) { break; }
+    if (dot(p - field.baseM, field.normal) > field.reachM && dot(direction, field.normal) > 0.0) { break; }
+    if (!overPage((p - field.baseM).xy)) { break; }
     let gap = groundGap(p, fp);
     if (gap.x <= 0.0) { return 0.0; }
     t += groundAdvance(gap, direction, fp);

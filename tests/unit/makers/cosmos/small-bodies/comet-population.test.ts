@@ -11,7 +11,7 @@ import { carbonMonoxideIce, sublimation } from '../../../../../src/core/physics/
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { outward, placed, systemFrame } from '../../../../../src/session/star-systems/scene';
 import { cometActivity, iceGives, openIce, patches, sunlit, TALL, turnsBack, WIDE, type CometState } from '../../../../../src/makers/cosmos/small-bodies/comet';
-import { cometNow } from '../../../../../src/makers/cosmos/small-bodies/comet-now';
+import { cometNow, cometStateOf } from '../../../../../src/makers/cosmos/small-bodies/comet-now';
 import { formOf, waysRound } from '../../../../../src/makers/cosmos/small-bodies/form';
 import { movingBody, roundHost } from '../../../../../src/makers/cosmos/small-bodies/moving';
 import { beltMember, beltNear, beltSummary, isSmallBody, ringNear, ringPiece, ringPiecesSummary, smallBodyOf } from '../../../../../src/makers/cosmos/small-bodies/population';
@@ -220,6 +220,11 @@ describe('small bodies of generated systems', () => {
       const seen = (radii: number) => placed(s, frame, 0n, [mid[0] + radii * b.radius, mid[1], mid[2]], 16).spheres.find(x => x.id === b.id);
       const close = seen(8)!, far = seen(900);
       expect(close.land?.small?.body).toEqual(own.small);
+      if (b.kind === 'comet') {
+        const state = cometStateOf(s, b, 0n)!;
+        expect(state.bodyAxes.flatMap(outward(s))).toEqual(close.spin!.axes);
+        expect(state.way).toBe(close.spin!.way);
+      }
       if (far) { expect(far.land).toBe(close.land); expect(far.position).toEqual(close.position); expect(far.reflects).toBe(close.reflects); }
       const axes = close.spin!.axes!, middle = [0, 1, 2].map(q => close.position[q]! + [0, 1, 2].reduce((sum, k) => sum + own.form.mass[k]! * b.radius * axes[3 * k + q]!, 0));
       middle.forEach((x, q) => expect(Math.abs(x - mid[q]!)).toBeLessThan(1e-3 * b.radius + 1e-4));

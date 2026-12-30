@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { buildGalaxyScene, groupMembers, groupTides, isComposed, isGroup, takeTides } from '../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 import { newMapSample } from '../../../../../src/makers/cosmos/galaxy/scene/deformation';
 import { MyrTimeline } from '../../../../../src/makers/cosmos/galaxy/sim/merger/time';
@@ -51,7 +51,7 @@ describe('a group under gravity', () => {
       expect(JSON.parse(starInputs(p, true)).nDustEmit).toBe(p.nDustEmit);
     }
     expect(isComposed(PRESETS.spiral)).toBe(false);
-    const p = { ...PRESETS.cartwheel_ring, nStellar: 2500 }, data = generateProceduralSplats(p), refiner = new CameraStarfieldRefiner();
+    const p = { ...PRESETS.cartwheel_ring, nStellar: 2500 }, data = makeGalaxyPopulation(p), refiner = new CameraStarfieldRefiner();
     const { baseStars, baseCount } = refiner.setModel('ring', data.structureCtx, data.resolvedStarLum1e6LsunR);
     const out = (f: Float32Array, n: number) => {
       let k = 0;

@@ -14,6 +14,10 @@ export class CloudSlots {
   private readonly hosts = new Map<string, VolumeStore>();
 
   join(address: string, store: VolumeStore) { this.hosts.set(address, store); }
+  // the galaxy whose gas shares its tree with the air of a system, however many frames lie between
+  over(system: Frame): string | undefined {
+    for (let frame: Frame | null = system.parent; frame; frame = frame.parent) if (this.hosts.has(frame.id)) return frame.id;
+  }
   at(address: string) { return this.hosts.get(address); }
 
   hold(store: VolumeStore, system: number, frame: Frame) {

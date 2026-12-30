@@ -64,11 +64,11 @@ fn galHaloPhi1(x: f32) -> f32 {
 // source: good-march vt-sample.wgsl vt_halo_mean_exp exact vertical mean of exp(-|z - z0| / h).
 fn galHaloMeanExp(base: u32, za: f32, zb: f32) -> f32 {
   let haloDust = galHead(base, GALAXY_HEAD_HALO_DUST);
-  let shadowExt = galHead(base, GALAXY_HEAD_SHADOW_EXT);
+  let haloExt = galHead(base, GALAXY_HEAD_HALO_EXT);
   if (haloDust.x <= 0.0) { return 1.0; }
   let h = max(haloDust.x, 1e-6);
-  let a = (za - shadowExt.w) / h;
-  let b = (zb - shadowExt.w) / h;
+  let a = (za - haloExt.z) / h;
+  let b = (zb - haloExt.z) / h;
   let dz = abs(b - a);
   if (dz < 1e-5) { return exp(-min(0.5 * abs(a + b), 60.0)); }
   if (a * b < 0.0) {
@@ -81,18 +81,18 @@ fn galHaloMeanExp(base: u32, za: f32, zb: f32) -> f32 {
 
 fn galHaloAt(base: u32, za: f32, zb: f32, jitter: f32) -> f32 {
   let haloDust = galHead(base, GALAXY_HEAD_HALO_DUST);
-  let shadowExt = galHead(base, GALAXY_HEAD_SHADOW_EXT);
+  let haloExt = galHead(base, GALAXY_HEAD_HALO_EXT);
   if (haloDust.x <= 0.0) { return jitter; }
-  return galProfileAt((za - shadowExt.w) / haloDust.x, (zb - shadowExt.w) / haloDust.x, jitter);
+  return galProfileAt((za - haloExt.z) / haloDust.x, (zb - haloExt.z) / haloDust.x, jitter);
 }
 
 // source: good-march vt-sample.wgsl vt_halo_chord intersection of local ray with halo ellipsoid.
 fn galHaloChord(base: u32, o: vec3f, d: vec3f) -> vec2f {
   let haloDust = galHead(base, GALAXY_HEAD_HALO_DUST);
-  let shadowExt = galHead(base, GALAXY_HEAD_SHADOW_EXT);
-  if (shadowExt.z <= 0.0) { return vec2f(-1e30, 1e30); }
-  let s = vec3f(1.0 / shadowExt.z, 1.0 / shadowExt.z, 1.0 / max(haloDust.y, 1e-6));
-  let ro = (o - vec3f(0.0, 0.0, shadowExt.w)) * s;
+  let haloExt = galHead(base, GALAXY_HEAD_HALO_EXT);
+  if (haloExt.y <= 0.0) { return vec2f(-1e30, 1e30); }
+  let s = vec3f(1.0 / haloExt.y, 1.0 / haloExt.y, 1.0 / max(haloDust.y, 1e-6));
+  let ro = (o - vec3f(0.0, 0.0, haloExt.z)) * s;
   let rd = d * s;
   let aa = max(dot(rd, rd), 1e-30);
   let bb = dot(ro, rd);

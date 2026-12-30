@@ -1,5 +1,5 @@
 import * as det from '../../../../core/math/det';
-import { surfaceAt } from '../../../../universe/systems/air/planet';
+import { openSeaClimate, surfaceAt } from '../../../../universe/systems/air/planet';
 import { bodyAlbedo } from '../../../../universe/systems/air/albedo';
 import { radiusOf } from '../../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M, STEFAN, type Make } from '../../../../universe/systems/record';
@@ -40,26 +40,27 @@ export interface Solved {
 
 export function solveState(budget: Budget, held: Reservoirs, totals: Totals, space: Space | null, ageGyr: number): Result<Solved, PastFault> {
   const { body, input } = budget;
+  const atRecord = ageGyr === budget.todayGyr;
   const cold = body.make === 'ice';
   const airy = held.gasShare > 0;
   const bareK = budget.bareK(ageGyr, 0);
-  const make: Make = held.gasShare > 0.3 ? 'giant' : airy ? 'neptune' : surfaceAt(held.airPa, held.waterKg > 0 ? input.waterShare : 0, bareK, cold);
+  const make: Make = atRecord ? body.make : held.gasShare > 0.3 ? 'giant' : airy ? 'neptune' : surfaceAt(held.airPa, held.waterKg > 0 ? input.waterShare : 0, bareK, cold);
   const albedoK = budget.bareK(ageGyr, bodyAlbedo(make, held.airPa));
   const todayK = budget.bareK(budget.todayGyr, bodyAlbedo(body.make, body.air));
   const tide = (body.tide ?? 0) / STEFAN;
   const sunlit = Math.max(0, det.whole(body.warmth, 4) - tide) * det.whole(albedoK / todayK, 4);
-  const warmthK = det.pow(sunlit + tide, 0.25);
+  const warmthK = atRecord ? body.warmth : det.pow(sunlit + tide, 0.25);
   const lightWm2 = budget.lightWm2(ageGyr);
-  const radiusM = input.gasShare > 0 || airy
+  const radiusM = !atRecord && (input.gasShare > 0 || airy)
     ? body.radius * radiusAlong(budget, held, lightWm2, warmthK, ageGyr)
     : body.radius;
-  const dry = make !== 'sea' && !airy;
+  const waterShare = Math.min(1 - input.ironShare, Math.max(0, input.waterShare + (held.waterKg - budget.surfaceWaterKg) / held.massKg));
   const asked: InsideBodyInput = {
     ...input, massKg: held.massKg, radiusM, ageGyr, gasShare: held.gasShare,
     surfaceWarmthK: Math.max(3, warmthK), surfacePressurePa: held.airPa, insolationWm2: lightWm2,
-    waterShare: dry ? Math.min(input.waterShare, 5e-5) : input.waterShare,
+    waterShare,
   };
-  const solved = solveInside(asked);
+  const solved = solveInside(atRecord ? input : asked);
   if (!solved.ok) return failed({ kind: 'no-inside', why: solved.error.kind });
   return succeeded(stateOf(budget, held, solved.value, space, { make, warmthK, lightWm2, radiusM }, totals, ageGyr));
 }
@@ -72,9 +73,9 @@ function radiusAlong(budget: Budget, held: Reservoirs, lightWm2: number, warmthK
   return then / now;
 }
 
-function seaOf(make: Make, waterKg: number, warmthK: number): SeaState {
+function seaOf(make: Make, waterKg: number, warmthK: number, airPa: number): SeaState {
   if (!(waterKg > 0) || make === 'giant' || make === 'neptune') return 'none';
-  if (make === 'sea') return 'liquid';
+  if (make === 'sea' && openSeaClimate(warmthK, airPa)) return 'liquid';
   return warmthK < 273.15 ? 'ice' : 'vapour';
 }
 
@@ -95,7 +96,7 @@ function secondaryKgS(space: Space | null, radiusM: number) {
 
 function stateOf(budget: Budget, held: Reservoirs, profile: InsideProfile, space: Space | null, surface: Surface, totals: Totals, ageGyr: number): Solved {
   const { make, warmthK, lightWm2, radiusM } = surface;
-  const sea = seaOf(make, held.waterKg, warmthK);
+  const sea = seaOf(make, held.waterKg, warmthK, held.airPa);
   const enveloped = held.gasShare > 0;
   const strippable = enveloped || sea === 'vapour';
   const boiledKgS = strippable ? energyLimitedKgS(held.massKg, radiusM, lightWm2, ageGyr) : 0;

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { visitBar } from '../../../../src/app/flight/bar';
 import { bareControls } from '../../../../src/app/views/controls.dev';
 import { toggleInspect } from '../../../../src/app/views/inspect.dev';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
@@ -22,7 +23,7 @@ it('leaves a field requested in the URL when the visitor chooses another view', 
   const session = {
     obs: { shaderDebugMode: 0 }, debug: { ...DEBUG }, viewing: {}, markDirty: vi.fn(),
   };
-  const controls = bareControls(session, page.canvas, new URLSearchParams('field=land.height'));
+  const controls = bareControls(session, page.canvas, new URLSearchParams('field=land.height'), visitBar());
   await vi.waitFor(() => expect(session.debug.fields?.list.map(field => field.id)).toEqual(['land.height']));
   const list = page.document.querySelectorAll('select').find(node => node.getAttribute('aria-label') === 'View');
   list.value = 'patches';

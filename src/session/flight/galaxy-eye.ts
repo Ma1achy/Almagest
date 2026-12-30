@@ -1,10 +1,11 @@
-import { STELLAR_RADIUS } from '../../engine/render/debug-picture/view';
 import { cameraFocalPx, cameraScalePx, defaultCamera, type CameraState } from '../../engine/render/camera/flight/state';
 
 
-// source: bare page framing, the stellar diameter spans half the short side
+// source: e0d9805e3 renderer-session.ts defaultSessionState and core/camera.ts cameraScalePx: 36 px a length of the scene in 256, zoomed by .68
+const OPENING_SHARE = 36 / 256 * 0.68;
+
 export function galaxyDistance(camera: CameraState) {
-  return 4 * STELLAR_RADIUS * cameraFocalPx(camera) / Math.min(camera.width, camera.height);
+  return cameraFocalPx(camera) / (OPENING_SHARE * Math.min(camera.width, camera.height));
 }
 
 export function bareCamera(width?: number, height?: number) {

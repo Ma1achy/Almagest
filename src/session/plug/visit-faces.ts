@@ -16,5 +16,5 @@ export function visitFaces() {
 function open(universe: UniverseAsked, store: UniverseChanges) {
   const saving = savingFor(store, plugs);
   const cards: readonly ToolPlug[] = plugs.map(plug => plug.id === saving.plug.id ? { ...plug, gives: saving.plug.gives } : plug);
-  return { cards, take: facesFor(cards, universe), change: saving.change };
+  return { universe, cards, take: facesFor(cards, universe), change: saving.change };
 }

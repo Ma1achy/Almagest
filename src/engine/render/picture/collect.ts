@@ -10,6 +10,7 @@ import type { Answer } from '../../../universe/address/faces';
 import { makeDefaultObs } from '../camera/defaults';
 import { cameraFocalPx } from '../camera/flight/state';
 import { FrameLight } from '../debug-picture/light';
+import { Spectra } from '../debug-picture/spectra';
 import { Starlight } from '../debug-picture/starlight';
 import type { FlatScene } from '../debug-picture/scene';
 import type { FlatView } from '../debug-picture/view';
@@ -58,6 +59,7 @@ export class Collector {
   private lastSpectraPass = -1;
   private starCacheKey = '';
   private starCache?: CachedStars;
+  private channelRead?: { bands: FrameLight['bands']; revision: number; answer: Answer<Channels> };
   private readonly pointCache = new BoundedMap<string, PackedFramePointBatch>(16);
   sheets?: { readonly revision: number; of(address: string): MadeSheet | undefined };
   private passes = 0;
@@ -80,7 +82,7 @@ export class Collector {
   }
 
   private ensureStarCache(scene: FlatScene, channels: Channels): CachedStars {
-    const { spectra, marks, spaces } = scene;
+    const { spectra, spaces } = scene;
     if (spectra.changed || spectra.count !== this.lastSpectraCount || spectra.pass !== this.lastSpectraPass) {
       this.spectraRevision++;
       this.lastSpectraCount = spectra.count;
@@ -129,15 +131,11 @@ export class Collector {
       const { wm2PerNmgy } = channels;
       const specFloats = spectra.floats;
       const specWords = spectra.words;
-      const markFloats = marks.floats;
-      const markWords = marks.words;
-      const markStride = marks.stride;
       const lumSpaces = spaces as (LuminousSpace & BodySpace & Partial<CloudSpace>)[];
 
       for (let i = startRow * specStride; i < total * specStride; i += specStride) {
-        const mark = specWords[i]!;
-        const mAt = mark * markStride;
-        const frameIdx = markWords[mAt + 7]!;
+        const at = i + Spectra.position;
+        const frameIdx = specWords[at + 3]!;
         const space = lumSpaces[frameIdx];
         if (!space) continue;
         const address = space.light?.address ?? space.frame.id;
@@ -145,9 +143,9 @@ export class Collector {
         const temperatureK = specFloats[i + 2]!;
         let px: number, py: number, pz: number, radiusM: number, w0: number, w1: number, w2: number;
         if (temperatureK > 0) {
-          px = markFloats[mAt]! + markFloats[mAt + 4]!;
-          py = markFloats[mAt + 1]! + markFloats[mAt + 5]!;
-          pz = markFloats[mAt + 2]! + markFloats[mAt + 6]!;
+          px = specFloats[at]! + specFloats[at + 4]!;
+          py = specFloats[at + 1]! + specFloats[at + 5]!;
+          pz = specFloats[at + 2]! + specFloats[at + 6]!;
           radiusM = specFloats[i + 3]!;
           // source: Lambertian emitting sphere total power 4 * pi * R^2 * pi * B_nu.
           const areaFactor = FOUR_PI * Math.PI * radiusM * radiusM;
@@ -217,7 +215,7 @@ export class Collector {
       const s = spaces[i]!;
       if (s.light) {
         sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.key}:${s.light.nebulae ? this.sheets?.revision : ''}`;
-        for (const part of s.light.parts) sig += `:${part.matter}:${part.treeRoom}:${part.lum}`;
+        for (const part of s.light.parts) sig += `:${part.matter}:${part.treeRoom}:${part.lum}:${part.near?.revision ?? 0}`;
       }
       if (s.emitters?.length) {
         sig += `|E:${i}:${s.emitters.length}`;
@@ -226,16 +224,25 @@ export class Collector {
         sig += `|C:${i}:${s.cloudBricks.length}`;
       }
     }
+    if (scene.webLight) sig += `|W:${scene.webLight.revision}`;
     if (hosts.hasLightGivers) {
       sig += `|H:${frame.reading?.selectionId ?? 0}`;
     }
     return sig;
   }
 
+  private channels(): Answer<Channels> {
+    const { bands, revision } = this.light, held = this.channelRead;
+    if (held?.bands === bands && held.revision === revision) return held.answer;
+    const answer = channelsOf(bands);
+    this.channelRead = { bands, revision, answer };
+    return answer;
+  }
+
   collectMatter(frame: FlatFrame, hosts: Hosts<FlatFrame>): Answer<LightScene> {
     const { camera, scene } = frame;
     const { width, height } = camera;
-    const channels = channelsOf(this.light.bands);
+    const channels = this.channels();
     if (!channels.ok) return channels;
     const out = new LightScene({ width, height, focalPx: cameraFocalPx(camera) }, this.light.bands, channels.value);
     const spaces = scene.spaces as (LuminousSpace & BodySpace & Partial<CloudSpace>)[];
@@ -294,6 +301,7 @@ export class Collector {
       if (!result.ok) return result;
     }
 
+    out.webLight = scene.webLight;
     const sent = hosts.giveLight(frame, out, channels.value);
     return sent.ok ? succeeded(out) : sent;
   }
@@ -301,7 +309,7 @@ export class Collector {
   collectScene(frame: FlatFrame, view: FlatView, hosts: Hosts<FlatFrame>): Answer<LightScene> {
     const { camera, scene } = frame;
     const { width, height } = camera;
-    const channels = channelsOf(this.light.bands);
+    const channels = this.channels();
     if (!channels.ok) return channels;
     const out = new LightScene({ width, height, focalPx: cameraFocalPx(camera) }, this.light.bands, channels.value);
     const spaces: (LuminousSpace & BodySpace & Partial<CloudSpace>)[] = scene.spaces;

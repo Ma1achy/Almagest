@@ -1,11 +1,12 @@
 // source: cloud/landforms-water view.ts
+import { Tile } from '../tile';
 import { crevasseDepthM } from './ice/crevasses';
 import { SPECTRA, VISIBLE, eye, sample } from '../../../surfaces/materials.ts';
 import { edgePoint as home, past } from '../../cover/edge.ts';
 import { type Rock, face as F0, faceMost, faceOut, faceTone, solidGap } from '../../cover/face.ts';
 import { type Floor, floorAt, top as T0 } from '../../cover/floor.ts';
 import { type Wood, leafTint, stand, canopy, tree as TR, treeGap } from '../../cover/forest.ts';
-import { COVERS, DRY, type Cover, type Region, clamp, hash2D, mix, noise2D, plane, smooth } from './region.ts';
+import { COVERS, DRY, type Cover, type Region, clamp, hash2D, mix, noise2D, plane, smooth, top } from './region.ts';
 
 export interface View {
   name: string; eye: [number, number, number]; at: [number, number, number]; fov: number;
@@ -38,22 +39,40 @@ export function earthLook(over: { rock?: Mat; cover?: Partial<Record<Cover, Mat>
 
 const LEAF = [1, 1, 1], DIRT: RGB = [0.17, 0.15, 0.125], BLUE: RGB = [0.40, 0.66, 0.82];
 export interface Prep { hi: Float32Array[]; av: Float32Array[]; open: Float32Array; ox: Float32Array; oy: Float32Array; bound: Float32Array }
+class SurfaceFields implements Prep {
+  private rayFields?: Omit<Prep, 'av'>;
+  constructor(readonly av: Float32Array[], private readonly openRays: () => Omit<Prep, 'av'>) {}
+  private get rays() { return this.rayFields ??= this.openRays(); }
+  get hi() { return this.rays.hi; }
+  get bound() { return this.rays.bound; }
+  get open() { return this.rays.open; }
+  get ox() { return this.rays.ox; }
+  get oy() { return this.rays.oy; }
+}
+
 export function prepare(r: Region, look: Look): Prep {
-  const { n, dx } = r, bound = plane(n), h = plane(n), names = COVERS.filter(c => r.cover[c]);
-  for (let i = 0; i < n * n; i++) { h[i] = r.rock[i]! + r.soil[i]! + r.ice[i]!; let b = 0.35 * dx * 0.25; for (const c of names) { const w = r.cover[c]![i]!; if (w <= 0.01) continue; const m = look.cover[c]; b = Math.max(b, m.tree ? m.tree[1] * 1.25 : 0, (m.f?.stone ?? LIES[c]?.stone ?? 0) * 0.5); } bound[i] = b; }
+  const h = plane(r.n);
+  for (let i = 0; i < h.length; i++) h[i] = top(r, i);
+  const heights = new Tile(h, r.n, r.dx, false);
+  return new SurfaceFields(heights.lv, () => rayFields(r, look, h));
+}
+
+function rayFields(r: Region, look: Look, h: Float32Array) {
+  const { n, dx } = r, bound = plane(n), names = COVERS.filter(c => r.cover[c]);
+  for (let i = 0; i < n * n; i++) { let b = 0.35 * dx * 0.25; for (const c of names) { const w = r.cover[c]![i]!; if (w <= 0.01) continue; const m = look.cover[c]; b = Math.max(b, m.tree ? m.tree[1] * 1.25 : 0, (m.f?.stone ?? LIES[c]?.stone ?? 0) * 0.5); } bound[i] = b; }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x, sx = h[y * n + Math.min(n - 1, x + 1)]! - h[y * n + Math.max(0, x - 1)]!, sy = h[Math.min(n - 1, y + 1) * n + x]! - h[Math.max(0, y - 1) * n + x]!, s = Math.hypot(sx, sy) / 2 / dx; bound[i] = bound[i]! + look.rock.rough * Math.min(dx * 3, 60) * (s > 0.1 ? 1 : 0.4) + (s > 0.18 ? Math.min(4, s) * faceMost((r.cover.ice?.[i] ?? 0) > 0.4 ? look.iceFace : look.face) * smooth(0.3, 0.9, s + 0.3) + 1.2 : 1.3); }
   const m0 = plane(n), m1 = new Float32Array(n * n); for (let i = 0; i < n * n; i++) m1[i] = Math.max(h[i]! + bound[i]!, r.water[i]! + 0.3);
   const m2 = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = y * n; let b = m1[o + x]!; for (let p = Math.max(0, x - 2); p <= Math.min(n - 1, x + 2); p++) { const q = m1[o + p]!; if (q > b) b = q; } m2[o + x] = b; }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let b = -1e9; for (let p = Math.max(0, y - 2); p <= Math.min(n - 1, y + 2); p++) { const q = m2[p * n + x]!; if (q > b) b = q; } m0[y * n + x] = b; }
   if (r.vol) { const v = r.vol, z = v.z0 + v.nz * v.s; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = (x + 0.5) * dx, Y = (y + 0.5) * dx; if (X > v.x0 - dx && Y > v.y0 - dx && X < v.x0 + v.nx * v.s + dx && Y < v.y0 + v.ny * v.s + dx) m0[y * n + x] = Math.max(m0[y * n + x]!, z); } }
-  const hi = [m0], av = [h]; for (let m = n >> 1; m >= 1; m >>= 1) { const a = hi[hi.length - 1]!, c = av[av.length - 1]!, p = plane(m), q = plane(m); for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { const o = 2 * y * 2 * m + 2 * x, e = o + 2 * m; p[y * m + x] = Math.max(a[o]!, a[o + 1]!, a[e]!, a[e + 1]!); q[y * m + x] = (c[o]! + c[o + 1]! + c[e]! + c[e + 1]!) / 4; } hi.push(p); av.push(q); }
+  const hi = new Tile(m0, n, dx, false, Math.max).lv;
   const N = n >> 1, open = plane(N), ox = plane(N), oy = plane(N);
-  return { hi, av, open, ox, oy, bound };
+  return { hi, open, ox, oy, bound };
 }
 export class Drawer {
   r: Region; p: Prep; k: Look; size: number; levels: number; names: Cover[]; mats: Mat[]; cv: Float32Array[]; w = new Float64Array(16); iceAt = -1;
   constructor(r: Region, p: Prep, k: Look) {
-    this.r = r; this.p = p; this.k = k; this.size = r.n * r.dx; this.levels = p.hi.length - 1; this.names = COVERS.filter(c => r.cover[c] && c !== 'foam');
+    this.r = r; this.p = p; this.k = k; this.size = r.n * r.dx; this.levels = p.av.length - 1; this.names = COVERS.filter(c => r.cover[c] && c !== 'foam');
     this.mats = this.names.map(c => k.cover[c]); this.cv = this.names.map(c => r.cover[c]!); this.iceAt = this.names.indexOf('ice'); this.F = { ...k.floor }; }
   hx = 0; hy = 0;
   go(x: number, y: number): void { if (this.r.outside === 'edge') { past({ size: this.size, low: this.r.band?.low, high: this.r.band?.high, seed: this.r.seed }, x, y); this.hx = clamp(home.x, 0, this.size * 0.999999); this.hy = clamp(home.y, 0, this.size * 0.999999); } else { this.hx = this.fold(x); this.hy = this.fold(y); } }

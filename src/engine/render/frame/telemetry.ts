@@ -12,7 +12,7 @@ export interface GpuSubpassTimingsMs {
   lodSpawnMs: number;
   clearMs: number;
   cullCountMs: number;
-  extSplatMs: number;
+  extinctionMs: number;
   extResolveMs: number;
   dustVolumeMs?: number;
   dustDepositMs?: number;
@@ -33,7 +33,7 @@ export interface GpuSubpassTimingsMs {
   filmMs?: number;
 }
 export interface GpuPassTimingsMs {
-  splatsCullSortMs: number;
+  pointsCullSortMs: number;
   rasterMs: number;
   volumetricsMs: number;
   composeMs: number;
@@ -45,8 +45,8 @@ export interface FrameTelemetry {
   contents?: Contents;
   exposure?: { readonly settled: boolean };
   backend: 'webgpu' | 'canvas2d-fallback';
-  baseSplatCount: number;
-  activeSplatCount: number;
+  baseStarCount: number;
+  activeMarkCount: number;
   hierarchy: HierarchyStats;
   starfield: CameraStarfieldStats;
   modelRebuilds: number;

@@ -6,10 +6,14 @@ import { placeKey, WITHIN } from '../../universe/address/place-key';
 import { catalogueAddress } from '../../universe/catalogue/address';
 import type { BareSession } from '../../session/index';
 import type { BareTravel } from '../../session/flight/travel';
+import { designShot } from '../../session/flight/shot.dev';
+import { shotFlags } from '../../session/flight/shot-flags.dev.mjs';
+import { designNamed } from '../../session/worlds/design';
 import { sayFault } from '../../session/plug/register';
 import { usage } from '../verbs.mjs';
 import { Approach, legsTo, smallNamed } from './small.dev';
-import { settled, settledOrFail, settledSoFar, turnOf, type Waits } from '../agent/settled.dev';
+import { settled, turnOf, type Waits } from '../agent/settled';
+import { settledOrFail, settledSoFar } from '../agent/settled.dev';
 
 export function poseOf(s: BareSession) {
   const { camera } = s, r = cameraRotationMatrix(camera);
@@ -34,7 +38,7 @@ export function starAt(s: BareSession) {
   const number = star.in ? numberOf({ galaxy: addressOf(s.address), star, body: s.travel!.target || undefined }) : null;
   return { seed: star.seed, ...number && { number } };
 }
-const whereOf = (s: BareSession, steer: BareSteer) => ({ address: s.address, star: starAt(s), body: s.travel?.target || undefined, walking: steer.walking, ...poseOf(s) });
+const whereOf = (s: BareSession, steer: BareSteer) => ({ address: s.travel?.stars.focus.design?.scene.frame.parent?.id ?? s.address, star: starAt(s), body: s.travel?.target || undefined, walking: steer.walking, ...poseOf(s) });
 
 function starOnPicture(s: BareSession, travel: BareTravel) {
   const { width, height } = s.camera, spots: [number, number, number][] = [];
@@ -81,23 +85,45 @@ export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, 
   const [first = usage(FORMS), ...rest] = args, low = first.toLowerCase();
   const bodyNamed = (name: string) => s.travel?.targets.find(b => b.id.toLowerCase() === name || b.name.toLowerCase() === name);
   const arrived = async () => {
+    if (!settles) steer.finishCourse();
+    if (!steer.flying) return;
     if (!await until(s, waits, () => !steer.flying, mostMs)) usage('Still on the way after ' + within + ' s. Give a longer --within, or ask where');
   };
-  const whole = args.join(' ');
-  const numbered = isNumber(whole), explicit = numbered || whole.includes(WITHIN) || catalogueAddress(whole).ok || /^-?\d+\//.test(whole);
-  const flightOptions = ['distance', 'height', 'aim', 'lens', 'at', 'ticks', 'spot'].some(key => flags[key] !== undefined);
+  const words = args.join(' ');
+  const shot = designShot(words);
+  if (shot && !shot.address) return usage(shot.reason ?? 'This shot has no address');
+  const whole = shot?.address ?? words;
+  const flightFlags = shot ? shotFlags(shot, flags) : flags;
+  const numbered = isNumber(whole), explicit = shot || numbered || designNamed(whole) || whole.includes(WITHIN) || catalogueAddress(whole).ok || /^-?\d+\//.test(whole);
+  const flightOptions = ['distance', 'height', 'aim', 'lens', 'at', 'ticks', 'spot', 'stand'].some(key => flags[key] !== undefined);
   const point = bodyNamed(low) ? rest : args;
   const pointBody = bodyNamed(low)?.id ?? s.travel?.target;
-  const pointStar = s.travel?.stars.star?.in;
+  const design = s.travel?.stars.focus.design;
+  const pointStar = design?.scene.of ?? s.travel?.stars.star?.in;
   const pointAddress = flightOptions && point.length === 2 && point.every(word => Number.isFinite(Number(word))) && pointBody && pointStar
-    ? placeKey({ galaxy: s.address, star: pointStar, body: pointBody }) : undefined;
+    ? placeKey({ galaxy: design?.scene.frame.parent?.id ?? s.address, star: pointStar, body: pointBody }) : undefined;
+  let landing: { plannedS: number; jumpMs: number; waitingMs: number } | undefined;
+  const landed = async () => {
+    if (settles) return until(s, waits, () => steer.walking, mostMs);
+    const startMs = performance.now(), endMs = startMs + mostMs;
+    let plannedS = 0, jumpMs = 0;
+    while (!steer.walking && performance.now() < endMs) {
+      const before = performance.now();
+      const leg = steer.finishLandingLeg();
+      jumpMs += performance.now() - before;
+      if (leg !== undefined) plannedS += leg;
+      else if (!steer.walking) await turnOf(waits);
+    }
+    landing = { plannedS, jumpMs, waitingMs: performance.now() - startMs - jumpMs };
+    return steer.walking;
+  };
   if (explicit || pointAddress) {
-    const went = await (await import('./address.dev')).goAddress(s, steer, waits, pointAddress ?? whole,
-      pointAddress ? { ...flags, spot: point.join(',') } : flags, within, settles);
+    const went = await (await import('./address')).goAddress(s, steer, waits, pointAddress ?? whole,
+      pointAddress ? { ...flightFlags, spot: point.join(',') } : flightFlags, within, settles);
     if (!went.ok) return usage(went.error.kind === 'usage' ? went.error.say : sayFault(went.error));
-    return { before, after: whereOf(s, steer), ...went.value, bodies: s.travel?.targets.map(b => b.id), late: s.flat?.numbers.late ?? 0 };
+    return { before, after: whereOf(s, steer), ...went.value, bodies: s.travel?.stars.focus.design?.scene.spheres.map(body => body.id) ?? s.travel?.targets.map(b => b.id), late: s.flat?.numbers.late ?? 0 };
   }
-  if (flightOptions) usage('Give a catalogue address with distance, height, aim, lens or date');
+  if (flightOptions) usage('Give a design or an address with distance, height, aim, lens or date');
   const small = !GOES.has(low) && !bodyNamed(whole.toLowerCase()) ? await goSmall(s, steer, waits, whole, mostMs) : false;
   if (small) {
     if (settles) await settledOrFail(s, waits, mostMs);
@@ -125,7 +151,7 @@ export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, 
     await arrived();
   } else if (low === 'land') {
     if (!steer.land()) usage(steer.message || 'Visit a star first with go star');
-    if (!await until(s, waits, () => steer.walking, mostMs)) usage('Not on the ground after ' + within + ' s: ' + stuck(s, steer) + '. Give a longer --within');
+    if (!await landed()) usage('Not on the ground after ' + within + ' s: ' + stuck(s, steer) + '. Give a longer --within');
   } else {
     const travel = s.travel?.stars.system ? s.travel : usage('Visit a star first with go star');
     const bare = Number.isFinite(Number(first)), body = bare ? travel.target || usage(FORMS) : bodyNamed(low)?.id;
@@ -137,7 +163,7 @@ export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, 
       if (!choice.ok) usage(choice.error.message);
       if (!await until(s, waits, () => !!travel.ground(body), mostMs)) usage('No ground here, or it is not made yet');
       steer.over(body, point[0]!, point[1]!);
-      if (!await until(s, waits, () => steer.walking, mostMs)) usage('Not on the ground after ' + within + ' s: ' + stuck(s, steer) + '. Give a longer --within');
+      if (!await landed()) usage('Not on the ground after ' + within + ' s: ' + stuck(s, steer) + '. Give a longer --within');
     } else {
       if (!steer.go(body)) usage(steer.message);
       await arrived();
@@ -146,7 +172,7 @@ export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, 
   if (settles) await settledOrFail(s, waits, mostMs);
   const after = whereOf(s, steer);
   if (JSON.stringify(before) === JSON.stringify(after)) usage('Nothing changed: already there');
-  return { before, after, bodies: s.travel?.targets.map(b => b.id), late: s.flat?.numbers.late ?? 0 };
+  return { before, after, ...landing, bodies: s.travel?.targets.map(b => b.id), late: s.flat?.numbers.late ?? 0 };
 }
 
 const changedOr = (before: ReturnType<typeof poseOf>, s: BareSession, why: string) => {

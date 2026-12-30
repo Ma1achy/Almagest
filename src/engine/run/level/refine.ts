@@ -14,7 +14,7 @@ function refine(a: number, b: number, t: number, fine: number, share: number) {
 }
 
 export function refineGrid(parent: Grid, fine: Grid, side: number, tile: { face: number; i: number; j: number },
-  share: number, nodeFields: (rows: Uint32Array, index: number) => Float32Array) {
+  share: number, nodeFields: (rows: Uint32Array, index: number) => Float32Array, sameLevel = false) {
   const row = side + 1, axis = axisOf(tile.face);
   const channels = nodeFields(fine.rows!, 0).length;
   const fields = new Float32Array(channels * fine.pointsM.length);
@@ -24,7 +24,7 @@ export function refineGrid(parent: Grid, fine: Grid, side: number, tile: { face:
     // source: gridFaces splits each square along the upper right to lower left diagonal
     const x = (tile.i & 1) * side + n % row, y = (tile.j & 1) * side + Math.floor(n / row);
     const from = (y >> 1) * row + (x >> 1);
-    const left = from + (x & 1), right = from + (y & 1) * row;
+    const left = sameLevel ? n : from + (x & 1), right = sameLevel ? n : from + (y & 1) * row;
     const a = parent.pointsM[left]!, b = parent.pointsM[right]!;
     // source: the midpoint in cube face coordinates divides the edge in inverse proportion to depth
     const t = left === right ? 0 : a[axis]! / (a[axis]! + b[axis]!);

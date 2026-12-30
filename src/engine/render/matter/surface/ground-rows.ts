@@ -5,6 +5,8 @@ import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { family } from '../../../simulate/matter/families/index';
 import { GRAINS_ON_SURFACE } from '../../../simulate/matter/families/grains';
 import { KINDS, isRecipe, RECIPES } from '../../../simulate/matter/kinds';
+import { isMixture } from '../../../../core/physics/matter/substances/tables/mixtures';
+import { mixtureRecipe } from '../../../simulate/matter/ground-mixtures';
 import { isDesign, patterned } from '../../../simulate/matter/patterns';
 import { made } from '../../../simulate/matter/mixture';
 import { materialRandom, materialHash } from '../../../simulate/matter/laws';
@@ -93,7 +95,7 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
     ),
   };
   return [...soils, 'pebbles', 'slabs'].map(name => {
-    const make = Object.hasOwn(build, name) ? build[name] : isRecipe(name) ? RECIPES[name] : undefined;
+    const make = Object.hasOwn(build, name) ? build[name] : isRecipe(name) ? RECIPES[name] : isMixture(name) ? () => mixtureRecipe(name) : undefined;
     if (!make) return null;
     const row = varied(lives(make()), byName(w.seed, 'land', name));
     return patterned(row, row.family === family('ice') ? 'ice' : isDesign(name) ? name : row.family === family('grains') ? 'regolith' : 'bedrock');

@@ -8,7 +8,7 @@ import { cameraViewKey, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
 import { noteFault } from '../../../core/workers/spawn';
 import type { DebugOverlayConfig } from '../../../makers/cosmos/galaxy/types';
-import { TURN_ROOM, type BareAnswer, type BareMessage, type BareParts, type BareRequest, type ChangeMark, type GalaxyTime, type Inquiry, type Opening } from './choice';
+import { TURN_ROOM, type BareAnswer, type BareMessage, type BareParts, type BareRequest, type ChangeMark, type GalaxyTime, type Inquiry, type Opening, type WebOpening } from './choice';
 import type { BodyScene } from '../../simulate/worlds/scene';
 import { SystemRecords } from '../../run/worlds/records';
 import type { LayerChoice } from '../debug-picture/draws';
@@ -22,7 +22,9 @@ import { showFrame } from './world';
 import type { FrameReading } from '../level/world';
 import type { Moment } from '../../../universe/time/clock';
 import type { GpuContext } from '../gpu/context.gpu';
+import { WholeGalaxy } from '../picture/whole-galaxy';
 import { pictureExact, pictureLook, pictureMode } from '../picture/mode';
+import { lightStillComing } from './first-light';
 import type { FrameTelemetry } from './telemetry';
 
 export interface Visit {
@@ -46,14 +48,14 @@ export class BareRenderer {
     lightPixels: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0,
     lightBinDispatches: 0, lightComposeDispatches: 0, lightMaxPtSlots: 0,
     lightStride: 1, lightExact: 0, lightSettled: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
-  readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0 };
+  readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0, firstLightMs: undefined as number | undefined };
   private readonly telemetry: FrameTelemetry = {
-    backend: 'webgpu', baseSplatCount: 0, activeSplatCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
+    backend: 'webgpu', baseStarCount: 0, activeMarkCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
     hierarchy: { activeL0: 0, activeL1: 0, activeL2: 0, residentBlocks: 0, maxBlocks: 0,
       cacheHits: 0, cacheMisses: 0, spawnsThisFrame: 0, visibleBricks: 0, culledBricks: 0 },
     starfield: { baseStarCount: 0, dynamicPrimCount: 0, activeOctreeLevels: 0, cachedCells: 0, cellHits: 0, cellMisses: 0 },
   };
-  private link?: FrameWorker<BareAnswer, Opening>;
+  private link?: FrameWorker<BareAnswer, Opening, WebOpening>;
   workMs?: number;
   private plan?: TravelPlan<CameraState>;
   private readonly forecast = makeForecast();
@@ -71,6 +73,8 @@ export class BareRenderer {
   private readonly questions = new BareQuestions(() => this.gpu.onOpticsReady?.());
   memory?: Record<string, number>;
   onGalaxyTime?: (address: string, time: GalaxyTime) => void;
+  onWebOpen?: (opening: WebOpening) => void;
+  onOpenFault?: (why: string) => void;
   onOpen?: (opening: Opening) => void;
   private failed = false;
   private wake?: 'now' | 'behind';
@@ -142,7 +146,7 @@ export class BareRenderer {
     return link;
   }
 
-  resume(link: FrameWorker<BareAnswer, Opening>) {
+  resume(link: FrameWorker<BareAnswer, Opening, WebOpening>) {
     this.link = link;
     this.busy = link.draining;
     link.attach(message => {
@@ -165,7 +169,8 @@ export class BareRenderer {
 
   get seenMs() { return this.nowS * 1000; }
   get ready() { return !!this.answer && !this.failed; }
-  get waiting() { return !this.failed && (this.busy && !this.behind || !!this.queued || this.pending > this.pendingBehind || !this.answer || this.host.picture.waiting || this.host.lightWaiting); }
+  get waiting() { return !this.failed && (this.busy && !this.behind || !!this.queued || this.pending > this.pendingBehind || !this.answer || this.host.picture.waiting || this.host.lightWaiting || this.questions.awaiting); }
+  get choosing() { return this.busy || !!this.queued; }
   get saturated() { return this.pending >= 2; }
   private readonly records = new SystemRecords();
   *heldStars(address?: string) {
@@ -184,8 +189,18 @@ export class BareRenderer {
     const start = profileMs(), { startup, numbers } = this;
     let behind = false;
     if ('refused' in data) { noteFault(data.refused); this.refused(data.refused); return; }
-    if ('opened' in data) {
+    if ('webOpened' in data) {
       startup.openMs = start - this.started - startup.deviceMs;
+      this.onWebOpen?.(data.webOpened);
+      return;
+    }
+    if ('told' in data && !('reading' in data)) {
+      this.questions.answer(data.inquiryId, data.told);
+      return;
+    }
+    if ('openingFault' in data) { this.onOpenFault?.(data.openingFault); return; }
+    if ('opened' in data) {
+      if (!startup.openMs) startup.openMs = start - this.started - startup.deviceMs;
       startup.recordMs = data.opened.catalogueMs.record;
       this.onOpen?.(data.opened);
     } else if ('wake' in data) {
@@ -225,11 +240,11 @@ export class BareRenderer {
     if (time) this.onGalaxyTime?.(data.reading.eye.address, time);
     if ('workMs' in data && typeof data.workMs === 'number') this.workMs = data.workMs;
     this.answer = data;
-    if (data.told !== undefined) this.questions.answer(data.told);
+    if (data.inquiryId !== undefined && data.told !== undefined) this.questions.answer(data.inquiryId, data.told);
     const { scene, numbers, telemetry } = this;
     scene.apply(data);
     if (data.web) {
-      this.host.webMarks.update(data.web, scene.marks.stride);
+      this.host.webMarks.receive(data.web, scene.marks.stride);
       this.growsUntilS = data.web.growsUntilS ?? this.growsUntilS;
     }
     if (data.structure) { this.structure = data.structure; this.starFrame = data.reading.eye.address; telemetry.modelRebuilds++; }
@@ -240,8 +255,7 @@ export class BareRenderer {
       pageBodies: this.bodies, population: this.gpu.population, timing: this.intervals, ...this.parts.buffers?.(),
     }) };
     if (data.stars) telemetry.starfield = data.stars;
-    telemetry.baseSplatCount = data.stars?.baseStarCount ?? 0;
-    telemetry.activeSplatCount = this.host.webMarks.count + scene.marks.count;
+    telemetry.baseStarCount = data.stars?.baseStarCount ?? 0;
     numbers.visited = data.visited; numbers.galaxies = data.galaxies; numbers.standsFor = data.standsFor ?? data.galaxies;
     numbers.patches = data.patches; numbers.things = data.things;
     if (numbers.firstMs === null) this.startup.firstReceiveMs += profileMs() - start;
@@ -260,9 +274,9 @@ export class BareRenderer {
     const marks = visit.changeMarks?.(), newMarks = marks !== this.marks && !!(marks?.length || this.marks?.length);
     const picture = this.host.picture.needs('reading');
     const litMode = pictureMode(debug.system);
-    const key = [address, eye, camera.flyVel, camera.goToFlight?.endPos, camera.goToFlight?.endQuat, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, !picture && debug.items, debug.system, litMode ? this.host.light.revision : '', debug.fields && JSON.stringify(debug.fields)].join('/');
+    const key = [address, eye, camera.flyVel, camera.goToFlight?.endPos, camera.goToFlight?.endQuat, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, debug.items, debug.system, JSON.stringify(debug.overlays), litMode ? this.host.light.revision : '', debug.fields && JSON.stringify(debug.fields)].join('/');
     const changed = key !== this.sent || this.plan !== visit.forecast;
-    const look = this.look || !!this.questions.next;
+    const query = this.questions.next, look = this.look || !!query;
     if (!this.measure && !look && !this.wake && !changed && !systemRecords && bodies === this.bodies &&
         edits === this.edits && time === this.time && !newMarks) return;
     this.behind = behind && this.wake !== 'now' && !changed;
@@ -279,7 +293,7 @@ export class BareRenderer {
     if (this.measure) request.measure = true;
     if (this.wake) request.wake = true;
     if (look) request.look = true;
-    if (this.questions.next) request.inquire = this.questions.next;
+    if (query) { request.inquire = query.ask; request.inquiryId = query.id; }
     if (!this.begun) request.font = this.parts.font;
     if (this.bodies !== bodies) request.bodies = bodies;
     if (newMarks) request.changeMarks = marks ? [...marks] : [];
@@ -289,6 +303,7 @@ export class BareRenderer {
     this.start();
     const sent = this.link!.send(request, visit.workState);
     if (!sent.ok) return this.refused('Cannot send the view to the worker. ' + String(sent.error.cause));
+    if (query) this.questions.sent(query.id);
     this.numbers.requests++;
     this.plan = visit.forecast;
     this.sent = key; this.begun = true; this.bodies = bodies; this.edits = edits; this.time = time; this.marks = marks;
@@ -298,15 +313,22 @@ export class BareRenderer {
     this.queued = undefined;
   }
 
+  private readonly whole = new WholeGalaxy();
   render(visit: Visit, force: boolean, began: number, behind = false) {
     const { camera } = visit, frames = visit.flightFrames();
     const start = profileMs(), { numbers, telemetry } = this;
     numbers.prepareMs = start - began;
     this.nowS = began / 1000;
     this.host.layers = visit.debug.layers;
+    this.host.markOverlays = visit.debug.overlays;
+    this.host.markView = visit.debug.markView;
+    this.host.axes = visit.debug.showAxesAndDustBox;
     this.host.lightMode = pictureMode(visit.debug.system);
+    if (this.host.catalogueMarks) this.host.webMarks.uploadReceived();
+    telemetry.activeMarkCount = (this.host.catalogueMarks ? this.host.webMarks.count : 0) + this.scene.marks.count;
     this.host.lightExact = pictureExact(visit.debug.system);
-    if (this.host.see(visit.travel?.obs, pictureLook(visit.debug.system))) this.host.redraw();
+    if (this.host.see(visit.travel?.obs, pictureLook(visit.debug.system, this.whole.seenFrom(camera, frames, visit.address)))) this.host.redraw();
+    this.host.aim(camera, frames, visit.address);
     this.host.view.allFar = !!visit.debug.allFar;
     if (this.host.view.nowS < this.growsUntilS) {
       this.host.view.nowS = this.nowS;
@@ -324,7 +346,7 @@ export class BareRenderer {
     this.countLate();
     telemetry.stands = shown;
     telemetry.held = !shown;
-    if (answer) {
+    if (answer && (frames.scene.kind !== 'universe' || !this.host.lightMode || this.scene.webLight?.count)) {
       const done = this.draw(this.scene, camera, frames, force || !!this.onFree, start, answer.reading, !numbers.late, behind);
       if (done && !answer.coarse) this.startup.detailMs ||= profileMs() - this.started;
     }
@@ -358,6 +380,9 @@ export class BareRenderer {
     if (!showFrame(this.hosts, { scene, camera, frames, force, reading: reading ?? this.answer?.reading }, reading)) return;
     if (reading && !this.failed) this.numbers.error = reading.faults.join('\n');
     this.rate(start);
+    if (this.startup.firstLightMs === undefined && this.host.lightShown && !lightStillComing(scene, frames.scene.kind === 'universe').length) {
+      this.startup.firstLightMs = profileMs() - this.started;
+    }
     if (this.numbers.firstMs === null) {
       this.numbers.firstMs = profileMs() - this.started;
       if (reading) this.startup.firstDrawMs = reading.ms.place + reading.ms.draw;

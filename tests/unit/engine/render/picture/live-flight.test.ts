@@ -11,6 +11,7 @@ import { Collector } from '../../../../../src/engine/render/picture/collect';
 import * as packing from '../../../../../src/engine/render/picture/pack';
 import { createSurfaceHitGrid, LightScene, SURFACE_HIT_FLOATS, writeSurfaceHit, type BodyShaderPart, type CustomVolumeGiver } from '../../../../../src/engine/render/picture/contract';
 import { pictureExact, pictureMode } from '../../../../../src/engine/render/picture/mode';
+import { LOOK_COMPUTE_PIPELINES } from '../../../../../src/engine/render/camera/developed/chain.gpu';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
 import { traceReference } from '../../../../../src/engine/render/picture/reference';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
@@ -60,7 +61,7 @@ it('shows a complete picture every moving frame in flight, settles when still, a
   host.lightMode = 'light';
   expect(host.lightExact).toBe(false);
   host.prepare({ scene, camera: baseCamera, frames, reading, force: false });
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
   await new Promise(resolve => setTimeout(resolve, 0));
 
   for (let f = 0; f < 20; f++) {
@@ -120,7 +121,7 @@ it('never gathers, packs or uploads a galaxy and 4000 stars again on head turns'
 
   host.lightMode = 'light';
   host.prepare({ scene, camera: baseCamera, frames, reading, force: false });
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
   await new Promise(resolve => setTimeout(resolve, 0));
 
   expect(host.prepare({ scene, camera: baseCamera, frames, reading, force: false })).toBe(true);
@@ -308,11 +309,11 @@ fn test_vol_reading(reading: u32) -> u32 { return 0u; }
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, flatScene);
   host.lightMode = 'light';
   host.prepare({ scene: flatScene, camera, frames, reading, force: false });
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
   await new Promise(resolve => setTimeout(resolve, 0));
 
   expect(host.prepare({ scene: flatScene, camera, frames, reading, force: false })).toBe(true);
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + 1));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES + 1));
   host.draw({ scene: flatScene, camera, frames, reading, force: false });
   expect(encodedHits).toBe(1);
   expect(receivedStride).toBe(SURFACE_HIT_FLOATS);
@@ -346,7 +347,7 @@ it('preserves reprojected pinpoint stars without erasing them or smearing 9x9 bl
   const live = runGpuBinnedPicture(makeStarScene(0), {
     stride: 4,
     settleFrames: 1,
-    prevRadiance: prev.resolvedBuf,
+    previous: prev,
   });
 
   const star1 = 3 * 16 + 3;
@@ -355,4 +356,31 @@ it('preserves reprojected pinpoint stars without erasing them or smearing 9x9 bl
   expect(live.radianceWm2Sr[3 * star1]!).toBeGreaterThan(100);
   expect(live.radianceWm2Sr[3 * star2]!).toBeGreaterThan(100);
   expect(live.radianceWm2Sr[3 * emptyNearStar1]!).toBeLessThan(1e-6);
+});
+
+it('draws a standing picture whole before far tiles restart it, and lets a galaxy that comes restart it at once', async () => {
+  const sim = strictGpuDevice({ stats: { lit: 200, totalSamples: 800, maxSamples: 8, refWm2Sr: 0.4 } });
+  const host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1);
+  const camera = { ...defaultCamera(1280, 960), mode: 'fly' as const };
+  const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
+  const scene = makeGalaxyFlatScene(frames, 20), space = scene.spaces[0]! as LuminousSpace;
+  const far = (revision: number) => ({ count: 1, data: new Float32Array(12), generalCandidates: 0, hasOpaque: false, revision, bands: { rows: new Float32Array(4), limitM: 1 } });
+  scene.webLight = far(1);
+  host.lightMode = 'light';
+  const show = () => { host.prepare({ scene, camera, frames, reading, force: false }); host.draw({ scene, camera, frames, reading, force: false }); };
+  show();
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  show();
+  const packed = vi.spyOn(packing, 'packLightMatter');
+  scene.webLight = far(2);
+  show();
+  expect(host.lightWaiting).toBe(true);
+  expect(packed).not.toHaveBeenCalled();
+  space.light = { ...space.light!, watts: [2e36, 2e36, 2e36] };
+  show();
+  expect(packed).toHaveBeenCalledTimes(1);
+  scene.webLight = far(3);
+  for (let i = 0; i < 400 && packed.mock.calls.length < 2; i++) { expect(host.lightWaiting).toBe(true); show(); }
+  expect(packed).toHaveBeenCalledTimes(2);
 });

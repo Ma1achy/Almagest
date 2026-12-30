@@ -3,6 +3,7 @@ import { hasPlants } from '../wet';
 import { draw } from '../../../../core/random/chain';
 import type { Magnet } from '../../../cosmos/magnetism/records';
 import type { InsideProfile } from '../../../cosmos/interiors/records';
+import type { WorldState } from '../../../cosmos/interiors/past/record';
 import { AU, luminosity, starsUnder, worldSeed, type Body, type StarSystem } from '../../../../universe/systems/record';
 import { crustCause } from './crust';
 import { level, levelAt } from './globe';
@@ -33,11 +34,15 @@ export interface PlanetFromBody extends Planet {
   readonly radiusM?: number;
   readonly internalFluxWm2?: number;
 }
-export function livingPlanet(s: StarSystem, b: Body, inside?: InsideProfile): PlanetFromBody {
-  const sky = skyOf(s, b), made = fromBody({ ...b, still: b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0) }, landSeed(s, b), s.spec.age, pastOf(s, b));
-  const base: PlanetFromBody = { ...made, radiusM: b.radius, ...sky && { sky }, ...inside && { internalFluxWm2: inside.heat.surfaceFluxWm2 } };
+export function livingPlanet(s: StarSystem, b: Body, inside?: InsideProfile, dated?: WorldState): PlanetFromBody {
+  const sky = skyOf(s, b);
+  const body = dated ? { ...b, make: dated.surface, air: dated.airPa, warmth: dated.warmthK } : b;
+  const still = b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0);
+  const made = fromBody({ ...body, still }, landSeed(s, b), dated?.ageGyr ?? s.spec.age, pastOf(s, b));
+  const internalFluxWm2 = dated?.heatWm2 ?? inside?.heat.surfaceFluxWm2;
+  const base: PlanetFromBody = { ...made, ...dated && dated.sea !== 'liquid' && { water: 0 }, radiusM: b.radius, ...sky && { sky }, internalFluxWm2 };
   const crust = !base.giant && (inside ? inside.bodyClass === 'rocky' || inside.bodyClass === 'icy' : b.make === 'sea' && wet(base));
-  const p = crust && !OLD_LANDS.has(`${s.spec.seed} ${b.id}`) ? { ...base, tectonics: crustCause(base, inside) } : base;
+  const p = crust && !OLD_LANDS.has(`${s.spec.seed} ${b.id}`) ? { ...base, tectonics: crustCause(base, inside, dated) } : base;
   const imagined = b.carries?.imagined;
   if (imagined === undefined) return p;
   const suns = b.orbit ? sunsOf(s, b) : 1;

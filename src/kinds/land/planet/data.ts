@@ -7,7 +7,7 @@ export type Vector3 = [number, number, number];
 export const unit = (a: Vector3): Vector3 => { const n = Math.hypot(...a); return [a[0] / n, a[1] / n, a[2] / n]; };
 export const lin = (...t: [number, Vector3][]): Vector3 => { const o: Vector3 = [0, 0, 0]; for (const [k, v] of t) for (let i = 0; i < 3; i++) o[i]! += k * v[i]!; return o; };
 export const lonlat = (lo: number, la: number): Vector3 => { const o = lo * Math.PI / 180, a = la * Math.PI / 180; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };
-export const eastNorth = (d: Vector3): [Vector3, Vector3] => { const r = Math.max(Math.hypot(d[0], d[1]), 1e-9), e: Vector3 = [-d[1] / r, d[0] / r, 0]; return [e, cross(d, e)]; };
+export { eastNorth } from '../../../core/physics/frames/stand';
 
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 export function half(x: number): number {

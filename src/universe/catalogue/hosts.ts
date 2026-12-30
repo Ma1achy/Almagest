@@ -168,11 +168,21 @@ const none = new Float64Array(0);
 function reachOf(k: Knot, fromCells: Vec3, wideCells: number, cellMpc: number, law: boolean, space: Cosmology) {
   const f = k.total, out = new Float64Array(8 * SUBS * 6), part = wideCells / 4, step = law ? Math.max(1, part / 4) : Math.floor(part / 4), stray = law ? STRAY.law : STRAY.peaks, corner = k.peaks.corner;
   const box = (lo: number[], w: number) => law ? giantsBy(k, lo.map((v, a) => v * cellMpc - corner[a]!) as Vec3, w * cellMpc, space) : none;
+  const width = Math.floor(wideCells / step) + 1;
+  const calm = law ? new Map<number, Vec3>() : undefined;
   for (let o = 0; o < 8; o++) for (let s = 0; s < SUBS; s++) {
     const lo = [((o >> 2) & 1) * 2 + ((s >> 2) & 1), ((o >> 1) & 1) * 2 + ((s >> 1) & 1), (o & 1) * 2 + (s & 1)].map((v, a) => fromCells[a]! + v * part), least = [0, 0, 0], most = [0, 0, 0], g = box(lo, part);
     for (let x = lo[0]!; x <= lo[0]! + part; x += step) for (let y = lo[1]!; y <= lo[1]! + part; y += step) for (let z = lo[2]!; z <= lo[2]! + part; z += step) {
       const i = ((Math.round(x) - f.lo[0]) * f.n + Math.round(y) - f.lo[1]) * f.n + Math.round(z) - f.lo[2];
-      let p: Vec3 = law ? calmPull(k, x, y, z) : [f.data[1]![i]! * f.scale[1]!, f.data[2]![i]! * f.scale[2]!, f.data[3]![i]! * f.scale[3]!];
+      let p: Vec3;
+      if (calm) {
+        const key = (((x - fromCells[0]) * width + y - fromCells[1]) * width + z - fromCells[2]) / step;
+        const held = calm.get(key);
+        if (held) p = held;
+        else { p = calmPull(k, x, y, z); calm.set(key, p); }
+      } else {
+        p = [f.data[1]![i]! * f.scale[1]!, f.data[2]![i]! * f.scale[2]!, f.data[3]![i]! * f.scale[3]!];
+      }
       if (g.length) p = drawnIn(g, [x * cellMpc - corner[0], y * cellMpc - corner[1], z * cellMpc - corner[2]], p, 0);
       for (let a = 0; a < 3; a++) { least[a] = Math.min(least[a]!, p[a]!); most[a] = Math.max(most[a]!, p[a]!); }
     }

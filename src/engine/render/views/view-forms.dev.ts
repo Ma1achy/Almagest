@@ -69,7 +69,8 @@ export function formOf(owner: string, card: ViewCard, has = provided): OnBare | 
 
 function viewForm(owner: string, card: ViewCard): OnBare | undefined {
   if (card.onBare) return typeof card.onBare === 'function' ? card.onBare(styles) : card.onBare;
-  if (card.channel || card.id === 'bare' || card.id === 'patches') return;
+  if (card.channel || card.marks || card.id === 'patches') return;
+  if (card.id === 'none') return {};
   if (card.id === 'scattering') return material(card.id);
   switch (owner) {
     case 'galaxy-laws': return card.id === 'population' ? waits('the kind of each star among what its mark carries') : gas;

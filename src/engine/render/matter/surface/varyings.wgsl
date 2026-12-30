@@ -12,5 +12,7 @@ struct SurfaceVertex {
   @location(9) flow: vec4f,
   @location(10) shoreM: vec4f,
   @location(12) pageUV: vec2f,
+  @location(13) @interpolate(flat) uPerM: vec3f,
+  @location(14) @interpolate(flat) vPerM: vec3f,
   @location(11) @interpolate(flat) frame: u32,
 }

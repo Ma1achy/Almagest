@@ -12,7 +12,7 @@ import { oh12 } from '../physics/gas/light/metallicity';
 import { concentration } from '../physics/halo';
 import { ContractedHalo, GalaxyPotential } from '../physics/potential';
 import { isComposed } from '../scene/galaxy-spec';
-import { buildGalaxyStructureContext, type GalaxyStructureContext } from '../subsystems/galaxy-field';
+import { buildGalaxyStructureContext, restoreStructure, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../types';
 import { openMeetingContext, type MeetingContext, type MeetingParcelGrid } from './structure/meetings';
 import { proceduralParamsFromRecord } from './records';
@@ -42,10 +42,10 @@ export interface GalaxyLaws {
 
 export function openGalaxyLaws(
   record: GalaxyLawRecord,
-  options: { readonly formation?: Formation } = {},
+  options: { readonly formation?: Formation; readonly structure?: GalaxyStructureContext } = {},
 ): GalaxyLaws {
   const params = proceduralParamsFromRecord(record);
-  const structure = buildGalaxyStructureContext(params, true);
+  const structure = options.structure ? restoreStructure(options.structure, params) : buildGalaxyStructureContext(params, true);
   const input = galaxyInput(params, true);
   const potential = structure.gas?.model ?? structure.potential ?? new GalaxyPotential(input);
   const haloMass = Math.max(record.causes.stellarMassMsun * 3, record.causes.haloMassMsun);

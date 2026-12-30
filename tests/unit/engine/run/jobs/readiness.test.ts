@@ -98,3 +98,27 @@ it.each(['starting', 'running'])('enforces a %s worker deadline without animatio
   expect(await settled).toContain(state === 'running' ? 'no answer' : 'did not start');
   expect(terminated).toBe(1);
 });
+
+it('sends an immutable map once per hand and keeps the right input when the next map arrives', async () => {
+  const { sharedInput } = await import('../../../../../src/engine/run/jobs/crew');
+  type Port = import('../../../../../src/engine/run/jobs/crew').CrewPort;
+  const calls: import('../../../../../src/engine/run/jobs/crew').CrewCall[] = [];
+  let sent = 0;
+  const receive = sharedInput();
+  const port: Port = { terminate() {}, postMessage(message) {
+    if (!('job' in message)) return;
+    const call = structuredClone(message);
+    if ('preview' in (call.data as object)) sent++;
+    receive(call);
+    calls.push(call);
+    port.onmessage!({ data: { id: call.id, made: {} } } as MessageEvent);
+  } };
+  const crew = workerCrew(() => port, 1);
+  const first = { seed: 1 }, next = { seed: 2 };
+  for (const preview of [first, first, next, next, first]) {
+    await crew.run('planet', 'preview', { preview }, 2, undefined, undefined, undefined, undefined, undefined, 'preview');
+  }
+  expect(sent).toBe(3);
+  expect(calls.map(call => call.data)).toEqual([first, first, next, next, first].map(preview => ({ preview })));
+  crew.stop();
+});

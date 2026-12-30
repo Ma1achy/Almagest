@@ -20,7 +20,7 @@ function sunOverGround(s: StarSystem, b: Body, seconds: number): Vector3 {
   const host = b.kind === 'moon' ? s.bodies.find(x => x.id === b.about)! : b;
   const sun = starsUnder(s, host.about!).reduce((p, q) => luminosity(q) > luminosity(p) ? q : p);
   const way = unit3(at.get(sun.id)!.map((x, i) => x - here[i]!));
-  return [dot3(way, axes[0]), -dot3(way, axes[1]), dot3(way, axes[2])];
+  return [dot3(way, axes[0]), dot3(way, axes[1]), dot3(way, axes[2])];
 }
 const systems = Array.from({ length: 60 }, (_, i) => makeSystem({ seed: i + 1, mass: i % 3 ? 0.9 : 0.35, age: 4.5, metals: 0 }));
 const wetBodies = systems.flatMap(s => s.bodies.filter(b => b.make === 'sea' && wet(livingPlanet(s, b))).map(b => ({ s, b, planet: livingPlanet(s, b) })));

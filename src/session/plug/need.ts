@@ -8,8 +8,10 @@ import type { Plug } from './contract';
 
 type Need = NonNullable<NonNullable<Plug['world']>['when']>;
 
-export function neededAt(id: string, need: Need, { camera, frames, time, debug }: BareRequest, how: Common): boolean {
-  if (debug.system?.startsWith(id + '/') || need.pictureModes && pictureMode(debug.system)) return true;
+export function neededAt(id: string, need: Need, { camera, frames, time, debug, pictureBands }: BareRequest, how: Common): boolean {
+  if (debug.system?.startsWith(id + '/') || pictureMode(debug.system) && debug.overlays?.some(({ marks }) => marks.world?.startsWith(id + '/')) ||
+      need.pictureModes && !!pictureBands) return true;
+  if (need.earlyRedshift === undefined) return false;
   const cosmos = cosmologyIn(how), ageGyr = cosmicGyrAt(time, how, cosmos);
   if (ageGyr > 0 && ageGyr <= cosmos.ageGyr(need.earlyRedshift)) return true;
   const eye = cameraPlace(camera, frames);

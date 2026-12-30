@@ -1,6 +1,12 @@
 import { cbrt, exp, log } from '../../math/det.ts';
 
+// source: CRC Handbook, carbon dioxide triple point and heat of sublimation.
+export const carbonDioxideIce = { triplePressurePa: 5.18e5, triplePointK: 216.58, latentHeatJKg: 5.71e5, gasConstantJKgK: 188.9 };
+
 export interface VapourRecord {
+  readonly frost?: { readonly traceLimit?: number; readonly mesosphericIce?: boolean } & (
+    { readonly substance: string } | { readonly densityKgM3: number }
+  );
   readonly name: string;
   readonly normalBoilingK?: number;
   readonly triplePointK: number;
@@ -14,6 +20,8 @@ export interface VapourRecord {
 // source: CRC Handbook of Chemistry and Physics; whole-weather state.rs
 export const WATER_VAPOUR: VapourRecord = {
   name: 'water',
+  // source: ESTIMATE cold trap in a wet atmosphere, 3–6 ppmv lower stratospheric water (SPARC WAVAS).
+  frost: { substance: 'clear ice', traceLimit: 5e-6, mesosphericIce: true },
   triplePointK: 273.16,
   triplePressurePa: 611.657,
   latentHeatJKg: 2.501e6,
@@ -25,6 +33,7 @@ export const WATER_VAPOUR: VapourRecord = {
 // source: NIST WebBook; whole-weather state.rs (Titan methane)
 export const METHANE_VAPOUR: VapourRecord & { readonly normalBoilingK: number } = {
   name: 'methane',
+  frost: { densityKgM3: 515 },
   normalBoilingK: 111.7,
   triplePointK: 90.69,
   triplePressurePa: 11696,
@@ -37,6 +46,7 @@ export const METHANE_VAPOUR: VapourRecord & { readonly normalBoilingK: number } 
 // source: NIST WebBook; whole-weather state.rs
 export const AMMONIA_VAPOUR: VapourRecord & { readonly normalBoilingK: number } = {
   name: 'ammonia',
+  frost: { densityKgM3: 817 },
   normalBoilingK: 239.8,
   triplePointK: 195.4,
   triplePressurePa: 6060,

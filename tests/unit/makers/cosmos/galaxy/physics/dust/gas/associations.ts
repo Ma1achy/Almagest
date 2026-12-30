@@ -59,7 +59,7 @@ export function checkAssociations() {
     const ctx = build(params), gas = ctx.gas!, dust = sceneDust(ctx);
     const records: ObRootDonor[] = [];
     const activity = sfActivityOf(params);
-    emitStarClustersSubsystem(undefined, ctx, {
+    emitStarClustersSubsystem(ctx, {
       nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0,
       nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0,
       nObMax: 96, obLum1e6LsunR: 1, sfActivity: activity, exactBudgetMode: true,
@@ -184,7 +184,7 @@ export function checkAssociations() {
     const peaks: number[][] = [[], []];
     const gmc = [0, 0];
     const catalogue = emitGasFieldDust(gas, 4600, 1);
-    for (const [i, s] of catalogue.splats.entries()) {
+    for (const [i, s] of catalogue.cloudRows.entries()) {
       const r = Math.hypot(s.x, s.y) * scale;
       if (r < lo || r >= hi) continue;
       const k = arm(r, Math.atan2(s.y, s.x));
@@ -217,8 +217,8 @@ export function checkAssociations() {
   it.each(['spiral', 'barred'] as const)('resolves curved, spaced %s feathers', name => {
     const ctx = build(PRESETS[name]), gas = ctx.gas!, scale = gas.kpcPerUnit;
     const paths = [...featherPaths(ctx, gas.model).values()].filter(p => p.points.length > 5);
-    const { splats } = emitGasFieldDust(gas, ctx.params.nDustEmit, 1);
-    const molecular = splats.filter(s => s.phase === 'cloud' || s.phase === 'H2');
+    const { cloudRows } = emitGasFieldDust(gas, ctx.params.nDustEmit, 1);
+    const molecular = cloudRows.filter(s => s.phase === 'cloud' || s.phase === 'H2');
     expect(molecular.filter(s => s.sx < 2 * s.sy).length).toBeGreaterThan(.2 * molecular.length);
     const arm = Math.atan(ctx.tanPitch), corotation = ctx.rCorotation * scale;
     const quantiles = (x: number[]) => [.16, .5, .84].map(q => +x.sort((a, b) => a - b)[Math.floor(q * x.length)]!.toFixed(2));

@@ -1,7 +1,7 @@
 import { smoothstep01 as smooth } from '../../../../../core/math/smooth';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE, LUT_FLUX } from '../../../../../makers/cosmos/galaxy/spectrum/band-table';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../makers/cosmos/galaxy/types';
-import { SplatArchetype, SplatFlags, SplatProvenance, metaArchetype, metaFlags, metaProvenance } from '../../../../../generated/abi.gen';
+import { STELLAR_POINT_FLOATS, Word } from '../../../../../makers/cosmos/galaxy/types';
+import { SourceShape, SourceFlags, SourceProvenance, metaArchetype, metaFlags, metaProvenance } from '../../../../../generated/abi.gen';
 
 export const CELLS = [256, 128] as const;
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15)); };
@@ -42,8 +42,8 @@ export function resolvedShare(flux: readonly number[], { optics: o, pixel }: Det
 export function pointRows(s: Float32Array, count: number): Uint32Array {
   const u = new Uint32Array(s.buffer, s.byteOffset, s.length), out: number[] = [];
   for (let i = 0; i < count; i++) {
-    const m = u[i * RADIATIVE_SPLAT_3D_FLOATS + Word.meta]!;
-    if (metaArchetype(m) === SplatArchetype.POINT_STAR || metaFlags(m) & SplatFlags.IS_FOREGROUND_STAR) out.push(i);
+    const m = u[i * STELLAR_POINT_FLOATS + Word.meta]!;
+    if (metaArchetype(m) === SourceShape.POINT_STAR || metaFlags(m) & SourceFlags.IS_FOREGROUND_STAR) out.push(i);
   }
   return Uint32Array.from(out);
 }
@@ -85,7 +85,7 @@ export function starSky(
   past = 0,
   detector?: Detector
 ): StarSky {
-  const stride = RADIATIVE_SPLAT_3D_FLOATS, out: { c: number; v: number[] }[] = [];
+  const stride = STELLAR_POINT_FLOATS, out: { c: number; v: number[] }[] = [];
   for (const { records: s, count, weight, rows } of lists) {
     const u = new Uint32Array(s.buffer, s.byteOffset, s.length);
     for (let j = 0; j < (rows?.length ?? count); j++) {
@@ -93,13 +93,13 @@ export function starSky(
       const own = s[o + Word.quat + 3] === 2, d = [0, 1, 2].map(k => s[o + Word.pos + k]! - eye[k]! + (own ? s[o + Word.quat + k]! : 0)), r = Math.hypot(...d);
       if (!(r > past)) continue;
       const n = d.map(x => x / r), m = u[o + Word.meta]!, at = starLight(s, u, o, lut, kExt); let dust = 1, l = at.map(x => x * w * (far / r) ** 2);
-      if (metaArchetype(m) === SplatArchetype.POINT_STAR && half(u[o + Word.spec23]! >>> 16) <= -1) {
+      if (metaArchetype(m) === SourceShape.POINT_STAR && half(u[o + Word.spec23]! >>> 16) <= -1) {
         const seen = measured(s, u, o, eye, at, lut, kExt, detector, far);
         dust = seen.dust;
         l = seen.light.map(x => x * w);
       }
-      else if (detector && metaArchetype(m) === SplatArchetype.POINT_STAR && metaProvenance(m) === SplatProvenance.PROCEDURAL_SUB_PSF_LOD
-        && !(metaFlags(m) & SplatFlags.IS_FOREGROUND_STAR)) {
+      else if (detector && metaArchetype(m) === SourceShape.POINT_STAR && metaProvenance(m) === SourceProvenance.PROCEDURAL_SUB_PSF_LOD
+        && !(metaFlags(m) & SourceFlags.IS_FOREGROUND_STAR)) {
         const share = resolvedShare(at.map(x => x * (far / r) ** 2), detector);
         l = l.map(x => x * share);
       }

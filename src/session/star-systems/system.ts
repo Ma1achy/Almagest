@@ -21,7 +21,7 @@ import { DatedOvals, type magnetismAt } from './ovals';
 import type { Answer, AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import type { BodyScene, Sphere } from '../../engine/simulate/worlds/scene';
 import { galaxyScale } from '../../makers/cosmos/galaxy/scene/units';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS, Word } from '../../makers/cosmos/galaxy/types';
 import type { Edits } from '../../universe/systems/edit';
 import { applySystem, editSystem } from '../../names/change/system';
 import type { UniverseChanges } from '../../names/change/updates';
@@ -44,6 +44,7 @@ import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import type { ObsState } from '../../makers/cosmos/galaxy/obs';
 import { deadBeside, held, lightOf, starOf, type HeldStar } from '../galaxy/star';
 export { type HeldStar } from '../galaxy/star';
+import { sceneOfDesign, type Design } from '../worlds/design';
 import { bentScene, readBent } from '../../engine/render/light/lens/view/places';
 import type { Bent } from '../../engine/simulate/light/lens/scene';
 
@@ -125,6 +126,13 @@ export class StarSystemHost {
     const elements = place && starElements(this.galaxy, this.ctx, place, saved.at, saved.age);
     return elements ? { ...saved, elements } : saved;
   }
+  design?: Design;
+  openDesign(design: Design): void {
+    this.design = design;
+    this.frame = design.scene.frame;
+    this.update();
+    if (this.scene) this.session.showSystem(this.scene, true);
+  }
   open(saved: SavedSystem): void {
     this.openAddress = this.addressOf(saved);
     this.parent = this.session.flightFrames().scene;
@@ -143,7 +151,8 @@ export class StarSystemHost {
   private plain = false;
   asSeeded(on: boolean): void { if (this.plain !== on) { this.plain = on; if (this.system) this.build(); } }
   close(): void {
-    if (!this.saved) return;
+    if (!this.saved && !this.design) return;
+    this.design = undefined;
     this.readings.clear();
     this.ovals.clear();
     this.date = undefined;
@@ -179,6 +188,15 @@ export class StarSystemHost {
   setMost(n: number): void { this.most = Math.min(MOST_EVER, Math.max(2, Math.round(n))); if (this.saved) this.saved.most = this.most; this.key = ''; this.update(); }
 
   update(): void {
+    if (this.design) {
+      const time = this.session.clock.now;
+      if (this.scene?.time !== time) {
+        this.scene = sceneOfDesign(this.design, time, this.frame!);
+        this.shown = true;
+        this.session.showSystem(this.scene, true);
+      }
+      return;
+    }
     if (!this.saved) return;
     this.openAddress ??= this.addressOf(this.saved);
     const address = systemAddress(galaxyKey(this.openAddress.galaxy), this.saved.star ? this.openAddress.star.in : undefined);
@@ -262,6 +280,7 @@ export class StarSystemHost {
 
   private all: { key: string; balls: Sphere[] } = { key: '', balls: [] };
   balls(now = this.session.clock.now): Sphere[] | undefined {
+    if (this.design) return this.scene?.spheres;
     if (!this.system) return undefined;
     const key = `${now}/${this.built}`;
     if (this.all.key !== key || !this.all.balls.length) { const where = places(this.system, now), flip = outward(this.system); this.all = { key, balls: this.system.bodies.map(b => ({ id: b.id, position: flip(where.get(b.id)!), radiusM: b.radius, temperatureK: b.temperature, ...(b.kind === 'star' ? {} : { albedo: .2 }), spin: { pole: [0, 0, 1], periodS: Math.abs(b.day) }, gravity: gravity(b) })) }; }
@@ -272,7 +291,7 @@ export class StarSystemHost {
   starAt(px: number, py: number, reach = 12, crowd = Infinity): HeldStar | null {
     if (!this.common().ok) return null;
     const c = this.session.camera, e = cameraEye(c), r = cameraRotationMatrix(c), f = cameraFocalPx(c) * (c.digitalZoom ?? 1); let best: HeldStar | null = null, most = 0; const rivals: number[] = [];
-    for (const block of this.session.renderer.heldStars()) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= block.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+    for (const block of this.session.renderer.heldStars()) for (let o = 0; o + STELLAR_POINT_FLOATS <= block.length; o += STELLAR_POINT_FLOATS) {
       const x = block[o]! - e[0]!, y = block[o + 1]! - e[1]!, z = block[o + 2]! - e[2]!, w = -(r[6]! * x + r[7]! * y + r[8]! * z);
       if (!(w > 0)) continue;
       const u = c.width / 2 + (r[0]! * x + r[1]! * y + r[2]! * z) / w * f - px, v = c.height / 2 + (r[3]! * x + r[4]! * y + r[5]! * z) / w * f - py, off = Math.hypot(u, v), d = Math.hypot(x, y, z);
@@ -288,12 +307,12 @@ export class StarSystemHost {
     return best && rivals.filter(x => x > .25 * most).length <= crowd ? best : null;
   }
   private heldNear(near: readonly number[], most: number) {
-    const blocks = [...this.session.renderer.heldStars()], n = blocks.reduce((s, b) => s + Math.floor(b.length / RADIATIVE_SPLAT_3D_FLOATS), 0), far = new Float32Array(n); let k = 0;
-    for (const b of blocks) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= b.length; o += RADIATIVE_SPLAT_3D_FLOATS) far[k++] = Math.hypot(b[o]! - near[0]!, b[o + 1]! - near[1]!, b[o + 2]! - near[2]!);
+    const blocks = [...this.session.renderer.heldStars()], n = blocks.reduce((s, b) => s + Math.floor(b.length / STELLAR_POINT_FLOATS), 0), far = new Float32Array(n); let k = 0;
+    for (const b of blocks) for (let o = 0; o + STELLAR_POINT_FLOATS <= b.length; o += STELLAR_POINT_FLOATS) far[k++] = Math.hypot(b[o]! - near[0]!, b[o + 1]! - near[1]!, b[o + 2]! - near[2]!);
     const limit = n > most ? far.slice().sort()[most - 1]! : Infinity, out: { star: HeldStar; far: number }[] = []; k = 0;
     for (const b of blocks) {
       const words = new Uint32Array(b.buffer, b.byteOffset, b.length);
-      for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= b.length; o += RADIATIVE_SPLAT_3D_FLOATS, k++) if (far[k]! <= limit) out.push({ star: held(b, words, o), far: far[k]! });
+      for (let o = 0; o + STELLAR_POINT_FLOATS <= b.length; o += STELLAR_POINT_FLOATS, k++) if (far[k]! <= limit) out.push({ star: held(b, words, o), far: far[k]! });
     }
     return out;
   }

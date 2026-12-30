@@ -6,7 +6,7 @@ import { sayFault, type Answer } from '../../universe/address/faces';
 import { WHOLE_UNIVERSE, type PlaceKey } from '../../universe/address/place-key';
 import { steps, UniverseClock, type Moment } from '../../universe/time/clock';
 import { cellOf } from './room/cells';
-import { hasWorkers, supplyWorkers, work } from '../run/jobs';
+import { work } from '../run/jobs';
 import { requestSound, soundPlan, soundRequest } from './around/jobs';
 import { ROOM_CELL_M, type Walker } from './around/here';
 import { HEAD, Listener, type Soundscape } from './around/scene';
@@ -17,11 +17,6 @@ import { mediumNamed } from './medium/media';
 import type { SoundScene, Source, Path } from './room/faces';
 import { standingFrame } from './room';
 import { SoundStage, type Doors } from './stage';
-
-export function pageJobs() {
-  if (!hasWorkers()) supplyWorkers(() => new Worker(new URL('../../session/workers/crew.worker.ts', import.meta.url), { type: 'module' }));
-  return work();
-}
 
 export interface Ear { readonly address: PlaceKey; readonly atM: Vec3; readonly forward: Vec3; readonly up: Vec3 }
 export interface PageHears {
@@ -57,7 +52,7 @@ export class PageSound {
   constructor(private readonly page: PageHears, private readonly seed: number, private readonly now: () => Moment, doors?: Doors) {
     this.stage = new SoundStage(doors);
     if (this.studio) heard(import('./desk.dev').then(({ soundDesk }) => {
-      this.releaseDesk = soundDesk(page, pageJobs(), seed, now);
+      this.releaseDesk = soundDesk(page, work(), seed, now);
     }), 'Opening the sound studio');
   }
 
@@ -180,7 +175,7 @@ export class PageSound {
       const universe = await face.value.universe(ear.address);
       if (!current()) return;
       if (!universe.ok) { this.world = undefined; this.cues = []; this.why = sayFault(universe.error); return; }
-      const jobs = pageJobs(), query = soundRequest(universe.value, ear.address, moment, walker);
+      const jobs = work(), query = soundRequest(universe.value, ear.address, moment, walker);
       const near = jobs.peek<Answer<Soundscape>>(soundPlan, 'near', query);
       if (near?.ok) this.admit(near.value);
       else {

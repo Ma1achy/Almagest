@@ -1,3 +1,5 @@
+import { unhandled } from '../../core/result';
+import type { BareChanges } from '../../session/saving/kept-changes';
 import type { UniverseChanges } from '../../names/change/updates';
 import { buildSave, saveHash, saveToJson } from '../../names/saving/write';
 import { summarizeChangeList } from '../../session/saving/changes';
@@ -8,6 +10,7 @@ import { usage } from '../verbs.mjs';
 
 export interface ChangeDoors {
   readonly changes: UniverseChanges;
+  readonly visit?: Pick<BareChanges, 'shareLink' | 'shareJson' | 'open'>;
   moved(): void;
   undo(): boolean;
   redo(): boolean;
@@ -22,16 +25,29 @@ export async function changeVerb(doors: ChangeDoors, name: string, args: string[
   }
   const [action, at] = args;
   if (action === 'link') {
-    const link = saveHash(buildSave({ changes: store, moment: store.clock() }));
+    const link = doors.visit ? doors.visit.shareLink() : saveHash(buildSave({ changes: store, moment: store.clock() }));
     return { link, chars: link.length };
   }
   if (action === 'file') {
-    const json = saveToJson(buildSave({ changes: store, moment: store.clock() }));
+    const json = doors.visit ? doors.visit.shareJson() : saveToJson(buildSave({ changes: store, moment: store.clock() }));
     return { json, bytes: json.length };
   }
   if (action === 'open') {
     const payload = args.slice(1).join(' ');
     if (!payload) usage('Give a #save= link or universe JSON to open');
+    if (doors.visit) {
+      const opened = await doors.visit.open(payload);
+      if (!opened.ok) {
+        switch (opened.error.kind) {
+          case 'damaged file': return usage('That save link or file could not be read');
+          case 'foreign universe': return usage('That save is for another universe seed or recipe');
+          case 'saved scene': case 'saved sight': case 'galaxy visit': case 'saved star': case 'saved frame': case 'body':
+            return usage(opened.error.message);
+          default: return unhandled(opened.error);
+        }
+      }
+      return { ...summarizeChangeList(store), refused: opened.value.refused };
+    }
     const opened = openSavedChanges(payload);
     if (!opened.ok) usage('That save link or file could not be read');
     if (opened.value.changes.universe !== store.universe) usage('That save is for another universe seed or recipe');

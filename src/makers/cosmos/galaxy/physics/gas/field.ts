@@ -138,11 +138,13 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
   const lifted = rings.reduce((s, a, i) => s + a.mH2 * breakout[i]!, 0);
   for (const [i, a] of rings.entries()) a.lift = lifted ? breakout[i]! * mH2 / lifted : 1;
   let vertical: ReturnType<typeof solveVertical> | undefined;
+  let equilibrium: ReturnType<typeof solveVertical> | undefined;
   // MW thick dust exponential, arXiv:2509.14669 §5, 152 ± 7 pc.
   // source: ESTIMATE, external-disc extraplanar prior
   const epHeight = g.ring ? .152 : profile.epHeight;
   return { rings, bar, maxR, ep, epHeight, dustMass, mH2, depletion: g.masses.depletion, profiles: g, kpcPerUnit: model.kpcPerUnit, shear: shearTable(model, maxR),
-    get vertical() { return vertical ??= solveVertical(model, g); },
+    get equilibrium() { return equilibrium ??= solveVertical(model, g); },
+    get vertical() { return vertical ?? this.equilibrium; },
     set vertical(value: ReturnType<typeof solveVertical>) { vertical = value; },
   };
 }
@@ -158,7 +160,7 @@ export class AnalyticDiscGas implements GasField {
   readonly kpcPerUnit: number;
   readonly frame: GalaxyStructureContext;
 
-  constructor(readonly model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructureContext) {
+  constructor(readonly model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructureContext, saved?: GasFieldTables) {
     this.kpcPerUnit = model.kpcPerUnit;
     this.frame = { ...ctx, gas: null };
     Object.defineProperties(this, {
@@ -166,7 +168,7 @@ export class AnalyticDiscGas implements GasField {
       frame: { enumerable: false },
       model: { enumerable: false },
     });
-    this.tables = buildTables(model, g, ctx);
+    this.tables = saved ? { ...saved, profiles: g, vertical: saved.equilibrium } : buildTables(model, g, ctx);
   }
   serialisable() { return this.tables; }
   sigma(k: Phase, r: number, phi: number) { return column(this.tables, k, r, phi); }

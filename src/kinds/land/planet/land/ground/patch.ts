@@ -1,4 +1,5 @@
-import { livingReading } from '../../../../../makers/land/planet-sites/land/ground/readings';
+import { paintedSoilIndex } from '../page/samples';
+import { formingReading, livingReading } from '../../../../../makers/land/planet-sites/land/ground/readings';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { len } from '../../../../../makers/land/terrain/noise';
 import { exitanceWm2 } from '../../../../../core/physics/light/stellar';
@@ -8,11 +9,13 @@ import type { Planet } from '../../../../../makers/land/planet-sites/living/reco
 import { molten, sortOf } from '../../../../../makers/land/planet-sites/made/index';
 import { steep } from '../page/index';
 import { dryRockWarmthK, madeMatter } from '../made/matter';
-import { gatherFor, listOf, matter, sheet, type Matter, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { gatherFor, listOf, matter, sheetPlaces, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { biomeIndexAt, craterAgeAt, iceShareAt, lifeIndexAt, volcanicHeatAt } from './surface-fields';
 import type { PageJob } from '../page/work';
 
 export interface Patch {
+  relief?: Float32Array;
+  stage?: 'form' | 'climate';
   missing?: string;
   heightM: Float64Array;
   lowM: number;
@@ -79,6 +82,14 @@ export function sampleGasPatch(
   };
 }
 
+export function paintSoils({ paint }: Pick<Sheet, 'paint'>, at: number, shares: Float64Array, water: number): number {
+  const part = paint?.share[at] ?? 0;
+  if (!paint || part <= 0) return water;
+  for (let k = 0; k < shares.length; k++) shares[k]! *= 1 - part;
+  shares[paintedSoilIndex(paint.way[at]!, shares.length)]! += part;
+  return paint.water[at]! + water * (1 - part);
+}
+
 export function samplePatch(w: World, job: Pick<PageJob, 'face' | 'level' | 'i' | 'j'> & Partial<PageJob>, side: number): Patch {
   const run = samplePatchSteps(w, job, side);
   let step = run.next();
@@ -124,13 +135,20 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
     for (let x = 0; x <= side; x++, n++) {
     const a = i * CELLS + x * CELLS / side, b = j * CELLS + y * CELLS / side;
     const up = direction(face, nodeAt(level, a), nodeAt(level, b));
-    const page = sheet(w, face, level, a - 1, b - 1, 3, 3);
-    const rise = steep(w, face, level, page, 1, 1);
-    const tan = len(rise);
+    const { sheet: page, fill } = sheetPlaces(w, face, level, a - 1, b - 1, 3, 3);
+    fill(4);
     const h = heightM[n] = page.h[4]!;
-    slope[n] = tan;
     lowM = Math.min(lowM, h);
     highM = Math.max(highM, h);
+    if (w.forming) {
+      formingReading(w.forming, up, soil.share);
+      shares.set(soil.share, n * names.length);
+      continue;
+    }
+    fill(1); fill(3); fill(5); fill(7);
+    const rise = steep(w, face, level, page, 1, 1);
+    const tan = len(rise);
+    slope[n] = tan;
     let T: number, R = 0, wood = 0, grass = 0, lavaShare = 0, wDepth = 0;
     let ch: Float64Array | undefined;
     let chOff = 0;
@@ -160,6 +178,7 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
         }
       } else T = dryRockWarmthK(up);
     }
+    waters[n] = paintSoils(page, 4, soil.share, waters[n]!);
     shares.set(soil.share, n * names.length);
 
     if (page.poolsM?.[4] && waterDepthM) waterDepthM[n] = wDepth = page.poolsM[4];
@@ -179,7 +198,9 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
     }
   }
 
+  if (w.forming) return { stage: 'form', heightM, lowM, highM, names, shares, waters };
   return {
+    ...globe?.climateSide && { stage: 'climate' as const },
     heightM, lowM, highM, names, shares, waters, slope, warmthK, rainMYear,
     craterAge, plate, ...(crust ? { plateCount } : {}),
     plateSpeedMmYr, plateVelMmYr, floorAgeMyr, volcanicHeatWm2,

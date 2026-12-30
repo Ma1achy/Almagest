@@ -2,7 +2,7 @@ import { expect } from 'vitest';
 import { buildMeetingParcelGrid } from '../../../../../../../src/makers/cosmos/galaxy/laws/local/parcels';
 import { openMeetingContext } from '../../../../../../../src/makers/cosmos/galaxy/laws/structure/meetings';
 import { findScenario } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { quatToMat3 } from '../../../../../../../src/makers/cosmos/galaxy/scene/deformation';
 import { buildGalaxyScene } from '../../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 
@@ -10,7 +10,7 @@ import { buildGalaxyScene } from '../../../../../../../src/makers/cosmos/galaxy/
 export const PRESETS = ['antennae_merger', 'merger_parallel_tails', 'merger_coalescing', 'merger_minor'] as const;
 export const scenario = (id: string, mTime: number) => ({ ...structuredClone(findScenario(id).params), mTime });
 export const antennae = (mTime: number) => scenario('antennae_merger', mTime);
-export const emitScene = (id: string, mTime: number) => generateProceduralSplats(scenario(id, mTime));
+export const emitScene = (id: string, mTime: number) => makeGalaxyPopulation(scenario(id, mTime));
 export const emit = (mTime: number) => emitScene('antennae_merger', mTime);
 export function meetingAt(id: string, mTime: number) {
   const params = scenario(id, mTime);

@@ -1,3 +1,4 @@
+// #import ./history.wgsl
 // #import ../shaders/srgb.wgsl
 
 struct ReprojectParams {
@@ -10,20 +11,11 @@ struct ReprojectParams {
   rowStart: u32, rowCount: u32, pad0: u32, pad1: u32,
 }
 
-struct ReprojectPixel {
-  radiance: vec3f, depthM: f32,
-  transmission: vec3f, samples: u32,
-  motionPx: vec2f, emitterId: u32, flags: u32,
-}
-
 @group(0) @binding(0) var<uniform> reproj_cfg: ReprojectParams;
-@group(0) @binding(1) var<storage, read> prev_rad: array<ReprojectPixel>;
-@group(0) @binding(2) var<storage, read> reproj_surface: array<vec4f>;
-@group(0) @binding(3) var<storage, read_write> curr_rad: array<ReprojectPixel>;
+@group(0) @binding(1) var<storage, read> prev_rad: array<LightHistory>;
+@group(0) @binding(3) var<storage, read> prev_picture: array<RadiancePixel>;
+@group(0) @binding(4) var<storage, read_write> curr_rad: array<RadiancePixel>;
 
-const REPROJ_HAS_MOTION: u32 = 1u;
-const REPROJ_HISTORY_VALID: u32 = 4u;
-const REPROJ_FAR_M: f32 = 1e38;
 const REPROJ_MAX_PRIO: u32 = 65535u;
 
 fn reproj_rotate(v: vec3f) -> vec3f {
@@ -38,6 +30,12 @@ fn reproj_log_luma(rgb: vec3f) -> f32 {
   return log2(max(rec709_luma(rgb), 1e-30));
 }
 
+fn reproj_matches(sample: LightHistory, layer: u32, depthM: f32) -> bool {
+  if ((sample.flags & (LAYER_MASK | FLAG_HISTORY_VALID)) != (layer | FLAG_HISTORY_VALID)) { return false; }
+  if (depthM >= 1e37) { return sample.depthM >= 1e37; }
+  return abs(sample.depthM - depthM) <= LAYER_TOLERANCE * max(depthM, 1e-6);
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   let px = gid.x;
@@ -46,8 +44,8 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   let idx = py * reproj_cfg.width + px;
 
   if (reproj_cfg.hasHistory == 0u || reproj_cfg.resetHistory != 0u) {
-    curr_rad[idx] = ReprojectPixel(
-      vec3f(0.0), REPROJ_FAR_M, vec3f(1.0), 0u, vec2f(0.0), 0u, REPROJ_MAX_PRIO << 16u,
+    curr_rad[idx] = RadiancePixel(
+      vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, vec2f(0.0), 0u, REPROJ_MAX_PRIO << 16u,
     );
     return;
   }
@@ -58,13 +56,14 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   let sy = f32(py) + 0.5 - 0.5 * h;
   let dirCurr = normalize(vec3f(sx, sy, reproj_cfg.focalPx));
 
-  var estDepthM = REPROJ_FAR_M;
+  let layer = pic_layer(idx, reproj_cfg.hasSurfaceHits);
+  var estDepthM = FAR_DEPTH_M;
   var surfMot = vec2f(0.0);
   var hasSurfMot = false;
   if (reproj_cfg.hasSurfaceHits != 0u) {
-    let s0 = reproj_surface[5u * idx];
-    let s1 = reproj_surface[5u * idx + 1u];
-    if (s0.x > 0.0 && s0.x < 1e37) {
+    let s0 = surface_grid[5u * idx];
+    let s1 = surface_grid[5u * idx + 1u];
+    if (pic_hit(s0.x)) {
       estDepthM = s0.x;
       if ((bitcast<u32>(s1.w) & 1u) != 0u) {
         surfMot = s0.yz;
@@ -75,8 +74,8 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
 
   let dirPrevInf = reproj_rotate(dirCurr);
   if (dirPrevInf.z <= 1e-5) {
-    curr_rad[idx] = ReprojectPixel(
-      vec3f(0.0), REPROJ_FAR_M, vec3f(1.0), 0u, vec2f(0.0), 0u, REPROJ_MAX_PRIO << 16u,
+    curr_rad[idx] = RadiancePixel(
+      vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, vec2f(0.0), 0u, REPROJ_MAX_PRIO << 16u,
     );
     return;
   }
@@ -88,11 +87,11 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
     let ix0 = min(reproj_cfg.width - 1u, u32(floor(uPrev)));
     let iy0 = min(reproj_cfg.height - 1u, u32(floor(vPrev)));
     let probe = prev_rad[iy0 * reproj_cfg.width + ix0];
-    if (probe.depthM > 0.0 && probe.depthM < 1e37) {
+    if ((probe.flags & LAYER_MASK) == layer && pic_hit(probe.depthM)) {
       estDepthM = probe.depthM;
     }
-    if ((probe.flags & REPROJ_HAS_MOTION) != 0u && !hasSurfMot) {
-      surfMot = probe.motionPx;
+    if ((probe.flags & (FLAG_HAS_MOTION | LAYER_MASK)) == (FLAG_HAS_MOTION | layer) && !hasSurfMot) {
+      surfMot = prev_picture[iy0 * reproj_cfg.width + ix0].motionPx;
       hasSurfMot = true;
     }
   }
@@ -100,8 +99,8 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   if (estDepthM < 1e37 && any(reproj_cfg.deltaEyePrevCamM.xyz != vec3f(0.0))) {
     let posPrev = dirPrevInf * estDepthM + reproj_cfg.deltaEyePrevCamM.xyz;
     if (posPrev.z <= 1e-5) {
-      curr_rad[idx] = ReprojectPixel(
-        vec3f(0.0), REPROJ_FAR_M, vec3f(1.0), 0u, vec2f(0.0), 0u, REPROJ_MAX_PRIO << 16u,
+      curr_rad[idx] = RadiancePixel(
+        vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, vec2f(0.0), 0u, REPROJ_MAX_PRIO << 16u,
       );
       return;
     }
@@ -115,8 +114,8 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   }
 
   if (uPrev < 0.0 || uPrev >= w || vPrev < 0.0 || vPrev >= h) {
-    curr_rad[idx] = ReprojectPixel(
-      vec3f(0.0), REPROJ_FAR_M, vec3f(1.0), 0u, vec2f(0.0), 0u, REPROJ_MAX_PRIO << 16u,
+    curr_rad[idx] = RadiancePixel(
+      vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, vec2f(0.0), 0u, REPROJ_MAX_PRIO << 16u,
     );
     return;
   }
@@ -137,24 +136,21 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
 
   let nx = min(reproj_cfg.width - 1u, u32(floor(uPrev)));
   let ny = min(reproj_cfg.height - 1u, u32(floor(vPrev)));
-  let center = prev_rad[ny * reproj_cfg.width + nx];
+  let nearest = ny * reproj_cfg.width + nx;
+  let center = prev_rad[nearest];
 
-  var depthDisoccluded = false;
-  if (estDepthM < 1e37 && center.depthM < 1e37) {
-    let ratio = abs(center.depthM - estDepthM) / max(estDepthM, 1e-6);
-    if (ratio > 0.25) { depthDisoccluded = true; }
-  }
-  if (depthDisoccluded) {
-    curr_rad[idx] = ReprojectPixel(
-      vec3f(0.0), estDepthM, vec3f(1.0), 0u, surfMot, 0u, (REPROJ_MAX_PRIO << 16u) | select(0u, REPROJ_HAS_MOTION, hasSurfMot),
+  if (!reproj_matches(center, layer, estDepthM)) {
+    curr_rad[idx] = RadiancePixel(
+      vec3f(0.0), estDepthM, vec3f(1.0), 0u, surfMot, 0u, (REPROJ_MAX_PRIO << 16u) | select(0u, FLAG_HAS_MOTION, hasSurfMot),
     );
     return;
   }
 
-  let w00 = (1.0 - tx) * (1.0 - ty);
-  let w10 = tx * (1.0 - ty);
-  let w01 = (1.0 - tx) * ty;
-  let w11 = tx * ty;
+  let w00 = select(0.0, (1.0 - tx) * (1.0 - ty), reproj_matches(p00, layer, estDepthM));
+  let w10 = select(0.0, tx * (1.0 - ty), reproj_matches(p10, layer, estDepthM));
+  let w01 = select(0.0, (1.0 - tx) * ty, reproj_matches(p01, layer, estDepthM));
+  let w11 = select(0.0, tx * ty, reproj_matches(p11, layer, estDepthM));
+  let total = w00 + w10 + w01 + w11;
   let rad = p00.radiance * w00 + p10.radiance * w10 + p01.radiance * w01 + p11.radiance * w11;
   let tr = p00.transmission * w00 + p10.transmission * w10 + p01.transmission * w01 + p11.transmission * w11;
 
@@ -172,11 +168,12 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   let agePrio = age * 128u;
   let prio = min(65000u, 1u + gradPrio + agePrio);
 
-  let motFlags = select(0u, REPROJ_HAS_MOTION, hasSurfMot || ((center.flags & REPROJ_HAS_MOTION) != 0u));
-  let outMot = select(center.motionPx, surfMot, hasSurfMot);
-  let outFlags = motFlags | REPROJ_HISTORY_VALID | (age << 8u) | (prio << 16u);
+  let previous = prev_picture[nearest];
+  let motFlags = select(0u, FLAG_HAS_MOTION, hasSurfMot || ((center.flags & FLAG_HAS_MOTION) != 0u));
+  let outMot = select(previous.motionPx, surfMot, hasSurfMot);
+  let outFlags = motFlags | FLAG_HISTORY_VALID | (age << 8u) | (prio << 16u);
 
-  curr_rad[idx] = ReprojectPixel(
-    rad, center.depthM, tr, center.samples, outMot, center.emitterId, outFlags,
+  curr_rad[idx] = RadiancePixel(
+    rad / total, previous.depthM, tr / total, previous.samples, outMot, previous.emitterId, outFlags,
   );
 }

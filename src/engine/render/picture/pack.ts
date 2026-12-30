@@ -6,13 +6,15 @@ import type { Answer } from '../../../universe/address/faces';
 import { VT_INTERIOR } from '../../../universe/web/lattice';
 import type { FlatView } from '../debug-picture/view';
 import { FloatArena, UintArena } from './arena';
-import { SURFACE_HIT_FLOATS, type Bounds, type CloudBrickGiver, type CustomVolumeGiver, type LightScene, type Projection, type SurfaceHitGrid } from './contract';
+import { FRAME_POINT_WORDS, SURFACE_HIT_FLOATS, type Bounds, type CloudBrickGiver, type CustomVolumeGiver, type LightScene, type PackedFramePointBatch, type Projection, type SurfaceHitGrid } from './contract';
 import { discPixelArea } from './disc';
 import { bounds, frameSight } from './projection';
 import { projectCameraBox, projectCameraPoints } from './reference';
 import { VOLUME_BLOCKS, VolumeStore } from './volume-store';
 import { MAX_HETERO_SUBSTEPS, MAX_PIXEL_POINT_SLOTS, type BinLayout, type DispatchChunk } from './work-bounds';
 
+// source: LightHistory in history.wgsl, two aligned rows.
+export const HISTORY_PIXEL_BYTES = 32;
 export const RADIANCE_PIXEL_BYTES = 48;
 export const METER_WORDS = 260;
 export const PT_FLAG_MAY_DEDUP = 16;
@@ -53,6 +55,7 @@ export interface PackedMatter {
   readonly lampCount: number;
   readonly primitiveCount: number;
   readonly generalCount: number;
+  readonly webSpan?: { readonly firstPrimitive: number; readonly firstRow: number };
   readonly customCount: number;
   readonly customBlocks: readonly { readonly hookId: number; readonly frame: number; readonly keys: readonly string[] }[];
   readonly hasSurfaceHits: boolean;
@@ -196,7 +199,8 @@ function packCustomVolume(cv: CustomVolumeGiver, emitterId: number, prims: Float
   prims.push4(cv.params[0], cv.params[1], cv.params[2], cv.params[3]);
   prims.push4Bits(at[0]!, at[1]!, at[2]!, at[3]!, 15);
   const more = cv.more ?? [0, 0, 0, 0];
-  prims.push4(more[0], more[1], more[2], more[3]);
+  if (cv.beside) prims.push4Bits(more[0], more[1], more[2], 1 + volumes.place(cv.beside), 8);
+  else prims.push4(more[0], more[1], more[2], more[3]);
   return off;
 }
 
@@ -378,11 +382,10 @@ export function packLightMatter(
   }
 
   const framePointTag = (PRIM_KIND.framePoint & 0xf) << 28;
-  for (let b = 0; b < scene.framePointBatches.length; b++) {
-    const batch = scene.framePointBatches[b]!;
-    if (batch.count <= 0) continue;
+  const packPoints = (batch: PackedFramePointBatch) => {
+    if (batch.count <= 0) return;
     const baseOff = prims.vec4Count;
-    prims.pushSlice(batch.data.subarray(0, batch.count * 12));
+    prims.pushSlice(batch.data.subarray(0, batch.count * FRAME_POINT_WORDS));
     primIndex.ensure(batch.count);
     const idxOut = primIndex.u32;
     let idxCursor = primIndex.length;
@@ -392,6 +395,15 @@ export function packLightMatter(
     primIndex.length = idxCursor;
     if (batch.hasOpaque) hasOpaque = true;
     generalCount += batch.generalCandidates;
+  };
+  for (const batch of scene.framePointBatches) packPoints(batch);
+  const web = scene.webLight;
+  let webSpan: PackedMatter['webSpan'];
+  if (web?.count) {
+    prims.pushSlice(web.bands.rows);
+    webSpan = { firstPrimitive: primIndex.length, firstRow: prims.vec4Count };
+    prims.pushSlice(web.data);
+    generalCount += web.generalCandidates;
   }
 
   const farRadianceWm2Sr: [number, number, number] = [0, 0, 0];
@@ -419,7 +431,8 @@ export function packLightMatter(
 
   return succeeded({
     lampCount,
-    primitiveCount: primIndex.length,
+    primitiveCount: primIndex.length + (web?.count ?? 0),
+    webSpan,
     generalCount,
     customCount: scene.customVolumes.length,
     customBlocks: scene.customVolumes.map(({ hookId, frame, blocks }) => ({ hookId, frame, keys: (blocks ?? []).map(({ key }) => key) })),
@@ -996,8 +1009,9 @@ export function binUniformWords(
   layout: BinLayout,
   focalPx: number,
   chunk: Pick<DispatchChunk, 'start' | 'count' | 'auxStart' | 'auxCount'> = { start: 0, count: layout.primCount, auxStart: 0, auxCount: 0 },
+  webSpan?: PackedMatter['webSpan'],
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(16);
+  const words = new Uint32Array(20);
   const floats = new Float32Array(words.buffer);
   words[0] = layout.width;
   words[1] = layout.height;
@@ -1015,6 +1029,8 @@ export function binUniformWords(
   words[13] = chunk.count >>> 0;
   words[14] = chunk.auxStart >>> 0;
   words[15] = chunk.auxCount >>> 0;
+  words[16] = webSpan?.firstPrimitive ?? layout.primCount;
+  words[17] = webSpan?.firstRow ?? 0;
   return words;
 }
 

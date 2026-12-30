@@ -15,8 +15,8 @@ export function runNative(code: string, buffers: readonly (Uint32Array | Float32
 }
 
 /** Runs an entry for each pixel of a picture, in rows shared among threads. An entry may write its own cells alone. */
-export function drawNative(code: string, buffers: readonly (Uint32Array | Float32Array)[], [widthPx, heightPx]: readonly [number, number], threads = 3): Float32Array {
-  return new Float32Array(execute(code, buffers, [widthPx, heightPx], 'float', threads));
+export function drawNative(code: string, buffers: readonly (Uint32Array | Float32Array)[], [widthPx, heightPx]: readonly [number, number], threads = 3, output = buffers.length - 1): Float32Array {
+  return new Float32Array(execute(code, buffers, [widthPx, heightPx], 'float', threads, output));
 }
 
 export function runReference(code: string, buffers: readonly (Uint32Array | Float64Array)[], n: number): Float64Array {
@@ -33,13 +33,13 @@ function referenceLiterals(code: string) {
   return (text: string) => values.get(Math.fround(Number(text))) ?? text;
 }
 
-function execute(code: string, buffers: readonly (Uint32Array | Float32Array | Float64Array)[], [across, down]: readonly [number, number], precision: 'float' | 'double', threads: number): ArrayBuffer {
+function execute(code: string, buffers: readonly (Uint32Array | Float32Array | Float64Array)[], [across, down]: readonly [number, number], precision: 'float' | 'double', threads: number, output = buffers.length - 1): ArrayBuffer {
   const kept = join(tmpdir(), 'made-native'), key = createHash('sha256').update(code).update(precision).update(readFileSync(HEAD)).update(readFileSync(join(import.meta.dirname, 'packed.h'))).update(readFileSync(import.meta.filename)).digest('hex').slice(0, 16), program = join(kept, key), dir = mkdtempSync(join(tmpdir(), 'native-'));
   try {
     mkdirSync(kept, { recursive: true });
     if (!existsSync(program)) {
       writeFileSync(join(dir, 'a.wgsl'), code);
-      execFileSync(naga!, [join(dir, 'a.wgsl'), join(dir, 'a.metal')], { stdio: ['ignore', 'ignore', 'pipe'] });
+      execFileSync(naga!, ['--metal-version', '2.4', join(dir, 'a.wgsl'), join(dir, 'a.metal')], { stdio: ['ignore', 'ignore', 'pipe'] });
       const metal = readFileSync(join(dir, 'a.metal'), 'utf8').replace(/#include <[\w./]+>/g, '').replace(/^using metal::.*$/gm, '').replace(/\[\[[^\]]*\]\]/g, '')
         .replace(/(?<![\w:])uint2\(/g, 'metal::uint2(').replace(/metal::((?:float|u?int|bool)[234])\(/g, 'metal::make<$1>(').replace(/static_cast<metal::((?:float|u?int|bool)[234])>\(/g, 'metal::make<$1>(').replace(decimal, precision === 'float' ? (text => text + 'f') : referenceLiterals(code)), entry = /kernel void (\w+)\(([\s\S]*?)\)\s*\{/.exec(metal)!;
       const given = entry[2]!.split(/,(?![^<]*>)/).map(p => { const type = p.trim().replace(/\s+\w+$/, ''), name = /(\w+)$/.exec(p.trim())![1]!.replace(/_\d*$/, ''), k = new RegExp(`@binding\\((\\d+)\\)\\s+var<[^>]*>\\s+${name}\\b`).exec(code)?.[1]; return /uint3$/.test(type) ? 'metal::make<metal::uint3>(i, j, 0u)' : /_mslBufferSizes/.test(type) ? 'sizes' : `*(std::remove_reference_t<${type}>*)b[${k}].data()`; });
@@ -56,7 +56,7 @@ static auto bindInvocation(::std::vector<::std::vector<::uint32_t>>& b) {
 #undef thread
 int main(int n, char** v) {
   std::vector<std::vector<uint32_t>> buffers;
-  for (int i = 4; i < n; i++) buffers.push_back(words(v[i]));
+  for (int i = 5; i < n; i++) buffers.push_back(words(v[i]));
   const auto invoke = shader::bindInvocation(buffers);
   const uint32_t across = atoi(v[1]), down = atoi(v[2]), threads = atoi(v[3]);
   std::atomic<uint32_t> next{0};
@@ -68,14 +68,15 @@ int main(int n, char** v) {
   for (uint32_t t = 1; t < threads; t++) pool.emplace_back(rows);
   rows();
   for (auto& t : pool) t.join();
-  FILE* f = fopen(v[n - 1], "wb");
-  fwrite(buffers.back().data(), 4, buffers.back().size(), f);
+  const auto output = atoi(v[4]);
+  FILE* f = fopen(v[5 + output], "wb");
+  fwrite(buffers[output].data(), 4, buffers[output].size(), f);
   fclose(f);
 }`);
       execFileSync(clang!, ['-std=c++17', '-fdeclspec', '-O2', '-pthread', '-ffp-contract=off', '-w', join(dir, 'a.cpp'), '-o', program], { stdio: ['ignore', 'ignore', 'pipe'] });
     }
     const files = buffers.map((b, i) => { const f = join(dir, `${i}`); writeFileSync(f, new Uint8Array(b.buffer, b.byteOffset, b.byteLength)); return f; });
-    execFileSync(program, [String(across), String(down), String(threads), ...files]);
-    const out = readFileSync(files.at(-1)!); return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer;
+    execFileSync(program, [String(across), String(down), String(threads), String(output), ...files]);
+    const out = readFileSync(files[output]!); return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer;
   } catch (e) { const said = (e as { stderr?: Buffer }).stderr; throw said?.length ? new Error(String(said).slice(0, 9000)) : e; } finally { rmSync(dir, { recursive: true, force: true }); }
 }

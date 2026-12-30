@@ -8,9 +8,13 @@ import { turned, zoomed, type MapCamera } from './camera';
 const use = (say: string): Result<never, Extract<VerbFault, { kind: 'usage' }>> => failed({ kind: 'usage', say });
 const ACTIONS = ['view', 'pick', 'course', 'why'] as const;
 
-export async function mapVerb({ args, flags, address: visited, moment, take, visit }: VerbAsk) {
+export async function mapVerb(ask: VerbAsk) {
+  const { args, flags, address: visited, moment, take, visit } = ask;
   const [action, asked = visited ?? 'web', x, y] = args, address = asked === 'web' ? '' : asked;
-  if (!ACTIONS.some(known => known === action)) return use('Use map view, pick, course or why');
+  if (!ACTIONS.some(known => known === action)) {
+    if (!action || x !== undefined || y !== undefined) return use('Use map NAME [ADDRESS] or map view [ADDRESS]');
+    return (await import('./body-verb')).bodyMapVerb(ask, false);
+  }
   if (address && !placeParts(address).ok) return use('Choose a valid map place key, or web for the web of galaxies');
   if (action === 'course' && !x) return use('Give a departure and destination place key');
   if (action === 'pick' && (x === undefined || y === undefined || !Number.isFinite(+x) || !Number.isFinite(+y))) return use('Give the pixel X and Y of the mark');

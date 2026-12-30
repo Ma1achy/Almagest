@@ -38,7 +38,7 @@ interface Pending extends PlaceAsked {
 const MAX_KEPT_ENTRIES = 32;
 
 function bandsKey(bands: Bands): string {
-  return JSON.stringify([bands.z, bands.channels, bands.widths ?? null, bands.filters ?? null]);
+  return JSON.stringify([bands.z, bands.channels, bands.widths ?? null, bands.filters?.map(({ id }) => id) ?? null]);
 }
 
 export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenWorld {
@@ -98,7 +98,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
           revision: revisions.get(address) ?? 0,
         };
         const made = await attemptAsync(
-          () => queue.request<GalaxyRegionsResult>(interstellarJobs, 'regions', req, 'going'),
+          () => queue.request<GalaxyRegionsResult>(interstellarJobs, 'regions', req, 'screen'),
           (why): AnswerFault => ({ kind: 'not-loaded', face: 'nebulae', why: String(why) }),
         );
         if (pending.get(address) !== entry) return succeeded({ children: [], gas: () => ({ ok: false, error: { kind: 'part-not-in-yet', what: 'cancelled' } }), near: () => [] });
@@ -188,6 +188,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     levels({ request }): Record<string, WorldLevel<Cell>> {
       const view = request.debug.system;
       const lit = !!pictureMode(view);
+      const fronts = view === 'interstellar/fronts' || lit && request.debug.overlays?.some(({ marks }) => marks.levels?.includes('interstellar/fronts'));
       const bands = lit && request.pictureBands && channelsOf(request.pictureBands);
       const bKey = lit && request.pictureBands ? bandsKey(request.pictureBands) : '';
       if (!lit && view !== 'interstellar/fronts' && view !== 'interstellar/layers') return {};
@@ -226,7 +227,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
         },
         size: ({ radiusM, distanceM }) => ({ radiusM, distanceM, errorM: 0 }),
         children: () => [],
-        attached: item => 'field' in item && !('light' in item) ? ['interstellar/fronts'] : [],
+        attached: item => fronts && 'field' in item ? ['interstellar/fronts'] : [],
         flat(home, eye, out) {
           if ('light' in home) {
             const space: LuminousSpace = out.spaces[out.space(home.galaxy.frame)]!;
@@ -249,7 +250,8 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
           layers(home, eye, out, field, drawn, tell);
         },
       };
-      if (lit) return { interstellar: bands && bands.ok ? attachBodyLight(level, bodies.collect(request, bands.value, tell)) : level };
+      if (lit) return { interstellar: bands && bands.ok ? attachBodyLight(level, bodies.collect(request, bands.value, tell)) : level,
+        ...fronts && { 'interstellar/fronts': outlines(drawn) } };
       return { interstellar: level, 'interstellar/fronts': outlines(drawn) };
     },
   };

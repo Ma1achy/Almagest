@@ -33,7 +33,7 @@ describe('channels of the picture', () => {
     for (const [name, obs] of Object.entries(now)) expect(JSON.stringify(channelBands(obs)), name).toBe(JSON.stringify((before as Record<string, unknown>)[name]));
   });
   it('spreads each cone of every look, and keeps the sum of flat light', () => {
-    for (const look of lookIds) for (const z of [0, .02]) channelBands(lookState(look, z)).forEach((l, c) => {
+    for (const look of lookIds) if (!lookState(look).bandPalette) for (const z of [0, .02]) channelBands(lookState(look, z)).forEach((l, c) => {
       expect(l).toHaveLength(CONE_PARTS);
       expect(sum(l, () => 1)).toBeCloseTo(1, 12);
       expect(sum(l, um => um)).toBeCloseTo(EYE_WAVELENGTHS_UM[c]!, 6);

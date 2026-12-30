@@ -31,7 +31,6 @@ export interface GalaxyRegionsAsk extends UniverseAsked {
 
 export interface GalaxyMatterAsk extends GalaxyRegionsAsk {
   readonly side: number;
-  readonly shadowed: boolean;
 }
 
 export interface GalaxyMatterResult {
@@ -117,11 +116,11 @@ async function runMatter(req: GalaxyMatterAsk): Promise<GalaxyMatterResult> {
   if (!moment.ok) return { result: failed({ kind: 'outside-law', law: 'interstellar clock', says: moment.error.message }) };
   const laws = await lawsFor(req.seed, req.how, req.address, req.ticks, req.revision);
   if (!laws.ok) return { result: laws };
-  return { result: succeeded(marchedParts(laws.value.structure).map(ctx => galaxyMatter(ctx, req.side, { shadowed: req.shadowed, haloMsun: laws.value.record.causes.haloMassMsun }))) };
+  return { result: succeeded(marchedParts(laws.value.structure).map(ctx => galaxyMatter(ctx, req.side, laws.value.record.causes.haloMassMsun))) };
 }
 
 export const matterKey = (req: GalaxyMatterAsk): string =>
-  `${galaxyCacheKey(req.seed, req.how, req.address, req.ticks, req.revision)}|matter|${req.side}|${req.shadowed}`;
+  `${galaxyCacheKey(req.seed, req.how, req.address, req.ticks, req.revision)}|matter|${req.side}`;
 
 export const interstellarJobs = {
   id: INTERSTELLAR_JOB_ID,
@@ -129,7 +128,7 @@ export const interstellarJobs = {
     matter: {
       // source: tests/unit/engine/render/galaxies, 512 a side with its shadows on a loaded M3
       estimateMs: 8000,
-      keep: 'galaxy-matter-1',
+      keep: 'galaxy-matter-3',
       hungMs: 120000,
       key: matterKey,
       run: runMatter,

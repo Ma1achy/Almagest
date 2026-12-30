@@ -96,6 +96,8 @@ export const WORLDS = {
   thick: { seed: 23, gravity: 12.5, age: 3, water: 0.35, warmth: 318, pressure: 6e5, gases: { co2: 0.55, ch4: 0.001 }, haze: 0.35, hazeKind: 'tar', day: 210000, tilt: 0.2 },
   giant: { seed: 7, gravity: 10.44, age: 4.5, water: 0, warmth: 95, pressure: 1e5, gases: { h2: 0.86, he: 0.136, ch4: 0.003 }, haze: 0, hazeKind: 'tar', day: 38362, tilt: 0.466, lean: 1.12, giant: true, like: 'saturn' },
 } as const satisfies Record<string, Planet>;
+// source: von Zahn et al. 1998 (helium), Wong et al. 2004 (methane), Seiff et al. 1998 (165 K at the 1 bar of `pressure`), NASA Jupiter fact sheet
+export const JUPITER = { seed: 5, gravity: 24.8, age: 4.5, water: 0, warmth: 165, pressure: 1e5, gases: { h2: 0.862, he: 0.136, ch4: 0.002 }, haze: 0, hazeKind: 'tar', day: 35730, tilt: 0.0546, lean: 0, giant: true, like: 'jupiter' } as const satisfies Planet;
 export type WorldName = keyof typeof WORLDS;
 
 export function sunsOf(job: Pick<StandJob<unknown>, 'ways' | 'lights' | 'dayS'>): (t: number) => Sun[] {

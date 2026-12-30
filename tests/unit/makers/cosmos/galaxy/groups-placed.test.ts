@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { groupsPlaced, isAccepted, showcaseRegions } from '../../../../../src/makers/cosmos/galaxy/generator';
 import { namedClouds } from '../../../../../src/makers/cosmos/galaxy/generator/gas/named-clouds';
 import { ALL_SCENARIOS, findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
-import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { stellarPattern } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
 import { youngFace } from '../../../../../src/makers/cosmos/galaxy/scene/regions/young-map';
 import { mergerProgenitorParams } from '../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 
 describe('the groups of young stars of an accepted galaxy', () => {
   it('stand at their places in an ordinary galaxy, and reach the picture there', () => {
-    const { structureCtx: ctx } = generateProceduralSplats(findScenario('barred')!.params), rows = ctx.young!;
+    const { structureCtx: ctx } = makeGalaxyPopulation(findScenario('barred')!.params), rows = ctx.young!;
     expect(isAccepted(ctx.params)).toBe(true);
     const n = 1024, half = 8, cell = 2 * half / n, map = youngFace(rows, n, half, ctx.youngStand).light, pattern = stellarPattern(ctx, half);
     const at = (i: number, j: number) => map[2 * (j * n + i)]! + map[2 * (j * n + i) + 1]!;
@@ -26,13 +26,13 @@ describe('the groups of young stars of an accepted galaxy', () => {
   });
 
   it('stand in dust without the 64 round clouds of those pictures', () => {
-    const clouds = (starGroups?: 'placed' | 'pattern') => namedClouds(generateProceduralSplats({ ...findScenario('barred')!.params, starGroups }).structureCtx.gas!).length;
+    const clouds = (starGroups?: 'placed' | 'pattern') => namedClouds(makeGalaxyPopulation({ ...findScenario('barred')!.params, starGroups }).structureCtx.gas!).length;
     expect(clouds()).toBe(0); expect(clouds('pattern')).toBeGreaterThan(50);
   });
 
   it('and its regions come from the maker of every other galaxy: more of them, each fainter', () => {
     const made = (regionMaker?: 'today' | 'showcase') => {
-      const { hii } = generateProceduralSplats({ ...findScenario('barred')!.params, regionMaker }).structureCtx;
+      const { hii } = makeGalaxyPopulation({ ...findScenario('barred')!.params, regionMaker }).structureCtx;
       return { n: hii!.clusters.length, each: hii!.usedQ / hii!.clusters.length };
     };
     const now = made(), before = made('showcase');

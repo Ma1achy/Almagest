@@ -12,7 +12,7 @@ import {
   radialSummary,
   renderMetrics,
 } from '../../../../../../../tools/measure/dust/dust-metrics';
-import { generateProceduralSplats, PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { kpcPerUnit } from '../../../../../../../src/core/physics/dynamics/units';
 import { mapColumn, cloudCount } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/density';
 import { CLOUD_ROWS, GAS_MAP_R, GAS_MAP_PHI } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps';
@@ -56,7 +56,7 @@ it('uses only the high latitude aperture as the covering denominator', () => {
 });
 
 it('closes the gas map budget independently of the projected grid', () => {
-  const scene = generateProceduralSplats({ ...PRESETS.spiral, seed: 628 });
+  const scene = makeGalaxyPopulation({ ...PRESETS.spiral, seed: 628 });
   const ctx = scene.structureCtx, gas = ctx.gas!;
   const maps = gasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI);
   const edgeAt = (i: number) => maps.rMin * Math.exp(maps.lnSpan * i / GAS_MAP_R);

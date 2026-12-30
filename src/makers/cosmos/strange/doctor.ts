@@ -1,4 +1,4 @@
-import type { Take } from '../../../universe/address/faces';
+import { sayFault, type Take } from '../../../universe/address/faces';
 import type { Common } from '../../../universe/common';
 import type { Moment } from '../../../universe/time/clock';
 import { availableStrangeWorlds, STRANGE_WORLDS } from './catalogue';
@@ -28,11 +28,18 @@ export async function strangeDoctor(
   );
   const openCount = availableStrangeWorlds(imaginedStrength).length;
   if (!take || !ask.address) {
+    const interior = await take?.('interior');
+    const unavailable = interior?.ok === false ? interior.error : undefined;
+    const next = 'strange list';
+    if (unavailable?.kind === 'not-loaded' || unavailable?.kind === 'circle') {
+      return { of: 'strange worlds', state: 'fails', says: sayFault(unavailable), next };
+    }
+    const status = `${openCount} of ${STRANGE_WORLDS.length} world kinds active (imagined land ${imaginedStrength > 0 ? 'on' : 'off'}).`;
     return {
       of: 'strange worlds',
       state: 'healthy',
-      says: `${openCount} of ${STRANGE_WORLDS.length} world kinds active (imagined land ${imaginedStrength > 0 ? 'on' : 'off'}).`,
-      next: 'strange list',
+      says: unavailable ? `${status} ${sayFault(unavailable)}` : status,
+      next,
     };
   }
   const reading = await readStrangeFromFaces(

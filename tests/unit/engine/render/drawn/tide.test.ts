@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { stretchThin, TEAR, torn, sceneLines } from '../../../../../src/engine/render/drawn/lines/galaxy/tide';
-import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { sheets } from './art';
 import { dotWidth, firstDot } from '../../../../../src/engine/render/drawn/lines/dots';
@@ -28,7 +28,7 @@ describe('under a tide', () => {
     }
   );
   it('joins no two pieces of a tail that the tide took out apart', () => {
-    const g = generateProceduralSplats(structuredClone(findScenario('merger_three_arm').params)),
+    const g = makeGalaxyPopulation(structuredClone(findScenario('merger_three_arm').params)),
       tails = sceneLines(g.structureCtx.params, g.galaxies!.map(x => x.ctx), sheets, true).ribbons.filter(r => r.role === 'tail'),
       steps = tails.map(r => Array.from(
         { length: r.at.length / 3 - 1 },
@@ -37,7 +37,7 @@ describe('under a tide', () => {
     expect(tails.length).toBeGreaterThan(0); expect(Math.max(...steps.map(d => d.at(-1)! / d[d.length >> 1]!))).toBeLessThan(6);
   });
   it('gives both galaxies of a merger their lines, in their own places', () => { const p = structuredClone(findScenario('antennae_merger').params),
-    g = generateProceduralSplats(p);
+    g = makeGalaxyPopulation(p);
   expect(g.galaxies!.length).toBe(2);
   const f = sceneLines(g.structureCtx.params, g.galaxies!.map(x => x.ctx), sheets, true), arms = f.ribbons.filter(r => r.role === 'arm' || r.role === 'arm-fibre');
   expect(arms.length).toBeGreaterThan(4);

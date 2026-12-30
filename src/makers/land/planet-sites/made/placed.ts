@@ -66,14 +66,14 @@ export function broaden(p: PlacedLand, l: Lie, level: number, radiusM: number, n
   const z = broadAt(p.maker, points), deep = water && deepAt(p.maker, points);
   which.forEach((i, k) => { h[i] = mix(h[i]!, level + z[k]!, share[k]!); if (water) water[i] = water[i]! * (1 - share[k]!) + (share[k]! > 0.5 ? waterCode(deep?.[k] ?? 0) : 0); });
 }
-export function paint(p: PlacedLand, l: Lie, level: number, radiusM: number, texel: number, n: number, at: (i: number) => Vector3, wet = false): { share: Float32Array; h: Float64Array; sent: Float32Array; way: Uint8Array; water: Float32Array;   hidden?: Float32Array } {
+export function paint(p: PlacedLand, l: Lie, level: number, radiusM: number, texel: number, n: number, at: (i: number) => Vector3, wet = false, heightOnly = false): { share: Float32Array; h: Float64Array; sent: Float32Array; way: Uint8Array; water: Float32Array;   hidden?: Float32Array } {
   const out: ReturnType<typeof paint> = { share: new Float32Array(n), h: new Float64Array(n), sent: new Float32Array(3 * n), way: new Uint8Array(n), water: new Float32Array(n) }, which: number[] = [], points: number[] = [];
   for (let i = 0; i < n; i++) { const q = onPlace(l, at(i), radiusM); if (q.share > 0) { which.push(i); out.share[i] = q.share; points.push(q.x, q.y); } }
   const globe = globeOf(p, l), whole = globe && Array.from({ length: n }, (_, i) => out.share[i]! < 1 ? globe(at(i), texel / radiusM) : null);
   const under = () => { whole?.forEach((s, i) => { if (!s) return; const k = out.share[i]!; out.h[i] = mix(s.h, out.h[i]!, k); for (let c = 0; c < 3; c++) out.sent[3 * i + c] = mix(s.c[c]!, out.sent[3 * i + c]!, k); if (k < 0.5) out.water[i] = 0; out.share[i] = 1; }); return out; };
   if (!which.length) return under();
-  const trees = wet ? hiddenAt(p.maker, points, texel) : null; if (trees) { const all = out.hidden = new Float32Array(n); which.forEach((i, k) => { all[i] = trees[k]!; }); }
-  const g = fullAt(p.maker, points, texel), own = isRiver(p.maker), deep = wet && !own ? deepAt(p.maker, points) : null;
+  const trees = wet && !heightOnly ? hiddenAt(p.maker, points, texel) : null; if (trees) { const all = out.hidden = new Float32Array(n); which.forEach((i, k) => { all[i] = trees[k]!; }); }
+  const g = fullAt(p.maker, points, texel, heightOnly), own = isRiver(p.maker), deep = wet && !own ? deepAt(p.maker, points) : null;
   const damp = 0.9 * (p.wetRock ?? 0), darker = (r: number) => r + (r / (1.777 * (1 - r) + r) - r) * damp;
   which.forEach((i, k) => { const o = GROUND * k; out.h[i] = level + g[o]!; for (let c = 0; c < 3; c++) out.sent[3 * i + c] = darker(g[o + 1 + c]!); out.way[i] = g[o + 5]!; if (deep && deep[k]! > 0) { out.water[i] = waterCode(deep[k]!); out.h[i]! += deep[k]!; } if (own && wet) out.water[i] = g[o + 6]! > 0 ? Math.max(waterCode(g[o + 6]!), 0.5) : 0.5 * g[o + 7]!; });
   return under();

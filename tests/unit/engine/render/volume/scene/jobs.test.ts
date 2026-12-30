@@ -7,16 +7,16 @@ import { catalogueGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/
 import { NONE } from '../../../../../../src/universe/common';
 import { valueOf } from '../../../../names/value';
 
-const ask: GalaxyMatterAsk = { seed: 1, how: NONE, address: '10/273/448/247/0', ticks: '0', revision: 0, side: 32, shadowed: false };
+const ask: GalaxyMatterAsk = { seed: 1, how: NONE, address: '10/273/448/247/0', ticks: '0', revision: 0, side: 32 };
 
 it('asks for another galaxy under every other seed, setting, place, date and size', () => {
-  const others: Partial<GalaxyMatterAsk>[] = [{ seed: 2 }, { how: { ...NONE, gas: 0.5 } }, { how: { ...NONE, systems: { 'cosmos.matterShare': 0.4 } } }, { address: '10/24/-26/-27/0' }, { ticks: '9' }, { side: 64 }, { shadowed: true }];
+  const others: Partial<GalaxyMatterAsk>[] = [{ seed: 2 }, { how: { ...NONE, gas: 0.5 } }, { how: { ...NONE, systems: { 'cosmos.matterShare': 0.4 } } }, { address: '10/24/-26/-27/0' }, { ticks: '9' }, { side: 64 }];
   expect(new Set([ask, ...others.map(other => ({ ...ask, ...other }))].map(matterKey)).size).toBe(others.length + 1);
   expect(new Set([ask, ...others.slice(0, 5).map(other => ({ ...ask, ...other }))].map(regionsKey)).size).toBe(6);
 });
 
 it('makes the same matter from the same question, whatever was asked between', async () => {
-  const made = async (address: string) => galaxyMatter(valueOf(await catalogueGalaxyLaws({ seed: 1, how: NONE }).of({ address, moment: 0n })).structure, 32, { shadowed: false });
+  const made = async (address: string) => galaxyMatter(valueOf(await catalogueGalaxyLaws({ seed: 1, how: NONE }).of({ address, moment: 0n })).structure, 32);
   const first = await made(ask.address);
   await made('10/24/-26/-27/0');
   expect(await made(ask.address)).toEqual(first);

@@ -2,7 +2,7 @@ import { permitted } from './guard.mjs';
 
 export const bareGuard = (job, build) => ({ probing: true, march: false, job, build, lane: process.env.GPU_LANE });
 
-const drawn = page => page.evaluate(async () => { await window.almagest.ask(['view', 'bare']); await globalThis.paced?.idle(); });
+const drawn = page => page.evaluate(async () => { await globalThis.paced?.idle(); });
 
 export async function barePage({ page, chip, size, url, flags, close, state, lock, browser }, tools) {
   await page.setViewportSize(size);

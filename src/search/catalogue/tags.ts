@@ -1,3 +1,5 @@
+import { coldGasShare } from '../../universe/census/gas';
+import { GALAXY_TAG_TESTS } from '../../universe/catalogue/search';
 import type { Galaxy, Kind as GalaxyKind } from '../../universe/census/galaxy';
 import type { Sight, SightKind } from '../../names/place/sights';
 import { ovalOf } from '../../kinds/cosmos/aurora/magnetism';
@@ -23,6 +25,8 @@ type On<O extends ThingKind> = Extract<Thing, { of: O }>;
 const ask = <O extends ThingKind>(id: string, word: string, family: Family, of: readonly O[], test: (x: On<O>) => Answer, also: readonly string[] = [], need?: Setting): Tag => ({ id, word, family, of, test: x => (of as readonly ThingKind[]).includes(x.of) && test(x as On<O>), ...also.length && { also }, ...need && { need } });
 type World = Extract<Thing, { of: 'star' | 'world' | 'comet' }>;
 
+const galaxyTag = (id: string, word: string, family: Family, also?: readonly string[]) =>
+  ask(id, word, family, ['galaxy'], x => GALAXY_TAG_TESTS[id.replaceAll('-', ' ')]!(x.galaxy), also);
 const galaxies = (id: string, word: string, kinds: readonly GalaxyKind[], also?: readonly string[]) => ask(id, word, 'form', ['galaxy'], x => kinds.includes(x.galaxy.kind), also);
 const world = (id: string, word: string, family: Family, test: (x: World) => Answer, also?: readonly string[], need?: Setting) => ask(id, word, family, ['world'], x => test(x as World), also, need);
 const worlds = (id: string, word: string, kinds: readonly WorldKind[], also?: readonly string[]) => world(id, word, 'form', x => kinds.includes(worldKind(x.body)), also);
@@ -53,16 +57,17 @@ export const TAGS: readonly Tag[] = [
   world('planet', 'Planet', 'kind', x => x.body.kind === 'planet' || !!x.body.twin), world('moon', 'Moon', 'kind', x => x.body.kind === 'moon' && !x.body.twin), world('small-world', 'Small world', 'kind', x => x.body.kind === 'dwarf', ['dwarf planet', 'asteroid']), ask('comet', 'Comet', 'kind', ['comet'], () => true),
   ask('station', 'Station', 'kind', ['craft'], x => x.craft.kind === 'space-station', ['space station'], 'peoples'),
 
-  galaxies('spiral', 'Spiral', ['spiral', 'barred spiral']), galaxies('barred', 'Barred', ['barred spiral'], ['with a bar']), galaxies('lenticular', 'Lenticular', ['lenticular']), galaxies('elliptical', 'Elliptical', ['elliptical']), galaxies('irregular', 'Irregular', ['irregular']),
-  galaxies('clumpy', 'Clumpy', ['clumpy']), galaxies('merging', 'Merging', ['merger'], ['merger', 'colliding']), galaxies('compact', 'Compact', ['compact']), ask('ring-galaxy', 'Ring of stars', 'form', ['galaxy'], x => x.galaxy.ring > 0, ['ring galaxy', 'ringed galaxy']),
-  ask('many-arms', 'Many arms', 'form', ['galaxy'], x => x.galaxy.arms >= 4 && /spiral/.test(x.galaxy.kind)), ask('dwarf-galaxy', 'Dwarf galaxy', 'form', ['galaxy'], x => x.galaxy.stars < 1e9),
+  galaxyTag('spiral', 'Spiral', 'form'), galaxyTag('barred', 'Barred', 'form', ['with a bar']), galaxyTag('unbarred', 'Unbarred', 'form'), galaxies('lenticular', 'Lenticular', ['lenticular']), galaxies('elliptical', 'Elliptical', ['elliptical']), galaxies('irregular', 'Irregular', ['irregular']),
+  galaxies('clumpy', 'Clumpy', ['clumpy']), galaxies('merging', 'Merging', ['merger'], ['merger', 'colliding']), galaxies('compact', 'Compact', ['compact']), galaxyTag('ring-galaxy', 'Ring of stars', 'form', ['ring galaxy', 'ringed galaxy']),
+  galaxyTag('many-arms', 'Many arms', 'form'), galaxyTag('dwarf-galaxy', 'Dwarf galaxy', 'form'),
+  galaxyTag('cold-gas', 'Cold gas', 'has'), galaxyTag('forming-stars', 'Forming stars', 'has'), galaxyTag('bulge', 'Bulge', 'has'),
   clouds('glowing', 'Glowing gas', 'glowing nebula', ['glowing nebula', 'star birth']), clouds('remnant', 'Supernova remnant', 'supernova remnant', ['supernova']), clouds('planetary', 'Planetary nebula', 'planetary nebula'), clouds('bubble', 'Bubble', 'bubble'),
   worlds('gas-giant', 'Gas giant', ['gas giant', 'hot giant']), worlds('ice-giant', 'Ice giant', ['ice giant']), worlds('hot-giant', 'Hot giant', ['hot giant'], ['hot jupiter']), worlds('rocky', 'Rocky', ['rock world', 'lava world'], ['rock world', 'rock']), worlds('ocean', 'Ocean world', ['ocean world'], ['water world', 'ocean']),
   worlds('icy', 'Icy', ['ice world'], ['ice world', 'ice', 'frozen world']), worlds('lava', 'Lava world', ['lava world'], ['lava', 'molten']), worlds('cloud-world', 'Cloud world', ['cloud world']), world('double-planet', 'Double planet', 'form', x => !!x.body.twin || x.system.bodies.some(b => b.twin && b.about === x.body.id), ['twin planet']),
 
   world('rings', 'Rings', 'has', x => !!x.body.ring && x.body.ring.depth > 1e-5, ['ringed', 'ring']), world('bright-rings', 'Bright rings', 'has', x => !!x.body.ring && x.body.ring.depth > .1), world('moons', 'Moons', 'has', x => moonsOf(x) > 0, ['with moons']), world('many-moons', 'Many moons', 'has', x => moonsOf(x) >= 5),
   world('seas', 'Seas', 'has', x => x.body.make === 'sea' && wet(livingPlanet(x.system, x.body)), ['sea', 'water']), world('volcanoes', 'Volcanoes', 'has', x => law(x) === 'io', ['volcanic', 'volcano']), world('aurora', 'Aurora', 'has', aurora, ['northern lights']),
-  around('planets', 'Planets', 'has', ['system', 'star'], s => s.bodies.some(b => b.kind === 'planet'), ['with planets']), ask('active-nucleus', 'Active centre', 'has', ['galaxy'], x => x.galaxy.eddington > .02 && x.galaxy.blackHole > 1e6, ['quasar', 'active galaxy']), ask('newborn-stars', 'Many new stars', 'has', ['galaxy'], x => x.galaxy.offset > .4, ['starburst']),
+  around('planets', 'Planets', 'has', ['system', 'star'], s => s.bodies.some(b => b.kind === 'planet'), ['with planets']), galaxyTag('active-nucleus', 'Active centre', 'has', ['quasar', 'active galaxy']), galaxyTag('newborn-stars', 'Many new stars', 'has', ['starburst']),
 
   suns('red-dwarf', 'Red dwarf', ['red dwarf']), suns('sunlike', 'Sun-like', ['sunlike star'], ['sunlike star', 'sunlike']), suns('white-star', 'White star', ['white star']), suns('blue-star', 'Blue star', ['blue star']), suns('giant-star', 'Giant star', ['giant star'], ['red giant', 'giant']), suns('white-dwarf', 'White dwarf', ['white dwarf']),
   suns('neutron-star', 'Neutron star', ['neutron star'], ['pulsar']), star('fed', 'Fed by a star', 'star', x => starsOf(x.system).some(b => b.feeds?.to === x.body.id), ['nova']),
@@ -113,8 +118,14 @@ export const MEASURES: readonly Measure[] = [
   measure('star-heat', 'Surface', 'K', ['star'], 2000, 50000, x => x.body.temperature || null),
   measure('star-size', 'Star size', 'Suns', ['star'], 1e-5, 1000, x => x.body.radius / SUN_M),
   measure('star-mass', 'Star mass', 'Suns', ['star'], .08, 100, x => x.body.mass / SUN_KG),
-  measure('age', 'Age', 'billion years', ['system', 'star', 'world'], .001, 13.8, x => x.system.spec.age),
+  measure('age', 'Age', 'billion years', ['system', 'star', 'world', 'galaxy'], .001, 13.8, x => x.of === 'galaxy' ? x.galaxy.age : x.system.spec.age),
   measure('stars', 'Stars', 'Suns', ['galaxy'], 1e6, 1e12, x => x.galaxy.stars),
+  measure('star-formation', 'Star formation', 'solar masses/year', ['galaxy'], .001, 1000, x => x.galaxy.sfr),
+  measure('cold-gas-share', 'Cold gas share', 'fraction', ['galaxy'], 0, 1, x => coldGasShare(x.galaxy.stars, x.galaxy.hi + x.galaxy.h2)),
+  measure('arms', 'Spiral arms', 'count', ['galaxy'], 0, 5, x => x.galaxy.arms),
+  measure('pitch', 'Arm pitch', 'degrees', ['galaxy'], 0, 90, x => x.galaxy.pitch),
+  measure('bar', 'Bar strength', 'fraction', ['galaxy'], 0, 1, x => x.galaxy.bar),
+  measure('bulge-share', 'Bulge share', 'fraction', ['galaxy'], 0, 1, x => x.galaxy.bulge),
 ];
 export const measureOf = (id: string): Measure | undefined => MEASURES.find(m => m.id === id);
 export function thingsIn(system: StarSystem, how: Common, craft: readonly CatalogueCraft[] = []): Thing[] {

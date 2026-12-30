@@ -1,3 +1,4 @@
+import unresolved from './unresolved.wgsl?raw';
 import { withoutBlocks } from '../gpu/wgsl-modules';
 import { reachableShader } from './surface/reachable';
 import coat from '../../simulate/matter/families/coat.wgsl?raw';
@@ -29,6 +30,7 @@ import { FAMILIES, family, type SurfaceFamily } from '../../simulate/matter/fami
 
 export interface MatterCodeOptions {
   readonly detail?: 'near' | 'far';
+  readonly unresolved?: boolean;
   readonly extras?: boolean;
   readonly mixed?: boolean;
   readonly read?: boolean;
@@ -143,19 +145,7 @@ const farMatterBody = /* wgsl */`
 var<private> surfaceWeather: vec2f;
 var<private> heightM: f32;
 var<private> rippleSorting: f32;
-fn mat_young(source: MaterialRow, pointM: vec3f, n: vec3f, fp: f32, weather: Cause) -> Matter {
-  let r = arranged(source, pointM, fp); var m = matter_of(r, n);
-  heightM = 0.0; grainRank = -1.0; grainGap = 1.0; grainSizeM = 0.0; brushVariance = 0.0; bundleSlope = vec4f(0.0);
-  surfaceOptics = SurfaceOptics(0.0, 0.0, vec3f(0.0), 0.0, 0.0, 0.0, 0.0, vec3f(0.0), n, 0.0);
-  let loose = r.family == LOOSE_BED && r.form == 4u;
-  m.share = one_of(r.share, select(4u, 3u, (r.family == LOOSE_BED && !loose) || r.family == COURSES_BED), 0.0, 0.0);
-  if (r.family == LOOSE_BED && !loose && r.own[2] > 0.0) { m.share = mix(slot(r, 3u), m.share, clamp(r.own[2] * 0.65, 0.0, 1.0)); }
-  let spanM = max(r.relief, max(r.piece.x, r.piece.y));
-  let b = bumps(pointM, r.relief, max(select(0.3, r.own[6], r.family == LOOSE_BED && r.own[6] > 0.0), max(spanM, 0.05)), fp, r.seed + 9u);
-  m.n = bend(n, b.xyz);
-  m.rough = lose(r.rough, b.w + select(0.0, 0.12 * r.relief / max(spanM, 1e-3), r.family != 0u));
-  return m;
-}
+fn mat_young(source: MaterialRow, pointM: vec3f, n: vec3f, fp: f32, weather: Cause) -> Matter { return mat_unresolved(source, pointM, n, fp); }
 fn mat_aged(r: MaterialRow, young: Matter, pointM: vec3f, fp: f32, cause: Cause) -> Matter {
   var c = cause;
   if (r.film != NO_ROW || r.ages.x > 0.0 || r.ages.z > 0.0) { c = wornCause(r, cause, pointM, fp); }
@@ -348,6 +338,7 @@ ${extras ? lightWrapper(true) : surfaceLightWgsl(false, true)}
 ${surroundings}
 ${contactFarWgsl()}
 ${coat}
+${unresolved}
 ${farMatterBody}`;
   }
 
@@ -412,6 +403,7 @@ fn mat_at(row: u32, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
   return mat_aged(r, mat_young(r, p, n, fp, cause), p, fp, cause);
 }
 ${contactNearWgsl(mixed, hasGrainContact)}
+${options.unresolved ? hasGrainContact ? unresolved : unresolved.replace('grainRank = -1.0; grainGap = 1.0; grainSizeM = 0.0; ', '') : ''}
 ${lightWrapper(extras, hasThin)}
 ${surroundings}
 ${reliefNearWgsl(extras || mixed, hasGrains, hasBrushed)}

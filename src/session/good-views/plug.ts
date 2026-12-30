@@ -16,7 +16,7 @@ export default {
     id: 'marks',
     label: 'Good view marks',
     sentence: 'Mark high-scoring places, stands, lenses, and hours without moving the eye or changing the light.',
-    flat: true,
+    flat: true, marks: { fromWorld: true },
   }],
   fields: { open: async () => (await import('./field')).goodViewFields },
   doctor: async (ask, take) => (await import('./doctor')).goodViewsDoctor(ask, take),

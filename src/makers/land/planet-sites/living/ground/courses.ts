@@ -8,7 +8,7 @@ interface Lake { marginM: number; c: Vector3; r: number; z: number; deep: number
 
 interface Courses { reaches: Reach[]; lakes: Lake[]; distances: Float64Array }
 
-export function coursesAt({ globe, radiusM }: Living, texelM: number) {
+export function coursesAt({ globe, radiusM }: Pick<Living, 'globe' | 'radiusM'>, texelM: number) {
   const cells = new Map<number, Courses>();
   const { rivers, lakes, list, start } = globe;
   const count = rivers.length / REACH;

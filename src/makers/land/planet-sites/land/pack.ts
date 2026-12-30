@@ -16,7 +16,7 @@ export function packCover(page: Page, k: number, cover: readonly number[], share
   cover.forEach((value, index) => { page.cover[4 * k + index] = Math.round(255 * Math.sqrt(value * share)); });
 }
 
-export function quantizeShares(shares: Float64Array | Float32Array, start: number, out: Uint8Array, at: number, count: number) {
+export function quantizeShares(shares: ArrayLike<number>, start: number, out: Uint8Array, at: number, count: number) {
   let total = 0, used = 0;
   for (let i = 0; i < count; i++) {
     total += shares[start + i]!;

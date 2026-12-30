@@ -43,3 +43,4 @@ export function stopWork(): void {
   current?.stop();
   current = undefined;
 }
+

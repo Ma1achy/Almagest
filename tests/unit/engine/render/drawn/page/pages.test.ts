@@ -22,7 +22,7 @@ import { PagePicture } from '../../../../../../src/engine/render/drawn/lines/pag
 import { inkOf, rgbOf } from '../../../../../../src/engine/render/drawn/lines/galaxy/placed';
 import { PALETTES } from '../../../../../../src/engine/render/drawn/sheets/palette';
 import { runName, recalled } from '../../../../../../src/engine/render/drawn/sheets/kept';
-import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { drawnScene } from '../../../../../../src/engine/render/drawn/placement/anchors';
 
 // source: 368ede2b6~1, all page layers at seed 7 and mergers with 600 stars
@@ -175,7 +175,7 @@ describe('its page, whole', () => {
     }
   );
   it('gives a disc a star field that follows the number of its stars', () => {
-    const g = generateProceduralSplats(findScenario('spiral').params),
+    const g = makeGalaxyPopulation(findScenario('spiral').params),
       A = drawnScene(g, 160000, 256, 160, sheets).anchors,
       r = Array.from({ length: A.n }, (_, i) => Math.hypot(A.x[i]!, A.y[i]!)),
       part = (of: number[]) => of.filter(v => v > 2).length / of.length;

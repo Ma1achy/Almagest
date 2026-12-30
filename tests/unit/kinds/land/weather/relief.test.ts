@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest';
+import { climateOverDryGround } from '../../../../../src/kinds/land/planet/living/air/weather-climate';
+import { buildWorldClimate } from '../../../../../src/makers/land/climate';
+import { CLIMATES } from '../../../makers/land/climate/worlds';
 import { failed, succeeded } from '../../../../../src/core/result';
 import { drainFog } from '../../../../../src/makers/land/weather/sky/drainage';
 import { leeLiftM, overRelief } from '../../../../../src/kinds/land/weather/columns/relief';
@@ -75,4 +78,14 @@ it('reads fog depth from the same local column as the sweep', async () => {
   const read = valueOf(await fog.from!(asked, take as unknown as import('../../../../../src/universe/address/faces').Take));
   const site = { point: { dir: spot.direction }, body: () => ({ radius: 1e6 }) };
   expect(read(site as unknown as Parameters<typeof read>[0])).toBe(12);
+});
+
+it('measures upwind relief below datum on dry worlds and leaves the level plain flat', () => {
+  const climate = buildWorldClimate(CLIMATES.thinAir, () => -500);
+  const plain = climateOverDryGround(climate, () => -500);
+  const ridge = climateOverDryGround(climate, ([x]) => x > 0.999999 ? -500 : -900);
+  expect(plain.sampleAt(spot.direction, 0n).ridgeHeightM).toBe(0);
+  const reading = ridge.sampleAt(spot.direction, 0n);
+  expect(reading.ridgeHeightM).toBe(400);
+  expect(reading.upwindSlope).toBeGreaterThan(0);
 });

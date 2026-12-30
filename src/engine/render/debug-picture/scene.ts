@@ -1,3 +1,5 @@
+import type { MarkCollection } from './marks';
+import type { MarkLayer } from '../../../core/plugs/views';
 import type { Entry } from '../../run/things/items';
 import { Table } from '../../../core/memory/table';
 import { VolumeShelf, type VolumeNews } from '../picture/volume-shelf';
@@ -8,6 +10,7 @@ import { broken } from '../../../core/result';
 import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
 import { FlatRows, type FlatEdits } from './rows';
 import { SolidScene, SolidSender, type SolidEdit } from '../things/scene';
+import type { PackedWebLight, WebLightUpdate } from '../picture/contract';
 
 export const Shape = { disc: 0, square: 1, diamond: 2, cross: 3, pin: 4 } as const;
 export type MarkShape = typeof Shape[keyof typeof Shape];
@@ -51,6 +54,10 @@ export class FlatScene {
   owners?: Map<FlatRows, string[]>;
   beside?: { slot: number; level: 'web' | 'sea'; address: string; words: Uint32Array; inline?: boolean; galaxy?(row: number): Int32Array | undefined }[];
   litStars = false;
+  webLight?: PackedWebLight;
+  markLayers?: ReadonlySet<MarkLayer>;
+  markCollection?: MarkCollection;
+  marksLayer(layer: MarkLayer) { return !this.markLayers || this.markLayers.has(layer); }
   readonly relief = new FlatRows(RELIEF_WORDS);
   readonly soil = new FlatRows(SOIL_WORDS);
   readonly water = new FlatRows(WATER_VERTEX_WORDS);
@@ -83,9 +90,18 @@ export class FlatScene {
     });
   }
 
-  apply({ spaces, edits, volumes, solids }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[]; volumes?: VolumeNews; solids?: SolidEdit }) {
+  apply({ spaces, edits, volumes, solids, webLight }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[]; volumes?: VolumeNews; solids?: SolidEdit; webLight?: WebLightUpdate | null }) {
     if (volumes) this.volumes.apply(volumes);
     if (solids) this.solids.apply(solids);
+    if (webLight === null) this.webLight = undefined;
+    else if (webLight) {
+      const { revision, generalCandidates } = webLight;
+      const bands = webLight.bands ?? this.webLight?.bands;
+      const data = webLight.rows ?? this.webLight?.data;
+      const count = webLight.count ?? this.webLight?.count;
+      if (!bands || !data || count === undefined) broken('The first web light update must carry bands and points');
+      this.webLight = { revision, generalCandidates, bands, data, count, hasOpaque: false };
+    }
     this.spaces.length = 0;
     for (const space of spaces) this.spaces.push(space);
     for (let i = 0; i < edits.length; i++) {
@@ -119,6 +135,7 @@ export class FlatScene {
   }
 
   mark(frame: number, x: number, y: number, z: number, colour: number, sizePx: number, leastPx = 1, shape: MarkShape = Shape.disc, diameterM = 0) {
+    if (!this.marksLayer('marks')) return;
     const r = this.marks, i = r.next(), f = r.floats;
     if (this.owners) this.own(r, i);
     MARK[0] = x; MARK[1] = y; MARK[2] = z;
@@ -142,6 +159,7 @@ export class FlatScene {
   }
 
   line(frame: number, a: FlatPoint, b: FlatPoint, colour: number) {
+    if (!this.marksLayer('lines')) return;
     this.vertex(this.lines, frame, a, colour);
     this.vertex(this.lines, frame, b, colour);
   }
@@ -205,6 +223,7 @@ export class FlatScene {
   }
 
   text(frame: number, p: FlatPoint, text: string, colour: number, xPx = 0, yPx = 0, dotPx = 1) {
+    if (!this.marksLayer('letters')) return;
     const r = this.letters;
     for (const c of text) {
       if (c === ' ') { xPx += dotPx * 4; continue; }

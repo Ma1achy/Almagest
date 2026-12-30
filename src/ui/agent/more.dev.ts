@@ -6,14 +6,14 @@ import { selectView, selectedView } from '../../engine/render/views/view-choice.
 import { commonIn } from '../../universe/common';
 import { field, testCondition } from '../universe/conditions.dev';
 import { goToPlace, poseOf, until } from '../flight/moves.dev';
-import type { Waits } from './settled.dev';
+import type { Waits } from './settled';
 import { nearest, usage } from '../verbs.mjs';
 
 export function lod(s: BareSession, level: string | undefined) {
   const reading = s.flat?.answer?.reading, chosen: Record<string, number> = { ...reading?.chosen }, late = reading?.late ?? [];
   if (level !== undefined && !(level in chosen)) usage(`Nothing of ${level} is chosen here. There are ${Object.keys(chosen).join(', ')}`);
   const names = level === undefined ? Object.keys(chosen) : [level];
-  return { levels: Object.fromEntries(names.map(n => [n, chosen[n]])), visitedCells: s.flat?.numbers.visited ?? 0, patches: s.flat?.numbers.patches ?? 0, things: s.flat?.numbers.things ?? 0,
+  return { groundLevels: s.flat?.answer?.groundLevels, levels: Object.fromEntries(names.map(n => [n, chosen[n]])), visitedCells: s.flat?.numbers.visited ?? 0, patches: s.flat?.numbers.patches ?? 0, things: s.flat?.numbers.things ?? 0,
     over: reading?.over ?? 0, late: late.length, lateNames: late.slice(0, 16) };
 }
 
@@ -55,6 +55,7 @@ export function debug(s: BareSession, on: string | undefined) {
   const before = now();
   selectView(s, on === 'on' ? 'volume' : 'bare');
   s.debug.showAxesAndDustBox = on === 'on';
+  if (on === 'off') delete s.debug.overlays;
   s.debug.fillCells = false;
   s.markDirty();
   return { before, after: now() };

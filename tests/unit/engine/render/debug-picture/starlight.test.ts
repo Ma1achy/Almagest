@@ -6,7 +6,7 @@ import { pointCode } from '../../../../../src/engine/render/debug-picture/points
 import { starList } from '../../../../../src/engine/render/debug-picture/stars';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { Lease } from '../../../../../src/engine/render/gpu/lease.gpu';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../../src/makers/cosmos/galaxy/types';
 import { plugs } from '../../../../../src/session/plug/cards';
 import { picturesOf } from '../../../../../src/session/plug/pictures';
 import { NONE } from '../../../../../src/universe/common';

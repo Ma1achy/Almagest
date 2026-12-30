@@ -1,11 +1,13 @@
-// source: method after Engiscope (Gray Crawford, 2026, graycrawford.com/engiscope): one wave through pupil, lids and lashes in 14 colours, then the glare function
+// source: method after Engiscope (Gray Crawford, 2026, graycrawford.com/engiscope): one wave through pupil, lids and lashes in 14 colours of equal energy, laid on the angles of the shortest, then the glare function
 import { linearSrgb, observer, xyzToRgb } from '../../../../../core/physics/light/cie';
-import { planckUm } from '../../../../../core/physics/light/planck';
-import type { CandelaPerM2, Degrees, Kelvin, Millimetres, UnitInterval } from '../../../../../core/units';
+import type { CandelaPerM2, Degrees, Millimetres, UnitInterval } from '../../../../../core/units';
 import type { Rgb } from './record';
 
 export const EYE_COLOURS = 14;
 export const EYE_PASSES = EYE_COLOURS / 2;
+export const QUICK_PASSES = 3;
+const SHORTEST_NM = 400, LONGEST_NM = 700;
+export const FINEST_COLOUR_MM = SHORTEST_NM * 1e-6;
 
 // source: Watson & Yellott (2012), Journal of Vision 12(10):12, unified formula; 60 degree field, both eyes
 export function pupilDiameterMm(luminanceCdM2: CandelaPerM2, ageYears: number, fieldDeg2 = 2827): Millimetres {
@@ -44,17 +46,12 @@ export interface EyeColour {
   readonly defocusD: number;
 }
 
-export function eyeColours(whiteK: Kelvin = 5600): { readonly colours: readonly EyeColour[]; readonly white: Rgb } {
-  const seen = Array.from({ length: EYE_COLOURS }, (_, i) => {
-    const wavelengthNm = 400 + (300 * i) / (EYE_COLOURS - 1), light = planckUm(wavelengthNm * 1e-3, whiteK);
-    return { wavelengthNm, xyz: observer(wavelengthNm).map(x => x * light) };
-  });
-  const sum = (axis: number) => seen.reduce((total, colour) => total + colour.xyz[axis]!, 0);
-  const total: Rgb = [sum(0), sum(1), sum(2)];
-  const focusD = seen.reduce((mean, { wavelengthNm, xyz }) => mean + chromaticDefocusD(wavelengthNm) * xyz[1]! / total[1], 0);
+export function eyeColours(count = EYE_COLOURS): { readonly colours: readonly EyeColour[]; readonly white: Rgb } {
+  const seen = Array.from({ length: count }, (_, i) => SHORTEST_NM + ((i + 0.5) * (LONGEST_NM - SHORTEST_NM)) / count).map(wavelengthNm => ({ wavelengthNm, xyz: observer(wavelengthNm) }));
+  const sum = (axis: number) => seen.reduce((total, colour) => total + colour.xyz[axis]!, 0), luminous = sum(1);
   return {
-    colours: seen.map(({ wavelengthNm, xyz }) => ({ wavelengthNm, defocusD: chromaticDefocusD(wavelengthNm) - focusD, xyz: [xyz[0]! / total[1], xyz[1]! / total[1], xyz[2]! / total[1]] })),
-    white: xyzToRgb(total.map(x => x / total[1])),
+    colours: seen.map(({ wavelengthNm, xyz: [x, y, z] }) => ({ wavelengthNm, defocusD: chromaticDefocusD(wavelengthNm), xyz: [x / luminous, y / luminous, z / luminous] })),
+    white: xyzToRgb([sum(0) / luminous, 1, sum(2) / luminous]),
   };
 }
 

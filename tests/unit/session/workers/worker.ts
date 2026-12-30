@@ -5,7 +5,7 @@ import { localWorkers } from './flight';
 
 vi.mock('../../../../src/session/web/reach', async original => ({ ...await original<typeof import('../../../../src/session/web/reach')>(), REACH: [0, 0, 0, 0, 0, 0, 0] }));
 
-export async function pageWorker(destination: Destination) {
+export async function frameWorker(destination: Destination, use?: Parameters<typeof localWorkers>[0]) {
   const replies: BareMessage[] = [], waiting: (() => void)[] = [];
   const scope = {
     onmessage: null! as (message: { data: unknown }) => void,
@@ -14,7 +14,7 @@ export async function pageWorker(destination: Destination) {
       waiting.splice(0).forEach(tell => { tell(); });
     },
   };
-  localWorkers();
+  localWorkers(use);
   vi.stubGlobal('self', scope);
   vi.resetModules();
   await import('../../../../src/session/workers/address.worker');
@@ -26,7 +26,12 @@ export async function pageWorker(destination: Destination) {
       await new Promise<void>(resolve => { waiting.push(resolve); });
     }
   };
-  const { opened } = await next((m): m is { opened: Opening } => 'opened' in m);
   const ask = async (request: BareRequest) => { await new Promise(done => setTimeout(done, 0)); scope.onmessage({ data: request }); return next((m): m is BareAnswer => 'reading' in m); };
+  return { next, ask };
+}
+
+export async function pageWorker(destination: Destination) {
+  const { next, ask } = await frameWorker(destination);
+  const { opened } = await next((m): m is { opened: Opening } => 'opened' in m);
   return { opened, ask };
 }

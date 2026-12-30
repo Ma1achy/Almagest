@@ -3,7 +3,8 @@ import { lineAbundance } from '../../physics/gas/light/line-abundance';
 import { clusterGas } from '../../physics/cluster-gas';
 import { clump, type SceneDust } from '../../physics/gas/birthplace';
 import { fastField } from '../../physics/dust/fast-field';
-import { GAMER_DEFAULTS, LUT_N, gamerSpectrum, type Drawn } from '../../physics/dust/gamer';
+import { gamerOf } from '../../physics/dust/field';
+import { LUT_N, gamerSpectrum, type Drawn } from '../../physics/dust/gamer';
 import { birthColumn, drawnGas, gather, gatherPoint, type Gather } from '../../physics/gas/gather';
 import { atOnce } from '../../slices';
 import { boundEddy, LARSON_KMS } from '../../physics/nebular/regions/stir';
@@ -174,9 +175,9 @@ export function* hiiClustersSteps(gas: AnalyticDiscGas, dust: SceneDust, donors:
   onShare?: (share: number) => void;
 } = {}): Generator<void, HiiPopulation> {
   const layers = discLayers(gas, dust.plane), fast = fastField(dust), field: SceneField = (p, width, drawn) => fast(p[0], p[1], p[2], width, undefined, drawn), pcs = 1000 * gas.kpcPerUnit;
-  const { f } = gamerSpectrum(GAMER_DEFAULTS, dust.ratio);
+  const { f } = gamerSpectrum(gamerOf(dust), dust.ratio);
   const fastScale = f.map(x => x / dust.topPeriod);
-  const fastPeaks = fastRowMax(dust.ratio);
+  const fastPeaks = fastRowMax(gamerOf(dust), dust.ratio);
   const gasBounds = ringBounds(gas);
   const scene = (p: readonly number[], width: number) => layers.mean(p) * field(p as V3, width);
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];

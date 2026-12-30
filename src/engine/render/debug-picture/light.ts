@@ -1,27 +1,22 @@
 import { visibleBands } from '../../../core/physics/matter/substances/paint';
 import type { Bands } from '../../../core/physics/light/emission/bands';
-import { coneOf } from '../../../core/physics/light/filters/cones';
 import { heard } from '../../../core/workers/spawn';
 import { SR_PER_ARCSEC2 } from '../../simulate/light/lens/units';
 import { OBS } from '../../run/config/observation';
-import { bandRedshift, channelWidths, transportKey, type BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation-key';
+import { transportKey, type BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation-key';
 
-type ChannelBands = (obs: BandObservation) => [um: number, weight: number][][];
-function bandsOf(obs: BandObservation, channels: ChannelBands): Bands {
-  return { channels: channels(obs), z: bandRedshift(obs), widths: channelWidths(obs), ...obs.look && obs.bandIds.every(id => coneOf(id) >= 0) && { filters: obs.bandIds } };
-}
+type ObservedBands = (obs: BandObservation) => Bands;
+let loadedBands: ObservedBands | undefined;
+let loadingBands: Promise<ObservedBands> | undefined;
 
-let loadedBands: ChannelBands | undefined;
-let loadingBands: Promise<ChannelBands> | undefined;
-
-export function registerBandTransport(resolve: ChannelBands): void {
+export function registerObservedBands(resolve: ObservedBands): void {
   loadedBands = resolve;
 }
 
-function loadBandTransport(): Promise<ChannelBands> {
-  return loadingBands ??= import('../../../makers/cosmos/galaxy/spectrum/transport').then(({ channelBands }) => {
-    loadedBands = channelBands;
-    return channelBands;
+function loadObservedBands(): Promise<ObservedBands> {
+  return loadingBands ??= import('./observed-bands').then(({ observedBands }) => {
+    loadedBands = observedBands;
+    return observedBands;
   });
 }
 
@@ -49,14 +44,14 @@ export class FrameLight {
       return true;
     }
     if (loadedBands) {
-      this.bands = bandsOf(obs, loadedBands);
+      this.bands = loadedBands(obs);
       this.ready = undefined;
       return true;
     }
     const targetKey = key;
-    const done = loadBandTransport().then(resolve => {
+    const done = loadObservedBands().then(resolve => {
       if (this.key !== targetKey || !this.observation) return;
-      this.bands = bandsOf(this.observation, resolve);
+      this.bands = resolve(this.observation);
       this.revision++;
       this.onBands?.();
     });

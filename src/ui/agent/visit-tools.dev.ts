@@ -5,7 +5,7 @@ import { unusable } from '../../session/agent-tools/answer';
 import { succeeded } from '../../core/result';
 import type { VisitTools } from '../../session/agent-tools/controls';
 import * as more from './more.dev';
-import type { Waits } from './settled.dev';
+import type { Waits } from './settled';
 
 const apart = () => import('./frames/data.gpu');
 
@@ -23,14 +23,16 @@ export function visitTools(s: BareSession, waits: Waits, steer: () => Promise<Ba
     },
     debug: async state => succeeded(more.debug(s, state)),
     levels: async level => succeeded(more.lod(s, level)),
-    doctor: async (address, quick) => succeeded(await (await import('./doctor.dev')).doctor(s, address, quick)),
+    doctor: async (address, quick) => succeeded(await (await import('./doctor.dev')).doctor(s, address, quick, waits.doctorProgress)),
     hold: async withinS => succeeded(await (await apart()).stop(s, waits, withinS)),
     step: async (unit, pass) => succeeded(await (await apart()).step(s, waits, unit, pass)),
     resume: async () => succeeded((await apart()).resume(s)),
     passes: async () => succeeded((await apart()).passes(s)),
     buffer: async (action, name, flags) => succeeded((await apart()).buffer(s, action, name, flags)),
     texture: async (action, name, flags) => succeeded(await (await apart()).texture(s, action, name, flags)),
-    travel: async (args, withinS, settle, flags) => succeeded(await (await import('../flight/moves.dev')).goToPlace(s, await steer(), waits, [...args], withinS, settle, flags)),
+    async travel(args, withinS, settle, flags) {
+      return succeeded(await (await import('../flight/moves.dev')).goToPlace(s, await steer(), waits, [...args], withinS, settle, flags));
+    },
     picture: async withinS => succeeded(await (await apart()).look(s, waits, withinS * 1000)),
     pixel: async (args, flags) => (await import('../inspect/pixel.dev')).inspectPixel(s, waits, args, flags),
     dump: async (args, flags) => (await import('../field/dump.dev')).dumpAsked(s, args, flags),

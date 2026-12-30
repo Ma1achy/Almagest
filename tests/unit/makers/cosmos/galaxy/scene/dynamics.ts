@@ -2,8 +2,8 @@ import { impliedPhotons, HA_PER_PHOTON } from '../../../../../../src/makers/cosm
 import { tidalLight } from './tidal-light';
 import { galaxyLight } from './light';
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { generateGalaxySplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/emission';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { populateGalaxy } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/population';
 import { buildGalaxyScene } from '../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 import { findScenario, withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { evaluateDynamicalMerger, isDynamicalMergerEnabled, MERGER_SFR_ENHANCEMENT_CAP } from '../../../../../../src/makers/cosmos/galaxy/sim/merger/sim';
@@ -140,7 +140,7 @@ export function checkDynamics() {
     it('Test 3: causal shock starburst bounded at x3.5 galaxy-wide, zero dry-merger gas & aged ivory stellar tails', () => {
       const measureYoungAndTail = (mTime: number) => {
         const params = { ...PRESETS.antennae_merger, nStellar: 2800, nDustEmit: 600, mTime };
-        const { structureCtx } = generateProceduralSplats(params);
+        const { structureCtx } = makeGalaxyPopulation(params);
         const clusterLight = (structureCtx.clusters ?? []).filter(cluster => cluster.logAgeYr < 7.48)
           .reduce((sum, cluster) => sum + cluster.lum1e6LsunR, 0);
         const nebularLight = structureCtx.anchors.filter(region => region.kind === 2 && region.logAge < 7.48)
@@ -181,7 +181,7 @@ export function checkDynamics() {
       const drySc = findScenario('Merger: dry (two ellipticals)');
       const dryState = evaluateDynamicalMerger(drySc.params);
       expect(dryState.flows.every((f) => f === null)).toBe(true);
-      const dryGen = generateProceduralSplats({ ...drySc.params, nStellar: 1600, nDustEmit: 0 });
+      const dryGen = makeGalaxyPopulation({ ...drySc.params, nStellar: 1600, nDustEmit: 0 });
       expect(dryGen.dustColumnBudget).toBe(0);
       expect(dryGen.structureCtx.anchors.filter(region => region.kind === 2)).toHaveLength(0);
     });
@@ -192,7 +192,7 @@ export function checkDynamics() {
 
       const progenitorLight = (scene: ReturnType<typeof buildGalaxyScene>, gain: number) =>
         scene.galaxies.map(({ spec: { params } }) => {
-          const made = generateGalaxySplats(params, undefined, {
+          const made = populateGalaxy(params, undefined, {
             exactBudgetMode: false, starburstGain: gain, dustBudget: params.nDustEmit,
           });
           const gas = made.structureCtx.gas!;
@@ -213,8 +213,8 @@ export function checkDynamics() {
         const lumNoKnots = total(progenitorLight(buildGalaxyScene({ ...p, knots: 0 }), 1));
         expect(Math.abs(lumNoKnots - lumBase) / lumBase).toBeLessThan(0.015);
 
-        const base = generateProceduralSplats(p);
-        const noDust = generateProceduralSplats({ ...p, nDustEmit: 0, dust: 0 });
+        const base = makeGalaxyPopulation(p);
+        const noDust = makeGalaxyPopulation({ ...p, nDustEmit: 0, dust: 0 });
         const lumSceneBase = galaxyLight(base).all;
         const lumSceneNoDust = galaxyLight(noDust).all;
         expect(Math.abs(lumSceneNoDust - lumSceneBase) / lumSceneBase).toBeLessThan(0.015);

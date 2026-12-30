@@ -1,7 +1,6 @@
 import { seasonalJetFactor } from '../sun';
 
 import {
-  clampValue,
   dryLapseRateKM,
   iceSaturationVapourPressurePa,
   lerpValue,
@@ -10,7 +9,8 @@ import {
   saturationVapourPressurePa,
   smoothRange,
 } from '../math';
-import { specificGasConstant, starFluxWm2, type WeatherWorld } from '../records';
+import { peakJetMS } from './stratosphere';
+import { specificGasConstant, type WeatherWorld } from '../records';
 import type { ParcelLift, VerticalColumnArrays } from './cloud-kinds';
 
 const COLUMN_LEVELS = 32;
@@ -136,8 +136,7 @@ export function buildVerticalColumn(spec: VerticalColumnSpec): VerticalColumnArr
   const rDry = specificGasConstant(world);
   const dryGamma = dryLapseRateKM(world);
   const belt = smoothRange(22, 34, absLatDeg) * smoothRange(78, 62, absLatDeg);
-  const peakJetMS = 38 * clampValue((starFluxWm2(world) / 1361) ** 0.25, 0.3, 2.5);
-  const jetZonal = lerpValue(-6, peakJetMS, belt) * seasonalJetFactor(spec.hemisphereSinDeclination) * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
+  const jetZonal = lerpValue(-6, peakJetMS(world), belt) * seasonalJetFactor(spec.hemisphereSinDeclination) * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
 
   let pRun = spec.surfacePressurePa;
   let envTemp = spec.surfaceTemperatureK - dryGamma * mixedDepthM;

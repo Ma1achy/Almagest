@@ -1,5 +1,5 @@
 import { asText, parse, usage, verbs, type Request } from '../verbs.mjs';
-import { selectedView, selectView } from '../../engine/render/views/view-choice.dev';
+import { selectedView, selectPlugView, selectView } from '../../engine/render/views/view-choice.dev';
 import { viewByName } from '../../engine/render/views/debug/views.dev';
 import { attemptAsync } from '../../core/result';
 import { commonIn, NONE } from '../../universe/common';
@@ -12,10 +12,11 @@ import type { MeasureRequest } from '../../session/profile/measure';
 import { isOn, sayFault, verbNamed, viewNamed } from '../../session/plug/register';
 import type { BareSteer } from '../../app/flight/steer';
 import * as moves from '../flight/moves.dev';
-import { settled, settledOrFail, settledSoFar, turnOf, type Waits } from './settled.dev';
+import { turnOf, type Waits } from './settled';
+import { settledOrFail, settledSoFar, settledView } from './settled.dev';
 import { keep } from './history.dev';
 import { agentVisit } from './tools.dev';
-import { addressOfVisit } from '../../session/inquiry/visit-address';
+import { addressOfVisit, placeOfVisit } from '../../session/inquiry/visit-address';
 import { commandVisit } from './visit.dev';
 import { drawsOnBare, notInYet } from '../../app/views/cards.dev';
 import { setLimits } from '../../session/views/words';
@@ -28,7 +29,8 @@ const source = () => typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_
 export function placeOf(session: BareSession) {
   const made = source();
   const build = made?.mode === 'build' ? 'published ' + __ALMAGEST_VERSION__ + ' ' + (made.commit ?? 'unknown') : 'local ' + __ALMAGEST_VERSION__;
-  return { address: session.flat?.answer?.reading.eye.address ?? null, frame: session.flat?.host.stats.frame ?? null,
+  const design = session.travel?.stars.focus.design;
+  return { address: design ? addressOfVisit(session) : session.flat?.answer?.reading.eye.address ?? null, frame: session.flat?.host.stats.frame ?? null,
     moment: String(session.clock.now), build,
     settings: { engine: 'bare', view: selectedView(session), widthPx: session.camera.width, heightPx: session.camera.height } };
 }
@@ -64,7 +66,7 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs?: num
     if (!result.ok) usage(result.error.message);
     const choice = result.value;
     s.markDirty();
-    const done = await settled(s, waits, mostMs);
+    const done = await settledView(s, waits, mostMs);
     return { shown: choice?.list.map(f => f.id) ?? [], notInYet: choice?.list.filter(f => f.why).map(f => f.id) ?? [], ...!done.ok && { late: done.error.late } };
   }
   const words = viewWords(name), before = selectedView(s);
@@ -74,17 +76,19 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs?: num
   const own = viewNamed(name), view = own?.id === name.toLowerCase() ? undefined : viewByName(name);
   if (own && !view) {
     if (!isOn(own.system, commonIn(settingsOf(s)))) usage(`${own.system.name} is off in this universe: ${own.system.onlyWith} is 0`);
-    selectView(s, 'bare');
-    s.debug.system = own.id;
-    s.markDirty();
-    await settledOrFail(s, waits, mostMs);
-    return { before, after: own.id, changed: before !== own.id };
+    selectPlugView(s, own);
+    if (!s.held) {
+      await settledOrFail(s, waits, mostMs);
+      return { before, after: own.id, changed: before !== own.id };
+    }
+    const done = await settledView(s, waits, mostMs);
+    return { before, after: own.id, changed: before !== own.id, ...!done.ok && { late: done.error.late } };
   }
   if (!view) usage('Run views for what the bare engine draws');
   if (!drawsOnBare(view)) usage(notInYet(view));
   selectView(s, view.id);
   s.markDirty();
-  const done = await settled(s, waits, mostMs);
+  const done = await settledView(s, waits, mostMs, !!(view.onBare?.look || view.onBare?.field));
   if (selectedView(s) !== view.id) usage('The page did not take that view');
   return { before, after: view.id, changed: before !== view.id, ...s.look && { reading: s.look.readings() }, ...!done.ok && { late: done.error.late } };
 }
@@ -117,6 +121,8 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
   const readySteer = async () => await steer() ?? usage('The first picture is not up yet. Ask again');
   const faces = await session.faces();
   const seed = obs?.universeSeed ?? USUAL_UNIVERSE, request: MeasureRequest & AgentRequest = { args, flags, how, seed, moment: session.clock.now, address: addressOfVisit(session),
+    findEye: name === 'find' ? placeOfVisit(session) : undefined,
+    findProgress: name === 'find' ? waits.findProgress : undefined,
     finders: name === 'find' ? faces.cards.flatMap(own => (own.finders ?? []).map(card => ({ card, take: faces.take(own) }))) : undefined,
     live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: faces.take(card.readsAll ? { ...plug, reads: faceNames(faces.cards) } : plug), room: card.readsAll ? faceRoom(how, faces.cards) : undefined,
     visit: { ...commandVisit(session, waits, readySteer, (name, withinS) => showView(session, waits, name, withinS === undefined ? undefined : withinS * 1000), faces),
@@ -125,7 +131,7 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
     measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledSoFar(session, waits, lateMs(ask)) }) };
   trace?.start(plug.id, request.address);
-  const answering = card.calculates && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request);
+  const answering = card.calculates && !card.liveActions?.includes(args[0] ?? '') && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request);
   trace?.end();
   const told = await answering;
   return told.ok ? told.value : usage(told.error.kind === 'usage' ? told.error.say : sayFault(told.error));

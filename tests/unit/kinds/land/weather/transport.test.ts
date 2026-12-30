@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { WATER_VAPOUR, METHANE_VAPOUR } from '../../../../../src/core/physics/matter/vapour';
 import { succeeded } from '../../../../../src/core/result';
 import type { Incident } from '../../../../../src/makers/shared/light/gives';
-import { extinctionPerKm } from '../../../../../src/makers/land/weather/sky/clouds';
+import { extinctionPerKm } from '../../../../../src/core/physics/light/dust/extinction';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import type { CloudColumn } from '../../../../../src/engine/render/volume/clouds/gives';
 import { illuminate } from '../../../../../src/engine/render/volume/clouds/illumination';

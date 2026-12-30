@@ -1,3 +1,4 @@
+import type { StarNote } from '../../search/distance/notes';
 import type { Plug } from '../plug/contract';
 
 export default {
@@ -5,6 +6,11 @@ export default {
   name: 'Ages',
   ticket: 'ages',
   reads: ['ages'],
+  jobs: {
+    topics: ['catalogue star'],
+    open: async () => [],
+    news: async (_topic, value) => { (await import('../../search/distance/notes')).rememberStar(value as StarNote); },
+  },
   gives: {
     ages: { open: async (_take, universe) => (await import('./catalogue')).catalogueAges(universe) },
   },

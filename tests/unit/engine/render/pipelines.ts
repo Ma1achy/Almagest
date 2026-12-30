@@ -17,7 +17,7 @@ export function pipelineTexts(catalogue: Record<string, string>): Record<string,
   const ground = materialFrame();
   const result: Record<string, string> = {
     ...groundPrograms(),
-    'ground-flat': surfaceFarCode(ground), 'ground-read': surfaceReadCode(ground), 'ground-sky': surfaceSkyCode(),
+    'ground-sky': surfaceSkyCode(),
     'light-bin': binCode(), 'light-reproject': reprojectCode(), 'light-resolve': resolveCode(),
     'light-expose': exposeCode(), 'light-screen': screenCode(),
     'light-only-air': composeCode([airPart]), 'light-only-water': composeCode([waterPart]),
@@ -27,6 +27,10 @@ export function pipelineTexts(catalogue: Record<string, string>): Record<string,
     'light-water-air': composeCode([galaxyPart, waterPart, airPart]),
     'clear-hits': clearHitsCode(), 'clear-compose': clearComposeCode(),
   };
+  for (const target of ['soil', 'triangles'] as const) {
+    result['ground-flat-' + target] = surfaceFarCode(ground, target);
+    result['ground-read-' + target] = surfaceReadCode(ground, undefined, target);
+  }
   for (const { id } of FAMILIES) for (const target of ['soil', 'triangles'] as const) {
     result['ground-near-' + target + '-' + id] = surfaceNearCode(ground, new Set([id, 'columnar']), target);
   }

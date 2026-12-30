@@ -1,7 +1,7 @@
 import type { AnswerFault } from '../../../universe/address/faces';
 import type { FlatRows } from '../debug-picture/rows';
 import type { LitGround } from '../matter/surface/sunlight';
-import { FACET_WORDS, FACETS, HEADER, NODE_WORDS, ROCK_AT, ROCK_WORDS, SOIL_NODES, SOIL_WORDS } from '../matter/surface/soil';
+import { COVERED, EDGES_AT, FACET_WORDS, FACETS, HEADER, NODE_WORDS, ROCK_AT, ROCK_WORDS, SOILS_AT, SOIL_NODES, SOIL_WORDS } from '../matter/surface/soil';
 import { FAMILIES } from '../../simulate/matter/families';
 import type { GroundStage } from './stages';
 
@@ -15,7 +15,7 @@ export function programName({ stage, family }: GroundProgram) {
 }
 
 export interface PageRun { firstPage: number; pages: number; vertices: number }
-export type GroundDraws<T> = { geometry: Map<T, PageRun[]>; shading: Map<T, PageRun[]>; far: PageRun[]; triangles: T[] };
+export type GroundDraws<T> = { geometry: Map<T, PageRun[]>; shading: Map<T, PageRun[]>; far: PageRun[]; laid?: T; triangles: T[] };
 
 function append(runs: PageRun[], slot: number, vertices: number) {
   const last = runs.at(-1);
@@ -49,9 +49,13 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
     const families = rows.map(row => row && FAMILIES[row.family]!.id);
     for (let slot = firstPage; slot < firstPage + pages; slot++) {
       const start = slot * SOIL_WORDS;
+      // a page with finer ones over all of it is seen only through a crack, and lies flat
+      if (soil.words[start + EDGES_AT]! & COVERED) { append(draws.far, slot, vertices); continue; }
       const nodes = start + HEADER + FACETS * FACET_WORDS;
       const solid = solids?.get(slot);
       const active = new Set<string>();
+      const present = soil.words[start + SOILS_AT]!;
+      families.forEach((family, j) => { if (family && present >>> j & 1) active.add(family); });
       let rubble = false;
       for (let i = 0; i < SOIL_NODES; i++) {
         const at = nodes + i * NODE_WORDS;
@@ -80,6 +84,10 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
       for (const pipeline of shading) add(draws.shading, pipeline!, slot, vertices);
     }
   }
+  // source: each far pixel is laid flat first and shaded once, however many pages lie over each other while finer ones arrive
+  const laid = draws.far.length ? need({ stage: 'flat' }) : undefined;
+  if (laid) { draws.geometry.set(laid, draws.far); draws.laid = laid; }
+  else draws.far = [];
   const pipes = [...triangles].map(family => need({ stage: 'triangles', family }));
   if (!pipes.includes(undefined)) for (const pipe of pipes) draws.triangles.push(pipe!);
   return draws;

@@ -51,16 +51,16 @@ describe('the accepted look', () => {
     expect(DISCS).toHaveLength(10);
     expect(handedToDrawing()).toMatchInlineSnapshot(`
       {
-        "census disc 0": "a344f4184b30417d",
-        "census disc 1": "ad6d056aa808ab8d",
-        "census disc 2": "6389253504b0ef54",
-        "census disc 3": "852f3a37edad52c8",
-        "census disc 4": "f696f0f5df4cb4d5",
-        "census disc 5": "64624448ba694ae3",
-        "census disc 6": "9c8e44673311d629",
-        "census disc 7": "ad2b3fb3ef2935d8",
-        "census disc 8": "171702cbc8b3ea26",
-        "census disc 9": "28f7b2efc84d4d6f",
+        "census disc 0": "ec0e87045741632b",
+        "census disc 1": "79db53aa8d537e8e",
+        "census disc 2": "b14c1dc40ba46f23",
+        "census disc 3": "ba5082cb07e7ce34",
+        "census disc 4": "93b3d19428946928",
+        "census disc 5": "37e0a97d69e1bc6c",
+        "census disc 6": "a9e7a895c68bcb26",
+        "census disc 7": "3279a3f59d83b1a8",
+        "census disc 8": "bdb3838de95409c6",
+        "census disc 9": "0c49ecce8f7a39d1",
         "group of 3, seed 5": "fc44a946bd59b041",
         "group of 3, seed 77": "3ba406c472da2838",
         "group of 4, seed 1234": "cd5b78a41b719ae3",
@@ -89,7 +89,7 @@ describe('the accepted look', () => {
     for (const g of DISCS.slice(0, 3)) {
       const seed = 1 + (g.name.lo % 99999), record = recordFromCensusGalaxy(g, seed, 'record/census');
       expect(openGalaxyLaws(record).params).toEqual(drawnParams(g));
-      expect(record.shape.unevenStrength).toBe(0);
+      expect(record.shape.unevenStrength).toBe(g.uneven);
     }
   });
   it('keeps the drawing and census budgets in a standalone galaxy law record', () => {

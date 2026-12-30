@@ -1,4 +1,3 @@
-import { BoundedMap } from '../../../core/memory/cache';
 import { len, sub, type Vector3 } from '../../../core/math/vec';
 import { convert, UNIVERSE_CELL_PC, type Frame } from '../../../core/physics/frames/coordinates';
 import { parsecM } from '../../../core/physics/constants';
@@ -16,8 +15,7 @@ import type { FlatSpace } from '../../../engine/render/debug-picture/scene';
 import type { FlatFrame, Host } from '../../../engine/render/frame/hosts';
 import type { Channels } from '../../../engine/render/picture/bands';
 import type { LightScene } from '../../../engine/render/picture/contract';
-import { addWebGasToLightScene, addWebToLightScene, type WebCameraBasis, type WebGasFilament, type WebGasHalo } from '../../../engine/render/web/light';
-import { WebTree } from '../../../engine/render/web/tree';
+import { addWebGasToLightScene, type WebCameraBasis, type WebGasFilament, type WebGasHalo } from '../../../engine/render/web/light';
 import { addDeepFieldToScene, SPACE_TELESCOPE_10MIN } from './background/deep-field';
 import { addFirstLightToScene } from './background/wall';
 import { earlyReady, earlySoon } from './core';
@@ -26,7 +24,7 @@ import { gasRecordFromAddress, gasRecordNear } from './gas/record';
 import { addYoungGalaxyToScene } from './gas/young/march';
 import { youngSceneFromAddress, youngSceneNear } from './gas/young/record';
 import { addDarkAgesToScene } from './web/journey';
-import { halosInChecked, held, type ClusterHalo } from './web/map';
+import { held, type ClusterHalo } from './web/map';
 import { DARK, flight } from './web/flight';
 
 export const PRIMORDIAL_VIEWS = new Set([
@@ -46,6 +44,8 @@ export interface PrimordialContext {
   readonly view?: string;
   readonly address?: string;
   readonly deepFieldMean?: Float32Array;
+  readonly clusterRedshift?: number;
+  readonly clusters?: readonly ClusterHalo[];
 }
 
 export interface PrimordialSpace extends FlatSpace {
@@ -100,27 +100,6 @@ export function readPrimordialContext(frame: FlatFrame): { readonly context?: Pr
   return { context, openGalaxies };
 }
 
-const CLUSTER_CACHE = new BoundedMap<string, readonly ClusterHalo[]>(16);
-
-export function nearbyClusters(seed: number, eyeMpc: Vector3, z: number, wideMpc = 16): readonly ClusterHalo[] {
-  const step = Math.max(16, wideMpc * 0.5);
-  const cx = Math.floor(eyeMpc[0] / step);
-  const cy = Math.floor(eyeMpc[1] / step);
-  const cz = Math.floor(eyeMpc[2] / step);
-  const zKey = Math.round(Math.max(0, Math.min(12, z)) * 4);
-  const key = `${seed}|${cx}|${cy}|${cz}|${wideMpc}|${zKey}`;
-  return CLUSTER_CACHE.getOrMake(key, () => {
-    const sky = held(seed).sky;
-    const corner: [number, number, number] = [cx * step - wideMpc * 0.5, cy * step - wideMpc * 0.5, cz * step - wideMpc * 0.5];
-    const found = halosInChecked(sky, corner, wideMpc, Math.max(0, Math.min(12, z)));
-    if (!found.ok) return [];
-    return found.value.slice(0, 32).map(h => ({
-      ...h,
-      nowMpc: [corner[0] + h.nowMpc[0], corner[1] + h.nowMpc[1], corner[2] + h.nowMpc[2]],
-    }));
-  });
-}
-
 function filamentsBetweenHalos(clusters: readonly ClusterHalo[], z: number): readonly WebGasFilament[] {
   const out: WebGasFilament[] = [];
   const maxPairs = Math.min(clusters.length, 16);
@@ -158,8 +137,6 @@ export class PrimordialPictureHost implements Host<FlatFrame> {
   readonly bytes = 0;
   private facesChecked = false;
   private agesAvailable = false;
-  private cachedTileKey = '';
-  private cachedWebTree?: WebTree;
   private tables?: Result<void, FileFault>;
   private loadingTables = false;
   waiting = false;
@@ -182,22 +159,6 @@ export class PrimordialPictureHost implements Host<FlatFrame> {
     return succeeded(false);
   }
 
-  private localWebTree(seed: number, eyeMpc: Vector3): WebTree {
-    const cx = Math.floor(eyeMpc[0] / 32);
-    const cy = Math.floor(eyeMpc[1] / 32);
-    const cz = Math.floor(eyeMpc[2] / 32);
-    const key = `${seed}|${cx}|${cy}|${cz}`;
-    if (this.cachedWebTree && this.cachedTileKey === key) return this.cachedWebTree;
-    const sky = held(seed).sky;
-    const rows = sky.tileRows({ level: 10, cell: [cx, cy, cz] });
-    const tree = new WebTree([0, 0, 0]);
-    tree.addTile({ level: 10, cell: [cx, cy, cz] }, rows);
-    tree.ensureBuilt();
-    this.cachedTileKey = key;
-    this.cachedWebTree = tree;
-    return tree;
-  }
-
   giveLight(frame: FlatFrame, scene: LightScene, _channels: Channels): Answer<void> {
     const { context, openGalaxies } = readPrimordialContext(frame);
     const ready = this.tablesFor(context);
@@ -217,11 +178,9 @@ export class PrimordialPictureHost implements Host<FlatFrame> {
     const wantsDeepField = view === 'primordial/deep-field';
     const wantsDarkAges = view === 'primordial/dark-ages';
 
-    const clusters = (wantsFirstLightView || wantsWebGas || farMpc > 2)
-      ? nearbyClusters(context.seed, eyeMpc, eyeZ, wantsWebGas ? 24 : 16)
-      : [];
+    const clusters = context.clusters ?? [];
 
-    if ((wantsWebGas || (farMpc > 2 && eyeZ < 5)) && clusters.length) {
+    if ((wantsWebGas || context.clusterRedshift !== undefined && context.clusterRedshift < 5) && clusters.length) {
       const basis: WebCameraBasis = { eyeMpc, right: axes[0], down: axes[1], back: axes[2] };
       const gasHalos: WebGasHalo[] = clusters.map(h => ({
         address: h.address,
@@ -230,23 +189,9 @@ export class PrimordialPictureHost implements Host<FlatFrame> {
         massSolar: h.massSolar,
         temperatureMk: h.temperatureMk,
       }));
-      const gasFilaments = filamentsBetweenHalos(clusters, eyeZ);
-      const tree = this.localWebTree(context.seed, eyeMpc);
-      if (tree.roots.length) {
-        const webLight = addWebToLightScene(scene, {
-          tree,
-          chosen: tree.roots.map(r => tree.cellOf(r, false)),
-          basis,
-          cosmology: law,
-          openGalaxies,
-          gasHalos,
-          gasFilaments,
-        });
-        if (!webLight.ok) return webLight;
-      } else {
-        const webGas = addWebGasToLightScene(scene, gasHalos, basis, gasFilaments, law);
-        if (!webGas.ok) return webGas;
-      }
+      const gasFilaments = filamentsBetweenHalos(clusters, context.clusterRedshift ?? eyeZ);
+      const webGas = addWebGasToLightScene(scene, gasHalos, basis, gasFilaments, law);
+      if (!webGas.ok) return webGas;
     }
 
     if (wantsEarlyGalaxy) {
@@ -341,8 +286,6 @@ export class PrimordialPictureHost implements Host<FlatFrame> {
   }
 
   destroy(): void {
-    this.cachedWebTree = undefined;
-    this.cachedTileKey = '';
     this.agesAvailable = false;
   }
 

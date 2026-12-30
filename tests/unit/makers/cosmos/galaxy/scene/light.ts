@@ -1,7 +1,7 @@
-import type { GeneratedSplatBuffers } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import type { GalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { galaxyLightPlan } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 
-export function galaxyLight(made: GeneratedSplatBuffers) {
+export function galaxyLight(made: GalaxyPopulation) {
   const parts = made.galaxies?.map(galaxy => galaxy.ctx) ?? [made.structureCtx];
   const diffuse = parts.reduce((sum, ctx) => sum + galaxyLightPlan(ctx).totalStellarLum1e6LsunR, 0);
   const clusters = (made.structureCtx.clusters ?? []).reduce((sum, c) => sum + c.lum1e6LsunR, 0);

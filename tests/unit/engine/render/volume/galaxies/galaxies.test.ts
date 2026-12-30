@@ -18,8 +18,10 @@ import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/
 import { BASE_GALAXY_RECORDS, MILKY_WAY_RECORD, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { SUN_POSITION } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
+import { fastField } from '../../../../../../src/makers/cosmos/galaxy/physics/dust/fast-field';
+import { sceneDust } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
 import { NONE } from '../../../../../../src/universe/common';
-import { askPoints, constant, draw, escapeOf, evenSteps, openGalaxy, type Open, type Picture, type Shot } from './run';
+import { askPoints, constant, draw, escapeOf, evenSteps, litGalaxy, openGalaxy, store, type Open, type Picture, type Shot } from './run';
 
 const ADDRESS = '10/273/448/247/0';
 const SHOTS: Readonly<Record<'opening' | 'edge' | 'inside', Shot>> = {
@@ -71,9 +73,25 @@ describe('a galaxy marched through the tree', () => {
     const points = new Float32Array([
       SUN_POSITION[0] - 0.036, 0.002, 0.006, 0.0008, SUN_POSITION[0] - 0.048, -0.005, 0.012, 0.0010, 0.12, -0.05, 0, 0.0030,
     ]);
-    const read = askPoints(milkyWay(), '  let t = galThreads(base, q.xyz, q.w, max(q.w, galCavity(base, q.xyz).wall));\n  told[id.x] = vec4f(t.fine, t.coarse, t.first, 0.0);', points);
-    // source: 23 December good march, dust-field.wgsl at the same points, NOTES.md section 5
+    const { drawn } = MILKY_WAY_RECORD, turned = openGalaxyLaws(recordFromProceduralParams({ ...drawn!, winding: -1, barAngleDeg: -drawn!.barAngleDeg, warpAngleDeg: -drawn!.warpAngleDeg! }, 'test/turned'));
+    const read = askPoints(openGalaxy(marchedParts(turned.structure)[0]!, 64), '  let t = galThreads(base, q.xyz, q.w, max(q.w, galCavity(base, q.xyz).wall));\n  told[id.x] = vec4f(t.fine, t.coarse, t.first, 0.0);', points);
+    // source: 23 December good march, dust-field.wgsl at the same points, for a disc that turned the other way, NOTES.md section 5
     for (const [i, value] of [[0, 0.0606], [1, 0.0680], [4, 0.0411], [5, 0.0690], [8, 1.4905]] as const) expect(read[i]!).toBeCloseTo(value, 2);
+  }, 120000);
+
+  it.runIf(able)('draws the lanes of a barred spiral as the generator places its clouds in them', () => {
+    const ctx = marchedParts(openGalaxyLaws(BASE_GALAXY_RECORDS[2]!).structure)[0]!, n = 64;
+    const points = new Float32Array(Array.from({ length: n }, (_, i) => [2.4 * Math.cos(i) * ((i * .618) % 1), 2.4 * Math.sin(i) * ((i * .618) % 1), .02 * Math.sin(2.3 * i), 10 ** (-3.5 + 2 * ((i * .7548) % 1))]).flat());
+    const read = askPoints(openGalaxy(ctx, 64), '  let t = galThreads(base, q.xyz, q.w, q.w);\n  told[id.x] = vec4f(t.fine, t.coarse, t.first, 0.0);', points);
+    const laid = fastField({ ...sceneDust(ctx), plane: () => 0 });
+    let worst = 0, spread = 0;
+    for (let i = 0; i < n; i++) {
+      const want = laid(points[4 * i]!, points[4 * i + 1]!, points[4 * i + 2]!, points[4 * i + 3]!);
+      worst = Math.max(worst, Math.abs(Math.log(read[4 * i]! / want)));
+      spread = Math.max(spread, Math.abs(Math.log(want)));
+    }
+    expect(spread).toBeGreaterThan(.5);
+    expect(worst).toBeLessThan(.03);
   }, 120000);
 
   it.runIf(able)('gives off the whole light of the record when no dust stands in it, within two in a hundred', async () => {
@@ -129,7 +147,7 @@ describe('a galaxy marched through the tree', () => {
     const open = await seedOne(), told: Record<string, unknown> = {};
     for (const [name, shot] of Object.entries(SHOTS)) {
       const truth = draw(open, shot, W, H, evenSteps(0.12)), drawn = draw(open, shot, W, H);
-      const blind = draw(open, shot, W, H, code => constant(constant(code, 'GAL_THIN', '-1.0'), 'GAL_STEP_WIDER', '1.0'));
+      const blind = draw(open, shot, W, H, code => constant(code, 'GAL_THIN', '-1.0'));
       let rounds = 0;
       for (let c = 0; c < 8; c++) rounds += draw(open, shot, W, H, undefined, c / 8).mean[1] / 8;
       told[name] = { grain: difference(drawn, truth, 1).toFixed(4), fourByFour: difference(drawn, truth, 4).toFixed(4), tree: difference(drawn, blind, 4).toFixed(4), light: (rounds / truth.mean[1]).toFixed(4),
@@ -157,6 +175,20 @@ describe('a galaxy marched through the tree', () => {
     expect(crossed.length).toBeGreaterThan(50);
     expect(middle(crossed)).toBeLessThan(1.35 * middle(within));
   }, 120000);
+
+  it.runIf(able)('lights its dust by all its stars after the mean dust, as strongly as their distance and the dust between leave', async () => {
+    const open = await seedOne(), lit = litGalaxy(open, 3), points = new Float32Array([4, 0, 1, 0, 0, -4, 1.2, 0, 0.6, 0.2, 0, 0, 0.6, 0.2, 0.3, 0]);
+    const read = askPoints(lit, `  let lit = galLitDust(base, ${store(lit).at[1]}u, q.xyz, vec3f(1.0, 0.0, 0.0), vec3f(0.0));
+  told[id.x] = vec4f(lit.seen, lit.absorbed);`, points);
+    for (const i of [0, 1]) {
+      const alone = 1 / (points[4 * i]! ** 2 + points[4 * i + 1]! ** 2 + points[4 * i + 2]! ** 2);
+      expect(read[4 * i + 1]! / alone, 'far off, less what the dust takes').toBeGreaterThan(0.45);
+      expect(read[4 * i + 1]! / alone).toBeLessThan(1.3);
+    }
+    expect(read[4 * 2 + 2]! / read[4 * 2]!, 'bluer light is held back more within the plane').toBeLessThan(read[4 * 3 + 2]! / read[4 * 3]!);
+    const bare = draw(open, SHOTS.inside, W, H).mean, seen = draw(lit, SHOTS.inside, W, H).mean;
+    for (let c = 0; c < 3; c++) { expect(seen[c]! / bare[c]!).toBeGreaterThan(1.005); expect(seen[c]! / bare[c]!).toBeLessThan(1.3); }
+  }, 400000);
 
   it.runIf(able)('meets each nebula once on its way through the tree, and gives its whole light', async () => {
     const open = await seedOne(), radius = 0.02, at: [number, number, number] = [0.31, 0.12, 0.004], far = 9;

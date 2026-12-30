@@ -3,7 +3,7 @@ import { type FlightFrames } from '../../core/physics/frames/flight';
 import { convert, universeFrame, type FramePosition } from '../../core/physics/frames/coordinates';
 import { defaultCosmology } from '../../core/physics/cosmology';
 import type { FlatSpace } from '../../engine/render/debug-picture/scene';
-import type { Jobs } from '../../engine/run/jobs/queue';
+import { workCancelled, type Jobs } from '../../engine/run/jobs/queue';
 import { Setbacks } from '../../engine/run/jobs/setbacks';
 import type { TileBounds } from '../../engine/simulate/web/entries';
 import { WebTree } from '../../engine/render/web/tree';
@@ -29,6 +29,7 @@ export interface WebRule {
   most?: number;
   hands?: number;
   perLook?: number;
+  crewSamples?: boolean;
 }
 
 const KEEP = 1.25;
@@ -96,7 +97,7 @@ export class EndlessWeb {
   private readonly perLook: number;
 
   constructor(private readonly tiles: WebTiles, private readonly wake: (behind: boolean) => void = () => {}, rule: WebRule = {}, seed = 1, private readonly turned = () => {}) {
-    this.sea = new WebSea(seed, this.tree.unitMpc);
+    this.sea = new WebSea(seed, this.tree.unitMpc, undefined, rule.crewSamples);
     this.population = rule.population;
     this.reach = rule.reach ?? REACH;
     // source: 1.1 million galaxies lie within the reaches above at the catalogue's mean of 0.4 per Mpc^3 (150 Mpc: 6.07 million)
@@ -121,8 +122,19 @@ export class EndlessWeb {
     this.hold(tileName(tile), { ...tile, galaxies: rows.count, eta: now.eta, bounds });
   }
 
+  stand(eye: FramePosition, epoch: Now) {
+    this.epoch = epoch;
+    this.sea.useGrowth(defaultCosmology().growth(epoch.a));
+    this.roam([this.mpc(eye)], SEA_REACH.slice(0, 1));
+  }
+
+  usePopulation(population: readonly Stood[] | undefined, epoch: Now) {
+    this.sea.usePopulation(population, defaultCosmology().growth(epoch.a));
+    this.finer = population ? FINER.map((usual, level) => population[level - 1]?.number ?? usual) : FINER;
+  }
+
   cancelWork() {
-    for (const abort of this.asked.values()) abort.abort();
+    for (const abort of this.asked.values()) abort.abort(workCancelled);
     this.asked.clear();
     this.came = [];
     this.setbacks.clear();
@@ -156,9 +168,7 @@ export class EndlessWeb {
     }
     if (this.population && this.populationEta !== epoch.eta) {
       this.populationEta = epoch.eta;
-      const population = this.population(epoch);
-      this.sea.usePopulation(population, defaultCosmology().growth(epoch.a));
-      this.finer = population ? FINER.map((usual, level) => population[level - 1]?.number ?? usual) : FINER;
+      this.usePopulation(this.population(epoch), epoch);
     }
     if (changed || places.length !== this.places.length || places.some((p, i) => Math.hypot(...p.map((x, a) => x - this.places[i]![a]!)) >= STEP_MPC)) this.want(places);
     this.drop();
@@ -198,7 +208,7 @@ export class EndlessWeb {
 
   private urgency(name: string) {
     const one = this.rated.get(name);
-    return one ? MOST_URGENT * sizeOf(one) / (MOST_URGENT + sizeOf(one)) : 0;
+    return one?.seen ? MOST_URGENT * one.errorPx / (MOST_URGENT + one.errorPx) : 0;
   }
 
   private mpc(place: FramePosition): Vec3 {
@@ -218,7 +228,7 @@ export class EndlessWeb {
     }
     for (const name of this.refused.keys()) if (!this.names.has(name)) this.refused.delete(name);
     this.rated = new Map(this.wanted.filter(t => this.lacks(t.name) && !this.blocked(t)).map(t => [t.name, this.rated.get(t.name) ?? ratedOf(t, this.tree.originCell)]));
-    for (const [name, abort] of this.asked) if (!this.names.has(name)) { abort.abort(); this.asked.delete(name); }
+    for (const [name, abort] of this.asked) if (!this.names.has(name)) { abort.abort(workCancelled); this.asked.delete(name); }
     this.came = this.came.filter(c => this.names.has(c.tile.name));
   }
 
@@ -235,8 +245,8 @@ export class EndlessWeb {
 
   private widths(tile: LatticeCell & { bounds?: TileBounds }) { return Math.min(...this.places.map(at => awayMpc(tile, at, tile.bounds))) / widthMpc(tile.level); }
 
-  private roam(places: Vec3[]) {
-    const wanted = tilesRound(places, SEA_REACH, STANDS_FROM);
+  private roam(places: Vec3[], reach = SEA_REACH) {
+    const wanted = tilesRound(places, reach, STANDS_FROM);
     for (const tile of wanted) {
       if (this.coarse.has(tile.name)) continue;
       this.coarse.set(tile.name, tile);
@@ -335,7 +345,7 @@ export class EndlessWeb {
           this.refused.set(name, `web tile ${name}: ${answer.error.message} (${answer.error.index})`);
           for (const [key, one] of this.rated) if (this.blocked(one.tile)) {
             this.rated.delete(key);
-            this.asked.get(key)?.abort();
+            this.asked.get(key)?.abort(workCancelled);
             this.asked.delete(key);
           }
           this.came = this.came.filter(c => this.rated.has(c.tile.name));

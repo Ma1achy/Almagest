@@ -6,6 +6,7 @@ import { GalaxyCells } from '../../../../../../src/engine/render/volume/galaxies
 import { GalaxyColour } from '../../../../../../src/engine/render/volume/galaxies/layout';
 import { galaxyColour } from '../../../../../../src/engine/render/volume/galaxies/colour';
 import { galaxyMatter, type GalaxyMatter } from '../../../../../../src/engine/render/volume/galaxies/matter';
+import { LIGHT_FILL, LIGHT_TABLE_ROWS } from '../../../../../../src/engine/render/volume/galaxies/light-table';
 import { galaxyPart } from '../../../../../../src/engine/render/volume/galaxies/part';
 import { visibleBands } from '../../../../../../src/engine/render/matter/surface/answers';
 import { gasDiscsOf } from '../../../../../../src/engine/render/volume/light/galaxy-midplanes';
@@ -23,8 +24,8 @@ export const observed = {
 export interface Shot { readonly eye: Vector3; readonly at: Vector3; readonly fov: number }
 export interface Open { readonly matter: GalaxyMatter; readonly colour: Float32Array; readonly tree: FlatTree; readonly chip: TreeOnChip; readonly cells: GalaxyCells; nebulae?: readonly Float32Array[] }
 
-export function openGalaxy(ctx: GalaxyStructureContext, side: number, shadowed = false): Open {
-  const matter = galaxyMatter(ctx, side, { shadowed }), data = { structureCtx: ctx };
+export function openGalaxy(ctx: GalaxyStructureContext, side: number): Open {
+  const matter = galaxyMatter(ctx, side), data = { structureCtx: ctx };
   const tree = new FlatTree(sceneFrame(ctx.units.kpcPerUnit), data, gasDiscsOf(data));
   const cells = new GalaxyCells(matter.peaks);
   return { matter, colour: galaxyColour(matter.mixture, observed), tree, cells, chip: new TreeOnChip(tree.tree, 0, cells, 'test') };
@@ -57,10 +58,9 @@ export const constant = (code: string, name: string, value: string) => {
 
 export const evenSteps = (share: number) => (code: string) => {
   let out = code;
-  out = out.replace('gal_share * min(min(side, up), near)', 'min(side, up)');
-  for (const [name, value] of [['GAL_LONG_PLAIN', '1e9'], ['GAL_SHORT_PLAIN', '1e9'], ['GAL_ROUNDS', '1000000u'], ['GAL_THIN', '0.0'], ['GAL_STEP_WIDER', '1.0'],
-    ['GAL_LONG_SIDE', `${0.13 * share}`], ['GAL_LONG_UP', `${0.7 * share}`], ['GAL_SHORT_SIDE', `${0.022 * share}`], ['GAL_SHORT_UP', `${0.3 * share}`]] as const) out = constant(out, name, value);
-  return out.replaceAll('1.4 * ray.pixel * ray.at', '0.0').replace('max(min(wide * plain, clear), 0.0)', 'plain');
+  for (const [name, value] of [['GAL_LONG_PLAIN', '1e9'], ['GAL_SHORT_PLAIN', '1e9'], ['GAL_ROUNDS', '1000000u'], ['GAL_THIN', '0.0'], ['GAL_READ_SHARE', `${0.004 * share}`], ['GAL_MOST_READS', '4096.0'],
+    ['GAL_LONG_UP', `${0.35 * share}`], ['GAL_STAR_STEPS', `${2 * share}`]] as const) out = constant(out, name, value);
+  return out.replace('gal_share: f32 = 1.0', `gal_share: f32 = ${share}`).replaceAll('step / max(ray.pixel * ray.at, 1e-9)', '1e9').replace('max(min(along, across), pixel)', 'min(along, across)');
 };
 
 export interface Picture { readonly light: (x: number, y: number) => Vector3; readonly rows: Float32Array; readonly mean: Vector3; readonly long: number; readonly short: number; readonly noise: number; readonly screens: number; readonly cells: number; readonly empty: number }
@@ -111,6 +111,27 @@ export function askPoints(open: Open, body: string, points: Float32Array, rowsEa
 ${body}
 }`;
   return runNative(code, [rows, points, new Float32Array(points.length * rowsEach)], points.length / 4);
+}
+
+const FILL_CELLS = LIGHT_TABLE_ROWS / 4;
+
+export function litGalaxy(open: Open, threads = 6): Open {
+  const roomy = new Float32Array(open.colour.length + 4 * LIGHT_TABLE_ROWS);
+  roomy.set(open.colour);
+  const { rows, at } = store({ ...open, colour: roomy }), { modules } = galaxyPart.fill!;
+  const code = modules.map(plain).join('\n').replace(/@compute[\s\S]*?\n\}\n/g, '').replace('var<uniform> gal_fill: GalFill;', 'var<storage, read> gal_fill: GalFill;');
+  let work: Float32Array = new Float32Array(LIGHT_FILL.workBytes / 4);
+  const ask = (order: number) => new Uint32Array([at[0], at[1], 0, order]);
+  const run = (body: string, count: number, order: number) => { work = drawNative(code + `
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { ${body} }`, [ask(order), rows, work], [256, count / 256], threads); };
+  run('galFillGrid(id.xy);', 32768, 0);
+  for (const order of [0, 1, 2]) run('galFillGather(256u * id.y + id.x);', FILL_CELLS, order);
+  const swapped = code.replace('@binding(1) var<storage, read_write> volume_store', '@binding(2) var<storage, read_write> volume_store').replace('@binding(2) var<storage, read_write> gal_work', '@binding(1) var<storage, read_write> gal_work');
+  const lit = drawNative(swapped + `
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { galFillBands(256u * id.y + id.x); }`, [ask(0), work, rows], [256, FILL_CELLS / 256], threads);
+  const colour = lit.slice(4 * at[1], 4 * at[1] + roomy.length);
+  colour[GalaxyColour.float('lit')] = 1;
+  return { ...open, colour };
 }
 
 export function escapeOf(open: Open): Vector3 {

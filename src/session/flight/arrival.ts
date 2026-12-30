@@ -1,5 +1,5 @@
-import { spawn, noteFault } from '../../core/workers/spawn';
-import type { Post, Reply } from '../../universe/web/pool';
+import { noteFault } from '../../core/workers/spawn';
+import { catalogueWorker } from '../../universe/web/pool';
 import { recordBuild } from '../../core/runtime/build';
 import { workShelf } from '../../engine/run/jobs/index';
 import { nowIn } from '../../universe/time/now';
@@ -65,23 +65,7 @@ export async function openUniverse(host: Host, at?: string, start?: Start, made?
   }
 }
 
-function workerPost(worker: Worker): Post {
-  let current: Post['onmessage'] = null;
-  return {
-    postMessage: (message, transfer) => transfer ? worker.postMessage(message, transfer) : worker.postMessage(message),
-    get onmessage() { return current; },
-    set onmessage(handler: Post['onmessage']) {
-      current = handler;
-      worker.onmessage = handler ? event => handler({ data: event.data as Reply }) : null;
-    },
-    terminate: () => worker.terminate(),
-  };
-}
-
 function createUniverse(host: Host, seed: number, how: Common) {
   const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
-  const make = (failed: (why: string) => void): Post => workerPost(
-    spawn('universe', () => new Worker(new URL('../../universe/catalogue/query.worker.ts', import.meta.url), { type: 'module' }), failed),
-  );
-  return new Universe(host, make, Math.max(1, Math.min(4, cores - 2)), seed, how);
+  return new Universe(host, catalogueWorker, Math.max(1, Math.min(4, cores - 2)), seed, how);
 }

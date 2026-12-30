@@ -17,7 +17,7 @@ import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import type { StarAt } from '../../../../src/names/place/where';
 import type { Galaxy } from '../../../../src/universe/census/galaxy';
-import { RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as N, Word } from '../../../../src/makers/cosmos/galaxy/types';
 
 const cosmos = defaultCosmology();
 

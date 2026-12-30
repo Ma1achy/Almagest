@@ -1,3 +1,4 @@
+import { eastOf } from '../../../../core/physics/frames/stand';
 import { areaWeight, catchments } from './catchments';
 import { asin, atan2, cos, exp, hypot, positivePower, pow, pow2, sin, tanh, two } from '../../../../core/math/det';
 import { hadleyEdgeRad } from '../../../../core/physics/matter/circulation';
@@ -69,7 +70,10 @@ export function shape(c: Crust, p: Planet, d: Vector3): { h: number; range: numb
 }
 
 export const REACH = 10;
+export interface GlobeForm { shore: number; crust?: Crust; h: Float32Array; side: number }
+
 export interface Globe {
+  climateSide?: number;
   shore: number;
   warmth: Float32Array; rain: Float32Array; heaps: Float32Array; decks: Float32Array; high: Float32Array; east: Float32Array; north: Float32Array;
   moist: Float32Array; flows: Float32Array;
@@ -83,7 +87,7 @@ export interface Globe {
   ms: number;
 }
 export const BIN_SIDE = 64;
-export const finerClimate = (g: Globe, d: Vector3): FinerMaps => ({ seaLevelKelvin: readAt(g.warmth, CLIMATE_SIDE, d), annualRainMYr: readAt(g.rain, CLIMATE_SIDE, d) });
+export const finerClimate = (g: Globe, d: Vector3): FinerMaps => ({ seaLevelKelvin: readAt(g.warmth, g.climateSide ?? CLIMATE_SIDE, d), annualRainMYr: readAt(g.rain, g.climateSide ?? CLIMATE_SIDE, d) });
 
 const afar = new WeakMap<Planet, WarmthFromAfar>();
 function bandsOf(p: Planet): WarmthFromAfar {
@@ -100,26 +104,74 @@ export const levelAt = (p: Planet, d: Vector3): number => level(p, p.still ? sta
 export const lapse = (p: Planet) => 0.0065 * p.gravity / 9.81 * (p.gases.h2 ? 0.3 : 1);
 export const cellEdge = (p: Planet) => hadleyEdgeRad(2 * Math.PI / p.day);
 
-export const eastOf = (d: Vector3): Vector3 => { const l = hypot(d[0], d[1]); return l > 1e-6 ? [-d[1] / l, d[0] / l, 0] : [0, 1, 0]; };
+export { eastOf };
 
 export function globe(p: Planet, radiusM: number, keepRouting = false): Globe { return atOnce(globeSteps(p, radiusM, keepRouting)); }
 
-export function* globeSteps(p: Planet, radiusM: number, keepRouting = false): Generator<void, Globe> {
-  if (p.tectonics) return yield* crustedSteps(p, radiusM, keepRouting);
-  const t0 = profileMs(), n1 = NODES(GLOBE_SIDE), h = new Float32Array(n1), dirs = new Float32Array(3 * n1), all = new Float32Array(n1), parts: Large[] = new Array(n1);
+function* continents(p: Planet, side: number) {
+  const n1 = NODES(side), h = new Float32Array(n1), dirs = new Float32Array(3 * n1), all = new Float32Array(n1), parts: Large[] = new Array(n1);
   for (let i = 0; i < n1; i++) {
-    const d = place(GLOBE_SIDE, i), l = large(p, d);
+    const d = place(side, i), l = large(p, d);
     parts[i] = l; all[i] = l.land;
     dirs[3 * i] = d[0]; dirs[3 * i + 1] = d[1]; dirs[3 * i + 2] = d[2];
-    if ((i + 1) % (NODES(GLOBE_SIDE) / 6) === 0) yield;
+    if ((i + 1) % (NODES(side) / 6) === 0) yield;
   }
   const by = Array.from({ length: Math.ceil(n1 / 7) }, (_, i) => i * 7).sort((a, b) => all[a]! - all[b]!), area = (i: number) => areaWeight(dirs, i);
   const whole = by.reduce((a, i) => a + area(i), 0);
   let shore = p.outlines ? 0 : all[by[0]!]! - 1, run = 0;
   if (!p.outlines) for (const i of by) { run += area(i); if (run > p.water * whole) break; shore = all[i]!; }
   for (let i = 0; i < n1; i++) h[i] = broad(parts[i]!, shore, p);
-  tape?.step('globe: plates and shore', { water: p.water, seed: p.seed }, { shore, height: h }, { kind: 'faces', side: GLOBE_SIDE + 1, values: h.slice() });
+  tape?.step('globe: plates and shore', { water: p.water, seed: p.seed }, { shore, height: h }, { kind: 'faces', side: side + 1, values: h.slice() });
   yield;
+  return { shore, h, dirs, side };
+}
+
+function* plates(p: Planet, radiusM: number, side: number, crust: Crust) {
+  const n1 = NODES(side), h = new Float32Array(n1), dirs = new Float32Array(3 * n1), deep = new Float32Array(n1), cell = radiusM * Math.PI / 2 / side;
+  for (let i = 0; i < n1; i++) {
+    const d = place(side, i);
+    dirs[3 * i] = d[0]; dirs[3 * i + 1] = d[1]; dirs[3 * i + 2] = d[2];
+    h[i] = shape(crust, p, d).h;
+    for (const v of ventsNear(crust, [d], cell)) h[i] = volcano(crust, v, d, radiusM, h[i]!, cell);
+    deep[i] = readAt(crust.thickKm, crust.n, d);
+    if ((i + 1) % (NODES(side) / 6) === 0) yield;
+  }
+  return { shore: 0, crust, h, dirs, deep, side };
+}
+
+// source: geology check_grid minimum 4, crust fine grid twice the plate grid, same ratio as CELLS_ACROSS / COARSE.
+const FIRST_SIDE = 4;
+export function firstForm(p: Planet, radiusM: number): GlobeForm {
+  const side = 2 * FIRST_SIDE;
+  const { shore, h, crust } = p.tectonics
+    ? atOnce(plates(p, radiusM, side, crustOf(p, radiusM, FIRST_SIDE, side)))
+    : { ...atOnce(continents(p, side)), crust: undefined };
+  return { shore, h, crust, side };
+}
+
+export function firstClimate(p: Planet, radiusM: number, form: GlobeForm): Globe {
+  const startMs = profileMs();
+  const { shore, crust, side, h } = form;
+  const air = atOnce(climate(p, radiusM, h, side, side, FIRST_SIDE));
+  const rivers = new Float32Array(0), lakes = new Float32Array(0);
+  return { shore, crust, ...air, climateSide: side, rivers, lakes, ...sorted(rivers, lakes, radiusM), ms: profileMs() - startMs };
+}
+
+export function* globeSteps(p: Planet, radiusM: number, keepRouting = false): Generator<void, Globe> {
+  const t0 = profileMs();
+  if (p.tectonics) {
+    yield;
+    const crust = crustOf(p, radiusM);
+    yield;
+    const { h, dirs, deep } = yield* plates(p, radiusM, GLOBE_SIDE, crust);
+    const around = nodes(dirs), basins = settle(h, deep, around);
+    yield;
+    const air = yield* climate(p, radiusM, h.map((x, i) => basins.shut[i] ? Math.max(x, 2) : x));
+    yield;
+    const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.seasonal.solution, air.warmth, keepRouting, basins, around) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
+    return { shore: 0, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), crust, basins, ms: profileMs() - t0 };
+  }
+  const { h, dirs, shore } = yield* continents(p, GLOBE_SIDE);
   const air = yield* climate(p, radiusM, h);
   tape?.step('globe: winds, warmth and rain', { pressure: p.pressure, day: p.day, tilt: p.tilt }, air);
   yield;
@@ -128,34 +180,12 @@ export function* globeSteps(p: Planet, radiusM: number, keepRouting = false): Ge
   return { shore, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), ms: profileMs() - t0 };
 }
 
-function* crustedSteps(p: Planet, radiusM: number, keepRouting: boolean): Generator<void, Globe> {
-  const t0 = profileMs();
-  yield;
-  const crust = crustOf(p, radiusM);
-  yield;
-  const n1 = NODES(GLOBE_SIDE), h = new Float32Array(n1), dirs = new Float32Array(3 * n1), deep = new Float32Array(n1), cell = radiusM * Math.PI / 2 / GLOBE_SIDE;
-  for (let i = 0; i < n1; i++) {
-    const d = place(GLOBE_SIDE, i);
-    dirs[3 * i] = d[0]; dirs[3 * i + 1] = d[1]; dirs[3 * i + 2] = d[2];
-    h[i] = shape(crust, p, d).h;
-    for (const v of ventsNear(crust, [d], cell)) h[i] = volcano(crust, v, d, radiusM, h[i]!, cell);
-    deep[i] = readAt(crust.thickKm, crust.n, d);
-    if ((i + 1) % (NODES(GLOBE_SIDE) / 6) === 0) yield;
-  }
-  const around = nodes(dirs), basins = settle(h, deep, around);
-  yield;
-  const air = yield* climate(p, radiusM, h.map((x, i) => basins.shut[i] ? Math.max(x, 2) : x));
-  yield;
-  const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.seasonal.solution, air.warmth, keepRouting, basins, around) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
-  return { shore: 0, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), crust, basins, ms: profileMs() - t0 };
-}
-
-function* climate(p: Planet, radiusM: number, h: Float32Array) {
-  const n = NODES(CLIMATE_SIDE), f = () => new Float32Array(n), warmth = f(), rain = f(), heaps = f(), decks = f(), high = f(), east = f(), north = f(), flows = f(), shores = f(), moist = f(), wetWorld = wet(p);
-  const seasonal = yield* buildWorldClimateSteps(climateRecordFromPlanet(p, radiusM, { lapseKM: lapse(p), hasWater: wetWorld }), d => readAt(h, GLOBE_SIDE, d), { n: 16 });
+function* climate(p: Planet, radiusM: number, h: Float32Array, side = GLOBE_SIDE, climateSide = CLIMATE_SIDE, cells = 16) {
+  const n = NODES(climateSide), f = () => new Float32Array(n), warmth = f(), rain = f(), heaps = f(), decks = f(), high = f(), east = f(), north = f(), flows = f(), shores = f(), moist = f(), wetWorld = wet(p);
+  const seasonal = yield* buildWorldClimateSteps(climateRecordFromPlanet(p, radiusM, { lapseKM: lapse(p), hasWater: wetWorld }), d => readAt(h, side, d), { n: cells });
   const sol = seasonal.solution, grid = gridOf(sol.cellsAFace);
   for (let i = 0; i < n; i++) {
-    const d = place(CLIMATE_SIDE, i), E = eastOf(d), M = cross(d, E);
+    const d = place(climateSide, i), E = eastOf(d), M = cross(d, E);
     const dx = d[0], dy = d[1], dz = d[2];
     const e = grid.read(sol.meanWindEastMS, dx, dy, dz), v = grid.read(sol.meanWindNorthMS, dx, dy, dz);
     east[i] = e;
@@ -165,12 +195,12 @@ function* climate(p: Planet, radiusM: number, h: Float32Array) {
     moist[i] = rHum;
     if (wetWorld) {
       let land = 0;
-      for (const [ce, sm] of SHORE_RING) land += smooth(-60, 60, readAt(h, GLOBE_SIDE, unit(add(d, add(scale(E, ce), scale(M, sm)))))) / 8;
+      for (const [ce, sm] of SHORE_RING) land += smooth(-60, 60, readAt(h, side, unit(add(d, add(scale(E, ce), scale(M, sm)))))) / 8;
       shores[i] = land;
       flows[i] = grid.read(sol.currentWarmingK, dx, dy, dz) * (1 - land);
       // source: sub-grid orographic windward lift and lee drying along the solved wind (Smith & Barstad 2004)
       const upwind = unit(add(d, add(scale(E, -0.0069 * e), scale(M, -0.0069 * v))));
-      const hHere = Math.max(readAt(h, GLOBE_SIDE, d), 0), hUp = Math.max(readAt(h, GLOBE_SIDE, upwind), 0);
+      const hHere = Math.max(readAt(h, side, d), 0), hUp = Math.max(readAt(h, side, upwind), 0);
       const upSlope = clamp((hHere - hUp) / 700, -0.7, 0.9);
       const lee = 1 - 0.65 * sat(-upSlope), lift = Math.max(upSlope, 0);
       rain[i] = Math.max(0, grid.read(sol.annualRainMYr, dx, dy, dz) * exp(0.95 * upSlope));

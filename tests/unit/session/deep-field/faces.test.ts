@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import plug from '../../../../src/session/deep-field/plug';
+import histories from '../../../../src/makers/cosmos/interiors/plug';
 import { facesFor } from '../../../../src/session/plug/faces';
 import type { Plug } from '../../../../src/session/plug/contract';
 import { NONE } from '../../../../src/universe/common';
@@ -7,6 +8,7 @@ import { succeeded } from '../../../../src/core/result';
 import { systemAt } from '../../../../src/universe/births/face';
 import { placeKey } from '../../../../src/universe/address/place-key';
 import { YEAR_STEPS } from '../../../../src/universe/time/clock';
+import { valueOf } from '../../names/value';
 
 it('reads an aged planet and its interior and magnetic field through the same birth face', async () => {
   const spec = { seed: 713, mass: 1, age: 4.6, metals: 0, stars: 2 };
@@ -22,8 +24,8 @@ it('reads an aged planet and its interior and magnetic field through the same bi
       of: async asked => succeeded({ ...at.value, moment: asked.moment, ageMyr: asked.moment === 0n ? 4600 : 5600 }),
     }) } },
   };
-  const read = facesFor([provider, plug], { seed: spec.seed, how: NONE })({
-    id: 'test', name: 'Test', ticket: 'test', reads: ['interior', 'magnetism', 'planet', 'crust'],
+  const read = facesFor([provider, plug, histories], { seed: spec.seed, how: NONE })({
+    id: 'test', name: 'Test', ticket: 'test', reads: ['interior', 'magnetism', 'planet', 'crust', 'worldPast'],
   });
   const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: planet.id });
   const interior = await read('interior');
@@ -55,10 +57,13 @@ it('reads an aged planet and its interior and magnetic field through the same bi
   expect(tileCrust).toBe(ground);
   expect(ground.ok).toBe(true);
   if (!ground.ok) return;
+  const history = valueOf(await valueOf(await read('worldPast')).of({ address: solidAddress, moment }));
+  const dated = valueOf(history.at(moment));
   expect(ground.value.surface).toMatchObject({
     radiusM: solid.radius,
     land: { seed: expect.any(Number) },
-    weathering: { p: solid.air, T: solid.warmth, age: 5.6e9, heat: expect.any(Number) },
+    weathering: { p: dated.airPa, T: dated.warmthK, age: 5.6e9, heat: dated.heatWm2 },
+    past: { now: dated },
   });
   expect(ground.value.at({ direction: [1, 0, 0], cellM: 1000 })).toMatchObject({ ok: true, value: { heatWm2: expect.any(Number) } });
   expect(ground.value.at({ direction: [0, 0, 0], cellM: 1000 })).toMatchObject({ ok: false, error: { kind: 'outside-law' } });

@@ -20,6 +20,7 @@ import { isAlien } from '../../../../makers/land/local-ground/makers';
 import { faceOf } from '../../../../core/math/geometry/cube';
 import { beforeLandPlants } from '../plant-ground';
 import { STANDS, type FormKey } from './form';
+import { deadIn, siteLand } from './dead';
 
 export const CELL = 130, ROOM = 13;
 const ROUND = Array.from({ length: 81 }, (_, i) => [(i % 9 + 0.5) / 9, (Math.floor(i / 9) + 0.5) / 9] as const);
@@ -31,7 +32,7 @@ export function tallOf(k: FormKey): number {
 export const HAND = 10;
 export const handOverM = (heightM: number): number => HAND * heightM;
 
-export interface FarSet { species: string; style: 'own' | 'tree' | 'bush'; g: number; browse?: number }
+export interface FarSet { weathered?: { silicaM: number }; species: string; style: 'own' | 'tree' | 'bush'; g: number; browse?: number }
 export const formsOf = (s: FarSet): FormKey[] => s.style === 'own' ? STANDS.map((_, stand) => ({ species: s.species,
   stand, g: s.g })) : sharedForms(TREES[s.species]!, s.style === 'bush', s.browse).map((as, i) => ({ species: s.species, stand: i % 3, g: s.g, as }));
 export interface Standing {
@@ -44,6 +45,7 @@ export interface Standing {
   turned: number;
   bare: number;
   tallM: number;
+  farSize?: number;
   set: FarSet;
   far: number;
   afloat?: true;
@@ -83,7 +85,7 @@ export function* readyTrees(ctx: PlaceContext<Sowing>, cell: Cell, large = false
   const body = ctx.body;
   if (!body || beforeLandPlants(body.land)) return;
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
-  if (made?.grown) yield* made.grown.ready(within ?? made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity), shade: !large });
+  if (made?.grown && !made.grown.of.causes.deep(made.grown.face, ...within ?? made.box)) yield* made.grown.ready(within ?? made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity), shade: !large });
 }
 const LOOKS = 4;
 export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, large: boolean, fromM = 0, toM = Infinity): Generator<undefined, Tally | null> {
@@ -95,7 +97,9 @@ export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, large: boolean
     const s = sorts.get(species) ?? { count: 0, tallM: 0 };
     sorts.set(species, { count: s.count + count, tallM: s.tallM + count * tallM });
   };
-  if (made?.grown) {
+  if (siteLand(body.land)) for (const tree of deadIn(body, cell)) add(tree.set.species, tree.tallM, 1);
+  else if (made?.grown) {
+    if (made.grown.of.causes.deep(made.grown.face, ...made.box)) return null;
     yield* made.grown.ready(made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity) });
     for (const tree of treesIn(ctx, cell, large, fromM, toM, made.box, false)) add(tree.set.species, tree.tallM, 1);
   } else if (made) return null;
@@ -118,7 +122,9 @@ const SHADED_M = 250;
 export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, toM = Infinity, within?: Box, shade = true): Iterable<Standing> {
   const body = ctx.body;
   if (!body || beforeLandPlants(body.land)) return;
+  if (siteLand(body.land)) { yield* deadIn(body, cell); return; }
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), madeShareAt = madeShare(body), R = body.radiusM;
+  if (made?.grown && made.grown.of.causes.deep(made.grown.face, ...within ?? made.box)) return;
   const g = Math.max(1, Math.round(body.gravity / 0.981));
   const minimumBushM = bushFromM(large, fromM, body.gravity);
   const maker = made?.maker, stems: Iterable<Grown & { up?: Vector3 }> = !made || !maker ? [] : made.grown ? made.grown.trees(...within ?? made.box, large, minimumBushM, (species, t) => {

@@ -4,7 +4,7 @@ import shader from '../../../../../../src/engine/render/camera/meter/auto-exposu
 import bins from '../../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../../src/engine/render/camera/optics';
 import { scenarioState } from '../../../run/config/scenario-state';
-import { installIdeal, installLook } from '../../../../../../src/engine/render/camera/graph/observe';
+import { installIdeal, installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
 import { meterWeights } from '../../../../../../src/engine/render/camera/observe/tone';
 import { EYE_BANDS, eyeBands } from '../../../../../../src/core/physics/light/filters/cones';
 import { bandMean, lineFilterWeight } from '../../../../../../src/core/physics/light/gas/recombination';

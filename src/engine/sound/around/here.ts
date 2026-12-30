@@ -1,4 +1,5 @@
-import { cross, len, scale, unit, add, type Vector3 } from '../../../core/math/vec';
+import { eastNorth } from '../../../core/physics/frames/stand';
+import { len, scale, unit, add, type Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Answer, Face, Faces } from '../../../universe/address/faces';
 import type { PlaceKey } from '../../../universe/address/place-key';
@@ -64,9 +65,8 @@ export const heard = (sounding: readonly Sounding[], silent: readonly Silent[] =
 
 export interface Level { readonly east: Vector3; readonly north: Vector3; readonly up: Vector3 }
 export function levelAt(atM: Vec3): Level {
-  const up = unit(atM), lean: Vector3 = Math.abs(up[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-  const east = unit(cross(lean, up));
-  return { east, north: cross(up, east), up };
+  const up = unit(atM), [east, north] = eastNorth(up);
+  return { east, north, up };
 }
 export function directionAway(here: Around, bearingRad: number, farM: number): Vector3 {
   const { east, north, up } = levelAt(here.walker.atM);

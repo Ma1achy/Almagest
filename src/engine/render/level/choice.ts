@@ -221,7 +221,7 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
       const level = pool.levels[parentId]!;
       const source = world.levels[level]!;
       const refine = pool.errorPx[parentId]! > errorLimit;
-      const attach = source.attached && pool.radiusPx[parentId]! > errorLimit;
+      const attach = source.attached && !item.standIn && pool.radiusPx[parentId]! > errorLimit;
       if (refine || attach) {
         try {
           const branches = refine && source.children(item, reading.eye);
@@ -258,7 +258,7 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
               } else reading.over += count;
             }
             for (let id = childStart; id < childEnd; id++) {
-              if (pool.errorPx[id]! > errorLimit || world.levels[pool.levels[id]!]!.attached && pool.radiusPx[id]! > errorLimit) {
+              if (pool.errorPx[id]! > errorLimit || world.levels[pool.levels[id]!]!.attached && !pool.items[id]!.standIn && pool.radiusPx[id]! > errorLimit) {
                 pool.nextBuf[nextLen++] = id;
               } else {
                 pool.chosenMask[id] = 1;
@@ -330,7 +330,7 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
   try {
     out.clear();
     for (const { frame, cell } of world.spaces ?? []) out.space(frame, cell);
-    const groups = out.groups;
+    const groups = out.groups, marks = out.markCollection;
     const before = new Int32Array(groups.length);
     const chosenIds = pool.chosenBuf;
     for (let c = 0; c < end; c++) {
@@ -339,6 +339,7 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
       const level = pool.levels[id]!;
       const spaces = out.spaces.length, spectra = out.spectra.count;
       for (let i = 0; i < groups.length; i++) before[i] = groups[i]!.count;
+      if (marks) out.markLayers = marks.layersAt(level);
       try {
         const late = world.levels[level]!.flat(item, reading.eye, out, pool.radiusPx[id]!, pool.errorPx[id]!);
         if (late) for (const name of late) reading.late.push(level + ' ' + name);
@@ -348,6 +349,7 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
         for (let i = 0; i < groups.length; i++) groups[i]!.discardAfter(before[i]!);
         fault(reading, level, item, error);
       }
+      if (marks?.rows.length) marks.keep(level, before, groups.map(rows => rows.count));
       if (reading.made) {
         const page = item.picturePage?.();
         reading.made.push({ level, address: item.pictureKey ?? item.address, ends: groups.map(rows => rows.count),

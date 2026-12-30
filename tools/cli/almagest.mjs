@@ -26,7 +26,14 @@ function contact(session) {
     const gone = () => reject(Object.assign(Error('Session ended or unknown. Start another with open'), { status: 3 }));
     let raw = '';
     client.setEncoding('utf8').on('connect', () => client.write(encode(argv) + '\n'))
-      .on('data', part => { raw += part; }).on('end', () => {
+      .on('data', part => {
+        raw += part;
+        let line;
+        while ((line = raw.indexOf('\n')) >= 0) {
+          process.stderr.write(raw.slice(0, line + 1));
+          raw = raw.slice(line + 1);
+        }
+      }).on('end', () => {
         try { resolve(JSON.parse(raw)); } catch { gone(); }
       }).on('error', error => {
         if (error.code === 'ECONNREFUSED') {
@@ -74,7 +81,10 @@ async function serve(engine, idleSeconds) {
           const ask = parse(words);
           if (closing || ask.flags.session !== session || ask.name === 'open') usage('Use the session returned by open');
           if (ask.flags.on && ask.flags.on !== engine.on) usage('This session runs on ' + engine.on);
-          const reply=await answerFor(ask,words,engine,undefined,ask.name==='close'?{closed:session}:undefined);
+          const progress = ['find', 'doctor'].includes(ask.name) ? page => {
+            if (!client.destroyed) client.write(encode({ [ask.name]: page }) + '\n');
+          } : undefined;
+          const reply=await answerFor(ask,words,engine,undefined,ask.name==='close'?{closed:session}:undefined,progress);
           if (ask.name === 'close') await stop();
           client.end(encode(reply));
         } catch (error) { client.end(encode(await engineFailure(words,error,engine))); }
@@ -117,7 +127,8 @@ async function main() {
       await serve(engine, Number(flags.idle ?? 120));
       return;
     }
-    const result = await answerFor(ask,argv,engine);
+    const progress = ['find', 'doctor'].includes(name) ? page => process.stderr.write(encode({ [name]: page }) + '\n') : undefined;
+    const result = await answerFor(ask,argv,engine,undefined,undefined,progress);
     await engine.close();
     return result;
   } catch (error) {

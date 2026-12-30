@@ -25,7 +25,7 @@ it('gives each leaf bunch of an oak its own sphere on the crown', () => {
     const at = i * INSTANCE_WORDS;
     const want = inFrame(item.place.turn, [...group.at]);
     for (let k = 0; k < 3; k++) expect(placed[at + 24 + k]).toBeCloseTo(want[k]!, 3);
-    expect(new Uint32Array(placed.buffer)[at + 19]! & INSTANCE_BIT.mirrored).toBe(INSTANCE_BIT.mirrored);
+    expect(new Uint32Array(placed.buffer)[at + 19]! & INSTANCE_BIT.mirrored).toBe(0);
     expect(placed[at + 3]).toBeCloseTo(group.reachM, 3);
   });
 });

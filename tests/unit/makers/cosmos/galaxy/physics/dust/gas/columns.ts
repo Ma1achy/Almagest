@@ -1,4 +1,4 @@
-import { generateProceduralSplats } from '../../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { PC_PER_KPC } from '../../../../../../../../src/core/physics/frames/coordinates';
 import { KAPPA_D } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/light/metallicity';
 import { verticalAt } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/vertical';
@@ -16,8 +16,8 @@ import { p, draw, change } from './samples';
 export function checkColumns() {
   it('keeps elongated, inclined extraplanar packets within the lifted dust budget', () => {
     const gas = build(PRESETS.edge_on).gas!;
-    const { splats, diagnostics } = emitGasFieldDust(gas, 2048, 1);
-    const lifted = splats.filter(s => s.phase === 'ep');
+    const { cloudRows, diagnostics } = emitGasFieldDust(gas, 2048, 1);
+    const lifted = cloudRows.filter(s => s.phase === 'ep');
     expect(lifted.length).toBeGreaterThan(0);
     let area = 0;
     for (const s of lifted) {
@@ -31,7 +31,7 @@ export function checkColumns() {
 
   it.each(['quenched_s0', 'elliptical'] as const)('settles dust in an isolated %s gas layer', name => {
     const params = { ...PRESETS[name], gasFraction: .06, dust: .7 };
-    const scene = generateProceduralSplats(params);
+    const scene = makeGalaxyPopulation(params);
     const gas = scene.structureCtx.gas!;
     const { tables } = gas;
     const dustMassMsun = scene.dustColumnBudget * (PC_PER_KPC * gas.kpcPerUnit) ** 2 / KAPPA_D;
@@ -48,7 +48,7 @@ export function checkColumns() {
       vertical += atomicDustMsun * (HI.rms / PC_PER_KPC) ** 2 + molecularDustMsun * (H2.rms / PC_PER_KPC) ** 2;
     }
     expect(vertical).toBeLessThan(.1 * radial);
-    expect(generateProceduralSplats({ ...params, gasFraction: 0 }).dustColumnBudget).toBe(0);
+    expect(makeGalaxyPopulation({ ...params, gasFraction: 0 }).dustColumnBudget).toBe(0);
   });
 
   it('keeps the same parents, photon budget and clearing across a fourfold packet change', () => {

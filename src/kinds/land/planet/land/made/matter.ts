@@ -2,7 +2,6 @@ import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { sat, scale } from '../../../../../makers/land/terrain/noise';
 import { HEIGHT_CHANNELS } from '../../../../../makers/land/surfaces/relief/height.ts';
 import { BRIGHT, painted, molten, type MadeSheet } from '../../../../../makers/land/planet-sites/made/index';
-import { onOld } from '../../../../../makers/land/planet-sites/site-place';
 import type { Matter, World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { madeWarmthK } from '../ground/surface-fields';
 
@@ -13,8 +12,8 @@ export function madeMatter(w: World, made: NonNullable<World['made']>, page: obj
   const lava = molten(made.kind);
   if (made.colour && 'c' in page && !painted(made)) {
     const ch = (page as MadeSheet).c, chOff = 4 * made.channels;
-    const albedo = new Float64Array(Math.max(1, names.length - 1)), dOld = onOld(up);
-    const g = made.colour.ground(scale(dOld, w.radiusM + h), dOld, h, tan, ch.subarray(chOff, chOff + made.channels), texel, albedo);
+    const albedo = new Float64Array(Math.max(1, names.length - 1));
+    const g = made.colour.ground(scale(up, w.radiusM + h), up, h, tan, ch.subarray(chOff, chOff + made.channels), texel, albedo);
     let dark = 1;
     for (let q = 0; q < names.length - 1; q++) {
       const v = Math.max(albedo[q]!, 0) / BRIGHT;
@@ -23,7 +22,7 @@ export function madeMatter(w: World, made: NonNullable<World['made']>, page: obj
     }
     soil.share[names.length - 1] = Math.max(dark, 0);
     soil.loose = sat(1 - Math.min(1, tan * 0.8 + (g.rough > 0.35 ? 0.3 : 0)));
-    return { warmthK: madeWarmthK(made, dOld, ch, chOff), lavaShare: lava ? sat(ch[chOff + HEIGHT_CHANNELS.b]!) : 0, lava, ch, chOff };
+    return { warmthK: madeWarmthK(made, up, ch, chOff), lavaShare: lava ? sat(ch[chOff + HEIGHT_CHANNELS.b]!) : 0, lava, ch, chOff };
   }
   const { warm, sent } = page as { warm?: Float32Array; sent?: Float32Array };
   const warmthK = warm?.[4] ?? (lava ? 1200 : 200), lavaShare = lava ? sat((warmthK - 700) / 900) : 0;

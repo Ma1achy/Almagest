@@ -12,8 +12,25 @@ import type { StarCell, StellarBranches, StellarSum, TreeStar } from '../../give
 import { cellDrifter, resolveBlock, totalOf, type StarBlocks } from './blocks';
 import { individuals } from './individuals';
 
+export interface BrightPositions {
+  readonly extentPc: number;
+  readonly atPc: Float64Array;
+}
+
+function fitsLeaf(positions: BrightPositions | undefined, cell: Vec3, edgePc: number, room: number) {
+  if (room < 0) return false;
+  if (!positions) return true;
+  const { atPc } = positions;
+  const lo = scale(cell, edgePc), hi = cell.map(n => (n + 1) * edgePc);
+  for (let i = 0; i < atPc.length; i += 3) {
+    if (atPc[i]! >= lo[0] && atPc[i]! < hi[0]! && atPc[i + 1]! >= lo[1] && atPc[i + 1]! < hi[1]! &&
+        atPc[i + 2]! >= lo[2] && atPc[i + 2]! < hi[2]! && --room < 0) return false;
+  }
+  return true;
+}
+
 export function population(galaxy: string, laws: GalaxyLaws, field: StarBlocks, total: StellarSum,
-  drifter: StellarBranches['drifter'], bright: readonly TreeStar[], moment: Moment) {
+  drifter: StellarBranches['drifter'], bright: readonly TreeStar[], moment: Moment, positions?: BrightPositions) {
   const upperMassSun = heaviestLivingMsun(laws.record.causes.cosmicTimeGyr);
   const split = (level: number, start: Vec3, parent: StellarSum, resolved: readonly TreeStar[]): StarCell[] => {
     const edgePc = vtCellSize(level) * field.unitPc;
@@ -53,9 +70,10 @@ export function population(galaxy: string, laws: GalaxyLaws, field: StarBlocks, 
         lightLsunR: count ? parent.lightLsunR * (share / light) : 0,
       };
       const sum = totalOf([rest, ...rows]);
-      const leaf = level === VT_LEVEL_MAX || level > 0 && sum.count <= VT_INTERIOR ** 2;
+      let last: boolean | undefined;
+      const leaf = () => last ??= level === VT_LEVEL_MAX || level > 0 && fitsLeaf(positions, cell, edgePc, VT_INTERIOR ** 2 - sum.count);
       let held: ReturnType<typeof resolveBlock> | undefined;
-      const draw = () => held ??= resolveBlock(field, level, cell, rest, leaf, upperMassSun);
+      const draw = () => held ??= resolveBlock(field, level, cell, rest, leaf(), upperMassSun);
       let smaller: StarCell[] | undefined;
       let members: TreeStar[] | undefined;
       const node: StarCell = {
@@ -63,13 +81,13 @@ export function population(galaxy: string, laws: GalaxyLaws, field: StarBlocks, 
         drifter: cellDrifter(galaxy, drifter, level, cell),
         resolved: () => draw().rows,
         children() {
-          if (leaf) return [];
+          if (leaf()) return [];
           if (smaller) return smaller;
           const found = draw();
           return smaller = split(level + 1, scale(cell, 2), found.rest, rows.concat(found.rows));
         },
         stars() {
-          if (!leaf) return [];
+          if (!leaf()) return [];
           if (members) return members;
           const found = draw();
           return members = individuals(galaxy, laws, { ...node, ...found.rest }, moment).concat(rows, found.rows);
@@ -80,6 +98,7 @@ export function population(galaxy: string, laws: GalaxyLaws, field: StarBlocks, 
   };
   let extent = laws.contractedHalo.r200 / laws.structure.units.kpcPerUnit;
   for (const star of bright) for (const coordinatePc of star.atPc) extent = Math.max(extent, Math.abs(coordinatePc) / field.unitPc);
+  if (positions) extent = Math.max(extent, positions.extentPc / field.unitPc);
   const level = vtRootLevel(extent, extent);
   return split(vtCellSize(level) < extent ? level - 1 : level, [-1, -1, -1], total, bright);
 }

@@ -47,6 +47,8 @@ describe('cosmic web light-scene adapter', () => {
       basis,
     }));
 
+    expect(root.closedMarks).toBeUndefined();
+    expect(root.openMarks).toBeUndefined();
     expect(invDirect.pointCount).toBe(root.moments.count);
     expect(invClosed.pointCount).toBeLessThan(invDirect.pointCount);
     expect(invClosed.totalLightSun / invDirect.totalLightSun).toBeCloseTo(1, 5);

@@ -1,3 +1,4 @@
+import { cross } from '../../../core/math/vec';
 import { aimAt, LADDERS, type Ladder, type ThingId } from '../../../makers/shared/small/ladder';
 
 type V3 = [number, number, number];
@@ -19,6 +20,6 @@ export function wayIn(from: SheetPose, id: ThingId, to: number, half: number, ov
     const front = ease((4 - L) / 3), turn = Math.max(ease(v / 0.12), front);
     if (front >= 1 && turn >= 1) return end;
     const back = unit(mix(mix(dir, high, F > 8.5 ? ease((F - L) / (F - 8)) : ease(v / 0.3)), end.rows[2], front)), look = unit(mix(from.rows[2], back, turn)), lean = mix(from.rows[1], end.rows[1], turn), along = lean[0]! * look[0] + lean[1]! * look[1] + lean[2]! * look[2], down = unit(lean.map((x, i) => x - along * look[i]!));
-    return { at: [aim.x + back[0] * d, aim.y + back[1] * d, back[2] * d], rows: [[look[1] * down[2] - look[2] * down[1], look[2] * down[0] - look[0] * down[2], look[0] * down[1] - look[1] * down[0]], down, look] };
+    return { at: [aim.x + back[0] * d, aim.y + back[1] * d, back[2] * d], rows: [cross(down, look), down, look] };
   } };
 }

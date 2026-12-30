@@ -5,7 +5,9 @@ import { FAMILIES } from '../../../../../src/engine/simulate/matter/families';
 
 export function groundPrograms() {
   const ground = materialFrame();
-  const stages: Record<string, string> = { 'ground-far': surfaceHitCode(ground) };
+  const stages: Record<string, string> = {};
+  for (const target of ['soil', 'triangles'] as const) stages['ground-far-' + target] = surfaceHitCode(ground, undefined, target);
+  stages['ground-flat'] = surfaceGeometryCode(ground, 'flat');
   for (const stage of solidStages) stages['ground-' + stage] = surfaceGeometryCode(ground, stage);
   for (const { id } of FAMILIES) {
     for (const stage of ['relief', 'stones'] as const) stages['ground-' + stage + '-' + id] = surfaceGeometryCode(ground, stage, id);

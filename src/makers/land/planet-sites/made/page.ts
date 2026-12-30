@@ -5,7 +5,6 @@ import { HEIGHT_CHANNELS, PEBBLES } from '../../surfaces/relief/height.ts';
 import { crustT } from '../../surfaces/heat.ts';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../core/math/geometry/cube';
 import { BRIGHT, lawOf, type MadeSheet, type MadeWorld } from './index';
-import { onOld } from '../site-place';
 import { PAINTED } from '../land/paint';
 import { add, clamp, cross, len, sat, scale, unit } from '../../terrain/noise';
 import { packCover, packShares, type Page } from '../land/pack';
@@ -36,7 +35,7 @@ export function dressMade(page: Page, source: Sheet, m: MadeWorld, face: number,
   const hot = lawOf({ made: m.kind }).hot > 0;
   const shares = new Float64Array(n * K), sum = new Float64Array(K), alb = new Float64Array(K - 1), at = (x: number, y: number) => direction(face, nodeAt(level, x0 + x), nodeAt(level, y0 + y));
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
-    const o = (y + 1) * W + x + 1, k = y * STORE + x, d = onOld(at(x + 1, y + 1)), ch = s.c.subarray(o * m.channels, (o + 1) * m.channels), e = tangent(s, at, R, x + 1, y + 1);
+    const o = (y + 1) * W + x + 1, k = y * STORE + x, d = at(x + 1, y + 1), ch = s.c.subarray(o * m.channels, (o + 1) * m.channels), e = tangent(s, at, R, x + 1, y + 1);
     alb.fill(0);
     const g = m.colour!.ground(scale(d, R + s.h[o]!), d, (s.reliefM ?? s.h)[o]!, len(e), ch, texel, alb), spread = Math.min(s.lost[o]! + g.rough, ROUGHEST);
     let dark = 1;

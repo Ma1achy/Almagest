@@ -3,7 +3,7 @@ import type { GpuBrightSource } from '../picture-layout';
 import type { LensOpening } from './opening';
 import { pupilIntegral, type Detector, type PixelPower } from './pupil-integral';
 
-export const splatLayout = new Table('SPLAT', {
+export const splatLayout = new Table('BOKEH', {
   share: ['red', 'green', 'blue', 'source'],
   line: ['infinityXPx', 'infinityYPx', 'xPxPerD', 'yPxPerD'],
 } as const);

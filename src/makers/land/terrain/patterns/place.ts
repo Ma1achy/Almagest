@@ -9,14 +9,18 @@ import { LANDS as ROCKS } from '../rock-look/scenes.ts';
 import type { Land } from './render.ts';
 import { waterTable, lengthIndex } from './light.ts';
 import { mix, sat, smooth } from './lib.ts';
-import { type Out, type Site, blank, reset } from './tiles.ts';
+import { standingWater } from './standing.ts';
+import { risingSteam } from './steam.ts';
+import { Exposed } from './exposed.ts';
+import { type Out, type Site, blank, exposing, reset } from './tiles.ts';
 
 const entryOf = (id: string): Entry | undefined => id.startsWith('kind-') ? KINDS[id.slice(5)] : id.startsWith('rock-') ? ROCKS[id.slice(5)] : undefined;
 export const isLandKind = (id: string): boolean => !!entryOf(id);
 export const LAND_KINDS: readonly string[] = [...Object.keys(KINDS).map(k => `kind-${k}`), ...Object.keys(ROCKS).map(k => `rock-${k}`)];
 export function finest(L: Land): number { const c = L.cam, W = L.W ?? 1600, H = L.H ?? 900, half = Math.tan(c.fov * Math.PI / 360), low = Math.min(1.5, Math.max(0.05, Math.atan(half * H / W) - c.pitch * Math.PI / 180)); return L.c0 ?? Math.max(c.up / Math.sin(low) * 2 * half / W * 1.1, 1e-4); }
 
-const BLOCK = 32, KEPT = 3000;
+// source: 32 MiB mobile ledger / three / eight workers, split between two neighbourhoods of 32 by 32 doubles.
+export const BLOCK = 32, KEPT = 64;
 class Broad {
   private readonly blocks = new BoundedMap<string, Float64Array>(KEPT); private last = ''; private at: Float64Array | null = null;
   readonly L: Land; readonly c0: number;
@@ -51,47 +55,47 @@ class Place implements Site {
   hollow(R: number): number { let v = this.hollows.get(R); if (v === undefined) { const x = this.X, y = this.Y, d = 0.7 * R, b = (p: number, q: number) => this.broad(p, q, R); v = ((b(x + R, y) + b(x - R, y) + b(x, y + R) + b(x, y - R) + b(x + d, y + d) + b(x - d, y + d) + b(x + d, y - d) + b(x - d, y - d)) / 8 - b(x, y)) / R; this.hollows.set(R, v); } return v; }
   rise(R: number): number { let v = this.rises.get(R); if (v === undefined) { const z = this.broad(this.X, this.Y, R); v = 0; for (let i = 0; i < 8; i++) { const a = i * 0.7854; v = Math.max(v, (this.broad(this.X + R * Math.cos(a), this.Y + R * Math.sin(a), R) - z) / R); } this.rises.set(R, v); } return v; }
 }
-export interface LandPlace extends SiteMaker { land: Land; R: number; lift: number; c0: number }
-let held: { id: string; place: LandPlace } | null = null;
-let activeCache: { clear(): void } | null = null;
+export interface LandPlace extends SiteMaker { land: Land; R: number; lift: number; c0: number; broad: Broad }
+const places = new BoundedMap<string, LandPlace>(2, { onEvict: (_, id) => entryOf(id)?.cache?.clear() });
+export const heldPlaces = () => places as ReadonlyMap<string, LandPlace> & { readonly limit: number };
 export function landKind(id: string): LandPlace {
-  if (held?.id === id) return held.place;
-  held = null;
-  const e = entryOf(id)!;
-  if (activeCache && activeCache !== e.cache) { activeCache.clear(); activeCache = null; }
-  if (e.cache) activeCache = e.cache;
-  held = { id, place: placeOf(id, e.make()) };
-  return held.place;
+  return places.getOrMake(id, () => placeOf(id, entryOf(id)!.make()));
 }
 const LIFT_M = 60;
 const CLOSE = { side: 2, tops: 0.12 }, WIDE = { side: 16, tops: HOLDS_TOPS };
 export const closeRock = (id: string): boolean => id.startsWith('rock-') || id === 'kind-column-coast' || id === 'kind-tafoni';
 function placeOf(id: string, L: Land): LandPlace {
   const R = L.R ?? 6371e3, c0 = finest(L), B = new Broad(L, c0), Q = new Place(B), S: Out = blank(), lift = L.water ? LIFT_M : 0, table = L.water ? waterTable(L.water) : null, steep = L.steep ?? 5, size = closeRock(id) ? CLOSE : WIDE, solid = L.solid && hasHanging(id) ? L.solid : undefined;
-  const open = (x: number, y: number, fp: number): number => { Q.set(x, y, fp); Q.fp = fp * Math.min(Q.k, 4); L.matter(Q, reset(S)); return L.base(x, y, fp) + S.h * Math.min(Q.k, 1.8) / (1 + (Q.k / steep) ** 2); };
+  const soils = L.soils && new Exposed(L.soils);
+  const open = (x: number, y: number, fp: number, heightOnly = true): number => { Q.set(x, y, fp); Q.fp = fp * Math.min(Q.k, 4); L.matter(Q, reset(S), heightOnly); return L.base(x, y, fp) + S.h * Math.min(Q.k, 1.8) / (1 + (Q.k / steep) ** 2); };
   const top = (x: number, y: number): number => Math.max(L.roof?.(x, y) ?? -1e9, L.base(x, y, 0.5) + (L.tall ?? 14));
   const over = (x: number, y: number, h: number, fp: number): number => {
     if (!solid || fp < size.tops) return h; let z = top(x, y) + fp, last = z; if (z <= h) return h;
     for (let i = 0; i < 300; i++) { const c = solid(x, y, z, z - h, fp); if (c <= 0.02 * fp) break; last = z; z -= Math.max(0.7 * c, 0.25 * fp); if (z <= h) return h; }
     for (let k = 0, a = last, b = z; k < 6; k++) { const m = (a + b) / 2; if (solid(x, y, m, m - h, fp) > 0) a = m; else b = m; z = b; } return Math.max(z, h);
   };
+  const standing = L.water && standingWater(L, L.water, lift);
+  const shoreShare = (depthM: number) => smooth(0, 0.02, depthM);
   const water = (x: number, y: number) => L.water ? L.water.level(x, y) : -1e9, seen = (o: Painting): void => {
     const wetter = (v: number) => mix(v, v / (1.777 * (1 - v) + v), S.wet); o.sent[0] = wetter(S.r); o.sent[1] = wetter(S.g); o.sent[2] = wetter(S.b); o.closed = 1 - sat(S.open); o.rough = Math.max(0, S.lost); o.soil = false; o.water = 0; o.warm = 0;
   };
   const hangs: HangingRock | undefined = solid && {
     gap: (x, y, z, fp) => { const h = L.base(x, y, Math.max(fp, c0)); const g = z - lift - h, d = solid(x, y, z - lift, g, fp); return d < g - 1e-6 ? d : Math.abs(g) + 1e-3; }, scale: 0.7, R, from: [0, 0], side: size.side,
     range: (x, y) => { const h = L.base(x, y, 0.5); return [h - 1 + lift, top(x, y) + 0.5 + lift]; } };
-  return { land: L, R, lift, c0, ...(hangs ? { hangs } : {}),
+  return { land: L, R, lift, c0, broad: B, ...(hangs ? { hangs } : {}), ...standing && { standing }, ...L.deadTrees && { deadTrees: L.deadTrees }, ...L.steam && { steam: risingSteam(L.steam, lift) },
     flat(d: Vector3) { const l = len(d); return [dot(d, EAST) * R / l, dot(d, NORTH) * R / l, dot(d, PLACE) > 0]; },
+    ...L.water && { waterShare: (x: number, y: number, fp: number) => shoreShare(water(x, y) - open(x, y, fp)) },
+    ...soils && { soils: { names: [...soils.names], sample: () => S.part, exposed: (x, y, fp) => exposing(soils, () => over(x, y, open(x, y, fp, false), fp)) + lift } },
+    bed: (x, y, fp) => over(x, y, open(x, y, fp), fp) + lift,
     height: (x, y, fp) => Math.max(over(x, y, open(x, y, fp), fp), water(x, y)) + lift,
-    paint(x, y, z, rise, fp, o, n) {
+    paint: (x, y, z, rise, fp, o, n) => exposing(soils, () => {
       z -= lift;
       if (n && solid) { const h = L.base(x, y, Math.max(fp, c0)); Q.set(x, y, fp); solid(x, y, z, z - h, fp); Q.solid = true; Q.z = Q.at = z; Q.up = n[2]; Q.gx = -n[0] / Math.max(n[2], 0.05); Q.gy = -n[1] / Math.max(n[2], 0.05); Q.slope = Math.min(12, Math.hypot(n[0], n[1]) / Math.max(n[2], 0.05)); Q.k = Math.sqrt(1 + Q.slope ** 2); [Q.nx, Q.ny, Q.nz] = n; L.matter(Q, reset(S)); seen(o); return; }
       const w = water(x, y), h = open(x, y, fp), deep = w - h; Q.set(x, y, fp); Q.cut = rise; Q.at = deep > 0 ? h : z; if (Q.slope > 1) Q.z = Q.at; L.matter(Q, reset(S)); seen(o);
       if (deep > 0) {
-        const u = lengthIndex(2 * deep), i = u | 0, a = u - i, v = lengthIndex(deep), j = v | 0, b = v - j, T = table!.T, W = table!.S, shore = smooth(0, 0.02, deep);
+        const u = lengthIndex(2 * deep), i = u | 0, a = u - i, v = lengthIndex(deep), j = v | 0, b = v - j, T = table!.T, W = table!.S, shore = shoreShare(deep);
         for (let c = 0; c < 3; c++) { const t = T[i * 3 + c]! * (1 - a) + T[i * 3 + 3 + c]! * a, s = W[j * 3 + c]! * (1 - b) + W[j * 3 + 3 + c]! * b; o.sent[c] = o.sent[c]! * t * 0.9 + 0.54 * s; } o.water = shore; o.closed = 0; return;
       }
       if (L.own) { const e = new Float64Array(3); L.own(Q, e); if (e[0]! > 0.02) o.warm = 850 + 350 * sat(e[0]! / 1.5); }
-    } };
+    }) };
 }

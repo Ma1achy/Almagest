@@ -1,7 +1,7 @@
 import { rigidPlace } from './placement';
 import { unpackHalf2 } from '../../../../core/memory/f16';
 import { Word, metaComponent } from '../../../../generated/abi.gen';
-import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS, SplatComponent } from '../types';
+import { packHalf2x16AsU32, STELLAR_POINT_FLOATS, GalacticComponent } from '../types';
 import { newMapSample, type DeformationMap, type MapSample, type Mat3, type RelaxRole, type Vec3 } from './tides/map';
 import { mat3ToQuatXyzw, quatToMat3 } from './tides/axes';
 import { mul3 } from './tides/matrix';
@@ -13,7 +13,7 @@ export * from './tides/eigenbasis';
 export { quatToMat3 } from './tides/axes';
 
 export function isHotComponent(component: number): boolean {
-  return component === SplatComponent.BULGE || component === SplatComponent.HALO;
+  return component === GalacticComponent.BULGE || component === GalacticComponent.HALO;
 }
 
 export type Transport = 'rigid' | 'material' | 'pattern';
@@ -119,12 +119,12 @@ export function placeBaseCatalogue(buf: Float32Array, count: number, map: Deform
   const s = map.scale;
 
   const placeOne = (i: number, writeAxes: boolean) => {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS;
+    const o = i * STELLAR_POINT_FLOATS;
     const comp = metaComponent(words[o + Word.meta]!);
-    if (comp === SplatComponent.FOREGROUND_STAR) return;
+    if (comp === GalacticComponent.FOREGROUND_STAR) return;
     const hot = isHotComponent(comp);
     const px = buf[o]!, py = buf[o + 1]!, pz = buf[o + 2]!;
-    const ages = comp === SplatComponent.DISC && map.tailAgeYr > 0;
+    const ages = comp === GalacticComponent.DISC && map.tailAgeYr > 0;
     map.map(px, py, pz, hot, sample, !writeAxes && !ages, 'star', words[o + Word.seed_id]!);
     buf[o] = sample.x[0];
     buf[o + 1] = sample.x[1];
@@ -156,8 +156,8 @@ export function placeBaseCatalogue(buf: Float32Array, count: number, map: Deform
   }
   placeOne(0, true);
   for (let i = 1; i < count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-    if (metaComponent(words[o + Word.meta]!) === SplatComponent.FOREGROUND_STAR) continue;
+    const o = i * STELLAR_POINT_FLOATS;
+    if (metaComponent(words[o + Word.meta]!) === GalacticComponent.FOREGROUND_STAR) continue;
     placeOne(i, false);
     for (let j = 0; j < 3; j++) words[o + Word.scale + j] = words[Word.scale + j]!;
     for (let j = 0; j < 4; j++) words[o + Word.quat + j] = words[Word.quat + j]!;

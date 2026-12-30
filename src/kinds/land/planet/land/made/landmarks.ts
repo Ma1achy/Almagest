@@ -1,8 +1,9 @@
-import { CELLS, direction, nodeAt } from '../../../../../core/math/geometry/cube';
-import { dot, unit } from '../../../../../makers/land/terrain/noise';
+import { CELLS, direction, finestLevel, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
+import { dot, scale, unit } from '../../../../../makers/land/terrain/noise';
 import { sheet, world, type Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { LAKE, REACH } from '../../../../../makers/land/planet-sites/living/globe';
 import { wet } from '../../../../../makers/land/planet-sites/living/record';
+import { directionOfRiver } from '../../../../../makers/land/waters/rivers/inland';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 
 export type MarkKind = 'peak' | 'sea' | 'land' | 'island' | 'crater' | 'lake' | 'river';
@@ -48,12 +49,18 @@ export function landmarks(land: Land, radiusM: number): Landmark[] {
     return { d: direction(f, nodeAt(LEVEL + 3, i + best % m), nodeAt(LEVEL + 3, j + Math.floor(best / m))), size: s[best]! / 1e3 };
   };
   const high = spread(spread(tops, 2 * MOST.peak, Math.cos(.16)).map(x => summit(x.k)), MOST.peak, Math.cos(.16)); add('peak', high.filter(x => x.size > (over / 1e3) + .35 * ((high[0]?.size ?? 0) - over / 1e3)));
-  const g = w.living?.globe;
-  if (g && water) {
+  const living = w.living;
+  if (living && water) {
+    const { globe: g } = living;
     const lakes: { d: Vector3; size: number }[] = [], mouths: { d: Vector3; size: number }[] = [];
     for (let k = 0; k + LAKE <= g.lakes.length; k += LAKE) lakes.push({ d: [g.lakes[k]!, g.lakes[k + 1]!, g.lakes[k + 2]!], size: 2 * g.lakes[k + 3]! / 1e3 });
     for (let k = 0; k + REACH <= g.rivers.length; k += REACH) if (g.rivers[k + 7]! <= 1) mouths.push({ d: [g.rivers[k + 3]!, g.rivers[k + 4]!, g.rivers[k + 5]!], size: g.rivers[k + 9]! });
-    add('lake', spread(lakes, MOST.lake, .995)); add('river', spread(mouths, MOST.river, .97));
+    add('lake', spread(lakes, MOST.lake, .995));
+    const footprintM = texelM(radiusM, finestLevel(radiusM));
+    add('river', spread(mouths, MOST.river, .97).map(({ d, size }) => ({
+      d: directionOfRiver(scale(unit(d), radiusM), footprintM, radiusM, living.planet.seed, footprintM / 4),
+      size,
+    })));
   }
   return out;
 }

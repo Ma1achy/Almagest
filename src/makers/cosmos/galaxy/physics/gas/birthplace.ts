@@ -27,7 +27,7 @@ export interface SceneDust extends DustFieldParams { turn: ShearFn; plane(x: num
 export function sceneDust(ctx: GalaxyStructureContext): SceneDust {
   const f = vtDustField(ctx, ctx.params, true, ctx.gas ? layerRows(ctx.gas) : undefined);
   return { topPeriod: f[0]!, ratio: f[1]!, shear: f[2]!, vertical: f[3]!, strength: f[4]!, core: f[5]!, regime: 1, drive: [f[6]!, f[7]!],
-    phase: [f[8]!, f[9]!, f[10]!], flat: f[11] === 1, turn: sceneShear(ctx)!, plane: (x, y) => evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(y, x), x, y) };
+    phase: [f[8]!, f[9]!, f[10]!], flat: f[11] === 1, lanes: f[31]! > 0, turn: sceneShear(ctx)!, plane: (x, y) => evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(y, x), x, y) };
 }
 
 function layerRows(gas: AnalyticDiscGas) {

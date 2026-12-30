@@ -32,7 +32,6 @@ const MOST_KEPT = 64;
 const LASTS: Moment = 1_000_000n * YEAR_STEPS;
 const FIRST_SIDE = 64;
 const SIDES = [128, 256, 512] as const;
-const SHADOWED_SIDE = 256;
 
 const sideFor = (radiusPx: number) => SIDES.find(side => 2 * radiusPx < 0.6 * side) ?? SIDES.at(-1)!;
 
@@ -61,15 +60,15 @@ export class GalaxyMatters {
     this.kept.clear();
   }
 
-  private ask(address: string, kept: Kept, side: number, shadowed: boolean, radiusPx: number): void {
+  private ask(address: string, kept: Kept, side: number, first: boolean, radiusPx: number): void {
     const queue = this.jobs ?? (hasWorkers() ? existingWork() ?? work() : undefined);
     if (!queue) return;
     const stop = new AbortController();
     kept.asked = { side, stop };
     const { seed, how } = this.universe;
-    const wish: GalaxyMatterAsk = { seed, how, address, ticks: written(kept.moment), revision: kept.revision, side, shadowed };
+    const wish: GalaxyMatterAsk = { seed, how, address, ticks: written(kept.moment), revision: kept.revision, side };
     heard(attemptAsync(
-      () => queue.request<GalaxyMatterResult>(interstellarJobs, 'matter', wish, shadowed ? 'going' : 'screen', stop.signal, () => radiusPx),
+      () => queue.request<GalaxyMatterResult>(interstellarJobs, 'matter', wish, first ? 'screen' : 'going', stop.signal, () => radiusPx),
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'galaxy', why: String(why) }),
     ).then(made => {
       if (stop.signal.aborted) return;
@@ -93,13 +92,13 @@ export class GalaxyMatters {
     const radiusPx = radiusM * eye.focalPx / Math.max(distanceM, radiusM), wanted = sideFor(radiusPx), has = kept.parts[0];
     if (kept.fault) tell(kept.fault);
     else if (!kept.asked && !(has && kept.fresh && has.side >= wanted)) {
-      if (has) this.ask(address, kept, wanted, wanted >= SHADOWED_SIDE, radiusPx);
-      else this.ask(address, kept, FIRST_SIDE, false, radiusPx);
+      if (has) this.ask(address, kept, wanted, false, radiusPx);
+      else this.ask(address, kept, FIRST_SIDE, true, radiusPx);
     }
     if (!flat || !kept.parts.length) return [];
     flat.select(cameraIn(home.camera, eye.frames, galaxy.frame), 2 / eye.focalPx);
     return kept.parts.slice(0, flat.frames.length).map((matter, system) => {
-      const name = `${address}/${system}/${matter.side}${matter.shadowed ? '' : '/first'}/${revision}`;
+      const name = `${address}/${system}/${matter.side}/${revision}`;
       let held = this.trees.get(matter);
       if (held?.tree !== flat.tree) {
         const cells = new GalaxyCells(matter.peaks);
@@ -110,7 +109,7 @@ export class GalaxyMatters {
       const frame = flat.frames[system]!;
       const { chip } = held!;
       return { galaxy: `${address}/${system}/${revision}`, side: matter.side, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
-        radius: matter.radius, mixture: matter.mixture, frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum };
+        radius: matter.radius, mixture: matter.mixture, frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum, ...system === 0 && { near: galaxy.stars?.near.kept } };
     });
   }
 }

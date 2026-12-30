@@ -6,6 +6,8 @@ import type { Answer, Spot } from '../../../universe/address/faces';
 export interface Climate {
   readonly sky: ClimateSky;
   readonly forcing: ClimateMean;
+  readonly referenceWarmthK?: number;
+  readonly meanSeaLevelK?: number;
   at(spot: Spot): Answer<ClimateSample>;
 }
 

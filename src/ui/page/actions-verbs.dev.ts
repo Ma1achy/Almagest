@@ -5,7 +5,8 @@ import { plugs } from '../../session/plug/cards';
 import { viewsIn } from '../../session/plug/register';
 import { moment, seconds, steps } from '../../universe/time/clock';
 import * as more from '../agent/more.dev';
-import { settledSoFar, type Waits } from '../agent/settled.dev';
+import type { Waits } from '../agent/settled';
+import { settledSoFar } from '../agent/settled.dev';
 import * as moves from '../flight/moves.dev';
 import { usage, type Request } from '../verbs.mjs';
 

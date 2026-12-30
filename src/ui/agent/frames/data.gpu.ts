@@ -2,7 +2,8 @@ import { kinds, type Draw } from '../../../engine/render/debug-picture/draws';
 import code from '../../../engine/render/debug-picture/pass.wgsl?raw';
 import type { BareSession } from '../../../session/index';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { lateness, settledOrFail, turnOf, type Waits } from '../settled.dev';
+import { lateness, turnOf, type Waits } from '../settled';
+import { settledOrFail } from '../settled.dev';
 import { noteFault } from '../../../core/workers/spawn';
 import { until } from '../../flight/moves.dev';
 import { colourOf, withPixels, replayFrame } from '../../picture/replay.gpu';
@@ -76,7 +77,7 @@ export function replayed(s: BareSession, upTo = Infinity) {
 const APART_MS = 20_000;
 
 async function capture(s: BareSession, waits: Waits, atCapture?: () => void) {
-  const before = holds.get(s), flat = flatOf(s);
+  const flat = flatOf(s);
   await until(s, waits, () => !flat.saturated, 30_000);
   atCapture?.();
   const was = flat.answer;
@@ -90,10 +91,15 @@ async function capture(s: BareSession, waits: Waits, atCapture?: () => void) {
   while (!isApart() && performance.now() - asked < APART_MS) await turnOf(waits);
   if (!flat.answer) { s.held = false; usage('There is no picture yet to hold. Ask again'); }
   flat.draw(flat.scene, s.camera, s.flightFrames(), true, performance.now())?.catch((error: unknown) => { noteFault('The held frame', String(error)); });
+  rememberHold(s, isApart());
+}
+
+export function rememberHold(s: BareSession, isApart: boolean) {
+  const before = holds.get(s), flat = flatOf(s);
   const look = replayed(s);
   look.drop();
   const now = buffers(s);
-  holds.set(s, { isApart: isApart(), passes: passesOf(s, look.draws), cursor: 0, frame: flat.host.stats.frame, draws: look.draws,
+  holds.set(s, { isApart, passes: passesOf(s, look.draws), cursor: 0, frame: flat.host.stats.frame, draws: look.draws,
     words: new Map(now.map(b => [b.name, b.words.slice(0, b.count * b.stride)])), counts: new Map(now.map(b => [b.name, b.count])),
     before: before && { ...before, before: undefined } });
 }

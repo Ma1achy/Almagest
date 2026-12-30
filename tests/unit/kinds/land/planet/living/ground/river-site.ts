@@ -1,8 +1,8 @@
 import { CELLS, faceOf, finestLevel, texelM } from '../../../../../../../src/core/math/geometry/cube';
-import { add, cross, len, scale, sub, unit, type Vector3 } from '../../../../../../../src/core/math/vec';
+import { add, cross, len, scale, unit, type Vector3 } from '../../../../../../../src/core/math/vec';
 import { livingSheet, type Living } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { steep } from '../../../../../../../src/makers/land/planet-sites/land/ground/tangent';
-import { bentPlaceM, riverHalfWidthM, RIVER_STRIDE } from '../../../../../../../src/makers/land/waters/rivers/inland';
+import { directionOfRiver, riverHalfWidthM, RIVER_STRIDE } from '../../../../../../../src/makers/land/waters/rivers/inland';
 
 export const CHANNEL_LEVEL = 11;
 export const BANK_LEVEL = 18;
@@ -16,13 +16,7 @@ function node(directionOfSite: Vector3, level: number) {
 function unbend(riverM: Vector3, living: Living, level: number): Vector3 {
   const { planet, radiusM } = living;
   const texel = texelM(radiusM, level);
-  let placeM = riverM;
-  for (let i = 0; i < 16; i++) {
-    const errorM = sub(riverM, bentPlaceM(placeM, texel, radiusM, planet.seed));
-    if (len(errorM) < texel / 4) break;
-    placeM = scale(unit(add(placeM, errorM)), radiusM);
-  }
-  return unit(placeM);
+  return directionOfRiver(riverM, texel, radiusM, planet.seed, texel / 4);
 }
 
 function* channels(living: Living) {

@@ -39,14 +39,18 @@ export function dropPhase(sizes: DropSizes, radiusRad: number): Float32Array {
     const phase = new Float64Array(cosines.length);
     for (let i = 0; i < samples; i++) {
       const r = low + (high - low) * i / (samples - 1);
-      const weight = r ** (1 / variance - 1) * Math.exp((1 - r) / variance);
+      const weight = Math.exp((Math.log(r) + 1 - r) / variance - Math.log(r));
       const { to } = mie(2 * Math.PI * r * radiusUm / um, indexAt(um, refractiveIndex), 0, cosines);
       for (let j = 0; j < phase.length; j++) phase[j]! += weight * to[j]!;
+    }
+    if (radiusRad > 0) {
+      const disc = phase.slice();
+      phaseAnglesRad.forEach((angle, j) => { phase[j] = overDisc(disc, angle, radiusRad); });
     }
     let mean = 0;
     for (let j = 1; j < phase.length; j++) mean += (phase[j]! + phase[j - 1]!) * (cosines[j - 1]! - cosines[j]!) / 4;
     data[band] = 1;
-    phaseAnglesRad.forEach((angle, j) => { data[4 * (j + 1) + band] = overDisc(phase, angle, radiusRad) / mean; });
+    phase.forEach((value, j) => { data[4 * (j + 1) + band] = value / mean; });
   });
   return data;
 }

@@ -1,5 +1,5 @@
 import { conductiveIceM } from '../../../../core/physics/matter/lid';
-import { constantHeatK } from '../../../../core/physics/matter/vapour';
+import { carbonDioxideIce, constantHeatK } from '../../../../core/physics/matter/vapour';
 import { ROCK_CONDUCTIVITY_WMK } from '../heat';
 
 export interface RingSample {
@@ -56,7 +56,10 @@ export function sideOf(band: Band, stripFromDeg: number, stripToDeg: number): Si
 }
 
 // source: the triple point of carbon dioxide, 216.58 K at 5.18e5 Pa, and its heat of sublimation 571 kJ/kg over its gas constant 188.9 J/kgK (CRC Handbook).
-export const carbonDioxideFrostK = (pressurePa: number) => constantHeatK(pressurePa, 5.18e5, 216.58, 5.71e5 / 188.9);
+export function carbonDioxideFrostK(pressurePa: number) {
+  const { triplePressurePa, triplePointK, latentHeatJKg, gasConstantJKgK } = carbonDioxideIce;
+  return constantHeatK(pressurePa, triplePressurePa, triplePointK, latentHeatJKg / gasConstantJKgK);
+}
 
 export interface Strip { readonly fromDeg: number; readonly toDeg: number }
 

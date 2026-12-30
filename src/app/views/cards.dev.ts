@@ -14,10 +14,12 @@ export const viewCards = (plugged: readonly ViewCard[]) => [
   ...plugged.map(({ id, label, sentence, scale }) => ({ id, label, sentence, scale })),
 ];
 
-export interface ViewOption { id: string; label: string; drawn: boolean; words: string }
+export interface ViewOption { id: string; label: string; drawn: boolean; words: string; beside?: true }
 const option = (v: View): ViewOption => {
   const drawn = drawsOnBare(v);
-  return { id: v.id, label: drawn ? labelOnBare(v) : v.label + ': not in yet', drawn, words: [v.id, labelOnBare(v), sentenceOnBare(v), ...v.aliases ?? [], v.onBare?.waits ?? ''].join(' ').toLowerCase() };
+  return { id: v.id, label: drawn ? labelOnBare(v) : v.label + ': not in yet', drawn,
+    ...v.onBare?.look && { beside: true as const },
+    words: [v.id, labelOnBare(v), sentenceOnBare(v), ...v.aliases ?? [], v.onBare?.waits ?? ''].join(' ').toLowerCase() };
 };
 export function viewOptions(plugged: readonly ViewCard[] = []): ViewOption[] {
   return [...views.map(option), ...plugged.map(v => ({ id: v.id, label: v.label, drawn: true, words: [v.id, v.label, v.sentence].join(' ').toLowerCase() }))]

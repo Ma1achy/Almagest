@@ -6,6 +6,7 @@ export default {
   ticket: 'solid-contact',
   reads: ['contact', 'ground', 'things', 'waters', 'changes'],
   gives: { contact: { from: ['things', 'waters', 'changes'], open: take => import('./face').then(m => m.openContact(take)) } },
+  jobs: async takeFor => (await import('./underfoot')).waterJobs(takeFor),
   views: [
     { order: 21, id: 'collisions', label: 'Collisions', sentence: 'Draw the solid shapes and the sweep of a body among them.', scale: 'Shapes cyan, sweep green or red on contact', live: true, flat: true },
   ],

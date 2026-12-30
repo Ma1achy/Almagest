@@ -43,6 +43,7 @@ export interface CraterLaw {
   wear: number;
   dmin: number;
   wet?: [number, number];
+  maxExposurePerKm2?: number;
 }
 
 // source: arXiv:2309.03861 (m; Moon 18 km, ice 4 km at 1 m/s^2)
@@ -148,14 +149,10 @@ export function basins(R: number, n1: number, l: CraterLaw, seed: number, dmax =
     for (let k = r.poisson(density(D, n1, l) * area); k > 0; k--) {
       const d = drawDiameter(D, r.u(), l);
       if (d > dmax) continue;
-      out.push(makeCrater(
-        scale(r.dir(), R),
-        d,
-        r.u() * Math.min(n1, lifetime(D * 1.35, l)),
-        l,
-        hash4(k, o, 9, seed),
-        withSheets,
-      ));
+      const place = scale(r.dir(), R);
+      const ageExposure = r.u() * Math.min(n1, lifetime(D * 1.35, l));
+      if (l.maxExposurePerKm2 !== undefined && ageExposure > l.maxExposurePerKm2) continue;
+      out.push(makeCrater(place, d, ageExposure, l, hash4(k, o, 9, seed), withSheets));
     }
   }
   return out;
@@ -213,7 +210,9 @@ export function gather(
         if (hypot(v[0] - c[0], v[1] - c[1], v[2] - c[2]) > q) continue;
         const d = drawDiameter(D, u, l);
         if (d < l.dmin) continue;
-        const one = makeCrater(v, d, a * Math.min(n1, lifetime(D * 1.35, l)), l, hash4(id | 0, k, o, 3), withSheets);
+        const ageExposure = a * Math.min(n1, lifetime(D * 1.35, l));
+        if (l.maxExposurePerKm2 !== undefined && ageExposure > l.maxExposurePerKm2) continue;
+        const one = makeCrater(v, d, ageExposure, l, hash4(id | 0, k, o, 3), withSheets);
         one.within = reaches * D;
         out.push(one);
       }

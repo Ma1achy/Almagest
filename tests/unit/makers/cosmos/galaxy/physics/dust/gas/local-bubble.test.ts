@@ -8,6 +8,14 @@ import { galacticDirection, SUN_POSITION } from '../../../../../../../../src/mak
 // The Sun sits in the Local Bubble (Zucker+2022 arXiv:2201.05124: radius
 // 165 pc; open to the north, O'Neill+2024 arXiv:2403.04961). SFD give
 // E(B-V) 0.015-0.018 at the Galactic poles, A_V ~0.05 (research T10).
+it('keeps the uneven arm field when the local cavity is enabled', () => {
+  const params = { ...findScenario('milky_way')!.params, uneven: 1 };
+  const withoutCavity = buildGalaxyStructureContext({ ...params, localBubble: 0 }, false);
+  const withCavity = buildGalaxyStructureContext(params);
+  expect(withCavity.arms).toEqual(withoutCavity.arms);
+  expect(withCavity.uneven).toBeDefined();
+});
+
 it('carves the Local Bubble out of the Milky Way dust packets and density', () => {
   const params = findScenario('milky_way')!.params;
   const ctx = buildGalaxyStructureContext(params), gas = ctx.gas!, k = gas.kpcPerUnit;
@@ -18,11 +26,11 @@ it('carves the Local Bubble out of the Milky Way dust packets and density', () =
     const x = sun[0] + pc / (1000 * k);
     expect(localDust(ctx, x, sun[1], sun[2], bubble)).toBe(gas.dustRho(x, sun[1], sun[2]));
   }
-  const { splats } = emitGasFieldDust(gas, 4600, 1);
+  const { cloudRows } = emitGasFieldDust(gas, 4600, 1);
   const column = (l: number, b: number) => {
     const d = galacticDirection(l, b), step = .002 / k;
     let tau = 0;
-    for (const s of splats) {
+    for (const s of cloudRows) {
       const [x, y, z, w] = s.orientation as [number, number, number, number];
       const m = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],

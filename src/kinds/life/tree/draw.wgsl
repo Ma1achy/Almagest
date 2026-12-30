@@ -36,6 +36,8 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
 
 fn tree_sky(open: f32, crown: vec3f, log: f32, high: f32) -> f32 { return select(mix(open, 1.0, smoothstep(crown.y, crown.z, high)), open, log > 0.5); }
 
+fn silica_foot(risesM: f32, highM: f32) -> f32 { return f32(risesM > 0.0) * (1.0 - smoothstep(0.23 * risesM, risesM + 1e-6, highM)); }
+
 fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let tree = tree_read(it.row);
   let n = normalize(h.n);
@@ -55,9 +57,12 @@ fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
     return m;
   }
   if (h.part == 2u) { return mat_at(tree.twig, p, n, fp, Cause(0.0, h.own, up, 0.2)); }
-  let crust = h.uv.x * (1.0 - h.uv.y);
-  let bare = 1.0 - h.uv.y - crust;
-  var m = mat_mixed(vec4u(tree.ridge, tree.furrow, tree.crust, tree.moss), vec4f(bare * (1.0 - h.edge), bare * h.edge, crust, h.uv.y), p, n, fp, Cause(h.edge, h.own, up, 0.6));
+  // source: living-ground snagMatter, silica dries on the trunk as high as the wood draws the water, thinning towards its edge
+  let wet = silica_foot(tree.silica, h.p.z + 0.3 * tree.silica * (h.edge - 0.5));
+  let crust = max(h.uv.x * (1.0 - h.uv.y) * f32(tree.silica <= 0.0), 0.97 * wet);
+  let moss = h.uv.y * (1.0 - wet);
+  let bare = 1.0 - moss - crust;
+  var m = mat_mixed(vec4u(tree.ridge, tree.furrow, tree.crust, tree.moss), vec4f(bare * (1.0 - h.edge), bare * h.edge, crust, moss), p, n, fp, Cause(h.edge, h.own, up, 0.6));
   m.open *= 1.0 - 0.6 * h.edge;
   return m;
 }

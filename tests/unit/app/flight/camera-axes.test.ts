@@ -8,7 +8,7 @@ import type { BareAnswer, BareRequest } from '../../../../src/engine/render/fram
 import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import type { FlatHost } from '../../../../src/engine/render/debug-picture/pass.gpu';
 import { FrameLight } from '../../../../src/engine/render/debug-picture/light';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
 import { BareSession } from '../../../../src/session/index';
 
 const root = universeFrame();
@@ -17,7 +17,7 @@ const second = childFrame(root, { id: '9/2/0/0/0', kind: 'galaxy', unitPc: 8000,
 
 function page() {
   const session = new BareSession({} as HTMLCanvasElement, { seed: 1, at: null }, {}, () => {}, recovery(undefined));
-  const host = { view: { nowS: 0 }, webMarks: { count: 0 }, picture: { needs: () => false }, light: new FrameLight(), redraw: vi.fn() } as unknown as FlatHost;
+  const host = { see: () => false, view: { nowS: 0 }, webMarks: { count: 0 }, picture: { needs: () => false }, light: new FrameLight(), redraw: vi.fn() } as unknown as FlatHost;
   const prepare = vi.fn(), requests: BareRequest[] = [];
   const worker = { postMessage: (data: BareRequest) => requests.push(structuredClone(data)), terminate() {} } as unknown as Worker;
   const flat = session.hosts.flat = new BareRenderer(host, session.gpu, { worker: () => worker, learn() {}, font: {} },
@@ -47,7 +47,7 @@ it('draws held rows at the live eye and saves its own axes before the worker cat
 
 it('cannot pick a star from old axes while the destination only has its first dots', async () => {
   const { session, answer, render } = page();
-  const base = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS);
+  const base = new Float32Array(STELLAR_POINT_FLOATS);
   const structure = { params: PRESETS.spiral, anchors: [] } as unknown as BareAnswer['structure'];
   answer({ base, structure });
   expect([...(await session.survey()).renderer.heldStars()][0]).toBe(base);

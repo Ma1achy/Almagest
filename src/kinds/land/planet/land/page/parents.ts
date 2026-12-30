@@ -71,7 +71,7 @@ export class ParentPages {
       const old = this.pairs.get(slot);
       if (old?.fine === fine && old.coarse === coarse) pairs.set(slot, old);
       else {
-        under.set(slot, name.face, name.i, name.j, fine.pointsM, coarse.pointsM);
+        under.set(slot, name.face, name.i, name.j, fine.pointsM, coarse.pointsM, Math.max(0, -(fine.relief?.[0] ?? 0)));
         pairs.set(slot, { fine, coarse });
       }
     }

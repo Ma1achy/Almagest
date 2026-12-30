@@ -1,7 +1,7 @@
 import type { BareSession } from '../../session/index';
 import type { VerbAsk } from '../../session/plug/contract';
 import type { Measurements } from '../../session/profile/measure';
-import type { Waits } from '../../ui/agent/settled.dev';
+import type { Waits } from '../../ui/agent/settled';
 import { placeOf } from '../../ui/agent/serve.dev';
 
 export interface MeasureAsk {

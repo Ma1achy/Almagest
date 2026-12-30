@@ -98,15 +98,11 @@ export function instrumentFromGear(gear: Gear, exposureS = 30, stackCount = 1): 
     medium: isEye
       ? {
           kind: 'eye',
-          minPupilMm: 2,
-          maxPupilMm: 7,
           coronaStrength: 0.75,
           lashStrength: 0.3,
           squint: 0.15,
           lashTiltDeg: 0,
-          stilesCrawford: true,
-          rodSensitivityBoost: 3,
-          darkAdaptation: 1,
+          adaptationSpeed: 1,
         }
       : {
           kind: 'digital',
@@ -132,7 +128,7 @@ export function instrumentFromGear(gear: Gear, exposureS = 30, stackCount = 1): 
           sources: ESTIMATED_SENSOR_SOURCES,
         },
     tone: isEye
-      ? { kind: 'eye-vision', photopicWhiteKelvin: 5600, scotopicTint: [0.84, 0.94, 1.0], mesopicLowCdM2: 0.003, mesopicHighCdM2: 3.0, contrastFloor: 0.015 }
+      ? { kind: 'eye-vision', photopicWhiteKelvin: 5600, scotopicTint: [0.84, 0.94, 1.0], mesopicLowCdM2: 0.003, mesopicHighCdM2: 3.0, contrastFloor: 0.004 }
       : isReflector
         ? { kind: 'survey', name: gear.name, luptonQ: 5.5, stretch: 1.0, blackPercentile: 0.02, whitePercentile: 0.995, saturation: 1.0 }
         : { kind: 'natural', whiteKelvin: 5772, keyLuminance: 0.18, contrast: 1.08, shoulder: 3.5, saturation: 1.0 },

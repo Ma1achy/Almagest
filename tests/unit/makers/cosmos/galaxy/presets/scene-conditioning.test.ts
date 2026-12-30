@@ -1,13 +1,13 @@
 import { valueOf } from '../../../../names/value';
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { parseSceneConditioning } from '../../../../../../src/makers/cosmos/galaxy/presets/scene-conditioning';
 
 describe('versioned scene conditioning', () => {
   it('preserves a seeded scene for a no-op and replays a mock model edit deterministically', () => {
     const base = { ...PRESETS.spiral, nStellar: 800, nDustEmit: 200 };
     const populations = (params: typeof base) => {
-      const { structureCtx, dustColumnBudget } = generateProceduralSplats(params);
+      const { structureCtx, dustColumnBudget } = makeGalaxyPopulation(params);
       return { young: structureCtx.young!, dustColumnBudget };
     };
     const original = populations(base);

@@ -180,7 +180,7 @@ function addVisibilitySlabVolumes(
   scene: LightScene,
   emitterId: number,
   farMpc: number,
-  baseTempK: number,
+  radianceWm2Sr: Readonly<Vector3>,
   weight: number,
 ): Vector3 {
   const shells = 6;
@@ -188,7 +188,6 @@ function addVisibilitySlabVolumes(
   const rEnd = LAYER.far;
   const spanMpc = Math.max(10, rEnd - rStart);
   const drMpc = spanMpc / shells;
-  const rad = cmbRadianceWm2Sr(scene.channels, baseTempK);
   let trans = 1;
   const mean: Vector3 = [0, 0, 0];
   for (let i = 0; i < shells; i++) {
@@ -203,9 +202,9 @@ function addVisibilitySlabVolumes(
     const thicknessM = Math.max(1e20, drMpc * MEGAPARSEC_M);
     const extPerM = tau / thicknessM;
     const emWm3Sr: Vector3 = [
-      weight * rad[0] * extPerM,
-      weight * rad[1] * extPerM,
-      weight * rad[2] * extPerM,
+      weight * radianceWm2Sr[0] * extPerM,
+      weight * radianceWm2Sr[1] * extPerM,
+      weight * radianceWm2Sr[2] * extPerM,
     ];
     scene.add({
       kind: 'volume',
@@ -217,7 +216,7 @@ function addVisibilitySlabVolumes(
       scatteringWm3Sr: [0, 0, 0],
     });
     const alpha = 1 - Math.exp(-tau);
-    for (let c = 0; c < 3; c++) mean[c]! += trans * alpha * weight * rad[c]!;
+    for (let c = 0; c < 3; c++) mean[c]! += trans * alpha * weight * radianceWm2Sr[c]!;
     trans *= 1 - alpha;
   }
   return mean;
@@ -267,7 +266,7 @@ export function addFirstLightToScene(scene: LightScene, record: FirstLightWallRe
   const sumMean: Vector3 = [0, 0, 0];
 
   if (share < 1) {
-    const slabMean = addVisibilitySlabVolumes(scene, emitterId, farMpc, baseTempK, 1 - share);
+    const slabMean = addVisibilitySlabVolumes(scene, emitterId, farMpc, meanRad, 1 - share);
     for (let c = 0; c < 3; c++) sumMean[c]! += slabMean[c]!;
   }
 

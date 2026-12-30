@@ -11,7 +11,7 @@ import { nuOfUm } from '../../../../core/physics/light/spectrum/domain';
 import sedTable from '../../../../generated/default_sed_v2.json';
 import type { GalaxyMixture } from './mixture';
 import { escapeEstimate } from './escape';
-import { GALAXY_DUST_IR_ROWS, GALAXY_ESCAPE_HANDS, GALAXY_LIGHT_GROUPS, GALAXY_POPULATIONS, GalaxyColour } from './layout';
+import { GALAXY_AGES, GALAXY_DUST_IR_ROWS, GALAXY_ESCAPE_HANDS, GALAXY_LIGHT_GROUPS, GALAXY_POPULATIONS, GalaxyColour } from './layout';
 
 export interface KnownEscape { readonly share: Vector3; readonly exact: boolean }
 
@@ -56,7 +56,7 @@ export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation, 
   for (const { population, light, logAge, logZ } of mixture.stars) {
     lightIn(lut, light, logAge, logZ).forEach((x, c) => { populations[population]![c]! += x; });
   }
-  const gas = (light: number) => lightIn(lut, light, NEBULA_LOG_AGE, 0, BAND_LUT_N_STAR), hii = gas(mixture.hii), dig = gas(mixture.dig);
+  const gas = (light: number) => lightIn(lut, light, NEBULA_LOG_AGE, 0).map((x, c) => x + lightIn(lut, light, NEBULA_LOG_AGE, 0, BAND_LUT_N_STAR)[c]!) as [number, number, number, number], hii = gas(mixture.hii), dig = gas(mixture.dig);
   const whole = [0, 1, 2].map(c => populations.reduce((sum, row) => sum + row[c]!, 0) + hii[c]! + dig[c]!);
   const share = (row: ArrayLike<number>): number[] => [0, 1, 2].map(c => whole[c]! > 0 ? row[c]! / whole[c]! : 0);
   const rows = new Float32Array(4 * GALAXY_POPULATIONS), groups = new Float32Array(4 * GALAXY_LIGHT_GROUPS);
@@ -65,6 +65,13 @@ export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation, 
     const sum = [0, 0, 0, 0];
     populations.forEach((row, p) => { for (let c = 0; c < 4; c++) sum[c]! += row[c]! * (p < 3 ? group.core : group.disc); });
     groups.set([...share(sum), sum[3]!], 4 * i);
+  });
+  // source: e0d9805e3 starlight.wgsl SF_POP_GROUP, young, old, thick disc, bulge with bar and halo
+  const ageOf = [3, 3, 3, 1, 2, 0, 1, 0] as const, ages = new Float32Array(4 * GALAXY_AGES), ageShares = new Float32Array(8 * GALAXY_POPULATIONS);
+  populations.forEach((row, p) => [...share(row), row[3]!].forEach((x, c) => { ages[4 * ageOf[p]! + c]! += x; }));
+  populations.forEach((row, p) => {
+    const age = ageOf[p]!, all = ages[4 * age + 3]!, part = all > 0 ? row[3]! / all : 0;
+    ageShares[age < 3 ? 4 * p + age : 4 * (GALAXY_POPULATIONS + p)] = part;
   });
   const unitCm = mixture.kpcPerUnit * kiloparsecCm, albedo: Vector3 = [grains[0]!.albedo, grains[1]!.albedo, grains[2]!.albedo];
   const escape = known?.share ?? escapeEstimate(mixture.columns, [kExt[0], kExt[1], kExt[2]], albedo);
@@ -85,5 +92,8 @@ export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation, 
     escape: { r: escape[0], g: escape[1], b: escape[2], known: known?.exact ? 1 : 0 },
     measured: { r: 0, g: 0, b: 0 },
     escapeParts: new Float32Array(8 * GALAXY_ESCAPE_HANDS),
+    lit: { known: 0 },
+    ages,
+    ageShares,
   });
 }

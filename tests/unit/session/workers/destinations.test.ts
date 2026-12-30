@@ -59,3 +59,35 @@ it('picks the requested starting place even for the usual seed', async () => {
   expect(usual.ok && barred.ok).toBe(true);
   if (usual.ok && barred.ok) expect(barred.value.opened.address).not.toBe(usual.value.opened.address);
 });
+
+it('checks the remembered opening address before reuse and searches when its record is missing', async () => {
+  const { initialGalaxy } = await import('../../../../src/session/workers/start-work');
+  const { openingAt } = await import('../../../../src/session/workers/address');
+  const { catalogueWork } = await import('../../../../src/session/workers/catalogue-work');
+  const { Jobs } = await import('../../../../src/engine/run/jobs/queue');
+  const { HOME } = await import('../../../../src/universe/address/home');
+  const { keyOf } = await import('../../../../src/universe/rows');
+  const { succeeded } = await import('../../../../src/core/result');
+  const stored = { address: keyOf(HOME) }, catalogue = { seed: 1 };
+  const visit = openingAt({ at: null, ...catalogue });
+  expect(visit.ok).toBe(true);
+  if (!visit.ok) return;
+  const options = { ...visit.value, address: undefined };
+  const run = vi.fn(async (_source: string, job: string, data: unknown) => {
+    if (job === 'pick') return succeeded(HOME);
+    return catalogueWork.jobs.record.run(data as Parameters<typeof catalogueWork.jobs.record.run>[0]);
+  });
+  const shelf = { take: vi.fn(async () => stored), give: vi.fn() };
+  const jobs = new Jobs({ size: 1, run, stop() {} }, undefined, shelf);
+  try {
+    const ready = await initialGalaxy(jobs, catalogue, options);
+    expect(ready).toMatchObject({ ok: true, value: { opened: stored } });
+    expect(run.mock.calls.map(([, job]) => job)).toEqual(['record']);
+    run.mockClear();
+    run.mockImplementationOnce(async () => failed({ kind: 'halo', address: HOME, message: 'The stored halo is gone' }));
+    const recovered = await initialGalaxy(jobs, catalogue, options);
+    expect(recovered).toMatchObject({ ok: true, value: { opened: stored } });
+    expect(run.mock.calls.map(([, job]) => job)).toEqual(['record', 'pick', 'record']);
+    expect(shelf.give).toHaveBeenCalledWith(expect.any(String), stored);
+  } finally { jobs.stop(); }
+});

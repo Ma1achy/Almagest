@@ -1,3 +1,4 @@
+import type { SpringWater } from '../face';
 import { phase, rate, seconds, YEAR_S, type Moment } from '../../../../universe/time/clock';
 import { clamp, noise, sat, smooth } from '../../terrain/noise';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
@@ -17,6 +18,7 @@ export interface InlandWaterHit {
   readonly flowNorthMS: number;
   readonly salty: boolean;
   readonly distanceToEdgeM: number;
+  readonly spring?: SpringWater;
 }
 
 export interface LevelInputs {

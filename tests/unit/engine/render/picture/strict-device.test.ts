@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { exposeCode } from '../../../../../src/engine/render/picture/shader-code';
+import { exposeCode, exposeUniformWords } from '../../../../../src/engine/render/picture/shader-code';
 import { strictGpuDevice, STRICT_BUFFER_USAGE, STRICT_SHADER_STAGE } from './strict-device';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -13,7 +13,8 @@ it('refuses auto-layout shared bind groups when an entry point reads fewer bindi
   const developPipe = await device.createComputePipelineAsync({
     label: 'developScreen', layout: 'auto', compute: { module, entryPoint: 'developScreen' },
   });
-  const u = device.createBuffer({ label: 'u', size: 80, usage: STRICT_BUFFER_USAGE.UNIFORM | STRICT_BUFFER_USAGE.COPY_DST });
+  const exposure = exposeUniformWords(4, 4, 'light', { gain: 1 });
+  const u = device.createBuffer({ label: 'u', size: exposure.byteLength, usage: STRICT_BUFFER_USAGE.UNIFORM | STRICT_BUFFER_USAGE.COPY_DST });
   const r = device.createBuffer({ label: 'r', size: 64, usage: STRICT_BUFFER_USAGE.STORAGE });
   const m = device.createBuffer({ label: 'm', size: 260 * 4, usage: STRICT_BUFFER_USAGE.STORAGE });
   const s = device.createBuffer({ label: 's', size: 64, usage: STRICT_BUFFER_USAGE.STORAGE });

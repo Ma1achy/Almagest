@@ -68,3 +68,4 @@ tools/measure/proof/*.svg
 
 # Built by cargo
 target/
+.almagest-*

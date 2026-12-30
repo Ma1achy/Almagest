@@ -2,9 +2,9 @@ import type { Plug } from '../plug/contract';
 
 export default {
   id: 'pixel-inspection', name: 'Pixel inspection', ticket: 'debug-pixel',
-  reads: ['facts', 'web', 'ages', 'galaxy', 'births', 'planet', 'ground', 'climate', 'waters', 'weather', 'life', 'peoples', 'works', 'changes'],
+  reads: ['facts', 'web', 'ages', 'galaxy', 'births', 'planet', 'ground', 'climate', 'waters', 'weather', 'life', 'peoples', 'works', 'changes', 'worldPast', 'crust', 'minerals'],
   gives: { facts: {
-    from: ['web', 'ages', 'galaxy', 'births', 'planet', 'ground', 'climate', 'waters', 'weather', 'life', 'peoples', 'works', 'changes'],
+    from: ['web', 'ages', 'galaxy', 'births', 'planet', 'ground', 'climate', 'waters', 'weather', 'life', 'peoples', 'works', 'changes', 'worldPast', 'crust', 'minerals'],
     open: async (take, universe) => (await import('./facts')).factsFace(take, universe),
   } },
   verbs: [{

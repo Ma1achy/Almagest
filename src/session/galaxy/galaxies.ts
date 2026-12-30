@@ -1,17 +1,23 @@
-import { failed, succeeded, type Result } from '../../core/result';
+import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
+import { heard } from '../../core/workers/spawn';
+import { wishName, type GalaxyWish } from './search';
+import { firstGalaxy, type StartFault } from './start';
 import { profileMs } from '../../core/tape/profile';
 import { PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import type { Galaxies, OpenGalaxy } from '../../engine/render/level/galaxies';
 import { FlatFirstStars, FlatStars } from '../../engine/render/debug-picture/stars';
-import { firstStars, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
+import { previewStars, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
 import { jobKey, type Jobs, type Reason } from '../../engine/run/jobs/queue';
 import { Setbacks } from '../../engine/run/jobs/setbacks';
+import type { GalaxyAxes } from '../../engine/render/frame/choice';
 import type { WebTree } from '../../engine/render/web/tree';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
-import { addressRow, keyOf, webTileOf, type Sky } from '../../universe/catalogue';
+import { addressRow, keyOf, placeOf, webTileOf, type Sky } from '../../universe/catalogue';
 import type { Address, LatticeCell, Place, RecordFault } from '../../universe/interface';
+import { NONE, type Common } from '../../universe/common';
 import { TODAY, type Now } from '../../universe/time/now';
 import { galaxyIn } from '../galaxy/frame';
+import type { GalaxyAnswer } from '../workers/catalogue-plan';
 import { addressOf } from '../galaxy/scene';
 import { STELLAR_RADIUS } from '../../engine/render/debug-picture/view';
 
@@ -23,10 +29,16 @@ const LEAD = 1.5;
 const WHOLE_PX = 100;
 const LEFT = 30;
 
+export interface QueuedGalaxies {
+  readonly key: string;
+  read(address: Address, now: Now, observer: Place | undefined, reason: 'screen' | 'frame'): Promise<GalaxyAnswer>;
+  seek(wish: GalaxyWish): Promise<Result<Address, StartFault>>;
+}
+
 interface Held extends OpenGalaxy { params: ProceduralGalaxyParams; epoch: number; arrivalEtaMpc: number; observation: string; tile?: LatticeCell; seen: number; radiusPx: number; came?: FirstStars; made?: GalaxyMade; atMs?: number; growth?: number; asked: Partial<Record<GalaxyJob, { abort: AbortController; ahead: boolean }>>; pinned?: boolean }
 type GalaxyJob = 'first' | 'made';
 const JOBS = ['first', 'made'] as const;
-const drop = (g: Held) => { for (const job of JOBS) { g.asked[job]?.abort.abort(); g.asked[job] = undefined; } };
+const drop = (g: Held) => { g.stars?.near.destroy(); for (const job of JOBS) { g.asked[job]?.abort.abort(); g.asked[job] = undefined; } };
 const busy = (g: Held) => JOBS.some(job => g.asked[job]);
 
 const keyIn = (job: GalaxyJob, ask: GalaxyAsk) => jobKey(galaxyJobs, job, ask);
@@ -38,10 +50,13 @@ export class OpenGalaxies implements Galaxies {
   private picture = 0;
   private own?: string;
   private readonly missing = new Map<string, RecordFault>();
+  private readonly found = new Map<string, Result<Address, StartFault>>();
+  private readonly seeking = new Set<string>();
   private readonly setbacks = new Setbacks();
   private observer?: Place;
   private observation = '';
-  constructor(private readonly sky: Sky, readonly root: Frame, public jobs?: Jobs, private readonly wake = () => {}, private readonly nowMs = profileMs, private now: Now = TODAY) {}
+  private readonly reading = new Map<string, Promise<Result<Held, RecordFault>>>();
+  constructor(private readonly sky: Sky | QueuedGalaxies, readonly root: Frame, public jobs?: Jobs, private readonly wake = () => {}, private readonly nowMs = profileMs, private now: Now = TODAY, private readonly how: Common = NONE) {}
 
   get epoch() { return this.now.eta; }
 
@@ -83,16 +98,74 @@ export class OpenGalaxies implements Galaxies {
     if (held?.observation === this.observation) return succeeded(held);
     const fault = this.missing.get(key);
     if (fault) return failed(fault);
-    const found = galaxyIn(this.sky, this.root, address, this.now, this.observer);
+    if ('read' in this.sky) {
+      this.queue(address);
+      return held ? succeeded(held) : failed({ kind: 'record', address, why: 'pending', message: 'Waiting for the galaxy record' });
+    }
+    return this.takeRecord(key, galaxyIn(this.sky, this.root, address, this.now, this.observer, this.how), this.observation);
+  }
+
+  private takeRecord(key: string, found: GalaxyAnswer, observation: string): Result<Held, RecordFault> {
+    const held = this.held.get(key);
     if (!found.ok) { this.rememberFault(key, found.error); return found; }
     const { frame, params, record } = found.value;
-    if (held?.epoch === record.eta) { held.observation = this.observation; return succeeded(held); }
+    if (held?.epoch === record.eta) { held.observation = observation; held.arrivalEtaMpc = this.now.eta; return succeeded(held); }
     if (held) {
       drop(held);
       const shown = this.shown(key);
       if (shown?.first || shown?.stars) this.before.set(key, shown);
     }
     return succeeded(this.hold(frame, params, 0, webTileOf(record.address, record.galaxy.halo), record.eta));
+  }
+
+  private queue(address: Address, reason: 'screen' | 'frame' = 'screen') {
+    const catalogue = this.sky;
+    if (!('read' in catalogue)) return Promise.resolve(this.load(address));
+    const key = keyOf(address), now = this.now, observation = this.observation, observer = this.observer;
+    const job = `${key}|${now.eta}|${observation}`;
+    const waiting = this.reading.get(job);
+    if (waiting) return waiting;
+    const read = attemptAsync(() => catalogue.read(address, now, observer, reason), cause =>
+      ({ kind: 'record', address, why: String(cause), message: 'Could not read the galaxy record. ' + String(cause) } as const)
+    ).then((answer): Result<Held, RecordFault> => {
+      this.reading.delete(job);
+      const found = answer.ok ? answer.value : answer;
+      if (now.eta !== this.now.eta || observation !== this.observation) {
+        return failed({ kind: 'record', address, why: 'epoch moved', message: 'The eye moved before the galaxy record arrived' } as const);
+      }
+      const result = this.takeRecord(key, found, observation), wanted = this.wanted.get(key);
+      if (result.ok && wanted) {
+        result.value.seen = this.picture;
+        result.value.radiusPx = wanted.radiusPx;
+      }
+      this.wake();
+      return result;
+    });
+    this.reading.set(job, read);
+    return read;
+  }
+
+  async readAxes(address: Address) {
+    const held = this.held.get(keyOf(address));
+    const found = held?.observation === this.observation ? succeeded(held) : await this.queue(address, 'frame');
+    if (!found.ok) return found;
+    const { frame, params, epoch } = found.value;
+    return succeeded({ frame, params, epoch });
+  }
+
+  prepareFrame(key: string, radiusPx?: number): Result<GalaxyAxes & { epoch: number }, RecordFault> | undefined {
+    if (!('read' in this.sky)) return this.prepare(key, radiusPx);
+    const held = this.held.get(key) ?? this.before.get(key);
+    const fault = this.missing.get(key);
+    if (fault) return failed(fault);
+    if (!held || held.observation !== this.observation || held.arrivalEtaMpc !== this.epoch) this.queue(addressOf(key));
+    if (!held) return;
+    if (radiusPx !== undefined) {
+      held.seen = this.picture + 1;
+      held.radiusPx = radiusPx;
+    }
+    const { frame, params, epoch } = held;
+    return succeeded({ frame, params, epoch });
   }
 
   axesAt(address: Address) {
@@ -102,11 +175,27 @@ export class OpenGalaxies implements Galaxies {
     return succeeded({ frame, params, epoch: found.value.epoch });
   }
 
+  // the galaxy nearest a place in the web, or nothing while it is still being looked for
+  nearest(wish: GalaxyWish) {
+    const name = wishName(wish), known = this.found.get(name);
+    if (known) return known.ok ? this.prepareFrame(keyOf(known.value)) : known;
+    if (this.seeking.has(name)) return;
+    this.seeking.add(name);
+    const { sky } = this;
+    heard(attemptAsync(() => 'seek' in sky ? sky.seek(wish)
+      : firstGalaxy(wish.start, TODAY, choice => sky.pick(choice, placeOf(wish.fromMpc)), () => false),
+      (why): StartFault => ({ kind: 'catalogue', message: 'Could not look for a ' + name, cause: why })).then(answer => {
+      this.seeking.delete(name);
+      this.found.set(name, answer.ok ? answer.value : answer);
+      this.wake();
+    }), 'Looking for a ' + name);
+  }
+  get sought() { return [...this.seeking]; }
+
   axes(key: string) {
     const galaxy = this.shown(key);
     if (galaxy) return { frame: galaxy.frame, params: galaxy.params };
-    const axes = this.axesAt(addressOf(key));
-    return axes.ok ? axes.value : null;
+    return this.readAxes(addressOf(key)).then(axes => axes.ok ? axes.value : null);
   }
 
   prepare(key: string, radiusPx?: number) {
@@ -151,7 +240,7 @@ export class OpenGalaxies implements Galaxies {
     for (const g of this.held.values()) if (g.seen === this.picture) all[!this.lacks(g) ? 'ready' : g.first ? 'coarse' : 'missing']++;
     return all;
   }
-  get waiting() { return this.wanted.size + [...this.held.values()].filter(g => this.lacks(g)).length; }
+  get waiting() { return this.reading.size + this.wanted.size + [...this.held.values()].filter(g => this.lacks(g)).length; }
   private lacks(g: Held) { return g.seen === this.picture && (!g.first || !g.stars && (g.radiusPx > WHOLE_PX || g.address === this.own)); }
   private soon(g: Held) {
     return g.seen === this.picture && !!g.growth && Math.log(WHOLE_PX / g.radiusPx) < g.growth * LEAD * galaxyJobs.jobs.made.estimateMs;
@@ -168,9 +257,9 @@ export class OpenGalaxies implements Galaxies {
     this.missing.set(key, error);
   }
 
-  hold(frame: Frame, params: ProceduralGalaxyParams, radiusPx = 0, tile?: LatticeCell, etaMpc = this.epoch) {
+  hold(frame: Frame, params: ProceduralGalaxyParams, radiusPx = 0, tile?: LatticeCell, etaMpc = this.epoch, arrivalEtaMpc = this.epoch) {
     const address = frame.id, radiusM = STELLAR_RADIUS * frame.unitPc * 1000 / PC_PER_KM;
-    const galaxy: Held = { address, frame, params, radiusM, seen: this.picture, radiusPx, tile, epoch: etaMpc, arrivalEtaMpc: this.epoch, observation: this.observation, asked: {} };
+    const galaxy: Held = { address, frame, params, radiusM, seen: this.picture, radiusPx, tile, epoch: etaMpc, arrivalEtaMpc, observation: this.observation, asked: {} };
     this.held.set(address, galaxy);
     return galaxy;
   }
@@ -192,15 +281,16 @@ export class OpenGalaxies implements Galaxies {
         for (const each of JOBS) if (this.wants(g, each)) this.ask(g, each, this.jobs);
         if (!(g.first ? g.made : g.came)) continue;
       }
-      if (job === 'first') g.first = new FlatFirstStars((g.came ?? firstStars(g.params)).places);
+      if (job === 'first') g.first = new FlatFirstStars((g.came ?? previewStars(g.params)).places);
       else {
-        g.stars = new FlatStars(g.frame, g.made ?? madeGalaxy(g.params));
+        g.stars = new FlatStars(g.frame, g.made ?? madeGalaxy(g.params), this.wake);
         this.jobs?.memory?.pin(keyIn('made', this.askOf(g)), true);
         g.pinned = true;
       }
       const taken = g.came ?? g.made;
       if (taken) this.jobs?.measures.used(taken);
-      g.came = g.made = undefined;
+      if (job === 'first') g.came = undefined;
+      else g.made = undefined;
       made = true;
     }
     this.askAhead();

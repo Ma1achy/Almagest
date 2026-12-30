@@ -114,8 +114,8 @@ fn volumeAxes(bound: VolumeBound) -> mat3x3f {
     return mat3x3f(grid.axisX, grid.axisY, grid.axisZ);
   }
   let up = bound.up;
-  var east = vec3f(1.0, 0.0, 0.0);
-  if (length(up.xy) > 1e-6) { east = normalize(vec3f(-up.y, up.x, 0.0)); }
+  var east = vec3f(0.0, 1.0, 0.0);
+  if (length(up.xy) > 0.0) { east = normalize(vec3f(-up.y, up.x, 0.0)); }
   return mat3x3f(east, cross(up, east), up);
 }
 

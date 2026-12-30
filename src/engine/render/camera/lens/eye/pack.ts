@@ -1,44 +1,44 @@
-import type { Millimetres } from '../../../../../core/units';
+import type { Millimetres, Radians } from '../../../../../core/units';
+import { nextPowerOfTwo } from '../gpu-pack';
 import { lashPieces, type LashPiece } from './lashes';
-import { between, CORNEA_MM, GLOBE_CENTRE_MM, GLOBE_MM, MARGIN_SAMPLES, marginTable, toView } from './margins';
-import { TEAR_WAVES, tearWaves, type EyeMoment } from './motion';
-import type { EyeRecord, Pair } from './record';
+import { GLOBE_CENTRE_MM, MARGIN_SAMPLES, marginTable } from './margins';
+import type { EyeRecord, EyeState, Pair } from './record';
+import { FINEST_COLOUR_MM } from './vision';
 
-export const LASH_SLABS = 4;
-export const WAVE_GRID = 256;
+// source: Engiscope: a window of 16 mm in 1024 cells, which holds a lash of .07 mm in some four cells
+const WIDEST_WINDOW_MM = 16;
+const CELL_MM = WIDEST_WINDOW_MM / 1024;
 
 export interface Anatomy {
   readonly words: Float32Array<ArrayBuffer>;
   readonly pupilRadiusMm: Millimetres;
   readonly windowMm: Millimetres;
+  readonly grid: number;
+  readonly quick: boolean;
   readonly lashCount: number;
   readonly nearLashes: number;
-  readonly slabsMm: readonly Millimetres[];
-  readonly cut: boolean;
+  readonly lashesBeforePupilMm: Millimetres;
 }
 
-function slabsOf(near: readonly LashPiece[]): readonly Millimetres[] {
-  if (near.length === 0) return [];
-  const depths = near.map(piece => piece.at[2]).sort((a, b) => a - b);
-  const count = Math.min(LASH_SLABS, near.length);
-  return Array.from({ length: count }, (_, k) => depths[Math.floor(((k + 0.5) / count) * depths.length)]!);
+const widest = (eye: EyeRecord) => Math.max(...eye.pupil.map(lobe => Math.hypot(...lobe.at) + Math.max(...lobe.half)));
+
+const QUICK_GRID = 256;
+const FINE_PIXEL_RAD: Radians = 1.5e-4;
+
+export function waveWindow(eye: EyeRecord, pupilMm: Millimetres, pixelRad: Radians, quick = false): { readonly windowMm: Millimetres; readonly grid: number } {
+  // source: light of |field|^2 needs a window of twice the pupil; a finer pixel needs a wider one, wavelength / window an angle
+  const windowMm = Math.max(2.2 * pupilMm * widest(eye), Math.min(WIDEST_WINDOW_MM, FINEST_COLOUR_MM / pixelRad));
+  if (quick) return { windowMm: 2.2 * pupilMm * widest(eye), grid: pixelRad < FINE_PIXEL_RAD ? 2 * QUICK_GRID : QUICK_GRID };
+  const grid = Math.max(2 * QUICK_GRID, Math.min(1024, nextPowerOfTwo(Math.floor(windowMm / (CELL_MM * (pixelRad < FINE_PIXEL_RAD ? 1.25 : 2.5))))));
+  return { windowMm, grid };
 }
 
-const nearestSlab = (slabs: readonly Millimetres[], depth: Millimetres) =>
-  slabs.reduce((best, slab, k) => (Math.abs(slab - depth) < Math.abs(slabs[best]! - depth) ? k : best), 0);
-
-export function packAnatomy(eye: EyeRecord, moment: EyeMoment, pupilMm: Millimetres, toward: Pair, pieces = lashPieces(eye, moment)): Anatomy {
-  const pupilRadiusMm = pupilMm / 2;
-  const widest = Math.max(...eye.pupil.map(lobe => Math.hypot(...lobe.at) + Math.max(...lobe.half)));
-  const windowMm = Math.max(5, pupilMm * widest * 1.35);
-  const crosses = (piece: LashPiece) => {
-    const reach = 0.55 * windowMm + piece.lengthMm;
-    return piece.at[2] > 0 && Math.abs(piece.at[0] - toward[0] * piece.at[2]) < reach && Math.abs(piece.at[1] - toward[1] * piece.at[2]) < reach;
-  };
+export function packAnatomy(eye: EyeRecord, state: EyeState, pupilMm: Millimetres, toward: Pair, pixelRad: Radians, pieces = lashPieces(eye, state), quick = false): Anatomy {
+  const pupilRadiusMm = pupilMm / 2, { windowMm, grid } = waveWindow(eye, pupilMm, pixelRad, quick);
+  const crosses = (piece: LashPiece) => [0, 1].every(axis => Math.abs(piece.at[axis]! - toward[axis]! * piece.at[2]) < 0.5 * windowMm + piece.lengthMm);
   const near = pieces.filter(crosses), rest = pieces.filter(piece => !crosses(piece));
-  const slabsMm = slabsOf(near);
 
-  const header = 5, lidWords = 4, lobeWords = 2, lashWords = 3, waveWords = 3 + TEAR_WAVES;
+  const header = 5, lidWords = 4, lobeWords = 2, lashWords = 3, waveWords = 2;
   const lidsAt = header, lobesAt = lidsAt + eye.lids.length * lidWords, marginsAt = lobesAt + eye.pupil.length * lobeWords;
   const wavesAt = marginsAt + eye.lids.length * MARGIN_SAMPLES, lashesAt = wavesAt + waveWords;
   const words = new Float32Array((lashesAt + Math.max(1, pieces.length) * lashWords) * 4);
@@ -47,16 +47,16 @@ export function packAnatomy(eye: EyeRecord, moment: EyeMoment, pupilMm: Millimet
   put(0, eye.lids.length, eye.pupil.length, pieces.length, near.length);
   put(1, lidsAt, lobesAt, lashesAt, wavesAt);
   put(2, pupilRadiusMm, windowMm, toward[0], toward[1]);
-  put(3, MARGIN_SAMPLES, eye.seed >>> 0, CORNEA_MM, GLOBE_MM);
+  put(3, MARGIN_SAMPLES, eye.seed >>> 0);
   put(4, -GLOBE_CENTRE_MM);
   eye.lids.forEach((lid, i) => {
     const from = (lid.comesFromDeg * Math.PI) / 180, marginAt = marginsAt + i * MARGIN_SAMPLES;
     put(lidsAt + i * lidWords, Math.cos(from), Math.sin(from), ...lid.cornersMm);
-    put(lidsAt + i * lidWords + 1, lid.tear.heightMm, lid.tear.radiusMm, lid.thicknessMm, marginAt);
-    const lashes = lid.lashes, shaded = lashes ? (lashes.count * lashes.diameterMm) / (lashes.reachMm[1] - lashes.reachMm[0]) : 0;
-    put(lidsAt + i * lidWords + 2, ...lid.passes, lid.foldMm);
-    put(lidsAt + i * lidWords + 3, lid.plateMm, shaded, ...(lashes?.reachMm ?? [0, 0]));
-    words.set(marginTable(lid, moment), marginAt * 4);
+    const lashes = lid.lashes, shaded = lashes ? (lashes.follicles * lashes.grown * lashes.diameterMm) / (lashes.reachMm[1] - lashes.reachMm[0]) : 0;
+    put(lidsAt + i * lidWords + 1, marginAt, lid.thicknessMm, lid.foldMm, lid.plateMm);
+    put(lidsAt + i * lidWords + 2, ...lid.passes, shaded);
+    put(lidsAt + i * lidWords + 3, ...(lashes?.reachMm ?? [0, 0]));
+    words.set(marginTable(eye.lids, i, state), marginAt * 4);
   });
   eye.pupil.forEach((lobe, i) => {
     const turn = (lobe.turnDeg * Math.PI) / 180;
@@ -64,23 +64,13 @@ export function packAnatomy(eye: EyeRecord, moment: EyeMoment, pupilMm: Millimet
     put(lobesAt + i * lobeWords + 1, lobe.power, Math.cos(turn), Math.sin(turn));
   });
   const wave = eye.waveUm;
-  // source: ESTIMATE: small steady wavering of focus; .015 um over 6 mm is .012 D
-  const waver = 0.015 * Math.sin(1.4 * moment.momentS + 0.3) + 0.008 * Math.sin(3.1 * moment.momentS);
-  put(wavesAt, wave.defocus + waver, wave.spherical, ...wave.astigmatism);
+  put(wavesAt, wave.defocus, wave.spherical, ...wave.astigmatism);
   put(wavesAt + 1, ...wave.coma, ...wave.trefoil);
-  put(wavesAt + 2, ...wave.pentafoil, 0, TEAR_WAVES);
-  words.set(tearWaves(eye, moment.tearAgeS), (wavesAt + 3) * 4);
   [...near, ...rest].forEach((piece, i) => {
-    put(lashesAt + i * lashWords, ...piece.at, piece.radiusMm);
+    put(lashesAt + i * lashWords, ...piece.at, piece.radiiMm[0]);
     put(lashesAt + i * lashWords + 1, ...piece.along, piece.lengthMm);
-    put(lashesAt + i * lashWords + 2, piece.lid, i < near.length ? nearestSlab(slabsMm, piece.at[2]) : -1);
+    put(lashesAt + i * lashWords + 2, piece.lid, piece.lash, piece.radiiMm[1]);
   });
-  const cut = near.length > 0 || eye.lids.some((lid, i) => {
-    const table = words.subarray((marginsAt + i * MARGIN_SAMPLES) * 4);
-    return Array.from({ length: MARGIN_SAMPLES }, (_, k) => k).some(k => {
-      const [x, y] = toView(lid, between(lid.cornersMm[0], lid.cornersMm[1], k / (MARGIN_SAMPLES - 1)), table[k * 4]!), depth = table[k * 4 + 1]!;
-      return Math.hypot(x - toward[0] * depth, y - toward[1] * depth) < pupilRadiusMm * widest + 0.3;
-    });
-  });
-  return { cut, words, pupilRadiusMm, windowMm, lashCount: pieces.length, nearLashes: near.length, slabsMm };
+  const lashesBeforePupilMm = near.reduce((sum, piece) => sum + piece.at[2], 0) / Math.max(1, near.length);
+  return { words, pupilRadiusMm, windowMm, grid, quick, lashCount: pieces.length, nearLashes: near.length, lashesBeforePupilMm };
 }

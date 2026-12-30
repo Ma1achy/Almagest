@@ -2,8 +2,10 @@ import { withoutBlocks } from '../../gpu/wgsl-modules';
 import type { GroundStage } from '../../ground/stages';
 import groundBase from '../../ground/base.wgsl?raw';
 import geometry from '../../ground/geometry.wgsl?raw';
+import identity from '../../ground/identity.wgsl?raw';
+import laidFlat from '../../ground/flat.wgsl?raw';
 import resolve from '../../ground/resolve.wgsl?raw';
-import { groundTrace } from '../../ground/shader';
+import { groundTrace, nodeCover, pageMoves, reliefCover } from '../../ground/shader';
 import intersection from '../../ground/intersection.wgsl?raw';
 import vertex from './vertex.wgsl?raw';
 import corners from './corners.wgsl?raw';
@@ -24,7 +26,7 @@ import bed from './bed.wgsl?raw';
 import transport from './transport.wgsl?raw';
 import { reachableShader } from './reachable';
 import { substance } from '../../../../core/physics/matter/substances';
-import { ACROSS, BORDER, FACETS, GROUND_SIDE } from './soil';
+import { ACROSS, BORDER, FACETS, GROUND_CELL_M, GROUND_SIDE } from './soil';
 import { SURROUNDING } from './triangles';
 import phase from '../../shaders/phase.wgsl?raw';
 import sunlight from './sunlight.wgsl?raw';
@@ -46,7 +48,8 @@ import footprint from './footprint.wgsl?raw';
 import hit from './hit.wgsl?raw';
 import pass from './pass.wgsl?raw';
 
-export type SurfaceTarget = 'both' | 'soil' | 'triangles';
+export type SurfaceTarget = 'soil' | 'triangles';
+type Sampled = SurfaceTarget | 'both';
 
 const sizes = `const HALO_SIZE = ${ACROSS ** 2}u;
 const BORDER = ${BORDER}i;
@@ -62,7 +65,7 @@ const STANDING = `${shade}
 const BARE = 'fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f) -> f32 { return 1.0; }';
 
 const view = reachableShader(flat, ['vertices', 'clip', 'corner']);
-const views = [view, debug, sunlight, sizes, weights, soil, facing, corners, varyings, vertex];
+const views = [`const GROUND_CELL = ${GROUND_CELL_M}.0;`, view, debug, sunlight, sizes, weights, soil, facing, corners, varyings, vertex];
 
 function fillSlot(source: string, name: string, body: string): string {
   const mark = '// #place ' + name;
@@ -76,8 +79,8 @@ function channelValues(source: string): string {
   return source.replace(/\b[A-Z][A-Z_0-9]*\b/g, name => channelIds.get(name) ?? name);
 }
 
-function buildSample(only: ReadonlySet<string> | undefined, options: MatterCodeOptions, includeReading: boolean, target: SurfaceTarget, exportChannels = false): string {
-  const matter = matterCode(FAMILIES, only, { ...options, columnar: only?.has('columnar') }).replace(/\bout\b/g, 'towardsViewer');
+function buildSample(only: ReadonlySet<string> | undefined, options: MatterCodeOptions, includeReading: boolean, target: Sampled, exportChannels = false): string {
+  const matter = matterCode(FAMILIES, only, { ...options, unresolved: true, columnar: only?.has('columnar') }).replace(/\bout\b/g, 'towardsViewer');
   const measured = matter
     .replace(/(fn lose\([^{]+\{)/, '$1 reliefSlope2 += slope2;')
     .replaceAll('return body + specular;', 'reflectedSun = specular; return body + specular;');
@@ -110,18 +113,31 @@ export function surfaceSkyCode(): string {
 }`].join('\n'));
 }
 
-function fragmentPass(ground: string, target: SurfaceTarget, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
+const stonesOnly = `if ((identityAtPixel.y & 0x80000000u) != 0u && cover.rows[8] != NO_ROW) {
+    cover.weights = array<f32, 9>();
+    cover.weights[8] = 1.0;
+  }`;
+
+function groundPlaces(mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
+  const moved = { resolve: 'p = alongRay(vertex, shapeAtPixel.w - length(vertex.toEyeM));', geometry: 'p = enterPage(vertex);\n  if (pages[p.page].relief != 0u && !pagePlace.met) { discard; }',
+    probe: 'p = enterPage(vertex);', hit: '' };
+  const turned = { resolve: 'face.normal = shapeAtPixel.xyz;', geometry: 'if (pagePlace.met) { face.normal = pagePlace.normal; }', probe: 'if (pagePlace.met) { face.normal = pagePlace.normal; }', hit: '' };
+  const pixel = mode === 'resolve' || mode === 'geometry' ? 'let fp = groundPixelSizeM(p, face.normal);\n  seenPixelM = fp;' : 'let fp = givenM;';
+  return fillSlot(fillSlot(groundBase, 'moved', mode ? moved[mode] : ''), 'turned', pixel + (mode ? '\n  ' + turned[mode] : ''));
+}
+
+function fragmentPass(ground: string, target: Sampled, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
   const rock = !only || only.has('crystal') || only.has('layered');
   const grains = !far && (!only || only.has('grains'));
   const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish') : cover;
   const deposits = fillSlot(fillSlot(layers, 'bed', rock ? bed : ''), 'transport', grains ? transport : '');
   const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, deposits, varyings, passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
+  modules.push(mode && mode !== 'hit' && target !== 'triangles' ? reliefCover() : nodeCover);
   const probe = mode === 'probe';
-  const contact = mode === 'resolve' ? intersection.replaceAll('contactPoint.offsetM', 'shapeAtPixel.w')
-    .replace('contactPoint.normal', 'shapeAtPixel.xyz').replace('contactPoint.stoneM > 0.0', '(identityAtPixel.y & 0x80000000u) != 0u') : '';
   const shade = mode === 'resolve' ? 'if ((identityAtPixel.w & (1u << i)) != 0u) { visible = 0.0; }'
     : probe ? 'if (visible > 0.0) { visible *= groundShadow(shaft.sun, fp); }' : '';
-  const body = fillSlot(groundLight, 'base', groundBase);
+  const contact = mode === 'resolve' ? stonesOnly : '';
+  const body = fillSlot(groundLight, 'base', groundPlaces(mode));
   const source = mode === 'resolve' || mode === 'hit' ? withoutBlocks(body, 'air', 'transmission') : body;
   const light = fillSlot(fillSlot(fillSlot(source, 'contact', contact), 'intersection', probe ? `
   contactPoint = groundContact(p, face, skin.local, skin.recipe, skin.cause, fp);
@@ -129,6 +145,7 @@ function fragmentPass(ground: string, target: SurfaceTarget, includeRead: boolea
 ${intersection}
     skin = groundSkin(cover, area, altitudeM, face.normal, fp, cause);
   }` : ''), 'shadow', shade);
+  if (mode === 'resolve') modules.push(pageMoves);
   if (target !== 'triangles') modules.push(phase, sunlight, shaft, soil, terrainLight, probe ? groundTrace() : '', light);
   if (target !== 'soil') modules.push(corners, triangles);
   const soilCall = 'return sampleGround(p, footprintM, channel);';
@@ -146,44 +163,46 @@ export function groundHitSampling(ground: string, standing: boolean) {
 }
 
 export function surfaceGeometryCode(ground: string, stage: GroundStage, id?: string): string {
+  if (stage === 'flat') return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, identity, laidFlat].join('\n'), ['groundGeometry']);
   const only = new Set(id ? [id, 'columnar'] : []);
   const sample = buildSample(only, { groundTrace: true, detail: 'near', extras: false, mixed: false, read: false }, false, 'soil');
   const reject = id ? 'if (skin.recipe.family != ' + family(id) + 'u) { discard; }' : '';
-  const entry = fillSlot(fillSlot(fillSlot(geometry, 'base', groundBase), 'family', reject), 'cliff',
+  const entry = fillSlot(fillSlot(fillSlot(geometry, 'base', groundPlaces('geometry')), 'family', reject), 'cliff',
     'if (field.cliff == ' + Boolean(id) + ') { discard; }');
-  const code = [sample, fragmentPass(ground, 'soil', false, only, false, false, 'geometry'), footprint, groundTrace(stage), entry];
+  const code = [reachableShader(flat, ['views']), sample, fragmentPass(ground, 'soil', false, only, false, false, 'geometry'), footprint, groundTrace(stage), identity, entry];
   return reachableShader(code.join('\n'), ['groundGeometry']);
 }
 
-export function surfaceHitCode(ground: string, id?: string, target: SurfaceTarget = 'both'): string {
+export function surfaceHitCode(ground: string, id: string | undefined, target: SurfaceTarget): string {
   const only = id ? new Set([id, 'columnar']) : undefined;
   const sample = buildSample(only, { detail: id ? 'near' : 'far', extras: false, mixed: false, read: false }, false, target);
-  const deferred = target === 'soil' && !!id;
+  const deferred = target === 'soil';
   const modules = fragmentPass(ground, target, false, only, !id, true, deferred ? 'resolve' : 'hit');
-  const identity = deferred ? `
+  const traced = deferred ? `
   identityAtPixel = textureLoad(groundIdentity, vec2i(p.pos.xy), 0);
   if (identityAtPixel.x != p.page + 1u || (identityAtPixel.y & 0x7fffffffu) != p.triangle) { discard; }
-  let row = identityAtPixel.z;
+  var row = identityAtPixel.z;
   shapeAtPixel = bitcast<vec4f>(textureLoad(groundShape, vec2i(p.pos.xy), 0));
-  let offsetM = shapeAtPixel.w;` : `
+  let offsetM = shapeAtPixel.w - length(p.toEyeM);` : `
   let offsetM = 0.0;
   var row: u32;
   if (p.page == NO_ROW) { row = triangles[p.triangle].row; }`;
   const reject = id ? 'if (unpack_material(row).family != ' + family(id) + 'u) { discard; }' : '';
-  const entry = fillSlot(fillSlot(hit, 'identity', identity + '\n  ' + reject), 'placement', target === 'both'
+  const entry = fillSlot(fillSlot(hit, 'identity', traced + '\n  ' + reject), 'placement', target !== 'triangles' && !id
     ? 'if (p.page != NO_ROW) { row = soilRow(pages[p.page].body, u32(sample.placement)); }' : '');
-  return reachableShader([reachableShader(flat, ['views']), sample, modules, footprint, deferred ? resolve : '', entry].join('\n'));
+  return reachableShader([reachableShader(flat, ['views']), sample, modules, footprint, deferred ? resolve : '',
+    fillSlot(entry, 'seen', deferred ? 'fp = seenPixelM;' : '')].join('\n'));
 }
 
-export function surfaceFarCode(ground: string, target: SurfaceTarget = 'both'): string {
+export function surfaceFarCode(ground: string, target: SurfaceTarget): string {
   return reachableShader([buildSample(undefined, { detail: 'far', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, undefined, true), footprint, exposure, pass].join('\n'));
 }
 
-export function surfaceNearCode(ground: string, only: ReadonlySet<string>, target: SurfaceTarget = 'both'): string {
+export function surfaceNearCode(ground: string, only: ReadonlySet<string>, target: SurfaceTarget): string {
   return reachableShader([buildSample(only, { detail: 'near', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, only), footprint, exposure, pass].join('\n'));
 }
 
-export function surfaceReadCode(ground: string, only?: ReadonlySet<string>, target: SurfaceTarget = 'both'): string {
+export function surfaceReadCode(ground: string, only: ReadonlySet<string> | undefined, target: SurfaceTarget): string {
   const options: MatterCodeOptions = only
     ? { detail: 'near', extras: false, mixed: false, read: true }
     : { detail: 'far', extras: false, mixed: false, read: true };
@@ -198,7 +217,8 @@ export function surfaceSamplingCode(ground: string, standing = false): string {
 export const surfaceCode = (ground: string) =>
   [view, surfaceSamplingCode(ground, true), facing, vertex, fillSlot(pass, 'sky', 'if (p.page == 0x40000000u) { return skyColour(atmosphere(p.triangle), p.toEyeM, normalize(p.offsetM)); }'), read].join('\n');
 
-export function shaderStats(code: string) {
+export function shaderStats(text: string) {
+  const code = text.replace(/\/\/[^\n]*/g, '');
   const lines = code.split('\n').filter(line => line.trim().length > 0).length;
   const branches = (code.match(/\b(?:if|switch|case|for|while|select)\b|&&|\|\|/g) ?? []).length;
   const controlBranches = (code.match(/\b(?:if|switch|case|for|while)\b/g) ?? []).length;

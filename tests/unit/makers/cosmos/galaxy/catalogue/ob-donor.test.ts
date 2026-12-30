@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import {
   buildCanonicalObDonorCatalogue,
 } from '../../../../../../tools/build/tables/ob-donor-catalogue';
@@ -11,8 +11,8 @@ describe('offline canonical OB donor catalogue', () => {
     (presetId) => {
       const catalogue = buildCanonicalObDonorCatalogue({ presetId });
       const { canonicalParams, canonicalSceneKey, donors } = catalogue;
-      const control = generateProceduralSplats(canonicalParams);
-      const captured = generateProceduralSplats(canonicalParams, { obRootDonorSceneRevision: canonicalSceneKey });
+      const control = makeGalaxyPopulation(canonicalParams);
+      const captured = makeGalaxyPopulation(canonicalParams, { obRootDonorSceneRevision: canonicalSceneKey });
       expect(control).not.toHaveProperty('obRootDonors');
       expect(captured.structureCtx.clusters).toEqual(control.structureCtx.clusters);
       expect(captured.structureCtx.hii).toEqual(control.structureCtx.hii);

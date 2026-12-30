@@ -16,7 +16,7 @@ import { DRAWN, blotRows, drawnShader, drawnUniform, lineRows } from '../../../.
 import { unit } from '../../../../../src/engine/render/drawn/placement/chance';
 import { DOTS, coverOf, dotted } from '../../../../../src/engine/render/drawn/marks/tone';
 import { sheet } from '../../../../../tools/studies/drawn/files';
-import { defaultParams, generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { defaultParams, makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 
 const at = new URL('../../../../../public/drawn/', import.meta.url), data = JSON.parse(readFileSync(new URL('hand.json', at), 'utf8')) as HandData, hand = new Hand(data), W = 480, H = 400;
@@ -24,7 +24,7 @@ const from = at.pathname.replaceAll('%20', ' '), dots = sheet('dots', from), sta
 const D: Drawings = { dots: { ...dots, fill: (dots.meta.extent as number[]).map((e, i) => Math.min(1, e * 4 * (dots.meta.scale[i] ?? 1) / dots.meta.w)) }, stars, hand },
   ask: Ask = { mode: MODES.ink, pen: 1, colour: false, own: .35, wobble: 1 };
 const params = defaultParams({ seed: 11 }); let scene: DrawnScene;
-beforeAll(() => { scene = drawnScene(generateProceduralSplats(params), 60000, dots.count, stars.count); });
+beforeAll(() => { scene = drawnScene(makeGalaxyPopulation(params), 60000, dots.count, stars.count); });
 const eye = (turn: number, dist = 14): See => {
   const c = Math.cos(turn), s = Math.sin(turn), i = .7, ci = Math.cos(i), si = Math.sin(i);
   return (x, y, z) => { const u = c * x + s * y, v = -s * x + c * y, d = dist + v * si - z * ci, k = 1000 / d;
@@ -48,8 +48,8 @@ return { page, ...r }; };
 
 describe('marks hang from the scene', () => {
   it('gives the same marks for the same seed, and others for another', () => {
-    const again = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), 60000, dots.count, stars.count),
-      other = drawnScene(generateProceduralSplats(defaultParams({ seed: 12 })), 4000, dots.count, stars.count);
+    const again = drawnScene(makeGalaxyPopulation(defaultParams({ seed: 11 })), 60000, dots.count, stars.count),
+      other = drawnScene(makeGalaxyPopulation(defaultParams({ seed: 12 })), 4000, dots.count, stars.count);
     expect(again.anchors.x).toEqual(scene.anchors.x);
     expect(again.anchors.rank).toEqual(scene.anchors.rank);
     expect(again.face).toEqual(scene.face);
@@ -85,7 +85,7 @@ describe('marks hang from the scene', () => {
     const own = scene, all: number[] = [];
     try {
       for (const seed of [11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12]) {
-        scene = seed === 11 ? own : drawnScene(generateProceduralSplats(defaultParams({ seed })), 60000, dots.count, stars.count);
+        scene = seed === 11 ? own : drawnScene(makeGalaxyPopulation(defaultParams({ seed })), 60000, dots.count, stars.count);
         for (const share of [0, .35, 1]) {
           const v = eye(1.1), L = picture(v), page = new InkPage(W, H), r = drawPoints(page, v, 14, dotsOnly(), L, D, { ...ask, own: share });
           all.push(toneError(page, r.cover));

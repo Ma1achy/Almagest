@@ -9,7 +9,7 @@ import type { FlatView } from '../../../../../src/engine/render/debug-picture/vi
 import type { FlatFrame } from '../../../../../src/engine/render/frame/hosts';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
-import { LightScene } from '../../../../../src/engine/render/picture/contract';
+import { createSurfaceHitGrid, LightScene, writeSurfaceHit } from '../../../../../src/engine/render/picture/contract';
 import { defaultViewRows } from '../../../../../src/engine/render/picture/pack';
 import { airHost, airPart, type AirSpace } from '../../../../../src/engine/render/volume/air/part';
 import { airExtentKm } from '../../../../../src/engine/render/volume/air/record';
@@ -26,7 +26,7 @@ import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { transport, transportProgram } from '../../../../../src/kinds/land/planet/living/air/transport';
 import { oldEarthAir } from '../../../kinds/land/weather/earth-air';
 import { openGalaxy } from '../volume/galaxies/run';
-import { drawSplit } from './split';
+import { drawSplit, finish, immediate } from './split';
 
 const W = 128, H = 64, FOCAL = 90, KPC_M = 3.0857e19, R = 6.371e6;
 const GALAXY_EYE: Vector3 = [0.12, 0.2, -0.3];
@@ -119,4 +119,30 @@ it.runIf(able)('breaks when the outer march does not skip what a body has marche
   const frame = { deep: [galaxyPart], body: [airPart], runs: 1 };
   const right = drawSplit(scene, view, frame), wrong = drawSplit(scene, view, { ...frame, edit: code => code.replace('<= laidM) { pic_slot', '< 0.0) { pic_slot') });
   expect(apart(wrong, right).light).toBeGreaterThan(0.01);
+}, 600000);
+
+it.runIf(able)('leaves the seeded galaxy alone and stops at the bed inside the body march', async () => {
+  const data = await made();
+  const sky = picture(data, []);
+  const deep = [galaxyPart];
+  const stars = drawSplit(sky.scene, sky.view, { deep, body: [], runs: 0, edit: immediate });
+  expect(stars.some((x, i) => i % 12 === 0 && x > 0)).toBe(true);
+  let sparse: Float32Array | undefined;
+  for (let phase = 0; phase < 16; phase++) {
+    sparse = drawSplit(sky.scene, sky.view, { deep, body: [], runs: 0, stride: 4, phase, sparse });
+  }
+  expect(apart(finish(sky.scene, sparse!), stars)).toEqual({ light: 0, through: 0 });
+
+  const { scene, view } = picture(data, [{ eye: [0, -(R + 60), 0], solid: false }]);
+  const grid = createSurfaceHitGrid(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    writeSurfaceHit(grid, x, y, { distanceM: 30, emittedWm2Sr: [1, 1, 1], reflectedWm2Sr: [0, 0, 0], transmission: [0, 0, 0] });
+  }
+  scene.surfaceHits = grid;
+  const frame = { deep, body: [airPart], runs: 1 };
+  const before = drawSplit(scene, view, { ...frame, edit: immediate });
+  const walked = drawSplit(scene, view, frame);
+  expect(walked[4]).toBeGreaterThan(0);
+  expect(walked[4]).toBeLessThan(1);
+  expect(apart(finish(scene, walked), before).light).toBeLessThan(1e-6);
 }, 600000);

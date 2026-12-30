@@ -52,6 +52,6 @@ it('keeps hand-drawn anchor placement and workers off the old splat generator', 
     'src/engine/render/drawn/page/export.worker.ts',
   ]) {
     const text = readFileSync(file, 'utf8');
-    expect(text, file).not.toMatch(/generateProceduralSplats|\bg\.splats\b/);
+    expect(text, file).not.toMatch(/makeGalaxyPopulation|\bg\.foreground\b/);
   }
 });

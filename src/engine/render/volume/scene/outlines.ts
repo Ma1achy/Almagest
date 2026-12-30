@@ -3,6 +3,7 @@ import { parsecM } from '../../../../core/physics/constants';
 import { convert, type Frame, type Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { Nebulae, NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import { Shape } from '../../debug-picture/scene';
+import type { EmittingHome } from './radiance';
 import type { Cell, WorldLevel } from '../../level/world';
 
 export interface Fronts extends Cell {
@@ -17,9 +18,11 @@ interface Region extends Cell {
   readonly distanceM: number;
 }
 
-export function outlines(drawn: Map<string, object>): WorldLevel<Region, Fronts> {
+export function outlines(drawn: Map<string, object>): WorldLevel<Region, Fronts | EmittingHome> {
   return {
-    *here({ frame, field }, eye) {
+    *here(home, eye) {
+      const frame = 'frame' in home ? home.frame : home.galaxy.frame, { field } = home;
+      if (!field) return;
       const atPc = scale(convert(eye.at, frame).offset, frame.unitPc);
       for (const child of field.children) {
         const distancePc = magnitude(sub(child.atPc, atPc));

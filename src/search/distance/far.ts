@@ -1,3 +1,4 @@
+import type { GalaxyDraw } from '../../session/galaxy/draw';
 import { BoundedMap } from '../../core/memory/cache';
 import { noteFault } from '../../core/workers/spawn';
 import { galaxyScene, tiered } from '../../session/galaxy/scene';
@@ -19,7 +20,7 @@ import { lawsAt, nowIn, timeLimitWords } from '../../universe/time/now';
 import type { Address } from '../../universe/interface';
 
 import { StarField } from './field';
-import { sharedField, CatalogueField } from './members';
+import { sharedField, CatalogueField, type PointCache } from './members';
 
 export { StarField };
 export class FarStars {
@@ -34,17 +35,17 @@ export class FarStars {
     return tree.ok ? field : tree;
   }
 
-  point(g: Address, place: StarPlace) {
-    const field = place[0] ? this.open(g) : this.model(g);
+  point(g: Address, place: StarPlace, draw?: GalaxyDraw, cache?: PointCache) {
+    const field = this.model(g, draw);
     if (!field.ok) return field;
-    const star = field.value.lookup(place);
+    const star = field.value.lookup(place, cache);
     return star.ok ? succeeded({ star: star.value, unitPc: field.value.unitPc }) : star;
   }
 
-  private model(g: Address): Answer<CatalogueField> {
+  private model(g: Address, draw?: GalaxyDraw): Answer<CatalogueField> {
     const key = keyOf(g), saved = this.fields.get(key);
     if (saved instanceof CatalogueField) return succeeded(saved);
-    const record = this.sky.recordNow(g, this.now.eta);
+    const record = draw ? succeeded(draw.record) : this.sky.recordNow(g, this.now.eta);
     if (!record.ok) return failed({ kind: 'nothing-there', address: key, what: record.error.message });
     const { galaxy, address } = record.value;
     const law = cosmologyIn(this.how);
@@ -52,14 +53,14 @@ export class FarStars {
       this.now.eta === nowIn(this.how, 0n, law).eta ? succeeded(0n) : momentAtEtaMpc(this.now.eta, this.how);
     if (!when.ok) return failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(when.error) });
     const seed = drawnSeed(this.universe, address), name = keyOf(address);
-    const params = galaxyScene(galaxy, seed, undefined, this.now.eta, law);
+    const params = draw?.ctx.params ?? galaxyScene(galaxy, seed, undefined, this.now.eta, law);
     const field = sharedField(params, galaxySeed(this.universe, address), oldestStar(lawsAt(this.how, this.now, law)), {
       seed: this.universe, galaxy: name, moment: when.value,
-      laws: () => {
+      laws: structure => {
         const formation = recall(galaxy);
-        return openGalaxyLaws(recordFromCensusGalaxy(galaxy, seed, name, when.value, { formation }), { formation });
+        return openGalaxyLaws(recordFromCensusGalaxy(galaxy, seed, name, when.value, { formation }), { formation, structure });
       },
-    });
+    }, draw);
     this.fields.set(key, field);
     return succeeded(field);
   }

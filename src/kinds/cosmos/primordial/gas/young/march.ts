@@ -108,7 +108,7 @@ export function packYoungGalaxy(
 }
 
 // source: cloud/early-universe galaxy_view.py (add_points).
-export function splatYoungPoints(linearRgba: Float32Array, width: number, height: number, points: Float32Array): void {
+export function drawYoungPoints(linearRgba: Float32Array, width: number, height: number, points: Float32Array): void {
   const count = Math.floor(points.length / 5);
   for (let i = 0; i < count; i++) {
     const px = points[5 * i]!;

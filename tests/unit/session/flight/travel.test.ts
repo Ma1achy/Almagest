@@ -2,18 +2,21 @@ import { valueOf } from '../../names/value';
 import { openWeb } from '../../engine/render/web/open';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { expect, it, vi } from 'vitest';
+import { designNamed } from '../../../../src/session/worlds/design';
+import { facingRows } from '../../../../src/engine/render/camera/flight/orientation';
+import { cameraIn, viewAxes } from '../../../../src/engine/render/camera/flight/view-axes';
 import { findPlace } from '../../../../src/app/measure/routes/places.dev';
 import { resolveStar } from '../../../../src/search/distance/far';
 import { cameraPlace, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { faceOf } from '../../../../src/core/math/geometry/cube';
-import { convert, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
+import { childFrame, convert, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { drawnOf } from '../../../../src/engine/simulate/worlds/scene';
 import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
 import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { ownerBytes } from '../../../../src/engine/run/memory/owner-bytes';
 import { makePage } from '../../../../src/kinds/land/planet/land/page/index';
 import { world as landWorld } from '../../../../src/makers/land/planet-sites/land/ground/relief';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS, Word } from '../../../../src/makers/cosmos/galaxy/types';
 import { FlatBodies } from '../../../../src/session/bodies';
 import { BareSelection } from '../../../../src/session/selection';
 import { BareSteer } from '../../../../src/app/flight/steer';
@@ -34,15 +37,16 @@ import { specOf } from '../../../../src/search/find/match';
 
 function visit() {
   const camera = defaultCamera(320, 240);
-  const record = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS);
+  const record = new Float32Array(STELLAR_POINT_FLOATS);
   const words = new Uint32Array(record.buffer);
   const place = valueOf(findPlace('ground'));
   const star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
   record.set(star.at);
   words[Word.seed_id] = wordOf(star.in!);
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
+  const scene = { ...flightFrames(1).scene, id: keyOf(place.where.galaxy) };
   const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy),
-    flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null },
+    flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? { scene, known: [scene] }, gpu: { bodies: null },
     flat: { heldStars: () => [record] }, markDirty: vi.fn(), anticipate: vi.fn(), notice: vi.fn(), travel: undefined as BareTravel | undefined };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);
   const read = vi.spyOn(trip, 'readDate').mockImplementation(async ({ address, moment }) => {
@@ -149,4 +153,82 @@ it('withholds open systems outside cosmic time or before the first stars and res
   trip.syncClock();
   await trip.stars.ready;
   expect(trip.stars.system?.spec.seed).toBe(star.seed);
+});
+
+it('keeps a named scene upright when its galaxy is turned against the one it is seen from', () => {
+  const { session, trip } = visit(), scene = session.flightFrames().scene, turn = Math.PI / 2;
+  const turned = { ...scene, rotation: [Math.cos(turn), Math.sin(turn), 0, -Math.sin(turn), Math.cos(turn), 0, 0, 0, 1] };
+  session.flightFrames = () => ({ scene: turned, known: [turned] });
+  const design = designNamed('kind-w-europa-ridges')!, { look, spheres } = design.scene;
+  trip.stars.openDesign(design);
+  const stage = trip.stars.frame!, rows = facingRows(look!.fwd, look!.up);
+  trip.put({ at: look!.eye, rows: rows.flat() }, stage);
+  const world = spheres.find(body => body.id === design.body)!;
+  const seen = viewAxes(session.camera, trip.flightFrames(), trip.ground(design.body)!), up = seen[1]!.map(x => -x);
+  const radial = convert({ frame: stage, cell: [0, 0, 0], offset: look!.eye }, trip.ground(design.body)!).offset;
+  expect(up.reduce((sum, x, i) => sum + x * radial[i]!, 0) / Math.hypot(...radial)).toBeGreaterThan(.98);
+  expect(Math.hypot(...radial)).toBeGreaterThan(world.radiusM);
+  trip.place(stage).rows.forEach((x, i) => expect(x).toBeCloseTo(rows.flat()[i]!, 6));
+});
+
+it('opens a design at once and lays the galaxy of its own round it when that is found, without moving the eye', async () => {
+  const { session, trip } = visit(), design = designNamed('kind-w-europa-ridges')!, { look, frame } = design.scene;
+  const turn = 1.1, turned = [Math.cos(turn), Math.sin(turn), 0, -Math.sin(turn), Math.cos(turn), 0, 0, 0, 1];
+  const root = { ...session.flightFrames().scene.parent! };
+  const galaxy = childFrame(root, { id: '10/365/249/259/0', kind: 'galaxy', unitPc: 1800, cell: [3, 1, 2], rotation: turned, radius: 40 });
+  let found: (axes: unknown) => void = () => {};
+  Object.assign(session, {
+    axesNear: (wish: unknown) => { expect(wish).toEqual(design.home.wish); return new Promise(done => { found = done; }); },
+    useAxes: ({ frame: scene }: { frame: typeof galaxy }) => {
+      Object.assign(session.camera, cameraIn(session.camera, session.flightFrames(), scene));
+      session.address = scene.id;
+      trip.inScene({ scene, known: [scene] });
+    },
+  });
+  const host = trip.openDesign(design);
+  expect(host.frame, 'the ground does not wait for its galaxy').toBe(frame);
+  trip.put({ at: look!.eye, rows: facingRows(look!.fwd, look!.up).flat() }, host.frame!);
+  const before = trip.place(), ground = () => convert(cameraPlace(session.camera, trip.flightFrames()), trip.ground(design.body)!).offset, stood = ground();
+  found(succeeded({ frame: galaxy, params: session.params }));
+  await vi.waitFor(() => expect(host.frame!.parent!.parent).toBe(galaxy));
+  const after = trip.place();
+  after.at.forEach((x, i) => expect(Math.abs(x - before.at[i]!)).toBeLessThan(1e-3));
+  after.rows.forEach((x, i) => expect(x).toBeCloseTo(before.rows[i]!, 6));
+  ground().forEach((x, i) => expect(Math.abs(x - stood[i]!)).toBeLessThan(1e-3));
+  expect(host.frame!.id).toBe(frame.id);
+  expect(host.frame!.parent!.id, 'every address in the design stays').toBe('kind-w-europa-ridges');
+  const inGalaxy = convert({ frame: host.frame!, cell: [0, 0, 0], offset: [0, 0, 0] }, galaxy).offset;
+  inGalaxy.forEach((x, i) => expect(x).toBeCloseTo(design.home.spot[i]!, 6));
+});
+
+it('gives a design the same place among the galaxies each time and two designs different ones', () => {
+  const homes = ['kind-spring-air', 'kind-spring-pool', 'kind-w-europa-ridges', 'mars-ground'].map(name => JSON.stringify(designNamed(name)!.home));
+  expect(new Set(homes).size).toBe(homes.length);
+  expect(JSON.stringify(designNamed('kind-spring-air')!.home)).toBe(homes[0]);
+});
+
+it('looks the same way each time it comes back to a design, whichever galaxy it comes from', async () => {
+  const { session, trip } = visit(), root = session.flightFrames().scene.parent!;
+  const names = ['kind-w-europa-ridges', 'kind-spring-air'], designs = names.map(name => designNamed(name)!);
+  const galaxies = designs.map((_, n) => {
+    const turn = 1.1 + n;
+    return childFrame(root, { id: `10/${n}/1/1/0`, kind: 'galaxy', unitPc: 1800, cell: [30 * n, 1, 2], rotation: [Math.cos(turn), 0, Math.sin(turn), 0, 1, 0, -Math.sin(turn), 0, Math.cos(turn)], radius: 40 });
+  });
+  Object.assign(session, {
+    axesNear: async (wish: unknown) => succeeded({ frame: galaxies[designs.findIndex(design => design.home.wish === wish)]!, params: session.params }),
+    useAxes: ({ frame: scene }: { frame: (typeof galaxies)[0] }) => {
+      Object.assign(session.camera, cameraIn(session.camera, session.flightFrames(), scene));
+      session.address = scene.id;
+      trip.inScene({ scene, known: galaxies });
+    },
+  });
+  for (const n of [0, 1, 0, 1]) {
+    const design = designs[n]!, { look } = design.scene, host = trip.openDesign(design);
+    trip.put({ at: look!.eye, rows: facingRows(look!.fwd, look!.up).flat() }, host.frame!);
+    await vi.waitFor(() => expect(session.address).toBe(galaxies[n]!.id));
+    await vi.waitFor(() => expect(host.frame!.parent!.parent!.id).toBe(galaxies[n]!.id));
+    trip.place().rows.forEach((x, i) => expect(x, names[n]).toBeCloseTo(facingRows(look!.fwd, look!.up).flat()[i]!, 6));
+    const seen = viewAxes(session.camera, trip.flightFrames(), galaxies[n]!);
+    seen[2]!.forEach((x, i) => expect(-x, 'a seated design is not turned in its galaxy').toBeCloseTo(look!.fwd[i]!, 6));
+  }
 });

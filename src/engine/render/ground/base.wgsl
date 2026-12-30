@@ -1,8 +1,10 @@
   var p = vertex;
+  // #place moved
   let page = p.page;
   let index = pages[page].body;
   let body = atmosphere(index);
   var face = pages[page].facets[p.triangle];
+  // #place turned
   let restM = face.restM + p.offsetM;
   var pointM = vec3f(face.cell) * GROUND_CELL + restM;
   let up = normalize(pointM);

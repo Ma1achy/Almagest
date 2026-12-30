@@ -1,3 +1,4 @@
+import { requireCatalogueWork } from './access';
 import { noteFault } from '../../core/workers/spawn';
 import { restoreTiles } from './restore';
 import { broken, failed, succeeded, type Result } from '../../core/result';
@@ -12,12 +13,12 @@ import { FURTHEST_GYR } from '../time/limit';
 import { catalogueCosmology, CatalogueEpochs, type CatalogueCauses } from './cosmology';
 import { MYR_PER_KPC_PER_KMS } from '../../core/physics/dynamics/units';
 import { defaultCosmology } from '../../core/physics/cosmology';
-import { type Galaxy, type Path } from '../census/galaxy';
+import { mayFormBar, type Galaxy, type Path } from '../census/galaxy';
 import { BAND_NAMES, BAND_COUNT } from '../census/starlight';
 import { mostLight } from '../address/bounds';
 import { COARSEST, sample, spacing, TIDE } from '../address/field';
 import { squeeze, type PullTile } from '../web/squeeze';
-import { DEEPEST, hostBytes, lawHosts, LEAST, peakHosts, pathFor, SUBS, type HostTile } from './hosts';
+import { DEEPEST, hostBytes, lawHosts, LAW_LEVELS, LEAST, peakHosts, pathFor, SUBS, type HostTile } from './hosts';
 import { ENTRY_BYTES, KNOTS, TILE, type Address, type RecordFault, type PickFault, type Catalogue, type Clock, type Cone, type Cut, type Edit, type FarEntries, type GalaxyRecord, type Haloes, type HaloTile, type LatticeCell, type Pair, type Place, type Vec3, type Wish } from '../interface';
 import { atLimit as fadeOf } from '../units';
 import { axisOf, beyond, lightAt, packEntry, placeEntry, recordOf, turnOf } from '../time/light';
@@ -28,6 +29,7 @@ import { standShares, standsPerOctant, tileMpc, type Stood } from '../web/stands
 import { galaxiesOf } from '../census/causes';
 import type { Now } from '../time/now';
 import { FINEST, Web } from '../web/tree';
+import { contains, GALAXY_REACH_MPC, inclinationTo, rankGalaxies, type GalaxyBatch, type GalaxyCandidate, type GalaxyMatch, type GalaxySearch } from './search';
 
 const cosmos = defaultCosmology();
 
@@ -40,8 +42,18 @@ export const NOW: Clock = { etaNow: cosmos.etaNowMpc, s: 0, origin: { cell: [0, 
 
 const topOf = (level: number) => level <= COARSEST ? 6e15 : level <= FINEST ? massOfRung(level, 2) * 3.2 : level === FINEST + 1 ? 1.6e13 : LEAST[level - FINEST - 2]!;
 
-interface Lit { slots: number[]; name: Name; at: Vec3; speed: Vec3; halo: number; light: Float32Array; bytes: Uint8Array; stars: number; reachMpc: number }
+interface Lit { slots: number[]; name: Name; kind: Galaxy['kind']; at: Vec3; speed: Vec3; halo: number; light: Float32Array; bytes: Uint8Array; stars: number; reachMpc: number }
 interface Family { eta: number; least: number; lit: Lit[] }
+
+function placeOfMember(tile: HostTile, atMpc: Vec3, member: Member): Place {
+  const cell: Vec3 = [0, 0, 0], offset: Vec3 = [0, 0, 0];
+  for (let axis = 0; axis < 3; axis++) {
+    const mpc = atMpc[axis]! + member.at[axis]!, wholeMpc = Math.round(mpc);
+    cell[axis] = wholeMpc + tile.corner[axis]!;
+    offset[axis] = (mpc - wholeMpc) * PC;
+  }
+  return { cell, offset };
+}
 
 const part = (level: number, c: Vec3, n: number) => { const d = two(Math.max(0, level - TIDE)), [x, y, z] = c.map(v => Math.floor(v / d)) as Vec3; return (((x * 5 + y * 3 + z + (level < TIDE ? 1 : 0)) % n) + n) % n; };
 
@@ -110,6 +122,7 @@ export class Sky implements Catalogue {
 
   knot(level: number, cell: Vec3) { return this.web.knot(level, cell); }
   hosts(level: number, cell: Vec3): Result<HostTile, CellFault> {
+    requireCatalogueWork();
     const k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`, old = this.tiles.get(k);
     if (old) return succeeded(old);
     const checked = checkTile(cell, spacing(level));
@@ -125,10 +138,16 @@ export class Sky implements Catalogue {
   }
   private touch(k: string, t: HostTile) { this.tiles.delete(k); this.tiles.set(k, t); }
 
-  private *walk(g: Region, deepest: (near: number) => number, make: boolean): Generator<HostTile> {
+  private walk(g: Region, deepest: (near: number) => number, make: boolean): Generator<HostTile>;
+  private walk(g: Region, deepest: (near: number) => number, make: boolean, search: true): Generator<HostTile | CellFault | undefined>;
+  private *walk(g: Region, deepest: (near: number) => number, make: boolean, search = false): Generator<HostTile | CellFault | undefined> {
     for (const x of g.from) for (const edge of [x - g.far, x + g.far]) {
       const valid = cellIndex(Math.floor(edge / spacing(DEEPEST)));
-      if (!valid.ok) { noteFault(valid.error.message, String(valid.error.index)); return; }
+      if (!valid.ok) {
+        if (search) yield valid.error;
+        else noteFault(valid.error.message, String(valid.error.index));
+        return;
+      }
     }
     const h = spacing(COARSEST) * TILE, reach = g.far + FAR_PULL_MPC, lo = g.from.map(v => Math.floor((v - reach) / h)), hi = g.from.map(v => Math.floor((v + reach) / h));
     const box = new Float64Array(6), stack: [number, Vec3][] = [];
@@ -146,21 +165,32 @@ export class Sky implements Catalogue {
       if (t) this.touch(k, t);
       else if (make) {
         const tile = this.hosts(level, cell);
-        if (!tile.ok) { noteFault(tile.error.message, k); continue; }
+        if (!tile.ok) {
+          if (search) yield tile.error;
+          else noteFault(tile.error.message, k);
+          continue;
+        }
         t = tile.value; g.trace?.made.add(k);
       }
       else { this.missing++; g.trace?.late.add(k); continue; }
       const mine = !g.share || part(level, cell, g.share[1]) === g.share[0];
       if (mine && t.count && meets(g, t.box, 0, more(level, wide(t.box, 0, g.from).near))) yield t;
+      else if (search) yield undefined;
       if (level === DEEPEST) continue;
+      const nearer: { child: Vec3; nearMpc: number }[] | undefined = search ? [] : undefined;
       for (let o = 7; o >= 0; o--) {
         const child: Vec3 = [2 * cell[0] + ((o >> 2) & 1), 2 * cell[1] + ((o >> 1) & 1), 2 * cell[2] + (o & 1)];
         if (g.share && level + 1 >= TIDE && part(level + 1, child, g.share[1]) !== g.share[0]) continue;
         for (let s = 0; s < SUBS; s++) {
           const q = 6 * (o * SUBS + s), near = wide(t.below!, q, g.from).near, m = more(level + 1, near);
-          if (deepest(Math.max(0, near - m)) > level && meets(g, t.below!, q, m)) { stack.push([level + 1, child]); break; }
+          if (deepest(Math.max(0, near - m)) > level && meets(g, t.below!, q, m)) {
+            if (nearer) nearer.push({ child, nearMpc: Math.max(0, near - m) });
+            else stack.push([level + 1, child]);
+            break;
+          }
         }
       }
+      if (nearer) for (const { child } of nearer.sort((a, b) => b.nearMpc - a.nearMpc)) stack.push([level + 1, child]);
     }
   }
   private zNear(g: Region, near: number) {
@@ -216,7 +246,7 @@ export class Sky implements Catalogue {
     if (!g) return null;
     const bytes = new Uint8Array(ENTRY_BYTES), light = Float32Array.from(BAND_NAMES, b => g.seen[b]);
     packEntry(g, new DataView(bytes.buffer), 0, g.disturbed > 0.3);
-    return { slots: q.slots, name: q.name, at: q.at, speed: this.speedOf(q, m, base), halo: q.from ? q.from.halo : g.halo, light, bytes, stars: g.stars, reachMpc: REACH_OF_LIGHT * g.radius * (1 + g.z) / 1000 };
+    return { slots: q.slots, name: q.name, kind: g.kind, at: q.at, speed: this.speedOf(q, m, base), halo: q.from ? q.from.halo : g.halo, light, bytes, stars: g.stars, reachMpc: REACH_OF_LIGHT * g.radius * (1 + g.z) / 1000 };
   }
   private speedOf(q: Member, m: Moment, base: Vec3): Vec3 {
     if (!q.from) return base;
@@ -477,9 +507,7 @@ export class Sky implements Catalogue {
     if (!g) return failed({ kind: 'hidden', address: at, message: 'Hidden by an edit' });
     const x: Vec3 = [0, 0, 0];
     this.seen(t, i, { etaNow: e, s: 0, origin: NOW.origin }, x);
-    const cell: Vec3 = [0, 0, 0], offset: Vec3 = [0, 0, 0];
-    for (let a = 0; a < 3; a++) { const v = x[a]! + q.at[a]!, w = Math.round(v); cell[a] = w + t.corner[a]!; offset[a] = (v - w) * PC; }
-    return succeeded({ galaxy: g, address: this.addressOf(t, i, q.slots), place: { cell, offset }, velocity: this.speedOf(q, m, this.velocity(t, i, m)), axis: axisOf(q.name), turn: turnOf(q.name), eta: e, ...beyond(g) });
+    return succeeded({ galaxy: g, address: this.addressOf(t, i, q.slots), place: placeOfMember(t, x, q), velocity: this.speedOf(q, m, this.velocity(t, i, m)), axis: axisOf(q.name), turn: turnOf(q.name), eta: e, ...beyond(g) });
   }
   async record(address: Address, etaMpc: number, follow = false, origin?: Place): Promise<Result<GalaxyRecord, RecordFault>> {
     return this.recordNow(address, etaMpc, follow, origin);
@@ -541,50 +569,121 @@ export class Sky implements Catalogue {
     const address = this.search(wish, near, 1)[0];
     return address ? succeeded(address) : failed({ kind: 'no match', wish, message: 'Nothing like that within reach' });
   }
-  search(w: Wish, near: Place, many: number): Address[] {
-    const eta = this.epochs.grid(w.eta ?? this.law.etaNowMpc), m = this.epochs.at(eta), clock: Clock = { etaNow: eta, s: 0, origin: NOW.origin }, reach = w.reach ?? 400, out: Address[] = [], from = mpcOf(near);
-    const inside = (v: number, r?: [number, number]) => !r || (v >= r[0] && v <= r[1]);
-    const least = w.logHalo ? pow10(w.logHalo[0]) : w.logStars ? pow10(Math.max(9.7, Math.min(12, w.logStars[0] / 1.9 + 5.9))) : 1e11, hostLeast = w.logHost && !w.satellite ? Math.max(least, pow10(w.logHost[0])) : least;
-    const x: Vec3 = [0, 0, 0];
-    for (let inner = 0, outer = 24; inner < reach && out.length < many; inner = outer, outer *= 1.6) {
-      const g: Region = { from, axis: [0, 0, 1], cos: -1, near: 0, far: Math.min(outer, reach), clock, aCam: 1 }, rows: { t: HostTile; i: number; d: number; x: Vec3 }[] = [];
-      const deepest = () => { let l = COARSEST; while (l < DEEPEST && topOf(l + 1) > (w.logHost ? pow10(w.logHost[0]) : hostLeast)) l++; return l; };
-      this.trim();
-      for (const t of this.walk(g, deepest, true)) for (let i = 0; i < t.count; i++) {
-        this.seen(t, i, clock, x);
-        const at = x.map((v, a) => v + t.corner[a]!) as Vec3, d = hypot(...at.map((v, a) => v - from[a]!));
-        if (d >= inner && d < Math.min(outer, reach) && pow10(t.logM[i]!) >= hostLeast && inside(log10(this.pathOf(t, i).mass(m.z)), w.logHost)) rows.push({ t, i, d, x: at });
+  search(wish: Wish, near: Place, most: number): Address[] {
+    let matches: readonly GalaxyMatch[] = [];
+    for (const batch of this.searchGalaxies({ wish, most, budget: Infinity }, near)) {
+      if (!batch) continue;
+      if (!batch.ok) { noteFault(batch.error.message, 'address' in batch.error ? keyOf(batch.error.address) : String(batch.error.index)); break; }
+      matches = batch.value.matches;
+    }
+    return matches.map(match => match.address);
+  }
+
+  *searchGalaxies(request: GalaxySearch, centre: Place | Address): Generator<Result<GalaxyBatch, RecordFault | CellFault> | undefined> {
+    const { wish } = request;
+    const eta = this.epochs.grid(wish.eta ?? this.law.etaNowMpc), moment = this.epochs.at(eta);
+    const origin = 'path' in centre ? this.recordNow(centre, eta) : succeeded({ place: centre });
+    if (!origin.ok) { yield origin; return; }
+    const near = origin.value.place, clock: Clock = { etaNow: eta, s: 0, origin: near };
+    try {
+      yield* rankGalaxies(request, (innerMpc, outerMpc) => this.galaxiesInShell(wish, near, clock, moment, innerMpc, outerMpc, request.anchor ?? ('path' in centre ? centre : undefined)));
+    } finally { release(); }
+  }
+
+  private *galaxiesInShell(wish: Wish, near: Place, clock: Clock, moment: Moment, innerMpc: number, outerMpc: number, anchor?: Address, preview?: HostTile):
+  Generator<GalaxyCandidate | CellFault | undefined> {
+    const from = mpcOf(near), finalShell = outerMpc === (wish.reach ?? GALAXY_REACH_MPC);
+    const minHalo = wish.logHalo && moment.z >= 0 ? pow10(wish.logHalo[0]) : LEAST[2]!;
+    const minHost = Math.max(minHalo, wish.logHost && moment.z >= 0 ? pow10(wish.logHost[0]) : 0);
+    const deepest = () => {
+      let level = DEEPEST;
+      while (level > FINEST + 1 && topOf(level) < minHost) level--;
+      return level;
+    };
+    const g: Region = { from, axis: [0, 0, 1], cos: -1, near: innerMpc, far: outerMpc, clock, aCam: 1 };
+    const x: Vec3 = [0, 0, 0], acceptsStars = (stars: number) => contains(wish.logStars, log10(stars));
+    const requiresBar = wish.bar === true || wish.kinds?.length === 1 && wish.kinds[0] === 'barred spiral';
+    if (!innerMpc && wish.logStars && Number.isFinite(wish.logStars[0]) && !wish.satellite && !preview) {
+      const massSun = pow10(wish.logStars[1]) / this.law.baryonShare;
+      const level = LAW_LEVELS.find(level => webFloor(level) <= massSun) ?? DEEPEST;
+      const cell = from.map(v => Math.floor(v / tileMpc(level))) as Vec3;
+      const local = anchor?.level === level ? webTileOf(anchor, massSun).cell : undefined;
+      const centres = { ...wish, satellite: false };
+      if (local?.some((v, i) => v !== cell[i])) {
+        const held = this.hosts(level, local);
+        if (!held.ok) { yield held.error; return; }
+        for (const first of this.galaxiesInShell(centres, near, clock, moment, innerMpc, outerMpc, anchor, held.value)) {
+          yield first;
+          if (first) break;
+        }
       }
-      rows.sort((a, b) => a.d - b.d);
-      for (const r of rows) {
-        if (out.length >= many) break;
-        if (w.density && !inside(this.densityAt(r.x, m.D), w.density)) continue;
-        if (w.shape && this.shapeAt(r.x, m.D) !== w.shape) continue;
-        if (w.near) {
-          let closest = Infinity;
-          const e = this.around(placeOf(r.x), w.near.within[1], clock, pow10(w.near.logMass));
-          for (let i = 0; i < e.count; i++) if (e.address[7 * i + 5] === -1 && compareAddress(addressRow(e, i), this.addressOf(r.t, r.i, [])) !== 0) closest = Math.min(closest, this.distanceTo(e, i, r.x));
-          if (!inside(closest, w.near.within)) continue;
-        }
-        if (w.company) {
-          const e = this.around(placeOf(r.x), 1, clock, 1e11);
-          let n = 0;
-          for (let i = 0; i < e.count; i++) {
-            const record = this.recordNow(addressRow(e, i), e.eta[i]!);
-            if (!record.ok) { noteFault(record.error.message, keyOf(record.error.address)); continue; }
-            if (record.value.galaxy.stars > 1e10) n++;
-          }
-          if (!inside(n - 1, w.company)) continue;
-        }
-        for (const q of w.satellite === undefined || w.satellite ? family(this.nameOf(r.t, r.i), this.pathOf(r.t, r.i), m, least, 1, this.law) : [{ name: this.nameOf(r.t, r.i), path: this.pathOf(r.t, r.i), slots: [], at: [0, 0, 0] as Vec3 } as Member]) {
-          if (w.satellite && !(q.from && q.from.t <= m.t)) continue;
-          const h = recordOf(q, m);
-          if (inside(log10(h.stars), w.logStars) && inside(log10(h.halo), w.logHalo) && (!w.kinds || w.kinds.includes(h.kind)) && (w.bar === undefined || w.bar === h.bar > 0.35) && (w.merging === undefined || w.merging === (h.disturbed > 0.5))) { out.push(this.addressOf(r.t, r.i, q.slots)); break; }
+      const hosts = this.hosts(level, cell);
+      if (!hosts.ok) { yield hosts.error; return; }
+      yield* this.galaxiesInShell(centres, near, clock, moment, innerMpc, outerMpc, anchor, hosts.value);
+    }
+    for (const t of preview ? [preview] : this.walk(g, deepest, true, true)) {
+      if (t && 'kind' in t) { yield t; return; }
+      yield undefined;
+      if (!t) continue;
+      this.trim();
+      for (let i = 0; i < t.count && pow10(t.logM[i]!) >= minHost; i++) {
+        yield undefined;
+        if (!this.seen(t, i, clock, x)) continue;
+        const path = this.pathOf(t, i);
+        if (wish.logHost && !contains(wish.logHost, log10(path.mass(moment.z)))) continue;
+        const at = x.map((v, axis) => v + t.corner[axis]!) as Vec3;
+        const hostDistanceMpc = hypot(...x.map((v, axis) => v + t.corner[axis]! - from[axis]!));
+        const spreadMpc = this.familyReachMpc(pow10(t.logM[i]!), moment.D);
+        if (hostDistanceMpc > outerMpc + spreadMpc || hostDistanceMpc < innerMpc - spreadMpc) continue;
+        if (wish.density && !contains(wish.density, this.densityAt(at, moment.D))) continue;
+        if (wish.shape && this.shapeAt(at, moment.D) !== wish.shape) continue;
+        if (!this.matchNeighbours(wish, at, this.addressOf(t, i, []), clock)) continue;
+        const known = this.families.get(t)?.get(i);
+        if (wish.kinds && known?.eta === clock.etaNow && known.least <= minHalo &&
+            !known.lit.some(entry => wish.kinds!.includes(entry.kind) && acceptsStars(entry.stars))) continue;
+        const name = this.nameOf(t, i);
+        const members = wish.satellite === false ? [{ name, path, slots: [], at: [0, 0, 0] } satisfies Member]
+          : family(name, path, moment, minHalo, 1, this.law);
+        for (const member of members) {
+          if (requiresBar && !this.changes.size && !mayFormBar(member.name, moment.t)) continue;
+          if (wish.satellite && !(member.from && member.from.t < moment.t)) continue;
+          const delta = less(placeOfMember(t, x, member), near), distanceMpc = hypot(...delta);
+          if (distanceMpc < Math.max(innerMpc, wish.nearestMpc ?? 0) ||
+              (finalShell ? distanceMpc > outerMpc : distanceMpc >= outerMpc)) continue;
+          const address = this.addressOf(t, i, member.slots);
+          if (wish.omit && compareAddress(wish.omit, address) === 0) continue;
+          yield { address, distanceMpc, ...preview && { haloMassSun: path.mass(moment.z) }, inclinationDeg: inclinationTo(axisOf(member.name), delta, distanceMpc),
+            read: () => {
+              const row = wish.logStars && !this.changes.size ? recordOf(member, moment, acceptsStars) : recordOf(member, moment);
+              return row ? this.edited(row, t, i, member.slots) : null;
+            } };
         }
       }
     }
-    return out;
   }
+
+  private matchNeighbours(wish: Wish, at: Vec3, host: Address, clock: Clock): boolean {
+    if (wish.near) {
+      let closest = Infinity;
+      const rows = this.around(placeOf(at), wish.near.within[1], clock, pow10(wish.near.logMass));
+      for (let i = 0; i < rows.count; i++) {
+        if (rows.address[7 * i + 5] === -1 && compareAddress(addressRow(rows, i), host) !== 0) closest = Math.min(closest, this.distanceTo(rows, i, at));
+      }
+      if (!contains(wish.near.within, closest)) return false;
+    }
+    if (wish.company) {
+      const rows = this.around(placeOf(at), 1, clock, 1e11);
+      let count = 0;
+      for (let i = 0; i < rows.count; i++) {
+        const record = this.recordNow(addressRow(rows, i), rows.eta[i]!);
+        if (!record.ok) { noteFault(record.error.message, keyOf(record.error.address)); continue; }
+        if (record.value.galaxy.stars > 1e10) count++;
+      }
+      if (!contains(wish.company, count - 1)) return false;
+    }
+    return true;
+  }
+
   private distanceTo(e: FarEntries, i: number, x: Vec3) { const v = new DataView(e.gpu); return hypot(...x.map((q, a) => v.getInt32(i * ENTRY_BYTES + 4 * a, true) + e.offset[3 * i + a]! - q)); }
 
   async tile(key: LatticeCell): Promise<Result<HaloTile, CellFault>> {

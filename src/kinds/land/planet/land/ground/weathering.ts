@@ -1,7 +1,8 @@
+import { eastNorth } from '../../../../../core/physics/frames/stand';
 import type { districts } from '../district';
 import { CELLS, faceOf, levelForCellM } from '../../../../../core/math/geometry/cube';
 import { two } from '../../../../../core/math/det';
-import { across, cross, type Vector3 } from '../../../../../core/math/vec';
+import type { Vector3 } from '../../../../../core/math/vec';
 import { succeeded } from '../../../../../core/result';
 import { groundFootprint } from './footprint';
 import { sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
@@ -29,7 +30,7 @@ export function weatheringOf(radiusM: number, weather: Weather, { sample }: Retu
       const district = sample(cell);
       if (!district.ok) return district;
       const { seed, centre, gradient, hollow, exposure, water } = district.value;
-      const east = across(centre), north = cross(centre, east);
+      const [east, north] = eastNorth(centre);
       skins.push({ centre, east, north, reachM: cell.reachM / 0.8, gradient, hollow,
         rock: body(exposure.rock, seed, weather.p), state: exposure.state, depthM: water.surfacePresent ? water.depthM : 0 });
     }

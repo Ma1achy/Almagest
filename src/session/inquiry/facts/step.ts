@@ -2,7 +2,7 @@ import { unhandled } from '../../../core/result';
 import type { Answer, AnswerFault, Face, FaceName, Faces, PlaceAsked, Take } from '../../../universe/address/faces';
 import type { FactStep, Reading } from '../gives';
 
-export type Before = Omit<FactStep, 'from'>;
+export type Before = Omit<FactStep, 'from'> & { readonly tags?: readonly string[] };
 
 export const reading = (what: string, value: number, unit: string): Reading => ({ what, value, unit });
 export const step = (asked: PlaceAsked, stage: string, value: string, numbers: readonly Reading[] = [], reasons: readonly string[] = []): Before =>

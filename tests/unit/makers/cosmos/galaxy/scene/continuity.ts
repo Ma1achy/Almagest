@@ -14,18 +14,18 @@ import {
   toUnifiedPinholeCamera,
 } from '../../../../../../src/engine/render/camera/flight/state';
 import { compileLensAndSkyUniforms } from '../../../../../../src/engine/render/light/lens/lensing';
-import { defaultParams, generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { defaultParams, makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 import { ALL_SCENARIOS } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { isDynamicalMergerEnabled } from '../../../../../../src/makers/cosmos/galaxy/sim/merger/sim';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { makeTestObs } from './observation';
 
 export function checkContinuity() {
   describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation & Fly Camera', () => {
     const emergesSmoothly = (generator: 'accepted' | 'measured') => () => {
       const measureHiiLum = (knots: number) => {
-        const gen = generateProceduralSplats(defaultParams({
+        const gen = makeGalaxyPopulation(defaultParams({
           nStellar: 3200,
           nDustEmit: 800,
           knots,
@@ -49,9 +49,9 @@ export function checkContinuity() {
       }
       for (const i of [4, 5]) expect(samples[i]!.hiiLum / samples[i - 1]!.hiiLum).toBeLessThan(1.1);
 
-      const ellipDust0 = generateProceduralSplats({ ...PRESETS.elliptical, nStellar: 2400, dust: 0.0 });
-      const ellipDust003 = generateProceduralSplats({ ...PRESETS.elliptical, nStellar: 2400, dust: 0.03 });
-      const ellipDust030 = generateProceduralSplats({ ...PRESETS.elliptical, nStellar: 2400, dust: 0.30 });
+      const ellipDust0 = makeGalaxyPopulation({ ...PRESETS.elliptical, nStellar: 2400, dust: 0.0 });
+      const ellipDust003 = makeGalaxyPopulation({ ...PRESETS.elliptical, nStellar: 2400, dust: 0.03 });
+      const ellipDust030 = makeGalaxyPopulation({ ...PRESETS.elliptical, nStellar: 2400, dust: 0.30 });
       expect(ellipDust0.absorbedBol1e6Lsun).toBe(0);
       expect(ellipDust003.absorbedBol1e6Lsun).toBeGreaterThan(0);
       expect(ellipDust030.absorbedBol1e6Lsun).toBeGreaterThan(ellipDust003.absorbedBol1e6Lsun);
@@ -133,7 +133,7 @@ export function checkContinuity() {
     });
 
     it('renders identical 3D pinhole pose, hierarchy weights, and dynamic octree stars between Orbit and Fly camera modes', () => {
-      const spiralGen = generateProceduralSplats({
+      const spiralGen = makeGalaxyPopulation({
         ...PRESETS.spiral,
         qualityTier: 'laptop_32k',
         nStellar: 2400,
@@ -172,8 +172,8 @@ export function checkContinuity() {
         const refFly = new CameraStarfieldRefiner();
         refFly.setModel('parity_f', spiralGen.structureCtx, spiralGen.resolvedStarLum1e6LsunR);
 
-        const dynO = new Float32Array(12000 * RADIATIVE_SPLAT_3D_FLOATS);
-        const dynF = new Float32Array(12000 * RADIATIVE_SPLAT_3D_FLOATS);
+        const dynO = new Float32Array(12000 * STELLAR_POINT_FLOATS);
+        const dynF = new Float32Array(12000 * STELLAR_POINT_FLOATS);
         const wO = new Float32Array(16000);
         const wF = new Float32Array(16000);
 

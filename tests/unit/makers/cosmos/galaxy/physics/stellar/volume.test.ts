@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../helpers/presets';
-import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { armDepth, spheroidFit, stellarPattern } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { SCENE_RD } from '../../../../../../../src/core/physics/dynamics/units';
@@ -41,7 +41,7 @@ it('shares unwrapped arm phases and gives the younger stars the longer disc and 
 });
 
 it('gives a context from the catalogue worker the same rows', () => {
-  const { structureCtx } = generateProceduralSplats({ ...findScenario('milky_way').params, nStellar: 800, nDustEmit: 64 });
+  const { structureCtx } = makeGalaxyPopulation({ ...findScenario('milky_way').params, nStellar: 800, nDustEmit: 64 });
   expect(stellarPattern(structuredClone(structureCtx))).toEqual(stellarPattern(structureCtx));
 });
 

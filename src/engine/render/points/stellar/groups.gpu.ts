@@ -2,7 +2,7 @@ import { spawn } from '../../../../core/workers/spawn';
 import { inReach, nearThreshold, NEAR_REACH_KPC as REACH, shownToKpc } from '../../../../makers/cosmos/galaxy/scene/stellar/near-light';
 import { nearMotion, nearWeight } from '../../../../makers/cosmos/galaxy/subsystems/near/view';
 import { NEAR_ROWS } from '../../../../makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE } from '../../../../makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as STRIDE } from '../../../../makers/cosmos/galaxy/types';
 import { type GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import { drawnShares, lightOf } from '../../../../makers/cosmos/galaxy/subsystems/near/starfield';
 import type { NearRequest } from '../../../../makers/cosmos/galaxy/subsystems/near/groups.worker';
@@ -36,7 +36,7 @@ export class NearGroups {
   private slot = -1;
   private on?: { device: StarDevice; target: GPUBuffer };
 
-  constructor(ctx?: GalaxyStructureContext, includeOlder?: boolean | Float32Array, count = 0, private readonly again?: () => void) { this.input = nearInput(ctx, includeOlder, count); }
+  constructor(ctx?: GalaxyStructureContext, includeOlder?: boolean, private readonly again?: () => void) { this.input = nearInput(ctx, includeOlder); }
 
   get inverseReach() { return this.shown && (this.shown.count || this.input!.short) ? 1 / this.input!.reach : 0; }
   key = '';

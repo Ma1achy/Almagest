@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
 import { StellarUpload } from '../../../../../../src/engine/render/points/stellar/upload.gpu';
-import { StellarField } from '../../../../../../src/engine/render/points/stellar/footprint.gpu';
-import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { StellarField } from '../../../../../../src/engine/render/points/stellar/field.gpu';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { resolvedStarFracOf } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
 import { scenarioState } from '../../../../engine/run/config/scenario-state';
 
 it('uploads the field once per destination and restores CPU weights each time', () => {
-  const { camera, params } = scenarioState(384, 320, 'spiral'), data = generateProceduralSplats(params);
+  const { camera, params } = scenarioState(384, 320, 'spiral'), data = makeGalaxyPopulation(params);
   Object.assign(camera, { orbitDistance: 20912.27087115975, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1, focalLength_mm: 1.28e7 });
   const reserved = resolvedStarFracOf(params, data.structureCtx), field = new StellarField(), weights = new Float32Array(65540);
   let bytes = 0;

@@ -100,8 +100,8 @@ it('makes the matter of a galaxy coarse first in a worker, keeps it until the fi
       } else if (item.job === 'stir') {
         item.resolve({ words: new Uint32Array(4) });
       } else {
-        const { side, shadowed } = item.data as GalaxyMatterAsk;
-        item.resolve({ result: succeeded(marchedParts(laws.structure).map(ctx => galaxyMatter(ctx, 64, { shadowed: false })).map(matter => ({ ...matter, side, shadowed }))) });
+        const { side } = item.data as GalaxyMatterAsk;
+        item.resolve({ result: succeeded(marchedParts(laws.structure).map(ctx => galaxyMatter(ctx, 64)).map(matter => ({ ...matter, side }))) });
       }
     }
     await new Promise(r => setTimeout(r, 0));
@@ -119,7 +119,7 @@ it('makes the matter of a galaxy coarse first in a worker, keeps it until the fi
     const radiusM = 6 * frame.unitPc * parsecM;
     const home = {
       address, camera, radiusM, distanceM: len(flyPos) * frame.unitPc * parsecM,
-      galaxy: { address, frame, radiusM, stars: { tree } as FlatStars },
+      galaxy: { address, frame, radiusM, stars: { tree, near: { kept: undefined } } as unknown as FlatStars },
     };
     const reading = makeFrame({
       roots: ['homes'],

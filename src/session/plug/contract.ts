@@ -20,7 +20,7 @@ import type { Answer, AnswerFault, FaceName, Faces, Take, UniverseAsked } from '
 import type { Body, StarSystem } from '../../universe/systems/record';
 
 export type Cause = Omit<Law, 'none'> & Partial<Pick<Law, 'none'>>;
-export type TakeFor = (universe: UniverseAsked) => Take;
+export type TakeFor = (universe: UniverseAsked, dated?: boolean) => Take;
 
 export interface Giving<F extends FaceName> {
   readonly from?: readonly FaceName[];
@@ -52,6 +52,9 @@ export interface FaceRoom {
   png(width: number, height: number, rgba: Uint8Array): Promise<Result<string, { readonly kind: 'usage'; readonly say: string }>>;
 }
 export interface VerbAsk extends AddressedVerbAsk {
+  readonly findEye?: import('../../universe/interface').Place;
+  readonly findProgress?: (page: import('../../search/find/verb').FindPage) => void;
+  readonly findStop?: AbortSignal;
   readonly room?: FaceRoom;
   readonly finders?: readonly { readonly card: FinderCard; readonly take: Take }[];
   readonly live?: Live;
@@ -71,6 +74,7 @@ export interface VerbCard {
   readonly notOnBare?: string;
   readonly byTool?: true;
   readonly calculates?: true;
+  readonly liveActions?: readonly string[];
   readonly readsAll?: true;
   readonly on?: readonly string[];
   readonly options?: readonly string[];
@@ -105,10 +109,10 @@ export interface Plug extends PlugCard {
   readonly gives?: { readonly [F in FaceName]?: Giving<F> };
   readonly world?: {
     readonly under?: readonly HostLevel[];
-    readonly when?: { readonly earlyRedshift: number; readonly pictureModes?: true };
+    readonly when?: { readonly earlyRedshift?: number; readonly pictureModes?: true };
     open(host: WorldHost): Promise<OpenWorld>;
   };
-  readonly picture?: { readonly host: HostName; open(lease: Lease, take: Take): Promise<Host<FlatFrame>> };
+  readonly picture?: { readonly host: HostName; open(lease: Lease, take: Take, universe?: UniverseAsked): Promise<Host<FlatFrame>> };
   readonly finders?: readonly FinderCard[];
   readonly fields?: { readonly science?: Science; readonly order?: number; open(): Promise<readonly Field[]> };
   readonly views?: readonly ViewCard[];

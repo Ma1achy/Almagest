@@ -25,11 +25,11 @@ export interface Frame {
 export interface FramePosition { frame: Frame; cell: Vec3; offset: Vec3 }
 
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-const turn = (R: readonly number[], v: V): Vec3 => [
+export const turn = (R: readonly number[], v: V): Vec3 => [
   R[0]! * v[0] + R[1]! * v[1] + R[2]! * v[2],
   R[3]! * v[0] + R[4]! * v[1] + R[5]! * v[2],
   R[6]! * v[0] + R[7]! * v[1] + R[8]! * v[2]];
-const turnBack = (R: readonly number[], v: V): Vec3 => [
+export const turnBack = (R: readonly number[], v: V): Vec3 => [
   R[0]! * v[0] + R[3]! * v[1] + R[6]! * v[2],
   R[1]! * v[0] + R[4]! * v[1] + R[7]! * v[2],
   R[2]! * v[0] + R[5]! * v[1] + R[8]! * v[2]];

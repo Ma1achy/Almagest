@@ -1,4 +1,5 @@
 import type { SolidStage } from '../../ground/stages';
+import { cameraViewKey } from '../../camera/flight/state';
 import type { LitGround } from './sunlight';
 import type { GroundSamples } from '../gives';
 import { add, scale, unit } from '../../../../core/math/vec';
@@ -15,7 +16,15 @@ import { atPlace, type SurfaceFaces, type SurfacePoint } from './answers';
 export interface SurfaceRange { first: number; count: number }
 interface Ready extends SurfaceRange { points: SurfacePoint[] }
 type Opened = Awaited<ReturnType<typeof atPlace>>;
-interface Entry { moment: PlaceAsked['moment']; mode: 'full' | 'deposits'; opened?: Opened }
+interface Entry { moment: PlaceAsked['moment']; mode: 'full' | 'deposits' | 'packed'; opened?: Opened }
+type Reading = NonNullable<FlatFrame['reading']>;
+
+interface PatchSample {
+  readonly opened: Opened;
+  readonly cellM: number;
+  readonly page: GroundSamples | undefined;
+  readonly patch: Ready;
+}
 
 function patchPoints(frame: FlatFrame, range: SurfaceRange, cellM: number, bands: Bands, sample: Extract<Opened, { ok: true }>['value']['sample'], page?: GroundSamples): Answer<Ready> {
   const { floats, words, stride } = frame.scene.patches;
@@ -40,7 +49,13 @@ export class SurfacePatches {
   readonly soil: LitGround[] = [];
   waiting = false;
   covered: SurfaceRange[] = [];
-  private readonly places = new Map<string, Entry>();
+  private samples = new Map<string, PatchSample>();
+  private selection?: Reading | number;
+  private scene?: FlatFrame['scene'];
+  private bands?: Bands;
+  private view?: NonNullable<FlatFrame['surface']>['view'];
+  private sampleKey = '';
+  private readonly places = new Map<string, Partial<Record<Entry['mode'], Entry>>>();
   private readonly stops: (() => void)[] = [];
   constructor(private readonly faces: SurfaceFaces, private readonly wake: () => void) {
     for (const face of [faces.picture, faces.light, faces.substances]) {
@@ -56,18 +71,19 @@ export class SurfacePatches {
     }
   }
 
-  private ask(asked: PlaceAsked, mode: 'full' | 'deposits' = 'full') {
-    const { address, moment } = asked, known = this.places.get(address);
-    if (known?.moment === moment && (known.mode === 'full' || known.mode === mode)) return known.opened;
+  private ask(asked: PlaceAsked, mode: 'full' | 'deposits' | 'packed' = 'full') {
+    const { address, moment } = asked, modes = this.places.get(address) ?? {}, known = modes[mode];
+    if (known?.moment === moment) return known.opened;
     const entry: Entry = { moment, mode };
-    this.places.set(address, entry);
+    modes[mode] = entry;
+    this.places.set(address, modes);
     heard(this.open(asked, entry), 'Could not open the surface at ' + address);
   }
 
   private async open(asked: PlaceAsked, entry: Entry) {
     const answer = await attemptAsync(() => atPlace(this.faces, asked, entry.mode),
       cause => ({ kind: 'not-loaded', face: 'surface', why: String(cause) } as const));
-    if (this.places.get(asked.address) !== entry) return;
+    if (this.places.get(asked.address)?.[entry.mode] !== entry) return;
     entry.opened = answer.ok ? answer.value : answer;
     this.wake();
   }
@@ -80,10 +96,21 @@ export class SurfacePatches {
     let first = 0;
     this.soil.length = 0;
     this.covered = [];
+    const selection = reading?.selectionId ?? reading;
+    const view = frame.surface?.view;
+    const sampleKey = [reading?.eye.time, frame.scene.patches.pass, frame.scene.patches.count, view && cameraViewKey(frame.camera)].join('/');
+    if (this.selection !== selection || this.scene !== frame.scene || this.bands !== bands || this.view !== view || this.sampleKey !== sampleKey) {
+      this.samples.clear();
+      this.selection = selection;
+      this.scene = frame.scene;
+      this.bands = bands;
+      this.view = view;
+      this.sampleKey = sampleKey;
+    }
     if (reading?.soil) for (const [index, batch] of reading.soil.batches.entries()) {
       const { address } = batch;
       wanted.add(address);
-      const opened = this.ask({ address, moment: reading.eye.time }, 'deposits');
+      const opened = this.ask({ address, moment: reading.eye.time }, 'packed');
       if (!opened) { this.waiting = true; continue; }
       if (!opened.ok) { tell(address, opened.error); continue; }
       const { daylight, palette } = opened.value;
@@ -96,8 +123,9 @@ export class SurfacePatches {
       if (!sky.ok) { tell(address, sky.error); continue; }
       const recipes = palette(batch.names);
       if (!recipes.ok) { tell(address, recipes.error); continue; }
-      const deposits = opened.value.deposits?.(frame.scene.soil, batch, sky.value.radiusM);
+      const deposits = opened.value.deposits?.(frame.scene.soil, batch, sky.value.radiusM, this.wake);
       if (deposits && !deposits.ok) { tell(address, deposits.error); continue; }
+      if (deposits?.value) this.waiting = true;
       const solids = new Map<number, SolidStage>();
       if (frame.surface?.hits && opened.value.rocks?.(frame.scene.soil, batch, this.wake, error => tell(address, error), solids)) this.waiting = true;
       this.soil.push({ index, batch, solids, sky: sky.value, ...recipes.value });
@@ -122,8 +150,16 @@ export class SurfacePatches {
       if (!opened) { this.waiting = true; continue; }
       if (!opened.ok) { tell(address, opened.error); continue; }
       const cellM = reading.choices[i]!.distanceM / reading.eye.focalPx;
+      const known = this.samples.get(item.address);
+      if (known?.opened === opened && known.cellM === cellM && known.page === item.page &&
+        known.patch.first === range.first && known.patch.count === range.count) {
+        ready.push(known.patch);
+        lit.add(item.address);
+        continue;
+      }
       const patch = patchPoints(frame, range, cellM, bands, opened.value.sample, item.page);
       if (patch.ok) {
+        this.samples.set(item.address, { opened, cellM, page: item.page, patch: patch.value });
         ready.push(patch.value);
         lit.add(item.address);
       } else tell(item.address, patch.error);
@@ -140,6 +176,7 @@ export class SurfacePatches {
 
   destroy() {
     this.places.clear();
+    this.samples.clear();
     for (const stop of this.stops) stop();
   }
 }

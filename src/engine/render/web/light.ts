@@ -1,8 +1,7 @@
 import { dot, len, sub, type Vector3 } from '../../../core/math/vec';
-import { boltzmannJK, lightSpeedUmS, parsecM, planckJs, protonKg, solarLuminosityW, solarMassKg } from '../../../core/physics/constants';
+import { boltzmannJK, parsecM, planckJs, protonKg, solarMassKg } from '../../../core/physics/constants';
 import { defaultCosmology } from '../../../core/physics/cosmology';
 import { bandWidthHz } from '../../../core/physics/light/spectrum/bands';
-import { planckHz } from '../../../core/physics/light/planck';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
@@ -13,13 +12,8 @@ import type { LightScene } from '../picture/contract';
 import { mpcToMetres } from '../../simulate/web/entries';
 import type { WebCell, WebTree } from './tree';
 import type { WebSea } from './sea';
+import { nearestWebMpc, webBandLuminosityW, webLimitMpc } from './spectrum';
 
-// source: Fukugita et al. (1995) PASP 107, 945 effective temperatures (K) across morphological kinds in universe/census/galaxy.ts KINDS order.
-const KIND_TEMP_K = [5600, 5200, 4400, 4100, 7400, 8200, 7800, 6800, 5900] as const;
-// source: universe/sky/index.ts r-band solar luminosity share and reference r-band wavelength (um).
-const SUN_R_SHARE = 0.71;
-const REF_R_UM = 0.6166;
-const REF_R_HZ = lightSpeedUmS / REF_R_UM;
 const MEGAPARSEC_M = parsecM * 1e6;
 // source: Rybicki & Lightman (1979) thermal bremsstrahlung emissivity prefactor (W m^-3 Hz^-1 K^1/2 m^6) for Z=1 hydrogen-helium ICM.
 const BREMS_PREFACTOR_SI = 6.8e-51;
@@ -87,6 +81,41 @@ function addressKeyFromRow(row: Int32Array | undefined, fallback: string): strin
   return keyOf({ level: row[0]!, cell: [row[1]!, row[2]!, row[3]!], path });
 }
 
+export interface WebSample {
+  readonly address: string;
+  readonly positionMpc: Vector3;
+  readonly lightSun: number;
+  readonly form: number;
+  readonly spreadMpc: number;
+}
+
+export function* webSamples(tree: WebTree, chosen: readonly WebCell[]): Generator<WebSample> {
+  tree.ensureBuilt();
+  const [ox, oy, oz] = tree.originCell;
+  for (const cell of chosen) {
+    const direct = tree.drawsEach(cell);
+    for (const member of direct ? tree.galaxiesOf(cell) : cell.node.top) {
+      yield {
+        address: addressKeyFromRow(tree.addressOf(member), cell.address + '/' + member),
+        positionMpc: [ox + tree.xMpc[member]!, oy + tree.yMpc[member]!, oz + tree.zMpc[member]!],
+        lightSun: tree.lightSun[member]!,
+        form: tree.form[member]!,
+        spreadMpc: 0,
+      };
+    }
+    if (direct) continue;
+    for (const { subIdx, middleMpc, spreadMpc, summedLightSun } of tree.lightIn(cell)) {
+      yield { address: cell.address + '/sub/' + subIdx, positionMpc: [ox + middleMpc[0], oy + middleMpc[1], oz + middleMpc[2]],
+        lightSun: summedLightSun, form: 0, spreadMpc };
+    }
+  }
+}
+
+function addSample(scene: LightScene, sample: WebSample, basis: WebCameraBasis, law: Cosmology, limitMpc: number, total: Vector3) {
+  const { address, positionMpc, spreadMpc, form, lightSun } = sample;
+  return addPointLight(scene, address, positionMpc, mpcToMetres(spreadMpc), lightSun, form, basis, law, limitMpc, total);
+}
+
 function toCameraM(pointMpc: Vector3, basis: WebCameraBasis): Vector3 {
   const rel = sub(pointMpc, basis.eyeMpc);
   return [
@@ -96,26 +125,13 @@ function toCameraM(pointMpc: Vector3, basis: WebCameraBasis): Vector3 {
   ];
 }
 
-function bandLuminosityW(channels: Channels, lightSun: number, tempK: number, redshift: number): Vector3 {
-  const refPlan = Math.max(1e-30, planckHz(REF_R_HZ, tempK));
-  const unitWPerHz = (lightSun * SUN_R_SHARE * solarLuminosityW) / REF_R_HZ;
-  const watts: Vector3 = [0, 0, 0];
-  const onePlusZ = 1 + Math.max(0, redshift);
-  for (const { band, weight, channel } of channels.windows) {
-    const restNu = 0.5 * (band.nuLoHz + band.nuHiHz) * onePlusZ;
-    const shape = planckHz(restNu, tempK) / refPlan;
-    watts[channel]! += weight * unitWPerHz * shape * bandWidthHz(band) / onePlusZ;
-  }
-  return watts;
-}
-
 function addPointLight(
   scene: LightScene,
   address: string,
   worldMpc: Vector3,
   radiusM: number,
   lightSun: number,
-  tempK: number,
+  form: number,
   basis: WebCameraBasis,
   law: ReturnType<typeof defaultCosmology>,
   maxDistanceMpc: number,
@@ -125,10 +141,10 @@ function addPointLight(
   const centreM = toCameraM(worldMpc, basis);
   if (!(centreM[2] > 0)) return false;
   const distMpc = len(sub(worldMpc, basis.eyeMpc));
-  if (!(distMpc > 1e-6) || distMpc > maxDistanceMpc) return false;
+  if (!(distMpc > nearestWebMpc) || distMpc > maxDistanceMpc) return false;
   const z = law.redshiftAtComovingMpc(distMpc);
   const lumDistM = distMpc * (1 + z) * MEGAPARSEC_M;
-  const watts = bandLuminosityW(scene.channels, lightSun, tempK, z);
+  const watts = webBandLuminosityW(scene.channels, lightSun, form, z);
   const irr: Vector3 = [
     irradianceWm2(watts[0], lumDistM),
     irradianceWm2(watts[1], lumDistM),
@@ -260,8 +276,7 @@ export function addWebGasToLightScene(
 export function addWebToLightScene(scene: LightScene, options: WebLightOptions): Answer<WebLightInventory> {
   const { tree, chosen, sea, basis, openGalaxies, gasHalos, gasFilaments } = options;
   const law = options.cosmology ?? defaultCosmology();
-  const maxDistanceMpc = options.maxDistanceMpc ?? law.comovingMpc(20);
-  const [ox, oy, oz] = tree.originCell;
+  const maxDistanceMpc = options.maxDistanceMpc ?? webLimitMpc(law);
   const totalIrradiance: Vector3 = [0, 0, 0];
   let pointCount = 0;
   let seaCount = 0;
@@ -270,82 +285,24 @@ export function addWebToLightScene(scene: LightScene, options: WebLightOptions):
   let skippedOpenCount = 0;
   let totalLightSun = 0;
 
-  const emitTreeGalaxy = (g: number, fallbackAddr: string) => {
-    const addr = addressKeyFromRow(tree.addressOf(g), fallbackAddr);
-    if (openGalaxies?.has(addr)) {
+  for (const sample of webSamples(tree, chosen)) {
+    if (openGalaxies?.has(sample.address)) {
       skippedOpenCount++;
-      return;
-    }
-    const lightSun = tree.lightSun[g]!;
-    const tempK = KIND_TEMP_K[tree.form[g]!] ?? KIND_TEMP_K[0];
-    const worldMpc: Vector3 = [ox + tree.xMpc[g]!, oy + tree.yMpc[g]!, oz + tree.zMpc[g]!];
-    totalLightSun += lightSun;
-    if (addPointLight(scene, addr, worldMpc, 0, lightSun, tempK, basis, law, maxDistanceMpc, totalIrradiance)) {
-      pointCount++;
-    }
-  };
-
-  tree.ensureBuilt();
-  for (const cell of chosen) {
-    const { node } = cell;
-    if (tree.drawsEach(cell)) {
-      const members = tree.galaxiesOf(cell);
-      for (let i = 0; i < members.length; i++) emitTreeGalaxy(members[i]!, `${cell.address}/${members[i]!}`);
       continue;
     }
-
-    const built = tree.marksFor(cell, 0);
-    for (let i = 0; i < node.top.length; i++) emitTreeGalaxy(node.top[i]!, `${cell.address}/top/${node.top[i]!}`);
-
-    for (const summary of built.summaries) {
-      const worldMpc: Vector3 = [
-        ox + summary.middleMpc[0],
-        oy + summary.middleMpc[1],
-        oz + summary.middleMpc[2],
-      ];
-      const addr = `${cell.address}/sub/${summary.subIdx}`;
-      totalLightSun += summary.summedLightSun;
-      if (addPointLight(
-        scene,
-        addr,
-        worldMpc,
-        mpcToMetres(summary.spreadMpc),
-        summary.summedLightSun,
-        KIND_TEMP_K[0],
-        basis,
-        law,
-        maxDistanceMpc,
-        totalIrradiance,
-      )) {
-        pointCount++;
-      }
-    }
+    totalLightSun += sample.lightSun;
+    if (addSample(scene, sample, basis, law, maxDistanceMpc, totalIrradiance)) pointCount++;
   }
 
   if (sea) {
     for (const tile of sea.shown) {
       for (let octant = 0; octant < 8; octant++) {
         if ((tile.covered >> octant) & 1) continue;
-        const samples = sea.standSamples(tile, octant);
-        for (let i = 0; i < samples.length; i++) {
-          const sample = samples[i]!;
-          const tempK = KIND_TEMP_K[sample.form] ?? KIND_TEMP_K[0];
-          const addr = `sea/${tile.name}/${octant}/${i}`;
+        let index = 0;
+        for (const sample of sea.standSamples(tile, octant)) {
+          const addr = `sea/${tile.name}/${octant}/${index++}`;
           totalLightSun += sample.lightSun;
-          if (addPointLight(
-            scene,
-            addr,
-            sample.positionMpc,
-            mpcToMetres(sample.spreadMpc),
-            sample.lightSun,
-            tempK,
-            basis,
-            law,
-            maxDistanceMpc,
-            totalIrradiance,
-          )) {
-            seaCount++;
-          }
+          if (addSample(scene, { ...sample, address: addr }, basis, law, maxDistanceMpc, totalIrradiance)) seaCount++;
         }
       }
     }

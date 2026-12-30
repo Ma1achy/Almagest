@@ -1,11 +1,18 @@
 import { failed, succeeded } from '../../../../core/result';
+import type { FlightFrames } from '../../../../core/physics/frames/flight';
+import type { BandObservation } from '../../../../makers/cosmos/galaxy/spectrum/observation-key';
+import { heard } from '../../../../core/workers/spawn';
 import type { Answer } from '../../../../universe/address/faces';
 import { SR_PER_ARCSEC2 } from '../../../simulate/light/lens/units';
 import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
 import type { GpuCameraChain, GpuCameraStep, GpuRadianceTarget, GpuScreenTarget } from '../../picture/screen.gpu';
 import { planRowDispatches, WORKGROUP_2D } from '../../picture/work-bounds';
+import type { CameraState } from '../flight/state';
+import { cameraIn } from '../flight/view-axes';
+import type { LookId } from '../graph/looks';
+import { subjectOf } from '../meter/subject';
 import { gatherCode, meterCode, pyramidCode, toneCode } from './code';
-import { lookNumbers, type LookAsked, meterCells, meterNumbers, METER_STATE_WORDS, METER_WORDS, viewNumbers } from './numbers';
+import { lookedAt, lookNumbers, type LookAsked, meterCells, meterNumbers, METER_STATE_WORDS, METER_WORDS, viewNumbers } from './numbers';
 import { Pyramid } from './pyramid.gpu';
 
 const METER_GROUP = 16;
@@ -25,6 +32,8 @@ interface Sized {
   gathered?: { readonly from: GPUBuffer; readonly groups: readonly GPUBindGroup[] };
 }
 
+export const LOOK_COMPUTE_PIPELINES = 7;
+
 export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
   private pipes?: Pipes;
   private opening = false;
@@ -33,15 +42,21 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
 
   constructor(private readonly device: GPUDevice, private readonly wake: () => void) {}
 
+  see(obs: BandObservation | undefined, look: LookId | undefined): void { this.asked = look && lookedAt(obs, look); }
+  aim(camera: CameraState, frames: FlightFrames, galaxy: string): void {
+    const frame = frames.known.find(({ id }) => id === galaxy);
+    if (this.asked) this.asked.subject = frame && subjectOf(cameraIn(camera, frames, frame), [], 1);
+  }
+
   takes({ solid, channels }: GpuRadianceTarget): boolean {
     if (!this.asked || solid || !channels.bands.filters) return false;
-    if (!this.pipes) void this.open();
+    if (!this.pipes) heard(this.open(), 'The look could not be opened');
     return !!this.pipes;
   }
   get waiting() { return this.opening; }
 
-  private async open(): Promise<void> {
-    if (this.opening) return;
+  async open(): Promise<void> {
+    if (this.opening || this.pipes) return;
     this.opening = true;
     const { device } = this, module = (label: string, code: string) => device.createShaderModule({ label, code });
     const [gather, meter, pyramid, tone] = [module('Gather light', gatherCode()), module('Look meter', meterCode()), module('Look pyramid', pyramidCode()), module('Look tone', toneCode())];
@@ -70,6 +85,7 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
       device.queue.writeBuffer(buffers.view, i * 2 * ROW_BYTES, viewNumbers(width, height, pixelSr / SR_PER_ARCSEC2, rowStart));
     });
     device.queue.writeBuffer(buffers.gather, 0, gather);
+    device.queue.writeBuffer(buffers.meter, 0, meterNumbers(asked.obs, width, height, asked.subject));
     if (sized.gathered?.from !== buffer) this.sized!.gathered = { from: buffer, groups: rows.map((_, i) => device.createBindGroup({ layout: pipes.gather.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: buffers.gather, offset: i * ROW_BYTES, size: 32 } }, { binding: 1, resource: { buffer } }, { binding: 2, resource: { buffer: buffers.flux } }] })) };
     this.byRows(encoder, 'Gather light', pipes.gather, this.sized!.gathered!.groups, rows, width);
@@ -119,14 +135,13 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
   private size(key: string, { look, obs }: LookAsked, pipes: Pipes, width: number, height: number): Sized {
     const { device } = this, rows = planRowDispatches(width, height), pixels = width * height;
     const buffer = (label: string, size: number, usage: GPUBufferUsageFlags) => device.createBuffer({ label, size, usage: usage | GPUBufferUsage.COPY_DST });
-    const { UNIFORM, STORAGE, COPY_SRC } = GPUBufferUsage, meterWords = meterNumbers(obs, width, height), lookWords = lookNumbers(look, height);
+    const { UNIFORM, STORAGE, COPY_SRC } = GPUBufferUsage, meterBytes = meterNumbers(obs, width, height).byteLength, lookWords = lookNumbers(look, height);
     const buffers = {
       gather: buffer('Gather rows', rows.length * ROW_BYTES, UNIFORM), view: buffer('Look view', rows.length * 2 * ROW_BYTES, UNIFORM),
-      meter: buffer('Look meter numbers', meterWords.byteLength, UNIFORM), look: buffer('Look numbers', lookWords.byteLength, UNIFORM),
+      meter: buffer('Look meter numbers', meterBytes, UNIFORM), look: buffer('Look numbers', lookWords.byteLength, UNIFORM),
       flux: buffer('Look light', pixels * FLUX_BYTES, STORAGE), bins: buffer('Look meter bins', 4 * METER_WORDS, STORAGE),
       state: buffer('Look meter state', 4 * METER_STATE_WORDS, STORAGE | COPY_SRC), screen: buffer('Look screen', 4 * (1 + pixels), STORAGE),
     };
-    device.queue.writeBuffer(buffers.meter, 0, meterWords);
     device.queue.writeBuffer(buffers.look, 0, lookWords);
     const viewBytes = viewNumbers(width, height, 1).byteLength;
     const pyramid = new Pyramid(device, pipes, { view: buffers.view, flux: buffers.flux, meter: buffers.state, look: buffers.look }, look, width, height);

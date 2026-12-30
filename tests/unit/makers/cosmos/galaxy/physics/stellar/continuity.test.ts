@@ -10,7 +10,7 @@ import { fieldDifference, liveField, outerFirstHarmonic } from './field-witness'
 import { lightByAge, AGE_ROW_STEP } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/ages';
 import { spiralArmAngleAtR } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { galaxyLightPlan, galaxyPlaceSource, stellarComponentModel } from '../../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { GalaxyPotential } from '../../../../../../../src/makers/cosmos/galaxy/physics/potential';
 import { findScenario as accepted, withGenerator } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
@@ -124,8 +124,8 @@ it('keeps the bar visible and the diffuse disc dominant in intrinsic r light', (
 });
 
 it('preserves spiral dust heating when the camera resolves the bright tail', () => {
-  const diffuse = generateProceduralSplats({ ...PRESETS.spiral, enableCameraStars: false });
-  const resolved = generateProceduralSplats({ ...PRESETS.spiral, enableCameraStars: true });
+  const diffuse = makeGalaxyPopulation({ ...PRESETS.spiral, enableCameraStars: false });
+  const resolved = makeGalaxyPopulation({ ...PRESETS.spiral, enableCameraStars: true });
   expect(diffuse.resolvedStarLum1e6LsunR).toBe(0);
   expect(resolved.resolvedStarLum1e6LsunR).toBeGreaterThan(0);
   // source: Measured effective log age difference 5.1e-5 in half precision on 24 December 2026.
@@ -134,7 +134,7 @@ it('preserves spiral dust heating when the camera resolves the bright tail', () 
 
 it('keeps compact clusters and expanding associations at physical sizes', () => {
   function radii(kpcPerUnit: number) {
-    const { structureCtx } = generateProceduralSplats({
+    const { structureCtx } = makeGalaxyPopulation({
       ...PRESETS.spiral, kpcPerUnit, enableFractalDust: false,
     });
     return (structureCtx.clusters ?? [])
@@ -231,7 +231,7 @@ it('lights a scene of a given mass by the stars it forms, and finds that mass ag
 it('recovers the disc mass from the live SSP quantiles and the thick disc', () => {
   for (const preset of [PRESETS.spiral, PRESETS.barred]) {
     const p = { ...preset, enableCameraStars: false, enableStarClusters: false, enableHiiNebulae: false };
-    const made = generateProceduralSplats(p);
+    const made = makeGalaxyPopulation(p);
     const ctx = made.structureCtx, plan = galaxyLightPlan(ctx);
     const { light, kinds } = fieldInput(ctx);
     let fieldMass = 0;
@@ -296,7 +296,7 @@ it('depletes young light inside a strong bar and bends both ends into the arms',
 
 it('keeps young clusters and a broad underlying field just beyond each bar end', () => {
   const p = { ...PRESETS.barred, seed: 1269899, barAngleDeg: 0 };
-  const { structureCtx: ctx } = generateProceduralSplats(p);
+  const { structureCtx: ctx } = makeGalaxyPopulation(p);
   const young = [0, 0];
   for (const { center: [x, y], concentration, lum1e6LsunR } of ctx.clusters ?? []) {
     const radius = Math.hypot(x, y);

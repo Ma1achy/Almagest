@@ -6,9 +6,9 @@ import { inquired, unusable, type Answer } from '../../session/agent-tools/answe
 import { lawsOf } from '../../session/inquiry/laws';
 import type { pixelCandidates } from '../../session/inquiry/pick';
 import type { BareSession } from '../../session/index';
-import type { Waits } from '../agent/settled.dev';
+import type { Waits } from '../agent/settled';
 import { resume, stop } from '../agent/frames/data.gpu';
-import { turnOf } from '../agent/settled.dev';
+import { turnOf } from '../agent/settled';
 import { fragmentSum } from './fragment-sum.dev';
 import { fragments } from './fragments.gpu';
 

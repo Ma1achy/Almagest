@@ -25,7 +25,6 @@ const OWNED_FILES = [
   'src/engine/render/camera/capture/sensor-sources.ts',
   'src/engine/render/camera/telescope/optics/apply.ts',
   'src/engine/render/camera/lens/coating.ts',
-  'src/engine/render/camera/lens/eye/face.gpu.ts',
   'src/engine/render/camera/lens/eye/inspect.ts',
   'src/engine/render/camera/lens/eye/kernel.gpu.ts',
   'src/engine/render/camera/lens/eye/lashes.ts',

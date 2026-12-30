@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { drawNative, able, runNative } from '../../../helpers/native';
 import { createSurfaceHitGrid, writeSurfaceHit, type SurfaceHitSample } from '../../../../../src/engine/render/picture/contract';
+import { HISTORY_PIXEL_BYTES } from '../../../../../src/engine/render/picture/pack';
 import { resolveCode } from '../../../../../src/engine/render/picture/shader-code';
 import gather from '../../../../../src/engine/render/light/within/gather.wgsl?raw';
 import response from '../../../../../src/engine/render/light/within/response.wgsl?raw';
@@ -97,7 +98,7 @@ it.runIf(able)('resolves sparse scattering samples only across a continuous obje
   writeSurfaceHit(grid, 0, 0, surface(white));
   function resolve(right: SurfaceHitSample) {
     writeSurfaceHit(grid, 1, 0, right);
-    return drawNative(resolveCode(), [new Uint32Array([2, 1, 2, 1, 0, 1, 0, 0]), sparse, grid.data, new Float32Array(24)], [2, 1], 2)[12];
+    return drawNative(resolveCode(), [new Uint32Array([2, 1, 2, 1, 0, 1, 0, 0]), sparse, grid.data, new Float32Array(2 * HISTORY_PIXEL_BYTES / 4), new Float32Array(24)], [2, 1], 2)[12];
   }
   expect(resolve(surface(dark))).toBeCloseTo(1);
   expect(resolve({ ...surface(dark), emitterId: 99 })).toBe(0);

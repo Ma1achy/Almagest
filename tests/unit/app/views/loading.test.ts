@@ -9,11 +9,12 @@ import { defaultCamera } from '../../../../src/engine/render/camera/flight/state
 import { sessionFor, visitCanvas } from '../../engine/render/frame/session';
 
 const calls = vi.hoisted(() => ({
-  controls: vi.fn((_session: BareSession, _canvas: HTMLCanvasElement, _query: URLSearchParams, _asked: unknown) =>
-    ({ button: vi.fn(() => ({ setAttribute: vi.fn() })), steerLook: vi.fn() })),
+  controls: vi.fn((_session: BareSession, _canvas: HTMLCanvasElement, _query: URLSearchParams, _flight: unknown, _asked: unknown) => ({ button: vi.fn(() => ({ setAttribute: vi.fn() })), steerLook: vi.fn() })),
+  bar: { button: vi.fn(() => ({ setAttribute: vi.fn() })) },
   watch: vi.fn(() => vi.fn()),
   panel: vi.fn(() => vi.fn()),
 }));
+vi.mock('../../../../src/app/flight/bar', () => ({ visitBar: () => calls.bar }));
 vi.mock('../../../../src/app/views/controls.dev', () => ({ bareControls: calls.controls }));
 vi.mock('../../../../src/app/measure/frame/late.dev', () => ({ watchFrames: calls.watch }));
 vi.mock('../../../../src/app/views/picture.dev', () => ({ barePanel: calls.panel }));
@@ -33,10 +34,11 @@ it.each(['', 'numbers=0'])('opens the requested view once on entry and honours %
   await visit.enter();
   await vi.dynamicImportSettled();
   expect(calls.controls).toHaveBeenCalledOnce();
-  const [received, element, query, asked] = calls.controls.mock.calls[0]!;
+  const [received, element, query, flight, asked] = calls.controls.mock.calls[0]!;
   expect(received).toBe(session);
   expect(element).toBe(canvas);
   expect(query.get('view')).toBe('patches');
+  expect(flight).toBe(calls.bar);
   expect(asked).toMatchObject({ value: { view: 'patches' } });
   expect(calls.watch).toHaveBeenCalledOnce();
   expect(calls.panel).toHaveBeenCalledTimes(flags ? 0 : 1);

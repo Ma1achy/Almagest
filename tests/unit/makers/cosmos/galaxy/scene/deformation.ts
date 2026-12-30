@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { generateGalaxySplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/emission';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { populateGalaxy } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/population';
 import { canonicalToDiscBasis, newMapSample, quatToMat3, RigidMap } from '../../../../../../src/makers/cosmos/galaxy/scene/deformation';
 import { covarianceOf, mul3 } from '../../../../../../src/makers/cosmos/galaxy/scene/tides/matrix';
 import { buildGalaxyScene, simPerCanonical } from '../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
@@ -11,7 +11,7 @@ const frob = (matrix: Float64Array) => Math.sqrt(matrix.reduce((sum, x) => sum +
 export function checkDeformation() {
   it('takes carried cluster births from their placed frame once', () => {
     const params = { ...PRESETS.cartwheel_ring, nStellar: 1200, smallNebulae: false, generator: 'measured' as const };
-    const scene = generateProceduralSplats(params);
+    const scene = makeGalaxyPopulation(params);
     const maps = buildGalaxyScene(params).galaxies;
     const index = scene.galaxies!.findIndex(part => part.carried?.born);
     expect(index).toBeGreaterThanOrEqual(0);
@@ -50,7 +50,7 @@ export function checkDeformation() {
     const params = { ...findScenario('antennae_merger').params, mPeri: 3.2, mTime, nStellar: 2400, smallNebulae: false };
     const scene = buildGalaxyScene(params), state = scene.dynamics!;
     expect(state.unframedSep).toBeGreaterThan(30 * state.gals[0].rd);
-    const merged = generateProceduralSplats(params).structureCtx.clusters!;
+    const merged = makeGalaxyPopulation(params).structureCtx.clusters!;
     let offset = 0;
     for (const [index, { spec }] of scene.galaxies.entries()) {
       const galaxy = state.gals[index as 0 | 1]!;
@@ -58,7 +58,7 @@ export function checkDeformation() {
       const basis = canonicalToDiscBasis(galaxy.e1, galaxy.e2, galaxy.n, spec.params.winding === -1 ? -1 : 1);
       const scale = state.scaleFactor * simPerCanonical(galaxy.rd);
       const rigid = new RigidMap(centre, basis, scale);
-      const { structureCtx } = generateGalaxySplats(spec.params, undefined, {
+      const { structureCtx } = populateGalaxy(spec.params, undefined, {
         exactBudgetMode: false, starburstGain: scene.starburstGain, dustBudget: spec.params.nDustEmit,
       });
       const clusters = structureCtx.clusters!;

@@ -15,7 +15,6 @@ import { barHook, evalSpiralKinematics, smoothstep01, type GalaxyStructureContex
 import { evalYoungMidplaneZ } from '../disc/warp';
 import { quatFromTangentAndNormal } from '../disc/rotation';
 import { sampleSfComplexHub } from '../disc/features';
-import type { SplatBufferWriter } from '../writer';
 import { C_ASSOCIATION, C_YOUNG, type StarClusterBudgets } from './cluster-budgets';
 import { kingTidalPerSigma } from './cluster-king';
 import { emitGlobulars } from './globulars';
@@ -49,7 +48,6 @@ export interface ObRootDonorCapture {
 }
 
 export function emitStarClustersSubsystem(
-  _points: SplatBufferWriter | undefined,
   ctx: GalaxyStructureContext,
   budgets: StarClusterBudgets,
   donorCapture?: ObRootDonorCapture,

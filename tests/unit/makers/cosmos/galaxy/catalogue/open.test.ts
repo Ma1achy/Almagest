@@ -1,4 +1,4 @@
-import { Word, metaArchetype, SplatArchetype, RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { Word, metaArchetype, SourceShape, STELLAR_POINT_FLOATS as stride } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { createHash } from 'node:crypto';
 import { serialize } from 'node:v8';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -22,10 +22,10 @@ const digest = (data: ArrayBufferView) => createHash('sha256').update(new Uint8A
 
 // source: Seed 1 at clock zero with the live equilibrium gas and molecular birth records, measured by this test.
 const baseline = {
-  group: ['3aae24d0c8295ef1','9bcaf1ccc5b2bad9','4709740aedf20c77','79bb4bfea2b65858','21e3548b989ca847','040d6f4912706a2c'],
-  'compact-group': ['d191e5e20227ecdb','aaf387cee39f386f','696ecb5dab995d1f','42ffa69890f6f131','5d36a1589f87c641','213e5615cdf011c2'],
-  cluster: ['35e542467029b4dd','7c2f9710fd73bf19','e6175654d488f7f2','1b5d534d5bc04b20','c385e82fff49f1f7','58a425ef91a92433'],
-  merger: ['7ec15ced4ee2c20c','194fca6a07fa6ca9','af3ae9cf001563a0','7b3aa4268c2dbba9','e06868e05bd1adfa','b4da1d372463a5c8','3abe03484f24dec2'],
+  group: ['1f6552de5b950b9b','22618d3130fc1c12','641c0d6929577bd1','0128050d337b8373','489f9776b9f55add','040d6f4912706a2c'],
+  'compact-group': ['f5621a4f9c52136f','9031dcc0aeb7b971','14f24f21d45b59c6','00d301fcc64f7e32','5be167b7d055690f','213e5615cdf011c2'],
+  cluster: ['35e542467029b4dd','009f3e7b17ef79ae','e6175654d488f7f2','1b5d534d5bc04b20','60396d80e0d40603','58a425ef91a92433'],
+  merger: ['3fcf48d610c54311','34923d43384982a8','af3ae9cf001563a0','8a94e8b16b369cde','aad5893f89380865','90e920d5eab069ae','3abe03484f24dec2'],
 };
 
 for (const [name, expected] of Object.entries(baseline)) it(name, () => {
@@ -66,11 +66,14 @@ for (const [name, expected] of Object.entries(baseline)) it(name, () => {
   });
   const measurements = [digest(first.places), digest(stars), digest(order), ...discs.map(d => digest(d.middle)),
     digest(Float64Array.from(sample)), digest(Float64Array.from([...masses, ...Object.values(g.light)]))];
-  console.log(JSON.stringify({ name, address: keyOf(address), times, n: data.count, bytes: serialize(made).length,
+  console.log(JSON.stringify({ name, address: keyOf(address), times, n: (data.foreground?.length ?? 0) / stride, bytes: serialize(made).length,
     measurements, masses, bands: g.light }));
-  expect(data.splats.buffer.byteLength).toBeLessThanOrEqual(Math.max(1, data.count) * stride * Float32Array.BYTES_PER_ELEMENT);
-  const words = new Uint32Array(data.splats.buffer, data.splats.byteOffset, data.splats.length);
-  for (let at = Word.meta; at < words.length; at += stride) expect(metaArchetype(words[at]!)).toBe(SplatArchetype.POINT_STAR);
+  const foreground = data.foreground;
+  if (foreground) {
+    expect(foreground.buffer.byteLength).toBe(foreground.byteLength);
+    const words = new Uint32Array(foreground.buffer, foreground.byteOffset, foreground.length);
+    for (let at = Word.meta; at < words.length; at += stride) expect(metaArchetype(words[at]!)).toBe(SourceShape.POINT_STAR);
+  }
   expect(calls.diffuse ?? 0).toBeLessThanOrEqual(discs.length);
   expect(measurements).toEqual(expected);
   expect(stars.byteLength).toBeGreaterThan(0);

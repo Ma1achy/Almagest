@@ -11,7 +11,7 @@ import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { around } from '../../../engine/simulate/light/around';
 import { packNormal } from '../../../core/math/geometry/normal';
 import { faceOf } from '../../../core/math/geometry/cube';
-import { onOld, siteOf, TURN, there } from '../../../makers/land/planet-sites/site-place';
+import { siteOf, TURN, there } from '../../../makers/land/planet-sites/site-place';
 import { PAINT_UM } from '../../../core/physics/matter/substances/paint';
 
 type Metres = number;
@@ -124,8 +124,8 @@ export const hangingRock = worldKind({
       const made = ctx.body?.land?.made, site = made && siteOf(made); if (!site || !hasHanging(site.site)) return;
       const rock = makers(site.site);
       if (!rock.ok) { noteFault(`No overhang at '${rock.error.id}'. Leaving it out.`, rock.error.kind); return; }
-      const r = rock.value.hangs, S = r.side ?? SIDE; if (layerOf(r) !== (cell.layer ?? 0)) return; const mid = cellMiddle(cell, r.R), P = onOld(PLACE), E = onOld(EAST), N = onOld(NORTH); if (dot(mid.dir, P) < 0.5) return;
-      const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => { const d = inCell(cell, u!, v!); return [dot(d, E) * r.R + r.from[0], dot(d, N) * r.R + r.from[1]] as const; }), xs = corners.map(c => c[0]), ys = corners.map(c => c[1]), n = 2 ** cell.level;
+      const r = rock.value.hangs, S = r.side ?? SIDE; if (layerOf(r) !== (cell.layer ?? 0)) return; const mid = cellMiddle(cell, r.R); if (dot(mid.dir, PLACE) < 0.5) return;
+      const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => { const d = inCell(cell, u!, v!); return [dot(d, EAST) * r.R + r.from[0], dot(d, NORTH) * r.R + r.from[1]] as const; }), xs = corners.map(c => c[0]), ys = corners.map(c => c[1]), n = 2 ** cell.level;
       for (const [k, c] of columns(rock.value, site.site, [Math.min(...xs) - S, Math.min(...ys) - S, Math.max(...xs) + S, Math.max(...ys) + S]).entries()) {
         const it = item(k, cell.frame, c), a = faceOf(it.place.offset); if (a.face === cell.at[0] && Math.floor((a.u + 1) / 2 * n) === cell.at[1] && Math.floor((a.v + 1) / 2 * n) === cell.at[2]) yield it;
       }

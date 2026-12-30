@@ -1,3 +1,4 @@
+import { deepTile } from './deep';
 import { steep } from '../../land/ground/tangent';
 import { atan, atan2, exp, hypot, log, log2, positivePower, tan, tanh, two } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
@@ -89,10 +90,23 @@ export class Causes {
     this.tiles.set(k, t); this.last = [face, i, j, t];
     return t;
   }
-  *ready(face: number, x0: number, y0: number, x1: number, y1: number): Generator<undefined, void> {
+  private readonly submerged = new BoundedMap<string, boolean>(CELLS);
+  private *tilesIn(face: number, x0: number, y0: number, x1: number, y1: number) {
     const [u0, v0] = this.uv(face, x0, y0), [u1, v1] = this.uv(face, x1, y1), n = CELLS / 2 * two(this.level), at = (u: number) => Math.floor((u + 1) * n / CELLS);
     for (let j = at(Math.min(v0, v1)); j <= at(Math.max(v0, v1)); j++) for (let i = at(Math.min(u0, u1)); i <= at(Math.max(u0, u1)); i++) {
-      const had = this.tiles.get(`${face},${i},${j}`);
+      yield { i, j, key: `${face},${i},${j}` };
+    }
+  }
+  deep(face: number, x0: number, y0: number, x1: number, y1: number): boolean {
+    if (tape) return false;
+    for (const { i, j, key } of this.tilesIn(face, x0, y0, x1, y1)) {
+      if (!this.submerged.getOrMake(key, () => deepTile(this.living, face, this.level, i, j))) return false;
+    }
+    return true;
+  }
+  *ready(face: number, x0: number, y0: number, x1: number, y1: number): Generator<undefined, void> {
+    for (const { i, j, key } of this.tilesIn(face, x0, y0, x1, y1)) {
+      const had = this.tiles.get(key);
       this.keep(face, i, j, had && had.cell === undefined ? had : yield* this.making(face, i, j));
     }
   }

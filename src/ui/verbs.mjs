@@ -8,7 +8,7 @@ const fields = {
   ...diagnosticOptions, on: 'twin|soft|chip|screen', session: 'session name', soft: 'flag', json: 'flag', title: 'flag', idle: 'seconds',
   march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'URL, live or local. Alone on look or film, include the interface', band: 'band id or three comma-separated ids',
   within: 'seconds', why: 'flag', arrive: 'flag', as: 'WGSL struct or scalar', rows: 'first:end (exclusive)',
-  before: 'pass label', after: 'pass label', with: 'input JSON file', seconds: 'seconds', at: 'seconds', spot: 'latitude,longitude in degrees on a body', aim: 'bearing,pitch in degrees', lens: 'vertical field of view in degrees', ticks: 'integer clock ticks (2^-32 s)',
+  before: 'pass label', after: 'pass label', with: 'input JSON file', seconds: 'seconds', at: 'seconds', spot: 'latitude,longitude in degrees on a body', aim: 'bearing,pitch in degrees', stand: 'X,Y,Z in kiloparsecs from the centre of a galaxy', lens: 'vertical field of view in degrees', ticks: 'integer clock ticks (2^-32 s)',
   seed: 'universe seed', change: 'name=value[,name=value] to make again with', kind: 'kind or body id', distance: 'metres', height: 'metres', strip: 'flag', settled: 'flag', scene: 'place or address',
   place: 'causes of a place: warmth=K,pull=m/s2,air=Pa,light=W/m2,tech=craft, and life or peoples to allow what is imagined',
   here: 'flag', medium: 'air, water or gas by name', stuff: 'slot=material[,slot=material]', wet: 'share of pores filled, 0 to 1', pull: 'gravity of the place, m/s2', number: 'which of many, a whole number', many: 'how many together',
@@ -32,7 +32,7 @@ export const verbs = cards.map(v => {
     ...(!v.notOnBare && { bareExample: v.example, ...v.needs && { needs: v.needs } }),
     arguments: argumentsOf(v.name, words),
     options: Object.fromEntries(optionNames.map(k => [k, v.flags?.[k] ?? fields[k]])),
-    ...(v.actions && { actions: Object.keys(v.actions) }),
+    ...(v.actions && { actions: Object.keys(v.actions).filter(action => action !== '*') }),
     ...(v.devices && { devices: v.devices }),
   };
 });
@@ -91,9 +91,11 @@ export function parse(argv) {
   validateDiagnostics(name, args, flags, usage);
   if (flags.soft && flags.on && flags.on !== 'soft') usage('Choose --soft or --on, not both');
   if (flags.soft) flags.on = 'soft';
-  if (name === 'open' && !flags.scene && ['height', 'distance', 'lens', 'aim', 'at', 'ticks', 'spot', 'arrive'].some(key => flags[key] !== undefined)) usage('Use --scene with flight options at open');
+  if (name === 'open' && !flags.scene && ['height', 'distance', 'lens', 'aim', 'at', 'ticks', 'spot', 'stand', 'arrive'].some(key => flags[key] !== undefined)) usage('Use --scene with flight options at open');
   if (name === 'open' && flags.view && !flags.on) flags.on = 'soft';
   if (flags.on && !['chip', 'soft', 'twin', 'screen'].includes(flags.on)) usage(`Try --on ${nearest(flags.on, ['twin', 'soft', 'chip', 'screen'])}`);
+  if (flags.hands && (!/^[1-6]$/.test(flags.hands) || flags.on && flags.on !== 'twin' || flags.march))
+    usage('Use --hands 1 to 6 with --on twin');
   if (flags.march) {
     if (flags.session || flags.on && flags.on !== 'soft' || !['split', 'whole'].includes(flags.march)) usage('Use --march split or --march whole when starting software');
     flags.on = 'soft';
@@ -114,8 +116,9 @@ export function parse(argv) {
   if (['buffer', 'texture'].includes(name) && args[0] === 'read' && args.length > 1) return { name, args, flags };
   if (actions[name] && args.length) {
     const [action, ...values] = args;
-    if (!Object.hasOwn(actions[name], action)) usage(`Try ${name} ${nearest(action, verb.actions)}`);
-    const [min, max = Infinity] = actions[name][action];
+    const bounds = Object.hasOwn(actions[name], action) ? actions[name][action] : actions[name]['*'];
+    if (!bounds) usage(`Try ${name} ${nearest(action, verb.actions)}`);
+    const [min, max = Infinity] = bounds;
     if (values.length < min || values.length > max)
       usage(`Use ${name} ${verb.words}`);
     if (action !== 'run' && flags.with) usage('Use --with with shader run');

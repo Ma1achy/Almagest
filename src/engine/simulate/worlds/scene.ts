@@ -124,7 +124,7 @@ export function fedHole(massSun = 4.5e10, eddington = FEEDING, seed = 1): BodySc
       sceneFrame(MILKY_WAY_KPC_PER_UNIT),
       { id: `fed-hole@${seed}:${massSun}:${eddington}`, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [0, 0, 0], radius: 1e4 * gravityM(massSun) }
     );
-  return { frame, time: 0n, detailed: 2, spheres: [holeSphere('hole', [0, 0, 0], disc, [1, 0, 0, 0, -1, 0, 0, 0, 1])] };
+  return { frame, time: 0n, detailed: 2, spheres: [holeSphere('hole', [0, 0, 0], disc, frame.rotation)] };
 }
 
 export const starRadius = (lum: number, kelvin: Kelvin): Metres => Math.sqrt(lum) * (5772 / kelvin) ** 2 * SUN_RADIUS_M;
@@ -152,7 +152,7 @@ export function birthScene(kind: DiscKind, params: Readonly<Record<string, numbe
     frame,
     time: 0n,
     detailed: 2,
-    spheres: [{ id: 'star', position: [0, 0, 0], radiusM: starRadius(star.lum, star.teff), temperatureK: star.teff, birth: { disc, axes: [1, 0, 0, 0, -1, 0, 0, 0, 1], since: 0n } }] };
+    spheres: [{ id: 'star', position: [0, 0, 0], radiusM: starRadius(star.lum, star.teff), temperatureK: star.teff, birth: { disc, axes: frame.rotation, since: 0n } }] };
 }
 
 export { sentAt } from './light/reflect';
@@ -165,7 +165,7 @@ function sphereFrame(scene: BodyScene, s: Sphere): Frame {
 }
 
 function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
-  const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * phase(scene.time, rate(periodS));
+  const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = 2 * Math.PI * phase(scene.time, rate(periodS)) * (s.spin?.way ?? 1);
   const reachM = s.land && unevenOf(s.land, s.radiusM)
     ? Math.max(GROUND_RADII * s.radiusM, 1.15 * (s.radiusM + endsOf(s.land, s.radiusM).top))
     : GROUND_RADII * s.radiusM;

@@ -12,7 +12,7 @@ import { template } from '../../../../../src/kinds/shared/template';
 import { NearGroups } from '../../../../../src/engine/render/points/stellar/groups.gpu';
 import { NearRows } from '../../../../../src/makers/cosmos/galaxy/subsystems/near/limit';
 import { NearWord } from '../../../../../src/makers/cosmos/galaxy/subsystems/near/view';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as STRIDE, Word } from '../../../../../src/makers/cosmos/galaxy/types';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 
@@ -146,7 +146,7 @@ it('marks another near-star cone as new even at the same distance and count', ()
 });
 
 it('waits on the first list of stars, then wakes the renderer for the worker answer', () => {
-  const ready = vi.fn(), groups = new NearGroups(undefined, undefined, 0, ready);
+  const ready = vi.fn(), groups = new NearGroups(undefined, undefined, ready);
   Object.assign(groups, { input: { reach: 1 } });
   let deliver!: (data: unknown) => void;
   class Stand {

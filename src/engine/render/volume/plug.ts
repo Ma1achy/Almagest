@@ -18,7 +18,7 @@ export default {
   views: [
     { id: 'light', label: 'Light', sentence: 'Read all light in depth order before exposure.', flat: true },
     { id: 'samples', label: 'Ray samples', sentence: 'Count contributing samples along each ray.', flat: true },
-    { id: 'fronts', label: 'Nebula sources', sentence: 'Show resolved diameters and link ionised regions to their brightest stars.', flat: true },
+    { id: 'fronts', label: 'Nebula sources', sentence: 'Show resolved diameters and link ionised regions to their brightest stars.', flat: true, marks: { levels: ['interstellar/fronts'], layers: ['lines', 'marks'] } },
     { id: 'layers', label: 'Matter levels', sentence: 'Show the nested volume cells at the eye. Inspect their mass and light.', flat: true },
   ],
 } satisfies Plug;

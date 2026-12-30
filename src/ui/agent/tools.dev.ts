@@ -3,7 +3,7 @@ import type { BareSession } from '../../session/index';
 import type { AgentVisit } from '../../session/agent-tools/visit';
 import { clearHistory, copyHistory, history } from './history.dev';
 import { check, read, set } from './more.dev';
-import { lateness } from './settled.dev';
+import { lateness } from './settled';
 
 function controls() {
   return Array.from(document.querySelectorAll('button,select,input')).map(node => {

@@ -1,18 +1,21 @@
-fn facingFacet(page: u32, triangle: u32) -> u32 {
-  if (triangle < FACETS) { return triangle; }
-  let tile = pages[page].tile;
-  let last = (1u << tile.y) - 1u;
-  let edges = array<bool, 4>(tile.z == 0u, tile.z == last, tile.w == 0u, tile.w == last);
+struct Facing { facet: u32, nodes: vec3u }
+fn facing(page: u32, triangle: u32) -> Facing {
+  if (triangle < FACETS) { return Facing(triangle, facetNodes(page, triangle)); }
   let side = u32(SOIL_SIDE);
   var edge = (triangle - FACETS) / (side * 2u);
   let k = ((triangle - FACETS) / 2u) % side;
   for (var i = 0u; i < 4u; i++) {
-    if (!edges[i]) { continue; }
+    if ((pages[page].edges & (1u << i)) == 0u) { continue; }
     if (edge == 0u) {
-      let border = (i % 2u) * (side - 1u);
-      return 2u * select(k + side * border, k * side + border, i < 2u) + i % 2u;
+      let border = i % 2u;
+      let upright = i < 2u;
+      let square = select(k + side * border * (side - 1u), k * side + border * (side - 1u), upright);
+      let step = select(1u, side + 1u, upright);
+      let a = border * side * select(side + 1u, 1u, upright) + k * step;
+      let b = a + step;
+      return Facing(2u * square + border, vec3u(a, b, select(a, b, triangle % 2u == 1u)));
     }
     edge--;
   }
-  return 0u;
+  return Facing(0u, facetNodes(page, 0u));
 }

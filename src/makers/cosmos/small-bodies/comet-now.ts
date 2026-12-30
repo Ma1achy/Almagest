@@ -1,5 +1,6 @@
+import { spinWay } from '../../../core/physics/orbits/period';
 import type { Moment } from '../../../universe/time/clock';
-import { scale, sub } from '../../../core/math/vec';
+import { sub } from '../../../core/math/vec';
 import { places, turnOf } from '../../../universe/systems/orbits/orbit';
 import { luminosity, starsUnder, type Body, type StarSystem } from '../../../universe/systems/record';
 import { cometActivity, type CometActivity, type CometState, type DustOrbit } from './comet';
@@ -23,11 +24,10 @@ export function cometStateOf(s: StarSystem, comet: Body, time: Moment): CometSta
   const orbit = dustOrbitOf(s, comet, time);
   if (!orbit) return undefined;
   const { small, form } = smallBodyOf(s, comet);
-  const [x, y, z] = turnOf(s, comet, time);
+  const bodyAxes = turnOf(s, comet, time);
   return {
-    address: comet.id, seed: small.seed, form, radiusM: small.radiusM, dayS: small.dayS, way: comet.day < 0 ? 1 : -1,
+    address: comet.id, seed: small.seed, form, radiusM: small.radiusM, dayS: small.dayS, way: spinWay(comet.day),
     ...orbit,
-    // source: rows of session/star-systems/scene.ts `placed`: the ground's middle axis is turned about
-    bodyAxes: [x, scale(y, -1), z],
+    bodyAxes,
   };
 }

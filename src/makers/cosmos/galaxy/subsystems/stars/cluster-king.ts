@@ -1,12 +1,12 @@
 import { f16BitsToF32 } from '../../presets/procedural/half';
-import { splatLum1e6LsunR } from './starfield/points';
+import { pointLum1e6LsunR } from './starfield/points';
 import { metaArchetype } from '../../../../../generated/abi.gen';
-import { RADIATIVE_SPLAT_3D_FLOATS, VolumeKind, Word } from '../../types';
+import { STELLAR_POINT_FLOATS, VolumeKind, Word } from '../../types';
 import type { GalaxyStructureContext } from '../galaxy-field';
 
 /**
  * King (1962) clusters. Members are point stars placed by the 3D King
- * density. The light below them is not drawn as a splat: it is an
+ * density. The light below them is an
  * emissivity field, read through clusterUnresolvedEmissivity(), for the
  * volume march to integrate with the rest of the unresolved starlight.
  *
@@ -101,21 +101,21 @@ export function clusterSources(ctx?: Pick<GalaxyStructureContext, 'clusters'>): 
 
 export function clusterUnresolvedSources(source: Float32Array | Pick<GalaxyStructureContext, 'clusters'>): ClusterUnresolvedSource[] {
   if (!(source instanceof Float32Array)) return clusterSources(source);
-  const splats = source;
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
+  const records = source;
+  const words = new Uint32Array(records.buffer, records.byteOffset, records.length);
   const out: ClusterUnresolvedSource[] = [];
-  for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= splats.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+  for (let o = 0; o + STELLAR_POINT_FLOATS <= records.length; o += STELLAR_POINT_FLOATS) {
     if (metaArchetype(words[o + Word.meta]!) !== VolumeKind.CLUSTER) continue;
-    const lum = splatLum1e6LsunR(splats[o + Word.log_amp]!);
+    const lum = pointLum1e6LsunR(records[o + Word.log_amp]!);
     if (!(lum > 1e-8)) continue;
     const spec01 = words[o + Word.spec01]!, spec23 = words[o + Word.spec23]!;
     const c = f16BitsToF32(spec23 >>> 16) || 1;
     const k = kingTidalPerSigma(c);
     out.push({
-      slot: o / RADIATIVE_SPLAT_3D_FLOATS, seed: words[o + Word.seed_id]!,
-      center: [splats[o]!, splats[o + 1]!, splats[o + 2]!],
-      tidal: [splats[o + Word.scale]! * k, splats[o + Word.scale + 1]! * k, splats[o + Word.scale + 2]! * k],
-      quat: [splats[o + Word.quat]!, splats[o + Word.quat + 1]!, splats[o + Word.quat + 2]!, splats[o + Word.quat + 3]!],
+      slot: o / STELLAR_POINT_FLOATS, seed: words[o + Word.seed_id]!,
+      center: [records[o]!, records[o + 1]!, records[o + 2]!],
+      tidal: [records[o + Word.scale]! * k, records[o + Word.scale + 1]! * k, records[o + Word.scale + 2]! * k],
+      quat: [records[o + Word.quat]!, records[o + Word.quat + 1]!, records[o + Word.quat + 2]!, records[o + Word.quat + 3]!],
       concentration: c,
       lum1e6LsunR: lum,
       logAgeYr: f16BitsToF32(spec01 & 0xffff),

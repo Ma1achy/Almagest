@@ -5,7 +5,7 @@ import { faceOf } from '../../../../src/core/math/geometry/cube';
 import type { Cell, PlaceContext } from '../../../../src/engine/run/things/kind';
 import { makePage } from '../../../../src/kinds/land/planet/land/page/index';
 import { world as landWorld } from '../../../../src/makers/land/planet-sites/land/ground/relief';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
 import type { BareSession } from '../../../../src/session/index';
 import { Hands, type Event } from '../../../../src/ui/controls/hands';
 import { Profile } from '../../../../src/ui/controls/profile';
@@ -29,7 +29,7 @@ const inSpace = (picture: { bySpace: Map<number, number> }, space: number) => pi
 function topmostStar(session: BareSession): [number, number] {
   const camera = session.camera, eye = cameraEye(camera), r = cameraRotationMatrix(camera), focalPx = cameraFocalPx(camera);
   let top: [number, number] = [0, Infinity];
-  for (const block of session.flat!.heldStars()) for (let o = 0; o < block.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+  for (const block of session.flat!.heldStars()) for (let o = 0; o < block.length; o += STELLAR_POINT_FLOATS) {
     const x = block[o]! - eye[0], y = block[o + 1]! - eye[1], z = block[o + 2]! - eye[2], w = -(r[6]! * x + r[7]! * y + r[8]! * z);
     const u = camera.width / 2 + (r[0]! * x + r[1]! * y + r[2]! * z) / w * focalPx, v = camera.height / 2 + (r[3]! * x + r[4]! * y + r[5]! * z) / w * focalPx;
     if (w > 0 && u > 8 && u < camera.width - 8 && v > 8 && v < top[1]) top = [u, v];

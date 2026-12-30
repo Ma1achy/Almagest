@@ -222,7 +222,7 @@ export function placeMatter(
   };
 
   const isSolid = profile.regime !== 'gas-giant' && profile.regime !== 'ice-giant';
-  const liquidWater = isSolid && profile.pressurePa > 611 && temperatureK > 272 && rainMYr > 0.01;
+  const liquidWater = (profile.liquidHistory?.today ?? true) && isSolid && profile.pressurePa > 611 && temperatureK > 272 && rainMYr > 0.01;
   const weathering = isSolid
     ? clamp(
       (liquidWater ? smooth(0, 1.2, rainMYr) * smooth(0.8, 0.05, slope) : 0)
@@ -289,10 +289,14 @@ export function placeMatter(
 
   const volcanicWeight = clamp(query.volcanicWeight ?? activity?.volcanicWeight ?? (primaryUnit.stratum === 'lava' ? 0.6 : 0.1), 0, 1);
   const tectonicStrain = clamp(query.tectonicStrain ?? activity?.tectonicStrain ?? 0.2, 0, 1);
+  const lastSeaGyrAgo = profile.liquidHistory?.lastEndedGyrAgo;
+  const hadWater = profile.liquidHistory === undefined || profile.liquidHistory.today ||
+    lastSeaGyrAgo !== undefined && (query.crust === undefined || query.crust.crustMyr / 1000 >= lastSeaGyrAgo);
   const ores = evaluateOres(minerals, traces, {
     volcanic: volcanicWeight,
     hydrothermal: volcanicWeight * tectonicStrain * (liquidWater ? 1 : 0.2),
     oxidized: oxidation > 0.25,
+    hadWater,
     ...query.crust && { plateEdge: query.crust.edge, nearVent: query.crust.nearVent, crustAgeMyr: query.crust.crustMyr },
   });
 

@@ -27,7 +27,7 @@ it('projects neighbours of the opening galaxy on the very first frame, before mo
   tree.addTile(near.key, near.rows);
   const { camera, debug } = session, { frames, address } = opened;
   Object.assign(camera, { width: 1280, height: 800 });
-  const count = (camera: CameraState) => {
+  const count = async (camera: CameraState) => {
     const web = { tree, space: { frame: root, cell: [0, 0, 0] as const }, sent: new Set<number>() };
     const selection = new BareSelection(undefined, undefined, undefined, new OpenUniverse(web, new OpenGalaxies(sky, root)));
     const request = { camera, frames, address, time: session.clock.now, debug, viewChanged: true, look: true };
@@ -46,7 +46,7 @@ it('projects neighbours of the opening galaxy on the very first frame, before mo
       visible++;
       const x = Math.round(camera.width / 2 * (1 + positions[i]! / w));
       const y = Math.round(camera.height / 2 * (1 - positions[i + 1]! / w));
-      const axes = galaxyAt(selection, request, picture.reading, [x, y]);
+      const axes = await galaxyAt(selection, request, picture.reading, [x, y]);
       if (!axes) continue;
       expect(axes.frame.id).not.toBe(address);
       expect(keys.has(axes.frame.id)).toBe(true);
@@ -54,8 +54,8 @@ it('projects neighbours of the opening galaxy on the very first frame, before mo
     }
     return { visible, picked };
   };
-  const old = count({ ...defaultCamera(camera.width, camera.height), inclDeg: camera.inclDeg });
-  const live = count(camera);
+  const old = await count({ ...defaultCamera(camera.width, camera.height), inclDeg: camera.inclDeg });
+  const live = await count(camera);
   console.log('Opening tile, visible web marks at the same inclination, old and live', old, live);
   expect(live.visible).toBeGreaterThan(old.visible);
   expect(live.picked).toBeGreaterThan(0);

@@ -1,3 +1,4 @@
+import { eastNorth } from '../../../core/physics/frames/stand';
 import { unitOr, dot as dot3, cross as cross3 } from '../../../core/math/vec';
 export { dot3, cross3 };
 import { smoothstep01 } from '../../../core/math/smooth';
@@ -31,13 +32,8 @@ export function tangentProject(vec: Vector3, normal: Vector3): Vector3 {
 }
 
 export function localEastNorth(dir: Vector3): { east: Vector3; north: Vector3; poleWeight: number } {
-  const horiz = Math.hypot(dir[0], dir[1]);
-  if (horiz > 1e-6) {
-    const east: Vector3 = [-dir[1] / horiz, dir[0] / horiz, 0];
-    return { east, north: cross3(dir, east), poleWeight: horiz };
-  }
-  const east: Vector3 = [0, 1, 0];
-  return { east, north: cross3(dir, east), poleWeight: 0 };
+  const [east, north] = eastNorth(dir);
+  return { east, north, poleWeight: Math.hypot(dir[0], dir[1]) };
 }
 
 export function eastNorthToTangent(dir: Vector3, eastMS: number, northMS: number): Vector3 {
@@ -235,8 +231,12 @@ export function tropopauseHeightM(world: WeatherWorld, sinLat: number): number {
   return lerpValue(16500, 9000, latBlend) * clampValue(depth, 0.4, 6);
 }
 
-export function dewPointK(world: WeatherWorld, mixingRatio: number, pressurePa: number): number {
+export function vapourFraction(world: WeatherWorld, mixingRatio: number): number {
   const ratio = specificGasConstant(world) / world.vapour.gasConstantJKgK;
-  const vapourPa = Math.max((mixingRatio * pressurePa) / (ratio + mixingRatio), 1e-12);
+  return mixingRatio / (ratio + mixingRatio);
+}
+
+export function dewPointK(world: WeatherWorld, mixingRatio: number, pressurePa: number): number {
+  const vapourPa = Math.max(vapourFraction(world, mixingRatio) * pressurePa, 1e-12);
   return saturationTemperatureK(world.vapour, vapourPa);
 }

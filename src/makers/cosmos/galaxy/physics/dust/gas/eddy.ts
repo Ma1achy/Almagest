@@ -21,6 +21,9 @@ export function eddyDrive(g: Float32Array, topPeriod: number): [number, number] 
   return [radius(k), k ? Math.min(.9, Math.max(0, (size(j) - x) / (1 - x))) : 1];
 }
 
+// source: cloud/galaxy-real 129a8dc23, not the Milky Way, whose dust is fitted from within
+export const hasLanes = (ctx: GalaxyStructureContext) => !!ctx.gas && !ctx.gas.tables.profiles.ring;
+
 export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: boolean, gasParams?: Float32Array): Float32Array {
   const kpcPerUnit = ctx.gas?.tables.kpcPerUnit ?? 1;
   const fp = defaultDustFieldParams(kpcPerUnit, ctx.winding);
@@ -41,5 +44,11 @@ export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: b
   if (gasParams && !lutReady) fp.drive = eddyDrive(gasParams, fp.topPeriod);
   if (!lutReady) fp.strength = 0;
   fp.flat = isAccepted(ctx.params);
+  if (hasLanes(ctx)) {
+    fp.lanes = true;
+    // source: 129a8dc23, the largest eddies live 49 Myr, 3.7 turnovers of the layer at the Sun, and are half that old on average
+    fp.shear = 2.4;
+    if (gasParams) fp.drive = eddyDrive(gasParams, fp.topPeriod);
+  }
   return dustFieldUniform(fp);
 }

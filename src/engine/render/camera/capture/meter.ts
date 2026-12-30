@@ -3,6 +3,7 @@ import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { CandelaPerM2, Pixels, Seconds } from '../../../../core/units';
 import type { PhysicalCameraConfig } from '../../../run/config/camera';
+import { pupilDiameterMm } from '../lens/eye/vision';
 import { exposureLimits, shutter } from '../meter/exposure';
 import { computeEffectiveCollectingAreaM2 } from '../telescope/optics/pupil';
 import { traceLensGhosts } from './flare';
@@ -22,7 +23,6 @@ import type {
   CameraStageSwitches,
   DetectorRecord,
   ExposureControlRecord,
-  EyeMediumRecord,
   InstrumentRecord,
   LensDesignRecord,
   TelescopePupilRecord,
@@ -30,6 +30,7 @@ import type {
 } from './records';
 
 const MIDDLE_GREY_LINEAR = 0.18;
+const ADULT_YEARS = 28;
 
 function bandLuminanceWeights(bands: readonly LightBand[]): number[] {
   return bands.map(band => Math.max(0.05, observer(band.wavelengthUm * 1000)[1]) * PHOTOPIC_LM_PER_W);
@@ -230,41 +231,10 @@ export function estimateLuminanceCdM2(
   return { meteredCdM2, p98CdM2, meanCdM2, adaptingCdM2 };
 }
 
-// source: Watson & Yellott (2012) unified pupil size formula (2.0-7.0 mm over adaptation luminance)
-export function eyePupilDiameterMm(luminanceCdM2: CandelaPerM2, eye: EyeMediumRecord): number {
-  const span = eye.maxPupilMm - eye.minPupilMm;
-  const logL = Math.log10(Math.max(1e-6, luminanceCdM2));
-  const darkShare = clamp((2.0 - logL) / 6.0, 0, 1) * eye.darkAdaptation;
-  return eye.minPupilMm + span * darkShare;
-}
-
-export function meterInstrumentExposure(
-  radianceWm2Sr: Float32Array,
-  width: Pixels,
-  height: Pixels,
-  bands: readonly LightBand[],
-  instrument: InstrumentRecord,
-): MeteredExposure {
-  const { exposure, lens, medium } = instrument;
-  const reading = estimateLuminanceCdM2(radianceWm2Sr, width, height, bands, exposure.metering);
+export function wantedExposure(instrument: InstrumentRecord, meteredCdM2: CandelaPerM2): Pick<MeteredExposure, 'exposureS' | 'fNumber' | 'iso' | 'stackCount'> {
+  const { exposure, lens, medium } = instrument, L = Math.max(1e-9, meteredCdM2);
   const compScale = Math.pow(2, exposure.compensationEv ?? 0);
-  const L = Math.max(1e-9, reading.meteredCdM2);
-  const ev100 = Math.log2((L * 100) / 12.5);
   const [fLo, fHi] = lens.fNumberRange;
-
-  if (medium.kind === 'eye') {
-    const pupilMm = eyePupilDiameterMm(reading.adaptingCdM2, medium);
-    return {
-      exposureS: 1 / 15,
-      fNumber: 17 / Math.max(2, pupilMm),
-      iso: 100,
-      stackCount: 1,
-      sceneLuminanceCdM2: reading.adaptingCdM2,
-      ev100: Math.log2((Math.max(1e-9, reading.adaptingCdM2) * 100) / 12.5),
-      eyePupilMm: pupilMm,
-    };
-  }
-
   let fNumber = clamp(exposure.fNumber, fLo, fHi);
   let iso = Math.max(1, exposure.iso);
   let exposureS = Math.max(1e-6, exposure.exposureS);
@@ -293,7 +263,34 @@ export function meterInstrumentExposure(
     }
   }
 
-  return { exposureS, fNumber, iso, stackCount, sceneLuminanceCdM2: reading.meteredCdM2, ev100 };
+  return { exposureS, fNumber, iso, stackCount };
+}
+
+export function meterInstrumentExposure(
+  radianceWm2Sr: Float32Array,
+  width: Pixels,
+  height: Pixels,
+  bands: readonly LightBand[],
+  instrument: InstrumentRecord,
+): MeteredExposure {
+  const { exposure, medium } = instrument;
+  const reading = estimateLuminanceCdM2(radianceWm2Sr, width, height, bands, exposure.metering);
+  const L = Math.max(1e-9, reading.meteredCdM2);
+  const ev100 = Math.log2((L * 100) / 12.5);
+  if (medium.kind === 'eye') {
+    const pupilMm = pupilDiameterMm(reading.meanCdM2, ADULT_YEARS);
+    return {
+      exposureS: 1 / 15,
+      fNumber: 17 / Math.max(2, pupilMm),
+      iso: 100,
+      stackCount: 1,
+      sceneLuminanceCdM2: reading.adaptingCdM2,
+      ev100: Math.log2((Math.max(1e-9, reading.adaptingCdM2) * 100) / 12.5),
+      eyePupilMm: pupilMm,
+    };
+  }
+
+  return { ...wantedExposure(instrument, L), sceneLuminanceCdM2: reading.meteredCdM2, ev100 };
 }
 
 function percentile(values: Float64Array, p: number): number {

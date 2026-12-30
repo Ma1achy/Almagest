@@ -16,7 +16,7 @@ export function emitIonisedGas(ctx: GalaxyStructureContext, count: number,
   const ranks = 960;
   if (!donors) {
     const records: ObRootDonor[] = [];
-    emitStarClustersSubsystem(undefined, { ...ctx, anchors: [] }, {
+    emitStarClustersSubsystem({ ...ctx, anchors: [] }, {
       nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0,
       nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0,
       nObMax: ranks, obLum1e6LsunR: 1, sfActivity: activity, exactBudgetMode: true,

@@ -7,12 +7,12 @@ import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../../universe/stream/names';
 import { GROUP_LIGHT } from '../../physics/stars/young';
 import { historyOf, KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '../../physics/galaxy-model';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent } from '../../types';
+import { STELLAR_POINT_FLOATS as STRIDE, SourceShape, GalacticComponent } from '../../types';
 import { clusterLuminosityFunction, memberRankStep } from '../stars/members';
 import { smoothstep01, type GalaxyStructureContext } from '../galaxy-field';
 import { brighter, fieldShare, lightOf, magnitudeOf, NearField, type FieldCell } from './starfield';
 import { fieldInput, type FieldInput } from './population';
-import { SplatBufferWriter } from '../writer';
+import { StellarPointWriter } from '../writer';
 
 export const NEAR_CAP = 131072;
 // source: Magnitude count slope of a factor of ten per 2.5 mag at constant sources per pixel.
@@ -97,7 +97,7 @@ export const wholeSky = (eye: readonly number[], limit = LIMIT): NearView => ({ 
 
 export const pictureLimit = (pixel: number, detected: number) => Math.min(LIMIT - 2.5 * Math.log10(pixel / PIXEL ** 2), 22.5 - 2.5 * Math.log10(Math.max(detected, 1e-30)));
 
-export function nearInput(ctx?: GalaxyStructureContext, includeOlder?: boolean | Float32Array, _count = 0): NearInput | undefined {
+export function nearInput(ctx?: GalaxyStructureContext, includeOlder?: boolean): NearInput | undefined {
   const t = ctx?.gas?.tables;
   if (!ctx?.young || !ctx.youngStars || !t || ctx.params.scaffoldOnly) return undefined;
   const rate = t.mH2 / t.depletion / 1e6, { births } = historyOf(ctx.params);
@@ -114,7 +114,7 @@ export class NearStars {
   private held = new Map<number, Group>();
   private previous = new Set<number>();
   private centre?: [number, number, number];
-  private readonly writer = new SplatBufferWriter(1);
+  private readonly writer = new StellarPointWriter(1);
   owned = 0; lost = 0;
   left = 0;
 
@@ -185,7 +185,7 @@ export class NearStars {
     w.count = 0;
     w.emit({ x: g.x + g.sigma * at[0], y: g.y + g.sigma * at[1], z: g.z + .7 * g.sigma * at[2], sx: 1e-4, sy: 1e-4, sz: 1e-4,
       qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: raw, u0: g.logAge, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 0, clsId: 1,
-      component: SplatComponent.CLUMP, archetype: SplatArchetype.POINT_STAR, seedId: (Math.imul(id, 0x9e3779b1) + j) >>> 0 });
+      component: GalacticComponent.CLUMP, archetype: SourceShape.POINT_STAR, seedId: (Math.imul(id, 0x9e3779b1) + j) >>> 0 });
     g.records.set(w.buf.subarray(0, STRIDE), j * STRIDE);
     g.raw[j] = raw;
     g.stars++;

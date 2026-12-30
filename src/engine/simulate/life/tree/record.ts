@@ -38,6 +38,10 @@ export function matterOf(id: string, turned = 0): Matter {
   if (!m) { const S = TREES[id]!, own = (part: string, rough: number) => of(`tree ${S.paint ?? id} ${part}`, rough), tip = tipPaint(S); MATTER.set(id, m = { leaf: { ...own('leaf', S.gloss ?? 0.45), thickM: LEAF_M }, twig: own('twig', 0.7), ridge: own('top', 0.8), furrow: own('low', 0.8), crust: own('odd', 0.8), moss: of('moss', 0.8), tip: tip ? { ...own('tip', tip.rough), ...tip.tran && { thickM: LEAF_M } } : own('twig', 0.7) }); }
   return m;
 }
+// source: old hot springs, lands/springs.ts snagMatter; wood bleached by the sun, dark in its checks, white sinter where silica dried on it
+const WEATHERED: Matter = { leaf: of('bleached wood', 0.8), twig: of('bleached wood', 0.8), ridge: of('bleached wood', 0.8), furrow: of('checked wood', 0.8),
+  crust: of('white sinter', 0.7), moss: of('moss', 0.8), tip: of('bleached wood', 0.8) };
+export const matterIn = (form: { species: string; weathered?: object }, turned = 0): Matter => form.weathered ? WEATHERED : matterOf(form.species, turned);
 export function treeAt(n: number, place: Item<Tree>['place'], form: FormKey, size: number, own: number, turned = 0, open = 1, whole = false, parts = whole ? wholeOf(form) : partsOf(form)): Item<Tree, Part> {
   const { form: same, pieces, groups, reachM, crown, thickM } = parts;
   const tallM = tallOf(form) * size;

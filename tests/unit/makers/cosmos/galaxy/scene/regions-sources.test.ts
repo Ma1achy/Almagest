@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { sceneDust } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
 import * as clouds from '../../../../../../src/makers/cosmos/galaxy/physics/gas/clouds';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
-import { galaxySteps } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/emission';
+import { galaxySteps } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/population';
 import { hiiClusters, hiiClustersSteps } from '../../../../../../src/makers/cosmos/galaxy/scene/regions/hii-clusters';
 import { PLACES, starPlaces } from '../../../../../../src/makers/cosmos/galaxy/scene/regions/neighbours';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
@@ -60,5 +60,5 @@ it('prunes starPlaces to the exact top candidates and yields slices in hiiCluste
   let gStep = gen.next();
   while (!gStep.done) { slices++; gStep = gen.next(null); }
   expect(slices).toBeGreaterThan(0);
-  expect(gStep.value.count).toBe(0);
+  expect(gStep.value.foreground).toBeUndefined();
 });

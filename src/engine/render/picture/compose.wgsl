@@ -1,3 +1,4 @@
+// #import ./radiance.wgsl
 // #import ../shaders/phase.wgsl
 // #import ../volume/galaxies/shaders/picture.wgsl
 
@@ -17,12 +18,6 @@ struct PictureView {
   down: vec3f, metres: f32,
   back: vec3f, shift: f32,
   nowS: f32, growS: f32, inGalaxy: f32, spare: f32,
-}
-
-struct RadiancePixel {
-  radiance: vec3f, depthM: f32,
-  transmission: vec3f, samples: u32,
-  motionPx: vec2f, emitterId: u32, flags: u32,
 }
 
 struct SpacePixel {
@@ -131,12 +126,9 @@ const ORDER_CLOUD_ENTER: u32 = 8u;
 const ORDER_AIR_ENTER: u32 = 9u;
 const ORDER_CUSTOM_ENTER: u32 = 10u;
 
-const FLAG_HAS_MOTION: u32 = 1u;
-const FLAG_TRACED: u32 = 2u;
-const FLAG_HISTORY_VALID: u32 = 4u;
+const FLAG_GRID_STOP = 16u;
 const FLAG_VOLUME_DEPTH: u32 = 8u;
 
-const FAR_DEPTH_M: f32 = 1e38;
 const NO_FRAME: u32 = 0xffffffffu;
 // #place space
 const PI_RAD: f32 = 3.14159265359;
@@ -659,16 +651,14 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   let pxPtStart = pxInfo >> 4u;
   let pxPtCount = pxInfo & 0xfu;
 
-  var opaqueM = FAR_DEPTH_M;
+  var gridStopM = FAR_DEPTH_M;
   if (compose_cfg.hasSurfaceHits != 0u) {
     let sBase = 5u * pixelIdx;
     let s0 = surface_grid[sBase];
-    if (s0.x > 0.0 && s0.x < 1e37) {
-      let sTrans = surface_grid[sBase + 4u].xyz;
-      if (all(sTrans <= vec3f(0.0))) { opaqueM = min(opaqueM, s0.x); }
-    }
+    if (pic_hit(s0.x) && pic_opaque(surface_grid[sBase + 4u].xyz)) { gridStopM = s0.x; }
   }
 
+  var opaqueM = gridStopM;
   if ((compose_cfg.flags & 1u) != 0u && opaqueCount > 0u) {
     for (var k = 0u; k < opaqueCount; k++) {
       let entry = tile_data[itemStart + k];
@@ -780,17 +770,19 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
 
   let stopM = min(opaqueM, window.y);
 
+  var gridSlot = 16u;
   if (compose_cfg.hasSurfaceHits != 0u) {
     let sBase = 5u * pixelIdx;
     let s0 = surface_grid[sBase];
-    if (s0.x > 0.0 && s0.x <= opaqueM && pic_within(s0.x, window) && surfCount < 16u && eventCount < 192u) {
+    if (pic_hit(s0.x) && s0.x <= opaqueM && pic_within(s0.x, window) && surfCount < 16u && eventCount < 192u) {
       let s1 = surface_grid[sBase + 1u];
-      let s2 = surface_grid[sBase + 2u];
-      let s3 = surface_grid[sBase + 3u];
+      var leaving = vec3f(0.0);
+      if (s0.x == gridStopM) { gridSlot = surfCount; }
+      else { leaving = surface_grid[sBase + 2u].xyz + surface_grid[sBase + 3u].xyz; }
       let s4 = surface_grid[sBase + 4u];
       let eId = bitcast<u32>(s0.w);
       let sFlags = bitcast<u32>(s1.w);
-      surfs[surfCount] = RaySurface(s2.xyz + s3.xyz, s4.xyz, eId, s0.yz, sFlags & 1u);
+      surfs[surfCount] = RaySurface(leaving, s4.xyz, eId, s0.yz, sFlags & 1u);
       evDist[eventCount] = s0.x;
       evOrderArr[eventCount] = ORDER_SURFACE;
       evSlotArr[eventCount] = surfCount;
@@ -1033,6 +1025,8 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       let centreM = pic_frame_to_cam(pic_views[frame], v0.xyz, v2.x);
       let distM = pic_len(centreM);
       let radM = v0.w;
+      let web = (flags & WEB_POINT_FLAG) != 0u;
+      if (web && web_outside(distM, v2.w)) { continue; }
       let resolvedVol = (flags & 2u) != 0u && (radM * focalPx >= 0.5 * distM || radM >= distM);
       if (resolvedVol) {
         let hit = pic_sphere_hit(camRay, centreM, radM);
@@ -1055,7 +1049,8 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         let v = 0.5 * h + focalPx * centreM.y / centreM.z;
         let ratio = radM / distM;
         let radiusPx = focalPx * (radM / centreM.z) / sqrt(max(1e-30, (1.0 - ratio) * (1.0 + ratio)));
-        let irrad = (v1.xyz / (4.0 * PI_RAD * distM)) / distM;
+        var irrad = (v1.xyz / (4.0 * PI_RAD * distM)) / distM;
+        if (web) { irrad = web_irradiance(v1, off, distM, v2.w); }
         let area = PI_RAD * radiusPx * radiusPx;
         var share = 1.0;
         var covered = area;
@@ -1142,6 +1137,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   var firstEmitter = 0u;
   var samples = 0u;
   var depthOfVolume = false;
+  var gridStop = false;
   var lastM = 0.0;
   var openVolLo = 0u;
   var openVolHi = 0u;
@@ -1365,6 +1361,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       pic_custom_seen += trans.y * laid.seen;
       trans *= laid.transmission;
       samples += laid.samples;
+      if ((laid.flags & FLAG_GRID_STOP) != 0u) { gridStop = true; break; }
       laidM = max(laidM, laid.endM);
       lastM = laidM;
       while (pic_slot_cursor < pxPtCount && pic_slot_m(pxPtStart + pic_slot_cursor) <= laidM) { pic_slot_cursor += 1u; }
@@ -1375,9 +1372,10 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         firstEmitter = srf.emitterId;
         if (srf.hasMotion != 0u) { motionPx = srf.motionPx; hasMotion = true; }
       }
+      samples += 1u;
+      if (evSlot == gridSlot) { gridStop = true; break; }
       rad += trans * srf.radiance;
       trans *= srf.transmission;
-      samples += 1u;
     } else if (evOrder == ORDER_POINT) {
       let pt = pts[evSlot];
       if (distM < depthM) {
@@ -1414,13 +1412,13 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   if (IN_BODY_SPACE) {
     let marks = select(0u, FLAG_HAS_MOTION, hasMotion) | select(0u, FLAG_VOLUME_DEPTH, depthOfVolume);
     space_pixels[spaceCell + compose_cfg.spaceRun] = SpacePixel(
-      rad, depthM, trans, samples, motionPx, firstEmitter, marks, window.x, window.y, pic_custom_seen,
+      rad, depthM, trans, samples, motionPx, firstEmitter, marks | select(0u, FLAG_GRID_STOP, gridStop), window.x, window.y, pic_custom_seen,
     );
     return;
   }
 
   let farRad = vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB);
-  if (any(trans > vec3f(0.0)) && any(farRad > vec3f(0.0))) {
+  if (!gridStop && any(trans > vec3f(0.0)) && any(farRad > vec3f(0.0))) {
     rad += trans * farRad;
     samples += select(0u, 1u, compose_cfg.reading <= 1u);
   }

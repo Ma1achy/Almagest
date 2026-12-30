@@ -19,7 +19,7 @@ export const effects = {
   help: d => d.verbs.some(v => v.name === 'view' && v.example) && 'view example',
   shots: d => Array.isArray(d?.shots) && d.shots.length > 0 &&
     new Set(d.shots.map(shot => shot.name)).size === d.shots.length &&
-    d.shots.every(shot => shot.name && shot.view && shot.old && (Number.isSafeInteger(shot.date) || ticks(shot.date)) &&
+    d.shots.every(shot => shot.name && (shot.view === undefined || typeof shot.view === 'string' && shot.view !== 'bare') && shot.old && (Number.isSafeInteger(shot.date) || ticks(shot.date)) &&
       (shot.lensDeg === null || positive(shot.lensDeg) && shot.lensDeg < 180)) &&
     d.shots.some(shot => shot.address && Number.isSafeInteger(shot.seed) && positive(shot.lensDeg) &&
       shot.eye?.spotDeg?.length === 2 && shot.eye.spotDeg.every(finite)) && d.shots.length + ' dated picture records',

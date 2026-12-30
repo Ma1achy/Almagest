@@ -12,7 +12,7 @@ fn flesh_at(lid: Lid, u: f32, above: f32) -> Flesh {
   let wander = above + 1.4 * smooth_chance(vec2f(u / 4.0, 3.0), 63u);
   let artery = exp(-pow((wander - 3.0) / 0.45, 2.0));
   let branch = 1.0 - smoothstep(0.02, 0.09, abs(smooth_chance(vec2f(u / 2.2, above / 5.0), 64u)));
-  let roots = lid.roots * smoothstep(-0.2, 0.3, above) * (1.0 - smoothstep(1.2, 1.8, above)) * smoothstep(lid.lashes.x - 1.0, lid.lashes.x + 1.0, u) * (1.0 - smoothstep(lid.lashes.y - 1.0, lid.lashes.y + 1.0, u));
+  let roots = lid.roots * smoothstep(-0.7, 0.7, above) * (1.0 - smoothstep(0.9, 2.3, above)) * smoothstep(lid.lashes.x - 1.0, lid.lashes.x + 1.0, u) * (1.0 - smoothstep(lid.lashes.y - 1.0, lid.lashes.y + 1.0, u));
   return Flesh(depth + 0.35 * artery + 0.2 * branch * past_plate, 1.0 - roots);
 }
 

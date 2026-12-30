@@ -1,9 +1,9 @@
 import { faceOf, onFace } from '../../../core/math/geometry/cube';
 import { NONE } from '../../../core/physics/matter/types';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
-import { BOUNDS_WORDS, reliefBounds } from '../ground/relief';
+import { BOUNDS_WORDS, reliefBounds, soilsPresent } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
-import { ACROSS, BORDER, GROUND_SIDE as SIDE, HEADER, RELIEF_AT } from '../matter/surface/soil';
+import { ACROSS, BORDER, COVERED, EDGES_AT, GROUND_SIDE as SIDE, HEADER, RELIEF_AT, SHELL_AT, SOILS_AT } from '../matter/surface/soil';
 import type { FlatScene } from '../debug-picture/scene';
 import type { FrameReading } from '../level/world';
 
@@ -56,6 +56,15 @@ function retainSlots(blocks: Block[], first: number, previous: Map<Uint32Array, 
   let at = 0;
   for (let i = 0; i < ordered.length; i++) ordered[i] ??= newPages[at++]!;
   return ordered;
+}
+
+const present = new WeakMap<Float32Array, number>();
+function presentIn(relief: Float32Array) {
+  const known = present.get(relief);
+  if (known !== undefined) return known;
+  const found = soilsPresent(relief);
+  present.set(relief, found);
+  return found;
 }
 
 export function gatherSoil(reading: FrameReading, scene: FlatScene) {
@@ -130,7 +139,11 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
           relief.dirty(start);
           soil.words[at + RELIEF_AT] = relief.count;
           soil.floats[at + RELIEF_AT + 1] = page.detailShare ?? 1;
-          soil.dirty(at + RELIEF_AT, at + RELIEF_AT + 2);
+          soil.words[at + SOILS_AT] = presentIn(page.relief);
+          const share = soil.floats[at + RELIEF_AT + 1]!, raised = !(soil.words[at + EDGES_AT]! & COVERED);
+          if (raised) soil.floats.set([share * Math.min(0, page.relief[0]!), share * Math.max(0, page.relief[1]!)], at + SHELL_AT);
+          else soil.floats.fill(0, at + SHELL_AT, at + SHELL_AT + 2);
+          soil.dirty(at + RELIEF_AT, at + SHELL_AT + 2);
         } else if (envelope.some((value, i) => relief.floats[start + i] !== value)) {
           relief.floats.set(envelope, start);
           relief.dirty(start, start + BOUNDS_WORDS);

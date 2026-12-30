@@ -1,3 +1,4 @@
+import { eastOf as groundEast } from '../../../core/physics/frames/stand';
 import { broken } from '../../../core/result';
 import { finite3 } from '../../../core/math/geometry/finite3';
 import { unit, magnitude, cross } from '../../../core/math/vec';
@@ -55,8 +56,8 @@ export function unit3(a: readonly number[]): Vector3 {
 }
 
 export function eastOf(d: readonly number[]): Vector3 {
-  const r = Math.sqrt(d[0]! * d[0]! + d[1]! * d[1]!);
-  return r < 1e-6 ? [0, 1, 0] : [-d[1]! / r, d[0]! / r, 0];
+  if (!finite3(d)) broken('Climate directions must contain three finite components');
+  return groundEast(d);
 }
 
 export { saturatedWaterKgM3 as qsatKgM3 } from '../../../core/physics/matter/vapour';

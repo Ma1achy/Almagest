@@ -2,6 +2,8 @@ fn groundContact(p: SurfaceVertex, face: Facet, local: GroundFrame, recipe: Mate
   field = GroundField();
   var flat: GroundContact;
   flat.normal = face.normal;
+  flat.found = pagePlace.met;
+  flat.steps = pageSteps;
   if (fp <= 0.0 || face.spanM <= fp) { return flat; }
   let page = p.page;
   groundBasis = local.basis;
@@ -11,22 +13,15 @@ fn groundContact(p: SurfaceVertex, face: Facet, local: GroundFrame, recipe: Mate
   field.normal = inBasis(groundBasis, face.normal);
   if (field.normal.z <= 0.0 || dot(groundDirection, field.normal) >= 0.0) { return flat; }
   let slope = length(field.normal.xy) / field.normal.z;
-  field.relief = pages[page].relief;
-  if (field.relief != 0u) {
+  if (pagePlace.met) {
+    field.relief = pages[page].relief;
     let bounds = reliefPages[field.relief - 1u].bounds;
-    field.share = pages[page].detailShare * shows(face.spanM, fp);
-    field.bounds = bounds * field.share;
-    let dx = inBasis(groundBasis, worldAcrossM).xy;
-    let dy = inBasis(groundBasis, worldDownM).xy;
-    let det = dx.x * dy.y - dx.y * dy.x;
-    if (det == 0.0) { return flat; }
-    let across = vec2f(dy.y, -dy.x) * (RELIEF_CELLS / det);
-    let down = vec2f(-dx.y, dx.x) * (RELIEF_CELLS / det);
-    field.du = across * acrossPage.x + down * downPage.x;
-    field.dv = across * acrossPage.y + down * downPage.y;
-    field.uv = p.pageUV * RELIEF_CELLS;
-    field.plane = pagePlane(page, p.triangle);
-    field.bounds.z = bounds.z * field.share * bounds.w * length(vec2f(length(field.du), length(field.dv)));
+    field.share = pages[page].detailShare;
+    field.du = inBasis(groundBasis, pagePlace.basis * vec3f(pagePlace.du, 0.0)).xy;
+    field.dv = inBasis(groundBasis, pagePlace.basis * vec3f(pagePlace.dv, 0.0)).xy;
+    field.uv = pagePlace.uv;
+    field.plane = vec3f(pagePlace.steep, pageHeightM(field.relief - 1u, field.uv));
+    field.steep = 2.0 * bounds.z * field.share * bounds.w * length(vec2f(length(field.du), length(field.dv)));
   }
   let reachM = pages[page].reachM;
   field.cliff = slope > pages[page].reposeTan && reachM > fp;
@@ -54,9 +49,10 @@ fn groundContact(p: SurfaceVertex, face: Facet, local: GroundFrame, recipe: Mate
     }
 // #place stones-end
   }
-  if (field.reachM == 0.0 && field.bounds.x == field.bounds.y) { return flat; }
+  if (field.reachM == 0.0) { return flat; }
   var result = traceGround(groundDirection, fp, length(p.toEyeM));
-  if (!result.found) { result.normal = face.normal; return result; }
+  if (!result.found) { return flat; }
+  result.steps += pageSteps;
   result.normal = groundBasis * result.normal;
   return result;
 }

@@ -147,7 +147,7 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       inLight = !!request.pictureBands;
       nearFoam = false;
       active = waterView(request.debug.system);
-      pictured = !request.debug.system || !!request.pictureBands;
+      pictured = !request.debug.system || request.debug.system === 'bare' || !!request.pictureBands;
       for (const [address, { asked, lit }] of visits) {
         if (!active && !pictured || asked.moment !== request.time || !seen.has(address) || lit !== (pictured || active === 'light')) visits.delete(address);
       }

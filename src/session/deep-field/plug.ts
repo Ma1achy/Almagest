@@ -4,12 +4,12 @@ export default {
   id: 'deep-field',
   name: 'Insides and magnetic fields',
   ticket: 'deep-and-field',
-  reads: ['births', 'interior'],
+  reads: ['births', 'interior', 'worldPast'],
   gives: {
     interior: { from: ['births'], open: async take => (await import('./faces')).interiorsFrom(take) },
     magnetism: { from: ['births'], open: async take => (await import('./faces')).magnetismFrom(take) },
     planet: { from: ['births'], open: async take => (await import('./faces')).planetsFrom(take) },
-    crust: { from: ['births', 'interior'], open: async take => (await import('./crust')).crustFrom(take) },
+    crust: { from: ['births', 'interior', 'worldPast'], open: async take => (await import('./crust')).crustFrom(take) },
   },
   fields: { open: async () => (await import('../../search/field/world/inside')).insideFields },
   verbs: [{

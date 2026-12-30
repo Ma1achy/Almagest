@@ -2,6 +2,7 @@ import type { FlightFrames } from '../../core/physics/frames/flight';
 import type { Reframed } from '../../core/physics/frames/reframe';
 import { recordSystem } from '../../engine/run/worlds/records';
 import { systemFrames } from '../../engine/simulate/worlds/scene';
+import type { Design } from '../worlds/design';
 import { systemAddress } from '../star-systems/births/address';
 import { StarSystemHost, type SavedSystem, type Visit } from '../star-systems/system';
 
@@ -21,6 +22,15 @@ export class FlightSystems {
     this.target = key;
     this.hosts.set(key, host);
     host.open(saved);
+    return host;
+  }
+
+  openDesign(design: Design) {
+    const key = design.scene.frame.id;
+    const host = this.hosts.get(key) ?? new StarSystemHost(this.visit);
+    this.target = key;
+    this.hosts.set(key, host);
+    host.openDesign(design);
     return host;
   }
 
@@ -52,8 +62,11 @@ export class FlightSystems {
   frames(outside: FlightFrames): FlightFrames {
     const all = [...this.hosts.values()].filter(host => host.frame)
       .sort((a, b) => a.frame!.id < b.frame!.id ? -1 : a.frame!.id > b.frame!.id ? 1 : 0)
-      .map(({ scene, frame }) => scene ? systemFrames(scene) : { known: [frame!], solid: [], near: [] });
-    return { scene: outside.scene, known: [...outside.known, ...all.flatMap(local => local.known)],
+      .map(({ scene, frame, design }) => {
+        const local = scene ? systemFrames(scene) : { known: [frame!], solid: [], near: [] };
+        return design ? { ...local, known: [frame!.parent!, ...local.known] } : local;
+      });
+    return { scene: outside.scene, known: [...new Map([...outside.known, ...all.flatMap(local => local.known)].map(frame => [frame.id, frame])).values()],
       solid: all.flatMap(local => local.solid), near: all.flatMap(local => local.near ?? []) };
   }
 

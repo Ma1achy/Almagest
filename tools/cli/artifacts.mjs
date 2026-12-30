@@ -40,6 +40,12 @@ function table(result,format) {
 export async function compact(ask,result,register,details) {
   const {name,flags}=ask;
   if (name==='record' && result?.files) return { data: result };
+  if (name==='map' && typeof result?.svg==='string') {
+    const {svg,...data}=result;
+    if (flags.out && !flags.out.endsWith('.svg')) usage('Use --out FILE.svg for a body field map');
+    const picture=save(svg,'svg',flags.out,[data.height,data.width],register);
+    return {data:{...data,image:picture},pictures:[{file:picture.file,legend:data.field}]};
+  }
   const format=name==='dump' ? flags.as ?? 'json' : 'json';
   const out=['bench','proof','dump','survey','record','watch','doctor','stats','diff'].includes(name) ? flags.out : undefined;
   if (format==='png') {

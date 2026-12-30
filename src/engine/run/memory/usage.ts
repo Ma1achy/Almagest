@@ -31,7 +31,7 @@ interface Entry extends Residence {
 export function pieceBytes(value: object) {
   const bytes = madeBytes(value);
   // source: the ledger estimates records without buffers by their UTF-16 JSON code units
-  return bytes ? succeeded(bytes) : attempt(() => JSON.stringify(value).length * 2, cause => ({ kind: 'size', cause } as const));
+  return bytes ? succeeded(bytes) : attempt(() => JSON.stringify(value, (_, part: unknown) => typeof part === 'bigint' ? String(part) : part).length * 2, cause => ({ kind: 'size', cause } as const));
 }
 
 export class Memory {

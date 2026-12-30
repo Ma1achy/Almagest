@@ -13,7 +13,7 @@ export function pluggedJobs(list: readonly Plug[] = plugs) {
   const all = list === plugs ? plugs : [...list, ...plugs.filter(p => !list.some(item => item.id === p.id))];
   const held = new Map<string, Promise<Result<Run, JobFault>>>();
   async function open(key: string, plug: Plug, group?: 'eager' | 'rest'): Promise<Result<Run, JobFault>> {
-    const takeFor: TakeFor = universe => facesFor(all, universe)(plug);
+    const takeFor: TakeFor = (universe, dated) => facesFor(all, universe, dated)(plug);
     const load = () => typeof plug.jobs === 'function' ? plug.jobs(takeFor) : plug.jobs!.open(group, takeFor);
     const run = await attemptAsync(async () => slices(await load()), (why): JobFault => ({ kind: 'not-loaded', system: plug.name, why: String(why) }));
     if (!run.ok) held.delete(key);

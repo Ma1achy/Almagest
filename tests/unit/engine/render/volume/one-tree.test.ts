@@ -12,7 +12,7 @@ import { treeUse } from '../../../../../src/engine/render/views/debug/overlay.de
 import { gasDiscsOf } from '../../../../../src/engine/render/volume/light/galaxy-midplanes';
 import { FlatTree } from '../../../../../src/engine/render/volume/tree/content';
 import { placedFrame } from '../../../../../src/engine/render/volume/scene/origin';
-import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { VtNodeWord } from '../../../../../src/engine/render/volume/layout';
 import { visitCells, walkOctree, type CellWindow } from '../../../../../src/universe/web/octree';
@@ -24,7 +24,7 @@ import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/in
 import { buildGalaxyStructureContext } from '../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { CameraStarfieldRefiner } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 import { projectedFraction, stellarView } from '../../../../../src/engine/render/camera/flight/stellar';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../../src/makers/cosmos/galaxy/types';
 
 const ctx = buildGalaxyStructureContext(findScenario('milky_way')!.params);
 const kpcPerUnit = ctx.gas!.tables.kpcPerUnit;
@@ -226,7 +226,7 @@ it('shows placed content and reports the occupied device bytes against the same 
 });
 
 it('gives the bare picture the bricks and stars of the photograph, and a box round all of them', () => {
-  const { params } = findScenario('milky_way')!, data = generateProceduralSplats({ ...params, qualityTier: 'laptop_32k', nStellar: 100, nDustEmit: 10 });
+  const { params } = findScenario('milky_way')!, data = makeGalaxyPopulation({ ...params, qualityTier: 'laptop_32k', nStellar: 100, nDustEmit: 10 });
   const flat = new FlatTree(sceneFrame(kpcPerUnit), data, gasDiscsOf(data)), stars = new CameraStarfieldRefiner();
   stars.setWorkerContext('disc', data.structureCtx);
   const records = new Float32Array(76000 * stride), weights = new Float32Array(76000);

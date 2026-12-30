@@ -52,6 +52,9 @@ export const TWINS = {
   'src/engine/render/crowds/thin.twin.ts': {
     from: 'src/engine/render/crowds/thin.wgsl', functions: ['thinned'], emit: scalarLaw,
   },
+  'src/engine/render/camera/lens/eye/pigment.twin.ts': {
+    from: 'src/engine/render/camera/shaders/eye/pigment.wgsl', functions: ['cone_gone', 'rod_gone'], emit: scalarLaw,
+  },
   'src/core/physics/light/fresnel.twin.ts': {
     from: 'src/core/physics/light/fresnel.wgsl', functions: ['fresnel'], emit: scalarLaw,
   },

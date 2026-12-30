@@ -46,7 +46,7 @@ export async function makeAir(request: AirRequest, take: Take): Promise<Answer<S
 }
 
 // source: air-wgsl.test.ts clear sky solve, 14 to 18 seconds with the shared CPU.
-export const airJobs = { id: 'planet-air', jobs: { solve: { estimateMs: 15000 } } };
+export const airJobs = { id: 'planet-air', jobs: { solve: { estimateMs: 15000, keep: 'air-solve-1' } } };
 
 export function openAirJobs(takeFor: (universe: UniverseAsked) => Take) {
   return { id: airJobs.id, jobs: { solve: {

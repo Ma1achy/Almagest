@@ -52,9 +52,9 @@ export async function registeredFind(ask: VerbAsk, query: string, scope: string,
   if (!found.ok) return found;
   const hits = found.value.matches.map(item => ({ ...item, distancePc: len(sub(item.atPc, centre)) }))
     .filter(item => item.distancePc <= radiusPc).sort((a, b) => a.distancePc - b.distancePc || (a.address < b.address ? -1 : 1));
-  const matches = hits.slice(0, most).map(({ atPc, size, ...item }) => ({ ...item, moment, dateS: seconds(moment),
-    go: command(item.address, moment, item.radiusM, size === 'ground') }));
-  const marks = matches.map(({ address, name, why }) => ({ address, label: name ?? why, moment }));
+  const matches = hits.slice(0, most).map(({ atPc, size, moment: when = moment, ...item }) => ({ ...item, moment: when, dateS: seconds(when),
+    go: command(item.address, when, item.radiusM, size === 'ground') }));
+  const marks = matches.map(({ address, name, why, moment }) => ({ address, label: name ?? why, moment }));
   return succeeded({ address, moment, matches, marks, unavailable: found.value.unavailable ?? [],
     covered: { galaxy: parsed.value.galaxy, centrePc: centre, radiusPc, examined: found.value.examined, budget,
       truncated: found.value.truncated, omitted: hits.length - matches.length } });

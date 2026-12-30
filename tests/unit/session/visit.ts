@@ -1,15 +1,21 @@
+import { catalogueWork } from '../../../src/session/workers/catalogue-work';
+import { webBandWork } from '../../../src/engine/render/web/band-work';
+import { clusterWork } from '../../../src/kinds/cosmos/primordial/web/cluster-work';
 import { recovery } from '../../../src/app/storage/recovery';
 import { vi } from 'vitest';
+import { heard } from '../../../src/core/workers/spawn';
 import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
-import { answer, type CrewCall } from '../../../src/engine/run/jobs/crew';
+import { answerJobs, READY, type CrewCall } from '../../../src/engine/run/jobs/crew';
 import { galaxyJobs } from '../../../src/engine/render/web/galaxy-work';
 import { webTileJobs } from '../../../src/engine/simulate/web/work';
+import solidContact from '../../../src/engine/simulate/solid/plug';
 import { thingJobs } from '../../../src/kinds/shared/registry/thing-jobs';
 import { WORLD_KINDS } from '../../../src/kinds/shared/registry/world';
 import { groundJobs } from '../../../src/kinds/land/planet/land/page/work';
 import { planetPlan } from '../../../src/kinds/land/planet/requests';
 import type { Destination } from '../../../src/session/workers/address';
 import type { BareSession } from '../../../src/session/index';
+import { pluggedJobs } from '../../../src/session/plug/jobs';
 import { GLYPHS } from '../../../src/engine/render/glyphs/dots';
 import { simulated } from './device';
 import { fakeWorkerClass } from '../helpers/worker';
@@ -54,17 +60,39 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
 
   const jobs: (() => unknown)[] = [];
   let tiles = 0;
+  let primed = false;
   vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: globalThis.navigator.gpu, hardwareConcurrency: 1 });
-  const make = answer([galaxyJobs, webTileJobs, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
+  const make = answerJobs([galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, { id: planetPlan.id, jobs: groundJobs }, ...thingJobs(WORLD_KINDS)]);
+  const contactJobs = pluggedJobs([solidContact]);
   const scopes = new WeakMap<object, { onmessage?: Handler; postMessage(data: unknown): void }>();
   const TestWorker = fakeWorkerClass<unknown, unknown>(
     (message, worker, url) => {
       const name = url?.pathname.split('/').pop() ?? '';
       const data = structuredClone(message);
       if (name === 'crew.worker.ts') {
-        if ('topic' in (data as object) || crew === 'never ends') return;
-        if ((data as CrewCall).source === webTileJobs.id) tiles++;
-        jobs.push(() => worker.onmessage?.({ data: make(data as CrewCall).reply }));
+        if ('topic' in (data as object)) return;
+        const call = data as CrewCall;
+        if (crew === 'never ends') {
+          if (call.source === webTileJobs.id && call.job === 'tile' && !primed) primed = true;
+          else if (call.source !== catalogueWork.id && !(call.source === webTileJobs.id && call.job === 'stands')) return;
+        }
+        if (call.source === webTileJobs.id) tiles++;
+        jobs.push(async () => {
+          const contact = contactJobs(call.source, call.job);
+          if (!contact) {
+            const worked = await make(call);
+            if (worked) worker.onmessage?.({ data: worked.reply });
+            return;
+          }
+          heard(contact.then(async loaded => {
+            if (!loaded.ok) {
+              worker.onmessage?.({ data: { id: call.id, error: loaded.error.why } });
+              return;
+            }
+            const worked = await loaded.value(call);
+            if (worked) worker.onmessage?.({ data: worked.reply });
+          }), 'Contact job reply');
+        });
       } else {
         jobs.push(async () => {
           if (name === 'address.worker.ts') {
@@ -73,6 +101,7 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
               const before = globalThis.self;
               vi.stubGlobal('self', scope);
               try {
+                vi.resetModules();
                 await import('../../../src/session/workers/address.worker');
               } finally {
                 vi.stubGlobal('self', before);
@@ -84,6 +113,7 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
             if (!scope.onmessage) {
               const before = globalThis.self;
               vi.stubGlobal('self', scope);
+              vi.resetModules();
               await import('../../../src/session/workers/star.worker');
               vi.stubGlobal('self', before);
             }
@@ -92,7 +122,8 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
         });
       }
     },
-    (worker) => {
+    (worker, url) => {
+      if (url?.pathname.endsWith('/crew.worker.ts')) jobs.push(() => worker.onmessage?.({ data: READY }));
       scopes.set(worker, {
         onmessage: undefined,
         postMessage: (data: unknown) => { const sent = structuredClone(data); jobs.push(() => worker.onmessage?.({ data: sent })); },
@@ -111,12 +142,15 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
   await session.gpu.connect();
 
   const tick = () => new Promise(done => setTimeout(done, 0));
+  async function deliver() {
+    for (let i = 0; i < 20 && jobs.length; i++) await jobs.shift()!();
+  }
   async function settle() {
     const { numbers } = session.flat!, before = numbers.requests;
     for (let still = 0; still < 3;) {
       for (let i = 0; i < 4; i++) await tick();
       const idle = !jobs.length;
-      for (let i = 0; i < 20 && jobs.length; i++) await jobs.shift()!();
+      await deliver();
       session.markDirty();
       session.frame(width, height);
       const late = session.flat!.answer?.reading.late, whole = tiles && late && !late.some(what => what.startsWith('web')) && !late.includes('galaxies');
@@ -156,7 +190,7 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
 
   async function turn() {
     await tick();
-    if (jobs.length) await jobs.shift()!();
+    await deliver();
     session.markDirty();
     session.frame(width, height);
   }

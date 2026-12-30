@@ -1,6 +1,7 @@
 import { broken, failed, succeeded, type Result } from '../../../core/result';
 import type { Vector3 } from '../surfaces/core.ts';
 import { SPECTRA, sample, type Material } from '../surfaces/materials.ts';
+import type { SpringWater } from '../waters/face';
 import type { HangingRock } from './hanging.ts';
 import { isLandform, landform } from './landforms/place.ts';
 import { firePlace, isFire } from './landforms/fire/place.ts';
@@ -12,11 +13,39 @@ import { isLandKind, landKind } from './patterns/place.ts';
 import { isWater, waterPlace } from './landforms/water/place.ts';
 
 export interface Painting { sent: Float64Array; rough: number; soil: boolean; water?: number; closed?: number; warm?: number; open?: number; lamp?: Lamp; gloss?: number }
+export interface StandingWater {
+  levelM(x: number, y: number): number | undefined;
+  readonly tableM?: number;
+  bedM(x: number, y: number, fp: number): number;
+  spring: SpringWater;
+}
+export interface RisingSteam {
+  lossPerM(x: number, y: number, z: number, fp: number): number;
+  readonly lowM: number;
+  readonly topM: number;
+  readonly middle: readonly [x: number, y: number];
+  readonly halfM: number;
+  readonly finestM: number;
+  // false only where no steam stands within reach
+  holds(x: number, y: number, z: number, reachM: number): boolean;
+}
+export interface DeadTree { readonly x: number; readonly y: number; readonly tallM: number; readonly lean: readonly [x: number, y: number]; readonly seed: number }
+export interface DeadTrees {
+  readonly species: string;
+  // water full of silica stands about the roots
+  readonly silica?: true;
+  standing(x0: number, y0: number, x1: number, y1: number): Iterable<DeadTree>;
+}
 export interface SiteMaker {
+  deadTrees?: DeadTrees;
+  steam?: RisingSteam;
+  standing?: StandingWater;
   hangs?: HangingRock;
-  soils?: { names: string[]; sample: () => Float64Array };
+  soils?: { names: string[]; sample: () => ArrayLike<number>; exposed?(x: number, y: number, fp: number): number };
   flat(d: Vector3): [x: number, y: number, here: boolean];
   height(x: number, y: number, fp: number): number;
+  bed?(x: number, y: number, fp: number): number;
+  waterShare?(x: number, y: number, fp: number): number;
   paint(x: number, y: number, z: number, steep: number, fp: number, out: Painting, n?: Vector3): void;
 }
 export const paints = (um: readonly number[]): Record<string, Float64Array> => Object.fromEntries((Object.keys(SPECTRA) as Material[]).map(k => [k, Float64Array.from(um, x => sample(SPECTRA[k], x))]));

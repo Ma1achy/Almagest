@@ -77,6 +77,7 @@ async function ready(page: Page) {
   await page.waitForFunction(() => window.almagest?.ready, null, { timeout });
   await expect(universe(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Nearest ground' })).toBeVisible({ timeout });
+  await ask(page, 'view', 'bare', '--within', String(withinS));
   const shot = await picture(page);
   const drawn = await frame(page);
   expect(drawn.host.frame).toBeGreaterThan(0);

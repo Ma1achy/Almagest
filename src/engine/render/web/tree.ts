@@ -4,6 +4,7 @@ import { DEEPEST } from '../../../universe/catalogue/hosts';
 import { COARSEST } from '../../../universe/address/field';
 import { CellMarks, DIRECT_LEAF_MAX, MARK_STRIDE, membersOf, type BuiltMarks } from './cell-marks';
 import { starsWithinM } from '../level/galaxies';
+import type { Cell } from '../level/world';
 import { WebEntries, mpcToMetres, tileKey30 } from '../../simulate/web/entries';
 
 // source: 16 brightest real members kept at their exact places per cell (slot 0 holds heaviest halo for opensM); cells of <= 24 draw directly
@@ -36,7 +37,7 @@ export interface WebNode extends MomentCell {
   members?: Int32Array;
 }
 
-export interface WebCell {
+export interface WebCell extends Cell {
   readonly address: string;
   readonly slot: number;
   readonly level: number;
@@ -71,7 +72,7 @@ export class WebTree extends WebEntries<WebNode> {
     if (existing) return existing;
     const base = `${node.level}/${node.cell[0]}/${node.cell[1]}/${node.cell[2]}`, address = resolved ? base + '/all' : base;
     const own = { slot: 2 * node.index + (resolved ? 1 : 0), level: node.level, node, resolved };
-    const item: WebCell = { ...own, address, marks: { ...own, address: address + '/marks' } };
+    const item: WebCell = { ...own, address, marks: { ...own, address: address + '/marks', standIn: true } };
     if (resolved) node.openCell = item;
     else node.closedCell = item;
     return item;
@@ -361,6 +362,7 @@ export class WebTree extends WebEntries<WebNode> {
     const { node } = cell;
     return node.members ??= Int32Array.from(membersOf(node));
   }
+  lightIn(cell: WebCell) { return this.marks.lightIn(cell.node); }
   marksFor(cell: WebCell, spaceIndex: number): BuiltMarks {
     const { node, resolved } = cell;
     let built = resolved ? node.openMarks : node.closedMarks;

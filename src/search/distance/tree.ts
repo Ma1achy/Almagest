@@ -1,3 +1,4 @@
+import { readCatalogueRecord } from '../../universe/catalogue/read';
 import { failed, succeeded } from '../../core/result';
 import type { GalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
@@ -19,14 +20,15 @@ export async function catalogueField(laws: GalaxyLaws, how: Common, moment: Mome
   const oldestGyr = oldestStar(lawsAt(how, now, law));
   let params: ProceduralGalaxyParams;
   if (home.ok && now.eta !== law.etaNowMpc) {
-    const sky = openCatalogue({ seed, causes: galaxiesOf(how) });
-    const record = sky.recordNow(home.value, now.eta);
+    const causes = galaxiesOf(how);
+    const record = await readCatalogueRecord({ seed, causes, address: home.value, now: { eta: now.eta } },
+      () => openCatalogue({ seed, causes }));
     if (!record.ok) return failed({ kind: 'nothing-there', address: galaxy, what: record.error.message });
     params = galaxyScene(record.value.galaxy, laws.record.seed, undefined, now.eta, law);
   } else {
     params = tiered({ ...laws.params }, 'desktop_96k');
   }
-  const draw = await readDraw({ galaxy, galaxySeed, params, oldestGyr });
+  const draw = await readDraw({ galaxy, galaxySeed, params, oldestGyr }, home.ok ? { seed, how, etaMpc: now.eta } : undefined);
   if (!draw.ok) return draw;
   return succeeded(sharedField(params, galaxySeed, oldestGyr, { galaxy, seed, moment, laws: () => laws }, draw.value));
 }

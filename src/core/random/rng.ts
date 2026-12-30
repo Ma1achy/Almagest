@@ -1,7 +1,7 @@
 /**
  * Upstream provenance: Ma1achy/Rosse main @ b06d21d6f0b946285b2f0af657aa45530b617ca8
  * Pure atlas-free counter-based pcg4d RNG (Jarzynski & Olano 2020).
- * Bit-identical to Python `galaxy_jepa.splats.structs.pcg4d`.
+ * source: Galaxy JEPA Python PCG4D and Jarzynski & Olano 2020, Hash Functions for GPU Rendering.
  */
 
 export type U32x4 = [number, number, number, number];

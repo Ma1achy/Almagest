@@ -6,9 +6,9 @@ import { burst, PATCH_VAR, PATCHES, stream } from '../../../../../../../src/make
 import { MYR_PER_KPC_PER_KMS } from '../../../../../../../src/core/physics/dynamics/units';
 import * as L from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/chain';
 import { findScenario } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 
-const generateProceduralSplatsOf = (id: string) => ({ ctx: generateProceduralSplats(findScenario(id)!.params).structureCtx });
+const makeGalaxyPopulationOf = (id: string) => ({ ctx: makeGalaxyPopulation(findScenario(id)!.params).structureCtx });
 
 describe('laws of the chain', () => {
   it('draws stars from Kroupa\'s mass function', () => {
@@ -62,7 +62,7 @@ describe('bursts of star formation', () => {
 });
 
 describe('the census of a small spiral', () => {
-  const { ctx } = generateProceduralSplatsOf('flocculent'), gas = ctx.gas!, activity = 1;
+  const { ctx } = makeGalaxyPopulationOf('flocculent'), gas = ctx.gas!, activity = 1;
   let c: Census;
   beforeAll(() => { c = drawCensus(ctx, gas, activity); });
   it('is the same every time, and another seed gives another galaxy', () => {
@@ -74,6 +74,20 @@ describe('the census of a small spiral', () => {
     expect(c.q * c.scale / absorbedRate(gas, activity)).toBeCloseTo(1, 9);
     expect(c.regions.reduce((a, r) => a + r.q, 0) + c.faintQ).toBeCloseTo(c.q, -Math.floor(Math.log10(c.q)) + 6);
     expect(c.regions.every(r => r.q >= Q_LIMIT && r.held <= r.q && r.radiusPc > 0)).toBe(true);
+  });
+  it('keeps the exact mass and rank of each cluster’s brightest surviving heavy star', () => {
+    expect(c.regions.length).toBeGreaterThan(0);
+    for (const region of c.regions.slice(0, 100)) {
+      const complex = c.complexes[region.complex]!;
+      for (const member of region.members) {
+        let massSun = 0, rank = -1;
+        eachHeavyStar(gas.frame.params.seed, complex, member.k, member.msun, (mass, index) => {
+          if (member.ageMyr < L.starLife(mass) && mass > massSun) { massSun = mass; rank = index; }
+        });
+        expect(member.star).toBe(massSun);
+        expect(member.rank).toBe(rank);
+      }
+    }
   });
   it('carries its births downstream at the speed of its own rotation curve', () => {
     const k = gas.kpcPerUnit, pattern = gas.model.sample('omega', ctx.rCorotation * k); let seen = 0;

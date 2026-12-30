@@ -1,3 +1,5 @@
+import { coldTrap } from './stratosphere';
+import { stabilityN2 } from './scorer';
 import { activeStrokes, type ActiveStroke } from './storms/strokes';
 import { rainShareAt } from './rain-share';
 import { sinDeclinationAt, sunElevationRad, summerAt } from '../sun';
@@ -10,7 +12,6 @@ import {
   clampValue,
   depthScaleRatio,
   dewPointK,
-  dryLapseRateKM,
   eastNorthToTangent,
   lerpValue,
   saturationMixingRatio,
@@ -59,6 +60,7 @@ export interface WeatherSample {
   readonly groundTemperatureK: number;
   readonly dewPointK: number;
   readonly mixingRatioKgKg: number;
+  readonly upperVapourFraction?: number;
   readonly relativeHumidity: number;
   readonly wind: WindSample;
   readonly sky: SkyDiagnosis;
@@ -241,10 +243,7 @@ function columnAt(
   let ridgeWavelengthM = 12000;
   if (climateSample.ridgeHeightM > 150) {
     const zWave = climateSample.ridgeHeightM * 1.3 + 800 * depthScale;
-    const tLow = readProfile(arrays.heightsM, arrays.temperatureK, Math.max(0, zWave - 600));
-    const tHi = readProfile(arrays.heightsM, arrays.temperatureK, zWave + 600);
-    const tMid = readProfile(arrays.heightsM, arrays.temperatureK, zWave);
-    const n2 = Math.max(1e-6, (world.gravityMS2 / Math.max(tMid, 30)) * ((tHi - tLow) / 1200 + dryLapseRateKM(world)));
+    const n2 = Math.max(1e-6, stabilityN2(world, arrays, zWave, 600));
     const brunt = Math.sqrt(n2);
     const crossWind = Math.max(1, sfcWind.speed10mMS * Math.max(0, climateSample.upwindSlope + 0.4));
     ridgeWavelengthM = clampValue((2 * Math.PI * crossWind) / brunt, 2000, 60000);
@@ -254,6 +253,7 @@ function columnAt(
 
   const colInput: ColumnProfileInput = {
     ...arrays,
+    hemisphereSinDeclination: solar.hemisphereSinDeclination,
     lift,
     surfaceTemperatureK,
     groundTemperatureK,
@@ -323,6 +323,7 @@ function columnAt(
     groundTemperatureK,
     dewPointK: altDewK,
     mixingRatioKgKg: altQ,
+    upperVapourFraction: world.vapour.frost ? coldTrap(world, colInput) : undefined,
     relativeHumidity: altRh,
     wind,
     sky,

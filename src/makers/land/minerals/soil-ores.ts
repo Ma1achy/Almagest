@@ -91,6 +91,7 @@ export function evaluateOres(
     readonly volcanic: number;
     readonly hydrothermal: number;
     readonly oxidized: boolean;
+    readonly hadWater?: boolean;
     readonly plateEdge?: PlateEdge;
     readonly nearVent?: boolean;
     readonly crustAgeMyr?: number;
@@ -105,7 +106,7 @@ export function evaluateOres(
       ? 'Iron oxide concentrated along a convergent plate margin'
       : context.nearVent
         ? 'Iron oxide concentrated around a volcanic vent'
-        : context.plateEdge === 'spreading'
+        : context.hadWater !== false && context.plateEdge === 'spreading'
           ? 'Hydrothermal iron oxide precipitated near a spreading ridge'
           : context.crustAgeMyr !== undefined && context.crustAgeMyr >= 250 && context.oxidized
             ? `Ancient iron-oxide horizon preserved in ${Math.round(context.crustAgeMyr)} Myr crust`
@@ -142,11 +143,11 @@ export function evaluateOres(
 
   const sulphide = amount('troilite') + amount('pyrite') + amount('oldhamite') + amount('niningerite');
   if (sulphide >= 0.04) {
-    const sulphideWhy = context.nearVent || context.plateEdge === 'spreading'
+    const sulphideWhy = context.hadWater !== false && (context.nearVent || context.plateEdge === 'spreading')
       ? 'Hydrothermal sulphide veins precipitated along a volcanic vent or spreading ridge'
-      : context.plateEdge === 'sliding'
+      : context.hadWater !== false && context.plateEdge === 'sliding'
         ? 'Hydrothermal sulphide veins precipitated along a sliding plate fault'
-        : context.hydrothermal > 0.25
+        : context.hadWater !== false && context.hydrothermal > 0.25
           ? 'Hydrothermal sulphide veins precipitated along volcanic or fault conduits'
           : 'Immiscible sulphide phase formed in reduced or sulphur-rich melt';
     deposits.push({
@@ -168,7 +169,7 @@ export function evaluateOres(
   }
 
   const salt = amount('halite') + amount('gypsum') + amount('kieserite') + amount('epsomite') + amount('natrite');
-  if (salt >= 0.08) {
+  if (salt >= 0.08 && context.hadWater !== false) {
     deposits.push({
       kind: 'evaporite-salt',
       mineral: amount('halite') >= amount('gypsum') ? 'halite' : 'gypsum',

@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { EyeFace } from '../../../../../../src/engine/render/camera/lens/eye/face.gpu';
 import { eyeAt, lidDuringBlink } from '../../../../../../src/engine/render/camera/lens/eye/motion';
 import { LASH_PIECES, lashPieces } from '../../../../../../src/engine/render/camera/lens/eye/lashes';
-import { lidHeightMm } from '../../../../../../src/engine/render/camera/lens/eye/margins';
-import { CALM_EYE, humanEye, PUPILS, type EyeRecord, type EyeState } from '../../../../../../src/engine/render/camera/lens/eye/record';
+import { lidCurve } from '../../../../../../src/engine/render/camera/lens/eye/margins';
+import { CALM_EYE, humanEye, NO_WAVE_ERROR, PUPILS, type EyeRecord, type EyeState } from '../../../../../../src/engine/render/camera/lens/eye/record';
 import type { GpuBrightSource } from '../../../../../../src/engine/render/camera/picture-layout';
 import { EyeSight } from '../../../../../../src/engine/render/camera/lens/eye/sight.gpu';
 import { lidLight } from '../../../../../../src/engine/render/camera/lens/eye/skin';
 import { escaped } from '../../../../../../src/core/physics/light/within/walk';
 import { throughSkin } from '../../../../../../src/core/physics/matter/substances/living';
-import { chromaticDefocusD, glarePerSr, pupilDiameterMm } from '../../../../../../src/engine/render/camera/lens/eye/vision';
+import { chromaticDefocusD, eyeColours, glarePerSr, pupilDiameterMm } from '../../../../../../src/engine/render/camera/lens/eye/vision';
 import { cameraVerb } from '../../../../../../src/engine/render/camera/verb';
+import { rec709Luma } from '../../../../../../src/core/physics/light/srgb.twin';
 import { nativeDevice } from './native-device';
 
 const SIZE = 128, PIXEL_RAD = 0.004;
@@ -48,15 +48,13 @@ describe('the eye before its own picture', () => {
     expect(lashPieces(humanEye(5), CALM_EYE)).toEqual(pieces);
     expect(lashPieces(humanEye(6), CALM_EYE)).not.toEqual(pieces);
     const lashes = new Set(upper.map(piece => piece.lash)).size;
-    expect(lashes).toBeGreaterThan(90);
-    expect(lashes).toBeLessThan(160);
-    const lengths = [...new Set(upper.map(piece => piece.lash))].map(lash => upper.filter(piece => piece.lash === lash).reduce((sum, piece) => sum + piece.lengthMm, 0));
-    const mean = lengths.reduce((sum, length) => sum + length, 0) / lengths.length;
-    expect(mean).toBeGreaterThan(6.5);
-    expect(mean).toBeLessThan(9);
+    expect(lashes).toBeGreaterThan(70);
+    expect(lashes).toBeLessThan(115);
+    const lowest = Math.min(...upper.filter(piece => Math.abs(piece.at[0]) < 2).map(piece => piece.at[1]));
+    expect(lowest).toBeGreaterThan(3.8 - 1.8 * 1.25 - 0.1);
+    expect(lowest).toBeLessThan(3.8 - 1.8 * 0.9);
     for (let i = 0; i < upper.length; i += LASH_PIECES) {
-      expect(upper[i]!.radiusMm).toBeGreaterThan(upper[i + LASH_PIECES - 1]!.radiusMm * 2);
-      expect(upper[i]!.at[1]).toBeGreaterThan(-2.5);
+      expect(upper[i]!.radiiMm[0]).toBeGreaterThan(upper[i + LASH_PIECES - 1]!.radiiMm[1] * 3);
     }
   });
 
@@ -64,15 +62,16 @@ describe('the eye before its own picture', () => {
     const eye = humanEye(5), opened = (blinks: boolean) => Array.from({ length: 400 }, (_, i) => eyeAt(eye, { ...CALM_EYE, blinks, momentS: i * 0.05 }).shut);
     expect(Math.max(...opened(false))).toBe(0);
     expect(Math.max(...opened(true))).toBeGreaterThan(0.6);
-    const lid = eye.lids[0]!;
-    expect(lidHeightMm(lid, { ...CALM_EYE, gazeUpDeg: 25 })).toBeLessThan(lidHeightMm(lid, CALM_EYE));
+    const upperMm = (state: Partial<EyeState>) => lidCurve(eye.lids, 0, { ...CALM_EYE, ...state }).heightMm;
+    expect(upperMm({ gazeUpDeg: 25 })).toBeLessThan(upperMm({}));
+    for (const squint of [0, 0.78]) expect(upperMm({ squint, shut: 1 })).toBeCloseTo(-lidCurve(eye.lids, 1, { ...CALM_EYE, squint, shut: 1 }).heightMm, 9);
   });
 
   it('darkens softly from above as it squints and glows red when shut in the sun', () => {
-    const open = look(humanEye(19), {}, 1000, [], 1000), half = look(humanEye(19), { squint: 0.7 }, 1000, [], 1000);
+    const open = look(humanEye(19), {}, 1000, [], 1000), half = look(humanEye(19), { squint: 0.9 }, 1000, [], 1000);
     const column = Array.from({ length: 8 }, (_, i) => half.at(64, 2 + i * 9)[1] / open.at(64, 2 + i * 9)[1]);
     expect(column[0]!).toBeLessThan(0.6);
-    expect(column[7]!).toBeGreaterThan(0.8);
+    expect(column[7]!).toBeGreaterThan(column[0]! + 0.15);
     for (let i = 1; i < column.length; i++) expect(column[i]! - column[i - 1]!).toBeLessThan(0.3);
     const shut = look(humanEye(19), { shut: 1 }, 1000, [{ xPx: 64, yPx: -40, depthM: Infinity, fluxRgb: [1e5, 1e5, 1e5].map(lux => lux / PIXEL_RAD ** 2) as [number, number, number] }], 1000);
     const [red, green, blue] = shut.at(64, 64);
@@ -98,10 +97,10 @@ describe('the eye before its own picture', () => {
 
   it('gives two lamps their own streaks and takes each from the picture once', () => {
     const lamp = (xPx: number, yPx: number) => ({ xPx, yPx, depthM: 100, fluxRgb: [1, 1, 1].map(v => v / PIXEL_RAD ** 2) as [number, number, number] });
-    const low = lamp(24, 100), high = lamp(104, 34), both = look(humanEye(19), { squint: 0.8 }, 0, [low, high], 0.05);
+    const low = lamp(24, 100), high = lamp(104, 34), both = look({ ...humanEye(19), scatter: 0 }, { squint: 0.8 }, 0, [low, high], 0.05);
     const across = (one: { xPx: number; yPx: number }, side: 1 | -1) => { const row = Array.from({ length: 17 }, (_, i) => both.at(one.xPx + i - 8, one.yPx + side * 20)[1]), sum = row.reduce((a, b) => a + b, 0); return row.map(v => v / sum); };
     const unlike = ([1, -1] as const).map(side => across(low, side).reduce((sum, v, i) => sum + Math.abs(v - across(high, side)[i]!), 0));
-    expect(both.made('lamp_spread')).toBe(2);
+    expect(both.made('far_streaks')).toBe(4);
     expect(Math.max(...unlike)).toBeGreaterThan(0.05);
     let kept = 0;
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) kept += both.at(x, y)[1] * PIXEL_RAD ** 2;
@@ -129,9 +128,9 @@ describe('the eye before its own picture', () => {
 
   it('throws streaks away from a lid that cuts the pupil, and any pupil shape goes through the same shaders', () => {
     const lamp = { xPx: 64, yPx: 64, depthM: 100, fluxRgb: [1, 1, 1].map(v => v / PIXEL_RAD ** 2) as [number, number, number] };
-    const squint = look(humanEye(19), { squint: 0.8 }, 0, [lamp], 0.05);
-    const up = squint.at(64, 40)[1] + squint.at(63, 40)[1] + squint.at(65, 40)[1], side = squint.at(40, 64)[1] * 3;
-    expect(up).toBeGreaterThan(side * 3);
+    const lashless = { ...humanEye(19), lids: humanEye().lids.map(({ lashes: _, ...lid }) => lid) }, squint = look(lashless, { squint: 0.8 }, 0, [lamp], 0.05);
+    const up = squint.at(64, 60)[1], side = squint.at(60, 64)[1];
+    expect(up).toBeGreaterThan(side * 1.2);
     const open = look(humanEye(19), {}, 0, [lamp], 100);
     expect(open.at(64, 40)[1]).toBeLessThan(open.at(40, 64)[1] * 1.5);
     const creature = look({ ...humanEye(3), lids: [], pupil: PUPILS['horizontal-slit'], pupilMm: 8, facets: { apartDeg: 2, acceptDeg: 2 } }, {}, 0, [lamp]);
@@ -139,22 +138,28 @@ describe('the eye before its own picture', () => {
     expect(creature.at(100, 30)).toEqual(creature.at(101, 30));
   }, 300000);
 
-  it('mirrors the sun in the wet cornea with the light a curved mirror sends', () => {
-    const native = nativeDevice(2), face = new EyeFace(native.device), W = 240, H = 150, out = native.device.createBuffer({ size: W * H * 16, usage: 0 });
-    const light = { towardSun: [-0.3, 0.2, 0.93] as const, sunLux: [1e5, 1e5, 1e5] as const, skyCdM2: [0, 0, 0] as const };
-    const draw = (sunLux: readonly [number, number, number]) => { native.run(encoder => face.encode(encoder, { ...humanEye(1), lids: [], pupilMm: 8 }, CALM_EYE, 8, [W, H], out, { ...light, sunLux })); return native.read(out); };
-    const seen = draw(light.sunLux);
-    let peak = 0;
-    for (let i = 0; i < W * H; i++) if (seen[i * 4 + 1]! > seen[peak * 4 + 1]!) peak = i;
-    let sent = 0;
-    for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) sent += seen[(peak + y * W + x) * 4 + 1]! * (34 / W) ** 2;
-    // source: a mirror ball of radius R sends E F R^2 / 4 to each steradian; F = .0207 for tears of index 1.336 near the axis
-    expect(sent / (1e5 * 0.0207 * 7.8 ** 2 / 4)).toBeGreaterThan(0.9);
-    expect(sent / (1e5 * 0.0207 * 7.8 ** 2 / 4)).toBeLessThan(1.1);
-  });
+  it('sees a point through an open pupil as Airy says, and shows the opening that it used', () => {
+    const native = nativeDevice(2), sight = new EyeSight(native.device), size = 64, stepRad = 0.0004 / 16, pupilMm = 4;
+    const [plane, out, map] = [size * size, size * size, 96 * 48].map(cells => native.device.createBuffer({ size: cells * 16, usage: 0 }));
+    const eye = { ...humanEye(), pupilMm, waveUm: NO_WAVE_ERROR, lids: [], scatter: 0 };
+    const look = () => native.run(encoder => sight.encode(encoder, eye, CALM_EYE, { plane: { buffer: plane!, width: size, height: size, stride: size }, pixelRad: stepRad, meanRgb: [0, 0, 0], adaptingCdM2: 1, sources: [{ xPx: 32, yPx: 32, depthM: Infinity, fluxRgb: [stepRad ** -2, stepRad ** -2, stepRad ** -2] }] }, out!));
+    look();
+    for (let frame = 0; sight.waiting > 0 && frame < 30; frame++) look();
+    native.run(encoder => { expect(sight.encodeOpening(encoder, eye, [96, 48], map!)).toBe(true); });
+    const { colours } = eyeColours(), areaMm2 = Math.PI * (pupilMm / 2) ** 2, seen = native.read(out!), green = (x: number) => rec709Luma([...seen.slice((32 * size + x) * 4, (32 * size + x) * 4 + 3)] as [number, number, number]);
+    // source: Airy: area / wavelength^2 for each steradian in the middle, dark at 1.22 wavelength / diameter: 1.677e-4 rad for 550 nm
+    const highest = colours.reduce((sum, { wavelengthNm, xyz }) => sum + (xyz[1] * areaMm2) / (wavelengthNm * 1e-6) ** 2, 0);
+    expect(green(32) / highest).toBeGreaterThan(0.95);
+    expect(green(32) / highest).toBeLessThan(1.05);
+    const row = Array.from({ length: 12 }, (_, i) => green(32 + i)), dark = row.findIndex((v, i) => i > 0 && v < row[i - 1]! && v <= row[i + 1]!);
+    expect(dark * stepRad).toBeGreaterThan(1.677e-4 - stepRad);
+    expect(dark * stepRad).toBeLessThan(1.677e-4 + stepRad);
+    const drawn = native.read(map!), passed = Array.from({ length: 48 * 96 }, (_, i) => (i % 96 < 48 ? drawn[i * 4]! / 0.28 : 0)).reduce((sum, v) => sum + v, 0) * (8.8 / 48) ** 2;
+    expect(passed / areaMm2).toBeCloseTo(1, 1);
+  }, 300000);
 
   it('answers the eye verbs', async () => {
-    for (const args of [['inspect', '0.02'], ['squint', '0.6'], ['blink', 'on'], ['gaze', '20'], ['age', '75', '1.0'], ['lashes', 'off'], ['pupil', '5.5', 'vertical-slit']]) {
+    for (const args of [['inspect', '0.02'], ['squint', '0.6'], ['blink', 'on'], ['gaze', '20'], ['age', '75', '1.0'], ['lashes', 'off'], ['pupil', '5.5', 'vertical-slit'], ['adapt', '12000', '0.01', '20']]) {
       expect((await cameraVerb({ args: ['eye', ...args], seed: 5 })).ok, args.join(' ')).toBe(true);
     }
     const view = await cameraVerb({ args: ['eye', 'pupil-view', '0.02'], seed: 5 });

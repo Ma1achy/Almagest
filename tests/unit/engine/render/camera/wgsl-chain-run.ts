@@ -13,6 +13,8 @@ import {
   type MeteredExposure,
 } from '../../../../../src/engine/render/camera/capture/meter';
 import type { CameraStageSwitches, InstrumentRecord } from '../../../../../src/engine/render/camera/capture/records';
+import { eyeLives } from '../../../../../src/engine/render/camera/lens/eye/alive';
+import { EyeSenses } from '../../../../../src/engine/render/camera/lens/eye/senses.gpu';
 import { eyeOfMedium } from '../../../../../src/engine/render/camera/lens/eye/record';
 import { EyeSight } from '../../../../../src/engine/render/camera/lens/eye/sight.gpu';
 import {
@@ -34,6 +36,7 @@ import sensorSource from '../../../../../src/engine/render/camera/shaders/sensor
 
 const lookPackSource = srgbWgsl + lookPackWgsl;
 import {
+  eyeColourSense,
   packBridgeParams,
   packFocusMotionParams,
   packSensorParams,
@@ -365,13 +368,16 @@ export function runCameraWgslChain(
   const bounds = computePlaneStretchBounds(current, width, height, stride, instrument.tone);
   const refGreyCdM2 = (12.5 * metered.fNumber * metered.fNumber) / Math.max(1e-9, metered.iso * metered.exposureS);
   const useStretch = instrument.tone.kind === 'survey' || instrument.tone.kind === 'press' || instrument.tone.kind === 'xray' || instrument.tone.kind === 'look';
+  if (instrument.medium.kind === 'eye') {
+    const sense = eyeColourSense(instrument, bands), life = eyeLives(eyeOfMedium(instrument.medium).record, undefined, { fieldCdM2: adaptCd, usualCdM2: adaptCd, rodShare: sense.rodShare, lamps: [] }, input.momentS ?? 0, 1);
+    current = onDevice({ ...seen, plane: current }, threads, (device, encoder, buffer, to) => new EyeSenses(device).encode(encoder, { ...seen, buffer }, life, sense, 1, to));
+  }
   const bridgeBuf = packBridgeParams(instrument, stages, {
     width,
     height,
     stride,
     alreadySrgb: false,
     refGreyCdM2,
-    adaptCdM2: adaptCd,
     blackFloor: useStretch ? bounds.blackFloor : 0,
     whiteSpan: useStretch ? bounds.whiteSpan : refGreyCdM2,
     flatCard: bounds.flatCard,

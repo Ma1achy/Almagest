@@ -128,7 +128,7 @@ export function openMinerals(take: Take, _universe: UniverseAsked): Face<DepthMi
           }
         : undefined;
 
-      const built = buildWorldProfile({ system, body, moment: asked.moment, crustAt, hostMagnetism });
+      const built = buildWorldProfile({ system, body, moment: asked.moment, crustAt, hostMagnetism, past: crust?.surface?.past });
       if (!built.ok) {
         return failed({ kind: 'nothing-there', address: asked.address, what: `world before formation (${built.error.ageGyr.toFixed(3)} Gyr)` });
       }

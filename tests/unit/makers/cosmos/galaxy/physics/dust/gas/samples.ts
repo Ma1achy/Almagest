@@ -7,8 +7,8 @@ export const p = PRESETS.spiral;
 
 export function draw(params: typeof p) {
   const ctx = build(params);
-  const { splats } = emitGasFieldDust(ctx.gas!, 512, 1);
-  return splats.map((s, id) => ({ ...s, id, flux: s.tau * s.sx * s.sy * 1e4 }));
+  const { cloudRows } = emitGasFieldDust(ctx.gas!, 512, 1);
+  return cloudRows.map((s, id) => ({ ...s, id, flux: s.tau * s.sx * s.sy * 1e4 }));
 }
 
 export function change(a: ReturnType<typeof draw>, b: ReturnType<typeof draw>) {

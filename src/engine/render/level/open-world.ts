@@ -1,3 +1,5 @@
+import type { Jobs } from '../../run/jobs/queue';
+import type { MarkView } from '../../../core/plugs/views';
 import type { CameraState } from '../camera/flight/state';
 import type { Take } from '../../../universe/address/faces';
 import type { WebRequest } from '../../../universe/web/gives';
@@ -5,7 +7,7 @@ import type { BareRequest } from '../frame/choice';
 import type { BodyScene } from '../../simulate/worlds/scene';
 import type { FlatScene, FlatSpace } from '../debug-picture/scene';
 import type { SystemView } from './system';
-import type { Cell, WorldLevel } from './world';
+import type { Cell, FrameReading, WorldLevel } from './world';
 
 export type ByKind = Map<string, { count: number; colour: number }>;
 export type HostLevel = 'web' | 'galaxies' | 'stars' | 'systems' | 'ground' | 'orbits' | 'changes' | 'sea' | { readonly level: string } | `${string}/${string}`;
@@ -28,11 +30,12 @@ export interface OpenWorld {
   news?(request: BareRequest): boolean;
   levels(ask: WorldAsk): Readonly<Record<string, WorldLevel<Cell>>>;
   about?(key: string): object | undefined;
-  drawView?(out: FlatScene, view: string, request: BareRequest): void;
+  drawView?(out: FlatScene, view: string, request: BareRequest, reading?: FrameReading, marks?: MarkView): void;
   drawPicture?(out: FlatScene): void;
 }
 export interface WorldHost extends WebRequest {
   readonly take: Take;
+  jobs?(): Pick<Jobs, 'request'> | undefined;
   cause(name: string): number;
   wake(): void;
 }

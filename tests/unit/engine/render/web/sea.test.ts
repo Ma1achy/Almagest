@@ -13,6 +13,7 @@ import type { LatticeCell } from '../../../../../src/universe/interface';
 import { EndlessWeb } from '../../../../../src/session/web/stream';
 import { markPoints } from '../debug-picture/mark-positions';
 import { testRows } from '../../simulate/web/tiles';
+import { sampleOctant } from '../../../../../src/engine/simulate/web/stands';
 
 const viewAt = (nowS: number) => {
   const view = new FlatView(), root = universeFrame(), place: FramePosition = { frame: root, cell: [0, 0, 0], offset: [0, 0, 0] };
@@ -25,6 +26,27 @@ const drawn = (words: Uint32Array, nowS: number) => {
   const at = markPoints(viewAt(nowS), words);
   return Array.from({ length: at.length / 4 }, (_, i): Vec3 => [at[4 * i]!, at[4 * i + 1]!, at[4 * i + 2]!]);
 };
+
+it('shares the packed octant between marks and light across a rebase and rejects old growth replies', () => {
+  const sea = new WebSea(1, 1), cell: LatticeCell = { level: 10, cell: [3, 5, 2] };
+  sea.put(cell);
+  const tile = [...sea.shown][0]!, octant = 5;
+  const queued = sampleOctant(sea.seed, sea.growthFactor, cell, octant);
+  sea.keepSamples(tile, octant, queued, 1);
+  expect(sea.block(tile, octant, 0).count).toBe(standsPerOctant(cell.level));
+  expect(tile.samples[octant]).toBe(queued);
+  const light = [...sea.standSamples(tile, octant)];
+  expect(light.length).toBeGreaterThan(0);
+  sea.rebase([40, 60, 20]);
+  sea.block(tile, octant, 1);
+  expect([...sea.standSamples(tile, octant)]).toEqual(light);
+  expect(tile.samples[octant]).toBe(queued);
+  expect(queued.byteLength).toBe(40 * standsPerOctant(cell.level));
+  sea.useGrowth(0.5);
+  sea.keepSamples(tile, octant, queued, 1);
+  expect(tile.samples[octant]).toBeUndefined();
+  expect([...sea.standSamples(tile, octant)]).not.toEqual(light);
+});
 
 it('places arriving tile and sea marks at their fixed positions with zero travel and coarse-field voids and threads', () => {
   const sky = openCatalogue({ seed: 1 }), child: LatticeCell = { level: 11, cell: [3, 5, 2] }, parent = parentOf(child);

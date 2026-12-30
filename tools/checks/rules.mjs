@@ -77,6 +77,7 @@ export const SAYS = {
   frame: 'The id of a frame is the address of what stands there. With a name of its own two of them would be one place.',
   storage: 'Only the page keeps things in the browser. Take a small store { get, set } as an argument.',
   short: 'The length of a name follows its reach. Give an exported name a plain or descriptive word; symbols of physics stay inside their formula.',
+  'retired-splat': 'Splats belong only to lens defocus. Name the point source or physical field the code actually handles.',
   unchecked: 'The type check passes over this place, so a name that is not there stops the page and nobody says so before. Take the marker out and mend what the check then says.',
   timer: 'A timer hides a missing event or polls for work. Answer on the completion promise, message or animation frame instead.',
   ...ENGINE_SAYS,
@@ -190,7 +191,7 @@ function* inexact(tree) {
 }
 
 /** Every place that breaks a rule. `files`: path from the root -> text. `key` names a place by its last folder and its text, not by its line or its place in the tree, so that moving folders changes nothing. */
-export function barePage(files) { return bareImports(files, imports, resolved); }
+export function barePage(files, roots) { return bareImports(files, imports, resolved, roots); }
 export function worldOfKinds(files) { return bareImports(files, imports, resolved, worldFiles(files), drawing, 'world'); }
 
 const SYSTEMS = LAYERS.findIndex(l => l.includes('session'));
@@ -224,9 +225,21 @@ const EXACT_FILES = new Set([
 ]);
 const isExactFile = (file, home) => home === 'universe' || EXACT_FILES.has(file) || EXACT_PREFIXES.some(p => file.startsWith(p));
 
+const retiredSplat = text => /\b(?:splat[a-z]*|[a-z]+splat(?:s|ted|ting)?)\b/i.test(text
+  .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+  .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+  .replaceAll('_', ' '));
+
 export function places(files, bare = barePage(files), tables = files) {
   const out = [], near = f => f.split('/').slice(-2).join('/');
   for (const [file, text] of files) {
+    if (file.startsWith('src/') && !file.startsWith('src/engine/render/camera/lens/')) {
+      const note = (line, what) => out.push({ rule: 'retired-splat', file, line, key: `${near(file)}: ${what}`, what });
+      if (retiredSplat(file)) note(1, 'uses the retired term in its path');
+      text.split('\n').forEach((row, i) => {
+        if (retiredSplat(row)) note(i + 1, 'uses the retired term in source');
+      });
+    }
     if (!/\.(ts|wgsl)$/.test(file) || file.endsWith('.d.ts')) continue;
     const tree = file.endsWith('.ts') ? treeOf(file, text) : null;
     const home = part(file), page = PAGE.includes(home), layer = isPlug(file) ? SYSTEMS : layerOf(file);

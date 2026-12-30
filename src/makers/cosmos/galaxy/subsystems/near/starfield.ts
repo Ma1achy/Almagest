@@ -1,11 +1,11 @@
 import { pcg4d } from '../../../../../core/random/rng';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent } from '../../types';
+import { STELLAR_POINT_FLOATS as STRIDE, SourceShape, GalacticComponent } from '../../types';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { attenuationKLambda } from '../../spectrum/emission/stellar-spectra';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE } from '../../spectrum/band-table';
 import { smoothstep01 } from '../galaxy-field';
 import { evalDiscWarpZ } from '../disc/warp';
-import { SplatBufferWriter } from '../writer';
+import { StellarPointWriter } from '../writer';
 import type { FieldInput } from './population';
 
 // source: FSPS 0.4, MIST isochrones, solar metals, Kroupa IMF
@@ -129,7 +129,7 @@ export class NearField {
   private readonly cells = new Map<string, FieldCell>();
   private stamp = 0;
   private readonly size: number[];
-  private readonly writer = new SplatBufferWriter(1);
+  private readonly writer = new StellarPointWriter(1);
   draws = 0; over = 0;
 
   constructor(readonly n: FieldInput, far: (l: number) => number) {
@@ -221,7 +221,7 @@ export class NearField {
         const m = rank(p, n0 + uni(r[1]!) * (n1 - n0), m0), l = lightOf(m), g = COLOUR[p]![Math.min(COLOUR[p]!.length - 1, Math.floor((m - FIRST) / STEP))]![Math.floor(uni(r[2]!) * SPREAD)]! / 100;
         w.count = 0;
         w.emit({ x, y, z, sx: 1e-4, sy: 1e-4, sz: 1e-4, qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: l, u0: HOT.age, u1: HOT.metals,
-          tauV0: 0, microDetail: -.125 * starDepth(g), dustOrNeb: 0, clsId: 1, component: SplatComponent.CLUMP, archetype: SplatArchetype.POINT_STAR, seedId: r[3]! >>> 0 });
+          tauV0: 0, microDetail: -.125 * starDepth(g), dustOrNeb: 0, clsId: 1, component: GalacticComponent.CLUMP, archetype: SourceShape.POINT_STAR, seedId: r[3]! >>> 0 });
         if ((n + 1) * STRIDE > records.length) {
           const more = new Float32Array(Math.max(4 * STRIDE, 2 * records.length));
           new Uint32Array(more.buffer).set(new Uint32Array(records.buffer));

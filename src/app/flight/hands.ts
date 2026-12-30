@@ -3,12 +3,12 @@ import { listenKeys, listenPointer } from '../../ui/controls/browser';
 import { STEP_SECONDS, Hands } from '../../ui/controls/hands';
 import { Layout } from '../../ui/controls/names';
 import { Profile } from '../../ui/controls/profile';
-import type { bareControls } from '../views/controls.dev';
+import type { visitBar } from './bar';
 import { BareSteer } from './steer';
 
 export type BareHands = ReturnType<typeof bareHands>;
 
-export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar, message, button }: ReturnType<typeof bareControls>, muted: () => boolean) {
+export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar, message, button }: ReturnType<typeof visitBar>, muted: () => boolean) {
   const steer = new BareSteer(session);
   const hands = new Hands(Profile.read(null).profile, () => steer.mode);
   listenPointer(canvas, event => hands.say(event), { place: (x, y) => [x * devicePixelRatio, y * devicePixelRatio], thumb: () => steer.mode === 'fly' });
@@ -45,8 +45,8 @@ export function bareHands(session: BareSession, canvas: HTMLCanvasElement, { bar
   return {
     steer,
     frame(now: number) {
-      hands.frame(now, said => { if (!muted()) steer.take(said, STEP_SECONDS); });
-      if (steer.moving) session.markDirty();
+      hands.frame(now, said => { if (!session.held && !muted()) steer.take(said, STEP_SECONDS); });
+      if (!session.held && steer.moving) session.markDirty();
       refresh();
     },
   };

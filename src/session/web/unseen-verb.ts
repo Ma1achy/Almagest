@@ -7,6 +7,14 @@ const WAY_SET = new Set<string>(STANDARD_WAYS);
 
 export async function popsVerb(ask: VerbAsk): Promise<Result<unknown, VerbFault>> {
   const action = ask.args[0] ?? 'all';
+  if (action === 'landing') {
+    const { liveIn, inquired } = await import('../agent-tools/answer');
+    const live = liveIn(ask);
+    if (!live.ok) return live;
+    const result = await inquired<import('../inquiry').Waiting>(live.value, { of: 'late' });
+    if (!result.ok) return result;
+    return succeeded({ landings: result.value?.landings, units: { heightMoves: 'count', largestPx: 'px' } });
+  }
   if (action === 'fields') {
     return succeeded({
       cheapThresholdMs: CHEAP_FIELD_MS,
@@ -43,6 +51,6 @@ export async function popsVerb(ask: VerbAsk): Promise<Result<unknown, VerbFault>
   }
   return failed({
     kind: 'usage',
-    say: `Choose one of: all, ${STANDARD_WAYS.join(', ')}, planted, fields, visits`,
+    say: `Choose one of: all, ${STANDARD_WAYS.join(', ')}, planted, fields, visits, landing`,
   });
 }

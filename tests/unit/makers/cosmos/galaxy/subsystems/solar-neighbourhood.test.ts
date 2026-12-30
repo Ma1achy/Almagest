@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CATALOGUE_V, POPULATION_REDDEST, ageForColour, catalogueStars, meanExtinctionV, ownedByCatalogue,
 } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/solar-neighbourhood';
-import { generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { generateBaseStars } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { MILKY_WAY_KPC_PER_UNIT, MILKY_WAY_STRUCTURE, SUN_POSITION } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { attenuationKLambda } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 
@@ -38,13 +38,13 @@ describe('solar-neighbourhood catalogue', () => {
     expect(ownedByCatalogue(...at, 50e-6, kpc)).toBe(true);
   });
   it('packs retained procedural stars without holes before appending the catalogue', () => {
-    const data = generateProceduralSplats({...PRESETS.spiral, ...MILKY_WAY_STRUCTURE});
+    const data = makeGalaxyPopulation({...PRESETS.spiral, ...MILKY_WAY_STRUCTURE});
     const ctx = data.structureCtx;
     const {buf, count} = generateBaseStars(ctx, data.resolvedStarLum1e6LsunR, ctx.params.nStellar, 1);
     expect(count).toBeGreaterThan(stars.length);
     let holes = 0;
     for (let i = 0; i < count; i++) {
-      if (!buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.scale]) holes++;
+      if (!buf[i * STELLAR_POINT_FLOATS + Word.scale]) holes++;
     }
     expect(holes).toBe(0);
   });

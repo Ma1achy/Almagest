@@ -1,3 +1,6 @@
+import { stabilityN2 } from './scorer';
+import { extinctionPerKm } from '../../../../core/physics/light/dust/extinction';
+import { waveLayers } from './wave-ice';
 import { flowingSky } from './flow';
 import {
   clamp01,
@@ -28,14 +31,6 @@ import {
 } from './cloud-kinds';
 import { finishSkyDiagnosis, readProfile } from './precip';
 
-function stabilityN2(world: WeatherWorld, col: ColumnProfileInput, altitudeM: number, halfSpanM: number): number {
-  const tLow = readProfile(col.heightsM, col.temperatureK, Math.max(0, altitudeM - halfSpanM));
-  const tHigh = readProfile(col.heightsM, col.temperatureK, altitudeM + halfSpanM);
-  const tMid = readProfile(col.heightsM, col.temperatureK, altitudeM);
-  const dTdz = (tHigh - tLow) / Math.max(2 * halfSpanM, 10);
-  return (world.gravityMS2 / Math.max(tMid, 30)) * (dTdz + dryLapseRateKM(world));
-}
-
 function shearMag(col: ColumnProfileInput, altitudeM: number, halfSpanM: number): number {
   const du = readProfile(col.heightsM, col.windEastMS, altitudeM + halfSpanM)
     - readProfile(col.heightsM, col.windEastMS, Math.max(0, altitudeM - halfSpanM));
@@ -50,12 +45,6 @@ function vapourLoadRelative(world: WeatherWorld, col: ColumnProfileInput, altitu
   const qs = saturationMixingRatio(world, t, p);
   const rho = p / (specificGasConstant(world) * Math.max(t, 25));
   return ((qs * rho) / 0.0094) * Math.min(WATER_VAPOUR.liquidDensityKgM3 / world.vapour.liquidDensityKgM3, 3);
-}
-
-const MICROMETRES_TO_PER_KM = 1e9;
-export function extinctionPerKm(massKgM3: number, radiusUm: number, densityKgM3: number): number {
-  // source: large-particle limit, extinction efficiency 2: 3 LWC / (2 density radius)
-  return 1.5 * massKgM3 * MICROMETRES_TO_PER_KM / (radiusUm * densityKgM3);
 }
 
 function liquidExtinctionPerKm(
@@ -365,36 +354,7 @@ export function diagnoseSky(
     sheets.push({ ...highSheet, cover: highCoverTarget });
   }
 
-  if (col.ridgeWaveAmpM > 120 && climate.ridgeHeightM > 200) {
-    const waveBaseM = climate.ridgeHeightM * 0.95 + 400 * depthScale;
-    const waveRh = readProfile(col.heightsM, col.relativeHumidity, waveBaseM);
-    if (waveRh > 0.62) {
-      const waveT = readProfile(col.heightsM, col.temperatureK, waveBaseM);
-      const waveIce = smoothRange(-30, -40, waveT - world.vapour.triplePointK);
-      const wavePartial: Omit<CloudLayer, 'kindName'> = {
-        baseM: waveBaseM,
-        topM: waveBaseM + 550 * depthScale,
-        cover: smoothRange(0.62, 0.88, waveRh),
-        extinctionPerKm: lerpValue(14, 3, waveIce),
-        iceShare: waveIce,
-        cellWidthM: col.ridgeWavelengthM,
-        wave: { eastMS: readProfile(col.heightsM, col.windEastMS, waveBaseM),
-          northMS: readProfile(col.heightsM, col.windNorthMS, waveBaseM) },
-        lumpiness: 0.1,
-        rolls: 0.8,
-        turrets: 0,
-        fray: 0.15,
-        virgaDepthM: 0,
-        holes: 0,
-        billowHeightM: 0,
-        cavumPits: 0,
-        driftEastMS: 0,
-        driftNorthMS: 0,
-        cause: 'orographic-wave',
-      };
-      sheets.push({ ...wavePartial, kindName: classifySheetName(wavePartial, depthScale) });
-    }
-  }
-
-  return flowingSky(world, col, finishSkyDiagnosis(world, col, climate, rainShare, depthScale, lclM, sheetBaseM, deckCover, frontalRainMmH, sheets, heaps, storm));
+  const layers = waveLayers(world, col, sheets, climate.ridgeHeightM, depthScale);
+  const sky = finishSkyDiagnosis(world, col, climate, rainShare, depthScale, lclM, sheetBaseM, deckCover, frontalRainMmH, layers, heaps, storm);
+  return flowingSky(world, col, sky);
 }

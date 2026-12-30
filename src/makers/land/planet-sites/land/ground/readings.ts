@@ -4,10 +4,14 @@ import type { Vector3 } from '../../../../../core/math/vec';
 import { clamp, dot } from '../../../terrain/noise';
 import { heatOf, plateNode, plateVelocityMmYr, PLATE_ROW } from '../../living/crust';
 import { daylight, readAt } from '../../living/globe';
-import { DEEP_M, growing, type Living, type IncisedSheet } from '../../living/ground/relief';
+import { DEEP_M, growing, rockShares, type Forming, type Living, type IncisedSheet } from '../../living/ground/relief';
 import { hasPlants, wet } from '../../wet';
 import type { Planet } from '../../living/record';
 import type { Sheet, World } from './relief';
+
+export function formingReading({ planet }: Forming, up: Vector3, shares: Float64Array) {
+  rockShares(planet.seed, up, shares.fill(0), 1);
+}
 
 export function waterDepthAt(h: number, freshCode: number): number {
   if (h < 0) return -h;

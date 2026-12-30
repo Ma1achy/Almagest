@@ -2,7 +2,7 @@ export type Rule = 'layer' | 'engine-layer' | 'world-camera' | 'core-physics' | 
   | 'suffix' | 'gpu' | 'gpu-idle' | 'worker' | 'worker-idle' | 'worker-import' | 'worker-window' | 'gen' | 'gen-tool' | 'dev' | 'dev-only' | 'twin' | 'twin-idle' | 'twice' | 'hot' | 'hot-import'
   | 'plug' | 'plug-form' | 'swallow' | 'log-only' | 'throws' | 'result-type' | 'result-unread' | 'unwrap' | 'rust-swallow'
   | 'rust-mod-name' | 'crate-folder-size' | 'rust-dir-pure' | 'single-child-dir' | 'folder-name-budget' | 'no-src-imports-tools'
-  | 'switch' | 'private-path' | 'private-address' | 'scratch' | 'credential' | 'launch' | 'by-name' | 'stopwatch';
+  | 'switch' | 'private-path' | 'private-address' | 'scratch' | 'credential' | 'launch' | 'by-name' | 'stopwatch' | 'retired-splat';
 export interface Listed { rule: Rule; key: string; /** Who had the file when it was listed: it moves after that branch has joined. */ held?: string }
 export interface Place extends Listed { file: string; line: number; what: string }
 export const LAYERS: string[][];
@@ -14,5 +14,5 @@ export function against<F extends Listed>(list: readonly Listed[], found: readon
 export function hiddenSources(root: string): string[];
 export function read(root: string): Map<string, string>;
 export function worldOfKinds(files: ReadonlyMap<string, string>): { bytes: number; files: string[]; violations: Place[] };
-export function barePage(files: ReadonlyMap<string, string>): { bytes: number; files: string[]; violations: Place[] };
+export function barePage(files: ReadonlyMap<string, string>, roots?: readonly string[]): { bytes: number; files: string[]; violations: Place[] };
 export function folderPlaces(files: ReadonlyMap<string, string>, paths?: ReadonlySet<string>, tree?: ReadonlyMap<string, string>): Place[];

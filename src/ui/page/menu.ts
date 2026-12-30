@@ -89,7 +89,7 @@ export class MenuPage {
       const valueX = Math.max(x + w + G * K, Math.min(column, x + most - needed));
       if (on) { d.rect(x - 3 * K, y - 2 * K, w + 6 * K, 12 * K, WHITE); d.text(name, x, y, r.held ? DIM : BLACK, K); } else d.text(name, x, y, c, K);
       const act = () => { const again = m.page!.row === i; m.choose(i); if (r.run && (!r.step || again) || again && r.type) m.press('set'); };
-      z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: left - 6, y: y - Math.round((pitch - 8 * K) / 2), w: x - left + Math.min(most, r.text && !home ? valueX - x + measure(r.text) * V + 8 : w + 12), h: pitch - 1, on: r.lit, act });
+      z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: left - 6, y: y - Math.round((pitch - 8 * K) / 2), w: x - left + Math.min(most, r.text && !home ? valueX - x + measure(r.text) * V + 8 : w + 12), h: pitch - 1, on: r.lit, act, over: r.over });
       if (home) { if (r.text) { if (!under) d.text(fit(r.text, f.W - x - w - 24), x + w + 12, y + 4, GREY); else d.text(fit(r.text, most), x, y + 8 * K + 7, GREY); } return; }
       if (typing) {
         const X = valueX, Y = y + 7 * (K - V), room = Math.min(110 * V, f.W - X - 12); let shown = typing.text; while (shown && measure(shown) * V > room - 6) shown = shown.slice(1);

@@ -5,6 +5,7 @@ import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { changeLevel } from './saving/change-level';
 import type { OpenUniverse } from './world';
 import type { StarSelection } from '../engine/render/star-life/level';
+import { designBranches } from './worlds/design-branches';
 import { starBranches } from './worlds/branches';
 import type { WebSelection } from '../engine/render/level/web';
 import type { Cell, World, WorldLevel } from '../engine/render/level/world';
@@ -35,16 +36,18 @@ export function worldLevels(request: BareRequest, { around, selection, webSelect
   const camera = widened(request.camera, request.room ?? 0);
   const plugged = worlds?.levels({ request, camera, bodies, systems: scenes, shot });
   const known = bodies || supplied?.size || around.charts?.byFrame.size;
+  const surroundings = around.levels(request, camera, webSelection);
   const levels: Record<string, WorldLevel<Cell>> = {
-    ...around.levels(request, camera, webSelection),
+    ...surroundings,
+    galaxies: designBranches(surroundings.galaxies, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : [])),
     ...starBranches(request, selection, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []), scenes, around.charts, around.nearby, !!shot, !!ground),
-    ...ground && { ground: ground.level(patches, request.depthBar, worlds?.groundTake && { take: worlds.groundTake, moment: request.time }) },
+    ...ground && { ground: ground.level(patches, request.depthBar, worlds?.groundTake && { universe: worlds.universe, take: worlds.groundTake, moment: request.time }) },
     ...plugged?.levels,
     ...changeMarks?.length && { changes: changeLevel(changeMarks) },
   };
   worlds?.hang(levels);
   return {
-    roots: [...around.roots, ...known ? ['stars'] : [], ...plugged?.roots ?? [], ...changeMarks?.length ? ['changes'] : []],
+    roots: [...new Set([...around.roots, 'galaxies']), ...known ? ['stars'] : [], ...plugged?.roots ?? [], ...changeMarks?.length ? ['changes'] : []],
     spaces: [...around.spaces, ...plugged?.spaces ?? [], { frame: request.frames.scene, cell: [0, 0, 0] }],
     levels,
   };

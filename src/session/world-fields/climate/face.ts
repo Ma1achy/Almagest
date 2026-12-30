@@ -5,16 +5,14 @@ import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { worldFor } from '../../../engine/run/fields/near';
 import { climateFromGlobe, climateOverDryGround } from '../../../kinds/land/planet/living/air/weather-climate';
 import { broadGroundM } from '../../../kinds/land/planet/living/ground/broad';
-import { MONTHS, sampleClimateAt, sampleClimateMonth, type ClimateSample, type WorldClimate } from '../../../makers/land/climate';
+import { MONTHS, gridOf, sampleClimateAt, sampleClimateMonth, type ClimateSample, type WorldClimate } from '../../../makers/land/climate';
 import { groundRelief } from '../../../makers/land/planet-sites/land/ground/relief';
 import { finerClimate, type Globe } from '../../../makers/land/planet-sites/living/globe';
-import { livingPlanet } from '../../../makers/land/planet-sites/living/of-body';
 import type { Climate } from '../../../makers/land/climate/gives';
 import type { ClimateMean } from '../../../makers/land/weather';
 import { climateOver } from '../../../search/field/site';
 import type { Answer, Face, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
-import { landOf, surfaceOf } from '../../star-systems/scene';
 import { climateUnderWorks } from './shade';
 import type { StarSystem } from '../../../universe/systems/record';
 
@@ -51,20 +49,25 @@ async function localClimate(take: Take, asked: PlaceAsked): Promise<Answer<{
   const found = await planets.value.of(asked);
   if (!found.ok) return found;
   const { system, body } = found.value;
-  const model = surfaceOf(system, body).planet;
-  if (model?.giant) return failed({ kind: 'part-not-in-yet', what: 'seasonal climate of a gas giant' });
-  if (model) {
-    const held = await globeSoon(model, body.radius);
+  if (body.make === 'giant' || body.make === 'neptune') return failed({ kind: 'part-not-in-yet', what: 'seasonal climate of a gas giant' });
+  const crust = await take('crust');
+  if (!crust.ok) return crust;
+  const opened = await crust.value.of(asked);
+  if (!opened.ok) return opened;
+  const surface = opened.value.surface;
+  if (!surface?.planet) return failed({ kind: 'part-not-in-yet', what: 'the surface and atmospheric inputs to the climate' });
+  const { planet, land, radiusM } = surface;
+  if (land.planet) {
+    const held = await globeSoon(planet, radiusM);
     if (!held.ok) return held;
     const globe = held.value;
-    const heightM = (direction: Vec3) => broadGroundM(model, globe, direction);
+    const heightM = (direction: Vec3) => broadGroundM(planet, globe, direction);
     return succeeded({ climate: globe.seasonal, heightM, system, bodyId: body.id, globe,
-      forcing: () => forcingOf(globe.seasonal, () => climateFromGlobe(model, globe)) });
+      forcing: () => forcingOf(globe.seasonal, () => climateFromGlobe(planet, globe)) });
   }
-  const planet = livingPlanet(system, body);
-  const land = worldFor(landOf(system, body), body.radius);
-  const climate = climateOver(land, planet);
-  const heightM = groundRelief(land, 0);
+  const world = worldFor(land, radiusM);
+  const climate = climateOver(world, planet);
+  const heightM = groundRelief(world, 0);
   return succeeded({ climate, heightM, system, bodyId: body.id,
     forcing: () => forcingOf(climate, () => climateOverDryGround(climate, heightM)) });
 }
@@ -94,7 +97,12 @@ export function workedClimateFrom(take: Take): Face<WorkedClimate> {
 }
 
 export function climateAtDate(climate: WorldClimate, forcing: ClimateMean, groundM: (direction: Vec3) => number, moment: Moment, globe?: Globe): SeasonalClimate {
-  return { ...seasonAtDate(climate, groundM, moment, globe), forcing };
+  const { warmth } = climate.record;
+  const solution = climate.solution;
+  return { ...seasonAtDate(climate, groundM, moment, globe), forcing,
+    ...'meanSeaLevelK' in warmth && { referenceWarmthK: warmth.meanSeaLevelK },
+    meanSeaLevelK: gridOf(solution.cellsAFace).mean(solution.meanSeaLevelK),
+  };
 }
 
 function seasonAtDate(climate: WorldClimate, groundM: (direction: Vec3) => number, moment: Moment, globe?: Globe): WorkedClimate {

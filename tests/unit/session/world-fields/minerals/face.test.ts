@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findPlace } from '../../../../../src/app/measure/routes/places.dev';
 import { failed, succeeded } from '../../../../../src/core/result';
 import { solveBodyEnvironment } from '../../../../../src/makers/cosmos/magnetism/face';
+import historiesPlug from '../../../../../src/makers/cosmos/interiors/plug';
 import type { ClimateSample } from '../../../../../src/makers/land/climate/sample';
 import agesPlug from '../../../../../src/session/ages/plug';
 import deepFieldPlug from '../../../../../src/session/deep-field/plug';
@@ -47,7 +48,7 @@ it('includes shielding by a measured local field even when the world has no equa
   expect(await sample(100_000)).toBeLessThan(await sample(0));
 });
 
-const basePlugs: readonly Plug[] = [agesPlug, birthsPlug, deepFieldPlug, stuffsPlug, mineralsPlug];
+const basePlugs: readonly Plug[] = [agesPlug, birthsPlug, deepFieldPlug, historiesPlug, stuffsPlug, mineralsPlug];
 const reader: Plug = { id: 'minerals-test', name: 'Minerals test', ticket: 'minerals', reads: ['ages', 'minerals'] };
 
 const testClimatePlug: Plug = {

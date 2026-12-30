@@ -120,6 +120,14 @@ export interface Wish {
   kinds?: Galaxy['kind'][]; logStars?: [number, number]; logHalo?: [number, number];
     logHost?: [number, number];
   satellite?: boolean; bar?: boolean; merging?: boolean;
+  sfrSolarPerYear?: readonly [number, number];
+  ageGyr?: readonly [number, number];
+  bulgeShare?: readonly [number, number];
+  inclinationDeg?: readonly [number, number];
+  arms?: readonly number[];
+  nearestMpc?: number;
+  omit?: Address;
+  tags?: readonly string[];
   density?: [number, number];
   shape?: 'void' | 'wall' | 'filament' | 'node';
   /** Distance (Mpc) to the nearest halo above `logMass`: "near a cluster" is { logMass: 14.5, within: [2, 10] }. */

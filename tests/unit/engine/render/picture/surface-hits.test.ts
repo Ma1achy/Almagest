@@ -5,6 +5,7 @@ import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-pict
 import type { FlatFrame, Host } from '../../../../../src/engine/render/frame/hosts';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { createSurfaceHitGrid, writeSurfaceHit } from '../../../../../src/engine/render/picture/contract';
+import { LOOK_COMPUTE_PIPELINES } from '../../../../../src/engine/render/camera/developed/chain.gpu';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
@@ -28,7 +29,7 @@ async function open(also: Partial<Host<FlatFrame>>) {
   host.lightMode = 'light';
   const frameAt = (turn: number) => ({ scene, camera: { ...camera, flyQuat: [0, Math.sin(turn / 2), 0, Math.cos(turn / 2)] as [number, number, number, number] }, frames, reading, force: false });
   host.prepare(frameAt(0));
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
   await new Promise(resolve => setTimeout(resolve, 0));
   const show = (turn: number) => {
     sim.dispatches.length = 0;

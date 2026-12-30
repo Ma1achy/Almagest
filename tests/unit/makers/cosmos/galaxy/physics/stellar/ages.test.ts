@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { AGE_ROWS, AGE_ROW_STEP, middleDepth, reduction, lightByAge, shapeOf, sigmaU } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/ages';
 import { historyOf, MIDDLE, YOUNG_LIFE, youngParts } from '../../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { stellarLight } from '../../../../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
@@ -17,7 +17,7 @@ it('answers a density wave less the faster the stars move', () => {
 it('shares out the light of each age once', () => {
   for (const id of ['spiral', 'barred', 'flocculent'] as const) {
     const p = PRESETS[id];
-    const ctx = generateProceduralSplats(p).structureCtx, table = lightByAge(ctx);
+    const ctx = makeGalaxyPopulation(p).structureCtx, table = lightByAge(ctx);
     for (const c of [0, 1, 2, 3]) {
       const s = shapeOf(table, c);
       let light = 0;

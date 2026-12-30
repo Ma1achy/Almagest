@@ -1,5 +1,5 @@
 import { BoundedMap } from '../../../../../core/memory/cache';
-import { NU_MAX, NU_MIN, type Basis } from '../../../../../core/physics/light/spectrum/domain';
+import { NU_MAX, NU_MIN, nuOfUm, type Basis } from '../../../../../core/physics/light/spectrum/domain';
 import { MILKY_WAY } from '../../../../cosmos/galaxy/catalogue/milky-way';
 import { findScenario } from '../../../../cosmos/galaxy/presets/index';
 import { broken } from '../../../../../core/result';
@@ -13,11 +13,14 @@ import { type EmissionPart } from '../../reading';
 import type { WebRegionRecord } from '../../records';
 
 const GALAXY_GRID_N = 192;
-const GALAXY_NUS: number[] = Array.from({ length: GALAXY_GRID_N }, (_, i) => {
-  if (i === 0) return NU_MIN;
-  if (i === GALAXY_GRID_N - 1) return NU_MAX;
-  return NU_MIN * Math.exp((i / (GALAXY_GRID_N - 1)) * Math.log(NU_MAX / NU_MIN));
-});
+const SEEN_HZ = [nuOfUm(5), nuOfUm(0.0913)] as const;
+const SEEN_STEP_LN = 0.02;
+const spread = (from: number, to: number, count: number) => Array.from({ length: count }, (_, i) => i === count - 1 ? to : from * Math.exp((i / (count - 1)) * Math.log(to / from)));
+// source: FSPS spectra keep the 4000 A break and the colour of each age only where they are sampled finer than a filter is wide
+const GALAXY_NUS: number[] = [
+  ...spread(NU_MIN, NU_MAX, GALAXY_GRID_N).filter(nu => nu < SEEN_HZ[0] || nu > SEEN_HZ[1]),
+  ...spread(...SEEN_HZ, Math.ceil(Math.log(SEEN_HZ[1] / SEEN_HZ[0]) / SEEN_STEP_LN) + 1),
+].sort((a, b) => a - b);
 
 const SPECTRUM_CACHE = new BoundedMap<string, GalaxySpectrum>(24);
 

@@ -16,7 +16,7 @@ import { packStars, STAR_FLAG_HALPHA, STAR_FLAG_SUN, STAR_FLAG_THREADS, type Sta
 import { pulsarWebFromCompact, starRecordFromSphere, type StarSpace } from '../../../../../src/kinds/cosmos/star/picture/records';
 import { prominences } from '../../../../../src/kinds/cosmos/star/corona/prominences';
 import { sunNow } from '../../../../../src/kinds/cosmos/star/sun/sunspots';
-import { starWorld } from '../../../../../src/kinds/cosmos/star/world';
+import { starWorld } from '../../../../../src/kinds/cosmos/star/levels';
 
 const AXES = [1, 0, 0, 0, 1, 0, 0, 0, 1] as const;
 

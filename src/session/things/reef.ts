@@ -2,7 +2,7 @@ import { standing, inFrame } from '../../core/physics/frames/stand';
 import { convert, PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import { dot, len, scale, sub, type Vector3 } from '../../core/math/vec';
 import { inCell as seedInCell } from '../../core/random/chain';
-import { attemptAsync } from '../../core/result';
+import { attemptAsync, succeeded } from '../../core/result';
 import { heard } from '../../core/workers/spawn';
 import type { OpenWorld, WorldHost } from '../../engine/render/level/open-world';
 import type { Cell, Extent, WorldLevel } from '../../engine/render/level/world';
@@ -21,6 +21,8 @@ import { SCHOOL_RADIUS_M } from '../../makers/life/reef/schools';
 import { reefJobs, type ReefRequest } from '../../makers/life/reef/standing';
 import { mul } from '../../makers/life/flora/growth/kit';
 import type { Laid } from '../../makers/shared/laid/shapes';
+import type { GroundSamples } from '../../engine/render/matter/gives';
+import type { Waters } from '../../makers/land/waters/gives';
 import type { Answer, AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import { sayFault } from '../plug/register';
@@ -45,7 +47,53 @@ interface Reading {
   used: boolean;
 }
 
+interface Sea {
+  asked: PlaceAsked;
+  waters?: Answer<Waters>;
+  readonly beds: WeakMap<GroundSamples, Answer<readonly number[]>>;
+  used: boolean;
+}
+
+function siteOf({ tile: { face, i, j }, pointsM, radiusM }: GroundSamples, node: number, level: number) {
+  const x = node % (GROUND_SIDE + 1), y = Math.floor(node / (GROUND_SIDE + 1));
+  const ground = { face, i: i * GROUND_SIDE + x, j: j * GROUND_SIDE + y, level };
+  const at: Site['at'] = [face, ground.i, ground.j];
+  return { ground, at, floorM: len(pointsM[node]!), ...cellMiddle({ frame: '', level, at }, radiusM) };
+}
+
+function wetNodes(page: GroundSamples, waters: Waters, level: number): Answer<readonly number[]> {
+  const wet: number[] = [];
+  for (let x = 0; x < GROUND_SIDE; x++) for (let y = 0; y < GROUND_SIDE; y++) {
+    const node = y * (GROUND_SIDE + 1) + x;
+    const { dir, reachM } = siteOf(page, node, level);
+    const water = waters.at({ direction: [...dir], cellM: reachM });
+    if (!water.ok) return water;
+    const { surfacePresent, bodyKind } = water.value;
+    if (surfacePresent && (bodyKind === 'sea' || bodyKind === 'pool')) wet.push(node);
+  }
+  return succeeded(wet);
+}
+
 export function reefWorld(host: WorldHost): OpenWorld {
+  const seas = new Map<string, Sea>();
+  const opening = new Set<string>();
+  function seaOf(asked: PlaceAsked) {
+    const known = seas.get(asked.address);
+    if (known) {
+      known.used = true;
+      return known;
+    }
+    const sea: Sea = { asked, beds: new WeakMap(), used: true };
+    seas.set(asked.address, sea);
+    heard(attemptAsync(async () => {
+      const face = await host.take('waters');
+      return face.ok ? face.value.of(asked) : face;
+    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'waters', why: String(why) })).then(result => {
+      sea.waters = result.ok ? result.value : result;
+      if (seas.get(asked.address) === sea) host.wake();
+    }), 'Waters at ' + asked.address);
+    return sea;
+  }
   const growing = new Map<string, Growth>();
   function grow(request: ReefRequest) {
     const key = jobKey(reefJobs, 'grow', request);
@@ -68,20 +116,27 @@ export function reefWorld(host: WorldHost): OpenWorld {
     *here(parent, eye) {
       const page = parent.picturePage?.();
       if (!page || !parent.frame || !parent.pictureKey) return;
-      const { face, i, j, level } = page.tile;
+      const { level } = page.tile;
       const siteLevel = cellLevel(page.radiusM, KELP_RECORD.spacingM);
       if (level + Math.log2(GROUND_SIDE) !== siteLevel) return;
       const parts = placeParts(parent.pictureKey);
       if (!parts.ok || !parts.value.body) return;
       const { galaxy, star, body } = parts.value;
       const asked = { address: placeKey({ galaxy, star, body }), moment: eye.time };
+      const sea = seaOf(asked);
+      if (!sea.waters) { opening.add(asked.address); return; }
+      if (!sea.waters.ok) {
+        if (sea.waters.error.kind !== 'nothing-there') faults.add(asked.address + ' ' + sayFault(sea.waters.error));
+        return;
+      }
+      let bed = sea.beds.get(page);
+      if (!bed) sea.beds.set(page, bed = wetNodes(page, sea.waters.value, siteLevel));
+      if (!bed.ok) { faults.add(parent.pictureKey + ' ' + sayFault(bed.error)); return; }
       const frame = parent.frame;
       const eyeM = scale(convert(eye.at, frame).offset, frame.unitPc * 1000 / PC_PER_KM);
-      for (let x = 0; x < GROUND_SIDE; x++) for (let y = 0; y < GROUND_SIDE; y++) {
-        const ground = { face, i: i * GROUND_SIDE + x, j: j * GROUND_SIDE + y, level: siteLevel };
-        const site: Site = { frame: frame.id, level: siteLevel, at: [face, ground.i, ground.j] };
-        const { dir, reachM } = cellMiddle(site, page.radiusM);
-        const radiusM = len(page.pointsM[y * (GROUND_SIDE + 1) + x]!);
+      for (const node of bed.value) {
+        const { ground, at, dir, reachM, floorM: radiusM } = siteOf(page, node, siteLevel);
+        const site: Site = { frame: frame.id, level: siteLevel, at };
         const distanceM = len(sub(eyeM, scale(dir, radiusM)));
         yield { address: placeKey({ galaxy, star, body, ground, thing: 'reef' }), site, frame, asked, direction: [...dir],
           radiusM, extent: { distanceM, radiusM: reachM, errorM: 0 } };
@@ -105,13 +160,13 @@ export function reefWorld(host: WorldHost): OpenWorld {
       reading.used = true;
       if (!reading.result) return [address];
       if (!reading.result.ok) {
-        if (reading.result.error.kind !== 'nothing-there') faults.add(address + ' ' + sayFault(reading.result.error));
+        if (reading.result.error.kind !== 'nothing-there') faults.add(asked.address + ' reef ' + sayFault(reading.result.error));
         return;
       }
       const habitat = reading.result.value;
       if (!habitat.submerged || !habitat.habitable) return;
       if (habitat.missingFaces.length) {
-        for (const { face, reason } of habitat.missingFaces) faults.add(address + ' ' + face + ' ' + reason);
+        for (const { face, reason } of habitat.missingFaces) faults.add(asked.address + ' reef ' + face + ' ' + reason);
         return;
       }
       const [face, i, j] = site.at;
@@ -148,6 +203,11 @@ export function reefWorld(host: WorldHost): OpenWorld {
     roots: ['reef'],
     begin(request) {
       faults.clear();
+      opening.clear();
+      for (const [key, sea] of seas) {
+        if (!sea.used || sea.asked.moment !== request.time) seas.delete(key);
+        sea.used = false;
+      }
       for (const [key, entry] of growing) {
         if (!entry.used) growing.delete(key);
         entry.used = false;
@@ -158,6 +218,7 @@ export function reefWorld(host: WorldHost): OpenWorld {
       }
     },
     levels: ({ request }): Readonly<Record<string, WorldLevel<Cell>>> => request.pictureBands ? { reef: level } : {},
+    get late() { return [...opening]; },
     get faults() { return [...faults]; },
   };
 }

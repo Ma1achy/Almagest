@@ -41,6 +41,7 @@ export class BareLook {
   private rows?: RowsLook;
   private host?: BareRenderer['host'];
   private making = false;
+  private choosingField?: string;
   private answer?: BareRenderer['answer'];
   private choices: readonly Choice[] = [];
   private names: readonly string[] = [];
@@ -50,6 +51,8 @@ export class BareLook {
   private lastMs = 0; private lively = false; private measuredMs = 0; private toldMs = 0; private takenMs = 0; private told?: Panel;
 
   constructor(private readonly session: BareSession) {}
+
+  get waiting() { return this.making || this.choosingField !== undefined; }
 
   private get panel() { return this.shown[0]?.view.onBare?.panel; }
 
@@ -78,7 +81,7 @@ export class BareLook {
     const key = id + viewingKey(viewing);
     if (key === this.key) return;
     this.key = key;
-    const main = viewByName(id), second = beside ? viewByName(beside) : undefined;
+    const main = id === 'none' ? undefined : viewByName(id), second = beside ? viewByName(beside) : undefined;
     const drawable = [main, second].filter((v): v is View => !!v && !v.onBare?.waits);
     const both = drawable.length > 1 && !!drawable[1]!.onBare?.look;
     this.shown = drawable.map((view, i) => this.showing(view, i ? split : 0, i ? 1 : both ? split : 1));
@@ -119,14 +122,19 @@ export class BareLook {
 
   private showField(field: string) {
     const { session } = this, { debug } = session;
+    this.choosingField = field;
     heard(import('../../search/field/list.dev').then(({ chooseFields }) => {
       if (viewByName(selectedView(session))?.onBare?.field !== field) return;
       const result = chooseFields(field);
       if (!result.ok) { noteFault(result.error.message); return; }
       const choice = debug.fields = result.value;
-      whenLeft(session, () => { if (debug.fields?.list === choice?.list) debug.fields = undefined; });
+      whenLeft(session, () => {
+        if (debug.fields?.list !== choice?.list) return;
+        debug.fields = undefined;
+        this.key = '';
+      });
       session.markDirty();
-    }), 'The register of fields could not be loaded');
+    }).finally(() => { if (this.choosingField === field) this.choosingField = undefined; }), 'The register of fields could not be loaded');
   }
 
   private make(flat: BareRenderer) {

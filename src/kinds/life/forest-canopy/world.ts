@@ -11,7 +11,7 @@ import { inFrame, standing } from '../../../core/physics/frames/stand';
 import { packNormal } from '../../../core/math/geometry/normal';
 import { grownFor, type Stem, type Turn } from '../../../makers/life/flora/sites/wood';
 import { TREES } from '../../../makers/life/flora/trees/all';
-import { matterOf } from '../../../engine/simulate/life/tree/record';
+import { matterIn } from '../../../engine/simulate/life/tree/record';
 import { formOf, gathered, grownOf, type FormKey } from '../../../engine/simulate/life/tree/form';
 import { skeletonOf } from '../../../makers/life/flora/axes';
 import { evenly } from '../../../core/math/evenly';
@@ -21,7 +21,7 @@ export { HAND } from '../../../engine/simulate/life/tree/sown';
 
 export const BLADES = 600, SOME = [40, 200, BLADES] as const;
 const TRUNK = 12, BLOB = 24;
-export const FORMS_VERSION = '6ac2a1b5bdf3';
+export const FORMS_VERSION = '495afe6b91d0';
 const HEAD = 4, FORM = 8, BLADE = 6, LEAVES = 5;
 
 type Radians = number;
@@ -36,7 +36,7 @@ const LAYERS = [{ cellM: 130, reachM: OWN_M }, { cellM: 130, reachM: OWN_HEIGHTS
 const HEIGHTS_M = [0, 4, 7, 12, 1e9] as const;
 const RUN_M = 32;
 
-const SETS = new Map<string, FarSet>(), setOf = (s: FarSet): FarSet => { const k = `${s.species},${s.style},${s.g},${s.browse ?? 0}`; let v = SETS.get(k); if (!v) SETS.set(k, v = s); return v; };
+const SETS = new Map<string, FarSet>(), setOf = (s: FarSet): FarSet => { const k = `${s.species},${s.style},${s.g},${s.browse ?? 0},${s.weathered?.silicaM ?? ''}`; let v = SETS.get(k); if (!v) SETS.set(k, v = s); return v; };
 function patch(n: number, place: Item<Wood>['place'], set: FarSet, bare: number, turned: readonly number[], trees: readonly FarTree[], gather: 0 | 1 | 2, seenM: number): Item<Wood, FarTree> {
   const runs = new Map<string, FarTree[]>();
   for (const t of trees) { const k = `${Math.floor(t.at[0] / RUN_M)},${Math.floor(t.at[1] / RUN_M)}`, l = runs.get(k); if (l) l.push(t); else runs.set(k, [t]); }
@@ -56,7 +56,7 @@ function patch(n: number, place: Item<Wood>['place'], set: FarSet, bare: number,
 function patches(n: number, place: Item<Wood>['place'], trees: readonly (Omit<FarTree, 'leaf'> & { set: FarSet; bare: number; turned: number })[], gather: 0 | 1 | 2, seenM: number): Item<Wood, FarTree>[] {
   const by = new Map<string, { set: FarSet; bare: number; turned: number[]; trees: FarTree[] }>();
   for (const t of trees) {
-    let k = `${t.set.species},${t.set.style},${t.set.g},${t.bare},${gather === 2 ? 0 : HEIGHTS_M.findIndex(h => t.tallM < h)}`, p = by.get(k);
+    let k = `${t.set.species}${t.set.weathered ? ' weathered' : ''},${t.set.style},${t.set.g},${t.bare},${gather === 2 ? 0 : HEIGHTS_M.findIndex(h => t.tallM < h)}`, p = by.get(k);
     while (p && !p.turned.includes(t.turned) && p.turned.length >= LEAVES) p = by.get(k += '+');
     if (!p) by.set(k, p = { set: t.set, bare: t.bare, turned: [], trees: [] });
     if (!p.turned.includes(t.turned)) p.turned.push(t.turned);
@@ -95,6 +95,7 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
     const trees: Parameters<typeof patches>[2][number][] = [];
     let shared = 0;
     const share = () => { const from = shared; shared = trees.length; return early(trees.slice(from), 2, FAR_M); };
+    if (made.grown.of.causes.deep(made.grown.face, ...made.box)) return;
     yield* made.grown.of.causes.ready(made.grown.face, ...made.box);
     for (const t of crowns(made.grown, made.box, SQUARE, ctx.chance)) {
       const { species, form, own: tone } = t, p = made.there(t.x, t.y, t.heightM - 0.05);
@@ -110,7 +111,7 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
   }
   const large = layer > 0, fromM = layer === 1 ? TALL : 0, gather = layer >= 2 ? 2 : 1, seenM = layer === 3 ? AFLOAT_M : layer === 2 ? FAR_M : 0;
   const here = (t: Standing) => layer === 3 ? !!t.afloat : layer === 2 ? !t.afloat : layer === 0 ? t.tallM <= TALL : t.tallM > TALL;
-  const drawn = ({ t, at, more }: { t: Standing; at: Vector3; more: number }) => ({ at, turn: about(t), size: t.size, far: t.far, own: t.own, more, tallM: t.tallM, set: t.set, bare: t.bare, turned: t.turned });
+  const drawn = ({ t, at, more }: { t: Standing; at: Vector3; more: number }) => ({ at, turn: about(t), size: t.farSize ?? t.size, far: t.far, own: t.own, more, tallM: t.tallM, set: t.set, bare: t.bare, turned: t.turned });
   const wood = !madeCell(body, cell) && grownCell(body, cell, ctx.fields);
   if (wood) {
     const ready: Box[] = [];
@@ -164,8 +165,8 @@ export const farWood = worldKind({
   grows: { of: (wood, tree) => tree ? { from: grownIn(wood.set)[tree.far]!, size: tree.size, turn: [0, 0, Math.sin(tree.turn / 2), Math.cos(tree.turn / 2)] } : null, grow: (k: FormKey) => skeletonOf(grownOf(k)) },
   rangeM: w => [w.fromM, w.seenM || (w.gather === 1 ? gatherM(w.tallM) : Infinity)],
   levels: OFF.map((share, l) => ({ error: (w: Wood) => ({ lengthM: share * w.tallM, light: 0.01 }), bytes: () => l ? 5e5 : 0, ...l ? { corners: TRUNK + 6 * SOME[l - 1]!, needs: { job: 'forms' } } : { corners: TRUNK + BLOB } })),
-  row: { fixed: { open: 'f32', seen: 'f32', gather: 'u32', bark: 'material', ...Object.fromEntries(leafKeys.map(k => [k, 'material' as const])) as Record<'leaf0' | 'leaf1' | 'leaf2' | 'leaf3' | 'leaf4', 'material'> } },
-  fixed: (w: Wood) => ({ open: 1 - w.bare, seen: w.seenM, gather: w.gather, bark: matterOf(w.set.species).ridge, ...Object.fromEntries(leafKeys.map((k, i): [string, MaterialRow] => [k, matterOf(w.set.species, w.turned[i] ?? w.turned[0]!).leaf])) }) as never,
+  row: { fixed: { open: 'f32', seen: 'f32', gather: 'u32', silica: 'f32', bark: 'material', foot: 'material', ...Object.fromEntries(leafKeys.map(k => [k, 'material' as const])) as Record<'leaf0' | 'leaf1' | 'leaf2' | 'leaf3' | 'leaf4', 'material'> } },
+  fixed: (w: Wood) => ({ open: 1 - w.bare, seen: w.seenM, gather: w.gather, silica: w.set.weathered?.silicaM ?? 0, bark: matterIn(w.set).ridge, foot: matterIn(w.set).crust, ...Object.fromEntries(leafKeys.map((k, i): [string, MaterialRow] => [k, matterIn(w.set, w.turned[i] ?? w.turned[0]!).leaf])) }) as never,
   piece: { row: { fixed: { at: 'vec3f', turn: 'f32', size: 'f32', tall: 'f32', what: 'u32' } }, values: (t: FarTree) => ({ at: t.at, turn: t.turn, size: t.size, tall: t.tallM, what: (t.far | Math.round(255 * t.own) << 8 | t.leaf << 16 | Math.round(t.more * 31) << 20) >>> 0 }) },
   jobs: { forms: { estimateMs: 7000, keep: FORMS_VERSION, of: (w: Wood) => w.set, run: library, steps: grownForms } },
   fields: { reads: ['land.height', 'water.level', 'climate', 'cover'] },

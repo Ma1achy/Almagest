@@ -65,9 +65,14 @@ export function starIn(galaxy: string, field: StarBlocks, block: StarBlocks['blo
     const star = picked.value.stars.find(row => row.place[4] === rank);
     return star ? succeeded(star) : absent;
   }
+  return faintIn(cells, place, address);
+}
+
+export function faintIn(cells: readonly StarCell[], place: TreeStar['place'], address: string): Answer<TreeStar> {
+  const [level, x, y, z] = place;
   const owner = ownerOf(cells, level, x, y, z);
   const star = owner?.stars().find(row => row.place.every((n, i) => n === place[i]));
-  return star ? succeeded(star) : absent;
+  return star ? succeeded(star) : failed({ kind: 'nothing-there', address, what: 'star' });
 }
 
 export function neighbours(cells: readonly StarCell[], clusters: readonly StarCluster[], middlePc: Vec3, radiusPc: number, most: number, unitPc: number) {

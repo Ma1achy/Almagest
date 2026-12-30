@@ -1,9 +1,9 @@
-import { drawFor, type StellarDraw } from './draw';
+import { drawFor, type StellarDraw } from './stellar-index';
 import { visitRing } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/branches';
 import { PC_PER_KPC } from '../../core/physics/frames/coordinates';
 import type { GalaxyStructureContext } from '../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import { CameraStarfieldRefiner } from '../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, type ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as stride, type ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { compareStars, type StarAt, type Vector3 } from '../../names/place/where';
 import { deadBeside, held, SINGLE_STAR_LEVEL, starOf } from '../../session/galaxy/star';
 import { wordOf, type StarPlace } from '../../universe/address';
@@ -17,7 +17,7 @@ export class StarField {
   readonly ctx: GalaxyStructureContext;
   readonly unitPc: number;
 
-  constructor(params: ProceduralGalaxyParams, protected readonly galaxy: number, private readonly oldest = Infinity,
+  constructor(params: ProceduralGalaxyParams, protected readonly galaxy: number, protected readonly oldest = Infinity,
     allRanks = false, prepared?: StellarDraw) {
     this.draw = drawFor(this.refiner, params, galaxy, oldest, allRanks, prepared);
     this.ctx = this.draw.ctx;

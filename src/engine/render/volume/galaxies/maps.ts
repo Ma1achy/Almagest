@@ -1,15 +1,26 @@
+import { packHalf2 } from '../../../../core/memory/f16';
+import { armProfile } from '../../../../makers/cosmos/galaxy/subsystems/near/starfield';
 import { smoothstep01 } from '../../../../core/math/smooth';
-import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
-import { CLOUD_ROWS, type GasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
-import { lightByAge, shapeOf } from '../../../../makers/cosmos/galaxy/physics/stellar/ages';
-import { armDepth } from '../../../../makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
-import { starLayers } from '../../../../makers/cosmos/galaxy/physics/stellar/layers';
-import { youngGroups } from '../../../../makers/cosmos/galaxy/physics/stars/young';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
+import { acceptedMark, groupsPlaced, isAccepted } from '../../../../makers/cosmos/galaxy/generator/index';
+import { CLOUD_ROWS, type GasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
+import { GAS_TABLE, GasParams } from '../../../../makers/cosmos/galaxy/physics/dust/gas/rows';
+import { unevenAt, unevenYoung, type UnevenTable } from '../../../../makers/cosmos/galaxy/physics/gas/flow/uneven';
+import { youngGroups } from '../../../../makers/cosmos/galaxy/physics/stars/young';
+import { discPatches } from '../../../../makers/cosmos/galaxy/physics/stellar/patches';
+import { starLayers } from '../../../../makers/cosmos/galaxy/physics/stellar/layers';
+import { youngFace } from '../../../../makers/cosmos/galaxy/scene/regions/young-map';
+import type { GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 
 export interface MipChain {
   readonly data: Float32Array;
   readonly mipCount: number;
+}
+
+export function inHalves(texels: Float32Array): Uint32Array {
+  const words = new Uint32Array(texels.length / 2);
+  for (let i = 0; i < words.length; i++) words[i] = packHalf2(texels[2 * i]!, texels[2 * i + 1]!);
+  return words;
 }
 
 export function buildMipChain2D(level0: Float32Array, width: number, height: number): MipChain {
@@ -57,235 +68,146 @@ export function buildMipChain2D(level0: Float32Array, width: number, height: num
   return { data, mipCount };
 }
 
-// source: good-march stellar-field.wgsl lattice and patterns eq. 5 and 6.
+// source: e0d9805e3 stellar-field.wgsl al_lattice
 function stellarLattice(qx: number, qy: number, qz: number): number {
-  const bx = Math.floor(qx);
-  const by = Math.floor(qy);
-  const bz = Math.floor(qz);
-  const fx = qx - bx;
-  const fy = qy - by;
-  const fz = qz - bz;
-  const wx = fx * fx * (3 - 2 * fx);
-  const wy = fy * fy * (3 - 2 * fy);
-  const wz = fz * fz * (3 - 2 * fz);
-  const base = (bx + Math.imul(317, by) + Math.imul(65537, bz)) >>> 0;
-  const hash = (val: number) => {
-    let h = val >>> 0;
+  const bx = Math.floor(qx), by = Math.floor(qy), bz = Math.floor(qz), fx = qx - bx, fy = qy - by, fz = qz - bz;
+  const wx = fx * fx * (3 - 2 * fx), wy = fy * fy * (3 - 2 * fy), wz = fz * fz * (3 - 2 * fz), base = (bx + Math.imul(317, by) + Math.imul(65537, bz)) >>> 0;
+  const at = (corner: number) => {
+    let h = (base + corner) >>> 0;
     h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
     h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
     return h * 2.32830644e-10 - 0.5;
   };
-  const v000 = hash(base);
-  const v100 = hash(base + 1);
-  const v010 = hash(base + 317);
-  const v110 = hash(base + 318);
-  const v001 = hash(base + 65537);
-  const v101 = hash(base + 65538);
-  const v011 = hash(base + 65854);
-  const v111 = hash(base + 65855);
-  const z00 = v000 + wz * (v001 - v000);
-  const z10 = v100 + wz * (v101 - v100);
-  const z01 = v010 + wz * (v011 - v010);
-  const z11 = v110 + wz * (v111 - v110);
-  const x0 = z00 + wx * (z10 - z00);
-  const x1 = z01 + wx * (z11 - z01);
+  const up = (corner: number) => { const low = at(corner); return low + wz * (at(corner + 65537) - low); };
+  const near = up(0), far = up(317), x0 = near + wx * (up(1) - near), x1 = far + wx * (up(318) - far);
   return x0 + wy * (x1 - x0);
 }
 
 const OLD_NORM = [0.16566, 0.16458, 0.16016, 0.15561, 0.14963, 0.14116, 0.13064, 0.11854, 0.10645, 0.09656, 0.09] as const;
 const YOUNG_NORM = [3.007, 2.975, 2.856, 2.603, 2.283, 1.961, 1.675, 1.443, 1.269, 1.148, 1.071, 1.028, 1.008] as const;
+const between = (table: readonly number[], x: number) => { const i = Math.floor(x); return table[i]! + (x - i) * (table[i + 1]! - table[i]!); };
 
-function depositBlob(
-  map: Float32Array,
-  size: number,
-  half: number,
-  channel: number,
-  x: number,
-  y: number,
-  sigma: number,
-  flux: number,
-) {
-  if (!(flux > 0)) return;
-  const texel = (2 * half) / size;
-  const px = (x + half) / texel;
-  const py = (y + half) / texel;
-  const sigPx = Math.max(0.55, sigma / texel);
-  const reach = Math.min(24, Math.ceil(3.0 * sigPx));
-  const ix0 = Math.max(0, Math.floor(px - reach));
-  const ix1 = Math.min(size - 1, Math.ceil(px + reach));
-  const iy0 = Math.max(0, Math.floor(py - reach));
-  const iy1 = Math.min(size - 1, Math.ceil(py + reach));
-  if (ix1 < ix0 || iy1 < iy0) return;
-  const inv2s2 = 0.5 / (sigPx * sigPx);
-  let weightSum = 0;
-  for (let iy = iy0; iy <= iy1; iy++) {
-    const dy = iy + 0.5 - py;
-    for (let ix = ix0; ix <= ix1; ix++) {
-      const dx = ix + 0.5 - px;
-      const q = (dx * dx + dy * dy) * inv2s2;
-      if (q < 8) weightSum += Math.exp(-q);
-    }
+// source: e0d9805e3 stellar-field.wgsl al_patterns, GAMER eq. 5 and 6
+function starPatterns(x: number, y: number, phase: number, shift: number, voxel: number): readonly [number, number] {
+  const a = .48 * phase, ca = Math.cos(a), sa = Math.sin(a), qx = ca * x + sa * y + shift, qy = -sa * x + ca * y + shift;
+  let disc = 0, young = 0;
+  for (let k = 1; k <= 7; k++) {
+    const fd = k / 1.15, fs = (20 + 3 * k) / 4, wd = 1 - smoothstep01(.25, 1, voxel * fd), ws = 1 - smoothstep01(.25, 1, voxel * fs);
+    if (wd > 0) disc += wd * stellarLattice(qx * fd + k * 13, qy * fd + k * 13, shift * fd + k * 13) / k;
+    if (ws > 0) young += ws * stellarLattice(qx * fs - k * 23, qy * fs - k * 23, shift * fs - k * 23) / k;
   }
-  if (!(weightSum > 0)) return;
-  const scale = flux / (weightSum * texel * texel);
-  for (let iy = iy0; iy <= iy1; iy++) {
-    const dy = iy + 0.5 - py;
-    for (let ix = ix0; ix <= ix1; ix++) {
-      const dx = ix + 0.5 - px;
-      const q = (dx * dx + dy * dy) * inv2s2;
-      if (q < 8) map[(iy * size + ix) * 4 + channel]! += scale * Math.exp(-q);
-    }
-  }
+  const inverse = between(OLD_NORM, Math.min(9.999, Math.max(0, voxel * 10))) / Math.sqrt(.0081 + disc * disc);
+  const clusters = Math.max(0, 1 + young) ** 8 / between(YOUNG_NORM, Math.min(11.999, Math.max(0, voxel * 100 - 3)));
+  return [1 + (inverse - 1) * .38 * (1 - smoothstep01(.25, 1, voxel)), 1 + (clusters - 1) * (1 - smoothstep01(.04, .15, voxel))];
 }
 
-const INNER_DISC = 0.55;
+const { ARM_K, ARM_MEAN } = armProfile;
+const PATTERN_ROWS = 20, PATTERN_ROW = 12, TURN = 2 * Math.PI;
+const LEVEL_ROWS = 255, LEVEL_TURNS = 96;
 
-function wholeSurfaces(map: Float32Array, area: number): Float32Array {
-  for (let c = 0; c < 4; c++) {
-    let sum = 0;
-    for (let i = c; i < map.length; i += 4) sum += map[i]!;
-    for (let i = c; i < map.length; i += 4) map[i] = sum > 0 ? map[i]! / (sum * area) : map[i - c]!;
-  }
-  return map;
+// source: e0d9805e3 stellar-field.wgsl arms, al_arms, stellar_disc_surface and al_surface, light per area of the old and of the middle-aged stars (or of the pattern of young ones)
+export function discSurface(ctx: GalaxyStructureContext, pattern: Float32Array, voxel: number): (x: number, y: number) => readonly [number, number] {
+  const n = pattern[8]!, m = Math.max(n, 1), mark = isAccepted(ctx.params) ? acceptedMark(ctx.params) : 0, start = .12 + pattern[12]! * (pattern[2]! - .12), shift = pattern[13]!;
+  const strength = mark ? pattern[9]! - mark : 0, sharp = 1.6 / Math.max(pattern[10]!, .06), mean = m * (1 - (1 - 1 / m) ** (sharp + 1)) / (sharp + 1), many = Math.min(1, n);
+  const ridgeAt = (r: number, angle: number): readonly [ridge: number, twirl: number] => {
+    const u = Math.min(254.999, r * 64), i = Math.floor(u), f = u - i, row = PATTERN_ROWS + PATTERN_ROW * i;
+    let ridge = 0, twirl = 0;
+    for (let a = 0; a < Math.ceil(n); a++) {
+      const t = pattern[row + a]! + f * (pattern[row + PATTERN_ROW + a]! - pattern[row + a]!), turns = (t - angle) / TURN + .5, off = Math.abs(turns - Math.floor(turns) - .5), fade = smoothstep01(a, a + 1, n);
+      if (a === 0) twirl = t;
+      ridge = Math.max(ridge, (mark ? Math.max(0, 1 - 2 * off) ** sharp : Math.exp(ARM_K * (Math.cos(TURN * Math.min(off * m, .5)) - 1))) * fade);
+    }
+    return [ridge, twirl];
+  };
+  const rises = (r: number) => smoothstep01(.7 * start, start + .22, r);
+  if (mark) return (x, y) => {
+    const r = Math.hypot(x, y), [ridge, twirl] = ridgeAt(r, Math.atan2(y, x)), [old, young] = starPatterns(x, y, twirl, shift, voxel);
+    const surface = Math.exp(-r / SCENE_RD) * (1 + (ridge / mean - 1) * many * strength * rises(r) * .9) * old / (TURN * SCENE_RD * SCENE_RD);
+    return [surface, surface * young];
+  };
+  const patches = discPatches(ctx), kpc = ctx.units.kpcPerUnit;
+  const read = (r: number, c: number) => {
+    const v = Math.min(254.999, Math.max(0, r * 64 - .5)), j = Math.floor(v), at = PATTERN_ROWS + PATTERN_ROW * j + 8 + c;
+    return pattern[at]! + (v - j) * (pattern[at + PATTERN_ROW]! - pattern[at]!);
+  };
+  const look = (r: number, angle: number, cell: number): readonly [number, number] => {
+    const [ridge] = ridgeAt(r, angle), arm = (depth: number) => Math.max(.1, 1 + (ridge / ARM_MEAN - 1) * many * depth * rises(r)), [old, middle] = patches(r, angle, cell * kpc);
+    return [arm(read(r, 2)) * old, arm(read(r, 3)) * middle];
+  };
+  // source: cloud/galaxy-real stellar-disc.ts, arms and patches move the light of a ring and add none
+  const levels = Array.from({ length: LEVEL_ROWS + 1 }, (_, i) => {
+    let old = 0, middle = 0;
+    for (let j = 0; j < LEVEL_TURNS; j++) { const [a, b] = look(Math.max(i, .5) / 64, TURN * (j + .5) / LEVEL_TURNS, 0); old += a; middle += b; }
+    return [LEVEL_TURNS / old, LEVEL_TURNS / middle] as const;
+  });
+  return (x, y) => {
+    const r = Math.hypot(x, y), falls = Math.exp(-r / SCENE_RD), [old, middle] = look(r, Math.atan2(y, x), voxel), u = Math.min(LEVEL_ROWS - .001, r * 64), i = Math.floor(u);
+    const level = (c: 0 | 1) => levels[i]![c] + (u - i) * (levels[i + 1]![c] - levels[i]![c]);
+    return [falls * read(r, 0) * old * level(0), falls * read(r, 1) * middle * level(1)];
+  };
 }
 
-export function buildStarSurfaceMap(
-  ctx: GalaxyStructureContext,
-  size: number,
-  half: number,
-  acceptedStyle: boolean,
-  withYoungGroups: boolean,
-): Float32Array {
-  const map = new Float32Array(size * size * 4);
-  const p = ctx.params;
-  const nArms = Math.min(8, Math.max(0, p.arms));
-  const mArms = Math.max(nArms, 1);
-  const width = Math.max(p.armWidth, 0.06);
-  const aw = 1.6 / width;
-  const armMeanAccepted = (mArms * (1 - Math.pow(1 - 1 / mArms, aw + 1))) / (aw + 1);
-  const armStart = 0.12 + ctx.wBar * (p.barLen - 0.12);
-  const seedShift = p.seed % 1024;
-  const voxel = (2 * half) / size;
-  const dIdx = Math.min(9.999, Math.max(0, voxel * 10));
-  const yIdx = Math.min(11.999, Math.max(0, voxel * 100 - 3));
-  const oldNorm = OLD_NORM[Math.floor(dIdx)]! + (dIdx % 1) * (OLD_NORM[Math.floor(dIdx) + 1]! - OLD_NORM[Math.floor(dIdx)]!);
-  const youngNorm = YOUNG_NORM[Math.floor(yIdx)]! + (yIdx % 1) * (YOUNG_NORM[Math.floor(yIdx) + 1]! - YOUNG_NORM[Math.floor(yIdx)]!);
-  const invWeight = 0.38 * (1 - smoothstep01(0.25, 1, voxel));
-  const youngWeight = 1 - smoothstep01(0.04, 0.15, voxel);
+export interface StarMaps { readonly light: Float32Array; readonly tall: Float32Array }
 
-  const ages = lightByAge(ctx);
-  const oldRadial = shapeOf(ages, 3);
-  const midRadial = shapeOf(ages, 2);
-  const oldDepth = p.scaffoldOnly ? 0 : armDepth(p.armStrength, ctx.wFlocc);
-  const invTwoPiRd2 = 1 / (2 * Math.PI * SCENE_RD * SCENE_RD);
-
-  // source: precomputed 256 radial arm phases matching stellar-pattern.ts.
-  const phases = new Float32Array(256 * 8);
-  const midDepths = new Float32Array(256);
-  const armCountCeil = Math.ceil(nArms);
-  for (let ir = 0; ir < 256; ir++) {
-    const r = ir / 64;
-    for (let a = 0; a < armCountCeil; a++) phases[ir * 8 + a] = spiralArmAngleAtR(ctx, a, r);
-    const kin = evalSpiralKinematics(ctx, Math.max(0.01, r));
-    midDepths[ir] = Math.min(0.95, oldDepth * (1.2 + 0.5 * Math.min(2, kin.kappa / Math.max(kin.omega, 1e-4))));
-  }
-
-  const texel = (2 * half) / size;
-  for (let iy = 0; iy < size; iy++) {
-    const y = (iy + 0.5) * texel - half;
-    for (let ix = 0; ix < size; ix++) {
-      const x = (ix + 0.5) * texel - half;
-      const r = Math.hypot(x, y);
-      // source: ESTIMATE, the disc of stars ends softly between six and eight scale lengths, before its map does.
-      const ends = 1 - smoothstep01(0.72, 0.98, r / half);
-      if (!(ends > 0)) continue;
-      const u = Math.min(254.999, r * 64);
-      const ir = Math.floor(u);
-      const fr = u - ir;
-      const angle = Math.atan2(y, x);
-      let ridgeAcc = 0;
-      let ridgeVm = 0;
-      let twirl = 0;
-      for (let a = 0; a < armCountCeil; a++) {
-        const t0 = phases[ir * 8 + a]!;
-        const t1 = phases[(ir + 1) * 8 + a]!;
-        const t = t0 + fr * (t1 - t0);
-        if (a === 0) twirl = t;
-        const delta = Math.abs((((t - angle) * 0.15915494 + 0.5) % 1 + 1) % 1 - 0.5);
-        const fade = smoothstep01(a, a + 1, nArms);
-        ridgeAcc = Math.max(ridgeAcc, Math.pow(Math.max(0, 1 - 2 * delta), aw) * fade);
-        const vmX = Math.min(delta * mArms, 0.5);
-        ridgeVm = Math.max(ridgeVm, Math.exp(1.5 * (Math.cos(6.283185 * vmX) - 1)) * fade);
-      }
-      const env = smoothstep01(0.7 * armStart, armStart + 0.22, r);
-      const armFactor = acceptedStyle
-        ? 1 + (ridgeAcc / armMeanAccepted - 1) * Math.min(1, nArms) * (p.scaffoldOnly ? 0 : p.armStrength) * env * 0.9
-        : 1 + (ridgeVm / 0.367425 - 1) * Math.min(1, nArms) * oldDepth * env;
-
-      const rotA = 0.48 * twirl;
-      const ca = Math.cos(rotA);
-      const sa = Math.sin(rotA);
-      const qx = ca * x - sa * y + seedShift;
-      const qy = sa * x + ca * y + seedShift;
-      let discNoise = 0;
-      let youngNoise = 0;
-      for (let k = 1; k <= 7; k++) {
-        const fd = k / 1.15;
-        const fs = (20 + 3 * k) / 4;
-        const wd = 1 - smoothstep01(0.25, 1, voxel * fd);
-        const ws = 1 - smoothstep01(0.25, 1, voxel * fs);
-        if (wd > 0) discNoise += (wd * stellarLattice(qx * fd + k * 13, qy * fd + k * 13, seedShift * fd + k * 13)) / k;
-        if (ws > 0) youngNoise += (ws * stellarLattice(qx * fs - k * 23, qy * fs - k * 23, seedShift * fs - k * 23)) / k;
-      }
-      const invPat = 1 + (oldNorm / Math.sqrt(0.0081 + discNoise * discNoise) - 1) * invWeight;
-      const youngPat = 1 + (Math.pow(Math.max(0, 1 + youngNoise), 8) / youngNorm - 1) * youngWeight;
-
-      const expR = Math.exp(-r / SCENE_RD) * ends;
-      const oldSurf = acceptedStyle
-        ? expR * armFactor * invPat * invTwoPiRd2
-        : expR * (oldRadial[ir]! + fr * (oldRadial[ir + 1]! - oldRadial[ir]!)) * armFactor * (0.72 + 0.28 * invPat);
-      const midDepth = midDepths[ir]! + fr * (midDepths[ir + 1]! - midDepths[ir]!);
-      const midArm = 1 + (ridgeVm / 0.367425 - 1) * Math.min(1, nArms) * midDepth * env;
-      const midSurf = acceptedStyle
-        ? oldSurf
-        : expR * (midRadial[ir]! + fr * (midRadial[ir + 1]! - midRadial[ir]!)) * midArm * invPat;
-
-      const dst = (iy * size + ix) * 4;
-      if (acceptedStyle) {
-        // source: good-march stellar-spectra.wgsl inner and outer halves of the thin and the young disc.
-        const inner = Math.exp(-r / INNER_DISC), young = oldSurf * youngPat;
-        map[dst] = oldSurf * (1 - inner);
-        map[dst + 1] = oldSurf * inner;
-        map[dst + 2] = young * (1 - inner);
-        map[dst + 3] = young * inner;
-      } else {
-        map[dst] = oldSurf;
-        map[dst + 1] = midSurf;
-      }
+// source: e0d9805e3 stellar-source.wgsl star_map, uneven-gpu.ts withUneven and young-map.ts youngFace: old stars, knots, skirt, middle-aged stars; then where the young ones stand in their layer
+export function buildStarMaps(ctx: GalaxyStructureContext, pattern: Float32Array, size: number, half: number): StarMaps {
+  const light = new Float32Array(4 * size * size), texel = 2 * half / size, surface = discSurface(ctx, pattern, texel), { uneven } = ctx;
+  for (let iy = 0, o = 0; iy < size; iy++) {
+    const y = (iy + .5) * texel - half;
+    for (let ix = 0; ix < size; ix++, o += 4) {
+      const x = (ix + .5) * texel - half, own = uneven && unevenAt(uneven, x, y);
+      const [old, middle] = own ? surface(x - own.shift[0], y - own.shift[1]) : surface(x, y), share = own ? own.stars : 1;
+      light[o] = old * share;
+      light[o + 3] = middle * share;
     }
   }
-
-  if (withYoungGroups && ctx.gas) {
-    const yg = ctx.young && ctx.youngStars ? { rows: ctx.young, stars: ctx.youngStars } : youngGroups(ctx);
-    if (yg) {
-      for (let i = 0; i < yg.rows.length; i += 5) {
-        const x = yg.rows[i]!;
-        const y = yg.rows[i + 1]!;
-        const sigma = yg.rows[i + 2]!;
-        const knotFlux = yg.rows[i + 3]!;
-        const skirtFlux = yg.rows[i + 4]!;
-        if (skirtFlux > 0) depositBlob(map, size, half, 2, x, y, Math.max(sigma, 0.008), skirtFlux);
-        if (knotFlux > 0) depositBlob(map, size, half, 3, x, y, Math.max(sigma, 0.004), knotFlux);
-      }
-    }
-  }
-
-  return wholeSurfaces(map, texel * texel);
+  const young = groupsPlaced(ctx.params) ? youngGroups(ctx) : undefined;
+  if (!young) return { light, tall: new Float32Array(light.length) };
+  const face = youngFace(uneven ? unevenYoung(uneven, young.rows) : young.rows, size, half, young.stand);
+  for (let i = 0; i < size * size; i++) { light[4 * i + 1] = face.light[2 * i]!; light[4 * i + 2] = face.light[2 * i + 1]!; }
+  return { light, tall: face.tall };
 }
 
 export function buildLayerMap(ctx: GalaxyStructureContext, size: number, half: number): Float32Array {
   const step = (2 * half) / size;
   return starLayers(ctx, size * size, i => [((i % size) + 0.5) * step - half, (Math.floor(i / size) + 0.5) * step - half]);
+}
+
+// source: e0d9805e3 uneven-gpu.ts UNEVEN_GAS_WGSL, the gas of an uneven disc: read as far from its own centre as the place is, times the table; every ring keeps its gas
+export function unevenGas(gas: GasMaps, t: UnevenTable, side: number): GasMaps {
+  const read = (at: number) => gas.params[at]!, rMin = read(GasParams.float('geom', 'rMin')), lnSpan = read(GasParams.float('geom', 'lnSpan')), profile = GasParams.float('profile');
+  const map = new Float32Array(gas.map.length), aux = new Float32Array(gas.aux.length), was = new Float64Array(8), now = new Float64Array(8), at = new Float64Array(8);
+  const radius = (row: number) => rMin * Math.exp(lnSpan * (row + .5) / side), turn = (row: number) => {
+    const x = Math.min(Math.max((row + .5) / side * GAS_TABLE - .5, 0), GAS_TABLE - 1), i = Math.min(Math.floor(x), GAS_TABLE - 2);
+    return read(profile + 8 * i + 3) + (x - i) * (read(profile + 8 * (i + 1) + 3) - read(profile + 8 * i + 3));
+  };
+  const turns = Float64Array.from({ length: side }, (_, row) => turn(row));
+  const load = (row: number, phi: number, weight: number) => {
+    const place = (phi - turns[row]!) / TURN, v = (place - Math.floor(place)) * side - .5, j = Math.floor(v), f = v - j, a = 4 * (row * side + (j + side) % side), b = 4 * (row * side + (j + 1) % side);
+    for (let c = 0; c < 4; c++) {
+      at[c]! += weight * (gas.map[a + c]! * (1 - f) + gas.map[b + c]! * f);
+      at[4 + c]! += weight * (gas.aux[a + c]! * (1 - f) + gas.aux[b + c]! * f);
+    }
+  };
+  for (let row = 0; row < side; row++) {
+    const r = radius(row);
+    was.fill(0); now.fill(0);
+    for (let j = 0; j < side; j++) {
+      const phi = TURN * (j + .5) / side + turns[row]!, x = r * Math.cos(phi), y = r * Math.sin(phi), own = unevenAt(t, x, y), qx = x - own.shift[0], qy = y - own.shift[1], o = 4 * (row * side + j);
+      const u = Math.min(side - 1.001, Math.max(0, Math.log(Math.max(Math.hypot(qx, qy), 1e-9) / radius(0)) / lnSpan * side)), i = Math.floor(u), angle = Math.atan2(qy, qx);
+      at.fill(0);
+      load(i, angle, 1 - (u - i));
+      load(i + 1, angle, u - i);
+      for (let c = 0; c < 4; c++) map[o + c] = at[c]! * own.gas;
+      aux.set([at[4]! + own.height, at[5]! * (1 + (own.births - 1) * .5), at[6]! * own.births, at[7]! * own.gas], o);
+      for (let c = 0; c < 4; c++) { was[c]! += gas.map[o + c]!; was[4 + c]! += gas.aux[o + c]!; now[c]! += map[o + c]!; now[4 + c]! += aux[o + c]!; }
+    }
+    for (let j = 0; j < side; j++) for (let c = 0; c < 8; c++) {
+      const o = 4 * (row * side + j) + c % 4, whole = c < 4 ? map : aux;
+      if (c !== 4) whole[o]! *= now[c]! > 1e-30 ? Math.min(2, was[c]! / now[c]!) : 1;
+    }
+  }
+  return { ...gas, map, aux };
 }
 
 export const CLOUD_FLOATS = 16;

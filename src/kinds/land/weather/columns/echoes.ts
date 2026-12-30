@@ -5,7 +5,7 @@ import { failed, succeeded } from '../../../../core/result';
 import type { LightOf, SunBeam } from '../../../../makers/shared/light/gives';
 import type { Answer, Spot } from '../../../../universe/address/faces';
 
-export function reflectedBeams(light: LightOf, spot: Spot, bands: Bands): Answer<SunBeam[]> {
+export function reflectedBeams(light: Pick<LightOf, 'sources'>, spot: Spot, bands: Bands): Answer<SunBeam[]> {
   const echoes = new Map<string, SunBeam>();
   for (const [i, channel] of bands.channels.entries()) {
     const sum = channel.reduce((total, [, weight]) => total + weight, 0);

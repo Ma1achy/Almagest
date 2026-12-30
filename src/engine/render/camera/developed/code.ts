@@ -1,6 +1,6 @@
 import constants from '../../../../generated/shaders/constants.gen.wgsl?raw';
 import { resolveWgslModule } from '../../gpu/wgsl-modules';
-import splatTypes from '../../points/splat-types.wgsl?raw';
+import pointTypes from '../../points/point-types.wgsl?raw';
 import srgb from '../../shaders/srgb.wgsl?raw';
 import packed from '../../volume/light/packed.wgsl?raw';
 import lookCommon from '../look-common.wgsl?raw';
@@ -9,6 +9,8 @@ import histogram from '../meter/auto-exposure-hist.wgsl?raw';
 import bins from '../meter/bins.wgsl?raw';
 import reading from '../meter/light-reading.wgsl?raw';
 import gather from './gather.wgsl?raw';
+import lattice from '../../../../core/random/lattice.wgsl?raw';
+import recipe from './recipe.wgsl?raw';
 import tone from './tone.wgsl?raw';
 
 const files: Readonly<Record<string, string>> = {
@@ -18,7 +20,9 @@ const files: Readonly<Record<string, string>> = {
   'engine/render/camera/meter/bins.wgsl': bins,
   'engine/render/camera/meter/light-reading.wgsl': reading,
   'engine/render/camera/developed/tone.wgsl': tone,
-  'engine/render/points/splat-types.wgsl': splatTypes,
+  'engine/render/camera/developed/recipe.wgsl': recipe,
+  'core/random/lattice.wgsl': lattice,
+  'engine/render/points/point-types.wgsl': pointTypes,
   'engine/render/shaders/srgb.wgsl': srgb,
   'engine/render/volume/light/packed.wgsl': packed,
   'generated/shaders/constants.gen.wgsl': constants,

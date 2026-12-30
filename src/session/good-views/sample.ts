@@ -1,3 +1,4 @@
+import { eastNorth } from '../../core/physics/frames/stand';
 import { tileForDirection as addressTile } from '../../universe/address/tile-spot';
 import { direction as cubeDirection } from '../../core/math/geometry/cube';
 import { add, clamp, cross, dot, len, PI, scale, sub, TAU, unit, unitOr } from '../../core/math/vec';
@@ -99,9 +100,7 @@ export function tileForDirection(dir: Vec3, radiusM: number, cellM: number): Til
 
 export function tangentBasisAt(dir: Vec3): TangentBasis {
   const up = unit(dir);
-  const pole: Vec3 = Math.abs(up[2]) < 0.99 ? [0, 0, 1] : [1, 0, 0];
-  const east = unit(cross(pole, up));
-  const north = unit(cross(up, east));
+  const [east, north] = eastNorth(up);
   return { east, north, up };
 }
 

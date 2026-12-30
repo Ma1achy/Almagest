@@ -101,6 +101,7 @@ export class GalaxyPotential {
   readonly barLength: number;
   readonly omegaBar: number;
   readonly omegaSpiral: number;
+  readonly swingPitchRad: number;
   readonly pitchRad: number;
   readonly resonances;
   private readonly input: GalaxyInput;
@@ -167,7 +168,8 @@ export class GalaxyPotential {
     this.omegaSpiral = this.sample('omega', spiralCrRd * rd);
     this.resonances = this.findResonances(this.omegaBar);
     const gamma = this.sample('gamma', 2 * rd);
-    const pitch = Math.atan(swingTanPitch(gamma)) + (input.pitchOffsetDeg ?? 0) * Math.PI / 180;
+    this.swingPitchRad = Math.atan(swingTanPitch(gamma));
+    const pitch = this.swingPitchRad + (input.pitchOffsetDeg ?? 0) * Math.PI / 180;
     this.pitchRad = Math.min(58 * Math.PI / 180, Math.max(4.5 * Math.PI / 180, pitch));
   }
 
