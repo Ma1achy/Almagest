@@ -7,7 +7,6 @@ import { strangeWorld, USUAL_RECIPE, type Recipe, type StrangeWorld } from './re
 export interface StrangeLands {
   readonly world: StrangeWorld;
   readonly forms: readonly Grown[];
-  /** What the land needs of others to be seen, by name of what they give. */
   readonly needs: readonly string[];
 }
 
@@ -21,7 +20,6 @@ export function strangeLandsOf(seed: number, recipe: Recipe = USUAL_RECIPE): Str
   return { world, forms, needs: needsOf(world, forms) };
 }
 
-/** The face: the same universe seed, address and recipe answer alike at every date. */
 export const strangeLandsFace = (universeSeed: number, recipe: Recipe = USUAL_RECIPE): Face<StrangeLands> => ({
   of: (asked: PlaceAsked): Promise<Answer<StrangeLands>> =>
     Promise.resolve(succeeded(strangeLandsOf(byName(universeSeed, 'place', String(asked.address)), recipe))),

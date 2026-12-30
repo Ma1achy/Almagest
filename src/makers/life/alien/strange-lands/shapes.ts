@@ -39,7 +39,6 @@ function terrace(stairs: Stairs, cells: number): Mesh {
   return M;
 }
 
-/** The mesh of one of a world's forms, unit size for stacks, metres for the rest; the finer the level, the nearer. */
 export function shapeOf(w: StrangeWorld, form: FormName, variant: number, level: number): Result<Mesh, ShapeFault> {
   const grown = formOf(w, form), lv = Math.max(0, Math.min(SHAPE_LEVELS - 1, Math.floor(level)));
   if (!grown.grows) return failed({ kind: 'not-grown', form, why: grown.why.join('; ') });

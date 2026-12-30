@@ -5,7 +5,6 @@ import { hillFraction, rocheLimitM } from '../../../../core/physics/orbits/roche
 import { kepler3 } from '../../../../core/physics/orbits/period';
 import { stellarTrack } from '../../../../universe/ages/stellar-track';
 import { balance, radiusOf, solid } from '../../../../universe/systems/bodies';
-import { greenhouseFromWarmth } from '../../../land/climate/record';
 import { EARTH_MASS_KG, EARTH_RADIUS_M, JUPITER_MASS_KG, density } from '../habitats/laws';
 import type { Solvent, World } from '../island-ecology/world';
 
@@ -65,14 +64,12 @@ export function strangeWorld(seed: number, recipe: Recipe = USUAL_RECIPE): Stran
   const p0 = 101325 * spread(d, RANGE.bar) * Math.sqrt(earths);
   const moleKg = d.between(...RANGE.moleKg);
   const bare = balance(track.luminositySuns, axisAu, RANGE.albedo, 0);
-  let T = bare + d.between(...RANGE.warmed) * Math.min(2, Math.sqrt(p0 / 101325)) - 273.15;
-  if (greenhouseFromWarmth(light * 1361, T + 273.15, p0, true) >= 40) T = bare - 273.15;
+  const T = bare + d.between(...RANGE.warmed) * Math.min(2, Math.sqrt(p0 / 101325)) - 273.15;
   const solvent = liquidAt(T, p0);
   const wet = solvent ? d.between(0.05, 0.98) : 0;
 
   let giant: Giant | null = null;
   let day = 86400 * spread(d, [0.4, 4]);
-  // A planet this near a small star keeps one face to it.
   let locked = axisAu < 0.5 * Math.cbrt(massSuns);
   const year = kepler3(orbitM, massSuns * solarMassKg);
   if (d.one() < RANGE.moonShare) {
