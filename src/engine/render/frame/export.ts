@@ -160,13 +160,19 @@ function persistent(state: PersistentGalaxyState) {
   return {...state,camera};
 }
 
+function withoutToldDistance(obs: Partial<ObsState>): Partial<ObsState> {
+  const { distanceMpc, ...rest } = obs;
+  return rest.redshiftZ && distanceMpc === defaultCosmology().luminosityDistanceMpc(rest.redshiftZ) ? rest : obs;
+}
+
 export function encodeStateToHash(state: PersistentGalaxyState, graph = false): string {
   const saved = persistent(state);
   if (graph && state.obs.filmDevice && state.obs.filmDevice !== 'telescope') {
     const { deviceId, focalLength_mm, framingCrop, sensorShortMm, digitalZoom, zoom, fovYDeg } = state.camera;
     saved.camera.scene = { ...saved.camera.scene, deviceId, focalLength_mm, framingCrop, sensorShortMm, digitalZoom, zoom, fovYDeg };
   }
-  const bytes = new TextEncoder().encode(JSON.stringify({...(graph ? {...graphLink(state), camera:saved.camera} : saved), ...markWhole(state.params)}));
+  const whole = {...(graph ? {...graphLink(state), camera:saved.camera} : saved), ...markWhole(state.params)};
+  const bytes = new TextEncoder().encode(JSON.stringify({...whole, obs: withoutToldDistance(whole.obs)}));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) {
     bin += String.fromCharCode(bytes[i] ?? 0);
