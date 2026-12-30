@@ -1,6 +1,8 @@
 import { globeSoon } from '../deep-field/globe';
 import { failed, succeeded } from '../../core/result';
 import { watersWorldOf } from '../../kinds/land/planet/living/sea/waters-of';
+import { channelAt } from '../../makers/land/waters/channel/reading';
+import { liquidDensityKgM3 } from '../../makers/land/waters/liquids';
 import { openWaters, type WaterReading, type WatersFace, type WatersFault } from '../../makers/land/waters/face';
 import type { RainForRunoff } from '../../makers/land/waters/rivers/runoff';
 import { sayWatersFault } from '../../makers/land/waters/verb';
@@ -102,6 +104,16 @@ export function watersFrom(take: Take): Faces['waters'] {
       floatAt(body, { direction, cellM }) {
         const floating = waters.value.float(body, { dir: direction, footprintM: cellM }, asked.moment);
         return floating.ok ? floating : failed(watersFault(floating.error));
+      },
+      channelAt(spot) {
+        const sample = at(spot);
+        if (!sample.ok) return sample;
+        const { liquidRecord, warmthK, saltGKg, bedHeightM } = sample.value, world = waters.value.world;
+        const found = liquidRecord && channelAt(world, {
+          dir: spot.direction, footprintM: spot.cellM, groundM: bedHeightM, gravityMS2: world.gravityMS2, warmthK,
+          liquidDensityKgM3: liquidDensityKgM3(liquidRecord, warmthK, saltGKg, world.pressurePa),
+        });
+        return found ? succeeded(found) : failed({ kind: 'nothing-there', address: asked.address, what: 'river near this place' });
       },
       runoffAt({ direction, cellM }) {
         const sample = waters.value.runoff({ dir: direction, footprintM: cellM }, asked.moment);
