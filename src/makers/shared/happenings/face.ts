@@ -23,7 +23,7 @@ import { landLaws } from './laws/land';
 import { placeHours } from './laws/place-hours';
 import { skySightLaws } from './laws/sky-sights';
 import type { Weather } from '../../land/weather/gives';
-import { fireRisk } from '../../life/biospheres/fields';
+import { fireRiskOf } from '../../../core/physics/matter/fire-weather';
 import type { BodyEnvironment } from '../../cosmos/magnetism/face';
 import { lives } from './lives';
 import { novae } from './novae';
@@ -195,7 +195,9 @@ async function addHourlyLaws(
     const key = direction.map(x => x.toFixed(4)).join();
     if (!grown.has(key)) {
       const web = life.value.web({ direction, cellM: 100 });
-      grown.set(key, web.ok && fireRisk(web.value) > 0 ? fuelFrom(web.value.cover.share, web.value.cover.heightM) : undefined);
+      const dry = web.ok ? web.value.place.dry : undefined;
+      const burns = web.ok && dry && fireRiskOf(dry.oxygenShare, dry.wetness, dry.warmestMonthC) > 0;
+      grown.set(key, burns ? fuelFrom(web.value.cover.share, web.value.cover.heightM) : undefined);
     }
     return grown.get(key);
   };
