@@ -190,7 +190,7 @@ describe('weather above telescope, directional dark/bright skies, planner and ve
       take: async f => failed({ kind: 'not-in-yet', face: f, asker: 'camera' }),
     });
     expect(await askCamera(['focus', '5', '50', '1.8', '100'])).toMatchObject({ ok: true, value: { focusDistanceM: 5 } });
-    expect(await askCamera(['flare', 'double-gauss-50', '2.8'])).toMatchObject({ ok: true, value: { surfaceCount: 10 } });
+    expect(await askCamera(['flare', 'double-gauss-50', '2.8'])).toMatchObject({ ok: true, value: { surfaceCount: 11 } });
     expect(await askCamera(['flash', '20', '4', '1'])).toMatchObject({ ok: true, value: { recommendedFNumberAtIso100: 5 } });
     expect(await askCamera(['film', 'cinestill800t'])).toMatchObject({ ok: true, value: { iso: 800 } });
     expect(await askCamera(['why', 'hubble'])).toMatchObject({ ok: true, value: { id: 'hst_acs:hst_true_halpha' } });

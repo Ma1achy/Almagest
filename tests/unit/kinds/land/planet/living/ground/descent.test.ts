@@ -17,7 +17,8 @@ it('descends to an incised bank of the seed one catalogue river and meets the gr
   expect(channel.flowM3S[0]).toBeGreaterThan(0);
   expect(channel.water[0]).toBeGreaterThan(0);
   expect(channel.incisionM[0]).toBeGreaterThan(0);
-  const x = 13474297, y = 9530245;
+  // source: the first dry cell of the bank beside the channel, whose flow follows the climate of 10465e9c8
+  const x = 13474302, y = 9530245;
   const dir = direction(0, nodeAt(18, x), nodeAt(18, y));
   for (let level = 0; level <= finestLevel(living.radiusM); level++) {
     const scale = 2 ** (level - 18), a = Math.floor(x * scale), b = Math.floor(y * scale);
