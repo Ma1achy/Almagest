@@ -28,11 +28,5 @@ export default {
     help: 'Read illumination on both sides and transport lengths by band, measure a slab in metres, or list diffusion views.',
     answer: async ask => (await import('./verb')).inspectWithin(ask),
   }],
-  doctor: async ({ address, moment }, take) => {
-    if (!address || !take) return { of: 'light-within', state: 'late', says: 'Choose a surface to inspect scattered light.' };
-    const face = await take('within');
-    const result = face.ok ? await face.value.of({ address, moment }) : face;
-    if (!result.ok) return { of: 'light-within', state: 'late', says: (await import('../../../../session/plug/register')).sayFault(result.error) };
-    return { of: 'light-within', state: 'healthy', says: 'Surface and lighting inputs opened.', next: 'light-within why 1 0 0 1 ' + address };
-  },
+  doctor: async (ask, take) => (await import('./doctor')).withinDoctor(ask, take),
 } satisfies Plug;

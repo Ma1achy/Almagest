@@ -4,6 +4,7 @@ import { SAME_EYE_M, wishOfSteps, type Steps } from '../../engine/simulate/solid
 import type { Contact } from '../../engine/simulate/solid/gives';
 import { viewOf, visitor, type Visitor } from '../../engine/simulate/solid/visitor';
 import type { AnswerFault, PlaceAsked } from '../../universe/address/faces';
+import type { Moment } from '../../universe/time/clock';
 import { EYES } from '../../ui/flight/walk';
 
 interface WalkingAsk extends PlaceAsked {
@@ -16,6 +17,7 @@ export interface WalkingFrame { readonly eyeM: Vector3; readonly floating: boole
 type ReadContact = (asked: PlaceAsked) => Promise<Result<Pick<Contact, 'step'>, AnswerFault>>;
 
 export class FlightContact {
+  private held?: { readonly address: PlaceAsked['address']; readonly moment: Moment; readonly contact: Pick<Contact, 'step'> };
   private line = Promise.resolve();
   private visit = 0;
   private walker?: { readonly address: string; readonly who: Visitor };
@@ -27,14 +29,23 @@ export class FlightContact {
     this.visit++;
     this.line = Promise.resolve();
     this.walker = undefined;
+    this.held = undefined;
     this.speedMS = 0;
+  }
+
+  private async opened({ address, moment }: PlaceAsked): ReturnType<ReadContact> {
+    const { held } = this;
+    if (held?.address === address && held.moment === moment) return succeeded(held.contact);
+    const read = await this.read({ address, moment });
+    if (read.ok) this.held = { address, moment, contact: read.value };
+    return read;
   }
 
   enqueue(ask: WalkingAsk, eye: () => Vector3 | undefined, publish: (frame: Result<WalkingFrame, AnswerFault>) => void): Promise<void> {
     const visit = this.visit;
     return this.line = this.line.then(async () => {
       if (visit !== this.visit || !eye()) return;
-      const opened = await attemptAsync(() => this.read(ask), why => ({ kind: 'not-loaded', face: 'contact', why: String(why) } as const));
+      const opened = await attemptAsync(() => this.opened(ask), why => ({ kind: 'not-loaded', face: 'contact', why: String(why) } as const));
       const eyeM = eye();
       if (visit !== this.visit || !eyeM) return;
       const result = !opened.ok ? opened : opened.value;

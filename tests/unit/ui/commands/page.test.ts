@@ -43,6 +43,12 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   const steer = new BareSteer(session);
   const DT = 1 / 120;
   const hands = (move: Partial<Move>, seconds: number) => { for (let i = 0; i < seconds / DT; i++) steer.step({ ...STILL, ...move }, DT); session.markDirty(); };
+  async function whileTurning<T>(work: Promise<T>): Promise<T> {
+    let going = true;
+    const ended = work.finally(() => { going = false; });
+    while (going) await page.turn();
+    return ended;
+  }
   await settle();
   const flat = () => session.flat!;
   const touched = new Hands(Profile.read(null).profile, () => steer.mode);
@@ -73,7 +79,8 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   play(.1);
   report(...click);
   play(.1);
-  await vi.waitFor(() => expect(steer.flying).toBe(true), 60000);
+  for (const until = performance.now() + 60000; !steer.flying && performance.now() < until;) await page.turn();
+  expect(steer.flying).toBe(true);
   hands({}, 17);
   expect(steer.about).toBe('');
   await settle();
@@ -81,7 +88,7 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   expect(inSpace(sky, 1)).toBeGreaterThan(5000);
   expect(inSpace(sky, 0)).toBeGreaterThan(0);
 
-  expect(await steer.nearestGround()).toBe(true);
+  expect(await whileTurning(steer.nearestGround())).toBe(true);
   const trip = session.travel!;
   expect(trip.grounded.map(b => b.id)).toContain(trip.target);
   expect(steer.flying).toBe(true);
@@ -114,8 +121,11 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   steer.look(0, 400);
   expect(Math.hypot(...eye().map((x, i) => x - stood[i]!))).toBeLessThan(.01);
 
+  const awayM = (from: number[]) => Math.hypot(...eye().map((x, i) => x - from[i]!));
+  const strides = async (from: number[], leastM: number) => { for (const until = performance.now() + 200000; awayM(from) <= leastM && performance.now() < until;) await page.turn(); };
   hands({ forward: 1 }, 4);
-  const walkedM = Math.hypot(...eye().map((x, i) => x - stood[i]!));
+  await strides(stood, 2);
+  const walkedM = awayM(stood);
   expect(walkedM).toBeGreaterThan(2);
   expect(walkedM).toBeLessThan(60);
   expect(steer.walking).toBe(true);
@@ -148,7 +158,8 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   play(3);
   report({ kind: 'up', input: 'KeyW' });
   play(1);
-  expect(Math.hypot(...eye().map((x, i) => x - from[i]!))).toBeGreaterThan(1.5);
+  await strides(from, 1.5);
+  expect(awayM(from)).toBeGreaterThan(1.5);
 
   steer.toggleFly();
   expect(steer.mode).toBe('fly');

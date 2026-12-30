@@ -17,11 +17,13 @@ const examples = Object.entries(onBare)
   .filter(([name]) => !own.has(name) && verbs.find(v => v.name === name).on.includes('twin'))
   .sort(([a], [b]) => last.indexOf(a) - last.indexOf(b));
 
-function group([name, [, needs = '']]) {
+const AT_WORLD = />\w+-?\w*(?:\s|$)/;
+
+function group([name, [example, needs = '']]) {
   if (needs.includes('in this universe')) return 'imagined';
   if (needs.includes('star') || ['turn', 'lens', 'orbit', 'change', 'changes', 'undo', 'redo'].includes(name)) return 'world';
   if (['go', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'clear', 'bench', 'state', 'where', 'set', 'frame', 'lod', 'views', 'check', 'pixel'].includes(name)) return 'flight';
-  return 'tools';
+  return AT_WORLD.test(example) ? 'grounds' : 'tools';
 }
 
 // Each leaves this list when its giver answers: the command must then hold.
