@@ -55,6 +55,8 @@ export function heartView(host: WorldHost): OpenWorld {
   }
   const level: WorldLevel<Heart, StarHome> = {
     *here(home, eye) {
+      // source: OURS, the disc of the heaviest hole is under two pixels beyond this: the history of a heart is not read for the light picture from farther.
+      if (lit && home.distanceM > 1000 * parsecM) return;
       const address = heartAddress(home.address);
       let row = readings.get(address);
       if (!row) {

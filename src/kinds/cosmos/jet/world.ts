@@ -5,6 +5,10 @@ import { attemptAsync } from '../../../core/result';
 import { heard } from '../../../core/workers/spawn';
 import { Shape, type FlatScene } from '../../../engine/render/debug-picture/scene';
 import type { OpenWorld, WorldHost } from '../../../engine/render/level/open-world';
+import { channelsOf, type Channels } from '../../../engine/render/picture/bands';
+import { pictureMode } from '../../../engine/render/picture/mode';
+import type { BodySpace } from '../../../engine/render/volume/scene/bodies';
+import { beadsOf } from '../../../makers/cosmos/jets/beads';
 import type { SystemStar } from '../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../engine/render/level/world';
 import type { StarHome } from '../../../engine/render/star-life/level';
@@ -123,7 +127,8 @@ function drawJetOverlay(out: FlatScene, space: number, record: JetSystemRecord, 
 export function jetWorld(host: WorldHost): OpenWorld {
   const pending = new Map<string, PendingJet>();
   const historyOf = createJetHistoryCache();
-  let changed = false;
+  let changed = false, lit = false;
+  let channels: Channels | undefined;
 
   function forget(entry: PendingJet) {
     entry.stop?.();
@@ -193,8 +198,16 @@ export function jetWorld(host: WorldHost): OpenWorld {
     },
     size: ({ distanceM, radiusM }) => ({ distanceM, radiusM, errorM: 0 }),
     children: () => [],
-    flat({ frame, record }, _eye, out, radiusPx) {
+    flat({ address, frame, record }, _eye, out, radiusPx) {
       if (radiusPx < 1) return;
+      if (lit) {
+        if (!channels) return;
+        const space: BodySpace = out.spaces[out.space(frame)]!, source = address + '/jet';
+        for (const [i, bead] of beadsOf(record, channels.windows).entries()) {
+          (space.emitters ??= []).push({ galaxyAddress: source, address: source + '/' + i, positionM: bead.atM, radiusM: bead.radiusM, watts: bead.watts, transparent: true });
+        }
+        return;
+      }
       const sceneUnitM = frame.unitPc * parsecM;
       const space = out.space(frame);
       drawJetOverlay(out, space, record, record.unitMetres / sceneUnitM, radiusPx);
@@ -205,8 +218,11 @@ export function jetWorld(host: WorldHost): OpenWorld {
     roots: [VIEW_ID],
     begin(request) {
       changed = false;
+      lit = !!pictureMode(request.debug.system);
+      const made = lit && request.pictureBands ? channelsOf(request.pictureBands) : undefined;
+      channels = made && made.ok ? made.value : undefined;
       for (const entry of pending.values()) {
-        if (!entry.used || request.time !== entry.moment || request.debug.system !== VIEW_ID) forget(entry);
+        if (!entry.used || request.time !== entry.moment || !lit && request.debug.system !== VIEW_ID) forget(entry);
         entry.used = false;
       }
     },
@@ -223,7 +239,7 @@ export function jetWorld(host: WorldHost): OpenWorld {
     about: key => pending.get(key)?.answer,
     news: () => changed,
     levels({ request }): Record<string, WorldLevel<Cell>> {
-      return request.debug.system === VIEW_ID ? { [VIEW_ID]: level } : {};
+      return request.debug.system === VIEW_ID || pictureMode(request.debug.system) ? { [VIEW_ID]: level } : {};
     },
   };
 }

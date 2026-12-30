@@ -19,7 +19,7 @@ export function attachBodyLight<T extends Cell, P extends Cell>(level: WorldLeve
   return level;
 }
 
-interface Emitter { galaxyAddress: string; address: string; positionM: Vec3; radiusM: number; watts: Vec3 }
+interface Emitter { galaxyAddress: string; address: string; positionM: Vec3; radiusM: number; watts: Vec3; transparent?: boolean }
 export interface BodySpace extends FlatSpace { emitters?: Emitter[] }
 interface Pending {
   used: boolean;

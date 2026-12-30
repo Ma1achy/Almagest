@@ -1,5 +1,6 @@
 import { each } from '../../../core/math/geometry/components';
 import { add, len, scale, sub, type Vector3 } from '../../../core/math/vec';
+import { parsecM } from '../../../core/physics/constants';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
@@ -51,8 +52,9 @@ export class Collector {
       if (space.cloudBricks) for (const brick of space.cloudBricks) {
         out.add({ kind: 'cloud', address: space.frame.id, frame: i, brick });
       }
-      if (space.emitters) for (const { address, galaxyAddress, positionM, radiusM, watts } of space.emitters) {
-        const centreM = part.camera(sub(positionM, part.eye)), distanceM = len(centreM);
+      const unitM = space.frame.unitPc * parsecM;
+      if (space.emitters) for (const { address, galaxyAddress, positionM, radiusM, watts, transparent } of space.emitters) {
+        const centreM = part.camera(sub(positionM, scale(part.eye, unitM))), distanceM = len(centreM);
         account(galaxyAddress, watts);
         out.add({
           kind: 'point',
@@ -60,6 +62,7 @@ export class Collector {
           emitterId: out.emitterId(address),
           centreM,
           radiusM,
+          transparent,
           irradianceWm2: each(c => irradianceWm2(watts[c]!, distanceM)),
         });
       }

@@ -1,0 +1,72 @@
+{
+  "record": {
+    "massSun": 4300000,
+    "spin": 0,
+    "eddington": 0.05,
+    "outerRg": 20,
+    "depth": 0.4,
+    "height": 0.035,
+    "stress": 0.02,
+    "cells": 18,
+    "smallest": 0,
+    "calm": 1.75,
+    "torn": 1.55,
+    "seed": 1,
+    "state": "thin"
+  },
+  "size": [
+    160,
+    90
+  ],
+  "eyeRg": 60,
+  "cells": [
+    256,
+    512,
+    32
+  ],
+  "step": 0.35,
+  "depth": 0.15,
+  "angles": {
+    "0": {
+      "differenceOfMeansOfBlocksOf10px": 0.07487888463442988,
+      "totalLightNewOverOld": [
+        1.0267485292359446,
+        1.03298138900491,
+        1.0454464428188643
+      ],
+      "sumOfAbsoluteDifferenceOverSumOld": 0.3004056888339212,
+      "medianRelativeWhereLit": 0.20953002610966057,
+      "meanDifferenceOfShareLetThrough": 0.02847499132156372,
+      "litValues": 9169
+    },
+    "5": {
+      "differenceOfMeansOfBlocksOf10px": 0.11793794910892635,
+      "totalLightNewOverOld": [
+        1.0683455889626514,
+        1.074734704570037,
+        1.0875105707467536
+      ],
+      "sumOfAbsoluteDifferenceOverSumOld": 0.3285229480943962,
+      "medianRelativeWhereLit": 0.25620567375886527,
+      "meanDifferenceOfShareLetThrough": 0.059152142786317405,
+      "litValues": 13631
+    },
+    "30": {
+      "differenceOfMeansOfBlocksOf10px": 0.25794214684955175,
+      "totalLightNewOverOld": [
+        0.9402293847738279,
+        0.9458423383501237,
+        0.957048653638766
+      ],
+      "sumOfAbsoluteDifferenceOverSumOld": 0.6322734188708056,
+      "medianRelativeWhereLit": 0.6015497553017944,
+      "meanDifferenceOfShareLetThrough": 0.2036693678299586,
+      "litValues": 32793
+    }
+  },
+  "chain": {
+    "seconds": 9.703099999999628,
+    "pointsBefore": 7,
+    "pointsAfterBending": 14
+  }
+}
