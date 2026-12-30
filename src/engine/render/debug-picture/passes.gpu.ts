@@ -8,12 +8,17 @@ export interface PicturePass {
   readonly bindMatter: ReturnType<PictureMatter['forPass']>;
 }
 
+export interface Over {
+  behind(width: number, height: number): GPUTextureView;
+  finish(encoder: GPUCommandEncoder, depth: GPUTextureView, into: GPUTextureView): void;
+}
+
 export class FlatPasses {
   private readonly colour: GPURenderPassColorAttachment;
   private readonly depth: GPURenderPassDepthStencilAttachment;
   private readonly pass: GPURenderPassDescriptor;
 
-  constructor(overlay: boolean, private readonly keepDepth = false) {
+  constructor(overlay: boolean, public keepDepth = false) {
     this.colour = { view: null!, storeOp: 'store', loadOp: 'clear', clearValue: [0, 0, 0, overlay ? 0 : 1] };
     this.depth = { view: null!, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' };
     this.pass = { label: 'Flat', colorAttachments: [this.colour], depthStencilAttachment: this.depth };

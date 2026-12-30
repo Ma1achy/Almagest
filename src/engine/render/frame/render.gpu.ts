@@ -22,6 +22,7 @@ import { showFrame } from './world';
 import type { FrameReading } from '../level/world';
 import type { Moment } from '../../../universe/time/clock';
 import type { GpuContext } from '../gpu/context.gpu';
+import type { ModeId } from '../drawn/marks/paper';
 import { pictureMode } from '../picture/mode';
 import type { FrameTelemetry } from './telemetry';
 
@@ -32,7 +33,7 @@ export interface Visit {
   debug: DebugOverlayConfig & LayerChoice;
   address: string;
   clock: { now: Moment };
-  obs?: { universeSeed?: number };
+  obs?: { universeSeed?: number; drawn?: { mode: ModeId } };
   travel?: { obs: BandObservation };
   workState?: WorkState;
   forecast?: TravelPlan<CameraState>;
@@ -305,6 +306,7 @@ export class BareRenderer {
     this.nowS = began / 1000;
     this.host.layers = visit.debug.layers;
     this.host.lightMode = pictureMode(visit.debug.system);
+    this.host.drawn = visit.obs?.drawn?.mode;
     if (this.host.light.observe(visit.travel?.obs)) this.host.redraw();
     this.host.view.allFar = !!visit.debug.allFar;
     if (this.host.view.nowS < this.growsUntilS) {

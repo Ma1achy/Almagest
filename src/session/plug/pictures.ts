@@ -14,5 +14,6 @@ export function picturesOf(list: readonly Plug[], asked: { seed: number; how: Se
   if (list.some(p => p.gives?.picture && isOn(p, universe.how)) && !parts.some(p => p.host === 'point')) {
     parts.push({ name: 'Starlight', host: 'point', open: async lease => (await import('../../engine/render/debug-picture/points.gpu')).openPoints(lease) });
   }
+  parts.push({ name: 'Drawn looks', host: 'drawn', open: async lease => (await import('../../engine/render/frame/drawn-host')).openDrawn(lease) });
   return parts;
 }

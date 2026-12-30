@@ -30,7 +30,8 @@ export interface Pen {
   lay?(path: number[], width: number, seed: number, strength: number): void;
   covers?: number;
   size?(far: number): [number, number] }
-const FULL = .5, BARE = .035;
+export const FULL = .5;
+const BARE = .035;
 export const share = (area: number, way: number, ways: number) => way === ways - 1 ? Math.max(0, area - way * FULL) : Math.min(FULL, Math.max(0, area - way * FULL));
 
 export function hatch(page: InkPage, view: View, skin: Skin, pen: Pen): number {

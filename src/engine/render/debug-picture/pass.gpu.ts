@@ -9,6 +9,7 @@ import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
 import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
 import type { LightMode } from '../picture/mode';
+import type { ModeId } from '../drawn/marks/paper';
 import type { GpuCameraChain, LightScreen } from '../picture/screen.gpu';
 import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
@@ -83,6 +84,13 @@ export class FlatHost implements Host<FlatFrame> {
   private screenFault?: string;
   private destroyed = false;
   private applyCameraChain?: (screen: LightScreen) => void;
+  private depthView?: GPUTextureView;
+  private drawnMode?: ModeId;
+  set drawn(mode: ModeId | undefined) {
+    if (this.drawnMode === mode) return;
+    this.drawnMode = mode;
+    this.wake();
+  }
   private readonly wake = () => { this.refresh = true; this.redraw(); this.onPicture?.(); };
   private readonly visible = new BareLayers();
   set layers(choice: readonly BareLayer[] | undefined) { this.visible.layers = choice; }
@@ -197,8 +205,8 @@ export class FlatHost implements Host<FlatFrame> {
     if (resize) {
       canvas.width = width; canvas.height = height;
       this.depth?.destroy();
-      this.depth = device.createTexture({ label: 'Flat depth', size: [width, height], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
-      this.passes.depthView = this.depth.createView();
+      this.depth = device.createTexture({ label: 'Flat depth', size: [width, height], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+      this.passes.depthView = this.depthView = this.depth.createView();
     }
     const previous = this.camera.buffer;
     stats.written = this.note(kinds.length, this.camera, this.camera.upload(device, views, 'Flat view'));
@@ -222,7 +230,8 @@ export class FlatHost implements Host<FlatFrame> {
       const surface = frame.surface ?? (scene.patches.count && vertices && this.picture.needs('surface')
         ? surfacePass(this.light, vertices, this.wake, ranges => { this.visible.covered = ranges; }, this.view) : undefined);
       const points = { view: this.view, light: this.light, covered: (ranges: typeof this.visible.points) => { this.visible.points = ranges; } };
-      frame = { ...frame, surface, points, views: this.camera.buffer, material: this.matter?.begin() };
+      const drawn = this.drawnMode && { mode: this.drawnMode, format: this.format, wake: this.wake };
+      frame = { ...frame, drawn, surface, points, views: this.camera.buffer, material: this.matter?.begin() };
       this.picture.prepare(frame);
       this.prepared = frame;
     }
@@ -281,7 +290,10 @@ export class FlatHost implements Host<FlatFrame> {
     const { device, stats, canvas: { width, height } } = this;
     const submit = profileMs();
     const encoder = device.createCommandEncoder();
-    const colour = this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
+    const colour = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
+    const over = this.drawnMode ? this.picture.over : undefined;
+    this.passes.colourView = over ? over.behind(width, height) : colour;
+    this.passes.keepDepth = !!over;
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
     if (this.screenMode && this.screen) {
@@ -298,6 +310,7 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screenMode && this.screen?.ready) stats.picturePasses++;
     stats.matterBytes = this.matter?.bytes ?? 0;
     stats.matterWrittenBytes = this.matter?.writtenBytes ?? 0;
+    over?.finish(encoder, this.depthView!, colour);
     time?.resolve(encoder);
     this.look?.encode(encoder, colour, scene, width, height, this.seen!.camera, this.seen!.frames, true);
     this.commands[0] = encoder.finish();

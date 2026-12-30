@@ -12,8 +12,10 @@ import type { BareEnds } from '../debug-picture/draws';
 import type { PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
 import type { FlatScene } from '../debug-picture/scene';
+import type { Over } from '../debug-picture/passes.gpu';
+import type { ModeId } from '../drawn/marks/paper';
 
-export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
+export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph' | 'drawn';
 export interface FlatFrame extends Partial<PicturePass> {
   readonly points?: PointPass;
   readonly surface?: SurfacePass;
@@ -21,6 +23,7 @@ export interface FlatFrame extends Partial<PicturePass> {
   frames: FlightFrames;
   scene: FlatScene;
   force: boolean;
+  readonly drawn?: { readonly mode: ModeId; readonly format: GPUTextureFormat; wake(): void };
   readonly reading?: FrameReading & BareEnds;
 }
 
@@ -35,6 +38,7 @@ export interface Host<F> {
   draw(frame: F): boolean;
   destroy(): void;
   readonly reusable?: boolean;
+  readonly over?: Over;
   readonly waiting?: boolean;
   readonly drawnRows?: number;
   readonly bytes: number;
@@ -104,6 +108,7 @@ export class Hosts<F> {
     }
   }
 
+  get over() { return this.active.find(part => part.ready && part.host.over)?.host.over; }
   get reusable() { return this.active.every(part => part.host.reusable); }
   get waiting() { return this.active.some(part => part.host.waiting); }
   get ready() { return this.active.some(part => part.ready); }

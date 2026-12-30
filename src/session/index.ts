@@ -1,3 +1,4 @@
+import type { ModeId } from '../engine/render/drawn/marks/paper';
 import { plannedStepS, type TravelPlan } from '../engine/run/level/forecast';
 import type { WorkState } from '../engine/run/memory/port';
 import { type Recovery } from '../engine/render/gpu/recovery/restore';
@@ -39,7 +40,7 @@ export class BareSession {
   readonly camera = bareCamera();
   readonly debug: FieldDebug = { ...DEBUG };
   private readonly fieldWire = fieldWire(this.debug);
-  readonly obs: ViewHost['obs'] & { universeSeed?: number } & Settings = { shaderDebugMode: 0 };
+  readonly obs: ViewHost['obs'] & { universeSeed?: number; drawn?: { mode: ModeId } } & Settings = { shaderDebugMode: 0 };
   readonly gpu: GpuContext;
   readonly hosts: PictureHosts;
   private readonly axes = new Map<string, GalaxyAxes>();
@@ -178,6 +179,7 @@ export class BareSession {
     this.clock = new UniverseClock(destination.time);
     this.obs.universeSeed = destination.seed;
     Object.assign(this.obs, destination.how);
+    if (destination.drawn) this.obs.drawn = { mode: destination.drawn };
     this.hosts = new PictureHosts({
       font,
       pictures: async () => {

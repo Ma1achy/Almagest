@@ -1,3 +1,4 @@
+import type { ModeId } from '../../engine/render/drawn/marks/paper';
 import { catalogueTile } from '../../engine/simulate/web/work';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import { profileMs } from '../../core/tape/profile';
@@ -18,7 +19,7 @@ import { galaxyIn } from '../galaxy/frame';
 import { catalogueAddress } from '../galaxy/scene';
 import { visitEpoch } from '../web/visit-clock';
 
-export interface Destination extends Pick<WebRequest, 'mode' | 'stoppedAt'> { at: string | null; seed: number; how?: Common; start?: Start; time?: Moment }
+export interface Destination extends Pick<WebRequest, 'mode' | 'stoppedAt'> { at: string | null; seed: number; how?: Common; start?: Start; time?: Moment; drawn?: ModeId }
 
 function atGalaxy(sky: Sky, address: Address, start: number, root: ReturnType<typeof universeFrame>, now: Now, galaxy: Extract<ReturnType<typeof galaxyIn>, { ok: true }>['value']) {
   const { record, params, frame } = galaxy;

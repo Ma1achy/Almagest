@@ -3,6 +3,7 @@ import { succeeded, type Result } from '../core/result';
 import { startOf } from '../session/galaxy/start';
 import type { Destination } from '../session/workers/address';
 import { commonIn } from '../universe/common';
+import type { ModeId } from '../engine/render/drawn/marks/paper';
 import { readLeft, type Left } from '../ui/saving/left';
 import { readShelf, type SaveHeader } from '../ui/universe/shelf';
 import type { SaveFault } from '../names/saving/fault';
@@ -33,7 +34,8 @@ export function worldDestination(query: URLSearchParams, shelf: OpeningSaves): R
   const how = howOf(query.get('how'));
   if (!how.ok) return how;
   const seed = query.has('seed') ? Number(query.get('seed')) : USUAL_UNIVERSE;
-  return succeeded({ at, seed, start: startOf(query.get('start')), how: how.value });
+  const drawn = query.get('drawn');
+  return succeeded({ at, seed, start: startOf(query.get('start')), how: how.value, ...drawn && { drawn: drawn as ModeId } });
 }
 
 const VIEW = ['at', 'time', 'eye'] as const;
