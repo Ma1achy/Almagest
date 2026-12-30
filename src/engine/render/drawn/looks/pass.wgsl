@@ -164,14 +164,21 @@ fn star_at(p: vec2i) -> f32 {
     let seen = light_at(p);
     let wet = floor(clamp(rec709_luma(seen), 0.0, 1.0) * layers + 0.5) / layers;
     let pigment = seen / max(max(seen.r, max(seen.g, seen.b)), 1.0e-4);
-    page = mix(page, mix(d.field.rgb * pigment, pigment * 0.6, d.size.z), wet * 0.7);
+    if (rec709_luma(d.field.rgb) < 0.5) {
+      page = mix(page, seen, 0.7);
+    } else {
+      page = mix(page, d.field.rgb * pigment, wet * 0.7);
+    }
   }
 
   var cover = found.x * d.mark.w;
   let tooth = d.press.z;
   cover = mix(cover, cover * clamp((page_noise(p, 1u) - 0.5 + cover) * 2.0, 0.0, 1.0), tooth);
   page = mix(page, mix(d.ink.rgb, found.yzw, d.press.x), cover);
-  let line = max(edge_at(p, z, n) * d.press.y, select(0.0, star_at(p), sky));
-  page = mix(page, d.ink.rgb, line);
+  page = mix(page, d.ink.rgb, edge_at(p, z, n) * d.press.y);
+  if (sky) {
+    let faint = abs(rec709_luma(d.ink.rgb) - rec709_luma(d.field.rgb)) < 0.15;
+    page = mix(page, select(d.ink.rgb, vec3f(1.0), faint), star_at(p));
+  }
   return vec4f(clamp(page, vec3f(0.0), vec3f(1.0)), 1.0);
 }

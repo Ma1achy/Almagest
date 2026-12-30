@@ -44,7 +44,7 @@ export function uniformsOf(seen: Seen, look: Look, out = new Float32Array(new Ar
     ink.ownColour, ink.edges, dry?.tooth ?? 0, seen.nearM,
     ...paper.ink, paper.grain,
     ...paper.field, paper.vignette,
-    width, height, Number(paper.blend === 'soft-light'), 0,
+    width, height, 0, 0,
   ], 16);
   out.set(shares(look), HEAD_WORDS);
   return out;
