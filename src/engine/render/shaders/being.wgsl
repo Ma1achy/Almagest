@@ -612,7 +612,7 @@ fn bh_eye(h: Hide, d: vec3f, n: vec3f, iris1: vec3f, iris2: vec3f, slit: f32, sp
 // source: words.ts
 const BEING_HEAD = 16u;
 const BEING_CORNER = 17u;
-const BEING_ROW = 20u;
+const BEING_ROW = 24u;
 const BEING_STRAND = 9u;
 const BEING_PLATE = 17u;
 fn bh_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
