@@ -8,7 +8,7 @@ import { NEBULA_FORM, type FrontPicture, type NebulaGiver } from './contract';
 import { readStir, type FourLights, type Pieces } from './filled';
 
 // source: front.wgsl
-const PIECES = 4, KNOTS = 48, KNOT_WALL = 6, STRIDE = .6, ANGLE = .028, FADE = .35, RIM_MEAN = .100889, TEXEL = 3.5449077, FOUR_PI = 4 * Math.PI;
+const PIECES = 4, KNOTS = 96, KNOT_WALL = 6, STRIDE = .4, STEP_PX = .4, ANGLE = .028, FADE = .35, RIM_MEAN = .100889, TEXEL = 3.5449077, FOUR_PI = 4 * Math.PI;
 const { exp, sqrt, abs, max, min } = Math, clamp = (x: number, a: number, b: number) => min(b, max(a, x));
 
 interface Region { map: FrontPicture; stir?: Uint32Array; phase: Vector3; radiusPc: number }
@@ -113,7 +113,7 @@ export function marchFront(giver: NebulaGiver, eye: Vector3, way: Vector3, focal
     if (A.r > reach) go = max(A.r - reach, .05 * reach);
     else {
       const fold = 1.5 * patch(map) * A.front, gap = max(abs(A.front - A.r) - fold, 0), c = min(abs(dot(p0, way)) / max(A.r, 1e-20), 1);
-      const free = STRIDE * gap / (c + max(A.lean, 1) * sqrt(1 - c * c)), least = max(1.5 * px, (gap <= 0 ? .35 : .7) * patch(map) * A.r);
+      const free = STRIDE * gap / (c + max(A.lean, 1) * sqrt(1 - c * c)), least = max(STEP_PX * px, (gap <= 0 ? .25 : .5) * patch(map) * A.r);
       const hollow = A.w > .02 ? max(.5 * abs(A.r - A.w * A.front), .12 * A.w * A.front) : Infinity;
       go = min(max(least, min(free, hollow)), .1 * reach);
     }

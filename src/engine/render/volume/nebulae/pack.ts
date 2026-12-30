@@ -1,5 +1,6 @@
 import { ShellKind } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
 import { parsecM } from '../../../../core/physics/constants';
+import { unhandled } from '../../../../core/result';
 import { NEBULA_FORM, type FrontPicture, type NebulaGiver, type NebulaMap } from './contract';
 import type { NebulaStore } from './store';
 
@@ -18,7 +19,8 @@ function reach(map: NebulaMap): number {
   switch (map.form) {
     case NEBULA_FORM.sheet: return map.most + FOLDS;
     case NEBULA_FORM.front: return FRONT_REACH * map.widest;
-    default: return map.reach;
+    case NEBULA_FORM.filled: return map.reach;
+    default: return unhandled(map);
   }
 }
 export const reachM = ({ map, sheet, radiusM }: NebulaGiver) => radiusM * (map ? reach(map) : sheet ? SHEET_MOST : 1);

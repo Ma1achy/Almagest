@@ -51,7 +51,7 @@ function sample(name: string, source: string) {
 
 const glow = declaration(shader, 'pn_glow')!;
 const loop = glow.slice(glow.indexOf('var push ='), glow.indexOf('  } else {', glow.indexOf('sum *= dt')));
-const code = `${steps}
+export const chordCode = `${steps}
 ${sampling}
 ${['PN_UNIT', 'PN_POWER', 'PN_COARSE_Z', 'vt_oct'].map(name => declaration(shader, name)).join('\n')}
 const VT_TILES_NEBULAE = 0.0;
@@ -79,5 +79,5 @@ ${sample('pn_light', shader)}
 
 export function chords(t: PnTexels, rays: Float32Array) {
   const grid = Float32Array.of(t.n + 2, t.n + 2, t.m, t.rOutPc, 0, 0, t.n, t.m, t.rmsPc, 0, 0, 0);
-  return runNative(code, [grid, Float32Array.from(t.texels, f16BitsToF32), rays], rays.length / 4);
+  return runNative(chordCode, [grid, Float32Array.from(t.texels, f16BitsToF32), rays], rays.length / 4);
 }

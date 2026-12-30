@@ -84,7 +84,7 @@ export class NebulaMaps {
         const ask = this.held.get(address)?.n === n ? await this.field.birthGas(address) : undefined, data: FrontsAsk | undefined = ask && { ask, n };
         return data && this.send<FrontPicture>('front', data, () => makeFront(data));
       });
-      this.fronts = made.catch(() => undefined);
+      this.fronts = Promise.allSettled([made]);
       return made;
     });
     for (const address of this.held.keys()) if (!wanted.has(address)) {

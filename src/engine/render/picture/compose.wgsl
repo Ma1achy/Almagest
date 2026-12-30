@@ -395,7 +395,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   if ((compose_cfg.flags & 1u) != 0u) {
     for (var k = 0u; k < itemCount; k++) {
       let entry = tile_data[itemStart + k];
-      let kind = entry >> 28u;
+      let kind = (entry >> 28u) & 0xfu;
       let off = entry & 0x0fffffffu;
       if (kind == KIND_SURFACE_HIT) {
         let v0 = prim_data[off];
@@ -467,7 +467,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
 
   for (var k = 0u; k < itemCount; k++) {
     let entry = tile_data[itemStart + k];
-    let kind = entry >> 28u;
+    let kind = (entry >> 28u) & 0xfu;
     let off = entry & 0x0fffffffu;
 
     if (kind == KIND_SURFACE_HIT) {
@@ -573,7 +573,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       eventCount += 2u;
     } else if (kind == KIND_NEBULA) {
       let nebula = neb_ray(off, sx, sy, focalPx);
-      if (!nebula.lit || nebula.from_m >= opaqueM) { continue; }
+      if (nebula.lit == 0u || nebula.from_m >= opaqueM) { continue; }
       let eId = bitcast<u32>(neb_row(off, NEB_WHAT).w);
       for (var part = 0u; part < nebula.count; part++) {
         let fromM = neb_edge(nebula, part);

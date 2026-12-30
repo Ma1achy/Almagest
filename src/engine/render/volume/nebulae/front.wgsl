@@ -3,8 +3,10 @@ const HII_RECOMB: f32 = 7.61e-7;
 const HII_RIM_MEAN: f32 = 0.100889;
 const HII_FADE: f32 = 0.35;
 const HII_ANGLE: f32 = 0.028;
-const HII_STRIDE: f32 = 0.6;
-const HII_KNOTS: u32 = 48u;
+// source: measured against 4000 knots, 1.4 % rms of the peak without jitter; e0d9805e3 took 0.6 and 1.5 pixels and jittered
+const HII_STRIDE: f32 = 0.4;
+const HII_STEP_PX: f32 = 0.4;
+const HII_KNOTS: u32 = 96u;
 const HII_KNOT_WALL: f32 = 6.0;
 
 struct HiiMap { off: u32, base: u32, width: u32, n: f32, stir: u32, eddies: f32, phase: vec3f, radius_pc: f32, widest: f32 }
@@ -154,7 +156,7 @@ fn hii_far(m: HiiMap, r: f32, x: f32, knot: HiiKnot, held: bool, px: f32) -> f32
   let gap = select(0.0, max(abs(knot.front - knot.r) - fold, 0.0), held);
   let c = min(abs(x) / max(r, 1e-20), 1.0);
   let free = HII_STRIDE * gap / (c + max(knot.lean, 1.0) * sqrt(1.0 - c * c));
-  let base = max(1.5 * px, select(0.7, 0.35, gap <= 0.0) * hii_patch(m) * r);
+  let base = max(HII_STEP_PX * px, select(0.5, 0.25, gap <= 0.0) * hii_patch(m) * r);
   let hollow = select(1e30, max(0.5 * abs(knot.r - knot.w * knot.front), 0.12 * knot.w * knot.front), held && knot.w > 0.02);
   return min(max(base, min(free, hollow)), 0.1 * reach);
 }
