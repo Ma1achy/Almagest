@@ -29,6 +29,7 @@ The level, bed and turf comparison is on one stretch of 120 places with no cut-o
 ## Checks
 - New and existing waters tests: 41 pass.
 - `tsc`: 3 errors, the same 3 as on the base branch. `rules`: the same counts with and without this change (27 new places on the base). `promises`, `validate:wgsl`, `help`: run, clean.
+- `dead`, `slop`, `comments`, `switches`, `private` tests: one failure, in `engine/simulate/settlements/life-history.ts`, not touched here. The whole unit suite was not checked.
 - No pictures made or compared. Nothing drawn has changed.
 
 ## Left
