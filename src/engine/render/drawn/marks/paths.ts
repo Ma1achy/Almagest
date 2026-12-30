@@ -1,16 +1,14 @@
-import type { generateProceduralSplats } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
-import { barTipRadius, evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { barTipRadius, evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import { name, noise1, noise3, unit } from '../placement/chance';
 import { INSIDE } from './coats';
 import { seated, type SeatSkin, type SeatView } from '../placement/seated';
 
-type Ctx = ReturnType<typeof generateProceduralSplats>['structureCtx'];
 export const PLACES = 13, PATH_WORDS = 4 * (PLACES + 1);
 // source: pencil drawing at 980 lines, visibility threshold 0.6 px
 export const unitOf = (w: number, h: number, pen = 1) => Math.max(.6, Math.min(w, h) / 980) * pen;
 export interface PencilPaths { data: Float32Array<ArrayBuffer>; count: number; slope: number; round: number }
 
-export function pencilPaths(ctx: Ctx): PencilPaths {
+export function pencilPaths(ctx: GalaxyStructureContext): PencilPaths {
   const p = ctx.params, out: number[] = [], bits = new Uint32Array(1), as = new Float32Array(bits.buffer), R = Math.min(2.7, Math.max(1.6, ...ctx.arms.map(a => a.rMax)));
   const lay = (id: number, width: number, press: number, kind: 0 | 1 | 2, at: (t: number) => readonly [number, number]) => {
     bits[0] = id;
