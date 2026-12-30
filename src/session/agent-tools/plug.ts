@@ -46,7 +46,7 @@ export default {
       answer: async ask => ask.page ? ask.page('flight') : { ok: false, error: { kind: 'usage', say: 'Open a visit before recording a flight' } } },
     { name: 'why-late', words: '', help: 'Why the picture is not done: what is missing, which job holds it, how long, and what it would change',
       example: 'why-late', flags: { all: 'flag' }, options: ['all'], answer: async ask => (await import('./why.dev')).whyLate(ask) },
-    { name: 'what', words: '[x y | name]', inputs: 'x?:string y?:string', help: 'What is at this pixel, or called so: address, level shown and wanted, record, the lines of code that decided it, what it waits for',
+    { name: 'what', words: '[x y | name]', inputs: 'x?:string y?:string', help: 'What is at this pixel, or called so: address, level, record, the code that decided it and what it waits for. --why adds the chain: light and bytes, causes up to the seed, ms, and what can be changed there.',
       example: 'what 640 400', options: ['why'], flags: { why: 'flag' }, answer: async ask => (await import('./what.dev')).whatIsAt(ask) },
     { name: 'until', words: 'condition', help: 'Wait until the state holds, and say what changed meanwhile: late=0, chosen.ground>=100, or several with commas',
       example: 'until late=0 --within 30', options: ['within'], answer: async ask => (await import('./until.dev')).until(ask) },
