@@ -17,8 +17,8 @@ fn chosen() -> Vec<&'static str> {
 }
 
 fn read(name: &str, kind: &str) -> String {
-    std::fs::read_to_string(format!("{}/tests/dates/{name}.{kind}", env!("CARGO_MANIFEST_DIR")))
-        .expect("the fixtures stand beside this test")
+    std::fs::read_to_string(format!("{}/../../../../../../tests/unit/makers/life/alien-seas/dates/{name}.{kind}", env!("CARGO_MANIFEST_DIR")))
+        .expect("the fixtures stand in tests/unit")
 }
 
 fn opened(name: &str) -> (Scene, Dive, Opts) {
@@ -37,7 +37,7 @@ fn at(v: &Scene, s: &mut Dive, o: &Opts, t: f64, hour: f32) -> Life {
 }
 
 fn numbers(line: &str) -> Vec<f64> {
-    line.split_whitespace().skip(1).map(|w| w.parse().expect("a number")).collect()
+    line.split_whitespace().skip(1).map(|w| w.parse().expect("the fixture was written from numbers")).collect()
 }
 
 fn entries(q: Place) -> [f32; 12] {
