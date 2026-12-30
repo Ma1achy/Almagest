@@ -22,22 +22,22 @@ export async function popsVerb(ask: VerbAsk): Promise<Result<unknown, VerbFault>
       units: { size: 'px-or-ratio' },
     });
   }
-  if (action === 'visits') {
-    const { flyVisits } = await import('../flight/flown');
-    const flown = await flyVisits(ask.seed);
-    return flown.ok ? succeeded({ visits: flown.value, units: { latePxS: 'px-s', holes: 'count' } })
-      : failed({ kind: 'usage', say: flown.error.kind === 'opening' ? flown.error.why : flown.error.faults.join('\n') });
-  }
+  const visits = action === 'visits' || action === 'all' ? await (await import('../flight/flown')).flyVisits(ask.seed) : undefined;
+  if (visits && !visits.ok) return failed({ kind: 'usage', say: visits.error.kind === 'opening' ? visits.error.why : visits.error.faults.join('\n') });
+  if (action === 'visits') return succeeded({ visits: visits!.value, units: { latePxS: 'px-s', holes: 'count' } });
   if (action === 'all' || WAY_SET.has(action)) {
     const ways: readonly StandardWay[] = action === 'all' ? STANDARD_WAYS : [action as StandardWay];
     const report = await measureStandardWays(ask.seed, ways, true);
     return succeeded({
       ...report,
+      ...visits && { visits: visits.value },
       units: {
         maxTravelPx: 'px',
         maxPopSize: 'px-or-ratio',
         totalLateMs: 'ms',
         stillChanges: 'count',
+        latePxS: 'px-s',
+        holes: 'count',
       },
     });
   }

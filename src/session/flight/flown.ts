@@ -7,7 +7,7 @@ import { galaxyJobs } from '../../engine/render/web/galaxy-work';
 import { DEBUG } from '../../engine/run/config/debug-overlay';
 import { Jobs, type JobSource } from '../../engine/run/jobs/queue';
 import { Shelf, type Note, type Room } from '../../engine/run/memory/shelf';
-import { Memory, memoryBytes } from '../../engine/run/memory/usage';
+import { KEPT_MS, Memory, memoryBytes } from '../../engine/run/memory/usage';
 import { groundOf } from '../../engine/simulate/surface/frame';
 import { webTileJobs } from '../../engine/simulate/web/work';
 import { systemFrames } from '../../engine/simulate/worlds/scene';
@@ -75,7 +75,7 @@ async function openPage(seed: number, sources: readonly JobSource[], makers: Map
   letGlobesGo();
   const { opened, sky, root, near, now, emissionEtaMpc } = found.value, galaxy = opened.frames.scene;
   const crew = new ClockedCrew(HANDS, sources, makers), clock = () => crew.nowMs;
-  const shelf = new Shelf(room), memory = new Memory(memoryBytes(false), 60_000, clock);
+  const shelf = new Shelf(room), memory = new Memory(memoryBytes(false), KEPT_MS, clock);
   const jobs = new Jobs(crew, undefined, shelf, memory, clock);
   const galaxies = new OpenGalaxies(sky, root, jobs, undefined, clock, now);
   const web = new EndlessWeb(workedTiles(jobs, seed), undefined, { population: epoch => sky.standPopulation(epoch), reach: NEAR_REACH }, seed, () => { jobs.turned(); });

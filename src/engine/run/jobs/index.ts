@@ -2,7 +2,7 @@ import { profileMs } from '../../../core/tape/profile';
 import { isMobile } from '../../../core/runtime/browser';
 import { workerCrew, type CrewPort } from './crew';
 import { Jobs } from './queue';
-import { Memory, memoryBytes } from '../memory/usage';
+import { KEPT_MS, Memory, memoryBytes } from '../memory/usage';
 import { hearPage, shelfAt, type WorkPort, type WorkState } from '../memory/port';
 import { browserShelf } from '../memory/shelf';
 export { browserShelf as workShelf, keepWork } from '../memory/shelf';
@@ -27,8 +27,7 @@ export function connectWork({ workState, statePort, savedPort }: WorkPort) {
   }
 }
 
-// source: keep a minute of a visit in memory, subject to the byte limit
-export const makeWorkMemory = () => new Memory(memoryBytes(isMobile()), 60_000, profileMs);
+export const makeWorkMemory = () => new Memory(memoryBytes(isMobile()), KEPT_MS, profileMs);
 
 export function work(): Jobs {
   if (!current) {

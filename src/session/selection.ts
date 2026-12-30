@@ -97,7 +97,8 @@ export class BareSelection {
     reading.late.push(...around.late);
     reading.coming = around.coming ?? 0;
     reading.faults.push(...around.faults);
-    if (ground?.waiting) reading.late.push('globes');
+    if (ground?.loading) reading.late.push('globes');
+    for (const address of ground?.balls ?? []) reading.late.push('ground ' + address);
     const finish = () => {
       views?.draw(out);
       worlds?.draw(out, data);

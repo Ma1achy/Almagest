@@ -41,7 +41,7 @@ export class FlatBodies {
   private readonly keep = new Map<string, Frame>();
   private readonly loadingGlobes = new Set<string>();
   private readonly globesAhead = new Set<string>();
-  private standing = 0;
+  readonly balls: string[] = [];
   private readonly setbacks = new Setbacks();
   private ahead: readonly (EyeThen & { chosen?: boolean })[] = [];
   private readonly views = new Map<string, (GroundView & { chosen?: boolean })[]>();
@@ -61,7 +61,8 @@ export class FlatBodies {
   }
 
   get maps() { return heldGlobes(); }
-  get waiting() { return this.loadingGlobes.size + this.standing; }
+  get loading() { return this.loadingGlobes.size; }
+  get waiting() { return this.loadingGlobes.size + this.balls.length; }
 
   private ensureGlobe(planet: Planet, radiusM: number, reason: Reason = 'screen', radiusPx = 0): boolean {
     if (planet.giant || held(planet, radiusM)) return true;
@@ -107,7 +108,7 @@ export class FlatBodies {
         this.active.add(key);
         this.ledger.put(key, ground, { pinned: true, ms: ground.costMs, bytes: ground.bytes });
         if (!ground.whole) {
-          this.standing++;
+          this.balls.push(address);
           this.late += ground.askRoots(radiusM * view.focalPx / Math.max(distanceM, 1));
           return [];
         }
@@ -137,7 +138,7 @@ export class FlatBodies {
 
   begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = []) {
     this.keep.clear();
-    this.patches = this.late = this.unmade = this.standing = 0;
+    this.patches = this.late = this.unmade = this.balls.length = 0;
     this.levels = {};
     if (this.jobs()?.hands === 1) ahead = [];
     if (ahead !== this.ahead) { this.ahead = ahead; this.views.clear(); }
@@ -158,19 +159,17 @@ export class FlatBodies {
     this.searchFault = target && !target.ok ? 'Unknown search address ' + target.error.key : undefined;
     if (at && this.jobs()?.hands !== 1) for (const { scene } of systems) {
       const near = scene.frame.radius > 0 && Math.hypot(...convert(at, scene.frame).offset) <= scene.frame.radius;
-      if (!near) {
-        if (!target?.ok || !search) continue;
-        const address = scene.of && scene.frame.parent
-          ? placeKey({ galaxy: scene.frame.parent.id, star: scene.of }) : scene.frame.id;
-        if (!holds(address, search)) continue;
-      }
+      const address = scene.of && scene.frame.parent ? placeKey({ galaxy: scene.frame.parent.id, star: scene.of }) : scene.frame.id;
+      const sought = target?.ok && !!search && holds(address, search) ? target.value : undefined;
+      if (!near && !sought) continue;
       for (const sphere of scene.spheres) {
-        if (!near && target?.ok && target.value.body && target.value.body !== sphere.id) continue;
+        if (!near && sought?.body && sought.body !== sphere.id) continue;
         const land = surface(sphere), { radiusM } = sphere;
         if (!land) continue;
         const awayM = near && focalPx ? Math.hypot(...convert(at, scene.frame).offset.map((x, i) => x - sphere.position[i]!)) : Infinity;
+        const chosen = near && sought?.body === sphere.id;
         const radiusPx = radiusM * (focalPx ?? 0) / Math.max(awayM, radiusM), visible = radiusPx >= WORLD_GLOBE_START_PX;
-        if (land.planet && !this.ensureGlobe(land.planet, radiusM, visible ? 'screen' : near ? 'nearby' : 'search', radiusPx)) continue;
+        if (land.planet && !this.ensureGlobe(land.planet, radiusM, visible ? 'screen' : chosen ? 'chosen' : near ? 'nearby' : 'search', radiusPx)) continue;
         const depth = land.planet?.giant ? depthBar : undefined;
         const key = groundKey(groundOf(scene, sphere.id), radiusM, land, depth);
         if (this.keep.has(key) || this.ledger.get(key, false) || this.setbacks.waits(key)) continue;
@@ -185,7 +184,7 @@ export class FlatBodies {
               this.nearby.delete(key);
               maker.stop();
               this.setbacks.add(key, why, () => this.wake());
-            }, visible ? 'going' : near ? 'nearby' : 'search', () => radiusPx);
+            }, visible ? 'going' : chosen ? 'chosen' : near ? 'nearby' : 'search', () => radiusPx);
         }
       }
     }
