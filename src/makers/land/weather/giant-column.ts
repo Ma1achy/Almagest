@@ -44,6 +44,7 @@ export function giantColumnWeatherAt(
     pressureAnomalyPa: giant.pressureAnomalyPa,
     temperatureK: giant.temperatureK,
     surfaceTemperatureK: world.meanTemperatureK,
+    groundTemperatureK: world.meanTemperatureK,
     dewPointK: dewPointK(world, qs * rh, giant.pressurePa),
     mixingRatioKgKg: qs * rh,
     relativeHumidity: rh,
