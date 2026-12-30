@@ -3,6 +3,7 @@ import { valueOf } from '../../../../names/value';
 import { SOLAR_SYSTEM_PRESETS, solveInside } from '../../../../../../src/makers/cosmos/interiors/face';
 import { cloudBaseBar, deckExtinctionPerM, giantStormsAt } from '../../../../../../src/makers/land/weather/giants';
 import { AMMONIA_VAPOUR, WATER_VAPOUR } from '../../../../../../src/makers/land/weather/records';
+import { saturationVapourPressurePa } from '../../../../../../src/core/physics/matter/vapour';
 import { descent } from '../../../../../../src/kinds/land/planet/giants/fall/descent';
 import { NEAR, piecesAt } from '../../../../../../src/kinds/land/planet/giants/look';
 import { fallSampleAt, type Falling } from '../../../../../../src/kinds/land/planet/giants/fall/fall';
@@ -15,8 +16,8 @@ const jupiterK = (bar: number) => 165 * bar ** (2 / 7);
 
 describe('cloud decks by pressure', () => {
   it('puts ammonia near 0.7 bar and water some bars down, as on Jupiter', () => {
-    const ammonia = cloudBaseBar({ vapour: AMMONIA_VAPOUR, mole: 4e-4 }, jupiterK)!;
-    const water = cloudBaseBar({ vapour: WATER_VAPOUR, mole: 2.5e-3 }, jupiterK)!;
+    const ammonia = cloudBaseBar(bar => 4e-4 * bar * 1e5 > saturationVapourPressurePa(AMMONIA_VAPOUR, jupiterK(bar)))!;
+    const water = cloudBaseBar(bar => 2.5e-3 * bar * 1e5 > saturationVapourPressurePa(WATER_VAPOUR, jupiterK(bar)))!;
     expect(ammonia).toBeGreaterThan(0.4);
     expect(ammonia).toBeLessThan(1);
     expect(water).toBeGreaterThan(3);
@@ -24,7 +25,7 @@ describe('cloud decks by pressure', () => {
   });
 
   it('thins a deck upward and lets little hang under it', () => {
-    const deck = { condensate: WATER_VAPOUR, cloudBasePressurePa: 6e5, cloudBaseAltitudeM: -50000, thicknessM: 10000, extinctionPerM: 1e-3, cover: 1 };
+    const deck = { condensate: WATER_VAPOUR, cloudBasePressurePa: 6e5, cloudBaseAltitudeM: -50000, thicknessM: 10000, extinctionPerM: 1e-3, cover: 1, baseWarmthK: 290, scattering: [1, 1, 1] as const, forward: 0.87, grainM: 1e-5, warmingK: 1, riseMS: 10 };
     expect(deckExtinctionPerM(deck, -50000)).toBeGreaterThan(deckExtinctionPerM(deck, -40000));
     expect(deckExtinctionPerM(deck, -51000)).toBeLessThan(0.1 * deck.extinctionPerM);
   });
