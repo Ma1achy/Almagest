@@ -83,6 +83,13 @@ try {
   const packed = packLightScene(light, flat, 1 << 27);
   if (!packed.ok) throw Error(JSON.stringify(packed.error));
   const p = packed.value;
+  // No moon stands near this ring, so one is set sunward of it to hold its eclipse.
+  const ring = light.rings[0], { ringAxes } = await load('/src/engine/render/picture/ring.ts');
+  const [ex] = ringAxes(ring.pole);
+  const both = [1, -1].map(side => ({ centre: ex.map((x, i) => 1.7 * side * x + .4 * ring.sunDir[i]), radius: .25 }));
+  light.rings[0] = { ...ring, sheet: { ...ring.sheet, moons: both } };
+  const mooned = packLightScene(light, flat, 1 << 27).value;
+  light.rings[0] = ring;
   light.points.forEach(point => { delete point.ringShade; });
   const bare = packLightScene(light, flat, 1 << 27).value;
   const offsets = [];
@@ -128,8 +135,10 @@ try {
     const unshaded = written(n * n * 48);
     const d = await run(input.compose, 'composeTile', [[0, uniform(input.cfg)], [1, store(input.views)], [2, store(input.tileData)], [3, store(input.bare)],
       [4, store(input.cloudLayers)], [5, store(input.cloudDensity)], [6, store(input.surfaceHits)], [7, unshaded]], unshaded, input.tileGroups, input.tilePx / 8);
-    return { was: text(a), now: text(b), picture: text(c), unshaded: text(d) };
-  }, { size: SIZE, old: oldShader(), compose: composeCode(), probe, primitives: b64(p.primitives), bare: b64(bare.primitives), ask: b64(askWords), probeCfg: b64(composeUniformWords(p, off, p.tileCount)),
+    const eclipsed = written(n * n * 16);
+    const e = await run(input.compose + input.probe, 'probe', [[0, uniform(input.probeCfg)], [3, store(input.mooned)], [8, eclipsed]], eclipsed, groups, groups);
+    return { was: text(a), now: text(b), picture: text(c), unshaded: text(d), eclipsed: text(e) };
+  }, { size: SIZE, old: oldShader(), compose: composeCode(), probe, primitives: b64(p.primitives), bare: b64(bare.primitives), mooned: b64(mooned.primitives), ask: b64(askWords), probeCfg: b64(composeUniformWords(p, off, p.tileCount)),
     cfg: b64(composeUniformWords(p, 0, p.tileCount)), views: b64(p.views), tileData: b64(p.tileData), cloudLayers: b64(p.cloudLayers), cloudDensity: b64(p.cloudDensity), surfaceHits: b64(p.surfaceHits),
     tileGroups: Math.ceil(p.tileCount * p.tilePx / 8), tilePx: p.tilePx });
   const floats = s => { const b = Buffer.from(s, 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
@@ -159,7 +168,11 @@ try {
   }
   console.log(`ring shadow on the planet: ${shaded} pixels darker, the darkest keeps ${deepest.toFixed(3)} of its light`);
   if (!(old.hits > 500 && old.worst < 2e-2 && old.passes < 1e-3)) bad++;
-  if (!shaded) bad++;
+  const eclipsed = floats(out.eclipsed);
+  let under = 0, lit = 0;
+  for (let i = 0; i < SIZE * SIZE; i++) if (now[4 * i] > 0) { lit++; if (eclipsed[4 * i] < .9 * now[4 * i]) under++; }
+  console.log(`two moons' shadows on the ring: ${under} of its ${lit} lit pixels darker by a tenth or more`);
+  if (!shaded || !under) bad++;
   const file = process.argv[2];
   if (file) {
     const lit = [...picture].filter((v, i) => i % 12 < 3 && v > 0).sort((a, b) => a - b), top = lit[Math.floor(.99 * (lit.length - 1))];

@@ -1,4 +1,10 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { OpenWorlds } from '../../../../../src/session/plug/worlds';
+import { plugs } from '../../../../../src/session/plug/cards';
+import { FrameLight } from '../../../../../src/engine/render/debug-picture/light';
+import type { BareRequest } from '../../../../../src/engine/render/frame/choice';
+import type { WorldAsk, WorldHost } from '../../../../../src/engine/render/level/open-world';
+import type { Cell, WorldLevel } from '../../../../../src/engine/render/level/world';
 import { packLightScene, PRIM_KIND } from '../../../../../src/engine/render/picture/pack';
 import { traceReference } from '../../../../../src/engine/render/picture/reference';
 import { visit } from './ringed';
@@ -19,3 +25,17 @@ it('finds a ringed world by address and lays its ring in the light picture, shad
   expect(packed.ok && [...packed.value.tileData].some(entry => entry >>> 28 === PRIM_KIND.ring)).toBe(true);
   expect(() => traceReference(light, view)).toThrow('rings');
 }, 120000);
+
+it('is opened by the page when a star stands in the picture, and gives its level to the light view alone', async () => {
+  const worlds = new OpenWorlds({}, { plugs: plugs.filter(plug => plug.id === 'ring-light'), host: () => ({ wake: () => {} }) as unknown as WorldHost });
+  const request = (system: string) => ({ debug: { system }, pictureBands: new FrameLight().bands }) as unknown as BareRequest;
+  const ask = (system: string) => ({ request: request(system) }) as unknown as WorldAsk;
+  const star: WorldLevel<Cell> = { here: () => [], size: () => ({ radiusM: 1, distanceM: 1, errorM: 0 }), children: () => [], flat: () => {} };
+  worlds.start();
+  expect(Object.keys(worlds.levels(ask('interstellar/light')).levels)).toEqual([]);
+  const levels: Record<string, WorldLevel<Cell>> = { stars: star };
+  worlds.hang(levels);
+  levels.stars!.attached!({ address: 'star' }, {} as never);
+  await vi.waitFor(() => expect(Object.keys(worlds.levels(ask('interstellar/light')).levels)).toEqual(['ring-light/light']), 30000);
+  expect(Object.keys(worlds.levels(ask('bare')).levels)).toEqual([]);
+}, 60000);
