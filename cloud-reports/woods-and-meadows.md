@@ -95,13 +95,17 @@ None is missing, so no kind was added.
 
 ## Checks
 
-CHECKS
+- New tests in `tests/unit/makers/life/flora/views`: 16 views, 47 of forms, 113 of levels, all pass.
+- `npm run validate:wgsl` 297 files, no errors. `npm run promises` clean. `node tools/cli/almagest.mjs help` works.
+- `npm run typecheck` (3 errors) and `npm run rules` (27 new places) fail in the same way on `pr/bones-2` without this work. Nothing was added to either.
+- 94 test files that touch plants, trees, towns or the local ground were run. 12 tests fail. All 12 fail on `pr/bones-2` too; 8 of them say `This world has no tall wood on any of the places looked at`. Four more ran out of time when run side by side, and pass alone.
+- The whole suite was not run.
 
 ## Left
 
-- `living-ground hillside` was never compared. It stands on the planet's own ground, which the old program did not finish making in over an hour here.
+- `living-ground hillside` was never compared. It stands on the planet's own ground, and the old program stood still while making it, twice, without an error.
 - Places grown from causes were compared without the far hills: the old `.site` files are not in the repository, and both programs then fall back to near ground.
-- Picture check: PICTURE No other view was drawn, and none with the live page, since there is no graphics card here.
+- Picture check: the hedgerow was drawn by the old drawing program from old and from new plants. Hedge, oak, roses, daisies and foxgloves stand in the same places in the same colours. No other view was drawn, and none with the live page, since there is no graphics card here.
 - Age, season, wind and damage: the records and laws are there (`growth/clock.ts`, `growth/ages.ts`, `Look`, `hurt`) and were not tested by date.
 - Roots of the floating isles, table coral and sea lettuce do not hold their cover fully. They are in none of the views.
 - Wind is not held by a test.
