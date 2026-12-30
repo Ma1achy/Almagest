@@ -23,15 +23,16 @@ function shoots({ words }: Made, herb: boolean) {
         index.push(ids.get(v)!);
       }
     }
-    const p = new Float32Array(3 * ids.size), light = new Float32Array(ids.size);
+    const p = new Float32Array(3 * ids.size), light = new Float32Array(ids.size), twig = new Float32Array(ids.size);
     for (const [o, v] of ids) {
       p[3 * v] = values[o]!; p[3 * v + 1] = values[o + 1]!; p[3 * v + 2] = values[o + 2]!;
+      twig[v] = Number((words[o + 4]! & 255) > 127);
       light[v] = herb ? .35 + .65 * (words[o + 4]! >>> 24) / 255 : 1;
     }
     let largest = 0;
     for (let o = puts; o < words.length; o += 6) if ((words[o + 5]! >>> 16 & 255) === i)
       largest = Math.max(largest, (words[o + 5]! & 65535) * 4 / 65535);
-    return { p, f: Uint32Array.from(index), light, largest };
+    return { p, f: Uint32Array.from(index), light, twig, largest };
   });
 }
 
@@ -47,9 +48,9 @@ export function compareShoots(near: Made, other: Made, herb = false) {
   }).filter(e => e !== undefined));
 }
 
-export function drawBunches(m: Made, draw: (s: Surface) => void) {
+export function drawBunches(m: Made, draw: (s: Surface & { twig: Float32Array }) => void) {
   const forms = shoots(m, false), words = m.words, values = new Float32Array(words.buffer, words.byteOffset, words.length);
-  const meshes = forms.map(({ p, f, light }) => ({ p: new Float32Array(p.length), f, light }));
+  const meshes = forms.map(({ p, f, light, twig }) => ({ p: new Float32Array(p.length), f, light, twig }));
   for (let o = words[4]!; o < words.length; o += 6) {
     const last = words[o + 5]!, size = (last & 65535) * 4 / 65535, variant = last >>> 16 & 255;
     if (!size) continue;

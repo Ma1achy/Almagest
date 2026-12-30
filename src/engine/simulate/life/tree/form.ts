@@ -160,7 +160,7 @@ export function leaves(k: FormKey, level: number): Made {
   const made = repeatBunches(leafForms(k, level), formOf(k).puts, VARIANTS);
   return level < TRUTH ? heldTo(k, made, level) : made;
 }
-const TRUTH = 6, SIDE = 384, ROUNDS = 3, TURNS = 6, SHARES_AT = 6, GAIN_AT = 7;
+const TRUTH = 6, SIDE = 384, ROUNDS = 3, TURNS = 6, SHARES_AT = 6;
 interface Seen { area: number; facing: number; open: number; wood: number }
 function turned(p: Float32Array, turn: number): Float32Array {
   const c = Math.cos(Math.PI * turn / TURNS), s = Math.sin(Math.PI * turn / TURNS), out = p.slice();
@@ -171,12 +171,12 @@ function seenOf(k: FormKey, made: Made, trunk: Faces): Seen {
   const reachM = formOf(k).reachM, all: Seen = { area: 0, facing: 0, open: 0, wood: 0 };
   const wood = { ...trunk, light: new Float32Array(trunk.p.length / 3).fill(-1) };
   for (let turn = 0; turn < TURNS; turn++) {
-    const [view, lit] = [0, 1].map(() => projection(SIDE, [0, 0, reachM / 2], 2 * reachM, 0)) as [ReturnType<typeof projection>, ReturnType<typeof projection>];
-    drawBunches(made, ({ p, f, light }) => { const at = turned(p, turn); view.draw({ p: at, f }); lit.draw({ p: at, f, light }); });
+    const see = () => projection(SIDE, [0, 0, reachM / 2], 2 * reachM, 0), view = see(), lit = see(), twigs = see();
+    drawBunches(made, ({ p, f, light, twig }) => { const at = turned(p, turn); view.draw({ p: at, f }); lit.draw({ p: at, f, light }); twigs.draw({ p: at, f, light: twig }); });
     view.draw({ ...wood, p: turned(wood.p, turn) });
     for (const [i, depth] of view.depth.entries()) if (depth > -Infinity) {
       all.area++;
-      if (view.light[i]! < 0) all.wood++; else { all.facing += view.light[i]!; all.open += lit.light[i]!; }
+      if (view.light[i]! < 0 || twigs.light[i]! > 0) all.wood++; else { all.facing += view.light[i]!; all.open += lit.light[i]!; }
     }
   }
   return all;
@@ -186,7 +186,7 @@ const truths = new BoundedMap<string, Seen>(64);
 // source: OURS, the leaves of a coarser crown grow or shrink alike until the crown hides as much as the full one from six sides, lie as open to the sky and show as much wood
 function heldTo(k: FormKey, made: Made, level: number): Made {
   const { words } = made, first = words[4]!, truth = truths.getOrMake(nameOf(k), () => seenOf(k, leaves(k, TRUTH), trunkOf(k, TRUTH)));
-  const open = (s: Seen) => s.open / Math.max(1e-6, s.facing), facing = (s: Seen) => s.facing / Math.max(1, s.area - s.wood), trunk = trunkOf(k, level);
+  const open = (s: Seen) => s.open / Math.max(1e-6, s.facing), trunk = trunkOf(k, level);
   if (!truth.area || truth.area === truth.wood) return made;
   let seen = seenOf(k, made, trunk);
   for (let round = 0; round < ROUNDS; round++) {
@@ -197,9 +197,8 @@ function heldTo(k: FormKey, made: Made, level: number): Made {
     }
     seen = seenOf(k, made, trunk);
   }
-  const missing = Math.max(0, truth.wood / truth.area - seen.wood / seen.area) / Math.max(1e-6, 1 - seen.wood / seen.area), [twigs, tips] = unpackHalf2(words[SHARES_AT]!);
-  words[SHARES_AT] = packHalf2(Math.min(1, twigs + missing), tips);
-  new Float32Array(words.buffer, words.byteOffset)[GAIN_AT] = facing(truth) / Math.max(1e-6, facing(seen));
+  const missing = Math.max(0, truth.wood / truth.area - seen.wood / seen.area) / Math.max(1e-6, 1 - seen.wood / seen.area), [, tips] = unpackHalf2(words[SHARES_AT]!);
+  words[SHARES_AT] = packHalf2(Math.min(1, missing), tips);
   return made;
 }
 export function leafForms(k: FormKey, level: number): Made {
@@ -218,7 +217,6 @@ const sharesOf = (k: FormKey, level: number) => {
 function withShares(made: Made, k: FormKey, level?: number): Made {
   const full = sharesOf(k, FINEST), own = level === undefined ? { wood: 0, extra: 0 } : sharesOf(k, level), leaf = Math.max(1e-6, 1 - own.wood - own.extra);
   made.words[SHARES_AT] = packHalf2(Math.max(0, full.wood - own.wood) / leaf, Math.max(0, full.extra - own.extra) / leaf);
-  new Float32Array(made.words.buffer, made.words.byteOffset)[GAIN_AT] = 1;
   return made;
 }
 
