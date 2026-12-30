@@ -14,8 +14,8 @@ export interface Community {
   readonly carriers: Carriers;
 }
 
-// source: OURS, a working head gives 8 hours a day; FAO/WHO 2004, some 60 in 100 heads are of working age
-export const HOURS_PER_WORKER_DAY = 8, WORKING_SHARE = 0.6;
+// source: OURS, a working head gives 8 hours a day
+export const HOURS_PER_WORKER_DAY = 8;
 // source: OURS, a town keeps a month of what keeps; a want one part in a hundred unmet is told as short
 const BUFFER_DAYS = 30, NEAREST = 24, BENDS = 1.3, LEAST_SHORT = 0.01;
 
