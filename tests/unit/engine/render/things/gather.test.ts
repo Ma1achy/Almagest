@@ -39,6 +39,7 @@ it('asks the crew only for the parts that an item has', () => {
     expect(slots.slice(1).every(use => !use.job && !use.corners)).toBe(true);
     asked.push(slots[0]!.job!);
   }
+  expect(levels.every(level => Number.isFinite(level.nominalM))).toBe(true);
   expect(asked).toEqual(['skin1', 'skin2', 'skin3', 'skin3']);
   expect(levelsOf(kind, { ...item, groups: [{ ...item.groups![0]!, mesh: 1 }] }).key).not.toBe(levelsOf(kind, item).key);
 });

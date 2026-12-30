@@ -100,7 +100,7 @@ export async function look({ scene: name, of, distanceM, errorPx, turn = 0.245, 
   device.queue.writeBuffer(viewsBuffer, 0, rows.floats, 0, 24);
   let frames = 0, settled = 0, draws = 0;
   const pack = Math.ceil(width * 4 / 256) * 256, read = device.createBuffer({ size: pack * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-  for (const until = performance.now() + 1000 * waitS; performance.now() < until && settled < 3; frames++) {
+  for (const until = performance.now() + 1000 * waitS; performance.now() < until && settled < 2; frames++) {
     if (bare) out.solidsOut.show(new Map(), { errorPx: 1, leastPx: 1.5 });
     else gather.show(out.solidsOut, { entries: index.all(), now: now as never, ahead: [], camera: { width, height }, focalPx, bands: visibleBands, errorPx });
     const edit = out.solidsOut.take();

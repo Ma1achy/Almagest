@@ -31,9 +31,10 @@ export function levelsOf(kind: AnyKind, { data, groups, whole }: Parted): FormLe
     corners, measuresWhole, ...needs?.job && { job: needs.job, key: jobKey(kind, needs.job, inputOf(kind, needs.job, data)) },
     ...omitted && { omitted: jobKey(kind, omitted, inputOf(kind, omitted, data)) },
   });
+  const lightAllowed = Math.max(LIGHT_ERROR, kind.levels.at(-1)!.error(data).light);
   const levels = kind.levels.map((level): FormLevel => {
     const slots = [level, ...level.more ?? []].map((mesh, n): SlotUse => filled(n) ? slot(mesh) : { corners: 0 }), { lengthM, light } = level.error(data);
-    return { whole: !!level.whole, slots, needs: slots.flatMap(use => use.key ? [use.key] : []), nominalM: light > LIGHT_ERROR ? Infinity : lengthM / scale };
+    return { whole: !!level.whole, slots, needs: slots.flatMap(use => use.key ? [use.key] : []), nominalM: light > lightAllowed ? Infinity : lengthM / scale };
   });
   const near = Math.max(0, levels.findIndex(level => !level.whole));
   const inputs = new Set(levels.flatMap(level => level.slots.flatMap(use => use.job ? [recordText(inputOf(kind, use.job, data))] : [])));
