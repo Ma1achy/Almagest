@@ -16,7 +16,6 @@ export async function whatIsAt(ask: VerbAsk): Answer {
   const [x, y] = ask.args.map(Number);
   const pixel = ask.args.length === 2 && Number.isFinite(x) && Number.isFinite(y);
   const question = pixel ? { of: 'what' as const, at: [x!, y!] as const } : { of: 'what' as const, ...ask.args.length && { name: ask.args.join(' ') } };
-  const began = performance.now();
   const asked = await inquired<Picked>(live.value, question);
   if (!asked.ok) return asked;
   const found = asked.value;
@@ -30,13 +29,11 @@ export async function whatIsAt(ask: VerbAsk): Answer {
     (found.waitsFor?.length ? `, waits for ${found.waitsFor.length}` : '');
   if (!ask.flags.why) return succeeded({ summary, ...found });
   const chain = await chainAt(ask, found.hit.place, pixel ? [x!, y!] : undefined);
-  const costMs = performance.now() - began;
-  if (!found.hit.place) return succeeded({ summary, ...found, ...chain, costMs, facts: { kind: 'part-not-in-yet', what: 'an address for the thing under the pointer' } });
+  if (!found.hit.place) return succeeded({ summary, ...found, ...chain, facts: { kind: 'part-not-in-yet', what: 'an address for the thing under the pointer' } });
   const facts = await readFacts(ask.take, { address: found.hit.place, moment: found.moment }, '');
-  return facts.ok ? succeeded({ summary, ...found, ...chain, costMs, facts: facts.value }) : facts;
+  return facts.ok ? succeeded({ summary, ...found, ...chain, facts: facts.value }) : facts;
 }
 
-// The light the pixel got and from what record, and what can be changed at that place through the one saved change.
 async function chainAt(ask: VerbAsk, place: string | undefined, at: readonly [number, number] | undefined) {
   const drawn = at && ask.visit?.tools ? await ask.visit.tools.pixel(at.map(String), { why: 'true' }) : undefined;
   const light = drawn?.ok ? (drawn.value as PixelAnswer).candidates?.slice(0, NEAREST).map(part => ({

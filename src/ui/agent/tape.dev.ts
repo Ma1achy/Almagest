@@ -1,4 +1,4 @@
-import { failed, succeeded, type Result } from '../../core/result';
+import { attempt, failed, succeeded, type Result } from '../../core/result';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import type { CameraState } from '../../engine/render/camera/flight/state';
 import { commonIn } from '../../universe/common';
@@ -6,7 +6,8 @@ import { moment, seconds } from '../../universe/time/clock';
 import type { BareSession } from '../../session/index';
 import type { VerbFault } from '../../session/plug/contract';
 import type { Steers } from './serve.dev';
-import type { Waits } from './settled.dev';
+import { turnOf, type Waits } from './settled.dev';
+import { heard } from '../../core/workers/spawn';
 
 interface Drive { readonly steer: Steers; readonly waits: Waits }
 
@@ -19,11 +20,13 @@ interface Stand {
 interface Step { readonly words: readonly string[]; readonly clock: string; readonly to: Stand }
 interface Tape { readonly seed: number; readonly recipe: string; readonly start: Stand; readonly steps: Step[] }
 
+// source: OURS, a reading of a system takes a few seconds at most in software
+const ARRIVE_MS = 60_000;
+
 const tapes = new WeakMap<BareSession, Map<string, Tape>>();
 const running = new WeakMap<BareSession, Tape>();
 const use = (say: string): Result<never, VerbFault> => failed({ kind: 'usage', say });
 
-// Numbers are written by their bits, so that two stands are equal only if every bit is: JSON would take -0 for 0.
 function bits(_: string, value: unknown) {
   if (typeof value === 'bigint') return String(value);
   if (typeof value !== 'number') return value;
@@ -35,7 +38,6 @@ function numberFrom(_: string, value: unknown) {
   return new Float64Array(new BigUint64Array([BigInt('0x' + value.slice(1))]).buffer)[0];
 }
 
-// The eye holds its place in a frame of the world. A recording keeps the frame's name, never a copy of the frame.
 function standOf(s: BareSession): Stand {
   const { place, ...camera } = s.camera;
   const kept = { ...camera, ...place && { place: { frame: place.at.frame.id, cell: place.at.cell, offset: place.at.offset, flyPos: place.flyPos } } };
@@ -54,11 +56,24 @@ function put(s: BareSession, stand: Stand): Result<void, VerbFault> {
 }
 const same = (a: Stand, b: Stand) => a.moment === b.moment && a.camera === b.camera && a.address === b.address && a.body === b.body;
 
-export function recordingOn(session: BareSession) {
+// source: OURS, turns enough for the eye to ride a frame that has just arrived
+const RIDE_TURNS = 3;
+
+async function arrived(session: BareSession, waits: Waits) {
+  let ready = false;
+  const coming = session.travel?.stars.ready;
+  if (coming) heard(coming.then(() => { ready = true; }), 'The bodies at the date');
+  for (const late = AbortSignal.timeout(ARRIVE_MS); coming && !ready && !late.aborted;) await turnOf(waits);
+  for (let i = 0; i < RIDE_TURNS; i++) await turnOf(waits);
+}
+
+export function recordingOn(session: BareSession, waits: Waits) {
   const tape = running.get(session);
-  return tape && { before(words: readonly string[]) {
+  return tape && { async before(words: readonly string[]) {
+    await arrived(session, waits);
     const from = standOf(session);
-    return () => {
+    return async () => {
+      await arrived(session, waits);
       const to = standOf(session);
       if (!same(from, to)) tape.steps.push({ words: [...words], clock: from.moment, to });
     };
@@ -79,7 +94,6 @@ function apart(a: Stand, b: Stand): string[] {
   return out;
 }
 
-// How far two eyes are apart, as the largest difference of any number as a share of that number: rounding is near 1e-16.
 function largestShare(a: Stand, b: Stand) {
   const numbers = (stand: Stand) => {
     const out: number[] = [];
@@ -108,23 +122,26 @@ async function replay(session: BareSession, tape: Tape, seed: number, { steer, w
     return use(`This starts at ${tape.start.address}${tape.start.body ? ' body ' + tape.start.body : ''}. Go there, then replay`);
   }
   const { askBare } = await import('./serve.dev');
+  await arrived(session, waits);
   const stood = put(session, tape.start);
   if (!stood.ok) return stood;
   const played: Tape = { ...tape, start: standOf(session), steps: [] };
   running.set(session, played);
   try {
     for (const step of tape.steps) {
-      // The clock may run by itself between two inputs: it is the one thing a step sets besides its words.
       session.clock.now = moment(BigInt(step.clock));
       await askBare(session, [...step.words], steer, waits);
     }
   } finally { running.delete(session); }
   const differs = firstDifference(tape, played);
-  return succeeded({ replayed: played.steps.length, of: tape.steps.length, sameBits: !differs, ...differs && { differs }, ...summary('replay', played) });
+  return succeeded({ replayed: played.steps.length, of: tape.steps.length, sameBits: !differs,
+    ...differs && { differs, next: 'A star system keeps the last bits of the dates it has been through: record and replay each in a visit just opened and taken to the start' }, ...summary('replay', played) });
 }
 
 function loaded(text: string): Result<Tape, VerbFault> {
-  const read = (() => { try { return JSON.parse(text) as Partial<Tape>; } catch { return undefined; } })();
+  const parsed = attempt(() => JSON.parse(text) as Partial<Tape> | null, why => ({ kind: 'usage' as const, say: `Give the text that flight show returned: ${String(why)}` }));
+  if (!parsed.ok) return parsed;
+  const read = parsed.value;
   return read && typeof read.seed === 'number' && typeof read.recipe === 'string' && read.start && Array.isArray(read.steps) ? succeeded(read as Tape) : use('Give the text that flight show returned');
 }
 

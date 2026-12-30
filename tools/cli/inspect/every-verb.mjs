@@ -25,7 +25,7 @@ export function examples(on, page) {
   return asked.filter(name => byName.has(name)).map(name => {
     const card = byName.get(name);
     if (name === 'film') return [name, '["time step 1","turn 20 -10"]', '--strip'];
-    if (name === 'open') return [name, '--on', on, '--seed', '1', '--change', 'imagined=1,peoples=1', ...page || on === 'screen' || on === 'soft' ? ['--page',page ?? 'bare?stamp=1',...on === 'soft' ? ['--size','480x300'] : []] : ['--size','320x240']];
+    if (name === 'open') return [name, '--on', on, '--seed', '1', ...page || on === 'screen' || on === 'soft' ? ['--page',page ?? 'bare?stamp=1',...on === 'soft' ? ['--size','480x300'] : []] : ['--size','320x240']];
     return wordsOf(overrides[name] ?? card.bareExample ?? card.example);
   });
 }

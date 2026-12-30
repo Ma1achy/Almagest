@@ -42,7 +42,13 @@ export interface Visit {
   go(address: string): Promise<Answer<void>>;
   change(address: string, key: string, value: ChangeValue): Promise<Answer<void>>;
 }
+export interface FaceRoom {
+  listed(): readonly { readonly face: FaceName; readonly from: string; readonly system: string }[];
+  elsewhere(seed: number): Take;
+  png(width: number, height: number, rgba: Uint8Array): Promise<Result<string, { readonly kind: 'usage'; readonly say: string }>>;
+}
 export interface VerbAsk {
+  readonly room?: FaceRoom;
   readonly live?: Live;
   readonly args: readonly string[];
   readonly flags: Readonly<Record<string, string>>;

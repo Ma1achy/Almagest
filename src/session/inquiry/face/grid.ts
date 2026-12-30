@@ -21,7 +21,8 @@ const PIXELS_PER_SAMPLE = 8;
 const hex = (c: Rgb) => '#' + c.map(x => x.toString(16).padStart(2, '0')).join('');
 function along(stops: readonly Rgb[], share: number): Rgb {
   const at = Math.min(1, Math.max(0, share)) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(at)), t = at - i;
-  return [0, 1, 2].map(c => Math.round(stops[i]![c]! * (1 - t) + stops[i + 1]![c]! * t)) as unknown as Rgb;
+  const mixed = (c: 0 | 1 | 2) => Math.round(stops[i]![c] * (1 - t) + stops[i + 1]![c] * t);
+  return [mixed(0), mixed(1), mixed(2)];
 }
 
 export function drawGrid(values: readonly (Value | undefined)[], across: number, unit: string, change = false): Drawn {
