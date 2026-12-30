@@ -191,7 +191,8 @@ export function putInstance(data: Float32Array, words: Uint32Array, i: number, i
   words[base + 17] = inst.cellIndex;
   words[base + 18] = inst.emitterId ?? 0;
   words[base + 19] = INSTANCE_BIT.live | (inst.keepPoint ? INSTANCE_BIT.keepPoint : 0) | (inst.opaque ?? true ? INSTANCE_BIT.opaque : 0) |
-    (inst.thin ? INSTANCE_BIT.thin : 0) | (inst.sized ? INSTANCE_BIT.sized : 0);
+    (inst.thin ? INSTANCE_BIT.thin : 0) | (inst.sized ? INSTANCE_BIT.sized : 0) |
+    (inst.mirrored ? INSTANCE_BIT.mirrored : 0);
   data[base + 23] = inst.emittedScale ?? 0;
   data[base + 27] = inst.lot ?? 0;
   data[base + 31] = inst.whole?.radiusM ?? inst.radiusM;

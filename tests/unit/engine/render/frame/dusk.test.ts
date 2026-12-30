@@ -35,7 +35,7 @@ it.runIf(able)('reads the real ground shader before exposure at the seed one wal
   soil[2] = 0;
   soil.set(page.rows!, HEADER);
   const sunlight = packSunlight([{ batch, sky, index: 0, ...palette }], 1, {
-    bands: visibleBands, vertices: {} as GPUBuffer, exposure: 1, covered() {}, wake() {},
+    exposure: 1,
   }, add);
   const full = surfaceCode(materialFrame());
   const code = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn apartM')) +

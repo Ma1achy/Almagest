@@ -1,7 +1,7 @@
 export * from './world';
 import { madeThing as world } from './world';
 import { drawnKind } from '../../../engine/run/things/kind';
-import { layoutsOf } from '../../../engine/render/things/code';
+import { layoutsOf } from '../../../engine/render/things/layouts';
 import type { RowLayout } from '../../../engine/render/things/rows';
 import radiationWgsl from '../../../core/physics/light/planck.gen.wgsl?raw';
 import ratioWgsl from '../../../core/physics/light/ratio.wgsl?raw';

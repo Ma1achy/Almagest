@@ -5,7 +5,7 @@ import type { FlatFrame, Guest, Host, HostFault, HostName, Hosts } from './hosts
 export interface PicturePart { readonly name: string; readonly host: HostName; open(lease: Lease): Promise<Host<FlatFrame>> }
 export type PictureParts = () => Promise<readonly PicturePart[]>;
 
-const order: readonly HostName[] = ['body', 'surface', 'point', 'volume', 'lens', 'telescope', 'film'];
+const order: readonly HostName[] = ['body', 'surface', 'solid', 'point', 'volume', 'lens', 'telescope', 'film'];
 
 const guestOf = ({ name, host, open }: PicturePart, lease: Lease): Guest<FlatFrame> => ({ name: host, async load(): Promise<Result<Host<FlatFrame>, HostFault>> {
   if (!lease.active) return failed({ kind: 'setup', message: 'The picture device changed' });

@@ -1,8 +1,12 @@
-import { drawnKind } from '../../../../../src/kinds/shared/registry/drawn';
-import { WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
-import { programCode } from '../../../../../src/engine/render/things/code';
+import { drawnCode } from '../../../../../src/kinds/shared/registry/drawn';
+import { sourceOfKind, WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
+
 export async function shaders(): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  for (const kind of WORLD_KINDS) { const drawn = await drawnKind(kind); if (drawn) out['thing-' + kind.id] = programCode(drawn); }
+  for (const { id } of WORLD_KINDS) {
+    const code = await drawnCode({ id, source: sourceOfKind(id)! });
+    if (!code.ok) throw Error('No drawing for ' + id);
+    out['thing-' + id] = code.value;
+  }
   return out;
 }

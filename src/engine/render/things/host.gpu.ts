@@ -18,13 +18,13 @@ import { lightAtBody } from '../matter/surface/answers';
 import { packSunlight } from '../matter/surface/sunlight';
 import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
-import { ProgramPipes } from './pipes.gpu';
+import { ProgramPipes, SAMPLES, type DrawnCode } from './pipes.gpu';
 import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
 import { ThingStore, type LaidForms } from './store.gpu';
 
 type Fault = StoreFault | CrowdFault | AnswerFault;
 const SWITCHES = { ...ALL_CROWD_SWITCHES, occlusionCull: false, parentGrowth: false };
-const SHADE_LEAST_PX = 0.75, SHADE_ERROR_PX = 2;
+const SHADE_LEAST_PX = 0.75, SHADE_ERROR_PX = 0.5;
 const STRIDE = 256;
 
 function say(fault: Fault): string {
@@ -48,16 +48,16 @@ interface Prepared {
   readonly groups: readonly GPUBindGroup[];
 }
 
-export async function openThings(lease: Lease, take: Take): Promise<Host<FlatFrame>> {
+export async function openThings(lease: Lease, take: Take, codeOf: DrawnCode): Promise<Host<FlatFrame>> {
   const { device } = lease;
   const store = ThingStore.open(device);
   const opened = store.ok ? await openCrowdPipeline(device, navigator.gpu.getPreferredCanvasFormat(), { store: store.value.store }) : store;
-  return new ThingHost(device, take, opened.ok && store.ok ? succeeded({ store: store.value, crowd: opened.value }) : failed(opened.ok ? { kind: 'invalid-crowd', says: 'Open the store before the crowd' } : opened.error));
+  return new ThingHost(device, take, codeOf, opened.ok && store.ok ? succeeded({ store: store.value, crowd: opened.value }) : failed(opened.ok ? { kind: 'invalid-crowd', says: 'Open the store before the crowd' } : opened.error));
 }
 
 class ThingHost implements Host<FlatFrame> {
-  readonly name = 'body';
-  readonly needs = ['scene', 'reading', 'camera', 'points', 'material', 'bindMatter', 'views', 'pass'] as const;
+  readonly name = 'solid';
+  readonly needs = ['scene', 'reading', 'camera', 'points', 'material', 'views', 'pass'] as const;
   readonly chipMs = null;
   drawnRows = 0;
   private readonly pipes: ProgramPipes;
@@ -71,13 +71,15 @@ class ThingHost implements Host<FlatFrame> {
   private readonly shadeUniform: GPUBuffer;
   private depth?: GPUTexture;
   private readonly noDepth: GPUTexture;
+  private seen?: { readonly many: GPUTexture; readonly depth: GPUTexture; readonly one: GPUTexture };
   private prepared?: Prepared;
   private frame = 0;
   private lightWaiting = false;
+  draws = 0;
   private drawsWaiting = false;
 
-  constructor(private readonly device: GPUDevice, private readonly take: Take, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
-    this.pipes = new ProgramPipes(device, navigator.gpu.getPreferredCanvasFormat());
+  constructor(private readonly device: GPUDevice, private readonly take: Take, codeOf: DrawnCode, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
+    this.pipes = new ProgramPipes(device, navigator.gpu.getPreferredCanvasFormat(), codeOf);
     this.sampler = device.createSampler({ label: 'Things shade', compare: 'greater-equal', magFilter: 'linear', minFilter: 'linear' });
     this.shadeUniform = device.createBuffer({ label: 'Things shade', size: 4 * SHADE_FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.noDepth = this.depthOf(1);
@@ -94,7 +96,18 @@ class ThingHost implements Host<FlatFrame> {
     let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.shadeUniform.size + (this.depth ? 4 * TEXELS * TEXELS * HALF_M.length : 0);
     if (this.ready.ok) bytes += this.ready.value.store.store.allocatedGpuBytes;
     for (const eye of this.eyes) bytes += eye.bytes;
-    return bytes;
+    return bytes + (this.seen ? (8 * SAMPLES + 4) * this.seen.one.width * this.seen.one.height : 0);
+  }
+
+  private picture(width: number, height: number) {
+    if (this.seen?.one.width === width && this.seen.one.height === height) return this.seen;
+    for (const old of Object.values(this.seen ?? {})) old.destroy();
+    const format = this.pipes.seenFormat, usage = GPUTextureUsage.RENDER_ATTACHMENT, size = [width, height];
+    return this.seen = {
+      many: this.device.createTexture({ label: 'Things seen', format, size, usage, sampleCount: SAMPLES }),
+      depth: this.device.createTexture({ label: 'Things depth', format: 'depth32float', size, usage: usage | GPUTextureUsage.TEXTURE_BINDING, sampleCount: SAMPLES }),
+      one: this.device.createTexture({ label: 'Things resolved', format, size, usage: usage | GPUTextureUsage.TEXTURE_BINDING }),
+    };
   }
 
   private depthOf(side: number): GPUTexture {
@@ -250,24 +263,35 @@ class ThingHost implements Host<FlatFrame> {
       const sent = this.eyes[i]!.encodeCompute(encoder, crowd);
       if (!sent.ok) this.tell(frame, sent.error);
     }
-    if (!prepared.shade) return;
-    HALF_M.forEach((_, i) => {
+    if (prepared.shade) HALF_M.forEach((_, i) => {
       const view = this.depth!.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 });
       const pass = encoder.beginRenderPass({ label: 'Things shade', colorAttachments: [], depthStencilAttachment: { view, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' } });
       this.paint(pass, frame, i + 1, 'shade');
       pass.end();
     });
+    const { many, depth, one } = this.picture(frame.camera.width, frame.camera.height);
+    const pass = encoder.beginRenderPass({ label: 'Things',
+      colorAttachments: [{ view: many.createView(), resolveTarget: one.createView(), clearValue: [0, 0, 0, 0], loadOp: 'clear', storeOp: 'discard' }],
+      depthStencilAttachment: { view: depth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' } });
+    this.draws = this.paint(pass, frame, 0, 'see');
+    pass.end();
   }
 
   draw(frame: FlatFrame): boolean {
-    if (!this.prepared || !frame.pass) return false;
-    return this.paint(frame.pass, frame, 0, 'see') > 0;
+    const { pass } = frame, { join } = this.pipes;
+    if (!this.prepared || !pass || !this.seen || !this.draws || !join) return false;
+    if (!join.ok) return this.tell(frame, join.error.message);
+    pass.setPipeline(join.value);
+    pass.setBindGroup(0, this.device.createBindGroup({ layout: join.value.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.seen.one.createView() }, { binding: 1, resource: this.seen.depth.createView() }] }));
+    pass.draw(3);
+    return true;
   }
 
   private paint(pass: GPURenderPassEncoder, frame: FlatFrame, eye: number, stage: 'see' | 'shade'): number {
     const { forms, groups, bands } = this.prepared!, { store } = (this.ready as Extract<typeof this.ready, { ok: true }>).value, { indirect } = this.eyes[eye]!.rows!;
     const { programs } = frame.scene.solids;
     pass.setIndexBuffer(store.store.meshIndices, 'uint32');
+    const bind = stage === 'see' ? frame.matterFor!(pass) : undefined;
     let draws = 0;
     for (const [n, program] of programs.entries()) {
       const mine = forms.buckets.flatMap(({ form, corners }, i) => form.program === n && corners ? [i] : []);
@@ -278,7 +302,7 @@ class ThingHost implements Host<FlatFrame> {
       const pipe = pipes.value[stage];
       pass.setPipeline(pipe);
       if (stage === 'see') {
-        const bound = frame.bindMatter!(pipe, 1, bands);
+        const bound = bind!(pipe, 1, bands);
         if (!bound.ok) { this.tell(frame, 'The table of matter is not bound. ' + bound.error.kind); continue; }
       }
       for (const i of mine) {
@@ -301,6 +325,7 @@ class ThingHost implements Host<FlatFrame> {
     this.sunlight?.destroy();
     this.shadeUniform.destroy();
     this.depth?.destroy();
+    for (const old of Object.values(this.seen ?? {})) old.destroy();
     this.noDepth.destroy();
   }
 }

@@ -46,15 +46,17 @@ fn material_row(own: u32) -> u32 { return pool[bucket.materials + own]; }
 struct Standing { head: Head, offsetM: vec3f, centreM: vec3f, swell: f32 }
 fn inFrame(v: EyeView, m: vec3f) -> vec3f { return vec3f(dot(v.right, m), dot(v.down, m), dot(v.back, m)); }
 
+// source: core/physics/frames/stand.ts, a world's frame is mirrored along z
+fn placedTurn(item: PlacedItem, v: vec3f) -> vec3f { return turned(v, item.quat) * vec3f(1.0, 1.0, select(1.0, -1.0, (item.instFlags & 32u) != 0u)); }
 fn lampPosition(body: Atmosphere) -> vec3f { return bitcast<vec4f>(sunlight[body.first + body.spheres]).xyz; }
 
 fn standing(item: PlacedItem, there: f32) -> Standing {
   let v = eyes[placedCells[item.cellIndex].frameIndex];
   let rel = (item.posHi - v.origin) + (item.posLo - v.residual) - v.shift * v.back;
   let up = normalize(item.posHi);
-  let ax = turned(vec3f(1.0, 0.0, 0.0), item.quat);
-  let ay = turned(vec3f(0.0, 1.0, 0.0), item.quat);
-  let az = turned(vec3f(0.0, 0.0, 1.0), item.quat);
+  let ax = placedTurn(item, vec3f(1.0, 0.0, 0.0));
+  let ay = placedTurn(item, vec3f(0.0, 1.0, 0.0));
+  let az = placedTurn(item, vec3f(0.0, 0.0, 1.0));
   let body = atmosphere(item.instFlags >> 8u);
   let sunM = lampPosition(body) - item.posHi * v.metres;
   let sun = normalize(sunM);
@@ -86,11 +88,11 @@ fn standing(item: PlacedItem, there: f32) -> Standing {
 struct ThingCorner {
   @builtin(position) pos: vec4f,
   @location(0) @interpolate(flat) item: vec4u,
-  @location(1) p: vec3f,
-  @location(2) n: vec3f,
-  @location(3) wear: vec4f,
-  @location(4) fromEyeM: vec3f,
-  @location(5) sky: f32,
+  @location(1) @interpolate(perspective, centroid) p: vec3f,
+  @location(2) @interpolate(perspective, centroid) n: vec3f,
+  @location(3) @interpolate(perspective, centroid) wear: vec4f,
+  @location(4) @interpolate(perspective, centroid) fromEyeM: vec3f,
+  @location(5) @interpolate(perspective, centroid) sky: f32,
 }
 
 struct Put { corner: Vertex, offsetM: vec3f, item: u32, grow: u32 }
@@ -101,7 +103,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   let own = standing(item, bitcast<f32>(seen.growBits));
   corner_sky = 1.0;
   let corner = KIND_pose(own.head, item.piece, v);
-  let fromM = turned(corner.p, item.quat);
+  let fromM = placedTurn(item, corner.p);
   return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), seen.instanceIndex, seen.growBits);
 }
 
@@ -137,9 +139,9 @@ const GROUND_SENT = 0.18;
   let it = own.head;
   let metres = eyes[placedCells[item.cellIndex].frameIndex].metres;
   let eye = -normalize(c.fromEyeM);
-  let ax = turned(vec3f(1.0, 0.0, 0.0), item.quat);
-  let ay = turned(vec3f(0.0, 1.0, 0.0), item.quat);
-  let az = turned(vec3f(0.0, 0.0, 1.0), item.quat);
+  let ax = placedTurn(item, vec3f(1.0, 0.0, 0.0));
+  let ay = placedTurn(item, vec3f(0.0, 1.0, 0.0));
+  let az = placedTurn(item, vec3f(0.0, 0.0, 1.0));
   let eyeOwn = vec3f(dot(ax, eye), dot(ay, eye), dot(az, eye));
   var n = normalize(c.n);
   // A sheet is seen from both sides. Its near side faces the eye.
@@ -153,9 +155,9 @@ const GROUND_SENT = 0.18;
   let m = KIND_matter(it, Hit(c.p, n, c.wear.xy, c.item.z, c.wear.z, c.wear.w), fp);
   let skin = matter_skin(m);
   let body = atmosphere(item.instFlags >> 8u);
-  let pointM = item.posHi * metres + turned(c.p, item.quat);
+  let pointM = item.posHi * metres + placedTurn(item, c.p);
   let up = normalize(pointM);
-  let altitudeM = max(0.0, length(item.posHi) * metres - body.radiusM + dot(up, turned(c.p, item.quat)));
+  let altitudeM = max(0.0, length(item.posHi) * metres - body.radiusM + dot(up, placedTurn(item, c.p)));
   let upOwn = vec3f(dot(ax, up), dot(ay, up), dot(az, up));
   var light = matter_warm(skin, m.kelvin) + matter_lamp(m) + maker_glow;
   var through = vec3f(1.0);
@@ -164,7 +166,7 @@ const GROUND_SENT = 0.18;
     let shaft = shaftAt(body, i, pointM, up, altitudeM);
     let sun = vec3f(dot(ax, shaft.sun), dot(ay, shaft.sun), dot(az, shaft.sun));
     var clear = shaft.visible;
-    if (i == 0u && clear > 0.0) { clear *= shadeShare(c.fromEyeM, turned(n, item.quat)); }
+    if (i == 0u && clear > 0.0) { clear *= shadeShare(c.fromEyeM, placedTurn(item, n)); }
     light += shaft.flux * clear * matter_sun(skin, sun, shaft.radiusRad, eyeOwn);
     let open = clamp(c.sky, 0.0, 1.0);
     let ground = GROUND_SENT / 3.14159265 * (shaft.sky + shaft.flux * shaft.visible * max(dot(up, shaft.sun), 0.0));
@@ -176,5 +178,5 @@ const GROUND_SENT = 0.18;
       between += airLight(shaft, -eye, through);
     }
   }
-  return vec4f(linear_to_srgb((through * light + between) * body.exposure), 1.0);
+  return vec4f(clamp((through * light + between) * body.exposure, vec3f(0.0), vec3f(1.0)), 1.0);
 }

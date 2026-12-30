@@ -23,6 +23,7 @@ export const INSTANCE_BIT = {
   opaque: 4,
   thin: 8,
   sized: 16,
+  mirrored: 32,
 } as const;
 
 // source: 64k instances per compute slice keeps dispatch well under the 100 ms GPU guard.
@@ -116,6 +117,7 @@ export interface CrowdInstanceSpec {
   readonly emittedScale?: number;
   readonly thin?: boolean;
   readonly sized?: boolean;
+  readonly mirrored?: boolean;
   readonly lot?: number;
   readonly centre?: Vector3;
   readonly whole?: { readonly centre: Vector3; readonly radiusM: Metres };

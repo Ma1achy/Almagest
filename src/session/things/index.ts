@@ -1,6 +1,6 @@
 import { cameraFocalPx, type CameraState } from '../../engine/render/camera/flight/state';
 import { type FlightFrames } from '../../core/physics/frames/flight';
-import { WORLD_KINDS } from '../../kinds/shared/registry/world';
+import { sourceOfKind, WORLD_KINDS } from '../../kinds/shared/registry/world';
 import type { BodyScene } from '../../engine/simulate/worlds/scene';
 import { pick } from '../../engine/run/level/choose';
 import type { Jobs } from '../../engine/run/jobs/queue';
@@ -19,7 +19,6 @@ import type { ByKind, OpenWorld, WorldAsk } from '../../engine/render/level/open
 import { groundsInView, type SeenGrounds } from './placement-view';
 import { SolidGather } from '../../engine/render/things/gather';
 import { visibleBands } from '../../engine/render/matter/surface/answers';
-import { drawnKind } from '../../kinds/shared/registry/drawn';
 
 const PIN_PX = 5, STAND_IN = 0xff8a8a8a;
 const FOOT: Vec3 = [0, 0, 0], TOP: Vec3 = [0, 0, 0];
@@ -46,7 +45,7 @@ export class FlatThings implements OpenWorld {
   private ahead?: { eyes?: readonly EyeThen[]; override: Chosen | null; seen: SeenGrounds };
   constructor(private readonly jobs: Jobs, wake: () => void) {
     this.skeletons = new Skeletons(WORLD_KINDS, jobs);
-    this.solids = new SolidGather(jobs, drawnKind, wake);
+    this.solids = new SolidGather(jobs, sourceOfKind);
     jobs.onDone(() => { if (!this.batch || !jobs.active) wake(); });
     this.things.placer.tallies = true;
   }

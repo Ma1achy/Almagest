@@ -2,6 +2,7 @@ import type { MaterialRow } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/math/vec';
 import type { Made } from '../../../makers/shared/records/things';
 
+export interface SolidProgram { readonly id: string; readonly source: string }
 export interface SolidMesh { readonly key: string; readonly index: Uint32Array<ArrayBuffer>; readonly words: Uint32Array<ArrayBuffer> }
 export interface SolidItem {
   readonly key: string;
@@ -25,7 +26,7 @@ export interface SolidForm {
 }
 export interface SolidView { readonly errorPx: number; readonly leastPx: number }
 export interface SolidEdit {
-  readonly programs: readonly { readonly id: string; readonly code: string }[];
+  readonly programs: readonly SolidProgram[];
   readonly materials: readonly MaterialRow[];
   readonly forms: readonly (readonly [at: number, form: SolidForm])[];
   readonly meshes: readonly SolidMesh[];
@@ -38,7 +39,7 @@ export interface SolidEdit {
 const MESH_BYTES = 72 << 20;
 
 export class SolidScene {
-  readonly programs: { readonly id: string; readonly code: string }[] = [];
+  readonly programs: SolidProgram[] = [];
   readonly materials: MaterialRow[] = [];
   readonly forms: SolidForm[] = [];
   readonly meshes = new Map<string, SolidMesh>();
@@ -60,7 +61,7 @@ export class SolidScene {
   }
 }
 
-const nothingYet = () => ({ programs: [] as SolidEdit['programs'][number][], materials: [] as MaterialRow[], forms: new Map<number, SolidForm>(),
+const nothingYet = () => ({ programs: [] as SolidProgram[], materials: [] as MaterialRow[], forms: new Map<number, SolidForm>(),
   meshes: new Map<string, SolidMesh>(), items: new Map<string, SolidItem>(), goneMeshes: new Set<string>(), goneItems: new Set<string>() });
 
 export class SolidSender {
@@ -80,9 +81,9 @@ export class SolidSender {
     if (at === undefined) { this.rows.set(key, at = this.rows.size); this.next.materials.push(row()); }
     return at;
   }
-  program(id: string, code: () => string): number {
+  program(id: string, source: string): number {
     let at = this.programs.get(id);
-    if (at === undefined) { this.programs.set(id, at = this.programs.size); this.next.programs.push({ id, code: code() }); }
+    if (at === undefined) { this.programs.set(id, at = this.programs.size); this.next.programs.push({ id, source }); }
     return at;
   }
   form(key: string, form: SolidForm): number {

@@ -9,7 +9,10 @@ export default {
     const [{ openThings }, { WORLD_KINDS }] = await Promise.all([import('./face'), import('../../kinds/shared/registry/world')]);
     return openThings(take, WORLD_KINDS);
   } } },
-  picture: { host: 'body', open: async (lease, take) => (await import('../../engine/render/things/host.gpu')).openThings(lease, take) },
+  picture: { host: 'solid', open: async (lease, take) => {
+    const [{ openThings }, { drawnCode }] = await Promise.all([import('../../engine/render/things/host.gpu'), import('../../kinds/shared/registry/drawn')]);
+    return openThings(lease, take, drawnCode);
+  } },
   world: { under: ['ground'], open: host => import('./crew').then(m => m.pageThings(host)) },
   views: [{
     id: 'things/census', label: 'Animal census', sentence: 'Mark animal census tiles on the measured ground.',

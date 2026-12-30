@@ -13,10 +13,11 @@ import type { PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
 import type { FlatScene } from '../debug-picture/scene';
 
-export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
+export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'solid' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
   readonly points?: PointPass;
   readonly surface?: SurfacePass;
+  matterFor?(pass: GPURenderPassEncoder): PicturePass['bindMatter'];
   camera: CameraState;
   frames: FlightFrames;
   scene: FlatScene;

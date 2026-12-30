@@ -312,7 +312,10 @@ export class FlatHost implements Host<FlatFrame> {
     return true;
   }
 
-  private framed(): FlatFrame { return { ...this.prepared!, views: this.camera.buffer }; }
+  private framed(): FlatFrame {
+    const { matter } = this;
+    return { ...this.prepared!, views: this.camera.buffer, ...matter && { matterFor: pass => matter.forPass(pass) } };
+  }
 
   private encode(encoder: GPUCommandEncoder, attach: FlatPasses, scene: FlatScene, upTo: number, time?: FlatTime, told?: (draw: Draw) => void) {
     const litShown = !!(this.screenMode && this.screen?.ready);
