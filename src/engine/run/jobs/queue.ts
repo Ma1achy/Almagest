@@ -113,6 +113,7 @@ export function jobKey(source: Plan, job: string, data: unknown): string {
   const key = piece ? JSON.stringify([place, piece.level, piece.span, piece.inputs, piece.parent]) : place;
   return `${source.id}|${job}${version}|${key}`;
 }
+const refused = (made: object) => 'ok' in made && made.ok === false;
 const nameOnShelf = (w: Wish) => `${w.plan.keep}|${w.key}`;
 const cancelled = () => new DOMException('Work cancelled', 'AbortError');
 
@@ -381,11 +382,11 @@ export class Jobs {
     const size = pieceBytes(made);
     if (!size.ok) this.say('This result cannot be sized or kept for another visit.', size.error.cause);
     if (fresh) {
-      if (plan.keep) this.shelf?.give(nameOnShelf(w), made, { ms, coarse });
+      if (plan.keep && !refused(made)) this.shelf?.give(nameOnShelf(w), made, { ms, coarse });
       this.measures.made(row, made, ms, size.ok ? size.value : undefined, guessed, guessed && !visible ? () => this.memory?.get(key) : undefined);
       if (visible) this.measures.used(made);
     }
-    if (!this.hidden && size.ok && plan.remember && !this.memory?.get(key, false)) this.memory?.put(key, made, { bytes: size.value, ms, parent: piece?.parent, coarse,
+    if (!this.hidden && size.ok && plan.remember && !refused(made) && !this.memory?.get(key, false)) this.memory?.put(key, made, { bytes: size.value, ms, parent: piece?.parent, coarse,
       chance: guessed && !visible ? chance(w) : undefined });
     if (w.priority !== undefined && this.wanted.get(id)?.has(key) !== false) {
       const all = this.done.get(id) ?? [];

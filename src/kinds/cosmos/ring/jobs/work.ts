@@ -28,7 +28,7 @@ function layRings(j: RingJob): RingWork {
 
 // source: tools/perf/arrivals.test.ts, Saturn
 const ringPlan = { id: 'ring', jobs: {
-  rings: { estimateMs: 400, remember: true },
+  rings: { estimateMs: 400, keep: 'rings-1', remember: true },
 } } satisfies Plan;
 
 export async function ringsLaid(j: RingJob): Promise<RingWork> {

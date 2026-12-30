@@ -74,5 +74,5 @@ export const thrownMelt = worldKind({
   ],
   row: { fixed: { half: 'vec3f', kelvin: 'f32', share: 'f32' } },
   fixed: (m: Melt) => ({ half: m.half, kelvin: m.kelvin, share: m.share }),
-  jobs: { streaks: { estimateMs: 400, run: (m: Melt) => streaks(m) } },
+  jobs: { streaks: { estimateMs: 400, keep: 'melt-1', run: (m: Melt) => streaks(m) } },
 });

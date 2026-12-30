@@ -177,3 +177,14 @@ it('reads the store without holding a worker, and drops a read that nobody waits
   expect(jobs.active).toBe(0);
   jobs.stop();
 });
+
+it('keeps no refusal, on disk or in memory, so that the next question is asked again', async () => {
+  const { Memory } = await import('../../../../../src/engine/run/memory/usage');
+  const store = { take: async () => undefined, give: vi.fn() }, run = vi.fn(async () => ({ ok: false, error: { kind: 'unread' } }));
+  const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, store, new Memory(4096, 1000, () => 0));
+  const source = { id: 'giants', jobs: { map: { estimateMs: 1100, keep: '1', remember: true } } };
+  for (let i = 0; i < 2; i++) await jobs.request(source, 'map', 'saturn', 'screen');
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(store.give).not.toHaveBeenCalled();
+  jobs.stop();
+});

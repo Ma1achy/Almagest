@@ -12,7 +12,7 @@ const GROWERS = 5;
 let turn = 0;
 export const growing = (kinds: readonly AnyKind[]): JobSource => ({
   id: 'grow',
-  jobs: { skeleton: { estimateMs: 500, alone: () => 'growth ' + turn++ % GROWERS, run: (ask: GrowAsk): Grown => {
+  jobs: { skeleton: { estimateMs: 500, keep: 'skeleton-1', remember: true, alone: () => 'growth ' + turn++ % GROWERS, run: (ask: GrowAsk): Grown => {
     const whole = kinds.find(k => k.id === ask.kind)!.grows!.grow(ask.from);
     return { ask, skeleton: shownAt(whole, ask.fineM), steps: whole.levels.map(({ errorM, radiiM }) => ({ errorM, lines: radiiM.length })) };
   } } } });

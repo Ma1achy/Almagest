@@ -84,6 +84,6 @@ export const tree = worldKind({
   row: { fixed: { crown: 'vec3f', thick: 'f32', size: 'f32', own: 'f32', seen: 'f32', log: 'f32', open: 'f32', leaf: 'material', twig: 'material', ridge: 'material', furrow: 'material', crust: 'material', moss: 'material', tip: 'material' } },
   fixed: (t: Tree) => ({ crown: t.crown, thick: t.thickM, size: t.size, own: t.own, seen: t.seenM, log: Number(!!t.form.log), open: t.open ?? 1, ...matterOf(t.form.species, t.turned) }),
   piece: { row: { fixed: { number: 'u32' } }, values: (p: Part) => ({ number: p.number }) },
-  solid: { estimateMs: 400, stuff: () => 'oak bark', of: (t: Tree) => t.form, faces: firm },
+  solid: { estimateMs: 400, keep: 'tree-1', stuff: () => 'oak bark', of: (t: Tree) => t.form, faces: firm },
   fields: { reads: ['land.height', 'water.level', 'climate', 'cover'], owns: [cover] },
 });

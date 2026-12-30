@@ -25,19 +25,19 @@ const fixed = (j: LifeAsk) => keyOf(j.planet, j.radiusM);
 // source: tools/perf/arrivals.test.ts, land/store.ts for geology, maps/ground.ts and living/clouds.ts
 export const planetPlan = { id: 'planet', jobs: {
     held: { estimateMs: 0 },
-  page: { estimateMs: 50, remember: true },
+  page: { estimateMs: 50, keep: 'page-1', remember: true },
   patch: { estimateMs: 2, remember: true },
-  deep: { estimateMs: 60000, alone: heavy, remember: true },
+  deep: { estimateMs: 60000, keep: 'deep-1', alone: heavy, remember: true },
   globe: { estimateMs: 1000, key: fixed, keep: 'globe-1', remember: true },
-  weather: { estimateMs: 80, key: fixed, remember: true },
-  pages: { estimateMs: 250, remember: true, key: columnKey },
-  sea: { estimateMs: 75, alone: water, remember: true },
+  weather: { estimateMs: 80, keep: 'weather-1', key: fixed, remember: true },
+  pages: { estimateMs: 250, keep: 'pages-1', remember: true, key: columnKey },
+  sea: { estimateMs: 75, keep: 'sea-1', alone: water, remember: true },
   lumps: { estimateMs: 1500, remember: true, keep: 'billows-1' },
-  sheet: { estimateMs: 1500, alone: water, remember: true },
+  sheet: { estimateMs: 1500, keep: 'sheet-1', alone: water, remember: true },
   light: { estimateMs: 75, alone: water },
   river: { estimateMs: 1000, alone: () => 'deep ground' },
-  ground: { estimateMs: 1000, alone: heavy, remember: true },
-  marks: { estimateMs: 1000, alone: heavy, remember: true },
+  ground: { estimateMs: 1000, keep: 'ground-1', alone: heavy, remember: true },
+  marks: { estimateMs: 1000, keep: 'marks-1', alone: heavy, remember: true },
   stand: { estimateMs: 1000, alone: (j: StandJob) => j.land && inWorker(j.land) ? 'deep ground' : undefined },
 } } satisfies Plan;
 
