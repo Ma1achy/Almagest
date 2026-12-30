@@ -3,8 +3,11 @@ import { isWild } from '../../../../makers/life/flora/trees/wild';
 import { type Place, Skel, type Species, grow, leafArea, wood } from '../../../../makers/life/flora/grow';
 import { GOLD, Mesh, Rand, type Vector3, dot, mad, noise, sat, unit } from '../../../../makers/life/flora/kit';
 import { type Shoot, shoot } from '../../../../makers/life/flora/leaf';
-import { shootForm, shootMaterial, shootRadiiM } from './detail';
+import { shootForm, shootMaterial, shootRadiiM, shootShares } from './detail';
 import { type Put, bunches, corners, repeatBunches, triangles } from '../../../../makers/life/flora/pack';
+import { BoundedMap } from '../../../../core/memory/cache';
+import { drawBunches } from '../../surface/bunches';
+import { projection } from '../../surface/measure';
 import { sharedMesh } from '../../surface/level/mesh';
 import type { Skin } from '../../../../makers/life/flora/bark';
 import { TREES } from '../../../../makers/life/flora/trees/all';
@@ -151,13 +154,48 @@ function gather(K: Skel, radiiM: number[]): Pick<Form, 'puts' | 'bunches' | 'rea
 }
 
 export function leaves(k: FormKey, level: number): Made {
-  return repeatBunches(leafForms(k, level), formOf(k).puts, VARIANTS);
+  const made = repeatBunches(leafForms(k, level), formOf(k).puts, VARIANTS);
+  return level < TRUTH ? heldTo(k, made) : made;
+}
+const TRUTH = 6, SIDE = 384, ROUNDS = 3;
+function seenOf(k: FormKey, made: Made): { area: number; flux: number } {
+  const reachM = formOf(k).reachM, all = { area: 0, flux: 0 };
+  const views = [0, 1, 2].map(axis => projection(SIDE, [0, 0, reachM / 2], 2 * reachM, axis));
+  drawBunches(made, shoot => { for (const view of views) view.draw(shoot); });
+  for (const view of views) { const { area, flux } = view.sum(); all.area += area; all.flux += flux; }
+  return all;
+}
+const truths = new BoundedMap<string, ReturnType<typeof seenOf>>(64);
+// source: OURS, the leaves of a coarser crown grow or shrink alike until the crown hides as much as the full one from three sides, and lie as open to the sky
+function heldTo(k: FormKey, made: Made): Made {
+  const { words } = made, first = words[4]!, truth = truths.getOrMake(nameOf(k), () => seenOf(k, leaves(k, TRUTH)));
+  if (!truth.area) return made;
+  for (let round = 0; round < ROUNDS; round++) {
+    const seen = seenOf(k, made), size = Math.sqrt(truth.area / Math.max(1, seen.area)), light = truth.flux / truth.area / (seen.flux / Math.max(1, seen.area));
+    for (let o = first + 5; o < words.length; o += 6) {
+      const word = words[o]!, open = 0.25 + 0.75 * (word >>> 28) / 15, lit = (open * light - 0.25) / 0.75 * 15;
+      words[o] = (Math.round(Math.min(65535, (word & 65535) * size)) | word & 0x0fff0000 | Math.min(15, Math.max(0, Math.floor(lit + GOLD * (o - first) / 6 % 1))) << 28) >>> 0;
+    }
+  }
+  return made;
 }
 export function leafForms(k: FormKey, level: number): Made {
   return sharedMesh(leafForms, JSON.stringify([k.species, k.bare ?? 0, level]), () => {
     const forms = formOf(k).shoots.map(s => shootForm(s, level, k.bare));
-    return bunches(forms, [], EACH);
+    return withShares(bunches(forms, [], EACH), k, level);
   });
+}
+
+const FINEST = 7, SHARES_AT = 6;
+const sharesOf = (k: FormKey, level: number) => {
+  const { shoots } = formOf(k), all = shoots.map(s => shootShares(s, level, k.bare));
+  return { wood: all.reduce((sum, x) => sum + x.wood, 0) / all.length, extra: all.reduce((sum, x) => sum + x.extra, 0) / all.length };
+};
+// source: tree/draw.wgsl, tree_pose reads the two shares of leaves that stand for twigs and tips left out of a coarser form
+function withShares(made: Made, k: FormKey, level?: number): Made {
+  const full = sharesOf(k, FINEST), own = level === undefined ? { wood: 0, extra: 0 } : sharesOf(k, level), leaf = Math.max(1e-6, 1 - own.wood - own.extra);
+  new Float32Array(made.words.buffer, made.words.byteOffset).set([full.wood - own.wood, full.extra - own.extra].map(x => Math.max(0, x) / leaf), SHARES_AT);
+  return made;
 }
 
 const litBy = (open: number) => sat(0.1 + 1.2 * open);
@@ -203,7 +241,7 @@ export function crown(k: FormKey, level: number): Made {
     M.tri(ids[0]!, ids[1]!, ids[2]!, LEAF); M.tri(ids[0]!, ids[2]!, ids[3]!, LEAF);
     return { mesh: M, four: () => [0, 0.5, 0.5, 0.5] as const };
   });
-  return bunches(forms, puts, n);
+  return heldTo(k, withShares(bunches(forms, puts, n), k));
 }
 export function gathered(k: FormKey, n: number, seen: number): { puts: Put[]; all: number } {
   const f = formOf(k),

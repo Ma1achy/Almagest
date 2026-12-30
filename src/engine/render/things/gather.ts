@@ -21,7 +21,7 @@ import { SolidSender, type SolidItem, type SolidLevel } from './scene';
 
 // source: OURS, the same allowance as LIMITS in session/selection.ts
 const ERROR_PX = 1;
-const COARSEST_PX = 16, EXACT_PX = 0.2;
+const COARSEST_PX = 16;
 // source: OURS, the least width in thin.wgsl
 const LEAST_PX = 1.5;
 // source: OURS, three triangles for each pixel, and a million in a small picture
@@ -38,7 +38,7 @@ export interface GatherAsk {
   readonly camera: { readonly width: number; readonly height: number };
   readonly focalPx: number;
   readonly bands: Bands;
-  readonly exact?: boolean;
+  readonly errorPx?: number;
 }
 interface Held { readonly entry: Entry; readonly item: Entry['item']; readonly near: boolean; readonly moment: Moment; readonly bands: Bands; readonly solid: SolidItem }
 interface Wanted { readonly s: Seen; readonly form: FormLevels; readonly errors: readonly number[]; readonly near: boolean; readonly inPicture: boolean; readonly soonM: number }
@@ -75,7 +75,7 @@ export class SolidGather {
       for (const later of ask.ahead) soonM = Math.min(soonM, seen(s.entry, later)?.distM ?? Infinity);
       const wasNear = this.held.get(s.entry.key)?.near ?? false;
       const reachM = form.near ? form.scale * errors[form.near - 1]! * focalPx * (wasNear ? PIECES_LATE : PIECES_AHEAD) : Infinity;
-      return { s, form, errors, near: !!ask.exact || !(Math.min(soonM, s.distM) > reachM), inPicture: inView(s, camera, focalPx), soonM };
+      return { s, form, errors, near: ask.errorPx !== undefined && ask.errorPx < ERROR_PX || !(Math.min(soonM, s.distM) > reachM), inPicture: inView(s, camera, focalPx), soonM };
     });
     this.fit(wanted, ask);
     this.ask(wanted, focalPx);
@@ -104,7 +104,7 @@ export class SolidGather {
 
   private ready({ levels }: FormLevels, level: number): boolean { return levels[level]!.needs.every(key => this.sender!.hasMesh(key)); }
 
-  private fit(wanted: readonly Wanted[], { camera: { width, height }, focalPx, exact }: GatherAsk): void {
+  private fit(wanted: readonly Wanted[], { camera: { width, height }, focalPx, errorPx: fixed }: GatherAsk): void {
     const most = Math.max(LEAST_TRIANGLES, TRIANGLES_PER_PIXEL * width * height);
     const count = (errorPx: number) => {
       let corners = 0;
@@ -123,8 +123,8 @@ export class SolidGather {
       }
       return corners / 3;
     };
-    let errorPx = exact ? EXACT_PX : ERROR_PX, triangles = count(errorPx);
-    while (!exact && triangles > most && errorPx < COARSEST_PX) triangles = count(errorPx *= DETAIL_STEP);
+    let errorPx = fixed ?? ERROR_PX, triangles = count(errorPx);
+    while (fixed === undefined && triangles > most && errorPx < COARSEST_PX) triangles = count(errorPx *= DETAIL_STEP);
     this.errorPx = errorPx;
     Object.assign(this.numbers, { triangles, errorPx });
   }
@@ -175,7 +175,7 @@ export class SolidGather {
       shown.set(entry.key, solid);
     }
     for (const key of this.held.keys()) if (!shown.has(key)) this.held.delete(key);
-    this.sender!.show(shown, { errorPx: this.errorPx, leastPx: ask.exact ? EXACT_PX : LEAST_PX });
+    this.sender!.show(shown, { errorPx: this.errorPx, leastPx: Math.min(LEAST_PX, ask.errorPx ?? LEAST_PX) });
     Object.assign(this.numbers, { things: shown.size, placed, forms: forms.size });
   }
 

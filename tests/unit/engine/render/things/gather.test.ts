@@ -15,7 +15,7 @@ it('gives each leaf bunch of an oak its own sphere on the crown', () => {
   const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} });
   const gather = new SolidGather(jobs, sourceOfKind), sender = new SolidSender(), scene = new SolidScene();
   const now = { time: 0n, in: () => ({ eye: [0, -20, 9] as [number, number, number], axes: [[1, 0, 0], [0, 0, -1], [0, -1, 0]] as [number, number, number][], metres: 1 }) };
-  gather.show(sender, { entries: index.all(), now, ahead: [], camera: { width: 480, height: 320 }, focalPx: 440, bands: visibleBands, exact: true });
+  gather.show(sender, { entries: index.all(), now, ahead: [], camera: { width: 480, height: 320 }, focalPx: 440, bands: visibleBands, errorPx: 0.2 });
   scene.apply(sender.take()!);
   const [solid] = scene.items.values(), { placed } = solid!, groups = item.groups!;
   expect(placed.length / INSTANCE_WORDS).toBe(groups.length);

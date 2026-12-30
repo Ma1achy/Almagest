@@ -25,8 +25,13 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
   }
   let bunch = tree_piece_read(piece).number;
   let g = flora_bunch(it.made, bunch, v);
-  let stays = far_stays(f32(bunch * pool[it.made + 1u] + v / pool[it.made]), tree.own, 1.0 - gone);
-  return Vertex(size * mix(g.mid, g.p, stays), g.n, g.four.zw, select(select(1u, 3u, g.four.x > 0.1), 2u, g.four.x > 0.5), g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
+  let shoot = f32(bunch * pool[it.made + 1u] + v / pool[it.made]);
+  let stays = far_stays(shoot, tree.own, 1.0 - gone);
+  let lot = fract(0.754877666 * f32(v / 3u) + 0.569840291 * shoot + tree.own);
+  let wood = bitcast<f32>(pool[it.made + 6u]);
+  let part = select(select(1u, 3u, g.four.x > 0.1), 2u, g.four.x > 0.5);
+  let stood = select(part, select(select(1u, 3u, lot < wood + bitcast<f32>(pool[it.made + 7u])), 2u, lot < wood), part == 1u);
+  return Vertex(size * mix(g.mid, g.p, stays), g.n, g.four.zw, stood, g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
 }
 
 fn tree_sky(open: f32, crown: vec3f, log: f32, high: f32) -> f32 { return select(mix(open, 1.0, smoothstep(crown.y, crown.z, high)), open, log > 0.5); }

@@ -22,7 +22,7 @@ const ADDRESS = '10/273/448/247/0>8/12/3/0/17>A1/0/12/2048/2048';
 
 const mirrored = ([x, y, z]: Vector3): Vector3 => [x, y, -z];
 
-export interface Look { scene: string; of: string; distanceM: number; whole?: boolean; finest?: boolean; scale?: number; bare?: boolean }
+export interface Look { scene: string; of: string; distanceM: number; errorPx?: number; scale?: number; bare?: boolean }
 export interface Shown { png: string; cover: number; colour: number[]; counts: unknown; numbers: unknown; bytes: number; draws: number; meshes: number; faults: string[]; frames: number }
 
 const loaded = import.meta.glob<Record<string, unknown>>('../../../src/kinds/*/*/scenes.ts');
@@ -84,7 +84,7 @@ async function stage(name: string, of: string) {
   return had;
 }
 
-export async function look({ scene: name, of, distanceM, finest, scale: over = 1, bare }: Look, eyeWay: Vector3 = [0.25, -1, 0.12], toUpM = 3): Promise<Shown> {
+export async function look({ scene: name, of, distanceM, errorPx, scale: over = 1, bare }: Look, eyeWay: Vector3 = [0.25, -1, 0.12], toUpM = 3): Promise<Shown> {
   const { gather, out, index } = await stage(name, of), width = SIDE[0] * over, height = SIDE[1] * over;
   const to: Vector3 = [0, groups(of).length > 1 ? 10 : 0, RADIUS_M + toUpM], back = unit(eyeWay), stands: Vector3 = [to[0] + back[0] * distanceM, to[1] + back[1] * distanceM, Math.max(RADIUS_M + 1.6, to[2] + back[2] * distanceM)];
   const away = unit(sub(stands, to)), right = unit(cross([0, 0, 1], away)), down = scale(cross(away, right), -1), eye = mirrored(stands);
@@ -106,7 +106,7 @@ export async function look({ scene: name, of, distanceM, finest, scale: over = 1
   const pack = Math.ceil(width * 4 / 256) * 256, read = device.createBuffer({ size: pack * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   for (const until = performance.now() + 80_000; performance.now() < until && settled < 3; frames++) {
     if (bare) out.solidsOut.show(new Map(), { errorPx: 1, leastPx: 1.5 });
-    else gather.show(out.solidsOut, { entries: index.all(), now: now as never, ahead: [], camera: { width, height }, focalPx, bands: visibleBands, exact: finest });
+    else gather.show(out.solidsOut, { entries: index.all(), now: now as never, ahead: [], camera: { width, height }, focalPx, bands: visibleBands, errorPx });
     const edit = out.solidsOut.take();
     if (edit) out.solids.apply(edit);
     const material = matter.begin();
