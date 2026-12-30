@@ -14,7 +14,6 @@
  {"rule":"system","key":"src/engine/render/camera/senses/sense.ts: runs engine/sound/medium/index.ts"},
  {"rule":"system","key":"src/engine/run/things/items.ts: runs makers/built/ways/way.ts"},
  {"rule":"system","key":"src/engine/run/things/made-land.ts: runs makers/land/terrain/landforms/scene.ts"},
- {"rule":"system","key":"src/engine/sound/mix/tail.ts: runs engine/simulate/solid/geometry/vec.ts"},
  {"rule":"system","key":"src/engine/sound/room/index.ts: runs engine/simulate/solid/space.ts"},
  {"rule":"system","key":"src/engine/sound/world.ts: runs engine/simulate/solid/geometry/shapes.ts"},
  {"rule":"system","key":"src/engine/sound/world.ts: runs engine/simulate/solid/geometry/vec.ts"},
