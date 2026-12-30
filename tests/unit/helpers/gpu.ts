@@ -35,14 +35,14 @@ export function mockGpuDevice(timestamps = false) {
     lost: new Promise(() => {}), features, limits, addEventListener: vi.fn(), destroy: vi.fn(),
     pushErrorScope: vi.fn(), popErrorScope: async () => null,
     createShaderModule: vi.fn(), createRenderPipelineAsync: pipeline, createBuffer: buffers,
-    createBindGroup: vi.fn(), createTexture: ({ size }: { size: number[] }) => ({ ...texture, width: size[0], height: size[1] }),
+    createBindGroup: vi.fn(), createSampler: vi.fn(), createTexture: ({ size }: { size: number[] }) => ({ ...texture, width: size[0], height: size[1] }),
     createCommandEncoder: () => encoder, createQuerySet: () => ({ destroy: vi.fn() }),
     queue: { submit, writeBuffer: write, onSubmittedWorkDone: async () => {} },
   };
   const requestAdapter = vi.fn(async () => ({ limits, features, requestDevice: async () => device }));
   vi.stubGlobal('navigator', { gpu: { requestAdapter, getPreferredCanvasFormat: () => 'bgra8unorm' } });
-  vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, QUERY_RESOLVE: 8, MAP_READ: 16 });
-  vi.stubGlobal('GPUTextureUsage', { RENDER_ATTACHMENT: 1 });
+  vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, QUERY_RESOLVE: 8, MAP_READ: 16, UNIFORM: 32 });
+  vi.stubGlobal('GPUTextureUsage', { RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2 });
   vi.stubGlobal('GPUMapMode', { READ: 1 });
   return { canvas, device: device as unknown as GPUDevice, submit, write, draw, pipeline, buffers, encoder, requestAdapter };
 }

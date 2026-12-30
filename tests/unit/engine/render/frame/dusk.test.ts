@@ -37,7 +37,7 @@ it.runIf(able)('reads the real ground shader before exposure at the seed one wal
   const sunlight = packSunlight([{ batch, sky, index: 0, ...palette }], 1, {
     exposure: 1,
   }, add);
-  const full = surfaceCode(materialFrame());
+  const full = surfaceCode(materialFrame(), false);
   const code = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn apartM')) +
     full.slice(full.indexOf('fn groundReturn'), full.indexOf('@fragment fn surfacePixel')) + `
 @group(0) @binding(10) var<storage, read_write> result: array<vec4f>;

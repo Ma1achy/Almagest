@@ -21,7 +21,7 @@ import { SolidSender, type SolidItem, type SolidLevel } from './scene';
 
 // source: OURS, the same allowance as LIMITS in session/selection.ts
 const ERROR_PX = 1;
-const COARSEST_PX = 16, EXACT_PX = 1e-3;
+const COARSEST_PX = 16, EXACT_PX = 0.2;
 // source: OURS, the least width in thin.wgsl
 const LEAST_PX = 1.5;
 // source: OURS, three triangles for each pixel, and a million in a small picture

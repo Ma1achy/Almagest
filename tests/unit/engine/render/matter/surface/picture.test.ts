@@ -118,7 +118,7 @@ it('uses the selected triangles, exposure, table and shared depth again on a hel
   expect(new Uint32Array(sent.buffer)[27]).toBe(1);
   const held = { setPipeline: vi.fn(), setBindGroup: vi.fn(), draw: vi.fn() } as unknown as GPURenderPassEncoder;
   expect(matter.readSurface!(held, {} as GPUBuffer, matter.forPass(held)).ok).toBe(true);
-  expect(held.setBindGroup).toHaveBeenCalledTimes(2);
+  expect(held.setBindGroup).toHaveBeenCalledTimes(3);
   expect(held.draw).toHaveBeenCalledWith(6, 1, 3, 3);
   expect(write.mock.calls.filter(([b]) => b.label === 'Picture matter')).toHaveLength(1);
   moved('elsewhere');

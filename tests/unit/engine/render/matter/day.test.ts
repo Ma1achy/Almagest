@@ -89,7 +89,7 @@ it('keeps the seed 1 walk in polar night at the epoch and follows one rotation i
   expect(starLight).toBeDefined();
   expect(dot(starLight!.direction, noon.beam.sun)).toBeCloseTo(1, 5);
   if (!able) return;
-  const full = surfaceCode(materialFrame());
+  const full = surfaceCode(materialFrame(), false);
   const code = full.slice(full.indexOf('const REC709_LUMA'), full.indexOf('fn apartM')) +
     full.slice(full.indexOf('fn groundReturn'), full.indexOf('@fragment fn surfacePixel')) + `
 @group(0) @binding(10) var<storage, read_write> readings: array<f32>;

@@ -40,7 +40,9 @@ const ACROSS = ${ACROSS}i;
 const FACETS = ${FACETS}u;
 const NODES = ${(1 + GROUND_SIDE) ** 2}u;
 const SURROUNDING = ${SURROUNDING}u;`;
-const STANDING = `@group(2) @binding(0) var<uniform> shadeView: ShadeView;
+const STANDING = `${shade}
+@group(2) @binding(0) var<uniform> shadeView: ShadeView;
 @group(2) @binding(1) var shadeDepth: texture_depth_2d_array;
 @group(2) @binding(2) var shadeNear: sampler_comparison;`;
-export const surfaceCode = (ground: string) => [flat, sampleCode(), ground, neighbours, sizes, phase, sunlight, soil, cover, shade, STANDING, groundLight, pass].join('\n');
+const BARE = 'fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f) -> f32 { return 1.0; }';
+export const surfaceCode = (ground: string, standing = true) => [flat, sampleCode(), ground, neighbours, sizes, phase, sunlight, soil, cover, standing ? STANDING : BARE, groundLight, pass].join('\n');
