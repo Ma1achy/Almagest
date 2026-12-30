@@ -71,6 +71,7 @@ function openWeather(world: WeatherWorld, forcing: ClimateMean | undefined, aske
   return succeeded({
     storms: datedStorms,
     at: (spot, use) => atDate(spot, asked.moment, use === 'sustained'),
+    dated: (spot, moment) => atDate(spot, moment, true),
     windMS({ direction, cellM, heightM = 10 }) {
       const wind = windAt(world, forcing, direction, heightM, asked.moment, { detailM: cellM, storms: datedStorms });
       return wind.ok ? succeeded(wind.value.velocityMS) : failed(weatherFault(wind.error, asked.address));
