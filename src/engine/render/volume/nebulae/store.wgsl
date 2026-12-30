@@ -4,7 +4,7 @@ const NEB_PIECES: u32 = 4u;
 const NEB_SHAPE_PX: f32 = 3.0;
 const NEB_STIR_N: u32 = 64u;
 // source: engine/render/volume/nebulae/pack.ts
-const NEB_ROWS: u32 = 12u;
+const NEB_ROWS: u32 = 14u;
 const NEB_PLACE: u32 = 0u;
 const NEB_WHAT: u32 = 1u;
 const NEB_SIZE: u32 = 2u;
@@ -14,7 +14,11 @@ const NEB_DUST: u32 = 5u;
 const NEB_GROUPS: u32 = 6u;
 const NEB_HOT: u32 = 4u;
 const NEB_WIND: u32 = 5u;
+const NEB_GRAINS: u32 = 12u;
+const NEB_SCATTERS: u32 = 13u;
 
+// source: e0d9805e3 kinds/remnant/march.wgsl rm_reach2, a blurred light ends 5.5 of its widths out
+const NEB_BLUR2: f32 = 30.25;
 struct NebPieces { from_m: f32, to_m: f32, count: u32, emission: array<vec3f, NEB_PIECES>, extinction: array<vec3f, NEB_PIECES>, lit: bool }
 
 fn neb_row(off: u32, row: u32) -> vec4f { return prim_data[off + row]; }

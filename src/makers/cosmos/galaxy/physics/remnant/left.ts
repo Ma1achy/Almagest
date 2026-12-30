@@ -33,8 +33,10 @@ export function shellsLeftBy({ seed, form, massMsun, ageKyr, densityHCm3, oxygen
 
 // source: swept gas keeps its mass, so four times the density fills a twelfth of the radius behind a strong shock
 const PRESSED = 4, THICK = 1 / 12, ELECTRONS = 1.2;
+// source: Kim & Ostriker (2015), ApJ 802, 99: a front slower than about 200 km/s cools as fast as it sweeps, and its lines hold what it heats
+const COOLS_KMS = 200;
 function hotOf(shell: Shell, oxygenOh12: number): NebulaNear['hot'] {
-  if (shell.kind !== ShellKind.OLD && shell.kind !== ShellKind.BALMER) return;
+  if ((shell.kind !== ShellKind.OLD && shell.kind !== ShellKind.BALMER) || shell.speed < COOLS_KMS) return;
   const warm = shell.kind === ShellKind.OLD ? 1 - shell.cover : 1, volumeCm3 = 4 * Math.PI * (shell.radiusPc * parsecCm) ** 3 * THICK;
   return { temperatureK: postShockK(shell.speed), emissionCm3: warm * ELECTRONS * (PRESSED * shell.n) ** 2 * volumeCm3, oxygenOh12 };
 }

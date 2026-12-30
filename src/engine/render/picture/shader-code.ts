@@ -4,13 +4,14 @@ import compose from './compose.wgsl?raw';
 import expose from './expose.wgsl?raw';
 import screen from './screen.wgsl?raw';
 import filled from '../volume/nebulae/filled.wgsl?raw';
+import front from '../volume/nebulae/front.wgsl?raw';
 import ray from '../volume/nebulae/ray.wgsl?raw';
 import erf from '../../../core/math/integration/erf.wgsl?raw';
 import sheet from '../volume/nebulae/sheet.wgsl?raw';
 import store from '../volume/nebulae/store.wgsl?raw';
 import { DEFAULT_METER, NEUTRAL_FILM, filmCurveWords, type Exposure, type NeutralFilmRecord } from './camera';
 
-export const composeCode = () => [phase, erf, store, filled, sheet, ray, compose].join('\n');
+export const composeCode = () => [phase, erf, store, filled, sheet, front, ray, compose].join('\n');
 export const exposeCode = () => [srgb, expose].join('\n');
 export const screenCode = () => screen;
 

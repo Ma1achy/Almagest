@@ -50,8 +50,8 @@ fn neb_filled(off: u32, oc: vec3f, d: vec3f, focal_px: f32) -> NebPieces {
   var out = neb_begin(from_t * grid_m, to_t * grid_m, count);
   let all = neb_colour(off, vec4f(1.0));
   let piece = (to_t - from_t) / f32(count);
-  if (show < 1.0) {
-    let flat_light = (1.0 - show) * exp(-0.5 * min(dd / sigma2, 160.0)) / (6.2831853 * sigma2) / (to_t - from_t);
+  if (show < 1.0 && dd < NEB_BLUR2 * sigma2) {
+    let flat_light = (1.0 - show) * exp(-0.5 * dd / sigma2) / (6.2831853 * sigma2) / (to_t - from_t);
     for (var k = 0u; k < count; k++) { out.emission[k] += all * flat_light; }
   }
   if (show <= 0.0 || dd >= 1.0) { return out; }

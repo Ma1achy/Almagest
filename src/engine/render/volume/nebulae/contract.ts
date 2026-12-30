@@ -4,7 +4,7 @@ import type { Answer } from '../../../../universe/address/faces';
 import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
 
 // source: ray.wgsl, the ways a nebula's gas is laid out round its star
-export const NEBULA_FORM = { filled: 0, sheet: 1 } as const;
+export const NEBULA_FORM = { filled: 0, sheet: 1, front: 2 } as const;
 type Words = Uint32Array<ArrayBuffer>;
 
 export interface FilledMap {
@@ -26,7 +26,15 @@ export interface SheetMap {
   readonly behind: number;
   readonly strands: number;
 }
-export type NebulaMap = FilledMap | SheetMap;
+export interface FrontPicture {
+  readonly form: typeof NEBULA_FORM.front;
+  readonly texels: Words;
+  readonly n: number;
+  readonly widest: number;
+  readonly edge: Vector3;
+}
+export type NebulaMap = FilledMap | SheetMap | FrontPicture;
+export interface Grains { readonly depthPerColumn: Vec3; readonly albedo: Vec3; readonly asymmetryG: number }
 
 export interface GasGrid { readonly side: number; readonly halfPc: number; readonly ln: Float32Array<ArrayBuffer> }
 export interface SheetGas { readonly shell: Shell; around(): Promise<Answer<GasGrid>> }
@@ -43,5 +51,6 @@ export interface NebulaGiver {
   readonly groupsWSr: GasPower;
   readonly map?: NebulaMap;
   readonly sheet?: SheetGas;
+  readonly grains?: Grains;
   readonly stir?: Words;
 }

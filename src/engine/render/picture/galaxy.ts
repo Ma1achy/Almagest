@@ -1,6 +1,8 @@
 import { each } from '../../../core/math/geometry/components';
 import { len, scale, sub, type Vector3 } from '../../../core/math/vec';
-import { parsecM } from '../../../core/physics/constants';
+import { parsecCm, parsecM } from '../../../core/physics/constants';
+import { SOLAR_OH } from '../../../core/physics/light/spectrum/abundances';
+import { TAU_PER_H } from '../../../makers/cosmos/galaxy/physics/dust/gas/grid/map-parts';
 import { HYDROGEN } from '../../../core/physics/light/emission/lines';
 import { mean3 } from '../../../core/physics/light/emission/bands';
 import { narrowLineShare, WATTS_PER_ERG_S } from '../../../core/physics/light/spectrum/bands';
@@ -37,6 +39,11 @@ function hydrogen(channels: Channels): Vector3 {
   }
   return share;
 }
+
+// source: makers/cosmos/galaxy/physics/dust/gas/grid/map-parts.ts, depth at V of one hydrogen atom a square centimetre
+const DEPTH_PER_H = TAU_PER_H / parsecCm;
+const powerSr = ([high, hydrogen, low, last, hot, wind]: GasPower, perSr: number): GasPower =>
+  [scale(high, perSr), scale(hydrogen, perSr), scale(low, perSr), scale(last, perSr), scale(hot, perSr), scale(wind, perSr)];
 
 export function galaxyScene(
   scene: LightScene,
@@ -125,10 +132,11 @@ export function galaxyScene(
       centreM,
       radiusM: radiusPc * parsecM,
       phase: child.shell ? sheetPhase(child.shell.key) : NebulaMaps.phase(child.seed),
-      groupsWSr: groups.map(group => scale(group, perSr)) as unknown as GasPower,
+      groupsWSr: powerSr(groups, perSr),
       map: shape?.map,
       sheet: shape?.sheet,
       stir: shape?.stir,
+      grains: { depthPerColumn: scale(attenuation, DEPTH_PER_H * 10 ** ((child.oxygenOh12 ?? SOLAR_OH) - SOLAR_OH)), albedo, asymmetryG },
     });
   }
   return succeeded({ watts, diffuseW, regionsW, gasW, pointsW, dustMsun });

@@ -19,7 +19,8 @@ function kindOf({ kind, subtype }: NebulaChildRecord): NebulaKind {
   }
 }
 
-export function childrenOf(galaxy: string, parts: readonly Family[]): Answer<NebulaNear[]> {
+export type Born = Map<string, { readonly family: Family; readonly atKpc: NebulaChildRecord['positionKpc'] }>;
+export function childrenOf(galaxy: string, parts: readonly Family[], born?: Born): Answer<NebulaNear[]> {
   const children: NebulaNear[] = [];
   for (const family of parts) {
     const { laws, moment, part } = family;
@@ -29,7 +30,7 @@ export function childrenOf(galaxy: string, parts: readonly Family[]): Answer<Neb
     if (!regions.ok) return regions;
     let front = 0, cloud = 0;
     for (const child of regions.value) {
-      const { radiusPc, positionKpc, seed, ageMyr, hAlphaErgPerS, ionisingPhotonsPerS, progenitorMassMsun, oxygenOh12, densityHCm3, oIii5007ErgPerS, nIi6584ErgPerS } = child;
+      const { radiusPc, positionKpc, seed, ageMyr, hAlphaErgPerS, ionisingPhotonsPerS, progenitorMassMsun, oxygenOh12, densityHCm3, oIii5007ErgPerS, nIi6584ErgPerS, massMsun } = child;
       const reflects = child.kind === 'dark-cloud' && census.value?.clouds[cloud++]?.reflects;
       const region = child.kind === 'hii-region' && census.value?.regions[front++];
       const source = region && brightestIn(family, census.value!.complexes[region.complex]!, region.members);
@@ -40,9 +41,10 @@ export function childrenOf(galaxy: string, parts: readonly Family[]): Answer<Neb
       const address = placeKey({ galaxy, star, body: child.kind });
       const atPc = child.kind === 'planetary-nebula' ? family.atPc(positionKpc, 'star', seed)
         : family.atPc(family.frontKpc(positionKpc), 'gas', seed);
+      if (region) born?.set(address, { family, atKpc: positionKpc });
       children.push({
         address, atPc, radiusPc, kind: reflects ? 'reflection' : kindOf(child), form: child.kind, ageMyr, hAlphaErgPerS, ionisingPhotonsPerS, progenitorMassMsun,
-        seed, oxygenOh12, densityHCm3, oIii5007ErgPerS, nIi6584ErgPerS,
+        seed, massMsun, oxygenOh12, densityHCm3, oIii5007ErgPerS, nIi6584ErgPerS,
         ...source && { source: { ...source, address: placeKey({ galaxy, star }) } },
       });
     }

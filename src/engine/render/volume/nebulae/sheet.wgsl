@@ -172,13 +172,13 @@ fn neb_sheet(off: u32, oc: vec3f, d: vec3f, focal_px: f32) -> NebPieces {
   let count = select(1u, NEB_PIECES, show >= 1.0);
   var out = neb_begin(from_t * size.x, to_t * size.x, count);
   let piece = (to_t - from_t) / f32(count);
-  if (show < 1.0) {
-    let flat_light = (1.0 - show) * exp(-0.5 * min(nn / sigma2, 160.0)) / (6.2831853 * sigma2) / (to_t - from_t);
+  if (show < 1.0 && nn < NEB_BLUR2 * sigma2) {
+    let flat_light = (1.0 - show) * exp(-0.5 * nn / sigma2) / (6.2831853 * sigma2) / (to_t - from_t);
     for (var i = 0u; i < count; i++) { out.emission[i] += (neb_colour(off, vec4f(1.0)) + hot) * flat_light; }
   }
-  if (blows) {
-    let wide2 = RM_WIND + 0.25 * px * px;
-    let column = exp(-0.5 * min(nn / wide2, 160.0)) / (6.2831853 * wide2);
+  let wide2 = RM_WIND + 0.25 * px * px;
+  if (blows && nn < NEB_BLUR2 * wide2) {
+    let column = exp(-0.5 * nn / wide2) / (6.2831853 * wide2);
     for (var i = 0u; i < count; i++) {
       let a = from_t + f32(i) * piece;
       out.emission[i] += wind * (column * (neb_cdf(a + piece - ts, sqrt(wide2)) - neb_cdf(a - ts, sqrt(wide2))) / piece);

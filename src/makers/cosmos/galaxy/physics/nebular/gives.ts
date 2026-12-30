@@ -1,6 +1,7 @@
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { Answer } from '../../../../../universe/address/faces';
 
+import type { FrontAsk } from './regions/front-ask';
 import type { Shell } from '../remnant/shells';
 import type { NebulaChildKind } from '../../laws/types';
 import type { StarNear } from '../../subsystems/stars/gives';
@@ -16,6 +17,7 @@ export interface NebulaNear { readonly address: string; readonly kind: NebulaKin
   readonly seed: number;
   readonly oxygenOh12?: number;
   readonly densityHCm3?: number;
+  readonly massMsun?: number;
   readonly oIii5007ErgPerS?: number;
   readonly nIi6584ErgPerS?: number;
   readonly sIi6725ErgPerS?: number;
@@ -41,6 +43,7 @@ export interface GasLevels {
 
 export interface Nebulae extends GasLevels {
   readonly children: readonly NebulaNear[];
+  birthGas(address: string): Promise<FrontAsk | undefined>;
   near(middlePc: Vec3, radiusPc: number, most: number): readonly NebulaNear[];
 }
 

@@ -31,6 +31,13 @@ export function grainTemperatureK(ergPerS: number, radiusPc: number): number {
 }
 
 const totals = new Map<number, number>();
+// source: Draine (2011), the starlight that a region's dust meets, spread as the black body of its hottest star
+export function starlight(photonsPerS: number, starK: number): Continuum {
+  const power = photonsPerS * PHOTON_ERG * (1 + BELOW), step = 1000 * Math.round(starK / 1000);
+  // source: Stefan and Boltzmann, 5.6704e-5 erg/s/cm2/K4
+  return { key: 'star ' + step, amount: power / (5.6704e-5 * step ** 4), unit: nuHz => Math.PI * planck(nuHz, step) };
+}
+
 export function grainHeat(photonsPerS: number, densityCm3: number, radiusPc: number, dustToGas: number): Continuum {
   const starlight = photonsPerS * PHOTON_ERG * (1 + BELOW), ionises = ionisedShare(photonsPerS, densityCm3, dustToGas);
   const column = densityCm3 * radiusPc * parsecCm * dustToGas, depth = column * 1.6e-21;

@@ -10,6 +10,7 @@ import { PLAIN_RMS } from './pack';
 export type FourLights = [number, number, number, number];
 export interface Pieces { readonly fromM: number; readonly toM: number; readonly emission: Vector3[]; readonly extinction: Vector3[] }
 // source: store.wgsl and filled.wgsl
+export const BLUR2 = 30.25;
 const PIECES = 4, SHAPE_PX = 3, INNER = .62;
 
 function texel(words: Uint32Array, at: number, weight: number, out: FourLights) {
@@ -64,8 +65,8 @@ export function marchFilled({ map: shape, stir, radiusM, groupsWSr, phase }: Neb
     for (let c = 0; c < 3; c++) emission[k]![c]! += weight * per * light.reduce((sum, x, group) => sum + x * groupsWSr[group as 0 | 1 | 2 | 3][c]!, 0);
   };
   const even: FourLights = [1, 1, 1, 1], pieces = { fromM: from * gridM, toM: to * gridM, emission, extinction };
-  if (show < 1) {
-    const flat = (1 - show) * Math.exp(-.5 * Math.min(dd / sigma2, 160)) / (2 * Math.PI * sigma2) / (to - from);
+  if (show < 1 && dd < BLUR2 * sigma2) {
+    const flat = (1 - show) * Math.exp(-.5 * dd / sigma2) / (2 * Math.PI * sigma2) / (to - from);
     for (let k = 0; k < count; k++) put(k, even, flat);
   }
   if (show <= 0 || dd >= 1) return pieces;

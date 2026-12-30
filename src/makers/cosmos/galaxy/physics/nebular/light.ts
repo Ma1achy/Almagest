@@ -9,7 +9,8 @@ import { continuumOverHa, gridLogU, NEBULAR_LINES, nebularLines, nebularRestUm, 
 import { shockRatio } from '../remnant/shock';
 import { hotGasContinuum, lineDeficit } from '../spectrum/sources';
 import type { NebulaNear } from './gives';
-import { grainHeat } from './grains';
+import { grainHeat, starlight } from './grains';
+import { starTeff } from '../../scene/regions/hii-clusters';
 
 export interface Continuum { readonly key: string; readonly amount: number; unit(nuHz: number): number }
 export interface GasSpectrum {
@@ -101,8 +102,11 @@ function lineGroups(child: NebulaNear, heliumOverHBeta: number): LineGroups {
   if (child.oIii5007ErgPerS !== undefined) return measured(child, heliumOverHBeta);
   return child.hAlphaErgPerS ? photoionised(child, child.hAlphaErgPerS) : [NOTHING, NOTHING, NOTHING, NOTHING];
 }
+function around(child: NebulaNear): GasSpectrum {
+  const { synchrotronErgPerSHz, ionisingPhotonsPerS, progenitorMassMsun } = child;
+  if (synchrotronErgPerSHz) return { lines: [], continuum: { key: 'pulsar wind', amount: synchrotronErgPerSHz, unit: pulsarWindOverRed } };
+  return ionisingPhotonsPerS && progenitorMassMsun ? { lines: [], continuum: starlight(ionisingPhotonsPerS, starTeff(progenitorMassMsun)) } : NOTHING;
+}
 export function gasGroups(child: NebulaNear, heliumOverHBeta = 0): GasGroups {
-  const { hot, synchrotronErgPerSHz } = child;
-  return [...lineGroups(child, heliumOverHBeta), hot ? hotSpectrum(hot) : NOTHING,
-    synchrotronErgPerSHz ? { lines: [], continuum: { key: 'pulsar wind', amount: synchrotronErgPerSHz, unit: pulsarWindOverRed } } : NOTHING];
+  return [...lineGroups(child, heliumOverHBeta), child.hot ? hotSpectrum(child.hot) : NOTHING, around(child)];
 }

@@ -23,7 +23,7 @@ it('hangs fronts under every open galaxy, only marks resolved sources and hears 
         const child: NebulaNear = { address: address + '>1/0/0/0/1>hii-region', atPc: [20, 0, 0], radiusPc: 1,
           kind: 'ionised', seed: 1, form: 'hii-region', source: { address: address + '>1/0/0/0/1', atPc: [20, 0, 1],
             ageGyr: .001, massSun: 25, place: [1, 0, 0, 0, 1] } };
-        return succeeded({ children: [child], near: () => [child], gas: () => failed({ kind: 'part-not-in-yet', what: 'gas' }) });
+        return succeeded({ children: [child], birthGas: () => Promise.resolve(undefined), near: () => [child], gas: () => failed({ kind: 'part-not-in-yet', what: 'gas' }) });
       },
     }) } },
   };

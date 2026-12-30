@@ -4,7 +4,7 @@ import { smoothstep01 } from '../../../../core/math/smooth';
 import { fromHalf } from '../../../../core/memory/f16';
 import { octUv } from '../../../../makers/cosmos/galaxy/physics/planetary/shape';
 import { NEBULA_FORM, type NebulaGiver, type SheetMap } from './contract';
-import { readStir, type FourLights, type Pieces } from './filled';
+import { BLUR2, readStir, type FourLights, type Pieces } from './filled';
 import { nebulaRows } from './pack';
 import { lightRow, shapeRow, shapeWords } from './sheet-job';
 import { NebulaStore } from './store';
@@ -121,14 +121,15 @@ export function marchSheet(giver: NebulaGiver, eye: Vector3, way: Vector3, focal
   const put = (k: number, light: FourLights, weight: number) => {
     for (let c = 0; c < 3; c++) out.emission[k]![c]! += weight / radiusM ** 3 * light.reduce((sum, x, group) => sum + x * groupsWSr[group as 0 | 1 | 2 | 3][c]!, 0);
   };
-  if (show < 1) for (let k = 0; k < count; k++) {
-    const even = (1 - show) * Math.exp(-.5 * Math.min(nn / sigma2, 160)) / (2 * Math.PI * sigma2) / (to - from);
+  if (show < 1 && nn < BLUR2 * sigma2) for (let k = 0; k < count; k++) {
+    const even = (1 - show) * Math.exp(-.5 * nn / sigma2) / (2 * Math.PI * sigma2) / (to - from);
     put(k, [1, 1, 1, 1], even);
     colour(k, hot, even);
   }
-  if (blows) for (let k = 0, wide2 = WIND + .25 * px * px, s = Math.sqrt(wide2); k < count; k++) {
+  const wide2 = WIND + .25 * px * px;
+  if (blows && nn < BLUR2 * wide2) for (let k = 0, s = Math.sqrt(wide2); k < count; k++) {
     const a = from + k * long - middle;
-    colour(k, wind, Math.exp(-.5 * Math.min(nn / wide2, 160)) / (2 * Math.PI * wide2) * (cdf(a + long, s) - cdf(a, s)) / long);
+    colour(k, wind, Math.exp(-.5 * nn / wide2) / (2 * Math.PI * wide2) * (cdf(a + long, s) - cdf(a, s)) / long);
   }
   if (!map || show <= 0 || nn >= high * high) return out;
   const sheet: Sheet = { map, words: map.texels, stir, slope, field: rows.slice(20, 23) as Vector3, along: rows[23]!, phase: giver.phase, light: shapeWords(map.n) / 2, focalPx, eye, way };

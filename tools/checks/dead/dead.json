@@ -1530,7 +1530,6 @@
       "binding src/kinds/cosmos/nebula/hii/sum-fill.wgsl#hs_out",
       "export src/kinds/cosmos/nebula/crafted/gpu.ts#CRAFT_MIN_MAP",
       "export src/kinds/cosmos/nebula/crafted/gpu.ts#craftRegion",
-      "export src/kinds/cosmos/nebula/hii/map.ts#HiiChannel",
       "function src/kinds/cosmos/nebula/crafted/build.wgsl#cb_level",
       "function src/kinds/cosmos/nebula/crafted/build.wgsl#cb_mip",
       "function src/kinds/cosmos/nebula/crafted/build.wgsl#cb_pair",

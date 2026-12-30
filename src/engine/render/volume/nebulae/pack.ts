@@ -1,5 +1,6 @@
 import { ShellKind } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
-import { NEBULA_FORM, type NebulaGiver, type NebulaMap } from './contract';
+import { parsecM } from '../../../../core/physics/constants';
+import { NEBULA_FORM, type FrontPicture, type NebulaGiver, type NebulaMap } from './contract';
 import type { NebulaStore } from './store';
 
 // source: e0d9805e3 kinds/nebula/pn-gpu.ts: rms and outer radius over the catalogue radius until the map says better
@@ -11,23 +12,36 @@ const SHEET_LEAST = .4, SHEET_MOST = 1.8;
 // source: sheet.wgsl neb_sheet, the room for folds round the shell
 const FOLDS = .05;
 
+// source: front.wgsl neb_front, light and wall end 1.3 of the widest front out
+const FRONT_REACH = 1.3;
 function reach(map: NebulaMap): number {
-  return map.form === NEBULA_FORM.sheet ? map.most + FOLDS : map.reach;
+  switch (map.form) {
+    case NEBULA_FORM.sheet: return map.most + FOLDS;
+    case NEBULA_FORM.front: return FRONT_REACH * map.widest;
+    default: return map.reach;
+  }
 }
 export const reachM = ({ map, sheet, radiusM }: NebulaGiver) => radiusM * (map ? reach(map) : sheet ? SHEET_MOST : 1);
+export const unitOf = (giver: NebulaGiver) => formOf(giver) === NEBULA_FORM.filled ? reachM(giver) : giver.radiusM;
 export const formOf = ({ map, sheet }: NebulaGiver) => map?.form ?? (sheet ? NEBULA_FORM.sheet : NEBULA_FORM.filled);
 
 export function nebulaRows(giver: NebulaGiver, store: NebulaStore, emitterId: number, bits: (word: number) => number): number[] {
   const { map, sheet, stir, centreM, frame, radiusM, phase, groupsWSr } = giver;
   const first = store.at(map?.texels), eddies = store.at(stir), form = formOf(giver), shown = first === undefined ? undefined : map;
-  const unitM = form === NEBULA_FORM.sheet ? radiusM : reachM(giver);
+  const unitM = unitOf(giver);
   const head = [...centreM, reachM(giver), bits(first ?? 0), bits(form), bits(frame), bits(emitterId)];
-  const own = form === NEBULA_FORM.sheet ? sheetRows(shown, sheet, bits(eddies ?? 0), phase)
+  const { grains } = giver, own = shown?.form === NEBULA_FORM.front ? frontRows(shown, bits(eddies ?? 0), eddies !== undefined, phase, radiusM) : form === NEBULA_FORM.sheet ? sheetRows(shown, sheet, bits(eddies ?? 0), phase)
     : filledRows(shown, radiusM / unitM, bits(eddies ?? 0), eddies !== undefined, phase);
   return [
     ...head, unitM, ...own,
     ...groupsWSr.flatMap((group, i) => [...group.map(wattsSr => wattsSr / unitM ** 3), i === 0 && eddies !== undefined ? 1 : 0]),
+    ...grains?.depthPerColumn ?? NO_GRAINS, 0, ...grains?.albedo ?? NO_GRAINS, grains?.asymmetryG ?? 0,
   ];
+}
+
+const NO_GRAINS = [0, 0, 0];
+function frontRows(map: FrontPicture, stir: number, eddies: boolean, phase: readonly number[], radiusM: number) {
+  return [map.widest, 1, stir, map.n, 0, 0, eddies ? 1 : 0, ...phase, radiusM / parsecM, ...map.edge, 0];
 }
 
 function filledRows(map: NebulaMap | undefined, outer: number, stir: number, eddies: boolean, phase: readonly number[]) {

@@ -4,8 +4,9 @@ import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { phaseCs } from '../../../core/physics/light/phase.twin';
 import type { FlatView } from '../debug-picture/view';
 import { marchFilled } from '../volume/nebulae/filled';
-import { formOf, PIXEL_REACH, reachM } from '../volume/nebulae/pack';
+import { formOf, PIXEL_REACH, reachM, unitOf } from '../volume/nebulae/pack';
 import { NEBULA_FORM } from '../volume/nebulae/contract';
+import { marchFront } from '../volume/nebulae/front';
 import { marchSheet } from '../volume/nebulae/sheet';
 import { cloud } from './cloud';
 import type { AtmosphereGiver, Bounds, LightScene, Projection } from './contract';
@@ -14,6 +15,7 @@ import { bounds, boxSpan, frameSight, sphere, type Sight } from './projection';
 import { Picture, type Radiance } from './target';
 
 const AIR_STEPS = 16;
+const MARCHES = { [NEBULA_FORM.filled]: marchFilled, [NEBULA_FORM.sheet]: marchSheet, [NEBULA_FORM.front]: marchFront };
 
 function cameraRayDir({ width, height, focalPx }: Projection, x: number, y: number): Vector3 {
   return unit([x + 0.5 - width / 2, y + 0.5 - height / 2, focalPx]);
@@ -233,8 +235,8 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
   for (const item of scene.nebulae) {
     const { address, emitterId, centreM } = item, axes = frameOf(item.frame), gridM = reachM(item);
     const box = projectCameraBox(scene.view, centreM, gridM + PIXEL_REACH * len(centreM) / scene.view.focalPx);
-    const sheet = formOf(item) === NEBULA_FORM.sheet, march = sheet ? marchSheet : marchFilled;
-    const eye = scale(axes.world(centreM), -1 / (sheet ? item.radiusM : gridM));
+    const march = MARCHES[formOf(item)];
+    const eye = scale(axes.world(centreM), -1 / unitOf(item));
     picture.add((ray, x, y) => {
       const lit = march(item, eye, axes.ray(scene.view, x, y), scene.view.focalPx);
       if (!lit) return;
