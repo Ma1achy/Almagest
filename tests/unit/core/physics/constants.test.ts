@@ -27,7 +27,7 @@ it('gives Rust the same constants and rounds only at the shader boundary', () =>
   function shader(path: string, pattern: RegExp) {
     return Math.fround(Number(pattern.exec(readFileSync('src/' + path, 'utf8'))?.[1]));
   }
-  expect(shader('engine/simulate/particles/law.wgsl', /let rad_loss: f32 = (\S+)/)).toBe(Math.fround(physics.stefanWm2K4 * 1e12));
+  expect(shader('engine/simulate/particles/thermal.wgsl', /PARTICLE_STEFAN_WM2K4: f32 = ([^;]+)/)).toBe(Math.fround(physics.stefanWm2K4));
   expect(shader('kinds/land/planet/land/page/land.wgsl', /glow_at\(i, flat_heat\).a \* ([^;]+)/)).toBe(Math.fround(physics.stefanWm2K4));
   expect(shader('engine/render/debug-picture/pass.wgsl', /TEN_PC_M: f32 = ([^;]+)/)).toBe(Math.fround(physics.parsecM * 10));
 });

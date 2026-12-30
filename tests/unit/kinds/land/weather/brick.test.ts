@@ -14,6 +14,7 @@ import { cloudShare } from '../../../../../src/makers/shared/particles/cover';
 const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: 'A1' });
 const radiusM = 1e6;
 const column = {
+  moment: 0n,
   wind: { mixedDepthM: 100 },
   lift: { freezingLevelM: 300, glaciationLevelM: 400 },
   sky: {

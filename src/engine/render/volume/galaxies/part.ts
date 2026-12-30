@@ -1,3 +1,4 @@
+import erf from '../../../../core/math/integration/erf.wgsl?raw';
 import lattice from '../../../../core/random/lattice.wgsl?raw';
 import gradient from '../../../../core/random/gradient.wgsl?raw';
 import noise from '../march/noise.wgsl?raw';
@@ -17,7 +18,7 @@ import phase from '../../shaders/phase.wgsl?raw';
 
 export const GALAXY_HOOK = 1;
 
-const laws = [lattice, gradient, noise, walk, record, profile, threads, gas, stars, scatter, clouds, march];
+const laws = [erf, lattice, gradient, noise, walk, record, profile, threads, gas, stars, scatter, clouds, march];
 
 export const galaxyPart: VolumeShaderPart = {
   id: 'galaxies',

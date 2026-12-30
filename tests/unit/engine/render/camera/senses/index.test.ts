@@ -45,7 +45,12 @@ describe('other senses', () => {
   });
   it('show the key of the first sound pictures', () => { old.heard.forEach((h, i) => keyed(h as Vector3, 42).forEach((v, c) => expect(v).toBeCloseTo(old.colour[i]![c]!, 5))); });
   it('take the air of a world, and find none in empty space', () => {
-    expect(mediumOf(undefined)).toBeNull(); expect(mediumOf({ ...thinAir, pressurePa: 1 })).toBeNull();
+    expect(mediumOf(undefined)).toBeNull(); expect(mediumOf({ ...thinAir, pressurePa: 0 })).toBeNull();
+    // source: Stokes and Kirchhoff, loss grows as frequency squared over pressure: 1 Pa lets low waves by for metres and stops high ones within one.
+    const trace = mediumOf({ ...thinAir, pressurePa: 1 })!, thin = mediumOf({ ...thinAir, pressurePa: 10 })!;
+    expect(trace.loss[0]).toBeLessThan(1);
+    expect(Math.exp(-trace.loss[2])).toBeLessThan(1e-9);
+    near(trace.loss[2] / thin.loss[2], 10, 0.05);
     const home = mediumOf({ ...thinAir, pressurePa: 101325, temperatureK: 293.15, molarKg: 0.02896 })!; near(home.sound, 343, 0.01);
     // source: ISO 9613-1 at moderate humidity, about 2 dB per 100 m at 3 kHz and 40–60 at 20 kHz
     const db = home.loss.map(l => 100 * l * 4.343);

@@ -1,4 +1,5 @@
 import { clamp } from '../../../../core/math/vec';
+import { kiloparsecCm, solarLuminosityErgS } from '../../../../core/physics/constants';
 import {
   BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_QPAH, BAND_LUT_N_STAR, BAND_LUT_N_UMIN, BAND_LUT_N_Z, LUT_AGE,
 } from '../../../../makers/cosmos/galaxy/spectrum/band-table';
@@ -16,8 +17,6 @@ const DUST_IR_POWER_PER_H = 4.47e-24;
 const DUST_KV_CM2_PER_G = 4.88e-22 / 1.398e-26;
 const DUST_ABS_BOL_OVER_V = 1;
 const DUST_Q_PAH = 0.025;
-const LSUN_ERG_S = 3.828e33;
-const KPC_CM = 3.0857e21;
 const WARM_UM = 2.5;
 const DUST_IR_AXES = 56;
 
@@ -64,14 +63,14 @@ export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation):
     populations.forEach((row, p) => { for (let c = 0; c < 4; c++) sum[c]! += row[c]! * (p < 3 ? group.core : group.disc); });
     groups.set([...share(sum), sum[3]!], 4 * i);
   });
-  const unitCm = mixture.kpcPerUnit * KPC_CM;
+  const unitCm = mixture.kpcPerUnit * kiloparsecCm;
   return GalaxyColour.write({
     extinction: { r: kExt[0], g: kExt[1], b: kExt[2], most: Math.max(...kExt) },
     albedo: { r: grains[0]!.albedo, g: grains[1]!.albedo, b: grains[2]!.albedo, scattered: mixture.scattered },
     phase: { r: grains[0]!.g, g: grains[1]!.g, b: grains[2]!.g, qPah: DUST_Q_PAH },
     warm: {
       absBolOverV: DUST_ABS_BOL_OVER_V,
-      fluxScale: DUST_KV_CM2_PER_G * 1e6 * LSUN_ERG_S / unitCm ** 2,
+      fluxScale: DUST_KV_CM2_PER_G * 1e6 * solarLuminosityErgS / unitCm ** 2,
       on: restUm.some(um => um > WARM_UM) ? 1 : 0,
     },
     populations: rows,
