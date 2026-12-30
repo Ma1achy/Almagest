@@ -40,8 +40,8 @@ export function planetsFrom(take: Take): Faces['planet'] {
     const at = await bodyAsked(take, asked);
     if (!at.ok) return at;
     const { system, body } = at.value;
-    if (body.kind !== 'planet' && body.kind !== 'moon' && body.kind !== 'dwarf') {
-      return failed({ kind: 'nothing-there', address: asked.address, what: 'planet, dwarf planet or moon' });
+    if (body.kind !== 'planet' && body.kind !== 'moon') {
+      return failed({ kind: 'nothing-there', address: asked.address, what: 'planet or moon' });
     }
     const gases = body.mix?.gases;
     if (!gases && body.air > 0) return failed({ kind: 'part-not-in-yet', what: 'atmospheric composition' });
