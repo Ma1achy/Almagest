@@ -29,7 +29,7 @@ import { ClockedCrew, turn } from './clocked-crew';
 
 export type Visit = 'cold' | 'warm' | 'reload';
 export interface FlownMaker { maker: string; made: number; kept: number; hits: number; wasted: number; latePxS: number }
-export interface FlownVisit extends Omit<FlownMaker, 'maker'> { visit: Visit; frames: number; holes: number; lateAtRest: number; makers: readonly FlownMaker[] }
+export interface FlownVisit extends Omit<FlownMaker, 'maker'> { visit: Visit; frames: number; holes: number; swapped: { patches: number; share: number }; lateAtRest: number; makers: readonly FlownMaker[] }
 export type FlownFault = { kind: 'opening'; why: string } | { kind: 'making'; faults: readonly string[] };
 
 // source: some 70 tiles instead of 2,000, so that a flight is counted within a minute
@@ -92,7 +92,7 @@ async function openPage(seed: number, sources: readonly JobSource[], makers: Map
   const frames = { scene: own, known: [galaxy, ...known] }, forecast = makeForecast(), camera = defaultCamera(640, 360);
   camera.mode = 'fly';
   camera.flyQuat = [0, 0, 0, 1];
-  let tick = 0, holes = 0, before = makersOf(jobs), workMs: number | undefined;
+  let tick = 0, holes = 0, before = makersOf(jobs), swappedBefore = { patches: 0, share: 0 }, workMs: number | undefined;
 
   async function look(upM: number) {
     const nowS = ++tick * FRAME_MS / 1000;
@@ -122,6 +122,8 @@ async function openPage(seed: number, sources: readonly JobSource[], makers: Map
       for (let i = 0; i <= FLIGHT_FRAMES; i++, frames++) await look(FROM_M * (LANDING_M / FROM_M) ** (i / FLIGHT_FRAMES));
       for (let i = 0; i < REST_FRAMES; i++, frames++) lateAtRest = await look(LANDING_M);
       await shelf.settled();
+      const now = ground.swapped, swapped = { patches: now.patches - swappedBefore.patches, share: now.share - swappedBefore.share };
+      swappedBefore = now;
       const after = makersOf(jobs), total = { made: 0, kept: 0, hits: 0, wasted: 0, latePxS: 0 }, own: FlownMaker[] = [];
       for (const [maker, row] of after) {
         const had = before.get(maker), one = { ...row };
@@ -129,7 +131,7 @@ async function openPage(seed: number, sources: readonly JobSource[], makers: Map
         own.push(one);
       }
       before = after;
-      return { visit, frames, holes, lateAtRest, ...total, makers: own.sort((a, b) => b.latePxS - a.latePxS) };
+      return { visit, frames, holes, swapped, lateAtRest, ...total, makers: own.sort((a, b) => b.latePxS - a.latePxS) };
     },
     faults: () => [...ground.faults, ...galaxies.faults, ...web.faults],
     close() { web.destroy(); jobs.stop(); },

@@ -118,6 +118,8 @@ const nameOnShelf = (w: Wish) => `${w.plan.keep}|${w.key}`;
 const cancelled = () => new DOMException('Work cancelled', 'AbortError');
 
 const SHORTS_SHARE = 4;
+// source: a read of the store and its copies take some 5 ms, a write three times that; what is made sooner is made again
+export const DEAR_MS = 20;
 // source: galaxyJobs.made, the longest that a guess may hold a worker that nobody can call back
 const LONGEST_GUESS_MS = 5000;
 
@@ -252,7 +254,7 @@ export class Jobs {
     shelf.take(nameOnShelf(w)).then(ready, (why: unknown) => { this.say('Saved work cannot be read. It will be made again.', why); ready(); });
   }
   private pend(w: Wish): void {
-    if (this.pending.get(w.key) !== w) { this.pending.set(w.key, w); if (w.short) this.waiting++; if (this.shelf && w.plan.keep && !w.store) this.read(w, this.shelf); }
+    if (this.pending.get(w.key) !== w) { this.pending.set(w.key, w); if (w.short) this.waiting++; if (this.shelf && w.plan.keep && w.plan.estimateMs >= DEAR_MS && !w.store) this.read(w, this.shelf); }
     else if (w.short) this.shorts = this.shorts?.filter(x => x !== w); else this.longs = this.longs?.filter(x => x !== w);
     const list = w.short ? this.shorts : this.longs;
     if (!list || w.store === 'reading') return;
@@ -382,7 +384,7 @@ export class Jobs {
     const size = pieceBytes(made);
     if (!size.ok) this.say('This result cannot be sized or kept for another visit.', size.error.cause);
     if (fresh) {
-      if (plan.keep && !refused(made)) this.shelf?.give(nameOnShelf(w), made, { ms, coarse });
+      if (plan.keep && plan.estimateMs >= DEAR_MS && ms >= DEAR_MS && !refused(made)) this.shelf?.give(nameOnShelf(w), made, { ms, coarse });
       this.measures.made(row, made, ms, size.ok ? size.value : undefined, guessed, guessed && !visible ? () => this.memory?.get(key) : undefined);
       if (visible) this.measures.used(made);
     }

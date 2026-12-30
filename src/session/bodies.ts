@@ -61,6 +61,7 @@ export class FlatBodies {
   }
 
   get maps() { return heldGlobes(); }
+  get swapped() { return [...this.active].reduce((sum, key) => { const ground = this.ground(key); return { patches: sum.patches + ground.swaps, share: sum.share + ground.swapShare }; }, { patches: 0, share: 0 }); }
   get loading() { return this.loadingGlobes.size; }
   get waiting() { return this.loadingGlobes.size + this.balls.length; }
 

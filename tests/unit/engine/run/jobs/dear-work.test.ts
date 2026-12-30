@@ -1,12 +1,11 @@
 import { expect, it } from 'vitest';
 import { galaxyJobs } from '../../../../../src/engine/render/web/galaxy-work';
-import type { JobSource } from '../../../../../src/engine/run/jobs/queue';
+import { DEAR_MS, type JobSource } from '../../../../../src/engine/run/jobs/queue';
 import { webTileJobs } from '../../../../../src/engine/simulate/web/work';
 import { groundJobs } from '../../../../../src/kinds/land/planet/land/page/work';
 import { planetPlan } from '../../../../../src/kinds/land/planet/requests';
 import { plugs } from '../../../../../src/session/plug/cards';
 
-const DEAR_MS = 20;
 const MADE_AGAIN: readonly string[] = [];
 
 async function sources(): Promise<JobSource[]> {

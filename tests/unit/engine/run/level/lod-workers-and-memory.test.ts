@@ -210,7 +210,7 @@ describe('R5 and R6 · detail, work queues and residency', () => {
       notes: async () => [], touch: async () => {} });
     const run = vi.fn(async () => ({}));
     const jobs = new Jobs({ size: 1, stop() {}, run }, undefined, shelf);
-    const source = { id: 'trees', jobs: { mesh: { keep: 'v1', run: () => ({}), estimateMs: 1 } } };
+    const source = { id: 'trees', jobs: { mesh: { keep: 'v1', run: () => ({}), estimateMs: 100 } } };
     const take = vi.spyOn(shelf, 'take');
     jobs.ask(source, 'mesh', 1, 1);
     jobs.begin(source);

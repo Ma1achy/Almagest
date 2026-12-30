@@ -13,6 +13,8 @@ const BUDGET = {
   reload: { latePxS: 151.5, holes: 0 },
 } as const;
 
+const MOST_SWAPPED = 43;
+
 it('flies from the web to the ground cold, warm and after a reload within the budget of lateness', async () => {
   const visits = valueOf(await flyVisits(1));
   for (const { makers, ...all } of visits) {
@@ -20,10 +22,11 @@ it('flies from the web to the ground cold, warm and after a reload within the bu
     for (const maker of makers) console.log('  ' + JSON.stringify(maker));
   }
   expect(visits.map(v => v.visit)).toEqual(['cold', 'warm', 'reload']);
-  for (const { visit, latePxS, holes, lateAtRest } of visits) {
+  for (const { visit, latePxS, holes, lateAtRest, swapped } of visits) {
     expect(latePxS, visit).toBeLessThanOrEqual(BUDGET[visit].latePxS);
     expect(holes, visit).toBeLessThanOrEqual(BUDGET[visit].holes);
     expect(latePxS, visit).toBeLessThan(FIRST_COUNTED[visit].latePxS / 2);
     expect(lateAtRest, visit).toBe(0);
+    expect(swapped.share, visit).toBeLessThanOrEqual(MOST_SWAPPED);
   }
 }, 240_000);
