@@ -9,7 +9,7 @@ export type SightKind =
   | 'rain' | 'drizzle' | 'freezing-rain' | 'snowfall' | 'sleet' | 'hail' | 'virga'
   | 'rainbow' | 'second-bow' | 'fog-bow' | 'glory' | 'corona' | 'halo' | 'far-halo' | 'sun-dogs'
   | 'sun-pillar' | 'zenith-arc' | 'green-flash' | 'mirage' | 'night-shining-cloud'
-  | 'shelf-cloud' | 'dust-wall' | 'whirlwind' | 'lightning-storm';
+  | 'shelf-cloud' | 'dust-wall' | 'whirlwind' | 'lightning';
 
 export interface Sight {
   readonly kind: SightKind;
@@ -85,7 +85,7 @@ export function sightsOf(sample: WeatherSample): Sight[] {
   if (sky.dust.haboobWall > 0.2) add({ kind: 'dust-wall', strength: sky.dust.haboobWall, stands: 'on-the-horizon', why: `a storm's cold gust of ${sky.storm.gustFrontMS.toFixed(0)} m/s raises the dry ground` });
   if (sky.dust.devils > 0.2) add({ kind: 'whirlwind', strength: sky.dust.devils, stands: 'on-the-horizon', why: 'hot ground in light wind turns rising air into whirls' });
   const flashes = sky.storm.flashRatePerKm2H;
-  if (flashes > 0) add({ kind: 'lightning-storm', strength: smooth(0, 4, flashes), stands: 'in-the-sky', why: `${flashes.toFixed(2)} flashes a square kilometre an hour` });
+  if (flashes > 0) add({ kind: 'lightning', strength: smooth(0, 4, flashes), stands: 'in-the-sky', why: `${flashes.toFixed(2)} flashes a square kilometre an hour` });
   return out;
 }
 

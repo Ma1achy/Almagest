@@ -4,10 +4,10 @@ export default {
   id: 'world-events',
   name: 'Happenings',
   ticket: 'happenings',
-  reads: ['ages', 'births', 'weather', 'waters', 'crust', 'magnetism', 'minds', 'peoples', 'works', 'changes', 'happenings'],
+  reads: ['ages', 'births', 'weather', 'waters', 'crust', 'magnetism', 'minds', 'peoples', 'works', 'life', 'changes', 'happenings'],
   gives: {
     happenings: {
-      from: ['ages', 'births', 'weather', 'waters', 'crust', 'magnetism', 'minds', 'peoples', 'works', 'changes'],
+      from: ['ages', 'births', 'weather', 'waters', 'crust', 'magnetism', 'minds', 'peoples', 'works', 'life', 'changes'],
       open: async (take, universe) => (await import('./face')).openHappenings(take, universe),
     },
   },
