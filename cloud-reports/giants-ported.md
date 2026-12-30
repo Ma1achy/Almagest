@@ -103,7 +103,7 @@ Removed as duplicate: the fall's own copy of the warmth below 100 bar, now `gian
 - A new folder, `giants/deep`. Nobody was there to ask.
 - `metals` per kind is from the old `decks.py` (spinner is a choice of 3); a seeded planet varies it by a factor of up to 1.8 either way.
 - The carried cloud law does not keep its mean over footprints: Jupiter's mean depth is about 72 at 200 m, 107 at 2 km and 63 at 200 km. The old was checked only up to a few km.
-- `tests/unit/kinds/land/weather/landfall.test.ts` runs past its 120 s limit.
+- `tests/unit/kinds/land/weather/landfall.test.ts` runs past its 120 s limit, as it does on `pr/bones-2`.
 - `npm run rules` (156 places against 129 on the list) and `tsc` (3 errors) fail exactly as on `pr/bones-2`, none of it from this work. `validate:wgsl`, `promises` and `help` pass.
 
 ## Gone
