@@ -555,7 +555,6 @@
   {
     "reason": "The census and continuous sky can query these galaxy records, growth, distance and light laws by address.",
     "items": [
-      "export src/universe/catalogue/index.ts#lightAt",
       "export src/universe/census/galaxy.ts#magnitude",
       "export src/universe/time/light.ts#ENTRY_BYTES",
       "export src/universe/catalogue/members.ts#child",
@@ -665,7 +664,6 @@
       "export src/makers/life/alien/habitats/grow.ts#mul",
       "export src/makers/life/alien/habitats/laws.ts#AU",
       "export src/makers/life/alien/habitats/laws.ts#LSUN",
-      "export src/makers/life/alien/habitats/laws.ts#EARTH_RADIUS_M",
       "export src/makers/life/alien/habitats/laws.ts#days",
       "export src/makers/life/alien/habitats/laws.ts#hours",
       "export src/makers/life/alien/habitats/laws.ts#formatKm",
