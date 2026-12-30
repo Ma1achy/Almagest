@@ -1,6 +1,7 @@
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import type { SaveView } from '../../names/saving/write';
 import type { AnswerFault } from '../../universe/address/faces';
+import { placeParts } from '../../universe/address/place-key';
 import { readSight, writtenSight, type Sight } from '../../universe/time/sight';
 import type { BareSession } from '../index';
 import { eyeOf, readEye, type Eye } from '../flight/eye';
@@ -29,7 +30,7 @@ export function savedView(session: BareSession, sight?: Sight): SaveView | undef
 }
 
 export function sightInView(view: SaveView | undefined): Result<Sight | undefined, AnswerFault> {
-  if (!view?.state) return succeeded(undefined);
+  if (!view?.state || placeParts(view.state).ok) return succeeded(undefined);
   const parsed = attempt((): unknown => JSON.parse(view.state!), () => ({ kind: 'outside-law' as const, law: '@saving.sight', says: 'Saved view state is not valid JSON' }));
   if (!parsed.ok) return parsed;
   if (!parsed.value || typeof parsed.value !== 'object' || !('sight' in parsed.value)) return succeeded(undefined);

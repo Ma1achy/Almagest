@@ -35,7 +35,7 @@ it('integrates fog and decks through thin cells and weights ice by mass at coars
     waters: { open: async () => ({ of: async () => succeeded({ at: () => succeeded({ surfacePresent: false, bedHeightM: 0 } as import('../../../../../src/makers/land/waters/face').WaterReading) }) }) },
     crust: { open: async () => ({ of: async () => succeeded({ surface: { radiusM }, at: weather.windMS } as unknown as import('../../../../../src/makers/land/planet-sites/living/gives').Crust) }) },
   } };
-  const face = await facesFor([input, plug], { seed: 21, how: NONE })(plug)('clouds');
+  const face = await facesFor([input, plug], { seed: 21, how: { ...NONE, systems: { 'cloud-volumes.grow': 0 } } })(plug)('clouds');
   if (!face.ok) return expect.fail(face.error.kind);
   const first = await face.value.of({ address, moment: 0n });
   if (!first.ok) return expect.fail(first.error.kind);

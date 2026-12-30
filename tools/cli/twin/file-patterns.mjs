@@ -33,8 +33,12 @@ export function globFiles(files, file, node) {
     const negative = part.startsWith('!'), path = negative ? part.slice(1) : part;
     (negative ? exclude : include).push(path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(file), path));
   }
-  const matches = (path, patterns) => patterns.some(pattern => posix.matchesGlob(path, pattern));
-  const paths = [...files.keys()].filter(path => matches(path, include) && !matches(path, exclude));
+  // The library compiles a pattern again for each path: ask it only about paths that begin as the pattern does.
+  const begins = pattern => pattern.slice(0, Math.max(0, pattern.search(/[^\w\/.-]|$/)));
+  const told = patterns => patterns.map(pattern => ({ pattern, start: begins(pattern) }));
+  const matches = (path, patterns) => patterns.some(({ pattern, start }) => path.startsWith(start) && posix.matchesGlob(path, pattern));
+  const wanted = told(include), unwanted = told(exclude);
+  const paths = [...files.keys()].filter(path => matches(path, wanted) && !matches(path, unwanted));
   return { paths, eager: request.eager };
 }
 

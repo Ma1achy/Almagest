@@ -66,6 +66,10 @@ export async function compact(ask,result,register,details) {
     const { kind, source, lines, causes, unavailable, overhead, overMs } = result;
     return { data: { kind, source, lines, causes, unavailable, overhead, overMs, artifact, omitted: result.rows.length } };
   }
+  if (name === 'doctor' && result.checks) {
+    const { lines, checks, ...rest } = result;
+    return { data: { ...rest, lines, checks: checks.map(({ of, state }) => ({ of, state })), artifact } };
+  }
   if (name === 'bench' && result.readings) {
     const { readings, comparison, rows, lines, ...meta } = result;
     const shown = comparison?.filter(row => row.verdict === 'real');

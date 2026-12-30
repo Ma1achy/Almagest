@@ -52,9 +52,9 @@ function sourceProgram(files, roots) {
     allowJs: true, paths: { '@engine/*': ['/src/*'] } };
   const key = path => posix.normalize(path).replace(/^\//, '');
   return ts.createProgram(roots, options, {
-    getSourceFile(path, target) {
+    getSourceFile(path) {
       const text = files.get(key(path));
-      return text === undefined ? undefined : ts.createSourceFile(path, text, target, true);
+      return text === undefined ? undefined : treeOf(key(path), text);
     },
     readFile: path => files.get(key(path)), fileExists: path => files.has(key(path)),
     getDefaultLibFileName: () => 'lib.d.ts', getCurrentDirectory: () => '/',
