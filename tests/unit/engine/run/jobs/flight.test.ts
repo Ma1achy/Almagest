@@ -11,7 +11,7 @@ import { stopWork, supplyWorkers, work } from '../../../../../src/engine/run/job
 import { makeForecast } from '../../../../../src/engine/render/frame/render.gpu';
 import { systemJobs } from '../../../../../src/engine/run/worlds/work';
 import { webTileJobs, type TileAnswer } from '../../../../../src/engine/simulate/web/work';
-import { groundJobs } from '../../../../../src/kinds/land/planet/land/page/work';
+import { groundJobs, loadClimateJobs } from '../../../../../src/kinds/land/planet/land/page/work';
 import { pageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
 import { planetPlan } from '../../../../../src/kinds/land/planet/requests';
 import { resolveStar } from '../../../../../src/search/distance/far';
@@ -31,7 +31,7 @@ it('replays the same web, star, descent, departure, return and five minutes at r
   const place = valueOf(findPlace('ground')), { seed, where, moment } = place;
   const { opened, sky, near } = valueOf(await openAddress({ at: keyOf(where.galaxy), seed, time: moment }));
   const star = resolveStar(place, sky, NONE)!;
-  const run = answer([webTileJobs, systemJobs, { id: planetPlan.id, jobs: groundJobs }]);
+  const run = answer([webTileJobs, systemJobs, { id: planetPlan.id, jobs: { ...groundJobs, ...await loadClimateJobs() } }]);
   vi.stubGlobal('navigator', { hardwareConcurrency: 4 });
   supplyWorkers(() => {
     const port: CrewPort = {
@@ -76,7 +76,7 @@ it('replays the same web, star, descent, departure, return and five minutes at r
         startPos: camera.flyPos, endPos: [0, 0, radiusM + targetM], targetPos: [0, 0, 0],
         startQuat: camera.flyQuat!, endQuat: camera.flyQuat!, elapsedSec: 0, durationSec: 1, startBankRad: 0,
       };
-      ground.begin(predict && targetM !== undefined ? forecast.next(camera, frames, nowS, true) : [], nowS);
+      ground.begin(predict && targetM !== undefined ? forecast.next(camera, frames, nowS, true) : []);
       const scene = new FlatScene();
       const at = { address: own.id, sphere, own, view: {
         eye: [0, 0, camera.flyPos[2] / 1000], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
@@ -106,6 +106,7 @@ it('replays the same web, star, descent, departure, return and five minutes at r
     const again = jobs.count.made - made;
     jobs.stamp(300000 + tick * 50);
     expect(again).toBe(0);
+    expect(jobs.list()).toEqual([]);
     expect(jobs.active).toBe(0);
     expect(jobs.count.made).toBe(made);
     const { makers, latePxS, hits, guesses, used, memory } = jobs.status().ahead;

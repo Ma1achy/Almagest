@@ -115,6 +115,8 @@ export function jobKey(source: Plan, job: string, data: unknown): string {
 const cancelled = () => new DOMException('Work cancelled', 'AbortError');
 
 const SHORTS_SHARE = 4;
+// source: galaxyJobs.made, the longest that a guess may hold a worker that nobody can call back
+const LONGEST_GUESS_MS = 5000;
 
 export class Jobs {
   private readonly asked = new Map<string, Wish>();
@@ -382,8 +384,19 @@ export class Jobs {
   private get busy(): number {
     return this.long + (this.short ? Math.min(this.waiting ? Math.floor(this.hands / 2) : 1, this.hands - 1) : 0);
   }
+  private get quiet(): boolean {
+    for (const map of [this.running, this.pending]) for (const w of map.values()) if (rank(w) !== urgency.perhaps) return false;
+    return true;
+  }
+  private mayStart(w: Wish): boolean {
+    if (canStart(w)) return true;
+    if (this.hands < 3 || w.alone !== undefined || w.plan.estimateMs > LONGEST_GUESS_MS || !this.quiet) return false;
+    let left = Math.max(1, Math.floor(this.hands / 4));
+    for (const other of this.running.values()) if (!canStart(other)) left--;
+    return left > 0;
+  }
   private perhapsLeft(): number {
-    let left = Math.floor(this.hands / 2);
+    let left = this.quiet ? this.hands - 1 : Math.floor(this.hands / 2);
     for (const w of this.running.values()) if (rank(w) === urgency.perhaps) left--;
     return left;
   }
@@ -392,7 +405,7 @@ export class Jobs {
     let perhaps = this.perhapsLeft(), late = this.lateLeft(), next = 0;
     for (const w of this.pending.values()) {
       if (next >= room) break;
-      if (w.short || !canStart(w) || rank(w) === urgency.perhaps && perhaps-- <= 0 || this.isLate(w) && late-- <= 0) continue;
+      if (w.short || !this.mayStart(w) || rank(w) === urgency.perhaps && perhaps-- <= 0 || this.isLate(w) && late-- <= 0) continue;
       next++;
     }
     return next;
@@ -415,7 +428,7 @@ export class Jobs {
       const w = list[i]!;
       if (w.slice ? !w.slice.ready() : this.crew.available?.(w.alone) === false) continue;
       if (last && rank(w) <= urgency.marked && !(this.short && rank(w) === urgency.perhaps)) continue;
-      if (!canStart(w) || perhaps <= 0 && rank(w) === urgency.perhaps) continue;
+      if (!this.mayStart(w) || perhaps <= 0 && rank(w) === urgency.perhaps) continue;
       if (late <= 0 && this.isLate(w)) continue;
       if (first < 0) first = i;
       if (rank(w) < rank(list[first]!) && (w.waiters.size || list[first]!.waiters.size)) break;

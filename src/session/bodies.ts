@@ -14,10 +14,11 @@ import { cameraFocalPx } from '../engine/render/camera/flight/state';
 import type { EyeThen } from '../engine/render/frame/choice';
 import { FramesNow } from '../engine/render/camera/flight/frames-now';
 import { existingWork, makeWorkMemory, work } from '../engine/run/jobs/index';
-import type { Jobs } from '../engine/run/jobs/queue';
+import type { Jobs, Reason } from '../engine/run/jobs/queue';
+import { WORLD_GLOBE_START_PX } from '../engine/run/level/field-levels';
 import { Setbacks } from '../engine/run/jobs/setbacks';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
-import { FlatGround, pageRequest, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
+import { FlatGround, pageRequest, root, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
 
 interface PatchCell extends Cell { patch: GroundPatch; frame: Frame; ground: FlatGround; view: GroundView }
 
@@ -39,8 +40,9 @@ export class FlatBodies {
   private readonly active = new Set<string>();
   private readonly keep = new Map<string, Frame>();
   private readonly loadingGlobes = new Set<string>();
+  private readonly globesAhead = new Set<string>();
+  private standing = 0;
   private readonly setbacks = new Setbacks();
-  private nowS?: number;
   private ahead: readonly (EyeThen & { chosen?: boolean })[] = [];
   private readonly views = new Map<string, (GroundView & { chosen?: boolean })[]>();
   patches = 0; late = 0; unmade = 0;
@@ -59,9 +61,9 @@ export class FlatBodies {
   }
 
   get maps() { return heldGlobes(); }
-  get waiting() { return this.loadingGlobes.size; }
+  get waiting() { return this.loadingGlobes.size + this.standing; }
 
-  private ensureGlobe(planet: Planet, radiusM: number): boolean {
+  private ensureGlobe(planet: Planet, radiusM: number, reason: Reason = 'screen'): boolean {
     if (planet.giant || held(planet, radiusM)) return true;
     if (typeof Worker === 'undefined' && !this.jobs()) {
       globeOf(planet, radiusM);
@@ -70,14 +72,16 @@ export class FlatBodies {
       return true;
     }
     const k = keyOf(planet, radiusM);
-    if (!this.loadingGlobes.has(k) && !this.setbacks.waits(k)) {
-      this.loadingGlobes.add(k);
-      void import('../kinds/land/planet/requests').then(({ climateOf }) => climateOf(this.jobs() ?? work(), planet, radiusM, 'screen')).then(() => {
-        this.loadingGlobes.delete(k);
+    const visible = reason === 'screen', loading = visible ? this.loadingGlobes : this.globesAhead;
+    if (!loading.has(k) && !this.setbacks.waits(k)) {
+      loading.add(k);
+      void import('../kinds/land/planet/requests').then(({ climateOf }) => climateOf(this.jobs() ?? work(), planet, radiusM, reason)).then(() => {
         this.setbacks.over(k);
+        if (!visible) return;
+        loading.delete(k);
         this.wake(undefined, mapNote({ planet }, radiusM) ?? undefined);
       }, (why: unknown) => {
-        this.loadingGlobes.delete(k);
+        loading.delete(k);
         this.setbacks.add(k, String(why), () => this.wake());
       });
     }
@@ -87,7 +91,7 @@ export class FlatBodies {
   level(patches?: PatchView, depthBar?: number): WorldLevel<PatchCell, GroundBody> {
     return {
       steady: true,
-      here: ({ sphere, own, view, address, place }) => {
+      here: ({ sphere, own, view, address, place, distanceM }) => {
         const { radiusM, planet } = sphere, land = surface(sphere);
         if (!land || !own || !view) return [];
         const depth = land.planet?.giant ? depthBar : undefined;
@@ -99,9 +103,14 @@ export class FlatBodies {
           if (land.planet && !this.ensureGlobe(land.planet, radiusM)) return [];
           ground = new FlatGround(land, radiusM, this.wake, this.maker(), depth);
         }
-        const pages = ground.select(view, this.nowS);
+        const pages = ground.select(view, true);
         this.active.add(key);
         this.ledger.put(key, ground, { pinned: true, ms: ground.costMs, bytes: ground.bytes });
+        if (!ground.whole) {
+          this.standing++;
+          this.late += ground.askRoots(radiusM * view.focalPx / Math.max(distanceM, 1));
+          return [];
+        }
         return pages.map(patch => {
           const { face, level, i, j } = patch.name;
           const key = place && placeKey({ ...place, ground: patch.name });
@@ -125,10 +134,9 @@ export class FlatBodies {
     };
   }
 
-  begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = [], nowS?: number) {
-    this.nowS = nowS;
+  begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = []) {
     this.keep.clear();
-    this.patches = this.late = this.unmade = 0;
+    this.patches = this.late = this.unmade = this.standing = 0;
     this.levels = {};
     if (this.jobs()?.hands === 1) ahead = [];
     if (ahead !== this.ahead) { this.ahead = ahead; this.views.clear(); }
@@ -143,7 +151,7 @@ export class FlatBodies {
     return views;
   }
 
-  private roots(systems: Iterable<SystemView>, at?: FramePosition, depthBar?: number, search?: PlaceKey) {
+  private roots(systems: Iterable<SystemView>, at?: FramePosition, depthBar?: number, search?: PlaceKey, focalPx?: number) {
     const wanted = new Set<string>();
     const target = search === undefined ? undefined : placeParts(search);
     this.searchFault = target && !target.ok ? 'Unknown search address ' + target.error.key : undefined;
@@ -158,7 +166,10 @@ export class FlatBodies {
       for (const sphere of scene.spheres) {
         if (!near && target?.ok && target.value.body && target.value.body !== sphere.id) continue;
         const land = surface(sphere), { radiusM } = sphere;
-        if (!land || land.planet && !land.planet.giant && !held(land.planet, radiusM)) continue;
+        if (!land) continue;
+        const awayM = near && focalPx ? Math.hypot(...convert(at, scene.frame).offset.map((x, i) => x - sphere.position[i]!)) : Infinity;
+        const radiusPx = radiusM * (focalPx ?? 0) / Math.max(awayM, radiusM), visible = radiusPx >= WORLD_GLOBE_START_PX;
+        if (land.planet && !this.ensureGlobe(land.planet, radiusM, visible ? 'screen' : near ? 'nearby' : 'search')) continue;
         const depth = land.planet?.giant ? depthBar : undefined;
         const key = groundKey(groundOf(scene, sphere.id), radiusM, land, depth);
         if (this.keep.has(key) || this.ledger.get(key, false) || this.setbacks.waits(key)) continue;
@@ -168,12 +179,12 @@ export class FlatBodies {
         this.nearby.set(key, maker);
         let left = 6;
         for (let face = 0; face < 6 && this.nearby.has(key); face++) {
-          maker.ask(pageRequest(land, radiusM, { ball: 0, face, level: 0, i: 0, j: 0 }, depth),
+          maker.ask(pageRequest(land, radiusM, root(face), depth),
             () => { if (!--left) this.setbacks.over(key); }, why => {
               this.nearby.delete(key);
               maker.stop();
               this.setbacks.add(key, why, () => this.wake());
-            }, near ? 'nearby' : 'search');
+            }, visible ? 'going' : near ? 'nearby' : 'search', () => radiusPx);
         }
       }
     }
@@ -184,8 +195,8 @@ export class FlatBodies {
     }
   }
 
-  end(systems: Iterable<SystemView> = [], at?: FramePosition, depthBar?: number, search?: PlaceKey) {
-    this.roots(systems, at, depthBar, search);
+  end(systems: Iterable<SystemView> = [], at?: FramePosition, depthBar?: number, search?: PlaceKey, focalPx?: number) {
+    this.roots(systems, at, depthBar, search, focalPx);
     for (const key of this.active) {
       const ground = this.ground(key);
       const frame = this.keep.get(key);
