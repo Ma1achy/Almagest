@@ -24,7 +24,7 @@ export default {
     words: 'read|lock ADDRESS|zoom FACTOR|pan DX DY|glass PRESET [APERTURE_M]|cone ADDRESS [FIELD_RAD]|why ADDRESS [FIELD_RAD]',
     inputs: 'action target? value?',
     actions: { read: [0, 0], lock: [1, 1], zoom: [1, 1], pan: [2, 2], glass: [1, 2], cone: [1, 2], why: [1, 2] },
-    example: 'long-lens why 10/273/448/247/0>8/12/3/0/17',
+    example: 'long-lens why 10/273/448/247/0>11/0/0/0/39',
     flags: {
       field: 'field of view in radians',
       wavelength: 'observing wavelength in micrometres',

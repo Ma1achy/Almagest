@@ -11,7 +11,7 @@ import type { Plug } from '../../session/plug/contract';
 import { sayFault } from '../../session/plug/register';
 import { usage } from '../verbs.mjs';
 import { Approach, legsTo, smallNamed } from './small.dev';
-import { settled, settledOrFail, turnOf, type Waits } from '../agent/settled.dev';
+import { settled, settledOrFail, settledSoFar, turnOf, type Waits } from '../agent/settled.dev';
 
 export function poseOf(s: BareSession) {
   const { camera } = s, r = cameraRotationMatrix(camera);
@@ -175,8 +175,8 @@ export async function turn(s: BareSession, steer: BareSteer, waits: Waits, dx: n
   steer.halt();
   steer.look(dx, dy);
   await until(s, waits, () => JSON.stringify(poseOf(s)) !== key, 3000);
-  await settledOrFail(s, waits, lateMs);
-  return changedOr(before, s, 'The eye could not turn that way');
+  const late = await settledSoFar(s, waits, lateMs);
+  return { ...changedOr(before, s, 'The eye could not turn that way'), ...late };
 }
 
 export async function lens(s: BareSession, steer: BareSteer, waits: Waits, factor: number, lateMs?: number) {
@@ -190,6 +190,6 @@ export async function lens(s: BareSession, steer: BareSteer, waits: Waits, facto
     s.camera.fovYDeg = 360 / Math.PI * Math.atan(Math.tan((s.camera.fovYDeg ?? 55) * Math.PI / 360) / factor);
     s.markDirty();
   }
-  await settledOrFail(s, waits, lateMs);
-  return { ...changedOr(before, s, 'The picture is as near as it goes'), by: steer.mode === 'orbit' ? 'distance' : 'field of view' };
+  const late = await settledSoFar(s, waits, lateMs);
+  return { ...changedOr(before, s, 'The picture is as near as it goes'), by: steer.mode === 'orbit' ? 'distance' : 'field of view', ...late };
 }

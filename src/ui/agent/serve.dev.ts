@@ -12,7 +12,7 @@ import type { MeasureRequest } from '../../session/profile/measure';
 import { isOn, sayFault, verbNamed, viewNamed } from '../../session/plug/register';
 import type { BareSteer } from '../../app/flight/steer';
 import * as moves from '../flight/moves.dev';
-import { settled, settledOrFail, turnOf, type Waits } from './settled.dev';
+import { settled, settledOrFail, settledSoFar, turnOf, type Waits } from './settled.dev';
 import { keep } from './history.dev';
 import { agentVisit } from './tools.dev';
 import { addressOfVisit } from '../../session/inquiry/visit-address';
@@ -123,7 +123,7 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
       get inspection() { return inspectVisit(session, faces, request); } },
     get agent() { return agentVisit(session, () => state(session), () => frameCounts(session), readySteer); },
     measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits),
-    page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledOrFail(session, waits, lateMs(ask)) }) };
+    page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledSoFar(session, waits, lateMs(ask)) }) };
   trace?.start(plug.id, request.address);
   const answering = card.calculates && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request);
   trace?.end();
@@ -133,9 +133,11 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
 
 export async function askBare(session: BareSession, words: string[], steer: Steers = async () => undefined, waits: Waits = {}) {
   const ask = parse(words), log = questionLogs.get(session), trace = log?.active && ask.name !== 'late' ? log.start(ask.name, words) : undefined;
+  const taping = ask.name === 'flight' ? undefined : (await import('./tape.dev')).recordingOn(session)?.before(words);
   const answer = await attemptAsync(() => answered(session, ask, steer, waits, trace), thrown => ({ kind: 'thrown', thrown: thrown instanceof Error ? thrown : Error(String(thrown)) }));
   if (!answer.ok) trace?.finish(asText({ error: answer.error.thrown.message }), 'failed');
   keep(ask.name, { asked: words.join(' '), went: answer.ok ? 'ok' : answer.error.thrown.message });
+  taping?.();
   return answer.ok ? answer.value : Promise.reject(answer.error.thrown);
 }
 async function answered(session: BareSession, ask: Request, steer: Steers, waits: Waits, trace?: QuestionTrace) {

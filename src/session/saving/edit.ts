@@ -12,7 +12,9 @@ import { read as readMoment, written as writtenMoment } from '../../universe/tim
 import { readSight, writtenSight, type Sight } from '../../universe/time/sight';
 import type { VerbFault } from '../plug/contract';
 import { encodeDesign, saveDesign } from './designs';
-import { applyGroundEdit } from './ground-edit';
+import { STORE } from '../../core/math/geometry/cube';
+import { directionAt } from '../inquiry/face/leaves';
+import { applyGroundEdit, groundSampleAtDirection, groundTileStats, type GroundSampleEdit } from './ground-edit';
 import { encodeRoute, saveRoute, type RouteMode } from './routes';
 import { isValidItemId, SIGHT_FIELD, validateSavingField } from './schema';
 import { encodeSight, saveSight } from './sight';
@@ -241,7 +243,39 @@ async function applyDesignCommand(ask: SavingRequest): Promise<Result<unknown, V
   return succeeded({ address: where, design: designInput });
 }
 
+// source: OURS, a hill some samples across with a round foot, so that it reads as a mountain and not as a spike
+const HILL_SAMPLES = 8;
+
+function hillAt(ask: SavingRequest): Result<unknown, VerbFault> {
+  const [, , latitudeRaw, longitudeRaw, heightRaw] = ask.args;
+  const [latitude, longitude, heightM] = [latitudeRaw, longitudeRaw, heightRaw].map(Number) as [number, number, number];
+  if (!(Math.abs(latitude) <= 90) || !Number.isFinite(longitude) || !Number.isFinite(heightM) || !heightM) {
+    return use('Use change ground at LAT LON HEIGHT_M [--level N --radius SAMPLES]');
+  }
+  if (!ask.saving) return failed({ kind: 'part-not-in-yet', what: 'ground tile editing on this visit' });
+  const resolved = resolveChangeAddress(ask.flags.address ?? ask.address ?? '', ask.saving.changes, ask.system);
+  const star = resolved.ok ? resolved.value.star : undefined, body = resolved.ok ? resolved.value.body : undefined;
+  if (!resolved.ok || !star || !body) return use('Give a body address with --address or visit a body first');
+  const level = Number(ask.flags.level ?? 8), radius = Number(ask.flags.radius ?? HILL_SAMPLES);
+  if (!Number.isInteger(radius) || radius < 0 || radius > STORE) return use(`Give --radius as 0 to ${STORE} samples`);
+  const middle = groundSampleAtDirection(directionAt(latitude, longitude), level);
+  if (!middle.ok) return middle;
+  const { ground, x, y } = middle.value, edits: GroundSampleEdit[] = [];
+  for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+    const share = Math.hypot(dx, dy) / (radius + 1), at = { x: x + dx, y: y + dy };
+    if (share < 1 && at.x >= 0 && at.y >= 0 && at.x < STORE && at.y < STORE) edits.push({ ...at, deltaM: heightM * (1 + Math.cos(Math.PI * share)) / 2 });
+  }
+  const scaleM = ask.flags['scale-m'] === undefined ? undefined : Number(ask.flags['scale-m']);
+  const edited = applyGroundEdit(ask.saving.changes, { galaxy: resolved.value.galaxy, star, body, ground }, edits, scaleM === undefined ? undefined : { scaleM });
+  if (!edited.ok) return edited;
+  ask.saving.moved();
+  return succeeded({ address: ask.flags.address ?? ask.address, latitudeDeg: latitude, longitudeDeg: longitude, heightM, ground, sample: { x, y }, samplesChanged: edits.length,
+    tile: edited.value ? groundTileStats(edited.value) : null });
+}
+
 async function applyGroundCommand(ask: SavingRequest): Promise<Result<unknown, VerbFault>> {
+  if (!ask.saving && ask.page) return ask.page('change');
+  if (ask.args[1] === 'at') return hillAt(ask);
   const [, faceRaw, levelRaw, iRaw, jRaw, xRaw, yRaw, deltaRaw] = ask.args;
   const nums = [faceRaw, levelRaw, iRaw, jRaw, xRaw, yRaw, deltaRaw].map(Number);
   if (nums.some(n => !Number.isFinite(n))) {

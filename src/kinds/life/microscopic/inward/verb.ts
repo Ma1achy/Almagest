@@ -78,7 +78,7 @@ export async function inwardVerb(ask: InwardVerbAsk): Promise<Result<unknown, In
   }
 
   if (action === 'proof') {
-    const place = targetAddress ?? '10/273/448/247/0>8/12/3/0/17>A1>thing leaf-0';
+    const place = targetAddress ?? '10/273/448/247/0>11/0/0/0/39>A1>thing leaf-0';
     const stuff = resolveStuff('oak leaf', place);
     if (!stuff.ok) return stuff;
     const temperatureK = warmthFlag ?? 293;
@@ -145,7 +145,7 @@ export async function inwardVerb(ask: InwardVerbAsk): Promise<Result<unknown, In
     return failed({ kind: 'off', face: 'inward', giver: 'imagined' });
   }
   const stuffId = materialFlag ?? defaultStuffIdForSubject(subject);
-  const place = targetAddress ?? `10/273/448/247/0>8/12/3/0/17>A1>thing ${subject}-0`;
+  const place = targetAddress ?? `10/273/448/247/0>11/0/0/0/39>A1>thing ${subject}-0`;
   const stuff = resolveStuff(stuffId, place);
   if (!stuff.ok) return stuff;
   const resolvedSubject = subjectFlag ?? subjectForStuff(stuff.value);

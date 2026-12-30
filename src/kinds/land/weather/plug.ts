@@ -13,7 +13,7 @@ export default {
     name: 'cloud-column', words: 'ADDRESS LAT LON', inputs: 'address:string latitude:number:deg longitude:number:deg',
     help: 'Read cloud depth, transmission, light in nanomaggies and particles. Give cell width with --distance and height above ground with --height in metres.',
     flags: { strike: 'X,Y,Z,DX,DY,DZ,radius,duration in body metres and seconds. Sweep at the requested time.' },
-    options: ['distance', 'height', 'at', 'why'], example: 'cloud-column 10/263/248/270/0>0/0/0/0/24222>C5 -48.42435 -156.01211 --distance 32 --height 50 --at 43200 --why',
+    options: ['distance', 'height', 'at', 'why'], example: 'cloud-column 10/273/448/247/0>11/0/0/0/39>A1 -48.42435 -156.01211 --distance 32 --height 50 --at 43200 --why',
     checks: [{ holds: ({ flags }) => Number(flags.distance) > 0, say: 'Give a positive --distance in metres.' }],
     answer: async ask => (await import('./verb')).columnAsked(ask),
   }, {
@@ -21,7 +21,7 @@ export default {
     help: 'Fly to a cloud column. Look down from above the cloud or up from within or below it.',
     flags: { aim: 'Bearing clockwise from north and elevation above the horizon in degrees, separated by a comma.' },
     options: ['distance', 'height', 'within'], on: ['soft', 'chip', 'screen'],
-    example: 'cloud-view 10/263/248/270/0>0/0/0/0/24222>C5 -19.16 -16 --distance 32 --height 5000 --within 120',
+    example: 'cloud-view 10/273/448/247/0>11/0/0/0/39>A1 -19.16 -16 --distance 32 --height 5000 --within 120',
     checks: [{ holds: ({ flags }) => Number(flags.distance) > 0 && Number(flags.height) >= 0 && Number(flags.within) > 0,
       say: 'Give --height and --distance in metres and --within in seconds.' }],
     answer: async ask => (await import('./view')).cloudView(ask),

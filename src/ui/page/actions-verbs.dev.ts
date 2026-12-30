@@ -5,7 +5,7 @@ import { plugs } from '../../session/plug/cards';
 import { viewsIn } from '../../session/plug/register';
 import { moment, seconds, steps } from '../../universe/time/clock';
 import * as more from '../agent/more.dev';
-import { settledOrFail, type Waits } from '../agent/settled.dev';
+import { settledSoFar, type Waits } from '../agent/settled.dev';
 import * as moves from '../flight/moves.dev';
 import { usage, type Request } from '../verbs.mjs';
 
@@ -50,9 +50,9 @@ export function pageVerbs({ frameCounts, placeOf, withinS, lateMs }: PageHost): 
       else if (action !== undefined) usage('Use time, time set SECONDS or time step SECONDS');
       s.markDirty();
       if (action === undefined) return { seconds: seconds(s.clock.now) };
-      await settledOrFail(s, waits, lateMs(ask));
+      const late = await settledSoFar(s, waits, lateMs(ask));
       if (s.clock.now === before) usage('The clock did not move');
-      return { before: seconds(before), after: seconds(s.clock.now) };
+      return { before: seconds(before), after: seconds(s.clock.now), ...late };
     },
     turn: async (s, ask, waits, steer) => moves.turn(s, await steer(), waits, Number(ask.args[0]), Number(ask.args[1] ?? 0), lateMs(ask)),
     lens: async (s, ask, waits, steer) => moves.lens(s, await steer(), waits, Number(ask.args[0]), lateMs(ask)),

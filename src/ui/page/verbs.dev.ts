@@ -21,7 +21,7 @@ export interface PageAsk {
   readonly waits: Waits;
   readonly host: PageHost;
   steer(): Promise<BareSteer>;
-  settle(): Promise<void>;
+  settle(): Promise<{ stillLate?: string[] }>;
 }
 
 async function keptOf(session: BareSession) {
@@ -38,9 +38,8 @@ async function written(session: BareSession) {
 async function history(name: string, ask: PageAsk): Answer {
   const { session, settle } = ask, kept = await keptOf(session);
   const said = await changeVerb({ changes: kept.store, moved: () => session.changesMoved(), undo: () => kept.undo(), redo: () => kept.redo(), fly: key => kept.flyTo(key) }, name, [...ask.ask.args]);
-  const saved = await written(session);
-  await settle();
-  return succeeded({ ...said, ...saved });
+  const saved = await written(session), only = name === 'changes' && ['list', 'why', 'overlay', 'link', 'file', undefined].includes(ask.ask.args[0]);
+  return succeeded({ ...said, ...saved, ...!only && await settle() });
 }
 
 async function change(ask: PageAsk): Answer {
@@ -55,16 +54,22 @@ async function change(ask: PageAsk): Answer {
   session.travel!.stars.edit({ [path]: value.range ? Number(raw) * value.scale : raw });
   session.markDirty();
   const saved = await written(session);
-  await settle();
-  return succeeded({ path, value: values(session.travel!.stars.system!, id).find(v => v.path === path)?.value, ...saved });
+  return succeeded({ path, value: values(session.travel!.stars.system!, id).find(v => v.path === path)?.value, ...saved, ...await settle() });
+}
+
+async function groundChange({ session, request, ask, settle }: PageAsk): Answer {
+  const kept = await keptOf(session);
+  const { changeHere } = await import('../../session/saving/edit');
+  const told = await changeHere({ ...request, args: ask.args, flags: ask.flags, saving: { changes: kept.store, moved: () => session.changesMoved(), undo: () => kept.undo(), redo: () => kept.redo() } });
+  if (!told.ok) return told;
+  return succeeded({ ...told.value as object, ...await written(session), ...await settle() });
 }
 
 async function universes(ask: PageAsk): Answer {
   const { session, settle } = ask, world = savesOf.get(session) ?? usage('The title screen is not loaded yet. Ask again');
   const said = await universesVerb(world, [...ask.ask.args]);
   session.changesMoved();
-  if (ask.ask.args[0] !== 'open') await settle();
-  return succeeded(said);
+  return succeeded({ ...said as object, ...ask.ask.args[0] !== 'open' && await settle() });
 }
 
 export async function pageVerb(name: string, ask: PageAsk): Answer {
@@ -97,7 +102,9 @@ export async function pageVerb(name: string, ask: PageAsk): Answer {
       return tools.picture(within);
     }
   }
+  if (name === 'flight') return (await import('../agent/tape.dev')).tapeAsked(session, request.args, request.seed, { steer, waits });
   const action = pageVerbs(host)[name];
   if (action) return succeeded(await action(session, ask.ask, waits, steer));
+  if (name === 'change' && first === 'ground') return groundChange(ask);
   return name === 'change' ? change(ask) : name === 'universes' ? universes(ask) : history(name, ask);
 }
