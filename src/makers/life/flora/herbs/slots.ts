@@ -1,4 +1,5 @@
 import { Mesh, Rand } from '../kit';
+import { holdingCover } from '../growth/cover';
 import { Palette, type Look, type Paint } from './palette';
 import { PLANTS, mats } from './plants';
 import './index';
@@ -8,9 +9,12 @@ import './hill';
 
 export const FORMS = 3, FAR = [8, 4, 2, 1] as const;
 export function made(name: string, form: number, far: number, look: Look = {}): { mesh: Mesh; paints: Palette } {
-  const mesh = new Mesh(), paints = new Palette();
-  PLANTS[name]!(mesh, new Rand(form * 101 + name.length), mats(paints, look), far);
-  return { mesh, paints };
+  const paints = new Palette(), grown = (thin: number) => {
+    const mesh = new Mesh();
+    PLANTS[name]!(mesh, new Rand(form * 101 + name.length), mats(paints, look), thin);
+    return mesh;
+  };
+  return { mesh: far > 1 ? holdingCover(grown(far), grown(1)) : grown(1), paints };
 }
 export interface Slot { name: string; paint: Paint; tint: readonly [number, number, number] | null; area: number; high: number }
 export const evenly = (c: readonly number[]) => { const y = (c[0]! + c[1]! + c[2]!) / 3 || 1; return c.map(x => x / y) as [number, number, number]; };
