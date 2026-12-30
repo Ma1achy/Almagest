@@ -190,9 +190,14 @@ async function addHourlyLaws(
   if (!lifeFace.ok) return noteMissing(missing, 'fire', lifeFace.error);
   const life = await lifeFace.value.of({ address: worldAddress, moment });
   if (!life.ok) return noteMissing(missing, 'fire', life.error);
+  const grown = new Map<string, ReturnType<typeof fuelFrom> | undefined>();
   const vegetation = (direction: Vector3) => {
-    const web = life.value.web({ direction, cellM: 100 });
-    return web.ok && fireRisk(web.value) > 0 ? fuelFrom(web.value.cover.share, web.value.cover.heightM) : undefined;
+    const key = direction.map(x => x.toFixed(4)).join();
+    if (!grown.has(key)) {
+      const web = life.value.web({ direction, cellM: 100 });
+      grown.set(key, web.ok && fireRisk(web.value) > 0 ? fuelFrom(web.value.cover.share, web.value.cover.heightM) : undefined);
+    }
+    return grown.get(key);
   };
   laws.push(...fireLaws(worldAddress, seed, vegetation, placeFor));
   return null;
