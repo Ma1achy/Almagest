@@ -2,15 +2,15 @@ import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import { integrateBandWatts, narrowLineShare, WATTS_PER_ERG_S } from '../../../../core/physics/light/spectrum/bands';
 import { nuOfUm } from '../../../../core/physics/light/spectrum/domain';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
-import { continuumErgPerSHz, gasGroups, type GasSpectrum } from '../../../../makers/cosmos/galaxy/physics/nebular/light';
+import { gasGroups, type Continuum, type GasSpectrum } from '../../../../makers/cosmos/galaxy/physics/nebular/light';
+import type { GasPower } from './contract';
 import type { Channels } from '../../picture/bands';
 
-export type GroupWatts = readonly [Vec3, Vec3, Vec3, Vec3];
 
 export class GasColours {
   private readonly lines = new Map<number, Vec3>();
-  private readonly continua = new Map<number, Vec3>();
-  private readonly known = new WeakMap<NebulaNear, { helium: number; watts: GroupWatts }>();
+  private readonly continua = new Map<string, Vec3>();
+  private readonly known = new WeakMap<NebulaNear, { helium: number; watts: GasPower }>();
   constructor(private readonly windows: Channels['windows']) {}
 
   private line(um: number): Vec3 {
@@ -22,13 +22,11 @@ export class GasColours {
     return share;
   }
 
-  private continuum(temperatureK: number): Vec3 {
-    const step = Math.max(1, Math.round(temperatureK / 250));
-    let watts = this.continua.get(step);
+  private continuum({ key, unit }: Continuum): Vec3 {
+    let watts = this.continua.get(key);
     if (!watts) {
-      this.continua.set(step, watts = [0, 0, 0]);
-      const source = { hAlphaErgPerS: 1, temperatureK: 250 * step };
-      for (const { channel, weight, band } of this.windows) watts[channel]! += weight * WATTS_PER_ERG_S * integrateBandWatts(band, nuHz => continuumErgPerSHz(source, nuHz)).watts;
+      this.continua.set(key, watts = [0, 0, 0]);
+      for (const { channel, weight, band } of this.windows) watts[channel]! += weight * WATTS_PER_ERG_S * integrateBandWatts(band, unit).watts;
     }
     return watts;
   }
@@ -37,15 +35,15 @@ export class GasColours {
     const out: Vec3 = [0, 0, 0];
     const put = (share: Vec3, power: number) => { for (let c = 0; c < 3; c++) out[c]! += share[c]! * power; };
     for (const [um, power] of lines) put(this.line(um), power);
-    if (continuum) put(this.continuum(continuum.temperatureK), continuum.hAlphaErgPerS);
+    if (continuum) put(this.continuum(continuum), continuum.amount);
     return out;
   }
 
-  groups(child: NebulaNear, helium = 0): GroupWatts {
+  groups(child: NebulaNear, helium = 0): GasPower {
     const had = this.known.get(child);
     if (had?.helium === helium) return had.watts;
-    const [high, hydrogen, low, last] = gasGroups(child, helium);
-    const watts: GroupWatts = [this.watts(high), this.watts(hydrogen), this.watts(low), this.watts(last)];
+    const [high, hydrogen, low, last, hot, wind] = gasGroups(child, helium);
+    const watts: GasPower = [this.watts(high), this.watts(hydrogen), this.watts(low), this.watts(last), this.watts(hot), this.watts(wind)];
     this.known.set(child, { helium, watts });
     return watts;
   }

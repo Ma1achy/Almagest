@@ -53,7 +53,7 @@ export const TWINS = {
     from: 'src/core/math/integration/erf.wgsl', functions: ['erf', 'erfc'], emit: scalarLaw,
   },
   'src/makers/cosmos/galaxy/physics/remnant/front.twin.ts': {
-    from: 'src/kinds/cosmos/remnant/build.wgsl',
+    from: 'src/engine/render/volume/nebulae/sheet-build.wgsl',
     functions: ['rb_around', 'rb_blast', 'rb_steps_r', 'rb_layer', 'rb_density', 'rb_target', 'rb_weight', 'rb_blend', 'rb_column', 'rb_lines'],
     inputs: { rb_lines: 'RB_SPEEDS: u32, RB_DONES: u32, RB_SPEED: array<f32>, RB_DONE: array<f32>, RB_LINES: array<vec4f>' },
   },

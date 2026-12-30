@@ -14,7 +14,7 @@ export interface GalaxyLight {
   address: string;
   watts: Vec3;
   cells: (VolumeCell & { frame: number; least: Vec3; edge: number })[];
-  regions: NebulaNear[];
+  regions: readonly NebulaNear[];
   frame?: number;
   shapes?: Pick<NebulaMaps, 'of'>;
 }

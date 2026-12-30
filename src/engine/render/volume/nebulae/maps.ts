@@ -4,13 +4,16 @@ import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import { hasWorkers, work } from '../../../run/jobs/index';
 import { mapSizes } from '../../../run/level/visible';
-import type { NebulaMap } from './contract';
-import { makeFilled, makeStir, nebulaJobs, type FilledAsk, type FilledMade, type StirMade } from './jobs';
+import type { Nebulae } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
+import { deathOf, shellChildren } from '../../../../makers/cosmos/galaxy/physics/remnant/left';
+import type { FilledMap, SheetGas } from './contract';
+import { gasAround } from './around';
+import { makeFilled, makeShells, makeStir, nebulaJobs, type DeathsAsk, type DeathsMade, type FilledAsk, type FilledMade, type StirMade } from './jobs';
 
 // source: e0d9805e3 kinds/nebula/pn-gpu.ts SIZES: maps by size, how many, and the radius in pixels that wants one
 const SIZES = [{ n: 160, m: 60, px: 60, count: 1 }, { n: 96, m: 40, px: 2, count: 4 }] as const;
 
-export interface NebulaShape { readonly map: NebulaMap; readonly helium: number; readonly stir: Uint32Array<ArrayBuffer> }
+export interface NebulaShape { readonly map?: FilledMap; readonly sheet?: SheetGas; readonly helium?: number; readonly stir?: Uint32Array<ArrayBuffer> }
 interface Held { readonly n: number; made?: FilledMade }
 
 export class NebulaMaps {
@@ -18,19 +21,36 @@ export class NebulaMaps {
   private readonly ready = new Map<string, Held>();
   private stir?: Uint32Array<ArrayBuffer>;
   private stirring = false;
+  private left?: readonly NebulaNear[];
+  private asked = false;
+  private readonly sheets = new WeakMap<NebulaNear, SheetGas>();
   omitted = 0;
 
-  constructor(private readonly wake: () => void) {}
+  constructor(private readonly field: Pick<Nebulae, 'children' | 'gas'>, private readonly wake: () => void) {}
 
   get late() { return [...this.held].filter(([, held]) => !held.made).map(([address]) => address); }
 
-  private ask<T extends object>(job: 'filled' | 'stir', data: object, make: () => T, take: (made: T) => void) {
+  private ask<T extends object>(job: 'filled' | 'shells' | 'stir', data: object, make: () => T, take: (made: T) => void) {
     const made = hasWorkers() ? work().request<T>(nebulaJobs, job, data, 'screen') : Promise.resolve().then(make);
     heard(made.then(result => { take(result); this.wake(); }), 'The shape of a nebula');
   }
 
+  private readonly lit = () => this.field.children.filter(child => child.radiusPc > 0 && (child.hAlphaErgPerS || child.oIii5007ErgPerS));
+
+  regions(): readonly NebulaNear[] {
+    if (!this.asked) {
+      this.asked = true;
+      const dead = this.field.children.flatMap(child => { const death = deathOf(child); return death ? [{ child, death }] : []; });
+      const data: DeathsAsk = { deaths: dead.map(({ death }) => death) };
+      this.ask<DeathsMade>('shells', data, () => makeShells(data), ({ shells }) => {
+        this.left = [...this.lit(), ...dead.flatMap(({ child }, i) => shellChildren(child, shells[i]!))];
+      });
+    }
+    return this.left ??= this.lit();
+  }
+
   choose(regions: readonly NebulaNear[], eyePc: Vec3, focalPx: number): void {
-    const shaped = regions.filter(region => region.oIii5007ErgPerS !== undefined);
+    const shaped = regions.filter(region => region.oIii5007ErgPerS !== undefined && !region.shell);
     const { want, omitted } = mapSizes(SIZES, shaped, region => ({
       key: region.address,
       radiusPx: focalPx * region.radiusPc / Math.max(Math.hypot(...sub(region.atPc, eyePc)), region.radiusPc / 100),
@@ -52,15 +72,21 @@ export class NebulaMaps {
       this.held.delete(address);
       this.ready.delete(address);
     }
-    if (wanted.size && !this.stir && !this.stirring) {
+    if (!this.stir && !this.stirring) {
       this.stirring = true;
       this.ask<StirMade>('stir', {}, makeStir, ({ words }) => { this.stir = words; });
     }
   }
 
-  of(address: string): NebulaShape | undefined {
+  of(child: NebulaNear): NebulaShape {
+    const { shell, address, atPc } = child, { stir } = this;
+    if (shell) {
+      let sheet = this.sheets.get(child);
+      if (!sheet) this.sheets.set(child, sheet = { shell, around: () => gasAround(this.field, atPc, shell.radiusPc) });
+      return { sheet, stir };
+    }
     const made = this.ready.get(address)?.made;
-    if (made && this.stir) return { map: made, helium: made.helium, stir: this.stir };
+    return made && stir ? { map: made, helium: made.helium, stir } : {};
   }
 
   static phase(seed: number): Vec3 {

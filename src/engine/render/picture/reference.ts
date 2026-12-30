@@ -4,7 +4,9 @@ import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { phaseCs } from '../../../core/physics/light/phase.twin';
 import type { FlatView } from '../debug-picture/view';
 import { marchFilled } from '../volume/nebulae/filled';
-import { PIXEL_REACH, reachM } from '../volume/nebulae/pack';
+import { formOf, PIXEL_REACH, reachM } from '../volume/nebulae/pack';
+import { NEBULA_FORM } from '../volume/nebulae/contract';
+import { marchSheet } from '../volume/nebulae/sheet';
 import { cloud } from './cloud';
 import type { AtmosphereGiver, Bounds, LightScene, Projection } from './contract';
 import { disc } from './disc';
@@ -231,14 +233,15 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
   for (const item of scene.nebulae) {
     const { address, emitterId, centreM } = item, axes = frameOf(item.frame), gridM = reachM(item);
     const box = projectCameraBox(scene.view, centreM, gridM + PIXEL_REACH * len(centreM) / scene.view.focalPx);
-    const eye = scale(axes.world(centreM), -1 / gridM);
+    const sheet = formOf(item) === NEBULA_FORM.sheet, march = sheet ? marchSheet : marchFilled;
+    const eye = scale(axes.world(centreM), -1 / (sheet ? item.radiusM : gridM));
     picture.add((ray, x, y) => {
-      const lit = marchFilled(item, eye, axes.ray(scene.view, x, y), scene.view.focalPx);
+      const lit = march(item, eye, axes.ray(scene.view, x, y), scene.view.focalPx);
       if (!lit) return;
-      const pieceM = (lit.toM - lit.fromM) / lit.emission.length;
+      const edgeM = (k: number) => lit.fromM + k * ((lit.toM - lit.fromM) / lit.emission.length);
       lit.emission.forEach((emissionWm3Sr, k) => {
-        const fromM = lit.fromM + k * pieceM, extinctionPerM = lit.extinction[k]!;
-        if (emissionWm3Sr.some(e => e > 0) || extinctionPerM.some(e => e > 0)) ray.add({ kind: 'volume', address, emitterId, fromM, toM: fromM + pieceM, emissionWm3Sr, extinctionPerM });
+        const fromM = edgeM(k), extinctionPerM = lit.extinction[k]!;
+        if (emissionWm3Sr.some(e => e > 0) || extinctionPerM.some(e => e > 0)) ray.add({ kind: 'volume', address, emitterId, fromM, toM: edgeM(k + 1), emissionWm3Sr, extinctionPerM });
       });
     }, box);
   }

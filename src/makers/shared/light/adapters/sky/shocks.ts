@@ -1,4 +1,4 @@
-import { shockHbeta } from '../../../../../core/physics/dynamics/remnant';
+import { postShockK, shockHbeta } from '../../../../../core/physics/dynamics/remnant';
 import { lightSpeedKmS, lightSpeedUmS } from '../../../../../core/physics/constants';
 import { synchrotronEmissivity } from '../../../../../core/physics/light/spectrum/cosmic-rays';
 import { hotGasContinuum } from '../../../../cosmos/galaxy/physics/spectrum/sources';
@@ -14,7 +14,7 @@ export function shockEmission(
   // source: Radiative + Sedov shock (Dopita & Sutherland 1996, core/physics/dynamics/remnant.ts shockHbeta, flow-spectra.ts SHOCK).
   // source: Post-shock T = (3/16) mu m_p v^2 / k_B X-rays & SNR synchrotron.
   const vKmS = Math.max(40, r.shockSpeedKmS ?? 250);
-  const tShockK = Math.min(5e8, Math.max(2e4, 1.38e5 * (vKmS / 100) ** 2));
+  const tShockK = Math.min(5e8, Math.max(2e4, postShockK(vKmS)));
   const hbErgSCm2 = shockHbeta(Math.min(vKmS, 300), hydrogenDensityCm3);
   const shockLinePowerW = WATTS_PER_ERG_S * areaM2 * 1e4 * hbErgSCm2 * 9.0;
   const shockLines: SpectralLine[] = FLOW_SPECTRA.shock.flatMap((group, gIdx) =>

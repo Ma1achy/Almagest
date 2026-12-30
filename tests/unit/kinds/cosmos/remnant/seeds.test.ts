@@ -3,7 +3,7 @@ import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galax
 import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { parsecCm } from '../../../../../src/core/physics/constants';
 import { balmerHalpha, blastRadius, blastSpeed, HA_PER_HB, opticalUntil, OPTICAL_KMS, shellLight, shellRadius, shellTime, shockHbeta } from '../../../../../src/core/physics/dynamics/remnant';
-import { ShellKind } from '../../../../../src/makers/cosmos/galaxy/physics/remnant/population';
+import { ShellKind } from '../../../../../src/makers/cosmos/galaxy/physics/remnant/shells';
 
 const median = (x: number[]) => [...x].sort((a, b) => a - b)[Math.floor(x.length / 2)]!;
 

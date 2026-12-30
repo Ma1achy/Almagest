@@ -20,3 +20,14 @@ export function shockLines(speedKms: number, logColumnRatio: number): ShockLines
   const [ha, o3, n2, s2] = rbLines(speedKms / 100, logColumnRatio, speeds.length, dones.length, speeds, dones, lines);
   return { ha: ha!, o3: o3!, n2: n2!, s2: s2! };
 }
+
+type TableLine = keyof typeof L;
+// source: the row of a shock that has just cooled, table.done = 1
+const COOLED = dones.indexOf(1);
+export function shockRatio(line: TableLine, over: TableLine, speedKms: number): number {
+  const v = Math.min(speeds[speeds.length - 1]!, Math.max(speeds[0]!, speedKms));
+  let i = 0;
+  while (i < speeds.length - 2 && speeds[i + 1]! < v) i++;
+  const part = (v - speeds[i]!) / (speeds[i + 1]! - speeds[i]!), at = (name: TableLine) => L[name][i]![COOLED]! * (1 - part) + L[name][i + 1]![COOLED]! * part;
+  return at(line) / Math.max(at(over), 1e-30);
+}

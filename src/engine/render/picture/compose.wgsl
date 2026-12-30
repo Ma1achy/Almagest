@@ -575,10 +575,9 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       let nebula = neb_ray(off, sx, sy, focalPx);
       if (!nebula.lit || nebula.from_m >= opaqueM) { continue; }
       let eId = bitcast<u32>(neb_row(off, NEB_WHAT).w);
-      let pieceM = (nebula.to_m - nebula.from_m) / f32(NEB_PIECES);
-      for (var part = 0u; part < NEB_PIECES; part++) {
-        let fromM = nebula.from_m + f32(part) * pieceM;
-        let toM = min(fromM + pieceM, opaqueM);
+      for (var part = 0u; part < nebula.count; part++) {
+        let fromM = neb_edge(nebula, part);
+        let toM = min(neb_edge(nebula, part + 1u), opaqueM);
         if (!(toM > fromM) || volCount >= 64u || eventCount + 2u > 192u) { continue; }
         if (!any(nebula.emission[part] > vec3f(0.0)) && !any(nebula.extinction[part] > vec3f(0.0))) { continue; }
         vols[volCount] = RayVolume(nebula.emission[part], nebula.extinction[part], vec3f(0.0), vec3f(0.0), 0.0, eId, vec2f(0.0), 0u);

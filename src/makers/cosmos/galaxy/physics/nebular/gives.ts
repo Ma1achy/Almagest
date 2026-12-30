@@ -1,6 +1,7 @@
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { Answer } from '../../../../../universe/address/faces';
 
+import type { Shell } from '../remnant/shells';
 import type { NebulaChildKind } from '../../laws/types';
 import type { StarNear } from '../../subsystems/stars/gives';
 
@@ -17,6 +18,10 @@ export interface NebulaNear { readonly address: string; readonly kind: NebulaKin
   readonly densityHCm3?: number;
   readonly oIii5007ErgPerS?: number;
   readonly nIi6584ErgPerS?: number;
+  readonly sIi6725ErgPerS?: number;
+  readonly shell?: Shell;
+  readonly hot?: { readonly temperatureK: number; readonly emissionCm3: number; readonly oxygenOh12: number };
+  readonly synchrotronErgPerSHz?: number;
 }
 export interface GasPlace {
   readonly gasMsunPc3: number;

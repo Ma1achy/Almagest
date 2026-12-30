@@ -120,8 +120,9 @@ export function interstellar(host: WorldHost): OpenWorld {
               if (!bands.ok) { tell(bands.error); return; }
               const power = powerW(entry.light, bands.value);
               if (!power.ok) { tell(power.error); return; }
-              const light: GalaxyLight = { address, watts: power.value, cells: [], regions: field.children.filter(child => child.hAlphaErgPerS && child.radiusPc > 0) };
-              const shapes = entry.shapes ??= new NebulaMaps(() => { changed = true; host.wake(); });
+              const light: GalaxyLight = { address, watts: power.value, cells: [], regions: [] };
+              const shapes = entry.shapes ??= new NebulaMaps(field, () => { changed = true; host.wake(); });
+              light.regions = shapes.regions();
               shapes.choose(light.regions, scale(convert(eye.at, home.galaxy.frame).offset, home.galaxy.frame.unitPc), eye.focalPx);
               light.shapes = shapes;
               yield { ...home, field, light };

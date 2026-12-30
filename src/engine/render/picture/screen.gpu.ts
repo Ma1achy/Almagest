@@ -9,6 +9,7 @@ import type { FlatFrame, Hosts } from '../frame/hosts';
 import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 import type { Channels } from './bands';
 import { DEFAULT_METER, NEUTRAL_FILM, type Exposure, type NeutralFilmRecord } from './camera';
+import { SheetMaps } from '../volume/nebulae/sheet.gpu';
 import { Collector } from './collect';
 import type { LightMode } from './mode';
 import { composeUniformWords, METER_WORDS, packLightScene, RADIANCE_PIXEL_BYTES, type PackedLightScene } from './pack';
@@ -148,6 +149,8 @@ export class LightScreen {
   private cloudLayersBuf?: GPUBuffer;
   private cloudDensityBuf?: GPUBuffer;
   private surfaceHitsBuf?: GPUBuffer;
+  private readonly sheets: SheetMaps;
+  private sheetsMade = 0;
   private nebulaBuf?: GPUBuffer;
   private nebulaWords?: Uint32Array;
   private radianceBuf?: GPUBuffer;
@@ -178,7 +181,11 @@ export class LightScreen {
     lightPasses: 0,
   };
 
-  constructor(private readonly device: GPUDevice, private readonly pipes: ScreenPipelines) {}
+  private wakeNow: () => void = () => {};
+
+  constructor(private readonly device: GPUDevice, private readonly pipes: ScreenPipelines) {
+    this.sheets = new SheetMaps(device, () => { this.sheetsMade++; this.wakeNow(); });
+  }
 
   get ready() { return this.shownReady && !!this.presentGroup; }
   get waiting() { return !!this.pending || !!this.scheduled; }
@@ -294,7 +301,8 @@ export class LightScreen {
   ): Result<boolean, ScreenFault> {
     const { width, height } = frame.camera;
     const gain = light.gain;
-    const sceneKey = [frame.reading?.selectionId, cameraViewKey(frame.camera), light.revision].join('/');
+    this.wakeNow = wake;
+    const sceneKey = [frame.reading?.selectionId, cameraViewKey(frame.camera), light.revision, this.sheetsMade].join('/');
     const key = [sceneKey, mode, gain].join('/');
 
     if (this.shownReady && (this.shownWidth !== width || this.shownHeight !== height)) {
@@ -330,6 +338,9 @@ export class LightScreen {
       this.collector.light.gain = light.gain;
       const collected = this.collector.collectScene(frame, view, hosts);
       if (!collected.ok) return failed(fault(JSON.stringify(collected.error)));
+      const { nebulae } = collected.value;
+      this.sheets.choose(nebulae, collected.value.view.focalPx);
+      nebulae.forEach((nebula, i) => { if (nebula.sheet) nebulae[i] = { ...nebula, map: this.sheets.of(nebula.address) }; });
       const limit = Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize);
       const packed = packLightScene(collected.value, view, limit);
       if (!packed.ok) return failed(fault(packed.error.kind === 'outside-law' ? packed.error.says : JSON.stringify(packed.error)));
@@ -497,6 +508,8 @@ export class LightScreen {
 
   destroy(): void {
     this.destroyed = true;
+    this.sheets.destroy();
+    this.nebulaBuf?.destroy();
     this.composeUniform?.destroy();
     this.exposeUniform?.destroy();
     this.viewsBuf?.destroy();

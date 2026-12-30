@@ -11,8 +11,10 @@ import { failed, succeeded } from '../../../core/result';
 import { KAPPA_D } from '../../../makers/cosmos/galaxy/physics/gas/light/metallicity';
 import type { Answer } from '../../../universe/address/faces';
 import type { GalaxyLight } from '../volume/scene/radiance';
+import type { GasPower } from '../volume/nebulae/contract';
 import { gasColours } from '../volume/nebulae/colours';
 import { NebulaMaps } from '../volume/nebulae/maps';
+import { sheetPhase } from '../volume/nebulae/sheet-job';
 import type { Channels } from './bands';
 import { LightScene } from './contract';
 import { addSceneToPicture } from './reference';
@@ -47,7 +49,7 @@ export function galaxyScene(
   const { channels } = scene;
   const { address, watts, cells, regions } = field;
   const lines = hydrogen(channels);
-  const regionsW = scale(lines, regions.reduce((sum, child) => sum + child.hAlphaErgPerS!, 0) * WATTS_PER_ERG_S);
+  const regionsW = scale(lines, regions.reduce((sum, child) => sum + (child.hAlphaErgPerS ?? 0), 0) * WATTS_PER_ERG_S);
   const diffuseW = sub(sub(watts, pointsW), regionsW);
   if (diffuseW.some(w => w < 0)) return failed({ kind: 'outside-law', law: 'light',
     says: 'Reconcile the point and line power with the parent spectrum at ' + address });
@@ -97,7 +99,7 @@ export function galaxyScene(
   }
   const colours = gasColours(channels), gasW: Vector3 = [0, 0, 0];
   for (const child of regions) {
-    const shape = field.shapes?.of(child.address), groups = colours.groups(child, shape?.helium);
+    const shape = field.shapes?.of(child), groups = colours.groups(child, shape?.helium);
     const power = each(c => groups.reduce((sum, group) => sum + group[c]!, 0));
     for (let c = 0; c < 3; c++) gasW[c]! += power[c]!;
     const centrePc = sub(child.atPc, eyePc), distancePc = len(centrePc);
@@ -122,9 +124,10 @@ export function galaxyScene(
       frame: field.frame ?? 0,
       centreM,
       radiusM: radiusPc * parsecM,
-      phase: NebulaMaps.phase(child.seed),
-      groupsWSr: groups.map(group => scale(group, perSr)) as [Vector3, Vector3, Vector3, Vector3],
+      phase: child.shell ? sheetPhase(child.shell.key) : NebulaMaps.phase(child.seed),
+      groupsWSr: groups.map(group => scale(group, perSr)) as unknown as GasPower,
       map: shape?.map,
+      sheet: shape?.sheet,
       stir: shape?.stir,
     });
   }

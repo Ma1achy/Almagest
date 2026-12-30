@@ -1,11 +1,11 @@
 // source: tools/studies/remnants/remnant.cpp, physics/nebular/remnant.ts
 struct RbJob {
-  centre: vec3f, pc: f32,
+  spare: vec3f, half_pc: f32,
   axis: vec3f, stretch: f32,
   field: vec3f, along: f32,
   phase: vec3f, slope: f32,
   radius: f32, soft: f32, cover: f32, speed: f32,
-  kind: u32, n: u32, sys: u32, step: u32,
+  kind: u32, n: u32, side: u32, step: u32,
   level: u32, shape: u32, steps: u32,
   m: u32,
   around: array<vec4f, 9>,
@@ -14,6 +14,7 @@ struct RbJob {
 @group(0) @binding(1) var<storage, read_write> work: array<f32>;
 @group(0) @binding(2) var<storage, read_write> cells: array<u32>;
 @group(0) @binding(3) var<storage, read_write> state: array<vec4f, 4>;
+@group(0) @binding(4) var<storage, read> gas_ln: array<f32>;
 
 const RB_OLD: u32 = 0u;
 const RB_BALMER: u32 = 1u;
@@ -93,17 +94,19 @@ fn rb_front(d: vec3f) -> vec4f {
 fn rb_layer(z_pc: f32, height_pc: f32) -> f32 {
   return -2.0 * log(cosh(clamp(z_pc / max(height_pc, 1.0), -20.0, 20.0)));
 }
-fn rb_ln_gas(d: vec3f, r: f32, width: f32) -> f32 {
-  let pl = job.centre + d * (r / job.pc);
-  let fpl = width / job.pc;
-  let gh = vt_gas_direct_with_heights(job.sys, pl, fpl);
-  let g = gh.gd;
-  let h = gh.hs.h;
-  let disc = g.a.y * vt_sech2(g.d, h.y) + g.a.z * vt_sech2(g.d, h.z) + g.a.w * vt_expp(g.d, h.w);
-  let z = job.around[8].x + d.z * r;
-  let ln_disc = select(log(max(disc, 1e-20)), rb_layer(z, job.around[8].y), disc <= 0.0);
-  let phi = vt_dust_field(vt_sys_row, dust_point(pl - vt_origin(job.sys), pl.z - g.d), fpl).x;
-  return job.soft * log(phi + 0.02) + max(ln_disc, -20.0);
+fn rb_ln_gas(d: vec3f, r: f32) -> f32 {
+  let side = i32(job.side);
+  let x = clamp((d * (r / job.half_pc) * 0.5 + 0.5) * f32(side) - 0.5, vec3f(0.0), vec3f(f32(side) - 1.001));
+  let i = vec3i(floor(x));
+  let f = x - floor(x);
+  var sum = 0.0;
+  for (var k = 0; k < 8; k++) {
+    let o = vec3i(k & 1, (k >> 1u) & 1, k >> 2u);
+    let w = select(1.0 - f, f, o == vec3i(1));
+    let at = i + o;
+    sum += w.x * w.y * w.z * gas_ln[at.x + side * (at.y + side * at.z)];
+  }
+  return job.soft * sum;
 }
 fn rb_around(p: vec3f, e: array<vec4f, 9>) -> f32 {
   var l = clamp(dot(e[0].xyz, p) * e[0].w, -3.0, 3.0);
@@ -151,11 +154,10 @@ fn rb_column(step: u32, column_pc: f32, before: f32, speed: f32, radius_pc: f32,
 var<workgroup> rb_acc: array<f32, 256>;
 @compute @workgroup_size(256)
 fn rb_mean(@builtin(local_invocation_index) li: u32) {
-  vt_load(job.sys);
   let z = 1.0 - (2.0 * f32(li) + 1.0) / 256.0;
   let a = 2.39996323 * f32(li);
   let d = vec3f(sqrt(1.0 - z * z) * vec2f(cos(a), sin(a)), z);
-  rb_acc[li] = rb_ln_gas(d, job.radius * pow(fract(f32(li) * 0.7548777 + 0.5), 1.0 / 3.0), 0.02 * job.radius) / 256.0;
+  rb_acc[li] = rb_ln_gas(d, job.radius * pow(fract(f32(li) * 0.7548777 + 0.5), 1.0 / 3.0)) / 256.0;
   workgroupBarrier();
   for (var s = 128u; s > 0u; s >>= 1u) {
     if (li < s) { rb_acc[li] += rb_acc[li + s]; }
@@ -174,13 +176,12 @@ fn rb_init(@builtin(global_invocation_id) id: vec3u) {
 }
 @compute @workgroup_size(8, 8)
 fn rb_push(@builtin(global_invocation_id) id: vec3u) {
-  vt_load(job.sys);
   let t = id.x + job.m * id.y;
   let r = work[t];
   let d = rb_dir(id.xy, job.m);
   let al = dot(d, job.axis);
   let pace = job.around[8].w;
-  let gas = clamp(rb_ln_gas(d, r, 3.5449077 / f32(job.m) * r) - state[1].x, -4.0, 4.0);
+  let gas = clamp(rb_ln_gas(d, r) - state[1].x, -4.0, 4.0);
   let g = rb_density(gas, rb_around(d * r, job.around));
   let eq = rb_target(rb_blast(d, job.around), g, job.stretch, al);
   let k = rb_weight(job.step, pace, work[rb_plane(4u) + t], r);
@@ -221,7 +222,7 @@ fn rb_ease(@builtin(global_invocation_id) id: vec3u) {
   work[id.x + job.m * id.y] = s;
 }
 
-fn rb_noise(p: vec3f) -> f32 { return gamer_noise(0u, p) / 0.27; }
+fn rb_noise(p: vec3f) -> f32 { return lattice_noise(p) / 0.27; }
 fn rb_fbm(p0: vec3f, oct: u32, gain: f32) -> f32 {
   var p = p0;
   var s = 0.0;
@@ -557,7 +558,7 @@ fn rb_strand(t: u32, wide: f32) -> vec2f {
   let s = vec2f(work[q], work[q + 2u]);
   return 0.39894228 / w * exp(-0.5 * min(s * s / (w * w), vec2f(80.0))) * vec2f(work[q + 1u], work[q + 3u]);
 }
-// source: kinds/cosmos/remnant/march.wgsl (rm_light)
+// source: engine/render/volume/nebulae/sheet.wgsl (rm_light)
 fn rb_lit(t: u32, wide: f32) -> vec4f {
   let o = rb_light_at(0u) + 4u * t;
   let g = rb_strand(t, wide);

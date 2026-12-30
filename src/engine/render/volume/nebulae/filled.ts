@@ -4,7 +4,7 @@ import { fromHalf } from '../../../../core/memory/f16';
 import { octUv, PN_POWER } from '../../../../makers/cosmos/galaxy/physics/planetary/shape';
 import { PN_COARSE, PN_UNIT } from '../../../../makers/cosmos/galaxy/physics/planetary/texels';
 import { STIR_N } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/stir';
-import type { NebulaGiver, NebulaMap } from './contract';
+import { NEBULA_FORM, type FilledMap, type NebulaGiver } from './contract';
 import { PLAIN_RMS } from './pack';
 
 export type FourLights = [number, number, number, number];
@@ -47,30 +47,31 @@ const inside = (b: number, h2: number, from: number, to: number) => {
   const h = Math.sqrt(Math.max(h2, 0));
   return Math.max(Math.min(to, b + h) - Math.max(from, b - h), 0);
 };
-const coarseAt = ({ n, m }: NebulaMap) => (n + 2) ** 2 * m;
+const coarseAt = ({ n, m }: FilledMap) => (n + 2) ** 2 * m;
 
-export function marchFilled({ map, stir, radiusM, groupsWSr, phase }: NebulaGiver, eye: Vector3, direction: Vector3, focalPx: number): Pieces | undefined {
+export function marchFilled({ map: shape, stir, radiusM, groupsWSr, phase }: NebulaGiver, eye: Vector3, direction: Vector3, focalPx: number): Pieces | undefined {
+  const map = shape?.form === NEBULA_FORM.filled ? shape : undefined;
   const gridM = radiusM * (map?.reach ?? 1), middle = -dot(eye, direction), near = add(eye, direction, middle), dd = dot(near, near);
   const px = Math.max(middle, 0) / focalPx, rms = map ? map.rms / map.reach : PLAIN_RMS;
   const show = smoothstep01(SHAPE_PX, 2 * SHAPE_PX, radiusM / gridM / Math.max(px, 1e-30));
   const sigma2 = rms * rms / 3 + .25 * px * px, h = Math.sqrt(Math.max(1 - dd, 0));
   const wide = show < 1 ? Math.max(h, 2 * Math.sqrt(sigma2)) : h, from = Math.max(middle - wide, 0), to = middle + wide;
   if (!(to > from)) return;
-  const per = 1 / gridM ** 3, piece = (to - from) / PIECES;
-  const emission: Vector3[] = Array.from({ length: PIECES }, () => [0, 0, 0]);
-  const extinction: Vector3[] = Array.from({ length: PIECES }, () => [0, 0, 0]);
+  const per = 1 / gridM ** 3, count = show >= 1 ? PIECES : 1, piece = (to - from) / count;
+  const emission: Vector3[] = Array.from({ length: count }, () => [0, 0, 0]);
+  const extinction: Vector3[] = Array.from({ length: count }, () => [0, 0, 0]);
   const put = (k: number, light: FourLights, weight: number) => {
-    for (let c = 0; c < 3; c++) emission[k]![c]! += weight * per * light.reduce((sum, x, group) => sum + x * groupsWSr[group]![c]!, 0);
+    for (let c = 0; c < 3; c++) emission[k]![c]! += weight * per * light.reduce((sum, x, group) => sum + x * groupsWSr[group as 0 | 1 | 2 | 3][c]!, 0);
   };
   const even: FourLights = [1, 1, 1, 1], pieces = { fromM: from * gridM, toM: to * gridM, emission, extinction };
   if (show < 1) {
     const flat = (1 - show) * Math.exp(-.5 * Math.min(dd / sigma2, 160)) / (2 * Math.PI * sigma2) / (to - from);
-    for (let k = 0; k < PIECES; k++) put(k, even, flat);
+    for (let k = 0; k < count; k++) put(k, even, flat);
   }
   if (show <= 0 || dd >= 1) return pieces;
   if (!map) {
     const volume = 4 * Math.PI / 3 * (1 - INNER ** 3);
-    for (let k = 0; k < PIECES; k++) {
+    for (let k = 0; k < count; k++) {
       const a = from + k * piece;
       put(k, even, show * (inside(middle, 1 - dd, a, a + piece) - inside(middle, INNER ** 2 - dd, a, a + piece)) / (volume * piece));
     }
@@ -90,7 +91,7 @@ export function marchFilled({ map, stir, radiusM, groupsWSr, phase }: NebulaGive
       push = scale([w[1], w[2], w[0]], .16 * eddy * eddies);
       gather = 1 + (.45 + 1.96 * Math.exp(-w[3] * w[3] / .18) - 1) * eddies;
     }
-    put(Math.min(Math.floor((t - from) / piece), PIECES - 1), light, show * dt / piece * gather);
+    put(Math.min(Math.floor((t - from) / piece), count - 1), light, show * dt / piece * gather);
   }
   return pieces;
 }

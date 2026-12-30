@@ -1,4 +1,4 @@
-import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/population';
+import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
 import type { ShellScene } from './shell';
 import type { Frame } from '../../../../core/physics/frames/coordinates';
 import type { GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
