@@ -3,7 +3,7 @@ import { Mesh, type Vector3, cross, len, scale, sub } from './kit';
 type SquareMetres = number;
 type Metres = number;
 interface Patch { faces: number[]; corners: number[]; middle: Vector3; drawnOut: boolean; slender: number; centres: Float64Array; offsets: Float64Array; index: Uint32Array }
-interface Paint { areaM2: SquareMetres; tint: Vector3 }
+export interface Paint { areaM2: SquareMetres; tint: Vector3 }
 
 const CLOSE = 1e-4, MOST = 1e6, ROOM = 1.25;
 const BORROWED = { share: 0.25, least: 24 };
@@ -62,6 +62,7 @@ function paintsOf(M: Mesh): Map<number, Paint> {
   return out;
 }
 
+export const coverOf = (M: Mesh, paint: number): Paint => paintsOf(M).get(paint) ?? { areaM2: 0, tint: [0, 0, 0] };
 const reachOf = (M: Mesh) => { let r = 0; for (let i = 0; i < M.nv; i++) r = Math.max(r, len(M.at(i))); return r; };
 
 function borrowed(near: Mesh, paint: number, triangles: number): Patch[] {
@@ -103,9 +104,19 @@ function fitting(parts: readonly Patch[], wider: number, roomM: Metres): number 
   return low;
 }
 
-export function holdingCover(far: Mesh, near: Mesh): Mesh {
-  const out = new Mesh(), had = patchesOf(far), roomM = ROOM * reachOf(near), budget = Math.max(BORROWED.least, BORROWED.share * far.nt);
-  for (const [paint, want] of paintsOf(near)) {
+export type Sent = (paint: number) => Vector3;
+function sharedOut(paints: Map<number, Paint>, had: ReadonlyMap<number, Patch[]>, sent: Sent): Map<number, Paint> {
+  const here = [...paints].filter(([paint]) => had.has(paint)), gone = [...paints].filter(([paint]) => !had.has(paint));
+  const all = (of: typeof here, k?: number) => of.reduce((sum, [paint, { areaM2, tint }]) => sum + (k === undefined ? areaM2 : tint[k]! * sent(paint)[k]!), 0);
+  if (!here.length || !gone.length) return paints;
+  const wider = 1 + all(gone) / all(here);
+  return new Map(here.map(([paint, { areaM2, tint }]) => [paint, { areaM2: areaM2 * wider, tint: [0, 1, 2].map(k => tint[k]! * (1 + all(gone, k) / (all(here, k) || 1))) as Vector3 }]));
+}
+
+export function holdingCover(far: Mesh, near: Mesh, lost: 'borrowed' | { sharedOutBy: Sent } = 'borrowed'): Mesh {
+  const out = new Mesh(), had = patchesOf(far), roomM = ROOM * Math.max(reachOf(near), reachOf(far)), budget = Math.max(BORROWED.least, BORROWED.share * far.nt);
+  const wants = lost === 'borrowed' ? paintsOf(near) : sharedOut(paintsOf(near), had, lost.sharedOutBy);
+  for (const [paint, want] of wants) {
     if (!(want.areaM2 > 0)) continue;
     const got = had.get(paint), from = got ? far : near, parts = got ?? borrowed(near, paint, budget);
     const wider = fitting(parts, widening(parts, want.areaM2), roomM), tints: Vector3 = [0, 0, 0], first = out.nv;
