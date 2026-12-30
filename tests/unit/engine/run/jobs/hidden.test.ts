@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { Memory } from '../../../../../src/engine/run/memory/usage';
-import { workerShelf } from '../../../../../src/engine/run/memory/port';
+import { hearPage } from '../../../../../src/engine/run/memory/port';
 
 it('pauses the frame queue even without disk, frees unseen bytes and excludes hidden time', async () => {
   const memory = new Memory(1024, 60000, () => 0);
@@ -10,7 +10,7 @@ it('pauses the frame queue even without disk, frees unseen bytes and excludes hi
   const { port1, port2 } = new MessageChannel();
   const source = { id: 'world', jobs: { tile: { estimateMs: 2 }, whole: { estimateMs: 200 } } };
   const signal = (state: 'hidden' | 'visible' | 'pressure') => new Promise<void>(done => {
-    workerShelf(port2, message => { jobs.control(message); done(); });
+    hearPage(port2, message => { jobs.control(message); done(); }, () => {});
     port1.postMessage({ state });
   });
   try {

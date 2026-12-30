@@ -88,18 +88,20 @@ it('reads the saved copy when asked again while that name is being written', asy
 });
 
 it('shares a page store with separate frame queues, scoped to the build', async () => {
-  const { shareShelf, workerShelf } = await import('../../../../../src/engine/run/memory/port');
+  const { shareShelf, shelfAt } = await import('../../../../../src/engine/run/memory/port');
   const store = new Shelf(room()), run = vi.fn(async () => made(7));
   const source = { id: 'land', jobs: { globe: { estimateMs: 1000, keep: 'map' } } };
   for (const build of ['first', 'first', 'next']) {
     const { port1, port2 } = new MessageChannel();
     shareShelf(port1, store, build);
-    const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, workerShelf(port2));
+    const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, shelfAt(port2));
     try {
       const result = await jobs.request<ReturnType<typeof made>>(source, 'globe', { seed: 42 }, 'screen');
       const data = made(7);
       expect(result).toEqual(data);
       result.words.fill(3);
+      await new Promise(done => { setTimeout(done, 20); });
+      await store.settled();
     } finally {
       jobs.stop();
       port1.close();
@@ -138,4 +140,17 @@ it('uses the same estimate for a plain record on disk and in the queue', async (
   shelf.give('place', record);
   await shelf.settled();
   expect(r.all.get('place')?.note.bytes).toBe(JSON.stringify(record).length * 2);
+});
+
+it('evicts by worth over a real room for two tabs, and answers a full disk by its name', async () => {
+  const told: string[] = [], r = room(3 * 1024), shelf = new Shelf(r);
+  shelf.onFault = fault => { told.push(fault.kind); };
+  for (const [name, ms] of [['dear', 900], ['cheap', 1], ['middle', 50], ['next', 60]] as const) {
+    shelf.give(name, made(1), { ms });
+    await shelf.settled();
+  }
+  expect(told).toEqual(['full']);
+  expect(r.all.has('dear')).toBe(true);
+  expect(r.all.has('next')).toBe(true);
+  expect(r.all.has('cheap')).toBe(false);
 });

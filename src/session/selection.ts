@@ -1,7 +1,7 @@
 import { timeLimitWords, type DarkTime } from '../universe/time/now';
 import type { ForecastRequest } from '../engine/run/level/forecast';
 import type { WorkPort } from '../engine/run/memory/port';
-import { connectShelf, controlWork, existingWork } from '../engine/run/jobs/index';
+import { connectWork, existingWork } from '../engine/run/jobs/index';
 import { profileMs } from '../core/tape/profile';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/cosmos/galaxy/types';
 import type { BareAnswer, BareRequest, ChangeMark } from '../engine/render/frame/choice';
@@ -118,8 +118,7 @@ export class BareSelection {
   }
 
   answer(data: BareRequest & WorkPort, coarse = false, timeFault?: DarkTime) {
-    if (data.shelfPort) connectShelf(data.shelfPort, !!data.savedWork, data.workState);
-    else if (data.workState) controlWork(data.workState);
+    connectWork(data);
     const start = profileMs(), last = this.previous;
     if (last && !coarse && !timeFault && this.stands(data, last)) {
       const ms = { clock: 0, eye: 0, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };

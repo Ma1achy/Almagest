@@ -59,6 +59,6 @@ function lastingOrder(ctx: ReturnType<typeof buildGalaxyStructureContext>, stars
 
 // source: tools/measure/perf on a busy machine: 0.1 to 0.6 s for the first stars, 2 to 8 s for all of a galaxy
 export const galaxyJobs = { id: 'galaxy', jobs: {
-  first: { estimateMs: 600, key: ({ address, epoch }: GalaxyAsk) => epoch + '/' + address, run: ({ params }: GalaxyAsk) => firstStars(params) },
-  made: { estimateMs: 5000, key: ({ address, epoch }: GalaxyAsk) => epoch + '/' + address, run: ({ params }: GalaxyAsk) => madeGalaxy(params) },
+  first: { estimateMs: 600, keep: 'stars-1', remember: true, key: ({ address, epoch }: GalaxyAsk) => epoch + '/' + address, run: ({ params }: GalaxyAsk) => firstStars(params) },
+  made: { estimateMs: 5000, keep: 'galaxy-1', remember: true, key: ({ address, epoch }: GalaxyAsk) => epoch + '/' + address, run: ({ params }: GalaxyAsk) => madeGalaxy(params) },
 } } satisfies JobSource;

@@ -3,7 +3,7 @@ import { makerMs, WorkMeasures } from './measure';
 import { noteFault } from '../../../core/workers/spawn';
 import { Setbacks } from './setbacks';
 import type { WorkState } from '../memory/port';
-import type { Shelf } from '../memory/shelf';
+import type { WorkShelf } from '../memory/shelf';
 import { pieceBytes, type Memory } from '../memory/usage';
 import { madeBytes } from '../memory/buffers';
 export { arraysOf, madeBytes } from '../memory/buffers';
@@ -135,7 +135,7 @@ export class Jobs {
   readonly hands: number;
 
   constructor(private readonly crew: Crew, private readonly say: (text: string, error: unknown) => void = (text, error) => noteFault(text, String(error)),
-    public shelf?: Pick<Shelf, 'through'>, readonly memory?: Memory, private readonly clockMs = () => profileMs()) {
+    public shelf?: Pick<WorkShelf, 'through'>, readonly memory?: Memory, private readonly clockMs = () => profileMs()) {
     this.hands = crew.hands ?? crew.size;
   }
 

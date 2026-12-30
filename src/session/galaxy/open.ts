@@ -1,7 +1,7 @@
 import { succeeded, type Result } from '../../core/result';
 import { noteFault } from '../../core/workers/spawn';
 import { mark } from '../../core/tape/start';
-import type { Shelf } from '../../engine/run/memory/shelf';
+import type { WorkShelf } from '../../engine/run/memory/shelf';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { drawnSeed } from '../../universe/address';
 import type { Address, GalaxyRecord } from '../../universe/interface';
@@ -47,7 +47,7 @@ export class StartPicker {
 
   startAt(
     start: Start, now: Now, pool: Pool, seed: number,
-    buildKey: string, shelf: Shelf | undefined, stopped: () => boolean,
+    buildKey: string, shelf: WorkShelf | undefined, stopped: () => boolean,
   ): Promise<Result<Address, StartFault>> {
     const key = `${now.eta}|${start}`;
     if (this.starting?.key !== key) {
@@ -61,7 +61,7 @@ export class StartPicker {
 
   private async findStart(
     start: Start, now: Now, pool: Pool, seed: number,
-    buildKey: string, shelf: Shelf | undefined, stopped: () => boolean,
+    buildKey: string, shelf: WorkShelf | undefined, stopped: () => boolean,
   ): Promise<Result<Address, StartFault>> {
     const key = JSON.stringify([buildKey, seed, ['start', now.eta, start]]);
     const saved = buildKey && await shelf?.take(key) as Address | undefined;
@@ -73,7 +73,7 @@ export class StartPicker {
 
   async prepare(
     start: Start, now: Now, pool: Pool, seed: number,
-    buildKey: string, shelf: Shelf | undefined,
+    buildKey: string, shelf: WorkShelf | undefined,
     stopped: () => boolean, hasStage: () => boolean, canPrepare: () => boolean,
     askRecord: (galaxy: Address, eta: number) => Promise<Result<GalaxyRecord, Parameters<typeof reportRecord>[0]>>,
     fromRecord: (r: GalaxyRecord) => { params: ProceduralGalaxyParams },

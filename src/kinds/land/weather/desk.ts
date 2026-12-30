@@ -1,5 +1,5 @@
 import { profileMs } from '../../../core/tape/profile';
-import type { Shelf } from '../../../engine/run/memory/shelf';
+import type { WorkShelf } from '../../../engine/run/memory/shelf';
 import { breath } from '../../../makers/cosmos/galaxy/slices';
 import { cut, type Box } from './columns/windows';
 import { FINE } from './columns/pages';
@@ -17,7 +17,7 @@ export const LAND_COARSE = 1152, LAND_FINE = 4096;
 const PIECE_MS = 200;
 export class Desk {
   private weather: Weather | null = null; private maps: { fine: Float32Array; fineWide: number; land: Float32Array; landWide: number } | null = null; private of = ''; private turn = 0;
-  constructor(private readonly tell: (t: Tell, give?: Transferable[]) => void, private readonly shelf?: Shelf, private readonly now = profileMs) {}
+  constructor(private readonly tell: (t: Tell, give?: Transferable[]) => void, private readonly shelf?: WorkShelf, private readonly now = profileMs) {}
 
   async ask(q: Ask): Promise<void> {
     if ('lumps' in q) { const lumps = (this.weather ?? new Weather()).lumps(); this.tell({ id: q.id, lumps }, [lumps.buffer]); return; }

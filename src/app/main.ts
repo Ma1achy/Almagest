@@ -1,6 +1,7 @@
 import { keepWork } from '../engine/run/jobs/index';
 import { ENGINE_EVENT, type EngineNews } from '../engine/render/gpu/recovery/state';
-import { workStore } from './storage/work';
+import { recordBuild } from '../core/runtime/build';
+import { linkedStore } from './storage/work-link';
 import { recovery } from './storage/recovery';
 import { visitControls } from './visit';
 import { heard, noteFault } from '../core/workers/spawn';
@@ -19,12 +20,8 @@ const canvas = document.querySelector('canvas')!, status = document.querySelecto
 const storage = attempt(() => localStorage, cause => ({ kind: 'no storage', cause } as const));
 if (!storage.ok) noteFault('This browser cannot keep your settings', String(storage.error.cause));
 const store = storage.ok ? storage.value : undefined;
-const cache = workStore(globalThis);
-if (cache.ok) {
-  if (cache.value && navigator.locks) cache.value.exclusive = write => navigator.locks.request('almagest-made', write);
-  keepWork(cache.value);
-}
-else noteFault('This browser cannot keep finished work for another visit', String(cache.error.cause));
+const build = recordBuild();
+if (build) keepWork(linkedStore(build));
 const linked = /^#(?:save|at)=/.test(location.hash) ? await import('../names/picture/doors/codec').then(({ readDoorLink }) => readDoorLink(location.hash)) : undefined;
 const door = linked?.ok ? linked.value.save : undefined;
 const startsOutside = !location.search && !door;

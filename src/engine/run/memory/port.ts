@@ -1,16 +1,16 @@
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
-import { answering, noteFault } from '../../../core/workers/spawn';
-import type { Cost, Shelf } from './shelf';
+import { answering, heard, noteFault } from '../../../core/workers/spawn';
+import type { Cost, WorkShelf } from './shelf';
 
 export type WorkState = 'hidden' | 'visible' | 'pressure';
-export interface WorkPort { workState?: WorkState; shelfPort?: MessagePort; savedWork?: boolean }
+export interface WorkPort { workState?: WorkState; statePort?: MessagePort; savedPort?: MessagePort }
 type Request = { id: number; name: string; made?: object; cost?: Cost };
 type Reply = Result<object | undefined, { kind: 'copy'; why: string }>;
 type Response = { id: number; reply: Reply };
 
 const copyFault = (cause: unknown) => ({ kind: 'copy' as const, why: String(cause) });
 
-export function shareShelf(port: MessagePort, shelf: Shelf, build: string) {
+export function shareShelf(port: MessagePort, shelf: Pick<WorkShelf, 'take' | 'give'>, build: string) {
   port.onmessage = answering(async ({ data: { id, name, made, cost } }: MessageEvent<Request>) => {
     const key = build + '|' + name;
     if (made) shelf.give(key, made, cost);
@@ -20,29 +20,49 @@ export function shareShelf(port: MessagePort, shelf: Shelf, build: string) {
   });
 }
 
-export function workerShelf(port: MessagePort, control?: (state: WorkState) => void): Pick<Shelf, 'through'> {
-  let next = 0;
+export type PageWord = { state: WorkState } | { shelfLost: string };
+export function hearPage(port: MessagePort, control: (state: WorkState) => void, lost: (why: string) => void) {
+  port.onmessage = ({ data }: MessageEvent<PageWord>) => {
+    if ('state' in data) control(data.state); else lost(data.shelfLost);
+  };
+}
+
+export function shelfAt(port: MessagePort): WorkShelf & { lose(why: string): void } {
+  let next = 0, gone: string | undefined;
   const waiting = new Map<number, (reply: Reply) => void>();
-  port.onmessage = ({ data }: MessageEvent<Response | { state: WorkState }>) => {
-    if ('state' in data) { control?.(data.state); return; }
-    const { id, reply } = data;
+  port.onmessage = ({ data: { id, reply } }: MessageEvent<Response>) => {
     waiting.get(id)?.(reply);
     waiting.delete(id);
   };
   const send = (name: string, made?: object, cost?: Cost) => new Promise<Reply>(done => {
+    if (gone !== undefined) { done(succeeded(undefined)); return; }
     const id = ++next;
     const sent = attempt(() => port.postMessage({ id, name, made, cost } satisfies Request), copyFault);
     if (sent.ok) waiting.set(id, done);
     else done(failed(sent.error));
   });
-  return {
-    async through(name, make, cost) {
-      const had = await send(name);
-      if (!had.ok) noteFault('Saved work could not be copied. It will be made again.', had.error.why);
-      else if (had.value) return had.value;
-      const made = await make();
-      const saved = await send(name, made, cost?.(made));
+  const take = async (name: string) => {
+    const had = await send(name);
+    if (!had.ok) noteFault('Saved work could not be copied. It will be made again.', had.error.why);
+    return had.ok ? had.value : undefined;
+  };
+  const give = (name: string, made: object, cost?: Cost) => {
+    heard(send(name, made, cost).then(saved => {
       if (!saved.ok) noteFault('This work is available only for this visit.', saved.error.why);
+    }), 'Keeping work for another visit');
+  };
+  return {
+    take, give,
+    lose(why) {
+      gone = why;
+      for (const done of waiting.values()) done(failed(copyFault(why)));
+      waiting.clear();
+    },
+    async through(name, make, cost) {
+      const had = await take(name);
+      if (had) return had;
+      const made = await make();
+      give(name, made, cost?.(made));
       return made;
     },
   };
