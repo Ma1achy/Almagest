@@ -101,7 +101,7 @@ export default {
       answer: async () => ({ ok: false, error: { kind: 'usage', say: 'shader is answered by the tool' } }) },
     { order: 52, name: 'sheet', words: 'files...', inputs: 'files:file', help: 'Put PNGs or saved answers and their keys on a printable page', example: 'sheet a.png --out sheet.html', photographExample: 'sheet a.png b.png --out sheet.html', needs: 'saved files', options: ['out'], byTool: true,
       answer: async () => ({ ok: false, error: { kind: 'usage', say: 'sheet is answered by the tool' } }) },
-    { order: 53, name: 'doctor', words: '[address]', help: 'Check the frame, camera and generated bodies. Start here.', example: 'doctor', photographExample: 'doctor system:42', options: ['out'],
+    { order: 53, name: 'doctor', words: '[address]', help: 'Check the frame, clock, bodies, memory and every system, with one summary. --quick leaves the systems’ own checks out. Start here.', example: 'doctor', photographExample: 'doctor system:42', options: ['out'], flags: { quick: 'flag' },
       answer: ({ page }) => page!('doctor') },
     { order: 55, name: 'stop', words: '', help: 'Hold the frame and take it apart; --within seconds waits first for what is late', example: 'stop', options: ['within'],
       answer: ({ page }) => page!('stop') },

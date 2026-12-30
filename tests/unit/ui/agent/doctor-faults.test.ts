@@ -1,0 +1,51 @@
+import { expect, it } from 'vitest';
+import { CORE_CHECKS } from '../../../../src/ui/agent/doctor.dev';
+import { plugs } from '../../../../src/session/plug/cards';
+import { commonIn } from '../../../../src/universe/common';
+
+const camera = () => ({ width: 320, height: 240, mode: 'fly', azDeg: 0, inclDeg: 0, zoom: 1, orbitDistance: 1, flyPos: [0, 0, 0], flyQuat: [0, 0, 0, 1], fovYDeg: 50 });
+const sound = () => ({
+  gpu: { phase: 'ready' }, camera: camera(), clock: { now: 0n, seconds: 0 }, held: false, changed: false, uncapped: false,
+  flat: { waiting: false, numbers: { framesPerSecond: 60, worstMs: 5, late: 0, error: '' }, host: { stats: { frame: 1 }, bytes: 1 },
+    answer: { reading: { late: [], faults: [], over: 0, chosen: {}, eye: { address: 'a' } } } },
+});
+const lineOf = (of: string, session: ReturnType<typeof sound>) => CORE_CHECKS.map(check => check(session as never)).find(line => line.of === of)!;
+
+const planted: readonly [of: string, plant: (s: ReturnType<typeof sound>) => void][] = [
+  ['graphics', s => { s.gpu.phase = 'lost'; }],
+  ['frames', s => { s.flat.numbers.worstMs = 500; }],
+  ['what is wanted', s => { (s.flat.answer.reading.late as string[]).push('a tile'); }],
+  ['errors', s => { s.flat.numbers.error = 'planted'; }],
+  ['levels', s => { s.flat.answer.reading.over = 3; }],
+  ['the eye', s => { s.camera.fovYDeg = NaN; }],
+  ['the clock', s => { (s.clock as { now: unknown }).now = 'never'; }],
+  ['the system', s => { (s as Record<string, unknown>).travel = { stars: { system: { bodies: [{ id: 'A1', radius: NaN }] } } }; }],
+  ['memory', s => { s.flat.host.bytes = NaN; }],
+];
+
+it('has a planted fault for every core check, and each one bites', () => {
+  expect(planted.map(([of]) => of)).toEqual(CORE_CHECKS.map(check => check(sound() as never).of));
+  for (const [of, plant] of planted) {
+    expect(lineOf(of, sound()).state, of).toBe('healthy');
+    const session = sound();
+    plant(session);
+    expect(lineOf(of, session).state, `${of} did not see its planted fault`).not.toBe('healthy');
+  }
+});
+
+// The systems whose own check stays healthy when nothing it reads loads: each still needs a planted fault. The list only shrinks.
+const UNPROVED: readonly string[] = [
+  'atlas-worlds', 'black-holes', 'doors', 'field-guide', 'giant-fall', 'gpu-crowds', 'gpu-memory', 'interiors', 'interstellar', 'jets',
+  'laid-records', 'long-lens', 'sight', 'small-and-dark', 'star-life', 'star-tree', 'vehicles', 'work-queue', 'world-sound',
+];
+
+it('has every system check say so when nothing it reads loads', { timeout: 120_000 }, async () => {
+  const how = commonIn({ imagined: 1, peoples: 1 }), take = async (face: string) => ({ ok: false as const, error: { kind: 'not-loaded' as const, face, why: 'planted' } });
+  const blind: string[] = [];
+  for (const plug of plugs.filter(p => p.doctor)) {
+    const told = await plug.doctor!({ seed: 1, how, moment: 0n, address: null }, take as never);
+    if (!told || told.state === 'healthy') blind.push(plug.id);
+  }
+  expect(blind.sort()).toEqual([...UNPROVED].sort());
+});
+
