@@ -10,7 +10,7 @@ import { Ground, growthOf } from '../../../../../makers/life/flora/sites/grown';
 import { CROWNS_M } from '../../../../../makers/life/flora/sites/places';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { dressMade } from '../../../../../makers/land/planet-sites/made/page';
-import { DIRECTIONS, HALF, packHeight, packShares, type Page } from '../../../../../makers/land/planet-sites/land/pack';
+import { DIRECTIONS, HALF, packCover, packHeight, packShares, type Page } from '../../../../../makers/land/planet-sites/land/pack';
 
 export { DIRECTIONS, HALF, type Page };
 const RINGS = 8, REACH_CELLS = 5;
@@ -44,7 +44,7 @@ export function* makePageSteps(w: World, face: number, level: number, i: number,
       page.state[4 * k] = Math.round(255 * one.loose);
       if (one.wet !== undefined) page.state[4 * k + 1] = Math.round(255 * one.wet);
       if (one.water !== undefined) page.state[4 * k + 2] = Math.round(255 * one.water);
-      one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v)); });
+      packCover(page, k, one.cover);
     }
   }
   packShares(page, shares, sum);
@@ -84,7 +84,7 @@ function painted(page: Page, w: World, face: number, level: number, i: number, j
     }
     if (!w.living && s.poolsM?.[o]) page.state[4 * k + 2] = Math.round(255 * by.water[o]!);
     if (by.hidden) page.state[4 * k + 3] = Math.round(255 * by.hidden[o]! * p);
-    one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v * (w.living?.grown ? 1 : 1 - p))); });
+    packCover(page, k, one.cover, w.living?.grown ? 1 : 1 - p);
   }
   return page;
 }

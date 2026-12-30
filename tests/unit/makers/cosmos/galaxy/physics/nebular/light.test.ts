@@ -6,7 +6,10 @@ import { nuOfUm } from '../../../../../../../src/core/physics/light/spectrum/dom
 
 const at = ({ lines }: GasSpectrum, um: number) => lines.reduce((sum, [line, power]) => sum + (Math.abs(line - um) < .0004 ? power : 0), 0);
 const place = { address: 'g>0/3/0/0/1>x', atPc: [0, 0, 0] as [number, number, number], radiusPc: 5, seed: 1 };
-const region = (oxygenOh12: number): NebulaNear => ({ ...place, kind: 'ionised', form: 'hii-region', ageMyr: 2, hAlphaErgPerS: 3.6e36, ionisingPhotonsPerS: 3e48, densityHCm3: 10, oxygenOh12, progenitorMassMsun: 40 });
+const region = (oxygenOh12: number): NebulaNear => ({
+  ...place, kind: 'ionised', form: 'hii-region', ageMyr: 2, hAlphaErgPerS: 3.6e36,
+  ionisingPhotonsPerS: 3e48, densityHCm3: 10, oxygenOh12, progenitorMassMsun: 40,
+});
 
 it('gives the published ratios of lines', () => {
   const [high, hydrogen, low, rim] = gasGroups(region(8.69)), alpha = at(hydrogen, .65628);

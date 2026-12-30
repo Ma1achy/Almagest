@@ -109,7 +109,7 @@ describe('reef plug, map fields, CLI/MCP verb, doctor, and Almagest static rules
   it('registers a valid plug card with zero runtime imports and allowed face reads only', () => {
     expect(plugFaults([reefPlug])).toEqual([]);
     expect(reefPlug.id).toBe('reef');
-    expect(reefPlug.reads).toEqual(['life', 'waters', 'climate', 'ground', 'light', 'substances']);
+    expect(reefPlug.reads).toEqual(['life', 'waters', 'climate', 'ground', 'light', 'substances', 'ages', 'star-tree']);
     expect('gives' in reefPlug).toBe(false);
     expect(reefPlug.views?.length).toBe(4);
     expect(reefPlug.verbs?.map(v => v.name)).toEqual(['reef']);

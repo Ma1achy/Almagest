@@ -26,14 +26,14 @@ export async function openThings(take: Take, kinds: readonly AnyKind[]): Promise
     const changes = await atPlace(take, 'changes', place);
     if (!changes.ok) return changes;
     const removed = new Set<string>();
-    for (const change of changes.value.records) {
+    for (const change of changes.value.placements ?? changes.value.records) {
       if (!change.address.thing || BigInt(change.since) > asked.moment) continue;
       const target = addressKey(change.address);
       if (!holds(asked.address, target)) continue;
       if (change.op !== 'remove') return failed({ kind: 'part-not-in-yet', what: `placement edit at ${target}` });
       removed.add(target);
     }
-    const ground = land.value as ThingGround & Pick<GroundMeasurements, 'heightAt'>;
-    return succeeded(placedThings(ground.thingGround, kinds, parts.value, asked.moment, removed, spot => ground.heightAt(spot)));
+    const ground = land.value as typeof land.value & Pick<GroundMeasurements, 'heightAt'>;
+    return succeeded({ ...placedThings(ground.thingGround, kinds, parts.value, asked.moment, removed, spot => ground.heightAt(spot)), ground });
   } };
 }

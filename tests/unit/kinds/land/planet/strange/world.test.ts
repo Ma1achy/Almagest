@@ -17,8 +17,6 @@ import { NONE } from '../../../../../../src/universe/common';
 import type { StarSystem } from '../../../../../../src/universe/systems/record';
 import { flightFrames } from '../../../../../../src/universe/time/scene-frames';
 
-const settle = () => new Promise<void>(resolve => setTimeout(resolve, 15));
-
 function makeMockBody(): { body: GroundBody; address: string } {
   const place = { galaxy: '10/2/3/4/0', star: [8, 1, 2, 3, 4] as const, body: 'egg-1' };
   const address = placeKey(place);
@@ -82,6 +80,8 @@ describe('strange-body OpenWorld and plug integration', () => {
     const { body, address } = makeMockBody();
     let emitMoved: ((places: readonly string[]) => void) | undefined;
     let woken = 0;
+    let loaded!: () => void;
+    const ready = new Promise<void>(resolve => { loaded = resolve; });
 
     const climateFace: Face<unknown> = {
       of: async () => failed({ kind: 'part-not-in-yet', what: 'climate' }),
@@ -100,7 +100,7 @@ describe('strange-body OpenWorld and plug integration', () => {
       how: NONE,
       take,
       cause: () => 0,
-      wake: () => { woken++; },
+      wake: () => { woken++; loaded(); },
     };
 
     const world = strangeWorld(host);
@@ -122,7 +122,7 @@ describe('strange-body OpenWorld and plug integration', () => {
 
     expect([...level.here(body, eye)]).toEqual([]);
     expect(world.late).toEqual([address]);
-    await settle();
+    await ready;
     expect(woken).toBeGreaterThan(0);
     expect(world.late).toEqual([]);
     expect(world.faults).toEqual([]);

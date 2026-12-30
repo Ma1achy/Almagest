@@ -1,6 +1,7 @@
 import type { Vector3 } from '../../../core/physics/light/sunlight';
+import { seaWorldAlbedo } from '../../../core/physics/light/gas/planet-albedo';
 import { gridOf } from './grid';
-import { greenhouseFromWarmth, type ClimateRecord } from './record';
+import { greenhouseFromWarmth, redness, type ClimateRecord } from './record';
 import { finalize } from './solve/finalize';
 import { MONTHS, makeState, type ClimateSolution, type SolveOptions } from './solve/state';
 import { runYears } from './solve/years';
@@ -8,7 +9,8 @@ import { runYears } from './solve/years';
 function firstGreenhouse(record: ClimateRecord): number {
   if ('greenhouse' in record.warmth) return record.warmth.greenhouse;
   const flux = record.sky.suns.reduce((sum, sun) => sum + sun.fluxWm2, 0);
-  return greenhouseFromWarmth(flux, record.warmth.meanSeaLevelK, record.pressurePa, record.hasWater);
+  const albedo = record.hasWater ? seaWorldAlbedo(record.pressurePa, redness(record)) : 0.24;
+  return greenhouseFromWarmth(flux, record.warmth.meanSeaLevelK, record.pressurePa, albedo);
 }
 
 function coarsen(src: Float32Array, n: number, landOnly?: Float32Array): Float32Array {

@@ -19,7 +19,7 @@ import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { FlatPen } from '../../../../../src/ui/drawing/pen';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 
-const camera: CameraState = { ...defaultCamera(1512, 945), mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [0, 0, 0], winding: 1 };
+const camera: CameraState = { ...defaultCamera(1512, 945), mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [0, 0, 0] };
 const frames = flightFrames(1);
 const body = childFrame(frames.scene, { kind: 'body', id: 'body', unitPc: PC_PER_KM / 1000 });
 const white = 0xffffffff;

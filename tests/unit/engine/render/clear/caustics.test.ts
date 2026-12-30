@@ -4,7 +4,7 @@ import type { CausticNetData } from '../../../../../src/engine/render/clear/caus
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { valueOf } from '../../../names/value';
-import { nativeAble, probeClearWgsl } from './native-clear';
+import { nativeAble, probeClearWgsl } from './native';
 
 function sheet(halfM: number, value: number) {
   return { centreU: 0, centreV: 0, size: 8, halfM, data: new Float32Array(64).fill(value) };

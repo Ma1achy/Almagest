@@ -30,6 +30,7 @@ fn groundContact(p: SurfaceVertex, face: Facet, local: GroundFrame, recipe: Mate
   }
   let reachM = pages[page].reachM;
   field.cliff = slope > pages[page].reposeTan && reachM > fp;
+  // #place role
   if (field.cliff) {
     field.reachM = reachM;
   } else {
@@ -39,6 +40,7 @@ fn groundContact(p: SurfaceVertex, face: Facet, local: GroundFrame, recipe: Mate
       field.cause = cause;
       field.reachM = recipe.relief;
     }
+// #place stones-begin
     let sizes = pages[page].sizesM;
     if (sizes.x >= 3.0 * fp && p.fields.z > 0.0 && p.fields.w == 0.0) {
       field.sizesM = sizes;
@@ -50,6 +52,7 @@ fn groundContact(p: SurfaceVertex, face: Facet, local: GroundFrame, recipe: Mate
       // source: rock_boulders_eval tests centres within 1.3 diameters above the ground
       field.reachM = max(field.reachM, 1.3 * sizes.x);
     }
+// #place stones-end
   }
   if (field.reachM == 0.0 && field.bounds.x == field.bounds.y) { return flat; }
   var result = traceGround(groundDirection, fp, length(p.toEyeM));

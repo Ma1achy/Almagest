@@ -15,7 +15,7 @@ import { MODES } from '../marks/paper';
 import { DRAWN, drawnUniform, type DrawnSettings } from '../records';
 import { FirstSky, type FirstSheets } from '../lines/galaxy/scene';
 import { eyeOf } from '../lines/sky/marks';
-import { pageCamera } from '../lines/page/camera';
+import { skyChartCamera } from '../lines/page/camera';
 import { PagePicture } from '../lines/page/picture';
 
 export interface SvgJob {
@@ -92,7 +92,7 @@ export function drawnSvg(job: SvgJob, scene: DrawnScene, strokes: { w: number; h
   setHand(hand);
   const { w, h, camera, settings: s } = job, page = new Recorder(w, h, D), mode = MODES[s.mode];
   const home = Math.max(.5, Math.hypot(...cameraEye(camera))),
-    turned = s.page && pageCamera(drawnUniform(camera, s, w, h, 0, 0, 512), w, h, home),
+    turned = s.page && skyChartCamera(drawnUniform(camera, s, w, h, 0, 0, 512), w, h, home),
     sky = turned ? new PagePicture(s.page!, job.sheets, job.fill, turned.cam).view(
       turned.cam,
       turned.spare,

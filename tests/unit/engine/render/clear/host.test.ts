@@ -11,7 +11,7 @@ import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { createSurfaceHitGrid, LightScene, writeSurfaceHit } from '../../../../../src/engine/render/picture/contract';
 import { drawNative } from '../../../helpers/native/index';
 import { valueOf } from '../../../names/value';
-import { nativeAble, runNativeClear, stripNonNativeClear } from './native-clear';
+import { nativeAble, runNativeClear, stripNonNativeClear } from './native';
 
 const view = { width: 2, height: 1, focalPx: 100 };
 const channels = valueOf(channelsOf(visibleBands));

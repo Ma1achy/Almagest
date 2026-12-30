@@ -2,7 +2,7 @@ import { scheduler } from 'node:timers/promises';
 import { beforeEach, expect, test } from 'vitest';
 import { bodyMesh, fungusBody, type FungusBody } from '../../../../../../src/makers/life/flora/fungi/body';
 import { FUNGUS_KINDS } from '../../../../../../src/makers/life/flora/fungi/records';
-import old from './old-bodies.json';
+import old from './body.reference.json';
 
 type Row = [kind: string, seed: number, age: number, triangles: number, areaMm2: number, low: number[], high: number[], colour: number[]];
 const ROWS = old as unknown as Row[];

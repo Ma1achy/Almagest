@@ -9,7 +9,8 @@ const matterFamily = /^src\/engine\/simulate\/matter\/families\/[^/]+\.wgsl$/;
 
 function photographic(file) {
   if (file.endsWith('.wgsl')) return !matterFamily.test(file) && !/^src\/(?:core\/|engine\/render\/(?:debug-picture|picture|volume|views|matter|things|crowds)\/|engine\/render\/shaders\/(?:srgb|phase|kind)\.wgsl$)/.test(file);
-  return /^src\/engine\/(?:render\/)?(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))|^src\/engine\/(?:render\/)?camera\/optics|^src\/engine\/(?:render\/)?camera\/telescope\/(?:optics\/)?psf|^src\/makers\/cosmos\/galaxy\/spectrum\/film-device/.test(file)
+  return file === 'src/engine/render/waters/pass.gpu.ts'
+    || /^src\/engine\/(?:render\/)?(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))|^src\/engine\/(?:render\/)?camera\/optics|^src\/engine\/(?:render\/)?camera\/telescope\/(?:optics\/)?psf|^src\/makers\/cosmos\/galaxy\/spectrum\/film-device/.test(file)
     || /^src\/generated\/(stpsf|effective|blue-noise|hole-far-table)\./.test(file)
     || /^data\/(parts|devices|film|camera|optics)\//.test(file);
 }

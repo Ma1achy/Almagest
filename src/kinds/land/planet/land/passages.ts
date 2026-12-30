@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { inCell } from '../../../../core/random/chain';
 import { len, scale, sub, unit, type Vector3 } from '../../../../core/math/vec';
 import { failed, succeeded } from '../../../../core/result';
@@ -25,6 +26,21 @@ export function openings(terrain: World,
   const cellM = 2 * PASSAGE_REACH_M;
   const level = finestLevel(terrain.radiusM);
   const finestM = texelM(terrain.radiusM, level);
+  // source: OURS, the cells round some hundred visitors, each 48 m wide
+  const dug = new BoundedMap<string, Answer<Passage | undefined>>(4096);
+  function digAt(dir: Vector3, heightM: (d: Vector3) => number): Answer<Passage | undefined> {
+    if (!water.ok) return water;
+    if (!climate.ok) return climate;
+    const spot: Spot = { direction: [...dir], cellM };
+    const wet = water.value.at(spot);
+    if (!wet.ok) return wet;
+    if (wet.value.bodyKind !== 'ground-water') return succeeded(undefined);
+    const rock = minerals.at(spot);
+    if (!rock.ok) return rock;
+    const air = climate.value.at(spot);
+    if (!air.ok) return air;
+    return succeeded(passageAt(spot.direction, terrain.radiusM, wet.value, rock.value, air.value, heightM));
+  }
   return (atM, radiusM): Answer<readonly PlacedPassage[]> => {
     if (!water.ok) return water;
     if (!climate.ok) return climate;
@@ -48,16 +64,9 @@ export function openings(terrain: World,
       }
     }
     for (const { dir, tile } of cells) {
-      const spot: Spot = { direction: [...dir], cellM };
-      const wet = water.value.at(spot);
-      if (!wet.ok) return wet;
-      if (wet.value.bodyKind !== 'ground-water') continue;
-      const rock = minerals.at(spot);
-      if (!rock.ok) return rock;
-      const air = climate.value.at(spot);
-      if (!air.ok) return air;
-      const passage = passageAt(spot.direction, terrain.radiusM, wet.value, rock.value, air.value, heightM);
-      if (passage) offer(passage, inCell(terrain.seed, 'land', tile.face, tile.level, tile.i, tile.j));
+      const passage = dug.getOrMake([tile.face, tile.level, tile.i, tile.j].join('/'), () => digAt(dir, heightM));
+      if (!passage.ok) return passage;
+      if (passage.value) offer(passage.value, inCell(terrain.seed, 'land', tile.face, tile.level, tile.i, tile.j));
     }
     return succeeded(passages);
   };

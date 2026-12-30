@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import build from '../../../../../../../src/engine/render/volume/nebulae/sheet-build.wgsl?raw';
+import build from '../../../../../../../src/engine/render/volume/nebulae/shaders/sheet-build.wgsl?raw';
 import { rbBlend, rbColumn, rbDensity, rbLayer, rbStepsR, rbTarget, rbWeight } from '../../../../../../../src/makers/cosmos/galaxy/physics/remnant/front.twin';
 import { declaration } from '../../../../../../../tools/build/twin.mjs';
 import { able, runNative } from '../../../../../helpers/native';

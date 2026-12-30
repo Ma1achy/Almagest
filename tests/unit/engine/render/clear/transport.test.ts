@@ -7,7 +7,7 @@ import { visibleBands } from '../../../../../src/engine/render/matter/surface/an
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { LIQUID_RECORDS } from '../../../../../src/makers/land/waters/liquids';
 import { valueOf } from '../../../names/value';
-import { nativeAble, probeClearWgsl, runNativeClear } from './native-clear';
+import { nativeAble, probeClearWgsl, runNativeClear } from './native';
 
 function column(iceCovered = false) {
   const water = buildSpectralWaterMedium(LIQUID_RECORDS.water,

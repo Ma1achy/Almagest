@@ -4,7 +4,7 @@ export default {
   id: 'surface',
   name: 'Surface',
   ticket: '112, 258',
-  reads: ['picture', 'substances', 'light', 'ages'],
+  reads: ['picture', 'substances', 'light', 'ages', 'ground', 'crust', 'climate', 'weather'],
   gives: {
     picture: { from: ['ages', 'ground', 'crust', 'substances', 'climate', 'weather'], open: async take => (await import('./picture')).groundPicture(take) },
   },

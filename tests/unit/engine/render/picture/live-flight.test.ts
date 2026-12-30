@@ -9,7 +9,7 @@ import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { Collector } from '../../../../../src/engine/render/picture/collect';
 import * as packing from '../../../../../src/engine/render/picture/pack';
-import { createSurfaceHitGrid, LightScene, SURFACE_HIT_FLOATS, writeSurfaceHit, type CustomVolumeGiver, type VolumeShaderPart } from '../../../../../src/engine/render/picture/contract';
+import { createSurfaceHitGrid, LightScene, SURFACE_HIT_FLOATS, writeSurfaceHit, type BodyShaderPart, type CustomVolumeGiver } from '../../../../../src/engine/render/picture/contract';
 import { pictureExact, pictureMode } from '../../../../../src/engine/render/picture/mode';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
 import { traceReference } from '../../../../../src/engine/render/picture/reference';
@@ -215,8 +215,9 @@ it('supports GPU surface-hit hosts with normals and shader-function volumes in t
   const view = new FlatView();
   view.update(camera, frames, flatScene.spaces);
 
-  const volumePart: VolumeShaderPart = {
+  const volumePart: BodyShaderPart = {
     id: 'test-slab-volume',
+    space: 'body',
     hookId: 7,
     modules: [`
 fn test_vol_span(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f {

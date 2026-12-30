@@ -1,6 +1,6 @@
 import { SILICATE_VAPOUR } from '../../../core/physics/matter/vapour';
 import { failed, succeeded, type Result } from '../../../core/result';
-import { astronomicalUnitM, solarRadiusM } from '../../../core/physics/constants';
+import { astronomicalUnitM, solarMassKg, solarRadiusM } from '../../../core/physics/constants';
 import { angularHalfWidthDeg, orbitDistanceForFluxM, orbitalPeriodS, starPowerW } from './laws';
 import type { StrangeFault, StrangeWorldRecord } from './record';
 
@@ -8,19 +8,18 @@ const EARTH_MASS_KG = 5.9722e24;
 const JUPITER_MASS_KG = 1.898e27;
 const JUPITER_RADIUS_M = 6.9911e7;
 
-const SOLAR_MASS_KG = 1.989e30;
 const RED_DWARF_W = starPowerW(3050, 0.16);
 const LIMN_ORBIT_M = orbitDistanceForFluxM(RED_DWARF_W, 1080);
-const LIMN_DAY_S = orbitalPeriodS(LIMN_ORBIT_M, 0.13 * SOLAR_MASS_KG);
+const LIMN_DAY_S = orbitalPeriodS(LIMN_ORBIT_M, 0.13 * solarMassKg);
 const TETHRA_ORBIT_M = 4.3e8;
 const TETHRA_DAY_S = orbitalPeriodS(TETHRA_ORBIT_M, 1.1 * JUPITER_MASS_KG);
-const ROCK_VAPOUR_DAY_S = orbitalPeriodS(2.2e9, 0.72 * SOLAR_MASS_KG);
-const TIDAL_EGG_DAY_S = orbitalPeriodS(7.6e8, 0.22 * SOLAR_MASS_KG + 0.55 * EARTH_MASS_KG);
+const ROCK_VAPOUR_DAY_S = orbitalPeriodS(2.2e9, 0.72 * solarMassKg);
+const TIDAL_EGG_DAY_S = orbitalPeriodS(7.6e8, 0.22 * solarMassKg + 0.55 * EARTH_MASS_KG);
 const CONTACT_BINARY_DAY_S = orbitalPeriodS(6.1e6, 0.30 * EARTH_MASS_KG);
 const DOUBLE_PLANET_DAY_S = orbitalPeriodS(2.8e7, (0.82 + 0.65) * EARTH_MASS_KG);
 const SUBMOON_HOST_DAY_S = orbitalPeriodS(1.6e9, 0.35 * JUPITER_MASS_KG + 0.08 * EARTH_MASS_KG);
-const DEAD_STAR_DAY_S = orbitalPeriodS(2.24e9, 0.62 * SOLAR_MASS_KG);
-const CRUMBLING_DAY_S = orbitalPeriodS(1.9e9, 0.78 * SOLAR_MASS_KG);
+const DEAD_STAR_DAY_S = orbitalPeriodS(2.24e9, 0.62 * solarMassKg);
+const CRUMBLING_DAY_S = orbitalPeriodS(1.9e9, 0.78 * solarMassKg);
 
 const BASE_STAR = {
   azimuthDeg: 35,
@@ -168,7 +167,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
       massKg: 4.9 * EARTH_MASS_KG,
       spinPeriodS: ROCK_VAPOUR_DAY_S,
       momentOfInertiaFactor: 0.33,
-      companionMassKg: 0.72 * 1.989e30,
+      companionMassKg: 0.72 * solarMassKg,
       companionDistanceM: 2.2e9,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -572,7 +571,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
       massKg: 0.75 * EARTH_MASS_KG,
       spinPeriodS: LIMN_DAY_S,
       momentOfInertiaFactor: 0.335,
-      companionMassKg: 0.13 * 1.989e30,
+      companionMassKg: 0.13 * solarMassKg,
       companionDistanceM: LIMN_ORBIT_M,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -1452,7 +1451,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
       massKg: 11.5 * EARTH_MASS_KG,
       spinPeriodS: 1.9e5,
       momentOfInertiaFactor: 0.28,
-      companionMassKg: 0.8 * 1.989e30,
+      companionMassKg: 0.8 * solarMassKg,
       companionDistanceM: 4.6e9,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -1644,7 +1643,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
       massKg: 0.55 * EARTH_MASS_KG,
       spinPeriodS: TIDAL_EGG_DAY_S,
       momentOfInertiaFactor: 0.34,
-      companionMassKg: 0.22 * 1.989e30,
+      companionMassKg: 0.22 * solarMassKg,
       companionDistanceM: 7.6e8,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -2474,7 +2473,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
       massKg: 0.72 * EARTH_MASS_KG,
       spinPeriodS: DEAD_STAR_DAY_S,
       momentOfInertiaFactor: 0.34,
-      companionMassKg: 0.62 * 1.989e30,
+      companionMassKg: 0.62 * solarMassKg,
       companionDistanceM: 2.24e9,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -2570,7 +2569,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
       massKg: 0.032 * EARTH_MASS_KG,
       spinPeriodS: CRUMBLING_DAY_S,
       momentOfInertiaFactor: 0.36,
-      companionMassKg: 0.78 * 1.989e30,
+      companionMassKg: 0.78 * solarMassKg,
       companionDistanceM: 1.9e9,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -2763,7 +2762,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
       massKg: 1.42 * EARTH_MASS_KG,
       spinPeriodS: 9.8e5,
       momentOfInertiaFactor: 0.32,
-      companionMassKg: 0.25 * 1.989e30,
+      companionMassKg: 0.25 * solarMassKg,
       companionDistanceM: 1.2e10,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,

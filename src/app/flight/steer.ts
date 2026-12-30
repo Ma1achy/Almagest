@@ -141,7 +141,7 @@ export class BareSteer {
       this.session.markDirty();
       return;
     }
-    if (travel && this.mode === 'orbit') { this.turnAbout(-dxPx * .006, -dyPx * .006, 1); return; }
+    if (travel && this.mode === 'orbit') { this.turnAbout(dxPx * .006, dyPx * .006, 1); return; }
     const k = .0024;
     if (!travel) { this.yaw += dxPx * k; this.pitch += dyPx * k; this.session.markDirty(); return; }
     const under = this.under(), r = this.rows(), up: Vector3 = under ? under.up : [-r[1][0], -r[1][1], -r[1][2]];
@@ -166,9 +166,9 @@ export class BareSteer {
     const camera = this.camera, travel = this.travel, pace = v.fast ? 4 : 1;
     if (held) {
       if (travel) {
-        this.turnAbout(-v.right * dt * pace, v.up * dt * pace, Math.exp(-v.forward * dt * 1.4 * pace));
+        this.turnAbout(v.right * dt * pace, -v.up * dt * pace, Math.exp(-v.forward * dt * 1.4 * pace));
       } else {
-        orbitDragScreenDelta(camera, -v.right * 260 * dt * pace, v.up * 260 * dt * pace);
+        orbitDragScreenDelta(camera, v.right * 260 * dt * pace, v.up * 260 * dt * pace);
         this.glide += v.forward * dt * 1.4 * pace;
         this.session.markDirty();
       }

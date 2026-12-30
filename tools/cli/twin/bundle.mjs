@@ -13,9 +13,14 @@ export function workerBundle(contents, define, head = '', name, live) {
 export async function bundle(contents,define,head='',name,live) {
   const {code,map} = await built(contents,define,head,!!name);
   if (live && !live()) return;
-  const named = name ? Buffer.concat([Buffer.from(`// ${maps.size} ${name}\n`), Buffer.from(code)]) : Buffer.from(code);
+  const source = name && `almagest-twin:${maps.size}/${encodeURIComponent(name)}`;
+  const named = source ? Buffer.concat([Buffer.from(`// ${maps.size} ${name}\n`), Buffer.from(code), Buffer.from(`\n//# sourceURL=${source}\n`)]) : Buffer.from(code);
   const url = 'data:text/javascript;base64,' + named.toString('base64');
-  if (name) maps.set(url.slice(0,URL_KEPT), {name,map,code:named.toString()});
+  if (source) {
+    const mapped = { name, map, code: named.toString() };
+    maps.set(source, mapped);
+    maps.set(url.slice(0, URL_KEPT), mapped);
+  }
   return import(url);
 }
 /** The code of such a bundle, for whoever runs it elsewhere than here. */

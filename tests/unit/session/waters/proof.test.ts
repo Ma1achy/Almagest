@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { CELLS, direction, nodeAt, texelM } from '../../../../src/core/math/geometry/cube';
-import { len, scale } from '../../../../src/core/math/vec';
+import { dot, scale } from '../../../../src/core/math/vec';
 import { succeeded } from '../../../../src/core/result';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
 import { GROUND_SIDE } from '../../../../src/engine/render/debug-picture/sphere';
@@ -8,6 +8,7 @@ import type { GroundSamples } from '../../../../src/engine/render/matter/gives';
 import { drawWaterTile } from '../../../../src/engine/render/waters/mesh';
 import { waterTile } from '../../../../src/engine/render/waters/tile';
 import { globeOf, livingSheet } from '../../../../src/makers/land/planet-sites/living/ground/relief';
+import { eastNorthAt } from '../../../../src/makers/land/waters/compass';
 import { facesFor } from '../../../../src/session/plug/faces';
 import type { Plug } from '../../../../src/session/plug/contract';
 import { livingPlanet } from '../../../../src/makers/land/planet-sites/living/of-body';
@@ -86,5 +87,9 @@ it.each(worlds)('samples a generated waterline across sizes for system seed $see
   const scene = new FlatScene();
   drawWaterTile(scene, 0, mesh, mesh.pointsM, 'surface');
   expect(scene.patches.count).toBeGreaterThan(0);
-  expect(len(mesh.pointsM[0]!) - radiusM).toBeCloseTo(floating.sampledSurfaceLevelM, 6);
+  const crest = mesh.pointsM[0]!;
+  const [east, north] = eastNorthAt(directionAt);
+  expect(dot(crest, directionAt) - radiusM).toBeCloseTo(floating.sampledSurfaceLevelM, 6);
+  expect(dot(crest, east)).toBeCloseTo(fine.wave.horizontalEastM, 6);
+  expect(dot(crest, north)).toBeCloseTo(fine.wave.horizontalNorthM, 6);
 }, 120_000);

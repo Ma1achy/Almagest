@@ -1,12 +1,14 @@
 import { tangent } from '../land/ground/tangent';
-import { HEIGHT_CHANNELS } from '../../surfaces/relief/height.ts';
+import { stoneCover, COVER } from '../../terrain/relief/detail/rocks';
+import { stoneBands } from '../../terrain/relief/detail/cover';
+import { HEIGHT_CHANNELS, PEBBLES } from '../../surfaces/relief/height.ts';
 import { crustT } from '../../surfaces/heat.ts';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../core/math/geometry/cube';
 import { BRIGHT, lawOf, type MadeSheet, type MadeWorld } from './index';
 import { onOld } from '../site-place';
 import { PAINTED } from '../land/paint';
 import { add, clamp, cross, len, sat, scale, unit } from '../../terrain/noise';
-import { packShares, type Page } from '../land/pack';
+import { packCover, packShares, type Page } from '../land/pack';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { weatheredPage } from './weathered';
 import { sheet, type Sheet, type World } from '../land/ground/relief';
@@ -17,6 +19,16 @@ const RINGS = [0, 1, 3, 5, 7], WAYS = 10;
 const ROUGHEST = 0.5;
 
 export function dressMade(page: Page, source: Sheet, m: MadeWorld, face: number, level: number, i: number, j: number, world: World): Page {
+  const floor = typeof m.kind === 'string' && PEBBLES[m.kind];
+  if (floor) {
+    const s = source as MadeSheet;
+    page.stones = { seed: world.seed, roughM: floor.rough, wearShare: floor.wash, totalStoneCover: COVER[m.old.kind]! };
+    for (let k = 0; k < STORE * STORE; k++) {
+      const o = (1 + Math.floor(k / STORE)) * s.nx + k % STORE + 1;
+      const density = s.c[o * m.channels + HEIGHT_CHANNELS.stone]!;
+      packCover(page, k, stoneBands(stoneCover(m.old.kind, density)));
+    }
+  }
   const hidden = closed(m, face, level, i, j, source, world);
   if ('sent' in source) return paintedPage(page, source as Painting, m, hidden);
   const s = source as MadeSheet, { x0, y0, nx: W } = s;
@@ -47,6 +59,7 @@ function paintedPage(page: Page, s: Painting, m: MadeWorld, hidden: Float32Array
   const W = s.nx, hot = lawOf({ made: m.kind }).hot !== 0;
   page.names = [PAINTED, 0, 0, 0, 0];
   page.soils = s.soils;
+  page.soilNames = s.soilNames;
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, spread = Math.min(s.lost[o]!, ROUGHEST), mean = (s.sent[3 * o]! + s.sent[3 * o + 1]! + s.sent[3 * o + 2]!) / 3;
     for (let c = 0; c < 3; c++) page.share[4 * k + c] = Math.round(255 * Math.sqrt(sat(s.sent[3 * o + c]!)));

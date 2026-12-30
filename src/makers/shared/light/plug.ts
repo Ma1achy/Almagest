@@ -69,7 +69,7 @@ export default {
       cave: '1 for cave habitat glow',
       disturbance: 'water disturbance from 0 to 1 for glowing sea',
     },
-    example: 'glow why --direction 1,0,0 --cell 1000 --band visible',
+    example: 'glow why 10/273/448/247/0>11/0/0/0/39>A1 --direction 1,0,0 --cell 1000 --band visible',
     help: 'Inspect local emitting sources in watts, colour, flux in W/m² and what they light, or audit hot things above 700 K.',
     answer: async ask => (await import('./inspect/glow-verb')).askLiveGlowVerb(ask),
   }] as const,

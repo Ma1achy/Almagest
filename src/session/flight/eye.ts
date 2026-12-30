@@ -1,4 +1,6 @@
-import type { CameraState } from '../../engine/render/camera/flight/state';
+import { cameraQuaternion, type CameraState } from '../../engine/render/camera/flight/state';
+import { screenRows } from '../../engine/render/camera/flight/orientation';
+import { quatToRowMajorCam } from '../../core/physics/frames/rotation';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import type { BareSession } from '../index';
 import { convert, type FramePosition, type Vec3 } from '../../core/physics/frames/coordinates';
@@ -20,7 +22,8 @@ export function eyeOf({ camera, travel }: BareSession): Eye {
   const eye: Eye = { camera: held, ...position && { position } };
   const system = travel?.stars.saved;
   if (!travel || !system) return eye;
-  const { at, rows } = travel.place();
+  const { at } = travel.place();
+  const rows = Array.from(quatToRowMajorCam(cameraQuaternion(camera)));
   return { ...eye, star: { system, body: travel.target, at, rows } };
 }
 
@@ -67,7 +70,7 @@ export async function visitEye(session: BareSession, eye: Eye): Promise<Result<v
     }
     holdEye(session, eye);
     if (!eye.position && at && rows) {
-      travel.put({ at, rows });
+      travel.put({ at, rows: Array.from(screenRows(Float64Array.from(rows))) });
       if (eye.camera.mode === 'orbit') holdEye(session, eye);
       return succeeded(undefined);
     }

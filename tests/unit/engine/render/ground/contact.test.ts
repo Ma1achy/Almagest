@@ -1,4 +1,7 @@
+import { probeGeometry } from './probe';
+import { meterContact } from './meter';
 import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { findEarthGlacierPose, findIceChaosPose, findMarsPlainPose, headingAt } from './planet-bridge';
 import { onOld } from '../../../../../src/makers/land/planet-sites/site-place';
 import { world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
@@ -178,8 +181,29 @@ for (const [made, poseAt] of [['ice', findIceChaosPose], ['mars', findMarsPlainP
         new Float32Array(width * height * 12)], [width, height], 2);
     }
     const actual = render(16, 16, true);
-    if (process.env.CHECK_GROUND) {
-      const save = (name: string, code: string) => writeFileSync('.job/rounds/CHECK-' + name + '.bin', render(960, 600, false, code));
+    if (made === 'mars') {
+      const taken = new Uint8Array(128 * 128);
+      let stones = 0;
+      for (const family of ['grains', 'crystal', 'layered']) {
+        const hits = render(128, 128, false, probeGeometry(entry, family));
+        for (let i = 0; i < taken.length; i++) {
+          if (!hits[12 * i]) continue;
+          taken[i]!++;
+          if (hits[12 * i + 8]! > 0) stones++;
+        }
+      }
+      console.log({ stones, pixels: taken.length });
+      expect(taken.every(count => count === 1)).toBe(true);
+      expect(stones).toBeGreaterThan(0);
+    }
+    meterContact(actual, 16, 16, pose.fovDeg);
+    const checkFolder = process.env.CHECK_GROUND;
+    if (checkFolder) {
+      const save = (name: string, code: string) => {
+        const samples = render(960, 600, false, code);
+        writeFileSync(join(checkFolder, 'CHECK-' + name + '.bin'), samples);
+        writeFileSync(join(checkFolder, 'CHECK-' + name + '.rgba'), meterContact(samples, 960, 600, pose.fovDeg));
+      };
       save(made, trace);
       if (made === 'ice') save('broken', trace.replace('field.share = pages[page].detailShare * shows(face.spanM, fp);', 'field.share = 0.0;'));
     }

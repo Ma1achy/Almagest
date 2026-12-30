@@ -1,5 +1,5 @@
 import { cameraPlace, cameraRotationMatrix, type CameraState } from './state';
-import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
+import { cameraQuaternionFromRows } from './orientation';
 import { type FlightFrames } from '../../../../core/physics/frames/flight';
 import { convert, convertVector, positionAt, sameFrame, type Frame, type Vec3 } from '../../../../core/physics/frames/coordinates';
 
@@ -19,5 +19,5 @@ export function cameraIn(camera: CameraState, frames: FlightFrames, to: Frame): 
     : camera.aim
       ? convert(positionAt(frames.scene, camera.aim), to).offset
       : undefined;
-  return { ...camera, mode: 'fly', winding: 1, aim, flyPos, place: { at, flyPos: [...flyPos] }, flyQuat: mat3ToQuat(viewAxes(camera, frames, to).flat()) };
+  return { ...camera, mode: 'fly', aim, flyPos, place: { at, flyPos: [...flyPos] }, flyQuat: cameraQuaternionFromRows(viewAxes(camera, frames, to).flat()) };
 }

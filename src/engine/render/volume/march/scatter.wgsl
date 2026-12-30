@@ -103,30 +103,43 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
     let slant = own.y / max(ms, 0.02);
     var ts = 300.0;
     var tb = 0.0;
-    if (ms > -0.13) {
-      anySunLit = true;
-      if (icy && ms > 0.03) {
-        ts = own.x / level + giverStarDepth(cfg, x + ux * (own.y + 0.05), s, foot, nl, longStep, hz, 4u, true);
-      } else if (((far && slant < 3.0 * tx) || (sheet && slant < 12.0 * tx)) && ms > 0.03) {
-        ts = own.x / ms + giverStarDepth(cfg, x + s * (own.y / ms + 0.02), s, foot, nl, longStep, hz, 4u, true);
-      } else {
-        ts = giverStarDepth(cfg, x, s, foot, nl, first, hz, select(4u, 2u, lean && tc > 1.2), false);
-      }
-      result.shadowSteps += 1u;
-    }
-    let fg = select(0.0, giverFogStar(cfg, x, foot, hz), hasFog && ms > -0.03);
-    ts += fg;
-    if (ms > -0.13) {
-      if (sheet || foot > 1.67 * swap) {
-        for (var i = 0u; i < 4u; i++) {
-          let b = CL_GIVER_LAY[i];
-          tb += c[b + 2u] * max(min(zx, c[b + 1u]) - c[b], 0.0);
+    var fg = 0.0;
+    var walk = CloudWalk(x, s, foot, nl, first, hz, select(4u, 2u, lean && tc > 1.2), WALK_STAR);
+    for (var leg = 0u; leg < 2u; leg++) {
+      if (leg == 0u && ms > -0.13) {
+        anySunLit = true;
+        ts = 0.0;
+        if (icy && ms > 0.03) {
+          ts = own.x / level;
+          walk = CloudWalk(x + ux * (own.y + 0.05), s, foot, nl, longStep, hz, 4u, WALK_SOFT);
+        } else if (((far && slant < 3.0 * tx) || (sheet && slant < 12.0 * tx)) && ms > 0.03) {
+          ts = own.x / ms;
+          walk = CloudWalk(x + s * (own.y / ms + 0.02), s, foot, nl, longStep, hz, 4u, WALK_SOFT);
         }
-        tb /= max(ms, 0.08);
-      } else {
+        result.shadowSteps += 1u;
+      }
+      if (leg == 1u) {
+        if (hasFog && ms > -0.03) { fg = giverFogStar(cfg, x, foot, hz); }
+        ts += fg;
+        if (ms <= -0.13) { break; }
+        if (sheet || foot > 1.67 * swap) {
+          for (var i = 0u; i < 4u; i++) {
+            let b = CL_GIVER_LAY[i];
+            tb += c[b + 2u] * max(min(zx, c[b + 1u]) - c[b], 0.0);
+          }
+          tb /= max(ms, 0.08);
+          break;
+        }
         let whole = giverWholeDepth(cfg, x, s);
-        if (whole >= 0.0) { tb = max(whole - ts, 0.0); }
-        else { tb = giverDepthAlong(cfg, x, -s, foot * 2.0, 4u, first * 1.6, hz); }
+        if (whole >= 0.0) {
+          tb = max(whole - ts, 0.0);
+          break;
+        }
+        walk = CloudWalk(x, -s, foot * 2.0, 4u, first * 1.6, hz, 4u, WALK_ALONG);
+      }
+      if (ms > -0.13) {
+        let depth = giverWalk(cfg, walk);
+        if (leg == 0u) { ts += depth; } else { tb = depth; }
       }
     }
     if (fg > 0.0 || giverFogLid(cfg, ux) > zx) { tb += 6.0 + fg; }

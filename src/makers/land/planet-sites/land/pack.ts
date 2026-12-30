@@ -4,12 +4,18 @@ import { add, len, scale } from '../../terrain/noise';
 
 export const HALF = CELLS / 2 + 2, DIRECTIONS = 8;
 export interface Page {
+  stones?: { seed: number; roughM: number; wearShare: number; totalStoneCover: number };
+  soilNames?: readonly string[];
   soils?: Uint8Array;
   height: Float32Array; share: Uint8Array; state: Uint8Array; cover: Uint8Array; horizon: Int8Array;
   midM: number; lowM: number; highM: number;
   steepest: number;
   names: [number, number, number, number, number]; rest: Float32Array;
 }
+export function packCover(page: Page, k: number, cover: readonly number[], share = 1) {
+  cover.forEach((value, index) => { page.cover[4 * k + index] = Math.round(255 * Math.sqrt(value * share)); });
+}
+
 export function quantizeShares(shares: Float64Array | Float32Array, start: number, out: Uint8Array, at: number, count: number) {
   let total = 0, used = 0;
   for (let i = 0; i < count; i++) {

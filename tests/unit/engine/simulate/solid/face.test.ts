@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
 import type { Face, Take } from '../../../../../src/universe/address/faces';
-import type { Ground } from '../../../../../src/kinds/land/planet/land/ground/gives';
 import type { Waters } from '../../../../../src/makers/land/waters/gives';
 import type { Things } from '../../../../../src/engine/run/things/gives';
 import plug from '../../../../../src/engine/simulate/solid/plug';
@@ -20,23 +19,24 @@ it('queries placed solids and preserves a missing shape rather than reporting a 
     relief: { radiusM, most: 0, least: 0, top: () => 0, heights: (_face, _level, _x, _y, n) => new Float64Array((n + 1) ** 2) },
     nearby: () => succeeded({ groups: [], caves: [] }),
   };
-  const land: Ground & { readonly contactGround: ContactGround } = {
-    radiusM, at: spot => succeeded({ heightM: 0, normal: spot.direction, rockId: 'rock', looseM: 0 }), contactGround,
-  };
-  const ground: Face<Ground> = { of: async () => succeeded(land) };
   const missingWater = { kind: 'part-not-in-yet', what: 'water surface' } as const;
   let river: WaterReading | undefined;
   const waters: Face<Waters> = { of: async () => succeeded({ at: () => river ? succeeded(river) : failed(missingWater) }) };
   const missingTrunk = { kind: 'part-not-in-yet', what: 'trunk' } as const;
   const mesh = { p: new Float32Array(), f: new Uint32Array(), cones: Float32Array.of(0, 0, 0, 0, 0, 4, 0.5, 0.5) };
   let pending = false;
-  const things: Face<Things> = { of: async () => succeeded({ near: () => succeeded([]),
+  const ground = { radiusM, contactGround, at: (spot: import('../../../../../src/universe/address/faces').Spot) =>
+    succeeded({ heightM: 0, normal: spot.direction, rockId: 'rock', looseM: 0 }) };
+  const things: Face<Things> = { of: async () => succeeded({ ground, near: () => succeeded([]),
     solids: () => pending ? failed(missingTrunk) : succeeded([{
       name: 'tree', what: 'trunk', atM: [0, 0, radiusM], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
       mesh, size: 1, stuff: 'oak bark', pieces: [{ name: 'tree', part: 0 }],
     }]),
   }) };
-  const faces = { ground, things, waters };
+  const changes: import('../../../../../src/universe/address/faces').Faces['changes'] = {
+    of: async () => succeeded({ version: 0, records: [], value: () => undefined, tile: () => undefined }),
+  };
+  const faces = { changes, things, waters };
   const take = (async (name: keyof typeof faces) => succeeded(faces[name])) as Take;
   const face = await plug.gives.contact.open(take);
   const contact = await face.of(asked);

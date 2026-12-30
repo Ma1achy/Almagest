@@ -1,3 +1,4 @@
+import type { SolidStage } from '../../ground/stages';
 import type { LitGround } from './sunlight';
 import type { GroundSamples } from '../gives';
 import { add, scale, unit } from '../../../../core/math/vec';
@@ -97,8 +98,9 @@ export class SurfacePatches {
       if (!recipes.ok) { tell(address, recipes.error); continue; }
       const deposits = opened.value.deposits?.(frame.scene.soil, batch, sky.value.radiusM);
       if (deposits && !deposits.ok) { tell(address, deposits.error); continue; }
-      if (frame.surface?.hits && opened.value.rocks?.(frame.scene.soil, batch, this.wake, error => tell(address, error))) this.waiting = true;
-      this.soil.push({ index, batch, sky: sky.value, ...recipes.value });
+      const solids = new Map<number, SolidStage>();
+      if (frame.surface?.hits && opened.value.rocks?.(frame.scene.soil, batch, this.wake, error => tell(address, error), solids)) this.waiting = true;
+      this.soil.push({ index, batch, solids, sky: sky.value, ...recipes.value });
       this.covered.push(...batch.ranges);
     }
     if (reading && (!reading.soil || reading.soil.other)) for (const [i, item] of (reading.made ?? []).entries()) {

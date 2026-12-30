@@ -28,23 +28,16 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
 
   var steps = 0u;
   var reads = vec3u(0u);
-  if (!hasSolved || topKm <= 0.0) {
-    let ends = airSphereEnds(oKm, d, r, 0.0);
-    if (ends.hitGround != 0u && ends.groundKm <= segment.limitKm) {
-      let g = select(vec4f(0.0), airGround(base, segment.sea, oKm + d * ends.groundKm, d, ends.groundKm * pxRad, 0.5), includeGround);
-      return AirRayResult(g, vec4f(0.0), 1u, ends.groundKm, steps, reads.x, reads.y, reads.z);
-    }
-    var lum = select(vec4f(0.0), night, segment.background);
-    if (includeDisc && segment.background) {
-      lum += airDiscs(base, oKm, d, 1.0, vec4f(1.0));
-    }
-    return AirRayResult(lum, vec4f(1.0), 0u, 0.0, steps, reads.x, reads.y, reads.z);
-  }
+  let bare = !hasSolved || topKm <= 0.0;
 
   var p0 = oKm;
   var dist = 0.0;
   var farKm = 0.0;
-  if (airAlt(oKm, r) > topKm) {
+  var hitG = vec2f(0.0, 0.0);
+  if (bare) {
+    let ends = airSphereEnds(oKm, d, r, 0.0);
+    hitG = vec2f(f32(ends.hitGround), ends.groundKm);
+  } else if (airAlt(oKm, r) > topKm) {
     let ends = airSphereEnds(oKm, d, r, topKm);
     if (ends.hitTop != 0u) {
       p0 = oKm + d * ends.topNearKm;
@@ -56,14 +49,13 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
     farKm = select(0.0, ends.topFarKm, ends.hitTop != 0u);
   }
 
-  var hitG = vec2f(0.0, 0.0);
   if (farKm > 0.0 && !segment.solidDepth) {
     hitG = airGroundHit(base, p0, d, farKm);
   }
   var shadeGround = includeGround;
   // #place cloud_surface
   let ground = hitG.x > 0.5 && dist + hitG.y <= segment.limitKm;
-  let endKm = min(select(farKm, hitG.y, ground), segment.limitKm - dist);
+  let endKm = select(min(select(farKm, hitG.y, ground), segment.limitKm - dist), 0.0, bare);
 
   let scatCount = airU32(base + AIR_H_SCAT_COUNT);
   let sunCount = airU32(base + AIR_H_SUN_COUNT);
@@ -200,7 +192,7 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
       }
       lum += ta * dimEnd * g;
     }
-    return AirRayResult(lum, select(ta * dimEnd, vec4f(0.0), shadeGround), 1u, dist + hitG.y, steps, reads.x, reads.y, reads.z);
+    return AirRayResult(lum, select(ta * dimEnd, vec4f(0.0), shadeGround || bare), 1u, dist + hitG.y, steps, reads.x, reads.y, reads.z);
   }
   if (airU32(base + AIR_H_SHELL_COUNT) > 0u) {
     lum += ta * dimEnd * airGlowAlong(base, oKm, d, segment.beginKm, segment.limitKm);

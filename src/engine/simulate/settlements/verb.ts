@@ -1,4 +1,4 @@
-import { buildTownByAddress, findSettlementByAddress, type WorldCivilisation } from '../../../makers/built/settlements/world';
+import { buildTownByAddress, findSettlementByAddress, firstTownAddress, type WorldCivilisation } from '../../../makers/built/settlements/world';
 import { starSeenFrom, type PolityScene, type StarWorlds } from '../../../makers/built/settlements/people/polities';
 import { ruinOf } from '../../../makers/built/settlements/ruin';
 import { LAND_USE_CODE } from '../../../makers/built/settlements/siting/sites';
@@ -113,8 +113,7 @@ export function runSettlementsVerb(
     }
 
     case 'town': {
-      const address = request.address ?? world.regions.find(region => region.settlements.sites.length)?.settlements.sites[0]?.address
-        ?? world.regions.find(region => region.settlements.ruins.length)?.settlements.ruins[0]?.address;
+      const address = request.address ?? firstTownAddress(world);
       if (!address) return { ok: false, action: 'town', data: null, why: ['no settlement available'] };
       const location = findSettlementByAddress(world, address);
       const town = buildTownByAddress(world, address);

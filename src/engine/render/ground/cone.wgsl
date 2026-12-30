@@ -70,8 +70,8 @@ fn coneStartM(direction: vec3f, fp: f32, eyeM: f32) -> f32 {
   let hi = lo + RELIEF_BLOCK;
   let end = reliefUV(-back * direction.xy);
   if (all(a == b) && all(min(end, field.uv) > lo + pad) && all(max(end, field.uv) < hi - pad)) {
-    let block = reliefPages[field.relief - 1u].blocks[a.y * RELIEF_SIDE + a.x];
-    back = min(back, (max(block.y, 0.0) * field.share * field.normal.z + field.reachM + fp) / fall);
+    let envelope = reliefPages[field.relief - 1u].blocks[a.y * RELIEF_SIDE + a.x];
+    back = min(back, (max(envelope.y, 0.0) * field.share * field.normal.z + field.reachM + fp) / fall);
   }
   return -back;
 }

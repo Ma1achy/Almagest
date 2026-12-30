@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslParser } from '../../node_modules/wgsl_reflect/wgsl_reflect.module.js';
+import { resolveWgslImports } from '../../src/engine/render/gpu/wgsl-imports.mjs';
 
 import { scalarLaw } from './twin-scalar.mjs';
 import { rustNoise } from './twin-noise.mjs';
@@ -35,6 +36,15 @@ export const TWINS = {
     wide: true,
   },
   'src/core/random/lattice.twin.ts': { from: lattice, functions: ['lattice_xor', 'lattice_sum', 'lattice_finish', 'lattice_terrain', 'lattice_material', 'lattice_bark', 'lattice_star', 'lattice_weather', 'lattice_water', 'lattice_flight', 'lattice_page', 'lattice_skin', 'lattice_mix', 'lattice_debris', 'lattice_ring', 'lattice_gas'] },
+  'src/makers/land/terrain/rock-look/solid.twin.ts': {
+    from: 'src/makers/land/terrain/rock-look/solid.wgsl', resolveImports: true,
+    functions: [
+      'rock_noise2', 'rock_noise3', 'rock_facets', 'rock_strat_height_m', 'rock_solid_eval',
+      'rock_solid_normal', 'rock_boulders_eval', 'rock_golombek_cover', 'rock_subpixel_stone_cover',
+      'rock_subpixel_roughness', 'rock_wet_film_albedo',
+    ],
+    uses: { lattice_terrain: 'src/core/random/lattice.twin.ts', lattice_weather: 'src/core/random/lattice.twin.ts' },
+  },
   'src/core/random/lattice.twin.rs': { from: lattice, functions: ['lattice_star', 'lattice_weather', 'lattice_water', 'lattice_skin', 'lattice_flight'], emit: rustWords },
   'src/core/physics/matter/hapke.twin.ts': {
     from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide'], emit: scalarLaw,
@@ -55,7 +65,7 @@ export const TWINS = {
     from: 'src/core/math/integration/erf.wgsl', functions: ['erf', 'erfc'], emit: scalarLaw,
   },
   'src/makers/cosmos/galaxy/physics/remnant/front.twin.ts': {
-    from: 'src/engine/render/volume/nebulae/sheet-build.wgsl',
+    from: 'src/engine/render/volume/nebulae/shaders/sheet-build.wgsl',
     functions: ['rb_around', 'rb_blast', 'rb_steps_r', 'rb_layer', 'rb_density', 'rb_target', 'rb_weight', 'rb_blend', 'rb_column', 'rb_lines'],
     inputs: { rb_lines: 'RB_SPEEDS: u32, RB_DONES: u32, RB_SPEED: array<f32>, RB_DONE: array<f32>, RB_LINES: array<vec4f>' },
   },
@@ -342,8 +352,9 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
 }
 
 export function write(root, path) {
-  const { from, functions, emit, buffers, inputs, uses = {}, wide, common, samples } = TWINS[path];
-  const source = (common ? readFileSync(join(root, common), 'utf8') : '') + readFileSync(join(root, from), 'utf8');
+  const { from, functions, emit, buffers, inputs, uses = {}, wide, common, samples, resolveImports } = TWINS[path];
+  const readSource = file => readFileSync(join(root, file), 'utf8');
+  const source = (common ? readSource(common) : '') + (resolveImports ? resolveWgslImports(from, readSource) : readSource(from));
   const imports = Object.entries(uses).map(([fn, file]) => {
     if (!TWINS[file].functions.includes(fn)) throw Error('Export ' + fn + ' from ' + file);
     const location = posix.relative(posix.dirname(path), file).replace(/\.ts$/, '');

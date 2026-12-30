@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import type { VolumeShaderPart } from '../../../../../src/engine/render/picture/contract';
 import { partsHeld, partsKey } from '../../../../../src/engine/render/picture/shader-code';
 
-const part = (id: string, hookId: number): VolumeShaderPart => ({ id, hookId, modules: [], spanFn: '', goFn: '', beginFn: '', readingFn: '' });
+const part = (id: string, hookId: number): VolumeShaderPart => ({ id, space: 'body', hookId, modules: [], spanFn: '', goFn: '', beginFn: '', readingFn: '' });
 const air = part('air', 2), sea = part('sea', 3);
 
 test('A picture without air is not rebuilt for it', () => {

@@ -11,7 +11,7 @@ import { moonMaterial } from '../../systems/air/moon';
 import { equator, phaseOf, places } from '../../systems/orbits/orbit';
 import { stellarLightAt } from '../../systems/orbits/stellar-light';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
-import { BACK } from '../../systems/air/planet';
+import { bodyAlbedo } from '../../systems/air/albedo';
 import { AU, EARTH_KG, STEFAN, SUN_KG, massOf, worldSeed, type StarSystem, type Vector3 } from '../../systems/record';
 import type { StellarLight } from '../../systems/orbits/stellar-light';
 import type { LivingMoonRecord } from '../types';
@@ -47,7 +47,7 @@ export function livingMoonsAt(system: StarSystem, moment: Moment): readonly Livi
     }
 
     // source: Heller & Barnes 2013, Astrobiology 13, 18, reflected sunlight + thermal IR from host giant on moon at orbital distance a_m
-    const hostAlbedo = BACK[hostPlanet.make] ?? 0.34;
+    const hostAlbedo = bodyAlbedo(hostPlanet.make, hostPlanet.air);
     const reflectedFromHostWm2 = stellarFluxWm2 * hostAlbedo * 0.5 * det.whole(hostPlanet.radius / moon.orbit.a, 2);
     const thermalFromHostWm2 = STEFAN * det.whole(Math.max(hostPlanet.warmth, 45), 4) * det.whole(hostPlanet.radius / moon.orbit.a, 2);
     const hostReflectedAndThermalWm2 = reflectedFromHostWm2 + thermalFromHostWm2;

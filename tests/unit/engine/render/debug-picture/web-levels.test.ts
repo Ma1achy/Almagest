@@ -32,7 +32,6 @@ function flyCameraAt(root: ReturnType<typeof universeFrame>, eyeMpc: Vec3, lookA
   return {
     ...defaultCamera(width, height),
     mode: 'fly',
-    winding: 1,
     fovYDeg,
     flyPos,
     place: { at: { frame: root, ...place }, flyPos: [...flyPos] },

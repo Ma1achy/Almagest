@@ -1,5 +1,6 @@
+import type { Moment } from '../../../universe/time/clock';
 import type { Item } from '../../../makers/shared/records/things';
-import type { Answer, Spot } from '../../../universe/address/faces';
+import type { Answer, Face, Faces, Spot } from '../../../universe/address/faces';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { SolidItemAt } from './solid';
 import type { NearGround } from './place';
@@ -17,9 +18,12 @@ export interface ThingHere {
   readonly address: string; readonly kind: string; readonly atM: Vec3; readonly heightM: number; readonly item: Item<object, object>;
   readonly level?: number; readonly heightBound?: true;
 }
+type Ground = Faces['ground'] extends Face<infer Reading> ? Reading : never;
+
 export interface Things {
+  readonly ground: Ground;
   near(spot: Spot, radiusM: number, most: number): Answer<readonly ThingHere[]>;
-  solids(atM: Vec3, radiusM: number): Answer<readonly SolidItemAt[]>;
+  solids(atM: Vec3, radiusM: number, moment?: Moment): Answer<readonly SolidItemAt[]>;
 }
 export interface BuildingContact {
   readonly doors: readonly RoomDoor[];

@@ -22,6 +22,8 @@ export const MAX_TILES_PER_SLICE = 64;
 export const MAX_LIVE_TILES_PER_FRAME = 4_096;
 export const MAX_LIVE_WORK_PER_FRAME = 67_108_864;
 export const MAX_CUSTOM_VOLUMES = 8;
+export const MAX_BODY_SPACES = 4;
+export const SPACE_PIXEL_BYTES = 64;
 // source: galaxies/shaders/march.wgsl, a hundred steps of a usual ray through a galaxy and one nebula, each some twenty reads of the store.
 export const CUSTOM_VOLUME_WORK = 3_072;
 // source: nebulae/shaders/ray.wgsl NEB_MOST and front.wgsl HII_KNOTS, the longest walk of the three forms.
@@ -94,6 +96,11 @@ export interface ComposeChunk {
   readonly estWork: number;
 }
 
+export function spaceBytes(chunks: readonly ComposeChunk[], tilePx: number, stride: number, runs: number): number {
+  const rays = Math.floor(tilePx / stride) ** 2;
+  return runs * SPACE_PIXEL_BYTES * chunks.reduce((most, { tileBatch }) => Math.max(most, tileBatch * rays), 0);
+}
+
 export interface PassWorkBound {
   readonly pass: string;
   readonly maxWorkPerInvocation: string;
@@ -113,6 +120,7 @@ export const PASS_WORK_BOUNDS: readonly PassWorkBound[] = [
   { pass: 'binFinalizePixels', maxWorkPerInvocation: '<=28 comparisons (<=8 pts) or 8 slice reconstructions', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'reprojectPicture', maxWorkPerInvocation: '4 bilinear reads + 1 depth/motion warp', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'composeTile', maxWorkPerInvocation: `<=${MAX_PIXEL_POINT_SLOTS} point slots, <=192 O(M log M) events, <=${MAX_HETERO_SUBSTEPS} hetero substeps, analytic disc area, <=${MAX_CUSTOM_VOLUMES} volumes of <=${CUSTOM_VOLUME_STEPS} own steps and one a tree cell and point slot, <=${NEBULA_STEPS} steps in nebulae`, maxWorkPerDispatch: `<=${MAX_COMPOSE_WORK_PER_DISPATCH} ray work units` },
+  { pass: 'composeTile in a body space', maxWorkPerInvocation: `the same loop over one body's own window with <=${MAX_CUSTOM_VOLUMES} air and water volumes of <=4096 steps`, maxWorkPerDispatch: `the rays of composeTile, <=${MAX_BODY_SPACES} runs` },
   { pass: 'galaxyEscape', maxWorkPerInvocation: `1 ray of <=${MAX_MEASURE_STEPS_PER_INVOCATION} steps`, maxWorkPerDispatch: `<=${MAX_MEASURE_STEPS_PER_DISPATCH} steps, one dispatch a frame, 32 frames once a galaxy and colour` },
   { pass: 'galaxyEscapeSum', maxWorkPerInvocation: '64 pairs of rows, then 1 blend', maxWorkPerDispatch: '1 invocation' },
   { pass: 'shellOfNebula', maxWorkPerInvocation: '<=121 neighbour reads or <=70 octaves of noise', maxWorkPerDispatch: '512 x 512 texels of shape or 256 x 256 of light, <=340 dispatches in two submissions, once a shell' },

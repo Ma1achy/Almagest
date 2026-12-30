@@ -1,0 +1,61 @@
+import { expect, it, vi } from 'vitest';
+import { validateWgsl } from '../../../helpers/native/validate';
+import { shaderStats } from '../../../../../src/engine/render/matter/surface/shader';
+import { groundDraws, programName } from '../../../../../src/engine/render/ground/draws';
+import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
+import { groundRows } from '../../../../../src/engine/render/matter/surface/ground';
+import { FACETS, FACET_WORDS, HEADER, ROCK_AT, ROCK_WORDS } from '../../../../../src/engine/render/matter/surface/soil';
+import { groundPrograms } from './programs';
+
+const stages = groundPrograms();
+
+it('bounds each pipeline and compiles only the requested geometry or shading law', () => {
+  const report: Record<string, ReturnType<typeof shaderStats>> = {};
+  for (const [name, code] of Object.entries(stages)) {
+    validateWgsl(name, code);
+    const stats = report[name] = shaderStats(code);
+    // source: near grains budget in the landing compiler report and measured stone traversal in this test.
+    expect(stats.lines, name).toBeLessThanOrEqual(2354);
+    expect(stats.branches, name).toBeLessThanOrEqual(468);
+    expect(stats.loops, name).toBeLessThanOrEqual(30);
+    const geometry = code.includes('fn groundGeometry(');
+    expect(code.includes('fn groundContact('), name).toBe(geometry);
+    expect(code.includes('fn lightMatter('), name).toBe(!geometry);
+    expect(code.includes('fn rock_boulders_eval('), name).toBe(name.startsWith('ground-stones-'));
+    expect(code.includes('fn rock_columns_field_eval('), name).toBe(name === 'ground-columns');
+    expect(code.includes('fn rock_crag_field_eval('), name).toBe(name === 'ground-crags');
+    expect(code.includes('fn rock_blocks_field_eval('), name).toBe(name === 'ground-blocks');
+    expect(code.includes('textureLoad(groundIdentity'), name).toBe(name.startsWith('ground-soil-'));
+    if (geometry) expect(code).not.toContain('fn matter_sun(');
+  }
+  console.log('GROUND_STATS', JSON.stringify(report));
+}, 30000);
+
+it('keeps pending pages coarse independently and shares one shade across different solids', () => {
+  const { soil } = new FlatScene();
+  const names = ['dust', 'granite'];
+  const rows = groundRows(names, { seed: 4, ageGyr: 3, gravity: 4, rainMm: 0, air: true });
+  for (let i = 0; i < 5; i++) {
+    const start = soil.next(), node = start + HEADER + FACETS * FACET_WORDS;
+    soil.floats[node] = 1;
+    if (i === 2) {
+      soil.floats[node + 10] = .5;
+      soil.floats[start + ROCK_AT + ROCK_WORDS - 2] = .25;
+    }
+  }
+  const solids = new Map([[1, 'columns'], [2, 'blocks'], [3, 'crags']] as const);
+  const batch = { firstPage: 0, pages: 5, vertices: 96, address: 'a', ranges: [], names, frame: 0 };
+  const groups = [{ batch, index: 0, age: 0, rows, solids, sky: { radiusM: 1, scaleM: 0, angles: 0, lamps: [], occluders: [] } }];
+  const tell = vi.fn();
+  const plan = groundDraws(soil, groups, new Set(), program => program.stage === 'crags' ? undefined : programName(program), tell);
+  expect(plan.far).toEqual([{ firstPage: 3, pages: 1, vertices: 96 }]);
+  expect([...plan.shading.keys()]).toEqual(['Ground soil shading grains']);
+  expect(plan.geometry.get('Ground columns')).toEqual([{ firstPage: 1, pages: 1, vertices: 96 }]);
+  expect(plan.geometry.get('Ground stones grains')).toEqual(plan.geometry.get('Ground blocks'));
+  expect(plan.geometry.get('Ground relief grains')?.map(run => run.pages)).toEqual([2, 1]);
+  const all = groundDraws(soil, groups, new Set(), programName, tell);
+  expect(all.far).toEqual([]);
+  expect(all.geometry.get('Ground crags')).toEqual(plan.far);
+  expect(all.shading.get('Ground soil shading grains')).toEqual([{ firstPage: 0, pages: 5, vertices: 96 }]);
+  expect(tell).not.toHaveBeenCalled();
+});

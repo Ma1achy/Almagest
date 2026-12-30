@@ -248,7 +248,7 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
     computePass.dispatchWorkgroups.mockClear();
     const eyeChain = createGpuCameraChain(sim.device, builtInInstrumentRecords().eye!);
     const page = chainForPicture(eyeChain, () => ({ moment: 1_000_000n, pixelScaleArcsec: 200, adaptingCdM2: 5, meanRgb: [1, 1, 1], lamps: [{ xPx: 32, yPx: -9, depthM: Infinity, wattsPerM2: [1, 1, 1] }] }));
-    const pictured = { width: 64, height: 48, bands: { channels: [[[0.61, 1]], [[0.55, 1]], [[0.465, 1]]] as [number, number][][], z: 0 }, channels: 3 as never, buffer: dummyBuf, bytes: dummyBuf.size };
+    const pictured = { width: 64, height: 48, bands: { channels: [[[0.61, 1]], [[0.55, 1]], [[0.465, 1]]] as [number, number][][], z: 0 }, channels: 3 as never, buffer: dummyBuf, bytes: dummyBuf.size, focalPx: 100, solid: false };
     const eyeStep = { encoder: step.encoder } as never;
     expect(page.optics(pictured, eyeStep).ok).toBe(true);
     const first = computePass.dispatchWorkgroups.mock.calls.length;

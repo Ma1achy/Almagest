@@ -1,6 +1,53 @@
 import { count, finite, positive, ticks, vector } from './effect-numbers.mjs';
 
+const within = x => finite(x) && x > 0 && x < 1;
+
 export const skyEffects = {
+  bubble: (d, c) => {
+    const redshift = c.args?.indexOf('--z') ?? -1;
+    return redshift >= 0 && positive(d?.redshift) && d.redshift === Number(c.args[redshift + 1]) &&
+      d.address && positive(d.photonsPerS) && positive(d.meanFrontMpc) && d.maxFrontMpc >= d.meanFrontMpc &&
+      positive(d.boxAcrossMpc) && d.maxFrontMpc <= d.boxAcrossMpc && d.units?.meanFrontMpc === 'cMpc' &&
+      d.meanFrontMpc + ' cMpc mean ionisation front';
+  },
+  'deep-field': (d, c) => {
+    const exposure = c.args?.indexOf('--exposure') ?? -1;
+    return exposure >= 0 && d?.exposureS === Number(c.args[exposure + 1]) && positive(d.exposureS) &&
+      positive(d.fovArcsec) && count(d.galaxies) && d.galaxies > 0 && positive(d.maxRedshift) &&
+      count(d.highZCount) && d.highZCount <= d.galaxies &&
+      [d.noiseSigmaNJy, d.unresolvedWm2Sr].every(bands => vector(bands) && bands.every(positive)) &&
+      d.units?.noiseSigmaNJy === 'nJy' && d.galaxies + ' galaxies in ' + d.exposureS + ' s';
+  },
+  'early-flight': (d, c) => {
+    const steps = c.args?.indexOf('--steps') ?? -1;
+    if (steps < 0 || d?.steps !== Number(c.args[steps + 1]) || !Array.isArray(d.waypoints) ||
+      d.waypoints.length !== d.steps || d.waypoints.length < 2) return false;
+    const first = d.waypoints[0], last = d.waypoints.at(-1);
+    return first.regime === 'home' && first.distanceMpc === 0 && last.regime === 'recombination' &&
+      d.waypoints.every((point, i, all) => point.index === i && positive(point.ageGyr) && positive(point.skyTemperatureK) &&
+        finite(point.neutralFraction) && point.neutralFraction >= 0 && point.neutralFraction <= 1 &&
+        (!i || point.distanceMpc > all[i - 1].distanceMpc && point.ageGyr < all[i - 1].ageGyr)) &&
+      d.units?.distanceMpc === 'cMpc' && d.steps + ' waypoints to first light';
+  },
+  motion: (d, c) => d?.scenario === c.args?.[1] && d.deterministic === true && positive(d.shutterS) &&
+    count(d.probeCount) && d.probeCount > 0 && finite(d.maxMotionErrorPx) && finite(d.meanMotionErrorPx) &&
+    d.meanMotionErrorPx >= 0 && d.meanMotionErrorPx <= d.maxMotionErrorPx &&
+    count(d.vectors?.movingPixels) && d.vectors.movingPixels > 0 &&
+    d.vectors.movingPixels <= d.widthPx * d.heightPx && positive(d.vectors.meanSpeedPx) &&
+    d.vectors.maxSpeedPx >= d.vectors.meanSpeedPx && d.vectors.movingPixels + ' moving pixels',
+  'galaxy-volume': (d, c) => !!d?.address && d.address === c.args?.[0] && vector(d.positionKpc) && d.positionKpc.every((x, i) => x === Number(c.args[i + 1])) &&
+    positive(d.circularSpeedKmS) && positive(d.stellarMassMsun) && d.haloMassMsun > d.stellarMassMsun && finite(d.dustExtinctionPerKpc) && d.dustExtinctionPerKpc >= 0 &&
+    vector(d.kExt) && d.kExt.every(positive) && vector(d.albedo) && d.albedo.every(within) && count(d.nebulaCount) && d.dustExtinctionPerKpc + ' of dust a kpc',
+  'light-picture': d => ['pixels', 'tiles', 'passes', 'samples', 'primitiveCount', 'matterUploadedBytes'].every(key => count(d?.[key])) && positive(d.stride) &&
+    ['pageLightMs', 'gatherMs', 'packMs', 'uploadMs'].every(key => finite(d[key]) && d[key] >= 0 && d.units?.[key] === 'ms') &&
+    typeof d.exact === 'boolean' && typeof d.settled === 'boolean' && d.samples + ' samples in ' + d.tiles + ' tiles',
+  'light-within': d => d?.thicknessM === 0.002 && d.packets === 4096 && positive(d.events) && vector(d.absorbed) &&
+    d.absorbed.every((held, band) => Math.abs(held + [d.front, d.rear].reduce((sum, side) => sum + side.ballistic[band] + side.single[band] + side.multiple[band], 0) - 1) < 1e-6) &&
+    'all light of ' + d.packets + ' packets thrown back, let through or held',
+  optics: d => d?.thicknessM === 0.004 && d.angleDeg === 35 && d.index === 1.52 && within(d.surfaceReflectance) &&
+    Math.abs(d.pathLengthM - d.thicknessM / Math.sqrt(1 - (Math.sin(d.angleDeg * Math.PI / 180) / d.index) ** 2)) < 1e-9 &&
+    Math.abs(Math.sin(d.criticalAngleDeg * Math.PI / 180) * d.index - 1) < 1e-9 && vector(d.beamTransmittance) && d.beamTransmittance.every(within) &&
+    d.units?.pathLengthM === 'm' && d.pathLengthM + ' m through the slab',
   camera: (d, c) => d?.focalLengthMm === 50 && d.sensorShortMm === 24 && positive(d.focalPx) &&
     positive(c.cameraBefore?.focalPx) && d.focalPx !== c.cameraBefore.focalPx && d.focalPx === c.camera?.focalPx &&
     d.fovYDeg === c.camera.fovYDeg && d.fovYDeg + ' degrees read back',

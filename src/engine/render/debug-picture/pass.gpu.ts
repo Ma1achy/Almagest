@@ -1,3 +1,7 @@
+import { transportKey, type BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation-key';
+import { LookChain } from '../camera/developed/chain.gpu';
+import { lookedAt } from '../camera/developed/numbers';
+import type { LookId } from '../camera/graph/looks';
 import { FrameLight } from './light';
 import { heard, noteFault } from '../../../core/workers/spawn';
 import { attemptAsync, attempt, failed, type Result } from '../../../core/result';
@@ -102,6 +106,17 @@ export class FlatHost implements Host<FlatFrame> {
   }
   get lightWaiting() { return !!this.screenMode && (this.openingScreen || !!this.screen?.waiting); }
   get lightStats() { return this.screen?.stats; }
+  private readonly looks: LookChain;
+  private seenKey?: string;
+  see(obs: BandObservation | undefined, look: LookId | undefined): boolean {
+    const key = [look, obs && [obs.look, obs.displayGainMult, transportKey(obs)].join()].join('/');
+    if (this.seenKey !== key) {
+      this.seenKey = key;
+      this.looks.asked = look && lookedAt(obs, look);
+      this.redraw();
+    }
+    return this.light.observe(this.looks.asked?.obs ?? obs);
+  }
   setCameraChain<Optical, Signal, Developed>(chain?: GpuCameraChain<Optical, Signal, Developed>) {
     this.applyCameraChain = screen => screen.setCameraChain(chain);
     this.screen?.setCameraChain(chain);
@@ -111,7 +126,7 @@ export class FlatHost implements Host<FlatFrame> {
   readonly webMarks: WebMarks;
   get chipMs() { return this.time?.ms ?? null; }
   get bytes() {
-    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes + (this.matter?.bytes ?? 0) + (this.screen?.bytes ?? 0);
+    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes + (this.matter?.bytes ?? 0) + (this.screen?.bytes ?? 0) + this.looks.bytes;
     for (const host of this.picture.readings) bytes += host.bytes;
     for (const group of this.groups) bytes += group.buffer?.size ?? 0;
     // source: depth32float, the flat colour targets and the two timestamp buffers
@@ -139,6 +154,8 @@ export class FlatHost implements Host<FlatFrame> {
     context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
     this.passes = new FlatPasses(overlay);
     this.light.onBands = this.wake;
+    this.looks = new LookChain(device, this.wake);
+    this.setCameraChain(this.looks);
     if (timing && device.features.has('timestamp-query')) this.time = new FlatTime(device);
   }
 
@@ -412,6 +429,7 @@ export class FlatHost implements Host<FlatFrame> {
   destroy() {
     this.destroyed = true;
     this.screen?.destroy();
+    this.looks.destroy();
     this.screen = undefined;
     this.picture.destroy();
     this.matter?.destroy();

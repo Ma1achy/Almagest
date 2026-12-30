@@ -1,3 +1,4 @@
+import type { PageRun } from '../../ground/draws';
 import { attempt, failed, succeeded, type Result } from '../../../../core/result';
 import type { FlatFrame } from '../../frame/hosts';
 import { uploadRows } from '../../debug-picture/rows.gpu';
@@ -66,8 +67,10 @@ export class SurfacePages {
     for (const { index, sky } of this.groups) if (sky.angles) pass.draw(3, 1, 0, 0x40000000 + index);
   }
 
-  drawSoil(pass: GPURenderPassEncoder) {
-    for (const { batch } of this.groups) pass.draw(batch.vertices, batch.pages, 0, 0x80000000 + batch.firstPage);
+  drawSoil(pass: GPURenderPassEncoder, runs?: readonly PageRun[]) {
+    const draw = (batch: PageRun) => pass.draw(batch.vertices, batch.pages, 0, 0x80000000 + batch.firstPage);
+    if (runs) runs.forEach(draw);
+    else for (const { batch } of this.groups) draw(batch);
   }
 
   draw(pass: GPURenderPassEncoder, debug: boolean) {

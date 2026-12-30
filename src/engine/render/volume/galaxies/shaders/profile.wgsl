@@ -36,16 +36,9 @@ fn galExpCdfDiff(da: f32, db: f32, h: f32) -> f32 {
   return galExpCdf(db, hh) - galExpCdf(da, hh);
 }
 
-// source: Abramowitz & Stegun 7.1.26 erf approximation (|err| < 1.5e-7).
-fn galErf(x: f32) -> f32 {
-  let t = 1.0 / (1.0 + 0.3275911 * abs(x));
-  let y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-min(x * x, 60.0));
-  return select(-y, y, x >= 0.0);
-}
-
 fn galGaussCdf(d: f32, h: f32) -> f32 {
   let hh = max(h, 1e-6);
-  return 0.5 * galErf(d / (1.414213562 * hh));
+  return 0.5 * erf(d / (1.414213562 * hh));
 }
 
 // source: good-march vt-sample.wgsl vt_profile_at inverse CDF of exp(-|x|) over [a, b].

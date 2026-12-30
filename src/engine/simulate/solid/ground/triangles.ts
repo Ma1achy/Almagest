@@ -90,6 +90,12 @@ export class Ground {
     const { face, i, j, low } = this.cell(d), t = this.pair(face, i, j), o = low ? 0 : 9;
     return [[t[o]!, t[o + 1]!, t[o + 2]!], [t[o + 3]!, t[o + 4]!, t[o + 5]!], [t[o + 6]!, t[o + 7]!, t[o + 8]!]];
   }
+  warm(d: Vector3): void {
+    const { face, i, j } = this.cell(d);
+    const a = Math.floor(i / this.side), b = Math.floor(j / this.side);
+    if (this.blocks.has(this.key(face, a, b)) || this.relief.uncertainM?.(d) === NOT_MADE) return;
+    this.block(face, a, b);
+  }
   height(d: Vector3): number { const [a, b, c] = this.under(d), n = cross(sub(b, a), sub(c, a)); return dot(n, a) / dot(n, d) - this.relief.radiusM; }
   faces(d: Vector3): Vector3 { const [a, b, c] = this.under(d), n = unit(cross(sub(b, a), sub(c, a))); return dot(n, d) < 0 ? mul(n, -1) : n; }
   matter(d: Vector3, h: number): Matter { return this.relief.matter?.(d, h) ?? ROCK; }

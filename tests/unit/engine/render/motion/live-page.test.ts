@@ -119,8 +119,8 @@ describe('MotionHost live-page wiring (plug -> host -> LightScene -> blur)', () 
     const inBuf = gpu.device.createBuffer({ label: 'in-rad', size: 64 * 40 * 48, usage: 128 });
     const enc = gpu.device.createCommandEncoder();
     const res = chained.optics(
-      { width: 64, height: 40, bands: visibleBands, channels, buffer: inBuf, bytes: 64 * 40 * 48 },
-      { encoder: enc, exposure: { gain: 1 }, film: { grey: 0.18, contrast: 1, latitude: 4, toe: 0.02 }, mode: 'light' },
+      { width: 64, height: 40, bands: visibleBands, channels, buffer: inBuf, bytes: 64 * 40 * 48, focalPx: 40, solid: false },
+      { encoder: enc, exposure: { gain: 1 }, film: { grey: 0.18, contrast: 1, latitude: 4, toe: 0.02 }, mode: 'light', meter: inBuf },
     );
     expect(res.ok).toBe(true);
     expect(gpu.dispatches).toContain('Motion shutter blur');

@@ -9,9 +9,9 @@ export * from './disc-pattern';
 export * from './disc/warp';
 export * from './disc/stellar-response';
 
-export function buildGalaxyStructureContext(given: ProceduralGalaxyParams, isolated = true, patternOnly = false): GalaxyStructureContext {
-  const { ctx, model } = discPattern(given, isolated, patternOnly);
-  if (!patternOnly && ctx.equilibriumGas && model.profiles) {
+export function buildGalaxyStructureContext(given: ProceduralGalaxyParams, includeGas = true, patternOnly = false): GalaxyStructureContext {
+  const { ctx, model } = discPattern(given, patternOnly);
+  if (includeGas && !patternOnly && model.profiles) {
     ctx.superbubbles = [];
     ctx.gas = new AnalyticDiscGas(model, model.profiles, ctx);
     const uneven = unevenTable(ctx, kpc => verticalAt(ctx.gas!.tables.vertical, kpc).H2.rms / 1000, spiralArmAngleAtR);

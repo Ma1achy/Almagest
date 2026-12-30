@@ -10,33 +10,33 @@ const MIN_KEEP = 1e-6;
 
 const radius = (p: Vec3) => Math.hypot(p[0], p[1], p[2]);
 
-export function overM(face: number, coarse: readonly Vec3[], fine: readonly Vec3[], q: number): number {
+function projectedRadii(face: number, coarse: readonly Vec3[], fine: readonly Vec3[], q: number,
+  each: (point: Vec3, ratio: number) => void): void {
   const axis = axisOf(face), row = SIDE + 1, one = (i: number) => 1 / Math.abs(coarse[i]![axis]!);
-  let most = -Infinity;
   for (let y = 0, n = 0; y <= SIDE; y++) for (let x = 0; x <= SIDE; x++, n++) {
     const u = SIDE / 2 * (q & 1) + x / 2, v = SIDE / 2 * (q >> 1) + y / 2;
     const i = Math.min(Math.floor(u), SIDE - 1), j = Math.min(Math.floor(v), SIDE - 1), a = j * row + i, fu = u - i, fv = v - j;
     const inverse = fu + fv <= 1
       ? (1 - fu - fv) * one(a) + fu * one(a + 1) + fv * one(a + row)
       : (fu + fv - 1) * one(a + row + 1) + (1 - fu) * one(a + row) + (1 - fv) * one(a + 1);
-    const p = fine[n]!;
-    most = Math.max(most, radius(p) * (1 / (Math.abs(p[axis]!) * inverse) - 1));
+    const point = fine[n]!;
+    each(point, Math.abs(point[axis]!) * inverse);
   }
+}
+
+export function overM(face: number, coarse: readonly Vec3[], fine: readonly Vec3[], q: number): number {
+  let most = -Infinity;
+  projectedRadii(face, coarse, fine, q, (point, ratio) => {
+    most = Math.max(most, radius(point) * (1 / ratio - 1));
+  });
   return most;
 }
 
 function fitRatio(face: number, coarse: readonly Vec3[], fine: readonly Vec3[], q: number): number {
-  const axis = axisOf(face), row = SIDE + 1, one = (i: number) => 1 / Math.abs(coarse[i]![axis]!);
   let least = 1;
-  for (let y = 0, n = 0; y <= SIDE; y++) for (let x = 0; x <= SIDE; x++, n++) {
-    const u = SIDE / 2 * (q & 1) + x / 2, v = SIDE / 2 * (q >> 1) + y / 2;
-    const i = Math.min(Math.floor(u), SIDE - 1), j = Math.min(Math.floor(v), SIDE - 1), a = j * row + i, fu = u - i, fv = v - j;
-    const inverse = fu + fv <= 1
-      ? (1 - fu - fv) * one(a) + fu * one(a + 1) + fv * one(a + row)
-      : (fu + fv - 1) * one(a + row + 1) + (1 - fu) * one(a + row) + (1 - fv) * one(a + 1);
-    const ratio = Math.abs(fine[n]![axis]!) * inverse;
+  projectedRadii(face, coarse, fine, q, (_, ratio) => {
     if (ratio < least) least = ratio;
-  }
+  });
   return Math.max(MIN_KEEP, least);
 }
 

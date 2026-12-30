@@ -27,7 +27,7 @@ it('shows bed transmission at the picture date and reports a missing column on t
       return succeeded<Waters>({ at({ heightM = 0 }) {
         depths.push(-heightM);
         if (asked.moment === 2n && heightM < 0) return failed({ kind: 'part-not-in-yet', what: 'bed light' });
-        return succeeded({ surfacePresent: true, surfaceLevelM: 0, depthM: 2, ice: { lightTransmissionShare: 0.5 },
+        return succeeded({ surfacePresent: true, surfaceLevelM: 0, depthM: 2, wave: { horizontalEastM: .25, horizontalNorthM: .5 }, ice: { lightTransmissionShare: 0.5 },
           column: { optics: { blueGreenRedWm2: heightM < 0 ? [3, 2, 1] : [4, 4, 4] } } } as unknown as WaterReading);
       } });
     },
@@ -51,6 +51,7 @@ it('shows bed transmission at the picture date and reports a missing column on t
     world.drawView!(out, 'thickness', ask.request);
     if (time === 1n) {
       expect(out.marks.count).toBe(1);
+      expect(Array.from(out.marks.floats.slice(0, 3))).toEqual([1000, .25, .5]);
       expect(out.marks.words[3]).toBe(packRgba(0.125, 0.25, 0.375) >>> 0);
     } else {
       expect(out.marks.count).toBe(0);

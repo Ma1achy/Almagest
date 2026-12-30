@@ -175,14 +175,15 @@ export class CameraStarfieldRefiner extends ProjectedCells {
       return true;
     }, walk);
 
+    for (let i = 0, at = 0; i < written; i++, at += stride) {
+      const weight = weightStartIdx + i;
+      if (weights[weight] && !view.visible(records[at]!, records[at + 1]!, records[at + 2]!)) weights[weight] = 0;
+    }
     if (records !== outSplats) {
       written = compactStars(
         records, weights, owners, outSplats, outWeights, outSourceAnchors, weightStartIdx, written, maxDynamicSlots,
         view, spans,
       );
-    }
-    for (let i = 0, at = 0; i < written; i++, at += stride) {
-      if (!view.visible(outSplats[at]!, outSplats[at + 1]!, outSplats[at + 2]!)) outWeights[weightStartIdx + i] = 0;
     }
     if (collectDebug) {
       let first = 0;

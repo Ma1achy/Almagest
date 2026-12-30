@@ -2,7 +2,6 @@ export const CAMERA = {
   "inclDeg": 45,
   "azDeg": 20,
   "paDeg": 0,
-  "winding": 1,
   "zoom": 1,
   "width": 512,
   "height": 512,

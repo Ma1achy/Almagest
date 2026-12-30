@@ -3,7 +3,10 @@ import { expect, it } from 'vitest';
 import type { CameraState } from '../../../../../../../src/engine/render/camera/flight/state';
 import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
-import { encodeCellKey53, hashCellKey } from '../../../../../../../src/universe/web/lattice';
+import { buildGalaxyStructureContext } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import { SplatBufferWriter } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/writer';
+import { writePoint } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/points';
+import { encodeCellKey53, hashCellKey, vtCellSize } from '../../../../../../../src/universe/web/lattice';
 import {
   packPopulationBits, packSplatFlags, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype,
   SplatComponent, SplatProvenance, Word,
@@ -13,7 +16,7 @@ it('packs independent coarse and binary cells when reusing the point writer', as
   const { MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose } = await import('../../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way');
   const model = generateProceduralSplats({ ...PRESETS.spiral, ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE });
   const camera: CameraState = {
-    inclDeg: 0, azDeg: 0, paDeg: 0, winding: 1, zoom: 1, width: 1280, height: 860,
+    inclDeg: 0, azDeg: 0, paDeg: 0, zoom: 1, width: 1280, height: 860,
     baseScale256: 58.327, panGal: [0, 0, 0], ...sunPose(0, 0, 40), flyPos: [0, 0, 0], nearClip: 1.5e-4,
   };
   const worker = new CameraStarfieldRefiner(true);
@@ -48,37 +51,26 @@ it('packs independent coarse and binary cells when reusing the point writer', as
   expect(binaries).toBeGreaterThan(0);
 });
 
-it('uploads every changed record when the flux cut moves inside a cell', () => {
-  const model = generateProceduralSplats({ ...PRESETS.spiral, seed: 628, nFgStars: 0, gcSwarm: 0.8 });
-  const target = model.structureCtx.anchors.find(anchor =>
-    anchor.kind === 1 && anchor.lum1e6Lsun > 2 && anchor.x > 0.5,
-  )!;
-  const camera: CameraState = {
-    mode: 'orbit', inclDeg: 22, azDeg: 0, paDeg: 0, winding: 1,
-    zoom: 36, width: 1280, height: 1280, baseScale256: 58.32701158731756,
-    panGal: [target.x, target.y, target.z],
-  };
-  const donor = new CameraStarfieldRefiner();
-  const refiner = new CameraStarfieldRefiner();
-  for (const starfield of [donor, refiner]) {
-    starfield.setModel('partial-copy', model.structureCtx, model.resolvedStarLum1e6LsunR);
-  }
+const budgetSight = {
+  eye: [0, 0, 0], origin: [0, 0, 0], shift: 0, axial: 0,
+  rotation: Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1),
+  focalPx: 640, widthPx: 1280, heightPx: 860, key: 'budget',
+} satisfies Parameters<CameraStarfieldRefiner['updateDynamicOctree']>[0];
 
-  const cell = donor.generatePrefetchCellsForPoses([stellarView(camera)], new Set(), 1500).find(
-    entry => entry.buffer.byteLength > 0,
-  )!;
-  const stride = RADIATIVE_SPLAT_3D_FLOATS;
-  const pattern = new Float32Array(cell.buffer);
-  const initialCount = 76000;
-  const oversized = new Float32Array((initialCount + 17) * stride);
-  for (let i = 0; i < oversized.length; i += pattern.length) {
-    oversized.set(pattern.subarray(0, Math.min(pattern.length, oversized.length - i)), i);
+it('uploads every changed record when the flux cut moves inside a cell', () => {
+  const refiner = new CameraStarfieldRefiner();
+  refiner.setWorkerContext('partial-copy', buildGalaxyStructureContext(PRESETS.spiral));
+  const stride = RADIATIVE_SPLAT_3D_FLOATS, initialCount = 76000;
+  const count = initialCount + 17, oversized = new SplatBufferWriter(count);
+  for (let i = 0; i < count; i++) {
+    writePoint(oversized, 0, 0, -vtCellSize(1) / 2, 1 + i / count, 9, 0, .0005, 0, i);
   }
-  expect(refiner.ingestPrefetchedCells('partial-copy', [{ key53: cell.key53, buffer: oversized.buffer }])).toBe(1);
+  const key53 = encodeCellKey53(1, 0, 0, -1);
+  expect(refiner.ingestPrefetchedCells('partial-copy', [{ key53, buffer: oversized.buf.buffer }])).toBe(1);
 
   const packed = new Float32Array((initialCount + 1) * stride);
   const weights = new Float32Array(initialCount + 1);
-  const capture = (count: number) => refiner.updateDynamicOctree(stellarView(camera), packed, weights, 0, count);
+  const capture = (limit: number) => refiner.updateDynamicOctree(budgetSight, packed, weights, 0, limit);
   const shadow = new Uint32Array(packed.length);
   const words = new Uint32Array(packed.buffer);
   for (const limit of [initialCount, 1024, 1025, initialCount + 1, initialCount]) {
@@ -117,7 +109,7 @@ it('reuses gas-backed stars across dust edits only with identical luminosity and
   const {MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose} = await import('../../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way');
   const p = {...PRESETS.spiral, ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE};
   const camera: CameraState = {
-    inclDeg: 0, azDeg: 0, paDeg: 0, winding: 1, zoom: 1, width: 1280, height: 800,
+    inclDeg: 0, azDeg: 0, paDeg: 0, zoom: 1, width: 1280, height: 800,
     baseScale256: 58.327, panGal: [0, 0, 0], ...sunPose(0, 0),
   };
   const warm = new CameraStarfieldRefiner(true);
@@ -155,12 +147,35 @@ it('reuses gas-backed stars across dust edits only with identical luminosity and
   }
 });
 
+it('spends the last point slot on a visible star when a brighter star is behind the camera', () => {
+  const distance = vtCellSize(1) / 2;
+  const behind = new SplatBufferWriter(1);
+  writePoint(behind, 0, 0, distance, 10, 9, 0, .0005, 0, 1);
+  const ahead = new SplatBufferWriter(1);
+  writePoint(ahead, 0, 0, -distance, 1, 9, 0, .0005, 0, 2);
+  const empty = new Float32Array();
+  class FixedStars extends CameraStarfieldRefiner {
+    protected override visibleCell(level: number, x: number, y: number, z: number) {
+      const atTestLevel = level === 1 && x === 0 && y === 0;
+      const block = atTestLevel && z === 0 ? behind.buf : atTestLevel && z === -1 ? ahead.buf : empty;
+      return { block, hit: true };
+    }
+  }
+  const refiner = new FixedStars();
+  refiner.setWorkerContext('budget', buildGalaxyStructureContext(PRESETS.spiral));
+  const point = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS), weight = new Float32Array(1);
+  const { dynamicPrimCount } = refiner.updateDynamicOctree(budgetSight, point, weight, 0, 1);
+  expect(dynamicPrimCount).toBe(1);
+  expect(new Uint32Array(point.buffer)[Word.seed_id]).toBe(2);
+  expect(weight[0]).toBeGreaterThan(0);
+});
+
 it('publishes the same disc cut on a cold jump, a prefetched flight and a revisit', async () => {
   const { MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose } = await import('../../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way');
   const { trajectory } = await import('../../../../../../motion-paths');
   const model = generateProceduralSplats({ ...PRESETS.spiral, ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE });
   const flight = trajectory('disc', {
-    inclDeg: 0, azDeg: 0, paDeg: 0, winding: 1, zoom: 1, width: 1280, height: 860,
+    inclDeg: 0, azDeg: 0, paDeg: 0, zoom: 1, width: 1280, height: 860,
     baseScale256: 58.327, panGal: [0, 0, 0], ...sunPose(0, 0, 40),
   });
   const target = flight[85]!.pose;

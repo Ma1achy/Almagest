@@ -3,8 +3,7 @@ import { filmCamera } from '../film/camera';
 import { finite3 } from '../../../core/math/geometry/finite3';
 import type { FilmId } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 import { makeDefaultObs } from './defaults';
-import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, orbitRotationMatrix, TOO_SHORT, type CameraState } from './flight/state';
-import { mat3ToQuat } from '../../../core/physics/frames/rotation';
+import { cameraEye, cameraFocalPx, cameraFrame, cameraQuaternion, cameraRotationMatrix, defaultCamera, TOO_SHORT, type CameraState } from './flight/state';
 import { PHYSICAL_CAMERA_PRESETS } from '../../run/config/physical-cameras.gen';
 import { resolveCameraPresetForState } from './optics';
 import { eyeNearby } from './grid';
@@ -28,7 +27,7 @@ export interface CameraStateV2 {
   focusDistance_kpc: number | 'infinity';
   digitalCrop: {cx: number; cy: number; factor: number} | null;
   roll_rad: number;
-  navigation: Pick<CameraState,'galacticLatitudeDeg'|'inclDeg'|'azDeg'|'paDeg'|'winding'|'baseScale256'|'flySpeed'|
+  navigation: Pick<CameraState,'galacticLatitudeDeg'|'inclDeg'|'azDeg'|'paDeg'|'baseScale256'|'flySpeed'|
     'aim'|'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'|'ownFraming'|'filmFocalMm'> & {
       zoom?: number};
   scene?: Partial<Pick<CameraState, 'deviceId'|'focalLength_mm'|'framingCrop'|'flyPos'|'panGal'|'orbitDistance'|'fovYDeg'|'zoom'|'digitalZoom'|'sensorShortMm'>>;
@@ -63,11 +62,11 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const framingCrop = film?.framingCrop ?? (c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : alexa ? 1 : fpx*pitch/focalLength_mm);
   const factor = framingCrop * (film ? 1 : c.digitalZoom ?? 1);
   const pitchMm = film ? film.sensorShortMm! / Math.min(c.width,c.height) : alexa ? pitch : focalLength_mm * framingCrop / fpx;
-  const {galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,ownFraming,filmFocalMm,zoom} = c;
+  const {galacticLatitudeDeg,inclDeg,azDeg,paDeg,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,ownFraming,filmFocalMm,zoom} = c;
   return {
     schema:2, anchor:{frame:'galaxy',kpcPerUnit:k}, position_kpc:scale(eye,k),
     pivot_kpc:fly ? null : scale(c.panGal,k),
-    orientation:fly ? c.flyQuat! : mat3ToQuat(orbitRotationMatrix({...c,winding:1})),
+    orientation:cameraQuaternion(c),
     device:stock ?? device.presetId, focalLength_mm,
     sensor:{width_mm:c.width*pitchMm,height_mm:c.height*pitchMm,pxW:c.width,pxH:c.height},
     projection:'rectilinear', focusDistance_kpc:fly ? 'infinity' : d*k,
@@ -75,7 +74,7 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
     roll_rad:fly ? c.flyBankRad ?? 0 : paDeg*Math.PI/180,
     scene:{panGal:c.panGal,flyPos:c.flyPos,orbitDistance:c.orbitDistance,
       ...!film && {fovYDeg:c.fovYDeg,zoom:c.zoom,digitalZoom:c.digitalZoom,sensorShortMm:c.sensorShortMm}},
-    navigation:{aim:finite3(c.aim) ? [...c.aim] : undefined,galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,ownFraming,filmFocalMm,...(fly ? {zoom} : {})},
+    navigation:{aim:finite3(c.aim) ? [...c.aim] : undefined,galacticLatitudeDeg,inclDeg,azDeg,paDeg,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,ownFraming,filmFocalMm,...(fly ? {zoom} : {})},
   };
 }
 

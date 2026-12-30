@@ -1,5 +1,5 @@
 import * as det from '../../../core/math/det';
-import { cie } from '../../../core/physics/light/cie';
+import { cie, xyzToRgb } from '../../../core/physics/light/cie';
 import { planckUm } from '../../../core/physics/light/planck';
 import { rec709Luma } from '../../../core/physics/light/srgb.twin';
 import { gasScaleM } from '../../../core/physics/matter/gas-scale';
@@ -75,9 +75,8 @@ export function starRgbTint(temperatureK: number): readonly [number, number, num
     y += cmf[1] * rad;
     z += cmf[2] * rad;
   }
-  const r = Math.max(0.01, 3.2406 * x - 1.5372 * y - 0.4986 * z);
-  const g = Math.max(0.01, -0.9689 * x + 1.8758 * y + 0.0415 * z);
-  const b = Math.max(0.01, 0.0557 * x - 0.2040 * y + 1.0570 * z);
+  const [red, green, blue] = xyzToRgb([x, y, z]);
+  const r = Math.max(0.01, red), g = Math.max(0.01, green), b = Math.max(0.01, blue);
   const lum = rec709Luma([r, g, b]);
   const inv = lum > 0 ? 1 / lum : 1;
   return [r * inv, g * inv, b * inv];

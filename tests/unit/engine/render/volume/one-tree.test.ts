@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { positionAt, childFrame, convert, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
+import { qmul } from '../../../../../src/core/math/vec';
 import { VtTree } from '../../../../../src/engine/render/volume/tree/index';
 import { VtResidency, type Vector3, type VtContent } from '../../../../../src/engine/render/volume/tree/residency';
 import { VT_BUDGET, VT_CONTENT_CAP } from '../../../../../src/engine/render/volume/scene/index';
@@ -23,7 +24,7 @@ import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/in
 import { buildGalaxyStructureContext } from '../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { CameraStarfieldRefiner } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 import { projectedFraction, stellarView } from '../../../../../src/engine/render/camera/flight/stellar';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../../src/makers/cosmos/galaxy/types';
+import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../../../../src/makers/cosmos/galaxy/types';
 
 const ctx = buildGalaxyStructureContext(findScenario('milky_way')!.params);
 const kpcPerUnit = ctx.gas!.tables.kpcPerUnit;
@@ -75,8 +76,7 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
     const stars = new CameraStarfieldRefiner();
     stars.setWorkerContext('disc', ctx);
     const poses = [camera, { ...camera, azDeg: camera.azDeg + .25, flyQuat: sunPose(.25, 0).flyQuat }];
-    const picture = (frame: number) => {
-      const cam = poses[frame % 2]!;
+    const picture = (frame: number, cam = poses[frame % 2]!) => {
       const stats = stars.updateDynamicOctree(stellarView(cam), records, weights, 0, weights.length, false, undefined, projectedFraction(cam),
         view => cut.gather(sc, view, velocity));
       cut.fills(sc, cameraEye(cam), velocity, 2 / Math.fround(cameraFocalPx(cam)), frame);
@@ -85,6 +85,11 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
     const n = picture(0);
     const digest = () => fingerprint(records.subarray(0, n * stride), weights.subarray(0, n), tree.nodeBuffer());
     const first = digest();
+    if (i === 0) {
+      const heights = Array.from({ length: n }, (_, j) => records[j * stride + Word.pos + 2]!);
+      expect(Math.min(...heights)).toBeLessThan(0);
+      expect(Math.max(...heights)).toBeGreaterThan(0);
+    }
     if (camera.mode === 'fly') {
       const beforeTurn = fingerprint(records.subarray(0, n * stride));
       const turned = picture(1);
@@ -92,6 +97,13 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
       expect(fingerprint(records.subarray(0, turned * stride))).toBe(beforeTurn);
       picture(0);
     }
+    const reversed = camera.mode === 'fly'
+      ? { ...camera, flyQuat: qmul([0, 0, 1, 0], camera.flyQuat!) }
+      : { ...camera, paDeg: camera.paDeg + 180 };
+    const ordered = fingerprint(records.subarray(0, n * stride), weights.subarray(0, n));
+    expect(picture(0, reversed)).toBe(n);
+    expect(fingerprint(records.subarray(0, n * stride), weights.subarray(0, n))).toBe(ordered);
+    picture(0);
     const batch = 64;
     let frame = 1;
     const samples: number[] = [];
@@ -104,7 +116,7 @@ it('keeps the ordered stars, weights and brick words of four moving views', () =
     expect(digest()).toBe(first);
     return first;
   });
-  expect(cuts).toEqual(['8f046d01', '820d9775', '9344bc34', '8702b3cc']);
+  expect(cuts).toEqual(['699818a', '80daf42e', '4ef119fc', '988e178c']);
 });
 
 it('assigns each signed cell once, even across the root edge, a full tree and a gap over 32 levels', () => {

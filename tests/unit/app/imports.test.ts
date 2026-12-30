@@ -1,5 +1,9 @@
+import { posix } from 'node:path';
 import { expect, it } from 'vitest';
 import { barePage, places, read } from '../../../tools/checks/rules.mjs';
+import motion from '../../../src/engine/render/motion/plug';
+import { picturesOf } from '../../../src/session/plug/pictures';
+import waters from '../../../src/session/waters/plug';
 
 it.each([
   "import '../engine/renderer'",
@@ -41,6 +45,18 @@ it('opens the ground maker on demand while keeping to the flat shader, its views
   expect(info.files).not.toContain('src/engine/renderer.ts');
   expect(info.files).not.toContain('src/engine/renderer-owner.ts');
   expect(files.get('src/session/workers/address.worker.ts')).toContain("import('./crew')");
+});
+
+it('opens the water pass late, by the same door as every other picture host', () => {
+  const files = read('.'), entry = 'src/app/main.ts';
+  const pass = 'src/engine/render/waters/pass.gpu.ts', card = 'src/session/waters/plug.ts';
+  const path = posix.relative(posix.dirname(entry), pass).slice(0, -3);
+  expect(picturesOf([motion, waters], { seed: 1, how: undefined }).map(part => part.host)).toEqual(['body', 'water']);
+  expect(files.get(card)).toMatch(/import\(['"]\.\.\/\.\.\/engine\/render\/waters\/pass\.gpu['"]\)/);
+  const others = [...files].filter(([file, text]) => file !== card && file.endsWith('.ts') && text.includes('waters/pass.gpu'));
+  expect(others).toEqual([]);
+  const planted = new Map([[entry, `import '${path}';`], [pass, '']]);
+  expect(barePage(planted).violations.map(v => v.key)).toEqual([entry + ': loads ' + pass]);
 });
 
 it('counts each live file once and ignores erased types', () => {

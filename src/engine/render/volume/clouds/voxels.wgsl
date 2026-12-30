@@ -54,16 +54,10 @@ fn vox_read(base: u32, vi: u32, p: vec3f) -> VoxRead {
   let o = (k * nx + j) * nx + i;
   let nn = nx * nx;
   let off = vat.x;
-  let c000 = vox_cell(off, o);
-  let c100 = vox_cell(off, o + 1u);
-  let c010 = vox_cell(off, o + nx);
-  let c110 = vox_cell(off, o + nx + 1u);
-  let c001 = vox_cell(off, o + nn);
-  let c101 = vox_cell(off, o + nn + 1u);
-  let c011 = vox_cell(off, o + nn + nx);
-  let c111 = vox_cell(off, o + nn + nx + 1u);
-  let lo = mix(mix(c000, c100, a), mix(c010, c110, a), b);
-  let hi = mix(mix(c001, c101, a), mix(c011, c111, a), b);
+  var at: array<vec2f, 8>;
+  for (var m = 0u; m < 8u; m++) { at[m] = vox_cell(off, o + (m & 1u) + ((m >> 1u) & 1u) * nx + (m >> 2u) * nn); }
+  let lo = mix(mix(at[0], at[1], a), mix(at[2], at[3], a), b);
+  let hi = mix(mix(at[4], at[5], a), mix(at[6], at[7], a), b);
   let r = mix(lo, hi, t);
   let foot = cl_field(vat.y + j * nx + i);
   return VoxRead(r.x, r.y, foot, true);

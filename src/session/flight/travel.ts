@@ -2,7 +2,7 @@ import { flightLens } from '../../engine/render/camera/flight/field-of-view';
 import { noteFault } from '../../core/workers/spawn';
 import { failed, succeeded, type Result } from '../../core/result';
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, orbitRotationMatrix, ride } from '../../engine/render/camera/flight/state';
-import { mat3ToQuat } from '../../core/physics/frames/rotation';
+import { cameraQuaternionFromRows } from '../../engine/render/camera/flight/orientation';
 import type { Reframed } from '../../core/physics/frames/reframe';
 import { type FlightFrames } from '../../core/physics/frames/flight';
 import { positionAt, convert, settle, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
@@ -193,7 +193,7 @@ export class BareTravel {
   put({ at, rows }: Place, frame: Frame = this.stars.frame ?? this.frames.scene) {
     const { camera } = this, place = settle({ frame, cell: [0, 0, 0], offset: [...at] }, this.frames.known);
     const flyPos = [...convert(place, this.frames.scene).offset] as Vec3;
-    Object.assign(camera, { mode: 'fly', winding: 1, flyPos, place: { at: place, flyPos: [...flyPos] }, flyQuat: mat3ToQuat(rows), flyVel: [0, 0, 0], goToFlight: null, aim: undefined, flyBankRad: 0 });
+    Object.assign(camera, { mode: 'fly', flyPos, place: { at: place, flyPos: [...flyPos] }, flyQuat: cameraQuaternionFromRows(rows), flyVel: [0, 0, 0], goToFlight: null, aim: undefined, flyBankRad: 0 });
     this.stars.update();
     this.session.markDirty();
   }

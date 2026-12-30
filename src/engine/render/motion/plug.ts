@@ -32,7 +32,7 @@ export default {
     help: 'Measure deterministic motion proofs, physical causes, per-pixel velocity vectors in px, and world-born particles.',
     answer: ask => import('./verb').then(m => m.answerMotionVerb(ask)),
   }],
-  doctor: ask => import('./doctor').then(m => m.motionRenderDoctor(ask)),
+  doctor: (ask, take?) => import('./doctor').then(m => m.motionRenderDoctor(ask, take)),
   views: [
     { order: 23, id: 'motion-vectors', label: 'Motion vectors', sentence: 'Show per-pixel velocity handed on to temporal rebuilding and shutter blur.', scale: 'Hue is direction, brightness is speed in px per frame', live: true, flat: true },
     { order: 24, id: 'motion-levels', label: 'Motion levels', sentence: 'Show screen-size motion LOD levels without freezing far crowds.', scale: 'Green full, amber coarse, blue mark', live: true, flat: true },

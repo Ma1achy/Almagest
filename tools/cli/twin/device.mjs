@@ -15,12 +15,13 @@ export function keepingDevice(vendor = 'twin') {
           setPipeline(p) { pipe = p.label; },
           setBindGroup(_, group) { rows = group?.entries?.at(-1)?.resource?.buffer?.label ?? null; },
           draw(vertices, instances = 1) { list.push({ pass: desc.label, pipeline: pipe, rows, vertices, instances }); },
+          setVertexBuffer() {}, setIndexBuffer() {}, drawIndirect() {}, drawIndexed() {}, drawIndexedIndirect() {},
           end() {},
         };
       },
-      beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }),
+      beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, dispatchWorkgroupsIndirect() {}, end() {} }),
       copyBufferToBuffer(from, at, to, into, bytes) { new Uint8Array(to.data, into, bytes).set(new Uint8Array(from.data, at, bytes)); },
-      copyTextureToTexture() {}, copyTextureToBuffer() {}, resolveQuerySet() {},
+      copyTextureToTexture() {}, copyTextureToBuffer() {}, copyBufferToTexture() {}, clearBuffer() {}, resolveQuerySet() {},
       finish: () => list,
     };
   }
@@ -30,8 +31,11 @@ export function keepingDevice(vendor = 'twin') {
     lost: new Promise(() => {}), features, limits, addEventListener() {}, removeEventListener() {}, destroy() {},
     pushErrorScope() {}, popErrorScope: async () => null,
     createShaderModule: () => ({ getCompilationInfo: async () => ({ messages: [] }) }),
+    createBindGroupLayout: d => d, createPipelineLayout: d => d,
+    createComputePipelineAsync: async d => ({ label: d.label, getBindGroupLayout: () => ({}) }),
     createRenderPipelineAsync: async d => ({ label: d.label, getBindGroupLayout: () => ({}) }),
     createRenderPipeline: d => ({ label: d.label, getBindGroupLayout: () => ({}) }),
+    createComputePipeline: d => ({ label: d.label, getBindGroupLayout: () => ({}) }),
     createBuffer: buffer, createBindGroup: d => d, createTexture: d => texture(d.size, d.label), createCommandEncoder: encoder,
     createSampler: () => ({}), createQuerySet: () => ({ destroy() {} }),
     queue: {

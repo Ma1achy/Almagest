@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { CORE_CHECKS } from '../../../../src/ui/agent/doctor.dev';
 import { plugs } from '../../../../src/session/plug/cards';
 import { commonIn } from '../../../../src/universe/common';
+import { failed } from '../../../../src/core/result';
 
 const camera = () => ({ width: 320, height: 240, mode: 'fly', azDeg: 0, inclDeg: 0, zoom: 1, orbitDistance: 1, flyPos: [0, 0, 0], flyQuat: [0, 0, 0, 1], fovYDeg: 50 });
 const sound = () => ({
@@ -38,6 +39,13 @@ const UNPROVED: readonly string[] = [
   'atlas-worlds', 'black-holes', 'doors', 'field-guide', 'giant-fall', 'gpu-crowds', 'gpu-memory', 'interiors', 'interstellar', 'jets',
   'laid-records', 'long-lens', 'sight', 'small-and-dark', 'star-life', 'star-tree', 'vehicles', 'work-queue', 'world-sound',
 ];
+
+it.each([['motion-render', 'light'], ['reef', 'waters']])('reports what %s could not load before a visit', async (id, face) => {
+  const plug = plugs.find(plug => plug.id === id)!;
+  const how = commonIn({}), ask = { seed: 1, how, moment: 0n, address: null };
+  const take = async (asked: string) => failed({ kind: 'not-loaded', face: asked, why: 'planted' });
+  expect(await plug.doctor!(ask, take)).toMatchObject({ state: 'fails', says: `${face} did not load: planted` });
+});
 
 it('has every system check say so when nothing it reads loads', { timeout: 120_000 }, async () => {
   const how = commonIn({ imagined: 1, peoples: 1 }), take = async (face: string) => ({ ok: false as const, error: { kind: 'not-loaded' as const, face, why: 'planted' } });

@@ -1,3 +1,4 @@
+import type { SolidStage } from './stages';
 import { unit } from '../../../core/math/vec';
 import { attemptAsync } from '../../../core/result';
 import { heard } from '../../../core/workers/spawn';
@@ -6,24 +7,28 @@ import type { RockFaceRecord } from '../../../makers/land/terrain/rock-look/reco
 import type { Answer, AnswerFault } from '../../../universe/address/faces';
 import type { PictureOf } from '../matter/gives';
 import type { FlatRows } from '../debug-picture/rows';
-import { GROUND_CELL_M, GROUND_SIDE, HEADER, ROCK_AT, ROCK_WORDS, SOIL_WORDS } from '../matter/surface/soil';
+import { GROUND_CELL_M, GROUND_SIDE, HEADER, ROCK_AT, ROCK_WORDS, screeWords, SOIL_WORDS } from '../matter/surface/soil';
 import type { SoilBatch } from '../frame/soil';
 
 interface Request { result?: Answer<RockFaceRecord> }
 
+function solidStage({ columns, crag }: RockFaceRecord): SolidStage {
+  return columns.enabled ? 'columns' : crag.share >= .99 ? 'crags' : 'blocks';
+}
+
 export function packRock(record: RockFaceRecord) {
   const { scree, strata, columns, crag, joints } = record;
-  const sizeM = columns.enabled ? columns.widthM * (1 + columns.pieceRatio) : crag.share >= .99 ? crag.bigBlockM
+  const stage = solidStage(record);
+  const sizeM = stage === 'columns' ? columns.widthM * (1 + columns.pieceRatio) : stage === 'crags' ? crag.bigBlockM
     : strata.bedThicknessM * Math.hypot(joints.wideRatio, joints.longRatio, 1);
   const reachM = sizeM + strata.backM + strata.raggedM;
-  return new Float32Array([...packRockSolidRecord(record), ...scree.sizesM, scree.reposeTan,
-    scree.wearShare, scree.roughM, scree.totalStoneCover, reachM]);
+  return new Float32Array([...packRockSolidRecord(record), ...screeWords(scree, reachM)]);
 }
 
 export function rockPages(read: NonNullable<PictureOf['rockAt']>) {
   const palettes = new Map<string, Map<string, Request>>();
   const empty = new Float32Array(ROCK_WORDS);
-  return (soil: FlatRows, batch: SoilBatch, wake: () => void, tell: (error: AnswerFault) => void) => {
+  return (soil: FlatRows, batch: SoilBatch, wake: () => void, tell: (error: AnswerFault) => void, solids?: Map<number, SolidStage>) => {
     const palette = batch.names.join('/');
     let cells = palettes.get(palette);
     if (!cells) palettes.set(palette, cells = new Map<string, Request>());
@@ -55,6 +60,7 @@ export function rockPages(read: NonNullable<PictureOf['rockAt']>) {
         if (!request.result) waiting = true;
         else if (!request.result.ok) tell(request.result.error);
         else {
+          solids?.set(slot, solidStage(request.result.value));
           words = packed.get(request) ?? packRock(request.result.value);
           packed.set(request, words);
         }

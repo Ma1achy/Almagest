@@ -144,8 +144,11 @@ export interface VolumeMeasure {
   readonly knownFloat: number;
 }
 
+export type Space = 'deep' | 'body';
+
 export interface VolumeShaderPart {
   readonly id: string;
+  readonly space: Space;
   readonly hookId: number;
   readonly modules: readonly string[];
   readonly spanFn: string;
@@ -153,6 +156,10 @@ export interface VolumeShaderPart {
   readonly beginFn: string;
   readonly readingFn: string;
   readonly measure?: VolumeMeasure;
+}
+
+export interface BodyShaderPart extends VolumeShaderPart {
+  readonly space: 'body';
 }
 
 export interface FarLightGiver {

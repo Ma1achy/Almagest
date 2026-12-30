@@ -185,9 +185,9 @@ describe('film camera v2', () => {
 
 
 it('preserves off-axis poses, lens and angular sampling across both controller switches',()=>{
-  for (const winding of [1,-1] as const) for (const d of [.15,1.6,10,1e5]) {
+  for (const d of [.15,1.6,10,1e5]) {
     const {camera:c,obs,params}=scenarioState(1100,860,'spiral');
-    Object.assign(c,{winding,panGal:[.4,-.1,.03],orbitDistance:d,
+    Object.assign(c,{panGal:[.4,-.1,.03],orbitDistance:d,
       inclDeg:d===10 ? 0 : 90.28,azDeg:22.43,paDeg:-32.2});
     bindCamera(c,params,obs);
     const rotation=cameraRotationMatrix(c), eye=cameraEye(c), grid=renderGrid(params,c,obs);

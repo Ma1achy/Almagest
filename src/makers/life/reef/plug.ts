@@ -75,5 +75,5 @@ export default {
       answer: async ask => (await import('./tools')).reefAsked(ask),
     },
   ],
-  doctor: async (ask, take) => (await import('./tools')).reefDoctor(ask, take),
+  doctor: async (ask, take) => (await import('./doctor')).checkReef(ask, take),
 } satisfies Plug;

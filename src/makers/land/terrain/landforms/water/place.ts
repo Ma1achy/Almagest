@@ -5,6 +5,7 @@ import { HOLDS_TOPS } from '../../hanging.ts';
 import type { Painting, SiteMaker } from '../../site.ts';
 import { DRY, type Region } from './region.ts';
 import { Drawer, type RGB, prepare } from './view.ts';
+import { glacierCover } from './ice/cover';
 import { WATER } from './channels/scenes.ts';
 
 export const isWater = (id: string) => id.startsWith('water-') && id.slice(6) in WATER;
@@ -25,7 +26,7 @@ function maker(r: Region, q: Drawer): WaterPlace {
     return DRY;
   };
   const dry = (x: number, y: number, fp: number) => Math.max(q.ground(x, y, fp), over(x, y, fp));
-  return { region: r, lift,
+  return { region: r, lift, ...q.iceAt >= 0 && { soils: glacierCover(q) },
     ...(v ? { hangs: { gap: (x: number, y: number, z: number, fp: number) => { const s = q.rockAt(x, y, z - lift, fp); return s < -1e8 ? 1e3 : -s; }, scale: 0.7, R: r.R, from: [half, half] as const,
       range: (x: number, y: number) => x < v.x0 || y < v.y0 || x > v.x0 + v.nx * v.s || y > v.y0 + v.ny * v.s ? [0, 0] as const : [v.z0 + lift, v.z0 + (v.nz - 1) * v.s + lift] as const } } : {}),
     flat(d: Vector3) { const l = len(d); return [dot(d, EAST) * r.R / l + half, dot(d, NORTH) * r.R / l + half, dot(d, PLACE) > 0]; },

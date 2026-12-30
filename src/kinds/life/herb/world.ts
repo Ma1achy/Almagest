@@ -26,6 +26,7 @@ import { wetness } from '../../../makers/life/flora/wet';
 import { library } from './library';
 import { skeletonOf, type HerbForm } from './skeleton';
 import { PLANT, type PlantId } from '../../../makers/life/flora/herbs/records';
+import boundsM from './bounds.json';
 
 export interface Bed { largest?: number; plant: PlantId;   autumn?: boolean; reachM: number;   seenM: number; fromM: number }
 export interface Herb { at: Vector3; turn: Quat; size: number; form: number; own: number;   open?: number }
@@ -48,9 +49,11 @@ type UnitInterval = number;
 const flowerOf = (id: PlantId) => PLANT[id].slots.reduce((best, s, i, all) => i && /petal|skin/.test(s.name) && (!best || s.area > all[best]!.area) ? i : best, 0);
 const KEYS = new Map<PlantId, { plant: PlantId }>();
 const keyOf = (b: Bed) => { let k = KEYS.get(b.plant); if (!k) KEYS.set(b.plant, k = { plant: b.plant }); return k; };
+// source: IEEE 754 binary32 round-to-nearest relative error for the measured mesh coordinates.
+const LEAST_ROUNDED_SHARE = 1 - 2 ** -24;
 
 export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks: readonly (readonly Herb[])[], seenM: number = NEAR.reachM, fromM = 0, autumn = false): Item<Bed, Herb> | null {
-  const full = blocks.filter(b => b.length), pieces = full.flat(), reach = PLANT[plant].reach;
+  const full = blocks.filter(b => b.length), pieces = full.flat(), reachM = Math.max(PLANT[plant].reach, boundsM[plant] / LEAST_ROUNDED_SHARE);
   if (!pieces.length) return null;
   const groups = full.map((b): PieceGroup => {
     const mid = (i: 0 | 1 | 2) => {
@@ -58,9 +61,9 @@ export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks
       return (Math.min(...v) + Math.max(...v)) / 2;
     };
     const at: Vector3 = [mid(0), mid(1), mid(2)];
-    return { count: b.length, at, reachM: Math.max(...b.map(f => reach * f.size + Math.hypot(f.at[0] - at[0], f.at[1] - at[1], f.at[2] - at[2]))) };
+    return { count: b.length, at, reachM: Math.max(...b.map(f => reachM * f.size + Math.hypot(f.at[0] - at[0], f.at[1] - at[1], f.at[2] - at[2]))) };
   });
-  return { n, place, data: { plant, largest: Math.max(...pieces.map(p => p.size)), ...autumn && { autumn }, seenM, fromM, reachM: Math.max(...pieces.map(f => reach * f.size + Math.hypot(...f.at))) }, pieces, groups };
+  return { n, place, data: { plant, largest: Math.max(...pieces.map(p => p.size)), ...autumn && { autumn }, seenM, fromM, reachM: Math.max(...pieces.map(f => reachM * f.size + Math.hypot(...f.at))) }, pieces, groups };
 }
 
 export const fits = (id: string, C: number, wet: number, light: number): UnitInterval => {

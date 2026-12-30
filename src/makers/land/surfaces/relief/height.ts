@@ -34,7 +34,7 @@ const twin = (t: number) => { const a = (t - 0.55) / 0.34, b = t / 0.2, c = (t -
 const RIDGE_AXES: Vector3[] = Array.from({ length: 9 }, (_, i) => { const r = new Rand(3100 + i * 17); return r.dir(); });
 const wind = { x: 0, y: 0 };
 const downwind = (d: Vector3, R: number, east: number) => { const lat = Math.asin(clamp(d[2], -1, 1)); wind.x = R * east * Math.atan2(d[1], d[0]) * Math.cos(lat); wind.y = R * lat; };
-const PEBBLES: Record<string, Floor> = { mars: { stone: 0.07, cover: 0.3, sharp: 0.75, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.012, seed: 40 }, earth: { stone: 0.09, cover: 0.3, sharp: 0.5, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.05, seed: 41 } };
+export const PEBBLES: Record<string, Floor> = { mars: { stone: 0.07, cover: 0.3, sharp: 0.75, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.012, seed: 40 }, earth: { stone: 0.09, cover: 0.3, sharp: 0.5, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.05, seed: 41 } };
 export class Patch {
   w: World; texel: number; cones: Cone[] = []; craters: Crater[] = []; links: Node[][] = []; arcs: Arc[] = []; bumps: Bump[] = [];
   constructor(w: World, centre: Vector3, rad: number, texel: number) {

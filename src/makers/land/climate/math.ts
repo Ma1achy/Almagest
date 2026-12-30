@@ -4,7 +4,7 @@ import { unit, magnitude, cross } from '../../../core/math/vec';
 export { dot as dot3, len as len3 } from '../../../core/math/vec';
 import { smoothstep01 as smooth } from '../../../core/math/smooth';
 export { smooth };
-import { stefanWm2K4 } from '../../../core/physics/constants';
+import { standardPressurePa as EARTH_PRESSURE_PA, stefanWm2K4 } from '../../../core/physics/constants';
 import { exp, log, positivePower as pow } from '../../../core/math/det';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 
@@ -23,8 +23,7 @@ export const EARTH_YEAR_S = 31557600;
 export const EARTH_DAY_S = 86400;
 // source: Earth sidereal angular velocity, rad/s
 export { earthSpinRadS as EARTH_OMEGA_RADS } from '../../../core/physics/matter/circulation';
-// source: Earth standard sea-level pressure, Pa
-export const EARTH_PRESSURE_PA = 101325;
+export { EARTH_PRESSURE_PA };
 // source: Earth standard gravity, m/s^2
 export const EARTH_GRAVITY_MS2 = 9.81;
 // source: Earth dry air specific heat at constant pressure, J/(kg K)

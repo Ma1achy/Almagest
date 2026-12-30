@@ -13,10 +13,13 @@ export const CROSSINGS = 'settlements/bridges';
 interface CrossingCell extends PeopleRegionCell { readonly work: CrossingWork }
 
 export const crossings = (faults: string[]): WorldLevel<CrossingCell, PeopleRegionCell> => ({
-  *here(region) {
-    for (const work of region.region.routes.works) {
-      if (work.kind === 'bridge' && work.builtYear <= region.context.world.snapshot.elapsedYears)
-        yield { ...region, address: work.id, work };
+  *here(parent) {
+    const { context } = parent;
+    const region = context.routed ? context.routed(parent.region, false) : parent.region;
+    if (!region) return;
+    for (const work of region.routes.works) {
+      if (work.kind === 'bridge' && work.builtYear <= context.world.snapshot.elapsedYears)
+        yield { ...parent, address: work.id, work, region };
     }
   },
   size({ context, region, work }, eye) {

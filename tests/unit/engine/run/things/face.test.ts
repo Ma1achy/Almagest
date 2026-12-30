@@ -5,6 +5,8 @@ import type { Ground } from '../../../../../src/kinds/land/planet/land/ground/gi
 import { template } from '../../../../../src/kinds/shared/template/world';
 import type { Face, Take } from '../../../../../src/universe/address/faces';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
+import { changesFace } from '../../../../../src/names/change/face';
+import { UniverseChanges } from '../../../../../src/names/change/updates';
 import { openThings } from '../../../../../src/session/things/face';
 import type { ThingGround } from '../../../../../src/engine/run/things/gives';
 import { inCell } from '../../../../../src/engine/run/things/place';
@@ -34,9 +36,9 @@ it('uses the seeded placement maker for the same thing and shape at different pi
     thingGround: { ground: { body: 'A1', frame: 'ground', gravity: 10, seed: 9, radiusM }, scene: { time: moment, spheres: [] }, metresPerUnit: 1 },
   };
   const groundFace: Face<Ground> = { of: async () => succeeded(ground) };
-  const take = (async (name: string) => succeeded(name === 'ground' ? groundFace : {
-    of: async () => succeeded({ records: [], version: 0, value: () => undefined, tile: () => undefined }),
-  })) as Take;
+  const store = new UniverseChanges();
+  const changes = changesFace(store);
+  const take = (async (name: string) => succeeded(name === 'ground' ? groundFace : changes)) as Take;
   const face = await openThings(take, [kind]);
   const things = await face.of({ address, moment });
   if (!things.ok) expect.fail(JSON.stringify(things.error));
@@ -54,4 +56,15 @@ it('uses the seeded placement maker for the same thing and shape at different pi
     args: [address, ...direction.map(String), '4', '1', '2'], flags: {},
     seed: 9, how: NONE, moment, address: null, take: toolTake,
   })).resolves.toEqual(close);
+
+  const removed = { galaxy: { level: 10, cell: [273, 448, 247] as [number, number, number], path: [0] },
+    star: { in: place.star, seed: 1, at: [0, 0, 0] as [number, number, number], age: 4, metals: 0, light: 1 },
+    body: place.body, ground: { face: 0, level: 3, i: 4, j: 4 }, thing: 'test-trunk:0:0' };
+  store.clock = () => moment + 1n;
+  store.takeAway(removed);
+  const before = await face.of({ address, moment });
+  const after = await face.of({ address, moment: moment + 1n });
+  if (!before.ok || !after.ok) expect.fail('The planned placements should answer at both clock times');
+  expect(before.value.near({ direction, cellM: 1 }, 4, 2)).toEqual(close);
+  expect(after.value.near({ direction, cellM: 1 }, 4, 2)).toEqual(succeeded([]));
 });

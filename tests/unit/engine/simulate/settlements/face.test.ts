@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
 import { runSettlementsVerb } from '../../../../../src/engine/simulate/settlements/verb';
-import { worldRoutes } from '../../../../../src/engine/simulate/settlements/world-routes';
+import { routedRegions, worldRoutes } from '../../../../../src/engine/simulate/settlements/world-routes';
 import { buildTownAt } from '../../../../../src/makers/built/settlements/town';
 import settlementPlug from '../../../../../src/makers/built/settlements/plug';
 import networkPlug from '../../../../../src/makers/built/networks/plug';
@@ -320,4 +320,35 @@ it('reuses the routed world across repeated peoples reads at the same date and i
   expect(thirdWorld.value).not.toBe(firstWorld.value);
   expect(groundReads()).toBeGreaterThan(groundAfterFirst);
   expect(way.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+});
+
+it('surveys routes for the requested town region before visiting the other regions', async () => {
+  const { take, way } = fixture(true);
+  const peoples = await settlementPlug.gives.peoples.open(take, universe);
+  const moment = momentAtElapsedYears(0n, 2400);
+  const reading = await peoples.of({ address, moment });
+  if (!reading.ok) expect.fail(reading.error.kind);
+  const partial = await reading.value.world!({});
+  if (!partial.ok) expect.fail(partial.error.kind);
+  const region = partial.value.regions.find(region => region.settlements.sites.length)!;
+  const site = region.settlements.sites[0]!;
+  const localRoutes = way.mock.calls.length;
+  expect(localRoutes).toBeGreaterThan(0);
+  expect(await reading.value.town!(site.address)).toMatchObject({ ok: true, value: { town: region.town(site) } });
+  expect(way.mock.calls.length).toBe(localRoutes);
+  const full = await reading.value.world!();
+  if (!full.ok) expect.fail(full.error.kind);
+  expect(full.value.regions.find(candidate => candidate.index === region.index)).toBe(region);
+
+  const [x, y, z] = region.centreDir;
+  const distant = { ...region, centreDir: [-x, -y, -z] as const, index: -1 };
+  const visit = routedRegions(take, { address, moment }, { ...full.value, regions: [region, distant] });
+  way.mockClear();
+  const first = await visit(region);
+  expect(first.regions[1]).toBe(distant);
+  const count = way.mock.calls.length;
+  expect(count).toBeGreaterThan(0);
+  const both = await visit();
+  expect(way.mock.calls.length).toBeGreaterThan(count);
+  expect(both.regions[0]).toBe(first.regions[0]);
 });

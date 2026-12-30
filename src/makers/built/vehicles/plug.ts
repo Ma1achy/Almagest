@@ -41,7 +41,7 @@ export default {
     actions: { plans: [0, 0], fit: [1, 1], bases: [0, 0], why: [1, 1], traffic: [0, 1], flow: [3, 3] },
     help: 'List plans. Fit reads parts and remaining thickness in metres. Read a vehicle’s cause, load in kg, speed in m/s, power in W, and range and draught in m. Flow reads lights and carriers at a cell size.',
     checks: [{ holds: ({ args, flags }) => args[0] !== 'flow' || Number(flags.cell) > 0, say: 'Give a positive --cell in metres.' }],
-    flags: { cell: 'cell size in metres' }, example: 'vehicle bases',
+    flags: { cell: 'cell size in metres' }, needs: 'peoples in this universe (open --change peoples=1)', example: 'vehicle bases',
     answer: async ask => {
       if (ask.args[0] === 'plans') return { ok: true, value: (await import('../kit/plans')).plans };
       if (ask.args[0] === 'fit') {

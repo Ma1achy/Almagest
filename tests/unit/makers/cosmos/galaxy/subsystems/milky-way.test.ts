@@ -65,7 +65,7 @@ describe('Milky Way scenario', () => {
     const angle = p.barAngleDeg * Math.PI / 180;
     const end = [p.barLen * Math.cos(angle), p.barLen * Math.sin(angle), 0];
     const toEnd = end.map((x, i) => x - SUN_POSITION[i]!);
-    const l = Math.atan2(toEnd[1]!, -toEnd[0]!) * 180 / Math.PI;
+    const l = Math.atan2(-toEnd[1]!, -toEnd[0]!) * 180 / Math.PI;
     expect(l).toBeGreaterThan(0);
     const camera = {...scenarioState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
     expect(projectPoint3DToScreen(camera, end[0]!, end[1]!, end[2]!)![0]).toBeLessThan(480);

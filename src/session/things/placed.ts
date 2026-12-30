@@ -25,7 +25,7 @@ interface LocalItem {
 const tooWide = (): Result<never, AnswerFault> => failed({ kind: 'outside-law', law: 'placed cells', says: 'Ask for a smaller area of the ground.' });
 
 export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thingGround'], kinds: readonly AnyKind[],
-  place: PlaceParts, when: Moment, removed: ReadonlySet<string>, heightAt: (spot: Spot) => Result<number, AnswerFault>): Things {
+  place: PlaceParts, when: Moment, removed: ReadonlySet<string>, heightAt: (spot: Spot) => Result<number, AnswerFault>): Omit<Things, 'ground'> {
   const chosen = new ChosenThings();
   chosen.follow(kinds, scene);
   const present = kinds.filter(kind => kind.place && chosen.chosen[kind.with ?? kind.id]);
@@ -35,7 +35,7 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
   const scope = placeKey(place);
   const body = { galaxy: place.galaxy, star: place.star, body: place.body };
 
-  const select = (eyeM: Vector3, highM: number, radiusM: number, solids: boolean): Result<readonly LocalItem[], AnswerFault> => {
+  const select = (eyeM: Vector3, highM: number, radiusM: number, solids: boolean, moment: Moment): Result<readonly LocalItem[], AnswerFault> => {
     const layers: { kind: AnyKind; cell: Cell }[] = [];
     for (const kind of present) {
       if (solids && !kind.solid) continue;
@@ -65,7 +65,7 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
         if (item.place.frame !== ground.frame) continue;
         const address = placeKey({ ...body, ground: tile, thing: `${kind.id}:${cell.layer}:${item.n}` });
         if (!holds(scope, address) || removed.has(address)) continue;
-        const reachM = kind.reachM(item), centreM = scale(poseOf(item.place, when, metresPerUnit).offset, metresPerUnit);
+        const reachM = kind.reachM(item), centreM = scale(poseOf(item.place, moment, metresPerUnit).offset, metresPerUnit);
         const distanceM = Math.max(0, len(sub(centreM, eyeM)) - reachM);
         if (distanceM <= radiusM) near.push({ address, kind, item, distanceM, reachM, centreM });
       }
@@ -82,7 +82,7 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
         return failed({ kind: 'outside-law', law: 'placed things', says: 'Supply a direction, a positive cell size, a radius, and a count.' });
       const direction = unit(spot.direction), height = heightAt({ ...spot, direction });
       if (!height.ok) return height;
-      const seen = select(scale(direction, ground.radiusM + (spot.heightM ?? height.value)), height.value, radiusM, false);
+      const seen = select(scale(direction, ground.radiusM + (spot.heightM ?? height.value)), height.value, radiusM, false, when);
       if (!seen.ok) return seen;
       return succeeded(seen.value.slice(0, most).map(({ address, kind, item, reachM, centreM }) => {
         const height = kind.heightM?.(item.data);
@@ -90,12 +90,12 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
           level: wanted(kind.levels, item.data, { lengthM: spot.cellM, light: LIGHT_ERROR }) };
       }));
     },
-    solids(atM, radiusM): Result<readonly SolidItemAt[], AnswerFault> {
+    solids(atM, radiusM, moment = when): Result<readonly SolidItemAt[], AnswerFault> {
       if (!atM.every(Number.isFinite) || !(len(atM) > 0) || !Number.isFinite(radiusM) || radiusM < 0)
         return failed({ kind: 'outside-law', law: 'placed solids', says: 'Supply a position away from the centre and a nonnegative radius.' });
       const height = heightAt({ direction: unit(atM), cellM: Math.max(radiusM, Number.EPSILON) });
       if (!height.ok) return height;
-      const near = select(atM, height.value, radiusM, true);
+      const near = select(atM, height.value, radiusM, true, moment);
       if (!near.ok) return near;
       const parts: SolidItemAt[] = [];
       for (const { kind, address, item } of near.value) {
@@ -105,13 +105,16 @@ export function placedThings({ scene, ground, metresPerUnit }: ThingGround['thin
         if (!known) faces.set(kind, known = new WeakMap());
         let mesh = known.get(record);
         if (!mesh) known.set(record, mesh = solid.faces(record));
-        const { own, offset } = poseOf(item.place, when, metresPerUnit);
+        const poseAt = (at: Moment) => {
+          const { own, offset } = poseOf(item.place, at, metresPerUnit);
+          return { atM: scale(offset, metresPerUnit), basis: [[...own[0]], [...own[1]], [...own[2]]] as [Vector3, Vector3, Vector3] };
+        };
         const pieces = solid.at ? (item.pieces ?? []).flatMap((piece, n) => {
           const part = solid.at!(piece, item.data);
           return part ? [{ name: `${address}:${n}`, rows: part.rows, part: part.part ?? 0 }] : [];
         }) : [{ name: address, part: 0 }];
-        if (pieces.length) parts.push({ name: address, what: kind.id, stuff: solid.stuff?.(item.data), atM: scale(offset, metresPerUnit),
-          size: item.size ?? 1, basis: own.map(axis => [...axis]) as [Vector3, Vector3, Vector3], pieces, mesh });
+        if (pieces.length) parts.push({ name: address, what: kind.id, stuff: solid.stuff?.(item.data), ...poseAt(moment),
+          ...item.place.way && { poseAt }, size: item.size ?? 1, pieces, mesh });
       }
       return succeeded(parts);
     },

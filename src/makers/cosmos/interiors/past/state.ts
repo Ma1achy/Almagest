@@ -1,5 +1,6 @@
 import * as det from '../../../../core/math/det';
-import { BACK, surfaceAt } from '../../../../universe/systems/air/planet';
+import { surfaceAt } from '../../../../universe/systems/air/planet';
+import { bodyAlbedo } from '../../../../universe/systems/air/albedo';
 import { radiusOf } from '../../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M, STEFAN, type Make } from '../../../../universe/systems/record';
 import { failed, succeeded, type Result } from '../../../../core/result';
@@ -43,8 +44,8 @@ export function solveState(budget: Budget, held: Reservoirs, totals: Totals, spa
   const airy = held.gasShare > 0;
   const bareK = budget.bareK(ageGyr, 0);
   const make: Make = held.gasShare > 0.3 ? 'giant' : airy ? 'neptune' : surfaceAt(held.airPa, held.waterKg > 0 ? input.waterShare : 0, bareK, cold);
-  const albedoK = budget.bareK(ageGyr, BACK[make]);
-  const todayK = budget.bareK(budget.todayGyr, BACK[body.make]);
+  const albedoK = budget.bareK(ageGyr, bodyAlbedo(make, held.airPa));
+  const todayK = budget.bareK(budget.todayGyr, bodyAlbedo(body.make, body.air));
   const tide = (body.tide ?? 0) / STEFAN;
   const sunlit = Math.max(0, det.whole(body.warmth, 4) - tide) * det.whole(albedoK / todayK, 4);
   const warmthK = det.pow(sunlit + tide, 0.25);

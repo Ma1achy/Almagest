@@ -57,6 +57,7 @@ export interface Sphere {
   inertia?: ThermalInertiaJPerM2KRootS;
   reflects?: readonly (readonly [um: number, share: number])[];
   land?: Land;
+  groundDesign?: { gases?: Planet['gases']; wetSurface: boolean };
   air?: Air; gravity?: MetresPerSecond2;
   lamps?: readonly Lamp[];
   planet?: Planet;

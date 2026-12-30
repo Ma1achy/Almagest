@@ -12,6 +12,7 @@ import type { Plug } from '../../../../../../src/session/plug/contract';
 import type { Contact, Stopped } from '../../../../../../src/engine/simulate/solid/gives';
 import type { LightOf } from '../../../../../../src/makers/shared/light/gives';
 import type { WeatherSample } from '../../../../../../src/makers/land/weather/sky/column';
+import type { PlanetNow } from '../../../../../../src/universe/systems/air/gives';
 import type { WaterReading } from '../../../../../../src/makers/land/waters/face';
 import sound from '../../../../../../src/engine/sound/plug';
 import senses from '../../../../../../src/engine/render/sound/plug';
@@ -44,6 +45,7 @@ function answers(pressurePa: number) {
       waters: { open: async () => ({ of: async () => succeeded({ at: () => succeeded({ surfacePresent: false } as WaterReading) }) }) },
       weather: { open: async () => ({ of: async () => succeeded({ at: () => succeeded(air as unknown as WeatherSample), windMS: () => succeeded([0, 0, 0]) }) }) },
       light: { open: async () => ({ of: async () => succeeded(light) }) },
+      planet: { open: async () => ({ of: async () => succeeded({ airShares: { n2: 0.79, o2: 0.21 } } as unknown as PlanetNow) }) },
     },
   };
   return { take: facesFor([fixtures, sound, senses], world)(senses), sampling };

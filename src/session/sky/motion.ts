@@ -1,7 +1,7 @@
 import { gone } from '../../journey/telling/gone';
 import { cross, dot, ease, unit } from '../../core/math/vec';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, enterFlyFromOrbit, type CameraState } from '../../engine/render/camera/flight/state';
-import { mat3ToQuat } from '../../core/physics/frames/rotation';
+import { cameraQuaternionFromRows } from '../../engine/render/camera/flight/orientation';
 import type { Galaxy } from '../../universe/census/galaxy';
 import type { GalaxyRecord, Place, Vec3 } from '../../universe/interface';
 import { between, keyOf, type View } from '../../universe/sky';
@@ -28,7 +28,7 @@ function bank([r, , b]: Axes) {
   const f = b.map(x => -x) as Vec3, h = Math.hypot(f[0], f[1]);
   if (h < 1e-4) return 0;
   const x = -f[1] / h, y = f[0] / h;
-  return Math.atan2(r[0] * y * f[2] - r[1] * x * f[2] + r[2] * (x * f[1] - y * f[0]), r[0] * x + r[1] * y);
+  return Math.atan2(-r[0] * y * f[2] + r[1] * x * f[2] - r[2] * (x * f[1] - y * f[0]), -r[0] * x - r[1] * y);
 }
 
 export const movePlace = (p: Place, mpc: ArrayLike<number>): Place => {
@@ -59,7 +59,7 @@ export function putCamera(stage: Stage, unitKpc: number, c: CameraState, at: Pla
   if (c.mode !== 'fly') enterFlyFromOrbit(c);
   c.flyPos = scenePositionOf(stage, unitKpc, at);
   const q = rows.map(r => a.map(x => dot(r, x)));
-  c.flyQuat = mat3ToQuat(q.flat());
+  c.flyQuat = cameraQuaternionFromRows(q.flat());
   c.place = undefined;
   c.aim = undefined;
   c.goToFlight = null;
@@ -120,7 +120,7 @@ export function stepVoyage(v: Voyage, dt: number): { deltaMpc: number[]; rows: A
   const back = unit(v.rows[2].map((b, i) => b * (1 - t) - ahead[i]! * t) as Vec3);
   const d0 = v.rows[1];
   const y = unit(d0.map((q, i) => q - dot(d0, back) * back[i]!) as Vec3);
-  const right = cross(y, back);
+  const right = cross(back, y);
   return {
     deltaMpc: ahead.map(q => q * x),
     rows: t >= 1 || t > 0 ? [right, y, back] : v.rows,

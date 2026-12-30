@@ -5,7 +5,7 @@ import { keepingDevice } from './device.mjs';
 import { fakePage } from './dom.mjs';
 import { bareQuery } from './query.mjs';
 import { workerPending } from './pending.mjs';
-import { bundle, maps, URL_KEPT, workerBundle } from './bundle.mjs';
+import { bundle, workerBundle } from './bundle.mjs';
 import { pageHost } from '../remote.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 
@@ -182,21 +182,12 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
     }
     if (!now.length && !flying) await new Promise(r => setTimeout(r, 5));
   }
-  const say = console.error;
-  const short = value => String(value?.stack ?? value).replace(/data:text\/javascript;base64,[A-Za-z0-9+/=]+/g,
-    url => 'almagest-twin:' + (maps.get(url.slice(0, URL_KEPT))?.name ?? 'bundle'));
-  const reported = error => {
-    if (error instanceof Error) error.stack = short(error);
-    return error;
-  };
-  console.error = (...words) => say(...words.map(short));
   const close = () => {
     if (closed) return;
     closed = true;
     due.clear();
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
-    console.error = say;
     live.clear();
     for (const [name, was] of before) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name];
   };
@@ -214,15 +205,13 @@ const { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, M
     const host = await pageHost({
       close,
       async call(ask) {
-        try {
-          const heap = ['bench', 'watch'].includes(ask.name) ? await import('../profile/heap.mjs') : undefined;
-          return await window.almagest.ask(pageWords(ask), undefined, { turn, pending, measureHeap: heap?.measureHeap });
-        } catch (error) { throw reported(error); }
+        const heap = ['bench', 'watch'].includes(ask.name) ? await import('../profile/heap.mjs') : undefined;
+        return window.almagest.ask(pageWords(ask), undefined, { turn, pending, measureHeap: heap?.measureHeap });
       },
     }, { graphics: false, engine: 'bare' });
     // A step of the mouse wheel on the picture, as the page hears it.
     const wheel = deltaY => page.canvas.dispatchEvent({ type: 'wheel', deltaY, deltaX: 0, deltaMode: 0, ctrlKey: false, shiftKey: false,
       clientX: width / 2, clientY: height / 2, timeStamp: performance.now(), preventDefault() {} });
     return { ...host, faults, turn, wheel, directory: resolve('.') };
-  } catch (error) { close(); throw reported(error); }
+  } catch (error) { close(); throw error; }
 }

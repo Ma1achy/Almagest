@@ -16,6 +16,8 @@ import { equilibriumRangeM } from '../../../core/physics/orbits/tides';
 import type { FigureSolution, StrangeWorldRecord } from './record';
 import { meanMolarMassKgMol, solveFigure } from './shape';
 
+export { buoyantRadiusM as floaterRadiusM, payloadKg as floaterPayloadKg } from '../../../core/physics/dynamics/buoyancy';
+
 // source: cloud/wild-worlds wild-worlds/laws.ts
 export const CELSIUS_ZERO_K = 273.15;
 
@@ -60,13 +62,6 @@ export const shallowWaveSpeedMS = (gravityMS2: number, depthM: number): number =
 
 export const resonantShelfWidthM = (gravityMS2: number, depthM: number, tidePeriodS: number): number =>
   shallowWaveSpeedMS(gravityMS2, depthM) * tidePeriodS / 4;
-
-// source: Sagan & Salpeter 1976 ApJS 32, 737; cloud/wild-worlds wild-worlds/laws.ts (bagRadius, bagLoad)
-export const floaterRadiusM = (skinKgM2: number, buoyancyKgM3: number): number =>
-  (3 * skinKgM2) / Math.max(1e-9, buoyancyKgM3);
-
-export const floaterPayloadKg = (radiusM: number, skinKgM2: number, buoyancyKgM3: number): number =>
-  (4 / 3) * Math.PI * det.whole(radiusM, 3) * buoyancyKgM3 - 4 * Math.PI * radiusM * radiusM * skinKgM2;
 
 // source: NASA Glenn finite-wing flat-plate lift/drag; cloud/wild-worlds wild-worlds/laws.ts (kite)
 export function kiteFlight(

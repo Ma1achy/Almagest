@@ -2,6 +2,7 @@ export interface Bands {
   channels: [um: number, weight: number][][]; z: number;
 
   widths?: readonly (number | null)[];
+  readonly filters?: readonly string[];
 }
 
 export const onLine = (b: Bands, c: number, um: number, most: number) => {

@@ -9,7 +9,7 @@ const table = JSON.parse(readFileSync(new URL('../../../../../../docs/preset-sou
   sources: Record<string, string>; settings: string[]; heldOutNumbers: number[]; seedsOfHeldOutNumbers: Record<'presets' | 'scenarios', string[]>;
   presets: Table; bases: Table; scenarios: Table;
 };
-const UNKNOWN = 663;
+const UNKNOWN = 662;
 
 const recipes = Object.fromEntries(SCENARIO_RECIPES.map(s => [s.id, s.params as Values]));
 const groups: [string, Record<string, Values>, Table][] = [

@@ -1,4 +1,4 @@
-import { astronomicalUnitM, gravityM3KgS2, parsecM, solarMassKg } from '../../../../core/physics/constants';
+import { astronomicalUnitM, gravityM3KgS2, lightSpeedMS, parsecM, solarMassKg } from '../../../../core/physics/constants';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { Vector3 } from '../../../../core/math/vec';
 import { draw } from '../../../../core/random/chain';
@@ -229,7 +229,7 @@ function computeReachRadii(sphere: Sphere, traits: StarTraits): number {
   if (traits.gas) reach = Math.max(reach, gasReach(sphere, traits.gas.gas));
   if (traits.compact) {
     // source: compact-look-4 pulsar wind reaches 14 light-cylinder radii, magnetar halo up to 50 R_*
-    const lightCylinderM = 2.99792458e8 * traits.compact.day / (2 * Math.PI);
+    const lightCylinderM = lightSpeedMS * traits.compact.day / (2 * Math.PI);
     reach = Math.max(reach, 50, (14 * lightCylinderM) / Math.max(sphere.radiusM, 1));
   }
   if (traits.feeding) {

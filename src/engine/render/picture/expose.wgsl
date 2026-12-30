@@ -6,6 +6,7 @@ struct ExposeParams {
   grey: f32, contrast: f32, latitude: f32, toe: f32,
   knee: f32, whiteScale: f32, logMin: f32, logMax: f32,
   rowStart: u32, rowCount: u32, blockPx: u32, pad1: u32,
+  red: vec4f, green: vec4f, blue: vec4f,
 }
 
 struct RadianceSample {
@@ -23,6 +24,10 @@ const METER_LIT_IDX: u32 = 256u;
 const METER_SAMPLES_IDX: u32 = 257u;
 const METER_MAX_SAMPLES_IDX: u32 = 258u;
 const METER_REF_IDX: u32 = 259u;
+
+fn screen_rgb(light: vec3f) -> vec3f {
+  return vec3f(dot(expose_cfg.red.xyz, light), dot(expose_cfg.green.xyz, light), dot(expose_cfg.blue.xyz, light));
+}
 
 // source: neutral film response curve matching camera/graph/film-curve.ts.
 fn neutral_film_tone(y: f32, cfg: ExposeParams) -> f32 {
@@ -78,7 +83,7 @@ fn meterBins(@builtin(global_invocation_id) gid: vec3u) {
       let pix = radiance_in[rowBase + px];
       localSamples += pix.samples;
       localMaxSamples = max(localMaxSamples, pix.samples);
-      let lum = rec709_luma(pix.radiance);
+      let lum = rec709_luma(screen_rgb(pix.radiance));
       if (lum > 0.0) {
         localLit += 1u;
         let t = clamp((log2(lum) - expose_cfg.logMin) * invSpan, 0.0, 0.999999);
@@ -130,11 +135,12 @@ fn developScreen(@builtin(global_invocation_id) gid: vec3u) {
     return;
   }
   let refWm2Sr = bitcast<f32>(atomicLoad(&meter_buf[METER_REF_IDX]));
-  let lum = rec709_luma(pix.radiance);
+  let seen = screen_rgb(pix.radiance);
+  let lum = rec709_luma(seen);
   if (refWm2Sr > 0.0 && lum > 0.0) {
     let scaled = lum / refWm2Sr * expose_cfg.grey * expose_cfg.gain;
     let mapped = neutral_film_tone(scaled, expose_cfg);
-    let rgb = linear_to_srgb(pix.radiance * (mapped / lum));
+    let rgb = linear_to_srgb(seen * (mapped / lum));
     screen_buf[1u + idx] = pack4x8unorm(vec4f(rgb, 1.0));
   } else {
     screen_buf[1u + idx] = pack4x8unorm(vec4f(0.0, 0.0, 0.0, 1.0));

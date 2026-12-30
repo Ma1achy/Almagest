@@ -1,3 +1,4 @@
+import { sayFault, type Take } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
 import { measureMotionScenario, motionFaultText, PROOF_SCENARIOS } from './bench';
 
@@ -13,7 +14,12 @@ export interface MotionDoctorLine {
   readonly next?: string;
 }
 
-export async function motionRenderDoctor(ask: MotionDoctorAsk): Promise<MotionDoctorLine> {
+export async function motionRenderDoctor(ask: MotionDoctorAsk, take?: Take): Promise<MotionDoctorLine> {
+  if (take) {
+    const light = await take('light');
+    if (!light.ok) return { of: 'motion-render', state: 'fails', says: sayFault(light.error), next: 'doctor' };
+  }
+
   let worstErrPx = 0;
   let totalMovingPx = 0;
   let totalSources = 0;

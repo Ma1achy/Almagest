@@ -1,12 +1,12 @@
 import { niches } from '../../../../makers/life/fauna/aloft/place';
 import { eta, fall, heat, type Air } from '../../../../makers/life/fauna/aloft/air';
 import { molar, type Planet } from '../../../../makers/land/planet-sites/living/record';
-import { stefanWm2K4 } from '../../../../core/physics/constants';
+import { exitanceWm2 } from '../../../../core/physics/light/stellar';
 import type { CensusAt, CensusEntry, CrowdForm, Motion } from './form';
 
 // source: PRIOR, the airs of makers/life/fauna/aloft/air.ts: what follows the mass of the gas, the rest from the body
 export function airOf(planet: Planet, name: string): Air {
-  const mu = 1000 * molar(planet.gases), hydrogen = mu < 4, flux = 4 * stefanWm2K4 * planet.warmth ** 4;
+  const mu = 1000 * molar(planet.gases), hydrogen = mu < 4, flux = 4 * exitanceWm2(planet.warmth);
   return {
     name, g: planet.gravity, mu, cp: hydrogen ? 3.4 : mu > 35 ? 4.5 : 3.5, eta: hydrogen ? 8.9e-6 : mu > 35 ? 1.5e-5 : 1.8e-5, k: hydrogen ? 0.17 : mu > 35 ? 0.017 : 0.026,
     p0: planet.giant ? 1 : Math.max(0.01, planet.pressure / 1e5), T0: planet.warmth, nabla: hydrogen ? 0.3 : 0.2, at: [], flux, star: planet.sky ? 5772 : 0,

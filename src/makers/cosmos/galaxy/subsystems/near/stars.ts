@@ -10,7 +10,8 @@ import { historyOf, KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '..
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent } from '../../types';
 import { clusterLuminosityFunction, memberRankStep } from '../stars/members';
 import { smoothstep01, type GalaxyStructureContext } from '../galaxy-field';
-import { brighter, fieldInput, fieldShare, lightOf, magnitudeOf, NearField, type FieldCell, type FieldInput } from './starfield';
+import { brighter, fieldShare, lightOf, magnitudeOf, NearField, type FieldCell } from './starfield';
+import { fieldInput, type FieldInput } from './population';
 import { SplatBufferWriter } from '../writer';
 
 export const NEAR_CAP = 131072;

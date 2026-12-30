@@ -22,7 +22,7 @@ import { showFrame } from './world';
 import type { FrameReading } from '../level/world';
 import type { Moment } from '../../../universe/time/clock';
 import type { GpuContext } from '../gpu/context.gpu';
-import { pictureExact, pictureMode } from '../picture/mode';
+import { pictureExact, pictureLook, pictureMode } from '../picture/mode';
 import type { FrameTelemetry } from './telemetry';
 
 export interface Visit {
@@ -306,7 +306,7 @@ export class BareRenderer {
     this.host.layers = visit.debug.layers;
     this.host.lightMode = pictureMode(visit.debug.system);
     this.host.lightExact = pictureExact(visit.debug.system);
-    if (this.host.light.observe(visit.travel?.obs)) this.host.redraw();
+    if (this.host.see(visit.travel?.obs, pictureLook(visit.debug.system))) this.host.redraw();
     this.host.view.allFar = !!visit.debug.allFar;
     if (this.host.view.nowS < this.growsUntilS) {
       this.host.view.nowS = this.nowS;

@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { freePort } from '../../cli/browser/free-port.mjs';
 import { softBrowser } from '../../cli/browser/soft-browser.mjs';
 
 const root = resolve(import.meta.dirname, '../../..'), [, , out = 'tmp-things', asked = '[]'] = process.argv, cache = mkdtempSync(join(tmpdir(), 'things-path-'));
-const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(cache, 'vite'), server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(cache, 'vite'), server: { port: await freePort(), strictPort: true, host: '127.0.0.1', hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 let browser;
 try {
   await server.listen();

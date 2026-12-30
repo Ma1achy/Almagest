@@ -37,7 +37,7 @@ const pole = flip([0, 0, 1]);
 function request(distanceM: number, centreM = sun.at, time = 0n): BareRequest {
   const eye = centreM.map((x, i) => x + pole[i]! * distanceM) as Vec3;
   const place = positionAt(frame, eye), flyPos = convert(place, scene).offset;
-  const camera: CameraState = { ...defaultCamera(1600, 1000), mode: 'fly', fovYDeg: 60, winding: 1, flyPos,
+  const camera: CameraState = { ...defaultCamera(1600, 1000), mode: 'fly', fovYDeg: 60, flyPos,
     flyQuat: mat3ToQuat([...flip([1, 0, 0]), ...flip([0, -1, 0]), ...pole]), place: { at: place, flyPos } };
   const bodies = placed(system, frame, time, eye, 3);
   return { address: scene.id, frames: { scene, known: [scene, ...systemFrames(bodies).known] },

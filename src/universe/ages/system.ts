@@ -9,7 +9,8 @@ import { balance, life } from '../systems/bodies';
 import { acos } from '../systems/chance';
 import { makeSystem } from '../systems/make';
 import { eccentricAnomaly, meanTurnFromEccentric } from '../../core/physics/orbits/ellipse';
-import { BACK, surfaceAt } from '../systems/air/planet';
+import { surfaceAt } from '../systems/air/planet';
+import { bodyAlbedo } from '../systems/air/albedo';
 import { AU, bodyOf, luminosity, massOf, ownSeed, stars, starsUnder, STEFAN, SUN_KG, SUN_M, type Body, type Orbit, type Spec, type StarSystem } from '../systems/record';
 import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 import { leavings } from '../systems/stars/remnant';
@@ -258,9 +259,9 @@ function warmed(b: Body, before: number, was: Orbit, after: number, is: Orbit): 
   if (!(before > 0) || before === after && was === is) return;
   const bare = (suns: number, o: Orbit) => balance(Math.max(suns, 1e-12), o.a / AU, 0, o.e), kneaded = (b.tide ?? 0) / STEFAN, now = bare(after, is), then = bare(before, was), cold = b.make === 'ice';
   const water = b.mix?.water ?? (cold ? .45 : b.make === 'sea' ? 1e-3 : 0), solid = b.make === 'rock' || b.make === 'ice' || b.make === 'sea' || b.make === 'cloud';
-  const back = BACK[b.make] ?? 0;
+  const back = bodyAlbedo(b.make, b.air);
   if (solid && surfaceAt(b.air, water, then, cold) === b.make) b.make = surfaceAt(b.air, water, now, cold);
-  const sunlit = Math.max(0, det.whole(b.warmth, 4) - kneaded) * det.whole(now / then, 4) * (1 - (BACK[b.make] ?? 0)) / (1 - back);
+  const sunlit = Math.max(0, det.whole(b.warmth, 4) - kneaded) * det.whole(now / then, 4) * (1 - bodyAlbedo(b.make, b.air)) / (1 - back);
   b.warmth = det.pow(sunlit + kneaded, .25);
 }
 const bulkKgM3 = (b: Body) => 3 * b.mass / (4 * Math.PI * det.whole(b.radius, 3));

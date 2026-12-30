@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import buildSrc from '../../../../../../../../src/engine/render/volume/nebulae/sheet-build.wgsl?raw';
+import buildSrc from '../../../../../../../../src/engine/render/volume/nebulae/shaders/sheet-build.wgsl?raw';
 import {
   aroundRows, carryFront, evenGas, lnAround, lnBlast, SECTORS, paces, sectorLight, type Surroundings,
 } from '../../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/surroundings';

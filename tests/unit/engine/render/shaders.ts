@@ -35,6 +35,9 @@ import earlyDarkWgsl from '../../../../src/kinds/cosmos/primordial/web/dark.wgsl
 import earlyStampsWgsl from '../../../../src/kinds/cosmos/primordial/web/stamps.wgsl?raw';
 import { drawnShader } from '../../../../src/engine/render/drawn/records';
 import { galaxyPart } from '../../../../src/engine/render/volume/galaxies/part';
+import { gatherCode, meterCode, pyramidCode, toneCode } from '../../../../src/engine/render/camera/developed/code';
+import { airPart } from '../../../../src/engine/render/volume/air/part';
+import { waterPart } from '../../../../src/engine/render/waters/part';
 import { sheetBuildCode } from '../../../../src/engine/render/volume/nebulae/sheet-job';
 import { volumeCode, volumeSweepCode } from '../../../../src/engine/render/volume/march/shader';
 import remnantMedium from '../../../../src/engine/render/volume/march/remnant.wgsl?raw';
@@ -57,7 +60,7 @@ export const studies = (): Record<string, string> => ({
 
 export const shaders = (): Record<string, string> => ({
   ...Object.fromEntries((['cells', 'marks', 'page'] as const).map(k => [`drawn-${k}`, drawnShader(k)])), 'light-compose': composeCode([]),
-  'light-compose-galaxies': composeCode([galaxyPart]), 'light-measure-galaxies': galaxyPart.measure!.modules.join('\n'), 'nebula-shell': sheetBuildCode(),
+  'light-compose-galaxies': composeCode([galaxyPart]), 'look-gather': gatherCode(), 'look-meter': meterCode(), 'look-pyramid': pyramidCode(), 'look-tone': toneCode(), 'light-compose-air': composeCode([airPart], 'body'), 'light-compose-waters': composeCode([airPart, waterPart], 'body'), 'light-measure-galaxies': galaxyPart.measure!.modules.join('\n'), 'nebula-shell': sheetBuildCode(),
   'volume-remnant': volumeCode(remnantMedium), 'volume-remnant-sweep': volumeSweepCode(remnantMedium),
   'film-leak': leakSource, 'film-instant': instantSource, 'look-rows': flat + rowsCode, 'look-census': flat + rowsCode + censusCode, 'look-paint': paintCode, 'gas-maps': latticeWgsl + gasMaps, 'gas-maps-accepted': acceptedGasMaps,
   'birth-boiled': boiledCode(), 'birth-belts': beltsCode(), 'birth-field': fieldCode(),

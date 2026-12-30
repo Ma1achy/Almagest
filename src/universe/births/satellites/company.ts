@@ -6,7 +6,8 @@ import { balance, solid } from '../../systems/bodies';
 import { Chance, clamp, ten } from '../../systems/chance';
 import { along, eccentricAnomaly } from '../../../core/physics/orbits/ellipse';
 import { orbitAxes, phaseOf, places } from '../../systems/orbits/orbit';
-import { BACK, ground } from '../../systems/air/planet';
+import { ground } from '../../systems/air/planet';
+import { bodyAlbedo } from '../../systems/air/albedo';
 import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, luminosity, massOf, starsUnder, type Body, type Orbit, type StarSystem, type Vector3 } from '../../systems/record';
 import { kepler3 } from '../../../core/physics/orbits/period';
 import type { DeadSunWorldRecord, TrojanWorldRecord } from '../types';
@@ -64,7 +65,7 @@ export function trojansAt(system: StarSystem, moment: Moment): readonly TrojanWo
       const surf = worldTrojan
         ? ground(c.n(12, 0, 1), massEarths, radiusEarths, water, flux, bareK, hostKg / SUN_KG, icy)
         : { air: 0, make: (icy ? 'ice' : 'rock') as Body['make'] };
-      const warmth = balance(watts / SUN_W, aAu, BACK[surf.make] ?? 0.2, leader.orbit.e);
+      const warmth = balance(watts / SUN_W, aAu, bodyAlbedo(surf.make, surf.air), leader.orbit.e);
 
       // source: Murray & Dermott 1999, Solar System Dynamics §3.9, tadpole libration frequency omega_lib ≈ n * sqrt(27/4 * mu)
       const leaderPeriodS = kepler3(leader.orbit.a, hostKg + leader.mass);

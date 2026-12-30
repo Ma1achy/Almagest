@@ -61,13 +61,11 @@ fn page_bilinear(base: u32, s: u32, u: vec2f) -> array<f32, 24> {
   let f = u - vec2f(i);
   let n = bitcast<vec4u>(cl_config(page_slot(base, s) + 4u)).z;
   let o = i.y * n + i.x;
-  var a = page_texel(base, s, o);
-  var b = page_texel(base, s, o + 1u);
-  var c = page_texel(base, s, o + n);
-  var d = page_texel(base, s, o + n + 1u);
+  var at: array<array<f32, 24>, 4>;
+  for (var k = 0u; k < 4u; k++) { at[k] = page_texel(base, s, o + (k & 1u) + (k >> 1u) * n); }
   var res: array<f32, 24>;
   for (var k = 0u; k < CLOUD_K; k++) {
-    res[k] = mix(mix(a[k], b[k], f.x), mix(c[k], d[k], f.x), f.y);
+    res[k] = mix(mix(at[0][k], at[1][k], f.x), mix(at[2][k], at[3][k], f.x), f.y);
   }
   return res;
 }
@@ -307,9 +305,11 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
     let h = c0[12] - z;
     let q = cl_on_body(base, vec3f(p.xy, p.z + rKm) - (e_ * c0[20] + n_ * c0[21]) * (0.05 * h * h)) * (6371.0 / (rKm + z));
     var m = 0.0;
-    if (5.2 > 2.0 * foot) { m += 0.9 * cl_noise(q / 5.2, 97u); }
-    if (1.5 > 2.0 * foot) { m += 0.7 * cl_noise(q / 1.5, 98u); }
-    if (0.5 > 2.0 * foot) { m += 0.5 * cl_noise(q / 0.5, 99u); }
+    var sizes = array<f32, 3>(5.2, 1.5, 0.5);
+    var shares = array<f32, 3>(0.9, 0.7, 0.5);
+    for (var i = 0u; i < 3u; i++) {
+      if (sizes[i] > 2.0 * foot) { m += shares[i] * cl_noise(q / sizes[i], 97u + i); }
+    }
     mi += 0.05 * c0[14] * cl_sm(0.25, 1.3, m) * exp(-1.9 * h);
   }
   var hi = 0.0;

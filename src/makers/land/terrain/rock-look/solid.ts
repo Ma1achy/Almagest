@@ -13,7 +13,7 @@ import {
   rockSubpixelRoughness,
   rockSubpixelStoneCover,
   rockWetFilmAlbedo,
-} from './solid.gen';
+} from './solid.twin';
 
 export {
   rockFacets,
@@ -57,12 +57,14 @@ export interface RockBoulderEval {
 
 const packedCache = new WeakMap<RockFaceRecord, readonly number[]>();
 
+// source: binary32 stores all 24-bit nonnegative integers exactly
+export const rockSeed = (seed: number) => seed & 0xffffff;
+
 export function packRockSolidRecord(record: RockFaceRecord): readonly number[] {
   const cached = packedCache.get(record);
   if (cached) return cached;
-  const seed24 = (record.seed >>> 0) & 0xffffff;
   const packed: readonly number[] = [
-    seed24,
+    rockSeed(record.seed),
     record.strata.bedThicknessM,
     record.strata.uneven,
     record.strata.massiveShare,

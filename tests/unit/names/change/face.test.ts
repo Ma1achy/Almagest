@@ -55,6 +55,8 @@ it('hands a saved tile to its body and tile address and reports when either answ
   face.moved(heard);
   const readTile = async (address: Parameters<typeof addressKey>[0]) => (await at(face, address)).tile(ground.face, ground.level, ground.i, ground.j);
   expect(await readTile(planet)).toEqual(original.folded().tiles[0]);
+  expect((await at(face, planet)).tileDates).toEqual([0n]);
+  expect((await at(face, sun)).tileDates).toEqual([]);
   const detached = await readTile(tile.address);
   expect(detached?.deltas[0]).toBe(tile.deltas[0]);
   detached!.deltas[0] = 0;

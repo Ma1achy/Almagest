@@ -31,31 +31,35 @@ fn traceGround(direction: vec3f, fp: f32, eyeM: f32) -> GroundContact {
     steps = u32(min(f32(GROUND_SOLID_STEPS), ceil(f32(GROUND_STEPS) / fall)));
   }
   if (field.cliff) { steps = GROUND_SOLID_STEPS; }
-  for (var i = 0u; i < steps; i++) {
-
+  var below = 0.0;
+  var bottomM = 0.0;
+  var refinements = 0u;
+  for (var i = 0u; i < steps + GROUND_REFINE; i++) {
     hit.steps++;
-    var gap = groundGap(field.baseM + direction * t, fp);
+    let gap = groundGap(field.baseM + direction * t, fp);
     if (gap.x <= 0.0) {
-      for (var j = 0u; j < GROUND_REFINE; j++) {
-        if (t - last <= 0.0625 * fp) { break; }
-        let mid = (last + t) * 0.5;
-        hit.steps++;
-        let probe = groundGap(field.baseM + direction * mid, fp);
-        if (probe.x <= 0.0) { t = mid; gap = probe; }
-        else { last = mid; above = probe.x; }
-      }
-      // source: linear interpolation to the zero of the signed distance within the bracket
-      if (above > 0.0) { t = mix(last, t, above / (above - gap.x)); }
       hit.found = true;
-      hit.offsetM = t;
+      bottomM = t;
+      below = gap.x;
       hit.stoneM = gap.z;
-      hit.normal = solidNormal(field.baseM + direction * t, fp);
-      return hit;
+    } else {
+      last = t;
+      above = gap.x;
     }
-    if (t >= end) { break; }
-    last = t;
-    above = gap.x;
-    t = min(end, t + groundAdvance(gap, direction, fp));
+    if (hit.found) {
+      if (bottomM - last <= 0.0625 * fp || refinements == GROUND_REFINE) { break; }
+      t = (last + bottomM) * 0.5;
+      refinements++;
+    } else {
+      if (t >= end || i + 1u == steps) { break; }
+      t = min(end, t + groundAdvance(gap, direction, fp));
+    }
+  }
+  if (hit.found) {
+    // source: linear interpolation to the zero of the signed distance within the bracket
+    if (above > 0.0) { bottomM = mix(last, bottomM, above / (above - below)); }
+    hit.offsetM = bottomM;
+    hit.normal = solidNormal(field.baseM + direction * bottomM, fp);
   }
   return hit;
 }

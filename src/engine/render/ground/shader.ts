@@ -1,3 +1,5 @@
+import { withoutBlocks } from '../gpu/wgsl-modules';
+import type { GroundStage } from './stages';
 import { CELLS, STORE } from '../../../core/math/geometry/cube';
 import noise from '../../../makers/land/terrain/rock-look/solid/noise.wgsl?raw';
 import helpers from '../../../makers/land/terrain/rock-look/solid/blocks-helpers.wgsl?raw';
@@ -26,4 +28,20 @@ const RELIEF_SIDE = ${BLOCK_SIDE}u;
 const RELIEF_CELLS = ${CELLS}.0;
 const RELIEF_STORE = ${STORE}u;
 `;
-export const groundTrace = [sizes, noise, helpers, blocks, columns, crag, boulders, solid, cone, stones, trace, contact].join('\n');
+
+const fields = { columns: 'rock_columns_field_eval', crags: 'rock_crag_field_eval', blocks: 'rock_blocks_field_eval' };
+
+export function groundTrace(stage?: GroundStage) {
+  let gap = stones, start = contact;
+  if (stage) {
+    const soil = stage === 'relief' || stage === 'stones';
+    gap = soil ? withoutBlocks(gap, 'cliff')
+      : withoutBlocks(gap, 'grain').replace('rock_solid_field_eval', fields[stage]);
+    if (stage !== 'stones') {
+      gap = withoutBlocks(gap, 'stones');
+      start = withoutBlocks(start, 'stones');
+    }
+    start = start.replace('// #place role', 'if (field.cliff == ' + soil + ') { return flat; }');
+  }
+  return [sizes, noise, helpers, blocks, columns, crag, boulders, solid, cone, gap, trace, start].join('\n');
+}

@@ -67,7 +67,7 @@ const DRAWN_MODES: Record<NonNullable<ObsState['drawn']>['mode'], true> = { ink:
 const drawnOf = (d: ObsState['drawn']) => d && typeof d === 'object' && Object.hasOwn(DRAWN_MODES, d.mode) ? captureFields(d, drawnFields) as NonNullable<ObsState['drawn']> : undefined;
 
 export const cameraFields = [
-  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'ownFraming', 'aim', 'panGal', 'deviceId', 'filmFocalMm', 'focalLength_mm', 'framingCrop', 'digitalZoom',
+  'inclDeg', 'azDeg', 'paDeg', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'ownFraming', 'aim', 'panGal', 'deviceId', 'filmFocalMm', 'focalLength_mm', 'framingCrop', 'digitalZoom',
   'mode', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed', 'nearClip', 'flyBankRad', 'freeZeroGFly',
   'flyVel', 'autoDistanceSpeed', 'goToFlight',
 ] as const satisfies readonly (keyof CameraState)[];
@@ -160,13 +160,19 @@ function persistent(state: PersistentGalaxyState) {
   return {...state,camera};
 }
 
+function withoutToldDistance(obs: Partial<ObsState>): Partial<ObsState> {
+  const { distanceMpc, ...rest } = obs;
+  return rest.redshiftZ && distanceMpc === defaultCosmology().luminosityDistanceMpc(rest.redshiftZ) ? rest : obs;
+}
+
 export function encodeStateToHash(state: PersistentGalaxyState, graph = false): string {
   const saved = persistent(state);
   if (graph && state.obs.filmDevice && state.obs.filmDevice !== 'telescope') {
     const { deviceId, focalLength_mm, framingCrop, sensorShortMm, digitalZoom, zoom, fovYDeg } = state.camera;
     saved.camera.scene = { ...saved.camera.scene, deviceId, focalLength_mm, framingCrop, sensorShortMm, digitalZoom, zoom, fovYDeg };
   }
-  const bytes = new TextEncoder().encode(JSON.stringify({...(graph ? {...graphLink(state), camera:saved.camera} : saved), ...markWhole(state.params)}));
+  const whole = {...(graph ? {...graphLink(state), camera:saved.camera} : saved), ...markWhole(state.params)};
+  const bytes = new TextEncoder().encode(JSON.stringify({...whole, obs: withoutToldDistance(whole.obs)}));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) {
     bin += String.fromCharCode(bytes[i] ?? 0);

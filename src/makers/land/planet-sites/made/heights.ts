@@ -14,7 +14,7 @@ import { PAINT_UM } from '../land/paint';
 import { sat, scale } from '../../terrain/noise';
 import type { Sheet } from '../land/ground/relief';
 
-export interface Painting extends Sheet { soils?: Uint8Array; sent: Float32Array; warm?: Float32Array; second?: Float32Array; crack?: Float32Array; lamp?: Float32Array }
+export interface Painting extends Sheet { soilNames?: readonly string[]; soils?: Uint8Array; sent: Float32Array; warm?: Float32Array; second?: Float32Array; crack?: Float32Array; lamp?: Float32Array }
 type Painter = (m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number) => Painting;
 const each = (face: number, level: number, x0: number, y0: number, nx: number, o: number) => onOld(direction(face, nodeAt(level, x0 + o % nx), nodeAt(level, y0 + Math.floor(o / nx))));
 const plain = (x0: number, y0: number, nx: number, ny: number, h = new Float64Array(nx * ny)): Sheet => { const none = new Float32Array(0); return { x0, y0, nx, ny, h, lost: new Float32Array(nx * ny), age: none, fresh: none, held: none, wake: none, rubble: none, m: new Float64Array(0) }; };
@@ -61,6 +61,7 @@ const lava: Painter = (m, face, level, x0, y0, nx, ny) => {
 const CLOUD_DEEP = 2.5;
 const site: Painter = (m, face, level, x0, y0, nx, ny) => {
   const q = recordedSite(siteOf(m)!.site, PAINT_UM), R = m.old.R, n = nx * ny;
+  const soils = q.soils && new Uint8Array(q.soils.names.length * n);
   const grid = siteGrid(q, R, face, level, x0, y0, nx, ny);
   const s = plain(x0, y0, nx, ny, grid.h), fp = grid.cellM;
   const slope = slopes(s, face, level, R, () => siteGrid(q, R, face, level, x0 - 1, y0 - 1, nx + 2, ny + 2));
@@ -69,9 +70,11 @@ const site: Painter = (m, face, level, x0, y0, nx, ny) => {
   for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const o = y * nx + x, [X, Y, here] = grid.flat(x, y);
     if (!here) { sent.fill(0.2, 3 * o, 3 * o + 3); continue; }
-    q.paint(X, Y, s.h[o]!, slope(x, y), fp, one); sent.set(one.sent, 3 * o); s.lost[o] = one.rough; warm[o] = one.warm ?? 0; second[o] = siteOf(m)!.hot ? one.open === undefined ? Number(warm[o]! > 500) : Math.sqrt(one.open) : 0.5 * sat(one.water ?? 0); crack[o] = sat(one.closed ?? 0); if (one.lamp) lamp.set([one.lamp.much, one.lamp.heat, one.gloss ?? 0], 3 * o);
+    q.paint(X, Y, s.h[o]!, slope(x, y), fp, one);
+    if (soils && q.soils) quantizeShares(q.soils.sample(), 0, soils, o * q.soils.names.length, q.soils.names.length);
+    sent.set(one.sent, 3 * o); s.lost[o] = one.rough; warm[o] = one.warm ?? 0; second[o] = siteOf(m)!.hot ? one.open === undefined ? Number(warm[o]! > 500) : Math.sqrt(one.open) : 0.5 * sat(one.water ?? 0); crack[o] = sat(one.closed ?? 0); if (one.lamp) lamp.set([one.lamp.much, one.lamp.heat, one.gloss ?? 0], 3 * o);
   }
-  return { ...s, sent, second, crack, warm, lamp };
+  return { ...s, sent, second, crack, warm, lamp, soils, soilNames: q.soils?.names };
 };
 const painterOf = (m: MadeWorld): Painter => siteOf(m) ? site : geologyOf(m) ? geology : m.kind === 'first-earth' ? clouded : m.kind === 'earth' ? settled : lava;
 export function madeHeights(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {

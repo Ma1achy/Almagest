@@ -232,6 +232,11 @@ export function withApproaches(settlements: RegionSettlements, network: RouteNet
   return { ...settlements, sites };
 }
 
+export function firstTownAddress(world: WorldCivilisation): string | undefined {
+  return world.regions.find(region => region.settlements.sites.length)?.settlements.sites[0]?.address
+    ?? world.regions.find(region => region.settlements.ruins.length)?.settlements.ruins[0]?.address;
+}
+
 export function findSettlementByAddress(
   world: WorldCivilisation,
   address: string,

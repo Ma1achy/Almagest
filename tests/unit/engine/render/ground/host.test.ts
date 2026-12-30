@@ -103,13 +103,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
   });
 
   it('compiles pipelines, uploads pages, dispatches cone+trace+blit, reports limits, and destroys buffers', async () => {
-    const prevBufferUsage = (globalThis as { GPUBufferUsage?: unknown }).GPUBufferUsage;
-    (globalThis as { GPUBufferUsage: Record<string, number> }).GPUBufferUsage = {
-      UNIFORM: 0x40,
-      STORAGE: 0x80,
-      COPY_DST: 0x08,
-      COPY_SRC: 0x04,
-    };
+    vi.stubGlobal('GPUBufferUsage', { UNIFORM: 0x40, STORAGE: 0x80, COPY_DST: 0x08, COPY_SRC: 0x04 });
     try {
       const mock = makeMockDevice();
       const opened = await openGroundHost(mock.device, 'bgra8unorm');
@@ -156,8 +150,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
         }
       }
     } finally {
-      if (prevBufferUsage === undefined) delete (globalThis as { GPUBufferUsage?: unknown }).GPUBufferUsage;
-      else (globalThis as { GPUBufferUsage?: unknown }).GPUBufferUsage = prevBufferUsage;
+      vi.unstubAllGlobals();
     }
   });
 
@@ -348,8 +341,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
   });
 
   it('implements Host<FlatFrame> body pass in openGroundPicture, traces visible bodies, blits with depth32float, and reports missing faces', async () => {
-    const prevBufferUsage = (globalThis as { GPUBufferUsage?: unknown }).GPUBufferUsage;
-    (globalThis as { GPUBufferUsage?: unknown }).GPUBufferUsage = { UNIFORM: 1, STORAGE: 2, COPY_DST: 4, COPY_SRC: 8 };
+    vi.stubGlobal('GPUBufferUsage', { UNIFORM: 1, STORAGE: 2, COPY_DST: 4, COPY_SRC: 8 });
     try {
       const mock = makeMockDevice();
       const bodyFrame: Frame = {
@@ -444,7 +436,7 @@ describe('GroundHost GPU pipeline, face integration, and diagnostic tools', () =
       expect(missingFaults.some(f => f.includes('Not in yet: minerals'))).toBe(true);
       brokenPicture.destroy();
     } finally {
-      (globalThis as { GPUBufferUsage?: unknown }).GPUBufferUsage = prevBufferUsage;
+      vi.unstubAllGlobals();
     }
   });
 

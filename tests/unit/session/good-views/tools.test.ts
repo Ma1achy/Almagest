@@ -110,7 +110,7 @@ function makeFullTestTake(): Take {
       light: { open: async () => syntheticLightFace() },
       weather: { open: async () => ({ of: async asked => failed({ kind: 'nothing-there', address: asked.address, what: 'an atmosphere' }) }) },
       waters: { open: async () => ({ of: async asked => failed({ kind: 'nothing-there', address: asked.address, what: 'surface water' }) }) },
-      things: { open: async () => ({ of: async () => succeeded({ near: () => succeeded([]), solids: () => succeeded([]) }) }) },
+      things: { open: async () => ({ of: async () => succeeded({ near: () => succeeded([]), solids: () => succeeded([]), ground: syntheticGround() }) }) },
       ages: { open: async () => ({ of: async () => succeeded({ phase: 'living', stage: 'rock', ageGyr: 4.5, born: 0n, changes: [] }) }) },
     },
   };

@@ -24,7 +24,7 @@ describe('a leaf in a star system', () => {
       const a = aimAt(LADDERS.leaf, field); expect(Math.hypot(n.at[0] - a.x, n.at[1] - a.y) / field).toBeLessThan(1e-6);
       expect(Math.abs(cameraFocalPx(c) - H / 2 / Math.tan(FOV * Math.PI / 360))).toBeLessThan(1e-6);
     }
-    const r = cameraRotationMatrix(at(0.115)), row = (k: number) => onSheet(convertVector([r[k]!, r[k + 1]!, r[k + 2]!], frames.scene, frame)).map(x => x * 1); expect(row(0)[0]).toBeGreaterThan(0); expect(row(3)[1]).toBeLessThan(0); expect(row(6)[2]).toBeGreaterThan(0);
+    const r = cameraRotationMatrix(at(0.115)), row = (k: number) => onSheet(convertVector([r[k]!, r[k + 1]!, r[k + 2]!], frames.scene, frame)).map(x => x * 1); expect(row(0)[0]).toBeLessThan(0); expect(row(3)[1]).toBeLessThan(0); expect(row(6)[2]).toBeGreaterThan(0);
   });
   it('stands upright over the land, before a low sun', () => {
     const s = scene.spheres, w = s.find(b => b.id === 'world')!, ground = frames.solid!.find(x => x.frame.id.endsWith('/world'))!, eye = convert(cameraPlace(at(0.115), frames), ground.ground).offset, up = Math.hypot(...eye) - w.radiusM; expect(up).toBeGreaterThan(LEAF_HIGH_M - 0.2); expect(up).toBeLessThan(LEAF_HIGH_M + 0.3);

@@ -40,8 +40,8 @@ export function mineralReservesAt(
     const weather = surface.weathering;
     const cover = coverOf({
       ...weather, age: Math.min(weather.age, rock.value.formation.crustAgeGyr * 1e9),
-      ...air && { T: air.value.annualMeanKelvin, rain: air.value.annualRainMYr },
-    }, rock.value, heightM, slope);
+      ...air && { rain: air.value.annualRainMYr },
+    }, rock.value, heightM, slope, air && { temperatureK: air.value.annualMeanKelvin });
     if (!cover.ok) return cover;
     return mineralGround(rock.value, areaM2, heightM, land, get(cover.value.state, 'cover'), craft);
   };

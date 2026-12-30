@@ -382,7 +382,7 @@ it('proves Seed 1 view interstellar/light 640x360 has <= 8 slots/pixel, bounded 
 }, 120000);
 
 it('verifies dispatch chunk bounds across every pass up to 4K and 200k primitives, plus analytical disc area flux conservation', () => {
-  expect(PASS_WORK_BOUNDS.length).toBe(21);
+  expect(PASS_WORK_BOUNDS.length).toBe(22);
   const layout = valueOf(computeBinLayout(3840, 2160, 16, 200_000, 12_000, 512 << 20));
   const plan = planBinDispatches(layout);
   assertCoversExactRange(plan.clearMeta, layout.metaWideBase, MAX_META_WORDS_PER_DISPATCH, 'clearMeta');

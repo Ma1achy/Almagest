@@ -78,7 +78,7 @@ export function tangentBasis(back: Vec3, hintDown: Vec3, hintRight: Vec3): [Vec3
     norm = Math.hypot(...down);
   }
   down = [down[0] / norm, down[1] / norm, down[2] / norm];
-  const right = unit(cross(down, b));
+  const right = cross(b, down);
   return [right, down, b];
 }
 

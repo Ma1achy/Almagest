@@ -26,6 +26,6 @@ export function airDepth(picture: LightScene, part: VolumeShaderPart, depthM = 2
   result[id.x * 2u + 1u] = vec4f(first.transmission * rest.transmission, f32(airReading(2u)));
 }`;
   return drawNative(probe, [composeUniformWords(packed, 0, 1), packed.views, packed.tileData, packed.primitives,
-    packed.cloudLayers, packed.cloudDensity, packed.surfaceHits, new Float32Array(12), packed.volumeStore, rays ?? new Float32Array(count * 2), new Float32Array(count * 8)],
+    packed.cloudBricks, new Float32Array(16), packed.surfaceHits, new Float32Array(12), packed.volumeStore, rays ?? new Float32Array(count * 2), new Float32Array(count * 8)],
   [count, 1], 2);
 }

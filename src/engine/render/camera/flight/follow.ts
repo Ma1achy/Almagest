@@ -1,7 +1,7 @@
 import { convert, convertVector, positionAt, type Frame, type FramePosition, type Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { FlightFrames } from '../../../../core/physics/frames/flight';
 import { Reframed } from '../../../../core/physics/frames/reframe';
-import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
+import { cameraQuaternionFromRows } from './orientation';
 import { scale, unit } from '../../../../core/math/vec';
 import { cameraPlace, cameraViewKey, orbitDistance, type CameraState } from './state';
 import { viewAxes } from './view-axes';
@@ -55,7 +55,7 @@ export class GalaxyRide {
       }
       if (!follows) {
         along.flyQuat = pose.scene.rotation.every((x, i) => x === to.rotation[i]) ? basis.flyQuat :
-          mat3ToQuat(viewAxes(basis, { scene: pose.scene, known: [] }, root).flatMap(v => unit(convertVector(v, root, to))));
+          cameraQuaternionFromRows(viewAxes(basis, { scene: pose.scene, known: [] }, root).flatMap(v => unit(convertVector(v, root, to))));
       }
     }
     if (camera.flyVel) along.flyVel = follows ? scale(camera.flyVel, scene.unitPc / to.unitPc) :

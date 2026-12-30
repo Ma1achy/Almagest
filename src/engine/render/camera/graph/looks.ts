@@ -50,7 +50,7 @@ export const LOOKS = {
 export type LookId = keyof typeof LOOKS;
 export const filmOf = (l: Look): OldFilm | undefined => typeof l.film === 'string' ? OLD_FILMS[l.film] : l.film;
 
-export const DEFAULT_LOOK: LookId = 'gallery';
+export const DEFAULT_LOOK: LookId = 'signature';
 
 export function lookFor(o: ObsState): Look | undefined {
   return o.look && o.presentMode === 1 && !o.pressProcessing && !o.tonemapMode &&

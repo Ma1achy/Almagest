@@ -170,6 +170,7 @@ export function buildTownPlotsAndBlocks(
   readonly wall: TownWall | null;
   readonly plots: readonly TownPlot[];
   readonly blocks: readonly TownBlockSummary[];
+  readonly plotsByBlock: ReadonlyMap<string, readonly TownPlot[]>;
   readonly radiusM: Metres;
   readonly targetPopulationCount: PopulationCount;
   readonly totalResidents: PopulationCount;
@@ -589,6 +590,7 @@ export function buildTownPlotsAndBlocks(
     wall,
     plots,
     blocks,
+    plotsByBlock: byBlock,
     radiusM: maxPlotDistM,
     targetPopulationCount,
     totalResidents,

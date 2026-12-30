@@ -13,8 +13,12 @@ import { MSUN_PC3_PER_H, octDirection, type FrontAsk } from './front-ask';
 function clusterOf(child: NebulaNear, centre: HiiCluster['centre']): HiiCluster {
   const massMsun = child.massMsun ?? 1000, key = child.seed;
   const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(child.seed, 1, 1))));
-  return { id: child.address, key, centre, massMsun, ageMyr: child.ageMyr ?? 1, q: child.ionisingPhotonsPerS ?? 0, logZ: (child.oxygenOh12 ?? params.solarOH) - params.solarOH,
-    nPeak, sigmaPc: Math.cbrt(massMsun / CLUMP_EFFICIENCY / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI), cloudAt: centre, cloudPc: Math.cbrt(massMsun / CLOUD_EFFICIENCY / (giantGas(1) * MSUN_PC3_PER_H)), others: [], eddy: 1 };
+  return {
+    id: child.address, key, centre, massMsun, ageMyr: child.ageMyr ?? 1, q: child.ionisingPhotonsPerS ?? 0,
+    logZ: (child.oxygenOh12 ?? params.solarOH) - params.solarOH,
+    nPeak, sigmaPc: Math.cbrt(massMsun / CLUMP_EFFICIENCY / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI),
+    cloudAt: centre, cloudPc: Math.cbrt(massMsun / CLOUD_EFFICIENCY / (giantGas(1) * MSUN_PC3_PER_H)), others: [], eddy: 1,
+  };
 }
 
 const DIRECTIONS = 24, RADII = 24, LEAST_PC = .05, AT_ONCE = 256;

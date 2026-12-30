@@ -1,4 +1,4 @@
-import { withNeighbours } from './town/neighbours';
+import { townBuildings } from './town/neighbours';
 import type { Quay } from './town/quay';
 import type { VehicleCommission } from '../vehicles/gives';
 import { selectArchitectureWay } from './architecture-ways';
@@ -148,6 +148,7 @@ export interface TownPlan {
   readonly works: readonly TownWork[];
   readonly blocks: readonly TownBlockSummary[];
   readonly plots: readonly TownPlot[];
+  plotsInBlock(id: string): readonly TownPlot[];
   readonly camp?: ForagingCamp;
   readonly reasons: readonly string[];
 }
@@ -161,14 +162,15 @@ export function buildTownAt(
 ): TownPlan {
   if (site.camp) {
     const campAgeYears = Math.max(0, snapshot.elapsedYears - site.foundedYear);
-    return {
+    const camp: TownPlan = {
       address: site.address, siteSeed: site.siteSeed, centre: site.centre, baseElevationM: site.elevationM,
       foundedYear: site.foundedYear, queryMoment, townAgeYears: campAgeYears, targetPopulationCount: site.populationCount,
       totalResidents: site.populationCount, totalFootprintM2: 0, radiusM: site.camp.radiusM, camp: site.camp,
-      streets: [], squares: [], wall: null, works: [], blocks: [], plots: [],
+      streets: [], squares: [], wall: null, works: [], blocks: [], plots: [], plotsInBlock: () => [],
       waterChannel: { id: `${site.address}/water-channel`, points: [], elevationsM: [], widthM: 0 },
       reasons: [site.why, 'shelter and hearth geometry are not in yet'],
     };
+    return Object.defineProperty(camp, 'plotsInBlock', { enumerable: false });
   }
   const settledFrom = peopleRecord.origin === 'native'
     ? Math.max(site.foundedYear, peopleRecord.plan.steps.farming.firstReachedYears ?? site.foundedYear)
@@ -184,7 +186,7 @@ export function buildTownAt(
     site.isHarbour,
     site.siteSeed,
   );
-  const { streets, wall, plots, blocks, radiusM, targetPopulationCount, totalResidents, totalFootprintM2 } = buildTownPlotsAndBlocks(
+  const { streets, wall, plots, blocks, plotsByBlock, radiusM, targetPopulationCount, totalResidents, totalFootprintM2 } = buildTownPlotsAndBlocks(
     site,
     grid,
     peopleRecord,
@@ -194,7 +196,8 @@ export function buildTownAt(
     archWay,
   );
 
-  return {
+  const buildings = townBuildings(plots, plotsByBlock, grid, snapshot.movers.includes('cart'));
+  const plan: TownPlan = {
     address: site.address,
     siteSeed: site.siteSeed,
     centre: site.centre,
@@ -212,13 +215,15 @@ export function buildTownAt(
     waterChannel: layout.waterChannel,
     works: layout.works,
     blocks,
-    plots: withNeighbours(plots, grid, snapshot.movers.includes('cart')),
+    get plots() { return buildings.all(); },
+    plotsInBlock: buildings.plotsInBlock,
     reasons: [
       site.why,
       `town age ${townAgeYears.toFixed(0)} yr across ${layout.activePhases.length} growth phases`,
       `architecture way ${archWay.id} (${archWay.clime}, craft ${archWay.craft.toFixed(2)})`,
     ],
   };
+  return Object.defineProperty(plan, 'plotsInBlock', { enumerable: false });
 }
 
 export function waterChannelRunsDownhill(channel: TownWaterChannel): boolean {

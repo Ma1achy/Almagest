@@ -12,7 +12,8 @@ export interface LivingSkin {
   readonly epidermisMm: Millimetres;
 }
 
-// source: Prahl (1998), tabulated molar extinction of oxygenated and bare haemoglobin, 1/(cm M), omlc.org/spectra/hemoglobin. ESTIMATE: written down from memory, the page could not be read; published tables differ by up to 10 %.
+// source: Prahl (1998), molar extinction of oxygenated and bare haemoglobin, 1/(cm M), omlc.org/spectra/hemoglobin.
+// source: ESTIMATE, written down from memory; published tables differ by up to 10 %.
 const BLOOD = [
   [0.43, 214120, 528600], [0.44, 102580, 413280], [0.45, 62816, 103292], [0.46, 44480, 23389], [0.48, 26629, 14550], [0.5, 20933, 20862],
   [0.52, 24202, 31590], [0.54, 53236, 46592], [0.55, 43016, 53412], [0.56, 32613, 53788], [0.577, 55540, 37010], [0.59, 14401, 28324],

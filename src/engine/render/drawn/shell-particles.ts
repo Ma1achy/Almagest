@@ -1,3 +1,4 @@
+import { readParticleMotion } from './particle-motion';
 import { randGaussF } from './lines/f32math';
 import { randF32 } from '../../../core/random/rng';
 import { Stream } from './lines/galaxy/streams';
@@ -48,14 +49,11 @@ export class ShellParticles {
   integrate(st0: number, st1: number): void {
     const dt = f(SHELL_DT);
     const rc2 = f(SHELL_RC2);
+    const motion = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
     for (let i = 0; i < this.n; i++) {
       const o = i * 4;
-      let x = this.xs[o] as number;
-      let y = this.xs[o + 1] as number;
-      let z = this.xs[o + 2] as number;
-      let vx = this.vs[o] as number;
-      let vy = this.vs[o + 1] as number;
-      let vz = this.vs[o + 2] as number;
+      readParticleMotion(this.xs, this.vs, o, motion);
+      let { x, y, z, vx, vy, vz } = motion;
       for (let st = st0; st < st1; st++) {
         const fo = f(-1 / f(f(f(f(x * x) + f(y * y)) + f(z * z)) + rc2));
         vx = f(vx + f(f(fo * x) * dt));

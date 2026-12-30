@@ -98,70 +98,81 @@ fn vol_whole(base: u32, v: u32, p: vec3f, s: vec3f) -> f32 {
   return vol_read(base, v, p - s * t);
 }
 
-fn depth_along(base: u32, p: vec3f, to: vec3f, foot: f32, n: u32, first: f32, jit: f32) -> f32 {
+const WALK_ALONG: u32 = 0u;
+const WALK_STAR: u32 = 1u;
+const WALK_SOFT: u32 = 2u;
+
+struct CloudWalk {
+  at: vec3f,
+  toward: vec3f,
+  foot: f32,
+  count: u32,
+  first: f32,
+  jitter: f32,
+  near: u32,
+  kind: u32,
+}
+
+struct WalkSteps {
+  reach: f32,
+  growth: f32,
+  length: f32,
+  rest: f32,
+}
+
+fn walk_stored(base: u32, w: CloudWalk) -> WalkSteps {
+  if (w.kind == WALK_ALONG || dot(w.toward, cl_star(base)) <= 0.999) { return WalkSteps(0.0, 0.0, 0.0, -1.0); }
+  let nVols = cl_counts(base).z;
+  let m = max(dot(cl_up(base, w.at), w.toward), 0.03);
+  let z = cl_height(base, w.at);
+  for (var v = 0u; v < nVols; v++) {
+    let cell = cl_config(vol_slot(base, v) + 3u).x;
+    let reach = select(min(max(1.3 * cell, vol_step(base, v, z) / m), 6.0 * cell), 0.0, w.kind == WALK_SOFT);
+    let rest = vol_read(base, v, w.at + w.toward * reach);
+    if (rest >= 0.0) { return WalkSteps(reach, 0.0, reach, rest); }
+  }
+  return WalkSteps(0.0, 0.0, 0.0, -1.0);
+}
+
+fn walk_along(base: u32, w: CloudWalk) -> WalkSteps {
+  var steps = WalkSteps(0.0, 1.05, 0.0, 0.0);
   let top = cl_top(base);
-  if (cl_height(base, p) > top) { return 0.0; }
-  var l = max(cl_crosses(base, p, to, top, true), 0.0);
-  let gnd = cl_crosses(base, p, to, 0.0, false);
+  if (cl_height(base, w.at) > top) { return steps; }
+  var l = max(cl_crosses(base, w.at, w.toward, top, true), 0.0);
+  let gnd = cl_crosses(base, w.at, w.toward, 0.0, false);
   if (gnd > 0.0) { l = min(l, gnd); }
   l = min(l, 420.0 * top / 19.0);
-  if (l < 1e-4) { return 0.0; }
-  var g = 1.05;
+  if (l < 1e-4) { return steps; }
   for (var i = 0; i < 14; i++) {
-    let s = first * (pow(g, f32(n)) - 1.0) / (g - 1.0);
-    g = max(g * pow(l / s, 1.0 / f32(n)), 1.0001);
+    let s = w.first * (pow(steps.growth, f32(w.count)) - 1.0) / (steps.growth - 1.0);
+    steps.growth = max(steps.growth * pow(l / s, 1.0 / f32(w.count)), 1.0001);
   }
-  var t = 0.0;
-  var d = first;
-  var s = 0.0;
-  for (var i = 0u; i < n; i++) {
-    let x = p + to * (t + d * fract(jit + f32(i) * 0.618));
-    let a = cloud_only(base, x, max(foot, d * 0.5));
-    var k = a.drops + a.ice;
-    if (a.c[11] > 0.5) { k += page_rain_at(base, x, foot, a); }
-    s += k * d;
-    t += d;
-    d *= g;
-    if (t >= l || s > 90.0) { break; }
-  }
-  return s;
+  steps.length = l;
+  return steps;
 }
 
-fn star_depth(base: u32, p: vec3f, sDir: vec3f, foot: f32, n: u32, first: f32, jit: f32, ns: u32) -> f32 {
-  let z = cl_height(base, p);
-  let m = max(dot(cl_up(base, p), sDir), 0.03);
+fn cloud_walk(base: u32, w: CloudWalk) -> f32 {
   var w4 = array<f32, 4>(0.08, 0.17, 0.30, 0.45);
   var w2 = array<f32, 2>(0.32, 0.68);
-  let nVols = cl_counts(base).z;
-  let aligned = dot(sDir, cl_star(base)) > 0.999;
-  if (aligned) {
-    for (var v = 0u; v < nVols; v++) {
-      let cell = cl_config(vol_slot(base, v) + 3u).x;
-      let reach = min(max(1.3 * cell, vol_step(base, v, z) / m), 6.0 * cell);
-      let rest = vol_read(base, v, p + sDir * reach);
-      if (rest < 0.0) { continue; }
-      if (rest > 40.0) { return rest; }
-      var s = 0.0;
-      var t = 0.0;
-      for (var i = 0u; i < ns; i++) {
-        let d = reach * select(w2[i & 1u], w4[i], ns == 4u);
-        let a = cloud_only(base, p + sDir * (t + d * fract(jit + f32(i) * 0.618)), max(foot, d * 0.5));
-        s += (a.drops + a.ice) * d;
-        t += d;
-      }
-      return s + rest;
-    }
+  var steps = walk_stored(base, w);
+  let stored = steps.rest >= 0.0;
+  if (stored && (w.kind == WALK_SOFT || steps.rest > 40.0)) { return steps.rest; }
+  if (!stored) { steps = walk_along(base, w); }
+  if (steps.length <= 0.0) { return 0.0; }
+  let count = select(w.count, w.near, stored);
+  var t = 0.0;
+  var grown = w.first;
+  var s = 0.0;
+  for (var i = 0u; i < count; i++) {
+    let d = select(grown, steps.reach * select(w2[i & 1u], w4[i & 3u], w.near == 4u), stored);
+    let x = w.at + w.toward * (t + d * fract(w.jitter + f32(i) * 0.618));
+    let a = cloud_only(base, x, max(w.foot, d * 0.5));
+    var k = a.drops + a.ice;
+    if (!stored && a.c[11] > 0.5) { k += page_rain_at(base, x, w.foot, a); }
+    s += k * d;
+    t += d;
+    grown *= steps.growth;
+    if (!stored && (t >= steps.length || s > 90.0)) { break; }
   }
-  return depth_along(base, p, sDir, foot, n, first, jit);
-}
-
-fn star_soft(base: u32, p: vec3f, sDir: vec3f, foot: f32, n: u32, first: f32, jit: f32) -> f32 {
-  let nVols = cl_counts(base).z;
-  if (dot(sDir, cl_star(base)) > 0.999) {
-    for (var v = 0u; v < nVols; v++) {
-      let t = vol_read(base, v, p);
-      if (t >= 0.0) { return t; }
-    }
-  }
-  return depth_along(base, p, sDir, foot, n, first, jit);
+  return s + steps.rest;
 }

@@ -65,6 +65,7 @@ fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, caus
     if (climate.y > 0.0 && (recipe.flags & 1u) == 1u) {
       recipe.answers.w *= surfaceWeather.x;
     }
+// #place optics-begin
     reliefSlope2 = 0.0;
     let young = mat_young(recipe, local.atM, n, fp, here);
     let aged = mat_aged(recipe, young, local.atM, fp, here);
@@ -73,13 +74,16 @@ fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, caus
     surfaceOptics.coatN = local.basis * surfaceOptics.coatN;
     surfaceOptics.glintN = local.basis * surfaceOptics.glintN;
     surfaceOptics.macroN = local.basis * surfaceOptics.macroN;
+// #place optics-end
     let next = contactOf(recipe);
     total += share;
     let part = contactShare(result.contact, next, share / total, local.atM, fp);
     if (part <= 0.0) { continue; }
+// #place response-begin
     result.optics = coveredSkin(result.optics, matter_skin(one), part);
     result.matter = matter_over(result.matter, one, part);
     result.lost = mix(result.lost, reliefSlope2, part);
+// #place response-end
     if (part >= 0.5) {
       result.index = i;
       result.cause = here;
@@ -102,13 +106,17 @@ fn groundSkin(cover: GroundCover, area: GroundSupport, altitudeM: f32, shape: ve
     let one = frameSkin(cover, local, shape, fp, cause);
     total += weight;
     let part = frameShare(one.contact, weight / total, fp);
+// #place mix-begin
     let optics = coveredSkin(result.optics, one.optics, part);
     let matter = matter_over(result.matter, one.matter, part);
     let lost = mix(result.lost, one.lost, part);
+// #place mix-end
     if (part >= 0.5) { result = one; }
+// #place finish-begin
     result.matter = matter;
     result.optics = optics;
     result.lost = lost;
+// #place finish-end
   }
   orientPixel(result.local.basis);
   heightM = result.contact.heightM;

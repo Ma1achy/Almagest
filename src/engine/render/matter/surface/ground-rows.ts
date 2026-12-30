@@ -36,6 +36,12 @@ const crumbs = (id: string, with_: string, much: number) => made(
 const bed = (id: string, with_: string, much: number) => made('crystal', { of: [[id, 1 - much], [with_, much]], rough: .7, relief: .022, piece: [.0014, 0, 0, 0], own: [.04, .006, .12, .12, .5] });
 const frozen = (id: string, with_: string, much: number) => made('crystal', { of: [[id, 1 - much], [with_, much]], rough: .5, relief: .02, piece: [.002, 0, 0, 0], own: [0, .003, .4, .05, .7] });
 
+function waterIce(id: string, inclusion: string, fraction: number): MaterialRow {
+  const ice = KINDS.ice();
+  const mix = frozen(id, inclusion, fraction);
+  return { ...ice, sub: [mix.sub[0], mix.sub[1], ice.sub[2], NONE], share: mix.share, own: [fraction, ...ice.own.slice(1)] };
+}
+
 export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialRow | null)[] {
   const dry = w.rainMm < 0.1, pull = Math.min(Math.max(w.gravity / 9.81, 0.05), 3);
   const lives = (r: MaterialRow): MaterialRow => dry ? { ...r, film: NONE, filmUm: 0, flags: r.flags & ~GROWS, answers: { ...NO_ANSWERS, radiation: w.air ? 0.1 : 0.5 } } : r;
@@ -79,7 +85,7 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
     'fresh rock': () => bed('fresh rock', 'highland', .2), 'grey-red rock': () => bed('grey-red rock', 'stained soil', .15),
       'first grey-red rock': () => bed('first grey-red rock', 'stained soil', .15), 'lava rock': () => bed('lava rock', 'basalt', .2),
     gravel: () => made('grains', { of: [['gravel', .7], ['basalt', .3], ['', 0], ['stained soil', 0]], rough: .65, relief: .01, piece: [.05, .022, .02, 0], own: [.45, .5, .95, .25, 0, 0, .05] }),
-    'old ice': () => frozen('old ice', 'ice stain', .06), 'blue ice': () => frozen('blue ice', 'old ice', .15),
+    'old ice': () => waterIce('old ice', 'ice stain', .06), 'blue ice': () => waterIce('blue ice', 'old ice', .15),
       'ice stain': () => frozen('ice stain', 'old ice', .25), 'first ice stain': () => frozen('first ice stain', 'old ice', .25), 'dry ice': () => frozen('dry ice', 'dust', .05),
     slabs: () => made(
       'courses',
@@ -90,7 +96,7 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
     const make = Object.hasOwn(build, name) ? build[name] : isRecipe(name) ? RECIPES[name] : undefined;
     if (!make) return null;
     const row = varied(lives(make()), byName(w.seed, 'land', name));
-    return patterned(row, isDesign(name) ? name : row.family === family('grains') ? 'regolith' : 'bedrock');
+    return patterned(row, row.family === family('ice') ? 'ice' : isDesign(name) ? name : row.family === family('grains') ? 'regolith' : 'bedrock');
   });
 }
 

@@ -9,6 +9,8 @@ export const avogadroPerMol = 6.02214076e23;
 export const gasConstantJMolK = boltzmannJK * avogadroPerMol;
 // source: CODATA 2018, Stefan–Boltzmann constant 2π⁵ k⁴ / (15 h³ c²).
 export const stefanWm2K4 = 2 * Math.PI ** 5 * boltzmannJK ** 4 / (15 * planckJs ** 3 * lightSpeedMS ** 2);
+// source: ISO 2533 standard atmosphere, Pa.
+export const standardPressurePa = 101325;
 
 // source: IAU 2012 B2, 2015 B2 and B3. Nominal solar GM is exact, mass in kg depends on G.
 export const astronomicalUnitM = 149597870700;

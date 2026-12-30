@@ -237,16 +237,20 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     density += path.grain.z * clr_grain_excess(origin, ray, path.cursorM, toM, path.seed, path.grain.x, path.grain.y, compose_cfg.focalPx);
   }
   let interior = w.deep * water_down(w, path.iceTransmission, focus) * (density / CLR_PI);
+  let entering = !path.below && path.cursorM == path.surfaceM;
+  let leaving = path.below && path.exits && last;
+  var sky = vec3f(0.0);
+  if (entering || leaving) { sky = waterSky(frame, path); }
   var seen = water_column(w.extinction, interior, distanceM);
   if (!path.below) {
     let downCos = water_below_cos(max(dot(w.up, w.sun), 0.0), w.ior);
     let outCos = water_below_cos(max(dot(w.up, path.eye), 0.0), w.ior);
     seen = water_column(w.extinction, interior / (w.ior * w.ior), distanceM * (1.0 + outCos / downCos));
-    if (path.cursorM == path.surfaceM) {
-      seen = water_join(water_entry(w, path.eye, waterSky(frame, path), path.radiusRad, path.lace), seen);
+    if (entering) {
+      seen = water_join(water_entry(w, path.eye, sky, path.radiusRad, path.lace), seen);
     }
-  } else if (path.exits && last) {
-    let window = water_window(w, path.eye, waterSky(frame, path), path.radiusRad, path.iceTransmission);
+  } else if (leaving) {
+    let window = water_window(w, path.eye, sky, path.radiusRad, path.iceTransmission);
     seen = water_join(seen, WaterSeen(window, vec3f(0.0)));
   }
   if (last && surface_grid[path.hit].x == toM && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {

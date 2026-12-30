@@ -44,7 +44,7 @@ export default {
     words: 'star|particle|inspect|history|light|petrova [ADDRESS]',
     inputs: 'action address?',
     actions: { star: [0, 0], particle: [0, 0], inspect: [0, 1], history: [0, 0], light: [0, 0], petrova: [0, 1] },
-    example: 'star-life petrova',
+    needs: 'imagined life in this universe (open --change imagined=1)', example: 'star-life particle',
     flags: {
       years: 'years from the first landing',
       points: 'how many dates to tell',

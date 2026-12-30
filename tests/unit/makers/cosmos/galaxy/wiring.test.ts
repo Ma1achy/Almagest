@@ -124,7 +124,11 @@ it('derives each progenitor from its share of light and retains the primary fram
   const models = galaxies.map(g => build(g.spec.params, false));
   expect(models).toHaveLength(2);
   expect(models[0]!.units).not.toEqual(models[1]!.units);
-  expect(generateProceduralSplats(p).structureCtx.units).toEqual(models[0]!.units);
+  const generated = generateProceduralSplats(p);
+  expect(generated.structureCtx.units).toEqual(models[0]!.units);
+  expect(generated.galaxies?.map(({ ctx }) => ctx.units)).toEqual(models.map(ctx => ctx.units));
+  expect(models.every(ctx => ctx.gas === null)).toBe(true);
+  expect(generated.galaxies?.[0]?.ctx.gas).toBeTruthy();
 });
 
 it('keeps every preset finite and preserves the GZ2 winding constraint', () => {

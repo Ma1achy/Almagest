@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { column, type Layer } from '../../../../../../src/kinds/land/planet/giants/deep/shape';
 import { columnsOf, deckShares, shreds, type Place } from '../../../../../../src/kinds/land/planet/giants/deep/cloud';
 import { inside, type Tower } from '../../../../../../src/kinds/land/planet/giants/deep/towers';
-import old from './old-volume.json';
-import { oldGrain } from './old-grain';
+import old from './volume.reference.json';
+import { oldGrain } from './grain';
 
 // The same decks, seed and places as the harness that ran the old Rust.
 const DECKS: Layer[] = [

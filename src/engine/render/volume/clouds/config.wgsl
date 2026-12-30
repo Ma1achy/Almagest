@@ -95,6 +95,10 @@ fn cl_g3(h: u32, v: vec3f) -> f32 {
   );
 }
 
+fn cl_cube(k: u32) -> vec3i {
+  return vec3i(vec3u(k & 1u, (k >> 1u) & 1u, k >> 2u));
+}
+
 fn cl_corner(i: vec3i, o: vec3i, v: vec3f, s: u32) -> f32 {
   let c = i + o;
   return cl_g3(cl_hash(c.x, c.y, c.z, s), v - vec3f(o));
@@ -102,10 +106,12 @@ fn cl_corner(i: vec3i, o: vec3i, v: vec3f, s: u32) -> f32 {
 
 fn cl_noise_at(i: vec3i, v: vec3f, s: u32) -> f32 {
   let w = v * v * v * (v * (v * 6.0 - 15.0) + 10.0);
-  let a = mix(cl_corner(i, vec3i(0, 0, 0), v, s), cl_corner(i, vec3i(1, 0, 0), v, s), w.x);
-  let b = mix(cl_corner(i, vec3i(0, 1, 0), v, s), cl_corner(i, vec3i(1, 1, 0), v, s), w.x);
-  let c = mix(cl_corner(i, vec3i(0, 0, 1), v, s), cl_corner(i, vec3i(1, 0, 1), v, s), w.x);
-  let d = mix(cl_corner(i, vec3i(0, 1, 1), v, s), cl_corner(i, vec3i(1, 1, 1), v, s), w.x);
+  var at: array<f32, 8>;
+  for (var k = 0u; k < 8u; k++) { at[k] = cl_corner(i, cl_cube(k), v, s); }
+  let a = mix(at[0], at[1], w.x);
+  let b = mix(at[2], at[3], w.x);
+  let c = mix(at[4], at[5], w.x);
+  let d = mix(at[6], at[7], w.x);
   return 3.52 * mix(mix(a, b, w.y), mix(c, d, w.y), w.z);
 }
 
@@ -147,16 +153,10 @@ fn cl_billow(base: u32, p: vec3f) -> vec4f {
   let f = floor(q);
   let t = q - f;
   let i = vec3i(f);
-  let a = mix(
-    mix(cl_billow_at(bOff, side, mask, i), cl_billow_at(bOff, side, mask, i + vec3i(1, 0, 0)), t.x),
-    mix(cl_billow_at(bOff, side, mask, i + vec3i(0, 1, 0)), cl_billow_at(bOff, side, mask, i + vec3i(1, 1, 0)), t.x),
-    t.y,
-  );
-  let b = mix(
-    mix(cl_billow_at(bOff, side, mask, i + vec3i(0, 0, 1)), cl_billow_at(bOff, side, mask, i + vec3i(1, 0, 1)), t.x),
-    mix(cl_billow_at(bOff, side, mask, i + vec3i(0, 1, 1)), cl_billow_at(bOff, side, mask, i + vec3i(1, 1, 1)), t.x),
-    t.y,
-  );
+  var at: array<vec4f, 8>;
+  for (var k = 0u; k < 8u; k++) { at[k] = cl_billow_at(bOff, side, mask, i + cl_cube(k)); }
+  let a = mix(mix(at[0], at[1], t.x), mix(at[2], at[3], t.x), t.y);
+  let b = mix(mix(at[4], at[5], t.x), mix(at[6], at[7], t.x), t.y);
   return mix(a, b, t.z);
 }
 

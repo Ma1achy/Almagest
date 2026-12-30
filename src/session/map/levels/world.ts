@@ -33,7 +33,7 @@ export function worldNode(take: Take, moment: Moment, record: StarSystem, body: 
 function standingOn(up: Vec3): [Vec3, Vec3, Vec3] {
   const north: Vec3 = Math.abs(up[2]) < .99 ? [0, 0, 1] : [1, 0, 0];
   const south = unit(sub(scale(up, dot(north, up)), north));
-  return [cross(south, up), south, up];
+  return [cross(up, south), south, up];
 }
 
 async function groundInside(take: Take, moment: Moment, record: StarSystem, body: string, address: PlaceKey, region: Region): Promise<Answer<Inside>> {

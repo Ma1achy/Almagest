@@ -31,13 +31,14 @@ export function differentiate(body: Body, retained: ReturnType<typeof retain>, a
 export type PlanetMix = ReturnType<typeof differentiate>;
 
 export function setLayers(body: Body, retained: ReturnType<typeof retain>, ageGyr: number, past: { world: number; light: number },
-  surfaceAt: (pressurePa: number) => Make, warmthAt: (surface: Make) => number): Body {
+  surfaceAt: (pressurePa: number) => Make, warmthAt: (surface: Make, pressurePa: number) => number): Body {
   for (;;) {
     body.mix = differentiate(body, retained, ageGyr, past);
     body.air = body.mix.pressurePa;
     const surface = surfaceAt(body.air);
-    if (surface === body.make) return body;
+    const warmth = surface === body.make && surface !== 'sea' ? body.warmth : warmthAt(surface, body.air);
+    if (surface === body.make && warmth === body.warmth) return body;
     body.make = surface;
-    body.warmth = warmthAt(surface);
+    body.warmth = warmth;
   }
 }

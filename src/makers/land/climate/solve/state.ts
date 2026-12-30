@@ -16,6 +16,7 @@ import { hasSeasonalOrbit, type ClimateRecord } from '../record';
 import { greyDepth, lostSlope, lostWm2 } from '../heat-laws';
 import { oceanColumnReflectance } from './ocean';
 import { sunHeightAt, type ClimateSky } from '../sky';
+import { initialWetCloudShare } from '../../../../core/physics/light/gas/planet-albedo';
 
 export const MONTHS = 12;
 
@@ -245,7 +246,7 @@ export function makeState(
     if (fill !== 0) a.fill(fill);
     return a;
   });
-  const initCloud = record.hasWater ? 0.42 : clamp(0.02 + 0.06 * Math.min(record.pressurePa / EARTH_PRESSURE_PA, 2), 0, 0.14);
+  const initCloud = record.hasWater ? initialWetCloudShare : clamp(0.02 + 0.06 * Math.min(record.pressurePa / EARTH_PRESSURE_PA, 2), 0, 0.14);
   return {
     record,
     greenhouse,

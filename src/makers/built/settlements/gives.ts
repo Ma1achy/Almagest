@@ -4,11 +4,13 @@ import type { WorldPeopleRecord, CivilisationSnapshot } from './people';
 import type { Answer, Spot } from '../../../universe/address/faces';
 import type { WorldCivilisation } from './world';
 
+export type SettlementScope = { readonly town?: string } | { readonly region: number } | { readonly survey: true };
+
 export interface Peoples {
   readonly people: WorldPeopleRecord;
   sites(spot: Spot, radiusM: number, most: number): Answer<readonly SettlementSite[]>;
   town?(address: string): Promise<Answer<TownSurvey>>;
-  world?(): Promise<Answer<WorldCivilisation>>;
+  world?(only?: SettlementScope): Promise<Answer<WorldCivilisation>>;
 }
 
 export interface NativePeople extends WorldPeopleRecord {

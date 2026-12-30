@@ -90,10 +90,10 @@ export function redness(r: ClimateRecord): number {
 }
 
 // source: grey-layer OLR inversion matching tau = 0.883 * green * exp(0.012*(T - 288)) * pScale
-export function greenhouseFromWarmth(fluxWm2: number, warmthK: number, pressurePa: number, hasWater: boolean): number {
+export function greenhouseFromWarmth(fluxWm2: number, warmthK: number, pressurePa: number, albedo: number): number {
   const pScale = pressureOpticalScale(pressurePa);
   if (pScale <= 1e-4 || fluxWm2 <= 1e-3) return 0;
-  const absorbed = 0.25 * fluxWm2 * (1 - (hasWater ? 0.285 : 0.24));
+  const absorbed = 0.25 * fluxWm2 * (1 - albedo);
   const t = clamp(warmthK, 60, 1200);
   const needTau = Math.max(0, (STEFAN_WM2K4 * t * t * t * t / absorbed - 1) / 0.75);
   return clamp(needTau / (0.883 * exp(clamp(0.012 * (t - 288), -4, 4)) * pScale), 0, 40);

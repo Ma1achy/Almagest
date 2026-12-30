@@ -3,6 +3,7 @@ import { plugFaults } from '../../../../../src/session/plug/register';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import type { Plug } from '../../../../../src/session/plug/contract';
 import life from '../../../../../src/session/life-web/plug';
+import ages from '../../../../../src/session/ages/plug';
 import { NONE } from '../../../../../src/universe/common';
 import { placeKey } from '../../../../../src/universe/address/place-key';
 
@@ -16,7 +17,7 @@ it('opens the life face and identifies a missing source by name', async () => {
   expect(opened.ok).toBe(true);
   if (!opened.ok) return;
   expect(await opened.value.of({ address, moment: 0n })).toEqual({
-    ok: false, error: { kind: 'not-in-yet', face: 'changes', asker: 'life-web' },
+    ok: false, error: { kind: 'not-in-yet', face: 'ages', asker: 'life-web' },
   });
   const changes: Plug = { id: 'changes', name: 'Changes', ticket: 'test', gives: {
     changes: { open: async () => ({ of: async () => ({ ok: true, value: { version: 0, records: [], value: () => undefined, tile: () => undefined } }) }) },
@@ -25,5 +26,10 @@ it('opens the life face and identifies a missing source by name', async () => {
   expect(withChanges.ok).toBe(true);
   if (withChanges.ok) expect(await withChanges.value.of({ address, moment: 0n })).toEqual({
     ok: false, error: { kind: 'not-in-yet', face: 'ages', asker: 'life-web' },
+  });
+  const withAges = await facesFor([reader, life, ages], { seed: 12, how: NONE })(reader)('life');
+  expect(withAges.ok).toBe(true);
+  if (withAges.ok) expect(await withAges.value.of({ address, moment: 0n })).toEqual({
+    ok: false, error: { kind: 'not-in-yet', face: 'changes', asker: 'life-web' },
   });
 });

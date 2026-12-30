@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
-import { parse } from '../../../src/ui/verbs.mjs';
 import { fetchWithFiles } from './files.mjs';
 import { bareTwin } from './page.mjs';
 import { settings } from '../session/driver.mjs';
@@ -34,14 +33,21 @@ it('restores the host frame functions and discards frames queued by a closed twi
 }, 60_000);
 
 it('returns a useful twin refusal without embedding the compiled page in its stack', async () => {
-  const visit = await bareTwin({ size: '64x48', seed: '1' }, settings.define);
-  try {
-    const failure = await visit.run(parse(['set', 'camera.invalid', '1'])).then(
-      () => ({ passed: true }),
-      error => ({ message: error.message, status: error.status, includesBundle: error.stack.includes('data:text/javascript;base64,') }),
-    );
-    expect(failure).toMatchObject({ message: expect.stringContaining('Unknown setting'), status: 2, includesBundle: false });
-  } finally {
-    await visit.close();
-  }
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+    import { parse } from './src/ui/verbs.mjs';
+    import { settings } from './tools/cli/session/driver.mjs';
+    import { bareTwin } from './tools/cli/twin/page.mjs';
+    const visit = await bareTwin({ size: '64x48', seed: '1' }, settings.define);
+    try {
+      await visit.run(parse(['set', 'camera.invalid', '1']));
+      console.log(JSON.stringify({ passed: true }));
+    } catch (error) {
+      const stack = error.stack;
+      console.log(JSON.stringify({ message: error.message, status: error.status,
+        namedPage: stack.includes('almagest-twin:0/page'), includesBundle: stack.includes('data:text/javascript;base64,') }));
+    } finally {
+      await visit.close();
+    }
+  `]);
+  expect(JSON.parse(stdout)).toMatchObject({ message: expect.stringContaining('Unknown setting'), status: 2, namedPage: true, includesBundle: false });
 }, 60_000);

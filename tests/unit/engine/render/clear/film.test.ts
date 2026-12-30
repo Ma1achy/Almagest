@@ -3,7 +3,7 @@ import { ClearScene } from '../../../../../src/engine/render/clear/contract';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { valueOf } from '../../../names/value';
-import { nativeAble, probeClearWgsl } from './native-clear';
+import { nativeAble, probeClearWgsl } from './native';
 
 function film(bands = visibleBands) {
   const scene = new ClearScene({ width: 1, height: 1, focalPx: 1 }, bands, valueOf(channelsOf(bands)));

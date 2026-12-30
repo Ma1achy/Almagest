@@ -120,7 +120,7 @@ it('keeps the eye and drawn galaxy together through play, a jump and a return', 
     const ground = travel.grounded[0]!;
     travel.stars.keep(ground.id);
     const solid = travel.flightFrames().solid!.find(body => body.frame.id.endsWith('/' + ground.id))!;
-    const rows = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const rows = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
     const local = async (frame: typeof system, offset: Vec3, name: string) => {
       travel.put({ at: offset, rows }, frame);
       expect(eye().frame.id, name).toBe(frame.id);

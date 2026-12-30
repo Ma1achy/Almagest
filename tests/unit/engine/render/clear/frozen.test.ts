@@ -22,7 +22,7 @@ import { LIQUID_RECORDS } from '../../../../../src/makers/land/waters/liquids';
 import { iceAt } from '../../../../../src/makers/land/waters/sea/ice';
 import { writePng } from '../../../../../tools/cli/png.mjs';
 import { valueOf } from '../../../names/value';
-import { nativeAble, probeClearWgsl, runNativeClear } from './native-clear';
+import { nativeAble, probeClearWgsl, runNativeClear } from './native';
 
 const burial = { temperatureK: 266, accumulationWaterMPerYear: 1, snowDensityKgM3: 400, ageYears: 50 };
 const materials = {

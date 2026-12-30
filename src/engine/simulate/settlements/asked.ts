@@ -36,7 +36,7 @@ export async function settlementsAsked(ask: BuiltVerbAsk): Promise<Answer<unknow
   }
   const found = await atPlace(ask.take, 'peoples', { address, moment: ask.moment });
   if (!found.ok) return found;
-  const opened = await found.value.world?.();
+  const opened = await found.value.world?.(action === 'town' ? { town: input } : undefined);
   if (!opened) return failed({ kind: 'part-not-in-yet', what: 'dated settlement plans' });
   if (!opened.ok) return opened;
   const answer = runSettlementsVerb({ action: action as SettlementsVerbAction, address: regional ? undefined : input, regionIndex }, opened.value);

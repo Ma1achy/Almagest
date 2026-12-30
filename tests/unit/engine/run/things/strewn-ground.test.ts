@@ -44,8 +44,13 @@ it('puts the maker\'s stones on that ground at any place, each in one cell', () 
   expect(count).toBeGreaterThan(20);
 });
 it('is switched on by the scene\'s own record, and a tool\'s word goes before it', () => {
-  const t = new Things(), s = twoSuns(), w = s.spheres.find(x => x.id === 'world')!; t.follow(WORLD_KINDS, s); expect(t.chosen).toEqual({});
-  w.land = { ...w.land!, strewn: 'mars' }; t.follow(WORLD_KINDS, s); expect(Object.keys(t.chosen)).toEqual(['ground-pieces']); expect(t.none).toBe(false);
+  const t = new Things(), s = twoSuns(), w = s.spheres.find(x => x.id === 'world')!;
+  t.follow(WORLD_KINDS, s);
+  expect(t.chosen).toEqual({ 'rock-wall': {} });
+  w.land = { ...w.land!, strewn: 'mars' };
+  t.follow(WORLD_KINDS, s);
+  expect(Object.keys(t.chosen).sort()).toEqual(['ground-pieces', 'rock-wall']);
+  expect(t.none).toBe(false);
   t.chosen = {}; expect(t.none).toBe(true); t.chosen = null; expect(t.none).toBe(false); t.follow(WORLD_KINDS, null); expect(t.none).toBe(true);
   expect(WORLD_KINDS.some(k => k.id === 'red-deer')).toBe(false);
 });

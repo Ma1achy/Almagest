@@ -37,7 +37,7 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
       }
       samples = { ...samples, names, shares };
     }
-    return { ...samples, rows: soilRows(samples, fields) };
+    return { ...samples, rows: soilRows(samples, fields, 'stones' in page ? page.stones : undefined) };
   }
   const fields = new Float32Array(4 * pointsM.length);
   if ('heightM' in page) {
@@ -51,13 +51,13 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
     return packed(samples);
   }
   const isPainted = page.names?.[0] === PAINTED;
-  const names = page.soils ? soilNames : !page.names?.length ? [] : listOf(land);
+  const names = page.soils ? page.soilNames ?? soilNames : !page.names?.length ? [] : listOf(land);
   const shares = new Float32Array(pointsM.length * names.length);
   if (names.length || land.minerals) for (let n = 0; n < pointsM.length; n++) {
     const x = n % (SIDE + 1), y = Math.floor(n / (SIDE + 1));
     const k = (1 + y * CELLS / SIDE) * STORE + 1 + x * CELLS / SIDE;
     fields[4 * n] = land.made && !isPainted ? 0 : page.state[4 * k + 1]! / 255;
-    fields[4 * n + 2] = whole(page.cover[4 * k + 3]! / 255, 2);
+    for (let c = page.stones ? 0 : 3; c < 4; c++) fields[4 * n + 2]! += whole(page.cover[4 * k + c]! / 255, 2);
     fields[4 * n + 3] = page.state[4 * k + 2]! / 255;
     if (land.minerals) continue;
     if (page.soils) {

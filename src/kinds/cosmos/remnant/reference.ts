@@ -8,7 +8,7 @@ export const SHELL_KNOTS = 24, SHELL_CLOSE = 4, SHELL_PRESS = -14;
 export const SHELL_LEAN = 1.05;
 export interface ShellSide { ha: number; o3: number; t: number; sd: number; knots: number; fetches: number }
 
-// source: engine/render/volume/nebulae/sheet-build.wgsl rb_solid and rb_tent
+// source: engine/render/volume/nebulae/shaders/sheet-build.wgsl rb_solid and rb_tent
 const solid = (i: number, j: number, n: number) => {
   const x = 2 * (i + 0.5) / n - 1, y = 2 * (j + 0.5) / n - 1, z = 1 - Math.abs(x) - Math.abs(y);
   const a = z >= 0 ? x : 1 - Math.abs(y), b = z >= 0 ? y : 1 - Math.abs(x);

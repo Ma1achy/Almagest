@@ -2,6 +2,7 @@ import { each } from '../../../core/math/geometry/components';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { W_M2_HZ_PER_NMGY } from '../../../core/physics/light/planck';
+import { filterWindows } from '../../../core/physics/light/filters/windows';
 import { bandAroundUm, bandWidthHz, type SpectralBand } from '../../../core/physics/light/spectrum/bands';
 import { failed, succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
@@ -18,6 +19,13 @@ export function channelsOf(bands: Bands): Answer<Channels> {
   const wm2PerNmgy: Vec3 = [0, 0, 0];
   const invalid = failed({ kind: 'outside-law', law: 'picture', says: 'Supply three weighted bands with a positive frequency width.' });
   if (bands.channels.length !== 3) return invalid;
+  if (bands.filters) {
+    bands.filters.forEach((id, channel) => filterWindows(id, bands.z).forEach(({ band, weight, line }) => {
+      windows.push({ band, weight, channel });
+      if (!line) wm2PerNmgy[channel]! += weight * bandWidthHz(band) * W_M2_HZ_PER_NMGY / (1 + bands.z);
+    }));
+    return succeeded({ bands, windows, wm2PerNmgy });
+  }
   for (const [channel, samples] of bands.channels.entries()) {
     for (const [um, weight] of samples) {
       const result = bandAroundUm(um / (1 + bands.z), bands.widths?.[channel] ?? undefined);

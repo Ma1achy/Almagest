@@ -1,7 +1,7 @@
 import { builtEffects } from './built-effects.mjs';
 import { landEffects } from './land-effects.mjs';
 import { skyEffects } from './sky-effects.mjs';
-import { count, finite, positive } from './effect-numbers.mjs';
+import { count, finite, positive, ticks } from './effect-numbers.mjs';
 
 const list = Array.isArray;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -17,6 +17,12 @@ export const effects = {
   open: (d, c) => d.opened && c.width > 0 && c.width + ' px read from visit',
   close: (d, c) => d.closed && c.refused && 'state refused after close',
   help: d => d.verbs.some(v => v.name === 'view' && v.example) && 'view example',
+  shots: d => Array.isArray(d?.shots) && d.shots.length > 0 &&
+    new Set(d.shots.map(shot => shot.name)).size === d.shots.length &&
+    d.shots.every(shot => shot.name && shot.view && shot.old && (Number.isSafeInteger(shot.date) || ticks(shot.date)) &&
+      (shot.lensDeg === null || positive(shot.lensDeg) && shot.lensDeg < 180)) &&
+    d.shots.some(shot => shot.address && Number.isSafeInteger(shot.seed) && positive(shot.lensDeg) &&
+      shot.eye?.spotDeg?.length === 2 && shot.eye.spotDeg.every(finite)) && d.shots.length + ' dated picture records',
   state: d => finite(d.seconds) && typeof d.held === 'boolean' && d.seconds + ' s, held ' + d.held,
   where: (d, c) => d.address && c.units.seconds === 's' && positive(d.fovYDeg) && d.fovYDeg + ' degrees',
   seed: d => d.universe === 1 && Number.isSafeInteger(d.galaxy) && 'seed 1, galaxy ' + d.galaxy,

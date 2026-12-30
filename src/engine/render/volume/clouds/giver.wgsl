@@ -94,21 +94,6 @@ fn giverCloudExt(base: u32, pKm: vec3f, footKm: f32, includeFog: bool) -> Volume
   return res;
 }
 
-fn giverStarDepth(
-  base: u32,
-  pKm: vec3f,
-  sunLocal: vec3f,
-  footKm: f32,
-  n: u32,
-  firstKm: f32,
-  jit: f32,
-  ns: u32,
-  soft: bool,
-) -> f32 {
-  if (soft) { return star_soft(base, pKm, sunLocal, footKm, n, firstKm, jit); }
-  return star_depth(base, pKm, sunLocal, footKm, n, firstKm, jit, ns);
-}
-
 fn giverWholeDepth(base: u32, pKm: vec3f, sunLocal: vec3f) -> f32 {
   let nVols = cl_counts(base).z;
   if (dot(sunLocal, cl_star(base)) <= 0.999) { return -1.0; }
@@ -119,8 +104,8 @@ fn giverWholeDepth(base: u32, pKm: vec3f, sunLocal: vec3f) -> f32 {
   return -1.0;
 }
 
-fn giverDepthAlong(base: u32, pKm: vec3f, dirLocal: vec3f, footKm: f32, n: u32, firstKm: f32, jit: f32) -> f32 {
-  return depth_along(base, pKm, dirLocal, footKm, n, firstKm, jit);
+fn giverWalk(base: u32, walk: CloudWalk) -> f32 {
+  return cloud_walk(base, walk);
 }
 
 fn giverFaceSlope(base: u32, pKm: vec3f, slope: vec2f) -> vec3f {

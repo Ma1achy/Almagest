@@ -25,7 +25,7 @@ export async function rideJourney(journeys: Journeys, journey: AddressedJourney,
   const at = positionAt(reference, scale(positionM, 1 / (reference.unitPc * parsecM)));
   const flyPos = convert(at, scene).offset;
   const ahead = unit(convertVector(look, reference, scene)), down = unit(convertVector(scale(up, -1), reference, scene));
-  const camera = { ...visit.camera(), mode: 'fly' as const, winding: 1, flyPos, flyQuat: qinv(facing(ahead, down)),
+  const camera = { ...visit.camera(), mode: 'fly' as const, flyPos, flyQuat: qinv(facing(ahead, down)),
     place: { at, flyPos }, aim: undefined, flyVel: undefined, goToFlight: null };
   visit.setMoment(date.value);
   visit.look(camera);

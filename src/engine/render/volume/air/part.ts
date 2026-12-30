@@ -7,7 +7,7 @@ import type { FlatSpace } from '../../debug-picture/scene';
 import type { FlatFrame, Host } from '../../frame/hosts';
 import { skyBandsUm } from '../../light/sky/bands';
 import type { Channels } from '../../picture/bands';
-import type { LightScene, VolumeShaderPart } from '../../picture/contract';
+import type { LightScene, BodyShaderPart } from '../../picture/contract';
 import type { VolumeBlock } from '../../picture/volume-store';
 import { cloudBlock, cloudModules } from '../clouds/block';
 import { airLaws } from './laws';
@@ -26,8 +26,8 @@ export interface AirSpace extends FlatSpace {
   readonly airColumns: AirColumnBlock[];
 }
 
-export const airPart: VolumeShaderPart = {
-  id: 'air', hookId: 2, modules: [...airLaws, ...cloudModules, part],
+export const airPart: BodyShaderPart = {
+  id: 'air', space: 'body', hookId: 2, modules: [...airLaws, ...cloudModules, part],
   spanFn: 'airSpan', goFn: 'airGo', beginFn: 'airBegin', readingFn: 'airReading',
 };
 

@@ -19,6 +19,7 @@ import { CameraStarfieldRefiner, generateBaseStars, joinStars } from '../../../.
 import { ClusterFrame } from '../../../../src/engine/render/points/stellar/cluster-frame.gpu';
 import { detectionLimit } from '../../../../src/makers/cosmos/galaxy/subsystems/stars/members';
 import { tierBudgets } from '../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import { starCells } from '../../../../src/makers/cosmos/galaxy/subsystems/stars/star-cells';
 import { NearGroups } from '../../../../src/engine/render/points/stellar/groups.gpu';
 import { nearInput, NearStars, pictureLimit, wholeSky, type NearList } from '../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
 import { SplatBufferWriter } from '../../../../src/makers/cosmos/galaxy/subsystems/writer';
@@ -39,6 +40,20 @@ const view = (distance: number, direction: Vec3 = [0, 0, 1]) => {
   aimCamera(camera, planet);
   return camera;
 };
+
+
+const closeFieldOfViewDeg = 3;
+function outsideStellarDetail(direction: Vec3): CameraState {
+  const initialDistance = unitsFromLy(80000);
+  const first = view(initialDistance, direction);
+  const narrow = { ...first, fovYDeg: closeFieldOfViewDeg };
+  const zoomRatio = cameraFocalPx(narrow) / cameraFocalPx(first);
+  for (let scale = 1; scale <= zoomRatio; scale *= 2) {
+    const camera = view(initialDistance * scale, direction);
+    if (!starCells(stellarView(camera), ctx, 0).windows.length) return camera;
+  }
+  return expect.fail('Find a distance where the wide field leaves the stars in the parent.');
+}
 
 function picture(camera: CameraState) {
   const obs = seenObs(params, camera, session.obs);
@@ -168,7 +183,7 @@ it('keeps the light on opening the map and restores the whole procedural galaxy 
   expect(close.measured).toBeGreaterThan(high.measured);
   expect(high.measured).toBeGreaterThan(0);
   expect(close.resolved).toBeGreaterThan(0);
-  const outside = view(unitsFromLy(80000), direction), far = draw(outside);
+  const outside = outsideStellarDetail(direction), far = draw(outside);
   expect(far.measured).toBe(0);
   expect(far.near).toBe(0);
   expect(far.resolved).toBe(0);
@@ -185,8 +200,8 @@ it('keeps the light on opening the map and restores the whole procedural galaxy 
 it('resolves distant cells only when they cover the picture, including prefetched cells', () => {
   const refiner = new CameraStarfieldRefiner();
   refiner.setModel('map', ctx, data.resolvedStarLum1e6LsunR);
-  const wide = view(unitsFromLy(80000), [.25, -.55, .8]);
-  const narrow = { ...wide, fovYDeg: 3 };
+  const wide = outsideStellarDetail([.25, -.55, .8]);
+  const narrow = { ...wide, fovYDeg: closeFieldOfViewDeg };
   const cells = (camera: CameraState) => refiner.generatePrefetchCellsForPoses([stellarView(camera)], new Set(), 100);
   expect(cells(wide)).toHaveLength(0);
   expect(cells(narrow).length).toBeGreaterThan(0);

@@ -1,3 +1,4 @@
+import { stoneBands } from '../../../terrain/relief/detail/cover';
 // source: cloud/planet-land-2 planet-surfaces/worlds.ts, height.ts
 import { exp, hypot, log2, pow, pow2, tanh, two } from '../../../../../core/math/det';
 import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
@@ -336,8 +337,7 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
     q[4] = Math.max(0, 1 - q[0] - q[1] - q[2] - q[3]);
     out.loose = sat(1 - bare);
     const k = clamp(w.small.form.blocks * (1 - 0.4 * steepRock) + 0.2 * fresh, 0.01, 0.55);
-    const over = (D: number) => k * exp(-(1.79 + 0.152 / k) * D);
-    out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
+    out.cover = stoneBands(k);
     return;
   }
   const o = i * FIELDS, m = s.m, h = (s.reliefM ?? s.h)[i]!, seed = w.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), p = scale(d, w.radiusM), tan = len(rise), blows = wind(d, seed), rubble = s.rubble[i]!;
@@ -361,8 +361,8 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
   q[5] = 0.9 * bare * laid * (1 - hard);
   out.loose = sat(1 - bare);
   // source: Golombek & Rapp 1997
-  const k = clamp(0.045 * exp(0.5 * n(40, 53)) * (1 - 0.8 * dust) * (1 - 0.9 * sand) + 0.37 * fresh + 0.12 * rubble + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4), over = (D: number) => k * exp(-(1.79 + 0.152 / k) * D);
-  out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
+  const k = clamp(0.045 * exp(0.5 * n(40, 53)) * (1 - 0.8 * dust) * (1 - 0.9 * sand) + 0.37 * fresh + 0.12 * rubble + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4);
+  out.cover = stoneBands(k);
 }
 
 export function heightsOf(w: World, radiusM: number): (d: Vector3, cellM: number) => number {

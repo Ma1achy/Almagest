@@ -1,3 +1,4 @@
+import { cameraRowsFromQuaternion, screenRows } from './orientation';
 import { turnWithGround } from './ground-axes';
 import type { GlassSetting } from './lens/glass';
 import type { LensLock } from './lens/lock';
@@ -18,7 +19,6 @@ export interface CameraState {
   inclDeg: number;
   azDeg: number;
   paDeg: number;
-  winding: number;
   zoom: number;
   width: number;
   height: number;
@@ -129,7 +129,7 @@ export function toUnifiedPinholeCamera(
   anchors?: readonly StructureAnchor3D[],
 ): CameraState {
   const eye = cameraEye(cam);
-  const flyQuat = cam.mode === 'fly' ? cam.flyQuat : mat3ToQuat(orbitRotationMatrix({...cam,winding:1}));
+  const flyQuat = cameraQuaternion(cam);
   const unified: CameraState = {
     ...cam,
     mode: 'fly',
@@ -157,7 +157,7 @@ export function resolveCameraGeometry(
   return cam;
 }
 
-export function orbitRotationMatrix(cam: CameraState): Float64Array {
+function orbitPoseMatrix(cam: CameraState): Float64Array {
   const inc = (cam.inclDeg * Math.PI) / 180;
   const az = (cam.azDeg * Math.PI) / 180;
   const pa = (cam.paDeg * Math.PI) / 180;
@@ -167,15 +167,14 @@ export function orbitRotationMatrix(cam: CameraState): Float64Array {
   const sa = Math.sin(az);
   const cp = Math.cos(pa);
   const sp = Math.sin(pa);
-  const w = cam.winding >= 0 ? 1 : -1;
 
-  const f00 = w * ca;
+  const f00 = ca;
   const f01 = -sa;
   const f02 = 0;
-  const f10 = w * sa * ci;
+  const f10 = sa * ci;
   const f11 = ca * ci;
   const f12 = -si;
-  const f20 = w * sa * si;
+  const f20 = sa * si;
   const f21 = ca * si;
   const f22 = ci;
 
@@ -192,12 +191,16 @@ export function orbitRotationMatrix(cam: CameraState): Float64Array {
   ]);
 }
 
+export function orbitRotationMatrix(cam: CameraState): Float64Array {
+  return screenRows(orbitPoseMatrix(cam));
+}
+
+export function cameraQuaternion(cam: CameraState): [number, number, number, number] {
+  return cam.mode === 'fly' && cam.flyQuat ? cam.flyQuat : mat3ToQuat(orbitPoseMatrix(cam));
+}
+
 export function cameraRotationMatrix(cam: CameraState): Float64Array {
-  const q = cam.mode === 'fly' && cam.flyQuat ? cam.flyQuat :
-    mat3ToQuat(orbitRotationMatrix({...cam,winding:1}));
-  const r = quatToRowMajorCam(q);
-  if (cam.winding < 0) for (const i of [0,3,6]) r[i] = -r[i]!;
-  return r;
+  return cameraRowsFromQuaternion(cameraQuaternion(cam));
 }
 
 export function cameraAhead(prev: CameraState, cam: CameraState, k: number): CameraState {
@@ -402,7 +405,7 @@ export const HEIGHTS_PER_SEC = 1.5;
 export function cameraRefOrigin(cam: CameraState) { return cameraFrame(cam).origin; }
 
 export function enterFlyFromOrbit(cam: CameraState): void {
-  const rOrbit = orbitRotationMatrix({ ...cam, winding: 1 });
+  const rOrbit = orbitPoseMatrix(cam);
   cam.fovYDeg = cameraFovYDeg(cam);
   const eye = cameraEye(cam);
   const backX = rOrbit[6] ?? 0;
@@ -453,23 +456,22 @@ export function enterOrbitFromFly(cam: CameraState): void {
     const backZ = Math.min(Math.max(r[8] ?? 1, -1), 1);
     const inclRad = Math.atan2(Math.hypot(backX,backY),backZ);
     cam.inclDeg = Number(Math.min(Math.max((inclRad * 180) / Math.PI, 0), 180).toFixed(6));
-    const w = cam.winding >= 0 ? 1 : -1;
     if (Math.hypot(backX, backY) > 1e-5) {
-      cam.azDeg = Number(((Math.atan2(w * backX, backY) * 180) / Math.PI).toFixed(6));
+      cam.azDeg = Number(((Math.atan2(backX, backY) * 180) / Math.PI).toFixed(6));
     }
     const azRad = (cam.azDeg * Math.PI) / 180;
     const ci = Math.cos((cam.inclDeg * Math.PI) / 180);
     const si = Math.sin((cam.inclDeg * Math.PI) / 180);
     const ca = Math.cos(azRad);
     const sa = Math.sin(azRad);
-    const f00 = w * ca;
+    const f00 = ca;
     const f01 = -sa;
-    const f10 = w * sa * ci;
+    const f10 = sa * ci;
     const f11 = ca * ci;
     const f12 = -si;
-    const r00 = r[0] ?? 1;
-    const r01 = r[1] ?? 0;
-    const r02 = r[2] ?? 0;
+    const r00 = -r[0]!;
+    const r01 = -r[1]!;
+    const r02 = -r[2]!;
     const cosPa = r00 * f00 + r01 * f01;
     const sinPa = -(r00 * f10 + r01 * f11 + r02 * f12);
     cam.paDeg = Number((((Math.atan2(sinPa, cosPa) * 180) / Math.PI) % 360).toFixed(6));
@@ -488,11 +490,10 @@ export function orbitDragScreenDelta(cam: CameraState, dxPx: number, dyPx: numbe
   const paRad = (cam.paDeg * Math.PI) / 180;
   const cp = Math.cos(paRad);
   const sp = Math.sin(paRad);
-  const u = cp * dxPx + sp * dyPx;
-  const v = -sp * dxPx + cp * dyPx;
-  const w = cam.winding >= 0 ? 1 : -1;
+  const u = cp * dxPx - sp * dyPx;
+  const v = sp * dxPx + cp * dyPx;
 
-  const nextAz = (((cam.azDeg - u * 0.36 * w) % 360) + 540) % 360 - 180;
+  const nextAz = (((cam.azDeg + u * 0.36) % 360) + 540) % 360 - 180;
   const nextIncl = Math.min(Math.max(cam.inclDeg - v * 0.32, 0.0), 180.0);
   cam.azDeg = Number(nextAz.toFixed(4));
   cam.inclDeg = Number(nextIncl.toFixed(4));
@@ -729,7 +730,7 @@ export function stepFlyCamera(
     return true;
   }
 
-  const r = cameraRotationMatrix(cam);
+  const r = quatToRowMajorCam(cameraQuaternion(cam));
 
   let rx = r[0] ?? 1;
   let ry = r[1] ?? 0;
@@ -742,8 +743,8 @@ export function stepFlyCamera(
   let bz = r[8] ?? 1;
 
   let moved = false;
-  const rollAngle = input.roll * 1.85 * dt;
-  const yaw = input.yawDeltaRad;
+  const rollAngle = -input.roll * 1.85 * dt;
+  const yaw = -input.yawDeltaRad;
   const pitch = input.pitchDeltaRad;
 
   if (Math.abs(yaw) > 1e-7 || Math.abs(pitch) > 1e-7 || Math.abs(rollAngle) > 1e-7) {
@@ -893,9 +894,9 @@ export function stepFlyCamera(
   }
 
   const fIn = input.forward;
-  const rIn = input.right;
+  const leftIn = -input.right;
   const uIn = input.up;
-  const hasThrust = Math.abs(fIn) > 1e-5 || Math.abs(rIn) > 1e-5 || Math.abs(uIn) > 1e-5;
+  const hasThrust = Math.abs(fIn) > 1e-5 || Math.abs(leftIn) > 1e-5 || Math.abs(uIn) > 1e-5;
   const curVel = cam.flyVel ?? [0, 0, 0];
   const curSpeed2 = curVel[0] * curVel[0] + curVel[1] * curVel[1] + curVel[2] * curVel[2];
   const refSpeed = Math.min(1, cam.flySpeed ?? 1.8);
@@ -908,9 +909,9 @@ export function stepFlyCamera(
     let targetVz = 0;
 
     if (hasThrust) {
-      let vx = fIn * -bx + rIn * rx + uIn * -dx;
-      let vy = fIn * -by + rIn * ry + uIn * -dy;
-      let vz = fIn * -bz + rIn * rz + uIn * -dz;
+      let vx = fIn * -bx + leftIn * rx + uIn * -dx;
+      let vy = fIn * -by + leftIn * ry + uIn * -dy;
+      let vz = fIn * -bz + leftIn * rz + uIn * -dz;
       const vn = Math.hypot(vx, vy, vz);
       if (vn > 1.0) {
         vx /= vn;

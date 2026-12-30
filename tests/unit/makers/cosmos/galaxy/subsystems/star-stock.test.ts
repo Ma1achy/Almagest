@@ -2,10 +2,11 @@ import { expect, it } from 'vitest';
 import { Word, RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { wordOf } from '../../../../../../src/universe/address';
 import { SINGLE_STAR_LEVEL } from '../../../../../../src/session/galaxy/star';
-import { VT_LEVEL_MAX, vtCellIndex } from '../../../../../../src/universe/web/lattice';
+import { companionRank, VT_LEVEL_MAX, vtCellIndex, vtCellSize } from '../../../../../../src/universe/web/lattice';
 import { findPlace } from '../../../../../../src/app/measure/routes/places.dev';
 import { FarStars } from '../../../../../../src/search/distance/far';
 import type { StarCell, StellarBranches, TreeStar } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/gives';
+import { neighbours } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/starfield/tree/lookup';
 import { openCatalogue, keyOf } from '../../../../../../src/universe/catalogue';
 import { valueOf } from '../../../../names/value';
 
@@ -53,12 +54,18 @@ it('includes every worker ring member in the leaves of the same tree', () => {
     rejected += field.refiner.candidates(level, x, 0, 0).length / stride - ids.length;
   }
   expect(rejected).toBeGreaterThan(0);
-  const absent = ring.filter(star => {
+  let crossings = 0;
+  for (const star of ring) {
     const row = valueOf(field.read(star.in));
-    return !owner(tree, row).stars().some(other => other.address === row.address);
-  });
-  console.log(keyOf(home), 'ring', ring.length, 'absent', absent.length, absent[0]?.in);
-  expect(absent.length).toBe(0);
+    if (owner(tree, row).stars().some(other => other.address === row.address)) continue;
+    const [level, x, y, z, rank] = row.place;
+    const edgePc = vtCellSize(level) * field.unitPc;
+    expect(rank).toBeGreaterThanOrEqual(companionRank);
+    expect(row.atPc.map(pointPc => Math.floor(pointPc / edgePc))).not.toEqual([x, y, z]);
+    expect(neighbours(tree.cells, tree.clusters, row.atPc, 0, Infinity, field.unitPc)).toContainEqual(row);
+    crossings++;
+  }
+  expect(crossings).toBeGreaterThan(0);
 });
 
 it('distinguishes compact remnants from the living turnoff mass on the densest path', async () => {

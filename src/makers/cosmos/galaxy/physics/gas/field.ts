@@ -36,7 +36,7 @@ export function armPatterns(ctx: GalaxyStructureContext) {
   if (Number.isInteger(arms)) return [{ ctx, weight: 1 }];
   const f = smoothstep01(0, 1, arms % 1);
   return [Math.floor(arms), Math.ceil(arms)].map((n, i) => ({
-    ctx: discPattern({ ...ctx.params, arms: n }, true, true).ctx,
+    ctx: discPattern({ ...ctx.params, arms: n }, true).ctx,
     weight: i ? f : 1 - f,
   }));
 }

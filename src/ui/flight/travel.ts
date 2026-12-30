@@ -1,14 +1,9 @@
 import { type Vector3, add, dot, magnitude as len, unit, cross, spin as turned } from '../../core/math/vec';
 export { type Vector3, add, dot, len, unit, cross, turned };
-export type Rows = [Vector3, Vector3, Vector3];
+export { facingRows as facing } from '../../engine/render/camera/flight/orientation';
+import { facingRows as facing, type CameraRows } from '../../engine/render/camera/flight/orientation';
+export type Rows = CameraRows;
 export interface Pose { at: Vector3; rows: Rows }
-export function facing(look: Vector3, up: Vector3): Rows {
-  const back = unit(add([0, 0, 0], unit(look), -1));
-  let right = cross(back, up);
-  if (len(right) < 1e-6 * (len(up) || 1)) right = cross(back, Math.abs(back[2]) < .9 ? [0, 0, 1] : [1, 0, 0]);
-  right = unit(right);
-  return [right, cross(back, right), back];
-}
 export function between(a: Rows, b: Rows, t: number): Rows {
   const m = [0, 1, 2].map(i => [0, 1, 2].map(j => a[0][i]! * b[0][j]! + a[1][i]! * b[1][j]! + a[2][i]! * b[2][j]!));
   const trace = m[0]![0]! + m[1]![1]! + m[2]![2]!, angle = Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2)));
@@ -25,7 +20,7 @@ export function between(a: Rows, b: Rows, t: number): Rows {
 export const hand = (r: Rows) => dot(cross(r[0], r[1]), r[2]) > 0 ? 1 : -1;
 export function upright(r: Rows, up: Vector3, share: number): Rows {
   const ahead: Vector3 = [-r[2][0], -r[2][1], -r[2][2]], level = facing(ahead, up), right = unit(add(r[0], add(level[0], r[0], -1), share));
-  return facing(ahead, unit(cross(right, r[2])));
+  return facing(ahead, unit(cross(r[2], right)));
 }
 export function looked(r: Rows, yawRad: number, pitchRad: number, up: Vector3, levelShare: number): Rows {
   let rows = r.map(v => turned(v, up, yawRad * hand(r))) as Rows;

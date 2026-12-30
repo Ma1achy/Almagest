@@ -5,6 +5,7 @@ import type { Moment } from '../time/clock';
 import * as det from '../../core/math/det';
 import { add, len, scale, sub, unit } from '../../core/math/vec';
 import { balance } from '../systems/bodies';
+import { seaWorldAlbedo } from '../../core/physics/light/gas/planet-albedo';
 import { clamp } from '../systems/chance';
 import { places } from '../systems/orbits/orbit';
 import { AU, EARTH_KG, SUN_KG, luminosity, massOf, starsUnder, type StarSystem, type Vector3 } from '../systems/record';
@@ -193,13 +194,13 @@ export function worldPairsAt(system: StarSystem, moment: Moment): readonly World
     const evaluation = evaluateDoublePlanet({
       primaryMassKg: primary.mass,
       primaryRadiusM: primary.radius,
-      primaryAlbedo: primary.make === 'sea' ? 0.29 : primary.make === 'ice' ? 0.5 : 0.18,
+      primaryAlbedo: primary.make === 'sea' ? seaWorldAlbedo(primary.air) : primary.make === 'ice' ? 0.5 : 0.18,
       primaryPressurePa: primary.air,
       primaryWarmthK: primary.warmth,
       primaryWaterShare: primary.mix?.water ?? (primary.make === 'sea' || primary.make === 'ice' ? 0.05 : 0),
       secondaryMassKg: twin.mass,
       secondaryRadiusM: twin.radius,
-      secondaryAlbedo: twin.make === 'sea' ? 0.29 : twin.make === 'ice' ? 0.5 : 0.18,
+      secondaryAlbedo: twin.make === 'sea' ? seaWorldAlbedo(twin.air) : twin.make === 'ice' ? 0.5 : 0.18,
       secondaryPressurePa: twin.air,
       secondaryWarmthK: twin.warmth,
       secondaryWaterShare: twin.mix?.water ?? (twin.make === 'sea' || twin.make === 'ice' ? 0.05 : 0),

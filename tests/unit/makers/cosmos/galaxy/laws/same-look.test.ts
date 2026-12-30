@@ -46,7 +46,8 @@ function handedToDrawing(): Record<string, string> {
 }
 
 describe('the accepted look', () => {
-  it('is handed to drawing bit for bit as on exp/one', () => {
+  // source: exp/one without the retired AGN cone field, whose legacy value was 30 degrees.
+  it('hands the accepted values to drawing', () => {
     expect(DISCS).toHaveLength(10);
     expect(handedToDrawing()).toMatchInlineSnapshot(`
       {
@@ -74,7 +75,7 @@ describe('the accepted look', () => {
         "preset flocculent": "0dea738117af9739",
         "preset jellyfish_rps": "575f6e7c539144f6",
         "preset polar_ring": "24ee32571a400c5c",
-        "preset quenched_s0": "e48cbe2ba9a2bd70",
+        "preset quenched_s0": "f753cdfd6479224d",
         "preset ring12": "1e29cb885109946a",
         "preset spiral": "523ae07e60684220",
         "preset tidal_shells": "b0d16d837df3fb04",

@@ -82,7 +82,6 @@ function flyCam(root: ReturnType<typeof universeFrame>, eyeMpc: Vec3, lookAtMpc:
   return {
     ...defaultCamera(width, height),
     mode: 'fly',
-    winding: 1,
     fovYDeg,
     flyPos,
     place: { at: { frame: root, ...place }, flyPos: [...flyPos] },
@@ -212,7 +211,6 @@ function runIntoGalaxyWay(seed: number): WaySummary {
     const cam: CameraState = {
       ...defaultCamera(640, 360),
       mode: 'fly',
-      winding: 1,
       fovYDeg: 60,
       digitalZoom: 1,
       flyPos,

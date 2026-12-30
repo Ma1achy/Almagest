@@ -23,14 +23,14 @@ import { boxMullerF32 } from './rotation';
 import { corrugation } from './warp';
 import { spurCurve } from './spurs';
 
-export function discPattern(given: ProceduralGalaxyParams, isolated = true, patternOnly = false): { ctx: GalaxyStructureContext; model: GalaxyPotential } {
+export function discPattern(given: ProceduralGalaxyParams, patternOnly = false): { ctx: GalaxyStructureContext; model: GalaxyPotential } {
   const params = unevenParams(given);
   const seed = params.seed >>> 0;
   const armsEff = params.unrestricted
     ? Math.max(0, Math.ceil(params.arms))
     : Math.min(Math.max(0, Math.ceil(params.arms)), 8);
   const winding: 1 | -1 = (params.winding ?? 1) < 0 ? -1 : 1;
-  const equilibrium = isolated && !params.collisionalRing && !params.polarRing && !params.ramPressure;
+  const equilibrium = !params.collisionalRing && !params.polarRing && !params.ramPressure;
   const model = new GalaxyPotential(galaxyInput(params, equilibrium && USE_GAS_FIELD));
   const potential = USE_GALAXY_POTENTIAL ? model : null;
   const requested = Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;

@@ -7,7 +7,7 @@ import { catalogue } from '../../../../../src/engine/render/points/stellar/cones
 import { PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { fieldLF } from '../../../../../src/makers/cosmos/galaxy/scene/stellar/luminosity';
-import { fieldInput } from '../../../../../src/makers/cosmos/galaxy/subsystems/near/starfield';
+import { fieldInput } from '../../../../../src/makers/cosmos/galaxy/subsystems/near/population';
 import {
   metaArchetype,
   RADIATIVE_SPLAT_3D_FLOATS as STRIDE,

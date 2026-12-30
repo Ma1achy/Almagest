@@ -1,4 +1,4 @@
-import { broken } from '../../../core/result';
+import { withoutBlocks } from '../gpu/wgsl-modules';
 import { reachableShader } from './surface/reachable';
 import coat from '../../simulate/matter/families/coat.wgsl?raw';
 import { cracks } from '../../simulate/matter/families/cracks';
@@ -56,12 +56,7 @@ function surfaceLightWgsl(hasThin: boolean, far = false): string {
   const omit = ['maker', 'plain'];
   if (!hasThin) omit.push('slab');
   if (far) omit.push('glints', 'wrap', 'chord', 'glint-normal');
-  for (const name of omit) {
-    const before = code.split('// #place ' + name + '-begin');
-    const after = before[1]?.split('// #place ' + name + '-end');
-    if (before.length !== 2 || after?.length !== 2) broken('Mark one optional surface lighting block for ' + name);
-    code = before[0]! + after[1]!;
-  }
+  code = withoutBlocks(code, ...omit);
   code = reachableShader(code.replace(/^ +\/\/ #place .+$/gm, ''), [
     'surface_skin', 'surface_sun', 'matter_sky', 'matter_sky_behind', 'matter_warm', 'matter_lamp',
     'maker_glow',
@@ -373,14 +368,14 @@ ${farMatterBody}`;
   const hasInclusions = hasGrains || hasCrystal || hasLayered || hasIce;
   const hasCracks = hasIce || hasCoat;
   const hasScratches = hasMetal || hasCoat || hasSawn || hasPlain || (hasSection && hasRock);
-  const hasCells3 = hasCrystal || hasLayered || hasIce || hasGrains || hasCourses;
+  const hasCells3 = hasCrystal || hasLayered || hasIce || hasGrains || hasCourses || hasCoat;
   const hasThin = hasPlain || has('leaf') || hasCoat || hasIce;
   const hasBrushed = hasMetal || hasSawn;
-  const hasGrainContact = hasGrains || hasCourses || mixed || extras;
+  const hasGrainContact = hasGrains || hasCourses || mixed || extras || !!options.groundTrace;
 
   return `${header}
 ${baseWgsl(read, extras)}
-${extras ? latticeWgsl : reachableShader(latticeWgsl, hasRock || hasGrains ? ['lattice_material', 'lattice_terrain', ...options.groundTrace ? ['lattice_weather'] : []] : ['lattice_material'])}
+${extras ? latticeWgsl : reachableShader(latticeWgsl, hasRock || hasGrains || options.groundTrace ? ['lattice_material', 'lattice_terrain', ...options.groundTrace ? ['lattice_weather'] : []] : ['lattice_material'])}
 ${lawsNearWgsl(hasGrains, hasCells3)}
 ${pattern}
 ${hasGrains ? ripples : ''}

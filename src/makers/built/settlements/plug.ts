@@ -23,7 +23,7 @@ export default {
     inputs: 'action input?:string', actions: { summary: [0, 0], sites: [0, 1], land: [0, 1], town: [0, 1], routes: [0, 1],
       why: [0, 1], native: [0, 0], history: [0, 0], remains: [1, 1] },
     help: 'Read towns, routes and ruins. Native checks for peoples that arose here. History samples twenty dates. Remains reads building decay for up to eight plots by default.',
-    flags: { address: 'body address', at: 'seconds', ticks: 'exact clock ticks', many: 'how many buildings' }, example: 'settlements why --at 0',
+    flags: { address: 'body address', at: 'seconds', ticks: 'exact clock ticks', many: 'how many buildings' }, needs: 'peoples in this universe (open --change peoples=1)', example: 'settlements sites --at 0 --address 10/35/-9/-16/0>9/0/1/1/69>A1',
     answer: async ask => {
       const { settlementDate } = await import('./date');
       const date = settlementDate(ask);
@@ -43,7 +43,7 @@ export default {
     name: 'civilisations', calculates: true, words: 'star|relation OTHER_STAR',
     actions: { star: [0, 0], relation: [1, 1] },
     help: 'Read a star’s claims, ruins and light, or compare the holders and recorded agreements of two stars. Supply --from X,Y,Z in parsecs to read it as seen from afar.',
-    flags: { address: 'star address', from: 'observer coordinates in parsecs', at: 'seconds' }, example: 'civilisations star --from 0,0,0',
+    flags: { address: 'star address', from: 'observer coordinates in parsecs', at: 'seconds' }, needs: 'peoples in this universe (open --change peoples=1)', example: 'civilisations star --from 0,0,0 --address 10/35/-9/-16/0>9/0/1/1/69',
     answer: async ask => {
       const { settlementDate } = await import('./date');
       const date = settlementDate(ask);

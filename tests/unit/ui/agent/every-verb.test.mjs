@@ -9,6 +9,9 @@ import { landEffects } from '../../../../tools/cli/inspect/land-effects.mjs';
 import { skyEffects } from '../../../../tools/cli/inspect/sky-effects.mjs';
 import { verbVisit } from '../../../../tools/cli/inspect/verb-visit.mjs';
 import { mcp } from '../../../../tools/cli/mcp.mjs';
+import { NONE } from '../../../../src/universe/common';
+import { HOME } from '../../../../src/universe/address/home';
+import { keyOf } from '../../../../src/universe/rows';
 
 it('has one example and a specific effect test for every registered verb', () => {
   const names = verbs.map(v => v.name).sort();
@@ -55,6 +58,43 @@ it('rejects an empty successful answer for each new inspection verb', () => {
   for (const name of Object.keys({ ...builtEffects, ...landEffects, ...skyEffects })) {
     expect(judged(name, {}, {}).holds, name).toBe(false);
   }
+});
+
+it.each([
+  ['early-flight', () => import('../../../../src/kinds/cosmos/primordial/plug'), d => ({ ...d, waypoints: d.waypoints.toReversed() })],
+  ['motion', () => import('../../../../src/engine/render/motion/plug'), d => ({ ...d, vectors: { ...d.vectors, movingPixels: 0 } })],
+  ['reef', () => import('../../../../src/makers/life/reef/plug'), d => ({ ...d, stonyCorals: [] })],
+  ['rock-wall', () => import('../../../../src/kinds/land/rock-wall/plug'), d => ({ ...d, landforms: [] })],
+  ['shots', () => import('../../../../src/session/flight/plug'), d => ({ ...d, shots: d.shots.map(shot => ({ ...shot, address: null })) })],
+  ['strange', () => import('../../../../src/makers/cosmos/strange/plug'), d => ({ ...d, worlds: [] })],
+  ['bubble', () => import('../../../../src/kinds/cosmos/primordial/plug'), d => ({ ...d, meanFrontMpc: d.maxFrontMpc + 1 }), { address: keyOf(HOME) }],
+  ['deep-field', () => import('../../../../src/kinds/cosmos/primordial/plug'), d => ({ ...d, noiseSigmaNJy: [0, 0, 0] }), { scope: ['--from-mpc', '3200', '--slices', '1'] }],
+])('judges the advertised %s answer by its measured effect', async (name, load, plant, { address = null, scope = [] } = {}) => {
+  const { default: plug } = await load();
+  const [verb, ...args] = examples('twin').find(words => words[0] === name);
+  const asked = parse([verb, ...args, ...scope]);
+  const answer = await plug.verbs.find(card => card.name === name).answer({
+    ...asked, seed: 1, how: NONE, moment: 0n, address,
+  });
+  expect(answer.ok, JSON.stringify(answer.error)).toBe(true);
+  expect(judged(name, answer.value, { args }).holds, JSON.stringify(answer.value)).toBe(true);
+  expect(judged(name, plant(answer.value), { args }).holds).toBe(false);
+});
+
+it('checks a resolved ionisation front and a measured deep-field exposure', () => {
+  const bubble = {
+    address: '10/-15/9/10/0', redshift: 11, photonsPerS: 1e54, boxAcrossMpc: 12,
+    meanFrontMpc: 2, maxFrontMpc: 3, units: { meanFrontMpc: 'cMpc' },
+  };
+  const field = {
+    exposureS: 600, fovArcsec: 120, galaxies: 40, maxRedshift: 10, highZCount: 2,
+    noiseSigmaNJy: [9, 7, 6], unresolvedWm2Sr: [1e-9, 2e-9, 1e-9], units: { noiseSigmaNJy: 'nJy' },
+  };
+  const front = { args: ['--z', '11'] }, exposure = { args: ['--exposure', '600'] };
+  expect(judged('bubble', bubble, front).holds).toBe(true);
+  expect(judged('bubble', { ...bubble, meanFrontMpc: bubble.maxFrontMpc + 1 }, front).holds).toBe(false);
+  expect(judged('deep-field', field, exposure).holds).toBe(true);
+  expect(judged('deep-field', { ...field, noiseSigmaNJy: [0, 0, 0] }, exposure).holds).toBe(false);
 });
 
 it('requires addressed things and populated animal rows from their examples', () => {
@@ -132,6 +172,40 @@ it('checks queue measurements, climate shade difference and dated machine sites'
   const sight = { sight: 'light-running', words: 'Light travels', wall: { centreMpc: [0, 0, 0], radiusMpc: 14000, temperatureK: 2.725, leftAtGyr: 0.00038, leftAt: '0' } };
   expect(judged('sight', sight, { args: ['light-running'] }).holds).toBe(true);
   expect(judged('sight', { ...sight, sight: 'everywhere' }, { args: ['light-running'] }).holds).toBe(false);
+});
+
+it('checks sky, light and life answers against the laws they state', () => {
+  const holds = (name, answer, args = []) => judged(name, answer, { args }).holds;
+  const refuses = (name, answer, args, broken) => {
+    expect(holds(name, answer, args), name).toBe(true);
+    for (const change of broken) expect(holds(name, { ...answer, ...change }, args), name + ' ' + JSON.stringify(change)).toBe(false);
+  };
+  const world = 'g>s>A1', galaxy = '10/273/448/247/0';
+  refuses('air-ray', { address: world, momentTicks: '5', heightM: 50, cellM: 500, pressurePa: 36556, bandsUm: [0.43, 0.56], radianceWm2SrUm: [38, 63], transmission: [0.45, 0.49], why: ['Gas'] },
+    [world], [{ address: 'g>s>A2' }, { transmission: [0.45, 1.2] }, { radianceWm2SrUm: [0, 0] }, { radianceWm2SrUm: [38] }]);
+  refuses('galaxy-volume', { address: galaxy, positionKpc: [8.2, 0, 0.02], circularSpeedKmS: 210, haloMassMsun: 1.9e12, stellarMassMsun: 5e10, dustExtinctionPerKpc: 0.7, kExt: [0.9, 1, 1.2], albedo: [0.6, 0.6, 0.6], nebulaCount: 47184 },
+    [galaxy, '8.2', '0', '0.02'], [{ positionKpc: [8.2, 0, 0] }, { haloMassMsun: 1e10 }, { albedo: [0.6, 1.1, 0.6] }]);
+  const needs = ['solvent', 'energy', 'stuff', 'time'].map(of => ({ of, met: true, why: of }));
+  const place = tried => [{ kind: 'ice-sea', seed: 7, verdict: { outcome: 'small', why: 'began', tried } }];
+  expect(holds('elsewhere', place([{ chem: 'water-carbon', needs, could: true }]), ['places', '1'])).toBe(true);
+  expect(holds('elsewhere', place([{ chem: 'water-carbon', needs, could: true }]), ['places', '2'])).toBe(false);
+  expect(holds('elsewhere', place([{ chem: 'water-carbon', needs: needs.slice(1), could: true }]), ['places', '1'])).toBe(false);
+  expect(holds('elsewhere', place([{ chem: 'water-carbon', needs: [{ ...needs[0], met: false }, ...needs.slice(1)], could: true }]), ['places', '1'])).toBe(false);
+  const deal = { kind: 'seed', fromId: 'horse', toId: 'moss', share: 0.02, why: 'carried' };
+  refuses('rounds', { dealings: [deal], burdens: [{ hostId: 'horse', takenGM2Yr: 3, grownGM2Yr: 1, breathedGM2Yr: 2 }], byWind: ['moss'] },
+    ['dealings'], [{ dealings: [] }, { dealings: [{ ...deal, share: 1.5 }] }, { byWind: undefined }]);
+  const step = { of: 'star', what: 'starlight', before: '1.000', after: '0.900', why: 'less light' };
+  refuses('tree', { ageGyr: 4.5, changes: [{ kind: 'light', factor: 0.9, sinceGyr: 4.2 }], steps: [step] },
+    ['knock', '4.5'], [{ ageGyr: 4 }, { changes: [] }, { steps: [{ ...step, after: step.before }] }]);
+  const side = share => ({ ballistic: [share, share, share], single: [0.1, 0.1, 0.1], multiple: [0.2, 0.2, 0.2] });
+  refuses('light-within', { thicknessM: 0.002, packets: 4096, events: 9, front: side(0.1), rear: side(0.05), absorbed: [0.25, 0.25, 0.25] },
+    ['slab'], [{ absorbed: [0.25, 0.25, 0.2] }, { packets: 1 }]);
+  const sent = Math.sin(35 * Math.PI / 180) / 1.52;
+  refuses('optics', { thicknessM: 0.004, angleDeg: 35, index: 1.52, surfaceReflectance: 0.0457, pathLengthM: 0.004 / Math.sqrt(1 - sent ** 2), criticalAngleDeg: Math.asin(1 / 1.52) * 180 / Math.PI, beamTransmittance: [0.77, 0.81, 0.78], units: { pathLengthM: 'm' } },
+    ['slab'], [{ pathLengthM: 0.004 }, { criticalAngleDeg: 45 }, { beamTransmittance: [0.77, 0.81, 1.78] }]);
+  const ms = { pageLightMs: 1, gatherMs: 0, packMs: 0, uploadMs: 0 };
+  refuses('light-picture', { pixels: 4, tiles: 1, passes: 1, samples: 9, primitiveCount: 2, matterUploadedBytes: 64, stride: 1, exact: false, settled: true, ...ms, units: Object.fromEntries(Object.keys(ms).map(key => [key, 'ms'])) },
+    ['status'], [{ gatherMs: -1 }, { samples: 1.5 }, { units: {} }]);
 });
 
 it('reads a bare page picture through MCP and refuses a file outside that visit', async () => {

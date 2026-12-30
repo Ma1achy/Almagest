@@ -1,19 +1,6 @@
 fn sampleGround(vertex: SurfaceVertex, fp: f32, channel: u32) -> SurfaceSample {
-  var p = vertex;
-  let page = p.page;
-  let index = pages[page].body;
-  let body = atmosphere(index);
-  var face = pages[page].facets[p.triangle];
-  let restM = face.restM + p.offsetM;
-  var pointM = vec3f(face.cell) * GROUND_CELL + restM;
-  let up = normalize(pointM);
-  var altitudeM = face.altitudeM + dot(up, p.offsetM);
-  let area = groundSupport(face.cell, restM);
-  let eye = normalize(p.toEyeM);
-  var rows: array<u32, 9>;
-  for (var i = 0u; i < 9u; i++) { rows[i] = soilRow(index, i); }
-  var cover = pageCover(rows, p);
-  let cause = Cause(0.0, -1.0, dot(face.normal, up), body.age);
+  // #place base
+  // #place contact
   var skin = groundSkin(cover, area, altitudeM, face.normal, fp, cause);
   // #place intersection
   let local = skin.local;
@@ -33,10 +20,12 @@ fn sampleGround(vertex: SurfaceVertex, fp: f32, channel: u32) -> SurfaceSample {
     if (visible > 0.0 && skin.recipe.relief > 0.0) {
       visible *= recipeSun(skin.recipe, local.atM, inBasis(local.basis, face.normal), fp, skin.cause, inBasis(local.basis, shaft.sun), shaft.radiusRad);
     }
+// #place air-begin
     if (body.angles > 0u) {
       throughAir = pow(shaft.vertical, vec3f(columnsTo(body, altitudeM, up, p.toEyeM)));
       fromAir += airLight(shaft, -eye, throughAir);
     }
+// #place air-end
     open = terrain.open;
     totalSky += terrain.open * shaft.sky + terrain.bounce;
     totalGround += terrain.reflected;
@@ -52,7 +41,9 @@ fn sampleGround(vertex: SurfaceVertex, fp: f32, channel: u32) -> SurfaceSample {
   sample.incident.sky = totalSky;
   let ambient = hemisphereAmbient(sample.skin.n, up, totalSky, totalGround);
   sample.scattered = matterSurroundings(sample.skin, eye, ambient, reflected, vec3f(0.0));
+// #place transmission-begin
   transmission = rec709_luma(matter_sky_behind(sample.skin, vec3f(3.14159265), eye));
+// #place transmission-end
   sample.skin.open *= open;
   return sample;
 }

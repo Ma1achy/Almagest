@@ -73,6 +73,18 @@ describe('settlements bones', () => {
       [firstRegion.centreDir[0] * r, firstRegion.centreDir[1] * r, firstRegion.centreDir[2] * r],
       momentNow,
     );
+    const calls = new Set<string>();
+    const deferred = makeSettlementLevels([{ bodyFrame, world: worldCiv,
+      routed: (region, request = true) => { if (request) calls.add(region.regionAddress); return undefined; },
+    }]);
+    const deferredTree = { ...worldTree, levels: deferred.levels };
+    sampleLevels(deferredTree, farEye, 500);
+    expect(calls.size).toBe(0);
+    const waiting = sampleLevels(deferredTree, nearEye, 1200);
+    expect([...calls]).toEqual([firstRegion.regionAddress]);
+    expect(waiting.reading.chosen['settlements/town']).toBeUndefined();
+    expect(waiting.scene.marks.count).toBeGreaterThan(0);
+
     settlementLevels.resetCost();
     const { reading: nearReading, scene: nearScene } = sampleLevels(worldTree, nearEye, 1200);
     expect(nearReading.faults).toEqual([]);

@@ -18,6 +18,7 @@ export interface SettlementLevelContext {
   readonly world: WorldCivilisation;
   readonly showDebugOverlay?: boolean;
   readonly showLand?: () => boolean;
+  readonly routed?: (region: WorldRegionPatch, request?: boolean) => WorldRegionPatch | undefined;
   readonly ground?: Answer<Faces['ground'] extends Face<infer Reading> ? Reading : never>;
 }
 
@@ -176,15 +177,19 @@ export function makeSettlementLevels(
       };
     },
     children: ({ region }) => (region.settlements.sites.length || region.settlements.ruins.length ? ['settlements/town'] : []),
-    attached: ({ context, region }) => [
-      ...context.showLand?.() ? ['settlements/land'] : [],
-      ...context.ground && region.routes.works.some(work => work.kind === 'bridge') ? [CROSSINGS] : [],
-    ],
+    attached: ({ context, region }) => {
+      const routed = context.routed ? context.routed(region, false) : region;
+      return [
+        ...context.showLand?.() ? ['settlements/land'] : [],
+        ...context.ground && routed?.routes.works.some(work => work.kind === 'bridge') ? [CROSSINGS] : [],
+      ];
+    },
     flat({ context, region }, _, scene) {
       countItem('settlements/region');
+      const routed = context.routed ? context.routed(region, false) : region;
       const frameIndex = scene.space(context.bodyFrame);
       const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes.radiusM);
-      for (const route of region.routes.routes) {
+      for (const route of routed?.routes.routes ?? []) {
         linesEmitted += drawPolyline3(scene, tangent, route.points, route.elevationsM, routeColour(route.kind), 1.0);
       }
       for (const site of region.settlements.sites) {
@@ -217,7 +222,9 @@ export function makeSettlementLevels(
 
   const townLevel: WorldLevel<PeopleTownCell, PeopleRegionCell> = {
     *here(parent) {
-      const { context, region } = parent;
+      const { context } = parent;
+      const region = context.routed ? context.routed(parent.region) : parent.region;
+      if (!region) return;
       const { sites, ruins, beforeAbandonment } = region.settlements;
       const townAt = (site: SettlementSite, occupied: CivilisationSnapshot): PeopleTownCell => ({
         address: site.address,
@@ -330,9 +337,7 @@ export function makeSettlementLevels(
 
   const buildingLevel: WorldLevel<PeopleBuildingCell, PeopleBlockCell> = {
     here(parent) {
-      const ids = new Set(parent.block.plotIds);
-      return parent.town.plots
-        .filter(plot => ids.has(plot.id))
+      return parent.town.plotsInBlock(parent.block.id)
         .map(plot => ({
           address: plot.building.id,
           kind: 'building' as const,

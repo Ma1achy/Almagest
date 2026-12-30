@@ -83,25 +83,22 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
         if (creep > 0) { dt = min(dt, max(0.9 * foot, 0.0015) * (1.0 + 0.5 * tc)); }
         dt = min(dt, (0.0015 + 0.022 * min(t, 1.2) + 1.2 * foot) * (1.0 + 0.3 * min(tc, 6.0)) / q);
       }
-      let x = p + dLocal * (dt * hz);
-      var f = giverCloudExt(cfg, x, foot, hasFog);
-      sample.reads += 1u;
-      if (plan.misty) {
-        let fk = f.drops + f.ice;
-        if (fk * dt > 0.003 && creep <= 0 && tc < 1.0 && dt > 1.2 * foot) {
-          creep = 40;
-          sample.refine = true;
-        }
-        creep -= 1;
-      }
-      if (near) {
+      var f: VolumeSkySample;
+      for (var look = 0u; look < 2u; look++) {
+        f = giverCloudExt(cfg, p + dLocal * (dt * hz), foot, hasFog);
+        sample.reads += 1u;
+        if (look > 0u) { break; }
         let k = f.drops + f.ice;
-        let most = select(0.6 + 0.6 * tc, 0.32 + 0.45 * tc, plan.misty) / q;
-        if (k * dt > most) {
-          dt = min(dt, max(most / k, 0.0012));
-          f = giverCloudExt(cfg, p + dLocal * (dt * hz), foot, hasFog);
-          sample.reads += 1u;
+        if (plan.misty) {
+          if (k * dt > 0.003 && creep <= 0 && tc < 1.0 && dt > 1.2 * foot) {
+            creep = 40;
+            sample.refine = true;
+          }
+          creep -= 1;
         }
+        let most = select(0.6 + 0.6 * tc, 0.32 + 0.45 * tc, plan.misty) / q;
+        if (!near || k * dt <= most) { break; }
+        dt = min(dt, max(most / k, 0.0012));
       }
       let ra = f.rain;
       wr = ra / max(f.drops + f.ice + ra, 1e-9);
@@ -149,7 +146,7 @@ fn cloudShade(cfg: u32, p: vec3f, sun: vec3f, foot: f32, jitter: f32) -> f32 {
   let z = cl_height(cfg, p);
   var shade = giverHillLit(cfg, p);
   if (flags.z != 0u && z < cl_top(cfg)) {
-    let ss = giverStarDepth(cfg, p, sun, 0.3 + foot, 6u, 0.5, jitter, 4u, true);
+    let ss = giverWalk(cfg, CloudWalk(p, sun, 0.3 + foot, 6u, 0.5, jitter, 4u, WALK_SOFT));
     shade *= 0.25 / (1.0 + 0.1 * ss) + 0.75 * exp(-0.5 * ss);
   }
   if (flags.w != 0u && z < 2.5) {

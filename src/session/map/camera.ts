@@ -1,6 +1,6 @@
 import { add, spin, sub } from '../../core/math/vec';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
-import { mat3ToQuat } from '../../core/physics/frames/rotation';
+import { cameraQuaternionFromRows } from '../../engine/render/camera/flight/orientation';
 import { failed, succeeded } from '../../core/result';
 import { cameraFocalPx, defaultCamera, projectPoint3DToScreen, type CameraState } from '../../engine/render/camera/flight/state';
 import type { Answer } from '../../universe/address/faces';
@@ -41,7 +41,7 @@ export function lensOf(viewport: MapViewport, camera: MapCamera, axes: Stand): A
     return failed({ kind: 'outside-law', law: 'map camera', says: 'Choose a positive span in metres and a finite centre' });
   }
   const stand = standing(axes, camera);
-  const pose: CameraState = { ...defaultCamera(widthPx, heightPx), mode: 'fly', winding: 1, flyQuat: mat3ToQuat(stand.flat()) };
+  const pose: CameraState = { ...defaultCamera(widthPx, heightPx), mode: 'fly', flyQuat: cameraQuaternionFromRows(stand.flat()) };
   const focalPx = cameraFocalPx(pose);
   // source: a sphere of radius r fits in a camera with a half-angle θ at a distance r/sin(θ).
   const distanceM = camera.spanM / 2 * Math.hypot(1, 2 * focalPx / Math.min(widthPx, heightPx));

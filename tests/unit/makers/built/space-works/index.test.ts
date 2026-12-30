@@ -21,7 +21,6 @@ function makeTestCamera(width: number, height: number): CameraState {
     inclDeg: 0,
     azDeg: 0,
     paDeg: 0,
-    winding: 1,
     zoom: 1,
     width,
     height,

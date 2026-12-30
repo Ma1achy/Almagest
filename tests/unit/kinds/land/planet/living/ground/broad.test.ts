@@ -5,6 +5,7 @@ import { livingPlanet } from '../../../../../../../src/makers/land/planet-sites/
 import { VENT_ROW } from '../../../../../../../src/makers/land/planet-sites/living/crust';
 import { globeOf, livingSheet } from '../../../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { broadGroundM } from '../../../../../../../src/kinds/land/planet/living/ground/broad';
+import { CHANNEL_LEVEL, channelThroughLevels } from './river-site';
 
 it('reports the same elevations as ground patches at every volcanic vent on A3', () => {
   const system = makeSystem({ seed: 24, mass: 1, age: 4.5, metals: 0 });
@@ -30,14 +31,15 @@ it('follows a seeded channel from orbit to the last ground level', () => {
   const body = system.bodies.find(b => b.id === 'A3')!;
   const planet = livingPlanet(system, body), radiusM = body.radius;
   const globe = globeOf(planet, radiusM);
-  // source: seed 24 A3 river reach 11104, wet level 11 node with a cut of 151.66 m
-  const face = 1, x = 40360, y = 63496;
-  const d = direction(face, nodeAt(11, x), nodeAt(11, y));
+  const channel = channelThroughLevels({ planet, radiusM, globe });
+  expect(channel, 'a generated river wet through the full ground ladder').toBeDefined();
+  const { face, x, y } = channel!;
+  const d = direction(face, nodeAt(CHANNEL_LEVEL, x), nodeAt(CHANNEL_LEVEL, y));
   for (let level = 0; level <= finestLevel(radiusM); level++) {
-    const step = 2 ** (level - 11);
+    const step = 2 ** (level - CHANNEL_LEVEL);
     const page = livingSheet({ planet, radiusM, globe }, face, level, x * step - 1, y * step - 1, 3, 3);
     expect(broadGroundM(planet, globe, d, level)).toBeCloseTo(page.h[4]!, 6);
-    if (level >= 11) {
+    if (level >= CHANNEL_LEVEL) {
       expect(page.incisionM[4]!, 'cut at level ' + level).toBeGreaterThan(0);
       expect(page.flowM3S[4]!, 'discharge at level ' + level).toBeGreaterThan(0);
       expect(page.water[4]!, 'water at level ' + level).toBeGreaterThan(0);

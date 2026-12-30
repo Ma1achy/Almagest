@@ -15,7 +15,7 @@ import { simulated } from './device';
 import { fakeWorkerClass } from '../helpers/worker';
 import { markPositions } from '../engine/render/debug-picture/mark-positions';
 
-export interface MarkDraw { views: Float32Array; rows: Uint32Array; first: number; count: number }
+export interface MarkDraw { views: Float32Array; rows: Uint32Array; first: number; count: number; stars?: true }
 
 type Handler = (event: { data: unknown }) => void;
 
@@ -36,16 +36,20 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
 
   let draws: MarkDraw[] = [], pipe = '', group: { binding: number; resource: { buffer: { size: number } } }[] = [];
   const pass = {
+    setViewport() {},
+    setScissorRect() {},
     setPipeline: (p: { label: string }) => { pipe = p.label; },
     setBindGroup: (_: number, g: typeof group) => { group = g; },
     draw: (_: number, count: number, __ = 0, first = 0) => {
-      if (pipe !== 'Marks') return;
       const buffer = (binding: number) => shadow(group.find(e => e.binding === binding)!.resource.buffer);
+      if (pipe === 'Starlight') draws.push({ views: new Float32Array(buffer(0).buffer), rows: buffer(4), first: 0, count, stars: true });
+      if (pipe !== 'Marks') return;
       draws.push({ views: new Float32Array(buffer(0).buffer), rows: buffer(2), first, count });
     },
     end() {},
   };
-  device.createCommandEncoder = () => ({ beginRenderPass: () => { return pass; }, finish() {}, resolveQuerySet() {}, copyBufferToBuffer() {}, copyTextureToTexture() {} });
+  device.createCommandEncoder = () => ({ beginRenderPass: () => pass,
+    beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }), finish() {}, resolveQuerySet() {}, copyBufferToBuffer() {}, copyTextureToTexture() {} });
   device.queue.submit = () => {};
 
   const jobs: (() => unknown)[] = [];
@@ -127,15 +131,24 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
     session.flat!.host.draw(session.flat!.scene, session.camera, session.flightFrames(), true);
     const bySpace = new Map<number, number>();
     let onScreen = 0;
-    for (const { views, rows, first, count } of draws) {
+    const seen = (frame: number) => { onScreen++; bySpace.set(frame, (bySpace.get(frame) ?? 0) + 1); };
+    for (const { views, rows, first, count, stars } of draws) {
+      if (stars) {
+        const floats = new Float32Array(rows.buffer), way = (view: number, star: number) => views[view]! * floats[star]! + views[view + 1]! * floats[star + 1]! + views[view + 2]! * floats[star + 2]!;
+        // source: engine/render/debug-picture/points.wgsl, a star of eight words in a view of twenty-four
+        for (let n = 0; n < count; n += every) {
+          const star = 8 * n, frame = rows[star + 7]!, view = 24 * frame, cosine = -way(view + 16, star), focalPx = views[view + 11]!;
+          if (cosine > 0 && Math.abs(way(view + 8, star) * focalPx * views[3]!) <= cosine && Math.abs(way(view + 12, star) * focalPx * views[7]!) <= cosine) seen(frame);
+        }
+        continue;
+      }
       const many = Math.ceil(count / every), shown = new Uint32Array(12 * many);
       for (let n = 0; n < many; n++) shown.set(rows.subarray(12 * (first + n * every), 12 * (first + n * every + 1)), 12 * n);
       const at = markPositions(views, shown);
       for (let n = 0; n < many; n++) {
         const x = at[4 * n]!, y = at[4 * n + 1]!, w = at[4 * n + 3]!, frame = shown[12 * n + 7]!;
         if (!(w >= 1e-3) || !(Math.abs(x) <= w) || !(Math.abs(y) <= w)) continue;
-        onScreen++;
-        bySpace.set(frame, (bySpace.get(frame) ?? 0) + 1);
+        seen(frame);
       }
     }
     return { onScreen, bySpace, drawn: draws.reduce((sum, d) => sum + d.count, 0) };

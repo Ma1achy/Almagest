@@ -38,6 +38,7 @@ const noBand = () => failed({ kind: 'part-not-in-yet', what: 'band reading' });
 
 async function open(withAnswers: boolean, ground = false) {
   const sim = simulated(), { device } = sim;
+  Object.assign(device, { createComputePipelineAsync: async () => ({ getBindGroupLayout: () => ({}) }) });
   const sample = vi.fn((spot: Spot): Answer<SurfaceHere> => succeeded({ ...given, stuffId: spot.direction[0] < 0 ? 'granite' : 'worn steel' }));
   const incident = vi.fn(() => succeeded({ sun: normal, angularRadiusRad: .005, directNmgy: pointM, skyNmgy: normal, shadow: .5 }));
   let moved: (places: readonly string[]) => void;
@@ -49,7 +50,7 @@ async function open(withAnswers: boolean, ground = false) {
     picture: { open: async () => ({ of: asked, moved: hear => { moved = hear; return stop; } }) },
     light: { open: async () => ({ of: async () => succeeded({ gives: noBand, takes: noBand, sources: noBand, at: noBand, incident, daylight }) }) },
   } };
-  const list: Plug[] = plugs.filter(p => ['surface', 'stuffs'].includes(p.id)).map(p => ({ ...p, gives: p.id === 'surface' ? undefined : p.gives }));
+  const list: Plug[] = plugs.filter(p => p.picture?.host === 'surface' || p.id === 'stuffs').map(p => ({ ...p, gives: p.picture?.host === 'surface' ? undefined : p.gives }));
   if (withAnswers) list.push(fixture);
   const [part] = picturesOf(list, { seed: 42, how: NONE });
   const host = await part!.open(new Lease(device, 1, vi.fn()));
@@ -112,7 +113,8 @@ it('uses the selected triangles, exposure, table and shared depth again on a hel
   expect(host.draw(frame)).toBe(true);
   expect(draw).toHaveBeenCalledWith(6, 1, 3, 3);
   expect(frame.surface.covered).toHaveBeenCalledWith([{ first: 3, count: 6 }]);
-  expect(pipeline.mock.calls.map(([d]) => d.depthStencil?.depthCompare)).toEqual(['greater-equal', 'equal', 'greater-equal', 'greater-equal']);
+  expect(pipeline.mock.calls.map(([d]) => d.depthStencil?.depthCompare)).toEqual(['greater-equal', 'equal', 'greater-equal', 'greater-equal', 'greater-equal']);
+  expect(pipeline.mock.calls[3]![0].label).toBe('Ground far');
   const modules = (device.createShaderModule as ReturnType<typeof vi.fn>).mock.calls.map(([d]) => d as { label?: string; code: string });
   const near = modules.find(m => m.label?.startsWith('Surface near'));
   expect(near?.code).toContain('fn mat_crystal');
@@ -179,7 +181,6 @@ it('does not shade a new date with a previous answer', async () => {
 
 it('replays every surface card alone and as an overlay on the same stone and metal rows', async () => {
   const { frame, host, matter, device, canvas, encoder, woke, sample, write, draw } = await open(true);
-  Object.assign(device, { createComputePipelineAsync: async () => ({ getBindGroupLayout: () => ({}) }) });
   const labels: string[] = [], begin = encoder.beginRenderPass;
   Object.assign(encoder, { beginRenderPass(d: GPURenderPassDescriptor) {
     labels.push(d.label!);
@@ -298,5 +299,44 @@ it('does one body of work for a moving eye over 92000 triangles and never visits
   expect(sample).not.toHaveBeenCalled();
   expect(incident).not.toHaveBeenCalled();
   expect(write).not.toHaveBeenCalled();
+  host.destroy();
+});
+
+it('draws far hits while compiling only the visible page family, then resolves geometry once', async () => {
+  const { frame, host, prepare, matter, pipeline, woke, encoder, draw, device } = await open(true, true);
+  Object.assign(device.limits, { minUniformBufferOffsetAlignment: 256 });
+  const { FACETS, FACET_WORDS, HEADER } = await import('../../../../../../src/engine/render/matter/surface/soil');
+  Object.assign(frame.surface, { hits: true });
+  const { scene, reading, camera } = frame;
+  const slot = scene.soil.next();
+  scene.soil.floats[slot + HEADER + FACETS * FACET_WORDS] = 1;
+  reading.soil = { other: false, batches: [{ address: address.split('>ground')[0]!, frame: 0, names: ['granite'],
+    firstPage: 0, pages: 1, vertices: 96, ranges: [{ first: 0, count: 96 }] }] };
+  expect(prepare()).toBe(false);
+  await woke;
+  expect(prepare()).toBe(true);
+  expect(reading.faults.join(' ')).toContain('Ground relief plain is compiling. Drawing far triangles.');
+  expect(pipeline.mock.calls.slice(4).map(([d]) => d.label)).toEqual(['Ground relief plain', 'Ground soil shading plain']);
+  Object.assign(encoder.beginRenderPass(), { setScissorRect: vi.fn() });
+  encoder.beginRenderPass.mockClear();
+  Object.assign(encoder, { clearBuffer: vi.fn(), beginComputePass: () => ({
+    setPipeline: vi.fn(), setBindGroup: vi.fn(), dispatchWorkgroups: vi.fn(), end: vi.fn(),
+  }) });
+  const target = { width: camera.width, height: camera.height, buffer: {} as GPUBuffer, strideFloats: 20 as const, markWritten: vi.fn() };
+  const encode = () => host.encodeSurfaceHits!({ ...frame, matterFor: pass => matter.forPass(pass) },
+    { target, encoder: encoder as unknown as GPUCommandEncoder });
+  expect(encode()).toEqual(succeeded(undefined));
+  expect(encoder.beginRenderPass).toHaveBeenCalledTimes(1);
+  expect(draw).toHaveBeenCalledWith(96, 1, 0, 0x80000000);
+  expect(target.markWritten).toHaveBeenCalledOnce();
+  await new Promise<void>(resolve => {
+    frame.surface.wake.mockImplementation(() => { if (frame.surface.wake.mock.calls.length === 3) resolve(); });
+  });
+  expect(prepare()).toBe(true);
+  expect(reading.faults).toEqual([]);
+  expect(encode()).toEqual(succeeded(undefined));
+  expect(encoder.beginRenderPass).toHaveBeenCalledTimes(3);
+  expect(target.markWritten).toHaveBeenCalledTimes(2);
+  expect(pipeline).toHaveBeenCalledTimes(6);
   host.destroy();
 });

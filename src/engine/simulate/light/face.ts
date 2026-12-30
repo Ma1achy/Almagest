@@ -1,7 +1,7 @@
 import { patchLamp, patchLamps } from './patches';
 import { gasTakes } from '../../../makers/shared/light/adapters/sky/absorption';
 import { scale, unit } from '../../../core/math/vec';
-import { failed, succeeded } from '../../../core/result';
+import { attemptAsync, failed, succeeded } from '../../../core/result';
 import type { Answer, Face, PlaceAsked, Spot, Take, UniverseAsked } from '../../../universe/address/faces';
 import { placeKey, placeParts, type PlaceParts, type PlaceKey } from '../../../universe/address/place-key';
 import type { GlowAskOptions, LampFeed, LightOf, LocalLamps, PatternHeatRecipe } from '../../../makers/shared/light/gives';
@@ -10,8 +10,8 @@ import { lightAnswer, recordLight } from '../../../makers/shared/light/sources/a
 import { openLight } from '../../../makers/shared/light/sources/open';
 import { sourcesForPlace } from '../../../makers/shared/light/sources/place';
 import { isEmitterRecord, matterEmissionOf, type EmitterRecord, type MatterEmission } from '../../../makers/shared/light/adapters/emit';
-import { gatherWorldGlow, placedToCandidates, type GatheredWorldGlow, type GlowFeedNote, type PlacedEmitter } from '../../../makers/shared/light/feeds';
-import { placedWeatherEmitters } from '../../../makers/land/weather/lightning';
+import type { GatheredWorldGlow, GlowFeedNote, PlacedEmitter } from '../../../makers/shared/light/feeds/gather';
+import { placedToCandidates } from '../../../makers/shared/light/feeds/levels';
 import { stationLights, townLights } from './built';
 import { recipeHeatEmission } from './matter-spectrum';
 import { nebulaLights } from './nebulae';
@@ -26,6 +26,12 @@ async function worldGlow(
   spot: Spot,
   options: GlowAskOptions = {},
 ): Promise<Answer<GatheredWorldGlow>> {
+  const loaded = await attemptAsync(() => Promise.all([
+    import('../../../makers/shared/light/feeds/gather'),
+    import('../../../makers/land/weather/lightning'),
+  ]), cause => ({ kind: 'not-loaded' as const, face: 'light', why: String(cause) }));
+  if (!loaded.ok) return loaded;
+  const [{ gatherWorldGlow }, { placedWeatherEmitters }] = loaded.value;
   const gathered = await gatherWorldGlow(take, world, {
     spot,
     how: universe.how,

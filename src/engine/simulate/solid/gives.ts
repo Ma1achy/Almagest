@@ -9,6 +9,7 @@ import type { Visitor, Wish } from './visitor';
 export interface Stopped { readonly atM: Vec3; readonly normal: Vec3; readonly what: string; readonly stuffId: string; readonly stuff?: Stuff }
 export interface LandContact { readonly groups: readonly Group[]; readonly caves: readonly Cave[]; readonly movers?: readonly Mover[] }
 export interface ContactGround {
+  readonly dry?: true;
   readonly relief: Relief;
   nearby(atM: Vec3, radiusM: number): Answer<LandContact>;
 }

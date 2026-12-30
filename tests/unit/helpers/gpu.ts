@@ -19,6 +19,7 @@ export function recording<T extends Recorded>(members: Members<T>): T {
 
 export function mockGpuDevice(timestamps = false) {
   const draw = vi.fn(), submit = vi.fn(), write = vi.fn();
+  const compute = (d: GPUComputePipelineDescriptor) => ({ label: d.label, getBindGroupLayout: () => ({}) });
   const pipeline = vi.fn(async (_: GPURenderPipelineDescriptor) => ({ getBindGroupLayout: () => ({}) }));
   const pass = { setPipeline: vi.fn(), setBindGroup: vi.fn(), draw, end: vi.fn() };
   const encoder = { beginRenderPass: vi.fn(() => pass), finish: vi.fn(), resolveQuerySet: vi.fn(), copyBufferToBuffer: vi.fn(), copyTextureToTexture: vi.fn() };
@@ -34,7 +35,9 @@ export function mockGpuDevice(timestamps = false) {
   const device = {
     lost: new Promise(() => {}), features, limits, addEventListener: vi.fn(), destroy: vi.fn(),
     pushErrorScope: vi.fn(), popErrorScope: async () => null,
-    createShaderModule: vi.fn(), createRenderPipelineAsync: pipeline, createBuffer: buffers,
+    createShaderModule: vi.fn(() => ({ getCompilationInfo: async () => ({ messages: [] }) })), createRenderPipelineAsync: pipeline, createBuffer: buffers,
+    createComputePipeline: compute, createComputePipelineAsync: async (d: GPUComputePipelineDescriptor) => compute(d),
+    createBindGroupLayout: (d: GPUBindGroupLayoutDescriptor) => d, createPipelineLayout: (d: GPUPipelineLayoutDescriptor) => d,
     createBindGroup: vi.fn(), createSampler: vi.fn(), createTexture: ({ size }: { size: number[] }) => ({ ...texture, width: size[0], height: size[1] }),
     createCommandEncoder: () => encoder, createQuerySet: () => ({ destroy: vi.fn() }),
     queue: { submit, writeBuffer: write, onSubmittedWorkDone: async () => {} },
@@ -43,6 +46,7 @@ export function mockGpuDevice(timestamps = false) {
   vi.stubGlobal('navigator', { gpu: { requestAdapter, getPreferredCanvasFormat: () => 'bgra8unorm' } });
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, QUERY_RESOLVE: 8, MAP_READ: 16, UNIFORM: 32 });
   vi.stubGlobal('GPUTextureUsage', { RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2 });
+  vi.stubGlobal('GPUShaderStage', { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 });
   vi.stubGlobal('GPUMapMode', { READ: 1 });
   return { canvas, device: device as unknown as GPUDevice, submit, write, draw, pipeline, buffers, encoder, requestAdapter };
 }

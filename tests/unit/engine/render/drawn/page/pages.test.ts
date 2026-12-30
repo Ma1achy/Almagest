@@ -15,7 +15,7 @@ import { CpuShellScene } from '../../../../../../src/engine/render/drawn/sheets/
 import { buildShellScene } from '../../../../../../src/engine/render/drawn/sheets/shells/scene';
 import { ALL_SCENARIOS, findScenario } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { bindCamera } from '../../../../../../src/engine/render/camera/state';
-import { pageCamera } from '../../../../../../src/engine/render/drawn/lines/page/camera';
+import { skyChartCamera } from '../../../../../../src/engine/render/drawn/lines/page/camera';
 import { drawnUniform } from '../../../../../../src/engine/render/drawn/records';
 import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../../../../../src/engine/render/camera/flight/state';
 import { PagePicture } from '../../../../../../src/engine/render/drawn/lines/page/picture';
@@ -103,7 +103,7 @@ describe('its page, whole', () => {
       };
       expect(at().z).toBe(s.camera.zoom);
       expect(at({ mode: 'oil' }).z).toBe(s.camera.zoom);
-      const { c, obs, params } = at({ mode: 'ink' }), page = pageAsk(params, obs)!, { cam } = pageCamera(drawnUniform(c, { mode: 'ink' }, w, h, 0, 0, 512), w, h, Math.hypot(...cameraEye(c)));
+      const { c, obs, params } = at({ mode: 'ink' }), page = pageAsk(params, obs)!, { cam } = skyChartCamera(drawnUniform(c, { mode: 'ink' }, w, h, 0, 0, 512), w, h, Math.hypot(...cameraEye(c)));
       expect(page.k * cam.zoom, s.id).toBeCloseTo(1, 2);
     }
   });
@@ -113,7 +113,7 @@ describe('its page, whole', () => {
       page = ask('spiral')!,
       eye = { ...c, inclDeg: 30, azDeg: 25, paDeg: 40 },
       far = Math.hypot(...cameraEye(eye)),
-      { cam } = pageCamera(drawnUniform(eye, { mode: 'ink' }, W, W, 0, 0, 512), W, W, far),
+      { cam } = skyChartCamera(drawnUniform(eye, { mode: 'ink' }, W, W, 0, 0, 512), W, W, far),
       made = new PagePicture(page, sheets, [], cam),
       old = made.layers(cam, 1),
       p = made.view(cam, [0, 0], far),
@@ -122,7 +122,7 @@ describe('its page, whole', () => {
     expect(dots.length).toBeGreaterThan(6000);
     const on = new Set(loose.map(q => { const [x, y] = projectPoint3DToScreen(eye, ...q.at)!; return `${Math.round(2 * x)},${Math.round(2 * y)}`; }));
     let near = 0;
-    for (const q of dots) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) if (on.has(`${Math.round(2 * q.x) + i!},${Math.round(2 * q.y) + j!}`)) { near++;
+    for (const q of dots) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) if (on.has(`${Math.round(2 * (W - q.x)) + i!},${Math.round(2 * q.y) + j!}`)) { near++;
     break; }
     expect(near / dots.length).toBeGreaterThan(.99);
     expect(new PagePicture(ask('barred')!, sheets, [], cam).view(cam, [0, 0], far).stamps.some(q => q.board === true && q.grow < 0)).toBe(true);

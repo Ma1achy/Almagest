@@ -51,8 +51,11 @@ fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, sun: vec3
   return visible / 256.0;
 }
 
+fn starStart(body: Atmosphere, star: u32) -> u32 {
+  return body.first + body.spheres + star * (2u + 2u * body.angles + select(0u, 1u, body.angles > 0u));
+}
 fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32) -> Shaft {
-  let start = body.first + body.spheres + star * (2u + 2u * body.angles + select(0u, 1u, body.angles > 0u));
+  let start = starStart(body, star);
   let disc = bitcast<vec4f>(sunlight[start]);
   let power = sunlight[start + 1u];
   let toSun = disc.xyz - pointM;

@@ -7,10 +7,12 @@ import expose from './expose.wgsl?raw';
 import reproject from './reproject.wgsl?raw';
 import resolve from './resolve.wgsl?raw';
 import screen from './screen.wgsl?raw';
-import type { VolumeShaderPart } from './contract';
+import type { Space, VolumeShaderPart } from './contract';
 import { DEFAULT_METER, NEUTRAL_FILM, filmCurveWords, type Exposure, type NeutralFilmRecord } from './camera';
+import type { Channels } from './bands';
+import { lookMatrix, SUNLIGHT } from '../camera/graph/looks';
 import { rayReading, type LightMode } from './mode';
-import { METER_BLOCK_PX } from './work-bounds';
+import { MAX_BODY_SPACES, METER_BLOCK_PX } from './work-bounds';
 
 export const binCode = () => bin;
 export const reprojectCode = () => [srgb, reproject].join('\n');
@@ -26,12 +28,19 @@ export function partsHeld<P extends VolumeShaderPart>(offered: readonly P[], hel
   return offered.filter(part => hooks.has(part.hookId) || built.has(partKey(part)));
 }
 
-export function composeCode(volumeParts: readonly VolumeShaderPart[] = []): string {
+export const bodySpaces = (parts: readonly VolumeShaderPart[], held: readonly { readonly hookId: number; readonly frame: number }[]) => {
+  const hooks = new Set(parts.map(part => part.hookId));
+  return Math.min(MAX_BODY_SPACES, new Set(held.filter(volume => hooks.has(volume.hookId)).map(volume => volume.frame)).size);
+};
+
+export function composeCode(volumeParts: readonly VolumeShaderPart[] = [], space: Space = 'deep'): string {
   const cases = (call: (part: VolumeShaderPart) => string) =>
     volumeParts.map(part => `  if (hookId == ${part.hookId}u) { return ${call(part)}; }`).join('\n');
   return [phase, lattice, compose]
     .join('\n')
     .replace('// #place volume_functions', () => [...new Set(volumeParts.flatMap(part => part.modules))].filter(code => code !== lattice).join('\n'))
+    .replace('// #place space', () => `const IN_BODY_SPACE: bool = ${space === 'body'};`)
+    .replace('  // #place volume_here', () => volumeParts.map(part => `  if (hookId == ${part.hookId}u) { return true; }`).join('\n'))
     .replace('  // #place volume_span_cases', () => cases(part => `${part.spanFn}(slot, primOff, frameRay, eyeF, opaqueM, seed)`))
     .replace('  // #place volume_begin', () => volumeParts.map(part => `  ${part.beginFn}();`).join('\n'))
     .replace('  // #place volume_reading', () => volumeParts.length ? '  return ' + volumeParts.map(part => `${part.readingFn}(reading)`).join(' + ') + ';' : '')
@@ -43,6 +52,16 @@ export const METER_LOG_MIN = -100;
 export const METER_LOG_MAX = 100;
 export const METER_BINS = 256;
 
+export type ScreenRgb = readonly (readonly number[])[];
+const PLAIN_RGB: ScreenRgb = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+// source: CIE 1931 colour of three cone channels, at the white of sunlight
+export function screenRgb({ bands, wm2PerNmgy }: Channels): ScreenRgb {
+  if (!bands.filters) return PLAIN_RGB;
+  const mean = (wm2PerNmgy[0] + wm2PerNmgy[1] + wm2PerNmgy[2]) / 3;
+  return lookMatrix(SUNLIGHT).map(row => row.map((v, c) => v * mean / wm2PerNmgy[c]!));
+}
+
 export function exposeUniformWords(
   width: number,
   height: number,
@@ -51,11 +70,13 @@ export function exposeUniformWords(
   curve: NeutralFilmRecord = NEUTRAL_FILM,
   rowStart = 0,
   rowCount = height,
+  toRgb: ScreenRgb = PLAIN_RGB,
 ): Uint32Array<ArrayBuffer> {
   const meter = exposure.meter ?? DEFAULT_METER;
   const film = filmCurveWords(curve);
-  const words = new Uint32Array(20);
+  const words = new Uint32Array(32);
   const floats = new Float32Array(words.buffer);
+  toRgb.forEach((row, i) => floats.set(row, 20 + 4 * i));
   words[0] = width;
   words[1] = height;
   words[2] = rayReading(mode) ? 1 : 0;

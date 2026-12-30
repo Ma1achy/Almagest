@@ -1,3 +1,4 @@
+import type { SolidStage } from '../../ground/stages';
 import { NONE, type MaterialRow } from '../../../../core/physics/matter/types';
 import type { Daylight } from '../../../../makers/shared/light/sources/daylight';
 import type { SoilBatch } from '../../frame/soil';
@@ -6,6 +7,7 @@ import type { SurfacePass } from './picture.gpu';
 
 export interface LitGround {
   batch: SoilBatch;
+  solids?: ReadonlyMap<number, SolidStage>;
   index: number;
   rows: readonly (MaterialRow | null)[];
   age: number;

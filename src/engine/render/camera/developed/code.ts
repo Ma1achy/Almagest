@@ -1,0 +1,31 @@
+import constants from '../../../../generated/shaders/constants.gen.wgsl?raw';
+import { resolveWgslModule } from '../../gpu/wgsl-modules';
+import splatTypes from '../../points/splat-types.wgsl?raw';
+import srgb from '../../shaders/srgb.wgsl?raw';
+import packed from '../../volume/light/packed.wgsl?raw';
+import lookCommon from '../look-common.wgsl?raw';
+import pyramid from '../look.wgsl?raw';
+import histogram from '../meter/auto-exposure-hist.wgsl?raw';
+import bins from '../meter/bins.wgsl?raw';
+import reading from '../meter/light-reading.wgsl?raw';
+import gather from './gather.wgsl?raw';
+import tone from './tone.wgsl?raw';
+
+const files: Readonly<Record<string, string>> = {
+  'engine/render/camera/look.wgsl': pyramid,
+  'engine/render/camera/look-common.wgsl': lookCommon,
+  'engine/render/camera/meter/auto-exposure-hist.wgsl': histogram,
+  'engine/render/camera/meter/bins.wgsl': bins,
+  'engine/render/camera/meter/light-reading.wgsl': reading,
+  'engine/render/camera/developed/tone.wgsl': tone,
+  'engine/render/points/splat-types.wgsl': splatTypes,
+  'engine/render/shaders/srgb.wgsl': srgb,
+  'engine/render/volume/light/packed.wgsl': packed,
+  'generated/shaders/constants.gen.wgsl': constants,
+};
+const joined = (entry: string) => resolveWgslModule('engine/render/' + entry, files);
+
+export const gatherCode = () => gather;
+export const meterCode = () => joined('camera/meter/auto-exposure-hist.wgsl');
+export const pyramidCode = () => joined('camera/look.wgsl');
+export const toneCode = () => joined('camera/developed/tone.wgsl');

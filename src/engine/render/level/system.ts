@@ -53,7 +53,7 @@ export function heatColour(temperatureK: number) {
 }
 
 export function designPlace(frame: Frame, sphere: Sphere): PlaceParts | undefined {
-  if (sphere.land?.made && typeof sphere.land.made === 'object' && 'site' in sphere.land.made)
+  if (sphere.land && sphere.groundDesign)
     return { galaxy: frame.id, star: starPlace(sphere.land.seed, frame.offset), body: sphere.id };
 }
 

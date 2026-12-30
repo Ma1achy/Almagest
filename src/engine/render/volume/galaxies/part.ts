@@ -25,6 +25,7 @@ const laws = [lattice, gradient, noise, walk, record, profile, threads, gas, sta
 
 export const galaxyPart: VolumeShaderPart = {
   id: 'galaxies',
+  space: 'deep',
   hookId: GALAXY_HOOK,
   modules: [...laws, picture],
   spanFn: 'galaxySpan',

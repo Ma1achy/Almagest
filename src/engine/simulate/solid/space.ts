@@ -55,8 +55,8 @@ export class Space {
 
   puts: readonly Put[] = [];
 
-  constructor(readonly contents: Contents) {
-    this.ground = new Ground(contents.relief);
+  constructor(readonly contents: Contents, ground = new Ground(contents.relief)) {
+    this.ground = ground;
     this.groups = (contents.groups ?? []).map(g => ({ ...g, cell: cellOf(g.shapes) }));
     this.movers = [...contents.movers ?? []].sort((a, b) => a.address < b.address ? -1 : 1).map(m => ({ address: m.address, r: m.r, shapes: m.shapes, pose: s => m.pose(s), cell: cellOf(m.shapes) }));
     this.rules = (contents.strewn ?? []).map(rule => { let n = 1;
@@ -66,7 +66,10 @@ export class Space {
     this.at(0);
   }
   at(step: number): void { this.step = step; this.poses = this.movers.map(m => m.pose(step)); }
-  pose(address: string, step: number) { return this.movers.find(m => m.address === address)?.pose(step); }
+  pose(address: string, step: number) {
+    const mover = this.movers.find(m => m.address === address) ?? this.puts.find(part => part.mover?.address === address)?.mover;
+    return mover?.pose(step);
+  }
 
   private strewnIn(k: number, face: number, i: number, j: number): Cell {
     const { rule, n, cells } = this.rules[k]!, key = (face * n + j) * n + i;
@@ -189,8 +192,8 @@ export class Space {
       g,
       mid,
       wide,
-      (t, o) => is(gapTriangle(t, o, p, body.up, body.tall, true) - body.r, off, g),
-      s => is(gapLine(s, p, body.up, body.tall) - body.r, out, g)
+      (t, o) => is(gapTriangle(t, o, p, body.up, body.tall, true) - body.r, off, g, g.mover?.address),
+      s => is(gapLine(s, p, body.up, body.tall) - body.r, out, g, g.mover?.address)
     );
     this.movers.forEach((m, k) => { const q = this.poses[k]!; if (len(sub(mid, q.at)) >= m.r + wide) return;
       const P = into(q.turn, sub(p, q.at)), U = into(q.turn, body.up);
@@ -303,8 +306,8 @@ export class Space {
       g,
       mid,
       wide,
-      (t, o) => { const h = stop(q => gapTriangle(t, o, q, body.up, body.tall, true), off, p, u, first, body.r); if (h !== undefined) take(h, off, g); },
-      s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, g); }
+      (t, o) => { const h = stop(q => gapTriangle(t, o, q, body.up, body.tall, true), off, p, u, first, body.r); if (h !== undefined) take(h, off, g, g.mover && { mover: g.mover.address }); },
+      s => { const h = stop(q => gapLine(s, q, body.up, body.tall), out, p, u, first, body.r); if (h !== undefined) take(h, out, g, g.mover && { mover: g.mover.address }); }
     );
     this.movers.forEach((m, k) => { const q = this.poses[k]!; if (len(sub(mid, q.at)) >= m.r + wide) return;
       const P = into(q.turn, sub(p, q.at)), U = into(q.turn, u), up = into(q.turn, body.up);

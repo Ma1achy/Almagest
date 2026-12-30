@@ -146,8 +146,7 @@
       "knots": [0.32, "unknown"],
       "intrinsicLum1e6LsunR": [25000, "unknown"],
       "quenchRadius": [1.48, "unknown"],
-      "agnStrength": [0.78, "unknown"],
-      "agnConeDeg": [30, "unknown"]
+      "agnStrength": [0.78, "unknown"]
     },
     "elliptical": {
       "bulge": [0.86, "unknown"],

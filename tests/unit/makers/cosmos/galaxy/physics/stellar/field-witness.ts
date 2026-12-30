@@ -1,6 +1,7 @@
 import { SCENE_RD } from '../../../../../../../src/core/physics/dynamics/units';
 import { buildGalaxyStructureContext } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
-import { fieldInput, NearField } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/near/starfield';
+import { NearField } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/near/starfield';
+import { fieldInput } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/near/population';
 import type { ProceduralGalaxyParams } from '../../../../../../../src/makers/cosmos/galaxy/types';
 
 export const liveField = (p: ProceduralGalaxyParams) => new NearField(fieldInput(buildGalaxyStructureContext(p)), () => 1);

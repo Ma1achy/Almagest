@@ -2,18 +2,19 @@ import { townSurvey } from '../../../makers/built/settlements/town/survey';
 import { BoundedMap } from '../../../core/memory/cache';
 import { failed, succeeded } from '../../../core/result';
 import { settledAirFits } from '../../../makers/built/settlements/people';
-import type { WorldCivilisation } from '../../../makers/built/settlements/world';
-import type { Peoples } from '../../../makers/built/settlements/gives';
+import { firstTownAddress, type WorldCivilisation } from '../../../makers/built/settlements/world';
+import type { Peoples, SettlementScope } from '../../../makers/built/settlements/gives';
 import type { Answer, Face, Take, UniverseAsked } from '../../../universe/address/faces';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
 import { atPlace } from '../../run/fields/addressed';
 import { peopleSites, worldPlans } from './world-plan';
-import { worldRoutes } from './world-routes';
+import { routedRegions } from './world-routes';
 
 export async function openPeoples(take: Take, { how }: UniverseAsked): Promise<Face<Peoples>> {
   const worldPlan = worldPlans(take);
   interface Survey {
     plan: ReturnType<typeof worldPlan>;
+    routing?: Promise<Answer<{ world: WorldCivilisation; route: ReturnType<typeof routedRegions> }>>;
     routed?: Promise<Answer<WorldCivilisation>>;
   }
   const worlds = new BoundedMap<string, Survey>(4);
@@ -46,21 +47,30 @@ export async function openPeoples(take: Take, { how }: UniverseAsked): Promise<F
     };
     const plan = await survey.plan;
     if (!plan.ok) discard();
-    const open = async (): Promise<Answer<WorldCivilisation>> => {
+    const open = async () => {
       if (!plan.ok) return plan;
       const read = await plan.value.inRows();
       if (!read.ok) return read;
-      return succeeded(await worldRoutes(take, world, read.value));
+      return succeeded({ world: read.value, route: routedRegions(take, world, read.value) });
     };
-    const routed = async () => {
-      const result = await (survey.routed ??= open());
-      if (!result.ok) discard();
-      return result;
+    const routed = async (only?: SettlementScope): Promise<Answer<WorldCivilisation>> => {
+      const ready = await (survey.routing ??= open());
+      if (!ready.ok) { discard(); return ready; }
+      const { world: surveyed, route } = ready.value;
+      if (!only) return survey.routed ??= route().then(succeeded);
+      if (survey.routed) return survey.routed;
+      if ('survey' in only) return succeeded(surveyed);
+      const target = 'region' in only ? undefined : only.town ?? firstTownAddress(surveyed);
+      const region = 'region' in only
+        ? surveyed.regions.find(region => region.index === only.region)
+        : surveyed.regions.find(({ settlements }) =>
+          settlements.sites.some(site => site.address === target) || settlements.ruins.some(ruin => ruin.address === target));
+      return succeeded(region ? await route(region) : surveyed);
     };
     return succeeded({
       people, world: routed,
       town: async address => {
-        const plan = await routed();
+        const plan = await routed({ town: address });
         return plan.ok ? townSurvey(plan.value, address) : plan;
       },
       sites: (spot, radiusM, most) => {

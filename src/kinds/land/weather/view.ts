@@ -1,7 +1,7 @@
 import { dirAsked } from '../../../core/math/geometry/direction';
 import { across, add, cross, scale, unit } from '../../../core/math/vec';
 import { convert, convertVector, positionAt, type Frame } from '../../../core/physics/frames/coordinates';
-import { mat3ToQuat } from '../../../core/physics/frames/rotation';
+import { cameraQuaternionFromRows } from '../../../engine/render/camera/flight/orientation';
 import { attemptAsync, failed, succeeded, type Result } from '../../../core/result';
 import type { CameraState } from '../../../engine/render/camera/flight/state';
 import { atPlace } from '../../../engine/run/fields/addressed';
@@ -77,9 +77,9 @@ export async function cloudView(ask: ViewAsk): Promise<Result<object, ViewFault>
     back = scale(add(add(scale(north, n), east, e), up, z), -1);
     right = unit(add(scale(east, n), north, -e));
   }
-  const rows = [right, cross(back, right), back].flatMap(axis => unit(convertVector(axis, ground, galaxy)));
-  visit.look({ ...visit.camera(), mode: 'fly', winding: 1, flyPos, place: { at, flyPos: [...flyPos] },
-    flyQuat: mat3ToQuat(rows), flyVel: [0, 0, 0], goToFlight: null, flyBankRad: 0, aim: undefined });
+  const rows = [right, cross(right, back), back].flatMap(axis => unit(convertVector(axis, ground, galaxy)));
+  visit.look({ ...visit.camera(), mode: 'fly', flyPos, place: { at, flyPos: [...flyPos] },
+    flyQuat: cameraQuaternionFromRows(rows), flyVel: [0, 0, 0], goToFlight: null, flyBankRad: 0, aim: undefined });
   return succeeded({ address, momentTicks: written(moment), heightM, cellM, topM, surfaceM, looking: angles
     ? { bearingDeg: Number(angles[0]), elevationDeg: Number(angles[1]) } : above ? 'down' : 'up' });
 }

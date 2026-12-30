@@ -48,7 +48,6 @@ export function surveyWeb({ flags }: Request) {
   const camera = {
     ...defaultCamera(1920, 1080),
     mode: 'fly' as const,
-    winding: 1,
     fovYDeg: 75,
     flyPos,
     place: { at: { frame: root, ...eyePlace }, flyPos: [...flyPos] as [number, number, number] },

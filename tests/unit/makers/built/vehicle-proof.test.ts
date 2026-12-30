@@ -154,7 +154,7 @@ it('refuses one planted fault for each vehicle law', () => {
     .toMatchObject({ ok: false, error: { law: 'power' } });
 });
 
-import { kitSheet } from './kit-sheet';
+import { kitSheet } from './kit/sheet';
 
 it('uses the same parts for thirty designs and propagates a changed frame', () => {
   const trips = [[0, 6], [1, 1], [1, 4], [2, 2], [2, 3], [2, 6], [3, 0], [3, 3], [4, 3]] as const;

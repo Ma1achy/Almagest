@@ -51,21 +51,28 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
     if (!changes.ok) return changes;
     const minerals = await atPlace(take, 'minerals', place);
     if (!minerals.ok) return minerals;
-    const water = await atPlace(take, 'waters', place);
-    const climate = await atPlace(take, 'climate', place);
+    const weather = land.small ? undefined : {
+      water: await atPlace(take, 'waters', place),
+      climate: await atPlace(take, 'climate', place),
+    };
     const origin = { body, frame: address, gravity: land.gravity, seed: land.seed, radiusM, land };
     const terrain = world({ ...land, edits: undefined }, radiusM);
-    const edits = savedHeightM(changes.value, asked.moment);
-    terrain.changeM = edits;
-    const areas = districts({ ...terrain, skins: undefined }, weathering, minerals.value, climate, water);
-    const skinsAt = weatheringOf(radiusM, weathering, areas);
+    const dates = changes.value.tileDates;
+    const hasEdits = !dates || dates.some(since => since === undefined || since <= asked.moment);
+    const edits = hasEdits ? savedHeightM(changes.value, asked.moment) : undefined;
+    if (edits) terrain.changeM = edits;
+    const areas = weather && districts({ ...terrain, skins: undefined }, weathering, minerals.value, weather.climate, weather.water);
+    const skinsAt = areas && weatheringOf(radiusM, weathering, areas);
     function layersAt(d: Spot['direction'], reachM: number, cellM: number) {
+      if (!areas || !skinsAt) return succeeded({ skins: [], reliefSites: [] });
       const relief = areas.relief(d, reachM, cellM);
       if (!relief.ok) return relief;
       const skins = skinsAt(d, reachM, cellM);
       return skins.ok ? succeeded({ skins: skins.value, reliefSites: relief.value }) : skins;
     }
-    const passagesNear = openings(terrain, minerals.value, water, climate, layersAt);
+    const passagesNear: NonNullable<Ground['passagesNear']> = weather
+      ? openings(terrain, minerals.value, weather.water, weather.climate, layersAt)
+      : () => succeeded([]);
     const tile = parts.value.ground;
     if (tile) {
       const { mid, reach } = patchOf(radiusM, tile.face, tile.level, tile.i, tile.j);
@@ -74,7 +81,7 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
       if (!layers.ok) return layers;
       Object.assign(land, layers.value);
       Object.assign(terrain, layers.value);
-      land.edits = pageEdits(tile, edits);
+      if (edits) land.edits = pageEdits(tile, edits);
       const nearby = roofSites(terrain, mid, reach, cellM, passagesNear);
       if (!nearby.ok) return nearby;
       if (nearby.value.length) origin.land = { ...land, passages: nearby.value };
@@ -124,6 +131,7 @@ export function groundFrom(take: Take, field: number): Face<OpenGround> {
         metresPerUnit: 1, scene: { time: asked.moment, spheres: [{ land: origin.land, planet: land.planet }] },
       },
       contactGround: {
+        ...land.small && { dry: true as const },
         relief: {
           radiusM, most: top, least: bottom, top: () => top,
           heights(face, level, x, y, n) {

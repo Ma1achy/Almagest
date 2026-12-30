@@ -145,7 +145,7 @@ it('is one mark from far, a mark a group nearer, and everybody close by; the far
   const root = universeFrame(), frame = childFrame(root, { id: 'place', kind: 'body', unitPc: PC_PER_KM / 1000 }), time = 2n * EARTHS_YEAR + day(140) + 40000n * SECOND;
   const look = (heightM: number) => {
     const region = openPlace(), scene = new FlatScene(GLYPHS), flyPos: [number, number, number] = [0, 0, heightM];
-    const camera: CameraState = { ...defaultCamera(1512, 945), mode: 'fly', winding: 1, flyQuat: [0, 0, 0, 1], fovYDeg: 60, flyPos };
+    const camera: CameraState = { ...defaultCamera(1512, 945), mode: 'fly', flyQuat: [0, 0, 0, 1], fovYDeg: 60, flyPos };
     const world = { roots: ['minds'], levels: createMindLevels([{ region, frame }], { showTimeline: false, showDayLines: false }) };
     const reading = makeFrame(world, { address: 'x', time, camera, frames: { scene: frame, known: [frame] } }, { errorPx: 1, budget: 4096 }, scene);
     expect(reading.faults).toEqual([]);

@@ -5,7 +5,7 @@ export interface SheetPose { at: V3; rows: [V3, V3, V3] }
 export const wayOff = (field: number, half: number): number => field / 2 / half;
 export function poseAt(l: Ladder, field: number, half: number, off: readonly [number, number] = [0, 0]): SheetPose {
   const a = aimAt(l, field), c = Math.cos(a.turn), s = Math.sin(a.turn), n = Math.sin(a.lean), k = Math.cos(a.lean), far = wayOff(field, half);
-  const deep = a.lean && l.sunk ? l.sunk * field * Math.min(1, a.lean / 0.27) : 0, right: V3 = [c, s, 0], back: V3 = [s * n, -c * n, k], down: V3 = [s * k, -c * k, -n];
+  const deep = a.lean && l.sunk ? l.sunk * field * Math.min(1, a.lean / 0.27) : 0, right: V3 = [-c, -s, 0], back: V3 = [s * n, -c * n, k], down: V3 = [s * k, -c * k, -n];
   return { at: [a.x + off[0] * field + back[0] * far, a.y + off[1] * field + back[1] * far, back[2] * far - deep], rows: [right, down, back] };
 }
 const DECADE_S = 1.1;

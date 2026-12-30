@@ -6,7 +6,8 @@ import { balance, solid } from '../bodies';
 import { Chance } from '../chance';
 import type { BirthDisc } from '../orbits/birth-disc';
 import { AU, EARTH_KG, EARTH_M, STEFAN, SUN_KG, type Body, type Make, type Spec } from '../record';
-import { BACK, ground, surfaceAt } from './planet';
+import { ground, surfaceAt } from './planet';
+import { bodyAlbedo } from './albedo';
 import { setLayers } from './layers';
 
 export function moonMaterial(disc: BirthDisc, world: number, massEarth: number, ageGyr: number, wet: number,
@@ -36,8 +37,8 @@ export function madeMoon(
   const warmed = (kelvin: number) => pow(kelvin * kelvin * kelvin * kelvin + tide / STEFAN, .25);
   const bareK = warmed(sunK);
   const surface = ground(airDraw, massEarth, size, water, fluxEarth, bareK, starKg / SUN_KG, icy);
-  const warmthAt = (make: Make) => Number(warmed(sunK * pow(1 - BACK[make], .25)).toPrecision(4));
-  const body = { ...base, ...surface, air: Number(surface.air.toPrecision(3)), radius, tide, warmth: warmthAt(surface.make) };
+  const warmthAt = (make: Make, pressurePa: number) => Number(warmed(sunK * pow(1 - bodyAlbedo(make, pressurePa), .25)).toPrecision(4));
+  const body = { ...base, ...surface, air: Number(surface.air.toPrecision(3)), radius, tide, warmth: warmthAt(surface.make, surface.air) };
   return setLayers(body, retained, spec.age, { world, light: fluxEarth },
     air => surfaceAt(air, water, bareK, icy), warmthAt);
 }

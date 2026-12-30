@@ -1,22 +1,24 @@
 import { expect, it } from 'vitest';
-import { atPlace } from '../../../../../src/engine/run/fields/addressed';
 import { condensate } from '../../../../../src/kinds/land/weather/columns/condensate';
 import { parcelReader, parcels, type ParcelReader } from '../../../../../src/kinds/land/weather/columns/parcels';
 import plug from '../../../../../src/kinds/land/weather/plug';
-import { dirAsked } from '../../../../../src/search/place-asked';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { plugs } from '../../../../../src/session/plug/cards';
 import { NONE } from '../../../../../src/universe/common';
 import { steps } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
+import { stormSamples } from './storm-site';
 
 const address = '10/263/248/270/0>0/0/0/0/24222>C5';
 const site = { seed: 11, surfaceM: [6e6, 0, 0] as [number, number, number], cellM: 32 };
 
 async function weather() {
   const take = facesFor(plugs, { seed: 11, how: NONE })(plug);
-  const air = valueOf(await atPlace(take, 'weather', { address, moment: steps(55395) }));
-  return valueOf(air.at({ direction: [...valueOf(dirAsked(['-19.16', '-16']))], cellM: 32, heightM: 0 }, 'sustained'));
+  // source: parcels.ts staggers six-hour generations by three hours, so an hour into each generation has two active parcels.
+  const moments = Array.from({ length: 8 }, (_, i) => steps((1 + i * 6) * 3600));
+  for await (const { sample } of stormSamples(take, address, moments)) {
+    if (sample.sky.storm.rainRateMmH > 0) return sample;
+  }
 }
 
 it('requires the parcel export and reads the answer after memory growth in the weather maker', () => {
@@ -34,7 +36,9 @@ it('requires the parcel export and reads the answer after memory growth in the w
 });
 
 it('feeds a dated generated storm to one roof, carrying the ice, ground-reaching rain and slant bounds once', async () => {
-  const air = await weather();
+  const found = await weather();
+  expect(found, 'a generated storm with rain').toBeDefined();
+  const air = found!;
   const storm = air.sky.storm;
   expect(storm.intensity).toBeGreaterThan(0);
   const calls: number[][] = [];

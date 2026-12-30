@@ -1,4 +1,4 @@
-import { parsecCm } from '../../../../../core/physics/constants';
+import { parsecCm, stefanErgCm2SK4 } from '../../../../../core/physics/constants';
 import { EV, planck } from '../../../../../core/physics/light/spectrum/domain';
 import { dustOptics } from '../../../../../core/physics/light/spectrum/opacity';
 import { ionisedShare } from './regions/front';
@@ -34,8 +34,7 @@ const totals = new Map<number, number>();
 // source: Draine (2011), the starlight that a region's dust meets, spread as the black body of its hottest star
 export function starlight(photonsPerS: number, starK: number): Continuum {
   const power = photonsPerS * PHOTON_ERG * (1 + BELOW), step = 1000 * Math.round(starK / 1000);
-  // source: Stefan and Boltzmann, 5.6704e-5 erg/s/cm2/K4
-  return { key: 'star ' + step, amount: power / (5.6704e-5 * step ** 4), unit: nuHz => Math.PI * planck(nuHz, step) };
+  return { key: 'star ' + step, amount: power / (stefanErgCm2SK4 * step ** 4), unit: nuHz => Math.PI * planck(nuHz, step) };
 }
 
 export function grainHeat(photonsPerS: number, densityCm3: number, radiusPc: number, dustToGas: number): Continuum {

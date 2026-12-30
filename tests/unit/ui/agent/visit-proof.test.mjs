@@ -67,8 +67,15 @@ it('takes a fresh agent through the engine by the protocol alone', async () => {
     expect(changed.data.same).toBe(false);
     expect(changed.data.parting.step).toBe('surface of the body');
     expect((await run(`gen twice system:42`)).data.same).toBe(true);
-    const missing = (await run(`gen why ${patch} oak`)).data;
-    expect(missing.least).toBe('warmth');
+    const reasons = (await run(`gen why ${patch}`)).data;
+    const candidates = [...reasons.trees, ...reasons.plants];
+    const ranked = candidates.find(reason => reason.all > 0 && reason.all < 1);
+    expect(ranked, 'a species limited by the generated conditions').toBeDefined();
+    const reason = (await run(`gen why ${patch} ${ranked.name}`)).data;
+    expect(reason).toMatchObject({ ...ranked, address: patch, species: ranked.name });
+    const shares = Object.values(reason.needs);
+    expect(reason.needs[reason.least]).toBe(Math.min(...shares));
+    expect(reason.all).toBeCloseTo(shares.reduce((product, share) => product * share, 1), 12);
 
     await move('go galaxy', 60);
     expect((await eye()).body).toBeNull();

@@ -1,3 +1,4 @@
+import { CAMERA_FRONT_FACE } from '../camera/flight/orientation';
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import { heard } from '../../../core/workers/spawn';
 import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
@@ -125,7 +126,7 @@ export async function openCrowdPipeline(
     renderPipeline(device, 'Crowd indirect draw', {
       label: 'Crowd indirect draw',
       layout: drawLayout.pipeline,
-      primitive: { topology: 'triangle-list', cullMode: 'back' },
+      primitive: { topology: 'triangle-list', frontFace: CAMERA_FRONT_FACE, cullMode: 'back' },
       vertex: {
         module: drawMod,
         entryPoint: 'crowdVertex',

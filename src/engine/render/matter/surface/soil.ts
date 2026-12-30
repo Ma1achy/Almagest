@@ -1,3 +1,7 @@
+import { rockSeed } from '../../../../makers/land/terrain/rock-look/solid';
+import type { ScreeSpec } from '../../../../makers/land/terrain/rock-look/records';
+import { stoneDiametersM } from '../../../../makers/land/terrain/relief/detail/cover';
+import type { Page } from '../../../../makers/land/planet-sites/land/pack';
 import { datumRadiusM } from '../../../../makers/land/planet-sites/land/ground/datum';
 import { add, cross, dot, len, scale, sub, unit } from '../../../../core/math/vec';
 import { broken } from '../../../../core/result';
@@ -15,14 +19,21 @@ export const BORDER = GROUND_SIDE / 2;
 export const ACROSS = GROUND_SIDE + 2 * BORDER;
 // source: SoilPage in soil.wgsl, in 32-bit words
 export const HEADER = 8 + ACROSS ** 2;
-const FACET_WORDS = 12, NODE_WORDS = 12;
+export const FACET_WORDS = 12, NODE_WORDS = 12;
 export const SOIL_NODES = (GROUND_SIDE + 1) ** 2, DEPOSIT_WORDS = 16;
 export const RELIEF_AT = HEADER + FACET_WORDS * FACETS + NODE_WORDS * SOIL_NODES;
 export const ROCK_AT = RELIEF_AT + 4;
-export const ROCK_WORDS = 32 + 8;
+export const SCREE_AT = ROCK_AT + 32;
+export const ROCK_WORDS = SCREE_AT - ROCK_AT + 8;
 export const SOIL_WORDS = ROCK_AT + ROCK_WORDS + DEPOSIT_WORDS * SOIL_NODES;
 
-export function soilRows({ pointsM, names, shares, radiusM, datum }: GroundSamples, fields: Float32Array) {
+type Scree = Pick<ScreeSpec, 'sizesM' | 'reposeTan' | 'wearShare' | 'roughM' | 'totalStoneCover'>;
+
+export function screeWords(scree: Scree, reachM: number) {
+  return [...scree.sizesM, scree.reposeTan, scree.wearShare, scree.roughM, scree.totalStoneCover, reachM];
+}
+
+export function soilRows({ pointsM, names, shares, radiusM, datum }: GroundSamples, fields: Float32Array, stones?: Page['stones']) {
   if (names.length > 8 || pointsM.length !== (GROUND_SIDE + 1) ** 2) broken('Fit eight soils and the corners of a ground page');
   const words = new Uint32Array(SOIL_WORDS - HEADER), data = new Float32Array(words.buffer);
   let at = 0;
@@ -42,6 +53,10 @@ export function soilRows({ pointsM, names, shares, radiusM, datum }: GroundSampl
   for (let i = 0; i < pointsM.length; i++, at += NODE_WORDS) {
     data.set(shares.subarray(i * names.length, (i + 1) * names.length), at);
     data.set(fields.subarray(4 * i, 4 * i + 4), at + 8);
+  }
+  if (stones) {
+    data[ROCK_AT - HEADER] = rockSeed(stones.seed);
+    data.set(screeWords({ ...stones, sizesM: stoneDiametersM, reposeTan: 0 }, 0), SCREE_AT - HEADER);
   }
   at = ROCK_AT + ROCK_WORDS - HEADER;
   for (let i = 0; i < pointsM.length; i++) {

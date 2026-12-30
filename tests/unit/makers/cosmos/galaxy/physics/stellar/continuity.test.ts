@@ -1,4 +1,5 @@
-import { fieldInput, NearField } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/near/starfield';
+import { NearField } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/near/starfield';
+import { fieldInput } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/near/population';
 import { componentSamples } from '../../scene/stellar/samples';
 import { MEASURED as PRESETS } from '../../../../../helpers/presets';
 import { BAR_Q, barShape } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/bar';

@@ -12,7 +12,7 @@ import { CpuStipple } from '../../../../../../src/engine/render/drawn/sheets/mar
 import { buildScene } from '../../../../../../src/engine/render/drawn/sheets/scene';
 import { defaultCamera, cameraEye, projectPoint3DToScreen } from '../../../../../../src/engine/render/camera/flight/state';
 import { drawnUniform } from '../../../../../../src/engine/render/drawn/records';
-import { pageCamera } from '../../../../../../src/engine/render/drawn/lines/page/camera';
+import { skyChartCamera } from '../../../../../../src/engine/render/drawn/lines/page/camera';
 import { findScenario } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import type { ObsState } from '../../../../../../src/makers/cosmos/galaxy/obs';
 import { lensAsk } from '../../../../../../src/engine/render/drawn/lines/sky/lens-ask';
@@ -144,7 +144,7 @@ describe('the first engine\'s stars and sky', () => {
     for (const [incl, az, pa] of [[40, 30, 0], [70, 200, 25], [0, 0, 0]] as const) { const cam = { ...defaultCamera(900, 600), inclDeg: incl, azDeg: az, paDeg: pa },
       home = Math.hypot(...cameraEye(cam)),
       u = drawnUniform(cam, { mode: 'ink' }, 900, 600, 0, 0, 512),
-      { cam: old } = pageCamera(u, 900, 600, home),
+      { cam: old } = skyChartCamera(u, 900, 600, home),
       D = viewDesc(old, 0, 0, 0),
       eye = eyeOf(u, 900, 600, home);
       for (const v of [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const) {
@@ -152,7 +152,7 @@ describe('the first engine\'s stars and sky', () => {
           b = v[0] * D.sin_az! + v[1] * D.cos_az!,
           y = b * D.cos_i! - v[2] * D.sin_i!,
           q = eye.turn(v[0], v[1], v[2]),
-          want = [a * D.cos_pa! - y * D.sin_pa!, a * D.sin_pa! + y * D.cos_pa!, b * D.sin_i! + v[2] * D.cos_i!];
+          want = [-a * D.cos_pa! + y * D.sin_pa!, a * D.sin_pa! + y * D.cos_pa!, b * D.sin_i! + v[2] * D.cos_i!];
         want.forEach((x, i) => expect(q[i]).toBeCloseTo(x, 4));
       }
       expect(old.zoom).toBeCloseTo(eye.scale / 84, 5); }

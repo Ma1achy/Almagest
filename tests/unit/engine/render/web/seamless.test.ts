@@ -22,7 +22,7 @@ const goal = valueOf(galaxyIn(sky, root, group.galaxy.address)), WIDTH = 1512, H
 
 function eyeAt(mpc: number): CameraState {
   const here = move({ frame: root, ...group.galaxy.place }, [0, 0, mpc * UNIVERSE_CELL_PC]), flyPos: Vec3 = [...here.offset];
-  return { ...defaultCamera(WIDTH, HEIGHT), mode: 'fly', winding: 1, fovYDeg: 60, digitalZoom: 1, flyPos, flyQuat: [0, 0, 0, 1], place: { at: here, flyPos: [...flyPos] } };
+  return { ...defaultCamera(WIDTH, HEIGHT), mode: 'fly', fovYDeg: 60, digitalZoom: 1, flyPos, flyQuat: [0, 0, 0, 1], place: { at: here, flyPos: [...flyPos] } };
 }
 function visitor() {
   const galaxies = new OpenGalaxies(sky, root), universe = new OpenUniverse({ tree, space: { frame: root, cell: group.galaxy.place.cell as Vec3 } }, galaxies);

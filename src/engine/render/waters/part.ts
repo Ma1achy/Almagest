@@ -10,7 +10,7 @@ import harmonic from '../clear/harmonic.wgsl?raw';
 import glitter from '../clear/glitter.wgsl?raw';
 import attenuation from '../clear/attenuation.wgsl?raw';
 import { waterRows, type FlatScene } from '../debug-picture/scene';
-import type { LightScene, VolumeShaderPart } from '../picture/contract';
+import type { LightScene, BodyShaderPart } from '../picture/contract';
 import { airPart } from '../volume/air/part';
 import lace from './lace.wgsl?raw';
 import laceStore from './lace-store.wgsl?raw';
@@ -19,8 +19,8 @@ import surface from './surface.wgsl?raw';
 import waves from './waves.wgsl?raw';
 import column from './column.wgsl?raw';
 
-export const waterPart: VolumeShaderPart = {
-  id: 'waters', hookId: 3,
+export const waterPart: BodyShaderPart = {
+  id: 'waters', space: 'body', hookId: 3,
   modules: [...airPart.modules, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, waterRows.wgsl(),
     `const WATER_AIR_HOOK = ${airPart.hookId}u;`, column],
   spanFn: 'waterSpan', goFn: 'waterGo', beginFn: 'waterBegin', readingFn: 'waterReading',

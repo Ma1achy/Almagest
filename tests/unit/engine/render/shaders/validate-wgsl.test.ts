@@ -80,6 +80,12 @@ describe('portable tile pipeline', () => {
     "../../../../../src/" + name + '.wgsl', import.meta.url), 'utf8')
     .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
 
+  it('parses the shipping ground cone through the offline validator', () => {
+    const source = fileURLToPath(new URL('../../../../../src/engine/render/ground/cone.wgsl', import.meta.url));
+    const result = spawnSync(process.execPath, [validator, source], { encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(0);
+  });
+
   it('keeps the baseline free of optional subgroup and read-write texture operations', () => {
     for (const stage of ['engine/render/debug-picture/pass', 'engine/render/camera/telescope/pass']) {
       expect(shader(stage),stage).not.toMatch(/\bsubgroup\w*\b|texture_storage_\w+\s*<[^>]*\bread_write\b/);

@@ -262,13 +262,11 @@ fn mat_leaf(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   if (!heightOnly) {
     let senescence = leafSenescence(r, c);
     let shown = shows(3.0 * far, fp);
-    if (senescence > 0.0) {
-      if (shown > 0.0) {
-        cover = leafTissue(veins, patches(p, 3.0 * far, senescence, min(fp, far), r.seed + 1u));
-      }
-      if (shown < 1.0) {
-        cover = mix(leafMeanCover(r, at, l, far, rib, field, senescence), cover, shown);
-      }
+    if (senescence > 0.0 && shown > 0.0) {
+      cover = leafTissue(veins, patches(p, 3.0 * far, senescence, min(fp, far), r.seed + 1u));
+    }
+    if (shown < 1.0) {
+      cover = mix(leafMeanCover(r, at, l, far, rib, field, senescence), cover, shown);
     }
   }
   let dead = cover.z;

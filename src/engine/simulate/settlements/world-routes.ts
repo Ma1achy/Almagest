@@ -112,28 +112,31 @@ Promise<Result<RegionalWay, NoWay>> {
   return succeeded({ ...measured, vehicleSurvey: limits.value });
 }
 
-export async function worldRoutes(take: Take, place: PlaceAsked, world: WorldCivilisation): Promise<WorldCivilisation> {
+export function routedRegions(take: Take, place: PlaceAsked, world: WorldCivilisation) {
   const before = world.regions.find(region => region.settlements.beforeAbandonment)?.settlements.beforeAbandonment;
   const snapshot = before ?? world.snapshot;
-  if (!snapshot.alive || !world.regions.some(({ settlements }) =>
-    (before ? settlements.ruins : settlements.sites).length > 1)) return world;
   const asked = { ...place, moment: snapshot.moment };
-  const ways = await atPlace(take, 'ways', asked);
-  let ground: Promise<Answer<Ground>> | undefined;
-  let substances: Promise<Answer<Substances>> | undefined;
-  let waters: Promise<Answer<Waters>> | undefined;
-  const ctx: RouteContext = {
-    ways,
-    ground: () => ground ??= atPlace(take, 'ground', asked),
-    substances: () => substances ??= atPlace(take, 'substances', asked),
-    waters: () => waters ??= atPlace(take, 'waters', asked),
-    foundWays: new Map(),
-  };
-  const regions: WorldRegionPatch[] = [];
-  for (const region of world.regions) {
-    const components = gridComponents(region.grid);
+  let context: Promise<RouteContext> | undefined;
+  async function openContext(): Promise<RouteContext> {
+    const ways = await atPlace(take, 'ways', asked);
+    let ground: Promise<Answer<Ground>> | undefined;
+    let substances: Promise<Answer<Substances>> | undefined;
+    let waters: Promise<Answer<Waters>> | undefined;
+    return {
+      ways,
+      ground: () => ground ??= atPlace(take, 'ground', asked),
+      substances: () => substances ??= atPlace(take, 'substances', asked),
+      waters: () => waters ??= atPlace(take, 'waters', asked),
+      foundWays: new Map(),
+    };
+  }
+
+  async function route(region: WorldRegionPatch): Promise<WorldRegionPatch> {
     const { settlements } = region;
     const occupied = occupiedRegion(settlements);
+    if (!snapshot.alive || occupied.sites.length < 2) return region;
+    const ctx = await (context ??= openContext());
+    const components = gridComponents(region.grid);
     const searches = regionRouteSearches(region.grid, occupied, snapshot);
     let next = searches.next();
     while (!next.done) {
@@ -142,7 +145,29 @@ export async function worldRoutes(take: Take, place: PlaceAsked, world: WorldCiv
     }
     const routed = withApproaches(occupied, next.value);
     const routes = before ? { formerRoutes: next.value } : { routes: next.value };
-    regions.push({ ...region, ...routes, settlements: surveyedRegion(settlements, routed.sites) });
+    return { ...region, ...routes, settlements: surveyedRegion(settlements, routed.sites) };
   }
-  return { ...world, regions };
+
+  const pending = new Map<WorldRegionPatch, Promise<WorldRegionPatch>>();
+  const read = (region: WorldRegionPatch) => {
+    const known = pending.get(region);
+    if (known) return known;
+    const started = route(region);
+    pending.set(region, started);
+    return started;
+  };
+
+  return async (only?: WorldRegionPatch): Promise<WorldCivilisation> => {
+    if (only) {
+      const surveyed = await read(only);
+      return { ...world, regions: world.regions.map(region => region === only ? surveyed : region) };
+    }
+    const regions: WorldRegionPatch[] = [];
+    for (const region of world.regions) regions.push(await read(region));
+    return { ...world, regions };
+  };
+}
+
+export function worldRoutes(take: Take, place: PlaceAsked, world: WorldCivilisation): Promise<WorldCivilisation> {
+  return routedRegions(take, place, world)();
 }

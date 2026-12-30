@@ -14,6 +14,7 @@ import { isWater, waterPlace } from './landforms/water/place.ts';
 export interface Painting { sent: Float64Array; rough: number; soil: boolean; water?: number; closed?: number; warm?: number; open?: number; lamp?: Lamp; gloss?: number }
 export interface SiteMaker {
   hangs?: HangingRock;
+  soils?: { names: string[]; sample: () => Float64Array };
   flat(d: Vector3): [x: number, y: number, here: boolean];
   height(x: number, y: number, fp: number): number;
   paint(x: number, y: number, z: number, steep: number, fp: number, out: Painting, n?: Vector3): void;

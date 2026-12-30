@@ -11,7 +11,7 @@
     "build": "tsc --noEmit && node --max-old-space-size=8192 node_modules/vite/bin/vite.js build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "promises": "node tools/checks/slop/promises.mjs",
+    "promises": "node --max-old-space-size=8192 tools/checks/slop/promises.mjs",
     "dead": "node tools/checks/dead/index.mjs",
     "rules": "node tools/checks/rules.mjs",
     "validate:wgsl": "node tools/checks/wgsl/validate.mjs",

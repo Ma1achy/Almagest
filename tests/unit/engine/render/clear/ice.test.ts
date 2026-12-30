@@ -5,7 +5,7 @@ import { opticalRecordFromSubstance } from '../../../../../src/engine/render/cle
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { valueOf } from '../../../names/value';
-import { nativeAble, probeClearWgsl, runNativeClear } from './native-clear';
+import { nativeAble, probeClearWgsl, runNativeClear } from './native';
 
 function wall(thicknessM: number) {
   const scene = new ClearScene({ width: 1, height: 1, focalPx: 1000 }, visibleBands, valueOf(channelsOf(visibleBands)));

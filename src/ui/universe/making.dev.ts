@@ -6,7 +6,7 @@ import { surfaceOf } from '../../session/star-systems/scene';
 import { world, sheet, matter, DRY, listOf } from '../../makers/land/planet-sites/land/ground/relief';
 import { steep } from '../../kinds/land/planet/land/page/index';
 import { globe } from '../../makers/land/planet-sites/living/globe';
-import { growing, hold, keyOf, livingMatter, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { globeOf, growing, hold, keyOf, livingMatter, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
 import { TREES } from '../../makers/life/flora/trees/all';
 import { grow } from '../../makers/life/flora/growth/grow';
 import { openCatalogue, NOW } from '../../universe/catalogue/index';
@@ -213,7 +213,7 @@ async function why(address: string, species: string | undefined, change?: string
   const { inputs } = changesOf(change), system = systemFor(seed, inputs), surface = surfaceOf(system, bodyOf(system, id!));
   const planet = surface.land?.planet ?? usage('Nothing grows here: a dry world or a ball of gas. Choose a wet one');
   const [{ growthOf }, { whyAt }] = await Promise.all([import('../../makers/life/flora/sites/grown'), import('../../makers/life/flora/sites/why.dev')]);
-  const radiusM = surface.radiusM, growth = growthOf({ planet, radiusM, globe: globe(planet, radiusM) });
+  const radiusM = surface.radiusM, growth = growthOf({ planet, radiusM, globe: globeOf(planet, radiusM) });
   const f = number(face, 'FACE'), l = number(level, 'LEVEL'), at = (node: string) => nodeAt(l, number(node, 'X and Y') * CELLS + 32);
   const [xM, yM] = growth.causes.onFace(f, at(x!), at(y));
   const all = whyAt(growth, f, xM, yM);

@@ -143,6 +143,8 @@ export class ClearPass {
       channels,
       buffer: this.radianceBuf,
       bytes: packed.width * packed.height * RADIANCE_PIXEL_BYTES,
+      focalPx: packed.focalPx,
+      solid: true,
     };
   }
 

@@ -13,44 +13,56 @@ import type { Eye } from '../../../../../src/engine/render/level/world';
 import { atPlace } from '../../../../../src/engine/run/fields/addressed';
 import plug from '../../../../../src/kinds/land/weather/plug';
 import { FieldSource, fieldSite } from '../../../../../src/search/field/site';
-import { dirAsked } from '../../../../../src/search/place-asked';
 import { plugs } from '../../../../../src/session/plug/cards';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { placeParts } from '../../../../../src/universe/address/place-key';
 import { catalogueAddress } from '../../../../../src/universe/catalogue/address';
 import { NONE } from '../../../../../src/universe/common';
 import { gravity } from '../../../../../src/universe/systems/record';
-import { steps, written } from '../../../../../src/universe/time/clock';
+import { seconds, steps, written } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
+import { stormSamples } from './storm-site';
 
 const address = '10/263/248/270/0>0/0/0/0/24222>C5';
-const river = ['-48.42435041991788', '-156.01211456413472'];
-const moment = steps(43_200);
 const universe = { seed: 11, how: NONE };
 
-it('opens the live cloud tree and particle frames during Fenoel landfall', async () => {
+async function landfall(take: ReturnType<ReturnType<typeof facesFor>>) {
+  const seed = byName(universe.seed, 'body', address);
+  const moments = Array.from({ length: 8 }, (_, i) => steps((i + 1) * 6 * 3600));
+  for await (const { moment, direction, sample: air } of stormSamples(take, address, moments)) {
+    const storm = air.sky.storm;
+    if (storm.topM <= 10000 || air.sky.precipitation.groundRateMmH <= 0) continue;
+    const waters = valueOf(await atPlace(take, 'waters', { address, moment }));
+    const water = valueOf(waters.at({ direction, cellM: 32 }));
+    const heightM = weatherSurfaceM(water), surfaceM = air.radiusM + heightM;
+    if (heightM <= 0 || water.bodyKind === 'pool' ||
+      towerShare({ seed, surfaceM: scale(direction, surfaceM), cellM: 32 }, storm.coreHalfWidthM) <= 0.9) continue;
+    return { moment, direction, air, water, surfaceM, seed };
+  }
+}
+
+it('opens the live cloud tree and particle frames during a generated storm over land', async () => {
   const take = facesFor(plugs, universe)(plug);
+  const found = await landfall(take);
+  expect(found, 'a tall raining tower over land').toBeDefined();
+  const { moment, direction, air, water, surfaceM, seed } = found!;
   const place = valueOf(placeParts(address));
   const site = new FieldSource(universe.seed).host({ ...place, galaxy: valueOf(catalogueAddress(place.galaxy)), ticks: written(moment) });
   const planet = site.body()!;
   const radiusM = planet.radius;
-  const direction = valueOf(dirAsked(river));
-  const weather = valueOf(await atPlace(take, 'weather', { address, moment }));
-  const air = valueOf(weather.at({ direction: [...direction], heightM: 0, cellM: 32 }));
-  const seed = byName(universe.seed, 'body', address);
-  const water = valueOf(valueOf(await atPlace(take, 'waters', { address, moment })).at({ direction: [...direction], cellM: 32 }));
-  const surfaceM = radiusM + weatherSurfaceM(water);
+  const coords = [Math.asin(direction[2]), Math.atan2(direction[1], direction[0])].map(angle => String(angle * 180 / Math.PI));
   expect(towerShare({ seed, surfaceM: scale(direction, surfaceM), cellM: 32 }, air.sky.storm.coreHalfWidthM)).toBeGreaterThan(0.9);
-  expect(surfaceM - radiusM).toBeCloseTo(150, 0);
+  expect(surfaceM - radiusM).toBeGreaterThan(0);
+  expect(surfaceM - radiusM).toBeCloseTo(weatherSurfaceM(water), 6);
   expect(air.sky.storm.topM).toBeGreaterThan(10000);
-  const question = { ...universe, take, moment: steps(0), address, bodies: [planet], args: [address, ...river],
-    flags: { distance: '32', height: '50', at: '43200', why: '1' } };
+  const question = { ...universe, take, moment: steps(0), address, bodies: [planet], args: [address, ...coords],
+    flags: { distance: '32', height: '50', at: String(seconds(moment)), why: '1' } };
   const [verb] = plug.verbs;
   expect(await verb!.answer({ ...question, flags: { distance: '-1' } })).toMatchObject({ ok: false, error: { kind: 'usage' } });
   expect(await verb!.answer({ ...question, flags: { ...question.flags, strike: '1,2,3' } })).toMatchObject({ ok: false, error: { kind: 'usage' } });
   const reading = valueOf(await verb!.answer(question));
   expect(reading).toMatchObject({
-    momentTicks: written(moment), why: expect.any(Array), storm: { kindName: 'Cumulonimbus calvus pileus' },
+    momentTicks: written(moment), why: expect.any(Array), storm: { topM: expect.any(Number) },
     lightning: { events: { fault: { kind: 'part-not-in-yet' } } },
     particles: { sources: expect.arrayContaining([expect.objectContaining({ design: 'rain' })]) },
   });

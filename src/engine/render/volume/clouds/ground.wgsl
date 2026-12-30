@@ -122,7 +122,7 @@ fn ground_shade4(airBase: u32, base: u32, p: vec3f, dLocal: vec3f, foot: f32) ->
       let mu0 = dot(n0, sLocal);
       var ts = fogTau;
       if (mu0 > -0.12 && drawClouds) {
-        ts += star_soft(base, p + n0 * 0.01, sLocal, foot, 12u, min(0.12 + foot * 0.02, 1.0), 0.5);
+        ts += cloud_walk(base, CloudWalk(p + n0 * 0.01, sLocal, foot, 12u, min(0.12 + foot * 0.02, 1.0), 0.5, 4u, WALK_SOFT));
       }
       let sun4 = airLit(airBase, 20.0, mu0) * sunE;
       let dif4 = airGroundSky(airBase, mu0) * sunE;
@@ -156,7 +156,7 @@ fn ground_shade4(airBase: u32, base: u32, p: vec3f, dLocal: vec3f, foot: f32) ->
       let mu0 = dot(n0, sLocal);
       var ts = fogTau;
       if (mu0 > -0.12 && drawClouds) {
-        ts += star_soft(base, p + n0 * 0.01, sLocal, foot, 12u, min(0.12 + foot * 0.02, 1.0), 0.5);
+        ts += cloud_walk(base, CloudWalk(p + n0 * 0.01, sLocal, foot, 12u, min(0.12 + foot * 0.02, 1.0), 0.5, 4u, WALK_SOFT));
       }
       let sun4 = airLit(airBase, 20.0, mu0) * sunE;
       let dif4 = airGroundSky(airBase, mu0) * sunE;

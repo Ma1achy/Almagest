@@ -13,6 +13,7 @@ const fault = (cause: unknown): AnswerFault => ({ kind: 'outside-law', law: 'sol
 
 export class ThingHits {
   private textures?: { geometry: GPUTexture; radiance: GPUTexture; depth: GPUTexture };
+  private contacts?: GPUTexture[];
   private weights?: GPUBuffer;
 
   constructor(private readonly device: GPUDevice, private readonly pipeline: Compiled<GPUComputePipeline>) {}
@@ -28,7 +29,7 @@ export class ThingHits {
 
   get bytes() {
     const texture = this.textures?.depth;
-    return (texture ? texture.width * texture.height * 36 : 0) + (this.weights?.size ?? 0);
+    return (texture ? texture.width * texture.height * (36 + 16 * (this.contacts?.length ?? 0)) : 0) + (this.weights?.size ?? 0);
   }
 
   private resize(width: number, height: number) {
@@ -40,7 +41,8 @@ export class ThingHits {
     return this.textures = { geometry: make('rgba32uint'), radiance: make('rgba32uint'), depth: make('depth32float') };
   }
 
-  encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder) => number, source: 'ground' | 'things' = 'things'): Answer<void> {
+  encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[]) => number,
+    source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder) => number): Answer<void> {
     if (!this.pipeline.ok) return failed(fault(this.pipeline.error.message));
     const { width, height, buffer } = target, { device, pipeline: { value: pipeline } } = this;
     const channels = channelsOf(bands);
@@ -48,20 +50,31 @@ export class ThingHits {
     const sent = attempt(() => {
       const { geometry, radiance, depth } = this.resize(width, height);
       const views = [geometry.createView(), radiance.createView()];
-      const pass = encoder.beginRenderPass({
-        label: 'Solid hits', colorAttachments: views.map(view => ({ view, loadOp: 'clear', storeOp: 'store' } as const)),
-        depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthClearValue: 0, depthStoreOp: 'discard' },
-      });
       const slices = planRowDispatches(width, height);
-      let drawn = 0;
-      if (source === 'ground') {
-        for (const { rowStart, rowCount } of slices) {
-          pass.setScissorRect(0, rowStart, width, rowCount);
-          drawn += paint(pass);
-        }
-      } else drawn = paint(pass);
-      pass.end();
-      if (!drawn) return false;
+      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder) => number) => {
+        const pass = encoder.beginRenderPass({
+          label, colorAttachments: targets.map(view => ({ view, loadOp: 'clear', storeOp: 'store' } as const)),
+          depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthClearValue: 0, depthStoreOp: 'discard' },
+        });
+        let drawn = 0;
+        if (source === 'ground') {
+          for (const { rowStart, rowCount } of slices) {
+            pass.setScissorRect(0, rowStart, width, rowCount);
+            drawn += draw(pass);
+          }
+        } else drawn = draw(pass);
+        pass.end();
+        return drawn;
+      };
+      let contacts: GPUTextureView[] = [];
+      if (trace) {
+        this.contacts ??= ['Ground shape', 'Ground identity'].map(label => device.createTexture({
+          label, format: 'rgba32uint', size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+        }));
+        contacts = this.contacts.map(texture => texture.createView());
+        if (!raster('Ground geometry', contacts, trace)) return false;
+      }
+      if (!raster('Solid hits', views, pass => paint(pass, contacts))) return false;
       const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
       const words = new Uint32Array(slices.length * stride / 4);
       const floats = new Float32Array(words.buffer);
@@ -95,6 +108,8 @@ export class ThingHits {
   destroy() {
     for (const texture of Object.values(this.textures ?? {})) texture.destroy();
     this.textures = undefined;
+    for (const texture of this.contacts ?? []) texture.destroy();
+    this.contacts = undefined;
     this.weights?.destroy();
     this.weights = undefined;
   }

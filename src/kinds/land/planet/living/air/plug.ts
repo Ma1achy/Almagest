@@ -17,7 +17,7 @@ export default {
     flags: { frame: 'Return a linear RGB picture in cd/m2. Give width,height,focalLength in pixels.',
       ray: 'Direction east,north,up. Defaults to the zenith.', paths: 'Compare with this many traced paths, excluding direct discs.' },
     options: ['distance', 'height', 'at', 'why'],
-    example: 'air-ray 10/263/248/270/0>0/0/0/0/24222>C5 -48.42435 -156.01211 --height 50 --distance 500 --at 43200 --why',
+    example: 'air-ray 10/273/448/247/0>11/0/0/0/39>A1 -48.42435 -156.01211 --height 50 --distance 500 --at 43200 --why',
     checks: [{ holds: ({ flags }) => Number(flags.distance) > 0, say: 'Give a positive --distance in metres.' }],
     answer: async ask => (await import('./verb')).airAsked(ask),
   }],

@@ -38,7 +38,7 @@ interface Pending extends PlaceAsked {
 const MAX_KEPT_ENTRIES = 32;
 
 function bandsKey(bands: Bands): string {
-  return JSON.stringify([bands.z, bands.channels, bands.widths ?? null]);
+  return JSON.stringify([bands.z, bands.channels, bands.widths ?? null, bands.filters ?? null]);
 }
 
 export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenWorld {

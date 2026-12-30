@@ -310,7 +310,8 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
       }
       if (fallen && !heightOnly) {
         grainContact(id, s, area, resolved);
-        made = one_of(r.share, count, mr(id, 5), f);
+        let substanceDraw = mr(id, 7);
+        made = one_of(r.share, count, substanceDraw, f);
         grey = 1.0 + select(r.own[3], pieces.colourSpread, pieces.spacingM > 0.0) * (2.0 * mr(id, 6) - 1.0) * f;
       }
     }

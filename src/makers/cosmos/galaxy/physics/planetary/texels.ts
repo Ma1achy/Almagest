@@ -36,5 +36,10 @@ function shrink(light: Float32Array, n0: number, m0: number, n: number, m: numbe
 }
 export function pnTexels(id: number, n: number, m: number): PnTexels {
   const N = drawNebula(id), map = nebulaMap(N, n, m), pc = shapePc(N), C = PN_COARSE, folds = n % C.n === 0 && m % C.m === 0;
-  return { n, m, rOutPc: N.rOut * pc, rmsPc: map.rms * N.rOut * pc, helium: map.totals[3] / Math.max(map.totals[1], 1e-30), texels: pack(map.light, n, m), coarse: folds ? pack(shrink(map.light, n, m, C.n, C.m), C.n, C.m) : new Uint16Array(0) };
+  return {
+    n, m, rOutPc: N.rOut * pc, rmsPc: map.rms * N.rOut * pc,
+    helium: map.totals[3] / Math.max(map.totals[1], 1e-30),
+    texels: pack(map.light, n, m),
+    coarse: folds ? pack(shrink(map.light, n, m, C.n, C.m), C.n, C.m) : new Uint16Array(0),
+  };
 }

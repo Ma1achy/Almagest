@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { BareChanges } from '../../../../src/session/saving/kept-changes';
 import { failed, succeeded } from '../../../../src/core/result';
 import { cameraPlace, defaultCamera } from '../../../../src/engine/render/camera/flight/state';
+import { childFrame, universeFrame } from '../../../../src/core/physics/frames/coordinates';
 import { mat3ToQuat } from '../../../../src/core/physics/frames/rotation';
 import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
@@ -39,9 +40,12 @@ function makeBareHost() {
   };
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [starA.at[0], starA.at[1], starA.at[2] + 1] });
   const changes = new UniverseChanges({ seed: 1 });
+  const address = keyOf(HOME);
+  const frames = flightFrames(1);
+  const scene = childFrame(universeFrame(), { id: address, kind: 'galaxy', unitPc: frames.scene.unitPc });
   const session = {
-    camera, clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(HOME),
-    changes, flightFrames: () => flightFrames(1), gpu: { bodies: null },
+    camera, clock: new UniverseClock(), params: PRESETS.spiral, address,
+    changes, flightFrames: () => ({ ...frames, scene, known: [scene] }), gpu: { bodies: null },
     flat: { heldStars: () => [] }, anticipate() {}, markDirty: vi.fn(), notice: vi.fn(),
   };
   const travel = new BareTravel(session as unknown as BareSession, 1);
