@@ -38,3 +38,12 @@ export function measure(sc: Drawn, object: number): Measured {
   return out;
 }
 export const rowOf = (m: Measured): number[] => [m.triangles, ...[m.areaM2, m.highM, ...m.refl, ...m.tran].map(v => Number(v.toPrecision(7)))];
+export const alone = (mesh: Shape, mat: readonly Stuff[]): Drawn => ({ mesh: [mesh], mat: [...mat], obj: [[{ mesh: 0, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] }]] });
+
+export const STANDING = [{ age: 1, seed: 3, crowd: 0 }, { age: 0.45, seed: 40, crowd: 0.8 }] as const;
+interface Skeleton { H: number; D: number; R: number; base: number; n: number; at: unknown[]; P: readonly (readonly number[])[]; r: readonly number[] }
+export function skeletonRow(K: Skeleton): number[] {
+  let long = 0, thick = 0;
+  for (let i = 0; i < K.n; i++) { long += Math.hypot(...K.P[i]!); thick += Math.max(0, K.r[i]!); }
+  return [K.H, K.D, K.R, K.base, K.n, K.at.length, long, thick].map(v => Number(v.toPrecision(7)));
+}
