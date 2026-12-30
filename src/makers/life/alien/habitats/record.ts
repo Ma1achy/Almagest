@@ -52,7 +52,7 @@ export const WILD: Record<string, Wild> = {
     D('food comes up in hot springs: hydrogen, sulphide, iron', 'as at the vents of our sea floor', undefined, undefined, 'KNOWN'), D('light that spring food could feed', 'near a vent, 60 W/m2 of chemical energy; a tenth to food, a fiftieth of that to light', L.glowFed(60), 'W/m2', 'INVENTED'), D('light is spent where it pays: to call, to warn, to lure, at the rims of pools where life crowds', 'it costs food', undefined, undefined, 'INVENTED'),
     D('not even stars: so deep a sea of hydrogen scatters their light away; depth at 550 nm', 'Rayleigh scattering by the whole column', 9.3e-32 * (w.p0 / w.g) / 0.0023 * 6.022e23, 'optical depths')]; }),
 };
-export const unfitWild = (w: Wild): string | null => { const r = unfit({ ...w, stars: w.name === 'nox' || w.name === 'aloft' ? [{ flux: 6, teff: 5000 }] : w.stars, p0: Math.min(w.p0, 8e5) }); return r; };
+export const unfitWild = (w: Wild): string | null => { const r = unfit({ ...w, stars: w.lights.length ? w.stars : [{ flux: 6, teff: 5000 }], p0: Math.min(w.p0, 8e5) }); return r; };
 export const alive = (w: Wild): boolean => !!w.imaginedLife && unfitWild(w) === null;
 export type MissingWorld = { kind: 'world'; name: string };
 export function wild(name: string, overrides: Partial<Wild> = {}): Result<Wild, MissingWorld> {
