@@ -4,7 +4,7 @@ import { worldKind } from '../../../engine/run/things/kind';
 import type { Made } from '../../../makers/shared/records/things';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 import { substance } from '../../../core/physics/matter/substances/index';
-import { BRICK, COURSE, Mason, PART, facePoint, face, type Face, type Hole } from './mason';
+import { BRICK, COURSE, Mason, PART, TILE, facePoint, face, type Face, type Hole } from './mason';
 
 type Metres = number;
 
@@ -18,10 +18,15 @@ export interface House {
   brick: MaterialRow; mortar: MaterialRow; tile: MaterialRow; wood: MaterialRow; glass: MaterialRow;
 }
 const FOOT_M = 6 * COURSE, EAVES_M = 0.25, VERGE_M = 0.08, STACK_M = 12 * COURSE, STACK_X_M = 0.45, STACK_Y_M = 0.3, REVEAL_M = 0.1;
-const ARCH = 3 * COURSE;
+const ARCH = 3 * COURSE, FRAME_M = 0.036;
 const eavesM = (h: House) => h.eavesCourses * COURSE, slope = (h: House) => Math.tan(h.pitchDeg * Math.PI / 180), ridgeM = (h: House) => eavesM(h) + h.deepM / 2 * slope(h);
 const JOINTS = 1 - BRICK.high * (BRICK.long + BRICK.short) / (COURSE * (BRICK.long + BRICK.short + 2 * BRICK.joint));
 const UP: Vector3 = [0, 0, 1];
+function openShares(h: House): { wood: number; glass: number } {
+  const wallsM2 = 4 * (h.longM / 2 + h.deepM / 2) * (FOOT_M + eavesM(h)) + h.deepM ** 2 / 2 * slope(h), areaM2 = (door: boolean) => h.openings.reduce((sum, o) => sum + (o.door === door ? o.widthM * o.courses * COURSE : 0), 0);
+  const panes = (1 - 2 * FRAME_M / 0.4) ** 2;
+  return { wood: (areaM2(true) + areaM2(false) * (1 - panes)) / wallsM2, glass: areaM2(false) * panes / wallsM2 };
+}
 const round = (x: number, y: number, hx: number, hy: number, z: number): Face[] =>
   [face([x - hx, y - hy, z], [1, 0, 0], UP, 2 * hx), face([x + hx, y - hy, z], [0, 1, 0], UP, 2 * hy), face([x + hx, y + hy, z], [-1, 0, 0], UP, 2 * hx), face([x - hx, y + hy, z], [0, -1, 0], UP, 2 * hy)];
 
@@ -72,6 +77,12 @@ export function build(h: House, laid: boolean): Made {
   return m.made();
 }
 
+// source: OURS, a wall too far off to show its openings has the mean of its bricks, joints, frames and panes
+function fronted(h: House): MaterialRow {
+  const { wood, glass } = openShares(h), wall = 1 - wood - glass;
+  return { ...h.brick, sub: [h.brick.sub[0], h.mortar.sub[0], h.wood.sub[0], h.glass.sub[0]], share: [wall * (1 - JOINTS), wall * JOINTS, wood, glass] };
+}
+
 export const laidBuilding = worldKind({
   id: 'laid-building',
   under: ['body', 'system', 'galaxy'],
@@ -81,8 +92,9 @@ export const laidBuilding = worldKind({
     featureM: (_, level) => [FOOT_M, BRICK.joint, BRICK.back][level]!,
     meshes: [{ names: ['faces', 'laid'], estimateMs: 250, make: (h, l) => build(h, l === 2), rows: { stride: 6, keep: [4] } }],
   }),
-  row: { fixed: { size: 'vec3f', ridge: 'f32', foot: 'f32', eaves: 'f32', stack: 'vec4f', wall: 'material', brick: 'material', mortar: 'material', tile: 'material', wood: 'material', glass: 'material' } },
+  row: { fixed: { size: 'vec3f', ridge: 'f32', foot: 'f32', eaves: 'f32', stack: 'vec4f', wall: 'material', front: 'material', tail: 'vec2f', brick: 'material', mortar: 'material', tile: 'material', wood: 'material', glass: 'material' } },
   fixed: (h: House) => ({
+    tail: [TILE.thick, TILE.gauge] as const, front: fronted(h),
     size: [h.longM / 2, h.deepM / 2, eavesM(h)] as const, ridge: ridgeM(h), foot: FOOT_M, eaves: EAVES_M, stack: [h.chimneyM, STACK_X_M, STACK_Y_M, ridgeM(h) + STACK_M] as const, brick: h.brick, mortar: h.mortar, tile: h.tile, wood: h.wood, glass: h.glass,
     wall: { ...h.brick, sub: [h.brick.sub[0], h.mortar.sub[0], NONE, NONE] as const, share: [1 - JOINTS, JOINTS, 0, 0] as const },
   }),

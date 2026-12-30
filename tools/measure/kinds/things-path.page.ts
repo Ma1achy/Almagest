@@ -9,7 +9,7 @@ import { visibleBands } from '../../../src/engine/render/matter/surface/answers'
 import { SolidGather } from '../../../src/engine/render/things/gather';
 import { openThings } from '../../../src/engine/render/things/host.gpu';
 import { readCrowdCounts } from '../../../src/engine/render/crowds/inspect';
-import { Jobs, type Crew } from '../../../src/engine/run/jobs/queue';
+import { pageCrew } from '../../../src/session/workers/crew';
 import { ItemIndex } from '../../../src/engine/run/things/items';
 import type { AnyKind } from '../../../src/engine/run/things/kind';
 import type { KindScene } from '../../../src/engine/run/things/scene';
@@ -31,10 +31,6 @@ async function scenes(kind: string): Promise<readonly KindScene[]> {
   return Object.values(await loaded[path]!()).find(Array.isArray) as readonly KindScene[];
 }
 const FOLDERS: Record<string, string> = { tree: 'tree', herb: 'herb', animal: 'animal', 'laid-building': 'masonry', fungi: 'fungi', fern: 'fern', 'far-wood': 'forest-canopy' };
-
-const crew = (): Crew => ({ size: 4, run: (source, job, data) => new Promise((resolve, reject) => {
-  setTimeout(() => { try { resolve(WORLD_KINDS.find(kind => kind.id === source)!.jobs![job]!.run(data as object)); } catch (error) { reject(error as Error); } });
-}), stop() {} });
 
 export function placeOn(items: readonly Item<object, object>[], by: Vector3 = [0, 0, 0]): Item<object, object>[] {
   return items.map(item => {
@@ -66,7 +62,7 @@ export async function open() {
   host = await openThings({ device, active: true } as never, (async () => ({ ok: true, value: face })) as never, drawnCode);
 }
 
-const jobs = new Jobs(crew());
+const { jobs } = pageCrew(() => {});
 const known = new Map<string, { gather: SolidGather; out: FlatScene; index: ItemIndex }>();
 const groups = (id: string) => id.split('+');
 async function stage(name: string, of: string) {
@@ -74,10 +70,10 @@ async function stage(name: string, of: string) {
   if (had) return had;
   const index = new ItemIndex();
   for (const [n, id] of groups(of).entries()) {
-    const kind = WORLD_KINDS.find(k => k.id === id)! as AnyKind, list = await scenes(FOLDERS[id]!), wanted = groups(name)[n];
+    const kind = WORLD_KINDS.find(k => k.id === id)! as AnyKind, list = await scenes(FOLDERS[id]!), [wanted, one] = groups(name)[n]!.split('#');
     const scene = list.find(s => s.name === wanted) ?? list[Number(wanted) || 0]!;
     const by: Vector3 = groups(of).length > 1 ? ([[0, -40, 0], [0, 8, 0], [9, 4, 0], [-16, 14, 0]] as Vector3[])[n]! : [0, 0, 0];
-    index.put({ frame: GROUND, level: 0, at: [0, 0, 0], layer: n }, kind, placeOn(scene.items, by));
+    index.put({ frame: GROUND, level: 0, at: [0, 0, 0], layer: n }, kind, placeOn(one === undefined ? scene.items : [scene.items[Number(one)]!].map(item => ({ ...item, place: { ...item.place, offset: [0, 0, 0] } })), by));
   }
   had = { index, gather: new SolidGather(jobs, sourceOfKind), out: new FlatScene() };
   known.set(name + of, had);

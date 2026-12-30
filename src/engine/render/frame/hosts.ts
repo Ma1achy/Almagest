@@ -9,7 +9,7 @@ import { profileMs } from '../../../core/tape/profile';
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { BareEnds } from '../debug-picture/draws';
-import type { PicturePass } from '../debug-picture/passes.gpu';
+import type { PictureEncoder, PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
 import type { StandingShade } from '../things/shade-binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
@@ -19,7 +19,7 @@ export interface FlatFrame extends Partial<PicturePass> {
   readonly points?: PointPass;
   readonly surface?: SurfacePass;
   standing?: StandingShade;
-  matterFor?(pass: GPURenderPassEncoder): PicturePass['bindMatter'];
+  matterFor?(pass: PicturePass['pass']): PicturePass['bindMatter'];
   camera: CameraState;
   frames: FlightFrames;
   scene: FlatScene;
@@ -35,7 +35,7 @@ export interface Host<F> {
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
   giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
   prepare(frame: F): boolean;
-  beforePass?(encoder: GPUCommandEncoder, frame: F): void;
+  beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
   draw(frame: F): boolean;
   destroy(): void;
@@ -109,7 +109,7 @@ export class Hosts<F> {
     }
   }
 
-  beforePass(encoder: GPUCommandEncoder, frame: F) {
+  beforePass(encoder: PictureEncoder, frame: F) {
     for (const { host, ready } of this.active) if (ready) host.beforePass?.(encoder, frame);
   }
   submitted() { for (const { host, ready } of this.active) if (ready) host.submitted?.(); }
