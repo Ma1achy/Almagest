@@ -1,6 +1,6 @@
 import type { PlaceWeb } from '../../../../makers/life/biospheres';
 import type { CensusAt } from './form';
-import { groundEntries } from './ground-kinds';
+import { groundEntries } from './ground/entries';
 import { webEntries } from './web-forms';
 
 export function censusOfWeb(web: PlaceWeb, yearPhase: number): CensusAt {

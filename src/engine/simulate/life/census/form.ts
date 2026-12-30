@@ -1,6 +1,6 @@
 import type { Habit, Leafage } from './season';
 
-export type CrowdGroup = 'tree' | 'bush' | 'herb' | 'moss' | 'lichen' | 'fungus' | 'fruit-body' | 'seaweed' | 'reef' | 'microbe' | 'insect' | 'spider' | 'reptile' | 'amphibian' | 'fish' | 'beast' | 'cloud-life' | 'rock-life';
+export type CrowdGroup = 'tree' | 'bush' | 'herb' | 'moss' | 'lichen' | 'fungus' | 'fruit-body' | 'seaweed' | 'reef' | 'microbe' | 'insect' | 'spider' | 'reptile' | 'amphibian' | 'swimmer' | 'beast' | 'cloud-life' | 'rock-life';
 export type CrowdMedium = 'ground' | 'sea-floor' | 'water' | 'soil' | 'air' | 'rock';
 export type Motion = 'rooted' | 'creeps' | 'walks' | 'swims' | 'drifts' | 'flies';
 

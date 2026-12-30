@@ -21,7 +21,7 @@ function groupOf(record: SpeciesRecord): CrowdGroup {
   if (known) return known[1];
   if (record.role === 'producer') return isTall(record) ? 'tree' : livesIn(record.media, 'water') > 0.95 ? 'seaweed' : 'herb';
   if (record.role === 'decomposer') return 'fungus';
-  return livesIn(record.media, 'water') > 0.95 ? 'fish' : 'beast';
+  return livesIn(record.media, 'water') > 0.95 ? 'swimmer' : 'beast';
 }
 
 function mediumOf(record: SpeciesRecord, still: boolean): CrowdMedium {
