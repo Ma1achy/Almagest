@@ -6,14 +6,14 @@ export interface Glow {
   readonly name: string;
 }
 
-// source: Broadfoot and Kendall 1968, J. Geophys. Res. 73, 426, the night sky of the Earth at moderate sun: rayleighs looking up.
+// source: from memory, PRIOR, after Broadfoot and Kendall 1968, J. Geophys. Res. 73, 426: the night sky of the Earth, rayleighs looking up.
 const AIR: readonly Glow[] = [
   { um: 0.5577, rayleighs: 250, name: 'oxygen green' },
   { um: 0.5893, rayleighs: 50, name: 'sodium' },
   { um: 0.6300, rayleighs: 100, name: 'oxygen red' },
   { um: 0.7620, rayleighs: 6000, name: 'molecular oxygen near infrared' },
 ];
-// source: Bertaux et al. 2012 (Venus Express, SPICAV) and Gagne et al. 2012 (SPICAM): the oxygen band of CO2 airs at night, and a faint green line.
+// source: from memory, PRIOR, after the night sides seen by Venus Express and Mars Express: the oxygen band of CO2 airs at night, and a faint green line.
 const CARBON_DIOXIDE: readonly Glow[] = [
   { um: 1.27, rayleighs: 400, name: 'molecular oxygen infrared' },
   { um: 0.5577, rayleighs: 10, name: 'oxygen green' },
