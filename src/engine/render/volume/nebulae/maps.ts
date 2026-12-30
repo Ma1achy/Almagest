@@ -2,6 +2,7 @@ import { sub } from '../../../../core/math/vec';
 import { heard } from '../../../../core/workers/spawn';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { Nebulae, NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
+import { mixAsk } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/mix';
 import { deathOf, shellChildren } from '../../../../makers/cosmos/galaxy/physics/remnant/left';
 import { hasWorkers, work } from '../../../run/jobs/index';
 import { mapSizes } from '../../../run/level/visible';
@@ -45,9 +46,11 @@ export class NebulaMaps {
     if (!this.asked) {
       this.asked = true;
       const dead = this.field.children.flatMap(child => { const death = deathOf(child); return death ? [{ child, death }] : []; });
-      const data: DeathsAsk = { deaths: dead.map(({ death }) => death) };
-      if (dead.length) this.ask<DeathsMade>('shells', data, () => makeShells(data), ({ shells }) => {
-        this.left = [...this.lit(), ...dead.flatMap(({ child }, i) => shellChildren(child, shells[i]!))];
+      const lit = this.lit(), glowing = lit.flatMap(child => { const ask = mixAsk(child); return ask ? [{ child, ask }] : []; });
+      const data: DeathsAsk = { deaths: dead.map(({ death }) => death), regions: glowing.map(({ ask }) => ask) };
+      if (dead.length || glowing.length) this.ask<DeathsMade>('shells', data, () => makeShells(data), ({ shells, mixes }) => {
+        const mixed = new Map(glowing.map(({ child }, i) => [child, { ...child, mix: mixes[i]! }]));
+        this.left = [...lit.map(child => mixed.get(child) ?? child), ...dead.flatMap(({ child }, i) => shellChildren(child, shells[i]!))];
       });
     }
     return this.left ??= this.lit();

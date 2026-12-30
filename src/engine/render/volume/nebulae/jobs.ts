@@ -7,6 +7,7 @@ import type { Job, JobSource } from '../../../run/jobs/queue';
 import { STIR_TEXELS, STIR_TILES, stirSteps } from '../tree/stir';
 import { shellsLeftBy, type DeathAsk } from '../../../../makers/cosmos/galaxy/physics/remnant/left';
 import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
+import { mixOf, type Mix, type MixAsk } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/mix';
 import { octWrap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/octa';
 import { frontOf, type FrontAsk } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front-ask';
 import { HiiChannel as Hii, packFrontMap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front-map';
@@ -50,9 +51,9 @@ export function makeFront({ ask, n }: FrontsAsk): FrontPicture {
   return { form: NEBULA_FORM.front, texels: new Uint32Array(halves.buffer), n, widest: maxR / meanR, edge: [ask.edge, ask.mean, ask.meanLow] };
 }
 
-export interface DeathsAsk { readonly deaths: readonly DeathAsk[] }
-export interface DeathsMade { readonly shells: readonly (readonly Shell[])[] }
-export const makeShells = ({ deaths }: DeathsAsk): DeathsMade => ({ shells: deaths.map(shellsLeftBy) });
+export interface DeathsAsk { readonly deaths: readonly DeathAsk[]; readonly regions: readonly MixAsk[] }
+export interface DeathsMade { readonly shells: readonly (readonly Shell[])[]; readonly mixes: readonly Mix[] }
+export const makeShells = ({ deaths, regions }: DeathsAsk): DeathsMade => ({ shells: deaths.map(shellsLeftBy), mixes: regions.map(mixOf) });
 
 export function makeStir(): StirMade {
   const { texels } = atOnce(stirSteps()), out = new Uint16Array(4 * STIR_TILES * STIR_N ** 3);
@@ -68,5 +69,5 @@ export function makeStir(): StirMade {
 const filled: Job<FilledAsk> = { estimateMs: 4000, keep: recordBuild(), run: makeFilled };
 const stir: Job = { estimateMs: 700, keep: recordBuild(), run: makeStir };
 const front: Job<FrontsAsk> = { estimateMs: 2500, keep: recordBuild(), run: makeFront };
-const shells: Job<DeathsAsk> = { estimateMs: 3000, keep: recordBuild(), run: makeShells };
+const shells: Job<DeathsAsk> = { estimateMs: 9000, keep: recordBuild(), run: makeShells };
 export const nebulaJobs: JobSource = { id: 'interstellar/nebulae', jobs: { filled: filled as Job, front: front as Job, shells: shells as Job, stir } };

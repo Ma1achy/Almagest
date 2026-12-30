@@ -52,9 +52,12 @@ function photoionised(child: NebulaNear, hAlphaErgPerS: number): LineGroups {
   const oh = child.oxygenOh12 ?? SOLAR_OH, neCm3 = child.densityHCm3 ?? 100, q = child.ionisingPhotonsPerS ?? hAlphaErgPerS / caseBPerPhoton('Ha');
   const temperatureK = nebularTemperature(oh, neCm3);
   const lines = nebularLines({ q, log10U: gridLogU(stromgrenLogU(q, neCm3, alphaB(temperatureK, neCm3))), oh, ageYr: Math.max(child.ageMyr ?? 1, .5) * 1e6, neCm3 });
-  const part = (group: string): GasSpectrum => ({
-    lines: NEBULAR_LINES.flatMap((name, i) => inGroup[i] === group ? [[nebularRestUm(name), lines[name] * hAlphaErgPerS / lines.Ha] as const] : []),
-  });
+  const { mix } = child, strongest = { high: lines.OIII5007, low: lines.NII6584, rim: lines.SII6716 + lines.SII6731 };
+  const share = { high: mix?.o3, low: mix?.n2, rim: mix?.s2 };
+  const part = (group: 'high' | 'low' | 'rim'): GasSpectrum => {
+    const own = share[group], scale = own === undefined ? 1 / lines.Ha : own / strongest[group];
+    return { lines: NEBULAR_LINES.flatMap((name, i) => inGroup[i] === group ? [[nebularRestUm(name), lines[name] * scale * hAlphaErgPerS] as const] : []) };
+  };
   return [part('high'), hydrogenSpectrum(hAlphaErgPerS, temperatureK, neCm3), { ...part('low'), continuum: grainHeat(q, neCm3, child.radiusPc, 10 ** (oh - SOLAR_OH)) }, part('rim')];
 }
 

@@ -21,6 +21,7 @@ export interface NebulaNear { readonly address: string; readonly kind: NebulaKin
   readonly oIii5007ErgPerS?: number;
   readonly nIi6584ErgPerS?: number;
   readonly sIi6725ErgPerS?: number;
+  readonly mix?: { readonly o3: number; readonly n2: number; readonly s2: number };
   readonly shell?: Shell;
   readonly hot?: { readonly temperatureK: number; readonly emissionCm3: number; readonly oxygenOh12: number };
   readonly synchrotronErgPerSHz?: number;
