@@ -42,7 +42,7 @@ function makeBareHost() {
   const session = {
     camera, clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(HOME),
     changes, flightFrames: () => flightFrames(1), gpu: { bodies: null },
-    flat: { heldStars: () => [] }, markDirty: vi.fn(), notice: vi.fn(),
+    flat: { heldStars: () => [] }, anticipate() {}, markDirty: vi.fn(), notice: vi.fn(),
   };
   const travel = new BareTravel(session as unknown as BareSession, 1);
   const starsByAddress = new Map([starA, starB].map(star => [placeKey({ galaxy: session.address, star: star.in }), star]));
