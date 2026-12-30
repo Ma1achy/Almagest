@@ -62,6 +62,13 @@ export function kaimalBandVariance(lambdaLowM: number, lambdaHighM: number, alti
   return Math.max(0, cdf(lambdaLowM) - cdf(lambdaHighM));
 }
 
+// source: OURS. Windows of time cut by the local wind would slide from place to place, further with every year of the clock.
+// Eddies live by the two doublings of speed round the wind; as separate draws their shares add in variance.
+export function lifeRungs(speedMS: number): readonly { readonly rung: number; readonly share: number }[] {
+  const doublings = Math.log2(speedMS), rung = Math.floor(doublings), turn = smoothRange(0, 1, doublings - rung) * Math.PI / 2;
+  return [{ rung, share: Math.cos(turn) }, { rung: rung + 1, share: Math.sin(turn) }].filter(({ share }) => share > 0);
+}
+
 export function turbulentGustAt(
   world: WeatherWorld,
   dir: Vector3,
@@ -87,7 +94,7 @@ export function turbulentGustAt(
   let unresolvedVar = 0;
   let wavelengthM = Math.max(2 * mixedDepthM, 400);
   const minLambda = Math.max(4, detailM * 0.5);
-  const meanRefSpeed = Math.max(speed, 1.5);
+  const rungs = lifeRungs(Math.max(speed, 1.5));
 
   for (let octave = 0; octave < 10 && wavelengthM > 4; octave++, wavelengthM *= 0.5) {
     const bandVar = frictionSpeedMS * frictionSpeedMS
@@ -98,35 +105,37 @@ export function turbulentGustAt(
     if (visible < 1) unresolvedVar += (1 - visible * visible) * bandVar;
     if (visible <= 0 || wavelengthM < minLambda) continue;
 
-    const lifeS = clampValue((3 * wavelengthM) / (0.12 * meanRefSpeed), 4, 3600);
-    const lifeTicks = steps(lifeS);
-    const halfTicks = lifeTicks >> 1n;
     const freq = (world.radiusM + altitudeM) / wavelengthM;
     const sigma = Math.sqrt(bandVar);
+    for (const { rung, share } of rungs) {
+      const lifeS = clampValue((3 * wavelengthM) / (0.12 * 2 ** rung), 4, 3600);
+      const lifeTicks = steps(lifeS);
+      const halfTicks = lifeTicks >> 1n;
 
-    for (let gen = 0; gen < 2; gen++) {
-      const win = window(moment, lifeTicks, gen === 0 ? 0n : halfTicks);
-      const weight = Math.sin(Math.PI * win.share);
-      if (weight < 1e-3) continue;
-      const ageS = (win.share - 0.5) * lifeS;
-      const shiftX = (meanVelMS[0] * ageS) / wavelengthM;
-      const shiftY = (meanVelMS[1] * ageS) / wavelengthM;
-      const shiftZ = (meanVelMS[2] * ageS) / wavelengthM;
-      const px = dir[0] * freq - shiftX + 7.1 * octave;
-      const py = dir[1] * freq - shiftY - 4.3 * octave;
-      const pz = dir[2] * freq - shiftZ + 2.9 * gen;
-      const seed = windowSeed(world.seed, `weather.gust.${octave}`, win.number, gen);
-      const sample = sphereNoiseWithGrad3(px, py, pz, seed);
-      const curl = cross3(dir, sample.grad);
-      const amp = (sigma * visible * weight) / 2.6;
-      gx += curl[0] * amp;
-      gy += curl[1] * amp;
-      gz += curl[2] * amp;
-      if (includeVertical) {
-        const verticalAmp = 0.42 * sigma * visible * weight * smoothRange(0, 25, altitudeM) * sample.value;
-        gx += dir[0] * verticalAmp;
-        gy += dir[1] * verticalAmp;
-        gz += dir[2] * verticalAmp;
+      for (let gen = 0; gen < 2; gen++) {
+        const win = window(moment, lifeTicks, gen === 0 ? 0n : halfTicks);
+        const weight = share * Math.sin(Math.PI * win.share);
+        if (weight < 1e-3) continue;
+        const ageS = (win.share - 0.5) * lifeS;
+        const shiftX = (meanVelMS[0] * ageS) / wavelengthM;
+        const shiftY = (meanVelMS[1] * ageS) / wavelengthM;
+        const shiftZ = (meanVelMS[2] * ageS) / wavelengthM;
+        const px = dir[0] * freq - shiftX + 7.1 * octave;
+        const py = dir[1] * freq - shiftY - 4.3 * octave;
+        const pz = dir[2] * freq - shiftZ + 2.9 * gen;
+        const seed = windowSeed(world.seed, `weather.gust.${octave}.${rung}`, win.number, gen);
+        const sample = sphereNoiseWithGrad3(px, py, pz, seed);
+        const curl = cross3(dir, sample.grad);
+        const amp = (sigma * visible * weight) / 2.6;
+        gx += curl[0] * amp;
+        gy += curl[1] * amp;
+        gz += curl[2] * amp;
+        if (includeVertical) {
+          const verticalAmp = 0.42 * sigma * visible * weight * smoothRange(0, 25, altitudeM) * sample.value;
+          gx += dir[0] * verticalAmp;
+          gy += dir[1] * verticalAmp;
+          gz += dir[2] * verticalAmp;
+        }
       }
     }
   }

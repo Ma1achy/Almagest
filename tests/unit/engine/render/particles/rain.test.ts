@@ -1,5 +1,7 @@
 import chipCode from '../../../../../src/engine/render/particles/chip.wgsl?raw';
 import lawCode from '../../../../../src/engine/simulate/particles/law.wgsl?raw';
+import thermalCode from '../../../../../src/engine/simulate/particles/thermal.wgsl?raw';
+import { resolveWgslModule } from '../../../../../src/engine/render/gpu/wgsl-modules';
 import { describe, it, expect } from 'vitest';
 import { findParticleDesign, PARTICLE_DESIGNS } from '../../../../../src/makers/shared/particles/designs';
 import { makeSource, good, LEVEL_SURFACE } from '../../simulate/particles/source';
@@ -17,6 +19,12 @@ import { type Around, cellsInReach, sourceFromDesignInCell } from '../../../../.
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { packParticleBatch } from '../../../../../src/engine/render/particles/batch';
 import { inspectParticle } from '../../../../../src/engine/simulate/particles/inspect';
+
+const batchCode = resolveWgslModule('engine/render/particles/chip.wgsl', {
+  'engine/render/particles/chip.wgsl': chipCode,
+  'engine/simulate/particles/law.wgsl': lawCode,
+  'engine/simulate/particles/thermal.wgsl': thermalCode,
+});
 
 describe('levels of particles', () => {
   it('sums to the mass, cover and light of the living ones, whatever ends, cools or flashes them', () => {
@@ -113,7 +121,7 @@ describe('sheets of rain over a land', () => {
 
 describe('one law on chip and processor', () => {
   it('runs the real shader for every kind of path, singles and groups, and agrees with the twin', () => {
-    const exec = new WgslExec(new WgslParser().parse(chipCode.replace('// #import ../../simulate/particles/law.wgsl', () => lawCode)));
+    const exec = new WgslExec(new WgslParser().parse(batchCode));
     const now = steps(81_234 / 4 + 3.25);
     const asks = [['snow', 1.5], ['ejecta', 1.5], ['sparks', 0.05], ['comet-dust', 0.001], ['ring-grains', 4], ['bubbles', 0.5], ['snow', 60]] as const;
     for (const [id, distanceToCameraM] of asks) {
