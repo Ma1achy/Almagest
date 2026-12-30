@@ -1,8 +1,8 @@
 import { productionGM2Yr } from '../web';
 import type { PlaceConditions } from '../habitat/conditions';
 import * as det from '../../../../core/math/det';
-import { latitudeAt, provinceK, type Atlas } from './places';
-import type { LineageWorld } from './setting';
+import { latitudeAt, provinceK, type Atlas } from './planet/places';
+import type { LineageWorld } from './planet/setting';
 import type { Occupancy } from './tree';
 import type { LifeStage } from '../record';
 

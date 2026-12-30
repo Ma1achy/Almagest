@@ -1,5 +1,5 @@
-import * as det from '../../../../core/math/det';
-import { clamp, sat } from '../../../land/terrain/noise';
+import * as det from '../../../../../core/math/det';
+import { clamp, sat } from '../../../../land/terrain/noise';
 import type { LineageWorld, WorldChange } from './setting';
 
 export interface Climate {

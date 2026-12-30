@@ -1,6 +1,6 @@
-import { byName, draw } from '../../../../core/random/chain';
-import * as det from '../../../../core/math/det';
-import type { BarrierGraph } from '../habitat/barriers';
+import { byName, draw } from '../../../../../core/random/chain';
+import * as det from '../../../../../core/math/det';
+import type { BarrierGraph } from '../../habitat/barriers';
 import { POLE_K, type Climate } from './climate';
 import { driftAt, sinDeg } from './drift';
 

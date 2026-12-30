@@ -2,9 +2,9 @@ import { byName, draw } from '../../../../core/random/chain';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { lifeStageAt } from '../habitat/world';
 import type { LifeStage } from '../record';
-import { climateAt, type Climate } from './climate';
-import { linkOpen, provinceK, type Atlas, type Province } from './places';
-import type { LineageWorld } from './setting';
+import { climateAt, type Climate } from './planet/climate';
+import { linkOpen, provinceK, type Atlas, type Province } from './planet/places';
+import type { LineageWorld } from './planet/setting';
 
 export type Guild = 'mat' | 'weed' | 'sifter' | 'snapper' | 'plant' | 'rot' | 'grazer' | 'hunter';
 

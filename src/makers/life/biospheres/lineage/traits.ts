@@ -1,9 +1,9 @@
 import * as det from '../../../../core/math/det';
 import { sat } from '../../../land/terrain/noise';
-import { climateAt } from './climate';
-import { driftAt } from './drift';
-import { provinceK, type Atlas } from './places';
-import type { LineageWorld } from './setting';
+import { climateAt } from './planet/climate';
+import { driftAt } from './planet/drift';
+import { provinceK, type Atlas } from './planet/places';
+import type { LineageWorld } from './planet/setting';
 import { STEP_GYR, type Branch, type Guild } from './tree';
 
 export interface Traits {

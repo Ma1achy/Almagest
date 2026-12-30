@@ -1,4 +1,3 @@
-import type { Result } from '../../../../core/result';
 
 export interface LineageWorld {
   readonly seed: number;
@@ -25,4 +24,3 @@ export type WorldChange =
 export type LineageFault =
   | { readonly kind: 'outside-law'; readonly law: string; readonly says: string }
   | { readonly kind: 'nothing-there'; readonly address: string; readonly what: string };
-export type LineageAnswer<T> = Result<T, LineageFault>;

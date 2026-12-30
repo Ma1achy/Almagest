@@ -4,8 +4,8 @@ import { alike } from '../habitat/media';
 import type { Role, SpeciesRecord } from '../record';
 import type { LifeWorld } from '../habitat/world';
 import { faceOfProvince } from './food';
-import type { Atlas } from './places';
-import type { LineageWorld } from './setting';
+import type { Atlas } from './planet/places';
+import type { LineageWorld } from './planet/setting';
 import { traitsAt } from './traits';
 import { GUILDS, STEP_GYR, type Branch, type Guild, type Occupancy } from './tree';
 
