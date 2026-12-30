@@ -1,6 +1,6 @@
 import traverse from '../../../../../../../src/engine/render/volume/shaders/vt-traverse.wgsl?raw';
 import shader from '../../../../../../../src/kinds/cosmos/nebula/planetary/march.wgsl?raw';
-import type { PnTexels } from '../../../../../../../src/kinds/cosmos/nebula/planetary/map';
+import type { PnTexels } from '../../../../../../../src/makers/cosmos/galaxy/physics/planetary/texels';
 import { f16BitsToF32 } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/half';
 import { declaration } from '../../../../../../../tools/build/twin.mjs';
 import { runNative } from '../../../../../helpers/native';

@@ -2,7 +2,7 @@ import { radialGrid } from '../../../src/makers/cosmos/galaxy/physics/planetary/
 import { optics } from '../../../src/engine/simulate/matter/light/front';
 import { measuredClouds } from './gas';
 import { MARGIN, SIDE } from '../../../src/kinds/cosmos/primordial/view-blocks';
-import { atlasLayout } from '../../../src/kinds/cosmos/nebula/planetary/map';
+import { atlasLayout } from '../../../src/makers/cosmos/galaxy/physics/planetary/texels';
 import { sandLayout } from '../../../src/kinds/life/microscopic/sand';
 import { POLES, starLayout } from '../../../src/kinds/cosmos/star/flares';
 import { skyLayout } from '../../../src/kinds/land/weather/march/sky';

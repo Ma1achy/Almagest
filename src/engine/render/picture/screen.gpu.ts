@@ -80,7 +80,7 @@ export async function openScreen(device: GPUDevice, format: GPUTextureFormat): P
     compose: device.createShaderModule({ label: 'Compose light tiles', code: composeCode() }),
     expose: device.createShaderModule({ label: 'Expose light radiance', code: exposeCode() }),
     present: device.createShaderModule({ label: 'Read radiance', code: screenCode() }),
-    composeLayout: layoutOf(device, 'Compose light tiles', GPUShaderStage.COMPUTE, ['uniform', 'read', 'read', 'read', 'read', 'read', 'read', 'write']),
+    composeLayout: layoutOf(device, 'Compose light tiles', GPUShaderStage.COMPUTE, ['uniform', 'read', 'read', 'read', 'read', 'read', 'read', 'write', 'read']),
     exposeLayout: layoutOf(device, 'Expose light radiance', GPUShaderStage.COMPUTE, ['uniform', 'read', 'write', 'write']),
     presentLayout: layoutOf(device, 'Read radiance', GPUShaderStage.FRAGMENT, ['read']),
   }), fault);
@@ -148,6 +148,8 @@ export class LightScreen {
   private cloudLayersBuf?: GPUBuffer;
   private cloudDensityBuf?: GPUBuffer;
   private surfaceHitsBuf?: GPUBuffer;
+  private nebulaBuf?: GPUBuffer;
+  private nebulaWords?: Uint32Array;
   private radianceBuf?: GPUBuffer;
   private meterBuf?: GPUBuffer;
   private readbackBuf?: GPUBuffer;
@@ -185,7 +187,7 @@ export class LightScreen {
     let total = 0;
     for (const buf of [
       this.composeUniform, this.exposeUniform, this.viewsBuf, this.tileDataBuf, this.primBuf,
-      this.cloudLayersBuf, this.cloudDensityBuf, this.surfaceHitsBuf, this.radianceBuf,
+      this.cloudLayersBuf, this.cloudDensityBuf, this.surfaceHitsBuf, this.nebulaBuf, this.radianceBuf,
       this.meterBuf, this.readbackBuf, this.screenBuf,
     ]) {
       total += buf?.size ?? 0;
@@ -239,6 +241,12 @@ export class LightScreen {
       this.cloudDensityBuf = cd.buffer; composeDirty ||= cd.changed;
       const sh = this.ensureBuffer(this.surfaceHitsBuf, packed.surfaceHits.byteLength, storage, 'Picture surface hits');
       this.surfaceHitsBuf = sh.buffer; composeDirty ||= sh.changed;
+      const nb = this.ensureBuffer(this.nebulaBuf, packed.nebulaWords.byteLength, storage, 'Nebula maps');
+      this.nebulaBuf = nb.buffer; composeDirty ||= nb.changed;
+      if (nb.changed || this.nebulaWords !== packed.nebulaWords) {
+        this.device.queue.writeBuffer(this.nebulaBuf, 0, packed.nebulaWords);
+        this.nebulaWords = packed.nebulaWords;
+      }
 
       const rd = this.ensureBuffer(this.radianceBuf, pixels * RADIANCE_PIXEL_BYTES, storage, 'Linear spectral radiance');
       this.radianceBuf = rd.buffer; composeDirty ||= rd.changed; exposeDirty ||= rd.changed;
@@ -263,7 +271,7 @@ export class LightScreen {
       if (composeDirty || !this.composeGroup) {
         this.composeGroup = groupOf(this.device, this.pipes.layouts.compose, [
           this.composeUniform, this.viewsBuf, this.tileDataBuf, this.primBuf,
-          this.cloudLayersBuf, this.cloudDensityBuf, this.surfaceHitsBuf, this.radianceBuf,
+          this.cloudLayersBuf, this.cloudDensityBuf, this.surfaceHitsBuf, this.radianceBuf, this.nebulaBuf,
         ]);
       }
       if (exposeDirty || !this.exposeGroup) {

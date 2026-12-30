@@ -8,7 +8,7 @@ import {
 import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, sliceVolumes, texelShare } from '../../../../../../../src/makers/cosmos/galaxy/physics/planetary/shape';
 import { f16BitsToF32 } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/half';
 import { chords, pnSteps } from './chords';
-import { PN_COARSE, PN_UNIT, pnTexels } from '../../../../../../../src/kinds/cosmos/nebula/planetary/map';
+import { PN_COARSE, PN_UNIT, pnTexels } from '../../../../../../../src/makers/cosmos/galaxy/physics/planetary/texels';
 import { type GalaxyStructureContext } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { evalDiscWarpZ } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/disc/warp';
 

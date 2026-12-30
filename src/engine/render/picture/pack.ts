@@ -8,6 +8,7 @@ import type { FlatView } from '../debug-picture/view';
 import type { Bounds, LightScene, Projection } from './contract';
 import { bounds, frameSight } from './projection';
 import { projectCameraBox, projectCameraPoints } from './reference';
+import { nebulaRows, PIXEL_REACH, reachM } from '../volume/nebulae/pack';
 
 export const RADIANCE_PIXEL_BYTES = 48;
 export const METER_WORDS = 260;
@@ -22,6 +23,7 @@ export const PRIM_KIND = {
   atmosphere: 6,
   surfaceSphere: 7,
   surfaceTriangle: 8,
+  nebula: 9,
 } as const;
 
 export interface PackedLightScene {
@@ -43,6 +45,7 @@ export interface PackedLightScene {
   readonly cloudLayers: Float32Array<ArrayBuffer>;
   readonly cloudDensity: Float32Array<ArrayBuffer>;
   readonly surfaceHits: Float32Array<ArrayBuffer>;
+  readonly nebulaWords: Uint32Array<ArrayBuffer>;
   readonly tileWork: Uint32Array;
 }
 
@@ -263,6 +266,16 @@ export function packLightScene(
     bin(PRIM_KIND.cloud, off, clipped, nearM);
   }
 
+  scene.nebulaStore.hold(scene.nebulae);
+  for (const item of scene.nebulae) {
+    const { centreM } = item, distanceM = len(centreM), radiusM = reachM(item);
+    const clipped = clipBounds(projectCameraBox(scene.view, centreM, radiusM + PIXEL_REACH * distanceM / focalPx), width, height);
+    if (!clipped) continue;
+    const off = nextVec4();
+    prims.push(...nebulaRows(item, scene.nebulaStore, item.emitterId ?? scene.emitterId(item.address), u32AsF32));
+    bin(PRIM_KIND.nebula, off, clipped, Math.max(0, distanceM - radiusM));
+  }
+
   for (const air of scene.atmospheres) {
     const topM = air.topM ?? air.radiusM + 16 * air.scaleM;
     const rect = projectCameraBox(scene.view, air.centreM, topM);
@@ -379,6 +392,7 @@ export function packLightScene(
     packedCloudLayers.byteLength,
     packedCloudDensity.byteLength,
     surfaceHits.byteLength,
+    scene.nebulaStore.words.byteLength,
   );
   if (largest > limitBytes) {
     return failed({ kind: 'outside-law', law: 'picture-limit', says: 'Reduce visible light primitives to fit the device storage limit.' });
@@ -403,6 +417,7 @@ export function packLightScene(
     cloudLayers: packedCloudLayers,
     cloudDensity: packedCloudDensity,
     surfaceHits,
+    nebulaWords: scene.nebulaStore.words,
     tileWork,
   });
 }

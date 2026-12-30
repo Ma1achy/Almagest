@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { each } from '../../../../../src/core/math/geometry/components';
-import { across, cross, dot, scale } from '../../../../../src/core/math/vec';
+import { across, add, cross, dot, scale } from '../../../../../src/core/math/vec';
 import { atPlace } from '../../../../../src/engine/run/fields/addressed';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf, powerW } from '../../../../../src/engine/render/picture/bands';
@@ -53,7 +53,7 @@ it('interleaves real weather cells from the Fenoel tower with a foreground surfa
   const brick = valueOf(litBrick(column, least, 2 * topM, eye, visibleBands, 0, 4));
   const picture = new Picture({ width: 3, height: 1, focalPx: 32 }, visibleBands);
   const right = across(up), down = cross(right, up);
-  cloud(picture, channels, { eye, camera: point => [dot(point, right), dot(point, down), -dot(point, up)],
+  cloud(picture, channels, { eye, world: point => add(add(scale(right, point[0]), scale(down, point[1])), scale(up, -point[2])), camera: point => [dot(point, right), dot(point, down), -dot(point, up)],
     ray: () => scale(up, -1) }, address, brick);
   picture.add(ray => ray.add({ kind: 'surface', address, distanceM: 1, radianceWm2Sr: [1, 2, 3], transmission: [0, 0, 0] }),
     { left: 0, top: 0, right: 1, bottom: 1 });

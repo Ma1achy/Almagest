@@ -12,6 +12,11 @@ export interface NebulaNear { readonly address: string; readonly kind: NebulaKin
   readonly hAlphaErgPerS?: number;
   readonly ionisingPhotonsPerS?: number;
   readonly progenitorMassMsun?: number;
+  readonly seed: number;
+  readonly oxygenOh12?: number;
+  readonly densityHCm3?: number;
+  readonly oIii5007ErgPerS?: number;
+  readonly nIi6584ErgPerS?: number;
 }
 export interface GasPlace {
   readonly gasMsunPc3: number;

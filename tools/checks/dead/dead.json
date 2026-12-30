@@ -1627,7 +1627,6 @@
       "shader src/kinds/cosmos/nebula/hii/build.wgsl",
       "shader src/kinds/cosmos/nebula/hii/sum-fill.wgsl",
       "shader src/kinds/cosmos/nebula/hii/sum.wgsl",
-      "worker src/kinds/cosmos/nebula/planetary/worker.ts"
     ]
   },
   {

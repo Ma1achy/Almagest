@@ -67,6 +67,7 @@ export function runGpuPicture(
         5: packed.cloudDensity,
         6: packed.surfaceHits,
         7: radianceBuf,
+        8: packed.nebulaWords,
       },
     });
   }

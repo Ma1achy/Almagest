@@ -11,6 +11,7 @@ import type { FlatFrame, Hosts } from '../frame/hosts';
 import type { CloudSpace } from '../volume/clouds/samples';
 import type { BodySpace } from '../volume/scene/bodies';
 import type { LuminousSpace } from '../volume/scene/radiance';
+import { NebulaStore } from '../volume/nebulae/store';
 import { channelsOf, inWatts } from './bands';
 import { LightScene } from './contract';
 import { galaxyScene } from './galaxy';
@@ -21,13 +22,14 @@ import { Picture } from './target';
 export class Collector {
   readonly light = new FrameLight();
   private readonly stars = new Starlight();
+  private readonly nebulae = new NebulaStore();
 
   collectScene(frame: FlatFrame, view: FlatView, hosts: Hosts<FlatFrame>): Answer<LightScene> {
     const { camera, scene } = frame;
     const { width, height } = camera;
     const channels = channelsOf(this.light.bands);
     if (!channels.ok) return channels;
-    const out = new LightScene({ width, height, focalPx: cameraFocalPx(camera) }, this.light.bands, channels.value);
+    const out = new LightScene({ width, height, focalPx: cameraFocalPx(camera) }, this.light.bands, channels.value, this.nebulae);
     const spaces: (LuminousSpace & BodySpace & Partial<CloudSpace>)[] = scene.spaces;
     const axes = spaces.map((_, i) => sight(view, i));
     const pointsW = new Map<string, Vector3>();
@@ -65,6 +67,7 @@ export class Collector {
       }
     }
     for (const [i, space] of spaces.entries()) if (space.light) {
+      space.light.frame = i;
       const result = galaxyScene(out, space.light, axes[i]!, space.frame.unitPc, index => axes[index]!,
         pointsW.get(space.light.address) ?? [0, 0, 0]);
       if (!result.ok) return result;

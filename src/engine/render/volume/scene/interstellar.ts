@@ -1,7 +1,10 @@
 import { attachBodyLight, BodyLight } from './bodies';
+import { scale } from '../../../../core/math/vec';
+import { convert } from '../../../../core/physics/frames/coordinates';
+import { NebulaMaps } from '../nebulae/maps';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { TREE_ROOM } from '../tree/budget';
-import { emittingCells, type EmittingHome, type LuminousSpace } from './radiance';
+import { emittingCells, type EmittingHome, type GalaxyLight, type LuminousSpace } from './radiance';
 import { pictureMode } from '../../picture/mode';
 import { channelsOf, powerW } from '../../picture/bands';
 import type { LightOf } from '../../../../makers/shared/light/gives';
@@ -21,6 +24,7 @@ interface Pending extends PlaceAsked {
   used: boolean;
   lit: boolean;
   light?: LightOf;
+  shapes?: NebulaMaps;
   stop?: () => void;
   answer?: Answer<GasLevels | Nebulae>;
 }
@@ -88,7 +92,7 @@ export function interstellar(host: WorldHost): OpenWorld {
         entry.used = false;
       }
     },
-    get late() { return [...pending.values()].filter(entry => entry.used && !entry.answer).map(entry => entry.address); },
+    get late() { return [...pending.values()].filter(entry => entry.used).flatMap(entry => entry.answer ? entry.shapes?.late ?? [] : [entry.address]); },
     get faults() { return faults; },
     get held() { return { pending, drawn }; },
     news: () => changed,
@@ -116,7 +120,10 @@ export function interstellar(host: WorldHost): OpenWorld {
               if (!bands.ok) { tell(bands.error); return; }
               const power = powerW(entry.light, bands.value);
               if (!power.ok) { tell(power.error); return; }
-              const light = { address, watts: power.value, cells: [], regions: field.children.filter(child => child.hAlphaErgPerS && child.radiusPc > 0) };
+              const light: GalaxyLight = { address, watts: power.value, cells: [], regions: field.children.filter(child => child.hAlphaErgPerS && child.radiusPc > 0) };
+              const shapes = entry.shapes ??= new NebulaMaps(() => { changed = true; host.wake(); });
+              shapes.choose(light.regions, scale(convert(eye.at, home.galaxy.frame).offset, home.galaxy.frame.unitPc), eye.focalPx);
+              light.shapes = shapes;
               yield { ...home, field, light };
             } else if ('children' in field) yield { address, field, frame: home.galaxy.frame, radiusM: home.radiusM, distanceM: home.distanceM };
             else yield home;

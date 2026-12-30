@@ -11,6 +11,8 @@ import { failed, succeeded } from '../../../core/result';
 import { KAPPA_D } from '../../../makers/cosmos/galaxy/physics/gas/light/metallicity';
 import type { Answer } from '../../../universe/address/faces';
 import type { GalaxyLight } from '../volume/scene/radiance';
+import { gasColours } from '../volume/nebulae/colours';
+import { NebulaMaps } from '../volume/nebulae/maps';
 import type { Channels } from './bands';
 import { LightScene } from './contract';
 import { addSceneToPicture } from './reference';
@@ -21,6 +23,7 @@ export interface Inventory {
   watts: Vector3;
   diffuseW: Vector3;
   regionsW: Vector3;
+  gasW: Vector3;
   pointsW: Vector3;
   dustMsun: number;
 }
@@ -92,16 +95,19 @@ export function galaxyScene(
       irradianceWm2: each(i => irradianceWm2(diffuseW[i]!, distanceM)),
     });
   }
+  const colours = gasColours(channels), gasW: Vector3 = [0, 0, 0];
   for (const child of regions) {
+    const shape = field.shapes?.of(child.address), groups = colours.groups(child, shape?.helium);
+    const power = each(c => groups.reduce((sum, group) => sum + group[c]!, 0));
+    for (let c = 0; c < 3; c++) gasW[c]! += power[c]!;
     const centrePc = sub(child.atPc, eyePc), distancePc = len(centrePc);
-    const radiusPc = child.radiusPc, power = scale(lines, child.hAlphaErgPerS! * WATTS_PER_ERG_S);
-    const childEmitter = scene.emitterId(child.address);
+    const { radiusPc } = child, emitterId = scene.emitterId(child.address);
     const centreM = axes.camera(scale(centrePc, parsecM));
     if (radiusPc * scene.view.focalPx < distancePc / 2 && radiusPc < distancePc) {
       scene.add({
         kind: 'point',
         address: child.address,
-        emitterId: childEmitter,
+        emitterId,
         centreM,
         transparent: true,
         radiusM: radiusPc * parsecM,
@@ -109,18 +115,20 @@ export function galaxyScene(
       });
       continue;
     }
-    const emissionWm3Sr = scale(power, perSr / (4 * Math.PI / 3 * (radiusPc * parsecM) ** 3));
     scene.add({
-      kind: 'volume',
+      kind: 'nebula',
       address: child.address,
-      emitterId: childEmitter,
-      shape: { type: 'sphere', centreM, radiusM: radiusPc * parsecM },
-      emissionWm3Sr,
-      extinctionPerM: [0, 0, 0],
-      scatteringWm3Sr: [0, 0, 0],
+      emitterId,
+      frame: field.frame ?? 0,
+      centreM,
+      radiusM: radiusPc * parsecM,
+      phase: NebulaMaps.phase(child.seed),
+      groupsWSr: groups.map(group => scale(group, perSr)) as [Vector3, Vector3, Vector3, Vector3],
+      map: shape?.map,
+      stir: shape?.stir,
     });
   }
-  return succeeded({ watts, diffuseW, regionsW, pointsW, dustMsun });
+  return succeeded({ watts, diffuseW, regionsW, gasW, pointsW, dustMsun });
 }
 
 export function galaxy(picture: Picture, channels: Channels, field: GalaxyLight, axes: Sight, unitPc: number,

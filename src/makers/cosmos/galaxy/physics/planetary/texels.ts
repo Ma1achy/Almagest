@@ -1,8 +1,8 @@
-import { broken } from '../../../../core/result';
-import { drawNebula, nebulaMap, sliceVolumes, texelShare, type Nebula } from '../../../../makers/cosmos/galaxy/physics/planetary/shape';
-import { f32ToF16Bits } from '../../../../makers/cosmos/galaxy/types';
+import { broken } from '../../../../../core/result';
+import { drawNebula, nebulaMap, sliceVolumes, texelShare, type Nebula } from './shape';
+import { f32ToF16Bits } from '../../types';
 
-export interface PnTexels { n: number; m: number; rOutPc: number; rmsPc: number; texels: Uint16Array<ArrayBuffer>;
+export interface PnTexels { n: number; m: number; rOutPc: number; rmsPc: number; helium: number; texels: Uint16Array<ArrayBuffer>;
   coarse: Uint16Array<ArrayBuffer> }
 export const atlasLayout = { PN_UNIT: 64, PN_COARSE: { n: 32, m: 20 } } as const;
 export const { PN_UNIT, PN_COARSE } = atlasLayout;
@@ -36,5 +36,5 @@ function shrink(light: Float32Array, n0: number, m0: number, n: number, m: numbe
 }
 export function pnTexels(id: number, n: number, m: number): PnTexels {
   const N = drawNebula(id), map = nebulaMap(N, n, m), pc = shapePc(N), C = PN_COARSE, folds = n % C.n === 0 && m % C.m === 0;
-  return { n, m, rOutPc: N.rOut * pc, rmsPc: map.rms * N.rOut * pc, texels: pack(map.light, n, m), coarse: folds ? pack(shrink(map.light, n, m, C.n, C.m), C.n, C.m) : new Uint16Array(0) };
+  return { n, m, rOutPc: N.rOut * pc, rmsPc: map.rms * N.rOut * pc, helium: map.totals[3] / Math.max(map.totals[1], 1e-30), texels: pack(map.light, n, m), coarse: folds ? pack(shrink(map.light, n, m, C.n, C.m), C.n, C.m) : new Uint16Array(0) };
 }

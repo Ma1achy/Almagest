@@ -88,6 +88,7 @@ const KIND_CLOUD: u32 = 5u;
 const KIND_ATMOSPHERE: u32 = 6u;
 const KIND_SURFACE_SPHERE: u32 = 7u;
 const KIND_SURFACE_TRIANGLE: u32 = 8u;
+const KIND_NEBULA: u32 = 9u;
 
 const ORDER_VOL_EXIT: u32 = 0u;
 const ORDER_CLOUD_EXIT: u32 = 1u;
@@ -570,6 +571,22 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       events[eventCount + 1u] = RayEvent(toM, ORDER_VOL_EXIT, volCount);
       volCount += 1u;
       eventCount += 2u;
+    } else if (kind == KIND_NEBULA) {
+      let nebula = neb_ray(off, sx, sy, focalPx);
+      if (!nebula.lit || nebula.from_m >= opaqueM) { continue; }
+      let eId = bitcast<u32>(neb_row(off, NEB_WHAT).w);
+      let pieceM = (nebula.to_m - nebula.from_m) / f32(NEB_PIECES);
+      for (var part = 0u; part < NEB_PIECES; part++) {
+        let fromM = nebula.from_m + f32(part) * pieceM;
+        let toM = min(fromM + pieceM, opaqueM);
+        if (!(toM > fromM) || volCount >= 64u || eventCount + 2u > 192u) { continue; }
+        if (!any(nebula.emission[part] > vec3f(0.0)) && !any(nebula.extinction[part] > vec3f(0.0))) { continue; }
+        vols[volCount] = RayVolume(nebula.emission[part], nebula.extinction[part], vec3f(0.0), vec3f(0.0), 0.0, eId, vec2f(0.0), 0u);
+        events[eventCount] = RayEvent(fromM, ORDER_VOL_ENTER, volCount);
+        events[eventCount + 1u] = RayEvent(toM, ORDER_VOL_EXIT, volCount);
+        volCount += 1u;
+        eventCount += 2u;
+      }
     } else if (kind == KIND_CLOUD) {
       let v0 = prim_data[off];
       let v1 = prim_data[off + 1u];

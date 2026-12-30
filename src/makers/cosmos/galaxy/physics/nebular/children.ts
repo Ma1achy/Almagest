@@ -29,7 +29,7 @@ export function childrenOf(galaxy: string, parts: readonly Family[]): Answer<Neb
     if (!regions.ok) return regions;
     let front = 0, cloud = 0;
     for (const child of regions.value) {
-      const { radiusPc, positionKpc, seed, ageMyr, hAlphaErgPerS, ionisingPhotonsPerS, progenitorMassMsun } = child;
+      const { radiusPc, positionKpc, seed, ageMyr, hAlphaErgPerS, ionisingPhotonsPerS, progenitorMassMsun, oxygenOh12, densityHCm3, oIii5007ErgPerS, nIi6584ErgPerS } = child;
       const reflects = child.kind === 'dark-cloud' && census.value?.clouds[cloud++]?.reflects;
       const region = child.kind === 'hii-region' && census.value?.regions[front++];
       const source = region && brightestIn(family, census.value!.complexes[region.complex]!, region.members);
@@ -42,6 +42,7 @@ export function childrenOf(galaxy: string, parts: readonly Family[]): Answer<Neb
         : family.atPc(family.frontKpc(positionKpc), 'gas', seed);
       children.push({
         address, atPc, radiusPc, kind: reflects ? 'reflection' : kindOf(child), form: child.kind, ageMyr, hAlphaErgPerS, ionisingPhotonsPerS, progenitorMassMsun,
+        seed, oxygenOh12, densityHCm3, oIii5007ErgPerS, nIi6584ErgPerS,
         ...source && { source: { ...source, address: placeKey({ galaxy, star }) } },
       });
     }

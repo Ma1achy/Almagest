@@ -3,6 +3,8 @@ import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { Answer } from '../../../universe/address/faces';
 import type { LitBrick } from '../volume/clouds/samples';
+import { NebulaStore } from '../volume/nebulae/store';
+import type { NebulaGiver } from '../volume/nebulae/contract';
 import type { Channels } from './bands';
 
 export interface Projection {
@@ -107,6 +109,7 @@ export type LightGiver =
   | VolumeGiver
   | CloudBrickGiver
   | AtmosphereGiver
+  | NebulaGiver
   | PointGiver
   | FarLightGiver;
 
@@ -147,13 +150,15 @@ export class LightScene {
   readonly volumes: VolumeGiver[] = [];
   readonly clouds: CloudBrickGiver[] = [];
   readonly atmospheres: AtmosphereGiver[] = [];
+  readonly nebulae: NebulaGiver[] = [];
   readonly points: PointGiver[] = [];
   readonly far: FarLightGiver[] = [];
   readonly lamps: LampGiver[] = [];
   surfaceHits?: SurfaceHitGrid;
   private readonly ids = new Map<string, number>();
 
-  constructor(readonly view: Projection, readonly bands: Bands, readonly channels: Channels) {}
+  constructor(readonly view: Projection, readonly bands: Bands, readonly channels: Channels,
+    readonly nebulaStore = new NebulaStore()) {}
 
   emitterId(address: string): number {
     let id = this.ids.get(address);
@@ -170,6 +175,7 @@ export class LightScene {
       case 'volume': this.volumes.push(giver); break;
       case 'cloud': this.clouds.push(giver); break;
       case 'atmosphere': this.atmospheres.push(giver); break;
+      case 'nebula': this.nebulae.push(giver); break;
       case 'point': this.points.push(giver); break;
       case 'far': this.far.push(giver); break;
     }

@@ -9,6 +9,7 @@ export default {
     under: ['galaxies'],
     open: async host => (await import('./scene/interstellar')).interstellar(host),
   },
+  jobs: async () => [(await import('./nebulae/jobs')).nebulaJobs],
   verbs: [{
     name: 'radiance', calculates: true, words: 'why', inputs: 'action address', actions: { why: [1, 1] },
     example: 'radiance why 10/273/448/247/0', help: 'Read visible band power in watts and the live ray sample count when available.',

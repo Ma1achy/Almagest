@@ -3,6 +3,7 @@ import { parsecM } from '../../../../core/physics/constants';
 import { convert, type Frame, type Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { AnswerFault } from '../../../../universe/address/faces';
 import type { Nebulae, NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
+import type { NebulaMaps } from '../nebulae/maps';
 import { cameraIn } from '../../camera/flight/view-axes';
 import type { FlatSpace } from '../../debug-picture/scene';
 import type { WorldLevel } from '../../level/world';
@@ -14,6 +15,8 @@ export interface GalaxyLight {
   watts: Vec3;
   cells: (VolumeCell & { frame: number; least: Vec3; edge: number })[];
   regions: NebulaNear[];
+  frame?: number;
+  shapes?: Pick<NebulaMaps, 'of'>;
 }
 
 export interface LuminousSpace extends FlatSpace { light?: GalaxyLight }

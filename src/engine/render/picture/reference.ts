@@ -3,6 +3,8 @@ import { cross, dot, len, scale, sub, unit, type Vector3 } from '../../../core/m
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { phaseCs } from '../../../core/physics/light/phase.twin';
 import type { FlatView } from '../debug-picture/view';
+import { marchFilled } from '../volume/nebulae/filled';
+import { PIXEL_REACH, reachM } from '../volume/nebulae/pack';
 import { cloud } from './cloud';
 import type { AtmosphereGiver, Bounds, LightScene, Projection } from './contract';
 import { disc } from './disc';
@@ -225,6 +227,20 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
         });
       }, shape.bounds);
     }
+  }
+  for (const item of scene.nebulae) {
+    const { address, emitterId, centreM } = item, axes = frameOf(item.frame), gridM = reachM(item);
+    const box = projectCameraBox(scene.view, centreM, gridM + PIXEL_REACH * len(centreM) / scene.view.focalPx);
+    const eye = scale(axes.world(centreM), -1 / gridM);
+    picture.add((ray, x, y) => {
+      const lit = marchFilled(item, eye, axes.ray(scene.view, x, y), scene.view.focalPx);
+      if (!lit) return;
+      const pieceM = (lit.toM - lit.fromM) / lit.emission.length;
+      lit.emission.forEach((emissionWm3Sr, k) => {
+        const fromM = lit.fromM + k * pieceM, extinctionPerM = lit.extinction[k]!;
+        if (emissionWm3Sr.some(e => e > 0) || extinctionPerM.some(e => e > 0)) ray.add({ kind: 'volume', address, emitterId, fromM, toM: fromM + pieceM, emissionWm3Sr, extinctionPerM });
+      });
+    }, box);
   }
   for (const item of scene.clouds) {
     cloud(picture, scene.channels, frameOf(item.frame), item.address, item.brick);

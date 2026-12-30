@@ -8,9 +8,10 @@ export function sight(view: FlatView, frame: number) {
   const axis = (at: number) => each(i => floats[stride * frame + at + i]!);
   const right = axis(8), down = axis(12), back = axis(16);
   const camera = (point: Vector3): Vector3 => [dot(right, point), dot(down, point), -dot(back, point)];
+  const world = (point: Vector3): Vector3 => each(i => right[i]! * point[0] + down[i]! * point[1] - back[i]! * point[2]);
   const ray = ({ width, height, focalPx }: Projection, x: number, y: number) =>
     unit(each(i => right[i]! * (x + .5 - width / 2) + down[i]! * (y + .5 - height / 2) - back[i]! * focalPx));
-  return { camera, ray, eye: view.eye(frame) };
+  return { camera, world, ray, eye: view.eye(frame) };
 }
 
 export type Sight = ReturnType<typeof sight>;
@@ -23,6 +24,7 @@ export function frameSight(view?: FlatView): (index: number) => Sight {
       found = view ? sight(view, index) : {
         eye: [0, 0, 0],
         camera: point => point,
+        world: point => point,
         ray: ({ width, height, focalPx }, x, y) => unit([x + 0.5 - width / 2, y + 0.5 - height / 2, focalPx]),
       };
       cache.set(index, found);
