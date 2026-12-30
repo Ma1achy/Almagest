@@ -1,7 +1,7 @@
 import { attempt, attemptAsync, failed, type Result } from '../../../core/result';
 import { heard } from '../../../core/workers/spawn';
 import srgb from '../shaders/srgb.wgsl?raw';
-import join from './join.wgsl?raw';
+import join from './hits/compose.wgsl?raw';
 import { compiled, renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 
 import type { SolidProgram } from './scene';

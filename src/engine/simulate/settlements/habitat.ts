@@ -3,7 +3,7 @@ import type { WorldCauses } from '../../../makers/built/settlements/people';
 import type { Answer, PlaceAsked, Take } from '../../../universe/address/faces';
 import { atPlace } from '../../run/fields/addressed';
 import { mineralReserves, type PeopleLifeHistory } from './life-history';
-import { causesFromReadings } from './system-causes';
+import { causesFromReadings } from './stars/causes';
 
 export async function habitatAt(take: Take, asked: PlaceAsked, seed: number,
   history: PeopleLifeHistory): Promise<Answer<WorldCauses>> {

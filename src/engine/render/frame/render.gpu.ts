@@ -22,9 +22,8 @@ import { showFrame } from './world';
 import type { FrameReading } from '../level/world';
 import type { Moment } from '../../../universe/time/clock';
 import type { GpuContext } from '../gpu/context.gpu';
-import { WholeGalaxy } from '../picture/whole-galaxy';
-import { pictureExact, pictureLook, pictureMode } from '../picture/mode';
-import { lightStillComing } from './first-light';
+import { pictureExact, pictureInstrument, pictureMode } from '../picture/mode';
+import { lightStillComing } from './light-readiness';
 import type { FrameTelemetry } from './telemetry';
 
 export interface Visit {
@@ -45,9 +44,9 @@ export class BareRenderer {
   readonly numbers = { framesPerSecond: 0, worstMs: 0, p99Ms: 0, late: 0, coming: 0, error: '', workerMs: 0, advanceMs: 0, prepareMs: 0, chooseMs: 0, receiveMs: 0, pageMs: 0, firstMs: null as number | null,
     answeredAtMs: 0, answerMs: 0,
     visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0,
-    lightPixels: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0,
+    lightPixels: 0, lightEntries: 0, lightEntriesLost: 0, lightPointsLost: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0,
     lightBinDispatches: 0, lightComposeDispatches: 0, lightMaxPtSlots: 0,
-    lightStride: 1, lightExact: 0, lightSettled: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
+    lightStride: 1, lightExact: 0, lightSettled: 0, lightRounds: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
   readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0, firstLightMs: undefined as number | undefined };
   private readonly telemetry: FrameTelemetry = {
     backend: 'webgpu', baseStarCount: 0, activeMarkCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
@@ -119,6 +118,7 @@ export class BareRenderer {
   constructor(readonly host: FlatHost, private readonly gpu: GpuContext, private readonly parts: BareParts,
     private readonly hosts: Pick<Hosts<FlatFrame>, 'prepare' | 'draw' | 'readings'>) {
     host.onPicture = () => this.gpu.onOpticsReady?.();
+    host.onStir = () => this.gpu.onOpticsReady?.(true);
     this.telemetry.hasTimestampQuery = !!host.time;
     if (gpu.population) gpu.population.onChange = () => gpu.onOpticsReady?.();
   }
@@ -225,9 +225,10 @@ export class BareRenderer {
     this.gpu.onOpticsReady?.(behind);
   }
 
-  private countLate() {
+  private countLate(includeHost = true) {
     const { answer } = this;
-    this.numbers.late = Number(this.busy && !this.behind || !!this.queued || !answer) + (answer?.late ?? 0);
+    const hostLate = includeHost && (this.host.picture.waiting || this.host.lightWaiting);
+    this.numbers.late = Number(this.busy && !this.behind || !!this.queued || !answer) + (answer?.late ?? 0) + Number(hostLate);
   }
 
   private accept(data: BareAnswer, start: number) {
@@ -313,7 +314,6 @@ export class BareRenderer {
     this.queued = undefined;
   }
 
-  private readonly whole = new WholeGalaxy();
   render(visit: Visit, force: boolean, began: number, behind = false) {
     const { camera } = visit, frames = visit.flightFrames();
     const start = profileMs(), { numbers, telemetry } = this;
@@ -327,8 +327,8 @@ export class BareRenderer {
     if (this.host.catalogueMarks) this.host.webMarks.uploadReceived();
     telemetry.activeMarkCount = (this.host.catalogueMarks ? this.host.webMarks.count : 0) + this.scene.marks.count;
     this.host.lightExact = pictureExact(visit.debug.system);
-    if (this.host.see(visit.travel?.obs, pictureLook(visit.debug.system, this.whole.seenFrom(camera, frames, visit.address)))) this.host.redraw();
-    this.host.aim(camera, frames, visit.address);
+    const seenFrom = { camera, frames, galaxy: visit.address, bodies: this.gpu.bodies, moment: visit.clock.now, viewerS: this.nowS };
+    if (this.host.see(visit.travel?.obs, pictureInstrument(visit.debug.system, camera.instrument), seenFrom)) this.host.redraw();
     this.host.view.allFar = !!visit.debug.allFar;
     if (this.host.view.nowS < this.growsUntilS) {
       this.host.view.nowS = this.nowS;
@@ -343,7 +343,7 @@ export class BareRenderer {
     numbers.chooseMs = profileMs() - start;
     const { answer } = this, shown = !!answer;
     numbers.coming = answer?.coming ?? 0;
-    this.countLate();
+    this.countLate(false);
     telemetry.stands = shown;
     telemetry.held = !shown;
     if (answer && (frames.scene.kind !== 'universe' || !this.host.lightMode || this.scene.webLight?.count)) {
@@ -353,6 +353,9 @@ export class BareRenderer {
     const lightStats = this.host.lightMode ? this.host.lightStats : undefined;
     numbers.lightPixels = lightStats?.lightPixels ?? 0;
     numbers.raySamples = lightStats?.raySamples ?? 0;
+    numbers.lightEntries = lightStats?.lightEntries ?? 0;
+    numbers.lightEntriesLost = lightStats?.lightEntriesLost ?? 0;
+    numbers.lightPointsLost = lightStats?.lightPointsLost ?? 0;
     numbers.maxRaySamples = lightStats?.maxRaySamples ?? 0;
     numbers.referenceWm2Sr = lightStats?.referenceWm2Sr ?? 0;
     numbers.lightTiles = lightStats?.lightTiles ?? 0;
@@ -363,13 +366,14 @@ export class BareRenderer {
     numbers.lightStride = lightStats?.lightStride ?? 1;
     numbers.lightExact = lightStats?.lightExact ?? 0;
     numbers.lightSettled = lightStats?.lightSettled ?? 0;
+    numbers.lightRounds = lightStats?.lightRounds ?? 0;
     numbers.lightPageMs = lightStats?.lightPageMs ?? 0;
     numbers.lightGatherMs = lightStats?.lightGatherMs ?? 0;
     numbers.lightPackMs = lightStats?.lightPackMs ?? 0;
     numbers.lightUploadMs = lightStats?.lightUploadMs ?? 0;
     numbers.lightMatterUploadedBytes = lightStats?.lightMatterUploadedBytes ?? 0;
     numbers.lightPrimitiveCount = lightStats?.lightPrimitiveCount ?? 0;
-    if (this.host.picture.waiting || this.host.lightWaiting) numbers.late++;
+    this.countLate();
     telemetry.waiting = telemetry.unfinished = !!numbers.late;
     if (this.memory) for (const host of this.hosts.readings) this.memory[host.name] = host.bytes;
     telemetry.cpuMs = telemetry.frameMs = numbers.pageMs = profileMs() - start + numbers.receiveMs + numbers.prepareMs + numbers.advanceMs;

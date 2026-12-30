@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
 import { runSettlementsVerb } from '../../../../../src/engine/simulate/settlements/verb';
-import { routedRegions, worldRoutes } from '../../../../../src/engine/simulate/settlements/world-routes';
+import { routedRegions, worldRoutes } from '../../../../../src/engine/simulate/settlements/world/routes';
 import { buildTownAt } from '../../../../../src/makers/built/settlements/town';
 import settlementPlug from '../../../../../src/makers/built/settlements/plug';
 import networkPlug from '../../../../../src/makers/built/networks/plug';

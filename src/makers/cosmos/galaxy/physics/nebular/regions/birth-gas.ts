@@ -7,7 +7,7 @@ import { birthGas, discMean, frontReach, giantGas, lineMix } from '../../../scen
 import { BIRTH_N, BIRTH_SIGMA, CLOUD_EFFICIENCY, CLUMP_EFFICIENCY, normal } from '../../../scene/regions/birth';
 import type { HiiCluster } from '../../../scene/regions/population';
 import type { NebulaNear } from '../gives';
-import { MSUN_PC3_PER_H, octDirection, type FrontAsk } from './front-ask';
+import { MSUN_PC3_PER_H, octDirection, type FrontAsk } from './front/ask';
 
 // source: e0d9805e3 makers/galaxy/scene/hii-clusters.ts, one cluster of the census in the place where it was born
 function clusterOf(child: NebulaNear, centre: HiiCluster['centre']): HiiCluster {

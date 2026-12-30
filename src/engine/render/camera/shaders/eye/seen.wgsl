@@ -95,3 +95,10 @@ fn spread_sums(@builtin(global_invocation_id) gid: vec3u) {
   seen_out[1] = vec4f(far_in[0].xyz, 1.0);
   seen_out[2] = plane_in[0];
 }
+
+@compute @workgroup_size(8, 8)
+fn ease_in(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x >= seen.size.x || gid.y >= seen.size.y) { return; }
+  let at = gid.y * seen.size.x + gid.x;
+  seen_out[at] += (near_in[at] - seen_out[at]) * seen.facets.x;
+}

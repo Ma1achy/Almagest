@@ -1,5 +1,4 @@
-import type { LookId } from '../camera/graph/looks';
-import { DEFAULT_LOOK, WHOLE_GALAXY_LOOK } from '../camera/default-look';
+import { PLAIN } from '../camera/default-look';
 
 export const RAY_READINGS = ['samples', 'steps', 'skipped', 'level'] as const;
 export type RayReading = typeof RAY_READINGS[number];
@@ -22,15 +21,15 @@ const MODES: Readonly<Record<string, LightMode>> = {
 export const pictureMode = (view?: string): LightMode | undefined => view === undefined ? 'light' : MODES[view];
 export const rayReading = (mode: LightMode): number => RAY_READINGS.indexOf(mode as RayReading) + 1;
 
-const LOOK_OF: Readonly<Record<string, LookId | undefined>> = {
-  'light-picture/plain': undefined,
+const SEEN_THROUGH: Readonly<Record<string, string>> = {
+  'light-picture/plain': PLAIN,
   'light-picture/signature': 'signature',
-  'light-picture/eye': 'eye',
-  'light-picture/portrait': 'portrait',
+  'light-picture/eye': 'eye-without-limits',
+  'light-picture/portrait': 'hubble-portrait',
 };
 
-export const pictureLook = (view: string | undefined, whole = false): LookId | undefined =>
-  view !== undefined && Object.hasOwn(LOOK_OF, view) ? LOOK_OF[view] : whole ? WHOLE_GALAXY_LOOK : DEFAULT_LOOK;
+export const pictureInstrument = (view: string | undefined, chosen?: string): string | undefined =>
+  view !== undefined && Object.hasOwn(SEEN_THROUGH, view) ? SEEN_THROUGH[view] : chosen;
 
 export function pictureExact(view?: string): boolean {
   return view === 'light-picture/exact';

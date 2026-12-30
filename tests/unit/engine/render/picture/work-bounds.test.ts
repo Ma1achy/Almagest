@@ -4,7 +4,7 @@ import { parsecM } from '../../../../../src/core/physics/constants';
 import { makeDefaultDebugConfig } from '../../../../../src/engine/render/camera/defaults';
 import { cameraEye, defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
-import type { FlatStars } from '../../../../../src/engine/render/debug-picture/stars';
+import type { FlatStars } from '../../../../../src/engine/render/debug-picture/points/stars';
 import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
 import type { BareRequest } from '../../../../../src/engine/render/frame/choice';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
@@ -18,6 +18,9 @@ import { galaxyScene, packNebulaPoints } from '../../../../../src/engine/render/
 import { createPackArenas, packLightMatter, packLightScene } from '../../../../../src/engine/render/picture/pack';
 import { traceReference } from '../../../../../src/engine/render/picture/reference';
 import {
+  BIN_TOTAL_WORDS,
+  lightLost,
+  tellLost,
   computeBinLayout,
   MAX_COMPOSE_WORK_PER_DISPATCH,
   MAX_DIRECT_TILE_SPAN,
@@ -382,7 +385,7 @@ it('proves Seed 1 view interstellar/light 640x360 has <= 8 slots/pixel, bounded 
 }, 120000);
 
 it('verifies dispatch chunk bounds across every pass up to 4K and 200k primitives, plus analytical disc area flux conservation', () => {
-  expect(PASS_WORK_BOUNDS.length).toBe(22);
+  expect(PASS_WORK_BOUNDS.length).toBe(25);
   const layout = valueOf(computeBinLayout(3840, 2160, 16, 200_000, 12_000, 512 << 20));
   const plan = planBinDispatches(layout);
   assertCoversExactRange(plan.clearMeta, layout.metaWideBase, MAX_META_WORDS_PER_DISPATCH, 'clearMeta');
@@ -424,3 +427,25 @@ it('verifies dispatch chunk bounds across every pass up to 4K and 200k primitive
     }
   }
 });
+
+it('counts and names every entry that finds no room, and never lets a crowd push a body out', () => {
+  const view = { width: 160, height: 144, focalPx: 90 }, scene = new LightScene(view, visibleBands, channels), crowd = 40;
+  for (let i = 0; i < crowd; i++) scene.add({ kind: 'volume', address: 'smoke' + i, shape: { type: 'sphere', centreM: [0, 0, 1], radiusM: 20 + i }, emissionWm3Sr: [1e-3, 1e-3, 1e-3], extinctionPerM: [0, 0, 0], scatteringWm3Sr: [0, 0, 0] });
+  scene.add({ kind: 'custom-volume', address: 'water', frame: 0, unitM: 1, hookId: 3, least: [-5, -5, -5], edge: 10, params: [1, 2, 3, 4], blocks: [] });
+  const roomy = runGpuBinOnly(scene, { tilePx: 16 }), { tileCount } = roomy.layout, all = tileCount * (crowd + 1), room = 1000;
+  const totals = (binned: ReturnType<typeof runGpuBinOnly>) => binned.tileMeta.subarray(4 * tileCount, 4 * tileCount + BIN_TOTAL_WORDS);
+  expect(lightLost(totals(roomy), roomy.layout)).toEqual({ entries: 0, points: 0, cloudRays: 0 });
+  expect(totals(roomy)[0]! - 4 * tileCount).toBe(all);
+  const crowded = runGpuBinOnly(scene, { tilePx: 16, room });
+  expect(lightLost(totals(crowded), crowded.layout)).toEqual({ entries: all - room, points: 0, cloudRays: 0 });
+  const { customFirst, customCount, primitives } = crowded.matter, words = new Uint32Array(primitives.buffer, primitives.byteOffset, primitives.length);
+  expect(customCount).toBe(1);
+  expect(words[4 * (customFirst + 1) + 2]).toBe(3);
+  expect([...primitives.subarray(4 * (customFirst + 2), 4 * (customFirst + 3))]).toEqual([1, 2, 3, 4]);
+  const faults = ['another'];
+  tellLost(faults, { entries: 5, points: 0, cloudRays: 0 });
+  tellLost(faults, { entries: 7, points: 2, cloudRays: 3 });
+  expect(faults).toEqual(['another', 'Light left out for want of room: 7 entries in the lists of the tiles and 2 points in the pixels and the farthest cloud of 3 rays']);
+  tellLost(faults, { entries: 0, points: 0, cloudRays: 0 });
+  expect(faults).toEqual(['another']);
+}, 60000);

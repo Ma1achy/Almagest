@@ -1,4 +1,5 @@
 import { capillaryRiseM } from '../../../../core/physics/matter/capillary';
+import { PHASE_DENSITIES_KG_M3 } from '../../../../core/physics/matter/substances/tables/phase-density';
 import type { MadeKind } from '../../../../makers/land/planet-sites/made/index';
 import { PAINT_UM } from '../../../../makers/land/planet-sites/land/paint';
 import { siteOf } from '../../../../makers/land/planet-sites/site-place';
@@ -6,14 +7,15 @@ import { recordedSite } from '../../../../makers/land/terrain/site';
 import { dimensions, stubM } from '../../../../makers/life/flora/growth/grow';
 import type { Place } from '../../../../makers/life/flora/grow';
 import { sharedForms } from '../../../../makers/life/flora/sites/wood';
-import { siteCell } from '../../../run/things/made-land';
+import { siteCell } from '../../../run/things/ground/made';
 import type { Cell, PlaceContext } from '../../../run/things/kind';
 import { placedSpecies, type FormKey } from './form';
-import { tallOf, type Standing } from './sown';
+import type { Standing } from './sown';
+import { tallOf } from './height';
 
 const SUNK_M = 0.1, HEIGHT_CELL_M = 0.5, GRAVITY_TENTHS = 10;
 // source: USDA Wood Handbook, lumen radius of conifer tracheids; NIST, water near 350 K, the heat of the ground about a hot spring
-const TRACHEID = { radiusM: 1e-5, tensionNM: 0.063, densityKgM3: 974 };
+const TRACHEID = { radiusM: 1e-5, tensionNM: 0.063, densityKgM3: PHASE_DENSITIES_KG_M3.waterAt350K };
 // source: OURS, twelve trunks of three ages, each turned and sized apart
 const AGES = [0.55, 0.8, 1.05], TRUNKS = 12;
 

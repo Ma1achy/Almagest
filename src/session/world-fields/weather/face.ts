@@ -66,9 +66,10 @@ export function openWeather(world: WeatherWorld, forcing: ClimateMean | undefine
   const storms = activeStormsAt(world, forcing, asked.moment);
   if (!storms.ok) return failed(weatherFault(storms.error, asked.address));
   const datedStorms = storms.value;
-  function atDate({ direction, cellM, heightM = 10 }: Spot, moment: Moment, sustained: boolean): Answer<WeatherSample & { readonly densityKgM3: number }> {
+  function atDate({ direction, cellM, heightM = 10 }: Spot, moment: Moment, wind?: 'sustained', events?: 'lightning'): Answer<WeatherSample & { readonly densityKgM3: number }> {
     const sample = weatherAt(world, forcing, direction, heightM, moment, {
-      detailM: cellM, storms: moment === asked.moment ? datedStorms : undefined, includeGusts: !sustained,
+      detailM: cellM, storms: moment === asked.moment ? datedStorms : undefined,
+      includeGusts: wind !== 'sustained', lightning: events === 'lightning',
     });
     if (!sample.ok) return failed(weatherFault(sample.error, asked.address));
     const { pressurePa, temperatureK, mixingRatioKgKg } = sample.value;
@@ -78,15 +79,15 @@ export function openWeather(world: WeatherWorld, forcing: ClimateMean | undefine
   }
   return succeeded({
     storms: datedStorms,
-    at: (spot, use) => atDate(spot, asked.moment, use === 'sustained'),
-    dated: (spot, moment) => atDate(spot, moment, true),
+    at: (spot, wind, events) => atDate(spot, asked.moment, wind, events),
+    dated: (spot, moment) => atDate(spot, moment, 'sustained'),
     windMS({ direction, cellM, heightM = 10 }) {
       const wind = windAt(world, forcing, direction, heightM, asked.moment, { detailM: cellM, storms: datedStorms });
       return wind.ok ? succeeded(wind.value.velocityMS) : failed(weatherFault(wind.error, asked.address));
     },
     ...!world.giant && {
       rainAt(spot: Spot, moment: Moment) {
-        const sample = atDate(spot, moment, true);
+        const sample = atDate(spot, moment, 'sustained');
         return sample.ok ? succeeded(liquidRainMmH(sample.value.sky.precipitation)) : sample;
       },
     },

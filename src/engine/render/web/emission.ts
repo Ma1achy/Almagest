@@ -4,6 +4,7 @@ import type { Bands } from '../../../core/physics/light/emission/bands';
 import { UNIVERSE_CELL_PC } from '../../../core/physics/frames/coordinates';
 import { parsecM } from '../../../core/physics/constants';
 import { attemptAsync, succeeded } from '../../../core/result';
+import { heard } from '../../../core/workers/spawn';
 import type { Answer } from '../../../universe/address/faces';
 import { NONE, type Common } from '../../../universe/common';
 import type { FlatScene, FlatSpace } from '../debug-picture/scene';
@@ -57,10 +58,10 @@ export class WebEmission {
       const promise = attemptAsync(() => crew.jobs.request<Answer<WebBands>>(webBandWork, 'integrate', ask, 'frame', undefined, () => 1), why =>
         ({ kind: 'not-loaded', face: 'web spectra', why: String(why) } as const)).then(found => found.ok ? found.value : found);
       const asked = this.asked = { key, promise, answer: undefined as Answer<WebBands> | undefined };
-      void promise.then(answer => {
+      heard(promise.then(answer => {
         asked.answer = answer;
         if (this.asked === asked) crew.wake();
-      });
+      }), 'The colours of the far web');
     }
     return this.asked.answer;
   }

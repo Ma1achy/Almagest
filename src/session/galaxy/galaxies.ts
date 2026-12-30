@@ -5,7 +5,7 @@ import { firstGalaxy, type StartFault } from './start';
 import { profileMs } from '../../core/tape/profile';
 import { PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import type { Galaxies, OpenGalaxy } from '../../engine/render/level/galaxies';
-import { FlatFirstStars, FlatStars } from '../../engine/render/debug-picture/stars';
+import { FlatFirstStars, FlatStars } from '../../engine/render/debug-picture/points/stars';
 import { previewStars, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
 import { jobKey, type Jobs, type Reason } from '../../engine/run/jobs/queue';
 import { Setbacks } from '../../engine/run/jobs/setbacks';
@@ -51,7 +51,7 @@ export class OpenGalaxies implements Galaxies {
   private own?: string;
   private readonly missing = new Map<string, RecordFault>();
   private readonly found = new Map<string, Result<Address, StartFault>>();
-  private readonly seeking = new Set<string>();
+  private readonly seeking = new Map<string, Promise<Result<Address, StartFault>>>();
   private readonly setbacks = new Setbacks();
   private observer?: Place;
   private observation = '';
@@ -99,7 +99,7 @@ export class OpenGalaxies implements Galaxies {
     const fault = this.missing.get(key);
     if (fault) return failed(fault);
     if ('read' in this.sky) {
-      this.queue(address);
+      heard(this.queue(address), 'The galaxy at ' + key);
       return held ? succeeded(held) : failed({ kind: 'record', address, why: 'pending', message: 'Waiting for the galaxy record' });
     }
     return this.takeRecord(key, galaxyIn(this.sky, this.root, address, this.now, this.observer, this.how), this.observation);
@@ -158,7 +158,7 @@ export class OpenGalaxies implements Galaxies {
     const held = this.held.get(key) ?? this.before.get(key);
     const fault = this.missing.get(key);
     if (fault) return failed(fault);
-    if (!held || held.observation !== this.observation || held.arrivalEtaMpc !== this.epoch) this.queue(addressOf(key));
+    if (!held || held.observation !== this.observation || held.arrivalEtaMpc !== this.epoch) heard(this.queue(addressOf(key)), 'The galaxy at ' + key);
     if (!held) return;
     if (radiusPx !== undefined) {
       held.seen = this.picture + 1;
@@ -175,22 +175,29 @@ export class OpenGalaxies implements Galaxies {
     return succeeded({ frame, params, epoch: found.value.epoch });
   }
 
-  // the galaxy nearest a place in the web, or nothing while it is still being looked for
-  nearest(wish: GalaxyWish) {
-    const name = wishName(wish), known = this.found.get(name);
-    if (known) return known.ok ? this.prepareFrame(keyOf(known.value)) : known;
-    if (this.seeking.has(name)) return;
-    this.seeking.add(name);
+  async nearest(wish: GalaxyWish): Promise<Result<GalaxyAxes, StartFault | RecordFault>> {
+    const name = wishName(wish);
+    const found = this.found.get(name) ?? await (this.seeking.get(name) ?? this.seek(name, wish));
+    if (!found.ok) return found;
+    const fault = this.missing.get(keyOf(found.value));
+    return fault ? failed(fault) : this.readAxes(found.value);
+  }
+
+  private seek(name: string, wish: GalaxyWish): Promise<Result<Address, StartFault>> {
     const { sky } = this;
-    heard(attemptAsync(() => 'seek' in sky ? sky.seek(wish)
+    const pending = attemptAsync(() => 'seek' in sky ? sky.seek(wish)
       : firstGalaxy(wish.start, TODAY, choice => sky.pick(choice, placeOf(wish.fromMpc)), () => false),
       (why): StartFault => ({ kind: 'catalogue', message: 'Could not look for a ' + name, cause: why })).then(answer => {
       this.seeking.delete(name);
-      this.found.set(name, answer.ok ? answer.value : answer);
+      const found = answer.ok ? answer.value : answer;
+      this.found.set(name, found);
       this.wake();
-    }), 'Looking for a ' + name);
+      return found;
+    });
+    this.seeking.set(name, pending);
+    return pending;
   }
-  get sought() { return [...this.seeking]; }
+  get sought() { return [...this.seeking.keys()]; }
 
   axes(key: string) {
     const galaxy = this.shown(key);

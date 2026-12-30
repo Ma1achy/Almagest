@@ -20,13 +20,23 @@ it('hands the page the files a server would', async () => {
   await expect(reach('https://example.org/')).rejects.toThrow('beyond');
 });
 
-it('restores the host frame functions and discards frames queued by a closed twin', async () => {
+it('answers a nearby star query and restores the host frame functions on close', async () => {
   const keys = ['requestAnimationFrame', 'cancelAnimationFrame'];
   const descriptors = () => keys.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
-  const before = descriptors(), visit = await bareTwin({ size: '64x48', seed: '1' }, settings.define);
+  const before = descriptors(), visit = await bareTwin({ size: '64x48', seed: '1', view: 'bare' }, settings.define);
   let ran = false;
-  requestAnimationFrame(() => { ran = true; });
-  await visit.close();
+  try {
+    const worker = new Worker(new URL('../../../src/makers/cosmos/galaxy/subsystems/near/groups.worker.ts', import.meta.url));
+    const answer = new Promise((resolve, reject) => {
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = ({ message }) => reject(Error(message));
+    });
+    const rows = new Float32Array();
+    worker.postMessage({ rows, stars: rows, light: [1, 1], seed: 1, kpcPerUnit: 1, reach: 1, real: false });
+    worker.postMessage({ view: { eye: [0, 0, 0], ahead: [0, 0, 1], half: Math.PI, limit: 6 } });
+    await expect(answer).resolves.toMatchObject({ count: 0, limit: 6 });
+    requestAnimationFrame(() => { ran = true; });
+  } finally { await visit.close(); }
   await visit.turn();
   expect(descriptors()).toEqual(before);
   expect(ran).toBe(false);

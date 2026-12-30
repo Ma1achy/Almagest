@@ -22,7 +22,7 @@ export function viewKey(view: View, levels: Record<number, number> = {}, reading
   return [
     ...forms.map(f => ({ label: 'Far galaxy, ' + f.label, colour: css(f.colour) })),
     { label: 'This galaxy (diamond)', colour: css(0xff84d6ff) },
-    // source: engine/render/debug-picture/stars.ts, the colours of its three lists
+    // source: engine/render/debug-picture/points/stars.ts, the colours of its three lists
     { label: 'Star of the catalogue', colour: css(0xffffffff) },
     { label: 'Star every eye sees', colour: css(0xffffd8ad) },
     { label: 'Near star of one cell', colour: css(0xffa0a0ff) },

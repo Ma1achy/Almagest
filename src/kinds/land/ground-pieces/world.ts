@@ -4,7 +4,7 @@ import { worldKind } from '../../../engine/run/things/kind';
 import type { PieceGroup } from '../../../makers/shared/records/things';
 import type { Quat } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import { hasLoad, madeCell } from '../../../engine/run/things/made-land';
+import { hasLoad, madeCell } from '../../../engine/run/things/ground/made';
 import { ballMesh } from '../../../engine/simulate/surface/ball';
 import { packNormal } from '../../../core/math/geometry/normal';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';

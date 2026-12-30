@@ -1,0 +1,67 @@
+import { expect, it } from 'vitest';
+import { irradianceWm2 } from '../../../../../src/core/physics/light/stellar';
+import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
+import { channelsOf } from '../../../../../src/engine/render/picture/bands';
+import { LightScene } from '../../../../../src/engine/render/picture/contract';
+import { pixelSr } from '../../../../../src/engine/render/picture/target';
+import type { Sphere } from '../../../../../src/engine/simulate/worlds/scene';
+import { StarTableCache } from '../../../../../src/kinds/cosmos/star/picture/cache';
+import { addStarLampsAndFallback, meanDiscRadianceNmgy, mergeStarSurfaceHits, packStars, RESOLVED_DISC_PX, starComposeUniformWords, type StarInput } from '../../../../../src/kinds/cosmos/star/picture/pack';
+import { starRecordFromSphere } from '../../../../../src/kinds/cosmos/star/picture/records';
+import { starComposeCode } from '../../../../../src/kinds/cosmos/star/picture/shader-code';
+import { DAY, SUN_K, SUN_M } from '../../../../../src/universe/systems/record';
+import { runGpuPicture } from '../../../engine/render/picture/wgsl-run';
+import { able, drawNative } from '../../../helpers/native';
+import { valueOf } from '../../../names/value';
+
+const VIEW = { width: 24, height: 24, focalPx: 700 };
+const channels = valueOf(channelsOf(visibleBands));
+const sun: Sphere = {
+  id: 'sol', position: [0, 0, 0], radiusM: SUN_M, temperatureK: SUN_K,
+  star: { seed: 3, day: 25.38 * DAY, gravity: 274, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+};
+const code = starComposeCode()
+  .replace(/@group\(0\) @binding\([345]\) var \w+: [^;]+;/g, '')
+  .replace(/@binding\(6\) var<storage, read_write> star_hits/, '@binding(3) var<storage, read_write> star_hits')
+  .replace(/textureLoad\(hole_seen, [^,]+, 0\)/g, 'vec4u(0u)')
+  .replace(/textureDimensions\(t_study\)/g, 'vec3u(1u)')
+  .replace(/textureSampleLevel\(t_study, s_study, vec3f\(uv, [\d.]+\), 0\.0\)/g, 'vec4f(0.0)');
+
+function share(radiusPx: number, atPx: readonly [number, number], drawn = true) {
+  const distM = SUN_M * VIEW.focalPx / radiusPx;
+  const centreM = [distM * atPx[0] / VIEW.focalPx, distM * atPx[1] / VIEW.focalPx, distM] as [number, number, number];
+  const scene = new LightScene(VIEW, visibleBands, channels);
+  const record = starRecordFromSphere(sun, 'g>s>sol', 'g', 0n);
+  const sight = { eye: [-centreM[0], -centreM[1], -centreM[2]], camera: (v: [number, number, number]) => v } as unknown as StarInput['sight'];
+  const input = { record, sight, emitterId: scene.emitterId(record.address) };
+  const glow = meanDiscRadianceNmgy(record.temperatureK, visibleBands);
+  const awayM = Math.hypot(...centreM);
+  const irradianceWm2Of = [0, 1, 2].map(c =>
+    irradianceWm2(4 * Math.PI * Math.PI * SUN_M ** 2 * glow[c]! * channels.wm2PerNmgy[c]!, awayM)) as [number, number, number];
+  scene.add({ kind: 'point', address: record.address, emitterId: input.emitterId, centreM, radiusM: SUN_M, irradianceWm2: irradianceWm2Of });
+  if (drawn) {
+    const packed = valueOf(packStars([{ ...input, emitterId: 1 }], VIEW, channels, new StarTableCache(), true));
+    if (packed.starCount) {
+      const data = drawNative(code, [starComposeUniformWords(packed), packed.headers, packed.tables, new Float32Array(16 * VIEW.width * VIEW.height)], [VIEW.width, VIEW.height]);
+      mergeStarSurfaceHits(scene, { width: VIEW.width, height: VIEW.height, data }, packed.addresses);
+    }
+  }
+  addStarLampsAndFallback([input], scene, channels, drawn);
+  const { radianceWm2Sr } = runGpuPicture(scene);
+  for (let i = 0; scene.surfaceHits && i < VIEW.width * VIEW.height; i++) {
+    const { data } = scene.surfaceHits;
+    if (data[16 * i]! > 0 && data[16 * i + 13] === 0) expect(radianceWm2Sr[3 * i + 1]! / data[16 * i + 5]!, 'the star\'s own picture, not its flat disc').toBeCloseTo(1, 4);
+  }
+  let sumWm2 = 0;
+  for (let i = 0; i < VIEW.width * VIEW.height; i++) sumWm2 += radianceWm2Sr[3 * i + 1]! * pixelSr(VIEW, i % VIEW.width, Math.floor(i / VIEW.width));
+  return sumWm2 / irradianceWm2Of[1]!;
+}
+
+it.skipIf(!able)('gives a star its light once, from a point to a disc, wherever it stands in its pixel', () => {
+  for (const drawn of [true, false]) for (const radiusPx of [0.02, 0.4, 0.8, 1.4, 1.6, 4]) {
+    for (const at of [[0.5, 0.5], [0, 0], [0.3, 0.1]] as const) {
+      const got = share(radiusPx, at, drawn), off = !drawn || radiusPx < RESOLVED_DISC_PX ? 0.001 : 0.06;
+      expect(Math.abs(got - 1), `${drawn ? 'drawn' : 'waiting'}, ${radiusPx} px, at ${at.join()}: ${got.toFixed(3)}`).toBeLessThan(off);
+    }
+  }
+}, 120_000);

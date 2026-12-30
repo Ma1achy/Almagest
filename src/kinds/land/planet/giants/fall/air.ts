@@ -1,4 +1,4 @@
-import type { GiantAir } from '../../../../../makers/land/weather/giant-mean';
+import type { GiantAir } from '../../../../../makers/land/weather/giant/mean';
 import type { WeatherWorld } from '../../../../../makers/land/weather/records';
 
 export const airOf = (world: WeatherWorld): GiantAir =>

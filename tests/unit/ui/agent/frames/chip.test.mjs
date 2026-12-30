@@ -36,7 +36,11 @@ it('uses the page canvas in software at the size asked, without an injected driv
 
 it('asks the bare page for its own buffers and textures, never the raw ones', async () => {
   const asked = [], page = { on() {}, async goto() {}, url: () => 'http://127.0.0.1:1/', async waitForFunction() {},
-    async evaluate(_, words) { asked.push(words.join(' ')); return { at: { build: 'b', settings: { engine: 'bare' } }, value: { rows: [] } }; } };
+    async evaluate(_, words) {
+      if (words === undefined) return false;
+      asked.push(words.join(' '));
+      return { at: { build: 'b', settings: { engine: 'bare' } }, value: { rows: [] } };
+    } };
   const host = await published(page, 'http://127.0.0.1:1/', {}, () => {});
   const { parse } = await import('../../../../../src/ui/verbs.mjs');
   await host.run(parse(['buffer', 'read', 'Marks']));

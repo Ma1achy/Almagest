@@ -86,3 +86,38 @@ it.runIf(able)('retains the water column and the light it calculates at the bed 
   expect(wet[0]).toBeLessThan(0.5);
   expect(wet[0]).toBeGreaterThan(0);
 }, 180000);
+
+const PIXEL = width * height / 2 + width / 2;
+function steam(bricks: readonly number[], opacityPerM: number, star = 0) {
+  const scene = new LightScene({ width, height, focalPx: 48 }, visibleBands, valueOf(channelsOf(visibleBands)));
+  for (const i of bricks) scene.add({ kind: 'cloud', address: 'steam' + i, frame: 0, brick: {
+    leastM: [-3, -3, 2 + 6 * i], edgeM: 6, side: 1, surfaceM: 1, layers: [0, 900, 0, 900, 1, 0, 0, 0],
+    density: new Float32Array([1, 1, 1, opacityPerM]), samples: 1, groundPass: 1, groundStart: 0, axis: 2,
+  } });
+  if (star) scene.add({ kind: 'point', address: 'sun', centreM: [0, 0, 800], radiusM: 30, irradianceWm2: [star, star, star] });
+  const walked = drawSplit(scene, undefined, { ...frame, edit: immediate });
+  return { light: walked[12 * PIXEL]!, through: walked[12 * PIXEL + 4]!, steps: new Uint32Array(walked.buffer)[12 * PIXEL + 7]!, left: (new Uint32Array(walked.buffer)[12 * PIXEL + 11]! & 128) !== 0 };
+}
+const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+it.runIf(able)('counts every fine brick of thin steam a ray crosses, keeps the nearest when there are more, and says so', () => {
+  const one = steam([0], 0.01);
+  expect(one.through).toBeLessThan(1);
+  for (const n of [4, 12, 20]) expect(steam(upTo(n), 0.01).through).toBeCloseTo(one.through ** n, 2);
+  const near = steam(upTo(24), 0.002);
+  expect(near.left).toBe(false);
+  for (const order of [upTo(40), upTo(40).reverse()]) {
+    const many = steam(order, 0.002);
+    expect(many.left).toBe(true);
+    expect(many.through).toBeCloseTo(near.through, 6);
+  }
+}, 240000);
+
+it.runIf(able)('ends a ray in thick cloud when what lies behind is spent, unless a sun behind still shows', () => {
+  const dense = steam(upTo(20), 0.5), thick = steam(upTo(4), 0.5);
+  expect(dense.steps).toBeLessThan(6);
+  expect(dense.through).toBe(0);
+  expect(dense.light).toBeCloseTo(thick.light, 2);
+  const sun = steam(upTo(4), 0.5, 1e6);
+  expect(sun.light).toBeGreaterThan(1.5 * thick.light);
+}, 240000);

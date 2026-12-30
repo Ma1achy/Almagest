@@ -1,6 +1,6 @@
 import type { WorkletCommand, WorkletMeter } from './protocol';
 import { applyPackedScene, makeMixer, mixBlock, setMixerClock, setMixerExposure, setMixerOutput, turnMixerHead } from './mixer.hot';
-import { layStrip } from './strips.hot';
+import { layStrip } from './strips/cache.hot';
 
 declare const sampleRate: number;
 declare abstract class AudioWorkletProcessor {

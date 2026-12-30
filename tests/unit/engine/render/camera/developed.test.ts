@@ -12,7 +12,7 @@ import { bandMean, lineFilterWeight } from '../../../../../src/core/physics/ligh
 import { bandWidthHz, integrateBandWatts, narrowLineShare } from '../../../../../src/core/physics/light/spectrum/bands';
 import { nuOfUm } from '../../../../../src/core/physics/light/spectrum/domain';
 import { FrameLight, registerObservedBands } from '../../../../../src/engine/render/debug-picture/light';
-import { observedBands } from '../../../../../src/engine/render/debug-picture/observed-bands';
+import { observedBands } from '../../../../../src/engine/render/debug-picture/light/bands';
 import { valueOf } from '../../../names/value';
 import before from '../../../../fixtures/looks/signature-tones.json';
 
@@ -29,7 +29,7 @@ it('sees by default through the eye bands of the Signature look, with its number
 });
 
 it('meters the galaxy aimed at as the old program did: half the picture at least, however small it stands', () => {
-  const camera = { ...defaultCamera(640, 360), orbitDistance: 40 }, [x, y, radius, weight] = subjectOf(camera, [], 1), numbers = meterNumbers(seen.obs, 640, 360, [x, y, radius, weight]);
+  const camera = { ...defaultCamera(640, 360), orbitDistance: 40 }, [x, y, radius, weight] = subjectOf(camera, [], 1), numbers = meterNumbers(seen.obs, 640, 360, { subject: [x, y, radius, weight] });
   expect(Math.abs(x - 320)).toBeLessThan(1);
   expect(Math.abs(weight * discArea(x, y, radius, 640, 360) / (640 * 360) - .5)).toBeLessThan(.001);
   expect([...numbers.slice(12, 16)]).toEqual([...Float32Array.of(x, y, radius, weight)]);
@@ -79,7 +79,7 @@ it('uses the packed screen colour matrix in exposure', () => {
 });
 
 it('gives each colour and brightness the tone that the old program gave it', () => {
-  const code = toneCode(), body = code.slice(code.indexOf('struct LookUniform'), code.indexOf('@group(0) @binding(0) var<uniform> obs')) + code.slice(code.indexOf('fn look_colour'), code.indexOf('// source: Lupton'));
+  const code = toneCode(), body = code.slice(code.indexOf('struct LookUniform'), code.indexOf('@group(0) @binding(0) var<uniform> obs')) + code.slice(code.indexOf('fn look_colour'), code.indexOf('// source: Lupton et al. (2004)'));
   const luma = code.slice(code.indexOf('const REC709_LUMA'), code.indexOf('fn linear_to_srgb_scalar'));
   const run = `${luma}${body}
 @group(0) @binding(0) var<uniform> look: LookUniform;

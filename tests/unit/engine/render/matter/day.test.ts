@@ -19,7 +19,7 @@ import type { Face } from '../../../../../src/universe/address/faces';
 import { steps } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
 import { FrameLight } from '../../../../../src/engine/render/debug-picture/light';
-import { surfacePass } from '../../../../../src/engine/render/debug-picture/surface-pass.gpu';
+import { surfacePass } from '../../../../../src/engine/render/debug-picture/surface/pass.gpu';
 import { makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
 
 import { FarStars } from '../../../../../src/search/distance/far';

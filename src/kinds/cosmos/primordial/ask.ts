@@ -3,9 +3,16 @@ import type { Job, JobSource } from '../../../engine/run/jobs/queue';
 import { EARLY_MAKER, type Slab } from './core';
 const elsewhere = (): never => { broken('This is worked out in a worker'); };
 const asked = (estimateMs: number, keep?: string): Job => keep ? { estimateMs, keep, run: elsewhere } : { estimateMs, run: elsewhere };
-export const TIMES = { sky: 90000, spin: 90000, bend: 120000, patch: 120000, bake: 60000, cluster: 60000 } as const, WEB_TIMES = { block: 20000, people: 60000, lit: 120000, young: 30000, dark: 60000, beam: 60000 } as const;
+export const TIMES = { sky: 90000, spin: 90000, bend: 120000, patch: 120000, bake: 60000, cluster: 60000 } as const;
 export const EARLY: JobSource = { id: 'early', jobs: Object.fromEntries(Object.entries(TIMES).map(([k, ms]) => [k, asked(ms, EARLY_MAKER)])) };
-export const WEB: JobSource = { id: 'web', jobs: Object.fromEntries(Object.entries(WEB_TIMES).map(([k, ms]) => [k, asked(ms, k === 'beam' ? EARLY_MAKER : undefined)])) };
+export const WEB = { id: 'primordial/web', jobs: {
+  block: asked(20000),
+  people: asked(60000, 'primordial-people-1'),
+  lit: asked(120000, 'primordial-lit-1'),
+  young: asked(30000, 'primordial-young-1'),
+  dark: asked(60000, 'primordial-dark-1'),
+  beam: asked(60000, EARLY_MAKER),
+} } satisfies JobSource;
 
 export interface PieceAsk { seed: number; from: readonly [number, number, number]; row: number; col: number }
 export interface PatchAsk { seed: number; from: readonly [number, number, number]; axis: readonly [number, number, number]; x: number; y: number }

@@ -38,6 +38,8 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
     if (!requested.has(name)) requested.set(name, request(program));
     return requested.get(name);
   }
+  // source: each far pixel is laid flat first and shaded once, however many pages lie over each other while finer ones arrive
+  const laid = groups.length ? need({ stage: 'flat' }) : undefined;
   for (const { rows, batch, solids, sky } of groups) {
     const { firstPage, pages, vertices, names } = batch;
     // source: one visibility bit per sun in GroundGeometry.identity.w
@@ -49,7 +51,6 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
     const families = rows.map(row => row && FAMILIES[row.family]!.id);
     for (let slot = firstPage; slot < firstPage + pages; slot++) {
       const start = slot * SOIL_WORDS;
-      // a page with finer ones over all of it is seen only through a crack, and lies flat
       if (soil.words[start + EDGES_AT]! & COVERED) { append(draws.far, slot, vertices); continue; }
       const nodes = start + HEADER + FACETS * FACET_WORDS;
       const solid = solids?.get(slot);
@@ -84,9 +85,7 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
       for (const pipeline of shading) add(draws.shading, pipeline!, slot, vertices);
     }
   }
-  // source: each far pixel is laid flat first and shaded once, however many pages lie over each other while finer ones arrive
-  const laid = draws.far.length ? need({ stage: 'flat' }) : undefined;
-  if (laid) { draws.geometry.set(laid, draws.far); draws.laid = laid; }
+  if (laid && draws.far.length) { draws.geometry.set(laid, draws.far); draws.laid = laid; }
   else draws.far = [];
   const pipes = [...triangles].map(family => need({ stage: 'triangles', family }));
   if (!pipes.includes(undefined)) for (const pipe of pipes) draws.triangles.push(pipe!);

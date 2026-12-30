@@ -34,7 +34,7 @@ interface DatedBody extends Cell {
 export function cloudWorld(host: WorldHost): OpenWorld {
   const pending = new Map<string, Pending>(), drawn = new Map<string, object>();
   const slots = new CloudSlots();
-  const faults = new Set<string>();
+  const faults = new Set<string>(), waiting = new Set<string>();
   const tell = (message: string) => { faults.add(message); };
   let changed = false;
   const ahead = hasWorkers() ? bricksAhead(host, work(), () => { changed = true; host.wake(); }) : undefined;
@@ -74,6 +74,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
       drawn.clear();
       slots.clear();
       faults.clear();
+      waiting.clear();
       const outlines = request.debug.system === 'cloud-volumes/cells';
       const visible = outlines || request.picture || request.debug.system === 'cloud-volumes/light';
       for (const entry of pending.values()) {
@@ -82,7 +83,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
       }
     },
     news: () => changed,
-    get late() { return [...pending.values()].filter(e => e.used && (!e.clouds || e.outlines && (!e.particles || !e.contact))).map(e => e.address).concat(ahead?.late ?? []); },
+    get late() { return [...pending.values()].filter(e => e.used && (!e.clouds || e.outlines && (!e.particles || !e.contact))).map(e => e.address).concat([...waiting], ahead?.late ?? []); },
     get faults() { return [...faults]; },
     get held() { return { pending, drawn, bricks: ahead?.held }; },
     about: key => drawn.get(key),
@@ -94,7 +95,10 @@ export function cloudWorld(host: WorldHost): OpenWorld {
         *here(body, eye) {
           if ('galaxy' in body) {
             const { galaxy } = body;
-            if (galaxy.stars) slots.join(galaxy.address, galaxy.stars.tree);
+            if (galaxy.stars && slots.join(galaxy.address, galaxy.stars.tree)) {
+              changed = true;
+              host.wake();
+            }
             return;
           }
           const { own, place, sphere } = body;
@@ -114,7 +118,9 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           const { clouds, particles } = entry;
           for (const reading of [clouds, particles]) if (reading && !reading.ok &&
               !(reading.error.kind === 'nothing-there' && reading.error.what === 'an atmosphere')) tell(JSON.stringify(reading.error));
-          const atmosphere = clouds?.ok ? { address, own, place, galaxy: slots.over(body.system) ?? place.galaxy, radiusM: sphere.radiusM, giant: sphere.planet?.giant, clouds: clouds.value } : undefined;
+          const galaxy = slots.over(body.system) ?? (slots.at(place.galaxy) && place.galaxy);
+          if (clouds?.ok && !galaxy) waiting.add('the galaxy round the air of ' + address);
+          const atmosphere = clouds?.ok && galaxy ? { address, own, place, galaxy, radiusM: sphere.radiusM, giant: sphere.planet?.giant, clouds: clouds.value } : undefined;
           yield { address, body, atmosphere, contact: entry.contact, particles: particles?.ok ? particles.value : undefined };
         },
         size: ({ body }) => ({ distanceM: body.distanceM, radiusM: body.sphere.radiusM, errorM: 0 }),
@@ -126,7 +132,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           if (reading) drawn.set(address, reading);
         },
       };
-      const cells = cloudLevels(drawn, tell, slots, outlines, ahead);
+      const cells = cloudLevels(drawn, tell, slots, outlines, ahead, request.pictureBands);
       const layer: WorldLevel<Volume, DatedBody | Volume> = {
         ...cells,
         here: (parent, eye) => 'body' in parent ? parent.atmosphere ? cells.here(parent.atmosphere, eye) : [] : cells.here(parent, eye),

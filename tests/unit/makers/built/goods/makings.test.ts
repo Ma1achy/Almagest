@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { energyOf } from '../../../../../src/makers/built/goods/economy';
-import { GOODS, goodOf, goodsWithoutStuff } from '../../../../../src/makers/built/goods/goods';
+import { GOODS, goodOf, goodsWithoutStuff } from '../../../../../src/makers/built/goods/index';
 import { given, MAKINGS, taken } from '../../../../../src/makers/built/goods/makings';
 
 it('every good is of a stuff in the substances table', () => {

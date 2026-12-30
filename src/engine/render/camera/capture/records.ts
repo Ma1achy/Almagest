@@ -1,6 +1,6 @@
 import type { ApertureShape, DetectorArchitecture, ExposureMeteringMode, ExposureTiming, PixelResponseTable, SpiderVaneSpec } from '../../../run/config/camera';
 import type { OldFilm } from '../../../run/config/films';
-import type { PhysicalCameraPresetId } from '../../../../makers/cosmos/galaxy/spectrum/instrument-ids.gen';
+import type { PhysicalCameraPresetId, SurveyPresetId } from '../../../../makers/cosmos/galaxy/spectrum/instrument-ids.gen';
 import type { FilmId, Presentation } from '../../../../makers/cosmos/galaxy/spectrum/film-device';
 import type { Degrees, Kelvin, Metres, Millimetres, Seconds, UnitInterval } from '../../../../core/units';
 
@@ -291,6 +291,7 @@ export interface InstrumentRecord {
   readonly exposure: ExposureControlRecord;
   readonly medium: MediumRecord;
   readonly tone: ToneRecipeRecord;
+  readonly survey?: SurveyPresetId;
   readonly bandWavelengthsUm?: readonly number[];
   readonly bandLabels?: readonly string[];
 }

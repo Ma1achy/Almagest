@@ -1,6 +1,6 @@
 import { succeeded, type Result } from '../../../../core/result';
 import { bodyAddress, usage, type Asked, type AskedFault } from '../asked';
-import { placesInside } from './places';
+import { placesInside } from './index';
 
 export async function placesAsked(asked: Asked): Promise<Result<object, AskedFault>> {
   const address = bodyAddress(asked, 'places');

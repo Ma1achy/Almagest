@@ -2,7 +2,7 @@ import { BANDS, EAR_RING_LEN, makeSplitter, type Splitter } from './bands.hot';
 import type { EarBody, Hertz, OutputMode } from '../room/faces';
 import { DEFAULT_PINNA, HUMAN_BODY, makeHeadScratch, updateListenerAxes, type HeadScratch } from './head.hot';
 import { makeEarLimiter, type EarLimiter } from './limiter.hot';
-import { STRIP_MAX, makeStrips, type Strips } from './strips.hot';
+import { STRIP_MAX, makeStrips, type Strips } from './strips/cache.hot';
 import { makeTailFdn, type TailFdn } from './tail.hot';
 
 export const MAX_VOICES = 64;

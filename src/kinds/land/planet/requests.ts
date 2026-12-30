@@ -3,7 +3,6 @@ import { siteOf } from '../../../makers/land/planet-sites/site-place';
 import { isWater } from '../../../makers/land/terrain/landforms/water/place';
 import { succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
-import type { DistrictJob } from './land/page/district';
 import { SHORT_MS } from '../../../engine/run/jobs/priority';
 import type { Jobs, Plan, Reason } from '../../../engine/run/jobs/queue';
 import { work } from '../../../engine/run/jobs/index';
@@ -35,6 +34,7 @@ function columnKey({ pages, planet, radiusM }: LifeAsk) {
   const { at, cells, finest, side, way } = pages!;
   return JSON.stringify([planet, radiusM, finest, side, way, cells.map(({ page, step }) => [page, step, at[page]])]);
 }
+const stageKey = ({ preview, ...job }: PageJob) => JSON.stringify([preview && ('h' in preview ? 'form' : 'season'), job]);
 const fixed = (j: LifeAsk) => keyOf(j.planet, j.radiusM);
 
 // source: tools/perf/arrivals.test.ts, land/store.ts for geology, maps/ground.ts and living/clouds.ts
@@ -43,14 +43,15 @@ export const planetPlan = { id: 'planet', jobs: {
   // source: seed 1 A1, 36 ms for the 4 by 8 crust and 9 ms for the six faces, 283 ms for the cold seasonal solve.
   form: { estimateMs: 45, keep: 'first-form-1', openingMs, alone: regionOwner, remember: true, key: surfaceKey },
   season: { estimateMs: 283, keep: 'first-season-1', remember: true, key: surfaceKey },
-  preview: { sector, shared: 'preview', estimateMs: 2, remember: true, sliceMs: () => SHORT_MS,
-    key: ({ preview, ...job }: PageJob) => JSON.stringify([preview && 'h' in preview ? 'form' : 'season', job]) },
-  // source: district work shares the worker that opens the dated ground source, using the ground job estimate until measured.
-  district: { estimateMs: 1000, remember: true, alone: ({ district }: DistrictJob) => 'ground ' + district.address },
+  preview: { sector, shared: 'preview', estimateMs: 2, remember: true, sliceMs: () => SHORT_MS, key: stageKey },
+  // source: seed 1 A1 in Node, .5 to .9 s for each hand's own opening once the star and the map are known, then 2 to 290 ms a page and 60 to 750 ms with its heights and soils.
+  district: { estimateMs: 150, keep: 'district-1', remember: true, sector },
   page: { estimateMs: 50, keep: 'page-1', remember: true },
   patch: { estimateMs: 2, remember: true, sector, openingMs, alone: regionOwner,
     // source: seed 1 A1 twin, 0.9 to 4.1 ms per open planet patch, including every row.
     sliceMs: ({ land, radiusM }: PageJob) => inWorker(land) || land.planet && held(land.planet, radiusM) ? SHORT_MS : 0 },
+  // source: Europa ridges in Node, 12 ms a page over 2,278 pages, up to 280 ms for the first on a new place.
+  relief: { sector, shared: 'preview', estimateMs: 12, openingMs, alone: regionOwner, remember: true, sliceMs: () => SHORT_MS, key: stageKey },
   deep: { estimateMs: 60000, keep: 'deep-1', openingMs, alone: regionOwner, remember: true, sector, sliceMs: () => SHORT_MS },
   // source: seed 1 A1, twin 3713 ms for the climate and globe.
   globe: { estimateMs: 3700, key: fixed, keep: 'globe-1', remember: true },
@@ -109,7 +110,7 @@ export function askLife<T>(jobs: Jobs, job: LifeAsk, reason: Reason, signal?: Ab
 
 export function groundPage(jobs: Jobs, job: PageJob, reason: Reason, signal?: AbortSignal, errorPx?: () => number) {
   if (job.district) return jobs.request<Answer<ReturnType<typeof pageOf>>>(planetPlan, 'district', job, reason, signal, errorPx);
-  return jobs.request<ReturnType<typeof pageOf>>(planetPlan, job.preview ? 'preview' : job.side ? 'patch' : inWorker(job.land) ? 'deep' : 'page', job, reason, signal, errorPx).then(succeeded);
+  return jobs.request<ReturnType<typeof pageOf>>(planetPlan, job.relief ? 'relief' : job.preview ? 'preview' : job.side ? 'patch' : inWorker(job.land) ? 'deep' : 'page', job, reason, signal, errorPx).then(succeeded);
 }
 
 export function stands(job: StandJob): Promise<Stand[]> {

@@ -5,41 +5,14 @@ import { sharesOf } from '../../../../../../src/kinds/land/planet/living/air/ear
 import { expect, it } from 'vitest';
 import { LOOKS, lookMatrix, lookUniform } from '../../../../../../src/engine/render/camera/graph/looks';
 import { OLD_FILMS } from '../../../../../../src/engine/run/config/films';
-import { FILM, sceneLevels, sceneLook } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
+import { sceneLook } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
 import { LAND_VIEWS, landScene } from '../../../../../../src/kinds/land/planet/land/views';
 import { livingScene } from '../../../../../../src/kinds/land/planet/living/example';
 import { EYE_WAVELENGTHS_UM } from '../../../../../../src/core/physics/light/filters/cones';
-import { radiance } from '../../../../../../src/core/physics/light/planck';
 
 const worldOf = (id: string) => id === 'wet-world' ? livingScene('wet') : landScene(LAND_VIEWS.find(v => v.id === id)!);
 
-const eye = { channels: EYE_WAVELENGTHS_UM.map((um): [number, number][] => [[um, 1]]), z: 0 }, screen = (x: number) => 255 * (x < .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055);
-const drawn = (x: number, k: number) => { const t = (Math.asinh(k * x) / Math.asinh(k)) ** LOOKS.eye.contrast;
-return .99 * t * (1 + t ** LOOKS.eye.shoulder) ** (-1 / LOOKS.eye.shoulder); };
-it('lays the look over the film curve of the old pictures', () => {
-  // source: stellar illuminance 133100 lux, diffuse white card radiance divided by π
-  const old = (c: number) => 1 - Math.exp(-((133100 / Math.PI * 1.3 / 28000 * c) ** 1.38)),
-    at = Array.from({ length: 60 }, (_, i) => .01 * 120 ** (i / 59)),
-    off = at.map(c => screen(drawn(c / FILM.eye.white, FILM.eye.stretch)) - screen(old(c)));
-  expect(Math.sqrt(off.reduce((s, x) => s + x * x, 0) / off.length)).toBeLessThan(2); expect(Math.max(...off.map(Math.abs))).toBeLessThan(6);
-});
-it('takes each old picture at its own exposure, in its own look alone', () => {
-  const at = (id: string) => sceneLevels(worldOf(id), 'eye', eye)!.white, globe = at('globe-full');
-  expect(worldOf('low-orbit').exposed).toBe(.5);
-  expect(worldOf('plane').exposed).toBe(.1);
-  expect(globe / at('low-orbit')).toBeCloseTo(2 ** .5, 6); expect(globe / at('plane')).toBeCloseTo(2 ** .1, 6);
-  expect(sceneLevels(worldOf('low-orbit'), 'gallery', eye)).toBeNull();
-  expect(sceneLevels(worldOf('wet-world'), 'eye', eye)).toBeNull();
-  expect(sceneLevels(null, 'eye', eye)).toBeNull();
-});
-it('has its white in the light that the trace gives a white card', () => {
-  const s = worldOf('globe-full'),
-    sun = s.spheres[0]!,
-    world = s.spheres[1]!,
-    far = Math.hypot(...sun.position.map((x, i) => x - world.position[i]!)),
-    middle = radiance(sun.temperatureK, EYE_WAVELENGTHS_UM[1], 0) * (sun.radiusM / far) ** 2 * (Math.PI / 648000) ** 2;
-  const card = sceneLevels(s, 'eye', eye)!.white * OLD_FILMS['planet-clouds'].card / middle; expect(card).toBeGreaterThan(.9); expect(card).toBeLessThan(1.1);
-});
+const eye = { channels: EYE_WAVELENGTHS_UM.map((um): [number, number][] => [[um, 1]]), z: 0 };
 it('shows a white card in its sun as white, in its own look alone, and leaves the look as it is', () => {
   const s = worldOf('low-orbit'),
     look = sceneLook(s, LOOKS.eye, 'eye', eye)!;
@@ -95,10 +68,8 @@ it('shows brightness where the old program drew it, and a pixel\'s light elsewhe
   }
   expect([...at(LOOKS.eye)]).toEqual([1, 1, 1]); expect(worldOf('mars-orbit').drew).toBeUndefined();
 });
-it('holds the levels of an old picture by its own film', () => {
-  const s = worldOf('low-orbit'),
-    plain = { ...s, film: undefined };
-  expect(sceneLevels(s, 'eye', eye)!.white / sceneLevels(plain, 'eye', eye)!.white).toBeCloseTo(1 / OLD_FILMS['planet-clouds'].card / FILM.eye.white, 6);
+it('develops an old picture by its own film', () => {
+  const s = worldOf('low-orbit');
   const u = lookUniform(sceneLook(s, LOOKS.eye, 'eye', eye), 400, 1);
   expect(u[3]).toBe(3);
   expect(u[12]).toBeCloseTo(1.38, 6);

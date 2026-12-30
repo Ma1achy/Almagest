@@ -1,7 +1,7 @@
 import type { CameraState } from '../camera/flight/state';
 import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { viewAxes } from '../camera/flight/view-axes';
-import type { FlatFirstStars, FlatStars } from '../debug-picture/stars';
+import type { FlatFirstStars, FlatStars } from '../debug-picture/points/stars';
 import type { FlatSpace } from '../debug-picture/scene';
 import { mpcToMetres } from '../../simulate/web/entries';
 import { type WebCell, type WebTree } from '../web/tree';
@@ -49,7 +49,7 @@ export function galaxies(source: Galaxies, tree: WebTree, { frame, cell: origin 
     steady: true,
     *here(cell, eye) {
       if (!('node' in cell)) {
-        if (resident?.first || resident?.stars) {
+        if (resident) {
           const local = home(resident, eye);
           if (local.radiusM * eye.focalPx > OPEN_PX * local.distanceM) yield local;
         }
@@ -60,12 +60,12 @@ export function galaxies(source: Galaxies, tree: WebTree, { frame, cell: origin 
         const d: Vec3 = [tree.xMpc[number]! - x, tree.yMpc[number]! - y, tree.zMpc[number]! - z], awayM = mpcToMetres(Math.hypot(...d));
         const boundM = starsWithinM(tree.haloMassSun[number]!), widePx = boundM * eye.focalPx / awayM;
         const galaxy = widePx > OPEN_PX && inPicture(d, boundM / mpcToMetres(1), eye) ? source.open(tree, number, widePx) : undefined;
-        if (galaxy === resident || !galaxy?.first && !galaxy?.stars) continue;
+        if (!galaxy || galaxy === resident) continue;
         yield home(galaxy, eye);
       }
     },
     size: ({ distanceM, radiusM }) => ({ distanceM, radiusM, errorM: radiusM / OPEN_PX }),
-    children: () => ['stars'],
+    children: ({ galaxy }) => galaxy.first || galaxy.stars ? ['stars'] : [],
     flat() {},
   };
 }

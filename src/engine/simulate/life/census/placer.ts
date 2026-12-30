@@ -7,7 +7,7 @@ import { cubeCellAreaM2, type SphereCell } from '../../../../makers/life/biosphe
 import type { Answer } from '../../../../universe/address/faces';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { Moment } from '../../../../universe/time/clock';
-import { cellLevel } from '../../../run/things/strewn';
+import { cellLevel } from '../../../run/things/ground/strewn';
 import type { CensusAt, CensusEntry, CrowdForm } from './form';
 
 export interface Grounds {

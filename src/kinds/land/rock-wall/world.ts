@@ -5,7 +5,7 @@ import { worldKind } from '../../../engine/run/things/kind';
 import type { Made } from '../../../makers/shared/records/things';
 import type { Quat } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import { madeCell } from '../../../engine/run/things/made-land';
+import { madeCell } from '../../../engine/run/things/ground/made';
 import { packNormal } from '../../../core/math/geometry/normal';
 import { GROUND_MAKER, VALLEY_MAKER, WALL_POINT, dropsOf, isRiver, wallAt, wallsOf, type Drop, type Maker } from '../../../makers/land/local-ground/core';
 import type { Mist } from '../../../makers/shared/records/air/mist';

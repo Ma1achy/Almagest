@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { insideAtDepth, SOLAR_SYSTEM_PRESETS } from '../../../../../src/makers/cosmos/interiors/face';
-import { placesInside } from '../../../../../src/makers/cosmos/interiors/places/places';
+import { placesInside } from '../../../../../src/makers/cosmos/interiors/places/index';
 import { blackHoleInside } from '../../../../../src/makers/cosmos/interiors/stars/black-hole';
 
 it('reports Schwarzschild vacuum from the horizon to the singularity without static fluid readings', () => {

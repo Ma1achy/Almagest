@@ -5,7 +5,7 @@ import { LOOK, flat, samples } from './twin';
 import { run } from './probe';
 import type { Bands } from '../../../../../src/core/physics/light/emission/bands';
 import { radiance } from '../../../../../src/core/physics/light/planck';
-import { matterOf } from './initial-matter';
+import { matterOf } from './initial';
 // source: matterSun and matterOver at 1fd772e27 with the seeded inputs in these tests.
 import mixes from './over.json';
 import { mixMatter } from './over';

@@ -1,4 +1,4 @@
-import { goodOf } from './goods';
+import { goodOf } from './index';
 
 export interface Market { readonly address: string; readonly price: number; readonly surplusKg: number; readonly shortKg: number }
 export interface Road { readonly from: string; readonly to: string; readonly lengthKm: number; readonly costPerTonneKm: number; readonly speedMs: number }

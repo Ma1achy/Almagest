@@ -1,3 +1,4 @@
+import type { StarQuestion, StarReading } from './addressed';
 import { attempt, failed } from '../../core/result';
 import type { DrawMessage, DrawRequest, GalaxyDraw } from '../../session/galaxy/draw';
 import type { Answer } from '../../universe/address/faces';
@@ -14,6 +15,7 @@ export interface DrawSource {
 }
 
 interface Visit {
+  star(ask: StarQuestion): Promise<Answer<StarReading>>;
   draw(ask: DrawRequest): DrawSource;
   hosts(): Promise<Answer<ArrayBuffer>>;
 }
@@ -53,7 +55,7 @@ export function shareDraws(worker: Worker, seed: number, how: Common) {
       },
     };
   }
-  const visit = { draw: request, hosts: () => read<ArrayBuffer>('hosts') };
+  const visit = { draw: request, star: (star: StarQuestion) => read<StarReading>({ star }), hosts: () => read<ArrayBuffer>('hosts') };
   visits.set(key, visit);
   return () => {
     if (visits.get(key) === visit) visits.delete(key);

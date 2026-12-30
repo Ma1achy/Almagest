@@ -3,8 +3,8 @@ import latticeWgsl from '../../../../../../../src/core/random/lattice.wgsl?raw';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import phaseWgsl from '../../../../../../../src/engine/render/shaders/phase.wgsl?raw';
-import lace from '../../../../../../../src/engine/render/waters/lace.wgsl?raw';
-import froth from '../../../../../../../src/engine/render/waters/froth.wgsl?raw';
+import lace from '../../../../../../../src/engine/render/waters/foam/lace.wgsl?raw';
+import froth from '../../../../../../../src/engine/render/waters/foam/froth.wgsl?raw';
 import rest from '../../../../../../../src/kinds/land/planet/living/sea/lace.wgsl?raw';
 import { answer, seaCore } from '../../../../../../../src/makers/land/sea/core';
 

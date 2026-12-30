@@ -5,7 +5,7 @@ import type { SphereCell } from '../../../../makers/life/biospheres/fields';
 import { faceOf } from '../../../../core/math/geometry/cube';
 import type { Answer } from '../../../../universe/address/faces';
 import { seconds, YEAR_S, type Moment } from '../../../../universe/time/clock';
-import { cellLevel } from '../../../run/things/strewn';
+import { cellLevel } from '../../../run/things/ground/strewn';
 import type { CensusEntry, CrowdForm } from './form';
 import { cellSideM, dirIn, type CellCrowd, type Grounds, type Placer } from './placer';
 

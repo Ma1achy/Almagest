@@ -33,7 +33,15 @@ it('follows scripts in the page itself', () => {
 it('loads flat stellar band transport without opening the film stock catalogue', () => {
   const info = barePage(read('.'));
   expect(info.files).toContain('src/makers/cosmos/galaxy/spectrum/transport.ts');
-  expect(info.files).not.toContain('src/makers/cosmos/galaxy/spectrum/film-device.ts');
+  expect(info.firstFiles).not.toContain('src/makers/cosmos/galaxy/spectrum/film-device.ts');
+});
+
+it('keeps deferred dependencies in the full graph and out of the first load', () => {
+  const main = 'src/app/main.ts', deferred = 'src/app/deferred.ts', shared = 'src/app/shared.ts';
+  const files = new Map([[main, "import './shared'; void import('./deferred');"], [deferred, "import './shared';"], [shared, '']]);
+  const result = barePage(files);
+  expect(result.firstFiles).toEqual([main, shared]);
+  expect(result.files).toEqual([deferred, main, shared]);
 });
 
 it('opens the ground maker on demand while keeping to the flat shader, its views and the table of matter', () => {
@@ -90,7 +98,7 @@ it('reaches the real flat host and worker from the standalone page without photo
   expect(info.files).toContain('src/session/workers/address.worker.ts');
   expect(info.files).toContain('src/session/frames.ts');
   expect(info.files).not.toContain('src/kinds/index.ts');
-  expect(info.files).toContain('src/engine/render/debug-picture/stars.ts');
+  expect(info.files).toContain('src/engine/render/debug-picture/points/stars.ts');
   expect(info.files).toContain('src/universe/catalogue/index.ts');
   expect(info.files).not.toContain('src/engine/renderer.ts');
   expect(info.files).not.toContain('src/engine/renderer-owner.ts');

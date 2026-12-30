@@ -16,6 +16,11 @@ it.each(['crag', 'samples'])('uses deterministic powers in the %s terrain page c
   const file = `src/kinds/land/planet/land/page/${name}.ts`;
   expect(rules({ [file]: readFileSync(file, 'utf8') })).not.toContain('exact');
 });
+it('reads the cell underfoot without a dependency on sound', () => {
+  const paths = ['src/engine/simulate/solid/underfoot.ts', 'src/engine/sound/room/cells.ts'];
+  const files = Object.fromEntries(paths.map(path => [path, readFileSync(path, 'utf8')]));
+  expect(rules(files)).not.toContain('engine-layer');
+});
 it('keeps rock-wall, reef, and first-light sources and fixtures portable', () => {
   const folders = [
     'src/kinds/land/rock-wall',

@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import type { BareSteer } from '../../../../src/app/flight/steer';
 import { rampKey } from '../../../../src/app/views/page.dev';
+import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
+import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
 import type { BareSession } from '../../../../src/session/index';
 import { doctor } from '../../../../src/ui/agent/doctor.dev';
 import { set } from '../../../../src/ui/agent/more.dev';
@@ -8,7 +10,11 @@ import { parse } from '../../../../src/ui/verbs.mjs';
 
 it('reports one frame fault once and includes the worker fault for a missing frame', async () => {
   const session = {
-    flat: { numbers: { error: 'Frame rows failed' }, answer: { reading: { faults: ['Frame rows failed'], late: [] } }, host: { stats: {} } },
+    debug: { ...DEBUG },
+    flat: {
+      startup: {}, scene: new FlatScene(), numbers: { error: 'Frame rows failed' }, host: { stats: {} },
+      answer: { reading: { eye: { address: '' }, faults: ['Frame rows failed'], late: [] } },
+    },
     camera: { mode: 'orbit', width: 24, height: 24 }, gpu: { phase: 'ready' }, clock: { now: 0n }, obs: {}, faces: async () => ({ cards: [], take: vi.fn() }),
   } as unknown as BareSession;
   expect((await doctor(session)).checks.find(check => check.of === 'errors')).toMatchObject({ says: '1: Frame rows failed' });

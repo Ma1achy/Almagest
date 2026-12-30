@@ -1,3 +1,4 @@
+import { rememberStar, type StarNote } from '../../search/distance/notes';
 import { work } from '../../engine/run/jobs/index';
 import { FlatBodies } from '../bodies';
 import { SIDE } from '../things/ground';
@@ -11,5 +12,6 @@ async function groundCrew(wake: (news?: News) => void) {
 
 export function pageCrew(wake: (news?: News) => void) {
   installJobPort();
-  return { jobs: work(), ground: () => groundCrew(wake) };
+  const jobs = work();
+  return { jobs, ground: () => groundCrew(wake), opened: (star: StarNote) => rememberStar(star, jobs) };
 }

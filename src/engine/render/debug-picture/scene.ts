@@ -5,7 +5,7 @@ import { Table } from '../../../core/memory/table';
 import { VolumeShelf, type VolumeNews } from '../picture/volume-shelf';
 import { RELIEF_WORDS } from '../ground/relief';
 import { SOIL_WORDS } from '../matter/surface/soil';
-import { Spectra } from './spectra';
+import { Spectra } from './light/spectra';
 import { broken } from '../../../core/result';
 import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
 import { FlatRows, type FlatEdits } from './rows';

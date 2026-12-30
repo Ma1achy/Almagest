@@ -1,6 +1,6 @@
 // source: e0d9805e3 kinds/nebula/hii-map.ts, the old engine's own walk through a front
 import { octEncode, octWrap, shellDepth, shellVolume } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front';
-import { HII_CHANNELS, hiiTexel, type HiiLevel, type HiiMap } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front-map';
+import { HII_CHANNELS, hiiTexel, type HiiLevel, type HiiMap } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front/map';
 
 function bilinear(lv: HiiLevel, u: number, v: number, out: Float64Array, scale: number) {
   const n = lv.n, x = u * n - 0.5, y = v * n - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;

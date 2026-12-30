@@ -8,7 +8,8 @@ import { LEAF_M, hasSubstance, substance } from '../../../../core/physics/matter
 import { TREES, tipPaint } from '../../../../makers/life/flora/trees/all';
 import type { FormKey } from './form';
 import { partsOf, wholeOf, type Part } from './parts';
-import { handOverM, tallOf } from './sown';
+import { handOverM } from './sown';
+import { tallOf } from './height';
 
 export interface Tree { form: FormKey; turned?: number; size: number; own: number; reachM: number; tallM: number; seenM: number; crown: Vector3; thickM: number; open?: number }
 interface Matter { leaf: MaterialRow; twig: MaterialRow; ridge: MaterialRow; furrow: MaterialRow; crust: MaterialRow; moss: MaterialRow; tip: MaterialRow }

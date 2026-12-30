@@ -4,7 +4,7 @@ import { defaultCamera } from '../../../../../src/engine/render/camera/flight/st
 import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import { SCREEN } from '../../../../../src/engine/render/debug-picture/scene';
 import { FrameLight } from '../../../../../src/engine/render/debug-picture/light';
-import { surfacePass } from '../../../../../src/engine/render/debug-picture/surface-pass.gpu';
+import { surfacePass } from '../../../../../src/engine/render/debug-picture/surface/pass.gpu';
 import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
 import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';

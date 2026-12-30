@@ -13,7 +13,7 @@ export function inquiry(selection: BareSelection, request: BareRequest, ask: Inq
     const address = catalogueAddress(ask.address);
     return address.ok ? await selection.around.axesAt(address.value) : address;
   };
-  if (ask.of === 'galaxy-near') return async () => selection.around.nearest({ start: startOf(ask.start), fromMpc: [...ask.fromMpc] }) ?? null;
+  if (ask.of === 'galaxy-near') return () => selection.around.nearest({ start: startOf(ask.start), fromMpc: [...ask.fromMpc] });
   const out = selection.out;
   out.owners = new Map();
   out.beside = [];

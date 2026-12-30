@@ -4,7 +4,7 @@ import { gasMedium } from '../medium';
 import { arcBetween, gradientAt } from './gradient';
 import { octavePower } from './interference';
 import { overGround } from './surface';
-import { traceBouncePaths } from './bounces';
+import { traceBouncePaths } from './paths/bounces';
 
 it('keeps both signs of coherent pressure without a floor and resolves an octave over snow', () => {
   expect(octavePower(500, 1, 0, () => ({ re: 1, im: 0 }))).toBe(4);

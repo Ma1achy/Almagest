@@ -1,25 +1,31 @@
 import { expect, it, vi } from 'vitest';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
+import { STORE, texelM } from '../../../../../src/core/math/geometry/cube';
 import { FlatBodies } from '../../../../../src/session/bodies';
 import { SIDE } from '../../../../../src/session/things/ground';
 import type { GroundBody } from '../../../../../src/engine/render/level/system';
 import type { Eye } from '../../../../../src/engine/render/level/world';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
+import { pageRelief } from '../../../../../src/engine/render/ground/relief';
 import type { PageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
+import { FADE } from '../../../../../src/kinds/land/planet/land/page/table';
 import type { Patch } from '../../../../../src/kinds/land/planet/land/ground/patch';
 
 it('leaves a seeded ground, returns to the same vertices and makes no patch again', () => {
   const own = universeFrame();
   const body = { address: 'land', sphere: { radiusM: 6.4e6, land: { seed: 1, gravity: 9.8, oldestGyr: 4 } },
     own, view: { eye: [0, 0, 8400], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 400, widthPx: 800, heightPx: 600 } } as GroundBody;
-  const ask = vi.fn<PageMaker<Patch>['ask']>((_job, done) => done({
+  const height = new Float32Array(2 * STORE ** 2);
+  const ask = vi.fn<PageMaker<Patch>['ask']>((job, done) => done({
     heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0,
     shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined,
+    ...job.relief && { relief: pageRelief({ height }, SIDE, texelM(job.radiusM, job.level)) },
   }, 1));
   const bodies = new FlatBodies(() => {}, () => ({ ask, stop() {} }));
   const level = bodies.level(), eye = {} as Eye;
+  let nowS = 0;
   function draw() {
-    bodies.begin();
+    bodies.begin([], nowS += FADE);
     const scene = new FlatScene();
     const cells = [...level.here(body, eye)];
     for (const cell of cells) level.flat(cell, eye, scene, 5, 2);
@@ -27,8 +33,11 @@ it('leaves a seeded ground, returns to the same vertices and makes no patch agai
     return cells.map(cell => cell.ground.page(cell.patch)?.pointsM);
   }
   let first = draw();
-  for (let i = 0; i < 60 && bodies.late; i++) first = draw();
+  for (let i = 0; i < 60 && (bodies.late || bodies.sheets || bodies.refining); i++) first = draw();
   expect(bodies.late).toBe(0);
+  expect(bodies.sheets).toBe(0);
+  expect(bodies.refining).toBe(false);
+  expect(ask.mock.calls.some(([job]) => job.relief)).toBe(true);
   expect(first.length).toBeGreaterThan(6);
   ask.mockClear();
   bodies.begin();
@@ -52,7 +61,7 @@ it('grows a patch out of its parent by its size in the picture, whatever the hou
   const from = (upKm: number) => ({ eye: [0, 0, 6400 + upKm], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 100, widthPx: 800, heightPx: 600 }) as GroundBody['view'] & {};
   const look = (upKm: number) => {
     const view = from(upKm);
-    for (let i = 0; i < 4; i++) for (const p of ground.select(view, true)) ground.flat(new FlatScene(), 0, p, 2, view);
+    for (let i = 0; i < 4; i++) for (const p of ground.select(view, true)) ground.flat(new FlatScene(), 0, p, view);
     return ground.select(view, true).find(p => p.name.level === 1 && p.name.face === 4 && !p.name.i && !p.name.j && p.slot >= 0);
   };
   const parts: number[] = [];

@@ -7,15 +7,15 @@ export default {
   onlyWith: 'peoples',
   reads: ['vehicles', 'networks', 'peoples', 'substances', 'weather', 'waters'],
   gives: { vehicles: { from: ['networks', 'peoples', 'substances', 'weather', 'waters'],
-    open: (take, universe) => import('../../../engine/simulate/ways/vehicles').then(module => module.openVehicles(take, universe.seed)),
+    open: (take, universe) => import('../../../engine/simulate/ways/vehicle/index').then(module => module.openVehicles(take, universe.seed)),
   } },
   fields: { open: async () => {
-    const { vehicleFields } = await import('../../../engine/simulate/ways/vehicle-field');
+    const { vehicleFields } = await import('../../../engine/simulate/ways/vehicle/fields');
     const { thicknessField } = await import('./inspection');
     return [...vehicleFields, thicknessField] as const;
   } },
   doctor: async (ask, take) => {
-    const { vehicleDoctor } = await import('../../../engine/simulate/ways/vehicle-verb');
+    const { vehicleDoctor } = await import('../../../engine/simulate/ways/vehicle/verb');
     const traffic = await vehicleDoctor(ask, take);
     if (!ask.address || !take || traffic?.state !== 'healthy') return traffic;
     const { placeParts } = await import('../../../universe/address/place-key');
@@ -50,7 +50,7 @@ export default {
         const { inspectFittings } = await import('./inspection');
         return inspectFittings({ address, moment: ask.moment }, ask.take);
       }
-      return (await import('../../../engine/simulate/ways/vehicle-verb')).vehicleVerb(ask);
+      return (await import('../../../engine/simulate/ways/vehicle/verb')).vehicleVerb(ask);
     },
   }],
 } satisfies Plug;

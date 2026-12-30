@@ -2,7 +2,7 @@
 import { facesOf } from '../../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../../engine/run/things/kind';
 import type { Item, Made } from '../../../makers/shared/records/things';
-import { madeCell } from '../../../engine/run/things/made-land';
+import { madeCell } from '../../../engine/run/things/ground/made';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { around } from '../../../engine/simulate/light/around';
 import { packNormal } from '../../../core/math/geometry/normal';

@@ -1,5 +1,5 @@
 import type { MaterialRow } from '../../../../core/physics/matter/types';
-import { gridFaces } from '../../debug-picture/sphere';
+import { gridFaces } from '../../debug-picture/surface/sphere';
 import type { GroundSamples } from '../gives';
 import { DEPOSIT_WORDS, GROUND_SIDE, nodeFields } from './soil';
 

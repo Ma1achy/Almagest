@@ -1,5 +1,5 @@
 // #import ./noise.wgsl
-// #import ./blocks-helpers.wgsl
+// #import ./blocks/placement.wgsl
 
 // source: legacy crags/crags/src/mass.rs Mass::stand + Mass::at_near using caller-supplied rock_field_outline(p)
 fn rock_crag_field_eval(pos_m: vec3f, pixel_m: f32, rec: array<f32, 32>) -> array<f32, 12> {

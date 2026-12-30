@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { BATCH_LATE_MS, FIRST_RAYS, liveRaysPerFrame, passesOf, raySweeps, raysPerTile, TileBatch, tileSpread, type SentTiles } from '../../../../../src/engine/render/picture/work-bounds';
+
+const TILE_PX = 16, GUARD_MS = 100, ESTIMATE = liveRaysPerFrame(0, 4, 2);
+interface Size { readonly across: number; readonly down: number }
+const small: Size = { across: 30, down: 17 }, large: Size = { across: 60, down: 38 };
+/** What sixteen rays cost in the tile at these shares of the frame, in milliseconds, and what a dispatch waits for its slowest ray. */
+interface Chip { readonly tileMs: (u: number, v: number) => number; readonly baseMs: number }
+
+const sky: Chip = { tileMs: () => .003, baseMs: 0 };
+const giant: Chip = { tileMs: (u, v) => Math.hypot(u - .5, v - .5) < .3 ? 10 : .003, baseMs: 0 };
+const giantAllOver: Chip = { tileMs: () => 10, baseMs: 0 };
+const farGiant: Chip = { tileMs: (u, v) => Math.hypot(u - .5, v - .5) < .06 ? 10 : .003, baseMs: 0 };
+// source: MEASURED before the home galaxy (30 December 2026)
+const galaxy: Chip = { tileMs: (u, v) => Math.hypot(u - .5, v - .5) < .35 ? .45 : .003, baseMs: 15 };
+const ground: Chip = { tileMs: (_, v) => v > .5 ? 4 : .5, baseMs: 5 };
+
+interface Flown { readonly sent: SentTiles; readonly ms: number; readonly each: readonly number[]; readonly sweep: number }
+
+function look(batch: TileBatch, chip: Chip, { across, down }: Size, waiting: Flown[] = [], late = 3) {
+  const tiles = across * down, spread = tileSpread(tiles), flown: Flown[] = [];
+  const cost = (i: number) => { const tile = i * spread % tiles; return chip.tileMs((tile % across + .5) / across, (Math.floor(tile / across) + .5) / down) / 16; };
+  raySweeps(tiles, TILE_PX, 4, perTile => batch.room(perTile, ESTIMATE)).forEach(({ stride, share }, sweep) => {
+    const perTile = raysPerTile(TILE_PX, stride) * share;
+    for (let first = 0; first < tiles;) {
+      const sent = batch.next(first, tiles - first, perTile, ESTIMATE);
+      const each = sent.passes.map(pass => { let ms = chip.baseMs; for (let i = pass.first; i < pass.first + pass.count; i++) ms += cost(i) * perTile; return ms; });
+      const one = { sent, ms: each.reduce((a, b) => a + b, 0), each, sweep };
+      flown.push(one);
+      waiting.push(one);
+      if (waiting.length > late) { const done = waiting.shift()!; batch.told(done.sent, done.each); }
+      first += sent.count;
+    }
+  });
+  return flown;
+}
+const opened = (stamped = true) => { const batch = new TileBatch(stamped); batch.open('here', true); return batch; };
+const most = (flown: readonly Flown[]) => Math.max(...flown.map(({ ms }) => ms));
+
+it('sends what is estimated without a clock', () => {
+  const batch = opened(false), count = Math.min(2280, Math.floor(ESTIMATE / 16));
+  expect(batch.next(0, 2280, 16, ESTIMATE).count).toBe(count);
+  batch.told(batch.next(0, 2280, 16, ESTIMATE), [200]);
+  expect(batch.next(0, 2280, 16, ESTIMATE).count).toBe(count);
+});
+
+describe.each([['480 x 270', small], ['960 x 600', large]] as const)('at %s', (_, size) => {
+  const views = { giant, giantAllOver, farGiant, galaxy, ground, sky };
+
+  it.each(Object.entries(views))('no submission is late before %s, whatever stood there before', (name, now) => {
+    for (const before of [sky, galaxy]) {
+      const batch = opened(), waiting: Flown[] = [];
+      look(batch, before, size, waiting);
+      batch.open('the eye has jumped', true);
+      const flown = look(batch, now, size, waiting);
+      expect(flown[0]!.sent.rays).toBeLessThanOrEqual(FIRST_RAYS);
+      expect(most(flown), name).toBeLessThanOrEqual(BATCH_LATE_MS);
+    }
+  });
+
+  it('has rays all over the frame soon', () => {
+    const rays = (chip: Chip) => look(opened(), chip, size).filter(({ sweep }) => sweep === 0).length;
+    expect(rays(sky)).toBeLessThanOrEqual(15);
+    expect(rays(galaxy)).toBeLessThanOrEqual(15);
+  });
+
+  it('stays under the guard where the cost of a ray grows by a fifth from frame to frame without a new view', () => {
+    const batch = opened(), waiting: Flown[] = [];
+    look(batch, sky, size, waiting);
+    let worst = 0;
+    for (let ms = .003; ms <= 10; ms *= 1.2) {
+      const tiles = size.across * size.down, sweep = raySweeps(tiles, TILE_PX, 4, perTile => batch.room(perTile, ESTIMATE))[0]!, perTile = raysPerTile(TILE_PX, sweep.stride), sent = batch.next(0, tiles, perTile, ESTIMATE);
+      const each = sent.passes.map(({ count }) => count * perTile * ms / 16), one = { sent, each, sweep: 0, ms: each.reduce((a, b) => a + b, 0) };
+      worst = Math.max(worst, one.ms);
+      waiting.push(one);
+      if (waiting.length > 3) { const done = waiting.shift()!; batch.told(done.sent, done.each); }
+    }
+    expect(worst).toBeLessThanOrEqual(GUARD_MS);
+  });
+});
+
+it('takes a finer first sweep when the whole frame fits in one batch, as when the eye moves on', () => {
+  const batch = opened(), first = () => raySweeps(small.across * small.down, TILE_PX, 4, perTile => batch.room(perTile, ESTIMATE))[0]!.stride;
+  expect(first()).toBe(16);
+  look(batch, sky, small);
+  expect(first()).toBe(4);
+});
+
+it('gives each pixel one ray in its sweeps, and never a tile more than sixteen at once unless the whole frame fits', () => {
+  for (const [tiles, finest, rays] of [[2280, 4, 64], [2280, 4, 1e6], [510, 4, 9000], [200, 2, 64], [200, 2, 1e6], [40, 1, 64], [40, 1, 1e6]] as const) {
+    const sweeps = raySweeps(tiles, TILE_PX, finest, () => rays);
+    expect(sweeps.reduce((sum, { stride, share }) => sum + raysPerTile(TILE_PX, stride) * share, 0)).toBe(TILE_PX ** 2);
+    if (tiles * 64 > rays) for (const { stride, share } of sweeps) expect(raysPerTile(TILE_PX, stride) * share).toBeLessThanOrEqual(16);
+  }
+});
+
+it('does not hear of a view that is gone', () => {
+  const batch = opened();
+  look(batch, sky, large);
+  const old = batch.next(0, 2280, 16, ESTIMATE);
+  batch.open('another', true);
+  const { count } = batch.next(0, 2280, 16, ESTIMATE);
+  batch.told(old, old.passes.map(() => .1));
+  expect(batch.next(0, 2280, 16, ESTIMATE).count).toBe(count);
+});
+
+it('holds each tile once in its passes', () => {
+  for (const count of [1, 57, 400, 2280]) for (const perTile of [1, 3, 16]) {
+    const passes = passesOf({ first: 7, count }, perTile);
+    expect(passes.flatMap(pass => Array.from({ length: pass.count }, (_, i) => pass.first + i))).toEqual(Array.from({ length: count }, (_, i) => 7 + i));
+  }
+});
+
+it('visits every tile once, and any eighth of a sweep lies in all sixteen parts of the frame', () => {
+  for (const [across, down] of [[60, 38], [30, 17], [68, 39], [100, 63], [120, 68], [240, 135], [1, 1], [4, 4]] as const) {
+    const tiles = across * down, spread = tileSpread(tiles), order = Array.from({ length: tiles }, (_, i) => i * spread % tiles);
+    expect(new Set(order).size).toBe(tiles);
+    if (tiles < 500) continue;
+    const share = Math.ceil(tiles / 8);
+    for (let from = 0; from + share <= tiles; from += share) {
+      const parts = new Set(order.slice(from, from + share).map(tile => 4 * Math.floor(4 * Math.floor(tile / across) / down) + Math.floor(4 * (tile % across) / across)));
+      expect(parts.size, `${across} x ${down} from ${from}`).toBe(16);
+    }
+  }
+});

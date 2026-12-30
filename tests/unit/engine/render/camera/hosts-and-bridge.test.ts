@@ -5,7 +5,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { DEFAULT_VISIBLE_BANDS } from '../../../../../src/engine/render/camera/capture/input';
 import { builtInInstrumentRecords } from '../../../../../src/engine/render/camera/capture/presets';
-import { chainForPicture, lensPicturePart, telescopePicturePart, LensHost, TelescopeHost } from '../../../../../src/engine/render/camera/hosts.gpu';
+import { lensPicturePart, telescopePicturePart, LensHost, TelescopeHost } from '../../../../../src/engine/render/camera/hosts.gpu';
 import { createGpuCameraChain, lookPackSource, pictureBridgeSource } from '../../../../../src/engine/render/camera/picture-chain.gpu';
 import { METER_WORDS } from '../../../../../src/engine/render/camera/meter/histogram';
 import { packBridgeParams } from '../../../../../src/engine/render/camera/picture-layout';
@@ -245,21 +245,6 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
     expect(idealOpt.ok).toBe(true);
     expect(computePass.dispatchWorkgroups).toHaveBeenCalledTimes(1);
     idealChain.destroy();
-
-    computePass.dispatchWorkgroups.mockClear();
-    const eyeChain = createGpuCameraChain(sim.device, builtInInstrumentRecords().eye!);
-    const page = chainForPicture(eyeChain, () => ({ moment: 1_000_000n, pixelScaleArcsec: 200, adaptingCdM2: 5, meanRgb: [1, 1, 1], lamps: [{ xPx: 32, yPx: -9, depthM: Infinity, wattsPerM2: [1, 1, 1] }] }));
-    const pictured = { width: 64, height: 48, bands: { channels: [[[0.61, 1]], [[0.55, 1]], [[0.465, 1]]] as [number, number][][], z: 0 }, channels: 3 as never, buffer: dummyBuf, bytes: dummyBuf.size, focalPx: 100, solid: false };
-    const eyeStep = { encoder: step.encoder } as never;
-    expect(page.optics(pictured, eyeStep).ok).toBe(true);
-    const first = computePass.dispatchWorkgroups.mock.calls.length;
-    for (let frame = 0; eyeChain.eyeWaiting > 0 && frame < 30; frame++) expect(page.optics(pictured, eyeStep).ok).toBe(true);
-    const settled = computePass.dispatchWorkgroups.mock.calls.length;
-    expect(page.optics(pictured, eyeStep).ok).toBe(true);
-    expect(computePass.dispatchWorkgroups.mock.calls.length - settled).toBeLessThan(first / 3);
-    expect(eyeChain.eyeNow?.pupilMm).toBeGreaterThan(2);
-    expect(eyeChain.encodeEyeOpening(step.encoder, [64, 32], dummyBuf)).toMatchObject({ ok: true });
-    eyeChain.destroy();
 
     const gpu = { lease, submitted: vi.fn() } as unknown as GpuContext;
     const pictureHosts = new PictureHosts({

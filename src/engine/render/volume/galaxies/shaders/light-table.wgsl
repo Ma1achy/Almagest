@@ -41,15 +41,15 @@ fn galCorners(uvw: vec3f, dim: vec3u) -> GalCorners {
   let yz = clamp(uvw.yz * size.yz - 0.5, vec2f(0.0), size.yz - 1.0);
   let low = floor(vec3f(x, yz));
   let part = vec3f(x, yz) - low;
-  var out: GalCorners;
+  var corners: GalCorners;
   for (var i = 0u; i < 8u; i++) {
     let step = vec3u(i & 1u, (i >> 1u) & 1u, i >> 2u);
     let at = vec3u((u32(low.x + size.x) + step.x) % dim.x, min(vec2u(low.yz) + step.yz, dim.yz - 1u));
     let share = mix(vec3f(1.0) - part, part, vec3f(step));
-    out.cell[i] = (at.z * dim.y + at.y) * dim.x + at.x;
-    out.share[i] = share.x * share.y * share.z;
+    corners.cell[i] = (at.z * dim.y + at.y) * dim.x + at.x;
+    corners.share[i] = share.x * share.y * share.z;
   }
-  return out;
+  return corners;
 }
 
 struct GalLightPlace { corners: GalCorners, fall: f32 }

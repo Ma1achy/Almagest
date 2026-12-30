@@ -12,17 +12,26 @@ import { vtCellSize, VT_LEVEL_MAX } from '../../universe/web/lattice';
 export type LocatedStar = StarAt & { in: StarPlace; massSun: number; atPc?: Vector3 };
 
 export class StarField {
-  readonly refiner = new CameraStarfieldRefiner();
-  private readonly draw;
-  readonly ctx: GalaxyStructureContext;
-  readonly unitPc: number;
+  private readonly model = new CameraStarfieldRefiner();
+  private readonly prepare;
+  protected indexed?: ReturnType<typeof drawFor>;
 
   constructor(params: ProceduralGalaxyParams, protected readonly galaxy: number, protected readonly oldest = Infinity,
-    allRanks = false, prepared?: StellarDraw) {
-    this.draw = drawFor(this.refiner, params, galaxy, oldest, allRanks, prepared);
-    this.ctx = this.draw.ctx;
-    this.unitPc = this.ctx.units.kpcPerUnit * PC_PER_KPC;
+    allRanks = false, private prepared?: StellarDraw) {
+    this.prepare = () => drawFor(this.model, params, galaxy, oldest, allRanks, this.prepared);
   }
+
+  supply(draw: StellarDraw) {
+    if (!this.indexed) this.prepared = draw;
+  }
+
+  private get draw() { return this.indexed ??= this.prepare(); }
+  get refiner() {
+    this.indexed ??= this.prepare();
+    return this.model;
+  }
+  get ctx(): GalaxyStructureContext { return this.draw.ctx; }
+  get unitPc() { return this.ctx.units.kpcPerUnit * PC_PER_KPC; }
 
   get bright() { return this.draw.bright; }
 

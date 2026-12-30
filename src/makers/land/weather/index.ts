@@ -23,7 +23,7 @@ export {
   giantWeatherAt,
   type GiantCloudDeck,
   type GiantWeatherState,
-} from './giants';
+} from './giant/index';
 
 export {
   activeStormsAt,

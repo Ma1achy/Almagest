@@ -1,3 +1,4 @@
+import { rememberStar } from '../search/distance/notes';
 import { shareDraws } from '../search/distance/galaxy';
 import { plannedStepS, type TravelPlan } from '../engine/run/level/forecast';
 import type { WorkState } from '../engine/run/memory/port';
@@ -36,8 +37,6 @@ import type { BareTravel } from './flight/travel';
 import type { Destination } from './workers/address';
 
 const NO_MARKS: ChangeMark[] = [];
-// source: OURS, five questions a second while a galaxy is looked for
-const ASK_AGAIN_MS = 200;
 
 export class BareSession {
   readonly clock: UniverseClock;
@@ -66,7 +65,7 @@ export class BareSession {
     if (worker && this.workerOpened && plan?.search) {
       const landing = this.travel?.landingWish(plan.search.address);
       if (landing) {
-        if (landing.star) work().know('catalogue star', landing.star.key, landing.star);
+        if (landing.star) rememberStar(landing.star, work());
         const sent = attempt(() => worker.postMessage({ landing }), why => ({ kind: 'preparation' as const, why }));
         if (!sent.ok) this.notice('Could not prepare the landing. ' + String(sent.error.why));
       }
@@ -142,13 +141,15 @@ export class BareSession {
   }
 
   async axesNear({ start, fromMpc }: GalaxyWish, wanted: () => boolean): Promise<Result<GalaxyAxes, { kind: 'galaxy visit'; message: string }> | undefined> {
-    while (wanted() && this.flat) {
-      const reply = await this.flat.inquire({ of: 'galaxy-near', start, fromMpc });
-      if (!reply.ok) return failed({ kind: 'galaxy visit', message: reply.error.say });
-      const found = reply.value as Result<GalaxyAxes, { kind: string; message: string }> | null;
-      if (found) return found.ok ? found : failed({ kind: 'galaxy visit', message: found.error.message });
-      await new Promise(done => setTimeout(done, ASK_AGAIN_MS));
-    }
+    const { flat } = this;
+    if (!flat || !wanted()) return;
+    const reply = await flat.inquire({ of: 'galaxy-near', start, fromMpc });
+    if (!wanted()) return;
+    if (!reply.ok) return failed({ kind: 'galaxy visit', message: reply.error.say });
+    const found = reply.value as Result<GalaxyAxes, { kind: string; message: string }> | null;
+    if (found) return found.ok ? found : failed({ kind: 'galaxy visit', message: found.error.message });
+    const fault = flat.answer?.timeFault;
+    return failed({ kind: 'galaxy visit', message: fault ? timeLimitWords(fault) : 'The galaxy could not be opened' });
   }
 
   useAxes(axes: GalaxyAxes) {

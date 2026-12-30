@@ -21,12 +21,37 @@ type Body = Pick<StuffSeed, 'kind' | 'bonding' | 'densityKgM3' | 'grainDensityKg
   | 'heatHeldJKgK' | 'heatLedWMK' | 'index' | 'grainM' | 'permittivity' | 'lossTangent' | 'bodySource'>;
 // source: ESTIMATE, round numbers of the nearest stuff in tables/base.ts for each way of lying; the grain sizes are those the old land patterns were drawn with
 const BODIES: Record<Lies, Body> = {
-  rock: { kind: 'rock', bonding: 'oxide-silicate', densityKgM3: 2500, youngPa: 3e10, poisson: 0.22, lossFactor: 0.02, pullPa: 6e6, pushPa: 7e7, heatHeldJKgK: 800, heatLedWMK: 2.2, index: 1.55, grainM: 4e-4, permittivity: 5, lossTangent: 0.01, bodySource: SRC_ROCKS },
-  crust: { kind: 'mineral', bonding: 'oxide-silicate', densityKgM3: 1700, grainDensityKgM3: 2150, youngPa: 5e9, poisson: 0.2, lossFactor: 0.03, pullPa: 1e6, pushPa: 1e7, heatHeldJKgK: 850, heatLedWMK: 0.8, index: 1.46, grainM: 2e-4, permittivity: 3.6, lossTangent: 0.01, bodySource: SRC_GRAINS },
-  earth: { kind: 'soil', bonding: 'oxide-silicate', densityKgM3: 1450, grainDensityKgM3: 2650, looseHeap: true, bed: { bearingPa: 1.5e5, pieceM: 4e-3 }, youngPa: 6e7, poisson: 0.3, lossFactor: 0.08, pullPa: 1e4, pushPa: 1e5, heatHeldJKgK: 900, heatLedWMK: 0.3, index: 1.53, grainM: 5e-4, permittivity: 3, lossTangent: 0.02, bodySource: SRC_EARTHS },
-  mat: { kind: 'plant', bonding: 'organic', densityKgM3: 1080, grainDensityKgM3: 1300, youngPa: 1e5, poisson: 0.45, lossFactor: 0.3, pullPa: 2e3, pushPa: 5e3, heatHeldJKgK: 3700, heatLedWMK: 0.55, index: 1.36, grainM: 1e-5, permittivity: 45, lossTangent: 0.2, bodySource: SRC_LIVING },
-  growth: { kind: 'plant', bonding: 'organic', densityKgM3: 300, grainDensityKgM3: 1400, youngPa: 1e7, poisson: 0.35, lossFactor: 0.15, pullPa: 1e6, pushPa: 1e6, heatHeldJKgK: 1700, heatLedWMK: 0.1, index: 1.42, grainM: 2e-3, permittivity: 2.5, lossTangent: 0.05, bodySource: SRC_LIVING },
-  ice: { kind: 'ice', bonding: 'volatile-ice', densityKgM3: 850, grainDensityKgM3: 920, youngPa: 5e9, poisson: 0.32, lossFactor: 0.02, pullPa: 8e5, pushPa: 5e6, heatHeldJKgK: 1900, heatLedWMK: 1.8, index: 1.31, grainM: 1e-3, permittivity: 3, lossTangent: 0.001, bodySource: SRC_SNOW },
+  rock: {
+    kind: 'rock', bonding: 'oxide-silicate', densityKgM3: 2500, youngPa: 3e10, poisson: 0.22,
+    lossFactor: 0.02, pullPa: 6e6, pushPa: 7e7, heatHeldJKgK: 800, heatLedWMK: 2.2, index: 1.55,
+    grainM: 4e-4, permittivity: 5, lossTangent: 0.01, bodySource: SRC_ROCKS
+  },
+  crust: {
+    kind: 'mineral', bonding: 'oxide-silicate', densityKgM3: 1700, grainDensityKgM3: 2150, youngPa: 5e9,
+    poisson: 0.2, lossFactor: 0.03, pullPa: 1e6, pushPa: 1e7, heatHeldJKgK: 850, heatLedWMK: 0.8,
+    index: 1.46, grainM: 2e-4, permittivity: 3.6, lossTangent: 0.01, bodySource: SRC_GRAINS
+  },
+  earth: {
+    kind: 'soil', bonding: 'oxide-silicate', densityKgM3: 1450, grainDensityKgM3: 2650, looseHeap: true,
+    bed: { bearingPa: 1.5e5, pieceM: 4e-3 }, youngPa: 6e7, poisson: 0.3, lossFactor: 0.08, pullPa: 1e4,
+    pushPa: 1e5, heatHeldJKgK: 900, heatLedWMK: 0.3, index: 1.53, grainM: 5e-4, permittivity: 3,
+    lossTangent: 0.02, bodySource: SRC_EARTHS
+  },
+  mat: {
+    kind: 'plant', bonding: 'organic', densityKgM3: 1080, grainDensityKgM3: 1300, youngPa: 1e5,
+    poisson: 0.45, lossFactor: 0.3, pullPa: 2e3, pushPa: 5e3, heatHeldJKgK: 3700, heatLedWMK: 0.55,
+    index: 1.36, grainM: 1e-5, permittivity: 45, lossTangent: 0.2, bodySource: SRC_LIVING
+  },
+  growth: {
+    kind: 'plant', bonding: 'organic', densityKgM3: 300, grainDensityKgM3: 1400, youngPa: 1e7,
+    poisson: 0.35, lossFactor: 0.15, pullPa: 1e6, pushPa: 1e6, heatHeldJKgK: 1700, heatLedWMK: 0.1,
+    index: 1.42, grainM: 2e-3, permittivity: 2.5, lossTangent: 0.05, bodySource: SRC_LIVING
+  },
+  ice: {
+    kind: 'ice', bonding: 'volatile-ice', densityKgM3: 850, grainDensityKgM3: 920, youngPa: 5e9,
+    poisson: 0.32, lossFactor: 0.02, pullPa: 8e5, pushPa: 5e6, heatHeldJKgK: 1900, heatLedWMK: 1.8,
+    index: 1.31, grainM: 1e-3, permittivity: 3, lossTangent: 0.001, bodySource: SRC_SNOW
+  },
 };
 
 // source: cloud/land-kinds lands and matter.ts, mass shares of minerals and pigments ground together

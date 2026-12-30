@@ -5,7 +5,6 @@ import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../core/physics/light/planck';
 import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
-import { irradianceWm2 } from '../../../../core/physics/light/stellar';
 import { failed, succeeded } from '../../../../core/result';
 import type { LightScene, Projection, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
 import { inWatts, type Channels } from '../../../../engine/render/picture/bands';
@@ -665,6 +664,7 @@ export function addStarLampsAndFallback(
   hasSurfaceHits: boolean,
 ): void {
   const { focalPx } = scene.view;
+  const drawn = new Set([...scene.points, ...scene.framePoints].map(point => point.emitterId));
   for (const input of inputs) {
     const rec = input.record;
     const centreM = input.sight.camera(sub(rec.positionM, input.sight.eye));
@@ -680,7 +680,7 @@ export function addStarLampsAndFallback(
       positionM: centreM,
       powerW,
     });
-    if (hasSurfaceHits) continue;
+    if (hasSurfaceHits || drawn.has(input.emitterId)) continue;
     const ratio = Math.min(0.999999, rec.radiusM / distM);
     const radiusPx = focalPx * (rec.radiusM / distM) / Math.sqrt(Math.max(1e-12, 1 - ratio * ratio));
     if (radiusPx < RESOLVED_DISC_PX) continue;
@@ -694,7 +694,5 @@ export function addStarLampsAndFallback(
       reflectedWm2Sr: [0, 0, 0],
       transmission: [0, 0, 0],
     });
-    const irr = each(c => irradianceWm2(powerW[c]!, distM));
-    if (irr[0] + irr[1] + irr[2] < 0) continue;
   }
 }

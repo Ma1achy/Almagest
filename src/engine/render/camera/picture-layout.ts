@@ -55,6 +55,8 @@ export interface GpuBrightSource {
   readonly radiusPx?: number;
 }
 
+export type Projection3 = readonly [number, number, number, number, number, number, number, number, number];
+
 function scotopicWeight(nm: number): number {
   const sigma = nm < 507 ? 42 : 46;
   return Math.exp(-0.5 * ((nm - 507) / sigma) ** 2);
@@ -63,7 +65,7 @@ function scotopicWeight(nm: number): number {
 export function spectralProjectionRows(
   instrument: InstrumentRecord,
   bands: readonly LightBand[] = DEFAULT_VISIBLE_BANDS,
-): readonly [number, number, number, number, number, number, number, number, number] {
+): Projection3 {
   if (instrument.medium.kind === 'film') {
     const unitR = new Float32Array([1, 0, 0]);
     const unitG = new Float32Array([0, 1, 0]);
@@ -128,6 +130,7 @@ export interface BridgePackOptions {
   readonly whiteSpan?: number;
   readonly flatCard?: boolean;
   readonly bands?: readonly LightBand[];
+  readonly projection?: Projection3;
 }
 
 export function packBridgeParams(
@@ -143,7 +146,7 @@ export function packBridgeParams(
   const mode = toneModeForInstrument(instrument, opts.alreadySrgb, flatCard);
   u32.set([opts.width, opts.height, opts.stride, mode]);
 
-  const mat = spectralProjectionRows(instrument, bands);
+  const mat = opts.projection ?? spectralProjectionRows(instrument, bands);
   const tone = instrument.tone;
   const key = flatCard && (tone.kind === 'survey' || tone.kind === 'press')
     ? 0.18
@@ -452,8 +455,8 @@ export function packSensorParams(
   const viewportSr = opts.pixelScaleArcsec * opts.pixelScaleArcsec * STERADIANS_PER_ARCSEC2;
   const photositeArcsec = (detector.pixelSizeUm * 1e-3 / Math.max(lens.focalLengthMm, 1e-3)) * ARCSEC_PER_RADIAN;
   const photositeSr = photositeArcsec * photositeArcsec * STERADIANS_PER_ARCSEC2;
-  const effectivePixelSr = instrument.pupil ? viewportSr : Math.min(viewportSr, photositeSr);
-  const photositesPerPixel = instrument.pupil ? 1 : Math.max(1, viewportSr / Math.max(photositeSr, 1e-30));
+  const effectivePixelSr = Math.min(viewportSr, photositeSr);
+  const photositesPerPixel = Math.max(1, viewportSr / Math.max(photositeSr, 1e-30));
 
   const frames = Math.max(1, Math.round(opts.stackCount));
   const noiseSampleCount = frames * photositesPerPixel;

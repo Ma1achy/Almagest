@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix } from '../../../../src/engine/render/camera/flight/state';
+import { selectView } from '../../../../src/engine/render/views/view-choice.dev';
 import { convertVector, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { faceOf } from '../../../../src/core/math/geometry/cube';
 import type { Cell, PlaceContext } from '../../../../src/engine/run/things/kind';
@@ -39,6 +40,7 @@ function topmostStar(session: BareSession): [number, number] {
 
 it('goes from the web of galaxies to the ground by hand, with the web and the stars round the eye on the way', async () => {
   const page = await visit(), { session, settle, picture } = page;
+  selectView(session, 'bare');
   const { BareSteer } = await import('../../../../src/app/flight/steer');
   const steer = new BareSteer(session);
   const DT = 1 / 120;
@@ -66,6 +68,7 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   expect(standsFor).toBeGreaterThan(1000);
   expect(galaxies).toBeLessThanOrEqual(standsFor);
   expect(inSpace(picture(), 0)).toBeGreaterThan(1000);
+  console.log('The input fixture drew the web marks');
   hands({ near: 7 }, DT);
   hands({}, 2);
   await settle();
@@ -87,6 +90,7 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   const sky = picture();
   expect(inSpace(sky, 1)).toBeGreaterThan(5000);
   expect(inSpace(sky, 0)).toBeGreaterThan(0);
+  console.log('The input fixture arrived at the system');
 
   expect(await whileTurning(steer.nearestGround())).toBe(true);
   const trip = session.travel!;
@@ -105,6 +109,7 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   }
   hands({}, 17);
   expect(steer.walking).toBe(true);
+  console.log('The input fixture arrived on foot');
 
   const upright = () => convertVector(up(), solid().ground, trip.stars.frame!) as Vec3;
   const lift = () => { const r = cameraRotationMatrix(session.camera), u = upright(); return { ahead: -(r[6]! * u[0] + r[7]! * u[1] + r[8]! * u[2]), down: r[3]! * u[0] + r[4]! * u[1] + r[5]! * u[2] }; };
@@ -126,6 +131,7 @@ it('goes from the web of galaxies to the ground by hand, with the web and the st
   hands({ forward: 1 }, 4);
   await strides(stood, 2);
   const walkedM = awayM(stood);
+  console.log('The input fixture walked', walkedM, steer.message);
   expect(walkedM, steer.message).toBeGreaterThan(2);
   expect(walkedM).toBeLessThan(60);
   expect(steer.walking).toBe(true);

@@ -11,9 +11,9 @@ import sparksWgsl from './petrova/sparks.wgsl?raw';
 import starsWgsl from './petrova/stars.wgsl?raw';
 import strandsWgsl from './petrova/strands.wgsl?raw';
 import toneWgsl from './petrova/tone.wgsl?raw';
-import veilDrawWgsl from './petrova/veil-draw.wgsl?raw';
-import veilViewWgsl from './petrova/veil-view.wgsl?raw';
-import veilWgsl from './petrova/veil.wgsl?raw';
+import veilDrawWgsl from './petrova/veil/draw.wgsl?raw';
+import veilViewWgsl from './petrova/veil/view.wgsl?raw';
+import veilWgsl from './petrova/veil/field.wgsl?raw';
 
 const WGSL_SOURCES: Readonly<Record<string, string>> = {
   'core/math/integration/erf.wgsl': erfWgsl,
@@ -23,9 +23,9 @@ const WGSL_SOURCES: Readonly<Record<string, string>> = {
   'engine/render/star-life/petrova/points.wgsl': pointsWgsl,
   'engine/render/star-life/petrova/strands.wgsl': strandsWgsl,
   'engine/render/star-life/petrova/stars.wgsl': starsWgsl,
-  'engine/render/star-life/petrova/veil-view.wgsl': veilViewWgsl,
-  'engine/render/star-life/petrova/veil.wgsl': veilWgsl,
-  'engine/render/star-life/petrova/veil-draw.wgsl': veilDrawWgsl,
+  'engine/render/star-life/petrova/veil/view.wgsl': veilViewWgsl,
+  'engine/render/star-life/petrova/veil/field.wgsl': veilWgsl,
+  'engine/render/star-life/petrova/veil/draw.wgsl': veilDrawWgsl,
   'engine/render/star-life/petrova/spark-view.wgsl': sparkViewWgsl,
   'engine/render/star-life/petrova/sparks.wgsl': sparksWgsl,
   'engine/render/star-life/petrova/spark-draw.wgsl': sparkDrawWgsl,

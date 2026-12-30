@@ -18,7 +18,7 @@ export function clusterRegion(seed: number, how: Common, view: string | undefine
 }
 
 export const clusterJobs = { id: 'primordial/clusters', jobs: {
-  // source: the seed 21 spring-air twin CPU profile in .job/profile-third-before
-  region: { estimateMs: 8600, remember: true, sliceMs: () => 4 },
-  mean: { estimateMs: 40, remember: true },
+  // source: seed 21 spring-air processor twin CPU profile
+  region: { estimateMs: 8600, keep: 'primordial-cluster-region-1', remember: true, sliceMs: () => 4 },
+  mean: { estimateMs: 40, keep: 'primordial-cluster-mean-1', remember: true },
 } } satisfies Plan;

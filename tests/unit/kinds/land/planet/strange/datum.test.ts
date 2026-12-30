@@ -5,7 +5,7 @@ import { STRANGE_WORLDS } from '../../../../../../src/makers/cosmos/strange/cata
 import { surfaceRadiusAlong } from '../../../../../../src/makers/cosmos/strange/shape';
 import { datumOf, plumbUp } from '../../../../../../src/makers/land/planet-sites/land/ground/datum';
 import { endsOf, groundRelief, sheet, unevenOf, world } from '../../../../../../src/makers/land/planet-sites/land/ground/relief';
-import { ball } from '../../../../../../src/engine/render/debug-picture/sphere';
+import { ball } from '../../../../../../src/engine/render/debug-picture/surface/sphere';
 import { FlatScene } from '../../../../../../src/engine/render/debug-picture/scene';
 import { formSystem } from '../../../../../../src/universe/systems/make';
 import { surfaceOf } from '../../../../../../src/session/star-systems/surface';

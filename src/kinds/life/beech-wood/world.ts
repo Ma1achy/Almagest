@@ -2,7 +2,7 @@
 import { facesOf } from '../../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../../engine/run/things/kind';
 import type { Item, Made, PieceGroup } from '../../../makers/shared/records/things';
-import { madeCell } from '../../../engine/run/things/made-land';
+import { madeCell } from '../../../engine/run/things/ground/made';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { standing } from '../../../core/physics/frames/stand';
 import { ROW, VALLEY_MAKER, woodBunches, woodMesh, woodThings } from '../../../makers/land/local-ground/core';

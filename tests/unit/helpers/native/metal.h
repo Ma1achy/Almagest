@@ -28,6 +28,10 @@ template <> constexpr int N<decltype(float4{} == float4{})> = 4;
 #include "packed.h"
 namespace metal {
 inline uint reverse_bits(uint x) { return __builtin_bitreverse32(x); }
+inline uint ctz(uint x) { return x ? __builtin_ctz(x) : 32; }
+typedef uint atomic_uint;
+enum memory_order { memory_order_relaxed };
+inline uint atomic_fetch_add_explicit(volatile atomic_uint* at, uint more, memory_order) { return __atomic_fetch_add(at, more, __ATOMIC_RELAXED); }
 inline float atan2(float y, float x) { return std::atan2(y, x); }
 using ::float2; using ::float3; using ::float4; using ::int2; using ::int3; using ::int4; using ::uint2; using ::uint3; using ::uint4; using ::bool2; using ::bool3; using ::bool4;
 #define EACH template <class V, int n = N<V>, class = std::enable_if_t<(n > 0)>>

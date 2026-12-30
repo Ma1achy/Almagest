@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { valueOf } from '../../../names/value';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
-import { FlatStars } from '../../../../../src/engine/render/debug-picture/stars';
+import { FlatStars } from '../../../../../src/engine/render/debug-picture/points/stars';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { madeGalaxy } from '../../../../../src/engine/render/web/galaxy-work';
 import { catalogueGalaxyLaws } from '../../../../../src/makers/cosmos/galaxy/laws/catalogue';

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import flat from '../../../../../src/engine/render/debug-picture/pass.wgsl?raw';
-import overlay from '../../../../../src/engine/render/debug-picture/marks.wgsl?raw';
+import overlay from '../../../../../src/engine/render/debug-picture/marks/pass.wgsl?raw';
 import { NEAR_M } from '../../../../../src/engine/render/debug-picture/view';
 import { createSurfaceHitGrid, SURFACE_HIT_FLOATS, writeSurfaceHit } from '../../../../../src/engine/render/picture/contract';
 import { able, drawNative } from '../../../helpers/native';

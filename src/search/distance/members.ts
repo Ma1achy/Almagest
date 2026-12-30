@@ -1,9 +1,12 @@
+import { PC_PER_KPC } from '../../core/physics/frames/coordinates';
+import { countedBlock } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/blocks';
+import { visitWeights } from './weights';
 import { brightSummary } from './bright';
 import type { StellarDraw, PreparedStars } from './stellar-index';
 import { BoundedMap } from '../../core/memory/cache';
 import type { StarAt } from '../../names/place/where';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
-import { locatedStar } from './reading';
+import { catalogueStar, locatedStar } from './reading';
 import { broken, succeeded } from '../../core/result';
 import type { GalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
 import { CLUSTER_RANK, families } from '../../makers/cosmos/galaxy/physics/nebular/families';
@@ -18,7 +21,10 @@ import type { Moment } from '../../universe/time/clock';
 import { StarField, type LocatedStar } from './field';
 import { blocksOf } from './catalogue';
 
-export interface PointCache { root?: StellarRoot }
+export interface PointCache {
+  root?: StellarRoot;
+  record?: import('../../universe/interface').GalaxyRecord;
+}
 
 export interface FieldSource {
   readonly galaxy: string;
@@ -94,21 +100,36 @@ export class CatalogueField extends StarField {
     return this.held;
   }
 
+  override get unitPc() {
+    return !this.indexed && this.structure ? this.structure.structure.units.kpcPerUnit * PC_PER_KPC : super.unitPc;
+  }
+
   private pointLaws() {
     return this.structure ??= this.source.laws(this.ctx);
   }
 
   private families() {
-    return this.parts ??= families(this.pointLaws(), this.source.moment);
+    return this.parts ??= families(this.structure ??= this.source.laws(this.indexed?.ctx), this.source.moment);
+  }
+
+  root(): Answer<StellarRoot> {
+    const found = this.fieldPath();
+    return found.ok ? succeeded(found.value.root) : found;
   }
 
   private fieldPath(cache?: PointCache) {
     if (!this.path) {
       const { galaxy, seed, moment } = this.source;
       const point = { root: cache?.root, parts: () => this.families(), bright: () => brightSummary(this.galaxy, this.ctx, this.oldest, this.unitPc, this.bright) };
-      this.path = census(galaxy, this.pointLaws(), seed, moment, this.blocks, point);
-      if (cache && point.root) cache.root = point.root;
+      const block = countedBlock((level, x, y, z) => {
+        const rows: TreeStar[] = [];
+        const raw = this.refiner.candidates(level, x, y, z);
+        visitWeights(this.galaxy, this.ctx, this.oldest, raw, star => rows.push(catalogueStar(galaxy, this.unitPc, star)));
+        return rows;
+      });
+      this.path = census(galaxy, this.pointLaws(), seed, moment, { ...this.blocks, block }, point);
     }
+    if (cache && this.path.ok) cache.root = this.path.value.root;
     return this.path;
   }
 
@@ -134,5 +155,7 @@ const fields = new BoundedMap<string, CatalogueField>(3);
 
 export function sharedField(params: ProceduralGalaxyParams, galaxySeed: number, oldestGyr: number, source: FieldSource, prepared?: StellarDraw | PreparedStars) {
   const key = JSON.stringify([source.seed, source.galaxy, String(source.moment), galaxySeed, oldestGyr, params]);
-  return fields.getOrMake(key, () => new CatalogueField(params, galaxySeed, oldestGyr, source, prepared));
+  const field = fields.getOrMake(key, () => new CatalogueField(params, galaxySeed, oldestGyr, source, prepared));
+  if (prepared) field.supply(prepared);
+  return field;
 }

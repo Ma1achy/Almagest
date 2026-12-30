@@ -6,7 +6,7 @@ import type { Waters } from '../../../makers/land/waters/gives';
 import type { WaterLight, WaterLightAt } from '../../../makers/land/waters/light/incident';
 import type { WaterReading } from '../../../makers/land/waters/face';
 import type { Answer } from '../../../universe/address/faces';
-import { GROUND_SIDE } from '../debug-picture/sphere';
+import { GROUND_SIDE } from '../debug-picture/surface/sphere';
 import type { GroundSamples } from '../matter/gives';
 
 interface WaterCorner {

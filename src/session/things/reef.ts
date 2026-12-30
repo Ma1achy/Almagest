@@ -6,7 +6,7 @@ import { attemptAsync, succeeded } from '../../core/result';
 import { heard } from '../../core/workers/spawn';
 import type { OpenWorld, WorldHost } from '../../engine/render/level/open-world';
 import type { Cell, Extent, WorldLevel } from '../../engine/render/level/world';
-import { GROUND_SIDE } from '../../engine/render/debug-picture/sphere';
+import { GROUND_SIDE } from '../../engine/render/debug-picture/surface/sphere';
 import { work } from '../../engine/run/jobs';
 import { jobKey } from '../../engine/run/jobs/queue';
 import { ItemIndex } from '../../engine/run/things/items';

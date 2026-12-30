@@ -3,11 +3,11 @@ import type { Answer } from '../../../universe/address/faces';
 import { FilmPass, type FilmStageSwitches } from '../film/pass.gpu';
 import { REC709_LUMA } from '../../../core/physics/light/srgb.twin';
 import srgbWgsl from '../shaders/srgb.wgsl?raw';
-import { needsDefocus } from './lens/defocus';
+import { blursOverRad, needsDefocus } from './lens/defocus';
 import { DefocusPass, type RearLayer } from './lens/defocus.gpu';
 import { DEFAULT_VISIBLE_BANDS, type LightBand } from './capture/input';
 import { builtInInstrumentRecords } from './capture/presets';
-import type { CameraStageSwitches, InstrumentRecord } from './capture/records';
+import type { CameraStageSwitches, EyeMediumRecord, InstrumentRecord } from './capture/records';
 import {
   GLARE_ATLAS_PARAMS_BYTES,
   buildDiffractionPlanForInstrument,
@@ -18,9 +18,10 @@ import {
 import { eyeLives, pupilSeenMm, stateOf, type EyeLife } from './lens/eye/alive';
 import { eyeOfMedium, type EyeRecord, type EyeState } from './lens/eye/record';
 import { EyeSenses } from './lens/eye/senses.gpu';
-import { EyeSight } from './lens/eye/sight.gpu';
-import { PassBook } from './lens/passes.gpu';
-import { METER_WORDS } from './meter/histogram';
+import { EyeSight, type EyeScene } from './lens/eye/sight.gpu';
+import { PassBook, Pipelines, type Made } from './lens/passes.gpu';
+import { Glance, type LampSpot } from './meter/glance.gpu';
+import { METER_WORDS, stretchOf } from './meter/histogram';
 import { asExposed, cameraFollows, type CameraNow } from './meter/programme';
 import { MeterTap } from './meter/tap.gpu';
 import { prescriptionFromLensDesign } from './lens/prescription';
@@ -41,6 +42,7 @@ import {
   packSensorParams,
   spectralProjectionRows,
   type GpuBrightSource,
+  type Projection3,
 } from './picture-layout';
 
 export const pictureBridgeSource = srgbWgsl + bridgeWgsl;
@@ -63,6 +65,8 @@ export interface GpuRadianceTarget {
   readonly viewerS?: number;
   readonly sources?: readonly GpuBrightSource[];
   readonly behind?: RearLayer;
+  readonly projection?: Projection3;
+  readonly spots?: readonly LampSpot[];
 }
 
 export interface LampSeen {
@@ -94,7 +98,7 @@ export interface GpuCameraChain<Optical = unknown, Signal = unknown, Developed =
 }
 
 // source: ESTIMATE: a lit room, for the one frame before the meter has been read
-const BEFORE_METERED_CDM2 = 100;
+const LEAST_BLUR_PX = 0.3, MOST_EYE_WAITS = 60, BEFORE_METERED_CDM2 = 100, REST_CDM2 = BEFORE_METERED_CDM2;
 
 interface BridgeOptical {
   readonly scene: GpuRadianceTarget;
@@ -121,12 +125,14 @@ function defaultPixelScaleArcsec(instrument: InstrumentRecord, width: number): n
 }
 
 export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeSignal, BridgeDeveloped> {
-  private readonly unpackPipe: GPUComputePipeline;
-  private readonly focusPipe: GPUComputePipeline;
+  private readonly unpackPipe: Made;
+  private readonly focusPipe: Made;
   private defocus?: DefocusPass;
-  private readonly glarePipe: GPUComputePipeline;
-  private readonly sensorPipe: GPUComputePipeline;
-  private readonly packPipe: GPUComputePipeline;
+  private readonly glarePipe: Made;
+  private readonly sensorPipe: Made;
+  private readonly packPipe: Made;
+  private readonly pipelines: Pipelines;
+  private readonly glance: Glance;
 
   private readonly bridgeParamsBuf: GPUBuffer;
   private readonly focusParamsBuf: GPUBuffer;
@@ -137,6 +143,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
   private eye?: { readonly record: EyeRecord; readonly state?: EyeState };
   private life?: EyeLife;
   private unmetered = false;
+  private eyeRuns = 0;
   private readonly meterTap: MeterTap;
   private chosen: InstrumentRecord;
   private driven?: CameraNow;
@@ -176,12 +183,15 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     instrument: InstrumentRecord = builtInInstrumentRecords().camera50!,
     stages: CameraStageSwitches = {},
     format: GPUTextureFormat = 'rgba8unorm',
+    private readonly page?: { readonly wake: () => void; readonly stir: () => void },
   ) {
     this.device = device;
     this.instrument = this.chosen = instrument;
     this.stages = stages;
     this.format = format;
-    this.meterTap = new MeterTap(device);
+    this.pipelines = new Pipelines(device, page?.wake);
+    this.meterTap = new MeterTap(device, page?.stir);
+    this.glance = new Glance(device, this.pipelines);
     const unpackMod = device.createShaderModule({ label: 'camera unpack radiance', code: pictureBridgeSource });
     const focusMod = device.createShaderModule({ label: 'camera focus motion', code: focusMotionSource });
     const glareMod = device.createShaderModule({ label: 'camera ray-traced glare', code: glareSource });
@@ -189,7 +199,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     const packMod = device.createShaderModule({ label: 'camera look pack', code: lookPackSource });
 
     const pipe = (module: GPUShaderModule, entryPoint: string) =>
-      device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint } });
+      this.pipelines.of(`camera ${entryPoint}`, { layout: 'auto', compute: { module, entryPoint } });
 
     this.unpackPipe = pipe(unpackMod, 'unpack_radiance');
     this.focusPipe = pipe(focusMod, 'camera_focus_motion');
@@ -205,16 +215,28 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.sensorParamsBuf = device.createBuffer({ label: 'camera sensor params', size: SENSOR_PARAMS_BYTES, usage: uniformUsage });
     this.sourcesBuf = device.createBuffer({ label: 'camera bright sources', size: 64 * 32, usage: storageUsage });
     this.dummyBuf = device.createBuffer({ label: 'camera dummy storage', size: 64, usage: storageUsage });
-    this.spreadBook = new PassBook(device, 'Aperture spread');
+    this.spreadBook = new PassBook(device, 'Aperture spread', this.pipelines);
     this.transform = new Transform(device, this.spreadBook, this.dummyBuf);
+    if (page) this.openLater();
   }
+
+  private openLater(): void {
+    if (this.chosen.medium.kind === 'eye') {
+      this.eyeSight = new EyeSight(this.device, this.pipelines, true);
+      this.eyeSenses = new EyeSenses(this.device, this.pipelines);
+    } else if (prescriptionFromLensDesign(this.chosen.lens)) this.defocus = new DefocusPass(this.device, this.pipelines);
+  }
+
+  get open(): boolean { return this.pipelines.ready; }
+  get fault(): string | undefined { return this.pipelines.fault ?? this.meterTap.fault?.why; }
+  get glanced() { return this.meterTap.glanced; }
 
   get bytes(): number {
     const total = (this.planeA?.size ?? 0) + (this.planeB?.size ?? 0) + (this.auxBuf?.size ?? 0) +
       (this.screenBuf?.size ?? 0) + (this.meterBuf?.size ?? 0) +
       (this.ghostMetaBuf?.size ?? 0) + (this.ghostPatchesBuf?.size ?? 0) +
       (this.otfBuf?.size ?? 0) + (this.kernelWaves?.size ?? 0) + (this.fftPingBuf?.size ?? 0) + (this.fftPongBuf?.size ?? 0) +
-      this.spreadBook.bytes + (this.eyeSight?.bytes ?? 0) + (this.eyeSenses?.bytes ?? 0) + this.meterTap.bytes + (this.defocus?.bytes ?? 0) +
+      this.spreadBook.bytes + this.glance.bytes + (this.eyeSight?.bytes ?? 0) + (this.eyeSenses?.bytes ?? 0) + this.meterTap.bytes + (this.defocus?.bytes ?? 0) +
       this.bridgeParamsBuf.size + this.focusParamsBuf.size + this.glareParamsBuf.size + this.sensorParamsBuf.size +
       this.sourcesBuf.size + this.dummyBuf.size;
     return total;
@@ -230,6 +252,8 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
   }
 
   get eyeWaiting(): number { return this.eyeSight?.waiting ?? 0; }
+  get eyeWaitsForFirst(): boolean { return !!this.eyeSight && !this.eyeSight.finedOnce && this.eyeRuns < MOST_EYE_WAITS; }
+  get usualCdM2(): number | undefined { return this.meterTap.latest?.usualCdM2; }
 
   setEye(record: EyeRecord, state?: EyeState) {
     this.eye = { record, state };
@@ -325,8 +349,8 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.spreadBook.upload();
   }
 
-  brightSource({ xPx, yPx, depthM, radiusRad = 0, wattsPerM2: [a, b, c] }: LampSeen, pixelScaleArcsec: number): GpuBrightSource {
-    const [r0, r1, r2, g0, g1, g2, b0, b1, b2] = spectralProjectionRows(this.instrument, DEFAULT_VISIBLE_BANDS);
+  brightSource({ xPx, yPx, depthM, radiusRad = 0, wattsPerM2: [a, b, c] }: LampSeen, pixelScaleArcsec: number, rows: Projection3 = spectralProjectionRows(this.instrument, DEFAULT_VISIBLE_BANDS)): GpuBrightSource {
+    const [r0, r1, r2, g0, g1, g2, b0, b1, b2] = rows;
     const pixelSr = ((pixelScaleArcsec * Math.PI) / 648000) ** 2;
     const projected = (x: number, y: number, z: number) => Math.max(0, x * a + y * b + z * c) / pixelSr;
     return { xPx, yPx, depthM, fluxRgb: [projected(r0, r1, r2), projected(g0, g1, g2), projected(b0, b1, b2)], radiusPx: radiusRad / Math.sqrt(pixelSr) };
@@ -338,20 +362,34 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     return this.eyeSight?.encodeOpening(encoder, record, size, output) ? succeeded(output) : failed({ kind: 'nothing-there', address: this.instrument.id, what: 'a picture seen through this eye yet' });
   }
 
-  private encodeEye(encoder: GPUCommandEncoder, scene: GpuRadianceTarget, step: GpuCameraStep, sources: readonly GpuBrightSource[], pixelScaleArcsec: number, adaptingCdM2: number, input: GPUBuffer, output: GPUBuffer): void {
-    if (this.instrument.medium.kind !== 'eye') return;
-    this.eyeSight ??= new EyeSight(this.device);
-    const { record, state: held } = this.eye ?? { record: eyeOfMedium(this.instrument.medium).record }, life = this.life;
-    const state = held ?? (life ? stateOf(record, life) : eyeOfMedium(this.instrument.medium).state), seenBy = life && !held ? { ...record, pupilMm: record.pupilMm ?? pupilSeenMm(life) } : record;
-    this.eyeSight.encode(encoder, seenBy, { ...state, momentS: scene.viewerS ?? Number(step.moment) * 1e-6 }, {
-      plane: { buffer: input, width: this.width, height: this.height, stride: this.stride },
-      pixelRad: (pixelScaleArcsec * Math.PI) / 648000, sources, meanRgb: scene.meanRgb ?? [0, 0, 0], adaptingCdM2,
-    }, output);
+  private eyeSeen(medium: EyeMediumRecord, scene: GpuRadianceTarget, step: GpuCameraStep): { readonly eye: EyeRecord; readonly state: EyeState } {
+    const own = eyeOfMedium(medium), { record, state: held } = this.eye ?? { record: own.record }, { life } = this;
+    const state = held ?? (life ? stateOf(record, life) : own.state), eye = life && !held ? { ...record, pupilMm: record.pupilMm ?? pupilSeenMm(life) } : record;
+    return { eye, state: { ...state, momentS: scene.viewerS ?? Number(step.moment) * 1e-6 } };
   }
 
-  optics(scene: GpuRadianceTarget, step: GpuCameraStep): Answer<BridgeOptical> {
+  private eyeScene(scene: GpuRadianceTarget, sources: readonly GpuBrightSource[], pixelScaleArcsec: number, adaptingCdM2: number, input: GPUBuffer): EyeScene {
+    return {
+      plane: { buffer: input, width: this.width, height: this.height, stride: this.stride },
+      pixelRad: (pixelScaleArcsec * Math.PI) / 648000, sources, meanRgb: scene.meanRgb ?? [0, 0, 0], adaptingCdM2,
+    };
+  }
+
+  getsReady(scene: GpuRadianceTarget, step: GpuCameraStep): boolean {
+    const metered = !!this.meterTap.latest || !!this.meterTap.fault, pixelScaleArcsec = scene.pixelScaleArcsec ?? defaultPixelScaleArcsec(this.chosen, scene.width);
     this.ensureTargets(scene.width, scene.height);
-    this.liveOn(scene, step, scene.pixelScaleArcsec ?? defaultPixelScaleArcsec(this.chosen, scene.width));
+    this.liveOn(scene, step, pixelScaleArcsec);
+    if (!metered) {
+      this.unpack(scene, step);
+      return true;
+    }
+    const { medium } = this.instrument;
+    if (medium.kind !== 'eye' || !this.eyeSight) return false;
+    const { eye, state } = this.eyeSeen(medium, scene, step);
+    return !this.eyeSight.opens(step.encoder, eye, state, this.eyeScene(scene, [], pixelScaleArcsec, REST_CDM2, this.planeA!));
+  }
+
+  private unpack(scene: GpuRadianceTarget, step: GpuCameraStep): { readonly bands: readonly LightBand[]; readonly refCdM2: number } {
     const bands = this.bandsOf(scene);
     const exposure = this.instrument.exposure;
     const refCdM2 = (12.5 * exposure.fNumber * exposure.fNumber) / Math.max(1e-9, exposure.iso * exposure.exposureS);
@@ -363,6 +401,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       alreadySrgb: useFilm,
       refGreyCdM2: refCdM2,
       bands,
+      projection: scene.projection,
     });
     this.device.queue.writeBuffer(this.bridgeParamsBuf, 0, bridgeBuf);
     step.encoder.clearBuffer(this.meterBuf!, 0, METER_WORDS * 4);
@@ -371,7 +410,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     const groupsY = Math.ceil(this.height / 8);
 
     const unpackGroup = this.device.createBindGroup({
-      layout: this.unpackPipe.getBindGroupLayout(0),
+      layout: this.unpackPipe.pipeline!.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: this.bridgeParamsBuf } },
         { binding: 1, resource: { buffer: scene.buffer } },
@@ -381,11 +420,21 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       ],
     });
     const unpackPass = step.encoder.beginComputePass({ label: 'camera unpack radiance' });
-    unpackPass.setPipeline(this.unpackPipe);
+    unpackPass.setPipeline(this.unpackPipe.pipeline!);
     unpackPass.setBindGroup(0, unpackGroup);
     unpackPass.dispatchWorkgroups(groupsX, groupsY);
     unpackPass.end();
-    if (this.metersItself) this.meterTap.copy(step.encoder, this.meterBuf!, [this.width, this.height]);
+    const { spots } = scene;
+    if (spots) this.glance.encode(step.encoder, { buffer: this.planeA!, width: this.width, height: this.height, stride: this.stride }, this.auxBuf!, spots);
+    if (this.metersItself || spots) this.meterTap.copy(step.encoder, this.meterBuf!, [this.width, this.height], spots && { out: this.glance.out, spots });
+    return { bands, refCdM2 };
+  }
+
+  optics(scene: GpuRadianceTarget, step: GpuCameraStep): Answer<BridgeOptical> {
+    this.ensureTargets(scene.width, scene.height);
+    this.liveOn(scene, step, scene.pixelScaleArcsec ?? defaultPixelScaleArcsec(this.chosen, scene.width));
+    const { bands, refCdM2 } = this.unpack(scene, step), { exposure } = this.instrument;
+    const groupsX = Math.ceil(this.width / 8), groupsY = Math.ceil(this.height / 8);
 
     let current = this.planeA!;
     let spare = this.planeB!;
@@ -397,7 +446,8 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
 
     const prescription = prescriptionFromLensDesign(this.instrument.lens);
     const focusDistanceM = this.instrument.focus.focusDistanceM;
-    const defocus = this.stages.focus !== false && needsDefocus(prescription, focusDistanceM, scene.nearestDepthM);
+    const blurRad = scene.nearestDepthM === undefined ? Infinity : blursOverRad(this.instrument.lens.focalLengthMm / 1000 / activeF, focusDistanceM, scene.nearestDepthM);
+    const defocus = this.stages.focus !== false && needsDefocus(prescription, focusDistanceM, scene.nearestDepthM) && blurRad > LEAST_BLUR_PX * (pixelScaleArcsec * Math.PI) / 648000;
     if (defocus) {
       const exposed = attempt(() => {
         this.defocus ??= new DefocusPass(this.device);
@@ -425,7 +475,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     if (focusPack.active) {
       this.device.queue.writeBuffer(this.focusParamsBuf, 0, focusPack.buffer);
       const focusGroup = this.device.createBindGroup({
-        layout: this.focusPipe.getBindGroupLayout(0),
+        layout: this.focusPipe.pipeline!.getBindGroupLayout(0),
         entries: [
           { binding: 0, resource: { buffer: this.focusParamsBuf } },
           { binding: 1, resource: { buffer: current } },
@@ -434,7 +484,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
         ],
       });
       const focusPass = step.encoder.beginComputePass({ label: 'camera motion' });
-      focusPass.setPipeline(this.focusPipe);
+      focusPass.setPipeline(this.focusPipe.pipeline!);
       focusPass.setBindGroup(0, focusGroup);
       focusPass.dispatchWorkgroups(groupsX, groupsY);
       focusPass.end();
@@ -443,7 +493,10 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
 
     const sources = scene.sources ?? [];
     if (this.instrument.medium.kind === 'eye' && this.stages.lensAndStars !== false) {
-      this.encodeEye(step.encoder, scene, step, sources, pixelScaleArcsec, scene.adaptingCdM2 ?? refCdM2, current, spare);
+      this.eyeSight ??= new EyeSight(this.device);
+      this.eyeRuns++;
+      const { eye, state } = this.eyeSeen(this.instrument.medium, scene, step);
+      this.eyeSight.encode(step.encoder, eye, state, this.eyeScene(scene, sources, pixelScaleArcsec, scene.adaptingCdM2 ?? refCdM2, current), spare);
       [current, spare] = [spare, current];
     }
     const diffPlan = buildDiffractionPlanForInstrument(this.instrument, {
@@ -484,7 +537,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       this.device.queue.writeBuffer(this.sourcesBuf, 0, glarePack.sourcesBuffer.buffer, glarePack.sourcesBuffer.byteOffset, Math.min(this.sourcesBuf.size, glarePack.sourcesBuffer.byteLength));
 
       const glareGroup = this.device.createBindGroup({
-        layout: this.glarePipe.getBindGroupLayout(0),
+        layout: this.glarePipe.pipeline!.getBindGroupLayout(0),
         entries: [
           { binding: 0, resource: { buffer: this.glareParamsBuf } },
           { binding: 1, resource: { buffer: current } },
@@ -495,7 +548,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
         ],
       });
       const glarePass = step.encoder.beginComputePass({ label: 'camera ray-traced glare' });
-      glarePass.setPipeline(this.glarePipe);
+      glarePass.setPipeline(this.glarePipe.pipeline!);
       glarePass.setBindGroup(0, glareGroup);
       glarePass.dispatchWorkgroups(groupsX, groupsY);
       glarePass.end();
@@ -525,7 +578,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       const target = image.plane === this.planeA ? this.planeB! : this.planeA!;
       this.device.queue.writeBuffer(this.sensorParamsBuf, 0, sensorPack.buffer);
       const group = this.device.createBindGroup({
-        layout: this.sensorPipe.getBindGroupLayout(0),
+        layout: this.sensorPipe.pipeline!.getBindGroupLayout(0),
         entries: [
           { binding: 0, resource: { buffer: this.sensorParamsBuf } },
           { binding: 1, resource: { buffer: image.plane } },
@@ -533,7 +586,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
         ],
       });
       const pass = step.encoder.beginComputePass({ label: 'camera sensor' });
-      pass.setPipeline(this.sensorPipe);
+      pass.setPipeline(this.sensorPipe.pipeline!);
       pass.setBindGroup(0, group);
       pass.dispatchWorkgroups(Math.ceil(image.width / 8), Math.ceil(image.height / 8));
       pass.end();
@@ -588,10 +641,11 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       alreadySrgb: developed.alreadySrgb,
       refGreyCdM2: developed.refCdM2,
       bands: this.bandsOf(developed.scene),
+      ...this.page && this.meterTap.latest && stretchOf(this.meterTap.latest, this.instrument.tone),
     });
     this.device.queue.writeBuffer(this.bridgeParamsBuf, 0, bridgeBuf);
     const group = this.device.createBindGroup({
-      layout: this.packPipe.getBindGroupLayout(0),
+      layout: this.packPipe.pipeline!.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: this.bridgeParamsBuf } },
         { binding: 1, resource: { buffer: outputPlane } },
@@ -599,7 +653,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       ],
     });
     const pass = step.encoder.beginComputePass({ label: 'camera pack screen' });
-    pass.setPipeline(this.packPipe);
+    pass.setPipeline(this.packPipe.pipeline!);
     pass.setBindGroup(0, group);
     pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
     pass.end();
@@ -630,6 +684,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
     this.eyeSight?.destroy();
     this.eyeSenses?.destroy();
     this.meterTap.destroy();
+    this.glance.destroy();
     this.spreadBook.destroy();
     this.glareParamsBuf.destroy();
     this.sensorParamsBuf.destroy();

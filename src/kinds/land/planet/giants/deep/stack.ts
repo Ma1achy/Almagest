@@ -1,9 +1,9 @@
 import * as det from '../../../../../core/math/det';
 import { interp } from '../../../../../core/math/table';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { giantWarmthAtBar } from '../../../../../makers/land/weather/giant-mean';
-import { cloudDecks, JUPITER_METALS, type GiantCloudDeck } from '../../../../../makers/land/weather/giant-decks';
-import type { Falling } from '../fall/fall';
+import { giantWarmthAtBar } from '../../../../../makers/land/weather/giant/mean';
+import { cloudDecks, JUPITER_METALS, type GiantCloudDeck } from '../../../../../makers/land/weather/giant/decks';
+import type { Falling } from '../fall/flow';
 import { airOf } from '../fall/air';
 import { densityAt } from '../fall/column';
 

@@ -122,7 +122,7 @@ export function runGpuPicture(
   const { width, height, surfaceHits, hasSurfaceHits } = packed;
   const uniform = resolveUniformWords(width, height, 1, hasSurfaceHits, 0, height);
   resolveExec().dispatchWorkgroups('resolvePicture', [Math.ceil(width / WORKGROUP_2D), Math.ceil(height / WORKGROUP_2D), 1], {
-    0: { 0: { uniform }, 1: walked, 2: surfaceHits, 3: new Float32Array(pixels * HISTORY_PIXEL_BYTES / 4), 4: radianceBuf },
+    0: { 0: { uniform }, 1: walked, 2: surfaceHits, 3: new Float32Array(pixels * HISTORY_PIXEL_BYTES / 4), 4: radianceBuf, 5: new Uint32Array(1) },
   });
   const meterBuf = new Uint32Array(METER_WORDS);
   const screenBuf = new Uint32Array(1 + pixels);
@@ -221,15 +221,16 @@ export function runGpuBinOnly(
     view?: FlatView;
     tilePx?: number;
     limitBytes?: number;
+    room?: number;
   } = {},
 ) {
-  const { view, tilePx = VT_INTERIOR, limitBytes = 128 << 20 } = options;
+  const { view, tilePx = VT_INTERIOR, limitBytes = 128 << 20, room } = options;
   const { width, height, focalPx } = scene.view;
   const arenas = createPackArenas(), { volumes } = arenas, matter = valueOf(packLightMatter(scene, limitBytes, arenas));
   const views = view && view.rows.count > 0
     ? new Float32Array(view.rows.floats.subarray(0, view.rows.count * view.rows.stride))
     : defaultViewRows(scene.view);
-  const layout = valueOf(computeBinLayout(width, height, tilePx, matter.primitiveCount, matter.generalCount, limitBytes));
+  const whole = valueOf(computeBinLayout(width, height, tilePx, matter.primitiveCount, matter.generalCount, limitBytes)), layout = room ? { ...whole, maxTileItems: room } : whole;
   const plan = planBinDispatches(layout);
   const projBuf = new Float32Array(layout.projFloats);
   const tileMeta = new Uint32Array(layout.metaWords);
@@ -359,12 +360,14 @@ export function runGpuBinnedPicture(
           farRadianceWm2Sr: matter.farRadianceWm2Sr,
           pxInfoOffset: layout.pxInfoOffset,
           ptSlotsOffset: layout.ptSlotsOffset,
+          customFirst: matter.customFirst,
+          customCount: matter.customCount,
         },
         chunk.firstTile,
         chunk.tileBatch,
         stride,
         phase,
-        stride > 1,
+        stride > 1 ? 'next' : 'all',
       );
       compose.dispatchWorkgroups('composeTile', [Math.ceil((chunk.tileBatch * blocksPerSide) / WORKGROUP_2D), groupsY, 1], {
         0: {
@@ -386,7 +389,7 @@ export function runGpuBinnedPicture(
   for (const chunk of rowChunks) {
     const resUniform = resolveUniformWords(width, height, settled ? 1 : stride, matter.hasSurfaceHits, chunk.rowStart, chunk.rowCount);
     resolveExec().dispatchWorkgroups('resolvePicture', [gx, Math.ceil(chunk.rowCount / WORKGROUP_2D), 1], {
-      0: { 0: { uniform: resUniform }, 1: sparseBuf, 2: matter.surfaceHits, 3: history, 4: resolvedBuf },
+      0: { 0: { uniform: resUniform }, 1: sparseBuf, 2: matter.surfaceHits, 3: history, 4: resolvedBuf, 5: new Uint32Array(1) },
     });
   }
 

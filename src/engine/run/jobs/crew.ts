@@ -63,7 +63,10 @@ export function handCount(cores = globalThis.navigator?.hardwareConcurrency ?? 4
   return Math.max(1, cores - pageThreads);
 }
 
-export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = profileMs): Crew {
+export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = profileMs, replay?: ReadonlyMap<string, number>): Crew {
+  for (const limit of replay?.values() ?? []) {
+    if (!Number.isSafeInteger(limit) || limit < 1) broken('Keep at least one news item per worker topic.');
+  }
   const all: Hand[] = [], news: { topic: string; name: string; value: unknown }[] = [];
   let next = 1, started = 0;
   const mayRestart = (call: Call) => !call.move?.length && !call.sentPart;
@@ -196,7 +199,9 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
     },
     know: (topic, name, value) => {
       if (news.some(n => n.topic === topic && n.name === name)) return;
-      const old = news.filter(n => n.topic === topic); if (old.length > 1) news.splice(news.indexOf(old[0]!), 1);
+      const old = news.filter(n => n.topic === topic);
+      const limit = replay?.get(topic) ?? 2;
+      if (old.length >= limit) news.splice(news.indexOf(old[0]!), 1);
       news.push({ topic, name, value });
       for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
     },

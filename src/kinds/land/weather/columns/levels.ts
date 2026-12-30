@@ -1,3 +1,4 @@
+import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { each } from '../../../../core/math/geometry/components';
 import { len, sub, type Vector3 } from '../../../../core/math/vec';
 import { convert, PC_PER_KPC, universeFrame, type Frame } from '../../../../core/physics/frames/coordinates';
@@ -33,7 +34,7 @@ export interface Volume extends Atmosphere {
   tree: VtTree;
 }
 
-export function cloudLevels(drawn: Map<string, object>, tell: (message: string) => void, slots: CloudSlots, outlines = false, ahead?: ReturnType<typeof bricksAhead>): WorldLevel<Volume, Atmosphere | Volume> {
+export function cloudLevels(drawn: Map<string, object>, tell: (message: string) => void, slots: CloudSlots, outlines = false, ahead?: ReturnType<typeof bricksAhead>, bands?: Bands): WorldLevel<Volume, Atmosphere | Volume> {
   return {
     *here(parent) {
       const { place, own, radiusM, clouds, giant, galaxy = place.galaxy } = parent;
@@ -86,7 +87,7 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
       const { own, node, rootLevel, address, leastM, mostM, edgeM, clouds, tree, store, centreM, radiusM, giant } = item;
       const level = tree.level(node);
       const read = (side: number, eyeM?: Vector3) => {
-        const box = { leastM, mostM, centreM, radiusM, giant, edgeM, side, eyeM };
+        const box = { leastM, mostM, centreM, radiusM, giant, edgeM, side, eyeM, ...eyeM && { bands } };
         if (ahead) return ahead.need(address, placeKey(item.place), eye.time, box, errorPx);
         if (typeof document !== 'undefined') return broken('Supply the maker crew before drawing clouds on the page');
         return { result: fillVolume(clouds, box), fillMs: undefined };

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { cellLevel } from '../../../../../src/engine/run/things/place';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/run/fields/near';
-import { madeCell } from '../../../../../src/engine/run/things/made-land';
+import { madeCell } from '../../../../../src/engine/run/things/ground/made';
 import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { Things } from '../../../../../src/engine/run/things/index';
 import { groundPieces } from '../../../../../src/kinds/land/ground-pieces/world';

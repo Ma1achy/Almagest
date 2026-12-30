@@ -60,6 +60,31 @@ it('rejects an empty successful answer for each new inspection verb', () => {
   }
 });
 
+it('checks addressed map units and reads the overlay strength back from the visit', () => {
+  const address = '10/35/-9/-16/0>9/0/1/1/69>A1';
+  const args = [address];
+  const field = { id: 'height', name: 'Height', unit: 'm' };
+  const maps = { address, moment: '0', maps: [field], missing: [] };
+  expect(judged('maps', maps, { args }).holds).toBe(true);
+  expect(judged('maps', { ...maps, maps: [{ ...field, unit: undefined }] }, { args }).holds).toBe(false);
+  expect(judged('maps', { ...maps, address: '10/35/-9/-16/0' }, { args }).holds).toBe(false);
+
+  const row = { name: 'star-marks', label: 'Star marks', shows: 'Stars and bodies', strength: .5, through: false };
+  const overlays = [row];
+  expect(judged('overlay', { overlays }, { overlays }).holds).toBe(true);
+  expect(judged('overlay', { overlays }, { overlays: [{ ...row, strength: 0 }] }).holds).toBe(false);
+  expect(judged('overlays', { overlays }, {}).holds).toBe(true);
+  expect(judged('overlays', { overlays: [{ ...row, strength: 2 }] }, {}).holds).toBe(false);
+});
+
+it('requires a missing shot date to have a reason and a replayable comparison to have a date', () => {
+  const ready = { name: 'ready', address: 'world', old: 'old.png', date: 0, seed: 1, lensDeg: 60, eye: { spotDeg: [0, 0] } };
+  const pending = { ...ready, name: 'pending', date: null, reason: 'The comparison date is missing.' };
+  expect(judged('shots', { shots: [ready, pending] }, {}).holds).toBe(true);
+  expect(judged('shots', { shots: [ready, { ...pending, reason: undefined }] }, {}).holds).toBe(false);
+  expect(judged('shots', { shots: [pending] }, {}).holds).toBe(false);
+});
+
 it.each([
   ['early-flight', () => import('../../../../src/kinds/cosmos/primordial/plug'), d => ({ ...d, waypoints: d.waypoints.toReversed() })],
   ['motion', () => import('../../../../src/engine/render/motion/plug'), d => ({ ...d, vectors: { ...d.vectors, movingPixels: 0 } })],

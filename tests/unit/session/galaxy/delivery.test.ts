@@ -1,9 +1,14 @@
 import { expect, it, vi } from 'vitest';
+import { universeFrame } from '../../../../src/core/physics/frames/coordinates';
 import { failed, succeeded } from '../../../../src/core/result';
 import { keepWork } from '../../../../src/engine/run/memory/shelf';
 import { readStar } from '../../../../src/search/distance/service';
 import { shareDraws, visitFor } from '../../../../src/search/distance/galaxy';
 import type { DrawMessage } from '../../../../src/session/galaxy/draw';
+import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
+import { startOf } from '../../../../src/session/galaxy/start';
+import { BareSession } from '../../../../src/session/index';
+import { HOME } from '../../../../src/universe/address/home';
 import { NONE } from '../../../../src/universe/common';
 
 it('sends a shared draw once and keeps the stellar budget under the exact date and galaxy', async () => {
@@ -52,4 +57,34 @@ it('returns a named failure for outstanding requests when a visit closes', async
   close();
   expect(await pending).toMatchObject({ ok: false, error: { kind: 'not-loaded' } });
   expect(visitFor(7, NONE)).toBeUndefined();
+});
+
+it('shares a pending galaxy lookup and delivers the record failure once it answers', async () => {
+  let found!: () => void;
+  const pending = new Promise<void>(done => { found = done; });
+  const seek = vi.fn(async () => { await pending; return succeeded(HOME); });
+  const fault = failed({ kind: 'record' as const, address: HOME, why: 'refused', message: 'Could not read the record.' });
+  const read = vi.fn(async () => fault);
+  const galaxies = new OpenGalaxies({ key: 'test', read, seek }, universeFrame());
+  const wish = { start: startOf('spiral'), fromMpc: [0, 0, 0] as [number, number, number] };
+  const first = galaxies.nearest(wish), second = galaxies.nearest(wish);
+  expect(galaxies.sought).toHaveLength(1);
+  expect(read).not.toHaveBeenCalled();
+  found();
+  expect(await Promise.all([first, second])).toEqual([fault, fault]);
+  expect(galaxies.sought).toEqual([]);
+  expect(seek).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it('discards an addressed galaxy reply when the visit has left before it arrived', async () => {
+  const failure = failed({ kind: 'record', message: 'Could not read the record.' });
+  const inquire = vi.fn(async () => succeeded(failure));
+  const session = { flat: { inquire } } as unknown as BareSession;
+  const wish = { start: startOf('spiral'), fromMpc: [0, 0, 0] as [number, number, number] };
+  let wanted = true;
+  const answer = BareSession.prototype.axesNear.call(session, wish, () => wanted);
+  wanted = false;
+  expect(await answer).toBeUndefined();
+  expect(inquire).toHaveBeenCalledOnce();
 });

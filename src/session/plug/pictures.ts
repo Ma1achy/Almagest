@@ -12,7 +12,7 @@ export function picturesOf(list: readonly Plug[], asked: { seed: number; how: Se
     return picture && isOn(plug, universe.how) ? [{ name, host: picture.host, open: lease => picture.open(lease, take(plug), universe) }] : [];
   });
   if (list.some(p => p.gives?.picture && isOn(p, universe.how)) && !parts.some(p => p.host === 'point')) {
-    parts.push({ name: 'Starlight', host: 'point', open: async lease => (await import('../../engine/render/debug-picture/points.gpu')).openPoints(lease) });
+    parts.push({ name: 'Starlight', host: 'point', open: async lease => (await import('../../engine/render/debug-picture/points/pass.gpu')).openPoints(lease) });
   }
   return parts;
 }

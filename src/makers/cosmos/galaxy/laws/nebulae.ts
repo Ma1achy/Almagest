@@ -15,7 +15,12 @@ const MYR_S = 1e6 * YEAR_S;
 
 const KEPT = new WeakMap<GalaxyLaws, BoundedMap<Moment, Census | null>>();
 
-export function censusAt(laws: GalaxyLaws, moment: Moment): Result<Census | null, GalaxyLawsError> {
+type Regions = Pick<Census, 'complexes' | 'regions'>;
+const bySlot = new WeakMap<GalaxyLaws, BoundedMap<string, Regions>>();
+
+export function censusAt(laws: GalaxyLaws, moment: Moment): Result<Census | null, GalaxyLawsError>;
+export function censusAt(laws: GalaxyLaws, moment: Moment, slot: number | 'regions' | undefined): Result<Regions | null, GalaxyLawsError>;
+export function censusAt(laws: GalaxyLaws, moment: Moment, slot?: number | 'regions'): Result<Regions | null, GalaxyLawsError> {
   if (laws.meeting) return failed({ kind: 'not-in-yet', what: 'nebulae of galaxies that are meeting' });
   let kept = KEPT.get(laws);
   if (!kept) KEPT.set(laws, kept = new BoundedMap(2));
@@ -23,7 +28,15 @@ export function censusAt(laws: GalaxyLaws, moment: Moment): Result<Census | null
   if (had !== undefined) return succeeded(had);
   const gas = laws.structure.gas;
   const stellarTimeMyr = (laws.structure.params.stellarTimeMyr ?? 0) + seconds(moment - laws.record.referenceMoment) / MYR_S;
-  const made = gas ? drawCensus({ ...laws.structure, params: { ...laws.structure.params, stellarTimeMyr } }, gas, ACTIVITY) : null;
+  const ctx = { ...laws.structure, params: { ...laws.structure.params, stellarTimeMyr } };
+  if (gas && slot !== undefined) {
+    let slots = bySlot.get(laws);
+    if (!slots) bySlot.set(laws, slots = new BoundedMap(kept.limit));
+    const all = slots.get(moment + '/regions');
+    if (all) return succeeded(all);
+    return succeeded(slots.getOrMake(moment + '/' + slot, () => drawCensus(ctx, gas, ACTIVITY, slot)));
+  }
+  const made = gas ? drawCensus(ctx, gas, ACTIVITY) : null;
   kept.set(moment, made);
   return succeeded(made);
 }

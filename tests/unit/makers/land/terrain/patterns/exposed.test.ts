@@ -4,7 +4,7 @@ import { blend, mixed } from '../../../../../../src/makers/land/terrain/patterns
 import { Exposed } from '../../../../../../src/makers/land/terrain/patterns/exposed';
 import { landKind } from '../../../../../../src/makers/land/terrain/patterns/place';
 import { STORE } from '../../../../../../src/core/math/geometry/cube';
-import { coverOf, packCoverShares, pageRelief, quarterRelief, soilsPresent, RELIEF_WORDS } from '../../../../../../src/engine/render/ground/relief';
+import { coverOf, heightsOf, packCoverShares, pageRelief, windowRelief, soilsPresent, RELIEF_WORDS } from '../../../../../../src/engine/render/ground/relief';
 
 const names = ['white sinter', 'orange mat', 'brown mat', 'pale soil'] as const;
 
@@ -59,9 +59,9 @@ it('shows a quarter of a page through the detail of the whole until its own arri
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) height[2 * (y * STORE + x)] = at(x - 1, y - 1);
   const whole = pageRelief({ height }, 4, 1);
   coverOf(whole).forEach((_, k, words) => { words[k] = k % STORE > STORE / 2 ? 7 : 3; });
-  const quarter = quarterRelief(whole, { i: 5, j: 2 }, 4, 0.5), first = quarter.length - 2 * STORE * STORE;
+  const quarter = windowRelief(whole, 1, { i: 5, j: 2 }, 4, 0.5), heights = heightsOf(quarter);
   let off = 0;
-  for (let y = 0; y <= 64; y++) for (let x = 0; x <= 64; x++) off = Math.max(off, Math.abs(quarter[first + (y + 1) * STORE + x + 1]! - at(32 + x / 2, y / 2)));
+  for (let y = 0; y <= 64; y++) for (let x = 0; x <= 64; x++) off = Math.max(off, Math.abs(heights[(y + 1) * STORE + x + 1]! - at(32 + x / 2, y / 2)));
   expect(off).toBeLessThan(0.02);
   expect(coverOf(quarter)[40 * STORE + 40]).toBe(7);
 });

@@ -1,6 +1,7 @@
 import { noteFault } from '../../../../core/workers/spawn';
 import { cameraEye, type CameraState } from '../../camera/flight/state';
-import type { Frame } from '../../../../core/physics/frames/coordinates';
+import { succeeded, type Result } from '../../../../core/result';
+import { PC_PER_KPC, type Frame } from '../../../../core/physics/frames/coordinates';
 import { VT_IDENTITY, type VtPlace } from '../../../../makers/cosmos/galaxy/scene/placement';
 import type { CellView } from '../../../../universe/web/octree';
 import { vtRootLevel } from '../../../../universe/web/lattice';
@@ -14,8 +15,29 @@ import { VtSlots } from './slots';
 import { VtResidency, type VtContent } from './residency';
 import { VT_BUDGET } from '../scene/index';
 import { debugTree, wholeTree, type TreeSource } from '../scene/look';
-import { VtTree } from './index';
+import { VtTree, type RootFault } from './index';
 import { TreeFrame } from './frame';
+
+function addRoot(tree: VtTree, scene: Frame, place: VtPlace, across: number, up: number, maxLevel?: number): Result<Frame, RootFault> {
+  const frame = placedFrame(scene, place, `${scene.id}/part ${tree.roots.length}`);
+  const rootLevel = vtRootLevel(across, up);
+  const root = tree.addSystem({ rotation: place.rotation, scale: place.scale, translation: originIn(scene, frame, [0, 0, 0]),
+    aabbLo: [-across, -across, -up], aabbHi: [across, across, up], rootLevel,
+    maxLevel: maxLevel ?? rootLevel, kpcPerUnit: scene.unitPc / PC_PER_KPC, tableRow: 0, eyeRow: 0 });
+  return root.ok ? succeeded(frame) : root;
+}
+
+interface RootPart { readonly place: VtPlace; readonly radius: number; readonly halfZ: number }
+
+export function galaxyRoots(scene: Frame, parts: readonly RootPart[]): Result<Pick<FlatTree, 'tree' | 'frames'>, RootFault> {
+  const tree = new VtTree(), frames: Frame[] = [];
+  for (const { place, radius, halfZ } of parts) {
+    const root = addRoot(tree, scene, place, radius, halfZ);
+    if (!root.ok) return root;
+    frames.push(root.value);
+  }
+  return succeeded({ tree, frames });
+}
 
 export class FlatTree implements TreeSource {
   readonly tree = new VtTree();
@@ -33,12 +55,9 @@ export class FlatTree implements TreeSource {
       const range = (a: number, b: number) => vtMidplaneRange(middle, rMin, lnSpan, a, b);
       const { across, up } = together([{ across: Math.max(HALO_R, rMax), up: haloZ },
         carried ? carriedReach(carried) : discReach(rMax, range(0, rMax), discThick(params[GAS_OFFSETS.lifted]!))]);
-      const frame = placedFrame(scene, place, `${scene.id}/part ${this.frames.length}`);
-      const root = this.tree.addSystem({ rotation: place.rotation, scale: place.scale, translation: originIn(scene, frame, [0, 0, 0]),
-        aabbLo: [-across, -across, -up], aabbHi: [across, across, up], rootLevel: vtRootLevel(across, up),
-        maxLevel: this.res.maxLevel, kpcPerUnit: scene.unitPc / 1000, tableRow: 0, eyeRow: 0 });
-      if (!root.ok) { noteFault(root.error.message, frame.id); continue; }
-      this.frames.push(frame);
+      const root = addRoot(this.tree, scene, place, across, up, this.res.maxLevel);
+      if (!root.ok) { noteFault(root.error.message, scene.id); continue; }
+      this.frames.push(root.value);
       this.places.push(place);
       const halo = { c: VT_IDENTITY.centre, r: HALO_R, z: haloZ };
       const disc = { content: gasContent(params, rMax, range), R: VT_IDENTITY.rotation, c: VT_IDENTITY.centre, s: 1 };

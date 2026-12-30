@@ -5,7 +5,7 @@ import { HOLM, body, frameOf, isles } from '../../../../../src/makers/land/local
 import { strandsOf, treesOn } from '../../../../../src/makers/land/local-ground/isles/growth';
 
 import type { Cell } from '../../../../../src/engine/run/things/kind';
-import { islesOver } from '../../../../../src/engine/run/things/isles-over';
+import { islesOver } from '../../../../../src/engine/run/things/ground/isles';
 import { hanging } from '../../../../../src/makers/land/local-ground/isles/strands';
 import { PLANT, type PlantId } from '../../../../../src/makers/life/flora/herbs/records';
 

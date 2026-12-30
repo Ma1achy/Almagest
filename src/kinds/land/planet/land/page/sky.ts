@@ -1,5 +1,5 @@
 import { cross, dot, len, sub, unit, type Vector3 } from '../../../../../core/math/vec';
-import { gridFaces } from '../../../../../engine/render/debug-picture/sphere';
+import { gridFaces } from '../../../../../engine/render/debug-picture/surface/sphere';
 import type { GroundSamples, GroundSky } from '../../../../../engine/render/matter/gives';
 import { SIDE } from '../ground/under';
 import { compass } from './index';

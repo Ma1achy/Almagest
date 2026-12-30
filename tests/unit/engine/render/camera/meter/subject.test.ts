@@ -33,5 +33,6 @@ it('finds a far galaxy, and the ball the camera is locked on', () => {
   const far = subjectOf(camera, [], 1);
   expect(far[0]).toBeCloseTo(W / 2); expect(far[2]).toBeGreaterThan(8); expect(far[3]).toBeGreaterThan(100);
   const b = { eyeKm: [30, 0, -60] as const, radiusKm: 1, shines: false };
-  expect(subjectOf({ ...camera, aim: [30, 0, 340] }, [b], 1)[0]).toBeGreaterThan(W * 0.7);
+  expect(subjectOf({ ...camera, aim: [-30, 0, 340] }, [b], 1)[0]).toBeGreaterThan(W * 0.7);
+  expect(subjectOf({ ...camera, aim: [30, 0, 340] }, [b], 1)[0]).toBeCloseTo(W / 2);
 });

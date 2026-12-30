@@ -26,13 +26,11 @@ export interface RisingSteam {
   readonly middle: readonly [x: number, y: number];
   readonly halfM: number;
   readonly finestM: number;
-  // false only where no steam stands within reach
   holds(x: number, y: number, z: number, reachM: number): boolean;
 }
 export interface DeadTree { readonly x: number; readonly y: number; readonly tallM: number; readonly lean: readonly [x: number, y: number]; readonly seed: number }
 export interface DeadTrees {
   readonly species: string;
-  // water full of silica stands about the roots
   readonly silica?: true;
   standing(x0: number, y0: number, x1: number, y1: number): Iterable<DeadTree>;
 }

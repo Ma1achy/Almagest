@@ -1,4 +1,4 @@
-// source: makers/cosmos/galaxy/physics/nebular/regions/front.ts, makers/cosmos/galaxy/physics/nebular/regions/front-map.ts
+// source: makers/cosmos/galaxy/physics/nebular/regions/front/index.ts, makers/cosmos/galaxy/physics/nebular/regions/front/map.ts
 struct HiiActive { row: u32, own: f32, lit: f32, pc: f32, t0: f32, t1: f32, scale: f32, oc: vec3f, dl: vec3f, show: f32, held: bool, knot: HiiKnot }
 struct HiiLight { add: Light, dust: f32, keep: f32, sca: Light }
 

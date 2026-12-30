@@ -5,7 +5,7 @@ import { bandsOf, BAND_HZ } from '../../../../../src/makers/shared/sound/wave/ba
 import { spectrumOf } from '../../../../../src/makers/shared/sound/wave/spectrum';
 import { hear, soundNamed } from '../../../../../src/engine/sound/hear';
 import { applyPackedScene, makeMixer, mixBlock, setMixerClock } from '../../../../../src/engine/sound/mix/mixer.hot';
-import { layStrip } from '../../../../../src/engine/sound/mix/strips.hot';
+import { layStrip } from '../../../../../src/engine/sound/mix/strips/cache.hot';
 import { hashString32, packSoundScene, Rows } from '../../../../../src/engine/sound/mix/protocol';
 import { heardNow } from '../../../../../src/engine/sound/heard-now';
 import { ringsFor } from '../../../../../src/engine/sound/mix/tail';

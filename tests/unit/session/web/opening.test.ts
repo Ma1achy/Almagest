@@ -12,6 +12,7 @@ import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { galaxyAt } from '../../../../src/session/inquiry/galaxy';
 import { BareSelection } from '../../../../src/session/selection';
 import { BareSession } from '../../../../src/session/index';
+import { showOverlay } from '../../../../src/session/views/overlays.dev';
 import { EndlessWeb } from '../../../../src/session/web/stream';
 import { awayMpc } from '../../../../src/session/web/reach';
 import { OpenUniverse } from '../../../../src/session/world';
@@ -26,6 +27,7 @@ it('projects neighbours of the opening galaxy on the very first frame, before mo
   const tree = new WebTree();
   tree.addTile(near.key, near.rows);
   const { camera, debug } = session, { frames, address } = opened;
+  valueOf(showOverlay(session, 'galaxy-marks'));
   Object.assign(camera, { width: 1280, height: 800 });
   const count = async (camera: CameraState) => {
     const web = { tree, space: { frame: root, cell: [0, 0, 0] as const }, sent: new Set<number>() };
@@ -35,6 +37,7 @@ it('projects neighbours of the opening galaxy on the very first frame, before mo
     const picture = selection.select(request);
     picture.finish();
     expect(picture.error).toBe('');
+    expect(picture.web.update?.words).toBeInstanceOf(Uint32Array);
     const view = new FlatView();
     view.update(camera, frames, selection.out.spaces);
     const positions = markPositions(view.rows.floats, picture.web.update!.words!);

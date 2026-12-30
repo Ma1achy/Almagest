@@ -1,7 +1,7 @@
 import * as det from '../../../../../core/math/det';
 import { gasConstantJMolK } from '../../../../../core/physics/constants';
 import type { InsideProfile } from '../../../../../makers/cosmos/interiors/records';
-import { giantWarmthAtBar, type GiantAir } from '../../../../../makers/land/weather/giant-mean';
+import { giantWarmthAtBar, type GiantAir } from '../../../../../makers/land/weather/giant/mean';
 import type { GiantRecord } from '../../../../../makers/land/weather/records';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 

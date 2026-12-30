@@ -1,5 +1,5 @@
 // #import ./columns.wgsl
-// #import ./blocks-field.wgsl
+// #import ./blocks/field.wgsl
 // #import ./crag-field.wgsl
 // #import ./boulders.wgsl
 

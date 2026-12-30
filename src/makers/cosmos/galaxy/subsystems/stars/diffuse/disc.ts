@@ -25,7 +25,7 @@ export interface DiscStars {
   readonly logZ: Float64Array;
 }
 
-// source: e0d9805e3 subsystems/diffuse-stellar.ts and generator/accepted/diffuse-stellar.ts, the disc's stars with their light, age and metals; `barML` is the mass the bar has taken from the disc, over the whole light.
+// source: e0d9805e3 subsystems/diffuse-stellar.ts and generator/accepted/diffuse-stellar.ts, disc light, age, metals and the ratio of disc mass taken by the bar to total light.
 export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): DiscStars | undefined {
   const {
     ctx, totalStellarLum1e6LsunR, light, catalogue, field,

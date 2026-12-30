@@ -3,7 +3,7 @@ import { axisOf } from '../../../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { FlatScene } from '../../../../../engine/render/debug-picture/scene';
 
-import { GROUND_SIDE as SIDE } from '../../../../../engine/render/debug-picture/sphere';
+import { GROUND_SIDE as SIDE } from '../../../../../engine/render/debug-picture/surface/sphere';
 export { SIDE };
 // source: a sixteenth of a texel keeps the two apart in the depth buffer where the ground is level and the patch so small that its chords do not hang under the finer ones
 const APART = 1 / 16;
@@ -119,14 +119,14 @@ export class Underlay {
 const row = (from: number, step: number) => Array.from({ length: SIDE + 1 }, (_, k) => from + k * step);
 const borders = [row(0, SIDE + 1), row(SIDE, SIDE + 1), row(0, 1), row(SIDE * (SIDE + 1), 1)];
 
-export function openEdges(table: PageTable, picture: number, name: PageName, points: Vec3[], mesh: (slot: number) => Vec3[]) {
+export function openEdges(table: PageTable, shown: (slot: number) => boolean, name: PageName, points: Vec3[], mesh: (slot: number) => Vec3[]) {
   let mask = 0;
   const last = 2 ** name.level - 1;
   for (let side = 0; side < borders.length; side++) {
     const axis = side < 2 ? 'i' : 'j';
     const index = name[axis] + (side % 2 ? 1 : -1);
     const other = index < 0 || index > last ? -1 : table.find({ ...name, [axis]: index });
-    if (other >= 0 && table.wanted[other] === picture) {
+    if (other >= 0 && shown(other)) {
       const next = mesh(other), opposite = borders[side ^ 1]!;
       if (borders[side]!.every((at, k) => {
         const a = points[at]!, b = next[opposite[k]!]!;

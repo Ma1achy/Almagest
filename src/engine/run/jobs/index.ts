@@ -8,8 +8,12 @@ import { browserShelf } from '../memory/shelf';
 export { browserShelf as workShelf, keepWork } from '../memory/shelf';
 
 let make: () => CrewPort;
+let replay: ReadonlyMap<string, number> | undefined;
 export const hasWorkers = () => typeof make === 'function' && typeof Worker !== 'undefined';
-export function supplyWorkers(factory: () => CrewPort): void { make = factory; }
+export function supplyWorkers(factory: () => CrewPort, retained?: ReadonlyMap<string, number>): void {
+  make = factory;
+  replay = retained;
+}
 
 let current: Jobs | undefined;
 let shared: ReturnType<typeof shelfAt> | undefined;
@@ -31,7 +35,7 @@ export const makeWorkMemory = () => new Memory(memoryBytes(isMobile()), KEPT_MS,
 
 export function work(): Jobs {
   if (!current) {
-    current = new Jobs(workerCrew(make), undefined, shared ?? browserShelf(), makeWorkMemory());
+    current = new Jobs(workerCrew(make, undefined, undefined, replay), undefined, shared ?? browserShelf(), makeWorkMemory());
     current.control(state);
   }
   return current;

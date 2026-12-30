@@ -27,7 +27,8 @@ describe.each(Object.entries(OLD_SKIES))('%s', (id, s) => {
       v.look!.fwd[2]! * up[0]! - v.look!.fwd[0]! * up[2]!,
       v.look!.fwd[0]! * up[1]! - v.look!.fwd[1]! * up[0]!
     ];
-    expect(Math.sign(Math.round(1e6 * dot(way(v.spheres[0]!), right)))).toBe(Math.sign(s.suns[0]![1]) || 0);
+    const offset = Math.round(1e6 * dot(way(v.spheres[0]!), right));
+    expect(Math.sign(offset) || 0).toBe(Math.sign(s.suns[0]![1]) || 0);
   });
   if ('moon' in s) it('has its moon before the sun, as wide as it was', () => {
     const [size, r, u] = s.moon,

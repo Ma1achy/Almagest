@@ -12,7 +12,7 @@ import { isOn, listPlugs, plugFaults } from '../../session/plug/register';
 import { bodyFaults } from '../inspect/body-faults.dev';
 import { poseOf } from '../flight/moves.dev';
 import { lateness } from './settled';
-import { firstLightWaiting } from '../../engine/render/frame/first-light';
+import { firstLightWaiting } from '../../engine/render/frame/light-readiness';
 
 type Line = DoctorLine;
 type State = Line['state'];

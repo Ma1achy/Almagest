@@ -6,8 +6,10 @@ import { celsiusToKelvin } from '../../../../../src/makers/built/settlements/uni
 import { valueOf } from '../../../names/value';
 import { settlementReaders } from './catalogue';
 
+const livingSurvey = [12, '10/35/0/47/0>12/0/-1/-1/2>A3'] as const;
+
 it.each([
-  [12, '10/35/0/47/0>12/0/-1/-1/2>A3'],
+  livingSurvey,
   [14, '10/-6/-17/16/0>12/0/-1/-1/16399>A1'],
 ] as const)('traces tool use on seed %i to the food web at the first survey', async (seed, address) => {
   const take = settlementReaders(seed, 1);
@@ -40,7 +42,8 @@ it.each([
 });
 
 it('leaves the tool survey off in the default universe', async () => {
-  const take = settlementReaders(14, 0);
-  const life = valueOf(await atPlace(take, 'life', { address: '10/-6/-17/16/0>12/0/-1/-1/16399>A1', moment: 0n }));
+  const [seed, address] = livingSurvey;
+  const take = settlementReaders(seed, 0);
+  const life = valueOf(await atPlace(take, 'life', { address, moment: 0n }));
   expect(life.evolution!.toolUsers).toMatchObject({ ok: false, error: { kind: 'off', face: 'native-peoples' } });
 });

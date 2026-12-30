@@ -9,6 +9,7 @@ import history from './history.wgsl?raw';
 import reproject from './reproject.wgsl?raw';
 import resolve from './resolve.wgsl?raw';
 import screen from './screen.wgsl?raw';
+import falloff from '../../../core/physics/light/falloff.wgsl?raw';
 import webSpectrum from '../web/spectrum.wgsl?raw';
 import { nearestWebMpc, WEB_BAND_STEPS } from '../web/spectrum';
 import { mpcToMetres } from '../../simulate/web/entries';
@@ -24,6 +25,7 @@ const webCode = (primitives: string) => [
   `const WEB_POINT_FLAG: u32 = ${WEB_POINT_FLAG}u;`,
   `const WEB_BAND_STEPS: u32 = ${WEB_BAND_STEPS}u;`,
   `const WEB_NEAREST_M: f32 = ${mpcToMetres(nearestWebMpc)};`,
+  falloff,
   webSpectrum.replaceAll('web_primitives', primitives),
 ].join('\n');
 

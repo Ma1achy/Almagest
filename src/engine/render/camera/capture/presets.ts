@@ -165,6 +165,7 @@ export function instrumentFromCameraPreset(id: PhysicalCameraPresetId, surveyId?
             shoulder: 3.0,
             saturation: 1.0,
           },
+    survey: survey?.id,
     bandWavelengthsUm: survey ? [...survey.wavelengthsUm] : undefined,
     bandLabels: survey ? [...survey.bandLabels] : undefined,
   };
@@ -643,10 +644,10 @@ export function builtInInstrumentRecords(): Readonly<Record<string, InstrumentRe
   };
 }
 
-export function resolveInstrumentRecord(id: string): InstrumentRecord | undefined {
-  const builtIn = builtInInstrumentRecords();
+export function resolveInstrumentRecord(asked: string): InstrumentRecord | undefined {
+  const builtIn = builtInInstrumentRecords(), [camera, survey] = asked.split(':') as [string, string?], id = survey ?? camera;
   if (Object.hasOwn(builtIn, id)) return builtIn[id];
-  if (Object.hasOwn(PHYSICAL_CAMERA_PRESETS, id)) {
+  if (!survey && Object.hasOwn(PHYSICAL_CAMERA_PRESETS, id)) {
     return instrumentFromCameraPreset(id as PhysicalCameraPresetId);
   }
   if (Object.hasOwn(SURVEY_PRESETS, id) && id !== 'custom_bands' && id !== 'custom_lambda') {

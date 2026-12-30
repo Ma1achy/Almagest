@@ -1,12 +1,12 @@
 import { failed, succeeded } from '../../core/result';
 import { atPlace } from '../../engine/run/fields/addressed';
 import { cellSideM, baseLevel, placer, type Grounds } from '../../engine/simulate/life/census/placer';
-import { censusOfWeb } from '../../engine/simulate/life/census/census';
+import { censusOfWeb } from '../../engine/simulate/life/census/index';
 import { airOf, aloftCensus } from '../../engine/simulate/life/census/aloft';
 import { rockCensus } from '../../engine/simulate/life/census/rock';
 import { crowdsOf, onesOf, type CrowdedCell, type One, type Taken } from '../../engine/simulate/life/census/ones';
 import type { CensusAt } from '../../engine/simulate/life/census/form';
-import { cellLevel } from '../../engine/run/things/strewn';
+import { cellLevel } from '../../engine/run/things/ground/strewn';
 import { faceOf } from '../../core/math/geometry/cube';
 import type { SphereCell } from '../../makers/life/biospheres/fields';
 import { seasonAt } from '../../makers/life/biospheres/habitat/world';

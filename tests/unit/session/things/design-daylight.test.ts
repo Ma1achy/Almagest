@@ -1,0 +1,23 @@
+import { expect, it } from 'vitest';
+import { dot, unit, sub } from '../../../../src/core/math/vec';
+import { failed, succeeded } from '../../../../src/core/result';
+import { visibleBands } from '../../../../src/core/physics/matter/substances/paint';
+import { NONE } from '../../../../src/universe/common';
+import { lightAtBody } from '../../../../src/engine/render/matter/surface/answers';
+import { openLight } from '../../../../src/makers/shared/light/sources/open';
+import { lightHere } from '../../../../src/session/surface/sphere';
+import { designNamed } from '../../../../src/session/worlds/design';
+import { steps } from '../../../../src/universe/time/clock';
+
+const asked = { address: designNamed('kind-spring-air')!.address, moment: steps(0) };
+const light = openLight(async face => failed({ kind: 'not-in-yet', face, asker: 'the test' }) as never, { seed: 21, how: NONE });
+
+it('gives what stands on the ground of a design the sun of that design, which no catalogue holds', async () => {
+  const none = await lightAtBody(light, asked);
+  expect(none).toMatchObject({ ok: false, error: { what: 'catalogue place' } });
+  const lit = await lightHere(async () => succeeded(light) as never, asked), day = lit.ok ? lit.value.daylight?.(visibleBands) : undefined;
+  if (!day?.ok) throw new Error(JSON.stringify(lit.ok ? day : lit.error));
+  const { scene } = designNamed('kind-spring-air')!, sun = scene.spheres.find(s => s.temperatureK > 0)!, world = scene.spheres.find(s => s.land)!;
+  expect(day.value.lamps).toHaveLength(1);
+  expect(dot(unit(day.value.lamps[0]!.disc.positionM), unit(sub(sun.position, world.position)))).toBeCloseTo(1, 9);
+});

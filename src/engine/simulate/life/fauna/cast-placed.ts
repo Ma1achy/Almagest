@@ -1,5 +1,5 @@
 import { placedAnimal } from './placement';
-import { madeCell } from '../../../run/things/made-land';
+import { madeCell } from '../../../run/things/ground/made';
 import { type Placing, after } from './kind';
 import { CASTS } from '../../../../makers/life/fauna/cast/casts';
 import { castAt, middleOf } from '../../../../makers/life/fauna/cast/land';

@@ -1,8 +1,32 @@
 import { broken } from '../../../../core/result';
+import { computePipeline } from '../../gpu/pipelines.gpu';
 
 export type Bound = 'read' | 'write';
+export interface Made { pipeline?: GPUComputePipeline }
+
+export class Pipelines {
+  private asked = 0;
+  fault?: string;
+  constructor(private readonly device: GPUDevice, private readonly beside?: () => void) {}
+
+  get ready(): boolean { return this.asked === 0; }
+
+  of(label: string, descriptor: GPUComputePipelineDescriptor): Made {
+    const { beside } = this;
+    if (!beside) return { pipeline: this.device.createComputePipeline(descriptor) };
+    const made: Made = {};
+    this.asked++;
+    void computePipeline(this.device, label, descriptor).then(answer => {
+      if (answer.ok) made.pipeline = answer.value;
+      else this.fault = answer.error.message;
+      if (--this.asked === 0) beside();
+    });
+    return made;
+  }
+}
+
 export interface Pass {
-  readonly pipeline: GPUComputePipeline;
+  readonly made: Made;
   readonly layout: GPUBindGroupLayout;
   readonly label: string;
 }
@@ -18,7 +42,7 @@ export class PassBook {
   private named = 0;
   private used = 0;
 
-  constructor(private readonly device: GPUDevice, private readonly label: string) {
+  constructor(private readonly device: GPUDevice, private readonly label: string, private readonly pipelines = new Pipelines(device)) {
     this.params = device.createBuffer({ label: `${label} numbers`, size: this.page.length, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
@@ -33,7 +57,7 @@ export class PassBook {
         ...bound.map((use, i) => ({ binding: i + 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: use === 'write' ? 'storage' as const : 'read-only-storage' as const } })),
       ],
     });
-    return { label, layout, pipeline: this.device.createComputePipeline({ label, layout: this.device.createPipelineLayout({ label, bindGroupLayouts: [layout] }), compute: { module, entryPoint } }) };
+    return { label, layout, made: this.pipelines.of(label, { label, layout: this.device.createPipelineLayout({ label, bindGroupLayouts: [layout] }), compute: { module, entryPoint } }) };
   }
 
   run(encoder: GPUCommandEncoder, pass: Pass, numbers: ArrayBuffer, buffers: readonly GPUBuffer[], [across, down]: readonly [number, number], group = 8): void {
@@ -41,7 +65,7 @@ export class PassBook {
     const offset = SLOT_BYTES * this.used++;
     this.page.set(new Uint8Array(numbers), offset);
     const compute = encoder.beginComputePass({ label: pass.label });
-    compute.setPipeline(pass.pipeline);
+    compute.setPipeline(pass.made.pipeline!);
     compute.setBindGroup(0, this.groupOf(pass, buffers), [offset]);
     compute.dispatchWorkgroups(Math.ceil(across / group), Math.ceil(down / (down > 1 ? group : 1)));
     compute.end();

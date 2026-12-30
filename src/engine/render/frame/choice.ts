@@ -13,7 +13,7 @@ import type { GalaxyStructureContext } from '../../../makers/cosmos/galaxy/subsy
 import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
 import type { BodyScene } from '../../simulate/worlds/scene';
 import type { VolumeNews } from '../picture/volume-shelf';
-import type { FlatEdits } from '../debug-picture/rows.gpu';
+import type { FlatEdits } from '../debug-picture/rows/upload.gpu';
 import type { BitmapFont, FlatSpace } from '../debug-picture/scene';
 import type { SolidEdit } from '../things/scene';
 import type { Cell } from '../../run/things/kind';

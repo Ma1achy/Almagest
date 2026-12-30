@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
-import { FlatFirstStars, FlatStars } from '../../../src/engine/render/debug-picture/stars';
+import { FlatFirstStars, FlatStars } from '../../../src/engine/render/debug-picture/points/stars';
 import type { StarSelection } from '../../../src/engine/render/star-life/level';
 import { DEBUG } from '../../../src/engine/run/config/debug-overlay';
 import { STELLAR_POINT_FLOATS as stride } from '../../../src/makers/cosmos/galaxy/types';

@@ -1,6 +1,7 @@
 import { NATIVE_CURVES } from './cones';
 import { lineFilterWeight } from '../gas/recombination';
 import { bandAroundUm, bandWidthHz, type SpectralBand } from '../spectrum/bands';
+import { nuOfUm } from '../spectrum/domain';
 import { broken } from '../../../result';
 
 export interface FilterWindow { readonly band: SpectralBand; readonly weight: number; readonly line: boolean }
@@ -20,9 +21,11 @@ const LINES = LINES_UM.map(rest => [rest, windowAt(rest, LINE_LN)] as const);
 // source: AB magnitudes, one nanomaggie of even light through a filter
 const evenHz = (windows: readonly FilterWindow[]) => windows.reduce((sum, { band, weight, line }) => sum + (line ? 0 : weight * bandWidthHz(band)), 0);
 
+const MIXED_HZ = nuOfUm(1);
+
 // source: a filter mixed into a picture counts by its own brightness, whatever its width; of a filter with the light beside its lines taken off only the lines are left
 export function mixedWindows(id: string, share: number, linesOnly: boolean, z = 0): FilterWindow[] {
-  const windows = filterWindows(id, z), even = share / evenHz(windows);
+  const windows = filterWindows(id, z), even = share * MIXED_HZ / evenHz(windows);
   if (!linesOnly) return windows.map(window => ({ ...window, weight: window.weight * even }));
   return LINES.map(([rest, band]) => ({ band, weight: lineFilterWeight(id, rest, z) * rest * (1 + z) * even, line: true })).filter(({ weight }) => weight > 0);
 }

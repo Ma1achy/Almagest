@@ -5,10 +5,9 @@ import { GalaxyMatters, type MatterQueue } from './matters';
 import { GalaxyNebulae } from './nebulae';
 import { NO_NEBULAE } from '../nebulae/points';
 import { pictureMode } from '../../picture/mode';
-import { channelsOf, powerW, type Channels } from '../../picture/bands';
-import type { Bands } from '../../../../core/physics/light/emission/bands';
+import { bandsKey, channelsOf, powerW } from '../../picture/bands';
 import type { LightOf } from '../../../../makers/shared/light/gives';
-import { attemptAsync, succeeded } from '../../../../core/result';
+import { attemptAsync } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { GasLevels, Nebulae, NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
@@ -27,19 +26,14 @@ interface Pending extends PlaceAsked {
   face: 'nebulae' | 'gas-levels';
   used: boolean;
   lit: boolean;
-  light?: LightOf;
+  light?: Answer<LightOf>;
   stop?: () => void;
   answer?: Answer<GasLevels | Nebulae>;
   regions?: Answer<readonly NebulaNear[]>;
   wattsByBands: Map<string, Answer<Vec3>>;
-  wattsLoading: Set<string>;
 }
 
 const MAX_KEPT_ENTRIES = 32;
-
-function bandsKey(bands: Bands): string {
-  return JSON.stringify([bands.z, bands.channels, bands.widths ?? null, bands.filters?.map(({ id }) => id) ?? null]);
-}
 
 export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenWorld {
   const pending = new BoundedMap<string, Pending>(MAX_KEPT_ENTRIES);
@@ -63,96 +57,73 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     pending.clear();
   }
 
-  async function read(entry: Pending): Promise<Answer<GasLevels | Nebulae>> {
-    const face = await host.take(entry.face);
-    if (!face.ok) return face;
-    const { address, moment } = entry;
-    const changedAt = (moved: readonly string[]) => {
-      if (touches(moved, address)) {
-        revisions.set(address, (revisions.get(address) ?? 0) + 1);
-        if (pending.get(address) === entry) {
-          forget(entry);
-          changed = true;
-          host.wake();
-        }
-      }
-    };
-    if (pending.get(address) === entry) entry.stop = face.value.moved?.(changedAt);
-    if (entry.lit) {
-      const light = await host.take('light');
-      if (!light.ok) return light;
-      if (pending.get(address) === entry) {
-        const old = entry.stop, stop = light.value.moved?.(changedAt);
-        entry.stop = () => { old?.(); stop?.(); };
-      }
-      const dated = await light.value.of({ address, moment });
-      if (!dated.ok) return dated;
-      entry.light = dated.value;
-      const queue = jobsOverride ?? (hasWorkers() ? (existingWork() ?? work()) : undefined);
-      if (queue) {
-        const req: GalaxyRegionsAsk = {
-          seed: host.seed,
-          how: host.how,
-          address,
-          ticks: written(moment),
-          revision: revisions.get(address) ?? 0,
-        };
-        const made = await attemptAsync(
-          () => queue.request<GalaxyRegionsResult>(interstellarJobs, 'regions', req, 'screen'),
-          (why): AnswerFault => ({ kind: 'not-loaded', face: 'nebulae', why: String(why) }),
-        );
-        if (pending.get(address) !== entry) return succeeded({ children: [], gas: () => ({ ok: false, error: { kind: 'part-not-in-yet', what: 'cancelled' } }), near: () => [] });
-        entry.regions = made.ok ? made.value.result : made;
-        const list = entry.regions.ok ? entry.regions.value : [];
-        return succeeded({
-          children: list,
-          near: () => [],
-          gas: () => ({ ok: false, error: { kind: 'part-not-in-yet', what: 'worker cell store' } }),
-        });
-      }
-    }
-    return face.value.of({ address, moment });
+  function watch(entry: Pending, face: { moved?(hear: (keys: readonly string[]) => void): () => void }) {
+    const { address } = entry;
+    if (pending.get(address) !== entry) return;
+    const old = entry.stop, stop = face.moved?.(moved => {
+      if (pending.get(address) !== entry || !touches(moved, address)) return;
+      revisions.set(address, (revisions.get(address) ?? 0) + 1);
+      forget(entry);
+      wakeAll();
+    });
+    entry.stop = () => { old?.(); stop?.(); };
   }
 
-  function ensureWatts(entry: Pending, bands: Channels, key: string): Answer<Vec3> | undefined {
-    const cached = entry.wattsByBands.get(key);
-    if (cached) return cached;
-    if (!entry.light) return undefined;
-    if (entry.wattsLoading.has(key)) return undefined;
-    const asyncMode = !!jobsOverride || hasWorkers() || typeof Worker !== 'undefined';
-    if (!asyncMode) {
-      const value = powerW(entry.light, bands);
-      entry.wattsByBands.set(key, value);
-      return value;
-    }
-    entry.wattsLoading.add(key);
-    const light = entry.light;
-    heard(
-      Promise.resolve().then(() => {
-        if (pending.get(entry.address) !== entry) return;
-        const value = powerW(light, bands);
-        entry.wattsByBands.set(key, value);
-        entry.wattsLoading.delete(key);
-        changed = true;
-        host.wake();
-      }),
-      'Galaxy band power at ' + entry.address,
-    );
-    return undefined;
+  async function readLight(entry: Pending) {
+    const result = await attemptAsync(async () => {
+      const face = await host.take('light');
+      if (!face.ok) return face;
+      watch(entry, face.value);
+      return face.value.of({ address: entry.address, moment: entry.moment });
+    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(why) }));
+    entry.light = result.ok ? result.value : result;
+  }
+
+  async function readField(entry: Pending, queue?: MatterQueue) {
+    const { address, moment } = entry;
+    const face = await host.take(entry.face);
+    if (!face.ok) { entry.answer = face; return; }
+    watch(entry, face.value);
+    if (queue && entry.lit) {
+      const req: GalaxyRegionsAsk = {
+        seed: host.seed, how: host.how, address, ticks: written(moment), revision: revisions.get(address) ?? 0,
+      };
+      const made = await queue.request<GalaxyRegionsResult>(interstellarJobs, 'regions', req, 'screen');
+      entry.regions = made.result;
+    } else entry.answer = await face.value.of({ address, moment });
   }
 
   async function load(entry: Pending) {
-    const result = await attemptAsync(() => read(entry),
+    const queue = jobsOverride ?? (hasWorkers() ? existingWork() ?? work() : undefined);
+    const light = entry.lit && readLight(entry).then(() => {
+      if (queue && pending.get(entry.address) === entry) wakeAll();
+    });
+    const field = await attemptAsync(() => readField(entry, queue),
       (why): AnswerFault => ({ kind: 'not-loaded', face: entry.face, why: String(why) }));
-    if (pending.get(entry.address) !== entry) return;
-    entry.answer = result.ok ? result.value : result;
-    changed = true;
-    host.wake();
+    if (!field.ok) entry.answer = field;
+    if (light) await light;
+    if (pending.get(entry.address) === entry) wakeAll();
+  }
+
+  function prepare({ address, moment }: PlaceAsked, lit: boolean, face: Pending['face'], radiusPx?: number) {
+    if (lit) matters.prepare(address, moment, radiusPx);
+    let entry = pending.get(address);
+    if (entry && (entry.moment !== moment || entry.lit !== lit || entry.face !== face)) {
+      forget(entry);
+      entry = undefined;
+    }
+    if (!entry) {
+      entry = { address, moment, used: false, face, lit, wattsByBands: new Map() };
+      pending.set(address, entry);
+      heard(load(entry), 'Interstellar matter at ' + address);
+    }
+    return entry;
   }
 
   const tell = (fault: AnswerFault) => faults.push(JSON.stringify(fault));
   return {
     roots: ['interstellar'],
+    prime(place) { prepare(place, true, 'nebulae'); },
     begin(request) {
       changed = false;
       const view = request.debug.system;
@@ -176,10 +147,16 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       }
     },
     get late() {
-      const waitingEntries = [...pending.values()]
-        .filter(entry => entry.used && (!entry.answer || entry.wattsLoading.size > 0))
-        .map(entry => entry.address);
-      return [...new Set([...waitingEntries, ...matters.late, ...nebulae.late])];
+      const waiting = new Set([...matters.late, ...nebulae.late]);
+      for (const { address, used, lit, light, answer, regions } of pending.values()) {
+        if (!used) continue;
+        if (lit && !light) waiting.add('galaxy dated light ' + address);
+        if (lit && matters.held.peek(address)?.asked?.side && !matters.held.peek(address)?.parts.length) {
+          waiting.add('galaxy coarse matter ' + address);
+        }
+        if (!answer && !regions) waiting.add(lit ? 'galaxy regions ' + address : address);
+      }
+      return [...waiting];
     },
     get faults() { return faults; },
     get held() { return { pending, drawn, matters: matters.held }; },
@@ -196,34 +173,25 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       const level: WorldLevel<StarHome | Fronts | EmittingHome, StarHome> = {
         *here(home, eye) {
           const { address } = home;
-          let entry = pending.get(address);
-          if (!entry) {
-            entry = {
-              address,
-              moment: eye.time,
-              used: true,
-              face,
-              lit,
-              wattsByBands: new Map(),
-              wattsLoading: new Set(),
-            };
-            pending.set(address, entry);
-            heard(load(entry), 'Interstellar matter at ' + address);
-          }
+          const radiusPx = home.radiusM * eye.focalPx / Math.max(home.distanceM, home.radiusM);
+          const entry = prepare({ address, moment: eye.time }, lit, face, radiusPx);
           entry.used = true;
-          if (entry.answer?.ok) {
-            const field = entry.answer.value;
-            if (lit && entry.light && 'children' in field) {
-              if (!bands) { tell({ kind: 'part-not-in-yet', what: 'picture bands' }); return; }
-              if (!bands.ok) { tell(bands.error); return; }
-              const power = ensureWatts(entry, bands.value, bKey);
-              if (!power) return;
-              if (!power.ok) { tell(power.error); return; }
-              const light = { address, watts: power.value, regions: NO_NEBULAE, parts: [] };
-              yield { ...home, field, light };
-            } else if ('children' in field) yield { address, field, frame: home.galaxy.frame, radiusM: home.radiusM, distanceM: home.distanceM };
-            else yield home;
-          } else if (entry.answer) tell(entry.answer.error);
+          const { answer, regions } = entry;
+          if (answer && !answer.ok) tell(answer.error);
+          if (regions && !regions.ok) tell(regions.error);
+          const field = answer?.ok && 'children' in answer.value ? answer.value : undefined;
+          if (lit) {
+            if (!entry.light) return;
+            if (!entry.light.ok) { tell(entry.light.error); return; }
+            if (!bands) { tell({ kind: 'part-not-in-yet', what: 'picture bands' }); return; }
+            if (!bands.ok) { tell(bands.error); return; }
+            const power = entry.wattsByBands.get(bKey) ?? powerW(entry.light.value, bands.value);
+            entry.wattsByBands.set(bKey, power);
+            if (!power.ok) { tell(power.error); return; }
+            const light = { address, bands: bKey, watts: power.value, regions: NO_NEBULAE, parts: [] };
+            yield { ...home, field: regions?.ok ? { children: regions.value } : field, light };
+          } else if (field) yield { address, field, frame: home.galaxy.frame, radiusM: home.radiusM, distanceM: home.distanceM };
+          else if (answer?.ok) yield home;
         },
         size: ({ radiusM, distanceM }) => ({ radiusM, distanceM, errorM: 0 }),
         children: () => [],
@@ -234,10 +202,10 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
             space.light = home.light;
             const { frames } = home.galaxy.stars?.tree ?? {};
             if (bands && bands.ok) {
-              const seen = nebulae.of(home, eye, home.field?.children ?? [], revisions.get(home.address) ?? 0, bands.value, bKey, frames?.length === 1 ? frames[0] : undefined);
-              home.light.regions = seen.points;
-              home.light.nebulae = seen.drawn;
-              home.light.parts = matters.partsOf(home, eye, out, tell, seen.spheres);
+              const seen = home.field && nebulae.of(home, eye, home.field.children, revisions.get(home.address) ?? 0, bands.value, bKey, frames?.length === 1 ? frames[0] : undefined);
+              if (seen) home.light.regions = seen.points;
+              home.light.nebulae = seen?.drawn;
+              home.light.parts = matters.partsOf(home, eye, out, tell, seen?.spheres);
               if (home.light.parts.length) nebulae.hold(home.address, out);
             }
             drawn.set(home.address, home.light);

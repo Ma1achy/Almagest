@@ -1,6 +1,7 @@
 // #import ../../points/point-types.wgsl
 // #import ../look-common.wgsl
 // #import ./recipe.wgsl
+// #import ./world.wgsl
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> flux: array<vec4f>;
@@ -10,6 +11,7 @@
 @group(0) @binding(5) var look_blur: texture_2d<f32>;
 @group(0) @binding(6) var look_sampler: sampler;
 @group(0) @binding(7) var<storage, read_write> screen: array<u32>;
+@group(0) @binding(8) var<storage, read> before: array<u32>;
 
 // source: Ottosson (2020) Oklab; e0d9805e3 src/engine/light/sky/look.wgsl
 fn look_colour(rgb: vec3f, t: f32) -> vec3f {
@@ -61,6 +63,21 @@ fn look_developed(seen: vec3f, p: vec2f) -> vec3f {
   return max(vec3f(t) + delta * pow(1.0 + z * z * z * z, -0.25), vec3f(0.0));
 }
 
+fn film_light(seen: vec3f, p: vec2f, even: bool) -> vec3f {
+  let light = max(seen, vec3f(0.0)) / max(film_level(meter[6], meter[148], look) * obs.flux_cfg.x, 1e-30);
+  return light * select(1.0, film_even(p, obs.screen_cfg.xy, obs.flux_cfg.x), even);
+}
+
+// source: e0d9805e3 src/engine/light/sky/look.wgsl look_output: the two pictures are mixed as they stand on the screen, by the share of a world in the view
+fn look_encoded(seen: vec3f, p: vec2f) -> vec3f {
+  if (look.m0.w > 2.5) { return linear_to_srgb(own_film(film_light(seen, p, look.mix0.w > 0.5), look)); }
+  let world = select(0.0, meter[146], look.q0.w > 0.5);
+  if (world <= 0.0) { return linear_to_srgb(look_developed(seen, p)); }
+  let shown = linear_to_srgb(beside_film(film_light(seen, p, look.q1.w > 0.5), look) * select(1.0, meter[152], meter[152] > 0.0));
+  if (world >= 1.0) { return shown; }
+  return mix(linear_to_srgb(look_developed(seen, p)), shown, world);
+}
+
 @compute @workgroup_size(8, 8)
 fn developLook(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2u(obs.screen_cfg.xy);
@@ -68,10 +85,9 @@ fn developLook(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= size.x || y >= size.y) { return; }
   let i = y * size.x + id.x;
   if (i == 0u) { screen[0] = size.x; }
-  if (look.m0.w > 3.5) {
-    screen[1u + i] = pack4x8unorm(vec4f(recipe_developed(flux[i].xyz, vec2u(id.x, y), obs.flux_cfg.x, meter[6], look), 1.0));
-    return;
-  }
-  let rgb = look_developed(flux[i].xyz, vec2f(vec2u(id.x, y)) + 0.5);
-  screen[1u + i] = pack4x8unorm(vec4f(linear_to_srgb(rgb), 1.0));
+  var shown: vec3f;
+  if (look.m0.w > 3.5) { shown = recipe_developed(flux[i].xyz, vec2u(id.x, y), obs.flux_cfg.x, meter[6], look); }
+  else { shown = look_encoded(flux[i].xyz, vec2f(vec2u(id.x, y)) + 0.5); }
+  if (obs.tile_cfg.y > 0.0) { shown = mix(shown, unpack4x8unorm(before[1u + i]).xyz, obs.tile_cfg.y); }
+  screen[1u + i] = pack4x8unorm(vec4f(shown, 1.0));
 }

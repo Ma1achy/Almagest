@@ -7,8 +7,8 @@ import { deathOf, shellChildren, shellsLeftBy } from '../../../../makers/cosmos/
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import { mixAsk, mixOf } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/mix';
 import { octWrap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/octa';
-import { frontOf, type FrontAsk } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front-ask';
-import { HiiChannel as Hii, packFrontMap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front-map';
+import { frontOf, type FrontAsk } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front/ask';
+import { HiiChannel as Hii, packFrontMap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front/map';
 import { f32ToF16Bits } from '../../../../makers/cosmos/galaxy/types';
 import { NEBULA_FORM, type FilledShape, type FrontShape, type Mapped, type Words } from './contract';
 

@@ -5,7 +5,9 @@ import geometry from '../../ground/geometry.wgsl?raw';
 import identity from '../../ground/identity.wgsl?raw';
 import laidFlat from '../../ground/flat.wgsl?raw';
 import resolve from '../../ground/resolve.wgsl?raw';
-import { groundTrace, nodeCover, pageMoves, reliefCover } from '../../ground/shader';
+import groundPixel from '../../ground/pixel.wgsl?raw';
+import groundSky from '../../ground/sky.wgsl?raw';
+import { groundTrace, nodeCover, pageEntry, pageMoves, reliefCover } from '../../ground/shader';
 import intersection from '../../ground/intersection.wgsl?raw';
 import vertex from './vertex.wgsl?raw';
 import corners from './corners.wgsl?raw';
@@ -30,7 +32,7 @@ import { ACROSS, BORDER, FACETS, GROUND_CELL_M, GROUND_SIDE } from './soil';
 import { SURROUNDING } from './triangles';
 import phase from '../../shaders/phase.wgsl?raw';
 import sunlight from './sunlight.wgsl?raw';
-import shade from '../../things/shade.wgsl?raw';
+import shade from '../../things/shade/sample.wgsl?raw';
 import soil from './soil.wgsl?raw';
 import neighbours from './neighbours.wgsl?raw';
 import cover from './cover.wgsl?raw';
@@ -58,6 +60,7 @@ const ACROSS = ${ACROSS}i;
 const FACETS = ${FACETS}u;
 const NODES = ${(1 + GROUND_SIDE) ** 2}u;
 const SURROUNDING = ${SURROUNDING}u;`;
+const inBasisCode = sample.split('\n').find(line => line.startsWith('fn inBasis('))!;
 const STANDING = `${shade}
 @group(2) @binding(0) var<uniform> shadeView: ShadeView;
 @group(2) @binding(1) var shadeDepth: texture_depth_2d_array;
@@ -113,7 +116,7 @@ export function surfaceSkyCode(): string {
 }`].join('\n'));
 }
 
-const stonesOnly = `if ((identityAtPixel.y & 0x80000000u) != 0u && cover.rows[8] != NO_ROW) {
+const stonesOnly = `if ((identityAtPixel.y & 0x80000000u) != 0u) {
     cover.weights = array<f32, 9>();
     cover.weights[8] = 1.0;
   }`;
@@ -136,16 +139,20 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   const probe = mode === 'probe';
   const shade = mode === 'resolve' ? 'if ((identityAtPixel.w & (1u << i)) != 0u) { visible = 0.0; }'
     : probe ? 'if (visible > 0.0) { visible *= groundShadow(shaft.sun, fp); }' : '';
-  const contact = mode === 'resolve' ? stonesOnly : '';
-  const body = fillSlot(groundLight, 'base', groundPlaces(mode));
+  const contact = mode === 'resolve' ? stonesOnly : '', spread = mode === 'resolve' ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
+  const seen = mode === 'resolve';
+  const lit = fillSlot(fillSlot(groundLight, 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
+    seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, mirrorRay);');
+  const body = fillSlot(lit, 'base', groundPlaces(mode));
   const source = mode === 'resolve' || mode === 'hit' ? withoutBlocks(body, 'air', 'transmission') : body;
   const light = fillSlot(fillSlot(fillSlot(source, 'contact', contact), 'intersection', probe ? `
   contactPoint = groundContact(p, face, skin.local, skin.recipe, skin.cause, fp);
   if (contactPoint.found) {
 ${intersection}
     skin = groundSkin(cover, area, altitudeM, face.normal, fp, cause);
-  }` : ''), 'shadow', shade);
+  }` : spread), 'shadow', shade);
   if (mode === 'resolve') modules.push(pageMoves);
+  if (mode === 'resolve' || mode === 'geometry') modules.push(groundPixel);
   if (target !== 'triangles') modules.push(phase, sunlight, shaft, soil, terrainLight, probe ? groundTrace() : '', light);
   if (target !== 'soil') modules.push(corners, triangles);
   const soilCall = 'return sampleGround(p, footprintM, channel);';
@@ -183,7 +190,11 @@ export function surfaceHitCode(ground: string, id: string | undefined, target: S
   if (identityAtPixel.x != p.page + 1u || (identityAtPixel.y & 0x7fffffffu) != p.triangle) { discard; }
   var row = identityAtPixel.z;
   shapeAtPixel = bitcast<vec4f>(textureLoad(groundShape, vec2i(p.pos.xy), 0));
-  let offsetM = shapeAtPixel.w - length(p.toEyeM);` : `
+  let offsetM = shapeAtPixel.w - length(p.toEyeM);
+  let sky = textureLoad(groundSkySeen, vec2i(p.pos.xy), 0).xy;
+  if ((sky.x & 0x800000u) != 0u) { openHere = f32(sky.x >> 24u) / 255.0; }
+  returnedHere = unpack4x8unorm(sky.y);
+  identityAtPixel.w |= sky.x & 0x7fffffu;` : `
   let offsetM = 0.0;
   var row: u32;
   if (p.page == NO_ROW) { row = triangles[p.triangle].row; }`;
@@ -192,6 +203,10 @@ export function surfaceHitCode(ground: string, id: string | undefined, target: S
     ? 'if (p.page != NO_ROW) { row = soilRow(pages[p.page].body, u32(sample.placement)); }' : '');
   return reachableShader([reachableShader(flat, ['views']), sample, modules, footprint, deferred ? resolve : '',
     fillSlot(entry, 'seen', deferred ? 'fp = seenPixelM;' : '')].join('\n'));
+}
+
+export function groundSkyCode(): string {
+  return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, reachableShader(shaft, ['atmosphere', 'starStart']), reliefCover(), pageEntry(true), inBasisCode, groundSky].join('\n'), ['groundSky']);
 }
 
 export function surfaceFarCode(ground: string, target: SurfaceTarget): string {
@@ -211,7 +226,7 @@ export function surfaceReadCode(ground: string, only: ReadonlySet<string> | unde
 
 export function surfaceSamplingCode(ground: string, standing = false): string {
   return [buildSample(undefined, { detail: 'near', extras: false, mixed: false, read: true }, true, 'both', true),
-    fragmentPass(ground, 'both', true, undefined, false, standing), sky, footprint].join('\n');
+    fragmentPass(ground, 'both', true, undefined, false, standing), sky, reachableShader(footprint, ['surfacePixelSizeM'])].join('\n');
 }
 
 export const surfaceCode = (ground: string) =>

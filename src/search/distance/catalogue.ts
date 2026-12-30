@@ -18,7 +18,7 @@ export function blocksOf(field: StarField, galaxy: string, base?: readonly TreeS
   );
   return {
     absent,
-    unitPc: field.unitPc,
+    get unitPc() { return field.unitPc; },
     member(place: TreeStar['place']) {
       const star = field.drawn(place);
       return star ? succeeded(read(star)) : absent(place);

@@ -1,4 +1,4 @@
-import { BLOCKS, BODIES, CELL, WIDTHS, cellLevel, chanceOf, covered } from '../../../engine/run/things/strewn';
+import { BLOCKS, BODIES, CELL, WIDTHS, cellLevel, chanceOf, covered } from '../../../engine/run/things/ground/strewn';
 import { faceOf } from '../../../core/math/geometry/cube';
 import { inCell } from '../../../engine/run/things/place';
 import { causeOf } from '../../../makers/land/planet-sites/living/ground/causes';

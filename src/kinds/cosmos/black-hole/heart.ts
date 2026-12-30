@@ -59,17 +59,26 @@ export async function heartAt(ages: Face<AgeState>, asked: PlaceAsked, universe:
     return succeeded(undefined);
   }
   const start = Math.max(host.bornGyr, FIRST_STARS_GYR);
+  const samples: { cosmicGyr: number; reading?: ReturnType<typeof ages.of> }[] = [];
   for (let i = 0; start + i * intervalGyr < host.cosmicGyr; i++) {
-    const cosmicGyr = start + i * intervalGyr;
-    const step = steps[i];
-    if (step === null) continue;
-    if (step?.feeding.cosmicGyr === cosmicGyr) {
-      history.push(step.feeding);
-      fluence = step.fluence;
+    const cosmicGyr = start + i * intervalGyr, step = steps[i];
+    if (step === null || step?.feeding.cosmicGyr === cosmicGyr) samples.push({ cosmicGyr });
+    else {
+      const moment = momentAtCosmicGyr(cosmicGyr, universe.how);
+      samples.push({ cosmicGyr, reading: ages.of({ address: asked.address, moment }) });
+    }
+  }
+  const readings = await Promise.all(samples.map(sample => sample.reading));
+  for (const [i, { cosmicGyr }] of samples.entries()) {
+    const past = readings[i];
+    if (!past) {
+      const step = steps[i];
+      if (step) {
+        history.push(step.feeding);
+        fluence = step.fluence;
+      }
       continue;
     }
-    const moment = momentAtCosmicGyr(cosmicGyr, universe.how);
-    const past = await ages.of({ address: asked.address, moment });
     if (!past.ok) return past;
     const record = past.value.galaxy?.record;
     if (record) {

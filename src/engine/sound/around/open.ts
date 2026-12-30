@@ -3,7 +3,7 @@ import { placeParts, placeKey } from '../../../universe/address/place-key';
 import type { Answer, PlaceAsked, Take } from '../../../universe/address/faces';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { atPlace } from '../../run/fields/addressed';
-import { trafficAt } from './people';
+import { trafficAt } from './sources/people';
 import type { Around, Walker } from './here';
 
 export async function openAround(take: Take, seed: number, asked: PlaceAsked, walker: Walker, coarse = false): Promise<Answer<Around>> {

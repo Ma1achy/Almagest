@@ -7,7 +7,6 @@ const FINE = 0.02, EDGE = 0.2, ACROSS = 128, SQUARES = 32, FLOORS = 8;
 // source: terrain/cloud.ts makeCloud for land kinds, the drawn density with its fine churn and its soft border
 export function risingSteam(steam: Steam, liftM: number): RisingSteam {
   const { x: midX, y: midY, half, z0, top } = steam, churnM = (steam.fine ?? FINE) * half;
-  // without its fine noise the drawn density is positive wherever steam may stand, so one reading a square finds its whole room
   const across = 2 * half / SQUARES, tall = (top - z0) / FLOORS;
   let room: Uint8Array | undefined;
   function filled() {

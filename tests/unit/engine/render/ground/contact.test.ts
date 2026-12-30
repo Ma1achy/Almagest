@@ -27,6 +27,8 @@ import { CELLS, STORE, faceOf, levelForCellM, texelM } from '../../../../../src/
 import type { Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 
 const entry = `
+struct Eye { focalPx: f32 }
+var<private> views: array<Eye, 1>;
 @group(0) @binding(1) var<storage, read> probe: array<vec4f>;
 @group(0) @binding(11) var<storage, read_write> result: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {

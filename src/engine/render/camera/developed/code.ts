@@ -12,6 +12,7 @@ import gather from './gather.wgsl?raw';
 import lattice from '../../../../core/random/lattice.wgsl?raw';
 import recipe from './recipe.wgsl?raw';
 import tone from './tone.wgsl?raw';
+import world from './world.wgsl?raw';
 
 const files: Readonly<Record<string, string>> = {
   'engine/render/camera/look.wgsl': pyramid,
@@ -21,6 +22,7 @@ const files: Readonly<Record<string, string>> = {
   'engine/render/camera/meter/light-reading.wgsl': reading,
   'engine/render/camera/developed/tone.wgsl': tone,
   'engine/render/camera/developed/recipe.wgsl': recipe,
+  'engine/render/camera/developed/world.wgsl': world,
   'core/random/lattice.wgsl': lattice,
   'engine/render/points/point-types.wgsl': pointTypes,
   'engine/render/shaders/srgb.wgsl': srgb,

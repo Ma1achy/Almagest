@@ -4,7 +4,7 @@ import { SOLAR_SYSTEM_PRESETS, solveInside } from '../../../../../src/makers/cos
 import { bandOf, carbonDioxideFrostK, sideOf, stripOf, type RingSample } from '../../../../../src/makers/cosmos/interiors/locked/bands';
 import { tidalFigure } from '../../../../../src/makers/cosmos/interiors/locked/figure';
 import { holdersAt, nothingHolds } from '../../../../../src/makers/cosmos/interiors/places/holds';
-import { placesInside } from '../../../../../src/makers/cosmos/interiors/places/places';
+import { placesInside } from '../../../../../src/makers/cosmos/interiors/places/index';
 
 const sample = (kelvin: number, rainMYr: number): RingSample => ({
   kelvin, warmestMonthKelvin: kelvin + 2, coldestMonthKelvin: kelvin - 2, rainMYr, towardStarMS: 3, sea: false, seaIce: 0, snowCover: kelvin < 270 ? 1 : 0,

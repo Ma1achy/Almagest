@@ -1,4 +1,4 @@
-import { stripsReach } from './strips.hot';
+import { stripsReach } from './strips/cache.hot';
 import { BANDS, clearSlotFilterState, weightsInto } from './bands.hot';
 import type { OutputMode } from '../room/faces';
 import { evaluateHeadDirection, HUMAN_BODY, updateListenerAxes } from './head.hot';

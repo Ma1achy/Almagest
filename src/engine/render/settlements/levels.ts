@@ -10,7 +10,7 @@ import { makeBodyTangentFrame, drawSiteMark, SETTLEMENT_COLOURS, drawPolyline3, 
 import { drawLandUse } from './land';
 import { Shape, type FlatScene } from '../debug-picture/scene';
 import { plotExtent, PLOT_BUILDING } from './building';
-import { CROSSINGS } from './crossing';
+import { CROSSINGS } from './routes/crossing';
 import type { Answer, Face, Faces } from '../../../universe/address/faces';
 
 export interface SettlementLevelContext {

@@ -1,8 +1,8 @@
 import { keeps } from '../medium';
 import type { Ears, Source, Tail } from './faces';
-import { traceBouncePaths, type BounceOptions } from './bounces';
+import { traceBouncePaths, type BounceOptions } from './paths/bounces';
 import { TailCells, type CellsHeard } from './cells';
-import { metresIn, METRES_PER_PC, traceStraightPaths, type TracedPath } from './straight';
+import { metresIn, METRES_PER_PC, traceStraightPaths, type TracedPath } from './paths/straight';
 import type { TailOptions } from '../mix/tail';
 import { positionAt } from '../../../core/physics/frames/coordinates';
 import { add as along, dot, len, sub, type Vector3 } from '../../../core/math/vec';

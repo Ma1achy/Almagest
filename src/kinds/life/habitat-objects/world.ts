@@ -1,4 +1,4 @@
-import { madeCell } from '../../../engine/run/things/made-land';
+import { madeCell } from '../../../engine/run/things/ground/made';
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
 import { type Copy, type Laid, shapesOf } from '../../../makers/shared/laid/shapes';
 import type { LaidMaker, LaidScene } from '../../../makers/shared/laid/scene';

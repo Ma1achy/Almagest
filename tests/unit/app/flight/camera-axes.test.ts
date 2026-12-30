@@ -70,11 +70,14 @@ it('returns a galaxy answer to the click that asked for it during another inquir
   answer({});
   const one = flat.inquire({ of: 'late' });
   render();
+  const first = requests.at(-1)!;
   const two = flat.inquire({ of: 'galaxy', at: [3, 4] });
-  answer({ told: { late: [] } });
+  answer({ inquiryId: first.inquiryId, told: { late: [] } });
   render();
-  expect(requests.at(-1)!.inquire?.of).toBe('galaxy');
-  answer({ told: null });
+  const second = requests.at(-1)!;
+  expect(second.inquire?.of).toBe('galaxy');
+  expect(second.inquiryId).not.toBe(first.inquiryId);
+  answer({ inquiryId: second.inquiryId, told: null });
   expect(await one).toEqual({ ok: true, value: { late: [] } });
   expect(await two).toEqual({ ok: true, value: null });
 });

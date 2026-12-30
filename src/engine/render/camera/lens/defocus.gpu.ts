@@ -4,6 +4,7 @@ import type { Answer } from '../../../../universe/address/faces';
 import bokeh from '../shaders/bokeh.wgsl?raw';
 import { checkLight, defocusLayout, exposureMap, sensorParams, type ExposureMap, type LensJob } from './defocus';
 import { packBrightSourcesBuffer, pointLayout } from './gpu-pack';
+import { Pipelines, type Made } from './passes.gpu';
 
 export const bokehCode = (body = bokeh) => `${defocusLayout}${pointLayout.wgsl()}\n${body}`;
 
@@ -23,7 +24,7 @@ function geometryKey({ lens, settings, sources }: LensJob) {
 }
 
 export class DefocusPass {
-  private readonly pipeline: GPUComputePipeline;
+  private readonly made: Made;
   private readonly buffers: GPUBuffer[] = [];
   private worker?: Worker;
   private key = '';
@@ -34,9 +35,9 @@ export class DefocusPass {
   private workerFailure?: string;
   private embedded = false;
 
-  constructor(private readonly device: GPUDevice) {
+  constructor(private readonly device: GPUDevice, pipelines = new Pipelines(device)) {
     const module = device.createShaderModule({ label: 'camera bokeh', code: bokehCode() });
-    this.pipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'bokeh' } });
+    this.made = pipelines.of('camera bokeh', { layout: 'auto', compute: { module, entryPoint: 'bokeh' } });
   }
 
   get bytes() {
@@ -126,11 +127,11 @@ export class DefocusPass {
     ];
     this.uploaded = map;
     const group = this.device.createBindGroup({
-      layout: this.pipeline.getBindGroupLayout(0),
+      layout: this.made.pipeline!.getBindGroupLayout(0),
       entries: bindings.map((buffer, binding) => ({ binding, resource: { buffer } })),
     });
     const pass = encoder.beginComputePass({ label: 'camera bokeh' });
-    pass.setPipeline(this.pipeline);
+    pass.setPipeline(this.made.pipeline!);
     pass.setBindGroup(0, group);
     pass.dispatchWorkgroups(Math.ceil(settings.width / 8), Math.ceil(settings.height / 8));
     pass.end();

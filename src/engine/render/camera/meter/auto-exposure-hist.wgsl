@@ -12,6 +12,7 @@ var<workgroup> sh_counts: array<u32, 256>;
 var<private> aim: array<f32, 8>;
 var<private> aim_starlit: f32;
 var<private> aim_world: vec2f;
+var<private> aim_shade: f32;
 
 fn optical_pixel(i: u32) -> vec3f {
   if (packs_light(obs)) { return unpack_light(bitcast<u32>(optical_flux[i>>2u][i&3u])); }
@@ -106,9 +107,12 @@ fn display_levels() {
   if (wide) {
     aim[6] = visual_level(white/margin,margin);
     if (u_ae.world.x > 0. && (u32(u_ae.world.w)&4u) == 0u) {
-      let sun = sunlight(top+log2(CD_PER_NMGY));
+      let sun = max(sunlight(top+log2(CD_PER_NMGY)),u_ae.world_.y);
       aim_world.x *= sun;
-      aim_world.y = exp2(mix(log2(aim[6]),log2(visual_level(aim_world.y,1.)),sun));
+      let seen = visual_level(aim_world.y,1.);
+      // source: OURS, on a dark ground the film is exposed as by day and its picture darkened, for in its toe the curve gives a dim stone more colour than it has
+      aim_shade = pow(min(1.,aim_world.y/seen),u_ae.world_.y);
+      aim_world.y = exp2(mix(log2(aim[6]),log2(seen),sun))*aim_shade;
     }
   } else if (u_ae.look.y > 0.) { aim[6] = max(white,STARLIGHT); }
   if (u_ae.look.y > 0.) {
@@ -241,6 +245,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   for (var i=0u; i<8u; i++) { aim[i] = auto_exp_state[8u+i]; }
   aim_starlit = auto_exp_state[145];
   aim_world = vec2f(auto_exp_state[147],auto_exp_state[149]);
+  aim_shade = 1.;
   var lit = 0u;
   let optical = wide_meter() && u_ae.cfg0.x < 7.;
   for (var i=1u; i<64u; i++) { lit |= select(sh_counts[i],0u,optical) | sh_counts[i+64u]; }
@@ -258,6 +263,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     if (!sound(aim_world.y)) { aim_world.y = auto_exp_state[149]; }
     auto_exp_state[147] = aim_world.x;
     auto_exp_state[149] = aim_world.y;
+    if (sound(aim_shade)) { auto_exp_state[153] = aim_shade; }
     var key = 0.;
     if (u_ae.lit.x > 0.) { key = lit_key(); }
     if (wide_meter() && key > 0.) { key = visual_level(key,1.); }
@@ -327,6 +333,8 @@ fn follow_light(share: f32) {
   }
   let lit = auto_exp_state[148];
   auto_exp_state[148] = select(aim_world.y,lit*pow(aim_world.y/max(lit,1e-30),part.y),share < 1. && lit > 0. && aim_world.y > 0.);
+  let shade = auto_exp_state[152];
+  auto_exp_state[152] = select(auto_exp_state[153],shade*pow(auto_exp_state[153]/shade,part.y),share < 1. && shade > 0. && auto_exp_state[153] > 0.);
   let key = auto_exp_state[150];
   auto_exp_state[150] = select(auto_exp_state[151], key*pow(auto_exp_state[151]/key, part.y), share < 1. && key > 0. && auto_exp_state[151] > 0.);
   if (share < 1.) { auto_exp_state[5] = mix(black, aim[5]/max(aim[6],1e-30), part.y)*auto_exp_state[6]; }

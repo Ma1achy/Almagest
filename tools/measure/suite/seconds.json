@@ -85,7 +85,6 @@
   "tests/unit/engine/render/camera/geometry.test.ts": 1.283,
   "tests/unit/engine/render/camera/graph/chain.test.ts": 0.081,
   "tests/unit/engine/render/camera/graph/looks.test.ts": 0.108,
-  "tests/unit/engine/render/camera/graph/scene-look.test.ts": 0.006,
   "tests/unit/engine/render/camera/imax.test.ts": 0.789,
   "tests/unit/engine/render/camera/integration.test.ts": 3.732,
   "tests/unit/engine/render/camera/meter/field.test.ts": 0.16,

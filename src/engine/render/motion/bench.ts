@@ -28,7 +28,7 @@ import type { MotionLevel } from '../../simulate/motion/reach';
 import { MOTION_STEP_DT } from '../../simulate/motion/spring';
 import { DEFAULT_WALKER_ORDER, WalkerDynamics, deerWalkerBuild, type WalkerFrame, type WalkerOrder } from '../../simulate/motion/walker';
 import { evaluateWaterAt, type WaterSurfaceSpec } from '../../simulate/motion/water';
-import { buildFlierSkinnedRecord, buildWalkerSkinnedRecord } from './articulated-mesh';
+import { buildFlierSkinnedRecord, buildWalkerSkinnedRecord } from './mesh/articulation';
 import {
   ALL_MOTION_PASSES,
   DEFAULT_MOTION_BUDGET,
@@ -55,7 +55,7 @@ import {
   buildRailTrackMesh,
   buildStaticPoleMesh,
   type BodyPalette,
-} from './mesh-builder';
+} from './mesh/builder';
 import { summarizeMotionGrid, type MotionVectorSummary } from './overlay';
 import { makeLookCamera, renderMotionReference } from './reference';
 

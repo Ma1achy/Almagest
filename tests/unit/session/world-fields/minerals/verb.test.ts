@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findPlace } from '../../../../../src/app/measure/routes/places.dev';
 import { failed } from '../../../../../src/core/result';
+import interiors from '../../../../../src/makers/cosmos/interiors/plug';
 import agesPlug from '../../../../../src/session/ages/plug';
 import deepFieldPlug from '../../../../../src/session/deep-field/plug';
 import type { Plug, VerbAsk } from '../../../../../src/session/plug/contract';
@@ -104,7 +105,7 @@ describe('minerals verb across all body kinds, iron map and open hill proof', ()
     const { where, seed } = found.value;
     const galaxy = keyOf(where.galaxy);
     const star = where.star!.in;
-    const plugs: readonly Plug[] = [agesPlug, birthsPlug, deepFieldPlug, stuffsPlug, mineralsPlug];
+    const plugs: readonly Plug[] = [agesPlug, birthsPlug, deepFieldPlug, interiors, stuffsPlug, mineralsPlug];
     const reader: Plug = { id: 'proof-reader', name: 'Proof reader', ticket: 'minerals', reads: ['ages', 'minerals'] };
     const take = facesFor(plugs, { seed, how: NONE })(reader);
 
@@ -122,7 +123,7 @@ describe('minerals verb across all body kinds, iron map and open hill proof', ()
     const address = placeKey({ galaxy, star, body: target.id });
     const point = parse(['minerals', '10', '20', '--address', address]);
     const sampled = await mineralsVerb({ ...askFor(system, [], {}, { take }), ...point, system: undefined });
-    expect(sampled.ok).toBe(true);
+    expect(sampled.ok, sampled.ok ? undefined : JSON.stringify(sampled.error)).toBe(true);
     if (sampled.ok) expectValidMineralAnswer(sampled.value, target.id);
 
     const mapped = await mineralsVerb(askFor(system, ['map', 'iron'], { kind: target.id, grid: '8' }, { address: starAddress, take }));

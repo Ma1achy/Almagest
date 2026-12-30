@@ -10,7 +10,7 @@ import { hear, soundNamed, solidsFor, type SoundFault } from './hear';
 import { renderFarSum, sumOf, SPECTRUM_SPAN_S, spectrumSpanS, type FarSum } from '../../makers/shared/sound/far-sum';
 import { BoundedMap } from '../../core/memory/cache';
 import { hashString32, type Strip, type StripAt } from './mix/protocol';
-import { STRIP, STRIPS_HELD, STRIPS_PER_S } from './mix/strips.hot';
+import { STRIP, STRIPS_HELD, STRIPS_PER_S } from './mix/strips/cache.hot';
 
 const STRIP_STEPS = SECOND / BigInt(STRIPS_PER_S);
 export interface Wanted { readonly source: Source; readonly row: number; readonly nth: bigint; readonly owner: number }

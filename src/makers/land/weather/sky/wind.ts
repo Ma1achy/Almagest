@@ -1,7 +1,7 @@
 import { hourAngleAt, seasonalJetFactor, sinDeclinationAt } from '../sun';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Moment } from '../../../../universe/time/clock';
-import { giantWeatherAt } from '../giants';
+import { giantWeatherAt } from '../giant/index';
 import {
   advectedStreamCurl,
   clamp01,

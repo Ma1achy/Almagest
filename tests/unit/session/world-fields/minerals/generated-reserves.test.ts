@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { failed } from '../../../../../src/core/result';
+import interiors from '../../../../../src/makers/cosmos/interiors/plug';
 import deepField from '../../../../../src/session/deep-field/plug';
 import type { Plug } from '../../../../../src/session/plug/contract';
 import { facesFor } from '../../../../../src/session/plug/faces';
@@ -42,7 +43,7 @@ it('surveys forty generated solid worlds in three seeded systems', async () => {
     const solid = system.bodies.filter(body => body.kind !== 'star' && body.make !== 'giant' && body.make !== 'neptune');
     const worlds = [...solid.filter(body => body.make === 'sea'), ...solid.filter(body => body.make !== 'sea')].slice(0, count);
     expect(worlds).toHaveLength(count);
-    const take = facesFor([testCatalogue(spec), births, deepField, climate, minerals, reader], { seed, how: NONE })(reader);
+    const take = facesFor([testCatalogue(spec), births, deepField, interiors, climate, minerals, reader], { seed, how: NONE })(reader);
     const giver = await take('minerals');
     if (!giver.ok) expect.fail(giver.error.kind);
     for (const body of worlds) {
@@ -50,7 +51,7 @@ it('surveys forty generated solid worlds in three seeded systems', async () => {
       const found = await giver.value.of({ address, moment: 0n });
       counted++;
       if (!found.ok) {
-        expect(['part-not-in-yet', 'nothing-there']).toContain(found.error.kind);
+        expect(['part-not-in-yet', 'nothing-there'], JSON.stringify(found.error)).toContain(found.error.kind);
         missing.push(address);
         continue;
       }

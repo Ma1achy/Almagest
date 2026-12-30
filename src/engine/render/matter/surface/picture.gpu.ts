@@ -2,9 +2,10 @@ import { heard } from '../../../../core/workers/spawn';
 import { groundDraws, programName, type GroundDraws } from '../../ground/draws';
 import type { SurfaceHitEncodeStep } from '../../picture/screen.gpu';
 import type { Answer } from '../../../../universe/address/faces';
-import { ThingHits } from '../../things/hits.gpu';
+import { ThingHits } from '../../things/hits/pass.gpu';
+import { GroundSky } from '../../ground/sky.gpu';
 import { SurfacePages } from './pages.gpu';
-import { ShadeBinding } from '../../things/shade-binding.gpu';
+import { ShadeBinding } from '../../things/shade/binding.gpu';
 import { attempt, failed, succeeded, unhandled, type Result } from '../../../../core/result';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { AnswerFault, Take, UniverseAsked } from '../../../../universe/address/faces';
@@ -128,9 +129,10 @@ class SurfaceHost implements Host<Frame> {
   private handedOver = false;
   drawnRows = 0;
   private readonly pages: SurfacePages;
+  private readonly sky: GroundSky;
   private readonly shade: ShadeBinding;
-  get bytes() { return this.hits.bytes + this.pages.bytes + (this.triangles?.size ?? 0) + (this.paths?.size ?? 0) + (this.surrounding?.size ?? 0); }
-  constructor(private readonly device: GPUDevice, private readonly ready: Ready, private readonly hits: ThingHits) { this.pages = new SurfacePages(device); this.shade = new ShadeBinding(device); }
+  get bytes() { return this.hits.bytes + this.sky.bytes + this.pages.bytes + (this.triangles?.size ?? 0) + (this.paths?.size ?? 0) + (this.surrounding?.size ?? 0); }
+  constructor(private readonly device: GPUDevice, private readonly ready: Ready, private readonly hits: ThingHits) { this.pages = new SurfacePages(device); this.sky = new GroundSky(device); this.shade = new ShadeBinding(device); }
 
   private tell(frame: Frame, error: AnswerFault | MatterFault | PipelineFault, address?: string) {
     this.report(frame, 'Surface ' + (address ? address + ' ' : '') + message(error));
@@ -211,7 +213,6 @@ class SurfaceHost implements Host<Frame> {
     if (!reading.made) return this.tell(frame, { kind: 'part-not-in-yet', what: 'surface triangle addresses' });
     if (!surface || !material) return this.tell(frame, { kind: 'part-not-in-yet', what: 'shared exposure and surface pass' });
     this.patches ??= new SurfacePatches(this.ready.value.faces, () => { this.revision++; surface.wake(); });
-    this.surfaceRevision = [reading.selectionId, reading.eye.time, this.revision, frame.scene.soil.pass].join('/');
     const patches = this.patches.collect(frame, surface.bands, (address, error) => this.tell(frame, error, address));
     this.waiting = this.patches.waiting;
     if (!patches.length && !this.patches.soil.length) return false;
@@ -220,6 +221,8 @@ class SurfaceHost implements Host<Frame> {
     const pages = this.pages.prepare(frame, this.patches.soil, limit);
     if (!pages.ok) return this.tell(frame, pages.error);
     this.drawnRows = pages.value;
+    // a selection that finds the same ground under the same light leaves the picture of it as it is
+    this.surfaceRevision = [patches.length ? reading.selectionId : '', this.revision, this.pages.revision, frame.scene.soil.count].join('/');
     this.inspect = material.inspect;
     if (surface.hits) {
       if (this.patches.soil.length) this.whole(frame, 'coarse', 'soil');
@@ -287,7 +290,15 @@ class SurfaceHost implements Host<Frame> {
     const draw = (pass: GPURenderPassEncoder, contacts: GPUTextureView[] | 'geometry') =>
       Number(this.draw({ ...frame, pass, bindMatter: matterFor(pass) }, contacts));
     return this.hits.encode(step, preserve, surface.bands, draw, 'ground',
-      this.draws.geometry.size ? pass => draw(pass, 'geometry') : undefined);
+      this.draws.geometry.size ? pass => draw(pass, 'geometry') : undefined,
+      (encoder, contacts) => {
+        const { width, height } = step.target, seen = this.sky.view(width, height);
+        const opened = this.sky.open(() => { this.revision++; surface.wake(); });
+        if (!opened.ok) this.tell(frame, opened.error);
+        else if (opened.value) this.sky.encode(encoder, [{ binding: 0, resource: { buffer: frame.views! } }, { binding: 1, resource: { buffer: surface.vertices } },
+          ...this.pages.bindings, this.pages.reliefBinding], [...contacts, seen], width, height);
+        return seen;
+      });
   }
 
   draw(frame: Frame, hit?: GPUTextureView[] | 'geometry') {
@@ -346,7 +357,6 @@ class SurfaceHost implements Host<Frame> {
       }
       const farPipe = (target: SurfaceTarget) => this.whole(frame, hit ? 'coarse' : 'far', target);
       const use = (pipeline: GPURenderPipeline, soilOnly: boolean, deferred = false) => {
-        // a page laid flat has no material and no fine heights
         const bound = pipeline === this.draws?.laid ? succeeded(undefined) : bind(pipeline, 1, surface.bands);
         if (!bound.ok) return bound;
         return attempt(() => {
@@ -411,6 +421,7 @@ class SurfaceHost implements Host<Frame> {
   destroy() {
     this.hits.destroy();
     this.pages.destroy();
+    this.sky.destroy();
     this.shade.destroy();
     this.patches?.destroy();
     this.triangles?.destroy();

@@ -1,6 +1,6 @@
 import { eyeResponseCode, eyeRetinaCode } from './shaders';
 import type { Seconds } from '../../../../../core/units';
-import { PassBook, type Pass } from '../passes.gpu';
+import { PassBook, type Pass, type Pipelines } from '../passes.gpu';
 import type { Plane } from '../transform.gpu';
 import type { EyeLife } from './alive';
 import type { Pair, Rgb } from './record';
@@ -17,8 +17,8 @@ export class EyeSenses {
   private gone?: { readonly buffer: GPUBuffer; readonly cells: Pair };
   private lastS?: Seconds;
 
-  constructor(private readonly device: GPUDevice) {
-    this.book = new PassBook(device, 'Eye senses');
+  constructor(private readonly device: GPUDevice, pipelines?: Pipelines) {
+    this.book = new PassBook(device, 'Eye senses', pipelines);
     const pass = (code: string, entry: string, bound: readonly ('read' | 'write')[]) => this.book.pass(device.createShaderModule({ label: `Eye ${entry}`, code }), entry, bound);
     this.lit = pass(eyeRetinaCode, 'retina_lit', ['read', 'write']);
     this.answers = pass(eyeResponseCode, 'seen_as_picture', ['read', 'read', 'write']);

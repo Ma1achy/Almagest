@@ -1,7 +1,7 @@
-import { thingHitsCode } from '../../../../../src/engine/render/things/hits.gpu';
+import { thingHitsCode } from '../../../../../src/engine/render/things/hits/pass.gpu';
 import { drawnCode } from '../../../../../src/kinds/shared/registry/drawn';
 import { surfaceCode } from '../../../../../src/engine/render/matter/surface/shader';
-import join from '../../../../../src/engine/render/things/join.wgsl?raw';
+import join from '../../../../../src/engine/render/things/hits/compose.wgsl?raw';
 import srgb from '../../../../../src/engine/render/shaders/srgb.wgsl?raw';
 import { materialFrame } from '../../../../../src/kinds/land/planet/land/page/material';
 import { sourceOfKind, WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';

@@ -21,7 +21,7 @@ export async function searchWeb(
   const fault = (cause: unknown) => ({
     kind: 'catalogue worker' as const, message: cause instanceof Error ? cause.message : String(cause),
   });
-  const worked = await attemptAsync(async () => {
+  const worked = await attemptAsync(async (): Promise<Result<void, SearchFault>> => {
     const inline = typeof Worker === 'undefined' ? inlinePost((await import('../serve')).serve) : undefined;
     const pool = new Pool(1, inline ? () => inline : catalogueWorker, options);
     try {

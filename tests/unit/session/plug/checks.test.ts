@@ -23,7 +23,7 @@ import { withPlugged } from '../../../../src/session/plug/fields';
 import { pluggedJobs, pluggedNews } from '../../../../src/session/plug/jobs';
 import { causesIn, isOn, listPlugs, plugFaults, valueOf } from '../../../../src/session/plug/register';
 import { openPlugs } from '../../../../src/session/plug/worlds';
-import { notOnBare, verbs } from '../../../../src/ui/verbs.mjs';
+import { notOnBare, parse, verbs } from '../../../../src/ui/verbs.mjs';
 import { commonIn, cosmologyIn, NONE, sameLaws, setCommon, type Settings } from '../../../../src/universe/common';
 import primordial from '../../../../src/kinds/cosmos/primordial/plug';
 import { positionAt, UNIVERSE_CELL_PC, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
@@ -53,9 +53,15 @@ it('holds sound plugs, each verb and field once', () => {
       expect(verb.bare).toBe(false);
       expect(notOnBare[card.name]).toBe(card.notOnBare);
     } else expect(verb.bareExample).toBe(card.example);
-    expect(verb.actions).toEqual(card.actions && Object.keys(card.actions));
+    expect(verb.actions).toEqual(card.actions && Object.keys(card.actions).filter(action => action !== '*'));
     for (const option of [...card.options ?? [], ...Object.keys(card.flags ?? {})]) expect(verb.options[option], option).toBeTruthy();
   }
+});
+
+it('accepts a field as a map name and checks the address argument', () => {
+  const address = '10/35/-9/-16/0>9/0/1/1/69>A1';
+  expect(parse(['map', 'height', address])).toMatchObject({ name: 'map', args: ['height', address] });
+  expect(() => parse(['map', 'height', address, 'extra'])).toThrow('Use map NAME [ADDRESS]');
 });
 
 it('gives the command line the cards that the page has, without a build', async () => {
@@ -71,7 +77,7 @@ it('stands plants and stones in the one tree where they stood, from their own ca
     const { roots, levels } = worldLevels(data, { around: openWeb(), worlds, selection: new StarSelection(), webSelection: emptyWebSelection(), bodies: null });
     return { roots, levels: Object.keys(levels).sort() };
   };
-  expect(picture()).toEqual({ roots: ['web'], levels: ['web', 'galaxies', 'stars', 'systems'].sort() });
+  expect(picture()).toEqual({ roots: ['web', 'galaxies'], levels: ['web', 'galaxies', 'stars', 'systems'].sort() });
   worlds.start();
   expect(worlds.late).not.toContain('things');
   const ground = { here: () => [], size: () => ({ distanceM: 1, radiusM: 1, errorM: 1 }), children: () => [], flat: () => {} } as unknown as WorldLevel<Cell>;
@@ -80,7 +86,7 @@ it('stands plants and stones in the one tree where they stood, from their own ca
   levels.ground!.attached!({ address: 'ground' } as Cell, {} as Eye);
   expect(worlds.late).toContain('things');
   await vi.waitFor(() => { expect(worlds.late).toEqual([]); }, 60_000);
-  expect(picture()).toEqual({ roots: ['web'], levels: ['web', 'galaxies', 'stars', 'systems', 'things', 'inward', 'waters'].sort() });
+  expect(picture()).toEqual({ roots: ['web', 'galaxies'], levels: ['web', 'galaxies', 'stars', 'systems', 'things', 'inward', 'waters'].sort() });
   expect(worlds.faults).toEqual([]);
 });
 

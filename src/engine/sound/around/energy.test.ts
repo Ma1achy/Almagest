@@ -43,7 +43,7 @@ it('hears a moving sheet from the ice face even without breakers', () => {
 });
 
 it('resolves a single moving drive from its journey, shaft and work', async () => {
-  const { trafficAt } = await import('./people');
+  const { trafficAt } = await import('./sources/people');
   const here = around({}), positionM = here.walker.atM;
   const carrier = { positionM, way: 'road', address: here.address, heading: [1,0,0], speedMps: 12, driveWorkW: 800, material: 'steel' };
   const vehicles = {
@@ -86,7 +86,7 @@ it('names the missing face and its giver where the sound should be', () => {
 });
 
 it('finds the same six closest callers without probing every occupied cell', async () => {
-  const { animalLayer } = await import('./animals');
+  const { animalLayer } = await import('./sources/animals');
   const here = around({ animals: true }), web = sure(sure(here.life).web({ direction: [0,0,1], heightM: 0, cellM: 20 }));
   const dense = { ...web, species: web.species.map(s => ({ ...s, densityPerM2: 30 })) };
   let reads = 0;
@@ -99,7 +99,7 @@ it('finds the same six closest callers without probing every occupied cell', asy
 });
 
 it('apportions a town once and explains the contribution by its record', async () => {
-  const { townLayer } = await import('./people');
+  const { townLayer } = await import('./sources/people');
   const town = townLayer(around({ townPeople: 140 }));
   expect(town.sounding.reduce((sum, s) => sum + s.make.count!, 0)).toBe(7);
   for (const sound of town.sounding) expect(sound.why).toContain(record(sound.make.law).summary);

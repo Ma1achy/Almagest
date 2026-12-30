@@ -3,7 +3,7 @@ import lanesTable from '../../../../../../../src/makers/cosmos/galaxy/physics/da
 import { defaultDustFieldParams, dustField, logSpiralShear } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/field';
 import { fastField } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/fast-field';
 import { computeGamerLut, GAMER_BANDS, GAMER_LANES, gamerBandOf, gamerLut, gamerTable, LUT_N } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer';
-import { gamerFormula } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer-lut';
+import { gamerFormula } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer/lut';
 import { hasLanes, vtDustField } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/eddy';
 import { findScenario } from '../../../../../../../src/makers/cosmos/galaxy/presets';
 import { makeGalaxyPopulation } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural';

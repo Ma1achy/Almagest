@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { bareView } from '../../../src/app/views/cards.dev';
 import { viewKey } from '../../../src/app/views/key.dev';
 import { cameraFocalPx, defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../src/engine/render/camera/flight/state';
-import { mat3ToQuat } from '../../../src/core/physics/frames/rotation';
+import { cameraQuaternionFromRows } from '../../../src/engine/render/camera/flight/orientation';
 import { positionAt, convert, type Vec3 } from '../../../src/core/physics/frames/coordinates';
 import { cameraIn } from '../../../src/engine/render/camera/flight/view-axes';
 import type { BareRequest } from '../../../src/engine/render/frame/choice';
@@ -38,10 +38,10 @@ function request(distanceM: number, centreM = sun.at, time = 0n): BareRequest {
   const eye = centreM.map((x, i) => x + pole[i]! * distanceM) as Vec3;
   const place = positionAt(frame, eye), flyPos = convert(place, scene).offset;
   const camera: CameraState = { ...defaultCamera(1600, 1000), mode: 'fly', fovYDeg: 60, flyPos,
-    flyQuat: mat3ToQuat([...flip([1, 0, 0]), ...flip([0, -1, 0]), ...pole]), place: { at: place, flyPos } };
+    flyQuat: cameraQuaternionFromRows([...flip([1, 0, 0]), ...flip([0, -1, 0]), ...pole]), place: { at: place, flyPos } };
   const bodies = placed(system, frame, time, eye, 3);
   return { address: scene.id, frames: { scene, known: [scene, ...systemFrames(bodies).known] },
-    camera, bodies, time, viewChanged: true, debug: { ...DEBUG } };
+    camera, bodies, time, viewChanged: true, debug: { ...DEBUG, system: 'bare' } };
 }
 
 function picture() {

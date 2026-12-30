@@ -2,12 +2,11 @@ import { each } from '../../../../core/math/geometry/components';
 import type { Cell, PlaceContext, Tally } from '../../../run/things/kind';
 import type { OwnerOf } from '../../../run/fields/index';
 import type { Vector3 } from '../../../../core/physics/matter/types';
-import { grownCell, madeCell, madeShare } from '../../../run/things/made-land';
+import { grownCell, madeCell, madeShare } from '../../../run/things/ground/made';
 import { inCell } from '../../../run/things/place';
-import { cellLevel } from '../../../run/things/strewn';
+import { cellLevel } from '../../../run/things/ground/strewn';
 import type { Box } from '../../../../makers/life/flora/sites/box';
 import { cellMiddle } from '../../../run/things/place';
-import { sizeAt } from '../../../../makers/life/flora/grow';
 import { noise, smooth } from '../../../../makers/life/flora/kit';
 import { grownAt } from '../../../../makers/life/flora/sites/all';
 import type { Grown } from '../../../../makers/life/flora/sites/places';
@@ -21,14 +20,10 @@ import { faceOf } from '../../../../core/math/geometry/cube';
 import { beforeLandPlants } from '../plant-ground';
 import { STANDS, type FormKey } from './form';
 import { deadIn, siteLand } from './dead';
+import { tallOf } from './height';
 
 export const CELL = 130, ROOM = 13;
 const ROUND = Array.from({ length: 81 }, (_, i) => [(i % 9 + 0.5) / 9, (Math.floor(i / 9) + 0.5) / 9] as const);
-export function tallOf(k: FormKey): number {
-  if (k.log) return 2 * k.log.r;
-  const S = TREES[k.species]!, E = k.as ?? STANDS[k.stand]!;
-  return S.H * sizeAt(E.age).h * (1 + 0.22 * E.crowd * (S.form === 'crown' ? 1 : 0.3)) * (k.g / 10) ** -0.33;
-}
 export const HAND = 10;
 export const handOverM = (heightM: number): number => HAND * heightM;
 

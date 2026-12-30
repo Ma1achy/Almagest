@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { censusOfWeb } from '../../../../../src/engine/simulate/life/census/census';
+import { censusOfWeb } from '../../../../../src/engine/simulate/life/census/index';
 import { airOf, aloftCensus } from '../../../../../src/engine/simulate/life/census/aloft';
 import { rockCensus } from '../../../../../src/engine/simulate/life/census/rock';
 import { apportion, baseLevel, childrenOf, placer, type Grounds } from '../../../../../src/engine/simulate/life/census/placer';

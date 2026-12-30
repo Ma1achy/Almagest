@@ -4,6 +4,7 @@ import { failed, succeeded, type Result } from '../../core/result';
 import { skyAt } from '../../search/distance/addressed';
 import { catalogueStar } from '../../search/distance/reading';
 import { keyOf } from '../../universe/rows';
+import { referenceAt, STELLAR_REFERENCES } from '../../search/distance/notes';
 import { readStar } from '../../search/distance/service';
 import { specOf } from '../../search/find/match';
 import { lifeOfSystem } from '../../universe/ages/system';
@@ -20,11 +21,11 @@ import { lawsAt, nowAt, timeLimitWords } from '../../universe/time/now';
 
 export function catalogueAges({ seed, how }: UniverseAsked) {
   const law = cosmologyIn(how);
-  const references = new BoundedMap<string, Promise<Result<StarReference, AnswerFault>>>(64);
+  const references = new BoundedMap<string, Promise<Result<StarReference, AnswerFault>>>(STELLAR_REFERENCES);
   function resolveStar(galaxy: Address, place: StarPlace, moment: PlaceAsked['moment']): Promise<Result<StarReference, AnswerFault>> {
     const name = keyOf(galaxy);
     const address = placeKey({ galaxy: name, star: place });
-    const referenceMoment = place[0] === 0 ? moment : 0n;
+    const referenceMoment = referenceAt(place, moment);
     const key = JSON.stringify([address, String(referenceMoment)]);
     const pending = references.getOrMake(key, () => openStar(name, address, referenceMoment).then(answer => {
       if (!answer.ok && references.peek(key) === pending) references.delete(key);

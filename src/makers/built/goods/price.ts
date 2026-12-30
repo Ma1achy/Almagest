@@ -1,4 +1,4 @@
-import { goodOf } from './goods';
+import { goodOf } from './index';
 import type { Flows } from './economy';
 
 // source: OURS, a price is counted in hours of work; a megajoule of heat or current costs a tenth of an hour

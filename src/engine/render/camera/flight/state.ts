@@ -35,6 +35,7 @@ export interface CameraState {
   focalLength_mm?: number;
   framingCrop?: number;
   deviceId?: string;
+  instrument?: string;
   panGal: [number, number, number];
   mode?: CameraControlMode;
   flyPos?: [number, number, number];

@@ -2,7 +2,7 @@ import { attempt, attemptAsync, failed, succeeded, unhandled, type Result } from
 import { heard } from '../../../core/workers/spawn';
 import { scale, sub, type Vector3 } from '../../../core/math/vec';
 import type { Daylight } from '../../../makers/shared/light/sources/daylight';
-import type { Answer, AnswerFault, Take } from '../../../universe/address/faces';
+import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { sayFault } from '../../../universe/address/faces';
 import { groundPlaces } from './grounds';
 import type { PlaceKey } from '../../../universe/address/place-key';
@@ -15,14 +15,14 @@ import { ALL_CROWD_SWITCHES, INDIRECT_WORDS, NO_PARENT_CELL, type CrowdFault, ty
 import { NEAR_M } from '../debug-picture/view';
 import type { FlatFrame, Host } from '../frame/hosts';
 import type { Lease } from '../gpu/context.gpu';
-import { lightAtBody } from '../matter/surface/answers';
+import type { lightAtBody } from '../matter/surface/answers';
 import { packSunlight } from '../matter/surface/sunlight';
 import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
 import { ProgramPipes, SAMPLES, type DrawnCode } from './pipes.gpu';
-import { makeShade, shadeDepth, type StandingShade } from './shade-binding.gpu';
+import { makeShade, shadeDepth, type StandingShade } from './shade/binding.gpu';
 import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
-import { ThingHits } from './hits.gpu';
+import { ThingHits } from './hits/pass.gpu';
 import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import { ThingStore, type LaidForms } from './store.gpu';
 
@@ -43,6 +43,7 @@ function say(fault: Fault): string {
   }
 }
 
+export type LightAt = (asked: PlaceAsked) => ReturnType<typeof lightAtBody>;
 interface Lit { readonly moment: Moment; light?: Awaited<ReturnType<typeof lightAtBody>> }
 interface Prepared {
   readonly forms: LaidForms;
@@ -52,11 +53,11 @@ interface Prepared {
   readonly groups: readonly GPUBindGroup[];
 }
 
-export async function openThings(lease: Lease, take: Take, codeOf: DrawnCode): Promise<Host<FlatFrame>> {
+export async function openThings(lease: Lease, lightAt: LightAt, codeOf: DrawnCode): Promise<Host<FlatFrame>> {
   const { device } = lease;
   const store = ThingStore.open(device);
   const opened = store.ok ? await openCrowdPipeline(device, navigator.gpu.getPreferredCanvasFormat(), { store: store.value.store }) : store;
-  return new ThingHost(device, take, codeOf, await ThingHits.open(device), opened.ok && store.ok ? succeeded({ store: store.value, crowd: opened.value }) : failed(opened.ok ? { kind: 'invalid-crowd', says: 'Open the store before the crowd' } : opened.error));
+  return new ThingHost(device, lightAt, codeOf, await ThingHits.open(device), opened.ok && store.ok ? succeeded({ store: store.value, crowd: opened.value }) : failed(opened.ok ? { kind: 'invalid-crowd', says: 'Open the store before the crowd' } : opened.error));
 }
 
 class ThingHost implements Host<FlatFrame> {
@@ -81,7 +82,7 @@ class ThingHost implements Host<FlatFrame> {
   draws = 0;
   private drawsWaiting = false;
 
-  constructor(private readonly device: GPUDevice, private readonly take: Take, codeOf: DrawnCode, private readonly hits: ThingHits, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
+  constructor(private readonly device: GPUDevice, private readonly daylightOf: LightAt, codeOf: DrawnCode, private readonly hits: ThingHits, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
     this.pipes = new ProgramPipes(device, navigator.gpu.getPreferredCanvasFormat(), codeOf);
     this.standing = makeShade(device, TEXELS);
     this.noDepth = shadeDepth(device, 1);
@@ -196,10 +197,7 @@ class ThingHost implements Host<FlatFrame> {
 
   private open(address: PlaceKey, moment: Moment, last?: Lit): Lit {
     const entry: Lit = { moment, light: last?.light };
-    heard(attemptAsync(async () => {
-      const light = await this.take('light');
-      return light.ok ? lightAtBody(light.value, { address, moment }) : light;
-    }, (cause): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(cause) })).then(answer => { entry.light = answer.ok ? answer.value : answer; }), 'Light on things at ' + address);
+    heard(attemptAsync(() => this.daylightOf({ address, moment }), (cause): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(cause) })).then(answer => { entry.light = answer.ok ? answer.value : answer; }), 'Light on things at ' + address);
     return entry;
   }
 

@@ -3,7 +3,7 @@
   "comment-unsure": 1
  },
  "all of src": {
-  "repeated": 16
+  "repeated": 15
  },
  "aurora/door.rs": {
   "comment-unsure": 4
@@ -43,9 +43,6 @@
  },
  "catalogue/members.ts": {
   "comment-unsure": 3
- },
- "catalogue/query.worker.ts": {
-  "unsafe-type": 1
  },
  "census/formation.ts": {
   "comment-unsure": 6

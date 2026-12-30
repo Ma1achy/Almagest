@@ -1,4 +1,5 @@
 import flat from '../../debug-picture/pass.wgsl?raw';
+import falloff from '../../../../core/physics/light/falloff.wgsl?raw';
 import phase from '../../shaders/phase.wgsl?raw';
 import { airLaws } from '../air/laws';
 import box from './box.wgsl?raw';
@@ -38,7 +39,7 @@ const surfaceInterval = cloudInterval.map(source => source
 
 function volumeLaws(mediumWgsl: string, skyGiverWgsl?: string) {
   const medium = skyGiverWgsl ? [skyGiverWgsl, unpaired] : [mediumWgsl];
-  return [phase, types, box, ...airLaws, noise, ...medium, light];
+  return [phase, falloff, types, box, ...airLaws, noise, ...medium, light];
 }
 
 export function volumeMarchCode(mediumWgsl: string, skyGiverWgsl?: string) {

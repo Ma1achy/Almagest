@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { resolveWgslImports } from '../../../../../src/engine/render/gpu/wgsl-imports.mjs';
 import { able, drawNative } from '../../../helpers/native';
 
-const shader = resolveWgslImports('src/engine/render/waters/surface.wgsl', file => readFileSync(file, 'utf8'));
+const shader = resolveWgslImports('src/engine/render/waters/surface/shade.wgsl', file => readFileSync(file, 'utf8'));
 
 it.runIf(able)('CHECK-column keeps the bed and the same source over 1024 tiny intervals or one', () => {
   const code = shader + `

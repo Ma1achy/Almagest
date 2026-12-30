@@ -8,6 +8,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const moved = d => d.before != null && d.after != null && !same(d.before, d.after);
 const changedName = d => d.changes?.some(c => c.body === 'A' && c.field === 'name' && c.value === 'Home');
 const rgb = a => a?.length === 3 && a.every(finite);
+const dated = ({ date }) => Number.isSafeInteger(date) || ticks(date);
+const overlayRows = d => list(d?.overlays) && new Set(d.overlays.map(row => row.name)).size === d.overlays.length &&
+  d.overlays.every(row => row.name && row.label && row.shows && finite(row.strength) && row.strength >= 0 && row.strength <= 1 && typeof row.through === 'boolean');
 
 export const effects = {
   ...builtEffects,
@@ -19,9 +22,10 @@ export const effects = {
   help: d => d.verbs.some(v => v.name === 'view' && v.example) && 'view example',
   shots: d => Array.isArray(d?.shots) && d.shots.length > 0 &&
     new Set(d.shots.map(shot => shot.name)).size === d.shots.length &&
-    d.shots.every(shot => shot.name && (shot.view === undefined || typeof shot.view === 'string' && shot.view !== 'bare') && shot.old && (Number.isSafeInteger(shot.date) || ticks(shot.date)) &&
+    d.shots.every(shot => shot.name && (shot.view === undefined || typeof shot.view === 'string' && shot.view !== 'bare') && shot.old &&
+      (dated(shot) || shot.date === null && typeof shot.reason === 'string' && shot.reason.trim()) &&
       (shot.lensDeg === null || positive(shot.lensDeg) && shot.lensDeg < 180)) &&
-    d.shots.some(shot => shot.address && Number.isSafeInteger(shot.seed) && positive(shot.lensDeg) &&
+    d.shots.some(shot => dated(shot) && shot.address && Number.isSafeInteger(shot.seed) && positive(shot.lensDeg) &&
       shot.eye?.spotDeg?.length === 2 && shot.eye.spotDeg.every(finite)) && d.shots.length + ' dated picture records',
   state: d => finite(d.seconds) && typeof d.held === 'boolean' && d.seconds + ' s, held ' + d.held,
   where: (d, c) => d.address && c.units.seconds === 's' && positive(d.fovYDeg) && d.fovYDeg + ' degrees',
@@ -41,6 +45,12 @@ export const effects = {
   lod: d => count(d.visitedCells) && Object.values(d.levels).some(positive) && d.visitedCells + ' cells visited',
   views: d => d.some(v => v.id === 'patches') && d.length + ' views including patches',
   view: (d, c) => moved(d) && d.after === 'patches' && c.view === d.after && 'patches read back',
+  overlay: (d, c) => overlayRows(d) && same(d.overlays, c.overlays) &&
+    d.overlays.some(row => row.name === 'star-marks' && row.strength === .5 && !row.through) && 'star marks at half strength read back',
+  overlays: d => overlayRows(d) && d.overlays.some(row => row.name === 'star-marks') && d.overlays.length + ' overlays with strength and depth',
+  maps: (d, c) => !!d?.address && d.address === c.args?.[0] && ticks(d.moment) && list(d.maps) && d.maps.length > 0 &&
+    d.maps.every(row => row.id && row.name && typeof row.unit === 'string') &&
+    list(d.missing) && d.missing.every(fault => fault.kind) && d.maps.length + ' addressed maps and fields with units',
   shader: d => d.kernels.some(k => k.length) && d.kernels.length + ' kernels',
   plugs: d => d.some(p => p.id === 'catalogue-hunt' && p.on) && d.length + ' plugs including hunt',
   joined: d => positive(d.summary.systems) && d.summary.faces === d.faces.length && d.faces.some(row => row.giver && row.readers.length) && d.summary.faces + ' faces with readers or named gaps',

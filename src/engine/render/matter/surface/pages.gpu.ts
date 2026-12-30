@@ -1,7 +1,7 @@
 import type { PageRun } from '../../ground/draws';
 import { attempt, failed, succeeded, type Result } from '../../../../core/result';
 import type { FlatFrame } from '../../frame/hosts';
-import { uploadRows } from '../../debug-picture/rows.gpu';
+import { uploadRows } from '../../debug-picture/rows/upload.gpu';
 import { deviceFault, type MatterFault } from './binding.gpu';
 import { RELIEF_WORDS } from '../../ground/relief';
 import { SOIL_WORDS } from './soil';
@@ -14,6 +14,7 @@ export class SurfacePages {
   get reliefBinding() { return { binding: 10, resource: { buffer: this.relief! } }; }
   private last?: Uint32Array;
   private groups: LitGround[] = [];
+  revision = 0;
   constructor(private readonly device: GPUDevice) {}
 
   get bytes() { return (this.relief?.size ?? 0) + (this.pages?.size ?? 0) + (this.light?.size ?? 0); }
@@ -37,14 +38,14 @@ export class SurfacePages {
         this.pages?.destroy();
         this.pages = next;
       }
-      uploadRows(soil, device.queue, this.pages!, fresh);
+      let sent = uploadRows(soil, device.queue, this.pages!, fresh);
       const changed = !this.relief || this.relief.size < detailBytes;
       if (changed) {
         const next = device.createBuffer({ label: 'Ground relief', size: detailBytes, usage });
         this.relief?.destroy();
         this.relief = next;
       }
-      uploadRows(relief, device.queue, this.relief!, changed);
+      sent += uploadRows(relief, device.queue, this.relief!, changed);
       if (!this.light || this.light.size < light.byteLength) {
         const next = device.createBuffer({ label: 'Surface sunlight', size: Math.max(16, light.byteLength), usage });
         this.light?.destroy();
@@ -55,7 +56,9 @@ export class SurfacePages {
       if (words.length && (this.last?.length !== words.length || words.some((word, i) => word !== this.last![i]))) {
         device.queue.writeBuffer(this.light, 0, light);
         this.last = words;
+        sent++;
       }
+      if (sent) this.revision++;
     }, deviceFault);
     if (!written.ok) return written;
     let count = 0;

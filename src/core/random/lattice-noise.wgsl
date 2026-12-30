@@ -1,4 +1,4 @@
-// source: Schneider & Robertson, GAMER; makers/cosmos/galaxy/physics/dust/gamer.ts gamerNoise
+// source: Schneider & Robertson, GAMER; makers/cosmos/galaxy/physics/dust/gamer/index.ts gamerNoise
 fn lattice_corner(word: u32, d: vec3f) -> f32 {
   let r = (word >> 2u) * 0x55555556u;
   let a = select(d.x, d.y, r >= 0x80000000u);

@@ -37,7 +37,9 @@ export function paletteProblems(bands: readonly BandColour[]): string[] {
 
 export function mixOf(bands: readonly BandColour[]): ChannelMix {
   return [0, 1, 2].map(c => {
-    const terms = bands.map(b => ({ bandId: b.band, weight: (b.weight ?? 1) * linear(b.colour[c]!), ...b.linesOnly && { nebularDeltaOnly: true } })).filter(t => info.has(t.bandId) && t.weight > 1e-3).sort((a, b) => b.weight - a.weight);
+    const terms = bands.map(b => ({ bandId: b.band, weight: (b.weight ?? 1) * linear(b.colour[c]!), ...b.linesOnly && { nebularDeltaOnly: true } }))
+      .filter(t => info.has(t.bandId) && t.weight > 1e-3)
+      .sort((a, b) => b.weight - a.weight);
     const sum = terms.reduce((s, t) => 'nebularDeltaOnly' in t ? s : s + t.weight, 0) || 1;
     return terms.map(t => ({ ...t, weight: t.weight / sum }));
   }) as ChannelMix;

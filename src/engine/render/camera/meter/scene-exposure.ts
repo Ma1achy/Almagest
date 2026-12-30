@@ -9,7 +9,6 @@ import { radiance } from '../../../../core/physics/light/planck';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { BodyScene } from '../../../simulate/worlds/scene';
 
-export const FILM = { eye: { white: 0.5905, stretch: 0.6188 } } as const;
 const SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 function cardOf(scene: BodyScene, bands: Bands): [number, number, number] | null {
   const world = scene.spheres.find(s => s.albedo !== undefined), suns = scene.spheres.filter(s => s.albedo === undefined && s.temperatureK > 0);
@@ -22,8 +21,9 @@ function cardOf(scene: BodyScene, bands: Bands): [number, number, number] | null
 const starWhite = (scene: BodyScene, bands: Bands) => { const card = cardOf(scene, bands); return card && card.every(x => x > 0) ? { card } : null; };
 export const seenIn = (scene: BodyScene): LookId | undefined => scene.seenIn ?? (scene.spheres.some(s => s.albedo !== undefined) && !scene.spheres.some(s => s.hole) ? 'world' : undefined);
 export function besideLook(scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined {
-  if (!scene || obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || seenIn(scene) !== 'world') return undefined;
-  return withWhite(sceneLook(scene, LOOKS.world, 'world', bands)!, obs);
+  if (!scene || obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || !seenIn(scene)) return undefined;
+  const film = scene.film && 'curve' in OLD_FILMS[scene.film] ? scene.film : undefined;
+  return withWhite(sceneLook({ ...scene, seenIn: 'world', film }, LOOKS.world, 'world', bands)!, obs);
 }
 export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined => {
   const own = sceneLook(scene, lookFor(obs), obs.look, bands);
@@ -31,14 +31,18 @@ export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands): Lo
 };
 const withWhite = (look: Look, obs: ObsState): Look => { const k = whiteAsked(obs); return k ? { ...look, white: k } : look; };
 const STARLIT: NanomaggiesPerArcsec2 = 16;
-export function worldShare(worlds: readonly { eyeKm: Vector3; radiusKm: number }[], half: number, high: number): number {
-  const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  return Math.max(0, ...worlds.map(({ eyeKm, radiusKm }) => {
-    const far = Math.hypot(...eyeKm), limb = Math.asin(Math.min(1, radiusKm / far)), apart = Math.acos(Math.min(1, Math.max(-1, -eyeKm[2] / far)));
-    const inView = Math.min(2 * limb, limb + half - apart) / high;
-    return Math.max(ease(.3, .05, far / radiusKm - 1) * ease(0, .04, inView), ease(.04, .16, inView));
-  }));
+export interface WorldInView { readonly eyeKm: Vector3; readonly radiusKm: number }
+const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function filled({ eyeKm, radiusKm }: WorldInView, half: number, high: number): { inView: number; low: number } {
+  const far = Math.hypot(...eyeKm), limb = Math.asin(Math.min(1, radiusKm / far)), apart = Math.acos(Math.min(1, Math.max(-1, -eyeKm[2] / far)));
+  const inView = Math.min(2 * limb, limb + half - apart) / high;
+  return { inView, low: ease(.3, .05, far / radiusKm - 1) * ease(0, .04, inView) };
 }
+export const worldShare = (worlds: readonly WorldInView[], half: number, high: number): number => Math.max(0, ...worlds.map(world => {
+  const { inView, low } = filled(world, half, high);
+  return Math.max(low, ease(.04, .16, inView));
+}));
+export const groundShare = (worlds: readonly WorldInView[], half: number, high: number): number => Math.max(0, ...worlds.map(world => filled(world, half, high).low));
 export function worldMeter(scene: BodyScene | null, look: Look | undefined, bands: Bands, gain = 1): [number, number, number, number] {
   const film = look && filmOf(look); if (!look || !film?.curve) return [0, 0, 0, 0];
   const card = scene && cardOf(scene, bands),
@@ -61,11 +65,4 @@ export function sceneLook(scene: BodyScene | null, look: Look | undefined, id: L
   if (!look || !scene || id !== seenIn(scene) || !(id === 'world' || scene.white !== undefined || scene.film || scene.drew)) return look;
   const asked = scene.white ?? (id === 'world' ? 'star' : look.white), white: White = asked === 'star' ? starWhite(scene, bands) ?? look.white : asked;
   return { ...look, white, ...(scene.film ? { film: OLD_FILMS[scene.film] } : {}), ...(scene.drew ? { even: true as const } : {}) };
-}
-export function sceneLevels(scene: BodyScene | null, look: LookId | undefined, bands: Bands): { white: number; stretch: number } | null {
-  const ev = scene?.exposed; if (!scene || ev === undefined || !look || look !== scene.seenIn || !(look in FILM)) return null;
-  const card = cardOf(scene, bands); if (!card) return null;
-  const luma = lookMatrix(sceneLook(scene, LOOKS[look], look, bands)!.white).reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, m, c) => a + m * card[c]!, 0), 0),
-    film = FILM[look as keyof typeof FILM];
-  return { white: (scene.film ? 1 / OLD_FILMS[scene.film].card : film.white) * luma * SR_PER_ARCSEC2 / 2 ** ev, stretch: film.stretch };
 }

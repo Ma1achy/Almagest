@@ -8,7 +8,10 @@ import { sessionFor } from '../../../engine/render/frame/session';
 const spec = (seed: number) => ({ seed, mass: 1, age: 4.6, metals: 0 });
 const sessionAt = (seed: number | null, imagined = 1): BareSession => {
   const session = sessionFor(1, defaultCamera(1, 1));
-  if (seed !== null) session.travel = { obs: { imagined }, stars: { system: systemOf(spec(seed)) } } as unknown as BareSession['travel'];
+  if (seed !== null) {
+    const stars = { focus: { system: systemOf(spec(seed)) }, get system() { return this.focus.system; } };
+    session.travel = { obs: { imagined }, stars } as unknown as BareSession['travel'];
+  }
   return session;
 };
 const ask = async (seed: number | null, action: string, imagined?: number) => (await askBare(sessionAt(seed, imagined), ['star-life', action])).value;

@@ -4,7 +4,7 @@ import type { Frame, Vec3 } from '../../../../core/physics/frames/coordinates';
 import { attemptAsync } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
 import type { FlatScene, FlatSpace } from '../../../../engine/render/debug-picture/scene';
-import { grid } from '../../../../engine/render/debug-picture/sphere';
+import { grid } from '../../../../engine/render/debug-picture/surface/sphere';
 import type { OpenWorld, WorldHost } from '../../../../engine/render/level/open-world';
 import type { GroundBody } from '../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../engine/render/level/world';

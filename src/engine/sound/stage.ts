@@ -6,7 +6,7 @@ import type { Facing, Hertz, SoundScene } from './room/faces';
 import type { SoundFault } from './hear';
 import { packSoundScene, Rows, splitMoment, type MixControls, type WorkletCommand, type WorkletMeter } from './mix/protocol';
 import { Measurements, type Measure } from './mix/measure';
-import type { SpectrumAnswer, StripAnswer, StripsAsked } from './mix/strips.worker';
+import type { SpectrumAnswer, StripAnswer, StripsAsked } from './mix/strips/make.worker';
 import earsUrl from './mix/worklet.worker?worker&url';
 
 export interface NoSoundCard { readonly kind: 'no-sound-card'; readonly says: string }
@@ -43,7 +43,7 @@ export const pageDoors: Doors = {
   },
   maker(done) {
     const measurements = new Measurements();
-    const worker = spawn('sound strips', () => new Worker(new URL('./mix/strips.worker.ts', import.meta.url), { type: 'module' }), why => { measurements.stop(why); worker.terminate(); });
+    const worker = spawn('sound strips', () => new Worker(new URL('./mix/strips/make.worker.ts', import.meta.url), { type: 'module' }), why => { measurements.stop(why); worker.terminate(); });
     worker.onmessage = ({ data }: MessageEvent<StripAnswer | SpectrumAnswer>) => {
       if ('measured' in data) measurements.finish(data.measured);
       else done(data);

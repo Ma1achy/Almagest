@@ -1,7 +1,7 @@
 // #import ../crowds/thin.wgsl
 // #import ../matter/surface/sunlight.wgsl
 // #import ./head.wgsl
-// #import ./shade.wgsl
+// #import ./shade/sample.wgsl
 struct EyeView {
   origin: vec3f, pixelX: f32,
   residual: vec3f, pixelY: f32,
@@ -98,6 +98,7 @@ struct ThingCorner {
   @location(3) @interpolate(perspective, centroid) wear: vec4f,
   @location(4) @interpolate(perspective, centroid) fromEyeM: vec3f,
   @location(5) @interpolate(perspective, centroid) sky: f32,
+  @location(6) @interpolate(perspective, centroid) share: f32,
 }
 
 struct Put { corner: Vertex, offsetM: vec3f, item: u32, grow: u32 }
@@ -107,6 +108,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   let item = placedItems[seen.instanceIndex];
   let own = standing(item, bitcast<f32>(seen.growBits));
   corner_sky = 1.0;
+  corner_share = 1.0;
   let corner = KIND_pose(own.head, item.piece, v);
   let fromM = placedTurn(item, corner.p);
   return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), seen.instanceIndex, seen.growBits);
@@ -125,6 +127,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   sent.wear = vec4f(c.uv, c.edge, c.own);
   sent.fromEyeM = put.offsetM;
   sent.sky = corner_sky;
+  sent.share = corner_share;
   if (film_posed()) { sent.item.w = 1u; }
   return sent;
 }
@@ -188,7 +191,7 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
 
 @fragment fn thingPixel(c: ThingCorner) -> @location(0) vec4f {
   let s = thingLight(c, true);
-  return vec4f(clamp((s.through * s.leaving + s.between) * s.exposure, vec3f(0.0), vec3f(1.0)), 1.0);
+  return vec4f(clamp((s.through * s.leaving + s.between) * s.exposure, vec3f(0.0), vec3f(1.0)), 1.0) * clamp(c.share, 0.0, 1.0);
 }
 
 struct ThingHit { @location(0) geometry: vec4u, @location(1) radiance: vec4u }
@@ -196,6 +199,7 @@ struct ThingHit { @location(0) geometry: vec4u, @location(1) radiance: vec4u }
   let s = thingLight(c, false);
   let item = placedItems[c.item.x];
   let eye = eyes[placedCells[item.cellIndex].frameIndex];
-  let normal = inFrame(eye, s.normal);
+  // the length of the normal carries the covered share to hits/merge.wgsl
+  let normal = normalize(inFrame(eye, s.normal)) * clamp(c.share, 1.0 / 255.0, 1.0);
   return ThingHit(bitcast<vec4u>(vec4f(normal, length(c.fromEyeM))), vec4u(bitcast<vec3u>(s.leaving), item.emitterId));
 }

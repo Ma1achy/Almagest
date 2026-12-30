@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { FlatScene } from '../../../../../../../src/engine/render/debug-picture/scene';
-import { BOUNDS_WORDS, coverOf, packCoverShares } from '../../../../../../../src/engine/render/ground/relief';
+import { BOUNDS_WORDS, FIELD_SIDE, coverOf, fieldsOf, packCoverShares } from '../../../../../../../src/engine/render/ground/relief';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../../../src/core/math/geometry/cube';
 import { groundJobs } from '../../../../../../../src/kinds/land/planet/land/page/work';
 import { SIDE } from '../../../../../../../src/kinds/land/planet/land/ground/under';
@@ -16,6 +16,8 @@ it('gives a world made by the seed its heights and soils at every texel', () => 
   if (!('heightM' in page)) return expect.fail('Keep the mesh of the page');
   const w = world(land, radiusM), texel = texelM(radiusM, tile.level);
   const soil: Matter = { share: new Float64Array(DRY.length), loose: 0, cover: [0, 0, 0, 0] };
+  const fields = fieldsOf(page.relief!);
+  let rough = 0;
   const middleM = (page.lowM + page.highM) / 2;
   for (let y = 0; y <= CELLS; y += 7) for (let x = 0; x <= CELLS; x += 9) {
     const a = tile.i * CELLS + x, b = tile.j * CELLS + y, k = (y + 1) * STORE + x + 1;
@@ -23,7 +25,13 @@ it('gives a world made by the seed its heights and soils at every texel', () => 
     expect(page.relief![BOUNDS_WORDS + k]).toBe(Math.fround(near.h[4]! - middleM));
     matter(w, direction(tile.face, nodeAt(tile.level, a), nodeAt(tile.level, b)), near, 4, steep(w, tile.face, tile.level, near, 1, 1), texel, soil);
     expect(coverOf(page.relief!)[k]).toBe(packCoverShares(soil.share));
+    if (x & 1 || y & 1) continue;
+    const kept = fields[y / 2 * FIELD_SIDE + x / 2]!;
+    expect((kept & 255) / 255, 'the slope finer than a texel is kept').toBeCloseTo(Math.sqrt(near.lost[4]!), 2);
+    expect((kept >>> 16 & 255) / 255).toBeCloseTo(soil.cover[3], 2);
+    rough = Math.max(rough, near.lost[4]!);
   }
+  expect(rough).toBeGreaterThan(0);
 });
 
 it('asks for those texels on every world with ground, and says how many pages in view lack them', () => {
@@ -32,16 +40,17 @@ it('asks for those texels on every world with ground, and says how many pages in
     stop() {},
     ask(job, done) {
       if (job.relief) fine++;
-      else done(groundJobs.patch.run({ ...job, side: SIDE }).page, 0);
+      // corners alone, as if the texels never came
+      done(groundJobs.patch.run({ ...job, side: SIDE, relief: undefined }).page, 0);
     },
   });
   const out = new FlatScene();
-  for (let frame = 0; frame < 6 && !fine; frame++) {
+  for (let frame = 0; frame < 6 && !ground.sheets; frame++) {
     out.clear();
     ground.draw(out, 0, { eye: [3 * radiusM / 1000, 0, 0], axes: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], widthPx: 120, heightPx: 90, focalPx: 100 });
     ground.end();
   }
   expect(fine).toBeGreaterThan(0);
-  expect(ground.sheets).toBeGreaterThanOrEqual(fine);
+  expect(ground.sheets).toBeGreaterThan(0);
   ground.close();
 });

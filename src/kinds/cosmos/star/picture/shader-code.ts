@@ -19,6 +19,7 @@ import windWgsl from '../neutron/pulsar-wind.wgsl?raw';
 import hydrogenWgsl from '../sun/hydrogen.wgsl?raw';
 import sunWgsl from '../sun/index.wgsl?raw';
 import surfaceWgsl from '../sun/surface.wgsl?raw';
+import { RESOLVED_DISC_PX } from './pack';
 import composeWgsl from './compose.wgsl?raw';
 import overWgsl from './over.wgsl?raw';
 import presentWgsl from './present.wgsl?raw';
@@ -37,6 +38,7 @@ export function starComposeCode(): string {
     srgbWgsl,
     noiseWgsl,
     cellsWgsl,
+    `const SC_DISC_PX: f32 = ${RESOLVED_DISC_PX};`,
     composeWgsl,
     starLifeWgsl,
     adaptedSurface,

@@ -4,7 +4,7 @@ import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { insideAtDepth } from '../../../../../makers/cosmos/interiors/face';
 import { HOLDERS } from '../../../../../makers/cosmos/interiors/places/holds';
 import { livingPlanet } from '../../../../../makers/land/planet-sites/living/of-body';
-import { giantStormsAt } from '../../../../../makers/land/weather/giants';
+import { giantStormsAt } from '../../../../../makers/land/weather/giant/index';
 import type { AnswerFault, Take } from '../../../../../universe/address/faces';
 import type { Moment } from '../../../../../universe/time/clock';
 import { weatherWorldFromPlanet } from '../../living/air/weather-climate';
@@ -13,7 +13,7 @@ import { kindOf, mapOwn } from '../look';
 import { KINDS, type KindName } from '../kinds';
 import { giantRecordOf } from '../profile';
 import { descent, PROBE } from './descent';
-import { decksAt, fallSampleAt, type Falling } from './fall';
+import { decksAt, fallSampleAt, type Falling } from './flow';
 
 export interface Asked { readonly args: readonly string[]; readonly address: string | null; readonly moment: Moment; readonly take: Take }
 export type AskedFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };

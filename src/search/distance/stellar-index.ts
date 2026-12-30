@@ -34,9 +34,17 @@ export function drawFor(refiner: CameraStarfieldRefiner, params: ProceduralGalax
   const data = prepared ?? makeDraw(params, allRanks, refiner);
   if (prepared) refiner.setModel('far', data.ctx, data.light, data.bright);
   const { bright, ctx, light } = data;
-  const words = new Uint32Array(bright.buffer, bright.byteOffset, bright.length), offsets = new Map<number, number>();
-  for (let i = 0; i < words.length; i += stride) offsets.set(words[i + Word.seed_id]!, i);
-  const draw: Indexed = { ctx, bright, light, offsets, decoded: new WeakMap() };
+  let offsets: Map<number, number> | undefined;
+  const draw: Indexed = {
+    ctx, bright, light, decoded: new WeakMap(),
+    get offsets() {
+      if (offsets) return offsets;
+      const words = new Uint32Array(bright.buffer, bright.byteOffset, bright.length);
+      offsets = new Map();
+      for (let i = 0; i < words.length; i += stride) offsets.set(words[i + Word.seed_id]!, i);
+      return offsets;
+    },
+  };
   draws.set(key, draw);
   return draw;
 }

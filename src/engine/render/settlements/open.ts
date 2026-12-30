@@ -2,7 +2,7 @@ import type { OpenWorld, WorldHost } from '../level/open-world';
 import { atBody, bodyFaceFault, noBodyPlan } from './at-body';
 import { makeSettlementLevels } from './levels';
 import { plottedBuildings, PLOT_BUILDING } from './building';
-import { crossings, CROSSINGS } from './crossing';
+import { crossings, CROSSINGS } from './routes/crossing';
 import { regionRoutes } from './routes';
 import { succeeded } from '../../../core/result';
 

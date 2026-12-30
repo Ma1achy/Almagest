@@ -1,14 +1,16 @@
 import { withoutBlocks } from '../gpu/wgsl-modules';
 import type { GroundStage } from './stages';
+import { TEXEL_PX, WHOLE_AT } from '../../run/level/texels';
 import { CELLS, STORE } from '../../../core/math/geometry/cube';
 import noise from '../../../makers/land/terrain/rock-look/solid/noise.wgsl?raw';
-import helpers from '../../../makers/land/terrain/rock-look/solid/blocks-helpers.wgsl?raw';
-import blocks from '../../../makers/land/terrain/rock-look/solid/blocks-field.wgsl?raw';
+import helpers from '../../../makers/land/terrain/rock-look/solid/blocks/placement.wgsl?raw';
+import blocks from '../../../makers/land/terrain/rock-look/solid/blocks/field.wgsl?raw';
 import columns from '../../../makers/land/terrain/rock-look/solid/columns.wgsl?raw';
 import crag from '../../../makers/land/terrain/rock-look/solid/crag-field.wgsl?raw';
 import boulders from '../../../makers/land/terrain/rock-look/solid/boulders.wgsl?raw';
 import solid from '../../../makers/land/terrain/rock-look/solid/field.wgsl?raw';
 import { BLOCK_CELLS, BLOCK_SIDE, BLOCKS_PER_PAGE, TEXELS_PER_PAGE } from './bounds';
+import { FIELD_SIDE } from './relief';
 import cone from './cone.wgsl?raw';
 import reliefPage from './relief-page.wgsl?raw';
 import page from './page.wgsl?raw';
@@ -22,14 +24,21 @@ import contact from './contact.wgsl?raw';
 export const GROUND_STEPS = 32, GROUND_SOLID_STEPS = 640, GROUND_REFINE = 6, GROUND_SHADOW = 12;
 // source: a ray crosses at most 128 of the cells of a page and 16 of its blocks
 const PAGE_STEPS = 2 * CELLS + 2 * BLOCK_SIDE;
+// source: ESTIMATE, pages a ray to the sun is followed over; those beyond the picture are coarser and so wider
+const SHADOW_PAGES = 24;
 const sizes = `
 const GROUND_STEPS = ${GROUND_STEPS}u;
 const GROUND_SOLID_STEPS = ${GROUND_SOLID_STEPS}u;
 const GROUND_REFINE = ${GROUND_REFINE}u;
 const GROUND_SHADOW = ${GROUND_SHADOW}u;
 const PAGE_STEPS = ${PAGE_STEPS}u;
+const SHADOW_PAGES = ${SHADOW_PAGES}u;
+const TEXEL_PX = ${TEXEL_PX};
+const WHOLE_AT = ${WHOLE_AT};
 const RELIEF_BLOCKS = ${BLOCKS_PER_PAGE}u;
 const RELIEF_NODES = ${TEXELS_PER_PAGE}u;
+const RELIEF_FIELDS = ${FIELD_SIDE ** 2}u;
+const FIELD_SIDE = ${FIELD_SIDE}u;
 const RELIEF_BLOCK = ${BLOCK_CELLS}.0;
 const RELIEF_SIDE = ${BLOCK_SIDE}u;
 const RELIEF_CELLS = ${CELLS}.0;

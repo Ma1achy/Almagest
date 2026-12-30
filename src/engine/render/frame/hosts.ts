@@ -3,7 +3,7 @@ import type { Channels } from '../picture/bands';
 import type { LightScene } from '../picture/contract';
 import type { GpuSurfaceHitTarget, GpuVolumeShaderPart, SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import type { Answer } from '../../../universe/address/faces';
-import type { PointPass } from '../debug-picture/points.gpu';
+import type { PointPass } from '../debug-picture/points/pass.gpu';
 import type { SurfacePass } from '../matter/surface/picture.gpu';
 import { succeeded, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
@@ -12,7 +12,7 @@ import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { BareEnds } from '../debug-picture/draws';
 import type { PictureEncoder, PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
-import type { StandingShade } from '../things/shade-binding.gpu';
+import type { StandingShade } from '../things/shade/binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';

@@ -1,9 +1,9 @@
-import { ThingHits } from '../things/hits.gpu';
+import { ThingHits } from '../things/hits/pass.gpu';
 import type { LightScene } from '../picture/contract';
 import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import { waterPart, waterVolumes } from './part';
 import type { Answer } from '../../../universe/address/faces';
-import froth from './froth.wgsl?raw';
+import froth from './foam/froth.wgsl?raw';
 import harmonic from '../clear/harmonic.wgsl?raw';
 import glitter from '../clear/glitter.wgsl?raw';
 import attenuation from '../clear/attenuation.wgsl?raw';
@@ -13,27 +13,27 @@ import flat from '../debug-picture/pass.wgsl?raw';
 import fresnel from '../../../core/physics/light/fresnel.wgsl?raw';
 import beckmann from '../../../core/physics/light/within/beckmann.wgsl?raw';
 import erf from '../../../core/math/integration/erf.wgsl?raw';
-import surfaceWgsl from './surface.wgsl?raw';
-import waves from './waves.wgsl?raw';
+import surfaceWgsl from './surface/shade.wgsl?raw';
+import waves from './surface/waves.wgsl?raw';
 import pass from './pass.wgsl?raw';
 import type { FlatFrame, Host } from '../frame/hosts';
 import type { Lease } from '../gpu/lease.gpu';
 import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import { NEAR_M } from '../debug-picture/view';
-import { uploadRows, type FlatRows } from '../debug-picture/rows.gpu';
+import { uploadRows, type FlatRows } from '../debug-picture/rows/upload.gpu';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 
 const SOURCES = {
-  'engine/render/waters/froth.wgsl': froth,
+  'engine/render/waters/foam/froth.wgsl': froth,
   'engine/render/clear/harmonic.wgsl': harmonic,
   'engine/render/clear/glitter.wgsl': glitter,
   'engine/render/clear/attenuation.wgsl': attenuation,
   'core/math/integration/erf.wgsl': erf,
   'core/physics/light/within/beckmann.wgsl': beckmann,
   'core/physics/light/fresnel.wgsl': fresnel,
-  'engine/render/waters/surface.wgsl': surfaceWgsl,
+  'engine/render/waters/surface/shade.wgsl': surfaceWgsl,
   'engine/render/waters/pass.wgsl': pass,
-  'engine/render/waters/waves.wgsl': waves,
+  'engine/render/waters/surface/waves.wgsl': waves,
 };
 
 export const waterCode = () => [flat, srgb, resolveWgslModule('engine/render/waters/pass.wgsl', SOURCES)].join('\n');

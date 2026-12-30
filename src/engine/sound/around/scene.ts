@@ -2,11 +2,12 @@ import { sayFault } from '../../../universe/address/faces';
 import { positionAt, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { BoundedMap } from '../../../core/memory/cache';
 import { scale, unit } from '../../../core/math/vec';
-import { cellOf, cellSeed } from '../room/cells';
+import { cellSeed } from '../room/cells';
+import { cartesianCell } from '../../../core/math/geometry/voxel';
 import { loudest, whereItSounded } from '../room/solve';
-import { metresIn, traceStraightPaths } from '../room/straight';
+import { metresIn, traceStraightPaths } from '../room/paths/straight';
 import { throughFoliage } from '../room/foliage';
-import { traceBouncePaths } from '../room/bounces';
+import { traceBouncePaths } from '../room/paths/bounces';
 import { traceTail } from '../mix/tail';
 import { powerOf, spectrumKey } from '../emit';
 import type { Ears, SoundScene, Source, Tail } from '../room/faces';
@@ -15,12 +16,12 @@ import type { Measure, Measured, Measurement } from '../mix/measure';
 import type { SoundWorld } from '../world';
 import { contactWorld } from './contact-world';
 import { farM, levelAt, ROOM_CELL_M, type Around, type Layer, type Silent, type Sounding } from './here';
-import { windLayer } from './wind';
-import { rainLayer } from './rain';
-import { waterLayer } from './water';
-import { animalLayer } from './animals';
-import { stepLayer } from './steps';
-import { townLayer, vehicleLayer } from './people';
+import { windLayer } from './sources/wind';
+import { rainLayer } from './sources/rain';
+import { waterLayer } from './sources/water';
+import { animalLayer } from './sources/animals';
+import { stepLayer } from './sources/steps';
+import { townLayer, vehicleLayer } from './sources/people';
 
 const VOICES = 24, PROBE_M = 30;
 // source: PRIOR: what stands between is asked for within this; farther off a way is taken as open.
@@ -140,7 +141,7 @@ export class Listener {
   }
 
   private roomAt(here: Around, world: SoundWorld): Room {
-    const at = here.walker.atM, cell = cellOf(at, ROOM_CELL_M), key = `${here.address}|${here.seed}|${cell.join()}`;
+    const at = here.walker.atM, cell = cartesianCell(at, ROOM_CELL_M), key = `${here.address}|${here.seed}|${cell.join()}`;
     const had = this.rooms.get(key);
     if (had) return had;
     const { east, north, up } = levelAt(at), sides = [east, north, scale(east, -1), scale(north, -1)];

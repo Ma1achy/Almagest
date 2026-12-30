@@ -5,7 +5,7 @@ import { rainShareAt } from './rain-share';
 import { sinDeclinationAt, sunElevationRad, summerAt } from '../sun';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Moment } from '../../../../universe/time/clock';
-import { giantColumnWeatherAt } from '../giant-column';
+import { giantColumnWeatherAt } from '../giant/column';
 import {
   advectedSpherePatch,
   clamp01,
@@ -39,6 +39,7 @@ import { windAt, type WindSample } from './wind';
 
 export interface WeatherOptions {
   readonly detailM?: number;
+  readonly lightning?: boolean;
   readonly includeGusts?: boolean;
   readonly storms?: readonly StormRecord[];
   readonly climateSample?: ClimateMeanSample;
@@ -86,7 +87,7 @@ function solarGeometryAt(world: WeatherWorld, dir: Vector3, moment: Moment) {
 export function weatherAt(world: WeatherWorld, climate: ClimateMean | undefined, dir: Vector3, altitudeM: number,
   moment: Moment, options: WeatherOptions = {}): Result<WeatherSample, WeatherError> {
   const sample = columnAt(world, climate, dir, altitudeM, moment, options);
-  if (!sample.ok || !sample.value.sky.storm.flashRatePerKm2H) return sample;
+  if (!options.lightning || !sample.ok || !sample.value.sky.storm.flashRatePerKm2H) return sample;
   const { coreHalfWidthM, anvilReachM } = sample.value.sky.storm;
   const strokes = activeStrokes(world, dir, moment, Math.max(coreHalfWidthM, anvilReachM),
     at => columnAt(world, climate, dir, 0, at, { detailM: options.detailM, includeGusts: false }));

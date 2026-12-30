@@ -10,14 +10,13 @@ import type { GroundSamples } from '../../engine/render/matter/gives';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
 import { refineGrid } from '../../engine/run/level/refine';
-import { FADE, type PageName } from '../../kinds/land/planet/land/page/table';
+import { FADE } from '../../kinds/land/planet/land/page/table';
 import { SIDE } from '../../kinds/land/planet/land/ground/under';
 import type { GroundView } from '../../kinds/land/planet/land/ground/ask';
 
 type Grid = GroundSamples & { pointsM: Vec3[] };
 
 export class GroundTerms {
-  private readonly details: { name: PageName; spanPx: number }[] = [];
   private readonly changes = new Map<number, { from: Grid; to: Grid; startS: number }>();
   preview?: PageJob['preview'];
   preparing?: 'screen' | 'chosen';
@@ -63,23 +62,6 @@ export class GroundTerms {
     return !!this.preview;
   }
 
-  visible(name: PageName, areasPx: Float64Array) {
-    // the page whose detail changes the most pixels comes first
-    const spanPx = Math.sqrt(areasPx.reduce((all, px) => all + px, 0));
-    if (spanPx > 1) this.details.push({ name, spanPx });
-  }
-
-  requestDetail(room: number, ask: (name: PageName, spanPx: number) => void) {
-    this.details.sort((a, b) => b.spanPx - a.spanPx);
-    for (const { name, spanPx } of this.details) {
-      if (room-- <= 0) break;
-      ask(name, spanPx);
-    }
-    const due = this.details.length;
-    this.details.length = 0;
-    return due;
-  }
-
   largestPx = 0;
 
   begin(slot: number, from: Grid | undefined, to: Grid, view: GroundView, nowS: number) {
@@ -102,7 +84,6 @@ export class GroundTerms {
   get moving() { return this.changes.size; }
 
   advance(nowS: number, apply: (slot: number, grid: Grid) => void) {
-    this.details.length = 0;
     for (const [slot, { from, to, startS }] of this.changes) {
       const share = Math.max(0, (nowS - startS) / FADE);
       if (share >= 1) {

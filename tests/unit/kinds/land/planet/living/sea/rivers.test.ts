@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cellLevel } from '../../../../../../../src/engine/run/things/strewn';
+import { cellLevel } from '../../../../../../../src/engine/run/things/ground/strewn';
 import { faceOf, texelM } from '../../../../../../../src/core/math/geometry/cube';
 import { add, cross, dot, mix, scale, unit, type Vector3 } from '../../../../../../../src/core/math/vec';
 import { sheet, world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';

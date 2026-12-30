@@ -1,5 +1,6 @@
 fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSample {
   // #place base
+  // #place lying
   // #place contact
   var skin = groundSkin(cover, area, altitudeM, face.normal, fp, cause);
   // #place intersection
@@ -14,7 +15,7 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
   var open = 1.0;
   for (var i = 0u; i < body.stars; i++) {
     let shaft = shaftAt(body, i, pointM, up, altitudeM);
-    let terrain = terrainLight(page, p.triangle, shaft, mirrorRay);
+    // #place around
     var visible = terrain.visible;
     // #place shadow
     heightM = skin.contact.heightM;

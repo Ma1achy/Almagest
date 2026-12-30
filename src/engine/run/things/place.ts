@@ -14,7 +14,7 @@ import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec,
 import type { Item } from '../../../makers/shared/records/things';
 import { atOnce } from '../../../makers/cosmos/galaxy/slices';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import { cellLevel, chanceIn } from './strewn';
+import { cellLevel, chanceIn } from './ground/strewn';
 
 export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land }
 

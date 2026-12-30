@@ -96,3 +96,23 @@ export function reprojectTransform(prev: CameraSnap | undefined, curr: CameraSna
     valid: true,
   };
 }
+
+// source: OURS, a tenth of a right angle and a little, and four times the way of the frame before
+const TURN_COS = Math.cos(0.15), STRIDE_GROWTH = 4;
+
+/** Whether the eye has gone where the last frames cannot tell what a ray costs: another frame of reference, a sharp turn or a sudden stride. */
+export class EyeJumps {
+  private was?: CameraSnap;
+  private strideM = 0;
+  count = 0;
+
+  see(now: CameraSnap, frames: FlightFrames): number {
+    const { was } = this;
+    this.was = now;
+    if (!was) return this.count;
+    const way = reprojectTransform(was, now, frames), strideM = Math.hypot(...way.deltaEyePrevCamM), before = this.strideM;
+    this.strideM = strideM;
+    if (was.place.frame.id !== now.place.frame.id || dot(was.forward, now.forward) < TURN_COS || strideM > STRIDE_GROWTH * before) this.count++;
+    return this.count;
+  }
+}

@@ -169,7 +169,7 @@ export async function visit(destination: Destination = { at: null, seed: 1 }, wi
     for (const { views, rows, first, count, stars } of draws) {
       if (stars) {
         const floats = new Float32Array(rows.buffer), way = (view: number, star: number) => views[view]! * floats[star]! + views[view + 1]! * floats[star + 1]! + views[view + 2]! * floats[star + 2]!;
-        // source: engine/render/debug-picture/points.wgsl, a star of eight words in a view of twenty-four
+        // source: engine/render/debug-picture/points/pass.wgsl, a star of eight words in a view of twenty-four
         for (let n = 0; n < count; n += every) {
           const star = 8 * n, frame = rows[star + 7]!, view = 24 * frame, cosine = -way(view + 16, star), focalPx = views[view + 11]!;
           if (cosine > 0 && Math.abs(way(view + 8, star) * focalPx * views[3]!) <= cosine && Math.abs(way(view + 12, star) * focalPx * views[7]!) <= cosine) seen(frame);

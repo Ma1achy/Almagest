@@ -1,7 +1,7 @@
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { Answer } from '../../../../../universe/address/faces';
 
-import type { FrontAsk } from './regions/front-ask';
+import type { FrontAsk } from './regions/front/ask';
 import type { Shell } from '../remnant/shells';
 import type { NebulaChildKind } from '../../laws/types';
 import type { StarNear } from '../../subsystems/stars/gives';

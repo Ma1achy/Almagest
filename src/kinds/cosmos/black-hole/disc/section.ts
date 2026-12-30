@@ -1,7 +1,7 @@
 import { turn } from '../../../../core/math/det';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { FlatScene } from '../../../../engine/render/debug-picture/scene';
-import { grid } from '../../../../engine/render/debug-picture/sphere';
+import { grid } from '../../../../engine/render/debug-picture/surface/sphere';
 import { heatColour } from '../../../../engine/render/level/system';
 import type { Annulus } from './profile';
 

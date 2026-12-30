@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloudBaseBar, cloudDecks, CONDENSATES } from '../../../../../../src/makers/land/weather/giant-decks';
+import { cloudBaseBar, cloudDecks, CONDENSATES } from '../../../../../../src/makers/land/weather/giant/decks';
 import { interp } from '../../../../../../src/core/math/table';
 import old from './decks.reference.json';
 

@@ -5,7 +5,7 @@ import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { changeLevel } from './saving/change-level';
 import type { OpenUniverse } from './world';
 import type { StarSelection } from '../engine/render/star-life/level';
-import { designBranches } from './worlds/design-branches';
+import { designBranches } from './worlds/design/branches';
 import { starBranches } from './worlds/branches';
 import type { WebSelection } from '../engine/render/level/web';
 import type { Cell, World, WorldLevel } from '../engine/render/level/world';

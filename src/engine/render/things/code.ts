@@ -11,7 +11,7 @@ import srgbWgsl from '../shaders/srgb.wgsl?raw';
 import drawWgsl from './draw.wgsl?raw';
 import headWgsl from './head.wgsl?raw';
 import { layoutsOf } from './layouts';
-import shadeWgsl from './shade.wgsl?raw';
+import shadeWgsl from './shade/sample.wgsl?raw';
 
 // source: matter/families/section.wgsl reads the rock that a fragment was cut from
 const PARENTS = ['layered', 'crystal'];

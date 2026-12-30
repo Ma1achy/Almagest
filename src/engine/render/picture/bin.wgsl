@@ -472,7 +472,7 @@ fn binProject(@builtin(global_invocation_id) gid: vec3u) {
       if (u < 0.0 || u >= w || py < 0.0 || py >= h) { return; }
       let px = min(bin_cfg.width - 1u, u32(floor(u)));
       let iy = min(bin_cfg.height - 1u, u32(floor(py)));
-      var irrad = (v1.xyz / (4.0 * BIN_PI * distM)) / distM;
+      var irrad = point_irradiance(v1.xyz, distM);
       if (web) { irrad = web_irradiance(v1, off, distM, v2.w); }
       let cov = select(min(1.0, BIN_PI * radPx * radPx), 0.0, (flags & 1u) != 0u);
       bin_emit_single_pt(primIdx, px, iy, distM - radM, cov, irrad, bitcast<u32>(v1.w));

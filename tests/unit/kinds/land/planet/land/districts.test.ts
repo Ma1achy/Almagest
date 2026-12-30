@@ -17,6 +17,7 @@ import { wetWorld } from './wet-world';
 import { facesFor } from '../../../../../../src/session/plug/faces';
 import type { Plug } from '../../../../../../src/session/plug/contract';
 import deep from '../../../../../../src/session/deep-field/plug';
+import interiors from '../../../../../../src/makers/cosmos/interiors/plug';
 import climate from '../../../../../../src/session/world-fields/climate/plug';
 import minerals from '../../../../../../src/session/world-fields/minerals/plug';
 import weather from '../../../../../../src/session/world-fields/weather/plug';
@@ -34,7 +35,7 @@ it('finds signed relief in thirty districts of a generated world through the dat
     } }) },
     changes: { open: async () => ({ of: async () => succeeded({ version: 0, records: [], value: () => undefined, tile: () => undefined }) }) },
   } };
-  const take = facesFor([catalogue, births, deep, climate, weather, minerals, waters, planet], { seed, how: NONE })(planet);
+  const take = facesFor([catalogue, births, deep, interiors, climate, weather, minerals, waters, planet], { seed, how: NONE })(planet);
   const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, seed], body: body.id });
   const giver = await take('landforms');
   if (!giver.ok) expect.fail(JSON.stringify(giver.error));

@@ -6,7 +6,8 @@ import { cross, dot, unit } from '../../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import type { PageName, PageTable } from '../page/table';
 
-export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; drowned?: number; uneven?: boolean; unmadeKm?: number }
+export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; drowned?: number; uneven?: boolean; unmadeKm?: number;
+  guessKm?(slot: number, below: PageName): number }
 export const boundsKm = (p: Pick<Page, 'lowM' | 'highM'>) => ({ low: p.lowM / 1e3 - 1e-6, high: p.highM / 1e3 + 1e-6 });
 
 export interface Read { name: PageName; slot: number; when: number }
@@ -17,7 +18,7 @@ export const chosenPages = new WeakMap<PageTable, Map<number, Chosen>>();
 export const UNMADE_KM = -30;
 
 const levelOf = (table: PageTable, slot: number) => table.names[3 * slot]! >>> 11 & 31;
-export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity, readyParents = false): Read[] {
+export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity): Read[] {
   const out: Read[] = [], width = texelKm(radiusKm);
   let floor = Infinity;
   const unmade = heights.unmadeKm ?? (radiusKm > -UNMADE_KM ? UNMADE_KM : -0.95 * radiusKm);
@@ -29,11 +30,17 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
       out.push({ name, slot, when });
       if (out.length > enough) return out;
       const { face, level, i, j } = name;
-      if (from < 0 || level >= finest || readyParents && slot < 0) continue;
+      if (from < 0 || level >= finest) continue;
       const m = 3 * slot, place = slot >= 0 && heights.mid && heights.reach ? { mid: [heights.mid[m]!, heights.mid[m + 1]!, heights.mid[m + 2]!] as Vector3, reach: heights.reach[slot]! } : patchOf(radiusKm, face, level, i, j);
-      const patch = { ...place, low: heights.low[from]!, high: heights.high[from]! }, voxel = width(level + 1);
+      let low = heights.low[from]!, high = heights.high[from]!, unsureKm = 0;
+      if (slot < 0 && heights.guessKm) {
+        // source: relief left below a level halves with it, as slopes stay alike (Mandelbrot 1983)
+        unsureKm = (high - low) / 2 ** (level - levelOf(table, from));
+        low = high = heights.guessKm(from, name);
+      }
+      const patch = { ...place, low, high }, voxel = width(level + 1);
       if (heights.drowned !== undefined && level > 3 && (patch.high < heights.drowned || level > levelOf(table, from) + 1)) continue;
-      const first = views.findIndex((v, n) => n >= when && reads(v, radiusKm, floor, texelPx, patch, voxel, heights.uneven));
+      const first = views.findIndex((v, n) => n >= when && reads(v, radiusKm, floor, texelPx, patch, voxel, heights.uneven, unsureKm));
       if (first < 0) continue;
       for (let q = 0; q < 4; q++) { const child = { ball, ...childTile(name, q) }, s = table.find(child); next.push({ name: child, slot: s, from: s < 0 ? from : s, when: first }); }
     }

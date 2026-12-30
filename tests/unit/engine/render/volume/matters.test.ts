@@ -5,7 +5,7 @@ import { succeeded } from '../../../../../src/core/result';
 import { makeDefaultDebugConfig } from '../../../../../src/engine/render/camera/defaults';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
-import type { FlatStars } from '../../../../../src/engine/render/debug-picture/stars';
+import type { FlatStars } from '../../../../../src/engine/render/debug-picture/points/stars';
 import type { BareRequest } from '../../../../../src/engine/render/frame/choice';
 import { galaxyMatter, marchedParts } from '../../../../../src/engine/render/volume/galaxies/matter';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';

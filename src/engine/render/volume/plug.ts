@@ -7,6 +7,7 @@ export default {
   reads: ['gas-levels', 'nebulae', 'light'],
   world: {
     under: ['galaxies'],
+    prime: true,
     open: async host => (await import('./scene/interstellar')).interstellar(host),
   },
   verbs: [{

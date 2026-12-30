@@ -17,7 +17,7 @@ const galaxy: Address = { level: 10, cell: [297, 449, 222], path: [0] };
 
 export async function catalogueJourney(ages: Face<AgeState>) {
   const field = valueOf(new FarStars(openCatalogue({ seed: 1 }), 1).open(galaxy));
-  for (const candidate of field.block(0, 0, 0, 0)) {
+  for (const candidate of field.ring([0, 0, 0], 1)) {
     if (candidate.dead) continue;
     const address = placeKey({ galaxy: keyOf(galaxy), star: candidate.in });
     const today = valueOf(await ages.of({ address, moment: 0n }));

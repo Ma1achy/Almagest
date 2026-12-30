@@ -14,9 +14,10 @@ import { placeParts } from '../../../../src/universe/address/place-key';
 import { litBrick } from '../../../../src/engine/render/volume/clouds/samples';
 import { there } from '../../../../src/makers/land/planet-sites/site-place';
 import { landKind } from '../../../../src/makers/land/terrain/patterns/place';
+import { cloudWorld } from '../../../../src/kinds/land/weather/clouds';
 import cloudPlug from '../../../../src/kinds/land/weather/plug';
 import { designNamed, seatOf } from '../../../../src/session/worlds/design';
-import { designClouds } from '../../../../src/session/worlds/design-clouds';
+import { designClouds } from '../../../../src/session/worlds/design/clouds';
 import { steps } from '../../../../src/universe/time/clock';
 
 const incident = { sun: [0, 0, 1], angularRadiusRad: 0.0047, shadow: 0, directNmgy: [1, 1, 1], skyNmgy: [0.2, 0.2, 0.2] };
@@ -100,3 +101,38 @@ it('divides the air of a design in the tree of the galaxy it stands in, down to 
   slots.join('10/1/2/3/0', galaxy);
   expect(gather(false), 'the next picture begins with an empty tree').toBe(count);
 }, 60000);
+
+it('gives a body the tree of its galaxy when the body is asked first', () => {
+  const slots = new CloudSlots(), tree = new VtTree(), store = { tree, res: new VtResidency(tree, new VtSlots(VT_BUDGET), 10), frames: [] };
+  const galaxy = childFrame(universeFrame(), { id: '10/1/2/3/0', kind: 'galaxy', unitPc: 1000 }), system = childFrame(galaxy, { id: 'a system', kind: 'system', unitPc: 1 });
+  expect(slots.over(system)).toBeUndefined();
+  expect(slots.join(galaxy.id, store)).toBe(true);
+  slots.clear();
+  expect(slots.over(system)).toBe(galaxy.id);
+  expect(slots.at(galaxy.id)).toBe(store);
+  expect(slots.join(galaxy.id, store)).toBe(false);
+  slots.clear();
+  slots.clear();
+  expect(slots.over(system)).toBeUndefined();
+});
+
+it('says that the air of a world waits for its galaxy, and does not call it a fault', async () => {
+  const galaxy = childFrame(universeFrame(), { id: '10/1/2/3/0', kind: 'galaxy', unitPc: 1000 }), system = childFrame(galaxy, { id: 'a system', kind: 'system', unitPc: 1 });
+  const tree = new VtTree(), stars = { tree: { tree, res: new VtResidency(tree, new VtSlots(VT_BUDGET), 10), frames: [] } };
+  const place = { galaxy: 'kind-spring-air', star: [0, 3, 0, 0, 21], body: 'world' }, body = { own: system, place, system, sphere: { radiusM: 6e6, albedo: 0.1 } };
+  const world = cloudWorld({ take: async () => succeeded({ of: async () => succeeded({ brick() {} }) }), wake() {} } as never);
+  const request = { picture: true, time: steps(0), debug: { system: 'light-picture/plain' } };
+  const seen = (...parents: object[]) => {
+    world.begin!(request as never);
+    const { 'cloud-volumes': bodies } = world.levels({ request } as never);
+    return parents.flatMap(parent => [...bodies!.here(parent as never, { time: steps(0) } as never) ?? []]) as { atmosphere?: { galaxy: string } }[];
+  };
+  seen(body);
+  await new Promise(done => setTimeout(done, 0));
+  expect(seen(body)[0]!.atmosphere).toBeUndefined();
+  expect(world.late).toEqual(['the galaxy round the air of kind-spring-air>0/3/0/0/21>world']);
+  expect(world.faults).toEqual([]);
+  seen(body, { galaxy: { address: galaxy.id, stars } });
+  expect(seen(body)[0]!.atmosphere!.galaxy).toBe(galaxy.id);
+  expect(world.late).toEqual([]);
+});

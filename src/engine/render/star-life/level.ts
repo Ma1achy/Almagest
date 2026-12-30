@@ -6,7 +6,7 @@ import { pictureMode } from '../picture/mode';
 import type { TreeCell } from '../../../universe/web/octree';
 import type { BareAnswer, BareRequest } from '../frame/choice';
 import type { FlatScene } from '../debug-picture/scene';
-import { FlatStars, type FlatFirstStars } from '../debug-picture/stars';
+import { FlatStars, type FlatFirstStars } from '../debug-picture/points/stars';
 import { marksFor, type OpenGalaxy } from '../level/galaxies';
 import { treePicture } from '../volume/scene/look';
 import { treeBudget } from '../volume/tree/budget';

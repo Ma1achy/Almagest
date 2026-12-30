@@ -5,7 +5,7 @@ export default {
   name: 'Surface marks',
   ticket: 'debug-views',
   reads: ['sound', 'contact'],
-  world: { under: ['ground'], when: {}, open: async host => (await import('./surface-views.dev')).surfaceViews(host) },
+  world: { under: ['ground'], when: {}, open: async host => (await import('./surface/views.dev')).surfaceViews(host) },
   views: [
     { id: 'sound-sources', aliases: ['sound-sources'], label: 'Sound sources', sentence: 'Mark addressed sound sources on the nearest ground page.',
       flat: true, marks: { fromWorld: true, surfaceFace: 'sound', layers: ['marks'] } },

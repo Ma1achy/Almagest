@@ -275,6 +275,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     var starLight = vec3f(0.0);
     var starTrans = vec3f(1.0);
     var starDist = 0.0;
+    var showsDisc = false;
 
     if ((flags & SC_FLAG_FEEDING) != 0u) {
       let seen = fd_look(pScreen, d, true, gid.xy);
@@ -302,8 +303,9 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
       if (seen.hit > 0.5 || any(seen.through < vec3f(0.999)) || any(seen.light > vec3f(0.0))) {
         starDist = max(b.dist - b.radius, 1.0);
       }
-    } else if ((flags & SC_FLAG_GIANT) != 0u) {
+    } else if ((flags & SC_FLAG_GIANT) != 0u && radiusPx >= SC_DISC_PX) {
       let seen = giant_seen(b, d, m, sinT, cosT, pixelRad);
+      showsDisc = seen.hit > 0.5;
       starLight += seen.light;
       starTrans *= seen.through;
       if (seen.hit > 0.5 || any(seen.through < vec3f(0.999)) || any(seen.light > vec3f(0.0))) {
@@ -337,7 +339,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
           }
         }
       }
-      if (!whiteOccluded && cosT > 0.0) {
+      if (!whiteOccluded && cosT > 0.0 && radiusPx >= SC_DISC_PX) {
         let edgeBand = 1.6 / max(radiusPx, 0.5);
         var discCov = 0.0;
         var discLight = vec3f(0.0);
@@ -385,6 +387,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
           }
         }
         if (discCov > 0.0) {
+          showsDisc = true;
           if ((flags & SC_FLAG_STAR_LIFE) != 0u) {
             discLight = sc_apply_star_life(discLight, b, d, hitNormal, hitMu, flags, h3.xyz, h4.xyz, h5.xyz, h8, h9, h10, h11, h12);
           }
@@ -441,7 +444,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     }
 
     if (starDist > 0.0) {
-      let blocksCore = any(starTrans < vec3f(0.5));
+      let blocksCore = showsDisc || any(starTrans < vec3f(0.5));
       if (firstDist == 0.0 || starDist < firstDist) {
         firstDist = starDist;
         if (blocksCore) {

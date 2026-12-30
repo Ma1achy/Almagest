@@ -11,7 +11,7 @@ import { answerWords } from '../../simulate/settlements/face-fault';
 import type { OpenWorld, WorldHost } from '../level/open-world';
 import type { Cell, Extent, WorldLevel } from '../level/world';
 import type { GroundSamples } from '../matter/gives';
-import { drawWaterTile, enteringLightNmgy, waterView } from './mesh';
+import { drawWaterTile, enteringLightNmgy, waterView } from './surface/mesh';
 import { cornerWaves, pageWaves, waterFaces, type PageWaves } from './record';
 import { waterTile, type WaterTile } from './tile';
 import { lowerWater, type DrawTile, type WaterUnderlay } from './underlay';

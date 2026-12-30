@@ -1,4 +1,5 @@
 // #import ./water-field.wgsl
+// #import ../../../core/physics/light/falloff.wgsl
 
 struct ClrLampSample {
   direction: vec3f,
@@ -36,12 +37,12 @@ fn clr_lamp(slot: u32, pointM: vec3f, extinctionPerM: vec3f) -> ClrLampSample {
   }
   let distanceM = sqrt(distanceSquared);
   let direction = delta / distanceM;
-  var flux = light.xyz / (4.0 * CLR_PI * distanceSquared);
+  var flux = point_irradiance(light.xyz, distanceM);
   if (source.w < 0.0) {
     let cone = prim_data[offset + 2u];
     let beam = clr_spot_beam(-dot(direction, cone.xyz), cone.w, -source.w);
     // source: dive/trace.rs lamp limits the inverse square at 0.001 square metres.
-    flux = light.xyz * beam / max(distanceSquared, 0.001);
+    flux = falloff(light.xyz * beam, max(distanceM, 0.0316227766));
   }
   return ClrLampSample(direction, distanceM, flux * exp(-extinctionPerM * distanceM), emitter, false);
 }

@@ -17,6 +17,7 @@ export interface StellarRoot {
 }
 
 export interface StellarPath {
+  readonly root: StellarRoot;
   block: StellarBranches['block'];
   faint(place: TreeStar['place'], address: string): Answer<TreeStar>;
 }
@@ -62,7 +63,7 @@ export function census(galaxy: string, laws: GalaxyLaws, seed: number, moment: M
       point.root = { positions, rest: budget.value.rest };
     }
     const cells = population(galaxy, laws, field, point.root.rest, drifter, [], moment, point.root.positions);
-    return succeeded<StellarPath>({ block: resolvedBlock(cells), faint: (place, address) => faintIn(cells, place, address) });
+    return succeeded<StellarPath>({ root: point.root, block: resolvedBlock(cells), faint: (place, address) => faintIn(cells, place, address) });
   }
   const parts = families(laws, moment);
   const groups = groupsOf(galaxy, parts);

@@ -19,7 +19,7 @@ export const MAX_TILES_PER_WIDE_DISPATCH = 4_096;
 export const MAX_HETERO_SUBSTEPS = 64;
 export const MAX_COMPOSE_WORK_PER_DISPATCH = 524_288;
 export const MAX_TILES_PER_SLICE = 64;
-export const MAX_LIVE_TILES_PER_FRAME = 4_096;
+export const MAX_LIVE_RAYS_PER_FRAME = 65_536;
 export const MAX_LIVE_WORK_PER_FRAME = 67_108_864;
 export const MAX_CUSTOM_VOLUMES = 8;
 export const MAX_BODY_SPACES = 4;
@@ -98,7 +98,7 @@ export interface ComposeChunk {
   readonly estWork: number;
 }
 
-export function spaceBytes(chunks: readonly ComposeChunk[], tilePx: number, stride: number, runs: number): number {
+export function spaceBytes(chunks: readonly Pick<ComposeChunk, 'tileBatch'>[], tilePx: number, stride: number, runs: number): number {
   const rays = Math.floor(tilePx / stride) ** 2;
   return runs * SPACE_PIXEL_BYTES * chunks.reduce((most, { tileBatch }) => Math.max(most, tileBatch * rays), 0);
 }
@@ -240,6 +240,23 @@ function splitWide(tileCount: number, wideCap: number): DispatchChunk[] {
   return chunks;
 }
 
+// source: bin.wgsl, the words that follow the counters of the tiles
+export const BIN_TOTAL_WORDS = 6;
+export const cloudsLeftAt = (tileCount: number) => 4 * tileCount + 5;
+export interface LightLost { readonly entries: number; readonly points: number; readonly cloudRays: number }
+export function lightLost(totals: ArrayLike<number>, { maxWidePrims }: Pick<BinLayout, 'maxWidePrims'>): LightLost {
+  return { entries: totals[3]! + Math.max(0, totals[2]! - maxWidePrims), points: totals[4]!, cloudRays: totals[5]! };
+}
+
+const LEFT_OUT = 'Light left out for want of room: ';
+export const sayLost = ({ entries, points, cloudRays }: LightLost) => entries + points + cloudRays
+  ? LEFT_OUT + [entries && entries + ' entries in the lists of the tiles', points && points + ' points in the pixels', cloudRays && 'the farthest cloud of ' + cloudRays + ' rays'].filter(Boolean).join(' and ') : '';
+export function tellLost(faults: string[], lost: LightLost): void {
+  const now = sayLost(lost), at = faults.findIndex(fault => fault.startsWith(LEFT_OUT));
+  if (at >= 0) faults.splice(at, 1);
+  if (now) faults.push(now);
+}
+
 export function planBinDispatches(layout: BinLayout): BinPlan {
   const clearMeta = splitLinear(layout.metaWideBase, MAX_META_WORDS_PER_DISPATCH);
   const clearSlots = layout.primCount > 0 ? splitLinear(layout.maxPtSlots, MAX_PRIMS_PER_DISPATCH) : [];
@@ -305,13 +322,95 @@ export function planComposeDispatches(
   return chunks;
 }
 
-export function liveTilesPerFrame(tilePx: number, stride: number, generalCount: number, lampCount: number, customCount: number): number {
-  const rays = Math.max(1, Math.floor(tilePx / stride)) ** 2;
-  return Math.max(1, Math.min(MAX_LIVE_TILES_PER_FRAME, Math.floor(MAX_LIVE_WORK_PER_FRAME / (rays * estimateComposeWorkPerRay(generalCount, lampCount, customCount)))));
+export function liveRaysPerFrame(generalCount: number, lampCount: number, customCount: number): number {
+  return Math.max(1, Math.min(MAX_LIVE_RAYS_PER_FRAME, Math.floor(MAX_LIVE_WORK_PER_FRAME / estimateComposeWorkPerRay(generalCount, lampCount, customCount))));
 }
 
 export function exactTilesPerSlice(tilePx: number, generalCount: number, lampCount: number, customCount = 0): number {
   const workPerTile = tilePx * tilePx * estimateComposeWorkPerRay(generalCount, lampCount, customCount);
   const byWork = Math.max(1, Math.floor(MAX_COMPOSE_WORK_PER_DISPATCH / Math.max(1, workPerTile)));
   return Math.min(MAX_TILES_PER_SLICE, byWork * (customCount > 0 ? EXACT_DISPATCHES : 1));
+}
+
+// source: OURS, milliseconds of the chip for one submission that count as too long; the guard's limit is a hundred
+export const BATCH_LATE_MS = 60;
+const BATCH_REACH_MS = 55;
+// source: MEASURED at 960 x 600 (30 December 2026), sixteen rays of one tile through the dearest program
+const DEAREST_RAY_MS = 10 / 16;
+const GOLDEN = 2 / (1 + Math.sqrt(5));
+// source: OURS, the rays of a batch before anything of a new view has been timed, forty milliseconds in the dearest program; the most growth from one batch to the next; the batches it is judged by; the most rays in one dispatch
+export const FIRST_RAYS = 64;
+const BATCH_GROWTH = 4, JUDGED = 16, PASS_RAYS = 2048;
+
+export interface TileRun { readonly first: number; readonly count: number }
+export interface SentTiles extends TileRun { readonly view: number; readonly rays: number; readonly passes: readonly TileRun[] }
+
+export function passesOf({ first, count }: TileRun, raysPerTile: number): TileRun[] {
+  const each = Math.max(1, Math.floor(PASS_RAYS / raysPerTile));
+  return Array.from({ length: Math.ceil(count / each) }, (_, k) => ({ first: first + k * each, count: Math.min(each, count - k * each) }));
+}
+
+export const raysPerTile = (tilePx: number, stride: number) => Math.max(1, Math.floor(tilePx / stride)) ** 2;
+
+export type LiveStride = 16 | 8 | 4 | 2 | 1;
+/** One visit to all tiles. `missing` puts a ray in each block of `stride` pixels a side that holds none, `next` one more in each block. */
+export interface RaySweep { readonly stride: LiveStride; readonly rays: 'missing' | 'next'; readonly share: number }
+
+/** The sweeps that give each pixel its ray. The first is a whole picture within `rays` where that can be, and no tile gets more than sixteen rays at once but in a frame that fits as a whole. */
+export function raySweeps(tiles: number, tilePx: number, finest: 4 | 2 | 1, rays: (perTile: number) => number): RaySweep[] {
+  const fits = ([1, 2, 4, 8, 16] as const).find(stride => stride >= finest && tiles * raysPerTile(tilePx, stride) <= rays(raysPerTile(tilePx, stride))) ?? 16;
+  const last = Math.min(fits, 4) as 4 | 2 | 1;
+  const covers = ([16, 8, 4, 2, 1] as const).filter(stride => stride <= fits && stride >= last).map((stride, i): RaySweep => ({ stride, rays: 'missing', share: i ? 0.75 : 1 }));
+  return [...covers, ...Array.from({ length: last * last - 1 }, (): RaySweep => ({ stride: last, rays: 'next', share: 1 }))];
+}
+
+/** How far the order of the tiles goes from one to the next, so that any share of them lies all over the frame. */
+export function tileSpread(tiles: number): number {
+  const shares = (a: number, b: number): number => b ? shares(b, a % b) : a;
+  let step = Math.max(1, Math.round(tiles * GOLDEN));
+  while (shares(tiles, step) !== 1) step++;
+  return step;
+}
+
+interface BatchTime { readonly rays: number; readonly ms: number }
+
+/** The rays of a frame. Any run of tiles in their spread order is a fair sample of the picture, so what one batch cost for each ray tells what the next will. */
+export class TileBatch {
+  private key?: string;
+  private view = 0;
+  private volumes = false;
+  private times: readonly BatchTime[] = [];
+
+  constructor(private readonly stamped: boolean) {}
+
+  /** `key` is all that may change the cost at once: the matter, the programs, the size, and jumps of the eye. */
+  open(key: string, volumes: boolean): void {
+    if (this.key === key) return;
+    this.key = key;
+    this.volumes = volumes;
+    this.view++;
+    this.times = [];
+  }
+
+  room(perTile: number, estimate: number): number {
+    const { times } = this, last = times.at(-1);
+    if (!this.stamped || !this.volumes && !last) return estimate;
+    if (!last) return Math.min(estimate, FIRST_RAYS);
+    const rays = times.reduce((sum, one) => sum + one.rays, 0), ms = times.reduce((sum, one) => sum + one.ms, 0);
+    // the few rays at the end of a sweep wait as long as many, and say little when that is short
+    const speaks = [...times].reverse().find(one => one.rays * times.length * 2 >= rays || one.ms > BATCH_LATE_MS / 3) ?? last, raysPerMs = Math.min(rays / ms, speaks.rays / speaks.ms);
+    // source: Poisson, dear tiles come by chance: the mean with twice its deviation stays under the limit
+    const dear = perTile * DEAREST_RAY_MS, aimMs = (Math.sqrt(dear + BATCH_REACH_MS) - Math.sqrt(dear)) ** 2;
+    return Math.max(1, Math.min(estimate, BATCH_GROWTH * Math.max(...times.map(one => one.rays)), aimMs * raysPerMs));
+  }
+
+  next(first: number, tiles: number, perTile: number, estimate: number): SentTiles {
+    const count = Math.max(1, Math.min(tiles, Math.floor(this.room(perTile, estimate) / perTile)));
+    return { view: this.view, first, count, rays: count * perTile, passes: this.stamped ? passesOf({ first, count }, perTile) : [{ first, count }] };
+  }
+
+  told({ view, rays }: SentTiles, passMs: readonly number[]): void {
+    const ms = passMs.reduce((sum, one) => sum + one, 0);
+    if (this.stamped && view === this.view && ms > 0 && passMs.every(one => one >= 0)) this.times = [...this.times, { rays, ms }].slice(-JUDGED);
+  }
 }

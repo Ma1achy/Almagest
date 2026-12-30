@@ -42,8 +42,8 @@ function flight(scene: LightScene, previous?: Previous, yaw = 0, edit?: (code: s
     [c, 0, s], [0, 1, 0], [-s, 0, c], [0, 0, 0]);
   const sparse = drawNative(reprojectCode(), [warp, previous?.history ?? history(), hits, previous?.full ?? picture(), picture()], size, 2);
   const walked = drawSplit(scene, undefined, { ...frame, stride: 4, sparse, edit });
-  const inputs = [resolveUniformWords(width, height, 4, true), walked, hits, history(), picture()];
-  return { history: drawNative(resolveCode(), inputs, size, 2, 3), full: drawNative(resolveCode(), inputs, size, 2), walked };
+  const inputs = [resolveUniformWords(width, height, 4, true), walked, hits, history(), picture(), new Uint32Array(1)];
+  return { history: drawNative(resolveCode(), inputs, size, 2, 3), full: drawNative(resolveCode(), inputs, size, 2, 4), walked };
 }
 
 function worst(a: Float32Array, b: Float32Array) {

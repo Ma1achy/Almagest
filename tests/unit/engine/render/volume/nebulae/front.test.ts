@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { packFrontMap } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front-map';
-import { frontOf, octDirection, type FrontAsk } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front-ask';
+import { packFrontMap } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front/map';
+import { frontOf, octDirection, type FrontAsk } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front/ask';
 import { fbm, rnd } from '../../../../../../src/makers/cosmos/galaxy/physics/planetary/shape';
 import { makeFront } from '../../../../../../src/engine/render/volume/nebulae/make';
 import { able } from '../../../../helpers/native';

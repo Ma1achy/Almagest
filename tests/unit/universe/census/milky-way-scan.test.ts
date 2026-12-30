@@ -25,7 +25,8 @@ it('finds ten Milky Way analogues around home in the seed 1 web', { timeout: 120
   matches.sort((a, b) => b.galaxy.arms - a.galaxy.arms || a.distanceMpc - b.distanceMpc);
   const ten = matches.slice(0, 10).sort((a, b) => a.distanceMpc - b.distanceMpc);
   expect(ten).toHaveLength(10);
-  if (process.env.WRITE_MILKY_WAY_SCAN) writeFileSync('.job/MILKY-WAY-LIKE.md', [
+  const output = process.env.MILKY_WAY_SCAN_OUT;
+  if (output) writeFileSync(output, [
     '# Milky Way analogues near home',
     '',
     `Seed 1, present date (z = 0), within ${radiusMpc} comoving Mpc of ${keyOf(HOME)}. Census barred spirals with 40–70 billion solar masses in stars, 1–3 solar masses formed per year, bulge share 0.1–0.3 and no active merger (catalogue disturbance ≤ 0.5). Four arms take priority, then two. The selected rows are ordered by distance.`,

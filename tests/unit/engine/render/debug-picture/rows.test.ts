@@ -1,7 +1,7 @@
 import { recording } from '../gpu/recording';
 import { describe, expect, it } from 'vitest';
 import { FlatRows } from '../../../../../src/engine/render/debug-picture/rows';
-import { uploadRows } from '../../../../../src/engine/render/debug-picture/rows.gpu';
+import { uploadRows } from '../../../../../src/engine/render/debug-picture/rows/upload.gpu';
 
 function line(stride = 1) {
   const maker = new FlatRows(stride), page = new FlatRows(stride);

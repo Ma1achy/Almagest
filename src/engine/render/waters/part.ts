@@ -12,11 +12,11 @@ import attenuation from '../clear/attenuation.wgsl?raw';
 import { waterRows, type FlatScene } from '../debug-picture/scene';
 import type { LightScene, BodyShaderPart } from '../picture/contract';
 import { airPart } from '../volume/air/part';
-import lace from './lace.wgsl?raw';
-import laceStore from './lace-store.wgsl?raw';
-import froth from './froth.wgsl?raw';
-import surface from './surface.wgsl?raw';
-import waves from './waves.wgsl?raw';
+import lace from './foam/lace.wgsl?raw';
+import laceStore from './foam/store.wgsl?raw';
+import froth from './foam/froth.wgsl?raw';
+import surface from './surface/shade.wgsl?raw';
+import waves from './surface/waves.wgsl?raw';
 import column from './column.wgsl?raw';
 
 export const waterPart: BodyShaderPart = {

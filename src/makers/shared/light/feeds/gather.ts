@@ -408,7 +408,7 @@ export async function gatherWorldGlow(
     const wOpened = await weatherFace.value.of(worldAsked);
     if (wOpened.ok) {
       const wSpot = { ...spot, heightM: Math.max(0, heightM) };
-      const wAt = wOpened.value.at(wSpot);
+      const wAt = wOpened.value.at(wSpot, undefined, wantWeather || wantFire ? 'lightning' : undefined);
       if (wAt.ok) {
         weatherSample = wAt.value;
         const rainMmH = wAt.value.sky.precipitation.groundRateMmH;

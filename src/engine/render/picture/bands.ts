@@ -13,6 +13,10 @@ export interface Channels {
   readonly wm2PerNmgy: Vec3;
 }
 
+export function bandsKey(bands: Bands): string {
+  return JSON.stringify([bands.z, bands.channels, bands.widths ?? null, bands.filters?.map(({ id }) => id) ?? null]);
+}
+
 export function channelsOf(bands: Bands): Answer<Channels> {
   const windows: Channels['windows'][number][] = [];
   const wm2PerNmgy: Vec3 = [0, 0, 0];

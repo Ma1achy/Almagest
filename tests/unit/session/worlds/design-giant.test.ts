@@ -4,7 +4,7 @@ import { failed, succeeded } from '../../../../src/core/result';
 import { visibleBands } from '../../../../src/core/physics/matter/substances/paint';
 import { overDesign } from '../../../../src/makers/shared/light/sources/design';
 import { designNamed } from '../../../../src/session/worlds/design';
-import { giantClouds, giantOf, giantWeather } from '../../../../src/session/worlds/design-giant';
+import { giantClouds, giantOf, giantWeather } from '../../../../src/session/worlds/design/giant';
 import { giantRecordOf } from '../../../../src/kinds/land/planet/giants/profile';
 import { placeKey } from '../../../../src/universe/address/place-key';
 import { steps } from '../../../../src/universe/time/clock';

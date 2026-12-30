@@ -9,7 +9,7 @@ import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { onPlace } from '../../../makers/land/planet-sites/site-place';
 import { facesOf, turnedRows } from '../../../engine/simulate/solid/geometry/bodies';
 import { inFrame, standing, turnTo } from '../../../core/physics/frames/stand';
-import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../../engine/run/things/strewn';
+import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../../engine/run/things/ground/strewn';
 import { POINT_WORDS, REACH, SHAPES, cut, pointsOf } from './shape';
 
 export interface Patch { widthM: number; reachM: number; seenM: number; material: MaterialRow }

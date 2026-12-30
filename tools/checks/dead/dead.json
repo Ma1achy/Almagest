@@ -556,8 +556,7 @@
       "export src/universe/time/light.ts#ENTRY_BYTES",
       "export src/universe/catalogue/members.ts#child",
       "export src/universe/web/peaks.ts#sample",
-      "type src/universe/time/light.ts#GalaxyRecord",
-      "type src/universe/web/pool.ts#Address"
+      "type src/universe/time/light.ts#GalaxyRecord"
     ]
   },
   {
@@ -699,9 +698,7 @@
       "export src/makers/life/fauna/reef/stuff.ts#plus",
       "export src/makers/life/fauna/reef/stuff.ts#record",
       "export src/makers/life/fauna/reef/stuff.ts#reflectance",
-      "export src/makers/life/fauna/reef/swim.ts#done",
-      "export src/makers/life/fauna/reef/swim.ts#release",
-      "export src/makers/life/fauna/reef/swim.ts#school"
+      "export src/makers/life/fauna/reef/swim.ts#done"
     ]
   },
   {
@@ -771,7 +768,7 @@
     "items": [
       "export src/makers/cosmos/galaxy/catalogue/census-drawn.ts#cannotDraw",
       "export src/makers/cosmos/galaxy/physics/dark-matter.ts#det3",
-      "export src/makers/cosmos/galaxy/physics/dust/gamer.ts#GAMER_FINE_GRID",
+      "export src/makers/cosmos/galaxy/physics/dust/gamer/index.ts#GAMER_FINE_GRID",
       "export src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.ts#logVariance",
       "export src/makers/cosmos/galaxy/physics/gas/gather.ts#columnDensity",
       "export src/makers/cosmos/galaxy/physics/stars/star-ages.ts#COMPACT",
@@ -856,7 +853,6 @@
       "export src/makers/land/terrain/patterns/light.ts#skyAt",
       "export src/makers/land/terrain/patterns/light.ts#wetter",
       "export src/makers/land/terrain/patterns/render.ts#BIG",
-      "export src/makers/land/terrain/landforms/water/region.ts#top",
       "export src/makers/land/terrain/landforms/water/channels/canyon.ts#lazy",
       "export src/makers/land/terrain/landforms/water/channels/canyon.ts#migrate",
       "export src/makers/land/terrain/landforms/water/ice/glacier.ts#DRY",
@@ -877,11 +873,8 @@
       "export src/makers/land/terrain/relief/detail/walls.ts#lean",
       "export src/makers/land/terrain/relief/detail/walls.ts#locate",
       "export src/makers/land/terrain/relief/detail/walls.ts#place",
-      "export src/makers/land/terrain/rock-look/sides.ts#sides",
       "export src/makers/land/terrain/cover/face.ts#faceNormal",
-      "file src/makers/land/terrain/relief/detail/walls.ts",
-      "file src/makers/land/terrain/rock-look/sides.ts",
-      "type src/makers/land/terrain/rock-look/sides.ts#Sides"
+      "file src/makers/land/terrain/relief/detail/walls.ts"
     ]
   },
   {
@@ -893,7 +886,6 @@
       "export src/makers/built/towns/architecture/way.ts#POOR_POST",
       "export src/makers/built/towns/architecture/way.ts#drift",
       "export src/makers/built/towns/architecture/way.ts#mixWays",
-      "export src/makers/built/towns/architecture/way.ts#moveTo",
       "export src/makers/built/towns/architecture/buildings/craft.ts#plainWork",
       "export src/makers/built/towns/architecture/buildings/house/front.ts#POST",
       "export src/makers/built/towns/architecture/buildings/kinds.ts#KINDS",
@@ -925,9 +917,6 @@
       "export src/makers/built/towns/settlements/land/coast.ts#WIDE",
       "export src/makers/built/towns/settlements/land/coast.ts#sat",
       "export src/makers/built/towns/settlements/places.ts#WIDE",
-      "export src/makers/built/towns/settlements/plan.ts#draw",
-      "export src/makers/built/towns/settlements/plan.ts#lots",
-      "export src/makers/built/towns/settlements/plan.ts#sheet",
       "export src/makers/built/towns/settlements/stage.ts#CELL_WIDTH_M",
       "export src/makers/built/towns/settlements/stage.ts#GRID_SIDE",
       "export src/makers/built/towns/settlements/stage.ts#near",
@@ -984,13 +973,6 @@
       "export src/kinds/land/weather/land.ts#likeOf",
       "export src/kinds/land/weather/march/sky.ts#inFrame",
       "file src/kinds/land/weather/land.ts"
-    ]
-  },
-  {
-    "reason": "An animal encounter in the guide can open the red deer scenes.",
-    "items": [
-      "export src/kinds/life/red-deer/scenes.ts#scenes",
-      "file src/kinds/life/red-deer/scenes.ts"
     ]
   },
   {
@@ -1113,7 +1095,7 @@
       "export src/makers/cosmos/galaxy/physics/dust/density.ts#dustDensity",
       "export src/makers/cosmos/galaxy/physics/dust/density.ts#gasEmission",
       "export src/makers/cosmos/galaxy/physics/dust/field.ts#bakeDustTile",
-      "export src/makers/cosmos/galaxy/physics/dust/gamer.ts#gamerLutCoord",
+      "export src/makers/cosmos/galaxy/physics/dust/gamer/index.ts#gamerLutCoord",
       "export src/makers/cosmos/galaxy/physics/gas/flow/place-disc.ts#CHANGES_DISC",
       "export src/makers/cosmos/galaxy/physics/gas/light/shader.ts#gasShader",
       "export src/makers/cosmos/galaxy/physics/spectrum/passband.ts#noteText",
@@ -1184,13 +1166,10 @@
   {
     "reason": "Camera, detector and sensory laws await the shared observation passes.",
     "items": [
-      "binding src/engine/render/camera/meter/auto-exposure-hist.wgsl#hist_bins",
-      "binding src/engine/render/camera/meter/auto-exposure-hist.wgsl#optical_flux",
       "binding src/engine/render/camera/observe/numbers/tone.wgsl#legend",
       "binding src/engine/render/camera/observe/numbers/tone.wgsl#ramp",
       "binding src/engine/render/camera/observe/numbers/tone.wgsl#sums",
       "binding src/engine/render/camera/observe/numbers/tone.wgsl#view",
-      "binding src/engine/render/camera/telescope/meter.wgsl#hist_bins",
       "binding src/engine/render/camera/telescope/pyramid.wgsl#brightList",
       "binding src/engine/render/camera/telescope/pyramid.wgsl#cfg",
       "binding src/engine/render/camera/telescope/pyramid.wgsl#coarsePlane",
@@ -1214,21 +1193,6 @@
       "export src/engine/render/camera/senses/night/pass.gpu.ts#NightPass",
       "export src/engine/render/camera/senses/pass.gpu.ts#SensePass",
       "file src/engine/render/camera/senses/night/pass.gpu.ts",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#adapt_auto_exposure",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#build_lum_histogram",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#display_levels",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#follow_light",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#lit_log_mean",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#look_stretch",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#optical_pixel",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#paced",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#read_light",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#shown",
-      "function src/engine/render/camera/meter/auto-exposure-hist.wgsl#sound",
-      "function src/engine/render/camera/meter/light-reading.wgsl#camera_reading",
-      "function src/engine/render/camera/meter/light-reading.wgsl#extended_light",
-      "function src/engine/render/camera/meter/light-reading.wgsl#visual_level",
-      "function src/engine/render/camera/meter/bins.wgsl#publish_bins",
       "function src/engine/render/camera/observe/numbers/tone.wgsl#fs_legend",
       "function src/engine/render/camera/observe/numbers/tone.wgsl#fs_numbers",
       "function src/engine/render/camera/observe/numbers/tone.wgsl#grain",
@@ -1280,13 +1244,10 @@
       "function src/engine/render/camera/telescope/pass.wgsl#upsample",
       "function src/engine/render/light/sky/hash.wgsl#ideal_counts",
       "function src/engine/render/light/sky/hash.wgsl#log_poisson",
-      "function src/engine/render/light/sky/hash.wgsl#normal_pair",
-      "function src/engine/render/light/sky/hash.wgsl#pcg3d_sky",
       "function src/engine/render/light/sky/hash.wgsl#photon_count",
       "function src/engine/render/light/sky/hash.wgsl#photon_draw",
       "function src/engine/render/light/sky/hash.wgsl#poisson_quantile",
       "function src/engine/render/light/sky/hash.wgsl#small_count",
-      "function src/engine/render/light/sky/hash.wgsl#u32_to_u01",
       "setting src/engine/run/config/camera.ts#PhysicalCameraConfig.pulseFuv",
       "setting src/engine/run/config/camera.ts#PhysicalCameraConfig.pulseNuv",
       "setting src/engine/run/config/camera.ts#PhysicalCameraConfig.selectableGain",
@@ -1294,7 +1255,6 @@
       "shader src/engine/render/camera/telescope/pyramid.wgsl",
       "shader src/engine/render/camera/telescope/split.wgsl",
       "shader src/engine/render/camera/telescope/wings.wgsl",
-      "shader src/engine/render/light/sky/hash.wgsl",
       "type src/engine/render/camera/senses/night/pass.gpu.ts#NightLight"
     ]
   },
@@ -1431,8 +1391,6 @@
       "binding src/kinds/cosmos/black-hole/look.wgsl#hole_seen",
       "export src/kinds/cosmos/black-hole/disc/feed.ts#feedRows",
       "export src/kinds/cosmos/black-hole/disc/feed.ts#feedTime",
-      "export src/kinds/cosmos/black-hole/index.ts#gravityM",
-      "export src/kinds/cosmos/black-hole/index.ts#thinDisc",
       "function src/kinds/cosmos/black-hole/disc.wgsl#hd_dense",
       "function src/kinds/cosmos/black-hole/disc.wgsl#hole_disc_fill",
       "function src/kinds/cosmos/black-hole/fill.wgsl#store_fill",
@@ -1444,38 +1402,14 @@
   {
     "reason": "src/kinds/cosmos/early-universe. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "binding src/kinds/cosmos/primordial/web/dark.wgsl#field",
-      "binding src/kinds/cosmos/primordial/web/dark.wgsl#smooth_",
       "binding src/kinds/cosmos/primordial/gas/film.wgsl#made",
       "binding src/kinds/cosmos/primordial/gas/film.wgsl#tone",
-      "binding src/kinds/cosmos/primordial/web/pass.wgsl#halos",
-      "binding src/kinds/cosmos/primordial/web/pass.wgsl#moved",
-      "binding src/kinds/cosmos/primordial/web/pass.wgsl#stored",
-      "export src/kinds/cosmos/primordial/ask.ts#WEB",
-      "export src/kinds/cosmos/primordial/web/pass.gpu.ts#EarlyWeb",
-      "export src/kinds/cosmos/primordial/gas/view.ts#HALO",
       "export src/kinds/cosmos/primordial/gas/view.ts#isLit",
       "export src/kinds/cosmos/primordial/background/first-light-pass.gpu.ts#FirstLight",
-      "export src/kinds/cosmos/primordial/jobs.ts#EARLY",
-      "export src/kinds/cosmos/primordial/jobs.ts#WEB",
-      "export src/kinds/cosmos/primordial/web/map.ts#peopleOf",
-      "file src/kinds/cosmos/primordial/web/pass.gpu.ts",
-      "file src/kinds/cosmos/primordial/jobs.ts",
-      "function src/kinds/cosmos/primordial/web/dark.wgsl#fs_dark",
-      "function src/kinds/cosmos/primordial/web/dark.wgsl#fs_grain",
       "function src/kinds/cosmos/primordial/gas/film.wgsl#fs_gas",
       "function src/kinds/cosmos/primordial/gas/film.wgsl#seen",
       "function src/kinds/cosmos/primordial/gas/film.wgsl#stars",
       "function src/kinds/cosmos/primordial/gas/film.wgsl#vs_full",
-      "function src/kinds/cosmos/primordial/shaders/early-noise.wgsl#fbm",
-      "function src/kinds/cosmos/primordial/shaders/early-noise.wgsl#ridge",
-      "function src/kinds/cosmos/primordial/web/stamps.wgsl#fs_streak",
-      "function src/kinds/cosmos/primordial/web/stamps.wgsl#vs_streak",
-      "function src/kinds/cosmos/primordial/web/pass.wgsl#coarse",
-      "function src/kinds/cosmos/primordial/web/pass.wgsl#cs_lay",
-      "function src/kinds/cosmos/primordial/web/pass.wgsl#cs_move",
-      "function src/kinds/cosmos/primordial/web/pass.wgsl#lay",
-      "function src/kinds/cosmos/primordial/web/pass.wgsl#moved_at",
       "shader src/kinds/cosmos/primordial/gas/film.wgsl"
     ]
   },
@@ -1632,7 +1566,6 @@
       "export src/kinds/land/planet/living/stream/river.ts#riverOf",
       "export src/kinds/land/planet/living/stream/river.ts#streamIn",
       "export src/kinds/land/planet/living/sea/index.ts#OLD_WATER",
-      "export src/kinds/land/planet/maps/projection.ts#marks",
       "file src/kinds/land/planet/giants/jobs/index.ts",
       "file src/kinds/land/planet/land/band.ts",
       "file src/kinds/land/planet/land/soil-heat.ts",
@@ -1789,65 +1722,12 @@
   {
     "reason": "src/kinds/cosmos/star. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "binding src/kinds/cosmos/star/corona/index.wgsl#hole_seen",
       "export src/kinds/cosmos/star/corona/active-regions.ts#keptFlare",
-      "export src/kinds/cosmos/star/corona/active-regions.ts#threadAsks",
-      "export src/kinds/cosmos/star/corona/lines.ts#COLUMN",
-      "export src/kinds/cosmos/star/corona/lines.ts#FAMILIES",
-      "export src/kinds/cosmos/star/corona/lines.ts#familyLight",
-      "export src/kinds/cosmos/star/corona/lines.ts#showsHot",
-      "export src/kinds/cosmos/star/corona/lines.ts#showsLine",
-      "export src/kinds/cosmos/star/giant/index.ts#GIANT",
-      "export src/kinds/cosmos/star/giant/index.ts#GIVES",
-      "export src/kinds/cosmos/star/giant/index.ts#GiantLayer",
-      "export src/kinds/cosmos/star/giant/index.ts#GiantRows",
-      "export src/kinds/cosmos/star/giant/index.ts#giantPart",
-      "export src/kinds/cosmos/star/giant/index.ts#giantRows",
-      "export src/kinds/cosmos/star/giant/index.ts#isGiant",
-      "export src/kinds/cosmos/star/corona/threads/lines.ts#makeThreads",
-      "export src/kinds/cosmos/star/flares.ts#boilS",
-      "export src/kinds/cosmos/star/flares.ts#slack",
       "export src/kinds/cosmos/star/corona/white.ts#WHITE_LAYERS",
       "export src/kinds/cosmos/star/corona/white.ts#covered",
-      "export src/kinds/cosmos/star/corona/white.ts#eruptionsAt",
-      "export src/kinds/cosmos/star/corona/white.ts#fewer",
-      "export src/kinds/cosmos/star/corona/white.ts#frontRows",
       "export src/kinds/cosmos/star/corona/white.ts#lineJobs",
-      "export src/kinds/cosmos/star/corona/white.ts#ropeThreads",
-      "file src/kinds/cosmos/star/corona/lines.ts",
-      "file src/kinds/cosmos/star/giant/index.ts",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_edge",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_edge_at",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_field",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_follow",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_front",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_front_mean",
       "function src/kinds/cosmos/star/corona/index.wgsl#co_here",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_large",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_line",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_load",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_look",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_own",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_quiet",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_row",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_slab",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_sort",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_strands",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_streamer",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_threads",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_white",
-      "function src/kinds/cosmos/star/corona/index.wgsl#co_wisp",
-      "function src/kinds/cosmos/star/giant/index.wgsl#giant_glow",
-      "function src/kinds/cosmos/star/giant/index.wgsl#giant_row",
-      "function src/kinds/cosmos/star/giant/index.wgsl#giant_seen",
-      "function src/kinds/cosmos/star/giant/index.wgsl#giant_turned",
-      "function src/kinds/cosmos/star/giant/ray.wgsl#gi_add",
-      "function src/kinds/cosmos/star/giant/ray.wgsl#gi_sphere",
-      "function src/kinds/cosmos/star/giant/ray.wgsl#gi_veil",
-      "function src/kinds/cosmos/star/giant/ray.wgsl#giant_ray",
-      "shader src/kinds/cosmos/star/corona/index.wgsl",
-      "shader src/kinds/cosmos/star/giant/index.wgsl",
-      "shader src/kinds/cosmos/star/giant/ray.wgsl"
+      "function src/kinds/cosmos/star/corona/index.wgsl#co_sort"
     ]
   },
   {
@@ -1952,9 +1832,7 @@
       "file src/engine/run/config/point-lod.ts",
       "file src/engine/render/frame/perf-snapshot.ts",
       "file src/engine/render/views/reading.dev.ts",
-      "function src/engine/render/shaders/kind.wgsl#arrived",
       "function src/engine/render/shaders/kind.wgsl#folded",
-      "function src/engine/render/shaders/kind.wgsl#short_way",
       "function src/engine/render/shaders/kind.wgsl#short_word",
       "function src/engine/render/shaders/kind.wgsl#skinned",
       "shader src/engine/render/memory/scene.wgsl",
@@ -1966,7 +1844,6 @@
       "type src/engine/render/deep-field/index.ts#FieldLinesDrawOptions",
       "type src/engine/render/deep-field/index.ts#OvalDrawCounts",
       "type src/engine/render/deep-field/index.ts#OvalDrawOptions",
-      "type src/engine/run/things/kind.ts#AnyDrawnKind",
       "type src/engine/simulate/life/index.ts#CellLifeResult",
       "type src/engine/simulate/life/index.ts#StandingLifeItem",
       "type src/engine/render/frame/perf-snapshot.ts#LodLevelCounts",
@@ -2048,22 +1925,8 @@
     ]
   },
   {
-    "reason": "src/kinds/cosmos/aurora. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "export src/kinds/cosmos/aurora/index.ts#auroraHere",
-      "export src/kinds/cosmos/aurora/index.ts#auroraSource",
-      "export src/kinds/cosmos/aurora/index.ts#auroraTables",
-      "export src/kinds/cosmos/aurora/index.ts#globeTables",
-      "export src/kinds/cosmos/aurora/index.ts#mapAxes",
-      "export src/kinds/cosmos/aurora/index.ts#nines",
-      "export src/kinds/cosmos/aurora/scenes.ts#AURORA_WORLDS",
-      "file src/kinds/cosmos/aurora/scenes.ts"
-    ]
-  },
-  {
     "reason": "src/kinds/life/beech-wood. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "export src/kinds/life/beech-wood/index.ts#beechWood",
       "function src/kinds/life/beech-wood/draw.wgsl#beech_float",
       "function src/kinds/life/beech-wood/draw.wgsl#beech_open",
       "function src/kinds/life/beech-wood/draw.wgsl#beech_place",
@@ -2074,7 +1937,6 @@
   {
     "reason": "src/kinds/land/floating-isle. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "export src/kinds/land/floating-isle/index.ts#floatingIsle",
       "function src/kinds/land/floating-isle/draw.wgsl#floating_isle_matter",
       "function src/kinds/land/floating-isle/draw.wgsl#floating_isle_pose"
     ]
@@ -2082,7 +1944,6 @@
   {
     "reason": "src/kinds/life/fungi. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "export src/kinds/life/fungi/index.ts#fungi",
       "function src/kinds/life/fungi/draw.wgsl#fungi_float",
       "function src/kinds/life/fungi/draw.wgsl#fungi_hash",
       "function src/kinds/life/fungi/draw.wgsl#fungi_matter",
@@ -2096,7 +1957,6 @@
   {
     "reason": "src/kinds/land/hanging-rock. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "export src/kinds/land/hanging-rock/index.ts#hangingRock",
       "function src/kinds/land/hanging-rock/draw.wgsl#hanging_rock_matter",
       "function src/kinds/land/hanging-rock/draw.wgsl#hanging_rock_pose"
     ]
@@ -2104,33 +1964,13 @@
   {
     "reason": "src/kinds/land/crag-pieces. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "export src/kinds/land/crag-pieces/index.ts#laidThings",
       "function src/kinds/land/crag-pieces/draw.wgsl#laid_things_matter",
       "function src/kinds/land/crag-pieces/draw.wgsl#laid_things_pose"
     ]
   },
   {
-    "reason": "src/kinds/life/ossar. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "export src/kinds/life/ossar/index.ts#ossar"
-    ]
-  },
-  {
-    "reason": "src/kinds/life/habitat-objects. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "export src/kinds/life/habitat-objects/index.ts#placeThings"
-    ]
-  },
-  {
-    "reason": "src/kinds/land/rock-place. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "export src/kinds/land/rock-place/index.ts#rockPlace"
-    ]
-  },
-  {
     "reason": "src/kinds/land/rock-roof. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "export src/kinds/land/rock-roof/index.ts#rockRoof",
       "function src/kinds/land/rock-roof/draw.wgsl#rock_roof_matter",
       "function src/kinds/land/rock-roof/draw.wgsl#rock_roof_pose"
     ]
@@ -2138,33 +1978,13 @@
   {
     "reason": "src/kinds/land/rock-wall. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "export src/kinds/land/rock-wall/index.ts#rockWall",
       "function src/kinds/land/rock-wall/draw.wgsl#rock_wall_matter",
       "function src/kinds/land/rock-wall/draw.wgsl#rock_wall_pose"
     ]
   },
   {
-    "reason": "src/kinds/life/sea-isle. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "export src/kinds/life/sea-isle/index.ts#seaIsle"
-    ]
-  },
-  {
-    "reason": "src/kinds/life/sea-life. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "export src/kinds/life/sea-life/index.ts#seaLife"
-    ]
-  },
-  {
-    "reason": "src/kinds/life/small-animals. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "export src/kinds/life/small-animals/index.ts#smallLife"
-    ]
-  },
-  {
     "reason": "src/kinds/land/thrown-melt. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "export src/kinds/land/thrown-melt/index.ts#thrownMelt",
       "function src/kinds/land/thrown-melt/draw.wgsl#melt_corner",
       "function src/kinds/land/thrown-melt/draw.wgsl#thrown_melt_matter",
       "function src/kinds/land/thrown-melt/draw.wgsl#thrown_melt_pose"
@@ -2291,9 +2111,6 @@
       "export src/makers/life/star-life/cell/rooms.ts#DROP",
       "export src/makers/life/star-life/cell/rooms.ts#FLESH",
       "export src/makers/life/star-life/cell/rooms.ts#SKIN",
-      "export src/makers/life/star-life/growth/filter.ts#CLOTHS_FROM",
-      "export src/makers/life/star-life/growth/filter.ts#HIGH_CHROMOSPHERE_SHARE",
-      "export src/makers/life/star-life/growth/filter.ts#QUARRY_CLEAN_CLOUD_K",
       "export src/makers/life/star-life/flight/index.ts#shellShareOfFull",
       "export src/makers/life/star-life/rules.ts#seenAt",
       "type src/makers/life/star-life/flight/arc.ts#Vec3"
@@ -2487,7 +2304,6 @@
   {
     "reason": "System and survey calculations await the observation tools and the catalogue display.",
     "items": [
-      "export src/universe/births/face.ts#ageMyrAtMoment",
       "export src/universe/births/face.ts#beltLevelBundleAt",
       "export src/universe/births/face.ts#deadSunWorldsOf",
       "export src/universe/births/face.ts#discLevelBundleAt",
@@ -2564,8 +2380,7 @@
       "function src/kinds/built/models/draw.wgsl#made_still",
       "function src/kinds/built/models/draw.wgsl#made_thing_matter",
       "function src/kinds/built/models/draw.wgsl#made_thing_pose",
-      "function src/kinds/built/models/draw.wgsl#made_v",
-      "shader src/kinds/built/models/draw.wgsl"
+      "function src/kinds/built/models/draw.wgsl#made_v"
     ]
   },
   {
@@ -2593,7 +2408,6 @@
   {
     "reason": "src/kinds/land/standing-mist. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "export src/kinds/land/standing-mist/index.ts#standingMist",
       "function src/kinds/land/standing-mist/draw.wgsl#standing_mist_matter",
       "function src/kinds/land/standing-mist/draw.wgsl#standing_mist_pose"
     ]
@@ -2612,144 +2426,14 @@
       "function src/engine/render/shaders/craft.wgsl#craft_corner",
       "function src/engine/render/shaders/craft.wgsl#craft_facing",
       "function src/engine/render/shaders/craft.wgsl#craft_lines",
-      "function src/engine/render/shaders/craft.wgsl#craft_matter",
-      "function src/engine/render/matter/dress/built.wgsl#built_coat",
-      "function src/engine/render/matter/dress/built.wgsl#built_dress",
-      "function src/engine/render/matter/dress/built.wgsl#built_matter",
-      "function src/engine/render/matter/dress/built.wgsl#built_pane_h",
-      "function src/engine/render/matter/dress/built.wgsl#built_seen",
-      "function src/engine/render/matter/dress/built.wgsl#built_stone",
-      "function src/engine/render/matter/dress/built.wgsl#built_weathered",
-      "function src/engine/render/matter/dress/pass.wgsl#old_alive",
-      "function src/engine/render/matter/dress/pass.wgsl#old_bands",
-      "function src/engine/render/matter/dress/pass.wgsl#old_basis",
-      "function src/engine/render/matter/dress/pass.wgsl#old_block",
-      "function src/engine/render/matter/dress/pass.wgsl#old_cells",
-      "function src/engine/render/matter/dress/pass.wgsl#old_dress",
-      "function src/engine/render/matter/dress/pass.wgsl#old_earth",
-      "function src/engine/render/matter/dress/pass.wgsl#old_face",
-      "function src/engine/render/matter/dress/pass.wgsl#old_fbm",
-      "function src/engine/render/matter/dress/pass.wgsl#old_h1",
-      "function src/engine/render/matter/dress/pass.wgsl#old_hash",
-      "function src/engine/render/matter/dress/pass.wgsl#old_matter",
-      "function src/engine/render/matter/dress/pass.wgsl#old_melt",
-      "function src/engine/render/matter/dress/pass.wgsl#old_noise",
-      "function src/engine/render/matter/dress/pass.wgsl#old_rock",
-      "function src/engine/render/matter/dress/pass.wgsl#old_sat",
-      "function src/engine/render/matter/dress/pass.wgsl#old_smooth",
-      "function src/engine/render/matter/dress/isle.wgsl#isle_grad",
-      "function src/engine/render/matter/dress/isle.wgsl#isle_matter",
-      "function src/engine/render/matter/dress/isle.wgsl#isle_no",
-      "function src/engine/render/matter/dress/isle.wgsl#isle_paint",
-      "function src/engine/render/matter/dress/draw.wgsl#KIND_dressed",
-      "function src/engine/render/matter/dress/draw.wgsl#KIND_matter",
-      "function src/engine/render/matter/dress/draw.wgsl#KIND_pose",
-      "function src/engine/render/matter/dress/sea.wgsl#sea_at",
-      "function src/engine/render/matter/dress/sea.wgsl#sea_cells",
-      "function src/engine/render/matter/dress/sea.wgsl#sea_grad",
-      "function src/engine/render/matter/dress/sea.wgsl#sea_hash",
-      "function src/engine/render/matter/dress/sea.wgsl#sea_lumps",
-      "function src/engine/render/matter/dress/sea.wgsl#sea_matter",
-      "function src/engine/render/matter/dress/sea.wgsl#sea_two",
-      "function src/engine/render/matter/dress/seabed.wgsl#bed_askew",
-      "function src/engine/render/matter/dress/seabed.wgsl#bed_cells",
-      "function src/engine/render/matter/dress/seabed.wgsl#bed_crust",
-      "function src/engine/render/matter/dress/seabed.wgsl#bed_done",
-      "function src/engine/render/matter/dress/seabed.wgsl#bed_knob",
-      "function src/engine/render/matter/dress/seabed.wgsl#bed_matter",
-      "function src/engine/render/matter/dress/seabed.wgsl#bed_n",
-      "function src/engine/render/matter/dress/seabed.wgsl#bed_o",
-      "function src/engine/render/matter/dress/stuff.wgsl#cx_div",
-      "function src/engine/render/matter/dress/stuff.wgsl#cx_mul",
-      "function src/engine/render/matter/dress/stuff.wgsl#cx_root",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_airy",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_airy3",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_cells",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_cooled",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_crusted",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_matter",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_out",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_relief",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_step",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_three",
-      "function src/engine/render/matter/dress/stuff.wgsl#stuff_waves"
+      "function src/engine/render/shaders/craft.wgsl#craft_matter"
     ]
   },
   {
     "reason": "src/makers/life/fauna. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
-      "function src/engine/render/shaders/animal.wgsl#KIND_matter",
-      "function src/engine/render/shaders/animal.wgsl#KIND_pose",
       "function src/kinds/life/red-deer/corners.wgsl#fauna_corner",
-      "function src/kinds/life/red-deer/corners.wgsl#fauna_turned",
-      "function src/engine/render/shaders/being.wgsl#being_corner",
-      "function src/engine/render/shaders/being.wgsl#being_matter",
-      "function src/engine/render/shaders/being.wgsl#being_plain",
-      "function src/engine/render/shaders/being.wgsl#being_plate",
-      "function src/engine/render/shaders/being.wgsl#being_strand",
-      "function src/engine/render/shaders/being.wgsl#bh_aloft",
-      "function src/engine/render/shaders/being.wgsl#bh_bred",
-      "function src/engine/render/shaders/being.wgsl#bh_carried",
-      "function src/engine/render/shaders/being.wgsl#bh_corner",
-      "function src/engine/render/shaders/being.wgsl#bh_cover",
-      "function src/engine/render/shaders/being.wgsl#bh_cover_relief",
-      "function src/engine/render/shaders/being.wgsl#bh_crowd",
-      "function src/engine/render/shaders/being.wgsl#bh_crusted",
-      "function src/engine/render/shaders/being.wgsl#bh_eye",
-      "function src/engine/render/shaders/being.wgsl#bh_f",
-      "function src/engine/render/shaders/being.wgsl#bh_face",
-      "function src/engine/render/shaders/being.wgsl#bh_fin",
-      "function src/engine/render/shaders/being.wgsl#bh_fish_eye",
-      "function src/engine/render/shaders/being.wgsl#bh_folds",
-      "function src/engine/render/shaders/being.wgsl#bh_gape",
-      "function src/engine/render/shaders/being.wgsl#bh_hide",
-      "function src/engine/render/shaders/being.wgsl#bh_hide_relief",
-      "function src/engine/render/shaders/being.wgsl#bh_keep",
-      "function src/engine/render/shaders/being.wgsl#bh_lid",
-      "function src/engine/render/shaders/being.wgsl#bh_nail",
-      "function src/engine/render/shaders/being.wgsl#bh_name",
-      "function src/engine/render/shaders/being.wgsl#bh_named",
-      "function src/engine/render/shaders/being.wgsl#bh_nose",
-      "function src/engine/render/shaders/being.wgsl#bh_nothing",
-      "function src/engine/render/shaders/being.wgsl#bh_out",
-      "function src/engine/render/shaders/being.wgsl#bh_pelt",
-      "function src/engine/render/shaders/being.wgsl#bh_plate",
-      "function src/engine/render/shaders/being.wgsl#bh_plate_at",
-      "function src/engine/render/shaders/being.wgsl#bh_plate_corner",
-      "function src/engine/render/shaders/being.wgsl#bh_pupil",
-      "function src/engine/render/shaders/being.wgsl#bh_relief",
-      "function src/engine/render/shaders/being.wgsl#bh_ridge",
-      "function src/engine/render/shaders/being.wgsl#bh_rnd",
-      "function src/engine/render/shaders/being.wgsl#bh_scale_luck",
-      "function src/engine/render/shaders/being.wgsl#bh_see",
-      "function src/engine/render/shaders/being.wgsl#bh_seeds",
-      "function src/engine/render/shaders/being.wgsl#bh_shares",
-      "function src/engine/render/shaders/being.wgsl#bh_sheet",
-      "function src/engine/render/shaders/being.wgsl#bh_side",
-      "function src/engine/render/shaders/being.wgsl#bh_silver",
-      "function src/engine/render/shaders/being.wgsl#bh_slip",
-      "function src/engine/render/shaders/being.wgsl#bh_slit",
-      "function src/engine/render/shaders/being.wgsl#bh_slope",
-      "function src/engine/render/shaders/being.wgsl#bh_step",
-      "function src/engine/render/shaders/being.wgsl#bh_swims",
-      "function src/engine/render/shaders/being.wgsl#bh_tiles",
-      "function src/engine/render/shaders/being.wgsl#bh_unit",
-      "function src/engine/render/shaders/being.wgsl#bh_units",
-      "function src/engine/render/shaders/being.wgsl#bh_v",
-      "function src/engine/render/shaders/being.wgsl#bh_vessels",
-      "function src/engine/render/shaders/being.wgsl#bh_wet_nose",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_afar",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_cells",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_film",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_hash",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_hex",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_matter",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_out",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_pit",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_scale",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_strand",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_waves",
-      "function src/engine/render/matter/dress/small.wgsl#tiny_wing"
+      "function src/kinds/life/red-deer/corners.wgsl#fauna_turned"
     ]
   },
   {

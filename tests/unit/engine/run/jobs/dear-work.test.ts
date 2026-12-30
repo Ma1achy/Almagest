@@ -5,6 +5,8 @@ import { DEAR_MS, Jobs, type JobSource } from '../../../../../src/engine/run/job
 import { webTileJobs } from '../../../../../src/engine/simulate/web/work';
 import { groundJobs } from '../../../../../src/kinds/land/planet/land/page/work';
 import { planetPlan } from '../../../../../src/kinds/land/planet/requests';
+import { WEB } from '../../../../../src/kinds/cosmos/primordial/ask';
+import { clusterJobs } from '../../../../../src/kinds/cosmos/primordial/web/clusters';
 import { plugs } from '../../../../../src/session/plug/cards';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { NONE } from '../../../../../src/universe/common';
@@ -45,6 +47,48 @@ it('takes retained ground, water, season, air, reef and web results without open
       const plan = plans.find(source => source.id === id && source.jobs?.[job])!;
       const made = await jobs.request(plan, job, question, 'screen');
       expect(made, id + '/' + job).toBe(saved);
+    }
+    expect(shelf.take).toHaveBeenCalledTimes(cases.length);
+    expect(new Set(shelf.take.mock.calls.map(([key]) => key)).size).toBe(cases.length);
+    expect(run).not.toHaveBeenCalled();
+  } finally {
+    jobs.stop();
+  }
+});
+
+it('uses the same retained primordial jobs on both sides of the worker and keys nebulae by their full question', async () => {
+  const plans = await sources();
+  const saved = { rows: new Uint8Array([1]) };
+  const run = vi.fn(async () => ({ rows: new Uint8Array([2]) }));
+  const shelf = { take: vi.fn(async (_key: string) => saved), give: vi.fn() };
+  const jobs = new Jobs({ size: 1, run, stop() {} }, undefined, shelf);
+  const light = plans.find(source => source.id === 'light-picture')!;
+  const place = { seed: 1, how: NONE, ticks: '0', address: '10/273/448/247/0', revision: 0 };
+  const front = { ...place, nebula: 'cloud', side: 64 };
+  const shell = { ...place, atPc: [0, 0, 0], radiusPc: 1 };
+  const region = { ...place, cornerMpc: [0, 0, 0], wideMpc: 16, redshift: 0 };
+  const cases = [
+    [WEB, 'people', { seed: 1, z: 0, at: [0, 0, 0], radius: 16 }],
+    [WEB, 'lit', { seed: 1, name: 'bubble' }],
+    [WEB, 'young', { name: 'home' }],
+    [WEB, 'dark', { seed: 1 }],
+    [clusterJobs, 'region', region],
+    [clusterJobs, 'mean', 1],
+    [light, 'front', front],
+    [light, 'front', { ...front, address: '10/273/448/247/1' }],
+    [light, 'shell-gas', shell],
+    [light, 'shell-gas', { ...shell, how: { ...NONE, imagined: 1 } }],
+    [light, 'filled', { seed: 1, n: 96, m: 40 }],
+    [light, 'filled', { seed: 1, n: 96, m: 60 }],
+    [light, 'stir', {}],
+  ] as const;
+  try {
+    for (const [source, job, question] of cases) {
+      const worker = plans.find(plan => plan.id === source.id)!;
+      const local = (source.jobs as JobSource['jobs'])?.[job];
+      expect(local?.keep).toMatch(/-1$/);
+      expect(worker.jobs?.[job]?.keep).toBe(local?.keep);
+      expect(await jobs.request(source, job, question, 'screen')).toBe(saved);
     }
     expect(shelf.take).toHaveBeenCalledTimes(cases.length);
     expect(new Set(shelf.take.mock.calls.map(([key]) => key)).size).toBe(cases.length);

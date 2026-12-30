@@ -40,7 +40,6 @@ export async function startHand(flags, settings, on = 'soft') {
     closed = true;
     try {
       if (guard && !screen) await take();
-      if (process.env.GPU_COSTS) for (const [name, ms, how] of [...costs.values()].sort((a, b) => b[1] - a[1]).slice(0, 24)) console.log('GPU COST', ms.toFixed(1), name, how?.chip?.says ?? '');
       await guard?.finish();
       if (guard && scale) judge([...costs.values()], scale, { state: guard });
     } finally {

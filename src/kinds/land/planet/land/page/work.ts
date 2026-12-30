@@ -52,13 +52,14 @@ export function pageOf(job: PageJob): MadePage {
   return next.value;
 }
 
-const { page, patch, deep, held } = planetPlan.jobs;
+const { page, patch, relief, deep, held } = planetPlan.jobs;
 export const groundJobs = {
   form: { ...planetPlan.jobs.form, run: firstGround },
   season: { ...planetPlan.jobs.season, run: season },
   preview: { ...planetPlan.jobs.preview, run: pageOf, steps: pageSteps },
   page: { ...page, run: pageOf, steps: pageSteps },
   patch: { ...patch, run: pageOf, steps: pageSteps },
+  relief: { ...relief, run: pageOf, steps: pageSteps },
   deep: { ...deep, run: pageOf, steps: pageSteps },
   held: { ...held, run: () => ownerBytes({ sites: heldPlaces(), region: heldRegion(), maps: heldGlobes(), worlds: heldWorlds() }) },
 };

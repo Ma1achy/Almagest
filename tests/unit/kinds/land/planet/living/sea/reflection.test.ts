@@ -4,7 +4,7 @@ import { resolveWgslImports } from '../../../../../../../src/engine/render/gpu/w
 import { answer, seaCore } from '../../../../../../../src/makers/land/sea/core';
 import { runNative } from '../../../../../helpers/native';
 
-const mirror = resolveWgslImports('src/engine/render/waters/mirror.wgsl', file => readFileSync(file, 'utf8'));
+const mirror = resolveWgslImports('src/engine/render/waters/surface/mirror.wgsl', file => readFileSync(file, 'utf8'));
 it('mirrors the same share and throws the same glitter', () => {
   const N = 500, el = 0.42, az = 0.9, given = new Float32Array(8 * N); let state = 77; const rnd = () => (state = (state * 48271) % 2147483647) / 2147483647;
   for (let i = 0; i < N; i++) {

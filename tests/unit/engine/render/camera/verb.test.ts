@@ -29,7 +29,11 @@ it.each(['orbit', 'fly'] as const)('uses the requested lens in %s projection and
   expect(cameraFocalPx(visit.camera()) / normal).toBeCloseTo(4, 9);
   expect(visit.camera()).toMatchObject({ mode, flyPos: old.flyPos, flyQuat: old.flyQuat });
   const before = visit.camera();
-  expect(await ask(['film'])).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
+  expect(await ask(['film'])).toMatchObject({ ok: false, error: { kind: 'usage' } });
+  expect(await ask(['portra400'])).toMatchObject({ ok: true, value: { instrument: 'portra400' } });
+  expect(visit.camera().instrument).toBe('portra400');
+  expect(await ask(['no-such-camera'])).toMatchObject({ ok: false, error: { kind: 'usage' } });
+  visit.look({ ...visit.camera(), instrument: before.instrument });
   expect(await ask(['lens', '-200', '24'])).toMatchObject({ ok: false, error: { kind: 'usage' } });
   expect(visit.camera()).toEqual(before);
 });

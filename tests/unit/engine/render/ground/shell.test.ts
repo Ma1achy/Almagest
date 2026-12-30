@@ -8,9 +8,10 @@ import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
 import { pageRelief } from '../../../../../src/engine/render/ground/relief';
 import { pageEntry, reliefCover } from '../../../../../src/engine/render/ground/shader';
 import { reachableShader } from '../../../../../src/engine/render/matter/surface/reachable';
+import sky from '../../../../../src/engine/render/ground/sky.wgsl?raw';
 import sample from '../../../../../src/engine/render/matter/surface/sample.wgsl?raw';
 import { surfaceVertexCode } from '../../../../../src/engine/render/matter/surface/shader';
-import { COVERED, EDGES_AT } from '../../../../../src/engine/render/matter/surface/soil';
+import { ACROSS, BORDER, COVERED, EDGES_AT } from '../../../../../src/engine/render/matter/surface/soil';
 import { SIDE } from '../../../../../src/kinds/land/planet/land/ground/under';
 import { FlatGround } from '../../../../../src/session/things/ground';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
@@ -22,10 +23,10 @@ const east = unit(cross([0, 1, 0], base)), north = cross(base, east);
 function heightM(d: Vec3, texel: number) {
   const x = R * dot(d, east), y = R * dot(d, north);
   let h = 0;
-  for (const [wide, high, turn] of [[4000, 260, .3], [900, 60, 1.1], [220, 24, 2.2], [60, 8, .7], [15, 1.6, 1.7]] as const) {
+  for (const [wide, high, turn] of [[4000, 260, .3], [900, 50, 1.1], [220, 14, 2.2], [60, 4, .7], [15, 1, 1.7]] as const) {
     if (wide < 6 * texel) continue;
-    const s = Math.sin(2 * Math.PI * (x * Math.cos(turn) + y * Math.sin(turn)) / wide);
-    h += high * (1 - Math.abs(s)) ** 2;
+    const s = .5 + .5 * Math.sin(2 * Math.PI * (x * Math.cos(turn) + y * Math.sin(turn)) / wide);
+    h += high * s * s;
   }
   return h;
 }
@@ -42,6 +43,8 @@ function pageOf({ face, level, i, j }: { face: number; level: number; i: number;
 
 const eye = scale(base, R + heightM(base, 1) + 25), back = unit(sub(scale(base, .16), east)), right = unit(cross(scale(base, 1), back)), down = cross(back, right).map(x => -x) as Vec3;
 
+const sun = unit(add(scale(base, .4), east));
+
 function build() {
   const ground = new FlatGround({ seed: 1, gravity: 9, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => done(pageOf(job) as never, 0) });
   const view = { eye: scale(eye, 1e-3), axes: [right, down, back] as [Vec3, Vec3, Vec3], focalPx: focal, widthPx: W, heightPx: H };
@@ -50,7 +53,7 @@ function build() {
   for (let k = 0; k < 40; k++) {
     scene.clear();
     ground.askRoots(1);
-    for (const patch of patches) ground.flat(scene, 0, patch, 1, view);
+    for (const patch of patches) ground.flat(scene, 0, patch, view);
     ground.end();
     const more = ground.select(view, false, k * 100);
     const done = more.length === patches.length && more.length > 6 && more.every(patch => patch.slot >= 0);
@@ -62,7 +65,7 @@ function build() {
   const parts = placeParts('10/35/-9/-16/0>9/0/1/1/69>A1');
   if (!parts.ok) throw new Error('Give a body');
   const made = patches.map(patch => {
-    ground.flat(scene, 0, patch, 1, view);
+    ground.flat(scene, 0, patch, view);
     return { level: 'ground', address: placeKey({ ...parts.value, ground: patch.name }), ends: [scene.patches.count], page: ground.page(patch) };
   });
   const reading = { made, faults: [] as string[], bytes: 0 };
@@ -117,13 +120,14 @@ it.runIf(able)('meets the ground of every page from the shell around it, with no
     const asked = new Float32Array(W * H * 3 * MOST).fill(-1);
     expect(Math.max(...cells.map(cell => cell.length))).toBeLessThanOrEqual(3 * MOST);
     cells.forEach((cell, n) => asked.set(cell, n * 3 * MOST));
-    const found = drawNative(reachableShader([vertex(raised), reliefCover(), pageEntry(raised), inBasis, `
+    const found = drawNative(reachableShader([vertex(raised), `const BORDER = ${BORDER}i;\nconst ACROSS = ${ACROSS}i;`, reliefCover(), pageEntry(raised), inBasis, sky.slice(sky.indexOf('var<private> placeLevel'), sky.indexOf('const SKY_KNOWN')), `
 @group(0) @binding(2) var<storage, read> starts: array<vec2u>;
 @group(0) @binding(3) var<storage, read> asked: array<f32>;
 @group(0) @binding(11) var<storage, read_write> out: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = id.y * ${W}u + id.x;
   var best = vec4f(1e30, -1.0, 0.0, 0.0);
+  var off = 0.0;
   for (var k = 0u; k < ${MOST}u; k++) {
     let o = 3u * (n * ${MOST}u + k);
     if (asked[o] < 0.0) { break; }
@@ -142,27 +146,72 @@ it.runIf(able)('meets the ground of every page from the shell around it, with no
     best.z += f32(pageSteps);
     if (pages[start.x].relief != 0u && !pagePlace.met) { continue; }
     let away = length(met.toEyeM);
-    if (away < best.x) { best = vec4f(away, f32(start.x), best.z, 0.0); }
+    if (away < best.x) {
+      let sun = vec3f(${sun.join()});
+      placeLevel = pages[start.x].tile.y;
+      var suns: array<vec3f, RETURN_SUNS>;
+      suns[0] = inBasis(pagePlace.basis, sun);
+      let seen = openSky(start.x, inBasis(pagePlace.basis, pagePlace.normal), suns, 1u);
+      let page = pages[start.x];
+      let above = pageAltitudeM(start.x, pagePlace.uv) - facetAltitudeM(start.x, pagePlace.uv);
+      let texel = reliefPages[page.relief - 1u].bounds.w;
+      off = f32(above < reliefPages[page.relief - 1u].bounds.x - 0.1 * texel || above > reliefPages[page.relief - 1u].bounds.y + 0.1 * texel);
+      best = vec4f(away, f32(start.x) + min(0.99, seen.returned.x), best.z, 2.0 * pageShadow(sun, start.x) + seen.open);
+    }
   }
+  best.z += 0.5 * off;
   out[n] = best;
 }`].join('\n')), [views, vertices, list, asked, none, none, none, none, soil, new Float32Array(64), relief, new Float32Array(4 * W * H)], [W, H], 2);
-    let holes = 0, off = 0, passed = 0, ground = 0, steps = 0;
+    const wrong: Record<string, number> = {};
+    let agree = 0, dark = 0, near = 0, apart = 0, hidden = 0, returned = 0, returnApart = 0, holes = 0, off = 0, flat = 0, passed = 0, ground = 0, steps = 0;
     for (let n = 0; n < W * H; n++) {
-      const d = ray(n), away = found[4 * n]!, slot = found[4 * n + 1]!;
-      steps += found[4 * n + 2]!;
+      const d = ray(n), away = found[4 * n]!, slot = Math.floor(found[4 * n + 1]!), told1 = found[4 * n + 1]! - slot;
+      steps += Math.floor(found[4 * n + 2]!);
+      flat += 2 * (found[4 * n + 2]! % 1);
       const altitude = (t: number, texel: number) => { const p = add(eye, scale(d, t)); return len(p) - R - heightM(unit(p), texel); };
       if (slot < 0) { if (dot(d, base) < -0.06) holes++; continue; }
       ground++;
       const level = soil[slot * scene.soil.stride + 5]!, texel = texelM(R, level);
       if (Math.abs(altitude(away, texel)) > texel) off++;
+      if (away < 2e4 && n % 7 === 0) {
+        const foot = unit(add(eye, scale(d, away))), from = scale(foot, R + heightM(foot, texel) + .1 * texel);
+        let lit = 1;
+        for (let t = .2 * texel; t < 5000 && lit; t += Math.max(.2 * texel, t / 300)) { const p = add(from, scale(sun, t)); if (len(p) - R < heightM(unit(p), Math.max(texel, t / 200))) lit = 0; }
+        near++;
+        dark += 1 - lit;
+        const told = found[4 * n + 3]!, seen = Number(told > 1);
+        agree += Number(lit === seen);
+        const up = Math.hypot(...foot) ? foot : base, x = unit(cross(north, up)), y = cross(up, x), h0 = heightM(foot, texel);
+        const at = (a: number, b: number) => heightM(unit(add(scale(foot, R), add(scale(x, a), scale(y, b)))), Math.max(texel, Math.hypot(a, b) / 24));
+        const slope = unit(add(up, scale(add(scale(x, (at(texel, 0) - at(-texel, 0)) / (2 * texel)), scale(y, (at(0, texel) - at(0, -texel)) / (2 * texel))), -1)));
+        let open = 1, sentBack = 0;
+        for (let k = 0; k < 32; k++) { let top = 0, far = 0; const a = Math.cos(k * Math.PI / 16), b = Math.sin(k * Math.PI / 16); for (let t = texel; t < 5000 * texel; t *= 1.15) { const seen = dot(unit(add(add(scale(x, a * t), scale(y, b * t)), scale(up, at(a * t, b * t) - h0 - t * t / (2 * R)))), slope); if (seen > top) { top = seen; far = t; } }
+          open -= top * top / 32;
+          if (!far) continue;
+          const wide = Math.max(texel, far / 24), X = a * far, Y = b * far, tilt = unit(add(up, scale(add(scale(x, (at(X + wide, Y) - at(X, Y)) / wide), scale(y, (at(X, Y + wide) - at(X, Y)) / wide)), -1)));
+          const spot = scale(unit(add(scale(foot, R), add(scale(x, X), scale(y, Y)))), R + at(X, Y));
+          let clear = 1;
+          for (let t = 2 * wide; t < 64 * wide && clear; t *= 1.2) { const q = add(spot, scale(sun, t)); if (len(q) - R < heightM(unit(q), wide)) clear = 0; }
+          sentBack += top * top / 32 * clear * Math.max(0, dot(tilt, sun)); }
+        returned += sentBack; returnApart += Math.abs(sentBack - told1);
+        apart += Math.abs(open - told % 2);
+        hidden += 1 - open;
+        if (lit !== seen) { const k = level + (lit ? ' falsely dark' : ' falsely lit'); wrong[k] = (wrong[k] ?? 0) + 1; }
+      }
       for (let t = 2; t < .98 * away; t *= 1.01) if (altitude(t, Math.max(texel, 2 * t / focal)) < -3 * texel - 4 * t / focal) { passed++; break; }
     }
-    console.log({ raised, triangles: count, holes, off, passed, ground, steps: steps / (W * H) });
-    return { holes, off, passed, ground };
+    console.log({ raised, flat, triangles: count, holes, off, passed, ground, steps: steps / (W * H), dark: dark / near, agree: agree / near, apart: apart / near, hidden: hidden / near, returned: returned / near, returnApart: returnApart / near, wrong });
+    return { holes, off, flat, passed, ground, dark: dark / near, agree: agree / near, apart: apart / near, hidden: hidden / near, returned: returned / near, returnApart: returnApart / near };
   }
   const bare = draw(false), shell = draw(true);
   expect(shell.ground).toBeGreaterThan(W * H / 3);
-  expect(shell).toMatchObject({ holes: 0, passed: 0 });
+  expect(shell).toMatchObject({ holes: 0, passed: 0, flat: 0 });
+  expect(shell.dark, 'the low sun leaves some ground dark').toBeGreaterThan(.1);
+  expect(shell.agree, 'a shadow falls where a ray to the sun meets the ground, on any page').toBeGreaterThan(.96);
+  expect(shell.hidden, 'hollows see less sky').toBeGreaterThan(.04);
+  expect(shell.apart, 'eight directions against thirty-two').toBeLessThan(.007);
+  expect(shell.returned, 'lit ground sends light back into hollows').toBeGreaterThan(.01);
+  expect(shell.returnApart, 'eight directions against thirty-two').toBeLessThan(.004);
   expect(shell.off).toBeLessThan(shell.ground / 200);
   expect(bare.off + bare.passed + bare.holes).toBeGreaterThan(shell.off);
 }, 240000);

@@ -3,7 +3,7 @@ import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.mod
 import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { STORE } from '../../../../../src/core/math/geometry/cube';
 import { positionAt, childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
-import { ball, grid, ring } from '../../../../../src/engine/render/debug-picture/sphere';
+import { ball, grid, ring } from '../../../../../src/engine/render/debug-picture/surface/sphere';
 import { cellColour, flatCells, flatGround, levelColour } from '../../../../../src/engine/render/debug-picture/cells';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import type { PageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';

@@ -11,7 +11,6 @@ fn flatSent(row: u32) -> vec3f {
   return sent;
 }
 
-// what each soil of the body sends back, worked out once a pixel and read by every neighbour
 var<private> soilSent: array<vec3f, 8>;
 fn readSoils(body: u32) {
   for (var k = 0u; k < 8u; k++) {
@@ -28,6 +27,10 @@ fn diffuseReturn(page: u32, triangle: u32, shaft: Shaft) -> vec3f {
   for (var k = 0u; k < 8u; k++) { sent += weights[k] * soilSent[k]; }
   return sent * (shaft.sky + shaft.visible * shaft.flux * clamp(dot(neighbour.normal, shaft.sun), 0.0, 1.0));
 }
+// the share of the sky that ground in the picture sees, worked out before its light
+var<private> openHere: f32 = 1.0;
+// of each sun, the share that the ground in sight sends back were it white
+var<private> returnedHere: vec4f;
 struct TerrainLight { visible: f32, open: f32, bounce: vec3f, reflected: vec3f }
 
 // source: projected solid angle integral of a Lambertian hemisphere, eight azimuth sectors
@@ -72,4 +75,18 @@ fn terrainLight(page: u32, triangle: u32, shaft: Shaft, mirrorRay: vec3f) -> Ter
     }
   }
   return result;
+}
+
+// source: the same integral over the horizon of each pixel, ground/sky.wgsl; the ground in sight is taken to be of the soils that lie here
+fn seenLight(star: u32, sent: vec3f, shaft: Shaft) -> TerrainLight {
+  let hidden = 1.0 - openHere;
+  let returned = returnedHere[min(star, 3u)] * f32(star < 4u);
+  let bounce = sent * (hidden * shaft.sky + returned * shaft.visible * shaft.flux);
+  return TerrainLight(shaft.visible, openHere, bounce, bounce / (3.14159265 * max(hidden, 1.0 / 255.0)));
+}
+fn sentBack(weights: array<f32, 9>) -> vec3f {
+  var sent = vec3f(0.0);
+  var all = 0.0;
+  for (var k = 0u; k < 8u; k++) { sent += weights[k] * soilSent[k]; all += weights[k]; }
+  return sent / max(all, 1e-6);
 }

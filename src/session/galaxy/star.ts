@@ -30,21 +30,24 @@ export function held(b: Float32Array, words: Uint32Array, o: number): HeldStar {
   const [logYears, metals] = unpackHalf2x16Bits(words[o + Word.spec01]!);
   return { at: [b[o]!, b[o + 1]!, b[o + 2]!], light: lightOf(b[o + Word.log_amp]!) * 1e6, age: Math.min(13.5, Math.max(1e-3, 10 ** (logYears - 9))), metals: Math.min(.5, Math.max(-3, metals)), word: words[o + Word.seed_id]!, pixels: 0, distance: 0 };
 }
+export const catalogueAgeGyr = (ageGyr: number) => Number(ageGyr.toPrecision(6));
+export const catalogueMassSun = (light: number, ageGyr: number) => stellarBody(light, ageGyr).mass;
+
 export function starOf(galaxy: number, ctx: GalaxyStructureContext | null, s: Omit<HeldStar, 'pixels' | 'distance'>): StarAt & { in: StarPlace; massSun: number } {
   const place = starPlace(s.word, s.at), crowd = ctx ? { crowd: crowdAt(ctx, s.at) } : {};
-  const age = Number(s.age.toPrecision(6)), elements = starElements(galaxy, ctx, place, s.at, age);
+  const age = catalogueAgeGyr(s.age), elements = starElements(galaxy, ctx, place, s.at, age);
   const metals = elements ? Math.log10(atomsPerH(elements, 'Fe') / solarPerH('Fe')) : s.metals;
   let massSun: number | undefined;
   const light = s.light;
   return {
     seed: starSeed(galaxy, place), at: s.at, light, age, metals: Number(metals.toPrecision(4)),
     ...elements && { elements }, ...crowd, in: place,
-    get massSun() { return massSun ??= stellarBody(light, age).mass; },
+    get massSun() { return massSun ??= catalogueMassSun(light, age); },
   };
 }
 
 export const SINGLE_STAR_LEVEL = 6;
-export function deadBeside(galaxy: number, s: StarAt & { in: StarPlace }, oldest = Infinity, ctx: GalaxyStructureContext | null = null): StarAt & { in: StarPlace; massSun: number } | null {
+export function deadBeside(galaxy: number, s: Partial<StarAt> & Pick<StarAt, 'age' | 'metals'> & { in: StarPlace }, oldest = Infinity, ctx: GalaxyStructureContext | null = null): StarAt & { in: StarPlace; massSun: number } | null {
   const [level, x, y, z, n] = s.in; if (level < SINGLE_STAR_LEVEL || n >= DEAD) return null;
   const place: StarPlace = [level, x, y, z, n + DEAD], seed = starSeed(galaxy, place), age = s.age > 5 ? Math.min(s.age, oldest) : Number(Math.max(.05, Math.min(10, oldest) * draw(seed, 'star.time')).toPrecision(4)), { each, birth } = lone(age);
   if (draw(seed, 'star.gone') >= each) return null;

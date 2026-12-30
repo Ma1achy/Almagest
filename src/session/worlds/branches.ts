@@ -8,7 +8,7 @@ import { placeParts } from '../../universe/address/place-key';
 import type { SystemCharts } from '../map/charts';
 import type { FormationScene } from '../star-systems/births/dated';
 import { designSystem } from './design';
-import { isDesignBranch } from './design-branches';
+import { isDesignBranch } from './design/branches';
 import type { NearbySystems } from './nearby';
 
 type Orbit = ReturnType<SystemCharts['here']> extends Generator<infer T> ? T : never;

@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { DEFAULT_DEPTH_BAR, giantMeanAt, type GiantMean } from '../../../../makers/land/weather/giant-mean';
+import { DEFAULT_DEPTH_BAR, giantMeanAt, type GiantMean } from '../../../../makers/land/weather/giant/mean';
 import type { GiantRecord } from '../../../../makers/land/weather/records';
 import { molar } from '../../../../makers/land/planet-sites/living/record';
 import type { PlanetFromBody } from '../../../../makers/land/planet-sites/living/of-body';
@@ -8,7 +8,7 @@ import { FLOWS, KINDS, type KindName } from './kinds';
 import { kindOf } from './look';
 import { seededCirculation } from './circulation';
 
-export { DEFAULT_DEPTH_BAR } from '../../../../makers/land/weather/giant-mean';
+export { DEFAULT_DEPTH_BAR } from '../../../../makers/land/weather/giant/mean';
 
 const records = new Map<KindName, GiantRecord>();
 const seeded = new WeakMap<PlanetFromBody, GiantRecord>();

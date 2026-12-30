@@ -10,8 +10,8 @@ export default {
     return openThings(take, WORLD_KINDS);
   } } },
   picture: { host: 'solid', open: async (lease, take) => {
-    const [{ openThings }, { drawnCode }] = await Promise.all([import('../../engine/render/things/host.gpu'), import('../../kinds/shared/registry/drawn')]);
-    return openThings(lease, take, drawnCode);
+    const [{ openThings }, { drawnCode }, { lightHere }] = await Promise.all([import('../../engine/render/things/host.gpu'), import('../../kinds/shared/registry/drawn'), import('../surface/sphere')]);
+    return openThings(lease, asked => lightHere(take, asked), drawnCode);
   } },
   world: { under: ['ground'], open: host => import('./crew').then(m => m.pageThings(host)) },
   levelViews: () => import('../../kinds/shared/registry/world').then(m => m.WORLD_KINDS.map(kind => kind.id)),

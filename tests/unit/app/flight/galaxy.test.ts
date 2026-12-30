@@ -7,6 +7,7 @@ import { aimCamera, cameraEye, cameraFocalPx, cameraPlace, enterFlyFromOrbit, pr
 import { madeGalaxy } from '../../../../src/engine/render/web/galaxy-work';
 import { positionAt, convert, type Frame, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { viewAxes } from '../../../../src/engine/render/camera/flight/view-axes';
+import { selectView } from '../../../../src/engine/render/views/view-choice.dev';
 import { TURN_ROOM, type BareRequest, type Inquiry } from '../../../../src/engine/render/frame/choice';
 import { STELLAR_POINT_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
 import { openAddress } from '../../../../src/session/workers/address';
@@ -71,6 +72,7 @@ function track(session: BareSession, steer: BareSteer, frame: Frame, inFlight?: 
 async function skyPage() {
   const { opened, sky, root, near } = valueOf(await openAddress(destination));
   const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
+  selectView(session, 'bare');
   session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   const { camera } = session, steer = new BareSteer(session);
   Object.assign(camera, { width: 1280, height: 800 });

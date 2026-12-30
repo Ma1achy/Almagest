@@ -5,7 +5,7 @@ import { heard, noteFault } from '../../core/workers/spawn';
 import { sayFault, type Answer } from '../../universe/address/faces';
 import { WHOLE_UNIVERSE, type PlaceKey } from '../../universe/address/place-key';
 import { steps, UniverseClock, type Moment } from '../../universe/time/clock';
-import { cellOf } from './room/cells';
+import { cartesianCell } from '../../core/math/geometry/voxel';
 import { work } from '../run/jobs';
 import { requestSound, soundPlan, soundRequest } from './around/jobs';
 import { ROOM_CELL_M, type Walker } from './around/here';
@@ -152,7 +152,7 @@ export class PageSound {
 
   private ask(ear: Ear, wallMs: number): void {
     const had = this.asked, walking = this.speedMps > 0.2;
-    const cell = (atM: Vec3) => cellOf(atM, ROOM_CELL_M).join();
+    const cell = (atM: Vec3) => cartesianCell(atM, ROOM_CELL_M).join();
     const stale = !had || had.address !== ear.address || cell(ear.atM) !== cell(had.atM) || wallMs - had.wall > ASK_AFTER_S * 1000 || walking !== had.walking && wallMs - had.wall > 1000;
     if (!stale || (this.pending && had && cell(ear.atM) === cell(had.atM) && had.walking === walking)) return;
     this.stop?.abort();

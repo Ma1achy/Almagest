@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { METER_STATE_WORDS } from '../../../../../../src/engine/render/camera/developed/numbers';
 import meter from '../../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
 import bins from '../../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import reading from '../../../../../../src/engine/render/camera/meter/light-reading.wgsl?raw';
@@ -12,7 +13,7 @@ const code = `${upTo(bins, '// Bins 0-63 hold').replace('// #import ./point-type
 @group(0) @binding(2) var<storage, read_write> auto_exp_state: array<f32>;
 const AUTO_EXPOSURE_MIN_LOG2 = -14.; const AUTO_EXPOSURE_MAX_LOG2 = 8.; const AUTO_EXPOSURE_HIST_BINS = 64u;
 ${bins.slice(bins.indexOf('fn level_width()'), bins.indexOf('fn level_bin('))}${bins.slice(bins.indexOf('const LEVEL_SPAN'), bins.indexOf('fn level_offset'))}
-var<private> sh_counts: array<u32, 256>; var<private> aim: array<f32, 8>; var<private> aim_starlit: f32; var<private> aim_world: vec2f;
+var<private> sh_counts: array<u32, 256>; var<private> aim: array<f32, 8>; var<private> aim_starlit: f32; var<private> aim_world: vec2f; var<private> aim_shade: f32;
 ${meter.slice(meter.indexOf('// A dark lane'), meter.indexOf('@compute @workgroup_size(64)'))}
 ${reading}
 ${after}
@@ -36,7 +37,7 @@ function run(state: Float32Array, picture: Uint32Array, share: number, film = fa
   u.set([.3, .6, 0, 1], 44);
   new WgslExec(made).dispatchWorkgroups('main', 1, { 0: { 0: u, 1: picture, 2: state } });
 }
-const fresh = () => { const s = new Float32Array(152); s.set([1, 1, .24]); return s; }, SHARE = 1 - Math.exp(-(1 / 30) / .45);
+const fresh = () => { const s = new Float32Array(METER_STATE_WORDS); s.set([1, 1, .24]); return s; }, SHARE = 1 - Math.exp(-(1 / 30) / .45);
 const settled = (stop: number) => { const s = fresh(); run(s, lit(stop), 1); return s; };
 
 it('keeps its reading while a picture has no light in it', () => {

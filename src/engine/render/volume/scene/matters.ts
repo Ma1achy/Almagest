@@ -13,6 +13,7 @@ import type { GalaxyPart } from '../galaxies/part-colour';
 import type { Eye } from '../../level/world';
 import type { StarHome } from '../../star-life/level';
 import { TreeOnChip } from '../tree/chip';
+import { galaxyRoots } from '../tree/content';
 import type { VtTree } from '../tree';
 import { interstellarJobs, type GalaxyMatterAsk, type GalaxyMatterResult } from './jobs';
 
@@ -23,6 +24,8 @@ interface Kept {
   readonly moment: Moment;
   parts: readonly GalaxyMatter[];
   fresh: boolean;
+  radiusPx: number;
+  roots?: ReturnType<typeof galaxyRoots>;
   asked?: { readonly side: number; readonly stop: AbortController };
   fault?: AnswerFault;
 }
@@ -60,7 +63,7 @@ export class GalaxyMatters {
     this.kept.clear();
   }
 
-  private ask(address: string, kept: Kept, side: number, first: boolean, radiusPx: number): void {
+  private ask(address: string, kept: Kept, side: number, first: boolean): void {
     const queue = this.jobs ?? (hasWorkers() ? existingWork() ?? work() : undefined);
     if (!queue) return;
     const stop = new AbortController();
@@ -68,41 +71,56 @@ export class GalaxyMatters {
     const { seed, how } = this.universe;
     const wish: GalaxyMatterAsk = { seed, how, address, ticks: written(kept.moment), revision: kept.revision, side };
     heard(attemptAsync(
-      () => queue.request<GalaxyMatterResult>(interstellarJobs, 'matter', wish, first ? 'screen' : 'going', stop.signal, () => radiusPx),
+      () => queue.request<GalaxyMatterResult>(interstellarJobs, 'matter', wish, first ? 'frame' : 'going', stop.signal, () => first ? kept.radiusPx : 2 * kept.radiusPx / kept.parts[0]!.side),
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'galaxy', why: String(why) }),
     ).then(made => {
       if (stop.signal.aborted) return;
       kept.asked = undefined;
       const result: Answer<readonly GalaxyMatter[]> = made.ok ? made.value.result : made;
-      if (result.ok) { kept.parts = result.value; kept.fresh = true; }
+      if (result.ok) { kept.parts = result.value; kept.roots = undefined; kept.fresh = true; }
       else kept.fault = result.error;
       this.wake();
     }), 'Matter of the galaxy at ' + address);
   }
 
-  partsOf(home: StarHome, eye: Eye, out: FlatScene, tell: (fault: AnswerFault) => void, nebulae?: NebulaSpheres): GalaxyPart[] {
-    const { address, galaxy, radiusM, distanceM } = home, flat = galaxy.stars?.tree, revision = this.revisionOf(address);
-    this.seen.add(address);
+  prepare(address: string, moment: Moment, radiusPx?: number) {
+    const revision = this.revisionOf(address);
+    if (radiusPx !== undefined) this.seen.add(address);
     let kept = this.kept.get(address);
-    if (!kept || kept.revision !== revision || eye.time - kept.moment > LASTS || kept.moment - eye.time > LASTS) {
+    if (!kept || kept.revision !== revision || moment - kept.moment > LASTS || kept.moment - moment > LASTS) {
       kept?.asked?.stop.abort();
-      kept = { revision, moment: eye.time, parts: kept?.parts ?? [], fresh: false };
+      kept = { revision, moment, radiusPx: 0, parts: kept?.parts ?? [], fresh: false };
       this.kept.set(address, kept);
     }
-    const radiusPx = radiusM * eye.focalPx / Math.max(distanceM, radiusM), wanted = sideFor(radiusPx), has = kept.parts[0];
+    if (radiusPx !== undefined) kept.radiusPx = radiusPx;
+    if (!kept.fault && !kept.asked && !kept.parts.length) this.ask(address, kept, FIRST_SIDE, true);
+    return kept;
+  }
+
+  partsOf(home: StarHome, eye: Eye, out: FlatScene, tell: (fault: AnswerFault) => void, nebulae?: NebulaSpheres): GalaxyPart[] {
+    const { address, galaxy } = home, full = galaxy.stars?.tree;
+    const kept = this.prepare(address, eye.time);
+    const { revision, radiusPx } = kept, wanted = sideFor(radiusPx), has = kept.parts[0];
     if (kept.fault) tell(kept.fault);
-    else if (!kept.asked && !(has && kept.fresh && has.side >= wanted)) {
-      if (has) this.ask(address, kept, wanted, false, radiusPx);
-      else this.ask(address, kept, FIRST_SIDE, true, radiusPx);
+    else if (!kept.asked && has && (!kept.fresh || has.side < wanted)) this.ask(address, kept, wanted, false);
+    if (!kept.parts.length) return [];
+    if (full) {
+      kept.roots = undefined;
+      full.select(cameraIn(home.camera, eye.frames, galaxy.frame), 2 / eye.focalPx);
+    } else if (!kept.roots || kept.roots.ok && kept.roots.value.frames[0]?.parent !== galaxy.frame) {
+      kept.roots = galaxyRoots(galaxy.frame, kept.parts);
     }
-    if (!flat || !kept.parts.length) return [];
-    flat.select(cameraIn(home.camera, eye.frames, galaxy.frame), 2 / eye.focalPx);
+    if (kept.roots && !kept.roots.ok) {
+      tell({ kind: 'outside-law', law: 'galaxy bounds', says: kept.roots.error.message });
+      return [];
+    }
+    const flat = full ?? kept.roots!.value;
     return kept.parts.slice(0, flat.frames.length).map((matter, system) => {
       const name = `${address}/${system}/${matter.side}/${revision}`;
       let held = this.trees.get(matter);
       if (held?.tree !== flat.tree) {
         const cells = new GalaxyCells(matter.peaks);
-        this.trees.set(matter, held = { tree: flat.tree, cells, chip: new TreeOnChip(flat.tree, system, cells, name + '/tree') });
+        this.trees.set(matter, held = { tree: flat.tree, cells, chip: new TreeOnChip(flat.tree, system, cells, name + (full ? '/tree' : '/roots')) });
       }
       if (system === 0) held!.cells.hold(nebulae);
       held!.chip.sync();

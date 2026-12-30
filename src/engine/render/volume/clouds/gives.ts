@@ -46,9 +46,7 @@ export interface CloudColumn {
 }
 
 export interface Clouds {
-  // the width below which these clouds have nothing more to show
   readonly finestM?: number;
-  // false where no cloud can stand within reach of a point, so nothing there is divided or asked of a worker
   holds?(centreM: Vector3, reachM: number): boolean;
   brick(box: AtmosphericBox, cellM: number): Answer<CloudBrick>;
   column(spot: Spot): Answer<CloudColumn>;

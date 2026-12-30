@@ -1,0 +1,48 @@
+// #import ../look-common.wgsl
+
+// source: e0d9805e3 src/engine/light/sky/look.wgsl, the films of worlds
+fn old_film(rgb: vec3f, look: LookUniform) -> vec3f {
+  let c = max(rgb, vec3f(0.0));
+  let x = max(vec3f(dot(look.mix0.xyz, c), dot(look.mix1.xyz, c), dot(look.mix2.xyz, c)), vec3f(0.0));
+  return 1.0 - exp(-pow(x, vec3f(look.tone.x)));
+}
+
+fn film_inside(c: vec3f) -> vec3f {
+  let low = min(c.r, min(c.g, c.b));
+  if (low >= 0.0) { return c; }
+  let y = max(rec709_luma(c), 0.0);
+  return vec3f(y) + (c - vec3f(y)) * (y / (y - low + 1e-30));
+}
+
+// source: Narkowicz (2015) for the curve, ITU-R BT.2087 for the wide primaries
+fn curved_film(rgb: vec3f, look: LookUniform) -> vec3f {
+  let wide = look.curve_.z > 0.5;
+  var c = film_inside(rgb);
+  if (wide) { c = max(mat3x3f(0.627404, 0.069097, 0.016391, 0.329283, 0.91954, 0.088013, 0.043313, 0.011362, 0.895595) * rgb, vec3f(0.0)); }
+  let x = look.curve_.y * vec3f(dot(look.mix0.xyz, c), dot(look.mix1.xyz, c), dot(look.mix2.xyz, c));
+  let y = clamp(x * (look.curve.x * x + look.curve.y) / (x * (look.curve.z * x + look.curve.w) + look.curve_.x), vec3f(0.0), vec3f(1.0));
+  if (!wide) { return y; }
+  return film_inside(mat3x3f(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187) * y);
+}
+
+fn film_developed(rgb: vec3f, look: LookUniform) -> vec3f {
+  if (look.curve_.y > 0.0) { return curved_film(rgb, look); }
+  return old_film(rgb, look);
+}
+
+fn film_level(white: f32, lit: f32, look: LookUniform) -> f32 {
+  return select(white, lit, look.curve_.w > 0.5 && lit > 0.0);
+}
+
+fn film_even(p: vec2f, size: vec2f, area: f32) -> f32 {
+  let x = (p - 0.5 * size) * sqrt(area) / 206264.806;
+  return pow(1.0 + dot(x, x), 1.5);
+}
+
+fn own_film(light: vec3f, look: LookUniform) -> vec3f {
+  return film_developed(vec3f(dot(look.m0.xyz, light), dot(look.m1.xyz, light), dot(look.m2.xyz, light)), look);
+}
+
+fn beside_film(light: vec3f, look: LookUniform) -> vec3f {
+  return film_developed(vec3f(dot(look.q0.xyz, light), dot(look.q1.xyz, light), dot(look.q2.xyz, light)), look);
+}

@@ -11,14 +11,17 @@ export type VolumeStore = Pick<FlatTree, 'tree' | 'res' | 'frames'>;
 export class CloudSlots {
   private readonly systems: { store: VolumeStore; system: number }[] = [];
   private readonly leased: { store: VolumeStore; slot: VtSlot }[] = [];
-  private readonly hosts = new Map<string, VolumeStore>();
+  private hosts = new Map<string, VolumeStore>();
+  private before = new Map<string, VolumeStore>();
 
-  join(address: string, store: VolumeStore) { this.hosts.set(address, store); }
-  // the galaxy whose gas shares its tree with the air of a system, however many frames lie between
-  over(system: Frame): string | undefined {
-    for (let frame: Frame | null = system.parent; frame; frame = frame.parent) if (this.hosts.has(frame.id)) return frame.id;
+  join(address: string, store: VolumeStore): boolean {
+    this.hosts.set(address, store);
+    return this.before.get(address) !== store;
   }
-  at(address: string) { return this.hosts.get(address); }
+  over(system: Frame): string | undefined {
+    for (let frame: Frame | null = system.parent; frame; frame = frame.parent) if (this.at(frame.id)) return frame.id;
+  }
+  at(address: string) { return this.hosts.get(address) ?? this.before.get(address); }
 
   hold(store: VolumeStore, system: number, frame: Frame) {
     store.frames[system] = frame;
@@ -45,6 +48,7 @@ export class CloudSlots {
       store.frames.pop();
     }
     this.leased.length = this.systems.length = 0;
-    this.hosts.clear();
+    this.before = this.hosts;
+    this.hosts = new Map();
   }
 }

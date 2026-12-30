@@ -6,7 +6,7 @@ import type { Answer, Face, Take, UniverseAsked } from '../../../universe/addres
 import { placeKey, placeParts } from '../../../universe/address/place-key';
 import { catalogueAddress } from '../../../universe/catalogue/address';
 import { atPlace } from '../../run/fields/addressed';
-import { starWorlds, type StarWorldReadings } from './stellar-homes';
+import { starWorlds, type StarWorldReadings } from './stars/homes';
 
 export async function openCivilisations(take: Take, { seed, how }: UniverseAsked): Promise<Face<StarAnswer>> {
   return { async of(asked): Promise<Answer<StarAnswer>> {

@@ -55,7 +55,7 @@ it('leaves a plant its mark until it has grown, then draws more of it the nearer
 
 it('keeps the long lens detail when an earlier wide-angle job finishes last', async () => {
   const source = growing(kinds), replies: (() => void)[] = [];
-  const jobs = new Jobs({ size: 2, stop() {}, run: (_s, job, data) => new Promise(resolve => {
+  const jobs = new Jobs({ size: 3, stop() {}, run: (_s, job, data) => new Promise(resolve => {
     replies.push(() => resolve(source.jobs![job]!.run(data)));
   }) });
   try {

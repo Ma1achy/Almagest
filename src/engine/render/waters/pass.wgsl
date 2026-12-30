@@ -1,5 +1,5 @@
-// #import ./surface.wgsl
-// #import ./waves.wgsl
+// #import ./surface/shade.wgsl
+// #import ./surface/waves.wgsl
 struct WaterVertex {
   point: Point,
   table: f32, eastM: f32, northM: f32, depthM: f32,

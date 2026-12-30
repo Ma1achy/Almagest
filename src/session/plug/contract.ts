@@ -42,6 +42,7 @@ export interface Visit {
   readonly pictures?: PictureVisit;
   camera(): CameraState;
   look(camera: CameraState): void;
+  seenThrough?(): object | undefined;
   setMoment(moment: Moment): void;
   go(address: string): Promise<Answer<void>>;
   change(address: string, key: string, value: ChangeValue): Promise<Answer<void>>;
@@ -109,6 +110,7 @@ export interface Plug extends PlugCard {
   readonly gives?: { readonly [F in FaceName]?: Giving<F> };
   readonly world?: {
     readonly under?: readonly HostLevel[];
+    readonly prime?: true;
     readonly when?: { readonly earlyRedshift?: number; readonly pictureModes?: true };
     open(host: WorldHost): Promise<OpenWorld>;
   };

@@ -1,4 +1,4 @@
-import { linkedStore } from '../../../src/app/storage/work-link';
+import { linkedStore } from '../../../src/app/storage/work/link';
 import { workStore } from '../../../src/app/storage/work';
 import { afterEach, expect, it, vi } from 'vitest';
 import { workerFaults } from '../../../src/core/workers/spawn';

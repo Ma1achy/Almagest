@@ -13,6 +13,6 @@ export function makeWebBands({ bands, how }: WebBandAsk) {
 }
 
 export const webBandWork = { id: 'web spectra', jobs: {
-  // source: seed 21 twin profile in .job/profile-third-before
+  // source: seed 21 processor twin profile
   integrate: { estimateMs: 320, remember: true, run: makeWebBands },
 } } satisfies JobSource;

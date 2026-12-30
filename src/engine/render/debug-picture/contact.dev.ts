@@ -2,7 +2,7 @@ import { scale, sub } from '../../../core/math/vec';
 import { succeeded } from '../../../core/result';
 import type { WorldHost } from '../level/open-world';
 import { Shape } from './scene';
-import { groundMarks } from './surface-marks.dev';
+import { groundMarks } from './surface/marks.dev';
 
 export function contactMarks(host: WorldHost) {
   return groundMarks(host, 'contact', (contact, { eyeM, centreM, metresPerUnit, frame }, out) => {

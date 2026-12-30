@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { frontOf, octDirection, type FrontAsk } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front-ask';
+import { frontOf, octDirection, type FrontAsk } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front/ask';
 import { paces } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/surroundings';
 import { shellsLeftBy, type DeathAsk } from '../../../../../../src/makers/cosmos/galaxy/physics/remnant/left';
 import { drawNebula, fbm, nebulaMap, rnd } from '../../../../../../src/makers/cosmos/galaxy/physics/planetary/shape';

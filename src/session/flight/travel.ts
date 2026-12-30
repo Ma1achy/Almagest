@@ -1,5 +1,5 @@
 import { SEARCH_DWELL_MS } from '../../engine/run/level/forecast';
-import { starNote } from '../../search/distance/notes';
+import { referenceAt, starNote } from '../../search/distance/notes';
 import type { LandingWish } from '../things/landing';
 import { flightLens } from '../../engine/render/camera/flight/field-of-view';
 import { heard, noteFault } from '../../core/workers/spawn';
@@ -20,7 +20,7 @@ import { commonIn } from '../../universe/common';
 import type { AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import { makeDefaultObs } from '../../engine/render/camera/defaults';
 import { registerObservedBands } from '../../engine/render/debug-picture/light';
-import { observedBands } from '../../engine/render/debug-picture/observed-bands';
+import { observedBands } from '../../engine/render/debug-picture/light/bands';
 import { readSystem, seedSystem, type SavedSystem } from '../star-systems/system';
 import { FlightSystems } from './systems';
 import { groundHeld } from '../things/held-ground';
@@ -152,7 +152,6 @@ export class BareTravel {
     return !!star && !!this.stars.frame;
   }
 
-  // the ground opens at once where it stands; its galaxy is looked for meanwhile and laid round it when it is found
   openDesign(design: Design) {
     const host = this.stars.openDesign(design);
     if (host.frame!.parent!.parent!.id !== this.session.address) heard(this.seat(design), 'The galaxy round ' + design.name);
@@ -274,7 +273,7 @@ export class BareTravel {
     if (!id || !scene?.of || !galaxy || address !== placeKey({ galaxy, star: scene.of, body: id })) return;
     const sphere = this.sphere(id);
     if (!sphere?.land?.planet || sphere.land.planet.giant || sphere.land.small || sphere.groundDesign) return;
-    const star = starNote({ seed: this.seed, how: commonIn(this.obs), address: placeKey({ galaxy, star: scene.of }), moment: 0n });
+    const star = starNote({ seed: this.seed, how: commonIn(this.obs), address: placeKey({ galaxy, star: scene.of }), moment: referenceAt(scene.of, this.clock.now) });
     return { frame: groundOf(scene, id), land: sphere.land, radiusM: sphere.radiusM, asked: { address, moment: this.clock.now }, star };
   }
 

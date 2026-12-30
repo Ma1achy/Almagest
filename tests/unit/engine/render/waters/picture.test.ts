@@ -4,7 +4,7 @@ import { FlatScene, waterRows } from '../../../../../src/engine/render/debug-pic
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { LightScene, createSurfaceHitGrid } from '../../../../../src/engine/render/picture/contract';
 import { composeCode } from '../../../../../src/engine/render/picture/shader-code';
-import { thingHitsCode } from '../../../../../src/engine/render/things/hits.gpu';
+import { thingHitsCode } from '../../../../../src/engine/render/things/hits/pass.gpu';
 import { galaxyPart } from '../../../../../src/engine/render/volume/galaxies/part';
 import { airPart } from '../../../../../src/engine/render/volume/air/part';
 import { waterCode } from '../../../../../src/engine/render/waters/pass.gpu';

@@ -3,7 +3,7 @@ import { failed, succeeded } from '../../../../src/core/result';
 import watersPlug from '../../../../src/session/waters/plug';
 import { openWaterLight } from '../../../../src/session/waters/light';
 import { designNamed } from '../../../../src/session/worlds/design';
-import { designWaters } from '../../../../src/session/worlds/design-waters';
+import { designWaters } from '../../../../src/session/worlds/design/waters';
 import { siteOf, there } from '../../../../src/makers/land/planet-sites/site-place';
 import { recordedSite } from '../../../../src/makers/land/terrain/site';
 import { PAINT_UM } from '../../../../src/makers/land/planet-sites/land/paint';

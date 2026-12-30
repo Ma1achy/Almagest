@@ -162,8 +162,8 @@ export class FlatBodies {
       },
       size: ({ patch }) => patch,
       children: () => [],
-      flat: ({ ground, patch, frame, view, address }, _, out, _radiusPx, errorPx) => {
-        ground.flat(out, out.space(frame), patch, errorPx, view, patches);
+      flat: ({ ground, patch, frame, view, address }, _, out) => {
+        ground.flat(out, out.space(frame), patch, view, patches);
         if (patch.slot >= 0) {
           this.patches++;
           this.levels[patch.name.level] = (this.levels[patch.name.level] ?? 0) + 1;

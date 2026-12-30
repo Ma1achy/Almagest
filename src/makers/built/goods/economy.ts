@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import { ABILITIES, type AbilityId } from '../settlements/development/abilities';
-import { goodOf } from './goods';
+import { goodOf } from './index';
 import { MAKINGS, type Making } from './makings';
 import { WANTED, type Wanted } from './needs';
 

@@ -5,7 +5,13 @@ import { BLOCK_CELLS, BLOCK_SIDE, BLOCKS_PER_PAGE, computePageBounds, includeChi
 
 export const BOUNDS_WORDS = 4 + 4 * BLOCKS_PER_PAGE;
 const COVER_AT = BOUNDS_WORDS + TEXELS_PER_PAGE;
-export const RELIEF_WORDS = COVER_AT + TEXELS_PER_PAGE;
+const FIELDS_AT = COVER_AT + TEXELS_PER_PAGE;
+// source: OURS, every second texel, for these change slower than the height
+export const FIELD_SIDE = CELLS / 2 + 1;
+// source: WGSL 14.4.1, a structure that holds a vec4f is a whole number of 16 bytes long
+export const RELIEF_WORDS = 4 * Math.ceil((FIELDS_AT + FIELD_SIDE ** 2) / 4);
+export const heightsOf = (relief: Float32Array) => relief.subarray(BOUNDS_WORDS, COVER_AT);
+export const fieldsOf = (relief: Float32Array) => new Uint32Array(relief.buffer, relief.byteOffset + 4 * FIELDS_AT, FIELD_SIDE ** 2);
 // source: eight shares of four bits in one word, fifteen parts in all
 const PARTS = 15, SHARE_BITS = 4;
 
@@ -26,10 +32,19 @@ export function coverOf(relief: Float32Array): Uint32Array {
   return new Uint32Array(relief.buffer, relief.byteOffset + 4 * COVER_AT, TEXELS_PER_PAGE);
 }
 
+export interface TexelFields { slopeVariance: number; wet: number; pebbles: number; water: number }
+const byte = (x: number) => Math.round(255 * Math.min(1, Math.max(0, x)));
+export function packFields(relief: Float32Array, x: number, y: number, { slopeVariance, wet, pebbles, water }: TexelFields) {
+  fieldsOf(relief)[y * FIELD_SIDE + x] = (byte(Math.sqrt(slopeVariance)) | byte(wet) << 8 | byte(pebbles) << 16 | byte(water) << 24) >>> 0;
+}
+
+// source: soils in the low eight bits, the highest says that a page has fields of its own
+export const FIELDS_PRESENT = 0x80000000;
 export function soilsPresent(relief: Float32Array): number {
   let present = 0;
+  for (let k = FIELDS_AT; k < RELIEF_WORDS && !present; k++) if (relief[k] !== 0) present = FIELDS_PRESENT;
   for (const word of coverOf(relief)) for (let i = 0; i < 8; i++) if (word >>> SHARE_BITS * i & PARTS) present |= 1 << i;
-  return present;
+  return present >>> 0;
 }
 
 // source: barycentric interpolation on the two triangles of gridFaces, retaining the maker's residual in metres.
@@ -75,19 +90,22 @@ export function pageRelief(page: Pick<Page, 'height'>, side: number, texelM: num
   return result;
 }
 
-// source: Clark 1976, the detail of a page seen through one of its quarters until the quarter has its own
-export function quarterRelief(above: Float32Array, { i, j }: { readonly i: number; readonly j: number }, side: number, texelM: number) {
-  const heights = above.subarray(BOUNDS_WORDS, COVER_AT), soils = coverOf(above);
+// source: Clark 1976, the detail of a page seen through the window of one some levels below it, until that one has its own
+export function windowRelief(above: Float32Array, levels: number, { i, j }: { readonly i: number; readonly j: number }, side: number, texelM: number) {
+  const heights = heightsOf(above), soils = coverOf(above), wide = 2 ** levels;
   const height = new Float32Array(2 * TEXELS_PER_PAGE), cover = new Uint32Array(TEXELS_PER_PAGE);
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
-    const u = 1 + (i & 1) * CELLS / 2 + (x - 1) / 2, v = 1 + (j & 1) * CELLS / 2 + (y - 1) / 2;
+    const u = 1 + (i % wide * CELLS + x - 1) / wide, v = 1 + (j % wide * CELLS + y - 1) / wide;
     const a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, at = b * STORE + a;
     height[2 * (y * STORE + x)] = (1 - t) * ((1 - s) * heights[at]! + s * heights[at + 1]!) + t * ((1 - s) * heights[at + STORE]! + s * heights[at + STORE + 1]!);
     cover[y * STORE + x] = soils[Math.round(v) * STORE + Math.round(u)]!;
   }
-  const quarter = pageRelief({ height }, side, texelM);
-  coverOf(quarter).set(cover);
-  return quarter;
+  const window = pageRelief({ height }, side, texelM);
+  coverOf(window).set(cover);
+  const from = fieldsOf(above), to = fieldsOf(window);
+  for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++)
+    to[y * FIELD_SIDE + x] = from[Math.round((j % wide * CELLS / 2 + y) / wide) * FIELD_SIDE + Math.round((i % wide * CELLS / 2 + x) / wide)]!;
+  return window;
 }
 
 export function reliefBounds(pages: readonly { page: Pick<GroundSamples, 'tile' | 'relief'> }[]) {
@@ -111,7 +129,6 @@ export function reliefBounds(pages: readonly { page: Pick<GroundSamples, 'tile' 
     }
     const child = bounds.get(slot)!, own = pages[above]!.page.relief!;
     includeChildBounds(parent, parent.subarray(4), child, child.subarray(4), i, j);
-    // the highest corners are heights over the middle of one page and mean nothing in another
     for (let at = 7; at < BOUNDS_WORDS; at += 4) parent[at] = own[at]!;
   }
   return bounds;

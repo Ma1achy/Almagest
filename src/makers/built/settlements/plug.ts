@@ -48,7 +48,7 @@ export default {
       const { settlementDate } = await import('./date');
       const date = settlementDate(ask);
       if (!date.ok) return date;
-      const { civilisationAsked } = await import('../../../engine/simulate/settlements/star-asked');
+      const { civilisationAsked } = await import('../../../engine/simulate/settlements/stars/asked');
       return civilisationAsked({ ...ask, moment: date.value });
     },
   }] as const,

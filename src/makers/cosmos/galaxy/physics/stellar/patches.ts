@@ -2,7 +2,7 @@ import { risingRamp } from '../../../../../core/math/smooth';
 import type { GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { discStructure, structureAt } from '../gas/flow/disc-structure';
 
-// source: cloud/galaxy-real stellar-disc.ts. Stars of 100 Myr to 1 Gyr were born in gas as patchy as today's and have spread along the shear since; the old ones answer only to the clouds' pull. Spreads of ln light, assumed there
+// source: cloud/galaxy-real stellar-disc.ts. Assumed spreads of ln light for stars of 100 Myr to 1 Gyr born in patchy gas and spread by shear, and for older stars perturbed by clouds.
 export const PATCH_SPREAD = [.07, .3] as const;
 // source: ESTIMATE, as there: half the gas's strain, single complexes a third the size of the gas's patches, and another place of the same noise
 const TWIST = .5, FINER = 3, PLACE = [23.7, 41.3] as const;

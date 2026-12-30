@@ -6,16 +6,28 @@ fn texelSoils(row: u32, at: vec2u, share: f32) -> Soils {
   let high = (vec4u(word) >> vec4u(16u, 20u, 24u, 28u)) & vec4u(15u);
   return Soils(vec4f(low) * (share / 15.0), vec4f(high) * (share / 15.0));
 }
-fn pageSoils(p: SurfaceVertex) -> Soils {
-  if (p.page == NO_ROW || pages[p.page].relief == 0u || pages[p.page].soils == 0u) { return Soils(p.low, p.high); }
-  let uv = clamp(p.pageUV, vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS + 1.0;
-  let cell = vec2u(uv);
-  let f = uv - vec2f(cell);
-  let row = pages[p.page].relief - 1u;
-  let share = pages[p.page].detailShare;
+// source: Strugar 2010 (CDLOD), how far a place has gone from the page above to its own, by its own distance alone, so that pages of two levels agree where they meet
+fn reliefAbove(page: u32) -> u32 { return pages[max(pages[page].edges >> 8u, 1u) - 1u].relief * min(pages[page].edges >> 8u, 1u); }
+fn ownShare(page: u32, distanceM: f32) -> f32 {
+  let texelPx = reliefPages[pages[page].relief - 1u].bounds.w * views[pages[page].frame].focalPx / max(distanceM, 1e-3);
+  return mix(1.0, clamp((2.0 * texelPx / TEXEL_PX - 1.0) / (WHOLE_AT - 1.0), 0.0, 1.0), f32(min(reliefAbove(page), 1u)));
+}
+fn uvAbove(page: u32, uv: vec2f) -> vec2f { return 0.5 * (uv + vec2f(pages[page].tile.zw & vec2u(1u)) * RELIEF_CELLS); }
+fn soilsOver(row: u32, uv: vec2f, share: f32) -> Soils {
+  let cell = vec2u(uv + 1.0);
+  let f = uv + 1.0 - vec2f(cell);
   let a = texelSoils(row, cell, share * (1.0 - f.x) * (1.0 - f.y));
   let b = texelSoils(row, cell + vec2u(1u, 0u), share * f.x * (1.0 - f.y));
   let c = texelSoils(row, cell + vec2u(0u, 1u), share * (1.0 - f.x) * f.y);
   let d = texelSoils(row, cell + vec2u(1u, 1u), share * f.x * f.y);
-  return Soils(p.low * (1.0 - share) + a.low + b.low + c.low + d.low, p.high * (1.0 - share) + a.high + b.high + c.high + d.high);
+  return Soils(a.low + b.low + c.low + d.low, a.high + b.high + c.high + d.high);
+}
+fn pageSoils(p: SurfaceVertex) -> Soils {
+  if (p.page == NO_ROW || pages[p.page].relief == 0u || (pages[p.page].soils & 255u) == 0u) { return Soils(p.low, p.high); }
+  let uv = clamp(p.pageUV, vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
+  let share = pages[p.page].detailShare;
+  let own = ownShare(p.page, length(p.toEyeM));
+  let here = soilsOver(pages[p.page].relief - 1u, uv, share * own);
+  let above = soilsOver(max(reliefAbove(p.page), 1u) - 1u, uvAbove(p.page, uv), share * (1.0 - own));
+  return Soils(p.low * (1.0 - share) + here.low + above.low, p.high * (1.0 - share) + here.high + above.high);
 }

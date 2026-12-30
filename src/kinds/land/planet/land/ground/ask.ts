@@ -1,20 +1,20 @@
 import { direction, directionInto, texelM } from '../../../../../core/math/geometry/cube';
+import { TEXEL_PX, WHOLE_AT } from '../../../../../engine/run/level/texels';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 
 export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number }
-export const TEXEL_PX = 1.2;
 const UNSEEN = 0.075, MARGIN = 1.15;
 
 export interface Patch { mid: Vector3; reach: number; low: number; high: number }
 
-export function reads(v: GroundView, radius: number, floor: number, texelPx: number, g: Patch, voxel: number, uneven = false): boolean {
+export function reads(v: GroundView, radius: number, floor: number, texelPx: number, g: Patch, voxel: number, uneven = false, unsureKm = 0): boolean {
   const m = radius + (g.low + g.high) / 2;
   const wider = uneven ? Math.max(m / radius, 0.05) : 1;
   const r = Math.hypot(uneven ? g.reach * Math.max(1, 1 + g.high / radius) : g.reach, (g.high - g.low) / 2);
   const to = g.mid.map((x, i) => x * m - v.eye[i]!) as Vector3, l = Math.hypot(...to), d = Math.hypot(...v.eye);
-  const near = Math.max(l - r, 0), width = voxel * wider * Math.max(...g.mid.map(Math.abs)) ** 1.5, fine = (angle: number) => width > 0.5 * angle * near;
+  const near = Math.max(l - r, unsureKm), width = voxel * wider * Math.max(...g.mid.map(Math.abs)) ** 1.5, fine = (angle: number) => width > 0.5 * angle * near;
   if (!fine(texelPx / v.focalPx)) return false;
-  if (l <= r) return true;
+  if (l <= Math.max(r, unsureKm)) return true;
   // source: a chord of length 2 r sin(angle / 2) on a sphere of radius r
   const reachRad = 2 * Math.asin(Math.min(1, g.reach / (2 * radius)));
   const bottom = Math.max(radius + floor, 0.01 * radius);
@@ -39,8 +39,6 @@ export function fitted(texelPx: number, read: number, room: number): number {
   if (read > room) return texelPx * Math.min(Math.sqrt(read / (0.9 * room)), 1.5);
   return Math.max(TEXEL_PX, read < 0.75 * room ? texelPx * Math.max(Math.sqrt(Math.max(read, 1) / (0.85 * room)), 0.9) : texelPx);
 }
-// source: a patch comes at one texel of the picture and is parted at two; between them it is whole before its own parts come
-const WHOLE_AT = 1.8;
 export function detailShare({ eye, focalPx }: GroundView, radiusKm: number, { mid, reach }: Pick<Patch, 'mid' | 'reach'>, heightKm: number, voxelKm: number, texelPx: number): number {
   const at = radiusKm + heightKm, away = Math.hypot(...mid.map((x, i) => x * at - eye[i]!)) - reach;
   const widthKm = voxelKm * Math.max(...mid.map(Math.abs)) ** 1.5;

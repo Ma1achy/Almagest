@@ -56,6 +56,7 @@ export interface PackedMatter {
   readonly primitiveCount: number;
   readonly generalCount: number;
   readonly webSpan?: { readonly firstPrimitive: number; readonly firstRow: number };
+  readonly customFirst: number;
   readonly customCount: number;
   readonly customBlocks: readonly { readonly hookId: number; readonly frame: number; readonly keys: readonly string[] }[];
   readonly hasSurfaceHits: boolean;
@@ -75,6 +76,8 @@ export interface PackedLightScene {
   readonly tilesX: number;
   readonly tilesY: number;
   readonly tileCount: number;
+  readonly customFirst: number;
+  readonly customCount: number;
   readonly lampCount: number;
   readonly primitiveCount: number;
   readonly pxInfoOffset: number;
@@ -343,6 +346,7 @@ export function packLightMatter(
     generalCount++;
   }
 
+  const customFirst = prims.vec4Count;
   for (let i = 0; i < scene.customVolumes.length; i++) {
     const cv = scene.customVolumes[i]!;
     const emitterId = cv.emitterId ?? scene.emitterId(cv.address);
@@ -434,6 +438,7 @@ export function packLightMatter(
     primitiveCount: primIndex.length + (web?.count ?? 0),
     webSpan,
     generalCount,
+    customFirst,
     customCount: scene.customVolumes.length,
     customBlocks: scene.customVolumes.map(({ hookId, frame, blocks }) => ({ hookId, frame, keys: (blocks ?? []).map(({ key }) => key) })),
     hasSurfaceHits: !!scene.surfaceHits,
@@ -688,6 +693,8 @@ export function packLightScene(
     bin(PRIM_KIND.atmosphere, off, clipped, Math.max(0, len(air.centreM) - topM));
   }
 
+  const customFirst = prims.vec4Count;
+  let customCount = 0;
   for (let i = 0; i < scene.customVolumes.length; i++) {
     const cv = scene.customVolumes[i]!;
     const part = axisOf(cv.frame);
@@ -698,6 +705,7 @@ export function packLightScene(
     const emitterId = cv.emitterId ?? scene.emitterId(cv.address);
     if (emitterId !== 0) nonPointEmitters.add(emitterId);
     const off = packCustomVolume(cv, emitterId, prims, volumes);
+    customCount++;
     const nearUnits = len(each(k => Math.max(leastRel[k]!, -leastRel[k]! - cv.edge, 0)));
     bin(PRIM_KIND.customVolume, off, clipped, nearUnits * cv.unitM);
   }
@@ -991,6 +999,8 @@ export function packLightScene(
     primitiveCount,
     pxInfoOffset,
     ptSlotsOffset,
+    customFirst,
+    customCount,
     hasSurfaceHits,
     hasOpaque,
     farRadianceWm2Sr,
@@ -1039,16 +1049,21 @@ export interface SpaceRuns {
   readonly runs: number;
 }
 
+/** `all`: one ray for each block; `next`: another one in each block; `missing`: one in the blocks that hold none. */
+export const LIVE_RAYS = ['all', 'next', 'missing'] as const;
+export type LiveRays = typeof LIVE_RAYS[number];
+
 export function composeUniformWords(
-  packed: Pick<PackedLightScene, 'width' | 'height' | 'tilePx' | 'lampCount' | 'hasSurfaceHits' | 'hasOpaque' | 'focalPx' | 'farRadianceWm2Sr' | 'pxInfoOffset' | 'ptSlotsOffset'>,
+  packed: Pick<PackedLightScene, 'width' | 'height' | 'tilePx' | 'lampCount' | 'hasSurfaceHits' | 'hasOpaque' | 'focalPx' | 'farRadianceWm2Sr' | 'pxInfoOffset' | 'ptSlotsOffset' | 'customFirst' | 'customCount'>,
   firstTile: number,
   tileBatch: number,
   stride = 1,
   phase = 0,
-  liveMode = false,
+  live: LiveRays = 'all',
   round = 0,
   reading = 0,
   spaces: SpaceRuns = { run: 0, runs: 0 },
+  spread = 1,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(24);
   const floats = new Float32Array(words.buffer);
@@ -1066,7 +1081,7 @@ export function composeUniformWords(
   floats[11] = packed.farRadianceWm2Sr[2];
   words[12] = Math.max(1, stride);
   words[13] = phase >>> 0;
-  words[14] = liveMode ? 1 : 0;
+  words[14] = LIVE_RAYS.indexOf(live) | spread << 2;
   words[15] = packed.pxInfoOffset >>> 0;
   words[16] = packed.ptSlotsOffset >>> 0;
   words[17] = MAX_HETERO_SUBSTEPS >>> 0;
@@ -1074,6 +1089,8 @@ export function composeUniformWords(
   words[19] = reading >>> 0;
   words[20] = spaces.run;
   words[21] = spaces.runs;
+  words[22] = packed.customFirst;
+  words[23] = packed.customCount;
   return words;
 }
 
@@ -1129,6 +1146,7 @@ export function resolveUniformWords(
   hasSurfaceHits: boolean,
   rowStart = 0,
   rowCount = height,
+  leftAt = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(8);
   words[0] = width;
@@ -1137,7 +1155,7 @@ export function resolveUniformWords(
   words[3] = hasSurfaceHits ? 1 : 0;
   words[4] = rowStart >>> 0;
   words[5] = rowCount >>> 0;
-  words[6] = 0;
+  words[6] = leftAt >>> 0;
   words[7] = 0;
   return words;
 }

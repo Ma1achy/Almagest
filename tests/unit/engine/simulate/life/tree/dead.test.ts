@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { cross, dot, scale, sub, unit, type Vector3 } from '../../../../../../src/core/math/vec';
 import { faceOf } from '../../../../../../src/core/math/geometry/cube';
-import { cellLevel } from '../../../../../../src/engine/run/things/strewn';
+import { cellLevel } from '../../../../../../src/engine/run/things/ground/strewn';
 import { deadIn, deadTreesOf } from '../../../../../../src/engine/simulate/life/tree/dead';
 import { partsOf } from '../../../../../../src/engine/simulate/life/tree/parts';
 import { nameOf } from '../../../../../../src/engine/simulate/life/tree/form';
@@ -55,7 +55,7 @@ it('puts the trunks where the old picture has them', () => {
   const from = sub(eye, body.position), ahead = unit(fwd), right = unit(cross(ahead, up)), above = cross(right, ahead), focalPx = 450 / Math.tan(view.fov * Math.PI / 360);
   const seen = (t: Standing) => { const d = sub(t.at, from), z = dot(d, ahead); return [800 + focalPx * dot(d, right) / z, 450 - focalPx * dot(d, above) / z] as const; };
   const feet = trees(140).map(seen);
-  // source: .job/older/pictures/spring-air.png, 1600 x 900, feet read by eye
+  // source: retained spring-air.png at 1600 × 900, feet read by eye
   const read = [[115, 835], [157, 445], [370, 345], [74, 302], [16, 327], [42, 790], [22, 480]];
   const off = read.map(([x, y]) => Math.min(...feet.map(f => Math.hypot(f[0] - x!, f[1] - y!))));
   console.log({ trees: feet.length, off: off.map(v => +v.toFixed(1)) });

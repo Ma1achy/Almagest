@@ -11,7 +11,6 @@ import { Collector } from '../../../../../src/engine/render/picture/collect';
 import * as packing from '../../../../../src/engine/render/picture/pack';
 import { createSurfaceHitGrid, LightScene, SURFACE_HIT_FLOATS, writeSurfaceHit, type BodyShaderPart, type CustomVolumeGiver } from '../../../../../src/engine/render/picture/contract';
 import { pictureExact, pictureMode } from '../../../../../src/engine/render/picture/mode';
-import { LOOK_COMPUTE_PIPELINES } from '../../../../../src/engine/render/camera/developed/chain.gpu';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
 import { traceReference } from '../../../../../src/engine/render/picture/reference';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
@@ -61,7 +60,8 @@ it('shows a complete picture every moving frame in flight, settles when still, a
   host.lightMode = 'light';
   expect(host.lightExact).toBe(false);
   host.prepare({ scene, camera: baseCamera, frames, reading, force: false });
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
 
   for (let f = 0; f < 20; f++) {
@@ -121,7 +121,8 @@ it('never gathers, packs or uploads a galaxy and 4000 stars again on head turns'
 
   host.lightMode = 'light';
   host.prepare({ scene, camera: baseCamera, frames, reading, force: false });
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
 
   expect(host.prepare({ scene, camera: baseCamera, frames, reading, force: false })).toBe(true);
@@ -309,11 +310,12 @@ fn test_vol_reading(reading: u32) -> u32 { return 0u; }
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, flatScene);
   host.lightMode = 'light';
   host.prepare({ scene: flatScene, camera, frames, reading, force: false });
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
 
   expect(host.prepare({ scene: flatScene, camera, frames, reading, force: false })).toBe(true);
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES + 1));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + 1));
   host.draw({ scene: flatScene, camera, frames, reading, force: false });
   expect(encodedHits).toBe(1);
   expect(receivedStride).toBe(SURFACE_HIT_FLOATS);
@@ -369,18 +371,85 @@ it('draws a standing picture whole before far tiles restart it, and lets a galax
   host.lightMode = 'light';
   const show = () => { host.prepare({ scene, camera, frames, reading, force: false }); host.draw({ scene, camera, frames, reading, force: false }); };
   show();
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
   show();
-  const packed = vi.spyOn(packing, 'packLightMatter');
+  const packed = vi.spyOn(packing, 'packLightMatter'), told = Collector.prototype.matterSignature;
+  let choice = 420;
   scene.webLight = far(2);
   show();
   expect(host.lightWaiting).toBe(true);
   expect(packed).not.toHaveBeenCalled();
+  vi.spyOn(Collector.prototype, 'matterSignature').mockImplementation(function (this: Collector, ...given) { return told.apply(this, given) + '|H:' + ++choice + '/960/600'; });
+  show();
+  packed.mockClear();
+  for (let i = 3; i < 8; i++) { scene.webLight = far(i); show(); }
+  expect(packed, 'the number of a choice is no new matter').not.toHaveBeenCalled();
   space.light = { ...space.light!, watts: [2e36, 2e36, 2e36] };
   show();
   expect(packed).toHaveBeenCalledTimes(1);
-  scene.webLight = far(3);
+  const { light } = space;
+  space.light = { ...light!, bands: 'other filters', watts: [3e36, 1e36, 1e36] };
+  show();
+  expect(packed, 'light through other filters is not drawn').toHaveBeenCalledTimes(1);
+  space.light = light;
+  show();
+  scene.webLight = far(9);
   for (let i = 0; i < 400 && packed.mock.calls.length < 2; i++) { expect(host.lightWaiting).toBe(true); show(); }
   expect(packed).toHaveBeenCalledTimes(2);
+});
+
+it('times the tiles it sends where the chip has a clock, and draws the same tiles', async () => {
+  const drawn = async (timestamps: boolean) => {
+    const sim = strictGpuDevice({ timestamps, stats: { lit: 200, totalSamples: 800, maxSamples: 8, refWm2Sr: 0.4 } });
+    const host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1);
+    const camera = { ...defaultCamera(1280, 960), mode: 'fly' as const };
+    const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
+    const scene = makeGalaxyFlatScene(frames, 20);
+    host.lightMode = 'light';
+    const show = () => { host.prepare({ scene, camera, frames, reading, force: false }); host.draw({ scene, camera, frames, reading, force: false }); };
+    show();
+    await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const groups: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      sim.dispatches.length = 0;
+      show();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      groups.push(sim.dispatches.filter(({ label }) => label === 'Compose light tiles').length);
+    }
+    return { groups, settled: !host.lightWaiting };
+  };
+  const plain = await drawn(false), timed = await drawn(true);
+  expect(plain.settled).toBe(true);
+  expect(timed.settled).toBe(true);
+  expect(timed.groups[0]).toBeGreaterThanOrEqual(plain.groups[0]!);
+});
+
+it('keeps the light it has gathered while ground and light arrive together, also when the eye moves on', async () => {
+  const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1);
+  const camera = { ...defaultCamera(320, 240), mode: 'fly' as const }, scene = makeGalaxyFlatScene(frames, 50);
+  const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
+  const plants = { name: 'solid', needs: [], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {}, surfaceRevision: '1' } satisfies Host<FlatFrame>;
+  host.picture.add(plants);
+  host.lightMode = 'light';
+  host.prepare({ scene, camera, frames, reading, force: false });
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const words = vi.spyOn(packing, 'reprojectUniformWords'), { light } = scene.spaces[0]! as LuminousSpace;
+  const show = (seen: typeof camera) => {
+    words.mockClear();
+    host.prepare({ scene, camera: seen, frames, reading, force: true });
+    host.draw({ scene, camera: seen, frames, reading, force: true });
+    return words.mock.calls.at(-1)?.[2];
+  };
+  show(camera);
+  const arrive = (revision: string) => { plants.surfaceRevision = revision; light!.watts[1]! *= 2; };
+  arrive('2');
+  expect(show(camera)).toBe(true);
+  arrive('3');
+  expect(show({ ...camera, flyQuat: [0, Math.sin(0.1), 0, Math.cos(0.1)] })).toBe(true);
+  host.destroy();
 });

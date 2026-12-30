@@ -1,3 +1,4 @@
+import type { Metres, Radians } from '../../../../core/units';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { Table } from '../../../../core/memory/table';
 import { sensorPitchMm } from '../capture/focus';
@@ -19,6 +20,11 @@ export const defocusLayout = [sensorLayout, rayLayout, splatLayout, binLayout].m
 
 export function needsDefocus(lens: LensPrescription, focusDistanceM: number, nearestDepthM?: number): boolean {
   return lens.surfaces.length > 0 && (focusDistanceM !== Infinity || nearestDepthM !== Infinity);
+}
+
+// source: thin lens: light from a distance d, with the lens set to s, fills an angle of the opening times |1/d - 1/s|
+export function blursOverRad(openingM: Metres, focusDistanceM: Metres, nearestDepthM: Metres): Radians {
+  return openingM * Math.max(1 / focusDistanceM, Math.abs(1 / nearestDepthM - 1 / focusDistanceM));
 }
 
 export interface DefocusSettings {

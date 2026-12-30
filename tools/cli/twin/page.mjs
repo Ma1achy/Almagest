@@ -17,7 +17,8 @@ const workers = [
   ['/apart.worker.ts', 'src/ui/agent/apart.worker.ts'],
   ['/star.worker.ts', 'src/session/workers/star.worker.ts'],
   ['/address.worker.ts', 'src/session/workers/address.worker.ts'], ['/crew.worker.ts', 'src/session/workers/crew.worker.ts'],
-  ['/sound/mix/strips.worker.ts', 'src/engine/sound/mix/strips.worker.ts'],
+  ['/mix/strips/make.worker.ts', 'src/engine/sound/mix/strips/make.worker.ts'],
+  ['/galaxy/subsystems/near/groups.worker.ts', 'src/makers/cosmos/galaxy/subsystems/near/groups.worker.ts'],
 ];
 
 // Node keeps a module by its address: each opening and each worker needs an address of its own, or its code never runs again.

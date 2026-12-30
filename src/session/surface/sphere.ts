@@ -47,7 +47,6 @@ export async function lightHere(take: Take, asked: PlaceAsked): ReturnType<typeo
   const design = parts.ok && designNamed(parts.value.galaxy);
   if (!parts.ok || !design) return lightAtBody(face.value, asked);
   const giant = design.scene.spheres.find(({ id, planet }) => id === parts.value.body && planet?.giant);
-  // the sun stands above the clouds of a giant, so no air dims it on the way
   if (giant) return lightAtBody(face.value, asked, { radiusM: giant.radiusM, stars: starsOver(design, giant) });
   const lit = await pictureSphere(take, asked, parts.value);
   return lit.ok ? lightAtBody(face.value, asked, lit.value.design) : lit;

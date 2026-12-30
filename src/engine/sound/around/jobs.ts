@@ -4,7 +4,7 @@ import { floorDiv } from '../../../makers/shared/sound/time';
 import type { Answer, Take, UniverseAsked } from '../../../universe/address/faces';
 import { SECOND, type Moment } from '../../../universe/time/clock';
 import type { Jobs, JobSource, Plan } from '../../run/jobs/queue';
-import { cellOf, middleOf, type Cell } from '../room/cells';
+import { cartesianCell, cellMiddleM, type CartesianCell } from '../../../core/math/geometry/voxel';
 import { levelAt, ROOM_CELL_M, type Around, type Walker } from './here';
 import { openAround } from './open';
 import { Listener, type Soundscape } from './scene';
@@ -13,14 +13,15 @@ export interface SoundRequest {
   readonly universe: UniverseAsked;
   readonly address: string;
   readonly hour: string;
-  readonly cell: Cell;
+  readonly cell: CartesianCell;
   readonly speedMps: number;
 }
 
 const HOUR = 3600n * SECOND;
 // source: same 4 m room cell as Listener, sampled at its centre for order-independent prefetch.
 export function soundRequest(universe: UniverseAsked, address: string, at: Moment, walker: Walker): SoundRequest {
-  return { universe, address, hour: String(floorDiv(at, HOUR)), cell: cellOf(walker.atM, ROOM_CELL_M), speedMps: Math.round(walker.speedMps * 10) / 10 };
+  return { universe, address, hour: String(floorDiv(at, HOUR)), cell: cartesianCell(walker.atM, ROOM_CELL_M),
+    speedMps: Math.round(walker.speedMps * 10) / 10 };
 }
 
 // source: seeded rain-route timings recorded in d00a18b03~1, in milliseconds.
@@ -34,7 +35,7 @@ export type Detail = 'sum' | 'near';
 export function soundJobs(takeFor: (universe: UniverseAsked) => Take): JobSource[] {
   const places = new BoundedMap<string, Around>(4);
   const run = (coarse: boolean) => async ({ universe, address, hour, cell, speedMps }: SoundRequest): Promise<Answer<Soundscape>> => {
-    const atM = middleOf(cell, ROOM_CELL_M), { north, up } = levelAt(atM);
+    const atM = cellMiddleM(cell, ROOM_CELL_M), { north, up } = levelAt(atM);
     const walker = { atM, forward: north, up, speedMps };
     const key = JSON.stringify([universe, address, hour]);
     const held = coarse ? places.get(key) : undefined;

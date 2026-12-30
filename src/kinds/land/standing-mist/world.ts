@@ -2,7 +2,7 @@ import { noteFault } from '../../../core/workers/spawn';
 // source: living-ground/draw main.rs (beam)
 import { worldKind } from '../../../engine/run/things/kind';
 import type { Item } from '../../../makers/shared/records/things';
-import { madeCell } from '../../../engine/run/things/made-land';
+import { madeCell } from '../../../engine/run/things/ground/made';
 import { isLiving } from '../../../makers/land/local-ground/makers';
 import type { OldSky } from '../../../makers/life/flora/sites/places';
 import { keptOf } from '../../../makers/land/local-ground/kept';

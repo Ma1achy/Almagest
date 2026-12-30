@@ -80,7 +80,7 @@ export async function columnAsked(ask: WeatherVerbAsk): Promise<Result<object, W
     if (!dust.ok) return dust;
     return succeeded({ ...location, weather: told(air), particles: dust.value });
   }
-  const reading = air.value.at(point, 'sustained');
+  const reading = air.value.at(point, 'sustained', 'lightning');
   if (!reading.ok) return reading;
   const { sky, reasons, wind, strokes } = reading.value;
   const active = strokes?.map(({ moment, ...stroke }) => ({ ...stroke, momentTicks: written(moment) }));

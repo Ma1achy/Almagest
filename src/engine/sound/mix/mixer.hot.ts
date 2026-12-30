@@ -1,7 +1,7 @@
 import { SAMPLE_RATE_HZ } from '../../../makers/shared/sound/time';
 import { BANDS, EAR_RING_MASK, EAR_RING_LEN, clearSlotFilterState, readEarRingLinear } from './bands.hot';
 import { processEarAndLimitBlock, resetEarLimiter } from './limiter.hot';
-import { CLOCK_WORD, readStrips, STRIP_MAX, stripsReach, advanceMixerTime } from './strips.hot';
+import { CLOCK_WORD, readStrips, STRIP_MAX, stripsReach, advanceMixerTime } from './strips/cache.hot';
 import { addTail, resetTailFdn } from './tail.hot';
 import { CROSSFADE_MAX, MAX_VOICES, type SoundMixer } from './state';
 

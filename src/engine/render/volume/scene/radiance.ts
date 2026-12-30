@@ -8,6 +8,7 @@ import type { StarHome } from '../../star-life/level';
 
 export interface GalaxyLight {
   readonly address: string;
+  readonly bands?: string;
   readonly watts: Vec3;
   regions: NebulaPoints;
   nebulae?: DrawnNebulae;
@@ -17,6 +18,6 @@ export interface GalaxyLight {
 export interface LuminousSpace extends FlatSpace { light?: GalaxyLight }
 
 export interface EmittingHome extends StarHome {
-  field?: Nebulae;
+  field?: Pick<Nebulae, 'children'>;
   light: GalaxyLight;
 }

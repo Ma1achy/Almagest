@@ -3,9 +3,10 @@ import { toneCode } from '../../../../../src/engine/render/camera/developed/code
 import { lookedAt, lookNumbers, meterNumbers } from '../../../../../src/engine/render/camera/developed/numbers';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { HUBBLE_PORTRAIT } from '../../../../../src/engine/render/camera/graph/filter-recipe';
-import { observedBands } from '../../../../../src/engine/render/debug-picture/observed-bands';
+import { observedBands } from '../../../../../src/engine/render/debug-picture/light/bands';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
-import { pictureLook } from '../../../../../src/engine/render/picture/mode';
+import { instrumentByItself } from '../../../../../src/engine/render/camera/instruments';
+import { pictureInstrument } from '../../../../../src/engine/render/picture/mode';
 import { WholeGalaxy } from '../../../../../src/engine/render/picture/whole-galaxy';
 import { filterWindows } from '../../../../../src/core/physics/light/filters/windows';
 import { bandMean, lineFilterWeight } from '../../../../../src/core/physics/light/gas/recombination';
@@ -25,6 +26,16 @@ it('observes a whole galaxy through Hubble filters, with F658N into red and a li
   const line = (channel: number) => channelsOf(observedBands(seen.obs)).ok && filters![channel]!.windows.reduce((sum, { band, weight }) => sum + weight * narrowLineShare(band, nuOfUm(.65628), nuOfUm(.65628) * 4e-5), 0);
   expect(line(0)).toBeGreaterThan(5 * Number(line(2)));
   expect([...meterNumbers(seen.obs, 640, 360).slice(40, 42)]).toEqual([0, 0]);
+});
+
+it('carries every look in units a chip can hold', () => {
+  for (const look of ['signature', 'portrait'] as const) {
+    const channels = channelsOf(observedBands(lookedAt(undefined, look).obs));
+    if (!channels.ok) expect.fail(JSON.stringify(channels.error));
+    const skySr = 10 ** (.4 * (22.5 - 30)) / 2.35e-11;
+    // source: compose.wgsl and resolve.wgsl take 1e-30 as no light; sky of magnitude 30 an arcsecond squared stands a million times above
+    for (const unit of channels.value.wm2PerNmgy) expect(unit * skySr).toBeGreaterThan(1e-24);
+  }
 });
 
 it('keeps starlight and hydrogen at the strength the curves of the filters give them', () => {
@@ -58,9 +69,18 @@ it('is the usual look of a galaxy seen as a whole, and gives way to the Signatur
   const frame = { ...sceneFrame(4.7), id: 'one' }, whole = new WholeGalaxy();
   const at = (distance: number) => {
     const camera = { ...defaultCamera(64, 48), mode: 'fly' as const, flyPos: [distance, 0, 0] as [number, number, number], place: undefined };
-    return pictureLook('interstellar/light', whole.seenFrom(camera, { scene: frame, known: [frame] } as never, 'one'));
+    return instrumentByItself(whole.seenFrom(camera, { scene: frame, known: [frame] } as never, 'one'));
   };
-  expect([9, 4.3, 3.9, 4.3, 5].map(at)).toEqual(['portrait', 'portrait', 'signature', 'signature', 'portrait']);
-  expect(pictureLook('light-picture/signature', true)).toBe('signature');
-  expect(pictureLook('light-picture/plain', true)).toBeUndefined();
+  expect([9, 4.3, 3.9, 4.3, 5].map(at)).toEqual(['hubble-portrait', 'hubble-portrait', 'signature', 'signature', 'hubble-portrait']);
+  expect(pictureInstrument('interstellar/light')).toBeUndefined();
+  expect(pictureInstrument('light-picture/signature')).toBe('signature');
+  expect(pictureInstrument('light-picture/plain', 'eye')).toBe('plain');
+});
+
+it('sees no galaxy as a whole from beside a star, however far its own galaxy lies from the one last opened', () => {
+  const one = { ...sceneFrame(4.7), id: 'one' }, system = { ...one, id: 'far off>star', kind: 'system' as const, parent: one };
+  const camera = { ...defaultCamera(64, 48), mode: 'fly' as const, flyPos: [9000, 0, 0] as [number, number, number] };
+  const seen = (frame: typeof one) => new WholeGalaxy().seenFrom({ ...camera, place: { at: { frame, cell: [0, 0, 0], offset: [0, 0, 0] }, flyPos: [9000, 0, 0] } } as never, { scene: one, known: [one] } as never, 'one');
+  expect(seen(system as never)).toBe(false);
+  expect(new WholeGalaxy().seenFrom({ ...camera, place: undefined }, { scene: one, known: [one] } as never, 'one')).toBe(true);
 });

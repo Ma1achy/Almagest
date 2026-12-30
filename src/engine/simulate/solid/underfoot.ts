@@ -1,4 +1,5 @@
 import { BoundedMap } from '../../../core/memory/cache';
+import { cartesianCell, cellMiddleM, type CartesianCell } from '../../../core/math/geometry/voxel';
 import { unit } from '../../../core/math/vec';
 import { attemptAsync, succeeded } from '../../../core/result';
 import type { WaterReading } from '../../../makers/land/waters/face';
@@ -6,12 +7,11 @@ import type { Answer, PlaceAsked, Take, UniverseAsked } from '../../../universe/
 import { SECOND, tick } from '../../../universe/time/clock';
 import { atPlace } from '../../run/fields/addressed';
 import type { Jobs, Plan } from '../../run/jobs/queue';
-import { cellOf, middleOf, type Cell } from '../../sound/room/cells';
 import { bodyOf, type Visitor } from './visitor';
 
 export type WalkingWater = Pick<WaterReading, 'surfacePresent' | 'surfaceLevelM' | 'flowVectorBodyMS'>;
 export type Underfoot = (place: PlaceAsked, who: Visitor) => Promise<Answer<WalkingWater>>;
-type Query = { universe: UniverseAsked; address: string; ticks: string; cell: Cell; cellM: number };
+type Query = { universe: UniverseAsked; address: string; ticks: string; cell: CartesianCell; cellM: number };
 
 // source: one query per universe tick at most for a stationary walker.
 const interval = SECOND / tick(SECOND);
@@ -26,7 +26,7 @@ export function waterJobs(takeFor: (universe: UniverseAsked, dated: boolean) => 
     const take = sources.getOrMake(JSON.stringify(universe), () => takeFor(universe, true));
     const water = await atPlace(take, 'waters', { address, moment: BigInt(ticks) });
     if (!water.ok) return water;
-    const read = water.value.at({ direction: unit(middleOf(cell, cellM)), cellM });
+    const read = water.value.at({ direction: unit(cellMiddleM(cell, cellM)), cellM });
     if (!read.ok) return read;
     const { surfacePresent, surfaceLevelM, flowVectorBodyMS } = read.value;
     return succeeded({ surfacePresent, surfaceLevelM, flowVectorBodyMS });
@@ -38,7 +38,7 @@ export function waterUnderfoot(jobs: () => Pick<Jobs, 'request'>, universe: Univ
   const kept = new BoundedMap<string, Promise<Answer<WalkingWater>>>(4);
   return ({ address, moment }, who) => {
     const cellM = 2 * bodyOf(who).body.r;
-    const query = { universe, address, ticks: String(tick(moment) * interval), cell: cellOf(who.eye, cellM), cellM };
+    const query = { universe, address, ticks: String(tick(moment) * interval), cell: cartesianCell(who.eye, cellM), cellM };
     const key = JSON.stringify(query);
     return kept.getOrMake(key, async () => {
       const read = await attemptAsync(() => jobs().request<Answer<WalkingWater>>(plan, 'underfoot', query, 'standing'),

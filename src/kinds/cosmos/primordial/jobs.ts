@@ -1,7 +1,7 @@
 import { clusterWork } from './web/cluster-work';
 import type { JobSource } from '../../../engine/run/jobs/queue';
 import { BEND_RINGS, EARLY_MAKER, RINGS, bakePart, clusterPart, deflection, project, skyPiece, type Triple } from './core';
-import { BAKED, PART, PIECE, TIMES, WEB_TIMES, slabSize, type BakeAsk, type PatchAsk, type PieceAsk } from './ask';
+import { BAKED, PART, PIECE, TIMES, WEB, slabSize, type BakeAsk, type PatchAsk, type PieceAsk } from './ask';
 import { PATCH, patchWay, ringAngle, spinOf } from './background/sky';
 import { litGas } from './gas/clouds';
 import type { LitName } from './gas/view';
@@ -38,19 +38,19 @@ export const EARLY: JobSource = { id: 'early', jobs: {
   bake: { estimateMs: TIMES.bake, keep: EARLY_MAKER, run: (a: BakeAsk) => ({ v: bakePart(a.slab, a.seed, a.i, Math.min(a.i + BAKED, slabSize(a.slab)[0]), a.j, Math.min(a.j + BAKED, slabSize(a.slab)[1])) }) },
   cluster: { estimateMs: TIMES.cluster, keep: EARLY_MAKER, run: (a: { row: number; rows: number }) => ({ v: clusterPart(a.row, a.rows) }) },
 } };
-export const WEB: JobSource = { id: 'web', jobs: {
-  block: { estimateMs: WEB_TIMES.block, run: (a: BlockAsk) => blockOf(a) },
-  people: { estimateMs: WEB_TIMES.people, run: (a: PeopleAsk) => peopleOf(a) },
-  lit: { estimateMs: WEB_TIMES.lit, run: (a: { seed: number; name: LitName }) => litGas(a.seed, a.name) },
-  young: { estimateMs: WEB_TIMES.young, run: (a: { name: CloseName }) => closeUp(a.name) },
-  beam: { estimateMs: WEB_TIMES.beam, keep: EARLY_MAKER, run: (a: { seed: number; from: number; to: number }) => beamOf(a) },
-  dark: { estimateMs: WEB_TIMES.dark, run: (a: { seed: number }) => darkOf(a.seed) },
+const webWork: JobSource = { ...WEB, jobs: {
+  block: { ...WEB.jobs.block, run: (a: BlockAsk) => blockOf(a) },
+  people: { ...WEB.jobs.people, run: (a: PeopleAsk) => peopleOf(a) },
+  lit: { ...WEB.jobs.lit, run: (a: { seed: number; name: LitName }) => litGas(a.seed, a.name) },
+  young: { ...WEB.jobs.young, run: (a: { name: CloseName }) => closeUp(a.name) },
+  beam: { ...WEB.jobs.beam, run: (a: { seed: number; from: number; to: number }) => beamOf(a) },
+  dark: { ...WEB.jobs.dark, run: (a: { seed: number }) => darkOf(a.seed) },
 } };
 
 export function primordialJobs(): readonly JobSource[] {
   return [
     clusterWork,
     { ...EARLY, id: 'primordial/early' },
-    { ...WEB, id: 'primordial/web' },
+    webWork,
   ];
 }

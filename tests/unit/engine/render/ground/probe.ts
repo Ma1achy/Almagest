@@ -8,7 +8,7 @@ export function probeGeometry(setup: string, family: string) {
     .replace('@fragment fn groundGeometry(vertex: SurfaceVertex)', 'fn groundGeometry(vertex: SurfaceVertex, givenM: f32)')
     .replace('let fp = groundPixelSizeM(p, face.normal);', 'let fp = givenM;')
     .replaceAll('discard;', 'return GroundGeometry();');
-  return reachableShader(shader + '\n' + soil.slice(soil.indexOf('fn nodeIndex(')) + setup.slice(0, setup.indexOf('let s = sampleGround(')) + `
+  return reachableShader(shader + '\n' + soil.slice(soil.indexOf('fn nodeIndex(')) + setup.slice(setup.indexOf('@group'), setup.indexOf('let s = sampleGround(')) + `
     let hit = groundGeometry(p, pixel);
     let o = 3u * (id.y * u32(size.x) + id.x);
     result[o] = vec4f(vec4u(hit.identity));

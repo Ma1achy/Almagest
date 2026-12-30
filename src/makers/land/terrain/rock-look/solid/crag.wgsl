@@ -1,5 +1,5 @@
 // #import ./noise.wgsl
-// #import ./blocks-helpers.wgsl
+// #import ./blocks/placement.wgsl
 
 // source: legacy crags/crags/src/mass.rs Mass::stand + Mass::block + Mass::bent + Mass::at_near
 fn rock_crag_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m: f32, rec: array<f32, 32>) -> array<f32, 12> {

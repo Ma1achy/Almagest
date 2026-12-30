@@ -16,17 +16,17 @@ it('joins every exposed edge to the lowered parent while neighbouring spring pie
   const ground = new FlatGround(land!, radiusM, () => {}, {
     stop() {},
     ask(job, done) {
-      if (job.level > 4 || job.level === 4 && job.i % 2) return;
+      if (job.level > 18 || job.level === 18 && job.i % 2) return;
       done(sitePatch(source, job, SIDE), 0);
     },
   });
-  for (let i = 0; i < 6; i++) picture(ground, view);
+  for (let i = 0; i < 24; i++) picture(ground, view);
   const tiles = new Map<string, Drawn>(), feet = new Map<Vec3, Vec3>();
   const out = new FlatScene();
   let triangle = 0;
   out.triangle = (_, a, b, c) => { feet.set((triangle++ % 2 ? b : a) as Vec3, c as Vec3); };
   for (const patch of ground.select(view)) if (patch.slot >= 0) {
-    ground.flat(out, 0, patch, 1, view, { add: (_, points) => tiles.set(key(patch.name), { name: patch.name, points }) });
+    ground.flat(out, 0, patch, view, { add: (_, points) => tiles.set(key(patch.name), { name: patch.name, points }) });
   }
   let checked = 0, missing = 0, largestPx = 0;
   for (const { name, points } of tiles.values()) {
@@ -74,7 +74,7 @@ ${facing}
 }`;
   const masks = Uint32Array.from({ length: 16 }, (_, i) => i);
   const facets = runNative(shader, [masks, new Float32Array(4 * masks.length * 8 * SIDE)], masks.length * 8 * SIDE);
-  const { gridFaces } = await import('../../../../../../../src/engine/render/debug-picture/sphere');
+  const { gridFaces } = await import('../../../../../../../src/engine/render/debug-picture/surface/sphere');
   const corners: number[][] = [];
   gridFaces(SIDE, (a, b, c) => corners.push([a, b, c]));
   for (const mask of masks) {

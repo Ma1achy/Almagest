@@ -7,6 +7,7 @@ import constants from '../../../../../../src/generated/shaders/constants.gen.wgs
 import { installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
 import type { LookId } from '../../../../../../src/engine/render/camera/graph/looks';
 import { displayLevels, lookLevel, meterWeights } from '../../../../../../src/engine/render/camera/observe/tone';
+import { METER_STATE_WORDS } from '../../../../../../src/engine/render/camera/developed/numbers';
 import { besideLook, worldMeter, worldShare } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
 import { meterSubject, type Subject } from '../../../../../../src/engine/render/camera/meter/subject';
 import { LAND_VIEWS, landScene } from '../../../../../../src/kinds/land/planet/land/views';
@@ -87,7 +88,7 @@ export function histogram(patches: Patch[], u: Float32Array) {
   new WgslExec(build).dispatchWorkgroups('main', 1, { 0: [u, Float32Array.of(W,H,0,0,AREA,1,1,0,1,1,1,1), new Float32Array(input), out] });
   return out;
 }
-export const fresh = () => { const s = new Float32Array(152); s.set([1, 1, .24]); return s; };
+export const fresh = () => { const s = new Float32Array(METER_STATE_WORDS); s.set([1, 1, .24]); return s; };
 export function step(u: Float32Array, counts: Uint32Array, state: Float32Array = fresh()) {
   new WgslExec(adapt).dispatchWorkgroups('main', 1, { 0: [u, counts, state] });
   return state;

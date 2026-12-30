@@ -1,6 +1,6 @@
 import { eyeOpeningCode, eyeSpreadCode, eyeWaveCode } from './shaders';
 import type { Millimetres, Pixels, Radians } from '../../../../../core/units';
-import { PassBook, type Pass } from '../passes.gpu';
+import { PassBook, type Pass, type Pipelines } from '../passes.gpu';
 import type { Transform } from '../transform.gpu';
 import type { Anatomy } from './pack';
 import type { EyeRecord, Pair, Rgb } from './record';
@@ -48,7 +48,7 @@ export class EyeKernel {
   private readonly light = eyeColours();
   private readonly quickLight = eyeColours(2 * QUICK_PASSES);
 
-  constructor(private readonly device: GPUDevice, private readonly book: PassBook, private readonly transform: Transform, private readonly unused: GPUBuffer) {
+  constructor(private readonly device: GPUDevice, private readonly book: PassBook, private readonly transform: Transform, private readonly unused: GPUBuffer, pipelines?: Pipelines) {
     const waveModule = device.createShaderModule({ label: 'Eye wave', code: eyeWaveCode });
     const spreadModule = device.createShaderModule({ label: 'Eye spread', code: eyeSpreadCode });
     const wave = (entry: WaveEntry) => book.pass(waveModule, entry, ['read', 'read', 'read', 'write']);
@@ -58,7 +58,7 @@ export class EyeKernel {
       sum_rows: wave('sum_rows'), sum_all: wave('sum_all'), gather_colours: wave('gather_colours'),
     };
     this.spread = { streak_parts: spread('streak_parts'), far_streaks: spread('far_streaks'), near_spread: spread('near_spread'), far_spread: spread('far_spread'), middle_spread: spread('middle_spread'), lamp_seen: spread('lamp_seen') };
-    this.mapBook = new PassBook(device, 'Eye opening');
+    this.mapBook = new PassBook(device, 'Eye opening', pipelines);
     this.map = this.mapBook.pass(device.createShaderModule({ label: 'Eye opening', code: eyeOpeningCode }), 'opening_drawn', ['read', 'write']);
     this.totals = this.store('totals', 1);
     this.middle = this.store('middle', 1);

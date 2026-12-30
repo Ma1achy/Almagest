@@ -440,7 +440,7 @@ export function summarizeCameraCapture(
     const viewportSr = pic.pixelScaleArcsec * pic.pixelScaleArcsec * STERADIANS_PER_ARCSEC2;
     const photositeArcsec = (detector.pixelSizeUm * 1e-3 / Math.max(instrument.lens.focalLengthMm, 1e-3)) * ARCSEC_PER_RADIAN;
     const photositeSr = photositeArcsec * photositeArcsec * STERADIANS_PER_ARCSEC2;
-    const effectivePixelSr = instrument.pupil ? viewportSr : Math.min(viewportSr, photositeSr);
+    const effectivePixelSr = Math.min(viewportSr, photositeSr);
     const darkPerFrameE = detectorDarkCurrentEPerS(detector, pic.atmosphere?.ambientC ?? 10) * metered.exposureS;
     const conv = pic.bands.map((band, index) => {
       const qe = clamp(detector.qeByBand[index % detector.qeByBand.length] ?? 0.7, 0.001, 1);

@@ -1,10 +1,10 @@
 import { eyeSeenCode, eyeVeilCode } from './shaders';
 import { DARK, RED } from '../../../../../core/physics/matter/substances/hair';
 import { rec709Luma } from '../../../../../core/physics/light/srgb.twin';
-import type { CandelaPerM2, Degrees, Millimetres, Pixels, Radians } from '../../../../../core/units';
+import type { CandelaPerM2, Degrees, Millimetres, Pixels, Radians, Seconds, UnitInterval } from '../../../../../core/units';
 import type { GpuBrightSource } from '../../picture-layout';
 import { nextPowerOfTwo } from '../gpu-pack';
-import { PassBook, type Pass } from '../passes.gpu';
+import { PassBook, type Pass, type Pipelines } from '../passes.gpu';
 import { Transform, type Plane } from '../transform.gpu';
 import { EyeKernel, KERNEL_HALF, sheetBytes, type SpreadGrids } from './kernel.gpu';
 import { eyeAt } from './motion';
@@ -33,8 +33,9 @@ const NO_LIGHT: Rgb = [0, 0, 0];
 
 interface Lit extends GpuBrightSource { readonly toward: Rgb; readonly light: Rgb; readonly inView: boolean }
 interface Pose { readonly eye: EyeRecord; readonly eyeKey: string; readonly state: EyeState; readonly pupilMm: Millimetres }
-interface Spread { readonly key: string; readonly pose: Pose; readonly toward: Pair; readonly plan: Anatomy; readonly sheet: GPUBuffer; readonly opening?: GPUBuffer }
+interface Spread { readonly key: string; readonly pose: Pose; readonly toward: Pair; readonly plan: Anatomy; readonly sheet: GPUBuffer; readonly opening?: GPUBuffer; readonly madeAtS?: Seconds }
 interface Wish { readonly key: string; readonly pose: Pose; readonly toward: Pair; readonly plan: Anatomy; readonly slot?: number }
+interface Drawn { readonly spread: Spread; readonly share: UnitInterval }
 interface Job { readonly wish: Wish; readonly sheet: GPUBuffer; readonly opening: GPUBuffer; pair: number }
 
 function lightsOf({ plane, pixelRad, sources }: EyeScene): readonly Lit[] {
@@ -60,6 +61,8 @@ export function spreadGrids(width: Pixels, height: Pixels, pixelRad: Radians): L
 }
 
 const MOST_READY = 4;
+// source: ESTIMATE of a change too slow to be seen as a jump; following lids that move must be quicker
+const EASES_S = { fine: 0.15, quick: 0.03 };
 // source: ESTIMATE of what is not noticed: lids .1 mm, pupil .15 mm, one degree of gaze
 const alike = (a: Pose, b: Pose) => a.eyeKey === b.eyeKey && Math.abs(a.state.squint - b.state.squint) < 0.03 && Math.abs(a.state.shut - b.state.shut) < 0.012
   && Math.abs(a.pupilMm - b.pupilMm) < 0.15 && Math.abs(a.state.gazeUpDeg - b.state.gazeUpDeg) < 1;
@@ -73,7 +76,7 @@ export class EyeSight {
   private readonly transform: Transform;
   private readonly kernel: EyeKernel;
   private readonly unused: GPUBuffer;
-  private readonly passes: Readonly<Record<'lashes' | 'veil' | 'behind' | 'sums' | 'through', Pass>>;
+  private readonly passes: Readonly<Record<'lashes' | 'veil' | 'behind' | 'sums' | 'through' | 'ease', Pass>>;
   private readonly kept = new Map<string, GPUBuffer>();
   private anatomyKey = '';
   private plan?: Anatomy;
@@ -88,18 +91,23 @@ export class EyeSight {
   private filterKey = '';
   private job?: Job;
   private wanted = 0;
+  private start?: Pick<Job, 'pair'> & Omit<Wish, 'slot'>;
+  private nowS: Seconds = 0;
+  private fined = false;
+  private eased?: { readonly key: string; readonly grids: string; readonly fromS: Seconds; readonly atS: Seconds };
+  private heldSince?: Seconds;
 
-  constructor(private readonly device: GPUDevice) {
-    this.book = new PassBook(device, 'Eye');
+  constructor(private readonly device: GPUDevice, pipelines?: Pipelines, private readonly eases = false) {
+    this.book = new PassBook(device, 'Eye', pipelines);
     this.unused = device.createBuffer({ label: 'Eye unused', size: 256, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.transform = new Transform(device, this.book, this.unused);
-    this.kernel = new EyeKernel(device, this.book, this.transform, this.unused);
+    this.kernel = new EyeKernel(device, this.book, this.transform, this.unused, pipelines);
     const veil = device.createShaderModule({ label: 'Eye veil', code: eyeVeilCode });
     const seen = device.createShaderModule({ label: 'Eye seen', code: eyeSeenCode });
     const last = (entry: string) => this.book.pass(seen, entry, ['read', 'read', 'read', 'read', 'read', 'write']);
     this.passes = {
       lashes: this.book.pass(veil, 'light_lashes', ['read', 'read', 'write']), veil: this.book.pass(veil, 'veil_over_view', ['read', 'read', 'write']),
-      behind: last('behind_veil'), sums: last('spread_sums'), through: last('through_eye'),
+      behind: last('behind_veil'), sums: last('spread_sums'), through: last('through_eye'), ease: last('ease_in'),
     };
   }
 
@@ -107,9 +115,32 @@ export class EyeSight {
     return this.book.bytes + this.kernel.bytes + this.unused.size + [...this.kept.values(), ...this.sheets()].reduce((sum, buffer) => sum + buffer.size, 0);
   }
 
+  get finedOnce(): boolean { return this.fined; }
   get waiting(): number { return this.wanted + (this.job ? 1 : 0); }
 
+  opens(encoder: GPUCommandEncoder, eye: EyeRecord, state: EyeState, { plane, pixelRad, adaptingCdM2 }: EyeScene): boolean {
+    if (this.whole) return true;
+    const { grids } = spreadGrids(plane.width, plane.height, pixelRad);
+    if (!this.start) {
+      const pose = { eye, eyeKey: this.keyOfEye(eye), state: eyeAt(eye, state), pupilMm: eye.pupilMm ?? pupilDiameterMm(adaptingCdM2, eye.ageYears) }, toward: Pair = [0, 0];
+      this.anatomyFor(eye, pose.state, pose.pupilMm, pixelRad);
+      const plan = packAnatomy(eye, pose.state, pose.pupilMm, toward, pixelRad, this.pieces, true);
+      this.start = { pose, toward, plan, key: keyOf(pose, plan, toward), pair: 0 };
+    }
+    const { start } = this, { pose, toward, plan, key } = start;
+    if (start.pair <= QUICK_PASSES) this.quickPairs(encoder, plan, eye, start.pair, ++start.pair, grids.stepRad);
+    else {
+      this.whole = this.quick = { key, pose, toward, plan, sheet: this.buffer('quick sheet', sheetBytes(plan)), opening: this.buffer('quick opening', 16 * plan.grid ** 2) };
+      this.lastPose = pose;
+      this.start = undefined;
+      this.makeFilter(encoder, this.buffer('anatomy', this.plan!.words.byteLength), eye, grids);
+    }
+    this.book.upload();
+    return false;
+  }
+
   encode(encoder: GPUCommandEncoder, eye: EyeRecord, state: EyeState, scene: EyeScene, out: GPUBuffer): void {
+    this.nowS = state.momentS;
     const now = eyeAt(eye, state), lights = lightsOf(scene), { plane, pixelRad } = scene, size = [plane.width, plane.height] as const;
     const pupilMm = eye.pupilMm ?? pupilDiameterMm(scene.adaptingCdM2, eye.ageYears);
     const anatomy = this.anatomyFor(eye, now, pupilMm, pixelRad);
@@ -117,6 +148,7 @@ export class EyeSight {
     const veil = this.veilOver(encoder, eye, this.plan!, anatomy, scene, lights.slice(0, MOST_LIGHTS));
     const shut = now.shut > 0.995;
     const lamps = shut ? [] : this.makeSpreads(encoder, { eye, eyeKey: this.keyOfEye(eye), state: now, pupilMm }, pixelRad, lights, layout);
+    if (this.eases) this.easeIn(encoder, layout, this.nowS);
     const rows = this.buffer('lamps', MOST_LAMPS * 32);
     if (lamps.length > 0) this.device.queue.writeBuffer(rows, 0, Float32Array.from(lamps.flatMap(({ lit }) => [lit.xPx, lit.yPx, 0, 0, ...lit.fluxRgb, 0])));
     const numbers = this.seenNumbers(eye, scene, veil, layout, lamps.length);
@@ -125,7 +157,10 @@ export class EyeSight {
     if (!shut) {
       this.spreadLight(encoder, { ...plane, buffer: veiled }, layout, numbers, out);
       const facetPx = this.inPixels(pixelRad, eye.facets?.apartDeg);
-      for (const { lit, spread } of lamps) this.kernel.lampSeen(encoder, anatomy, spread.plan, eye, spread.sheet, { size, stride: plane.stride, pixelRad, at: [lit.xPx, lit.yPx], fluxRgb: lit.fluxRgb, facetPx, veil }, out);
+      for (const { lit, drawn } of lamps) for (const { spread, share } of drawn) {
+        const [r, g, b] = lit.fluxRgb, fluxRgb: Rgb = [r * share, g * share, b * share];
+        this.kernel.lampSeen(encoder, anatomy, spread.plan, eye, spread.sheet, { size, stride: plane.stride, pixelRad, at: [lit.xPx, lit.yPx], fluxRgb, facetPx, veil }, out);
+      }
     }
     this.book.upload();
   }
@@ -145,7 +180,7 @@ export class EyeSight {
     this.book.destroy();
   }
 
-  private makeSpreads(encoder: GPUCommandEncoder, pose: Pose, pixelRad: Radians, lights: readonly Lit[], layout: Layout): readonly { readonly lit: Lit; readonly spread: Spread }[] {
+  private makeSpreads(encoder: GPUCommandEncoder, pose: Pose, pixelRad: Radians, lights: readonly Lit[], layout: Layout): readonly { readonly lit: Lit; readonly drawn: readonly Drawn[] }[] {
     const { stepRad } = layout.grids, disc = lights.find(lit => lit.inView && (lit.radiusPx ?? 0) > 1), straight = disc ? slopeOf(disc) : [0, 0] as const;
     const points = lights.filter(lit => lit.inView && (lit.radiusPx ?? 0) <= 1).slice(0, MOST_LAMPS);
     const { windowMm, grid } = waveWindow(pose.eye, pose.pupilMm, pixelRad), fits = (one: Spread) => one.plan.grid === grid && Math.abs(one.plan.windowMm - windowMm) < 0.4 && alike(one.pose, pose);
@@ -158,9 +193,17 @@ export class EyeSight {
       if (still) wishes.push(this.wishFor(pose, straight, pixelRad));
     }
     this.whole = held ?? this.quick!;
-    const drawnWith = points.map(lit => ({ lit, spread: held ? this.lampSpread(slopeOf(lit), held, pixelRad, wishes) : this.whole! }));
+    const atS = this.nowS;
+    this.heldSince = held ? this.heldSince ?? atS : undefined;
+    const fine = this.easedShare(this.heldSince, atS);
+    this.fined ||= !!held && fine > 0.98;
+    const drawnWith = points.map(lit => {
+      const own = held ? this.lampSpread(slopeOf(lit), held, pixelRad, wishes) : undefined, now = this.easedShare(own?.madeAtS, atS);
+      const parts = own ? [{ spread: own, share: fine * now }, { spread: held!, share: fine * (1 - now) }, { spread: this.quick ?? own, share: 1 - fine }] : [{ spread: this.whole!, share: 1 }];
+      return { lit, drawn: parts.filter(({ share }) => share > 0.003) };
+    });
     this.wanted = held ? wishes.length : Math.max(1, wishes.length);
-    if (this.job && !wishes.some(({ toward, pose: wanted }) => String(toward) === String(this.job!.wish.toward) && alike(wanted, this.job!.wish.pose))) this.dropJob();
+    if (this.job && (held || wishes.length > 0) && !wishes.some(({ toward, pose: wanted }) => String(toward) === String(this.job!.wish.toward) && alike(wanted, this.job!.wish.pose))) this.dropJob();
     const wish = wishes[0];
     if (!this.job && wish) {
       this.job = { wish, sheet: this.sheetOf(sheetBytes(wish.plan)), opening: this.sheetOf(16 * wish.plan.grid ** 2), pair: 0 };
@@ -191,11 +234,40 @@ export class EyeSight {
   private quickSpread(encoder: GPUCommandEncoder, pose: Pose, toward: Pair, pixelRad: Radians, stepRad: Radians): void {
     if (this.quick && alike(this.quick.pose, pose) && String(this.quick.toward) === String(toward)) return;
     const plan = packAnatomy(pose.eye, pose.state, pose.pupilMm, toward, pixelRad, this.pieces, true), key = keyOf(pose, plan, toward);
+    this.quick = { key, pose, toward, plan, ...this.quickPairs(encoder, plan, pose.eye, 0, QUICK_PASSES + 1, stepRad) };
+  }
+
+  private quickPairs(encoder: GPUCommandEncoder, plan: Anatomy, eye: EyeRecord, from: number, to: number, stepRad: Radians): Pick<Spread, 'sheet' | 'opening'> {
     const sheet = this.buffer('quick sheet', sheetBytes(plan)), opening = this.buffer('quick opening', 16 * plan.grid ** 2), anatomy = this.buffer('quick anatomy', plan.words.byteLength);
-    this.device.queue.writeBuffer(anatomy, 0, plan.words);
-    for (let pair = 0; pair < QUICK_PASSES; pair++) this.kernel.colourPair(encoder, anatomy, plan, pose.eye, pair, opening, sheet);
-    this.kernel.finish(encoder, anatomy, plan, pose.eye, sheet, stepRad);
-    this.quick = { key, pose, toward, plan, sheet, opening };
+    if (from === 0) this.device.queue.writeBuffer(anatomy, 0, plan.words);
+    for (let pair = from; pair < Math.min(to, QUICK_PASSES); pair++) this.kernel.colourPair(encoder, anatomy, plan, eye, pair, opening, sheet);
+    if (to > QUICK_PASSES) this.kernel.finish(encoder, anatomy, plan, eye, sheet, stepRad);
+    return { sheet, opening };
+  }
+
+  private easedShare(sinceS: Seconds | undefined, atS: Seconds): UnitInterval {
+    return this.eases && sinceS !== undefined ? 1 - Math.exp(Math.min(0, sinceS - atS) / EASES_S.fine) : 1;
+  }
+
+  private easeIn(encoder: GPUCommandEncoder, { grids: { near, far } }: Layout, atS: Seconds): void {
+    const before = this.eased, grids = [near, far].join('x'), sums = this.buffer('sums', 48), constant = this.whole?.plan.quick ? EASES_S.quick : EASES_S.fine;
+    const fresh = !before || before.grids !== grids || atS < before.atS;
+    const fromS = !fresh && before.key === this.filterKey ? before.fromS : atS;
+    if (!fresh && atS - fromS > 7 * constant && before.atS - fromS > 7 * constant) return;
+    this.eased = { key: this.filterKey, grids, fromS, atS };
+    const last = atS - fromS > 7 * constant, share = fresh || last ? 1 : 1 - Math.exp(-(atS - before.atS) / constant);
+    const pairs: readonly (readonly [string, GPUBuffer, Pair])[] = [['near shown', this.kernel.nearWaves!, near], ['far shown', this.kernel.farWaves!, far], ['sums shown', sums, [3, 1]]];
+    for (const [name, made, size] of pairs) {
+      const numbers = new ArrayBuffer(80);
+      new Uint32Array(numbers, 0, 2).set(size);
+      new Float32Array(numbers, 48, 1)[0] = share;
+      this.book.run(encoder, this.passes.ease, numbers, [this.unused, this.unused, made, this.unused, this.unused, this.buffer(name, size[0] * size[1] * 16)], size);
+    }
+  }
+
+  private filterOf(name: 'near' | 'far' | 'sums'): GPUBuffer {
+    if (this.eases) return this.kept.get(`${name} shown`)!;
+    return name === 'sums' ? this.buffer('sums', 48) : name === 'near' ? this.kernel.nearWaves! : this.kernel.farWaves!;
   }
 
   private workOn(encoder: GPUCommandEncoder, job: Job, stepRad: Radians): void {
@@ -204,7 +276,7 @@ export class EyeSight {
     for (let k = 0; k < pairs && job.pair < EYE_PASSES; k++) this.kernel.colourPair(encoder, anatomy, plan, pose.eye, job.pair++, job.opening, job.sheet);
     if (job.pair < EYE_PASSES) return;
     this.kernel.finish(encoder, anatomy, plan, pose.eye, job.sheet, stepRad);
-    const made: Spread = { key, pose, toward, plan, sheet: job.sheet, opening: slot === undefined ? job.opening : undefined };
+    const made: Spread = { key, pose, toward, plan, sheet: job.sheet, opening: slot === undefined ? job.opening : undefined, madeAtS: this.nowS };
     if (slot === undefined) {
       this.ready.unshift(made);
       for (const old of this.ready.splice(MOST_READY)) this.spare.push(old.sheet, old.opening!);
@@ -249,9 +321,9 @@ export class EyeSight {
     const farPlane = sheet('far light', far);
     this.transform.smaller(encoder, veiled, step * grids.farStep, farPlane);
     const waves = (name: string, [w, h]: Pair) => [this.buffer(`${name} A`, w * h * 16), this.buffer(`${name} B`, w * h * 16)] as const;
-    const [near] = this.transform.spread(encoder, coarsePlane, this.kernel.nearWaves!, waves('near waves', grids.near), grids.near);
-    const [wide] = this.transform.spread(encoder, farPlane, this.kernel.farWaves!, waves('far waves', grids.far), grids.far);
-    this.book.run(encoder, this.passes.through, numbers, [veiled.buffer, this.unused, near, wide, this.buffer('sums', 48), out], [veiled.width, veiled.height]);
+    const [near] = this.transform.spread(encoder, coarsePlane, this.filterOf('near'), waves('near waves', grids.near), grids.near);
+    const [wide] = this.transform.spread(encoder, farPlane, this.filterOf('far'), waves('far waves', grids.far), grids.far);
+    this.book.run(encoder, this.passes.through, numbers, [veiled.buffer, this.unused, near, wide, this.filterOf('sums'), out], [veiled.width, veiled.height]);
   }
 
   private anatomyFor(eye: EyeRecord, now: EyeState, pupilMm: Millimetres, pixelRad: Radians): GPUBuffer {

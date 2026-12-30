@@ -10,10 +10,18 @@ import { answers, readTags, sortsFor, TAG_WORDS, Tagged, type Asked, type Found,
 import { SearchClient, type Port } from '../../../src/search/client';
 import { serveSearch, type FromSearch, type ToSearch } from '../../../src/search/service';
 import { HOME } from '../../../src/session/universe';
-import { commonIn, LAWS } from '../../../src/universe/common';
+import { commonIn, LAWS, type Common } from '../../../src/universe/common';
 import { nowIn } from '../../../src/universe/time/now';
 import { FAMILIES, MEASURES, openIn, tagOf, TAGS, tagsOf, thingsIn, type Thing } from '../../../src/search/catalogue/tags';
 import { ALL, finder as f, look, on, run, sky, stars, tagged as g } from './catalogue';
+
+function* galaxySample(how: Common, most: number): Generator<Thing> {
+  const eta = nowIn(how).eta;
+  for (const address of sky.search({ eta, logStars: [7, 12.5], reach: 90 }, look.place!, most)) {
+    const { galaxy } = valueOf(sky.recordNow(address, eta));
+    yield { of: 'galaxy', galaxy: galaxy as Galaxy };
+  }
+}
 
 describe('the table', () => {
   it('each tag finds something in one universe or another', async () => {
@@ -40,9 +48,8 @@ describe('the table', () => {
     for (const sight of look.sights!) see({ of: 'nebula', sight });
     for (const how of [ALL, commonIn({ began: 2 })]) {
       if (!waiting(galaxyTags)) break;
-      const eta = nowIn(how).eta;
-      for (const at of sky.search({ eta, logStars: [7, 12.5], reach: 90 }, look.place!, 1500)) {
-        see({ of: 'galaxy', galaxy: valueOf(sky.recordNow(at, eta)).galaxy as Galaxy });
+      for (const galaxy of galaxySample(how, 1500)) {
+        see(galaxy);
         if (!waiting(galaxyTags)) break;
       }
     }
@@ -53,7 +60,16 @@ describe('the table', () => {
     const none = commonIn({}); expect(TAGS.filter(t => !openIn(t, none)).map(t => t.need)).toEqual(TAGS.filter(t => t.need).map(t => t.need)); for (const s of f.atHand().slice(0, 400)) for (const x of thingsIn(f.system(s), none)) for (const t of tagsOf(x)) expect(tagOf(t.id)!.need).toBeUndefined();
   });
   it('numbers are read only of what has them, and lie on their sliders but for a few', () => {
-    const all = f.atHand().slice(0, 1000).flatMap(s => thingsIn(f.system(s), ALL)); for (const m of MEASURES.filter(m => m.id !== 'stars')) { const v = all.filter(x => m.of.includes(x.of)).map(x => m.read(x)).filter((n): n is number => n !== null); expect(v.length, m.id).toBeGreaterThan(100); expect(v.every(Number.isFinite)).toBe(true); expect(v.filter(n => n < m.least || n > m.most).length / v.length, m.id).toBeLessThan(.3); expect(m.read({ of: 'comet' } as Thing)).toBeNull(); }
+    const all = f.atHand().slice(0, 1000).flatMap(star => thingsIn(f.system(star), ALL));
+    all.push(...galaxySample(ALL, 300));
+    for (const measure of MEASURES) {
+      const values = all.filter(thing => measure.of.includes(thing.of)).map(thing => measure.read(thing)).filter(value => value !== null);
+      expect(values.length, measure.id).toBeGreaterThan(100);
+      expect(values.every(Number.isFinite), measure.id).toBe(true);
+      const outside = values.filter(value => value < measure.least || value > measure.most);
+      expect(outside.length / values.length, measure.id).toBeLessThan(.3);
+      expect(measure.read({ of: 'comet' } as Thing), measure.id).toBeNull();
+    }
   });
 });
 describe('the search', () => {

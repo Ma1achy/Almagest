@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { failed, succeeded } from '../../../../src/core/result';
 import { emit, stripOf } from '../../../../src/engine/sound/emit';
-import type { StripAnswer } from '../../../../src/engine/sound/mix/strips.worker';
+import type { StripAnswer } from '../../../../src/engine/sound/mix/strips/make.worker';
 import type { WorkletCommand } from '../../../../src/engine/sound/mix/protocol';
 import { pageDoors, SoundStage, type Doors } from '../../../../src/engine/sound/stage';
 import { steps } from '../../../../src/universe/time/clock';

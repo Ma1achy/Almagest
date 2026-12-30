@@ -1,3 +1,4 @@
+import { hasWorkers, work } from '../../engine/run/jobs';
 import { browserShelf } from '../../engine/run/memory/shelf';
 import type { StellarRoot } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/census';
 import { cosmologyIn } from '../../universe/common';
@@ -7,7 +8,7 @@ import { placeParts } from '../../universe/address/place-key';
 import { nowAt } from '../../universe/time/now';
 import { questionKey, rememberStar, starNote } from './notes';
 import { BoundedMap } from '../../core/memory/cache';
-import { attempt, broken, failed, succeeded } from '../../core/result';
+import { attempt, attemptAsync, broken, failed, succeeded } from '../../core/result';
 import { spawn } from '../../core/workers/spawn';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import type { Answer } from '../../universe/address/faces';
@@ -26,7 +27,8 @@ const waits = new Map<number, { face: string; rootKey?: string; answer(reply: Re
 let worker: Worker | undefined, next = 0;
 const unavailable = (face: string, cause: unknown) => ({ kind: 'not-loaded' as const, face, why: String(cause) });
 
-const localCatalogue = () => typeof Worker === 'undefined' && typeof document === 'undefined';
+const localCatalogue = () => typeof document === 'undefined' &&
+  (typeof Worker === 'undefined' || !hasWorkers() && 'importScripts' in globalThis);
 
 const delivered = new BoundedMap<string, number>(HELD_DRAWS);
 function start() {
@@ -46,7 +48,9 @@ function start() {
   return hand;
 }
 
-async function request(ask: StarQuestion | DrawQuestion, face: string, source?: DrawSource, rootKey?: string, root?: StellarRoot): Promise<Reply> {
+async function request(
+  ask: StarQuestion | DrawQuestion, face: string, source?: DrawSource, rootKey?: string, root?: StellarRoot,
+): Promise<Answer<StarReading | PreparedStars>> {
   if (typeof Worker === 'undefined') return failed(unavailable(face, 'This page cannot start the star worker.'));
   const made = source && !delivered.has(source.key) ? await source.read() : undefined;
   if (made && !made.ok) return made;
@@ -69,6 +73,17 @@ async function request(ask: StarQuestion | DrawQuestion, face: string, source?: 
 export async function readStar(ask: StarQuestion): Promise<Answer<StarReading>> {
   const known = starNote(ask);
   if (known) return succeeded(known.reading);
+  if (hasWorkers()) {
+    const visit = visitFor(ask.seed, ask.how);
+    const jobs = work();
+    if (!visit) {
+      const reader = await attemptAsync(() => import('../../session/workers/stars'), cause => unavailable('ages', cause));
+      return reader.ok ? reader.value.crewStar(jobs, ask) : reader;
+    }
+    const reply = await visit.star(ask);
+    if (reply.ok) rememberStar({ key: questionKey(ask), reading: reply.value }, jobs);
+    return reply;
+  }
   const read = visitFor(ask.seed, ask.how)?.draw;
   const parts = placeParts(ask.address);
   const now = nowAt(ask.how, ask.moment, cosmologyIn(ask.how));
@@ -94,11 +109,16 @@ export async function readDraw(ask: DrawQuestion, visit?: Pick<StarQuestion, 'se
   return prepared.getOrMake(key, async () => {
     const read = visit && visitFor(visit.seed, visit.how)?.draw;
     const draw = visit && read ? read({ address: ask.galaxy, etaMpc: visit.etaMpc }) : undefined;
-    const reply = await request(ask, 'star-tree', draw);
+    const reply = hasWorkers() ? await prepare(ask, draw, visit) : await request(ask, 'star-tree', draw);
     if (!reply.ok) {
       prepared.delete(key);
       return reply;
     }
     return 'bright' in reply.value ? { ok: true, value: reply.value } : broken('Return the prepared stellar draw from its worker.');
   });
+}
+
+async function prepare(question: DrawQuestion, source?: DrawSource, visit?: Parameters<typeof readDraw>[1]): Promise<Answer<PreparedStars>> {
+  const reader = await attemptAsync(() => import('../../session/workers/stars'), cause => unavailable('star-tree', cause));
+  return reader.ok ? reader.value.crewDraw(work(), question, source, visit) : reader;
 }

@@ -32,3 +32,14 @@ it('rejects inline HG/Cornette-Shanks phase functions in TS/WGSL and rounded con
   expect(faults('src/makers/built/made/rust/src/little/orb.rs', 'let pm = 0.1194 * (1.0 - g * g) / (2.0 + g * g) * (1.0 + c * c) / (1.0 + g * g - 2.0 * g * c).powf(1.5);'))
     .toEqual([expect.objectContaining({ rule: 'phase', line: 1, what: 'rounded phase normalisation constant' })]);
 });
+
+it('rejects light over a squared distance in metres, folded or written out', () => {
+  for (const law of ['let i = w / (4.0 * PI * distM * distM);', 'let i = (w / (4.0 * PI * distM)) / distM;', 'let i = w / dist / dist;', 'flux = light.xyz / (4.0 * PI * distanceSquared);', 'let e = ((w * k) / (c * radM)) / radM / radM;'])
+    expect(faults('src/kinds/sky/lamp.wgsl', law), law).toEqual([expect.objectContaining({ rule: 'falloff', line: 1 })]);
+});
+
+it('leaves divisions kept apart, other units and lengths over lengths alone', () => {
+  for (const law of ['let i = max(w / (4.0 * PI * distM), vec3f(0.0)) / distM;', 'let i = point_irradiance(w, distM);', 'let s = p / (r * r);', 'let t = rayM / distM;', 'let u = (aM - bM) / stepM;'])
+    expect(faults('src/kinds/sky/lamp.wgsl', law), law).toEqual([]);
+  expect(faults('src/core/physics/light/falloff.wgsl', 'return x / distM / distM;')).toEqual([]);
+});

@@ -1,3 +1,5 @@
+import type { Bands } from '../../../../core/physics/light/emission/bands';
+import { bandsKey } from '../../../../engine/render/picture/bands';
 import { attemptAsync } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
 import { jobKey, type Jobs } from '../../../../engine/run/jobs/queue';
@@ -11,6 +13,13 @@ interface Entry {
   used: boolean;
   stop: AbortController;
   made?: MadeBrick;
+}
+
+const keys = new WeakMap<Bands, string>();
+function keyOfBands(bands: Bands): string {
+  let key = keys.get(bands);
+  if (!key) keys.set(bands, key = bandsKey(bands));
+  return key;
 }
 
 export function bricksAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request'>, wake: () => void) {
@@ -42,7 +51,7 @@ export function bricksAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request'>
     get held() { return entries; },
     need(address: string, body: string, moment: Moment, box: Fill, errorPx: number) {
       const request = { seed: universe.seed, how: universe.how, ticks: written(moment), address: body, revision, box };
-      const key = jobKey(cloudJobs, 'brick', request);
+      const { bands, ...shape } = box, key = jobKey(cloudJobs, 'brick', { ...request, box: shape }) + (bands ? keyOfBands(bands) : '');
       const previous = entries.get(key);
       if (previous) {
         previous.used = true;

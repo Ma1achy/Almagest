@@ -7,8 +7,8 @@ import type { Peoples, SettlementScope } from '../../../makers/built/settlements
 import type { Answer, Face, Take, UniverseAsked } from '../../../universe/address/faces';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
 import { atPlace } from '../../run/fields/addressed';
-import { peopleSites, worldPlans } from './world-plan';
-import { routedRegions } from './world-routes';
+import { peopleSites, worldPlans } from './world/plan';
+import { routedRegions } from './world/routes';
 
 export async function openPeoples(take: Take, { how }: UniverseAsked): Promise<Face<Peoples>> {
   const worldPlan = worldPlans(take);

@@ -3,16 +3,19 @@ import { mockGpuDevice } from '../../../../helpers/gpu';
 import { surfaceOf } from '../../../../../../src/session/star-systems/surface';
 import { picturesOf } from '../../../../../../src/session/plug/pictures';
 import { worldFor } from '../../../../../../src/engine/run/fields/near';
+import { answerJobs, type CrewPort } from '../../../../../../src/engine/run/jobs/crew';
+import { stopWork, supplyWorkers } from '../../../../../../src/engine/run/jobs';
 import { samplePatch } from '../../../../../../src/kinds/land/planet/land/ground/patch';
 import { groundSamples } from '../../../../../../src/kinds/land/planet/land/page/samples';
 import { FlatHost, FlatScene } from '../../../../../../src/engine/render/debug-picture/pass.gpu';
-import { grid } from '../../../../../../src/engine/render/debug-picture/sphere';
+import { grid } from '../../../../../../src/engine/render/debug-picture/surface/sphere';
 import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 import { makeFrame } from '../../../../../../src/engine/render/frame/world';
 import { Lease } from '../../../../../../src/engine/render/gpu/lease.gpu';
 import { GROUND_CELL_M } from '../../../../../../src/engine/render/matter/surface/ground';
 import { PictureMatter } from '../../../../../../src/engine/render/matter/surface/binding.gpu';
+import { depositJobs } from '../../../../../../src/engine/render/matter/surface/deposit-jobs';
 import { flightFrames } from '../../../../../../src/universe/time/scene-frames';
 import { steps } from '../../../../../../src/universe/time/clock';
 import { expect, it, vi, afterEach } from 'vitest';
@@ -26,6 +29,8 @@ import { placeKey } from '../../../../../../src/universe/address/place-key';
 import { keyOf } from '../../../../../../src/universe/catalogue';
 import { NONE } from '../../../../../../src/universe/common';
 import { valueOf } from '../../../../names/value';
+import { finishShaders } from './shader-ready';
+import { attemptAsync } from '../../../../../../src/core/result';
 
 const { seed, where, moment } = valueOf(findPlace('ground'));
 const address = placeKey({ galaxy: keyOf(where.galaxy), star: where.star!.in, body: where.body });
@@ -78,10 +83,27 @@ it('lights the dated ground from its own sky and places the opposite side in sha
   expect(valueOf(later.incident({ direction, cellM: 1 }, bands)).sun).not.toEqual(sun);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { stopWork(); vi.unstubAllGlobals(); });
 
 it('lights the selected ground page at low sun and holds its reading across the worker boundary', async () => {
   const { device, canvas, write } = mockGpuDevice();
+  const run = answerJobs(depositJobs(() => take));
+  supplyWorkers(() => {
+    const port: CrewPort = {
+      terminate() {},
+      postMessage(call) {
+        if (!('job' in call)) return;
+        void attemptAsync(async () => {
+          const { reply, move } = await run(structuredClone(call));
+          return structuredClone(reply, { transfer: move });
+        }, cause => ({ kind: 'worker-copy', cause } as const)).then(reply => {
+          const data = reply.ok ? reply.value : { id: call.id, error: String(reply.error.cause) };
+          port.onmessage?.(new MessageEvent('message', { data }));
+        });
+      },
+    };
+    return port;
+  });
   const ages = valueOf(await take('ages')), light = valueOf(await take('light'));
   const dated = valueOf(await ages.of({ address, moment }));
   const { radiusM, land } = surfaceOf(dated.system!.system, dated.body!);
@@ -126,9 +148,11 @@ it('lights the selected ground page at low sun and holds its reading across the 
   expect(reading.faults).toEqual([]);
   expect(flat.picture.waiting).toBe(true);
   await awake;
-  flat.prepare(frame);
-  flat.draw(frame);
-  expect(reading.faults).toEqual([]);
+  await finishShaders(flat.picture, wake => { flat.onPicture = wake; }, () => {
+    flat.prepare(frame);
+    flat.draw(frame);
+    expect(reading.faults).toEqual([]);
+  });
   expect(flat.picture.waiting).toBe(false);
   const packed = write.mock.calls.find(([b]) => b.label === 'Ground pages')![2] as ArrayBuffer;
   const rows = new Float32Array(packed, 4 * HEADER);

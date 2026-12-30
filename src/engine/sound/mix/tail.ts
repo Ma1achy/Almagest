@@ -1,6 +1,6 @@
 import { draw } from '../../../core/random/chain';
 import { add as along, across, cross, dot, len, scale as mul, sub, type Vector3 } from '../../../core/math/vec';
-import { cellRayDirections } from '../room/rays';
+import { cellRayDirections } from '../room/paths/rays';
 import { BAND_HZ, bandsOf } from '../../../makers/shared/sound/wave/bands';
 import type { Bands, Metres, Seconds, Tail, UnitVec3 as Vec3 } from '../room/faces';
 import { keeps } from '../medium/index';

@@ -1,3 +1,6 @@
+// source: half the diagonal of a pixel, the least width that no row of pixel centres can miss
+const FAR_TRUNK_HALF_PX: f32 = 0.71;
+
 fn far_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = far_wood_piece_read(piece);
   let row = far_wood_read(it.row);
@@ -25,7 +28,9 @@ fn far_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let across = select(-1.0, 1.0, k == 1u || k == 2u || k == 4u);
     let high = select(0.0, 1.0, k == 2u || k == 4u || k == 5u);
     let way = select(vec2f(c, s), vec2f(-s, c), v >= 6u);
-    let half_ = max(one.size * body[3], 0.4 * far * it.pixel) * mix(1.15, 0.4, high);
+    let real = one.size * body[3] * mix(1.15, 0.4, high);
+    let half_ = max(real, FAR_TRUNK_HALF_PX * far * it.pixel);
+    corner_share = real / half_;
     return Vertex(one.at + vec3f(way * across * half_, high * one.size * mix(body[0], body[1], 0.55)), normalize(vec3f(way * across + 0.7 * vec2f(-way.y, way.x), 0.0)), vec2f(0.5, high * one.size * mix(body[0], body[1], 0.55)), 0u, 0.5, own);
   }
   if (it.level == 0u) {

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../src/core/result';
 import { direction, nodeAt, CELLS } from '../../../../src/core/math/geometry/cube';
 import { cellLevel } from '../../../../src/engine/run/things/place';
-import { GROUND_SIDE } from '../../../../src/engine/render/debug-picture/sphere';
+import { GROUND_SIDE } from '../../../../src/engine/render/debug-picture/surface/sphere';
 import { KELP_RECORD } from '../../../../src/makers/life/reef/records';
 import { reefWorld } from '../../../../src/session/things/reef';
 import { steps } from '../../../../src/universe/time/clock';

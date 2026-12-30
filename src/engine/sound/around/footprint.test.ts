@@ -31,7 +31,7 @@ it('keeps a distinct band in a crowded field and attenuates high notes behind fo
   const { loudest } = await import('../room/solve');
   const { throughFoliage } = await import('../room/foliage');
   const { worldOf, source, ears } = await import('../../../../tests/unit/engine/sound/mix/ways-kit');
-  const { traceStraightPaths } = await import('../room/straight');
+  const { traceStraightPaths } = await import('../room/paths/straight');
   const world = worldOf({}), listener = ears(0, 0, 1), one = source(10, 0, 1, 'one');
   one.power = [0, 0, 0, 0, 0, 0, 1, 0];
   const other = source(10, 0, 1, 'step');

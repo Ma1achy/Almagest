@@ -1,6 +1,6 @@
 import { f16BitsToF32 } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/half';
 import { describe, expect, test } from 'vitest';
-import { gamerFormula, gamerLutR16 } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer-lut';
+import { gamerFormula, gamerLutR16 } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer/lut';
 import { defaultDustFieldParams, dustField, type DustFieldParams } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/field';
 import {
   gamerMeanKey, gamerRow, gamerTable, GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerG, gamerLogPhi, gamerMean,

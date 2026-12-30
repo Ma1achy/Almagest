@@ -155,7 +155,7 @@ it.each(['heap','oom'] as const)('reduces quality after %s pressure, on the same
   expect(adapters).toHaveLength(1);
   expect(adapters[0]!.device.destroy).not.toHaveBeenCalled();
   expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('level 1'));
-  expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced splat budget'));
+  expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced point budget, tile cache and resolution'));
 });
 
 it('asks once and takes a device that comes late, while boot goes on after 15 s', async () => {

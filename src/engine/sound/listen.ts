@@ -5,7 +5,7 @@ import type { Decibels, Hertz, OutputMode, Seconds, SoundScene } from './room/fa
 import type { SoundFault } from './hear';
 import { applyPackedScene, makeMixer, mixBlock, resetMixer, setMixerClock, setMixerExposure } from './mix/mixer.hot';
 import { packSoundScene, Rows, splitMoment, type MixControls } from './mix/protocol';
-import { hasStrip, layStrip } from './mix/strips.hot';
+import { hasStrip, layStrip } from './mix/strips/cache.hot';
 
 export interface Listening {
   readonly start: Moment;

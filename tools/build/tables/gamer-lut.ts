@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { GAMER_BANDS, GAMER_DEFAULTS, GAMER_LANES, gamerBandOf, gamerMeanKey, gamerTable } from '../../../src/makers/cosmos/galaxy/physics/dust/gamer';
-import { digest, gamerFormula, gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../../src/makers/cosmos/galaxy/physics/dust/gamer-lut';
+import { digest, gamerFormula, gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../../src/makers/cosmos/galaxy/physics/dust/gamer/lut';
 const bands = [GAMER_DEFAULTS, GAMER_LANES].flatMap(g => Array.from({ length: GAMER_BANDS }, (_, b) => ({ g: gamerBandOf(g, b), b })));
 const means = { of: bands.map(({ g }) => gamerMeanKey(g, GAMER_LUT_ASSET_PARAMS.ratio)), mean: bands.map(({ g, b }) => gamerTable(g, GAMER_LUT_ASSET_PARAMS.ratio, b).measured()) };
 writeFileSync(new URL('../../../src/makers/cosmos/galaxy/physics/data/gamer/mean.json', import.meta.url), JSON.stringify(means) + '\n');

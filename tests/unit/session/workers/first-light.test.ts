@@ -1,0 +1,49 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { visibleBands } from '../../../../src/core/physics/matter/substances/paint';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
+import type { Opening } from '../../../../src/engine/render/frame/choice';
+import type { GalaxyMatterAsk } from '../../../../src/engine/render/volume/scene/jobs';
+import type { LuminousSpace } from '../../../../src/engine/render/volume/scene/radiance';
+import { DEBUG } from '../../../../src/engine/run/config/debug-overlay';
+import type { Waiting } from '../../../../src/session/inquiry';
+import type { AgesAsk } from '../../../../src/session/workers/catalogue-plan';
+import { frameWorker } from './worker';
+
+afterEach(async () => {
+  (await import('../../../../src/engine/run/jobs')).stopWork();
+  vi.unstubAllGlobals();
+});
+
+it('opens a lit galaxy before its star population is made', async () => {
+  const address = '10/273/448/247/0', finished = new Set<string>();
+  const groups: number[] = [];
+  let release!: () => void;
+  const coarse = new Promise<undefined>(done => { release = () => done(undefined); });
+  const held = new Promise<never>(() => {});
+  const worker = await frameWorker({ at: address, seed: 1 }, call => {
+    if (call.job === 'ages') groups.push((call.data as AgesAsk).ticks.length);
+    if (call.source === 'catalogue addresses') return;
+    if (call.job === 'matter' && (call.data as GalaxyMatterAsk).side === 64) return coarse;
+    return held;
+  }, call => finished.add(call.source + '/' + call.job), 8);
+  const { opened } = await worker.next((m): m is { opened: Opening } => 'opened' in m);
+  await vi.dynamicImportSettled();
+  const request = { address, time: 0n, camera: defaultCamera(96, 60), frames: opened.frames, debug: DEBUG, seed: 1,
+    viewChanged: true, wake: true, litStars: true, picture: true, pictureBands: visibleBands };
+  const waiting = await worker.ask({ ...request, inquire: { of: 'late' } });
+  const told = waiting.told as Waiting;
+  expect(told.late.map(row => row.what)).toContain('galaxy coarse matter');
+  const matter = told.jobs.find(row => row.job === 'matter');
+  expect(matter?.askedBy).toContain('frame');
+  expect(matter?.askedPx).toBeGreaterThan(0);
+  expect(told.jobs.some(row => row.job === 'regions')).toBe(true);
+  expect(finished.has('catalogue addresses/age')).toBe(true);
+  expect(groups).toEqual([680]);
+  release();
+  const reply = await worker.ask(request);
+  expect(reply.reading.faults).toEqual([]);
+  const light = (reply.spaces as LuminousSpace[]).find(space => space.light?.address === address)?.light;
+  expect(light?.parts[0]?.side).toBe(64);
+  expect(finished).not.toContain('galaxy/made');
+  expect([...finished].sort()).toEqual(['catalogue addresses/age', 'catalogue addresses/ages', 'catalogue addresses/record', 'light-picture/matter']);
+}, 120000);

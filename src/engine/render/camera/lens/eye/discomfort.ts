@@ -9,8 +9,11 @@ export function ratingOf(lamps: readonly LampFelt[], usedToCdM2: CandelaPerM2): 
   return felt > 0 ? Math.min(9, 5 - 2 * Math.log10(felt)) : 9;
 }
 
+// source: ESTIMATE: by itself an eye narrows to about half of its 9 mm. Further shut, the lit lids lie over most of a 45 degree view
+const MOST_SQUINT = 0.65;
+
 // source: ESTIMATE: no table of lid opening against the rating was found. Lids begin to narrow where glare stops being admissible and stand almost at their squint when it is unbearable; Yamin Garreton et al. (2015) found the opening to fall steadily with the light at the eye (r = -.5)
-export const squintFor = (rating: number): UnitInterval => Math.min(0.9, Math.max(0, (5 - rating) / 4) * 0.8);
+export const squintFor = (rating: number): UnitInterval => Math.min(MOST_SQUINT, Math.max(0, (5 - rating) / 4) * 0.8);
 
 // source: Stiles-Holladay veil of a lamp at the gaze, 10 lux / degree^2
 export const veilOf = (lamps: readonly LampFelt[]): CandelaPerM2 => lamps.reduce((sum, { lux, fromGazeDeg }) => sum + (10 * lux) / Math.max(1, fromGazeDeg) ** 2, 0);

@@ -50,12 +50,14 @@ it('sends the moving eye without a scene or a generation number', async () => {
 
 it('counts an answer as late until it comes, though no frame is drawn after it', async () => {
   const { visit, render, reply, flat } = await flight();
+  const heldLate = flat.answer!.late;
   visit.camera.azDeg += 90;
   render();
-  const { late } = flat.numbers;
-  expect(late).toBeGreaterThan(0);
+  expect(flat.host.lightWaiting).toBe(true);
+  expect(flat.numbers.late).toBe(heldLate + 2);
   reply(1);
-  expect(flat.numbers.late).toBe(late - 1);
+  expect(flat.host.lightWaiting).toBe(true);
+  expect(flat.numbers.late).toBe(flat.answer!.late + 1);
 });
 
 it('draws still frames without reserving a row and counts page, worker and device capacities on request', async () => {

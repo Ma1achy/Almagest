@@ -7,7 +7,7 @@ import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { reflectAt, tops } from '../living/giants/model';
 import type { Planet } from '../../../../makers/land/planet-sites/living/record';
-import { giantDriftedAt } from '../../../../makers/land/weather/giants';
+import { giantDriftedAt } from '../../../../makers/land/weather/giant/index';
 import type { GiantRecord, WeatherWorld } from '../../../../makers/land/weather/records';
 import type { Moment } from '../../../../universe/time/clock';
 import { LAM, sumsOf, type Sends } from '../../../../engine/simulate/light/visible-bands';

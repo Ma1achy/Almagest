@@ -1,4 +1,4 @@
-// source: Groeneboom & Dahle 2014 GAMER octave rotations and lacunarities (makers/cosmos/galaxy/physics/dust/gamer.ts).
+// source: Groeneboom & Dahle 2014 GAMER octave rotations and lacunarities (makers/cosmos/galaxy/physics/dust/gamer/index.ts).
 const GAL_GAMER_ROT = array<mat3x3f, 16>(
   mat3x3f(-0.473264061, -0.593883593, 0.650633081, 0.819166414, -0.568353948, 0.077072532, 0.324017768, 0.569452428, 0.755470991),
   mat3x3f(0.022056906, -0.419102993, 0.907670741, -0.487977197, 0.787885593, 0.375652164, -0.872577646, -0.451208348, -0.187134385),
@@ -96,7 +96,7 @@ struct GalThreads {
   first: f32,
 }
 
-// source: makers/cosmos/galaxy/physics/dust/gamer.ts, from cloud/galaxy-real 129a8dc23: the finer bands run along the coarser strands, and each eddy has the shear of its own turnover.
+// source: makers/cosmos/galaxy/physics/dust/gamer/index.ts, from cloud/galaxy-real 129a8dc23: the finer bands run along the coarser strands, and each eddy has the shear of its own turnover.
 const GAL_LANE_WARP: f32 = 0.03;
 const GAL_LANE_SQUEEZE: f32 = 1.2;
 
@@ -118,7 +118,7 @@ fn galUnseen(unresolved: vec2f, driven: vec2f) -> f32 {
   return min(1.0, sqrt(dot(unresolved, 1.0 / max(driven, vec2f(1e-20))) / select(1.0, 2.0, driven.y > 0.0)));
 }
 
-// source: makers/cosmos/galaxy/physics/dust/gamer.ts gamerDrive, no eddy is larger than its layer.
+// source: makers/cosmos/galaxy/physics/dust/gamer/index.ts gamerDrive, no eddy is larger than its layer.
 fn galGamerDrive(r: f32, reach: vec2f, freq: f32) -> f32 {
   if (r >= reach.x) { return 1.0; }
   return 1.0 - smoothstep(0.0, 1.0, 1.0 / (max(reach.y + (1.0 - reach.y) * r / reach.x, 0.25) * freq) - 1.0);

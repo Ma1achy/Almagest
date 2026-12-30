@@ -2,7 +2,7 @@ import { stellarView } from '../../../../src/engine/render/camera/flight/stellar
 import { valueOf } from '../../names/value';
 import { expect, it } from 'vitest';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
-import { FlatStars } from '../../../../src/engine/render/debug-picture/stars';
+import { FlatStars } from '../../../../src/engine/render/debug-picture/points/stars';
 import { madeGalaxy } from '../../../../src/engine/render/web/galaxy-work';
 import { pointRows } from '../../../../src/engine/render/light/lens/sky/points';
 import { makeGalaxyPopulation } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';

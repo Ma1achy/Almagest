@@ -24,11 +24,11 @@ export const UNEVEN = {
   gaps: 1, gapKpc: [.6, 1.8],
   forks: .5, fork: [.45, .8],
   offset: [.25, .5, 1.5],
-  // source: Savchenko & Reshetnikov 2013 and Diaz-Garcia+2019, as collected in backup/asymmetry: spread of the pitch of each stretch of an arm (grand design, many arms), its fall per e-fold of radius and the spread of that, and the most it departs
+  // source: Savchenko & Reshetnikov 2013 and Diaz-Garcia+2019, backup/asymmetry: arm pitch spread, fall and its spread per e-fold of radius, and maximum departure.
   kinks: [.1, .18], fall: [-.08, .05], bend: .35,
   // source: Zaritsky+2013, the heavy side has the stronger and longer arms; the most it may tell
   heavy: .5,
-  // source: Elmegreen & Efremov 1996 and Grosbol & Dottori 2012, births along an arm come in complexes (kpc) that stand near one another; how far apart in their own sizes, and the share that is born between them, are assumed
+  // source: Elmegreen & Efremov 1996 and Grosbol & Dottori 2012, sizes of birth complexes in kpc. Separation in complex widths and the share born between complexes are assumed.
   complex: [.3, 1], apart: 3, between: .12,
   // source: ESTIMATE, backup/asymmetry: light of a bar's one end over the other's, and of one side of a ring over the other
   ends: [.12, .6, .35], ring: [.08, .75, .3],
@@ -60,7 +60,9 @@ export function unevenWarp(p: ProceduralGalaxyParams, winding: number): Pick<Gal
 
 export const PITCH_ROWS = 129, PITCH_REACH = 4;
 function bentArm(seed: number, id: number, s: number, tanPitch: number, many: number): Float64Array {
-  const sigma = UNEVEN.kinks[0] + many * (UNEVEN.kinks[1] - UNEVEN.kinks[0]), fall = UNEVEN.fall[0] + UNEVEN.fall[1] * normal(seed, 43), pitch = Math.atan(tanPitch), step = PITCH_REACH / (PITCH_ROWS - 1);
+  const sigma = UNEVEN.kinks[0] + many * (UNEVEN.kinks[1] - UNEVEN.kinks[0]);
+  const fall = UNEVEN.fall[0] + UNEVEN.fall[1] * normal(seed, 43);
+  const pitch = Math.atan(tanPitch), step = PITCH_REACH / (PITCH_ROWS - 1);
   const kinks: [number, number][] = [], out = new Float64Array(PITCH_ROWS);
   for (let x = .12 + .2 * draw(seed, id), j = 0, last = 0; x < PITCH_REACH && j < 16; x += .18 + .2 * draw(seed, id + 1, j), j++) {
     const next = sigma * normal(seed, id + 2, 2 * j);
@@ -142,7 +144,11 @@ export function unevenTable(ctx: GalaxyStructureContext, layerKpc: (kpc: number)
     );
     const r25 = (ctx.gas?.tables.profiles.r25 ?? 4 * d1 * k) / k, bias = Math.min(UNEVEN.heavy, amp);
     const heavy = [.45, .7, .95].reduce((sum, f) => sum + Math.cos(armAngle(ctx, a, f * r25) - phase1(f * r25)) / 3, 0), end = Math.exp(.18 * s * normal(seed, id + 4)) * (1 + .5 * bias * heavy);
-    return { id, own: s * sigma * normal(seed, id) + s * bias * heavy, births: birthsAlong(seed, id + 24, k, sin, start, 4.6 * d1 * end, s), wide: s * UNEVEN.width[0] * normal(seed, id + 2), end, gaps };
+    return {
+      id, own: s * sigma * normal(seed, id) + s * bias * heavy,
+      births: birthsAlong(seed, id + 24, k, sin, start, 4.6 * d1 * end, s),
+      wide: s * UNEVEN.width[0] * normal(seed, id + 2), end, gaps
+    };
   });
   const level = Math.log(arms.reduce((sum, { own }) => sum + Math.exp(own), 0) / Math.max(1, n));
   for (const arm of arms) arm.own -= level;

@@ -75,6 +75,7 @@ export function bareImports(files, imports, resolved, from = base, forbidden = p
     }
   };
   for (const file of pending) walk(file, false);
+  const firstFiles = [...seen].sort();
   for (const file of asked) walk(file, true);
-  return { bytes, files: [...seen].sort(), violations };
+  return { bytes, firstFiles, files: [...seen].sort(), violations };
 }

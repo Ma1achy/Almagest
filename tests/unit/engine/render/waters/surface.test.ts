@@ -1,4 +1,4 @@
-import froth from '../../../../../src/engine/render/waters/froth.wgsl?raw';
+import froth from '../../../../../src/engine/render/waters/foam/froth.wgsl?raw';
 import harmonic from '../../../../../src/engine/render/clear/harmonic.wgsl?raw';
 import glitter from '../../../../../src/engine/render/clear/glitter.wgsl?raw';
 import attenuation from '../../../../../src/engine/render/clear/attenuation.wgsl?raw';
@@ -10,7 +10,7 @@ import { fresnel } from '../../../../../src/core/physics/light/fresnel.twin';
 import { failed, succeeded } from '../../../../../src/core/result';
 import type { Spot } from '../../../../../src/universe/address/faces';
 import { FlatScene, WATER_VERTEX_WORDS } from '../../../../../src/engine/render/debug-picture/scene';
-import { GROUND_SIDE } from '../../../../../src/engine/render/debug-picture/sphere';
+import { GROUND_SIDE } from '../../../../../src/engine/render/debug-picture/surface/sphere';
 import { resolveWgslModule } from '../../../../../src/engine/render/gpu/wgsl-modules';
 import type { GroundSamples } from '../../../../../src/engine/render/matter/gives';
 import { cornerWaves, pageWaves, waterFaces } from '../../../../../src/engine/render/waters/record';
@@ -20,9 +20,9 @@ import { waterLightAt } from '../../../../../src/makers/land/waters/light/incide
 import beckmann from '../../../../../src/core/physics/light/within/beckmann.wgsl?raw';
 import erf from '../../../../../src/core/math/integration/erf.wgsl?raw';
 import fresnelWgsl from '../../../../../src/core/physics/light/fresnel.wgsl?raw';
-import mirror from '../../../../../src/engine/render/waters/mirror.wgsl?raw';
-import surface from '../../../../../src/engine/render/waters/surface.wgsl?raw';
-import wavesWgsl from '../../../../../src/engine/render/waters/waves.wgsl?raw';
+import mirror from '../../../../../src/engine/render/waters/surface/mirror.wgsl?raw';
+import surface from '../../../../../src/engine/render/waters/surface/shade.wgsl?raw';
+import wavesWgsl from '../../../../../src/engine/render/waters/surface/waves.wgsl?raw';
 import { eastNorthAt } from '../../../../../src/makers/land/waters/compass';
 import { evaluate3DLatticeModes, latticeSizeM } from '../../../../../src/makers/land/waters/sea/wave-modes';
 import { valueOf } from '../../../names/value';
@@ -64,10 +64,10 @@ function record(windMS: number, bedM: number) {
 
 const sources = {
   'core/physics/light/within/beckmann.wgsl': beckmann,
-  'engine/render/waters/froth.wgsl': froth,
+  'engine/render/waters/foam/froth.wgsl': froth,
   'engine/render/clear/harmonic.wgsl': harmonic,
   'engine/render/clear/glitter.wgsl': glitter,
-  'engine/render/clear/attenuation.wgsl': attenuation, 'core/math/integration/erf.wgsl': erf, 'core/physics/light/fresnel.wgsl': fresnelWgsl, 'engine/render/waters/mirror.wgsl': mirror, 'engine/render/waters/surface.wgsl': surface };
+  'engine/render/clear/attenuation.wgsl': attenuation, 'core/math/integration/erf.wgsl': erf, 'core/physics/light/fresnel.wgsl': fresnelWgsl, 'engine/render/waters/surface/mirror.wgsl': mirror, 'engine/render/waters/surface/shade.wgsl': surface };
 const LOOKS = 8;
 // Looks from 8 deg to 80 deg above the water, toward and across the sun; under water, up from below at the same slopes.
 function shade(words: readonly number[], under: boolean) {
@@ -79,7 +79,7 @@ function shade(words: readonly number[], under: boolean) {
     const v = [0, 1, 2].map(k => Math.sin(elevation) * up[k]! * (under ? -1 : 1) + Math.cos(elevation) * (Math.cos(bearing) * east[k]! + Math.sin(bearing) * north[k]!));
     eyes.set([...v, 3], 4 * i);
   }
-  const code = `${resolveWgslModule('engine/render/waters/surface.wgsl', sources)}
+  const code = `${resolveWgslModule('engine/render/waters/surface/shade.wgsl', sources)}
 @group(0) @binding(0) var<storage, read> given: array<vec4f, 6>;
 @group(0) @binding(1) var<storage, read> eyes: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> answer: array<vec4f>;

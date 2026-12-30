@@ -17,6 +17,7 @@ export function commandVisit(s: BareSession, waits: Waits, steer: () => Promise<
     tools,
     pictures: picturePort.get(s),
     camera: () => structuredClone(s.camera),
+    seenThrough: () => s.flat?.host.instrument?.reading,
     look(camera) { Object.assign(s.camera, camera); s.markDirty(); },
     setMoment(moment) { s.clock.now = moment; s.markDirty(); },
     async go(address): Promise<Result<void, AnswerFault>> {

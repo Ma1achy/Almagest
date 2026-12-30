@@ -1,6 +1,6 @@
 // #import ./solid/noise.wgsl
 // #import ./solid/columns.wgsl
-// #import ./solid/blocks.wgsl
+// #import ./solid/blocks/shape.wgsl
 // #import ./solid/crag.wgsl
 // #import ./solid/boulders.wgsl
 

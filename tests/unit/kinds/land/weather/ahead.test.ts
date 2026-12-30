@@ -9,6 +9,7 @@ import { plugs } from '../../../../../src/session/plug/cards';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { atPlace } from '../../../../../src/engine/run/fields/addressed';
 import { NONE } from '../../../../../src/universe/common';
+import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
 import { steps, written } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
 
@@ -46,6 +47,19 @@ it('queues each dated box once, rejects stale results and reports crew failures'
   ahead.begin();
   ahead.begin();
   expect(ahead.held.size).toBe(0);
+  jobs.stop();
+});
+
+it('lights a cloud in the bands of the picture, and again when the picture is seen in others', async () => {
+  const sent: BrickRequest[] = [], jobs = new Jobs({ size: 1, stop() {}, run: async (_, _job, data) => { sent.push(data as BrickRequest); return { result: { ok: true, value: undefined }, fillMs: 1 }; } });
+  const ahead = bricksAhead(universe, jobs, () => {}), eyeM = [0, 0, 0] as const, redder = { ...visibleBands, z: 0.1 };
+  for (const bands of [visibleBands, structuredClone(visibleBands), redder]) ahead.need('cell', address, moment, { ...box, eyeM: [...eyeM], bands }, 2);
+  await new Promise(done => setTimeout(done, 20));
+  expect(sent.map(({ box: { bands } }) => bands!.z)).toEqual([0, 0.1]);
+  const lit: unknown[] = [], clouds = { volume: (...[, , bands]: unknown[]) => { lit.push(bands); return { ok: true, value: undefined }; } };
+  fillVolume(clouds as never, sent[1]!.box);
+  fillVolume(clouds as never, { ...box, eyeM: [...eyeM] });
+  expect(lit).toEqual([redder, visibleBands]);
   jobs.stop();
 });
 

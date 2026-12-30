@@ -1,6 +1,6 @@
 import type { PlaceContext } from '../../../engine/run/things/kind';
 import type { Lamp } from '../../../core/physics/light/emission/lamp';
-import { grownCell } from '../../../engine/run/things/made-land';
+import { grownCell } from '../../../engine/run/things/ground/made';
 import type { Ground as Grown } from '../../../makers/life/flora/sites/grown';
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../../makers/shared/laid/shapes';

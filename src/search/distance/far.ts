@@ -36,16 +36,19 @@ export class FarStars {
   }
 
   point(g: Address, place: StarPlace, draw?: GalaxyDraw, cache?: PointCache) {
-    const field = this.model(g, draw);
+    const field = this.model(g, draw, cache?.record);
     if (!field.ok) return field;
     const star = field.value.lookup(place, cache);
     return star.ok ? succeeded({ star: star.value, unitPc: field.value.unitPc }) : star;
   }
 
-  private model(g: Address, draw?: GalaxyDraw): Answer<CatalogueField> {
+  model(g: Address, draw?: GalaxyDraw, supplied = draw?.record): Answer<CatalogueField> {
     const key = keyOf(g), saved = this.fields.get(key);
-    if (saved instanceof CatalogueField) return succeeded(saved);
-    const record = draw ? succeeded(draw.record) : this.sky.recordNow(g, this.now.eta);
+    if (saved instanceof CatalogueField) {
+      if (draw) saved.supply(draw);
+      return succeeded(saved);
+    }
+    const record = supplied ? succeeded(supplied) : this.sky.recordNow(g, this.now.eta);
     if (!record.ok) return failed({ kind: 'nothing-there', address: key, what: record.error.message });
     const { galaxy, address } = record.value;
     const law = cosmologyIn(this.how);

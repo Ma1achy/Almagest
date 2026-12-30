@@ -6,8 +6,8 @@ import { failed } from '../../../../src/core/result';
 
 const camera = () => ({ width: 320, height: 240, mode: 'fly', azDeg: 0, inclDeg: 0, zoom: 1, orbitDistance: 1, flyPos: [0, 0, 0], flyQuat: [0, 0, 0, 1], fovYDeg: 50 });
 const sound = () => ({
-  gpu: { phase: 'ready' }, camera: camera(), clock: { now: 0n, seconds: 0 }, held: false, changed: false, uncapped: false,
-  flat: { waiting: false, numbers: { framesPerSecond: 60, worstMs: 5, late: 0, error: '' }, host: { stats: { frame: 1 }, bytes: 1 },
+  gpu: { phase: 'ready' }, camera: camera(), clock: { now: 0n, seconds: 0 }, debug: {}, held: false, changed: false, uncapped: false,
+  flat: { waiting: false, startup: { firstLightMs: 1 }, numbers: { framesPerSecond: 60, worstMs: 5, late: 0, error: '' }, host: { stats: { frame: 1 }, bytes: 1 },
     answer: { reading: { late: [], faults: [], over: 0, chosen: {}, eye: { address: 'a' } } } },
 });
 const lineOf = (of: string, session: ReturnType<typeof sound>) => CORE_CHECKS.map(check => check(session as never)).find(line => line.of === of)!;

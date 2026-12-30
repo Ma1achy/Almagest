@@ -4,7 +4,7 @@ import type { Quat } from '../../../core/physics/matter/types';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 import { LEAF_M, substance } from '../../../core/physics/matter/substances/index';
 import { plantGround } from '../../../engine/simulate/life/plant-ground';
-import { madeShare } from '../../../engine/run/things/made-land';
+import { madeShare } from '../../../engine/run/things/ground/made';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { inFrame, standing } from '../../../core/physics/frames/stand';
 import { smooth } from '../../../makers/life/flora/kit';

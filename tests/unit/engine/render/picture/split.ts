@@ -14,16 +14,27 @@ interface Sweep extends SplitFrame {
   readonly phase?: number;
   readonly round?: number;
   readonly sparse?: Float32Array;
+  readonly lose?: number;
+  readonly batches?: readonly { readonly first: number; readonly count: number }[];
 }
 
-export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep, body, runs, edit = code => code, stride = 1, phase = 0, round = 0, sparse }: Sweep): Float32Array {
+export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep, body, runs, edit = code => code, stride = 1, phase = 0, round = 0, sparse, lose, batches }: Sweep): Float32Array {
   const packed = valueOf(packLightScene(scene, view, 512 << 20, TILE)), { width, height, tileCount } = packed;
-  const blocks = TILE / stride, cells = tileCount * blocks * blocks, across = [tileCount * blocks, blocks] as const;
-  const buffers = (run: number, spaces: Float32Array) => [composeUniformWords(packed, 0, tileCount, stride, phase, stride > 1, round, 0, { run, runs }), packed.views, packed.tileData, packed.primitives,
-    packed.cloudBricks, spaces, packed.surfaceHits, sparse ?? new Float32Array(width * height * RADIANCE_PIXEL_BYTES / 4), packed.volumeStore];
-  let spaces: Float32Array = new Float32Array(Math.max(1, cells * runs) * SPACE_PIXEL_BYTES / 4);
-  for (let run = 0; run < runs; run++) spaces = drawNative(edit(composeCode(body, 'body')), buffers(run, spaces), across, 2, 5);
-  return drawNative(edit(composeCode(deep, 'deep')), buffers(runs, spaces), across, 2, 7);
+  const crowded = packed.tileData.slice();
+  if (lose !== undefined) for (let t = 0; t < tileCount; t++) {
+    const first = crowded[4 * t + 1]!, end = first + crowded[4 * t + 2]! + crowded[4 * t + 3]!;
+    for (let i = first; i < end; i++) if (crowded[i]! >>> 28 === lose) crowded[i] = 0xf0000000;
+  }
+  const blocks = TILE / stride, sent = batches ?? [{ first: 0, count: tileCount }], most = Math.max(...sent.map(({ count }) => count));
+  let walked = sparse ?? new Float32Array(width * height * RADIANCE_PIXEL_BYTES / 4), spaces: Float32Array = new Float32Array(Math.max(1, most * blocks * blocks * runs) * SPACE_PIXEL_BYTES / 4);
+  for (const { first, count } of sent) {
+    const across = [count * blocks, blocks] as const;
+    const buffers = (run: number, tiles = packed.tileData) => [composeUniformWords(packed, first, count, stride, phase, stride > 1 ? 'next' : 'all', round, 0, { run, runs }), packed.views, tiles, packed.primitives,
+      packed.cloudBricks, spaces, packed.surfaceHits, walked, packed.volumeStore];
+    for (let run = 0; run < runs; run++) spaces = drawNative(edit(composeCode(body, 'body')), buffers(run, crowded), across, 2, 5);
+    walked = drawNative(edit(composeCode(deep, 'deep')), buffers(runs), across, 2, 7);
+  }
+  return walked;
 }
 
 export const immediate = (code: string) => code.replace('if (s0.x == gridStopM)', 'if (false)');
@@ -33,5 +44,5 @@ export function finish(scene: LightScene, walked: Float32Array, stride = 1) {
   const uniform = resolveUniformWords(width, height, stride, !!scene.surfaceHits);
   const hits = scene.surfaceHits?.data ?? new Float32Array(SURFACE_HIT_FLOATS);
   const history = new Float32Array(width * height * HISTORY_PIXEL_BYTES / 4);
-  return drawNative(resolveCode(), [uniform, walked, hits, history, new Float32Array(walked.length)], [width, height], 2);
+  return drawNative(resolveCode(), [uniform, walked, hits, history, new Float32Array(walked.length), new Uint32Array(1)], [width, height], 2, 4);
 }

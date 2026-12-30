@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { projectPoint3DToScreen } from '../../../../src/engine/render/camera/flight/state';
 import { cameraIn } from '../../../../src/engine/render/camera/flight/view-axes';
+import { selectView } from '../../../../src/engine/render/views/view-choice.dev';
 import { systemOfFrame, SystemRecords } from '../../../../src/engine/run/worlds/records';
 import { systemFrame } from '../../../../src/session/star-systems/scene';
 import { systemMap } from '../../../../src/session/map/system';
@@ -8,6 +9,9 @@ import { SECOND } from '../../../../src/universe/time/clock';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { visit } from '../../session/visit';
+
+vi.mock('../../../../src/engine/run/worlds/records', importOriginal =>
+  importOriginal<typeof import('../../../../src/engine/run/worlds/records')>());
 
 vi.mock('../../../../src/session/web/reach', async original => ({
   ...await original<typeof import('../../../../src/session/web/reach')>(), REACH: [0, 0, 0, 0, 0, 0, 0],
@@ -34,7 +38,8 @@ it('delivers paths and letters through the page worker, then moves the discs wit
   await settle();
   const travel = await session.visit();
   expect(travel.visitSaved({ ...spec, at: [.1, .2, .3] })).toBe(true);
-  travel.go('');
+  expect(travel.go('')).toBe(true);
+  selectView(session, 'bare');
   await settle();
   const { scene, numbers } = session.flat!;
   expect(numbers.error).toBe('');

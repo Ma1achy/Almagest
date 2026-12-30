@@ -1,4 +1,5 @@
 import { cbrt, exp, log } from '../../math/det.ts';
+import { PHASE_DENSITIES_KG_M3 } from './substances/tables/phase-density.ts';
 
 // source: CRC Handbook, carbon dioxide triple point and heat of sublimation.
 export const carbonDioxideIce = { triplePressurePa: 5.18e5, triplePointK: 216.58, latentHeatJKg: 5.71e5, gasConstantJKgK: 188.9 };
@@ -33,7 +34,7 @@ export const WATER_VAPOUR: VapourRecord = {
 // source: NIST WebBook; whole-weather state.rs (Titan methane)
 export const METHANE_VAPOUR: VapourRecord & { readonly normalBoilingK: number } = {
   name: 'methane',
-  frost: { densityKgM3: 515 },
+  frost: { densityKgM3: PHASE_DENSITIES_KG_M3.methaneIce },
   normalBoilingK: 111.7,
   triplePointK: 90.69,
   triplePressurePa: 11696,
@@ -46,7 +47,7 @@ export const METHANE_VAPOUR: VapourRecord & { readonly normalBoilingK: number } 
 // source: NIST WebBook; whole-weather state.rs
 export const AMMONIA_VAPOUR: VapourRecord & { readonly normalBoilingK: number } = {
   name: 'ammonia',
-  frost: { densityKgM3: 817 },
+  frost: { densityKgM3: PHASE_DENSITIES_KG_M3.ammoniaIce },
   normalBoilingK: 239.8,
   triplePointK: 195.4,
   triplePressurePa: 6060,

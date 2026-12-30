@@ -5,11 +5,11 @@ import { childFrame, positionAt, universeFrame } from '../../../../src/core/phys
 import { failed, succeeded } from '../../../../src/core/result';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
-import { GROUND_SIDE } from '../../../../src/engine/render/debug-picture/sphere';
+import { GROUND_SIDE } from '../../../../src/engine/render/debug-picture/surface/sphere';
 import type { WorldAsk } from '../../../../src/engine/render/level/open-world';
 import type { Eye } from '../../../../src/engine/render/level/world';
 import type { GroundSamples } from '../../../../src/engine/render/matter/gives';
-import { drawWaterTile, enteringLightNmgy } from '../../../../src/engine/render/waters/mesh';
+import { drawWaterTile, enteringLightNmgy } from '../../../../src/engine/render/waters/surface/mesh';
 import { lowerWater } from '../../../../src/engine/render/waters/underlay';
 import { Underlay } from '../../../../src/kinds/land/planet/land/ground/under';
 import { waterTile } from '../../../../src/engine/render/waters/tile';

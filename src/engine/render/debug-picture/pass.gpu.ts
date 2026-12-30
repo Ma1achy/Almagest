@@ -1,11 +1,10 @@
+import { tellLost } from '../picture/work-bounds';
 import type { MarkOverlay, MarkView } from '../../../core/plugs/views';
 import type { OverlayRows } from './marks';
-import type { openMarks } from './marks.gpu';
+import type { openMarks } from './marks/pass.gpu';
 import type { GpuSurfaceHitTarget } from '../picture/screen.gpu';
-import { transportKey, type BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation-key';
-import type { LookChain } from '../camera/developed/chain.gpu';
-import type { lookedAt } from '../camera/developed/numbers';
-import type { LookId } from '../camera/graph/looks';
+import type { BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation-key';
+import type { ChosenInstrument, SeenFrom } from '../camera/chosen.gpu';
 import { FrameLight } from './light';
 import { heard, noteFault } from '../../../core/workers/spawn';
 import { attemptAsync, attempt, failed, type Result } from '../../../core/result';
@@ -22,9 +21,9 @@ import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
 import { FlatTime } from './time.gpu';
 import { FlatView, NEAR_M } from './view';
-import { uploadRows, type FlatRows } from './rows.gpu';
+import { uploadRows, type FlatRows } from './rows/upload.gpu';
 import type { FlatScene } from './scene';
-import { surfacePass } from './surface-pass.gpu';
+import { surfacePass } from './surface/pass.gpu';
 import code from './pass.wgsl?raw';
 import { BareLayers, type BareLayer, type Draw, kinds } from './draws';
 
@@ -122,7 +121,7 @@ export class FlatHost implements Host<FlatFrame> {
   private openMarks() {
     if (this.marks || this.marksOpening || this.marksFault) return;
     this.marksOpening = true;
-    const loaded = attemptAsync(() => import('./marks.gpu').then(({ openMarks }) => openMarks(this.device, this.format)),
+    const loaded = attemptAsync(() => import('./marks/pass.gpu').then(({ openMarks }) => openMarks(this.device, this.format)),
       cause => ({ kind: 'overlay module', message: 'Could not load the overlays. ' + String(cause) }));
     heard(loaded.then(opened => {
       this.marksOpening = false;
@@ -147,34 +146,24 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screen) this.screen.exact = on;
     this.redraw();
   }
-  get lightWaiting() { return this.marksOpening || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting); }
+  get lightWaiting() { return this.marksOpening || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }
   get lightStats() { return this.screen?.stats; }
-  private looks?: LookChain;
-  private lookedAt?: typeof lookedAt;
-  private observation?: BandObservation;
-  private chosenLook?: LookId;
-  private seeThroughLook() {
-    const { observation, chosenLook, looks, lookedAt } = this;
-    if (looks && lookedAt) looks.asked = chosenLook && lookedAt(observation, chosenLook);
-    return this.light.observe(looks?.asked?.obs ?? observation);
+  instrument?: ChosenInstrument;
+  private asked?: Parameters<ChosenInstrument['see']>;
+  private readonly stir = () => { this.redraw(); this.onStir?.(); };
+  onStir?: () => void;
+  see(...asked: [obs: BandObservation | undefined, chosen: string | undefined, from: SeenFrom]): boolean {
+    this.asked = asked;
+    return this.light.observe(this.instrument ? this.instrument.see(...asked) : asked[0]);
   }
-  private seenKey?: string;
-  see(obs: BandObservation | undefined, look: LookId | undefined): boolean {
-    const key = [look, obs && [obs.look, obs.displayGainMult, transportKey(obs)].join()].join('/');
-    if (this.seenKey !== key) {
-      this.seenKey = key;
-      this.observation = obs;
-      this.chosenLook = look;
-      this.redraw();
-      return this.seeThroughLook();
-    }
-    return false;
-  }
-  aim(camera: CameraState, frames: FlightFrames, galaxy: string): void {
-    this.looks?.aim(camera, frames, galaxy);
-  }
+  readonly view = new FlatView();
+  private givenChain = false;
   setCameraChain<Optical, Signal, Developed>(chain?: GpuCameraChain<Optical, Signal, Developed>) {
+    this.givenChain = true;
+    this.fitChain(chain);
+  }
+  private fitChain<Optical, Signal, Developed>(chain?: GpuCameraChain<Optical, Signal, Developed>) {
     this.applyCameraChain = screen => screen.setCameraChain(chain);
     this.screen?.setCameraChain(chain);
     this.redraw();
@@ -183,14 +172,13 @@ export class FlatHost implements Host<FlatFrame> {
   readonly webMarks: WebMarks;
   get chipMs() { return this.time?.ms ?? null; }
   get bytes() {
-    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes + (this.matter?.bytes ?? 0) + (this.screen?.bytes ?? 0) + (this.looks?.bytes ?? 0);
+    let bytes = (this.camera.buffer?.size ?? 0) + this.webMarks.bytes + (this.matter?.bytes ?? 0) + (this.screen?.bytes ?? 0) + (this.instrument?.bytes ?? 0);
     for (const host of this.picture.readings) bytes += host.bytes;
     for (const group of this.groups) bytes += group.buffer?.size ?? 0;
     // source: depth32float, the flat colour targets and the two timestamp buffers
     if (this.depth) bytes += this.depth.width * this.depth.height * 4;
     return bytes + (this.time ? 32 : 0) + (this.targets?.bytes ?? 0);
   }
-  readonly view = new FlatView();
   look?: FlatLook;
   private seen?: Pick<FlatFrame, 'camera' | 'frames'>;
   readonly writtenBy = new Float64Array(kinds.length + 1);
@@ -247,24 +235,21 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screen || this.openingScreen || this.screenFault) return;
     this.openingScreen = true;
     const loaded = attemptAsync(() => Promise.all([import('../picture/screen.gpu').then(({ openScreen }) => openScreen(this.device, this.format)),
-      import('../camera/developed/chain.gpu'), import('../camera/developed/numbers')]),
+      import('../camera/chosen.gpu')]),
       cause => ({ kind: 'light modules', message: 'Could not load the light picture. ' + String(cause) }));
     heard(loaded.then(result => {
       this.openingScreen = false;
       if (!result.ok) this.screenFault = result.error.message;
       else {
-        const [opened, { LookChain }, { lookedAt }] = result.value;
+        const [opened, { ChosenInstrument }] = result.value;
         if (!opened.ok) this.screenFault = opened.error.message;
         else if (this.destroyed) opened.value.destroy();
         else {
           this.screen = opened.value;
           this.screen.exact = this.screenExact;
-          this.lookedAt = lookedAt;
-          this.looks = new LookChain(this.device, this.wake);
-          heard(this.looks.open(), 'The look could not be opened');
-          this.seeThroughLook();
-          if (!this.applyCameraChain) this.setCameraChain(this.looks);
-          else this.applyCameraChain(opened.value);
+          this.instrument = new ChosenInstrument(this.device, this.wake, this.stir, this.view, chain => { if (!this.givenChain) this.fitChain(chain); });
+          if (this.asked) this.see(...this.asked);
+          this.applyCameraChain?.(opened.value);
         }
       }
       if (!this.destroyed && this.screenMode) this.wake();
@@ -364,6 +349,7 @@ export class FlatHost implements Host<FlatFrame> {
           if (faults && !faults.includes(prepared.error.message)) faults.push(prepared.error.message);
           else if (!faults) noteFault(prepared.error.message);
         }
+        if (frame.reading) tellLost(frame.reading.faults, this.screen.lost);
       }
     }
     scene.spectra.clean();
@@ -529,7 +515,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.destroyed = true;
     this.marks?.destroy();
     this.screen?.destroy();
-    this.looks?.destroy();
+    this.instrument?.destroy();
     this.screen = undefined;
     this.picture.destroy();
     this.matter?.destroy();

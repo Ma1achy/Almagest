@@ -5,7 +5,7 @@ import type { Page } from '../../../../makers/land/planet-sites/land/pack';
 import { datumRadiusM } from '../../../../makers/land/planet-sites/land/ground/datum';
 import { add, cross, dot, len, scale, sub, unit } from '../../../../core/math/vec';
 import { broken } from '../../../../core/result';
-import { GROUND_SIDE, gridFaces } from '../../debug-picture/sphere';
+import { GROUND_SIDE, gridFaces } from '../../debug-picture/surface/sphere';
 import type { GroundSamples } from '../gives';
 
 export { GROUND_SIDE };

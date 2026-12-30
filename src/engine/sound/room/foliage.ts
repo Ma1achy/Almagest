@@ -1,5 +1,5 @@
 import { bandsOf } from '../../../makers/shared/sound/wave/bands';
-import type { TracedPath } from './straight';
+import type { TracedPath } from './paths/straight';
 
 // source: ISO 9613-2:1996 table A.1, dense foliage attenuation in dB at 10–20 m and dB/m from 20 to 200 m, octave centres 63 Hz to 8 kHz.
 const firstDb = [0, 0, 1, 1, 1, 1, 2, 3];

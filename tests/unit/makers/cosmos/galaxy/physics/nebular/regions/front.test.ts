@@ -5,7 +5,7 @@ import {
   shellVolume, solveMean, windRadius, type FrontMap, type GasDensity,
 } from '../../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front';
 import { octDecode, octEncode, octWrap } from '../../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/octa';
-import { packFrontMap, type HiiMap } from '../../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front-map';
+import { packFrontMap, type HiiMap } from '../../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front/map';
 import { walkHiiGpu } from '../../../../../../kinds/cosmos/nebula/hii/walk';
 
 export const lumpy = (n0: number, sigma: number, scale = 1): GasDensity => {

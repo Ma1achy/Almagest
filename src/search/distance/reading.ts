@@ -6,14 +6,14 @@ import { starSeed } from '../../universe/address';
 import { placeKey } from '../../universe/address/place-key';
 import type { LocatedStar } from './field';
 
-export function catalogueStar(galaxy: string, unitPc: number, star: StarAt & { massSun?: number; atPc?: TreeStar['atPc'] }): TreeStar {
+export function catalogueStar(galaxy: string, unitPc: number, star: Omit<StarAt, 'seed'> & { massSun?: number; atPc?: TreeStar['atPc'] }): TreeStar {
   const place = star.in;
   if (!place) return broken('A catalogue star must carry its block and rank.');
   const { massSun } = star;
   if (massSun === undefined) return broken('Read stellar mass from the point or cluster that owns the rank.');
   return {
     address: placeKey({ galaxy, star: place }), place, atPc: star.atPc ?? scale(star.at, unitPc),
-    ageGyr: star.age, ironDex: star.metals, lightLsunR: star.light, massSun,
+    ageGyr: star.age, get ironDex() { return star.metals; }, lightLsunR: star.light, massSun,
     ...star.dead && { progenitorMassSun: star.dead },
   };
 }

@@ -1,5 +1,5 @@
 import { add, mix, sub, type Vector3 } from '../../../core/math/vec';
-import { gridFaces, GROUND_SIDE } from '../debug-picture/sphere';
+import { gridFaces, GROUND_SIDE } from '../debug-picture/surface/sphere';
 import type { WaterTile } from './tile';
 
 export function clipWet<V>(tile: WaterTile, pointsM: readonly Vector3[], made: (at: number, wet: number) => V | undefined,

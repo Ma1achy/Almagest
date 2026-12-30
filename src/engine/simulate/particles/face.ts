@@ -1,5 +1,5 @@
 import { len, scale, unit, type Vector3 } from '../../../core/math/vec';
-import { particleAir } from './air';
+import { particleAir } from './flight/air';
 import { byName } from '../../../core/random/chain';
 import { failed, succeeded } from '../../../core/result';
 import { standingWater, weatherSurfaceM } from '../../../makers/shared/particles/cover';
@@ -14,7 +14,7 @@ import { placeKey, placeParts } from '../../../universe/address/place-key';
 import { atPlace } from '../../run/fields/addressed';
 import { cellMiddle, cellsRound, MOST_CELLS } from '../../run/things/place';
 import { coma } from './coma';
-import { fallsAt } from './fall';
+import { fallsAt } from './flight/fall';
 
 const missing = (what: string): Answer<never> => failed({ kind: 'part-not-in-yet', what });
 const invalid = (says: string): Answer<never> => failed({ kind: 'outside-law', law: 'particle sources', says });

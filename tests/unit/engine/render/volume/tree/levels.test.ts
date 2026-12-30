@@ -1,5 +1,5 @@
 import { FlatScene } from '../../../../../../src/engine/render/debug-picture/scene';
-import type { FlatStars } from '../../../../../../src/engine/render/debug-picture/stars';
+import type { FlatStars } from '../../../../../../src/engine/render/debug-picture/points/stars';
 import { layers } from '../../../../../../src/engine/render/volume/scene/layers';
 import { expect, it } from 'vitest';
 import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';

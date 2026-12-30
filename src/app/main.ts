@@ -1,7 +1,7 @@
 import { keepWork } from '../engine/run/jobs/index';
 import { ENGINE_EVENT, type EngineNews } from '../engine/render/gpu/recovery/state';
 import { recordBuild } from '../core/runtime/build';
-import { linkedStore } from './storage/work-link';
+import { linkedStore } from './storage/work/link';
 import { recovery } from './storage/recovery';
 import { visitControls } from './visit';
 import { heard, noteFault } from '../core/workers/spawn';
@@ -14,7 +14,7 @@ import { attempt, succeeded } from '../core/result';
 import { holdEye, readEye } from './flight/eye';
 import { openingSaves, saveFor, worldDestination, worldQuery } from './destination';
 import { pictureMode } from './picture/mode';
-import { firstLightWaiting } from '../engine/render/frame/first-light';
+import { firstLightWaiting } from '../engine/render/frame/light-readiness';
 import { barePlace } from './place-reading';
 import { addressedVisit } from './flight/addressed-visit';
 import { installJobPort } from '../session/workers/job-port';

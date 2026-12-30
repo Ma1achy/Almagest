@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { able, runNative } from '../../../helpers/native';
 import { validateWgsl } from '../../../helpers/native/validate';
 import { clearHitsCode } from '../../../../../src/engine/render/clear/shader-code';
-import { thingHitsCode } from '../../../../../src/engine/render/things/hits.gpu';
+import { thingHitsCode } from '../../../../../src/engine/render/things/hits/pass.gpu';
 import { createSurfaceHitGrid, writeSurfaceHit, type SurfaceHitSample } from '../../../../../src/engine/render/picture/contract';
 import { shaders } from './codes';
 
@@ -35,6 +35,29 @@ it.runIf(able)('keeps nearer matter, converts unexposed light to watts and write
   for (const x of [1, 2]) writeSurfaceHit(grid, x, 0, { ...hit, distanceM: 5, emitterId: 73, normal: [0, 1, 0],
     emittedWm2Sr: [0, 0, 0], reflectedWm2Sr: [8, 4, 2] });
   expect(actual).toEqual(grid.data);
+});
+
+it.runIf(able)('gives a part thinner than a pixel its covered share of the light, over what lies behind it', () => {
+  const run = (share: number, cells: Float32Array) => runNative(thingHitsCode.slice(0, thingHitsCode.indexOf('@group')) + `
+@group(0) @binding(0) var<storage, read_write> cells: array<PictureHit>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  cells[id.x] = nearerThing(cells[id.x], bitcast<vec4u>(vec4f(0, ${share}, 0, 5)), vec4u(bitcast<vec3u>(vec3f(10, 20, 40)), 73u), vec3f(1));
+}`, [cells], 2);
+  const grid = () => {
+    const made = createSurfaceHitGrid(2, 1);
+    writeSurfaceHit(made, 0, 0, { distanceM: 8, emittedWm2Sr: [1, 1, 1], reflectedWm2Sr: [3, 3, 3], transmission: [0, 0, 0] });
+    return made.data;
+  };
+  for (const share of [0.25, 0.75]) {
+    const got = run(share, grid()), light = (at: number) => [0, 1, 2].map(c => got[at + 8 + c]! + got[at + 12 + c]!);
+    [10, 20, 40].forEach((own, c) => {
+      expect(light(0)[c]!).toBeCloseTo(share * own + (1 - share) * 4, 4);
+      expect(light(20)[c]!).toBeCloseTo(share * own, 4);
+      expect(got[20 + 16 + c]!).toBeCloseTo(1 - share, 6);
+    });
+    expect(got[0]).toBe(share < 0.5 ? 8 : 5);
+    expect(got[20 + 5]).toBeCloseTo(1, 6);
+  }
 });
 
 it('preserves earlier writers only after a host actually contributes hits', async () => {

@@ -10,7 +10,7 @@ import type { ClothSpec } from '../../../../../src/engine/simulate/motion/cloth'
 import type { FallingPieceSpec } from '../../../../../src/engine/simulate/motion/pieces';
 import type { WaterSurfaceSpec } from '../../../../../src/engine/simulate/motion/water';
 import { ALL_MOTION_PASSES, type MotionScene } from '../../../../../src/engine/render/motion/contract';
-import { buildBodyMesh } from '../../../../../src/engine/render/motion/mesh-builder';
+import { buildBodyMesh } from '../../../../../src/engine/render/motion/mesh/builder';
 import { openMotionHost, openMotionPass } from '../../../../../src/engine/render/motion/pass.gpu';
 import motionRenderPlug from '../../../../../src/engine/render/motion/plug';
 import { deformMotionReference, makeLookCamera } from '../../../../../src/engine/render/motion/reference';

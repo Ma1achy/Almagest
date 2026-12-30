@@ -3,23 +3,23 @@ import { CELLS, direction, nodeAt, texelM } from '../../../../src/core/math/geom
 import { dot, scale } from '../../../../src/core/math/vec';
 import { succeeded } from '../../../../src/core/result';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
-import { GROUND_SIDE } from '../../../../src/engine/render/debug-picture/sphere';
+import { GROUND_SIDE } from '../../../../src/engine/render/debug-picture/surface/sphere';
 import type { GroundSamples } from '../../../../src/engine/render/matter/gives';
-import { drawWaterTile } from '../../../../src/engine/render/waters/mesh';
+import { drawWaterTile } from '../../../../src/engine/render/waters/surface/mesh';
 import { waterTile } from '../../../../src/engine/render/waters/tile';
 import { globeOf, livingSheet } from '../../../../src/makers/land/planet-sites/living/ground/relief';
+import interiors from '../../../../src/makers/cosmos/interiors/plug';
 import { eastNorthAt } from '../../../../src/makers/land/waters/compass';
 import { facesFor } from '../../../../src/session/plug/faces';
 import type { Plug } from '../../../../src/session/plug/contract';
-import { livingPlanet } from '../../../../src/makers/land/planet-sites/living/of-body';
+import deep from '../../../../src/session/deep-field/plug';
 import waters from '../../../../src/session/waters/plug';
 import climate from '../../../../src/session/world-fields/climate/plug';
 import weather from '../../../../src/session/world-fields/weather/plug';
 import { placeKey } from '../../../../src/universe/address/place-key';
+import { systemAt } from '../../../../src/universe/births/face';
 import { NONE } from '../../../../src/universe/common';
-import { nitrogen } from '../../../../src/universe/systems/air/sea';
 import { makeSystem } from '../../../../src/universe/systems/make';
-import { gravity } from '../../../../src/universe/systems/record';
 import { steps } from '../../../../src/universe/time/clock';
 import { sayFault } from '../../../../src/session/plug/register';
 import { valueOf } from '../../names/value';
@@ -36,14 +36,13 @@ it('has three distinct generated wet worlds to check', () => {
 });
 
 it.each(worlds)('samples a generated waterline across sizes for system seed $seed', async ({ system, body }) => {
-  const planet: Plug = {
-    id: 'generated-planet', name: 'Generated planet', ticket: 'test',
-    gives: { planet: { open: async () => ({ of: async () => succeeded({
-      system, body, gravityMS2: gravity(body), meanK: body.warmth, airPa: body.air,
-      airShares: body.mix ? { ...body.mix.gases, n2: nitrogen(body.mix.gases) } : {},
-    }) }) } },
+  const generated: Plug = {
+    id: 'generated-system', name: 'Generated system', ticket: 'test',
+    gives: { births: { open: async () => ({
+      of: async ({ moment }) => succeeded(valueOf(systemAt(system.spec, moment, { datedSystem: system }))),
+    }) } },
   };
-  const take = facesFor([planet, climate, weather, waters], { seed: 11, how: NONE })(waters);
+  const take = facesFor([generated, deep, interiors, climate, weather, waters], { seed: 11, how: NONE })(waters);
   const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: body.id });
   const moment = steps(43_200);
   const giver = valueOf(await take('waters'));
@@ -51,7 +50,10 @@ it.each(worlds)('samples a generated waterline across sizes for system seed $see
   expect(opened.ok, !opened.ok ? sayFault(opened.error) : undefined).toBe(true);
   if (!opened.ok) return;
   const face = opened.value;
-  const radiusM = body.radius;
+  const crust = valueOf(await valueOf(await take('crust')).of({ address, moment }));
+  const surface = crust.surface;
+  if (!surface?.planet) expect.fail('Read the dated ground used by the water face.');
+  const { radiusM, planet: model } = surface;
   const coarseM = texelM(radiusM, 0) * CELLS / GROUND_SIDE;
   const level = Math.ceil(Math.log2(coarseM / 2));
   const cellM = texelM(radiusM, level) * CELLS / GROUND_SIDE;
@@ -74,7 +76,6 @@ it.each(worlds)('samples a generated waterline across sizes for system seed $see
   }, { direction: directionAt, cellM }));
   expect(floating.sampledSurfaceLevelM).toBe(fine.surfaceLevelM);
 
-  const model = livingPlanet(system, body);
   const globe = globeOf(model, radiusM);
   const sheet = livingSheet({ planet: model, radiusM, globe }, cubeFace, level, i * CELLS, j * CELLS, CELLS + 1, CELLS + 1);
   const pointsM: GroundSamples['pointsM'][number][] = [];

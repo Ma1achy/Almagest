@@ -1,0 +1,121 @@
+import { attempt, failed, succeeded } from '../../../../core/result';
+import type { Answer, AnswerFault } from '../../../../universe/address/faces';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
+import { computePipeline, type Compiled } from '../../gpu/pipelines.gpu';
+import { planRowDispatches, UNIFORM_ALIGN_BYTES, WORKGROUP_2D } from '../../picture/work-bounds';
+import { channelsOf } from '../../picture/bands';
+import type { SurfaceHitEncodeStep } from '../../picture/screen.gpu';
+import surfaceHit from '../../shaders/surface-hit.wgsl?raw';
+import hits from './merge.wgsl?raw';
+
+export const thingHitsCode = surfaceHit + hits;
+const fault = (cause: unknown): AnswerFault => ({ kind: 'outside-law', law: 'solid hits', says: String(cause) });
+
+// source: OURS, a shaded ground pixel took 0.8 us on an M3 with every page still coarse, so one pass of these stays near 50 ms at the worst
+const GROUND_PIXELS_PER_PASS = 65_536;
+
+export class ThingHits {
+  private textures?: { geometry: GPUTexture; radiance: GPUTexture; depth: GPUTexture };
+  private contacts?: GPUTexture[];
+  private weights?: GPUBuffer;
+
+  constructor(private readonly device: GPUDevice, private readonly pipeline: Compiled<GPUComputePipeline>) {}
+
+  static async open(device: GPUDevice) {
+    const label = 'Things in light';
+    const module = attempt(() => device.createShaderModule({ label, code: thingHitsCode }),
+      cause => ({ kind: 'pipeline', label, cause, message: 'Could not load the solid hit shader' } as const));
+    return new ThingHits(device, module.ok ? await computePipeline(device, label, {
+      label, layout: 'auto', compute: { module: module.value, entryPoint: 'joinThingHits' },
+    }) : module);
+  }
+
+  get bytes() {
+    const texture = this.textures?.depth;
+    return (texture ? texture.width * texture.height * (36 + 16 * (this.contacts?.length ?? 0)) : 0) + (this.weights?.size ?? 0);
+  }
+
+  private resize(width: number, height: number) {
+    if (this.textures?.depth.width === width && this.textures.depth.height === height) return this.textures;
+    this.destroy();
+    const make = (format: GPUTextureFormat) => this.device.createTexture({
+      label: 'Solid hits', format, size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    return this.textures = { geometry: make('rgba32uint'), radiance: make('rgba32uint'), depth: make('depth32float') };
+  }
+
+  encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[]) => number,
+    source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder) => number,
+    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView): Answer<void> {
+    if (!this.pipeline.ok) return failed(fault(this.pipeline.error.message));
+    const { width, height, buffer } = target, { device, pipeline: { value: pipeline } } = this;
+    const channels = channelsOf(bands);
+    if (!channels.ok) return channels;
+    const sent = attempt(() => {
+      const { geometry, radiance, depth } = this.resize(width, height);
+      const views = [geometry.createView(), radiance.createView()];
+      const slices = planRowDispatches(width, height);
+      const strips = source === 'ground' ? planRowDispatches(width, height, GROUND_PIXELS_PER_PASS) : [{ rowStart: 0, rowCount: height }];
+      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder) => number) => {
+        let drawn = 0;
+        for (const [i, { rowStart, rowCount }] of strips.entries()) {
+          const last = i === strips.length - 1;
+          const pass = encoder.beginRenderPass({
+            label, colorAttachments: targets.map(view => ({ view, loadOp: i ? 'load' : 'clear', storeOp: 'store' } as const)),
+            depthStencilAttachment: { view: depth.createView(), depthLoadOp: i ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last ? 'discard' : 'store' },
+          });
+          if (strips.length > 1) pass.setScissorRect(0, rowStart, width, rowCount);
+          drawn += draw(pass);
+          pass.end();
+        }
+        return drawn;
+      };
+      let contacts: GPUTextureView[] = [];
+      if (trace) {
+        this.contacts ??= ['Ground shape', 'Ground identity'].map(label => device.createTexture({
+          label, format: 'rgba32uint', size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+        }));
+        contacts = this.contacts.map(texture => texture.createView());
+        if (!raster('Ground geometry', contacts, trace)) return false;
+        if (light) contacts.push(light(encoder, contacts));
+      }
+      if (!raster('Solid hits', views, pass => paint(pass, contacts))) return false;
+      const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
+      const words = new Uint32Array(slices.length * stride / 4);
+      const floats = new Float32Array(words.buffer);
+      const weights = this.weights ??= device.createBuffer({ label: 'Solid bands', size: words.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      for (const [i, slice] of slices.entries()) {
+        const at = i * stride / 4;
+        floats.set(channels.value.wm2PerNmgy, at);
+        words[at + 3] = slice.rowStart;
+        words[at + 4] = Number(source === 'ground');
+      }
+      device.queue.writeBuffer(weights, 0, words);
+      if (!preserve) encoder.clearBuffer(buffer);
+      const join = encoder.beginComputePass({ label: 'Nearest solid' });
+      join.setPipeline(pipeline);
+      for (const [i, slice] of slices.entries()) {
+        const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+          ...views.map((resource, binding) => ({ binding, resource })),
+          { binding: 2, resource: { buffer } }, { binding: 3, resource: { buffer: weights, offset: i * stride, size: 32 } },
+        ] });
+        join.setBindGroup(0, group);
+        join.dispatchWorkgroups(Math.ceil(width / WORKGROUP_2D), Math.ceil(slice.rowCount / WORKGROUP_2D));
+      }
+      join.end();
+      return true;
+    }, fault);
+    if (!sent.ok) return sent;
+    if (sent.value) target.markWritten();
+    return succeeded(undefined);
+  }
+
+  destroy() {
+    for (const texture of Object.values(this.textures ?? {})) texture.destroy();
+    this.textures = undefined;
+    for (const texture of this.contacts ?? []) texture.destroy();
+    this.contacts = undefined;
+    this.weights?.destroy();
+    this.weights = undefined;
+  }
+}

@@ -1,3 +1,4 @@
+import { LOOK_COMPUTE_PIPELINES } from '../../../../../src/engine/render/camera/developed/chain.gpu';
 import { Collector } from '../../../../../src/engine/render/picture/collect';
 import { Hosts, type FlatFrame } from '../../../../../src/engine/render/frame/hosts';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -8,7 +9,6 @@ import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-pict
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { PictureHosts } from '../../../../../src/engine/render/frame/picture-hosts';
 import { Lease, type GpuContext } from '../../../../../src/engine/render/gpu/context.gpu';
-import { LOOK_COMPUTE_PIPELINES } from '../../../../../src/engine/render/camera/developed/chain.gpu';
 import { LIGHT_COMPUTE_PIPELINES, MAX_TILES_PER_SLICE, type GpuCameraChain } from '../../../../../src/engine/render/picture/screen.gpu';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
@@ -41,7 +41,8 @@ it('costs nothing in view bare and spreads GPU tiled work across frames in inter
   host.lightExact = true;
   expect(host.prepare(frame)).toBe(true);
   expect(host.lightWaiting).toBe(true);
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
 
   const totalTiles = Math.ceil(320 / 16) * Math.ceil(240 / 16);
@@ -108,7 +109,8 @@ it('plugs a custom typed GPU camera chain in order and reports stage refusals wi
   host.setCameraChain(customChain);
   host.lightMode = 'light';
   host.prepare(frame);
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
 
   expect(host.prepare(frame)).toBe(true);
@@ -153,6 +155,7 @@ it('reports device storage limit failures and wires pictureBands through BareRen
   const frame = { scene: pictures.flat!.scene, camera: state.camera, frames, reading, force: true };
   host.prepare(frame);
   await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + LOOK_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 0));
 
   Object.assign(sim.device.limits, { maxStorageBufferBindingSize: 1024 });

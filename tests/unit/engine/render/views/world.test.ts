@@ -16,7 +16,6 @@ import { lookLevel } from '../../../../../src/engine/render/camera/observe/tone'
 import { channelBands } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import type { ObsState } from '../../../../../src/makers/cosmos/galaxy/obs';
 import { NAMED } from '../../../../../src/ui/search/by-name';
-import { lookOf } from '../../../../../src/ui/drawing/scene-look';
 import { scenarioState } from '../../run/config/scenario-state';
 
 const take = (s: string, name: string) => { const i = s.indexOf(`fn ${name}(`), one = s.indexOf('\n', i);
@@ -51,22 +50,12 @@ it('reads the light of the world and not the sky behind it, and a fixed light wh
 const worlds = (): {
   id: string;
   scene: BodyScene }[] => [...LAND_VIEWS.map(v => v.id), ...worldSystems.map(s => s.id)].filter((x, i, a) => a.indexOf(x) === i).map(id => ({ id, scene: worldOf(id) }));
-const opened = (scene: BodyScene): LookId | undefined => { const o = first(), now = lookOf(scene.seenIn, o, null).obs ?? o;
-return besideLook(scene, now, bandsOf(now)) ? 'world' : now.look; };
+const opened = (scene: BodyScene): LookId | undefined => { const o = first(); return besideLook(scene, o, bandsOf(o)) ? 'world' : o.look; };
 it('opens no scene of a world in the look for galaxies', () => {
   expect(DEFAULT_LOOK).toBe('signature'); const all = worlds(); expect(all.length).toBeGreaterThan(90);
-  for (const { id, scene } of all) expect(['world', 'eye'], id).toContain(opened(scene));
-  for (const [id, look] of [
-    ['mars-globe', 'world'],
-    ['two-suns', 'world'],
-    ['io-night', 'world'],
-    ['orbit-terra', 'world'],
-    ['water-coast-low', 'world'],
-    ['low-orbit', 'eye'],
-    ['wet-world', 'eye'],
-    ['giant-world', 'eye']
-  ] as const) expect(opened(worldOf(id)), id).toBe(look);
-  for (const n of NAMED.filter(n => /valley|bog|vesper|meadow/.test(n.id)).slice(0, 6)) expect(opened(present(n.make(0n))), n.id).toBe('eye');
+  for (const { id, scene } of all) expect(opened(scene), id).toBe('world');
+  for (const id of ['mars-globe', 'two-suns', 'io-night', 'orbit-terra', 'water-coast-low', 'low-orbit', 'wet-world', 'giant-world']) expect(opened(worldOf(id)), id).toBe('world');
+  for (const n of NAMED.filter(n => /valley|bog|vesper|meadow/.test(n.id)).slice(0, 6)) expect(opened(present(n.make(0n))), n.id).toBe('world');
 });
 it('gives each old picture its own film and exposure', () => {
   const o = first(), bands = bandsOf(o), of = (id: string) => { const s = worldOf(id), look = besideLook(s, o, bands)!;
@@ -92,7 +81,7 @@ it('gives each old picture its own film and exposure', () => {
 it('leaves a look alone that the visitor has chosen, in every kind of scene', () => {
   for (const id of ['mars-globe', 'low-orbit', 'wet-world']) for (const look of Object.keys(LOOKS) as LookId[]) {
     const o = first(), scene = worldOf(id); installLook(o, look); o.lookChosen = true;
-    expect(lookOf(scene.seenIn, o, null)).toEqual({ obs: null, lent: null }); expect(besideLook(scene, o, bandsOf(o))).toBeUndefined();
+    expect(besideLook(scene, o, bandsOf(o))).toBeUndefined();
     if (look !== seenIn(scene)) expect(lookIn(scene, o, bandsOf(o))).toBe(LOOKS[look]);
   }
   const film = { ...first(), filmDevice: 'portra' as const, lookChosen: true }; expect(besideLook(worldOf('mars-globe'), film, bandsOf(film))).toBeUndefined();

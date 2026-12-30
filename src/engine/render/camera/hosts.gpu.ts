@@ -2,11 +2,9 @@ import type { PicturePart } from '../frame/guests';
 import type { FlatFrame, Host, HostName } from '../frame/hosts';
 import type { Lease } from '../gpu/context.gpu';
 import { depthOfFieldRangeM, focusBreathingScale } from './capture/focus';
-import { DEFAULT_VISIBLE_BANDS } from './capture/input';
 import { builtInInstrumentRecords } from './capture/presets';
 import type { CameraStageSwitches, InstrumentRecord } from './capture/records';
-import type { GpuCameraChain as PictureCameraChain } from '../picture/screen.gpu';
-import { CameraPictureChain, type GpuCameraChain, type GpuRadianceTarget, type LampSeen } from './picture-chain.gpu';
+import { CameraPictureChain, type GpuCameraChain } from './picture-chain.gpu';
 import { computeCameraPixelScaleArcsec } from './optics';
 
 export interface CameraHostHandle extends Host<FlatFrame> {
@@ -105,25 +103,4 @@ export function lensPicturePart(instrument?: InstrumentRecord, stages?: CameraSt
 
 export function telescopePicturePart(instrument?: InstrumentRecord, stages?: CameraStageSwitches): PicturePart {
   return { name: 'Telescope optics', host: 'telescope', open: lease => openTelescopeHost(lease, instrument, stages) };
-}
-
-export type SeenFrom = Pick<GpuRadianceTarget, 'meanRgb' | 'adaptingCdM2' | 'viewerS' | 'nearestDepthM' | 'behind'> & {
-  readonly moment: bigint;
-  readonly pixelScaleArcsec: number;
-  readonly lamps: readonly LampSeen[];
-};
-
-export function chainForPicture(chain: CameraPictureChain, seen: () => SeenFrom): PictureCameraChain<unknown, unknown, unknown> {
-  type Steps = { [Stage in 'optics' | 'sensor' | 'film' | 'look']: Parameters<CameraPictureChain[Stage]>[0] };
-  const at = ({ encoder }: { readonly encoder: GPUCommandEncoder }) => ({ encoder, moment: seen().moment });
-  return {
-    optics: (scene, step) => {
-      const { moment, lamps, ...facts } = seen();
-      const sources = lamps.map(lamp => chain.brightSource(lamp, facts.pixelScaleArcsec));
-      return chain.optics({ ...scene, bands: DEFAULT_VISIBLE_BANDS, channels: DEFAULT_VISIBLE_BANDS.length, ...facts, sources }, { encoder: step.encoder, moment });
-     },
-    sensor: (image, step) => chain.sensor(image as Steps['sensor'], at(step)),
-    film: (signal, step) => chain.film(signal as Steps['film'], at(step)),
-    look: (developed, step) => chain.look(developed as Steps['look'], at(step)),
-  };
 }

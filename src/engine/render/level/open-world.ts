@@ -1,7 +1,7 @@
 import type { Jobs } from '../../run/jobs/queue';
 import type { MarkView } from '../../../core/plugs/views';
 import type { CameraState } from '../camera/flight/state';
-import type { Take } from '../../../universe/address/faces';
+import type { PlaceAsked, Take } from '../../../universe/address/faces';
 import type { WebRequest } from '../../../universe/web/gives';
 import type { BareRequest } from '../frame/choice';
 import type { BodyScene } from '../../simulate/worlds/scene';
@@ -26,6 +26,7 @@ export interface OpenWorld {
   readonly faults?: readonly string[];
   readonly count?: number;
   readonly held?: unknown;
+  prime?(place: PlaceAsked): void;
   begin?(request: BareRequest): void;
   news?(request: BareRequest): boolean;
   levels(ask: WorldAsk): Readonly<Record<string, WorldLevel<Cell>>>;

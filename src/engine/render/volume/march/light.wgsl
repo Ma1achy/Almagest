@@ -1,4 +1,5 @@
 // #import ../../shaders/phase.wgsl
+// #import ../../../../core/physics/light/falloff.wgsl
 // #import ./types.wgsl
 // #import ./air.wgsl
 // #import ./closure.wgsl
@@ -252,7 +253,7 @@ fn volumeLightStep(
         let dist2 = dot(delta, delta);
         let dist = sqrt(max(dist2, 1e-6));
         lampDir = delta / dist;
-        flux = flux / (4.0 * VOL_PI * (dist2 + max(lamp.angularRadiusRad * lamp.angularRadiusRad, 1.0)));
+        flux = point_irradiance(flux, sqrt(dist2 + max(lamp.angularRadiusRad * lamp.angularRadiusRad, 1.0)));
       }
       let toLamp = volumeLampDepth(
         bound, boundIndex, pointM, lampDir, li, footM, jitter, tauCam, medium.roughness, cell,
@@ -297,7 +298,7 @@ fn volumeLightStep(
       );
       let depths = toLamp.depths;
       res.mediumReads += toLamp.steps; res.shadowSteps += toLamp.steps; res.lightReads += toLamp.lightReads;
-      let g = fStep / (4.0 * VOL_PI * (dist2 + max(lamp.angularRadiusRad * lamp.angularRadiusRad, 1.0)))
+      let g = point_irradiance(vec3f(fStep), sqrt(dist2 + max(lamp.angularRadiusRad * lamp.angularRadiusRad, 1.0))).x
         * (0.30 * exp(-0.16 * depths.x) + 0.95 / (1.0 + 0.11 * depths.x));
       accum += lamp.fluxNmgy * albedo * g;
       continue;

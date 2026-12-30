@@ -14,7 +14,7 @@ import type { OpeningPlace } from './address';
 interface Started { opened: Opening; tile: LatticeCell; emissionEtaMpc: number }
 
 export interface Sought { start: Start; now: Now; centre: Place }
-export function seekGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { start, now, centre }: Sought, reason: 'screen' | 'going') {
+export function seekGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { start, now, centre }: Sought, reason: 'frame' | 'going') {
   return firstGalaxy(start, now, async (wish: Wish): Promise<Result<Address, StartFault>> => {
     const answer = await jobs.request<PickAnswer>(catalogueJobs, 'pick', { ...catalogue, wish, centre }, reason);
     if (answer.ok) return answer;
@@ -33,19 +33,22 @@ export async function rememberedGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { st
   return found;
 }
 
-export async function initialGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { address, now, observer, centre, starting }: OpeningPlace): Promise<Result<Started, RecordFault | StartFault>> {
+export async function initialGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { address, now, observer, centre, starting }: OpeningPlace, prepare?: (address: string) => void): Promise<Result<Started, RecordFault | StartFault>> {
   const began = profileMs();
-  const open = (address: Address) => attemptAsync(() => jobs.request<GalaxyAnswer>(catalogueJobs, 'record',
-    { ...catalogue, address, now: { eta: now.eta }, observer }, 'screen'), (cause): RecordFault =>
-    ({ kind: 'record', address, why: String(cause), message: 'Could not open the galaxy record. ' + String(cause) }))
-    .then(answer => answer.ok ? answer.value : answer);
+  const open = (address: Address) => {
+    prepare?.(keyOf(address));
+    return attemptAsync(() => jobs.request<GalaxyAnswer>(catalogueJobs, 'record',
+      { ...catalogue, address, now: { eta: now.eta }, observer }, 'frame'), (cause): RecordFault =>
+      ({ kind: 'record', address, why: String(cause), message: 'Could not open the galaxy record. ' + String(cause) }))
+      .then(answer => answer.ok ? answer.value : answer);
+  };
   const key = JSON.stringify(['opening galaxy', catalogueKey(catalogue.seed, catalogue.causes), starting, now.eta]);
   const saved = address ? undefined : await jobs.shelf?.take(key) as { address?: unknown } | undefined;
   const named = typeof saved?.address === 'string' ? catalogueAddress(saved.address) : undefined;
   let found = address ? await open(address) : named?.ok ? await open(named.value) : undefined;
   if (!address && found && !found.ok) noteFault('Could not open the remembered galaxy', found.error.message);
   if (!address && !found?.ok) {
-    const picked = await seekGalaxy(jobs, catalogue, { start: starting, now, centre }, 'screen');
+    const picked = await seekGalaxy(jobs, catalogue, { start: starting, now, centre }, 'frame');
     if (!picked.ok) return picked;
     found = await open(picked.value);
     if (found.ok) jobs.shelf?.give(key, { address: keyOf(picked.value) });

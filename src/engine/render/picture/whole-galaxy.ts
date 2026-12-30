@@ -11,6 +11,8 @@ export class WholeGalaxy {
   private outside = false;
 
   seenFrom(camera: CameraState, frames: FlightFrames, galaxy: string): boolean {
+    // whoever stands among the bodies of a star sees no galaxy as a whole, however far theirs lies from this one
+    for (let own = camera.place?.at.frame ?? null; own; own = own.parent) if (own.kind === 'system') return this.outside = false;
     const frame = frames.known.find(({ id }) => id === galaxy);
     if (!frame) return this.outside;
     const distance = len(cameraEye(cameraIn(camera, frames, frame)));

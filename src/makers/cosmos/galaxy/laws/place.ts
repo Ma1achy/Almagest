@@ -1,21 +1,18 @@
 import { G } from '../../../../core/physics/dynamics/units';
-import { failed, succeeded, type Result } from '../../../../core/result';
+import { succeeded, type Result } from '../../../../core/result';
 import { smoothstep01 } from '../../../../core/math/smooth';
-import { YEAR_S, seconds, type Moment } from '../../../../universe/time/clock';
+import type { Moment } from '../../../../universe/time/clock';
 import { type Atom } from '../../../../universe/elements';
 import { ELEMENTS, composition } from '../physics/abundances';
 import { qPAH, rVFromDensity } from '../../../../core/physics/light/dust/composition';
 import { coldFraction, coldNormalisation } from '../physics/gas/structure/mixture';
 import { nebularTemperature } from '../physics/gas/light/nebula';
-import { unevenAt } from '../physics/gas/flow/uneven';
 import { dispersionHI, dispersionH2, verticalAt } from '../physics/gas/flow/vertical';
 import { burst } from '../physics/nebular/bunch';
 import { birthChance } from '../physics/nebular/census';
 import { clusterTop } from '../physics/nebular/chain';
 import { PHASE_NH } from '../physics/nebular/regions/fields';
 import { evalBarSweptGap } from '../subsystems/galaxy-field';
-import { evalSpiralResponse } from '../subsystems/disc/stellar-response';
-import { evalDiscWarpZ } from '../subsystems/disc/warp';
 import { meetingGridAt, sampleMeetingMatter } from './local/parcels';
 import {
   GEV_CM3_PER_MSUN_PC3,
@@ -34,8 +31,8 @@ import {
   type WarmthPlaceState,
 } from './types';
 import { clamp } from '../../../../core/math/vec';
-import { type GalaxyLaws, buildLocalInventory, circularSpeedAtKpc, patternAt } from './face';
-import { computeStarsAtPlace } from './local/populations';
+import { type GalaxyLaws, circularSpeedAtKpc } from './face';
+import { stellarPlace } from './local/stellar-place';
 import { potentialAtPointKm2S2 } from './local/potential';
 import { fieldsAt } from './local/magnetism';
 
@@ -44,36 +41,16 @@ export function galaxyAt(
   pointKpc: Vec3Kpc,
   moment: Moment = laws.record.referenceMoment,
 ): Result<GalaxyPlaceState, GalaxyLawsError> {
-  if (pointKpc.length !== 3 || !pointKpc.every(Number.isFinite)) {
-    return failed({ kind: 'bad-coordinates', where: laws.record.address, values: [...pointKpc] });
-  }
-
+  const sample = stellarPlace(laws, pointKpc, moment);
+  if (!sample.ok) return sample;
+  const {
+    rKpc, rawPhi, deltaGyr, deltaMyr, corotationKpc, omegaPattern, patternPhi, patXKpc,
+    patYKpc, sx, sy, sz, sR, heightAboveWarpKpc, armRidge, unevenSample, chem, stars,
+  } = sample.value;
   const [xKpc, yKpc, zKpc] = pointKpc;
-  const deltaSeconds = seconds(moment - laws.record.referenceMoment);
-  const deltaGyr = deltaSeconds / (1e9 * YEAR_S);
-  const deltaMyr = deltaGyr * 1000;
-
-  const rKpc = Math.hypot(xKpc, yKpc);
-  const rawPhi = Math.atan2(yKpc, xKpc);
-  const kpcPerUnit = laws.structure.units.kpcPerUnit;
   const rdKpc = Math.max(0.25, laws.record.shape.discScaleKpc);
-  const { corotationKpc, omegaPattern, turnRad } = patternAt(laws, deltaMyr);
   const winding = laws.record.shape.winding;
-  const patternPhi = rawPhi + turnRad;
-  const patXKpc = rKpc * Math.cos(patternPhi);
-  const patYKpc = rKpc * Math.sin(patternPhi);
-  const sx = patXKpc / kpcPerUnit;
-  const sy = patYKpc / kpcPerUnit;
-  const sz = zKpc / kpcPerUnit;
-  const sR = Math.hypot(sx, sy);
-
-  const warpZKpc = evalDiscWarpZ(laws.structure, sR, patternPhi) * kpcPerUnit;
-  const heightAboveWarpKpc = zKpc - warpZKpc;
-
-  const spiralResp = evalSpiralResponse(laws.structure, sR, patternPhi);
-  const armRidge = spiralResp.ridge;
   const barGap = evalBarSweptGap(laws.structure, sx, sy);
-  const unevenSample = laws.structure.uneven ? unevenAt(laws.structure.uneven, sx, sy) : null;
   const unevenGasFactor = unevenSample?.gas ?? 1;
 
   // source: closed-form gas depletion with Chabrier mass-return recycling (1 - 0.41 = 0.59, census/galaxy.ts)
@@ -149,7 +126,6 @@ export function galaxyAt(
     coldNeutralShare: cnmShare,
   };
 
-  const chem = buildLocalInventory(laws, rKpc, heightAboveWarpKpc, armRidge, deltaGyr, patternPhi);
   const neutralColdMass = gas.molecularMsunPc3 + gas.coldNeutralMsunPc3 + gas.warmNeutralMsunPc3;
   const effectiveNhForDepletion = neutralColdMass > 1e-12
     ? (gas.molecularMsunPc3 * PHASE_NH[0] + gas.coldNeutralMsunPc3 * PHASE_NH[1] + gas.warmNeutralMsunPc3 * PHASE_NH[2]) / neutralColdMass
@@ -211,8 +187,6 @@ export function galaxyAt(
     carbonShare: comp.carbon,
     extinctionRv: rv,
   };
-
-  const stars = computeStarsAtPlace(laws, rKpc, zKpc, heightAboveWarpKpc, armRidge, unevenSample?.stars ?? 1, chem, deltaGyr);
 
   // source: Kennicutt & Evans 2012 ARA&A 50 531 molecular depletion star formation + census birthChance + multiscale burst field
   const baseDepletionYr = discGas?.tables.depletion ?? 2e9;

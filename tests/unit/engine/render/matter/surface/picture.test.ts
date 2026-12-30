@@ -25,6 +25,7 @@ import { flightFrames } from '../../../../../../src/universe/time/scene-frames';
 import type { Answer, Spot } from '../../../../../../src/universe/address/faces';
 import type { SurfaceHere } from '../../../../../../src/engine/render/matter/gives';
 import { simulated } from '../../../../session/device';
+import { finishShaders } from './shader-ready';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -71,15 +72,6 @@ async function open(withAnswers: boolean, ground = false) {
   const frame = { reading, camera, frames, scene, force: false, surface, views: {} as GPUBuffer, pass, bindMatter: matter.forPass(pass) };
   return { ...sim, host, asked, frame, matter, palette, daylight, prepare: () => host.prepare({ ...frame, material: matter.begin() }),
     moved: (address: string) => moved([address]), sample, incident, stop, woke };
-}
-
-async function finishShaders(host: { readonly waiting?: boolean }, wakeWith: (wake: () => void) => void, render: () => void) {
-  do {
-    const woke = new Promise<void>(wake => wakeWith(wake));
-    render();
-    if (!host.waiting) return;
-    await woke;
-  } while (host.waiting);
 }
 
 it('keeps the parent and explains a missing picture answer', async () => {
@@ -345,6 +337,7 @@ it('draws far hits while compiling only the visible page family, then resolves g
   const { FACETS, FACET_WORDS, HEADER } = await import('../../../../../../src/engine/render/matter/surface/soil');
   Object.assign(frame.surface, { hits: true });
   const { scene, reading, camera } = frame;
+  Object.assign(camera, { width: 128, height: 128 });
   const slot = scene.soil.next();
   scene.soil.floats[slot + HEADER + FACETS * FACET_WORDS] = 1;
   reading.soil = { other: false, batches: [{ address: address.split('>ground')[0]!, frame: 0, names: ['granite'],
@@ -356,17 +349,24 @@ it('draws far hits while compiling only the visible page family, then resolves g
     setPipeline: vi.fn(), setBindGroup: vi.fn(), dispatchWorkgroups: vi.fn(), end: vi.fn(),
   }) });
   const target = { width: camera.width, height: camera.height, buffer: {} as GPUBuffer, strideFloats: 20 as const, markWritten: vi.fn() };
+  const strips = Math.ceil(target.height / Math.floor(65_536 / target.width));
+  const passes = () => (encoder.beginRenderPass.mock.calls as unknown as [GPURenderPassDescriptor][]).map(([pass]) => pass.label);
+  const twice = ['Ground geometry', 'Solid hits'].flatMap(label => Array<string>(strips).fill(label));
   const encode = () => host.encodeSurfaceHits!({ ...frame, matterFor: pass => matter.forPass(pass) },
     { target, encoder: encoder as unknown as GPUCommandEncoder });
   const coarseReady = new Promise<void>(wake => frame.surface.wake.mockImplementation(wake));
   expect(prepare()).toBe(true);
   expect(pipeline.mock.calls.map(([d]) => d.label)).toEqual(['Ground far soil']);
   await coarseReady;
+  const flatReady = new Promise<void>(wake => frame.surface.wake.mockImplementation(wake));
+  expect(prepare()).toBe(true);
+  expect(pipeline.mock.calls.map(([d]) => d.label), 'coarse ground waits for no material').toEqual(['Ground far soil', 'Ground flat']);
+  await flatReady;
   expect(prepare()).toBe(true);
   expect(reading.faults.join(' ')).toContain('Ground relief plain is compiling. Drawing far triangles.');
   encoder.beginRenderPass.mockClear();
   expect(encode()).toEqual(succeeded(undefined));
-  expect(encoder.beginRenderPass).toHaveBeenCalledTimes(1);
+  expect(passes()).toEqual(twice);
   expect(draw).toHaveBeenCalledWith(96, 1, 0, 0x80000000);
   expect(target.markWritten).toHaveBeenCalledOnce();
   await finishShaders(host, wake => frame.surface.wake.mockImplementation(wake), () => {
@@ -376,8 +376,8 @@ it('draws far hits while compiling only the visible page family, then resolves g
     expect(encode()).toEqual(succeeded(undefined));
   });
   expect(reading.faults).toEqual([]);
-  expect(encoder.beginRenderPass).toHaveBeenCalledTimes(2);
+  expect(passes()).toEqual(twice);
   expect(target.markWritten).toHaveBeenCalledOnce();
-  expect(pipeline.mock.calls.map(([d]) => d.label)).toEqual(['Ground far soil', 'Ground relief plain', 'Ground soil shading plain']);
+  expect(pipeline.mock.calls.map(([d]) => d.label)).toEqual(['Ground far soil', 'Ground flat', 'Ground relief plain', 'Ground soil shading plain']);
   host.destroy();
 });

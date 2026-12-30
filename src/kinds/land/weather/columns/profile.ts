@@ -63,7 +63,6 @@ export function openColumn(weather: Weather, waters: Answer<Waters>, light: Answ
       if (!incident.ok) return incident;
       const { others = [] } = incident.value;
       const { sources } = light.value;
-      // a named design lists its suns alone, and no body that hands their light on
       if (!sources || [incident.value, ...others].some(beam => beam.shadow < 1)) return incident;
       const reflected = echoes.get(bands) ?? reflectedBeams({ sources }, { direction: up, cellM, heightM: groundM + topM / 2 }, bands);
       echoes.set(bands, reflected);

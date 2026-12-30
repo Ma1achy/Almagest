@@ -30,7 +30,7 @@ fn galCloudMean(base: u32, p: vec3f, away: vec2f, cell: vec3f) -> f32 {
   let clouds = galHeadU(base, GALAXY_HEAD_GAS_MISC).w;
   let w = 0.25 * cell * cell;
   let across = vec3f(-away.y, away.x, 0.0);
-  let out = vec3f(away, 0.0);
+  let outward = vec3f(away, 0.0);
   var sum = 0.0;
   for (var c = 0u; c < clouds; c++) {
     let row = base + galHeadU(base, GALAXY_HEAD_PARTS).y + 4u * c;
@@ -42,8 +42,8 @@ fn galCloudMean(base: u32, p: vec3f, away: vec2f, cell: vec3f) -> f32 {
     let wide = max(A.w, max(B.w, C.w));
     if (dot(d, d) > 25.0 * (wide * wide + max(w.x, max(w.y, w.z)))) { continue; }
     let v = mat3x3f(
-      A.xyz * (A.w * A.w * A.x) + B.xyz * (B.w * B.w * B.x) + C.xyz * (C.w * C.w * C.x) + out * (w.x * away.x) + across * (w.y * across.x),
-      A.xyz * (A.w * A.w * A.y) + B.xyz * (B.w * B.w * B.y) + C.xyz * (C.w * C.w * C.y) + out * (w.x * away.y) + across * (w.y * across.y),
+      A.xyz * (A.w * A.w * A.x) + B.xyz * (B.w * B.w * B.x) + C.xyz * (C.w * C.w * C.x) + outward * (w.x * away.x) + across * (w.y * across.x),
+      A.xyz * (A.w * A.w * A.y) + B.xyz * (B.w * B.w * B.y) + C.xyz * (C.w * C.w * C.y) + outward * (w.x * away.y) + across * (w.y * across.y),
       A.xyz * (A.w * A.w * A.z) + B.xyz * (B.w * B.w * B.z) + C.xyz * (C.w * C.w * C.z) + vec3f(0.0, 0.0, w.z));
     let k = cross(v[1], v[2]);
     let det = dot(v[0], k);
@@ -88,13 +88,13 @@ struct GalGridRead { dust: vec2f, stars: vec4f }
 fn galGridAt(p: vec3f) -> GalGridRead {
   let u = (0.5 * log(max(dot(p.xy, p.xy), 1e-12)) - log(GAL_GRID_R0)) / GAL_GRID_LN;
   let corners = galCorners(vec3f(atan2(p.y, p.x) / GAL_TWO_PI, u, 0.5 * (p.z / (abs(p.z) + GAL_GRID_H) + 1.0)), GAL_GRID);
-  var out = GalGridRead(vec2f(0.0), vec4f(0.0));
+  var found = GalGridRead(vec2f(0.0), vec4f(0.0));
   for (var i = 0u; i < 8u; i++) {
     let at = GAL_GRID_WORDS * corners.cell[i];
-    out.dust += corners.share[i] * unpack2x16float(gal_work[at]);
-    out.stars += corners.share[i] * vec4f(unpack2x16float(gal_work[at + 1u]), unpack2x16float(gal_work[at + 2u]));
+    found.dust += corners.share[i] * unpack2x16float(gal_work[at]);
+    found.stars += corners.share[i] * vec4f(unpack2x16float(gal_work[at + 1u]), unpack2x16float(gal_work[at + 2u]));
   }
-  return out;
+  return found;
 }
 
 fn galSourceWord(turn: u32, cell: u32, opacity: u32) -> u32 {
@@ -162,18 +162,18 @@ fn galFillGather(cell: u32) {
         }
         let p = p0 + way.d * (s0 + 0.5 * ds);
         if (dot(p.xy, p.xy) < 207.0 && abs(p.z) < 2.0) {
-          let read = galGridAt(p);
-          let dt = read.dust.x * ds;
+          let held = galGridAt(p);
+          let dt = held.dust.x * ds;
           let e = exp(-min(k * tau, vec4f(80.0))) * galFillMean(k * dt) * ds;
           if (order == 0u) {
-            for (var g = 0u; g < 4u; g++) { light[g] += read.stars[g] / GAL_STAR_SCALE * e; }
+            for (var g = 0u; g < 4u; g++) { light[g] += held.stars[g] / GAL_STAR_SCALE * e; }
           } else if (dt > 1e-7) {
             let phase = galGasRow(gal_fill.base, log(max(length(p.xy), 1e-9) / geom.x) / geom.y, 0u).w;
-            let corners = galCorners(galLightUvw(p.xy, phase, read.dust.y), GAL_LIGHT_DIM);
+            let corners = galCorners(galLightUvw(p.xy, phase, held.dust.y), GAL_LIGHT_DIM);
             for (var b = 0u; b < 4u; b++) {
               var made = vec4f(0.0);
               for (var c = 0u; c < 8u; c++) { made += corners.share[c] * galSourceAt((order + 1u) % 2u, corners.cell[c], b); }
-              for (var g = 0u; g < 4u; g++) { light[g][b] += made[g] * read.dust.x * e[b]; }
+              for (var g = 0u; g < 4u; g++) { light[g][b] += made[g] * held.dust.x * e[b]; }
             }
           }
           tau += dt;

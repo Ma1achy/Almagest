@@ -9,19 +9,21 @@ import { cameraFocalPx, cameraFovYDeg, type CameraState } from './flight/state';
 import { eyeFrom, inspectEye } from './lens/eye/inspect';
 import { CALM_EYE, humanEye, PUPILS, type EyeRecord, type EyeState, type PupilName } from './lens/eye/record';
 import { glarePerSr, pupilDiameterMm } from './lens/eye/vision';
+import { AUTOMATIC, pageInstrument, pageInstruments } from './instruments';
 import { traceParaxialLens } from './lens/paraxial';
 import { LENS_PRESCRIPTIONS } from './lens/tables';
 import { exposureLimits, shutter } from './meter/exposure';
 import { eyeColourSense } from './picture-layout';
 
 type CameraFault = { readonly kind: 'usage'; readonly say: string } | { readonly kind: 'part-not-in-yet'; readonly what: string };
+interface CameraVisit { camera(): CameraState; look(camera: CameraState): void; seenThrough?(): object | undefined }
 interface CameraRequest {
   readonly args: readonly string[];
   readonly seed?: number;
-  readonly visit?: { camera(): CameraState; look(camera: CameraState): void };
+  readonly visit?: CameraVisit;
 }
 const misused = (say: string): Result<never, CameraFault> => failed({ kind: 'usage', say });
-const missingLive = ['Rendered exposure', 'Live GPU linear frame hookup'];
+const missingLive = ['Rendered exposure'];
 const digitalPreset = (id: string): id is keyof typeof PHYSICAL_CAMERA_PRESETS => Object.hasOwn(PHYSICAL_CAMERA_PRESETS, id);
 
 function projection(camera: CameraState) {
@@ -32,6 +34,14 @@ function visitFraming(camera: CameraState, physical: CameraState): CameraState {
   const navigation = { ...camera, focalLength_mm: undefined, sensorShortMm: undefined, framingCrop: undefined };
   const zoom = camera.mode === 'fly' ? camera.zoom : (camera.zoom * cameraFocalPx(physical)) / cameraFocalPx(navigation);
   return { ...navigation, zoom, fovYDeg: cameraFovYDeg(physical) };
+}
+
+async function choose(visit: CameraVisit, id: string): Promise<Result<unknown, CameraFault>> {
+  const found = await pageInstrument(id);
+  if (!found) return misused(`There is no camera named '${id}'. Try ${(await pageInstruments()).map(one => one.id).join(', ')}.`);
+  const seen = { ...visit.camera(), instrument: found.id === AUTOMATIC ? undefined : found.id };
+  visit.look(seen);
+  return succeeded({ instrument: found.id, name: found.name });
 }
 
 const isPupil = (name: string): name is PupilName => Object.hasOwn(PUPILS, name);
@@ -91,7 +101,7 @@ function eyeVerb([choice = 'inspect', size, third, fourth]: readonly string[], s
 export async function cameraVerb({ args, seed = 1, visit }: CameraRequest): Promise<Result<unknown, CameraFault>> {
   const [action, choice, size, third, fourth] = args;
   if (action === 'film') {
-    if (!choice) return failed({ kind: 'part-not-in-yet', what: 'live GPU film capture on the bare visit' });
+    if (!choice) return misused('Give a film, as in camera film portra400, or choose it for the page with camera portra400.');
     const record = resolveInstrumentRecord(choice);
     if (!record || record.medium.kind !== 'film') {
       return misused(`Unknown film preset '${choice}'. Try portra400, cinestill800t, trix400, sx70 or plate-iiia-j.`);
@@ -119,6 +129,7 @@ export async function cameraVerb({ args, seed = 1, visit }: CameraRequest): Prom
   }
   if (action === 'presets') {
     return succeeded({
+      page: await pageInstruments(),
       instruments: listInstrumentRecords(),
       lenses: Object.values(LENS_DESIGNS).map(l => {
         const pres = LENS_PRESCRIPTIONS[l.id];
@@ -134,6 +145,7 @@ export async function cameraVerb({ args, seed = 1, visit }: CameraRequest): Prom
       }),
     });
   }
+  if (action === 'eye' && !choice && visit) return choose(visit, 'eye');
   if (action === 'eye') return eyeVerb(args.slice(1), seed);
   if (action === 'focus') {
     const focusM = choice === 'infinity' ? Infinity : Number(choice ?? '5');
@@ -203,8 +215,8 @@ export async function cameraVerb({ args, seed = 1, visit }: CameraRequest): Prom
       processorChain: 'healthy',
       instrumentCount: listInstrumentRecords().length,
       lensDesigns: Object.keys(LENS_DESIGNS).length,
-      liveGpuFrame: 'late',
-      says: 'Unified camera optics chain (paraxial tables, wave diffraction, ray-traced flare, pyramid bokeh, eye optics) is ready; live GPU linear frame awaits light-picture adapter hookup.',
+      liveGpuFrame: 'camera NAME',
+      says: 'Every instrument record can be chosen for the page with camera NAME; its code is loaded then.',
     });
   }
   if (action === 'capture') {
@@ -241,7 +253,7 @@ export async function cameraVerb({ args, seed = 1, visit }: CameraRequest): Prom
 
   if (!visit) return misused('Open a visit before reading or changing its camera.');
   const camera = visit.camera();
-  if (action === 'read') return succeeded(projection(camera));
+  if (action === 'read') return succeeded({ instrument: camera.instrument ?? AUTOMATIC, ...projection(camera), ...visit.seenThrough?.() });
   if (action === 'lens') {
     const focalLengthMm = Number(choice), sensorShortMm = Number(size);
     const physical = { ...camera, focalLength_mm: focalLengthMm, sensorShortMm, framingCrop: 1 };
@@ -253,5 +265,6 @@ export async function cameraVerb({ args, seed = 1, visit }: CameraRequest): Prom
     visit.look(framed);
     return succeeded({ ...projection(framed), focalLengthMm, sensorShortMm });
   }
-  return misused('Choose read, lens, film, exposure, focus, flare, flash, eye, presets, capture, why or doctor.');
+  if (action && args.length === 1) return choose(visit, action);
+  return misused('Choose read, lens, film, exposure, focus, flare, flash, eye, presets, capture, why, doctor or the name of a camera.');
 }

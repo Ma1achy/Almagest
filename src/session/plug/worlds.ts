@@ -7,6 +7,7 @@ import type { OpenWorld, WorldAsk, WorldHost } from '../../engine/render/level/o
 import { pictureMode } from '../../engine/render/picture/mode';
 import { drawsMarkLayer } from '../../engine/render/debug-picture/marks';
 import type { Cell, FrameReading, WorldLevel } from '../../engine/render/level/world';
+import type { PlaceAsked } from '../../universe/address/faces';
 import type { WebRequest } from '../../universe/web/gives';
 import { groundThings } from '../worlds/ground-things';
 import { untilLoaded } from '../until-loaded';
@@ -26,7 +27,7 @@ const mayName = (id: string, level: string) => level === id || level.startsWith(
 
 export class OpenWorlds {
   private worlds: (readonly [string, OpenWorld])[];
-  private readonly asked = new Set<string>();
+  private readonly asked = new Map<string, Promise<OpenWorld>>();
   private readonly fresh = new Set<OpenWorld>();
   private readonly inactive = new Set<string>();
   private readonly under = new Map<string, readonly string[]>([['things', ['ground']]]);
@@ -47,15 +48,29 @@ export class OpenWorlds {
     for (const plug of this.later?.plugs ?? []) if (!plug.world!.under && !plug.world!.when) this.ask(plug);
   }
 
-  private ask(plug: Plug) {
-    if (this.asked.has(plug.id)) return;
-    this.asked.add(plug.id);
+  prime(place: PlaceAsked) {
+    for (const plug of this.later?.plugs ?? []) if (plug.world?.prime) {
+      this.ask(plug, place);
+    }
+  }
+
+  private ask(plug: Plug, place?: PlaceAsked) {
+    const ready = this.load(plug);
+    if (place) heard(ready.then(world => world.prime?.(place)), plug.name);
+  }
+
+  private load(plug: Plug) {
+    const asked = this.asked.get(plug.id);
+    if (asked) return asked;
     const host = this.later!.host(plug);
-    heard(untilLoaded(plug.name, () => plug.world!.open(host)).then(world => {
+    const ready = untilLoaded(plug.name, () => plug.world!.open(host));
+    this.asked.set(plug.id, ready);
+    heard(ready.then(world => {
       this.fresh.add(world);
       this.worlds = [...this.worlds, [plug.id, world] as const].sort(([a], [b]) => a < b ? -1 : 1);
       host.wake();
     }), plug.name);
+    return ready;
   }
 
   begin(request: BareRequest) {
@@ -147,7 +162,7 @@ export class OpenWorlds {
 
   get late() {
     const here = new Set(this.worlds.map(([id]) => id));
-    return [...[...this.asked].filter(id => !here.has(id) && !this.inactive.has(id)),
+    return [...[...this.asked.keys()].filter(id => !here.has(id) && !this.inactive.has(id)),
       ...this.worlds.flatMap(([id, world]) => this.inactive.has(id) ? [] : world.late ?? [])];
   }
   get faults() { return [...this.told, ...this.worlds.flatMap(([id, world]) => this.inactive.has(id) ? [] : world.faults ?? [])]; }

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { pictureMode } from '../../../../src/app/picture/mode';
-import { pictureExact, pictureLook, pictureMode as light } from '../../../../src/engine/render/picture/mode';
+import { pictureExact, pictureInstrument, pictureMode as light } from '../../../../src/engine/render/picture/mode';
 import { releaseVisit } from '../../../../tools/cli/session/release.mjs';
 
 it('opens the published picture in light with its look and only honours the camera views', () => {
@@ -8,13 +8,13 @@ it('opens the published picture in light with its look and only honours the came
     const { lightView } = pictureMode(new URLSearchParams(query), false);
     expect(lightView).toBeUndefined();
     expect(light(lightView)).toBe('light');
-    expect(pictureLook(lightView)).toBe('signature');
+    expect(pictureInstrument(lightView)).toBeUndefined();
   }
   const exact = pictureMode(new URLSearchParams('view=light-picture/exact'), false);
   expect(pictureExact(exact.lightView)).toBe(true);
   const plain = pictureMode(new URLSearchParams('view=plain'), false);
   expect(light(plain.lightView)).toBe('light');
-  expect(pictureLook(plain.lightView)).toBeUndefined();
+  expect(pictureInstrument(plain.lightView)).toBe('plain');
 });
 
 it('captures a release page without loading an agent entry point', async () => {
@@ -48,8 +48,9 @@ it('captures a release page without loading an agent entry point', async () => {
   await run({ name: 'go', args: ['storm-day'], flags: { within: '25' } });
   expect(route).toEqual({ address: '10/263/248/270/0>0/0/0/0/24222>C5', withinS: 25, arrive: false,
     flags: { at: '67590', lens: '64', height: '400', aim: '0,16', spot: '-30,9.966' } });
-  expect(view).toBe('none');
-  expect((await run({ name: 'look', args: ['ridge-fog'], flags: { within: '30' } })).value.view).toBe('none');
+  expect(view).toBe('light-picture/exact');
+  expect((await run({ name: 'look', args: ['ridge-fog'], flags: { within: '30', view: 'light-picture/plain' } })).value.view)
+    .toBe('light-picture/plain');
   expect(route.flags.at).toBe('43200');
   expect(screen).toBe(3);
 });

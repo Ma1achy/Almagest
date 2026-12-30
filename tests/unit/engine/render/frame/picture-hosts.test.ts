@@ -130,14 +130,14 @@ it('retains the worker selection for a host that needs it without asking again f
   const frames = flightFrames(1), world = new BareSelection(undefined, undefined, undefined, openWeb());
   const marks = [{ frame: frames.scene.id, position: [0, 0, 0] as [number, number, number], scope: 'ground' as const }];
   const state = { address: frames.scene.id, camera: defaultCamera(320, 240), clock: { now: 0n },
-    debug: { ...DEBUG }, flightFrames: () => frames, changeMarks: () => marks };
+    debug: { ...DEBUG, system: 'bare' }, flightFrames: () => frames, changeMarks: () => marks };
   const seen = vi.fn();
   const card = plug('surface', [], frame => seen(frame.reading?.choices));
   const load = card.picture!.open;
   card.picture!.open = async (...args) => ({ ...await load(...args), needs: ['reading'] });
   await planted([card], async () => {
     expect((await open()).ok).toBe(true);
-    const render = () => pictures.flat!.render(state, false, performance.now());
+    const render = (force = false) => pictures.flat!.render(state, force, performance.now());
     render();
     const { result, transfer } = world.answer(sent[0]!);
     deliver(structuredClone(result, { transfer }));
@@ -145,8 +145,9 @@ it('retains the worker selection for a host that needs it without asking again f
     expect(seen).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ address: 'changes', level: 'changes' })]));
     expect(sent[0]!.picture).toBe(true);
     expect(sent[0]!.look).toBeUndefined();
-    state.debug.items = true;
-    render();
+    seen.mockClear();
+    render(true);
+    expect(seen).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ address: 'changes', level: 'changes' })]));
     expect(sent).toHaveLength(1);
     pictures.destroy();
   });

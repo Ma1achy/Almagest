@@ -123,6 +123,7 @@ async function trial(visit, words, context) {
     case 'turn': case 'lens': case 'tp': case 'orbit': case 'set': case 'go': case 'goto': observed.pose = await read('where'); break;
     case 'hand': observed.debug = await read('debug'); break;
     case 'view': observed.view = (await read('view')).view; break;
+    case 'overlay': observed.overlays = (await read('overlays')).overlays; break;
     case 'hunt': case 'find': observed.to = await read('where'); break;
     case 'step': observed.cursor = (await read('passes')).cursor; break;
     case 'stop': case 'run': observed.held = (await read('state')).held; break;

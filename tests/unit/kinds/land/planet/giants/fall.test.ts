@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { valueOf } from '../../../../names/value';
 import { SOLAR_SYSTEM_PRESETS, solveInside } from '../../../../../../src/makers/cosmos/interiors/face';
-import { cloudBaseBar, deckExtinctionPerM, giantStormsAt } from '../../../../../../src/makers/land/weather/giants';
+import { cloudBaseBar, deckExtinctionPerM, giantStormsAt } from '../../../../../../src/makers/land/weather/giant/index';
 import { AMMONIA_VAPOUR, WATER_VAPOUR } from '../../../../../../src/makers/land/weather/records';
 import { saturationVapourPressurePa } from '../../../../../../src/core/physics/matter/vapour';
 import { descent } from '../../../../../../src/kinds/land/planet/giants/fall/descent';
 import { NEAR, piecesAt } from '../../../../../../src/kinds/land/planet/giants/look';
-import { fallSampleAt, type Falling } from '../../../../../../src/kinds/land/planet/giants/fall/fall';
+import { fallSampleAt, type Falling } from '../../../../../../src/kinds/land/planet/giants/fall/flow';
 import { ringPasses } from '../../../../../../src/kinds/land/planet/giants/fall/rings';
 import { SECOND } from '../../../../../../src/universe/time/clock';
 import { JUPITER } from '../../weather/worlds';

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { broken } from '../../../../src/core/result';
-import { groundDesignNames } from '../../../../src/session/worlds/design-ground';
+import { groundDesignNames } from '../../../../src/session/worlds/design/ground';
 import { flightTarget } from '../../../../src/session/flight/address';
 import { LAND_VIEWS } from '../../../../src/kinds/land/planet/land/views';
 import { NONE } from '../../../../src/universe/common';
@@ -40,7 +40,7 @@ it('gives each supplied reference picture a source and a resolved address or mis
 
 it('reads designed ground height from the same made surface and identifies missing ground history', async () => {
   const [{ designedFace }, { designNamed }, { unit, sub }, { failed }] = await Promise.all([
-    import('../../../../src/session/worlds/design-face'), import('../../../../src/session/worlds/design'),
+    import('../../../../src/session/worlds/design/face'), import('../../../../src/session/worlds/design'),
     import('../../../../src/core/math/vec'), import('../../../../src/core/result'),
   ]);
   const design = designNamed('kind-spring-pool')!;
@@ -61,7 +61,7 @@ it('reads designed ground height from the same made surface and identifies missi
 
 it('opens a registered design under the galaxy level even before flight visits it', async () => {
   const [{ designBranches, isDesignBranch }, { designNamed }, { positionAt }, { bareCamera }] = await Promise.all([
-    import('../../../../src/session/worlds/design-branches'), import('../../../../src/session/worlds/design'),
+    import('../../../../src/session/worlds/design/branches'), import('../../../../src/session/worlds/design'),
     import('../../../../src/core/physics/frames/coordinates'), import('../../../../src/session/flight/galaxy-eye'),
   ]);
   const design = designNamed('mars-ground')!;

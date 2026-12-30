@@ -131,7 +131,7 @@ describe('coarsest globe speed and worker job slicing', () => {
     const ground = new FlatGround(comet, 1959.14, () => { wakes++; }, maker);
     const view = over([1, 0, 0], 1000, 1959.14);
     const patches = ground.select(view);
-    for (const p of patches) ground.flat({ space: () => 0, triangle() {}, line() {} } as never, 0, p, 10, view);
+    for (const p of patches) ground.flat({ space: () => 0, triangle() {}, line() {} } as never, 0, p, view);
     expect(callbacks.length).toBe(6);
     const dummy: Patch = {
       heightM: new Float64Array((SIDE + 1) ** 2),

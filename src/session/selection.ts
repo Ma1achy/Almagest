@@ -10,7 +10,7 @@ import type { SystemView } from '../engine/render/level/system';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { FlatScene } from '../engine/render/debug-picture/scene';
 import { settledNews } from '../engine/render/picture/volume-shelf';
-import { FlatStars } from '../engine/render/debug-picture/stars';
+import { FlatStars } from '../engine/render/debug-picture/points/stars';
 import { StarSelection } from '../engine/render/star-life/level';
 import { emptyWebSelection } from '../engine/render/level/web';
 import { ownerBytes } from '../engine/run/memory/owner-bytes';

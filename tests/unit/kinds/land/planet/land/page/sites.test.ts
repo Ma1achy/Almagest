@@ -26,8 +26,8 @@ it('opens the six faces of a recorded world together and keeps the dated surface
   const jobs = new Jobs({ size: 4, stop() {}, async run(_, job, data) {
     calls.push(data as PageJob);
     if (job === 'form') return groundJobs.form.run(data as PageJob);
-    expect(job).toBe('patch');
-    return groundJobs.patch.run(data as PageJob);
+    expect(job).toBe((data as PageJob).relief ? 'relief' : 'patch');
+    return groundJobs[job as 'relief' | 'patch'].run(data as PageJob);
   } });
   const maker = drawnMaker(SIDE, jobs);
   const first = await maker.first!(europa, 'screen', () => 100);
@@ -174,7 +174,7 @@ it('reports outstanding visible relief and sends the largest cells first while t
     stop() {},
     ask(job, done, _, reason, pixels) {
       if (job.relief) {
-        expect(reason).toBe('sheet');
+        expect(['screen', 'sheet'], 'a page some levels up mends many pixels at once and does not wait behind bare corners').toContain(reason);
         spans.push(pixels!());
       } else done(groundJobs.patch.run({ ...job, side: SIDE }).page, 0);
     },

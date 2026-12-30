@@ -10,7 +10,7 @@ import type { FlatFrame } from '../../../../../src/engine/render/frame/hosts';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { createSurfaceHitGrid, LightScene, writeSurfaceHit } from '../../../../../src/engine/render/picture/contract';
-import { defaultViewRows } from '../../../../../src/engine/render/picture/pack';
+import { defaultViewRows, PRIM_KIND } from '../../../../../src/engine/render/picture/pack';
 import { airHost, airPart, type AirSpace } from '../../../../../src/engine/render/volume/air/part';
 import { airExtentKm } from '../../../../../src/engine/render/volume/air/record';
 import { GalaxyCells } from '../../../../../src/engine/render/volume/galaxies/cells';
@@ -112,6 +112,20 @@ it.runIf(able).each(Object.entries(views))('gives the split march the light of t
   const { light, through } = apart(split, single);
   expect(light).toBeLessThan(1e-5);
   expect(through).toBeLessThan(1e-6);
+}, 600000);
+
+it.runIf(able)('marches a body whose entry found no room in the lists of its tiles', async () => {
+  const { scene, view } = lit(await made(), 'from the ground'), frame = { deep: [galaxyPart], body: [airPart], runs: 1 };
+  const whole = drawSplit(scene, view, frame), crowded = drawSplit(scene, view, { ...frame, lose: PRIM_KIND.customVolume });
+  const without = drawSplit(scene, view, { ...frame, body: [], runs: 0 });
+  expect(apart(without, whole).through).toBeGreaterThan(0.01);
+  expect(apart(crowded, whole).through).toBeLessThan(1e-6);
+}, 600000);
+
+it.runIf(able)('marches a body the same in several batches of tiles that share one buffer', async () => {
+  const { scene, view } = lit(await made(), 'from the ground'), frame = { deep: [galaxyPart], body: [airPart], runs: 1 };
+  const whole = drawSplit(scene, view, frame);
+  expect(apart(drawSplit(scene, view, { ...frame, batches: [{ first: 1, count: 1 }, { first: 0, count: 1 }] }), whole)).toEqual({ light: 0, through: 0 });
 }, 600000);
 
 it.runIf(able)('breaks when the outer march does not skip what a body has marched', async () => {

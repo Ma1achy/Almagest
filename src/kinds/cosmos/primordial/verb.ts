@@ -120,23 +120,20 @@ export async function primordialDoctor(ask: PrimordialDoctorAsk, take?: Take): P
     return { of: 'primordial', state: 'fails', says: timeLimitWords(wall.error), next: 'first-light' };
   }
   const faceNotes: string[] = [];
+  let state: PrimordialDoctorLine['state'] = 'healthy';
   if (take) {
     for (const name of ['ages', 'light', 'galaxy', 'star-tree'] as const) {
       const got = await take(name);
       if (!got.ok && (got.error.kind === 'not-loaded' || got.error.kind === 'circle')) {
-        return { of: 'primordial', state: 'fails', says: sayFault(got.error), next: 'first-light' };
-      }
-      faceNotes.push(`${name}: ${got.ok ? 'ready' : got.error.kind}`);
+        state = 'fails';
+        faceNotes.push(sayFault(got.error));
+      } else faceNotes.push(`${name}: ${got.ok ? 'ready' : got.error.kind}`);
     }
   }
   const faceSummary = faceNotes.length ? ` (${faceNotes.join(', ')})` : '';
-  if (!wall.value) {
-    return { of: 'primordial', state: 'healthy', says: 'Before first light' + faceSummary, next: 'first-light' };
-  }
-  return {
-    of: 'primordial',
-    state: 'healthy',
-    says: `First light at ${wall.value.radiusMpc.toFixed(1)} Mpc, ${wall.value.observedTemperatureK.toFixed(4)} K${faceSummary}`,
-    next: 'early-flight --steps 8',
-  };
+  const firstLight = wall.value
+    ? `First light at ${wall.value.radiusMpc.toFixed(1)} Mpc, ${wall.value.observedTemperatureK.toFixed(4)} K`
+    : 'Before first light';
+  const next = wall.value && state === 'healthy' ? 'early-flight --steps 8' : 'first-light';
+  return { of: 'primordial', state, says: firstLight + faceSummary, next };
 }

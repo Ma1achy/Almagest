@@ -51,6 +51,7 @@ it('answers the console and the command line by one verb', () => {
   const debug = { ...DEBUG }, shown: string[] = [];
   const engine = { session: { debug, obs: { shaderDebugMode: 0 }, anticipate() {}, markDirty: () => {} }, changed: () => shown.push('changed') };
   expect(fieldCommand(engine as never, 'field galaxy.HI,planet.height height')).toBe('Fields: galaxy.HI, planet.height');
+  expect(debug.system).toBe('bare');
   expect(debug.fields!.layout).toBe('height');
   expect(fieldCommand(engine as never, 'fields geology planet')).toContain('planet.height');
   expect(fieldCommand(engine as never, 'field nothing.here')).toContain('No field nothing.here');
@@ -88,7 +89,7 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   const selection = new BareSelection(new FlatBodies(() => {}, () => maker), undefined, views, new OpenUniverse({ tree, space: { frame: universeFrame(), cell: stands.cell } }, galaxies));
   let first = true, sent: unknown;
   const frame = (text: string | undefined, bodies = false) => {
-    const data = { camera, frames: trip.flightFrames(), debug: { ...DEBUG, fields: text ? valueOf(chooseFields(text)) : undefined },
+    const data = { camera, frames: trip.flightFrames(), debug: { ...DEBUG, system: 'bare', fields: text ? valueOf(chooseFields(text)) : undefined },
       address, time: session.clock.now, viewChanged: true, seed: place.seed, ...bodies && sent !== trip.stars.scene && { bodies: trip.stars.scene },
       ...first && { font: GLYPHS } };
     first = false;

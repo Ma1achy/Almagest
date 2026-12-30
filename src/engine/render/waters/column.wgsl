@@ -1,5 +1,5 @@
-// #import ./surface.wgsl
-// #import ./waves.wgsl
+// #import ./surface/shade.wgsl
+// #import ./surface/waves.wgsl
 
 struct WaterPatch {
   tables: vec3u,

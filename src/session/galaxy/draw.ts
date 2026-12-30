@@ -1,4 +1,5 @@
 import { catalogueJobs, type CatalogueAsk, type GalaxyAnswer } from '../workers/catalogue-plan';
+import type { StarQuestion } from '../../search/distance/addressed';
 import { catalogueKey } from '../../universe/catalogue';
 import { attempt, attemptAsync, failed, succeeded } from '../../core/result';
 import { galaxyJobs, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
@@ -13,7 +14,7 @@ import { galaxyScene } from './scene';
 
 export interface DrawRequest { address: string; etaMpc: number }
 export interface GalaxyDraw extends StellarDraw { record: GalaxyRecord }
-export interface DrawMessage { draw: DrawRequest | 'hosts'; port: MessagePort }
+export interface DrawMessage { draw: DrawRequest | 'hosts' | { star: StarQuestion }; port: MessagePort }
 const unavailable = (cause: unknown) => ({ kind: 'not-loaded' as const, face: 'star-tree', why: String(cause) });
 
 export async function galaxyDraw(sky: Sky, jobs: Jobs, { address, etaMpc }: DrawRequest): Promise<Answer<GalaxyDraw>> {
@@ -26,10 +27,12 @@ export async function galaxyDraw(sky: Sky, jobs: Jobs, { address, etaMpc }: Draw
   return drawRecord(jobs, sky.key, record, params);
 }
 
-async function drawRecord(jobs: Jobs, key: string, record: GalaxyRecord, params: GalaxyAsk['params']): Promise<Answer<GalaxyDraw>> {
+async function drawRecord(jobs: Jobs, key: string, record: GalaxyRecord, params: GalaxyAsk['params'], preview = true): Promise<Answer<GalaxyDraw>> {
   const ask: GalaxyAsk = { address: keyOf(record.address), epoch: key + '@' + record.eta, params };
-  const first = await attemptAsync(() => jobs.request<FirstStars>(galaxyJobs, 'first', ask, 'going'), unavailable);
-  if (!first.ok) return first;
+  if (preview) {
+    const first = await attemptAsync(() => jobs.request<FirstStars>(galaxyJobs, 'first', ask, 'going'), unavailable);
+    if (!first.ok) return first;
+  }
   const made = await attemptAsync(() => jobs.request<GalaxyMade>(galaxyJobs, 'made', ask, 'going'), unavailable);
   if (!made.ok) return made;
   const { data, bright } = made.value;
@@ -39,13 +42,32 @@ async function drawRecord(jobs: Jobs, key: string, record: GalaxyRecord, params:
 export async function sendDraw(catalogue: CatalogueAsk, jobs: Jobs, { draw, port }: DrawMessage) {
   const reply = draw === 'hosts'
     ? await attemptAsync(() => jobs.request<ArrayBuffer>(catalogueJobs, 'savedHosts', catalogue, 'chosen'), unavailable)
+    : 'star' in draw ? await sendStar(jobs, draw.star)
     : await queuedDraw(catalogue, jobs, draw);
   const sent = attempt(() => port.postMessage(reply, reply.ok && reply.value instanceof ArrayBuffer ? [reply.value] : []), unavailable);
   if (!sent.ok) port.postMessage(sent);
   port.close();
 }
 
-async function queuedDraw(catalogue: CatalogueAsk, jobs: Jobs, { address, etaMpc }: DrawRequest): Promise<Answer<GalaxyDraw>> {
+async function sendStar(jobs: Jobs, question: StarQuestion) {
+  const reader = await attemptAsync(() => import('../workers/stars'), unavailable);
+  return reader.ok ? reader.value.crewStar(jobs, question) : reader;
+}
+
+export function galaxyWorkKey({ seed, causes, how }: CatalogueAsk) {
+  const key = catalogueKey(seed, causes);
+  return how?.systems ? JSON.stringify([key, how.systems]) : key;
+}
+
+export async function queuedDraw(catalogue: CatalogueAsk, jobs: Jobs, request: DrawRequest, preview = true): Promise<Answer<GalaxyDraw>> {
+  const found = await queuedRecord(catalogue, jobs, request);
+  if (!found.ok) return found;
+  return drawRecord(jobs, galaxyWorkKey(catalogue), found.value.record, found.value.params, preview);
+}
+
+type FoundGalaxy = Extract<GalaxyAnswer, { ok: true }>['value'];
+
+export async function queuedRecord(catalogue: CatalogueAsk, jobs: Jobs, { address, etaMpc }: DrawRequest): Promise<Answer<FoundGalaxy>> {
   const home = catalogueAddress(address);
   if (!home.ok) return failed({ kind: 'nothing-there', address, what: 'catalogue galaxy' });
   const answer = await attemptAsync(() => jobs.request<GalaxyAnswer>(catalogueJobs, 'record',
@@ -53,5 +75,5 @@ async function queuedDraw(catalogue: CatalogueAsk, jobs: Jobs, { address, etaMpc
   if (!answer.ok) return answer;
   const found = answer.value;
   if (!found.ok) return failed({ kind: 'nothing-there', address, what: found.error.message });
-  return drawRecord(jobs, [catalogueKey(catalogue.seed, catalogue.causes), JSON.stringify(catalogue.how?.systems ?? {})].join(), found.value.record, found.value.params);
+  return found;
 }
