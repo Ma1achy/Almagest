@@ -1,5 +1,6 @@
 use super::{body::*, grow::*, life::*, mesh::*, plan::*, seas::Make};
 pub use super::ways::{member, Hunt, Track};
+use super::ways::{Heading, Stance, Swimmer, Way};
 use crate::{core::*, dive::light::*};
 use planet_water::noise::{grad2, grad3, hash, unit as frac, Rand};
 use std::{
@@ -44,16 +45,18 @@ impl Make<'_> {
             k.speed * 0.6,
             0.02 * k.len,
         );
-        let (p, q) = (g.pos(t), g.heading(t));
+        let way = Way::Great { g, up: unit([-0.42 * f[0], -0.42 * f[1], 1.0]) };
+        let now = way.at(t);
         let ph = stroke(&k, g.u * t / k.len);
-        let up = unit([-0.42 * f[0], -0.42 * f[1], 1.0]);
-        self.animal(&k, h, p, [q.cos(), q.sin(), 0.05], up, ph, -0.10, 1.0, 7, true, 24);
-        let fwd = [q.cos(), q.sin(), 0.05];
+        self.animal(&k, h, now.p, now.dir, now.up, ph, now.turn, 1.0, 7, true, 24);
+        self.swims(way, Stance::of(&k, 1.0, 7));
+        let (p, fwd) = (now.p, now.dir);
         self.shy = Some((add(p, fwd, 0.75 * k.len), add(p, fwd, -0.55 * k.len), 0.10 * k.len));
         self.riders(&k, sea);
     }
     fn riders(&mut self, k: &Plan, sea: &Sea) {
-        let i = self.life.inst.last().expect("the creature was just placed").clone();
+        let host = self.life.inst.len() - 1;
+        let i = self.life.inst[host].clone();
         let m = self.life.meshes[i.mesh as usize].clone();
         let bone = self.builder(&[Dye(430.0, 70.0, 0.7)], 0.05, 81);
         let weed = self.builder(&[Dye(470.0, 70.0, 2.6), Dye(560.0, 40.0, 1.2)], 0.08, 82);
@@ -81,11 +84,9 @@ impl Make<'_> {
             } else {
                 self.shape(646, var, p, 1.2 * l, &|e, q| tuft(1.0, 12, 0.09, f, weed.stem, e, q))
             };
-            self.life.put(
-                s,
-                Place::new(add(p, d, -0.1 * l), d, j as f32, if v < 0.75 { l } else { 1.2 * l }),
-                j,
-            );
+            let on = Place::new(add(p, d, -0.1 * l), d, j as f32, if v < 0.75 { l } else { 1.2 * l });
+            self.life.put(s, on, j);
+            self.life.swimmers.push(Swimmer::rides(self.life.inst.len() - 1, on, host, i.m));
             c += 1;
             if c > 1500 {
                 break;
@@ -192,13 +193,7 @@ impl Make<'_> {
         steps: u32,
     ) {
         let l = k.len * size;
-        let place = if k.bell > 0.0 {
-            let z = unit(add(up, dir, if k.chain > 1 { 2.0 } else { 0.8 }));
-            Place::new(p, z, frac(id) * TAU, l)
-        } else {
-            let back = k.drive == Drive::Jet && k.arms > 0 && !k.arms_behind;
-            Place::along(p, if back { mul(dir, -1.0) } else { dir }, up, l)
-        };
+        let place = Stance::of(k, size, id).place(Heading { p, dir, up, turn });
         let e = self.e(p) / l;
         let lv = ((e.log2()) * 2.0).round() as i32;
         let e = (lv as f32 * 0.5).exp2();
@@ -247,16 +242,12 @@ impl Make<'_> {
         seed: u32,
     ) {
         let t = self.gone;
-        let dt = 0.06;
         let alone = count <= 3;
         for i in 0..count as u32 {
             let size = 0.78 + 0.44 * frac(hash(i as i32, 8, 1, seed));
-            let (p, a, b) = (
-                member(i, count, k.len, g, hunt, seed, t),
-                member(i, count, k.len, g, hunt, seed, t - dt),
-                member(i, count, k.len, g, hunt, seed, t + dt),
-            );
-            if p[2] > -0.35 * k.len {
+            let way = Way::Member { i, count, len: k.len, g: *g, hunt: hunt.map(|(h, big)| (*h, big)), seed };
+            let now = way.at(t);
+            if now.p[2] > -0.35 * k.len {
                 continue;
             }
             if k.len > 0.5 {
@@ -265,14 +256,14 @@ impl Make<'_> {
                     continue;
                 }
             }
-            let v = add(b, a, -1.0);
-            let d = unit(add(v, [g.heading(t).cos(), g.heading(t).sin(), 0.0], 0.3 * g.u * 2.0 * dt));
-            let d = unit([d[0], d[1], d[2].clamp(-0.5, 0.5)]);
             let ph = stroke(k, k.speed * t / (k.len * size)) + frac(hash(i as i32, 9, 1, seed));
-            let roll = 0.25 * (frac(hash(i as i32, 3, 1, seed)) - 0.5);
-            let up = unit([roll * d[1], -roll * d[0], 1.0]);
-            self.animal(k, h, p, d, up, ph, g.bend * k.len, size, hash(i as i32, 5, 5, seed), alone, 24);
+            let id = hash(i as i32, 5, 5, seed);
+            self.animal(k, h, now.p, now.dir, now.up, ph, now.turn, size, id, alone, 24);
+            self.swims(way, Stance::of(k, size, id));
         }
+    }
+    fn swims(&mut self, way: Way, stance: Stance) {
+        self.life.swimmers.push(Swimmer::Own { inst: self.life.inst.len() - 1, way, stance });
     }
     pub fn fauna(&mut self, sea: &Sea, lucky: usize) {
         self.sea = Some(sea.clone());
@@ -475,20 +466,11 @@ impl Make<'_> {
                     let dir = unit([a.cos(), a.sin(), 0.4 * rise]);
                     let s = 0.7 + 0.6 * g(6);
                     let ph = stroke(&k, k.speed * self.gone / k.len) + g(7);
-                    let q = self.gone * k.speed * 0.3;
-                    self.animal(
-                        &k,
-                        h,
-                        add(p, dir, q),
-                        dir,
-                        [0.1, 0.0, 1.0],
-                        ph,
-                        0.0,
-                        s,
-                        hash(c as i32, 9, 9, k.seed),
-                        false,
-                        24,
-                    );
+                    let way = Way::Drift { from: p, dir, speed: k.speed };
+                    let now = way.at(self.gone);
+                    let id = hash(c as i32, 9, 9, k.seed);
+                    self.animal(&k, h, now.p, now.dir, now.up, ph, now.turn, s, id, false, 24);
+                    self.swims(way, Stance::of(&k, s, id));
                 }
             }
         }
@@ -556,32 +538,12 @@ impl Make<'_> {
                 let g = tracks[*p].1;
                 for c in 0..tr.2 {
                     let hu = Hunt { start: hu.start + 2.1 * c as f32, ..*hu };
-                    let (p, d) = (hu.pos(&g, t), add(hu.pos(&g, t + 0.05), hu.pos(&g, t - 0.05), -1.0));
-                    let (d0, d1) = (
-                        add(hu.pos(&g, t), hu.pos(&g, t - 0.1), -1.0),
-                        add(hu.pos(&g, t + 0.1), hu.pos(&g, t), -1.0),
-                    );
-                    let turn = (d0[0] * d1[1] - d0[1] * d1[0]) / dot(d0, d1).max(1e-6) * 10.0 * k.len
-                        / (hu.u + g.u).max(0.1);
-                    let up = unit(add(
-                        [0.0, 0.0, 1.0],
-                        cross([0.0, 0.0, 1.0], unit(d)),
-                        (turn * 0.9).clamp(-0.6, 0.6),
-                    ));
+                    let way = Way::Hunter { g, hunt: hu, len: k.len };
+                    let now = way.at(t);
                     let ph = stroke(k, hu.u * t / k.len);
-                    self.animal(
-                        k,
-                        h,
-                        p,
-                        unit(d),
-                        up,
-                        ph,
-                        turn.clamp(-0.9, 0.9),
-                        1.0,
-                        tr.3 ^ c as u32,
-                        true,
-                        24,
-                    );
+                    let id = tr.3 ^ c as u32;
+                    self.animal(k, h, now.p, now.dir, now.up, ph, now.turn, 1.0, id, true, 24);
+                    self.swims(way, Stance::of(k, 1.0, id));
                 }
             } else {
                 let hu = hunts.iter().find(|(_, v)| v.0 == j).map(|(i, v)| (v.1, kinds[tracks[*i].0].len));

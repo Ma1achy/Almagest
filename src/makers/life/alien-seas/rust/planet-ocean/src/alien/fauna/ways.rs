@@ -1,3 +1,5 @@
+use super::{mesh::Place, plan::Plan};
+use super::plan::Drive;
 use crate::core::*;
 use planet_water::noise::{grad2, hash, unit as frac};
 use std::f32::consts::{PI, TAU};
@@ -100,4 +102,114 @@ pub fn member(
         p = add(p, side, ((near * near + hole * hole).sqrt() - near) / (near + 0.045 * hole + 1e-4));
     }
     p
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Heading {
+    pub p: V3,
+    pub dir: V3,
+    pub up: V3,
+    pub turn: f32,
+}
+#[derive(Clone, Copy, Debug)]
+pub enum Way {
+    Member { i: u32, count: usize, len: f32, g: Track, hunt: Option<(Hunt, f32)>, seed: u32 },
+    Hunter { g: Track, hunt: Hunt, len: f32 },
+    Great { g: Track, up: V3 },
+    Drift { from: V3, dir: V3, speed: f32 },
+}
+impl Way {
+    pub fn at(&self, t: f32) -> Heading {
+        match *self {
+            Way::Member { i, count, len, g, hunt, seed } => {
+                let dt = 0.06;
+                let at = |t| member(i, count, len, &g, hunt.as_ref().map(|h| (&h.0, h.1)), seed, t);
+                let v = add(at(t + dt), at(t - dt), -1.0);
+                let d = unit(add(v, [g.heading(t).cos(), g.heading(t).sin(), 0.0], 0.3 * g.u * 2.0 * dt));
+                let d = unit([d[0], d[1], d[2].clamp(-0.5, 0.5)]);
+                let roll = 0.25 * (frac(hash(i as i32, 3, 1, seed)) - 0.5);
+                let up = unit([roll * d[1], -roll * d[0], 1.0]);
+                Heading { p: at(t), dir: d, up, turn: g.bend * len }
+            }
+            Way::Hunter { g, hunt: hu, len } => {
+                let (p, d) = (hu.pos(&g, t), add(hu.pos(&g, t + 0.05), hu.pos(&g, t - 0.05), -1.0));
+                let (d0, d1) = (
+                    add(hu.pos(&g, t), hu.pos(&g, t - 0.1), -1.0),
+                    add(hu.pos(&g, t + 0.1), hu.pos(&g, t), -1.0),
+                );
+                let turn = (d0[0] * d1[1] - d0[1] * d1[0]) / dot(d0, d1).max(1e-6) * 10.0 * len
+                    / (hu.u + g.u).max(0.1);
+                let up = unit(add(
+                    [0.0, 0.0, 1.0],
+                    cross([0.0, 0.0, 1.0], unit(d)),
+                    (turn * 0.9).clamp(-0.6, 0.6),
+                ));
+                Heading { p, dir: unit(d), up, turn: turn.clamp(-0.9, 0.9) }
+            }
+            Way::Great { g, up } => {
+                let q = g.heading(t);
+                Heading { p: g.pos(t), dir: [q.cos(), q.sin(), 0.05], up, turn: -0.10 }
+            }
+            Way::Drift { from, dir, speed } => {
+                Heading { p: add(from, dir, t * speed * 0.3), dir, up: [0.1, 0.0, 1.0], turn: 0.0 }
+            }
+        }
+    }
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Stance {
+    bell: bool,
+    chained: bool,
+    back: bool,
+    l: f32,
+    id: u32,
+}
+impl Stance {
+    pub fn of(k: &Plan, size: f32, id: u32) -> Stance {
+        Stance {
+            bell: k.bell > 0.0,
+            chained: k.chain > 1,
+            back: k.drive == Drive::Jet && k.arms > 0 && !k.arms_behind,
+            l: k.len * size,
+            id,
+        }
+    }
+    pub fn place(&self, h: Heading) -> Place {
+        if self.bell {
+            let z = unit(add(h.up, h.dir, if self.chained { 2.0 } else { 0.8 }));
+            Place::new(h.p, z, frac(self.id) * TAU, self.l)
+        } else {
+            Place::along(h.p, if self.back { mul(h.dir, -1.0) } else { h.dir }, h.up, self.l)
+        }
+    }
+}
+#[derive(Clone, Copy, Debug)]
+pub enum Swimmer {
+    Own { inst: usize, way: Way, stance: Stance },
+    Rider { inst: usize, on: usize, o: V3, x: V3, y: V3, z: V3, s: f32 },
+}
+impl Swimmer {
+    pub fn inst(&self) -> usize {
+        match *self {
+            Swimmer::Own { inst, .. } | Swimmer::Rider { inst, .. } => inst,
+        }
+    }
+    pub fn rides(inst: usize, m: Place, on: usize, host: Place) -> Swimmer {
+        let back = |v: V3| [dot(v, host.x), dot(v, host.y), dot(v, host.z)];
+        let o = mul(back(add(m.o, host.o, -1.0)), 1.0 / host.s);
+        Swimmer::Rider { inst, on, o, x: back(m.x), y: back(m.y), z: back(m.z), s: m.s }
+    }
+}
+pub fn swim(all: &[Swimmer], t: f32) -> Vec<(usize, Place)> {
+    let mut out: Vec<(usize, Place)> = Vec::with_capacity(all.len());
+    for one in all {
+        let place = match *one {
+            Swimmer::Own { way, stance, .. } => stance.place(way.at(t)),
+            Swimmer::Rider { on, o, x, y, z, s, .. } => {
+                let Some(&(_, host)) = out.iter().find(|(i, _)| *i == on) else { continue };
+                Place { x: host.turn(x), y: host.turn(y), z: host.turn(z), s, o: host.out(o) }
+            }
+        };
+        out.push((one.inst(), place));
+    }
+    out
 }
