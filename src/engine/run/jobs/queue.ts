@@ -66,6 +66,7 @@ interface Wish {
   since?: number;
   startedMs?: number;
   spentMs?: number;
+  store?: 'reading' | 'read';
 }
 export const SHORT_MS = 10;
 const needed = (w: Wish) => w.priority !== undefined || w.waiters.size > 0;
@@ -112,6 +113,7 @@ export function jobKey(source: Plan, job: string, data: unknown): string {
   const key = piece ? JSON.stringify([place, piece.level, piece.span, piece.inputs, piece.parent]) : place;
   return `${source.id}|${job}${version}|${key}`;
 }
+const nameOnShelf = (w: Wish) => `${w.plan.keep}|${w.key}`;
 const cancelled = () => new DOMException('Work cancelled', 'AbortError');
 
 const SHORTS_SHARE = 4;
@@ -137,7 +139,7 @@ export class Jobs {
   readonly hands: number;
 
   constructor(private readonly crew: Crew, private readonly say: (text: string, error: unknown) => void = (text, error) => noteFault(text, String(error)),
-    public shelf?: Pick<WorkShelf, 'through'>, readonly memory?: Memory, private readonly clockMs = () => profileMs()) {
+    public shelf?: Pick<WorkShelf, 'take' | 'give'>, readonly memory?: Memory, private readonly clockMs = () => profileMs()) {
     this.hands = crew.hands ?? crew.size;
   }
 
@@ -232,11 +234,27 @@ export class Jobs {
     this.next();
   }
 
+  private read(w: Wish, shelf: Pick<WorkShelf, 'take'>): void {
+    w.store = 'reading';
+    const ready = (made?: object) => {
+      w.store = 'read';
+      if (this.stopped || this.pending.get(w.key) !== w) return;
+      this.reorder(w);
+      if (made) {
+        this.unpend(w);
+        this.measures.row(w.source.id, w.job, w.data, w.plan.piece?.(w.data).level).kept++;
+        this.finish(w, made, w.plan.estimateMs, rank(w) === urgency.perhaps);
+        if (w.priority !== undefined) for (const f of this.hear) f();
+      }
+      this.next();
+    };
+    shelf.take(nameOnShelf(w)).then(ready, (why: unknown) => { this.say('Saved work cannot be read. It will be made again.', why); ready(); });
+  }
   private pend(w: Wish): void {
-    if (this.pending.get(w.key) !== w) { this.pending.set(w.key, w); if (w.short) this.waiting++; }
+    if (this.pending.get(w.key) !== w) { this.pending.set(w.key, w); if (w.short) this.waiting++; if (this.shelf && w.plan.keep && !w.store) this.read(w, this.shelf); }
     else if (w.short) this.shorts = this.shorts?.filter(x => x !== w); else this.longs = this.longs?.filter(x => x !== w);
     const list = w.short ? this.shorts : this.longs;
-    if (!list) return;
+    if (!list || w.store === 'reading') return;
     let low = 0, high = list.length;
     while (low < high) { const mid = low + high >> 1; if (compare(list[mid]!, w) <= 0) low = mid + 1; else high = mid; }
     list.splice(low, 0, w);
@@ -254,7 +272,7 @@ export class Jobs {
     this.running.delete(w.key);
     if (!w.short) this.long--;
   }
-  private pendingOf(short: boolean): Wish[] { return [...this.pending.values()].filter(w => w.short === short).sort(compare); }
+  private pendingOf(short: boolean): Wish[] { return [...this.pending.values()].filter(w => w.short === short && w.store !== 'reading').sort(compare); }
 
   control(state: WorkState) {
     if (state === 'pressure') { this.memory?.pressure(); return; }
@@ -298,7 +316,7 @@ export class Jobs {
   }
 
   private start(w: Wish): void {
-    const id = w.source.id, { keep, estimateMs, hungMs, move } = w.plan;
+    const id = w.source.id, { estimateMs, hungMs, move } = w.plan;
     this.pending.delete(w.key);
     if (w.short) { this.waiting--;
     this.shortsDue -= estimateMs; } else { this.long++;
@@ -339,35 +357,11 @@ export class Jobs {
       ? w.source.run?.(w.job, w.data) ?? this.crew.run(id, w.job, w.data, estimateMs, w.alone, w.sector, move?.(w.data), pause, hungMs) : Promise.reject(cancelled());
     };
     const cached = this.memory?.get(w.key, !guessed);
-    const piece = w.plan.piece?.(w.data);
-    const row = this.measures.row(id, w.job, w.data, piece?.level);
-    const cost = (made: object) => ({
-      ms: makerMs.get(made) ?? (w.startedMs === undefined ? estimateMs : (w.spentMs ?? 0) + this.clockMs() - w.startedMs),
-      coarse: row.level === 0,
-    });
-    const result = cached ? Promise.resolve(cached) : keep && this.shelf ? this.shelf.through(`${keep}|${w.key}`, run, cost) : run();
-    result.then(made => {
+    (cached ? Promise.resolve(cached) : run()).then(made => {
       if (this.stopped) return;
-      const visible = rank(w) >= urgency.screen;
-      const size = cached ? undefined : pieceBytes(made);
-      if (size && !size.ok) this.say('This result cannot be sized or kept for another visit.', size.error.cause);
-      const { ms, coarse } = cost(made);
-      if (cached) this.hit(w.source, w.job, w.data, made, visible);
-      else if (w.startedMs === undefined) row.kept++;
-      else {
-        const { key } = w;
-        this.measures.made(row, made, ms, size?.ok ? size.value : undefined, guessed, guessed && !visible ? () => this.memory?.get(key) : undefined);
-        if (visible) this.measures.used(made);
-      }
-      if (!this.hidden && size?.ok && w.plan.remember) this.memory?.put(w.key, made, { bytes: size.value, ms, parent: piece?.parent, coarse,
-        chance: guessed && !visible ? chance(w) : undefined });
-      if (w.priority !== undefined && this.wanted.get(id)?.has(w.key) !== false) {
-        const all = this.done.get(id) ?? [];
-        all.push({ key: w.key, made }); this.done.set(id, all);
-        this.setbacks.over(w.key);
-      }
-      this.count.made++;
-      for (const a of w.waiters) a.done(made);
+      if (cached) this.hit(w.source, w.job, w.data, made, rank(w) >= urgency.screen);
+      const ms = makerMs.get(made) ?? (w.startedMs === undefined ? estimateMs : (w.spentMs ?? 0) + this.clockMs() - w.startedMs);
+      this.finish(w, made, ms, guessed, !cached);
       end();
     }, (error: unknown) => {
       if (this.stopped) return;
@@ -381,6 +375,27 @@ export class Jobs {
     });
   }
 
+  private finish(w: Wish, made: object, ms: number, guessed: boolean, fresh = false): void {
+    const { key, source: { id }, plan } = w, visible = rank(w) >= urgency.screen;
+    const piece = plan.piece?.(w.data), row = this.measures.row(id, w.job, w.data, piece?.level), coarse = row.level === 0;
+    const size = pieceBytes(made);
+    if (!size.ok) this.say('This result cannot be sized or kept for another visit.', size.error.cause);
+    if (fresh) {
+      if (plan.keep) this.shelf?.give(nameOnShelf(w), made, { ms, coarse });
+      this.measures.made(row, made, ms, size.ok ? size.value : undefined, guessed, guessed && !visible ? () => this.memory?.get(key) : undefined);
+      if (visible) this.measures.used(made);
+    }
+    if (!this.hidden && size.ok && plan.remember && !this.memory?.get(key, false)) this.memory?.put(key, made, { bytes: size.value, ms, parent: piece?.parent, coarse,
+      chance: guessed && !visible ? chance(w) : undefined });
+    if (w.priority !== undefined && this.wanted.get(id)?.has(key) !== false) {
+      const all = this.done.get(id) ?? [];
+      all.push({ key, made }); this.done.set(id, all);
+      this.setbacks.over(key);
+    }
+    this.count.made++;
+    for (const a of w.waiters) a.done(made);
+  }
+
   private get busy(): number {
     return this.long + (this.short ? Math.min(this.waiting ? Math.floor(this.hands / 2) : 1, this.hands - 1) : 0);
   }
@@ -391,7 +406,7 @@ export class Jobs {
   private mayStart(w: Wish): boolean {
     if (canStart(w)) return true;
     if (this.hands < 3 || w.alone !== undefined || w.plan.estimateMs > LONGEST_GUESS_MS || !this.quiet) return false;
-    let left = Math.max(1, Math.floor(this.hands / 4));
+    let left = Math.max(1, Math.floor(this.hands / 3));
     for (const other of this.running.values()) if (!canStart(other)) left--;
     return left > 0;
   }
@@ -405,7 +420,7 @@ export class Jobs {
     let perhaps = this.perhapsLeft(), late = this.lateLeft(), next = 0;
     for (const w of this.pending.values()) {
       if (next >= room) break;
-      if (w.short || !this.mayStart(w) || rank(w) === urgency.perhaps && perhaps-- <= 0 || this.isLate(w) && late-- <= 0) continue;
+      if (w.short || w.store === 'reading' || !this.mayStart(w) || rank(w) === urgency.perhaps && perhaps-- <= 0 || this.isLate(w) && late-- <= 0) continue;
       next++;
     }
     return next;

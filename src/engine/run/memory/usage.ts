@@ -60,6 +60,7 @@ export class Memory {
   }
 
   get bytes() { return this.held; }
+  has(key: string) { return this.entries.has(key); }
 
   usage() {
     const pinned = new Set<Entry>();

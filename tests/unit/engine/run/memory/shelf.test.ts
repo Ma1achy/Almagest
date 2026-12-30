@@ -154,3 +154,26 @@ it('evicts by worth over a real room for two tabs, and answers a full disk by it
   expect(r.all.has('next')).toBe(true);
   expect(r.all.has('cheap')).toBe(false);
 });
+
+it('reads the store without holding a worker, and drops a read that nobody waits for any more', async () => {
+  const answers = new Map<string, (made?: object) => void>(), run = vi.fn(async () => made(9));
+  const store = { take: (name: string) => new Promise<object | undefined>(done => { answers.set(name, done); }), give: vi.fn() };
+  const source = { id: 'web', jobs: { tile: { estimateMs: 40, keep: '1' }, free: { estimateMs: 40 } } };
+  const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, store);
+  const kept = [1, 2, 3].map(i => jobs.request(source, 'tile', i, 'screen'));
+  expect(run).not.toHaveBeenCalled();
+  await jobs.request(source, 'free', 0, 'going');
+  const left = new AbortController(), dropped = jobs.request(source, 'tile', 4, 'going', left.signal);
+  left.abort();
+  await expect(dropped).rejects.toMatchObject({ name: 'AbortError' });
+  answers.get('1|web|tile|4')!(made(4));
+  answers.get('1|web|tile|1')!(made(1));
+  expect(await kept[0]).toEqual(made(1));
+  for (const i of [2, 3]) answers.get('1|web|tile|' + i)!();
+  await Promise.all(kept);
+  expect(run).toHaveBeenCalledTimes(3);
+  expect(store.give).toHaveBeenCalledTimes(2);
+  expect(jobs.status().ahead).toMatchObject({ kept: 1, made: 3 });
+  expect(jobs.active).toBe(0);
+  jobs.stop();
+});

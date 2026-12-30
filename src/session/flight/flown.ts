@@ -76,7 +76,7 @@ async function openPage(seed: number, sources: readonly JobSource[], makers: Map
   const crew = new ClockedCrew(HANDS, sources, makers), clock = () => crew.nowMs;
   const shelf = new Shelf(room), memory = new Memory(memoryBytes(false), 60_000, clock);
   const jobs = new Jobs(crew, undefined, shelf, memory, clock);
-  const galaxies = new OpenGalaxies(sky, root, jobs, undefined, undefined, now);
+  const galaxies = new OpenGalaxies(sky, root, jobs, undefined, clock, now);
   const web = new EndlessWeb(workedTiles(jobs, seed), undefined, { population: epoch => sky.standPopulation(epoch), reach: NEAR_REACH }, seed, () => { jobs.turned(); });
   const ground = new FlatBodies(() => {}, () => pageMaker(SIDE, jobs), () => jobs);
   const selection = new BareSelection(ground, undefined, undefined, new OpenUniverse(web, galaxies));

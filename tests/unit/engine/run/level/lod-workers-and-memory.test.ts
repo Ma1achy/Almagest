@@ -211,12 +211,12 @@ describe('R5 and R6 · detail, work queues and residency', () => {
     const run = vi.fn(async () => ({}));
     const jobs = new Jobs({ size: 1, stop() {}, run }, undefined, shelf);
     const source = { id: 'trees', jobs: { mesh: { keep: 'v1', run: () => ({}), estimateMs: 1 } } };
-    const through = vi.spyOn(shelf, 'through');
+    const take = vi.spyOn(shelf, 'take');
     jobs.ask(source, 'mesh', 1, 1);
     jobs.begin(source);
     jobs.stop();
-    expect(through).toHaveBeenCalledOnce();
-    await Promise.allSettled([through.mock.results[0]!.value]);
+    expect(take).toHaveBeenCalledOnce();
+    await Promise.allSettled([take.mock.results[0]!.value]);
     expect(run).not.toHaveBeenCalled();
     expect(jobs.idle(source)).toBe(true);
   });

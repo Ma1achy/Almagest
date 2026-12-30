@@ -67,9 +67,9 @@ it('hands the frame worker a port of its own and tells it when the store is lost
   supplyWorkers(() => ({ terminate() {}, postMessage() {} }));
   connectWork({ workState: 'visible', statePort: states.port2, savedPort: saved.port2 });
   const { shelf } = work(), asked = new Promise(done => { saved.port1.onmessage = done; });
-  const waiting = shelf!.through('tile', () => Promise.resolve({ made: 3 }));
+  const waiting = shelf!.take('tile');
   await asked;
   states.port1.postMessage({ shelfLost: 'stopped' });
-  expect(await waiting).toEqual({ made: 3 });
+  expect(await waiting).toBeUndefined();
   for (const { port1, port2 } of [states, saved]) { port1.close(); port2.close(); }
 });
