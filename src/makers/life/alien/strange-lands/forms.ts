@@ -30,7 +30,7 @@ export function strengthOf(rock: Rock): { pullPa: number; pushPa: number; densit
 
 // source: ESTIMATE, sizes of the draws and thresholds at which a habit is met; all are read off the record
 const SEA_WET = 0.45, STACK_R_M = [40, 100] as const, STACK_TALL = [1.6, 3.2] as const, ARCH_THICK_M = [6, 25] as const;
-const SPRING_W_M2 = 0.06, POOL_M = [3, 12] as const, TRUNK_M = [0.6, 4] as const;
+const ISLE_CLEAR_M = 30, SPRING_W_M2 = 0.06, POOL_M = [3, 12] as const, TRUNK_M = [0.6, 4] as const;
 
 type Rule = (w: StrangeWorld, d: Dice) => Grown;
 const no = (form: FormName, ...why: string[]): Grown => ({ form, grows: false, why, numbers: {} });
@@ -46,7 +46,7 @@ const RULES: Readonly<Record<FormName, Rule>> = {
     const heightM = radiusM * d.between(...STACK_TALL), limitM = selfHeightM(rock.pushPa, rock.densityKgM3, w.g);
     const thickM = d.between(...ARCH_THICK_M), spanM = selfSpanM(rock.pullPa, rock.densityKgM3, w.g, thickM);
     return yes('sea-stacks', [
-      `waves of a ${w.solvent} sea cut ${ROCK_SAYS[w.rock]} along its joints and leave towers, notched at the water`,
+      `waves of the ${w.solvent} sea cut ${ROCK_SAYS[w.rock]} along its joints and leave towers, notched at the water`,
       `a column of this rock stands to ${Math.round(limitM)} m before its foot is crushed, so these stand`,
       `a roof ${Math.round(thickM)} m thick spans up to ${Math.round(spanM)} m, so a cave cut through leaves an arch`,
       w.rock === 'calcite' ? 'rain takes up carbon dioxide, runs down the faces and leaves limestone streaked' : 'run-off stains the faces in streaks',
@@ -65,15 +65,17 @@ const RULES: Readonly<Record<FormName, Rule>> = {
   },
   'hanging-isles': w => {
     if (!lifts(w)) return no('hanging-isles', 'nothing holds rock in the air by the laws; an optional rule of the recipe, off unless asked for');
+    const heightM = height(w, 1);
+    if (heightM <= ISLE_CLEAR_M) return no('hanging-isles', 'the lifting ore of this recipe is too weak to raise rock clear of the ground at this gravity');
     return yes('hanging-isles', ['the recipe adds a lifting ore, which no known law gives', 'pieces float where its pull matches their weight and shed their water in falls'],
-      { thickestM: thickest(w), heightM: height(w, 1) });
+      { thickestM: thickest(w), heightM });
   },
   'fungus-wood': (w, d) => {
     if (!grows(w)) return no('fungus-wood', barren(w));
     if (w.wet < 0.5 || !(w.locked || light(w) < 0.8)) return no('fungus-wood', 'needs damp ground and dim light, where eaters of dead matter outgrow leaves');
     const trunkM = d.between(...TRUNK_M);
     return yes('fungus-wood', ['in damp dim country the dead fall faster than they rot, and fungi stand on them as a wood', 'a stem this thick holds its cap to the buckling height'],
-      { trunkM, heightM: LAWS.tall(trunkM, w.g / 9.81) });
+      { trunkM, tallestM: LAWS.tall(trunkM, w.g / 9.81) });
   },
   glow: w => {
     if (!grows(w)) return no('glow', barren(w));
@@ -85,7 +87,7 @@ const RULES: Readonly<Record<FormName, Rule>> = {
     if (!(w.wet > 0.65 && w.T > 16 && w.T < 35 && w.swing < 12)) return no('buttress-forest', 'tall evergreen forest needs warmth and rain the year round');
     const g = w.g / 9.81, trunkM = d.between(...TRUNK_M);
     return yes('buttress-forest', ['rain washes food from deep soil, so roots spread shallow and trunks brace on flanks', 'lianas climb the standing trunks instead of building their own'],
-      { trunkM, heightM: LAWS.tall(trunkM, g) });
+      { trunkM, tallestM: LAWS.tall(trunkM, g) });
   },
   herds: w => {
     if (!grows(w)) return no('herds', barren(w));

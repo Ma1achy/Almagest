@@ -1,9 +1,8 @@
 import { failed, succeeded, type Result } from '../../../../core/result';
-import { mix, noise } from '../living-ground/kit';
-import { Mesh, Scene } from '../living-ground/kit';
+import { mix, noise, Mesh, Scene, resmooth } from '../living-ground/kit';
 import { grow, materials } from '../genomes/plant';
 import { hide, build, pose } from '../genomes/beast';
-import { butte, skin, tower } from '../habitats/solids';
+import { skin, tower } from '../habitats/solids';
 import { pools, type Stairs } from '../habitats/stairs';
 import { fauna } from '../island-ecology/herd';
 import { body, isles } from '../island-ecology/islands';
@@ -36,6 +35,7 @@ function terrace(stairs: Stairs, cells: number): Mesh {
     M.tri(a, a + 1, a + row + 1, 0);
     M.tri(a, a + row + 1, a + row, 0);
   }
+  resmooth(M);
   return M;
 }
 
@@ -45,8 +45,7 @@ export function shapeOf(w: StrangeWorld, form: FormName, variant: number, level:
   const n = grown.numbers;
   switch (form) {
     case 'sea-stacks': {
-      const tall = n.heightM! / n.radiusM!;
-      const solid = w.rock === 'forsterite' || w.rock === 'quartz' ? butte(w.seed + 17 * variant + 3, 0.5 * tall) : tower(w.seed + 31 * variant + 5, tall);
+      const solid = tower(w.seed + 31 * variant + 5, n.heightM! / n.radiusM!);
       return succeeded(skin(`strange-${w.seed}-${variant}`, solid, SOLID_CELLS[lv]!, 0));
     }
     case 'terraces': return succeeded(terrace(stairsOf(w, n.sizeM!, n.hotC!), PATCH_CELLS[lv]!));
