@@ -14,6 +14,7 @@ import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../../makers
 import type { BodyScene } from '../../simulate/worlds/scene';
 import type { FlatEdits } from '../debug-picture/rows.gpu';
 import type { BitmapFont, FlatSpace } from '../debug-picture/scene';
+import type { SolidEdit } from '../things/scene';
 import type { Cell } from '../../run/things/kind';
 import type { Item } from '../../../makers/shared/records/things';
 import type { AskedJob } from '../../run/jobs/queue';
@@ -83,6 +84,7 @@ export interface BareAnswer {
   asked?: readonly AskedJob[];
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];
+  solids?: SolidEdit;
   stars?: CameraStarfieldStats;
   tree?: TreePicture & { rootLevel: number };
   structure?: GalaxyStructureContext;

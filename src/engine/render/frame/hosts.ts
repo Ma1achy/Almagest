@@ -32,6 +32,8 @@ export interface Host<F> {
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
   giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
   prepare(frame: F): boolean;
+  beforePass?(encoder: GPUCommandEncoder, frame: F): void;
+  submitted?(): void;
   draw(frame: F): boolean;
   destroy(): void;
   readonly reusable?: boolean;
@@ -103,6 +105,11 @@ export class Hosts<F> {
       this.readings[i]!.prepareMs = profileMs() - start;
     }
   }
+
+  beforePass(encoder: GPUCommandEncoder, frame: F) {
+    for (const { host, ready } of this.active) if (ready) host.beforePass?.(encoder, frame);
+  }
+  submitted() { for (const { host, ready } of this.active) if (ready) host.submitted?.(); }
 
   get reusable() { return this.active.every(part => part.host.reusable); }
   get waiting() { return this.active.some(part => part.host.waiting); }

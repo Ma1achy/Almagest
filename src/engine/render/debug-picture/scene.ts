@@ -3,6 +3,7 @@ import { Spectra } from './spectra';
 import { broken } from '../../../core/result';
 import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
 import { FlatRows, type FlatEdits } from './rows';
+import { SolidScene, SolidSender, type SolidEdit } from '../things/scene';
 
 export const Shape = { disc: 0, square: 1, diamond: 2, cross: 3, pin: 4 } as const;
 export type MarkShape = typeof Shape[keyof typeof Shape];
@@ -45,6 +46,8 @@ export class FlatScene {
   readonly soil = new FlatRows(SOIL_WORDS);
   readonly soilSlots = new Map<Uint32Array, number>();
   readonly spectra = new Spectra();
+  readonly solids = new SolidScene();
+  readonly solidsOut = new SolidSender();
   readonly marks = new FlatRows(12);
   readonly lines = new FlatRows(8);
   readonly patches = new FlatRows(8);
@@ -65,7 +68,8 @@ export class FlatScene {
     });
   }
 
-  apply({ spaces, edits }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[] }) {
+  apply({ spaces, edits, solids }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[]; solids?: SolidEdit }) {
+    if (solids) this.solids.apply(solids);
     this.spaces.length = 0;
     for (const space of spaces) this.spaces.push(space);
     for (let i = 0; i < edits.length; i++) {

@@ -134,7 +134,7 @@ export class BareSelection {
     const fresh = !!stars && stars !== this.told;
     if (stars) this.told = stars;
     reading.selectionId = ++this.selectionId;
-    const edits = out.take(transfer);
+    const edits = out.take(transfer), solids = out.solidsOut.take();
     if (reading.soil) for (const item of reading.made!) if (item.packed) delete item.page;
     const base = fresh ? stars.base.baseStars.slice() : undefined;
     const starStats = addressed?.stats;
@@ -147,11 +147,11 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
+    const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits, solids,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, patches, things: count, late, coming: reading.coming, error,
       workerMs: profileMs() - start };
-    this.previous = { ...result, edits: edits.map(() => undefined), web: undefined, structure: undefined, base: undefined, dynamic: undefined };
+    this.previous = { ...result, edits: edits.map(() => undefined), solids: undefined, web: undefined, structure: undefined, base: undefined, dynamic: undefined };
     return { result, transfer };
   }
 }

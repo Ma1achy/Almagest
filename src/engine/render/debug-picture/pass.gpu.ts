@@ -292,6 +292,7 @@ export class FlatHost implements Host<FlatFrame> {
         else if (!faults) noteFault(ran.error.message);
       }
     }
+    if (this.prepared && !(this.screenMode && this.screen?.ready)) this.picture.beforePass(encoder, this.framed());
     this.encode(encoder, this.passes, scene, Infinity, time);
     stats.picturePasses = 0;
     for (const host of this.picture.readings) if (host.drawn) stats.picturePasses++;
@@ -303,12 +304,15 @@ export class FlatHost implements Host<FlatFrame> {
     this.commands[0] = encoder.finish();
     device.queue.submit(this.commands);
     if (this.screenMode && this.screen) this.screen.submitted();
+    this.picture.submitted();
     this.look?.submitted();
     stats.frame++;
     time?.measure(stats.frame, this.onTime);
     stats.submitMs = profileMs() - submit;
     return true;
   }
+
+  private framed(): FlatFrame { return { ...this.prepared!, views: this.camera.buffer }; }
 
   private encode(encoder: GPUCommandEncoder, attach: FlatPasses, scene: FlatScene, upTo: number, time?: FlatTime, told?: (draw: Draw) => void) {
     const litShown = !!(this.screenMode && this.screen?.ready);
@@ -322,7 +326,7 @@ export class FlatHost implements Host<FlatFrame> {
       told?.({ name: this.screenMode === 'samples' ? 'Ray samples' : 'Light', rows: this.screen!.stats.lightTiles });
     }
     if (!litShown && this.picture.readings.length) {
-      this.picture.draw({ ...this.prepared!, pass, views: this.camera.buffer, bindMatter: this.matter?.forPass(pass) }, upTo, host => {
+      this.picture.draw({ ...this.framed(), pass, bindMatter: this.matter?.forPass(pass) }, upTo, host => {
         n++;
         told?.({ name: host.name, rows: host.drawnRows });
       });

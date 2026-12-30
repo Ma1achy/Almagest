@@ -12,7 +12,7 @@ const root = resolve(import.meta.dirname, '../../..'), dir = mkdtempSync(join(tm
 const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(dir, 'vite'), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 let bad = 0, n = 0, browser;
 try {
-  const { shaders } = await server.ssrLoadModule('/tests/unit/engine/render/shaders.ts'), texts = Object.entries(shaders()).filter(([name]) => name.includes(only));
+  const { shaders } = await server.ssrLoadModule('/tests/unit/engine/render/shaders.ts'), { shaders: things } = await server.ssrLoadModule('/tests/unit/engine/render/things/codes.ts'), texts = Object.entries({ ...shaders(), ...await things() }).filter(([name]) => name.includes(only));
   if (!texts.length) throw Error(`No shader text has "${only}" in its name`);
   browser = await softBrowser(chromium);
   const page = await browser.newPage(), url = 'http://localhost/wgsl';

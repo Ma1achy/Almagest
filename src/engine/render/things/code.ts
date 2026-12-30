@@ -25,8 +25,9 @@ export function layoutsOf(kind: AnyKind) {
 }
 
 export function kindCode(kind: AnyDrawnKind): string {
+  // source: matter/families/section.wgsl reads the bedded rock that a fragment was cut from
   const { row, piece } = layoutsOf(kind), name = wgslName(kind.id);
-  return [`const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl, matterCode(FAMILIES, new Set(kind.matter ?? [])), row.wgsl(name),
+  return [`const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl, matterCode(FAMILIES, new Set(['layered', 'crystal', ...kind.matter ?? []])), row.wgsl(name),
     piece.fields.length ? piece.wgsl(name + '_piece') : '', kind.gpu.wgsl].join('\n');
 }
 

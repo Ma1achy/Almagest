@@ -4,11 +4,12 @@ export default {
   id: 'things',
   name: 'Plants and stones',
   ticket: 'thing-levels',
-  reads: ['things', 'ground', 'changes', 'minds'],
+  reads: ['things', 'ground', 'changes', 'minds', 'light'],
   gives: { things: { from: ['ground', 'changes'], open: async take => {
     const [{ openThings }, { WORLD_KINDS }] = await Promise.all([import('./face'), import('../../kinds/shared/registry/world')]);
     return openThings(take, WORLD_KINDS);
   } } },
+  picture: { host: 'body', open: async (lease, take) => (await import('../../engine/render/things/host.gpu')).openThings(lease, take) },
   world: { under: ['ground'], open: host => import('./crew').then(m => m.pageThings(host)) },
   views: [{
     id: 'things/census', label: 'Animal census', sentence: 'Mark animal census tiles on the measured ground.',
