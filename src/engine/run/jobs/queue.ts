@@ -350,7 +350,8 @@ export class Jobs {
       const size = cached ? undefined : pieceBytes(made);
       if (size && !size.ok) this.say('This result cannot be sized or kept for another visit.', size.error.cause);
       const { ms, coarse } = cost(made);
-      if (w.startedMs === undefined) this.hit(w.source, w.job, w.data, made, visible);
+      if (cached) this.hit(w.source, w.job, w.data, made, visible);
+      else if (w.startedMs === undefined) row.kept++;
       else {
         const { key } = w;
         this.measures.made(row, made, ms, size?.ok ? size.value : undefined, guessed, guessed && !visible ? () => this.memory?.get(key) : undefined);
@@ -447,10 +448,12 @@ export class Jobs {
     for (const map of [this.running, this.pending]) for (const w of map.values()) w.since ??= nowMs;
   }
   shown() {
-    return this.measures.shown(this.hidden ? [] : this.errorsPx(), this.hands);
+    return this.measures.shown(this.hidden ? [] : this.lacking(), this.hands);
   }
-  private *errorsPx() {
-    for (const map of [this.running, this.pending]) for (const w of map.values()) if (rank(w) >= urgency.screen) yield lack(w);
+  private *lacking() {
+    for (const map of [this.running, this.pending]) for (const w of map.values()) if (rank(w) >= urgency.going) {
+      yield { row: this.measures.row(w.source.id, w.job, w.data, w.plan.piece?.(w.data).level), errorPx: lack(w) };
+    }
   }
   *wishes() {
     const now = this.nowMs ?? 0;

@@ -14,6 +14,7 @@ import { cameraFocalPx } from '../engine/render/camera/flight/state';
 import type { EyeThen } from '../engine/render/frame/choice';
 import { FramesNow } from '../engine/render/camera/flight/frames-now';
 import { existingWork, makeWorkMemory, work } from '../engine/run/jobs/index';
+import type { Jobs } from '../engine/run/jobs/queue';
 import { Setbacks } from '../engine/run/jobs/setbacks';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
 import { FlatGround, pageRequest, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
@@ -34,7 +35,7 @@ const groundKey = (id: string, radiusM: number, land: Land, depth?: number) => J
 export class FlatBodies {
   private searchFault?: string;
   private readonly nearby = new Map<string, PageMaker<Page | Patch>>();
-  readonly ledger = existingWork()?.memory ?? makeWorkMemory();
+  readonly ledger;
   private readonly active = new Set<string>();
   private readonly keep = new Map<string, Frame>();
   private readonly loadingGlobes = new Set<string>();
@@ -42,10 +43,13 @@ export class FlatBodies {
   private nowS?: number;
   private ahead: readonly (EyeThen & { chosen?: boolean })[] = [];
   private readonly views = new Map<string, (GroundView & { chosen?: boolean })[]>();
-    patches = 0; late = 0;
+  patches = 0; late = 0; unmade = 0;
     levels: Record<number, number> = {};
   constructor(private readonly wake: (pages?: GroundDelivery[], map?: MapNote) => void,
-    private readonly maker: () => PageMaker<Page | Patch>) {}
+    private readonly maker: () => PageMaker<Page | Patch>,
+    private readonly jobs: () => Jobs | undefined = existingWork) {
+    this.ledger = jobs()?.memory ?? makeWorkMemory();
+  }
 
   get faults() { return [...this.searchFault ? [this.searchFault] : [], ...[...this.active].flatMap(key => this.ground(key).faults), ...this.setbacks.told.map(text => 'world ' + text)]; }
 
@@ -59,7 +63,7 @@ export class FlatBodies {
 
   private ensureGlobe(planet: Planet, radiusM: number): boolean {
     if (planet.giant || held(planet, radiusM)) return true;
-    if (typeof Worker === 'undefined') {
+    if (typeof Worker === 'undefined' && !this.jobs()) {
       globeOf(planet, radiusM);
       const map = mapNote({ planet }, radiusM);
       if (map) this.wake(undefined, map);
@@ -68,7 +72,7 @@ export class FlatBodies {
     const k = keyOf(planet, radiusM);
     if (!this.loadingGlobes.has(k) && !this.setbacks.waits(k)) {
       this.loadingGlobes.add(k);
-      void import('../kinds/land/planet/requests').then(({ climateOf }) => climateOf(work(), planet, radiusM, 'screen')).then(() => {
+      void import('../kinds/land/planet/requests').then(({ climateOf }) => climateOf(this.jobs() ?? work(), planet, radiusM, 'screen')).then(() => {
         this.loadingGlobes.delete(k);
         this.setbacks.over(k);
         this.wake(undefined, mapNote({ planet }, radiusM) ?? undefined);
@@ -115,6 +119,7 @@ export class FlatBodies {
           return;
         }
         this.late++;
+        if (!patch.name.level) this.unmade++;
         return [address];
       },
     };
@@ -123,9 +128,9 @@ export class FlatBodies {
   begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = [], nowS?: number) {
     this.nowS = nowS;
     this.keep.clear();
-    this.patches = this.late = 0;
+    this.patches = this.late = this.unmade = 0;
     this.levels = {};
-    if (existingWork()?.hands === 1) ahead = [];
+    if (this.jobs()?.hands === 1) ahead = [];
     if (ahead !== this.ahead) { this.ahead = ahead; this.views.clear(); }
   }
 
@@ -142,7 +147,7 @@ export class FlatBodies {
     const wanted = new Set<string>();
     const target = search === undefined ? undefined : placeParts(search);
     this.searchFault = target && !target.ok ? 'Unknown search address ' + target.error.key : undefined;
-    if (at && existingWork()?.hands !== 1) for (const { scene } of systems) {
+    if (at && this.jobs()?.hands !== 1) for (const { scene } of systems) {
       const near = scene.frame.radius > 0 && Math.hypot(...convert(at, scene.frame).offset) <= scene.frame.radius;
       if (!near) {
         if (!target?.ok || !search) continue;

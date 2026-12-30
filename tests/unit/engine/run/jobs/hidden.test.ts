@@ -17,7 +17,7 @@ it('pauses the frame queue even without disk, frees unseen bytes and excludes hi
     memory.put('a', new Uint8Array(99), { pinned: true });
     memory.put('b', new Uint8Array(100));
     jobs.stamp(0);
-    jobs.measures.shown([7]);
+    jobs.measures.shown([{ row: jobs.measures.row('land', 'tile', {}), errorPx: 7 }]);
     expect(jobs.control).toBeTypeOf('function');
     await signal('hidden');
     expect(memory.bytes).toBe(101);

@@ -22,6 +22,12 @@ export async function popsVerb(ask: VerbAsk): Promise<Result<unknown, VerbFault>
       units: { size: 'px-or-ratio' },
     });
   }
+  if (action === 'visits') {
+    const { flyVisits } = await import('../flight/flown');
+    const flown = await flyVisits(ask.seed);
+    return flown.ok ? succeeded({ visits: flown.value, units: { latePxS: 'px-s', holes: 'count' } })
+      : failed({ kind: 'usage', say: flown.error.kind === 'opening' ? flown.error.why : flown.error.faults.join('\n') });
+  }
   if (action === 'all' || WAY_SET.has(action)) {
     const ways: readonly StandardWay[] = action === 'all' ? STANDARD_WAYS : [action as StandardWay];
     const report = await measureStandardWays(ask.seed, ways, true);
@@ -37,6 +43,6 @@ export async function popsVerb(ask: VerbAsk): Promise<Result<unknown, VerbFault>
   }
   return failed({
     kind: 'usage',
-    say: `Choose one of: all, ${STANDARD_WAYS.join(', ')}, planted, fields`,
+    say: `Choose one of: all, ${STANDARD_WAYS.join(', ')}, planted, fields, visits`,
   });
 }

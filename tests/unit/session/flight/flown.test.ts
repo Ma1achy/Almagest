@@ -1,0 +1,24 @@
+import { expect, it } from 'vitest';
+import { flyVisits } from '../../../../src/session/flight/flown';
+import { valueOf } from '../../names/value';
+
+const FIRST_COUNTED = {
+  cold: { latePxS: 8093.4, holes: 6 },
+  warm: { latePxS: 349.9, holes: 0 },
+  reload: { latePxS: 8093.4, holes: 6 },
+} as const;
+const BUDGET = FIRST_COUNTED;
+
+it('flies from the web to the ground cold, warm and after a reload within the budget of lateness', async () => {
+  const visits = valueOf(await flyVisits(1));
+  for (const { makers, ...all } of visits) {
+    console.log(JSON.stringify(all));
+    for (const maker of makers) console.log('  ' + JSON.stringify(maker));
+  }
+  expect(visits.map(v => v.visit)).toEqual(['cold', 'warm', 'reload']);
+  for (const { visit, latePxS, holes, lateAtRest } of visits) {
+    expect(latePxS, visit).toBeLessThanOrEqual(BUDGET[visit].latePxS);
+    expect(holes, visit).toBeLessThanOrEqual(BUDGET[visit].holes);
+    expect(lateAtRest, visit).toBe(0);
+  }
+}, 240_000);

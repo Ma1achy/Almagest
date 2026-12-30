@@ -12,12 +12,14 @@ export interface WorkSample {
   hits: number;
   guesses: number;
   used: number;
+  kept: number;
+  latePxS: number;
 }
 
 export class WorkMeasures {
   private readonly rows = new Map<string, WorkSample>();
   private readonly unused = new WeakMap<object, { row?: WorkSample; firstUse?: () => void }>();
-  private excessPx = 0;
+  private late: { row: WorkSample; px: number }[] = [];
   private batchMs = 0;
   private longestMs = 0;
   private leadMs?: number;
@@ -28,7 +30,7 @@ export class WorkMeasures {
     const level = declaredLevel ?? (data && typeof data === 'object' && 'level' in data && typeof data.level === 'number' ? data.level : null);
     const key = maker + '/' + level;
     let row = this.rows.get(key);
-    if (!row) this.rows.set(key, row = { maker, level, made: 0, ms: 0, bytes: 0, unsized: 0, hits: 0, guesses: 0, used: 0 });
+    if (!row) this.rows.set(key, row = { maker, level, made: 0, ms: 0, bytes: 0, unsized: 0, hits: 0, guesses: 0, used: 0, kept: 0, latePxS: 0 });
     return row;
   }
 
@@ -59,23 +61,29 @@ export class WorkMeasures {
     }
   }
 
-  shown(errorsPx: Iterable<number>, hands = 1) {
+  shown(lacking: Iterable<{ row: WorkSample; errorPx: number }>, hands = 1) {
     if (this.batchMs > 0) this.leadMs = Math.max(this.longestMs, this.batchMs / hands);
     this.longestMs = this.batchMs = 0;
-    this.excessPx = 0;
-    for (const px of errorsPx) if (Number.isFinite(px)) this.excessPx += Math.max(0, px - ERROR_PX);
+    this.late = [];
+    for (const { row, errorPx } of lacking) if (Number.isFinite(errorPx) && errorPx > ERROR_PX) this.late.push({ row, px: errorPx - ERROR_PX });
     return this.leadMs;
   }
 
-  elapsed(ms: number) { this.latePxS += this.excessPx * Math.max(0, ms) / 1000; }
+  elapsed(ms: number) {
+    for (const { row, px } of this.late) {
+      const pxS = px * Math.max(0, ms) / 1000;
+      row.latePxS += pxS;
+      this.latePxS += pxS;
+    }
+  }
 
   report() {
     const makers = Array.from(this.rows.values(), row => ({ ...row }));
-    let guesses = 0, used = 0, hits = 0, made = 0;
+    let guesses = 0, used = 0, hits = 0, made = 0, kept = 0;
     for (const row of makers) {
-      guesses += row.guesses; used += row.used; hits += row.hits; made += row.made;
+      guesses += row.guesses; used += row.used; hits += row.hits; made += row.made; kept += row.kept;
     }
-    return { makers, workMs: this.leadMs, latePxS: this.latePxS, hits, hitShare: made + hits ? hits / (made + hits) : null,
+    return { makers, workMs: this.leadMs, latePxS: this.latePxS, made, kept, wasted: guesses - used, hits, hitShare: made + kept + hits ? hits / (made + kept + hits) : null,
       guesses, used, usedShare: guesses ? used / guesses : null };
   }
 }

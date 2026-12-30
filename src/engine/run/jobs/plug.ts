@@ -19,7 +19,7 @@ export default {
   verbs: [
     {
       name: 'ahead', example: 'ahead', words: '',
-      help: 'Read maker time in ms, bytes by level, hits, guesses used and lateness in pixel-seconds for this visit.',
+      help: 'Read by maker what was made, kept from another visit, used again and made in vain, with ms, bytes by level and lateness in pixel-seconds.',
       answer: async ask => {
         const { liveIn, inquired } = await import('../../../session/agent-tools/answer');
         const live = liveIn(ask);
@@ -32,7 +32,7 @@ export default {
       },
     },
     {
-      name: 'pops', calculates: true, words: '[way|all|planted|fields]', inputs: 'action?',
+      name: 'pops', calculates: true, words: '[way|all|planted|fields|visits]', inputs: 'action?',
       actions: {
         all: [0, 0],
         web: [0, 0],
@@ -42,9 +42,10 @@ export default {
         turn: [0, 0],
         planted: [0, 0],
         fields: [0, 0],
+        visits: [0, 0],
       },
       example: 'pops planted',
-      help: 'Measure pops, mark travel in pixels, lateness in ms and still-eye drift across standard flight ways, check planted pops, or list measured field level strategies.',
+      help: 'Measure pops, mark travel in pixels, lateness in ms and still-eye drift across standard flight ways, check planted pops, list measured field level strategies, or fly from the web to the ground cold, warm and after a reload.',
       answer: async ask => (await import('../../../session/web/unseen-verb')).popsVerb(ask),
     },
   ],

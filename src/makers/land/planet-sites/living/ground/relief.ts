@@ -15,6 +15,7 @@ import type { Planet } from '../record';
 export interface Living { planet: Planet; radiusM: number; globe: Globe;   grown?: boolean }
 const made = new BoundedMap<string, Globe>(2);
 export const heldGlobes = () => made as ReadonlyMap<string, Globe>;
+export function letGlobesGo(): void { made.clear(); }
 export function globeOf(p: Planet, radiusM: number): Globe {
   return made.getOrMake(keyOf(p, radiusM), () => globe(p, radiusM));
 }
