@@ -52,7 +52,7 @@ The chain, file by file:
 - The planet is round, and is the evenly lit disc the light picture already drew: no day and night, only the ring's shadow. A planet under one pixel takes no shadow.
 - The processor tracer (`reference.ts`) refuses a picture with rings. The repo's rule against writing a law twice by hand applies, and `tools/build/twin.mjs` cannot write this one.
 - The `ring-light` world was not found through the search command: the test walks addresses through the ages face until a system has a ring.
-- Cost on a real chip and the size of what a ring sends from worker to page (about 1 MB a frame) are not measured.
+- Cost on a real chip and the size of what a ring sends from worker to page (about 0.6 MB a frame for one ring) are not measured.
 
 ## Checks
 
