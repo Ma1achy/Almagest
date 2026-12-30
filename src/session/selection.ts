@@ -1,13 +1,14 @@
 import { timeLimitWords, type DarkTime } from '../universe/time/now';
 import type { ForecastRequest } from '../engine/run/level/forecast';
 import type { WorkPort } from '../engine/run/memory/port';
-import { connectShelf, controlWork, existingWork } from '../engine/run/jobs/index';
+import { connectWork, existingWork } from '../engine/run/jobs/index';
 import { profileMs } from '../core/tape/profile';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/cosmos/galaxy/types';
 import type { BareAnswer, BareRequest, ChangeMark } from '../engine/render/frame/choice';
 import type { SystemView } from '../engine/render/level/system';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { FlatScene } from '../engine/render/debug-picture/scene';
+import { settledNews } from '../engine/render/picture/volume-shelf';
 import { FlatStars } from '../engine/render/debug-picture/stars';
 import { StarSelection } from '../engine/render/star-life/level';
 import { emptyWebSelection } from '../engine/render/level/web';
@@ -88,16 +89,17 @@ export class BareSelection {
     views?.begin(data, bodies);
     const made = worldLevels(data, { around, selection, webSelection: web, bodies, scenes: this.scenes, supplied: this.supplied, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
-    ground?.begin(data.ahead, data.nowS);
+    ground?.begin(data.ahead);
     const reading = makeFrame(world, { seed: data.seed, address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.picture || data.look || debug.items);
-    ground?.end(this.scenes.values(), reading.eye.at, data.depthBar, data.search);
+    ground?.end(this.scenes.values(), reading.eye.at, data.depthBar, data.search, reading.eye.focalPx);
     if (ground) reading.faults.push(...ground.faults);
     if (worlds) { reading.late.push(...worlds.late); reading.faults.push(...worlds.faults); }
     const { widest, visited } = selection, { tree, stats } = widest ?? {};
     reading.late.push(...around.late);
     reading.coming = around.coming ?? 0;
     reading.faults.push(...around.faults);
-    if (ground?.waiting) reading.late.push('globes');
+    if (ground?.loading) reading.late.push('globes');
+    for (const address of ground?.balls ?? []) reading.late.push('ground ' + address);
     const finish = () => {
       views?.draw(out);
       worlds?.draw(out, data);
@@ -118,8 +120,7 @@ export class BareSelection {
   }
 
   answer(data: BareRequest & WorkPort, coarse = false, timeFault?: DarkTime) {
-    if (data.shelfPort) connectShelf(data.shelfPort, !!data.savedWork, data.workState);
-    else if (data.workState) controlWork(data.workState);
+    connectWork(data);
     const start = profileMs(), last = this.previous;
     if (last && !coarse && !timeFault && this.stands(data, last)) {
       const ms = { clock: 0, eye: 0, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
@@ -134,7 +135,7 @@ export class BareSelection {
     const fresh = !!stars && stars !== this.told;
     if (stars) this.told = stars;
     reading.selectionId = ++this.selectionId;
-    const edits = out.take(transfer);
+    const edits = out.take(transfer), volumes = out.volumes.take(transfer);
     if (reading.soil) for (const item of reading.made!) if (item.packed) delete item.page;
     const base = fresh ? stars.base.baseStars.slice() : undefined;
     const starStats = addressed?.stats;
@@ -147,11 +148,11 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
+    const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits, volumes,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, patches, things: count, late, coming: reading.coming, error,
       workerMs: profileMs() - start };
-    this.previous = { ...result, edits: edits.map(() => undefined), web: undefined, structure: undefined, base: undefined, dynamic: undefined };
+    this.previous = { ...result, edits: edits.map(() => undefined), volumes: settledNews(volumes), web: undefined, structure: undefined, base: undefined, dynamic: undefined };
     return { result, transfer };
   }
 }

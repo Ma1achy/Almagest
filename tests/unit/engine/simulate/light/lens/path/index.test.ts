@@ -29,7 +29,10 @@ describe('bent path', () => {
   for (const s of scenes) it(`${s.name}: the old program's rays to 1e-9 rad`, () => {
     const L = holesOf(s); let worst = 0, off = 0, fell = 0;
     for (const r of s.rays) {
-      const t = trace(s.eye, r.slice(0, 3) as Vector3, L, FAST); expect(t.captured).toBe(r[3] === 0); if (t.captured) { fell++; continue; }
+      const t = trace(s.eye, r.slice(0, 3) as Vector3, L, FAST);
+      const expected = r[3] !== 0 ? 'escaped' : s.group ? 'undecided' : 'captured';
+      expect(t.end).toBe(expected);
+      if (t.end !== 'escaped') { fell++; continue; }
       const e = t.legs[t.legs.length - 1]!,
         size = Math.hypot(...r.slice(4, 7));
       worst = Math.max(worst, Math.hypot(...e.d.map((v, i) => v - r[7 + i]!)));

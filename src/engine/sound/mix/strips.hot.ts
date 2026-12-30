@@ -1,3 +1,4 @@
+import type { SoundMixer } from './state';
 import { SAMPLE_RATE_HZ } from '../../../makers/shared/sound/time';
 
 export const STRIPS_PER_S = 8, STRIP = SAMPLE_RATE_HZ / STRIPS_PER_S;
@@ -48,4 +49,25 @@ export function readStrips(strips: Strips, row: number, fromLo: number, fromMid:
     sample += many;
   }
   return whole;
+}
+
+export const STRIP_MAX = 2048;
+
+export function stripsReach(mixer: SoundMixer, slot: number): boolean {
+  const from = mixer.fracS - Math.max(mixer.slotDelayL[slot]!, mixer.slotDelayR[slot]!), carry = Math.floor(from);
+  return readStrips(mixer.strips, mixer.slotSourceIdx[slot]!, mixer.secLo + carry, mixer.secMid, mixer.secHi, Math.floor((from - carry) * SAMPLE_RATE_HZ), mixer.voiceStrip, STRIP_MAX);
+}
+
+export function advanceMixerTime(mixer: SoundMixer, count: number): void {
+  const dtS = (count * mixer.pace * mixer.rateTrim) / mixer.sampleRate;
+  const nextFrac = mixer.fracS + dtS;
+  const carry = Math.floor(nextFrac);
+  mixer.fracS = nextFrac - carry;
+  if (carry !== 0) {
+    const low = mixer.secLo + carry, carryMid = Math.floor(low / CLOCK_WORD);
+    const mid = mixer.secMid + carryMid, carryHi = Math.floor(mid / CLOCK_WORD);
+    mixer.secLo = low - carryMid * CLOCK_WORD;
+    mixer.secMid = mid - carryHi * CLOCK_WORD;
+    mixer.secHi += carryHi;
+  }
 }

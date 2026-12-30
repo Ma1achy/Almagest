@@ -17,6 +17,7 @@ import type { Answer, AnswerFault, FaceName, Faces, Take, UniverseAsked } from '
 import type { Body, StarSystem } from '../../universe/systems/record';
 
 export type Cause = Omit<Law, 'none'> & Partial<Pick<Law, 'none'>>;
+export type TakeFor = (universe: UniverseAsked) => Take;
 
 export interface Giving<F extends FaceName> {
   readonly from?: readonly FaceName[];
@@ -42,7 +43,13 @@ export interface Visit {
   go(address: string): Promise<Answer<void>>;
   change(address: string, key: string, value: ChangeValue): Promise<Answer<void>>;
 }
+export interface FaceRoom {
+  listed(): readonly { readonly face: FaceName; readonly from: string; readonly system: string }[];
+  elsewhere(seed: number): Take;
+  png(width: number, height: number, rgba: Uint8Array): Promise<Result<string, { readonly kind: 'usage'; readonly say: string }>>;
+}
 export interface VerbAsk {
+  readonly room?: FaceRoom;
   readonly live?: Live;
   readonly args: readonly string[];
   readonly flags: Readonly<Record<string, string>>;
@@ -66,6 +73,7 @@ export interface VerbCard {
   readonly notOnBare?: string;
   readonly byTool?: true;
   readonly calculates?: true;
+  readonly readsAll?: true;
   readonly on?: readonly string[];
   readonly options?: readonly string[];
   readonly flags?: Readonly<Record<string, string>>;
@@ -86,7 +94,7 @@ export interface JobPlug {
   readonly fallback?: boolean;
   readonly topics?: readonly string[];
   readonly eager?: readonly string[];
-  open(group?: 'eager' | 'rest'): Promise<readonly JobSource[]>;
+  open(group?: 'eager' | 'rest', takeFor?: TakeFor): Promise<readonly JobSource[]>;
   news?(topic: string, value: unknown): Promise<void> | void;
 }
 export interface Plug {
@@ -104,5 +112,5 @@ export interface Plug {
   readonly views?: readonly ViewCard[];
   readonly verbs?: readonly VerbCard[];
   readonly changes?: Changes | (() => Promise<Changes>);
-  readonly jobs?: (() => Promise<readonly JobSource[]>) | JobPlug;
+  readonly jobs?: ((takeFor: TakeFor) => Promise<readonly JobSource[]>) | JobPlug;
 }

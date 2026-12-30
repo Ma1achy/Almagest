@@ -1,6 +1,7 @@
 import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import fresnelWgsl from '../../../../core/physics/light/fresnel.wgsl?raw';
 import erfWgsl from '../../../../core/math/integration/erf.wgsl?raw';
+import mirrorWgsl from '../../../../engine/render/waters/mirror.wgsl?raw';
 import { broken } from '../../../../core/result';
 import { resolveWgslModule } from '../../../../engine/render/gpu/wgsl-modules';
 import type { TracePart } from '../../../../engine/render/worlds/trace-part.gpu';
@@ -28,6 +29,7 @@ import giantWgsl from './giants/model.wgsl?raw';
 export const LIVING_SOURCES = {
   'core/physics/light/fresnel.wgsl': fresnelWgsl,
   'core/math/integration/erf.wgsl': erfWgsl,
+  'engine/render/waters/mirror.wgsl': mirrorWgsl,
   'kinds/land/planet/living/air/rims.wgsl': rimsWgsl,
   'kinds/land/planet/living/air/light.wgsl': airLightWgsl,
   'kinds/land/planet/living/air/puffs.wgsl': puffsWgsl,

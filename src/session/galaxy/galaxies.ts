@@ -4,7 +4,7 @@ import { PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import type { Galaxies, OpenGalaxy } from '../../engine/render/level/galaxies';
 import { FlatFirstStars, FlatStars } from '../../engine/render/debug-picture/stars';
 import { firstStars, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
-import type { Jobs } from '../../engine/run/jobs/queue';
+import { jobKey, type Jobs, type Reason } from '../../engine/run/jobs/queue';
 import { Setbacks } from '../../engine/run/jobs/setbacks';
 import type { WebTree } from '../../engine/render/web/tree';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
@@ -15,11 +15,21 @@ import { galaxyIn } from '../galaxy/frame';
 import { addressOf } from '../galaxy/scene';
 import { STELLAR_RADIUS } from '../../engine/render/debug-picture/view';
 
-const KEPT = 16, KEPT_FIRST = 600;
+const KEPT_RECORDS = 600;
+// source: as many galaxies as the workers of a laptop make while a flight crosses the last hundred pixels
+const MOST_AHEAD = 4;
+// source: level/forecast.ts, one and a half times the work of a maker
+const LEAD = 1.5;
 const WHOLE_PX = 100;
 const LEFT = 30;
 
-interface Held extends OpenGalaxy { params: ProceduralGalaxyParams; epoch: number; arrivalEtaMpc: number; observation: string; tile?: LatticeCell; seen: number; radiusPx: number; came?: FirstStars; made?: GalaxyMade; asked?: AbortController }
+interface Held extends OpenGalaxy { params: ProceduralGalaxyParams; epoch: number; arrivalEtaMpc: number; observation: string; tile?: LatticeCell; seen: number; radiusPx: number; came?: FirstStars; made?: GalaxyMade; atMs?: number; growth?: number; asked: Partial<Record<GalaxyJob, { abort: AbortController; ahead: boolean }>>; pinned?: boolean }
+type GalaxyJob = 'first' | 'made';
+const JOBS = ['first', 'made'] as const;
+const drop = (g: Held) => { for (const job of JOBS) { g.asked[job]?.abort.abort(); g.asked[job] = undefined; } };
+const busy = (g: Held) => JOBS.some(job => g.asked[job]);
+
+const keyIn = (job: GalaxyJob, ask: GalaxyAsk) => jobKey(galaxyJobs, job, ask);
 
 export class OpenGalaxies implements Galaxies {
   private readonly held = new Map<string, Held>();
@@ -55,8 +65,7 @@ export class OpenGalaxies implements Galaxies {
 
   cancelWork() {
     for (const galaxy of this.held.values()) {
-      galaxy.asked?.abort();
-      galaxy.asked = undefined;
+      drop(galaxy);
     }
     this.wanted.clear();
     this.setbacks.clear();
@@ -79,7 +88,7 @@ export class OpenGalaxies implements Galaxies {
     const { frame, params, record } = found.value;
     if (held?.epoch === record.eta) { held.observation = this.observation; return succeeded(held); }
     if (held) {
-      held.asked?.abort();
+      drop(held);
       const shown = this.shown(key);
       if (shown?.first || shown?.stars) this.before.set(key, shown);
     }
@@ -124,25 +133,44 @@ export class OpenGalaxies implements Galaxies {
     const address = addressRow({ address: row }, 0), key = keyOf(address), one = this.held.get(key);
     const shown = this.shown(key);
     if (shown) shown.seen = this.picture;
-    if (one) { one.seen = this.picture; one.radiusPx = radiusPx; }
+    if (one) {
+      const atMs = this.nowMs();
+      if (one.atMs !== undefined && atMs > one.atMs) one.growth = Math.log(radiusPx / one.radiusPx) / (atMs - one.atMs);
+      one.atMs = atMs;
+      one.seen = this.picture;
+      one.radiusPx = radiusPx;
+      if (one.stars && !one.pinned) { this.jobs?.memory?.pin(keyIn('made', this.askOf(one)), true); one.pinned = true; }
+    }
     if (one?.observation !== this.observation && !this.missing.has(key)) this.wanted.set(key, { address, radiusPx });
     if (shown === one) this.before.delete(key);
     return shown;
   }
 
+  get standing() {
+    const all = { ready: 0, coarse: 0, missing: this.wanted.size };
+    for (const g of this.held.values()) if (g.seen === this.picture) all[!this.lacks(g) ? 'ready' : g.first ? 'coarse' : 'missing']++;
+    return all;
+  }
   get waiting() { return this.wanted.size + [...this.held.values()].filter(g => this.lacks(g)).length; }
   private lacks(g: Held) { return g.seen === this.picture && (!g.first || !g.stars && (g.radiusPx > WHOLE_PX || g.address === this.own)); }
+  private soon(g: Held) {
+    return g.seen === this.picture && !!g.growth && Math.log(WHOLE_PX / g.radiusPx) < g.growth * LEAD * galaxyJobs.jobs.made.estimateMs;
+  }
+  private wants(g: Held, job: GalaxyJob) {
+    return job === 'first' ? !g.first && !g.came : !g.stars && !g.made && (g.radiusPx > WHOLE_PX || g.address === this.own);
+  }
   get faults() { return [...this.setbacks.told, ...[...this.missing].filter(([key, fault]) => key !== this.own && fault.kind !== 'merged').map(([, fault]) => fault.message)]; }
   private rememberFault(key: string, error: RecordFault) {
     this.before.delete(key);
-    this.held.get(key)?.asked?.abort();
+    const held = this.held.get(key);
+    if (held) drop(held);
     this.held.delete(key);
     this.missing.set(key, error);
   }
 
   hold(frame: Frame, params: ProceduralGalaxyParams, radiusPx = 0, tile?: LatticeCell, etaMpc = this.epoch) {
     const address = frame.id, radiusM = STELLAR_RADIUS * frame.unitPc * 1000 / PC_PER_KM;
-    const galaxy: Held = { address, frame, params, radiusM, seen: this.picture, radiusPx, tile, epoch: etaMpc, arrivalEtaMpc: this.epoch, observation: this.observation };
+    const galaxy: Held = { address, frame, params, radiusM, seen: this.picture, radiusPx, tile, epoch: etaMpc, arrivalEtaMpc: this.epoch, observation: this.observation, asked: {} };
     this.held.set(address, galaxy);
     return galaxy;
   }
@@ -160,34 +188,68 @@ export class OpenGalaxies implements Galaxies {
     for (const g of [...this.held.values()].filter(g => this.lacks(g) && !this.setbacks.waits(g.address)).sort((a, b) => b.radiusPx - a.radiusPx)) {
       if (made && this.nowMs() > until) return true;
       const job = g.first ? 'made' : 'first';
-      if (this.jobs && !(g.first ? g.made : g.came)) { this.ask(g, job, this.jobs); continue; }
+      if (this.jobs) {
+        for (const each of JOBS) if (this.wants(g, each)) this.ask(g, each, this.jobs);
+        if (!(g.first ? g.made : g.came)) continue;
+      }
       if (job === 'first') g.first = new FlatFirstStars((g.came ?? firstStars(g.params)).places);
-      else g.stars = new FlatStars(g.frame, g.made ?? madeGalaxy(g.params));
+      else {
+        g.stars = new FlatStars(g.frame, g.made ?? madeGalaxy(g.params));
+        this.jobs?.memory?.pin(keyIn('made', this.askOf(g)), true);
+        g.pinned = true;
+      }
+      const taken = g.came ?? g.made;
+      if (taken) this.jobs?.measures.used(taken);
       g.came = g.made = undefined;
       made = true;
     }
-    for (const g of this.held.values()) if (g.asked && g.seen < this.picture - LEFT) { g.asked.abort(); g.asked = undefined; }
-    this.forget(g => !!g.stars, KEPT, g => { g.stars = undefined; });
-    this.forget(() => true, KEPT_FIRST, g => { this.held.delete(g.address); });
+    this.askAhead();
+    for (const g of this.held.values()) if (g.seen < this.picture - LEFT) this.leave(g);
+    this.forget();
     return made;
   }
 
-  private forget(has: (g: Held) => boolean, most: number, drop: (g: Held) => void) {
-    const all = [...this.held.values()].filter(has).sort((a, b) => a.seen - b.seen);
-    for (const g of all.slice(0, Math.max(0, all.length - most))) if (g.seen < this.picture && !g.asked) drop(g);
+  private askAhead() {
+    const { jobs } = this;
+    if (!jobs) return;
+    const near = [...this.held.values()].filter(g => !g.stars && !g.made && !this.setbacks.waits(g.address) && (g.address === this.own || g.seen === this.picture && g.first));
+    for (const g of near.sort((a, b) => Number(b.address === this.own) - Number(a.address === this.own) || b.radiusPx - a.radiusPx).slice(0, MOST_AHEAD)) {
+      const reason = this.soon(g) ? 'going' : 'nearby';
+      if (!g.first && !g.came) this.ask(g, 'first', jobs, reason);
+      this.ask(g, 'made', jobs, reason);
+    }
   }
 
-  private ask(g: Held, job: 'first' | 'made', jobs: Jobs) {
-    if (g.asked) return;
-    const asked = g.asked = new AbortController();
-    const reason = this.before.get(g.address)?.seen === this.picture ? 'screen' : 'going';
-    jobs.request<FirstStars | GalaxyMade>(galaxyJobs, job, { address: g.address, params: g.params, epoch: this.sky.key + '@' + g.epoch } satisfies GalaxyAsk, reason, asked.signal, () => g.radiusPx).then(made => {
-      if (asked.signal.aborted) return;
+  private leave(g: Held) {
+    if (g.address !== this.own) drop(g);
+    const memory = this.jobs?.memory;
+    if (g.pinned) { memory?.pin(keyIn('made', this.askOf(g)), false); g.pinned = false; }
+    if (g.stars && !memory?.has(keyIn('made', this.askOf(g)))) g.stars = undefined;
+    if (g.first && !g.stars && !memory?.has(keyIn('first', this.askOf(g)))) g.first = undefined;
+  }
+
+  private forget() {
+    if (this.held.size <= KEPT_RECORDS) return;
+    const all = [...this.held.values()].filter(g => g.seen < this.picture && !busy(g)).sort((a, b) => a.seen - b.seen);
+    for (const g of all.slice(0, this.held.size - KEPT_RECORDS)) { this.leave(g); this.held.delete(g.address); }
+  }
+
+  private askOf(g: Held): GalaxyAsk { return { address: g.address, params: g.params, epoch: this.sky.key + '@' + g.epoch }; }
+
+  private ask(g: Held, job: GalaxyJob, jobs: Jobs, reason: Reason = this.before.get(g.address)?.seen === this.picture ? 'screen' : 'going') {
+    const ahead = reason === 'nearby', before = g.asked[job];
+    if (before && (ahead || !before.ahead)) return;
+    const abort = new AbortController();
+    g.asked[job] = { abort, ahead };
+    const made = jobs.request<FirstStars | GalaxyMade>(galaxyJobs, job, this.askOf(g), reason, abort.signal, () => this.lacks(g) ? g.radiusPx : Math.min(1, g.radiusPx));
+    before?.abort.abort();
+    made.then(made => {
+      if (abort.signal.aborted) return;
       if ('places' in made) g.came = made; else g.made = made;
-      g.asked = undefined; this.setbacks.over(g.address); this.wake();
+      g.asked[job] = undefined; this.setbacks.over(g.address); this.wake();
     }, (why: unknown) => {
-      if (asked.signal.aborted) return;
-      g.asked = undefined;
+      if (abort.signal.aborted) return;
+      g.asked[job] = undefined;
       this.setbacks.add(g.address, String(why), this.wake);
       this.wake();
     });

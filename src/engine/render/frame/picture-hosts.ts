@@ -8,10 +8,23 @@ import type { PhotographFrame } from './photograph';
 import { openPictures } from './guests';
 import { showFrame } from './world';
 
+interface ChainConsumer {
+  setCameraChain?(chain?: unknown): void;
+}
+
 export class PictureHosts {
   private readonly list = new Hosts<FlatFrame | PhotographFrame>();
+  private pendingChain?: unknown;
   flat?: BareRenderer;
-  constructor(private readonly parts: (BareParts & { Renderer?: typeof BareRenderer }) | undefined, public primary: 'flat' | 'photograph' = 'flat') {}
+  constructor(private readonly parts: (BareParts & { Renderer?: typeof BareRenderer; cameraChain?: unknown }) | undefined, public primary: 'flat' | 'photograph' = 'flat') {
+    this.pendingChain = parts?.cameraChain;
+  }
+
+  setCameraChain(chain?: unknown) {
+    this.pendingChain = chain;
+    const host = this.flat?.host as ChainConsumer | undefined;
+    host?.setCameraChain?.(chain);
+  }
 
   open(lease: Lease, gpu: GpuContext, canvas: HTMLCanvasElement, load?: () => Promise<Host<FlatFrame | PhotographFrame>>) {
     this.flat?.destroy();
@@ -27,6 +40,7 @@ export class PictureHosts {
           cause => ({ kind: 'setup', message: 'Could not load the table of matter', cause } as const)) : joined;
         if (!ready.ok) { flat.destroy(); return ready; }
         if (ready.value) flat.matter = new ready.value.PictureMatter(lease.device);
+        if (this.pendingChain !== undefined) (flat as ChainConsumer).setCameraChain?.(this.pendingChain);
         return opened;
       }, attached: () => {
         if (!lease.active) return;

@@ -38,3 +38,22 @@ struct Size { px: vec2u }
   expect(one[8 * 16 + 15]).toBe(815);
   expect(draw(4)).toEqual(one);
 });
+it('compiles a shader whose struct is named Row', () => {
+  const code = `
+struct Row { x: f32 }
+@group(0) @binding(0) var<storage, read> rows: array<Row>;
+@group(0) @binding(1) var<storage, read_write> answer: array<f32>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { answer[id.x] = rows[id.x].x * 2.0; }`;
+  const result = runNative(code, [new Float32Array([3.5]), new Float32Array(1)], 1);
+  expect([...result]).toEqual([7]);
+});
+
+it('keeps shader binding types separate from C++ header types', () => {
+  const code = `
+struct FILE { x: f32 }
+@group(0) @binding(0) var<storage, read> row: FILE;
+@group(0) @binding(1) var<storage, read_write> answer: array<f32>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { answer[id.x] = row.x * 2.0; }`;
+  const result = runNative(code, [new Float32Array([3.5]), new Float32Array(1)], 1);
+  expect([...result]).toEqual([7]);
+});

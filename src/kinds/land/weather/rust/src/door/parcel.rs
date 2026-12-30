@@ -31,6 +31,14 @@ fn record(words: &[f32], key: u32) -> Result<Parcel, Fault> {
             key: key & 0xffff, ..Sheet::default()
         }));
     }
+    if let &[ext, ice, amp, wavelength, past, half, lack] = parts {
+        if wavelength <= 0.0 || amp <= 0.0 { return Err(Fault::InvalidRecord); }
+        let dir = east.atan2(north).to_degrees();
+        return Ok(Parcel::Layer(Sheet {
+            base, top, cover, ext, ice, cell: wavelength, dir, hill: [amp, wavelength, past, half, lack],
+            key: key & 0xffff, ..Sheet::default()
+        }));
+    }
     let &[freeze, frozen, street, world_km, ref tower @ ..] = parts else { return Err(Fault::InvalidRecord) };
     if world_km <= 0.0 { return Err(Fault::InvalidRecord); }
     let radius = width * 0.5;
@@ -53,10 +61,14 @@ impl Parcel {
                 [0.0, wet * ice, wet * (1.0 - ice), 0.0]
             }
             Self::Layer(sheet) => {
-                let r = dot(p, p).sqrt();
-                let x = p[1].atan2(p[0]) * r;
-                let y = p[2].atan2(p[0].hypot(p[1])) * r;
-                sheet.at([x as f32, y as f32, z], foot, age as f32, None).0
+                if sheet.hill[0] > 0.0 {
+                    let r = dot(p, p).sqrt();
+                    let cos_lat = (p[0].hypot(p[1]) / r).max(0.05);
+                    let x = p[1].atan2(p[0]) * r * cos_lat;
+                    let y = p[2].atan2(p[0].hypot(p[1])) * r;
+                    return sheet.at([x as f32, y as f32, z], foot, age as f32, None).0;
+                }
+                sheet.on_sphere(p, z, foot, age as f32)
             }
             Self::Rising(air) => nursery.sample(air, p, z, foot, age, key),
         }
@@ -73,7 +85,8 @@ pub extern "C" fn parcel(key: u32, x: f64, y: f64, z: f64, height: f32, foot: f3
     state.out.clear();
     if foot == 0.0 {
         let (low, high) = match parcel {
-            Parcel::Mist { depth, .. } => (0.0, depth),
+            // source: cloud/planet-clouds-4 fog.rs Fog::roof, billowing fog top reaches 1.45 * depth + 4 m.
+            Parcel::Mist { depth, .. } => (0.0, 1.45 * depth + 0.004),
             Parcel::Layer(sheet) => sheet.span(),
             // source: shapes.rs, shelf and rain to ground, anvil reaches 1.6 km above the lid at top - 0.5.
             Parcel::Rising(air) if air.storm.is_some() => (0.0, air.top + 1.1),
@@ -87,6 +100,56 @@ pub extern "C" fn parcel(key: u32, x: f64, y: f64, z: f64, height: f32, foot: f3
         }
         let value = parcel.sample(&mut state.nursery, p, height, foot, age, key);
         state.out.extend(value);
+    }
+    0
+}
+
+#[no_mangle]
+pub extern "C" fn cloud_puffs(
+    key: u32,
+    cx: f64,
+    cy: f64,
+    cz: f64,
+    half_km: f32,
+    foot_km: f32,
+    age: f64,
+    max_puffs: u32,
+) -> i32 {
+    let state = now();
+    let parcel = match record(&state.input, key) {
+        Ok(parcel) => parcel,
+        Err(fault) => return fault as i32,
+    };
+    state.out.clear();
+    let p = [cx, cy, cz];
+    if !(dot(p, p) > 0.0 && half_km > 0.0 && foot_km >= 0.0 && age.is_finite() && p.iter().all(|q| q.is_finite())) {
+        return Fault::InvalidRecord as i32;
+    }
+    let Parcel::Rising(air) = parcel else {
+        state.out.extend([0.0, 0.0, 0.0, 0.0]);
+        return 0;
+    };
+    let packed = crate::clouds::thermal::collect_puffs(air, p, half_km, foot_km, age, key, max_puffs.min(24576) as usize);
+    state.out.extend([packed.clusters.len() as f32, packed.puffs.len() as f32, packed.roofs.len() as f32, 0.0]);
+    for c in &packed.clusters {
+        state.out.extend([
+            c.center[0], c.center[1], c.center[2], c.radius,
+            c.puff_first as f32, c.puff_count as f32, c.carve_km, c.flags as f32,
+        ]);
+    }
+    for pf in &packed.puffs {
+        state.out.extend([
+            pf.pos[0], pf.pos[1], pf.pos[2], pf.radius,
+            pf.squash, pf.dry, pf.base, pf.ext_scale,
+        ]);
+    }
+    for rf in &packed.roofs {
+        state.out.extend([
+            rf.center[0], rf.center[1], rf.base, rf.top,
+            rf.wide, rf.reach, rf.roof_share, rf.lean[0],
+            rf.lean[1], rf.dir[0], rf.dir[1], rf.rain_mm_h,
+            rf.pouches, rf.stop, rf.seed as f32, rf.freeze,
+        ]);
     }
     0
 }

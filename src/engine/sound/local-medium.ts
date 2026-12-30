@@ -1,3 +1,4 @@
+import type { Gases } from '../../universe/systems/air/sea';
 import { failed, succeeded } from '../../core/result';
 import type { Answer, Spot } from '../../universe/address/faces';
 import type { Waters } from '../../makers/land/waters/gives';
@@ -14,7 +15,7 @@ function molarKgOfAir({ vapour, mixingRatioKgKg, relativeHumidity, temperatureK,
   return gasConstantJMolK / (mixingRatioKgKg * (pressurePa - vapourPa) / vapourPa * vapour.gasConstantJKgK);
 }
 
-export function localMedium(waters: Answer<Waters>, weather: Answer<Weather>, spot: Spot): Answer<LayeredMedium | null> {
+export function localMedium(waters: Answer<Waters>, weather: Answer<Weather>, spot: Spot, atmosphere?: Answer<Gases>): Answer<LayeredMedium | null> {
   if (!waters.ok) return waters;
   if (spot.heightM === undefined || !Number.isFinite(spot.heightM)) {
     return failed({ kind: 'outside-law', law: 'sound medium', says: 'Give the height above the reference surface in metres.' });
@@ -35,8 +36,10 @@ export function localMedium(waters: Answer<Waters>, weather: Answer<Weather>, sp
   if (!air.ok) return air;
   const state = air.value;
   if (state.pressurePa === 0) return succeeded(null);
+  if (atmosphere && !atmosphere.ok) return atmosphere;
+  const gases = atmosphere?.value;
   const molarKg = 'molarMassKg' in state && typeof state.molarMassKg === 'number' ? state.molarMassKg : molarKgOfAir(state);
   if (!(molarKg !== undefined && molarKg > 0)) return failed({ kind: 'part-not-in-yet', what: 'molar mass of the local air' });
   return succeeded(gasMedium({ up: spot.direction, pressurePa: state.pressurePa, temperatureK: state.temperatureK,
-    molarKg, humidity: state.relativeHumidity, windMps: state.wind.velocityMS }));
+    molarKg, gases, humidity: state.relativeHumidity, windMps: state.wind.velocityMS }));
 }

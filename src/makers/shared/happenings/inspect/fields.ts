@@ -31,7 +31,8 @@ export const happeningFields = [
     cost: 'one calendar span',
     state: 'used' as const,
     source: 'makers/shared/happenings/face.ts',
-    reads: ['happenings'],
+    reads: [] as const,
+    faces: ['happenings'] as const,
     from: fromHappenings((cal, asked) => {
       const told = cal.between({ from: asked.moment, to: asked.moment + ONE_YEAR });
       if (!told.ok) return told;
@@ -53,7 +54,8 @@ export const happeningFields = [
     cost: 'one instant calendar query',
     state: 'used' as const,
     source: 'makers/shared/happenings/face.ts',
-    reads: ['happenings'],
+    reads: [] as const,
+    faces: ['happenings'] as const,
     from: fromHappenings((cal, asked) => {
       const told = cal.between({ from: asked.moment, to: asked.moment + 1n });
       return told.ok ? succeeded(told.value.happenings.length) : told;
@@ -73,7 +75,8 @@ export const happeningFields = [
     cost: 'one calendar next search',
     state: 'used' as const,
     source: 'makers/shared/happenings/face.ts',
-    reads: ['happenings'],
+    reads: [] as const,
+    faces: ['happenings'] as const,
     from: fromHappenings((cal, asked) => {
       const next = cal.next(asked.moment);
       return succeeded(next.ok ? Math.max(0, seconds(next.value.start - asked.moment)) : null);

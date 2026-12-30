@@ -24,7 +24,7 @@ const sceneFields = [
   'ringR', 'nRings', 'dust', 'knots', 'intrinsicLum1e6LsunR', 'scaffoldOnly',
   'unrestricted', 'qualityTier', 'enableDiffuseStellar', 'enableFractalDust', 'enableHiiNebulae', 'smallNebulae', 'softHaloEdge', 'craftedGas', 'gatheredClouds', 'liveEddies', 'regionHistory', 'jets', 'study',
   'enableStarClusters', 'enableCameraStars', 'bpPseudobulge', 'warpStrength', 'warpAngleDeg', 'placeThick', 'placeWarp', 'placeWarpAngle', 'lopsidedM1', 'uneven', 'encounterMyr', 'groupMembers', 'groupTimeMyr',
-  'quenchRadius', 'agnStrength', 'agnConeDeg', 'clumpVdi', 'tidalShells', 'streamStrength', 'mergerSep',
+  'quenchRadius', 'agnStrength', 'clumpVdi', 'tidalShells', 'streamStrength', 'mergerSep',
   'mergerAngleDeg', 'mergerMassRatio', 'collisionalRing', 'polarRing', 'polarTiltDeg', 'ramPressure',
   'ramAngleDeg', 'gcSwarm', 'winding', 'vary', 'prolate', 'isophoteTwistDeg', 'coreBreak',
   'jetStrength', 'jetTiltDeg', 'shellTime', 'shellAxisDeg', 'streamCount', 'outerTail',
@@ -32,7 +32,7 @@ const sceneFields = [
   'mFriction', 'mType1', 'mType2', 'mArms1', 'mArms2', 'mBar1', 'mBar2', 'companions',
   'subjectMode', 'starSubjectBright', 'alfvenMach', 'drivingB',
   'generator', 'starGroups', 'regionMaker', 'scatteredLight', 'cloudThreads', 'gasFraction', 'molecularFraction', 'starFormationRate', 'gasOH', 'ages', 'births',
-  'mNode1Deg', 'mNode2Deg', 'localIsm', 'localBubble', 'solarNeighbourhood', 'molecularRing', 'outerRing', 'nuclearRing', 'nuclearBar', 'barAgeGyr',
+  'mNode1Deg', 'mNode2Deg', 'localIsm', 'localBubble', 'solarNeighbourhood', 'molecularRing', 'outerRing', 'nuclearRing', 'barAgeGyr',
   'lookbackGyr', 'stellarTimeMyr', 'catalogueClock', 'tidalProgenitor', 'enablePopulationStars', 'placements', 'flows',
 ] as const satisfies readonly (keyof ProceduralGalaxyParams)[];
 type Forgotten = Exclude<keyof ProceduralGalaxyParams, typeof sceneFields[number]>;

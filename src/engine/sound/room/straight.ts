@@ -3,7 +3,9 @@ import { convert, PC_PER_KM, type FramePosition } from '../../../core/physics/fr
 import { add as along, dot, len, scale as mul, sub, type Vector3 } from '../../../core/math/vec';
 import { clearanceBands, edgeBands, findDiffractionDetour } from './diffraction';
 import type { Ears, Metres, Path, Source, UnitVec3 as Vec3 } from './faces';
-import { bendPerM, keeps, type LayeredMedium } from '../medium/index';
+import { arcBetween, gradientAt } from './gradient';
+import { asV3 } from './reflections';
+import { keeps, type LayeredMedium } from '../medium/index';
 import { letThrough, type Surface } from './surface';
 import type { RayHit, SoundWorld } from '../world';
 
@@ -12,8 +14,6 @@ export interface StraightOptions {
   coarsenessM?: Metres;
   minGain?: number;
 }
-
-const asV3 = (v: Vec3): Vector3 => [v[0], v[1], v[2]];
 
 export const METRES_PER_PC = 1000 / PC_PER_KM;
 export interface TracedPath extends Path { readonly points: readonly Vec3[]; readonly stuffs: readonly string[]; readonly why: string }
@@ -31,36 +31,7 @@ export function dopplerShift(medium: LayeredMedium, sourceVelocity: Vec3, earVel
   return (c - clampV(vEar)) / (c - clampV(vSrc));
 }
 
-function buildRefractedArc(from: Vector3, to: Vector3, up: Vector3, kappa: number): { points: Vector3[]; arcLengthM: number; midSagM: number; launchDir: Vector3; arriveTravelDir: Vector3 } {
-  const chord = sub(to, from), directM = len(chord);
-  const vertical = dot(chord, up), horizVec = along(chord, up, -vertical), horizM = len(horizVec);
-  const midSagM = 0.125 * kappa * horizM * horizM;
-  if (Math.abs(midSagM) < 0.02 || horizM < 1) {
-    const dir = mul(chord, 1 / Math.max(1e-9, directM));
-    return { points: [from, to], arcLengthM: directM, midSagM: 0, launchDir: dir, arriveTravelDir: dir };
-  }
-  const segs = Math.min(16, Math.max(4, Math.ceil(horizM / 25)));
-  const points: Vector3[] = [];
-  let arcLengthM = 0;
-  for (let i = 0; i <= segs; i++) {
-    const u = i / segs;
-    // source: Circular-arc ray trajectory z(u) = z_chord(u) + 1/2 kappa X^2 u(1 - u) in constant sound-speed gradient.
-    const arch = 0.5 * kappa * horizM * horizM * u * (1 - u);
-    const pt = along(along(from, chord, u), up, arch);
-    if (i > 0) arcLengthM += len(sub(pt, points[i - 1]!));
-    points.push(pt);
-  }
-  const d0 = sub(points[1]!, points[0]!), dn = sub(points[points.length - 1]!, points[points.length - 2]!);
-  return {
-    points,
-    arcLengthM,
-    midSagM,
-    launchDir: mul(d0, 1 / Math.max(1e-9, len(d0))),
-    arriveTravelDir: mul(dn, 1 / Math.max(1e-9, len(dn))),
-  };
-}
-
-function tracePolyline(world: SoundWorld, points: readonly Vector3[], coarsenessM: number): RayHit | null {
+export function tracePolyline(world: SoundWorld, points: readonly Vector3[], coarsenessM: number): RayHit | null {
   let walked = 0;
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i]!, b = points[i + 1]!, seg = sub(b, a), segLen = len(seg);
@@ -113,13 +84,10 @@ export function traceStraightPaths(world: SoundWorld, source: Source, ears: Ears
   const coarsenessM = options.coarsenessM ?? Math.max(0.25, Math.min(8, directM / 250));
   const minGain = options.minGain ?? 1e-14;
 
-  const up = asV3(activeMedium.up);
   const chordDir = mul(chord, 1 / directM);
-  const horizRaw = along(chord, up, -dot(chord, up)), horizLen = len(horizRaw);
-  const horizDir: Vector3 = horizLen > 1e-5 ? mul(horizRaw, 1 / horizLen) : chordDir;
-
-  const kappa = medSrc ? bendPerM(activeMedium, horizDir) : 0;
-  const arc = buildRefractedArc(s, e, up, kappa);
+  const arc = arcBetween(s, e, gradientAt(activeMedium, s, e));
+  if (!arc) return [];
+  const points = arc.points(coarsenessM / 4);
   const isBent = Math.abs(arc.midSagM) >= 0.05;
 
   const windAlong = dot(asV3(activeMedium.windMps), chordDir);
@@ -155,9 +123,9 @@ export function traceStraightPaths(world: SoundWorld, source: Source, ears: Ears
     return [through(walls, gain)];
   }
 
-  const arcHit = tracePolyline(world, arc.points, coarsenessM);
+  const arcHit = tracePolyline(world, points, coarsenessM);
   if (!arcHit) {
-    const { gain: fresnelGain, minClearanceM } = clearanceBands(world, arc.points, activeMedium.soundMps);
+    const { gain: fresnelGain, minClearanceM } = clearanceBands(world, points, activeMedium.soundMps);
     const spread = 1 / (4 * Math.PI * arc.arcLengthM * arc.arcLengthM);
     const gain = bandsOf(b =>
       fresnelGain[b]! * spread * keeps(activeMedium, b, arc.arcLengthM),
@@ -167,14 +135,14 @@ export function traceStraightPaths(world: SoundWorld, source: Source, ears: Ears
     const grazed = fresnelGain[0]! < 0.96;
     return [{
       from: source.address,
-      delay: arc.arcLengthM / effectiveSpeed,
+      delay: arc.delayS,
       gain,
       direction,
       shift,
       order: 0,
       way: isBent ? 'bent' : 'straight',
       stuffs: [],
-      points: arc.points,
+      points,
       why: isBent
         ? `bent ${arc.midSagM > 0 ? 'downward over ground' : 'upward'} (arch ${arc.midSagM.toFixed(2)} m)`
         : grazed
@@ -231,7 +199,7 @@ export function traceStraightPaths(world: SoundWorld, source: Source, ears: Ears
         order: 0,
         way: pureRefractiveShadow ? 'bent' : 'edge',
         stuffs: [detour?.stuff ?? arcHit.what],
-        points: detour?.points ?? arc.points,
+        points: detour?.points ?? points,
         why: pureRefractiveShadow
           ? `upwind or warm-ground refractive shadow over ${arcHit.what} (Fresnel nu=${nu1k.toFixed(2)} at 1 kHz)`
           : `diffracted past ${detour.stuff} (detour ${totalDetourM.toFixed(2)} m, Fresnel nu=${nu1k.toFixed(2)} at 1 kHz)`,

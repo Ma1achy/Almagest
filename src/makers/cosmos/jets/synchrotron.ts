@@ -2,7 +2,7 @@ import { pow } from '../../../core/math/det';
 import { dot } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { synchrotronG } from '../../../core/physics/light/spectrum/cosmic-rays';
-import { C, ME, MEC2, QE, SIGMA_T, T_CMB, integrateLog } from '../../../core/physics/light/spectrum/domain';
+import { C, ME, MEC2, QE, T_CMB, integrateLog } from '../../../core/physics/light/spectrum/domain';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { JetFault } from './record';
 
@@ -112,13 +112,6 @@ export function ageingCutoff(log10NuOverBreak: number, spectralIndex: number): n
 export function maxPolarisationShare(spectralIndex: number): number {
   const p = 2 * spectralIndex + 1;
   return (p + 1) / (p + 7 / 3);
-}
-
-// source: jets-nuclei/synch.py break_gamma, Lorentz factor where radiative loss time equals t_s.
-export function breakLorentzFactor(ageSeconds: number, magneticGauss: number, redshiftZ: number): number {
-  const uB = (magneticGauss * magneticGauss) / (8 * Math.PI);
-  const uCmb = 7.5657e-15 * pow(T_CMB * (1 + redshiftZ), 4);
-  return 1 / ((4 * SIGMA_T) / (3 * ME * C) * (uB + uCmb) * ageSeconds);
 }
 
 // source: jets-nuclei/synch.py nu_c, critical synchrotron frequency in Hz for Lorentz factor gamma and field B (G).

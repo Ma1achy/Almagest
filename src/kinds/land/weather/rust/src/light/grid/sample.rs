@@ -147,9 +147,9 @@ impl Level {
     }
     #[inline]
     pub fn depth(&self, q: V) -> M3 {
-        self.depth_(q, true)
+        self.depth_(q, true, 0)
     }
-    pub fn depth_(&self, q: V, hills: bool) -> M3 {
+    pub fn depth_(&self, q: V, hills: bool, lamp: usize) -> M3 {
         match self.cell_at(q, true) {
             None => [0.0; KINDS],
             Some((i, f)) => {
@@ -161,7 +161,7 @@ impl Level {
                     let w = (if a & 1 == 1 { f[0] } else { 1.0 - f[0] })
                         * (if a & 2 == 2 { f[1] } else { 1.0 - f[1] })
                         * (if a & 4 == 4 { f[2] } else { 1.0 - f[2] });
-                    let t = &self.tau[o];
+                    let t = &self.tau[lamp][o];
                     if t[0] < 0.0 || !hills && t[0] > 85.0 {
                         continue;
                     }
@@ -176,24 +176,6 @@ impl Level {
                     [0.0; KINDS]
                 }
             }
-        }
-    }
-    pub fn march(&self, q: V, v: V) -> f32 {
-        let h = 0.5 * self.cell;
-        let hz = 0.5 * self.cz;
-        let nf = [2 * self.n[0], 2 * self.n[1], 2 * self.n[2]];
-        let st = 1.0 / (v[0].abs() / h).max(v[1].abs() / h).max(v[2].abs() / hz);
-        let mut a = 0f32;
-        let mut t = 0.0;
-        loop {
-            let y = mad(q, v, t * st);
-            let z = [(y[0] - self.lo[0]) / h, (y[1] - self.lo[1]) / h, y[2] / hz];
-            if (0..3).any(|x| z[x] < 0.0 || z[x] >= nf[x] as f32) || a > 90.0 {
-                return a;
-            }
-            let e = self.fine[((z[2] as usize) * nf[1] + z[1] as usize) * nf[0] + z[0] as usize];
-            a += (e[0] + e[1] + e[3]) * st * if t == 0.0 { 0.5 } else { 1.0 };
-            t += 1.0
         }
     }
 }

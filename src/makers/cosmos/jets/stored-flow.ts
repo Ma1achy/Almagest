@@ -1,4 +1,4 @@
-import { heldFile, unreadable, type FileFault } from '../../../core/loading/held-file';
+import { heldFile, type FileFault } from '../../../core/loading/held-file';
 import { attempt, attemptAsync, failed, succeeded, type Result } from '../../../core/result';
 import type { JetFault } from './record';
 
@@ -386,13 +386,4 @@ export function loadYoungStarFlow(): Promise<Result<StoredFlowPiece, StoredFlowF
     })();
   }
   return cachedYoungStar;
-}
-
-export function readStoredFlowHeaderOnly(buffer: ArrayBuffer): Result<StoredFlowHeader, JetFault> {
-  const parsed = parseHeader(buffer);
-  return parsed.ok ? succeeded(parsed.value.header) : parsed;
-}
-
-export function youngStarFlowFault(cause: unknown): FileFault {
-  return unreadable('flow-young-star')(cause);
 }

@@ -1,5 +1,5 @@
 import { mark } from '../../core/tape/start';
-import type { Shelf } from '../../engine/run/memory/shelf';
+import type { WorkShelf } from '../../engine/run/memory/shelf';
 import { covers, Found, goalDepth, LEAST_DEPTH, stillDeep, type Look } from '../../universe/catalogue/light/found';
 import type { FirstSky } from '../../universe/sky/opening';
 import type { Cone, FarEntries, Place, Vec3 } from '../../universe/interface';
@@ -186,8 +186,8 @@ export class SkySearch {
     this.cancel();
     this.dirty();
   }
-  private first?: { shelf: Shelf; build: string; seed: number };
-  keepFirst(shelf: Shelf, build: string, seed: number) { this.first = { shelf, build, seed }; }
+  private first?: { shelf: WorkShelf; build: string; seed: number };
+  keepFirst(shelf: WorkShelf, build: string, seed: number) { this.first = { shelf, build, seed }; }
   private async stream(cone: Cone, each: (e: FarEntries) => void, signal: AbortSignal,
     report: ((parts: Survey[]) => void) | undefined, from: Place) {
     const first = this.first;

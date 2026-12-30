@@ -87,8 +87,9 @@ export function sweep(column: CloudColumn, eyeM: Vector3, bands: Bands, leastM: 
       const pass = through(medium, lengthM);
       if (!below[i]) {
         const distanceM = baseM - deltaM;
-        below[i] = distanceM > 0 ? through(local.sample(0, distanceM, direction, cellM), distanceM) : clearPath;
-        samples += Number(distanceM > 0);
+        below[i] = distanceM > 0 && (column.varying || !column.empty?.(0, distanceM))
+          ? through(local.sample(0, distanceM, direction, cellM), distanceM) : clearPath;
+        samples += Number(distanceM > 0 && (column.varying || !column.empty?.(0, distanceM)));
       }
       plane.lower.push(reflected(local, joined(below[i]!, through(medium, lengthM / 2))));
       below[i] = joined(below[i]!, pass);
@@ -127,19 +128,60 @@ export function sweep(column: CloudColumn, eyeM: Vector3, bands: Bands, leastM: 
         samples += outside.value.samples;
         const above = incoming[k];
         const next: Passage[] = [], centre: Passage[] = [];
+        const stepCells = Math.hypot(dx, dy);
+        const substeps = above && nearM > 0 && stepCells > 1.2 ? Math.min(4, Math.ceil(stepCells)) : 1;
         for (let i = 0; i < count; i++) {
-          const start = above ? upstream(above, side, i % side + dx, Math.floor(i / side) + dy, outside.value) : outside.value;
+          const ix = i % side, iy = Math.floor(i / side);
+          const start = above ? upstream(above, side, ix + dx, iy + dy, outside.value) : outside.value;
           const medium = plane.media[i]!;
-          centre.push(joined(start, through(medium, nearM)));
-          next.push(joined(start, through(medium, 2 * nearM)));
+          const fullSelf = through(medium, 2 * nearM);
+          // source: radiative transfer outer-skin mean across an opaque voxel; matches midpoint for thin cells and stays invariant across LODs.
+          const skinM = nearM / (1 + fullSelf.opticalDepth / 1.4);
+          if (substeps === 1) {
+            centre.push(joined(start, through(medium, skinM)));
+            next.push(joined(start, fullSelf));
+          } else {
+            let pass = start;
+            const segM = nearM / substeps;
+            for (let s = substeps - 1; s >= 1; s--) {
+              const frac = (s + 0.5) / substeps;
+              const u = Math.max(0, Math.min(side - 1, Math.round(ix + dx * frac * 0.5)));
+              const v = Math.max(0, Math.min(side - 1, Math.round(iy + dy * frac * 0.5)));
+              pass = joined(pass, through(plane.media[u + v * side]!, segM));
+            }
+            centre.push(joined(pass, through(medium, skinM)));
+            next.push(joined(pass, fullSelf));
+          }
         }
         incoming[k] = next;
         paths.push(centre);
       }
       previousM = midM;
+      const hasRelief = floorM.length === count;
       for (let i = 0; i < count; i++) {
+        if (topM > 0 && plane.depth[i]! === 0) {
+          plane.source.push([0, 0, 0]);
+          continue;
+        }
         const ray = unit(sub(point(i, midM), eyeM));
-        const shadows = beams.map((_, k) => paths[k + 1]![i]!);
+        const shadows = beams.map((beam, k) => {
+          const path = paths[k + 1]![i]!;
+          if (!hasRelief || beam.shadow >= 1) return path;
+          const sinEl = dot(up, beam.sun);
+          if (sinEl <= 0.01 || sinEl > 0.96) return path;
+          const ix = i % side, iy = Math.floor(i / side);
+          const dirA = beam.sun[a]!, dirB = beam.sun[b]!;
+          const horiz = Math.hypot(dirA, dirB);
+          if (horiz < 1e-4) return path;
+          const stepA = dirA / horiz, stepB = dirB / horiz;
+          let blocked = false;
+          for (let step = 1; step < side; step++) {
+            const u = Math.round(ix + stepA * step), v = Math.round(iy + stepB * step);
+            if (u < 0 || u >= side || v < 0 || v >= side) break;
+            if (floorM[u + v * side]! > midM + (step * cellM * sinEl / horiz)) { blocked = true; break; }
+          }
+          return blocked ? { opticalDepth: path.opticalDepth + 80, direct: 0, down: path.down * 0.08 } : path;
+        });
         const lit = scatter(plane.media[i]!, ray, up, light, paths[0]![i]!, shadows, plane.lower[i]!,
           light.surroundings?.groundNmgy, light.internalNmgySr);
         const { path } = light;

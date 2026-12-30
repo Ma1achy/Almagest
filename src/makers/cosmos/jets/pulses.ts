@@ -1,8 +1,6 @@
 import { astronomicalUnitM, solarLuminosityW } from '../../../core/physics/constants';
 import { across, cross, scale, unit } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
-import { grainOptics } from '../../../core/physics/light/dust/grain';
-import { phaseHg } from '../../../core/physics/light/phase.twin';
 import { bellDraw, childOf, draw } from '../../../core/random/chain';
 import { seconds, YEAR_S, type Moment } from '../../../universe/time/clock';
 import { fbmNoise3, gradNoiseValue3x3Into } from './noise';
@@ -177,26 +175,6 @@ export function buildCavityOpticalDepthTable(
 
 export function lookupCavityOpticalDepth(table: CavityOpticalTable, xAu: number, yAu: number, zAu: number): number {
   return lookupSphericalOpticalTable(table, xAu, yAu, zAu);
-}
-
-// source: jets-nuclei/yso.py & core/physics/light/phase.twin.ts, single-scattered starlight off cavity walls and disc rim.
-export function protostellarScatteredIntensity(
-  xAu: number,
-  yAu: number,
-  zAu: number,
-  rayDir: Vec3,
-  tauFromStarV: number,
-  localTauVPerAu: number,
-  wavelengthUm: number,
-  starLumRatio: number,
-): number {
-  const r = Math.hypot(xAu, yAu, zAu);
-  const optics = grainOptics(wavelengthUm, 3.1);
-  const cosScatter = -(xAu * rayDir[0] + yAu * rayDir[1] + zAu * rayDir[2]) / Math.max(r, 1);
-  const phase = 4 * Math.PI * phaseHg(cosScatter, optics.g);
-  const rSafe = Math.max(r, 45);
-  return starLumRatio * optics.albedo * optics.k * localTauVPerAu * (420 / rSafe) ** 2
-    * (Math.exp(-tauFromStarV * optics.k) * phase + 0.05 * Math.exp(-0.32 * tauFromStarV * optics.k));
 }
 
 export function buildYoungStarJet(input: YoungStarJetInput): JetSystemRecord {

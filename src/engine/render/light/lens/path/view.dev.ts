@@ -23,14 +23,14 @@ export function pathReading(way: Vector3, masses: PathMass[], compare: boolean) 
       at = point;
     }
   }
-  const last = path.captured ? null : path.legs.at(-1)!.d;
+  const last = path.end === 'escaped' ? path.legs.at(-1)!.d : null;
   if (last) turns += angle(previous, last);
   let errorRad = NaN;
   if (compare && last) {
     const fine = trace([0,0,0], way, masses, TRUE);
-    if (!fine.captured) errorRad = angle(last, fine.legs.at(-1)!.d);
+    if (fine.end === 'escaped') errorRad = angle(last, fine.legs.at(-1)!.d);
   }
-  return { last, length, turns: turns / (2 * Math.PI), steps: path.captured ? NaN : path.steps, errorRad };
+  return { last, length, turns: turns / (2 * Math.PI), steps: path.end === 'escaped' ? path.steps : NaN, errorRad };
 }
 
 type PathView = { image: ReturnType<typeof picture>; note: string; details: { pitchRad: number; radiusKm: number } };

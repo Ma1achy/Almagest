@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { Memory } from '../../../../../src/engine/run/memory/usage';
-import { workerShelf } from '../../../../../src/engine/run/memory/port';
+import { hearPage } from '../../../../../src/engine/run/memory/port';
 
 it('pauses the frame queue even without disk, frees unseen bytes and excludes hidden time', async () => {
   const memory = new Memory(1024, 60000, () => 0);
@@ -10,14 +10,14 @@ it('pauses the frame queue even without disk, frees unseen bytes and excludes hi
   const { port1, port2 } = new MessageChannel();
   const source = { id: 'world', jobs: { tile: { estimateMs: 2 }, whole: { estimateMs: 200 } } };
   const signal = (state: 'hidden' | 'visible' | 'pressure') => new Promise<void>(done => {
-    workerShelf(port2, message => { jobs.control(message); done(); });
+    hearPage(port2, message => { jobs.control(message); done(); }, () => {});
     port1.postMessage({ state });
   });
   try {
     memory.put('a', new Uint8Array(99), { pinned: true });
     memory.put('b', new Uint8Array(100));
     jobs.stamp(0);
-    jobs.measures.shown([7]);
+    jobs.measures.shown([{ row: jobs.measures.row('land', 'tile', {}), errorPx: 7 }]);
     expect(jobs.control).toBeTypeOf('function');
     await signal('hidden');
     expect(memory.bytes).toBe(101);

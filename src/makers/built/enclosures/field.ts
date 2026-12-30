@@ -8,7 +8,7 @@ function enclosureField(id: string, name: string, unit: string, source: string, 
     id, name, unit, source,
     scale: 'things', shape: 'body', family: 'generation', science: 'generation',
     range: 'sample', colour: 'linear', state: 'used',
-    reads: ['enclosures'], faces: ['enclosures'],
+    reads: [], faces: ['enclosures'],
     finest: 'one enclosure', cost: 'one dated work reading',
     async from(asked: PlaceAsked, take: Take) {
       const reading = await readEnclosure(take, asked);

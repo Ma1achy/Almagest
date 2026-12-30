@@ -37,3 +37,8 @@ export async function settledOrFail(session: BareSession, waits: Waits, mostMs?:
   const done = await settled(session, waits, mostMs);
   if (!done.ok) usage(`Still late after ${done.error.seconds} s: ${done.error.late.slice(0, 16).join(', ')}. What was asked is under way; give a longer --within, or stop to see it as it stands`);
 }
+
+export async function settledSoFar(session: BareSession, waits: Waits, mostMs?: number): Promise<{ stillLate?: string[] }> {
+  const done = await settled(session, waits, mostMs);
+  return done.ok ? {} : { stillLate: done.error.late.slice(0, 16) };
+}

@@ -8,7 +8,7 @@ import { broken, succeeded } from '../../../../core/result';
 import type { bricksAhead } from './ahead';
 import { fillVolume } from './fill';
 import type { CloudSlots, VolumeStore } from '../../../../engine/render/volume/clouds/store';
-import type { CloudSpace } from '../../../../engine/render/volume/clouds/samples';
+import type { VolumeSpace } from '../../../../engine/render/volume/march/layout';
 import type { VtTree } from '../../../../engine/render/volume/tree';
 import { placeKey, type PlaceParts } from '../../../../universe/address/place-key';
 import { VT_INTERIOR, VT_LEVEL_MAX, vtCellSize, vtRootLevel } from '../../../../universe/web/lattice';
@@ -110,21 +110,28 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
         if (!result.ok) return result;
         const filled = result.value;
         if (!filled) return succeeded(undefined);
-        if (!('layers' in filled)) return broken('A lit cloud brick needs its layers');
-        return succeeded({ ...filled, slot: filled.layers.length ? slot : undefined });
+        if (!('maxExtinctionPerM' in filled)) return broken('A lit cloud volume needs its extinction bound');
+        const active = filled.maxExtinctionPerM > 0 || filled.maxEmissionPerM > 0;
+        return succeeded({ ...filled, slot: active ? slot : undefined });
       });
       if (!packed.ok) return tell(JSON.stringify(packed.error));
-      const brick = packed.value;
-      if (!brick) return;
-      const { slot } = brick;
-      if (slot === undefined && brick.layers.length) tell('Cloud brick store full. Keeping mean columns until slots are free.');
-      drawn.set(address, { level, leastM, mostM, edgeM, slot, samples: brick.samples, layers: brick.layers.length / 8, fillMs });
-      if (!brick.layers.length && brick.groundPass === 1) return;
+      const volume = packed.value;
+      if (!volume) return;
+      const { slot } = volume;
+      const active = volume.maxExtinctionPerM > 0 || volume.maxEmissionPerM > 0;
+      if (slot === undefined && active) tell('Cloud volume store full. Keeping coarse bounds until slots are free.');
+      drawn.set(address, {
+        level, leastM, mostM, edgeM, slot,
+        lamps: volume.lamps.length,
+        puffs: volume.extras?.[2] ? volume.extras[2].length / 8 : 0,
+        fillMs,
+      });
+      if (!active) return;
       const index = out.space(own);
-      const space: Partial<CloudSpace> = out.spaces[index]!;
-      if (space.cloudBricks) space.cloudBricks.push(brick);
+      const space: Partial<VolumeSpace> = out.spaces[index]!;
+      if (space.volumes) space.volumes.push(volume);
       else {
-        const first: CloudSpace = { ...out.spaces[index]!, cloudBricks: [brick] };
+        const first: VolumeSpace = { ...out.spaces[index]!, volumes: [volume] };
         out.spaces[index] = first;
       }
     },

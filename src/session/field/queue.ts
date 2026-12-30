@@ -17,7 +17,7 @@ export class FieldQueue {
   private wants = new Map<string, Want>();
 
   constructor(private readonly jobs: () => Pick<Jobs, 'request'>, ask: AskField, private readonly wake: () => void) {
-    this.plan = { id: 'fields', jobs: { page: { estimateMs: 200 } }, run: (_, request) => ask(request as FieldRequest) };
+    this.plan = { id: 'fields', jobs: { page: { estimateMs: 200, remember: true } }, run: (_, request) => ask(request as FieldRequest) };
   }
 
   get waiting() { return this.asked.size; }

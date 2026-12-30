@@ -1,4 +1,4 @@
-pub const NL: usize = 16;
+pub const NL: usize = 4;
 pub type V = [f32; NL];
 pub const ZERO: V = [0.; NL];
 pub type P3 = [f64; 3];
@@ -61,6 +61,7 @@ pub struct Air {
     pub r: f64,
     pub top: f64,
     pub sun: f64,
+    pub oxygen_cd_m2: f32,
     pub lam: V,
     pub e: V,
     pub albedo: V,
@@ -87,6 +88,7 @@ pub struct Air {
     pub a: Vec<V>,
     pub gd: Vec<V>,
     pub sweeps: usize,
+    pub residual: f64,
 }
 pub struct Local {
     pub peak: V,
@@ -99,40 +101,40 @@ impl Air {
         let words = crate::tables::floats(path);
         let u = |i: usize| words[i].to_bits() as usize;
         let (nl, nz, nt, ns, na, nn) = (u(0), u(1), u(2), u(3), u(4), u(5));
-        assert_eq!(nl, NL);
+
         let f = &words[6..];
         let mut p = 0;
         let mut take = |n: usize| {
             p += n;
             f[p - n..p].to_vec()
         };
-        let v = |x: Vec<f32>| -> V { x.try_into().expect("each band vector takes NL words") };
+        let v = |x: Vec<f32>| -> V { std::array::from_fn(|i| x[i]) };
         let h = take(4);
-        let lam = v(take(NL));
-        let e = v(take(NL));
-        let albedo = v(take(NL));
-        let refr = v(take(NL));
+        let lam = v(take(nl));
+        let e = v(take(nl));
+        let albedo = v(take(nl));
+        let refr = v(take(nl));
         let dens = take(nz);
         let zn = take(nn);
-        let m = take(3 * NL);
+        let m = take(3 * nl);
         let mut rgb = [ZERO; 3];
         for i in 0..NL {
             for c in 0..3 {
-                rgb[c][i] = m[i * 3 + c]
+                rgb[c][i] = m[i * 3 + c] * (nl / NL) as f32
             }
         }
-        let absorb = (0..na).map(|_| (take(nz), v(take(NL)))).collect();
+        let absorb = (0..na).map(|_| (take(nz), v(take(nl)))).collect();
         let scat = (0..ns)
             .map(|_| {
                 let prof = take(nz);
-                let sca = v(take(NL));
-                let abs = v(take(NL));
-                let ph = take(nt * NL);
+                let sca = v(take(nl));
+                let abs = v(take(nl));
+                let ph = take(nt * nl);
                 Scat {
                     prof,
                     sca,
                     abs,
-                    phase: ph.as_chunks::<NL>().0.iter().copied().collect(),
+                    phase: ph.chunks_exact(nl).map(|row| std::array::from_fn(|i| row[i])).collect(),
                     chi: vec![],
                     peak: ZERO,
                 }
@@ -142,6 +144,7 @@ impl Air {
             r: h[0] as f64,
             top: h[1] as f64,
             sun: h[2] as f64,
+            oxygen_cd_m2: h[3],
             lam,
             e,
             albedo,
@@ -168,11 +171,12 @@ impl Air {
             a: vec![],
             gd: vec![],
             sweeps: 0,
+            residual: 0.,
         };
         let ext: Vec<f32> = (0..nz)
             .map(|i| {
                 let l = a.local_i(i);
-                l[3].max(l[12])
+                l[3].max(l[0])
             })
             .collect();
         let z = |i: usize| (a.top as f32) * (i as f32 / (nz - 1) as f32).powi(2);
@@ -313,7 +317,7 @@ impl Air {
             }
         }
     }
-    fn sunlight(&mut self, bend: bool) {
+    pub fn sunlight(&mut self, bend: bool) {
         let (tz, tm) = (self.tz, self.tm);
         self.emin = vec![0.; tz];
         self.tsun = vec![ZERO; tz * tm];
@@ -331,7 +335,7 @@ impl Air {
             }
             for _ in 0..40 {
                 let m = 0.5 * (lo + hi);
-                if me.bent(z, m, 7, bend).is_some() {
+                if me.bent(z, m, 3, bend).is_some() {
                     hi = m
                 } else {
                     lo = m
@@ -341,7 +345,7 @@ impl Air {
             let mut s: Vec<(f64, f64, V, V)> = (0..n)
                 .map(|k| {
                     let a = hi + (hp - hi) * (k as f64 / (n - 1) as f64).powf(3.);
-                    let (b, t, t2) = me.bent(z, a, 7, bend).unwrap_or((0., [60.; NL], ZERO));
+                    let (b, t, t2) = me.bent(z, a, 3, bend).unwrap_or((0., [60.; NL], ZERO));
                     (a - b, a, t, t2)
                 })
                 .collect();
@@ -796,9 +800,7 @@ impl Air {
             }
             let err = (0..NL).map(|l| (e[l] / t[l].max(1e-300)).sqrt()).fold(0., f64::max);
             if err < 2e-5 && n >= 5 || n > 160 {
-                if err >= 2e-5 {
-                    eprintln!("not settled: {err:.1e}");
-                }
+                self.residual = err;
                 for k in 0..f.len() {
                     for l in 0..NL {
                         x[k][l] += f[k][l]

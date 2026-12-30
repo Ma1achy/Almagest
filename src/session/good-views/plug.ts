@@ -25,7 +25,7 @@ export default {
     calculates: true,
     words: 'offers [ADDRESS]|score [ADDRESS] [LAT LON]|why [ADDRESS] [LAT LON]|hours [ADDRESS] [LAT LON]|check [ADDRESS]',
     inputs: 'action? address? lat?:number:deg lon?:number:deg',
-    example: 'good-views offers 10/273/448/247/0>8/12/3/0/17>A1',
+    example: 'good-views offers 10/273/448/247/0>11/0/0/0/39>A1',
     needs: 'a world place key or a visited world',
     options: ['at', 'height', 'distance'],
     flags: {

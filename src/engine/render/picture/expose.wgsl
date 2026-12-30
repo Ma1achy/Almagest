@@ -5,6 +5,7 @@ struct ExposeParams {
   gain: f32, requestedRefWm2Sr: f32, whiteQuantile: f32, midQuantile: f32,
   grey: f32, contrast: f32, latitude: f32, toe: f32,
   knee: f32, whiteScale: f32, logMin: f32, logMax: f32,
+  rowStart: u32, rowCount: u32, blockPx: u32, pad1: u32,
 }
 
 struct RadianceSample {
@@ -56,18 +57,46 @@ fn meterClear(@builtin(global_invocation_id) gid: vec3u) {
 
 @compute @workgroup_size(8, 8, 1)
 fn meterBins(@builtin(global_invocation_id) gid: vec3u) {
-  if (gid.x >= expose_cfg.width || gid.y >= expose_cfg.height) { return; }
-  let idx = gid.y * expose_cfg.width + gid.x;
-  let pix = radiance_in[idx];
-  atomicAdd(&meter_buf[METER_SAMPLES_IDX], pix.samples);
-  atomicMax(&meter_buf[METER_MAX_SAMPLES_IDX], pix.samples);
-  let lum = rec709_luma(pix.radiance);
-  if (lum > 0.0) {
-    atomicAdd(&meter_buf[METER_LIT_IDX], 1u);
-    let t = clamp((log2(lum) - expose_cfg.logMin) / (expose_cfg.logMax - expose_cfg.logMin), 0.0, 0.999999);
-    let bin = min(expose_cfg.binCount - 1u, u32(floor(t * f32(expose_cfg.binCount))));
-    atomicAdd(&meter_buf[bin], 1u);
+  let blockPx = max(1u, expose_cfg.blockPx);
+  let x0 = gid.x * blockPx;
+  let y0 = expose_cfg.rowStart + gid.y * blockPx;
+  let yEnd = min(expose_cfg.height, expose_cfg.rowStart + expose_cfg.rowCount);
+  if (x0 >= expose_cfg.width || y0 >= yEnd) { return; }
+  let xEnd = min(expose_cfg.width, x0 + blockPx);
+  let yStop = min(yEnd, y0 + blockPx);
+  let invSpan = 1.0 / (expose_cfg.logMax - expose_cfg.logMin);
+
+  var localLit = 0u;
+  var localSamples = 0u;
+  var localMaxSamples = 0u;
+  var lastBin = 256u;
+  var runCount = 0u;
+
+  for (var py = y0; py < yStop; py++) {
+    let rowBase = py * expose_cfg.width;
+    for (var px = x0; px < xEnd; px++) {
+      let pix = radiance_in[rowBase + px];
+      localSamples += pix.samples;
+      localMaxSamples = max(localMaxSamples, pix.samples);
+      let lum = rec709_luma(pix.radiance);
+      if (lum > 0.0) {
+        localLit += 1u;
+        let t = clamp((log2(lum) - expose_cfg.logMin) * invSpan, 0.0, 0.999999);
+        let bin = min(expose_cfg.binCount - 1u, u32(floor(t * f32(expose_cfg.binCount))));
+        if (bin == lastBin) {
+          runCount += 1u;
+        } else {
+          if (runCount > 0u) { atomicAdd(&meter_buf[lastBin], runCount); }
+          lastBin = bin;
+          runCount = 1u;
+        }
+      }
+    }
   }
+  if (runCount > 0u) { atomicAdd(&meter_buf[lastBin], runCount); }
+  if (localLit > 0u) { atomicAdd(&meter_buf[METER_LIT_IDX], localLit); }
+  if (localSamples > 0u) { atomicAdd(&meter_buf[METER_SAMPLES_IDX], localSamples); }
+  if (localMaxSamples > 0u) { atomicMax(&meter_buf[METER_MAX_SAMPLES_IDX], localMaxSamples); }
 }
 
 @compute @workgroup_size(1, 1, 1)
@@ -89,8 +118,9 @@ fn meterSolve() {
 
 @compute @workgroup_size(8, 8, 1)
 fn developScreen(@builtin(global_invocation_id) gid: vec3u) {
-  if (gid.x >= expose_cfg.width || gid.y >= expose_cfg.height) { return; }
-  let idx = gid.y * expose_cfg.width + gid.x;
+  let py = expose_cfg.rowStart + gid.y;
+  if (gid.x >= expose_cfg.width || gid.y >= expose_cfg.rowCount || py >= expose_cfg.height) { return; }
+  let idx = py * expose_cfg.width + gid.x;
   if (idx == 0u) { screen_buf[0] = expose_cfg.width; }
   let pix = radiance_in[idx];
   if (expose_cfg.mode == 1u) {

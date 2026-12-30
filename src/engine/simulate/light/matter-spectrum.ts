@@ -150,14 +150,20 @@ export function recipeHeatEmission(
 
   if (crackShare > 0) {
     const hotSub = pattern.crackSubstanceId ?? 'basalt';
+    const crackMaterial = hasSubstance(hotSub) ? SUBSTANCES[substance(hotSub)] : undefined;
+    const opticalBasis = crackMaterial?.measured ? 'Measured' : 'Extrapolated';
+    const opticalSource = crackMaterial ? `${opticalBasis} ${hotSub} optics (${crackMaterial.source}).`
+      : `No optical record for ${hotSub}.`;
+    const temperatureSource = pattern.crackTemperatureK === undefined
+      ? 'Temperature inherited from the patterned surface.' : 'Pattern crack temperature input.';
     surfaces.push({
       name: `Hot pattern cracks (${hotSub})`,
-      mechanism: 'High-temperature cracks or veins inside patterned surface',
+      mechanism: 'Kirchhoff thermal emission from crack substance',
       areaShare: crackShare,
       temperatureK: pattern.crackTemperatureK ?? temperatureK,
       optics: { form: 'substance', substanceId: hotSub },
-      basis: 'measured',
-      source: 'core/physics/matter/substances + pattern heat contrast',
+      basis: 'extrapolated',
+      source: `${opticalSource} ${temperatureSource}`,
     });
   }
 

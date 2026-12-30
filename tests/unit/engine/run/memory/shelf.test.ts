@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { Shelf, type Note, type Room } from '../../../../../src/engine/run/memory/shelf';
 import { Jobs, type Crew } from '../../../../../src/engine/run/jobs/queue';
 
+const slow = () => { let ms = 0; return () => ms += 30; };
 const made = (n: number, kb = 1) => ({ words: new Uint32Array(256 * kb).fill(n) });
 function room(limit = Infinity) {
   const all = new Map<string, { note: Note; made: object }>(), r: Room & { all: typeof all; puts: number } = { all, puts: 0,
@@ -73,8 +74,8 @@ it('hands back finished work that cannot be copied', async () => {
   expect(workerFaults.join()).toContain('could not be copied');
 });
 it('is asked by jobs that say so, under the version of their maker', async () => {
-  const r = room(), ran: string[] = [], crew: Crew = { size: 2, run: async (_, job) => { ran.push(job); return made(1); }, stop() {} }, source = { id: 'k', jobs: { long: { estimateMs: 1, run: () => made(1), keep: 'v1' }, short: { estimateMs: 1, run: () => made(1) } } };
-  const visit = async () => { const s = new Shelf(r), j = new Jobs(crew, () => {}, s); j.ask(source, 'long', { a: 1 }, 2); j.ask(source, 'short', { a: 1 }, 1); j.begin(source); while (!j.idle(source)) { j.take(source, 1e9); await new Promise(x => setTimeout(x)); } await s.settled(); };
+  const r = room(), ran: string[] = [], crew: Crew = { size: 2, run: async (_, job) => { ran.push(job); return made(1); }, stop() {} }, source = { id: 'k', jobs: { long: { estimateMs: 90, run: () => made(1), keep: 'v1' }, short: { estimateMs: 1, run: () => made(1), keep: 'v1' } } };
+  const visit = async () => { const s = new Shelf(r), j = new Jobs(crew, () => {}, s, undefined, slow()); j.ask(source, 'long', { a: 1 }, 2); j.ask(source, 'short', { a: 1 }, 1); j.begin(source); while (!j.idle(source)) { j.take(source, 1e9); await new Promise(x => setTimeout(x)); } await s.settled(); };
   await visit(); await visit(); expect(ran.sort()).toEqual(['long', 'short', 'short']); expect([...r.all.keys()]).toEqual(['v1|k|long|{"a":1}']);
 });
 
@@ -88,18 +89,20 @@ it('reads the saved copy when asked again while that name is being written', asy
 });
 
 it('shares a page store with separate frame queues, scoped to the build', async () => {
-  const { shareShelf, workerShelf } = await import('../../../../../src/engine/run/memory/port');
+  const { shareShelf, shelfAt } = await import('../../../../../src/engine/run/memory/port');
   const store = new Shelf(room()), run = vi.fn(async () => made(7));
   const source = { id: 'land', jobs: { globe: { estimateMs: 1000, keep: 'map' } } };
   for (const build of ['first', 'first', 'next']) {
     const { port1, port2 } = new MessageChannel();
     shareShelf(port1, store, build);
-    const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, workerShelf(port2));
+    const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, shelfAt(port2), undefined, slow());
     try {
       const result = await jobs.request<ReturnType<typeof made>>(source, 'globe', { seed: 42 }, 'screen');
       const data = made(7);
       expect(result).toEqual(data);
       result.words.fill(3);
+      await new Promise(done => { setTimeout(done, 20); });
+      await store.settled();
     } finally {
       jobs.stop();
       port1.close();
@@ -138,4 +141,51 @@ it('uses the same estimate for a plain record on disk and in the queue', async (
   shelf.give('place', record);
   await shelf.settled();
   expect(r.all.get('place')?.note.bytes).toBe(JSON.stringify(record).length * 2);
+});
+
+it('evicts by worth over a real room for two tabs, and answers a full disk by its name', async () => {
+  const told: string[] = [], r = room(3 * 1024), shelf = new Shelf(r);
+  shelf.onFault = fault => { told.push(fault.kind); };
+  for (const [name, ms] of [['dear', 900], ['cheap', 1], ['middle', 50], ['next', 60]] as const) {
+    shelf.give(name, made(1), { ms });
+    await shelf.settled();
+  }
+  expect(told).toEqual(['full']);
+  expect(r.all.has('dear')).toBe(true);
+  expect(r.all.has('next')).toBe(true);
+  expect(r.all.has('cheap')).toBe(false);
+});
+
+it('reads the store without holding a worker, and drops a read that nobody waits for any more', async () => {
+  const answers = new Map<string, (made?: object) => void>(), run = vi.fn(async () => made(9));
+  const store = { take: (name: string) => new Promise<object | undefined>(done => { answers.set(name, done); }), give: vi.fn() };
+  const source = { id: 'web', jobs: { tile: { estimateMs: 40, keep: '1' }, free: { estimateMs: 40 } } };
+  const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, store, undefined, slow());
+  const kept = [1, 2, 3].map(i => jobs.request(source, 'tile', i, 'screen'));
+  expect(run).not.toHaveBeenCalled();
+  await jobs.request(source, 'free', 0, 'going');
+  const left = new AbortController(), dropped = jobs.request(source, 'tile', 4, 'going', left.signal);
+  left.abort();
+  await expect(dropped).rejects.toMatchObject({ name: 'AbortError' });
+  answers.get('1|web|tile|4')!(made(4));
+  answers.get('1|web|tile|1')!(made(1));
+  expect(await kept[0]).toEqual(made(1));
+  for (const i of [2, 3]) answers.get('1|web|tile|' + i)!();
+  await Promise.all(kept);
+  expect(run).toHaveBeenCalledTimes(3);
+  expect(store.give).toHaveBeenCalledTimes(2);
+  expect(jobs.status().ahead).toMatchObject({ kept: 1, made: 3 });
+  expect(jobs.active).toBe(0);
+  jobs.stop();
+});
+
+it('keeps no refusal, on disk or in memory, so that the next question is asked again', async () => {
+  const { Memory } = await import('../../../../../src/engine/run/memory/usage');
+  const store = { take: async () => undefined, give: vi.fn() }, run = vi.fn(async () => ({ ok: false, error: { kind: 'unread' } }));
+  const jobs = new Jobs({ size: 2, stop() {}, run }, undefined, store, new Memory(4096, 1000, () => 0));
+  const source = { id: 'giants', jobs: { map: { estimateMs: 1100, keep: '1', remember: true } } };
+  for (let i = 0; i < 2; i++) await jobs.request(source, 'map', 'saturn', 'screen');
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(store.give).not.toHaveBeenCalled();
+  jobs.stop();
 });

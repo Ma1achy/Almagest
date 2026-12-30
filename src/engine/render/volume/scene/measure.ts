@@ -42,10 +42,12 @@ export async function measure(ask: RadianceVerbAsk): Promise<Result<unknown, Rad
   if (!result.ok) return result;
   const frame = ask.live?.numbers();
   return succeeded({ address, moment: String(ask.moment), watts: result.value, channelsUm: visibleBands.channels,
-    units: { watts: 'W', referenceWm2Sr: 'W m^-2 sr^-1' },
+    units: { watts: 'W', referenceWm2Sr: 'W m^-2 sr^-1', pageLightMs: 'ms', matterUploadedBytes: 'B' },
     from: 'Band power from light.gives, before ray extinction and camera exposure.',
     ...frame?.lightPixels && { pixels: frame.lightPixels, tiles: frame.lightTiles, passes: frame.lightPasses,
-      samples: frame.raySamples, maxSamplesPerRay: frame.maxRaySamples, referenceWm2Sr: frame.referenceWm2Sr } });
+      samples: frame.raySamples, maxSamplesPerRay: frame.maxRaySamples, referenceWm2Sr: frame.referenceWm2Sr,
+      stride: frame.lightStride, exact: Boolean(frame.lightExact), settled: Boolean(frame.lightSettled),
+      pageLightMs: frame.lightPageMs, matterUploadedBytes: frame.lightMatterUploadedBytes } });
 }
 
 export async function check({ address, moment }: RadianceDoctorAsk, take?: Take): Promise<RadianceDoctorLine | undefined> {

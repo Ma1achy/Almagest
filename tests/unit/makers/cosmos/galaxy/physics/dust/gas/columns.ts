@@ -107,7 +107,7 @@ export function checkColumns() {
     ['bulge', .2, .0002], ['ring', 0, .0002], ['ringR', 1, .001],
     ['warpStrength', .15, .0002], ['warpAngleDeg', 25, .01], ['quenchRadius', .21, .001],
     ['arms', 1.9999, .0002], ['gasFraction', .23, .0001], ['stellarTimeMyr', 3, .0001],
-    ['outerRing', .2, .0002], ['nuclearRing', .2, .0002], ['nuclearBar', .2, .0002],
+    ['outerRing', .2, .0002], ['nuclearRing', .2, .0002],
     ['bulgeSize', .28, .0002], ['bulgeFlat', .78, .0002], ['sersicN', 2, .0002],
     ['halo', .05, .0002], ['bpPseudobulge', .2, .0002], ['discBreak', .2, .0002],
     ['lopsidedM1', .11, .0002], ['isophoteTwistDeg', 5, .01], ['boxyA4', .02, .0001],

@@ -1,4 +1,4 @@
-import type { AnswerFault, Take } from '../../universe/address/faces';
+import { sayFault, type Take } from '../../universe/address/faces';
 import type { Moment } from '../../universe/time/clock';
 import { atPlace } from '../run/fields/addressed';
 import { cueMake } from './around/cue';
@@ -16,7 +16,5 @@ export async function soundDoctor({ address, moment, seed }: { readonly address:
   if (!address || !take) return { of, state: 'healthy', says: 'The camera sounds. Visit a world to hear what stands on it.', next };
   const face = await atPlace(take, 'sound', { address: address as Parameters<typeof atPlace>[2]['address'], moment });
   return face.ok ? { of, state: 'healthy', says: 'The camera sounds, and the place answers.', next }
-    : { of, state: 'late', says: `The place cannot be heard: ${unheard(face.error)}.`, next };
+    : { of, state: 'late', says: `The place cannot be heard: ${sayFault(face.error)}.`, next };
 }
-
-const unheard = (fault: AnswerFault): string => 'what' in fault ? fault.what : fault.kind;

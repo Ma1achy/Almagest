@@ -5,9 +5,8 @@ import { fallingRateMmH, precipitationShare } from '../../../../engine/simulate/
 import type { WeatherSample } from '../../../../makers/land/weather/sky/column';
 import { extinctionPerKm } from '../../../../makers/land/weather/sky/clouds';
 import { rainExtinctionPerKm } from '../../../../makers/land/weather/sky/precip';
-import type { Footprint } from '../../../../makers/shared/particles/cover';
+import { cloudShare, type Footprint } from '../../../../makers/shared/particles/cover';
 import { parcels } from './parcels';
-import { parcelAt } from './billows';
 
 function shower(air: WeatherSample, place: Footprint, lowM: number, highM: number) {
   const rain = air.sky.precipitation;
@@ -60,9 +59,9 @@ export function condensate(air: WeatherSample, place: Footprint, lowM: number, h
         covered += parts.cover;
         continue;
       }
-      const { share, wet } = parcelAt(form, place, heightM, air.moment);
+      const share = cloudShare(place, form.cause, form.widthM, form.cover);
       covered += share;
-      density += share * wet;
+      density += share;
     }
     clear *= 1 - covered / samples;
     if (form.read) {

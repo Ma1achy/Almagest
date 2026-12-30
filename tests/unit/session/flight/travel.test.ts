@@ -43,7 +43,7 @@ function visit() {
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
   const session = { camera, clock: new UniverseClock(), changes: new UniverseChanges({ seed: place.seed }), params: PRESETS.spiral, address: keyOf(place.where.galaxy),
     flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null },
-    flat: { heldStars: () => [record] }, markDirty: vi.fn(), notice: vi.fn(), travel: undefined as BareTravel | undefined };
+    flat: { heldStars: () => [record] }, markDirty: vi.fn(), anticipate: vi.fn(), notice: vi.fn(), travel: undefined as BareTravel | undefined };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);
   const read = vi.spyOn(trip, 'readDate').mockImplementation(async ({ address, moment }) => {
     const found = stateAt({ spec: specOf(star) }, moment);
@@ -93,14 +93,11 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   const { result } = world.answer({ camera, frames, debug: { ...DEBUG }, address: session.address, time: clock.now,
     viewChanged: true, bodies: trip.stars.scene, look: true });
   expect(result.error).toBe('');
-  expect(result.reading.late.some(x => x.includes('/' + trip.target + '/'))).toBe(true);
-  expect(ask).toHaveBeenCalled();
-  const ground = result.reading.made!.filter(item => item.level === 'ground');
-  expect(ground.length).toBeGreaterThan(0);
-  for (const patch of ground) {
-    expect(valueOf(placeParts(patch.address))).toMatchObject({ galaxy: session.address, star: star.in, body: trip.target, ground: expect.anything() });
-    expect(patch.pendingGround).toBe(true);
-  }
+  expect(result.reading.late.some(x => x.startsWith('ground ') && x.endsWith('/' + trip.target))).toBe(true);
+  expect(ask.mock.calls.filter(([job, , , why]) => job.land === trip.land && job.level === 0 && why === 'screen')).toHaveLength(6);
+  expect(result.reading.made!.some(item => item.level === 'ground')).toBe(false);
+  const ball = result.reading.made!.find(item => item.level === 'systems' && valueOf(placeParts(item.address)).body === trip.target);
+  expect(valueOf(placeParts(ball!.address))).toMatchObject({ galaxy: session.address, star: star.in, body: trip.target });
   const up = here.map(x => x / Math.hypot(...here)) as Vec3;
   const name = { face: faceOf(up).face, level: 0, i: 0, j: 0, ball: 0 };
   const land = trip.land!, radiusM = solid.radius;
@@ -129,7 +126,11 @@ it('refuses an unknown body before changing target or moving the camera', async 
   expect(trip.go('absent')).toBe(false);
   expect(trip.target).toEqual(target);
   expect(session.camera).toEqual(before);
+  const { id } = trip.targets.find(body => body.kind === 'planet')!;
+  expect(trip.choose(id).ok).toBe(true);
+  expect(session.anticipate).toHaveBeenLastCalledWith({ search: { address: expect.stringMatching(new RegExp('>' + id + '$')), dwellMs: 200 } });
   trip.leave();
+  expect(session.anticipate).toHaveBeenLastCalledWith();
 });
 
 it('withholds open systems outside cosmic time or before the first stars and resumes them later', async () => {

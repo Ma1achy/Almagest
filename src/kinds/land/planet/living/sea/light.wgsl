@@ -66,7 +66,7 @@ fn water_light(b: Ball, up: vec3f, wet: Wet, d: vec3f, f: Fall, h: f32, way: Wat
   var o = vec3f(0.0);
   if (old) {
     let l = light_at(BodyPoint(b.id, up, 0.0, h), 0u);
-    let m = old_mirror(up, n, d, select(vec3f(0.5 * rough, 0.5 * rough, 0.0), waves_ways, waves_ways.x > 0.0), ior, l.dir, l.light * old_plane(2).rgb * old_plane(2).w, l.whole, l.width);
+    let m = water_mirror(up, n, d, select(vec3f(0.5 * rough, 0.5 * rough, 0.0), waves_ways, waves_ways.x > 0.0), ior, l.dir, l.light * old_plane(2).rgb * old_plane(2).w, l.whole, l.width, living.east.xyz, living.north.xyz);
     o = m.rgb; fr = m.w;
     o = mix(o, fr * land.rgb, land.w);
     if (foam_there > 0.5 && deep > 10.0) {

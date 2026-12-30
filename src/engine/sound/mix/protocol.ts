@@ -4,7 +4,7 @@ import { impedance } from '../../../makers/shared/sound/wave/medium';
 import { SECOND, type Moment } from '../../../universe/time/clock';
 import type { Decibels, Facing, OutputMode, Path, SoundKind, SoundScene } from '../room/faces';
 import { DEFAULT_PINNA } from './head.hot';
-import { makePackedScene, MAX_SOURCES, PATH_META_STRIDE, PATH_NUM_STRIDE, SOURCE_META_STRIDE, type PackedScene } from './mixer.hot';
+import { makePackedScene, MAX_SOURCES, PATH_META_STRIDE, PATH_NUM_STRIDE, SOURCE_META_STRIDE, type PackedScene } from './state';
 
 const BANDS = BAND_HZ.length, GOLDEN = 0x9e3779b9;
 export interface SplitMoment { secLo: number; secMid: number; secHi: number; fracS: number }

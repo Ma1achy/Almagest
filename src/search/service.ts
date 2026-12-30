@@ -43,7 +43,7 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
   let more = outside, stop: AbortController | undefined, counting: AbortController | undefined;
   let scenes: SceneEntry[] = [];
   const answer = async (m: ToSearch) => {
-    const id = 'id' in m ? m.id : 0;
+    const id = m && typeof m === 'object' && 'id' in m ? m.id : 0;
     try {
       switch (m.do) {
         case 'hunt': {
@@ -117,8 +117,8 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
     } catch (e) { post({ id, hits: [], done: true, error: e instanceof Error ? e.message : String(e) }); }
   };
   let fieldLine = Promise.resolve();
-  return (m: ToSearch) => {
-    if (m.do === 'open' || m.do === 'changes' || m.do === 'field') {
+  return async (m: ToSearch) => {
+    if (m && (m.do === 'open' || m.do === 'changes' || m.do === 'field')) {
       return fieldLine = fieldLine.then(() => answer(m));
     }
     return fieldLine.then(() => answer(m));

@@ -2,8 +2,8 @@ import { profileMs } from '../../../core/tape/profile';
 import { isMobile } from '../../../core/runtime/browser';
 import { workerCrew, type CrewPort } from './crew';
 import { Jobs } from './queue';
-import { Memory, memoryBytes } from '../memory/usage';
-import { workerShelf, type WorkState } from '../memory/port';
+import { KEPT_MS, Memory, memoryBytes } from '../memory/usage';
+import { hearPage, shelfAt, type WorkPort, type WorkState } from '../memory/port';
 import { browserShelf } from '../memory/shelf';
 export { browserShelf as workShelf, keepWork } from '../memory/shelf';
 
@@ -12,21 +12,22 @@ export const hasWorkers = () => typeof make === 'function' && typeof Worker !== 
 export function supplyWorkers(factory: () => CrewPort): void { make = factory; }
 
 let current: Jobs | undefined;
-let shared: ReturnType<typeof workerShelf> | undefined;
+let shared: ReturnType<typeof shelfAt> | undefined;
 let state: WorkState = 'visible';
 export function controlWork(change: WorkState) {
   if (change !== 'pressure') state = change;
   current?.control(change);
 }
-export function connectShelf(port: MessagePort, saved: boolean, initial?: WorkState) {
-  if (initial) controlWork(initial);
-  const store = workerShelf(port, controlWork);
-  shared = saved ? store : undefined;
-  if (current) current.shelf = shared;
+export function connectWork({ workState, statePort, savedPort }: WorkPort) {
+  if (workState) controlWork(workState);
+  if (statePort) hearPage(statePort, controlWork, why => { shared?.lose(why); });
+  if (savedPort) {
+    shared = shelfAt(savedPort);
+    if (current) current.shelf = shared;
+  }
 }
 
-// source: keep a minute of a visit in memory, subject to the byte limit
-export const makeWorkMemory = () => new Memory(memoryBytes(isMobile()), 60_000, profileMs);
+export const makeWorkMemory = () => new Memory(memoryBytes(isMobile()), KEPT_MS, profileMs);
 
 export function work(): Jobs {
   if (!current) {

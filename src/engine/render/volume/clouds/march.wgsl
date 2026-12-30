@@ -112,7 +112,8 @@ fn cloudRay(brick: Brick, ray: vec3f) -> CloudRay {
       let a = max(startM, select(bottom.y, top.x, inward));
       let b = min(stopM, select(top.y, bottom.x, inward));
       if (b <= a) { continue; }
-      let steps = max(1u, u32(ceil((b - a) * brick.side / brick.edgeM)));
+      let stepSizeM = min(brick.edgeM / brick.side, max(1.0, layer.thicknessM));
+      let steps = max(1u, u32(ceil((b - a) / stepSizeM)));
       let stepM = (b - a) / f32(steps);
       for (var n = 0u; n < steps; n++) {
         let distanceM = a + (f32(n) + 0.5) * stepM;

@@ -1,5 +1,6 @@
 import { tidalFluxWm2 as moonHeat } from '../../../core/physics/orbits/tides';
 import { interiorVolumes } from '../../../core/physics/matter/lid';
+import { pureWaterCanBeLiquid } from '../../../core/physics/matter/water-phase';
 import { solid } from '../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M } from '../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
@@ -50,9 +51,7 @@ export function surfaceHeat(input: InsideBodyInput) {
 
   const hasLiquidSurfaceWater =
     waterShare > 5e-5
-    && input.surfaceWarmthK >= 250
-    && input.surfaceWarmthK <= 430
-    && input.surfacePressurePa >= 611;
+    && pureWaterCanBeLiquid(input.surfaceWarmthK, input.surfacePressurePa);
   const tidalFluxWm2 = tidalW / areaM2;
   let tectonicRegime: TectonicRegime = 'none';
   if (tidalFluxWm2 > 0.4) {

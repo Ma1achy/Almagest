@@ -1,26 +1,310 @@
 import { each } from '../../../core/math/geometry/components';
 import { add, len, scale, sub, type Vector3 } from '../../../core/math/vec';
+import { parsecM } from '../../../core/physics/constants';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { succeeded } from '../../../core/result';
+import { Word } from '../../../makers/cosmos/galaxy/types';
+import { compileBandLut } from '../../../makers/cosmos/galaxy/spectrum/transport';
 import type { Answer } from '../../../universe/address/faces';
+import { makeDefaultObs } from '../camera/defaults';
 import { cameraFocalPx } from '../camera/flight/state';
 import { FrameLight } from '../debug-picture/light';
 import { Starlight } from '../debug-picture/starlight';
+import type { FlatScene } from '../debug-picture/scene';
 import type { FlatView } from '../debug-picture/view';
 import type { FlatFrame, Hosts } from '../frame/hosts';
+import { starLight } from '../light/lens/sky/points';
+import { bandRadiance } from '../light/planck-table';
 import type { CloudSpace } from '../volume/clouds/samples';
 import type { BodySpace } from '../volume/scene/bodies';
 import type { LuminousSpace } from '../volume/scene/radiance';
-import { channelsOf, inWatts } from './bands';
-import { LightScene } from './contract';
-import { galaxyScene } from './galaxy';
+import { channelsOf, inWatts, type Channels } from './bands';
+import { LightScene, type PackedFramePointBatch } from './contract';
+import { GalaxyColours, type Observed } from '../volume/galaxies/part-colour';
+import { galaxyScene, packGalaxyRegions, type MarchFrom, type PackedRegions } from './galaxy';
+import type { NebulaNear } from '../../../makers/cosmos/galaxy/physics/nebular/gives';
 import { sight } from './projection';
 import { addSceneToPicture } from './reference';
 import { Picture } from './target';
 
+interface CachedStars {
+  sourceCount: number;
+  count: number;
+  data: Float32Array;
+  words: Uint32Array;
+  hasOpaque: boolean;
+  generalCandidates: number;
+  pointsW: Map<string, Vector3>;
+  bandsRev: number;
+  spacesKey: string;
+}
+
+interface CachedRegions {
+  readonly key: string;
+  readonly packed: PackedRegions;
+}
+
+const FOUR_PI = 4 * Math.PI;
+const INV_FOUR_PI = 1 / FOUR_PI;
+// source: starSky reference distance 1 Mpc in metres, 4 * pi * (1e6 pc)^2 converts reference-distance flux to watts.
+const REFERENCE_SPHERE_M2 = FOUR_PI * (1e6 * parsecM) ** 2;
+
 export class Collector {
   readonly light = new FrameLight();
+  dark = false;
+  private readonly colours = new GalaxyColours();
   private readonly stars = new Starlight();
+  private lutBands?: FrameLight['bands'];
+  private table?: ReturnType<typeof compileBandLut>;
+  private spectraRevision = 0;
+  private lastSpectraCount = -1;
+  private lastSpectraPass = -1;
+  private starCacheKey = '';
+  private starCache?: CachedStars;
+  private readonly regionCache = new WeakMap<readonly NebulaNear[], CachedRegions>();
+
+  private observed(): Observed {
+    const { light } = this, own = light.observation ?? {
+      ...makeDefaultObs(),
+      surveyPreset: 'custom_lambda' as const,
+      bandWavelengthsUm: light.bands.channels.map(ch => ch[0]![0]) as Vector3,
+    };
+    return { revision: light.revision, bands: { ...own, distanceMpc: 1, redshiftZ: light.bands.z } };
+  }
+
+  private marchFrom({ volumes }: FlatScene): MarchFrom {
+    return { observed: this.observed(), colours: this.colours, shelf: volumes, dark: this.dark };
+  }
+
+  private ensureRegions(regions: readonly NebulaNear[], channels: Channels, unitPc: number, frameIndex: number): PackedRegions {
+    const key = `${this.light.revision}|${unitPc}|${frameIndex}|${regions.length}`;
+    const hit = this.regionCache.get(regions);
+    if (hit && hit.key === key) return hit.packed;
+    const packed = packGalaxyRegions(regions, channels, unitPc, frameIndex);
+    this.regionCache.set(regions, { key, packed });
+    return packed;
+  }
+
+  private ensureStarCache(scene: FlatScene, channels: Channels): CachedStars {
+    const { spectra, marks, spaces } = scene;
+    if (spectra.changed || spectra.count !== this.lastSpectraCount || spectra.pass !== this.lastSpectraPass) {
+      this.spectraRevision++;
+      this.lastSpectraCount = spectra.count;
+      this.lastSpectraPass = spectra.pass;
+    }
+    let spacesKey = `${spaces.length}`;
+    for (let i = 0; i < spaces.length; i++) {
+      const s = spaces[i] as LuminousSpace;
+      spacesKey += `|${s.light?.address ?? s.frame.id}:${s.frame.unitPc}`;
+    }
+    const key = `${this.spectraRevision}|${this.light.revision}|${spectra.count}|${spacesKey}`;
+    if (this.starCache && this.starCacheKey === key) return this.starCache;
+
+    const total = spectra.count;
+    const specStride = spectra.stride;
+    const dirtyRow = Math.floor(spectra.dirtyFrom / specStride);
+    const prev = this.starCache;
+    const canAppend = !!prev
+      && prev.bandsRev === this.light.revision
+      && prev.spacesKey === spacesKey
+      && total >= prev.sourceCount
+      && dirtyRow >= prev.sourceCount;
+
+    const startRow = canAppend ? prev.sourceCount : 0;
+    let data = prev && prev.data.length >= total * 12 ? prev.data : new Float32Array(Math.max(12, total * 12));
+    let words = data === prev?.data ? prev.words : new Uint32Array(data.buffer);
+    if (canAppend && data !== prev.data) {
+      data.set(prev.data.subarray(0, prev.count * 12));
+    }
+    let outCount = canAppend ? prev.count : 0;
+    let hasOpaque = canAppend ? prev.hasOpaque : false;
+    let generalCandidates = canAppend ? prev.generalCandidates : 0;
+    const pointsW = canAppend ? prev.pointsW : new Map<string, Vector3>();
+    const addPointW = (address: string, r: number, g: number, b: number) => {
+      const existing = pointsW.get(address);
+      if (existing) { existing[0] += r; existing[1] += g; existing[2] += b; }
+      else pointsW.set(address, [r, g, b]);
+    };
+
+    if (total > startRow) {
+      if (!this.table || this.lutBands !== this.light.bands) {
+        this.lutBands = this.light.bands;
+        this.table = compileBandLut(this.observed().bands);
+      }
+      const { lut, kExt } = this.table;
+      const { wm2PerNmgy } = channels;
+      const specFloats = spectra.floats;
+      const specWords = spectra.words;
+      const markFloats = marks.floats;
+      const markWords = marks.words;
+      const markStride = marks.stride;
+      const lumSpaces = spaces as (LuminousSpace & BodySpace & Partial<CloudSpace>)[];
+
+      for (let i = startRow * specStride; i < total * specStride; i += specStride) {
+        const mark = specWords[i]!;
+        const mAt = mark * markStride;
+        const frameIdx = markWords[mAt + 7]!;
+        const space = lumSpaces[frameIdx];
+        if (!space) continue;
+        const address = space.light?.address ?? space.frame.id;
+        const unitM = space.frame.unitPc * parsecM;
+        const temperatureK = specFloats[i + 2]!;
+        let px: number, py: number, pz: number, radiusM: number, w0: number, w1: number, w2: number;
+        if (temperatureK > 0) {
+          px = markFloats[mAt]! + markFloats[mAt + 4]!;
+          py = markFloats[mAt + 1]! + markFloats[mAt + 5]!;
+          pz = markFloats[mAt + 2]! + markFloats[mAt + 6]!;
+          radiusM = specFloats[i + 3]!;
+          // source: Lambertian emitting sphere total power 4 * pi * R^2 * pi * B_nu.
+          const areaFactor = FOUR_PI * Math.PI * radiusM * radiusM;
+          w0 = areaFactor * bandRadiance(this.light.bands, 0, temperatureK) * wm2PerNmgy[0]!;
+          w1 = areaFactor * bandRadiance(this.light.bands, 1, temperatureK) * wm2PerNmgy[1]!;
+          w2 = areaFactor * bandRadiance(this.light.bands, 2, temperatureK) * wm2PerNmgy[2]!;
+        } else {
+          const weight = specFloats[i + 1]!;
+          if (!(weight > 0)) continue;
+          const recAt = i + 4;
+          const own = specFloats[recAt + Word.quat + 3] === 2;
+          px = specFloats[recAt + Word.pos]! + (own ? specFloats[recAt + Word.quat]! : 0);
+          py = specFloats[recAt + Word.pos + 1]! + (own ? specFloats[recAt + Word.quat + 1]! : 0);
+          pz = specFloats[recAt + Word.pos + 2]! + (own ? specFloats[recAt + Word.quat + 2]! : 0);
+          radiusM = 0;
+          const lum = starLight(specFloats, specWords, recAt, lut, kExt);
+          const scaleW = weight * REFERENCE_SPHERE_M2;
+          w0 = lum[0]! * scaleW * wm2PerNmgy[0]!;
+          w1 = lum[1]! * scaleW * wm2PerNmgy[1]!;
+          w2 = lum[2]! * scaleW * wm2PerNmgy[2]!;
+          if (!(w0 + w1 + w2 > 0)) continue;
+        }
+        if (radiusM > 0) { hasOpaque = true; generalCandidates++; }
+        const o = outCount * 12;
+        data[o] = px;
+        data[o + 1] = py;
+        data[o + 2] = pz;
+        data[o + 3] = radiusM;
+        data[o + 4] = w0;
+        data[o + 5] = w1;
+        data[o + 6] = w2;
+        words[o + 7] = 0;
+        data[o + 8] = unitM;
+        words[o + 9] = frameIdx & 0x3fffffff;
+        words[o + 10] = 0;
+        data[o + 11] = INV_FOUR_PI;
+        addPointW(address, w0, w1, w2);
+        outCount++;
+      }
+    }
+    this.starCache = {
+      sourceCount: total,
+      count: outCount,
+      data,
+      words,
+      hasOpaque,
+      generalCandidates,
+      pointsW,
+      bandsRev: this.light.revision,
+      spacesKey,
+    };
+    this.starCacheKey = key;
+    return this.starCache;
+  }
+
+  matterSignature(frame: FlatFrame, hosts: Hosts<FlatFrame>): string {
+    const { scene } = frame;
+    const { spectra } = scene;
+    if (spectra.changed || spectra.count !== this.lastSpectraCount || spectra.pass !== this.lastSpectraPass) {
+      this.spectraRevision++;
+      this.lastSpectraCount = spectra.count;
+      this.lastSpectraPass = spectra.pass;
+    }
+    const spaces = scene.spaces as (LuminousSpace & BodySpace & Partial<CloudSpace>)[];
+    let sig = `${this.dark}|${this.light.revision}|${this.spectraRevision}|${spectra.count}|${spaces.length}`;
+    for (let i = 0; i < spaces.length; i++) {
+      const s = spaces[i]!;
+      if (s.light) {
+        sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.length}`;
+        for (const part of s.light.parts) sig += `:${part.matter}:${part.treeRoom}:${part.lum}`;
+      }
+      if (s.emitters?.length) {
+        sig += `|E:${i}:${s.emitters.length}`;
+      }
+      if (s.cloudBricks?.length) {
+        sig += `|C:${i}:${s.cloudBricks.length}`;
+      }
+    }
+    if (hosts.hasLightGivers) {
+      sig += `|H:${frame.reading?.selectionId ?? 0}`;
+    }
+    return sig;
+  }
+
+  collectMatter(frame: FlatFrame, hosts: Hosts<FlatFrame>): Answer<LightScene> {
+    const { camera, scene } = frame;
+    const { width, height } = camera;
+    const channels = channelsOf(this.light.bands);
+    if (!channels.ok) return channels;
+    const out = new LightScene({ width, height, focalPx: cameraFocalPx(camera) }, this.light.bands, channels.value);
+    const spaces = scene.spaces as (LuminousSpace & BodySpace & Partial<CloudSpace>)[];
+    const cachedStars = this.ensureStarCache(scene, channels.value);
+    const pointsW = new Map<string, Vector3>();
+    for (const [addr, w] of cachedStars.pointsW) pointsW.set(addr, [w[0], w[1], w[2]]);
+
+    if (cachedStars.count > 0) {
+      const batch: PackedFramePointBatch = {
+        count: cachedStars.count,
+        data: cachedStars.data.subarray(0, cachedStars.count * 12),
+        hasOpaque: cachedStars.hasOpaque,
+        generalCandidates: cachedStars.generalCandidates,
+      };
+      out.addFramePointBatch(batch);
+    }
+
+    const account = (address: string, watts: Vector3) => {
+      const prev = pointsW.get(address);
+      if (prev) { prev[0] += watts[0]; prev[1] += watts[1]; prev[2] += watts[2]; }
+      else pointsW.set(address, [watts[0], watts[1], watts[2]]);
+    };
+
+    for (let i = 0; i < spaces.length; i++) {
+      const space = spaces[i]!;
+      if (space.cloudBricks) {
+        for (let b = 0; b < space.cloudBricks.length; b++) {
+          out.add({ kind: 'cloud', address: space.frame.id, frame: i, brick: space.cloudBricks[b]!, frameLocal: true });
+        }
+      }
+      if (space.emitters) {
+        const unitM = space.frame.unitPc * parsecM;
+        const invUnitM = 1 / unitM;
+        for (let e = 0; e < space.emitters.length; e++) {
+          const { address, galaxyAddress, positionM, radiusM, watts } = space.emitters[e]!;
+          account(galaxyAddress, watts);
+          out.add({
+            kind: 'frame-point',
+            address,
+            emitterId: out.emitterId(address),
+            frame: i,
+            position: [positionM[0] * invUnitM, positionM[1] * invUnitM, positionM[2] * invUnitM],
+            unitM,
+            radiusM,
+            powerW: watts,
+          });
+        }
+      }
+    }
+
+    for (let i = 0; i < spaces.length; i++) {
+      const space = spaces[i]!;
+      if (!space.light) continue;
+      const packedRegions = space.light.regions.length > 0
+        ? this.ensureRegions(space.light.regions, channels.value, space.frame.unitPc, i)
+        : undefined;
+      const result = galaxyScene(out, space.light, space.frame.unitPc, i, pointsW.get(space.light.address) ?? [0, 0, 0], this.marchFrom(scene), packedRegions);
+      if (!result.ok) return result;
+    }
+
+    const sent = hosts.giveLight(frame, out, channels.value);
+    return sent.ok ? succeeded(out) : sent;
+  }
 
   collectScene(frame: FlatFrame, view: FlatView, hosts: Hosts<FlatFrame>): Answer<LightScene> {
     const { camera, scene } = frame;
@@ -43,7 +327,7 @@ export class Collector {
         const centreM = axes[index]!.camera(scale(each(c => data[i + c]!), distanceM));
         const flux = inWatts(channels.value, data.subarray(i + 4, i + 7));
         account(address, scale(flux, 1 / irradianceWm2(1, distanceM)));
-        out.add({ kind: 'point', address, centreM, radiusM: 0, irradianceWm2: flux });
+        out.add({ kind: 'point', address: `${address}>star/${i >> 3}`, centreM, radiusM: 0, irradianceWm2: flux });
       }
     }
     for (const [i, space] of spaces.entries()) {
@@ -65,8 +349,7 @@ export class Collector {
       }
     }
     for (const [i, space] of spaces.entries()) if (space.light) {
-      const result = galaxyScene(out, space.light, axes[i]!, space.frame.unitPc, index => axes[index]!,
-        pointsW.get(space.light.address) ?? [0, 0, 0]);
+      const result = galaxyScene(out, space.light, space.frame.unitPc, i, pointsW.get(space.light.address) ?? [0, 0, 0], this.marchFrom(scene));
       if (!result.ok) return result;
     }
     const sent = hosts.giveLight(frame, out, channels.value);

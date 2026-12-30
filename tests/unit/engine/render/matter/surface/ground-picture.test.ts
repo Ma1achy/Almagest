@@ -87,6 +87,7 @@ it('lights the selected ground page at low sun and holds its reading across the 
   const { radiusM, land } = surfaceOf(dated.system!.system, dated.body!);
   const flat = valueOf(await FlatHost.create(device, canvas));
   flat.light.observe(makeDefaultObs());
+  await flat.light.ready;
   const sky = valueOf(await light.of({ address, moment }));
   const { sun } = valueOf(sky.incident({ direction, cellM: 1 }, flat.light.bands));
   const up = unit(add(unit(cross(sun, direction)), scale(sun, .1)));

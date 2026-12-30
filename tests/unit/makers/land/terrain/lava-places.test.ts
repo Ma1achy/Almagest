@@ -1,12 +1,22 @@
 import { expect, it } from 'vitest';
 import { hasCloud } from '../../../../../src/makers/land/terrain/cloud';
 import { LAMP, heatOf, kelvinOf, lampOf } from '../../../../../src/makers/land/terrain/lava-places/heat';
-import { cool, glow, glowTable, skinT, spectrum } from '../../../../../src/makers/land/terrain/planet-lava/thermal';
+import { BASALT, cool, emissivity, glow, glowTable, skinT, spectrum } from '../../../../../src/makers/land/terrain/planet-lava/thermal';
 import { planck } from '../../../../../src/makers/land/surfaces/materials';
 import { lightSlab, volume } from '../../../../../src/makers/land/terrain/planet-lava/trace';
 import { JET, meltsOf, streaks, WORDS } from '../../../../../src/kinds/land/thrown-melt/world';
 
 const body = (K: number) => spectrum(l => planck(l, K)), g = glowTable(), k = cool(), luma = (c: ArrayLike<number>) => 0.2627 * c[0]! + 0.678 * c[1]! + 0.0593 * c[2]!;
+it('uses the cooling emissivity for each thermal output band', () => {
+  const bandsUm = [0.7, 1.6, 3.9];
+  const custom = glowTable(bandsUm, BASALT.erupt - 5, BASALT.erupt + 5);
+  const emitted = [0, 0, 0];
+  glow(custom, BASALT.erupt, emitted);
+  // source: Kirchhoff's law for grey emission, Modest, Radiative Heat Transfer, 3rd ed.
+  for (const [i, wavelengthUm] of bandsUm.entries()) {
+    expect(emitted[i]! / planck(wavelengthUm, BASALT.erupt)).toBeCloseTo(emissivity(BASALT.erupt), 5);
+  }
+});
 it('sends out of melt what the old picture had, crust and cracks together', () => {
   let worst = 0;
   for (const age of [0.1, 2, 20, 100, 400]) for (const crack of [0, 0.1, 0.5]) {

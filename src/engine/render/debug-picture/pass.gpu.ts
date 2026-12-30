@@ -8,7 +8,7 @@ import { Hosts, type FlatFrame, type Host } from '../frame/hosts';
 import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
 import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
-import type { LightMode } from '../picture/mode';
+import { rayReading, type LightMode } from '../picture/mode';
 import type { GpuCameraChain, LightScreen } from '../picture/screen.gpu';
 import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
@@ -79,6 +79,7 @@ export class FlatHost implements Host<FlatFrame> {
   private refresh = false;
   private screen?: LightScreen;
   private screenMode?: LightMode;
+  private screenExact = false;
   private openingScreen = false;
   private screenFault?: string;
   private destroyed = false;
@@ -90,6 +91,13 @@ export class FlatHost implements Host<FlatFrame> {
   set lightMode(mode: LightMode | undefined) {
     if (this.screenMode === mode) return;
     this.screenMode = mode;
+    this.redraw();
+  }
+  get lightExact() { return this.screenExact; }
+  set lightExact(on: boolean) {
+    if (this.screenExact === on) return;
+    this.screenExact = on;
+    if (this.screen) this.screen.exact = on;
     this.redraw();
   }
   get lightWaiting() { return !!this.screenMode && (this.openingScreen || !!this.screen?.waiting); }
@@ -130,6 +138,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.context = context;
     context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
     this.passes = new FlatPasses(overlay);
+    this.light.onBands = this.wake;
     if (timing && device.features.has('timestamp-query')) this.time = new FlatTime(device);
   }
 
@@ -162,6 +171,23 @@ export class FlatHost implements Host<FlatFrame> {
   private redirected = false;
   redraw() { this.redirected = true; }
   present() { this.targets?.present(this.context); }
+  private openLight() {
+    if (this.screen || this.openingScreen || this.screenFault) return;
+    this.openingScreen = true;
+    heard(import('../picture/screen.gpu').then(({ openScreen }) => openScreen(this.device, this.format)).then(opened => {
+      this.openingScreen = false;
+      if (this.destroyed) {
+        if (opened.ok) opened.value.destroy();
+        return;
+      }
+      if (opened.ok) {
+        this.screen = opened.value;
+        this.screen.exact = this.screenExact;
+        this.applyCameraChain?.(opened.value);
+      } else this.screenFault = opened.error.message;
+      if (this.screenMode) this.wake();
+    }), 'Could not open the light picture');
+  }
   onTime?: () => void;
   externalTiming = false;
   private seenWebRevision = 0;
@@ -177,7 +203,7 @@ export class FlatHost implements Host<FlatFrame> {
       || force || resize || this.redirected;
     let changed = views.changed || this.refresh;
     for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
-    changed ||= scene.spectra.changed;
+    changed ||= scene.spectra.changed || scene.water.changed || scene.waves.changed;
     const guests = this.picture.readings.length > 0;
     const previousReading = this.prepared?.reading;
     const sameSelection = previousReading === frame.reading || (frame.reading?.selectionId !== undefined &&
@@ -218,33 +244,20 @@ export class FlatHost implements Host<FlatFrame> {
     this.refresh = false;
     if (guests && changed) {
       this.revision = this.light.revision;
+      const lightOnly = !!(lit && this.screen);
       const vertices = this.groups[0]!.buffer;
-      const surface = frame.surface ?? (scene.patches.count && vertices && this.picture.needs('surface')
+      const surface = frame.surface ?? (!lightOnly && scene.patches.count && vertices && this.picture.needs('surface')
         ? surfacePass(this.light, vertices, this.wake, ranges => { this.visible.covered = ranges; }, this.view) : undefined);
-      const points = { view: this.view, light: this.light, covered: (ranges: typeof this.visible.points) => { this.visible.points = ranges; } };
+      const points = lightOnly ? undefined : { view: this.view, light: this.light, covered: (ranges: typeof this.visible.points) => { this.visible.points = ranges; } };
       frame = { ...frame, surface, points, views: this.camera.buffer, material: this.matter?.begin() };
-      this.picture.prepare(frame);
+      if (lightOnly) this.picture.prepareForLight(frame);
+      else this.picture.prepare(frame);
       this.prepared = frame;
     }
+    if (!lit && frame.reading && !frame.reading.late.length) this.openLight();
     if (lit) {
       this.revision = this.light.revision;
-      if (!this.screen && !this.openingScreen && !this.screenFault) {
-        this.openingScreen = true;
-        heard(import('../picture/screen.gpu').then(({ openScreen }) => openScreen(device, this.format)).then(opened => {
-          this.openingScreen = false;
-          if (this.destroyed) {
-            if (opened.ok) opened.value.destroy();
-            return;
-          }
-          if (opened.ok) {
-            this.screen = opened.value;
-            this.applyCameraChain?.(opened.value);
-          } else {
-            this.screenFault = opened.error.message;
-          }
-          this.wake();
-        }), 'Could not open the light picture');
-      }
+      this.openLight();
       if (this.screenFault) {
         const faults = frame.reading?.faults;
         if (faults && !faults.includes(this.screenFault)) faults.push(this.screenFault);
@@ -285,6 +298,22 @@ export class FlatHost implements Host<FlatFrame> {
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
     if (this.screenMode && this.screen) {
+      if (this.picture.hasSurfaceHitEncoders && this.prepared) {
+        const target = this.screen.beginSurfaceHits(width, height);
+        if (target.ok) {
+          const hitSent = this.picture.encodeSurfaceHits(this.prepared, { target: target.value, encoder });
+          if (!hitSent.ok) {
+            const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
+            const msg = JSON.stringify(hitSent.error);
+            if (faults && !faults.includes(msg)) faults.push(msg);
+            else if (!faults) noteFault(msg);
+          }
+        } else {
+          const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
+          if (faults && !faults.includes(target.error.message)) faults.push(target.error.message);
+          else if (!faults) noteFault(target.error.message);
+        }
+      }
       const ran = this.screen.encodeCompute(encoder);
       if (!ran.ok) {
         const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
@@ -319,7 +348,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.visible.points = [];
     if (litShown && n < upTo && this.screen!.draw(pass)) {
       n++;
-      told?.({ name: this.screenMode === 'samples' ? 'Ray samples' : 'Light', rows: this.screen!.stats.lightTiles });
+      told?.({ name: rayReading(this.screenMode ?? 'light') ? 'Ray ' + this.screenMode : 'Light', rows: this.screen!.stats.lightTiles });
     }
     if (!litShown && this.picture.readings.length) {
       this.picture.draw({ ...this.prepared!, pass, views: this.camera.buffer, bindMatter: this.matter?.forPass(pass) }, upTo, host => {

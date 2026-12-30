@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest';
-import { succeeded } from '../../../../../src/core/result';
+import { failed, succeeded } from '../../../../../src/core/result';
 import { openMinds } from '../../../../../src/engine/simulate/minds/face';
 import { readInventory } from '../../../../../src/engine/simulate/minds/inventory-verb';
+import type { Ground } from '../../../../../src/kinds/land/planet/land/ground/gives';
+import type { Life } from '../../../../../src/makers/life/biospheres/gives';
 import type { AnimalPopulation } from '../../../../../src/makers/life/minds/inventory';
 import type { VerbAsk } from '../../../../../src/session/plug/contract';
-import type { Spot, Take } from '../../../../../src/universe/address/faces';
+import type { Face, FaceName, Spot, Take } from '../../../../../src/universe/address/faces';
 import { placeParts } from '../../../../../src/universe/address/place-key';
 import { YEAR_STEPS } from '../../../../../src/universe/time/clock';
 
@@ -18,14 +20,22 @@ const spot: Spot = { direction: [0.866025403784, 0.5, 0], cellM: 40 };
 
 function faces(rows = [population]) {
   const takes: { spot: Spot; areaM2: number }[] = [];
-  const take = (async name => {
-    if (name === 'ground') return succeeded({ of: async () => succeeded({ radiusM: 6_400_000 }) });
-    if (name === 'life') return succeeded({ of: async ({ moment }: Pick<VerbAsk, 'moment'>) => succeeded({
+  const groundFace: Face<Ground> = {
+    of: async () => succeeded({ radiusM: 6_400_000, at: () => failed({ kind: 'part-not-in-yet', what: 'unused ground' }) }),
+  };
+  const lifeFace: Face<Life> = {
+    of: async ({ moment }: Pick<VerbAsk, 'moment'>) => succeeded({
+      web: () => failed({ kind: 'part-not-in-yet', what: 'unused web' }),
+      fuels: () => failed({ kind: 'part-not-in-yet', what: 'unused fuels' }),
       numbers(at: Spot, areaM2: number) {
         takes.push({ spot: at, areaM2 });
         return succeeded({ moment, areaM2, populations: rows });
       },
-    }) });
+    }),
+  };
+  const take = (async (name: FaceName) => {
+    if (name === 'ground') return succeeded(groundFace);
+    if (name === 'life') return succeeded(lifeFace);
     expect(name).toBe('minds');
     return succeeded(openMinds(take));
   }) as Take;

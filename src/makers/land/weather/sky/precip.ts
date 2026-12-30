@@ -1,5 +1,5 @@
 import { YEAR_S } from '../../../../universe/time/clock';
-import { showerCover } from '../../../shared/particles/cover';
+import { showerCover } from '../../../../core/physics/matter/circulation';
 import {
   clamp01,
   clampValue,

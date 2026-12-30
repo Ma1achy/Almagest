@@ -1,32 +1,20 @@
-import { luminosityW } from '../../../../core/physics/light/stellar';
-import { lightSpeedMS } from '../../../../core/physics/constants';
+import { coldSchwarzschildPowerW } from '../../../../core/physics/light/spectrum/hawking';
+import { lightSpeedMS, planckJs } from '../../../../core/physics/constants';
 import { emptyInventory } from '../../../../universe/elements';
 import { gravityM3KgS2 as G } from '../../../../core/physics/orbits/period';
 import type { InsideBodyInput, InsideProfile } from '../records';
-import { BOLTZMANN } from './cooling';
+import { BOLTZMANN, coolingHeatBudget } from './cooling';
 
 const LIGHT_C = lightSpeedMS;
-const HBAR = 1.054571817e-34;
+const HBAR = planckJs / (2 * Math.PI);
 
 export function blackHoleInside(input: InsideBodyInput): InsideProfile {
   // source: Schwarzschild 1916 horizon radius R_s = 2*G*M/c^2; Hawking 1975 Nature 248, 30 T_H = hbar*c^3/(8*pi*G*M*k_B)
   const horizonM = (2 * G * input.massKg) / (LIGHT_C * LIGHT_C);
   const hawkingK = (HBAR * (LIGHT_C ** 3)) / (8 * Math.PI * G * input.massKg * BOLTZMANN);
-  const surfaceKappa = (LIGHT_C ** 4) / (4 * G * input.massKg);
-  const count = 17;
-  const radiusM = Float64Array.from({ length: count }, (_, i) => (horizonM * i) / (count - 1));
-  const meanRho = input.massKg / ((4 * Math.PI / 3) * (horizonM ** 3));
-  const densityKgM3 = new Float64Array(count).fill(meanRho);
-  const enclosedMassKg = Float64Array.from({ length: count }, (_, i) => input.massKg * ((i / (count - 1)) ** 3));
-  const gravityMs2 = Float64Array.from({ length: count }, (_, i) => (surfaceKappa * i) / (count - 1));
-  const pressurePa = new Float64Array(count).fill(0);
-  const warmthK = new Float64Array(count).fill(hawkingK);
-  const flowMs = new Float64Array(count).fill(0);
-  const nuclearPowerWKg = new Float64Array(count).fill(0);
-  const zoneIndex = new Uint8Array(count).fill(0);
+  const none = new Float64Array(0);
   const empty = emptyInventory();
-  empty.rest = 1;
-  const hawkingW = luminosityW(horizonM, hawkingK);
+  const hawkingW = coldSchwarzschildPowerW(input.massKg);
 
   return {
     id: input.id,
@@ -47,27 +35,14 @@ export function blackHoleInside(input: InsideBodyInput): InsideProfile {
       momentOfInertiaFactor: 0.4,
       rotationalParameterQ: 0,
     },
-    heat: {
-      radiogenicW: 0,
-      primordialCoolingW: hawkingW,
-      tidalW: 0,
-      nuclearW: 0,
-      coreOutflowW: 0,
-      coreAdiabaticW: 0,
-      coreBuoyancyFluxWm2: 0,
-      surfaceOutflowW: hawkingW,
-      surfaceFluxWm2: hawkingW / (4 * Math.PI * horizonM * horizonM),
-      tectonicRegime: 'none',
-      plateSpeedMmYr: 0,
-      volcanicFluxKm3Yr: 0,
-    },
+    heat: coolingHeatBudget(hawkingW, horizonM, 0),
     dynamo: {
       active: false,
       ancientActive: false,
       shellKind: 'none',
       innerRadiusM: 0,
       outerRadiusM: 0,
-      meanDensityKgM3: meanRho,
+      meanDensityKgM3: 0,
       convectivePowerW: 0,
       convectiveVelocityMs: 0,
       rossbyNumber: 0,
@@ -76,26 +51,26 @@ export function blackHoleInside(input: InsideBodyInput): InsideProfile {
       name: 'Event horizon interior',
       innerRadiusM: 0,
       outerRadiusM: horizonM,
-      massShare: 1,
+      massShare: 0,
       matter: 'vacuum-horizon',
       phase: 'vacuum',
       convection: 'stagnant',
       burning: 'none',
-      meanDensityKgM3: meanRho,
+      meanDensityKgM3: 0,
       electricalConductivitySm: 0,
       elements: empty,
     }],
     grid: {
-      count,
-      radiusM,
-      densityKgM3,
-      enclosedMassKg,
-      gravityMs2,
-      pressurePa,
-      warmthK,
-      flowMs,
-      nuclearPowerWKg,
-      zoneIndex,
+      count: 0,
+      radiusM: none,
+      densityKgM3: none,
+      enclosedMassKg: none,
+      gravityMs2: none,
+      pressurePa: none,
+      warmthK: none,
+      flowMs: none,
+      nuclearPowerWKg: none,
+      zoneIndex: new Uint8Array(0),
     },
   };
 }

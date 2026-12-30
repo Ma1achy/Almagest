@@ -49,7 +49,10 @@ export function litBrick(column: CloudColumn, leastM: Vector3, edgeM: number, ey
     const baseM = Math.max(lowM, boundariesM[i - 1]!);
     const topM = Math.min(highM, boundariesM[i]!);
     if (topM <= baseM || (!column.varying && column.empty?.(baseM, topM))) continue;
-    const levels = Math.min(side, Math.ceil((topM - baseM) / voxelM));
+    const fogBand = baseM === 0 && column.fogDepthM !== undefined && column.fogDepthM > 0;
+    const stepM = fogBand ? Math.min(voxelM, Math.max(16, column.fogDepthM! * 0.35)) : voxelM;
+    const minLevels = fogBand ? Math.min(side, 8) : side >= 4 && topM - baseM > 50 ? Math.min(side, 6) : 1;
+    const levels = Math.min(side, Math.max(minLevels, Math.ceil((topM - baseM) / stepM)));
     const thicknessM = (topM - baseM) / levels;
     const planes = [];
     for (let j = 0; j < 2 * levels; j++) {

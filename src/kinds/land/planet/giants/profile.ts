@@ -41,7 +41,7 @@ function designRecord(kind: KindName): GiantRecord {
     name: kind,
     bandLats: K.bands.map(b => b[0]), bandClouds: K.bands.map(b => b[1]), bandDyes: K.bands.map(b => b[2]), bandRoughs: K.bands.map(b => b[3]),
     jetLats: flow.jets.map(j => j[0]), jetWinds: flow.jets.map(j => j[1]),
-    reliefKm: K.relief || 12, ...K.far?.day && { day: K.far.day, night: K.far.night, shiftDeg: K.far.shift },
+    reliefKm: K.relief || 12, metals: K.metals, ...K.far?.day && { day: K.far.day, night: K.far.night, shiftDeg: K.far.shift },
     deformationRadiusM: flow.Ld,
     waves: K.waves.map(([lat, wide, much, count, driftRadS]) => ({ latRad: lat, wideRad: wide, northMS: much / (wide * flow.R), count, driftRadS })),
     vortices: flow.vortices.map(([lonDeg, latDeg, radiusM, aspectRatio, speedMS], k) =>

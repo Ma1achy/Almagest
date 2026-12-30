@@ -5,7 +5,9 @@ import type { CropRecipe } from '../../../../../src/makers/built/farmland/season
 import { buildCivilisationFromRecord, deriveWorldPeople, localToSphereDir } from '../../../../../src/makers/built/settlements';
 import type { WaterReading } from '../../../../../src/makers/land/waters/face';
 import type { ClimateSample } from '../../../../../src/makers/land/climate/sample';
-import type { FaceName, Spot, Take } from '../../../../../src/universe/address/faces';
+import type { FarmFoodSupply } from '../../../../../src/makers/built/farmland/gives';
+import type { Networks } from '../../../../../src/makers/built/networks/gives';
+import type { Face, FaceName, Spot, Take } from '../../../../../src/universe/address/faces';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
 import { window, YEAR_S, YEAR_STEPS } from '../../../../../src/universe/time/clock';
 import { NONE } from '../../../../../src/universe/common';
@@ -98,7 +100,9 @@ it('returns a conserved food account from the existing network face for the addr
   expect(reading.ok).toBe(true);
   if (!reading.ok) return;
   const region = reading.value.regions[0]!, field = region.cells[0]!.fields[0]!;
-  const take = (async (name: FaceName) => name !== 'networks' ? valleyVisit.take(name) : succeeded({ of: async () => succeeded({
+  const networks: Networks & FarmFoodSupply = {
+    nets: () => failed({ kind: 'part-not-in-yet', what: 'unused nets' }),
+    flow: () => failed({ kind: 'part-not-in-yet', what: 'unused flow' }),
     foodLog(regionAddress: string) {
       expect(regionAddress).toBe(region.address);
       return succeeded({ from: moment, openingG: 0n, capacityG: 90n, events: [
@@ -106,7 +110,9 @@ it('returns a conserved food account from the existing network face for the addr
         { id: 'meals', moment, kind: 'ration', massG: 50n },
       ] });
     },
-  }) })) as Take;
+  };
+  const networksFace: Face<Networks> = { of: async () => succeeded(networks) };
+  const take = (async (name: FaceName) => name !== 'networks' ? valleyVisit.take(name) : succeeded(networksFace)) as Take;
   expect(await farmland.verbs[0]!.answer({ address, moment, take, how, seed, args: ['food', region.address], flags: {} })).toMatchObject({
     ok: true, value: { grownG: 90n, eatenG: 50n, storedG: 40n },
   });

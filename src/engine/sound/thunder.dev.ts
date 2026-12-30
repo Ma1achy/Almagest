@@ -7,7 +7,7 @@ import { causesOf, type SoundRecord } from '../../makers/shared/sound/records/fo
 import type { SoundMedium } from '../../makers/shared/sound/wave/medium';
 
 export function thunderAudition(record: SoundRecord, given: Numbers, medium: SoundMedium | null, seed: number) {
-  if (record.id !== 'thunder' || !medium) return succeeded(undefined);
+  if (!record.parts.some(part => part.law === 'thunder' && part.on === 'burst') || !medium) return succeeded(undefined);
   const causes = causesOf(record, given);
   if (!causes.ok) return causes;
   const { channelM, distanceM, energyJPerM } = causes.value;

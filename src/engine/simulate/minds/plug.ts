@@ -19,7 +19,7 @@ export default {
     return [{
       id: 'ground.animals', name: 'Animal density', unit: 'animals/km²', scale: 'ground', shape: 'ground',
       family: 'generation', science: 'life', range: 'sample', colour: 'powers of ten', finest: 'ground cell',
-      cost: 'one dated life census', state: 'used', source: 'Expected count from the local life web', reads: ['life'],
+      cost: 'one dated life census', state: 'used', source: 'Expected count from the local life web', reads: [],
       faces: ['minds'],
       async from(asked, take): Promise<Answer<Sample>> {
         const opened = await animalDensity(asked, take);

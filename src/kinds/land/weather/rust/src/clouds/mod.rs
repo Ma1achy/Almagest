@@ -23,6 +23,7 @@ pub struct Sky {
 mod cloud_land;
 mod cloud_page;
 mod column;
+mod families;
 pub(crate) mod thermal;
 pub(crate) mod wisps;
 mod density;
@@ -30,7 +31,7 @@ pub use cloud_land::Land;
 pub use cloud_page::Page;
 
 #[inline]
-fn blend(t: f32, f: f32) -> f32 {
+pub(crate) fn blend(t: f32, f: f32) -> f32 {
     let a = f.clamp(0.0, 1.0) * t / (t + 9.0);
     9.0 * a / (1.0 - a)
 }

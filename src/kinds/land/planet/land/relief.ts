@@ -24,7 +24,7 @@ type GroundPoint = {
 export const reliefField = {
   id: 'ground.relief', name: 'Signed relief', unit: 'm', scale: 'ground', shape: 'ground',
   family: 'generation', science: 'geology', state: 'used', range: 'sample', colour: 'linear',
-  source: 'Sum of traced height changes at the map date', reads: ['landforms'],
+  source: 'Sum of traced height changes at the map date', reads: [], faces: ['landforms'] as const,
   finest: 'terrain level down to ' + FINEST_TEXEL_M + ' m', cost: 'one ground sample',
   async from(asked: PlaceAsked, take: Take): Promise<Answer<(site: GroundPoint) => number | string | undefined>> {
     const forms = await atPlace(take, 'landforms', asked);

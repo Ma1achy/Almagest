@@ -2,9 +2,9 @@ import { temperatureKFromFlux } from '../../../../core/physics/light/stellar';
 import { EARTH_YEAR_S, PI, clamp, mix, pressureOpticalScale, shareBelow, smooth } from '../math';
 import { redness, spanS } from '../record';
 import { solveCurrents, spreadHeat } from './currents';
+import { cellAlbedo } from './albedo';
 import {
   MONTHS,
-  cellAlbedo,
   emptyBudget,
   evalLostRadiation,
   monthlySun,
@@ -16,6 +16,9 @@ import {
 } from './state';
 import { waterMonth } from './water';
 import { blowMonth } from './wind';
+
+// source: ESTIMATE, existing land storage equivalent to 2 m of soil at 2 MJ/(m³ K); volumetric capacity about 1–3 MJ/(m³ K) across dry to wet soils.
+const LAND_HEAT_CAPACITY_JM2K = 4e6;
 
 const GREENHOUSE_MOST = 40;
 const GREENHOUSE_HALVINGS = 24;
@@ -65,7 +68,7 @@ export function* runYears(st: SolverState, years: number, fresh: boolean): Gener
   const airHold = r.pressurePa / Math.max(r.gravityMS2, 0.2) * r.heatCapacityJKgK;
   const hold = new Float32Array(c);
   for (let i = 0; i < c; i++) {
-    hold[i] = airHold + mix(4.0e6, r.hasWater ? 4.1e6 * 60 : 4.0e6, st.sea[i]!);
+    hold[i] = airHold + mix(LAND_HEAT_CAPACITY_JM2K, r.hasWater ? 4.1e6 * 60 : LAND_HEAT_CAPACITY_JM2K, st.sea[i]!);
   }
 
   const nil = new Float32Array(4 * c);
@@ -138,6 +141,7 @@ export function* runYears(st: SolverState, years: number, fresh: boolean): Gener
 
   const hs = g.blur(st.h, Math.max(1, Math.round(2 * Math.max(1, g.n / 64))));
   const before = new Float32Array(c), low = new Float32Array(c);
+  const groundHeatWm2 = new Float32Array(c);
   const left = new Float32Array(c), held = new Float32Array(c);
 
   for (let yr = 0; yr < years; yr++) {
@@ -182,6 +186,7 @@ export function* runYears(st: SolverState, years: number, fresh: boolean): Gener
         const land = 1 - st.sea[i]!;
         const hot = r.hasWater ? 9 * parch[i]! * smooth(120, 420, sf[i]!) : 0;
         const chill = r.hasWater ? 5 * smooth(5, 40, st.snow[pm]![i]!) * smooth(160, 20, sf[i]!) : 0;
+        groundHeatWm2[i] = land > 0 ? LAND_HEAT_CAPACITY_JM2K * (sl[i]! - before[i]!) / dt : 0;
         low[i] = sl[i]! + land * (hot - chill);
         st.slMonth[m]![i] = low[i]!;
         const tVal = Math.max(40, low[i]! - lapse * st.h[i]!);
@@ -209,7 +214,7 @@ export function* runYears(st: SolverState, years: number, fresh: boolean): Gener
       }
 
       blowMonth(st, m, low, hs);
-      waterMonth(st, m, dt, vap, holdSoil, snow, bud, a2, hasSea);
+      waterMonth(st, m, dt, vap, holdSoil, snow, bud, a2, hasSea, groundHeatWm2);
 
       for (let i = 0; i < c; i++) {
         const icy = r.hasWater ? st.sea[i]! * shareBelow(before[i]! - 270.6, 2.2) : 0;

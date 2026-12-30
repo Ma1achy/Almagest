@@ -1,8 +1,23 @@
-import { visibleBands } from '../matter/surface/answers';
+import { visibleBands } from '../../../core/physics/matter/substances/paint';
+import { heard } from '../../../core/workers/spawn';
 import { SR_PER_ARCSEC2 } from '../../simulate/light/lens/units';
 import { OBS } from '../../run/config/observation';
-import { channelBands, channelWidths, transportKey } from '../../../makers/cosmos/galaxy/spectrum/transport';
-import { bandRedshift, type BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation';
+import { bandRedshift, channelWidths, transportKey, type BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation-key';
+
+type ChannelBands = (obs: BandObservation) => [um: number, weight: number][][];
+let loadedBands: ChannelBands | undefined;
+let loadingBands: Promise<ChannelBands> | undefined;
+
+export function registerBandTransport(resolve: ChannelBands): void {
+  loadedBands = resolve;
+}
+
+function loadBandTransport(): Promise<ChannelBands> {
+  return loadingBands ??= import('../../../makers/cosmos/galaxy/spectrum/transport').then(({ channelBands }) => {
+    loadedBands = channelBands;
+    return channelBands;
+  });
+}
 
 export class FrameLight {
   bands = visibleBands;
@@ -11,6 +26,8 @@ export class FrameLight {
   revision = 0;
   private key = '';
   gain: number = OBS.displayGainMult;
+  onBands?: () => void;
+  ready?: Promise<void>;
 
   observe(obs?: BandObservation) {
     const key = obs ? transportKey(obs) : '';
@@ -20,7 +37,25 @@ export class FrameLight {
     this.observation = obs;
     this.key = key;
     this.gain = gain;
-    this.bands = obs ? { channels: channelBands(obs), z: bandRedshift(obs), widths: channelWidths(obs) } : visibleBands;
+    if (!obs) {
+      this.bands = visibleBands;
+      this.ready = undefined;
+      return true;
+    }
+    if (loadedBands) {
+      this.bands = { channels: loadedBands(obs), z: bandRedshift(obs), widths: channelWidths(obs) };
+      this.ready = undefined;
+      return true;
+    }
+    const targetKey = key;
+    const done = loadBandTransport().then(resolve => {
+      if (this.key !== targetKey || !this.observation) return;
+      this.bands = { channels: resolve(this.observation), z: bandRedshift(this.observation), widths: channelWidths(this.observation) };
+      this.revision++;
+      this.onBands?.();
+    });
+    this.ready = done;
+    heard(done, 'Could not load observation bands');
     return true;
   }
 }

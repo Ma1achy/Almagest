@@ -2,6 +2,7 @@ import { each } from '../../../core/math/geometry/components';
 import { normalCdf } from '../../../core/math/integration/erf';
 import { smoothstep01 } from '../../../core/math/smooth';
 import { scale, type Vector3 } from '../../../core/math/vec';
+import { showerCover } from '../../../core/physics/matter/circulation';
 import { byName } from '../../../core/random/chain';
 import type { WaterReading } from '../../land/waters/face';
 import { oneNoise } from '../../../universe/noise';
@@ -47,7 +48,5 @@ export function cloudShare({ surfaceM, cellM, seed }: Footprint, cause: string, 
   return Math.max(0, Math.min(1, resolved));
 }
 
-// source: weather/sky/precip.ts, fraction of a convective shower cell occupied by its rain shaft.
-export const showerCover = 0.04;
 export const towerShare = (place: Footprint, coreHalfWidthM: number) =>
   cloudShare(place, 'storm', 2 * coreHalfWidthM, showerCover);

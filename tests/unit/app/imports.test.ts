@@ -26,7 +26,7 @@ it('follows scripts in the page itself', () => {
   expect(barePage(new Map([['index.html', page]])).violations).toMatchObject([{ file: 'index.html', line: 1 }]);
 });
 
-const OWN = /^src\/(?:core\/|engine\/(?:render\/(?:debug-picture|views|matter)|simulate\/matter\/families)\/|engine\/render\/shaders\/srgb\.wgsl$)/;
+const OWN = /^src\/(?:core\/|engine\/(?:render\/(?:debug-picture|picture|volume|views|matter)|simulate\/matter\/families)\/|engine\/render\/shaders\/(?:srgb|phase)\.wgsl$)/;
 it('loads flat stellar band transport without opening the film stock catalogue', () => {
   const info = barePage(read('.'));
   expect(info.files).toContain('src/makers/cosmos/galaxy/spectrum/transport.ts');

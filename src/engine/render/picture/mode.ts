@@ -1,6 +1,20 @@
-export type LightMode = 'light' | 'samples';
+export const RAY_READINGS = ['samples', 'steps', 'skipped', 'level'] as const;
+export type RayReading = typeof RAY_READINGS[number];
+export type LightMode = 'light' | 'dark-matter' | RayReading;
 
-export function pictureMode(view?: string): LightMode | undefined {
-  if (view === 'interstellar/light') return 'light';
-  if (view === 'interstellar/samples') return 'samples';
+const MODES: Readonly<Record<string, LightMode>> = {
+  'interstellar/light': 'light',
+  'light-picture/exact': 'light',
+  'interstellar/samples': 'samples',
+  'galaxy-volumes/steps': 'steps',
+  'galaxy-volumes/skipped': 'skipped',
+  'galaxy-volumes/level': 'level',
+  'galaxy-volumes/dark-matter': 'dark-matter',
+};
+
+export const pictureMode = (view?: string): LightMode | undefined => view === undefined ? undefined : MODES[view];
+export const rayReading = (mode: LightMode): number => RAY_READINGS.indexOf(mode as RayReading) + 1;
+
+export function pictureExact(view?: string): boolean {
+  return view === 'light-picture/exact';
 }

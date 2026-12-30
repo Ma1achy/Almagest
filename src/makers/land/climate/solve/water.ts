@@ -13,11 +13,11 @@ import {
 } from '../math';
 import { LATENT_VAPOUR_JKG } from '../heat-laws';
 import { redness } from '../record';
+import { cellAlbedo } from './albedo';
 import {
   MONTHS,
   SOIL_CAPACITY_KGM2,
   WEATHER_SPREAD_K,
-  cellAlbedo,
   type SolverState,
   type WaterBudget,
 } from './state';
@@ -32,6 +32,7 @@ export function waterMonth(
   bud: WaterBudget,
   a2: number,
   hasSea: boolean,
+  groundHeatWm2: Float32Array,
 ): void {
   const g = st.grid, r = st.record, c = g.c;
   if (!r.hasWater || !hasSea) {
@@ -100,9 +101,10 @@ export function waterMonth(
     const al = cellAlbedo(st, i, m, sunMu[i]!, red);
     const cl = st.cloud[m]![i]!;
     // source: Priestley & Taylor 1972 equilibrium evaporation (1.26 factor)
-    const net = Math.max(0.80 * s * (1 - al) - (38 + 55 * (1 - cl)), 0.06 * s);
+    const netWm2 = 0.80 * s * (1 - al) - (38 + 55 * (1 - cl));
+    const availableWm2 = Math.max(0, netWm2 - groundHeatWm2[i]!);
     const eSlope = pressureSlopePaK(t);
-    const e = 1.26 * eSlope / Math.max(eSlope + gam, 1e-6) * net / LATENT_VAPOUR_JKG * smooth(262, 276, t);
+    const e = 1.26 * eSlope / Math.max(eSlope + gam, 1e-6) * availableWm2 / LATENT_VAPOUR_JKG * smooth(262, 276, t);
     pet[i] = e;
     const wFrac = soil[i]! / SOIL_CAPACITY_KGM2;
     const maxLandSup = (soil[i]! / dt + 0.5 * prevRain[i]!) * 0.95;

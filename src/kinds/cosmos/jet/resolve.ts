@@ -12,7 +12,7 @@ import { buildYoungStarJet } from '../../../makers/cosmos/jets/pulses';
 import type { JetSystemRecord } from '../../../makers/cosmos/jets/record';
 import { drawnSeed } from '../../../universe/address';
 import type { Answer, AnswerFault, Face, PlaceAsked, Take, UniverseAsked } from '../../../universe/address/faces';
-import { placeKey, placeParts, touches } from '../../../universe/address/place-key';
+import { placeParts, touches } from '../../../universe/address/place-key';
 import { momentAtCosmicGyr } from '../../../universe/ages/cosmic-time';
 import type { AgeState } from '../../../universe/ages/face';
 import type { GalaxyRecord } from '../../../universe/interface';
@@ -45,10 +45,6 @@ export function createJetHistoryCache() {
 
 function isNucleusStar(star: readonly number[]): boolean {
   return star.length === 5 && NUCLEUS_STAR_CELL.every((v, i) => star[i] === v);
-}
-
-export function nucleusPlaceKey(galaxyAddress: string): string {
-  return placeKey({ galaxy: galaxyAddress, star: NUCLEUS_STAR_CELL });
 }
 
 function seededAxis(seed: number): Vec3 {

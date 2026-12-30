@@ -1,4 +1,6 @@
 // source: lensing study cluster.py / tools/measure/lens/truth/truth_path.py
+import { Table } from '../../../../../core/memory/table';
+import { defaultCosmology } from '../../../../../core/physics/cosmology';
 import data from './clusters.json';
 
 export type ClusterId = 'cluster' | 'dark' | 'ring' | 'arc';
@@ -22,17 +24,39 @@ export const CLUSTERS: Record<ClusterId, { kept: Kept; own?: number[] }> = {
   ring: { kept: from('ring'), own: OWN(.03) },
   arc: { kept: from('ring'), own: OWN(.40) } };
 
+const HEAD = new Table('CLUSTER_HEAD', {
+  count: ['masses:u32', 'lights:u32', 'planes:u32', 'seed:u32'],
+  wide: ['density', 'brightness', 'bend', 'hasOwn'],
+  layers: 6,
+  own: ['x', 'y', 'layer', 'radius'],
+  own2: ['temperatureK', 'brightness', 'axisRatio'],
+  foreground: ['frequencyRatio'],
+} as const);
+
 export interface ClusterRows { mass: Float32Array<ArrayBuffer>; term: Float32Array<ArrayBuffer>; light: Float32Array<ArrayBuffer>; head: Float32Array<ArrayBuffer>; wide: number }
 export function clusterRows(id: ClusterId, mass = 1): ClusterRows {
-  const { kept: k, own } = CLUSTERS[id], as = 1 / (k.far * ARCSEC), m: number[] = [], t: number[] = [], head = new Float32Array(48);
+  const { kept: k, own } = CLUSTERS[id], as = 1 / (k.far * ARCSEC), m: number[] = [], t: number[] = [];
   for (const w of k.wide) {
     m.push(w.at[0]! * as, w.at[1]! * as, w.axis[0]!, w.axis[1]!, w.q, t.length / 2, t.length / 2 + w.terms.length, 0);
     for (const [a, s] of w.terms) t.push(a! * as * as * mass / ARCSEC, s! * as);
   }
   const light = k.light.flatMap(([x, y, re, q, ang, b, T]) => [x! * as, y! * as, Math.cos(ang!), Math.sin(ang!), re! * as, q!, b!, T!]);
-  new Uint32Array(head.buffer).set([k.wide.length, k.light.length, k.layers.length, k.seed]);
-  head.set([k.dens, k.lum, mass ? 1 : 0, own ? 1 : 0], 4);
-  k.layers.forEach((z, i) => head.set([1 - k.far / z, 0, 0, 0], 8 + 4 * i));
-  if (own) { head.set(own.slice(0, 4), 32); head.set(own.slice(4), 36); }
+  const cosmology = defaultCosmology();
+  const redshiftOf = (distanceMpc: number) => cosmology.redshiftAtComovingMpc(distanceMpc);
+  const referenceDiameterMpc = cosmology.angularDiameterMpc(redshiftOf(k.layers[0]!));
+  const layers = k.layers.flatMap(distanceMpc => {
+    const z = redshiftOf(distanceMpc);
+    const angularScale = referenceDiameterMpc / cosmology.angularDiameterMpc(z);
+    return [1 - k.far / distanceMpc, 1 / (1 + z), angularScale, 0];
+  });
+  const [x, y, layer, radius, temperatureK, brightness, axisRatio] = own ?? [0, 0, 0, 0, 0, 0, 0];
+  const head = HEAD.write({
+    count: { masses: k.wide.length, lights: k.light.length, planes: k.layers.length, seed: k.seed },
+    wide: { density: k.dens, brightness: k.lum, bend: mass ? 1 : 0, hasOwn: own ? 1 : 0 },
+    layers,
+    own: { x: x!, y: y!, layer: layer!, radius: radius! },
+    own2: { temperatureK: temperatureK!, brightness: brightness!, axisRatio: axisRatio! },
+    foreground: { frequencyRatio: 1 / (1 + redshiftOf(k.far)) },
+  });
   return { mass: Float32Array.from(m), term: Float32Array.from(t), light: Float32Array.from(light.length ? light : new Array(8).fill(0)), head, wide: k.wide_arcsec * ARCSEC };
 }

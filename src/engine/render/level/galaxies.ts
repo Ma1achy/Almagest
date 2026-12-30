@@ -41,7 +41,8 @@ export function galaxies(source: Galaxies, tree: WebTree, { frame, cell: origin 
     return eyeMpc ??= offset.map((x, i) => ((cell[i]! - origin[i]!) * (frame.cellSize || 0) + x) * tree.unitMpc);
   };
   const home = (galaxy: OpenGalaxy, eye: Eye): StarHome => ({
-    address: galaxy.address, galaxy, radiusM: galaxy.radiusM, camera,
+    address: galaxy.address, galaxy,
+    standing: () => ({ is: galaxy.stars ? 'ready' : galaxy.first ? 'coarse' : 'missing', frame: galaxy.frame, position: [0, 0, 0] }), radiusM: galaxy.radiusM, camera,
     distanceM: metresOf(galaxy.frame.unitPc) * Math.hypot(...convert(eye.at, galaxy.frame).offset),
   });
   return {

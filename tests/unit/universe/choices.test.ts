@@ -19,11 +19,11 @@ async function original() {
   const galaxies = stars.slice(0, 24).map(({ seed }) => galaxy({ name: { hi: 1, lo: seed }, path: haloPath(1e12, 0), t: T_NOW }));
   return [systems, worlds, galaxies].map(digest);
 }
-// source: JSON records of these seeds, made with det.ts alone. The records of commit 762a2fe52 had the last bits of an arm64 Mac's Math.
+// source: JSON records of these seeds, made with det.ts alone, renewed after ac9540f17 (8c641166c ring Roche edge), 44847668b (49b79014d natal-disc belts/rings, 8141fbc5c moon layers), 8efd98ec1 (cooling.ts), and 4ae0bbb49 (galaxy line & uneven).
 const ORIGINAL = [
-  '3ac5e85317d04d221f89c4987d07cc171d44a3b48134f04312dcf27d48ff7af4',
+  '217f7e5760c66f6b4417743aa786dd4ac3e762ca6157b25a6e5af88803b816ce',
   '4b491c1df199b2f32bc5cd2e39832d9ae809ce213397ff131dc6559f5b2ce060',
-  '7c562dd19d1bc42f884f4174920820a674d40749441095420f369b525f33f990',
+  '244dd52d237b5c7790ac2c266ac15d8d7a3c6b3d1c0a4daa21fcce0766711034',
 ];
 it('keeps every number of the original systems, living planets and galaxies with both shares down', async () => {
   expect(await original()).toEqual(ORIGINAL);

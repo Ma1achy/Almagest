@@ -19,7 +19,12 @@ pub struct Node {
     pub ext: B,
     pub sca: [B; KA],
 }
+#[path = "field/haze.rs"]
+mod haze;
+#[path = "field/cells.rs"]
+mod cells;
 pub struct Sky {
+    pub haze: haze::Haze,
     pub solved: Option<air::Air>,
     bare: Option<air::Air>,
     pub nodes: Vec<Node>,
@@ -40,18 +45,15 @@ impl Sky {
         Sky::with(dir, name, drop, bend, 4)
     }
     pub fn with(dir: &str, name: &str, drop: &str, bend: bool, order: usize) -> Sky {
-        let path = format!("{dir}/{name}.air");
+        Self::from_tables(dir, &format!("{dir}/{name}.air"), drop, air::Opt { nodes_mu: 40, ups: 8, around: 8, order, bend, delta: 1.0, beta: 0.7, quality: 0.6 })
+    }
+    pub fn from_tables(dir: &str, path: &str, drop: &str, opt: air::Opt) -> Sky {
         let raw = air::Air::load(&path);
         let mut solved = air::Air::load(&path);
-        solved.solve_kept(
-            &air::Opt { nodes_mu: 40, ups: 8, around: 8, order, bend, delta: 1.0, beta: 0.7, quality: 0.6 },
-            &path,
-        );
+        solved.solve_kept(&opt, &path);
         let mut bare = air::Air::load(&path);
-        bare.solve_kept(
-            &air::Opt { nodes_mu: 6, ups: 2, around: 2, order: 1, bend, delta: 0.0, beta: 0.0, quality: 0.6 },
-            &path,
-        );
+        bare.quality = opt.quality;
+        bare.sunlight(opt.bend);
         let four = |v: &air::V| [v[0], v[1], v[2], v[3]];
         let k = raw.scat.len();
         assert!(k <= KA);
@@ -98,9 +100,10 @@ impl Sky {
         let s = four(&raw.scat[mist_i].sca);
         let mut rgb = [B0; 3];
         for c in 0..3 {
-            rgb[c] = bmap(|b| raw.rgb[c][b] * 4.0)
+            rgb[c] = bmap(|b| raw.rgb[c][b])
         }
         Sky {
+            haze: haze::Haze::new(&raw, &solved, &phase, opt.bend),
             r: raw.r as f32 * 1e-3,
             top,
             e: four(&raw.e),
@@ -485,6 +488,8 @@ pub struct Dense {
     cap: Vec<f32>,
     m: [usize; 3],
     pub ground: bool,
+    pub z_lo: f32,
+    pub z_hi: f32,
 }
 impl Dense {
     #[inline]
@@ -615,6 +620,7 @@ impl Ground {
     }
 }
 pub struct Sun {
+    pub radius_rad: f32,
     pub d: V,
     pub e: B,
 }
@@ -635,14 +641,16 @@ pub struct Scene {
     pub ground: Option<Ground>,
     pub sea: bool,
     pub waves: f32,
+    pub sea_dome: Option<Box<crate::look::SkyDome>>,
     pub suns: Vec<Sun>,
     pub sparks: Vec<Spark>,
     pub night: B,
-    pub shells: bool,
+    pub shells: Vec<crate::glow::Shell>,
 }
 impl Scene {
     pub fn new(sky: Sky, sun: V) -> Scene {
         let e = sky.e;
+        let radius_rad = sky.solved.as_ref().map_or(0., |air| air.sun as f32);
         Scene {
             sky,
             clouds: vec![],
@@ -652,10 +660,11 @@ impl Scene {
             ground: None,
             sea: false,
             waves: 0.035,
-            suns: vec![Sun { d: sun, e }],
+            sea_dome: None,
+            suns: vec![Sun { d: sun, e, radius_rad }],
             sparks: vec![],
             night: B0,
-            shells: false,
+            shells: vec![],
         }
     }
     #[inline(always)]
@@ -723,14 +732,13 @@ impl Scene {
             t = t.min(b)
         }
         for c in &self.dense {
-            let (a, b) = if c.ground {
-                let g = self.ground.as_ref();
-                let hi = g.map_or(0.0, |g| g.hi);
+            let hi = self.ground.as_ref().map_or(0.0, |g| g.hi);
+            let (a, b) = if c.ground && hi > 0.0 {
                 let (a, b) = walk(
                     q,
                     v,
                     [c.lo[0], c.lo[1], 0.0],
-                    [c.n[0] as f32 * c.size[0], c.n[1] as f32 * c.size[1], hi + c.n[2] as f32 * c.size[2]],
+                    [c.n[0] as f32 * c.size[0], c.n[1] as f32 * c.size[1], hi + c.z_hi],
                     [1, 1, 1],
                 );
                 if a.is_none() {
@@ -738,10 +746,26 @@ impl Scene {
                 } else {
                     self.lying(c, q, v, b)
                 }
+            } else if q[2] < c.z_lo {
+                let jump = if v[2] > 1e-9 {
+                    (c.z_lo - q[2]) / v[2]
+                } else {
+                    (2.0 * self.sky.r * (c.z_lo - q[2])).sqrt()
+                };
+                (0.0, jump)
+            } else if q[2] > c.z_hi {
+                (0.0, if v[2] < -1e-9 { (c.z_hi - q[2]) / v[2] } else { 1e9 })
             } else {
                 let s = BK as f32;
                 let (a, b) = walk(q, v, c.lo, [s * c.size[0], s * c.size[1], s * c.size[2]], c.m);
-                (a.map_or(0.0, |a| c.cap[a]), b)
+                let bz = if v[2] > 1e-9 {
+                    (c.z_hi - q[2]) / v[2]
+                } else if v[2] < -1e-9 {
+                    (c.z_lo - q[2]) / v[2]
+                } else {
+                    1e9
+                };
+                (a.map_or(0.0, |a| c.cap[a]), b.min(bz))
             };
             m += a;
             t = t.min(b.min((2.0 * self.sky.r * c.size[2]).sqrt()))
@@ -772,6 +796,7 @@ impl Scene {
         let (sx, sy) = (s * c.size[0], s * c.size[1]);
         let t = end.min(0.5 * sx);
         let zmin = q[2] + v[2].min(0.0) * t;
+        let zmax = q[2] + v[2].max(0.0) * t;
         let (bx, by) = (((q[0] - c.lo[0]) / sx) as i64, ((q[1] - c.lo[1]) / sy) as i64);
         let g = self.ground.as_ref();
         let mut m = 0f32;
@@ -786,7 +811,8 @@ impl Scene {
                     g.peak(x, y, 0.5 * sx + g.cell)
                 });
                 let k0 = ((zmin - hi - c.lo[2]) / (s * c.size[2])).floor().max(0.0) as usize;
-                for k in k0..c.m[2] {
+                let k1 = (((zmax - c.lo[2]) / (s * c.size[2])).floor().max(0.0) as usize + 1).min(c.m[2]);
+                for k in k0..k1 {
                     m = m.max(c.cap[(k * c.m[1] + j as usize) * c.m[0] + i as usize])
                 }
             }

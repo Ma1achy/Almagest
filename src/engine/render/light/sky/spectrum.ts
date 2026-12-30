@@ -59,7 +59,7 @@ async function panel(light: LightOf, { view, address, moment }: Reading): Promis
   return succeeded({ lines, data: report.value });
 }
 
-export function spectrumView(host: WorldHost): OpenWorld {
+export function spectrumView(host: WorldHost, source: 'light' | 'air' = 'light', systemId: string = source): OpenWorld {
   let shown: Reading | undefined;
   let changed = false;
   function clear() {
@@ -67,7 +67,7 @@ export function spectrumView(host: WorldHost): OpenWorld {
     shown = undefined;
   }
   async function read(query: Reading): Promise<Answer<Panel>> {
-    const face = await host.take('light');
+    const face = await host.take(source);
     if (!face.ok) return face;
     if (shown === query) query.stop = face.value.moved?.(moved => {
       if (shown === query && touches(moved, query.address)) {
@@ -77,10 +77,12 @@ export function spectrumView(host: WorldHost): OpenWorld {
       }
     });
     const opened = await face.value.of({ address: query.address, moment: query.moment });
-    return opened.ok ? panel(opened.value, query) : opened;
+    if (!opened.ok) return opened;
+    if ('sources' in opened.value) return panel(opened.value, query);
+    return (await import('./column')).columnPanel(opened.value, query.address);
   }
   async function load(query: Reading) {
-    const result = await attemptAsync(() => read(query), (why): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(why) }));
+    const result = await attemptAsync(() => read(query), (why): AnswerFault => ({ kind: 'not-loaded', face: source, why: String(why) }));
     if (shown !== query) return;
     query.answer = result.ok ? result.value : result;
     changed = true;
@@ -89,22 +91,22 @@ export function spectrumView(host: WorldHost): OpenWorld {
   return {
     roots: [], levels: () => ({}),
     begin(request) {
-      if (shown && (request.debug.system !== 'light/' + shown.view || request.address !== shown.address || request.time !== shown.moment)) clear();
+      if (shown && (request.debug.system !== systemId + '/' + shown.view || request.address !== shown.address || request.time !== shown.moment)) clear();
       changed = false;
       const view = request.debug.system?.split('/');
-      if (!shown && view?.[0] === 'light' && view[1]) {
+      if (!shown && view?.[0] === systemId && view[1]) {
         shown = { view: view[1], address: request.address, moment: request.time };
         heard(load(shown), 'Spectrum');
       }
     },
     news: () => changed,
-    get late() { return shown && !shown.answer ? ['light/' + shown.view] : []; },
+    get late() { return shown && !shown.answer ? [systemId + '/' + shown.view] : []; },
     get faults() { return shown?.answer && !shown.answer.ok ? [faultLine(shown.answer.error)] : []; },
     about(key) { return shown?.address === key && shown.answer?.ok ? shown.answer.value.data : undefined; },
     drawView(out, view, request) {
       if (shown?.view !== view) return;
       const { answer } = shown;
-      const lines = !answer ? ['Reading light'] : answer.ok ? answer.value.lines : [faultLine(answer.error)];
+      const lines = !answer ? ['Reading ' + source] : answer.ok ? answer.value.lines : [faultLine(answer.error)];
       const width = Math.max(...lines.map(line => out.textWidth(line)));
       const dotPx = Math.min(2, (request.camera.width - 16) / width, (request.camera.height - 16) / (lines.length * 12));
       flatGround(out, width * dotPx + 16, lines.length * 12 * dotPx + 16);

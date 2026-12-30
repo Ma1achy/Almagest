@@ -29,10 +29,22 @@ import { boiledCode } from '../../../../src/kinds/cosmos/birth-disc/belts/boiled
 import { fieldCode } from '../../../../src/kinds/cosmos/birth-disc/belts/rows';
 import { beltsCode } from '../../../../src/kinds/cosmos/birth-disc/belts';
 import { bakeCode } from '../../../../src/engine/render/matter/surface/tiles';
+import { waterCode } from '../../../../src/engine/render/waters/pass.gpu';
 import firstLightWgsl from '../../../../src/kinds/cosmos/primordial/background/first-light.wgsl?raw';
 import earlyWebWgsl from '../../../../src/kinds/cosmos/primordial/web/pass.wgsl?raw';
 import earlyDarkWgsl from '../../../../src/kinds/cosmos/primordial/web/dark.wgsl?raw';
 import earlyStampsWgsl from '../../../../src/kinds/cosmos/primordial/web/stamps.wgsl?raw';
+import { drawnShader } from '../../../../src/engine/render/drawn/records';
+import { composeCode } from '../../../../src/engine/render/picture/shader-code';
+import leakSource from '../../../../src/engine/render/film/instant/leak.wgsl?raw';
+import instantSource from '../../../../src/engine/render/film/shaders/instant.wgsl?raw';
+import flat from '../../../../src/engine/render/debug-picture/pass.wgsl?raw';
+import rowsCode from '../../../../src/engine/render/views/rows.wgsl?raw';
+import paintCode from '../../../../src/engine/render/views/paint.wgsl?raw';
+import censusCode from '../../../../src/engine/render/views/census.wgsl?raw';
+import latticeWgsl from '../../../../src/core/random/lattice.wgsl?raw';
+import gasMaps from '../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.wgsl?raw';
+import acceptedGasMaps from '../../../../src/makers/cosmos/galaxy/generator/gas/maps.wgsl?raw';
 
 export const plainMarch = ['prims_begin', 'prim_glow', 'prim_near', 'neb_light'].map(mark => `// #place ${mark}\n\n`).join('');
 export const studies = (): Record<string, string> => ({
@@ -41,6 +53,8 @@ export const studies = (): Record<string, string> => ({
 });
 
 export const shaders = (): Record<string, string> => ({
+  ...Object.fromEntries((['cells', 'marks', 'page'] as const).map(k => [`drawn-${k}`, drawnShader(k)])), 'light-compose': composeCode([]),
+  'film-leak': leakSource, 'film-instant': instantSource, 'look-rows': flat + rowsCode, 'look-census': flat + rowsCode + censusCode, 'look-paint': paintCode, 'gas-maps': latticeWgsl + gasMaps, 'gas-maps-accepted': acceptedGasMaps,
   'birth-boiled': boiledCode(), 'birth-belts': beltsCode(), 'birth-field': fieldCode(),
   'star-threads': `${erfWgsl}\n${curvesWgsl}\n${threadsWgsl}`, 'star-threads-kept': threadsKeepWgsl,
   'hole-stars': `@group(0) @binding(0) var<uniform> star_bend: StarBend;\n@group(0) @binding(1) var<storage, read_write> stars: array<vec4f>;\n${holeStarsWgsl}\n@compute @workgroup_size(1) fn place(@builtin(global_invocation_id) g: vec3u) { let s = star_seen(stars[g.x].xyz, false); stars[g.x] = vec4f(s.at, s.gain); }`,
@@ -59,5 +73,5 @@ export const shaders = (): Record<string, string> => ({
   'small-swarm': swarmWgsl,
   'study-planetary-build': PLANETARY_BUILD_WGSL, 'study-net-build': NET_BUILD_WGSL,
   warmth: heatCode, 'sea-froth': frothCode(),
-  'matter-tiles': bakeCode(), 'early-first-light': firstLightWgsl, 'early-web': srgbWgsl + earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-rays': raysCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
+  'matter-tiles': bakeCode(), water: waterCode(), 'early-first-light': firstLightWgsl, 'early-web': srgbWgsl + earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-rays': raysCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
 });

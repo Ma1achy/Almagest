@@ -2,7 +2,8 @@ import type { Making } from '../making';
 import { drawFour, floorDiv, TWO_PI } from '../time';
 import { fourier } from './fourier';
 
-const FRAME = 2048, HALF = FRAME >> 1, LEAST_DRAW = 2 ** -25;
+export const NOISE_FRAME = 2048;
+const FRAME = NOISE_FRAME, HALF = FRAME >> 1, LEAST_DRAW = 2 ** -25;
 const WINDOW = Float64Array.from({ length: FRAME }, (_, i) => Math.sin(Math.PI * (i + 0.5) / FRAME));
 
 // source: Box and Muller 1958.

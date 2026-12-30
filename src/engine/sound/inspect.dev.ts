@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { stream } from '../../core/stream';
-import { BAND_HZ } from '../../makers/shared/sound/wave/bands';
+import { pressureProfile } from '../../makers/shared/sound/wave/profile.dev';
 import { CROWDS, crowdOf, type CrowdName } from '../../makers/shared/sound/crowds';
 import { renderFarSum, sumOf, type HeardApart } from '../../makers/shared/sound/far-sum';
 import { listed } from '../../makers/shared/sound/events';
@@ -10,7 +10,6 @@ import { referencePa, type SoundMedium } from '../../makers/shared/sound/wave/me
 import { SOUND_RECORDS } from '../../makers/shared/sound/records/catalogue';
 import { blendRecords, varyRecord, type NothingShared, type SoundRecord } from '../../makers/shared/sound/records/form';
 import type { Heard } from '../../makers/shared/sound/render';
-import { decibels, loudestHz, middleHz, spectrumOf } from '../../makers/shared/sound/wave/spectrum';
 import { SAMPLE_RATE_HZ } from '../../makers/shared/sound/time';
 import { wavOf } from '../../makers/shared/sound/wav.dev';
 import type { Moment } from '../../universe/time/clock';
@@ -37,8 +36,9 @@ const around = (ask: SoundAsk, record: SoundRecord): Result<{ outside: SoundMedi
   return !outside.ok ? outside : !cabin.ok ? cabin : succeeded({ outside: outside.value, cabin: cabin.value });
 };
 function told({ pressurePa, atM, wayIncluded }: Heard, reference: number): Played {
-  const seen = spectrumOf(pressurePa, SAMPLE_RATE_HZ), { bytes, fullScalePa } = wavOf([pressurePa], SAMPLE_RATE_HZ), loud = (power: number) => power > 0 ? decibels(power, reference) : null;
-  return { heardAtM: atM, wayIncluded, loudnessDb: loud(seen.powerPa2), rmsPa: Math.sqrt(seen.powerPa2), loudestHz: seen.powerPa2 > 0 ? loudestHz(seen) : null, middleHz: seen.powerPa2 > 0 ? middleHz(seen) : null, bandHz: BAND_HZ, bandsDb: seen.bandsPa2.map(loud), sampleRateHz: SAMPLE_RATE_HZ, fullScalePa, wavBytes: bytes };
+  const { bytes, fullScalePa } = wavOf([pressurePa], SAMPLE_RATE_HZ);
+  return { heardAtM: atM, wayIncluded, ...pressureProfile(pressurePa, SAMPLE_RATE_HZ, reference),
+    sampleRateHz: SAMPLE_RATE_HZ, fullScalePa, wavBytes: bytes };
 }
 
 function play(record: SoundRecord, ask: SoundAsk): Result<Played, Fault> {
@@ -103,13 +103,35 @@ export function sceneInRoom(ask: SoundAsk): Result<SoundScene & { readonly start
   const { solved, ears } = heard.value;
   return succeeded({ sources: solved.heard, paths: solved.paths, tail: solved.tail, ears, medium, start: ask.start ?? preview.value?.start ?? 0n });
 }
+interface SceneMeasurement {
+  readonly lengthS: number;
+  readonly voices: number;
+  readonly opsPerBlock: number;
+  readonly sampleRateHz: number;
+  readonly left: ReturnType<typeof pressureProfile>;
+  readonly right: ReturnType<typeof pressureProfile>;
+}
+interface PlayedScene { readonly measured: SceneMeasurement; readonly channels: readonly Float32Array[] }
+
+export function measureScene(scene: SoundScene, start: Moment, lengthS: number): Result<PlayedScene, SoundFault> {
+  const heard = listen(() => scene, { start, lengthS, emit, fullScaleDb: 94 });
+  if (!heard.ok) return heard;
+  const { leftPa, rightPa, rateHz, voices, opsPerBlock } = heard.value;
+  const reference = referencePa(scene.medium);
+  const measured = {
+    lengthS, voices, opsPerBlock: Math.round(opsPerBlock), sampleRateHz: rateHz,
+    left: pressureProfile(leftPa, rateHz, reference), right: pressureProfile(rightPa, rateHz, reference),
+  };
+  return succeeded({ measured, channels: [leftPa, rightPa] });
+}
+
 function twoEars(ask: SoundAsk): Result<Played, Fault> {
   const scene = sceneInRoom(ask);
   if (!scene.ok) return scene;
-  const heard = listen(() => scene.value, { start: scene.value.start, lengthS: ask.seconds, emit, fullScaleDb: 94 });
-  if (!heard.ok) return heard;
-  const { leftPa, rightPa, voices, opsPerBlock } = heard.value, { bytes, fullScalePa } = wavOf([leftPa, rightPa], SAMPLE_RATE_HZ);
-  return succeeded({ ...heardNow(scene.value), voices, opsPerBlock: Math.round(opsPerBlock), sampleRateHz: SAMPLE_RATE_HZ, fullScalePa, wavBytes: bytes });
+  const played = measureScene(scene.value, scene.value.start, ask.seconds);
+  if (!played.ok) return played;
+  const { measured, channels } = played.value, wav = wavOf(channels, measured.sampleRateHz);
+  return succeeded({ ...heardNow(scene.value), ...measured, fullScalePa: wav.fullScalePa, wavBytes: wav.bytes });
 }
 
 export const SOUND_ACTIONS = ['list', 'explain', 'hear', 'far', 'vary', 'blend', 'room', 'ears'] as const;

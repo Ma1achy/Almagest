@@ -95,10 +95,10 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
     }
   }
   return { id: 'place', jobs: { tally: {
-    estimateMs: CELL_TAKES_MS,
+    estimateMs: CELL_TAKES_MS, keep: 'tally-1', remember: true,
     hungMs: CELL_HUNG_MS,
     run: (a: PlaceAsk) => atOnce(count(a)),
-    steps: count }, cell: { estimateMs: CELL_TAKES_MS, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
+    steps: count }, cell: { estimateMs: CELL_TAKES_MS, keep: 'cell-1', remember: true, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
     run: (a: PlaceAsk): Placed => { const { place, ctx } = told(a); return { items: [...place.items(ctx, a.cell)] }; },
     *steps(a: PlaceAsk): Generator<void | Placed, Placed> {
       let since = nowMs();

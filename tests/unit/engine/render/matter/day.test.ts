@@ -37,6 +37,7 @@ it('keeps the seed 1 walk in polar night at the epoch and follows one rotation i
   const light = valueOf(await take('light'));
   const meter = new FrameLight();
   meter.observe(makeDefaultObs());
+  await meter.ready;
   const star = new FarStars(openCatalogue({ seed: 1 }), 1).star(where.galaxy, where.star!)!;
   const { system } = dated.system!;
   const orbit = sceneOrbits(system, 0n);

@@ -3,21 +3,27 @@ import { succeeded } from '../../../core/result';
 import { atPlace } from '../../../engine/run/fields/addressed';
 import { surfaceFault } from '../../../engine/simulate/matter/surface/fault';
 import { standingWater } from '../../../makers/shared/particles/cover';
-import type { Field, Sample } from '../../../search/field';
-import { gravity } from '../../../universe/systems/record';
+import type { Answer, PlaceAsked, Take } from '../../../universe/address/faces';
+import { gravity, type Body } from '../../../universe/systems/record';
 import type { CloudColumn } from '../../../engine/render/volume/clouds/gives';
 import { overhead } from '../../../engine/render/volume/clouds/shadow';
 import { cloudAt, overSurface } from './probe';
+
+type FieldSite = {
+  readonly point: { readonly dir?: [number, number, number]; readonly groundLevel?: number; readonly altitudeM?: number };
+  body(): Body | undefined;
+};
+type Sample = (site: FieldSite) => number | string | null | undefined;
 
 const common = {
   family: 'physics', shape: 'globe', scale: 'planet', range: 'sample', colour: 'linear', state: 'used',
   finest: 'ground cell', cost: 'one weather column', source: 'Dated weather and surface at the requested footprint',
 } as const;
 
-function columnField(id: string, name: string, unit: string, read: (column: CloudColumn) => number | string): Field {
+function columnField(id: string, name: string, unit: string, read: (column: CloudColumn) => number | string) {
   return {
-    ...common, id, name, unit, reads: ['clouds'], faces: ['clouds'],
-    async from(asked, take) {
+    ...common, id, name, unit, reads: [] as const, faces: ['clouds'] as const,
+    async from(asked: PlaceAsked, take: Take): Promise<Answer<Sample>> {
       const clouds = await atPlace(take, 'clouds', asked);
       if (!clouds.ok) return clouds;
       const sample: Sample = ({ point, body }) => {
@@ -32,18 +38,18 @@ function columnField(id: string, name: string, unit: string, read: (column: Clou
   };
 }
 
-export const cloudFields: Field[] = [
+export const cloudFields = [
   columnField('planet.cloudDepth', 'Cloud optical depth', '1', sky => {
     const path = overhead(sky, 0, sky.up, 0);
     return path.ok ? path.value.opticalDepth : surfaceFault(path.error);
   }),
   columnField('planet.weatherFog', 'Fog depth', 'm', sky =>
     sky.fogDepthM ?? surfaceFault({ kind: 'part-not-in-yet', what: 'fog depth' })),
-  ...(['poolDepthM', 'floodOffsetM'] as const).map((key): Field => ({
+  ...(['poolDepthM', 'floodOffsetM'] as const).map(key => ({
   ...common, id: key === 'poolDepthM' ? 'planet.poolDepth' : 'planet.floodOffset',
   name: key === 'poolDepthM' ? 'Puddle depth' : 'Flood level change', unit: 'm', cost: 'one water column',
-  reads: ['waters'], faces: ['waters'],
-  async from(asked, take) {
+  reads: [] as const, faces: ['waters'] as const,
+  async from(asked: PlaceAsked, take: Take): Promise<Answer<Sample>> {
     const water = await atPlace(take, 'waters', asked);
     if (!water.ok) return water;
     const sample: Sample = ({ point, body }) => {
@@ -54,13 +60,13 @@ export const cloudFields: Field[] = [
     };
     return succeeded(sample);
   },
-})), ...(['cloudWater', 'particleRate'] as const).map((key): Field => {
+})), ...(['cloudWater', 'particleRate'] as const).map(key => {
   const cloud = key === 'cloudWater';
   const faces = cloud ? ['clouds', 'waters'] as const : ['particles', 'waters'] as const;
   return {
     ...common, id: 'planet.' + key, name: cloud ? 'Cloud water equivalent' : 'Particle births nearby',
-    unit: cloud ? 'kg/m³' : 'particles/s', reads: faces, faces,
-    async from(asked, take) {
+    unit: cloud ? 'kg/m³' : 'particles/s', reads: [] as const, faces,
+    async from(asked: PlaceAsked, take: Take): Promise<Answer<Sample>> {
       const water = await atPlace(take, 'waters', asked);
       if (!water.ok) return water;
       const field = await atPlace(take, faces[0], asked);

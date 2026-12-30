@@ -22,6 +22,7 @@ import { solveRockyIcyInside } from './planets/rocky-icy';
 import { solveCarbonInside } from './planets/carbon';
 import { isCarbonRich } from './planets/carbon-mix';
 import { solveStarInside } from './stars';
+import { schwarzschildDepth } from './stars/black-hole-depth';
 import { surfaceRadiusAlong } from './surface-radius';
 
 // source: Chabrier & Baraffe 2000 ARA&A 38, 337 hydrogen-burning minimum mass ~0.075 M_sun (1.49e29 kg)
@@ -86,6 +87,7 @@ export function insideAtDepth(
   }
   const clampedDepthM = Math.min(localRadiusM, Math.max(0, depthM));
   const radiusFromCenterM = localRadiusM - clampedDepthM;
+  if (profile.bodyClass === 'black-hole') return succeeded(schwarzschildDepth(profile, clampedDepthM, radiusFromCenterM));
   const shellRadiusM = localRadiusM === outerR ? radiusFromCenterM : outerR * (radiusFromCenterM / localRadiusM);
   const { grid, zones } = profile;
   const u = outerR > 0 ? (shellRadiusM / outerR) * (grid.count - 1) : 0;

@@ -28,6 +28,7 @@ export function placesInside(profile: InsideProfile): Result<readonly Place[], I
     const depthM = (topDepthM + bottomDepthM) / 2;
     const found = insideAtDepth(profile, depthM);
     if (!found.ok) return failed(found.error);
+    if (found.value.spacetime) continue;
     const { pressurePa, warmthK, densityKgM3, pullMs2, flowMs } = found.value;
     const glow = glowOf(warmthK);
     places.push({

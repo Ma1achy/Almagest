@@ -7,15 +7,13 @@ import { failed, succeeded } from '../../../../core/result';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import { materialRow, NONE, type Cause, type MaterialRow } from '../../../../core/physics/matter/types';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
-import { PAINT_UM } from '../../../../core/physics/matter/substances/paint';
+export { visibleBands } from '../../../../core/physics/matter/substances/paint';
 import type { Answer, Face, Faces, PlaceAsked, Spot, Take } from '../../../../universe/address/faces';
 import type { Incident, LightOf } from '../../../../makers/shared/light/gives';
 import { placeKey, placeParts, WHOLE_UNIVERSE } from '../../../../universe/address/place-key';
 import type { GroundSamples, PictureOf, SurfaceHere } from '../gives';
 
 type Substances = Faces['substances'] extends Face<infer Given> ? Given : never;
-
-export const visibleBands: Bands = { channels: PAINT_UM.map(um => [[um, 1]]), z: 0 };
 
 export { surfaceFault } from '../../../simulate/matter/surface/fault';
 

@@ -11,13 +11,13 @@ import { materialRandom, materialHash } from '../../../simulate/matter/laws';
 import { SUBSTANCES } from '../../../../core/physics/matter/substances/index';
 import { MatterTable } from '../table';
 import { NONE, NO_ANSWERS, materialRow, type MaterialRow } from '../../../../core/physics/matter/types';
+import { GROUND_CELL_M, groundLocation } from './soil';
 
+export { GROUND_CELL_M, groundLocation };
 export interface GroundPlace { seed: number; gravity: number; ageGyr: number; air: boolean; rainMm: number }
 export const GROUND_WORDS = 1024;
-const CELL = 512;
 const HEAD_NUMBERS = 12 + 10 * 8;
 export const NEAR_BYTES = 4 * (HEAD_NUMBERS + 4 * GROUND_WORDS);
-export const GROUND_CELL_M = CELL;
 export const WIDEST_M = 24;
 
 function varied(r: MaterialRow, id: number): MaterialRow {
@@ -109,11 +109,6 @@ export function groundWords(soils: readonly string[], w: GroundPlace, bands: Ban
   return out;
 }
 export const ageOf = (w: GroundPlace): number => Math.min(Math.max(w.ageGyr / 4, 0), 1);
-
-export function groundLocation(at: readonly number[]) {
-  const cell = at.map(x => Math.floor(x / CELL));
-  return { cell, restM: at.map((x, i) => x - cell[i]! * CELL) };
-}
 
 export function groundEye(n: readonly number[], radiusM: number, ball: number, w: GroundPlace): Uint32Array<ArrayBuffer> {
   const out = new Uint32Array(12), f = new Float32Array(out.buffer), { cell, restM } = groundLocation(n.map(x => x * radiusM));

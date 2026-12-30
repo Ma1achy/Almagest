@@ -38,7 +38,7 @@ export async function inspectFittings(asked: PlaceAsked, take: Take): Promise<An
 export const thicknessField = {
   id: 'things.vehicleThickness', name: 'Remaining thickness', unit: 'm', scale: 'things', shape: 'body', family: 'generation',
   colour: 'linear', range: 'sample', finest: 'one vehicle', cost: 'one workshop and exposure history', state: 'used',
-  source: 'Bearing material left after exposure, use and repairs', reads: ['vehicles'], faces: ['vehicles'],
+  source: 'Bearing material left after exposure, use and repairs', reads: [], faces: ['vehicles'],
   async from(asked: PlaceAsked, take: Take) {
     const inspected = await inspectFittings(asked, take);
     if (!inspected.ok) return inspected;

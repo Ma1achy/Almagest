@@ -1,3 +1,4 @@
+import { VolumeShelf, type VolumeNews } from '../picture/volume-shelf';
 import { SOIL_WORDS } from '../matter/surface/soil';
 import { Spectra } from './spectra';
 import { broken } from '../../../core/result';
@@ -9,6 +10,7 @@ export type MarkShape = typeof Shape[keyof typeof Shape];
 export type FlatPoint = readonly [number, number, number];
 export type BitmapFont = Readonly<Record<string, string>>;
 export const SCREEN = 0xffffffff;
+export const WATER_VERTEX_WORDS = 32;
 const ZERO: Vec3 = [0, 0, 0], MARK = new Float64Array(3);
 
 function position(rows: FlatRows, at: number, frame: number, p: ArrayLike<number>, from: number, colour: number) {
@@ -43,6 +45,8 @@ export class FlatScene {
   beside?: { slot: number; level: 'web' | 'sea'; address: string; words: Uint32Array; inline?: boolean; galaxy?(row: number): Int32Array | undefined }[];
   litStars = false;
   readonly soil = new FlatRows(SOIL_WORDS);
+  readonly water = new FlatRows(WATER_VERTEX_WORDS);
+  readonly waves = new FlatRows(4);
   readonly soilSlots = new Map<Uint32Array, number>();
   readonly spectra = new Spectra();
   readonly marks = new FlatRows(12);
@@ -51,13 +55,15 @@ export class FlatScene {
   readonly letters = new FlatRows(16);
   readonly groups = [this.patches, this.lines, this.marks, this.letters];
   readonly spaces: FlatSpace[] = [];
+  readonly volumes = new VolumeShelf();
   private signs = new Map<string, ReturnType<typeof glyph>>();
   constructor(font: BitmapFont = {}) {
     for (const c in font) this.signs.set(c, glyph(font[c]!));
   }
 
   take(transfer: ArrayBuffer[]) {
-    const groups = this.soil.changed ? [...this.groups, this.spectra, this.soil] : this.litStars || this.spectra.changed ? [...this.groups, this.spectra] : this.groups;
+    const groups = this.water.changed || this.waves.changed ? [...this.groups, this.spectra, this.soil, this.water, this.waves] :
+      this.soil.changed ? [...this.groups, this.spectra, this.soil] : this.litStars || this.spectra.changed ? [...this.groups, this.spectra] : this.groups;
     return groups.map(rows => {
       const edit = rows.take();
       if (edit) transfer.push(edit.spans.buffer, edit.data.buffer);
@@ -65,17 +71,21 @@ export class FlatScene {
     });
   }
 
-  apply({ spaces, edits }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[] }) {
+  apply({ spaces, edits, volumes }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[]; volumes?: VolumeNews }) {
+    if (volumes) this.volumes.apply(volumes);
     this.spaces.length = 0;
     for (const space of spaces) this.spaces.push(space);
     for (let i = 0; i < edits.length; i++) {
       const edit = edits[i];
-      if (edit) (i === this.groups.length + 1 ? this.soil : i === this.groups.length ? this.spectra : this.groups[i]!).apply(edit);
+      if (edit) (this.groups[i] ?? [this.spectra, this.soil, this.water, this.waves][i - this.groups.length]!).apply(edit);
     }
   }
 
   clear() {
+    this.volumes.begin();
     this.soil.clear();
+    this.water.clear();
+    this.waves.clear();
     this.spectra.clear();
     this.spaces.length = 0;
     for (let i = 0; i < this.groups.length; i++) this.groups[i]!.clear();
@@ -136,6 +146,34 @@ export class FlatScene {
       if (this.owners) this.own(r, i);
       if (position(r, i, frame, xyz, o, colour)) r.dirty(i);
     }
+  }
+
+  waveTable(rows: readonly (readonly number[])[]) {
+    const r = this.waves, start = r.count;
+    for (const row of rows) {
+      const i = r.next(), f = r.floats;
+      let changed = false;
+      for (let k = 0; k < 4; k++) {
+        const x = Math.fround(row[k]!);
+        if (f[i + k] === x) continue;
+        f[i + k] = x;
+        changed = true;
+      }
+      if (changed) r.dirty(i);
+    }
+    return start;
+  }
+
+  waterVertex(frame: number, p: FlatPoint, words: ArrayLike<number>) {
+    const r = this.water, i = r.next(), f = r.floats;
+    let changed = position(r, i, frame, p, 0, 0);
+    for (let k = 8; k < r.stride; k++) {
+      const x = Math.fround(words[k - 8]!);
+      if (f[i + k] === x) continue;
+      f[i + k] = x;
+      changed = true;
+    }
+    if (changed) r.dirty(i);
   }
 
   lettersEnd(from: number) {

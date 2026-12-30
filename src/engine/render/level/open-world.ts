@@ -29,6 +29,7 @@ export interface OpenWorld {
   levels(ask: WorldAsk): Readonly<Record<string, WorldLevel<Cell>>>;
   about?(key: string): object | undefined;
   drawView?(out: FlatScene, view: string, request: BareRequest): void;
+  drawPicture?(out: FlatScene): void;
 }
 export interface WorldHost extends WebRequest {
   readonly take: Take;

@@ -38,10 +38,9 @@ it('leaves a seeded ground, returns to the same vertices and makes no patch agai
   expect(second).toEqual(first);
 });
 
-it('grows an arriving patch from the parent triangle and settles without changing the final mesh', async () => {
+it('grows a patch out of its parent by its size in the picture, whatever the hour, and gives its room back on leaving', async () => {
   const { FlatGround, patchMesh } = await import('../../../../../src/session/things/ground');
   const { nodeFields } = await import('../../../../../src/engine/render/matter/surface/soil');
-  const { FADE } = await import('../../../../../src/kinds/land/planet/land/page/table');
   const radiusM = 6.4e6;
   const page = (level: number): Patch => ({
     heightM: new Float64Array((SIDE + 1) ** 2).fill(level * 100), lowM: level * 100, highM: level * 100,
@@ -50,28 +49,35 @@ it('grows an arriving patch from the parent triangle and settles without changin
   });
   const maker: PageMaker<Patch> = { stop() {}, ask(job, done) { done(page(job.level), 0); } };
   const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, radiusM, () => {}, maker);
-  const view = { eye: [0, 0, 8400], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 400, widthPx: 800, heightPx: 600 } as const;
-  const eye = { ...view, eye: [...view.eye], axes: view.axes.map(row => [...row]) } as GroundBody['view'] & {};
-  const out = new FlatScene();
-  for (let i = 0; i < 2; i++) for (const p of ground.select(eye, 0)) ground.flat(out, 0, p, 2, eye);
-  const child = ground.select(eye, 0).find(p => p.name.level === 1 && p.slot >= 0)!;
-  const start = ground.page(child)!.pointsM;
-  expect(Math.hypot(...start[0]!)).toBeCloseTo(radiusM);
-  expect(Math.hypot(...start[1]!)).toBeLessThan(radiusM);
-  expect(ground.page(child)!.shares[0]).toBe(1);
-  expect(nodeFields(ground.page(child)!.rows!, 0)[3]).toBe(0);
-  ground.select(eye, FADE / 2);
-  expect(ground.page(child)!.shares[0]).toBeCloseTo(.5);
-  expect(nodeFields(ground.page(child)!.rows!, 0)[3]).toBeCloseTo(.5);
-  expect(Math.hypot(...ground.page(child)!.pointsM[0]!)).toBeCloseTo(radiusM + 50);
-  const growingBytes = ground.bytes;
-  ground.select({ ...eye, eye: [0, 0, 1e9] }, FADE + .005);
-  expect(ground.bytes).toBeLessThan(growingBytes);
-  ground.select(eye, FADE + .01);
-  expect(ground.bytes).toBeLessThan(growingBytes);
-  expect(ground.page(child)!.shares).toEqual(page(1).shares);
-  expect(nodeFields(ground.page(child)!.rows!, 0)[3]).toBe(1);
+  const from = (upKm: number) => ({ eye: [0, 0, 6400 + upKm], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 100, widthPx: 800, heightPx: 600 }) as GroundBody['view'] & {};
+  const look = (upKm: number) => {
+    const view = from(upKm);
+    for (let i = 0; i < 4; i++) for (const p of ground.select(view, true)) ground.flat(new FlatScene(), 0, p, 2, view);
+    return ground.select(view, true).find(p => p.name.level === 1 && p.name.face === 4 && !p.name.i && !p.name.j && p.slot >= 0);
+  };
+  const parts: number[] = [];
+  let first: ReturnType<typeof look>, whole = 0, partly = 0;
+  for (let upKm = 60_000; upKm > 3000; upKm *= .98) {
+    const child = look(upKm);
+    if (!child) continue;
+    first ??= child;
+    const { shares, rows, pointsM } = ground.page(child)!, share = shares[1]!;
+    expect(nodeFields(rows!, 0)[3]).toBeCloseTo(share, 2);
+    expect(Math.hypot(...pointsM[0]!)).toBeCloseTo(radiusM + 100 * share, 0);
+    parts.push(share);
+    if (share > 0 && share < 1) partly = upKm;
+    if (share === 1) whole ||= upKm;
+  }
+  expect(parts[0]).toBe(0);
+  expect(parts.at(-1)).toBe(1);
+  parts.forEach((share, i) => { if (i) { expect(share).toBeGreaterThanOrEqual(parts[i - 1]!); expect(share - parts[i - 1]!).toBeLessThan(.13); } });
+  expect(ground.swapShare).toBeLessThan(1);
+  const child = look(whole)!;
   expect(ground.page(child)!.pointsM).toEqual(patchMesh(radiusM, child.name, page(1)));
+  look(partly);
+  const { bytes } = ground;
+  look(1e6);
+  expect(ground.bytes).toBeLessThan(bytes);
   ground.close();
 });
 
@@ -136,4 +142,48 @@ it('makes only the searched world coarse when the system is distant but open', a
   ground.begin();
   ground.end(systems, eye);
   expect(stop).toHaveBeenCalledOnce();
+});
+
+it('starts a globe ahead in its system and at once from three pixels, and leaves the ball standing until all six roots are there', async () => {
+  const { positionAt, childFrame } = await import('../../../../../src/core/physics/frames/coordinates');
+  const { Jobs } = await import('../../../../../src/engine/run/jobs/queue');
+  const { WORLDS } = await import('../../../../../src/makers/land/planet-sites/living/record');
+  const planet = { ...WORLDS.wet, seed: 90210 }, radiusM = 6.4e6;
+  const frame = childFrame(universeFrame(), { kind: 'system', id: 'near', radius: 1e13, unitPc: 1 });
+  const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };
+  const spheres = [{ id: 'a', position: [0, 0, 0] as [number, number, number], temperatureK: 290, radiusM, land }];
+  const systems = [{ scene: { frame, spheres, time: 0n, detailed: 1 }, frames: { scene: frame, known: [] } }];
+  const jobs = new Jobs({ size: 4, stop() {}, run: () => new Promise(() => {}) });
+  const asked: string[] = [], request = vi.spyOn(jobs, 'request').mockImplementation((_plan, job, _data, reason) => {
+    asked.push(job + ' ' + reason);
+    return Promise.resolve({ globe: {}, weather: new Uint8Array(4) }) as never;
+  });
+  const ground = new FlatBodies(() => {}, () => ({ ask: vi.fn(), stop() {} }), () => jobs);
+  const look = async (distanceM: number) => {
+    ground.begin();
+    ground.end(systems, positionAt(frame, [0, 0, distanceM]), undefined, undefined, 500);
+    await vi.dynamicImportSettled();
+  };
+  await look(500 * radiusM);
+  await look(400 * radiusM);
+  expect(asked).toEqual(['globe nearby']);
+  await look(150 * radiusM);
+  expect(asked).toEqual(['globe nearby', 'globe screen']);
+  request.mockRestore();
+  jobs.stop();
+
+  const replies: (() => void)[] = [], out = new FlatScene();
+  const bare = new FlatBodies(() => {}, () => ({ stop() {}, ask: (_job, done) => { replies.push(() => done({
+    heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0, shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined }, 1)); } }));
+  const body = { own: universeFrame(), address: 'land', distanceM: 1e7, sphere: { radiusM, land: { seed: 8, gravity: 9, oldestGyr: 4 } },
+    view: { eye: [0, 0, 8400], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], widthPx: 800, heightPx: 600, focalPx: 400 } } as unknown as GroundBody;
+  const level = bare.level(), cells = () => { bare.begin(); const all = [...level.here(body, {} as Eye)]; for (const cell of all) level.flat(cell, {} as Eye, out, 5, 2); bare.end(); return all.length; };
+  expect(cells()).toBe(0);
+  expect(replies).toHaveLength(6);
+  for (const reply of replies.splice(0, 5)) reply();
+  expect(cells()).toBe(0);
+  expect(bare.waiting).toBe(1);
+  replies.splice(0, 1)[0]!();
+  expect(cells()).toBeGreaterThanOrEqual(6);
+  expect(bare.unmade).toBe(0);
 });

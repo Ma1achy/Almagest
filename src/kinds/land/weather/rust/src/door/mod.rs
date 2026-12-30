@@ -46,7 +46,7 @@ fn now() -> &'static mut Now {
 #[no_mangle]
 pub extern "C" fn room(n: usize) -> *mut f32 {
     let s = now();
-    s.input = vec![0.0; n];
+    s.input.resize(n, 0.0);
     s.input.as_mut_ptr()
 }
 #[no_mangle]

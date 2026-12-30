@@ -1,3 +1,4 @@
+import { nitrogen, type Gases } from '../../../universe/systems/air/sea';
 import { diatomicHeatRatio, gasSoundMS, pressurePerDensityM2S2 } from '../../../core/physics/matter/gas-scale';
 import { bandsOf, BAND_HZ } from '../../../makers/shared/sound/wave/bands';
 import type { SoundMedium } from '../../../makers/shared/sound/wave/medium';
@@ -6,30 +7,48 @@ import type { Metres, Vec3Mps } from '../room/faces';
 
 export interface LayeredMedium extends SoundMedium { readonly up: Vec3Mps; readonly windMps: Vec3Mps; readonly shearPerS: Vec3Mps; readonly warmerPerM: number }
 export interface Weather { readonly up?: Vec3Mps; readonly windMps?: Vec3Mps; readonly shearPerS?: Vec3Mps; readonly warmerPerM?: number }
-export interface GasPlace extends Weather { readonly pressurePa: number; readonly temperatureK: number; readonly molarKg: number; readonly humidity?: number }
+export interface GasPlace extends Weather { readonly pressurePa: number; readonly temperatureK: number; readonly molarKg: number; readonly humidity?: number; readonly gases?: Gases }
 export interface WaterPlace extends Weather { readonly temperatureK?: number; readonly saltPerMille?: number; readonly depthM?: Metres }
 const STILL: Vec3Mps = [0, 0, 0], layered = ({ up = [0, 0, 1], windMps = STILL, shearPerS = STILL, warmerPerM = 0 }: Weather) => ({ up, windMps, shearPerS, warmerPerM });
 
-// source: PRIOR: below 50 Pa the free way of a molecule nears the shortest waves heard, and nothing carries.
-const LEAST_PA = 50, HEAVY_KG = 0.04;
 // source: ISO 9613-1:1993, loss in amplitude, 1/m; without a humidity one part in a hundred of the molecules is water.
-export function airLoss(freqHz: number, { temperatureK, pressurePa, humidity }: GasPlace): number {
+export function airLoss(freqHz: number, { temperatureK, pressurePa, humidity, gases }: GasPlace): number {
   const atm = pressurePa / ATM, warm = temperatureK / 293.15, f2 = freqHz * freqHz;
   const wet = humidity === undefined ? 1 / atm : 100 * humidity * 10 ** (4.6151 - 6.8346 * (273.16 / temperatureK) ** 1.261) / atm;
-  const oxygen = atm * (24 + 4.04e4 * wet * (0.02 + wet) / (0.391 + wet)), nitrogen = atm * warm ** -0.5 * (9 + 280 * wet * Math.exp(-4.17 * (warm ** (-1 / 3) - 1)));
-  return f2 * (1.84e-11 / atm * Math.sqrt(warm) + warm ** -2.5 * (0.01275 * Math.exp(-2239.1 / temperatureK) / (oxygen + f2 / oxygen) + 0.1068 * Math.exp(-3352 / temperatureK) / (nitrogen + f2 / nitrogen)));
+  const oxygen = atm * (24 + 4.04e4 * wet * (0.02 + wet) / (0.391 + wet)), nitrogenHz = atm * warm ** -0.5 * (9 + 280 * wet * Math.exp(-4.17 * (warm ** (-1 / 3) - 1)));
+  const oxygenLoss = 0.01275 * Math.exp(-2239.1 / temperatureK) / (oxygen + f2 / oxygen);
+  const nitrogenLoss = 0.1068 * Math.exp(-3352 / temperatureK) / (nitrogenHz + f2 / nitrogenHz);
+  if (!gases) return f2 * (1.84e-11 / atm * Math.sqrt(warm) + warm ** -2.5 * (oxygenLoss + nitrogenLoss));
+  // source: ESTIMATE, dilute independent absorbers scaled by mole fraction relative to dry air (ISO 2533), ignoring cross-relaxation.
+  return f2 * warm ** -2.5 * (oxygenLoss * (gases.o2 ?? 0) / 0.2095 + nitrogenLoss * Math.max(0, nitrogen(gases)) / 0.7808);
 }
 
 export interface GasLaw { readonly densityKgM3: number; readonly soundMps: number; readonly heatRatio: number; readonly viscosityPaS: number; lossPerM(freqHz: number): number }
-const isMonatomic = (molarKg: number) => molarKg > 0.003 && molarKg < 0.005;
+
 export function gasLaw(place: GasPlace): GasLaw | null {
-  const { pressurePa, temperatureK, molarKg } = place;
-  if (pressurePa < LEAST_PA) return null;
-  if (molarKg > HEAVY_KG) { const q = denseCo2(temperatureK, pressurePa); return { densityKgM3: q.rho, soundMps: q.sound, heatRatio: q.gamma, viscosityPaS: q.visc, lossPerM: f => denseCo2Loss(q, f) }; }
-  // source: kinetic theory, 5/3 for single atoms and 7/5 for pairs; viscosity of air at 20 C (ISO 2533), of helium 1.96e-5 Pa s (CRC Handbook), growing as T^0.7. The loss of helium is taken as that of air: PRIOR, too large.
-  const one = isMonatomic(molarKg), heatRatio = one ? 5 / 3 : diatomicHeatRatio, viscosityPaS = (one ? 1.96e-5 : 1.81e-5) * (temperatureK / 293.15) ** 0.7;
-  const gas = pressurePerDensityM2S2(temperatureK, molarKg);
-  return { densityKgM3: pressurePa / gas, soundMps: gasSoundMS(heatRatio, gas), heatRatio, viscosityPaS, lossPerM: f => airLoss(f, place) };
+  const { pressurePa, temperatureK, molarKg, gases } = place;
+  if (!(pressurePa > 0)) return null;
+  const carbon = gases?.co2 ?? 0, co2 = carbon > 0 ? denseCo2(temperatureK, pressurePa) : undefined;
+  if (carbon === 1 && co2) return { densityKgM3: co2.rho, soundMps: co2.sound, heatRatio: co2.gamma, viscosityPaS: co2.visc, lossPerM: f => denseCo2Loss(co2, f) };
+  const helium = gases?.he ?? 0, hydrogen = gases?.h2 ?? 0, methane = gases?.ch4 ?? 0, sulphur = gases?.so2 ?? 0;
+  // source: equipartition, Cv/R of monatomic, linear and nonlinear molecules with frozen vibrations.
+  const heatRatio = gases ? 1 + 1 / (2.5 - helium + 0.5 * (methane + sulphur)) : diatomicHeatRatio;
+  // source: ESTIMATE, mole-weighted dilute viscosities in microPa s at 293 K (CRC Handbook gas viscosity tables, rounded), T exponent 0.7 between 200 and 500 K.
+  const oxygen = gases?.o2 ?? 0;
+  const microPaS = gases ? 19.6 * helium + 8.8 * hydrogen + 11 * methane + 12.5 * sulphur + 20.3 * oxygen + 17.6 * Math.max(0, nitrogen(gases)) : 18.1;
+  const viscosityPaS = microPaS * 1e-6 * (temperatureK / 293.15) ** 0.7 + carbon * (co2?.visc ?? 0);
+  const gas = pressurePerDensityM2S2(temperatureK, molarKg), densityKgM3 = pressurePa / gas, soundMps = gasSoundMS(heatRatio, gas);
+  // source: Chapman and Cowling, viscosity mean free path. Eucken conductivity k = mu (Cv + 9R/4), Stokes-Kirchhoff amplitude loss in terms of Kn = mean free path / wavelength.
+  const freeM = viscosityPaS / pressurePa * Math.sqrt(Math.PI * gas / 2);
+  const inversePrandtl = (1 + 2.25 * (heatRatio - 1)) / heatRatio;
+  const transport = 4 / 3 + (heatRatio - 1) * inversePrandtl;
+  function lossPerM(freqHz: number): number {
+    if (!gases) return airLoss(freqHz, place);
+    const cyclesPerM = freqHz / soundMps, kn = freeM * cyclesPerM;
+    const classical = 2 * Math.PI ** 2 * cyclesPerM * kn * transport / Math.sqrt(Math.PI * heatRatio / 2);
+    return (1 - carbon) * classical + airLoss(freqHz, place) + (co2 ? carbon * denseCo2Loss(co2, freqHz) : 0);
+  }
+  return { densityKgM3, soundMps, heatRatio, viscosityPaS, lossPerM };
 }
 export function gasMedium(place: GasPlace): LayeredMedium | null {
   const law = gasLaw(place);

@@ -1,4 +1,4 @@
-import { assert, describe, expect, it } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { TWELVE_BANDS } from '../../../../../src/core/physics/light/spectrum/bands';
 import { substance } from '../../../../../src/core/physics/matter/substances/index';
 import { NONE as NO_SUBSTANCE } from '../../../../../src/core/physics/matter/types';
@@ -9,6 +9,7 @@ import { lightningStrokeEmitter, placedWeatherEmitters } from '../../../../../sr
 import type { Weather } from '../../../../../src/makers/land/weather/gives';
 import type { WeatherSample } from '../../../../../src/makers/land/weather/sky/column';
 import { lavaLakeEmitter } from '../../../../../src/makers/shared/fire';
+import * as emit from '../../../../../src/makers/shared/light/adapters/emit';
 import {
   emitterCandidate,
   emitterColourOf,
@@ -29,6 +30,26 @@ import { steps } from '../../../../../src/universe/time/clock';
 
 const VIS = TWELVE_BANDS[5]!;
 const MIR = TWELVE_BANDS[7]!;
+
+it('attributes crack optics and temperature separately from the calculated thermal light', () => {
+  const captured = vi.spyOn(emit, 'matterEmissionOf');
+  try {
+    const recipe = { sub: [substance('basalt'), NO_SUBSTANCE, NO_SUBSTANCE, NO_SUBSTANCE], share: [1, 0, 0, 0], thickM: 0 } as const;
+    recipeHeatEmission(recipe, 620, 1, 'ground:crack', 0n,
+      { crackShare: 0.12, crackTemperatureK: 1380, crackSubstanceId: 'gold' });
+    recipeHeatEmission(recipe, 620, 1, 'ground:crack', 0n,
+      { crackShare: 0.12, crackSubstanceId: 'grey' });
+
+    const crack = captured.mock.calls[0]?.[0].surfaces?.[1];
+    expect(crack).toMatchObject({ temperatureK: 1380, basis: 'extrapolated' });
+    expect(crack?.source).toMatch(/Extrapolated gold optics.*Pattern crack temperature input/);
+    const inherited = captured.mock.calls[1]?.[0].surfaces?.[1];
+    expect(inherited).toMatchObject({ temperatureK: 620, basis: 'extrapolated' });
+    expect(inherited?.source).toMatch(/Extrapolated grey optics.*Temperature inherited from the patterned surface/);
+  } finally {
+    captured.mockRestore();
+  }
+});
 
 const GALAXY = '10/14/-56/9/0';
 const STAR = [8, 12, 3, 0, 17] as const;

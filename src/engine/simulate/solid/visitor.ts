@@ -87,7 +87,8 @@ export function gait(g: MetresPerSecond2, kind = true): { walk: MetresPerSecond;
   // Walking keeps the Froude number v^2 / (g leg) (Minetti 2001; Kram and others 1997). Over 1 g strength, not balance, is the limit (ours).
   const x = g / EARTH, heavy = x > 1 ? 1 / x : 1, walk = 1.4 * Math.sqrt(x) * heavy, run = 4.2 * Math.sqrt(Math.sqrt(x)) * heavy;
   // source: ESTIMATE, 2g leg push over 0.4 m (0.4 m jump on Earth)
-  const jump = Math.sqrt(2 * 0.4 * Math.max(2 * EARTH - g, 1.2));
+  const legWorkJKg = (2 * EARTH - g) * 0.4;
+  const jump = Math.sqrt(2 * Math.max(0, legWorkJKg));
   return { walk: kind ? Math.max(walk, 1.2) : walk, run: kind ? Math.max(run, 2.4) : run, jump };
 }
 export const pull = (w: World, r: number) => { const q = w.space.contents.relief.radiusM / r; return w.gravity * (q < 1 ? q * q : 1 / Math.max(q, 1)); };
@@ -216,7 +217,7 @@ function walk(w: World, s: Visitor, wish: Wish, set: Settings, up: Vector3): voi
     const wade = clamp(deep / 1.1, 0, 1), most = (wish.run && !wish.crouch ? fast : wish.crouch ? 0.5 * base : base) * (f.m.pace ?? 1) * (1 - 0.5 * wade);
     // source: Tobler (1993), 6 exp(-3.5 |tan + 0.05|) km/h
     const speed = most * exp(-3.5 * (Math.abs(-slope + 0.05) - 0.05)), to = wants ? along(asked, up, -dot(asked, s.floor) / Math.max(dot(s.floor, up), 0.2)) : [0, 0, 0] as Vector3;
-    if (wish.jump && !wish.crouch) { s.v = along(s.v, up, G.jump * (1 - 0.7 * wade)); leave(space, s); fall(w, s, asked, base, g, up); return; }
+    if (wish.jump && !wish.crouch && G.jump > 0) { s.v = along(s.v, up, G.jump * (1 - 0.7 * wade)); leave(space, s); fall(w, s, asked, base, g, up); return; }
     if (s.rest && !wants) return support(space, s, up);
     s.rest = false;
     const target = wants ? mul(to, speed) : to, d = sub(target, s.v), l = len(d), grip = Math.max(Math.min(f.m.hold, 0.9) * g, set.kind ? (f.m.hold < 0.3 ? 0.5 : 2.2) : 0);

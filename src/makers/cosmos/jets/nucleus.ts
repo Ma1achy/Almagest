@@ -1,11 +1,8 @@
-import { kiloparsecM, lightSpeedMS, lightSpeedUmS, parsecCm, parsecM, protonKg, solarMassKg } from '../../../core/physics/constants';
+import { kiloparsecM, lightSpeedMS, parsecCm, parsecM, protonKg, solarMassKg } from '../../../core/physics/constants';
 import { EV } from '../../../core/physics/light/spectrum/domain';
 import { across, cross, len, scale, unit } from '../../../core/math/vec';
 import { smoothstep01 } from '../../../core/math/smooth';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
-import { grainOptics } from '../../../core/physics/light/dust/grain';
-import { phaseHg } from '../../../core/physics/light/phase.twin';
-import { planckUm } from '../../../core/physics/light/planck';
 import { childOf, draw } from '../../../core/random/chain';
 import { gravityRadius } from '../../../universe/systems/stars/hole';
 import type { Moment } from '../../../universe/time/clock';
@@ -185,42 +182,6 @@ export function buildTorusOpticalDepthTable(
 
 export function lookupTorusOpticalDepth(table: TorusOpticalTable, xPc: number, yPc: number, zPc: number): number {
   return lookupSphericalOpticalTable(table, xPc, yPc, zPc);
-}
-
-// source: jets-nuclei/nucleus.py march, equilibrium dust temperature T ~ F^(1/5.6) capped at 1700 K with 1500 K sublimation throat.
-export function torusDustSample(
-  xPc: number,
-  yPc: number,
-  zPc: number,
-  rayDir: Vec3,
-  tauFromCentreV: number,
-  wavelengthUm: number,
-  ring: DustRingRecord,
-): { readonly temperatureK: number; readonly sourceFunctionCgs: number; readonly kappaRel: number } {
-  const r = Math.max(Math.hypot(xPc, yPc, zPc), 0.05 * ring.sublimationRadiusPc);
-  const mu = Math.abs(zPc) / Math.max(Math.hypot(xPc, yPc, zPc), 1e-9);
-  const anisotropy = (2 * mu * (1 + 2 * mu)) / 3 + 0.03;
-  const diffuse = 0.06 * Math.exp(-0.02 * tauFromCentreV);
-  const subRatio = (ring.sublimationRadiusPc / r) ** 2 * (anisotropy / 0.67) * (Math.exp(-1.6 * tauFromCentreV) + diffuse);
-  const temperatureK = Math.min(1500 * Math.pow(Math.max(subRatio, 1e-12), 1 / 5.6), 1700);
-  const optics = grainOptics(wavelengthUm, 3.1);
-  const thermalCgs = 1e3 * planckUm(wavelengthUm, temperatureK) * (wavelengthUm * wavelengthUm / lightSpeedUmS);
-  const cosScatter = -(xPc * rayDir[0] + yPc * rayDir[1] + zPc * rayDir[2]) / Math.max(Math.hypot(xPc, yPc, zPc), 1e-9);
-  const phase = 4 * Math.PI * phaseHg(cosScatter, optics.g);
-  const rCm = r * parsecCm;
-  const lumErgS = ring.luminosityW * 1e7;
-  const nuRef = lightSpeedUmS / 0.54;
-  const nu = lightSpeedUmS / wavelengthUm;
-  const centreLnu = (lumErgS / (9 * nuRef)) * Math.pow(nu / nuRef, -0.3);
-  const scattered = wavelengthUm > 3
-    ? 0
-    : optics.albedo * ((centreLnu * anisotropy) / (4 * Math.PI * rCm * rCm * 4 * Math.PI))
-      * (Math.exp(-tauFromCentreV * optics.k) * phase + 0.22 * Math.exp(-0.30 * tauFromCentreV * optics.k));
-  return {
-    temperatureK,
-    sourceFunctionCgs: thermalCgs * (wavelengthUm > 3 ? 1 : 0.45) + scattered,
-    kappaRel: optics.k,
-  };
 }
 
 // source: jets-nuclei/nucleus.py ion_cone, UV escape fraction along any direction through the clumpy torus.

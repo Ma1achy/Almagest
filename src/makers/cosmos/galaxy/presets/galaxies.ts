@@ -197,8 +197,7 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "unrestricted": false,
     "qualityTier": "desktop_96k",
     "quenchRadius": 1.48,
-    "agnStrength": 0.78,
-    "agnConeDeg": 30
+    "agnStrength": 0.78
   },
   "elliptical": {
     "seed": 87,

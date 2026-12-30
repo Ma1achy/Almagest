@@ -6,6 +6,7 @@ import lookWgsl from './view/look.wgsl?raw';
 import noiseWgsl from './sky/noise.wgsl?raw';
 import kerrWgsl from './path/kerr.wgsl?raw';
 import pathWgsl from './shaders/path.wgsl?raw';
+import mediumWgsl from './shaders/medium.wgsl?raw';
 import clusterWgsl from './cluster.wgsl?raw';
 import observerWgsl from './view/observer.wgsl?raw';
 import roundWgsl from './view/round.wgsl?raw';
@@ -46,6 +47,7 @@ ${bind(1, '<storage, read> path_ball: array<PathBall>')}
 ${bind(2, '<uniform> path_count: vec4u')}
 fn bent_ray(p: vec2f, d: vec3f) -> BentRay {
   let e = path_end(view.eye.xyz, d);
+  if (e.state == PATH_UNDECIDED) { return BentRay(d, 0.0, vec3f(0.0), BENT_UNDECIDED); }
   if (e.state == PATH_DARK) { return BentRay(d, 0.0, vec3f(0.0), BENT_DARK); }
   if (e.state == PATH_SKY) { return BentRay(e.d, view.eye.w, vec3f(0.0), BENT_SKY); }
   // a star behind the hole: darker toward its edge, with broad patches (shade of the study's scene.py)
@@ -97,6 +99,7 @@ const files = {
   'engine/render/light/lens/sky/noise.wgsl': noiseWgsl,
   'engine/render/light/lens/path/kerr.wgsl': kerrWgsl,
   'engine/render/light/lens/shaders/path.wgsl': pathWgsl,
+  'engine/render/light/lens/shaders/medium.wgsl': mediumWgsl,
   'engine/render/light/lens/cluster.wgsl': clusterWgsl,
   'engine/render/light/lens/view/observer.wgsl': observerWgsl,
   'engine/render/light/lens/view/round.wgsl': roundWgsl,
@@ -118,6 +121,10 @@ if (bent.moves > 0.5) {
 }`,
   ball: 'if (bent.on > 0.5 && ((bent.hide >> b.id) & 1u) == 1u) { continue; }',
   end: `if (bent.moves > 0.5) { let gc = pow(bent_g, bent.eye.on.y); light *= bent_glow(gc) / (gc * gc * gc) * pow(bent_g, 4.0 * bent.eye.on.z) / gc; }
-if (bent.on > 0.5) { light += through * bitcast<vec3f>(textureLoad(hole_seen, id.xy, 0).rgb); through = vec3f(0.0); }`,
+if (bent.on > 0.5) {
+  let seen = bitcast<vec4f>(textureLoad(hole_seen, id.xy, 0));
+  light += through * seen.rgb;
+  through *= seen.w;
+}`,
 } };
 export interface SkyStars { key: string; stars: () => StarSky; slide: () => Slide }

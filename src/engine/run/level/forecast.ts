@@ -1,7 +1,9 @@
 import { convertVector, sameFrame, type FramePosition, type Vec3 } from '../../../core/physics/frames/coordinates';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { PlaceKey } from '../../../universe/address/place-key';
-import { AHEAD_MS } from '../jobs/crew';
+
+/** Work that a worker may have waiting behind what it does, ms. source: tools/perf/filling.test.ts, a slow frame of whoever holds the queue: until it is over nobody hands on the next job. */
+export const AHEAD_MS = 100;
 
 interface MovingEye {
   mode?: string;

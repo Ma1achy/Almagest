@@ -2,9 +2,10 @@ import { each } from '../../../core/math/geometry/components';
 import { cross, dot, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { phaseCs } from '../../../core/physics/light/phase.twin';
+import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import type { FlatView } from '../debug-picture/view';
 import { cloud } from './cloud';
-import type { AtmosphereGiver, Bounds, LightScene, Projection } from './contract';
+import { SURFACE_HIT_FLOATS, type AtmosphereGiver, type Bounds, type LightScene, type Projection } from './contract';
 import { disc } from './disc';
 import { bounds, boxSpan, frameSight, sphere, type Sight } from './projection';
 import { Picture, type Radiance } from './target';
@@ -116,23 +117,28 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
   }
   if (scene.surfaceHits) {
     const grid = scene.surfaceHits;
+    const stride = grid.strideFloats ?? (grid.data.length === grid.width * grid.height * 16 ? 16 : SURFACE_HIT_FLOATS);
     const words = new Uint32Array(grid.data.buffer, grid.data.byteOffset, grid.data.length);
     picture.add((ray, x, y) => {
       if (x >= grid.width || y >= grid.height) return;
-      const base = 16 * (y * grid.width + x);
+      const base = stride * (y * grid.width + x);
       const distanceM = grid.data[base]!;
       if (!(distanceM > 0 && Number.isFinite(distanceM))) return;
       const motionX = grid.data[base + 1]!, motionY = grid.data[base + 2]!;
       const emitterId = words[base + 3]!;
+      const flags = words[base + 7]!;
+      const emitOff = stride === 20 ? 8 : 4;
+      const reflOff = stride === 20 ? 12 : 8;
+      const transOff = stride === 20 ? 16 : 12;
       ray.add({
         kind: 'surface',
         address: 'surface-grid',
         emitterId: emitterId || undefined,
         distanceM,
-        emittedWm2Sr: [grid.data[base + 4]!, grid.data[base + 5]!, grid.data[base + 6]!],
-        reflectedWm2Sr: [grid.data[base + 8]!, grid.data[base + 9]!, grid.data[base + 10]!],
-        transmission: [grid.data[base + 12]!, grid.data[base + 13]!, grid.data[base + 14]!],
-        motionPx: Number.isFinite(motionX) && Number.isFinite(motionY) ? [motionX, motionY] : undefined,
+        emittedWm2Sr: [grid.data[base + emitOff]!, grid.data[base + emitOff + 1]!, grid.data[base + emitOff + 2]!],
+        reflectedWm2Sr: [grid.data[base + reflOff]!, grid.data[base + reflOff + 1]!, grid.data[base + reflOff + 2]!],
+        transmission: [grid.data[base + transOff]!, grid.data[base + transOff + 1]!, grid.data[base + transOff + 2]!],
+        motionPx: (flags & 1) ? [motionX, motionY] : undefined,
       });
     });
   }
@@ -172,8 +178,12 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
     const { shape, address, emitterId, emissionWm3Sr, extinctionPerM, scatteringWm3Sr, scatteringPerM, asymmetryG, motionPx } = item;
     if (shape.type === 'box') {
       const part = frameOf(shape.frame);
+      const leastRel = shape.frameLocal ? sub(shape.least, part.eye) : shape.least;
+      const mostRel = shape.frameLocal
+        ? each(k => (shape.most ? shape.most[k]! : shape.least[k]! + shape.edge) - part.eye[k]!)
+        : shape.most;
       picture.add((ray, x, y) => {
-        const hit = boxSpan(part.ray(scene.view, x, y), shape.least, shape.edge, shape.most);
+        const hit = boxSpan(part.ray(scene.view, x, y), leastRel, shape.edge, mostRel);
         if (!hit) return;
         ray.add({
           kind: 'volume',
@@ -188,7 +198,7 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
           asymmetryG,
           motionPx,
         });
-      }, bounds(scene.view, part, shape.least, shape.edge));
+      }, bounds(scene.view, part, leastRel, shape.edge));
     } else if (shape.type === 'sphere') {
       const box = projectCameraBox(scene.view, shape.centreM, shape.radiusM);
       picture.add((ray, x, y) => {
@@ -234,6 +244,76 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
   }
   for (const pt of scene.points) {
     disc(picture, pt);
+  }
+  const addFramePoint = (
+    address: string,
+    emitterId: number | undefined,
+    frameIdx: number,
+    position: Vector3,
+    unitM: number,
+    radiusM: number,
+    powerW: Vec3,
+    transparent: boolean,
+    volumeWhenResolved: boolean,
+    perSr: number,
+    motionPx?: readonly [number, number],
+  ) => {
+    const part = frameOf(frameIdx);
+    const centreM = scale(part.camera(sub(position, part.eye)), unitM);
+    const distM = len(centreM);
+    if (volumeWhenResolved && (radiusM * scene.view.focalPx >= 0.5 * distM || radiusM >= distM)) {
+      const box = projectCameraBox(scene.view, centreM, radiusM);
+      const emissionWm3Sr: Vec3 = each(c => (((powerW[c]! * perSr) / ((4 * Math.PI / 3) * radiusM)) / radiusM) / radiusM);
+      picture.add((ray, x, y) => {
+        const hit = sphere(cameraRayDir(scene.view, x, y), centreM, radiusM);
+        if (!hit) return;
+        ray.add({
+          kind: 'volume',
+          address,
+          emitterId,
+          fromM: hit.start,
+          toM: hit.end,
+          emissionWm3Sr,
+          extinctionPerM: [0, 0, 0],
+          scatteringWm3Sr: [0, 0, 0],
+        });
+      }, box);
+    } else if (distM > radiusM) {
+      disc(picture, {
+        address,
+        emitterId,
+        centreM,
+        radiusM,
+        irradianceWm2: each(c => irradianceWm2(powerW[c]!, distM)),
+        transparent,
+        motionPx,
+      });
+    }
+  };
+  for (const fp of scene.framePoints) {
+    addFramePoint(fp.address, fp.emitterId, fp.frame, fp.position, fp.unitM, fp.radiusM, fp.powerW, !!fp.transparent, !!fp.volumeWhenResolved, fp.perSr ?? 1 / (4 * Math.PI), fp.motionPx);
+  }
+  for (const batch of scene.framePointBatches) {
+    const f = batch.data;
+    const u = new Uint32Array(f.buffer, f.byteOffset, f.length);
+    for (let i = 0; i < batch.count; i++) {
+      const o = i * 12;
+      const eId = u[o + 7]!;
+      const frameIdx = u[o + 9]! & 0x3fffffff;
+      const flags = u[o + 10]!;
+      addFramePoint(
+        `batch-point-${i}`,
+        eId || undefined,
+        frameIdx,
+        [f[o]!, f[o + 1]!, f[o + 2]!],
+        f[o + 8]!,
+        f[o + 3]!,
+        [f[o + 4]!, f[o + 5]!, f[o + 6]!],
+        (flags & 1) !== 0,
+        (flags & 2) !== 0,
+        f[o + 11]!,
+      );
+    }
   }
   if (scene.far.length) {
     const sum: Vec3 = [0, 0, 0];

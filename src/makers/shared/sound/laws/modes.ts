@@ -24,12 +24,16 @@ const massOf = ({ solid, shape, sizeM: size, thicknessM: thick }: Body): number 
 const faceOf = ({ shape, sizeM: size, thicknessM: thick }: Body): number =>
   shape === 'bar' ? 4 * size * thick : shape === 'sphere' ? 4 * Math.PI * size * size : 2 * Math.PI * size * size;
 
+// source: Kirchhoff plate dispersion coefficient, sqrt(flexural rigidity / surface density).
+export const bendingM2S = (solid: SoundSolid, thicknessM: number) =>
+  thicknessM * Math.sqrt(solid.youngPa / (12 * solid.densityKgM3 * (1 - solid.poisson ** 2)));
+
 function pitchInEmptiness({ solid, shape, sizeM: size, thicknessM: thick, tensionNm }: Body, k: number): number {
   switch (shape) {
     // source: Euler and Bernoulli, f = beta^2 h sqrt(E / rho) / (4 pi sqrt(3) L^2).
     case 'bar': return BAR[k]! ** 2 * thick * Math.sqrt(solid.youngPa / solid.densityKgM3) / (4 * Math.PI * Math.sqrt(3) * size * size);
     // source: Kirchhoff, f = lambda^2 h sqrt(E / (12 rho (1 - nu^2))) / (2 pi R^2).
-    case 'plate': return PLATE[k]! * thick * Math.sqrt(solid.youngPa / (12 * solid.densityKgM3 * (1 - solid.poisson ** 2))) / (TWO_PI * size * size);
+    case 'plate': return PLATE[k]! * bendingM2S(solid, thick) / (TWO_PI * size * size);
     case 'sphere': return BALL[k]! * shearSpeed(solid) / (TWO_PI * size);
     case 'membrane': return DRUM[k]! * Math.sqrt(tensionNm / (solid.densityKgM3 * thick)) / (TWO_PI * size);
   }

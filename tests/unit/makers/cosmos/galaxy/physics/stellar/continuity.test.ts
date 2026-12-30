@@ -6,7 +6,7 @@ import { VolumeKind } from '../../../../../../../src/makers/cosmos/galaxy/types'
 import { expect, it } from 'vitest';
 import { f16BitsToF32, generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { generateGalaxySplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/emission';
-import { buildGalaxyScene } from '../../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
+import { galaxyLightPlan, galaxyPlaceSource, stellarComponentModel } from '../../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { GalaxyPotential } from '../../../../../../../src/makers/cosmos/galaxy/physics/potential';
 import { findScenario as accepted, withGenerator } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { stellarLight } from '../../../../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
@@ -19,7 +19,7 @@ const controls = {
   pitchDeg: 1, intrinsicLum1e6LsunR: 2928, gasFraction: .02, knots: .025, bar: .03,
   barWidth: .03, kpcPerUnit: .02, barLen: .02, barAngleDeg: 1, arms: .05, armWidth: .02, armStrength: .02, flocc: .02,
   vary: .02, bulge: .01, bulgeSize: .01, bulgeFlat: .01, sersicN: .05, halo: .01,
-  ring: .02, outerRing: .02, ringR: .02, nuclearRing: .02, nuclearBar: .02,
+  ring: .02, outerRing: .02, ringR: .02, nuclearRing: .02,
   bpPseudobulge: .02, thick: .005, stellarMixing: .02, discBreakRadius: .04, discBreak: .05, stellarTimeMyr: .25,
   warpStrength: .02, warpAngleDeg: 1, lopsidedM1: .01, isophoteTwistDeg: 1,
   coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
@@ -27,7 +27,7 @@ const controls = {
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
 const findScenario = (id: string) => ({ params: withGenerator(accepted(id)!.params, 'measured') });
 const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
-  nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
+  warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
   stellarMixing: .82, discBreakRadius: 2.45, discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
 
 const alone = (p: ProceduralGalaxyParams) => generateGalaxySplats(p, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget: p.nDustEmit });
@@ -81,20 +81,18 @@ it('advances an association in Myr and extinguishes it before slot reuse', () =>
 it('recovers the assigned spheroid mass regardless of the other light pools', () => {
   for (const enableCameraStars of [false, true]) for (const bulge of [.04, .2, .63, .86]) {
     const p = {...host, polarRing: 0, bulge, enableCameraStars};
-    let luminosity = 0;
-    for (const [key, point] of catalogue(p)) {
-      if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
-    }
+    const plan = galaxyLightPlan(buildGalaxyStructureContext(p));
+    const luminosity = plan.wBulge * plan.totalStellarLum1e6LsunR;
     expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(p).stellarMass).toBeCloseTo(bulge, 5);
   }
 });
 
 it('gives a host with a polar ring the spheroid of its own mass, not of the ring\'s too', () => {
-  const p = { ...host, bulge: .04, enableCameraStars: false }, scene = buildGalaxyScene(p), own = scene.galaxies[0]!.spec.params;
-  expect(scene.galaxies).toHaveLength(2);
-  let luminosity = 0;
-  for (const [key, point] of catalogue(p, generateProceduralSplats)) if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
-  expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(own).stellarMass).toBeCloseTo(.04, 5);
+  const { parts } = galaxyPlaceSource({ ...host, bulge: .04, enableCameraStars: false });
+  expect(parts).toHaveLength(2);
+  const own = parts[0]!.ctx, plan = galaxyLightPlan(own);
+  const luminosity = plan.wBulge * plan.totalStellarLum1e6LsunR;
+  expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(own.params).stellarMass).toBeCloseTo(.04, 5);
 });
 
 it('crossfades adjacent periodic forces at half an arm', () => {
@@ -109,17 +107,12 @@ it('crossfades adjacent periodic forces at half an arm', () => {
 it('keeps the bar visible and the diffuse disc dominant in intrinsic r light', () => {
   for (const bar of [.6, .92]) {
     const p = { ...PRESETS.barred, bar, enableFractalDust: false };
-    const points = catalogue(p);
-    function share(component: number) {
-      let light = 0;
-      for (const [key, point] of points) {
-        if (Math.floor(key / 1e7) === component) light += point[3]!;
-      }
-      return light / p.intrinsicLum1e6LsunR;
-    }
-    expect(share(SplatComponent.BAR)).toBeGreaterThan(.1);
-    expect(share(SplatComponent.BAR)).toBeLessThan(.3);
-    expect(share(SplatComponent.DISC)).toBeGreaterThan(.5);
+    const { weights } = stellarComponentModel(buildGalaxyStructureContext(p));
+    const barShare = weights.find(component => component.kind === 'bar')!.weight;
+    const discShare = weights.find(component => component.kind === 'disc')!.weight;
+    expect(barShare).toBeGreaterThan(.1);
+    expect(barShare).toBeLessThan(.3);
+    expect(discShare).toBeGreaterThan(.5);
   }
 });
 

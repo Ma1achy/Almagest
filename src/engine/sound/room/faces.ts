@@ -30,6 +30,7 @@ export interface SoundMake {
   events?: readonly SoundEvent[];
   record?: SoundRecord;
   count?: number;
+  pressureScale?: number;
 }
 export interface Source { address: string; kind: SoundKind; place: FramePosition; velocity: Vec3Mps; reach: Metres; power: Bands; facing?: UnitVec3; make: SoundMake }
 

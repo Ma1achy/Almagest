@@ -5,7 +5,7 @@ export const machineFields = [{
   id: 'things.machine-work', name: 'Machine work', unit: 'W', scale: 'things',
   family: 'generation', range: 'sample', colour: 'linear', shape: 'ground', state: 'used',
   finest: 'one machine', cost: 'one machine job', source: 'machines',
-  reads: ['machine sites', 'part substances'], faces: ['machines'],
+  reads: [], faces: ['machines'],
   async from(asked: PlaceAsked, take: Take) {
     const face = await take('machines');
     if (!face.ok) return face;

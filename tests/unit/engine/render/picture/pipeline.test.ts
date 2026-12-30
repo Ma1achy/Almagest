@@ -6,55 +6,15 @@ import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-pict
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { PictureHosts } from '../../../../../src/engine/render/frame/picture-hosts';
 import { Lease, type GpuContext } from '../../../../../src/engine/render/gpu/context.gpu';
-import { MAX_TILES_PER_SLICE, type GpuCameraChain } from '../../../../../src/engine/render/picture/screen.gpu';
+import { LIGHT_COMPUTE_PIPELINES, MAX_TILES_PER_SLICE, type GpuCameraChain } from '../../../../../src/engine/render/picture/screen.gpu';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
-import { simulated } from '../../../session/device';
+import { strictGpuDevice } from './strict-device';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function simulatedCompute(stats = { lit: 120, totalSamples: 450, maxSamples: 9, refWm2Sr: 0.25 }) {
-  const sim = simulated();
-  const dispatches: { label: string; workgroups: [number, number, number] }[] = [];
-  const computePipelines: string[] = [];
-  let activePipe = '';
-  const computePass = {
-    setPipeline: vi.fn((pipe: { label: string }) => { activePipe = pipe.label; }),
-    setBindGroup: vi.fn(),
-    dispatchWorkgroups: vi.fn((x: number, y = 1, z = 1) => { dispatches.push({ label: activePipe, workgroups: [x, y, z] }); }),
-    end: vi.fn(),
-  };
-  const beginComputePass = vi.fn(() => computePass);
-  Object.assign(sim.encoder, { beginComputePass });
-  const createComputePipelineAsync = vi.fn(async (desc: GPUComputePipelineDescriptor) => {
-    const label = desc.label ?? desc.compute.entryPoint ?? 'compute';
-    if (desc.layout === 'auto') throw new Error(label + ' guesses its layout: a stage that reads fewer buffers refuses the shared group');
-    computePipelines.push(label);
-    return { label, getBindGroupLayout: () => ({}) };
-  });
-  const baseBuffer = sim.buffers.getMockImplementation()!;
-  sim.buffers.mockImplementation(desc => {
-    const buf = baseBuffer(desc);
-    if (desc.label === 'Light stats readback') {
-      const data = new ArrayBuffer(16);
-      const u32 = new Uint32Array(data);
-      const f32 = new Float32Array(data);
-      u32[0] = stats.lit;
-      u32[1] = stats.totalSamples;
-      u32[2] = stats.maxSamples;
-      f32[3] = stats.refWm2Sr;
-      buf.getMappedRange = () => data;
-    }
-    return buf;
-  });
-  Object.assign(sim.device, {
-    createComputePipelineAsync,
-    createBindGroupLayout: (desc: GPUBindGroupLayoutDescriptor) => desc,
-    createPipelineLayout: (desc: GPUPipelineLayoutDescriptor) => desc,
-  });
-  vi.stubGlobal('GPUShaderStage', { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 });
-  vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, QUERY_RESOLVE: 8, MAP_READ: 16, UNIFORM: 64 });
-  return { ...sim, dispatches, computePipelines, beginComputePass, createComputePipelineAsync };
+  return strictGpuDevice({ stats });
 }
 
 it('costs nothing in view bare and spreads GPU tiled work across frames in interstellar/light without partial display', async () => {
@@ -75,9 +35,10 @@ it('costs nothing in view bare and spreads GPU tiled work across frames in inter
   expect(host.lightStats).toBeUndefined();
 
   host.lightMode = 'light';
+  host.lightExact = true;
   expect(host.prepare(frame)).toBe(true);
   expect(host.lightWaiting).toBe(true);
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(5));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
   await new Promise(resolve => setTimeout(resolve, 0));
 
   const totalTiles = Math.ceil(320 / 16) * Math.ceil(240 / 16);
@@ -128,8 +89,8 @@ it('plugs a custom typed GPU camera chain in order and reports stage refusals wi
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, scene);
   const frame = { scene, camera, frames, reading, force: false };
   const log: string[] = [];
-  const customBuf = sim.device.createBuffer({ label: 'Custom looked screen', size: 4 * (1 + 32 * 32), usage: 1 });
-  const customMeter = sim.device.createBuffer({ label: 'Custom meter', size: 260 * 4, usage: 5 });
+  const customBuf = sim.device.createBuffer({ label: 'Custom looked screen', size: 4 * (1 + 32 * 32), usage: GPUBufferUsage.STORAGE });
+  const customMeter = sim.device.createBuffer({ label: 'Custom meter', size: 260 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
 
   const customChain: GpuCameraChain<string, string, string> = {
     optics(target) { log.push(`optics:${target.width}x${target.height}`); return succeeded('opt'); },
@@ -140,7 +101,7 @@ it('plugs a custom typed GPU camera chain in order and reports stage refusals wi
   host.setCameraChain(customChain);
   host.lightMode = 'light';
   host.prepare(frame);
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(5));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
   await new Promise(resolve => setTimeout(resolve, 0));
 
   expect(host.prepare(frame)).toBe(true);
@@ -184,7 +145,7 @@ it('reports device storage limit failures and wires pictureBands through BareRen
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera: state.camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, pictures.flat!.scene);
   const frame = { scene: pictures.flat!.scene, camera: state.camera, frames, reading, force: true };
   host.prepare(frame);
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(5));
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
   await new Promise(resolve => setTimeout(resolve, 0));
 
   Object.assign(sim.device.limits, { maxStorageBufferBindingSize: 1024 });

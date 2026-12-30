@@ -34,34 +34,69 @@ export interface LitSample {
   readonly directNmgy: Vector3;
 }
 
+// source: cloud/planet-clouds-4 render.rs, two-lobe normalized droplet phase preserving forward diffraction and side/back geometric scatter.
+function dropPhase(cosine: number, g: number) {
+  if (g <= 0) return phaseHg(cosine, 0);
+  return 0.72 * phaseHg(cosine, Math.min(0.95, g)) + 0.28 * phaseHg(cosine, -0.32 * g);
+}
+
+// source: cloud/planet-clouds-4 render.rs, diffusion solution of a conservative slab at transport depth t of total depth tt.
+function eddington(t: number, tt: number, m: number) {
+  const e = exp(-tt / m);
+  const b = -m * (m * (1 - e) + (2 / 3) * (1 + e)) / (tt + 4 / 3);
+  const a = m * m + (2 / 3) * (b + m);
+  return Math.max(0, a + b * t - m * m * exp(-t / m));
+}
+
 export function scatter(medium: Medium, ray: Vector3, up: Vector3, light: Incident,
   above: Passage, shadows: readonly Passage[], below: Passage, groundNmgy?: Vector3, internalNmgySr?: Vector3): LitSample {
   const g = medium.radiusUm > 0 ? dropMoment(medium.refractiveIndex, medium.radiusUm) : 0;
+  const q2 = Math.max(0.08, 1 - g);
   let downNmgy = scale(light.skyNmgy, above.down);
   let directNmgy: Vector3 = [0, 0, 0];
   let first: Vector3 = [0, 0, 0];
+  let sunDiffuse: Vector3 = [0, 0, 0];
+  let minSunDepth = Infinity;
+  const tb = below.opticalDepth;
+  const lower = 1 - below.down;
   function illuminate(beam: SunBeam, path: Passage) {
     const beamNmgy = scale(beam.directNmgy, 1 - beam.shadow);
+    if (beam.shadow >= 1) return;
     const cosine = Math.max(0, dot(up, beam.sun));
-    const phase = phaseHg(dot(ray, beam.sun), g);
+    const phase = dropPhase(dot(ray, beam.sun), g);
+    const ts = path.opticalDepth;
+    if (ts < minSunDepth) minSunDepth = ts;
     first = add(first, beamNmgy, path.direct * phase);
     directNmgy = add(directNmgy, beamNmgy, path.direct * cosine);
     downNmgy = add(downNmgy, beamNmgy, path.down * cosine);
+    // source: cloud/planet-clouds-4 render.rs, fitted Eddington multi-scatter source, low-order forward lobe and bounded ground bounce.
+    const m0 = Math.max(cosine, 0.25 + 0.60 * exp(-ts * q2));
+    const soft = 1.177 * (3 / (4 * Math.PI)) * eddington(ts * m0 * q2, (ts + tb) * m0 * q2, m0)
+      / (1 + 0.20 * ts * q2);
+    const lowOrder = (0.22 * exp(-0.262 * ts) + 0.12 * exp(-q2 * ts)) * m0 / Math.PI;
+    const floorBounce = lower * path.down * cosine / (2 * Math.PI);
+    sunDiffuse = add(sunDiffuse, beamNmgy, soft + lowOrder + floorBounce);
   }
   illuminate(light, shadows[0]!);
   light.others?.forEach((beam, i) => illuminate(beam, shadows[i + 1]!));
-  const diffuseNmgySr = diffuseReturns(above, below, downNmgy, directNmgy, groundNmgy);
+  const diffuseNmgySr = diffuseReturns(above, below, light.skyNmgy, sunDiffuse, minSunDepth, q2, groundNmgy);
   const sourceNmgySr = each(i => first[i]! + diffuseNmgySr[i]! + (internalNmgySr?.[i] ?? 0));
   return { sourceNmgySr, firstNmgySr: first, diffuseNmgySr, downNmgy, directNmgy };
 }
 
-function diffuseReturns(above: Passage, below: Passage, downNmgy: Vector3, directNmgy: Vector3, groundNmgy?: Vector3): Vector3 {
-  // source: adding method for conservative slabs. Sum all returns between the upper and lower halves, then take the mean of both diffuse hemispheres.
-  const lower = 1 - below.down, upper = 1 - above.down;
+function diffuseReturns(above: Passage, below: Passage, skyNmgy: Vector3, sunDiffuse: Vector3,
+  minSunDepth: number, q2: number, groundNmgy?: Vector3): Vector3 {
+  // source: cloud/planet-clouds-4 render.rs ambient sky infiltration and bounded ground/sky return without slab blowup.
+  const lower = 1 - below.down;
+  const skyIn = Number.isFinite(minSunDepth)
+    ? 0.56 / (1 + 0.16 * minSunDepth) + 0.08 + 0.36 * exp(-(minSunDepth + below.opticalDepth) * q2 * 1.5)
+    : above.down;
+  const skyWeight = Math.min(1, 0.5 * above.down + 0.5 * skyIn);
   return each(i => {
+    const skyDown = skyNmgy[i]! * skyWeight;
     const bounce = groundNmgy ? groundNmgy[i]! * below.down : 0;
-    const upward = (lower * downNmgy[i]! + bounce) / (1 - lower * upper);
-    const diffuse = downNmgy[i]! - directNmgy[i]! + upper * upward;
-    return (diffuse + upward) / (2 * Math.PI);
+    const upward = 0.45 * lower * skyDown + bounce;
+    const skyDiffuse = (skyDown + upward) / (2 * Math.PI);
+    return sunDiffuse[i]! + skyDiffuse;
   });
 }

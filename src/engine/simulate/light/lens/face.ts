@@ -28,7 +28,8 @@ function ray(lens: Pick<Lens, 'masses' | 'matterAlong'>, sight: LensSight, most:
   if (!masses.ok) return masses;
   const path = trace([0, 0, 0], observer.dir, masses.value);
   return succeeded({
-    sourceDirection: path.captured ? null : path.legs.at(-1)!.d,
+    sourceDirection: path.end === 'escaped' ? path.legs.at(-1)!.d : null,
+    end: path.end,
     frequencyRatio: observer.g, properSecondsPerRestSecond: observer.properSecondsPerRestSecond,
     massCount: masses.value.length, steps: path.steps,
     ...records && { massScope: records.value.scope },

@@ -1,10 +1,10 @@
 import { FrameWorker } from '../../run/jobs/frame';
 import type { WorkState } from '../../run/memory/port';
-import { Forecast, type TravelPlan, type ForecastRequest } from '../../run/level/forecast';
+import type { TravelPlan, ForecastRequest } from '../../run/level/forecast';
 import type { BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation';
 import { profileMs } from '../../../core/tape/profile';
-import { extrapolateCamera } from '../camera/flight/motion';
-import { cameraPlace, flyBy, jumped, cameraViewKey, type CameraState } from '../camera/flight/state';
+import { makeForecast } from './foresight';
+import { cameraViewKey, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
 import { noteFault } from '../../../core/workers/spawn';
 import type { DebugOverlayConfig } from '../../../makers/cosmos/galaxy/types';
@@ -22,10 +22,8 @@ import { showFrame } from './world';
 import type { FrameReading } from '../level/world';
 import type { Moment } from '../../../universe/time/clock';
 import type { GpuContext } from '../gpu/context.gpu';
-import { pictureMode } from '../picture/mode';
+import { pictureExact, pictureMode } from '../picture/mode';
 import type { FrameTelemetry } from './telemetry';
-
-export const makeForecast = () => new Forecast<CameraState>({ cameraPlace, flyBy, jumped, extrapolateCamera });
 
 export interface Visit {
   camera: CameraState;
@@ -45,7 +43,9 @@ export class BareRenderer {
   readonly numbers = { framesPerSecond: 0, worstMs: 0, p99Ms: 0, late: 0, coming: 0, error: '', workerMs: 0, advanceMs: 0, prepareMs: 0, chooseMs: 0, receiveMs: 0, pageMs: 0, firstMs: null as number | null,
     answeredAtMs: 0, answerMs: 0,
     visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0,
-    lightPixels: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0 };
+    lightPixels: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0,
+    lightBinDispatches: 0, lightComposeDispatches: 0, lightMaxPtSlots: 0,
+    lightStride: 1, lightExact: 0, lightSettled: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
   readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0 };
   private readonly telemetry: FrameTelemetry = {
     backend: 'webgpu', baseSplatCount: 0, activeSplatCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
@@ -305,6 +305,7 @@ export class BareRenderer {
     this.nowS = began / 1000;
     this.host.layers = visit.debug.layers;
     this.host.lightMode = pictureMode(visit.debug.system);
+    this.host.lightExact = pictureExact(visit.debug.system);
     if (this.host.light.observe(visit.travel?.obs)) this.host.redraw();
     this.host.view.allFar = !!visit.debug.allFar;
     if (this.host.view.nowS < this.growsUntilS) {
@@ -334,6 +335,18 @@ export class BareRenderer {
     numbers.referenceWm2Sr = lightStats?.referenceWm2Sr ?? 0;
     numbers.lightTiles = lightStats?.lightTiles ?? 0;
     numbers.lightPasses = lightStats?.lightPasses ?? 0;
+    numbers.lightBinDispatches = lightStats?.lightBinDispatches ?? 0;
+    numbers.lightComposeDispatches = lightStats?.lightComposeDispatches ?? 0;
+    numbers.lightMaxPtSlots = lightStats?.lightMaxPtSlots ?? 0;
+    numbers.lightStride = lightStats?.lightStride ?? 1;
+    numbers.lightExact = lightStats?.lightExact ?? 0;
+    numbers.lightSettled = lightStats?.lightSettled ?? 0;
+    numbers.lightPageMs = lightStats?.lightPageMs ?? 0;
+    numbers.lightGatherMs = lightStats?.lightGatherMs ?? 0;
+    numbers.lightPackMs = lightStats?.lightPackMs ?? 0;
+    numbers.lightUploadMs = lightStats?.lightUploadMs ?? 0;
+    numbers.lightMatterUploadedBytes = lightStats?.lightMatterUploadedBytes ?? 0;
+    numbers.lightPrimitiveCount = lightStats?.lightPrimitiveCount ?? 0;
     if (this.host.picture.waiting || this.host.lightWaiting) numbers.late++;
     telemetry.waiting = telemetry.unfinished = !!numbers.late;
     if (this.memory) for (const host of this.hosts.readings) this.memory[host.name] = host.bytes;

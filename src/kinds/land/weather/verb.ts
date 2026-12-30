@@ -1,18 +1,36 @@
+import { dirAsked } from '../../../core/math/geometry/direction';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { atPlace } from '../../../engine/run/fields/addressed';
 import { surfaceFault } from '../../../engine/simulate/matter/surface/fault';
 import type { ParticleSpot, Strike } from '../../../makers/shared/particles/gives';
-import { dirAsked } from '../../../search/place-asked';
-import type { VerbAsk, VerbFault } from '../../../session/plug/contract';
-import type { DoctorAsk, DoctorLine } from '../../../session/plug/cards';
-import type { Answer, PlaceAsked, Take } from '../../../universe/address/faces';
+import type { Answer, AnswerFault, PlaceAsked, Take } from '../../../universe/address/faces';
 import { holds, placeKey, placeParts } from '../../../universe/address/place-key';
-import { gravity } from '../../../universe/systems/record';
-import { steps, validMoment, written } from '../../../universe/time/clock';
+import { gravity, type Body } from '../../../universe/systems/record';
+import { steps, validMoment, written, type Moment } from '../../../universe/time/clock';
 import { daylight } from './columns/daylight';
 import { cloudAt, overSurface } from './probe';
 
-const missing = (what: string) => failed({ kind: 'part-not-in-yet', what });
+type WeatherVerbFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
+interface WeatherVerbAsk {
+  readonly args: readonly string[];
+  readonly flags: Readonly<Record<string, string>>;
+  readonly moment: Moment;
+  readonly address: string | null;
+  readonly bodies?: readonly Body[];
+  readonly take: Take;
+}
+interface WeatherDoctorAsk {
+  readonly address: string | null;
+  readonly moment: Moment;
+}
+interface WeatherDoctorLine {
+  readonly of: string;
+  readonly state: 'healthy' | 'late' | 'fails';
+  readonly says: string;
+  readonly next?: string;
+}
+
+const missing = (what: string): Answer<never> => failed({ kind: 'part-not-in-yet', what });
 
 async function grain(take: Take, asked: PlaceAsked, point: ParticleSpot, strike?: Strike) {
   const particles = await atPlace(take, 'particles', asked);
@@ -30,7 +48,7 @@ async function grain(take: Take, asked: PlaceAsked, point: ParticleSpot, strike?
 
 const told = <T>(reading: Answer<T>) => reading.ok ? reading.value : { fault: reading.error, says: surfaceFault(reading.error) };
 
-export async function columnAsked(ask: VerbAsk): Promise<Result<object, VerbFault>> {
+export async function columnAsked(ask: WeatherVerbAsk): Promise<Result<object, WeatherVerbFault>> {
   const { args: [address = '', ...coords], flags, take } = ask;
   const parts = placeParts(address);
   if (!parts.ok || !parts.value.body) return failed({ kind: 'usage', say: 'Give the full address of a world.' });
@@ -84,6 +102,26 @@ export async function columnAsked(ask: VerbAsk): Promise<Result<object, VerbFaul
       if (heightM < baseM || heightM > topM) continue;
       why.push(`${cause} spans ${baseM}–${topM} m. Cells ${widthM} m wide rise at ${flow.riseMS} m/s. Wind changes by ${flow.shearEastMS} m/s east and ${flow.shearNorthMS} m/s north.`);
     }
+    if (clouds.ok && clouds.value.volume && point.radiusM) {
+      const spanM = Math.max(cellM * 16, 4000);
+      const rM = point.radiusM + heightM;
+      const cM: [number, number, number] = [point.direction[0] * rM, point.direction[1] * rM, point.direction[2] * rM];
+      const box = {
+        leastM: [cM[0] - spanM, cM[1] - spanM, cM[2] - spanM] as [number, number, number],
+        mostM: [cM[0] + spanM, cM[1] + spanM, cM[2] + spanM] as [number, number, number],
+        radiusM: point.radiusM, giant,
+      };
+      const { visibleBands } = await import('../../../engine/render/matter/surface/answers');
+      const vol = clouds.value.volume(box, cM, visibleBands, cellM);
+      if (vol.ok && vol.value) {
+        const hdr = vol.value.extras?.[0];
+        const nClusters = Math.round(hdr?.[13] ?? 0);
+        const nSheets = Math.round(hdr?.[15] ?? 0);
+        const nPuffs = vol.value.extras?.[2] ? Math.floor(vol.value.extras[2].length / 8) : 0;
+        const g = vol.value.lightGrid;
+        why.push(`Volume march bound holds ${nClusters} puff clusters (${nPuffs} puffs), ${nSheets} sheets/roofs, ${vol.value.lamps.length} lamps, light grid ${g ? `${g.nx}×${g.ny}×${g.nz}` : 'none'}.`);
+      }
+    }
   }
   const particles = spot.ok ? await grain(take, asked, spot.value, strike) : spot;
   return succeeded({ ...location, ...flags.why !== undefined && { why }, windMS: wind.velocityMS,
@@ -93,7 +131,7 @@ export async function columnAsked(ask: VerbAsk): Promise<Result<object, VerbFaul
     light: told(light), cloud: told(volume), particles: told(particles) });
 }
 
-export async function checkColumn({ address, moment }: DoctorAsk, take?: Take): Promise<DoctorLine> {
+export async function checkColumn({ address, moment }: WeatherDoctorAsk, take?: Take): Promise<WeatherDoctorLine> {
   const of = 'Clouds and particles';
   const place = address && placeParts(address);
   if (!address || !place || !place.ok || !place.value.body || !take) return { of, state: 'late', says: 'Select a world to check its atmosphere.' };

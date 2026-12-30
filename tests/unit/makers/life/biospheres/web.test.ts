@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/geometry/cube';
 import { filmMoment, steps, YEAR_S } from '../../../../../src/universe/time/clock';
-import { isTall, worldLife, type Dir3, type WorldLife } from '../../../../../src/makers/life/biospheres';
+import { isTall, PATCH_M, worldLife, type Dir3, type WorldLife } from '../../../../../src/makers/life/biospheres';
 import { lightUnder, UPPER_M } from '../../../../../src/makers/life/biospheres/habitat/conditions';
 import { openWaters } from '../../../../../src/makers/land/waters/face';
 import { watersWorldOf } from '../../../../../src/kinds/land/planet/living/sea/waters-of';
@@ -193,7 +193,7 @@ describe('the life of a world', () => {
     for (const [i, dir] of spots.entries()) {
       const { wet, dry } = webs[i]!.place;
       if (!wet || dry) continue;
-      const own = value(told.at({ dir: [...dir], subSurfaceDepthM: UPPER_M }, 0n));
+      const own = value(told.at({ dir: [...dir], footprintM: PATCH_M, subSurfaceDepthM: UPPER_M }, 0n));
       seas++;
       expect(Math.abs(wet.depthM - own.depthM)).toBeLessThan(0.02 * own.depthM + 5);
       expect(wet.saltPpt).toBeCloseTo(own.saltGKg, 0);

@@ -7,7 +7,7 @@ import { SAMPLE_RATE_HZ } from '../../makers/shared/sound/time';
 import { moment, SECOND, type Moment } from '../../universe/time/clock';
 import type { Path, Source } from './room/faces';
 import { hear, soundNamed, solidsFor, type SoundFault } from './hear';
-import { renderFarSum, sumOf, type FarSum } from '../../makers/shared/sound/far-sum';
+import { renderFarSum, sumOf, SPECTRUM_SPAN_S, spectrumSpanS, type FarSum } from '../../makers/shared/sound/far-sum';
 import { BoundedMap } from '../../core/memory/cache';
 import { hashString32, type Strip, type StripAt } from './mix/protocol';
 import { STRIP, STRIPS_HELD, STRIPS_PER_S } from './mix/strips.hot';
@@ -46,7 +46,7 @@ export type Emit = (source: Source, start: Moment, count: number, medium: SoundM
 // source: PRIOR: from eight out of step the powers have met and their waves are a noise of the same spectrum.
 const SUMMED_FROM = 8;
 const sums = new BoundedMap<string, FarSum>(128);
-const nameOf = (make: Source['make'], medium: SoundMedium): string =>
+export const spectrumKey = (make: Source['make'], medium: SoundMedium): string =>
   JSON.stringify([make, medium], (_, value: unknown) => typeof value === 'bigint' ? value.toString() : value);
 
 function renderOne(make: Source['make'], start: Moment, count: number, medium: SoundMedium) {
@@ -58,13 +58,13 @@ function renderOne(make: Source['make'], start: Moment, count: number, medium: S
 }
 
 function summed(make: Source['make'], many: number, medium: SoundMedium): Result<FarSum, SoundFault> {
-  const name = nameOf(make, medium), had = sums.get(name);
+  const name = spectrumKey(make, medium), had = sums.get(name);
   if (had) return succeeded(had);
   const record = make.record ? succeeded(make.record) : soundNamed(make.law);
   if (!record.ok) return record;
   const stuffs = solidsFor(record.value, make.stuffs ?? {}, make.ground);
   if (!stuffs.ok) return stuffs;
-  const sum = sumOf<SoundFault>({ id: record.value.id, members: [{ record: record.value, count: many, causes: make.numbers }], swellS: 5, swellDepth: 0.1 }, make.seed, SAMPLE_RATE_HZ,
+  const sum = sumOf<SoundFault>({ id: record.value.id, members: [{ record: record.value, seed: make.seed, count: many, causes: make.numbers }], swellS: 5, swellDepth: 0.1 }, make.seed, SAMPLE_RATE_HZ,
     (member, seed, lengthS) => hear(member.record, { seed, start: 0n, count: Math.round(lengthS * SAMPLE_RATE_HZ), sampleRateHz: SAMPLE_RATE_HZ, causes: member.causes, stuffs: make.stuffs },
       { outside: medium, cabin: medium, ground: make.ground, gravityMs2: make.gravityMs2 }));
   if (sum.ok) sums.set(name, sum.value);
@@ -87,15 +87,22 @@ export const emit: Emit = ({ make }, start, count, medium) => {
   if (!heard.ok) return heard;
   // source: p^2 at r is rho c P / (4 pi r^2); times the way's own 1 / (4 pi d^2) this leaves p r root(4 pi).
   const { pressurePa, atM, wayIncluded } = heard.value, much = wayIncluded ? 1 : atM * Math.sqrt(4 * Math.PI);
-  return succeeded(pressurePa.map(p => p * much));
+  return succeeded(pressurePa.map(p => p * much * (make.pressureScale ?? 1)));
 };
-// source: PRIOR: long enough for a call, a wave on shingle or a knock to come round.
-const LISTENS_S = 8;
 export function powerOf(make: Source['make'], medium: SoundMedium, start: Moment = 0n): Result<Bands8, SoundFault> {
-  const heard = renderMake(make, start, LISTENS_S * SAMPLE_RATE_HZ, medium);
+  const many = make.count ?? 1, scale = (make.pressureScale ?? 1) ** 2 * 4 * Math.PI / impedance(medium);
+  if (many >= SUMMED_FROM && !make.events) {
+    const sum = summed(make, many, medium);
+    if (!sum.ok) return sum;
+    return succeeded(bandsOf(b => sum.value.bandsPa2[b]! * scale * sum.value.atM ** 2));
+  }
+  const record = make.record ? succeeded(make.record) : soundNamed(make.law);
+  if (!record.ok) return record;
+  const spanS = make.events ? SPECTRUM_SPAN_S : spectrumSpanS({ record: record.value, count: many, causes: make.numbers });
+  const heard = renderMake(make, start, Math.round(spanS * SAMPLE_RATE_HZ), medium);
   if (!heard.ok) return heard;
   // source: power through a ball about the source, 4 pi r^2 p^2 / (rho c).
-  const { bandsPa2 } = spectrumOf(heard.value.pressurePa, SAMPLE_RATE_HZ), much = 4 * Math.PI * heard.value.atM ** 2 / impedance(medium);
+  const { bandsPa2 } = spectrumOf(heard.value.pressurePa, SAMPLE_RATE_HZ), much = scale * heard.value.atM ** 2;
   return succeeded(bandsOf(b => bandsPa2[b]! * much));
 }
 export function stripOf(from: Emit, { source, row, nth, owner }: Wanted, medium: SoundMedium): Result<Strip, SoundFault> {

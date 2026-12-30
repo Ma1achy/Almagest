@@ -2,9 +2,13 @@ import { add, cross, dot, len, scale, sub, unit } from '../../../../core/math/ve
 import { broken } from '../../../../core/result';
 import { GROUND_SIDE, gridFaces } from '../../debug-picture/sphere';
 import type { GroundSamples } from '../gives';
-import { groundLocation } from './ground-rows';
 
 export { GROUND_SIDE };
+export const GROUND_CELL_M = 512;
+export function groundLocation(at: readonly number[]) {
+  const cell = at.map(x => Math.floor(x / GROUND_CELL_M));
+  return { cell, restM: at.map((x, i) => x - cell[i]! * GROUND_CELL_M) };
+}
 export const FACETS = 2 * GROUND_SIDE ** 2;
 export const BORDER = GROUND_SIDE / 2;
 export const ACROSS = GROUND_SIDE + 2 * BORDER;

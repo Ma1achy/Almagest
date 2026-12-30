@@ -1,9 +1,14 @@
+import { broken } from '../../../core/result';
 import type { Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { Answer } from '../../../universe/address/faces';
 import type { LitBrick } from '../volume/clouds/samples';
+import { encodeWithin, type WithinHit } from '../light/within/hit';
 import type { Channels } from './bands';
+import type { VolumeBlock } from './volume-store';
+
+export const SURFACE_HIT_FLOATS = 20;
 
 export interface Projection {
   readonly width: number;
@@ -31,11 +36,12 @@ export interface SurfaceGiver {
   readonly emittedWm2Sr: Vec3;
   readonly reflectedWm2Sr: Vec3;
   readonly transmission: Vec3;
+  readonly normal?: Vector3;
   readonly motionPx?: readonly [number, number];
 }
 
 export type VolumeShape =
-  | { readonly type: 'box'; readonly frame: number; readonly least: Vector3; readonly edge: number; readonly unitM: number; readonly most?: Vector3 }
+  | { readonly type: 'box'; readonly frame: number; readonly least: Vector3; readonly edge: number; readonly unitM: number; readonly most?: Vector3; readonly frameLocal?: boolean }
   | { readonly type: 'sphere'; readonly centreM: Vector3; readonly radiusM: number }
   | { readonly type: 'slab'; readonly fromM: number; readonly toM: number; readonly bounds?: Bounds };
 
@@ -58,6 +64,7 @@ export interface CloudBrickGiver {
   readonly emitterId?: number;
   readonly frame: number;
   readonly brick: LitBrick;
+  readonly frameLocal?: boolean;
 }
 
 export interface AtmosphereGiver {
@@ -87,6 +94,58 @@ export interface PointGiver {
   readonly motionPx?: readonly [number, number];
 }
 
+export interface FramePointGiver {
+  readonly kind: 'frame-point';
+  readonly address: string;
+  readonly emitterId?: number;
+  readonly frame: number;
+  readonly position: Vector3;
+  readonly unitM: number;
+  readonly radiusM: number;
+  readonly powerW: Vec3;
+  readonly transparent?: boolean;
+  readonly volumeWhenResolved?: boolean;
+  readonly perSr?: number;
+  readonly motionPx?: readonly [number, number];
+}
+
+export interface PackedFramePointBatch {
+  readonly count: number;
+  readonly data: Float32Array;
+  readonly hasOpaque: boolean;
+  readonly generalCandidates: number;
+}
+
+export interface CustomVolumeGiver {
+  readonly kind: 'custom-volume';
+  readonly address: string;
+  readonly emitterId?: number;
+  readonly frame: number;
+  readonly least: Vector3;
+  readonly edge: number;
+  readonly unitM: number;
+  readonly hookId: number;
+  readonly params: readonly [number, number, number, number];
+  readonly more?: readonly [number, number, number, number];
+  readonly blocks?: readonly VolumeBlock[];
+}
+
+export interface VolumeMeasure {
+  readonly modules: readonly string[];
+  readonly entries: readonly string[];
+}
+
+export interface VolumeShaderPart {
+  readonly id: string;
+  readonly hookId: number;
+  readonly modules: readonly string[];
+  readonly spanFn: string;
+  readonly goFn: string;
+  readonly beginFn: string;
+  readonly readingFn: string;
+  readonly measure?: VolumeMeasure;
+}
+
 export interface FarLightGiver {
   readonly kind: 'far';
   readonly address: string;
@@ -108,12 +167,78 @@ export type LightGiver =
   | CloudBrickGiver
   | AtmosphereGiver
   | PointGiver
+  | FramePointGiver
+  | CustomVolumeGiver
   | FarLightGiver;
+
+export interface SurfaceHitSample {
+  readonly within?: WithinHit;
+  readonly distanceM: number;
+  readonly normal?: Vector3;
+  readonly emittedWm2Sr: Vec3;
+  readonly reflectedWm2Sr: Vec3;
+  readonly transmission: Vec3;
+  readonly emitterId?: number;
+  readonly motionPx?: readonly [number, number];
+}
 
 export interface SurfaceHitGrid {
   readonly width: number;
   readonly height: number;
   readonly data: Float32Array;
+  readonly strideFloats?: 16 | 20;
+}
+
+export function createSurfaceHitGrid(width: number, height: number): SurfaceHitGrid {
+  return { width, height, strideFloats: SURFACE_HIT_FLOATS, data: new Float32Array(width * height * SURFACE_HIT_FLOATS) };
+}
+
+export function writeSurfaceHit(grid: SurfaceHitGrid, x: number, y: number, hit: SurfaceHitSample): void {
+  if (x < 0 || y < 0 || x >= grid.width || y >= grid.height) return;
+  const stride = grid.strideFloats ?? SURFACE_HIT_FLOATS;
+  const base = stride * (y * grid.width + x);
+  const f = grid.data;
+  const u = new Uint32Array(f.buffer, f.byteOffset, f.length);
+  if (hit.within && (stride !== SURFACE_HIT_FLOATS || !hit.emitterId || !hit.normal)) {
+    return broken('Write scattering hits with a surface ID and normal into the 20-word grid.');
+  }
+  const within = hit.within && encodeWithin(hit.within, hit.reflectedWm2Sr);
+  const flags = (within?.flags ?? 0) | (hit.motionPx ? 1 : 0) | (hit.normal ? 2 : 0);
+  f[base] = hit.distanceM;
+  f[base + 1] = hit.motionPx?.[0] ?? 0;
+  f[base + 2] = hit.motionPx?.[1] ?? 0;
+  u[base + 3] = (hit.emitterId ?? 0) >>> 0;
+  if (stride === 20) {
+    f[base + 4] = hit.normal?.[0] ?? 0;
+    f[base + 5] = hit.normal?.[1] ?? 0;
+    f[base + 6] = hit.normal?.[2] ?? 0;
+    u[base + 7] = flags >>> 0;
+    f[base + 8] = hit.emittedWm2Sr[0]!;
+    f[base + 9] = hit.emittedWm2Sr[1]!;
+    f[base + 10] = hit.emittedWm2Sr[2]!;
+    u[base + 11] = within?.redGreen ?? 0;
+    f[base + 12] = hit.reflectedWm2Sr[0]!;
+    f[base + 13] = hit.reflectedWm2Sr[1]!;
+    f[base + 14] = hit.reflectedWm2Sr[2]!;
+    u[base + 15] = within?.bluePitch ?? 0;
+    f[base + 16] = hit.transmission[0]!;
+    f[base + 17] = hit.transmission[1]!;
+    f[base + 18] = hit.transmission[2]!;
+    f[base + 19] = within?.thicknessM ?? 0;
+  } else {
+    f[base + 4] = hit.emittedWm2Sr[0]!;
+    f[base + 5] = hit.emittedWm2Sr[1]!;
+    f[base + 6] = hit.emittedWm2Sr[2]!;
+    u[base + 7] = flags >>> 0;
+    f[base + 8] = hit.reflectedWm2Sr[0]!;
+    f[base + 9] = hit.reflectedWm2Sr[1]!;
+    f[base + 10] = hit.reflectedWm2Sr[2]!;
+    f[base + 11] = 0;
+    f[base + 12] = hit.transmission[0]!;
+    f[base + 13] = hit.transmission[1]!;
+    f[base + 14] = hit.transmission[2]!;
+    f[base + 15] = 0;
+  }
 }
 
 export interface MeterRecord {
@@ -148,6 +273,9 @@ export class LightScene {
   readonly clouds: CloudBrickGiver[] = [];
   readonly atmospheres: AtmosphereGiver[] = [];
   readonly points: PointGiver[] = [];
+  readonly framePoints: FramePointGiver[] = [];
+  readonly framePointBatches: PackedFramePointBatch[] = [];
+  readonly customVolumes: CustomVolumeGiver[] = [];
   readonly far: FarLightGiver[] = [];
   readonly lamps: LampGiver[] = [];
   surfaceHits?: SurfaceHitGrid;
@@ -171,8 +299,14 @@ export class LightScene {
       case 'cloud': this.clouds.push(giver); break;
       case 'atmosphere': this.atmospheres.push(giver); break;
       case 'point': this.points.push(giver); break;
+      case 'frame-point': this.framePoints.push(giver); break;
+      case 'custom-volume': this.customVolumes.push(giver); break;
       case 'far': this.far.push(giver); break;
     }
+  }
+
+  addFramePointBatch(batch: PackedFramePointBatch): void {
+    if (batch.count > 0) this.framePointBatches.push(batch);
   }
 
   addLamp(lamp: LampGiver): void {

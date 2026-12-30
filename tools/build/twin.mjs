@@ -81,7 +81,9 @@ export const TWINS = {
       'pose_limb_joints', 'pose_sway_joint',
     ],
   },
-  'src/engine/simulate/particles/law.twin.ts': { from: 'src/engine/simulate/particles/law.wgsl', functions: ['particle_slot_timing', 'particle_wind_at', 'particle_tint', 'particle_evaluate'] },
+  'src/engine/simulate/light/lens/path/medium.twin.ts': { from: 'src/engine/render/light/lens/shaders/medium.wgsl', functions: ['group_sample', 'group_advance', 'group_distances'], wide: true },
+  'src/engine/simulate/light/lens/path/horizon.twin.ts': { from: 'src/engine/render/light/lens/path/kerr.wgsl', functions: ['kerr_horizon_u'], wide: true },
+  'src/engine/simulate/particles/law.twin.ts': { from: 'src/engine/simulate/particles/law.wgsl', common: 'src/engine/simulate/particles/thermal.wgsl', functions: ['particle_slot_timing', 'particle_wind_at', 'particle_tint', 'particle_evaluate'] },
 };
 
 /** The text of one top-level `fn` or `const`, with no more of the file around it. */

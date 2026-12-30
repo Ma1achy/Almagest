@@ -5,7 +5,8 @@ import { attemptAsync, broken } from '../../../core/result';
 import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 import {deviceMemoryBudget} from '../gpu/memory/budget';
 import {HalationPass} from './halation/pass.gpu';
-import {controlOptics,hasTable,loadTable} from './halation';
+import {controlOptics,hasTable,loadTable,usesLayeredHalation} from './halation';
+import { FILM_SLOT, INSTANT_SLOT, slotOffset } from './layout';
 import type { Lease } from '../gpu/context.gpu';
 import { filmDevice, grainTexture, type FilmId } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 import leakSource from './instant/leak.wgsl?raw';
@@ -33,7 +34,7 @@ const bindings = {
   scanner_light: [0,1,2],
   lens_x: [0,1,2,3], lens_y: [0,1,2,3], grain_field: [0,5,8], negative: [0,1,2,3,4,5,6,7,8],
   dye_x: [0,1,2], dye_y: [0,1,2], white_x: [0,1,2], white_y: [0,1,2],
-  scan: [0,1,3],
+  scan: [0,1,3], scan_buffer: [0,1,2,3],
   leak_ambient: [0,2,7], leak: [0,2,3,6,7], spread: [0,2,6], print: [0,1,2,6], sheet: [0,1,2,6],
 };
 const modules: Partial<Record<keyof typeof bindings,'leak'|'instant'>> = {
@@ -78,6 +79,15 @@ type Workspace = { readonly input: GPUBuffer; readonly result: GPUBuffer };
 
 export interface FilmTimestamps {querySet: GPUQuerySet; begin: number; end: number}
 
+export interface FilmStageSwitches {
+  readonly halation?: boolean;
+  readonly lens?: boolean;
+  readonly leaks?: boolean;
+  readonly grain?: boolean;
+  readonly development?: boolean;
+  readonly scan?: boolean;
+}
+
 export class FilmPass {
   private pipelines: Map<Kernel,GPUComputePipeline>;
   private display: GPURenderPipeline;
@@ -102,7 +112,10 @@ export class FilmPass {
   private dispatch: GPUBuffer;
   private instant: GPUBuffer;
   private ambient: GPUBuffer;
+  private lastOutput: GPUBuffer;
   readonly stride: number;
+
+  get outputBuffer(): GPUBuffer { return this.lastOutput; }
 
   constructor(private device: GPUDevice, readonly width: number, readonly height: number,
               readonly format: GPUTextureFormat, private readonly lease?: Lease,
@@ -120,6 +133,7 @@ export class FilmPass {
     device.queue.writeBuffer(this.grain,0,texture);
     this.meter = device.createBuffer({ label: 'film meter',size:16,usage:GPUBufferUsage.UNIFORM | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC});
     this.density = allocate();
+    this.lastOutput = this.density;
     const { input, result } = borrowed?.() ?? {input:allocate(),result:allocate()};
     this.workspace = { input, result };
     this.sceneInput = allocate();
@@ -232,20 +246,47 @@ export class FilmPass {
     this.encode(enc, scene, target, {...this.lastFrame, ...changes}, true, stamps);
   }
 
-  encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView | (() => GPUTextureView), frame: FilmFrame, timeOnly = false,
-         stamps?: FilmTimestamps, sceneChanged = false, now = profileMs()) {
+  encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView | (() => GPUTextureView) | undefined, frame: FilmFrame, timeOnly = false,
+         stamps?: FilmTimestamps, sceneChanged = false, now = profileMs(), stages?: FilmStageSwitches) {
+    this.encodeSource(
+      enc,
+      dst => enc.copyTextureToBuffer({texture:scene},{buffer:dst,bytesPerRow:this.stride*16},[this.width,this.height]),
+      target, frame, timeOnly, stamps, sceneChanged, now, stages,
+    );
+  }
+
+  encodeFromBuffer(enc: GPUCommandEncoder, scene: GPUBuffer, target: GPUTextureView | (() => GPUTextureView) | undefined, frame: FilmFrame,
+                   stamps?: FilmTimestamps, sceneChanged = false, now = profileMs(), stages?: FilmStageSwitches) {
+    const bytes = Math.min(scene.size, this.sceneInput.size);
+    this.encodeSource(
+      enc,
+      dst => enc.copyBufferToBuffer(scene, 0, dst, 0, bytes),
+      target, frame, false, stamps, sceneChanged, now, stages,
+    );
+  }
+
+  private encodeSource(enc: GPUCommandEncoder, copyScene: (dst: GPUBuffer) => void, target: GPUTextureView | (() => GPUTextureView) | undefined,
+                       frame: FilmFrame, timeOnly: boolean, stamps: FilmTimestamps | undefined, sceneChanged: boolean, now: number, stages?: FilmStageSwitches) {
+    const halationOn = stages?.halation !== false;
+    const lensOn = stages?.lens !== false;
+    const leaksOn = stages?.leaks !== false;
+    const grainOn = stages?.grain !== false;
+    const developOn = stages?.development !== false;
+    const scanOn = stages?.scan !== false && target !== undefined;
     const workspace = this.borrowed?.();
     if (workspace && (workspace.input !== this.rows || workspace.result !== this.scratch)) {
       this.transport.destroy();
       this.workspace = { input: workspace.input, result: workspace.result };
       this.groups.clear();
     }
+    const reflectionOffset = slotOffset(FILM_SLOT.flags, 0);
+    const sheetOffset = slotOffset(INSTANT_SLOT.sheetFlags, 0);
     const last = this.lastFrame;
     const resume = timeOnly && this.unprocessed && last && last.developmentMin !== frame.developmentMin &&
       Object.keys({...last,...frame}).every(k => k === 'developmentMin' ||
-        Object.is(last[k as keyof FilmFrame], frame[k as keyof FilmFrame])) && this.params[40];
-    const same = last && !frame.spectra && !frame.halation && !this.params[40] && !this.print[23*4] && Object.keys(last).length===Object.keys(frame).length &&
-      (Object.keys(frame) as (keyof FilmFrame)[]).every(k=>Object.is(last[k],frame[k]));
+        Object.is(last[k as keyof FilmFrame], frame[k as keyof FilmFrame])) && this.params[reflectionOffset];
+    const same = last && !frame.spectra && !frame.halation && !this.params[reflectionOffset] && !this.print[sheetOffset] && Object.keys(last).length===Object.keys(frame).length &&
+      (Object.keys(frame) as (keyof FilmFrame)[]).every(k=>Object.is(last[k],frame[k])) && halationOn && grainOn;
     if (!same) {
       const params = filmParameters(frame,this.width,this.height);
       this.print = instantParameters(frame);
@@ -253,13 +294,18 @@ export class FilmPass {
       this.lastFrame = {...frame};
     }
     const {params,print} = this;
+    if (!grainOn) {
+      params[slotOffset(FILM_SLOT.grain, 0)] = 0;
+      params[slotOffset(FILM_SLOT.grain, 1)] = 0;
+      params[slotOffset(FILM_SLOT.grain, 2)] = 0;
+    }
     const a = this.density, b = this.scratch;
     const {stock,reflection,print:paper} = filmDevice(frame.id);
-    const scannerFlare = controlOptics(stock) && !paper;
-    const layered = stock.id==='cinestill';
-    params[1006*4+2] = Number(!!frame.lineNm);
-    params[1006*4+3] = Number(!this.fieldNoise);
-    if (scannerFlare) params[1006*4+1]=.003;
+    const scannerFlare = controlOptics(stock) && !paper && developOn;
+    const layered = usesLayeredHalation(stock) && halationOn;
+    params[slotOffset(FILM_SLOT.pipelineFlags, 2)] = Number(!!frame.lineNm);
+    params[slotOffset(FILM_SLOT.pipelineFlags, 3)] = Number(!this.fieldNoise);
+    if (scannerFlare) params[slotOffset(FILM_SLOT.pipelineFlags, 1)] = .003;
     const raster = this.foreground?.();
     if (this.extra.length && (!layered || (raster && raster !== this.extra[0]))) {
       this.transport.destroy();
@@ -270,15 +316,20 @@ export class FilmPass {
       else for (let i=0;i<2;i++) this.extra.push(this.device.createBuffer({ label: 'film plane',size:a.size,usage:GPUBufferUsage.STORAGE}));
       this.groups.clear();
     }
-    if (layered) params[1006*4]=1;
-    if (!params[40] && this.unprocessed) {
+    params[slotOffset(FILM_SLOT.pipelineFlags, 0)] = Number(layered);
+    if (!params[reflectionOffset] && this.unprocessed) {
       this.unprocessed.destroy();
       this.unprocessed = undefined;
     }
-    if (reflection) this.transport.destroy();
-    else this.transport.configure(stock,params,a,layered ? [b,...this.extra] : [b],
-      frame.spectra,frame.lineNm,frame.halation,this.rows);
-    params[470*4+1]=frame.automatic && this.lastStock===frame.id && this.lastTracking===frame.tracking ?
+    if (reflection || !halationOn) {
+      this.transport.destroy();
+      params.set([1,0,0,0, 0,1,0,0, 0,0,1,0], slotOffset(FILM_SLOT.halationFlatStart));
+    } else {
+      this.transport.configure(stock,params,a,layered ? [b,...this.extra] : [b],
+        frame.spectra,frame.lineNm,frame.halation,this.rows);
+    }
+    const meterBlendOffset = slotOffset(FILM_SLOT.meterControl, 1);
+    params[meterBlendOffset]=frame.automatic && this.lastStock===frame.id && this.lastTracking===frame.tracking ?
       -Math.expm1(-(now-this.lastMeterTime)/850) : 1;
     this.lastTracking=frame.tracking;
     this.lastStock=frame.automatic ? frame.id : undefined;
@@ -287,13 +338,12 @@ export class FilmPass {
       this.device.queue.writeBuffer(this.parameters,0,params);
       this.device.queue.writeBuffer(this.instant,0,print);
     } else if (frame.automatic) {
-      const i = 470*4+1;
-      this.device.queue.writeBuffer(this.parameters,i*4,params.subarray(i,i+1));
+      this.device.queue.writeBuffer(this.parameters,meterBlendOffset*4,params.subarray(meterBlendOffset,meterBlendOffset+1));
     }
     const shared = layered && !!raster;
     const compare = same && !shared;
     this.device.queue.writeBuffer(this.state,0,Uint32Array.of(same && !(shared && sceneChanged) ? 0 : 1));
-    enc.copyTextureToBuffer({texture:scene},{buffer:compare ? this.rows : this.sceneInput,bytesPerRow:this.stride*16},[this.width,this.height]);
+    copyScene(compare ? this.rows : this.sceneInput);
     const group = (name: keyof typeof bindings, pipe: GPUComputePipeline | GPURenderPipeline,
                    input: GPUBuffer, output?: GPUBuffer) => {
       const key = name+':'+[input,output].map(buf=>buf===a ? 'a' : buf===b ? 'b' :
@@ -319,7 +369,7 @@ export class FilmPass {
       if (resume) pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
       else if (name==='meter') pass.dispatchWorkgroups(1);
       else if (name==='meter_tiles') pass.dispatchWorkgroups(Math.min(256,Math.ceil(this.width/4)*Math.ceil(this.height/4)));
-      else if ((name==='grain_field' && this.fieldNoise) || name==='compare_scene' ||
+      else if ((name==='grain_field' && this.fieldNoise) || name==='compare_scene' || name==='scan_buffer' ||
                ((name==='print' || name==='scanner_light') && this.borrowed)) {
         pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
       } else {
@@ -337,54 +387,73 @@ export class FilmPass {
       run('meter_tiles',this.sceneInput,this.rows);
       run('meter',this.rows);
       if (!frame.tracking && !frame.still) run('prefix_flux',this.sceneInput,this.rows);
-      run('project',this.sceneInput,reflection ? b : a);
-      if (!reflection) this.transport.encode(pass,this.meter,this.dispatch);
-      const lens = (image: GPUBuffer) => {
-        run('veil_x',image,this.rows);
-        run('mass_x',a,image);
-        run('lens_x',image,a);
-        run('mass_y',image,a);
-        run('lens_y',a,image);
-        run('veil_y',this.rows,a);
-        run('mix_veil',a,image);
-      };
-      lens(b);
-      if (layered) for (const image of this.extra) lens(image);
+      run('project',this.sceneInput,reflection || !halationOn ? b : a);
+      if (!reflection && halationOn) this.transport.encode(pass,this.meter,this.dispatch);
+      if (lensOn) {
+        const lens = (image: GPUBuffer) => {
+          run('veil_x',image,this.rows);
+          run('mass_x',a,image);
+          run('lens_x',image,a);
+          run('mass_y',image,a);
+          run('lens_y',a,image);
+          run('veil_y',this.rows,a);
+          run('mix_veil',a,image);
+        };
+        lens(b);
+        if (layered) for (const image of this.extra) lens(image);
+      }
       run('prefix_rows',b,this.rows);
-      if (print[0]) {
+      if (leaksOn && print[0]) {
         run('leak_ambient',b,b);
         run('leak',b,b);
       }
       const prev = this.grainParams;
-      if (!this.fieldNoise || !prev || (prev!==params && (prev[2]!==params[2] || prev[39]!==params[39] ||
-          prev[787*4]!==params[787*4] || params.subarray(788*4,985*4).some((v,i)=>v!==prev[788*4+i])))) {
+      const kernelHeader = slotOffset(FILM_SLOT.grainKernelHeader);
+      const kernelWeightsStart = slotOffset(FILM_SLOT.grainKernelWeights);
+      const kernelWeightsEnd = slotOffset(FILM_SLOT.defects);
+      if (grainOn && (!this.fieldNoise || !prev || (prev!==params && (prev[2]!==params[2] || prev[slotOffset(FILM_SLOT.grain, 3)]!==params[slotOffset(FILM_SLOT.grain, 3)] ||
+          prev[kernelHeader]!==params[kernelHeader] || params.subarray(kernelWeightsStart,kernelWeightsEnd).some((v,i)=>v!==prev[kernelWeightsStart+i]))))) {
         run('grain_field',a);
         this.grainParams = params;
       }
-      run('negative',b,a);
-      if (params[40]) {
-        pass.end();
-        this.unprocessed ??= this.device.createBuffer({ label: 'film, not developed',size:a.size,
-          usage:GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST});
-        enc.copyBufferToBuffer(a,0,this.unprocessed,0,a.size);
-        pass = enc.beginComputePass();
+      if (developOn) {
+        run('negative',b,a);
+        if (params[reflectionOffset]) {
+          pass.end();
+          this.unprocessed ??= this.device.createBuffer({ label: 'film, not developed',size:a.size,
+            usage:GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST});
+          enc.copyBufferToBuffer(a,0,this.unprocessed,0,a.size);
+          pass = enc.beginComputePass();
+        }
       }
     }
-    if (print[7]) run('spread',a,a);
-    if (params[40]) {
-      run('dye_x',a,b);
-      run('dye_y',b,a);
-      run('white_x',a,b);
-      run('white_y',b,a);
-      if (print[2]) run('print',a,b);
-    } else if (print[23*4]) run('sheet',a,b);
-    if (scannerFlare) run('scanner_light',a,b);
+    if (developOn) {
+      if (print[slotOffset(INSTANT_SLOT.gateHalfUm, 3)]) run('spread',a,a);
+      if (params[reflectionOffset]) {
+        run('dye_x',a,b);
+        run('dye_y',b,a);
+        run('white_x',a,b);
+        run('white_y',b,a);
+        if (print[slotOffset(INSTANT_SLOT.controls, 2)]) run('print',a,b);
+      } else if (print[sheetOffset]) run('sheet',a,b);
+      if (scannerFlare) run('scanner_light',a,b);
+    }
+    const ready = developOn ? (scannerFlare || (params[reflectionOffset] && print[slotOffset(INSTANT_SLOT.controls, 2)]) || print[sheetOffset] ? b : a) : b;
+    if (stages?.scan !== false && !target) {
+      const scanDst = ready === a ? b : a;
+      run('scan_buffer', ready, scanDst);
+      this.lastOutput = scanDst;
+      pass.end();
+      return;
+    }
     pass.end();
+    this.lastOutput = ready;
+    if (!scanOn || !target) return;
     const draw = enc.beginRenderPass({colorAttachments:[{
       view:typeof target === 'function' ? target() : target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1],
     }], timestampWrites:stamps && {querySet:stamps.querySet,endOfPassWriteIndex:stamps.end}});
     draw.setPipeline(this.display);
-    draw.setBindGroup(0,group('scan',this.display,scannerFlare || (params[40] && print[2]) || print[23*4] ? b : a));
+    draw.setBindGroup(0,group('scan',this.display,this.lastOutput));
     draw.draw(3);
     draw.end();
   }

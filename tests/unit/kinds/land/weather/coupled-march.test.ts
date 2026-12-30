@@ -1,0 +1,239 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { unit, type Vector3 } from '../../../../../src/core/math/vec';
+import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
+import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
+import { volumeTiles, type VolumeSpace } from '../../../../../src/engine/render/volume/march';
+import { cloudBoxBounds, packCloudVolume, type CloudSheetInput } from '../../../../../src/engine/render/volume/clouds/records';
+import { cloudSweepCode, cloudVolumeCode } from '../../../../../src/engine/render/volume/clouds/volume';
+import { packRemnantVolume, remnantVolumeCode } from '../../../../../src/engine/render/volume/march/remnant';
+import { transport, transportProgram } from '../../../../../src/kinds/land/planet/living/air/transport';
+import { packAirTables } from '../../../../../src/kinds/land/weather/air-pack';
+import { valueOf } from '../../../names/value';
+
+const frame = childFrame(universeFrame(), { id: 'coupled-test', kind: 'body', unitPc: PC_PER_KM / 1000 });
+const surfaceM = 6_371_000;
+const east: Vector3 = [1, 0, 0];
+const north: Vector3 = [0, 1, 0];
+const up: Vector3 = [0, 0, 1];
+
+function earthProfile() {
+  const raw = readFileSync(new URL('../../../../fixtures/weather/whole-earth-air.bin', import.meta.url));
+  return new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4);
+}
+
+function direction(elDeg: number, azDeg: number): Vector3 {
+  const a = azDeg * Math.PI / 180;
+  const e = elDeg * Math.PI / 180;
+  return [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)];
+}
+
+function runProbes(
+  vol: ReturnType<typeof packCloudVolume>,
+  eyeM: Vector3,
+  rays: readonly Vector3[],
+  pixelRad = 0.0015,
+) {
+  const view = new FlatView();
+  view.rows.next();
+  view.rows.floats.set([...eyeM, 2 / 32, 0, 0, 0, -2 / 32, 1, 0, 0, 32, 0, 1, 0, 1, 0, -1, 0, 0]);
+  const space: VolumeSpace = { cell: [0, 0, 0], frame, volumes: [vol] };
+  const tiled = valueOf(volumeTiles([space], view, 32, 32, 1, 32, 32e6));
+  if (vol.lightGrid) {
+    const g = vol.lightGrid;
+    const sweepExec = new WgslExec(new WgslParser().parse(cloudSweepCode()));
+    const u = new Uint32Array(4);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let k = 0; k < g.nz; k++) {
+        u.set([0, 0, pass === 0 ? g.nz - 1 - k : k, pass]);
+        sweepExec.dispatchWorkgroups('sweepLightPlane', [Math.ceil(g.nx / 8), Math.ceil(g.ny / 8), 1], {
+          0: {
+            4: tiled.data[0]!, 5: tiled.data[1]!, 6: tiled.data[2]!, 7: tiled.data[3]!, 8: tiled.data[4]!,
+            9: tiled.extras[0]!, 10: tiled.extras[1]!, 11: tiled.extras[2]!, 12: tiled.extras[3]!, 13: tiled.extras[4]!,
+            14: u, 15: tiled.data[4]!, 16: tiled.airData,
+          },
+        });
+      }
+    }
+  }
+  const rayIn = new Float32Array(rays.length * 4);
+  rays.forEach((r, i) => rayIn.set([r[0], r[1], r[2], pixelRad], i * 4));
+  const out = new Float32Array(rays.length * 8);
+  const code = cloudVolumeCode() + `
+@group(0) @binding(14) var<storage, read> probeRays: array<vec4f>;
+@group(0) @binding(15) var<storage, read_write> probeOut: array<vec4f>;
+@compute @workgroup_size(1) fn probeMany(@builtin(global_invocation_id) id: vec3u) {
+  let q = probeRays[id.x];
+  let r = marchVolumeSpectral(0u, normalize(q.xyz), q.w, 0.5, 1e30);
+  probeOut[id.x * 2u] = r.light4;
+  probeOut[id.x * 2u + 1u] = vec4f(r.light, f32(r.steps));
+}`;
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('probeMany', [rays.length, 1, 1], {
+    0: {
+      4: tiled.data[0]!, 5: tiled.data[1]!, 6: tiled.data[2]!, 7: tiled.data[3]!, 8: tiled.data[4]!,
+      9: tiled.extras[0]!, 10: tiled.extras[1]!, 11: tiled.extras[2]!, 12: tiled.extras[3]!, 13: tiled.extras[4]!,
+      14: rayIn, 15: out, 16: tiled.airData,
+    },
+  });
+  return rays.map((_, i) => ({
+    light4: [out[i * 8]!, out[i * 8 + 1]!, out[i * 8 + 2]!, out[i * 8 + 3]!] as const,
+    rgb: [out[i * 8 + 4]!, out[i * 8 + 5]!, out[i * 8 + 6]!] as const,
+    steps: out[i * 8 + 7]!,
+  }));
+}
+
+it('matches solved four-band clear air from ground and orbit in the coupled WGSL march', async () => {
+  const profile = earthProfile();
+  const sunDir = direction(42, 0);
+  const lamp = { id: 'sun', radiusRad: profile[8]!, eastNorthUp: sunDir, fluxWm2Um: [...profile.slice(26, 30)], reflected: false };
+  const airData = valueOf(await packAirTables({ opticalProfile: profile, lamps: [lamp] }));
+  const cells = { width: 4, data: new Float32Array(16 + 64 * 4), cellM: 4000, layerM: 1000, sea: true, ice: false, rain: false };
+  const refView = valueOf(transport(valueOf(await transportProgram()), profile, [lamp], cells, 60, 11));
+
+  const rays = [direction(65, 180), direction(15, 90), direction(2, 90), direction(-15, 180)];
+  const ref = valueOf(refView.rays(new Float32Array(rays.flat()), 0.0015));
+
+  const box = cloudBoxBounds(east, north, up, surfaceM, 0, 0, 10000, 10000, 0, 16000);
+  const vol = packCloudVolume({
+    east, north, up, surfaceM,
+    leastM: box.leastM, sizeM: box.sizeM,
+    freezeM: 4000, glaciationM: 7500, minStepM: 80, maxSteps: 220,
+    clusters: [], puffs: [], sheets: [],
+    lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    airData, seaSurface: true, sunDisc: true,
+  });
+
+  const got = runProbes(vol, [0, 0, surfaceM + 60], rays);
+  for (let i = 0; i < 3; i++) {
+    for (let b = 0; b < 4; b++) {
+      const refVal = ref.radianceWm2SrUm[i * 4 + b]!;
+      const gotVal = got[i]!.light4[b]!;
+      expect(Math.abs(gotVal - refVal) / Math.max(refVal, 1)).toBeLessThan(0.18);
+    }
+  }
+  expect(got[0]!.rgb[2]).toBeGreaterThan(got[0]!.rgb[0] * 1.6);
+  expect(got[2]!.rgb[0]).toBeGreaterThan(got[0]!.rgb[0] * 2.0);
+  expect(got[3]!.rgb[2]).toBeGreaterThan(got[3]!.rgb[0]);
+
+  const orbitRays = [direction(-90, 0), direction(-14, 0), direction(-12.3, 0)];
+  const orbit = runProbes(vol, [0, 0, surfaceM + 150_000], orbitRays);
+  expect(orbit[0]!.rgb[2]).toBeGreaterThan(orbit[0]!.rgb[0] * 1.4);
+  expect(orbit[2]!.rgb[2]).toBeGreaterThan(orbit[0]!.rgb[2] * 1.2);
+}, 60000);
+
+it('conserves light on thick sunlit clouds, shows Mie silver lining and blue air in front of far clouds', async () => {
+  const profile = earthProfile();
+  const sunDir = direction(60, 0);
+  const lamp = { id: 'sun', radiusRad: profile[8]!, eastNorthUp: sunDir, fluxWm2Um: [...profile.slice(26, 30)], reflected: false };
+  const airData = valueOf(await packAirTables({ opticalProfile: profile, lamps: [lamp] }));
+
+  const deckSheet: CloudSheetInput = {
+    kind: 0, baseM: 1200, topM: 3200, extPerM: 0.045, cover: 0.98, cellWidthM: 1600,
+    lumpiness: 0.2, rolls: 0, iceShare: 0, holes: 0, dirSin: 1, dirCos: 0, seed: 7,
+  };
+  const box = cloudBoxBounds(east, north, up, surfaceM, 0, 0, 20000, 20000, 500, 5000);
+  const vol = packCloudVolume({
+    east, north, up, surfaceM,
+    leastM: box.leastM, sizeM: box.sizeM,
+    freezeM: 5000, glaciationM: 8000, minStepM: 45, maxSteps: 220,
+    clusters: [], puffs: [], sheets: [deckSheet],
+    lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    lightGrid: {
+      originM: [0, 0, 0], axisX: east, axisY: north, axisZ: up,
+      sizeM: [40000, 40000, 4500], nx: 8, ny: 8, nz: 8,
+      surfaceM, baseM: 500, skyNmgy: [0, 0, 0], groundNmgy: [0, 0, 0], localReachM: 400,
+    },
+    airData, seaSurface: true,
+  });
+
+  const down = runProbes(vol, [0, 0, surfaceM + 6000], [[0, 0, -1]]);
+  const topRgb = down[0]!.rgb;
+  expect(topRgb[0]).toBeGreaterThan(20000);
+  expect(Math.max(topRgb[0], topRgb[1], topRgb[2]) / Math.min(topRgb[0], topRgb[1], topRgb[2])).toBeLessThan(1.25);
+
+  const nearCloud = packCloudVolume({
+    east, north, up, surfaceM,
+    leastM: cloudBoxBounds(east, north, up, surfaceM, 0, 0, 60000, 60000, 800, 5000).leastM,
+    sizeM: cloudBoxBounds(east, north, up, surfaceM, 0, 0, 60000, 60000, 800, 5000).sizeM,
+    freezeM: 5000, glaciationM: 8000, minStepM: 40, maxSteps: 240,
+    clusters: [
+      { centerEastM: 0, centerNorthM: 4000, centerHeightM: 2200, boundRadiusM: 1800, puffFirst: 0, puffCount: 1, carveScaleM: 42, flags: 0 },
+      { centerEastM: 0, centerNorthM: 45000, centerHeightM: 2200, boundRadiusM: 1800, puffFirst: 1, puffCount: 1, carveScaleM: 42, flags: 0 },
+    ],
+    puffs: [
+      { eastM: 0, northM: 4000, heightM: 2200, radiusM: 1000, squash: 0.9, dry: 0, baseM: 1200, extScale: 1 },
+      { eastM: 0, northM: 45000, heightM: 2200, radiusM: 1000, squash: 0.9, dry: 0, baseM: 1200, extScale: 1 },
+    ],
+    sheets: [],
+    lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    airData,
+  });
+  const nearRes = runProbes(nearCloud, [0, 0, surfaceM + 2200], [unit([0, 1, 0])])[0]!;
+  const farRes = runProbes(nearCloud, [0, 6000, surfaceM + 2200], [unit([0, 1, 0])])[0]!;
+  expect(farRes.rgb[2] / Math.max(farRes.rgb[0], 1)).toBeGreaterThan(nearRes.rgb[2] / Math.max(nearRes.rgb[0], 1));
+
+  const sunwardVol = packCloudVolume({
+    east, north, up, surfaceM,
+    leastM: cloudBoxBounds(east, north, up, surfaceM, 0, 0, 6000, 6000, 500, 5000).leastM,
+    sizeM: cloudBoxBounds(east, north, up, surfaceM, 0, 0, 6000, 6000, 500, 5000).sizeM,
+    freezeM: 5000, glaciationM: 8000, minStepM: 35, maxSteps: 180,
+    clusters: [{ centerEastM: 0, centerNorthM: 0, centerHeightM: 2200, boundRadiusM: 1600, puffFirst: 0, puffCount: 1, carveScaleM: 42, flags: 0 }],
+    puffs: [{ eastM: 0, northM: 0, heightM: 2200, radiusM: 900, squash: 0.9, dry: 0.15, baseM: 1200, extScale: 0.15 }],
+    sheets: [],
+    lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    airData,
+  });
+  const silverEdge = runProbes(sunwardVol, [-1000, 0, surfaceM + 400], [direction(57, 0)])[0]!;
+  const sideView = runProbes(sunwardVol, [0, -2000, surfaceM + 2200], [direction(0, 90)])[0]!;
+  expect(silverEdge.rgb[0]).toBeGreaterThan(sideView.rgb[0] * 1.5);
+
+  const fineSlab = runProbes(vol, [0, 0, surfaceM + 6000], [[0, 0, -1]], 0.0005)[0]!.rgb;
+  const coarseSlab = runProbes(vol, [0, 0, surfaceM + 6000], [[0, 0, -1]], 0.05)[0]!.rgb;
+  expect(Math.abs(coarseSlab[1] - fineSlab[1]) / Math.max(fineSlab[1], 1)).toBeLessThan(0.22);
+
+  const iceSheet: CloudSheetInput = {
+    kind: 1, baseM: 8500, topM: 9600, extPerM: 0.0012, cover: 0.95, cellWidthM: 2000,
+    threads: 0.4, fallDepthM: 400, iceShare: 1, dirSin: 1, dirCos: 0, trailEastM: 200, trailNorthM: 0, seed: 3,
+  };
+  const iceBox = cloudBoxBounds(east, north, up, surfaceM, 0, 0, 40000, 40000, 7500, 10500);
+  const iceVol = packCloudVolume({
+    east, north, up, surfaceM,
+    leastM: iceBox.leastM, sizeM: iceBox.sizeM,
+    freezeM: 4000, glaciationM: 7000, minStepM: 80, maxSteps: 180,
+    clusters: [], puffs: [], sheets: [iceSheet],
+    lamps: [{ direction: sunDir, angularRadiusRad: lamp.radiusRad, fluxNmgy: [1, 1, 1], kind: 0 }],
+    airData,
+  });
+  const haloRays = [direction(60 - 17, 0), direction(60 - 22.2, 0), direction(60 - 29, 0)];
+  const haloRes = runProbes(iceVol, [0, 0, surfaceM + 100], haloRays);
+  expect(haloRes[1]!.rgb[1]).toBeGreaterThan(haloRes[0]!.rgb[1] * 1.15);
+  expect(haloRes[1]!.rgb[1]).toBeGreaterThan(haloRes[2]!.rgb[1] * 1.15);
+}, 60000);
+
+it('keeps space remnants untouched through the same unified march without air', () => {
+  const rem = packRemnantVolume({
+    center: [0, 0, 0], radius: 10, fieldAxis: [0, 0, 1], along: 1, slope: 0.08, behind: 0.08,
+    strandAmp: 0.4, dustPerUnit: 0.02, o3Rgb: [0.1, 0.7, 0.9], smoothGlow: 0.08,
+    haRgb: [0.9, 0.2, 0.1], s2Rgb: [0.8, 0.3, 0.1], shellThick: 0.25, seed: 11,
+  });
+  const view = new FlatView();
+  view.rows.next();
+  view.rows.floats.set([0, -30, 0, 2 / 32, 0, 0, 0, -2 / 32, 1, 0, 0, 32, 0, 0, 1, 1, 0, -1, 0, 0]);
+  const tiled = valueOf(volumeTiles([{ cell: [0, 0, 0], frame, volumes: [rem] } as VolumeSpace], view, 32, 32, 1, 32, 1e7));
+  const out = new Float32Array(4);
+  const code = remnantVolumeCode() + `
+@group(0) @binding(14) var<storage, read_write> remOut: array<vec4f>;
+@compute @workgroup_size(1) fn probeRem() {
+  let r = marchVolume(0u, normalize(vec3f(0.28, 1.0, 0.0)), 0.004, 0.5, 1e30);
+  remOut[0] = vec4f(r.light, f32(r.steps));
+}`;
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('probeRem', 1, {
+    0: {
+      4: tiled.data[0]!, 5: tiled.data[1]!, 6: tiled.data[2]!, 7: tiled.data[3]!, 8: tiled.data[4]!,
+      9: tiled.extras[0]!, 14: out, 16: tiled.airData,
+    },
+  });
+  expect(out[0]! + out[1]! + out[2]!).toBeGreaterThan(0.01);
+  expect(out[3]!).toBeGreaterThan(2);
+}, 30000);

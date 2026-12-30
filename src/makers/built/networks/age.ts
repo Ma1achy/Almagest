@@ -1,3 +1,3 @@
 export {
-  stampAgedElement, ruinAgedState, evaluateLifecycleAt, type LifecycleInput, type LifecycleEvaluation, type StampedLifecycle,
+  stampAgedElement, ruinAgedState, evaluateLifecycleAt,
 } from '../kit/maintenance';

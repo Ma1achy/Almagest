@@ -1,0 +1,42 @@
+// #import ./march.wgsl
+
+var<private> gal_opened: u32;
+
+fn galaxyBegin() {
+  gal_opened = 0u;
+  gal_noise_reads = 0u;
+}
+
+fn galaxyReading(reading: u32) -> u32 {
+  var most = 0u;
+  for (var i = 0u; i < gal_opened; i++) {
+    let ray = gal_rays[i];
+    if (reading == 2u) { most += ray.long + ray.short; }
+    if (reading == 3u) { most += ray.empty; }
+    if (reading == 4u) { most = max(most, ray.level); }
+  }
+  return most;
+}
+
+fn galaxySpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f {
+  let unitM = prim_data[primOff + 1u].x;
+  let blocks = bitcast<vec4u>(prim_data[primOff + 3u]);
+  let place = galHead(blocks.x, GALAXY_HEAD_PLACE);
+  let half = vec3f(place.x, place.x, place.y);
+  let hit = pic_box_hit(frameRay, -half - eyeF, half - eyeF);
+  let stop = min(hit.y, opaqueM / unitM);
+  if (!(stop > hit.x)) { return vec2f(1.0, 0.0); }
+  galOpen(slot, blocks.x, blocks.y, blocks.z, eyeF, frameRay, hit.x, stop, 1.0 / compose_cfg.focalPx, seed);
+  gal_rays[slot].dark = prim_data[primOff + 2u].w;
+  gal_opened = slot + 1u;
+  return vec2f(hit.x, stop) * unitM;
+}
+
+fn galaxyGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
+  var part = galGo(slot, select(toM / prim_data[primOff + 1u].x, 1e30, last), last);
+  let whole = prim_data[primOff + 2u].xyz;
+  let resolved = prim_data[primOff + 4u].xyz;
+  let escape = volume_store[bitcast<vec4u>(prim_data[primOff + 3u]).y + GALAXY_COLOUR_ESCAPE].xyz;
+  part.light *= max(vec3f(0.0), whole / escape - resolved);
+  return part;
+}

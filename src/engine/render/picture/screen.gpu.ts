@@ -1,8 +1,10 @@
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import type { Bands } from '../../../core/physics/light/emission/bands';
+import { profileMs } from '../../../core/tape/profile';
 import { heard } from '../../../core/workers/spawn';
 import type { Answer } from '../../../universe/address/faces';
-import { cameraViewKey } from '../camera/flight/state';
+import { VT_INTERIOR } from '../../../universe/web/lattice';
+import { cameraFocalPx, cameraViewKey } from '../camera/flight/state';
 import type { FrameLight } from '../debug-picture/light';
 import type { FlatView } from '../debug-picture/view';
 import type { FlatFrame, Hosts } from '../frame/hosts';
@@ -10,16 +12,66 @@ import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu'
 import type { Channels } from './bands';
 import { DEFAULT_METER, NEUTRAL_FILM, type Exposure, type NeutralFilmRecord } from './camera';
 import { Collector } from './collect';
-import type { LightMode } from './mode';
-import { composeUniformWords, METER_WORDS, packLightScene, RADIANCE_PIXEL_BYTES, type PackedLightScene } from './pack';
-import { composeCode, exposeCode, exposeUniformWords, screenCode } from './shader-code';
+import { galaxyPart } from '../volume/galaxies/part';
+import { SURFACE_HIT_FLOATS, type VolumeShaderPart } from './contract';
+import { rayReading, type LightMode } from './mode';
+import {
+  binUniformWords,
+  composeUniformWords,
+  createPackArenas,
+  defaultViewRows,
+  METER_WORDS,
+  packLightMatter,
+  RADIANCE_PIXEL_BYTES,
+  reprojectUniformWords,
+  resolveUniformWords,
+  type PackedMatter,
+} from './pack';
+import { reprojectTransform, snapshotCamera, type CameraSnap } from './reproject';
+import { binCode, composeCode, exposeCode, exposeUniformWords, reprojectCode, resolveCode, screenCode } from './shader-code';
+import {
+  computeBinLayout,
+  exactTilesPerSlice,
+  LIGHT_ROUNDS,
+  liveTilesPerFrame,
+  MAX_TILES_PER_SLICE,
+  METER_GROUP_PX,
+  planBinDispatches,
+  planComposeDispatches,
+  planRowDispatches,
+  UNIFORM_ALIGN_BYTES,
+  WORKGROUP_1D,
+  WORKGROUP_2D,
+  type BinLayout,
+  type BinPlan,
+  type DispatchChunk,
+} from './work-bounds';
+
+export { MAX_TILES_PER_SLICE };
+
+const OWN_PARTS: readonly VolumeShaderPart[] = [galaxyPart];
+
+const MEASURES = OWN_PARTS.flatMap(part => part.measure ? [{ hookId: part.hookId, ...part.measure }] : []);
+export const LIGHT_COMPUTE_PIPELINES = 17 + MEASURES.reduce((n, { entries }) => n + entries.length, 0);
+const MEASURED_BLOCKS = 2;
 
 export type ScreenFault = { readonly kind: 'screen'; readonly message: string };
 const fault = (cause: unknown): ScreenFault => ({ kind: 'screen', message: 'Could not present light. ' + String(cause) });
 
-// source: 16x16 tiles, cap per-frame tile batch to stay well below the 100 ms GPU guard on plain hardware.
-export const MAX_TILES_PER_SLICE = 64;
-export const MAX_WORK_PER_SLICE = 16_384;
+export interface GpuSurfaceHitTarget {
+  readonly width: number;
+  readonly height: number;
+  readonly strideFloats: typeof SURFACE_HIT_FLOATS;
+  readonly buffer: GPUBuffer;
+  markWritten(): void;
+}
+
+export interface SurfaceHitEncodeStep {
+  readonly target: GpuSurfaceHitTarget;
+  readonly encoder: GPUCommandEncoder;
+}
+
+export type GpuVolumeShaderPart = VolumeShaderPart;
 
 export interface GpuRadianceTarget {
   readonly width: number;
@@ -51,23 +103,67 @@ export interface GpuCameraChain<Optical = GpuRadianceTarget, Signal = Optical, D
   look(image: Developed, step: GpuCameraStep): Answer<GpuScreenTarget>;
 }
 
-type BufferUse = 'uniform' | 'read' | 'write';
-const BUFFER_TYPES: Readonly<Record<BufferUse, GPUBufferBindingType>> = { uniform: 'uniform', read: 'read-only-storage', write: 'storage' };
+type BufferUse = 'uniform' | 'dynamic-uniform' | 'read' | 'write';
+const BUFFER_TYPES: Readonly<Record<BufferUse, GPUBufferBindingType>> = {
+  uniform: 'uniform',
+  'dynamic-uniform': 'uniform',
+  read: 'read-only-storage',
+  write: 'storage',
+};
 
-function layoutOf(device: GPUDevice, label: string, visibility: GPUShaderStageFlags, uses: readonly BufferUse[]) {
+function layoutOf(
+  device: GPUDevice,
+  label: string,
+  visibility: GPUShaderStageFlags,
+  uses: readonly BufferUse[],
+) {
   const group = device.createBindGroupLayout({
-    label, entries: uses.map((use, binding) => ({ binding, visibility, buffer: { type: BUFFER_TYPES[use] } })),
+    label,
+    entries: uses.map((use, binding) => ({
+      binding,
+      visibility,
+      buffer: {
+        type: BUFFER_TYPES[use],
+        ...(use === 'dynamic-uniform' ? { hasDynamicOffset: true } : {}),
+      },
+    })),
   });
   return { group, pipeline: device.createPipelineLayout({ label, bindGroupLayouts: [group] }) };
 }
 
-function groupOf(device: GPUDevice, layout: GPUBindGroupLayout, buffers: readonly GPUBuffer[]): GPUBindGroup {
-  return device.createBindGroup({ layout, entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })) });
+function groupOf(
+  device: GPUDevice,
+  layout: GPUBindGroupLayout,
+  buffers: readonly GPUBuffer[],
+  dynamicUniformBytes?: number,
+): GPUBindGroup {
+  return device.createBindGroup({
+    layout,
+    entries: buffers.map((buffer, binding) => ({
+      binding,
+      resource: binding === 0 && dynamicUniformBytes !== undefined
+        ? { buffer, offset: 0, size: dynamicUniformBytes }
+        : { buffer },
+    })),
+  });
 }
 
 interface ScreenPipelines {
-  readonly layouts: Readonly<Record<'compose' | 'expose' | 'present', GPUBindGroupLayout>>;
-  readonly compose: GPUComputePipeline;
+  readonly layouts: Readonly<Record<'bin' | 'reproject' | 'compose' | 'resolve' | 'expose' | 'present' | 'measure', GPUBindGroupLayout>>;
+  readonly measures: readonly GPUComputePipeline[];
+  readonly binClearMeta: GPUComputePipeline;
+  readonly binClearSlots: GPUComputePipeline;
+  readonly binProject: GPUComputePipeline;
+  readonly binCountWide: GPUComputePipeline;
+  readonly binAllocTiles: GPUComputePipeline;
+  readonly binAllocPixels: GPUComputePipeline;
+  readonly binScatterDirect: GPUComputePipeline;
+  readonly binScatterWide: GPUComputePipeline;
+  readonly binAccumSlices: GPUComputePipeline;
+  readonly binFinalizePixels: GPUComputePipeline;
+  readonly reproject: GPUComputePipeline;
+  compose: GPUComputePipeline;
+  readonly resolve: GPUComputePipeline;
   readonly meterClear: GPUComputePipeline;
   readonly meterBins: GPUComputePipeline;
   readonly meterSolve: GPUComputePipeline;
@@ -75,45 +171,94 @@ interface ScreenPipelines {
   readonly present: GPURenderPipeline;
 }
 
-export async function openScreen(device: GPUDevice, format: GPUTextureFormat): Promise<Result<LightScreen, ScreenFault>> {
+export async function openScreen(
+  device: GPUDevice,
+  format: GPUTextureFormat,
+): Promise<Result<LightScreen, ScreenFault>> {
   const modules = attempt(() => ({
-    compose: device.createShaderModule({ label: 'Compose light tiles', code: composeCode() }),
+    bin: device.createShaderModule({ label: 'Bin light tiles', code: binCode() }),
+    reproject: device.createShaderModule({ label: 'Reproject light radiance', code: reprojectCode() }),
+    compose: device.createShaderModule({ label: 'Compose light tiles', code: composeCode(OWN_PARTS) }),
+    resolve: device.createShaderModule({ label: 'Resolve light radiance', code: resolveCode() }),
     expose: device.createShaderModule({ label: 'Expose light radiance', code: exposeCode() }),
     present: device.createShaderModule({ label: 'Read radiance', code: screenCode() }),
-    composeLayout: layoutOf(device, 'Compose light tiles', GPUShaderStage.COMPUTE, ['uniform', 'read', 'read', 'read', 'read', 'read', 'read', 'write']),
-    exposeLayout: layoutOf(device, 'Expose light radiance', GPUShaderStage.COMPUTE, ['uniform', 'read', 'write', 'write']),
+    measures: MEASURES.map(({ modules }) => device.createShaderModule({ label: 'Measure volumes', code: modules.join('\n') })),
+    measureLayout: layoutOf(device, 'Measure volumes', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'write']),
+    binLayout: layoutOf(device, 'Bin light tiles', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'read', 'write', 'write', 'write', 'write']),
+    reprojectLayout: layoutOf(device, 'Reproject light radiance', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'write']),
+    composeLayout: layoutOf(device, 'Compose light tiles', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'read', 'read', 'read', 'read', 'write', 'read']),
+    resolveLayout: layoutOf(device, 'Resolve light radiance', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'write']),
+    exposeLayout: layoutOf(device, 'Expose light radiance', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'write', 'write']),
     presentLayout: layoutOf(device, 'Read radiance', GPUShaderStage.FRAGMENT, ['read']),
   }), fault);
   if (!modules.ok) return modules;
-  const { compose, expose, present, composeLayout, exposeLayout, presentLayout } = modules.value;
+  const m = modules.value;
   const pipes = await compiled([
-    computePipeline(device, 'Compose light tiles', { label: 'Compose light tiles', layout: composeLayout.pipeline, compute: { module: compose, entryPoint: 'composeTile' } }),
-    computePipeline(device, 'Clear light meter', { label: 'Clear light meter', layout: exposeLayout.pipeline, compute: { module: expose, entryPoint: 'meterClear' } }),
-    computePipeline(device, 'Meter light bins', { label: 'Meter light bins', layout: exposeLayout.pipeline, compute: { module: expose, entryPoint: 'meterBins' } }),
-    computePipeline(device, 'Solve light exposure', { label: 'Solve light exposure', layout: exposeLayout.pipeline, compute: { module: expose, entryPoint: 'meterSolve' } }),
-    computePipeline(device, 'Develop light screen', { label: 'Develop light screen', layout: exposeLayout.pipeline, compute: { module: expose, entryPoint: 'developScreen' } }),
+    computePipeline(device, 'Clear bin metadata', { label: 'Clear bin metadata', layout: m.binLayout.pipeline, compute: { module: m.bin, entryPoint: 'binClearMeta' } }),
+    computePipeline(device, 'Clear point slots', { label: 'Clear point slots', layout: m.binLayout.pipeline, compute: { module: m.bin, entryPoint: 'binClearSlots' } }),
+    computePipeline(device, 'Project light primitives', { label: 'Project light primitives', layout: m.binLayout.pipeline, compute: { module: m.bin, entryPoint: 'binProject' } }),
+    computePipeline(device, 'Count wide primitives', { label: 'Count wide primitives', layout: m.binLayout.pipeline, compute: { module: m.bin, entryPoint: 'binCountWide' } }),
+    computePipeline(device, 'Allocate tile lists', { label: 'Allocate tile lists', layout: m.binLayout.pipeline, compute: { module: m.bin, entryPoint: 'binAllocTiles' } }),
+    computePipeline(device, 'Allocate pixel point slots', { label: 'Allocate pixel point slots', layout: m.binLayout.pipeline, compute: { module: m.bin, entryPoint: 'binAllocPixels' } }),
+    computePipeline(device, 'Scatter direct primitives', { label: 'Scatter direct primitives', layout: m.binLayout.pipeline, compute: { module: m.bin, entryPoint: 'binScatterDirect' } }),
+    computePipeline(device, 'Scatter wide primitives', { label: 'Scatter wide primitives', layout: m.binLayout.pipeline, compute: { module: m.bin, entryPoint: 'binScatterWide' } }),
+    computePipeline(device, 'Accumulate coalesced slices', { label: 'Accumulate coalesced slices', layout: m.binLayout.pipeline, compute: { module: m.bin, entryPoint: 'binAccumSlices' } }),
+    computePipeline(device, 'Finalize pixel point slots', { label: 'Finalize pixel point slots', layout: m.binLayout.pipeline, compute: { module: m.bin, entryPoint: 'binFinalizePixels' } }),
+    computePipeline(device, 'Reproject light radiance', { label: 'Reproject light radiance', layout: m.reprojectLayout.pipeline, compute: { module: m.reproject, entryPoint: 'reprojectPicture' } }),
+    computePipeline(device, 'Compose light tiles', { label: 'Compose light tiles', layout: m.composeLayout.pipeline, compute: { module: m.compose, entryPoint: 'composeTile' } }),
+    computePipeline(device, 'Resolve light radiance', { label: 'Resolve light radiance', layout: m.resolveLayout.pipeline, compute: { module: m.resolve, entryPoint: 'resolvePicture' } }),
+    computePipeline(device, 'Clear light meter', { label: 'Clear light meter', layout: m.exposeLayout.pipeline, compute: { module: m.expose, entryPoint: 'meterClear' } }),
+    computePipeline(device, 'Meter light bins', { label: 'Meter light bins', layout: m.exposeLayout.pipeline, compute: { module: m.expose, entryPoint: 'meterBins' } }),
+    computePipeline(device, 'Solve light exposure', { label: 'Solve light exposure', layout: m.exposeLayout.pipeline, compute: { module: m.expose, entryPoint: 'meterSolve' } }),
+    computePipeline(device, 'Develop light screen', { label: 'Develop light screen', layout: m.exposeLayout.pipeline, compute: { module: m.expose, entryPoint: 'developScreen' } }),
     renderPipeline(device, 'Read radiance', {
-      label: 'Read radiance', layout: presentLayout.pipeline,
-      vertex: { module: present, entryPoint: 'corner' },
-      fragment: { module: present, entryPoint: 'readPixel', targets: [{ format }] },
+      label: 'Read radiance', layout: m.presentLayout.pipeline,
+      vertex: { module: m.present, entryPoint: 'corner' },
+      fragment: { module: m.present, entryPoint: 'readPixel', targets: [{ format }] },
       depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' },
     }),
-  ]);
+    ...MEASURES.flatMap(({ entries }, i) => entries.map(entryPoint =>
+      computePipeline(device, 'Measure volumes ' + entryPoint, { label: 'Measure volumes', layout: m.measureLayout.pipeline, compute: { module: m.measures[i]!, entryPoint } }))),
+  ] as const);
   if (!pipes.ok) return failed(fault(pipes.error.message));
-  const [composePipe, meterClear, meterBins, meterSolve, developScreen, presentPipe] = pipes.value;
+  const [
+    binClearMeta, binClearSlots, binProject, binCountWide, binAllocTiles,
+    binAllocPixels, binScatterDirect, binScatterWide, binAccumSlices, binFinalizePixels,
+    reproject, compose, resolve,
+    meterClear, meterBins, meterSolve, developScreen, present, ...measures
+  ] = pipes.value;
   return succeeded(new LightScreen(device, {
-    layouts: { compose: composeLayout.group, expose: exposeLayout.group, present: presentLayout.group },
-    compose: composePipe,
-    meterClear,
-    meterBins,
-    meterSolve,
-    developScreen,
-    present: presentPipe,
+    layouts: {
+      bin: m.binLayout.group,
+      reproject: m.reprojectLayout.group,
+      compose: m.composeLayout.group,
+      resolve: m.resolveLayout.group,
+      expose: m.exposeLayout.group,
+      present: m.presentLayout.group,
+      measure: m.measureLayout.group,
+    },
+    measures,
+    binClearMeta, binClearSlots, binProject, binCountWide, binAllocTiles,
+    binAllocPixels, binScatterDirect, binScatterWide, binAccumSlices, binFinalizePixels,
+    reproject, compose, resolve,
+    meterClear, meterBins, meterSolve, developScreen, present,
   }));
 }
 
-interface PendingPicture {
-  readonly packed: PackedLightScene;
+interface FrameGeometry {
+  readonly width: number;
+  readonly height: number;
+  readonly focalPx: number;
+  readonly tilePx: number;
+  readonly tilesX: number;
+  readonly tilesY: number;
+  readonly tileCount: number;
+  readonly binLayout: BinLayout;
+  readonly binPlan: BinPlan;
+}
+
+interface PendingExact {
+  readonly geom: FrameGeometry;
   readonly bands: Bands;
   readonly channels: Channels;
   readonly sceneKey: string;
@@ -121,52 +266,121 @@ interface PendingPicture {
   mode: LightMode;
   gain: number;
   nextTile: number;
+  round: number;
+  readonly rounds: number;
   dispatches: number;
 }
 
-interface ScheduledSlice {
-  readonly firstTile: number;
-  readonly tileBatch: number;
-  readonly finishes: boolean;
-  readonly reexposeOnly: boolean;
-  readonly packed: PackedLightScene;
+interface ScheduledFrame {
+  readonly geom: FrameGeometry;
+  readonly matter: PackedMatter;
   readonly bands: Bands;
   readonly channels: Channels;
   readonly mode: LightMode;
   readonly gain: number;
   readonly key: string;
   readonly sceneKey: string;
+  readonly exact: boolean;
+  readonly runBin: boolean;
+  readonly runReproject: boolean;
+  readonly resetHistory: boolean;
+  readonly firstTile: number;
+  readonly tileBatch: number;
+  readonly stride: number;
+  readonly phase: number;
+  readonly round: number;
+  readonly runResolve: boolean;
+  readonly finishes: boolean;
+  readonly reexposeOnly: boolean;
+  readonly prevSnap?: CameraSnap;
+  readonly currSnap: CameraSnap;
+  readonly frames: FlatFrame['frames'];
+  readonly hasGpuSurfaceHits: boolean;
+  readonly settledAfter: boolean;
+}
+
+function chooseLiveStride(tileCount: number, override?: 1 | 2 | 4): 1 | 2 | 4 {
+  if (override) return override;
+  if (tileCount <= MAX_TILES_PER_SLICE) return 1;
+  if (tileCount <= MAX_TILES_PER_SLICE * 4) return 2;
+  return 4;
 }
 
 export class LightScreen {
   private readonly collector = new Collector();
+  private readonly arenas = createPackArenas();
+
+  private binUniform?: GPUBuffer;
+  private reprojectUniform?: GPUBuffer;
   private composeUniform?: GPUBuffer;
+  private resolveUniform?: GPUBuffer;
   private exposeUniform?: GPUBuffer;
+
   private viewsBuf?: GPUBuffer;
-  private tileDataBuf?: GPUBuffer;
+  private primIndexBuf?: GPUBuffer;
   private primBuf?: GPUBuffer;
+  private projBuf?: GPUBuffer;
+  private tileMetaBuf?: GPUBuffer;
+  private tileDataBuf?: GPUBuffer;
+  private ptAccumBuf?: GPUBuffer;
   private cloudLayersBuf?: GPUBuffer;
   private cloudDensityBuf?: GPUBuffer;
   private surfaceHitsBuf?: GPUBuffer;
-  private radianceBuf?: GPUBuffer;
+  private sparseBuf?: GPUBuffer;
+  private historyA?: GPUBuffer;
+  private historyB?: GPUBuffer;
   private meterBuf?: GPUBuffer;
   private readbackBuf?: GPUBuffer;
   private screenBuf?: GPUBuffer;
+
+  private binGroup?: GPUBindGroup;
   private composeGroup?: GPUBindGroup;
-  private exposeGroup?: GPUBindGroup;
+  private reprojectGroups: [GPUBindGroup | undefined, GPUBindGroup | undefined] = [undefined, undefined];
+  private resolveGroups: [GPUBindGroup | undefined, GPUBindGroup | undefined] = [undefined, undefined];
+  private exposeGroups: [GPUBindGroup | undefined, GPUBindGroup | undefined] = [undefined, undefined];
   private presentedBuf?: GPUBuffer;
   private presentGroup?: GPUBindGroup;
-  private pending?: PendingPicture;
-  private scheduled?: ScheduledSlice;
-  private completed?: { packed: PackedLightScene; bands: Bands; channels: Channels; sceneKey: string };
+  private volumeBuf?: GPUBuffer;
+  private measureUniform?: GPUBuffer;
+  private volumeKey = '';
+  private recompilingVolume = false;
+
+  private uniformScratch = new Uint32Array(UNIFORM_ALIGN_BYTES / 4);
+
+  private uploadedMatterKey = '';
+  private uploadedMatter?: PackedMatter;
+  private uploadedBands?: Bands;
+  private uploadedChannels?: Channels;
+
+  private exactMode = false;
+  liveStride?: 1 | 2 | 4;
+
+  private historySlot: 0 | 1 = 0;
+  private hasHistory = false;
+  private lastSnap?: CameraSnap;
+  private liveSceneKey = '';
+  private liveStrideActive: 1 | 2 | 4 = 1;
+  private livePhase = 0;
+  private liveTileCursor = 0;
+  private liveSweepStart = 0;
+  private liveRound = 0;
+  private liveSettled = false;
+  private liveFrameIndex = 0;
+
+  private pendingExact?: PendingExact;
+  private scheduled?: ScheduledFrame;
+  private completedExact?: { geom: FrameGeometry; matter: PackedMatter; bands: Bands; channels: Channels; sceneKey: string };
+
   private shownKey?: string;
   private shownWidth = 0;
   private shownHeight = 0;
   private shownReady = false;
+  private gpuSurfaceHitsWritten = false;
   private mapping = false;
   private copiedStats = false;
   private destroyed = false;
   private runChain?: (scene: GpuRadianceTarget, step: GpuCameraStep) => Answer<GpuScreenTarget>;
+
   readonly stats = {
     lightPixels: 0,
     raySamples: 0,
@@ -174,19 +388,50 @@ export class LightScreen {
     referenceWm2Sr: 0,
     lightTiles: 0,
     lightPasses: 0,
+    lightBinDispatches: 0,
+    lightComposeDispatches: 0,
+    lightMaxPtSlots: 0,
+    lightStride: 1,
+    lightExact: 0,
+    lightSettled: 0,
+    lightPageMs: 0,
+    lightGatherMs: 0,
+    lightPackMs: 0,
+    lightUploadMs: 0,
+    lightMatterUploadedBytes: 0,
+    lightPrimitiveCount: 0,
   };
 
-  constructor(private readonly device: GPUDevice, private readonly pipes: ScreenPipelines) {}
+  constructor(
+    private readonly device: GPUDevice,
+    private readonly pipes: ScreenPipelines,
+  ) {}
+
+  get exact(): boolean { return this.exactMode; }
+  set exact(on: boolean) {
+    if (this.exactMode === on) return;
+    this.exactMode = on;
+    this.pendingExact = undefined;
+    this.completedExact = undefined;
+    this.liveSceneKey = '';
+    this.liveSettled = false;
+    this.shownKey = undefined;
+  }
 
   get ready() { return this.shownReady && !!this.presentGroup; }
-  get waiting() { return !!this.pending || !!this.scheduled; }
+  get waiting() {
+    if (this.scheduled) return true;
+    if (this.exactMode) return !!this.pendingExact;
+    return this.shownReady && !this.liveSettled;
+  }
 
   get bytes() {
     let total = 0;
     for (const buf of [
-      this.composeUniform, this.exposeUniform, this.viewsBuf, this.tileDataBuf, this.primBuf,
-      this.cloudLayersBuf, this.cloudDensityBuf, this.surfaceHitsBuf, this.radianceBuf,
-      this.meterBuf, this.readbackBuf, this.screenBuf,
+      this.binUniform, this.reprojectUniform, this.composeUniform, this.resolveUniform, this.exposeUniform,
+      this.viewsBuf, this.primIndexBuf, this.primBuf, this.projBuf, this.tileMetaBuf, this.tileDataBuf, this.ptAccumBuf,
+      this.cloudLayersBuf, this.cloudDensityBuf, this.surfaceHitsBuf,
+      this.sparseBuf, this.historyA, this.historyB, this.meterBuf, this.readbackBuf, this.screenBuf, this.volumeBuf, this.measureUniform,
     ]) {
       total += buf?.size ?? 0;
     }
@@ -206,6 +451,49 @@ export class LightScreen {
     this.shownKey = undefined;
   }
 
+  syncVolumeParts(parts: readonly GpuVolumeShaderPart[], wake: () => void): void {
+    const key = parts.map(p => `${p.id}:${p.hookId}`).join(',');
+    if (key === this.volumeKey || this.recompilingVolume) return;
+    this.recompilingVolume = true;
+    const layout = this.device.createPipelineLayout({ label: 'Compose light tiles', bindGroupLayouts: [this.pipes.layouts.compose] });
+    const module = this.device.createShaderModule({ label: 'Compose light tiles', code: composeCode([...OWN_PARTS, ...parts]) });
+    heard(computePipeline(this.device, 'Compose light tiles', {
+      label: 'Compose light tiles',
+      layout,
+      compute: { module, entryPoint: 'composeTile' },
+    }).then(built => {
+      this.recompilingVolume = false;
+      if (this.destroyed || !built.ok) return;
+      this.pipes.compose = built.value;
+      this.volumeKey = key;
+      this.liveSceneKey = '';
+      this.shownKey = undefined;
+      wake();
+    }), 'Could not compile custom volume shader parts');
+  }
+
+  beginSurfaceHits(width: number, height: number): Result<GpuSurfaceHitTarget, ScreenFault> {
+    const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
+    const byteLength = Math.max(80, width * height * SURFACE_HIT_FLOATS * 4);
+    return attempt(() => {
+      const sh = this.ensureBuffer(this.surfaceHitsBuf, byteLength, storage, 'Picture surface hits');
+      this.surfaceHitsBuf = sh.buffer;
+      if (sh.changed) {
+        this.composeGroup = undefined;
+        this.reprojectGroups = [undefined, undefined];
+        this.resolveGroups = [undefined, undefined];
+      }
+      this.gpuSurfaceHitsWritten = false;
+      return {
+        width,
+        height,
+        strideFloats: SURFACE_HIT_FLOATS,
+        buffer: sh.buffer,
+        markWritten: () => { this.gpuSurfaceHitsWritten = true; },
+      } as GpuSurfaceHitTarget;
+    }, fault);
+  }
+
   private ensureBuffer(current: GPUBuffer | undefined, size: number, usage: GPUBufferUsageFlags, label: string): { buffer: GPUBuffer; changed: boolean } {
     const aligned = Math.max(16, Math.ceil(size / 16) * 16);
     if (current && current.size >= aligned) return { buffer: current, changed: false };
@@ -213,35 +501,86 @@ export class LightScreen {
     return { buffer: this.device.createBuffer({ label, size: aligned, usage }), changed: true };
   }
 
-  private uploadPacked(packed: PackedLightScene): Result<void, ScreenFault> {
+  private scratchFor(slots: number): Uint32Array<ArrayBuffer> {
+    const wordsNeeded = Math.max(1, slots) * (UNIFORM_ALIGN_BYTES / 4);
+    if (this.uniformScratch.length < wordsNeeded) {
+      this.uniformScratch = new Uint32Array(wordsNeeded);
+    }
+    return this.uniformScratch.subarray(0, wordsNeeded);
+  }
+
+  private ensureFrameBuffers(
+    geom: FrameGeometry,
+    viewsBytes: number,
+    matter: PackedMatter,
+    uploadMatter: boolean,
+    uploadViews: Float32Array<ArrayBuffer>,
+    hasGpuSurfaceHits: boolean,
+    composeChunks: number,
+    rowChunks: number,
+    limit: number,
+  ): Result<number, ScreenFault> {
     const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     const uniform = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
-    const pixels = packed.width * packed.height;
+    const { binLayout, binPlan } = geom;
+    const pixels = binLayout.pixelCount;
+    const projBytes = binLayout.projFloats * 4;
+    const tileMetaBytes = binLayout.metaWords * 4;
+    const tileDataBytes = binLayout.tileDataWords * 4;
+    const ptAccumBytes = binLayout.ptAccumWords * 4;
+    const radBytes = pixels * RADIANCE_PIXEL_BYTES;
+    const surfBytes = Math.max(matter.surfaceHits.byteLength, hasGpuSurfaceHits ? pixels * SURFACE_HIT_FLOATS * 4 : 80);
+
     return attempt(() => {
+      let binDirty = false;
       let composeDirty = false;
+      let reprojDirty = false;
+      let resolveDirty = false;
       let exposeDirty = false;
       let presentDirty = false;
 
-      const cu = this.ensureBuffer(this.composeUniform, 48, uniform, 'Compose uniform');
+      const binUniformBytes = Math.max(1, binPlan.totalDispatches) * UNIFORM_ALIGN_BYTES;
+      const rowUniformBytes = Math.max(1, rowChunks) * UNIFORM_ALIGN_BYTES;
+      const compUniformBytes = Math.max(1, composeChunks) * UNIFORM_ALIGN_BYTES;
+
+      const bu = this.ensureBuffer(this.binUniform, binUniformBytes, uniform, 'Bin uniform');
+      this.binUniform = bu.buffer; binDirty ||= bu.changed;
+      const ru = this.ensureBuffer(this.reprojectUniform, rowUniformBytes, uniform, 'Reproject uniform');
+      this.reprojectUniform = ru.buffer; reprojDirty ||= ru.changed;
+      const cu = this.ensureBuffer(this.composeUniform, compUniformBytes, uniform, 'Compose uniform');
       this.composeUniform = cu.buffer; composeDirty ||= cu.changed;
-      const eu = this.ensureBuffer(this.exposeUniform, 64, uniform, 'Expose uniform');
+      const rsu = this.ensureBuffer(this.resolveUniform, rowUniformBytes, uniform, 'Resolve uniform');
+      this.resolveUniform = rsu.buffer; resolveDirty ||= rsu.changed;
+      const eu = this.ensureBuffer(this.exposeUniform, rowUniformBytes, uniform, 'Expose uniform');
       this.exposeUniform = eu.buffer; exposeDirty ||= eu.changed;
 
-      const vw = this.ensureBuffer(this.viewsBuf, packed.views.byteLength, storage, 'Picture views');
-      this.viewsBuf = vw.buffer; composeDirty ||= vw.changed;
-      const td = this.ensureBuffer(this.tileDataBuf, packed.tileData.byteLength, storage, 'Picture tiles');
-      this.tileDataBuf = td.buffer; composeDirty ||= td.changed;
-      const pr = this.ensureBuffer(this.primBuf, packed.primitives.byteLength, storage, 'Picture primitives');
-      this.primBuf = pr.buffer; composeDirty ||= pr.changed;
-      const cl = this.ensureBuffer(this.cloudLayersBuf, packed.cloudLayers.byteLength, storage, 'Picture cloud layers');
+      const vw = this.ensureBuffer(this.viewsBuf, Math.max(96, viewsBytes), storage, 'Picture views');
+      this.viewsBuf = vw.buffer; binDirty ||= vw.changed; composeDirty ||= vw.changed;
+      const pi = this.ensureBuffer(this.primIndexBuf, matter.primIndex.byteLength, storage, 'Picture primitive index');
+      this.primIndexBuf = pi.buffer; binDirty ||= pi.changed;
+      const pr = this.ensureBuffer(this.primBuf, matter.primitives.byteLength, storage, 'Picture primitives');
+      this.primBuf = pr.buffer; binDirty ||= pr.changed; composeDirty ||= pr.changed;
+      const pj = this.ensureBuffer(this.projBuf, projBytes, storage, 'Picture projected primitives');
+      this.projBuf = pj.buffer; binDirty ||= pj.changed;
+      const tm = this.ensureBuffer(this.tileMetaBuf, tileMetaBytes, storage, 'Picture tile counters');
+      this.tileMetaBuf = tm.buffer; binDirty ||= tm.changed;
+      const td = this.ensureBuffer(this.tileDataBuf, tileDataBytes, storage, 'Picture tiles');
+      this.tileDataBuf = td.buffer; binDirty ||= td.changed; composeDirty ||= td.changed;
+      const pa = this.ensureBuffer(this.ptAccumBuf, ptAccumBytes, storage, 'Picture point accumulators');
+      this.ptAccumBuf = pa.buffer; binDirty ||= pa.changed;
+      const cl = this.ensureBuffer(this.cloudLayersBuf, matter.cloudLayers.byteLength, storage, 'Picture cloud layers');
       this.cloudLayersBuf = cl.buffer; composeDirty ||= cl.changed;
-      const cd = this.ensureBuffer(this.cloudDensityBuf, packed.cloudDensity.byteLength, storage, 'Picture cloud density');
+      const cd = this.ensureBuffer(this.cloudDensityBuf, matter.cloudDensity.byteLength, storage, 'Picture cloud density');
       this.cloudDensityBuf = cd.buffer; composeDirty ||= cd.changed;
-      const sh = this.ensureBuffer(this.surfaceHitsBuf, packed.surfaceHits.byteLength, storage, 'Picture surface hits');
-      this.surfaceHitsBuf = sh.buffer; composeDirty ||= sh.changed;
+      const sh = this.ensureBuffer(this.surfaceHitsBuf, surfBytes, storage, 'Picture surface hits');
+      this.surfaceHitsBuf = sh.buffer; composeDirty ||= sh.changed; reprojDirty ||= sh.changed; resolveDirty ||= sh.changed;
 
-      const rd = this.ensureBuffer(this.radianceBuf, pixels * RADIANCE_PIXEL_BYTES, storage, 'Linear spectral radiance');
-      this.radianceBuf = rd.buffer; composeDirty ||= rd.changed; exposeDirty ||= rd.changed;
+      const sp = this.ensureBuffer(this.sparseBuf, radBytes, storage, 'Sparse spectral radiance');
+      this.sparseBuf = sp.buffer; composeDirty ||= sp.changed; reprojDirty ||= sp.changed; resolveDirty ||= sp.changed;
+      const ha = this.ensureBuffer(this.historyA, radBytes, storage, 'History radiance A');
+      this.historyA = ha.buffer; reprojDirty ||= ha.changed; resolveDirty ||= ha.changed; exposeDirty ||= ha.changed;
+      const hb = this.ensureBuffer(this.historyB, radBytes, storage, 'History radiance B');
+      this.historyB = hb.buffer; reprojDirty ||= hb.changed; resolveDirty ||= hb.changed; exposeDirty ||= hb.changed;
 
       const mt = this.ensureBuffer(this.meterBuf, METER_WORDS * 4, storage | GPUBufferUsage.COPY_SRC, 'Light exposure meter');
       this.meterBuf = mt.buffer; exposeDirty ||= mt.changed;
@@ -253,26 +592,63 @@ export class LightScreen {
       const sc = this.ensureBuffer(this.screenBuf, 4 * (1 + pixels), storage, 'Developed light screen');
       this.screenBuf = sc.buffer; exposeDirty ||= sc.changed; presentDirty ||= sc.changed;
 
-      this.device.queue.writeBuffer(this.viewsBuf, 0, packed.views);
-      this.device.queue.writeBuffer(this.tileDataBuf, 0, packed.tileData);
-      this.device.queue.writeBuffer(this.primBuf, 0, packed.primitives);
-      this.device.queue.writeBuffer(this.cloudLayersBuf, 0, packed.cloudLayers);
-      this.device.queue.writeBuffer(this.cloudDensityBuf, 0, packed.cloudDensity);
-      this.device.queue.writeBuffer(this.surfaceHitsBuf, 0, packed.surfaceHits);
+      const { volumes } = this.arenas, room = 16 * volumes.vec4s;
+      const vs = this.ensureBuffer(this.volumeBuf, room > (this.volumeBuf?.size ?? 0) ? Math.min(limit, Math.ceil(1.25 * room)) : room, storage, 'Volumes');
+      this.volumeBuf = vs.buffer; composeDirty ||= vs.changed;
+      if (vs.changed) volumes.forget();
 
+      this.device.queue.writeBuffer(this.viewsBuf, 0, uploadViews);
+      let matterBytes = 0;
+      for (const { vec4, data } of volumes.writes()) {
+        this.device.queue.writeBuffer(this.volumeBuf, 16 * vec4, data as Float32Array<ArrayBuffer>);
+        matterBytes += data.byteLength;
+      }
+      if (uploadMatter) {
+        this.device.queue.writeBuffer(this.primIndexBuf, 0, matter.primIndex);
+        this.device.queue.writeBuffer(this.primBuf, 0, matter.primitives);
+        this.device.queue.writeBuffer(this.cloudLayersBuf, 0, matter.cloudLayers);
+        this.device.queue.writeBuffer(this.cloudDensityBuf, 0, matter.cloudDensity);
+        matterBytes = matter.primIndex.byteLength + matter.primitives.byteLength + matter.cloudLayers.byteLength + matter.cloudDensity.byteLength;
+        if (matter.hasSurfaceHits) {
+          this.device.queue.writeBuffer(this.surfaceHitsBuf, 0, matter.surfaceHits);
+          matterBytes += matter.surfaceHits.byteLength;
+        }
+      }
+
+      if (binDirty || !this.binGroup) {
+        this.binGroup = groupOf(this.device, this.pipes.layouts.bin, [
+          this.binUniform, this.viewsBuf, this.primIndexBuf, this.primBuf, this.projBuf, this.tileMetaBuf, this.tileDataBuf, this.ptAccumBuf,
+        ], UNIFORM_ALIGN_BYTES);
+      }
       if (composeDirty || !this.composeGroup) {
         this.composeGroup = groupOf(this.device, this.pipes.layouts.compose, [
           this.composeUniform, this.viewsBuf, this.tileDataBuf, this.primBuf,
-          this.cloudLayersBuf, this.cloudDensityBuf, this.surfaceHitsBuf, this.radianceBuf,
-        ]);
+          this.cloudLayersBuf, this.cloudDensityBuf, this.surfaceHitsBuf, this.sparseBuf, this.volumeBuf,
+        ], UNIFORM_ALIGN_BYTES);
       }
-      if (exposeDirty || !this.exposeGroup) {
-        this.exposeGroup = groupOf(this.device, this.pipes.layouts.expose, [this.exposeUniform, this.radianceBuf, this.meterBuf, this.screenBuf]);
+      if (reprojDirty || !this.reprojectGroups[0] || !this.reprojectGroups[1]) {
+        this.reprojectGroups = [
+          groupOf(this.device, this.pipes.layouts.reproject, [this.reprojectUniform, this.historyA, this.surfaceHitsBuf, this.sparseBuf], UNIFORM_ALIGN_BYTES),
+          groupOf(this.device, this.pipes.layouts.reproject, [this.reprojectUniform, this.historyB, this.surfaceHitsBuf, this.sparseBuf], UNIFORM_ALIGN_BYTES),
+        ];
+      }
+      if (resolveDirty || !this.resolveGroups[0] || !this.resolveGroups[1]) {
+        this.resolveGroups = [
+          groupOf(this.device, this.pipes.layouts.resolve, [this.resolveUniform, this.sparseBuf, this.surfaceHitsBuf, this.historyA], UNIFORM_ALIGN_BYTES),
+          groupOf(this.device, this.pipes.layouts.resolve, [this.resolveUniform, this.sparseBuf, this.surfaceHitsBuf, this.historyB], UNIFORM_ALIGN_BYTES),
+        ];
+      }
+      if (exposeDirty || !this.exposeGroups[0] || !this.exposeGroups[1]) {
+        this.exposeGroups = [
+          groupOf(this.device, this.pipes.layouts.expose, [this.exposeUniform, this.historyA, this.meterBuf, this.screenBuf], UNIFORM_ALIGN_BYTES),
+          groupOf(this.device, this.pipes.layouts.expose, [this.exposeUniform, this.historyB, this.meterBuf, this.screenBuf], UNIFORM_ALIGN_BYTES),
+        ];
       }
       if (presentDirty || !this.presentGroup) {
         this.presentedBuf = this.screenBuf;
         this.presentGroup = groupOf(this.device, this.pipes.layouts.present, [this.screenBuf]);
       }
+      return matterBytes;
     }, fault);
   }
 
@@ -284,159 +660,594 @@ export class LightScreen {
     mode: LightMode,
     wake: () => void,
   ): Result<boolean, ScreenFault> {
+    const startMs = profileMs();
     const { width, height } = frame.camera;
+    const focalPx = cameraFocalPx(frame.camera);
+    const tilePx = VT_INTERIOR;
+    const limit = Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize);
+    if (!(width > 0 && height > 0 && focalPx > 0)) {
+      return failed(fault('Supply positive image dimensions and focal length.'));
+    }
+    const radianceBytes = width * height * RADIANCE_PIXEL_BYTES;
+    const screenBytes = 4 * (1 + width * height);
+    if (Math.max(radianceBytes, screenBytes) > limit) {
+      return failed(fault('Reduce the image size to fit the device storage limit.'));
+    }
+
+    const volumeParts = hosts.volumeShaderParts();
+    if (volumeParts.length > 0 || this.volumeKey.length > 0) {
+      this.syncVolumeParts(volumeParts, wake);
+    }
+
     const gain = light.gain;
-    const sceneKey = [frame.reading?.selectionId, cameraViewKey(frame.camera), light.revision].join('/');
+    const exact = this.exactMode;
+    this.collector.light.observe(light.observation);
+    this.collector.light.bands = light.bands;
+    this.collector.light.gain = light.gain;
+    this.collector.dark = mode === 'dark-matter';
+
+    const matterSig = this.collector.matterSignature(frame, hosts);
+    const sceneKey = [matterSig, cameraViewKey(frame.camera), Math.max(1, rayReading(mode)), exact ? 'exact' : 'live'].join('/');
     const key = [sceneKey, mode, gain].join('/');
 
     if (this.shownReady && (this.shownWidth !== width || this.shownHeight !== height)) {
       this.shownReady = false;
       this.shownKey = undefined;
-      this.completed = undefined;
+      this.hasHistory = false;
+      this.lastSnap = undefined;
+      this.liveSceneKey = '';
+      this.liveSettled = false;
+      this.completedExact = undefined;
+      this.pendingExact = undefined;
     }
 
-    if (this.pending && this.pending.sceneKey !== sceneKey) {
-      this.pending = undefined;
+    let gatherMs = 0;
+    let packMs = 0;
+    let uploadMatter = false;
+    if (matterSig !== this.uploadedMatterKey || !this.uploadedMatter || !this.uploadedBands || !this.uploadedChannels) {
+      const gStart = profileMs();
+      const collected = this.collector.collectMatter(frame, hosts);
+      gatherMs = profileMs() - gStart;
+      if (!collected.ok) return failed(fault(JSON.stringify(collected.error)));
+      const pStart = profileMs();
+      const packed = packLightMatter(collected.value, limit, this.arenas);
+      packMs = profileMs() - pStart;
+      if (!packed.ok) return failed(fault(packed.error.kind === 'outside-law' ? packed.error.says : JSON.stringify(packed.error)));
+      this.uploadedMatter = packed.value;
+      this.uploadedBands = collected.value.bands;
+      this.uploadedChannels = collected.value.channels;
+      this.uploadedMatterKey = matterSig;
+      uploadMatter = true;
     }
 
-    if (!this.pending) {
-      if (key === this.shownKey) return succeeded(frame.force);
-      if (this.completed && this.completed.sceneKey === sceneKey) {
-        this.scheduled = {
-          firstTile: 0,
-          tileBatch: 0,
-          finishes: true,
-          reexposeOnly: true,
-          packed: this.completed.packed,
-          bands: this.completed.bands,
-          channels: this.completed.channels,
+    this.arenas.volumes.refresh(frame.scene.volumes);
+
+    const matter = this.uploadedMatter;
+    const bands = this.uploadedBands;
+    const channels = this.uploadedChannels;
+    const layoutRes = computeBinLayout(width, height, tilePx, matter.primitiveCount, matter.generalCount, limit);
+    if (!layoutRes.ok) return failed(fault(layoutRes.error.kind === 'outside-law' ? layoutRes.error.says : JSON.stringify(layoutRes.error)));
+    const binLayout = layoutRes.value;
+    const binPlan = planBinDispatches(binLayout);
+    const geom: FrameGeometry = {
+      width,
+      height,
+      focalPx,
+      tilePx,
+      tilesX: binLayout.tilesX,
+      tilesY: binLayout.tilesY,
+      tileCount: binLayout.tileCount,
+      binLayout,
+      binPlan,
+    };
+    const rowChunkCount = planRowDispatches(width, height).length;
+    const viewFloats = view.rows.count > 0
+      ? view.rows.floats.subarray(0, view.rows.count * view.rows.stride)
+      : defaultViewRows({ width, height, focalPx });
+    const hasGpuSurfaceHits = hosts.hasSurfaceHitEncoders;
+    const currSnap = snapshotCamera(frame.camera, frame.frames);
+
+    if (exact) {
+      if (this.pendingExact && this.pendingExact.sceneKey !== sceneKey) {
+        this.pendingExact = undefined;
+      }
+      if (!this.pendingExact) {
+        if (key === this.shownKey && !uploadMatter) {
+          this.recordPageStats(startMs, gatherMs, packMs, 0, 0, matter.primitiveCount, binLayout.maxPtSlots, 1, true, true);
+          return succeeded(frame.force);
+        }
+        if (this.completedExact && this.completedExact.sceneKey === sceneKey && !uploadMatter) {
+          this.scheduled = {
+            geom: this.completedExact.geom,
+            matter,
+            bands,
+            channels,
+            mode,
+            gain,
+            key,
+            sceneKey,
+            exact: true,
+            runBin: false,
+            runReproject: false,
+            resetHistory: false,
+            firstTile: 0,
+            tileBatch: 0,
+            stride: 1,
+            phase: 0,
+            round: 0,
+            runResolve: false,
+            finishes: true,
+            reexposeOnly: true,
+            prevSnap: this.lastSnap,
+            currSnap,
+            frames: frame.frames,
+            hasGpuSurfaceHits,
+            settledAfter: true,
+          };
+          this.recordPageStats(startMs, gatherMs, packMs, 0, 0, matter.primitiveCount, binLayout.maxPtSlots, 1, true, true);
+          return succeeded(true);
+        }
+        this.pendingExact = {
+          geom,
+          bands,
+          channels,
+          sceneKey,
+          key,
           mode,
           gain,
-          key,
-          sceneKey,
+          nextTile: 0,
+          round: 0,
+          rounds: matter.customCount > 0 ? LIGHT_ROUNDS : 1,
+          dispatches: 0,
         };
-        return succeeded(true);
+      } else {
+        this.pendingExact.key = key;
+        this.pendingExact.mode = mode;
+        this.pendingExact.gain = gain;
       }
-      this.collector.light.observe(light.observation);
-      this.collector.light.bands = light.bands;
-      this.collector.light.gain = light.gain;
-      const collected = this.collector.collectScene(frame, view, hosts);
-      if (!collected.ok) return failed(fault(JSON.stringify(collected.error)));
-      const limit = Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize);
-      const packed = packLightScene(collected.value, view, limit);
-      if (!packed.ok) return failed(fault(packed.error.kind === 'outside-law' ? packed.error.says : JSON.stringify(packed.error)));
-      const uploaded = this.uploadPacked(packed.value);
+
+      const job = this.pendingExact;
+      const firstTile = job.nextTile;
+      const sliceCap = exactTilesPerSlice(geom.tilePx, matter.generalCount, matter.lampCount, matter.customCount);
+      const tileBatch = Math.min(sliceCap, geom.tileCount - firstTile);
+      const finishes = firstTile + tileBatch >= geom.tileCount;
+      const composeChunkCount = planComposeDispatches(firstTile, tileBatch, geom.tilePx, 1, matter.generalCount, matter.lampCount, matter.customCount).length;
+
+      const upStart = profileMs();
+      const uploaded = this.ensureFrameBuffers(geom, viewFloats.byteLength, matter, uploadMatter, viewFloats, hasGpuSurfaceHits, composeChunkCount, rowChunkCount, limit);
+      const uploadMs = profileMs() - upStart;
       if (!uploaded.ok) return uploaded;
-      this.pending = {
-        packed: packed.value,
-        bands: collected.value.bands,
-        channels: collected.value.channels,
-        sceneKey,
-        key,
-        mode,
-        gain,
-        nextTile: 0,
-        dispatches: 0,
+
+      this.scheduled = {
+        geom,
+        matter,
+        bands,
+        channels,
+        mode: job.mode,
+        gain: job.gain,
+        key: job.key,
+        sceneKey: job.sceneKey,
+        exact: true,
+        runBin: firstTile === 0,
+        runReproject: false,
+        resetHistory: false,
+        firstTile,
+        tileBatch,
+        stride: 1,
+        phase: 0,
+        round: job.round,
+        runResolve: finishes,
+        finishes,
+        reexposeOnly: false,
+        prevSnap: this.lastSnap,
+        currSnap,
+        frames: frame.frames,
+        hasGpuSurfaceHits,
+        settledAfter: finishes,
       };
-    } else {
-      this.pending.key = key;
-      this.pending.mode = mode;
-      this.pending.gain = gain;
+      if (!finishes || job.round + 1 < job.rounds) wake();
+      this.recordPageStats(startMs, gatherMs, packMs, uploadMs, uploaded.value, matter.primitiveCount, binLayout.maxPtSlots, 1, true, finishes);
+      return succeeded(true);
     }
 
-    const job = this.pending;
-    const { packed } = job;
-    const firstTile = job.nextTile;
-    let tileBatch = 0;
-    let work = 0;
-    while (firstTile + tileBatch < packed.tileCount && tileBatch < MAX_TILES_PER_SLICE) {
-      const nextWork = packed.tileWork[firstTile + tileBatch]!;
-      if (tileBatch > 0 && work + nextWork > MAX_WORK_PER_SLICE) break;
-      work += nextWork;
-      tileBatch++;
+    const sameLiveScene = this.liveSceneKey === sceneKey && !uploadMatter;
+    if (sameLiveScene && this.liveSettled) {
+      if (key === this.shownKey) {
+        this.recordPageStats(startMs, gatherMs, packMs, 0, 0, matter.primitiveCount, binLayout.maxPtSlots, this.liveStrideActive, false, true);
+        return succeeded(frame.force);
+      }
+      this.scheduled = {
+        geom,
+        matter,
+        bands,
+        channels,
+        mode,
+        gain,
+        key,
+        sceneKey,
+        exact: false,
+        runBin: false,
+        runReproject: false,
+        resetHistory: false,
+        firstTile: 0,
+        tileBatch: 0,
+        stride: 1,
+        phase: 0,
+        round: 0,
+        runResolve: false,
+        finishes: true,
+        reexposeOnly: true,
+        prevSnap: this.lastSnap,
+        currSnap,
+        frames: frame.frames,
+        hasGpuSurfaceHits,
+        settledAfter: true,
+      };
+      this.recordPageStats(startMs, gatherMs, packMs, 0, 0, matter.primitiveCount, binLayout.maxPtSlots, this.liveStrideActive, false, true);
+      return succeeded(true);
     }
-    const finishes = firstTile + tileBatch >= packed.tileCount;
-    const wrote = attempt(() => {
-      this.device.queue.writeBuffer(this.composeUniform!, 0, composeUniformWords(packed, firstTile, tileBatch));
-    }, fault);
-    if (!wrote.ok) return wrote;
+
+    const stride = chooseLiveStride(geom.tileCount, this.liveStride);
+    const isNewScene = !sameLiveScene;
+    if (isNewScene) {
+      this.liveSceneKey = sceneKey;
+      this.liveStrideActive = stride;
+      this.livePhase = 0;
+      this.liveRound = 0;
+      if (this.liveTileCursor >= geom.tileCount) this.liveTileCursor = 0;
+      this.liveSweepStart = this.liveTileCursor;
+      this.liveSettled = false;
+    }
+
+    const activeStride = this.liveStrideActive;
+    const batchTiles = liveTilesPerFrame(geom.tilePx, activeStride, matter.generalCount, matter.lampCount, matter.customCount);
+    const firstTile = this.liveTileCursor, sweepStart = this.liveSweepStart;
+    const actualBatch = Math.min(batchTiles, (firstTile < sweepStart ? sweepStart : geom.tileCount) - firstTile);
+    const composeChunkCount = planComposeDispatches(firstTile, actualBatch, geom.tilePx, activeStride, matter.generalCount, matter.lampCount, matter.customCount).length;
+
+    const upStart = profileMs();
+    const uploaded = this.ensureFrameBuffers(geom, viewFloats.byteLength, matter, uploadMatter, viewFloats, hasGpuSurfaceHits, composeChunkCount, rowChunkCount, limit);
+    const uploadMs = profileMs() - upStart;
+    if (!uploaded.ok) return uploaded;
+
+    const nextCursor = firstTile + actualBatch >= geom.tileCount ? 0 : firstTile + actualBatch;
+    const phaseNow = this.livePhase;
+    const roundNow = this.liveRound;
+    const sweeps = phaseNow + (nextCursor === sweepStart ? 1 : 0);
+    const endsRound = sweeps >= activeStride * activeStride;
+    const nextPhase = endsRound ? 0 : sweeps;
+    const settledAfter = endsRound && roundNow + 1 >= (matter.customCount > 0 ? LIGHT_ROUNDS : 1);
+    if (endsRound) this.liveRound = roundNow + 1;
+
+    this.liveTileCursor = nextCursor;
+    this.livePhase = nextPhase;
+    this.liveSettled = settledAfter;
+
+    const runReproject = isNewScene && activeStride > 1;
+    const resetHistory = !this.hasHistory || uploadMatter;
+
     this.scheduled = {
+      geom,
+      matter,
+      bands,
+      channels,
+      mode,
+      gain,
+      key,
+      sceneKey,
+      exact: false,
+      runBin: isNewScene,
+      runReproject,
+      resetHistory,
       firstTile,
-      tileBatch,
-      finishes,
+      tileBatch: actualBatch,
+      stride: activeStride,
+      phase: phaseNow,
+      round: roundNow,
+      runResolve: true,
+      finishes: true,
       reexposeOnly: false,
-      packed,
-      bands: job.bands,
-      channels: job.channels,
-      mode: job.mode,
-      gain: job.gain,
-      key: job.key,
-      sceneKey: job.sceneKey,
+      prevSnap: this.lastSnap,
+      currSnap,
+      frames: frame.frames,
+      hasGpuSurfaceHits,
+      settledAfter,
     };
-    if (!finishes) wake();
+
+    if (!settledAfter) wake();
+    this.recordPageStats(startMs, gatherMs, packMs, uploadMs, uploaded.value, matter.primitiveCount, binLayout.maxPtSlots, activeStride, false, settledAfter);
     return succeeded(true);
   }
 
-  private runDefaultCamera(encoder: GPUCommandEncoder, width: number, height: number, mode: LightMode, exposure: Exposure, film: NeutralFilmRecord): GpuScreenTarget {
-    this.device.queue.writeBuffer(this.exposeUniform!, 0, exposeUniformWords(width, height, mode, exposure, film));
-    const gx = Math.ceil(width / 8);
-    const gy = Math.ceil(height / 8);
+  private recordPageStats(
+    startMs: number,
+    gatherMs: number,
+    packMs: number,
+    uploadMs: number,
+    matterBytes: number,
+    primCount: number,
+    maxPtSlots: number,
+    stride: number,
+    exact: boolean,
+    settled: boolean,
+  ): void {
+    this.stats.lightGatherMs = gatherMs;
+    this.stats.lightPackMs = packMs;
+    this.stats.lightUploadMs = uploadMs;
+    this.stats.lightPageMs = profileMs() - startMs;
+    this.stats.lightMatterUploadedBytes = matterBytes;
+    this.stats.lightPrimitiveCount = primCount;
+    this.stats.lightMaxPtSlots = maxPtSlots;
+    this.stats.lightStride = stride;
+    this.stats.lightExact = exact ? 1 : 0;
+    this.stats.lightSettled = settled ? 1 : 0;
+  }
+
+  private runDefaultCamera(
+    encoder: GPUCommandEncoder,
+    width: number,
+    height: number,
+    mode: LightMode,
+    exposure: Exposure,
+    film: NeutralFilmRecord,
+    exposeGroup: GPUBindGroup,
+  ): GpuScreenTarget {
+    const rowChunks = planRowDispatches(width, height);
+    const strideWords = UNIFORM_ALIGN_BYTES / 4;
+    const scratch = this.scratchFor(rowChunks.length);
+    for (let i = 0; i < rowChunks.length; i++) {
+      const chunk = rowChunks[i]!;
+      scratch.set(exposeUniformWords(width, height, mode, exposure, film, chunk.rowStart, chunk.rowCount), i * strideWords);
+    }
+    this.device.queue.writeBuffer(this.exposeUniform!, 0, scratch);
+    const gx = Math.ceil(width / WORKGROUP_2D);
+    const gxMeter = Math.ceil(width / METER_GROUP_PX);
     const pass = encoder.beginComputePass({ label: 'Expose light picture' });
     pass.setPipeline(this.pipes.meterClear);
-    pass.setBindGroup(0, this.exposeGroup!);
-    pass.dispatchWorkgroups(Math.ceil(METER_WORDS / 64), 1, 1);
+    pass.setBindGroup(0, exposeGroup, [0]);
+    pass.dispatchWorkgroups(Math.ceil(METER_WORDS / WORKGROUP_1D), 1, 1);
     pass.setPipeline(this.pipes.meterBins);
-    pass.dispatchWorkgroups(gx, gy, 1);
+    for (let i = 0; i < rowChunks.length; i++) {
+      pass.setBindGroup(0, exposeGroup, [i * UNIFORM_ALIGN_BYTES]);
+      pass.dispatchWorkgroups(gxMeter, Math.ceil(rowChunks[i]!.rowCount / METER_GROUP_PX), 1);
+    }
     pass.setPipeline(this.pipes.meterSolve);
+    pass.setBindGroup(0, exposeGroup, [0]);
     pass.dispatchWorkgroups(1, 1, 1);
     pass.setPipeline(this.pipes.developScreen);
-    pass.dispatchWorkgroups(gx, gy, 1);
+    for (let i = 0; i < rowChunks.length; i++) {
+      pass.setBindGroup(0, exposeGroup, [i * UNIFORM_ALIGN_BYTES]);
+      pass.dispatchWorkgroups(gx, Math.ceil(rowChunks[i]!.rowCount / WORKGROUP_2D), 1);
+    }
     pass.end();
     return { width, height, buffer: this.screenBuf!, meter: this.meterBuf! };
+  }
+
+  private encodeMeasures(encoder: GPUCommandEncoder, matter: PackedMatter): void {
+    const { volumes } = this.arenas, todo = matter.customBlocks.filter(({ keys }) => volumes.measured(keys.slice(0, MEASURED_BLOCKS)));
+    if (!todo.length) return;
+    const strideWords = UNIFORM_ALIGN_BYTES / 4, scratch = this.scratchFor(todo.length);
+    todo.forEach(({ keys }, i) => { for (let k = 0; k < 4; k++) scratch[i * strideWords + k] = keys[k] ? volumes.first(keys[k]!) : 0; });
+    this.measureUniform = this.ensureBuffer(this.measureUniform, todo.length * UNIFORM_ALIGN_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, 'Volume measures').buffer;
+    this.device.queue.writeBuffer(this.measureUniform, 0, scratch);
+    const group = groupOf(this.device, this.pipes.layouts.measure, [this.measureUniform, this.volumeBuf!], UNIFORM_ALIGN_BYTES);
+    const pass = encoder.beginComputePass({ label: 'Measure volumes' });
+    todo.forEach(({ hookId }, i) => {
+      let at = 0;
+      for (const { hookId: own, entries } of MEASURES) {
+        if (own === hookId) for (let k = 0; k < entries.length; k++) {
+          pass.setPipeline(this.pipes.measures[at + k]!);
+          pass.setBindGroup(0, group, [i * UNIFORM_ALIGN_BYTES]);
+          pass.dispatchWorkgroups(1, 1, 1);
+        }
+        at += entries.length;
+      }
+    });
+    pass.end();
+  }
+
+  private encodeBin(encoder: GPUCommandEncoder, geom: FrameGeometry): number {
+    const { binLayout, binPlan, focalPx } = geom;
+    const strideWords = UNIFORM_ALIGN_BYTES / 4;
+    const scratch = this.scratchFor(binPlan.totalDispatches);
+    const steps: { pipe: GPUComputePipeline; chunks: readonly DispatchChunk[]; wide?: boolean }[] = [
+      { pipe: this.pipes.binClearMeta, chunks: binPlan.clearMeta },
+      { pipe: this.pipes.binClearSlots, chunks: binPlan.clearSlots },
+      { pipe: this.pipes.binProject, chunks: binPlan.project },
+      { pipe: this.pipes.binCountWide, chunks: binPlan.countWide, wide: true },
+      { pipe: this.pipes.binAllocTiles, chunks: binPlan.allocTiles },
+      { pipe: this.pipes.binAllocPixels, chunks: binPlan.allocPixels },
+      { pipe: this.pipes.binScatterDirect, chunks: binPlan.scatterDirect },
+      { pipe: this.pipes.binScatterWide, chunks: binPlan.scatterWide, wide: true },
+      { pipe: this.pipes.binAccumSlices, chunks: binPlan.accumSlices },
+      { pipe: this.pipes.binFinalizePixels, chunks: binPlan.finalizePixels },
+    ];
+    let slot = 0;
+    for (let s = 0; s < steps.length; s++) {
+      const { chunks } = steps[s]!;
+      for (let i = 0; i < chunks.length; i++) {
+        scratch.set(binUniformWords(binLayout, focalPx, chunks[i]!), slot * strideWords);
+        slot++;
+      }
+    }
+    this.device.queue.writeBuffer(this.binUniform!, 0, scratch);
+
+    const pass = encoder.beginComputePass({ label: 'Bin light tiles' });
+    let offsetSlot = 0;
+    for (let s = 0; s < steps.length; s++) {
+      const { pipe, chunks } = steps[s]!;
+      if (chunks.length === 0) continue;
+      pass.setPipeline(pipe);
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i]!;
+        pass.setBindGroup(0, this.binGroup!, [offsetSlot * UNIFORM_ALIGN_BYTES]);
+        pass.dispatchWorkgroups(chunk.groupsX, 1, 1);
+        offsetSlot++;
+      }
+    }
+    pass.end();
+    return offsetSlot;
   }
 
   encodeCompute(encoder: GPUCommandEncoder): Result<void, ScreenFault> {
     const slice = this.scheduled;
     if (!slice) return succeeded(undefined);
     this.scheduled = undefined;
-    const { packed, firstTile, tileBatch, finishes, reexposeOnly, mode, gain, key, sceneKey, bands, channels } = slice;
-    const composed = attempt(() => {
+    const {
+      geom, matter, bands, channels, mode, gain, key, sceneKey,
+      exact, runBin, runReproject, resetHistory, firstTile, tileBatch, stride, phase, round,
+      runResolve, finishes, reexposeOnly, prevSnap, currSnap, frames, hasGpuSurfaceHits, settledAfter,
+    } = slice;
+
+    const hasSurfaceHits = matter.hasSurfaceHits || (hasGpuSurfaceHits && this.gpuSurfaceHitsWritten);
+    const hasOpaque = matter.hasOpaque || hasSurfaceHits;
+    const prevSlot = this.historySlot;
+    const nextSlot: 0 | 1 = prevSlot === 0 ? 1 : 0;
+    let binDispatches = 0;
+    let composeDispatches = 0;
+
+    const ran = attempt(() => {
+      const rowChunks = planRowDispatches(geom.width, geom.height);
+      const strideWords = UNIFORM_ALIGN_BYTES / 4;
+      const gx = Math.ceil(geom.width / WORKGROUP_2D);
+
+      if (runBin) {
+        binDispatches = this.encodeBin(encoder, geom);
+      }
+
+      if (runReproject) {
+        const xform = reprojectTransform(prevSnap, currSnap, frames);
+        const useHistory = this.hasHistory && xform.valid && !resetHistory;
+        const frameIdx = this.liveFrameIndex++;
+        const scratch = this.scratchFor(rowChunks.length);
+        for (let i = 0; i < rowChunks.length; i++) {
+          const chunk = rowChunks[i]!;
+          scratch.set(
+            reprojectUniformWords(
+              geom.width,
+              geom.height,
+              useHistory,
+              !useHistory,
+              currSnap.focalPx,
+              prevSnap?.focalPx ?? currSnap.focalPx,
+              frameIdx,
+              hasSurfaceHits,
+              xform.prevRightFromCurr,
+              xform.prevDownFromCurr,
+              xform.prevForwardFromCurr,
+              xform.deltaEyePrevCamM,
+              chunk.rowStart,
+              chunk.rowCount,
+            ),
+            i * strideWords,
+          );
+        }
+        this.device.queue.writeBuffer(this.reprojectUniform!, 0, scratch);
+        const pass = encoder.beginComputePass({ label: 'Reproject light radiance' });
+        pass.setPipeline(this.pipes.reproject);
+        for (let i = 0; i < rowChunks.length; i++) {
+          pass.setBindGroup(0, this.reprojectGroups[prevSlot]!, [i * UNIFORM_ALIGN_BYTES]);
+          pass.dispatchWorkgroups(gx, Math.ceil(rowChunks[i]!.rowCount / WORKGROUP_2D), 1);
+        }
+        pass.end();
+      }
+
       if (!reexposeOnly && tileBatch > 0) {
-        const groupsPerSide = Math.ceil(packed.tilePx / 8);
+        this.encodeMeasures(encoder, matter);
+        const liveMode = !exact && stride > 1;
+        const chunks = planComposeDispatches(firstTile, tileBatch, geom.tilePx, stride, matter.generalCount, matter.lampCount, matter.customCount);
+        const scratch = this.scratchFor(chunks.length);
+        for (let i = 0; i < chunks.length; i++) {
+          const chunk = chunks[i]!;
+          scratch.set(
+            composeUniformWords(
+              {
+                width: geom.width,
+                height: geom.height,
+                tilePx: geom.tilePx,
+                lampCount: matter.lampCount,
+                hasSurfaceHits,
+                hasOpaque,
+                focalPx: geom.focalPx,
+                farRadianceWm2Sr: matter.farRadianceWm2Sr,
+                pxInfoOffset: geom.binLayout.pxInfoOffset,
+                ptSlotsOffset: geom.binLayout.ptSlotsOffset,
+              },
+              chunk.firstTile,
+              chunk.tileBatch,
+              stride,
+              phase,
+              liveMode,
+              round,
+              rayReading(mode),
+            ),
+            i * strideWords,
+          );
+        }
+        this.device.queue.writeBuffer(this.composeUniform!, 0, scratch);
+        const blocksPerSide = Math.max(1, Math.floor(geom.tilePx / stride));
+        const groupsY = Math.ceil(blocksPerSide / WORKGROUP_2D);
         const pass = encoder.beginComputePass({ label: 'Compose light tiles' });
         pass.setPipeline(this.pipes.compose);
-        pass.setBindGroup(0, this.composeGroup!);
-        pass.dispatchWorkgroups(tileBatch * groupsPerSide, groupsPerSide, 1);
+        for (let i = 0; i < chunks.length; i++) {
+          const chunk = chunks[i]!;
+          pass.setBindGroup(0, this.composeGroup!, [i * UNIFORM_ALIGN_BYTES]);
+          pass.dispatchWorkgroups(Math.ceil((chunk.tileBatch * blocksPerSide) / WORKGROUP_2D), groupsY, 1);
+        }
         pass.end();
-        if (this.pending) {
-          this.pending.nextTile = firstTile + tileBatch;
-          this.pending.dispatches++;
+        composeDispatches = chunks.length;
+        if (exact && this.pendingExact) {
+          this.pendingExact.nextTile = firstTile + tileBatch;
+          this.pendingExact.dispatches++;
         }
       }
+
+      if (runResolve) {
+        const resolveStride = settledAfter || round > 0 ? 1 : stride;
+        const scratch = this.scratchFor(rowChunks.length);
+        for (let i = 0; i < rowChunks.length; i++) {
+          const chunk = rowChunks[i]!;
+          scratch.set(resolveUniformWords(geom.width, geom.height, resolveStride, hasSurfaceHits, chunk.rowStart, chunk.rowCount), i * strideWords);
+        }
+        this.device.queue.writeBuffer(this.resolveUniform!, 0, scratch);
+        const pass = encoder.beginComputePass({ label: 'Resolve light radiance' });
+        pass.setPipeline(this.pipes.resolve);
+        for (let i = 0; i < rowChunks.length; i++) {
+          pass.setBindGroup(0, this.resolveGroups[nextSlot]!, [i * UNIFORM_ALIGN_BYTES]);
+          pass.dispatchWorkgroups(gx, Math.ceil(rowChunks[i]!.rowCount / WORKGROUP_2D), 1);
+        }
+        pass.end();
+      }
     }, fault);
-    if (!composed.ok) return composed;
+    if (!ran.ok) return ran;
+    this.stats.lightBinDispatches = binDispatches;
+    this.stats.lightComposeDispatches = composeDispatches;
     if (!finishes) return succeeded(undefined);
 
+    const exposeSlot = runResolve ? nextSlot : prevSlot;
+    const radianceBuf = exposeSlot === 0 ? this.historyA! : this.historyB!;
+    const exposeGroup = this.exposeGroups[exposeSlot]!;
     const exposure: Exposure = { gain, meter: DEFAULT_METER };
     const film = NEUTRAL_FILM;
+
     let screenTarget: GpuScreenTarget;
     if (this.runChain) {
       const step: GpuCameraStep = { encoder, exposure, film, mode };
       const radianceTarget: GpuRadianceTarget = {
-        width: packed.width,
-        height: packed.height,
+        width: geom.width,
+        height: geom.height,
         bands,
         channels,
-        buffer: this.radianceBuf!,
-        bytes: packed.width * packed.height * RADIANCE_PIXEL_BYTES,
+        buffer: radianceBuf,
+        bytes: geom.width * geom.height * RADIANCE_PIXEL_BYTES,
       };
       const chained = this.runChain(radianceTarget, step);
       if (!chained.ok) return failed(fault(JSON.stringify(chained.error)));
       screenTarget = chained.value;
     } else {
-      const ran = attempt(() => this.runDefaultCamera(encoder, packed.width, packed.height, mode, exposure, film), fault);
-      if (!ran.ok) return ran;
-      screenTarget = ran.value;
+      const exposed = attempt(() => this.runDefaultCamera(encoder, geom.width, geom.height, mode, exposure, film, exposeGroup), fault);
+      if (!exposed.ok) return exposed;
+      screenTarget = exposed.value;
     }
 
     return attempt(() => {
@@ -448,15 +1259,26 @@ export class LightScreen {
         encoder.copyBufferToBuffer(screenTarget.meter, 256 * 4, this.readbackBuf, 0, 16);
         this.copiedStats = true;
       }
-      this.stats.lightPixels = packed.width * packed.height;
-      this.stats.lightTiles = packed.tileCount;
-      this.stats.lightPasses = reexposeOnly ? 1 : (this.pending?.dispatches ?? 1);
-      this.completed = { packed, bands, channels, sceneKey };
+      if (runResolve) {
+        this.historySlot = nextSlot;
+        this.hasHistory = true;
+        this.lastSnap = currSnap;
+      }
+      this.stats.lightPixels = geom.width * geom.height;
+      this.stats.lightTiles = geom.tileCount;
+      this.stats.lightPasses = reexposeOnly ? 1 : (exact ? (this.pendingExact?.dispatches ?? 1) : 1);
+      const job = this.pendingExact;
+      if (exact && job && job.round + 1 < job.rounds) {
+        job.round++;
+        job.nextTile = 0;
+      } else if (exact) {
+        this.completedExact = { geom, matter, bands, channels, sceneKey };
+        this.pendingExact = undefined;
+      }
       this.shownKey = key;
-      this.shownWidth = packed.width;
-      this.shownHeight = packed.height;
+      this.shownWidth = geom.width;
+      this.shownHeight = geom.height;
       this.shownReady = true;
-      this.pending = undefined;
     }, fault);
   }
 
@@ -489,19 +1311,30 @@ export class LightScreen {
 
   destroy(): void {
     this.destroyed = true;
+    this.binUniform?.destroy();
+    this.reprojectUniform?.destroy();
     this.composeUniform?.destroy();
+    this.resolveUniform?.destroy();
     this.exposeUniform?.destroy();
     this.viewsBuf?.destroy();
-    this.tileDataBuf?.destroy();
+    this.primIndexBuf?.destroy();
     this.primBuf?.destroy();
+    this.projBuf?.destroy();
+    this.tileMetaBuf?.destroy();
+    this.tileDataBuf?.destroy();
+    this.ptAccumBuf?.destroy();
     this.cloudLayersBuf?.destroy();
     this.cloudDensityBuf?.destroy();
     this.surfaceHitsBuf?.destroy();
-    this.radianceBuf?.destroy();
+    this.sparseBuf?.destroy();
+    this.historyA?.destroy();
+    this.historyB?.destroy();
     this.meterBuf?.destroy();
     this.readbackBuf?.destroy();
     this.screenBuf?.destroy();
-    this.pending = this.scheduled = this.completed = undefined;
+    this.volumeBuf?.destroy();
+    this.measureUniform?.destroy();
+    this.pendingExact = this.scheduled = this.completedExact = undefined;
     this.shownReady = false;
   }
 }

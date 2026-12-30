@@ -8,21 +8,42 @@ import { blast, PULSE_LENGTHS, PUSH_SQUARE } from './crackle';
 export interface Bolt { readonly channelM: number; readonly distanceM: number; readonly energyJPerM: number }
 export interface Clap { readonly delayS: number; readonly pushS: number; readonly riseS: number; readonly loudPa: number }
 
-const PIECES = 48;
+// source: PRIOR: forty-eight bends, up to 128 stratified samples per bend to resolve the shock along the channel.
+const PIECES = 48, MAX_SAMPLES = 128;
 // source: Holmes, Brook, Krehbiel and McCrory 1971, JGR 76, 2106: 0.18 % of a flash goes into thunder.
 const HEARD_SHARE = 0.0018;
 
-// source: Few 1969, JGR 74, 6926: a crooked channel as a string of shocks whose sound is loudest at 0.63 c sqrt(P / E) near by. That the push grows with the way as below is PRIOR, set so that thunder a kilometre off is loudest at 50 to 200 Hz.
+// source: Few 1969, JGR 74, 6926: a crooked channel as a string of shocks whose sound is loudest at 0.63 c sqrt(P / E) near by.
 const nearPushS = (bolt: Bolt, medium: SoundMedium) => Math.sqrt(bolt.energyJPerM / medium.pressurePa) / (TWO_PI * 0.63 * medium.soundMps);
+
+// source: Pierce, Acoustics, nonlinear propagation. Cylindrical weak shock, p T sqrt(r) conserved, dT/dr = beta p / (2 rho c³). Match the cylindrical flux at the end of the blast.
+function durationOf(bolt: Bolt, medium: SoundMedium) {
+  const startM = Math.sqrt(bolt.energyJPerM / (Math.PI * medium.pressurePa));
+  const durationS = nearPushS(bolt, medium), beta = (medium.heatRatio + 1) / 2;
+  const pressurePa = Math.sqrt(HEARD_SHARE * bolt.energyJPerM * impedance(medium) / (TWO_PI * startM * PUSH_SQUARE * durationS));
+  const growth = 2 * beta * pressurePa * durationS * Math.sqrt(startM) / (medium.densityKgM3 * medium.soundMps ** 3);
+  return (distanceM: number) => Math.sqrt(durationS ** 2 + growth * Math.max(0, Math.sqrt(distanceM) - Math.sqrt(startM)));
+}
+
 export function clapsOf(bolt: Bolt, medium: SoundMedium, seed: number): Clap[] {
-  const spentM = Math.sqrt(bolt.energyJPerM / (Math.PI * medium.pressurePa)), step = bolt.channelM / PIECES, out: Clap[] = [];
+  const durationS = durationOf(bolt, medium), step = bolt.channelM / PIECES, out: Clap[] = [];
   let x = bolt.distanceM, y = 0, z = 0;
   for (let i = 0; i < PIECES; i++) {
-    const [u, v, w, length] = drawFour(seed, 'sound.thunder', BigInt(i)), dx = (u - 0.5) * step * 1.1, dy = (v - 0.5) * step * 1.1, dz = step * (0.7 + 0.6 * w);
-    const way = Math.hypot(x + dx / 2, y + dy / 2, z + dz / 2), piece = Math.hypot(dx, dy, dz), along = ((x + dx / 2) * dx + (y + dy / 2) * dy + (z + dz / 2) * dz) / (way * piece);
-    const pushS = nearPushS(bolt, medium) * (1 + 0.35 * Math.sqrt(way / (15 * spentM))) * (0.75 + 0.5 * length);
-    const heardJ = HEARD_SHARE * bolt.energyJPerM * piece * (1 - 0.8 * along * along), peak = Math.sqrt(heardJ * impedance(medium) / (4 * Math.PI * way * way * PUSH_SQUARE * pushS));
-    out.push({ delayS: way / medium.soundMps, pushS, riseS: Math.min(0.45, way / 12000) * pushS, loudPa: peak * Math.exp(-amplitudeLossAt(medium, 1 / (TWO_PI * pushS)) * way) });
+    const [u, v, w] = drawFour(seed, 'sound.thunder', BigInt(i)), dx = (u - 0.5) * step * 1.1, dy = (v - 0.5) * step * 1.1, dz = step * (0.7 + 0.6 * w);
+    const pieceM = Math.hypot(dx, dy, dz);
+    const centreM = Math.hypot(x + dx / 2, y + dy / 2, z + dz / 2);
+    const samples = Math.min(MAX_SAMPLES, Math.ceil(pieceM / (medium.soundMps * durationS(centreM))));
+    const joules = HEARD_SHARE * bolt.energyJPerM * pieceM / samples;
+    for (let j = 0; j < samples; j++) {
+      const fraction = (j + drawFour(seed, 'sound.thunder', BigInt(i), j + 1)[0]) / samples;
+      const px = x + fraction * dx, py = y + fraction * dy, pz = z + fraction * dz;
+      const way = Math.hypot(px, py, pz), pushS = durationS(way);
+      const peak = Math.sqrt(joules * impedance(medium) / (4 * Math.PI * way * way * PUSH_SQUARE * pushS));
+      // source: Stokes absorption exp(-a omega² r) gives a Gaussian impulse with variance 2ar, using local attenuation at the pulse frequency.
+      const loss = amplitudeLossAt(medium, 1 / (TWO_PI * pushS));
+      const riseS = Math.sqrt(2 * way * loss) * pushS;
+      out.push({ delayS: way / medium.soundMps, pushS, riseS, loudPa: peak * Math.exp(-loss * way) });
+    }
     x += dx; y += dy; z += dz;
   }
   return out;

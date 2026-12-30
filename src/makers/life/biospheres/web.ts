@@ -65,7 +65,7 @@ export interface PlaceWeb {
 // source: PRIOR, most that each age of life makes of what light and rain allow
 const STAGE_SHARE: Readonly<Record<LifeStage, number>> = { lifeless: 0, slime: 0.16, reef: 0.45, forest: 0.85, complex: 1 };
 
-function productionGM2Yr(face: PlaceConditions, stage: LifeStage): number {
+export function productionGM2Yr(face: PlaceConditions, stage: LifeStage): number {
   if (face.depthM > 0) {
     // source: Field and others 1998, some 140 g C a year on each m2 of open sea and 300 to 500 over shelves
     const lit = 1.15 * face.lightShare * (0.35 + 0.85 * Math.exp(-face.depthM / 150)) * smooth(-4, 8, face.meanWarmthC);

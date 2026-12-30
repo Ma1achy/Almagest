@@ -86,6 +86,6 @@ export const laidThings = worldKind({
   row: { fixed: { low: 'vec3f', leaf: 'f32', high: 'vec3f', mat: 'material' } },
   fixed: (l: Lot) => ({ low: l.low, leaf: Number(l.leaf), high: l.high, mat: material(l) }),
   piece: { row: { fixed: { a: 'vec4f', b: 'vec4f', c: 'vec4f' } }, values: (p: Copy) => ({ a: p.a, b: p.b, c: p.c }) },
-  solid: { estimateMs: 60, stuff: material, of: (l: Lot) => l.leaf ? null : l, at: (c: Copy) => ({ rows: [...c.a, ...c.b, ...c.c] }), faces: (l: Lot) => facesOf(mesh(l, 1), WORDS) },
+  solid: { estimateMs: 60, keep: CRAG_MAKER, stuff: material, of: (l: Lot) => l.leaf ? null : l, at: (c: Copy) => ({ rows: [...c.a, ...c.b, ...c.c] }), faces: (l: Lot) => facesOf(mesh(l, 1), WORDS) },
   jobs: Object.fromEntries(SHARE.map((share, i) => [`cut${i}`, { estimateMs: 60, keep: `${CRAG_MAKER}|${WORDS}|${share}`, run: (l: Lot) => mesh(l, l.leaf ? share : 1) }])),
 });

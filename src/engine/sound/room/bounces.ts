@@ -4,8 +4,10 @@ import { type TracedPath, metresIn, dopplerShift } from './straight';
 import { len, sub, add as along, dot, type Vector3, scale as mul } from '../../../core/math/vec';
 import { cellSeed, cellOf } from './cells';
 import { cellRayDirections } from './rays';
-import { asV3, discoverPlanesAndProbes, validateAndRefineSingleBounce, type PlaneCandidate, validateMultiBounce } from './reflections';
-import { bendPerM, keeps } from '../medium/index';
+import { asV3, discoverPlanesAndProbes, type PlaneCandidate, validateMultiBounce } from './reflections';
+import { specular } from './specular';
+import { octavePower } from './interference';
+import { keeps } from '../medium/index';
 import { BAND_HZ, bandsOf } from '../../../makers/shared/sound/wave/bands';
 import { overGround, thrownBack, mirrored } from './surface';
 
@@ -46,72 +48,43 @@ export function traceBouncePaths(
   const { planes, hits } = discoverPlanesAndProbes(world, ear, up, maxProbeM, dirs, coarsenessM);
   if (!planes.length) return none;
 
-  const chord = sub(ear, src);
-  const horizRaw = along(chord, up, -dot(chord, up)), horizLen = len(horizRaw);
-  const horizDir: Vector3 = horizLen > 1e-5 ? mul(horizRaw, 1 / horizLen) : [1, 0, 0];
-  const kappa = bendPerM(med, horizDir);
-
   const out: TracedPath[] = [];
   const seen1: Vector3[] = [];
 
   for (const pl of planes) {
-    const exact = validateAndRefineSingleBounce(world, src, ear, pl, coarsenessM);
+    const exact = specular(world, med, src, ear, pl, coarsenessM);
     if (!exact || exact.totalM > source.reach) continue;
     const hitAt = asV3(exact.hit.at);
     if (seen1.some(p => len(sub(p, hitAt)) < 0.12)) continue;
     seen1.push(hitAt);
 
-    const launchVec = sub(hitAt, src), launchDir = mul(launchVec, 1 / Math.max(1e-9, len(launchVec)));
-    const arriveVec = sub(ear, hitAt), arriveTravelDir = mul(arriveVec, 1 / Math.max(1e-9, len(arriveVec)));
-    const direction: Vec3 = [-arriveTravelDir[0], -arriveTravelDir[1], -arriveTravelDir[2]];
-
-    const isGroundLike = dot(asV3(exact.hit.normal), up) > 0.7;
-    const ductAngleBoost = isGroundLike && kappa > 0 ? 0.25 * kappa * horizLen : 0;
-    const effCos = Math.min(1, Math.sin(Math.asin(Math.max(0, Math.min(1, exact.cos))) + ductAngleBoost));
+    const { launchDir, arriveTravelDir, cos: effCos } = exact;
+    const direction = mul(arriveTravelDir, -1);
+    const isGroundLike = dot(exact.hit.normal, up) > 0.7;
     const spread = 1 / (4 * Math.PI * exact.totalM * exact.totalM);
     const useGroundWave = options.groundEffect !== false && isGroundLike && effCos < 0.4;
 
-    const qByBand = BAND_HZ.map(fHz =>
-      useGroundWave
-        ? overGround(med, exact.hit.surface, fHz, exact.totalM, effCos)
-        : { re: Math.sqrt(thrownBack(med, exact.hit.surface, fHz, effCos)), im: 0 },
-    );
-
-    let gain = bandsOf(b => {
-      const fHz = BAND_HZ[b]!;
-      const waveM = med.soundMps / fHz;
-      const coh = mirrored(exact.hit.surface, waveM, effCos);
-      const q = qByBand[b]!;
-      const reflEnergy = Math.min(1, q.re * q.re + q.im * q.im);
-      return reflEnergy * coh * spread * keeps(med, b, exact.totalM);
-    });
-
-    if (useGroundWave && exact.hit.surface.flowResistivityPaSM2 && direct0.length > 0) {
-      const direct = direct0.find(p => p.order === 0 && (p.way === 'straight' || p.way === 'bent'));
-      if (direct) {
-        const deltaR = Math.max(0, exact.totalM - directM);
-        const r1 = Math.max(0.05, directM), r2 = Math.max(0.05, exact.totalM);
-        const ratios = bandsOf(b => {
-      const fHz = BAND_HZ[b]!;
-          const waveM = med.soundMps / fHz, k = (2 * Math.PI) / waveM;
-          // source: Octave-band coherence sinc((sqrt(2) - 1/sqrt(2))/2 * k * deltaR) with fractional half-bandwidth 0.35355 (Embleton 1996).
-          const arg = 0.35355 * k * deltaR;
-          const sinc = arg < 1e-4 ? 1 : Math.sin(arg) / arg;
-          const coh = Math.sqrt(mirrored(exact.hit.surface, waveM, effCos));
-          const q = qByBand[b]!;
-          const cPhase = Math.cos(k * deltaR), sPhase = Math.sin(k * deltaR);
-          const crossTerm = (2 / (r1 * r2)) * coh * sinc * (q.re * cPhase + q.im * sPhase);
-          const incoherent = 1 / (r1 * r1) + (coh * coh * (q.re * q.re + q.im * q.im)) / (r2 * r2);
-          return Math.min(1, Math.max(0.02, (incoherent + Math.min(0, crossTerm)) / incoherent));
-        });
-        gain = bandsOf(b => gain[b]! * ratios[b]!);
-        const idx = direct0.indexOf(direct);
-        direct0[idx] = {
-          ...direct,
-          gain: bandsOf(b => direct.gain[b]! * ratios[b]!),
-          why: `${direct.why}, less by the soft ground (cos=${effCos.toFixed(3)})`,
-        };
+    const ground = exact.hit.surface;
+    const direct = useGroundWave && ground.flowResistivityPaSM2 && med.kind === 'gas'
+      ? direct0.find(p => p.order === 0 && (p.way === 'straight' || p.way === 'bent')) : undefined;
+    const gain = bandsOf(b => {
+      const received = spread * keeps(med, b, exact.totalM);
+      const reflected = (hz: number) => {
+        const pressure = Math.sqrt(received * mirrored(ground, med.soundMps / hz, effCos));
+        const q = overGround(med, ground, hz, exact.totalM, effCos);
+        return { re: pressure * q.re, im: pressure * q.im };
+      };
+      const hz = BAND_HZ[b]!;
+      if (direct) return octavePower(hz, direct.gain[b]!, exact.delayS - direct.delay, reflected);
+      if (useGroundWave) {
+        const { re, im } = reflected(hz);
+        return re * re + im * im;
       }
+      return thrownBack(med, ground, hz, effCos) * received * mirrored(ground, med.soundMps / hz, effCos);
+    });
+    if (direct) {
+      direct0[direct0.indexOf(direct)] = { ...direct, gain, why: `${direct.why}, interference from ${exact.hit.what}` };
+      continue;
     }
 
     if (Math.max(...gain) < minGain) continue;
@@ -123,18 +96,16 @@ export function traceBouncePaths(
     }
     const baseShift = dopplerShift(med, source.velocity, ears.velocity, launchDir, arriveTravelDir);
     const shift = baseShift * ((med.soundMps + 0.5 * wallApproach) / Math.max(10, med.soundMps - 0.5 * wallApproach));
-    const windAlong = 0.5 * (dot(asV3(med.windMps), launchDir) + dot(asV3(med.windMps), arriveTravelDir));
-
     out.push({
       from: source.address,
-      delay: exact.totalM / Math.max(10, med.soundMps + windAlong),
+      delay: exact.delayS,
       gain,
       direction,
       shift,
       order: 1,
       way: 'bounce',
       stuffs: [exact.hit.what],
-      points: [srcPos, exact.hit.at, ear],
+      points: exact.points,
       why: `exact mirror bounce off ${exact.hit.what} (cos=${effCos.toFixed(2)})`,
     });
   }

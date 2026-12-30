@@ -60,6 +60,29 @@ function nearbyIds(world: InlandWaters, dir: Vector3, all: number): Iterable<num
   return index.list.subarray(index.start[cell]!, index.start[cell + 1]!);
 }
 
+function riverSegment(rivers: Float32Array, id: number, bentM: Vector3, radiusM: number): { t: number; awayM: number; way: Vector3 } {
+  const o = id * RIVER_STRIDE;
+  const a = scale([rivers[o]!, rivers[o + 1]!, rivers[o + 2]!], radiusM);
+  const ab = add(scale([rivers[o + 3]!, rivers[o + 4]!, rivers[o + 5]!], radiusM), scale(a, -1));
+  const t = sat(dot(add(bentM, scale(a, -1)), ab) / Math.max(dot(ab, ab), 1));
+  const delta = add(bentM, scale(unit(add(a, scale(ab, t))), -radiusM));
+  return { t, awayM: hypot(delta[0], delta[1], delta[2]), way: ab };
+}
+
+export interface NearRiver { readonly segment: number; readonly t: number; readonly awayM: number; readonly meanDischargeM3S: number }
+
+export function nearestRiver(world: InlandWaters, dir: Vector3, bentM: Vector3): NearRiver | undefined {
+  const { rivers, radiusM } = world;
+  const count = rivers ? Math.floor(rivers.length / RIVER_STRIDE) : 0;
+  let near: NearRiver | undefined;
+  for (const id of nearbyIds(world, dir, count)) {
+    if (id >= count) continue;
+    const { t, awayM } = riverSegment(rivers!, id, bentM, radiusM), o = id * RIVER_STRIDE;
+    if (!near || awayM < near.awayM) near = { segment: id, t, awayM, meanDischargeM3S: rivers![o + 8]! + t * (rivers![o + 9]! - rivers![o + 8]!) };
+  }
+  return near;
+}
+
 export function inlandWaterAt(
   world: InlandWaters,
   dir: Vector3,
@@ -86,12 +109,8 @@ export function inlandWaterAt(
 
   for (const id of nearbyIds(world, dir, riverCount + lakeCount)) {
     if (id < riverCount) {
-      const o = id * RIVER_STRIDE, r = rivers!;
-      const a = scale([r[o]!, r[o + 1]!, r[o + 2]!], radiusM);
-      const ab = add(scale([r[o + 3]!, r[o + 4]!, r[o + 5]!], radiusM), scale(a, -1));
-      const t = sat(dot(add(bentM, scale(a, -1)), ab) / Math.max(dot(ab, ab), 1));
-      const delta = add(bentM, scale(unit(add(a, scale(ab, t))), -radiusM));
-      const awayM = hypot(delta[0], delta[1], delta[2]);
+      const r = rivers!, o = id * RIVER_STRIDE;
+      const { t, awayM, way: ab } = riverSegment(r, id, bentM, radiusM);
       const meanDischargeM3S = r[o + 8]! + t * (r[o + 9]! - r[o + 8]!);
       const dischargeM3S = meanDischargeM3S * riverSwell;
       const halfM = riverHalfWidthM(meanDischargeM3S);

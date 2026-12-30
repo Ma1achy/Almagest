@@ -43,7 +43,7 @@ export function contactWorld(here: Around): SoundWorld {
     medium(atM) {
       const at: Vec3 = [atM[0], atM[1], atM[2]], key = at.map(x => Math.round(x)).join(), had = media.get(key);
       if (had !== undefined) return had;
-      const found = localMedium(here.waters, here.weather, { direction: unit(at), heightM: len(at) - radiusM, cellM: 1 });
+      const found = localMedium(here.waters, here.weather, { direction: unit(at), heightM: len(at) - radiusM, cellM: 1 }, here.atmosphere);
       if (!found.ok) untold.add('the air or water there');
       const medium = found.ok ? found.value : null;
       media.set(key, medium);

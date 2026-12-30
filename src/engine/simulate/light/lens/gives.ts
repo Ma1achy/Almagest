@@ -2,11 +2,12 @@ import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { VelocityMps } from '../../../../core/units';
 import type { Gravity, GravitySight, SightMasses } from '../../../../makers/cosmos/galaxy/physics/gives';
 import type { Answer } from '../../../../universe/address/faces';
-import type { PathMass } from './path';
+import type { PathEnd, PathMass } from './path';
 
 export interface LensSight extends GravitySight { readonly metric?: 'relativistic' | 'weak-field' }
 export interface LensRay {
   readonly sourceDirection: Vec3 | null;
+  readonly end: PathEnd;
   readonly frequencyRatio: number;
   readonly properSecondsPerRestSecond: number;
   readonly massCount: number;

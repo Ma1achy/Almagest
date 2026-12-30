@@ -310,18 +310,6 @@ function locateOnTubeInto(
   out[2] = Math.sqrt(bestDist2);
 }
 
-// source: jets-nuclei/field.py locate, nearest node plane bracket with coarse stride and hint.
-export function locateOnTube(
-  nodes: readonly TubeNode[],
-  x: number,
-  y: number,
-  z: number,
-  hint = -1,
-): { readonly index: number; readonly fraction: number; readonly distance: number } {
-  locateOnTubeInto(nodes, x, y, z, hint, LOCATE_OUT);
-  return { index: LOCATE_OUT[0]!, fraction: LOCATE_OUT[1]!, distance: LOCATE_OUT[2]! };
-}
-
 function writeZero(out: Float64Array, scaledRadius: number, localRadius: number, nodeIndex: number): void {
   out[0] = scaledRadius;
   out[1] = localRadius;

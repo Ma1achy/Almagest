@@ -13,7 +13,6 @@ export const PARAMS = {
   "lopsidedM1": 0,
   "quenchRadius": 0,
   "agnStrength": 0,
-  "agnConeDeg": 30,
   "clumpVdi": 0,
   "tidalShells": 0,
   "streamStrength": 0,

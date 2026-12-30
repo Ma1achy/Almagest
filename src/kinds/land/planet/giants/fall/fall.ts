@@ -4,12 +4,13 @@ import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { glowOf, holdersAt } from '../../../../../makers/cosmos/interiors/places/holds';
 import type { InsideProfile } from '../../../../../makers/cosmos/interiors/records';
 import { insideAtDepth } from '../../../../../makers/cosmos/interiors/face';
-import type { GiantAir } from '../../../../../makers/land/weather/giant-mean';
 import { deckExtinctionPerM, giantWeatherAt } from '../../../../../makers/land/weather/giants';
 import { starFluxWm2, type GiantRecord, type WeatherWorld } from '../../../../../makers/land/weather/records';
 import { sunElevationRad } from '../../../../../makers/land/weather/sun';
 import type { Body } from '../../../../../universe/systems/record';
 import type { Moment } from '../../../../../universe/time/clock';
+import { stackAt } from '../deep/stack';
+import { airOf } from './air';
 import { levelAt, type Level } from './column';
 import { glowWm2, lightThrough, rayleighPerM, sightM, type Colour } from './light';
 import { ringPasses, towardStar } from './rings';
@@ -40,11 +41,15 @@ export interface FallSample extends Level {
   readonly holds: readonly string[];
 }
 
-export const airOf = (world: WeatherWorld): GiantAir =>
-  ({ seed: world.seed, gravityMS2: world.gravityMS2, warmthK: world.meanTemperatureK, molarKg: world.molarMassKg, locked: world.sky.locked });
 
-export function decksAt({ record, world }: Falling, direction: Vector3, moment: Moment): readonly Deck[] {
-  return giantWeatherAt(record, world, direction, 0, moment).cloudDecks.map(deck => ({
+// source: the weather says how much of the sky a deck covers, the air over the place where it lies.
+const covered = (falling: Falling, direction: Vector3, moment: Moment) => {
+  const cover = giantWeatherAt(falling.record, falling.world, direction, 0, moment).bandCloudCover;
+  return stackAt(falling, direction).decks.map(deck => ({ ...deck, cover }));
+};
+
+export function decksAt(falling: Falling, direction: Vector3, moment: Moment): readonly Deck[] {
+  return covered(falling, direction, moment).map(deck => ({
     gas: deck.condensate.name, baseBar: deck.cloudBasePressurePa / 1e5, baseM: deck.cloudBaseAltitudeM,
     thicknessM: deck.thicknessM, extinctionPerKm: deck.extinctionPerM * 1000 * deck.cover, cover: deck.cover,
   }));
@@ -54,7 +59,7 @@ export function fallSampleAt(falling: Falling, direction: Vector3, bar: number, 
   const { record, world, profile, ring } = falling, air = airOf(world);
   const level = levelAt(record, air, profile, direction, bar);
   const weather = giantWeatherAt(record, world, direction, level.altitudeM, moment);
-  const decks = weather.cloudDecks;
+  const decks = covered(falling, direction, moment);
   let cloudDepth = 0, cloudPerM = 0;
   const within: string[] = [];
   for (const deck of decks) {

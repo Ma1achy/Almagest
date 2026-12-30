@@ -503,7 +503,6 @@
   {
     "reason": "The observing book needs a night, equipment and a target to compute visibility, positions and exposure.",
     "items": [
-      "export src/observe/sky/air.ts#extinction",
       "export src/observe/sky/air.ts#refracted",
       "export src/observe/develop.ts#numbers",
       "export src/observe/sky/ephemeris.ts#MOON_KM",
@@ -513,8 +512,6 @@
       "export src/observe/eye.ts#ARCSEC2_PER_SR",
       "export src/observe/eye.ts#eyeLimitCrumey",
       "export src/observe/eye.ts#seesPatch",
-      "export src/observe/gear.ts#fNumber",
-      "export src/observe/measure.ts#skyLimited",
       "export src/observe/sky/night.ts#BORTLE",
       "export src/observe/sky/stars.ts#log10",
       "export src/observe/sky/stars.ts#starsBrighter",
@@ -555,7 +552,6 @@
   {
     "reason": "The census and continuous sky can query these galaxy records, growth, distance and light laws by address.",
     "items": [
-      "export src/universe/catalogue/index.ts#lightAt",
       "export src/universe/census/galaxy.ts#magnitude",
       "export src/universe/time/light.ts#ENTRY_BYTES",
       "export src/universe/catalogue/members.ts#child",
@@ -665,7 +661,6 @@
       "export src/makers/life/alien/habitats/grow.ts#mul",
       "export src/makers/life/alien/habitats/laws.ts#AU",
       "export src/makers/life/alien/habitats/laws.ts#LSUN",
-      "export src/makers/life/alien/habitats/laws.ts#EARTH_RADIUS_M",
       "export src/makers/life/alien/habitats/laws.ts#days",
       "export src/makers/life/alien/habitats/laws.ts#hours",
       "export src/makers/life/alien/habitats/laws.ts#formatKm",
@@ -1070,7 +1065,6 @@
   {
     "reason": "The film response study can measure grain size and leakage in the exposure model.",
     "items": [
-      "export src/makers/cosmos/galaxy/spectrum/film-device.ts#criticalRadiusUm",
       "type src/makers/cosmos/galaxy/spectrum/film-device.ts#Leak"
     ]
   },
@@ -1121,14 +1115,12 @@
     "reason": "src/makers/cosmos/galaxy. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
       "export src/makers/cosmos/galaxy/generator/index.ts#cloudThreads",
-      "export src/makers/cosmos/galaxy/generator/index.ts#scatteredLight",
       "export src/makers/cosmos/galaxy/laws/structure/meetings.ts#groupSpreadSummary",
       "export src/makers/cosmos/galaxy/physics/dust/density.ts#dustClumped",
       "export src/makers/cosmos/galaxy/physics/dust/density.ts#dustDensity",
       "export src/makers/cosmos/galaxy/physics/dust/density.ts#gasEmission",
       "export src/makers/cosmos/galaxy/physics/dust/field.ts#bakeDustTile",
       "export src/makers/cosmos/galaxy/physics/dust/gamer.ts#gamerLutCoord",
-      "export src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.ts#CALM",
       "export src/makers/cosmos/galaxy/physics/gas/flow/place-disc.ts#CHANGES_DISC",
       "export src/makers/cosmos/galaxy/physics/gas/light/shader.ts#gasShader",
       "export src/makers/cosmos/galaxy/physics/spectrum/passband.ts#noteText",
@@ -1148,27 +1140,20 @@
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.exposureGlide",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.farSky",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.farWings",
-      "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmAgeYears",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmBackingFog",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmDoseMRPerYear",
-      "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmDust",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmExposureIndex",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmFrameEdition",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmFrameNumber",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmGrainPerExposure",
-      "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmHair",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmIndex",
-      "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmLeak",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmLeakStyle",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmLightPiping",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmPocket",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmPressureMarks",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmPullSpeed",
-      "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmScratches",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmShield",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmSpread",
-      "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmStorageC",
-      "setting src/makers/cosmos/galaxy/obs.ts#ObsState.filmTemperatureC",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.hazeShadows",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.litExposure",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.litFilm",
@@ -1229,7 +1214,6 @@
       "binding src/engine/render/camera/telescope/wings.wgsl#wings",
       "export src/engine/render/camera/graph/observe.ts#withoutDark",
       "export src/engine/render/camera/graph/observe.ts#withoutFilm",
-      "export src/engine/render/camera/graph/press.ts#presentationSettings",
       "export src/engine/render/camera/observe/dark-matter-look.ts#RAMP_SIZE",
       "export src/engine/render/camera/observe/dark-matter-look.ts#darkKey",
       "export src/engine/render/camera/observe/numbers/read.ts#IONISED_SHARES",
@@ -1478,11 +1462,6 @@
       "binding src/kinds/cosmos/primordial/web/pass.wgsl#halos",
       "binding src/kinds/cosmos/primordial/web/pass.wgsl#moved",
       "binding src/kinds/cosmos/primordial/web/pass.wgsl#stored",
-      "binding src/kinds/cosmos/primordial/gas/clouds.wgsl#behind",
-      "binding src/kinds/cosmos/primordial/gas/clouds.wgsl#front",
-      "binding src/kinds/cosmos/primordial/gas/clouds.wgsl#gas",
-      "binding src/kinds/cosmos/primordial/gas/clouds.wgsl#marches",
-      "binding src/kinds/cosmos/primordial/gas/clouds.wgsl#picture",
       "export src/kinds/cosmos/primordial/ask.ts#WEB",
       "export src/kinds/cosmos/primordial/web/pass.gpu.ts#EarlyWeb",
       "export src/kinds/cosmos/primordial/gas/view.ts#HALO",
@@ -1508,13 +1487,7 @@
       "function src/kinds/cosmos/primordial/web/pass.wgsl#cs_move",
       "function src/kinds/cosmos/primordial/web/pass.wgsl#lay",
       "function src/kinds/cosmos/primordial/web/pass.wgsl#moved_at",
-      "function src/kinds/cosmos/primordial/gas/clouds.wgsl#at",
-      "function src/kinds/cosmos/primordial/gas/clouds.wgsl#cs_gas",
-      "function src/kinds/cosmos/primordial/gas/clouds.wgsl#density",
-      "function src/kinds/cosmos/primordial/gas/clouds.wgsl#marched",
-      "function src/kinds/cosmos/primordial/gas/clouds.wgsl#reach",
-      "shader src/kinds/cosmos/primordial/gas/film.wgsl",
-      "shader src/kinds/cosmos/primordial/gas/clouds.wgsl"
+      "shader src/kinds/cosmos/primordial/gas/film.wgsl"
     ]
   },
   {
@@ -1974,14 +1947,6 @@
     "reason": "src/kinds/cosmos/planet-forming-disc. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
       "binding src/kinds/cosmos/birth-disc/look.wgsl#birth_seen",
-      "binding src/kinds/cosmos/birth-disc/march.wgsl#around",
-      "binding src/kinds/cosmos/birth-disc/march.wgsl#grid",
-      "binding src/kinds/cosmos/birth-disc/march.wgsl#jet_v",
-      "binding src/kinds/cosmos/birth-disc/march.wgsl#m",
-      "binding src/kinds/cosmos/birth-disc/march.wgsl#many_a",
-      "binding src/kinds/cosmos/birth-disc/march.wgsl#many_b",
-      "binding src/kinds/cosmos/birth-disc/march.wgsl#points",
-      "binding src/kinds/cosmos/birth-disc/march.wgsl#sand_map",
       "export src/kinds/cosmos/birth-disc/bands.ts#LINES",
       "export src/kinds/cosmos/birth-disc/bands.ts#SAND_UM",
       "export src/kinds/cosmos/birth-disc/bands.ts#WIND",
@@ -2005,28 +1970,9 @@
       "function src/kinds/cosmos/birth-disc/look.wgsl#birth_look",
       "function src/kinds/cosmos/birth-disc/look.wgsl#birth_points",
       "function src/kinds/cosmos/birth-disc/look.wgsl#birth_row",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#clear",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#em1",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#glow",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#hg",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#inner_column",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#jet_at",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#march",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#own_disc",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#painted",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#phi_of",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#ray_of",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#read_grid",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#read_many",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#sand",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#sand_at",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#second",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#tilted",
-      "function src/kinds/cosmos/birth-disc/march.wgsl#u_of",
       "function src/kinds/cosmos/birth-disc/noise.wgsl#gnoise",
       "function src/kinds/cosmos/birth-disc/noise.wgsl#gnoise_round",
-      "shader src/kinds/cosmos/birth-disc/look.wgsl",
-      "shader src/kinds/cosmos/birth-disc/march.wgsl"
+      "shader src/kinds/cosmos/birth-disc/look.wgsl"
     ]
   },
   {
@@ -2374,7 +2320,6 @@
       "type src/makers/life/biospheres/index.ts#MatterYear",
       "type src/makers/life/biospheres/index.ts#Meal",
       "type src/makers/life/biospheres/index.ts#MindsSummary",
-      "type src/makers/life/biospheres/index.ts#PlaceConditions",
       "type src/makers/life/biospheres/index.ts#RegionInfo",
       "type src/makers/life/biospheres/index.ts#SpeciesFactSheet",
       "type src/makers/life/biospheres/index.ts#SphereCell"
@@ -2442,8 +2387,7 @@
   {
     "reason": "src/makers/land/waters. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
-      "export src/makers/land/waters/light/optics.ts#bandWavelengthNm",
-      "export src/makers/land/waters/light/spectrum.ts#swellCurvatureB"
+      "export src/makers/land/waters/light/optics.ts#bandWavelengthNm"
     ]
   },
   {

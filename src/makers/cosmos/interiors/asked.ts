@@ -15,5 +15,5 @@ export const usage = (say: string): Result<never, AskedFault> => failed({ kind: 
 
 export function bodyAddress(asked: Asked, verb: string): Result<string, AskedFault> {
   const address = asked.args[0] && asked.args[0] !== 'here' ? asked.args[0] : asked.address;
-  return address ? succeeded(address) : usage(`Give the address of a planet or moon, as in ${verb} 1/0/0/0/0/b, or visit one first`);
+  return address ? succeeded(address) : usage(`Give the address of a planet or moon, as in ${verb} 10/273/448/247/0>11/0/0/0/39>A1, or visit one first`);
 }

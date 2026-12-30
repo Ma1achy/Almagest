@@ -40,6 +40,7 @@ export interface DepthOpticsReading {
   readonly minAttenuationPerM: number;
   readonly clearnessM: number;
   readonly deepReflectanceRgb: readonly [r: number, g: number, b: number];
+  readonly extinctionRgbPerM: readonly [r: number, g: number, b: number];
   readonly thermalLuminanceCdM2: number;
 }
 
@@ -193,6 +194,7 @@ export function opticsAtDepth(
 
   const reflAcc = [0, 0, 0];
   const reflNorm = [0, 0, 0];
+  const lostAcc = [0, 0, 0];
 
   for (let i = 0; i < VISIBLE_BAND_COUNT; i++) {
     const nm = 400 + 10 * i;
@@ -219,9 +221,10 @@ export function opticsAtDepth(
     const wBlue = Math.exp(-0.5 * Math.pow((nm - 450) / 35, 2));
     const wGreen = Math.exp(-0.5 * Math.pow((nm - 550) / 40, 2));
     const wRed = Math.exp(-0.5 * Math.pow((nm - 640) / 40, 2));
-    reflAcc[2]! += deepR * wBlue; reflNorm[2]! += wBlue;
-    reflAcc[1]! += deepR * wGreen; reflNorm[1]! += wGreen;
-    reflAcc[0]! += deepR * wRed; reflNorm[0]! += wRed;
+    const lost = absorptionPerM + backscatteringPerM;
+    reflAcc[2]! += deepR * wBlue; lostAcc[2]! += lost * wBlue; reflNorm[2]! += wBlue;
+    reflAcc[1]! += deepR * wGreen; lostAcc[1]! += lost * wGreen; reflNorm[1]! += wGreen;
+    reflAcc[0]! += deepR * wRed; lostAcc[0]! += lost * wRed; reflNorm[0]! += wRed;
   }
 
   const blueWm2 = bandIrradianceWm2[5]!;
@@ -245,6 +248,7 @@ export function opticsAtDepth(
       reflNorm[1]! > 0 ? reflAcc[1]! / reflNorm[1]! : 0,
       reflNorm[2]! > 0 ? reflAcc[2]! / reflNorm[2]! : 0,
     ],
+    extinctionRgbPerM: [lostAcc[0]! / reflNorm[0]!, lostAcc[1]! / reflNorm[1]!, lostAcc[2]! / reflNorm[2]!],
     thermalLuminanceCdM2,
   };
 }

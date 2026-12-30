@@ -1,4 +1,4 @@
-import { add, cross, len, scale, spin, sub, unit } from '../../core/math/vec';
+import { add, spin, sub } from '../../core/math/vec';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import { failed, succeeded } from '../../core/result';
@@ -70,10 +70,4 @@ export function onto(camera: MapCamera, offsetM: Vec3, spanM: number, share: num
 export function roundLength(aboutM: number): number {
   const decade = Math.pow(10, Math.floor(Math.log10(aboutM))), share = aboutM / decade;
   return (share < 1.5 ? 1 : share < 3.5 ? 2 : share < 7.5 ? 5 : 10) * decade;
-}
-
-export function uprightTo(up: Vec3): Stand {
-  const back = unit(up), seed: Vec3 = Math.abs(back[2]) < .9 ? [0, 0, 1] : [1, 0, 0];
-  const right = unit(cross(seed, back));
-  return [right, len(right) ? cross(right, scale(back, -1)) : [0, -1, 0], back];
 }

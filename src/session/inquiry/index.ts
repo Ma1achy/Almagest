@@ -40,7 +40,14 @@ function waiting(selection: BareSelection, { reading }: BareAnswer) {
     overBudget: reading.over,
     globesWaiting: selection.ground?.waiting ?? false,
     queue: work?.status(),
+    standing: standing(selection),
     faults: reading.faults,
+  };
+}
+function standing({ ground, around }: BareSelection) {
+  return {
+    ground: { ready: ground?.patches ?? 0, coarse: (ground?.late ?? 0) - (ground?.unmade ?? 0), missing: (ground?.unmade ?? 0) + (ground?.waiting ?? 0) },
+    galaxies: around.standing,
   };
 }
 export type Waiting = ReturnType<typeof waiting>;

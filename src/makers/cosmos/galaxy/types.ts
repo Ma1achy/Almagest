@@ -108,7 +108,6 @@ export interface ProceduralGalaxyParams {
   halo: number;
   outerRing?: number;
   nuclearRing?: number;
-  nuclearBar?: number;
   gasFraction?: number;
   alfvenMach?: number;
   drivingB?: number;
@@ -177,7 +176,6 @@ export interface ProceduralGalaxyParams {
   // source: TNG50 inside-out kinetic AGN quenching.
   quenchRadius?: DiscScaleLengths;
   agnStrength?: Fraction;
-  agnConeDeg?: number;
   clumpVdi?: Fraction;
   // source: Pop+18 phase-wrapped tidal shells.
   tidalShells?: Fraction;

@@ -178,6 +178,10 @@ export function controlOptics(stock:Medium) {
   return stock.id==='cinestill' || stock.id==='vision3_500t_remjet';
 }
 
+export function usesLayeredHalation(stock: Medium): boolean {
+  return stock.id === 'cinestill';
+}
+
 function continuum(speed:number) {
   const flat=new Float32Array(12);
   const out=referencePSF[speed]!.map(aperture=>{
@@ -202,7 +206,7 @@ export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:n
   const key=tableId(stock,options.plate,options.supportEra)+':'+pitch+':'+lineNm+':'+speed+':'+field;
   const cached=!sources && recent.get(key);
   if (cached) return cached;
-  const layered=stock.id==='cinestill';
+  const layered=usesLayeredHalation(stock);
   const useReference=layered && !sources && (options.plate??'black')==='black';
   const {out,flat}=useReference ? continuum(speed) : projectKernels(stock,sources,lineNm,speed,options);
   if (useReference && lineNm) applyLine(stock,out,lineNm,speed,options);

@@ -4,20 +4,9 @@ import { filmDevice } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 import { cameraFocalPx, cameraFovYDeg, type CameraState } from './flight/state';
 import {
-  apertureForAngleM,
-  apertureForPixelsM,
-  DETAIL_FLOORS,
-  detailReading,
-  GLASS_PRESETS,
-  glassFromSlider,
   glassResolution,
-  rayleighRad,
   resolveGlassSetting,
-  type DetailMedium,
-  type DetailReading,
   type GlassFault,
-  type GlassPreset,
-  type GlassPresetId,
   type GlassReading,
   type GlassSetting,
 } from './flight/lens/glass';
@@ -25,22 +14,11 @@ import { zoomLogField, type LockFault } from './flight/lens/lock';
 import { instrumentFor } from './state';
 
 export {
-  apertureForAngleM,
-  apertureForPixelsM,
-  DETAIL_FLOORS,
-  detailReading,
-  GLASS_PRESETS,
-  glassFromSlider,
   glassResolution,
-  rayleighRad,
   resolveGlassSetting,
 };
 export type {
-  DetailMedium,
-  DetailReading,
   GlassFault,
-  GlassPreset,
-  GlassPresetId,
   GlassReading,
   GlassSetting,
 };

@@ -125,7 +125,6 @@ export function generateSurpriseGalaxy(
         ? .4 + .48 * u[17]! : 0;
       p.nRings = 1;
       p.nuclearRing = u[18]! < .02 + .07 * p.bar * (.4 + gas) ? .8 : 0;
-      p.nuclearBar = u[19]! < .22 * massive ? p.bar : 0;
       p.discBreak = u[20]! < .26 + .18 * tides ? -.35 : u[20]! < .72 ? .85 : 0;
       p.flocc = .08 + .46 * gas + .34 * u[21]!;
       p.dust = .35 + .6 * gas + .29 * massive;

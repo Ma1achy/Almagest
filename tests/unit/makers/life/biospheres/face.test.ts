@@ -16,6 +16,14 @@ it('opens the life face and identifies a missing source by name', async () => {
   expect(opened.ok).toBe(true);
   if (!opened.ok) return;
   expect(await opened.value.of({ address, moment: 0n })).toEqual({
+    ok: false, error: { kind: 'not-in-yet', face: 'changes', asker: 'life-web' },
+  });
+  const changes: Plug = { id: 'changes', name: 'Changes', ticket: 'test', gives: {
+    changes: { open: async () => ({ of: async () => ({ ok: true, value: { version: 0, records: [], value: () => undefined, tile: () => undefined } }) }) },
+  } };
+  const withChanges = await facesFor([reader, life, changes], { seed: 12, how: NONE })(reader)('life');
+  expect(withChanges.ok).toBe(true);
+  if (withChanges.ok) expect(await withChanges.value.of({ address, moment: 0n })).toEqual({
     ok: false, error: { kind: 'not-in-yet', face: 'ages', asker: 'life-web' },
   });
 });

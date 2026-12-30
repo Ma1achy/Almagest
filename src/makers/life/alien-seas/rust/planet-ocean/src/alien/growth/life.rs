@@ -134,6 +134,7 @@ pub fn cut(m: &Mesh, i: u32, o: V3, d: V3) -> Option<(f32, f32, f32)> {
 }
 #[derive(Default)]
 pub struct Life {
+    pub swimmers: Vec<super::ways::Swimmer>,
     pub meshes: Vec<Arc<Mesh>>,
     pub hides: Vec<Hide>,
     pub inst: Vec<Inst>,

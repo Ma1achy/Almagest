@@ -1,6 +1,6 @@
 import type { Frame } from '../../../../core/physics/frames/coordinates';
 import type { Answer } from '../../../../universe/address/faces';
-import type { LitBrick } from './samples';
+import type { VolumeBoundRecord } from '../march/layout';
 import type { FlatTree } from '../tree/content';
 import type { VtSlot } from '../tree/slots';
 import { packSlotWord, VtNodeWord } from '../layout';
@@ -20,11 +20,11 @@ export class CloudSlots {
     this.systems.push({ store, system });
   }
 
-  pack(store: VolumeStore, node: number, fill: (slot?: number) => Answer<LitBrick | undefined>) {
+  pack(store: VolumeStore, node: number, fill: (slot?: number) => Answer<VolumeBoundRecord | undefined>) {
     const slot = store.res.pool.alloc('dust', false);
     const result = fill(slot?.slot);
     if (slot) {
-      if (result.ok && result.value?.layers.length) {
+      if (result.ok && result.value && (result.value.maxExtinctionPerM > 0 || result.value.maxEmissionPerM > 0)) {
         store.tree.setWord(node, VtNodeWord.dust, packSlotWord(slot.slot, { resident: true }));
         this.leased.push({ store, slot });
       } else store.res.pool.free(slot);

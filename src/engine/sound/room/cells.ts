@@ -8,7 +8,7 @@ import type { SoundWorld } from '../world';
 
 export type Cell = readonly [x: number, y: number, z: number];
 export const cellOf = (place: UnitVec3, wideM: Metres): Cell => [Math.floor(place[0] / wideM), Math.floor(place[1] / wideM), Math.floor(place[2] / wideM)];
-const middleOf = (cell: Cell, wideM: Metres): Vector3 => [(cell[0] + 0.5) * wideM, (cell[1] + 0.5) * wideM, (cell[2] + 0.5) * wideM];
+export const middleOf = (cell: Cell, wideM: Metres): Vector3 => [(cell[0] + 0.5) * wideM, (cell[1] + 0.5) * wideM, (cell[2] + 0.5) * wideM];
 export const cellSeed = (universeSeed: number, frameId: string, cell: Cell, wideM: Metres): number => inSpace(byName(universeSeed, 'place', frameId), 'place', Math.max(0, Math.round(Math.log2(wideM))), ...cell);
 
 function cellsAround(place: UnitVec3, wideM: Metres): { cell: Cell; weight: number }[] {

@@ -17,7 +17,7 @@ import { galaxiesOf } from '../universe/census/causes';
 import { nowIn, TODAY, type Now } from '../universe/time/now';
 import type { Address, GalaxyRecord, Place, Vec3 } from '../universe/interface';
 import { Pool, type Post } from '../universe/web/pool';
-import type { Shelf } from '../engine/run/memory/shelf';
+import type { WorkShelf } from '../engine/run/memory/shelf';
 import { between, keyOf, type Seen, type SkyPicture, type SkySource, type View } from '../universe/sky';
 import type { FirstSky } from '../universe/sky/opening';
 import { companions, NEAR_MPC } from '../universe/catalogue/companions';
@@ -225,8 +225,8 @@ export class Universe implements SkySource {
     this.replace(to);
   }
   private build = '';
-  private shelf?: Shelf;
-  async remember(build: string, shelf: Shelf): Promise<void> {
+  private shelf?: WorkShelf;
+  async remember(build: string, shelf: WorkShelf): Promise<void> {
     this.build = build; this.shelf = shelf;
     if (build) this.survey.keepFirst(shelf, build + this.causesKey, this.seed);
     await restorePoolTiles(this.pool, shelf, this.build + this.causesKey, this.seed, () => this.stopped);

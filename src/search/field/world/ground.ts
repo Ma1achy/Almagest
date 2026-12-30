@@ -123,7 +123,7 @@ export const groundFields = withScience([
   {
     id: 'ground.lift', name: 'Floating land', unit: 'field strength', scale: 'ground', shape: 'ground',
     family: 'generation', science: 'geology', state: 'not in yet', range: null, colour: 'linear',
-    source: 'Lift by gravity and field strength awaits dated map sampling', reads: ['ground'], finest, cost: 'one body',
+    source: 'Lift by gravity and field strength awaits dated map sampling', reads: [], faces: ['ground'], finest, cost: 'one body',
     async from(asked, take) {
       const ground = await atPlace(take, 'ground', asked);
       if (!ground.ok) return ground;
@@ -133,8 +133,8 @@ export const groundFields = withScience([
   },
   {
     id: 'ground.landform', name: 'Landform', unit: 'kind', scale: 'ground', shape: 'ground',
-    family: 'generation', science: 'geology', state: 'used', range: null, colour: 'linear',
-    source: 'Landforms at the map date and ground cell size', reads: ['landforms'], finest, cost: 'one ground sample',
+    family: 'generation', science: 'geology', state: 'used', range: 'sample', colour: 'linear',
+    source: 'Landforms at the map date and ground cell size', reads: [], faces: ['landforms'], finest, cost: 'one ground sample',
     async from(asked, take) {
       const forms = await atPlace(take, 'landforms', asked);
       if (!forms.ok) return forms;

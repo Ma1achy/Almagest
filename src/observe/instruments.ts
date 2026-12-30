@@ -1,13 +1,19 @@
 import { magnitude, unit } from '../core/math/vec';
 import { bandFromUm, photonEnergyErg, WATTS_PER_ERG_S, type SpectralBand } from '../core/physics/light/spectrum/bands';
-import { failed, succeeded } from '../core/result';
+import { failed, succeeded, unhandled } from '../core/result';
 import type { Answer, Face, Spot, Take } from '../universe/address/faces';
 import type { LightOf } from '../makers/shared/light/gives';
+import { validateInstrumentRecord, type CapturedPicture } from '../engine/render/camera/capture/meter';
+import { listInstrumentRecords, resolveInstrumentRecord } from '../engine/render/camera/capture/presets';
+import { validateLightPicture, type CaptureFault } from '../engine/render/camera/capture/input';
 import { answer, area, type Gear } from './gear';
-import type { Comparison, Counts, Exposed, Exposure, Instruments } from './gives';
+import type { CaptureRequest, Comparison, Counts, Exposed, Exposure, Instruments } from './gives';
 import { STEP_NM, WAVES, spectrum, type Spectrum } from './light';
 import { electrons, pixelSr, shares } from './measure';
+import { directionalSky, planObservations } from './planner';
 import { readDetector } from './readout';
+import { sampleStarsFromTree } from './scene';
+import { atmosphereFromWeather, weatherAboveTelescope } from './weather';
 
 const missingSky = ['Directional sky background', 'Field clipping', 'Peak charge per pixel'];
 const wavelengthBins = WAVES.map(wavelengthNm => bandFromUm(
@@ -15,6 +21,21 @@ const wavelengthBins = WAVES.map(wavelengthNm => bandFromUm(
 ));
 const binPhotonDensity = (watts: number, band: SpectralBand) =>
   watts / (STEP_NM * photonEnergyErg(Math.sqrt(band.nuLoHz * band.nuHiHz)) * WATTS_PER_ERG_S);
+
+function captureErrorToAnswer(error: CaptureFault): Answer<never> {
+  switch (error.kind) {
+    case 'invalid-picture':
+      return failed({ kind: 'outside-law', law: 'linear light picture', says: error.why });
+    case 'invalid-instrument':
+      return failed({ kind: 'outside-law', law: 'instrument record', says: error.why });
+    case 'outside-law':
+      return failed(error);
+    case 'part-not-in-yet':
+      return failed(error);
+    default:
+      return unhandled(error);
+  }
+}
 
 function surface(spot: Spot | undefined): Answer<Spot | undefined> {
   if (!spot) return succeeded(undefined);
@@ -130,11 +151,49 @@ export function instrumentFace(take: Take): Face<Instruments> {
     if (!face.ok) return face;
     const light = await face.value.of(asked);
     if (!light.ok) return light;
-    const compare = (exposure: Comparison) => comparison(light.value, exposure);
+    const compare = (request: Comparison) => comparison(light.value, request);
     const counts = ({ target, gear, exposureS, spot }: Exposure): Answer<Counts> => {
       const read = compare({ targets: [target], gears: [gear], exposureS, spot });
       return read.ok ? succeeded(read.value[0]!) : read;
     };
-    return succeeded({ counts, compare, expose: request => exposure(light.value, request) });
+    const weather = async (spot: Spot) => {
+      const valid = surface(spot);
+      if (!valid.ok) return valid;
+      return weatherAboveTelescope(take, asked, valid.value!);
+    };
+    const capture = async (request: CaptureRequest): Promise<Answer<CapturedPicture>> => {
+      const record = typeof request.instrument === 'string'
+        ? resolveInstrumentRecord(request.instrument)
+        : request.instrument;
+      if (!record) {
+        return failed({ kind: 'nothing-there', address: String(request.instrument), what: 'instrument record' });
+      }
+      let picture = request.picture;
+      if (request.spot && !picture.atmosphere && record.mount.kind !== 'space') {
+        const cond = await weather(request.spot);
+        if (!cond.ok) return cond;
+        picture = { ...picture, atmosphere: atmosphereFromWeather(cond.value, picture.bands) };
+      }
+      const validPicture = validateLightPicture(picture);
+      if (!validPicture.ok) return captureErrorToAnswer(validPicture.error);
+      const validInstrument = validateInstrumentRecord(record);
+      if (!validInstrument.ok) return captureErrorToAnswer(validInstrument.error);
+      if (!request.options?.runPass) {
+        return failed({ kind: 'part-not-in-yet', what: 'GPU camera pass' });
+      }
+      const captured = await request.options.runPass(picture, record, request.options);
+      return captured.ok ? captured : captureErrorToAnswer(captured.error);
+    };
+    return succeeded({
+      counts,
+      compare,
+      expose: request => exposure(light.value, request),
+      capture,
+      weather,
+      sky: directionalSky,
+      plan: planObservations,
+      catalogue: listInstrumentRecords,
+      nearbyStars: (middlePc, radiusPc, most) => sampleStarsFromTree(take, asked, middlePc, radiusPc, most),
+    });
   } };
 }

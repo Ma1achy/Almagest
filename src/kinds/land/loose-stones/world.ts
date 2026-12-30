@@ -85,7 +85,7 @@ export const looseStones = worldKind({
   fixed: (p: Patch) => ({ reach: p.seenM, mat: p.material }),
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', shape: 'u32' } }, values: (s: Stone) => ({ at: s.at, turn: s.turn, size: s.sizeM, shape: s.shape | Math.round(s.own * 255) << 8 }) },
   solid: {
-    estimateMs: 100, stuff: (p: Patch) => p.material, of: () => LIBRARY_KEY, at: (s: Stone) => s.sizeM < 0.12 ? null : { rows: turnedRows(s.turn, s.sizeM, s.at), part: s.shape },
+    estimateMs: 100, keep: 'stones-1', stuff: (p: Patch) => p.material, of: () => LIBRARY_KEY, at: (s: Stone) => s.sizeM < 0.12 ? null : { rows: turnedRows(s.turn, s.sizeM, s.at), part: s.shape },
     faces: () => { const made = cut(12), n = made.index.length, all = new Uint32Array(SHAPES * n), each = pointsOf(12); for (let k = 0; k < SHAPES; k++) for (let i = 0; i < n; i++) all[k * n + i] = made.index[i]! + k * each; return { ...facesOf({ words: made.words, index: all }, POINT_WORDS), parts: Uint32Array.from({ length: SHAPES + 1 }, (_, k) => k * n) }; },
   },
   fields: { reads: ['land.height', 'land.matter', 'water.level'] },

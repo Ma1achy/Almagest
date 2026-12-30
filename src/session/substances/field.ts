@@ -8,7 +8,7 @@ function materialField(id: string, name: string, read: (sample: GroundSample) =>
   return {
     id, name, unit: 'm', scale: 'ground',
     family: 'physics', shape: 'ground', colour: 'linear', range: 'sample', state: 'used',
-    finest: 'ground cell', cost: 'one ground sample', source: 'Ground material recipe', reads: ['substances'],
+    finest: 'ground cell', cost: 'one ground sample', source: 'Ground material recipe', reads: [], faces: ['substances'],
     from: async (asked, take) => {
       const face = await take('substances');
       if (!face.ok) return face;

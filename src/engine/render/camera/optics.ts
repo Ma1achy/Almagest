@@ -5,7 +5,7 @@ import { PHYSICAL_CAMERA_PRESETS } from '../../run/config/physical-cameras.gen';
 import type { PhysicalCameraPresetId } from '../../../makers/cosmos/galaxy/spectrum/instrument-ids.gen';
 import type { DiffractionSpikeMode, ViewSurveyModeId, SurveyPresetId } from '../../../makers/cosmos/galaxy/types';
 import { SURVEY_PRESETS } from '../../../makers/cosmos/galaxy/spectrum/survey-presets.gen';
-import { HST_PAD_RADIUS, pupilPhaseScale, evaluatePupilSample } from './telescope/optics/pupil';
+import { computeEffectiveCollectingAreaM2, pupilPhaseScale, evaluatePupilSample } from './telescope/optics/pupil';
 import { fft1dStrided } from './telescope/optics/transform';
 import { broken } from '../../../core/result';
 import { calibratedPupil } from './stpsf';
@@ -109,33 +109,7 @@ export function computeCameraFRatio(cam: Pick<PhysicalCameraConfig, 'apertureDia
   return Math.max(cam.focalLengthM, 1e-4) / Math.max(cam.apertureDiameterM, 1e-4);
 }
 
-// source: pupil area scales as the square of the aperture diameter
-export function computeEffectiveCollectingAreaM2(
-  cam: Pick<
-    PhysicalCameraConfig,
-    'apertureShape' | 'apertureDiameterM' | 'centralObstructionRatio' | 'spiderVanes' | 'mirrorPadCount' | 'outerPupilRatio' | 'collectingAreaM2' | 'presetId'
-  >,
-): number {
-  const d = Math.max(cam.apertureDiameterM, 1e-5);
-  const r = 0.5 * d;
-  const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
-  if (cam.collectingAreaM2) return cam.collectingAreaM2 * (d / PHYSICAL_CAMERA_PRESETS[cam.presetId].apertureDiameterM) ** 2;
-  if (cam.apertureShape === 'hexagonal_18') return 25.4 * (d / 6.5) ** 2;
-  // source: Gaia mission §3.3.1
-  if (cam.apertureShape === 'gaia_rectangular') return d ** 2 * (.5 / 1.45);
-  if (cam.apertureShape === 'megaprime') return 8.0216 * (d / 3.58) ** 2;
-  const outer = cam.outerPupilRatio ?? 1;
-  const fillShape = outer ** 2 - eps ** 2;
-  let vaneAreaFrac = 0;
-  for (const v of cam.spiderVanes) {
-    const b2 = (v.offsetFrac ?? 0) ** 2;
-    const length = Math.sqrt(Math.max(0, outer ** 2 - b2)) - Math.sqrt(Math.max(0, eps ** 2 - b2));
-    vaneAreaFrac += (v.halfChord ? 2 : 4) * length * v.widthFrac / Math.PI;
-  }
-  const padFrac = cam.mirrorPadCount * HST_PAD_RADIUS ** 2;
-  const netFill = Math.max(fillShape - vaneAreaFrac - padFrac, 0.05);
-  return Math.PI * r * r * netFill;
-}
+export { computeEffectiveCollectingAreaM2 };
 
 export function fft2dInPlace(re: Float64Array, im: Float64Array, n: number, inverse = false): void {
   for (let y = 0; y < n; y++) {

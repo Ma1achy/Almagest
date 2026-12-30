@@ -13,7 +13,17 @@ export function overSurface(waters: Waters, spot: ParticleSpot): Answer<Particle
   return succeeded({ ...spot, heightM: weatherSurfaceM(water.value) + (spot.heightM ?? 0) });
 }
 
-export function cloudAt(clouds: Clouds, { radiusM, direction, heightM = 0, cellM }: ParticleSpot, giant = false) {
+interface CloudReading {
+  readonly waterKgM3: number;
+  readonly iceShare: number;
+  readonly extinctionPerKm: number;
+  readonly rainPerKm: number;
+  readonly radiusUm: number;
+  readonly cover: number;
+  readonly refractiveIndex: number;
+}
+
+export function cloudAt(clouds: Clouds, { radiusM, direction, heightM = 0, cellM }: ParticleSpot, giant = false): Answer<CloudReading> {
   if (radiusM === undefined) return failed({ kind: 'part-not-in-yet', what: 'reference radius of the atmosphere in metres' });
   const at = scale(direction, radiusM + heightM);
   const leastM = each(i => at[i]! - cellM / 2);

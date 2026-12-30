@@ -1,16 +1,13 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { generateProceduralSplats, PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { SECH2_RMS, youngHeight } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/layers';
 import { evalYoungMidplaneZ } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/disc/warp';
 import { SCENARIO_BY_ID } from '../../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { youngFace, youngPolar, youngSources } from '../../../../../../../src/makers/cosmos/galaxy/scene/regions/young-map';
-
-const place = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, centre: [0, 0, 0] as [number, number, number], tidal: false };
+import { youngFace, youngPolar } from '../../../../../../../src/makers/cosmos/galaxy/scene/regions/young-map';
 
 it('keeps the light and the places of the associations on both maps', () => {
-  const { splats } = generateProceduralSplats(PRESETS.spiral!), count = splats.length / 16;
-  const rows = youngSources(splats, count, 0, 1, place);
+  const { structureCtx } = generateProceduralSplats(PRESETS.spiral);
+  const rows = structureCtx.young!;
   expect(rows.length / 5).toBeGreaterThan(100);
   const own = [0, 0, 0, 0, 0, 0];
   for (let i = 0; i < rows.length; i += 5) for (const c of [0, 1]) {

@@ -61,8 +61,8 @@ export function wood(L: Land, o: Recipe, x0: number, y0: number, x1: number, y1:
     if (!o.standingOnly) {
     const lying = (c.burnt !== undefined ? 0.05 : 1) * D.dead * (1 - D.standing) / V / 1e4 * 2.6, to = (c.to ?? 20) * Math.PI / 180; const one = (x: number, y: number, id: number, rot: number, turn: number, fresh: boolean) => { const v = land(x, y); if (v < 0.25 || L.bank && L.bank(x, y) < 0.5) return; const p = L.at(x, y); if (L.water !== undefined && p.z < L.water - 0.1) return; let t = U(id, 13) * total, S = main; for (const k of K) { t -= k.w * total; if (t <= 0) { S = k.S; break; } } const size = per.size * (0.45 + 0.75 * U(id, 14)), full = S.H * Math.min(1, size ** 0.5); fallen.push({ x, y, z: p.z, turn, S, r: Math.max(0.05, S.D * size * 0.5), L: full * mix(0.75, 0.3, rot) * (0.6 + 0.4 * U(id, 15)), rot, plate: fresh && U(id, 16) < 0.6, id }); };
     let made = 0; for (const g of hole) if (g.x > x0 - 5 && g.x < x1 + 5 && g.y > y0 - 5 && g.y < y1 + 5) { one(g.x, g.y, g.id, sat(g.age * D.rot * 0.9 + 0.05), g.turn + 0.15, true); made++; } const more = Math.max(0, lying - made / ((x1 - x0) * (y1 - y0))); if (more > 1e-7) for (const p of even(seed + 6, 9101, more, x0, y0, x1, y1)) one(p.x, p.y, p.id, sat(0.15 + 0.85 * U(p.id, 17)), to + (U(p.id, 18) < 0.6 ? 1.1 * (U(p.id, 19) - 0.5) : TAU * U(p.id, 20)), false); } }
-  const over = new Near<Stem>(9);
   const rmax = out.reduce((m, s) => Math.max(m, s.R), 3);
+  const over = new Near<Stem>(Math.min(9, rmax));
   let ready = false;
   function light(x: number, y: number): number {
     if (!ready) {

@@ -12,6 +12,7 @@ import type { CameraStarfieldStats } from '../../../makers/cosmos/galaxy/subsyst
 import type { GalaxyStructureContext } from '../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
 import type { BodyScene } from '../../simulate/worlds/scene';
+import type { VolumeNews } from '../picture/volume-shelf';
 import type { FlatEdits } from '../debug-picture/rows.gpu';
 import type { BitmapFont, FlatSpace } from '../debug-picture/scene';
 import type { Cell } from '../../run/things/kind';
@@ -83,6 +84,7 @@ export interface BareAnswer {
   asked?: readonly AskedJob[];
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];
+  volumes?: VolumeNews;
   stars?: CameraStarfieldStats;
   tree?: TreePicture & { rootLevel: number };
   structure?: GalaxyStructureContext;

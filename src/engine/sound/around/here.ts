@@ -1,6 +1,6 @@
 import { cross, len, scale, unit, add, type Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
-import type { Answer, AnswerFault, Face, Faces } from '../../../universe/address/faces';
+import type { Answer, Face, Faces } from '../../../universe/address/faces';
 import type { PlaceKey } from '../../../universe/address/place-key';
 import type { Moment } from '../../../universe/time/clock';
 import type { Life } from '../../../makers/life/biospheres/gives';
@@ -22,11 +22,16 @@ export interface Walker {
   readonly speedMps: number;
 }
 
+export const ROOM_CELL_M = 4;
+
 export interface Around {
+  readonly coarse?: boolean;
   readonly address: PlaceKey;
   readonly moment: Moment;
   readonly seed: number;
   readonly walker: Walker;
+  readonly coverWeb?: (cellM: number) => ReturnType<Life['web']>;
+  readonly atmosphere?: Answer<import('../../../universe/systems/air/sea').Gases>;
   readonly radiusM: number;
   readonly groundM: (direction: Vec3) => Answer<number>;
   readonly waters: Answer<Waters>;
@@ -35,6 +40,7 @@ export interface Around {
   readonly ground: Answer<Ground>;
   readonly contact: Answer<Contact>;
   readonly peoples: Answer<Peoples>;
+  readonly traffic?: Layer;
   readonly vehicles: Answer<Vehicles>;
   readonly substances: Answer<Substances>;
 }
@@ -45,6 +51,9 @@ export interface Sounding {
   readonly atM: Vec3;
   readonly make: SoundMake;
   readonly reachM: number;
+  readonly powerW?: number;
+  readonly foliageM?: number;
+  readonly velocityMps?: Vec3;
   readonly why: string;
 }
 export interface Silent { readonly layer: string; readonly why: string }
@@ -52,18 +61,6 @@ export interface Layer { readonly sounding: readonly Sounding[]; readonly silent
 
 export const quiet = (layer: string, why: string): Layer => ({ sounding: [], silent: [{ layer, why }] });
 export const heard = (sounding: readonly Sounding[], silent: readonly Silent[] = []): Layer => ({ sounding, silent });
-
-export function saidOf(fault: AnswerFault): string {
-  switch (fault.kind) {
-    case 'part-not-in-yet': return `not in yet: ${fault.what}`;
-    case 'nothing-there': return `nothing there: ${fault.what}`;
-    case 'outside-law': return `${fault.law}: ${fault.says}`;
-    case 'not-in-yet': return `${fault.face} is not in yet`;
-    case 'off': return `${fault.face} is off in this universe`;
-    case 'circle': return `the faces ask in a circle: ${fault.path.join(', ')}`;
-    case 'not-loaded': return `${fault.face} did not load: ${fault.why}`;
-  }
-}
 
 export interface Level { readonly east: Vector3; readonly north: Vector3; readonly up: Vector3 }
 export function levelAt(atM: Vec3): Level {

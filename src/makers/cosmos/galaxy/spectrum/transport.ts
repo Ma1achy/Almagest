@@ -17,7 +17,10 @@ import { SURVEY_PRESETS } from './survey-presets.gen';
 import { channelMixFor, whiteOf } from './band-colours';
 import { CONE_PARTS, coneOf, coneSamples } from '../../../../core/physics/light/filters/cones';
 import { bandRedshift, bands, resolveBandWavelengthsUm, type BandObservation } from './observation';
+import { channelWidths, transportKey } from './observation-key';
 import { displayLine, interpBandZ, scrubberBandTables, customTables, integrateSed } from './passbands';
+
+export { channelWidths, transportKey };
 
 export type LayerResponse = (channel: number, redshiftZ: number) => { restUm: number; weights: Float64Array };
 
@@ -37,13 +40,6 @@ export interface CompiledBandLut {
 
 export const NARROWBAND_DISPLAY = [1, 0, 0] as const;
 
-export function transportKey(obs: BandObservation): string {
-  return [obs.filmDevice ?? '', obs.presentMode, obs.surveyPreset, obs.bandIds.join(','),
-  obs.bandWavelengthsUm.join(','), obs.bandWidths?.join(',') ?? '', obs.distanceMpc, obs.redshiftZ,
-  bandRedshift(obs), obs.halphaNarrowbandWeight ?? '', ...obs.bandPalette ? [JSON.stringify(obs.bandPalette)] : []].join(
-    ':');
-}
-
 const VISIBLE_WEIGHTS: [number, number, number] = [.828, 1.009, 1.291];
 
 export function displayStretch(obs: BandObservation) {
@@ -60,11 +56,6 @@ export function displayStretch(obs: BandObservation) {
     displayGain: (preset ? preset.displayGain : 0.44) * (obs.displayGainMult ?? 1.0),
     luptonQ: obs.luptonQ ?? (preset ? preset.luptonQ : 8.5),
   };
-}
-
-export function channelWidths(obs: BandObservation): readonly (number | null)[] | undefined {
-  const film = obs.presentMode === 1 && obs.filmDevice && obs.filmDevice !== 'telescope';
-  return obs.surveyPreset === 'custom_lambda' && !film && obs.bandWidths?.some(w => w != null) ? [...obs.bandWidths] : undefined;
 }
 
 const CONE_SAMPLES = [0, 1, 2].map(i => coneSamples(i, CONE_PARTS));

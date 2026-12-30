@@ -1,7 +1,8 @@
 import { clamp, dot, len, scale, sub, unit } from '../../core/math/vec';
 import { failed, succeeded } from '../../core/result';
 import { bandsOf, BAND_HZ } from '../../makers/shared/sound/wave/bands';
-import type { Answer, Face, Spot, Take } from '../../universe/address/faces';
+import { WHOLE_UNIVERSE } from '../../universe/address/place-key';
+import type { Answer, Face, Spot, Take, UniverseAsked } from '../../universe/address/faces';
 import { atPlace } from '../run/fields/addressed';
 import { solidOf } from '../simulate/matter/surface/solid';
 import type { Contact } from '../simulate/solid/gives';
@@ -26,15 +27,29 @@ function rayFrom(contact: Answer<Contact>, asked: SoundRay): Answer<SoundHit | n
   return succeeded({ ...hit.value, distanceM: len(sub(hit.value.atM, fromM)) });
 }
 
-export function openSound(take: Take, seed: number): Face<Sound> {
+export function openSound(take: Take, universe: UniverseAsked): Face<Sound> {
+  const { seed } = universe;
   return {
     async of(asked) {
-      const [contact, weather, waters, happenings, materials] = await Promise.all([
+      if (asked.address === WHOLE_UNIVERSE) {
+        const needPlace = (): Answer<never> => failed({ kind: 'nothing-there', address: asked.address, what: 'a world to hear' });
+        return succeeded({
+          async universe(address: string): Promise<Answer<UniverseAsked>> {
+            const changes = await atPlace(take, 'changes', { address, moment: asked.moment });
+            if (!changes.ok) return changes;
+            if (changes.value.records.length) return failed({ kind: 'part-not-in-yet', what: 'saved world changes on sound workers' });
+            return succeeded(universe);
+          },
+          world: needPlace(), around: async () => needPlace(), sources: needPlace, ray: needPlace, medium: needPlace,
+          echo: needPlace, echoOf: needPlace, matterOf: needPlace, watersAt: needPlace, happenings: needPlace,
+        });
+      }
+      const [contact, weather, waters, happenings, materials, planet] = await Promise.all([
         atPlace(take, 'contact', asked), atPlace(take, 'weather', asked), atPlace(take, 'waters', asked),
-        atPlace(take, 'happenings', asked), atPlace(take, 'substances', asked),
+        atPlace(take, 'happenings', asked), atPlace(take, 'substances', asked), atPlace(take, 'planet', asked),
       ]);
       const ray = (query: SoundRay) => rayFrom(contact, query);
-      const medium = (spot: Spot) => localMedium(waters, weather, spot);
+      const medium = (spot: Spot) => localMedium(waters, weather, spot, planet.ok ? succeeded(planet.value.airShares) : planet);
       const matterOf = (hit: SoundHit, heightM: number) => {
         const found = matterAt(materials, heightM, hit.atM, hit.stuffId, hit.stuff);
         return found.ok ? succeeded(found.value.row) : found;

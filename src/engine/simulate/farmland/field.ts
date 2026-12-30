@@ -6,7 +6,7 @@ export const farmFields = [{
   id: 'planet.fieldArea', name: 'Planned field area', unit: 'm²', scale: 'planet',
   family: 'generation', range: 'sample', colour: 'linear', shape: 'body', state: 'used',
   finest: 'field boundary', cost: 'dated land survey', source: 'farmland',
-  reads: ['dated settlements', 'surface water'], faces: ['farmland'],
+  reads: [], faces: ['farmland'],
   async from(asked: PlaceAsked, take: Take) {
     const farmland = await atPlace(take, 'farmland', asked);
     if (!farmland.ok) return farmland;

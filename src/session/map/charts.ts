@@ -15,6 +15,7 @@ import { moonColour, shipColour } from '../map/ink';
 import { SystemNames } from '../map/names';
 import { SystemPaths } from '../map/paths';
 import { SystemRows } from '../map/rows';
+import { systemView } from '../worlds/system-view';
 
 interface Chart extends ChartedBodies {
   record: StarSystem;
@@ -32,6 +33,7 @@ const POINT_PX = 2;
 const origin: Vec3 = [0, 0, 0];
 
 export class SystemCharts implements WorldLevel<ChartCell> {
+  readonly view = systemView;
   readonly byFrame = new Map<string, Chart>();
   private readonly earlier: SystemNames[] = [];
   private layout = 0;

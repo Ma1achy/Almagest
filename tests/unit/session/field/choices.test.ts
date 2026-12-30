@@ -50,7 +50,7 @@ it('lists every field once, by scale and science, and takes a choice of up to si
 
 it('answers the console and the command line by one verb', () => {
   const debug = { ...DEBUG }, shown: string[] = [];
-  const engine = { session: { debug, obs: { shaderDebugMode: 0 }, markDirty: () => {} }, changed: () => shown.push('changed') };
+  const engine = { session: { debug, obs: { shaderDebugMode: 0 }, anticipate() {}, markDirty: () => {} }, changed: () => shown.push('changed') };
   expect(fieldCommand(engine as never, 'field galaxy.HI,planet.height height')).toBe('Fields: galaxy.HI, planet.height');
   expect(debug.fields!.layout).toBe('height');
   expect(fieldCommand(engine as never, 'fields geology planet')).toContain('planet.height');
@@ -73,7 +73,7 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   sky.around(stands, .1, NOW, LEAST[2], (key, rows) => { tree.addTile(key, rows); });
   const galaxies = new OpenGalaxies(sky, universeFrame());
   const session = { camera, clock: new UniverseClock(), params, address, changes: new UniverseChanges({ seed: place.seed }),
-    flightFrames: () => ({ scene, known: [scene] }), gpu: { bodies: null }, flat: { heldStars: () => [record] }, markDirty: () => {} };
+    flightFrames: () => ({ scene, known: [scene] }), gpu: { bodies: null }, flat: { heldStars: () => [record] }, anticipate() {}, markDirty: () => {} };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);
   const jobs = new Jobs(workerCrew(() => { throw Error('No worker of the crew samples fields'); }, 2));
   const service = addressedFieldService(session.changes);

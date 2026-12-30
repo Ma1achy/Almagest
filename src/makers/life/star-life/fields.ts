@@ -17,7 +17,8 @@ export const starLifeFields = [{
   cost: 'one outbreak history per star',
   state: 'used',
   source: 'star-life face',
-  reads: ['star-life'],
+  reads: [] as const,
+  faces: ['star-life'] as const,
   async from(asked: PlaceAsked, take: Take): Promise<Answer<CoverSample>> {
     const living = await take('star-life');
     if (!living.ok) return living;

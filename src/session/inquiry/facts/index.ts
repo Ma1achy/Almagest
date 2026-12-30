@@ -46,7 +46,7 @@ async function factsAt(take: Take, universe: UniverseAsked, namer: Namer, asked:
   }
   const systemRecord = system?.ok ? system.value.system : undefined;
   const birthBody = systemRecord?.bodies.find(body => parts.body ? body.id === parts.body : body.kind === 'star');
-  const planet = parts.body && (birthBody?.kind === 'planet' || birthBody?.kind === 'moon')
+  const planet = parts.body && (!systemRecord || birthBody?.kind === 'planet' || birthBody?.kind === 'moon')
     ? await askOf(take, 'planet', bodyAsked) : undefined;
   if (planet && !planet.ok) return planet;
   if (!planet?.ok && system && !system.ok) return system;

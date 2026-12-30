@@ -1,7 +1,9 @@
 use crate::{
+    clouds::streak,
     kinds::*,
     math::{mix, smooth},
-    noise::{noise, quantile, worley, Block},
+    noise::{fbm, noise, quantile, sc, soft, worley, worley3, Block},
+    weather::{add, cross, dot, frame, unit, V},
 };
 
 pub type Stuff = [f32; 4];
@@ -224,6 +226,144 @@ impl Sheet {
         (o, if sd < -1.3 * amp { ((-sd - 1.3 * amp) * 0.55).min(0.08) } else { calm })
     }
 
+    pub fn on_sphere(&self, p: V, z: f32, foot: f32, hours: f32) -> Stuff {
+        let mut o = [0f32; 4];
+        if self.cover < 0.02 {
+            return o;
+        }
+        let (lo, hi) = self.span();
+        if z < lo || z > hi {
+            return o;
+        }
+        let r = dot(p, p).sqrt();
+        let up = sc(p, 1.0 / r);
+        let (e, n) = frame(up);
+        let (sn, cs) = self.dir.to_radians().sin_cos();
+        let along = unit(add(sc(e, sn as f64), n, cs as f64));
+        let across = unit(cross(up, along));
+        let d = (self.top - self.base).max(0.03);
+        let ko = 0.137 * self.key as f32;
+        if self.fibrous() {
+            // source: cloud/planet-clouds-4 clouds.rs, combed high-ice streaks and falling trails on the sphere.
+            let fall = self.fall.max(0.45) + d;
+            let h = (self.top - z).max(0.0);
+            let t = h / fall;
+            if t > 1.12 {
+                return o;
+            }
+            let k = t * t.sqrt();
+            let q0 = add(add(p, e, -(self.trail[0] * k) as f64), n, -(self.trail[1] * k) as f64);
+            let bend = noise(sc(q0, 1.0 / 28.0), 44u32.wrapping_add(self.key));
+            let q = add(q0, across, 2.8 * bend as f64);
+            let big = 1.49 * streak(q, along, 6.5, 18.0, foot.max(0.06) as f64, 0.34, 45u32.wrapping_add(self.key))
+                + 0.45 * fbm(q, 14.0, 0.35, foot.max(0.06) as f64, 0.45, 46u32.wrapping_add(self.key)).0;
+            let fine = 1.49 * streak(q, along, 9.5, 3.6, foot.max(0.03) as f64, 0.28, 75u32.wrapping_add(self.key));
+            let patch = 1.49 * fbm(p, 32.0, 4.0, foot.max(0.1) as f64, 0.45, 79u32.wrapping_add(self.key)).0;
+            let g = 1.30 * fine + 0.85 * big + 0.50 * patch + quantile(self.cover.clamp(0.03, 0.985)) * 1.10;
+            let head = smooth(0.0, 0.20, (self.top - z) / d) * smooth(1.0, 0.62, (self.top - z) / fall);
+            let thin = smooth(1.12, 0.18, t);
+            let e_val = smooth(0.32, 1.65, g);
+            let v = self.ext * 2.4 * e_val * e_val * thin * head.max(0.0) * mix(1.0, 1.75, smooth(0.28, 0.0, t));
+            o[1] = v * self.ice;
+            o[0] = v * (1.0 - self.ice);
+            return o;
+        }
+        if self.lumpy > 0.25 && self.ice < 0.5 {
+            // source: cloud/planet-clouds-4 clouds.rs, GOES-16 nested cellular domes and open-cell transition on the sphere.
+            let warp3 = |q: V, a: f64, l: f64, s: u32| -> V {
+                [
+                    q[0] + a * noise(sc(q, 1.0 / l), s) as f64,
+                    q[1] + a * noise(sc(q, 1.0 / l), s + 1) as f64,
+                    q[2] + a * noise(sc(q, 1.0 / l), s + 2) as f64,
+                ]
+            };
+            let mut cf = 0f32;
+            let mut miss = 0f32;
+            let mut all = 0f32;
+            let mut bumps = 0f32;
+            let scales = [
+                (64.0f64, 0.62f32), (31.0, 0.70), (15.0, 0.52), (7.0, 0.28),
+                (3.2, 0.16), (1.5, 0.10), (0.7, 0.07), (0.33, 0.05),
+            ];
+            for (i, (l, am)) in scales.into_iter().enumerate() {
+                let v = 1.0 - smooth(0.16, 0.42, foot / l as f32);
+                all += am * am;
+                miss += am * am * (1.0 - v * v);
+                if v <= 0.0 { continue; }
+                let sd = 351u32.wrapping_add(7 * i as u32).wrapping_add(self.key);
+                let q = warp3(warp3(p, l * 0.24, l * 0.9, sd), l * 0.10, l * 0.33, sd + 3);
+                let (a, b, _) = worley(sc(q, 1.0 / l), sd);
+                let dome = 2.6 * (0.52 - a) + 0.7 * (smooth(0.0, 0.22, b - a) - 0.72);
+                cf += am * v * dome;
+                if l < 8.0 {
+                    bumps += v * (0.07 * l as f32).min(0.06 + 0.015 * l as f32) * dome;
+                }
+            }
+            let miss = miss / all.max(1e-6);
+            let swirl = warp3(p, 58.0, 240.0, 381u32.wrapping_add(self.key));
+            let band = 1.49 * streak(swirl, along, 4.2, 210.0, foot.max(0.5) as f64, 0.48, 385u32.wrapping_add(self.key));
+            let pocket_n = 1.49 * fbm(warp3(p, 18.0, 75.0, 393), 180.0, 9.0, foot as f64, 0.55, 391u32.wrapping_add(self.key)).0;
+            let region = 0.70 * band + 0.55 * 1.49 * fbm(swirl, 280.0, 18.0, foot as f64, 0.45, 11u32.wrapping_add(self.key)).0;
+            let local_cov = (self.cover + 0.38 * region - 0.38 * smooth(0.35, 1.35, pocket_n)).clamp(0.0, 0.99);
+            let full = 2.6 * (local_cov - 0.44);
+            let open = 1.0 - smooth(-0.22, 0.45, full - 0.90 * smooth(0.55, 1.45, pocket_n));
+            let cell_sz = 28.0f64;
+            let sn = 1.0 - smooth(0.05, 0.16, foot / cell_sz as f32);
+            let (e_cell, cor_cell) = if sn > 0.0 {
+                let q = warp3(warp3(p, cell_sz * 0.17, cell_sz * 1.6, 31), cell_sz * 0.065, cell_sz * 0.30, 34);
+                let (a, b, c) = worley3(sc(q, 1.0 / cell_sz), 5u32.wrapping_add(self.key));
+                ((b - a).max(0.0), (c - a).max(0.0))
+            } else { (0.25, 0.45) };
+            let wall = 1.0 - smooth(0.04, 0.40, e_cell);
+            let knot = 1.0 - smooth(0.05, 0.50, cor_cell);
+            let mc = 0.06 + 0.68 * full.min(1.1) + 0.32 * cf;
+            let mo = 0.48 * full - 0.34 + (1.25 * wall * (0.50 + 0.80 * knot) - 0.45) * sn + 0.24 * cf;
+            let tc_ = soft(mc, 0.008 + 0.066 * miss).min(1.6);
+            let to_ = soft(mo, 0.014 + 0.36 * (1.0 - sn)).min(2.0);
+            let t_val = mix(tc_, to_, open);
+            if t_val <= 0.005 {
+                return o;
+            }
+            let zb = self.base + d * 0.12 * (1.0 - t_val.min(1.0));
+            let dome_h = d * (0.22 + 0.78 * t_val.min(1.4).sqrt()) * (1.0 + 0.40 * cf).max(0.20) + bumps * 0.7;
+            let zt = zb + dome_h.min(d * 1.15).max(0.04);
+            let sd = (z - zb).min(zt - z);
+            let soft_e = (0.012 + 0.18 * foot).min(0.18 * d);
+            let e_val = smooth(-0.6 * soft_e, soft_e, sd);
+            if e_val <= 0.0 {
+                return o;
+            }
+            let hz = ((z - zb) / (zt - zb).max(0.03)).clamp(0.0, 1.0);
+            let water_prof = mix(0.42, 1.40, hz);
+            // source: cloud/planet-clouds-4 clouds.rs, marine stratocumulus extinction bounded to keep edges smooth.
+            let k_ext = (self.ext * 0.55 * t_val.powf(1.30) * (0.52 * cf).clamp(-1.0, 0.90).exp() * (1.0 - 0.02 * miss))
+                .min(self.ext * 1.35);
+            let v = k_ext * e_val * water_prof;
+            o[0] = v * (1.0 - self.ice);
+            o[1] = v * self.ice;
+            return o;
+        }
+        if self.lumpy < 0.15 && self.rolls > 0.7 && self.ice < 0.5 {
+            let hz = (z - self.base) / d;
+            if hz <= 0.0 || hz >= 1.0 {
+                return o;
+            }
+            // source: cloud/planet-clouds-4 clouds.rs, stacked laminar wave plates.
+            let y_lam = (z - self.base) / 0.18;
+            let plates = mix(1.0, 1.55 * smooth(0.02, 0.34, (y_lam - y_lam.floor() - 0.5).abs()) + 0.06, smooth(0.22, 0.70, d));
+            let prof = 4.0 * hz * (1.0 - hz);
+            let v = self.ext * prof * plates * self.cover;
+            o[0] = v * (1.0 - self.ice);
+            o[1] = v * self.ice;
+            return o;
+        }
+        let cos_lat = (p[0].hypot(p[1]) / r).max(0.05);
+        let x = (p[1].atan2(p[0]) * r * cos_lat) as f32;
+        let y = (p[2].atan2(p[0].hypot(p[1])) * r) as f32;
+        let _ = ko;
+        self.at([x, y, z], foot, hours, None).0
+    }
+
     pub fn plan(&self, x: f32, y: f32, foot: f32, hours: f32) -> [f32; 4] {
         let (s, c) = self.dir.to_radians().sin_cos();
         self.bulk(x - self.drift[0] * hours, y - self.drift[1] * hours, foot, s, c, 0.137 * self.key as f32)
@@ -402,11 +542,13 @@ impl Roof {
             let (al, ac) = (ax * sn + ay * cs, ax * cs - ay * sn);
             let a = s.wide * 2.7;
             let lid = s.top - 0.5;
-            if z > lid - 6.5 && z < lid + 1.6 {
+            let depth_scale = ((s.top - s.base) / 11.0).clamp(0.42, 1.25);
+            if z > lid - 5.5 * depth_scale && z < lid + 1.6 {
                 let ice = crate::anvil::anvil(al, ac, a, s.reach, self.key, foot.max(0.15));
                 if ice.t > 0.0 {
-                    let zt = lid + ice.top;
-                    let mut zb = zt - ice.thick * 1.25;
+                    let zt = lid + ice.top * depth_scale;
+                    let thick = ice.thick * 1.15 * depth_scale;
+                    let mut zb = zt - thick;
                     let hang = s.pouches * smooth(-0.35 * a, 0.9 * a, al) * smooth(1.05, 0.7, ice.far);
                     if hang > 0.02 {
                         let l = 1.25f32;
@@ -416,7 +558,7 @@ impl Roof {
                             77 + self.key,
                         );
                         let k = 0.4 + 0.6 * (id & 255) as f32 / 255.0;
-                        zb -= 0.95
+                        zb -= 0.95 * depth_scale
                             * hang
                             * k
                             * (1.0 - (d1 / 0.60).powi(2)).max(0.0).sqrt()
@@ -427,18 +569,18 @@ impl Roof {
                     let f = 0.16 * b[1]
                         + 0.07 * c[2] * seen(0.6, foot)
                         + 0.03 * blk(ax, ay, z, 0.2, 4.0)[1] * seen(0.2, foot);
-                    let g = (z - zb).min(zt - z) + f * ice.thick.min(1.5);
-                    let fall = smooth(0.0, 2.6, zb - z);
+                    let g = (z - zb).min(zt - z) + f * thick.min(1.5);
+                    let fall = smooth(0.0, 2.6 * depth_scale, zb - z);
                     let e = smooth(-0.05, 0.10 + 0.4 * foot, g);
-                    o[1] += ice.t / (ice.thick * 1.25).max(0.3)
+                    o[1] += s.roof * ice.t / thick.max(0.3)
                         * e
-                        * (1.0 + 3.0 * hang * smooth(zt - 0.95 * ice.thick, zb, z));
+                        * (1.0 + 3.0 * hang * smooth(zt - 0.85 * thick, zb, z));
                     if z < zb && ice.far < 1.0 {
                         o[1] += 0.03 * s.roof * (1.0 - fall) * smooth(1.0, 0.6, ice.far)
                     }
                 }
             } else {
-                way = way.min((lid - 6.5 - z).max(z - lid - 1.6))
+                way = way.min((lid - 5.5 * depth_scale - z).max(z - lid - 1.6))
             }
         }
         if s.cap > 0.05 {

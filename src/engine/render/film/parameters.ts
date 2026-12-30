@@ -2,15 +2,24 @@ import { gasConstantJMolK } from '../../../core/physics/constants';
 import { broken } from '../../../core/result';
 import type {HalationOptions,Spectrum} from './halation';
 import {cineSeconds} from '../../../../data/devices/imax';
+import { FILM_CFG_ROWS, FILM_SLOT, isReversalMedium, slotOffset, writeSlot } from './layout';
 import {analyticalHD, configureReader, scanGrey} from './reader';
 import ageing from '../../../../data/parts/ageing.json';
 import handling from '../../../../data/parts/defects.json';
 import { layerFailure, effectiveSeconds, layerBasis, filmStop, filmDevice, sample, viewExtentMm, type FilmId, type Medium, type Presentation } from '../../../makers/cosmos/galaxy/spectrum/film-device';
 
+export interface GhostOpticsOverride {
+  readonly doubleGaussPupil: boolean;
+  readonly ghostTint: readonly [number, number, number];
+  readonly raySlope?: number;
+  readonly rayInterceptUm?: number;
+}
+
 export interface FilmFrame {
   id: FilmId;
   focalMm?: number;
   unlockOptics?: boolean;
+  ghostOptics?: GhostOpticsOverride;
   spectra?: Spectrum[];
   halation?: HalationOptions;
   lineNm?: number;
@@ -178,17 +187,34 @@ function coating(n: number) {
 }
 
 const rear = coating(1.658);
-const ghostColour = coating(1.699).map((r,i)=>r*rear[i]!);
+const doubleGaussGhostTint = coating(1.699).map((r,i)=>r*rear[i]!) as [number, number, number];
+// source: ESTIMATE, generic multi-coated non-Double-Gauss ghost balance
+const genericGhostTint: readonly [number, number, number] = [.65, 1, .8];
+
+function lensGhostProfile(
+  lens: { fRange?: number[]; blades?: number },
+  cine: boolean,
+  override?: GhostOpticsOverride,
+): GhostOpticsOverride {
+  if (override) return override;
+  const doubleGaussPupil = !cine && (lens.fRange?.[0] ?? 99) <= 2 && (lens.blades ?? 0) >= 5;
+  return {
+    doubleGaussPupil,
+    ghostTint: doubleGaussPupil ? doubleGaussGhostTint : genericGhostTint,
+    raySlope: -1.19545,
+    rayInterceptUm: 904.6,
+  };
+}
 
 function borrowedGrain(data: Float32Array, stock: Medium, reversal: boolean) {
   const p = stock.params;
-  const put = (i: number, ...values: number[]) => data.set(values, 4*i);
   // source: measured 5219 grain envelope about net D=1
   const reference = filmDevice('vision3_500t_remjet').stock.grain!;
-  data[14*4+3] = 1;
-  for (let i=0;i<=256;i++) put(530+i,...reference.map((rows,c)=>{
+  data[slotOffset(FILM_SLOT.reversalAndStops, 3)] = 1;
+  const baseOffset = slotOffset(FILM_SLOT.baseDensity);
+  for (let i=0;i<=256;i++) writeSlot(data, FILM_SLOT.grainTableStart + i, ...reference.map((rows,c)=>{
     const start = rows[0]![0]!;
-    const net = i/64-(reversal ? 0 : data[44+c]!);
+    const net = i/64-(reversal ? 0 : data[baseOffset + c]!);
     return .001*p.rms[c]!*sample(rows,start+net)/sample(rows,start+1);
   }));
 }
@@ -201,37 +227,36 @@ function stockTables(id: FilmId) {
   if (!variants) tables.set(stock,variants = new Map());
   const cached = variants.get(key);
   if (cached) return cached;
-  const data = new Float32Array(4*1024);
-  const put = (i: number, ...values: number[]) => data.set(values, 4*i);
+  const data = new Float32Array(4 * FILM_CFG_ROWS);
   const silver = mono && !stock.chromogenic;
-  const reversal = stock.impl === 'photochemical_reversal';
+  const reversal = isReversalMedium(stock);
   const hd = mono || reflection ? stock.hd : analyticalHD(stock);
   const density = aged(stock,hd,{},mono);
-  put(11,...density(-5));
-  data[14*4+3] = Number(!!stock.grain?.length);
+  writeSlot(data, FILM_SLOT.baseDensity, ...density(-5));
+  data[slotOffset(FILM_SLOT.reversalAndStops, 3)] = Number(!!stock.grain?.length);
   const grain = stock.grain;
   if (!silver && !reflection && !grain?.length) borrowedGrain(data,stock,reversal);
   if (grain?.length) {
-    for (let i=0;i<=256;i++) put(530+i,...grain.map(rows=>sample(rows,i/64)));
+    for (let i=0;i<=256;i++) writeSlot(data, FILM_SLOT.grainTableStart + i, ...grain.map(rows=>sample(rows,i/64)));
   }
   if (!reflection && !mono) configureReader(data,stock,print);
   if (!reflection && !mono && !print && !reader?.printHalf && stock.scan?.balance !== false) {
     const grey = scanGrey(stock,hd);
     if (grey && reversal) {
       const mean = Math.cbrt(grey[0]!*grey[1]!*grey[2]!);
-      put(1004,...grey.map(g=>mean/g),2);
+      writeSlot(data, FILM_SLOT.scanBalance, ...grey.map(g=>mean/g), 2);
     } else if (grey) {
       const mean = (grey[0]!+grey[1]!+grey[2]!)/3;
-      put(1004,...grey.map(g=>g-mean+.59),1);
+      writeSlot(data, FILM_SLOT.scanBalance, ...grey.map(g=>g-mean+.59), 1);
     }
   }
-  if (!reflection && !mono && !print && !reader?.printHalf) put(1005,stock.scan?.black ?? 0,0,0,0);
+  if (!reflection && !mono && !print && !reader?.printHalf) writeSlot(data, FILM_SLOT.scanBlack, stock.scan?.black ?? 0, 0, 0, 0);
   const k = stock.interimage?.k;
   if (k && !mono && !reflection) {
-    for (let i=0;i<3;i++) put(1000+i,...[0,1,2].map(j=>i===j ? 0 : k[i]![j]!),i ? 0 : 1);
-    put(1003,...midGamma(stock,hd));
+    for (let i=0;i<3;i++) writeSlot(data, FILM_SLOT.interimageStart + i, ...[0,1,2].map(j=>i===j ? 0 : k[i]![j]!), i ? 0 : 1);
+    writeSlot(data, FILM_SLOT.interimageGamma, ...midGamma(stock,hd));
   }
-  for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
+  for (let i=0;i<=256;i++) writeSlot(data, FILM_SLOT.hdCurveStart + i, ...density(i/32-5));
   variants.set(key,data);
   return data;
 }
@@ -272,21 +297,22 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   if (![pitch, seconds, f, frame.cdPerUnit].every(v => v > 0 && Number.isFinite(v)) ||
       f < lo || f > hi || frame.skyCd < 0) broken('Invalid film exposure');
   const data = stockTables(frame.id).slice();
-  const put = (i: number, ...values: number[]) => data.set(values, 4*i);
   const silver = mono && !stock.chromogenic;
+  const reversal = isReversalMedium(stock);
+  const ghost = lensGhostProfile(lens, cine, frame.ghostOptics);
   // source: ESTIMATE, cloud variance ∝ ISO from 400T reference
   const scale = reflection || silver ? 1 : Math.sqrt((1+p.iso/400)/2);
   const {radius,weights} = grainKernel(Math.max(pitch,2),silver,scale);
-  put(787,radius,reader?.printExponent ?? 0,stock.scan?.opponent ?? (print ? 1 : reader?.opponent ?? 1),
-    +!!stock.scan?.cineon);
-  if (reader?.printHalf) put(466,...reader.printHalf);
-  for (let i=0;i<weights.length;i++) put(788+i,weights[i]!);
-  put(0,width,height,pitch,diagonal);
-  put(1,frame.cdPerUnit,frame.skyCd,(frame.focalMm ?? lens.focalMm!)*1000,lens.transmission!);
+  writeSlot(data, FILM_SLOT.grainKernelHeader, radius, reader?.printExponent ?? 0,
+    stock.scan?.opponent ?? (print ? 1 : reader?.opponent ?? 1), +!!stock.scan?.cineon);
+  if (reader?.printHalf) writeSlot(data, FILM_SLOT.printHalf, ...reader.printHalf);
+  for (let i=0;i<weights.length;i++) writeSlot(data, FILM_SLOT.grainKernelWeights + i, weights[i]!);
+  writeSlot(data, FILM_SLOT.gate, width, height, pitch, diagonal);
+  writeSlot(data, FILM_SLOT.radiance, frame.cdPerUnit, frame.skyCd, (frame.focalMm ?? lens.focalMm!)*1000, lens.transmission!);
   const bulb = body.bulb && seconds > body.shutterS![1]!;
   const program = frame.program;
   const priority = program === 'Av' ? 2 : program === 'P' ? 3 : program === 'Auto' ? 4 : 1;
-  put(2,f,seconds,frame.automatic && (!bulb || priority > 1) ? priority : 0,+(frame.tracking || !!frame.still));
+  writeSlot(data, FILM_SLOT.exposure, f, seconds, frame.automatic && (!bulb || priority > 1) ? priority : 0, +(frame.tracking || !!frame.still));
   const chem = stock.instant;
   const warm = developC(frame)-21;
   const age = chem ? effectiveAge(frame,chem) : 0;
@@ -295,39 +321,38 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const failure = (t: number) => layerFailure(stock,t).map((g,c)=>g*tempGain[c]!);
   if (frame.automatic) for (let i=0;i<=58;i++) {
     const t=2**(i/2-10);
-    put(471+i,...failure(t),Math.log2(effectiveSeconds(stock,t)));
+    writeSlot(data, FILM_SLOT.reciprocityTableStart + i, ...failure(t), Math.log2(effectiveSeconds(stock,t)));
   }
-  put(470,frame.metering==='matrix' ? 1 : frame.metering==='spot' ? 2 : frame.metering==='highlight' ? 3 : 0,
+  writeSlot(data, FILM_SLOT.meterControl, frame.metering==='matrix' ? 1 : frame.metering==='spot' ? 2 : frame.metering==='highlight' ? 3 : 0,
     1, cine ? cineSeconds : 0, Number(cine && stock.times?.at(-1)?.[0]===20));
-  if (!frame.unlockOptics && lens.stops) put(989,lens.stops.length,...lens.stops);
-  put(3,lo,hi,lens.blades!,lens.mechanicalEv!);
-  put(4,frame.index ?? p.iso,p.criticalS,p.p,body.k!);
-  put(5,...body.shutterS!,...(body.meterEv ?? [0,0]));
-  put(6,...lens.focusShiftUm!,lens.lateralUm!);
-  put(7,...p.mtf50,lens.aberrationUm!);
+  if (!frame.unlockOptics && lens.stops) writeSlot(data, FILM_SLOT.discreteStops, lens.stops.length, ...lens.stops);
+  writeSlot(data, FILM_SLOT.aperture, lo, hi, lens.blades!, lens.mechanicalEv!);
+  writeSlot(data, FILM_SLOT.stock, frame.index ?? p.iso, p.criticalS, p.p, body.k!);
+  writeSlot(data, FILM_SLOT.shutter, ...body.shutterS!, ...(body.meterEv ?? [0,0]));
+  writeSlot(data, FILM_SLOT.focusShift, ...lens.focusShiftUm!, lens.lateralUm!);
+  writeSlot(data, FILM_SLOT.mtf, ...p.mtf50, lens.aberrationUm!);
   const base = stock.base;
-  put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(base?.backing==='none'),+(!cine && lens.focalMm===50));
+  writeSlot(data, FILM_SLOT.baseOptics, 2000*(base?.mm ?? 0), base?.index ?? 1.48, +(base?.backing==='none'), +ghost.doubleGaussPupil);
   // source: Double-Gauss 8 to 4 ray intercept at f/1.8
-  put(468,-1.19545,904.6);
-  put(469,...(!cine && lens.focalMm===50 ? ghostColour : [.65,1,.8]),stock.impl === 'photochemical_reversal' ? SLIDE_AIM : PRINT_AIM);
+  writeSlot(data, FILM_SLOT.ghostRay, ghost.raySlope ?? -1.19545, ghost.rayInterceptUm ?? 904.6);
+  writeSlot(data, FILM_SLOT.ghostColourAndAim, ...ghost.ghostTint, reversal ? SLIDE_AIM : PRINT_AIM);
   if (!chem) {
     const seed = grainSeed(frame.frame,frame.exposure ?? 0), n = frame.frameNumber ?? 0;
     const leader = n>=1 && n<=handling.leader.length ? handling.leader[n-1]! : 0;
-    put(985,frame.dust ?? 0,frame.hair ?? 0,frame.scratches ?? 0,seed);
-    put(986,frame.lightPiping ?? 0,leader,frame.backingFog ?? 0,frame.pressureMarks ?? 0);
-    put(988,...handling.throughBase.map(w=>w*handling.flash*.8/p.iso),0);
-    put(987,width*pitch/2,height*pitch/2,handling.dustDensity,handling.scratchDensity);
+    writeSlot(data, FILM_SLOT.defects, frame.dust ?? 0, frame.hair ?? 0, frame.scratches ?? 0, seed);
+    writeSlot(data, FILM_SLOT.leaks, frame.lightPiping ?? 0, leader, frame.backingFog ?? 0, frame.pressureMarks ?? 0);
+    writeSlot(data, FILM_SLOT.leakTint, ...handling.throughBase.map(w=>w*handling.flash*.8/p.iso), 0);
+    writeSlot(data, FILM_SLOT.defectBounds, width*pitch/2, height*pitch/2, handling.dustDensity, handling.scratchDensity);
   }
-  put(10,+reflection,+mono,lens.reflectance!**2,Number(frame.p3 ?? false));
+  writeSlot(data, FILM_SLOT.flags, +reflection, +mono, lens.reflectance!**2, Number(frame.p3 ?? false));
   const hd = mono || reflection ? stock.hd : analyticalHD(stock);
   const density = aged(stock,hd,frame,mono);
   const fog = [0,1,2].map(c=>Math.abs(density(-9)[c]!-sample(hd,-9,mono ? 1 : c+1)));
-  put(9,...p.rms.map((r,c)=>r*(1+ageing.grain.perFogD*fog[c]!)),grainSeed(frame.frame,frame.exposure ?? 0));
-  put(11,...density(-5));
-  put(12,...failure(seconds),1/Math.sqrt(frame.stackCount ?? 1));
-  const reversal = stock.impl === 'photochemical_reversal';
-  put(14,+reversal,Math.log2(effectiveSeconds(stock,seconds)),Number(frame.perPixelFlux ?? false));
-  put(15,...[0,1,2].map(c=>stock.transmission?.length ? layerBasis(stock,c,[.2,1],0).transmission : 1));
+  writeSlot(data, FILM_SLOT.grain, ...p.rms.map((r,c)=>r*(1+ageing.grain.perFogD*fog[c]!)), grainSeed(frame.frame,frame.exposure ?? 0));
+  writeSlot(data, FILM_SLOT.baseDensity, ...density(-5));
+  writeSlot(data, FILM_SLOT.reciprocity, ...failure(seconds), 1/Math.sqrt(frame.stackCount ?? 1));
+  writeSlot(data, FILM_SLOT.reversalAndStops, +reversal, Math.log2(effectiveSeconds(stock,seconds)), Number(frame.perPixelFlux ?? false));
+  writeSlot(data, FILM_SLOT.skyFilter, ...[0,1,2].map(c=>stock.transmission?.length ? layerBasis(stock,c,[.2,1],0).transmission : 1));
   let correction = 1;
   if (!cine && !reflection && (mono || reversal) && frame.automatic && frame.tracking && program==='Auto') {
     const grey = reversal ? -Math.log10(.18) : density(-5)[0]!+.70;
@@ -339,14 +364,14 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     }
     correction = 10**high*p.iso/(Math.PI/4*body.k!);
   }
-  put(465,2**19,correction,highlightRoom(stock,mono),Number(!!frame.handHeld));
+  writeSlot(data, FILM_SLOT.exposureLimit, 2**19, correction, highlightRoom(stock,mono), Number(!!frame.handHeld));
   if (reflection) {
     const k = stock.instant!;
-    put(1020,transferSigma(k.transferUm ?? 0)*(1+(k.aging?.bloom ?? 0)*age),k.whiteUm ?? 55,k.veil ?? 0,k.veilUm ?? 2000);
+    writeSlot(data, FILM_SLOT.instantDiffusion, transferSigma(k.transferUm ?? 0)*(1+(k.aging?.bloom ?? 0)*age), k.whiteUm ?? 55, k.veil ?? 0, k.veilUm ?? 2000);
   }
-  if (reflection) put(13,1,1,1,0);
+  if (reflection) writeSlot(data, FILM_SLOT.densityScale, 1, 1, 1, 0);
   if ((frame.ageYears ?? 0) > 0) {
-    for (let i=0;i<=256;i++) put(16+i,...density(i/32-5));
+    for (let i=0;i<=256;i++) writeSlot(data, FILM_SLOT.hdCurveStart + i, ...density(i/32-5));
     if (!silver && !reflection && !stock.grain?.length) borrowedGrain(data,stock,reversal);
   }
   const positive = [pitch,diagonal,frame.cdPerUnit,lens.focalMm!,lens.transmission!,

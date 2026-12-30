@@ -1,15 +1,31 @@
+import { dirAsked } from '../../../core/math/geometry/direction';
 import { across, add, cross, scale, unit } from '../../../core/math/vec';
 import { convert, convertVector, positionAt, type Frame } from '../../../core/physics/frames/coordinates';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { attemptAsync, failed, succeeded, type Result } from '../../../core/result';
+import type { CameraState } from '../../../engine/render/camera/flight/state';
 import { atPlace } from '../../../engine/run/fields/addressed';
 import { localEastNorth } from '../../../makers/land/weather/math';
-import { dirAsked } from '../../../search/place-asked';
-import type { VerbAsk, VerbFault } from '../../../session/plug/contract';
+import type { Answer, AnswerFault, Take } from '../../../universe/address/faces';
 import { placeParts } from '../../../universe/address/place-key';
-import { written } from '../../../universe/time/clock';
+import { written, type Moment } from '../../../universe/time/clock';
 
-export async function cloudView(ask: VerbAsk): Promise<Result<object, VerbFault>> {
+type ViewFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
+interface ViewVisit {
+  readonly tools?: { travel(args: readonly string[], withinS: number, settle?: boolean): Promise<Result<unknown, ViewFault>> };
+  camera(): CameraState;
+  look(camera: CameraState): void;
+  go(address: string): Promise<Answer<void>>;
+}
+interface ViewAsk {
+  readonly args: readonly string[];
+  readonly flags: Readonly<Record<string, string>>;
+  readonly moment: Moment;
+  readonly take: Take;
+  readonly visit?: ViewVisit;
+}
+
+export async function cloudView(ask: ViewAsk): Promise<Result<object, ViewFault>> {
   const { visit, args: [address = '', ...coords], moment, flags } = ask;
   const heightM = Number(flags.height), cellM = Number(flags.distance), withinS = Number(flags.within);
   const parts = placeParts(address);

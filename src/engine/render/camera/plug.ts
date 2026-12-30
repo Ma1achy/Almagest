@@ -1,12 +1,27 @@
-import type { Plug } from '../../../session/plug/contract';
+import type { ToolPlug as Plug } from '../../../session/plug/cards';
 
 export default {
   id: 'lens-and-shutter', name: 'Camera', ticket: '212',
+  views: [
+    { id: 'focus-coc', label: 'Focus circle of confusion', sentence: 'Signed thin-lens defocus radius in pixels across depth.', scale: 'px' },
+    { id: 'camera-optics', label: 'Camera optics', sentence: 'Wave diffraction starburst, ray-traced lens ghosts and bokeh from linear radiance.', scale: 'W/(m²·sr)' },
+    { id: 'eye-pupil', label: 'Eye from the front', sentence: 'The eye as it stands now: lids, wet edge, lashes, iris and pupil, 34 mm across.', scale: 'mm' },
+  ],
+  doctor: () => ({
+    of: 'Camera chain',
+    state: 'late',
+    says: 'Camera chain, lens tables, wave diffraction, ray-traced flare, pyramid bokeh, eye optics and GpuCameraChain adapter are ready; live GPU linear frame awaits LightScreen.setCameraChain join.',
+    next: 'camera presets',
+  }),
   verbs: [{
-    name: 'camera', words: 'read|lens|film|exposure', inputs: 'action choice? size?',
-    actions: { read: [0, 0], lens: [2, 2], film: [0, 0], exposure: [2, 2] },
+    name: 'camera', words: 'read|lens|film|exposure|focus|flare|flash|eye|presets|capture|why|doctor', inputs: 'action choice? size? extra? depth?',
+    actions: {
+      read: [0, 0], lens: [2, 2], film: [0, 1], exposure: [2, 2],
+      focus: [0, 4], flare: [0, 2], flash: [0, 3], eye: [0, 4], presets: [0, 0],
+      capture: [0, 3], why: [0, 1], doctor: [0, 0],
+    },
     example: 'camera lens 50 24',
-    help: 'Read the visit’s projection. Set lens framing with focal length and sensor short edge in millimetres. Exposure takes a digital camera preset and requested seconds. Film reports availability.',
+    help: 'Read framing, set focal length and sensor short edge (mm), inspect film stocks, exposure limits, thin-lens focus/DoF, ray-traced lens flare ghosts, flash illumination, eye optics (squint, blink, gaze, age, lashes, pupil, pigment), instrument presets, capture, causes (why) and doctor.',
     answer: async ask => (await import('./verb')).cameraVerb(ask),
   }],
 } satisfies Plug;

@@ -33,7 +33,7 @@ export default {
     name: 'building', calculates: true, words: '[ADDRESS]', inputs: 'address?:string',
     help: 'Read a building’s rooms, passages, wall load in pascals and repair at the date of the visit.',
     flags: { cell: 'cell size in metres', passages: 'flag', contact: 'flag' },
-    example: 'building "10/273/448/247/0>8/12/3/0/17>AC2>thing region/2/settlement/7/bldg/p0-0"',
+    example: 'building "10/273/448/247/0>11/0/0/0/39>A1>thing region/2/settlement/7/bldg/p0-0"',
     answer: ask => import('./inspect').then(module => module.buildingAsked(ask)),
   }, {
     name: 'building-plots', calculates: true, words: '[SITE]', inputs: 'site?:string',
@@ -45,7 +45,7 @@ export default {
     inputs: 'design:string x:number y:number z:number cell:number:m cargo:number:kg',
     help: 'Test a boat in the liquid at this date. Give a body direction, cell size in metres and cargo in kilograms.',
     flags: { address: 'world address', centre: 'cargo centre along, across and above the hull in metres' },
-    example: 'boat-berth rowing 1 0 0 2 75 --centre 0,0,0.3',
+    example: 'boat-berth rowing 1 0 0 2 75 --centre 0,0,0.3 --address 10/273/448/247/0>11/0/0/0/39>A1',
     answer: ask => import('./boat/inspect').then(module => module.boatAsked(ask)),
   }],
   doctor: (ask, take) => import('./inspect').then(module => module.buildingsDoctor(ask, take)),

@@ -54,12 +54,6 @@ const EVEN = Math.sqrt(1 / 12);
 export const standsErrorMpc = (level: number) => EVEN * tileMpc(level) / 2 / Math.max(1, standsSide(level));
 export const standsPerOctant = (level: number) => whole(standsSide(level), 3);
 
-export function standNumber(level: number, at: readonly number[]) {
-  const side = standsSide(level), [x, y, z] = at.map(v => Math.max(0, Math.min(2 * side - 1, Math.floor(v * 2 * side)))) as Vec3;
-  const octant = (x >= side ? 4 : 0) + (y >= side ? 2 : 0) + (z >= side ? 1 : 0);
-  return octant * whole(side, 3) + ((x % side) * side + y % side) * side + z % side;
-}
-
 const FAMILY = 300, SPLIT = 65536;
 
 export function standShares(seed: number, { level, cell }: LatticeCell, octant: number, n: number): Vec3 {

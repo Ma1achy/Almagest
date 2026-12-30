@@ -10,7 +10,7 @@ import type { Vec3 } from '../core/physics/frames/coordinates';
 
 export interface Plant { by?: string; kind: AnyKind; from: object; size: number; turn: Quat; at: Vec3; heightM: number;   pxPerM: number; frame: number; offset: Readonly<Vec3>; axes: readonly Readonly<Vec3>[]; metres: number }
 
-interface Held { skeleton: Skeleton; fineM: number; steps: Grown['steps'] }
+interface Held { key: string; skeleton: Skeleton; fineM: number; steps: Grown['steps'] }
 interface Wanted { plant: Plant; heightPx: number; pxPerM: number; fineM: number }
 
 export const MARK_PX = 24, MISSED_PX = 3;
@@ -30,9 +30,9 @@ export class Skeletons {
 
   draw(out: FlatScene, plants: readonly Plant[]): Plant[] {
     const { jobs, source, held } = this;
-    for (const { made: { ask, skeleton, steps } } of jobs.take<Grown>(source, Infinity)) {
+    for (const { key, made: { ask, skeleton, steps } } of jobs.take<Grown>(source, Infinity)) {
       const name = nameOf(ask.kind, ask.from), before = held.get(name);
-      if (!before || ask.fineM < before.fineM) this.hold(name, { skeleton, steps, fineM: ask.fineM });
+      if (!before || ask.fineM < before.fineM) this.hold(name, { key, skeleton, steps, fineM: ask.fineM });
     }
     const wanted = new Map<string, Wanted>(), later: Plant[] = [], ready: { plant: Plant; one: Held }[] = [];
     for (const plant of plants) {
@@ -65,7 +65,7 @@ export class Skeletons {
 
   private hold(name: string, one: Held | null) {
     const had = this.held.get(name);
-    if (had) { this.weight -= weightOf(had.skeleton); this.held.delete(name); }
+    if (had) { this.weight -= weightOf(had.skeleton); this.held.delete(name); if (had.key !== one?.key) this.jobs.memory?.pin(had.key, false); }
     if (!one) return;
     const weight = weightOf(one.skeleton);
     this.held.set(name, one); this.weight += weight;
@@ -84,12 +84,18 @@ export class Skeletons {
   }
 
   private letGo(wanted: ReadonlyMap<string, Wanted>, roomy: ReadonlySet<string>) {
+    const { memory } = this.jobs;
+    for (const [name, { key }] of [...this.held]) {
+      const shown = wanted.has(name);
+      memory?.pin(key, shown);
+      if (!shown && !memory?.has(key)) this.hold(name, null);
+    }
     if (this.weight <= this.room) return;
-    for (const name of [...this.held.keys()]) if (!wanted.has(name)) { this.hold(name, null); if (this.weight <= this.room) return; }
-    for (const [name, { skeleton, fineM, steps }] of [...this.held]) {
-      const now = wanted.get(name)!.fineM;
+    for (const [name, { key, skeleton, fineM, steps }] of [...this.held]) {
+      const now = wanted.get(name)?.fineM;
+      if (now === undefined) continue;
       if (!roomy.has(name)) this.hold(name, null);
-      else if (fineM < now) this.hold(name, { skeleton: shownAt(skeleton, now), steps, fineM: now });
+      else if (fineM < now) this.hold(name, { key, skeleton: shownAt(skeleton, now), steps, fineM: now });
     }
   }
 

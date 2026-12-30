@@ -52,7 +52,10 @@ function eye(s: BareSession): Line {
   const bad = notFinite(poseOf(s), '');
   return bad.length ? line('the eye', 'fails', `no number in ${some(bad)}`, 'where') : line('the eye', 'healthy', `${s.flat?.answer?.reading.eye.address ?? 'no address yet'}, ${poseOf(s).mode}`);
 }
-const clock = (s: BareSession): Line => line('the clock', 'healthy', `${seconds(s.clock.now)} s${s.held ? ', a frame is held: run lets it go on' : ''}`);
+function clock(s: BareSession): Line {
+  const now = typeof s.clock.now === 'bigint' ? seconds(s.clock.now) : NaN;
+  return Number.isFinite(now) ? line('the clock', 'healthy', `${now} s${s.held ? ', a frame is held: run lets it go on' : ''}`) : line('the clock', 'fails', 'the clock holds no time', 'time');
+}
 function bodies(s: BareSession): Line {
   const system = s.travel?.stars.system;
   if (!system) return line('the system', 'healthy', 'no star is visited: go star looks at one');
@@ -61,6 +64,7 @@ function bodies(s: BareSession): Line {
 }
 function memory({ flat }: BareSession): Line {
   const bytes = flat?.host.bytes ?? 0, rows = flat?.answer?.reading.allocatedRowBytes ?? 0;
+  if (!(bytes >= 0 && rows >= 0)) return line('memory', 'fails', 'the bytes held are no number', 'frame');
   return line('memory', 'healthy', `${(bytes / MB).toFixed(1)} MB on the graphics side, ${(rows / MB).toFixed(1)} MB of rows made for the last frame`);
 }
 function systems(how: Common, plugs: readonly ToolPlug[]): Line {
@@ -70,18 +74,21 @@ function systems(how: Common, plugs: readonly ToolPlug[]): Line {
   return line('systems', waits.length ? 'late' : 'healthy', [`${plugs.length} on the plug`, ...off.length ? [`off here: ${off.join(', ')}`] : [], ...waits].join('; '), waits.length ? 'plugs' : undefined);
 }
 
-export async function doctor(s: BareSession, where?: string) {
+export const CORE_CHECKS = [graphics, frames, waiting, faults, choices, eye, clock, bodies, memory];
+
+export async function doctor(s: BareSession, where?: string, quick = false) {
   const obs = s.travel?.obs ?? s.obs, how = commonIn(obs);
   const place = where === undefined ? undefined : addressed(where);
   if (place && !place.ok) usage(place.error.say);
   const asked = { seed: obs?.universeSeed ?? USUAL_UNIVERSE, how, moment: s.clock.now, address: place?.value ?? addressOfVisit(s) };
   const { cards, take } = await s.faces();
-  const checks = await Promise.all(cards.filter(plug => isOn(plug, how) && plug.doctor).map(plug => plug.doctor?.(asked, take(plug))));
-  const lines = [...[graphics, frames, waiting, faults, choices, eye, clock, bodies, memory].map(look => look(s)), systems(how, cards), ...checks.filter(own => own !== undefined)];
+  const own = quick ? [] : cards.filter(plug => isOn(plug, how) && plug.doctor);
+  const checks = await Promise.all(own.map(plug => plug.doctor?.(asked, take(plug))));
+  const lines = [...CORE_CHECKS.map(look => look(s)), systems(how, cards), ...checks.filter(line => line !== undefined)];
   const of = (state: State) => lines.filter(l => l.state === state).map(l => l.of);
   return {
     lines: lines.map(l => `${l.state.padEnd(7)} ${l.of}: ${l.says}`), checks: lines,
     findings: lines.filter(l => l.state !== 'healthy').map(l => ({ severity: l.state === 'fails' ? 'error' : 'warning', text: `${l.of}: ${l.says}`, value: 1, next: l.next ?? 'frame' })),
-    summary: { healthy: of('healthy').length, late: of('late').join(', ') || 'nothing', fails: of('fails').join(', ') || 'nothing' },
+    summary: { run: quick ? 'quick' : 'full', healthy: of('healthy').length, late: of('late').join(', ') || 'nothing', fails: of('fails').join(', ') || 'nothing' },
   };
 }

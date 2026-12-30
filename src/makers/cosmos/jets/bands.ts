@@ -1,12 +1,11 @@
 import { lightSpeedKmS, lightSpeedUmS } from '../../../core/physics/constants';
-import { grainOptics } from '../../../core/physics/light/dust/grain';
 import {
   TWELVE_BANDS,
   integrateBandWatts,
   narrowLineShare,
   type SpectralBand,
 } from '../../../core/physics/light/spectrum/bands';
-import { FLOW_SPECTRA, RADIO, radioWeights } from '../galaxy/physics/gas/flow/spectra';
+import { FLOW_SPECTRA, RADIO } from '../galaxy/physics/gas/flow/spectra';
 import { ageingCutoff } from './synchrotron';
 
 // source: jets-nuclei/yso.py & Ray et al. 2023 HH 211 JWST, molecular H2 2.122 um and 4.69 um ro-vibrational lines.
@@ -64,13 +63,6 @@ export function shockGroupBandShare(
   return share;
 }
 
-export function dustBandExtinction(band: SpectralBand, rV = 3.1): { readonly kRel: number; readonly albedo: number; readonly asymmetryG: number } {
-  const midUm = Math.sqrt(band.umLo * band.umHi);
-  if (midUm >= 1000) return { kRel: 0, albedo: 0, asymmetryG: 0 };
-  const optics = grainOptics(Math.min(Math.max(midUm, 0.09), 950), rV);
-  return { kRel: optics.k, albedo: optics.albedo, asymmetryG: optics.g };
-}
-
 export function synchrotronBandWatts(
   band: SpectralBand,
   totalSynchWatts: number,
@@ -94,10 +86,6 @@ export function synchrotronBandWatts(
   const norm = integrateBandWatts(normBand, shape).watts;
   if (!(norm > 0)) return 0;
   return totalSynchWatts * (integrateBandWatts(band, shape).watts / norm);
-}
-
-export function radioChannelWeightsAtUm(restUm: number): readonly [number, number, number] {
-  return radioWeights(restUm);
 }
 
 // source: jets-2/radio.py colour, nu^0.65 white-balance weights at (0.15, 1.4, 8.0) GHz so fresh alpha=0.65 is neutral.

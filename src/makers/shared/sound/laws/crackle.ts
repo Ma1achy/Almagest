@@ -1,7 +1,7 @@
 import type { SoundEventKind } from '../events';
 import type { Making } from '../making';
 import { samePower } from '../wave/medium';
-import { joulesPerPa2S, powerInW } from '../wave/power';
+import { joulesPerPa2S, soundPerEventJ } from '../wave/power';
 import { heardEvents } from '../schedule';
 import { drawFour } from '../time';
 
@@ -16,7 +16,7 @@ export function blast(sinceS: number, pushS: number, riseS: number): number {
 
 export function renderCrackle(m: Making, kind: SoundEventKind): void {
   const { pushS = 0.001, riseS = 1e-4, loudPa = 0, outwardShare = 0.7 } = m.numbers, longest = 2 * pushS;
-  const inW = powerInW(m.numbers), eachJ = inW === undefined ? undefined : (m.numbers.soundShare ?? 0) * inW / (m.numbers.rateHz ?? 1);
+  const eachJ = soundPerEventJ(m.numbers);
   for (const { event, startsAt } of heardEvents(m, kind, PULSE_LENGTHS * longest)) {
     const [length, side] = drawFour(event.seed, 'sound.crackle', 0n), push = pushS * (0.5 + 1.5 * length);
     const peak = eachJ === undefined ? loudPa * samePower(m.medium) : Math.sqrt(eachJ / (joulesPerPa2S(m.medium) * push * PUSH_SQUARE)), loud = (side < outwardShare ? 1 : -1) * peak * Math.sqrt(event.energyOverMean);

@@ -40,5 +40,5 @@ export const webTileName = ({ seed, level, cell, now = TODAY, causes }: WebTileA
 
 // source: 93 tiles in 3.3 s on an M3 under load, once their fields have room
 export const webTileJobs = { id: 'web tiles', jobs: {
-  tile: { estimateMs: 40, key: webTileName, sector: (ask: WebTileAsk) => webRegion(ask) / 2 ** 32, run: webTile },
+  tile: { estimateMs: 40, keep: 'tile-1', remember: true, key: webTileName, sector: (ask: WebTileAsk) => webRegion(ask) / 2 ** 32, run: webTile },
 } } satisfies JobSource;

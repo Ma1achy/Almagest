@@ -43,7 +43,35 @@ function execute(code: string, buffers: readonly (Uint32Array | Float32Array | F
       const metal = readFileSync(join(dir, 'a.metal'), 'utf8').replace(/#include <[\w./]+>/g, '').replace(/^using metal::.*$/gm, '').replace(/\[\[[^\]]*\]\]/g, '')
         .replace(/(?<![\w:])uint2\(/g, 'metal::uint2(').replace(/metal::((?:float|u?int|bool)[234])\(/g, 'metal::make<$1>(').replace(/static_cast<metal::((?:float|u?int|bool)[234])>\(/g, 'metal::make<$1>(').replace(decimal, precision === 'float' ? (text => text + 'f') : referenceLiterals(code)), entry = /kernel void (\w+)\(([\s\S]*?)\)\s*\{/.exec(metal)!;
       const given = entry[2]!.split(/,(?![^<]*>)/).map(p => { const type = p.trim().replace(/\s+\w+$/, ''), name = /(\w+)$/.exec(p.trim())![1]!.replace(/_\d*$/, ''), k = new RegExp(`@binding\\((\\d+)\\)\\s+var<[^>]*>\\s+${name}\\b`).exec(code)?.[1]; return /uint3$/.test(type) ? 'metal::make<metal::uint3>(i, j, 0u)' : /_mslBufferSizes/.test(type) ? 'sizes' : `*(std::remove_reference_t<${type}>*)b[${k}].data()`; });
-      writeFileSync(join(dir, 'a.cpp'), `${precision === 'double' ? '#define REFERENCE\n' : ''}#include <atomic>\n#include <thread>\nusing Row = std::thread;\n#include "${HEAD}"\nnamespace shader {\n${metal}\n}\nint main(int n, char** v) { using namespace shader; std::vector<std::vector<uint32_t>> b; for (int i = 4; i < n; i++) b.push_back(words(v[i])); ${/_mslBufferSizes/.test(entry[2]!) ? '_mslBufferSizes sizes{};' : ''} const uint32_t across = atoi(v[1]), down = atoi(v[2]), threads = atoi(v[3]); std::atomic<uint32_t> next{0}; auto rows = [&] { for (uint32_t j; (j = next++) < down;) for (uint32_t i = 0; i < across; i++) shader::${entry[1]}(${given.join(', ')}); }; std::vector<Row> pool; for (uint32_t t = 1; t < threads; t++) pool.emplace_back(rows); rows(); for (auto& t : pool) t.join(); FILE* f = fopen(v[n - 1], "wb"); fwrite(b.back().data(), 4, b.back().size(), f); fclose(f); }`);
+      const sizes = /_mslBufferSizes/.test(entry[2]!) ? ', sizes = _mslBufferSizes{}' : '';
+      writeFileSync(join(dir, 'a.cpp'), `${precision === 'double' ? '#define REFERENCE\n' : ''}#include <atomic>
+#include <thread>
+#include "${HEAD}"
+namespace shader {
+${metal}
+static auto bindInvocation(::std::vector<::std::vector<::uint32_t>>& b) {
+  return [&b${sizes}](::uint32_t i, ::uint32_t j) { ${entry[1]}(${given.join(', ')}); };
+}
+}
+#undef thread
+int main(int n, char** v) {
+  std::vector<std::vector<uint32_t>> buffers;
+  for (int i = 4; i < n; i++) buffers.push_back(words(v[i]));
+  const auto invoke = shader::bindInvocation(buffers);
+  const uint32_t across = atoi(v[1]), down = atoi(v[2]), threads = atoi(v[3]);
+  std::atomic<uint32_t> next{0};
+  auto rows = [&] {
+    for (uint32_t j; (j = next++) < down;)
+      for (uint32_t i = 0; i < across; i++) invoke(i, j);
+  };
+  std::vector<std::thread> pool;
+  for (uint32_t t = 1; t < threads; t++) pool.emplace_back(rows);
+  rows();
+  for (auto& t : pool) t.join();
+  FILE* f = fopen(v[n - 1], "wb");
+  fwrite(buffers.back().data(), 4, buffers.back().size(), f);
+  fclose(f);
+}`);
       execFileSync(clang!, ['-std=c++17', '-fdeclspec', '-O2', '-pthread', '-ffp-contract=off', '-w', join(dir, 'a.cpp'), '-o', program], { stdio: ['ignore', 'ignore', 'pipe'] });
     }
     const files = buffers.map((b, i) => { const f = join(dir, `${i}`); writeFileSync(f, new Uint8Array(b.buffer, b.byteOffset, b.byteLength)); return f; });

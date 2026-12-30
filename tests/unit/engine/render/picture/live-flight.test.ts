@@ -1,0 +1,354 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { parsecM } from '../../../../../src/core/physics/constants';
+import { succeeded } from '../../../../../src/core/result';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
+import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
+import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
+import type { FlatFrame, Host } from '../../../../../src/engine/render/frame/hosts';
+import { makeFrame } from '../../../../../src/engine/render/frame/world';
+import { channelsOf } from '../../../../../src/engine/render/picture/bands';
+import { Collector } from '../../../../../src/engine/render/picture/collect';
+import * as packing from '../../../../../src/engine/render/picture/pack';
+import { createSurfaceHitGrid, LightScene, SURFACE_HIT_FLOATS, writeSurfaceHit, type VolumeShaderPart } from '../../../../../src/engine/render/picture/contract';
+import { pictureExact, pictureMode } from '../../../../../src/engine/render/picture/mode';
+import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
+import { traceReference } from '../../../../../src/engine/render/picture/reference';
+import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
+import type { LuminousSpace } from '../../../../../src/engine/render/volume/scene/radiance';
+import { flightFrames } from '../../../../../src/universe/time/scene-frames';
+import { valueOf } from '../../../names/value';
+import { strictGpuDevice } from './strict-device';
+import { runGpuBinnedPicture } from './wgsl-run';
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+function makeGalaxyFlatScene(frames: ReturnType<typeof flightFrames>, starCount: number): FlatScene {
+  const scene = new FlatScene();
+  const spaceIndex = scene.space(frames.scene);
+  const space = scene.spaces[spaceIndex]! as LuminousSpace & { emitters?: { address: string; galaxyAddress: string; positionM: [number, number, number]; radiusM: number; watts: [number, number, number] }[] };
+  space.light = {
+    address: 'galaxy-test',
+    watts: [1e36, 1.2e36, 1.1e36],
+    parts: [],
+    regions: [
+      { address: 'hii-0', kind: 'ionised', form: 'hii-region', atPc: [0, 0, -2000], radiusPc: 15, hAlphaErgPerS: 1e39 },
+    ],
+  };
+  space.emitters = [];
+  for (let s = 0; s < starCount; s++) {
+    const angle = (s * 2.399963229728653) % (2 * Math.PI);
+    const r = 100 + (s % 400);
+    space.emitters.push({
+      address: `star-${s}`,
+      galaxyAddress: 'galaxy-test',
+      positionM: [Math.cos(angle) * r * parsecM, Math.sin(angle) * r * parsecM, -2000 * parsecM],
+      radiusM: 6.96e8,
+      watts: [4e26, 4.5e26, 4.2e26],
+    });
+  }
+  return scene;
+}
+
+it('shows a complete picture every moving frame in flight, settles when still, and switches cleanly to exact mode', async () => {
+  const sim = strictGpuDevice({ stats: { lit: 200, totalSamples: 800, maxSamples: 8, refWm2Sr: 0.4 } });
+  const host = valueOf(await FlatHost.create(sim.device, sim.canvas));
+  const wake = vi.fn();
+  host.onPicture = wake;
+  const frames = flightFrames(1);
+  const baseCamera = { ...defaultCamera(320, 240), mode: 'fly' as const };
+  const reading = makeFrame({ roots: [], levels: {} }, { frames, camera: baseCamera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
+  const scene = makeGalaxyFlatScene(frames, 200);
+
+  host.lightMode = 'light';
+  expect(host.lightExact).toBe(false);
+  host.prepare({ scene, camera: baseCamera, frames, reading, force: false });
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  for (let f = 0; f < 20; f++) {
+    const yaw = f * 0.03;
+    const camera = { ...baseCamera, flyQuat: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] as [number, number, number, number] };
+    sim.dispatches.length = 0;
+    expect(host.prepare({ scene, camera, frames, reading, force: false })).toBe(true);
+    host.draw({ scene, camera, frames, reading, force: false });
+    expect(sim.dispatches.some(d => d.label === 'Project light primitives')).toBe(true);
+    expect(sim.dispatches.some(d => d.label === 'Reproject light radiance')).toBe(true);
+    expect(sim.dispatches.some(d => d.label === 'Compose light tiles')).toBe(true);
+    expect(sim.dispatches.some(d => d.label === 'Resolve light radiance')).toBe(true);
+    expect(sim.dispatches.some(d => d.label === 'Develop light screen')).toBe(true);
+    expect(host.lightStats!.lightPixels).toBe(320 * 240);
+    expect(host.lightStats!.lightStride).toBe(4);
+    if (f > 0) {
+      expect(host.lightStats!.lightMatterUploadedBytes).toBe(0);
+    }
+  }
+
+  const stillCamera = { ...baseCamera, flyQuat: [0, Math.sin(0.57 / 2), 0, Math.cos(0.57 / 2)] as [number, number, number, number] };
+  let settleSteps = 0;
+  while (host.lightWaiting && settleSteps < 20) {
+    sim.dispatches.length = 0;
+    expect(host.prepare({ scene, camera: stillCamera, frames, reading, force: false })).toBe(true);
+    host.draw({ scene, camera: stillCamera, frames, reading, force: false });
+    expect(sim.dispatches.some(d => d.label === 'Project light primitives')).toBe(false);
+    expect(sim.dispatches.some(d => d.label === 'Reproject light radiance')).toBe(false);
+    expect(sim.dispatches.some(d => d.label === 'Develop light screen')).toBe(true);
+    settleSteps++;
+  }
+  expect(settleSteps).toBe(15);
+  expect(host.lightWaiting).toBe(false);
+  expect(host.lightStats!.lightSettled).toBe(1);
+
+  expect(pictureMode('light-picture/exact')).toBe('light');
+  expect(pictureExact('light-picture/exact')).toBe(true);
+  expect(pictureExact('interstellar/light')).toBe(false);
+
+  host.lightExact = true;
+  sim.dispatches.length = 0;
+  expect(host.prepare({ scene, camera: stillCamera, frames, reading, force: false })).toBe(true);
+  host.draw({ scene, camera: stillCamera, frames, reading, force: false });
+  expect(host.lightStats!.lightExact).toBe(1);
+  expect(host.lightStats!.lightStride).toBe(1);
+  expect(sim.dispatches.some(d => d.label === 'Reproject light radiance')).toBe(false);
+  host.destroy();
+});
+
+it('never gathers, packs or uploads a galaxy and 4000 stars again on head turns', async () => {
+  const sim = strictGpuDevice();
+  const host = valueOf(await FlatHost.create(sim.device, sim.canvas));
+  const frames = flightFrames(1);
+  const baseCamera = { ...defaultCamera(640, 360), mode: 'fly' as const };
+  const reading = makeFrame({ roots: [], levels: {} }, { frames, camera: baseCamera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
+  const scene = makeGalaxyFlatScene(frames, 4000);
+
+  host.lightMode = 'light';
+  host.prepare({ scene, camera: baseCamera, frames, reading, force: false });
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  expect(host.prepare({ scene, camera: baseCamera, frames, reading, force: false })).toBe(true);
+  host.draw({ scene, camera: baseCamera, frames, reading, force: false });
+  const initialPrimBytes = sim.writtenBytesByLabel.get('Picture primitives') ?? 0;
+  const initialIndexBytes = sim.writtenBytesByLabel.get('Picture primitive index') ?? 0;
+  expect(initialPrimBytes).toBeGreaterThan(100_000);
+  expect(initialIndexBytes).toBeGreaterThan(15_000);
+  expect(host.lightStats!.lightPrimitiveCount).toBe(4002);
+
+  const gatherMatter = vi.spyOn(Collector.prototype, 'collectMatter');
+  const packMatter = vi.spyOn(packing, 'packLightMatter');
+  for (let i = 1; i <= 10; i++) {
+    const yaw = i * 0.05;
+    const camera = { ...baseCamera, flyQuat: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] as [number, number, number, number] };
+    sim.dispatches.length = 0;
+    expect(host.prepare({ scene, camera, frames, reading, force: false })).toBe(true);
+    host.draw({ scene, camera, frames, reading, force: false });
+    expect(sim.dispatches.some(d => d.label === 'Project light primitives')).toBe(true);
+    expect(sim.dispatches.some(d => d.label === 'Develop light screen')).toBe(true);
+    expect(host.lightStats!.lightMatterUploadedBytes).toBe(0);
+    expect(gatherMatter).not.toHaveBeenCalled();
+    expect(packMatter).not.toHaveBeenCalled();
+  }
+
+  expect(sim.writtenBytesByLabel.get('Picture primitives')).toBe(initialPrimBytes);
+  expect(sim.writtenBytesByLabel.get('Picture primitive index')).toBe(initialIndexBytes);
+  host.destroy();
+});
+
+it('matches traceReference with GPU-binned frameLocal matter and converges live sparse rendering to exact bit-for-bit', () => {
+  const channels = valueOf(channelsOf(visibleBands));
+  const frames = flightFrames(1);
+  const camera = { ...defaultCamera(16, 16), mode: 'fly' as const, flyPos: [0, 0, 0] as [number, number, number], flyQuat: [0, 0, 0, 1] as [number, number, number, number] };
+  const flatScene = new FlatScene();
+  flatScene.space(frames.scene);
+  const view = new FlatView();
+  view.update(camera, frames, flatScene.spaces);
+
+  const lightScene = new LightScene({ width: 16, height: 16, focalPx: 14 }, visibleBands, channels);
+  lightScene.add({
+    kind: 'volume',
+    address: 'box-frame-local',
+    shape: { type: 'box', frame: 0, least: [-20, -20, -120], edge: 40, unitM: 1, frameLocal: true },
+    emissionWm3Sr: [0.008, 0.004, 0.002],
+    extinctionPerM: [0.015, 0.01, 0.005],
+    scatteringWm3Sr: [0, 0, 0],
+  });
+  lightScene.add({
+    kind: 'frame-point',
+    address: 'star-frame-local',
+    frame: 0,
+    position: [0, 0, -140],
+    unitM: 1,
+    radiusM: 0,
+    powerW: [4e5, 3e5, 2e5],
+  });
+  lightScene.add({
+    kind: 'far',
+    address: 'far-bg',
+    radianceWm2Sr: [0.01, 0.015, 0.02],
+  });
+
+  const cpu = traceReference(lightScene, view);
+  const gpuExact = runGpuBinnedPicture(lightScene, { view, stride: 1, settleFrames: 1 });
+
+  for (let i = 0; i < 16 * 16 * 3; i++) {
+    const diff = Math.abs(gpuExact.radianceWm2Sr[i]! - cpu.radianceWm2Sr[i]!);
+    const scale = Math.max(1e-5, Math.abs(cpu.radianceWm2Sr[i]!));
+    expect(diff / scale).toBeLessThan(1e-3);
+  }
+
+  const gpuLiveFrame0 = runGpuBinnedPicture(lightScene, { view, stride: 2, settleFrames: 1 });
+  expect(gpuLiveFrame0.litPixels).toBeGreaterThan(0);
+  for (let i = 0; i < 16 * 16; i++) {
+    const luma = gpuLiveFrame0.radianceWm2Sr[3 * i]! + gpuLiveFrame0.radianceWm2Sr[3 * i + 1]! + gpuLiveFrame0.radianceWm2Sr[3 * i + 2]!;
+    expect(luma).toBeGreaterThan(0);
+  }
+
+  const gpuLiveSettled = runGpuBinnedPicture(lightScene, { view, stride: 2, settleFrames: 4 });
+  for (let i = 0; i < 16 * 16 * 3; i++) {
+    expect(gpuLiveSettled.radianceWm2Sr[i]).toBe(gpuExact.radianceWm2Sr[i]);
+  }
+});
+
+it('supports GPU surface-hit hosts with normals and shader-function volumes in the same compose pass', async () => {
+  const channels = valueOf(channelsOf(visibleBands));
+  const frames = flightFrames(1);
+  const camera = { ...defaultCamera(16, 16), mode: 'fly' as const, flyPos: [0, 0, 0] as [number, number, number], flyQuat: [0, 0, 0, 1] as [number, number, number, number] };
+  const flatScene = new FlatScene();
+  flatScene.space(frames.scene);
+  const view = new FlatView();
+  view.update(camera, frames, flatScene.spaces);
+
+  const volumePart: VolumeShaderPart = {
+    id: 'test-slab-volume',
+    hookId: 7,
+    modules: [`
+fn test_vol_span(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f {
+  test_vol_at = 0.0;
+  let d0 = prim_data[primOff + 2u].x;
+  let d1 = min(prim_data[primOff + 2u].y, opaqueM);
+  return select(vec2f(1.0, 0.0), vec2f(d0, d1), d1 > d0);
+}
+var<private> test_vol_at: f32;
+fn test_vol_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
+  let row = prim_data[primOff + 2u];
+  let lengthM = min(toM, row.y) - max(test_vol_at, row.x);
+  test_vol_at = toM;
+  let left = exp(-row.w * lengthM);
+  return VolumePart(vec3f(1.0, 0.5, 0.25) * row.z * (1.0 - left) / row.w, vec3f(left), 1u);
+}
+fn test_vol_begin() {}
+fn test_vol_reading(reading: u32) -> u32 { return 0u; }
+`],
+    spanFn: 'test_vol_span',
+    goFn: 'test_vol_go',
+    beginFn: 'test_vol_begin',
+    readingFn: 'test_vol_reading',
+  };
+
+  const lightScene = new LightScene({ width: 16, height: 16, focalPx: 14 }, visibleBands, channels);
+  const hits = createSurfaceHitGrid(16, 16);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 8; x < 16; x++) {
+      writeSurfaceHit(hits, x, y, {
+        distanceM: 50,
+        normal: [0, 0, 1],
+        emittedWm2Sr: [0.5, 0.2, 0.1],
+        reflectedWm2Sr: [0.1, 0.1, 0.1],
+        transmission: [0, 0, 0],
+        emitterId: 42,
+      });
+    }
+  }
+  lightScene.surfaceHits = hits;
+  lightScene.add({
+    kind: 'custom-volume',
+    address: 'custom-cloud',
+    frame: 0,
+    least: [-100, -100, -150],
+    edge: 200,
+    unitM: 1,
+    hookId: 7,
+    params: [10, 100, 0.01, 0.02],
+  });
+  lightScene.add({ kind: 'far', address: 'far', radianceWm2Sr: [0.2, 0.2, 0.2] });
+
+  const gpu = runGpuBinnedPicture(lightScene, { view, volumeParts: [volumePart] });
+  const leftIdx = 8 * 16 + 2;
+  const rightIdx = 8 * 16 + 12;
+  const expectedLeftR = 0.01 * (1 - Math.exp(-0.02 * 90)) / 0.02 + 0.2 * Math.exp(-0.02 * 90);
+  const expectedRightR = 0.01 * (1 - Math.exp(-0.02 * 40)) / 0.02 + 0.6 * Math.exp(-0.02 * 40);
+  expect(gpu.radianceWm2Sr[3 * leftIdx]!).toBeCloseTo(expectedLeftR, 3);
+  expect(gpu.radianceWm2Sr[3 * rightIdx]!).toBeCloseTo(expectedRightR, 3);
+  expect(gpu.depthM[rightIdx]).toBeCloseTo(30, 3);
+
+  const sim = strictGpuDevice();
+  const host = valueOf(await FlatHost.create(sim.device, sim.canvas));
+  let encodedHits = 0;
+  let receivedStride = 0;
+  const mockSurfaceHost: Host<FlatFrame> = {
+    name: 'surface',
+    needs: ['scene'],
+    bytes: 0,
+    chipMs: null,
+    prepare: () => true,
+    draw: () => false,
+    destroy() {},
+    encodeSurfaceHits(_frame, { target }) {
+      encodedHits++;
+      receivedStride = target.strideFloats;
+      target.markWritten();
+      return succeeded(undefined);
+    },
+    volumeShaderParts: () => [volumePart],
+  };
+  host.picture.add(mockSurfaceHost);
+  const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, flatScene);
+  host.lightMode = 'light';
+  host.prepare({ scene: flatScene, camera, frames, reading, force: false });
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  expect(host.prepare({ scene: flatScene, camera, frames, reading, force: false })).toBe(true);
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES + 1));
+  host.draw({ scene: flatScene, camera, frames, reading, force: false });
+  expect(encodedHits).toBe(1);
+  expect(receivedStride).toBe(SURFACE_HIT_FLOATS);
+  host.destroy();
+});
+
+it('preserves reprojected pinpoint stars without erasing them or smearing 9x9 blobs into empty space during live stride-4 flight', () => {
+  const channels = valueOf(channelsOf(visibleBands));
+  const view = { width: 16, height: 16, focalPx: 32 };
+  const makeStarScene = (shiftX: number) => {
+    const s = new LightScene(view, visibleBands, channels);
+    s.add({
+      kind: 'volume',
+      address: 'thin-air',
+      shape: { type: 'slab', fromM: 100, toM: 200 },
+      emissionWm3Sr: [1e-10, 1e-10, 1e-10],
+      extinctionPerM: [1e-6, 1e-6, 1e-6],
+      scatteringWm3Sr: [0, 0, 0],
+    });
+    const z = 1e6;
+    const x1 = ((3.5 + shiftX - 8) / 32) * z;
+    const y1 = ((3.5 - 8) / 32) * z;
+    const x2 = ((10.5 + shiftX - 8) / 32) * z;
+    const y2 = ((10.5 - 8) / 32) * z;
+    s.add({ kind: 'point', address: 's1', centreM: [x1, y1, z], radiusM: 0, irradianceWm2: [10, 10, 10] });
+    s.add({ kind: 'point', address: 's2', centreM: [x2, y2, z], radiusM: 0, irradianceWm2: [10, 10, 10] });
+    return s;
+  };
+
+  const prev = runGpuBinnedPicture(makeStarScene(0), { stride: 1, settleFrames: 1 });
+  const live = runGpuBinnedPicture(makeStarScene(0), {
+    stride: 4,
+    settleFrames: 1,
+    prevRadiance: prev.resolvedBuf,
+  });
+
+  const star1 = 3 * 16 + 3;
+  const star2 = 10 * 16 + 10;
+  const emptyNearStar1 = 3 * 16 + 5;
+  expect(live.radianceWm2Sr[3 * star1]!).toBeGreaterThan(100);
+  expect(live.radianceWm2Sr[3 * star2]!).toBeGreaterThan(100);
+  expect(live.radianceWm2Sr[3 * emptyNearStar1]!).toBeLessThan(1e-6);
+});

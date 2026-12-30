@@ -12,7 +12,9 @@ thread_local! {
 fn dimensions(data: &[f32]) -> Result<usize, Fault> {
     let header: &[f32; 6] = data.first_chunk().ok_or(Fault::InvalidRecord)?;
     let [bands, heights, angles, scatter, absorb, levels] = header.map(|f| f.to_bits() as u64);
-    if bands != NL as u64 || angles != NT as u64 || heights < 2 || levels < 2 || scatter == 0 {
+    // source: sky-light inputs.py tiled each of four bands four times for planet-air.
+    if ![NL as u64, 16].contains(&bands) || angles != NT as u64 || heights < 2 || levels < 2
+        || !(1..=crate::field::KA as u64).contains(&scatter) {
         return Err(Fault::InvalidRecord);
     }
     let count = data.len() as u64;
@@ -82,3 +84,6 @@ pub fn floats(name: &str) -> Vec<f32> {
     given(name)
         .expect("light_check requires air and drops, and tests for each optional phase before loading it")
 }
+
+#[path = "tables/request.rs"]
+mod request;

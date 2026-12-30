@@ -1,9 +1,6 @@
 // source: physics/stars/young.ts, knots under 10 Myr and older skirt in populations 5 and 7.
 import { atOnce } from '../../slices';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatComponent, Word, metaArchetype, metaComponent } from '../../../../../generated/abi.gen';
-import { VolumeKind } from '../../types';
 import { KNOT_LIFE } from '../../physics/galaxy-model';
-import type { VtPlace } from '../placement';
 
 export const half = (h: number) => {
   const e = (h >> 10) & 31, m = h & 1023, s = h & 32768 ? -1 : 1;
@@ -13,28 +10,6 @@ export const half = (h: number) => {
 export function youngClass(pop: number, id: number, logAge: number): number {
   if (pop === 5 || (pop === 3 && id % 5 === 3 && logAge < 8.002)) return logAge < Math.log10(KNOT_LIFE) + 6 ? 5 : 7;
   return pop === 3 && logAge < 9.002 ? 6 : pop;
-}
-
-export function youngSources(splats: Float32Array, count: number, system: number, systems: number, place: VtPlace): Float32Array {
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length), out: number[] = [];
-  const total = [0, 0], r = place.rotation;
-  for (let i = 0; i < count; i++) {
-    const o = i * STRIDE, meta = words[o + Word.meta]!, amp = splats[o + Word.log_amp]!, seed = words[o + Word.seed_id]!;
-    if (amp < -16 || Math.min(seed >>> 24, systems - 1) !== system) continue;
-    const part = metaComponent(meta), kind = metaArchetype(meta);
-    const pop = youngClass(part === SplatComponent.CLUMP && kind === VolumeKind.CLUSTER ? 5
-      : part === SplatComponent.DISC && kind === VolumeKind.STELLAR ? 3 : -1, seed & 0xffffff, half(words[o + Word.spec01]! & 0xffff));
-    if (pop !== 5 && pop !== 7) continue;
-    const d = [0, 1, 2].map(k => splats[o + k]! - place.centre[k]!);
-    const [x, y] = [0, 1].map(k => (r[3 * k]! * d[0]! + r[3 * k + 1]! * d[1]! + r[3 * k + 2]! * d[2]!) / place.scale) as [number, number];
-    const light = amp > 20 ? amp : Math.log1p(Math.exp(amp)), c = pop === 5 ? 0 : 1;
-    const s = Math.cbrt([0, 1, 2].reduce((v, k) => v * splats[o + Word.scale + k]!, 1)) / place.scale;
-    out.push(x, y, c ? Math.max(s, .03) : s, c ? 0 : light, c ? light : 0);
-    total[c]! += light;
-  }
-  const rows = Float32Array.from(out);
-  for (let i = 0; i < rows.length; i += 5) { rows[i + 3]! /= total[0] || 1; rows[i + 4]! /= total[1] || 1; }
-  return rows;
 }
 
 const KX = new Float32Array(4096), KY = new Float32Array(4096);

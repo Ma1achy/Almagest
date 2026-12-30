@@ -205,18 +205,13 @@ export type DepthQueryOptions = { readonly moment?: Moment } & (
   | { readonly datum: 'local-surface'; readonly direction: Readonly<Vector3> }
 );
 
-export interface DepthReading {
+interface DepthPlace {
   readonly depthM: number;
   readonly radiusFromCenterM: number;
   readonly zoneName: string;
   readonly matter: MatterKind;
   readonly mineral?: Mineral;
-  readonly phase: PhaseState;
   readonly convection: ConvectionState;
-  readonly pressurePa: number;
-  readonly warmthK: number;
-  readonly densityKgM3: number;
-  readonly pullMs2: number;
   readonly flowMs: number;
   readonly sameAllRound: boolean;
   readonly elements: Inventory;
@@ -224,3 +219,24 @@ export interface DepthReading {
   readonly nuclearPowerWKg: number;
   readonly electricalConductivitySm: number;
 }
+
+export type DepthReading = DepthPlace & (
+  | {
+    readonly phase: PhaseState;
+    readonly pressurePa: number;
+    readonly warmthK: number;
+    readonly densityKgM3: number;
+    readonly pullMs2: number;
+    readonly spacetime?: never;
+  }
+  | {
+    readonly phase: 'vacuum' | null;
+    readonly pressurePa: 0 | null;
+    readonly warmthK: null;
+    readonly densityKgM3: 0 | null;
+    readonly pullMs2: null;
+    readonly spacetime:
+      | { readonly kind: 'schwarzschild-vacuum'; readonly massParameterKg: number; readonly curvaturePerM4: number }
+      | { readonly kind: 'schwarzschild-singularity'; readonly massParameterKg: number };
+  }
+);

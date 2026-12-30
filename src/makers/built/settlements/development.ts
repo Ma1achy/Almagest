@@ -3,11 +3,14 @@ import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { draw } from '../../../core/random/chain';
 import { exp, log } from '../../../core/math/det';
 import { LEAF_OXYGEN } from '../../../universe/systems/air/oxygen';
+import { ABILITIES, LEAST_PAYLOAD, MOVES_STAR_SHARE, LEAST_SHIP_C, type AbilityId, type Facts, type Pace } from './development/abilities';
+import { keptWith, solveWeb, type Web } from './development/web';
 import type { PeopleLifeHistory } from '../../life/biospheres/gives';
 import type { WorldCauses } from './people';
 import type { PeopleBaseRecord } from './records';
 import { clampUnit, saganKardashevOfWatts, SPEED_OF_LIGHT_MS, squareMetresToHectares, YEAR_S, type PopulationCount, type Ratio, type Watts, type Years } from './units';
 
+export { ABILITIES, MOVES_STAR_SHARE, type AbilityId };
 export const DEVELOPMENT_STEPS = ['fire', 'farming', 'metal', 'steam', 'electric', 'atom', 'orbit', 'system', 'swarm', 'stars', 'beyond'] as const;
 export type DevelopmentStepId = typeof DEVELOPMENT_STEPS[number];
 
@@ -21,6 +24,7 @@ export interface WorldGives {
   readonly workableNativeMetalKg?: number;
   readonly underwaterPowerW?: Watts;
   readonly underwaterFoodW?: Watts;
+  readonly ventMetalKg?: number;
 }
 const UNKNOWN: WorldGives = { fossilFuelJ: 0, uraniumKg: 0, heatFlowWm2: 0, reliefM: 0, neighbours: 0, feedstockKg: 0 };
 
@@ -40,6 +44,8 @@ interface PowerSource {
   readonly stockJ: number;
 }
 export interface DevelopmentPlan {
+  readonly web: Web<AbilityId, Pace>;
+  readonly opened: Readonly<Partial<Record<AbilityId, Years>>>;
   readonly peopleSeed: number;
   readonly people: PeopleBaseRecord;
   readonly steps: Readonly<Record<DevelopmentStepId, DevelopmentStepRecord>>;
@@ -82,6 +88,8 @@ export interface DevelopmentState {
   readonly foodCapacityHeads: PopulationCount;
   readonly highestActiveStep: DevelopmentStepId | 'none';
   readonly active: ReadonlySet<DevelopmentStepId>;
+  readonly able: ReadonlySet<AbilityId>;
+  readonly lost: ReadonlySet<AbilityId>;
   readonly energy: EnergyBudget;
   readonly swarmCollectedShare: Ratio;
   readonly reasons: readonly string[];
@@ -144,10 +152,8 @@ export const settleYears = (generationYears: Years): Years => log(SENDS_HEADS / 
 // source: OURS, food from one part in a hundred of the light under glass
 const GLASS = 0.01;
 
-// source: Belcher & McElwain 2008, Science 321: no fire spreads under 15 % oxygen
-const FIRE_OXYGEN = 0.15;
-// source: OURS, on the scale of WorldCauses where Earth has 0.6
-const LEAST_ORE = 0.05, LEAST_WOOD = 0.02;
+// source: OURS, on the scale of WorldCauses where Earth has 0.35
+const LEAST_WOOD = 0.02;
 // source: Smil 2017, Energy and Civilization: wood and beasts of 500 W a head before coal
 const WOOD_PER_HEAD_W = 500;
 // source: Smil 2015, Power Density: a forest gives a fifth of its growth for good
@@ -172,7 +178,7 @@ const FISSILE_NOW = 0.0072, FISSILE_LEAST = 0.003, EARTH_GYR = 4.567, FISSILE_PE
 const FISSION_J_KG = 8.2e13;
 
 // source: Hippke 2018 (arXiv 1804.04727): exhaust of 4.4 km/s for hydrogen; NERVA 8.3 km/s; Sutton & Biblarz: tanks and engines a tenth of a stage, 1.5 km/s lost to pull and 0.15 km/s to air on Earth
-const EXHAUST_MS = { chemical: 4400, nuclear: 8300 } as const, STAGES = 4, STAGE_DRY = 0.1, PULL_LOSS_MS = 1500, AIR_LOSS_MS = 150, LEAST_PAYLOAD = 1e-4;
+const EXHAUST_MS = { chemical: 4400, nuclear: 8300 } as const, STAGES = 4, STAGE_DRY = 0.1, PULL_LOSS_MS = 1500, AIR_LOSS_MS = 150;
 export function leaveDeltaVMs({ gravityMs2: g, radiusM, pressurePa }: Pick<WorldCauses, 'gravityMs2' | 'radiusM' | 'pressurePa'>): number {
   return Math.sqrt(g * radiusM) + PULL_LOSS_MS * Math.sqrt(g / 9.81) + AIR_LOSS_MS * (pressurePa / 101325) * (9.81 / g);
 }
@@ -188,11 +194,9 @@ const FIRST_TOWN_KG = 5e8, FIRST_STATION_W = 5e9;
 export const COLLECTOR_KG_M2 = 1;
 const SWARM_MOST = 0.9;
 // source: Bond & Martin 1978, Daedalus: 0.12 c; Forward 1984: light pushes a sail to 0.5 c. OURS: 1e9 kg, a two-thousandth of the power for thirty years
-const FUSION_C = 0.12, SAIL_C = 0.5, LEAST_C = 0.05, SHIP_SHARE = 0.0005, SHIP_YEARS = 30;
+const FUSION_C = 0.12, SAIL_C = 0.5, LEAST_C = LEAST_SHIP_C, SHIP_SHARE = 0.0005, SHIP_YEARS = 30;
 export const SHIP_KG = 1e9;
 const fleetPowerW = (c: number) => 0.5 * SHIP_KG * (c * SPEED_OF_LIGHT_MS) ** 2 / (SHIP_SHARE * SHIP_YEARS * YEAR_S);
-// source: Shkadov 1987: a mirror over a third of the star moves it
-export const MOVES_STAR_SHARE = 0.3;
 
 const headsIn = ({ from, heads, most, perYear }: HeadsPiece, years: Years) => most / (1 + (most / heads - 1) * exp(-perYear * (years - from)));
 function livedIn(piece: HeadsPiece, years: Years): number {
@@ -216,6 +220,7 @@ function sourceW({ from, startW, mostW, stockJ }: PowerSource, years: Years): Wa
   return all * k * fall / ((1 + fall) * (1 + fall));
 }
 const said = (x: number) => String(Number(x.toPrecision(3)));
+const paceOf = (standing: Web<AbilityId, Pace>[AbilityId]): Pace => standing.reached && standing.pace ? standing.pace : 'metal';
 
 export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, causes: WorldCauses, options: DevelopmentOptions = {}): DevelopmentPlan {
   const { gravityMs2, radiusM, temperatureK, pressurePa, waterShare, rainMYr, oxygenFraction, starLuminosityW, orbitRadiusM } = causes;
@@ -240,12 +245,6 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
   const has = (id: DevelopmentStepId) => steps[id].possible;
   const yes = (id: DevelopmentStepId, years: Years, reason: string, passedVia: string | null = null) => { steps[id] = { id, possible: true, firstReachedYears: brings.has(id) ? 0 : years, passedVia: brings.has(id) ? 'brought along' : passedVia, reason }; };
   const no = (id: DevelopmentStepId, reason: string) => { steps[id] = { id, possible: false, firstReachedYears: null, passedVia: null, reason }; };
-  const why = (...tests: readonly (readonly [boolean, string])[]) => tests.find(([holds]) => !holds)?.[1];
-
-  const noFire = why([!inWater, 'they live in water, where nothing burns'], [land > 0, 'there is no dry land to make a fire on'],
-    [oxygenFraction >= FIRE_OXYGEN, `${said(oxygenFraction * 100)} % oxygen: a fire goes out under ${FIRE_OXYGEN * 100} %`], [plantsWm2 > 0, 'nothing grows that could burn']);
-  if (noFire) no('fire', noFire); else yes('fire', 0, `plants burn in ${said(oxygenFraction * 100)} % oxygen`);
-
   const sources: PowerSource[] = [], pieces: HeadsPiece[] = [], growth = HUMAN_GENERATION_YEARS / Math.max(1, people.demography.generationYears);
   const foragingAreaM2 = (inWater ? 0 : land) + 0.1 * sea;
   const wildHeads = EARTH_FIRST_HEADS * foragingAreaM2 / (EARTH_AREA_M2 * EARTH_LAND_SHARE) * plantsWm2 / EARTH_PLANTS_WM2;
@@ -254,8 +253,6 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
   const farms = handFoodCapacityHeads > wildHeads && (!inWater || (gives.underwaterFoodW ?? 0) > 0);
   // source: Fuller et al. 2014, PNAS 111: domestication traits took centuries to millennia to become dominant.
   const cultivationYears = brings.size ? 0 : people.demography.generationYears * 20;
-  if (farms) yes('farming', cultivationYears, `fields, seas and enclosed crops here can feed ${said(handFoodCapacityHeads)} heads`, fields > 0 || underGlassW > 0 ? null : 'from the sea');
-  else no('farming', !leafy ? `${said(oxygenFraction * 100)} % oxygen is too little for leaves and for those who eat them` : 'cultivation does not feed more people than wild food');
   const wildFoodHeadsPerHa = foragingAreaM2 > 0 ? wildHeads / squareMetresToHectares(foragingAreaM2) : 0;
   pieces.push({ from: 0, heads: founderHeads, most: Math.max(founderHeads, brings.size ? handFoodCapacityHeads : wildHeads), perYear: FIELDS.hand.perYear * growth, livedBefore: 0 });
   const last = () => pieces[pieces.length - 1]!;
@@ -273,94 +270,86 @@ export function developmentOf(peopleSeed: number, people: PeopleBaseRecord, caus
 
   const bringsAtom = brings.has('atom');
   const stays = options.choosesToStay ?? (brings.size === 0 && draw(peopleSeed, 'people.stays.small') < 0.1 * (people.sacred.workShare + 1 - people.society.wealthInequality));
-  const chosen = 'they know how and choose not to', ore = causes.oreRichness >= LEAST_ORE, wood = causes.woodShare >= LEAST_WOOD && plantsWm2 > 0;
+  const wood = causes.woodShare >= LEAST_WOOD && plantsWm2 > 0;
   const { fossilFuelJ } = gives, fossil = typeof fossilFuelJ === 'number' && fossilFuelJ > 0;
   const fuelGap = typeof fossilFuelJ === 'number' ? null : `${fossilFuelJ.what} is not in yet`;
   if (fuelGap) unknown.push(fuelGap);
-
-  // source: Vernon 1990, The Old Copper Complex: native copper can be hammered into tools without smelting.
-  const coldMetal = (gives.workableNativeMetalKg ?? 0) > 0;
-  const noMetal = why([!nobody, 'nobody can live here'], [ore || coldMetal || brings.has('metal'), `ore ${said(causes.oreRichness)}: too little lies near the ground`],
-    [has('fire') || coldMetal || brings.has('metal'), 'without fire metal requires workable native metal'],
-    [coldMetal || wood || fossil || brings.has('metal'), fuelGap ? `no wood for charcoal, and ${fuelGap}` : 'no wood for charcoal, and no coal']);
-  if (noMetal) no('metal', noMetal);
-  else if (coldMetal && !has('fire')) yes('metal', whenLived(last(), LIVED.metal),
-    `${said(gives.workableNativeMetalKg!)} kg of workable native metal can be shaped cold`, 'by cold working');
-  else yes('metal', whenLived(last(), wood ? LIVED.metal : LIVED.steam), wood ? 'ore and charcoal' : 'without wood ore waits until coal is made into coke', wood ? null : 'by coke');
-
-  const noSteam = why([has('metal'), 'no metal for a boiler'], [!stays, chosen],
-    [has('fire') || brings.has('steam'), 'no combustion for a boiler'], [fossil || wood, fuelGap ?? 'nothing to burn under a boiler']);
-  if (noSteam) no('steam', noSteam);
-  else {
-    yes('steam', whenLived(last(), LIVED.steam), fossil ? `${said(fossilFuelJ)} J of fuel that old life laid down` : `wood alone: ${fuelGap ?? 'no recoverable coal or oil'}`, fossil ? null : 'by wood');
-    const from = steps.steam.firstReachedYears!;
-    if (fossil) { opens('fossilW', from, Infinity, FOSSIL_START_PER_HEAD_W, fossilFuelJ); widen(from, FIELDS.steam); }
-  }
 
   const waterW = inWater ? gives.underwaterPowerW ?? 0 : land * rainMYr / YEAR_S * RUNOFF * WATER_KG_M3 * gravityMs2 * gives.reliefM * TURBINE;
   const windW = !inWater && pressurePa >= WIND_LEAST_PA ? land * WIND_WM2_AT_EARTH * fluxWm2 / EARTH_FLUX_WM2 : 0;
   const sunW = inWater ? 0 : land * COLLECTOR_LAND * groundLightWm2 * COLLECTOR;
   const groundHeatW = inWater ? 0 : land * gives.heatFlowWm2 * HEAT_ENGINE, turns = waterW + windW + groundHeatW;
-  const noElectric = why([has('metal'), 'no metal to wind and to lead it'], [!stays, chosen], [has('steam') || turns > 0 || sunW > 1e9, 'nothing to drive it: no fuel, water, wind or light']);
-  if (noElectric) no('electric', noElectric);
-  else {
-    const path = has('steam') ? null : inWater ? 'by water currents' : 'by water and wind';
-    yes('electric', whenLived(last(), LIVED.electric), `water ${said(waterW)} W, wind ${said(windW)} W, sun ${said(sunW)} W, ground ${said(groundHeatW)} W to be had`, path);
+  const fissile = FISSILE_NOW * exp(-FISSILE_PER_GYR * (causes.systemAgeGyr - EARTH_GYR)), splits = gives.uraniumKg > 0 && fissile >= FISSILE_LEAST;
+  const absorbedW = fluxWm2 * Math.PI * radiusM * radiusM * ABSORBED, heatMostW = 4 * WARMING_MOST_K / temperatureK * absorbedW;
+  const deltaV = leaveDeltaVMs(causes), chemical = payloadShare(deltaV, EXHAUST_MS.chemical), nuclear = payloadShare(deltaV, EXHAUST_MS.nuclear);
+  const shellM2 = 4 * Math.PI * orbitRadiusM * orbitRadiusM, collects = Math.min(SWARM_MOST, gives.feedstockKg / COLLECTOR_KG_M2 / shellM2, powerAtKardashevW(mostKardashev) / starLuminosityW), swarmMostW = collects * starLuminosityW;
+  const wants = LEAST_C + (Math.min(SAIL_C, FUSION_C + (SAIL_C - FUSION_C) * collects) - LEAST_C) * draw(peopleSeed, 'people.fleet.speed');
+  const affords = Math.min(wants, Math.sqrt(swarmMostW / 2 / fleetPowerW(1)));
+  const facts: Facts = { inWater, dryLandM2: land, oxygenShare: oxygenFraction, plantsWm2, farms, leafy, nobody, ore: causes.oreRichness, woodShare: causes.woodShare,
+    fossilJ: fossil ? fossilFuelJ : 0, fuelGap, nativeMetalKg: gives.workableNativeMetalKg ?? 0, ventMetalKg: gives.ventMetalKg ?? 0, waterTurnsW: turns, sunW,
+    uraniumKg: gives.uraniumKg, splits, fissileShare: fissile, systemAgeGyr: causes.systemAgeGyr, waterShare, temperatureK, deltaVMs: deltaV, chemicalShare: chemical, nuclearShare: nuclear,
+    neighbours: gives.neighbours, feedstockKg: gives.feedstockKg, starLuminosityW, swarmMostW, heatMostW, fleetC: affords, collects, brings };
+  const web = solveWeb(ABILITIES, facts, stays);
+  const why = (id: DevelopmentStepId) => { const at = web[id]; return at.reached ? '' : at.why; };
+  const via = (id: DevelopmentStepId) => { const at = web[id]; return at.reached ? at.via : null; };
+  const open = (id: DevelopmentStepId, years: () => Years, reason: () => string) => web[id].reached ? (yes(id, years(), reason(), via(id)), true) : (no(id, why(id)), false);
+  const lived = (pace: Pace) => whenLived(last(), pace === 'fusion' ? LIVED_FUSION : LIVED[pace]);
+
+  if (web.farming.reached) yes('farming', cultivationYears, `fields, seas and enclosed crops here can feed ${said(handFoodCapacityHeads)} heads`, fields > 0 || underGlassW > 0 ? null : 'from the sea');
+  else no('farming', why('farming'));
+  open('fire', () => 0, () => `plants burn in ${said(oxygenFraction * 100)} % oxygen`);
+  open('metal', () => lived(paceOf(web.metal)), () => via('metal') === 'by cold working' ? `${said(gives.workableNativeMetalKg!)} kg of workable native metal can be shaped cold`
+    : via('metal') === null ? 'ore and charcoal' : via('metal') === 'by coke' ? 'without wood ore waits until coal is made into coke' : `metal ${via('metal')}`);
+
+  if (open('steam', () => lived('steam'), () => fossil ? `${said(fossilFuelJ)} J of fuel that old life laid down` : `wood alone: ${fuelGap ?? 'no recoverable coal or oil'}`)) {
+    steps.steam = { ...steps.steam, passedVia: brings.has('steam') ? 'brought along' : fossil ? null : 'by wood' };
+    const from = steps.steam.firstReachedYears!;
+    if (fossil) { opens('fossilW', from, Infinity, FOSSIL_START_PER_HEAD_W, fossilFuelJ); widen(from, FIELDS.steam); }
+  }
+
+  if (open('electric', () => lived('electric'), () => `water ${said(waterW)} W, wind ${said(windW)} W, sun ${said(sunW)} W, ground ${said(groundHeatW)} W to be had`)) {
     const from = steps.electric.firstReachedYears!;
     opens('waterW', from, waterW); opens('windW', from, windW); opens('sunW', from, sunW); opens('groundHeatW', from, groundHeatW);
     widen(from, FIELDS.electric);
   }
 
-  const fissile = FISSILE_NOW * exp(-FISSILE_PER_GYR * (causes.systemAgeGyr - EARTH_GYR)), splits = gives.uraniumKg > 0 && fissile >= FISSILE_LEAST;
-  const absorbedW = fluxWm2 * Math.PI * radiusM * radiusM * ABSORBED, heatMostW = 4 * WARMING_MOST_K / temperatureK * absorbedW;
-  const noAtom = why([has('electric'), 'no electricity'], [!stays, chosen],
-    [splits || waterShare > 0 || bringsAtom, gives.uraniumKg > 0 ? `at ${said(causes.systemAgeGyr)} Gyr ${said(fissile * 100)} % of the uranium still splits, and there is no water to take heavy hydrogen from` : 'no uranium, and no water to take heavy hydrogen from']);
-  if (noAtom) no('atom', noAtom);
-  else {
-    yes('atom', bringsAtom ? 0 : splits ? whenLived(last(), LIVED.atom) : whenLived(last(), LIVED_FUSION), splits ? `${said(gives.uraniumKg)} kg of uranium, ${said(fissile * 100)} % of it splits` : 'uranium is missing or too old: heavy hydrogen from the sea, much later', splits ? null : 'by fusion');
+  if (open('atom', () => bringsAtom ? 0 : lived(splits ? 'atom' : 'fusion'), () => splits ? `${said(gives.uraniumKg)} kg of uranium, ${said(fissile * 100)} % of it splits` : 'uranium is missing or too old: heavy hydrogen from the sea, much later')) {
     const from = steps.atom.firstReachedYears!;
     if (splits) opens('atomW', from, Infinity, FOSSIL_START_PER_HEAD_W, gives.uraniumKg * fissile * FISSION_J_KG);
-    if (waterShare > 0 || bringsAtom) opens('atomW', bringsAtom ? 0 : whenLived(last(), LIVED_FUSION), heatMostW);
+    if (waterShare > 0 || bringsAtom) opens('atomW', bringsAtom ? 0 : lived('fusion'), heatMostW);
   }
 
-  const deltaV = leaveDeltaVMs(causes), chemical = payloadShare(deltaV, EXHAUST_MS.chemical), nuclear = payloadShare(deltaV, EXHAUST_MS.nuclear), byAtom = chemical < LEAST_PAYLOAD;
-  const noOrbit = why([has('electric'), 'no electricity to build and steer by'], [!stays, chosen],
-    [!inWater || brings.has('orbit'), 'surface launch works for people living under water are not in yet'],
-    [!byAtom || has('atom') && nuclear >= LEAST_PAYLOAD, `${said(deltaV / 1000)} km/s to leave: ${byAtom && has('atom') ? 'too much for any rocket they can build' : 'too much for burning fuel, and they have no atom'}`]);
-  if (noOrbit) no('orbit', noOrbit);
-  else {
-    const arrives = byAtom ? nuclear : chemical, waits = Math.max(0, log(EARTH_PAYLOAD / arrives) / POWER_PER_YEAR);
-    yes('orbit', Math.max(whenLived(last(), LIVED.orbit) + waits, byAtom ? steps.atom.firstReachedYears! : 0), `${said(deltaV / 1000)} km/s, ${said(arrives * 100)} % of a rocket arrives${waits > 1 ? `: ${said(waits)} years till they can feed one` : ''}`, byAtom ? 'by nuclear rockets' : null);
-  }
+  const byAtom = chemical < LEAST_PAYLOAD, arrives = byAtom || inWater ? nuclear : chemical, waits = Math.max(0, log(EARTH_PAYLOAD / arrives) / POWER_PER_YEAR);
+  open('orbit', () => Math.max(lived('orbit') + waits, byAtom || inWater ? steps.atom.firstReachedYears! : 0),
+    () => `${said(deltaV / 1000)} km/s, ${said(arrives * 100)} % of a rocket arrives${waits > 1 ? `: ${said(waits)} years till they can feed one` : ''}`);
 
-  const half: Omit<DevelopmentPlan, 'steps' | 'citiesYears' | 'sailsYears' | 'fleetSpeedC' | 'nobody' | 'stopSummary'> = { peopleSeed, people, pieces, sources, needPerHeadW, heatMostW, starLuminosityW, unknown, leaveDeltaVMs: deltaV, wildFoodHeadsPerHa,
+  const half: Omit<DevelopmentPlan, 'web' | 'opened' | 'steps' | 'citiesYears' | 'sailsYears' | 'fleetSpeedC' | 'nobody' | 'stopSummary'> = { peopleSeed, people, pieces, sources, needPerHeadW, heatMostW, starLuminosityW, unknown, leaveDeltaVMs: deltaV, wildFoodHeadsPerHa,
     handFoodCapacityHeads, woodMostW: wood && has('fire') ? land * clampUnit(causes.woodShare) * plantsWm2 * WOOD_FOR_GOOD : 0 };
-  const noSystem = why([has('orbit'), 'they do not leave their world'], [gives.neighbours > 0, 'no moon, planet or belt is known to go to']);
-  if (noSystem) no('system', noSystem);
+  if (!web.system.reached) no('system', why('system'));
   else {
-    const from = steps.orbit.firstReachedYears!, liftedKgYear = Math.max(1, powerOn(half, from).totalPowerUsedW * YEAR_S * LIFT_SHARE_OF_POWER * (byAtom ? nuclear : chemical) / 13.4e6);
+    const from = steps.orbit.firstReachedYears!, liftedKgYear = Math.max(1, powerOn(half, from).totalPowerUsedW * YEAR_S * LIFT_SHARE_OF_POWER * arrives / 13.4e6);
     yes('system', from + log(1 + FIRST_TOWN_KG * POWER_PER_YEAR / liftedKgYear) / POWER_PER_YEAR, `${gives.neighbours} bodies to mine, once ${said(FIRST_TOWN_KG)} kg are lifted`);
   }
 
-  const shellM2 = 4 * Math.PI * orbitRadiusM * orbitRadiusM, collects = Math.min(SWARM_MOST, gives.feedstockKg / COLLECTOR_KG_M2 / shellM2, powerAtKardashevW(mostKardashev) / starLuminosityW), swarmMostW = collects * starLuminosityW;
   const whenW = (watts: Watts, from: Years) => from + Math.max(0, (log(swarmMostW / FIRST_STATION_W - 1) - log(swarmMostW / watts - 1)) / POWER_PER_YEAR);
-  const noSwarm = why([has('system'), 'no works in space'], [swarmMostW > heatMostW, `${said(gives.feedstockKg)} kg of loose rock and ${said(starLuminosityW)} W of starlight give less than their world`]);
   if (has('system') && swarmMostW > FIRST_STATION_W) sources.push({ id: 'swarmW', from: steps.system.firstReachedYears!, startW: FIRST_STATION_W, mostW: swarmMostW, stockJ: Infinity });
-  if (noSwarm) no('swarm', noSwarm);
-  else yes('swarm', whenW(heatMostW, steps.system.firstReachedYears!), `mirrors for ${said(collects * 100)} % of the star's light from ${said(gives.feedstockKg)} kg`);
+  open('swarm', () => whenW(heatMostW, steps.system.firstReachedYears!), () => `mirrors for ${said(collects * 100)} % of the star's light from ${said(gives.feedstockKg)} kg`);
+  open('stars', () => Math.max(steps.atom.firstReachedYears!, whenW(fleetPowerW(affords), steps.system.firstReachedYears!)), () => `${said(fleetPowerW(affords))} W let ships of ${said(SHIP_KG)} kg go at ${said(affords)} c`);
+  open('beyond', () => whenW(MOVES_STAR_SHARE * starLuminosityW, steps.system.firstReachedYears!), () => 'mirrors over a third of the star move it');
 
-  const fastest = !has('swarm') ? 0 : has('atom') ? SAIL_C : 0, wants = LEAST_C + (Math.min(fastest, FUSION_C + (SAIL_C - FUSION_C) * collects) - LEAST_C) * draw(peopleSeed, 'people.fleet.speed');
-  const affords = fastest > 0 ? Math.min(wants, Math.sqrt(swarmMostW / 2 / fleetPowerW(1))) : 0;
-  const noStars = why([has('swarm'), 'one world has not the power to send a town to another star'], [has('atom'), 'no atom to brake by'], [affords >= LEAST_C, `${said(swarmMostW)} W: not enough for ships of ${LEAST_C} c`]);
-  if (noStars) no('stars', noStars);
-  else yes('stars', Math.max(steps.atom.firstReachedYears!, whenW(fleetPowerW(affords), steps.system.firstReachedYears!)), `${said(fleetPowerW(affords))} W let ships of ${said(SHIP_KG)} kg go at ${said(affords)} c`);
-
-  const noBeyond = why([has('stars'), 'no way to other stars'], [collects > MOVES_STAR_SHARE, `mirrors for ${said(collects * 100)} % of the star: too few to move it`]);
-  if (noBeyond) no('beyond', noBeyond);
-  else yes('beyond', whenW(MOVES_STAR_SHARE * starLuminosityW, steps.system.firstReachedYears!), 'mirrors over a third of the star move it');
+  const opened: Partial<Record<AbilityId, Years>> = {};
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const standing of Object.values(web)) {
+      if (!standing.reached || opened[standing.id] !== undefined || !standing.after.every(a => opened[a] !== undefined)) continue;
+      const step = DEVELOPMENT_STEPS.find(id => id === standing.id);
+      opened[standing.id] = step ? steps[step].firstReachedYears! : Math.max(brings.size || !standing.pace ? 0 : lived(standing.pace), ...standing.after.map(a => opened[a]!));
+      grew = true;
+    }
+  }
 
   const stop = DEVELOPMENT_STEPS.find(id => !steps[id].possible && id !== 'fire' || id === 'fire' && !steps.fire.possible && !brings.size);
-  return { ...half, steps, citiesYears, sailsYears, nobody, fleetSpeedC: has('stars') ? affords : 0, stopSummary: nobody ? `nobody: ${steps.farming.reason}` : stop ? `no ${stop}: ${steps[stop].reason}` : 'nothing here holds them back' };
+  return { ...half, web, opened, steps, citiesYears, sailsYears, nobody, fleetSpeedC: has('stars') ? affords : 0, stopSummary: nobody ? `nobody: ${steps.farming.reason}` : stop ? `no ${stop}: ${steps[stop].reason}` : 'nothing here holds them back' };
 }
 
 function powerOn(plan: Pick<DevelopmentPlan, 'pieces' | 'sources' | 'needPerHeadW' | 'woodMostW' | 'heatMostW'>, years: Years, headsShare: Ratio = 1): EnergyBudget & { readonly heads: number; readonly mostHeads: number } {
@@ -377,14 +366,17 @@ const NO_POWER: EnergyBudget = { foodW: 0, woodW: 0, fossilW: 0, waterW: 0, wind
 
 export function developmentAt(plan: DevelopmentPlan, elapsedYears: Years, fall: Fall | null = null, headsShare: Ratio = 1): DevelopmentState {
   const gone = fall !== null && elapsedYears >= fall.years, { nobody } = plan;
-  if (elapsedYears < 0 || gone || nobody) return { elapsedYears, alive: false, populationHeads: 0, foodCapacityHeads: 0, highestActiveStep: 'none', active: new Set(), energy: NO_POWER, swarmCollectedShare: 0,
+  if (elapsedYears < 0 || gone || nobody) return { elapsedYears, alive: false, populationHeads: 0, foodCapacityHeads: 0, highestActiveStep: 'none', active: new Set(), able: new Set(), lost: new Set(), energy: NO_POWER, swarmCollectedShare: 0,
     reasons: [elapsedYears < 0 ? 'before their time' : gone ? `ended after ${said(fall.years)} years: ${fall.cause}` : plan.stopSummary] };
   const { heads, mostHeads, ...energy } = powerOn(plan, elapsedYears, headsShare), spent = plan.steps.steam.passedVia === null && plan.steps.steam.possible && energy.fossilW < 0.01 * energy.totalPowerUsedW;
   const active = new Set(DEVELOPMENT_STEPS.filter(id => { const at = plan.steps[id].firstReachedYears; return at !== null && at <= elapsedYears; }));
   const steamAt = plan.steps.steam.firstReachedYears ?? Infinity, past = spent && elapsedYears > steamAt + 100;
   if (past) active.delete('steam');
   const highest = DEVELOPMENT_STEPS.filter(id => active.has(id)).at(-1) ?? 'none';
-  return { elapsedYears, alive: true, populationHeads: Math.round(heads), foodCapacityHeads: Math.round(Math.max(heads, mostHeads)), highestActiveStep: highest, active, energy, swarmCollectedShare: clampUnit(energy.swarmW / plan.starLuminosityW),
+  const kept = keptWith(ABILITIES, plan.web, Math.round(heads));
+  const due = Object.values(plan.web).filter(standing => (plan.opened[standing.id] ?? Infinity) <= elapsedYears).map(standing => standing.id);
+  const able = new Set(due.filter(id => kept.has(id) && !(past && id === 'steam'))), lost = new Set(due.filter(id => !kept.has(id)));
+  return { elapsedYears, alive: true, populationHeads: Math.round(heads), foodCapacityHeads: Math.round(Math.max(heads, mostHeads)), highestActiveStep: highest, active, able, lost, energy, swarmCollectedShare: clampUnit(energy.swarmW / plan.starLuminosityW),
     reasons: [`${highest} after ${said(elapsedYears)} years: ${highest === 'none' ? plan.stopSummary : plan.steps[highest].reason}`, plan.stopSummary, ...past ? ['their coal and oil are spent'] : [], ...plan.unknown.length ? [`not known here: ${plan.unknown.join(', ')}`] : []] };
 }
 

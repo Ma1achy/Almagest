@@ -44,6 +44,10 @@ export const effects = {
   beside: d => d.panels.map(panel => panel.label).join(' ') === 'OLD NEW' && positive(d.widthPx) && d.scales.every(row => finite(row.formRms)) && d.scales.length + ' image scales measured',
   'join-check': d => count(d.summary.touched) && count(d.summary.newFailures) && d.startup.before.mcpTools > 0 && d.startup.after.mcpTools > 0 && d.summary.touched + ' touched files checked against the base',
   doctor: d => d.checks.some(c => c.of === 'graphics' && c.state === 'healthy') && d.checks.length + ' checks',
+  face: d => d.from === 'world-climate' && d.readings.length > 0 && d.readings.every(r => r.path && 'unit' in r) && d.readings.length + ' readings of a face',
+  flight: d => list(d.recordings) && d.recording === false && d.recordings.length + ' recordings',
+  crowds: d => positive(d.counts?.sentInstances) && d.counts.drawnInstances + d.counts.hiddenInstances === d.counts.sentInstances && d.counts.sentInstances + ' instances counted',
+  'chip-memory': d => positive(d.budget?.totalBytes) && d.budget.totalBytes + ' bytes in the budget',
   'why-late': d => d.jobs.every(j => finite(j.waitedS) && j.waitedS >= 0) && d.jobs.length + ' waits in seconds',
   ahead: d => list(d?.makers) && d.makers.every(r => r.maker && count(r.made) && finite(r.ms) && r.ms >= 0 &&
     count(r.bytes) && count(r.hits) && count(r.guesses) && count(r.used)) &&

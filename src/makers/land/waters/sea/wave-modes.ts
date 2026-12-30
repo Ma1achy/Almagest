@@ -176,6 +176,27 @@ export function evaluate3DLatticeModes(
   return { heightM, dispEastM, dispNorthM, slopeEast, slopeNorth, stretchEE, stretchNN, stretchEN };
 }
 
+export const latticeSizeM = (radiusM: number): number => clamp(Math.round(radiusM / 2048), 250, 4096);
+
+export interface LocalMode {
+  readonly eastPerM: number;
+  readonly northPerM: number;
+  readonly ampM: number;
+  readonly phaseRad: number;
+}
+
+export function modesAt(worldPosM: Vector3, latticeM: number, east: Vector3, north: Vector3, seed: number,
+  modes: readonly WaveMode[], at: Moment): LocalMode[] {
+  return modes.map(mode => {
+    const one = evaluate3DLatticeModes(worldPosM, latticeM, east, north, seed, [mode], at, false);
+    const turned = evaluate3DLatticeModes(worldPosM, latticeM, east, north, seed,
+      [{ ...mode, shoalPhaseRad: mode.shoalPhaseRad - Math.PI / 2 }], at, false);
+    const ampM = Math.hypot(one.heightM, turned.heightM);
+    return { eastPerM: mode.kPerM * mode.cosDir, northPerM: mode.kPerM * mode.sinDir,
+      ampM: ampM * mode.shoalKScale, phaseRad: Math.atan2(turned.heightM, one.heightM) };
+  });
+}
+
 export interface BuiltWaveModes {
   readonly modes: readonly WaveMode[];
   readonly resolvedHeightVarianceM2: number;

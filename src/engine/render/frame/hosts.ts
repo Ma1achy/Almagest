@@ -1,6 +1,7 @@
 import type { Picture } from '../picture/target';
 import type { Channels } from '../picture/bands';
 import type { LightScene } from '../picture/contract';
+import type { GpuSurfaceHitTarget, GpuVolumeShaderPart, SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import type { Answer } from '../../../universe/address/faces';
 import type { PointPass } from '../debug-picture/points.gpu';
 import type { SurfacePass } from '../matter/surface/picture.gpu';
@@ -13,10 +14,11 @@ import type { PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
 import type { FlatScene } from '../debug-picture/scene';
 
-export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
+export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
   readonly points?: PointPass;
   readonly surface?: SurfacePass;
+  readonly surfaceHits?: GpuSurfaceHitTarget;
   camera: CameraState;
   frames: FlightFrames;
   scene: FlatScene;
@@ -31,6 +33,8 @@ export interface Host<F> {
   readonly needs: readonly Need<F>[];
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
   giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
+  encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
+  volumeShaderParts?(): readonly GpuVolumeShaderPart[];
   prepare(frame: F): boolean;
   draw(frame: F): boolean;
   destroy(): void;
@@ -94,11 +98,44 @@ export class Hosts<F> {
     return succeeded(undefined);
   }
 
-  get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight)); }
+  get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight || host.encodeSurfaceHits)); }
+  get hasLightGivers() { return this.active.some(({ host }) => !!host.giveLight); }
+  get hasSurfaceHitEncoders() { return this.active.some(({ host }) => !!host.encodeSurfaceHits); }
+
+  encodeSurfaceHits(frame: F, step: SurfaceHitEncodeStep): Answer<void> {
+    for (const { host } of this.active) if (host.encodeSurfaceHits) {
+      const sent = host.encodeSurfaceHits(frame, step);
+      if (!sent.ok) return sent;
+    }
+    return succeeded(undefined);
+  }
+
+  volumeShaderParts(): readonly GpuVolumeShaderPart[] {
+    const parts: GpuVolumeShaderPart[] = [];
+    for (const { host } of this.active) if (host.volumeShaderParts) {
+      for (const part of host.volumeShaderParts()) parts.push(part);
+    }
+    return parts;
+  }
 
   prepare(frame: F) {
     for (let i = 0; i < this.active.length; i++) {
       const part = this.active[i]!, start = profileMs();
+      part.ready = part.host.prepare(frame);
+      this.readings[i]!.prepareMs = profileMs() - start;
+    }
+  }
+
+  prepareForLight(frame: F) {
+    for (let i = 0; i < this.active.length; i++) {
+      const part = this.active[i]!;
+      const participates = !!(part.host.giveLight || part.host.encodeSurfaceHits || part.host.volumeShaderParts);
+      if (!participates) {
+        part.ready = false;
+        this.readings[i]!.prepareMs = 0;
+        continue;
+      }
+      const start = profileMs();
       part.ready = part.host.prepare(frame);
       this.readings[i]!.prepareMs = profileMs() - start;
     }

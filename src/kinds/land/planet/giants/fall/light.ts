@@ -8,6 +8,12 @@ const RAYLEIGH_M2: Colour = [4.56e-32, 8.9e-32, 1.99e-31];
 // source: Karkoschka 1994 Icarus 111, 174, absorption of methane per km-amagat near 650, 550 and 450 nm, rounded from memory.
 const METHANE_PER_KM_AMAGAT: Colour = [0.3, 0.1, 0.01];
 const METHANE_MOLE = 2e-3, AMAGAT_PER_M3 = 2.687e25;
+
+export function gasPerM(densityKgM3: number, molarKg: number, methaneMole: number): { readonly scattered: Colour; readonly taken: Colour } {
+  const perM3 = densityKgM3 / (molarKg / avogadroPerMol), amagat = perM3 / AMAGAT_PER_M3;
+  const of = (values: Colour, scale: number): Colour => [values[0] * scale, values[1] * scale, values[2] * scale];
+  return { scattered: of(RAYLEIGH_M2, perM3), taken: of(METHANE_PER_KM_AMAGAT, amagat * methaneMole / 1000) };
+}
 // source: a cloud of water or ammonia grains throws light forward with g about 0.85 (Hansen & Travis 1974).
 const FORWARD = 0.85;
 

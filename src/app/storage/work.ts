@@ -1,11 +1,22 @@
-import { attempt, succeeded, type Result } from '../../core/result';
-import { Shelf, type Note, type Room } from '../../engine/run/memory/shelf';
+import { attempt, attemptAsync, failed, succeeded, type Result } from '../../core/result';
+import { BlockedStore, roomBytes, Shelf, type Note, type Room, type ShelfFault } from '../../engine/run/memory/shelf';
 
 const BASE = 'almagest-made', MADE = 'made', NOTES = 'notes';
-export function workStore(browser: Pick<typeof globalThis, 'indexedDB'>): Result<Shelf | undefined, { kind: 'denied'; cause: unknown }> {
-  const factory = attempt(() => browser.indexedDB, cause => ({ kind: 'denied', cause } as const));
+type Browser = Pick<typeof globalThis, 'indexedDB'> & { navigator?: { storage?: Pick<StorageManager, 'estimate'>; locks?: Pick<LockManager, 'request'> } };
+
+export async function workStore(browser: Browser): Promise<Result<Shelf, ShelfFault>> {
+  const factory = attempt(() => browser.indexedDB, (cause): ShelfFault => ({ kind: 'denied', cause }));
   if (!factory.ok) return factory;
-  return succeeded(factory.value && new Shelf(browserRoom(factory.value)));
+  if (!factory.value) return failed({ kind: 'absent' });
+  const { storage, locks } = browser.navigator ?? {}, room = browserRoom(factory.value);
+  const kept = await attemptAsync(() => room.notes(), (cause): ShelfFault => cause instanceof BlockedStore ? { kind: 'blocked', cause } : { kind: 'denied', cause });
+  if (!kept.ok) return kept;
+  const given = storage && await attemptAsync(() => storage.estimate(), cause => ({ kind: 'no-figure', cause } as const));
+  const own = kept.value.reduce((sum, note) => sum + note.bytes, 0);
+  const free = given?.ok && given.value.quota !== undefined ? Math.max(0, given.value.quota - (given.value.usage ?? 0)) + own : undefined;
+  const shelf = new Shelf(room, roomBytes(free));
+  if (locks) shelf.exclusive = async write => { await locks.request(BASE, write); };
+  return succeeded(shelf);
 }
 
 function browserRoom(factory: IDBFactory): Room {
@@ -20,7 +31,7 @@ function browserRoom(factory: IDBFactory): Room {
       yes(ask.result);
     };
     ask.onerror = () => no(ask.error);
-    ask.onblocked = () => { blocked = true; no(new Error('The store is held by another page')); };
+    ask.onblocked = () => { blocked = true; no(new BlockedStore('The store is held by another page')); };
   });
   const asked = <T>(r: IDBRequest<T>) => new Promise<T>((yes, no) => { r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
   const write = async (f: (made: IDBObjectStore, notes: IDBObjectStore) => void) => {

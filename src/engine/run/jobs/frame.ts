@@ -1,8 +1,7 @@
 import { attempt } from '../../../core/result';
-import { recordBuild } from '../../../core/runtime/build';
 import { spawn } from '../../../core/workers/spawn';
 import { browserShelf } from '../memory/shelf';
-import { shareShelf, type WorkPort, type WorkState } from '../memory/port';
+import type { PageWord, WorkPort, WorkState } from '../memory/port';
 
 type FrameMessage<Reading, Opening> = Reading | { opened: Opening } | { refused: string } | { wake: true; news?: unknown; behind?: boolean };
 
@@ -11,7 +10,7 @@ const isTransferablePort = (port: unknown): port is MessagePort =>
 
 export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, Opening> {
   readonly worker: Worker;
-  private shelfPort?: MessagePort;
+  private statePort?: MessagePort;
   private receiver?: (message: FrameMessage<Reading, Opening>) => void;
   private refused?: string;
   private pending = false;
@@ -46,38 +45,38 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
 
   get draining() { return this.discard; }
 
-  control(state: WorkState) {
-    const sent = attempt(() => this.shelfPort?.postMessage({ state }), cause => ({ kind: 'work-control', cause } as const));
+  control(state: WorkState) { this.tell({ state }); }
+
+  private tell(word: PageWord) {
+    const sent = attempt(() => this.statePort?.postMessage(word), cause => ({ kind: 'work-control', cause } as const));
     if (!sent.ok) this.receive({ refused: 'Cannot change the worker state. ' + String(sent.error.cause) });
   }
 
   send(request: object, state?: WorkState) {
-    let ports: MessageChannel | undefined;
+    const opened: MessagePort[] = [];
+    const channel = () => {
+      const { port1, port2 } = new MessageChannel();
+      if (!isTransferablePort(port2)) return;
+      opened.push(port1, port2);
+      return { port1, port2 };
+    };
     const sent = attempt(() => {
-      const shelf = !this.shelfPort && browserShelf(), build = shelf && recordBuild();
-      if (!this.shelfPort && (shelf && build || state)) {
-        const channel = new MessageChannel();
-        if (isTransferablePort(channel.port2)) {
-          ports = channel;
-          if (shelf && build) shareShelf(ports.port1, shelf, build);
-          const link: WorkPort = { shelfPort: ports.port2, savedWork: !!build, workState: state };
-          this.worker.postMessage({ ...request, ...link }, [ports.port2]);
-          this.shelfPort = ports.port1;
-        } else {
-          this.worker.postMessage(state ? { ...request, workState: state } : request);
-        }
-      } else this.worker.postMessage(request);
+      const saved = browserShelf();
+      if (this.statePort || !saved && !state) { this.worker.postMessage(request); return; }
+      const states = channel(), work = saved && channel();
+      const link: WorkPort = { ...state && { workState: state }, ...states && { statePort: states.port2 }, ...work && { savedPort: work.port2 } };
+      if (work) saved!.share(work.port1, shelfLost => { this.tell({ shelfLost }); });
+      const ports = [states?.port2, work?.port2].filter(port => port !== undefined);
+      if (ports.length) this.worker.postMessage({ ...request, ...link }, ports); else this.worker.postMessage({ ...request, ...link });
+      this.statePort = states?.port1;
     }, cause => ({ kind: 'frame-copy', cause } as const));
-    if (!sent.ok) {
-      ports?.port1.close?.();
-      ports?.port2.close?.();
-    }
+    if (!sent.ok) for (const port of opened) port.close();
     this.pending = sent.ok;
     return sent;
   }
 
   close() {
-    this.shelfPort?.close?.();
+    this.statePort?.close?.();
     this.worker.terminate();
   }
 }

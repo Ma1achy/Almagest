@@ -1,11 +1,20 @@
+import { sayFault } from '../../../universe/address/faces';
 import { byName } from '../../../core/random/chain';
 import { SOUND_RECORDS } from '../../../makers/shared/sound/records/catalogue';
 import type { PlaceWeb } from '../../../makers/life/biospheres/web';
-import { directionAway, heard, placedM, quiet, ringFarM, saidOf, type Around, type Layer, type Sounding } from './here';
+import { directionAway, heard, placedM, quiet, ringFarM, type Around, type Layer, type Sounding } from './here';
 
-const NEAR_M = 12, FAR_FROM_M = 24, FAR_TO_M = 250, NEAR_SECTORS = 4, FAR_SECTORS = 4;
-// source: PRIOR: beyond the near ring the leaves are heard through the trunks and add this share of what a wood is within.
-const FAR_SHARE = 0.3;
+// source: ESTIMATE, annular quadrature of the surroundings from the 5 m recording radius to 250 m, four azimuths per ring.
+const INNER_M = 5, DIVIDE_M = 24, OUTER_M = 250, SECTORS = 4;
+// source: Fegeant 1999 diffuse stand reference. Integral of 2 pi r dr / r^2, so a uniform stand reproduces its reference level before absorption.
+const FIELD = 2 * Math.PI * Math.log(OUTER_M / INNER_M);
+function sectors(name: string, innerM: number, outerM: number, cellM: number, offset: number) {
+  const areaM2 = Math.PI * (outerM ** 2 - innerM ** 2) / SECTORS;
+  return Array.from({ length: SECTORS }, (_, i) => ({
+    name: name + ' ' + i, bearing: (i + offset) * 2 * Math.PI / SECTORS, atM: ringFarM(innerM, outerM), areaM2, cellM,
+  }));
+}
+const patches = [...sectors('near', INNER_M, DIVIDE_M, 20, 0.5), ...sectors('far', DIVIDE_M, OUTER_M, 2 * OUTER_M, 0)];
 // source: PRIOR: below this a wind stirs nothing that is heard.
 const STILL_MPS = 0.5;
 
@@ -30,35 +39,46 @@ function stirredAt(web: PlaceWeb): readonly Stirred[] {
 
 export function windLayer(here: Around): Layer {
   const { weather, life } = here;
-  if (!weather.ok) return quiet('wind', saidOf(weather.error));
+  if (!weather.ok) return quiet('wind', sayFault(weather.error));
   const groundM = here.groundM(levelDirection(here));
-  if (!groundM.ok) return quiet('wind', saidOf(groundM.error));
+  if (!groundM.ok) return quiet('wind', sayFault(groundM.error));
   const air = weather.value.at({ direction: levelDirection(here), heightM: Math.max(0, groundM.value + 2), cellM: 100 });
-  if (!air.ok) return quiet('wind', saidOf(air.error));
+  if (!air.ok) return quiet('wind', sayFault(air.error));
   if (air.value.pressurePa === 0) return quiet('wind', 'no air, so nothing moves and nothing carries');
   const { wind } = air.value, speed = wind.speed10mMS;
   if (speed < STILL_MPS) return quiet('wind', `the air is still, ${speed.toFixed(1)} m/s`);
   const windMs = Math.min(35, Math.round(speed * 2) / 2), gustShare = Math.min(0.8, Math.round(10 * wind.unresolvedGustRmsMS / speed) / 10);
+  if (here.coarse) {
+    if (!here.ground.ok) return quiet('wind', sayFault(here.ground.error));
+    const ground = here.ground.value.at({ direction: levelDirection(here), cellM: 2 * DIVIDE_M });
+    if (!ground.ok) return quiet('wind', sayFault(ground.error));
+    const atM = ringFarM(INNER_M, DIVIDE_M);
+    const rock = SOUND_RECORDS.get('wind-rock')!;
+    const referenceM = Number(rock.heardAtM);
+    return heard([{
+      address: here.address + '/wind/sum', kind: 'weather', reachM: OUTER_M,
+      atM: placedM(here, directionAway(here, 0, atM), ground.value.heightM + 0.4),
+      make: { law: rock.id, seed: byName(here.seed, 'part', 'wind ' + here.address), numbers: { windMs, gustShare },
+        count: Math.PI * (DIVIDE_M ** 2 - INNER_M ** 2) / (FIELD * referenceM ** 2) },
+      why: speed.toFixed(1) + ' m/s wind over ' + ground.value.rockId + ', before cover is resolved',
+    }]);
+  }
   const sounding: Sounding[] = [], silent: { layer: string; why: string }[] = [];
-  const patches = [
-    ...Array.from({ length: NEAR_SECTORS }, (_, i) => ({ name: `near ${i}`, bearing: (i + 0.5) * 2 * Math.PI / NEAR_SECTORS, farM: NEAR_M, of: 1 / NEAR_SECTORS, atM: NEAR_M })),
-    ...Array.from({ length: FAR_SECTORS }, (_, i) => ({ name: `far ${i}`, bearing: i * 2 * Math.PI / FAR_SECTORS, farM: ringFarM(FAR_FROM_M, FAR_TO_M), of: FAR_SHARE / FAR_SECTORS, atM: ringFarM(FAR_FROM_M, FAR_TO_M) })),
-  ];
   for (const patch of patches) {
-    const direction = directionAway(here, patch.bearing, patch.farM);
+    const direction = directionAway(here, patch.bearing, patch.atM);
     const low = here.groundM(direction);
-    if (!low.ok) { silent.push({ layer: 'wind', why: saidOf(low.error) }); continue; }
-    if (!life.ok) { silent.push({ layer: 'wind', why: `what grows there is unknown (${saidOf(life.error)})` }); break; }
-    const web = life.value.web({ direction, heightM: low.value, cellM: 20 });
-    if (!web.ok) { silent.push({ layer: 'wind', why: saidOf(web.error) }); continue; }
+    if (!low.ok) { silent.push({ layer: 'wind', why: sayFault(low.error) }); continue; }
+    if (!life.ok) { silent.push({ layer: 'wind', why: `what grows there is unknown (${sayFault(life.error)})` }); break; }
+    const web = here.coverWeb?.(patch.cellM) ?? life.value.web({ direction, heightM: low.value, cellM: patch.cellM });
+    if (!web.ok) { silent.push({ layer: 'wind', why: sayFault(web.error) }); continue; }
     for (const stirred of stirredAt(web.value)) {
       const record = SOUND_RECORDS.get(stirred.law)!, heardAtM = typeof record.heardAtM === 'number' ? record.heardAtM : 5;
-      const count = stirred.share * patch.of * (patch.atM / heardAtM) ** 2;
+      const count = stirred.share * patch.areaM2 / (FIELD * heardAtM ** 2);
       if (count < 0.01) continue;
       sounding.push({
         address: `${here.address}/wind/${patch.name}/${stirred.law}`, kind: 'weather',
-        atM: placedM(here, direction, low.value + stirred.highM), reachM: patch.atM * 4,
-        make: { law: stirred.law, seed: byName(here.seed, 'part', `wind ${patch.name} ${stirred.law} ${here.address}`), numbers: stirred.law === 'wind-rock' ? { windMs, gustShare, rockM: 0.45 } : { windMs, gustShare }, count: Math.round(count * 100) / 100 },
+        foliageM: patch.atM * web.value.cover.share, atM: placedM(here, direction, low.value + stirred.highM), reachM: patch.atM * 4,
+        make: { law: stirred.law, seed: byName(here.seed, 'part', `wind ${patch.name} ${stirred.law} ${here.address}`), numbers: { windMs, gustShare }, count },
         why: `${speed.toFixed(1)} m/s of wind in ${stirred.of}, ${Math.round(patch.atM)} m off, ${patch.name.startsWith('far') ? 'as a sum' : 'its own'}`,
       });
     }

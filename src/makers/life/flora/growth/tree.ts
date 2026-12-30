@@ -1,7 +1,8 @@
 // source: cloud/living-places adea8756b, photoreal/tools/objects/living-ground/tree.ts
 // A species made ready: materials, skin, its shoots at each level; and trees put together from them.
 import { type Affine, Mesh, Rand, Scene, TAU, UNIT, type Vector3, type Part, add, along, basis, cross, frame, mad, noise, resmooth, sat, scale, sub, tube, unit } from './kit';
-import { type Place, type Skel, type Species, grow, wood } from './grow';
+import { type Place, type Skel, type Species, barkM2, grow, wood } from './grow';
+import { coverOf, holdingCover } from './cover';
 import { type Shoot, drawShoot, leaf, shoot } from './leaf';
 import { leafColour, season } from '../places/light';
 import { reader, skin } from './bark';
@@ -35,15 +36,62 @@ export function ready(sc: Scene, S0: Species, look: Look = {}): Kit {
   const plain = sc.material('plain ' + n, () => { const m: Vector3 = [0, 0, 0], c = sk.w * sk.h; for (let i = 0; i < c; i++) for (let a = 0; a < 3; a++) m[a]! += (sk.d[4 * i + a]! / 255) ** 2 / c; return { kind: 4, refl: m, rough: 0.9 }; }); return { plain, S, bark, leaf: lm, stem, extra, dry, read: reader(sk), shoots: S.form === 'crown' || S.form === 'whorl' ? Array.from({ length: NV }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7)) : [], parts: new Map(), look, sc };
 }
 export function part(k: Kit, kind: number, level: number): number {
-  const S = k.S, v = S.form === 'crown' || S.form === 'whorl' ? kind % NV : kind, key = `${level}/${v}`; let i = k.parts.get(key); if (i !== undefined) return i; let M = new Mesh(); const mats = { leaf: k.leaf, wood: k.stem, extra: k.extra };
-  if (S.form === 'palm') leaf(M, { ...S.leaf, curl: [0.75, 1.15, 1.5, 1.7][v]!, W: S.leaf.W * (v === 3 ? 0.6 : 1), deep: (S.leaf.deep ?? 0.06) }, UNIT, v === 3 ? k.dry : k.leaf, 1, [1, 1, 1], level, v === 3 ? k.dry : k.leaf);
-  else if (S.form === 'fork') { const dead = v === 8, s = shoot(dead ? { ...S.shoot, len: 0.13, r: 0.001, gap: 0.0042, lean: 2.35 } : S.shoot, dead ? { ...S.leaf, L: 0.21 } : S.leaf, 5 + v); if (dead) { s.leaves.forEach(l => { const x = l.m[0]! * 0; void x; }); drawShoot(s, { leaf: k.dry, wood: k.dry }, level, 0, M); } else drawShoot(s, mats, level, 0, M); }
-  else M = drawShoot(k.shoots[v]!, mats, level, S.evergreen ? 0 : sat(k.look.bare ?? 0), M);
+  const S = k.S, v = S.form === 'crown' || S.form === 'whorl' ? kind % NV : kind, key = `${level}/${v}`; let i = k.parts.get(key); if (i !== undefined) return i; let M = new Mesh(); const mats = { leaf: k.leaf, wood: k.stem, extra: k.extra }, sent = (paint: number) => k.sc.mat[paint]!.refl;
+  const blade = (detail: number, on = new Mesh()) => { leaf(on, { ...S.leaf, curl: [0.75, 1.15, 1.5, 1.7][v]!, W: S.leaf.W * (v === 3 ? 0.6 : 1), deep: (S.leaf.deep ?? 0.06) }, UNIT, v === 3 ? k.dry : k.leaf, 1, [1, 1, 1], detail, v === 3 ? k.dry : k.leaf); return on; };
+  if (S.form === 'palm') M = level ? holdingCover(blade(level === 2 && S.leaf.shape !== 'feather' && S.leaf.shape !== 'fan' ? 1 : level), blade(0), { sharedOutBy: sent }) : blade(0, M);
+  else if (S.form === 'fork') { const dead = v === 8, s = shoot(dead ? { ...S.shoot, len: 0.13, r: 0.001, gap: 0.0042, lean: 2.35 } : S.shoot, dead ? { ...S.leaf, L: 0.21 } : S.leaf, 5 + v); if (dead) { s.leaves.forEach(l => { const x = l.m[0]! * 0; void x; }); drawShoot(s, { leaf: k.dry, wood: k.dry }, level, 0, M, sent); } else drawShoot(s, mats, level, 0, M, sent); }
+  else M = drawShoot(k.shoots[v]!, mats, level, S.evergreen ? 0 : sat(k.look.bare ?? 0), M, sent);
   i = k.sc.add(M); k.parts.set(key, i); return i;
 }
 export interface Tree { obj: number; K: Skel; tris: number; shoots: number }
+const lightOf = (a: { lit: number }) => 0.80 + 0.26 * a.lit;
+const THICK_M = 0.05, size2 = (m: Affine) => m[0]! ** 2 + m[4]! ** 2 + m[8]! ** 2;
+function holdingCutWood(k: Kit, K: Skel, standing: Mesh, parts: Part[], level: number): void {
+  const thickM = Math.min(THICK_M, 0.1 * K.D), whole = wood(k.S, K, 0, 0, { cut: thickM, cell: k.S.bark.cell }).area(() => true) + barkM2(K, thickM);
+  const lostM2 = whole - standing.area(() => true), known = new Map<number, { areaM2: number; sent: Vector3 }>(), sent: Vector3 = [0, 0, 0];
+  let areaM2 = 0;
+  const shoots = parts.slice(1).map(part => {
+    let one = known.get(part.mesh!);
+    if (!one) known.set(part.mesh!, one = sentBy(k, k.sc.mesh[part.mesh!]!));
+    const by = size2(part.m);
+    areaM2 += by * one.areaM2;
+    for (let c = 0; c < 3; c++) sent[c]! += by * one.sent[c]! * (part.tint?.[c] ?? 1);
+    return part;
+  });
+  if (!areaM2) return;
+  const wantSent: Vector3 = [0, 0, 0], kinds = new Map<number, ReturnType<typeof sentBy>>();
+  let shootsM2 = 0;
+  for (const a of K.at) {
+    let one = kinds.get(a.kind);
+    if (!one) kinds.set(a.kind, one = sentBy(k, k.sc.mesh[part(k, a.kind, level)]!));
+    const by = size2(a.m), light = lightOf(a);
+    shootsM2 += by * one.areaM2;
+    for (let c = 0; c < 3; c++) wantSent[c]! += by * one.sent[c]! * a.tint[c]! * light;
+  }
+  const more = Math.max(lostM2, -0.5 * shootsM2), wider = (shootsM2 + more) / areaM2, bark = k.sc.mat[k.plain]!.refl;
+  const tint = sent.map((s, c) => s > 0 ? (wantSent[c]! + more * bark[c]!) / s / wider : 1);
+  for (const part of shoots) {
+    part.m = part.m.map((v, i) => i % 4 === 3 ? v : v * Math.sqrt(wider));
+    part.tint = [0, 1, 2].map(c => (part.tint?.[c] ?? 1) * tint[c]!) as Vector3;
+  }
+}
+function holdingSpines(k: Kit, K: Skel, parts: Part[]): void {
+  const spines = parts.splice(1), bark = k.sc.mat[k.plain]!.refl, trunkM2 = wood(k.S, K, 0, 0, { cell: k.S.bark.cell }).area(() => true);
+  if (!spines.length) return;
+  const one = sentBy(k, k.sc.mesh[spines[0]!.mesh!]!), wider = 1 + spines.length * one.areaM2 / trunkM2;
+  parts[0]!.tint = one.sent.map((s, c) => (1 + spines.length * s / (trunkM2 * bark[c]!)) / wider) as Vector3;
+}
+function sentBy(k: Kit, M: Mesh): { areaM2: number; sent: Vector3 } {
+  const sent: Vector3 = [0, 0, 0];
+  for (const paint of new Set(M.m)) {
+    const of = coverOf(M, paint), { refl } = k.sc.mat[paint]!;
+    for (let c = 0; c < 3; c++) sent[c]! += of.tint[c]! * refl[c]!;
+  }
+  return { areaM2: M.area(() => true), sent };
+}
 export function tree(k: Kit, E: Place, level = 0, fine = 0, top = 4, K: Skel = grow(k.S, E), pose?: { P: Vector3[]; at: Affine[] }): Tree {
-  const M = wood(k.S, K, k.bark, level, { fine, skin: fine ? k.read : undefined, depth: k.S.bark.depth, cell: k.S.bark.cell, P: pose?.P, top }), parts: Part[] = [{ mesh: k.sc.add(M), m: UNIT }]; let tris = M.nt; if (k.S.form === 'column') spines(k, K, parts, level); else if ((k.look.bare ?? 0) < 0.995 || k.S.evergreen) K.at.forEach((a, i) => { const big = level === 3 && k.shoots.length > 0; if (big && i % 4 !== 1) return; const id = part(k, a.kind, level), d = 0.80 + 0.26 * a.lit; parts.push({ mesh: id, m: big ? wide(pose ? pose.at[i]! : a.m) : pose ? pose.at[i]! : a.m, tint: [a.tint[0] * d, a.tint[1] * d, a.tint[2] * d] }); tris += k.sc.mesh[id]!.nt; });
+  const M = wood(k.S, K, k.bark, level, { fine, skin: fine ? k.read : undefined, depth: k.S.bark.depth, cell: k.S.bark.cell, P: pose?.P, top }), parts: Part[] = [{ mesh: k.sc.add(M), m: UNIT }]; let tris = M.nt; if (k.S.form === 'column') { spines(k, K, parts, 0); if (level) holdingSpines(k, K, parts); } else if ((k.look.bare ?? 0) < 0.995 || k.S.evergreen) K.at.forEach((a, i) => { const big = level === 3 && k.shoots.length > 0; if (big && i % 4 !== 1) return; const id = part(k, a.kind, level), d = lightOf(a); parts.push({ mesh: id, m: big ? wide(pose ? pose.at[i]! : a.m) : pose ? pose.at[i]! : a.m, tint: [a.tint[0] * d, a.tint[1] * d, a.tint[2] * d] }); tris += k.sc.mesh[id]!.nt; });
+  if (level && parts.length > 1) holdingCutWood(k, K, M, parts, level);
   if (k.look.snow && level < 3) snowOn(k, K, parts, level, k.look.snow);
   if (level < 3) hangers(E, K, (n, s, m) => parts.push({ mesh: k.sc.obj[plant(k.sc, n, s, level ? 2 : 1, { star: k.look.star })]![0]!.mesh!, m }), (pts, r) => tube(M, pts, pts.map(() => r), level ? 4 : 7, k.bark, { per: 0.5, col: [0.8, 0.72, 0.62] })); return { obj: k.sc.object(parts), K, tris, shoots: K.at.length };
 }
@@ -59,6 +107,6 @@ function snowOn(k: Kit, K: Skel, parts: Part[], level: number, much: number): vo
   const needles = k.S.leaf.shape === 'needle', l = k.S.shoot.len; if (needles) K.at.forEach((a, i) => { const s = Math.hypot(a.m[2]!, a.m[6]!, a.m[10]!) || 1, d: Vector3 = [a.m[2]! / s, a.m[6]! / s, a.m[10]! / s], flat = 1 - Math.abs(d[2]); if (flat < 0.35 || h(i, K.n) > much * (0.35 + 0.6 * a.lit) * (0.5 + 0.7 * noise(i * 0.05, 1, 1, 9)) + 0.25 * much) return; const x = unit([d[0], d[1], d[2] * 0.8]), y = unit(cross([0, 0, 1], x)), z = cross(x, y), w = l * s * (0.75 + 0.45 * h(i, 3)), o: Vector3 = [a.m[3]! + d[0] * l * s * 0.45, a.m[7]! + d[1] * l * s * 0.45, a.m[11]! + d[2] * l * s * 0.45 + 0.012]; parts.push({ mesh: pad(i % 4), m: [x[0] * w, y[0] * w, z[0] * w, o[0], x[1] * w, y[1] * w, z[1] * w, o[1], x[2] * w, y[2] * w, z[2] * w, o[2]] }); });
   const M = new Mesh(); for (let i = 1; i < K.n; i++) { const u = K.up[i]!, r = K.r[i]!; if (u < 0 || r < (level ? 0.012 : 0.004)) continue; const p = K.P[u]!, q = K.P[i]!, d = sub(q, p), L = Math.hypot(d[0], d[1], d[2]), lv = 1 - Math.abs(d[2]) / (L + 1e-9); if (lv < 0.30 || L < 0.02 || h(i, 7) > much * 1.1) continue; const t = Math.min(0.045, 0.35 * r + 0.012) * lv * much, up: Vector3 = [0, 0, r * 0.72 + t * 0.35]; tube(M, [add(p, up), add(scale(add(p, q), 0.5), add(up, [0, 0, t * 0.4])), add(q, up)], [t * 0.7 + r * 0.55, t + r * 0.62, t * 0.7 + r * 0.55], level ? 4 : 7, mat); } if (M.nt) parts.push({ mesh: k.sc.add(M), m: UNIT }); }
 const wide = (m: Affine): Affine => m.map((v, i) => i % 4 === 3 ? v : 2 * v);
-function spines(k: Kit, K: Skel, parts: Part[], level: number): void { if (level > 0) return; const key = `sp${level}`; let id = k.parts.get(key); if (id === undefined) { const M = new Mesh(); for (let i = 0; i < (level ? 5 : 13); i++) { const a = i * 2.4, e = 0.35 + 0.95 * (i / 13); leaf(M, { shape: 'needle', L: 0.032 + 0.02 * ((i * 7) % 3) / 3, W: 0.0016 * (level ? 2 : 1) }, along([Math.cos(e), Math.sin(e) * Math.cos(a), Math.sin(e) * Math.sin(a)], [0, 0, 1], [0, 0, 0]), k.extra, 1, [2.6, 3.6, 5], 1); } id = k.sc.add(M); k.parts.set(key, id); }
+function spines(k: Kit, K: Skel, parts: Part[], level: number): void { const key = `sp${level}`; let id = k.parts.get(key); if (id === undefined) { const M = new Mesh(); for (let i = 0; i < (level ? 5 : 13); i++) { const a = i * 2.4, e = 0.35 + 0.95 * (i / 13); leaf(M, { shape: 'needle', L: 0.032 + 0.02 * ((i * 7) % 3) / 3, W: 0.0016 * (level ? 2 : 1) }, along([Math.cos(e), Math.sin(e) * Math.cos(a), Math.sin(e) * Math.sin(a)], [0, 0, 1], [0, 0, 0]), k.extra, 1, [2.6, 3.6, 5], 1); } id = k.sc.add(M); k.parts.set(key, id); }
   for (let i = 1; i < K.n; i++) { const u = K.up[i]!; if (u < 0 || K.r[i]! < 0.03) continue; const p = K.P[i]!, q = K.P[u]!, d: Vector3 = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], f = along(d, [1, 0, 0], [0, 0, 0]); for (let s = 0; s < 3; s++) for (let r = 0; r < 16; r++) { const a = Math.PI * 2 * r / 16, x = Math.cos(a), y = Math.sin(a), t = s / 3, o: Vector3 = [f[0]! * x + f[1]! * y, f[4]! * x + f[5]! * y, f[8]! * x + f[9]! * y], R = (K.r[u]! + (K.r[i]! - K.r[u]!) * t) * 1.03, c: Vector3 = [q[0] + d[0] * t + o[0] * R, q[1] + d[1] * t + o[1] * R, q[2] + d[2] * t + o[2] * R], m = along(d, o, c); parts.push({ mesh: id, m }); } } }
 export { grow };

@@ -6,12 +6,13 @@ import { commonIn, NONE } from '../../universe/common';
 import type { BareSession } from '../../session/index';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import type { Live } from '../../session/plug/contract';
+import { faceNames, faceRoom } from './face-room.dev';
 import type { AgentRequest } from '../../session/agent-tools/visit';
 import type { MeasureRequest } from '../../session/profile/measure';
 import { isOn, sayFault, verbNamed, viewNamed } from '../../session/plug/register';
 import type { BareSteer } from '../../app/flight/steer';
 import * as moves from '../flight/moves.dev';
-import { settled, settledOrFail, turnOf, type Waits } from './settled.dev';
+import { settled, settledOrFail, settledSoFar, turnOf, type Waits } from './settled.dev';
 import { keep } from './history.dev';
 import { agentVisit } from './tools.dev';
 import { addressOfVisit } from '../../session/inquiry/visit-address';
@@ -70,8 +71,8 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs?: num
   if (!words.ok) usage(words.error.say);
   name = words.value.view || before;
   if (words.value.said) setLimits(s.viewing, words.value.limits);
-  const own = viewNamed(name);
-  if (own) {
+  const own = viewNamed(name), view = own?.id === name.toLowerCase() ? undefined : viewByName(name);
+  if (own && !view) {
     if (!isOn(own.system, commonIn(settingsOf(s)))) usage(`${own.system.name} is off in this universe: ${own.system.onlyWith} is 0`);
     selectView(s, 'bare');
     s.debug.system = own.id;
@@ -79,7 +80,6 @@ async function showView(s: BareSession, waits: Waits, name: string, mostMs?: num
     await settledOrFail(s, waits, mostMs);
     return { before, after: own.id, changed: before !== own.id };
   }
-  const view = viewByName(name);
   if (!view) usage('Run views for what the bare engine draws');
   if (!drawsOnBare(view)) usage(notInYet(view));
   selectView(s, view.id);
@@ -117,12 +117,12 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
   const readySteer = async () => await steer() ?? usage('The first picture is not up yet. Ask again');
   const faces = await session.faces();
   const seed = obs?.universeSeed ?? USUAL_UNIVERSE, request: MeasureRequest & AgentRequest = { args, flags, how, seed, moment: session.clock.now, address: addressOfVisit(session),
-    live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: faces.take(plug),
+    live: liveOf(session, waits), bodies: session.travel?.targets, system: session.travel?.stars.system ?? undefined, take: faces.take(card.readsAll ? { ...plug, reads: faceNames(faces.cards) } : plug), room: card.readsAll ? faceRoom(how, faces.cards) : undefined,
     visit: { ...commandVisit(session, waits, readySteer, (name, withinS) => showView(session, waits, name, withinS === undefined ? undefined : withinS * 1000), faces),
       get inspection() { return inspectVisit(session, faces, request); } },
     get agent() { return agentVisit(session, () => state(session), () => frameCounts(session), readySteer); },
     measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits),
-    page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledOrFail(session, waits, lateMs(ask)) }) };
+    page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledSoFar(session, waits, lateMs(ask)) }) };
   trace?.start(plug.id, request.address);
   const answering = card.calculates && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request);
   trace?.end();
@@ -132,9 +132,11 @@ async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, 
 
 export async function askBare(session: BareSession, words: string[], steer: Steers = async () => undefined, waits: Waits = {}) {
   const ask = parse(words), log = questionLogs.get(session), trace = log?.active && ask.name !== 'late' ? log.start(ask.name, words) : undefined;
+  const taping = ask.name === 'flight' ? undefined : await (await import('./tape.dev')).recordingOn(session, waits)?.before(words);
   const answer = await attemptAsync(() => answered(session, ask, steer, waits, trace), thrown => ({ kind: 'thrown', thrown: thrown instanceof Error ? thrown : Error(String(thrown)) }));
   if (!answer.ok) trace?.finish(asText({ error: answer.error.thrown.message }), 'failed');
   keep(ask.name, { asked: words.join(' '), went: answer.ok ? 'ok' : answer.error.thrown.message });
+  await taping?.();
   return answer.ok ? answer.value : Promise.reject(answer.error.thrown);
 }
 async function answered(session: BareSession, ask: Request, steer: Steers, waits: Waits, trace?: QuestionTrace) {

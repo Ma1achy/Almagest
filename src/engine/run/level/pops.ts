@@ -108,22 +108,6 @@ export function sameCameraSnapshot(first: CameraSnapshot, second: CameraSnapshot
   return true;
 }
 
-export function reprojectGridPoint(
-  prev: CameraSnapshot,
-  next: CameraSnapshot,
-  screenPx: readonly [number, number],
-  depthMpc: number,
-): readonly [number, number] | undefined {
-  const xCam = (screenPx[0] - prev.widthPx * 0.5) * depthMpc / prev.focalPx;
-  const yCam = (screenPx[1] - prev.heightPx * 0.5) * depthMpc / prev.focalPx;
-  const worldMpc: [number, number, number] = [
-    prev.eyeMpc[0] + xCam * prev.right[0] + yCam * prev.down[0] - depthMpc * prev.back[0],
-    prev.eyeMpc[1] + xCam * prev.right[1] + yCam * prev.down[1] - depthMpc * prev.back[1],
-    prev.eyeMpc[2] + xCam * prev.right[2] + yCam * prev.down[2] - depthMpc * prev.back[2],
-  ];
-  return projectWorldPoint(next, worldMpc)?.screenPx;
-}
-
 function splatBilinear(grid: Float64Array, width: number, height: number, gx: number, gy: number, weight: number) {
   const x0 = Math.floor(gx);
   const y0 = Math.floor(gy);

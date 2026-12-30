@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { parsecM } from '../../../../../src/core/physics/constants';
+import { phaseHg } from '../../../../../src/core/physics/light/phase.twin';
 import { childFrame, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { DEBUG } from '../../../../../src/engine/run/config/debug-overlay';
 import { VT_FLOW_BINDINGS } from '../../../../../src/engine/render/volume/bindings';
@@ -14,6 +15,7 @@ import { flowShaderSource } from '../../../../../src/kinds/cosmos/jet/shader';
 import galaxyPlug from '../../../../../src/makers/cosmos/galaxy/laws/plug';
 import lightPlug from '../../../../../src/makers/shared/light/plug';
 import { loadYoungStarFlow } from '../../../../../src/makers/cosmos/jets/stored-flow';
+import { relativisticBeaming } from '../../../../../src/makers/cosmos/jets/synchrotron';
 import agesPlug from '../../../../../src/session/ages/plug';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { readPlugs } from '../../../../../src/session/plug/read.mjs';
@@ -148,6 +150,43 @@ describe('seeded galactic heart young vs old, young-star jets and tools', () => 
     expect(world.faults).toEqual([]);
     expect(drawOverlay(true, 4).scene.lines.count).toBeGreaterThan(20);
     expect(drawOverlay(false, 4).scene.lines.count).toBe(0);
+  });
+
+  it('executes flow.wgsl decode, bounds, Doppler, scatter, jitter and miss marching on WgslExec', () => {
+    const probe = new Float32Array(13);
+    const probeRecord = new Float32Array(FLOW_RECORD_BYTES / 4);
+    probeRecord.set([10, 10, 10, 1], 16);
+    probeRecord.set([2, 2, 2, 0], 32);
+    const kernel = `${flowShaderSource()}
+@group(0) @binding(0) var<storage, read_write> probe_out: array<f32>;
+@compute @workgroup_size(1) fn probe_flow() {
+  let dec = fl_decode_log(vec4f(0.0, 0.5, 1.0, 0.75), 4.0);
+  let bounds = fl_box_bounds(vec3f(-5.0, 4.0, 4.0), vec3f(1.0, 0.0, 0.0), vec3f(10.0, 10.0, 10.0));
+  let doppler = fl_doppler_factor(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 0.0, 1.0), 0.6);
+  let scatter = fl_torus_scatter(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 0.0, -1.0), 1.0, 1.0, 0.0);
+  let jitter = fl_pixel_jitter(vec2u(12u, 34u), 7u);
+  let miss = fl_march_span(0u, vec3f(-5.0, 20.0, 4.0), vec3f(1.0, 0.0, 0.0), 0.0, 50.0, 1.0,
+    vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0), vec3f(1.0), jitter);
+  probe_out[0] = dec.x; probe_out[1] = dec.y; probe_out[2] = dec.z; probe_out[3] = dec.w;
+  probe_out[4] = bounds.x; probe_out[5] = bounds.y;
+  probe_out[6] = doppler;
+  probe_out[7] = scatter;
+  probe_out[8] = jitter;
+  probe_out[9] = miss.light_rgb.x; probe_out[10] = miss.tau_dust;
+  probe_out[11] = f32(miss.steps); probe_out[12] = f32(miss.reads);
+}`;
+    new WgslExec(new WgslParser().parse(kernel)).dispatchWorkgroups('probe_flow', 1, { 0: { 0: probe }, 1: { 27: probeRecord } });
+    expect(probe[0]).toBe(0);
+    expect(probe[1]).toBeCloseTo(0.01, 5);
+    expect(probe[2]).toBeCloseTo(1, 5);
+    expect(probe[3]).toBeCloseTo(0.1, 5);
+    expect(probe[4]).toBeCloseTo(5, 5);
+    expect(probe[5]).toBeCloseTo(15, 5);
+    expect(probe[6]).toBeCloseTo(relativisticBeaming([0, 0, 1], [0, 0, 1], [1, 0, 0], 0.6).doppler, 5);
+    expect(probe[7]).toBeCloseTo(Math.exp(-1) * (4 * Math.PI * phaseHg(1, 0)) + 0.22 * Math.exp(-0.3), 5);
+    expect(probe[8]).toBeGreaterThanOrEqual(0);
+    expect(probe[8]).toBeLessThan(1);
+    expect(Array.from(probe.slice(9, 13))).toEqual([0, 0, 0, 0]);
   });
 
   it('validates plug card imports, WGSL shader struct/bindings, volume prim packing and repo rules', async () => {

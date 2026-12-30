@@ -1,5 +1,5 @@
 import { mark } from '../../core/tape/start';
-import type { Shelf } from '../../engine/run/memory/shelf';
+import type { WorkShelf } from '../../engine/run/memory/shelf';
 import type { ObsState } from '../../makers/cosmos/galaxy/obs';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { type Common } from '../../universe/common';
@@ -25,7 +25,7 @@ export interface EpochFactory {
   how: Common;
   build: string;
   causesKey: string;
-  shelf?: Shelf;
+  shelf?: WorkShelf;
   seenAt: (s: Seen, a: number) => Seen;
   markDirty: () => void;
   onTrouble: (why: string) => void;

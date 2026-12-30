@@ -1,32 +1,62 @@
 import { linearToSrgbScalar, rec709Luma } from '../../../core/physics/light/srgb.twin';
 import { succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
-import { FILM, GREY, filmK, filmTone } from '../camera/graph/film-curve';
-import { DISPLAY_LEVELS } from '../camera/observe/tone';
 import { SUBJECT_SHARE } from '../camera/meter/subject';
 import type { CameraChain, Exposure, MeterRecord, NeutralFilmRecord } from './contract';
 import type { Radiance } from './target';
 
 export type { CameraChain, Exposure, MeterRecord, NeutralFilmRecord };
 
+// source: tools/light/film.py (cloud/light-everywhere)
+export const GREY = .18;
+interface FilmCurve {
+  white: number;
+  contrast: number;
+  latitude: number;
+  toe: number;
+  glare: number;
+}
+export const FILM: FilmCurve = { white: 5772, contrast: 1.4, latitude: 5.5, toe: .0012, glare: .012 };
+
+function shoulder({ grey, contrast, latitude }: Omit<NeutralFilmRecord, 'toe'>) {
+  const middle = grey ** contrast, white = (grey * 2 ** latitude) ** contrast, knee = (1 - grey) * white * middle / (grey * white - middle);
+  return { knee, whiteScale: (white + knee) / white };
+}
+
+export function filmK(f: FilmCurve): number {
+  return shoulder({ grey: GREY, ...f }).knee;
+}
+
+export function filmTone(y: number, f: FilmCurve = FILM): number {
+  const { knee, whiteScale } = shoulder({ grey: GREY, ...f });
+  const q = (Math.max(y - f.toe, 0) * GREY / (GREY - f.toe) + 1e-9) ** f.contrast;
+  return Math.min(1, Math.max(0, q / (q + knee) * whiteScale));
+}
+
+export type ToneFamily = 'survey' | 'press' | 'photo';
+
+interface DisplayLevels {
+  black: number;
+  white: number;
+  margin: number;
+}
+
+export const DISPLAY_LEVELS: Record<ToneFamily, DisplayLevels> = {
+  survey: { black: .02, white: .995, margin: 2 },
+  press: { black: .02, white: .995, margin: 2 },
+  photo: { black: 0, white: .995, margin: 2 },
+};
+
+export const NEUTRAL_FILM: NeutralFilmRecord = { grey: GREY, contrast: FILM.contrast, latitude: FILM.latitude, toe: FILM.toe };
+
 export const DEFAULT_METER: MeterRecord = {
   whiteQuantile: DISPLAY_LEVELS.photo.white,
   midQuantile: SUBJECT_SHARE,
-  latitudeStops: FILM.latitude,
-};
-
-export const NEUTRAL_FILM: NeutralFilmRecord = {
-  grey: GREY,
-  contrast: FILM.contrast,
-  latitude: FILM.latitude,
-  toe: FILM.toe,
+  latitudeStops: NEUTRAL_FILM.latitude,
 };
 
 export function filmCurveWords(curve: NeutralFilmRecord = NEUTRAL_FILM) {
-  const full = { white: FILM.white, contrast: curve.contrast, latitude: curve.latitude, toe: curve.toe, glare: FILM.glare };
-  const knee = filmK(full);
-  const whitePow = (curve.grey * 2 ** curve.latitude) ** curve.contrast;
-  return { grey: curve.grey, contrast: curve.contrast, latitude: curve.latitude, toe: curve.toe, knee, whiteScale: (whitePow + knee) / whitePow };
+  return { grey: curve.grey, contrast: curve.contrast, latitude: curve.latitude, toe: curve.toe, ...shoulder(curve) };
 }
 
 export interface Screen {
@@ -57,10 +87,14 @@ export const neutral: CameraChain<Radiance, { scene: Radiance; exposure: Exposur
   sensor: (scene, exposure) => succeeded({ scene, exposure }),
   film({ scene: { radianceWm2Sr: data }, exposure: { referenceWm2Sr, gain } }) {
     const image = new Float32Array(data.length);
+    const { grey, contrast, toe, knee, whiteScale } = filmCurveWords(NEUTRAL_FILM);
     if (referenceWm2Sr !== undefined) for (let i = 0; i < data.length; i += 3) {
       const light = brightness(data, i);
       if (light <= 0) continue;
-      const ratio = filmTone(light / referenceWm2Sr * GREY * gain) / light;
+      const y = light / referenceWm2Sr * grey * gain;
+      const shifted = Math.max(y - toe, 0) * grey / (grey - toe) + 1e-9;
+      const q = shifted ** contrast;
+      const ratio = Math.min(1, Math.max(0, q / (q + knee) * whiteScale)) / light;
       for (let c = 0; c < 3; c++) image[i + c] = data[i + c]! * ratio;
     }
     return succeeded(image);

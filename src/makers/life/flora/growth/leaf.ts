@@ -1,7 +1,8 @@
 import { unhandled } from '../../../../core/result';
 // source: cloud/living-places adea8756b living-ground/leaf.ts
 import { bell, bloom, globe, petal } from '../herbs/bloom';
-import { type Vector3, type Affine, Mesh, Rand, GOLD, TAU, along, transformPoint, basis, cross, dot, frame, mad, rot, scale, sub, tube, unit, mix, sat } from './kit';
+import { type Sent, holdingCover } from './cover';
+import { type Vector3, type Affine, UNIT, Mesh, Rand, GOLD, TAU, along, transformPoint, basis, cross, dot, frame, mad, rot, scale, sub, tube, unit, mix, sat } from './kit';
 
 export type Outline = 'ovate' | 'lance' | 'obovate' | 'lobed' | 'round' | 'triangle' | 'linear' | 'needle' | 'fan' | 'scale' | 'feather' | 'petal' | 'heart' | 'spoon' | 'pinna' |   'drawn';
 type Metres = number;
@@ -98,7 +99,13 @@ export function shoot(S: ShootSpec, l: LeafSpec, seed: number): Shoot {
   stem([0, 0, 0], [0, 0, 1], S.len, S.r, 0); return out;
 }
 // source: measure.py (level 3 area reduced 20%)
-export function drawShoot(s: Shoot, mat: { leaf: number; wood: number; extra?: number }, level: number, bare = 0, M = new Mesh()): Mesh {
+interface ShootPaints { leaf: number; wood: number; extra?: number }
+export function drawShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh(), sent: Sent = () => [1, 1, 1]): Mesh {
+  if (!level) return thinnedShoot(s, mat, 0, bare, M);
+  M.add(holdingCover(thinnedShoot(s, mat, level, bare), thinnedShoot(s, mat, 0, bare), { sharedOutBy: sent }), UNIT);
+  return M;
+}
+export function thinnedShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh()): Mesh {
   const keep = (s.leaf.shape === 'needle' ? [1, 1, 0.07, 0.014] : [1, 1, 0.25, 0.07])[level]!, L = s.spec.len, full = s.leaves.filter(l => l.rank * 0.999 >= bare), want = Math.max(Math.min(3, full.length), Math.round(full.length * keep)), left = keep === 1 ? full : Array.from({ length: want }, (_, i) => full[Math.floor((i + 0.5) / want * full.length)]!), sq = (a: LeafAt[]) => a.reduce((q, l) => q + l.k * l.k, 0), few = level === 3 && s.leaf.shape !== 'needle' ? 0.89 : 1, grow = few * Math.sqrt(sq(s.leaves) * (1 - bare) / Math.max(1e-6, sq(left)));
   s.stems.forEach((t, i) => { if (level === 3 || (level === 2 && i > 1)) return; tube(M, level ? [t.p[0]!, t.p[t.p.length >> 1]!, t.p[t.p.length - 1]!] : t.p, level ? [t.r[0]!, t.r[t.r.length >> 1]!, t.r[t.r.length - 1]!] : t.r, level ? 3 : 5, mat.wood, { per: 0.3, open: 0.8 }); });
   for (const l of left) { const z = sat(l.m[11]! / L); leaf(M, s.leaf, l.m, mat.leaf, l.k * grow, level === 3 ? scale(l.col, 0.9) : l.col, level === 0 ? 0 : level === 1 ? 1 : 2, mat.wood, 0.6 + 0.4 * z); }

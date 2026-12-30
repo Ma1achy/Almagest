@@ -15,12 +15,15 @@ import type { Body, StarSystem } from '../../universe/systems/record';
 import { commonIn } from '../../universe/common';
 import type { AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import { makeDefaultObs } from '../../engine/render/camera/defaults';
+import { registerBandTransport } from '../../engine/render/debug-picture/light';
+import { channelBands } from '../../makers/cosmos/galaxy/spectrum/transport';
 import { readSystem, seedSystem, type SavedSystem } from '../star-systems/system';
 import { FlightSystems } from './systems';
 import { groundHeld } from '../things/held-ground';
 import { galaxyDistance } from './galaxy-eye';
 import { causeChainAt } from '../inquiry/causes';
 import { nextTurn } from '../../core/workers/turn';
+import { placeKey } from '../../universe/address/place-key';
 import { sayFault } from '../plug/register';
 import { systemFaces } from '../star-systems/births/reader';
 import { systemDate } from '../star-systems/births/dated';
@@ -38,6 +41,8 @@ export function hasGround(system: StarSystem, body: Body) {
   return !!land && !planet?.giant;
 }
 
+// source: level/forecast.ts, the rest over a place after which it is made ahead; a choice needs none
+const CHOSEN_MS = 200;
 // source: nearest star systems looked through for a world with ground
 const STARS_SEARCHED = 200;
 
@@ -71,6 +76,7 @@ export class BareTravel {
   }
 
   constructor(private readonly session: BareSession, private readonly seed: number, outside = session.flightFrames()) {
+    registerBandTransport(channelBands);
     this.obs.universeSeed = seed;
     this.obs.universeAt = session.address;
     this.frames = this.outside = outside;
@@ -215,8 +221,14 @@ export class BareTravel {
   choose(id: string): Result<void, BodyFault> {
     if (id && !this.stars.ball(id)) return missingBody(id);
     this.targetsByStar.set(this.stars.focus, id);
+    this.foresee(id);
     if (id) this.stars.keep(id);
     return succeeded(undefined);
+  }
+
+  private foresee(id: string) {
+    const scene = this.stars.scene, galaxy = scene?.frame.parent?.id;
+    this.session.anticipate(id && scene?.of && galaxy ? { search: { address: placeKey({ galaxy, star: scene.of, body: id }), dwellMs: CHOSEN_MS } } : undefined);
   }
 
   go(id: string) {
@@ -229,6 +241,7 @@ export class BareTravel {
   }
 
   leave() {
+    this.session.anticipate();
     this.stars.close();
   }
 }

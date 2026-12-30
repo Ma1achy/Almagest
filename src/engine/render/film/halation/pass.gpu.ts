@@ -3,6 +3,7 @@ import { broken } from '../../../../core/result';
 import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
 import {edgeSlope} from './mc';
 import code from './pass.wgsl?raw';
+import { FILM_SLOT, slotOffset } from '../layout';
 import {stencils,type HalationOptions,type Spectrum} from '../halation';
 import type {Medium} from '../../../../makers/cosmos/galaxy/spectrum/film-device';
 import { truncateTaps } from './taps';
@@ -118,7 +119,7 @@ export class HalationPass {
       });
       this.key=key;
     }
-    params.set(this.flat,4*1021);
+    params.set(this.flat, slotOffset(FILM_SLOT.halationFlatStart));
   }
 
   encode(pass:GPUComputePassEncoder,meter:GPUBuffer,dispatch:GPUBuffer) {

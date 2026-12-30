@@ -1,13 +1,14 @@
 // source: shallow-ice approximation
 import { type Region, DRY, blur, clamp, cover, distance, fractalNoise2D, noise2D, smooth, spread } from '../region.ts';
+import { flowYearS, iceDensityKgM3, temperateRatePerPa3S } from './strain';
 import { double } from '../relief.ts';
 import { Solver, regular, type Fields } from '../../../relief/solve.ts';
 
 export interface GlacierIn { ela: number; grad: number; cap: number; melt: number; carve: number; rounds: number; now: number; soft?: number; years?: number }
 export interface Ice { H: Float32Array; u: Float32Array; sx: Float32Array; sy: Float32Array; rub: Float32Array; c: Float64Array; cn: number }
-const YEAR = 3.156e7;
+
 export function flow(b: Float64Array, H: Float64Array, m: number, d: number, g: number, bal: (s: number, i: number) => number, soft: number, years: number, dt = 1.5): { u: Float64Array; steps: number } {
-  const G = 2 * 2.4e-24 * soft * (917 * g) ** 3 / 5 * YEAR, Sl = G * 5 * 1500, N = m * m, d2 = d * d, De = new Float64Array(N), Dn = new Float64Array(N), u = new Float64Array(N), s = new Float64Array(N), s0 = new Float64Array(N), steps = Math.round(years / dt); for (let i = 0; i < N; i++) s[i] = b[i]! + H[i]!;
+  const G = 2 * temperateRatePerPa3S * soft * (iceDensityKgM3 * g) ** 3 / 5 * flowYearS, Sl = G * 5 * 1500, N = m * m, d2 = d * d, De = new Float64Array(N), Dn = new Float64Array(N), u = new Float64Array(N), s = new Float64Array(N), s0 = new Float64Array(N), steps = Math.round(years / dt); for (let i = 0; i < N; i++) s[i] = b[i]! + H[i]!;
   for (let t = 0; t < steps; t++) {
     const last = t === steps - 1; for (let e = 0; e < 2; e++) { const o = e ? m : 1, c = e ? 1 : m, D = e ? Dn : De; for (let y = 1; y < m - 1; y++) for (let i = y * m + 1, z = i + m - 2; i < z; i++) { const j = i + o, top = s[i]! > s[j]! ? i : j, h = Math.min((H[i]! + H[j]!) * 0.5 + 0.0, H[top]!); let v = 0; if (h > 0.2) { const sl = s[j]! - s[i]!, r = (s[i + c]! + s[Math.min(N - 1, j + c)]! - s[i - c]! - s[j - c]!) * 0.25, S2 = Math.min((sl * sl + r * r) / d2, 0.35), h3 = h * h * h; v = (G * h3 * h * h + Sl * h3) * S2; if (last) { const k = v / h * Math.sqrt(S2); if (k > u[i]!) u[i] = k; } } D[i] = t ? 0.6 * D[i]! + 0.4 * v : v; } }
     s0.set(s); const k = dt / d2; for (let w = 0; w < 9; w++) for (let p = 0; p < 2; p++) for (let y = 2; y < m - 2; y++) for (let i = y * m + 2 + ((y + p) & 1), z = y * m + m - 2; i < z; i += 2) { const a = De[i]!, c = De[i - 1]!, e = Dn[i]!, f = Dn[i - m]!, sum = a + c + e + f, v = (s0[i]! + dt * bal(s0[i]!, i) + k * (a * s[i + 1]! + c * s[i - 1]! + e * s[i + m]! + f * s[i - m]!)) / (1 + k * sum), n = s[i]! + 1.25 * (v - s[i]!); s[i] = n > b[i]! ? n : b[i]!; }
@@ -32,10 +33,13 @@ export function glaciers(r: Region, q: GlacierIn): Ice {
     for (let t = 0; t < 14; t++) for (let i = n + 1; i < N - n - 1; i++) { const lim = (g.H[i]! > 5 ? 1.7 : 1.15) * dx, m = Math.min(rock[i - 1]!, rock[i + 1]!, rock[i - n]!, rock[i + n]!); if (rock[i]! - m > lim) rock[i] = m + lim + (rock[i]! - m - lim) * 0.55; } }
   return ice(r, q, q.ela + q.now, g, q.now > 300 ? 600 : 150);
 }
+export function glacierSampler(n: number, dx: number) {
+  return (a: Float32Array, x: number, y: number) => { const i = clamp(x / dx, 1, n - 2.01), j = clamp(y / dx, 1, n - 2.01), p = i | 0, w = j | 0, e = i - p, f = j - w, o = w * n + p; return (a[o]! * (1 - e) + a[o + 1]! * e) * (1 - f) + (a[o + n]! * (1 - e) + a[o + n + 1]! * e) * f; };
+}
 export function dress(r: Region, q: GlacierIn, g: Ice, old: Float32Array | null): void {
   const { n, dx, rock } = r, N = n * n, { H, u, sx, sy } = g, ela = q.ela + q.now, deb = cover(r, 'debris'), sn = cover(r, 'snow'), ic = cover(r, 'ice'), gr = cover(r, 'gravel'); for (let i = 0; i < N; i++) if (H[i]! < 6) H[i] = 0;
   const edge = distance(i => H[i]! <= 0, n, dx), wall = new Float32Array(N); for (let i = n; i < N - n; i++) if (H[i]! <= 0) { const s = Math.hypot(rock[i + 1]! - rock[i - 1]!, rock[i + n]! - rock[i - n]!) / 2 / dx; wall[i] = smooth(0.7, 1.1, s); }
-  const load = new Float32Array(N), at = (a: Float32Array, x: number, y: number) => { const i = clamp(x / dx, 1, n - 2.01), j = clamp(y / dx, 1, n - 2.01), p = i | 0, w = j | 0, e = i - p, f = j - w, o = w * n + p; return (a[o]! * (1 - e) + a[o + 1]! * e) * (1 - f) + (a[o + n]! * (1 - e) + a[o + n + 1]! * e) * f; };
+  const load = new Float32Array(N), at = glacierSampler(n, dx);
   const near = blur(wall.slice(), n, 60 / dx, 1);
   for (let i = 0; i < N; i++) { if (H[i]! <= 0 || edge[i]! > 1.5 * dx || rock[i]! + H[i]! > ela + 120) continue; let x = (i % n) * dx, y = ((i / n) | 0) * dx, m = near[i]!; for (let k = 0; k < 900 && m > 0.02; k++) { const X = Math.round(x / dx), Y = Math.round(y / dx); if (X < 2 || Y < 2 || X > n - 3 || Y > n - 3) break; const o = Y * n + X; if (H[o]! <= 0) break; load[o]! += m; x += at(sx, x, y) * dx; y += at(sy, x, y) * dx; m *= 0.9985; } }
   blur(load, n, 1, 2);

@@ -43,6 +43,13 @@ fn h01(h: u32, i: u32, k: i32) -> f32 {
     (hash(h as i32, i as i32, k, 0x71) & 0xffff) as f32 / 65535.0
 }
 
+impl Seed {
+    pub fn lean_at(&self, z: f32) -> [f32; 2] {
+        let k = z * (0.35 + 0.65 * z / self.top.max(0.1));
+        [self.lean[0] * k, self.lean[1] * k]
+    }
+}
+
 pub fn thermals(s: &Seed, out: &mut Vec<Puff>) {
     let big = s.kind == 1;
     let n = if big { 34 } else { (5.0 + 5.0 * (s.rad / 0.5).min(2.2)) as u32 };
@@ -50,10 +57,6 @@ pub fn thermals(s: &Seed, out: &mut Vec<Puff>) {
     let r1 = s.rad;
     let t = s.life;
     let rise = if big { 0.16 } else { 0.20 };
-    let lean = |z: f32| -> [f32; 2] {
-        let k = z * (0.35 + 0.65 * z / s.top.max(0.1));
-        [s.lean[0] * k, s.lean[1] * k]
-    };
     let fed = smooth(0.0, 0.16, t) * smooth(1.0, 0.68, t);
     let f = s.feet;
     let m = if big { 30 } else { f.n };
@@ -102,9 +105,7 @@ pub fn thermals(s: &Seed, out: &mut Vec<Puff>) {
                 * if first { 1.0 } else { 0.62 + 0.20 * h01(h ^ i, (zz * 7.0) as u32, 9) };
             let w = 0.20 * r0;
             let k = zz / r1.max(0.05) * 1.3;
-            let o = lean(zz);
-            let e = lean(zz);
-            let _ = e;
+            let o = s.lean_at(zz);
             let head = zz >= z * 0.999;
             let zc = s.base + (zz - r * 0.55).max(0.25 * r);
             if zc - s.base < s.top {
@@ -202,20 +203,20 @@ fn skirts(s: &Seed, out: &mut Vec<Puff>) {
 }
 
 fn collar(s: &Seed, out: &mut Vec<Puff>) {
+    let mature = smooth(0.42, 0.68, s.life);
+    if mature <= 0.01 {
+        return;
+    }
     let [ux, uy] = s.wind;
     let zt = s.base + s.top;
-    let l = |z: f32| {
-        let k = z * (0.35 + 0.65 * z / s.top.max(0.1));
-        [s.lean[0] * k, s.lean[1] * k]
-    };
-    let o = l(s.top * 0.8);
+    let o = s.lean_at(s.top * 0.8);
     for i in 0..64u32 {
         let far = (0.25 + 0.75 * h01(s.id, i, 51)).sqrt();
         let a = std::f32::consts::PI + (h01(s.id, i, 52) - 0.5) * 3.9;
         let q = (std::f32::consts::PI - a).abs().max(0.02);
-        let rim = (s.stop * q / q.sin().max(0.12)).min(1.7 * s.stop);
+        let rim = (s.stop * q / q.sin().max(0.12)).min(1.7 * s.stop) * mature;
         let d = rim * far * 0.97;
-        let r = (0.17 * s.stop * (0.55 + 0.75 * h01(s.id, i, 53))) * (1.15 - 0.45 * far);
+        let r = (0.17 * s.stop * (0.55 + 0.75 * h01(s.id, i, 53))) * (1.15 - 0.45 * far) * (0.45 + 0.55 * mature);
         let (x, y) = (d * a.cos(), d * a.sin());
         let z = zt - 0.75 - (0.1 + 1.6 * h01(s.id, i, 54)) * (1.0 - 0.75 * far) - 0.25 * far;
         out.push(Puff {
@@ -226,6 +227,79 @@ fn collar(s: &Seed, out: &mut Vec<Puff>) {
             base: s.base,
         });
     }
+}
+
+fn lobes_n(p: &Puff, id: u32, clock: f32, n: u32, out: &mut Vec<Puff>) {
+    for i in 0..n {
+        let a = 2.39996 * i as f32 + 0.9 * h01(id, i, 21) + (id & 63) as f32;
+        let ph = (h01(id, i, 22) + clock).fract();
+        let c = 1.0 - 1.45 * ph;
+        let s = (1.0 - c * c).max(0.0).sqrt();
+        let grow = (std::f32::consts::PI * ph.clamp(0.0, 1.0)).sin().powf(0.45);
+        let r = p.r * (0.17 + 0.27 * h01(id, i, 23).powf(2.0)) * grow;
+        let l = p.r * (0.97 - 0.14 * h01(id, i, 24));
+        let z = p.p[2] + l * c * p.q;
+        if r < 0.004 {
+            continue;
+        }
+        out.push(Puff {
+            p: [p.p[0] + l * s * a.cos(), p.p[1] + l * s * a.sin(), z],
+            r,
+            q: 1.0,
+            dry: p.dry,
+            base: p.base,
+        });
+    }
+}
+
+pub fn grow_puffs(s: &Seed, clock: f64, min_r: f32, max_puffs: usize) -> Vec<Puff> {
+    let mut all = Vec::new();
+    thermals(s, &mut all);
+    if s.kind == 1 {
+        skirts(s, &mut all);
+        collar(s, &mut all);
+    }
+    let turn = if s.kind == 1 { 2.4 } else { 7.0 };
+    let mut from = 0usize;
+    let lobe_cap = if s.kind == 1 { 2 } else { 2 };
+    for g in 0..lobe_cap {
+        let to = all.len();
+        if to >= max_puffs { break; }
+        let mut more = Vec::new();
+        let cutoff = if g == 0 { min_r * 1.4 } else { min_r * 2.4 };
+        let phase = (clock * turn * (1.0 + g as f64)).fract() as f32;
+        let count_per = if s.kind == 1 {
+            if g == 0 { 14 } else { 6 }
+        } else {
+            if g == 0 { 10 } else { 5 }
+        };
+        let mut eligible = Vec::new();
+        for j in from..to {
+            let q = all[j];
+            if q.r > cutoff && q.dry < 0.9 && q.q > 0.5 {
+                eligible.push(j);
+            }
+        }
+        eligible.sort_by(|&a, &b| all[b].r.total_cmp(&all[a].r));
+        for j in eligible {
+            let q = all[j];
+            let before = more.len();
+            lobes_n(&q, hash(j as i32, s.id as i32, g, 5), phase, count_per, &mut more);
+            let mut write = before;
+            for read in before..more.len() {
+                if more[read].r >= min_r * 0.55 {
+                    more[write] = more[read];
+                    write += 1;
+                }
+            }
+            more.truncate(write);
+            if to + more.len() >= max_puffs { break; }
+        }
+        from = to;
+        all.extend(more);
+    }
+    all.truncate(max_puffs);
+    all
 }
 
 pub struct Vox {
@@ -283,9 +357,10 @@ impl Vox {
             for g in 0..3 {
                 let to = all.len();
                 let mut more = vec![];
+                let min_r = (if g == 0 { 1.35 } else { 2.4 }) * cell as f32;
                 for j in from..to {
                     let q = all[j];
-                    if q.r > 2.4 * cell as f32 && q.dry < 0.9 && q.q > 0.5 {
+                    if q.r > min_r && q.dry < 0.9 && q.q > 0.5 {
                         lobes(
                             &q,
                             hash(j as i32, s.id as i32, g, 5),
@@ -294,7 +369,7 @@ impl Vox {
                         );
                     }
                 }
-                if more.len() > 400_000 {
+                if more.len() > 36_000 {
                     break;
                 }
                 from = to;

@@ -1,4 +1,5 @@
 import { globeSoon } from '../session/deep-field/globe';
+import { dirAsked } from '../core/math/geometry/direction';
 import { failed, succeeded, type Result } from '../core/result';
 import { landOf, lives } from '../session/star-systems/scene';
 import { worldFor } from '../engine/run/fields/near';
@@ -27,11 +28,7 @@ export function bodyAsked({ flags, system }: BodyAsk): Result<{ system: StarSyst
   return body ? succeeded({ system, body }) : say(flags.kind ? `No body ${flags.kind} here` : 'No world with ground and air here');
 }
 
-export function dirAsked(args: readonly string[]): Result<readonly [number, number, number], AskFault> {
-  const [lat, lon] = args.map(Number), rad = Math.PI / 180;
-  if (args.length !== 2 || !(Math.abs(lat!) <= 90) || !Number.isFinite(lon!)) return say('Give latitude and longitude in degrees');
-  return succeeded([Math.cos(lat! * rad) * Math.cos(lon! * rad), Math.cos(lat! * rad) * Math.sin(lon! * rad), Math.sin(lat! * rad)]);
-}
+export { dirAsked };
 
 async function placeAsked(ask: BodyAsk): Promise<Result<PlaceAsked, AskFault>> {
   const found = bodyAsked(ask), dir = dirAsked(ask.args);

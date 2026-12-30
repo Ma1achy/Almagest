@@ -13,7 +13,7 @@ import {
   type WaveState,
 } from '../light/spectrum';
 import { evaluateSwash, evaluateWaveFoam, stockdonSetupAndSwashM } from './swash';
-import { buildWaveModes, evaluate3DLatticeModes } from './wave-modes';
+import { buildWaveModes, evaluate3DLatticeModes, latticeSizeM as latticeOf, type WaveMode } from './wave-modes';
 
 export type WaveLodLevel = 'orbit' | 'groups' | 'waves';
 export type BreakerKind = 'none' | 'spilling' | 'plunging' | 'surging';
@@ -72,6 +72,8 @@ export interface WaveReading {
   readonly freshFoamShare: number;
   readonly bubblePlumeShare: number;
   readonly shoreWetnessShare: number;
+  readonly modes: readonly WaveMode[];
+  readonly seed: number;
 }
 
 // source: src/makers/land/sea/rust/src/tiles.rs, foam.rs, shore.rs and coast/sea.rs
@@ -159,6 +161,8 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
       freshFoamShare: 0,
       bubblePlumeShare: 0,
       shoreWetnessShare: 0,
+      modes: [],
+      seed: input.seed,
     };
   }
 
@@ -221,7 +225,7 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
     baseUnresolvedSlopeVar: (tailBand.slopeVariance + lowBand.slopeVariance) * calmSq * envSq,
   });
 
-  const latticeSizeM = clamp(Math.round(input.radiusM / 2048), 250, 4096);
+  const latticeSizeM = latticeOf(input.radiusM);
   const evalNow = built.modes.length > 0
     ? evaluate3DLatticeModes(worldPosM, latticeSizeM, east, north, input.seed, built.modes, at, true)
     : { heightM: 0, dispEastM: 0, dispNorthM: 0, slopeEast: 0, slopeNorth: 0, stretchEE: 0, stretchNN: 0, stretchEN: 0 };
@@ -296,6 +300,8 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
 
   return {
     lod,
+    modes: built.modes,
+    seed: input.seed,
     heightM,
     setupM,
     swashDepthM: swash.swashDepthM,

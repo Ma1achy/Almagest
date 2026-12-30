@@ -55,6 +55,15 @@ export const ownSpot = (s: Stem, r: number): boolean => treeDistanceM(s, r, r) <
 
 export const turnOf = (l: { autumn?: number; bare?: number } | undefined): Turn | undefined => l && { autumn: Math.round(8 * (l.autumn ?? 0)) / 8, bare: l.bare ?? 0 };
 
+const within = (stems: readonly Stem[], x0: number, y0: number, x1: number, y1: number) => stems.filter(s => s.x >= x0 && s.x < x1 && s.y >= y0 && s.y < y1);
+function makesRoom(o: Setup, s: Stem): boolean {
+  if (o.keep && !o.keep(s)) return false;
+  if (o.high > 40) return true;
+  const r = Math.hypot(s.x - o.eye[0], s.y - o.eye[1]), planted = !!o.stems;
+  const foot = r > s.S.D * 0.9 + (s.bush ? 1.4 : 0.7) || s.bush && planted;
+  const crown = planted || r > 1.25 * s.R || s.age > 0.55 && !s.bush && r > 0.45 * s.R + 0.8;
+  return foot && crown;
+}
 export class LivingPlace implements Living {
   readonly herbs: readonly string[]; readonly autumn: number; readonly sheds: readonly string[];
     readonly light: (x: number, y: number) => number;
@@ -68,7 +77,7 @@ export class LivingPlace implements Living {
       const band = (i: number) => (q.refl[i]! + 0.45 * q.tran[i]!) * 0.52;
       return [band(0), band(1), band(2)];
     };
-    this.herbs = o.herbs; this.autumn = late; this.sheds = SHEDS.filter(t => o.trees.includes(t)); [this.stems, this.big] = [false, true].map(large => new Stems((x0, y0, x1, y1) => ({ stems: wood(o.site, x0, y0, x1, y1, { ...o, about: [o.eye[0], o.eye[1], 60], large }) }), large ? 288 : undefined)) as [Stems, Stems];
+    this.herbs = o.herbs; this.autumn = late; this.sheds = SHEDS.filter(t => o.trees.includes(t)); [this.stems, this.big] = [false, true].map(large => new Stems((x0, y0, x1, y1) => ({ stems: (o.stems ? within(o.stems, x0, y0, x1, y1) : wood(o.site, x0, y0, x1, y1, { ...o, about: [o.eye[0], o.eye[1], 60], large })).filter(s => makesRoom(o, s)) }), large ? 288 : undefined)) as [Stems, Stems];
     this.grass = o.grass ?? grassColour([...leafColour(season({ chl: 27, car: 9, ant: 0, brown: 0.05 }, Math.min(0.5, late), 0)).refl]);
     this.light = light ?? ((x, y) => this.stems.light(x, y));
     this.crown = !o.trees.length ? this.grass : lerp(of(TREES[o.trees[0]!]!), of(TREES[o.trees[1] ?? o.trees[0]!]!), 0.5);
@@ -105,7 +114,6 @@ export class LivingPlace implements Living {
     const [a, b] = this.o.eye;
     for (const s of (large ? this.big : this.stems).in(x0 + a, y0 + b, x1 + a, y1 + b)) {
       const r = Math.hypot(s.x - a, s.y - b);
-      if (this.o.keep && !this.o.keep(s) || this.o.high <= 40 && (r <= s.S.D * 0.9 + (s.bush ? 1.4 : 0.7) || r <= 1.25 * s.R && !(s.age > 0.55 && !s.bush && r > 0.45 * s.R + 0.8))) continue;
       yield { x: s.x - a, y: s.y - b, z: s.z - 0.05, stem: s, look: turnOf(this.o.looks?.(s) ?? this.o.look), ...grownFor(s, this.o.browse, ownSpot(s, r), this.o.place) };
     }
   }

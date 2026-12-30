@@ -2,6 +2,7 @@
 use crate::air::{dot, P3};
 use crate::noise::noise;
 
+#[derive(Clone, Copy)]
 pub struct Shell {
     pub z: f64,
     pub lo: f64,
@@ -16,11 +17,11 @@ pub const EARTH: [Shell; 5] = [
     Shell { z: 95.0, lo: 4.5, hi: 6.5, rgb: [0.95, 0.98, 1.35], up: 3.0e-5 },
     Shell { z: 262., lo: 38., hi: 62., rgb: [4.10, 0.12, -0.05], up: 0.45e-5 },
 ];
-pub fn along(r: f64, o: P3, d: P3, end: f64) -> [f32; 3] {
+pub fn along(shells: &[Shell], r: f64, o: P3, d: P3, end: f64) -> [f32; 3] {
     let od = dot(o, d);
     let b2 = dot(o, o) - od * od;
     let mut g = [0f32; 3];
-    for s in &EARTH {
+    for s in shells {
         let n = 13;
         let mut w = 0f64;
         for i in 0..n {

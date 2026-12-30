@@ -1,4 +1,4 @@
-import { add, dot, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
+import { dot, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { exp, expm1 } from '../../../core/math/det';
 import { phaseCs } from '../../../core/physics/light/phase.twin';
@@ -176,15 +176,4 @@ export class LightRay {
     }
     return this;
   }
-}
-
-export function surfaceLeaving(emittedWm2Sr: Vec3, reflectedWm2Sr: Vec3): Vec3 {
-  return add(emittedWm2Sr, reflectedWm2Sr);
-}
-export function lampIrradianceWm2(powerW: Vec3, distanceM: number): Vec3 {
-  const denom = 4 * Math.PI * distanceM * distanceM;
-  return [powerW[0]! / denom, powerW[1]! / denom, powerW[2]! / denom];
-}
-export function rayDistanceM(from: Vector3, to: Vector3): number {
-  return len(sub(to, from));
 }

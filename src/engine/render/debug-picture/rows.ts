@@ -35,6 +35,11 @@ export class FlatRows {
     for (let i = 0; i < this.end; i += 2) if (this.spans[i]! < this.count * this.stride) return true;
     return false;
   }
+  get dirtyFrom() {
+    let min = Math.min(this.sent, this.count) * this.stride;
+    for (let i = 0; i < this.end; i += 2) if (this.spans[i]! < min) min = this.spans[i]!;
+    return min;
+  }
   get bytes() { return this.count * this.stride * 4; }
   clear() { this.count = 0; this.pass++; }
   next() {

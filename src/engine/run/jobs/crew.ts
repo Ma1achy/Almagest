@@ -5,7 +5,10 @@ import { deadlineAction } from '../../../core/workers/deadline-action';
 import { profileMs } from '../../../core/tape/profile';
 import { isMobile } from '../../../core/runtime/browser';
 import { arraysOf, SHORT_MS, type Crew, type JobSource, type Slice } from './queue';
+import { AHEAD_MS } from '../level/forecast';
 import type { SpanLog } from '../profile/span-log.dev';
+
+export { AHEAD_MS };
 
 export const jobTimes: { log?: SpanLog } = {};
 
@@ -48,8 +51,6 @@ interface Hand {
   deadline: ReturnType<typeof deadlineAction> }
 
 const EACH = 2;
-/** Work that a worker may have waiting behind what it does, ms. source: tools/perf/filling.test.ts, a slow frame of whoever holds the queue: until it is over nobody hands on the next job. */
-export const AHEAD_MS = 100;
 const MOST_LOST = 3;
 const LONGEST_MS = 20000;
 const START_MS = 120000;

@@ -185,7 +185,7 @@ const outlineOf = (plant: PlantId, form: number): HerbForm => { const key = plan
 export const herb = worldKind({
   id: 'herb',
   under: ['body'],
-  wanted: s => s.spheres.some(x => plantGround(x.land) || x.land?.floats || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.maker === 'valley')) ? { amount: 1 } : null,
+  wanted: s => s.spheres.some(x => plantGround(x.land) || x.land?.floats && !beforeLandPlants(x.land) || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.maker === 'valley')) ? { amount: 1 } : null,
   settings: {
     amount: { default: 0, range: [0, 2], help: 'Small plants where they can grow, times what the place would bear.' },
     river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },

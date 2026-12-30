@@ -1,9 +1,5 @@
 import { mat3ToQuat } from '../../../../../core/physics/frames/rotation';
 
-export function wrapAnglePi(a: number): number {
-  return ((((a + Math.PI) % (2.0 * Math.PI)) + 2.0 * Math.PI) % (2.0 * Math.PI)) - Math.PI;
-}
-
 export function boxMullerF32(u1: number, u2: number): number {
   const r = Math.sqrt(-2.0 * Math.log(Math.max(u1, 1e-7)));
   return r * Math.cos(2.0 * Math.PI * u2);

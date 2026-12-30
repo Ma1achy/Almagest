@@ -8,7 +8,6 @@ import { placeParts } from '../../universe/address/place-key';
 import type { SystemCharts } from '../map/charts';
 import type { FormationScene } from '../star-systems/births/dated';
 import type { NearbySystems } from './nearby';
-import { systemView } from './system-view';
 
 type Orbit = ReturnType<SystemCharts['here']> extends Generator<infer T> ? T : never;
 type Field = ReturnType<typeof stars> extends WorldLevel<infer T, StarHome> ? T : never;
@@ -28,7 +27,7 @@ export function starBranches(request: BareRequest, selection: StarSelection, del
       const reachM = supplied?.formation?.stage === 'cloud' ? supplied.frame.radius : radiusM;
       yield { address, orbit: { ...orbit, address }, chart, charts: source, catalogued: !!placeNearby, radiusM: reachM,
         materialize: () => {
-          const made = supplied ? { scene: supplied, frames: eye.frames } : placeNearby ? placeNearby() : systemView(chart.record, frame, eye);
+          const made = supplied ? { scene: supplied, frames: eye.frames } : placeNearby ? placeNearby() : source.view(chart.record, frame, eye);
           scenes.set(frame.id, made);
           return made;
         } };

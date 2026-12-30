@@ -4,20 +4,7 @@ import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import {EYE_BANDS, type Hydrogen} from '../../../../core/physics/light/filters/cones';
 import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
 import {bandMean, lineFilterWeight} from '../../../../core/physics/light/gas/recombination';
-
-export type ToneFamily = 'survey' | 'press' | 'photo';
-
-export interface DisplayLevels {
-  black: number;
-  white: number;
-  margin: number;
-}
-
-export const DISPLAY_LEVELS: Record<ToneFamily, DisplayLevels> = {
-  survey: {black: .02, white: .995, margin: 2},
-  press: {black: .02, white: .995, margin: 2},
-  photo: {black: 0, white: .995, margin: 2},
-};
+import { DISPLAY_LEVELS, type ToneFamily } from '../../picture/camera';
 
 export function toneFamily(obs: ObsState): ToneFamily {
   if (obs.pressProcessing) return 'press';

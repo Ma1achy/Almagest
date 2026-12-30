@@ -2,6 +2,13 @@ import type { Gear } from './gear';
 import type { Answer, Spot } from '../universe/address/faces';
 import type { SpectralBand } from '../core/physics/light/spectrum/bands';
 import type { PlaceKey } from '../universe/address/place-key';
+import type { LinearLightPicture } from '../engine/render/camera/capture/input';
+import type { CapturedPicture, CaptureOptions } from '../engine/render/camera/capture/meter';
+import type { InstrumentListing } from '../engine/render/camera/capture/presets';
+import type { InstrumentRecord } from '../engine/render/camera/capture/records';
+import type { DirectionalSky, DirectionalSkyQuery, ObservingPlanQuery, ObservingPlanResult } from './planner';
+import type { NearbyTreeStars } from './scene';
+import type { ObservingWeather } from './weather';
 
 export interface ApertureChannel {
   readonly pixels: number;
@@ -38,10 +45,22 @@ export interface Comparison {
   readonly exposureS: number;
   readonly spot?: Spot;
 }
+export interface CaptureRequest {
+  readonly picture: LinearLightPicture;
+  readonly instrument: InstrumentRecord | string;
+  readonly spot?: Spot;
+  readonly options?: CaptureOptions;
+}
 export interface Instruments {
   expose(asked: Exposure): Answer<Exposed>;
   counts(asked: Exposure): Answer<Counts>;
   compare(asked: Comparison): Answer<readonly Counts[]>;
+  capture?(asked: CaptureRequest): Promise<Answer<CapturedPicture>>;
+  weather?(spot: Spot): Promise<Answer<ObservingWeather>>;
+  sky?(asked: DirectionalSkyQuery): Answer<DirectionalSky>;
+  plan?(asked: ObservingPlanQuery): Answer<ObservingPlanResult>;
+  catalogue?(): readonly InstrumentListing[];
+  nearbyStars?(middlePc: readonly [number, number, number], radiusPc: number, most?: number): Promise<Answer<NearbyTreeStars>>;
 }
 declare module '../universe/address/faces' {
   interface Faces { readonly instruments: Face<Instruments> }

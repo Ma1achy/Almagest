@@ -104,7 +104,8 @@ fn meter_tiles(@builtin(local_invocation_index) lane: u32,
       let blockWeight = u32(round(scale*weight));
       if (blockWeight==0u) { continue; }
       let v = light/weight;
-      let records = vec3f(dot(cfg[1021].xyz,v),dot(cfg[1022].xyz,v),dot(cfg[1023].xyz,v));
+      let hasMatrix = dot(cfg[1021].xyz,cfg[1021].xyz)+dot(cfg[1022].xyz,cfg[1022].xyz)+dot(cfg[1023].xyz,cfg[1023].xyz)>0.;
+      let records = select(v,vec3f(dot(cfg[1021].xyz,v),dot(cfg[1022].xyz,v),dot(cfg[1023].xyz,v)),hasMatrix);
       let seen = select(records,v,cfg[10].x>0.)*cfg[1].x+cfg[1].y*cfg[15].rgb;
       let lum = max(dot(seen,vec3f(0.21,0.72,0.07)),.5*max(seen.r,max(seen.g,seen.b)));
       let at = clamp(log2(max(1e-15,lum))-METER_FROM,-1.,62.999);
@@ -221,7 +222,10 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
   if (lane<128u) { sh_counts[lane] = atomicExchange(&state.bins[lane],0u); }
   workgroupBarrier();
   if (lane==0u) {
+    var lit = 0u;
     if (changed) {
+      for (var i=1u; i<64u; i++) { lit |= sh_counts[i]; }
+      if (lit>0u || !(exposure.x>0.)) {
       var metered = light_reading(false);
       var sun = 1.;
       if (cfg[470].x==0.) { let subject = subject_light(max(metered.x,mean_light())); metered.x = subject.x; sun = subject.y; }
@@ -230,11 +234,13 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       if (cfg[470].x==2.) { log_ = metered.x; }
       if (cfg[470].x==3.) { log_ = max(metered.x,held+1.5); }
       state.measured = vec3f(log_,0.,0.);
+      }
     }
     let measuredEV = state.measured.x+log2(100./cfg[4].w);
     var ev = measuredEV;
+    const NO_READING = 1e30;
     let previous = exposure.z;
-    if (cfg[470].y<1. && (bitcast<u32>(previous)&0x7fffffffu)<0x7f800000u) {
+    if (cfg[470].y<1. && previous<NO_READING) {
       ev = mix(previous,measuredEV,cfg[470].y);
     }
     let set_ = programmed(ev);
@@ -251,7 +257,8 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     dispatch[3] = vec4u(select(0u,negativeGrid.x,update),negativeGrid.y,1u,0u);
     let drift = (1.0-cfg[2].w)*t*15.04/206265.0*cfg[1].z/cfg[0].z;
     dispatch[4] = vec4u(select(0u,(u32(size().y)+63u)/64u,update && drift>0.009),1u,1u,0u);
-    exposure = vec4f(f,t,ev,status);
+    let storedEv = select(ev,NO_READING,changed && lit==0u && !(exposure.x>0.));
+    exposure = vec4f(f,t,storedEv,status);
     var pixels = vec2u(size());
     for (var i=5u;i<21u;i++) {
       let groups = (pixels+7u)/8u;

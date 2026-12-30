@@ -50,6 +50,8 @@ export default {
         label: 'name for the saved route or design variant',
         recipe: 'design recipe JSON',
         'scale-m': 'ground tile quantisation in metres',
+        level: 'ground level of the tile, 8 if not given',
+        radius: 'half width of the raised ground in tile samples',
       } as Readonly<Record<string, string>>,
       checks: [
         { holds: ({ flags }) => flags.push === undefined || Number.isFinite(Number(flags.push)) && Number(flags.push) > 0, say: 'Give --push as a positive number in m/s²' },
@@ -57,7 +59,7 @@ export default {
         { holds: ({ flags }) => flags['eye-height'] === undefined || Number.isFinite(Number(flags['eye-height'])) && Number(flags['eye-height']) >= 0, say: 'Give --eye-height as a non-negative number in metres' },
         { holds: ({ flags }) => flags['scale-m'] === undefined || Number.isFinite(Number(flags['scale-m'])) && Number(flags['scale-m']) > 0, say: 'Give --scale-m as a positive number in metres' },
       ],
-      help: 'Change a field at a place: @system.field value, sight, route, design, ground (metres), or body.field',
+      help: 'Change a field at a place: @system.field value, sight, route, design, ground (metres, or at LAT LON HEIGHT_M for a hill), or body.field.',
       example: 'change A.name Home',
       needs: 'a place to change',
       answer: ask => import('./edit').then(({ changeHere }) => changeHere(ask)),

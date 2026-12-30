@@ -4,14 +4,14 @@ import { VT_INTERIOR } from '../../../universe/web/lattice';
 import { byName } from '../../../core/random/chain';
 import { failed, succeeded } from '../../../core/result';
 import { atPlace } from '../../../engine/run/fields/addressed';
-import type { Faces, Take } from '../../../universe/address/faces';
+import type { Answer, Faces, Take } from '../../../universe/address/faces';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
 import { openParcels } from './columns/parcels';
 import { openColumn } from './columns/profile';
 import { cloudBrick } from './columns/brick';
 
 export function cloudsFrom(take: Take, seed: number, grow = false): Faces['clouds'] {
-  return { async of(asked) {
+  return { async of(asked): Promise<Answer<Clouds>> {
     const parts = placeParts(asked.address);
     if (!parts.ok || !parts.value.body) return failed({ kind: 'nothing-there', address: asked.address, what: 'a world for clouds' });
     const { galaxy, star, body } = parts.value;

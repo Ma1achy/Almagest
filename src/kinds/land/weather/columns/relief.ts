@@ -46,11 +46,12 @@ export function overRelief(air: WeatherSample, spot: Spot, waters: Waters | unde
   let mist = fog;
   if (fog.flow) {
     const at = ground(waters, spot.direction, radiusM, east);
-    // source: planet-clouds §11.3 and views.rs, two 100 m terrain cells per flow cell. Two steps require two neighbours each way.
+    // source: planet-clouds §11.3 and views.rs, 200 m flow cells on a 9×9 local valley drainage patch.
     const widthM = Math.max(200, spot.cellM);
-    const height = new Float64Array(25), wet = new Uint8Array(25);
+    const side = 9, half = (side - 1) / 2;
+    const height = new Float64Array(side * side), wet = new Uint8Array(side * side);
     for (let i = 0; i < height.length; i++) {
-      const bed = at((i % 5 - 2) * widthM, (Math.floor(i / 5) - 2) * widthM, widthM);
+      const bed = at((i % side - half) * widthM, (Math.floor(i / side) - half) * widthM, widthM);
       if (!bed.ok) return bed;
       height[i] = bed.value.heightM;
       wet[i] = Number(bed.value.wet);

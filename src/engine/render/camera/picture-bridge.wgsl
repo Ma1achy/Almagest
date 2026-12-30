@@ -1,0 +1,83 @@
+// #import ../shaders/srgb.wgsl
+
+struct RadianceSample {
+  radiance: vec3f,
+  depth_m: f32,
+  transmission: vec3f,
+  samples: u32,
+  motion_px: vec2f,
+  emitter_id: u32,
+  flags: u32,
+}
+
+struct BridgeParams {
+  size: vec2u,
+  stride: u32,
+  mode: u32,
+  layer_r: vec4f,
+  layer_g: vec4f,
+  layer_b: vec4f,
+  tone: vec4f,
+  flash: vec4f,
+  vignette: vec4f,
+  eye: vec4f,
+  eye_tint: vec4f,
+  eye_scotopic: vec4f,
+}
+
+@group(0) @binding(0) var<uniform> bridge: BridgeParams;
+@group(0) @binding(1) var<storage, read> samples_in: array<RadianceSample>;
+@group(0) @binding(2) var<storage, read_write> plane_out: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> meter_out: array<atomic<u32>>;
+@group(0) @binding(4) var<storage, read_write> aux_out: array<vec4f>;
+
+@compute @workgroup_size(8, 8)
+fn unpack_radiance(@builtin(global_invocation_id) gid: vec3u) {
+  let x = gid.x;
+  let y = gid.y;
+  if (x == 0u && y == 0u) {
+    atomicStore(&meter_out[259], bitcast<u32>(max(bridge.vignette.y, 1e-12)));
+  }
+  if (x >= bridge.size.x || y >= bridge.size.y) { return; }
+  let flat_idx = y * bridge.size.x + x;
+  let s = samples_in[flat_idx];
+  var rad = max(s.radiance, vec3f(0.0));
+
+  if (bridge.flash.x > 0.0 && s.depth_m > 0.0 && s.depth_m < 1e20) {
+    let add_cd = bridge.flash.x / (s.depth_m * s.depth_m);
+    let refl = max(s.transmission, vec3f(0.0));
+    rad += vec3f(add_cd) * bridge.flash.yzw * refl;
+  }
+
+  if (bridge.vignette.x > 0.0) {
+    let cx = 0.5 * f32(bridge.size.x - 1u);
+    let cy = 0.5 * f32(bridge.size.y - 1u);
+    let corner = max(1.0, length(vec2f(cx, cy)));
+    let r_frac = length(vec2f(f32(x) - cx, f32(y) - cy)) / corner;
+    let cos4 = 1.0 / pow(1.0 + 0.12 * r_frac * r_frac, 2.0);
+    let vig = clamp(cos4 * exp2(-bridge.vignette.x * r_frac * r_frac * r_frac), 0.05, 1.0);
+    rad *= vig;
+  }
+
+  let projected = max(vec3f(
+    dot(bridge.layer_r.xyz, rad),
+    dot(bridge.layer_g.xyz, rad),
+    dot(bridge.layer_b.xyz, rad),
+  ), vec3f(0.0));
+
+  let row_idx = y * bridge.stride + x;
+  plane_out[row_idx] = vec4f(projected, 1.0);
+  aux_out[row_idx] = vec4f(s.depth_m, 0.0, s.motion_px.x, s.motion_px.y);
+
+  let luma = rec709_luma(projected);
+  if (s.samples > 0u) {
+    atomicAdd(&meter_out[257], s.samples);
+    atomicMax(&meter_out[258], s.samples);
+  }
+  if (luma > 0.0 && luma < 1e37) {
+    atomicAdd(&meter_out[256], 1u);
+    let log2_l = clamp(log2(max(luma, 1e-12)), -16.0, 16.0);
+    let bin = u32(clamp(floor((log2_l + 16.0) * (255.0 / 32.0)), 0.0, 255.0));
+    atomicAdd(&meter_out[bin], 1u);
+  }
+}

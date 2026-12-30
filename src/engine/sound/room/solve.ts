@@ -1,3 +1,4 @@
+import { keeps } from '../medium';
 import type { Ears, Source, Tail } from './faces';
 import { traceBouncePaths, type BounceOptions } from './bounces';
 import { TailCells, type CellsHeard } from './cells';
@@ -16,11 +17,29 @@ const EAR_WEIGHS = [-26.2, -16.1, -8.6, -3.2, 0, 1.2, 1, -1.1].map(db => 10 ** (
 const byAddress = (a: string, b: string) => a < b ? -1 : Number(a > b);
 
 export function loudest(world: SoundWorld, sources: readonly Source[], ears: Ears, voices: number): Source[] {
-  const ear = metresIn(world, ears.place);
-  return sources.flatMap(source => {
+  const ear = metresIn(world, ears.place), medium = world.medium(ear);
+  if (!medium) return [];
+  const candidates = sources.flatMap(source => {
     const farM = Math.max(1, len(sub(metresIn(world, source.place), ear)));
-    return farM > source.reach ? [] : [{ source, loud: source.power.reduce((sum, p, b) => sum + p * EAR_WEIGHS[b]!, 0) / farM ** 2 }];
-  }).sort((a, b) => b.loud - a.loud || byAddress(a.source.address, b.source.address)).slice(0, voices).map(x => x.source);
+    if (farM > source.reach) return [];
+    const bands = source.power.map((p, b) => p * EAR_WEIGHS[b]! * keeps(medium, b, farM) / farM ** 2);
+    return [{ source, bands, loud: bands.reduce((sum, x) => sum + x, 0) }];
+  }).sort((a, b) => b.loud - a.loud || byAddress(a.source.address, b.source.address));
+  if (candidates.length <= voices) return candidates.map(x => x.source);
+  // source: Moore, An Introduction to the Psychology of Hearing, simultaneous masking. Octave signal-to-masker ratios for voice allocation only.
+  const selected: Source[] = [], mask = new Float64Array(EAR_WEIGHS.length);
+  for (let i = 0; i < voices; i++) {
+    let best = 0, score = -Infinity;
+    for (const [index, candidate] of candidates.entries()) {
+      const contrast = candidate.bands.reduce((sum, p, b) => sum + p / (p + mask[b]! || 1), 0);
+      const value = i ? contrast : candidate.loud;
+      if (value > score) { best = index; score = value; }
+    }
+    const picked = candidates.splice(best, 1)[0]!;
+    selected.push(picked.source);
+    picked.bands.forEach((power, b) => { mask[b]! += power; });
+  }
+  return selected;
 }
 
 const MOST_MACH = 0.9;

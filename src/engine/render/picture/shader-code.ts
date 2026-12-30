@@ -1,13 +1,33 @@
 import phase from '../shaders/phase.wgsl?raw';
 import srgb from '../shaders/srgb.wgsl?raw';
+import bin from './bin.wgsl?raw';
 import compose from './compose.wgsl?raw';
 import expose from './expose.wgsl?raw';
+import reproject from './reproject.wgsl?raw';
+import resolve from './resolve.wgsl?raw';
 import screen from './screen.wgsl?raw';
+import type { VolumeShaderPart } from './contract';
 import { DEFAULT_METER, NEUTRAL_FILM, filmCurveWords, type Exposure, type NeutralFilmRecord } from './camera';
+import { rayReading, type LightMode } from './mode';
+import { METER_BLOCK_PX } from './work-bounds';
 
-export const composeCode = () => [phase, compose].join('\n');
+export const binCode = () => bin;
+export const reprojectCode = () => [srgb, reproject].join('\n');
+export const resolveCode = () => [srgb, resolve].join('\n');
 export const exposeCode = () => [srgb, expose].join('\n');
 export const screenCode = () => screen;
+
+export function composeCode(volumeParts: readonly VolumeShaderPart[] = []): string {
+  const cases = (call: (part: VolumeShaderPart) => string) =>
+    volumeParts.map(part => `  if (hookId == ${part.hookId}u) { return ${call(part)}; }`).join('\n');
+  return [phase, compose]
+    .join('\n')
+    .replace('// #place volume_functions', () => [...new Set(volumeParts.flatMap(part => part.modules))].join('\n'))
+    .replace('  // #place volume_span_cases', () => cases(part => `${part.spanFn}(slot, primOff, frameRay, eyeF, opaqueM, seed)`))
+    .replace('  // #place volume_begin', () => volumeParts.map(part => `  ${part.beginFn}();`).join('\n'))
+    .replace('  // #place volume_reading', () => volumeParts.length ? '  return ' + volumeParts.map(part => `${part.readingFn}(reading)`).join(' + ') + ';' : '')
+    .replace('  // #place volume_go_cases', () => cases(part => `${part.goFn}(slot, primOff, toM, last)`));
+}
 
 // source: IEEE 754 f32 range covers 2^-100 (~7.9e-31) to 2^100 (~1.27e+30) W m^-2 sr^-1 in one unbroken histogram.
 export const METER_LOG_MIN = -100;
@@ -17,17 +37,19 @@ export const METER_BINS = 256;
 export function exposeUniformWords(
   width: number,
   height: number,
-  mode: 'light' | 'samples',
+  mode: LightMode,
   exposure: Exposure,
   curve: NeutralFilmRecord = NEUTRAL_FILM,
+  rowStart = 0,
+  rowCount = height,
 ): Uint32Array<ArrayBuffer> {
   const meter = exposure.meter ?? DEFAULT_METER;
   const film = filmCurveWords(curve);
-  const words = new Uint32Array(16);
+  const words = new Uint32Array(20);
   const floats = new Float32Array(words.buffer);
   words[0] = width;
   words[1] = height;
-  words[2] = mode === 'samples' ? 1 : 0;
+  words[2] = rayReading(mode) ? 1 : 0;
   words[3] = METER_BINS;
   floats[4] = exposure.gain;
   floats[5] = exposure.referenceWm2Sr ?? 0;
@@ -41,5 +63,9 @@ export function exposeUniformWords(
   floats[13] = film.whiteScale;
   floats[14] = METER_LOG_MIN;
   floats[15] = METER_LOG_MAX;
+  words[16] = rowStart >>> 0;
+  words[17] = rowCount >>> 0;
+  words[18] = METER_BLOCK_PX >>> 0;
+  words[19] = 0;
   return words;
 }

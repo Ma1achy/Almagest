@@ -15,7 +15,8 @@ export const laidFields = [{
   cost: 'low',
   state: 'used' as const,
   source: 'makers/shared/laid/face.ts',
-  reads: ['laid'],
+  reads: [],
+  faces: ['laid'] as const,
   from: async (asked: PlaceAsked, take: Take): Promise<Answer<() => number | null>> => {
     const face = await take('laid');
     if (!face.ok) return face;

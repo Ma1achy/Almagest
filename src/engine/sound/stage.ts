@@ -5,12 +5,13 @@ import { stripsFor, type Wanted } from './emit';
 import type { Facing, Hertz, SoundScene } from './room/faces';
 import type { SoundFault } from './hear';
 import { packSoundScene, Rows, splitMoment, type MixControls, type WorkletCommand, type WorkletMeter } from './mix/protocol';
-import type { StripAnswer, StripsAsked } from './mix/strips.worker';
+import { Measurements, type Measure } from './mix/measure';
+import type { SpectrumAnswer, StripAnswer, StripsAsked } from './mix/strips.worker';
 import earsUrl from './mix/worklet.worker?worker&url';
 
 export interface NoSoundCard { readonly kind: 'no-sound-card'; readonly says: string }
 export interface Card { readonly rateHz: Hertz; send(told: WorkletCommand, moved?: Transferable[]): void; wake(): Promise<Result<undefined, NoSoundCard>>; rest(): Promise<void>; close(): Promise<void> }
-export interface StripMaker { ask(asked: StripsAsked): void; stop(): void }
+export interface StripMaker { measure?: Measure; ask(asked: StripsAsked): void; stop(): void }
 export interface Doors { open(told: (meter: WorkletMeter) => void): Promise<Result<Card, NoSoundCard>>; maker(done: (answer: StripAnswer) => void): StripMaker }
 
 const noCard = (thrown: unknown): NoSoundCard => ({ kind: 'no-sound-card', says: String(thrown) });
@@ -41,9 +42,17 @@ export const pageDoors: Doors = {
     });
   },
   maker(done) {
-    const worker = spawn('sound strips', () => new Worker(new URL('./mix/strips.worker.ts', import.meta.url), { type: 'module' }), () => { worker.terminate(); });
-    worker.onmessage = ({ data }: MessageEvent<StripAnswer>) => { done(data); };
-    return { ask: asked => { worker.postMessage(asked); }, stop: () => { worker.terminate(); } };
+    const measurements = new Measurements();
+    const worker = spawn('sound strips', () => new Worker(new URL('./mix/strips.worker.ts', import.meta.url), { type: 'module' }), why => { measurements.stop(why); worker.terminate(); });
+    worker.onmessage = ({ data }: MessageEvent<StripAnswer | SpectrumAnswer>) => {
+      if ('measured' in data) measurements.finish(data.measured);
+      else done(data);
+    };
+    return {
+      measure: query => measurements.ask(query, asked => worker.postMessage(asked)),
+      ask: asked => { worker.postMessage(asked); },
+      stop: () => { measurements.stop('Sound closed'); worker.terminate(); },
+    };
   },
 };
 
@@ -102,6 +111,11 @@ export class SoundStage {
     this.asked = keys;
     if (wanted.length) this.maker?.ask({ wanted, medium });
   }
+
+  get measureOnWorker(): Measure | undefined { return this.maker?.measure; }
+
+  readonly measure: Measure = query => this.maker?.measure?.(query)
+    ?? Promise.resolve(failed({ kind: 'no-measurement', why: 'No sound worker is open' }));
 
   turnHead(facing: Facing): void { this.card?.send({ type: 'ears', facing }); }
   async hide(hidden: boolean): Promise<void> {

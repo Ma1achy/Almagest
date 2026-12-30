@@ -356,21 +356,11 @@ impl Sky {
             let mut crowd = 0f32;
             let mut shown = 0f32;
             let wn = unit(cross(d, wl));
-            for (o, (sz, share)) in [
-                (23.0f64, 0.035f32 * big_),
-                (11.0, 0.15 * big_),
-                (5.2, 0.30 * (0.4 + 0.6 * big_)),
-                (2.5, 0.30),
-                (1.2, 0.28),
-            ]
-            .into_iter()
-            .enumerate()
-            {
+            for (o, (sz, share, period)) in families::heaps(big_).into_iter().enumerate() {
                 let v = 1.0 - smooth(0.10, 0.24, (tx / sz) as f32);
                 let pr = (cu * share / 0.105 * mix(1.0, 0.42 + 2.3 * crowd, shown)).min(0.95);
                 let mr = sz as f32 * 0.155;
-                let grow = |rad: f32| 3.0 * (1.0 - (-0.36 * rad.powf(0.8)).exp());
-                let tn = 26.0 * 0.62 * grow(mr) * deepn;
+                let tn = 26.0 * 0.62 * families::growth(mr) * deepn;
                 if v < 1.0 {
                     let cov = 0.105 * (cu * share / 0.105).min(0.95) * (1.0 + 0.3 * gm).max(0.1);
                     veil += (1.0 - v) * blend(tn, cov) * KEEP[3]
@@ -384,21 +374,13 @@ impl Sky {
                         let q0 = drift(ul, vl, g.age - 3.0);
                         let q = warp(q0, sz * 0.05, sz * 0.22, 47);
                         spots(q, r, sz, 700 + 13 * o as u32 + ((g.id - 15) * 1013) as u32, 0.62, |dv, h| {
-                            let clock = self.hours / [2.6, 1.7, 1.0, 0.6, 0.35][o]
-                                + (h >> 4 & 0xffff) as f64 / 65536.0;
-                            let id = clock.floor();
-                            let life = (std::f32::consts::PI * (clock - id) as f32).sin().powf(1.2);
-                            let key = h;
-                            let h = hash(h as i32, id as i32, 21, 6);
-                            let a = (h & 255) as f32 / 255.0;
-                            let k0 = smooth(0.0, 0.25, pr * 1.12 - a) * g.w;
-                            let k = k0 * life;
-                            if k0 <= 0.0 || k <= 0.0 {
+                            let (h, age) = families::birth(h, self.hours, period);
+                            let life = (std::f32::consts::PI * age).sin().powf(1.2);
+                            let k = families::supply(h, pr) * g.w * life;
+                            if k <= 0.0 {
                                 return;
                             }
-                            let b = (h >> 8 & 255) as f32 / 255.0;
-                            let b2 = (h >> 16 & 255) as f32 / 255.0;
-                            let rad = sz as f32 * 0.098 * (1.55 * b.powf(1.6)).exp2() * k.sqrt();
+                            let rad = families::width(sz, h) * k.sqrt();
                             near_ = near_.max(k * (1.0 - (dot(dv, dv) as f32).sqrt() / (rad * 3.2)).max(0.0));
                             let nh = if o < 2 { 8u32 } else { 5 };
                             let (mut hh, mut mm) = (0f32, 0f32);
@@ -422,7 +404,7 @@ impl Sky {
                                     mm = 1.0 - (1.0 - mm) * (1.0 - z);
                                 }
                             }
-                            cu_top = cu_top.max(v * k * hh * grow(rad) * deepn * (0.70 + 0.75 * b2));
+                            cu_top = cu_top.max(v * k * hh * families::growth(rad) * deepn * families::height(h));
                             core = core.max(v * mm);
                         });
                     }
@@ -540,7 +522,7 @@ impl Sky {
                     0.0
                 }
             };
-            for (o, (sz, act)) in [(170.0f64, 0.50f32), (72.0, 0.75), (30.0, 0.9)].into_iter().enumerate() {
+            for (o, (sz, act, radius, count)) in families::STORMS.into_iter().enumerate() {
                 let pr = (conv * crowd * act).min(0.97);
                 let v = 1.0 - smooth(0.10, 0.25, (tx / sz) as f32);
                 if v < 1.0 {
@@ -593,7 +575,7 @@ impl Sky {
                             an += t;
                             acl = acl.max(smooth(-0.05, 0.3, q.e) * k);
                         }
-                        let rc = [9.0f32, 7.2, 4.6][o] * (0.75 + 0.5 * b) * k.sqrt();
+                        let rc = radius * (0.75 + 0.5 * b) * k.sqrt();
                         let vt = v * (1.0 - smooth(0.22, 0.55, tx as f32 / rc));
                         let mut put = |hh: f32, mm: f32, peak: f32| {
                             if hh > 0.0 && vt > 0.0 {
@@ -606,21 +588,10 @@ impl Sky {
                         if al.abs() < 8.0 * rc && ac.abs() < 6.0 * rc {
                             let (hh, mm) = crate::cyclone::clump(h, al, ac, rc, 12, 0.9);
                             put(hh, mm, (zt + 1.3 * smooth(0.80, 0.95, hh) * k).min(1.5 + 2.4 * rc));
-                            for i in 1..=[7u32, 5, 3][o] {
-                                let u = hash(h as i32, i as i32, 8, 5);
-                                let c_ = (u & 255) as f32 / 255.0;
-                                let l = rc * (0.55 + 0.62 * i as f32);
-                                let turn = 0.55 + 0.9 * c_ - 0.4;
-                                let (px, py) = (al + l * turn.cos(), ac - l * turn.sin());
-                                let (hh, mm) =
-                                    crate::cyclone::clump(u, px, py, rc * (0.62 - 0.045 * i as f32), 7, 1.0);
-                                put(
-                                    hh,
-                                    mm,
-                                    zt * (0.86 - 0.115 * i as f32 + 0.10 * c_)
-                                        .max(0.18)
-                                        .min((1.0 + 2.6 * rc * (0.62 - 0.045 * i as f32)) / zt),
-                                );
+                            for i in 1..=count {
+                                let (u, dx, dy, width, peak) = families::follower(h, i, rc, zt);
+                                let (hh, mm) = crate::cyclone::clump(u, al - dx, ac - dy, width, 7, 1.0);
+                                put(hh, mm, peak);
                             }
                         }
                         {

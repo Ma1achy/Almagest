@@ -12,6 +12,7 @@ const overrides = {
   time: 'time step 1', view: 'view patches', what: 'what 160 120', pixel: 'pixel 160 120 --why', until: 'until late>=0 --within 1',
   dump: 'dump web --grid 3 --fields density --as png', hunt: 'hunt edge --budget 1 --n 1',
   // source: seed 1, the first turning world with forests and more than five bodies beside it, outward from the galaxy's middle
+  // source: the same world, by its address
   go: 'go UnS 4P6B EHH4-KV-A1-Y --arrive', sound: 'sound list', survey: 'survey systems --n 2', watch: 'watch --n 10',
   look: 'look', see: 'see', close: 'close', record: 'record --seconds 2',
 };

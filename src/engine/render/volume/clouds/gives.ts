@@ -2,6 +2,7 @@ import type { Vector3 } from '../../../../core/math/vec';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Incident } from '../../../../makers/shared/light/gives';
 import type { Answer, Box, Spot } from '../../../../universe/address/faces';
+import type { VolumeBoundRecord } from '../march/layout';
 
 export interface AtmosphericBox extends Box {
   readonly radiusM?: number;
@@ -47,6 +48,7 @@ export interface CloudColumn {
 export interface Clouds {
   brick(box: AtmosphericBox, cellM: number): Answer<CloudBrick>;
   column(spot: Spot): Answer<CloudColumn>;
+  volume?(box: AtmosphericBox, eyeM: Vector3, bands: Bands, cellM: number): Answer<VolumeBoundRecord | undefined>;
 }
 
 declare module '../../../../universe/address/faces' {

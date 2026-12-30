@@ -1,4 +1,4 @@
-import { showerCover } from '../../../shared/particles/cover';
+import { showerCover } from '../../../../core/physics/matter/circulation';
 import type { VapourRecord } from '../records';
 import type { WeatherSample } from './column';
 import type { CloudLayer, StormCloud } from './cloud-kinds';

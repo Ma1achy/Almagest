@@ -333,7 +333,7 @@ async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
     let prevMarks: ProjectedMark[] | undefined;
     let prevSnap: CameraSnapshot | undefined;
 
-    const sampleAltitude = async (altM: number, startS: number) => {
+    const sampleAltitude = async (altM: number) => {
       const zKm = (radiusM + altM) / 1000;
       const at = {
         address: own.id,
@@ -343,8 +343,8 @@ async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
       } as GroundBody;
       let late = 0;
       let cells: ReturnType<typeof level.here> = [];
-      const runPass = (when: number | undefined) => {
-        ground.begin([], when);
+      const runPass = () => {
+        ground.begin();
         const flat = new FlatScene();
         cells = [...level.here(at, eye)];
         for (const cell of cells) {
@@ -354,12 +354,12 @@ async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
         ground.end();
       };
       for (let settle = 0; settle < 16; settle++) {
-        runPass(undefined);
+        runPass();
         late = ground.late;
         if (!late) break;
         await new Promise<void>(resolve => setImmediate(resolve));
       }
-      runPass(startS);
+      runPass();
       const snap: CameraSnapshot = {
         eyeMpc: [0, 0, zKm],
         right: [1, 0, 0],
@@ -392,7 +392,7 @@ async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
     };
 
     for (let step = 0; step < altitudes.length; step++) {
-      const sample = await sampleAltitude(altitudes[step]!, step + 1);
+      const sample = await sampleAltitude(altitudes[step]!);
       if (prevSnap && prevMarks) {
         comparisons.push(compareProjectedFrames(prevSnap, sample.snap, prevMarks, sample.marks, step));
         lateMs.push(sample.late > 0 ? 16.67 : 0);
@@ -403,8 +403,8 @@ async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
 
     let stillChanges = 0;
     if (prevSnap && prevMarks) {
-      for (const dt of [0.1, 0.5]) {
-        const still = await sampleAltitude(altitudes.at(-1)!, altitudes.length + 1 + dt);
+      for (let again = 0; again < 2; again++) {
+        const still = await sampleAltitude(altitudes.at(-1)!);
         const cmp = compareProjectedFrames(prevSnap, still.snap, prevMarks, still.marks, altitudes.length + 1);
         stillChanges += cmp.popCount + cmp.travelledMarks;
       }

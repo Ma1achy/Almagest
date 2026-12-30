@@ -4,8 +4,10 @@ import { madeBytes } from './buffers';
 
 export const MOST_BYTES = 256 * 2 ** 20;
 
-// source: shelf.ts store budget, a quarter in memory on desktop, a sixteenth on mobile
-export const memoryBytes = (mobile: boolean) => MOST_BYTES / (mobile ? 16 : 4);
+// source: a sixteenth of the 4 GB that a page and its workers share, for galaxies, plants, tiles and pages together, where galaxies and plants alone held 230 MB beside the ledger; an eighth of that on a phone
+export const memoryBytes = (mobile: boolean) => MOST_BYTES / (mobile ? 8 : 1);
+// source: ten minutes, longer than a flight to a star and back; the bytes set the limit before the hour does
+export const KEPT_MS = 600_000;
 
 // source: making-ahead, initial coarse reserve and speculative ceiling
 const COARSE = .2, GUESSES = .25;
@@ -60,6 +62,7 @@ export class Memory {
   }
 
   get bytes() { return this.held; }
+  has(key: string) { return this.entries.has(key); }
 
   usage() {
     const pinned = new Set<Entry>();
