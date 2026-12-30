@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { DRY } from '../../../../../src/engine/render/drawn/marks/dry';
+import { share } from '../../../../../src/engine/render/drawn/marks/hatch';
+import { MODES } from '../../../../../src/engine/render/drawn/marks/paper';
+import { DOTS, MOST } from '../../../../../src/engine/render/drawn/marks/tone';
 import { translate } from '../../../../../tools/build/twin.mjs';
 import { lookOf, shares, TONES, WAYS } from '../../../../../src/engine/render/drawn/looks/records';
 import { anchorsOf, ANCHOR_WORDS, LEVEL_LOW, seedOf } from '../../../../../src/engine/render/drawn/looks/uniforms';
@@ -106,4 +110,17 @@ describe('drawn looks over a made picture of ground, a tree and stars', () => {
     for (const row of rows) expect(row.per1000 / rows[1]!.per1000).toBeGreaterThan(.7);
     for (const row of rows) expect(row.per1000 / rows[1]!.per1000).toBeLessThan(1.4);
   }, 120_000);
+});
+
+describe('the numbers of the old ink and chalk', () => {
+  // source: old/ink-back, src/photometric/drawn: paper.ts, dry.ts, tone.ts, hatch.ts
+  it('are the ones the looks are made of', () => {
+    expect(MODES.ink).toMatchObject({ blend: 'multiply', grain: 1, vignette: 0, tooth: 0 });
+    expect(MODES.chalk.ink).toEqual([.925, .894, .824]);
+    expect(DRY.chalk).toEqual({ tooth: .92, most: .96, dust: .3, rub: 9, press: 1, soft: .16 });
+    expect([MOST, DOTS.ink, DOTS.dry]).toEqual([.92, [.45, .27], [.3, .2]]);
+    expect([share(1.1, 0, 2), share(1.1, 1, 2), share(.3, 1, 2)]).toEqual([.5, .6000000000000001, 0]);
+    const ink = shares(lookOf('ink'));
+    expect([ink[0], ink[1], ink[WAYS * (TONES - 1)], ink[WAYS * (TONES - 1) + 1]]).toEqual([0, 0, 1, 1]);
+  });
 });
