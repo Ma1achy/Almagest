@@ -12,7 +12,7 @@ struct WaterSeen { light: vec3f, lets: vec3f }
 var<private> sky_now: vec3f;
 fn sky_toward(d: vec3f, wide: f32) -> vec3f { return sky_now; }
 
-const WATER_PI = 3.14159265;
+const PI_L = 3.14159265;
 // source: IAU 2015 nominal solar radius over one astronomical unit
 const SUN_DISC_RAD = 0.00465;
 
@@ -22,14 +22,14 @@ fn water_east(up: vec3f) -> vec3f { return normalize(cross(select(vec3f(0.0, 0.0
 fn water_froth(w: WaterAt, n: vec3f) -> vec3f {
   let mu = max(dot(n, w.sun), 0.0) * 0.7 + 0.3 * max(dot(w.up, w.sun), 0.0);
   let albedo = clamp(0.32 + 0.26 * w.fresh + 0.10 * w.foam, 0.08, 0.85);
-  return (w.beam * max(mu, 0.15) * step(0.0, dot(w.up, w.sun)) + w.sky) * albedo / WATER_PI;
+  return (w.beam * max(mu, 0.15) * step(0.0, dot(w.up, w.sun)) + w.sky) * albedo / PI_L;
 }
 // source: cloud/ocean-2 render.rs floe, snow not yet wetted blue
 fn water_floe(w: WaterAt) -> vec3f {
   let albedo = vec3f(0.86, 0.87, 0.885);
   let mu = max(dot(w.normal, w.sun), 0.0);
   let nz = dot(w.normal, w.up);
-  return albedo / WATER_PI * (w.beam * mu + w.sky * (0.5 + 0.5 * nz) + 0.3 * albedo * w.sky * (1.0 - nz));
+  return albedo / PI_L * (w.beam * mu + w.sky * (0.5 + 0.5 * nz) + 0.3 * albedo * w.sky * (1.0 - nz));
 }
 fn water_below_beam(w: WaterAt) -> vec3f {
   let high = max(dot(w.up, w.sun), 0.0);
@@ -42,14 +42,14 @@ fn water_below_cos(c: f32, ior: f32) -> f32 { return sqrt(max(1.0 - (1.0 - c * c
 fn water_above(w: WaterAt, toEye: vec3f) -> WaterSeen {
   let east = water_east(w.up);
   let north = cross(w.up, east);
-  sky_now = w.sky / WATER_PI;
+  sky_now = w.sky / PI_L;
   let half_ = 0.5 * w.spread;
   let m = water_mirror(w.up, w.normal, -toEye, vec3f(half_, half_, 0.0), w.ior, w.sun, w.beam, vec3f(1.0), SUN_DISC_RAD, east, north);
   let mirrored = m.w;
   let downCos = water_below_cos(max(dot(w.up, w.sun), 0.05), w.ior);
   let outCos = water_below_cos(max(dot(w.up, toEye), 0.05), w.ior);
   let lets = exp(-w.extinction * w.depthM * (1.0 / downCos + 1.0 / outCos));
-  let body = w.deep * water_below_beam(w) / WATER_PI * (1.0 - mirrored) / (w.ior * w.ior) * (1.0 - lets);
+  let body = w.deep * water_below_beam(w) / PI_L * (1.0 - mirrored) / (w.ior * w.ior) * (1.0 - lets);
   var light = m.rgb + body;
   var through = (1.0 - mirrored) * lets;
   let cover = clamp(w.foam, 0.0, 1.0);
@@ -68,14 +68,14 @@ fn water_under(w: WaterAt, toEye: vec3f, eyeM: f32) -> WaterSeen {
   if (dot(n, d) < 0.0) { n = -n; }
   let c = clamp(dot(n, d), 0.0, 1.0);
   let back = fresnel(c, 1.0 / w.ior);
-  let inside = w.deep * water_below_beam(w) / WATER_PI;
+  let inside = w.deep * water_below_beam(w) / PI_L;
   var light = back * inside;
   if (back < 1.0) {
     let exit_ = refract(d, -n, w.ior);
-    var through = w.sky / WATER_PI;
+    var through = w.sky / PI_L;
     let wide = 0.0033 + 1.2 * sqrt(0.5 * w.spread);
     let off = 1.0 - dot(exit_, w.sun);
-    if (off < 12.0 * wide * wide) { through += w.beam * exp(-off / (wide * wide)) / (WATER_PI * wide * wide); }
+    if (off < 12.0 * wide * wide) { through += w.beam * exp(-off / (wide * wide)) / (PI_L * wide * wide); }
     light += (1.0 - back) * w.ior * w.ior * through * (1.0 - clamp(w.ice, 0.0, 1.0));
   }
   light = mix(light, inside, clamp(w.foam, 0.0, 1.0) * 0.5);

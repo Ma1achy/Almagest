@@ -29,6 +29,7 @@ import { boiledCode } from '../../../../src/kinds/cosmos/birth-disc/belts/boiled
 import { fieldCode } from '../../../../src/kinds/cosmos/birth-disc/belts/rows';
 import { beltsCode } from '../../../../src/kinds/cosmos/birth-disc/belts';
 import { bakeCode } from '../../../../src/engine/render/matter/surface/tiles';
+import { waterCode } from '../../../../src/engine/render/waters/pass.gpu';
 import firstLightWgsl from '../../../../src/kinds/cosmos/primordial/background/first-light.wgsl?raw';
 import earlyWebWgsl from '../../../../src/kinds/cosmos/primordial/web/pass.wgsl?raw';
 import earlyDarkWgsl from '../../../../src/kinds/cosmos/primordial/web/dark.wgsl?raw';
@@ -59,5 +60,5 @@ export const shaders = (): Record<string, string> => ({
   'small-swarm': swarmWgsl,
   'study-planetary-build': PLANETARY_BUILD_WGSL, 'study-net-build': NET_BUILD_WGSL,
   warmth: heatCode, 'sea-froth': frothCode(),
-  'matter-tiles': bakeCode(), 'early-first-light': firstLightWgsl, 'early-web': srgbWgsl + earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-rays': raysCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
+  'matter-tiles': bakeCode(), water: waterCode(), 'early-first-light': firstLightWgsl, 'early-web': srgbWgsl + earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-rays': raysCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
 });
