@@ -2,7 +2,7 @@
 // #import ./waves.wgsl
 struct WaterVertex {
   point: Point,
-  table: f32, atM: vec2<f32>, depthM: f32,
+  table: f32, eastM: f32, northM: f32, depthM: f32,
   sun: vec3f, much: f32,
   beam: vec3f, foam: f32,
   sky: vec3f, fresh: f32,
@@ -31,7 +31,7 @@ struct WaterFragment {
   let w = waters[i];
   let v = views[w.point.frame];
   let toEyeM = ((v.origin - w.point.high) + (v.residual - w.point.low) + v.shift * v.back) * v.metres;
-  return WaterFragment(clip(w.point), toEyeM, normalize(w.point.high), w.atM, w.sun, vec4f(w.beam, w.foam), vec4f(w.sky, w.fresh),
+  return WaterFragment(clip(w.point), toEyeM, normalize(w.point.high), vec2f(w.eastM, w.northM), w.sun, vec4f(w.beam, w.foam), vec4f(w.sky, w.fresh),
     vec4f(w.extinction, w.ior), vec4f(w.deep, w.ice), vec2f(w.depthM, w.much), u32(w.table));
 }
 

@@ -101,7 +101,7 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       if (pictured) {
         let found = visit.waves.get(page);
         if (!found) {
-          found = pageWaves(visit.reading.value.water, visit.asked.moment, surface.value.pointsM);
+          found = pageWaves(visit.reading.value.water, visit.asked.moment, surface.value);
           visit.waves.set(page, found);
         }
         if (!found.ok) { faults.add(key + ' ' + answerWords(found.error)); return; }

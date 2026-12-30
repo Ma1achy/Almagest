@@ -47,7 +47,7 @@ function record(windMS: number, bedM: number) {
     return got.ok ? succeeded(got.value) : failed({ kind: 'outside-law', law: 'waters', says: got.error.kind } as const);
   } };
   const tile = valueOf(waterTile(page(bedM), water, (spot, reading) => waterLightAt({ incident }, spot, reading)));
-  const waves = valueOf(pageWaves(water, 0n, tile.pointsM));
+  const waves = valueOf(pageWaves(water, 0n, tile));
   let words: readonly number[] = [], faces = 0;
   waterFaces(tile, tile.pointsM, waves, 0, a => { faces++; words = words.length ? words : a.words; });
   expect(faces).toBeGreaterThan(0);
@@ -166,11 +166,11 @@ it('carries its corners from the worker to the page unchanged', () => {
   page_.apply(structuredClone({ spaces: made.spaces, edits: made.take(transfer) }, { transfer }));
   expect(page_.water.count).toBe(3 * open.faces);
   expect([...page_.water.floats.slice(8, WATER_VERTEX_WORDS)]).toEqual(open.corner.map(Math.fround));
-  expect([...page_.waves.floats.slice(0, 4 * open.waves.rows.length)]).toEqual(open.waves.rows.flat().map(Math.fround));
+  expect([...page_.waves.floats.slice(0, 4 * open.waves.rows.length)]).toEqual(open.waves.rows.flat().map(x => Math.fround(x) + 0));
 });
 
 it('adds each page\'s waves as the processor adds them, and spreads what is too fine for the pixel', () => {
-  const { waves, tile } = open, originM = tile.pointsM[tile.pointsM.length >> 1]!, toward = unit(originM);
+  const { waves } = open, originM = waves.originM, toward = unit(originM);
   const [east, north] = eastNorthAt(toward), radius = Math.hypot(...originM);
   const face = valueOf(openWaters({
     seed: 23, radiusM, gravityMS2: 9.8, ageGyr: 4.5, dayS: 86400, tiltRad: 0, waterShare: 0.7,

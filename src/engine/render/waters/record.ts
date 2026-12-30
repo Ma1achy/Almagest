@@ -27,9 +27,11 @@ export interface PageWaves {
   readonly rows: readonly (readonly [number, number, number, number])[];
 }
 
-// The waves about the middle of a page, as waves.wgsl's table has them.
-export function pageWaves(water: Waters, moment: Moment, pointsM: readonly Vector3[]): Answer<PageWaves> {
-  const originM = pointsM[pointsM.length >> 1]!;
+// The waves about the deepest of a page's corners, where most of them stand, as waves.wgsl's table has them.
+export function pageWaves(water: Waters, moment: Moment, tile: WaterTile): Answer<PageWaves> {
+  let deepest = 0;
+  tile.corners.forEach(({ clearanceM }, i) => { if (clearanceM > tile.corners[deepest]!.clearanceM) deepest = i; });
+  const originM = tile.pointsM[deepest]!;
   const direction = unit(originM);
   const found = water.at({ direction, cellM: EVERY_WAVE_M });
   if (!found.ok) return found;
