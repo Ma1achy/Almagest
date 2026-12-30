@@ -205,7 +205,7 @@ Every fifth seed has the optional hanging-islands rule on. All have imagined lif
 - `npm run rules`: 27 new breaches, the same 27 as on pr/bones-2.
 - `npm run validate:wgsl`: 297 files, 0 errors. `npm run promises`: 0.
 - `tests/unit/dead.test.ts`: one failure, in `engine/simulate/settlements/life-history.ts`, not touched.
-- `npm run test:unit` as a whole was not run.
+- `npm run test:unit` as a whole was not run. The alien life, records and floating-isle tests: 693 passed, 300 skipped by their own flag; the run ends with vitest timeouts of its own progress call (`onTaskUpdate`) on long tests, no test failing.
 
 ## Gone
 
