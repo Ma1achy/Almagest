@@ -5,12 +5,13 @@ import fresnel from '../../../core/physics/light/fresnel.wgsl?raw';
 import erf from '../../../core/math/integration/erf.wgsl?raw';
 import mirror from './mirror.wgsl?raw';
 import surfaceWgsl from './surface.wgsl?raw';
+import waves from './waves.wgsl?raw';
 import pass from './pass.wgsl?raw';
 import type { FlatFrame, Host } from '../frame/hosts';
 import type { Lease } from '../gpu/lease.gpu';
 import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import { NEAR_M } from '../debug-picture/view';
-import { uploadRows } from '../debug-picture/rows.gpu';
+import { uploadRows, type FlatRows } from '../debug-picture/rows.gpu';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 
 const SOURCES = {
@@ -19,6 +20,7 @@ const SOURCES = {
   'engine/render/waters/mirror.wgsl': mirror,
   'engine/render/waters/surface.wgsl': surfaceWgsl,
   'engine/render/waters/pass.wgsl': pass,
+  'engine/render/waters/waves.wgsl': waves,
 };
 
 export const waterCode = () => [flat, srgb, resolveWgslModule('engine/render/waters/pass.wgsl', SOURCES)].join('\n');
@@ -49,12 +51,13 @@ class WaterHost implements Host<FlatFrame> {
   readonly reusable = true;
   readonly chipMs = null;
   private rows?: GPUBuffer;
+  private modes?: GPUBuffer;
   private exposure?: GPUBuffer;
   private readonly word = new Float32Array(4);
   drawnRows = 0;
   constructor(private readonly device: GPUDevice, private readonly ready: Ready) {}
   get needs() { return this.ready.ok ? ['scene', 'surface', 'views', 'pass'] as const : []; }
-  get bytes() { return (this.rows?.size ?? 0) + (this.exposure?.size ?? 0); }
+  get bytes() { return (this.rows?.size ?? 0) + (this.modes?.size ?? 0) + (this.exposure?.size ?? 0); }
 
   private tell(frame: FlatFrame, text: string) {
     const faults = frame.reading?.faults;
@@ -64,19 +67,24 @@ class WaterHost implements Host<FlatFrame> {
 
   prepare(frame: FlatFrame) {
     this.drawnRows = 0;
-    const { water } = frame.scene;
+    const { water, waves } = frame.scene;
     if (!water.count) return false;
     if (!this.ready.ok) return this.tell(frame, 'Water ' + this.ready.error.message);
     const { device } = this;
-    if (water.bytes > Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize))
+    if (Math.max(water.bytes, waves.bytes) > Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize))
       return this.tell(frame, 'Water draw fewer corners than ' + water.count + ' on this device');
     const sent = attempt(() => {
-      const fresh = !this.rows || water.bytes > this.rows.size;
-      if (fresh) {
-        this.rows?.destroy();
-        this.rows = device.createBuffer({ label: 'Water corners', size: water.bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-      }
-      uploadRows(water, device.queue, this.rows!, fresh);
+      const upload = (buffer: GPUBuffer | undefined, rows: FlatRows, label: string) => {
+        const fresh = !buffer || rows.bytes > buffer.size;
+        if (fresh) {
+          buffer?.destroy();
+          buffer = device.createBuffer({ label, size: rows.bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        }
+        uploadRows(rows, device.queue, buffer!, fresh);
+        return buffer!;
+      };
+      this.rows = upload(this.rows, water, 'Water corners');
+      this.modes = upload(this.modes, waves, 'Water waves');
       this.exposure ??= device.createBuffer({ label: 'Water exposure', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     }, deviceFault);
     if (!sent.ok) return this.tell(frame, 'Water device error. ' + String(sent.error.cause));
@@ -94,12 +102,12 @@ class WaterHost implements Host<FlatFrame> {
       this.device.queue.writeBuffer(this.exposure!, 0, this.word);
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: views } }, { binding: 4, resource: { buffer: this.rows! } }, { binding: 5, resource: { buffer: this.exposure! } },
+        { binding: 0, resource: { buffer: views } }, { binding: 4, resource: { buffer: this.rows! } }, { binding: 5, resource: { buffer: this.exposure! } }, { binding: 6, resource: { buffer: this.modes! } },
       ] }));
       pass.draw(frame.scene.water.count);
     }, deviceFault);
     return drawn.ok || this.tell(frame, 'Water device error. ' + String(drawn.error.cause));
   }
 
-  destroy() { this.rows?.destroy(); this.exposure?.destroy(); }
+  destroy() { this.rows?.destroy(); this.modes?.destroy(); this.exposure?.destroy(); }
 }

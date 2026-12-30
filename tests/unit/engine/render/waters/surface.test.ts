@@ -3,12 +3,13 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { CELLS, direction, nodeAt } from '../../../../../src/core/math/geometry/cube';
 import { scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { fresnel } from '../../../../../src/core/physics/light/fresnel.twin';
-import { succeeded } from '../../../../../src/core/result';
+import { failed, succeeded } from '../../../../../src/core/result';
+import type { Spot } from '../../../../../src/universe/address/faces';
 import { FlatScene, WATER_VERTEX_WORDS } from '../../../../../src/engine/render/debug-picture/scene';
 import { GROUND_SIDE } from '../../../../../src/engine/render/debug-picture/sphere';
 import { resolveWgslModule } from '../../../../../src/engine/render/gpu/wgsl-modules';
 import type { GroundSamples } from '../../../../../src/engine/render/matter/gives';
-import { waterFaces } from '../../../../../src/engine/render/waters/record';
+import { pageWaves, waterFaces } from '../../../../../src/engine/render/waters/record';
 import { waterTile } from '../../../../../src/engine/render/waters/tile';
 import { openWaters } from '../../../../../src/makers/land/waters/face';
 import { waterLightAt } from '../../../../../src/makers/land/waters/light/incident';
@@ -16,6 +17,9 @@ import erf from '../../../../../src/core/math/integration/erf.wgsl?raw';
 import fresnelWgsl from '../../../../../src/core/physics/light/fresnel.wgsl?raw';
 import mirror from '../../../../../src/engine/render/waters/mirror.wgsl?raw';
 import surface from '../../../../../src/engine/render/waters/surface.wgsl?raw';
+import wavesWgsl from '../../../../../src/engine/render/waters/waves.wgsl?raw';
+import { eastNorthAt } from '../../../../../src/makers/land/waters/compass';
+import { evaluate3DLatticeModes, latticeSizeM } from '../../../../../src/makers/land/waters/sea/wave-modes';
 import { valueOf } from '../../../names/value';
 
 const radiusM = 6_000_000;
@@ -38,14 +42,19 @@ function record(windMS: number, bedM: number) {
     climateAt: () => ({ warmthK: 288, windEastMS: windMS, windNorthMS: 0, rainMYr: 1, currentWarmingK: 0, inlandShare: 0 }),
   }));
   const incident = () => succeeded({ directNmgy: [100, 100, 100] as Vector3, sun: sunUp, angularRadiusRad: 0.00465, shadow: 0, skyNmgy: [20, 25, 35] as Vector3 });
-  const tile = valueOf(waterTile(page(bedM), { at: spot => {
+  const water = { at: (spot: Spot) => {
     const got = face.at({ dir: spot.direction, footprintM: spot.cellM }, 0n);
-    return got.ok ? succeeded(got.value) : (() => { throw new Error(got.error.kind); })();
-  } }, (spot, water) => waterLightAt({ incident }, spot, water)));
+    return got.ok ? succeeded(got.value) : failed({ kind: 'outside-law', law: 'waters', says: got.error.kind } as const);
+  } };
+  const tile = valueOf(waterTile(page(bedM), water, (spot, reading) => waterLightAt({ incident }, spot, reading)));
+  const waves = valueOf(pageWaves(water, 0n, tile.pointsM));
   let words: readonly number[] = [], faces = 0;
-  waterFaces(tile, tile.pointsM, a => { faces++; words = words.length ? words : a.words; });
+  waterFaces(tile, tile.pointsM, waves, 0, a => { faces++; words = words.length ? words : a.words; });
   expect(faces).toBeGreaterThan(0);
-  return { words, faces, tile };
+  // As the eye sees it from so far that every wave is in the spread: level water, and the slopes of all its waves.
+  const much = words[7]!, spread = much * much * waves.rows.slice(2).reduce((s, m) => s + 0.5 * (m[0] ** 2 + m[1] ** 2) * m[2] ** 2, waves.rows[0]![3]);
+  const level = [...unit(tile.pointsM[0]!), words[3]!, words[4]!, words[5]!, words[6]!, spread, ...words.slice(8)];
+  return { words: level, corner: words, faces, tile, waves };
 }
 
 const sources = { 'core/math/integration/erf.wgsl': erf, 'core/physics/light/fresnel.wgsl': fresnelWgsl, 'engine/render/waters/mirror.wgsl': mirror, 'engine/render/waters/surface.wgsl': surface };
@@ -91,7 +100,7 @@ it('holds what the corners of each water are', () => {
   expect(all.surf.depthM).toBeLessThan(3);
   expect(all.open.spread).toBeGreaterThan(all.still.spread);
   expect(all.surf.foam).toBeGreaterThan(all.still.foam);
-  expect(WATER_VERTEX_WORDS).toBe(8 + open.words.length);
+  expect(WATER_VERTEX_WORDS).toBe(8 + open.corner.length);
 });
 
 it.each([['open sea', open], ['surf', surf], ['still water', still], ['broken water', fall]] as const)(
@@ -151,9 +160,51 @@ it('from below shows the old sea\'s bright circle: sky inside it, the water mirr
 
 it('carries its corners from the worker to the page unchanged', () => {
   const made = new FlatScene(), page_ = new FlatScene();
-  waterFaces(open.tile, open.tile.pointsM, (a, b, c) => { for (const v of [a, b, c]) made.waterVertex(0, v.pointM, v.words); });
+  const table = made.waveTable(open.waves.rows);
+  waterFaces(open.tile, open.tile.pointsM, open.waves, table, (a, b, c) => { for (const v of [a, b, c]) made.waterVertex(0, v.pointM, v.words); });
   const transfer: ArrayBuffer[] = [];
   page_.apply(structuredClone({ spaces: made.spaces, edits: made.take(transfer) }, { transfer }));
   expect(page_.water.count).toBe(3 * open.faces);
-  expect([...page_.water.floats.slice(8, WATER_VERTEX_WORDS)]).toEqual(open.words.map(Math.fround));
+  expect([...page_.water.floats.slice(8, WATER_VERTEX_WORDS)]).toEqual(open.corner.map(Math.fround));
+  expect([...page_.waves.floats.slice(0, 4 * open.waves.rows.length)]).toEqual(open.waves.rows.flat().map(Math.fround));
+});
+
+it('adds each page\'s waves as the processor adds them, and spreads what is too fine for the pixel', () => {
+  const { waves, tile } = open, originM = tile.pointsM[tile.pointsM.length >> 1]!, toward = unit(originM);
+  const [east, north] = eastNorthAt(toward), radius = Math.hypot(...originM);
+  const face = valueOf(openWaters({
+    seed: 23, radiusM, gravityMS2: 9.8, ageGyr: 4.5, dayS: 86400, tiltRad: 0, waterShare: 0.7,
+    warmthK: 288, pressurePa: 101325, airMolarMassKgMol: 0.029, bedHeightM: () => -100,
+    climateAt: () => ({ warmthK: 288, windEastMS: 10, windNorthMS: 0, rainMYr: 1, currentWarmingK: 0, inlandShare: 0 }),
+  }));
+  const { wave } = valueOf(face.at({ dir: toward, footprintM: 0.02 }, 0n));
+  const steep = (m: (typeof wave.modes)[number]) => m.kPerM * m.shoalKScale * m.ampM * m.weight;
+  const kept = [...wave.modes].sort((a, b) => steep(b) - steep(a)).slice(0, 48).map(m => ({ ...m, ampM: m.ampM * m.weight, weight: 1 }));
+  const spots = [[0, 0], [1.5, -2], [6, 3], [-11, 7], [20, 25]] as const;
+  const rows = new Float32Array(waves.rows.flat());
+  const code = `@group(0) @binding(0) var<storage, read> seaModes: array<vec4f>;
+@group(0) @binding(1) var<storage, read> spots: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> answer: array<vec4f>;
+${wavesWgsl}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = spots[id.x]; let s = sea_tilt(0u, p.xy, p.z, 1.0); answer[id.x] = vec4f(s.slope, s.spread, 0.0); }`;
+  const read = (given: number[]) => {
+    const out = new Float32Array(given.length);
+    new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', [given.length / 4, 1, 1], { 0: { 0: rows, 1: new Float32Array(given), 2: out } });
+    return out;
+  };
+  const out = read(spots.flatMap(([e, n]) => [e, n, 0.001, 0]));
+  let worst = 0, most = 0;
+  spots.forEach(([e, n], i) => {
+    const pointM = [0, 1, 2].map(c => toward[c]! * radius + east[c]! * e + north[c]! * n) as Vector3;
+    const old = evaluate3DLatticeModes(pointM, latticeSizeM(radius), east, north, wave.seed, kept, 0n, true);
+    worst = Math.max(worst, Math.abs(out[4 * i]! - old.slopeEast), Math.abs(out[4 * i + 1]! - old.slopeNorth));
+    most = Math.max(most, Math.hypot(old.slopeEast, old.slopeNorth));
+  });
+  console.log('per pixel and processor slopes differ by', worst.toExponential(2), 'of slopes up to', most.toFixed(3));
+  expect(most).toBeGreaterThan(0.03);
+  expect(worst).toBeLessThan(0.02 * most);
+  const far = read([0, 0, 1e5, 0]);
+  expect([far[0], far[1]]).toEqual([0, 0]);
+  expect(far[2]! / wave.totalSlopeVariance).toBeGreaterThan(0.95);
+  expect(far[2]! / wave.totalSlopeVariance).toBeLessThan(1.05);
 });

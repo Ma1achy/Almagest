@@ -177,7 +177,7 @@ export class FlatHost implements Host<FlatFrame> {
       || force || resize || this.redirected;
     let changed = views.changed || this.refresh;
     for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
-    changed ||= scene.spectra.changed || scene.water.changed;
+    changed ||= scene.spectra.changed || scene.water.changed || scene.waves.changed;
     const guests = this.picture.readings.length > 0;
     const previousReading = this.prepared?.reading;
     const sameSelection = previousReading === frame.reading || (frame.reading?.selectionId !== undefined &&

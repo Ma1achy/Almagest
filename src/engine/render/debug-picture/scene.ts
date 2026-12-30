@@ -45,6 +45,7 @@ export class FlatScene {
   litStars = false;
   readonly soil = new FlatRows(SOIL_WORDS);
   readonly water = new FlatRows(WATER_VERTEX_WORDS);
+  readonly waves = new FlatRows(4);
   readonly soilSlots = new Map<Uint32Array, number>();
   readonly spectra = new Spectra();
   readonly marks = new FlatRows(12);
@@ -59,7 +60,7 @@ export class FlatScene {
   }
 
   take(transfer: ArrayBuffer[]) {
-    const groups = this.water.changed ? [...this.groups, this.spectra, this.soil, this.water] :
+    const groups = this.water.changed || this.waves.changed ? [...this.groups, this.spectra, this.soil, this.water, this.waves] :
       this.soil.changed ? [...this.groups, this.spectra, this.soil] : this.litStars || this.spectra.changed ? [...this.groups, this.spectra] : this.groups;
     return groups.map(rows => {
       const edit = rows.take();
@@ -73,13 +74,14 @@ export class FlatScene {
     for (const space of spaces) this.spaces.push(space);
     for (let i = 0; i < edits.length; i++) {
       const edit = edits[i];
-      if (edit) (this.groups[i] ?? [this.spectra, this.soil, this.water][i - this.groups.length]!).apply(edit);
+      if (edit) (this.groups[i] ?? [this.spectra, this.soil, this.water, this.waves][i - this.groups.length]!).apply(edit);
     }
   }
 
   clear() {
     this.soil.clear();
     this.water.clear();
+    this.waves.clear();
     this.spectra.clear();
     this.spaces.length = 0;
     for (let i = 0; i < this.groups.length; i++) this.groups[i]!.clear();
@@ -140,6 +142,23 @@ export class FlatScene {
       if (this.owners) this.own(r, i);
       if (position(r, i, frame, xyz, o, colour)) r.dirty(i);
     }
+  }
+
+  // A page's table of waves (waves.wgsl); says where it starts.
+  waveTable(rows: readonly (readonly number[])[]) {
+    const r = this.waves, start = r.count;
+    for (const row of rows) {
+      const i = r.next(), f = r.floats;
+      let changed = false;
+      for (let k = 0; k < 4; k++) {
+        const x = Math.fround(row[k]!);
+        if (f[i + k] === x) continue;
+        f[i + k] = x;
+        changed = true;
+      }
+      if (changed) r.dirty(i);
+    }
+    return start;
   }
 
   // A corner of a water face: a point, then the words pass.wgsl's WaterVertex holds after it.

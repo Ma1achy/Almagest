@@ -10,7 +10,7 @@ import type { OpenWorld, WorldHost } from '../level/open-world';
 import type { Cell, Extent, WorldLevel } from '../level/world';
 import type { GroundSamples } from '../matter/gives';
 import { drawWaterTile, enteringLightNmgy, waterView } from './mesh';
-import { waterFaces } from './record';
+import { pageWaves, waterFaces, type PageWaves } from './record';
 import { waterTile, type WaterTile } from './tile';
 import { lowerWater, type DrawTile, type WaterUnderlay } from './underlay';
 
@@ -22,6 +22,7 @@ interface SurfaceReading {
 interface WetVisit {
   readonly asked: PlaceAsked;
   readonly tiles: WeakMap<GroundSamples, Answer<WaterTile>>;
+  readonly waves: WeakMap<GroundSamples, Answer<PageWaves>>;
   readonly lit: boolean;
   reading?: Answer<SurfaceReading>;
 }
@@ -31,6 +32,7 @@ interface GroundCell extends Cell {
   readonly frame?: Frame;
 }
 interface WaterCell extends DrawTile {
+  readonly waves?: PageWaves;
   readonly pictureKey: string;
   readonly size: Extent;
 }
@@ -41,7 +43,7 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
   const waters = face.value;
   const visits = new Map<string, WetVisit>();
   const seen = new Set<string>();
-  const selected: DrawTile[] = [];
+  const selected: (DrawTile & { waves?: PageWaves })[] = [];
   const waiting = new Set<string>();
   const faults = new Set<string>();
   let active: ReturnType<typeof waterView>;
@@ -79,7 +81,7 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       seen.add(address);
       let visit = visits.get(address);
       if (!visit) {
-        visit = { asked: { address, moment: eye.time }, lit: pictured || active === 'light', tiles: new WeakMap() };
+        visit = { asked: { address, moment: eye.time }, lit: pictured || active === 'light', tiles: new WeakMap(), waves: new WeakMap() };
         visits.set(address, visit);
         heard(open(visit), 'Read waters at ' + address);
       }
@@ -95,8 +97,18 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
         visit.tiles.set(page, surface);
       }
       if (!surface.ok) { faults.add(key + ' ' + answerWords(surface.error)); return; }
+      let waves: PageWaves | undefined;
+      if (pictured) {
+        let found = visit.waves.get(page);
+        if (!found) {
+          found = pageWaves(visit.reading.value.water, visit.asked.moment, surface.value.pointsM);
+          visit.waves.set(page, found);
+        }
+        if (!found.ok) { faults.add(key + ' ' + answerWords(found.error)); return; }
+        waves = found.value;
+      }
       yield { address: placeKey({ ...place.value, thing: 'water' }), pictureKey: key, body: address,
-        frame: parent.frame, page, tile: surface.value, size: parent.patch };
+        frame: parent.frame, page, tile: surface.value, waves, size: parent.patch };
     },
     size: ({ size }) => size,
     children: () => [],
@@ -123,10 +135,11 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       if (!pictured || !selected.length) return;
       const under = lowerWater(selected, underlay);
       const previous = out.by;
-      selected.forEach(({ address, frame, tile }, slot) => {
+      selected.forEach(({ address, frame, tile, waves }, slot) => {
+        if (!waves) return;
         out.by = address;
-        const space = out.space(frame);
-        waterFaces(tile, under.mesh(slot, tile.pointsM), (a, b, c) => {
+        const space = out.space(frame), table = out.waveTable(waves.rows);
+        waterFaces(tile, under.mesh(slot, tile.pointsM), waves, table, (a, b, c) => {
           for (const { pointM, words } of [a, b, c]) out.waterVertex(space, pointM, words);
         });
       });
