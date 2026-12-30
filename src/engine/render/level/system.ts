@@ -4,7 +4,7 @@ import { catalogueAddress } from '../../../universe/catalogue/address';
 import type { StarSystem } from '../../../universe/systems/record';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { broken } from '../../../core/result';
-import type { Frame, Vec3 } from '../../../core/physics/frames/coordinates';
+import { convertVector, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { radiance } from '../../../core/physics/light/planck';
 import type { BodyScene, Sphere } from '../../simulate/worlds/scene';
 import { ball, ring } from '../debug-picture/sphere';
@@ -28,7 +28,33 @@ export interface GroundBody extends Cell {
   own?: Frame;
   distanceM: number;
   ring: boolean;
+  /** The world's picture address, for a ring that belongs to it. */
+  globe?: string;
+  family?: RingFamily;
   view?: { eye: Vec3; axes: [Vec3, Vec3, Vec3]; widthPx: number; heightPx: number; focalPx: number };
+}
+
+/** What lights a ring and crosses it, in metres in the system's frame. */
+export interface RingFamily {
+  eyeM: Vec3;
+  pole: Vec3;
+  suns: readonly (Pick<Sphere, 'position' | 'radiusM' | 'temperatureK'> & { key: string })[];
+  moons: readonly Pick<Sphere, 'position' | 'radiusM'>[];
+}
+
+// source: ESTIMATE, a moon farther out than this casts no shadow that reaches a ring
+const NEAR_RADII = 100;
+
+function familyOf(of: Sphere, scene: BodyScene, frame: Frame, eyeM: Vec3, keyOf: (sphere: Sphere) => string | undefined): RingFamily {
+  const turned = of.planet || of.spin?.axes;
+  const pole = turned ? convertVector([0, 0, 1], frame, scene.frame) : of.spin?.pole ?? [0, 0, 1];
+  const suns = scene.spheres.flatMap(sun => {
+    const key = sun.albedo === undefined && sun.temperatureK > 0 && !sun.hole ? keyOf(sun) : undefined;
+    return key ? [{ position: sun.position, radiusM: sun.radiusM, temperatureK: sun.temperatureK, key }] : [];
+  });
+  const moons = scene.spheres.filter(moon => moon.moon && moon !== of && Math.hypot(...moon.position.map((x, i) => x - of.position[i]!)) < NEAR_RADII * of.radiusM)
+    .sort((a, b) => b.radiusM - a.radiusM || (a.id < b.id ? -1 : 1));
+  return { eyeM, pole: pole as Vec3, suns, moons };
 }
 
 // source: body/shaders/trace.wgsl, radius at which land is read
@@ -85,7 +111,11 @@ export function systems(leastPx: ((sun: boolean) => number) | undefined, groundA
         chart?.spheres.set(sphere.id, sphere);
         if (resolved) chart?.resolved.add(sphere.id);
         yield body;
-        if (own && sphere.ring && resolved) yield { ...body, address: address + '/ring', pictureKey: undefined, ring: true };
+        if (own && sphere.ring && resolved) {
+          const keyOf = (sun: Sphere) => galaxy && star ? placeKey({ galaxy, star, body: sun.id }) : undefined;
+          yield { ...body, address: address + '/ring', pictureKey: undefined, ring: true, globe: body.pictureKey,
+            family: familyOf(sphere, scene, own, local.eye as Vec3, keyOf) };
+        }
       }
     },
     size({ sphere, distanceM, ring }) {

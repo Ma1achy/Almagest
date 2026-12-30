@@ -1,5 +1,5 @@
 import { each } from '../../../core/math/geometry/components';
-import { add, len, scale, sub, type Vector3 } from '../../../core/math/vec';
+import { add, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
@@ -46,6 +46,15 @@ export class Collector {
         out.add({ kind: 'point', address, centreM, radiusM: 0, irradianceWm2: flux });
       }
     }
+    const shaded = new Map<string, number>();
+    for (const [i, space] of spaces.entries()) for (const ring of space.rings ?? []) {
+      const part = axes[i]!, centreM = part.camera(sub(ring.centreM, part.eye)), away = sub(ring.sunM, ring.centreM), distanceM = len(away);
+      const moons = ring.sheet.moons.map(moon => ({ centre: part.camera(moon.centre as Vector3), radius: moon.radius }));
+      shaded.set(ring.globe, out.rings.length);
+      out.add({ kind: 'ring', address: ring.address, emitterId: out.emitterId(ring.address), centreM, pole: unit(part.camera(ring.pole as Vector3)),
+        sunDir: unit(part.camera(away)), sunWidth: ring.sunRadiusM / distanceM, irradianceWm2: each(c => irradianceWm2(ring.sunW[c]!, distanceM)),
+        sheet: { ...ring.sheet, moons } });
+    }
     for (const [i, space] of spaces.entries()) {
       const part = axes[i]!;
       if (space.cloudBricks) for (const brick of space.cloudBricks) {
@@ -61,6 +70,7 @@ export class Collector {
           centreM,
           radiusM,
           irradianceWm2: each(c => irradianceWm2(watts[c]!, distanceM)),
+          ringShade: shaded.get(address),
         });
       }
     }

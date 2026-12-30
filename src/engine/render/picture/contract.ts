@@ -4,6 +4,7 @@ import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { Answer } from '../../../universe/address/faces';
 import type { LitBrick } from '../volume/clouds/samples';
 import type { Channels } from './bands';
+import type { RingPlace, RingSheet } from './ring';
 
 export interface Projection {
   readonly width: number;
@@ -85,6 +86,14 @@ export interface PointGiver {
   readonly transparent?: boolean;
   readonly lampOnly?: boolean;
   readonly motionPx?: readonly [number, number];
+  readonly ringShade?: number;
+}
+
+export interface RingGiver extends RingPlace {
+  readonly kind: 'ring';
+  readonly address: string;
+  readonly emitterId?: number;
+  readonly sheet: RingSheet;
 }
 
 export interface FarLightGiver {
@@ -108,7 +117,8 @@ export type LightGiver =
   | CloudBrickGiver
   | AtmosphereGiver
   | PointGiver
-  | FarLightGiver;
+  | FarLightGiver
+  | RingGiver;
 
 export interface SurfaceHitGrid {
   readonly width: number;
@@ -148,6 +158,7 @@ export class LightScene {
   readonly clouds: CloudBrickGiver[] = [];
   readonly atmospheres: AtmosphereGiver[] = [];
   readonly points: PointGiver[] = [];
+  readonly rings: RingGiver[] = [];
   readonly far: FarLightGiver[] = [];
   readonly lamps: LampGiver[] = [];
   surfaceHits?: SurfaceHitGrid;
@@ -172,6 +183,7 @@ export class LightScene {
       case 'atmosphere': this.atmospheres.push(giver); break;
       case 'point': this.points.push(giver); break;
       case 'far': this.far.push(giver); break;
+      case 'ring': this.rings.push(giver); break;
     }
   }
 

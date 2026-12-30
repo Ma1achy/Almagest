@@ -1,11 +1,12 @@
 import phase from '../shaders/phase.wgsl?raw';
 import srgb from '../shaders/srgb.wgsl?raw';
 import compose from './compose.wgsl?raw';
+import ringLaw from './ring-law.wgsl?raw';
 import expose from './expose.wgsl?raw';
 import screen from './screen.wgsl?raw';
 import { DEFAULT_METER, NEUTRAL_FILM, filmCurveWords, type Exposure, type NeutralFilmRecord } from './camera';
 
-export const composeCode = () => [phase, compose].join('\n');
+export const composeCode = () => [phase, ringLaw, compose].join('\n');
 export const exposeCode = () => [srgb, expose].join('\n');
 export const screenCode = () => screen;
 

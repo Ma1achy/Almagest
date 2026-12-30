@@ -5,7 +5,8 @@ import type { Answer } from '../../../universe/address/faces';
 import { VT_INTERIOR } from '../../../universe/web/lattice';
 import { discArea } from '../camera/meter/subject';
 import type { FlatView } from '../debug-picture/view';
-import type { Bounds, LightScene, Projection } from './contract';
+import type { Bounds, LightScene, Projection, RingGiver } from './contract';
+import { RING_MOONS, ringAxes } from './ring';
 import { bounds, frameSight } from './projection';
 import { projectCameraBox, projectCameraPoints } from './reference';
 
@@ -22,6 +23,7 @@ export const PRIM_KIND = {
   atmosphere: 6,
   surfaceSphere: 7,
   surfaceTriangle: 8,
+  ring: 9,
 } as const;
 
 export interface PackedLightScene {
@@ -81,6 +83,32 @@ function clipBounds(rect: Bounds | undefined, width: number, height: number): { 
 interface TileItem {
   readonly entry: number;
   readonly nearM: number;
+}
+
+/** One ring as the compose shader reads it: its head, its moons, then its tables, from `off` in the primitives. */
+function pushRing(prims: number[], ring: RingGiver, emitterId: number): number {
+  const off = prims.length >>> 2, { sheet, centreM, pole, sunDir, sunWidth, irradianceWm2 } = ring;
+  const [ex, ey] = ringAxes(pole), head = 10 + RING_MOONS;
+  const looks = head, means = looks + sheet.looks.length / 4, edge = means + sheet.means.length / 4;
+  const push = (a: number, b: number, c: number, d: number) => { prims.push(a, b, c, d); };
+  push(centreM[0], centreM[1], centreM[2], sheet.radiusM);
+  push(pole[0], pole[1], pole[2], sheet.r0);
+  push(sheet.wide, u32AsF32(sheet.across), sheet.tall, sheet.haze);
+  push(ex[0], ex[1], ex[2], sunWidth);
+  push(ey[0], ey[1], ey[2], u32AsF32(emitterId));
+  push(sunDir[0], sunDir[1], sunDir[2], 0);
+  push(irradianceWm2[0], irradianceWm2[1], irradianceWm2[2], 0);
+  push(sheet.dust[0], sheet.dust[1], sheet.dust[2], 0);
+  push(sheet.stonesScale, sheet.stonesLaw.power, sheet.stonesLaw.surge, u32AsF32(Math.min(sheet.moons.length, RING_MOONS)));
+  push(u32AsF32(off + looks), u32AsF32(sheet.rungs.first), u32AsF32(sheet.rungs.each), u32AsF32(sheet.rungs.held));
+  for (let i = 0; i < RING_MOONS; i++) {
+    const moon = sheet.moons[i];
+    push(moon?.centre[0] ?? 0, moon?.centre[1] ?? 0, moon?.centre[2] ?? 0, moon?.radius ?? 0);
+  }
+  for (const table of [sheet.looks, sheet.means, sheet.edge]) for (let i = 0; i < table.length; i++) prims.push(table[i]!);
+  prims[off * 4 + 4 * 6 + 3] = u32AsF32(off + means);
+  prims[off * 4 + 4 * 7 + 3] = u32AsF32(off + edge);
+  return off;
 }
 
 export function packLightScene(
@@ -280,6 +308,13 @@ export function packLightScene(
     bin(PRIM_KIND.atmosphere, off, clipped, Math.max(0, len(air.centreM) - topM));
   }
 
+  const ringAt = scene.rings.map(ring => {
+    const clipped = clipBounds(projectCameraBox(scene.view, ring.centreM, ring.sheet.radiusM * (ring.sheet.r0 + ring.sheet.wide)), width, height);
+    const off = pushRing(prims, ring, ring.emitterId ?? scene.emitterId(ring.address));
+    if (clipped) bin(PRIM_KIND.ring, off, clipped, Math.max(0, len(ring.centreM) - ring.sheet.radiusM * (ring.sheet.r0 + ring.sheet.wide)));
+    return off;
+  });
+
   for (const pt of scene.points) {
     if (pt.lampOnly) continue;
     const [x, y, depthM] = pt.centreM;
@@ -329,6 +364,8 @@ export function packLightScene(
     pushVec4(pt.centreM[0], pt.centreM[1], pt.centreM[2], pt.radiusM);
     pushVec4(pt.irradianceWm2[0], pt.irradianceWm2[1], pt.irradianceWm2[2], u32AsF32(emitterId));
     pushVec4(whole, u32AsF32(flags), pt.motionPx?.[0] ?? 0, pt.motionPx?.[1] ?? 0);
+    const shade = pt.ringShade === undefined ? undefined : ringAt[pt.ringShade];
+    pushVec4(u32AsF32(shade === undefined ? 0 : shade + 1), 0, 0, 0);
     bin(PRIM_KIND.point, off, { left, top, right, bottom }, Math.max(0, distM - pt.radiusM));
   }
 

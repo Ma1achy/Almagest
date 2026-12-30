@@ -1,4 +1,5 @@
 // source: cloud/ringed-giants scene.py; planet radii
+// #import ../../../engine/render/picture/ring-law.wgsl
 struct Ring {
   pole: vec3f, ball: u32,
   east: vec3f, kind: u32,
@@ -22,8 +23,6 @@ struct Tilt {
 struct Rings { count: u32, first: u32, tilted: u32, firstSun: u32, list: array<Ring, 3>, tilts: array<Tilt, 4> }
 @group(0) @binding(17) var<uniform> rings: Rings;
 
-const RING_RUNGS = 32.0;
-const RING_LOW = 0.004;
 struct RingHit { t: f32, light: vec3f, pass_on: f32 }
 const RING_HITS = 11u;
 var<private> ring_hits: array<RingHit, 11>;
@@ -32,45 +31,6 @@ var<private> rings_left: u32;
 var<private> ring_pixel: f32;
 
 fn ring_texel(i: u32) -> vec4f { return table_texel(rings.first, i); }
-fn ring_rung(j: f32) -> f32 { return RING_LOW * pow(1.0 / RING_LOW, min(j / RING_RUNGS, 1.0)); }
-fn sq(x: f32) -> f32 { return x * x; }
-
-struct RingRow { a: vec4f, b: vec4f }
-fn ring_mean(first: u32, across: u32, a: f32, b: f32, w: f32) -> RingRow {
-  let l = u32(clamp(floor(log2(max(b - a, 1.0))) - 1.0, 0.0, log2(f32(across))));
-  let k = exp2(-f32(l));
-  let lo = a * k;
-  let hi = b * k;
-  let row = first + 2u * (2u * across - ((2u * across) >> l));
-  var o = RingRow();
-  for (var i = u32(lo); f32(i) < hi && i < (across >> l); i++) {
-    let part = min(hi, f32(i) + 1.0) - max(lo, f32(i));
-    o.a += part * ring_texel(row + 2u * i);
-    o.b += part * ring_texel(row + 2u * i + 1u);
-  }
-  o.a /= w * k;
-  o.b /= w * k;
-  return o;
-}
-fn ring_span(R: Ring, r: f32, w: f32) -> vec4f {
-  let n = f32(R.across);
-  let fine = n / R.wide;
-  let wide = max(w * fine, 1.0);
-  let mid = (r - R.r0) * fine;
-  let a = clamp(mid - 0.5 * wide, 0.0, n);
-  let b = clamp(mid + 0.5 * wide, 0.0, n);
-  return vec4f(a, b, (b - a) / wide, wide);
-}
-
-fn ring_rungs(k: vec4u, gap: u32, across: u32, span: vec4f, mu: f32) -> RingRow {
-  let u = clamp((log(mu / RING_LOW) / log(1.0 / RING_LOW) * RING_RUNGS - f32(k.y)) / f32(k.z), 0.0, f32(k.w - 1u));
-  let j = min(u32(u), k.w - 2u);
-  let low = ring_rung(f32(k.y + j * k.z));
-  let f = clamp((mu - low) / (ring_rung(f32(k.y + (j + 1u) * k.z)) - low), 0.0, 1.0);
-  let one = ring_mean(k.x + j * gap, across, span.x, span.y, span.w);
-  let two = ring_mean(k.x + (j + 1u) * gap, across, span.x, span.y, span.w);
-  return RingRow(mix(one.a, two.a, f), mix(one.b, two.b, f));
-}
 struct RingNear { span: vec4f, part: f32 }
 fn ring_near(R: Ring, r: f32, w: f32) -> RingNear {
   if (R.near_at.x == 0u) { return RingNear(vec4f(0.0), 0.0); }
@@ -177,20 +137,6 @@ fn ring_clumps(r: f32, phi: f32, w: f32, t: f32) -> f32 {
   return s;
 }
 
-fn ring_stones(R: Ring, c: f32) -> f32 {
-  let a = acos(clamp(c, -1.0, 1.0));
-  return R.law.x * pow(max(3.14159265 - a, 0.0), R.law.y) * (1.0 + R.law.z * exp(-a / 0.008) + 0.25 * exp(-a / 0.09));
-}
-fn ring_dust(c: f32) -> f32 {
-  var o = 0.0;
-  for (var i = 0u; i < 4u; i++) {
-    let g = array<vec2f, 4>(vec2f(0.985, 0.10), vec2f(0.93, 0.16), vec2f(0.70, 0.36), vec2f(0.15, 0.38))[i];
-    let e = 1.0 + g.x * g.x + 2.0 * g.x * c;
-    o += g.y * (1.0 - g.x * g.x) / (e * sqrt(e));
-  }
-  return o;
-}
-
 struct RingSeen { pass_on: f32, light: vec3f }
 const FORM_FAR = 0.0045;
 fn form_part(w: f32) -> f32 { return clamp((FORM_FAR - w) / 0.0015, 0.0, 1.0); }
@@ -209,7 +155,7 @@ fn ring_light(R: Ring, sun: u32, x: f32, y: f32, v: vec3f, s: vec3f, w: f32, for
   let g = turned.y * exp(form.deep);
   let at = turned.x + form.shift / RING_KM;
   let k = R.looks[sun];
-  let span = ring_span(R, at, w);
+  let span = ring_span(R.across, R.r0, R.wide, at, w);
   if (span.z <= 0.0 || k.w == 0u) { return RingSeen(1.0, vec3f(0.0)); }
   var rows = ring_rungs(k, R.gap, R.across, span, mu);
   rows.a.x += 1.0 - span.z;
@@ -223,7 +169,7 @@ fn ring_light(R: Ring, sun: u32, x: f32, y: f32, v: vec3f, s: vec3f, w: f32, for
   let c = dot(v, s);
   let whole = a.x;
   var T = whole;
-  var light = a.yzw * ring_stones(R, c) + R.dust * b.x * ring_dust(c) + b.yzw;
+  var light = a.yzw * ring_stones(R.law.xyz, c) + R.dust * b.x * ring_dust(c) + b.yzw;
   if (R.kind == 1u && (form.high != 0.0 || (abs(s.z) < 0.12 && form_tall(r * RING_KM))) && w < FORM_FAR) { light *= mix(1.0, ring_relief(r * RING_KM, phi, w * RING_KM, s, form.high), form_part(w)); }
   if (g != 1.0) {
     T = pow(max(T, 1e-9), g);
@@ -251,43 +197,12 @@ fn ring_light(R: Ring, sun: u32, x: f32, y: f32, v: vec3f, s: vec3f, w: f32, for
   return RingSeen(T, light);
 }
 
-// Share of the star seen past the planet, flattened and with air at its edge that bends light (Baum and Code 1953): five slices of the star's disc. width: the star's angular radius.
-fn ring_eclipse(R: Ring, p: vec3f, s: vec3f, width: f32) -> f32 {
-  let tall = vec3f(1.0, 1.0, R.law.w);
-  let q = p * tall;
-  let e_ = s * tall;
-  let d = -dot(q, e_) / dot(e_, e_);
-  if (d <= 0.0) { return 1.0; }
-  let e = length(q + d * e_) - 1.0;
-  let soft = width * d;
-  if (e > 40.0 * R.haze + soft) { return 1.0; }
-  if (e < -60.0 * R.haze - soft) { return 0.0; }
-  var o = 0.0;
-  for (var k = 0; k < 5; k++) {
-    let u = -0.8 + 0.4 * f32(k);
-    let f = ((e + u * soft) / R.haze + 60.0) / 100.0 * 2047.0;
-    let part = sqrt(1.0 - u * u) / 4.1716;
-    if (f <= 0.0) { continue; }
-    if (f >= 2047.0) { o += part; continue; }
-    let v = ring_texel(R.edge + u32(f));
-    o += part * mix(v.x, v.y, fract(f));
-  }
-  o = min(o, 1.0);
-  return select(1.0 - (1.0 - o) / (soft * soft), o, soft <= 1.0);
-}
 fn ring_moons(body: u32, at: vec3f, s: vec3f, width: f32) -> f32 {
   var o = 1.0;
   for (var j = 0u; j < view.balls; j++) {
     if (j == body || balls[j].star > 0.5) { continue; }
     let m = pairs[body * view.balls + j];
-    let to = m.xyz - at;
-    let d = dot(to, s);
-    if (d <= m.w) { continue; }
-    let off = length(to - d * s);
-    let p = d * width;
-    if (off > m.w + p) { continue; }
-    let t = clamp((m.w + p - off) / (2.0 * min(p, m.w)), 0.0, 1.0);
-    o *= 1.0 - min(1.0, sq(m.w / p)) * t * t * (3.0 - 2.0 * t);
+    o *= ring_moon_share(m.xyz - at, m.w, s, width);
   }
   return o;
 }
@@ -321,7 +236,7 @@ fn rings_shade(p: BodyPoint, src: u32, bare: Lit) -> Lit {
     let far = length(eye);
     let w = sqrt(0.5 * sq(ring_pixel * far / max(-dot(p.normal, eye) / far, 0.15) * ra / ms) + sq(1.6 * l.width * t * sqrt(sq(ra / ms) + 1.0)));
     let turned = ring_round(R, r, atan2(q.y, q.x));
-    let span = ring_span(R, turned.x, w);
+    let span = ring_span(R.across, R.r0, R.wide, turned.x, w);
     if (span.z <= 0.0) { continue; }
     let means = ring_mean(R.means, R.across, span.x, span.y, span.w);
     var g = turned.y;
@@ -381,10 +296,10 @@ fn rings_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
       let to_sun = ring_axes(R, way);
       let seen = ring_light(R, s, q.x, q.y, v, to_sun, w, form);
       pass_on = seen.pass_on;
-      var got = seen.light * ring_eclipse(R, vec3f(q.xy, 0.0), to_sun, star.w / far) * ring_moons(b.id, at, way, star.w / far);
+      var got = seen.light * ring_eclipse(R.edge, R.law.w, R.haze, vec3f(q.xy, 0.0), to_sun, star.w / far) * ring_moons(b.id, at, way, star.w / far);
       if (s == 0u) {
         let at = r + select(0.0, form.shift / RING_KM, form_tall(r * RING_KM));
-        let span = ring_span(R, at, w);
+        let span = ring_span(R.across, R.r0, R.wide, at, w);
         if (span.z > 0.0) {
           var sent = ring_mean(R.means, R.across, span.x, span.y, span.w).a.rgb;
           let near = ring_near(R, at, w);

@@ -10,9 +10,19 @@ import type { BareRequest } from '../../frame/choice';
 import type { GroundBody } from '../../level/system';
 import type { Cell, World, WorldLevel } from '../../level/world';
 import { powerW, type Channels } from '../../picture/bands';
+import type { RingSheet } from '../../picture/ring';
 
 export type BodyLightCollector = (body: GroundBody, out: FlatScene) => readonly string[] | undefined;
 const collectors = new WeakMap<object, BodyLightCollector>();
+
+/** A ring of a world as the light picture takes it: places in metres in the system's frame, the star's power in watts in each channel. */
+export interface RingLight { address: string; globe: string; centreM: Vec3; pole: Vec3; sunM: Vec3; sunRadiusM: number; sunW: Vec3; sheet: RingSheet }
+
+export function attachRingLight<T extends Cell, P extends Cell>(level: WorldLevel<T, P>, collect: BodyLightCollector): WorldLevel<T, P> {
+  ringCollected.set(level, collect);
+  return level;
+}
+const ringCollected = new WeakMap<object, BodyLightCollector>();
 
 export function attachBodyLight<T extends Cell, P extends Cell>(level: WorldLevel<T, P>, collect: BodyLightCollector): WorldLevel<T, P> {
   collectors.set(level, collect);
@@ -20,7 +30,7 @@ export function attachBodyLight<T extends Cell, P extends Cell>(level: WorldLeve
 }
 
 interface Emitter { galaxyAddress: string; address: string; positionM: Vec3; radiusM: number; watts: Vec3 }
-export interface BodySpace extends FlatSpace { emitters?: Emitter[] }
+export interface BodySpace extends FlatSpace { emitters?: Emitter[]; rings?: RingLight[] }
 interface Pending {
   used: boolean;
   moment: bigint;
@@ -91,13 +101,18 @@ export function withBodyLight(world: World): World {
   const systems = world.levels.systems;
   const level = world.levels.interstellar;
   const collect = level && collectors.get(level);
+  const ringed = Object.values(world.levels).flatMap(one => ringCollected.get(one) ?? []);
   if (!systems || !collect) return world;
   return { ...world, levels: { ...world.levels, systems: { ...systems,
     flat(item, eye, scene, radiusPx, errorPx) {
       const body = item as GroundBody;
       const before = scene.spectra.count;
       const late = systems.flat(item, eye, scene, radiusPx, errorPx);
-      if (body.ring || body.chart && !body.chart.resolved.has(body.sphere.id)) return late;
+      if (body.ring) {
+        const waited = ringed.flatMap(lay => lay(body, scene) ?? []);
+        return waited.length ? [...late ?? [], ...waited] : late;
+      }
+      if (body.chart && !body.chart.resolved.has(body.sphere.id)) return late;
       scene.spectra.discardAfter(before);
       const waiting = collect(body, scene);
       return waiting && late ? [...late, ...waiting] : waiting ?? late;

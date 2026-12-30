@@ -7,6 +7,7 @@ import { cloud } from './cloud';
 import type { AtmosphereGiver, Bounds, LightScene, Projection } from './contract';
 import { disc } from './disc';
 import { bounds, boxSpan, frameSight, sphere, type Sight } from './projection';
+import { ringAlong, ringOverGlobe } from './ring';
 import { Picture, type Radiance } from './target';
 
 const AIR_STEPS = 16;
@@ -232,8 +233,18 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
   for (const air of scene.atmospheres) {
     addAtmosphere(picture, air);
   }
+  for (const ring of scene.rings) {
+    const box = projectCameraBox(scene.view, ring.centreM, ring.sheet.radiusM * (ring.sheet.r0 + ring.sheet.wide));
+    picture.add((ray, x, y) => {
+      const seen = ringAlong(ring.sheet, ring, cameraRayDir(scene.view, x, y), scene.view.focalPx);
+      if (!seen) return;
+      const through: Vec3 = [seen.passes, seen.passes, seen.passes];
+      ray.add({ kind: 'surface', address: ring.address, emitterId: ring.emitterId, distanceM: seen.distanceM, radianceWm2Sr: seen.radianceWm2Sr, transmission: through });
+    }, box);
+  }
   for (const pt of scene.points) {
-    disc(picture, pt);
+    const ring = pt.ringShade === undefined ? undefined : scene.rings[pt.ringShade];
+    disc(picture, ring ? { ...pt, shaded: atM => ringOverGlobe(ring.sheet, ring, atM) } : pt);
   }
   if (scene.far.length) {
     const sum: Vec3 = [0, 0, 0];

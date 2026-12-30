@@ -1,4 +1,5 @@
 // #import ../shaders/phase.wgsl
+// #import ./ring-law.wgsl
 
 struct ComposeParams {
   width: u32, height: u32, tilePx: u32, firstTile: u32,
@@ -88,6 +89,7 @@ const KIND_CLOUD: u32 = 5u;
 const KIND_ATMOSPHERE: u32 = 6u;
 const KIND_SURFACE_SPHERE: u32 = 7u;
 const KIND_SURFACE_TRIANGLE: u32 = 8u;
+const KIND_RING: u32 = 9u;
 
 const ORDER_VOL_EXIT: u32 = 0u;
 const ORDER_CLOUD_EXIT: u32 = 1u;
@@ -295,6 +297,82 @@ fn pic_cloud_voxel(primOff: u32, layerIdx: u32, point: vec3f, heightM: f32) -> v
   }
   if (fract(z) == 0.0) { return low; }
   return mix(low, pic_cloud_plane(offset, side, axis, planeBase + stride, point), fract(z));
+}
+
+fn ring_texel(i: u32) -> vec4f { return prim_data[i]; }
+
+// A ring's head in the primitives: see pushRing in pack.ts.
+struct RingAt { hit: f32, at: vec3f, r: f32 }
+fn ring_cross(off: u32, dir: vec3f, start: vec3f) -> RingAt {
+  let centre = prim_data[off];
+  let pole = prim_data[off + 1u].xyz;
+  let down = dot(dir, pole);
+  if (abs(down) < 1e-9) { return RingAt(-1.0, vec3f(0.0), 0.0); }
+  let t = dot(centre.xyz - start, pole) / down;
+  if (!(t > 0.0)) { return RingAt(-1.0, vec3f(0.0), 0.0); }
+  let at = (start + dir * t - centre.xyz) / centre.w;
+  return RingAt(t, at, length(at - dot(at, pole) * pole));
+}
+
+struct RingSeen { distanceM: f32, radiance: vec3f, passes: f32 }
+fn ring_seen(off: u32, dir: vec3f, focalPx: f32) -> RingSeen {
+  let none = RingSeen(-1.0, vec3f(0.0), 1.0);
+  let c_ = ring_cross(off, dir, vec3f(0.0));
+  if (c_.hit < 0.0) { return none; }
+  let head = prim_data[off];
+  let v1 = prim_data[off + 1u];
+  let v2 = prim_data[off + 2u];
+  let ex = prim_data[off + 3u];
+  let ey = prim_data[off + 4u];
+  let sun = prim_data[off + 5u].xyz;
+  let pole = v1.xyz;
+  let across = bitcast<u32>(v2.y);
+  let toEye = -dir;
+  let q = vec3f(dot(c_.at, ex.xyz), dot(c_.at, ey.xyz), 0.0);
+  let v = vec3f(dot(toEye, ex.xyz), dot(toEye, ey.xyz), dot(toEye, pole));
+  let s = vec3f(dot(sun, ex.xyz), dot(sun, ey.xyz), dot(sun, pole));
+  let r = length(q.xy);
+  let mu = clamp(abs(v.z), RING_LOW, 1.0);
+  let outward = dot(q.xy, v.xy) / max(r * length(v.xy), 1e-9);
+  let w = c_.hit / (focalPx * head.w) * sqrt(max(sq(outward / mu) + 1.0 - outward * outward, 0.0));
+  if (r + w < v1.w || r - w > v1.w + v2.x) { return none; }
+  let span = ring_span(across, v1.w, v2.x, r, w);
+  if (!(span.z > 0.0)) { return none; }
+  let look = bitcast<vec4u>(prim_data[off + 9u]);
+  var rows = ring_rungs(look, 4u * across, across, span, mu);
+  rows.a.x += 1.0 - span.z;
+  let cosine = dot(toEye, sun);
+  let law = prim_data[off + 8u];
+  let bright = ring_stones(law.xyz, cosine);
+  let dusty = ring_dust(cosine) * rows.b.x;
+  let tail = prim_data[off + 7u];
+  let edge = bitcast<u32>(tail.w);
+  var lit = ring_eclipse(edge, v2.z, v2.w, q, s, ex.w);
+  let moons = bitcast<u32>(law.w);
+  for (var i = 0u; i < moons; i++) {
+    let m = prim_data[off + 10u + i];
+    let to = vec3f(dot(m.xyz, ex.xyz), dot(m.xyz, ey.xyz), dot(m.xyz, pole)) - q;
+    lit *= ring_moon_share(to, m.w, s, ex.w);
+  }
+  let irradiance = prim_data[off + 6u].xyz;
+  let radiance = (rows.a.yzw * bright + tail.xyz * dusty + rows.b.yzw) * lit * irradiance / PI_RAD;
+  return RingSeen(c_.hit, radiance, rows.a.x);
+}
+
+// Share of the star's light that reaches a point of the planet through its own ring.
+fn ring_over_globe(off: u32, atM: vec3f) -> f32 {
+  let head = prim_data[off];
+  let v1 = prim_data[off + 1u];
+  let v2 = prim_data[off + 2u];
+  let sun = prim_data[off + 5u].xyz;
+  if (abs(dot(sun, v1.xyz)) < 1e-6) { return 1.0; }
+  let c_ = ring_cross(off, sun, atM);
+  if (c_.hit < 0.0) { return 1.0; }
+  let across = bitcast<u32>(v2.y);
+  let span = ring_span(across, v1.w, v2.x, c_.r, 2.0 * v2.x / f32(across));
+  if (!(span.z > 0.0)) { return 1.0; }
+  let means = bitcast<u32>(prim_data[off + 6u].w);
+  return ring_mean(means, across, span.x, span.y, span.w).b.x + 1.0 - span.z;
 }
 
 struct MediumEval {
@@ -570,6 +648,14 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       events[eventCount + 1u] = RayEvent(toM, ORDER_VOL_EXIT, volCount);
       volCount += 1u;
       eventCount += 2u;
+    } else if (kind == KIND_RING) {
+      let seen = ring_seen(off, camRay, focalPx);
+      if (seen.distanceM < 0.0 || seen.distanceM > opaqueM || surfCount >= 16u || eventCount >= 192u) { continue; }
+      let eId = bitcast<u32>(prim_data[off + 4u].w);
+      surfs[surfCount] = RaySurface(seen.radiance, vec3f(seen.passes), eId, vec2f(0.0), 0u);
+      events[eventCount] = RayEvent(seen.distanceM, ORDER_SURFACE, surfCount);
+      surfCount += 1u;
+      eventCount += 1u;
     } else if (kind == KIND_CLOUD) {
       let v0 = prim_data[off];
       let v1 = prim_data[off + 1u];
@@ -626,7 +712,12 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       if (nearM > opaqueM) { continue; }
       let cov = select(min(1.0, covered), 0.0, (flags & 1u) != 0u);
       let eId = bitcast<u32>(v1.w);
-      pts[ptCount] = RayPoint(v1.xyz * (share / solidAngleSr), cov, eId, v2.zw, select(0u, 1u, (flags & 8u) != 0u));
+      var lit = 1.0;
+      if ((flags & 4u) == 0u) {
+        let shade = bitcast<u32>(prim_data[off + 3u].x);
+        if (shade != 0u && v0.w > 0.0) { lit = ring_over_globe(shade - 1u, camRay * nearM); }
+      }
+      pts[ptCount] = RayPoint(v1.xyz * (share * lit / solidAngleSr), cov, eId, v2.zw, select(0u, 1u, (flags & 8u) != 0u));
       ptDist[ptCount] = nearM;
       ptCount += 1u;
     }
