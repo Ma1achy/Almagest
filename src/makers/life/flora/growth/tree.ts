@@ -47,7 +47,7 @@ export interface Tree { obj: number; K: Skel; tris: number; shoots: number }
 const lightOf = (a: { lit: number }) => 0.80 + 0.26 * a.lit;
 const THICK_M = 0.05, size2 = (m: Affine) => m[0]! ** 2 + m[4]! ** 2 + m[8]! ** 2;
 function holdingCutWood(k: Kit, K: Skel, standing: Mesh, parts: Part[], level: number): void {
-  const whole = wood(k.S, K, 0, 0, { cut: THICK_M, cell: k.S.bark.cell }).area(() => true) + barkM2(K, THICK_M);
+  const thickM = Math.min(THICK_M, 0.1 * K.D), whole = wood(k.S, K, 0, 0, { cut: thickM, cell: k.S.bark.cell }).area(() => true) + barkM2(K, thickM);
   const lostM2 = whole - standing.area(() => true), known = new Map<number, { areaM2: number; sent: Vector3 }>(), sent: Vector3 = [0, 0, 0];
   let areaM2 = 0;
   const shoots = parts.slice(1).map(part => {
@@ -68,7 +68,7 @@ function holdingCutWood(k: Kit, K: Skel, standing: Mesh, parts: Part[], level: n
     shootsM2 += by * one.areaM2;
     for (let c = 0; c < 3; c++) wantSent[c]! += by * one.sent[c]! * a.tint[c]! * light;
   }
-  const more = Math.max(0, lostM2), wider = (shootsM2 + more) / areaM2, bark = k.sc.mat[k.plain]!.refl;
+  const more = Math.max(lostM2, -0.5 * shootsM2), wider = (shootsM2 + more) / areaM2, bark = k.sc.mat[k.plain]!.refl;
   const tint = sent.map((s, c) => s > 0 ? (wantSent[c]! + more * bark[c]!) / s / wider : 1);
   for (const part of shoots) {
     part.m = part.m.map((v, i) => i % 4 === 3 ? v : v * Math.sqrt(wider));
