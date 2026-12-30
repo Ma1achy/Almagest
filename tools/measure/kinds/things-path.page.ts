@@ -72,7 +72,7 @@ async function stage(name: string, of: string) {
   for (const [n, id] of groups(of).entries()) {
     const kind = WORLD_KINDS.find(k => k.id === id)! as AnyKind, list = await scenes(FOLDERS[id]!), [wanted, one] = groups(name)[n]!.split('#');
     const scene = list.find(s => s.name === wanted) ?? list[Number(wanted) || 0]!;
-    const by: Vector3 = groups(of).length > 1 ? ([[0, -40, 0], [0, 8, 0], [9, 4, 0], [-16, 14, 0]] as Vector3[])[n]! : [0, 0, 0];
+    const by: Vector3 = groups(of).length > 1 ? ([[-15, 6, 0], [-3, -14, 0], [17, 8, 0], [1, 14, 0]] as Vector3[])[n]! : [0, 0, 0];
     index.put({ frame: GROUND, level: 0, at: [0, 0, 0], layer: n }, kind, placeOn(one === undefined ? scene.items : [scene.items[Number(one)]!].map(item => ({ ...item, place: { ...item.place, offset: [0, 0, 0] } })), by));
   }
   had = { index, gather: new SolidGather(jobs, sourceOfKind), out: new FlatScene() };

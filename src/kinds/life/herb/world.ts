@@ -207,7 +207,7 @@ export const herb = worldKind({
   grows: { of: (b, one) => one ? { from: outlineOf(b.plant, one.form % FORMS), size: one.size, turn: one.turn } : null, grow: skeletonOf },
   distributed: true,
   ...meshLevels<Bed, { plant: PlantId }>({
-    version: 'herb-1', of: keyOf, scale: b => b.largest ?? 1, start: [{ corners: [24] }],
+    version: 'herb-2', of: keyOf, scale: b => b.largest ?? 1, start: [{ corners: [24] }],
     featureM: (b, l) => PLANT[b.plant].reach / 4 ** l,
     meshes: [{ names: FAR.map((_, i) => 'mesh' + (i + 1)), estimateMs: 200,
       make: (b, l) => library(b.plant, FAR[l - 1]!), compare: (a, b) => compareShoots(a, b, true) }],

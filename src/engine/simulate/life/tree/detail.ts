@@ -35,21 +35,22 @@ export function shootForm(shoot: Shoot, level: number, bare = 0) {
 }
 
 const SIDE = 128, ROUNDS = 4;
-function coverM2(p: Float32Array, f: Uint32Array, widthM: number): number {
+function coverM2(p: Float32Array, f: Uint32Array, widthM: number, stands: boolean): number {
+  const axes = stands ? [0, 1] : [0, 1, 2], side = stands ? 4 * SIDE : SIDE;
   let area = 0;
-  for (const axis of [0, 1, 2]) {
-    const seen = projection(SIDE, [0, 0, 0], widthM, axis);
+  for (const axis of axes) {
+    const seen = projection(side, [0, 0, 0], widthM, axis);
     seen.draw({ p, f });
     area += seen.sum().area;
   }
-  return area * (widthM / SIDE) ** 2 / 3;
+  return area * (widthM / side) ** 2 / axes.length;
 }
 // source: OURS, a coarser shoot grows about its own middle until it hides as much as the full one, so a crown holds its cover and its shade
-export function holdCover(mesh: Mesh, full: Mesh): void {
-  const f = Uint32Array.from(mesh.f.get()), whole = full.p.get(), middle = [0, 1, 2].map(k => { let sum = 0; for (let i = k; i < whole.length; i += 3) sum += whole[i]!; return 3 * sum / whole.length; });
-  const reachM = whole.reduce((most, x) => Math.max(most, Math.abs(x)), 0), wide = 2.6 * reachM, want = coverM2(Float32Array.from(whole), Uint32Array.from(full.f.get()), wide);
+export function holdCover(mesh: Mesh, full: Mesh, stands = false): void {
+  const f = Uint32Array.from(mesh.f.get()), whole = full.p.get(), middle = [0, 1, 2].map(k => { let sum = 0; for (let i = k; i < whole.length; i += 3) sum += whole[i]!; return stands && k === 2 ? 0 : 3 * sum / whole.length; });
+  const reachM = whole.reduce((most, x) => Math.max(most, Math.abs(x)), 0), wide = 2.6 * reachM, want = coverM2(Float32Array.from(whole), Uint32Array.from(full.f.get()), wide, stands);
   for (let round = 0; round < ROUNDS; round++) {
-    const grown = Math.sqrt(want / coverM2(Float32Array.from(mesh.p.get()), f, wide));
+    const grown = Math.sqrt(want / coverM2(Float32Array.from(mesh.p.get()), f, wide, stands));
     for (let i = 0; i < 3 * mesh.nv; i++) mesh.p.a[i] = middle[i % 3]! + grown * (mesh.p.a[i]! - middle[i % 3]!);
   }
 }

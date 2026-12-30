@@ -1,5 +1,6 @@
 import type { Made } from '../../../makers/shared/records/things';
 import { bunches, type Put } from '../../../makers/life/flora/pack';
+import { holdCover } from '../../../engine/simulate/life/tree/detail';
 import { Mesh, sat } from '../../../makers/life/flora/kit';
 import { FORMS, gone, made, plain } from '../../../makers/life/flora/herbs/slots';
 import { PLANT, type PlantId } from '../../../makers/life/flora/herbs/records';
@@ -18,7 +19,9 @@ function split(M: Mesh, slot: (mat: number) => number): { mesh: Mesh; slots: num
 }
 export function library(id: PlantId, far: number): Made {
   const own = PLANT[id].slots, forms = Array.from({ length: FORMS }, (_, form) => {
-    const { mesh, paints } = made(id, form, far), q = split(mesh, m => Math.max(0, own.findIndex(s => s.name === plain(paints.names[m]!)))), c = q.mesh.c.a;
+    const { mesh, paints } = made(id, form, far);
+    if (far > 1) holdCover(mesh, made(id, form, 1).mesh, true);
+    const q = split(mesh, m => Math.max(0, own.findIndex(s => s.name === plain(paints.names[m]!)))), c = q.mesh.c.a;
     return { mesh: q.mesh, four: (i: number) => { const t = [c[3 * i]!, c[3 * i + 1]!, c[3 * i + 2]!]; return [q.slots[i]! / 255, sat((t[0]! + t[1]! + t[2]!) / 6), gone(t, own[q.slots[i]!]!.tint), sat(q.mesh.t.a[3 * i + 2]!)] as const; } };
   });
   return bunches(forms, forms.map((_, k): Put => ({ at: [0, 0, 0], along: [0, 0, 1], up: [1, 0, 0], size: 1, tone: 0.5, lit: 1, variant: k })), 1);
