@@ -2,7 +2,7 @@ import type { SoilBatch } from '../frame/soil';
 import type { GroundSamples } from '../matter/gives';
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
-import type { FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
+import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Moment } from '../../../universe/time/clock';
 import type { FlatScene, FlatSpace } from '../debug-picture/scene';
 
@@ -18,8 +18,10 @@ export interface Eye extends View {
   sceneOffset: Vec3;
   focalPx: number;
 }
+export type Standing = 'ready' | 'coarse' | 'missing';
 export interface Cell {
   address: string;
+  standing?(): { is: Standing; frame: Frame; position: Vec3 };
   pictureKey?: string;
   picturePage?(): GroundSamples | undefined;
 }

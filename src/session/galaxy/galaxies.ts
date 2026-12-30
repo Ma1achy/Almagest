@@ -146,6 +146,11 @@ export class OpenGalaxies implements Galaxies {
     return shown;
   }
 
+  get standing() {
+    const all = { ready: 0, coarse: 0, missing: this.wanted.size };
+    for (const g of this.held.values()) if (g.seen === this.picture) all[!this.lacks(g) ? 'ready' : g.first ? 'coarse' : 'missing']++;
+    return all;
+  }
   get waiting() { return this.wanted.size + [...this.held.values()].filter(g => this.lacks(g)).length; }
   private lacks(g: Held) { return g.seen === this.picture && (!g.first || !g.stars && (g.radiusPx > WHOLE_PX || g.address === this.own)); }
   private soon(g: Held) {

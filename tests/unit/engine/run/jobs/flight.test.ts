@@ -8,7 +8,7 @@ import type { GroundBody } from '../../../../../src/engine/render/level/system';
 import type { Eye } from '../../../../../src/engine/render/level/world';
 import { answer, type CrewCall, type CrewNews, type CrewPort } from '../../../../../src/engine/run/jobs/crew';
 import { stopWork, supplyWorkers, work } from '../../../../../src/engine/run/jobs';
-import { makeForecast } from '../../../../../src/engine/render/frame/render.gpu';
+import { makeForecast } from '../../../../../src/engine/render/frame/foresight';
 import { systemJobs } from '../../../../../src/engine/run/worlds/work';
 import { webTileJobs, type TileAnswer } from '../../../../../src/engine/simulate/web/work';
 import { groundJobs, loadClimateJobs } from '../../../../../src/kinds/land/planet/land/page/work';

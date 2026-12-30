@@ -2,7 +2,7 @@ import { PC_PER_KM } from '../../core/physics/frames/coordinates';
 import { broken, failed, succeeded, type Result } from '../../core/result';
 import { cameraPlace, defaultCamera } from '../../engine/render/camera/flight/state';
 import type { BareRequest } from '../../engine/render/frame/choice';
-import { makeForecast } from '../../engine/render/frame/render.gpu';
+import { makeForecast } from '../../engine/render/frame/foresight';
 import { galaxyJobs } from '../../engine/render/web/galaxy-work';
 import { DEBUG } from '../../engine/run/config/debug-overlay';
 import { Jobs, type JobSource } from '../../engine/run/jobs/queue';
@@ -34,6 +34,7 @@ export type FlownFault = { kind: 'opening'; why: string } | { kind: 'making'; fa
 
 // source: some 70 tiles instead of 2,000, so that a flight is counted within a minute
 const NEAR_REACH = [.5, .5, .5, .5, .5, .5, 1];
+interface FlownPage { fly(visit: Visit): Promise<FlownVisit>; faults(): string[]; close(): void }
 const HANDS = 6, FRAME_MS = 50, TITLE_FRAMES = 60, FLIGHT_FRAMES = 400, REST_FRAMES = 60;
 const FROM_M = 12e6 * 1000 / PC_PER_KM, LANDING_M = 12_000;
 // source: the Sun's place in the home galaxy, 8 kpc from its middle
@@ -68,7 +69,7 @@ function rockySystem(seed: number) {
   return broken('Find a rocky planet round one of 64 stars like the Sun');
 }
 
-async function openPage(seed: number, sources: readonly JobSource[], makers: Map<string, object>, room: Room) {
+async function openPage(seed: number, sources: readonly JobSource[], makers: Map<string, object>, room: Room): Promise<Result<FlownPage, FlownFault>> {
   const found = await openAddress({ at: null, seed });
   if (!found.ok) return failed({ kind: 'opening', why: found.error.message } as const);
   letGlobesGo();

@@ -16,10 +16,15 @@ export default {
       ? { of: 'unseen making', state: 'late', says: `Planted pop checks pass; ${latePxS.toFixed(1)} px-s late on this visit.`, next: 'ahead' }
       : { of: 'unseen making', state: 'healthy', says: `Planted pop checks pass; ${latePxS.toFixed(1)} px-s late.` };
   },
+  world: { under: ['ground', 'galaxies'], open: () => import('../../../session/worlds/readiness').then(m => m.readyWorld()) },
+  views: [{
+    id: 'work-queue/ready', label: 'Ready, coarse, missing', sentence: 'Mark each ground page and open galaxy by what of it is made.',
+    scale: ['Green, made', 'Amber, a coarser level stands', 'Red, nothing made yet'], flat: true,
+  }],
   verbs: [
     {
       name: 'ahead', example: 'ahead', words: '',
-      help: 'Read by maker what was made, kept from another visit, used again and made in vain, with ms, bytes by level and lateness in pixel-seconds.',
+      help: 'Read by maker what was made, kept from another visit, used again and made in vain, with ms, bytes by level and lateness in pixel-seconds, and how much of the picture is ready, coarse or missing.',
       answer: async ask => {
         const { liveIn, inquired } = await import('../../../session/agent-tools/answer');
         const live = liveIn(ask);
@@ -27,7 +32,8 @@ export default {
         const result = await inquired<Waiting>(live.value, { of: 'late' });
         if (!result.ok) return result;
         const ahead = result.value?.queue?.ahead;
-        return ahead ? { ok: true, value: ahead }
+        const { standing } = result.value ?? {};
+        return ahead ? { ok: true, value: { ...ahead, ...standing && { standing } } }
           : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
       },
     },

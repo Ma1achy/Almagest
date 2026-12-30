@@ -114,7 +114,8 @@ export class FlatBodies {
         return pages.map(patch => {
           const { face, level, i, j } = patch.name;
           const key = place && placeKey({ ...place, ground: patch.name });
-          return { patch, ground, frame: own, view, address: [address, face, level, i, j].join('/'), pictureKey: key,
+          return { standing: () => ({ is: patch.slot >= 0 ? 'ready' : level ? 'coarse' : 'missing', frame: own, position: ground.middle(patch) }),
+            patch, ground, frame: own, view, address: [address, face, level, i, j].join('/'), pictureKey: key,
             ...key && { picturePage: () => !planet?.giant && !patches ? ground.page(patch) : undefined } };
         });
       },

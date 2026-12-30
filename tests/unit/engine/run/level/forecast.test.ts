@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
-import { BareRenderer, makeForecast } from '../../../../../src/engine/render/frame/render.gpu';
+import { BareRenderer } from '../../../../../src/engine/render/frame/render.gpu';
+import { makeForecast } from '../../../../../src/engine/render/frame/foresight';
 import type { BareRequest } from '../../../../../src/engine/render/frame/choice';
 import { DEBUG } from '../../../../../src/engine/run/config/debug-overlay';
 

@@ -239,6 +239,11 @@ export class FlatGround {
     return { pages, texelPx };
   }
 
+  middle({ name: { face, level, i, j } }: GroundPatch): Vec3 {
+    const at = (k: number) => nodeAt(level, (k + .5) * CELLS), [x, y, z] = direction(face, at(i), at(j));
+    return [x * this.radiusM, y * this.radiusM, z * this.radiusM];
+  }
+
   page({ slot }: GroundPatch) {
     return this.parents.at(slot) ?? this.samples[slot];
   }

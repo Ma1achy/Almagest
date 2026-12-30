@@ -3,7 +3,7 @@ import { universeFrame, type FramePosition } from '../../../../../src/core/physi
 import { NONE } from '../../../../../src/universe/common';
 import { succeeded } from '../../../../../src/core/result';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
-import { makeForecast } from '../../../../../src/engine/render/frame/render.gpu';
+import { makeForecast } from '../../../../../src/engine/render/frame/foresight';
 import { WebMarks } from '../../../../../src/engine/render/web/marks.gpu';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { inMotionPixels, inPixels } from '../../../../../src/engine/run/level/choose';

@@ -1,10 +1,10 @@
 import { FrameWorker } from '../../run/jobs/frame';
 import type { WorkState } from '../../run/memory/port';
-import { Forecast, type TravelPlan, type ForecastRequest } from '../../run/level/forecast';
+import type { TravelPlan, ForecastRequest } from '../../run/level/forecast';
 import type { BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation';
 import { profileMs } from '../../../core/tape/profile';
-import { extrapolateCamera } from '../camera/flight/motion';
-import { cameraPlace, flyBy, jumped, cameraViewKey, type CameraState } from '../camera/flight/state';
+import { makeForecast } from './foresight';
+import { cameraViewKey, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
 import { noteFault } from '../../../core/workers/spawn';
 import type { DebugOverlayConfig } from '../../../makers/cosmos/galaxy/types';
@@ -24,8 +24,6 @@ import type { Moment } from '../../../universe/time/clock';
 import type { GpuContext } from '../gpu/context.gpu';
 import { pictureMode } from '../picture/mode';
 import type { FrameTelemetry } from './telemetry';
-
-export const makeForecast = () => new Forecast<CameraState>({ cameraPlace, flyBy, jumped, extrapolateCamera });
 
 export interface Visit {
   camera: CameraState;
