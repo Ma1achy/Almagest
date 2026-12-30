@@ -1,6 +1,6 @@
 import greenRows from '../../../../makers/life/flora/small-green/kinds.tsv?raw';
 import fungiRows from '../../../../makers/life/flora/fungi/needs.tsv?raw';
-import { SALT } from '../../../../makers/life/flora/herbs/wants';
+import { APART, SALT } from '../../../../makers/life/flora/herbs/wants';
 import { WANTS } from '../../../../makers/life/flora/places/place';
 import { broken } from '../../../../core/result';
 import type { PlaceWeb } from '../../../../makers/life/biospheres';
@@ -10,7 +10,7 @@ import type { CensusEntry, CrowdForm, CrowdGroup } from './form';
 import { monthly, seasonOf, type Habit } from './season';
 
 const bell = (x: number, [at, wide]: readonly [number, number]): number => Math.exp(-0.5 * ((x - at) / wide) ** 2);
-const rows = (text: string): string[][] => text.split('\n').filter(line => line && !line.startsWith('#')).map(line => line.split('\t'));
+const rows = (text: string): string[][] => text.split('\n').filter(line => line && !line.startsWith('#') && !line.startsWith('name\t')).map(line => line.split('\t'));
 const pair = (word: string): [number, number] => {
   const [a, b] = word.split(':').map(Number);
   return a === undefined || b === undefined || !Number.isFinite(a + b) ? broken(`A niche row holds value:width, got ${word}`) : [a, b];
@@ -46,9 +46,12 @@ function floorOf(web: PlaceWeb, yearPhase: number): Floor | undefined {
 
 const annual = (name: string): Habit => /seedling|poppy|dandelion/.test(name) ? 'annual' : 'evergreen';
 
-function herbEntries(at: Floor): CensusEntry[] {
+// source: the herb table of makers/life/flora/places/place.ts also lists these, which stand in the coat and fruiting rows
+const ELSEWHERE: ReadonlySet<string> = new Set(['moss', 'lichen', 'toadstool', 'haircap', 'bonnets', ...FRUITING.map(row => row.name)]);
+
+function herbEntries(at: Floor, counted: ReadonlySet<string>): CensusEntry[] {
   const { face, under, yearPhase, salty } = at, growing = face.monthlyWarmthC.filter(c => c > 5), warm = growing.length ? growing.reduce((a, c) => a + c, 0) / growing.length : face.meanWarmthC;
-  const fits = Object.entries(WANTS).filter(([name]) => !/twigs|toadstool|moss|lichen|needles|cones/.test(name)).map(([name, want]) => {
+  const fits = Object.entries(WANTS).filter(([name]) => !APART.has(name) && !ELSEWHERE.has(name) && !counted.has(name)).map(([name, want]) => {
     const soil = smooth(0, 0.22, face.soilShare), slope = smooth(1.6, 0.8, face.slope), brine = SALT.has(name) ? smooth(0, 0.35, salty) : 1 - 0.85 * salty;
     return { name, want, fit: bell(face.wetness, want.wet) * bell(under, want.light) * bell(warm, want.T) * soil * slope * brine };
   }).filter(({ fit }) => fit > 0.002);
@@ -56,7 +59,7 @@ function herbEntries(at: Floor): CensusEntry[] {
   return fits.map(({ name, want, fit }): CensusEntry => {
     // source: neighbours share the ground in proportion to how well each does (a lottery for room, Sale 1977)
     const perM2 = want.n * fit * fit / Math.max(all, fit), habit = annual(name);
-    const one = form(name, name, 'herb', { heightM: 0.25 * (want.s ?? 1), widthM: 0.2 * (want.s ?? 1), patchM: want.patch * 4, habit, lifeYr: habit === 'annual' ? 1 : 6 });
+    const one = form(name, name, /moss|sphagnum/.test(name) ? 'moss' : 'herb', { heightM: 0.25 * (want.s ?? 1), widthM: 0.2 * (want.s ?? 1), patchM: want.patch * 4, habit, lifeYr: habit === 'annual' ? 1 : 6 });
     return { form: one, perM2, cover: sat(perM2 * Math.PI * (one.widthM / 2) ** 2), leaf: seasonOf(habit, face, yearPhase), why: `wet ${face.wetness.toFixed(2)}, light ${under.toFixed(2)}, warmth ${warm.toFixed(0)} C` };
   });
 }
@@ -98,7 +101,7 @@ function fruitingEntries(at: Floor, web: PlaceWeb): CensusEntry[] {
     const threads = THREAD_SHARE * host * (row.eats === 'wood' || row.eats === 'killer' ? ROTTING : 1) * sat(1 - under * 0.5);
     const perM2 = threads * row.many / Math.PI * season;
     if (perM2 < 1e-7) return [];
-    const one = form(row.name, row.name, 'fruit-body', { heightM: 0.08, widthM: 0.06, company: row.many, patchM: Math.max(2, row.crawlMmYr / 100), lifeYr: Math.max(1, row.lastsDays) / 365.25, habit: 'annual' });
+    const one = form(row.name, `${row.name} fruit`, 'fruit-body', { heightM: 0.08, widthM: 0.06, company: row.many, patchM: Math.max(2, row.crawlMmYr / 100), lifeYr: Math.max(1, row.lastsDays) / 365.25, habit: 'annual' });
     return [{ form: one, perM2, cover: 0, leaf: { leaf: 1, turned: 0, growth: season }, why: `${row.eats} of ${row.hosts.join(',')}, ${warm.toFixed(0)} C ${falling ? 'and falling' : 'and rising'}, wet ${wet.toFixed(2)}` }];
   });
 }
@@ -111,5 +114,5 @@ export function groundEntries(web: PlaceWeb, yearPhase: number): CensusEntry[] {
   const landPlants = web.stage === 'forest' || web.stage === 'complex';
   if (web.stage === 'lifeless') return [];
   const coats = greenEntries(at).filter(e => landPlants || e.form.group === 'microbe' || web.stage === 'reef' && e.form.group === 'seaweed');
-  return landPlants ? [...herbEntries(at), ...coats, ...fruitingEntries(at, web)] : coats;
+  return landPlants ? [...herbEntries(at, new Set(web.species.map(x => x.record.baseDesign.originalName))), ...coats, ...fruitingEntries(at, web)] : coats;
 }

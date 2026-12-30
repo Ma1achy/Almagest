@@ -78,7 +78,7 @@ export function placer(grounds: Grounds) {
       }
     }
     const counts = [...found].sort(([a], [b]) => a < b ? -1 : 1).flatMap(([id, { entry, perM2 }]): Counted[] => {
-      const wanted = perM2 * areaM2, part = draw(inCell(byName(grounds.seed, 'stand', id), 'individual', cell.face, cell.level, cell.i, cell.j), 'count');
+      const wanted = perM2 * areaM2, part = draw(inCell(byName(grounds.seed, 'stand', id), 'individual', cell.face, cell.level, cell.i, cell.j), 'life.count');
       const count = Math.floor(wanted) + (part < wanted % 1 ? 1 : 0);
       return count ? [{ entry: { ...entry, perM2 }, count }] : [];
     });

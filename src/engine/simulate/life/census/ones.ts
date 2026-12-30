@@ -33,15 +33,15 @@ function reflected(x: number): number {
 function oneAt(grounds: Grounds, form: CrowdForm, leaf: SphereCell, k: number, date: Moment, taken: ReadonlyMap<string, Moment>): One {
   const stand = byName(grounds.seed, 'stand', form.id), own = inCell(stand, 'individual', leaf.face, leaf.level, leaf.i, leaf.j, k);
   const cluster = form.company > 1 ? Math.floor(k / form.company) : -1;
-  let u = draw(own, 'u'), v = draw(own, 'v');
+  let u = draw(own, 'life.u'), v = draw(own, 'life.v');
   if (cluster >= 0) {
     const centre = inCell(stand, 'community', leaf.face, leaf.level, leaf.i, leaf.j, cluster), wide = 1.5 * Math.sqrt(form.company) * Math.max(form.widthM, 0.1) / cellSideM(grounds.radiusM, leaf.level);
     const r = wide * Math.sqrt(-2 * Math.log(1 - 0.999 * u)), turn = 2 * Math.PI * v;
-    u = reflected(draw(centre, 'u') + r * Math.cos(turn));
-    v = reflected(draw(centre, 'v') + r * Math.sin(turn));
+    u = reflected(draw(centre, 'life.u') + r * Math.cos(turn));
+    v = reflected(draw(centre, 'life.v') + r * Math.sin(turn));
   }
   const id = `${form.id}@${leaf.face}.${leaf.level}.${leaf.i}.${leaf.j}#${k}`;
-  const span = form.lifeYr * (0.6 + 0.8 * draw(own, 'span')), turns = years(date) / span + draw(own, 'phase'), ageYr = (turns - Math.floor(turns)) * span;
+  const span = form.lifeYr * (0.6 + 0.8 * draw(own, 'life.span')), turns = years(date) / span + draw(own, 'life.phase'), ageYr = (turns - Math.floor(turns)) * span;
   const since = taken.get(id);
   return {
     id, formId: form.id, dir: dirIn(leaf, u, v), ageYr,
