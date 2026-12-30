@@ -2,11 +2,13 @@ import { kiloparsecM, parsecM } from '../../../../core/physics/constants';
 import { attemptAsync, failed, succeeded } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
 import type { OpenWorld, WorldHost } from '../../../../engine/render/level/open-world';
+import { pictureMode } from '../../../../engine/render/picture/mode';
 import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
 import type { StarHome } from '../../../../engine/render/star-life/level';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
 import { touches } from '../../../../universe/address/place-key';
 import type { HoleRecord } from '../gives';
+import type { HoleSpace } from '../picture/seen';
 import { heartAddress } from '../heart';
 import { profileOf, type Annulus } from './profile';
 import { drawJets } from './jets';
@@ -24,7 +26,7 @@ interface Heart extends Cell { home: StarHome; record: HoleRecord; reading: Read
 
 export function heartView(host: WorldHost): OpenWorld {
   const readings = new Map<string, Reading>();
-  let changed = false;
+  let changed = false, lit = false;
   function forget(row: Reading) {
     row.stop?.();
     readings.delete(row.address);
@@ -74,6 +76,12 @@ export function heartView(host: WorldHost): OpenWorld {
     size: ({ home, radiusM }) => ({ distanceM: home.distanceM, radiusM, errorM: 0 }),
     children: () => [],
     flat({ home, record, reading }, eye, out, radiusPx) {
+      if (lit) {
+        if (!record.disc || !('light' in record)) return;
+        const space: HoleSpace = out.spaces[out.space(home.galaxy.frame)]!;
+        (space.holes ??= []).push({ address: record.address, atM: [0, 0, 0], gravityRadiusM: record.gravityRadiusM, axis: record.light.axis, disc: record.disc, moment: reading.moment });
+        return;
+      }
       if (radiusPx < 1) return;
       const frame = home.galaxy.frame, unitM = frame.unitPc * parsecM, space = out.space(frame);
       drawJets(out, space, record.lobes!.lengthKpc, record.gravityRadiusM, unitM, home.distanceM, eye.focalPx);
@@ -95,8 +103,9 @@ export function heartView(host: WorldHost): OpenWorld {
     roots: [view],
     begin(request) {
       changed = false;
+      lit = !!pictureMode(request.debug.system);
       for (const row of readings.values()) {
-        if (!row.used || request.time !== row.moment || request.debug.system !== view) forget(row);
+        if (!row.used || request.time !== row.moment || !lit && request.debug.system !== view) forget(row);
         row.used = false;
       }
     },
@@ -107,6 +116,6 @@ export function heartView(host: WorldHost): OpenWorld {
     },
     about: key => readings.get(key)?.answer,
     news: () => changed,
-    levels({ request }): Record<string, WorldLevel<Cell>> { return request.debug.system === view ? { [view]: level } : {}; },
+    levels({ request }): Record<string, WorldLevel<Cell>> { return request.debug.system === view || pictureMode(request.debug.system) ? { [view]: level } : {}; },
   };
 }

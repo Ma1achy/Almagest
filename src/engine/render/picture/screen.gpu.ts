@@ -286,7 +286,7 @@ export class LightScreen {
   ): Result<boolean, ScreenFault> {
     const { width, height } = frame.camera;
     const gain = light.gain;
-    const sceneKey = [frame.reading?.selectionId, cameraViewKey(frame.camera), light.revision].join('/');
+    const sceneKey = [frame.reading?.selectionId, cameraViewKey(frame.camera), light.revision, hosts.arrived].join('/');
     const key = [sceneKey, mode, gain].join('/');
 
     if (this.shownReady && (this.shownWidth !== width || this.shownHeight !== height)) {

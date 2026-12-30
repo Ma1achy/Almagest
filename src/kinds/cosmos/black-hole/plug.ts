@@ -15,6 +15,7 @@ export default {
     holes: { from: ['hole-records'], open: async take => (await import('./face')).holesFace(take) },
   },
   world: { under: ['galaxies'], open: async host => (await import('./disc/view')).heartView(host) },
+  picture: { host: 'lens', open: async lease => (await import('./picture/host.gpu')).openHoles(lease) },
   views: [{ id: 'structure', label: 'Black hole structure', sentence: 'Trace both jets and the disc temperature before light bends.', flat: true }],
   fields: { open: async () => [(await import('./field')).nuclearFlux] },
   doctor: (ask, take) => import('./inspect').then(module => module.holeDoctor(ask, take)),

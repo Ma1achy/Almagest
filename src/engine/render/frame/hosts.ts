@@ -12,6 +12,7 @@ import type { BareEnds } from '../debug-picture/draws';
 import type { PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
 import type { FlatScene } from '../debug-picture/scene';
+import type { FlatView } from '../debug-picture/view';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
@@ -21,6 +22,7 @@ export interface FlatFrame extends Partial<PicturePass> {
   frames: FlightFrames;
   scene: FlatScene;
   force: boolean;
+  readonly wake?: () => void;
   readonly reading?: FrameReading & BareEnds;
 }
 
@@ -30,7 +32,8 @@ export interface Host<F> {
   readonly name: HostName;
   readonly needs: readonly Need<F>[];
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
-  giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
+  giveLight?(frame: F, scene: LightScene, channels: Channels, view?: FlatView): Answer<void>;
+  readonly arrived?: number;
   prepare(frame: F): boolean;
   draw(frame: F): boolean;
   destroy(): void;
@@ -86,9 +89,11 @@ export class Hosts<F> {
     return succeeded(undefined);
   }
 
-  giveLight(frame: F, scene: LightScene, channels: Channels): Answer<void> {
+  get arrived() { return this.active.reduce((sum, { host }) => sum + (host.arrived ?? 0), 0); }
+
+  giveLight(frame: F, scene: LightScene, channels: Channels, view?: FlatView): Answer<void> {
     for (const { host } of this.active) if (host.giveLight) {
-      const sent = host.giveLight(frame, scene, channels);
+      const sent = host.giveLight(frame, scene, channels, view);
       if (!sent.ok) return sent;
     }
     return succeeded(undefined);

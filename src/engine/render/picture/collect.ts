@@ -69,7 +69,7 @@ export class Collector {
         pointsW.get(space.light.address) ?? [0, 0, 0]);
       if (!result.ok) return result;
     }
-    const sent = hosts.giveLight(frame, out, channels.value);
+    const sent = hosts.giveLight(frame, out, channels.value, view);
     return sent.ok ? succeeded(out) : sent;
   }
 

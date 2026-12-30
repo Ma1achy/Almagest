@@ -222,7 +222,7 @@ export class FlatHost implements Host<FlatFrame> {
       const surface = frame.surface ?? (scene.patches.count && vertices && this.picture.needs('surface')
         ? surfacePass(this.light, vertices, this.wake, ranges => { this.visible.covered = ranges; }, this.view) : undefined);
       const points = { view: this.view, light: this.light, covered: (ranges: typeof this.visible.points) => { this.visible.points = ranges; } };
-      frame = { ...frame, surface, points, views: this.camera.buffer, material: this.matter?.begin() };
+      frame = { ...frame, surface, points, views: this.camera.buffer, material: this.matter?.begin(), wake: this.wake };
       this.picture.prepare(frame);
       this.prepared = frame;
     }
