@@ -44,15 +44,15 @@ function fromTable({ n, wide, z }: FungiTable, points: ArrayLike<number>): Float
   }
   return out;
 }
-function asked(id: FungiId, whole: boolean, points: ArrayLike<number> | null, f: (c: Core) => number): ArrayBuffer {
-  const words = FUNGI[id as keyof typeof FUNGI];
-  return (id.startsWith('m-') ? green : core).ask(c => {
+export function askFungi(words: string, whole: boolean, points: ArrayLike<number> | null, f: (c: Core) => number, from = core): ArrayBuffer {
+  return from.ask(c => {
     const put = (v: ArrayLike<number>) => { const at = c.room(v.length); new Float32Array(c.memory.buffer, at, v.length).set(v); };
     put([...words].map(l => l.charCodeAt(0))); madeRecord(whole ? c.scene() : c.light(), words);
     if (points) put(points);
     madeRecord(f(c), words); const at = c.at(), n = c.size(); return c.memory.buffer.slice(at, at + 4 * n) as ArrayBuffer;
   });
 }
+const asked = (id: FungiId, whole: boolean, points: ArrayLike<number> | null, f: (c: Core) => number): ArrayBuffer => askFungi(FUNGI[id as keyof typeof FUNGI], whole, points, f, id.startsWith('m-') ? green : core);
 const rows = <T>(b: ArrayBuffer, n: number, f: (at: (k: number) => number) => T): T[] => { const v = new Float32Array(b); return Array.from({ length: v.length / n }, (_, i) => f(k => v[i * n + k]!)); };
 type V3 = [number, number, number];
 export interface FungiView { eye: V3; look: V3; fov: number;   sun: { heightDeg: number; fromXDeg: number };   haze: number }
@@ -73,11 +73,13 @@ export interface FungiCopy {
   lamp: number;
   open: number;
 }
+export const partsOf = (words: string, from = core): FungiPart[] => rows(askFungi(words, true, null, c => c.parts(), from), 14, a => ({ mesh: a(0), mid: [a(1), a(2), a(3)], half: [a(4), a(5), a(6)], offMm: [a(7), a(8), a(9)], triangles: a(10), sent: [a(11), a(12), a(13)] }));
+export const meshOf = (words: string, part: number, level: number, from = core): { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> } => { const w = new Uint32Array(askFungi(words, true, null, c => c.made(part, level), from)), n = w[0]!; return { index: w.slice(1, 1 + n), words: w.slice(1 + n) }; };
 const known = new Map<FungiId, { parts: FungiPart[]; copies: FungiCopy[] }>();
 export function fungiThings(id: FungiId): { parts: FungiPart[]; copies: FungiCopy[] } {
   let k = known.get(id);
   if (!k) known.set(id, k = {
-    parts: rows(asked(id, true, null, c => c.parts()), 14, a => ({ mesh: a(0), mid: [a(1), a(2), a(3)], half: [a(4), a(5), a(6)], offMm: [a(7), a(8), a(9)], triangles: a(10), sent: [a(11), a(12), a(13)] })),
+    parts: partsOf(FUNGI[id as keyof typeof FUNGI], id.startsWith('m-') ? green : core),
     copies: rows(asked(id, true, null, c => c.copies()), 16, a => ({ mesh: a(0), m: Array.from({ length: 12 }, (_, i) => a(1 + i)), tint: a(13), lamp: a(14), open: a(15) })),
   });
   return k;
@@ -89,4 +91,4 @@ export function fungiGround(id: FungiId, pointsM: ArrayLike<Metres>): Float32Arr
   for (let i = 0; i < v.length; i += 4) v[i]! /= 1000;
   return v;
 }
-export function fungiMesh(id: FungiId, part: number, level: number): { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> } { const w = new Uint32Array(asked(id, true, null, c => c.made(part, level))), n = w[0]!; return { index: w.slice(1, 1 + n), words: w.slice(1 + n) }; }
+export const fungiMesh = (id: FungiId, part: number, level: number): { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> } => meshOf(FUNGI[id as keyof typeof FUNGI], part, level, id.startsWith('m-') ? green : core);
