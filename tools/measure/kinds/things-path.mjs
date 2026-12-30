@@ -23,7 +23,7 @@ try {
   await page.evaluate(() => globalThis.thingsPath.open());
   mkdirSync(out, { recursive: true });
   for (const [i, look] of JSON.parse(asked).entries()) {
-    const start = performance.now(), { png, ...shown } = await page.evaluate(([look]) => globalThis.thingsPath.look(look, look.way, look.upM), [look]);
+    const start = performance.now(), { png, ...shown } = await page.evaluate(([look]) => globalThis.thingsPath.look(look, look.upM), [look]);
     writeFileSync(join(out, `${look.name ?? i}.png`), Buffer.from(png.split(',')[1], 'base64'));
     console.log(JSON.stringify({ look, ...shown, ms: Math.round(performance.now() - start) }));
   }
