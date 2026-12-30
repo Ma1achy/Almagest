@@ -147,11 +147,14 @@ function* shortExports(tree, file) {
   }
 }
 
+const USED = new Set([ts.SyntaxKind.PropertyAccessExpression, ts.SyntaxKind.NewExpression, ts.SyntaxKind.CallExpression, ts.SyntaxKind.VariableDeclaration, ts.SyntaxKind.Identifier]);
+const NAMED = new Set([...STORAGE, 'setTimeout', 'setInterval']);
+
 function* uses(tree, file) {
   const stack = [tree];
   while (stack.length) {
     const n = stack.pop();
-    if (!insideType(n)) {
+    if (USED.has(n.kind) && (n.kind !== ts.SyntaxKind.Identifier || NAMED.has(n.text)) && !insideType(n)) {
       if (ts.isPropertyAccessExpression(n) && isGlobalNamed(n.expression, 'Math') && n.name.text === 'random') yield ['chance', n, n.getText(tree).slice(0, 60)];
       else if (ts.isPropertyAccessExpression(n) && isGlobalNamed(n.expression, 'Date') && n.name.text === 'now') yield ['clock', n, n.getText(tree).slice(0, 60)];
       else if (ts.isPropertyAccessExpression(n) && isGlobalNamed(n.expression, 'performance') && n.name.text === 'now') yield ['clock', n, n.getText(tree).slice(0, 60)];
