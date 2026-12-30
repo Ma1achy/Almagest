@@ -21,6 +21,8 @@ struct DrawInstance {
   parentOffset: vec3f, bornS: f32,
   archetypeIndex: u32, cellIndex: u32, emitterId: u32, instFlags: u32,
   reflectance: vec3f, emittedScale: f32,
+  centre: vec3f, lot: f32,
+  whole: vec3f, wholeRadiusM: f32,
 }
 
 struct DrawVisible {

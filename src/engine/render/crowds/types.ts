@@ -21,14 +21,16 @@ export const INSTANCE_BIT = {
   live: 1,
   keepPoint: 2,
   opaque: 4,
+  thin: 8,
+  sized: 16,
 } as const;
 
 // source: 64k instances per compute slice keeps dispatch well under the 100 ms GPU guard.
 export const MAX_INSTANCES_PER_SLICE = 65_536;
-export const MAX_LOD_LEVELS = 4;
+export const MAX_LOD_LEVELS = 8;
 export const DEFAULT_SORT_BINS = 16;
 export const CELL_WORDS = 16;
-export const INSTANCE_WORDS = 24;
+export const INSTANCE_WORDS = 32;
 export const ARCHETYPE_WORDS = 8;
 export const BUCKET_WORDS = 8;
 export const VISIBLE_WORDS = 4;
@@ -112,6 +114,15 @@ export interface CrowdInstanceSpec {
   readonly opaque?: boolean;
   readonly reflectance: readonly [number, number, number];
   readonly emittedScale?: number;
+  readonly thin?: boolean;
+  readonly sized?: boolean;
+  readonly lot?: number;
+  readonly centre?: Vector3;
+  readonly whole?: { readonly centre: Vector3; readonly radiusM: Metres };
+}
+export interface PackedInstances {
+  readonly data: Float32Array<ArrayBuffer>;
+  readonly count: number;
 }
 
 export interface CrowdViewport {
@@ -123,10 +134,12 @@ export interface CrowdViewport {
   readonly logDepthSpan?: number;
 }
 
-export interface CrowdSceneInput extends CrowdViewport {
+export interface CrowdPlan extends CrowdViewport {
   readonly switches: CrowdSwitches;
   readonly archetypes: readonly CrowdArchetypeSpec[];
   readonly cells: readonly CrowdCellSpec[];
+}
+export interface CrowdSceneInput extends CrowdPlan {
   readonly instances: readonly CrowdInstanceSpec[];
 }
 
