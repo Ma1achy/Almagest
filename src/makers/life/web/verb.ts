@@ -46,7 +46,7 @@ export async function roundVerb(ask: Asked): Promise<Result<unknown, VerbFault>>
     case 'rounds': { const rounds = roundsOf(web); return succeeded({ ...rounds, balance: balances(rounds) }); }
     case 'dealings': return succeeded(dealingsOf(web));
     case 'sickness': return succeeded(sicknessIn(web, { areaM2: Number(ask.flags.area ?? 1e10), tradersPerYear: Number(ask.flags.traders ?? 0) }));
-    case 'swings': return succeeded(swingsOf(web, ask.seed));
+    case 'swings': return succeeded(swingsOf(web, ask.seed).map(({ turn: _, ...swing }) => swing));
     case 'wandering': return webs.length > 1 ? succeeded(wanderingAcross(webs)) : usage('Give two or more places to wander between');
     default: return usage('Choose rounds, dealings, sickness, swings or wandering');
   }
