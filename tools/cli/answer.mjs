@@ -62,7 +62,7 @@ export async function answerFor(ask,argv,engine,register,provided,progress) {
   const packed=await compact(special ? {name:'schema',flags:{}} : ask,full,register,details);
   const pictures=packed.pictures ?? value?.pictures ?? (value?.out?.endsWith?.('.png') ? [{file:value.out,legend:value.colours ?? value.unit ?? name}] : []);
   const failed=structured && (value?.failed || name==='proof' && summary.fails>0);
-  const result={ok:!failed,what:name,at,units,summary,data:packed.data,findings:findings.slice(0,12),pictures,
+  const result={ok:!failed || name==='doctor',what:name,at,units,summary,data:packed.data,findings:findings.slice(0,12),pictures,
     next:[...new Set([...findings.slice(0,3).map(f=>f.next),...next[name] ?? ['doctor']])],asked:argv,on};
   if (findings.length>12) result.summary.findingsOmitted=findings.length-12;
   if (failed) Object.assign(result,{status:4,error:value.error ? value.error : name==='proof' ? 'Proof failed. See the evidence in rows' : 'Condition met: '+flags['fail-if']});

@@ -16,7 +16,7 @@ import { placeKey } from '../../../../../src/universe/address/place-key';
 import { keyOf } from '../../../../../src/universe/catalogue';
 import { NONE } from '../../../../../src/universe/common';
 import { makeSystem } from '../../../../../src/universe/systems/make';
-import type { Body, StarSystem } from '../../../../../src/universe/systems/record';
+import { AU, type Body, type StarSystem } from '../../../../../src/universe/systems/record';
 
 const noTake: VerbAsk['take'] = async face => failed({ kind: 'not-in-yet', face: String(face), asker: 'test' });
 
@@ -65,7 +65,7 @@ describe('minerals verb across all body kinds, iron map and open hill proof', ()
     const airless = system.bodies.find(b => b.kind !== 'star' && b.make !== 'giant' && b.make !== 'neptune' && b.air <= 0);
     const giant = system.bodies.find(b => b.make === 'giant' || b.make === 'neptune');
     const comet: Body = {
-      id: 'C1', name: 'Comet', kind: 'comet', make: 'soot', about: 'A', orbit: null,
+      id: 'C1', name: 'Comet', kind: 'comet', make: 'soot', about: 'A', orbit: { a: 3 * AU, e: 0.5, inc: 0, node: 0, peri: 0, phase: 0 },
       mass: 2e14, radius: 3200, temperature: 0, day: 36000, tilt: 0.1, lean: 0, turn: 0,
       locked: false, warmth: 58, air: 0, seed: 77,
     };

@@ -388,6 +388,26 @@ export interface SentTiles extends TileRun { readonly view: number; readonly ray
 const FINER_COST = 2;
 export const finenessOf = ({ stride, rays }: Pick<RaySweep, 'stride' | 'rays'>, round: number) => round ? 4 : rays === 'next' ? 3 : Math.min(3, 4 - Math.log2(stride));
 
+// source: ESTIMATE, of each turn of the display this share may go to the chip while things move or the eye may turn; before an eye and a scene that both stand nothing else needs it, and 30 ms are given back in the first frame after an input
+const FILLED_SHARE = .72, STILL_FILL_MS = 30, STILL_AFTER_MS = 500, SLOWEST_TURN_MS = 1000 / 60, FASTEST_TURN_MS = 1000 / 144;
+export const MOST_SENDINGS = 5;
+
+export class FrameFill {
+  private readonly gapsMs: number[] = [];
+  private lastMs?: number;
+  private stirredMs = -Infinity;
+
+  frame(nowMs: number, stirred: boolean): void {
+    if (this.lastMs !== undefined && nowMs > this.lastMs) this.gapsMs.push(nowMs - this.lastMs);
+    if (this.gapsMs.length > 60) this.gapsMs.shift();
+    this.lastMs = nowMs;
+    if (stirred) this.stirredMs = nowMs;
+  }
+
+  get turnMs(): number { return Math.min(SLOWEST_TURN_MS, Math.max(FASTEST_TURN_MS, ...this.gapsMs.length ? [Math.min(...this.gapsMs)] : [SLOWEST_TURN_MS])); }
+  roomMs(nowMs: number): number { return nowMs - this.stirredMs >= STILL_AFTER_MS ? STILL_FILL_MS : FILLED_SHARE * this.turnMs; }
+}
+
 export type TileWeight = (place: number) => number;
 const EVEN: TileWeight = () => 1;
 
@@ -535,6 +555,11 @@ export class TileBatch {
   }
 
   get timed(): boolean { return this.times.length > 0; }
+
+  expectedMs(sent: readonly SentTiles[]): number {
+    const recent = this.times.slice(-JUDGED), rays = recent.reduce((sum, one) => sum + one.rays, 0), ms = recent.reduce((sum, one) => sum + this.priced(one), 0);
+    return rays > 0 ? sent.reduce((sum, one) => sum + one.rays, 0) * ms / rays : Infinity;
+  }
 
   leaves(perTile: number, estimate: number, sent: readonly SentTiles[]): number {
     return sent.some(({ full }) => full) ? 0 : this.room(perTile, estimate, sent.length + 1) - sent.reduce((sum, { rays }) => sum + rays, 0);

@@ -16,14 +16,17 @@ import { galaxyWorkKey, sendDraw, type DrawMessage } from '../galaxy/draw';
 import type { LandingWish } from '../things/landing';
 import { cameraPlace } from '../../engine/render/camera/flight/state';
 import { answering, heard } from '../../core/workers/spawn';
-import type { BareMessage, BareRequest } from '../../engine/render/frame/choice';
+import type { BareMessage, BareRequest, HeldQuestion } from '../../engine/render/frame/choice';
 import { recipeNow } from '../web/recipe';
-import { NONE } from '../../universe/common';
+import { NONE, sameSky } from '../../universe/common';
+import { addressOf } from '../galaxy/scene';
+import { wishName } from '../galaxy/search';
 import { plugs } from '../plug/cards';
 import { openPlugs } from '../plug/worlds';
 import { systemFaces } from '../star-systems/births/reader';
 import { openingAt, type Destination } from './address';
-import { answerFrame } from '../frames';
+import { answerFrame, answerHeld } from '../frames';
+import type { AsideRequest } from '../../engine/render/frame/aside';
 import { structurePieces } from '../../engine/render/frame/structure-pieces';
 import { OpenGalaxies } from '../galaxy/galaxies';
 import { galaxyPicture } from '../galaxy/picture-time';
@@ -57,7 +60,10 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const galaxies = new OpenGalaxies({ key: galaxyWorkKey(catalogue),
     read: (address, epoch, observer, reason) => jobs.request<GalaxyAnswer>(catalogueJobs, 'record',
       { ...catalogue, address, now: { eta: epoch.eta }, observer }, reason),
-    seek: ({ start, fromMpc }) => rememberedGalaxy(jobs, catalogue, { start, centre: placeOf(fromMpc) }),
+    async seek(wish) {
+      const home = !causes && sameSky(how, NONE) && (await import('../worlds/design/homes')).keptHome(data.seed, wishName(wish));
+      return home ? succeeded(addressOf(home)) : rememberedGalaxy(jobs, catalogue, { start: wish.start, centre: placeOf(wish.fromMpc) });
+    },
   }, root, jobs, () => { wake(); }, undefined, now, how);
   const clock = { seed: data.seed, how, mode: data.mode ?? 'everywhere', stoppedAt: data.stoppedAt };
   const worlds = openPlugs(plugs, clock, () => { wake(); });
@@ -70,6 +76,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     selection.ground = ground;
     universe.nearby = new NearbySystems(systemFaces(clock), how, () => { wake(); });
     worlds.start();
+    wake();
     heard(worlds.ahead('systems'), 'The kinds of bodies of a star system');
   };
   let standFault: string | undefined;
@@ -107,7 +114,16 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     heard(prime, 'The opening web tile');
     scope.postMessage({ opened } satisfies BareMessage);
   };
-  scope.onmessage = answering(async ({ data: request }: MessageEvent<(BareRequest & WorkPort) | DrawMessage | { landing: LandingWish }>) => {
+  scope.onmessage = answering(async ({ data: request }: MessageEvent<(BareRequest & WorkPort) | DrawMessage | HeldQuestion | { landing: LandingWish } | AsideRequest>) => {
+    if ('aside' in request) {
+      const { answerAside } = await import('../inquiry/index');
+      scope.postMessage({ aside: request.aside, told: answerAside(selection, request.ask) } satisfies BareMessage);
+      return;
+    }
+    if ('question' in request) {
+      scope.postMessage({ inquiryId: request.inquiryId, told: await answerHeld(selection, request.question) } satisfies BareMessage);
+      return;
+    }
     if ('draw' in request) return sendDraw(catalogue, jobs, request);
     if ('landing' in request) {
       const { landing } = request;
@@ -128,7 +144,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     }
     const observer = data.mode === 'light-running' ? observerPlace(cameraPlace(request.camera, request.frames), root) : visit.value.stopped;
     galaxies.useEpoch(epoch.value, observer);
-    const picture = galaxyPicture(galaxies, request, request.bodies === undefined ? selection.scene : request.bodies);
+    const bodies = request.bodies === undefined ? selection.scene : request.bodies, picture = galaxyPicture(galaxies, request, bodies);
     const { camera, frames } = picture.request;
     const first = firstFrame;
     firstFrame = false;
@@ -140,7 +156,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     }
     const ahead = (request.ahead ?? []).map(then => cameraPlace(then.camera, then.frames));
     if (picture.ahead) ahead.push(picture.ahead);
-    const shows = pictureNow(picture.request.bodies, camera, frames);
+    const shows = pictureNow(picture.request.bodies ?? bodies, camera, frames);
     galaxies.shows = shows;
     const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, epoch: epoch.value, nowS: request.nowS, seen: { camera, frames }, now: shows,
       about: frames.scene.kind !== 'universe' && (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined }); };
@@ -160,10 +176,9 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     if (population.fault) result.reading.faults.push(population.fault);
     if (standFault) result.reading.faults.push(standFault);
     if (openingTileFault && !web.hasTile(openingTileFault.address, epoch.value.eta)) result.reading.faults.push(openingTileFault.message);
-    if (finding) {
-      result.reading.late.push('opening galaxy');
-      result.late = result.reading.late.length;
-    }
+    const { late, chosen } = result.reading;
+    for (const [owed, what] of [[finding, 'opening galaxy'], [!selection.ground && !!chosen.systems, 'ground makers']] as const) if (owed && !late.includes(what)) late.push(what);
+    result.late = late.length;
     const { structure, ...rest } = result;
     scope.postMessage(rest, { transfer });
     if (structure) for (const structurePiece of structurePieces(result.reading.eye.address, structure)) scope.postMessage({ structurePiece } satisfies BareMessage);

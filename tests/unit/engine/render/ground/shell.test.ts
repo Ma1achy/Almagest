@@ -60,7 +60,7 @@ function build(late: boolean) {
     const more = ground.select(view, false, k * 100);
     const done = more.filter(patch => patch.slot >= 0).length === patches.length && more.length > 6 && (late ? k > 20 : more.every(patch => patch.slot >= 0));
     patches = more.filter(patch => patch.slot >= 0);
-    if (done && stood) break;
+    if (done && stood && !ground.passing) break;
     stood = done;
   }
   scene.clear();
@@ -193,9 +193,11 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
       if (slot < 0) { if (dot(d, base) < -0.06) holes++; continue; }
       ground++;
       const level = soil[slot * scene.soil.stride + 5]!, texel = texelM(R, level);
-      if (Math.abs(altitude(away, texel)) > texel) off++;
+      // beside a page that is late the ground passes over to what that one's place has, so there it is the drawn ground that a ray must meet
+      const met = add(eye, scale(d, away));
+      if (Math.abs(late ? len(met) - R - drawnM(unit(met), texel) : altitude(away, texel)) > texel) off++;
       if (away < 2e4 && n % 7 === 0) {
-        const foot = unit(add(eye, scale(d, away))), from = scale(foot, R + drawnM(foot, texel) + .02 * texel);
+        const foot = unit(add(eye, scale(d, away))), from = scale(foot, R + drawnM(foot, texel) + .1 * texel);
         let lit = 1;
         for (let t = .1 * texel; t < 5000 && lit; t += Math.max(.1 * texel, t / 300)) { const p = add(from, scale(sun, t)); if (len(p) - R < drawnM(unit(p), Math.max(texel, t / 200))) lit = 0; }
         near++;

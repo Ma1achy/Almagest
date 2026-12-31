@@ -5,7 +5,8 @@ import { listOf, matter, sheet, type Matter, type Sheet, type World } from '../.
 import { add, cross, mix, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
 import { PAINTED, PAINT_UM, type paint } from '../../../../../makers/land/planet-sites/made/placed';
 import { reflectance, type Substance } from '../../../../../makers/land/planet-sites/land/spectra';
-import { LIVE, type LivingSheet } from '../../../../../makers/land/planet-sites/living/ground/relief';
+import { type LivingSheet } from '../../../../../makers/land/planet-sites/living/ground/relief';
+import { LIVE } from '../../../../../makers/land/planet-sites/living/ground/soils';
 import { Ground, growthOf } from '../../../../../makers/life/flora/sites/grown';
 import { CROWNS_M } from '../../../../../makers/life/flora/sites/places';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';

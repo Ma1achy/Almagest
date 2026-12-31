@@ -29,7 +29,7 @@ it('bounds each pipeline and compiles only the requested geometry or shading law
     expect(code.includes('fn rock_columns_field_eval('), name).toBe(name === 'ground-columns');
     expect(code.includes('fn rock_crag_field_eval('), name).toBe(name === 'ground-crags');
     expect(code.includes('fn rock_blocks_field_eval('), name).toBe(name === 'ground-blocks');
-    expect(code.includes('textureLoad(groundIdentity'), name).toBe(name.startsWith('ground-soil-') || ['ground-far-soil', 'ground-light'].includes(name));
+    expect(code.includes('textureLoad(groundIdentity'), name).toBe(/^ground-(soil|law)-/.test(name) || ['ground-far-soil', 'ground-light'].includes(name));
     if (geometry) expect(code).not.toContain('fn matter_sun(');
   }
   console.log('GROUND_STATS', JSON.stringify(report));

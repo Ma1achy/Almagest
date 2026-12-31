@@ -1,6 +1,6 @@
 import { CELLS } from '../../core/math/geometry/cube';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
-import { patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
+import { ASLANT, patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
 import type { Read } from '../../kinds/land/planet/land/ground/choose';
 import { SIDE } from '../../kinds/land/planet/land/ground/under';
 import type { PageName } from '../../kinds/land/planet/land/page/table';
@@ -12,9 +12,6 @@ const BESIDE_PX = .9;
 
 // source: gridFaces, the corners of a page stand 16 of its texels apart
 const CORNERS = CELLS / SIDE;
-// source: ESTIMATE, the least share of its face that ground seen aslant shows, a ridge standing up in it
-const ASLANT = .05;
-
 export interface GroundWish { name: PageName; slot: number; errorPx: number; relief: boolean }
 interface Standing { read: Read; parent?: Standing; levels: number; least: number; areaPx: number; pxPerKm: number; widthKm: number; parted: boolean; waitedPx: number }
 export interface GroundHere { lowestKm: number; heightKm(read: Read): number; highKm(read: Read): number; relief(read: Read): 'own' | 'wanted' | undefined }

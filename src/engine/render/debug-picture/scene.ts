@@ -50,6 +50,8 @@ function glyph(art: string) {
 }
 
 export interface FlatSpace { frame: Frame; cell: FlatPoint }
+// source: ESTIMATE, scenes for which the place of a body that is gone is kept free, far longer than any picture stands
+export const PLACE_KEPT = 120;
 
 export class FlatScene {
   by = '';
@@ -75,6 +77,8 @@ export class FlatScene {
   readonly letters = new FlatRows(16);
   readonly groups = [this.patches, this.lines, this.marks, this.letters];
   readonly spaces: FlatSpace[] = [];
+  private readonly placed: number[] = [];
+  private turn = 0;
   readonly volumes = new VolumeShelf();
   private signs = new Map<string, ReturnType<typeof glyph>>();
   constructor(font: BitmapFont = {}) {
@@ -115,16 +119,31 @@ export class FlatScene {
     this.water.clear();
     this.waves.clear();
     this.spectra.clear();
-    this.spaces.length = 0;
+    this.turn++;
+    // source: OURS, rows, hits and lights that outlive a scene name a body by its place among the spaces, so a body keeps its place while others come and go; what else hung on the space is of the scene that ends
+    this.spaces.forEach(({ frame, cell }, i) => { this.spaces[i] = { frame, cell }; });
+    while (this.spaces.length && this.isFree(this.spaces.length - 1)) this.spaces.pop();
     for (let i = 0; i < this.groups.length; i++) this.groups[i]!.clear();
   }
 
+  // source: OURS, a cell of the wide web is a place of the eye and no body, and new ones come with every step
+  private isFree(place: number) { return this.turn - this.placed[place]! > (this.spaces[place]!.cell[0] || this.spaces[place]!.cell[1] || this.spaces[place]!.cell[2] ? 0 : PLACE_KEPT); }
+
   space(frame: Frame, cell: FlatPoint = ZERO) {
+    let free = -1;
     for (let i = 0; i < this.spaces.length; i++) {
       const s = this.spaces[i]!;
-      if (s.frame.id === frame.id && s.cell[0] === cell[0] && s.cell[1] === cell[1] && s.cell[2] === cell[2]) return i;
+      if (s.frame.id === frame.id && s.cell[0] === cell[0] && s.cell[1] === cell[1] && s.cell[2] === cell[2]) {
+        if (this.placed[i] !== this.turn) this.spaces[i] = { frame, cell };
+        this.placed[i] = this.turn;
+        return i;
+      }
+      if (free < 0 && this.isFree(i)) free = i;
     }
-    return this.spaces.push({ frame, cell }) - 1;
+    if (free < 0) free = this.spaces.length;
+    this.spaces[free] = { frame, cell };
+    this.placed[free] = this.turn;
+    return free;
   }
 
   at(place: FramePosition, colour: number, sizePx: number, leastPx = 1, shape: MarkShape = Shape.disc) {

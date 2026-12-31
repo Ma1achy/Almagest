@@ -28,7 +28,7 @@ const SKY_STEPS = 14u;
 const SKY_FIRST = 1.5;
 const SKY_NEXT = 1.8;
 const SKY_NARROWS = 13.0;
-// source: texels.ts TEXEL_PX, a page is drawn from 1.2 pixels a texel to twice as many
+// source: texels.ts, two texels of the widest ground that an eye at rest is given
 const SKY_PX = 2.0 * TEXEL_PX;
 // source: OURS, suns whose light is followed back from the ground around, one byte each
 const RETURN_SUNS = 4u;
@@ -116,17 +116,17 @@ fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u3
   return SkySeen(1.0 - hidden, returned);
 }
 
+// source: four doubling steps along the ground of one page and those beside it, for ground that has no heights of its own to follow
+fn facetSun(page: u32, sun: vec3f) -> f32 {
+  let land = Land(page, pagePlace.uv, 0u, vec2f(0.0), 0.0, 1.0);
+  return step(0.5, sunReaches(land, vec2f(0.0), landM(land, vec2f(0.0)), texelWideM(page), sun));
+}
+
 // source: picture/within-pixel/places.ts lookAside, an eye that looks through another place of the pixel has its right and down leaning on its back by that place over the focal length
 fn wayThrough(v: View, atPx: vec2f) -> vec3f {
   let aside = vec2f(dot(v.right, v.back), dot(v.down, v.back));
   let across = atPx / v.focalPx + aside;
   return normalize(across.x * (v.right - aside.x * v.back) + across.y * (v.down - aside.y * v.back) - v.back);
-}
-
-// source: four doubling steps along the ground of one page and those beside it, for ground that has no heights of its own to follow
-fn facetSun(page: u32, sun: vec3f) -> f32 {
-  let land = Land(page, pagePlace.uv, 0u, vec2f(0.0), 0.0, 1.0);
-  return step(0.5, sunReaches(land, vec2f(0.0), landM(land, vec2f(0.0)), texelWideM(page), sun));
 }
 
 const SKY_KNOWN = 0x800000u;
@@ -155,6 +155,7 @@ const SKY_KNOWN = 0x800000u;
       pagePlace.met = true;
       let middle = (nodeUV(nodes.x) + nodeUV(nodes.y) + nodeUV(nodes.z)) / 3.0;
       pagePlace.uv = clamp(middle + vec2f(dot(slopes[0], level), dot(slopes[1], level)), vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
+      if (onGlobe(page)) { pagePlace.uv = uvOver(page, up); }
       standOver(page, up, face.altitudeM);
       let body = atmosphere(pages[page].body);
       var suns: array<vec3f, RETURN_SUNS>;

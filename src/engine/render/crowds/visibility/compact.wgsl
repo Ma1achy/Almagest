@@ -1,3 +1,4 @@
+// #import ../passing.wgsl
 struct CompactParams {
   instanceCount: u32,
   sliceFirst: u32,
@@ -9,8 +10,8 @@ struct CompactParams {
   countsOffset: u32,
   firstsOffset: u32,
   useIndirectFirstInstance: u32,
-  pad0: u32,
-  pad1: u32,
+  lodBuckets: u32,
+  pad: u32,
 }
 
 struct VisibleInstance {
@@ -51,7 +52,7 @@ fn prefixBuckets() {
     let bCount = atomicLoad(&cmp_counters[cmp_cfg.firstsOffset + b]);
     cursor += bCount;
     if (bCount > 0u) { nonEmpty += 1u; }
-    let lodOff = cmp_cfg.archetypeCount * 8u + b * 8u;
+    let lodOff = cmp_cfg.archetypeCount * 8u + (b % cmp_cfg.lodBuckets) * 8u;
     let argOff = b * 5u;
     atomicStore(&cmp_counters[cmp_cfg.firstsOffset + b], firstInst);
     indirect_args[argOff] = cmp_lods[lodOff];
@@ -68,13 +69,20 @@ fn scatterInstances(@builtin(global_invocation_id) gid: vec3u) {
   if (gid.x >= cmp_cfg.sliceCount) { return; }
   let instIdx = cmp_cfg.sliceFirst + gid.x;
   if (instIdx >= cmp_cfg.instanceCount) { return; }
-  let pickBase = cmp_cfg.pickOffset + instIdx * 3u;
-  let subBucket = cmp_scratch[pickBase];
-  if (subBucket == 0xffffffffu) { return; }
-  let depthKey = cmp_scratch[pickBase + 1u];
-  let growBits = cmp_scratch[pickBase + 2u];
+  let pickBase = cmp_cfg.pickOffset + instIdx * 7u;
+  let depthKey = cmp_scratch[pickBase + 4u];
+  let growBits = cmp_scratch[pickBase + 5u];
+  let ends = cmp_scratch[pickBase + 6u];
   let bins = max(1u, cmp_cfg.sortBins);
-  let bucketIdx = subBucket / bins;
-  let dst = atomicLoad(&cmp_counters[cmp_cfg.firstsOffset + bucketIdx]) + atomicAdd(&cmp_counters[cmp_cfg.countsOffset + subBucket], 1u);
-  visible_instances[dst] = VisibleInstance(instIdx, bucketIdx, depthKey, growBits);
+  var begins = 0u;
+  for (var k = 0u; k < 4u; k++) {
+    let subBucket = cmp_scratch[pickBase + k];
+    if (subBucket == 0xffffffffu) { return; }
+    var end = 255u;
+    if (k < 3u) { end = (ends >> (8u * k)) & 0xffu; }
+    let bucketIdx = subBucket / bins;
+    let dst = atomicLoad(&cmp_counters[cmp_cfg.firstsOffset + bucketIdx]) + atomicAdd(&cmp_counters[cmp_cfg.countsOffset + subBucket], 1u);
+    visible_instances[dst] = VisibleInstance(instIdx, (bucketIdx % cmp_cfg.lodBuckets) | passing_word(begins, end), depthKey, growBits);
+    begins = end;
+  }
 }

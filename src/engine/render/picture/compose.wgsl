@@ -283,6 +283,9 @@ fn pic_lamp_scatter(sigma: vec3f, g: f32, selfEmitter: u32, camRay: vec3f, midM:
   return total;
 }
 
+// source: Shannon (1949), rays that stand n pixels apart carry nothing finer than 2n: each takes the mean of the light over half of n
+var<private> pic_ray_px: f32 = 1.0;
+
 // #place volume_functions
 fn pic_custom_vol_span(slot: u32, hookId: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f {
   // #place volume_span_cases
@@ -457,9 +460,6 @@ fn pic_bayer_rank(dx: u32, dy: u32, stride: u32, phase: u32) -> u32 {
   let idx = (dy * stride + dx + phase) % n;
   return (idx * 7u + 3u) % n;
 }
-
-// source: Shannon (1949), rays that stand n pixels apart carry nothing finer than 2n: each takes the mean of the light over half of n
-var<private> pic_ray_px: f32 = 1.0;
 
 @compute @workgroup_size(8, 8, 1)
 fn composeTile(@builtin(global_invocation_id) gid: vec3u) {

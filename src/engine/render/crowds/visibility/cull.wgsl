@@ -1,4 +1,6 @@
 // #import ../thin.wgsl
+// #import ../../../run/level/share.wgsl
+// #import ../passing.wgsl
 struct CrowdView {
   origin: vec3f, pixelX: f32,
   residual: vec3f, pixelY: f32,
@@ -49,8 +51,12 @@ struct CrowdParams {
   logDepthSpan: f32,
   levelNearM: f32,
   levelErrorPx: f32,
-  spare0: f32,
-  spare1: f32,
+  innerM: f32,
+  levelErrorM: f32,
+  lodBuckets: u32,
+  spare0: u32,
+  spare1: u32,
+  spare2: u32,
 }
 
 @group(0) @binding(0) var<uniform> crowd_cfg: CrowdParams;
@@ -147,49 +153,74 @@ fn cr_lod_bucket_base(bucketIdx: u32) -> u32 {
   return crowd_cfg.archetypeCount * 8u + bucketIdx * 8u;
 }
 
-fn cr_pick_bucket(archetypeIndex: u32, scaleM: f32, effDepthM: f32, focalPx: f32) -> vec2u {
+const NO_BUCKET = 0xffffffffu;
+// source: types.ts MAX_LOD_LEVELS
+const PICK_LEVELS = 8u;
+struct Picked { count: u32, rough: u32, buckets: array<u32, 4>, ends: array<f32, 4> }
+
+fn cr_error_px(bucket: u32, pxPerM: f32) -> f32 { return bitcast<f32>(crowd_lods[cr_lod_bucket_base(bucket) + 4u]) * pxPerM; }
+fn cr_ripe(bucket: u32) -> f32 {
+  let ripe = bitcast<f32>(crowd_lods[cr_lod_bucket_base(bucket) + 3u]);
+  return select(ripe, f32(ripe > 0.0), (crowd_cfg.flags & 128u) == 0u);
+}
+fn cr_share(first: u32, level: u32, lodCount: u32, scaleM: f32, pxPerM: f32) -> f32 {
+  if (level == 0u) { return 1.0; }
+  if (level >= lodCount || (crowd_cfg.flags & 16u) == 0u) { return 0.0; }
+  let errorPx = cr_error_px(first + level, pxPerM);
+  if (cr_error_px(first + level, scaleM) <= crowd_cfg.levelErrorM) { return 1.0; }
+  if ((crowd_cfg.flags & 128u) == 0u) { return f32(errorPx <= crowd_cfg.levelErrorPx); }
+  return coarser_share(errorPx, crowd_cfg.levelErrorPx);
+}
+
+fn cr_pick_bucket(archetypeIndex: u32, scaleM: f32, effDepthM: f32, focalPx: f32) -> Picked {
   let archOff = archetypeIndex * 8u;
-  let firstBucket = crowd_lods[archOff];
-  let lodCount = crowd_lods[archOff + 1u];
-  if (lodCount == 0u) { return vec2u(0xffffffffu, 0u); }
-  var desired = 0u;
-  if ((crowd_cfg.flags & 16u) != 0u) {
-    var lvl = lodCount - 1u;
-    loop {
-      let bOff = cr_lod_bucket_base(firstBucket + lvl);
-      let errM = bitcast<f32>(crowd_lods[bOff + 4u]);
-      let errPx = (errM * scaleM / effDepthM) * focalPx;
-      if (errPx <= crowd_cfg.levelErrorPx) {
-        desired = lvl;
-        break;
+  let first = crowd_lods[archOff];
+  let lodCount = min(crowd_lods[archOff + 1u], PICK_LEVELS);
+  var picked = Picked();
+  var shares: array<f32, 8>;
+  let pxPerM = scaleM / effDepthM * focalPx;
+  var begins = 0.0;
+  for (var k = lodCount; k > 0u; k--) {
+    let level = k - 1u;
+    let ends = cr_share(first, level, lodCount, scaleM, pxPerM);
+    if (ends <= begins) { continue; }
+    var left = ends - begins;
+    begins = ends;
+    var last = NO_BUCKET;
+    for (var turn = 0u; turn <= lodCount + 1u && left > 0.0; turn++) {
+      var other = level;
+      if (turn == 1u) {
+        if (level == 0u) { continue; }
+        other = level - 1u;
+      } else if (turn > 1u) {
+        other = level + turn - 1u;
+        if (other >= lodCount) {
+          let down = other - lodCount + 2u;
+          if (down > level) { break; }
+          other = level - down;
+        }
       }
-      if (lvl == 0u) {
-        desired = 0u;
-        break;
-      }
-      lvl -= 1u;
+      let takes = left * cr_ripe(first + other);
+      if (takes <= 0.0) { continue; }
+      if (other > level) { picked.rough = 1u; }
+      shares[other] += takes;
+      left -= takes;
+      last = other;
     }
+    if (last != NO_BUCKET) { shares[last] += left; }
   }
-  let wantOff = cr_lod_bucket_base(firstBucket + desired);
-  if (crowd_lods[wantOff + 3u] != 0u) {
-    return vec2u(firstBucket + desired, 0u);
+  var end = 0.0;
+  for (var k = lodCount; k > 0u; k--) {
+    let share = shares[k - 1u];
+    if (share <= 0.0) { continue; }
+    end += share;
+    let at = min(picked.count, MOST_PICKED - 1u);
+    picked.buckets[at] = first + k - 1u;
+    picked.ends[at] = end;
+    picked.count = at + 1u;
   }
-  for (var up = desired + 1u; up < lodCount; up++) {
-    let bOff = cr_lod_bucket_base(firstBucket + up);
-    if (crowd_lods[bOff + 3u] != 0u) {
-      return vec2u(firstBucket + up, 1u);
-    }
-  }
-  var down = desired;
-  loop {
-    if (down == 0u) { break; }
-    down -= 1u;
-    let bOff = cr_lod_bucket_base(firstBucket + down);
-    if (crowd_lods[bOff + 3u] != 0u) {
-      return vec2u(firstBucket + down, 0u);
-    }
-  }
-  return vec2u(0xffffffffu, 0u);
+  if (picked.count > 0u) { picked.ends[picked.count - 1u] = 1.0; }
+  return picked;
 }
 
 @compute @workgroup_size(64, 1, 1)
@@ -235,15 +266,24 @@ fn cullCells(@builtin(global_invocation_id) gid: vec3u) {
   cull_scratch[gid.x] = 1u;
 }
 
+fn cr_send(bucket: u32, bin: u32) -> u32 {
+  let tris = crowd_lods[cr_lod_bucket_base(bucket % crowd_cfg.lodBuckets)] / 3u;
+  let prevLo = atomicAdd(&crowd_counters[12u], tris);
+  if (prevLo + tris < prevLo) {
+    atomicAdd(&crowd_counters[13u], 1u);
+  }
+  let subBucket = bucket * crowd_cfg.sortBins + bin;
+  atomicAdd(&crowd_counters[crowd_cfg.countsOffset + subBucket], 1u);
+  return subBucket;
+}
+
 @compute @workgroup_size(64, 1, 1)
 fn cullInstances(@builtin(global_invocation_id) gid: vec3u) {
   if (gid.x >= crowd_cfg.sliceCount) { return; }
   let instIdx = crowd_cfg.sliceFirst + gid.x;
   if (instIdx >= crowd_cfg.instanceCount) { return; }
-  let pickBase = crowd_cfg.pickOffset + instIdx * 3u;
-  cull_scratch[pickBase] = 0xffffffffu;
-  cull_scratch[pickBase + 1u] = 0u;
-  cull_scratch[pickBase + 2u] = 0u;
+  let pickBase = crowd_cfg.pickOffset + instIdx * 7u;
+  for (var k = 0u; k < MOST_PICKED; k++) { cull_scratch[pickBase + k] = NO_BUCKET; }
 
   let inst = crowd_instances[instIdx];
   if ((inst.instFlags & 1u) == 0u) { return; }
@@ -274,7 +314,8 @@ fn cullInstances(@builtin(global_invocation_id) gid: vec3u) {
   let grownLo = inst.posLo + (1.0 - grow) * inst.parentOffset;
   let cam = cr_camera_pos(cell.frameIndex, inst.posHi, grownLo + inst.centre);
 
-  if ((crowd_cfg.flags & 2u) != 0u && cr_outside_frustum(cam.x, cam.y, cam.z, inst.radiusM, cam.w)) {
+  let inner = max(abs(cam.x), abs(cam.y)) + inst.radiusM < crowd_cfg.innerM;
+  if ((crowd_cfg.flags & 2u) != 0u && (inner || cr_outside_frustum(cam.x, cam.y, cam.z, inst.radiusM, cam.w))) {
     atomicAdd(&crowd_counters[2u], 1u);
     return;
   }
@@ -294,18 +335,19 @@ fn cullInstances(@builtin(global_invocation_id) gid: vec3u) {
 
   let whole = cr_camera_pos(crowd_cfg.levelRows + cell.frameIndex, inst.posHi, grownLo + inst.whole);
   let picked = cr_pick_bucket(inst.archetypeIndex, select(1.0, inst.scaleM, (inst.instFlags & 16u) != 0u), max(crowd_cfg.levelNearM, length(whole.xyz) - inst.wholeRadiusM), whole.w);
-  let bucketIdx = picked.x;
-  if (bucketIdx == 0xffffffffu) {
+  if (picked.count == 0u) {
     atomicAdd(&crowd_counters[6u], 1u);
     return;
   }
-  if (picked.y != 0u) {
+  if (picked.rough != 0u) {
     atomicAdd(&crowd_counters[14u], 1u);
   }
 
-  let bOff = cr_lod_bucket_base(bucketIdx);
-  let idxCount = crowd_lods[bOff];
-  let lodIdx = min(3u, crowd_lods[bOff + 7u]);
+  var widest = 0u;
+  for (var k = 1u; k < picked.count; k++) {
+    if (picked.ends[k] - picked.ends[k - 1u] > picked.ends[widest] - select(picked.ends[max(widest, 1u) - 1u], 0.0, widest == 0u)) { widest = k; }
+  }
+  let lodIdx = min(3u, crowd_lods[cr_lod_bucket_base(picked.buckets[widest]) + 7u]);
   let clampedDepth = select(0.0, cam.z, cam.z > 0.0);
   let depthKey = bitcast<u32>(clampedDepth);
   var bin = 0u;
@@ -314,17 +356,15 @@ fn cullInstances(@builtin(global_invocation_id) gid: vec3u) {
     let norm = clamp(ratio / max(1.0, crowd_cfg.logDepthSpan), 0.0, 0.999999);
     bin = min(crowd_cfg.sortBins - 1u, u32(floor(norm * f32(crowd_cfg.sortBins))));
   }
-  let subBucket = bucketIdx * crowd_cfg.sortBins + bin;
-  cull_scratch[pickBase] = subBucket;
-  cull_scratch[pickBase + 1u] = depthKey;
-  cull_scratch[pickBase + 2u] = bitcast<u32>(grow);
-
+  cull_scratch[pickBase + 4u] = depthKey;
+  cull_scratch[pickBase + 5u] = bitcast<u32>(grow);
   atomicAdd(&crowd_counters[1u], 1u);
   atomicAdd(&crowd_counters[8u + lodIdx], 1u);
-  let tris = idxCount / 3u;
-  let prevLo = atomicAdd(&crowd_counters[12u], tris);
-  if (prevLo + tris < prevLo) {
-    atomicAdd(&crowd_counters[13u], 1u);
+  var ends = 0u;
+  let first = select(0u, crowd_cfg.lodBuckets, picked.count > 1u);
+  for (var k = 0u; k < picked.count; k++) {
+    cull_scratch[pickBase + k] = cr_send(picked.buckets[k] + first, bin);
+    if (k + 1u < MOST_PICKED) { ends |= passing_step(picked.ends[k]) << (8u * k); }
   }
-  atomicAdd(&crowd_counters[crowd_cfg.countsOffset + subBucket], 1u);
+  cull_scratch[pickBase + 6u] = ends;
 }

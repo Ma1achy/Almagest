@@ -55,13 +55,16 @@ function waterPath(probe: Probe, from: Vector3, turnRad: number, stormRadiusM: n
   return true;
 }
 
+// source: OURS, a storm that runs faster than its own swell sends more than one train at a time
+const ARRIVALS = 8;
+
 export function stormSwellsAt(probe: Probe, tracks: readonly StormSwellTrack[]): SwellTrain[] {
   const { dir, moment, radiusM, gravityMS2, airDensityKgM3, liquid } = probe;
   const exposure = swellExposure(probe.waterShare, probe.inlandShare, airDensityKgM3, liquid);
   if (exposure <= 0.02) return [];
   const swells: SwellTrain[] = [];
-  for (const { radiusM: stormRadiusM, wind } of tracks) {
-    let before: Arrival | undefined;
+  for (const [track, { radiusM: stormRadiusM, wind }] of tracks.entries()) {
+    let before: Arrival | undefined, arrivals = 0;
     for (const source of wind) {
       const next = arrival(probe, source, exposure);
       const crosses = before && (before.when <= moment && moment < next.when || next.when <= moment && moment < before.when);
@@ -74,7 +77,7 @@ export function stormSwellsAt(probe: Probe, tracks: readonly StormSwellTrack[]):
           const train = swellTrain(dir, { from, windMS }, 0, exposure, gravityMS2, airDensityKgM3, liquid);
           // source: conservation of wave energy across a spreading great-circle ray tube, whose transverse width scales with R sin(theta).
           const spreading = Math.sqrt(Math.min(1, stormRadiusM / (radiusM * Math.sin(turnRad))));
-          swells.push({ ...train, significantHeightM: train.significantHeightM * spreading });
+          swells.push({ ...train, sourceId: ARRIVALS * track + arrivals++, significantHeightM: train.significantHeightM * spreading });
         }
       }
       before = next;

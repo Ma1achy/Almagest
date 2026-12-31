@@ -157,6 +157,6 @@ export function runGpuCrowd(
   }
   const counts = decodeCrowdCounts(counters, packed);
   const draws = decodeIndirectDraws(indirect, packed, counters);
-  const surviving = decodeSurvivingInstances(visible, counts.drawnInstances, packed);
+  const surviving = decodeSurvivingInstances(visible, draws.reduce((sum, { instanceCount }) => sum + instanceCount, 0), packed);
   return { packed, counts, draws, visible: surviving, indirectWords: indirect, counters };
 }

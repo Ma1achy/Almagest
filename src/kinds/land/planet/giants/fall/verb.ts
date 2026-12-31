@@ -3,7 +3,7 @@ import * as det from '../../../../../core/math/det';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { insideAtDepth } from '../../../../../makers/cosmos/interiors/face';
 import { HOLDERS } from '../../../../../makers/cosmos/interiors/places/holds';
-import { livingPlanet } from '../../../../../makers/land/planet-sites/living/of-body';
+import { giantPlanet } from '../../../../../makers/land/planet-sites/living/of-body';
 import { giantStormsAt } from '../../../../../makers/land/weather/giant/index';
 import type { AnswerFault, Take } from '../../../../../universe/address/faces';
 import type { Moment } from '../../../../../universe/time/clock';
@@ -34,7 +34,7 @@ export async function fallingAt(take: Take, address: string, moment: Moment): Pr
   if (!interiors.ok) return interiors;
   const inside = await interiors.value.of({ address, moment });
   if (!inside.ok) return inside;
-  const planet = livingPlanet(system, body, inside.value);
+  const planet = giantPlanet(system, body, inside.value);
   if (!planet.sky) return failed({ kind: 'part-not-in-yet', what: 'orbital sunlight for this atmosphere' });
   return succeeded({ record: giantRecordOf(planet), world: weatherWorldFromPlanet(planet, body.radius, planet.sky), profile: inside.value, ring: body.ring, kind: kindOf(planet) });
 }

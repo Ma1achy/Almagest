@@ -37,11 +37,12 @@ export function worldLevels(request: BareRequest, { around, selection, webSelect
   const plugged = worlds?.levels({ request, camera, bodies, systems: scenes, shot });
   const known = bodies || supplied?.size || around.charts?.byFrame.size;
   const surroundings = around.levels(request, camera, webSelection);
+  const { without } = request.debug, designsAlone = !!without?.includes('galaxies');
   const levels: Record<string, WorldLevel<Cell>> = {
     ...surroundings,
-    galaxies: designBranches(surroundings.galaxies, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : [])),
+    galaxies: designBranches(surroundings.galaxies, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []), designsAlone),
     ...starBranches(request, selection, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []), scenes, around.charts, around.nearby, around.designs, !!shot, !!ground),
-    ...ground && { ground: ground.level(patches, request.depthBar, worlds?.groundTake && { universe: worlds.universe, take: worlds.groundTake, moment: request.time }) },
+    ...ground && { ground: ground.level(patches, request.depthBar, worlds?.groundTake && { universe: worlds.universe, take: worlds.groundTake, moment: request.time }, without?.includes('waters')) },
     ...plugged?.levels,
     ...changeMarks?.length && { changes: changeLevel(changeMarks) },
   };
@@ -50,5 +51,7 @@ export function worldLevels(request: BareRequest, { around, selection, webSelect
     roots: [...new Set([...around.roots, 'galaxies']), ...known ? ['stars'] : [], ...plugged?.roots ?? [], ...changeMarks?.length ? ['changes'] : []],
     spaces: [...around.spaces, ...plugged?.spaces ?? [], { frame: request.frames.scene, cell: [0, 0, 0] }],
     levels,
+    // source: design/branches.ts, a designed place hangs on the level of the galaxies, which without them holds the designs alone
+    without: without?.filter(level => level !== 'galaxies'),
   };
 }

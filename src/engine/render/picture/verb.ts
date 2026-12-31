@@ -6,13 +6,31 @@ export type LightPictureFault = AnswerFault | { readonly kind: 'usage'; readonly
 
 export interface LightPictureAsk {
   readonly args: readonly string[];
-  readonly live?: { numbers(): Readonly<Record<string, number>> };
+  readonly live?: { numbers(): Readonly<Record<string, number>>; lacks?(): readonly { readonly part: string; readonly says: string }[]; layings?(host: string): readonly object[] };
+}
+
+// source: OURS, a standing eye is judged after so long, and its chip must be at rays for at least this share of the time in which pixels lack their first ray
+const JUDGED_MS = 5000, LEAST_BUSY = .5;
+const seconds = (ms: number) => (ms / 1000).toFixed(1) + ' s';
+
+export function chipWaits(n: Readonly<Record<string, number>>): Result<unknown, AnswerFault | { readonly kind: 'chip-idle'; readonly say: string }> {
+  const whole = (n.lightEveryPixelMs ?? 0) > 0, ms = (whole ? n.lightEveryPixelMs : n.lightStoodMs) ?? 0, rayMs = (whole ? n.lightEveryPixelRayMs : n.lightStoodRayMs) ?? 0;
+  if ((n.lightRaysSent ?? 0) > 0 && !(n.lightRayMs! > 0)) return failed({ kind: 'part-not-in-yet', what: 'the clocks of the chip, without which its work cannot be told' });
+  const says = `${seconds(rayMs)} of rays on the chip in ${seconds(ms)}, ${whole ? 'until every pixel had its first ray' : 'and pixels still wait for their first ray'}`;
+  if (ms >= JUDGED_MS && rayMs < LEAST_BUSY * ms) return failed({ kind: 'chip-idle', say: `The chip stood idle most of the time: ${says}. Look at batchRays and framesWaited in light-picture status.` });
+  return succeeded({ judged: ms >= JUDGED_MS, says });
 }
 
 export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightPictureFault> {
-  if (ask.args[0] !== 'status') return failed({ kind: 'usage', say: 'Use light-picture status.' });
+  const [action = ''] = ask.args;
+  if (!['status', 'waits'].includes(action)) return failed({ kind: 'usage', say: 'Use light-picture status or light-picture waits.' });
   const n = ask.live?.numbers();
   if (!n) return failed({ kind: 'part-not-in-yet', what: 'live light picture statistics' });
+  if (action === 'waits') {
+    const waited = chipWaits(n);
+    if (waited.ok) return waited;
+    return failed(waited.error.kind === 'chip-idle' ? { kind: 'usage', say: waited.error.say } : waited.error);
+  }
   return succeeded({
     pixels: n.lightPixels ?? 0,
     tiles: n.lightTiles ?? 0,
@@ -25,10 +43,14 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     settled: (n.lightSettled ?? 0) !== 0,
     rounds: n.lightRounds ?? 0,
     restarts: n.lightRestarts ?? 0,
-    looks: n.lightLooks ?? 0,
+    restartsBy: { eye: n.lightRestartsByEye, program: n.lightRestartsByProgram, matter: n.lightRestartsByMatter, ground: n.lightRestartsByGround, choice: n.lightRestartsByChoice, rest: n.lightRestartsByRest },
+    stood: { ms: n.lightStoodMs ?? 0, frames: n.lightStoodFrames ?? 0, chipRayMs: n.lightStoodRayMs ?? 0, says: `${seconds(n.lightStoodRayMs ?? 0)} of rays on the chip in ${seconds(n.lightStoodMs ?? 0)}${n.lightEveryPixelMs ? '' : ', and pixels still wait for their first ray'}. ${n.lightStoodFrames ?? 0} frames, which take ${seconds(n.lightStoodFreeMs ?? 0)} where each comes at a turn of the display; the rest of the time went by outside of the rays' own rule`, restarts: n.lightRestartsStood ?? 0, step: n.lightEyeStep ?? 0 },
     renewals: n.lightRenewals ?? 0,
+    waterTriangles: { chosen: n.waterTriangles ?? 0, laid: n.lightWaterTriangles ?? 0, layings: ask.live?.layings?.('water').slice(-8) },
     raysThrown: Math.round(n.lightRaysThrown ?? 0),
     thrownMs: n.lightThrownMs ?? 0,
+    looks: n.lightLooks ?? 0,
+    lacks: ask.live?.lacks?.() ?? [],
     sweepsSent: n.lightSweepsSent ?? 0,
     raysSent: n.lightRaysSent ?? 0,
     rayMs: n.lightRayMs ?? 0,
@@ -61,6 +83,8 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     primitiveCount: n.lightPrimitiveCount ?? 0,
     passBounds: PASS_WORK_BOUNDS,
     units: {
+      lacks: 'parts of the scene that the solids shown were laid without, and why; they are laid again until none is left out',
+      stood: 'ms from when the eye came to stand here to the last frame, ms of the chip for rays in that time, how many frames came, how often the rays of the whole frame began again since then, and the largest change of a number of the view when it last moved, as a share of it',
       raysThrown: 'at most so many rays of a standing eye asked for again since matter came where they were, by the area of the place; those that end on a body before it are kept',
       thrownMs: 'ms of the chip for raysThrown, each at the mean cost of a ray',
       raysUnsound: 'pixels whose light is infinite or no number',

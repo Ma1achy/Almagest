@@ -1,84 +1,8 @@
 // #import ./surface/shade.wgsl
 // #import ./surface/waves.wgsl
-// #import ./surface/ripples.wgsl
-
-struct WaterPatch {
-  tables: vec3u,
-  eastM: vec3f,
-  northM: vec3f,
-  tilt: vec3f,
-  weights: vec3f,
-}
-
-fn wavePatch(anchors: WaterPatch, shiftM: vec2f, foot: WaterFoot) -> Sea {
-  var sea = Sea(vec2f(0.0), 0.0, 0.0, 0.0, 0.0, vec2f(0.0));
-  for (var i = 0u; i < 3u; i++) {
-    let atM = vec2f(anchors.eastM[i], anchors.northM[i]) + shiftM;
-    let s = sea_tilt(anchors.tables[i], atM, foot, anchors.tilt[i]);
-    sea.heightM += anchors.weights[i] * s.heightM;
-    sea.slope += anchors.weights[i] * s.slope;
-    sea.spread += anchors.weights[i] * s.spread;
-    sea.fold += anchors.weights[i] * s.fold;
-    sea.folded += anchors.weights[i] * s.folded;
-    sea.leanM += anchors.weights[i] * s.leanM;
-  }
-  return sea;
-}
-
-// source: OURS, corners on one chart read the short waves once at the mean of their strengths; charts that meet share them as the patches of one chart do
-fn waterRipples(anchors: WaterPatch, shiftM: vec2f, foot: WaterFoot, long: Sea) -> Sea {
-  var sea = long;
-  var all = 0.0;
-  var slope = vec2f(0.0);
-  var spread = 0.0;
-  for (var i = 0u; i < 3u; i++) {
-    let place = sea_row(anchors.tables[i] + RIPPLE_PLACE);
-    var share = 0.0;
-    var strengths = vec3f(0.0);
-    var told = false;
-    for (var j = 0u; j < 3u; j++) {
-      if (sea_row(anchors.tables[j] + RIPPLE_PLACE).w != place.w) { continue; }
-      if (j < i) { told = true; break; }
-      let much = anchors.weights[j] * anchors.tilt[j];
-      share += anchors.weights[j];
-      strengths += much * sea_row(anchors.tables[j] + RIPPLE_STRENGTH).xyz;
-    }
-    if (told || share <= 0.0) { continue; }
-    strengths /= share;
-    let atM = place.xy + vec2f(anchors.eastM[i], anchors.northM[i]) + shiftM;
-    let r = ripple_sum(u32(place.w), place.z, atM, strengths, foot, long.fold, long.folded);
-    slope += share * r.slope;
-    spread += share * share * r.spread;
-    for (var k = 0u; k < RIPPLE_BANDS; k++) { sea.spread -= share * strengths[k] * strengths[k] * ripple_band(k).variance; }
-    all += share * share;
-  }
-  sea.slope += slope / sqrt(all);
-  sea.spread = max(sea.spread, 0.0) + spread / all;
-  return sea;
-}
-
-// source: sea-maker/core foam.rs read, foam where the waves of this place fold and folded; what the pixel does not resolve of them has the mean cover, and the wash of a shore lies over both
-fn waterFroth(anchors: WaterPatch, shiftM: vec2f, foot: WaterFoot, foam: vec4f, torn: f32) -> Froth {
-  var recent = vec4f(0.0);
-  var older = vec4f(0.0);
-  var drawn = 0.0;
-  for (var i = 0u; i < 3u; i++) {
-    let broken = sea_broken(anchors.tables[i], vec2f(anchors.eastM[i], anchors.northM[i]) + shiftM, foot);
-    recent += anchors.weights[i] * broken.recent;
-    older += anchors.weights[i] * broken.older;
-    drawn += anchors.weights[i] * broken.drawn;
-  }
-  let level = froth_level(foam.x);
-  recent += torn * (0.35 + 0.65 * smoothstep(vec4f(0.0), vec4f(0.8), BROKE_RECENT_S));
-  older += torn;
-  let near = froth_of(recent, recent.xxyz, BROKE_RECENT_S, BROKE_RECENT_S.xxyz, level);
-  let far = froth_of(older, vec4f(recent.w, older.xyz), BROKE_OLDER_S, vec4f(BROKE_RECENT_S.w, BROKE_OLDER_S.xyz), level);
-  let resolved = smoothstep(0.1, 0.6, drawn);
-  let share = foam.x;
-  return Froth(max(foam.y, mix(share, max(near.life, far.life), resolved)),
-    max(foam.z, mix(0.3, max(near.fresh, far.fresh), resolved)),
-    max(foam.y, mix(share, max(near.plume, far.plume), resolved)), 0.0);
-}
+// #import ./surface/tiles/rows.wgsl
+// #import ./surface/corner.wgsl
+// #import ./surface/found.wgsl
 
 struct WaterPath {
   water: WaterAt,
@@ -89,9 +13,9 @@ struct WaterPath {
   iceTransmission: f32,
   below: bool,
   exits: bool,
-  table: u32,
+  along: vec3f,
+  across: vec3f,
   atM: vec2f,
-  anchors: WaterPatch,
   grain: vec4f,
   seed: u32,
   eyeDepthM: f32,
@@ -102,6 +26,7 @@ struct WaterPath {
   bubbles: u32,
   heightM: f32,
   bed: WaterBed,
+  waves: u32,
 }
 struct WaterBed { ray: vec3f, lengthM: f32, perM: f32, atPx: vec2f }
 
@@ -110,27 +35,9 @@ var<private> waterSteps: u32;
 
 fn waterBegin() { waterSteps = 0u; }
 fn waterReading(reading: u32) -> u32 { return select(0u, waterSteps, reading == 2u); }
+var<private> waveFirst: u32;
 fn sea_row(row: u32) -> vec4f { return volume_store[row]; }
-
-fn waterCornerRow(first: u32, weights: vec3f, row: u32) -> vec4f {
-  let offset = first + row;
-  return weights.x * volume_store[offset] + weights.y * volume_store[offset + WATER_ROWS]
-    + weights.z * volume_store[offset + 2u * WATER_ROWS];
-}
-
-fn waterRelative(first: u32, view: PictureView) -> vec3f {
-  let high = volume_store[first + WATER_HIGH].xyz;
-  let low = volume_store[first + WATER_LOW].xyz;
-  return (apart(high, low, view.origin, view.residual, view.spare) - view.shift * view.back) * view.metres;
-}
-
-struct WaterSpot { first: u32, weights: vec3f, relative: vec3f }
-fn waterSpot(corners: u32, tag: f32, uv: vec2f, view: PictureView) -> WaterSpot {
-  let first = corners + (u32(tag) - 1u) * 3u * WATER_ROWS;
-  let weights = vec3f(1.0 - uv.x - uv.y, uv);
-  return WaterSpot(first, weights, weights.x * waterRelative(first, view) + weights.y * waterRelative(first + WATER_ROWS, view)
-    + weights.z * waterRelative(first + 2u * WATER_ROWS, view));
-}
+fn wave_row(row: u32) -> vec4f { return volume_store[waveFirst + row]; }
 
 struct BedPlace { atPx: vec2f, overM: f32, wet: bool }
 fn waterBedAt(view: PictureView, placeM: vec3f, surfaceM: vec3f, up: vec3f) -> BedPlace {
@@ -160,20 +67,18 @@ fn waterBed(view: PictureView, w: WaterAt, frameRay: vec3f, surfaceM: f32, strai
   var openM = 0.0;
   var openPx = straightPx;
   var shutM = 0.0;
-  for (var i = 1u; i <= BED_STEPS; i++) {
-    let atM = f32(i) * stepM;
+  var atM = stepM;
+  for (var i = 0u; i < BED_STEPS + BED_REFINE; i++) {
     let place = waterBedAt(view, start + ray * atM, start, w.up);
-    if (!place.wet) { break; }
-    if (place.overM <= 0.0) { shutM = atM; break; }
-    openM = atM;
-    openPx = place.atPx;
-  }
-  if (shutM > 0.0) {
-    for (var i = 0u; i < BED_REFINE; i++) {
-      let atM = 0.5 * (openM + shutM);
-      let place = waterBedAt(view, start + ray * atM, start, w.up);
-      if (place.wet && place.overM > 0.0) { openM = atM; openPx = place.atPx; } else { shutM = atM; }
+    if (!place.wet && shutM == 0.0) { break; }
+    if (place.wet && place.overM > 0.0) {
+      openM = atM;
+      openPx = place.atPx;
+    } else {
+      shutM = atM;
+      i = max(i, BED_STEPS - 1u);
     }
+    atM = select(atM + stepM, 0.5 * (openM + shutM), shutM > 0.0);
   }
   // source: OURS, a bed that the bent ray meets outside the picture lies as deep as the one straight behind the surface
   let lengthM = select(max(openM, straightM * -dot(frameRay, w.up) / sinks), 0.5 * (openM + shutM), shutM > 0.0);
@@ -217,14 +122,14 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   let blocks = bitcast<vec4u>(prim_data[primOff + 3u]);
   let immersed = prim_data[primOff + 4u];
   let uv = vec2f(surface_grid[hit + 2u].w, surface_grid[hit + 3u].w);
-  var crossed = tag >= 1.0 && tag <= abs(bands.w);
+  var crossed = tag >= 1.0 && tag <= bands.w;
   if (crossed) {
     let offset = blocks.x + (u32(tag) - 1u) * 3u * WATER_ROWS;
     crossed = bitcast<u32>(volume_store[offset + WATER_LOW].w) == frame;
   }
   var place = WaterSpot(0u, vec3f(0.0), vec3f(0.0));
   if (crossed) {
-    place = waterSpot(blocks.x, tag, uv, view);
+    place = waterMet(blocks.x, tag, uv, view);
     // source: OURS, a ray that meets the ground first has crossed no water after it; the sea on the far side of the world lies behind every ray that looks down
     crossed = length(place.relative) < opaqueM;
   }
@@ -246,66 +151,21 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   let loss = waterCornerRow(first, weights, WATER_EXTINCTION);
   let deep = waterCornerRow(first, weights, WATER_DEEP);
   let boundary = waterCornerRow(first, weights, WATER_BOUNDARY);
-  let table = blocks.y + u32(volume_store[first + WATER_LOCATION].x);
   // source: cloud/ocean-2 render.rs surface, a pixel seen along the water is read at the mean of its two sides
   let footM = surfaceM / (compose_cfg.focalPx * sqrt(max(abs(dot(frameRay, up)), 1.0 / compose_cfg.focalPx)));
   let spectrum = waterCornerRow(first, weights, WATER_SPECTRUM);
   let grain = waterCornerRow(first, weights, WATER_GRAINS);
-  var sea = Sea(vec2f(0.0), spectrum.x, 0.0, 0.0, 0.0, vec2f(0.0));
-  var anchors: WaterPatch;
-  anchors.weights = weights;
-  var atM = vec2f(0.0);
-  var normal = up;
-  var foot = water_round_foot(footM);
-  rippleFirst = blocks.z;
-  let resolved = boundary.w > 0.0 && wave_filter(6.2831853 / boundary.w, footM) > 0.0;
-  if (resolved) {
-    let east = sea_row(table).xyz;
-    let north = sea_row(table + 1u).xyz;
-    // source: cloud/ocean-2 render.rs light, no strip is taken longer than forty times its width
-    let acrossM = surfaceM / compose_cfg.focalPx;
-    let flatRay = vec2f(dot(frameRay, east), dot(frameRay, north));
-    foot = WaterFoot(normalize(flatRay + vec2f(1e-9)) * acrossM / clamp(abs(dot(frameRay, up)), 0.025, 1.0), acrossM);
-    var planeM = 0.0;
-    for (var i = 0u; i < 3u; i++) {
-      let vertex = first + i * WATER_ROWS;
-      let loc = volume_store[vertex + WATER_LOCATION];
-      let anchor = blocks.y + u32(loc.x);
-      let delta = relative - waterRelative(vertex, view);
-      anchors.tables[i] = anchor;
-      anchors.eastM[i] = loc.y + dot(delta, sea_row(anchor).xyz);
-      anchors.northM[i] = loc.z + dot(delta, sea_row(anchor + 1u).xyz);
-      anchors.tilt[i] = volume_store[vertex + WATER_SUN].w;
-      if (crossed) { planeM += weights[i] * sea_tilt(anchor, loc.yz, foot, anchors.tilt[i]).heightM; }
-    }
-    sea = wavePatch(anchors, atM, foot);
-    let along = vec2f(dot(frameRay, east), dot(frameRay, north));
-    let still = dot(frameRay, up);
-    let flatM = surfaceM;
-    for (var i = 0u; i < 2u; i++) {
-      if (crossed) {
-        // source: Newton intersection with the height remaining above the interpolated triangle; OURS, where the water runs along the ray a whole step lands on another wave, so it is taken as if the ray sank as in still water
-        let slope = select(still - dot(along, sea.slope), still, (still - dot(along, sea.slope)) * sign(still) < abs(still));
-        if (slope == 0.0) { break; }
-        let deltaM = (sea.heightM - planeM - (surfaceM - flatM) * still) / slope;
-        if (surfaceM + deltaM <= 0.0) { break; }
-        surfaceM += deltaM;
-      }
-      // source: cloud/ocean-2 render.rs light, the strip is as long as the face of the wave under it lets it be
-      foot.along = normalize(flatRay + vec2f(1e-9)) * acrossM / clamp(abs(still - dot(along, sea.slope)), 0.025, 1.0);
-      atM = along * (surfaceM - flatM) - sea.leanM;
-      sea = wavePatch(anchors, atM, foot);
-    }
-    sea = waterRipples(anchors, atM, foot, sea);
-    // source: cloud/ocean-2 render.rs one, slopes stand steeper where the water is drawn together
-    sea.slope /= max(1.0 - sea.fold, 0.25);
-    normal = normalize(up - east * sea.slope.x - north * sea.slope.y);
-    // source: cloud/ocean-2 render.rs (water), a slope turned from the eye lies behind the one before it
-    let facing = -dot(normal, frameRay);
-    if (!below && facing < 0.02) { normal = normalize(normal - (0.02 - facing) * frameRay); }
+  var found = WaterFound(surfaceM, up, spectrum.x, 0.0, vec2f(0.0), beam.w, sky.w, 0.0, vec2f(beam.w, 0.0), boundary.w > 1.2 * footM);
+  if (crossed) {
+    let at = u32(volume_store[blocks.w].x) + WATER_FOUND_ROWS * (pixel.y * compose_cfg.width + pixel.x);
+    found = water_found(volume_store[at], volume_store[at + 1u], up);
+    surfaceM = found.surfaceM;
+    if (surfaceM == 0.0) { return vec2f(0.0); }
   }
-  var water = WaterAt(up, location.w, normal, sea.spread, normalize(sun.xyz), loss.w,
-    beam.xyz * bands.xyz, beam.w, sky.xyz * bands.xyz, sky.w, water_loss(loss, waterCornerRow(first, weights, WATER_SPREAD),
+  waveFirst = blocks.z;
+  if (below && found.resolved) { waterPlace(slot, blocks.y, first, weights); }
+  let water = WaterAt(up, location.w, found.normal, found.spread, normalize(sun.xyz), loss.w,
+    beam.xyz * bands.xyz, found.life, sky.xyz * bands.xyz, found.fresh, water_loss(loss, waterCornerRow(first, weights, WATER_SPREAD),
     waterCornerRow(first, weights, WATER_RETURNED), waterCornerRow(first, weights, WATER_RETURNED_SPREAD)), deep.w, deep.xyz);
   let bottomM = surfaceM + location.w / water_below_cos(max(0.0, dot(-frameRay, up)), loss.w);
   let beginM = select(surfaceM, 0.0, below);
@@ -318,32 +178,14 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     if (endM >= FAR_DEPTH_M) { return vec2f(0.0); }
   }
   if (endM <= beginM) { return vec2f(0.0); }
-  let foam = waterCornerRow(first, weights, WATER_FOAM);
-  var froth = Froth(water.foam, water.fresh, foam.w, 0.0);
-  var lace = vec2f(water.foam, 0.0);
-  if (bands.w > 0.0 && footM < 31.0 / 4.0 && max(foam.x, foam.y) > 0.0) {
-    laceFirst = blocks.w;
-    let highM = view.origin * view.metres;
-    let lowM = fract(highM) + (view.residual + view.shift * view.back) * view.metres + relative;
-    let baseM = vec3i(floor(highM));
-    var plane = lowM.xy;
-    var origin = baseM.xy;
-    if (abs(up.x) > abs(up.z)) { plane = lowM.yz; origin = baseM.yz; }
-    if (abs(up.y) > max(abs(up.x), abs(up.z))) { plane = lowM.zx; origin = baseM.zx; }
-    let place = lace_drawn_out(origin, plane, u32(volume_store[first + WATER_SPECTRUM].z));
-    if (resolved) { froth = waterFroth(anchors, atM, foot, foam, foam_torn(place.originM, place.x, footM)); }
-    lace = lace_local(place.originM, place.x, froth.life, footM);
-  }
-  water.foam = froth.life;
-  water.fresh = froth.fresh;
   var bed = WaterBed(frameRay, endM - beginM, 1.0, vec2f(pixel) + 0.5);
   if (!below) { bed = waterBed(view, water, frameRay, surfaceM, endM - beginM); }
   waterPaths[slot] = WaterPath(water, -frameRay, surfaceM, beginM, boundary.x, boundary.y, below, crossed && below && surfaceM <= opaqueM,
-    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, froth.plume, blocks.y + u32(volume_store[first + WATER_SPECTRUM].w), sea.heightM, bed);
+    seaPlaces[slot].along, seaPlaces[slot].across, found.atM, grain, u32(spectrum.y), immersed.w, hit, found.resolved, found.lace, found.plume, blocks.y + u32(volume_store[first + WATER_SPECTRUM].w), found.heightM, bed, blocks.z);
   airDisplace(slot, frame, endM);
   let skyward = water_sky_ray(water, -frameRay, below);
   // source: the air is marched after the water of the same stretch, so a mirror finds its sky ready and a window hands its share on
-  if ((!below || (crossed && surfaceM <= opaqueM)) && dot(skyward, up) > 0.0) { airAsk = AirAsk(frame + 1u, skyward, surfaceM, !resolved, below); }
+  if ((!below || (crossed && surfaceM <= opaqueM)) && dot(skyward, up) > 0.0) { airAsk = AirAsk(frame + 1u, skyward, surfaceM, !found.resolved, below); }
   return vec2f(beginM, endM);
 }
 
@@ -356,9 +198,7 @@ fn waterUnderAir(frame: u32) -> bool {
 }
 
 fn clr_focus_surface(slot: u32, atM: vec2f, footprintM: f32) -> vec3f {
-  let path = waterPaths[slot];
-  let foot = water_round_foot(footprintM);
-  let sea = waterRipples(path.anchors, atM, foot, wavePatch(path.anchors, atM, foot));
+  let sea = sea_read(slot, atM, water_round_foot(footprintM), WAVE_SLOPES | WAVE_FINE);
   return vec3f(sea.slope, sea.spread);
 }
 
@@ -368,14 +208,12 @@ fn waterFocus(slot: u32, alongM: f32) -> f32 {
   let w = path.water;
   let high = dot(w.sun, w.up);
   if (!path.resolved || high <= 0.0 || water_leads(w) == 0.0) { return 1.0; }
-  let east = sea_row(path.table).xyz;
-  let north = sea_row(path.table + 1u).xyz;
-  let sun = vec3f(dot(w.sun, east), dot(w.sun, north), high);
+  let sun = vec3f(dot(w.sun, path.along), dot(w.sun, path.across), high);
   let bentM = (alongM - path.surfaceM) * path.bed.perM;
   let depthM = select(-bentM * dot(path.bed.ray, w.up), path.eyeDepthM + alongM * dot(path.eye, w.up), path.below);
   if (depthM <= 0.0) { return 1.0; }
   let reachM = select(alongM - path.surfaceM, alongM, path.below && !path.exits) * path.bed.perM;
-  let pointM = path.atM + reachM * vec2f(dot(path.bed.ray, east), dot(path.bed.ray, north));
+  let pointM = path.atM + reachM * vec2f(dot(path.bed.ray, path.along), dot(path.bed.ray, path.across));
   let footprintM = max(alongM / compose_cfg.focalPx, depthM * 2.0 * tan(path.radiusRad));
   return clr_wave_caustic(slot, pointM, depthM, sun, w.ior, footprintM);
 }
@@ -409,6 +247,7 @@ fn waterCrest(path: WaterPath) -> vec3f {
 
 fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let path = waterPaths[slot];
+  waveFirst = path.waves;
   let w = path.water;
   let frame = bitcast<u32>(prim_data[primOff + 1u].y);
   let distanceM = toM - path.cursorM;
@@ -420,10 +259,8 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   var density = 1.0;
   // source: OURS, from above the water its waves break up the light of single grains
   if (path.below && path.grain.z > 0.0 && path.cursorM < 2.0 * path.grain.y * compose_cfg.focalPx) {
-    let east = sea_row(path.table).xyz;
-    let north = sea_row(path.table + 1u).xyz;
-    let ray = vec3f(-dot(path.eye, east), -dot(path.eye, north), -dot(path.eye, w.up));
-    let origin = vec3f(path.atM + vec2f(path.anchors.eastM.x, path.anchors.northM.x), path.grain.w) - select(path.surfaceM, 0.0, path.below && !path.exits) * ray;
+    let ray = vec3f(-dot(path.eye, path.along), -dot(path.eye, path.across), -dot(path.eye, w.up));
+    let origin = vec3f(path.atM + seaPlaces[slot].charts[0].local, path.grain.w) - select(path.surfaceM, 0.0, path.below && !path.exits) * ray;
     density += path.grain.z * clr_grain_excess(origin, ray, path.cursorM, toM, path.seed, path.grain.x, path.grain.y, compose_cfg.focalPx);
   }
   let interior = w.deep * water_down(w, path.iceTransmission, focus) * (density / CLR_PI);
@@ -431,9 +268,7 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let leaving = path.below && path.exits && last;
   let skyward = dot(water_sky_ray(w, path.eye, path.below), w.up) > 0.0;
   let aired = (entering || leaving) && waterUnderAir(frame);
-  var sky = vec3f(0.0);
-  if (skyward && aired) { sky = airAnswer; }
-  if (skyward && !aired) { sky = vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB); }
+  let sky = f32(skyward) * select(vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB), airAnswer, aired);
   var seen: WaterSeen;
   if (path.below) {
     seen = water_column(w.loss, interior, path.cursorM, distanceM);

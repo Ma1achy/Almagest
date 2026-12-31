@@ -99,6 +99,13 @@ it.runIf(able)('makes no step where the end of a sweep shows the thing before it
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) light(held, x, y).forEach((want, k) => expect(Math.abs(light(swept, x, y)[k]! / want - 1), `pixel ${x} ${y}, ${k}`).toBeLessThan(1e-3));
 });
 
+it.runIf(able)('shows the sky or the ground behind a thing that has left, and never the dark ray that ended on it, before its own ray has come', () => {
+  for (const [before, now] of [[withHerb, meadow], [(x, y) => inHerb(x, y) ? herb : undefined, () => undefined]] as readonly (readonly [Scene, Scene])[]) {
+    const seen = drawnWithoutRays(whole(before), now), right = whole(now).finished;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) light(right, x, y).forEach((want, k) => expect(Math.abs(light(seen, x, y)[k]! / want - 1), `pixel ${x} ${y}, ${k}`).toBeLessThan(.01));
+  }
+});
+
 it.runIf(able)('hands the mean of the pixel the same light in parts', () => {
   const old = whole(meadow), hits = hitsOf(withHerb), all = meanCode(), show = all.slice(0, all.indexOf('@compute')) + all.slice(all.lastIndexOf('@compute'));
   const parts = drawNative(code(), [resolveUniformWords(W, H, 1, true, 0, H, 0, undefined, 0, 3), old.sparse, hits, old.history, old.finished.slice(), new Uint32Array(64), new Uint32Array(W * H), new Uint32Array(1 + W * H)], [W, H], 1, 4);

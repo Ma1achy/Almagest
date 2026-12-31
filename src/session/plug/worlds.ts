@@ -170,6 +170,7 @@ export class OpenWorlds {
       ...this.worlds.flatMap(([id, world]) => this.inactive.has(id) ? [] : world.late ?? [])];
   }
   get faults() { return [...this.told, ...this.worlds.flatMap(([id, world]) => this.inactive.has(id) ? [] : world.faults ?? [])]; }
+  get room() { return this.worlds.find(([id, { room }]) => room && !this.inactive.has(id))?.[1].room; }
   get leftOut() { return this.worlds.reduce((sum, [id, world]) => sum + (this.inactive.has(id) ? 0 : world.leftOut ?? 0), 0); }
   get count() { return this.worlds.reduce((sum, [, world]) => sum + (world.count ?? 0), 0); }
   get held() { return Object.fromEntries(this.worlds.map(([id, world]) => [id, world.held ?? world])); }

@@ -76,6 +76,8 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
       'grains',
       { form: GRAINS_ON_SURFACE, of: [['basalt', .6], ['shale', .25], ['sandstone', .15], ['dust', 0]], rough: .6, relief: .006, piece: [.075, .035, .04, 0], own: [.42, dry ? .12 : .6, .5, .3, 0, 0, .04] }
     ),
+    // source: land-light.ts, a closed cover of living leaves seen from above, for ground told in texels wider than a crown
+    crowns: () => made('grains', { of: [['leaves', 1], ['leaves', 0], ['', 0], ['leaves', 0]], rough: .95, relief: .05, piece: [.062, .009, .012, 0], own: [.45, .5, .9, .42, 0, 0, .35] }),
     // source: ESTIMATE, floor of a temperate wood in autumn: dry leaves, fallen twigs, sparse moss over humus
     leaves: () => made(
       'grains',

@@ -7,7 +7,7 @@ import type { BodyScene } from '../../simulate/worlds/scene';
 import { worldFills } from '../camera/meter/world-fills';
 import { cameraPlace, type CameraState } from '../camera/flight/state';
 
-export function pictureNow(scene: BodyScene | null | undefined, camera: CameraState, frames: FlightFrames): PictureNow {
+export function pictureNow(scene: BodyScene | null, camera: CameraState, frames: FlightFrames): PictureNow {
   if (!scene) return DARK;
   const eye = convert(cameraPlace(camera, frames), scene.frame).offset, root = universeFrame();
   const towards = scene.spheres.map(sphere => ({ sphere, to: add(sphere.position, scale(eye, -1)) }));

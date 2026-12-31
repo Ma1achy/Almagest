@@ -1,6 +1,5 @@
 import { hadleyEdgeRad } from '../../../../core/physics/matter/circulation';
 import {
-  EARTH_GRAVITY_MS2,
   EARTH_PRESSURE_PA,
   HALF_PI,
   PI,
@@ -8,11 +7,21 @@ import {
   clamp,
   cos,
   exp,
+  log,
   mix,
   smooth,
 } from '../math';
+import { beltMeans } from '../belts';
 import { airDensityKgM3, spinRadS } from '../record';
 import type { SolverState } from './state';
+
+const EARTH_TURN_S = 7.292e-5, EARTH_RADIUS_M = 6.371e6, EARTH_EDGE_RAD = hadleyEdgeRad(EARTH_TURN_S), EARTH_AIR_KG_M3 = 1.2, EARTH_WARMTH_K = 288;
+// source: ESTIMATE, the push for a contrast of 45 K that gives this solver the wind of the Earth's seas, 6.64 m/s at 10 m in the measurements told by Archer and Jacobson 2005
+const EARTH_BELT_PA = 600, EARTH_CONTRAST_K = 45;
+const KARMAN = 0.4;
+// source: logarithmic wind over even ground, the stress in shares of density and speed squared at 10 m; the roughness of open sea and of open flat ground from the table under Roughness length, Wikipedia
+const stressAt10m = (roughM: number) => (KARMAN / log(10 / roughM)) ** 2;
+const SEA_STRESS = stressAt10m(0.0002), LAND_STRESS = stressAt10m(0.03);
 
 export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Float32Array): void {
   const g = st.grid, r = st.record, c = g.c;
@@ -25,20 +34,11 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
   }
 
   const om = r.sky.spinWay * spinRadS(r);
-  const rho = Math.max(airDensityKgM3(r), 1e-6);
   const B = 90;
   const wideRounds = Math.max(1, Math.round(9 * (g.n / 32) * (g.n / 32)));
   const wide = g.wide(sl, wideRounds);
 
-  const z = new Float32Array(B), w = new Float32Array(B);
-  for (let i = 0; i < c; i++) {
-    const dz = g.dir[3 * i + 2]!;
-    const k = Math.min(B - 1, Math.max(0, Math.floor((dz + 1) * 0.5 * B)));
-    const ar = g.area[i]!;
-    z[k] = z[k]! + wide[i]! * ar;
-    w[k] = w[k]! + ar;
-  }
-  for (let k = 0; k < B; k++) z[k] = z[k]! / Math.max(w[k]!, 1e-9);
+  const z = beltMeans(g, wide, B);
   const zTmp = new Float32Array(B);
   for (let s = 0; s < 3; s++) {
     zTmp.set(z);
@@ -51,6 +51,12 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
     const i = Math.floor(x);
     return z[i]! + (z[i + 1]! - z[i]!) * (x - i);
   };
+
+  let warmthK = 0;
+  for (let k = 0; k < B; k++) warmthK += z[k]! / B;
+  const rho = Math.max(airDensityKgM3(r, warmthK), 1e-6);
+  // source: OURS, the air that the ground holds back is a sixteenth of the scale height deep, 500 m on the Earth
+  const heldM = r.gasConstantJKgK * warmthK / r.gravityMS2 / 16;
 
   let peak = -1e9;
   for (let k = 0; k < B; k++) if (z[k]! > peak) peak = z[k]!;
@@ -80,7 +86,9 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
   const half = hadleyEdgeRad(om);
   const swing = r.sky.locked;
   const warmContrast = peak - 0.5 * (z[0]! + z[B - 1]!);
-  const strong = 600 * clamp(warmContrast / 45, 0.2, 1.8) * (r.pressurePa / EARTH_PRESSURE_PA);
+  // source: Held and Hou 1980 as told by Vallis, Woods Hole lecture 10, air that keeps its turning moves by omega a phi squared at the edge of the cell; OURS, the pressure that holds it goes as its density and the square of that
+  const turning = Math.abs(om) * r.radiusM * half * half / (EARTH_TURN_S * EARTH_RADIUS_M * EARTH_EDGE_RAD * EARTH_EDGE_RAD);
+  const strong = EARTH_BELT_PA * warmContrast / EARTH_CONTRAST_K * rho / EARTH_AIR_KG_M3 * turning * turning;
 
   const belts = (lat: number, itczVal: number) => {
     if (swing) return 0;
@@ -91,8 +99,8 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
     return -strong * cos(PI * Math.min(a, 12)) * damp * edge;
   };
 
-  // source: Lindzen & Nigam 1987 thermal pressure anomaly over ~3 km boundary layer (photoreal/tools/objects/planet-climate)
-  const kt = 130 * (r.pressurePa / EARTH_PRESSURE_PA) * Math.min(EARTH_GRAVITY_MS2 / Math.max(r.gravityMS2, 0.2), 2.0);
+  // source: Lindzen & Nigam 1987 thermal pressure anomaly over ~3 km boundary layer (photoreal/tools/objects/planet-climate); that layer is a share of the scale height, so gravity falls out and the warmth stays
+  const kt = 130 * (r.pressurePa / EARTH_PRESSURE_PA) * EARTH_WARMTH_K / warmthK;
   const wob = 10 * PI / 180 * Math.min(half / 0.5236, 1.6);
   const p = st.sP;
   for (let i = 0; i < c; i++) {
@@ -120,8 +128,10 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
     const eScale = -kk * r1 / rho;
     const ex = gradP[0]! * eScale, ey = gradP[1]! * eScale, ez = gradP[2]! * eScale;
     const cx = dy * ez - dz * ey, cy = dz * ex - dx * ez, cz = dx * ey - dy * ex;
-    const fric = mix(3.0e-5, 1.8e-5, st.sea[i]!);
-    const dn = 1 / (fric * fric + f * f);
+    // source: OURS, the speed at which the stress of the ground, the turning and the push of the pressure stand in balance
+    const holds = mix(LAND_STRESS, SEA_STRESS, st.sea[i]!) / heldM, push = ex * ex + ey * ey + ez * ez, f2 = f * f;
+    const fric = holds * Math.sqrt(2 * push / (f2 + Math.sqrt(f2 * f2 + 4 * holds * holds * push) + 1e-30));
+    const dn = 1 / (fric * fric + f * f + 1e-30);
     let vx = (ex * fric - cx * f) * dn;
     let vy = (ey * fric - cy * f) * dn;
     let vz = (ez * fric - cz * f) * dn;
@@ -162,9 +172,6 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
       }
     }
 
-    const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
-    const vCap = Math.min(24 / Math.max(sp, 1e-6), 1);
-    vx *= vCap; vy *= vCap; vz *= vCap;
     u3[3 * i] = vx; u3[3 * i + 1] = vy; u3[3 * i + 2] = vz;
 
     uE[i] = vx * evx + vy * evy + vz * evz;

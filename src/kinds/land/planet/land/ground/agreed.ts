@@ -19,8 +19,8 @@ const MOST_APART = 300;
 const EDGE = 1e-9, NODES = CELLS + 1, FINEST = two(26);
 
 export interface Stored { readonly stage: number; readonly corners: () => Sheet; readonly texels?: Sheet }
-interface Held { readonly content: number; readonly sheet: () => Sheet; ripe: number; open: boolean; joint: number; wholeS: number }
-interface Kept { readonly held: Held; readonly sinceS: number; steps: number; openS: number }
+interface Held { readonly content: number; readonly sheet: () => Sheet; ripe: number; joint: number; wholeS: number; passes: boolean; joins: boolean }
+interface Kept { readonly held: Held; sinceS: number; steps: number; joinS: number; joinSteps: number }
 type Weights = ReadonlyMap<number, number>;
 interface Standing { readonly slot: number; readonly name: PageName; readonly covered: number }
 interface Along { readonly contents: readonly number[]; readonly shares: Float64Array }
@@ -30,7 +30,10 @@ const contentOf = (stage: number, level: number, texels: boolean) => 256 * (2 * 
 const depthOf = (content: number) => Math.floor(content / 512) - 32 + (Math.floor(content / 256) % 2 ? 0 : CORNER_LEVELS);
 const isPaint = ({ content, sheet }: Held) => Math.floor(content / 256) % 2 === 1 && isPainted(sheet().relief);
 const quarterAt = (s: number, t: number) => Number(s >= .5) + 2 * Number(t >= .5);
-const ramp = (n: number) => Math.max(0, 1 - Math.min(n, CELLS - n) / RAMP);
+// source: a cubic that lies level at both ends; the first texel beside the line is shared whole too, so that both pages tell one slope on it. Between nodes it is straight, as the ground a wider page draws there
+const RAMP_AT = Float64Array.from({ length: NODES }, (_, n) => { const x = Math.min(1, Math.max(0, 1 - (Math.min(n, CELLS - n) - 1) / (RAMP - 1))); return x * x * (3 - 2 * x); });
+const ramp = (n: number) => { const low = Math.min(CELLS - 1, Math.max(0, Math.floor(n))); return RAMP_AT[low]! + (n - low) * (RAMP_AT[low + 1]! - RAMP_AT[low]!); };
+const NODE_AT = Int32Array.from({ length: STORE }, (_, n) => Math.min(CELLS, Math.max(0, n - 1))), RAMPS = Float64Array.from(NODE_AT, ramp);
 const NONE = new Float64Array(STORE * STORE);
 const WHOLE = Array.from({ length: 4 }, () => new Float64Array(NODES).fill(1));
 const SIDES = [[true, 0], [true, 1], [false, 0], [false, 1]] as const;
@@ -55,7 +58,7 @@ export class AgreedGround {
     for (const [sheet, own] of [[() => between ??= corners(), false], [texels && (() => texels), true]] as const) {
       if (!sheet) continue;
       const content = contentOf(stage, level, own), had = before.find(({ held }) => held.content === content);
-      next.push({ held: { content, sheet, ripe: had?.held.ripe ?? 0, open: false, joint: 0, wholeS: had?.held.wholeS ?? Infinity }, sinceS: had?.sinceS ?? nowS, steps: had?.steps ?? -1, openS: -1 });
+      next.push({ held: { content, sheet, ripe: had?.held.ripe ?? 0, joint: had?.held.joint ?? 0, wholeS: had?.held.wholeS ?? Infinity, passes: had?.held.passes ?? false, joins: had?.held.joins ?? false }, sinceS: had?.sinceS ?? nowS, steps: had?.steps ?? 0, joinS: had?.joinS ?? nowS, joinSteps: had?.joinSteps ?? 0 });
     }
     this.stored[slot] = next;
     this.laid[slot] = undefined;
@@ -78,12 +81,12 @@ export class AgreedGround {
     const joint = chains.length > 1;
     for (const held of chains[0]!) {
       const { content } = held;
-      let least = joint ? held.joint : held.ripe, all = held.open || !joint;
+      let least = joint ? held.joint : held.ripe, all = true;
       for (let k = 1; all && k < chains.length; k++) {
         const list = chains[k]!;
         while (at[k]! < list.length && list[at[k]!]!.content > content) at[k]!++;
         const found = list[at[k]!];
-        if (found?.content !== content || !found.open) { all = false; break; }
+        if (found?.content !== content) { all = false; break; }
         least = Math.min(least, found.joint);
       }
       if (!all) continue;
@@ -96,29 +99,6 @@ export class AgreedGround {
     if (last < 0) last = chains[0]!.at(-1)!.content;
     out.set(last, (out.get(last) ?? 0) + left);
     return out;
-  }
-
-  private open(pages: readonly Standing[], flipped: Set<number>) {
-    for (const { slot, name: { face, level, i, j } } of pages) {
-      const held = this.stored[slot]!, wide = two(level);
-      const was = held.map(one => one.held.open);
-      for (const one of held) one.held.open = true;
-      for (let q = 0; q < 9; q++) {
-        const x = i + q % 3 - 1, y = j + Math.floor(q / 3) - 1;
-        if (q === 4) continue;
-        let place = { face, i: x, j: y };
-        if (x < 0 || y < 0 || x >= wide || y >= wide) {
-          const past = (n: number) => n < 0 ? -1 - EDGE : n >= wide ? 1 + EDGE : (2 * n + 1) / wide - 1;
-          const to = faceOf(onFace(face, past(x), past(y))), cell = (u: number) => Math.min(wide - 1, Math.max(0, Math.floor((u + 1) / 2 * wide)));
-          place = { face: to.face, i: cell(to.u), j: cell(to.v) };
-        }
-        const beside = this.shown(place.face, level, place.i, place.j);
-        if (!beside) continue;
-        const other = this.stored[beside.slot]!;
-        for (const one of held) one.held.open &&= other.some(({ held: { content } }) => content === one.held.content);
-      }
-      if (held.some((one, k) => one.held.open !== was[k])) flipped.add(slot);
-    }
   }
 
   private shown(face: number, level: number, i: number, j: number) {
@@ -137,14 +117,10 @@ export class AgreedGround {
     return undefined;
   }
 
-  private touching(face: number, level: number, i: number, j: number, near: (quarter: number) => boolean, out: number[]) {
+  // the page as wide stands for all finer ones on it, for they hold what it holds; so pages that finer ones cover, whose slopes pixels still read, agree by the same rule
+  private touching(face: number, level: number, i: number, j: number, out: number[]) {
     const own = this.shown(face, level, i, j);
-    if (!own) return;
-    for (let q = 0, listed = false; q < 4; q++) {
-      if (!near(q)) continue;
-      if (own.covered >> q & 1) this.touching(face, level + 1, 2 * i + (q & 1), 2 * j + (q >> 1), near, out);
-      else if (!listed) { listed = true; out.push(own.slot); }
-    }
+    if (own) out.push(own.slot);
   }
 
   private on(face: number, at: Vector3) { const a = axisOf(face); return { u: at[(a + 1) % 3]!, v: at[(a + 2) % 3]! }; }
@@ -167,7 +143,7 @@ export class AgreedGround {
       return had.out;
     }
     let coarse: { page: Standing; s: number; t: number } | undefined;
-    const cells: { name: PageName; quarter: number }[] = [], slots: number[] = [];
+    const cells: { name: PageName }[] = [], slots: number[] = [];
     for (let q = 0; q < 4; q++) {
       const x = (q & 1) - 1, y = (q >> 1) - 1, i = I + x, j = J + y;
       let name: PageName = { ball: 0, face, level, i, j }, quarter = (x ? 1 : 0) + (y ? 2 : 0);
@@ -177,7 +153,7 @@ export class AgreedGround {
         name = other.name;
         quarter = quarterAt(other.s, other.t);
       }
-      cells.push({ name, quarter });
+      cells.push({ name });
       const page = this.over(name.face, level, name.i, name.j, quarter);
       if (!page) continue;
       const [s, t] = this.within(page.name, point);
@@ -187,7 +163,7 @@ export class AgreedGround {
     let out: Weights;
     if (coarse) out = this.at(coarse.page, coarse.s, coarse.t);
     else {
-      for (const { name, quarter } of cells) this.touching(name.face, level, name.i, name.j, q => q === quarter, slots);
+      for (const { name } of cells) this.touching(name.face, level, name.i, name.j, slots);
       out = this.shared([...new Set(slots)]);
     }
     this.points.set(key, { out, from: coarse ? coarse.page.slot : -1 });
@@ -221,24 +197,19 @@ export class AgreedGround {
   }
 
   private field(page: Standing): Field {
-    const { slot, name, covered } = page, had = this.fields[slot];
+    const { slot, name } = page, had = this.fields[slot];
     if (had) return had;
     const outer = this.reads;
     this.reads = new Set();
     const { face, level, i, j } = name, wide = two(level), contents: number[] = [];
-    const inside = this.shared([slot]), corners = [0, 1, 2, 3].map(q => covered >> q & 1 ? inside : this.corner(face, level, i + (q & 1), j + (q >> 1)));
+    const inside = this.shared([slot]), corners = [0, 1, 2, 3].map(q => this.corner(face, level, i + (q & 1), j + (q >> 1)));
     const edges = SIDES.map(([upright, end]) => {
-      const own = (q: number) => (upright ? q & 1 : q >> 1) === end;
-      if ([0, 1, 2, 3].every(q => !own(q) || covered >> q & 1)) return inside;
       const x = i + (upright ? 2 * end - 1 : 0), y = j + (upright ? 0 : 2 * end - 1);
       const place = (n: number): Vector3 => onFace(face, 2 * (i + (upright ? end : n)) / wide - 1, 2 * (j + (upright ? n : end)) / wide - 1);
-      let other: PageName = { ball: 0, face, level, i: x, j: y }, far = (q: number) => (upright ? q & 1 : q >> 1) === 1 - end;
+      let other: PageName = { ball: 0, face, level, i: x, j: y };
       if (x < 0 || y < 0 || x >= wide || y >= wide) {
         const middle = place(.5), rim = this.on(face, middle), out = (2 * end - 1) * EDGE;
-        const beyond = this.beyond(face, level, rim.u + (upright ? out : 0), rim.v + (upright ? 0 : out), middle);
-        other = beyond.name;
-        const { s, t } = beyond;
-        far = Math.abs(s - .5) > Math.abs(t - .5) ? q => (q & 1) === Number(s > .5) : q => q >> 1 === Number(t > .5);
+        other = this.beyond(face, level, rim.u + (upright ? out : 0), rim.v + (upright ? 0 : out), middle).name;
       }
       const master = this.shown(other.face, level, other.i, other.j) ? undefined : this.over(other.face, level, other.i, other.j, 0);
       if (master) {
@@ -246,8 +217,8 @@ export class AgreedGround {
         return this.along(master, from, to);
       }
       const slots: number[] = [];
-      this.touching(face, level, i, j, own, slots);
-      this.touching(other.face, level, other.i, other.j, far, slots);
+      this.touching(face, level, i, j, slots);
+      this.touching(other.face, level, other.i, other.j, slots);
       return this.shared(slots);
     });
     const from = [...this.reads];
@@ -284,35 +255,50 @@ export class AgreedGround {
 
   private readonly sheets: Float64Array[] = [];
   private texels({ inside, edges, corners }: Field, k: number) {
-    const out = this.sheets[k] ??= new Float64Array(STORE * STORE), node = (n: number) => Math.min(CELLS, Math.max(0, n - 1));
+    const out = this.sheets[k] ??= new Float64Array(STORE * STORE), own = inside[k]!, row = k * NODES;
     for (let y = 0, at = 0; y < STORE; y++) {
-      const t = node(y), b = ramp(t), top = Number(t >= CELLS / 2);
+      const t = NODE_AT[y]!, b = RAMPS[y]!, top = t >= CELLS / 2 ? 1 : 0, level = edges[2 + top]!, above = corners[2 * top]![k]!, beside = corners[1 + 2 * top]![k]!;
+      const left = edges[0]![row + t]!, right = edges[1]![row + t]!;
       for (let x = 0; x < STORE; x++, at++) {
-        const s = node(x), a = ramp(s), left = Number(s >= CELLS / 2);
-        out[at] = (1 - a) * (1 - b) * inside[k]! + a * edges[left]![k * NODES + t]! + b * edges[2 + top]![k * NODES + s]! - a * b * corners[left + 2 * top]![k]!;
+        const s = NODE_AT[x]!, a = RAMPS[x]!, first = s < CELLS / 2;
+        out[at] = a || b ? (1 - a) * (1 - b) * own + a * (first ? left : right) + b * level[row + s]! - a * b * (first ? above : beside) : own;
       }
     }
     return out;
   }
 
-  private ripen(pages: readonly Standing[], view: GroundView, nowS: number, changed: Set<number>) {
+  private ripen(pages: readonly Standing[], view: GroundView, nowS: number, changed: Set<number>, atOnce: boolean) {
     const eyeM = view.eye.map(x => 1000 * x);
     this.moving = false;
     for (const { slot, name: { face, level, i, j } } of pages) for (const kept of this.stored[slot] ?? []) {
       const { held } = kept;
-      if (!held.open) { kept.openS = -1; if (held.joint) { held.joint = 0; changed.add(slot); } } else if (kept.openS < 0) kept.openS = nowS;
-      if (held.ripe === 1 && (held.joint === 1 || !held.open)) continue;
-      if (kept.steps < 0) {
+      if (held.ripe === 1 && held.joint === 1) continue;
+      // source: OURS, over as many steps as it moves half pixels, and at once on ground that has only just come itself
+      const stepsOver = (is: 'ripe' | 'joint') => {
+        if (atOnce) return 0;
+        const under = this.chain(slot).filter(({ content }) => content < held.content);
+        if (!under.some(({ wholeS }) => nowS - wholeS >= FADE)) return 0;
         const wide = two(level), mid = onFace(face, (2 * i + 1) / wide - 1, (2 * j + 1) / wide - 1), long = Math.hypot(...mid), half = texelM(this.radiusM, level) * CELLS / 2;
         const awayM = Math.max(half / CELLS, Math.hypot(...mid.map((x, k) => x / long * this.radiusM - eyeM[k]!)) - half);
-        const below = this.chain(slot).find(({ content, wholeS }) => content < held.content && nowS - wholeS >= FADE);
-        kept.steps = below ? Math.min(MOST_STEPS, Math.round((MOST_FADING - 1) * sheetsApartM(held.sheet(), below.sheet(), level - depthOf(below.content), { i, j }) * view.focalPx / awayM)) : 0;
-      }
-      const since = (startS: number) => kept.steps ? Math.min(1, Math.max(0, Math.floor(kept.steps * (nowS - startS) / FADE) / kept.steps)) : 1;
-      const ripe = since(kept.sinceS), joint = held.open ? Math.min(ripe, since(kept.openS)) : 0;
+        let apartM = 0;
+        for (const one of under) {
+          if (one[is]) apartM = Math.max(apartM, sheetsApartM(held.sheet(), one.sheet(), level - depthOf(one.content), { i, j }));
+          if (one[is] === 1) break;
+        }
+        return Math.min(MOST_STEPS, Math.round((MOST_FADING - 1) * apartM * view.focalPx / awayM));
+      };
+      // one more ground begins to show only when all that pass at its place can be mixed, for one that is half there would be left out at a stroke
+      const begins = (is: 'passes' | 'joins', steps: number) => !steps || this.chain(slot).filter(one => one[is]).length < MOST_FADING - 1;
+      if (!held.passes && held.ripe < 1) { kept.sinceS = nowS; kept.steps = stepsOver('ripe'); held.passes = begins('passes', kept.steps); }
+      // source: OURS, on a line the later of its pages passes, so that a page which has long been whole moves nothing
+      if (!held.joins && held.joint < 1) { kept.joinS = nowS; kept.joinSteps = stepsOver('joint'); held.joins = begins('joins', kept.joinSteps); }
+      const since = (startS: number, steps: number) => steps ? Math.min(1, Math.max(0, Math.floor(steps * (nowS - startS) / FADE) / steps)) : 1;
+      const ripe = since(kept.sinceS, kept.steps), joint = Math.min(ripe, since(kept.joinS, kept.joinSteps));
       if (ripe === 1 && held.ripe < 1) held.wholeS = nowS;
+      if (ripe === 1) held.passes = false;
+      if (joint === 1) held.joins = false;
       if (ripe !== held.ripe || joint !== held.joint) { held.ripe = ripe; held.joint = joint; changed.add(slot); }
-      if (ripe < 1 || held.open && joint < 1) this.moving = true;
+      if (ripe < 1 || joint < 1) this.moving = true;
     }
   }
 
@@ -336,7 +322,7 @@ export class AgreedGround {
     });
   }
 
-  settle(pages: readonly Standing[], view: GroundView, nowS: number, lay: (slot: number, sheet: Sheet) => void) {
+  settle(pages: readonly Standing[], view: GroundView, nowS: number, lay: (slot: number, sheet: Sheet) => void, atOnce = false) {
     const { changed, standing } = this, left = new Set(this.pages.map(({ slot }) => slot)), dirty = new Set<number>();
     const alike = (a: Standing | undefined, b: Standing) => !!a && a.covered === b.covered && a.name.level === b.name.level && a.name.face === b.name.face && a.name.i === b.name.i && a.name.j === b.name.j;
     for (const page of pages) { left.delete(page.slot); if (!alike(standing[page.slot], page)) changed.add(page.slot); }
@@ -351,12 +337,9 @@ export class AgreedGround {
       for (const page of pages) { if (changed.has(page.slot)) this.boxed(page); standing[page.slot] = page; }
       for (const slot of left) changed.delete(slot);
       mark(changed);
-      const flipped = new Set<number>();
-      this.open(pages.filter(({ slot }) => dirty.has(slot) || changed.has(slot)), flipped);
-      for (const slot of flipped) changed.add(slot);
     }
     this.pages = pages;
-    this.ripen(pages, view, nowS, changed);
+    this.ripen(pages, view, nowS, changed, atOnce);
     if (changed.size) mark(changed);
     changed.clear();
     if (!dirty.size) return;
@@ -368,12 +351,7 @@ export class AgreedGround {
       this.fields[page.slot] = undefined;
       fresh.push(page);
     }
-    for (const page of fresh) if (page.covered !== 15) this.show(page, this.field(page), lay);
-    for (const page of fresh) if (page.covered === 15) {
-      const inside = this.shared([page.slot]), contents = [...inside.keys()].sort((a, b) => a - b), row = Float64Array.from(contents, content => inside.get(content)!);
-      const edge = new Float64Array(contents.length * NODES).map((_, n) => row[Math.floor(n / NODES)]!);
-      this.show(page, { from: [], contents, inside: row, edges: [edge, edge, edge, edge], corners: [row, row, row, row] }, lay);
-    }
+    for (const page of fresh) this.show(page, this.field(page), lay);
   }
 
   private show({ slot, name }: Standing, field: Field, lay: (slot: number, sheet: Sheet) => void) {

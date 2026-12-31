@@ -1,4 +1,5 @@
 import { succeeded, type Result } from '../../../core/result';
+import { planetOf } from '../../../session/deep-field/dated-surface';
 import { lifeOfBody } from '../../../kinds/land/planet/living/life-of-body';
 import { atPlace } from '../../../engine/run/fields/addressed';
 import type { AnswerFault, PlaceAsked, Take } from '../../../universe/address/faces';
@@ -20,8 +21,8 @@ function mapWeb(site: FieldSite): PlaceWeb | null {
   if (!body || !system || !site.living()) return null;
   let life = legacyLives.get(body);
   if (life === undefined) {
-    const made = lifeOfBody(system, body, site.source.how);
-    life = made.ok ? made.value : null;
+    const planet = planetOf(system, body, site.time), made = planet && lifeOfBody(system, body, planet, site.source.how);
+    life = made?.ok ? made.value : null;
     legacyLives.set(body, life);
   }
   const found = life?.webAt(dir, site.time), web = found?.ok ? found.value : null;

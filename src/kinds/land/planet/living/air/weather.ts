@@ -1,7 +1,7 @@
 import { readPage, type PageData } from '../../data';
 import { add, clamp, cross, dot, hash4, mix, noise, sat, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { CLIMATE_SIDE, GLOBE_SIDE, broad, eastOf, large, lapse, readAt, cellEdge, type Globe } from '../../../../../makers/land/planet-sites/living/globe';
+import { CLIMATE_SIDE, GLOBE_SIDE, broad, eastOf, large, lapse, readAt, cellEdge, type Globe, rainAt } from '../../../../../makers/land/planet-sites/living/globe';
 import { wet, type Planet } from '../../../../../makers/land/planet-sites/living/record';
 import { fogAt, type Fog, type SunWay } from './fog';
 import { LandUnder } from '../ground/under';
@@ -15,7 +15,7 @@ export function weatherMap(p: Planet, g: Globe): Uint8Array<ArrayBuffer> {
     const wind = 1.25 * Math.hypot(readAt(g.east, CLIMATE_SIDE, d), readAt(g.north, CLIMATE_SIDE, d)) + 2;
     const ice = wet(p) ? smooth(271.5, 266, T + 1.5 * noise(d[0] * 14, d[1] * 14, d[2] * 14, p.seed + 830) + noise(d[0] * 45, d[1] * 45, d[2] * 45, p.seed + 831)) : 0;
     out.set([c(readAt(g.heaps, CLIMATE_SIDE, d)), c(readAt(g.decks, CLIMATE_SIDE, d)), c(readAt(g.high, CLIMATE_SIDE, d)), c(ice)], o);
-    out.set([c(T / 400), c(readAt(g.rain, CLIMATE_SIDE, d) / 8), c(wind / 40), 255], o + 4 * W * H);
+    out.set([c(T / 400), c(rainAt(g, d) / 8), c(wind / 40), 255], o + 4 * W * H);
   }
   return out;
 }
@@ -40,7 +40,7 @@ export function whirls(p: Planet, g: Globe, hours: number): Whirl[] {
 const FLOW = [[2.1, 0.055, 40], [5.3, 0.02, 43]] as const;
 // source: planet-clouds/export
 export function column(p: Planet, g: Globe, W: readonly Whirl[], d: Vector3, texelKm: number, radiusKm: number, hours: number, o: Float32Array, at: number): void {
-  const s = p.seed + 900, c0 = readAt(g.heaps, CLIMATE_SIDE, d), k0 = readAt(g.decks, CLIMATE_SIDE, d), h0 = readAt(g.high, CLIMATE_SIDE, d), rain = readAt(g.rain, CLIMATE_SIDE, d), T = readAt(g.warmth, CLIMATE_SIDE, d);
+  const s = p.seed + 900, c0 = readAt(g.heaps, CLIMATE_SIDE, d), k0 = readAt(g.decks, CLIMATE_SIDE, d), h0 = readAt(g.high, CLIMATE_SIDE, d), rain = rainAt(g, d), T = readAt(g.warmth, CLIMATE_SIDE, d);
   let q = d, deep = 0, clear = 0, band = 0;
   for (const w of W) {
     const x = dot(d, w.e), y = dot(d, w.n), r = Math.hypot(x, y) / w.wide;

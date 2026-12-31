@@ -6,7 +6,10 @@ import type { HangingRock } from './hanging.ts';
 import { isLandform, landform } from './landforms/place.ts';
 import { firePlace, isFire } from './landforms/fire/place.ts';
 import { isLavaPlace, lavaPlace } from './lava-places/place.ts';
+import type { Loading } from '../../../core/loading/held-file';
+import { cragSoon } from './crags/index.ts';
 import { cragPlace, isCrag } from './crags/place.ts';
+import { faultSoon } from './faults/index.ts';
 import { faultPlace, isFault } from './faults/place.ts';
 import type { Lamp } from './lava-places/heat.ts';
 import { isLandKind, landKind } from './patterns/place.ts';
@@ -63,6 +66,7 @@ export function siteMaker(id: string, um: readonly number[]): Result<SiteMaker, 
   if (isLandform(id)) return succeeded(landform(id, mats.m, um.length));
   return failed({ kind: 'site', id });
 }
+export const siteSoon = (id: string): Loading => isCrag(id) ? cragSoon() : isFault(id) ? faultSoon() : Promise.resolve(succeeded(undefined));
 export function recordedSite(id: string, um: readonly number[]): SiteMaker {
   const made = siteMaker(id, um);
   return made.ok ? made.value : broken(`No maker of ground knows the recorded place ${id}`);

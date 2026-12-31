@@ -3,6 +3,8 @@ import { wgslName, type AnyDrawnKind } from '../../run/things/kind';
 import { FAMILIES } from '../../simulate/matter/families/index';
 import { matterCode } from '../matter/compose';
 import thinWgsl from '../crowds/thin.wgsl?raw';
+import { rayStartCode } from '../picture/grain/ray-start';
+import passingWgsl from '../crowds/passing.wgsl?raw';
 import sunlightWgsl from '../matter/surface/sunlight.wgsl?raw';
 import shaftWgsl from '../matter/surface/shaft.wgsl?raw';
 import kindWgsl from '../shaders/kind.wgsl?raw';
@@ -23,7 +25,7 @@ const PLACE = /\bKIND_/g;
 
 export function programCode(kind: AnyDrawnKind): string {
   const { row, piece } = layoutsOf(kind), name = wgslName(kind.id), films = /\bposed_film\b/.test(kind.gpu.wgsl);
-  return reachableShader([apart, srgbWgsl, phaseWgsl, sunlightWgsl, shaftWgsl, thinWgsl, SWAY, windWgsl, `const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl,
+  return reachableShader([apart, srgbWgsl, phaseWgsl, sunlightWgsl, shaftWgsl, thinWgsl, passingWgsl, rayStartCode.replace('@binding(8)', '@binding(12)'), SWAY, windWgsl, `const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl,
     matterCode(FAMILIES, new Set(kind.matter ?? ROCKS)), row.wgsl(name), piece.fields.length ? piece.wgsl(name + '_piece') : '', kind.gpu.wgsl,
     shadeWgsl, `fn film_posed() -> bool { return ${films ? 'posed_film' : 'false'}; }`, drawWgsl.replace(PLACE, name + '_')].join('\n'));
 }

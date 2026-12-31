@@ -183,6 +183,19 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
       }
     }
   }
+  // source: ESTIMATE, the sky reaches a place past the lumps right over it, two looks up a quarter of a kilometre, and past half of what stands before the star
+  if (!far && tc < 4.0) {
+    var overTau = 0.0;
+    var upKm = 0.0;
+    for (var i = 0u; i < 2u; i++) {
+      let stepKm = 0.05 + 0.15 * f32(i);
+      let over = giverCloudExt(cfg, x + ux * (upKm + stepKm * fract(hz + 0.618 * f32(i))), max(foot, 0.25 * stepKm), false);
+      overTau += (over.drops + over.ice) * stepKm;
+      upKm += stepKm;
+      cloudWalked += 1u;
+    }
+    skyAboveTau = 0.5 * skyAboveTau + overTau;
+  }
   let mSky = select(1.0, max(maxMs, 0.15), anySunLit);
   let dSky = skyAboveTau * mSky * q2i;
   let tSky = (skyAboveTau + skyBelowTau) * mSky * q2i;

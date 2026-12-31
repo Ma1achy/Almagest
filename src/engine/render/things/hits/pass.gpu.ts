@@ -35,6 +35,8 @@ export class ThingHits {
     return new ThingHits(device, ...await Promise.all([open(thingHitsCode), open(thingLooksCode)]));
   }
 
+  get drawn() { return this.textures?.geometry; }
+
   get bytes() {
     const texture = this.textures?.depth;
     return (texture ? texture.width * texture.height * (36 + 16 * (this.contacts?.length ?? 0)) : 0) + (this.weights?.size ?? 0);
@@ -44,14 +46,14 @@ export class ThingHits {
     if (this.textures?.depth.width === width && this.textures.depth.height === height) return this.textures;
     this.destroy();
     const make = (format: GPUTextureFormat) => this.device.createTexture({
-      label: 'Solid hits', format, size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      label: 'Solid hits', format, size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (format === 'depth32float' ? 0 : GPUTextureUsage.COPY_SRC),
     });
     return this.textures = { geometry: make('rgba32uint'), radiance: make('rgba32uint'), depth: make('depth32float') };
   }
 
   encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[], part: number, strip: Strip) => number,
     source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder, part: number, strip: Strip) => number,
-    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder) => number, parts: HitParts = ONE_PART): Answer<void> {
+    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder, part: number) => number, parts: HitParts = ONE_PART): Answer<void> {
     const kind: HitKind = target.kind ?? 'whole', made = this[kind];
     if (!made.ok) return failed(fault(made.error.message));
     const { width, height, buffer } = target, { device } = this, pipeline = made.value;
@@ -86,7 +88,7 @@ export class ThingHits {
         if (light) contacts.push(light(encoder, contacts));
       }
       // source: OURS, a sea bed laid 70 triangles over each pixel and shaded every one; only the foremost is shaded now
-      if (front && !raster('Solid front', [], front, 1, { after: true })) return false;
+      if (front && !raster('Solid front', [], front, parts.geometry, { after: true })) return false;
       if (front) contacts = [depth.createView()];
       if (!raster('Solid hits', views, (pass, part, strip) => paint(pass, contacts, part, strip), parts.hits, { before: !!front })) return false;
       const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);

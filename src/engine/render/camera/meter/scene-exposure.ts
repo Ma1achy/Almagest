@@ -88,3 +88,7 @@ export function sceneLook(scene: BodyScene | null, look: Look | undefined, id: L
   const asked = scene.white ?? (id === 'world' ? 'star' : look.white), white: White = asked === 'star' ? starWhite(scene, bands) ?? look.white : asked;
   return { ...look, white, ...(scene.film ? { film: OLD_FILMS[scene.film] } : {}), ...(scene.drew ? { even: true as const } : {}) };
 }
+// source: cloud/land-kinds terrain/exposure.ts, meters are set to about 12 % and the card reflects 18 %; under a low sun the card is tilted half-way to it
+const CARD = 1.5, TILTED = .5;
+// the light a white card held at the place sends back, over that above the air; a scene that is exposed by it says so in `exposed`, which worldMeter keeps before it reads any picture
+export const cardHeld = (beam: number, sine: number, sky: number) => (beam * Math.max(sine, TILTED) + sky) / Math.PI / CARD;

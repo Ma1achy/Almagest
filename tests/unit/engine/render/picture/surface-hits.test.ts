@@ -5,7 +5,7 @@ import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-pict
 import type { FlatFrame, Host } from '../../../../../src/engine/render/frame/hosts';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { createSurfaceHitGrid, writeSurfaceHit } from '../../../../../src/engine/render/picture/contract';
-import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
+import { keyStep, LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
 import { strictGpuDevice, type StrictBuffer } from './strict-device';
@@ -93,4 +93,29 @@ it('shows a thing that comes or leaves in the very next frame, also while the pi
   show(0.1);
   expect(presents()).toEqual(['Resolve light radiance', 'Develop light screen']);
   host.destroy();
+});
+
+it('asks again for the rays that ended on what has left also where solids are laid anew under the same key', async () => {
+  const { host, writer, show, labels } = await open({ prepare: () => true, surfaceRevision: 'one', encodeSurfaceHits: (_, { target }) => { target.markWritten(); return succeeded(undefined); } });
+  for (let i = 0; i < 2000 && (host.lightWaiting || i < 2); i++) show(0);
+  expect(host.lightStats!.lightSettled).toBe(1);
+  let whole = false;
+  writer.encodeSurfaceHits = (_, { target }) => { target.markWritten(); return succeeded(whole ? undefined : ['a form that is on its way']); };
+  writer.surfaceRevision = 'two';
+  show(0);
+  show(0);
+  expect(labels()).toContain('Renew light radiance');
+  whole = true;
+  show(0);
+  expect(labels()).toContain('Renew light radiance');
+  show(0);
+  expect(labels()).not.toContain('Renew light radiance');
+  host.destroy();
+});
+
+it('tells the least step of an eye from an eye that stands', () => {
+  expect(keyStep('960/600/1/0.5/lock', '960/600/1/0.5/lock')).toBe(0);
+  expect(keyStep('960/600/1/0.5/lock', '960/600/1/0.5000000000001/lock')).toBeCloseTo(2e-13, 14);
+  expect(keyStep('960/600/1/0.5/lock', '960/600/1/0.5/free')).toBe(1);
+  expect(keyStep('', '960/600')).toBe(1);
 });

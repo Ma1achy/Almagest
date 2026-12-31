@@ -3,8 +3,9 @@ import { direction } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import {
   buildWeatherTile,
-  explainWeatherAt,
+  explainWeather,
   sampleWeatherTile,
+  weatherAt,
   TILE_CHANNELS,
 } from '../../../../../src/makers/land/weather';
 import { fieldAnswer, fieldOf, readField } from '../../../../../src/search/fields';
@@ -68,12 +69,10 @@ describe('world weather: multi-level tiles (globe, region, place), far-near agre
     expect(acc).toBeGreaterThan(0);
     expect(grid.reads).toBe(4 * TILE_CHANNELS * iterations);
 
-    const explanation = explainWeatherAt(EARTH, earthClimate, probeDirs[0]!, 500, t);
-    expect(explanation.ok).toBe(true);
-    if (explanation.ok) {
-      expect(explanation.value.reasons.length).toBeGreaterThan(0);
-      expect(explanation.value.dominantCloudKind.length).toBeGreaterThan(0);
-    }
+    const sampled = weatherAt(EARTH, earthClimate, probeDirs[0]!, 500, t);
+    const explanation = explainWeather(valueOf(sampled), t);
+    expect(explanation.reasons.length).toBeGreaterThan(0);
+    expect(explanation.dominantCloudKind.length).toBeGreaterThan(0);
   });
 });
 
