@@ -39,12 +39,31 @@ fn bodies(all: &[Tri]) -> Vec<u32> {
     }
     first.into_iter().map(|c| top(&mut root, c)).collect()
 }
-pub fn less(all: Vec<Tri>, cell: f32) -> Vec<Tri> {
+fn open_corners(all: &[Tri]) -> HashSet<[u32; 3]> {
+    let bits = |p: [f32; 3]| p.map(|x| (x + 0.0).to_bits());
+    let mut edges: HashMap<[[u32; 3]; 2], i32> = HashMap::new();
+    for t in all {
+        for k in 0..3 {
+            let (a, b) = (bits(t.0[k]), bits(t.0[(k + 1) % 3]));
+            *edges.entry(if a < b { [a, b] } else { [b, a] }).or_default() += if a < b { 1 } else { -1 }
+        }
+    }
+    edges.into_iter().filter(|(_, n)| *n != 0).flat_map(|(e, _)| e).collect()
+}
+pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
+    // source: OURS, runs cut from one surface at nearly one size share the grid, so that they meet
+    let cell = asked.log2().floor().exp2();
+    let open = open_corners(&all);
+    let is_open = |p: [f32; 3]| open.contains(&p.map(|x| (x + 0.0).to_bits()));
     let at = |p: [f32; 3], c: f32| -> [i32; 3] { p.map(|x| (x / c).floor() as i32) };
+    let edged: HashSet<[i32; 3]> = all.iter().flat_map(|t| t.0).filter(|p| is_open(*p)).map(|p| at(p, cell)).collect();
+    let speaks = |p: [f32; 3], c: &[i32; 3]| !edged.contains(c) || is_open(p);
     let mut sums: HashMap<[i32; 3], ([f64; 3], f64)> = HashMap::new();
-    for t in &all {
-        for p in t.0 {
-            let e = sums.entry(at(p, cell)).or_default();
+    let mut met: HashSet<[u32; 3]> = HashSet::new();
+    for p in all.iter().flat_map(|t| t.0) {
+        let c = at(p, cell);
+        if speaks(p, &c) && met.insert(p.map(f32::to_bits)) {
+            let e = sums.entry(c).or_default();
             for k in 0..3 {
                 e.0[k] += p[k] as f64
             }
@@ -52,25 +71,25 @@ pub fn less(all: Vec<Tri>, cell: f32) -> Vec<Tri> {
         }
     }
     let mut best: HashMap<[i32; 3], ([f32; 3], f32)> = HashMap::new();
-    for t in &all {
-        for p in t.0 {
-            let c = at(p, cell);
+    for p in all.iter().flat_map(|t| t.0) {
+        let c = at(p, cell);
+        if speaks(p, &c) {
             let s = &sums[&c];
-            let m = [0, 1, 2].map(|k| (s.0[k] / s.1) as f32);
-            let q = sub(p, m);
+            let q = sub(p, [0, 1, 2].map(|k| (s.0[k] / s.1) as f32));
             let d = dot(q, q);
             let e = best.entry(c).or_insert((p, d));
-            if d < e.1 {
+            if d < e.1 || d == e.1 && p < e.0 {
                 *e = (p, d)
             }
         }
     }
     let body = bodies(&all);
     let flat = |c: &[[i32; 3]; 3]| c[0] == c[1] || c[1] == c[2] || c[0] == c[2];
-    let mut size: HashMap<u32, ([f32; 3], [f32; 3], f32)> = HashMap::new();
+    let mut size: HashMap<u32, ([f32; 3], [f32; 3], f32, f32)> = HashMap::new();
     for (t, b) in all.iter().zip(&body) {
-        let (low, high, skin) = size.entry(*b).or_insert((t.0[0], t.0[0], 0.0));
+        let (low, high, skin, many) = size.entry(*b).or_insert((t.0[0], t.0[0], 0.0, 0.0));
         *skin += area(&t.0);
+        *many += 1.0;
         for p in t.0 {
             for k in 0..3 {
                 low[k] = low[k].min(p[k]);
@@ -81,10 +100,10 @@ pub fn less(all: Vec<Tri>, cell: f32) -> Vec<Tri> {
     let mut seen: HashSet<[[i32; 3]; 3]> = HashSet::new();
     let mut out = vec![];
     for (t, b) in all.into_iter().zip(body) {
-        let (low, high, skin) = size[&b];
+        let (low, high, skin, many) = size[&b];
         let long = dot(sub(high, low), sub(high, low)).sqrt();
         // source: OURS, a strut less than three cells round would break up, so it stays as it was made while it is longer than two
-        if long > 2.0 * cell && skin < 3.0 * cell * long {
+        if long > 2.0 * cell && skin < 3.0 * cell * long && many * cell < 64.0 * long {
             out.push(t);
             continue;
         }
@@ -146,6 +165,29 @@ mod tests {
                 assert!(p[0].hypot(p[1]) < 0.5 + 1e-4 && (-1e-4..1.0001).contains(&p[2]), "{cell}: {p:?}")
             }
         }
+    }
+
+    #[test]
+    fn two_halves_of_a_hull_meet_when_each_is_coarsened_alone() {
+        let whole = tube(96, 48, 0.5, 1.0);
+        for cell in [0.03, 0.07] {
+            let half = whole.len() / 2;
+            let mut both = less(whole[..half].to_vec(), cell);
+            both.extend(less(whole[half..].to_vec(), cell * 1.02));
+            assert_eq!(open_edges(&both), 0, "{cell}")
+        }
+    }
+
+    #[test]
+    fn a_strip_of_ground_is_no_strut() {
+        let mut strip = vec![];
+        for i in 0..600 {
+            for j in 0..10 {
+                let at = |i: usize, j: usize| [i as f32 * 0.002, j as f32 * 0.002, 0.0];
+                strip.push(([at(i, j), at(i + 1, j), at(i, j + 1)], [[0.0, 0.0, 1.0]; 3], [[0.0; 2]; 3], 0))
+            }
+        }
+        assert!(less(strip.clone(), 0.1).len() < strip.len() / 20)
     }
 
     #[test]
