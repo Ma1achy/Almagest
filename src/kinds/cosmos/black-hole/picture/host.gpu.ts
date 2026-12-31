@@ -243,10 +243,7 @@ class HolePicture implements Host<FlatFrame> {
       if (!ends) return;
       this.run(encoder, pipes.hits, 'Hole hits', job.hits, [Math.ceil(width / 8), Math.ceil(height / 8), 1]);
       encoder.copyBufferToBuffer(this.held.get('Hole hits')!, 0, this.held.get('Hole hits read')!, 0, width * height * HIT_BYTES);
-    }, () => {
-      if (clock.runsOn && this.job === job && !this.gone) this.advance(job, pipes);
-      else this.wake?.();
-    });
+    }, () => this.wake?.());
     job.cell = next;
     if (!ends) return;
     this.job = undefined;
