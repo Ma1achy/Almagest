@@ -1,4 +1,5 @@
 import * as det from '../../core/math/det';
+import { nextTurn } from '../../core/workers/turn';
 import { child, uniform } from '../census/chance';
 import type { Path } from '../census/galaxy';
 import { BAND_NAMES, BAND_COUNT } from '../census/starlight';
@@ -66,6 +67,7 @@ export class SkyMean {
   async mean(cut: Cut, seed: number, distance?: number) {
     const out = new Float32Array(KNOTS.length * BAND_COUNT), judge = judgeOf(cut);
     for (let k = 0; k < KNOTS.length; k++) {
+      if (k) await nextTurn();
       const { light, weight } = this.sampleAt(k, seed), z = KNOTS[k]!, dl = distance ?? Math.max(1, defaultCosmology().comovingMpc(z)) * (1 + z);
       for (let i = 0; i < weight.length; i++) {
         const rest = weight[i]! * (1 - atLimit(judge.of(light, BAND_COUNT * i, 1 / (1 + z), dl, z), judge.cut));

@@ -12,6 +12,7 @@ export function pageThings(host: WorldHost): OpenWorld {
     levels: ask => ({ ...things.levels(ask), ...census.levels(ask) }),
     about: address => census.about?.(address) ?? things.about(address),
     get count() { return things.count; },
+    get leftOut() { return things.solids.numbers.dropped; },
     get faults() { return [...things.faults, ...census.faults ?? []]; },
     held: things,
   };

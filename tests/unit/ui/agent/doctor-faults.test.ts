@@ -19,6 +19,7 @@ const planted: readonly [of: string, plant: (s: ReturnType<typeof sound>) => voi
   ['what is wanted', s => { (s.flat.answer.reading.late as string[]).push('a tile'); }],
   ['errors', s => { s.flat.numbers.error = 'planted'; }],
   ['levels', s => { s.flat.answer.reading.over = 3; }],
+  ['things', s => { (s.flat.answer.reading as { leftOut?: number }).leftOut = 4; }],
   ['the eye', s => { s.camera.fovYDeg = NaN; }],
   ['the clock', s => { (s.clock as { now: unknown }).now = 'never'; }],
   ['the system', s => { (s as Record<string, unknown>).travel = { stars: { system: { bodies: [{ id: 'A1', radius: NaN }] } } }; }],

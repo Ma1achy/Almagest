@@ -41,6 +41,10 @@ function made(name: string): Shown | undefined {
   return { name: planet.name, seed, body: world.id, scene: { ...scene, spheres } };
 }
 
+// source: ESTIMATE, the designs were exposed for their own dark ground, not for a card in the sun; by the meter's estimate of the ground, awaited.ts groundLevel, three stops leave each as bright as its old picture down to ground of five hundredths
+const OLD_PICTURE_STOPS = 3;
+const withOldPicture = new Set(designNames);
+
 export function designNamed(name: string): Design | undefined {
   const existing = designs.get(name);
   if (existing) return existing;
@@ -57,7 +61,8 @@ export function designNamed(name: string): Design | undefined {
   const frame = childFrame(galaxy, { ...original.frame, id: system, offset: [0, 0, 0] });
   const place = { seed: worldSeed, at: original.frame.offset, reachM: frame.radius * frame.unitPc * 1000 / PC_PER_KM };
   const design = { seed: worldSeed, place, home: designHome(name, place), name: shown.name, address: placeKey({ galaxy: name, star, body }), body,
-    ...shown.at && { at: shown.at }, scene: { ...original, frame, of: star } };
+    ...shown.at && { at: shown.at }, 
+    scene: { ...original, ...withOldPicture.has(name) && { sunlitStops: original.sunlitStops ?? OLD_PICTURE_STOPS }, frame, of: star } };
   designs.set(name, design);
   return design;
 }

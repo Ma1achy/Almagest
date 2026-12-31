@@ -33,24 +33,26 @@ export interface Look {
   whiten: number;
   film?: OldFilm | OldFilmId;
   even?: true;
+  sunlitStops: number;
   recipe?: FilterRecipe;
 }
 
+// source: a camera set for sunlight shows a white card in it at white. ESTIMATE, sunlitStops, how far beyond that a look may still open: an eye rests on the ground and not on the card, and sees two stops into it
 export const LOOKS = {
   signature: {name:'Signature', white:5772, atRest:true, hydrogen:5, glare:.15, reach:.7, black:.9, margin:2.2, key:.072, stretch:[2.5,45],
-    contrast:1.6, shoulder:2.5, detail:1, edge:.4, size:3.4, span:1.8, chroma:2.8, chromaLimit:.25, rolloff:.85, whiten:5},
+    contrast:1.6, shoulder:2.5, detail:1, edge:.4, size:3.4, span:1.8, chroma:2.8, chromaLimit:.25, rolloff:.85, whiten:5, sunlitStops:0},
   eye: {name:'Eye without limits', white:5600, atRest:true, hydrogen:1, glare:.14, reach:.85, black:.8, margin:2.5, key:.09, stretch:[2.5,55],
-    contrast:1.35, shoulder:2.2, detail:.3, edge:.5, size:3, span:1.8, chroma:1.7, chromaLimit:.17, rolloff:.7, whiten:4},
+    contrast:1.35, shoulder:2.2, detail:.3, edge:.5, size:3, span:1.8, chroma:1.7, chromaLimit:.17, rolloff:.7, whiten:4, sunlitStops:2},
   gallery: {name:'Hubble gallery', white:5000, atRest:true, hydrogen:5, glare:.1, reach:.75, black:.9, margin:2, key:.085, stretch:[2.5,48],
-    contrast:1.5, shoulder:3, detail:.7, edge:.35, size:2.6, span:1.6, chroma:2.4, chromaLimit:.2, rolloff:.75, whiten:5},
+    contrast:1.5, shoulder:3, detail:.7, edge:.35, size:2.6, span:1.6, chroma:2.4, chromaLimit:.2, rolloff:.75, whiten:5, sunlitStops:0},
   portrait: {name:'Hubble portrait', white:5000, atRest:true, hydrogen:1, glare:.1, reach:.75, black:0, margin:1, key:.085, stretch:[1,1],
-    contrast:1, shoulder:3, detail:0, edge:.35, size:2.6, span:1.6, chroma:1, chromaLimit:.2, rolloff:.75, whiten:5, recipe:HUBBLE_PORTRAIT},
+    contrast:1, shoulder:3, detail:0, edge:.35, size:2.6, span:1.6, chroma:1, chromaLimit:.2, rolloff:.75, whiten:5, sunlitStops:0, recipe:HUBBLE_PORTRAIT},
   night: {name:'Night', white:5600, atRest:true, hydrogen:5, glare:.2, reach:.85, black:1, margin:2.5, key:.045, stretch:[2.5,36],
-    contrast:1.9, shoulder:2.2, detail:.8, edge:.4, size:3.4, span:1.8, chroma:2, chromaLimit:.17, rolloff:.85, whiten:3.5},
+    contrast:1.9, shoulder:2.2, detail:.8, edge:.4, size:3.4, span:1.8, chroma:2, chromaLimit:.17, rolloff:.85, whiten:3.5, sunlitStops:0},
   bench: {name:'Laboratory bench', white:5772, atRest:true, hydrogen:5, glare:.001, reach:.85, black:.01, margin:1.02, key:.4, stretch:[.05,.3],
-    contrast:1, shoulder:9, detail:0, edge:1, size:3, span:1.8, chroma:1, chromaLimit:1.6, rolloff:.05, whiten:24},
+    contrast:1, shoulder:9, detail:0, edge:1, size:3, span:1.8, chroma:1, chromaLimit:1.6, rolloff:.05, whiten:24, sunlitStops:0},
   world: {name:'World', white:5772, atRest:true, hydrogen:5, glare:0, reach:.75, black:0, margin:1, key:.18, stretch:[1,1],
-    contrast:1, shoulder:3, detail:0, edge:.35, size:2.6, span:1.6, chroma:1, chromaLimit:.2, rolloff:.75, whiten:5, film:'planet-surfaces', even:true},
+    contrast:1, shoulder:3, detail:0, edge:.35, size:2.6, span:1.6, chroma:1, chromaLimit:.2, rolloff:.75, whiten:5, sunlitStops:0, film:'planet-surfaces', even:true},
 } as const satisfies Record<string, Look>;
 export type LookId = keyof typeof LOOKS;
 export const filmOf = (l: Look): OldFilm | undefined => typeof l.film === 'string' ? OLD_FILMS[l.film] : l.film;
@@ -150,8 +152,9 @@ const RECIPE_FORM = 4, COUPLED = 2;
 function setFilm(out: Float32Array, film: OldFilm) {
   film.mix.forEach((row, i) => out.set(row, 32 + 4*i));
   const { curve } = film;
-  if (!curve) out[12] = film.power;
-  else if ('deep' in curve) out.set([curve.contrast, curve.deep, curve.glare, 0, 0, curve.gain, COUPLED, 1], 44);
+  out[39] = film.glare ?? 0;
+  if (!curve) { out[12] = film.power; out[51] = Number(!!film.meter); }
+  else if ('deep' in curve) out.set([curve.contrast, curve.deep, 0, 0, 0, curve.gain, COUPLED, 1], 44);
   else { const { a, b, c, d, e, gain, wide } = curve; out.set([a, b, c, d, e, gain, Number(!!wide), 1], 44); }
 }
 function setRecipe(out: Float32Array, { white, softness, hueGain, blackShare, exposure }: FilterRecipe, peak: number) {

@@ -5,7 +5,7 @@ import type { Common } from '../../../universe/common';
 import { written, type Moment } from '../../../universe/time/clock';
 import { firstLightAt } from '../../../universe/time/afterglow';
 import { timeLimitWords } from '../../../universe/time/now';
-import { deepFieldFromCatalogue, loadDeepFieldBackground, SPACE_TELESCOPE_10MIN } from './background/deep-field';
+import { deepFieldFromCatalogue, loadDeepFieldBackground, SPACE_TELESCOPE_10MIN, warmDeepFieldSlices } from './background/deep-field';
 import { earlySoon } from './core';
 import { solveGasVolume } from './gas/march';
 import { gasRecordFromAddress, gasRecordNear } from './gas/record';
@@ -48,15 +48,17 @@ export async function deepFieldAsked(ask: PrimordialVerbAsk): Promise<Result<obj
   }
   const sky = held(ask.seed).sky;
   const meanTable = await loadDeepFieldBackground(sky, SPACE_TELESCOPE_10MIN.faintFluxLimit);
-  const picture = deepFieldFromCatalogue({
+  const deepAsk = {
     seed: ask.seed,
     width: 160,
     height: 90,
-    chiRange: [fromMpc, Infinity],
+    chiRange: [fromMpc, Infinity] as const,
     maxSlices,
     meanTable,
     telescope: { ...SPACE_TELESCOPE_10MIN, exposureS, fovArcsec },
-  }, sky);
+  };
+  await warmDeepFieldSlices(deepAsk, sky);
+  const picture = deepFieldFromCatalogue(deepAsk, sky);
   if (!picture.ok) return picture;
   const value = picture.value;
   return succeeded({

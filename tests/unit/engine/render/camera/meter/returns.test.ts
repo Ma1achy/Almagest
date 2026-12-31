@@ -26,7 +26,7 @@ const lit = (stop: number) => { const n = new Uint32Array(256); for (let k = -3;
   DARK = (() => { const n = new Uint32Array(256); n[0] = 28000; n[64] = 112000; return n; })(),
   NOTHING = new Uint32Array(256);
 function run(state: Float32Array, picture: Uint32Array, share: number, film = false) {
-  const u = new Float32Array(72);
+  const u = new Float32Array(76);
   if (film) { u.set([1e8, .5, .18, 0], 52); u[56] = 1; u[68] = 1; }
   u.set([2, 0, 0.64, 1.28, share, 1, 1200, 100, 1.28, 0.02, 0, 1e-12]);
   u.set([1e-3, 0, 0], 16);

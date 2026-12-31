@@ -2,7 +2,6 @@
 import GAINS from './gains.json';
 import { type Vector3, type Volume, transformPoint, sat } from './kit.ts';
 import { type Kit, type Tree } from '../../../life/flora/growth/tree';
-import { leafArea } from '../../../life/flora/growth/grow';
 import { fill } from '../../../life/flora/growth/leaf';
 
 // source: calibrated by calibrate.py (64 & 20 cells)
@@ -25,4 +24,3 @@ export function volume(k: Kit, T: Tree, n = 20, bare = 0): Volume {
   }
   return { n: N, lo, hi: [lo[0] + N[0] * size, lo[1] + N[1] * size, N[2] * size], dens, col, leaf: k.leaf, wood: k.plain };
 }
-export { leafArea };

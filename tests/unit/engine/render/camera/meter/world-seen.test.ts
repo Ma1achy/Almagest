@@ -71,3 +71,15 @@ it('films a star that fills the view as a world, by its own light, and leaves a 
   expect(from(star, 3).meter[0]).toBeGreaterThan(1e7);
   expect(from(star, 2000)).toMatchObject({ share: 0, beside: undefined, meter: [0, 0, 0, 0] });
 });
+
+it('tells the light of the sun on the lit side, none over the night, and lets an eye open further than a camera', () => {
+  const { sunlitStops, ...plain } = spring, day = present(from(plain, 3).daylight ?? null), designed = present(from(spring, 3).daylight ?? null), eye = present(from(plain, 3, 'eye', true).daylight ?? null), camera = present(from(plain, 3, 'signature', true).daylight ?? null);
+  expect(day[0]).toBeGreaterThan(0);
+  expect(day[1]).toBeCloseTo(day[0] / 1.7, -3);
+  expect(day[2]).toBe(0);
+  expect(sunlitStops).toBe(3);
+  expect(designed[1], 'a design keeps the light of its old picture by the number in its record').toBeCloseTo(day[1] / 8, -3);
+  expect(camera[2] / camera[0]).toBeCloseTo(1, 6);
+  expect(eye[2] / eye[0]).toBeCloseTo(.25, 6);
+  expect(from(null, 3).daylight).toBeUndefined();
+});

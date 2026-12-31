@@ -15,7 +15,6 @@ export const jobTimes: { log?: SpanLog } = {};
 export interface CrewCall { shared?: string; id: number; source: string; job: string; data: unknown; slices?: boolean }
 export interface CrewStep { id: number; step: 'resume' | 'drop' }
 export interface Paused { id: number; paused: true; part?: object }
-/** What a worker says before and after it fetches the code of a job: until then it is starting, not working. */
 export interface Fetching { id: number; fetching: boolean }
 export const READY = { id: 0, ready: true } as const;
 export interface CrewNews { topic: string; value: unknown }

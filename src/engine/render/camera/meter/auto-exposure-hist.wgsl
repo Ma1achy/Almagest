@@ -80,6 +80,9 @@ fn level_percentile(q: f32, total: f32) -> f32 {
 }
 
 // Meter each optical image independently. A replay follows its saved reading.
+// source: scene-exposure.ts worldMeter, thin gas photographed by its own light however faint it is
+const OWN_NIGHT = 16u;
+
 fn display_levels() {
   if (u_ae.look.y < 0.) { aim[5] = 0.; aim[6] = u_ae.look.z; aim[7] = u_ae.look.w; return; }
   var total = 0.;
@@ -109,7 +112,7 @@ fn display_levels() {
   aim[6] = white;
   if (wide) {
     aim[6] = visual_level(white/margin,margin);
-    if (u_ae.world.x > 0. && (u32(u_ae.world.w)&4u) == 0u) {
+    if (u_ae.world.x > 0. && (u32(u_ae.world.w)&(4u|OWN_NIGHT)) == 0u) {
       let of_day = select(top,log2(max(aim_world.y,1e-30)),(u32(u_ae.world.w)&8u) != 0u);
       let sun = max(sunlight(of_day+log2(CD_PER_NMGY)),u_ae.world_.y);
       aim_world.x *= sun;
@@ -120,6 +123,7 @@ fn display_levels() {
       aim_world.y = exp2(mix(log2(aim[6]),log2(seen),sun))*aim_shade;
     }
   } else if (u_ae.look.y > 0.) { aim[6] = max(white,STARLIGHT); }
+  if (wide && u_ae.daylight.z > 0.) { aim[6] = no_brighter(aim[6],u_ae.daylight.z,sunlit(real_brightest().light)); }
   if (u_ae.look.y > 0.) {
     // source: ESTIMATE, the log mean of a disc of stars under its white, before its light has come
     let mean = max(lit_log_mean(total,aim[5],white-aim[5]),select(0.,.1,held));
@@ -148,8 +152,9 @@ const DIM_SHOWN = .056;
 const DIM_STOPS = 9.;
 const MOST_HELD = 3.;
 
-fn careful_light() -> vec2f {
-  let base = select(192u,64u,sh_counts[255] > 0u);
+struct Brightest { base: u32, light: f32, cells: f32 }
+fn real_brightest() -> Brightest {
+  let base = select(192u,64u,sh_counts[255] > 0u || !(u_ae.world.x > 0.));
   var all = 0.;
   var lit = 0.;
   for (var i=0u; i<64u; i++) { let c = f32(sh_counts[base+i]); all += c; if (i > 0u) { lit += c; } }
@@ -162,7 +167,29 @@ fn careful_light() -> vec2f {
     sum += c*seen_light(base,63u-k);
     above += c;
   }
-  let top = sum/max(above,1.);
+  return Brightest(base,select(-40.,sum/max(above,1.),above > 0.),all);
+}
+
+// source: ESTIMATE, stops under a white card in the sun: ground of three hundredths lies five below it, and the brightest thing of a night, a cave or a room nine and more; four stops between, or the picture would brighten at a jump as its light goes
+const SUNLIT_FROM = -9.;
+const SUNLIT_WHOLE = -5.;
+fn sunlit(top: f32) -> f32 {
+  if (!(u_ae.daylight.x > 0.)) { return 0.; }
+  let card = log2(u_ae.daylight.x);
+  return smoothstep(SUNLIT_FROM,SUNLIT_WHOLE,clamp(top-card,SUNLIT_FROM,SUNLIT_WHOLE))*sunlight(card+log2(CD_PER_NMGY));
+}
+// source: a camera set for the light that falls and not for the light that comes back: no scene in the sun is opened beyond a white card at white
+fn no_brighter(light: f32, least: f32, sun: f32) -> f32 {
+  return max(light,exp2(mix(log2(max(light,1e-30)),log2(max(least,1e-30)),sun)));
+}
+
+// source: OURS, only a look that shows the card at white takes snow there: one that opens a stop or more beyond the card keeps the light of its old picture
+const WHITE_CARD = .42;
+fn careful_light() -> vec2f {
+  let found = real_brightest();
+  let base = found.base;
+  let top = found.light;
+  let all = found.cells;
   var logs = 0.;
   var kept = 0.;
   for (var i=1u; i<64u; i++) {
@@ -172,7 +199,16 @@ fn careful_light() -> vec2f {
   }
   let body = logs/max(kept,1.);
   let lamp = smoothstep(LAMP_FROM,LAMP_WHOLE,clamp(body+log2(CD_PER_NMGY),LAMP_FROM,LAMP_WHOLE));
-  let unit = max(exp2(top)/mix(KEEPS_DETAIL,LAMP_KEEPS,lamp),exp2(body)/mix(BODY_SHOWN,LAMP_SHOWN,lamp));
+  var filling = exp2(body)/mix(BODY_SHOWN,LAMP_SHOWN,lamp);
+  if (u_ae.daylight.y > WHITE_CARD*u_ae.daylight.x) {
+    // source: OURS, snow and cloud that send back from a half to eight tenths of the sun's light go from two thirds up to the white they are; what sends more than falls shines by itself
+    let share = body-log2(u_ae.daylight.x);
+    // source: ESTIMATE, a sun within some four degrees of the horizon gives the ground no more than the sky does, which the card leaves out
+    let high = smoothstep(-6.,-4.,clamp(log2(u_ae.daylight.x/u_ae.world.x),-6.,-4.));
+    let snow = high*smoothstep(-1.,-.32,share)*(1.-smoothstep(.25,1.25,share));
+    filling = mix(filling,min(filling,u_ae.daylight.y),snow);
+  }
+  let unit = max(exp2(top)/mix(KEEPS_DETAIL,LAMP_KEEPS,lamp),filling);
   var dim = 0.;
   var wide = 0.;
   for (var i=1u; i<64u; i++) {
@@ -191,6 +227,16 @@ fn seen_light(base: u32, i: u32) -> f32 {
 }
 
 fn world_light() -> vec2f {
+  var light = light_sent_back();
+  if (u_ae.daylight.y > 0. && (u32(u_ae.world.w)&(4u|OWN_NIGHT)) == 0u) {
+    let asked = light.y;
+    light.y = no_brighter(asked,u_ae.daylight.y/u_ae.daylight.w,sunlit(real_brightest().light));
+    aim_held = max(1.,aim_held*asked/light.y);
+  }
+  return light;
+}
+
+fn light_sent_back() -> vec2f {
   let how = u32(u_ae.world.w);
   if ((how&4u) != 0u) { return vec2f(u_ae.world_.x,u_ae.world.x*u_ae.world.y/u_ae.world.z); }
   var lit = 0.;

@@ -8,8 +8,9 @@ import { bandRedshift } from '../../../../makers/cosmos/galaxy/spectrum/observat
 import { channelBands } from '../../../../makers/cosmos/galaxy/spectrum/spectra';
 import type { BodyScene } from '../../../simulate/worlds/scene';
 import { cameraPlace, type CameraState } from '../flight/state';
-import type { Look } from '../graph/looks';
-import { besideLook, cardLight, lookIn, shiningLook, worldMeter } from './scene-exposure';
+import { filmOf, type Look } from '../graph/looks';
+import { litShare } from './daylight';
+import { besideLook, cardInSun, cardLight, lookIn, shiningLook, thrownLook, worldMeter } from './scene-exposure';
 import { groundShare, worldShare } from './share';
 import { bodiesFromEye, viewOf, worldFills } from './world-fills';
 
@@ -21,33 +22,50 @@ export interface WorldSeen {
   readonly ground: number;
   readonly mean: number;
   readonly sunUp: number;
+  readonly daylight?: Daylight;
   readonly nearest?: string;
   readonly system: boolean;
+}
+
+export type Daylight = readonly [card: number, film: number, white: number, gain: number];
+// source: films.ts planet-surfaces and auto-exposure-hist.wgsl KEEPS_DETAIL, 1.7 times the unit of light through a gain of .72 stands at .93 of white
+const CARD_ON_FILM = 1.7 * .72;
+
+function daylightOn(scene: BodyScene, look: Look, bands: Parameters<typeof cardInSun>[2], gain: number, camera: CameraState, frames: FlightFrames, ground: number): Daylight | undefined {
+  const { body, upCos, farRadii } = nearestLit(scene, camera, frames), curve = filmOf(look)?.curve;
+  if (!body || scene.exposed !== undefined || scene.greyAt !== undefined || filmOf(look) && !curve) return undefined;
+  const card = cardInSun(scene, look, bands) * litShare({ body, sunUp: upCos, farRadii, ground }), open = 2 ** (scene.sunlitStops ?? look.sunlitStops);
+  return card > 0 ? [card, curve ? card * curve.gain / CARD_ON_FILM / open : 0, curve ? 0 : card / open, gain] : undefined;
 }
 
 function nearestLit(scene: BodyScene, camera: CameraState, frames: FlightFrames) {
   const eye = convert(cameraPlace(camera, frames), scene.frame).offset, from = (a: Vector3, b: Vector3): Vector3 => each(i => b[i]! - a[i]!);
   const [world] = scene.spheres.filter(({ albedo }) => albedo !== undefined).sort((a, b) => len(from(a.position, eye)) - a.radiusM - len(from(b.position, eye)) + b.radiusM);
   const sun = scene.spheres.find(({ albedo, temperatureK }) => albedo === undefined && temperatureK > 0);
-  if (!world || !sun) return { nearest: undefined, mean: 0, sunUp: 0 };
-  return { nearest: world.id as string | undefined, mean: world.albedo!, sunUp: Math.max(0, dot(unit(from(world.position, eye)), unit(from(world.position, sun.position)))) };
+  if (!world || !sun) return { nearest: undefined, mean: 0, upCos: 0, farRadii: 1, body: undefined };
+  const up = from(world.position, eye);
+  return { nearest: world.id as string | undefined, mean: world.albedo!, upCos: dot(unit(up), unit(from(world.position, sun.position))), farRadii: len(up) / world.radiusM, body: world };
 }
 
 export interface WorldAwaited { readonly id: string; readonly groundCdM2: CandelaPerM2 }
 export function worldAwaited(scene: BodyScene, camera: CameraState, frames: FlightFrames): WorldAwaited | undefined {
-  const { nearest, mean, sunUp } = nearestLit(scene, camera, frames);
+  const { nearest, mean, upCos } = nearestLit(scene, camera, frames), sunUp = Math.max(0, upCos);
   return nearest && worldFills(scene, camera, frames) ? { id: nearest, groundCdM2: cardLight(scene) * mean * sunUp } : undefined;
 }
 
 export function worldSeen(scene: BodyScene | null, obs: ObsState, camera: CameraState, frames: FlightFrames): WorldSeen {
   const bands = { channels: channelBands(obs), z: bandRedshift(obs) }, own = lookIn(scene, obs, bands), { half, high } = viewOf(camera);
-  const lit = besideLook(scene, obs, bands), shining = scene ? shiningLook(scene, obs) : undefined;
-  const bodies = scene && (lit ?? shining) ? bodiesFromEye(scene, camera, frames) : [], worlds = lit ? bodies.filter(body => body.lit) : [];
-  const ofWorlds = worldShare(worlds, half, high), ofStars = shining ? worldShare(bodies.filter(body => !body.lit), half, high) : 0;
-  const shines = ofStars > ofWorlds, share = shines ? ofStars : ofWorlds, beside = shines ? shining : lit;
+  const lit = besideLook(scene, obs, bands), shining = scene ? shiningLook(scene, obs) : undefined, thrown = scene ? thrownLook(scene, obs) : undefined;
+  const bodies = scene && (lit ?? shining ?? thrown) ? bodiesFromEye(scene, camera, frames) : [], worlds = lit ? bodies.filter(body => body.lit) : [];
+  const ofWorlds = worldShare(worlds, half, high), ofStars = shining ? worldShare(bodies.filter(body => !body.lit && !body.flows), half, high) : 0;
+  const ofFlows = thrown ? worldShare(bodies.filter(({ flows }) => flows), half, high) : 0, flows = ofFlows > Math.max(ofWorlds, ofStars);
+  const shines = ofStars > ofWorlds, share = Math.max(ofStars, ofWorlds, ofFlows), beside = flows ? thrown : shines ? shining : lit;
+  const ground = groundShare(worlds, half, high), filmed = beside ?? own, inView = scene && filmed && !flows && !shines && worldFills(scene, camera, frames);
+  const near = worlds.length && scene ? nearestLit(scene, camera, frames) : undefined;
   return {
-    own, beside, system: !!scene && !obs.exposeForGalaxy, meter: worldMeter(scene, beside ?? own, bands, obs.displayGainMult, shines),
-    share, ground: groundShare(worlds, half, high),
-    ...worlds.length && scene ? nearestLit(scene, camera, frames) : { mean: 0, sunUp: 0 },
+    own, beside, system: !!scene && !obs.exposeForGalaxy, meter: worldMeter(scene, beside ?? own, bands, obs.displayGainMult, flows ? 'flow' : shines ? 'star' : undefined),
+    share, ground,
+    ...inView && { daylight: daylightOn(scene, filmed, bands, obs.displayGainMult ?? 1, camera, frames, groundShare(bodiesFromEye(scene, camera, frames).filter(({ lit }) => lit), half, high)) },
+    mean: near?.mean ?? 0, sunUp: Math.max(0, near?.upCos ?? 0), ...near?.nearest !== undefined && { nearest: near.nearest },
   };
 }

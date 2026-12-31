@@ -20,6 +20,8 @@ struct AutoExposureUniform {
   sun: vec4f,
   sky_side: vec4f,
   lit: vec4f,
+  // source: camera/meter/world-seen.ts Daylight
+  daylight: vec4f,
 }
 
 const AUTO_EXPOSURE_SUN_LOG2 = 49.;

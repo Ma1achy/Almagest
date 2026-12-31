@@ -234,4 +234,5 @@ export const BASE_GALAXY_RECORDS: readonly GalaxyLawRecord[] = [
   uneven(PRESETS.antennae_merger, 'long-tails'),
   uneven(PRESETS.dwarf_irr, 'irregular'),
   uneven(PRESETS.quenched_s0, 'lenticular'),
+  uneven(PRESETS.edge_on, 'edge-on'),
 ];

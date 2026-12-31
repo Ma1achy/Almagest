@@ -1,5 +1,9 @@
 import type { Vector3 } from '../../../../core/physics/matter/types';
 
+type Metres = number;
+type UnitShare = number;
+export interface UnderCrowns { open: UnitShare; highM: Metres }
+
 export type Mist =
   | { is: 'fall'; at: Vector3; out: Vector3; half: number; high: number; flow: number; speed: number; pull: number; wind: readonly [number, number]; seed: number }
   | { is: 'puff'; at: Vector3; half: Vector3; loss: number; lumps: number; seed: number; under?: number }
@@ -10,9 +14,9 @@ export type Mist =
 
   | { is: 'deck'; at: Vector3; half: Vector3; loss: number; lumps: number; seed: number; cover: number; radiusM: number }
 
-  | { is: 'even'; at: Vector3; half: Vector3; loss: number; g: number }
+  | { is: 'even'; at: Vector3; half: Vector3; loss: number; g: number; under?: UnderCrowns }
 
-  | { is: 'low'; at: Vector3; half: Vector3; loss: number; falls: number };
+  | { is: 'low'; at: Vector3; half: Vector3; loss: number; falls: number; under?: UnderCrowns };
 
 // source: How far to each side of its lip a drop and its spray are looked for (makers/land/local-ground/rivers/src/water/waters.rs, falls: lo and hi).
 export const aside = (m: { half: number; high: number }) => m.half + 3 + 0.3 * m.high, ahead = (m: { speed: number; high: number; pull: number }) => m.speed * Math.sqrt(2 * m.high / m.pull) + 4 + 0.55 * m.high;

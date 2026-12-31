@@ -10,7 +10,7 @@ import { displayLevels, lookLevel, meterWeights } from '../observe/tone';
 export const METER_WORDS = 256;
 export const METER_STATE_WORDS = 156;
 const METER_BLOCK_PX = 4;
-const METER_FLOATS = 72;
+const METER_FLOATS = 76;
 const VIEW_FLOATS = 80;
 const NO_SUBJECT: Subject = [0, 0, 0, 1];
 
@@ -32,6 +32,7 @@ export function meterNumbers(obs: ObsState, width: number, height: number, { sub
     out.set(seen.meter, 52);
     out[56] = seen.share;
     out[57] = seen.ground;
+    if (seen.daylight) out.set(seen.daylight, 72);
   }
   if (awaited) out.set([awaited.white, awaited.ground], 58);
   return out;

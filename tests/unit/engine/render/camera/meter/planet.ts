@@ -29,7 +29,7 @@ export const beside = besideLook(scene, obs, bands)!;
 const card = worldMeter(scene, beside, bands);
 const blocks = W * H / 16;
 export function uniform({ wide = true, world, subject = [0, 0, 0, 1], look = 'gallery' }: View) {
-  const u = new Float32Array(72), camera = { ...obs };
+  const u = new Float32Array(76), camera = { ...obs };
   installLook(camera, look);
   u.set([2, 0, 12, 12, 1, AREA, 3600, 100, 12, 300, 0, wide ? 1e-12 : .05]);
   u.set(subject, 12);
