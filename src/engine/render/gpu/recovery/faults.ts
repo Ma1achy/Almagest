@@ -40,7 +40,6 @@ export class Faults {
   get passesOut(): string[] { return [...this.out.keys()]; }
   get reasons(): Record<string, string> { return Object.fromEntries(this.out); }
   readonly log: string[] = [];
-  /** What keeps the frames of now from the screen. */
   get refusal(): Refusal | undefined {
     return this.untold > 0 || this.stopped ? { frames: this.refused + this.dropped, why: this.why || this.stopped } : undefined;
   }

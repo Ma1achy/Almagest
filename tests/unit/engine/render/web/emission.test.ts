@@ -45,6 +45,7 @@ it('sends only changes in selected web light and keeps the band table across a r
   sea.usePopulation(population);
   const census = choose()!;
   expect(census.bands).toBeUndefined();
+  expect(census.runs?.[0]?.first).toBe(0);
   expect(census.rows?.[4]).toBe(2 * page.webLight!.data[4]!);
   page.apply({ spaces: [...out.spaces], edits: [], webLight: census });
 

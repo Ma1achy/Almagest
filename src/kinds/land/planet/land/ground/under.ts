@@ -26,14 +26,6 @@ function projectedRadii(face: number, coarse: readonly Vec3[], fine: readonly Ve
   }
 }
 
-export function overM(face: number, coarse: readonly Vec3[], fine: readonly Vec3[], q: number): number {
-  let most = -Infinity;
-  projectedRadii(face, coarse, fine, q, (point, ratio) => {
-    most = Math.max(most, radius(point) * (1 / ratio - 1));
-  });
-  return most;
-}
-
 function fitRatio(face: number, coarse: readonly Vec3[], fine: readonly Vec3[], q: number): number {
   let least = 1;
   projectedRadii(face, coarse, fine, q, (_, ratio) => {
@@ -107,7 +99,6 @@ export class Underlay {
   }
 
   mesh(slot: number, points: Vec3[]): Vec3[] {
-    // a page that still shows in some quarter stays where its ground is, for only its covered quarters are left out of the picture
     const keep = this.covered[slot] === ALL ? this.keep[slot]! : 1;
     if (keep >= 1) return points;
     const had = this.lowered[slot];

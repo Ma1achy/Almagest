@@ -21,7 +21,6 @@ export {
 export {
   giantVortexCenterAt,
   giantWeatherAt,
-  type GiantCloudDeck,
   type GiantWeatherState,
 } from './giant/index';
 

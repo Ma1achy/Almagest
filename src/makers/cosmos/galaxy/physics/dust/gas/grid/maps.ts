@@ -187,6 +187,38 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     : { ...header, leaks };
 }
 
+// source: cloud/galaxy-real gas-maps.ts spreadDig, the photons that escape the regions ionise gas a kiloparsec round them
+export function spreadIonised({ aux }: Pick<GasMaps, 'aux'>, { rows, rMin, lnSpan, leaks }: ReturnType<typeof prepareGasMaps>, nPhi: number, kpcPerUnit: number): void {
+  const nR = rows.length, m = Math.min(DIG_GRID, nR, nPhi), block = nR / m, sub = Math.max(1, nPhi / m), turn = 2 * Math.PI, rMinKpc = rMin * kpcPerUnit;
+  const norm = digNorms(rMinKpc, lnSpan, m), src = new Float64Array(m * m), out = new Float64Array(m * m), cosine = Float64Array.from({ length: m }, (_, j) => Math.cos(turn * j / m));
+  const born = (i: number, phi: number) => {
+    const x = (phi - rows[i]!.offset) / turn * nPhi - .5, j = Math.floor(x), at = (k: number) => aux[4 * (i * nPhi + ((k % nPhi) + nPhi) % nPhi) + 2]!;
+    return at(j) + (x - j) * (at(j + 1) - at(j));
+  };
+  const radius = (i: number) => rMinKpc * Math.exp(lnSpan * (i + .5) / m), cell = (i: number) => Math.PI * rMinKpc ** 2 * Math.exp(2 * lnSpan * i / m) * Math.expm1(2 * lnSpan / m) / m;
+  for (let I = 0; I < m; I++) for (let J = 0; J < m; J++) {
+    let sum = 0, area = 0;
+    for (let i = I * block; i < (I + 1) * block; i++) {
+      const w = Math.exp(2 * lnSpan * (i + .5) / nR);
+      for (let q = 0; q < sub; q++) { sum += w * born(i, turn * (J + (q + .5) / sub) / m); area += w; }
+    }
+    src[I * m + J] = sum / area * cell(I) * norm[I]! * (1 - leaks.share) + (leaks.share > 0 ? leaks.grid[I * m + J]! : 0);
+  }
+  for (let I = 0; I < m; I++) for (let J = 0; J < m; J++) {
+    let sum = 0;
+    for (let i = 0; i < m; i++) {
+      const p = radius(I) ** 2 + radius(i) ** 2, q = 2 * radius(I) * radius(i);
+      for (let j = 0; j < m; j++) sum += src[i * m + j]! * digKernel(p - q * cosine[(J - j + m) % m]!, DIG_REACH_KPC);
+    }
+    out[I * m + J] = sum;
+  }
+  for (let i = 0; i < nR; i++) for (let j = 0; j < nPhi; j++) {
+    const x = Math.min(Math.max((i + .5) / nR * m - .5, 0), m - 1), a = Math.min(Math.floor(x), m - 2), y = (j + .5) / nPhi * m + rows[i]!.offset / turn * m - .5, b = Math.floor(y), g = y - b;
+    const at = (row: number) => { const w = (k: number) => out[row * m + ((k % m) + m) % m]!; return w(b) * (1 - g) + w(b + 1) * g; };
+    aux[4 * (i * nPhi + j) + 1] = at(a) + (x - a) * (at(a + 1) - at(a));
+  }
+}
+
 export function solarRows(gas: AnalyticDiscGas) {
   const { rows, ...header } = prepareGasMaps(gas, gas.frame, GAS_MAP_R, GAS_MAP_PHI, false);
   const q = header.params;

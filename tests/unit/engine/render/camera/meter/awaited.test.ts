@@ -70,7 +70,7 @@ it('meters a world by its lit card until its ground is there', () => {
   expect(ground).toBeGreaterThan(0);
   expect(groundLevel({ ...seen, sunUp: 0 })).toBe(0);
   const numbers = (awaited: { white: number; ground: number }, share: number) => meterNumbers(signature, W, H, { seen, awaited, share });
-  const sky: Patch[] = [[1, card * 1e-6]], land: Patch[] = [[.3, card * .1], [.5, card * .2], [.2, card * .35]];
+  const sky: Patch[] = [[1, card * 1e-6, true]], land: Patch[] = [[.3, card * .1, true], [.5, card * .2, true], [.2, card * .35, true]];
   const way = settle([{ patches: sky, awaited: { white: 0, ground }, frames: 60 }, { patches: land, awaited: { white: 0, ground: 0 }, frames: 180 }], numbers, 148), end = way.at(-1)!;
   for (const level of way) expect(Math.abs(Math.log2(level / end))).toBeLessThan(1);
 });

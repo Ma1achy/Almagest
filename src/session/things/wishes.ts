@@ -71,7 +71,6 @@ export function groundWishes(pages: readonly Read[], view: GroundView, radiusKm:
     if (slot >= 0 && !relief) continue;
     const after = wide(name.level) * (relief ? 1 : CORNERS), before = Math.min(widthKm, 2 * CORNERS * wide(name.level - 1));
     const mendsPx = areaPx ? 1 + Math.max(0, before - after) * pxPerKm * (1 + Math.min(1, areaPx / pixels)) / 2 : BESIDE_PX * 2 ** -name.level;
-    // nothing stands before the page above it does
     const errorPx = Math.max(mendsPx, page.waitedPx);
     if (parent && slot < 0) parent.waitedPx = Math.max(parent.waitedPx, errorPx * (1 + 1e-6));
     asked.push({ name, slot, errorPx, relief });

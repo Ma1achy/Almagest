@@ -2,8 +2,8 @@
 import { observer, xyzToRgb } from '../../../core/physics/light/cie';
 import { planckWeight } from '../../../core/physics/light/planck';
 import type { Kelvin, Metres, UnitInterval } from '../../../core/units';
-import type { LaidMaterial } from '../../shared/laid/scene';
-import type { Scene, Vector3 } from '../flora/growth/kit';
+import type { LaidMaterial, LaidMesh } from '../../shared/laid/scene';
+import type { Mesh, Scene, Vector3 } from '../flora/growth/kit';
 
 export const BANDS = 16;
 export const LAM: readonly number[] = Array.from({ length: BANDS }, (_, i) => 400 + 20 * i);
@@ -304,6 +304,19 @@ export function totalEmissionSpec(
 // source: alien-seas/core.ts SUN, the light of a day is 19.6 in the matter of the standing things; sea-worlds.ts gives it 420 W/m2 in sixteen bands; a surface sends its light every way
 const DAY_LIGHT = 19.6, DAY_WM2 = 420;
 const GLOW_PER_WM2 = DAY_LIGHT / (DAY_WM2 / BANDS) / Math.PI;
+
+export function meshToLaid(mesh: Mesh): LaidMesh {
+  return {
+    corners: mesh.nv,
+    triangles: mesh.nt,
+    p: mesh.p.get(),
+    n: mesh.q.get(),
+    t: mesh.t.get(),
+    c: mesh.c.get(),
+    f: mesh.f.get(),
+    m: mesh.m,
+  };
+}
 
 export function stuffToLaidMaterial(value: Stuff, incidentByBandWm2?: readonly number[]): LaidMaterial {
   const baseRgb = threeBandRgb(value.base ?? BASE.tissue);

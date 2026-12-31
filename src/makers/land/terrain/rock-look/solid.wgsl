@@ -77,23 +77,3 @@ struct RockSolidSample {
   column_face: u32,
   face_kind: u32,
 }
-
-fn rock_solid_at(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m: f32, rec: array<f32, 32>) -> RockSolidSample {
-  let e = rock_solid_eval(pos_m, outline_d_m, outline_grad, pixel_m, rec);
-  let n = rock_solid_normal(pos_m, outline_d_m, outline_grad, pixel_m, rec);
-  return RockSolidSample(
-    e[0],
-    e[1],
-    e[2],
-    n,
-    u32(e[3]),
-    u32(e[4]),
-    e[5],
-    e[6],
-    e[7],
-    e[8],
-    e[9],
-    u32(e[10]),
-    u32(e[11])
-  );
-}

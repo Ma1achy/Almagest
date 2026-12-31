@@ -73,7 +73,7 @@ fn look_encoded(seen: vec3f, p: vec2f) -> vec3f {
   if (look.m0.w > 2.5) { return linear_to_srgb(own_film(film_light(seen, p, look.mix0.w > 0.5), look)); }
   let world = select(0.0, meter[146], look.q0.w > 0.5);
   if (world <= 0.0) { return linear_to_srgb(look_developed(seen, p)); }
-  let shown = linear_to_srgb(beside_film(film_light(seen, p, look.q1.w > 0.5), look) * select(1.0, meter[152], meter[152] > 0.0));
+  let shown = linear_to_srgb(beside_film(film_held(film_light(seen, p, look.q1.w > 0.5), meter[154]), look) * select(1.0, meter[152], meter[152] > 0.0));
   if (world >= 1.0) { return shown; }
   return mix(linear_to_srgb(look_developed(seen, p)), shown, world);
 }

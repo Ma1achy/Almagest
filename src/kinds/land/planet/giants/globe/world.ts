@@ -100,7 +100,7 @@ export function giantWorld(host: WorldHost): OpenWorld {
   }
 
   return {
-    roots: ['giants'],
+    roots: [giantPlan.id],
     begin() { changed = false; late.clear(); },
     news: () => changed,
     get late() { return [...late]; },
@@ -137,7 +137,7 @@ export function giantWorld(host: WorldHost): OpenWorld {
           else Object.assign(space, { giants: [globe] });
         },
       };
-      return { giants: globes };
+      return { [giantPlan.id]: globes };
     },
   };
 }

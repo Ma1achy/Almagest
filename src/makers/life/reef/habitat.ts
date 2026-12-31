@@ -36,7 +36,7 @@ import {
   type ReefOrganismRecord,
   organismCatalog,
 } from './records';
-import { BANDS, LAM, band, flat } from './stuff';
+import { BANDS, band, flat } from './stuff';
 import { type SwellSpec, orbitalSpeedMS } from './surge';
 
 const KELVIN_ZERO_C: Kelvin = 273.15;
@@ -1172,5 +1172,3 @@ export function explainHabitat(
     missing: habitat.missingFaces,
   };
 }
-
-export { LAM };

@@ -153,7 +153,7 @@ function inFours(texels: Float32Array, size: number): Float32Array {
   return out;
 }
 
-export interface StarMaps { readonly light: Float32Array; readonly tall: Float32Array }
+export interface StarMaps { readonly light: Float32Array; readonly tall: Float32Array; readonly knots?: Float32Array }
 
 // source: e0d9805e3 stellar-source.wgsl star_map, uneven-gpu.ts withUneven and young-map.ts youngFace: old stars, knots, skirt, middle-aged stars; then where the young ones stand in their layer
 export function buildStarMaps(ctx: GalaxyStructureContext, pattern: Float32Array, size: number, half: number, tallSize = size): StarMaps {
@@ -169,9 +169,15 @@ export function buildStarMaps(ctx: GalaxyStructureContext, pattern: Float32Array
   }
   const young = groupsPlaced(ctx.params) ? youngGroups(ctx) : undefined;
   if (!young) return { light, tall: new Float32Array(4 * tallSize * tallSize) };
-  const face = youngFace(uneven ? unevenYoung(uneven, young.rows) : young.rows, size, half, young.stand);
+  const rows = uneven ? unevenYoung(uneven, young.parts) : young.parts, face = youngFace(rows, size, half, young.stand);
   for (let i = 0; i < size * size; i++) { light[4 * i + 1] = face.light[2 * i]!; light[4 * i + 2] = face.light[2 * i + 1]!; }
-  return { light, tall: tallSize === size ? face.tall : inFours(face.tall, size) };
+  return { light, tall: tallSize === size ? face.tall : inFours(face.tall, size), knots: isAccepted(ctx.params) ? undefined : knotRows(rows, young.stars) };
+}
+
+function knotRows(rows: Float32Array, stars: Float32Array): Float32Array {
+  const out: number[] = [];
+  for (let i = 0; i < rows.length / 5; i++) if (rows[5 * i + 3]! > 0) out.push(rows[5 * i]!, rows[5 * i + 1]!, stars[2 * i + 1]!, rows[5 * i + 2]!, rows[5 * i + 3]!);
+  return Float32Array.from(out);
 }
 
 export function buildLayerMap(ctx: GalaxyStructureContext, size: number, half: number): Float32Array {

@@ -3,7 +3,7 @@ import { add, scale, unit, type Vector3 } from '../../../core/math/vec';
 import { eastNorth } from '../../../core/physics/frames/stand';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { failed, succeeded } from '../../../core/result';
-import { packDenseVolume } from '../../../engine/render/volume/clouds/records';
+import { packDenseVolume } from '../../../engine/render/volume/clouds/dense';
 import type { VolumeBoundRecord } from '../../../engine/render/volume/march/layout';
 import type { AtmosphericBox, CloudBrick, CloudColumn, Clouds, Medium } from '../../../engine/render/volume/clouds/gives';
 import { PAINT_UM } from '../../../makers/land/planet-sites/land/paint';

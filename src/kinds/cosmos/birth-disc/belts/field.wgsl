@@ -87,7 +87,7 @@ fn columns_among(kr: f32, kt: f32) -> vec2f {
   let kj = clamp(floor(angle_of(kt, m.columns.y, m.columns.w)), 0.0, m.columns.y - 1.0); let kb = clamp((kt - angle_at(kj, m.columns.y, m.columns.w)) / (angle_at(kj + 1.0, m.columns.y, m.columns.w) - angle_at(kj, m.columns.y, m.columns.w)), 0.0, 1.0); return vec2f(ki + ka, kj + kb);
 }
 fn field_hg(gc: vec3f, gg: vec3f) -> vec3f { return phase_hg3(gc, gg); }
-// #import ../../../../core/physics/light/ratio.wgsl
+// #import ../../../../core/physics/light/emission/ratio.wgsl
 fn field_glow(gt: f32) -> vec3f {
   return radiation_ratio(m.warm.xyz, m.warm.xyz * SOLAR_TEMPERATURE_K / gt);
 }

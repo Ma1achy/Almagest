@@ -5,6 +5,7 @@ import { heard } from '../../../../core/workers/spawn';
 import type { Answer } from '../../../../universe/address/faces';
 import { SR_PER_ARCSEC2 } from '../../../simulate/light/lens/units';
 import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
+import { drawsByProcessor } from '../../gpu/processor';
 import type { GpuCameraChain, GpuCameraStep, GpuRadianceTarget, GpuScreenTarget } from '../../picture/screen.gpu';
 import { planRowDispatches, WORKGROUP_2D } from '../../picture/work-bounds';
 import { cameraViewKey } from '../flight/state';
@@ -50,12 +51,14 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
   private opening = false;
   private sized?: Sized;
   asked?: LookAsked;
-  private readonly follow = new Follow();
+  private readonly follow: Follow;
   private runs = 0;
   private white?: number;
   private watch?: StateWatch;
 
-  constructor(private readonly device: GPUDevice, private readonly wake: () => void, private readonly stir: () => void, private readonly arrivals: Arrivals) {}
+  constructor(private readonly device: GPUDevice, private readonly wake: () => void, private readonly stir: () => void, private readonly arrivals: Arrivals) {
+    this.follow = new Follow(drawsByProcessor(device.adapterInfo) ? Infinity : undefined);
+  }
 
   see(obs: BandObservation | undefined, look: LookId | undefined): void { this.asked = look && lookedAt(obs, look); }
   aim({ camera, frames, galaxy, bodies, viewerS }: Aimed, chosen: boolean): void {

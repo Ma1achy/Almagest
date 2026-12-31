@@ -2,7 +2,7 @@ import type { SolidBody, Substance } from '../types';
 import { broken, failed, succeeded, type Result } from '../../../result';
 import { BASE_STUFF_SEEDS } from './tables/base';
 import { EXTRA_STUFF_SEEDS } from './tables/extra';
-import { mineralSeed } from './tables/minerals';
+import { mineralSeed } from './tables/minerals/rows';
 import { buildStuff } from './tables/build';
 import { bedOf, expansionOf, heatOf, poresOf, type NamedPhysicalNumber, type Stuff, type StuffSeed } from './tables/numbers';
 import { PLANT_STUFF_SEEDS } from './tables/plant';

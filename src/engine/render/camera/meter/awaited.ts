@@ -33,6 +33,8 @@ const SCATTERED_ON = Math.sqrt(1 - .6);
 const DUST_HEIGHT = .25, DUST_ROWS = 48;
 // source: ESTIMATE, the brightest twentieth of a ground against the mean of its world, and the least a ground shows
 const [BRIGHT_OVER_MEAN, LEAST_BRIGHT, MOST_BRIGHT] = [2.5, .3, .9];
+// source: auto-exposure-hist.wgsl KEEPS_DETAIL and BODY_SHOWN
+const [KEEPS_DETAIL, BODY_SHOWN] = [1.7, .42];
 
 const starsAt = (um: number) => frequencyWeight(um, STARS_K) / frequencyWeight(R_UM, STARS_K);
 function weightOnStars(obs: ObsState): number {
@@ -78,10 +80,17 @@ function columnAlong(stars: Along, dust: Along | undefined, eye: readonly number
   return sum;
 }
 
+const laws = new WeakMap<ProceduralGalaxyParams, readonly [Along, Along | undefined]>();
+function lawsOf(p: ProceduralGalaxyParams): readonly [Along, Along | undefined] {
+  const made = laws.get(p) ?? [starsOf(p), dustOf(p)] as const;
+  laws.set(p, made);
+  return made;
+}
+
 export interface AwaitedRay { readonly xPx: number; readonly yPx: number; readonly column: number }
 
 export function raysThrough(p: ProceduralGalaxyParams, camera: CameraState): readonly AwaitedRay[] {
-  const stars = starsOf(p), dust = dustOf(p), eye = cameraEye(camera), r = cameraRotationMatrix(camera), focal = cameraFocalPx(camera), { width, height } = camera;
+  const [stars, dust] = lawsOf(p), eye = cameraEye(camera), r = cameraRotationMatrix(camera), focal = cameraFocalPx(camera), { width, height } = camera;
   return Array.from({ length: COLUMNS * ROWS }, (_, i) => {
     const xPx = (i % COLUMNS + .5) / COLUMNS * width, yPx = (Math.floor(i / COLUMNS) + .5) / ROWS * height, v = [(xPx - width / 2) / focal, (yPx - height / 2) / focal, -1], l = len([v[0]!, v[1]!, v[2]!]);
     return { xPx, yPx, column: columnAlong(stars, dust, eye, [0, 1, 2].map(k => (v[0]! * r[k]! + v[1]! * r[3 + k]! + v[2]! * r[6 + k]!) / l)) };
@@ -104,7 +113,8 @@ export function galaxyReading(p: ProceduralGalaxyParams, camera: CameraState): M
   return unit ? readingOf(raysThrough(p, camera).map(({ column }) => column * unit)) : undefined;
 }
 
-export function groundLevel({ meter: [card, , key], share, mean, sunUp }: WorldSeen): NanomaggiesPerArcsec2 {
+export function groundLevel({ meter: [card, , key, how], share, mean, sunUp }: WorldSeen): NanomaggiesPerArcsec2 {
   if (!(share > 0) || !(card > 0) || !(key > 0) || !(sunUp > 0)) return 0;
-  return card * sunUp * Math.min(MOST_BRIGHT, Math.max(LEAST_BRIGHT, BRIGHT_OVER_MEAN * mean)) / key;
+  const bright = Math.min(MOST_BRIGHT, Math.max(LEAST_BRIGHT, BRIGHT_OVER_MEAN * mean));
+  return card * sunUp * (how & 8 ? Math.max(bright / KEEPS_DETAIL, bright / BRIGHT_OVER_MEAN / BODY_SHOWN) : bright) / key;
 }

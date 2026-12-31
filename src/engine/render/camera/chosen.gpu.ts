@@ -7,7 +7,7 @@ import { sight } from '../picture/projection';
 import type { GpuCameraChain, GpuRadianceTarget } from '../picture/screen.gpu';
 import { WholeGalaxy } from '../picture/whole-galaxy';
 import { Arrivals, type Aim } from './meter/arrivals';
-import { worldFills } from './meter/world-seen';
+import { worldFills } from './meter/world-fills';
 import { LookChain } from './developed/chain.gpu';
 import { developedHere, instrumentByItself, type PageInstrument } from './instruments';
 import type { PageChain, PageMoment } from './page-chain.gpu';

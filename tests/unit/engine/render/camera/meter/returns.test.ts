@@ -13,7 +13,7 @@ const code = `${upTo(bins, '// Bins 0-63 hold').replace('// #import ./point-type
 @group(0) @binding(2) var<storage, read_write> auto_exp_state: array<f32>;
 const AUTO_EXPOSURE_MIN_LOG2 = -14.; const AUTO_EXPOSURE_MAX_LOG2 = 8.; const AUTO_EXPOSURE_HIST_BINS = 64u;
 ${bins.slice(bins.indexOf('fn level_width()'), bins.indexOf('fn level_bin('))}${bins.slice(bins.indexOf('const LEVEL_SPAN'), bins.indexOf('fn level_offset'))}
-var<private> sh_counts: array<u32, 256>; var<private> aim: array<f32, 8>; var<private> aim_starlit: f32; var<private> aim_world: vec2f; var<private> aim_shade: f32;
+var<private> sh_counts: array<u32, 256>; var<private> aim: array<f32, 8>; var<private> aim_starlit: f32; var<private> aim_world: vec2f; var<private> aim_shade: f32; var<private> aim_held: f32;
 ${meter.slice(meter.indexOf('// A dark lane'), meter.indexOf('@compute @workgroup_size(64)'))}
 ${reading}
 ${after}
