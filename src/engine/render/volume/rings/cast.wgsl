@@ -169,7 +169,8 @@ fn ring_back(R: Ring, n: vec3f, s: vec3f) -> vec3f {
   let hour = acos(clamp(dot(n.xy, s.xy) / max(length(n.xy) * length(s.xy), 1e-9), -1.0, 1.0)) / 3.14159265;
   let q = vec2f(hour * (f32(RING_SHINE_ACROSS) - 1.001), clamp(asin(clamp(n.z, -1.0, 1.0)) / 3.14159265 + 0.5, 0.0, 1.0) * (f32(RING_SHINE_DOWN) - 1.001));
   let i = vec2u(q);
-  let f = fract(q);
+  // source: OURS, level at each hour, so that both halves of the night meet without a crease
+  let f = vec2f(smoothstep(0.0, 1.0, fract(q.x)), fract(q.y));
   let at = R.back + RING_SHINE_ACROSS * i.y + i.x;
   return mix(mix(ring_texel(at).rgb, ring_texel(at + 1u).rgb, f.x), mix(ring_texel(at + RING_SHINE_ACROSS).rgb, ring_texel(at + RING_SHINE_ACROSS + 1u).rgb, f.x), f.y);
 }

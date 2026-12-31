@@ -1,8 +1,8 @@
-import type { Vector3 } from '../../../../core/math/vec';
+import { BoundedMap } from '../../../../core/memory/cache';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Sends } from '../../../simulate/light/visible-bands';
 import type { FlatSpace } from '../../debug-picture/scene';
-import type { VolumeBlock } from '../../picture/volume-store';
+import type { NamedRows } from '../../picture/named-rows';
 
 export interface BallLook {
   readonly known: string;
@@ -10,18 +10,15 @@ export interface BallLook {
   readonly haze: number;
   sends(bands: Bands, kelvin: number): Sends;
 }
+// source: ESTIMATE, planets with rings that an eye sees at once
+export const ballLooks = new BoundedMap<string, BallLook>(16);
+
 export interface RingSheet {
   readonly address: string;
   readonly innerRadii: number;
   readonly outerRadii: number;
-  readonly kept: readonly VolumeBlock[];
-  rows(first: (key: string) => number | undefined): VolumeBlock;
-}
-export interface PlanetRings {
-  readonly radiusM: number;
-  sheets(wm2PerNmgy: Vector3, look: BallLook | undefined): readonly RingSheet[];
+  readonly rows: NamedRows;
 }
 export interface RingedSpace extends FlatSpace {
-  ballLook?: BallLook;
-  rings?: PlanetRings;
+  rings?: { readonly radiusM: number; readonly sheets: readonly RingSheet[] };
 }

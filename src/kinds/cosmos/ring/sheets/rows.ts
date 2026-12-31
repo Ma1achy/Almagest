@@ -1,4 +1,5 @@
 import type { Vector3 } from '../../../../core/math/vec';
+import type { NamedRows } from '../../../../engine/render/picture/named-rows';
 import type { VolumeBlock } from '../../../../engine/render/picture/volume-store';
 import type { RingBook } from '../book';
 
@@ -28,27 +29,27 @@ export interface SheetTold {
   readonly near?: NearRows;
 }
 
-export function sheetRows({ book, sheet, inv, haze, turnRad, glow, lamps, common, edge, shine, back, lit, near }: SheetTold, first: (key: string) => number | undefined): Float32Array {
-  const out = new Float32Array(4 * ROWS), words = new Uint32Array(out.buffer), { rings } = book, { sheet: S, across } = book.sheets[sheet]!;
+export function sheetRows({ book, sheet, inv, haze, turnRad, glow, lamps, common, edge, shine, back, lit, near }: SheetTold): Pick<NamedRows, 'data' | 'points' | 'light'> {
+  const out = new Float32Array(4 * ROWS), points: { word: number; key: string }[] = [], { rings } = book, { sheet: S, across } = book.sheets[sheet]!;
   const row = (at: number, ...values: number[]) => out.set(values, 4 * at);
-  const at = (block?: VolumeBlock) => block ? first(block.key) ?? 0 : 0;
+  const point = (word: number, block?: VolumeBlock) => { if (block) points.push({ word, key: block.key }); };
   row(0, S.r0 - .5 * S.dr, S.tau.length * S.dr, across, sheet ? 0 : rings.kind);
   row(1, ...rings.par);
   row(2, book.scale, rings.power, rings.surge, inv);
   row(3, ...book.dust[sheet]!, haze);
   row(4, ...glow, 11);
   row(5, Math.cos(turnRad), Math.sin(turnRad), Math.min(lamps.length, lit.length));
-  words.set([at(common), at(edge), at(shine), at(back)], 4 * 6);
+  [common, edge, shine, back].forEach((block, i) => point(4 * 6 + i, block));
   const rungs = (from: number, all: readonly Rungs[]) => all.forEach(({ rung, each, blocks }, sun) => {
     row(from + 3 * sun, rung, each, blocks.length);
-    words.set(blocks.map(at), 4 * (from + 3 * sun + 1));
+    blocks.forEach((block, i) => point(4 * (from + 3 * sun + 1) + i, block));
   });
   rungs(RUNG_ROWS, lit);
   if (near) {
     row(NEAR, near.r0, near.wide, near.across);
-    words[4 * NEAR + 3] = at(near.common);
+    point(4 * NEAR + 3, near.common);
     rungs(NEAR + 1, near.lit);
   }
   lamps.slice(0, LAMPS_HELD).forEach(({ way, wideRad, wm2 }, i) => { row(LAMPS + 2 * i, ...way, wideRad); row(LAMPS + 2 * i + 1, ...wm2.map(x => x / Math.PI)); });
-  return out;
+  return { data: out, points, light: [4, ...lamps.slice(0, LAMPS_HELD).map((_, i) => LAMPS + 2 * i + 1)] };
 }

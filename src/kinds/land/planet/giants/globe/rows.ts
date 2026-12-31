@@ -1,6 +1,7 @@
 import type { Vector3 } from '../../../../../core/math/vec';
 import type { Bands } from '../../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../../core/physics/light/planck';
+import type { NamedRows } from '../../../../../engine/render/picture/named-rows';
 import { packHalf2 } from '../../../../../engine/render/volume/march/half';
 import { sumsOf } from '../../../../../engine/simulate/light/visible-bands';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
@@ -72,7 +73,7 @@ export function globeLight(kind: KindName, all: Columns, channels: readonly (rea
   return out;
 }
 
-export function globeRows(planet: Planet, radiusM: number, map: MapWork, finest: number, firsts: readonly number[], bands: Bands, wm2PerNmgy: Vector3, kelvin: number, lamps: readonly GlobeLamp[]): Float32Array {
+export function globeRows(planet: Planet, radiusM: number, map: MapWork, finest: number, firsts: readonly number[], bands: Bands, kelvin: number, lamps: readonly GlobeLamp[]): Pick<NamedRows, 'data' | 'points' | 'light' | 'logLight'> {
   const kind = kindOf(planet), K = KINDS[kind], own = columnsOf(kind), out = new Float32Array(4 * (LAMPS + 2 * Math.max(1, lamps.length))), words = new Uint32Array(out.buffer);
   const row = (at: number, ...values: number[]) => out.set(values, 4 * at);
   const [cool, warm] = heatOf(planet), far = K.far, scale = K.airM / radiusM;
@@ -85,15 +86,15 @@ export function globeRows(planet: Planet, radiusM: number, map: MapWork, finest:
   else row(5, .8, K.cast, 0, kind === 'jupiter' ? own : 0);
   row(6, cool, warm, Math.max(.55 * Math.sqrt(2 * scale), .012), far ? far.dayClear : 0);
   if (kind === 'jupiter') {
-    row(GLOWS, ...auroraOf(bands).map((x, c) => x * wm2PerNmgy[c]!));
-    row(GLOWS + 1, ...flashOf(bands).map((x, c) => x * wm2PerNmgy[c]!), flashesAt(kind));
+    row(GLOWS, ...auroraOf(bands));
+    row(GLOWS + 1, ...flashOf(bands), flashesAt(kind));
   }
   words.set(firsts, 4 * 7);
   sumsOf(bands, kelvin, () => 1).channels.forEach((channel, c) => channel.forEach((share, l) => { out[4 * (SPECTRUM + l) + c] = share; }));
   for (let i = 0; i < HEATS; i++) for (let c = 0; c < 3; c++) {
     const T = cool + (warm - cool) * i / (HEATS - 1);
-    out[4 * (HEAT + i) + c] = Math.max(-80, Math.log(Math.max(wm2PerNmgy[c]! * bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(T, um, bands.z), 0), 1e-34)));
+    out[4 * (HEAT + i) + c] = Math.max(-80, Math.log(Math.max(bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(T, um, bands.z), 0), 1e-34)));
   }
   lamps.forEach(({ way, wideRad = 0, wm2 }, i) => { row(LAMPS + 2 * i, ...way, wideRad); row(LAMPS + 2 * i + 1, ...wm2.map(x => x / Math.PI)); });
-  return out;
+  return { data: out, points: [], light: [GLOWS, GLOWS + 1, ...lamps.map((_, i) => LAMPS + 2 * i + 1)], logLight: [HEAT, HEATS] };
 }

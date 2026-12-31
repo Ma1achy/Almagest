@@ -14,8 +14,8 @@ export function steadyBlocks(): (key: string, data: Float32Array) => VolumeBlock
 
 const NOTHING = new Float32Array(4);
 // source: FNV-1a (Fowler, Noll and Vo)
-export function contentMark(blocks: readonly (VolumeBlock | undefined)[]): VolumeBlock {
+export function contentMark(keys: readonly (string | undefined)[]): VolumeBlock {
   let hash = 0x811c9dc5;
-  for (const block of blocks) for (const c of block?.key ?? '-') hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  for (const key of keys) for (const c of key ?? '-') hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
   return { key: 'content/' + hash, revision: 1, data: NOTHING };
 }

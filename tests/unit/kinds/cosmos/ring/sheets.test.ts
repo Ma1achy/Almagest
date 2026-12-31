@@ -21,15 +21,17 @@ const saturn = { inner: 1.11 * R, outer: 2.35 * R, depth: 1.1, ice: .93, seed: 7
 const uranus = { ...saturn, inner: 1.6 * R, outer: 2.02 * R, like: 'uranus' as const };
 
 async function drawn(eye: Vector3, sun: Vector3, ring: typeof saturn | typeof uranus = saturn) {
+  const { wm2PerNmgy } = valueOf(channelsOf(visibleBands)), sunny = wm2PerNmgy.map(x => Math.PI / x) as unknown as Vector3;
   const book = await RingBook.make(ring, R, { sines: [sun[2]], bands: visibleBands, kelvin: 5772 }, [1024, 1024]);
   const face = eye[2] * sun[2] > 0 ? 0 as const : 1 as const, block = (key: string, data: Float32Array): VolumeBlock => ({ key, revision: 1, data });
   const lit: Rungs[] = [{ rung: 18, each: 2, blocks: Array.from({ length: 8 }, (_, j) => block('look' + j, book.look(0, 0, face, 18 + 2 * j))) }];
   const table = edgeTable(), edge = block('edge', Float32Array.from({ length: 4 * EDGE }, (_, i) => i % 4 < 2 ? table[Math.min((i >> 2) + i % 4, EDGE - 1)]! : 0)), common = block('common', book.commons[0]!);
-  const S = book.sheets[0]!.sheet, sheet: RingSheet = { address: 'ring', innerRadii: S.r0, outerRadii: S.r0 + S.tau.length * S.dr, kept: [common, edge, ...lit[0]!.blocks],
-    rows: first => block('rows', sheetRows({ book, sheet: 0, inv: 1.1, haze: 1e-3, turnRad: 0, glow: [0, 0, 0], lamps: [{ way: sun, wideRad: 5e-4, wm2: scale([1, 1, 1], Math.PI) }], common, edge, lit }, first)) };
+  const S = book.sheets[0]!.sheet, sheet: RingSheet = { address: 'ring', innerRadii: S.r0, outerRadii: S.r0 + S.tau.length * S.dr, 
+    rows: { key: 'rows', revision: 1, ...sheetRows({ book, sheet: 0, inv: 1.1, haze: 1e-3, turnRad: 0, glow: [0, 0, 0], lamps: [{ way: sun, wideRad: 5e-4, wm2: sunny }], common, edge, lit }) } };
   const scene = new LightScene({ width: W, height: H, focalPx: F }, visibleBands, valueOf(channelsOf(visibleBands))), flat = new FlatScene();
   const space = flat.spaces[flat.space(childFrame(universeFrame(), { id: 'ringed', kind: 'body', unitPc: PC_PER_KM / 1000 }))]! as RingedSpace;
-  space.rings = { radiusM: R, sheets: () => [sheet] };
+  space.rings = { radiusM: R, sheets: [sheet] };
+  for (const held of [common, edge, ...lit[0]!.blocks]) flat.volumes.hold(held);
   valueOf(sheetHost().giveLight!({ scene: flat } as never, scene, valueOf(channelsOf(visibleBands))));
   const row = Float32Array.from(defaultViewRows(scene.view)), eyeM = scale(eye, K * R), side = Math.hypot(eye[0], eye[1]);
   row.set(eyeM); row.set([-eye[1] / side, eye[0] / side, 0], 8);

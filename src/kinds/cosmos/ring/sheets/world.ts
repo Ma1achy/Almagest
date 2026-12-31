@@ -10,7 +10,7 @@ import type { GroundBody } from '../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
 import { steadyBlocks } from '../../../../engine/render/picture/steady-blocks';
 import type { VolumeBlock } from '../../../../engine/render/picture/volume-store';
-import type { BallLook, RingedSpace, RingSheet } from '../../../../engine/render/volume/rings/gives';
+import { ballLooks, type BallLook, type RingedSpace } from '../../../../engine/render/volume/rings/gives';
 import type { Sends } from '../../../../engine/simulate/light/visible-bands';
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
 import { inSlices } from '../../../../makers/cosmos/galaxy/slices';
@@ -30,6 +30,7 @@ const FINE = 2048;
 const SINE = 1 / 573;
 // source: ESTIMATE, a planet without gas over it
 const evenly: Sends = star => { const x = .3 * Math.max(star, 0); return [x, x, x]; };
+const PLAIN_LIGHT: Vector3 = [1, 1, 1];
 const PLAIN: BallLook = { known: '', inv: 1, haze: 5e-4, sends: () => evenly };
 
 interface RingCell extends Cell { readonly body: GroundBody }
@@ -133,7 +134,7 @@ export function ringWorld(host: WorldHost): OpenWorld {
     return own.fine?.rows;
   }
 
-  function told(address: string, sphere: Sphere, suns: readonly Sun[], bands: Bands, view: NonNullable<GroundBody['view']>, stillRad: number, time: Moment): RingedSpace['rings'] {
+  function told(address: string, sphere: Sphere, suns: readonly Sun[], bands: Bands, view: NonNullable<GroundBody['view']>, stillRad: number, time: Moment, look: BallLook, hold: (block: VolumeBlock) => void): RingedSpace['rings'] {
     const own = bookOf(address, sphere, suns, bands);
     if (!own) return;
     const book = own.book!, { kind, par } = book.rings, turnRad = stillRad + (kind === 1 || kind === 3 ? 2 * Math.PI * phase(time, rate(orbitS(sphere, par[0]!))) : 0);
@@ -147,16 +148,14 @@ export function ringWorld(host: WorldHost): OpenWorld {
       const near = k ? undefined : finer(address, own, whole, faces, nearest(seen, pole, [dot(right, eye), dot(up, eye), dot(back, eye)], S.r0, outer, 2 * (outer - S.r0) / wide), rungOf(low), rungOf(high));
       return [{ k, inner: S.r0, outer, rungs: whole, near, common: { key: ['ring', address, own.serial, 'common', k].join('/'), revision: 1, data: book.commons[k]! } }];
     });
-    return { radiusM: sphere.radiusM, sheets(wm2PerNmgy, look = PLAIN) {
-      shineOf(address, own, look, bands, kelvinOf(suns), suns[0]!.wideRad);
-      const { shine, back } = own, lamps = lit.map(sun => ({ way: sun.way, wideRad: sun.wideRad, wm2: sunWm2(sun, bands, wm2PerNmgy) }));
-      return sheets.map(({ k, inner, outer, rungs, near, common }): RingSheet => ({
-        address: address + '/' + k, innerRadii: inner, outerRadii: outer,
-        kept: [common, edgeBlock(), ...shine ? [shine] : [], ...back ? [back] : [], ...rungs.flatMap(r => r.blocks), ...near ? [near.common, ...near.lit.flatMap(r => r.blocks)] : []],
-        rows: first => steady(address + '/' + k + '/rows', sheetRows({ book, sheet: k, inv: look.inv, haze: look.haze, turnRad, lamps, common, edge: edgeBlock(), shine, back, lit: rungs, near,
-          glow: [0, 1, 2].map(c => warm[c]! * book.glow[k]![c]! * wm2PerNmgy[c]!) as Vector3 }, first)),
-      }));
-    } };
+    shineOf(address, own, look, bands, kelvinOf(suns), suns[0]!.wideRad);
+    const { shine, back: returned } = own, lamps = lit.map(sun => ({ way: sun.way, wideRad: sun.wideRad, wm2: sunWm2(sun, bands, PLAIN_LIGHT) }));
+    return { radiusM: sphere.radiusM, sheets: sheets.map(({ k, inner, outer, rungs, near, common }) => {
+      for (const block of [common, edgeBlock(), shine, returned, ...rungs.flatMap(r => r.blocks), ...near ? [near.common, ...near.lit.flatMap(r => r.blocks)] : []]) if (block) hold(block);
+      const { data, points, light } = sheetRows({ book, sheet: k, inv: look.inv, haze: look.haze, turnRad, lamps, common, edge: edgeBlock(), shine, back: returned, lit: rungs, near,
+        glow: [0, 1, 2].map(c => warm[c]! * book.glow[k]![c]!) as Vector3 });
+      return { address: address + '/' + k, innerRadii: inner, outerRadii: outer, rows: { ...steady(address + '/' + k + '/rows', data), points, light } };
+    }) };
   }
 
   return {
@@ -179,7 +178,8 @@ export function ringWorld(host: WorldHost): OpenWorld {
           const scene = systems?.get(system.id)?.scene ?? bodies;
           if (!own || !view || !scene) return;
           const space = out.spaces[out.space(own)]! as RingedSpace;
-          space.rings = told(address, sphere, sunsOver(scene, system, own), bands, view, stillOf(sphere, system, own), eye.time);
+          space.rings = told(address, sphere, sunsOver(scene, system, own), bands, view, stillOf(sphere, system, own), eye.time,
+            ballLooks.get(address.slice(0, -'/ring/sheets'.length)) ?? PLAIN, block => { out.volumes.hold(block); });
         },
       };
       return { ring: sheets };

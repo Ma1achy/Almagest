@@ -9,7 +9,7 @@ import type { GroundBody } from '../../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../../engine/render/level/world';
 import { steadyBlocks } from '../../../../../engine/render/picture/steady-blocks';
 import type { VolumeBlock } from '../../../../../engine/render/picture/volume-store';
-import type { RingedSpace } from '../../../../../engine/render/volume/rings/gives';
+import { ballLooks, type RingedSpace } from '../../../../../engine/render/volume/rings/gives';
 import { hasWorkers, work } from '../../../../../engine/run/jobs/index';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
 import { sayFault } from '../../../../../universe/address/faces';
@@ -121,15 +121,15 @@ export function giantWorld(host: WorldHost): OpenWorld {
           if (!map || !light) return;
           const finest = Math.min(map.levels.length - 2, Math.max(0, Math.floor(Math.log2(distanceM / radiusM / eye.focalPx * map.rows / Math.PI))));
           const { block, firsts } = laidFrom(map, finest, kind + ' ' + radiusM);
-          const rows = (wm2PerNmgy: Vector3) => steady(address + '/rows', globeRows(planet, radiusM, map, finest, firsts, bands, wm2PerNmgy, kelvin,
-            suns.map(sun => ({ way: sun.way, wideRad: sun.wideRad, wm2: sunWm2(sun, bands, wm2PerNmgy) }))));
+          const { data, points, light: lit, logLight } = globeRows(planet, radiusM, map, finest, firsts, bands, kelvin, suns.map(sun => ({ way: sun.way, wideRad: sun.wideRad, wm2: sunWm2(sun, bands, [1, 1, 1]) })));
+          const rows = { ...steady(address + '/rows', data), points, light: lit, logLight };
           const piece = view && pieceOf(kind, address, scale(view.eye, 1e3 / radiusM), 1 / eye.focalPx, radiusM, turnShareOf(planet));
           if (piece) out.volumes.hold(piece);
           out.volumes.hold(block);
           out.volumes.hold(light);
           const index = out.space(own), space = out.spaces[index]! as Partial<GiantSpace> & RingedSpace;
-          space.ballLook = giantLook(body.sphere);
-          const globe = { address, shape: globeShape(planet, radiusM), map: block, light, piece, rows };
+          ballLooks.set(body.address, giantLook(body.sphere));
+          const globe = { address, shape: globeShape(planet, radiusM), map: block.key, light: light.key, piece: piece?.key, rows };
           if (space.giants) space.giants.push(globe);
           else Object.assign(space, { giants: [globe] });
         },
