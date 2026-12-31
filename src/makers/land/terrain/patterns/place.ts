@@ -112,7 +112,7 @@ function placeOf(id: string, L: Land): LandPlace {
   const standing = L.water && standingWater(L, L.water, lift);
   const shoreShare = (depthM: number) => smooth(0, 0.02, depthM);
   const water = (x: number, y: number) => L.water ? L.water.level(x, y) : -1e9, seen = (o: Painting): void => {
-    const wetter = (v: number) => mix(v, v / (1.777 * (1 - v) + v), S.wet); o.sent[0] = wetter(S.r); o.sent[1] = wetter(S.g); o.sent[2] = wetter(S.b); o.closed = 1 - sat(S.open); o.rough = Math.max(0, S.lost); o.soil = false; o.water = 0; o.warm = 0;
+    const wetter = (v: number) => mix(v, v / (1.777 * (1 - v) + v), S.wet); o.sent[0] = wetter(S.r); o.sent[1] = wetter(S.g); o.sent[2] = wetter(S.b); o.closed = 1 - sat(S.open); o.rough = Math.max(0, S.lost); o.matte = Math.max(S.a, S.soft) * (1 - 0.7 * S.wet); o.soil = false; o.water = 0; o.warm = 0;
   };
   const hangs: HangingRock | undefined = solid && {
     gap: (x, y, z, fp) => { const h = L.base(x, y, Math.max(fp, c0)); const g = z - lift - h, d = solid(x, y, z - lift, g, fp); return d < g - 1e-6 ? d : Math.abs(g) + 1e-3; }, scale: 0.7, R, from: [0, 0], side: size.side,
@@ -123,6 +123,17 @@ function placeOf(id: string, L: Land): LandPlace {
     ...soils && { soils: { names: [...soils.names], sample: () => S.part, exposed: (x, y, fp) => exposing(soils, () => over(x, y, open(x, y, fp, false), fp)) + lift } },
     bed: (x, y, fp) => over(x, y, open(x, y, fp), fp) + lift,
     height: (x, y, fp) => Math.max(over(x, y, open(x, y, fp), fp), water(x, y)) + lift,
+    dressed: (x, y, fp, o) => exposing(soils, () => {
+      const h = open(x, y, fp, false), z = over(x, y, h, fp);
+      if (solid && z > h) {
+        // source: the top of what hangs over is level for the stuff on it
+        solid(x, y, z, z - h, fp);
+        Object.assign(Q, { solid: true, z, at: z, up: 1, gx: 0, gy: 0, slope: 0, k: 1, nx: 0, ny: 0, nz: 1 });
+        L.matter(Q, reset(S));
+      }
+      seen(o);
+      return z + lift;
+    }),
     paint: (x, y, z, rise, fp, o, n) => exposing(soils, () => {
       z -= lift;
       if (n && solid) { const h = L.base(x, y, Math.max(fp, c0)); Q.set(x, y, fp); solid(x, y, z, z - h, fp); Q.solid = true; Q.z = Q.at = z; Q.up = n[2]; Q.gx = -n[0] / Math.max(n[2], 0.05); Q.gy = -n[1] / Math.max(n[2], 0.05); Q.slope = Math.min(12, Math.hypot(n[0], n[1]) / Math.max(n[2], 0.05)); Q.k = Math.sqrt(1 + Q.slope ** 2); [Q.nx, Q.ny, Q.nz] = n; L.matter(Q, reset(S)); seen(o); return; }

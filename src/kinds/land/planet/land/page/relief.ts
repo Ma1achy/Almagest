@@ -1,7 +1,8 @@
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
-import { FIELD_SIDE, coverOf, packCoverShares, packFields, pageRelief, type TexelFields } from '../../../../../engine/render/ground/relief';
+import { FIELD_SIDE, coverOf, packCoverShares, packFields, packPaint, pageRelief, setPaint, type TexelFields } from '../../../../../engine/render/ground/relief';
 import { listOf, matter, sheet, type Matter, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { PAINT_UM } from '../../../../../makers/land/planet-sites/land/paint';
+import { groundPainting } from '../../../../../makers/land/planet-sites/made/heights';
 import { siteGrid } from '../../../../../makers/land/planet-sites/made/site-grid';
 import { siteOf } from '../../../../../makers/land/planet-sites/site-place';
 import { recordedSite } from '../../../../../makers/land/terrain/site';
@@ -42,20 +43,40 @@ function* worldTexels(world: World, { face, level, i, j }: TileAt, middleM: numb
   return { height, cover, fields };
 }
 
+// source: OURS, a ring one texel wide around a band of rows gives each its slope
+function* paintedTexels(made: NonNullable<World['made']>, { face, level, i, j }: TileAt, middleM: number): Generator<void, Fine | undefined> {
+  const width = STORE + 2, height = new Float32Array(2 * STORE * STORE), cover = new Uint32Array(STORE * STORE), fields: TexelFields[] = [];
+  for (let first = 0; first < STORE; first += BAND) {
+    yield;
+    const rows = Math.min(BAND, STORE - first);
+    const page = groundPainting(made, face, level, i * CELLS - 2, j * CELLS - 2 + first, width, rows + 2);
+    if (!page) return undefined;
+    for (let y = 1; y <= rows; y++) for (let x = 1; x <= STORE; x++) {
+      const at = y * width + x, texelAt = (first + y - 1) * STORE + x - 1, a = x - 2, b = first + y - 2;
+      height[2 * texelAt] = page.h[at]! - middleM;
+      cover[texelAt] = packPaint(page.sent.subarray(3 * at, 3 * at + 3), page.matte?.[at] ?? 1);
+      if (a >= 0 && b >= 0 && a <= CELLS && b <= CELLS && !(a & 1 | b & 1)) fields.push({ slopeVariance: page.lost[at]!, wet: 0, pebbles: 0, water: 0 });
+    }
+  }
+  return { height, cover, fields };
+}
+
 export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Patch) {
   const { face, level, i, j } = tile;
   const design = siteOf(world.made);
   const ground = design && recordedSite(design.site, PAINT_UM);
   const middleM = (patch.lowM + patch.highM) / 2;
-  if (!world.made) {
-    const { height, cover, fields } = yield* worldTexels(world, tile, middleM);
-    const relief = patch.relief = pageRelief({ height }, side, texelM(world.radiusM, level));
-    fields.forEach((field, n) => packFields(relief, n % FIELD_SIDE, Math.floor(n / FIELD_SIDE), field));
-    coverOf(patch.relief).set(cover);
+  const { soils } = ground ?? {}, exposed = soils?.exposed;
+  const texels = !world.made ? yield* worldTexels(world, tile, middleM)
+    : !soils && !world.edits?.length && !world.skins?.length ? yield* paintedTexels(world.made, tile, middleM) : undefined;
+  if (texels) {
+    const relief = patch.relief = pageRelief(texels, side, texelM(world.radiusM, level));
+    texels.fields.forEach((field, n) => packFields(relief, n % FIELD_SIDE, Math.floor(n / FIELD_SIDE), field));
+    if (world.made) setPaint(relief, texels.cover);
+    else coverOf(relief).set(texels.cover);
     return patch;
   }
   const x = i * CELLS - 1, y = j * CELLS - 1;
-  const { soils } = ground ?? {}, exposed = soils?.exposed;
   const height = new Float32Array(2 * STORE * STORE);
   const cover = exposed && new Uint32Array(STORE * STORE);
   const place = ground && { flat: ground.flat, height: exposed ?? ground.bed ?? ground.height };

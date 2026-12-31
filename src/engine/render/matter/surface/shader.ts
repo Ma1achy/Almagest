@@ -119,6 +119,7 @@ export function surfaceSkyCode(): string {
 const stonesOnly = `if ((identityAtPixel.y & 0x80000000u) != 0u) {
     cover.weights = array<f32, 9>();
     cover.weights[8] = 1.0;
+    paintHere = vec4f(0.0);
   }`;
 
 function groundPlaces(mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
@@ -132,19 +133,21 @@ function groundPlaces(mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
 function fragmentPass(ground: string, target: Sampled, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
   const rock = !only || only.has('crystal') || only.has('layered');
   const grains = !far && (!only || only.has('grains'));
-  const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish') : cover;
+  const probe = mode === 'probe', paints = mode === 'resolve' || probe;
+  const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish', 'paint')
+    : paints ? cover : withoutBlocks(cover, 'paint', 'painted');
   const deposits = fillSlot(fillSlot(layers, 'bed', rock ? bed : ''), 'transport', grains ? transport : '');
   const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, deposits, varyings, passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
   modules.push(mode && mode !== 'hit' && target !== 'triangles' ? reliefCover() : nodeCover);
-  const probe = mode === 'probe';
   const shade = mode === 'resolve' ? 'if ((identityAtPixel.w & (1u << i)) != 0u) { visible = 0.0; }'
     : probe ? 'if (visible > 0.0) { visible *= groundShadow(shaft.sun, fp); }' : '';
-  const contact = mode === 'resolve' ? stonesOnly : '', spread = mode === 'resolve' ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
+  const contact = (paints ? 'readPaint(p);\n  ' : '') + (mode === 'resolve' ? stonesOnly : ''), spread = mode === 'resolve' ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
   const seen = mode === 'resolve';
   const lit = fillSlot(fillSlot(groundLight, 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
-    seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, mirrorRay);');
+    seen ? 'let terrain = seenLight(i, select(sentBack(lying), paintHere.xyz, paintHere.w > 0.0), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, mirrorRay);');
   const body = fillSlot(lit, 'base', groundPlaces(mode));
-  const source = mode === 'resolve' || mode === 'hit' ? withoutBlocks(body, 'air', 'transmission') : body;
+  const smooth = paints ? body.replace('visible > 0.0 && largestFeatureM', 'visible > 0.0 && paintHere.w == 0.0 && largestFeatureM') : body;
+  const source = mode === 'resolve' || mode === 'hit' ? withoutBlocks(smooth, 'air', 'transmission') : smooth;
   const light = fillSlot(fillSlot(fillSlot(source, 'contact', contact), 'intersection', probe ? `
   contactPoint = groundContact(p, face, skin.local, skin.recipe, skin.cause, fp);
   if (contactPoint.found) {

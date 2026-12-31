@@ -5,7 +5,7 @@ import { spectrumOf, toRgb } from '../history/minerals.ts';
 export const MOST_SOILS = 8;
 
 // source: linear unmixing of a reflectance into area shares of end members (Adams et al. 1986), at most two of them
-function unmix(sent: readonly number[], ends: readonly (readonly number[])[]): Float64Array {
+export function unmix(sent: readonly number[], ends: readonly (readonly number[])[]): Float64Array {
   let best = Infinity, first = 0, other = 0, part = 0;
   for (let i = 0; i < ends.length; i++) {
     const end = ends[i]!;
