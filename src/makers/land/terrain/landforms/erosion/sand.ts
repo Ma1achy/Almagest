@@ -46,7 +46,6 @@ export class Sand {
     }
     this.f.run(re, im, true); this.tx.set(re); this.ty.set(im);
   }
-  /** What each wave of the bed does to the drag of a wind, the same at every step. */
   private answered(to: number) {
     const n = this.n, c = Math.cos(to), s = Math.sin(to), K = 2 * Math.PI / (n * this.s.dx);
     const inPhase = new Float64Array(n * n), outOfPhase = new Float64Array(n * n), across = new Float64Array(n * n);

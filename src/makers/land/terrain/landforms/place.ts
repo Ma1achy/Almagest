@@ -8,7 +8,6 @@ import type { Painting, SiteMaker } from '../site.ts';
 
 const known = new Map<string, SiteMaker>();
 const COARSE = '~coarse';
-/** The name under which the coarse form of a place is asked for. */
 export const coarseOf = (id: string) => id + COARSE;
 const exactOf = (id: string) => id.endsWith(COARSE) ? id.slice(0, -COARSE.length) : id;
 export const isCoarse = (id: string) => id.endsWith(COARSE);

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { gasLaw, gasMedium, keeps } from './index';
-import { mediumNamed } from './media';
-import { sure } from '../../../../tests/unit/engine/sound/ask';
+import { gasLaw, gasMedium, keeps } from '../../../../../src/engine/sound/medium/index';
+import { mediumNamed } from '../../../../../src/engine/sound/medium/media';
+import { sure } from '../ask';
 
 const air = { temperatureK: 293.15, molarKg: 0.02896, humidity: 0, pressurePa: 101325 };
 

@@ -12,7 +12,7 @@ import { LightScene } from '../../../../../../src/engine/render/picture/contract
 import { galaxyScene } from '../../../../../../src/engine/render/picture/galaxy';
 import { GalaxyColours } from '../../../../../../src/engine/render/volume/galaxies/part-colour';
 import { interstellar } from '../../../../../../src/engine/render/volume/scene/interstellar';
-import { interstellarJobs, type GalaxyMatterAsk } from '../../../../../../src/engine/render/volume/scene/jobs';
+import { interstellarJobs, type GalaxyMatterAsk, type GalaxySpectrumAsk } from '../../../../../../src/engine/render/volume/scene/jobs';
 import type { LuminousSpace } from '../../../../../../src/engine/render/volume/scene/radiance';
 import { TreeChip } from '../../../../../../src/engine/render/volume/tree/chip';
 import { madeGalaxy } from '../../../../../../src/engine/render/web/galaxy-work';
@@ -29,7 +29,7 @@ import { observed } from '../galaxies/run';
 
 const universe = { seed: 1, how: NONE }, address = '10/273/448/247/0';
 const ask = { ...universe, address, ticks: '0', revision: 0 };
-const { matter } = interstellarJobs.jobs;
+const { matter, spectrum } = interstellarJobs.jobs;
 
 it('keeps the frames and power of the root when the populated tree arrives before finer matter', async () => {
   const { frame, params } = valueOf(galaxyIn(openCatalogue(universe), universeFrame(), addressOf(address)));
@@ -39,7 +39,8 @@ it('keeps the frames and power of the root when the populated tree arrives befor
   const out = new FlatScene(), channels = valueOf(channelsOf(visibleBands));
   const coarse = await matter.run({ ...ask, side: 64 });
   const jobs = new Jobs({ size: 4, stop() {}, run: async (_, job, data) =>
-    job === 'matter' && (data as GalaxyMatterAsk).side === 64 ? coarse : new Promise<never>(() => {}) });
+    job === 'matter' && (data as GalaxyMatterAsk).side === 64 ? coarse
+      : job === 'spectrum' ? spectrum.run(data as GalaxySpectrumAsk) : new Promise<never>(() => {}) });
   const take = facesFor(plugs, universe)(plugs.find(p => p.id === 'interstellar')!);
   let ready!: () => void;
   const wake = new Promise<void>(done => { ready = done; });

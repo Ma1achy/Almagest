@@ -1,4 +1,4 @@
-import { MINERAL_UM, intimateSent } from '../../../../core/physics/matter/substances/tables/mineral-light';
+import { MINERAL_UM, intimateSent } from '../../../../core/physics/matter/substances/tables/minerals/light';
 import { MIXTURES, type Mixture } from '../../../../core/physics/matter/substances/tables/mixtures';
 import { spectrumOf, toRgb } from '../history/minerals.ts';
 

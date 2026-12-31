@@ -44,22 +44,18 @@ fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let n = normalize(h.n);
   let p = h.p / tree.size;
   let up = dot(n, it.up);
-  if (h.part == 1u) {
-    var m = mat_at(tree.leaf, p, n, fp, Cause(0.0, h.own, up, 0.2));
-    let shown = select(0.0, leaf_shown(corner_span), it.level > 3u);
-    leaf_marks = leaf_marked(u32(tree.veins.x), tree.veins.y, tree.veins.z, corner_blade, h.p + 31.0 * tree.own, shown);
-    m.n = leaf_quilted(m.n, corner_blade, shown);
+  if (h.part > 0u) {
+    var m = mat_at(array<u32, 3>(tree.leaf, tree.twig, tree.tip)[min(h.part - 1u, 2u)], p, n, fp, Cause(0.0, h.own, up, 0.2));
+    if (h.part == 2u) { return m; }
+    if (h.part == 1u) {
+      let shown = select(0.0, leaf_shown(corner_span), it.level > 3u);
+      leaf_marks = leaf_marked(u32(tree.veins.x), tree.veins.y, tree.veins.z, corner_blade, h.p + 31.0 * tree.own, shown);
+      m.n = leaf_quilted(m.n, corner_blade, shown);
+    }
     m.shade *= 0.8 + 0.4 * h.own;
     m.open *= 0.25 + 0.75 * h.edge;
     return m;
   }
-  if (h.part == 3u) {
-    var m = mat_at(tree.tip, p, n, fp, Cause(0.0, h.own, up, 0.2));
-    m.shade *= 0.8 + 0.4 * h.own;
-    m.open *= 0.25 + 0.75 * h.edge;
-    return m;
-  }
-  if (h.part == 2u) { return mat_at(tree.twig, p, n, fp, Cause(0.0, h.own, up, 0.2)); }
   // source: living-ground snagMatter, silica dries on the trunk as high as the wood draws the water, thinning towards its edge
   let wet = silica_foot(tree.silica, h.p.z + 0.3 * tree.silica * (h.edge - 0.5));
   let crust = max(h.uv.x * (1.0 - h.uv.y) * f32(tree.silica <= 0.0), 0.97 * wet);

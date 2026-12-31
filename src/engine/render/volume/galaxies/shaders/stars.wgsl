@@ -107,7 +107,7 @@ fn galStarStand(base: u32, uv: vec2f, foot: f32, half: f32) -> vec4f {
 }
 
 // source: e0d9805e3 stellar-field.wgsl disc_density, al_disc and stellar_emissivity. The star map holds old stars, knots, the skirt and middle-aged stars or the pattern of young ones, the layer map the planes and heights of gas and stars.
-fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32, keeps: vec4f) -> vec3f {
+fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, slant: f32, dz: f32, keeps: vec4f) -> vec3f {
   let style = galHeadU(base, GALAXY_HEAD_PLACE).w;
   let accepted = (style & GAL_STYLE_ACCEPTED) != 0u;
   let h = galHead(base, GALAXY_HEAD_STELLAR_DISC).x;
@@ -125,12 +125,18 @@ fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32, keeps: vec
   gal_young_light = vec3f(0.0);
   var j = volume_store[spectra + 4u].xyz * thick;
   if (inside && min(abs(z), abs(p.z - lay.x)) < 8.0 * h + dz) {
-    let lod = log2(max(foot * f32(size.y) / (2.0 * half), 1.0));
+    let finer = f32(size.y) / (2.0 * half);
+    let lod = log2(max(foot * finer, 1.0));
     let surf = galSampleMip(base + maps.z, size.y, size.z, uv, lod, false);
     var young = vec2f(0.0);
     if (surf.y + surf.z > 0.0) {
-      let own = galOwnLayer(surf.yz, galStarStand(base, uv, foot, half), lay);
-      young = surf.yz * vec2f(galSheet(p.z - own.x, own.y, dz), galSheet(p.z - own.z, own.w, dz));
+      // source: cloud/galaxy-real dust-volume-march.wgsl star_local: the map holds no heights, so the young are read no finer than their layer is thick across the ray, or each group stands upright
+      let wide = select(1.2 * lay.z * slant, 0.0, accepted);
+      let soft = max(lod, log2(max(wide * finer, 1.0)));
+      var groups = surf.yz;
+      if (soft > lod) { groups = galSampleMip(base + maps.z, size.y, size.z, uv, soft, false).yz; }
+      let own = galOwnLayer(groups, galStarStand(base, uv, max(foot, wide), half), lay);
+      young = groups * vec2f(galSheet(p.z - own.x, own.y, dz), galSheet(p.z - own.z, own.w, dz));
     }
     if (accepted) {
       let inner = exp(-r / 0.55);

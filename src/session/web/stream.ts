@@ -214,7 +214,6 @@ export class EndlessWeb {
     if (turned) this.turned();
   }
 
-  // the galaxies of a tile are points: the light of the mean one, on one pixel
   private share({ tile, wide, box }: Rated, eye: Vec3, awayMpc: number, focalPx: number, now: PictureNow) {
     if (now === DARK) return 1;
     const origin = this.tree.originCell, to = [box.midX + origin[0] - eye[0], box.midY + origin[1] - eye[1], box.midZ + origin[2] - eye[2]] as Vec3;

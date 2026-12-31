@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { medium } from '../../../../../tests/unit/engine/sound/ask';
-import { clapsOf } from './thunder';
+import { medium } from '../../../../engine/sound/ask';
+import { clapsOf } from '../../../../../../src/makers/shared/sound/laws/thunder';
 
 it('broadens with actual travel distance, independently of which channel bend produced a shock', () => {
   const air = medium('earth-air')!;

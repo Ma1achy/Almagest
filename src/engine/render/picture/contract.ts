@@ -115,6 +115,9 @@ export interface PackedFramePointBatch {
   readonly data: Float32Array;
   readonly hasOpaque: boolean;
   readonly generalCandidates: number;
+  readonly key?: string;
+  readonly id?: object;
+  readonly edits?: RowEdits;
 }
 
 export const FRAME_POINT_WORDS = 12;
@@ -125,8 +128,13 @@ export interface WebLightUpdate {
   readonly generalCandidates: number;
   readonly count?: number;
   readonly rows?: Float32Array<ArrayBuffer>;
+  readonly runs?: readonly RowRun[];
   readonly bands?: WebBands;
 }
+
+export interface RowRun { readonly first: number; readonly count: number }
+
+export interface RowEdits { readonly since: number; readonly turn: number; readonly runs: readonly (RowRun & { readonly turn: number })[] }
 
 export interface PackedWebLight extends PackedFramePointBatch {
   readonly revision: number;
@@ -189,6 +197,7 @@ export interface VolumeShaderPart {
 
 export interface BodyShaderPart extends VolumeShaderPart {
   readonly space: 'body';
+  readonly cloudless?: VolumeShaderPart & { readonly space: 'body' };
 }
 
 export interface FarLightGiver {

@@ -1,9 +1,6 @@
 import type { Pixels, Seconds } from '../../../../core/units';
 import type { MountRecord } from './records';
 
-// source: Earth sidereal rotation rate 360.98564736629 deg / 86400 s = 15.0410686 arcsec/s
-const SIDEREAL_ARCSEC_PER_S = 15.0410686;
-
 export interface MotionResult {
   readonly radiance: Float32Array;
   readonly maxTrailPx: Pixels;
@@ -99,4 +96,3 @@ export function applyMotionBlur(
   return { radiance: out, maxTrailPx };
 }
 
-export { SIDEREAL_ARCSEC_PER_S };

@@ -34,9 +34,20 @@ fn traceGround(direction: vec3f, fp: f32, eyeM: f32) -> GroundContact {
   var below = 0.0;
   var bottomM = 0.0;
   var refinements = 0u;
-  for (var i = 0u; i < steps + GROUND_REFINE; i++) {
+  // source: tetrahedral gradient of the same signed distance over the pixel footprint
+  let e = vec2f(0.5, -0.5) * fp;
+  let ways = array<vec3f, 5>(vec3f(0.0), e.xyy, e.yyx, e.yxy, e.xxx);
+  var way = 0u;
+  var slope = vec3f(0.0);
+  for (var i = 0u; i < steps + GROUND_REFINE + 4u; i++) {
+    let gap = groundGap(field.baseM + direction * t + ways[way], fp);
+    if (way > 0u) {
+      slope += ways[way] * gap.x;
+      if (way == 4u) { break; }
+      way++;
+      continue;
+    }
     hit.steps++;
-    let gap = groundGap(field.baseM + direction * t, fp);
     if (gap.x <= 0.0) {
       hit.found = true;
       bottomM = t;
@@ -47,7 +58,13 @@ fn traceGround(direction: vec3f, fp: f32, eyeM: f32) -> GroundContact {
       above = gap.x;
     }
     if (hit.found) {
-      if (bottomM - last <= 0.0625 * fp || refinements == GROUND_REFINE) { break; }
+      if (bottomM - last <= 0.0625 * fp || refinements == GROUND_REFINE) {
+        // source: linear interpolation to the zero of the signed distance within the bracket
+        if (above > 0.0) { bottomM = mix(last, bottomM, above / (above - below)); }
+        t = bottomM;
+        way = 1u;
+        continue;
+      }
       t = (last + bottomM) * 0.5;
       refinements++;
     } else {
@@ -57,10 +74,8 @@ fn traceGround(direction: vec3f, fp: f32, eyeM: f32) -> GroundContact {
     }
   }
   if (hit.found) {
-    // source: linear interpolation to the zero of the signed distance within the bracket
-    if (above > 0.0) { bottomM = mix(last, bottomM, above / (above - below)); }
     hit.offsetM = bottomM;
-    hit.normal = solidNormal(field.baseM + direction * bottomM, fp);
+    if (dot(slope, slope) > 0.0) { hit.normal = normalize(slope); }
   }
   return hit;
 }

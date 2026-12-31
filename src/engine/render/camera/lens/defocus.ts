@@ -90,7 +90,8 @@ export function exposureMap(job: LensJob, coarse = false): Result<ExposureMap, M
   const opening = lensOpening(lens, settings.fNumber, settings.bands);
   const p = opening.paraxial;
   const sensorZMm = focusedSensorZMm(lens.surfaces, p, focusDistanceM);
-  const pitchMm = sensorPitchMm(lens.nominalFocalLengthMm, pixelScaleArcsec);
+  // source: OURS, a view wider than the lens can throw stands in the lens's own frame, or its corners would lie outside the circle of light
+  const pitchMm = Math.min(sensorPitchMm(lens.nominalFocalLengthMm, pixelScaleArcsec), Math.hypot(lens.sensorWidthMm, lens.sensorHeightMm) / Math.hypot(width, height));
   const exitDistanceMm = sensorZMm - p.exitPupilZMm;
   const travelMm = sensorZMm - p.sensorZMm;
   const imageScaleMm = p.effectiveFocalLengthMm * exitDistanceMm / (p.sensorZMm - p.exitPupilZMm);

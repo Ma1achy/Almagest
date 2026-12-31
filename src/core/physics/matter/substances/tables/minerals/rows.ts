@@ -1,8 +1,8 @@
-import { slabSingleScatter } from '../grain';
-import { isotropicShare } from '../../hapke.twin';
-import { formulaElements, type BondingRegime } from './elements';
-import type { StuffKind, StuffSeed } from './numbers';
-import { ROCK_GRID_UM } from './grids';
+import { slabSingleScatter } from '../../grain';
+import { isotropicShare } from '../../../hapke.twin';
+import { formulaElements, type BondingRegime } from '../elements';
+import type { StuffKind, StuffSeed } from '../numbers';
+import { ROCK_GRID_UM } from '../grids';
 
 export const SRC_MINERALS = 'PRIOR: planet-elements/minerals.ts (cloud/planet-elements 3ae538810); what is not there from memory of handbook tables';
 const SRC_HARD = 'PRIOR, ours: pulled apart at 2.2 MPa x hardness^1.7 and crushed at 11 times that; nobody has measured it';

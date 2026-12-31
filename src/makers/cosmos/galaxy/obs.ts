@@ -1,5 +1,5 @@
 import type { Settings as UniverseSettings } from '../../../universe/common';
-import type { Torch } from '../../../core/physics/light/torch';
+import type { Torch } from '../../../core/physics/light/emission/torch';
 import type { Element } from './physics/abundances';
 import type { BandColour } from './spectrum/band-colours';
 import type { ImaxId } from '../../../../data/devices/imax';

@@ -28,7 +28,6 @@ const inverseOf = (planet: Planet, radiusM: number) => 1 / (1 - flatOf(planet, r
 const packed = (from: Uint8Array, i: number) => (from[i]! | from[i + 1]! << 8 | from[i + 2]! << 16 | Math.round(from[i + 3]! / 255 * 126) << 24) >>> 0;
 export const globeShape = (planet: Planet, radiusM: number) => [radiusM, inverseOf(planet, radiusM), 0, KINDS[kindOf(planet)].airM / radiusM] as const;
 
-/** The map from `finest` down, four bytes a texel. The last byte stays under 127, so that no word reads as a number that is none. */
 export function globeMap({ levels }: MapWork, finest: number): { data: Float32Array; firsts: number[] } {
   const firsts = levels.map(() => 0);
   let texels = 0;

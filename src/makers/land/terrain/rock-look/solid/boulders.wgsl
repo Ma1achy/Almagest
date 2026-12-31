@@ -153,10 +153,3 @@ fn rock_subpixel_roughness(base_rough: f32, pixel_m: f32, bed_m: f32, rough_m: f
   }
   return clamp(sqrt(base_rough * base_rough + 2.0 * sigma2), 0.04, 1.0);
 }
-
-// source: Jensen et al. (1999) thin water film total internal reflection (r_e = 0.066, r_i = 0.47)
-fn rock_wet_film_albedo(albedo: vec3f, wet_share: f32) -> vec3f {
-  let w = clamp(wet_share, 0.0, 1.0);
-  let wet_col = ((1.0 - 0.066) * (1.0 - 0.47) * albedo) / max(vec3f(1.0) - 0.47 * albedo, vec3f(0.05));
-  return mix(albedo, wet_col, w);
-}

@@ -57,14 +57,6 @@ export function projectCameraPixel(frame: MotionCameraFrame, camM: Vec3): [numbe
   return [0.5 * width + (focalPx * camM[0]) / z, 0.5 * height + (focalPx * camM[1]) / z];
 }
 
-export function exactMotionPx(camera: MotionScene['camera'], worldNowM: Vec3, worldPrevM: Vec3): [number, number] {
-  const cNow = worldToCameraPoint(camera.now, worldNowM);
-  const cPrev = worldToCameraPoint(camera.prev, worldPrevM);
-  const [uNow, vNow] = projectCameraPixel(camera.now, cNow);
-  const [uPrev, vPrev] = projectCameraPixel(camera.prev, cPrev);
-  return [uNow - uPrev, vNow - vPrev];
-}
-
 // source: Möller & Trumbore (1997), fast minimum storage ray-triangle intersection.
 function hitsTriBuffer(
   ox: number, oy: number, oz: number,

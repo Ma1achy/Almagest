@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { AIR, worldOf, plain, source, ears } from '../../../../tests/unit/engine/sound/mix/ways-kit';
-import { gasMedium } from '../medium';
-import { arcBetween, gradientAt } from './gradient';
-import { octavePower } from './interference';
-import { overGround } from './surface';
-import { traceBouncePaths } from './paths/bounces';
+import { AIR, worldOf, plain, source, ears } from '../mix/ways-kit';
+import { gasMedium } from '../../../../../src/engine/sound/medium';
+import { arcBetween, gradientAt } from '../../../../../src/engine/sound/room/gradient';
+import { octavePower } from '../../../../../src/engine/sound/room/interference';
+import { overGround } from '../../../../../src/engine/sound/room/surface';
+import { traceBouncePaths } from '../../../../../src/engine/sound/room/paths/bounces';
 
 it('keeps both signs of coherent pressure without a floor and resolves an octave over snow', () => {
   expect(octavePower(500, 1, 0, () => ({ re: 1, im: 0 }))).toBe(4);

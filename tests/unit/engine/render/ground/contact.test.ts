@@ -31,6 +31,13 @@ struct Eye { focalPx: f32 }
 var<private> views: array<Eye, 1>;
 @group(0) @binding(1) var<storage, read> probe: array<vec4f>;
 @group(0) @binding(11) var<storage, read_write> result: array<vec4f>;
+fn solidNormal(posM: vec3f, fp: f32) -> vec3f {
+  let e = vec2f(0.5, -0.5) * fp;
+  let g = e.xyy * groundGap(posM + e.xyy, fp).x + e.yyx * groundGap(posM + e.yyx, fp).x
+    + e.yxy * groundGap(posM + e.yxy, fp).x + e.xxx * groundGap(posM + e.xxx, fp).x;
+  if (dot(g, g) == 0.0) { return field.normal; }
+  return normalize(g);
+}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = probe[0].xy;
   let uv = (vec2f(id.xy) + 0.5) / size;

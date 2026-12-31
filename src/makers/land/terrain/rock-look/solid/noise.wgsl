@@ -342,10 +342,6 @@ fn rock_facets3(px: f32, py: f32, pz: f32, scale_m: f32, lean: f32, seed: u32, s
   return scale_m * lean * (0.5 * (h_a + h_b) + 0.5 * blend * (h_a - h_b));
 }
 
-fn rock_facets(p: vec3f, scale_m: f32, lean: f32, seed: u32, step_share: f32) -> f32 {
-  return rock_facets3(p.x, p.y, p.z, scale_m, lean, seed, step_share);
-}
-
 // source: legacy crags/crags/src/relief.rs Lie::up
 fn rock_strat_height_m(pos_m: vec3f, dip_slope: f32, dip_way_rad: f32, fold_amp_m: f32, fold_wave_m: f32, seed: u32) -> f32 {
   let along_dip = pos_m.x * cos(dip_way_rad) + pos_m.y * sin(dip_way_rad);

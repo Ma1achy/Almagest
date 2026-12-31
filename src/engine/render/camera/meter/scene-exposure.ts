@@ -6,8 +6,8 @@ import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { luminance } from '../../../../core/physics/light/colour/luminance';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../core/physics/light/planck';
-import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { BodyScene } from '../../../simulate/worlds/scene';
+import { shines } from './share';
 
 const SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 function cardOf(scene: BodyScene, bands: Bands): [number, number, number] | null {
@@ -18,7 +18,6 @@ function cardOf(scene: BodyScene, bands: Bands): [number, number, number] | null
     0
   )) as [number, number, number];
 }
-export const shines = ({ albedo, temperatureK }: BodyScene['spheres'][number]) => albedo === undefined && temperatureK > 0;
 // source: OURS, the inner edge of a disc or the hot deck of a brown dwarf sends some thirty times the mean light of its surface, and the meter reads up to 1.8 times its card
 const SHINE_ROOM = 32;
 function shineOf(scene: BodyScene, bands: Bands): [number, number, number] | null {
@@ -51,18 +50,6 @@ export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands): Lo
 };
 const withWhite = (look: Look, obs: ObsState): Look => { const k = whiteAsked(obs); return k ? { ...look, white: k } : look; };
 const STARLIT: NanomaggiesPerArcsec2 = 16;
-export interface WorldInView { readonly eyeKm: Vector3; readonly radiusKm: number }
-const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-function filled({ eyeKm, radiusKm }: WorldInView, half: number, high: number): { inView: number; low: number } {
-  const far = Math.hypot(...eyeKm), limb = Math.asin(Math.min(1, radiusKm / far)), apart = Math.acos(Math.min(1, Math.max(-1, -eyeKm[2] / far)));
-  const inView = Math.min(2 * limb, limb + half - apart) / high;
-  return { inView, low: ease(.3, .05, far / radiusKm - 1) * ease(0, .04, inView) };
-}
-export const worldShare = (worlds: readonly WorldInView[], half: number, high: number): number => Math.max(0, ...worlds.map(world => {
-  const { inView, low } = filled(world, half, high);
-  return Math.max(low, ease(.04, .16, inView));
-}));
-export const groundShare = (worlds: readonly WorldInView[], half: number, high: number): number => Math.max(0, ...worlds.map(world => filled(world, half, high).low));
 export function worldMeter(scene: BodyScene | null, look: Look | undefined, bands: Bands, gain = 1, shining = false): [number, number, number, number] {
   const film = look && filmOf(look); if (!look || !film?.curve) return [0, 0, 0, 0];
   const card = scene && (shining ? shineOf(scene, bands) : cardOf(scene, bands)),
@@ -71,6 +58,7 @@ export function worldMeter(scene: BodyScene | null, look: Look | undefined, band
   const even = look.even ? 2 : 0,
     fixed = scene && seenIn(scene) === 'world' ? scene.greyAt !== undefined ? scene.greyAt / .18 / cardLight(scene) : scene.exposed !== undefined ? 1 / (film.card * 2 ** scene.exposed) : null : null;
   if (fixed !== null) return [light, fixed, gain, 4 + even];
+  if (!shining && !scene?.film && scene?.share === undefined && film === OLD_FILMS['planet-surfaces']) return [light, 1, gain, 8 + even];
   const state = scene && shining ? fireIn(scene) : undefined;
   const { key, share, all }: NonNullable<OldFilm['meter']> = film.meter ?? OLD_FILMS['planet-surfaces'].meter;
   return [light, scene?.share ?? share, key * gain * (state ? state === 'thick' ? THICK_KEY : 1 : scene && shining ? shineKey(scene) : 1), even + Number(!all)];
