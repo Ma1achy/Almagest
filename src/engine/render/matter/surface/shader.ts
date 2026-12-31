@@ -145,9 +145,9 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   const lit = fillSlot(fillSlot(groundLight, 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
     seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, mirrorRay);');
   const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',
-    law ? 'var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
+    law ? 'pixelOnPage = p;\n  var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
   const body = fillSlot(asked, 'base', groundPlaces(mode));
-  if (law) modules.push(law);
+  if (law) modules.push('var<private> pixelOnPage: SurfaceVertex;', law);
   const source = mode === 'resolve' || mode === 'hit' ? withoutBlocks(body, 'air', 'transmission') : body;
   const light = fillSlot(fillSlot(fillSlot(source, 'contact', contact), 'intersection', probe ? `
   contactPoint = groundContact(p, face, skin.local, skin.recipe, skin.cause, fp);

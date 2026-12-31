@@ -31,6 +31,7 @@ fn pageSoils(p: SurfaceVertex) -> Soils {
   let above = soilsOver(max(reliefAbove(p.page), 1u) - 1u, uvAbove(p.page, uv), share * (1.0 - own));
   return Soils(p.low * (1.0 - share) + here.low + above.low, p.high * (1.0 - share) + here.high + above.high);
 }
+fn pagePainted(page: u32) -> bool { return pages[page].relief != 0u && reliefPages[max(pages[page].relief, 1u) - 1u].painted > 0.0; }
 
 // source: relief.ts heatCode, even steps of 1 / T between which the light of a texel and the next is interpolated
 fn texelHeat(row: u32, cell: vec2u) -> f32 {

@@ -4,7 +4,7 @@ import { siteGrid } from './site-grid';
 import { slopes, tangent } from '../land/ground/tangent';
 import { HEIGHT_CHANNELS } from '../../surfaces/relief/height.ts';
 import { grownGlobe, lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../terrain/planet-lava/globe.ts';
-import { recordedSite, type Painting as Painting1 } from '../../terrain/site.ts';
+import { recordedSite, type SiteMaker, type Painting as Painting1 } from '../../terrain/site.ts';
 import { GEO, geoSheet } from '../../terrain/geology';
 import { direction, nodeAt, texelM } from '../../../../core/math/geometry/cube';
 import { coastal, grains, groundSent } from '../../terrain/cloud-ground/index.ts';
@@ -14,7 +14,7 @@ import { PAINT_UM } from '../land/paint';
 import { sat, scale } from '../../terrain/noise';
 import type { Sheet } from '../land/ground/relief';
 
-export interface Painting extends Sheet { soilNames?: readonly string[]; soils?: Uint8Array; sent: Float32Array; warm?: Float32Array; second?: Float32Array; crack?: Float32Array; lamp?: Float32Array }
+export interface Painting extends Sheet { soilNames?: readonly string[]; soils?: Uint8Array; sent: Float32Array; matte?: Float32Array; warm?: Float32Array; second?: Float32Array; crack?: Float32Array; lamp?: Float32Array }
 type Painter = (m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number) => Painting;
 const each = (face: number, level: number, x0: number, y0: number, nx: number, o: number) => direction(face, nodeAt(level, x0 + o % nx), nodeAt(level, y0 + Math.floor(o / nx)));
 const plain = (x0: number, y0: number, nx: number, ny: number, h = new Float64Array(nx * ny)): Sheet => { const none = new Float32Array(0); return { x0, y0, nx, ny, h, lost: new Float32Array(nx * ny), age: none, fresh: none, held: none, wake: none, rubble: none, m: new Float64Array(0) }; };
@@ -59,6 +59,23 @@ const lava: Painter = (m, face, level, x0, y0, nx, ny) => {
   return { ...s, sent, warm, second };
 };
 const CLOUD_DEEP = 2.5;
+function dressedPainting(dressed: NonNullable<SiteMaker['dressed']>, flat: SiteMaker['flat'], R: number, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Painting {
+  const n = nx * ny, sent = new Float32Array(3 * n).fill(0.2), matte = new Float32Array(n).fill(1), lost = new Float32Array(n);
+  const one: Painting1 = { sent: new Float64Array(3), rough: 0, soil: false };
+  const height = (x: number, y: number, fp: number) => dressed(x, y, fp, one);
+  const { h } = siteGrid({ flat, height }, R, face, level, x0, y0, nx, ny, 1, 1, o => {
+    sent.set(one.sent, 3 * o);
+    lost[o] = one.rough;
+    matte[o] = one.matte ?? 1;
+  });
+  return { ...plain(x0, y0, nx, ny, h), lost, sent, matte };
+}
+export function groundPainting(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Painting | undefined {
+  if (!painted(m)) return undefined;
+  const site = siteOf(m), q = site && recordedSite(site.site, PAINT_UM);
+  if (q?.dressed) return dressedPainting(q.dressed, q.flat, m.old.R, face, level, x0, y0, nx, ny);
+  return painterOf(m)(m, face, level, x0, y0, nx, ny);
+}
 export function sitePainting(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number, stride = 1): Painting {
   const site = siteOf(m)!;
   const q = recordedSite(site.site, PAINT_UM), R = m.old.R, n = nx * ny;

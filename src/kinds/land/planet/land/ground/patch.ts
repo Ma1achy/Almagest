@@ -17,6 +17,7 @@ export interface Patch {
   relief?: Float32Array;
   stage?: 'form' | 'climate' | 'coarse';
   missing?: string;
+  painted?: true;
   heightM: Float64Array;
   lowM: number;
   highM: number;

@@ -8,7 +8,8 @@ const COVER_AT = BOUNDS_WORDS + TEXELS_PER_PAGE;
 const FIELDS_AT = COVER_AT + TEXELS_PER_PAGE;
 // source: OURS, every second texel, for these change slower than the height
 export const FIELD_SIDE = CELLS / 2 + 1;
-const HEAT_AT = FIELDS_AT + FIELD_SIDE ** 2;
+const PAINTED_AT = FIELDS_AT + FIELD_SIDE ** 2;
+const HEAT_AT = PAINTED_AT + 1;
 export const HEAT_WORDS = Math.ceil(TEXELS_PER_PAGE / 4);
 // source: WGSL 14.4.1, a structure that holds a vec4f is a whole number of 16 bytes long, and one word more for the lift
 export const RELIEF_WORDS = 4 * Math.ceil((HEAT_AT + HEAT_WORDS + 1) / 4);
@@ -44,6 +45,16 @@ export function coverOf(relief: Float32Array): Uint32Array {
   return new Uint32Array(relief.buffer, relief.byteOffset + 4 * COVER_AT, TEXELS_PER_PAGE);
 }
 
+// source: OURS, one byte each: what the ground sends back in three bands by its root, and its roughness
+export function packPaint(sent: ArrayLike<number>, rough: number): number {
+  return (byte(Math.sqrt(sent[0]!)) | byte(Math.sqrt(sent[1]!)) << 8 | byte(Math.sqrt(sent[2]!)) << 16 | Math.max(byte(rough), 1) << 24) >>> 0;
+}
+export const isPainted = (relief: Float32Array) => relief[PAINTED_AT] === 1;
+export function setPaint(relief: Float32Array, paint: Uint32Array) {
+  coverOf(relief).set(paint);
+  relief[PAINTED_AT] = 1;
+}
+
 export interface TexelFields { slopeVariance: number; wet: number; pebbles: number; water: number }
 const byte = (x: number) => Math.round(255 * Math.min(1, Math.max(0, x)));
 export function packFields(relief: Float32Array, x: number, y: number, { slopeVariance, wet, pebbles, water }: TexelFields) {
@@ -57,7 +68,7 @@ export function soilsPresent(relief: Float32Array): number {
   let present = 0;
   for (let k = FIELDS_AT; k < FIELDS_AT + FIELD_SIDE ** 2 && !present; k++) if (relief[k] !== 0) present = FIELDS_PRESENT;
   if (heatOf(relief).some(code => code > 0)) present |= HEAT_PRESENT;
-  for (const word of coverOf(relief)) for (let i = 0; i < 8; i++) if (word >>> SHARE_BITS * i & PARTS) present |= 1 << i;
+  if (!isPainted(relief)) for (const word of coverOf(relief)) for (let i = 0; i < 8; i++) if (word >>> SHARE_BITS * i & PARTS) present |= 1 << i;
   return present >>> 0;
 }
 
@@ -118,6 +129,7 @@ export function windowRelief(above: Float32Array, levels: number, { i, j }: { re
   }
   const window = pageRelief({ height }, side, texelM);
   coverOf(window).set(cover);
+  window[PAINTED_AT] = above[PAINTED_AT]!;
   heatOf(window).set(warm);
   let lowM = Infinity, highM = -Infinity;
   for (let n = 0; n < cornersM.length; n++) {
@@ -158,6 +170,15 @@ export function mixRelief(a: Float32Array, b: Float32Array, share: number) {
   const cold = heatOf(a), warm = heatOf(mixed);
   for (let k = 0; k < warm.length; k++) warm[k] = cold[k]! + (warm[k]! - cold[k]!) * share;
   const from = coverOf(a), to = coverOf(mixed), parts = new Float64Array(8);
+  if (isPainted(a) !== isPainted(b)) return mixed;
+  if (isPainted(b)) {
+    for (let k = 0; k < to.length; k++) {
+      let word = 0;
+      for (let i = 0; i < 32; i += 8) word |= Math.round((1 - share) * (from[k]! >>> i & 255) + share * (to[k]! >>> i & 255)) << i;
+      to[k] = word >>> 0;
+    }
+    return mixed;
+  }
   for (let k = 0; k < to.length; k++) {
     if (from[k] === to[k] || !from[k]) continue;
     for (let i = 0; i < 8; i++) parts[i] = (1 - share) * (from[k]! >>> SHARE_BITS * i & PARTS) + share * (to[k]! >>> SHARE_BITS * i & PARTS);

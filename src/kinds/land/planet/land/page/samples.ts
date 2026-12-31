@@ -47,7 +47,7 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
       }
       samples = { ...samples, names, shares };
     }
-    return { ...samples, ...law && { law }, rows: soilRows(samples, fields, 'stones' in page ? page.stones : undefined) };
+    return { ...samples, ...law && { law }, ...'painted' in page && page.painted && { painted: true as const }, rows: soilRows(samples, fields, 'stones' in page ? page.stones : undefined) };
   }
   const fields = new Float32Array(4 * pointsM.length);
   if ('heightM' in page) {

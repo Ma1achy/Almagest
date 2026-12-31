@@ -2,7 +2,7 @@
 import { brightnessTemperatureK, planckUm } from '../../../../core/physics/light/planck';
 import { exitanceWm2 } from '../../../../core/physics/light/stellar';
 import { BoundedMap } from '../../../../core/memory/cache';
-import { type Vector3, dot, len } from '../../surfaces/core.ts';
+import { type Vector3, dot, len, unit } from '../../surfaces/core.ts';
 import { EAST, NORTH, PLACE } from '../landforms/scene.ts';
 import { HOLDS_TOPS, type HangingRock, hasHanging } from '../hanging.ts';
 import type { Painting, SiteMaker } from '../site.ts';
@@ -108,6 +108,19 @@ export const closeRock = (id: string): boolean => id.startsWith('rock-') || id =
 function placeOf(id: string, L: Land): LandPlace {
   const R = L.R ?? 6371e3, c0 = finest(L), B = new Broad(L, c0), Q = new Place(B), S: Out = blank(), lift = L.water ? LIFT_M : 0, table = L.water ? waterTable(L.water) : null, steep = L.steep ?? 5, size = closeRock(id) ? CLOSE : WIDE, solid = L.solid && hasHanging(id) ? L.solid : undefined;
   const soils = L.soils && new Exposed(L.soils);
+  // source: cloud/rock-look land-kinds/render.ts face, the slope of the stuff over the slope of the body it lies on
+  const bumped = (x: number, y: number, z: number, fp: number, n: Vector3): Vector3 => {
+    const e = Math.max(0.7 * fp, 2e-5);
+    const height = (a: number, b: number, c: number) => {
+      Q.x = x + a; Q.y = y + b; Q.z = Q.at = z + c;
+      L.matter(Q, reset(S));
+      return S.h;
+    };
+    const rise: Vector3 = [height(e, 0, 0), height(0, e, 0), height(0, 0, e)], h = height(0, 0, 0);
+    for (const k of [0, 1, 2] as const) rise[k] = (rise[k] - h) / e;
+    const out = dot(rise, n);
+    return unit([0, 1, 2].map(k => n[k]! - rise[k]! + out * n[k]!) as Vector3);
+  };
   const open = (x: number, y: number, fp: number, heightOnly = true, texelM = fp): number => { Q.set(x, y, fp, texelM); Q.fp = fp * Math.min(Q.k, 4); L.matter(Q, reset(S), heightOnly); return L.base(x, y, fp) + S.h * Math.min(Q.k, 1.8) / (1 + (Q.k / steep) ** 2); };
   const top = (x: number, y: number): number => Math.max(L.roof?.(x, y) ?? -1e9, L.base(x, y, 0.5) + (L.tall ?? 14));
   const over = (x: number, y: number, h: number, fp: number): number => {
@@ -118,7 +131,7 @@ function placeOf(id: string, L: Land): LandPlace {
   const standing = L.water && standingWater(L, L.water, lift);
   const shoreShare = (depthM: number) => smooth(0, 0.02, depthM);
   const water = (x: number, y: number) => L.water ? L.water.level(x, y) : -1e9, seen = (o: Painting): void => {
-    const wetter = (v: number) => mix(v, v / (1.777 * (1 - v) + v), S.wet); o.sent[0] = wetter(S.r); o.sent[1] = wetter(S.g); o.sent[2] = wetter(S.b); o.closed = 1 - sat(S.open); o.rough = Math.max(0, S.lost); o.soil = false; o.water = 0; o.warm = 0;
+    const wetter = (v: number) => mix(v, v / (1.777 * (1 - v) + v), S.wet); o.sent[0] = wetter(S.r); o.sent[1] = wetter(S.g); o.sent[2] = wetter(S.b); o.closed = 1 - sat(S.open); o.rough = Math.max(0, S.lost); o.matte = S.a * (1 - 0.7 * S.wet); o.soil = false; o.water = 0; o.warm = 0;
   };
   const hangs: HangingRock | undefined = solid && {
     gap: (x, y, z, fp) => { const h = L.base(x, y, Math.max(fp, c0)); const g = z - lift - h, d = solid(x, y, z - lift, g, fp); return d < g - 1e-6 ? d : Math.abs(g) + 1e-3; }, scale: 0.7, R, from: [0, 0], side: size.side,
@@ -130,9 +143,20 @@ function placeOf(id: string, L: Land): LandPlace {
     within: (x, y, fp, texelM) => over(x, y, open(x, y, fp, true, texelM), fp) + lift,
     bed: (x, y, fp) => over(x, y, open(x, y, fp), fp) + lift,
     height: (x, y, fp) => Math.max(over(x, y, open(x, y, fp), fp), water(x, y)) + lift,
+    dressed: (x, y, fp, o) => exposing(soils, () => {
+      const h = open(x, y, fp, false), z = over(x, y, h, fp);
+      if (solid && z > h) {
+        // source: the top of what hangs over is level for the stuff on it
+        solid(x, y, z, z - h, fp);
+        Object.assign(Q, { solid: true, z, at: z, up: 1, gx: 0, gy: 0, slope: 0, k: 1, nx: 0, ny: 0, nz: 1 });
+        L.matter(Q, reset(S));
+      }
+      seen(o);
+      return z + lift;
+    }),
     paint: (x, y, z, rise, fp, o, n) => exposing(soils, () => {
       z -= lift;
-      if (n && solid) { const h = L.base(x, y, Math.max(fp, c0)); Q.set(x, y, fp); solid(x, y, z, z - h, fp); Q.solid = true; Q.z = Q.at = z; Q.up = n[2]; Q.gx = -n[0] / Math.max(n[2], 0.05); Q.gy = -n[1] / Math.max(n[2], 0.05); Q.slope = Math.min(12, Math.hypot(n[0], n[1]) / Math.max(n[2], 0.05)); Q.k = Math.sqrt(1 + Q.slope ** 2); [Q.nx, Q.ny, Q.nz] = n; L.matter(Q, reset(S)); seen(o); return; }
+      if (n && solid) { const h = L.base(x, y, Math.max(fp, c0)); Q.set(x, y, fp); solid(x, y, z, z - h, fp); Q.solid = true; Q.z = Q.at = z; Q.up = n[2]; Q.gx = -n[0] / Math.max(n[2], 0.05); Q.gy = -n[1] / Math.max(n[2], 0.05); Q.slope = Math.min(12, Math.hypot(n[0], n[1]) / Math.max(n[2], 0.05)); Q.k = Math.sqrt(1 + Q.slope ** 2); [Q.nx, Q.ny, Q.nz] = n; o.facing = bumped(x, y, z, fp, n); L.matter(Q, reset(S)); seen(o); return; }
       const w = water(x, y), h = open(x, y, fp), deep = w - h; Q.set(x, y, fp); Q.cut = rise; Q.at = deep > 0 ? h : z; if (Q.slope > 1) Q.z = Q.at; L.matter(Q, reset(S)); seen(o);
       if (deep > 0) {
         const u = lengthIndex(2 * deep), i = u | 0, a = u - i, v = lengthIndex(deep), j = v | 0, b = v - j, T = table!.T, W = table!.S, shore = shoreShare(deep);
