@@ -1,4 +1,7 @@
 import { expect, it, vi } from 'vitest';
+import { interpolateAt, mean3, type Bands } from '../../../../../src/core/physics/light/emission/bands';
+import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
+import { SUBSTANCES, substance } from '../../../../../src/core/physics/matter/substances';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { groundDraws, programName } from '../../../../../src/engine/render/ground/draws';
 import { groundRows } from '../../../../../src/engine/render/matter/surface/ground-rows';
@@ -41,4 +44,16 @@ it('finds the shape of a painted page from its heights alone, and leaves far gro
   expect([...plan.geometry.keys()].sort()).toEqual(['Ground distant', 'Ground flat']);
   expect([...plan.shading.values()]).toEqual([[{ firstPage: 0, pages: 1, vertices: 96 }]]);
   expect(plan.far).toEqual([{ firstPage: 1, pages: 1, vertices: 96 }]);
+});
+
+it('gives a painted colour back in the light it was named in, and a warm sand stays warm in the layers of a film', () => {
+  const sand = [.55, .38, .21];
+  const seen = (bands: Bands) => {
+    const rows = [1, 2, 3].map(k => { const { um, sent } = SUBSTANCES[substance('maker colour ' + k)]!; return mean3(bands, x => interpolateAt(um, sent, x)); });
+    return [0, 1, 2].map(c => rows.reduce((sum, row, k) => sum + sand[k]! * row[c]!, 0));
+  };
+  seen(visibleBands).forEach((v, c) => expect(v).toBeCloseTo(sand[c]!, 6));
+  const layers: Bands = { channels: [[[.65, 1]], [[.45, 1]], [[.55, 1]]], z: 0 }, [red, blue, green] = seen(layers) as [number, number, number];
+  expect(red).toBeGreaterThan(green);
+  expect(green).toBeGreaterThan(blue);
 });

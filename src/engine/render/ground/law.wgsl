@@ -64,7 +64,7 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   skin.optics.glint_n = n;
   skin.optics.glint = 0.0;
   skin.optics.coat = 0.0;
-  skin.optics.sent = clamp(here.sent, vec3f(0.0), vec3f(1.0));
+  skin.optics.sent = paintSent(clamp(here.sent, vec3f(0.0), vec3f(1.0)));
   skin.optics.warm = vec3f(1.0) - skin.optics.sent;
   skin.optics.front = mix(here.f0, WATER_FRONT, here.wet);
   skin.optics.rough = clamp(lose(here.rough * (1.0 - 0.7 * here.wet), here.lost), LEAST_ROUGH, 1.0);

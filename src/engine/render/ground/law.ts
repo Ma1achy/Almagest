@@ -1,6 +1,7 @@
 import lattice from '../../../core/random/lattice.wgsl?raw';
 import noise from '../../../makers/land/terrain/rock-look/solid/noise.wgsl?raw';
 import { EAST, NORTH, PLACE } from '../../../makers/land/terrain/landforms/scene';
+import { substance } from '../../../core/physics/matter/substances/index';
 import { heard } from '../../../core/workers/spawn';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { GROUND_CELL_M } from '../matter/surface/soil';
@@ -36,11 +37,18 @@ const vec = (v: readonly number[], kind = 'f') => `vec3${kind}(${v.map(x => kind
 
 export const lawFor = (law: GroundLaw): GroundLaw | undefined => files.has(law.id) ? law : law.painted ? { ...law, id: PAINTED } : undefined;
 
+// source: core/physics/matter/substances/paint.ts, a maker names a colour in three bands; what it sends back in those of the picture
+// is a mixture of three stuffs, each of which sends back one of the three
+const PAINT_SENT = `fn paintSent(rgb: vec3f) -> vec3f {
+  return ${[1, 2, 3].map((k, i) => `rgb[${i}] * substance_row(${substance('maker colour ' + k)}u).sent`).join(' + ')};
+}
+`;
+
 export function lawCode(text: string, { id, radiusM }: GroundLaw) {
-  if (id === PAINTED) return text;
+  if (id === PAINTED) return PAINT_SENT + text;
   const middleM = PLACE.map(x => x * radiusM), cell = middleM.map(x => Math.round(x / GROUND_CELL_M));
   // the materials of a pixel bring a lattice of their own, of which only a part may be left
-  return [lattice, noise.replace(/^\/\/ #import.*$/m, ''), `const LAW_RADIUS_M = ${radiusM.toFixed(1)};
+  return [PAINT_SENT, lattice, noise.replace(/^\/\/ #import.*$/m, ''), `const LAW_RADIUS_M = ${radiusM.toFixed(1)};
 const LAW_CELL = ${vec(cell, 'i')};
 const LAW_REST = ${vec(middleM.map((x, i) => x - cell[i]! * GROUND_CELL_M))};
 const LAW_EAST = ${vec(EAST)};

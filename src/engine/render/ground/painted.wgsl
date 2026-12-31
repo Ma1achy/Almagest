@@ -27,7 +27,7 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   skin.optics.coat = 0.0;
   skin.optics.mirror = vec3f(0.0);
   skin.optics.clear = 1.0;
-  skin.optics.sent = root.xyz * root.xyz;
+  skin.optics.sent = paintSent(root.xyz * root.xyz);
   skin.optics.warm = vec3f(1.0) - skin.optics.sent;
   // source: a mineral of index 1.5 sends back 0.04 at its front
   skin.optics.front = 0.04;
