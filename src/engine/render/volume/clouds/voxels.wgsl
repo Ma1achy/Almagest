@@ -76,7 +76,7 @@ fn vox_way_one(base: u32, vi: u32, p: vec3f) -> f32 {
   if (q.z < 0.9) { return 50.0; }
   let xy = vox_xy(base, q);
   let outside = max(abs(xy.x), abs(xy.y)) - vk.y + vk.x;
-  return max(max(over, outside), select(0.02, 0.5 * vk.x, vk.w > 0.0));
+  return max(max(over, outside), mix(0.02, 0.5 * vk.x, vk.w));
 }
 
 // source: OURS, a block that holds densities, and not ways to a face, is walked by its own cells; zero for the others

@@ -59,7 +59,7 @@ export const GalaxyColour = new Table('GALAXY_COLOUR', {
   measured: ['r', 'g', 'b'],
   escapeParts: 2 * GALAXY_ESCAPE_HANDS,
   lit: ['known'],
-  grainOld: ['r', 'g', 'b'],
+  grainOld: ['r', 'g', 'b', 'from'],
   grainYoung: ['r', 'g', 'b'],
   ages: GALAXY_AGES,
   ageShares: 2 * GALAXY_POPULATIONS,

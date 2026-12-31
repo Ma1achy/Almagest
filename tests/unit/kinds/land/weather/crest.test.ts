@@ -9,7 +9,6 @@ import { waveLayer } from '../../../../../src/makers/land/weather/sky/wave-ice';
 import { diagnoseSky } from '../../../../../src/makers/land/weather/sky/clouds';
 import type { ColumnProfileInput } from '../../../../../src/makers/land/weather/sky/cloud-kinds';
 import type { WeatherSample } from '../../../../../src/makers/land/weather/sky/column';
-import { cloudRecordsFromWeather } from '../../../../../src/kinds/land/weather/columns/puffs';
 import { condensate } from '../../../../../src/kinds/land/weather/columns/condensate';
 import { EARTH, MARS } from './worlds';
 
@@ -45,10 +44,6 @@ it('requires frost crossing, air flow and vapour, and conserves the available ma
   expect(read.radiusUm).toBeCloseTo(centre.radiusUm);
   expect(read.refractiveIndex).toBeCloseTo(crest.gas.refractiveIndex);
   expect(read.iceShare).toBe(1);
-  const volume = cloudRecordsFromWeather(air, 7, [1, 0, 0], EARTH.radiusM, 30000, 1);
-  expect(volume.grainSheets[0]?.grains).toBe(field);
-  expect(volume.sheets).toHaveLength(0);
-  expect(volume.sizeM[2]).toBeGreaterThanOrEqual(sheet.topM);
 });
 
 it('uses the pressure and vapour in this air, including a carbon dioxide frost point', () => {

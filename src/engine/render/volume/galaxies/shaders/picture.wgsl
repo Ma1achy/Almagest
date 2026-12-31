@@ -28,7 +28,7 @@ fn galaxySpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f3
   let hit = pic_box_hit(frameRay, -half - eyeF, half - eyeF);
   let stop = min(hit.y, opaqueM / unitM);
   if (!(stop > hit.x)) { return vec2f(1.0, 0.0); }
-  galOpen(slot, blocks.x, blocks.y, blocks.z, eyeF, frameRay, hit.x, stop, 1.0 / compose_cfg.focalPx, seed);
+  galOpen(slot, blocks.x, blocks.y, blocks.z, eyeF, frameRay, hit.x, stop, pic_ray_px / compose_cfg.focalPx, seed);
   gal_rays[slot].dark = prim_data[primOff + 2u].w;
   gal_rays[slot].nebulae = blocks.w;
   gal_rays[slot].near = bitcast<u32>(prim_data[primOff + 4u].w);
