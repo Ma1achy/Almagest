@@ -7,7 +7,7 @@ import { COVERED_AT } from '../../../../../../../src/engine/render/matter/surfac
 import { SIDE } from '../../../../../../../src/kinds/land/planet/land/ground/under';
 import type { PageJob } from '../../../../../../../src/kinds/land/planet/land/page/work';
 import { FlatGround } from '../../../../../../../src/session/things/ground';
-import { inPicture, overHorizon } from '../../../../../../../src/session/things/wishes';
+import { sight } from './sight';
 
 const R = 1e6;
 const places: [string, Vec3][] = [['inside a face', unit([.3, .2, 1])], ['at an edge between faces', unit([1.0002, .2, 1])], ['at a corner of three faces', unit([1.0001, .9999, 1])]];
@@ -83,8 +83,7 @@ it.each(places)('joins the ground of all pages with no step and no gap at every 
   for (let k = 0; k < 40; k++) { for (const answer of waiting.splice(0)) answer(); ground.askRoots(1); ground.select(view(600), false, 10 + k); ground.end(); }
   const seen = view(600), stands = new Map(ground.select(seen, false, 60).filter(({ slot }) => slot >= 0).map(patch => [[patch.name.face, patch.name.level, patch.name.i, patch.name.j].join('/'), { patch, heights: ground.page(patch)!.relief!.subarray(BOUNDS_WORDS) }]));
   // the land lies up to nine kilometres above and under the ball, so a place is looked for at its own height
-  const lowestKm = Math.min(...[...stands.values()].map(({ patch }) => Math.min(...ground.page(patch)!.pointsM.map(p => len(p))))) / 1000;
-  const inSight = (way: Vec3, level: number) => { const atKm = (R + heightM(way, level, 1)) / 1000; return overHorizon(seen.eye, way, 0, lowestKm, atKm) && inPicture(seen, scale(way, atKm), 0); };
+  const see = sight(seen, R, [...stands.values()].map(({ patch }) => ground.page(patch)!.pointsM)), inSight = (way: Vec3, level: number) => see(way, heightM(way, level, 1));
   let folds = 0, fold = 0;
   // the slope over a line, which each of its two pages works out from the texel on either side of it; pixels read it from the pages above too
   for (const { patch: { name: { face, level, i, j } }, heights } of stands.values()) for (const [right, across, down] of [[1, 1, STORE], [0, STORE, 1]] as const) {

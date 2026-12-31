@@ -7,7 +7,7 @@ import { SIDE } from '../../../../../../../src/kinds/land/planet/land/ground/und
 import type { PageJob } from '../../../../../../../src/kinds/land/planet/land/page/work';
 import { COVERED_AT } from '../../../../../../../src/engine/render/matter/surface/soil';
 import { FlatGround } from '../../../../../../../src/session/things/ground';
-import { inPicture, overHorizon } from '../../../../../../../src/session/things/wishes';
+import { sight } from './sight';
 
 const R = 1e6;
 const wave = (d: Vec3, level: number, turn: number) => { let sum = 0; for (let k = 2; k <= level; k++) { const wide = 2 ** (2 - k) * 4e5; sum += .03 * Math.sin((d[0] * (7 + turn) + d[1] * 3) * R / wide + k) * Math.cos((d[2] * 5 - d[1] * (4 - turn)) * R / wide + 2 * k); } return sum; };
@@ -60,14 +60,16 @@ it('tells one value of every quantity on the line where two pages meet, as wide 
   const waiting: (() => void)[] = [], ground = new FlatGround({ seed: 1, gravity: 9, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => { waiting.push(() => { done(pageOf(job) as never, 0); }); } });
   ground.terms.solving = 'solved';
   let still = 0;
-  for (let k = 0; k < 80 && still < 4; k++) { still = waiting.length ? 0 : still + 1; for (const answer of waiting.splice(0)) answer(); ground.askRoots(1); ground.select(view, false, 10 * k); ground.end(); }
-  const pages = new Map(ground.select(view, false, 1000).filter(({ slot }) => slot >= 0).map(patch => {
+  for (let k = 0; k < 160 && still < 4; k++) { still = waiting.length || ground.passing ? 0 : still + 1; for (const answer of waiting.splice(0)) answer(); ground.askRoots(1); ground.select(view, false, 10 * k); ground.end(); }
+  const standing: (readonly Vec3[])[] = [];
+  const pages = new Map(ground.select(view, false, 2000).filter(({ slot }) => slot >= 0).map(patch => {
     const page = ground.page(patch)!, { face, level, i, j } = patch.name, name = [face, level, i, j].join('/'), relief = page.relief!;
+    standing.push(page.pointsM);
     return [name, toldBy(name, level, patch.edges >> COVERED_AT & 15, relief, Math.hypot(...page.pointsM[0]!) - R - heightsOf(relief)[STORE + 1]!)] as const;
   }));
   const most: Record<string, { same: number; wider: number; inside: number; at: { same: string; wider: string } }> = {};
   const hidden = (gone: number, s: number, t: number) => gone >> Number(s >= CELLS / 2) + 2 * Number(t >= CELLS / 2) & 1;
-  const shows = (way: Vec3) => overHorizon(view.eye, way, 0, R / 1000, R / 1000) && inPicture(view, scale(way, R / 1000), 0);
+  const see = sight(view, R, standing), shows = (way: Vec3, level: number) => see(way, heightM(way, level));
   let lines = 0, untold = 0, strayed = 0, whole = 0;
   for (const one of pages.values()) {
     const [face, level, i, j] = one.name.split('/').map(Number) as [number, number, number, number];
@@ -75,7 +77,7 @@ it('tells one value of every quantity on the line where two pages meet, as wide 
     // the land itself, within the part of a page that shares nothing; one without texels tells its corners alone
     if ((i + 3 * j) % 11) for (let y = CELLS / 4; y <= 3 * CELLS / 4; y += 4) for (let x = CELLS / 4; x <= 3 * CELLS / 4; x += 4) {
       const way = direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y));
-      if (hidden(one.gone, x, y) || !shows(way)) continue;
+      if (hidden(one.gone, x, y) || !shows(way, level)) continue;
       whole++;
       strayed = Math.max(strayed, Math.abs(one.heightM(x, y) - heightM(way, level)) / texelM(R, level));
     }
@@ -87,7 +89,7 @@ it('tells one value of every quantity on the line where two pages meet, as wide 
       for (let k = 0; k < 9; k++) {
         const along = 7 * k + 3.5, x = di > 0 ? CELLS : di < 0 ? 0 : along, y = dj > 0 ? CELLS : dj < 0 ? 0 : along, [, l, a, b] = two.name.split('/').map(Number) as [number, number, number, number], u = (i * CELLS + x) / wide - a * CELLS, v = (j * CELLS + y) / wide - b * CELLS;
         const d = onFace(face, 2 * (i + x / CELLS) / 2 ** level - 1, 2 * (j + y / CELLS) / 2 ** level - 1), way = unit(d.map(c => c / Math.abs(d[axisOf(face)]!)) as Vec3);
-        if (level < 5 || hidden(one.gone, x, y) || hidden(two.gone, u, v) || !shows(way)) continue;
+        if (level < 5 || hidden(one.gone, x, y) || hidden(two.gone, u, v) || !shows(way, level)) continue;
         lines++;
         for (const [quantity, of] of Object.entries(one.of)) {
           const seen = most[quantity] ??= { same: 0, wider: 0, inside: 0, at: { same: '', wider: '' } }, kind = l === level ? 'same' : 'wider', jump = Math.abs(of(x, y) - two.of[quantity]!(u, v)), s = Math.min(60, Math.max(3, x)), t = Math.min(60, Math.max(3, y));
@@ -97,6 +99,7 @@ it('tells one value of every quantity on the line where two pages meet, as wide 
       }
     }
   }
+  expect(ground.passing).toBe(false);
   console.log({ pages: pages.size, lines, untold, whole, strayed }, Object.fromEntries(Object.entries(most).map(([name, { same, wider, inside }]) => [name, [same, wider, inside].map(n => +n.toFixed(4)).join(' ')])));
   expect(lines).toBeGreaterThan(200);
   expect(whole).toBeGreaterThan(1000);
