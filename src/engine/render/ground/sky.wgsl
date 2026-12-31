@@ -21,7 +21,6 @@ fn facetAltitudeM(page: u32, uv: vec2f) -> f32 {
   let wide = exp2(f32(placeLevel) - f32(pages[page].tile.y));
   return pages[page].facets[triangle].altitudeM - wide * dot(acrossM(uv - middle), normal.xy) / max(normal.z, 0.05);
 }
-// the ground of a page at a texel, over its own heights or, before they are there, over its facets
 fn pageAltitudeM(page: u32, uv: vec2f) -> f32 {
   let relief = pages[page].relief;
   if (relief != 0u) { return pages[page].shell.z + pageHeightM(relief - 1u, uv); }

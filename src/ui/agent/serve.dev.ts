@@ -114,8 +114,8 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
 
 const pageHost = { frameCounts, placeOf, withinS, lateMs };
 
-async function answerOfSystem(session: BareSession, ask: Request, waits: Waits, steer: Steers, trace?: QuestionTrace) {
-  const { name, args, flags } = ask;
+async function answerOfSystem(session: BareSession, ask: Request, given: Waits, steer: Steers, trace?: QuestionTrace) {
+  const { name, args, flags } = ask, waits = flags.rays ? { ...given, rays: Number(flags.rays) } : given;
   const found = verbNamed(name);
   if (!found) usage(`${name} is not in yet on the bare engine. It takes ${verbs.filter(v => v.bare).map(v => v.name).join(', ')}`);
   const obs = settingsOf(session), how = obs ? commonIn(obs) : NONE, { plug, card } = found;

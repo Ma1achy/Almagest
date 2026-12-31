@@ -11,7 +11,7 @@ import { reachableShader } from '../../../../../src/engine/render/matter/surface
 import sky from '../../../../../src/engine/render/ground/sky.wgsl?raw';
 import sample from '../../../../../src/engine/render/matter/surface/sample.wgsl?raw';
 import { surfaceVertexCode } from '../../../../../src/engine/render/matter/surface/shader';
-import { ACROSS, BORDER, COVERED, EDGES_AT } from '../../../../../src/engine/render/matter/surface/soil';
+import { ACROSS, BORDER, COVERED, EDGES_AT, allCovered } from '../../../../../src/engine/render/matter/surface/soil';
 import { SIDE } from '../../../../../src/kinds/land/planet/land/ground/under';
 import { FlatGround } from '../../../../../src/session/things/ground';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
@@ -45,8 +45,8 @@ const eye = scale(base, R + heightM(base, 1) + 25), back = unit(sub(scale(base, 
 
 const sun = unit(add(scale(base, .4), east));
 
-function build() {
-  const ground = new FlatGround({ seed: 1, gravity: 9, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => done(pageOf(job) as never, 0) });
+function build(late: boolean) {
+  const ground = new FlatGround({ seed: 1, gravity: 9, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => { if (!late || job.level < 3 || !(job.i & job.j & 1)) done(pageOf(job) as never, 0); } });
   const view = { eye: scale(eye, 1e-3), axes: [right, down, back] as [Vec3, Vec3, Vec3], focalPx: focal, widthPx: W, heightPx: H };
   let patches = ground.select(view, false, 0);
   const scene = new FlatScene(), frame = universeFrame();
@@ -58,8 +58,8 @@ function build() {
     for (const patch of patches) ground.flat(scene, 0, patch, view);
     ground.end();
     const more = ground.select(view, false, k * 100);
-    const done = more.length === patches.length && more.length > 6 && more.every(patch => patch.slot >= 0);
-    patches = more;
+    const done = more.filter(patch => patch.slot >= 0).length === patches.length && more.length > 6 && (late ? k > 20 : more.every(patch => patch.slot >= 0));
+    patches = more.filter(patch => patch.slot >= 0);
     if (done && stood) break;
     stood = done;
   }
@@ -81,8 +81,10 @@ const vertex = (raised: boolean) => surfaceVertexCode().replace('override raised
   .replace('override nearM: f32', 'const nearM: f32 = 0.001').replace(/override fixedPins[^;]*;/, '').replace(/@vertex /g, '').replace(/@builtin\((?:vertex|instance)_index\) /g, '');
 const inBasis = sample.split('\n').find(line => line.startsWith('fn inBasis('))!;
 
-it.runIf(able)('meets the ground of every page from the shell around it, with no hole and no ridge left out where levels meet', () => {
-  const { scene, patches } = build();
+it.runIf(able).each([false, true])('meets the ground of every page from the shell around it, with no hole and no ridge left out where levels meet; one page of four late: %s', late => {
+  const { scene, patches } = build(late);
+  const partly = patches.filter(({ edges }) => edges & COVERED && !allCovered(edges));
+  expect(partly.length > 5).toBe(late);
   const views = new Float32Array(24);
   const high = eye.map(Math.fround) as Vec3;
   views.set([...high, 2 / W, ...sub(eye, high), -2 / H, ...right, focal, ...down, 1, ...back, 0]);
@@ -105,7 +107,7 @@ it.runIf(able)('meets the ground of every page from the shell around it, with no
     const pixel = (p: Vec3) => { const z = -dot(p, back); return z > 1e-3 ? [W / 2 + focal * dot(p, right) / z, H / 2 + focal * dot(p, down) / z] : undefined; };
     const ray = (n: number) => unit(add(add(scale(right, (n % W + .5 - W / 2) / focal), scale(down, (Math.floor(n / W) + .5 - H / 2) / focal)), scale(back, -1)));
     for (let t = 0; t < count; t++) {
-      if (soil[starts[2 * t]! * scene.soil.stride + EDGES_AT]! & COVERED) continue;
+      if (allCovered(soil[starts[2 * t]! * scene.soil.stride + EDGES_AT]!)) continue;
       const p = [0, 1, 2].map(k => scale([...corners.slice(12 * t + 4 * k, 12 * t + 4 * k + 3)] as Vec3, -1));
       const seen = p.map(pixel).filter(x => x !== undefined);
       if (!seen.length) continue;
@@ -210,11 +212,12 @@ it.runIf(able)('meets the ground of every page from the shell around it, with no
   expect(shell.ground).toBeGreaterThan(W * H / 3);
   expect(shell).toMatchObject({ holes: 0, passed: 0, flat: 0 });
   expect(shell.dark, 'the low sun leaves some ground dark').toBeGreaterThan(.1);
-  expect(shell.agree, 'a shadow falls where a ray to the sun meets the ground, on any page').toBeGreaterThan(.96);
+  // the ray to compare with knows the heights of the page alone, and a coarse page beside finer ones lies in the shade of ridges that it has not
+  expect(shell.agree, 'a shadow falls where a ray to the sun meets the ground, on any page').toBeGreaterThan(late ? .9 : .96);
   expect(shell.hidden, 'hollows see less sky').toBeGreaterThan(.04);
   expect(shell.apart, 'eight directions against thirty-two').toBeLessThan(.007);
   expect(shell.returned, 'lit ground sends light back into hollows').toBeGreaterThan(.01);
-  expect(shell.returnApart, 'eight directions against thirty-two').toBeLessThan(.004);
+  expect(shell.returnApart, 'eight directions against thirty-two').toBeLessThan(late ? .007 : .004);
   expect(shell.off).toBeLessThan(shell.ground / 200);
   expect(bare.off + bare.passed + bare.holes).toBeGreaterThan(shell.off);
 }, 240000);

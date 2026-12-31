@@ -18,10 +18,10 @@ import { FlatGround, SIDE } from '../../../../../src/session/things/ground';
 const later = () => new Promise(r => setImmediate(r));
 
 it('makes the ground of a view to come once nothing is lacking here, and shows it whole on arriving', () => {
-  const R = 6.4e6, asked: { errorPx: number; reason?: string; tell(): void }[] = [];
+  const R = 6.4e6, asked: { relief: boolean; errorPx: number; reason?: string; tell(): void }[] = [];
   const dropped = vi.fn();
-  const maker: PageMaker<Patch> = { stop() {}, ask: (_job, done, _failed, _reason, errorPx) => {
-    asked.push({
+  const maker: PageMaker<Patch> = { stop() {}, ask: (job, done, _failed, _reason, errorPx) => {
+    asked.push({ relief: !!job.relief,
       errorPx: errorPx!(), reason: _reason,
       tell: () => done(
         { heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0, shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined },
@@ -54,9 +54,9 @@ it('makes the ground of a view to come once nothing is lacking here, and shows i
   expect(asked.every(a => a.reason === 'perhaps')).toBe(true);
   expect(settle(view(2000), ahead)).toEqual(alone);
   drawn(view(20), ahead);
-  expect(ground.late).toBe(0);
+  expect(ground.late).toBe(ground.sheets);
   expect(ground.count).toBeGreaterThan(20);
-  expect(asked).toHaveLength(0);
+  expect(asked.every(({ relief }) => relief)).toBe(true);
   ground.close();
 });
 

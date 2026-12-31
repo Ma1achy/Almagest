@@ -98,7 +98,10 @@ it('lets the patch above stand where one fails, makes all others, and never stop
     const view: GroundView = { eye: [0, 0, 7000], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 800, widthPx: 1500, heightPx: 900 };
     const look = () => { for (let i = 0; i < 60; i++) { ground.draw(new FlatScene(), 0, view); ground.end(); } };
     look();
-    expect(tries).toBe(1); expect(ground.late).toBe(1); expect(ground.count).toBeGreaterThan(20); expect(ground.faults).toEqual([]);
+    expect(tries).toBe(1); expect(ground.count).toBeGreaterThan(20); expect(ground.faults).toEqual([]);
+    const lacking = ground.select(view).filter(patch => patch.slot < 0).map(patch => patch.name);
+    expect(lacking.length).toBe(ground.late);
+    expect(lacking.every(({ face, level, i, j }) => face === 4 && level >= 3 && i >> level - 3 === 4 && j >> level - 3 === 4), 'only the page that fails and those on it').toBe(true);
     for (const [s, sofar] of [[1, 2], [2, 3], [4, 4], [8, 5], [16, 6], [30, 7], [30, 8]] as const) {
       vi.advanceTimersByTime(s * 1000 + 1);
       expect(woken).toBe(tries);
