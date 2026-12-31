@@ -74,10 +74,10 @@ const OPEN = { ...LIVING.wet, gravity: 9.81, rivers: false } as const;
 const SEA = { ...LIVING.wet, gravity: 9.81, clouds: 'off', rivers: false } as const;
 const TAR = { ...LIVING.thick, gravity: 1.352, warmth: 94, pressure: 1.5e5, gases: { ch4: 0.05 }, haze: 0.76 } as const;
 const DIM = { ...LIVING.thick, gravity: 8.87, warmth: 330, pressure: 1.9e5, gases: { co2: 0.96 }, haze: 1.8, hazeKind: 'tar' } as const;
-const atmosphereOf = (planet: Planet) => ({ air: airOf(planet)!, gases: planet.gases });
+const atmosphereOf = (planet: Planet) => ({ air: airOf(planet)!, gases: planet.gases, recipe: planet });
 const atmospheres = {
   earth: atmosphereOf(SEA), dusty: atmosphereOf({ ...SEA, haze: 0.1, hazeKind: 'dust' }),
-  titan: atmosphereOf(TAR), thick: atmosphereOf(DIM), mars: { air: thinAir, gases: LIVING.dry.gases },
+  titan: atmosphereOf(TAR), thick: atmosphereOf(DIM), mars: { air: thinAir, gases: LIVING.dry.gases, recipe: LIVING.dry },
 };
 // source: makers/land/terrain/landforms/water/channels/scenes.ts (ior); K
 const METHANE = { index: 1.28, freezes: 90.7 };
@@ -104,7 +104,7 @@ export function landScene(v: LandView): BodyScene {
   return { frame, detailed: twin.length ? 2 : 1, time: 0n, look: { eye: from(v.eye), fwd: v.fwd, up: v.up, fov: v.fov }, ...(v.hours === undefined ? {} : { hours: v.hours }), ...oldPicture(v), spheres: [
     { id: 'sun a', position: from(v.sun, radiusM / far), radiusM, temperatureK: w.star.T },
     { id: 'world', position: at, radiusM: w.R, temperatureK: 0, albedo: sortOf(v.made) === 'ice' ? 0.6 : v.made === 'first-earth' ? 0.3 : 0.12, gravity: w.g, ...(lakes ?? {}), ...(sea ? { planet: { ...(v.id.startsWith('world-') ? OPEN : SEA), gravity: w.g } } : {}), land: { seed: w.seed, gravity: w.g, oldestGyr: w.age, made: v.made }, 
-      groundDesign: { gases: atmosphere?.gases, wetSurface: !!(sea || lakes || site?.wet) },
+      groundDesign: { gases: atmosphere?.gases, wetSurface: !!(sea || lakes || site?.wet), ...atmosphere && { airRecipe: { ...atmosphere.recipe, gravity: w.g } } },
       air: atmosphere?.air ?? trace,
       ...(v.made === 'first-earth' ? { planet: { ...LIVING.wet, seed: w.seed, gravity: w.g, clouds: 'off' as const, weather: 'first-earth' as const } } : v.made === 'io' ? { thrown: 'plumes' as const } : v.made === 'young' ? { thrown: 'disc' as const } : {}) }, ...giant, ...behind, ...twin,
   ] };

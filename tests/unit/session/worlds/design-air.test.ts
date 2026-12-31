@@ -14,8 +14,8 @@ const airOf = (name: string, body: string) => {
   return designAir({ address: placeKey({ galaxy: name, star: design.scene.of!, body }), moment: steps(0) }, design, body, take as never);
 };
 
-it('puts the air of a named scene over its ground, with blue sky under its own sun', async () => {
-  const field = valueOf(await airOf('kind-spring-air', 'world')), { scene: { spheres } } = designNamed('kind-spring-air')!;
+it.each(['kind-spring-air', 'kind-tepui', 'rock-granite'])('puts the air of %s over its ground, with blue sky under its own sun', async name => {
+  const field = valueOf(await airOf(name, 'world')), { scene: { spheres } } = designNamed(name)!;
   const world = spheres.find(({ id }) => id === 'world')!, sun = spheres.find(({ albedo, temperatureK }) => albedo === undefined && temperatureK > 0)!;
   const column = valueOf(field.at({ direction: unit(sub(sun.position, world.position)), cellM: 250 }));
   expect(column).toMatchObject({ pressurePa: world.air!.pressurePa, temperatureK: world.air!.temperatureK, radiusM: world.radiusM });
