@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
-import { failed, succeeded } from '../../../../src/core/result';
-import { asksHere, asksTogether } from '../../../../src/session/plug/asks';
-import type { Plug } from '../../../../src/session/plug/contract';
-import { facesFor } from '../../../../src/session/plug/faces';
-import type { Face, FaceName } from '../../../../src/universe/address/faces';
-import { NONE } from '../../../../src/universe/common';
-import { askedOnPage } from '../../../../src/ui/agent/subjects/joined.dev';
+import { failed, succeeded } from '../../../../../src/core/result';
+import { asksHere, asksTogether } from '../../../../../src/engine/run/fields/asks';
+import type { Plug } from '../../../../../src/session/plug/contract';
+import { facesFor } from '../../../../../src/session/plug/faces';
+import type { Face, FaceName } from '../../../../../src/universe/address/faces';
+import { NONE } from '../../../../../src/universe/common';
+import { askedOnPage } from '../../../../../src/ui/agent/subjects/joined.dev';
 
 const rain = 'weather' as FaceName, river = 'waters' as FaceName;
 const card = (id: string, more: object) => ({ id, name: id, ticket: 'test', ...more }) as unknown as Plug;

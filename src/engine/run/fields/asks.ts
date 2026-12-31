@@ -1,6 +1,6 @@
-import { failed, type Result } from '../../core/result';
-import type { Answer, Face, FaceFault } from '../../universe/address/faces';
-import type { JobSource } from '../../engine/run/jobs/queue';
+import { failed, type Result } from '../../../core/result';
+import type { Answer, Face, FaceFault } from '../../../universe/address/faces';
+import type { JobSource } from '../jobs/queue';
 
 export interface Asks {
   readonly asker: string;

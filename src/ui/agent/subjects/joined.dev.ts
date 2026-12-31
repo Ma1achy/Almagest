@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import { inquired, liveIn } from '../../../session/agent-tools/answer';
-import { asksHere, type Asks } from '../../../session/plug/asks';
+import { asksHere, type Asks } from '../../../engine/run/fields/asks';
 import type { Plug, VerbFault } from '../../../session/plug/contract';
 import { listPlugs } from '../../../session/plug/register';
 import type { Common } from '../../../universe/common';

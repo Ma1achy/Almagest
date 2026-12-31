@@ -17,9 +17,9 @@ import { placeKey, placeParts } from '../../universe/address/place-key';
 import { places, turnOf } from '../../universe/systems/orbits/orbit';
 import { luminosity, stars, type Body, type StarSystem } from '../../universe/systems/record';
 import { bodyAsked } from '../deep-field/body';
+import { planetOf } from '../deep-field/dated-surface';
 import { sceneOrbits } from '../star-systems/placement';
 import { sunParts } from '../star-systems/sun';
-import { giantPlanet } from '../../makers/land/planet-sites/living/of-body';
 import { strangeRecordOf } from '../star-systems/terrain';
 import { discMaps, ringMaps } from './annulus';
 
@@ -66,7 +66,7 @@ export async function bodyMaps(take: Take, asked: PlaceAsked, depthBar = DEFAULT
     return succeeded({ body, name: body.name, maps: grouped(maps), missing });
   }
 
-  const giant = body.make === 'giant' || body.make === 'neptune' ? giantPlanet(system, body) : undefined;
+  const giant = body.make === 'giant' || body.make === 'neptune' ? planetOf(system, body, asked.moment) : undefined;
   const suns = lightAt(system, body, asked.moment);
   let rings: readonly WorldMap[] = [];
   if (body.ring) {

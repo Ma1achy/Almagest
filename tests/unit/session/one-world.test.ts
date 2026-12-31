@@ -53,9 +53,7 @@ it.each([['today', moment], ['200 million years on', momentFromDeltaGyr(0.2)]])(
 it.each([-1, 0, 0.2])('gives the land the same past as the history of the world tells, %s billion years from now', async gyr => {
   const at = { address, moment: landDate(momentFromDeltaGyr(gyr)) };
   const land = valueOf(await atPlace(take, 'world-land', at)).past!.now, told = valueOf(valueOf(await atPlace(take, 'worldPast', at)).at(at.moment));
-  expect(land.sea).toBe(told.sea);
-  expect(land.warmthK).toBeCloseTo(told.warmthK, 2);
-  expect(Math.abs(land.airPa - told.airPa)).toBeLessThanOrEqual(0.01 * told.airPa);
+  expect(land).toEqual(told);
 });
 
 it('tells of one world in the climate, weather, water and life of a place', async () => {

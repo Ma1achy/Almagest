@@ -1,3 +1,4 @@
+import { whole } from '../../../../core/math/det';
 import { hadleyEdgeRad } from '../../../../core/physics/matter/circulation';
 import {
   EARTH_PRESSURE_PA,
@@ -22,7 +23,7 @@ const EARTH_BELT_PA = 850, EARTH_CONTRAST_K = 45;
 const CLOUDS_TAKE_S = 1800, LAYERS_HELD = 6, BACK_ROUNDS = 2;
 const KARMAN = 0.4;
 // source: logarithmic wind over even ground, the stress in shares of density and speed squared at 10 m; the roughness of open sea and of open flat ground from the table under Roughness length, Wikipedia
-const stressAt10m = (roughM: number) => (KARMAN / log(10 / roughM)) ** 2;
+const stressAt10m = (roughM: number) => whole(KARMAN / log(10 / roughM), 2);
 const SEA_STRESS = stressAt10m(0.0002), LAND_STRESS = stressAt10m(0.03);
 
 export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Float32Array): void {

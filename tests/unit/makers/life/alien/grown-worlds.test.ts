@@ -70,6 +70,7 @@ describe('who is there follows from the needs', () => {
         return [...by].reduce((a, [id, k]) => a + (suit(id, h) > 0.2 * best ? k : 0), 0) / all;
       });
       expect(shares.length, n).toBeGreaterThan(1);
+      console.log(n, 'worst square', Math.min(...shares).toFixed(2), 'of', shares.length);
       expect(shares.reduce((a, b) => a + b) / shares.length, n + ' ' + shares.map(x => x.toFixed(2)).join(' ')).toBeGreaterThan(0.85);
     }
     const mild = at(spots.get('mild')!), dry = at(spots.get('dry')!); expect(mild.size).toBeGreaterThan(4); for (const id of ['moss', 'feather-moss', 'sedge']) expect(dry.get(id) ?? 0).toBe(0);

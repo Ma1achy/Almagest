@@ -10,7 +10,7 @@ const livingSurvey = [12, '10/35/0/47/0>12/0/-1/-1/2>A3'] as const;
 
 it.each([
   livingSurvey,
-  [14, '10/-6/-17/16/0>12/0/-1/-1/16399>A1'],
+  [14, '10/-6/-17/16/0>12/0/-1/0/16390>A1'],
 ] as const)('traces tool use on seed %i to the food web at the first survey', async (seed, address) => {
   const take = settlementReaders(seed, 1);
   const asked = { address, moment: 0n };

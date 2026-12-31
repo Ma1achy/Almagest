@@ -6,7 +6,7 @@ import { galaxyAt, widestGalaxy } from './galaxy';
 import { catalogueAddress } from '../galaxy/scene';
 import { startOf } from '../galaxy/start';
 import { nebulaAt } from './nebula';
-import { asksHere, asksJobs, asksTogether, type Asks } from '../plug/asks';
+import { asksHere, asksJobs, asksTogether, type Asks } from '../../engine/run/fields/asks';
 import type { BareSelection } from '../selection';
 
 export function inquiry(selection: BareSelection, request: BareRequest, ask: Inquiry) {

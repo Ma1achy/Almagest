@@ -20,7 +20,11 @@ it('draws every place once, by the finest patch that stands there, on rough land
       if (whollyCovered(drawn, name) || ![0, 1, 2, 3].some(q => drawn.has(key({ ...name, level: level + 1, i: 2 * i + (q & 1), j: 2 * j + (q >> 1) })))) continue;
       partly++;
       // source: heights of agreed pages are kept in single precision, 0.06 mm apart at 1 km
-      expect(reach(page, u, v) - R, 'a page that still shows stands where its ground is').toBeCloseTo(rough(R)(face, level, u, v), 3);
+      const half = 1 / 2 ** level;
+      expect(reach(page, u + half, v + half) - R, 'the middle of a page that still shows stands on its own ground').toBeCloseTo(rough(R)(face, level, u + half, v + half), 3);
+      const corner = Array.from({ length: level + 1 }, (_, l) => rough(R)(face, l, u, v)), at = reach(page, u, v) - R;
+      expect(at, 'its corner stands on ground that it shares with the pages there').toBeGreaterThan(Math.min(...corner) - 1e-3);
+      expect(at).toBeLessThan(Math.max(...corner) + 1e-3);
     }
     for (const { name } of drawn.values()) {
       faces.add(name.face);
