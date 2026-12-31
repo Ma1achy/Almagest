@@ -6,12 +6,15 @@ All pictures on the right are the engine's own page, drawn by a processor (Swift
 
 Holds: camera, every craft, markings, skins, direction and length of the shadows.
 
+Mended since the first picture: dark and light pinholes all over the thin hulls. Coarse meshes turned small triangles over and pushed walls and ribs through each other.
+
 Worse than the original:
-- pinholes and ragged edges on the hulls, worst on the tall rocket's upper stage
-- about two stops too bright; the white rockets lose their shading
-- the grey wall behind the floor is missing, the background is black
+- too bright; the white rockets lose their shading. The original stands in an evenly glowing grey studio with a sun of 5.5 % strength, the page has a full sun and no studio
+- the grey wall behind the floor is missing for the same reason, the background is black
+- the steel booster of the black rocket is patchy and brown where the original is an even grey
+- hard stair-step edges on every outline
 - a blurred ghost patch at the top left, left from an unfinished frame
-- 480x270 only; not yet drawn at 960x540 or 1920x1080
+- 480x270 only; not yet drawn at 960x540 or 1920x1080. No light round had finished when it was taken
 
 ## No picture yet
 
