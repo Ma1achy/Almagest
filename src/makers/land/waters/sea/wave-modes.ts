@@ -42,6 +42,15 @@ function unitRandom(a: number, b: number, c: number, seed: number): number {
   return hash4(a, b, c, seed) / 4294967296;
 }
 
+const turnsHeld = new Map<number, number>();
+let turnsAt: Moment | undefined;
+function turnsOf(periodS: number, at: Moment): number {
+  if (at !== turnsAt || turnsHeld.size > 4096) { turnsHeld.clear(); turnsAt = at; }
+  let held = turnsHeld.get(periodS);
+  if (held === undefined) turnsHeld.set(periodS, held = phase(at, rate(periodS)));
+  return held;
+}
+
 function evaluateCornerModes(
   cornerSeed: number,
   relX: number,
@@ -72,7 +81,7 @@ function evaluateCornerModes(
     const kx = mode.kPerM * mode.cosDir;
     const ky = mode.kPerM * mode.sinDir;
     const spatialPhase = kx * localEastM + ky * localNorthM + mode.shoalPhaseRad;
-    const timeTurns = phase(at, rate(mode.periodS));
+    const timeTurns = turnsOf(mode.periodS, at);
     const seedPhase = 2 * Math.PI * unitRandom(mode.modeId, 17, 3, cornerSeed);
     const totalPhase = spatialPhase - 2 * Math.PI * timeTurns + seedPhase;
     const cosP = Math.cos(totalPhase);
