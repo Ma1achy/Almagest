@@ -21,7 +21,8 @@ function imaginedGround(name: string) {
   const system = imagined.get(name);
   if (!system) return;
   const made = system.make(), world = made.spheres.find(sphere => sphere.id === 'world')!, { planet } = world;
-  if (world.land?.place) world.land = { ...world.land, place: { ...world.land.place, bed: true } };
+  if (!world.land) return;
+  if (world.land.place) world.land = { ...world.land, place: { ...world.land.place, bed: true } };
   world.groundDesign = { gases: planet?.gases, wetSurface: !!planet?.water };
   const scene = { ...made, frame: { ...made.frame, id: name } };
   return { name: system.name, scene: { ...scene, look: alienLook(scene, system.view), seenIn: 'eye' as const } };
