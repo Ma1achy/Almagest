@@ -35,8 +35,8 @@ portrait-barred-one-ray-and-two.jpg, the same place after one ray in every pixel
 - A picture asked for after N rays was never taken: light that goes on marked every frame as changed. Mended in `src/ui/agent/settled.ts` on `cloud/look-galaxies`, commits 75a56378 and 03d90d2a, with a test. Light still to come was also counted as late ("picture work"), so `look --shot --rays 1` ran its whole hour and failed.
 - `go` refused `--rays`, so `look --shot --rays N` failed at once. Mended in `src/session/flight/plug.ts`, 2811d2e4. Every session that draws on a processor needs these two.
 
-- Rounds of rays are not counted anew when finer maps of a galaxy arrive, so  can take a picture of the coarse ones. Until  in  knows that, ask for two rays or more.
-- Named views may hang at opening since 7155e248:  hands the view to , which waits for it. Seen in my own tool, not tried with .
+- Rounds of rays are not counted anew when finer maps of a galaxy arrive, so `--rays 1` can take a picture of the coarse ones. Until `lightRounds` in `src/engine/render/picture` knows that, ask for two rays or more.
+- Named views may hang at opening since 7155e248: `shotStart` hands the view to `open`, which waits for it. Seen in my own tool, not tried with `look --shot`.
 
 ## Originals
 
