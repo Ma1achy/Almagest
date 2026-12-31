@@ -156,6 +156,8 @@ export function reefWorld(host: WorldHost): OpenWorld {
           direction, radiusM: page.radiusM, extent: { distanceM: 0, radiusM: GARDEN_REACH_M, errorM: 0 } };
         return;
       }
+      // source: OURS, a design lists its own life, so nothing of the Earth settles in its sea
+      if (designNamed(galaxy)) return;
       const siteLevel = cellLevel(page.radiusM, KELP_RECORD.spacingM);
       if (level + Math.log2(GROUND_SIDE) !== siteLevel) return;
       const sea = seaOf(asked);
