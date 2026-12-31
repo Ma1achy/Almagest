@@ -1,8 +1,11 @@
 import { attempt } from '../../../core/result';
 import { noteFailure } from '../../../core/workers/spawn';
 export const chipTimes: { onChipTime?: (frame: number, ms: number) => void } = {};
+// source: WebGPU, createQuerySet, the most counts one set may hold
+const MOST_COUNTS = 4096;
+const heldBy = (count: number) => Array.from({ length: Math.ceil(count / MOST_COUNTS) }, (_, i) => Math.min(MOST_COUNTS, count - i * MOST_COUNTS));
 export class FlatTime {
-  private query!: GPUQuerySet;
+  private sets: GPUQuerySet[] = [];
   private result!: GPUBuffer;
   private read!: GPUBuffer;
   private count = 0;
@@ -23,10 +26,11 @@ export class FlatTime {
     if (passes <= this.stamps.length) return;
     this.release();
     const size = this.count * BigUint64Array.BYTES_PER_ELEMENT;
-    this.query = this.device.createQuerySet({ type: 'timestamp', count: this.count });
-    this.stamps = Array.from({ length: passes }, (_, i) => ({
-      querySet: this.query, beginningOfPassWriteIndex: 2 * i, endOfPassWriteIndex: 2 * i + 1,
-    }));
+    this.sets = heldBy(this.count).map(count => this.device.createQuerySet({ type: 'timestamp', count }));
+    this.stamps = Array.from({ length: passes }, (_, i) => {
+      const at = 2 * i % MOST_COUNTS;
+      return { querySet: this.sets[Math.floor(2 * i / MOST_COUNTS)]!, beginningOfPassWriteIndex: at, endOfPassWriteIndex: at + 1 };
+    });
     this.result = this.device.createBuffer({ label: 'Flat timestamps', size, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
     this.read = this.device.createBuffer({ label: 'Flat readback', size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   }
@@ -34,7 +38,7 @@ export class FlatTime {
   forPass(index: number) { return this.stamps[index]; }
 
   resolve(encoder: GPUCommandEncoder) {
-    encoder.resolveQuerySet(this.query, 0, this.count, this.result, 0);
+    heldBy(this.count).forEach((count, i) => encoder.resolveQuerySet(this.sets[i]!, 0, count, this.result, i * MOST_COUNTS * BigUint64Array.BYTES_PER_ELEMENT));
     encoder.copyBufferToBuffer(this.result, 0, this.read, 0, this.count * BigUint64Array.BYTES_PER_ELEMENT);
   }
   measure(frame: number, ready?: () => void) {
@@ -68,7 +72,8 @@ export class FlatTime {
     }, refused);
   }
   private release() {
-    this.query?.destroy(); this.result?.destroy(); this.read?.destroy();
+    for (const set of this.sets) set.destroy();
+    this.result?.destroy(); this.read?.destroy();
   }
   destroy() {
     this.closed = true;
