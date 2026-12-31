@@ -6,18 +6,17 @@ ORIGINAL left, NEW right, drawn by the engine's own page on a processor (SwiftSh
 
 ### portrait-barred
 
-480x270, enlarged twice; about 20 minutes on 4 cores, a little under one ray in every pixel; 14 GB of memory free. Drawn at commit 75a56378, before the H alpha filter was mended.
+480x270, enlarged twice; two rays in every pixel, at most 65 minutes on 4 cores; 14 GB of memory free. Commit f8c00ea9.
 
-Holds: the bar with its lens, the two dust lanes that curl into the ring round the nucleus, both arms, brightness at every radius from 0.3 to 12 kpc within a tenth of the original's.
+Holds: the bar with its lens, the dust lanes that curl into the ring round the nucleus, both arms, a cream bulge in a blue grey disc. From 0.3 to 8 kpc every colour is within 12 levels of 255 of the original's.
 
 Worse than the original:
-- Colour. The whole disc is mauve where the original is cool grey blue, and the bulge is slightly pink. Partly the filter (mended since, not yet drawn).
-- Pink regions are small coral dots of one size. The original's stand in uneven clumps, nearly white in the middle.
-- Dust along the arms is a smooth dull red band. The original has dark brown strands and feathers there.
-- Knots of young stars are still soft blobs, and few. The picture has only a quarter of the original's width in pixels, so part of this is size.
-- The large star complexes on the arm at the lower left are fewer and fainter.
-- Beyond 13 kpc the disc ends too soon.
-- A faint grid of dots over the disc: rays still missing in some pixels.
+- The dust along the arms is smoother: few feathers and broken strands. A pixel here is 77 pc, in the original 11, so a closer view has to tell how much of it is size.
+- Pink regions are single dots of one size. The original has a few large clumps, nearly white in the middle. The blue clusters beside them outshine them.
+- The disc from 2 to 5 kpc is a little too bright and too even (spread of light in a ring 16 to 28 levels against 22 to 36).
+- Beyond 10 kpc the disc fades too soon: 22 levels against 31 at 12 kpc, 6 against 17 at 14.
+
+portrait-barred-one-ray-and-two.jpg, the same place after one ray in every pixel (left) and after two (right). The regular dots of the first pair were pixels without a ray of their own and are gone in both. But the left one still holds the light of the coarse maps: the fine ones came after its rays. A picture taken at the first ray makes every galaxy soft.
 
 ## Changed so far
 
@@ -35,6 +34,9 @@ Worse than the original:
 - Before `pr/bones-2` of 31 December, 03:30: 480x270 was at quarter resolution after 26 minutes, because a frame held only some 40 ms of rays. With larger batches the first ray in every pixel took 18 minutes and each further one 3 to 6, on 4 cores, with about 9.5 GB of memory free. `pr/bones-2` now does the same by itself.
 - A picture asked for after N rays was never taken: light that goes on marked every frame as changed. Mended in `src/ui/agent/settled.ts` on `cloud/look-galaxies`, commits 75a56378 and 03d90d2a, with a test. Light still to come was also counted as late ("picture work"), so `look --shot --rays 1` ran its whole hour and failed.
 - `go` refused `--rays`, so `look --shot --rays N` failed at once. Mended in `src/session/flight/plug.ts`, 2811d2e4. Every session that draws on a processor needs these two.
+
+- Rounds of rays are not counted anew when finer maps of a galaxy arrive, so  can take a picture of the coarse ones. Until  in  knows that, ask for two rays or more.
+- Named views may hang at opening since 7155e248:  hands the view to , which waits for it. Seen in my own tool, not tried with .
 
 ## Originals
 
