@@ -60,6 +60,14 @@ fn waterRelative(first: u32, view: PictureView) -> vec3f {
   return ((high - view.origin) + (low - view.residual) - view.shift * view.back) * view.metres;
 }
 
+struct WaterSpot { first: u32, weights: vec3f, relative: vec3f }
+fn waterSpot(corners: u32, tag: f32, uv: vec2f, view: PictureView) -> WaterSpot {
+  let first = corners + (u32(tag) - 1u) * 3u * WATER_ROWS;
+  let weights = vec3f(1.0 - uv.x - uv.y, uv);
+  return WaterSpot(first, weights, weights.x * waterRelative(first, view) + weights.y * waterRelative(first + WATER_ROWS, view)
+    + weights.z * waterRelative(first + 2u * WATER_ROWS, view));
+}
+
 fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f {
   if (compose_cfg.hasSurfaceHits == 0u) { return vec2f(0.0); }
   let frame = bitcast<u32>(prim_data[primOff + 1u].y);
@@ -68,29 +76,32 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   let xy = vec2f(dot(view.right, frameRay), dot(view.down, frameRay));
   let pixel = vec2u(0.5 * size - xy * compose_cfg.focalPx / dot(view.back, frameRay));
   let hit = 5u * (pixel.y * compose_cfg.width + pixel.x);
-  var tag = -surface_grid[hit + 4u].w;
+  let tag = -surface_grid[hit + 4u].w;
   let bands = prim_data[primOff + 2u];
   let blocks = bitcast<vec4u>(prim_data[primOff + 3u]);
   let immersed = prim_data[primOff + 4u];
-  var uv = vec2f(surface_grid[hit + 2u].w, surface_grid[hit + 3u].w);
+  let uv = vec2f(surface_grid[hit + 2u].w, surface_grid[hit + 3u].w);
   var crossed = tag >= 1.0 && tag <= abs(bands.w);
   if (crossed) {
     let offset = blocks.x + (u32(tag) - 1u) * 3u * WATER_ROWS;
     crossed = bitcast<u32>(volume_store[offset + WATER_LOW].w) == frame;
   }
+  var place = WaterSpot(0u, vec3f(0.0), vec3f(0.0));
+  if (crossed) {
+    place = waterSpot(blocks.x, tag, uv, view);
+    // source: OURS, a ray that meets the ground first has crossed no water after it; the sea on the far side of the world lies behind every ray that looks down
+    crossed = length(place.relative) < opaqueM;
+  }
   if (!crossed) {
     if (immersed.x == 0.0) { return vec2f(0.0); }
-    tag = immersed.x;
-    uv = immersed.yz;
+    place = waterSpot(blocks.x, immersed.x, immersed.yz, view);
   }
-  let first = blocks.x + (u32(tag) - 1u) * 3u * WATER_ROWS;
-  let weights = vec3f(1.0 - uv.x - uv.y, uv);
-  let relative = weights.x * waterRelative(first, view) + weights.y * waterRelative(first + WATER_ROWS, view)
-    + weights.z * waterRelative(first + 2u * WATER_ROWS, view);
+  let first = place.first;
+  let weights = place.weights;
+  let relative = place.relative;
   var surfaceM = length(relative);
   let up = normalize(waterCornerRow(first, weights, WATER_HIGH).xyz);
   let below = !crossed || dot(frameRay, up) > 0.0;
-  if (!below && surfaceM >= opaqueM) { return vec2f(0.0); }
   let location = waterCornerRow(first, weights, WATER_LOCATION);
   let sun = waterCornerRow(first, weights, WATER_SUN);
   let beam = waterCornerRow(first, weights, WATER_BEAM);

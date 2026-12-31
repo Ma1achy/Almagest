@@ -12,7 +12,7 @@ import { waterPart, waterVolumes } from '../../../../../src/engine/render/waters
 import { drawSplit, finish, immediate } from '../picture/split';
 
 const width = 16, height = 12;
-function look(waves: readonly (readonly [number, number, number, number])[], bedM = 1.5) {
+function look(waves: readonly (readonly [number, number, number, number])[], bedM = 1.5, antipode = false) {
   const scene = new LightScene({ width, height, focalPx: 48 }, visibleBands, valueOf(channelsOf(visibleBands))), flat = new FlatScene();
   const grid = scene.surfaceHits = createSurfaceHitGrid(width, height);
   for (let y = 0; y < height; y++) for (let x = 0; x < width / 2; x++)
@@ -23,6 +23,12 @@ function look(waves: readonly (readonly [number, number, number, number])[], bed
     boundary: [0.00465, 1, 100, waves.length ? 5 : 0] }, words);
   flat.waveTable([[1, 0, 0, 0], [0, 1, 0, waves.length], ...waves]);
   for (const [x, y] of [[-30, -30], [90, -30], [-30, 90]] as const) flat.waterVertex(body, [x, y, -100], words.subarray(8));
+  if (antipode) {
+    const night = new Float32Array(waterRows.rows * 4);
+    waterRows.writeSome({ location: [0, 0, 0, 5], sun: [0, 0, 1, 1], boundary: [0.00465, 1, 100, 0] }, night);
+    for (const [x, y] of [[-300, -300], [900, -300], [-300, 900]] as const) flat.waterVertex(body, [x, y, 100], night.subarray(8));
+    for (let i = 0; i < width * height; i++) { grid.data[20 * i + 11] = 0.25; grid.data[20 * i + 15] = 0.25; grid.data[20 * i + 19] = -2; }
+  }
   valueOf(waterVolumes(flat, scene, 1, { eye: () => [0, 0, -98] }));
   const view = new FlatView();
   view.rows.next();
@@ -44,4 +50,9 @@ it.runIf(able)('fills every ray of an eye under waves with the light of the wate
     expect(blue.every(Number.isFinite), name).toBe(true);
     expect(Math.min(...blue), name).toBeGreaterThan(0);
   }
+}, 180000);
+
+it.runIf(able)('knows no sea on the far side of the world through the ground', () => {
+  const own = look([], 1.5), through = look([], 1.5, true);
+  for (let i = 0; i < width * height; i++) if (i % width < width / 2) for (const c of [0, 1, 2]) expect(through[12 * i + c]).toBeCloseTo(own[12 * i + c]!, 6);
 }, 180000);
