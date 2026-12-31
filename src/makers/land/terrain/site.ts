@@ -14,11 +14,13 @@ import { isLandKind, landKind } from './patterns/place.ts';
 import { isWater, waterPlace } from './landforms/water/place.ts';
 
 export interface Painting { sent: Float64Array; rough: number; matte?: number; wet?: number; facing?: Vector3; soil: boolean; water?: number; closed?: number; warm?: number; open?: number; lamp?: Lamp; gloss?: number }
+export interface SeaSky { readonly humidity: number; readonly heaps: number; readonly decks: number; readonly high: number }
 export interface StandingWater {
   levelM(x: number, y: number): number | undefined;
   readonly tableM?: number;
   readonly windMS: readonly [x: number, y: number];
   readonly reachM?: number;
+  readonly sky?: SeaSky;
   readonly swells?: readonly SwellTrain[];
   bedM(x: number, y: number, fp: number): number;
   spring: SpringWater;

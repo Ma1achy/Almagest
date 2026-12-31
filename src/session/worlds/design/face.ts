@@ -23,6 +23,8 @@ export function designedFace(face: FaceName, base: Face<unknown>, take: Take): F
       if (face === 'weather' || face === 'clouds') {
         const { giantOf, giantWeather, giantClouds } = await import('./giant');
         if (giantOf(design, body)) return face === 'weather' ? giantWeather(asked, design, body) : giantClouds(asked, design, body, take);
+        const { openSeaOf, seaWeather, seaClouds } = await import('./sea-sky');
+        if (openSeaOf(design, body)) return face === 'weather' ? seaWeather(asked, design, body) : seaClouds(asked, design, body, take);
         if (face === 'weather') return base.of(asked);
       }
       if (face === 'clouds') return (await import('./clouds')).designClouds(asked, design, body, take);
