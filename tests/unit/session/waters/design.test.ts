@@ -68,3 +68,13 @@ it('ruffles the sea before the basalt columns as much as its land keeps, and lea
   expect(sea).toBeLessThan(0.03);
   expect(await slopes('kind-spring-air', 0, 52)).toBeLessThan(0.5 * sea);
 });
+
+it('carries the far swell of an open sea of the original', async () => {
+  const design = designNamed('kind-sea-breeze')!, opened = await designWaters({ address: design.address, moment: steps(0) }, design, design.body);
+  if (!opened.ok) throw new Error(JSON.stringify(opened.error));
+  const water = opened.value.at({ direction: unit(there({ R: 6.371e6, from: [0, 0] }, 0, 0, 0)), cellM: 0.02 });
+  if (!water.ok) throw new Error(JSON.stringify(water.error));
+  const { wave } = water.value;
+  expect(wave.swellSignificantHeightM).toBeCloseTo(0.8, 1);
+  expect(wave.modes.filter(m => Math.abs(2 * Math.PI / m.kPerM / 120 - 1) < 0.2).length).toBeGreaterThanOrEqual(12);
+});

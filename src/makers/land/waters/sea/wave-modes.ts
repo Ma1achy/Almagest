@@ -352,14 +352,13 @@ export function buildWaveModes(spec: {
       swNorm += wAz;
     }
     const invSwNorm = swNorm > 1e-9 ? 1 / swNorm : 0;
-    const omegaSw = dispersionOmegaRadS(deepState, kSw);
-    const periodSw = omegaSw > 1e-6 ? (2 * Math.PI) / omegaSw : 12;
 
     for (let ia = 0; ia < ANGLE_BINS; ia++) {
       const rayShare = swWeights[ia]! * invSwNorm;
       const modeHeightVar = ((dampedHs * shoaling) ** 2 / 16) * rayShare;
-      const modeSlopeVar = modeHeightVar * kSw * kSw;
-      addRay(kSw, (ia + rotation) * dTheta, modeHeightVar, modeSlopeVar, resWeight, omegaSw, periodSw, 800 + sIdx * 32 + ia);
+      const own = kSw * Math.exp(2 * sw.spectralWidth * (unitRandom(sIdx + WAVENUMBER_BINS, ia, 7, spec.seed) - 0.5));
+      const omega = dispersionOmegaRadS(deepState, own);
+      addRay(own, (ia + rotation) * dTheta, modeHeightVar, modeHeightVar * own * own, resWeight, omega, omega > 1e-6 ? (2 * Math.PI) / omega : 12, 800 + sIdx * 32 + ia);
     }
   }
 

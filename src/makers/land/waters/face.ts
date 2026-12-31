@@ -24,6 +24,7 @@ import type { IceReading } from './sea/ice';
 import type { AnnualWaterBudget, LevelReading, LocalClimateForLevel, RiverPlace } from './sea/level';
 import { readRunoff, type LakeReleaseAt, type RainForRunoff, type RiverRouting, type RiverRunoffReading } from './rivers/runoff';
 import type { StormSwellTrack } from './sea/storm-swell';
+import type { SwellTrain } from './light/spectrum';
 import { windBelts, type WindBelt } from './sea/swell';
 import type { WaveReading } from './sea/waves';
 import type { CrustSeamAtPlace } from './sea/zones';
@@ -47,6 +48,7 @@ export interface ClosedBasinSample {
   readonly salty: boolean;
   readonly spring?: SpringWater;
   readonly reachM?: number;
+  readonly swells?: readonly SwellTrain[];
 }
 
 export interface WatersSpatialIndex {

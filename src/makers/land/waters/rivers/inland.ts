@@ -2,6 +2,7 @@ import { hypot, positivePower } from '../../../../core/math/det';
 import { len, sub } from '../../../../core/math/vec';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { add, clamp, dot, noise, sat, scale, shown, smooth, unit } from '../../terrain/noise';
+import type { SwellTrain } from '../light/spectrum';
 import type { SpringWater } from '../face';
 import type { InlandWaterHit } from '../sea/level';
 
@@ -52,7 +53,7 @@ export interface InlandWaters {
   readonly rivers?: Float32Array;
   readonly lakes?: Float32Array;
   readonly spatialIndex?: { readonly cellsAcross: number; readonly start: Uint32Array; readonly list: Uint32Array };
-  readonly closedBasinAt?: (dir: Vector3) => { readonly closed: boolean; readonly levelM: number; readonly salty: boolean; readonly spring?: SpringWater; readonly reachM?: number } | undefined;
+  readonly closedBasinAt?: (dir: Vector3) => { readonly closed: boolean; readonly levelM: number; readonly salty: boolean; readonly spring?: SpringWater; readonly reachM?: number; readonly swells?: readonly SwellTrain[] } | undefined;
 }
 
 export const NO_INLAND: InlandWaterHit = { kind: 'none', baseLevelM: 0, baseDepthM: 0, dischargeM3S: 0, flowEastMS: 0, flowNorthMS: 0, salty: false, distanceToEdgeM: Infinity };
@@ -109,7 +110,7 @@ export function inlandWaterAt(
   if (closed?.closed && closed.levelM > 0) {
     const bedM = bedAt(dir);
     if (bedM < closed.levelM) {
-      return { hit: { ...NO_INLAND, kind: closed.spring ? 'pool' : 'closed-sea', spring: closed.spring, baseLevelM: closed.levelM, baseDepthM: closed.levelM - bedM, salty: closed.salty, distanceToEdgeM: closed.reachM ?? 0 }, riverInfluenceShare: 0 };
+      return { hit: { ...NO_INLAND, kind: closed.spring ? 'pool' : 'closed-sea', spring: closed.spring, swells: closed.swells, baseLevelM: closed.levelM, baseDepthM: closed.levelM - bedM, salty: closed.salty, distanceToEdgeM: closed.reachM ?? 0 }, riverInfluenceShare: 0 };
     }
   }
 

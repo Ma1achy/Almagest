@@ -4,6 +4,7 @@ import { molar } from '../../../makers/land/planet-sites/living/record';
 import { siteOf } from '../../../makers/land/planet-sites/site-place';
 import { recordedSite } from '../../../makers/land/terrain/site';
 import { openWaters, type SpringWater, type WaterReading } from '../../../makers/land/waters/face';
+import type { SwellTrain } from '../../../makers/land/waters/light/spectrum';
 import type { Waters } from '../../../makers/land/waters/gives';
 import type { Answer, PlaceAsked, Spot } from '../../../universe/address/faces';
 import type { Vector3 } from '../../../core/math/vec';
@@ -15,12 +16,12 @@ import type { Design } from './index';
 // source: ESTIMATE, a light air of 1 m/s, as the steam of cloud/land-kinds leans; the designs keep no weather of their own
 const LIGHT_AIR_MS = 1;
 
-interface WaterOfDesign extends PlacedWater { readonly spring?: SpringWater; readonly tableM?: number; readonly reachM?: number | undefined }
+interface WaterOfDesign extends PlacedWater { readonly spring?: SpringWater; readonly tableM?: number; readonly reachM?: number | undefined; readonly swells?: readonly SwellTrain[] | undefined }
 
 function standingWater({ land }: Sphere): WaterOfDesign | undefined {
   const site = land && siteOf(land.made), place = site && recordedSite(site.site, PAINT_UM), standing = place?.standing;
   if (!place || !standing) return;
-  return { level: 'pool', spring: standing.spring, windMS: standing.windMS, reachM: standing.reachM, tableM: standing.tableM,
+  return { level: 'pool', spring: standing.spring, windMS: standing.windMS, reachM: standing.reachM, swells: standing.swells, tableM: standing.tableM,
     bedM(direction, cellM) { const [x, y, here] = place.flat(direction); return here ? standing.bedM(x, y, cellM) : 0; },
     levelM(direction) { const [x, y, here] = place.flat(direction); return here ? standing.levelM(x, y) : undefined; } };
 }
@@ -39,7 +40,7 @@ export async function designWaters(asked: PlaceAsked, design: Design, body: stri
     climateAt: () => ({ warmthK: planet.warmth, windEastMS, windNorthMS, rainMYr: 0.5, currentWarmingK: 0, inlandShare: 1 }),
     ...water.level === 'pool' && { closedBasinAt(direction: Vector3) {
       const surfaceM = levelM(direction, 1);
-      return surfaceM === undefined ? undefined : { closed: true, levelM: surfaceM, salty: false, spring: water.spring, ...water.reachM !== undefined && { reachM: water.reachM } };
+      return surfaceM === undefined ? undefined : { closed: true, levelM: surfaceM, salty: false, spring: water.spring, ...water.reachM !== undefined && { reachM: water.reachM }, ...water.swells && { swells: water.swells } };
     } },
   });
   if (!opened.ok) return failed(watersFault(opened.error));

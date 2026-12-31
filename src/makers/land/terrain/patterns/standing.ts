@@ -13,7 +13,7 @@ export function standingWater(land: Land, water: NonNullable<Land['water']>, lif
   const { open } = water, slopesMS = windOfWaves(water.wave ?? 0);
   return {
     windMS: open?.windMS ?? [Math.max(0, slopesMS), 0],
-    ...open && { reachM: open.fetchM / 2 },
+    ...open && { reachM: open.fetchM / 2, swells: open.swells },
     ...water.flat !== undefined && { tableM: water.flat + liftM },
     levelM(x, y) {
       const levelM = water.level(x, y);

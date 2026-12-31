@@ -1,3 +1,4 @@
+import type { SwellTrain } from '../../waters/light/spectrum.ts';
 import type { Mixture } from '../../../../core/physics/matter/substances/tables/mixtures';
 import type { SkyKind, Water } from './light.ts';
 import type { DeadTrees } from '../site.ts';
@@ -12,6 +13,6 @@ export interface Land extends Shape {
   W?: number; H?: number;   spp?: number;    path?(t: number): Cam;
     backdrop?(x: number, y: number, z: number, o: Float64Array): void; own?(q: Place, o: Float64Array): void;
 }
-export interface OpenSea { readonly windMS: readonly [x: number, y: number]; readonly fetchM: number; readonly chlorophyllMgM3: number }
+export interface OpenSea { readonly windMS: readonly [x: number, y: number]; readonly fetchM: number; readonly chlorophyllMgM3: number; readonly swells: readonly SwellTrain[] }
 export interface Steam { dens(x: number, y: number, z: number, fp: number): number;    x: number; y: number; half: number; z0: number; top: number; far: number; near?: number; steps?: number; fine?: number; wind?: [number, number]; n?: number }
 export const BIG = 1e12;

@@ -1,3 +1,4 @@
+import type { SwellTrain } from '../light/spectrum';
 import type { SpringWater } from '../face';
 import { phase, rate, seconds, YEAR_S, type Moment } from '../../../../universe/time/clock';
 import { clamp, noise, sat, smooth } from '../../terrain/noise';
@@ -19,6 +20,7 @@ export interface InlandWaterHit {
   readonly salty: boolean;
   readonly distanceToEdgeM: number;
   readonly spring?: SpringWater;
+  readonly swells?: readonly SwellTrain[];
 }
 
 export interface LevelInputs {

@@ -238,7 +238,7 @@ export function sampleWaterPlace(
       { radiusM: world.radiusM, waterShare: world.waterShare, bedAt: bedFn },
       dir, east, north, effectiveStillM, climate.windEastMS, climate.windNorthMS, kind, distanceM,
     );
-    const swell = readSwell({
+    const swell = inland.swells ? succeeded({ source: 'climate' as const, trains: inland.swells }) : readSwell({
       dir, moment: momentNow, radiusM: world.radiusM, levelM: effectiveStillM, waterShare: world.waterShare,
       inlandShare: climate.inlandShare, gravityMS2: world.gravityMS2, airDensityKgM3: airDensity, liquid: worldLiquid,
       bedHeightM: bedFn,

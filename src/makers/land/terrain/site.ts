@@ -1,4 +1,5 @@
 import { broken, failed, succeeded, type Result } from '../../../core/result';
+import type { SwellTrain } from '../waters/light/spectrum';
 import type { Vector3 } from '../surfaces/core.ts';
 import { SPECTRA, sample, type Material } from '../surfaces/materials.ts';
 import type { SpringWater } from '../waters/face';
@@ -18,6 +19,7 @@ export interface StandingWater {
   readonly tableM?: number;
   readonly windMS: readonly [x: number, y: number];
   readonly reachM?: number;
+  readonly swells?: readonly SwellTrain[];
   bedM(x: number, y: number, fp: number): number;
   spring: SpringWater;
 }
