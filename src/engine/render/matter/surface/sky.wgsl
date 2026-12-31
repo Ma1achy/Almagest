@@ -28,7 +28,7 @@ fn skyColour(body: Atmosphere, eyeM: vec3f, ray: vec3f) -> vec4f {
     let columns = chordColumns(body, pointM, ray * stepM);
     var layer = vec3f(1.0);
     for (var j = 0u; j < body.stars; j++) {
-      let shaft = shaftAt(body, j, pointM, normalize(pointM), altitudeM);
+      let shaft = shaftAt(body, j, pointM, normalize(pointM), altitudeM, altitudeM);
       layer = pow(shaft.vertical, vec3f(columns));
       light += through * airLight(shaft, ray, layer);
     }

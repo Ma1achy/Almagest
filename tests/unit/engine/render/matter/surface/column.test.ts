@@ -12,7 +12,7 @@ ${reachableShader(shaft, ['shaftAt'])}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let body = Atmosphere(1,1,0,1,id.x * 4u,2u,1u,0u);
   let up = select(vec3f(0,0,1), vec3f(1,0,0), id.x == 4u);
-  result[id.x] = shaftAt(body,0u,vec3f(0.0),up,0.0).visible;
+  result[id.x] = shaftAt(body,0u,vec3f(0.0),up,0.0,0.0).visible;
 }`;
   const half = [0,0,50,Math.SQRT1_2];
   const away = [0,0,150,2];
@@ -30,7 +30,7 @@ it.runIf(able)('lets the Sun set for a mountain top where the ball hides it, and
 ${reachableShader(law, ['shaftAt'])}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let body = Atmosphere(1.7374e6,1,0,1,id.x * 2u,0u,1u,0u);
-  result[id.x] = shaftAt(body,0u,vec3f(0.0),vec3f(0,0,1),select(3000.0,0.0,id.x == 3u)).visible;
+  result[id.x] = shaftAt(body,0u,vec3f(0.0),vec3f(0,0,1),0.0,select(3000.0,0.0,id.x == 3u)).visible;
 }`;
     // source: cos a = R / (R + h), a peak of 3 km on the Moon sees 3.366 degrees below level
     const dip = Math.acos(1.7374e6 / 1.7404e6), far = 1.5e11;

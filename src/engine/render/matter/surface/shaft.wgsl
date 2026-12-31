@@ -54,7 +54,7 @@ fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, dip: f32,
 fn starStart(body: Atmosphere, star: u32) -> u32 {
   return body.first + body.spheres + star * (2u + 2u * body.angles + select(0u, 1u, body.angles > 0u));
 }
-fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32) -> Shaft {
+fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32, overlooksM: f32) -> Shaft {
   let start = starStart(body, star);
   let disc = bitcast<vec4f>(sunlight[start]);
   let power = sunlight[start + 1u];
@@ -63,8 +63,7 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   let radius = asin(clamp(disc.w / length(toSun), 0.0, 1.0));
   let elevation = dot(up, sun);
   // source: the sine of the angle by which the horizon of a ball lies below level for one who stands above it, cos a = R / (R + h)
-  let highM = max(altitudeM, 0.0);
-  let dip = sqrt(highM * (2.0 * body.radiusM + highM)) / max(body.radiusM + highM, 1.0);
+  let dip = sqrt(overlooksM * (2.0 * body.radiusM + overlooksM)) / max(body.radiusM + overlooksM, 1.0);
   var visible = discAbove(elevation + dip, sin(radius));
   var clear = 1.0;
   for (var i = 0u; i < body.spheres && clear > 0.0; i++) {
@@ -92,7 +91,7 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   let beam = mix(bitcast<vec4f>(sunlight[a]), bitcast<vec4f>(sunlight[a + 2u]), f);
   let spread = mix(bitcast<vec4f>(sunlight[a + 1u]), bitcast<vec4f>(sunlight[a + 3u]), f);
   // source: hydrostatic exponential column and Beer-Lambert attenuation
-  let through = pow(beam.xyz, vec3f(exp(-highM / body.scaleM)));
+  let through = pow(beam.xyz, vec3f(exp(-max(0.0, altitudeM) / body.scaleM)));
   let sky = spread.xyz * (1.0 - through) / max(vec3f(1e-7), 1.0 - beam.xyz);
   return Shaft(sun, radius, flux * through, visible, flux * clear * sky, beam.w,
     bitcast<vec4f>(sunlight[start + 2u * body.angles]).xyz, bitcast<vec4f>(sunlight[start + 2u * body.angles + 2u]).xyz);

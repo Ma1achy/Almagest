@@ -36,7 +36,7 @@ it.runIf(able)('gives the ground shader the same sky', () => {
 ${reachableShader(shaft, ['shaftAt', 'atmosphere'])}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let up = vec3f(sqrt(1.0 - sines[id.x] * sines[id.x]), 0.0, sines[id.x]);
-  result[id.x] = shaftAt(atmosphere(0u), 0u, ${MARS_M}.0 * up, up, 0.0).sky.y;
+  result[id.x] = shaftAt(atmosphere(0u), 0u, ${MARS_M}.0 * up, up, 0.0, 0.0).sky.y;
 }`, [sunlight, new Float32Array(sines), new Float32Array(sines.length)], sines.length);
   for (const [i, sine] of sines.entries()) expect(seen[i]! / over(sine).skyNmgy[1], `sine ${sine}`).toBeCloseTo(1, 1);
 });

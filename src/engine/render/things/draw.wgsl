@@ -176,7 +176,7 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
   var through = vec3f(1.0);
   var between = vec3f(0.0);
   for (var i = 0u; i < body.stars; i++) {
-    let shaft = shaftAt(body, i, pointM, up, altitudeM);
+    let shaft = shaftAt(body, i, pointM, up, altitudeM, altitudeM);
     let sun = vec3f(dot(ax, shaft.sun), dot(ay, shaft.sun), dot(az, shaft.sun));
     var clear = shaft.visible;
     if (i == 0u && clear > 0.0) { clear *= shadeShare(placedCells[item.cellIndex].frameIndex, c.fromEyeM, placedTurn(item, n)); }

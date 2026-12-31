@@ -297,5 +297,7 @@ fn pageShadow(sun: vec3f, start: u32) -> f32 {
     uv = clamp(next.uv, vec2f(0.0), vec2f(RELIEF_CELLS));
     along *= next.wider;
   }
-  return 1.0;
+  // source: beyond the ground at hand a ray that still falls is hidden if it passes under the ball
+  let falls = elevation < 0.0 && s * level / radiusM < -elevation;
+  return f32(!falls || radiusM * cos(elevation) >= pages[start].shell.w);
 }
