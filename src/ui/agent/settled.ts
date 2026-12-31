@@ -27,7 +27,7 @@ export function lateness(session: BareSession, rays = Infinity) {
   const { refusal } = session.gpu.faults;
   if (refusal) late.unshift(sayRefusal(refusal));
   if (flat.numbers.late && !late.length) late.push('picture work');
-  const works = flat.numbers.lightRounds >= rays ? flat.choosing : flat.waiting;
+  const works = flat.numbers.lightRounds >= rays ? flat.choosing || flat.adapting : flat.waiting;
   return { busy: works || session.changed && !session.uncapped, late };
 }
 
