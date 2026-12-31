@@ -146,7 +146,7 @@ export const interstellarJobs = {
       alone: galaxyWorker,
       // source: tests/unit/engine/render/galaxies, 512 a side with its shadows on a loaded M3
       estimateMs: 8000,
-      keep: 'galaxy-matter-5',
+      keep: 'galaxy-matter-6',
       hungMs: 120000,
       key: matterKey,
       run: runMatter,

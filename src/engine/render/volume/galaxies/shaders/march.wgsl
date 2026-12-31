@@ -144,7 +144,7 @@ fn galDraw(slot: u32) -> f32 {
 
 // source: e0d9805e3 stars.wgsl local_level, the grid that grows away from the middle of a galaxy, as its content does.
 fn galLevel(base: u32, p: vec3f) -> f32 {
-  let least = galHead(base, GALAXY_HEAD_MAP_EXTENTS).x / 2048.0;
+  let least = galHead(base, GALAXY_HEAD_MAP_EXTENTS).y / 2048.0;
   let unit = 1.0 / (61.44 * least);
   let up = 4.0 * abs(p.z) * unit;
   return least * clamp(max(max(abs(p.x), abs(p.y)) * unit, min(up, sqrt(8.0 * up))), 1.0, 32.0);

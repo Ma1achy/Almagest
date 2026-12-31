@@ -88,17 +88,23 @@ fn galOwnLayer(light: vec2f, tall: vec4f, lay: vec4f) -> vec4f {
   return vec4f(middle.x, high.x, middle.y, high.y);
 }
 
+fn galStarStand(base: u32, uv: vec2f, foot: f32, half: f32) -> vec4f {
+  let tall = galHeadU(base, GALAXY_HEAD_STAR_MAPS);
+  return galSampleMip(base + tall.x, tall.y, tall.z, uv, log2(max(foot * f32(tall.y) / (2.0 * half), 1.0)), false);
+}
+
 // source: e0d9805e3 stellar-field.wgsl disc_density, al_disc and stellar_emissivity. The star map holds old stars, knots, the skirt and middle-aged stars or the pattern of young ones, the layer map the planes and heights of gas and stars.
 fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32, keeps: vec4f) -> vec3f {
   let style = galHeadU(base, GALAXY_HEAD_PLACE).w;
   let accepted = (style & GAL_STYLE_ACCEPTED) != 0u;
   let h = galHead(base, GALAXY_HEAD_STELLAR_DISC).x;
-  let half = galHead(base, GALAXY_HEAD_MAP_EXTENTS).x;
+  let halves = galHead(base, GALAXY_HEAD_MAP_EXTENTS).xy;
+  let half = halves.x;
   let uv = (p.xy / half + 1.0) * 0.5;
   let inside = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
   let maps = galHeadU(base, GALAXY_HEAD_MAPS);
   let size = galHeadU(base, GALAXY_HEAD_MAP_SIZES);
-  let lay = galSampleLevel(base + maps.w, 0u, size.w, clamp(uv, vec2f(0.0), vec2f(1.0)), false);
+  let lay = galSampleLevel(base + maps.w, 0u, size.w, clamp((p.xy / halves.y + 1.0) * 0.5, vec2f(0.0), vec2f(1.0)), false);
   let r = length(p.xy);
   let z = p.z - lay.y;
   let spectra = colour + GALAXY_COLOUR_POPULATIONS;
@@ -109,7 +115,7 @@ fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32, keeps: vec
     let surf = galSampleMip(base + maps.z, size.y, size.z, uv, lod, false);
     var young = vec2f(0.0);
     if (surf.y + surf.z > 0.0) {
-      let own = galOwnLayer(surf.yz, galSampleMip(base + galHeadU(base, GALAXY_HEAD_STAR_MAPS).x, size.y, size.z, uv, lod, false), lay);
+      let own = galOwnLayer(surf.yz, galStarStand(base, uv, foot, half), lay);
       young = surf.yz * vec2f(galSheet(p.z - own.x, own.y, dz), galSheet(p.z - own.z, own.w, dz));
     }
     if (accepted) {
