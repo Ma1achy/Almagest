@@ -169,7 +169,8 @@ fn fur_light(fibre: TissueLight, to: vec3f, towardsViewer: vec3f) -> vec3f {
   let st = so / 1.55;
   let ct = sqrt(1.0 - st * st);
   let bent = sqrt(2.4025 - so * so) / co;
-  let gt = asin(clamp(fibre.film.z / bent, -1.0, 1.0));
+  let sg = fibre.film.z / bent;
+  let gt = asin(clamp(sg, -1.0, 1.0));
   let f0 = fur_front(co * cos(go));
   let f = f0 + (1.0 - f0) * 0.12 * wet;
   let k = min(fibre.spread.z, 0.95);
