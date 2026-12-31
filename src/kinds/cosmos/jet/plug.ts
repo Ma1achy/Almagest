@@ -5,6 +5,8 @@ export default {
   name: 'Jets and outflows',
   ticket: '143',
   reads: ['galaxy', 'holes', 'light', 'ages'],
+  jobs: async () => [(await import('./outflow/jobs')).flowJobs],
+  picture: { host: 'volume', open: async () => (await import('./outflow/part')).outflowHost() },
   world: {
     under: ['galaxies', 'stars'],
     open: async host => (await import('./view')).jetWorld(host),

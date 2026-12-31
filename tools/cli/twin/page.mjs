@@ -5,6 +5,7 @@ import { keepingDevice } from './device.mjs';
 import { fakePage } from './dom.mjs';
 import { bareQuery } from './query.mjs';
 import { workerPending } from './pending.mjs';
+import { pieceTimer } from './pieces.mjs';
 import { Worker as Thread } from 'node:worker_threads';
 import { bundle, bundled, workerBundle } from './bundle.mjs';
 import { pageHost } from '../remote.mjs';
@@ -80,6 +81,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
       const scope = scopes[id] = {
         onmessage: null,
         postMessage: (data, options) => {
+          pieces?.ended(data);
           const copy = structuredClone(data, options?.transfer ? { transfer: options.transfer } : undefined);
           (webTiles.delete(copy?.id) ? aside : later)(() => {
             if (!live.has(this)) return;
@@ -97,7 +99,8 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
         live.delete(this);
         this.onerror?.({ message, preventDefault() {} });
       };
-      this.send = data => (data?.source === 'web tiles' && webTiles.add(data.id) ? aside : later)(() => { if (!live.has(this)) return; try { scope.onmessage?.({ data }); } catch (e) { failed(e); } });
+      const pieces = name === 'crew.worker.ts' ? pieceTimer(flags.pieces) : undefined;
+      this.send = data => (data?.source === 'web tiles' && webTiles.add(data.id) ? aside : later)(() => { if (!live.has(this)) return; pieces?.begun(data); try { scope.onmessage?.({ data }); } catch (e) { failed(e); } });
       // What a worker throws after a wait ends that worker, not this server.
       scope.setTimeout = (f, ms, ...a) => setTimeout(() => { try { f(...a); } catch (e) { failed(e); } }, ms);
       this.waiting = waiting;

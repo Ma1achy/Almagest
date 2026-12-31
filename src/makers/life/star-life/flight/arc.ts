@@ -5,8 +5,6 @@ import type { ArcMagneticField, Vec3 } from '../growth/surface-noise';
 import { makeCloths, type Cloths } from '../growth/veil';
 import { Lines, addScaled3, cross3, dot3, length3, makeList, unit3 } from './field-lines';
 
-export type { Vec3 } from '../growth/surface-noise';
-
 export interface ArcAsk {
   readonly field: ArcMagneticField;
   readonly radiusM: number;

@@ -9,18 +9,21 @@ import kindWgsl from '../shaders/kind.wgsl?raw';
 import phaseWgsl from '../shaders/phase.wgsl?raw';
 import srgbWgsl from '../shaders/srgb.wgsl?raw';
 import drawWgsl from './draw.wgsl?raw';
-import apart from '../gpu/apart.wgsl?raw';
+import apart from '../../../core/physics/frames/apart.wgsl?raw';
 import headWgsl from './head.wgsl?raw';
 import { layoutsOf } from './layouts';
+import motionWgsl from '../../../makers/shared/motion/law.wgsl?raw';
+import windWgsl from './wind/bend.wgsl?raw';
 import shadeWgsl from './shade/sample.wgsl?raw';
 
 // source: matter/families/section.wgsl reads the rock that a fragment was cut from
 const ROCKS = ['layered', 'crystal'];
+const SWAY = reachableShader(motionWgsl, ['tree_sway_hz']);
 const PLACE = /\bKIND_/g;
 
 export function programCode(kind: AnyDrawnKind): string {
   const { row, piece } = layoutsOf(kind), name = wgslName(kind.id), films = /\bposed_film\b/.test(kind.gpu.wgsl);
-  return reachableShader([apart, srgbWgsl, phaseWgsl, sunlightWgsl, shaftWgsl, thinWgsl, `const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl,
+  return reachableShader([apart, srgbWgsl, phaseWgsl, sunlightWgsl, shaftWgsl, thinWgsl, SWAY, windWgsl, `const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl,
     matterCode(FAMILIES, new Set(kind.matter ?? ROCKS)), row.wgsl(name), piece.fields.length ? piece.wgsl(name + '_piece') : '', kind.gpu.wgsl,
     shadeWgsl, `fn film_posed() -> bool { return ${films ? 'posed_film' : 'false'}; }`, drawWgsl.replace(PLACE, name + '_')].join('\n'));
 }

@@ -4,7 +4,8 @@ import { STREAM_PHOTO_FGSTARS, STREAM_PHOTO_VARIATION } from '../../../../../uni
 import { isAccepted } from '../../generator';
 import * as accepted from '../../generator/catalogue';
 import { catalogueStars } from '../../generator/diffuse-stellar';
-import { BAR_Q, barPoint } from '../../physics/stellar/bar';
+import { barPoint } from '../../physics/stellar/bar';
+import { BAR_Q } from '../../physics/stellar/bar.twin';
 import { evalTngStellarPopulation } from '../../subsystems/disc/features';
 import { evalDiscWarpZ } from '../../subsystems/disc/warp';
 import {

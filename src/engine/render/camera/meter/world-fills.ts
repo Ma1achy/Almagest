@@ -15,9 +15,10 @@ export function bodiesFromEye(scene: BodyScene, camera: CameraState, frames: Fli
   // source: e0d9805e3 src/engine/body/frame.ts, the metres of a system are too coarse close to a sphere
   const at = cameraPlace(camera, frames), home = sameFrame(commonFrame(at.frame, scene.frame), scene.frame) ? at.frame : scene.frame;
   const eye = convert(at, home).offset, axes = viewAxes(camera, frames, home);
-  return scene.spheres.filter(sphere => isLit(sphere) || shines(sphere)).map(sphere => {
-    const centre = convert(positionAt(scene.frame, sphere.position), home).offset, way = each(i => (centre[i]! - eye[i]!) / 1e3);
-    return { eyeKm: each(i => dot(axes[i]!, way)), radiusKm: bodyRadiusM(sphere) / 1e3, lit: isLit(sphere) };
+  return scene.spheres.filter(sphere => isLit(sphere) || shines(sphere)).flatMap(sphere => {
+    const centre = convert(positionAt(scene.frame, sphere.position), home).offset, way = each(i => (centre[i]! - eye[i]!) / 1e3), eyeKm = each(i => dot(axes[i]!, way)), { outflow } = sphere;
+    const body = { eyeKm, radiusKm: bodyRadiusM(sphere) / 1e3, lit: isLit(sphere), flows: false };
+    return outflow ? [body, { eyeKm, radiusKm: outflow.lengthUnit * outflow.unitM / 2e3, lit: false, flows: true }] : [body];
   });
 }
 

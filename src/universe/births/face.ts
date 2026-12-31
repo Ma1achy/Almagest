@@ -41,14 +41,11 @@ import type {
 } from './types';
 
 export * from './types';
-export { evaluateDoublePlanet, nestedWorldPairFrames, worldPairsAt, type DoublePlanetQuery } from './doubles';
+export { evaluateDoublePlanet, nestedWorldPairFrames, worldPairsAt } from './doubles';
 export { drifterAtCell, drifterCellOf, driftersInCellNeighborhood, DRIFTER_RANK_OFFSET } from './drifters';
 export { bareHistoryEpochs, birthMomentOf, momentAtAgeMyr, ageMyrAtMoment } from './history';
-export { birthDiscGrainMix, grainProfileAt, iceLinesAt, midplaneTemperatureK } from './grains';
+export { birthDiscGrainMix } from './grains';
 export { causalRingsOf } from './satellites/rings';
-export { livingMoonsAt } from './satellites/moons';
-export { deadSunWorldsOf, trojansAt } from './satellites/company';
-export { beltLevelBundleAt, discLevelBundleAt } from './levels';
 
 interface ResolvedSpecTarget {
   readonly kind: 'spec';

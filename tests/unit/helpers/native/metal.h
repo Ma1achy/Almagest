@@ -16,7 +16,10 @@
 #define threadgroup
 typedef uint32_t uint; typedef unsigned char uchar; typedef unsigned short ushort;
 #define VEC(T) typedef T T##2 __attribute__((ext_vector_type(2))); typedef T T##3 __attribute__((ext_vector_type(3))); typedef T T##4 __attribute__((ext_vector_type(4)));
-VEC(float) VEC(int) VEC(uint) VEC(bool)
+VEC(float) VEC(int) VEC(uint)
+// source: OURS, measured on Apple clang 21: with -O2 a row of three packed bools reads its neighbours' truths, so each truth has a byte of its own
+#define TRUTH signed char
+typedef TRUTH bool2 __attribute__((ext_vector_type(2))); typedef TRUTH bool3 __attribute__((ext_vector_type(3))); typedef TRUTH bool4 __attribute__((ext_vector_type(4)));
 template <class V> struct Of; template <class V> constexpr int N = 0;
 #define OF(T) template <> struct Of<T##2> { typedef T E; typedef int2 I; typedef bool2 B; }; template <> struct Of<T##3> { typedef T E; typedef int3 I; typedef bool3 B; }; template <> struct Of<T##4> { typedef T E; typedef int4 I; typedef bool4 B; }; template <> constexpr int N<T##2> = 2; template <> constexpr int N<T##3> = 3; template <> constexpr int N<T##4> = 4;
 OF(float) OF(int) OF(uint) OF(bool)
@@ -32,6 +35,11 @@ inline uint ctz(uint x) { return x ? __builtin_ctz(x) : 32; }
 typedef uint atomic_uint;
 enum memory_order { memory_order_relaxed };
 inline uint atomic_fetch_add_explicit(volatile atomic_uint* at, uint more, memory_order) { return __atomic_fetch_add(at, more, __ATOMIC_RELAXED); }
+inline uint atomic_fetch_max_explicit(volatile atomic_uint* at, uint least, memory_order) {
+  uint was = __atomic_load_n(at, __ATOMIC_RELAXED);
+  while (was < least && !__atomic_compare_exchange_n(at, &was, least, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+  return was;
+}
 inline float atan2(float y, float x) { return std::atan2(y, x); }
 using ::float2; using ::float3; using ::float4; using ::int2; using ::int3; using ::int4; using ::uint2; using ::uint3; using ::uint4; using ::bool2; using ::bool3; using ::bool4;
 #define EACH template <class V, int n = N<V>, class = std::enable_if_t<(n > 0)>>
@@ -42,6 +50,8 @@ ONE(sinh, std::sinh(x)) ONE(cosh, std::cosh(x)) ONE(asin, std::asin(x)) ONE(asin
 template <class T> static inline T abs(T x) { if constexpr (std::is_arithmetic_v<T>) return x < 0 ? -x : x; else { T o; for (int i = 0; i < N<T>; i++) o[i] = x[i] < 0 ? -x[i] : x[i]; return o; } }
 #define TWO(f, e) static inline float f(float a, float b) { return e; } static inline uint f(uint a, uint b) { return e; } static inline int f(int a, int b) { return e; } EACH static inline V f(V u, V v) { V o; for (int i = 0; i < n; i++) { auto a = u[i], b = v[i]; o[i] = e; } return o; }
 TWO(max, a > b ? a : b) TWO(min, a < b ? a : b)
+static inline float frexp(float x, int& e) { return std::frexp(x, &e); } EACH static inline V frexp(V x, typename Of<V>::I& e) { V o; for (int i = 0; i < n; i++) { int k; o[i] = std::frexp(x[i], &k); e[i] = k; } return o; }
+static inline float ldexp(float x, int e) { return std::ldexp(x, e); } EACH static inline V ldexp(V x, typename Of<V>::I e) { V o; for (int i = 0; i < n; i++) o[i] = std::ldexp(x[i], e[i]); return o; }
 static inline float pow(float a, float b) { return std::pow(a, b); } EACH static inline V pow(V a, V b) { V o; for (int i = 0; i < n; i++) o[i] = std::pow(a[i], b[i]); return o; }
 template <class T, class A, class B> static inline T clamp(T x, A a, B b) { return min(max(x, (T)a), (T)b); }
 template <class T, class S> static inline T mix(T a, T b, S t) { return a + (b - a) * t; }

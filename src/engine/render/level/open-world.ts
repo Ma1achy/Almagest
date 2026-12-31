@@ -25,6 +25,7 @@ export interface OpenWorld {
   readonly late?: readonly string[];
   readonly faults?: readonly string[];
   readonly count?: number;
+  readonly leftOut?: number;
   readonly held?: unknown;
   prime?(place: PlaceAsked): void;
   begin?(request: BareRequest): void;

@@ -238,4 +238,4 @@ export function insideInputFromBody(system: StarSystem, body: Body): InsideBodyI
 }
 
 export * from './records';
-export { SOLAR_ORBIT_AU, SOLAR_SYSTEM_PRESETS, solarDistanceM } from './presets';
+export { SOLAR_SYSTEM_PRESETS, solarDistanceM } from './presets';

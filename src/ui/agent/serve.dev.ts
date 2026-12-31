@@ -37,7 +37,7 @@ export function placeOf(session: BareSession) {
 
 function state(session: BareSession) {
   const { camera, debug, travel } = session;
-  return { view: selectedView(session), seconds: session.clock.seconds, uncapped: session.uncapped, held: session.held, late: session.flat?.numbers.late ?? 0, coming: session.flat?.numbers.coming ?? 0, debug,
+  return { view: selectedView(session), seconds: session.clock.seconds, uncapped: session.uncapped, held: session.held, late: session.flat?.numbers.late ?? 0, coming: session.flat?.numbers.coming ?? 0, leftOut: session.flat?.answer?.reading.leftOut ?? 0, debug,
     camera: { widthPx: camera.width, heightPx: camera.height, ...moves.poseOf(session) },
     system: travel ? { body: travel.target || null, bodies: travel.targets.map(b => b.id) } : null };
 }
@@ -46,7 +46,7 @@ export function frameCounts(session: BareSession) {
   const flat = session.flat;
   if (!flat) usage('The graphics device is not open yet. Ask again');
   return { numbers: { ...flat.numbers }, startup: { ...flat.startup }, host: { ...flat.host.stats }, bytes: flat.host.bytes,
-    chosen: flat.answer?.reading.chosen ?? {}, late: flat.numbers.late, coming: flat.numbers.coming, errors: flat.numbers.error ? flat.numbers.error.split('\n') : [] };
+    chosen: flat.answer?.reading.chosen ?? {}, late: flat.numbers.late, coming: flat.numbers.coming, leftOut: flat.answer?.reading.leftOut ?? 0, errors: flat.numbers.error ? flat.numbers.error.split('\n') : [] };
 }
 
 const settingsOf = (session: BareSession) => session.travel?.obs ?? session.obs;

@@ -1,7 +1,7 @@
 // source: cloud/studio-peoples 5d73eeda0 studio-peoples/parts.ts
 import { type Vector3, Mesh, Rand, TAU, add, courses, cross, dot, len, mad, mix, noise as wide, scale, sheet, shell, smooth, stone, sub, tube, unit } from '../town-plans/shape.ts';
 import { net } from '../island-ecology/net.ts';
-import { type Lot, type Num, type Vars, val, cosd, sind } from './say.ts';
+import { type Lot, type Num, val, cosd, sind } from './say.ts';
 export { Mesh, type Vector3 };
 export const noise = (x: number, y: number, z: number, s: number): number => 0.38 * wide(x, y, z, s);
 export interface Glow { p: Vector3; r: number; i: Vector3 }
@@ -39,4 +39,4 @@ export const PARTS: Record<string, Maker> = {
     const put = (L: number[][], mat: number, t: Vector3) => PARTS.body!(M, { ...o, mat, tint: t, n: (k, d) => k === 'cell' ? cell : k === 'blend' ? bl : d, aa: () => L }); put(hipB, o.other('legmat'), o.tint); put(coat, o.other('coat'), o.tint); put(bare, o.other('skin'), [1, 1, 1]); const cap = o.n('cap', 0); if (cap) { const c = add(mad(mad(add(hc, [0, 0, dz]), fw, -0.22 * hd), hu, 0.28 * hd), [0, 0, 0]); PARTS.ball!(M, { ...o, mat: o.other('capmat'), tint: o.tint, n: (k, d) => k === 'r' ? hd * (0.98 + cap) : k === 'n' ? 9 : k === 'rough' ? 0.08 : d, a: (_, d) => d.length ? [...c] : d }); } const eye = o.other('eye'); for (const s of [1, -1]) { const e = add(mad(mad(add(hc, [0, 0, dz]), fw, hd * 0.82), hu, hd * 0.12), [0, s * hd * 0.42, 0]); PARTS.ball!(M, { ...o, mat: eye, tint: [1, 1, 1], n: (k, d) => k === 'r' ? hd * 0.17 : k === 'n' ? 5 : d, a: (_, d) => d.length ? [...e] : d }); } },
   body: (M, o) => { const B = o.aa('bones', [[0, 0, 0.5, 0, 0, 1, 0.2, 0.15]]), k = o.n('blend', 0.05), cell = o.n('cell', 0.04); const lo: Vector3 = [1e9, 1e9, 1e9], hi: Vector3 = [-1e9, -1e9, -1e9]; for (const b of B) for (let i = 0; i < 3; i++) { const r = Math.max(b[6]!, b[7] ?? b[6]!) + 2 * cell; lo[i] = Math.min(lo[i]!, b[i]! - r, b[i + 3]! - r); hi[i] = Math.max(hi[i]!, b[i]! + r, b[i + 3]! + r); } const f = (x: number, y: number, z: number): number => { let s = 0, best = -1e9; for (const b of B) { const dx = b[3]! - b[0]!, dy = b[4]! - b[1]!, dz = b[5]! - b[2]!, q = dx * dx + dy * dy + dz * dz, t = q > 1e-12 ? Math.min(1, Math.max(0, ((x - b[0]!) * dx + (y - b[1]!) * dy + (z - b[2]!) * dz) / q)) : 0, d = mix(b[6]!, b[7] ?? b[6]!, t) - Math.hypot(x - b[0]! - t * dx, y - b[1]! - t * dy, z - b[2]! - t * dz); best = Math.max(best, d); s += Math.exp(Math.max(-40, d / k)); } return best < -6 * k ? best : k * Math.log(s); }; const Q = net(f, { lo, hi, cell, steep: 1.3, rough: 0, mat: o.mat }); M.add(Q, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], o.tint); },
 };
-void TAU; void dot; void smooth; void val; export type { Vars };
+void TAU; void dot; void smooth; void val;

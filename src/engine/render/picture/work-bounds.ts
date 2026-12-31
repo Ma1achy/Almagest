@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import { failed, succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
 
@@ -130,6 +131,10 @@ export const PASS_WORK_BOUNDS: readonly PassWorkBound[] = [
   { pass: 'galaxyLightBands', maxWorkPerInvocation: '432 reads of the moments', maxWorkPerDispatch: '4096 cells, 12 dispatches, eight a frame' },
   { pass: 'shellOfNebula', maxWorkPerInvocation: '<=121 neighbour reads or <=70 octaves of noise', maxWorkPerDispatch: '512 x 512 texels of shape or 256 x 256 of light, <=340 dispatches in two submissions, once a shell' },
   { pass: 'resolvePicture', maxWorkPerInvocation: '<=90 neighbours (stride<=4), twice where all of them hold only light of their own, 1 history write and 1 surface composition', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
+  { pass: 'showNewHits', maxWorkPerInvocation: '<=72 neighbours, 1 surface composition', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
+  { pass: 'carryPicture', maxWorkPerInvocation: '9 hits and 16 pixels of the last picture', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
+  { pass: 'takeLook', maxWorkPerInvocation: '9 neighbours for the look and 9 for the picture carried on', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
+  { pass: 'showMean', maxWorkPerInvocation: '1 pixel', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'meterClear', maxWorkPerInvocation: '1 atomic store', maxWorkPerDispatch: '260 words' },
   { pass: 'meterBins', maxWorkPerInvocation: `<=${METER_BLOCK_PX * METER_BLOCK_PX} pixel reads + run-length coalesced bin atomics`, maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'meterSolve', maxWorkPerInvocation: '256 histogram bins', maxWorkPerDispatch: '1 workgroup' },
@@ -241,9 +246,11 @@ function splitWide(tileCount: number, wideCap: number): DispatchChunk[] {
 }
 
 // source: bin.wgsl, the words that follow the counters of the tiles
-export const BIN_TOTAL_WORDS = 7;
+export const BIN_TOTAL_WORDS = 8;
 export const raysLeftAt = (tileCount: number) => 4 * tileCount + 5;
-export interface LightLost { readonly entries: number; readonly points: number; readonly cutRays: number; readonly fullRays: number }
+// source: resolve.wgsl, after the counters of the tiles and pixels: how many pixels are infinite or no number, and the last of them; the rays that pass on and their steps through galaxies; those that end on a solid and theirs; all steps behind the air or water of a body
+export const TAIL_WORDS = 7;
+export interface LightLost { readonly entries: number; readonly points: number; readonly cutRays: number; readonly fullRays: number; readonly unsound?: { readonly pixels: number; readonly x: number; readonly y: number } }
 export function lightLost(totals: ArrayLike<number>, { maxWidePrims }: Pick<BinLayout, 'maxWidePrims'>): LightLost {
   return { entries: totals[3]! + Math.max(0, totals[2]! - maxWidePrims), points: totals[4]!, cutRays: totals[5]!, fullRays: totals[6]! };
 }
@@ -251,10 +258,14 @@ export function lightLost(totals: ArrayLike<number>, { maxWidePrims }: Pick<BinL
 const LEFT_OUT = 'Light left out for want of room: ';
 export const sayLost = ({ entries, points, cutRays, fullRays }: LightLost) => entries + points + cutRays + fullRays
   ? LEFT_OUT + [entries && entries + ' entries in the lists of the tiles', points && points + ' points in the pixels', cutRays && 'the end of ' + cutRays + ' rays that took all their steps', fullRays && 'the farther lights of ' + fullRays + ' rays'].filter(Boolean).join(' and ') : '';
+const UNSOUND = 'Light that is infinite or no number: ';
 export function tellLost(faults: string[], lost: LightLost): void {
-  const now = sayLost(lost), at = faults.findIndex(fault => fault.startsWith(LEFT_OUT));
-  if (at >= 0) faults.splice(at, 1);
-  if (now) faults.push(now);
+  const { unsound } = lost;
+  for (const [start, now] of [[LEFT_OUT, sayLost(lost)], [UNSOUND, unsound ? `${UNSOUND}${unsound.pixels} pixels, one at ${unsound.x} ${unsound.y}` : '']] as const) {
+    const at = faults.findIndex(fault => fault.startsWith(start));
+    if (at >= 0) faults.splice(at, 1);
+    if (now) faults.push(now);
+  }
 }
 
 export function planBinDispatches(layout: BinLayout): BinPlan {
@@ -349,6 +360,8 @@ export const FIRST_RAYS = 24;
 const FIRST_WORLD_RAYS = 16;
 // source: MEASURED before two galaxies at 960 x 600 (30 and 31 December 2026), a pass waits 15 to 25 ms for its slowest ray: one tile took 20 ms, and seventy of them 17; OURS, the share of the shortest batch that may be such a wait, and the growth after three batches that did little but wait: two tiles where there was one
 const CLIMB = 2.1, CLIMB_JUDGED = 3, WAIT_MS = 30, WAIT_SHARE = .9;
+// source: OURS, beside a world two of the dearest tiles, 27 ms each, are still under the guard
+const WORLD_CLIMB_TILES = 2;
 // source: OURS, the longest that one pass is meant to take
 const PASS_MS = 28;
 // source: OURS, a processor has no other work to give way to, and each frame costs it more than its rays do
@@ -359,7 +372,6 @@ const TIMED_RAYS = 2 ** 21, TIMED_PASS_RAYS = 2 ** 16, TIMES_KEPT = 512;
 // source: OURS, a tile that got fewer rays than this in one visit has not shown what its dearest cost
 const SHOWN_RAYS = 12;
 
-/** Tiles side by side, counted from the left and the top of the frame. */
 export interface TileArea { readonly left: number; readonly top: number; readonly wide: number; readonly high: number }
 
 export function tilesUnder(rects: readonly (readonly [left: number, top: number, right: number, bottom: number])[], tilePx: number): TileArea {
@@ -370,17 +382,15 @@ export function tilesUnder(rects: readonly (readonly [left: number, top: number,
 export interface TileRun { readonly first: number; readonly count: number }
 // source: OURS, what a view cost is known when the eye's work comes back to it from a place of new matter
 const VIEWS_KEPT = 4;
-export interface SentTiles extends TileRun { readonly view: number; readonly rays: number; readonly perTile: number; readonly fineness: number; readonly passes: readonly TileRun[] }
+export interface SentTiles extends TileRun { readonly view: number; readonly rays: number; readonly perTile: number; readonly fineness: number; readonly passes: readonly TileRun[]; readonly full?: boolean }
 
 // source: MEASURED natively in the disc of a galaxy (31 December 2026), a ray 8 pixels wide reads the gas 1.7 times as often as one of 16, one of a pixel 1.9 times as often as one of 8; the rays of the rounds take steps half as long
 const FINER_COST = 2;
 export const finenessOf = ({ stride, rays }: Pick<RaySweep, 'stride' | 'rays'>, round: number) => round ? 4 : rays === 'next' ? 3 : Math.min(3, 4 - Math.log2(stride));
 
-/** What a ray of a tile costs beside one of an empty tile, by the place of the tile in the order of the sweep. */
 export type TileWeight = (place: number) => number;
 const EVEN: TileWeight = () => 1;
 
-/** The tiles from `first` on that fit in `rays` together, and one at least. */
 export function fitting({ first, count }: TileRun, raysPerTile: number, rays: number, weight: TileWeight): TileRun & { readonly rays: number } {
   let sum = weight(first) * raysPerTile, n = 1;
   for (; n < count; n++) {
@@ -404,10 +414,8 @@ export function passesOf({ first, count }: TileRun, raysPerTile: number, weight 
 export const raysPerTile = (tilePx: number, stride: number) => Math.max(1, Math.floor(tilePx / stride)) ** 2;
 
 export type LiveStride = 16 | 8 | 4 | 2 | 1;
-/** One visit to all tiles. `missing` puts a ray in each block of `stride` pixels a side that holds none, `next` one more in each block. */
 export interface RaySweep { readonly stride: LiveStride; readonly rays: 'missing' | 'next'; readonly share: number }
 
-/** The sweeps that give each pixel its ray. The first is a whole picture within `rays` where that can be, and no tile gets more than sixteen rays at once but in a frame that fits as a whole. */
 export function raySweeps(tiles: number, tilePx: number, finest: 4 | 2 | 1, rays: (perTile: number) => number): RaySweep[] {
   const fits = ([1, 2, 4, 8, 16] as const).find(stride => stride >= finest && tiles * raysPerTile(tilePx, stride) <= rays(raysPerTile(tilePx, stride))) ?? 16;
   const last = Math.min(fits, 4) as 4 | 2 | 1;
@@ -415,7 +423,9 @@ export function raySweeps(tiles: number, tilePx: number, finest: 4 | 2 | 1, rays
   return [...covers, ...Array.from({ length: last * last - 1 }, (): RaySweep => ({ stride: last, rays: 'next', share: 1 }))];
 }
 
-/** How far the order of the tiles goes from one to the next, so that any share of them lies all over the frame. */
+/** The sweeps with which a place is whole: each block of the last of them has a ray. */
+export const coverSweeps = (sweeps: readonly RaySweep[]) => sweeps.filter(({ rays }) => rays === 'missing').length;
+
 export function tileSpread(tiles: number): number {
   const shares = (a: number, b: number): number => b ? shares(b, a % b) : a;
   let step = Math.max(1, Math.round(tiles * GOLDEN));
@@ -423,10 +433,11 @@ export function tileSpread(tiles: number): number {
   return step;
 }
 
+// source: MEASURED at 480 x 300 above a sea world (31 December 2026), a batch of one tile took 8 to 15 ms for half a minute and then 35 to 60 for another ten seconds, the same tiles by the same program: what took so long in the good time stays under the guard in the bad one
+const SEEN_MS = 26;
 interface BatchTime { readonly rays: number; readonly ms: number; readonly count: number; readonly perTile: number; readonly fineness: number }
 export interface NextRays { readonly fineness: number; readonly tiles: number; readonly stands: boolean }
 
-/** The rays of a frame, each counted by the weight of its tile. Any run of tiles in their spread order is a fair sample of the picture, so what one batch cost for each ray tells what the next will. */
 export class TileBatch {
   private key?: string;
   view = 0;
@@ -434,21 +445,21 @@ export class TileBatch {
   private worlds = false;
   private times: readonly BatchTime[] = [];
   private coming: NextRays = { fineness: 0, tiles: Infinity, stands: false };
-  private readonly left = new Map<string, readonly BatchTime[]>();
+  private seen: BatchTime[] = [];
+  private readonly left = new BoundedMap<string, { readonly times: readonly BatchTime[]; readonly seen: BatchTime[] }>(VIEWS_KEPT);
 
   constructor(private readonly stamped: boolean, private readonly processor = false) {}
 
-  /** `key` is all that may change the cost at once: the matter, the programs, the size, and jumps of the eye. `worlds`: air or water stand near the eye, whether their program is there yet or not. */
   open(key: string, volumes: boolean, worlds = false): void {
     if (this.key === key) return;
-    if (this.key !== undefined) this.left.set(this.key, this.times);
+    const known = this.left.get(key) ?? { times: [], seen: [] };
+    this.left.delete(key);
+    if (this.key !== undefined) this.left.set(this.key, { times: this.times, seen: this.seen });
     this.key = key;
     this.volumes = volumes;
     this.worlds = worlds;
     this.view++;
-    this.times = this.left.get(key) ?? [];
-    this.left.delete(key);
-    if (this.left.size > VIEWS_KEPT) this.left.delete(this.left.keys().next().value!);
+    ({ times: this.times, seen: this.seen } = known);
   }
 
   comes(next: NextRays): void { this.coming = next; }
@@ -464,7 +475,7 @@ export class TileBatch {
     // source: Poisson, dear tiles come by chance: the mean with 2.2 times its deviation stays under the limit
     const chance = dear * (stands ? STANDING_DEVIATIONS : DEVIATIONS) ** 2 / 4, aimMs = (Math.sqrt(chance + Math.max(1, BATCH_REACH_MS - wait * this.priced({ ...recent.at(-1)!, ms: 1 }))) - Math.sqrt(chance)) ** 2;
     const most = BATCH_LATE_MS / Math.max(...latest.map(one => this.priced(one) / one.rays));
-    const few = Math.max(...latest.map(one => one.rays)), climbs = !this.worlds && visits === 1 && few <= CLIMB * perTile && latest.every(one => one.ms <= WAIT_MS + 5) ? CLIMB * few : 0;
+    const few = Math.max(...latest.map(one => one.rays)), climbs = visits === 1 && few <= CLIMB * perTile && latest.every(one => one.ms <= WAIT_MS + 5) ? Math.min(CLIMB * few, this.worlds ? WORLD_CLIMB_TILES * perTile : Infinity) : 0;
     return Math.max(1, Math.min(stands ? TIMED_RAYS : estimate, BATCH_GROWTH * Math.max(...recent.map(one => one.rays)), Math.max(climbs, Math.min(most, aimMs * pace))));
   }
 
@@ -479,7 +490,6 @@ export class TileBatch {
 
   private pace(recent: readonly BatchTime[], wait: number): number {
     const rays = recent.reduce((sum, one) => sum + one.rays, 0), ms = recent.reduce((sum, one) => sum + this.priced(one, wait), 0);
-    // the few rays at the end of a sweep wait as long as many, and say little when that is short
     const speaks = [...recent].reverse().find(one => one.rays * recent.length * 2 >= rays || this.priced(one) > BATCH_LATE_MS / 3) ?? recent.at(-1)!;
     return Math.min(rays / ms, speaks.rays / this.priced(speaks, wait));
   }
@@ -505,21 +515,45 @@ export class TileBatch {
     return Math.min(feared, Math.max(0, ...visit.map(one => (this.priced(one, wait) - least * one.rays) / one.perTile)));
   }
 
+  // source: OURS, the places of a sweep come in one order, so a run of them takes at most as long as the batches that held them before took together, whatever each of them waited; within one such batch the shares are taken as even
+  private known(first: number, tiles: number, perTile: number, mostMs: number): number {
+    let sum = 0, at = first;
+    while (at < first + tiles) {
+      const one = this.seen[at];
+      if (!one) break;
+      let end = at + 1;
+      while (end < first + tiles && this.seen[end] === one) end++;
+      const ms = this.priced(one) * Math.max(1, perTile / one.perTile);
+      if (sum + ms > mostMs) {
+        if (at === first && ms <= BATCH_LATE_MS) at += Math.min(end - at, Math.floor(one.count * mostMs / ms));
+        break;
+      }
+      sum += ms;
+      at = end;
+    }
+    return at - first;
+  }
+
   get timed(): boolean { return this.times.length > 0; }
 
   leaves(perTile: number, estimate: number, sent: readonly SentTiles[]): number {
-    return this.room(perTile, estimate, sent.length + 1) - sent.reduce((sum, { rays }) => sum + rays, 0);
+    return sent.some(({ full }) => full) ? 0 : this.room(perTile, estimate, sent.length + 1) - sent.reduce((sum, { rays }) => sum + rays, 0);
   }
 
   next(first: number, tiles: number, perTile: number, estimate: number, weight = EVEN, sent: readonly SentTiles[] = []): SentTiles {
     const run = fitting({ first, count: tiles }, perTile, this.leaves(perTile, estimate, sent), weight);
-    const latest = this.times.slice(-CLIMB_JUDGED), least = this.worlds ? FIRST_WORLD_RAYS : PASS_RAYS;
+    const known = this.stamped && this.worlds && this.coming.stands && !sent.length ? this.known(first, tiles, perTile, SEEN_MS) : 0;
+    if (known > run.count) return { first, count: known, rays: fitting({ first, count: known }, perTile, Infinity, weight).rays, view: this.view, perTile, fineness: this.coming.fineness, passes: [{ first, count: known }], full: true };
+    const latest = this.times.slice(-CLIMB_JUDGED), least = this.worlds ? Math.max(FIRST_WORLD_RAYS, run.count <= WORLD_CLIMB_TILES ? run.rays : 0) : PASS_RAYS;
     const most = latest.length ? Math.min(TIMED_PASS_RAYS, Math.max(least, PASS_MS / Math.max(...latest.map(one => this.priced(one) / one.rays)))) : least;
     return { ...run, view: this.view, perTile, fineness: this.coming.fineness, passes: this.stamped ? passesOf(run, perTile, weight, most) : [{ first, count: run.count }] };
   }
 
-  told({ view, rays, count, perTile, fineness }: Pick<SentTiles, 'view' | 'rays' | 'count' | 'perTile' | 'fineness'>, passMs: readonly number[]): void {
+  told({ view, first, rays, count, perTile, fineness, full }: Pick<SentTiles, 'view' | 'first' | 'rays' | 'count' | 'perTile' | 'fineness' | 'full'>, passMs: readonly number[]): void {
     const ms = passMs.reduce((sum, one) => sum + one, 0);
-    if (this.stamped && view === this.view && ms > 0 && passMs.every(one => one >= 0)) this.times = [...this.times, { rays, ms, count, perTile, fineness }].slice(-TIMES_KEPT);
+    if (!this.stamped || view !== this.view || !(ms > 0) || !passMs.every(one => one >= 0)) return;
+    const time = { rays, ms, count, perTile, fineness };
+    if (!full) this.times = [...this.times, time].slice(-TIMES_KEPT);
+    for (let at = first; at < first + count; at++) this.seen[at % this.coming.tiles] = time;
   }
 }

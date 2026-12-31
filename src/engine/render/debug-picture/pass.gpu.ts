@@ -1,3 +1,4 @@
+import { AsideViews } from './aside.gpu';
 import type { MarkOverlay, MarkView } from '../../../core/plugs/views';
 import type { OverlayRows } from './marks';
 import type { openMarks } from './marks/pass.gpu';
@@ -151,6 +152,8 @@ export class FlatHost implements Host<FlatFrame> {
   }
   get adapting() { return !!this.screenMode && !!this.instrument?.reading.look?.following; }
   get lightWaiting() { return this.marksOpening || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
+  get lightGathers() { return !!this.screenMode && !!this.screen?.gathers; }
+  get lightTableComes() { return !!this.screenMode && !!this.screen?.tableComes; }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }
   get lightStats() { return this.screen?.stats; }
   instrument?: ChosenInstrument;
@@ -199,6 +202,7 @@ export class FlatHost implements Host<FlatFrame> {
   private constructor(private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement,
     context: GPUCanvasContext, private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
     this.webMarks = new WebMarks(device);
+    this.aside = new AsideViews(device);
     this.context = context;
     context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
     this.passes = new FlatPasses(overlay);
@@ -384,14 +388,19 @@ export class FlatHost implements Host<FlatFrame> {
     const colour = this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
-    this.occluders = undefined;
+    const keepsHits = this.screenMode && this.screen?.takesHits === false;
+    if (!keepsHits) this.occluders = undefined;
     if (this.screenMode && this.screen) {
       const key = `${width}/${height}/${this.screen.surfacesKey}`, { laid } = this;
-      if (laid?.by === this.screen && laid.key === key) this.occluders = laid.target;
-      else if (this.picture.hasSurfaceHitEncoders && this.prepared) {
-        const target = this.screen.beginSurfaceHits(width, height);
+      if (laid?.by === this.screen && laid.key === key) {
+        this.occluders = laid.target;
+        if (this.screen.asksLook && this.prepared) this.layLook(encoder, this.screen, width, height, input);
+      }
+      else if (this.picture.hasSurfaceHitEncoders && this.prepared && !keepsHits) {
+        const target = this.screen.beginSurfaceHits(width, height, laid?.by === this.screen);
         if (target.ok) {
-          const hitSent = this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder });
+          const hitSent = this.aside.through(encoder, this.camera.buffer!, this.view.rows, target.value.turn!,
+            () => this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder }));
           if (hitSent.ok) { this.occluders = target.value; this.laid = this.picture.waiting ? undefined : { by: this.screen, key, target: target.value }; }
           else {
             const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
@@ -432,6 +441,18 @@ export class FlatHost implements Host<FlatFrame> {
     time?.measure(stats.frame, this.onTime);
     stats.submitMs = profileMs() - submit;
     return true;
+  }
+
+  private readonly aside: AsideViews;
+  private layLook(encoder: GPUCommandEncoder, screen: LightScreen, width: number, height: number, input: FlatScene | FlatFrame) {
+    const target = screen.beginLook(width, height);
+    const sent = target.ok ? this.aside.through(encoder, this.camera.buffer!, this.view.rows, screen.nextLook(),
+      () => this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder }, true)) : target;
+    screen.endLook();
+    if (sent.ok) return;
+    const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults, message = 'message' in sent.error ? sent.error.message : JSON.stringify(sent.error);
+    if (!faults) noteFault(message);
+    else if (!faults.includes(message)) faults.push(message);
   }
 
   private framed(): FlatFrame {
@@ -522,6 +543,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.destroyed = true;
     this.marks?.destroy();
     this.screen?.destroy();
+    this.aside.destroy();
     this.instrument?.destroy();
     this.screen = undefined;
     this.picture.destroy();
