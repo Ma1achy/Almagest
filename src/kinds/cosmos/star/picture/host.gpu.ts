@@ -11,11 +11,11 @@ import type { LightScene, SurfaceHitGrid } from '../../../../engine/render/pictu
 import { sight } from '../../../../engine/render/picture/projection';
 import type { BodySpace } from '../../../../engine/render/volume/scene/bodies';
 import { PIECES_A_PASS, ThreadRows } from '../corona/threads/rows';
+import { mergeHitGrid } from '../../../../engine/render/light/hit-grids';
 import { StarTableCache } from './cache';
 import {
   addStarLampsAndFallback,
   daylightWhiteBalance,
-  mergeStarSurfaceHits,
   packStars,
   starComposeUniformWords,
   type PackedStars,
@@ -621,7 +621,7 @@ class StarPictureHost implements Host<FlatFrame> {
       && this.cachedHits.grid.width === scene.view.width
       && this.cachedHits.grid.height === scene.view.height;
     if (matched) {
-      mergeStarSurfaceHits(scene, this.cachedHits!.grid, this.cachedHits!.addresses);
+      mergeHitGrid(scene, this.cachedHits!.grid, this.cachedHits!.addresses);
     }
     addStarLampsAndFallback(inputs, scene, channels, !!matched);
     return succeeded(undefined);
