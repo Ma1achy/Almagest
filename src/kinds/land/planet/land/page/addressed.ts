@@ -68,7 +68,7 @@ export function addressedMaker<P>(source: GroundSource, maker: PageMaker<P>): Pa
   const reading = new Map<() => void, () => Opening>();
 
   return {
-    first: maker.first, season: maker.season,
+    first: maker.first, season: maker.season, solve: maker.solve,
     opening: () => Array.from(reading.values(), describe => describe()),
     ask(job, done, refuse, reason = 'screen', errorPx) {
       if (job.preview || !resolvesDistrict(texelM(job.radiusM, job.level))) return maker.ask(job, done, refuse, reason, errorPx);

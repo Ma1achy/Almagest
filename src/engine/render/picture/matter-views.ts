@@ -4,7 +4,6 @@ import type { FlatFrame } from '../frame/hosts';
 
 const same = (a: FlatSpace, b: FlatSpace | undefined) => a.frame.id === b?.frame.id && a.cell.every((value, axis) => value === b.cell[axis]);
 
-// the light on the chip names its spaces by their number when it was packed; a scene numbers them anew with every choice
 export class MatterViews {
   private spaces: readonly FlatSpace[] = [];
   private readonly own = new FlatView();

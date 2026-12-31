@@ -24,6 +24,16 @@ fn shellRiseM(page: u32, i: u32) -> f32 {
   return raised * select(pages[page].shell.y, pages[page].shell.x, foot);
 }
 
+// the bare facets of a quarter that a finer page stands on; a page drawn from its shell leaves the quarter out along each ray, and one covered whole lies under all of them
+fn leftOut(page: u32, facet: u32) -> bool {
+  let gone = pages[page].edges >> COVERED_AT & 15u;
+  if (gone == 0u || gone == 15u || raised > 0.0 && pages[page].relief != 0u) { return false; }
+  let square = facet / 2u;
+  let middle = u32(SOIL_SIDE) / 2u;
+  let quarter = u32(square % u32(SOIL_SIDE) >= middle) + 2u * u32(square / u32(SOIL_SIDE) >= middle);
+  return (gone >> quarter & 1u) != 0u;
+}
+
 @vertex fn surfaceVertex(@builtin(vertex_index) i: u32, @builtin(instance_index) base: u32) -> SurfaceVertex {
   var result: SurfaceVertex;
   result.page = NO_ROW;
@@ -91,6 +101,7 @@ fn shellRiseM(page: u32, i: u32) -> f32 {
   let toEyeM = ((v.origin - p.high) + (v.residual - p.low) + v.shift * v.back) * v.metres;
   result.frame = p.frame;
   result.pos = clip(p);
+  if (result.page != NO_ROW && leftOut(result.page, result.triangle)) { result.pos = vec4f(0.0, 0.0, -1.0, 1.0); }
   result.offsetM = offsetM;
   result.toEyeM = toEyeM;
   return result;

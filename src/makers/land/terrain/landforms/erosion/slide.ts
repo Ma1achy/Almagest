@@ -4,9 +4,9 @@ import { type Kind } from '../../../surfaces/worlds.ts';
 import { edgePoint as home, past } from '../../cover/edge.ts';
 import { floorAt, top as open } from '../../cover/floor.ts';
 import { DUSTY, type Dress, type Ground, type Look, mottle } from '../scene.ts';
-import { keep } from '../store.ts';
+import { COARSER, keep } from '../store.ts';
 import { Tile } from '../tile.ts';
-export interface SlideSpec { seed: number; n?: number; dx: number;   H: number; g: number;   mu: number; world: Kind }
+export interface SlideSpec { coarse?: boolean; seed: number; n?: number; dx: number;   H: number; g: number;   mu: number; world: Kind }
 export function flow(z: Float32Array, h: Float32Array, n: number, dx: number, g: number, mu: number, tmax: number): number {
   const u = new Float32Array(n * n), v = new Float32Array(n * n), f = new Float32Array(n * n), k = new Float32Array(n * n); let t = 0;
   while (t < tmax) {
@@ -24,7 +24,7 @@ export function flow(z: Float32Array, h: Float32Array, n: number, dx: number, g:
 export class Slide implements Ground {
   air?: Ground['air']; steep = true; z: Tile; h: Tile; s: SlideSpec; top: number; L: number;
   constructor(s: SlideSpec) {
-    const n = s.n ?? 512, dx = s.dx, H = s.H, N = n * n, L = this.L = n * dx, sd = s.seed; this.s = s; if (s.world === 'earth') { this.air = DUSTY; this.dress = { rock: { bed: 8, joint: 14, massive: 0.3, relief: 0.35, stain: 0.2, seed: s.seed + 90 }, floor: { stone: 1.6, cover: 0.5, sharp: 0.9, wash: 0, shrub: 0.7, shrubs: 0.25, tuft: 0.3, rough: 0.05, seed: s.seed + 200 }, loose: (_x, _y, st) => smooth(0.95, 0.5, st), stone: [['gravel', 0.7]], sand: [['soil', 0.3]] }; }
+    const wide = s.coarse ? COARSER : 1, n = (s.n ?? 512) / wide, dx = s.dx * wide, H = s.H, N = n * n, L = this.L = n * dx, sd = s.seed; this.s = s; if (s.world === 'earth') { this.air = DUSTY; this.dress = { rock: { bed: 8, joint: 14, massive: 0.3, relief: 0.35, stain: 0.2, seed: s.seed + 90 }, floor: { stone: 1.6, cover: 0.5, sharp: 0.9, wash: 0, shrub: 0.7, shrubs: 0.25, tuft: 0.3, rough: 0.05, seed: s.seed + 200 }, loose: (_x, _y, st) => smooth(0.95, 0.5, st), stone: [['gravel', 0.7]], sand: [['soil', 0.3]] }; }
     const a = keep(`slide2-${sd}-${n}-${dx}-${H}-${s.mu}-${s.g.toFixed(1)}`, () => {
       const z = new Float32Array(N), h = new Float32Array(N), foot = 0.68 * L;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = (i + 0.5) * dx, y = (j + 0.5) * dx, spur = Math.abs(noise(x / (1.1 * H), y / (2.4 * H), 0.5, sd)) + 0.5 * Math.abs(noise(x / (0.45 * H), y / (2 * H), 0.5, sd + 1)), d = y - foot - 0.55 * H * (spur - 0.7) - 0.35 * H * noise(x / (4 * H), 0.5, 0.5, sd + 2), t = d / (1.75 * H); z[j * n + i] = H * (t <= 0 ? 0.03 * Math.exp(t * 3) : t < 1 ? 0.03 + 0.97 * (t < 0.72 ? 0.6 * (t / 0.72) ** 1.25 : 0.6 + 0.4 * (t - 0.72) / 0.28) : 1 + 0.01 * (t - 1)) + 0.012 * H * noise(x / (2 * H), y / (2 * H), 0.5, sd + 3); }

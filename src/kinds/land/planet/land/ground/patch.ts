@@ -15,7 +15,7 @@ import type { PageJob } from '../page/work';
 
 export interface Patch {
   relief?: Float32Array;
-  stage?: 'form' | 'climate';
+  stage?: 'form' | 'climate' | 'coarse';
   missing?: string;
   heightM: Float64Array;
   lowM: number;

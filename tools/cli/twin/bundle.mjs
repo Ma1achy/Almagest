@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { Worker as Thread } from 'node:worker_threads';
 import { withFiles } from './file-patterns.mjs';
 
 /** A profile cuts an address off after so many characters (seen in Node 22), and a data: address is the whole bundle. */
@@ -11,7 +12,7 @@ export function workerBundle(contents, define, head = '', name, live) {
   return bundle(contents, define, '\nconst document = undefined, window = undefined;' + head, name, live);
 }
 export async function bundle(contents,define,head='',name,live) {
-  const {code,map} = await built(contents,define,head,!!name);
+  const {code,map} = await builtApart(contents,define,head,!!name);
   if (live && !live()) return;
   const source = name && `almagest-twin:${maps.size}/${encodeURIComponent(name)}`;
   const named = source ? Buffer.concat([Buffer.from(`// ${maps.size} ${name}\n`), Buffer.from(code), Buffer.from(`\n//# sourceURL=${source}\n`)]) : Buffer.from(code);
@@ -25,9 +26,17 @@ export async function bundle(contents,define,head='',name,live) {
 }
 /** The code of such a bundle, for whoever runs it elsewhere than here. */
 export async function bundled(contents,define,head='') {
-  return (await built(contents,define,head,false)).code;
+  return (await builtApart(contents,define,head,false)).code;
 }
-async function built(contents,define,head,mapped) {
+function builtApart(...asked) {
+  return new Promise((resolve, reject) => {
+    const thread = new Thread(new URL('./bundle-thread.mjs', import.meta.url), { workerData: asked, execArgv: [] });
+    thread.once('message', resolve);
+    thread.once('error', reject);
+    thread.once('exit', code => reject(Error('The bundler ended with ' + code)));
+  });
+}
+export async function built(contents,define,head,mapped) {
   const inputs = {
     name:'engine-inputs',
     setup(b) {

@@ -89,7 +89,7 @@ export class GalaxyNebulae {
     const queue = this.jobs ?? (hasWorkers() ? existingWork() ?? work() : undefined);
     if (!queue || kept.asked.has(name)) return;
     kept.asked.add(name);
-    heard(attemptAsync(() => queue.request<T & object>(interstellarJobs, job, wish, urgent ? 'going' : 'nearby'),
+    heard(attemptAsync(() => queue.request<T & object>(interstellarJobs, job, wish, urgent ? 'screen' : 'nearby'),
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'nebulae', why: String(why) })).then(made => {
       kept.asked.delete(name);
       if (made.ok) take(made.value);

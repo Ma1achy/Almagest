@@ -23,8 +23,9 @@ export const FACET_WORDS = 12, NODE_WORDS = 12;
 export const SOIL_NODES = (GROUND_SIDE + 1) ** 2, DEPOSIT_WORDS = 16;
 export const RELIEF_AT = HEADER + FACET_WORDS * FACETS + NODE_WORDS * SOIL_NODES;
 export const EDGES_AT = RELIEF_AT + 2;
-// source: the four bits below name the open sides of a page, this one a page with finer ones over all of it
-export const COVERED = 16;
+// source: the lowest four bits name the open sides of a page, the next four its quarters that a finer page stands on
+export const COVERED_AT = 4, COVERED = 15 << COVERED_AT;
+export const allCovered = (edges: number) => (edges & COVERED) === COVERED;
 export const SOILS_AT = RELIEF_AT + 3;
 export const SHELL_AT = RELIEF_AT + 4;
 export const ROCK_AT = RELIEF_AT + 8;

@@ -5,7 +5,6 @@ struct Vertex {
   own: f32,
 }
 var<private> corner_sky: f32 = 1.0;
-// the share of its drawn width that a part thinner than a pixel really covers
 var<private> corner_share: f32 = 1.0;
 var<private> corner_pane: bool = false;
 var<private> pane_through: vec3f = vec3f(0.0);
