@@ -226,7 +226,7 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
         }
       }
     }
-    expect(computePass.dispatchWorkgroups).toHaveBeenCalledTimes(6);
+    expect(computePass.dispatchWorkgroups).toHaveBeenCalledTimes(7);
     expect(sim.device.createComputePipeline).toHaveBeenCalledWith(expect.objectContaining({
       compute: expect.objectContaining({ entryPoint: 'bokeh' }),
     }));
