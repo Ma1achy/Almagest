@@ -151,10 +151,23 @@ it('follows the address of a sound worker', () => {
 
 it.each([
   ['src/core/physics/cosmology/index.ts', ['expansion']],
-  ['src/makers/cosmos/galaxy/spectrum/spectra.ts', ['VISIBLE_WEIGHTS']],
+  ['src/makers/cosmos/galaxy/spectrum/spectra.ts', ['VISIBLE_WEIGHTS', 'visualContinuum']],
   ['src/makers/cosmos/galaxy/spectrum/transport.ts', ['VISIBLE_WEIGHTS']],
   ['src/engine/simulate/settlements/life-history.ts', ['LifeWithHistory', 'MineralsWithReserves']],
   ['src/observe/gives.ts', ['LensEvent', 'SkyEvents']],
+  ['src/makers/land/weather/index.ts', ['diagnoseSky', 'GAS_CONSTANT_J_MOL_K', 'StormKind']],
+  ['src/makers/life/biospheres/index.ts', ['CellSums', 'ConditionsDoor', 'Fuels']],
+  ['src/makers/cosmos/interiors/face.ts', ['SOLAR_ORBIT_AU']],
+  ['src/universe/births/face.ts', ['grainProfileAt', 'livingMoonsAt', 'DoublePlanetQuery']],
+  ['src/makers/built/towns/settlements/builder.ts', ['UNIT', 'area']],
+  ['src/journey/ship/record.ts', ['closing']],
+  ['src/kinds/life/microscopic/numpy.ts', ['square']],
+  ['src/engine/render/deep-field/index.ts', ['drawDeepFieldDebug', 'MATTER_FLAT_COLOUR']],
+  ['src/app/measure/bench/scenes.dev.ts', ['CUT_AT', 'RATE', 'find']],
+  ['src/makers/life/alien/biochemistry/land.ts', ['GLASS_EPS', 'cross', 'dot', 'mad', 'scale']],
+  ['src/makers/built/towns/buildings/boat/boats.ts', ['apparent', 'total', 'wetted', 'smooth']],
+  ['src/makers/life/flora/places/place.ts', ['GOLD', 'basis', 'cross', 'dot']],
+  ['src/makers/life/fauna/reef/swim.ts', ['done']],
 ] as const)('keeps redundant exports out of %s', (file, names) => {
   const rows = run({ [file]: readFileSync(file, 'utf8') });
   const retired: readonly string[] = names;
@@ -235,4 +248,24 @@ it('follows a WGSL function named whole in a record and leaves a namesake or a p
   expect(rows.filter(r => r.dead).map(r => r.id)).toEqual([
     'function src/other.wgsl#sharedName', 'function src/pattern.wgsl#onlyTold', 'function src/pattern.wgsl#sharedName',
   ]);
+});
+
+it('reaches pose and matter functions and their shared callees for a drawnKind while catching unused helpers', () => {
+  const rows = run({
+    'src/main.ts': "import { fern } from './fern'; console.log(fern);",
+    'src/kind.ts': 'export const drawnKind = (x: unknown) => x;',
+    'src/fern.ts': "import { drawnKind } from './kind'; import shared from './flora.wgsl?raw'; import draw from './draw.wgsl?raw'; export const fern = drawnKind(shared + draw);",
+    'src/flora.wgsl': 'fn flora_corner() -> f32 { return 1.0; }\nfn flora_unused() -> f32 { return 0.0; }',
+    'src/draw.wgsl': 'fn fern_pose() -> f32 { return flora_corner(); }\nfn fern_matter() -> f32 { return fern_helper(); }\nfn fern_helper() -> f32 { return 2.0; }\nfn fern_unused() -> f32 { return 0.0; }',
+  });
+  expect(rows.filter(r => r.dead).map(r => r.id)).toEqual([
+    'function src/draw.wgsl#fern_unused',
+    'function src/flora.wgsl#flora_unused',
+  ]);
+  for (const id of [
+    'function src/draw.wgsl#fern_pose',
+    'function src/draw.wgsl#fern_matter',
+    'function src/draw.wgsl#fern_helper',
+    'function src/flora.wgsl#flora_corner',
+  ]) expect(rows.find(r => r.id === id)?.who, id).toEqual(['page']);
 });

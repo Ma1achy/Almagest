@@ -23,10 +23,10 @@ function evolutionReading({ toolUsers, complexLifeSince, ...stage }: LifeEvoluti
 export async function lifeAtAddress(ask: VerbAsk): Promise<Result<unknown, VerbFault>> {
   const [action, ...rest] = ask.args, named = action === 'why' || action === 'gone' || action === 'remove';
   const raw = ask.flags.address ?? ask.address ?? '', parsed = placeParts(raw);
-  if (!parsed.ok || !parsed.value.star || !parsed.value.body) {
+  if (!parsed.ok || !parsed.value.star || !(ask.flags.kind ?? parsed.value.body)) {
     return failed({ kind: 'usage', say: 'Give a body address with --address' });
   }
-  const { galaxy, star, body } = parsed.value, address = placeKey({ galaxy, star, body });
+  const { galaxy, star } = parsed.value, body = (ask.flags.kind ?? parsed.value.body)!, address = placeKey({ galaxy, star, body });
   const on = { address, moment: ask.moment };
   if (action === 'crowds' || action === 'ones' || action === 'take') return crowdsAt(ask, address, action, rest);
   const found = await atPlace(ask.take, 'life', on);
@@ -51,7 +51,13 @@ export async function lifeAtAddress(ask: VerbAsk): Promise<Result<unknown, VerbF
   const spot: Spot = { direction: [...dir.value], cellM: Number(ask.flags.cell ?? PATCH_M) };
   const missing = failed({ kind: 'part-not-in-yet', what: 'inspection of the life web' });
   switch (action) {
-    case 'web': return life.web(spot);
+    case 'web': {
+      const web = life.web(spot);
+      if (!web.ok) return web;
+      const { stage, place, region, seaRegion, energyWm2, matter, species, meals } = web.value;
+      return succeeded({ body, address, age: stage, landShare: place.landShare, region: (region ?? seaRegion)?.address, energyWm2, matter,
+        kinds: species.map(({ record, trophicLevel, densityPerKm2 }) => ({ id: record.id, name: record.name, role: record.role, level: trophicLevel, perKm2: densityPerKm2 })), meals });
+    }
     case 'kinds': {
       const web = life.web(spot);
       return web.ok ? succeeded(web.value.species.map(({ record }) => record)) : web;

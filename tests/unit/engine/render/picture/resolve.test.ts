@@ -1,58 +1,68 @@
 import { able, drawNative } from '../../../helpers/native';
 import { describe, expect, it } from 'vitest';
-import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { HISTORY_PIXEL_BYTES, resolveUniformWords } from '../../../../../src/engine/render/picture/pack';
+import radiance from '../../../../../src/engine/render/picture/radiance.wgsl?raw';
 import { resolveCode } from '../../../../../src/engine/render/picture/shader-code';
 
 const SIDE = 8, WORDS = 12, TRACED = 2, HISTORY = 4;
 
+const TRACE = `${radiance}
+@group(0) @binding(0) var<storage, read> met: array<SparsePixel>;
+@group(0) @binding(1) var<storage, read_write> rays: array<SparsePixel>;
+@compute @workgroup_size(1) fn trace(@builtin(global_invocation_id) at: vec3u) {
+  if ((met[at.x].flags & FLAG_TRACED) == 0u) { return; }
+  let stops = pic_stops(met[at.x].radiance, rays[at.x]);
+  rays[at.x] = met[at.x];
+  rays[at.x].flags |= stops;
+}`;
+/** Lays the rays that have come over what stood in their pixels, as the walk of the rays does. */
+const trace = (stood: Float32Array, met: Float32Array) => drawNative(TRACE, [met, stood], [met.length / WORDS, 1], 1);
+
 const history = () => new Float32Array(SIDE * SIDE * HISTORY_PIXEL_BYTES / 4);
 
-it('fills the empty sky of the last picture with matter that has come all round it, and keeps a star among empty sky', () => {
+it.runIf(able)('shows between its rays what they say now, keeps what stood there where they say nothing new, and leaves a star in its own pixel', () => {
   const run = (now: number, before: number, light: number, was: number, star = light) => {
-    const floats = new Float32Array(SIDE * SIDE * WORDS), words = new Uint32Array(floats.buffer), out = new Float32Array(floats.length);
+    const met = new Float32Array(SIDE * SIDE * WORDS), stood = new Float32Array(met.length);
     for (let i = 0; i < SIDE * SIDE; i++) {
-      const traced = i % 4 === 0 && Math.floor(i / SIDE) % 4 === 0, value = traced ? i ? light : star : was;
-      floats.set([value, value, value, traced ? now : before, 1, 1, 1], WORDS * i);
-      words[WORDS * i + 11] = traced ? TRACED | HISTORY : HISTORY | 256;
+      const traced = i % 4 === 0 && Math.floor(i / SIDE) % 4 === 0, value = i ? light : star;
+      met.set([value, value, value, now, 1, 1, 1], WORDS * i);
+      stood.set([was, was, was, before, 1, 1, 1], WORDS * i);
+      new Uint32Array(met.buffer)[WORDS * i + 11] = traced ? TRACED | HISTORY : 0;
+      new Uint32Array(stood.buffer)[WORDS * i + 11] = HISTORY | 256;
     }
-    new WgslExec(new WgslParser().parse(resolveCode())).dispatchWorkgroups('resolvePicture', [1, 1, 1], {
-      0: { 0: { uniform: resolveUniformWords(SIDE, SIDE, 4, false, 0, SIDE) }, 1: floats, 2: new Float32Array(20), 3: history(), 4: out, 5: new Uint32Array(3), 6: new Uint32Array(SIDE * SIDE) },
-    });
+    const out = drawNative(resolveCode(), [resolveUniformWords(SIDE, SIDE, 4, false, 0, SIDE), trace(stood, met), new Float32Array(20), history(), new Float32Array(met.length), new Uint32Array(3), new Uint32Array(SIDE * SIDE)], [SIDE, SIDE], 2, 4);
     return out[WORDS * (2 * SIDE + 2)]!;
   };
   expect(run(1e20, 1e38, 5, 0)).toBeCloseTo(5, 4);
   expect(run(1e20, 1e25, 5, 0)).toBeCloseTo(5, 4);
   expect(run(1e20, 1e19, 5, 0.01)).toBeCloseTo(5, 4);
-  expect(run(1e20, 1e19, 5, 7)).toBe(7);
-  expect(run(1e25, 1e20, 0, 7)).toBe(7);
-  expect(run(1e38, 1e20, 0, 7)).toBe(7);
+  expect(run(1e20, 1e19, 5, 7), 'a pixel left at 7 among rays at 5 is a dot').toBeCloseTo(5, 3);
+  expect(run(1e20, 1e19, 7, 7)).toBe(7);
+  expect(run(1e20, 1e19, 7.1, 7), 'a change too small to see').toBe(7);
+  expect(run(1e25, 1e20, 0, 7)).toBeCloseTo(0, 4);
+  expect(run(1e38, 1e20, 0, 7)).toBeCloseTo(0, 4);
   expect(run(1e38, 1e38, 5, 0)).toBeCloseTo(5, 4);
-  expect(run(1e38, 1e38, 0, 7)).toBe(7);
+  expect(run(1e38, 1e38, 0, 7)).toBeCloseTo(0, 4);
   expect(run(1e38, 1e38, 1e-3, 0, 1e4), 'a star lights its own pixel alone').toBeLessThan(2e-3);
 });
 
 it.runIf(able).each([0, 1e25])('fills every skipped pixel throughout a sweep over depth %s m', beforeM => {
-  const sparse = new Float32Array(SIDE * SIDE * WORDS), flags = new Uint32Array(sparse.buffer);
-  const uniform = resolveUniformWords(SIDE, SIDE, 4, false, 0, SIDE);
+  let sparse: Float32Array = new Float32Array(SIDE * SIDE * WORDS);
+  const flags = new Uint32Array(sparse.buffer), uniform = resolveUniformWords(SIDE, SIDE, 4, false, 0, SIDE);
   for (let i = 0; i < SIDE * SIDE; i++) {
     sparse[WORDS * i + 3] = beforeM || 1e38;
     flags[WORDS * i + 11] = beforeM ? HISTORY | 256 : 0;
   }
-  const star = SIDE * SIDE - 1;
-  if (beforeM) sparse.set([7, 7, 7, 1e15], WORDS * star);
   for (let phase = 0; phase < 16; phase++) {
+    const met = new Float32Array(sparse.length);
     for (let i = 0; i < SIDE * SIDE; i++) {
       if ((i % 4) + 4 * (Math.floor(i / SIDE) % 4) !== phase) continue;
-      sparse.set([5, 3, 2, 1e20, 0.5, 0.6, 0.7], WORDS * i);
-      flags[WORDS * i + 11] = TRACED | HISTORY;
+      met.set([5, 3, 2, 1e20, 0.5, 0.6, 0.7], WORDS * i);
+      new Uint32Array(met.buffer)[WORDS * i + 11] = TRACED | HISTORY;
     }
+    sparse = trace(sparse, met);
     const out = drawNative(resolveCode(), [uniform, sparse, new Float32Array(20), history(), new Float32Array(sparse.length), new Uint32Array(3), new Uint32Array(SIDE * SIDE)], [SIDE, SIDE], 2, 4);
     for (let i = 0; i < SIDE * SIDE; i++) {
-      if (beforeM && i === star && phase < 15) {
-        expect(out[WORDS * i]).toBe(7);
-        continue;
-      }
       expect(out[WORDS * i], `phase ${phase}, pixel ${i}`).toBeCloseTo(5, 4);
       expect(out[WORDS * i + 4]).toBeCloseTo(0.5, 5);
     }
@@ -68,20 +78,60 @@ it.runIf(able)('counts the traced rays that took all their steps or had no room 
 
 // the light of the rays, how much of it is their pixels' own, what was shown before, whether new matter stands there, and what an untraced pixel shows
 it.runIf(able).each([
-  [5, 0, undefined, true, 5], [5, .4, undefined, true, 3], [5, .4, 0, true, 3], [5, 0, 0, false, 5], [.01, 0, 5, true, .01], [.01, 0, 5, false, 5], [5, 1, .01, true, .01],
-])('shows the light of the rays round an untraced pixel or what stood there, never a hole: %d of which %d their own, after %d, new %s', (now, own, before, fresh, shown) => {
-  const sparse = new Float32Array(SIDE * SIDE * WORDS), words = new Uint32Array(sparse.buffer), AGE = 256, traced = (i: number) => !(i % SIDE % 4) && !(Math.floor(i / SIDE) % 4);
+  [5, 0, undefined, true, 5], [5, .4, undefined, true, 3], [5, .4, 0, true, 3], [5, 0, 0, false, 5], [.01, 0, 5, true, .01], [.01, 0, 5, false, .01], [5, 1, .01, true, .01],
+])('shows the light of the rays round an untraced pixel, or what stood there where they have none, never a hole: %d of which %d their own, after %d, new %s', (now, own, before, fresh, shown) => {
+  const met = new Float32Array(SIDE * SIDE * WORDS), stood = new Float32Array(met.length), AGE = 256, traced = (i: number) => !(i % SIDE % 4) && !(Math.floor(i / SIDE) % 4);
   for (let i = 0; i < SIDE * SIDE; i++) {
-    const light = traced(i) ? now : before ?? 0;
-    sparse.set([light, light, light, 1e25, 1, 1, 1], WORDS * i);
-    words[WORDS * i + 7] = 9 | Math.round(255 * own) << 24;
-    words[WORDS * i + 11] = (before === undefined ? 0 : HISTORY) | (traced(i) ? TRACED : fresh ? 0 : AGE);
+    for (const [row, light, flags] of [[met, now, traced(i) ? TRACED | HISTORY : 0], [stood, before ?? 0, (before === undefined ? 0 : HISTORY) | (fresh ? 0 : AGE)]] as const) {
+      row.set([light, light, light, 1e25, 1, 1, 1], WORDS * i);
+      const words = new Uint32Array(row.buffer);
+      words[WORDS * i + 7] = 9 | Math.round(255 * own) << 24;
+      words[WORDS * i + 11] = flags;
+    }
   }
+  const sparse = trace(stood, met);
   const out = drawNative(resolveCode(), [resolveUniformWords(SIDE, SIDE, 4, false, 0, SIDE), sparse, new Float32Array(20), history(), new Float32Array(sparse.length), new Uint32Array(2), new Uint32Array(SIDE * SIDE)], [SIDE, SIDE], 2, 4);
   for (let i = 0; i < SIDE * SIDE; i++) {
     expect(out[WORDS * i]! / (traced(i) ? now : shown)).toBeCloseTo(1, 1.7);
     expect(new Uint32Array(out.buffer)[WORDS * i + 7]).toBe(9);
   }
+});
+
+// a standing eye asks its rays again, a sixteenth of the pixels a phase; `was` is the picture that stood there, `now` what the rays meet
+describe.runIf(able).each([['a sweep of the whole picture', 256], ['a place where matter has come', 0]])('light finer than the step of the rays, in %s', (_, AGE) => {
+  const WIDTH = 32, HEIGHT = 32, uniform = resolveUniformWords(WIDTH, HEIGHT, 4, false, 0, HEIGHT), none = { points: new Float32Array(20), counts: () => new Uint32Array(3), tiles: new Uint32Array(WIDTH * HEIGHT) };
+  const each = (see: (x: number, y: number) => void) => { for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) see(x, y); };
+  type Light = (x: number, y: number) => number;
+  const swept = (was: Light, now: Light, see: (picture: Light, own: (x: number, y: number) => boolean, phase: number) => void) => {
+    const lay = (row: Float32Array, light: number, x: number, y: number, flags: number) => { row.set([light, light, light, 1e20, 1, 1, 1], WORDS * (y * WIDTH + x)); new Uint32Array(row.buffer)[WORDS * (y * WIDTH + x) + 11] = flags; };
+    let sparse: Float32Array = new Float32Array(WIDTH * HEIGHT * WORDS);
+    const own = (x: number, y: number) => (new Uint32Array(sparse.buffer)[WORDS * (y * WIDTH + x) + 11]! & TRACED) !== 0;
+    each((x, y) => lay(sparse, was(x, y), x, y, HISTORY | AGE));
+    for (let phase = 0; phase < 16; phase++) {
+      const met = new Float32Array(sparse.length);
+      each((x, y) => { if (x % 4 + 4 * (y % 4) === phase * 5 % 16) lay(met, now(x, y), x, y, TRACED | HISTORY); });
+      sparse = trace(sparse, met);
+      const out = drawNative(resolveCode(), [uniform, sparse, none.points, new Float32Array(WIDTH * HEIGHT * HISTORY_PIXEL_BYTES / 4), new Float32Array(sparse.length), none.counts(), none.tiles], [WIDTH, HEIGHT], 2, 4);
+      see((x, y) => out[WORDS * (y * WIDTH + x)]!, own, phase);
+    }
+  };
+  const threads: Readonly<Record<string, (x: number, y: number) => boolean>> = { upright: x => x === 13, level: (_, y) => y === 18, aslant: (x, y) => x === y };
+
+  it.each(Object.entries(threads))('keeps a thread one pixel wide to the bit where nothing has changed: %s', (_, on) => {
+    const light: Light = (x, y) => on(x, y) ? 7 : 5;
+    swept(light, light, (picture, _own, phase) => each((x, y) => expect(picture(x, y), `phase ${phase}, ${x}, ${y}`).toBe(light(x, y))));
+  });
+
+  it.each(Object.entries(threads))('brightens a thread with the ground beside it: %s', (_, on) => {
+    const light: Light = (x, y) => on(x, y) ? 7 : 5;
+    swept(light, (x, y) => 2 * light(x, y), (picture, _own, phase) => each((x, y) => expect(picture(x, y) / (2 * light(x, y)), `phase ${phase}, ${x}, ${y}`).toBeCloseTo(1, 2)));
+  });
+
+  it('leaves a small star between the rays of a sky that has not changed, until its own ray comes', () => {
+    const at = { x: 14, y: 17 }, star: Light = (x, y) => x === at.x && y === at.y ? 700 : 5;
+    swept(star, star, (picture, _own, phase) => each((x, y) => expect(picture(x, y), `phase ${phase}, ${x}, ${y}`).toBe(star(x, y))));
+    swept(star, () => 5, (picture, own, phase) => each((x, y) => expect(picture(x, y), `gone, phase ${phase}, ${x}, ${y}`).toBeCloseTo(own(x, y) ? 5 : star(x, y), 3)));
+  });
 });
 
 const WIDE = 192, HIGH = 128;

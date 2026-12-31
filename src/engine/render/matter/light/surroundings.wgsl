@@ -49,10 +49,16 @@ fn hemisphereAmbient(n: vec3f, up: vec3f, skyLight: vec3f, groundRadiance: vec3f
 
 // source: old engine/surface/more.ts HOLLOW, what the walls of a hollow give back of the light that comes in by its mouth, the open share of the sky
 const HOLLOW_SENT = 0.45;
-struct Around { front: vec3f, behind: vec3f, walls: vec3f }
-fn aroundThing(n: vec3f, up: vec3f, open: f32, skyLight: vec3f, levelLight: vec3f, groundRadiance: vec3f) -> Around {
+fn hollowSent(open: f32) -> vec3f {
   let hidden = 1.0 - open;
-  let walls = levelLight * (hidden * HOLLOW_SENT * open / (1.0 - HOLLOW_SENT * hidden));
+  return vec3f(hidden * HOLLOW_SENT * open / (1.0 - HOLLOW_SENT * hidden));
+}
+// source: Goudriaan 1977, Crop micrometeorology, leaves that send on a share of the light let as much down as black leaves would at the root of 1 - share of their density
+fn leavesSent(open: f32, leaf: vec3f) -> vec3f { return pow(vec3f(max(open, 1e-4)), sqrt(1.0 - leaf)) - max(open, 1e-4); }
+
+struct Around { front: vec3f, behind: vec3f, walls: vec3f }
+fn aroundThing(n: vec3f, up: vec3f, open: f32, sent: vec3f, skyLight: vec3f, levelLight: vec3f, groundRadiance: vec3f) -> Around {
+  let walls = levelLight * sent;
   return Around(open * hemisphereAmbient(n, up, skyLight, groundRadiance) + walls, open * hemisphereAmbient(-n, up, skyLight, groundRadiance) + walls, walls);
 }
 

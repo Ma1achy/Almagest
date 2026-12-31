@@ -13,7 +13,7 @@ export interface SkyRequest extends UniverseAsked {
 export interface MadeSky { readonly result: Answer<VolumeBoundRecord | undefined> }
 
 // source: measured in node on a shared 2.1 GHz server, 7 s for the first sky and some 90 s for the whole one
-const skyPlan = { estimateMs: 15000, hungMs: 600000, sector: ({ address }: SkyRequest) => (byName(0, 'body', address) >>> 0) / 2 ** 32 };
+const skyPlan = { estimateMs: 15000, keep: 'laid-sky-1', hungMs: 600000, sector: ({ address }: SkyRequest) => (byName(0, 'body', address) >>> 0) / 2 ** 32 };
 export const skyJobs = { id: 'cloud-volumes', jobs: { sky: skyPlan } };
 
 export function openSkyJob(cloudsFor: (request: SkyRequest) => Promise<Answer<Clouds>>) {

@@ -1,5 +1,5 @@
 // source: Messier and NGC catalogues
-import { ARCSEC2_PER_SR, blackBody, kelvinOf, lines, log10, ofSurface, type Spectrum } from '../light';
+import { blackBody, kelvinOf, lines, log10, ofSurface, type Spectrum } from '../light';
 import type { Equatorial, PlanetName } from './ephemeris';
 
 export type Kind = 'galaxy' | 'glowing gas' | 'reflecting dust' | 'star cluster' | 'star' | 'planet' | 'moon' | 'Milky Way';
@@ -35,4 +35,3 @@ export function surfaceOf(x: Target): { mean: number; middle: number } | null {
   return { mean, middle: x.middle ?? mean - .75 };
 }
 export const glowOf = (x: Target, v: number) => ofSurface(shapeOf(x), v);
-export { ARCSEC2_PER_SR };

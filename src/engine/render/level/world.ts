@@ -61,6 +61,7 @@ export interface FrameReading {
   late: string[];
   coming: number;
   faults: string[];
+  leftOut?: number;
   over: number;
   bytes: number;
   hostBytes: number;

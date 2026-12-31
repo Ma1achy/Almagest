@@ -1,6 +1,6 @@
 import { HEADER } from '../../../../../../src/engine/render/matter/surface/soil';
 import { mockGpuDevice } from '../../../../helpers/gpu';
-import { surfaceOf } from '../../../../../../src/session/star-systems/surface';
+import { surfaceOf } from '../../../../../../src/session/deep-field/dated-surface';
 import { picturesOf } from '../../../../../../src/session/plug/pictures';
 import { worldFor } from '../../../../../../src/engine/run/fields/near';
 import { answerJobs, type CrewPort } from '../../../../../../src/engine/run/jobs/crew';
@@ -106,7 +106,7 @@ it('lights the selected ground page at low sun and holds its reading across the 
   });
   const ages = valueOf(await take('ages')), light = valueOf(await take('light'));
   const dated = valueOf(await ages.of({ address, moment }));
-  const { radiusM, land } = surfaceOf(dated.system!.system, dated.body!);
+  const { radiusM, land } = surfaceOf(dated.system!.system, dated.body!, 0n);
   const flat = valueOf(await FlatHost.create(device, canvas));
   flat.light.observe(makeDefaultObs());
   await flat.light.ready;

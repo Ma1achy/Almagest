@@ -103,7 +103,6 @@ const TURN_COS = Math.cos(0.15), STRIDE_GROWTH = 4;
 // source: OURS, a flight does not go a thousand times the way of its last frame, nor a hundredth of the way to the middle of its frame of reference from rest
 const LEAP_STRIDES = 1000, LEAP_SHARE = 0.01;
 
-/** Whether the light that was gathered round the eye of one moment is that of another place than the eye of now. */
 export class LightPlace {
   private asked?: CameraSnap;
   private light?: CameraSnap;
@@ -123,7 +122,6 @@ export class LightPlace {
   }
 }
 
-/** Whether the eye has gone where the last frames cannot tell what a ray costs: another frame of reference, a sharp turn or a sudden stride. */
 export class EyeJumps {
   private was?: CameraSnap;
   private strideM = 0;

@@ -52,16 +52,22 @@ export class StarField {
     const block = level ? this.refiner.candidates(level, x, y, z) : this.bright;
     const cached = this.draw.decoded.get(block);
     if (cached) return cached;
-    const words = this.words(block), stars: LocatedStar[] = [];
-    for (let i = 0; i < block.length; i += stride) {
-      const star = starOf(this.galaxy, this.ctx, held(block, words, i));
-      if (star.light > 0) stars.push(star);
-      const dead = deadBeside(this.galaxy, star, this.oldest, this.ctx);
-      if (dead) stars.push(dead);
-    }
+    const stars = [...this.decoded(block)];
     this.draw.decoded.set(block, stars);
     return stars;
   }
+
+  private *decoded(block: Float32Array): Generator<LocatedStar> {
+    const words = this.words(block);
+    for (let i = 0; i < block.length; i += stride) {
+      const star = starOf(this.galaxy, this.ctx, held(block, words, i));
+      if (star.light > 0) yield star;
+      const dead = deadBeside(this.galaxy, star, this.oldest, this.ctx);
+      if (dead) yield dead;
+    }
+  }
+  // source: heap snapshot of a crew worker, 48 MB for the 70,000 bright stars of one galaxy with the elements of each
+  brightStars(): Generator<LocatedStar> { return this.decoded(this.bright); }
 
   ring(at: Vector3, k: number): LocatedStar[] {
     const hits: { star: LocatedStar; distance: number }[] = [];

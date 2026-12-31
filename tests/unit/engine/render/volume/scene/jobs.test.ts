@@ -50,7 +50,7 @@ it('rests while it lists the nebulae of a galaxy, and lists the same', async () 
   expect(rests).toBeGreaterThan(drawn / 64);
   expect(valueOf(step.value.result).length).toBeGreaterThan(0);
   expect((await interstellarJobs.jobs.regions.run({ ...small, revision: 1 })).result).toEqual(step.value.result);
-}, 120_000);
+});
 
 it('gives the hand to the ground when the list of nebulae rests', async () => {
   const order: string[] = [];

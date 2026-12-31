@@ -1,6 +1,6 @@
 import { failed, succeeded, unhandled } from '../../../core/result';
 import { weatherWorldFromPlanet } from '../../../kinds/land/planet/living/air/weather-climate';
-import { livingPlanet } from '../../../makers/land/planet-sites/living/of-body';
+import { giantPlanet } from '../../../makers/land/planet-sites/living/of-body';
 import { activeStormsAt, stormTrack, weatherAt, windAt, type ClimateMean, type StormTrackPoint, type WeatherError, type WeatherSample, type WeatherWorld } from '../../../makers/land/weather';
 import type { Weather } from '../../../makers/land/weather/gives';
 import { specificGasConstant } from '../../../makers/land/weather/records';
@@ -41,7 +41,7 @@ export function weatherFrom(take: Take): Faces['weather'] {
     if (!found.ok) return found;
     const { system, body } = found.value;
     if (body.make === 'giant' || body.make === 'neptune') {
-      const giant = livingPlanet(system, body);
+      const giant = giantPlanet(system, body);
       return giant.sky ? openWeather(weatherWorldFromPlanet(giant, body.radius, giant.sky), undefined, asked)
         : failed({ kind: 'part-not-in-yet', what: 'orbital sunlight for this atmosphere' });
     }

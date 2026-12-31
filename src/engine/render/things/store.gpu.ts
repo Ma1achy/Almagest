@@ -22,7 +22,6 @@ export class ThingStore {
   private laid = '';
   private placed?: PackedInstances & { readonly items: readonly SolidItem[] };
   waiting = false;
-  /** The meshes for which there was no room. */
   without: readonly string[] = [];
 
   private constructor(readonly store: ChipStore) {}

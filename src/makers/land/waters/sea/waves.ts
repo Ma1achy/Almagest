@@ -10,6 +10,7 @@ import {
   waveShape,
   type GasOverLiquid,
   type SwellTrain,
+  type WaveShape,
   type WaveState,
 } from '../light/spectrum';
 import { evaluateSwash, evaluateWaveFoam, stockdonSetupAndSwashM } from './swash';
@@ -77,6 +78,7 @@ export interface WaveReading {
   readonly bubblePlumeShare: number;
   readonly shoreWetnessShare: number;
   readonly modes: readonly WaveMode[];
+  readonly windSea: { readonly shape: WaveShape; readonly share: number };
   readonly seed: number;
 }
 
@@ -170,6 +172,7 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
       bubblePlumeShare: 0,
       shoreWetnessShare: 0,
       modes: [],
+      windSea: { shape: deepShape, share: 0 },
       seed: input.seed,
     };
   }
@@ -310,6 +313,7 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
   return {
     lod,
     modes: built.modes,
+    windSea: { shape: localShape, share: calmSq * envSq },
     seed: input.seed,
     heightM,
     setupM,

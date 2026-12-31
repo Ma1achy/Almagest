@@ -75,7 +75,7 @@ function group(galaxy: string, family: Family, child: GalaxyStructureChild,
 type VisitGroup = (family: Family, child: GalaxyStructureChild, slot: number, generation: number,
   cluster: number, primary?: ReturnType<typeof brightestIn>) => void;
 
-function visitGroups(parts: readonly Family[], visit: VisitGroup, wanted?: TreeStar['place'], totals = false): Answer<void> {
+function visitGroups(parts: readonly Family[], visit: VisitGroup, wanted?: TreeStar['place']): Answer<void> {
   for (const family of parts) {
     if (wanted && wanted[0] !== clusterPlace(family.part, 0, 0, 0, 0)[0]) continue;
     const { laws, history, moment } = family;
@@ -87,7 +87,7 @@ function visitGroups(parts: readonly Family[], visit: VisitGroup, wanted?: TreeS
       if (wanted) return succeeded(undefined);
     }
     if (wanted && wanted[1] < 0) continue;
-    const census = reading(censusAt(laws, moment, totals ? 'regions' : wanted?.[1]));
+    const census = reading(censusAt(laws, moment, wanted?.[1] ?? 'regions'));
     if (!census.ok) return census;
     if (!census.value) continue;
     for (const region of census.value.regions) {
@@ -110,7 +110,7 @@ export function resolvedSum(base: StellarSum, parts: readonly Family[]): Answer<
     count += sum.count;
     massSun += sum.massSun;
     lightLsunR += child.lightLsunR;
-  }, undefined, true);
+  });
   return result.ok ? succeeded({ count, massSun, lightLsunR }) : result;
 }
 

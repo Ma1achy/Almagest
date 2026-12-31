@@ -9,7 +9,7 @@ import { direction } from '../../../../core/math/geometry/cube';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../terrain/noise';
 import { warmthAcross, warmthFromAfar, type WarmthFromAfar, buildWorldClimateSteps, gridOf, climateRecordFromPlanet, type FinerMaps, type WorldClimate } from '../../climate';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { wet, type Planet } from './record';
+import { wet, type Planet, type PlanetSort } from './record';
 import { crustOf, smoothAt, ventsNear, volcano, type Crust } from './crust';
 import { balance, settle, type Basins, type Nodes } from './basins';
 import type { RiverRouting } from '../../waters/rivers/runoff';
@@ -89,19 +89,19 @@ export interface Globe {
 export const BIN_SIDE = 64;
 export const finerClimate = (g: Globe, d: Vector3): FinerMaps => ({ seaLevelKelvin: readAt(g.warmth, g.climateSide ?? CLIMATE_SIDE, d), annualRainMYr: readAt(g.rain, g.climateSide ?? CLIMATE_SIDE, d) });
 
-const afar = new WeakMap<Planet, WarmthFromAfar>();
-function bandsOf(p: Planet): WarmthFromAfar {
+const afar = new WeakMap<PlanetSort, WarmthFromAfar>();
+function bandsOf(p: PlanetSort): WarmthFromAfar {
   const had = afar.get(p);
   if (had) return had;
   const made = warmthFromAfar(climateRecordFromPlanet(p, 6.371e6, { lapseKM: lapse(p), hasWater: wet(p) }), p.warmth);
   afar.set(p, made);
   return made;
 }
-export const level = (p: Planet, sin: number): number => warmthAcross(bandsOf(p), sin);
+export const level = (p: PlanetSort, sin: number): number => warmthAcross(bandsOf(p), sin);
 const starUp = (d: Vector3) => d[0];
 export const daylight = (p: Planet, d: Vector3): number => p.still ? smooth(-0.03, 0.1, starUp(d)) : 1;
-export const levelAt = (p: Planet, d: Vector3): number => level(p, p.still ? starUp(d) : d[2]);
-export const lapse = (p: Planet) => 0.0065 * p.gravity / 9.81 * (p.gases.h2 ? 0.3 : 1);
+export const levelAt = (p: PlanetSort, d: Vector3): number => level(p, p.still ? starUp(d) : d[2]);
+export const lapse = (p: PlanetSort) => 0.0065 * p.gravity / 9.81 * (p.gases.h2 ? 0.3 : 1);
 export const cellEdge = (p: Planet) => hadleyEdgeRad(2 * Math.PI / p.day);
 
 export { eastOf };
