@@ -131,7 +131,7 @@ async function shotVisit(ask) {
   const { shot: name, ...captureFlags } = flags;
   const setup = shotStart(shot);
   const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true ? 'bare' : flags.page,
-    size: flags.size ?? setup.size, march: flags.march } };
+    size: flags.size ?? setup.size, march: flags.march, ...flags.within !== undefined && { within: flags.within } } };
   const visit = await start(open);
   try {
     await visit.run(shotFlight(shot, flags.within));

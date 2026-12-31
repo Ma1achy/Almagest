@@ -3,8 +3,7 @@ import { broken } from '../../../core/result';
 import type { WorldLevel, Cell } from '../../../engine/render/level/world';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import { OPEN_PX } from '../../../engine/render/level/galaxies';
-import { groundDesignNames } from './ground';
-import { designNamed, sceneOfDesign } from './index';
+import { designNamed, designNames, sceneOfDesign } from './index';
 
 export interface DesignBranch extends Cell {
   readonly designedSystem: BodyScene;
@@ -21,9 +20,9 @@ export function designBranches(galaxies: WorldLevel<Cell>, supplied?: ReadonlyMa
     *here(parent, eye) {
       yield* galaxies.here(parent, eye);
       if (parent !== eye) return;
-      for (const name of groundDesignNames) {
+      for (const name of designNames) {
         const design = designNamed(name);
-        if (!design) broken('A listed ground design has a record');
+        if (!design) broken('A listed design has a record');
         const visited = supplied?.get(design.scene.frame.id), frame = visited?.frame ?? design.scene.frame;
         const distanceM = Math.hypot(...convert(eye.at, frame).offset);
         if (frame.radius * eye.focalPx <= OPEN_PX * distanceM) continue;
