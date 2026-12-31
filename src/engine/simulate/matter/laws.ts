@@ -19,6 +19,10 @@ fn bend(n: vec3f, g: vec3f) -> vec3f { return normalize(n - (g - n * dot(g, n)))
 // The grid of all noise stands askew: a floor or a wall that lay along it would cut it at one height and get more, or less, than its share.
 fn askew(p: vec3f) -> vec3f { return vec3f(0.8 * p.y + 0.6 * p.z, -0.8 * p.x + 0.36 * p.y - 0.48 * p.z, -0.6 * p.x - 0.48 * p.y + 0.64 * p.z); }
 fn upright(q: vec3f) -> vec3f { return vec3f(-0.8 * q.y - 0.6 * q.z, 0.8 * q.x + 0.36 * q.y - 0.48 * q.z, 0.6 * q.x - 0.48 * q.y + 0.64 * q.z); }
+fn mh_four(words: vec4u) -> vec4u {
+  let first = (words ^ ((words >> vec4u(15u)) & vec4u(0x1ffffu))) * 0x2C1B3C6Du;
+  return (((first ^ ((first >> vec4u(12u)) & vec4u(0xfffffu))) * 0x297A2D39u) >> vec4u(8u)) & vec4u(0xffffffu);
+}
 // Smooth noise: slope for each cell (xyz) and value (w), -1 to 1.
 fn wave3(at: vec3f, s: u32) -> vec4f {
   let p = askew(at);
@@ -26,16 +30,18 @@ fn wave3(at: vec3f, s: u32) -> vec4f {
   let f = p - i;
   let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   let d = 30.0 * f * f * (f - 1.0) * (f - 1.0);
-  let c = vec3i(i);
-  var v: array<f32, 8>;
-  for (var k = 0; k < 8; k++) { v[k] = f32(mh(c.x + (k & 1), c.y + ((k >> 1u) & 1), c.z + ((k >> 2u) & 1), s)) / 8388608.0 - 1.0; }
-  let x0 = mix(v[0], v[1], u.x);
-  let x1 = mix(v[2], v[3], u.x);
-  let x2 = mix(v[4], v[5], u.x);
-  let x3 = mix(v[6], v[7], u.x);
+  let c = vec3u(vec3i(i));
+  // source: the lattice sum is linear in each coordinate, so the four corners of a face differ by constants; a loop here multiplies the cost of every loop around it
+  let face = vec4u(lattice_sum(c.x, c.y, c.z) + lattice_mul((s & 0xffffffu), 0x165667b1u)) + vec4u(0u, 0x8da6b343u, 0xd8163841u, 0x65bceb84u);
+  let a = vec4f(mh_four(face)) / 8388608.0 - 1.0;
+  let b = vec4f(mh_four(face + 0xcb1ab31fu)) / 8388608.0 - 1.0;
+  let x0 = mix(a.x, a.y, u.x);
+  let x1 = mix(a.z, a.w, u.x);
+  let x2 = mix(b.x, b.y, u.x);
+  let x3 = mix(b.z, b.w, u.x);
   let y0 = mix(x0, x1, u.y);
   let y1 = mix(x2, x3, u.y);
-  let gx = mix(mix(v[1] - v[0], v[3] - v[2], u.y), mix(v[5] - v[4], v[7] - v[6], u.y), u.z);
+  let gx = mix(mix(a.y - a.x, a.w - a.z, u.y), mix(b.y - b.x, b.w - b.z, u.y), u.z);
   let gy = mix(x1 - x0, x3 - x2, u.z);
   return vec4f(upright(vec3f(gx, gy, y1 - y0) * d), mix(y0, y1, u.z));
 }
