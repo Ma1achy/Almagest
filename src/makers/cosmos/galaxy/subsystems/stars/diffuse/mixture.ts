@@ -17,7 +17,6 @@ import { emitStarClustersSubsystem, type ObRootDonor } from '../star-clusters';
 import { stellarPlan } from './allocation';
 import { discStars } from './disc';
 
-/** `embedded`: stars still in the gas they light, whose place is their region and not the map of the clusters. */
 export interface PopulationLight { readonly population: number; readonly lum1e6LsunR: number; readonly logAge: number; readonly logZ: number; readonly embedded?: true }
 
 const BAR_IDS = 200000, BAR_ROWS = 640, STARS = 8400;

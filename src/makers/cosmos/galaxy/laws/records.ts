@@ -221,8 +221,8 @@ export function proceduralParamsFromRecord(record: GalaxyLawRecord): ProceduralG
 
 export const MILKY_WAY_RECORD: GalaxyLawRecord = recordFromProceduralParams(findScenario(MILKY_WAY_SCENARIO_ID)!.params, 'record/milky-way');
 
-// source: cloud/galaxy-real tools/galaxy-real/export.ts, a portrait keeps the light its preset names, and its mass follows
-const uneven = (params: ProceduralGalaxyParams, name: string) => recordFromProceduralParams({ ...params, generator: 'measured', uneven: 1 }, 'record/' + name);
+// source: cloud/galaxy-real tools/galaxy-real/export.ts, a portrait keeps the light its preset names, and its mass follows; only its arms are uneven
+const uneven = (params: ProceduralGalaxyParams, name: string) => recordFromProceduralParams({ ...params, generator: 'measured', uneven: 1, askew: 0 }, 'record/' + name);
 
 export const USUAL_SPIRAL_RECORD: GalaxyLawRecord = uneven(PRESETS.spiral, 'usual-spiral');
 

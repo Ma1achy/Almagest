@@ -4,7 +4,7 @@ import { discStructure, structureAt } from '../gas/flow/disc-structure';
 
 // source: cloud/galaxy-real stellar-disc.ts. Assumed spreads of ln light for stars of 100 Myr to 1 Gyr born in patchy gas and spread by shear, and for older stars perturbed by clouds.
 export const PATCH_SPREAD = [.07, .3] as const;
-// source: ESTIMATE, as there: half the gas's strain, single complexes a third the size of the gas's patches, another place of the same noise, and that noise without its ridges: no star keeps to a thread for so long
+// source: ESTIMATE, as there: half the gas's strain, single complexes a third the size of the gas's patches, another place of the same noise without its ridges
 const TWIST = .5, FINER = 3, PLACE = [23.7, 41.3] as const;
 
 export type DiscPatches = (r: number, angle: number, cellKpc: number) => readonly [number, number];

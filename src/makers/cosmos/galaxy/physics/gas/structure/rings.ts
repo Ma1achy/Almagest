@@ -35,21 +35,22 @@ export const leverArm = (ctx: GalaxyStructureContext, r: number) => Math.max(.35
 export function armShock(
   ring: ReturnType<typeof spiralRing>, phi: number, r: number, width: number, sheetWidth?: number,
 ) {
-  const { centres, direction, response, arms, sin, drift } = ring;
+  const { centres, states, direction, response, arms, sin, drift } = ring;
   let shock = 0, norm = 0, lane = 0, born = 0, sheet = 0;
-  for (const centre of centres) {
+  for (const [k, centre] of centres.entries()) {
+    const { gain, width: broad } = states[k]!;
     const d = phi - centre;
     const offset = d - turn * Math.round(d / turn);
     const u = (offset * direction % bins + bins) % bins;
     const j = Math.floor(u), a = response.profile[j]!;
     const w = gaussian(offset * arms / 1.35);
     norm += w;
-    shock += w * (a + (u - j) * (response.profile[(j + 1) % bins]! - a));
-    lane += gaussian(r * sin * offset / width);
-    if (sheetWidth !== undefined) sheet += gaussian(offset / sheetWidth);
+    shock += w * (1 + gain * (a + (u - j) * (response.profile[(j + 1) % bins]! - a) - 1));
+    lane += gain * gaussian(r * sin * offset / (width * broad));
+    if (sheetWidth !== undefined) sheet += gain * gaussian(offset / sheetWidth);
     else {
       const aged = d - .5 * drift;
-      born += gaussian(r * sin * (aged - turn * Math.round(aged / turn)) / (2.5 * width));
+      born += gain * gaussian(r * sin * (aged - turn * Math.round(aged / turn)) / (2.5 * width));
     }
   }
   return { shock: shock / (norm || 1), lane, born, sheet };

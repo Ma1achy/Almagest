@@ -23,7 +23,7 @@ const sceneFields = [
   'halo', 'arms', 'pitchDeg', 'pitchOffsetDeg', 'armStrength', 'armWidth', 'flocc', 'bar', 'barLen', 'barWidth', 'barFraction', 'discBreak', 'discBreakRadius', 'stellarMixing', 'barAngleDeg', 'ring',
   'ringR', 'nRings', 'dust', 'knots', 'intrinsicLum1e6LsunR', 'scaffoldOnly',
   'unrestricted', 'qualityTier', 'enableDiffuseStellar', 'enableFractalDust', 'enableHiiNebulae', 'smallNebulae', 'softHaloEdge', 'craftedGas', 'gatheredClouds', 'liveEddies', 'regionHistory', 'jets', 'study',
-  'enableStarClusters', 'enableCameraStars', 'bpPseudobulge', 'warpStrength', 'warpAngleDeg', 'placeThick', 'placeWarp', 'placeWarpAngle', 'lopsidedM1', 'uneven', 'encounterMyr', 'groupMembers', 'groupTimeMyr',
+  'enableStarClusters', 'enableCameraStars', 'bpPseudobulge', 'warpStrength', 'warpAngleDeg', 'placeThick', 'placeWarp', 'placeWarpAngle', 'lopsidedM1', 'uneven', 'askew', 'encounterMyr', 'groupMembers', 'groupTimeMyr',
   'quenchRadius', 'agnStrength', 'clumpVdi', 'tidalShells', 'streamStrength', 'mergerSep',
   'mergerAngleDeg', 'mergerMassRatio', 'collisionalRing', 'polarRing', 'polarTiltDeg', 'ramPressure',
   'ramAngleDeg', 'gcSwarm', 'winding', 'vary', 'prolate', 'isophoteTwistDeg', 'coreBreak',

@@ -11,7 +11,7 @@ export interface Refused { what: string; why: string }
 let galaxyFields: Map<string, string> | undefined;
 function fields() {
   if (galaxyFields) return galaxyFields;
-  galaxyFields = new Map([['pitchOffsetDeg', 'number'], ['unrestricted', 'boolean'], ['gasFraction', 'number'], ['jets', 'number'], ['uneven', 'number'], ['groupMembers', 'number'], ['mType2', 'string']]);
+  galaxyFields = new Map([['pitchOffsetDeg', 'number'], ['unrestricted', 'boolean'], ['gasFraction', 'number'], ['jets', 'number'], ['uneven', 'number'], ['askew', 'number'], ['groupMembers', 'number'], ['mType2', 'string']]);
   for (const s of SCENARIO_BY_ID.values()) for (const [k, v] of Object.entries(ensureParamDefaults(structuredClone(s.params)))) if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') galaxyFields.set(k, typeof v);
   for (const k of ['seed', 'qualityTier', 'nStellar', 'nDustEmit']) galaxyFields.delete(k);
   return galaxyFields;

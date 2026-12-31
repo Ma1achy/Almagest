@@ -33,8 +33,8 @@ export interface GalaxyMatter {
 }
 
 const LAYER_SIDE = 256;
-// source: cloud/galaxy-real dust-volume-march.wgsl STAR_MAP_SPAN and stellar-source.wgsl: the light of a disc ends well inside its gas, and a galaxy that fills the picture has 2048 cells across it, 20 pc each. Coarser cells make every knot a soft ball.
-const STAR_MAP_SPAN = .6, GAS_SIDE_MOST = 512, STAR_SIDE_MOST = 2048;
+// source: cloud/galaxy-real dust-volume-march.wgsl STAR_MAP_SPAN and stellar-source.wgsl: the light of a disc ends well inside its gas, and a galaxy that fills the picture has 2048 cells across it, 20 pc each; its gas has 1024 rings of 1024. Coarser cells make every knot a soft ball.
+const STAR_MAP_SPAN = .6, GAS_SIDE_MOST = 1024, STAR_SIDE_MOST = 2048;
 // source: e0d9805e3 volumetric-lighting.ts, four e-folds past the isophote of 1 Msun/pc2 of hydrogen
 const LEAST_RADIUS = 4.6, GAS_FOLDS = 4;
 // source: OURS, a galaxy with a finer map than this is large enough in the view to show its groups of stars one by one

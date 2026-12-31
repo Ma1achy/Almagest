@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { bentAt, unevenAt } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/uneven';
 import { findScenario } from '../../../../../../../../src/makers/cosmos/galaxy/presets';
 import { buildGalaxyStructureContext, evalDiscWarpZ } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import { armState } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/arms/state';
 import { withFrame } from '../../../../../../../../src/makers/cosmos/galaxy/presets/procedural/placements';
 
 const TURN = 2 * Math.PI;
@@ -51,4 +52,20 @@ it('lifts one side of a warp higher than the other', () => {
   const warp = { warpStart: 1, warpLimit: .45, warpAngleRad: 0, warpSide: .4, warpWind: 0, params: { warpStrength: .1 } };
   expect(evalDiscWarpZ(warp, 3, Math.PI / 2)).toBeGreaterThan(-evalDiscWarpZ(warp, 3, -Math.PI / 2) * 2);
   expect(evalDiscWarpZ({ ...warp, warpSide: undefined }, 3, 1)).toBeCloseTo(-evalDiscWarpZ({ ...warp, warpSide: undefined }, 3, -1), 12);
+});
+
+it('makes an arm weak and strong along its length in the gas itself, and an even disc not at all', () => {
+  const even = made(5, 0), own = made(5, 1), along = Array.from({ length: 40 }, (_, i) => armState(own, 0, 1 + .25 * i).gain);
+  expect(armState(even, 0, 5)).toEqual({ gain: 1, width: 1 });
+  expect(Math.max(...along) / Math.min(...along)).toBeGreaterThan(2);
+  expect(armState(own, 1, 5).gain).not.toBeCloseTo(armState(own, 0, 5).gain, 3);
+});
+
+it('keeps the arms of a disc that is not askew unbent and the disc on its centre, though each arm has its own strength', () => {
+  const ctx = withFrame(buildGalaxyStructureContext({ ...findScenario('spiral')!.params, seed: 5, uneven: 1, askew: 0 }));
+  expect(ctx.arms.map(({ phase, pitchMult }) => [phase, pitchMult])).toEqual(made(5, 0).arms.map(({ phase, pitchMult }) => [phase, pitchMult]));
+  for (const { bent } of ctx.arms) for (let u = 0; u < 3; u += .2) expect(bentAt(bent, u)).toBeCloseTo(0, 12);
+  expect(Math.max(...ctx.uneven!.shift.map(Math.abs))).toBe(0);
+  expect(unevenAt(ctx.uneven!, 2, 0).gas).toBeCloseTo(1, 6);
+  expect(armState(ctx, 0, 5).gain).not.toBe(1);
 });

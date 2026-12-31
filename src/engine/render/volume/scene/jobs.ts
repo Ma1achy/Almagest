@@ -162,7 +162,7 @@ export const interstellarJobs = {
       alone: ({ address }: GalaxyMatterAsk) => 'galaxy matter ' + address,
       // source: tests/unit/engine/render/galaxies, 512 a side with its shadows on a loaded M3
       estimateMs: 8000,
-      keep: 'galaxy-matter-9',
+      keep: 'galaxy-matter-10',
       hungMs: 120000,
       key: matterKey,
       run: runMatter,

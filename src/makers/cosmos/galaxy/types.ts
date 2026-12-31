@@ -173,6 +173,8 @@ export interface ProceduralGalaxyParams {
   warpStrength?: DiscScales0To1_5;
   warpAngleDeg?: number;
   uneven?: Variation0To2;
+  // source: backup/asymmetry, the share of `uneven` that bends and forks the arms, weighs one side and moves the centre; 1 where nothing is said
+  askew?: Fraction;
   placeThick?: number; placeWarp?: number; placeWarpAngle?: number;
   lopsidedM1?: Amplitude0To0_7;
   // source: TNG50 inside-out kinetic AGN quenching.
