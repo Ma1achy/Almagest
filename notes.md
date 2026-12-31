@@ -1,36 +1,36 @@
-# Built things: original left, new engine's page right
+# Built things: OLD left, NEW right
 
-All pictures on the right are the engine's own page, drawn by a processor (SwiftShader). The debug panel is hidden with a style rule; nothing else is changed. They are taken before the light has settled ("rounds 0").
+NEW is always the engine's own page at 480x270, drawn by a processor (SwiftShader), with the debug panel hidden by a style rule. No light round had finished ("rounds 0"), so every edge is one ray per pixel. 960x540, 1920x1080 and 1 ray against 16 are not drawn yet.
 
-## pairs/craft-row.jpg (view craft-row, 480x270, 7 minutes, peak about 3 GB)
+## pairs/craft-moon.jpg (craft-moon, 10 minutes)
+Near its original: lander, ladder, foil, struts, antennas, both people, rover, Earth, craters, stones, shadows.
+Worse: too bright; the foil is flatter and yellower; stair-step edges; Earth shows no blue; the rover's dish and tracks are coarse. 120 meshes were still to come.
 
-Holds: camera, every craft, markings, skins, direction and length of the shadows.
+## pairs/craft-row.jpg (craft-row, 6 minutes)
+Holds: every craft, its place, markings and shadow. The blurred ghost rectangle is gone since the base was merged.
+Worse: burnt out and yellowed, no grey wall, the tall booster's steel in dark blocks, a few specks on the black nose and in one band of the tall rocket.
+Cause of the first three, not yet mended: the original stands in an evenly glowing studio with a sun of 5.5 % strength. The page's scene carries neither.
 
-Mended since the first picture: dark and light pinholes all over the thin hulls. Coarse meshes turned small triangles over and pushed walls and ribs through each other.
+## pairs/station-ring.jpg (station-ring, 9 minutes)
+Holds: the land, the woods and the path stand where they should.
+Worse: burnt out white; no sky and no arch overhead; black cracks and flat facets in the near ground. 222 meshes were still to come.
+Cause of the missing sky and arch: the original keeps them as far things (Rust trait Far), which the page's scene drops, as it drops the studio.
 
-Worse than the original:
-- too bright; the white rockets lose their shading. The original stands in an evenly glowing grey studio with a sun of 5.5 % strength, the page has a full sun and no studio
-- the grey wall behind the floor is missing for the same reason, the background is black
-- the steel booster of the black rocket is patchy and brown where the original is an even grey
-- hard stair-step edges on every outline
-- a blurred ghost patch at the top left, left from an unfinished frame
-- 480x270 only; not yet drawn at 960x540 or 1920x1080. No light round had finished when it was taken
+## No picture
+- station-wheel: the eye is right (tests/unit/session/worlds/design-seen.test.ts). 1158 parts were still coming at 139 s, and the page was killed for lack of memory at 836 s, 480x270, limit 13.4 GB. The station has 11 million triangles and every worker holds all of them.
+- building-cottage: ground only after 7 minutes, house still coming; sky black, ground burnt out. Not run to its end.
+- settlement-village, -city, -lane, -ruin, -coast, the streets and the other stations: not drawn yet on the merged base.
+- settlement-camp has no original and no address.
 
-## No picture yet
+## What was wrong and is mended on cloud/look-built
+- no town, building, station or craft had an address on the new page, and then none was offered to the picture
+- things hung only under landed worlds, and craft in open space had no light
+- coarse meshes were loose, enlarged shards; now closed bodies whose runs meet, with struts kept whole
+- a ray tracer's tree was built for every scene and never used: the moon opens in 5.7 s instead of 17.9
+- plain boxes filled the view until the mesh came
+- `look --shot` did not pass on --within and first drew the opening galaxy
 
-settlement-village, -city, -lane, -ruin, -coast, every building and street view, craft-dock, station-now, and every other scene with a living world.
-settlement-camp has no original and no address yet.
-
-Cause: the volume march for a world's air ("Compose body space", 230 thousand characters of WGSL) cannot be compiled by this machine's software driver within its memory.
-- machine: 4 cores, 16 GB, commands limited to 13.4 GB
-- page at 480x270, views work-b-cottage and made-dock: browser killed by the kernel at about 11 GB, after about 6 minutes
-- the same program alone, outside the page: still growing when stopped at 12.2 GB. Without the air part the march builds in 4 s
-- a third fewer buffer reads, and the driver's bounds checks off: stopped at 12.2 GB after 326 s, against 240 s with the checks on
-- with ground light, atmosphere light, cloud light and the cloud march all blanked it builds in 8 s, so splitting it into separate programs is the likely cure
-
-Needed in src/engine/render/picture (somebody else's): compose air in several smaller programs.
-
-## Seen on the base branch, not from this work
-
-- tests/unit/engine/run/things/strewn-ground.test.ts: 2 tests fail on pr/bones-2 too
-- `shots check` on the twin asked before the first picture was up; `go` now waits for it
+## Fails on pr/bones-2 too (seen at 515b1eb1)
+- tests/unit/engine/run/things/strewn-ground.test.ts, 2 tests
+- tests/unit/engine/render/things/hits.test.ts, naga rejects clear-hits
+- `shots check` on the twin asked before the first picture was up; `go` now waits, but the check itself was not run again
