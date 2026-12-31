@@ -11,8 +11,9 @@ import { mergeHitGrid, sameSight, type GridSight } from '../../../../engine/rend
 import { HEATS, planckRows } from '../../../../engine/render/light/lens/sky/planck-rows';
 import { bandRadiance } from '../../../../engine/render/light/planck-table';
 import { channelsOf, type Channels } from '../../../../engine/render/picture/bands';
-import type { LightScene, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
-import { sight, type Sight } from '../../../../engine/render/picture/projection';
+import type { LightScene, PackedFramePointBatch, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
+import { frameSight, sight, type Sight } from '../../../../engine/render/picture/projection';
+import { skyBend, type SkyBend } from '../../../../core/physics/light/sweep';
 import { paths } from '../../../../core/physics/light/bent-paths';
 import type { Answer } from '../../../../universe/address/faces';
 import { seconds } from '../../../../universe/time/clock';
@@ -23,6 +24,7 @@ import { HEAD, hottest, ROW } from '../disc/rows';
 import { gravityM, makeTables, reachRg, type HoleDisc } from '../index';
 import { hitsCode, marchCode } from './code';
 import type { HoleSpace, SeenHole } from './level';
+import { starsBehind, type HoleAhead } from './stars-behind';
 import { eyeOf, windowOf } from './window';
 
 const HoleRows = new Table('HOLE', { unit: ['r', 'g', 'b', 'ball'], place: ['x', 'y', 'texel', 'km'], used: ['width', 'height', 'ready'] } as const);
@@ -71,6 +73,9 @@ class HolePicture implements Host<FlatFrame> {
   private grid?: { readonly key: string; readonly sight: GridSight; readonly address: string; readonly grid: SurfaceHitGrid };
   private standing?: GridSight;
   private job?: Job;
+  private ahead?: HoleAhead;
+  private bend?: { readonly r: number; readonly sky: SkyBend };
+  private bent = new WeakMap<Float32Array, { readonly key: string; readonly batch: PackedFramePointBatch }>();
   private readonly clock: BandClock;
   private computed?: { readonly key: string; readonly sight: GridSight };
   private reads = 0;
@@ -177,6 +182,7 @@ class HolePicture implements Host<FlatFrame> {
     const key = [made.key, hole.address, hole.moment, points.light.revision].join('/'), axes = [0, 1, 2].flatMap(k => seenFrom.camera(hole.axes.slice(3 * k, 3 * k + 3) as Vector3));
     const sightNow: GridSight = { width, height, focalPx, ways: [...scale(centreM, 1 / len(centreM)), ...axes], distancesM: [len(centreM)] };
     this.standing = sightNow;
+    this.ahead = { wayInCamera: [centreM[0] / len(centreM), centreM[1] / len(centreM), -centreM[2] / len(centreM)], distanceM: len(centreM), distanceRg: r };
     this.drawnRows = 1;
     if (this.computed?.key === key && sameSight(this.computed.sight, sightNow)) { this.job = undefined; return true; }
     if (this.mapping || !this.clock.free) return false;
@@ -269,10 +275,23 @@ class HolePicture implements Host<FlatFrame> {
     }).finally(() => { this.mapping = false; this.wake?.(); }), 'The light of a black hole could not be read back');
   }
 
-  giveLight(_: FlatFrame, scene: LightScene): Answer<void> {
-    const { grid, standing } = this;
-    if (grid && standing && sameSight(grid.sight, standing)) mergeHitGrid(scene, grid.grid, [grid.address]);
+  giveLight({ points }: FlatFrame, scene: LightScene): Answer<void> {
+    const { grid, standing, ahead } = this;
+    if (!grid || !standing || !sameSight(grid.sight, standing)) return succeeded(undefined);
+    mergeHitGrid(scene, grid.grid, [grid.address]);
+    if (points && ahead) this.bendStars(scene, ahead, grid.key, frameSight(points.view));
     return succeeded(undefined);
+  }
+
+  private bendStars(scene: LightScene, ahead: HoleAhead, key: string, sightOf: (frame: number) => Sight): void {
+    if (this.bend?.r !== ahead.distanceRg) this.bend = { r: ahead.distanceRg, sky: skyBend(ahead.distanceRg) };
+    const { sky } = this.bend;
+    scene.framePointBatches.forEach((batch, i) => {
+      const own = key + '/' + batch.count, held = this.bent.get(batch.data);
+      const bent = held?.key === own ? held.batch : starsBehind(batch, ahead, sightOf, sky);
+      if (bent !== held?.batch) this.bent.set(batch.data, { key: own, batch: bent });
+      scene.framePointBatches[i] = bent;
+    });
   }
 
   draw(): boolean { return false; }

@@ -15,5 +15,7 @@ export const OLD_FILMS = {
   'planet-lava': { mix: [[.93, .035, .035], [.035, .93, .035], [.014, .035, .951]], power: 0, curve: { ...ACES, gain: .82, wide: true }, card: 1 },
   // source: cloud/planet-geology (optics.rs, view.rs)
   'planet-geology': { mix: PLAIN, power: 0, curve: { gain: 1.05, a: 1.506, b: .06, c: 1.458, d: .59, e: .1 }, card: 1 },
+  // source: cloud/disc-volume-4 disc-volume/develop.py `curve` and shots.py TONE, the couplers of a colour film deepen orange and leave white white; `high` at 8 puts the brightest hundredth of the light so many times over white, so that blazing parts burn out as in a photograph of a fire
+  'disc-volume': { mix: [[1.2362, -0.2146, -0.0217], [-0.0638, 1.0854, -0.0217], [-0.0638, -0.2146, 1.2783]], power: 0, curve: { ...ACES, gain: .72 }, card: 1/Math.PI, meter: { key: 12, share: .99 } },
 } as const satisfies Record<string, OldFilm>;
 export type OldFilmId = keyof typeof OLD_FILMS;

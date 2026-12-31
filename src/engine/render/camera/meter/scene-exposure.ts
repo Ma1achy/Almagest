@@ -29,9 +29,9 @@ function shineOf(scene: BodyScene, bands: Bands): [number, number, number] | nul
 // source: OURS, fitted to the originals: the face of the Sun is developed brighter than a deck of 1200 K, as in stars-close approach-3 beside stars-look-3 brown
 const SHINE_KEY = { from: 1e3 as CandelaPerM2, power: 1 / 40 };
 const shineKey = (scene: BodyScene) => Math.max(1, luminance(Math.max(...scene.spheres.filter(shines).map(({ temperatureK }) => temperatureK))) / SHINE_KEY.from) ** SHINE_KEY.power;
-// source: cloud/disc-volume-4 disc-volume/shots.py TONES and develop.py `high`: the brightest hundredth of the light stands so many times over white, and blazing parts burn out, as in a photograph of a fire; their curve gives white as much as this film gives 1.5 of its key
-const FIRE = { share: .99, over: { thin: 8, opaque: 8, thick: 2.3 }, key: 1.5 } as const;
 const fireIn = (scene: BodyScene) => scene.spheres.find(({ hole }) => hole)?.hole?.disc.state;
+// source: cloud/disc-volume-4 disc-volume/shots.py TONES, the thick disc is developed at 2.3 where the others are at 8
+const THICK_KEY = 2.3 / 8;
 const starWhite = (scene: BodyScene, bands: Bands) => { const card = cardOf(scene, bands); return card && card.every(x => x > 0) ? { card } : null; };
 export const seenIn = (scene: BodyScene): LookId | undefined => scene.seenIn ?? (scene.spheres.some(s => s.albedo !== undefined) && !scene.spheres.some(s => s.hole) ? 'world' : undefined);
 export function besideLook(scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined {
@@ -40,10 +40,10 @@ export function besideLook(scene: BodyScene | null, obs: ObsState, bands: Bands)
   return withWhite(sceneLook({ ...scene, seenIn: 'world', film }, LOOKS.world, 'world', bands)!, obs);
 }
 // source: CIE D65, the white of daylight, by which the originals show the colour of a star
-const SHINING: Look = { ...LOOKS.world, white: 6504 };
+const SHINING: Look = { ...LOOKS.world, white: 6504 }, FIRE: Look = { ...SHINING, film: 'disc-volume' };
 export function shiningLook(scene: BodyScene, obs: ObsState): Look | undefined {
   if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || !scene.spheres.some(shines)) return undefined;
-  return withWhite(SHINING, obs);
+  return withWhite(fireIn(scene) ? FIRE : SHINING, obs);
 }
 export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined => {
   const own = sceneLook(scene, lookFor(obs), obs.look, bands);
@@ -71,10 +71,9 @@ export function worldMeter(scene: BodyScene | null, look: Look | undefined, band
   const even = look.even ? 2 : 0,
     fixed = scene && seenIn(scene) === 'world' ? scene.greyAt !== undefined ? scene.greyAt / .18 / cardLight(scene) : scene.exposed !== undefined ? 1 / (film.card * 2 ** scene.exposed) : null : null;
   if (fixed !== null) return [light, fixed, gain, 4 + even];
-  const { key, share, all }: NonNullable<OldFilm['meter']> = film.meter ?? OLD_FILMS['planet-surfaces'].meter;
   const state = scene && shining ? fireIn(scene) : undefined;
-  if (state) return [light, FIRE.share, FIRE.key * FIRE.over[state === 'opaque' || state === 'thick' ? state : 'thin'] * gain, even + Number(!all)];
-  return [light, scene?.share ?? share, key * gain * (scene && shining ? shineKey(scene) : 1), even + Number(!all)];
+  const { key, share, all }: NonNullable<OldFilm['meter']> = film.meter ?? OLD_FILMS['planet-surfaces'].meter;
+  return [light, scene?.share ?? share, key * gain * (state ? state === 'thick' ? THICK_KEY : 1 : scene && shining ? shineKey(scene) : 1), even + Number(!all)];
 }
 export function cardLight(scene: BodyScene): CandelaPerM2 {
   const world = scene.spheres.find(s => s.albedo !== undefined)!; let t = 0;
