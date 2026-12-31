@@ -23,16 +23,11 @@ import { catalogueSample } from '../../search/field/catalogue';
 it('closes each phase and light budget for 100 seeded census galaxies', () => {
   const sample = sampleSpace(0, 100, 1, 10, 14.5, false);
   expect(sample).toHaveLength(100);
-  let capped = 0;
   for (const { galaxy: g } of sample) {
     const p = drawnParams(g), input = galaxyInput(p, true), profiles = new GalaxyPotential(input).profiles!;
     expect(stellarBudget(p).stellarMass / g.stars).toBeCloseTo(1, 8);
     const gas = g.hi + g.h2, { mHI, mH2 } = input.phases!;
-    if (gas / (gas + g.stars) > .95) {
-      capped++;
-      expect((mHI + mH2) / (mHI + mH2 + g.stars)).toBeCloseTo(.95, 12);
-    }
-    else expect((mHI + mH2) / gas).toBeCloseTo(1, 8);
+    expect((mHI + mH2) / gas).toBeCloseTo(1, 8);
     expect(mH2 / (mHI + mH2)).toBeCloseTo(g.h2 / gas, 12);
     BAND_NAMES.forEach((band, q) => {
       let light = 0;
@@ -55,7 +50,6 @@ it('closes each phase and light budget for 100 seeded census galaxies', () => {
       }
     }
   }
-  console.log('Gas budgets reaching the maker’s .95 gas fraction limit', capped);
 });
 
 it('keeps formation evidence without changing 200 catalogue systems and checks their planets', () => {

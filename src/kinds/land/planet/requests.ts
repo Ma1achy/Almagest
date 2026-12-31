@@ -1,3 +1,4 @@
+import type { Solved } from '../../../makers/land/terrain/landforms/store';
 import { latticePage } from '../../../core/random/lattice.twin';
 import { siteOf } from '../../../makers/land/planet-sites/site-place';
 import { isFire } from '../../../makers/land/terrain/landforms/fire/place';
@@ -20,13 +21,17 @@ import { held, hold, keyOf, mapNote, type MapNote } from '../../../makers/land/p
 
 export type LifeAsk = Omit<LifeJob, 'id'>;
 type Surface = { land: Land; radiusM: number };
+/** What the law of a place has solved, by the names its maker keeps them under. */
+export interface SolvedPlace { fields: readonly Solved[] }
+export const SOLVED_PLACE = 'solved place';
 export interface Climate { globe: Globe; weather: Uint8Array<ArrayBuffer> }
 const surfaceKey = ({ land, radiusM }: Surface) => JSON.stringify([land, radiusM]);
 // source: region.ts retains eight planes of at least 1024 squared floats per water region, before cover and the pyramid.
 function regionOwner({ land }: { land: Land | null }) {
   const site = siteOf(land?.made)?.site;
   // source: fire/place.ts solves a whole place at once, 14 planes of up to 1,536 squared floats; fire-strato-air held 273 MB.
-  return site && (isWater(site) ? 'water region' : isFire(site) ? 'fire place' : undefined);
+  // faults/faults.wasm likewise, 55 to 200 s a place on a loaded Mac.
+  return site && (isWater(site) ? 'water region' : isFire(site) ? 'fire place' : site.startsWith('fault-') ? 'fault place' : undefined);
 }
 // source: water-meander-air, 35.4 s cold in Node to migrate the channel and solve its floodplain; fire-strato-air, 67 s on a loaded Mac.
 const openingMs = (data: { land: Land | null }) => regionOwner(data) ? 35400 : undefined;
@@ -44,6 +49,8 @@ export const planetPlan = { id: 'planet', jobs: {
   held: { estimateMs: 0 },
   // source: seed 1 A1, 36 ms for the 4 by 8 crust and 9 ms for the six faces, 283 ms for the cold seasonal solve.
   form: { estimateMs: 45, keep: 'first-form-1', openingMs, alone: regionOwner, remember: true, key: surfaceKey },
+  // source: dunes-transverse-air, 50 s in Node on a loaded Mac for 800 steps of wind and sand; slide-earth 26 s.
+  solve: { estimateMs: 50000, hungMs: 600000, keep: 'solved-1', key: ({ land }: Surface) => siteOf(land.made)!.site },
   season: { estimateMs: 283, keep: 'first-season-1', remember: true, key: surfaceKey },
   preview: { sector, shared: 'preview', estimateMs: 2, remember: true, sliceMs: () => SHORT_MS, key: stageKey },
   // source: seed 1 A1 in Node, .5 to .9 s for each hand's own opening once the star and the map are known, then 2 to 290 ms a page and 60 to 750 ms with its heights and soils.

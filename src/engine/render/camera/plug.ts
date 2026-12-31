@@ -9,8 +9,8 @@ export default {
   ],
   doctor: () => ({
     of: 'Camera chain',
-    state: 'healthy',
-    says: 'Plain light, looks, eye, cameras, films and telescopes can be chosen for the page with camera NAME.',
+    state: 'late',
+    says: 'Choose a camera for the page with camera NAME. Its lens, film and light are read once it is open.',
     next: 'camera presets',
   }),
   verbs: [{

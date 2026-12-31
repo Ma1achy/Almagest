@@ -1,14 +1,14 @@
 import { Rand, cell, cells, noise, sat, shown, smooth } from '../../surfaces/core.ts';
 import { type Ground, type Look, mottle } from './scene.ts';
-import { keep } from './store.ts';
+import { COARSER, keep } from './store.ts';
 import { Tile } from './tile.ts';
 const twin = (t: number) => { const a = (t - 0.55) / 0.34, b = t / 0.2, c = (t - 1.75) / 0.45; return Math.exp(-a * a) - 0.4 * Math.exp(-b * b) - 0.1 * Math.exp(-c * c); };
 function lines(L: number, seed: number) { const r = new Rand(seed), o: { x: number; y: number; c: number; s: number; w: number; H: number; b: number; f: number; st: number }[] = []; const sets = [r.u() * 3.14, r.u() * 3.14, r.u() * 3.14]; for (let i = 0; i < 95; i++) { const a = sets[i % 3]! + 0.22 * r.n() + (i % 7 ? 0 : r.u() * 3), w = i < 70 ? 35 + 160 * r.u() ** 2 : 160 + 520 * r.u() ** 2; o.push({ x: r.u() * L, y: r.u() * L, c: Math.cos(a), s: Math.sin(a), w, H: Math.min(190, 0.16 * w + 12) * (0.7 + 0.6 * r.u()), b: 0.07 * r.n() / L, f: 1.5 + 3 * r.u(), st: r.u() }); } return o; }
-export interface IceSpec { seed: number;   chaos: number; n?: number; dx?: number }
+export interface IceSpec { coarse?: boolean; seed: number;   chaos: number; n?: number; dx?: number }
 export class IceGround implements Ground {
   steep = true; h: Tile; k: Tile; top: number; L: number; s: number;
   constructor(q: IceSpec) {
-    const n = q.n ?? 1024, dx = q.dx ?? 28, L = n * dx, s = this.s = q.seed; this.L = L; const all = keep(`ice2-${s}-${q.chaos}-${n}-${dx}`, () => {
+    const wide = q.coarse ? COARSER : 1, n = (q.n ?? 1024) / wide, dx = (q.dx ?? 28) * wide, L = n * dx, s = this.s = q.seed; this.L = L; const all = keep(`ice2-${s}-${q.chaos}-${n}-${dx}`, () => {
       const li = lines(L, s), o = new Float32Array(2 * n * n);
       const plain = (x: number, y: number): [number, number] => { let h = 0, c = 0; for (const l of li) { const u = (x - l.x) * l.c + (y - l.y) * l.s, v = Math.abs(-(x - l.x) * l.s + (y - l.y) * l.c + l.b * u * u + 60 * noise(u / 2600, l.x, 0.5, s + 2)) / l.w; if (v > 3) continue; const e = twin(v) * l.H * (0.85 + 0.3 * noise(u / 700, l.y, 0.5, s + 3)), k = smooth(1.9, 0.9, v); h = h * (1 - 0.8 * k) + e; c = Math.max(c * (1 - 0.6 * k), (0.35 + 0.65 * l.st) * smooth(2.6, 0.5, v)); } return [h + 14 * noise(x / 1900, y / 1900, 0.5, s + 4), c]; };
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {

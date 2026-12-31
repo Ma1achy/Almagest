@@ -4,6 +4,8 @@ import { sitePainting } from '../../../../../makers/land/planet-sites/made/heigh
 import type { TileAt } from '../../../../../universe/address/place-key';
 import type { Patch } from '../ground/patch';
 import { cragPatch, cragSite } from './crag';
+import { siteOf } from '../../../../../makers/land/planet-sites/site-place';
+import { isCoarse } from '../../../../../makers/land/terrain/landforms/place';
 import { paintedSoilIndex } from './samples';
 
 export function sitePatch(world: World, tile: TileAt, side: number): Patch {
@@ -37,5 +39,5 @@ export function* sitePatchSteps(world: World, tile: TileAt, side: number): Gener
       waters[start + x] = Math.round(255 * grid.second![x]!) / 255;
     }
   }
-  return { heightM, names, waters, shares, lowM: Math.min(...heightM), highM: Math.max(...heightM) };
+  return { ...isCoarse(siteOf(world.made)?.site ?? '') && { stage: 'coarse' as const }, heightM, names, waters, shares, lowM: Math.min(...heightM), highM: Math.max(...heightM) };
 }
