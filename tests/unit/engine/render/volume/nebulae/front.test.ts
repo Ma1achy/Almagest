@@ -7,6 +7,7 @@ import { frontOf, octDirection, type FrontAsk } from '../../../../../../src/make
 import { octEncode } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/octa';
 import { fbm, rnd } from '../../../../../../src/makers/cosmos/galaxy/physics/planetary/shape';
 import { makeFront, makeStir, stirRead } from '../../../../../../src/engine/render/volume/nebulae/make';
+import { farthest } from '../../../../../../src/engine/render/volume/nebulae/reach';
 import { able } from '../../../../helpers/native';
 import { walkHii } from './old-front';
 import { drawn, walkRays, wholeLight } from './run';
@@ -84,4 +85,12 @@ describe.runIf(able)('a region with pillars and eddies', () => {
     expect(moved(fast)).toBeGreaterThan(4 * moved(slow));
     expect(Math.abs(fast.reduce((sum, x) => sum + x, 0) / all - 1)).toBeLessThan(.1);
   }, 60000);
+});
+
+it.runIf(able)('reads the clouds before the light as fine as a pixel, so that wide steps do not smooth their lanes', () => {
+  const fines: number[] = [], clouds = { atPc: [0, 0, 0], sigmaPc: map.meanPc, peakCm3: 300, giantAtPc: [0, 0, 0], widePc: 5 * map.meanPc, giantCm3: 100 };
+  const told = (texture: string) => walkRays(drawn({ ...map, clouds, thinCm3: 0 }, { radiusPc: map.meanPc, dustToGas: 1 }), map.texels, [{ eye: [.1, .1, -100], way: [0, 0, 1] }], 1e-5, { gas: `fn neb_gas(p: vec3f, fine: f32, wide: f32) -> vec2f { return vec2f(${texture}); }` })[0]!.depth;
+  fines.push(told('1.0'), told('select(0.1, 1.0, fine < 0.02)'));
+  expect(fines[1]! / fines[0]!).toBeGreaterThan(.7);
+  expect(farthest(drawn({ ...map, clouds }))).toBeCloseTo(5, 5);
 });

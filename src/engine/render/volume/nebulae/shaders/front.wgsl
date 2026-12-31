@@ -10,6 +10,8 @@ const HII_KNOTS: u32 = 128u;
 // source: cloud/pillars tools/nebular/craft/march.ts, no step longer than .15 of what is lit; here half, since the light carries the gas's own detail
 const HII_DEEP: f32 = 0.03;
 const HII_KNOT_WALL: f32 = 6.0;
+const HII_READ_DEPTH: f32 = 0.012;
+const HII_READS: f32 = 6.0;
 // source: cloud/pillars tools/nebular/craft/march.ts: a clump holds the front back by .8 of a patch for each e-fold it stands over the gas round it
 const HII_LAG: f32 = 0.8;
 const HII_CLUMP: f32 = 0.35;
@@ -47,6 +49,18 @@ fn hii_gas(m: HiiMap, off: u32, p: vec3f, wide: f32, around: f32) -> HiiGas {
     pow(gas.x / around, p_shine) * pow(hii_shine_mean(m.radius_pc) / hii_shine_mean(wide * m.radius_pc), p_shine * (1.0 - p_shine) / 0.24),
     clamp(over, 0.2, 4.0), cloud, hii_reached(cloud, over, m.thin, length(p)));
 }
+// source: cloud/pillars tools/nebular/craft/march.ts: where a step holds dust enough to be seen, the field is read several times along it, each time as fine as its part of the step
+fn hii_clouds(off: u32, a: vec3f, b: vec3f, ds: f32, px: f32, k: f32, simple: f32) -> f32 {
+  let body = hii_cloud(off, 0.5 * (a + b));
+  let reads = u32(clamp(min(k * body * ds / HII_READ_DEPTH, 0.5 * ds / px), 1.0, HII_READS));
+  if (reads < 2u) { return simple; }
+  let unit = neb_row(off, NEBULA_SIZE).x;
+  let at = neb_row(off, NEBULA_PLACE).xyz;
+  let wide = max(px, 0.5 * ds / f32(reads)) * unit;
+  var sum = 0.0;
+  for (var i = 0u; i < reads; i++) { sum += neb_gas(at + mix(a, b, (f32(i) + neb_draw) / f32(reads)) * unit, wide, wide).x; }
+  return body * sum / f32(reads);
+}
 fn hii_layers(s: f32, rho: f32, edge: vec4f) -> vec4f {
   let r = pow(1.0 - edge.x, 0.3333333) / max(rho, 0.05);
   let u = s / edge.x * r * r;
@@ -72,7 +86,9 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
   let ts = -dot(oc, d);
   let near = oc + ts * d;
   let nn = dot(near, near);
-  let reach = 1.3 * m.widest;
+  let lit_reach = 1.3 * m.widest;
+  let giant = neb_row(off, NEBULA_GIANT);
+  let reach = max(lit_reach, giant.w + length(giant.xyz));
   if (nn >= reach * reach) { return neb_begin(0.0, 0.0, 1u); }
   let h = sqrt(reach * reach - nn);
   let from_t = max(ts - h, 0.0);
@@ -106,8 +122,8 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     if (step == 0u) { A = B; gasA = gasB; continue; }
     let middle = 0.5 * (p0 + p1);
     let rs = max(length(middle), 1e-6);
-    let bound = 1.0 - smoothstep(0.85 * reach, reach, rs);
-    let window = bound * (1.0 - (1.0 - 0.5 * (A.closed + B.closed)) * smoothstep(HII_FADE, 1.0, 1.3 * rs / reach));
+    let bound = 1.0 - smoothstep(0.85 * lit_reach, lit_reach, rs);
+    let window = bound * (1.0 - (1.0 - 0.5 * (A.closed + B.closed)) * smoothstep(HII_FADE, 1.0, 1.3 * rs / lit_reach));
     let R = sqrt(A.front * B.front);
     let K = 0.5 * (A.k + B.k);
     let w = 0.5 * (A.w + B.w);
@@ -151,7 +167,7 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     wall *= bound * nw * grain;
     // source: cloud/pillars tools/nebular/craft/march.ts: what the front has not reached keeps its clouds, and the glowing gas its own dust
     let inside = window * reached * select(1.0 - 0.5 * exp(-min(dm / a, 80.0)), 0.5 * exp(max(dm / a, -80.0)), dm < 0.0);
-    let cloud = bound * 0.5 * (gasA.cloud + gasB.cloud) * (1.0 - inside);
+    let cloud = hii_clouds(off, p0, p1, ds, px, dust.y, 0.5 * (gasA.cloud + gasB.cloud)) * (1.0 - inside);
     let ionised = neb_row(off, NEBULA_SHAPE).w * sqrt(glow + skin);
     wall += cloud + ionised + craft.gas * (1.0 - inside * (1.0 - craft.shade));
     if (wall > 0.0) {
