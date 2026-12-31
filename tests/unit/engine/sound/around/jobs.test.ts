@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest';
-import { succeeded } from '../../../core/result';
-import type { Take } from '../../../universe/address/faces';
-import { WHOLE_UNIVERSE } from '../../../universe/address/place-key';
-import { steps } from '../../../universe/time/clock';
-import { address, around, walker } from '../../../../tests/unit/engine/sound/scape';
-import { sure } from '../../../../tests/unit/engine/sound/ask';
-import { answerJobs } from '../../run/jobs/crew';
-import { jobKey } from '../../run/jobs/queue';
-import { openSound } from '../addressed';
-import { requestSound, soundJobs, soundPlan, soundRequest } from './jobs';
-import { Listener, type Soundscape } from './scene';
+import { succeeded } from '../../../../../src/core/result';
+import type { Take } from '../../../../../src/universe/address/faces';
+import { WHOLE_UNIVERSE } from '../../../../../src/universe/address/place-key';
+import { steps } from '../../../../../src/universe/time/clock';
+import { address, around, walker } from '../scape';
+import { sure } from '../ask';
+import { answerJobs } from '../../../../../src/engine/run/jobs/crew';
+import { jobKey } from '../../../../../src/engine/run/jobs/queue';
+import { openSound } from '../../../../../src/engine/sound/addressed';
+import { requestSound, soundJobs, soundPlan, soundRequest } from '../../../../../src/engine/sound/around/jobs';
+import { Listener, type Soundscape } from '../../../../../src/engine/sound/around/scene';
 
 const universe = { seed: 7, how: { imagined: 0, peoples: 0 } };
 const query = soundRequest(universe, address, 0n, walker);

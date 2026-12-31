@@ -4,7 +4,7 @@ import { drawnKind } from '../../../engine/run/things/kind';
 import { layoutsOf } from '../../../engine/render/things/layouts';
 import type { RowLayout } from '../../../engine/render/things/rows';
 import radiationWgsl from '../../../core/physics/light/planck.gen.wgsl?raw';
-import ratioWgsl from '../../../core/physics/light/ratio.wgsl?raw';
+import ratioWgsl from '../../../core/physics/light/emission/ratio.wgsl?raw';
 import skin from './skin.wgsl?raw';
 import wgsl from './draw.wgsl?raw';
 import veil from './veil.wgsl?raw';

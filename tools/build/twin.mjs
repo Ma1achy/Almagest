@@ -39,9 +39,9 @@ export const TWINS = {
   'src/makers/land/terrain/rock-look/solid.twin.ts': {
     from: 'src/makers/land/terrain/rock-look/solid.wgsl', resolveImports: true,
     functions: [
-      'rock_noise2', 'rock_noise3', 'rock_facets', 'rock_strat_height_m', 'rock_solid_eval',
+      'rock_noise2', 'rock_noise3', 'rock_strat_height_m', 'rock_solid_eval',
       'rock_solid_normal', 'rock_boulders_eval', 'rock_golombek_cover', 'rock_subpixel_stone_cover',
-      'rock_subpixel_roughness', 'rock_wet_film_albedo',
+      'rock_subpixel_roughness',
     ],
     uses: { lattice_terrain: 'src/core/random/lattice.twin.ts', lattice_weather: 'src/core/random/lattice.twin.ts' },
   },

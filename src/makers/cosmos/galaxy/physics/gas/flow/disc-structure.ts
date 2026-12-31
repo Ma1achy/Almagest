@@ -53,12 +53,15 @@ const ARM_CORE = Math.SQRT1_2;
 export const laneWidth = (r: number) => ARM_CORE * armScatter(r);
 export const wanderWidth = (r: number) => Math.sqrt(1 - ARM_CORE ** 2) * armScatter(r);
 
-export interface DiscStructure { twist: number; offset: readonly [number, number]; sun: number }
+// source: cloud/galaxy-real disc-structure.ts STRUCTURE_BEND, ESTIMATE: streaming bends the pattern over a few kpc, or its long lanes run side by side like grooves
+const BEND_PERIOD = 2.6, BEND_REACH = .75;
+
+export interface DiscStructure { twist: number; offset: readonly [number, number]; sun: number; bend: number }
 export function discStructure(ctx: GalaxyStructureContext): DiscStructure {
   const seed = ctx.params.seed >>> 0;
   return { twist: -ctx.winding * STRUCTURE_TWIST,
     offset: [61 * randF32(seed, STREAM_PHOTO_DUST, 0, 62), 61 * randF32(seed, STREAM_PHOTO_DUST, 1, 62)],
-    sun: (ctx.params.localBubble ?? 0) > 0 ? 1 : 0 };
+    sun: (ctx.params.localBubble ?? 0) > 0 ? 1 : 0, bend: (ctx.params.localBubble ?? 0) > 0 ? 0 : Math.min(1, unevenScale(ctx.params)) };
 }
 
 // source: Named clouds 0.12–0.4 kpc from the Sun.
@@ -70,8 +73,14 @@ export const SUN_COLUMN = [1, .43] as const;
 const RIDGE = { off: .15, mean: .2645, rms: .1896 } as const;
 const ridge = (n: number) => (RIDGE.mean - Math.abs(n + RIDGE.off)) * (STRUCTURE_RMS / RIDGE.rms);
 
+function bent({ bend, offset }: DiscStructure, r: number, x: number, y: number): readonly [number, number] {
+  if (!bend) return [x, y];
+  const u = x / BEND_PERIOD + offset[0], v = y / BEND_PERIOD + offset[1], reach = bend * BEND_REACH * step(.5, 3, r) / STRUCTURE_RMS;
+  return [x + reach * gamerNoise(u, v, 60.5), y + reach * gamerNoise(u, v, 61.5)];
+}
+
 export function structureAt(s: DiscStructure, r: number, phi: number, cell: number, shifted = true) {
-  const angle = phi + s.twist * Math.log(r), x = r * Math.cos(angle), y = r * Math.sin(angle);
+  const angle = phi + s.twist * Math.log(r), [x, y] = bent(s, r, r * Math.cos(angle), r * Math.sin(angle));
   let shift = 0, log = 0, kept = 0;
   for (let k = 0; k < STRUCTURE_PERIODS.length; k++) {
     const period = STRUCTURE_PERIODS[k]!, w = gamerResolve(.5 * cell * Math.hypot(1, STRUCTURE_TWIST) / period);

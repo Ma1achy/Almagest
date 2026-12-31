@@ -1,5 +1,5 @@
 import type { Degrees, Millimetres } from '../../../../core/units';
-import type { CoatingKind, LensDesignRecord, OpticalSurface } from '../capture/records';
+import type { LensDesignRecord, OpticalSurface } from '../capture/records';
 import { LENS_PRESCRIPTIONS } from './tables';
 
 export interface ThinFilmLayer {
@@ -73,10 +73,6 @@ export function coatingLayersForSurface(surface: LensSurface): readonly ThinFilm
   return [];
 }
 
-export function surfaceIsStop(surface: OpticalSurface): boolean {
-  return 'isStop' in surface && (surface as LensSurface).isStop === true;
-}
-
 export function surfaceAsLens(surface: OpticalSurface): LensSurface {
   return surface as LensSurface;
 }
@@ -107,11 +103,4 @@ export function prescriptionFromLensDesign(lens: LensDesignRecord): LensPrescrip
       scratchCount: Math.round(Math.max(0, Math.min(1, lens.condition.scratches)) * 6),
     },
   };
-}
-
-export function coatingKindFromLayers(layers: readonly ThinFilmLayer[], ideal = false): CoatingKind {
-  if (ideal) return 'ideal';
-  if (layers.length === 0) return 'uncoated';
-  if (layers.length === 1) return 'single-mgf2';
-  return 'multi-coat';
 }

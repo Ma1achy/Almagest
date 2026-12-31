@@ -45,10 +45,13 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
     let leaving = surface_grid[base + 2u].xyz + surface_grid[base + 3u].xyz;
     finished.radiance += pixel.transmission * leaving;
     finished.transmission = vec3f(0.0);
-    if ((pixel.flags & FLAG_TRACED) == 0u) {
-      let hit = surface_grid[base];
+    let hit = surface_grid[base];
+    let asked = (pixel.flags & FLAG_TRACED) != 0u;
+    if (!asked) {
       finished.depthM = hit.x;
       finished.emitterId = bitcast<u32>(hit.w);
+    }
+    if (!asked || (pixel.flags & FLAG_HAS_MOTION) == 0u) {
       finished.motionPx = hit.yz;
       finished.flags = (pixel.flags & ~FLAG_HAS_MOTION) | (bitcast<u32>(surface_grid[base + 1u].w) & FLAG_HAS_MOTION);
     }

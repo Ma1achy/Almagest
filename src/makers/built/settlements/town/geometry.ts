@@ -138,30 +138,6 @@ export function sampleAlongPolyline(line: readonly LocalPoint2[], distanceM: Met
 }
 
 // source: cloud/settlements d2f53bc62 settlements/geo.ts
-export function resamplePolyline(line: readonly LocalPoint2[], stepM: Metres): LocalPoint2[] {
-  if (line.length < 2) return [...line];
-  const totalM = polylineLengthM(line);
-  const count = Math.max(1, Math.round(totalM / Math.max(0.5, stepM)));
-  const out: LocalPoint2[] = [line[0]!];
-  let idx = 1;
-  let runM = 0;
-  for (let k = 1; k < count; k++) {
-    const targetM = (totalM * k) / count;
-    while (idx < line.length - 1 && runM + distance2M(line[idx - 1]!, line[idx]!) < targetM) {
-      runM += distance2M(line[idx - 1]!, line[idx]!);
-      idx++;
-    }
-    const a = line[idx - 1]!;
-    const b = line[idx]!;
-    const segM = distance2M(a, b) || 1;
-    const t = clampUnit((targetM - runM) / segM);
-    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-  }
-  out.push(line[line.length - 1]!);
-  return out;
-}
-
-// source: cloud/settlements d2f53bc62 settlements/geo.ts
 export function relaxPolyline(line: readonly LocalPoint2[], passes: number, weight = 0.5): LocalPoint2[] {
   let current: LocalPoint2[] = [...line];
   for (let pass = 0; pass < passes; pass++) {
@@ -197,38 +173,6 @@ export function polygonsOverlap(ringA: readonly LocalPoint2[], ringB: readonly L
     }
   }
   return true;
-}
-
-// source: cloud/settlements d2f53bc62 settlements/geo.ts
-export function keepLeftOfLine(ring: readonly LocalPoint2[], origin: LocalPoint2, direction: LocalPoint2): LocalPoint2[] {
-  const out: LocalPoint2[] = [];
-  const signedSide = (point: LocalPoint2) => (point[1] - origin[1]) * direction[0] - (point[0] - origin[0]) * direction[1];
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    const sideA = signedSide(a);
-    const sideB = signedSide(b);
-    if (sideA >= 0) out.push(a);
-    if ((sideA >= 0) !== (sideB >= 0)) {
-      const t = sideA / (sideA - sideB);
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-    }
-  }
-  return out;
-}
-
-// source: cloud/settlements d2f53bc62 settlements/geo.ts
-export function insetPolygon(ring: readonly LocalPoint2[], marginM: Metres): LocalPoint2[] {
-  let out: LocalPoint2[] = [...ensureCounterClockwise(ring)];
-  for (let i = 0; i < ring.length && out.length > 2; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    const edgeLenM = distance2M(a, b);
-    if (edgeLenM < 1e-6) continue;
-    const dir: LocalPoint2 = [(b[0] - a[0]) / edgeLenM, (b[1] - a[1]) / edgeLenM];
-    out = keepLeftOfLine(out, [a[0] - dir[1] * marginM, a[1] + dir[0] * marginM], dir);
-  }
-  return out;
 }
 
 // source: cloud/settlements d2f53bc62 settlements/geo.ts

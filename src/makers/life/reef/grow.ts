@@ -26,15 +26,7 @@ import {
   unit,
 } from '../flora/growth/kit';
 import { DistanceField, type SurfacePoint, icoGlobe, spreadSurfacePoints, valleyMaze } from './field';
-import {
-  BENTHICS,
-  CORALS,
-  type BenthicBodyPlan,
-  type BenthicRecord,
-  type CoralRecord,
-  type HueRecord,
-  type ReefOrganismRecord,
-} from './records';
+import { type BenthicBodyPlan, type BenthicRecord, type CoralRecord, type HueRecord, type ReefOrganismRecord } from './records';
 import { type Bend, bent, crown, crowd, lathe, pipe, ribbon, shade, shell, stillBend, thinMesh } from './shapes';
 import { BASE, FLUO, PIG, type Stuff, band, flat, stuff, table, times } from './stuff';
 import { type SwellSpec, swayBend } from './surge';
@@ -2663,10 +2655,6 @@ export function growOrganism(scene: Scene, order: GrowthOrder): GrownColony {
       )
     : stillBend;
   return buildBenthicColony(scene, order.record, order.seed, order.sizeM, clampedLevel, bend);
-}
-
-export function findOrganismRecord(name: string): ReefOrganismRecord | undefined {
-  return CORALS[name] ?? BENTHICS[name];
 }
 
 export { crowd };

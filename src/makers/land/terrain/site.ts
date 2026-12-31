@@ -42,7 +42,6 @@ export interface SiteMaker {
   flat(d: Vector3): [x: number, y: number, here: boolean];
   height(x: number, y: number, fp: number): number;
   bed?(x: number, y: number, fp: number): number;
-  /** The bed of a spot narrower than a texel, all that is wider read as for the texel. */
   within?(x: number, y: number, fp: number, texelM: number): number;
   waterShare?(x: number, y: number, fp: number): number;
   paint(x: number, y: number, z: number, steep: number, fp: number, out: Painting, n?: Vector3): void;

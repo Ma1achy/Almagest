@@ -15,7 +15,7 @@ it('reports one frame fault once and includes the worker fault for a missing fra
       startup: {}, scene: new FlatScene(), numbers: { error: 'Frame rows failed' }, host: { stats: {} },
       answer: { reading: { eye: { address: '' }, faults: ['Frame rows failed'], late: [] } },
     },
-    camera: { mode: 'orbit', width: 24, height: 24 }, gpu: { phase: 'ready' }, clock: { now: 0n }, obs: {}, faces: async () => ({ cards: [], take: vi.fn() }),
+    camera: { mode: 'orbit', width: 24, height: 24 }, gpu: { phase: 'ready', faults: {} }, clock: { now: 0n }, obs: {}, faces: async () => ({ cards: [], take: vi.fn() }),
   } as unknown as BareSession;
   expect((await doctor(session)).checks.find(check => check.of === 'errors')).toMatchObject({ says: '1: Frame rows failed' });
   session.flat!.answer = undefined;

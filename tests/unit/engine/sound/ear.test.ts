@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { failed, succeeded } from '../../core/result';
-import { address, around, walker } from '../../../tests/unit/engine/sound/scape';
-import { PageSound, type Ear, type PageHears } from './page';
-import type { WorkletCommand } from './mix/protocol';
-import type { Doors } from './stage';
-import { Measurements } from './mix/measure';
-import { Listener } from './around/scene';
-import { powerOf } from './emit';
+import { failed, succeeded } from '../../../../src/core/result';
+import { address, around, walker } from './scape';
+import { PageSound, type Ear, type PageHears } from '../../../../src/engine/sound/page';
+import type { WorkletCommand } from '../../../../src/engine/sound/mix/protocol';
+import type { Doors } from '../../../../src/engine/sound/stage';
+import { Measurements } from '../../../../src/engine/sound/mix/measure';
+import { Listener } from '../../../../src/engine/sound/around/scene';
+import { powerOf } from '../../../../src/engine/sound/emit';
 
 const ear = { address, ...walker };
 const face = (pressurePa: number) => succeeded({
@@ -85,8 +85,8 @@ it('releases a pending spectrum with the worker fault and refuses further jobs',
 });
 
 it('returns repeatable levels and mixer work at a place through the bare sound verb', async () => {
-  const { aboutVerb } = await import('./about-verb');
-  const { sure } = await import('../../../tests/unit/engine/sound/ask');
+  const { aboutVerb } = await import('../../../../src/engine/sound/about-verb');
+  const { sure } = await import('./ask');
   const here = around({});
   const take = async () => succeeded({ of: async () => succeeded({ around: async () => succeeded(here) }) });
   const asked = { args: ['about','90','0','1.3'], address, moment: 0n, take: take as never, flags: { seconds: '1' } };
@@ -99,7 +99,7 @@ it('returns repeatable levels and mixer work at a place through the bare sound v
 });
 
 it('uses core vectors for diffuse echoes without loading the solid simulator', async () => {
-  const source = (await import('./mix/tail.ts?raw')).default;
+  const source = (await import('../../../../src/engine/sound/mix/tail.ts?raw')).default;
   expect(source).not.toContain('simulate/solid/');
   const chamber = around({ walls: 3 });
   const ring = () => new Listener().hear(chamber).scene.tail;

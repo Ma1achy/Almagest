@@ -1,6 +1,6 @@
 import { formulaElements, mixElementShares } from './elements';
 import { SRC_EARTHS, SRC_GRAINS, SRC_LIVING, SRC_RADIO, SRC_ROCKS, SRC_SNOW } from './ingredients';
-import { MINERAL_UM, intimateSent, type Mineral, type MineralShares } from './mineral-light';
+import { MINERAL_UM, intimateSent, type Mineral, type MineralShares } from './minerals/light';
 import type { StuffSeed } from './numbers';
 
 // source: mineral formulas of tables/minerals.ts; living stuff as humus, cellulose and water

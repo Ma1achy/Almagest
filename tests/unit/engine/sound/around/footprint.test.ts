@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { succeeded } from '../../../core/result';
-import { around } from '../../../../tests/unit/engine/sound/scape';
-import { sure, record, medium, RATE, spectrum } from '../../../../tests/unit/engine/sound/ask';
-import { hear } from '../hear';
-import { soundingAt } from './scene';
+import { succeeded } from '../../../../../src/core/result';
+import { around } from '../scape';
+import { sure, record, medium, RATE, spectrum } from '../ask';
+import { hear } from '../../../../../src/engine/sound/hear';
+import { soundingAt } from '../../../../../src/engine/sound/around/scene';
 
 it('samples cover and rain bed once per footprint and apportions the wind by area', () => {
   const here = around({ rainMmH: 2, windMps: 6 });
@@ -28,10 +28,10 @@ it('excites upper board modes on heel contact without losing the low floor', () 
 });
 
 it('keeps a distinct band in a crowded field and attenuates high notes behind foliage', async () => {
-  const { loudest } = await import('../room/solve');
-  const { throughFoliage } = await import('../room/foliage');
-  const { worldOf, source, ears } = await import('../../../../tests/unit/engine/sound/mix/ways-kit');
-  const { traceStraightPaths } = await import('../room/paths/straight');
+  const { loudest } = await import('../../../../../src/engine/sound/room/solve');
+  const { throughFoliage } = await import('../../../../../src/engine/sound/room/foliage');
+  const { worldOf, source, ears } = await import('../mix/ways-kit');
+  const { traceStraightPaths } = await import('../../../../../src/engine/sound/room/paths/straight');
   const world = worldOf({}), listener = ears(0, 0, 1), one = source(10, 0, 1, 'one');
   one.power = [0, 0, 0, 0, 0, 0, 1, 0];
   const other = source(10, 0, 1, 'step');

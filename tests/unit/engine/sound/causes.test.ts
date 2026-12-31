@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { heard, RATE, record, spectrum, db } from '../../../tests/unit/engine/sound/ask';
-import { listed } from '../../makers/shared/sound/events';
-import { loudestHz, middleHz } from '../../makers/shared/sound/wave/spectrum';
-import { steps } from '../../universe/time/clock';
+import { heard, RATE, record, spectrum, db } from './ask';
+import { listed } from '../../../../src/makers/shared/sound/events';
+import { loudestHz, middleHz } from '../../../../src/makers/shared/sound/wave/spectrum';
+import { steps } from '../../../../src/universe/time/clock';
 
 it('follows actual firing rate even under partial load', () => {
   const drive = record('ship-hull');

@@ -8,8 +8,6 @@ export const ARCSEC_PER_RADIAN = 648000 / Math.PI;
 export const STERADIANS_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 // source: CIE 1924 / SI 2019 luminous efficacy of 555 nm radiation (lm/W)
 export const PHOTOPIC_LM_PER_W = 683;
-// source: Bessell V zero point (1 nMgy/arcsec^2 = 22.5 mag/arcsec^2 in cd/m^2)
-export const CD_M2_PER_NMGY_ARCSEC2 = 1.08864e-4;
 
 export type RadianceUnit = 'W/(m^2*sr)' | 'nMgy/arcsec^2';
 
