@@ -12,6 +12,8 @@ import {
   effectiveCollectingAreaM2,
 } from '../../../src/engine/render/camera/capture/meter';
 import { builtInInstrumentRecords, instrumentFromCameraPreset, LENS_DESIGNS } from '../../../src/engine/render/camera/capture/presets';
+import type { InstrumentRecord } from '../../../src/engine/render/camera/capture/records';
+import { ARCSEC_PER_RADIAN } from '../../../src/engine/render/camera/capture/input';
 import { focusBreathingScale } from '../../../src/engine/render/camera/capture/focus';
 import { GLARE_FLAG, packGlareParams } from '../../../src/engine/render/camera/picture-layout';
 import { instrumentFromFilmId } from '../../../src/engine/render/film/record';
@@ -179,7 +181,9 @@ describe('true-picture proof: same field by eye, phone, film, garden telescope a
     const gardenMeanE = meanElectrons(gardenTelescope);
     const hubbleMeanE = meanElectrons(hubbleSpace);
     expect(gardenMeanE).toBeGreaterThan(phoneMeanE * 100);
-    expect(hubbleMeanE).toBeGreaterThan(gardenMeanE * 8);
+    const seenByPixelArcsec2 = ({ medium, lens }: InstrumentRecord) => medium.kind === 'digital'
+      ? Math.min(baseField.pixelScaleArcsec, medium.pixelSizeUm * 1e-3 / lens.focalLengthMm * ARCSEC_PER_RADIAN) ** 2 : expect.fail('Compare the pixels of digital cameras.');
+    expect(hubbleMeanE / seenByPixelArcsec2(hubbleRec)).toBeGreaterThan(8 * gardenMeanE / seenByPixelArcsec2(gardenRec));
 
     const skyField = makeCalibratedField({
       width: 32,
@@ -200,9 +204,9 @@ describe('true-picture proof: same field by eye, phone, film, garden telescope a
       ...records['garden-newton']!,
       exposure: { ...records['garden-newton']!.exposure, exposureS: 5, stackCount: 1 },
     }, { lensAndStars: false }, 1);
-    expect(meanElectrons(hstShort)).toBeGreaterThan(meanElectrons(gardenShort) * 100);
+    expect(meanElectrons(hstShort) / seenByPixelArcsec2(hstRecord)).toBeGreaterThan(100 * meanElectrons(gardenShort) / seenByPixelArcsec2(gardenRec));
 
-    const pixelSr = 1.2 * 1.2 * STERADIANS_PER_ARCSEC2;
+    const pixelSr = seenByPixelArcsec2(hstRecord) * STERADIANS_PER_ARCSEC2;
     const skyWm2SrG = skyField.radiance[1]!;
     const qeG = hstRecord.medium.kind === 'digital' ? hstRecord.medium.qeByBand[1]! : 0.7;
     const expectedSkyE = photonsPerM2SrS(skyWm2SrG, DEFAULT_VISIBLE_BANDS[1]!.wavelengthUm) * hubbleArea * qeG * pixelSr * 5;
@@ -217,7 +221,8 @@ describe('true-picture proof: same field by eye, phone, film, garden telescope a
     }
     const meanG = samplesG.reduce((s, v) => s + v, 0) / samplesG.length;
     const varianceG = samplesG.reduce((s, v) => s + (v - meanG) ** 2, 0) / samplesG.length;
-    const expectedSigmaE = Math.sqrt(expectedSkyE + darkE + readNoiseE * readNoiseE);
+    const photositesPerPixel = skyField.pixelScaleArcsec ** 2 / seenByPixelArcsec2(hstRecord);
+    const expectedSigmaE = Math.sqrt((expectedSkyE + darkE + readNoiseE * readNoiseE) / photositesPerPixel);
     expect(Math.abs(meanG - expectedSkyE) / expectedSkyE).toBeLessThan(0.15);
     expect(Math.abs(Math.sqrt(varianceG) - expectedSigmaE) / expectedSigmaE).toBeLessThan(0.25);
 

@@ -8,6 +8,7 @@ export { SIDE };
 // source: a sixteenth of a texel keeps the two apart in the depth buffer where the ground is level and the patch so small that its chords do not hang under the finer ones
 const APART = 1 / 16;
 const MIN_KEEP = 1e-6;
+const ALL = 15;
 
 const radius = (p: Vec3) => Math.hypot(p[0], p[1], p[2]);
 
@@ -96,7 +97,7 @@ export class Underlay {
       keep = Math.max(MIN_KEEP, Math.min(1, this.keep[slot]! - sep));
     }
     this.keep[slot] = keep;
-    this.lowerM[slot] = (1 - keep) * this.maxR[slot]!;
+    this.lowerM[slot] = this.covered[slot] === ALL ? (1 - keep) * this.maxR[slot]! : 0;
     if (up < 0) return;
     this.covered[up]! |= 1 << (i & 1) + 2 * (j & 1);
     if (this.coarseMinR[slot]! < this.minR[up]!) this.minR[up] = this.coarseMinR[slot]!;
@@ -106,7 +107,8 @@ export class Underlay {
   }
 
   mesh(slot: number, points: Vec3[]): Vec3[] {
-    const keep = this.keep[slot]!;
+    // a page that still shows in some quarter stays where its ground is, for only its covered quarters are left out of the picture
+    const keep = this.covered[slot] === ALL ? this.keep[slot]! : 1;
     if (keep >= 1) return points;
     const had = this.lowered[slot];
     if (had && had.of === points && had.keep === keep) return had.points;
