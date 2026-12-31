@@ -1,4 +1,6 @@
 // source: cloud/land-kinds, cloud/rock-look
+import { brightnessTemperatureK, planckUm } from '../../../../core/physics/light/planck';
+import { exitanceWm2 } from '../../../../core/physics/light/stellar';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { type Vector3, dot, len } from '../../surfaces/core.ts';
 import { EAST, NORTH, PLACE } from '../landforms/scene.ts';
@@ -96,6 +98,11 @@ export const heldPlaces = () => places as ReadonlyMap<string, LandPlace> & { rea
 export function landKind(id: string): LandPlace {
   return places.getOrMake(id, () => placeOf(id, entryOf(id)!.make()));
 }
+// source: the old pictures count light in the sunlight that falls on the ground; Planck 1901, the heat that sends so much of it at the red end
+const RED_UM = 0.62, SUN_K = 5772;
+export function glowK(red: number, sunWm2 = 1361): number {
+  return red > 0 ? brightnessTemperatureK(RED_UM, red * Math.PI * planckUm(RED_UM, SUN_K) * sunWm2 / exitanceWm2(SUN_K)) : 0;
+}
 const LIFT_M = 60;
 const CLOSE = { side: 2, tops: 0.12 }, WIDE = { side: 16, tops: HOLDS_TOPS };
 export const closeRock = (id: string): boolean => id.startsWith('rock-') || id === 'kind-column-coast' || id === 'kind-tafoni';
@@ -132,6 +139,6 @@ function placeOf(id: string, L: Land): LandPlace {
         const u = lengthIndex(2 * deep), i = u | 0, a = u - i, v = lengthIndex(deep), j = v | 0, b = v - j, T = table!.T, W = table!.S, shore = shoreShare(deep);
         for (let c = 0; c < 3; c++) { const t = T[i * 3 + c]! * (1 - a) + T[i * 3 + 3 + c]! * a, s = W[j * 3 + c]! * (1 - b) + W[j * 3 + 3 + c]! * b; o.sent[c] = o.sent[c]! * t * 0.9 + 0.54 * s; } o.water = shore; o.closed = 0; return;
       }
-      if (L.own) { const e = new Float64Array(3); L.own(Q, e); if (e[0]! > 0.02) o.warm = 850 + 350 * sat(e[0]! / 1.5); }
+      if (L.own) { const e = new Float64Array(3); L.own(Q, e); o.warm = glowK(e[0]!, L.sunWm2); }
     }) };
 }
