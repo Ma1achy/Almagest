@@ -106,7 +106,7 @@ export async function startHand(flags, settings, on = 'soft') {
         const view = flags.view ?? (flags.settled ? (await command({ name: 'view', args: [], flags: {} })).view : undefined);
         if (view) await command({ name: 'view', args: [view], flags: { ...flight, ...flags.rays && { rays: flags.rays } } });
         const out = flags.out ?? 'look.png';
-        writeFileSync(out, await picture(page, timeout));
+        writeFileSync(out, await picture(page, timeout, startup.get('menu') === '0'));
         return { ...page.viewportSize(), out, ...errors.length && { errors: [...errors] } };
       }
       if (name === 'hand') return hand.act(args, flags);
