@@ -229,4 +229,4 @@ export { airLossToWind, doseHandoffAtPlace } from './loss';
 export { fieldAtPoint, fieldOnGround, normalizedDivergenceAt } from './sample';
 export { starActivityAt, starSurfaceAt, traceStarFieldLine } from './star/surface';
 export { traceFieldLine } from './trace';
-export { stellarWindAt, worldBubbleOf, type WindStarInput } from './wind';
+export { stellarWindAt, worldBubbleOf } from './wind';

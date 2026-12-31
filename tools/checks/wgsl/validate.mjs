@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { mixedOperators } from './operators.mjs';
+import { lostBits } from './shifts.mjs';
 import { resolveWgslImports } from '../../../src/engine/render/gpu/wgsl-imports.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -100,6 +101,8 @@ for (const f of files) {
   const rel = path.relative(shadersRoot, f);
   try {
     const code = resolveImports(f);
+    const [lost] = lostBits(code);
+    if (lost) throw new Error(`Shifting the constant '${lost.word}' left by ${lost.by} loses its upper bits. Write the constant with its bits where they belong; Chrome refuses the shader`);
     const reflect = reflectWhole(code);
     for (const s of reflect.structs) {
       if (s.name === 'StellarPoint') {
@@ -195,4 +198,4 @@ if (native && modules.length) {
 if (failed > 0) {
   process.exit(1);
 }
-console.log(`Validated ${files.length} WGSL files with 0 errors.`);
+console.log(`${files.length} WGSL files read by ${native ? 'the reflection parser and compiled by Chrome on a software adapter' : 'the reflection parser alone, which knows neither all types nor all rules. Ask naga.mjs and chrome.mjs beside it for those'}. 0 errors.`);

@@ -53,7 +53,7 @@ fn hs_find(p: vec3f) {
     if ((n.sum.w & 1u) == 0u) { break; }
     let kids = select(n.sum.z, n.child, n.child != 0u);
     if (kids == 0u) { break; }
-    let o = vec3u(p >= lo + 0.5 * e);
+    let o = select(vec3u(0u), vec3u(1u), p >= lo + 0.5 * e);
     at = kids + o.x + 2u * o.y + 4u * o.z;
   }
   hs_has = c;

@@ -2,6 +2,7 @@
 // #import ../matter/surface/sunlight.wgsl
 // #import ./head.wgsl
 // #import ./shade/sample.wgsl
+// #import ./wind/bend.wgsl
 struct EyeView {
   origin: vec3f, pixelX: f32,
   residual: vec3f, pixelY: f32,
@@ -112,6 +113,8 @@ fn putCorner(v: u32, shown: u32) -> Put {
   corner_sky = 1.0;
   corner_share = 1.0;
   corner_blade = vec2f(0.0);
+  wind_axes = mat3x3f(placedTurn(item, vec3f(1.0, 0.0, 0.0)), placedTurn(item, vec3f(0.0, 1.0, 0.0)), placedTurn(item, vec3f(0.0, 0.0, 1.0)));
+  wind_from = own.offsetM;
   let corner = KIND_pose(own.head, item.piece, v);
   let fromM = placedTurn(item, corner.p);
   return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), seen.instanceIndex, seen.growBits);
@@ -180,7 +183,8 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
     let open = clamp(c.sky, 0.0, 1.0);
     let level = shaft.sky + shaft.flux * shaft.visible * max(dot(up, shaft.sun), 0.0);
     let ground = GROUND_SENT / 3.14159265 * level;
-    let around = aroundThing(skin.n, upOwn, open, shaft.sky, level, ground);
+    let sent = select(hollowSent(open), leavesSent(open, shadeView.leaf), under_leaves);
+    let around = aroundThing(skin.n, upOwn, open, sent, shaft.sky, level, ground);
     let view = mirrorView(skin, n, eyeOwn);
     light += matterSurroundings(skin, eyeOwn, around.front, mix(open * ground + around.walls / 3.14159265, shaft.sky / 3.14159265, openShare(view, upOwn, open * skin.open)), around.behind / 3.14159265);
     if (path && body.angles > 0u) {

@@ -38,7 +38,6 @@ export interface Host<F> {
   readonly needs: readonly Need<F>[];
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
   giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
-  /** What the last giveLight gave now stands in the buffers of the picture. */
   lightStands?(): void;
   readonly surfaceRevision?: string;
   prepareSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
@@ -119,8 +118,8 @@ export class Hosts<F> {
   get surfaceRevision() { return this.active.map(({ host }) => host.surfaceRevision ?? 0).join(','); }
   get hasSurfaceHitEncoders() { return this.active.some(({ host, ready }) => ready && !!host.encodeSurfaceHits); }
 
-  encodeSurfaceHits(frame: F, step: SurfaceHitEncodeStep): Answer<void> {
-    for (const { host, ready } of this.active) if (ready && host.prepareSurfaceHits) {
+  encodeSurfaceHits(frame: F, step: SurfaceHitEncodeStep, again = false): Answer<void> {
+    for (const { host, ready } of this.active) if (!again && ready && host.prepareSurfaceHits) {
       const sent = host.prepareSurfaceHits(frame, step);
       if (!sent.ok) return sent;
     }

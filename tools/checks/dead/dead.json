@@ -486,8 +486,6 @@
     "reason": "The guide’s atlas, short descriptions and cross-references await opening the corresponding world or people in the guide.",
     "items": [
       "export src/guide/atlas/adapt.ts#toPeople",
-      "export src/guide/atlas/check.ts#hash",
-      "export src/guide/atlas/laws.ts#sin",
       "export src/guide/atlas/short.ts#world",
       "export src/guide/layers/universe.ts#FAMILY_KIND",
       "export src/engine/simulate/nods/rule.ts#page",
@@ -496,7 +494,6 @@
       "export src/guide/open.ts#whole",
       "file src/guide/atlas/short.ts",
       "type src/guide/atlas/short.ts#Short",
-      "type src/guide/shapes.ts#Imagined",
       "type src/guide/shapes.ts#Landmark"
     ]
   },
@@ -508,43 +505,25 @@
       "export src/observe/sky/ephemeris.ts#MOON_KM",
       "export src/observe/sky/ephemeris.ts#SUN_KM",
       "export src/observe/sky/ephemeris.ts#crossing",
-      "export src/observe/eye.ts#ARCSEC",
-      "export src/observe/eye.ts#ARCSEC2_PER_SR",
       "export src/observe/eye.ts#eyeLimitCrumey",
       "export src/observe/eye.ts#seesPatch",
       "export src/observe/sky/night.ts#BORTLE",
-      "export src/observe/sky/stars.ts#log10",
       "export src/observe/sky/stars.ts#starsBrighter",
-      "export src/observe/sky/targets.ts#ARCSEC2_PER_SR",
       "export src/observe/sky/targets.ts#findTarget",
       "export src/observe/sky/targets.ts#glowOf",
       "export src/observe/sky/targets.ts#surfaceOf"
     ]
   },
   {
-    "reason": "The route planner and travel record can use these bearings, names and distances at stops.",
-    "items": [
-      "export src/journey/ship/record.ts#closing",
-      "export src/journey/worlds/system.ts#distance",
-      "export src/journey/ways/moves.ts#pole",
-      "export src/journey/worlds/bodies.ts#named"
-    ]
-  },
-  {
     "reason": "The naming and printed chart views can place and label regions and encode their addresses.",
     "items": [
       "export src/names/name.ts#REGION",
-      "export src/names/picture/tile.ts#tilePlaces",
-      "export src/names/picture/words.ts#SPACE",
-      "export src/names/print/reed-solomon.ts#GF32",
-      "type src/names/picture/tile.ts#LayerSpace",
-      "type src/names/place/index.ts#SceneAt"
+      "export src/names/print/reed-solomon.ts#GF32"
     ]
   },
   {
     "reason": "The system maker can use these laws when planets and feeding stars are visited.",
     "items": [
-      "export src/universe/systems/edit.ts#weight",
       "export src/universe/systems/edit.ts#yearOf",
       "export src/universe/systems/stars/feeding/record.ts#fills"
     ]
@@ -552,11 +531,7 @@
   {
     "reason": "The census and continuous sky can query these galaxy records, growth, distance and light laws by address.",
     "items": [
-      "export src/universe/census/galaxy.ts#magnitude",
-      "export src/universe/time/light.ts#ENTRY_BYTES",
-      "export src/universe/catalogue/members.ts#child",
-      "export src/universe/web/peaks.ts#sample",
-      "type src/universe/time/light.ts#GalaxyRecord"
+      "export src/universe/census/galaxy.ts#magnitude"
     ]
   },
   {
@@ -575,7 +550,6 @@
       "export src/makers/life/alien/town-plans/plot.ts#load",
       "export src/makers/life/alien/town-plans/plot.ts#save",
       "export src/makers/life/alien/town-plans/shape.ts#flat",
-      "export src/makers/life/alien/town-plans/shape.ts#frameOf",
       "type src/makers/life/alien/town-plans/plot.ts#Built"
     ]
   },
@@ -585,8 +559,7 @@
       "export src/makers/life/alien/cultures/people.ts#faults",
       "export src/makers/life/alien/cultures/remix.ts#between",
       "export src/makers/life/alien/cultures/remix.ts#kin",
-      "export src/makers/life/alien/cultures/remix.ts#towns",
-      "type src/makers/life/alien/cultures/parts.ts#Vars"
+      "export src/makers/life/alien/cultures/remix.ts#towns"
     ]
   },
   {
@@ -609,11 +582,9 @@
   {
     "reason": "Visiting a rocky world can supply the air, materials, daylight and audible echoes for its inhabitants.",
     "items": [
-      "export src/makers/life/alien/rock-world/air.ts#carries",
       "export src/core/physics/matter/dense-co2.ts#curve",
       "export src/core/physics/matter/dense-co2.ts#rise",
       "export src/makers/life/alien/rock-world/globe.ts#ancestors",
-      "export src/makers/life/alien/rock-world/globe.ts#density",
       "export src/makers/life/alien/rock-world/globe.ts#dusk",
       "export src/makers/life/alien/rock-world/globe.ts#lineage",
       "export src/makers/life/alien/rock-world/globe.ts#nitrogen",
@@ -625,7 +596,6 @@
     "reason": "The seeded world and life makers can use these climates, genomes, kinship, bodies and habitats when a landing reveals their inhabitants.",
     "items": [
       "export src/makers/life/alien/beasts/cases.ts#swarm",
-      "export src/makers/life/alien/island-ecology/islands.ts#add",
       "export src/makers/life/alien/island-ecology/islands.ts#drift",
       "export src/makers/life/alien/island-ecology/islands.ts#spring",
       "export src/makers/life/alien/island-ecology/views.ts#flightScene",
@@ -633,45 +603,23 @@
       "export src/makers/life/alien/island-ecology/world.ts#candela",
       "export src/makers/life/alien/island-ecology/world.ts#flash",
       "export src/makers/life/alien/island-ecology/world.ts#nightly",
-      "export src/makers/life/alien/island-ecology/world.ts#sat",
-      "export src/makers/life/alien/genomes/accrete.ts#sat",
-      "export src/makers/life/alien/genomes/beast.ts#limits",
-      "export src/makers/life/alien/genomes/genome.ts#sat",
       "export src/makers/life/alien/genomes/kinship.ts#tell",
-      "export src/makers/life/alien/genomes/plant.ts#UNIT",
       "export src/makers/life/alien/biochemistry/bodies.ts#ground",
-      "export src/makers/life/alien/biochemistry/bodies.ts#sat",
       "export src/makers/life/alien/biochemistry/chem.ts#living",
       "export src/makers/life/alien/biochemistry/chem.ts#pace",
-      "export src/makers/life/alien/biochemistry/land.ts#GLASS_EPS",
-      "export src/makers/life/alien/biochemistry/land.ts#cross",
-      "export src/makers/life/alien/biochemistry/land.ts#dot",
-      "export src/makers/life/alien/biochemistry/land.ts#mad",
-      "export src/makers/life/alien/biochemistry/land.ts#scale",
-      "export src/makers/life/alien/biochemistry/matter.ts#mix",
-      "export src/makers/life/alien/biochemistry/matter.ts#smooth",
-      "export src/makers/life/alien/body-plans/grow.ts#fbm",
       "export src/makers/life/alien/body-plans/record.ts#cross",
       "export src/makers/life/alien/body-plans/record.ts#kin",
       "export src/makers/life/alien/stage/fields.ts#FIELDS",
-      "export src/makers/life/alien/stage/fields.ts#mix",
       "export src/makers/life/alien/habitats/globe.ts#ball",
-      "export src/makers/life/alien/habitats/grow.ts#UNIT",
-      "export src/makers/life/alien/habitats/grow.ts#mul",
       "export src/makers/life/alien/habitats/record.ts#tell",
-      "export src/makers/life/alien/habitats/solids.ts#sat",
-      "file src/makers/life/alien/living-ground/bark.ts",
-      "file src/makers/life/alien/living-ground/plants/bloom.ts",
       "type src/makers/life/alien/beasts/cases.ts#Track",
-      "type src/makers/life/alien/beasts/scenes.ts#View",
-      "type src/makers/life/alien/biochemistry/land.ts#Affine"
+      "type src/makers/life/alien/beasts/scenes.ts#View"
     ]
   },
   {
     "reason": "The ship builder would use these parts and copies in a vessel’s plan.",
     "items": [
-      "export src/makers/built/craft/parts.ts#slack",
-      "type src/engine/simulate/things/laid-kind.ts#LaidCopy"
+      "export src/makers/built/craft/parts.ts#slack"
     ]
   },
   {
@@ -686,9 +634,7 @@
       "export src/makers/life/fauna/aloft/air.ts#vacuum",
       "export src/makers/life/fauna/aloft/air.ts#vacuumSandwich",
       "export src/makers/life/fauna/aloft/place.ts#bloomDepth",
-      "export src/makers/life/fauna/aloft/place.ts#herds",
-      "export src/makers/life/fauna/aloft/place.ts#log",
-      "type src/engine/simulate/life/fauna/aloft-scenes.ts#InAir"
+      "export src/makers/life/fauna/aloft/place.ts#herds"
     ]
   },
   {
@@ -697,20 +643,16 @@
       "export src/makers/life/fauna/reef/index.ts#reefSize",
       "export src/makers/life/fauna/reef/stuff.ts#plus",
       "export src/makers/life/fauna/reef/stuff.ts#record",
-      "export src/makers/life/fauna/reef/stuff.ts#reflectance",
-      "export src/makers/life/fauna/reef/swim.ts#done"
+      "export src/makers/life/fauna/reef/stuff.ts#reflectance"
     ]
   },
   {
     "reason": "An animal encounter would draw from the artist’s species ideas, anatomy, materials, poses and movement records.",
     "items": [
       "asset src/makers/life/fauna/small/records/imagined/ideas.tsv",
-      "export src/makers/life/fauna/beasts/body.ts#Mesh",
       "export src/makers/life/fauna/beasts/cast.ts#detail",
       "export src/makers/life/fauna/beasts/mind.ts#crowd",
       "export src/makers/life/fauna/beasts/mind.ts#shy",
-      "export src/makers/life/fauna/beasts/move.ts#len",
-      "export src/makers/life/fauna/beasts/move.ts#pieces",
       "export src/makers/life/fauna/cast/index.ts#CAST",
       "export src/makers/life/fauna/flesh/core.ts#FLESH",
       "export src/makers/life/fauna/motion/index.ts#MOTION",
@@ -720,8 +662,7 @@
       "export src/makers/life/fauna/plans/stance.ts#steady",
       "export src/makers/life/fauna/plans/stray.ts#fit",
       "export src/makers/life/fauna/small/pictures.ts#IMAGINED",
-      "type src/makers/life/fauna/beasts/flesh.ts#Part",
-      "type src/makers/life/fauna/plans/records/vesper/ten.ts#Piece"
+      "type src/makers/life/fauna/beasts/flesh.ts#Part"
     ]
   },
   {
@@ -734,13 +675,6 @@
       "export src/makers/life/flora/growth/clock.ts#stage",
       "export src/makers/life/flora/growth/clock.ts#wrongs",
       "export src/makers/life/flora/growth/flora.ts#ALL",
-      "export src/makers/life/flora/growth/grow.ts#UNIT",
-      "export src/makers/life/flora/growth/leaf.ts#frame",
-      "export src/makers/life/flora/growth/leaf.ts#rot",
-      "export src/makers/life/flora/places/place.ts#GOLD",
-      "export src/makers/life/flora/places/place.ts#basis",
-      "export src/makers/life/flora/places/place.ts#cross",
-      "export src/makers/life/flora/places/place.ts#dot",
       "export src/makers/life/flora/sites/causes/cause.ts#leafArea",
       "export src/makers/life/flora/trees/wild.ts#LAYERS"
     ]
@@ -768,7 +702,6 @@
       "export src/makers/cosmos/galaxy/catalogue/census-drawn.ts#cannotDraw",
       "export src/makers/cosmos/galaxy/physics/dark-matter.ts#det3",
       "export src/makers/cosmos/galaxy/physics/dust/gamer/index.ts#GAMER_FINE_GRID",
-      "export src/makers/cosmos/galaxy/physics/dust/gas/grid/maps.ts#logVariance",
       "export src/makers/cosmos/galaxy/physics/gas/gather.ts#columnDensity",
       "export src/makers/cosmos/galaxy/physics/stars/star-ages.ts#COMPACT",
       "export src/makers/cosmos/galaxy/physics/stars/star-ages.ts#discShares",
@@ -799,7 +732,6 @@
       "export src/makers/land/surfaces/materials.ts#hapkeWFast",
       "export src/makers/land/surfaces/materials.ts#lambert",
       "export src/makers/land/surfaces/materials.ts#rough",
-      "export src/makers/land/surfaces/materials.ts#sat",
       "export src/makers/land/surfaces/pages.ts#HMAX",
       "export src/makers/land/surfaces/pages.ts#Surface",
       "export src/makers/land/surfaces/sea.ts#METHANE",
@@ -835,7 +767,6 @@
       "export src/makers/land/terrain/landforms/fire/clock.ts#start",
       "export src/makers/land/terrain/landforms/fire/grow.ts#openRows",
       "export src/makers/land/terrain/landforms/fire/page.ts#EARTH",
-      "export src/makers/land/terrain/landforms/fire/page.ts#rnd",
       "export src/makers/land/terrain/landforms/fire/scene.ts#gapAt",
       "file src/makers/land/terrain/landforms/fire/clock.ts",
       "type src/makers/land/terrain/landforms/fire/clock.ts#Geyser"
@@ -850,15 +781,9 @@
       "export src/makers/land/terrain/patterns/lands/springs.ts#snag",
       "export src/makers/land/terrain/patterns/light.ts#sky",
       "export src/makers/land/terrain/patterns/light.ts#skyAt",
-      "export src/makers/land/terrain/patterns/light.ts#wetter",
       "export src/makers/land/terrain/patterns/render.ts#BIG",
-      "export src/makers/land/terrain/landforms/water/channels/canyon.ts#lazy",
-      "export src/makers/land/terrain/landforms/water/channels/canyon.ts#migrate",
-      "export src/makers/land/terrain/landforms/water/ice/glacier.ts#DRY",
       "export src/makers/land/terrain/landforms/scene.ts#floorMost",
       "export src/makers/land/terrain/landforms/tile.ts#quilted",
-      "export src/makers/land/terrain/lava-places/crust.ts#crustOf",
-      "export src/makers/land/terrain/lava-places/crust.ts#mix",
       "export src/makers/land/terrain/relief/surface.ts#closure",
       "export src/makers/land/terrain/relief/detail/rocks.ts#Rocks",
       "export src/makers/land/terrain/relief/sample.ts#CELLS",
@@ -878,82 +803,41 @@
   {
     "reason": "A town visit would fit houses, roofs, boats and other structures to their uses.",
     "items": [
-      "export src/makers/built/towns/architecture/build.ts#USES",
-      "export src/makers/built/towns/architecture/design.ts#EARTHY",
       "export src/makers/built/towns/architecture/design.ts#USES",
       "export src/makers/built/towns/architecture/way.ts#POOR_POST",
       "export src/makers/built/towns/architecture/way.ts#drift",
       "export src/makers/built/towns/architecture/way.ts#mixWays",
       "export src/makers/built/towns/architecture/buildings/craft.ts#plainWork",
       "export src/makers/built/towns/architecture/buildings/house/front.ts#POST",
-      "export src/makers/built/towns/architecture/buildings/kinds.ts#KINDS",
-      "export src/makers/built/towns/architecture/buildings/house/roof.ts#ribs",
-      "export src/makers/built/towns/architecture/buildings/house/roof.ts#thatch",
-      "type src/makers/built/towns/architecture/buildings/house/roof.ts#Cover2"
+      "export src/makers/built/towns/architecture/buildings/kinds.ts#KINDS"
     ]
   },
   {
     "reason": "People building and sailing would use the living spaces, hulls, loads and flotation laws.",
     "items": [
-      "export src/makers/built/towns/buildings/boat/boats.ts#apparent",
-      "export src/makers/built/towns/buildings/boat/boats.ts#smooth",
-      "export src/makers/built/towns/buildings/boat/boats.ts#total",
-      "export src/makers/built/towns/buildings/boat/boats.ts#wetted",
       "export src/makers/built/towns/buildings/plot.ts#FLIER",
       "export src/makers/built/towns/buildings/plot.ts#HUMAN",
       "export src/makers/built/towns/buildings/plot.ts#SIXFOOT",
       "type src/makers/built/towns/buildings/boat/boats.ts#Sail",
-      "type src/makers/built/towns/buildings/boat/boats.ts#Set",
       "type src/makers/built/towns/buildings/plot.ts#Standing"
-    ]
-  },
-  {
-    "reason": "A settlement visit would use the residents, plots, streets and coast to grow a town.",
-    "items": [
-      "export src/makers/built/towns/settlements/builder.ts#UNIT",
-      "export src/makers/built/towns/settlements/builder.ts#area",
-      "export src/makers/built/towns/settlements/land/coast.ts#WIDE",
-      "export src/makers/built/towns/settlements/land/coast.ts#sat",
-      "export src/makers/built/towns/settlements/places.ts#WIDE",
-      "export src/makers/built/towns/settlements/stage.ts#CELL_WIDTH_M",
-      "export src/makers/built/towns/settlements/stage.ts#GRID_SIDE",
-      "export src/makers/built/towns/settlements/stage.ts#near",
-      "export src/makers/built/towns/settlements/stage.ts#toLine",
-      "export src/makers/built/towns/settlements/towns.ts#CELL_WIDTH_M",
-      "export src/makers/built/towns/settlements/land/ways.ts#length",
-      "export src/makers/built/towns/settlements/land/ways.ts#sat",
-      "export src/makers/built/towns/settlements/land/ways.ts#smooth",
-      "type src/makers/built/towns/settlements/towns.ts#Way",
-      "type src/makers/built/towns/settlements/land/ways.ts#Stream"
     ]
   },
   {
     "reason": "Inhabited ground awaits the settlement maker placing buildings, vegetation, shorelines and weather together.",
     "items": [
-      "export src/makers/built/towns/ground/levels.ts#leafArea",
       "export src/makers/built/towns/ground/plants/sway.ts#Breeze",
-      "export src/makers/built/towns/ground/plants/sway.ts#mix",
-      "export src/makers/built/towns/places/carpet.ts#mix",
-      "export src/makers/built/towns/places/carpet.ts#sat",
-      "export src/makers/built/towns/places/far.ts#UNIT",
-      "export src/makers/built/towns/places/far.ts#smooth",
       "export src/makers/built/towns/places/moving.ts#rings",
       "export src/makers/built/towns/places/points.ts#nearest",
       "export src/makers/built/towns/places/points.ts#omega",
-      "export src/makers/built/towns/places/stand.ts#noise",
       "export src/makers/built/towns/places/stand.ts#survey",
-      "export src/makers/built/towns/wind/weather.ts#MapWeather",
-      "export src/makers/built/towns/wind/flow.ts#density",
-      "export src/makers/built/towns/wind/flow.ts#engineSpeed",
-      "type src/makers/built/towns/places/stand.ts#Vector3"
+      "export src/makers/built/towns/wind/weather.ts#MapWeather"
     ]
   },
   {
     "reason": "A visit to a built place would use the town records and the surface of its objects.",
     "items": [
       "export src/makers/built/towns/land/grown.ts#toldOf",
-      "export src/makers/built/towns/land/index.ts#LEAST_AREA",
-      "function src/kinds/built/models/skin.wgsl#made_two"
+      "export src/makers/built/towns/land/index.ts#LEAST_AREA"
     ]
   },
   {
@@ -982,23 +866,12 @@
   {
     "reason": "The landing guide can select inhabited worlds by name and request their terrain fields.",
     "items": [
-      "export src/kinds/land/planet/data.ts#unit",
-      "export src/kinds/land/planet/land/page/index.ts#FIELDS",
       "export src/kinds/land/planet/land/views.ts#worldName"
-    ]
-  },
-  {
-    "reason": "A microscopic visit can show the skin and shape of a cell.",
-    "items": [
-      "export src/kinds/life/microscopic/numpy.ts#square"
     ]
   },
   {
     "reason": "An observer inside a different atmosphere would use its lift, pressure and sound laws.",
     "items": [
-      "export src/engine/sound/medium/air.ts#curve",
-      "export src/engine/sound/medium/air.ts#rise",
-      "export src/engine/sound/medium/air.ts#sinks",
       "export src/engine/sound/medium/echo.ts#left",
       "export src/engine/sound/medium/echo.ts#sharp",
       "export src/engine/sound/medium/echo.ts#shift"
@@ -1012,10 +885,7 @@
       "export src/engine/render/volume/layout.ts#VtPrimSlot",
       "export src/engine/render/volume/layout.ts#VtProfile",
       "export src/engine/render/volume/layout.ts#nodeLevel",
-      "export src/engine/render/volume/layout.ts#nodeParent",
-      "export src/engine/render/volume/tree/residency.ts#VT_EMPTY",
-      "export src/engine/render/volume/tree/residency.ts#VT_FLAT",
-      "export src/engine/render/volume/tree/residency.ts#vtCellSize"
+      "export src/engine/render/volume/layout.ts#nodeParent"
     ]
   },
   {
@@ -1031,8 +901,7 @@
       "export src/engine/simulate/light/lens/micro/single.ts#images",
       "function src/engine/render/light/lens/view/observer.wgsl#delay_circle",
       "function src/engine/render/light/lens/view/observer.wgsl#delay_steady",
-      "type src/engine/simulate/light/lens/scene.ts#BentPlace",
-      "type src/engine/simulate/light/lens/scene.ts#Moment"
+      "type src/engine/simulate/light/lens/scene.ts#BentPlace"
     ]
   },
   {
@@ -1095,12 +964,9 @@
       "export src/makers/cosmos/galaxy/physics/dust/field.ts#bakeDustTile",
       "export src/makers/cosmos/galaxy/physics/dust/gamer/index.ts#gamerLutCoord",
       "export src/makers/cosmos/galaxy/physics/gas/flow/place-disc.ts#CHANGES_DISC",
-      "export src/makers/cosmos/galaxy/physics/gas/light/shader.ts#gasShader",
       "export src/makers/cosmos/galaxy/physics/spectrum/passband.ts#noteText",
       "export src/makers/cosmos/galaxy/scene/placement.ts#vtPose",
       "export src/makers/cosmos/galaxy/sim/merger/time.ts#myrAt",
-      "export src/makers/cosmos/galaxy/spectrum/spectra.ts#visualContinuum",
-      "file src/makers/cosmos/galaxy/physics/gas/light/shader.ts",
       "setting src/makers/cosmos/galaxy/obs.ts#DarkObs.darkMatterClumps",
       "setting src/makers/cosmos/galaxy/obs.ts#DarkObs.darkMatterPlace",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.autoExposure",
@@ -1315,8 +1181,6 @@
       "export src/engine/render/volume/layout.ts#VT_SHELL_ROWS",
       "export src/engine/render/volume/layout.ts#VT_SYSTEM_BYTES",
       "export src/engine/render/volume/march-work.dev.ts#describeRow",
-      "export src/engine/render/volume/scene/marks.ts#MARKS",
-      "export src/engine/render/volume/scene/marks.ts#withPart",
       "export src/engine/render/volume/scene/pn-galaxy.ts#choosePn",
       "export src/engine/render/volume/scene/pn-galaxy.ts#pnLeft",
       "export src/engine/render/volume/tree/slots.ts#VT_BUDGET_DESKTOP",
@@ -1328,14 +1192,7 @@
       "export src/engine/render/volume/scene/stats.gpu.ts#readStats",
       "export src/engine/render/volume/scene/index.ts#PN_SMOOTH_ROWS",
       "export src/engine/render/volume/scene/index.ts#vtSceneVolume",
-      "export src/engine/render/volume/scene/stellar-volume.ts#NEAR_ROWS",
-      "export src/engine/render/volume/scene/stellar-volume.ts#STELLAR_PATTERN_FLOATS",
-      "export src/engine/render/volume/scene/stellar-volume.ts#armDepth",
-      "export src/engine/render/volume/scene/stellar-volume.ts#spheroidFit",
-      "export src/engine/render/volume/scene/stellar-volume.ts#stellarPattern",
       "export src/engine/render/volume/tree/stir.ts#NEBULAE_AT",
-      "file src/engine/render/volume/scene/marks.ts",
-      "file src/engine/render/volume/scene/stellar-volume.ts",
       "function src/engine/render/volume/shaders/far-sky-light.wgsl#far_light",
       "function src/engine/render/volume/shaders/far-sky-light.wgsl#far_veil",
       "function src/engine/render/volume/shaders/far-sky.wgsl#fs_corner",
@@ -1371,10 +1228,8 @@
       "function src/engine/render/volume/shaders/vt-traverse.wgsl#vt_origin",
       "function src/engine/render/volume/shaders/vt-traverse.wgsl#vt_root_entry",
       "function src/engine/render/volume/shaders/vt-traverse.wgsl#vt_slab",
-      "shader src/engine/render/volume/light/dust-knots.wgsl",
       "shader src/engine/render/volume/shaders/far-sky-light.wgsl",
       "shader src/engine/render/volume/shaders/far-sky.wgsl",
-      "shader src/engine/render/volume/light/planes.wgsl",
       "type src/engine/render/volume/scene/index.ts#GalaxyBands",
       "type src/engine/render/volume/scene/index.ts#VtSceneInput"
     ]
@@ -1415,30 +1270,6 @@
       "binding src/kinds/cosmos/nebula/hii/sum-fill.wgsl#hs_jobs",
       "binding src/kinds/cosmos/nebula/hii/sum-fill.wgsl#hs_list",
       "binding src/kinds/cosmos/nebula/hii/sum-fill.wgsl#hs_out",
-      "export src/kinds/cosmos/nebula/crafted/gpu.ts#CRAFT_MIN_MAP",
-      "export src/kinds/cosmos/nebula/crafted/gpu.ts#craftRegion",
-      "function src/kinds/cosmos/nebula/crafted/build.wgsl#cb_level",
-      "function src/kinds/cosmos/nebula/crafted/build.wgsl#cb_mip",
-      "function src/kinds/cosmos/nebula/crafted/build.wgsl#cb_pair",
-      "function src/kinds/cosmos/nebula/crafted/build.wgsl#cb_raw",
-      "function src/kinds/cosmos/nebula/crafted/build.wgsl#cb_smooth",
-      "function src/kinds/cosmos/nebula/crafted/build.wgsl#cb_store",
-      "function src/kinds/cosmos/nebula/crafted/gas.wgsl#crf_density",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_begin",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_block",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_bodies",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_bubble",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_drop",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_jet",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_knot",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_level",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_limit",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_noise",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_past",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_refill",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_small",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_softplus",
-      "function src/kinds/cosmos/nebula/crafted/march.wgsl#crf_step",
       "function src/kinds/cosmos/nebula/hii/build.wgsl#hb_advance",
       "function src/kinds/cosmos/nebula/hii/build.wgsl#hb_clouds",
       "function src/kinds/cosmos/nebula/hii/build.wgsl#hb_edge",
@@ -1507,9 +1338,6 @@
       "function src/kinds/cosmos/nebula/hii/sum.wgsl#hs_take",
       "function src/kinds/cosmos/nebula/planetary/march.wgsl#pn_is_small",
       "function src/kinds/cosmos/nebula/planetary/march.wgsl#pn_screen",
-      "shader src/kinds/cosmos/nebula/crafted/build.wgsl",
-      "shader src/kinds/cosmos/nebula/crafted/gas.wgsl",
-      "shader src/kinds/cosmos/nebula/crafted/march.wgsl",
       "shader src/kinds/cosmos/nebula/hii/build.wgsl",
       "shader src/kinds/cosmos/nebula/hii/sum-fill.wgsl",
       "shader src/kinds/cosmos/nebula/hii/sum.wgsl"
@@ -1530,12 +1358,10 @@
       "binding src/kinds/land/planet/living/stream/tiles.wgsl#sides",
       "binding src/kinds/land/planet/living/stream/tiles.wgsl#tiles",
       "binding src/kinds/land/planet/living/stream/tiles.wgsl#waves",
-      "export src/kinds/land/planet/giants/look.ts#columnsHere",
       "export src/kinds/land/planet/land/band.ts#inBand",
       "export src/kinds/land/planet/land/ground/choose.ts#onward",
       "export src/engine/simulate/worlds/light/heat.ts#LOOSE",
       "export src/engine/simulate/worlds/light/heat.ts#ROCK",
-      "export src/makers/land/planet-sites/made/index.ts#brightOf",
       "export src/kinds/land/planet/land/soil-heat.ts#heatOf",
       "export src/kinds/land/planet/land/soil-heat.ts#warmAs",
       "export src/kinds/land/planet/land/soil-mix.ts#SOILS",
@@ -1716,21 +1542,8 @@
   {
     "reason": "Benchmark places, timing, comparison and ground contact measurements await the page measurement tools.",
     "items": [
-      "export src/app/measure/bench/scenes.dev.ts#CUT_AT",
-      "export src/app/measure/bench/scenes.dev.ts#EDIT_AT",
-      "export src/app/measure/bench/scenes.dev.ts#EDIT_BACK",
-      "export src/app/measure/bench/scenes.dev.ts#NATIVE",
-      "export src/app/measure/bench/scenes.dev.ts#RATE",
-      "export src/app/measure/bench/scenes.dev.ts#editAt",
-      "export src/app/measure/bench/scenes.dev.ts#find",
       "export src/app/measure/timeline.dev.ts#account",
-      "export src/app/measure/timeline.dev.ts#frameGpuMs",
-      "file src/app/measure/bench/run.dev.ts",
-      "file src/app/measure/frame/block.dev.ts",
-      "type src/app/measure/bench/run.dev.ts#Bench",
-      "type src/app/measure/bench/run.dev.ts#Listener",
-      "type src/app/measure/frame/block.dev.ts#BlockOptions",
-      "type src/app/measure/frame/block.dev.ts#Raw"
+      "export src/app/measure/timeline.dev.ts#frameGpuMs"
     ]
   },
   {
@@ -1741,26 +1554,18 @@
       "export src/makers/shared/records/air/mist.ts#ahead",
       "export src/makers/shared/records/air/mist.ts#aside",
       "export src/makers/shared/records/air/mist.ts#spread",
-      "export src/core/math/geometry/morton.ts#morton3D",
-      "export src/core/physics/light/planck.ts#perMicron",
-      "export src/universe/stream/names.ts#STREAM_PHOTO_LOD",
-      "file src/core/math/geometry/morton.ts"
+      "export src/core/physics/light/planck.ts#perMicron"
     ]
   },
   {
     "reason": "Shared geometry, device measurements and debug readings await the new drawing passes.",
     "items": [
-      "export src/engine/run/config/point-lod.ts#STANDALONE",
       "export src/engine/render/views/debug/overlay.dev.ts#screenRay",
-      "export src/engine/render/deep-field/index.ts#MATTER_FLAT_COLOUR",
-      "export src/engine/render/deep-field/index.ts#drawDeepFieldDebug",
       "export src/engine/render/gpu/memory/budget.ts#heapPressured",
       "export src/engine/render/gpu/memory/submit-budget.gpu.ts#splitEncoder",
       "export src/engine/render/gpu/wgsl-modules.ts#plainWgsl",
       "export src/engine/render/gpu/wgsl-modules.ts#withWgslCount",
       "export src/engine/render/gpu/wgsl-modules.ts#withWgslPart",
-      "export src/engine/simulate/life/index.ts#LIFE_PLACE_LAYERS",
-      "export src/engine/simulate/life/index.ts#layerOfSpecies",
       "export src/engine/simulate/life/place.ts#LIFE_PLACE_LAYERS",
       "export src/engine/run/surface/decisions.ts#decision",
       "export src/engine/run/surface/decisions.ts#previous",
@@ -1772,26 +1577,9 @@
       "export src/engine/simulate/surface/level/mesh.ts#automaticLevels",
       "export src/engine/simulate/surface/level/near-grounds.ts#carriedGround",
       "export src/engine/run/level/visible.ts#Places",
-      "file src/engine/run/config/point-lod.ts",
-      "file src/engine/render/frame/perf-snapshot.ts",
-      "file src/engine/render/views/reading.dev.ts",
       "function src/engine/render/shaders/kind.wgsl#folded",
       "function src/engine/render/shaders/kind.wgsl#short_word",
-      "function src/engine/render/shaders/kind.wgsl#skinned",
-      "shader src/engine/render/memory/scene.wgsl",
-      "type src/engine/render/deep-field/index.ts#CoreCutCounts",
-      "type src/engine/render/deep-field/index.ts#CoreCutOptions",
-      "type src/engine/render/deep-field/index.ts#DeepFieldVerbContext",
-      "type src/engine/render/deep-field/index.ts#DeepFieldVerbFault",
-      "type src/engine/render/deep-field/index.ts#FieldLinesDrawCounts",
-      "type src/engine/render/deep-field/index.ts#FieldLinesDrawOptions",
-      "type src/engine/render/deep-field/index.ts#OvalDrawCounts",
-      "type src/engine/render/deep-field/index.ts#OvalDrawOptions",
-      "type src/engine/simulate/life/index.ts#CellLifeResult",
-      "type src/engine/simulate/life/index.ts#StandingLifeItem",
-      "type src/engine/render/frame/perf-snapshot.ts#LodLevelCounts",
-      "type src/engine/render/frame/perf-snapshot.ts#PerfMonitorSnapshot",
-      "type src/engine/render/views/reading.dev.ts#Reading"
+      "function src/engine/render/shaders/kind.wgsl#skinned"
     ]
   },
   {
@@ -1868,94 +1656,16 @@
     ]
   },
   {
-    "reason": "src/kinds/life/beech-wood. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/life/beech-wood/draw.wgsl#beech_float",
-      "function src/kinds/life/beech-wood/draw.wgsl#beech_open",
-      "function src/kinds/life/beech-wood/draw.wgsl#beech_place",
-      "function src/kinds/life/beech-wood/draw.wgsl#beech_wood_matter",
-      "function src/kinds/life/beech-wood/draw.wgsl#beech_wood_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/land/floating-isle. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/land/floating-isle/draw.wgsl#floating_isle_matter",
-      "function src/kinds/land/floating-isle/draw.wgsl#floating_isle_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/life/fungi. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/life/fungi/draw.wgsl#fungi_float",
-      "function src/kinds/life/fungi/draw.wgsl#fungi_hash",
-      "function src/kinds/life/fungi/draw.wgsl#fungi_matter",
-      "function src/kinds/life/fungi/draw.wgsl#fungi_noise",
-      "function src/kinds/life/fungi/draw.wgsl#fungi_pose",
-      "function src/kinds/life/fungi/draw.wgsl#fungi_slope",
-      "function src/kinds/life/fungi/draw.wgsl#fungi_smooth",
-      "function src/kinds/life/fungi/draw.wgsl#fungi_three"
-    ]
-  },
-  {
-    "reason": "src/kinds/land/hanging-rock. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/land/hanging-rock/draw.wgsl#hanging_rock_matter",
-      "function src/kinds/land/hanging-rock/draw.wgsl#hanging_rock_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/land/crag-pieces. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/land/crag-pieces/draw.wgsl#laid_things_matter",
-      "function src/kinds/land/crag-pieces/draw.wgsl#laid_things_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/land/rock-roof. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/land/rock-roof/draw.wgsl#rock_roof_matter",
-      "function src/kinds/land/rock-roof/draw.wgsl#rock_roof_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/land/rock-wall. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/land/rock-wall/draw.wgsl#rock_wall_matter",
-      "function src/kinds/land/rock-wall/draw.wgsl#rock_wall_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/land/thrown-melt. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/land/thrown-melt/draw.wgsl#melt_corner",
-      "function src/kinds/land/thrown-melt/draw.wgsl#thrown_melt_matter",
-      "function src/kinds/land/thrown-melt/draw.wgsl#thrown_melt_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/life/tree. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/life/tree/draw.wgsl#tree_matter",
-      "function src/kinds/life/tree/draw.wgsl#tree_pose",
-      "function src/kinds/life/tree/draw.wgsl#tree_sky"
-    ]
-  },
-  {
     "reason": "src/makers/cosmos/magnetism. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
-      "export src/makers/cosmos/magnetism/face.ts#fieldAndLineAt",
-      "type src/makers/cosmos/magnetism/face.ts#WindStarInput"
+      "export src/makers/cosmos/magnetism/face.ts#fieldAndLineAt"
     ]
   },
   {
     "reason": "src/makers/life/flora. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
       "export src/makers/life/flora/growth/grow.ts#colonise",
-      "export src/makers/life/flora/growth/grow.ts#thicken",
-      "function src/engine/render/shaders/flora.wgsl#far_stays",
-      "function src/engine/render/shaders/flora.wgsl#flora_bunch",
-      "function src/engine/render/shaders/flora.wgsl#flora_corner"
+      "export src/makers/life/flora/growth/grow.ts#thicken"
     ]
   },
   {
@@ -1970,36 +1680,12 @@
     ]
   },
   {
-    "reason": "src/makers/cosmos/interiors. Maker records and physical calculations await their drawing passes and inspection tools.",
-    "items": [
-      "export src/makers/cosmos/interiors/face.ts#SOLAR_ORBIT_AU"
-    ]
-  },
-  {
     "reason": "src/makers/land/terrain. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
       "export src/makers/land/climate/math.ts#EARTH_RGAS_JKGK",
       "export src/makers/land/climate/solve.ts#solveClimate",
       "export src/makers/land/minerals/catalogue.ts#MINERAL_ATOMIC_NUMBER",
-      "export src/makers/land/minerals/index.ts#airSeaAtMoment",
-      "export src/makers/land/terrain/planet-lava/fast.ts#NOISE_ORDER",
-      "type src/makers/land/minerals/index.ts#PlaceQuery"
-    ]
-  },
-  {
-    "reason": "src/makers/life/biospheres. Maker records and physical calculations await their drawing passes and inspection tools.",
-    "items": [
-      "type src/makers/life/biospheres/index.ts#CellSums",
-      "type src/makers/life/biospheres/index.ts#ConditionsDoor",
-      "type src/makers/life/biospheres/index.ts#EcologicalRelation",
-      "type src/makers/life/biospheres/index.ts#FuelBed",
-      "type src/makers/life/biospheres/index.ts#Fuels",
-      "type src/makers/life/biospheres/index.ts#MatterYear",
-      "type src/makers/life/biospheres/index.ts#Meal",
-      "type src/makers/life/biospheres/index.ts#MindsSummary",
-      "type src/makers/life/biospheres/index.ts#RegionInfo",
-      "type src/makers/life/biospheres/index.ts#SpeciesFactSheet",
-      "type src/makers/life/biospheres/index.ts#SphereCell"
+      "export src/makers/land/terrain/planet-lava/fast.ts#NOISE_ORDER"
     ]
   },
   {
@@ -2008,36 +1694,13 @@
       "export src/core/physics/light/spectrum/bands.ts#kevOfNu",
       "export src/core/physics/light/spectrum/bands.ts#planckCgsAt",
       "export src/makers/shared/light/face.ts#BAND_IDS_12",
-      "export src/makers/shared/light/material-law.ts#photonEnergyEv",
-      "type src/makers/shared/light/face.ts#TakesInput"
+      "export src/makers/shared/light/material-law.ts#photonEnergyEv"
     ]
   },
   {
     "reason": "src/makers/built/made. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
-      "export src/makers/built/made/core.ts#skinOf",
-      "function src/kinds/built/models/skin.wgsl#made_big_add",
-      "function src/kinds/built/models/skin.wgsl#made_bolt",
-      "function src/kinds/built/models/skin.wgsl#made_cells",
-      "function src/kinds/built/models/skin.wgsl#made_cells_big",
-      "function src/kinds/built/models/skin.wgsl#made_cells_in",
-      "function src/kinds/built/models/skin.wgsl#made_corner",
-      "function src/kinds/built/models/skin.wgsl#made_dye",
-      "function src/kinds/built/models/skin.wgsl#made_fbm",
-      "function src/kinds/built/models/skin.wgsl#made_fbm_big",
-      "function src/kinds/built/models/skin.wgsl#made_grime",
-      "function src/kinds/built/models/skin.wgsl#made_h2",
-      "function src/kinds/built/models/skin.wgsl#made_line",
-      "function src/kinds/built/models/skin.wgsl#made_near",
-      "function src/kinds/built/models/skin.wgsl#made_noise",
-      "function src/kinds/built/models/skin.wgsl#made_noise_big",
-      "function src/kinds/built/models/skin.wgsl#made_noise_in",
-      "function src/kinds/built/models/skin.wgsl#made_odd",
-      "function src/kinds/built/models/skin.wgsl#made_other",
-      "function src/kinds/built/models/skin.wgsl#made_skin",
-      "function src/kinds/built/models/skin.wgsl#made_step",
-      "function src/kinds/built/models/skin.wgsl#made_unit",
-      "function src/kinds/built/models/skin.wgsl#made_whole"
+      "export src/makers/built/made/core.ts#skinOf"
     ]
   },
   {
@@ -2054,84 +1717,13 @@
       "export src/makers/life/star-life/cell/rooms.ts#FLESH",
       "export src/makers/life/star-life/cell/rooms.ts#SKIN",
       "export src/makers/life/star-life/flight/index.ts#shellShareOfFull",
-      "export src/makers/life/star-life/rules.ts#seenAt",
-      "type src/makers/life/star-life/flight/arc.ts#Vec3"
+      "export src/makers/life/star-life/rules.ts#seenAt"
     ]
   },
   {
     "reason": "src/makers/land/waters. Maker records and physical calculations await their drawing passes and inspection tools.",
     "items": [
       "export src/makers/land/waters/light/optics.ts#bandWavelengthNm"
-    ]
-  },
-  {
-    "reason": "src/makers/land/weather. Maker records and physical calculations await their drawing passes and inspection tools.",
-    "items": [
-      "export src/makers/land/weather/index.ts#GAS_CONSTANT_J_MOL_K",
-      "export src/makers/land/weather/index.ts#PRECIPITATION_CODES",
-      "export src/makers/land/weather/index.ts#boundaryLayerSpeedFactor",
-      "export src/makers/land/weather/index.ts#busingerDyerPsiM",
-      "export src/makers/land/weather/index.ts#classifyHeapsName",
-      "export src/makers/land/weather/index.ts#classifySheetName",
-      "export src/makers/land/weather/index.ts#classifyStormName",
-      "export src/makers/land/weather/index.ts#cloudKindCodeOf",
-      "export src/makers/land/weather/index.ts#cloudKindNameOf",
-      "export src/makers/land/weather/index.ts#convectiveCellsAt",
-      "export src/makers/land/weather/index.ts#diagnoseSky",
-      "export src/makers/land/weather/index.ts#dominantFrontAt",
-      "export src/makers/land/weather/index.ts#frontalGeometryAt",
-      "export src/makers/land/weather/index.ts#giantVortexCenterAt",
-      "export src/makers/land/weather/index.ts#giantWeatherAt",
-      "export src/makers/land/weather/index.ts#hadleyEdgeRad",
-      "export src/makers/land/weather/index.ts#kaimalBandVariance",
-      "export src/makers/land/weather/index.ts#precipitationCodeOf",
-      "export src/makers/land/weather/index.ts#precipitationKindOf",
-      "export src/makers/land/weather/index.ts#rossbyRadiusM",
-      "export src/makers/land/weather/index.ts#specificGasConstant",
-      "export src/makers/land/weather/index.ts#speedOfSoundMS",
-      "export src/makers/land/weather/index.ts#stormName",
-      "export src/makers/land/weather/index.ts#stormVelocityAt",
-      "export src/makers/land/weather/index.ts#surfaceDrag",
-      "export src/makers/land/weather/index.ts#validateAltitude",
-      "export src/makers/land/weather/index.ts#validateDirection",
-      "export src/makers/land/weather/index.ts#withAir",
-      "type src/makers/land/weather/index.ts#ClimateMeanSample",
-      "type src/makers/land/weather/index.ts#CloudCause",
-      "type src/makers/land/weather/index.ts#CloudHeaps",
-      "type src/makers/land/weather/index.ts#CloudKindEntry",
-      "type src/makers/land/weather/index.ts#CloudLayer",
-      "type src/makers/land/weather/index.ts#CloudLevel",
-      "type src/makers/land/weather/index.ts#CloudWindView",
-      "type src/makers/land/weather/index.ts#ColumnProfileInput",
-      "type src/makers/land/weather/index.ts#ConvectiveCell",
-      "type src/makers/land/weather/index.ts#DustState",
-      "type src/makers/land/weather/index.ts#FastWeatherPoint",
-      "type src/makers/land/weather/index.ts#FogCause",
-      "type src/makers/land/weather/index.ts#FogState",
-      "type src/makers/land/weather/index.ts#FrontalGeometry",
-      "type src/makers/land/weather/index.ts#GiantRecord",
-      "type src/makers/land/weather/index.ts#GiantVortexRecord",
-      "type src/makers/land/weather/index.ts#GiantWeatherState",
-      "type src/makers/land/weather/index.ts#LightningFlash",
-      "type src/makers/land/weather/index.ts#LightningStormContext",
-      "type src/makers/land/weather/index.ts#ParcelLift",
-      "type src/makers/land/weather/index.ts#ParticleWindView",
-      "type src/makers/land/weather/index.ts#PlantWindView",
-      "type src/makers/land/weather/index.ts#PrecipitationKind",
-      "type src/makers/land/weather/index.ts#PrecipitationState",
-      "type src/makers/land/weather/index.ts#SandWindView",
-      "type src/makers/land/weather/index.ts#SkyDiagnosis",
-      "type src/makers/land/weather/index.ts#StormCloud",
-      "type src/makers/land/weather/index.ts#StormKind",
-      "type src/makers/land/weather/index.ts#ThunderTiming",
-      "type src/makers/land/weather/index.ts#UpperClouds",
-      "type src/makers/land/weather/index.ts#WeatherExplanation",
-      "type src/makers/land/weather/index.ts#WeatherLevel",
-      "type src/makers/land/weather/index.ts#WeatherOptions",
-      "type src/makers/land/weather/index.ts#WeatherTile",
-      "type src/makers/land/weather/index.ts#WeatherTileSpec",
-      "type src/makers/land/weather/index.ts#WindOptions",
-      "type src/makers/land/weather/index.ts#WindSample"
     ]
   },
   {
@@ -2160,19 +1752,14 @@
   {
     "reason": "Sky coordinates, scene time and flight records await the observation and journey tools.",
     "items": [
-      "export src/session/galaxy/catalogue-geometry.ts#lightYears",
-      "export src/session/galaxy/catalogue-geometry.ts#metresPerMpc",
-      "export src/session/galaxy/catalogue-geometry.ts#viewAxes",
       "export src/engine/render/camera/defaults.ts#regimeLabelForWavelength",
       "export src/session/flight/marks.dev.ts#webColour",
       "export src/session/flight/scene-time.ts#TIMELINE_RATE",
       "export src/session/flight/scene-time.ts#seekScene",
       "export src/session/flight/scene-time.ts#syncScene",
       "export src/session/flight/scene-time.ts#timeOf",
-      "file src/session/galaxy/catalogue-geometry.ts",
       "file src/session/flight/scene-time.ts",
-      "type src/session/flight/load.dev.ts#Preparation",
-      "type src/session/star-systems/system.ts#HeldStar"
+      "type src/session/flight/load.dev.ts#Preparation"
     ]
   },
   {
@@ -2204,8 +1791,6 @@
       "export src/ui/picture/film-parts.ts#useProgram",
       "export src/ui/signs/form.ts#inside",
       "export src/ui/signs/form.ts#sheetOf",
-      "export src/ui/drawing/paint.ts#ROW",
-      "export src/ui/drawing/paint.ts#frameOf",
       "export src/ui/place/index.ts#regionView",
       "export src/ui/drawing/rows/decode.dev.mjs#textureValues",
       "export src/ui/signs/say.ts#LENGTHS",
@@ -2245,135 +1830,9 @@
   {
     "reason": "System and survey calculations await the observation tools and the catalogue display.",
     "items": [
-      "export src/universe/births/face.ts#beltLevelBundleAt",
-      "export src/universe/births/face.ts#deadSunWorldsOf",
-      "export src/universe/births/face.ts#discLevelBundleAt",
-      "export src/universe/births/face.ts#grainProfileAt",
-      "export src/universe/births/face.ts#iceLinesAt",
-      "export src/universe/births/face.ts#livingMoonsAt",
-      "export src/universe/births/face.ts#midplaneTemperatureK",
-      "export src/universe/births/face.ts#trojansAt",
       "export src/universe/address/field-survey.ts#FIELD_PIXELS",
       "export src/universe/address/field-survey.ts#MARK_COLOURS",
-      "export src/universe/address/field-survey.ts#distanceColour",
-      "type src/universe/births/face.ts#DoublePlanetQuery"
-    ]
-  },
-  {
-    "reason": "src/kinds/life/forest-canopy. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/life/forest-canopy/draw.wgsl#far_wood_matter",
-      "function src/kinds/life/forest-canopy/draw.wgsl#far_wood_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/life/fern. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/life/fern/draw.wgsl#fern_matter",
-      "function src/kinds/life/fern/draw.wgsl#fern_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/land/ground-pieces. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/land/ground-pieces/draw.wgsl#ground_pieces_matter",
-      "function src/kinds/land/ground-pieces/draw.wgsl#ground_pieces_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/life/herb. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/life/herb/draw.wgsl#herb_matter",
-      "function src/kinds/life/herb/draw.wgsl#herb_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/built/masonry. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/built/masonry/house.wgsl#house_box",
-      "function src/kinds/built/masonry/house.wgsl#house_corner",
-      "function src/kinds/built/masonry/house.wgsl#laid_building_matter",
-      "function src/kinds/built/masonry/house.wgsl#laid_building_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/land/loose-stones. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/land/loose-stones/draw.wgsl#loose_stones_matter",
-      "function src/kinds/land/loose-stones/draw.wgsl#loose_stones_pose",
-      "function src/kinds/land/loose-stones/draw.wgsl#stone_way"
-    ]
-  },
-  {
-    "reason": "src/kinds/built/models. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/built/models/draw.wgsl#made_about",
-      "function src/kinds/built/models/draw.wgsl#made_after",
-      "function src/kinds/built/models/draw.wgsl#made_back",
-      "function src/kinds/built/models/draw.wgsl#made_built",
-      "function src/kinds/built/models/draw.wgsl#made_f",
-      "function src/kinds/built/models/draw.wgsl#made_light",
-      "function src/kinds/built/models/draw.wgsl#made_matter",
-      "function src/kinds/built/models/draw.wgsl#made_put",
-      "function src/kinds/built/models/draw.wgsl#made_shine",
-      "function src/kinds/built/models/draw.wgsl#made_side",
-      "function src/kinds/built/models/draw.wgsl#made_spot",
-      "function src/kinds/built/models/draw.wgsl#made_still",
-      "function src/kinds/built/models/draw.wgsl#made_thing_matter",
-      "function src/kinds/built/models/draw.wgsl#made_thing_pose",
-      "function src/kinds/built/models/draw.wgsl#made_v"
-    ]
-  },
-  {
-    "reason": "src/kinds/life/red-deer. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/life/red-deer/draw.wgsl#red_deer_matter",
-      "function src/kinds/life/red-deer/draw.wgsl#red_deer_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/built/space-ship. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/built/space-ship/draw.wgsl#space_ship_matter",
-      "function src/kinds/built/space-ship/draw.wgsl#space_ship_pose",
-      "function src/kinds/built/space-ship/draw.wgsl#space_ship_round"
-    ]
-  },
-  {
-    "reason": "src/kinds/built/space-station. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/built/space-station/draw.wgsl#space_station_matter",
-      "function src/kinds/built/space-station/draw.wgsl#space_station_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/land/standing-mist. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/land/standing-mist/draw.wgsl#standing_mist_matter",
-      "function src/kinds/land/standing-mist/draw.wgsl#standing_mist_pose"
-    ]
-  },
-  {
-    "reason": "src/kinds/shared/template. World makers, designs and shader components await drawing through the shared hosts.",
-    "items": [
-      "function src/kinds/shared/template/template.wgsl#template_pose"
-    ]
-  },
-  {
-    "reason": "src/makers/built/craft. Maker records and physical calculations await their drawing passes and inspection tools.",
-    "items": [
-      "function src/engine/render/shaders/craft.wgsl#craft_body",
-      "function src/engine/render/shaders/craft.wgsl#craft_corner",
-      "function src/engine/render/shaders/craft.wgsl#craft_facing",
-      "function src/engine/render/shaders/craft.wgsl#craft_lines",
-      "function src/engine/render/shaders/craft.wgsl#craft_matter"
-    ]
-  },
-  {
-    "reason": "src/makers/life/fauna. Maker records and physical calculations await their drawing passes and inspection tools.",
-    "items": [
-      "function src/kinds/life/red-deer/corners.wgsl#fauna_corner",
-      "function src/kinds/life/red-deer/corners.wgsl#fauna_turned"
+      "export src/universe/address/field-survey.ts#distanceColour"
     ]
   },
   {

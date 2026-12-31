@@ -1,4 +1,5 @@
-import { BAR_Q, barPoint } from '../../../physics/stellar/bar';
+import { barPoint } from '../../../physics/stellar/bar';
+import { BAR_Q } from '../../../physics/stellar/bar.twin';
 import { maxPhysicalStarLum1e6LsunR } from '../../../scene/stellar/luminosity';
 import { SCENE_RD } from '../../../../../../core/physics/dynamics/units';
 import { SourceShape, GalacticComponent, SourceProvenance, packPopulationBits, packSourceFlags } from '../../../types';

@@ -49,4 +49,3 @@ export function worldsOf(s: StarSystem): World[] {
 }
 export const systemOf = (s: StarSystem, start: Moment) => new System(worldsOf(s), start);
 export const rootOf = (sys: System) => [...sys.worlds.values()].find(w => w.parent === null)!.id;
-export const named = (s: StarSystem, id: string) => bodyOf(s, id)?.name ?? '';

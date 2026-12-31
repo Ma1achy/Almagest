@@ -2,7 +2,7 @@ import type { Mixture } from '../../../../core/physics/matter/substances/tables/
 import type { SkyKind, Water } from './light.ts';
 import type { DeadTrees } from '../site.ts';
 import type { Shape, Site as Place } from './tiles.ts';
-export interface Cam { x: number; y: number;    up: number;    yaw: number; pitch: number; fov: number }
+export interface Cam { x: number; y: number;    up: number; over?: 'bed' | 'water';    yaw: number; pitch: number; fov: number }
 export interface Land extends Shape {
   soils?: readonly Mixture[];
   R?: number; sky: SkyKind; sun: [number, number]; sunWm2?: number; cam: Cam; c0?: number; K?: number; exposure?: number;

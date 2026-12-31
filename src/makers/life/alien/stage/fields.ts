@@ -1,6 +1,6 @@
 import { broken } from '../../../../core/result';
 // source: cloud/studio-worlds 4547f3268 studio-worlds/fields.ts
-import { hash4, mix, noise, sat, smooth } from '../living-ground/kit.ts';
+import { hash4, noise, sat, smooth } from '../living-ground/kit.ts';
 import { ridges, rolls } from '../habitats/land.ts';
 export interface Field { f: string; w?: number; az?: number; at?: [number, number]; seed?: number; rough?: number; sharp?: number; wob?: number; wobw?: number; soft?: number; long?: number; out?: string; keep?: number; lee?: number; r?: number; rim?: number; n?: number; lo?: number; hi?: number; pow?: number }
 const D = Math.PI / 180, U = (h: number, s: number) => (h >>> s & 1023) / 1023;
@@ -28,4 +28,4 @@ const RAW: Record<string, (q: Field, u: number, v: number, fp: number, s: number
     spiral: (q, u, v) => { const r = Math.hypot(u, v), a = Math.atan2(v, u); return 0.5 + 0.5 * Math.cos((q.n ?? 1) * a - 6.2832 * r / q.w!); } };
 export function field(q: Field, x: number, y: number, fp: number, seed: number): number { const g = RAW[q.f]; if (!g) broken('no field ' + q.f); const X = x - (q.at?.[0] ?? 0), Y = y - (q.at?.[1] ?? 0), c = Math.cos((q.az ?? 0) * D), s = Math.sin((q.az ?? 0) * D); let r = g(q, X * c + Y * s, Y * c - X * s, fp, seed + (q.seed ?? 0), x, y); if (q.lo !== undefined) { const t = Math.min(1, Math.max(0, (r - q.lo) / (q.hi! - q.lo))); r = t * t * (3 - 2 * t); } return q.pow ? Math.max(0, r) ** q.pow : r; }
 export const FIELDS = Object.keys(RAW);
-export { mix, sat, smooth };
+export { sat, smooth };

@@ -317,6 +317,9 @@ impl Mesh {
             .sum()
     }
     pub fn done(self) -> Blas {
+        if crate::rest::in_vain() {
+            return Blas { tree: Tree { nodes: vec![], order: vec![] }, t: vec![], lo: V::default(), hi: V::default() };
+        }
         let bx = boxes(&self.t);
         let (lo, hi) = bx.iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), b| {
             ([0, 1, 2].map(|k| lo[k].min(b.0[k])), [0, 1, 2].map(|k| hi[k].max(b.1[k])))

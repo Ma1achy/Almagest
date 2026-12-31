@@ -9,7 +9,6 @@ import type { Address } from '../../universe/interface';
 import type { Settings } from '../../universe/common';
 import { crc } from '../picture/bits';
 import { ROOM } from '../picture/tile';
-import type { SceneAt } from '../../universe/address/index';
 import type { Vector3 } from './where';
 import { attempt } from '../../core/result';
 import { LAYER } from './description/format';
@@ -90,4 +89,3 @@ export function withOld(read: SavedSystem, from: unknown): SavedSystem {
   const edits = readEdits((from as { edits?: unknown } | null)?.edits);
   return Object.keys(edits).length ? { ...read, edits } as SavedSystem : read;
 }
-export type { SceneAt };

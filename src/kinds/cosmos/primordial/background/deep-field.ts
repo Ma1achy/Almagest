@@ -1,4 +1,5 @@
 import { BoundedMap } from '../../../../core/memory/cache';
+import { nextTurn } from '../../../../core/workers/turn';
 import { cross, dot, len, unit, type Vector3 } from '../../../../core/math/vec';
 import { lightSpeedUmS, parsecM, planckJs } from '../../../../core/physics/constants';
 import { defaultCosmology } from '../../../../core/physics/cosmology';
@@ -187,6 +188,43 @@ function drawDisc(
   }
 }
 
+function deepFieldPlan(ask: DeepFieldAsk) {
+  const telescope = ask.telescope ?? SPACE_TELESCOPE_10MIN;
+  const cosmology = defaultCosmology();
+  const apexMpc: Vector3 = ask.apexMpc ?? [0, 0, 0];
+  const basis = basisForAxis(ask.axis ?? [1, 0, 0]);
+  const aspect = ask.height / ask.width;
+  const halfAngleRad = 0.5 * telescope.fovArcsec * Math.hypot(1, aspect) * 1.04 / ARCSEC_PER_RAD;
+  const cosHalf = Math.cos(halfAngleRad);
+  const farMpc = Math.min(cosmology.comovingMpc(telescope.maxRedshift), ask.chiRange?.[1] ?? Infinity);
+  const nearMpc = Math.max(telescope.nearMpc, ask.chiRange?.[0] ?? telescope.nearMpc);
+  const totalSlices = Math.max(1, Math.ceil((farMpc - nearMpc) / telescope.sliceMpc));
+  const sliceCount = Math.min(totalSlices, ask.maxSlices ?? totalSlices);
+  const apex = placeOf(apexMpc as Vec3);
+  const ahead = basis[2];
+  const sliceKey = (fromMpc: number, toMpc: number) =>
+    `${ask.seed}|${apexMpc[0].toFixed(3)},${apexMpc[1].toFixed(3)},${apexMpc[2].toFixed(3)}|${ahead[0].toFixed(5)},${ahead[1].toFixed(5)},${ahead[2].toFixed(5)}|${cosHalf.toFixed(10)}|${fromMpc.toFixed(2)}|${toMpc.toFixed(2)}|${telescope.faintFluxLimit}`;
+  return { telescope, cosmology, basis, aspect, cosHalf, farMpc, nearMpc, sliceCount, apex, sliceKey };
+}
+
+export async function warmDeepFieldSlices(ask: DeepFieldAsk, sky: Sky = held(ask.seed).sky): Promise<void> {
+  const { telescope, basis: [, , ahead], cosHalf, farMpc, nearMpc, sliceCount, apex, sliceKey } = deepFieldPlan(ask);
+  for (let slice = 0; slice < sliceCount; slice++) {
+    const fromMpc = nearMpc + slice * telescope.sliceMpc;
+    const toMpc = Math.min(farMpc, fromMpc + telescope.sliceMpc);
+    const key = sliceKey(fromMpc, toMpc);
+    if (CONE_SLICE_CACHE.get(key)) continue;
+    const list: Seen[] = [];
+    for (const entries of sky.stream({
+      ...NOW, s: 1, apex, axis: ahead as Vec3, cosHalf, chi: [fromMpc, toMpc], cut: { flux: telescope.faintFluxLimit },
+    })) {
+      if (entries.count) list.push(...readEntries(entries, apex, 1e5));
+      await nextTurn();
+    }
+    CONE_SLICE_CACHE.set(key, list);
+  }
+}
+
 export function deepFieldFromCatalogue(ask: DeepFieldAsk, sky: Sky = held(ask.seed).sky): Result<DeepFieldPicture, AnswerFault> {
   const { width, height, seed } = ask;
   if (!(width > 0 && height > 0)) {
@@ -196,20 +234,10 @@ export function deepFieldFromCatalogue(ask: DeepFieldAsk, sky: Sky = held(ask.se
   if (!(telescope.exposureS > 0 && telescope.apertureAreaM2 > 0 && telescope.fovArcsec > 0)) {
     return failed({ kind: 'outside-law', law: 'deep-field', says: 'Supply positive exposure time, aperture area and field of view.' });
   }
-  const cosmology = defaultCosmology();
-  const apexMpc: Vector3 = ask.apexMpc ?? [0, 0, 0];
-  const [right, up, ahead] = basisForAxis(ask.axis ?? [1, 0, 0]);
-  const aspect = height / width;
+  const { cosmology, basis: [right, up, ahead], aspect, cosHalf, farMpc, nearMpc, sliceCount, apex, sliceKey } = deepFieldPlan(ask);
   const fovWidthArcsec = telescope.fovArcsec;
   const fovHeightArcsec = fovWidthArcsec * aspect;
   const pxArcsec = fovWidthArcsec / width;
-  const halfAngleRad = 0.5 * fovWidthArcsec * Math.hypot(1, aspect) * 1.04 / ARCSEC_PER_RAD;
-  const cosHalf = Math.cos(halfAngleRad);
-  const farMpc = Math.min(cosmology.comovingMpc(telescope.maxRedshift), ask.chiRange?.[1] ?? Infinity);
-  const nearMpc = Math.max(telescope.nearMpc, ask.chiRange?.[0] ?? telescope.nearMpc);
-  const totalSlices = Math.max(1, Math.ceil((farMpc - nearMpc) / telescope.sliceMpc));
-  const sliceCount = Math.min(totalSlices, ask.maxSlices ?? totalSlices);
-  const apex = placeOf(apexMpc as Vec3);
 
   const radianceNJyPerPx = new Float32Array(3 * width * height);
   const galaxies: DeepFieldGalaxy[] = [];
@@ -224,8 +252,8 @@ export function deepFieldFromCatalogue(ask: DeepFieldAsk, sky: Sky = held(ask.se
   for (let slice = 0; slice < sliceCount; slice++) {
     const fromMpc = nearMpc + slice * telescope.sliceMpc;
     const toMpc = Math.min(farMpc, fromMpc + telescope.sliceMpc);
-    const sliceKey = `${seed}|${apexMpc[0].toFixed(3)},${apexMpc[1].toFixed(3)},${apexMpc[2].toFixed(3)}|${ahead[0].toFixed(5)},${ahead[1].toFixed(5)},${ahead[2].toFixed(5)}|${cosHalf.toFixed(10)}|${fromMpc.toFixed(2)}|${toMpc.toFixed(2)}|${telescope.faintFluxLimit}`;
-    const list = CONE_SLICE_CACHE.getOrMake(sliceKey, () => {
+    const key = sliceKey(fromMpc, toMpc);
+    const list = CONE_SLICE_CACHE.getOrMake(key, () => {
       const entries = sky.look({
         ...NOW,
         s: 1,

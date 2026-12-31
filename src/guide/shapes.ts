@@ -28,7 +28,6 @@ export interface World {
 }
 export interface Sun { mass: number; light: number; kelvin: number; far: Au; dead: boolean }
 export interface System { suns: Sun[]; worlds: World[] }
-export interface Imagined { life?: boolean; people?: boolean }
 export const LANDMARKS = [
   'crater', 'range', 'peak', 'canyon', 'plain', 'sea', 'bay', 'island', 'dunes', 'ice field', 'storm', 'fire mountain',
 ] as const;
