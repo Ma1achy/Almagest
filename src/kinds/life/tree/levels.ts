@@ -10,7 +10,7 @@ const names = (name: string, from: number, to: number) =>
   Array.from({ length: 7 }, (_, i) => i + 1 >= from && i + 1 <= to ? name + (i + 1) : null);
 
 export const treeLevels = meshLevels<Tree, FormKey>({
-  version: 'tree-4', of: t => t.form, scale: t => t.size,
+  version: 'tree-5', of: t => t.form, scale: t => t.size,
   start: [{ corners: [24, 0, 240] }], whole: 4,
   // source: tree/index.ts nominal crown and shoot errors and declared mesh bytes.
   featureM: (t, level) => level < 4

@@ -6,8 +6,9 @@ import { LightScene } from '../../../../../src/engine/render/picture/contract';
 import { pixelSr } from '../../../../../src/engine/render/picture/target';
 import type { Sphere } from '../../../../../src/engine/simulate/worlds/scene';
 import { StarTableCache } from '../../../../../src/kinds/cosmos/star/picture/cache';
-import { addStarLampsAndFallback, meanDiscRadianceNmgy, mergeStarSurfaceHits, packStars, RESOLVED_DISC_PX, starComposeUniformWords, type StarInput } from '../../../../../src/kinds/cosmos/star/picture/pack';
+import { addStarLampsAndFallback, meanDiscRadianceNmgy, packStars, RESOLVED_DISC_PX, starComposeUniformWords, type StarInput } from '../../../../../src/kinds/cosmos/star/picture/pack';
 import { starRecordFromSphere } from '../../../../../src/kinds/cosmos/star/picture/records';
+import { mergeHitGrid } from '../../../../../src/engine/render/light/hit-grids';
 import { starComposeCode } from '../../../../../src/kinds/cosmos/star/picture/shader-code';
 import { DAY, SUN_K, SUN_M } from '../../../../../src/universe/systems/record';
 import { runGpuPicture } from '../../../engine/render/picture/wgsl-run';
@@ -43,7 +44,7 @@ function share(radiusPx: number, atPx: readonly [number, number], drawn = true) 
     const packed = valueOf(packStars([{ ...input, emitterId: 1 }], VIEW, channels, new StarTableCache(), true));
     if (packed.starCount) {
       const data = drawNative(code, [starComposeUniformWords(packed), packed.headers, packed.tables, new Float32Array(16 * VIEW.width * VIEW.height)], [VIEW.width, VIEW.height]);
-      mergeStarSurfaceHits(scene, { width: VIEW.width, height: VIEW.height, data }, packed.addresses);
+      mergeHitGrid(scene, { width: VIEW.width, height: VIEW.height, data }, packed.addresses);
     }
   }
   addStarLampsAndFallback([input], scene, channels, drawn);

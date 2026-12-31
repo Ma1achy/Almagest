@@ -208,19 +208,17 @@ pub extern "C" fn air_cells(
             words[0] = level.sweeps as f32;
             words[1] = level.change;
             field.levels = vec![level];
-            if sea {
-                let lit = Lit {
-                    sc: &field.scene,
-                    levels: &field.levels,
-                    fine: 1.,
-                    near: 3,
-                    dense: true,
-                    count: None,
-                    disc: false,
-                };
-                let dome = crate::look::SkyDome::build(&lit);
-                field.scene.sea_dome = Some(Box::new(dome));
-            }
+            let lit = Lit {
+                sc: &field.scene,
+                levels: &field.levels,
+                fine: 1.,
+                near: 3,
+                dense: true,
+                count: None,
+                disc: false,
+            };
+            let dome = crate::look::SkyDome::build(&lit);
+            field.scene.sea_dome = Some(Box::new(dome));
             Ok(0)
         })
     })

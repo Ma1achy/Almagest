@@ -19,12 +19,11 @@ import surface from './surface/shade.wgsl?raw';
 import waves from './surface/waves.wgsl?raw';
 import column from './column.wgsl?raw';
 
-export const waterPart: BodyShaderPart = {
-  id: 'waters', space: 'body', hookId: 3,
-  modules: [...airPart.modules, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, waterRows.wgsl(),
-    `const WATER_AIR_HOOK = ${airPart.hookId}u;`, column],
-  spanFn: 'waterSpan', goFn: 'waterGo', beginFn: 'waterBegin', readingFn: 'waterReading',
-};
+const water = { space: 'body', hookId: 3, spanFn: 'waterSpan', goFn: 'waterGo', beginFn: 'waterBegin', readingFn: 'waterReading' } as const;
+const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, waterRows.wgsl(),
+  `const WATER_AIR_HOOK = ${airPart.hookId}u;`, column];
+export const waterPart = { ...water, id: 'waters', modules: under(airPart.modules),
+  cloudless: { ...water, id: 'waters without clouds', modules: under(airPart.cloudless.modules) } } satisfies BodyShaderPart;
 
 export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: number, view?: Pick<FlatView, 'eye'>): Answer<void> {
   const immersed = new Map<number, Immersion>();

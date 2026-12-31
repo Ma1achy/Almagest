@@ -1,32 +1,51 @@
 import rayStep from '../../../../../core/math/integration/ray-step.wgsl?raw';
+import type { Vector3 } from '../../../../../core/math/vec';
 import { parsecM } from '../../../../../core/physics/constants';
-import { succeeded } from '../../../../../core/result';
+import { failed, succeeded } from '../../../../../core/result';
 import type { FlatSpace } from '../../../../../engine/render/debug-picture/scene';
 import type { FlatFrame, Host } from '../../../../../engine/render/frame/hosts';
+import type { Channels } from '../../../../../engine/render/picture/bands';
 import type { BodyShaderPart, LightScene } from '../../../../../engine/render/picture/contract';
+import { contentMark } from '../../../../../engine/render/picture/steady-blocks';
+import { keptOf, placedRows, type NamedRows } from '../../../../../engine/render/picture/named-rows';
 import type { Answer } from '../../../../../universe/address/faces';
+import type { RingedSpace } from '../../../../../engine/render/volume/rings/gives';
+import ringCast from '../../../../../engine/render/volume/rings/cast.wgsl?raw';
 import globe from './globe.wgsl?raw';
-import { GLOBE_CONSTANTS } from './rows';
+import night from './night.wgsl?raw';
+import piece from './piece.wgsl?raw';
+import { GLOBE_CONSTANTS, nearRows } from './rows';
 
 export interface GiantGlobe {
   readonly address: string;
   readonly shape: readonly [radiusM: number, inverse: number, number, number];
-  readonly blocks: readonly string[];
+  readonly map: string;
+  readonly light: string;
+  readonly pieces: readonly string[];
+  readonly rows: NamedRows;
 }
 export interface GiantSpace extends FlatSpace { readonly giants: GiantGlobe[] }
 
+// source: ./globe.wgsl GAS_AIR_REACH, scale heights of air over the edge that still show
+const AIR_REACH = 12;
+
 export const giantPart: BodyShaderPart = {
-  id: 'giants', space: 'body', hookId: 4, modules: [rayStep, GLOBE_CONSTANTS, globe],
+  id: 'giants', space: 'body', hookId: 4, modules: [rayStep, ringCast, GLOBE_CONSTANTS, piece, night, globe],
   spanFn: 'gas_span', goFn: 'gas_go', beginFn: 'gas_begin', readingFn: 'gas_reading',
 };
 
-function giveLight({ scene }: FlatFrame, picture: LightScene): Answer<void> {
-  for (const [frame, space] of scene.spaces.entries()) for (const { address, shape, blocks: keys } of (space as Partial<GiantSpace>).giants ?? []) {
-    const blocks = keys.flatMap(key => scene.volumes.get(key) ?? []);
-    if (blocks.length < keys.length) continue;
-    const unitM = space.frame.unitPc * parsecM, radius = shape[0] / unitM;
-    picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: giantPart.hookId, unitM,
-      least: [-radius, -radius, -radius], edge: 2 * radius, params: shape, blocks });
+function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Channels): Answer<void> {
+  for (const [frame, space] of scene.spaces.entries()) {
+    const { giants, rings } = space as Partial<GiantSpace> & RingedSpace;
+    for (const { address, shape: [radiusM, inverse, , thin], map: mapKey, light: lightKey, pieces, rows } of giants ?? []) {
+      const unitM = space.frame.unitPc * parsecM, wide = radiusM / unitM * (1 + AIR_REACH * thin), beside = nearRows(address, pieces, rings?.sheets[0]?.rows);
+      const map = scene.volumes.get(mapKey), light = scene.volumes.get(lightKey), kept = keptOf(beside, scene.volumes);
+      if (!map || !light || !kept) return failed({ kind: 'part-not-in-yet', what: 'the weather of ' + address });
+      const own = placedRows(rows, wm2PerNmgy as Vector3, () => undefined), mark = contentMark([lightKey, ...beside.points.map(({ key }) => key)]);
+      picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: giantPart.hookId, unitM,
+        least: [-wide, -wide, -wide], edge: 2 * wide, params: [radiusM, inverse, 0, thin], blocks: [map, { ...own, key: own.key + '/' + mark.key }, light],
+        kept, rows: first => placedRows(beside, wm2PerNmgy as Vector3, first) });
+    }
   }
   return succeeded(undefined);
 }

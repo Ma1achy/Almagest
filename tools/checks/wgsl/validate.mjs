@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { mixedOperators } from './operators.mjs';
 import { resolveWgslImports } from '../../../src/engine/render/gpu/wgsl-imports.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +42,10 @@ function validateIdentifiers(source, filename) {
 function resolveImports(filePath) {
   return resolveWgslImports(path.resolve(filePath), (abs) => {
     const src = fs.readFileSync(abs, 'utf8');
-    validateIdentifiers(src, path.relative(shadersRoot, abs));
+    const name = path.relative(shadersRoot, abs);
+    validateIdentifiers(src, name);
+    const [mixed] = mixedOperators(src);
+    if (mixed) throw new Error(`${name}:${mixed.line}: Put parentheses where '${mixed.pair[0]}' and '${mixed.pair[1]}' meet. Chrome refuses the shader without them`);
     return src;
   });
 }

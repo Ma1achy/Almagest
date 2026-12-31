@@ -17,7 +17,7 @@ export const cloudInterval = [coupled, scatter, air
     needCoarse = coverage.x < 1.0 || cloudCoverage(region, dist + t + coverage.y, foot).x < 1.0;
     bd.y = min(region.endKm - dist - t, coverage.y);`)
   .replace('// #place cloud_step', `var sample: CloudSample;
-    let cloudFootKm = max(foot, 0.004);
+    let cloudFootKm = max(foot, select(0.004, 0.0003, region.stepKm == 0.0));
     if (region.present && (coverage.x > 0.0 || cloudCoverage(region, dist + t + ds, foot).x > 0.0)) {
       sample = cloudSample(region.cfg, region.axes * p + region.offsetKm, region.axes * d,
         dist + t, cloudFootKm, t1, hz, swap, ds, detail);

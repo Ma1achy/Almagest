@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { starsMoved } from '../../../../../../src/engine/simulate/light/lens/star-bend';
-import { paths } from '../../../../../../src/engine/simulate/light/lens/path/paths';
+import { paths } from '../../../../../../src/core/physics/light/bent-paths';
 import { RayTable } from '../../../../../../src/engine/simulate/light/lens/mass/table';
 
 const f = { focal: 1000, width: 1600, height: 900 }, table = (r: number) => new RayTable(Float32Array.from(paths(r, 256, 128).all), r);

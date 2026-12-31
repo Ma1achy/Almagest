@@ -10,6 +10,7 @@ import type { FrameReading } from '../level/world';
 export interface SoilBatch {
   address: string;
   names: readonly string[];
+  law?: { readonly id: string; readonly radiusM: number };
   missing?: string;
   ranges: { first: number; count: number }[];
   firstPage: number;
@@ -81,10 +82,10 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
     if (!parts.ok || !parts.value.body) { reading.faults.push('Supply a body key for ' + item.address); continue; }
     const address = placeKey({ ...parts.value, ground: undefined });
     const frame = scene.patches.words[start * scene.patches.stride + 7]!;
-    const key = address + ':' + page.names.join('/');
+    const key = address + ':' + page.names.join('/') + ':' + (page.law ?? '');
     let group = groups.get(key);
     if (!group) {
-      group = { batch: { address, names: page.names, frame, ranges: [], firstPage: 0, pages: 0, vertices: 0 }, blocks: [] };
+      group = { batch: { address, names: page.names, ...page.law && { law: { id: page.law, radiusM: page.radiusM } }, frame, ranges: [], firstPage: 0, pages: 0, vertices: 0 }, blocks: [] };
       groups.set(key, group);
     }
     const { batch, blocks } = group;

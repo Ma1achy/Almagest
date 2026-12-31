@@ -50,8 +50,8 @@ export async function lightHere(take: Take, asked: PlaceAsked): ReturnType<typeo
   const parts = placeParts(asked.address);
   const design = parts.ok && designNamed(parts.value.galaxy);
   if (!parts.ok || !design) return lightAtBody(face.value, asked);
-  const giant = design.scene.spheres.find(({ id, planet }) => id === parts.value.body && planet?.giant);
-  if (giant) return lightAtBody(face.value, asked, { radiusM: giant.radiusM, stars: starsOver(design, giant, asked.moment) });
+  const unlanded = design.scene.spheres.find(({ id, land, air, planet }) => id === parts.value.body && (planet?.giant || !land && !air));
+  if (unlanded) return lightAtBody(face.value, asked, { radiusM: unlanded.radiusM, stars: starsOver(design, unlanded, asked.moment) });
   const lit = await pictureSphere(take, asked, parts.value);
   return lit.ok ? lightAtBody(face.value, asked, lit.value.design) : lit;
 }

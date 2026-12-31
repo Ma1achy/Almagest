@@ -28,7 +28,7 @@ fn volumeRayJitter(xy: vec2f, seed: u32) -> f32 {
 fn marchVolumeCoupled(boundIndex: u32, ray: vec3f, pixelRad: f32, jitter: f32, limitM: f32) -> VolumeSpectralRay {
   let bound = volumeBounds[boundIndex];
   let base = bound.airOffset * 4u;
-  let r = airWord(base + AIR_H_RADIUS_KM);
+  let r = airHead(base, AIR_H_RADIUS_KM);
   let eyeKm = volumeLocal(bound, bound.eyeM - bound.up * (r * 1e3)) * 1e-3;
   let sea = (bound.flags & VOL_FLAG_SEA_SURFACE) != 0u;
   let segment = AirSegment(0.0, limitM * 1e-3, limitM >= 1e28, false,

@@ -15,10 +15,10 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   let flags = giverFlags(cfg);
   let lean = flags.x != 0u;
   let hasFog = flags.w != 0u;
-  let lamps = airU32(base + AIR_H_SUN_COUNT);
-  let sunBase = base + airU32(base + AIR_H_OFF_SUNS);
+  let lamps = airHeadU32(base, AIR_H_SUN_COUNT);
+  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
   let groundAlbedo = airV4(base + AIR_H_ALBEDO);
-  let drop = base + airU32(base + AIR_H_OFF_PHASES) + airU32(base + AIR_H_SCAT_COUNT) * AIR_PHASE_WORDS;
+  let drop = base + airHeadU32(base, AIR_H_OFF_PHASES) + airHeadU32(base, AIR_H_SCAT_COUNT) * AIR_PHASE_WORDS;
   let ice = drop + AIR_PHASE_WORDS;
   let rain = drop + 3u * AIR_PHASE_WORDS;
   let omDrop = airV4(drop);
@@ -72,6 +72,7 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   let q2i = q2 * mix(1.0, 1.35, wi);
   let fStep4 = (tcl * dd) * cloudMeanTrans4(wAir + vec4f(dd));
 
+  let steam = f32(vox_dense_km(cfg) > 0.0);
   var cloudAccum4 = vec4f(0.0);
   var minTs = 300.0;
   var minTb = 0.0;
@@ -170,7 +171,9 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
     let msp = max(ms, 0.0);
     let loss4 = cloudSimilarityLoss4(al, ts * m0 * q2);
     let bounce4 = fStep4 * cloudGroundBounce4(td, tt, msp, groundAlbedo, mv) * loss4;
-    cloudAccum4 += (direct * (sharp4 * al * al + loss4 * soft4) + ground * bounce4) * hill;
+    // source: land-kinds render.ts vapour, how steam near its ground sends sunlight on: 65 parts forward, 35 all round, light from its own neighbours, and a floor for the ground under it
+    let steam4 = fStep4 * ((0.65 * phase_hg(cs, 0.75) + 0.35 * phase_hg(cs, -0.05)) * (exp(-ts) + 0.25 * exp(-0.5 * ts)) + 0.03);
+    cloudAccum4 += mix(direct * (sharp4 * al * al + loss4 * soft4) + ground * bounce4, direct * steam4, steam) * hill;
   }
 
   var skyAboveTau = minTs;

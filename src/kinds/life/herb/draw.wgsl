@@ -20,6 +20,7 @@ fn herb_pose(it: Head, piece: u32, v: u32) -> Vertex {
     return Vertex(one.at + turned(p * size, one.turn), turned(normalize(out + vec3f(0.0, 0.0, 0.6)), one.turn), vec2f(0.0, 0.5), select(0u, row.flower, flower), clamp(select(0.4 + p.z / max(row.high, 0.01), 0.8, row.high < 0.0), 0.0, 1.0), own);
   }
   let g = flora_bunch(it.made, one.form & 255u, v);
+  corner_blade = g.blade;
   return Vertex(one.at + turned(g.p * size, one.turn), turned(g.n, one.turn), vec2f(g.four.z, g.four.y), u32(g.four.x * 255.0 + 0.5), g.four.w, own);
 }
 
@@ -29,6 +30,14 @@ fn herb_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let bare = array<u32, 4>(row.a, row.b, row.c, row.d)[min(h.part, 3u)];
   let gone = array<u32, 4>(row.a2, row.b2, row.c2, row.d2)[min(h.part, 3u)];
   var m = mat_mixed(vec4u(bare, gone, NO_ROW, NO_ROW), vec4f(1.0 - h.uv.x, h.uv.x, 0.0, 0.0), h.p, n, fp, Cause(0.0, h.own, dot(n, it.up), 0.2));
+  if (it.level > 0u) {
+    let pattern = (pool[it.made + 7u] >> (8u * min(h.part, 3u))) & 255u;
+    let vein = pattern & 7u;
+    let shown = leaf_shown(corner_span);
+    leaf_marks = leaf_marked(vein, f32(pattern >> 3u), 0.0, corner_blade, h.p, shown);
+    if (vein == 4u) { m.n = leaf_crumpled(m.n, corner_blade, shown * f32(pattern >> 3u)); }
+    else if (vein > 0u) { m.n = leaf_quilted(m.n, corner_blade, shown); }
+  }
   m.shade *= 2.0 * h.uv.y * (0.86 + 0.28 * h.own);
   m.open *= 0.35 + 0.65 * h.edge;
   return m;

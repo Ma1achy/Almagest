@@ -1,8 +1,8 @@
 fn airLevelInside(base: u32, q: vec3f) -> f32 {
-  if (airU32(base + AIR_H_HAS_LEVEL) == 0u) {
+  if (airHeadU32(base, AIR_H_HAS_LEVEL) == 0u) {
     return 0.0;
   }
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let nx = f32(airU32(lOff + 0u));
   let ny = f32(airU32(lOff + 1u));
   let nz = f32(airU32(lOff + 2u));
@@ -39,7 +39,7 @@ fn airZeroMom() -> AirMom {
 }
 
 fn airLevelClearMom(base: u32, q: vec3f) -> AirMom {
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let nz = airU32(lOff + 2u);
   let cz = airWord(lOff + 4u);
   let y = clamp(q.z / cz - 0.5, 0.0, f32(nz) - 1.001);
@@ -52,129 +52,91 @@ fn airLevelClearMom(base: u32, q: vec3f) -> AirMom {
   return AirMom(mix(a.m0, b.m0, f), mix(a.m1, b.m1, f), mix(a.m2, b.m2, f), mix(a.m3, b.m3, f));
 }
 
-fn airLevelRead(base: u32, q: vec3f, within: bool) -> AirMom {
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
-  let nx = airU32(lOff + 0u);
-  let ny = airU32(lOff + 1u);
-  let nz = airU32(lOff + 2u);
+// source: OURS, the 27 cells round a place weighed by quadratic splines, then the 8 beside it where those hold nothing; one read of the table serves both, for each read written out costs a compiler as much as the whole loop
+fn airLevelRead(base: u32, q: vec3f, within: bool, clear: AirMom) -> AirMom {
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
+  let n = vec3u(airU32(lOff + 0u), airU32(lOff + 1u), airU32(lOff + 2u));
   let c = airWord(lOff + 3u);
-  let cz = airWord(lOff + 4u);
-  let lox = airWord(lOff + 5u);
-  let loy = airWord(lOff + 6u);
   let momOff = base + airU32(lOff + 11u);
   let optOff = base + airU32(lOff + 13u);
+  let z = vec3f((q.x - airWord(lOff + 5u)) / c, (q.y - airWord(lOff + 6u)) / c, q.z / airWord(lOff + 4u));
+  let most = vec3f(n);
 
-  if (within) {
-    let zx = (q.x - lox) / c;
-    let zy = (q.y - loy) / c;
-    let zz = q.z / cz;
-    if (zx >= 1.0 && zx < f32(nx) - 1.0 && zy >= 1.0 && zy < f32(ny) - 1.0 && zz >= 1.0 && zz < f32(nz) - 1.0) {
-      let ix = u32(zx);
-      let iy = u32(zy);
-      let iz = u32(zz);
-      let tx = zx - f32(ix) - 0.5;
-      let ty = zy - f32(iy) - 0.5;
-      let tz = zz - f32(iz) - 0.5;
-      let wx = vec3f(0.5 * (0.5 - tx) * (0.5 - tx), 0.75 - tx * tx, 0.5 * (0.5 + tx) * (0.5 + tx));
-      let wy = vec3f(0.5 * (0.5 - ty) * (0.5 - ty), 0.75 - ty * ty, 0.5 * (0.5 + ty) * (0.5 + ty));
-      let wz = vec3f(0.5 * (0.5 - tz) * (0.5 - tz), 0.75 - tz * tz, 0.5 * (0.5 + tz) * (0.5 + tz));
-      var m = airZeroMom();
-      var ws = 0.0;
-      for (var kz = 0u; kz < 3u; kz++) {
-        let wk = select(select(wz.z, wz.y, kz == 1u), wz.x, kz == 0u);
-        for (var jy = 0u; jy < 3u; jy++) {
-          let wj = select(select(wy.z, wy.y, jy == 1u), wy.x, jy == 0u);
-          for (var xi = 0u; xi < 3u; xi++) {
-            let wi = select(select(wx.z, wx.y, xi == 1u), wx.x, xi == 0u);
-            let o = ((iz + kz - 1u) * ny + (iy + jy - 1u)) * nx + (ix + xi - 1u);
-            let s1 = airWord(optOff + o);
-            if (s1 < 0.0) { continue; }
-            let g = wi * wj * wk * s1;
-            ws += g;
-            let cellM = airReadMom(momOff + o * 16u);
-            m.m0 += g * cellM.m0;
-            m.m1 += g * cellM.m1;
-            m.m2 += g * cellM.m2;
-            m.m3 += g * cellM.m3;
-          }
-        }
-      }
-      if (ws >= 1e-9) {
-        let inv = 1.0 / ws;
-        return AirMom(m.m0 * inv, m.m1 * inv, m.m2 * inv, m.m3 * inv);
-      }
-    }
-  }
+  let wide = within && all(z >= vec3f(1.0)) && all(z < most - 1.0);
+  let middle = vec3u(floor(max(z, vec3f(0.0))));
+  let t = z - vec3f(middle) - 0.5;
+  let low = 0.5 * (0.5 - t) * (0.5 - t);
+  let mid = 0.75 - t * t;
+  let high = 0.5 * (0.5 + t) * (0.5 + t);
 
-  let zx = (q.x - lox) / c - 0.5;
-  let zy = (q.y - loy) / c - 0.5;
-  let zz = q.z / cz - 0.5;
-  if (zx < -0.501 || zx > f32(nx) - 0.499 || zy < -0.501 || zy > f32(ny) - 0.499 || zz < -3.0 || zz > f32(nz) - 0.499) {
-    return airLevelClearMom(base, q);
-  }
-  let cx = clamp(zx, 0.0, f32(nx) - 1.001);
-  let cy = clamp(zy, 0.0, f32(ny) - 1.001);
-  let czv = clamp(zz, 0.0, f32(nz) - 1.001);
-  let ix = u32(cx);
-  let iy = u32(cy);
-  let iz = u32(czv);
-  let fx = cx - f32(ix);
-  let fy = cy - f32(iy);
-  let fz = czv - f32(iz);
+  let beside = z - 0.5;
+  let outside = any(beside < vec3f(-0.501, -0.501, -3.0)) || any(beside > most - 0.499);
+  let near = clamp(beside, vec3f(0.0), most - 1.001);
+  let corner = vec3u(floor(near));
+  let f = near - vec3f(corner);
+
   var m = airZeroMom();
   var ws = 0.0;
-  for (var a = 0u; a < 8u; a++) {
-    let ox = ix + (a & 1u);
-    let oy = iy + ((a >> 1u) & 1u);
-    let oz = iz + (a >> 2u);
-    let o = (oz * ny + oy) * nx + ox;
-    let s1 = airWord(optOff + o);
-    if (s1 < 0.0) { continue; }
-    let w = select(1.0 - fx, fx, (a & 1u) != 0u)
-      * select(1.0 - fy, fy, ((a >> 1u) & 1u) != 0u)
-      * select(1.0 - fz, fz, (a >> 2u) != 0u)
-      * select(1.0, s1, within);
-    ws += w;
-    let cellM = airReadMom(momOff + o * 16u);
-    m.m0 += w * cellM.m0;
-    m.m1 += w * cellM.m1;
-    m.m2 += w * cellM.m2;
-    m.m3 += w * cellM.m3;
+  var spline = wide;
+  for (var a = select(27u, 0u, wide); a < 35u; a++) {
+    if (a == 27u) {
+      if (spline && ws >= 1e-9) { break; }
+      spline = false;
+      ws = 0.0;
+      m = airZeroMom();
+      if (outside) { break; }
+    }
+    var at = middle + vec3u(a % 3u, a / 3u % 3u, a / 9u) - 1u;
+    let bit = (vec3u(a - 27u) >> vec3u(0u, 1u, 2u)) & vec3u(1u);
+    var w = 1.0;
+    if (spline) {
+      let step = vec3u(a % 3u, a / 3u % 3u, a / 9u);
+      let share = select(select(high, mid, step == vec3u(1u)), low, step == vec3u(0u));
+      w = share.x * share.y * share.z;
+    } else {
+      at = corner + bit;
+      let share = select(1.0 - f, f, bit != vec3u(0u));
+      w = share.x * share.y * share.z;
+    }
+    let o = (at.z * n.y + at.y) * n.x + at.x;
+    let open = airWord(optOff + o);
+    if (open >= 0.0) {
+      w *= select(1.0, open, within);
+      ws += w;
+      let cell = airReadMom(momOff + o * 16u);
+      m = AirMom(m.m0 + w * cell.m0, m.m1 + w * cell.m1, m.m2 + w * cell.m2, m.m3 + w * cell.m3);
+    }
   }
-  if (ws < 1e-4) {
-    let cOff = base + airU32(lOff + 12u);
-    let idx = min(airLevelAlong(lOff, q) * nz + iz, airU32(lOff + 7u) * nz - 1u);
-    return airReadMom(cOff + idx * 16u);
+  if (!spline && outside) { return clear; }
+  if (!spline && ws < 1e-4) {
+    let idx = min(airLevelAlong(lOff, q) * n.z + corner.z, airU32(lOff + 7u) * n.z - 1u);
+    m = airReadMom(base + airU32(lOff + 12u) + idx * 16u);
+    ws = 1.0;
   }
-  if (ws < 0.999 || within) {
-    let inv = 1.0 / ws;
-    return AirMom(m.m0 * inv, m.m1 * inv, m.m2 * inv, m.m3 * inv);
-  }
-  return m;
+  let inv = select(1.0, 1.0 / ws, spline || within || ws < 0.999);
+  return AirMom(m.m0 * inv, m.m1 * inv, m.m2 * inv, m.m3 * inv);
 }
 
 fn airFieldBlend(base: u32, q: vec3f, within: bool) -> array<AirMom, 2> {
-  if (airU32(base + AIR_H_HAS_LEVEL) == 0u) {
-    return array<AirMom, 2>(airZeroMom(), airZeroMom());
+  var c = airZeroMom();
+  var m = c;
+  if (airHeadU32(base, AIR_H_HAS_LEVEL) != 0u) {
+    c = airLevelClearMom(base, q);
+    m = c;
+    let k = airLevelInside(base, q);
+    if (k > 0.0) {
+      let a = airLevelRead(base, q, within, c);
+      m = AirMom(mix(c.m0, a.m0, k), mix(c.m1, a.m1, k), mix(c.m2, a.m2, k), mix(c.m3, a.m3, k));
+    }
   }
-  let c = airLevelClearMom(base, q);
-  let k = airLevelInside(base, q);
-  if (k <= 0.0) {
-    return array<AirMom, 2>(c, c);
-  }
-  let a = airLevelRead(base, q, within);
-  if (k >= 1.0) {
-    return array<AirMom, 2>(a, c);
-  }
-  let m = AirMom(mix(c.m0, a.m0, k), mix(c.m1, a.m1, k), mix(c.m2, a.m2, k), mix(c.m3, a.m3, k));
   return array<AirMom, 2>(m, c);
 }
 
 fn airLevelDepth(base: u32, q: vec3f, hills: bool, lamp: u32) -> vec4f {
-  if (airU32(base + AIR_H_HAS_LEVEL) == 0u) {
+  if (airHeadU32(base, AIR_H_HAS_LEVEL) == 0u) {
     return vec4f(0.0);
   }
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let nfx = 2u * airU32(lOff + 0u);
   let nfy = 2u * airU32(lOff + 1u);
   let nfz = 2u * airU32(lOff + 2u);

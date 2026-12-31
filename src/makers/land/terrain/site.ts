@@ -26,7 +26,6 @@ export interface RisingSteam {
   readonly middle: readonly [x: number, y: number];
   readonly halfM: number;
   readonly finestM: number;
-  holds(x: number, y: number, z: number, reachM: number): boolean;
 }
 export interface DeadTree { readonly x: number; readonly y: number; readonly tallM: number; readonly lean: readonly [x: number, y: number]; readonly seed: number }
 export interface DeadTrees {
@@ -39,7 +38,7 @@ export interface SiteMaker {
   steam?: RisingSteam;
   standing?: StandingWater;
   hangs?: HangingRock;
-  soils?: { names: string[]; sample: () => ArrayLike<number>; exposed?(x: number, y: number, fp: number): number };
+  soils?: { names: string[]; sample: () => ArrayLike<number>; wet?: () => number; exposed?(x: number, y: number, fp: number): number };
   flat(d: Vector3): [x: number, y: number, here: boolean];
   height(x: number, y: number, fp: number): number;
   bed?(x: number, y: number, fp: number): number;
