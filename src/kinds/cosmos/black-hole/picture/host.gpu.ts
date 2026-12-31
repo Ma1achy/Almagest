@@ -26,7 +26,7 @@ import { HEAD, hottest, ROW } from '../disc/rows';
 import { gravityM, makeTables, reachRg, type HoleDisc } from '../index';
 import { hitsCode, marchCode } from './code';
 import type { HoleSpace, SeenHole } from './level';
-import { laidIn, whiteOf } from './sky-exposure';
+import { laidIn, throughGas, whiteOf } from './sky-exposure';
 import { starsBehind, type HoleAhead } from './stars-behind';
 import { eyeOf, windowOf } from './window';
 
@@ -304,7 +304,7 @@ class HolePicture implements Host<FlatFrame> {
     const { sky } = this.bend, own = [key, this.shown, ...scene.framePointBatches.map(({ count }) => count)].join('/');
     if (this.bent?.key !== own) {
       const batches = scene.framePointBatches.map(batch => starsBehind(batch, ahead, sightOf, sky));
-      this.bent = { key: own, batches: laidIn(batches, scene.view, whiteOf(grid), this.shown, ahead.distanceM, sightOf) };
+      this.bent = { key: own, batches: throughGas(laidIn(batches, scene.view, whiteOf(grid), this.shown, ahead.distanceM, sightOf), grid, scene.view.focalPx, ahead.distanceM, sightOf) };
     }
     scene.framePointBatches.splice(0, Infinity, ...this.bent.batches);
   }
