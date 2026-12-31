@@ -30,7 +30,8 @@ const adaptCorona = (code: string): string => code
   .replace(/@group\(0\)\s*@binding\(21\)\s*var\s+hole_seen\s*:\s*texture_2d<u32>;/g, '')
   .replace(/\bco_threads\(id\)/g, 'select(vec3f(0.0), co_threads(id), sc_has_threads)');
 
-export function starComposeCode(): string {
+// source: OURS, a star kernel holds the looks its stars have; every look together took over 7 GB to build in software
+export function starComposeCode(looks = 0xffffffff): string {
   const adaptedSurface = surfaceWgsl.replace(/\bsun_poles\[(\w+)\]/g, 'sun_row(SUN_FIRST + $1)');
   const adaptedHydrogen = hydrogenWgsl.replace(/\bsun_proms\[i\]/g, 'sun_prom(i)');
   return [
@@ -41,6 +42,7 @@ export function starComposeCode(): string {
     noiseWgsl,
     cellsWgsl,
     `const SC_DISC_PX: f32 = ${RESOLVED_DISC_PX};`,
+    `const SC_LOOKS: u32 = ${looks >>> 0}u;`,
     composeWgsl,
     starLifeWgsl,
     adaptedSurface,

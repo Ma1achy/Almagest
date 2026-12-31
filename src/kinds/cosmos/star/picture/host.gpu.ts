@@ -29,7 +29,6 @@ const NET_SLICE_ROWS = 128;
 
 interface StarPipelines {
   readonly composeLayout: GPUBindGroupLayout;
-  readonly compose: GPUComputePipeline;
   readonly threads: GPURenderPipeline;
   readonly keep: GPUComputePipeline;
   readonly overLayout: GPUBindGroupLayout;
@@ -45,7 +44,6 @@ type PipelineFault = { readonly kind: 'pipeline'; readonly label: string; readon
 async function buildPipelines(device: GPUDevice): Promise<Result<StarPipelines, PipelineFault>> {
   const modules = attempt(() => {
     const format = navigator.gpu.getPreferredCanvasFormat();
-    const composeMod = device.createShaderModule({ label: 'Star picture compose', code: starComposeCode() });
     const threadMod = device.createShaderModule({ label: 'Star corona threads', code: starThreadCode() });
     const keepMod = device.createShaderModule({ label: 'Star thread keep', code: starKeepCode() });
     const overMod = device.createShaderModule({ label: 'Star thread over', code: starOverCode() });
@@ -87,22 +85,17 @@ async function buildPipelines(device: GPUDevice): Promise<Result<StarPipelines, 
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
       ],
     });
-    return { format, composeMod, threadMod, keepMod, overMod, netMod, presentMod, composeLayout, overLayout, netLayout, presentLayout };
+    return { format, threadMod, keepMod, overMod, netMod, presentMod, composeLayout, overLayout, netLayout, presentLayout };
   }, cause => ({ kind: 'pipeline', label: 'Stars', message: 'Could not open star picture shaders. ' + String(cause), cause } as const));
   if (!modules.ok) return modules;
 
-  const { format, composeMod, threadMod, keepMod, overMod, netMod, presentMod, composeLayout, overLayout, netLayout, presentLayout } = modules.value;
+  const { format, threadMod, keepMod, overMod, netMod, presentMod, composeLayout, overLayout, netLayout, presentLayout } = modules.value;
   const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
   const alpha: GPUBlendState = {
     color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
     alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
   };
   const pipes = await compiled([
-    computePipeline(device, 'Star picture compose', {
-      label: 'Star picture compose',
-      layout: device.createPipelineLayout({ label: 'Star picture compose', bindGroupLayouts: [composeLayout] }),
-      compute: { module: composeMod, entryPoint: 'composeStars' },
-    }),
     renderPipeline(device, 'Star corona threads', {
       label: 'Star corona threads',
       layout: 'auto',
@@ -134,9 +127,18 @@ async function buildPipelines(device: GPUDevice): Promise<Result<StarPipelines, 
     }),
   ]);
   if (!pipes.ok) return failed(pipes.error);
-  const [compose, threads, keep, over, netBuild, present] = pipes.value;
-  return succeeded({ composeLayout, compose, threads, keep, overLayout, over, netLayout, netBuild, presentLayout, present });
+  const [threads, keep, over, netBuild, present] = pipes.value;
+  return succeeded({ composeLayout, threads, keep, overLayout, over, netLayout, netBuild, presentLayout, present });
 }
+
+const buildCompose = (device: GPUDevice, layout: GPUBindGroupLayout, looks: number) => {
+  const label = 'Star picture compose';
+  return computePipeline(device, label, {
+    label,
+    layout: device.createPipelineLayout({ label, bindGroupLayouts: [layout] }),
+    compute: { module: device.createShaderModule({ label, code: starComposeCode(looks) }), entryPoint: 'composeStars' },
+  });
+};
 
 export async function openStars({ device }: Lease, take: Take): Promise<Host<FlatFrame>> {
   return new StarPictureHost(device, take);
@@ -173,6 +175,7 @@ class StarPictureHost implements Host<FlatFrame> {
   private wakeCallback?: () => void;
   private ready?: Result<StarPipelines, PipelineFault>;
   private building = false;
+  private readonly composes = new Map<number, GPUComputePipeline | 'asked' | PipelineFault>();
 
   constructor(
     private readonly device: GPUDevice,
@@ -182,7 +185,7 @@ class StarPictureHost implements Host<FlatFrame> {
   }
 
   get waiting(): boolean {
-    return this.building || this.cache.waiting || this.ageAsking.size > 0;
+    return this.building || [...this.composes.values()].includes('asked') || this.cache.waiting || this.ageAsking.size > 0;
   }
 
   get bytes(): number {
@@ -474,6 +477,20 @@ class StarPictureHost implements Host<FlatFrame> {
     }), 'The passes of a near star could not be made');
   }
 
+  private composeOf(layout: GPUBindGroupLayout, looks: number): GPUComputePipeline | PipelineFault | undefined {
+    const made = this.composes.get(looks);
+    if (made && made !== 'asked') return made;
+    if (!made) {
+      this.composes.set(looks, 'asked');
+      heard(buildCompose(this.device, layout, looks).then(built => {
+        this.composes.set(looks, built.ok ? built.value : built.error);
+        this.wakeCallback?.();
+      }), 'The looks of a near star could not be made');
+    }
+    for (const [held, pipe] of this.composes) if ((held & looks) === looks && pipe !== 'asked' && !('kind' in pipe)) return pipe;
+    return undefined;
+  }
+
   private frameKey(frame: FlatFrame): string {
     const rev = frame.points?.light.revision ?? 0;
     return [frame.reading?.selectionId, cameraViewKey(frame.camera), rev].join('/');
@@ -502,6 +519,9 @@ class StarPictureHost implements Host<FlatFrame> {
 
     if (!ready) { this.build(); return false; }
     const pipes = ready.value;
+    const compose = this.composeOf(pipes.composeLayout, packed.value.looks);
+    if (!compose) return false;
+    if ('kind' in compose) return this.fault(frame, compose.message);
     const { device } = this;
     const pixels = camera.width * camera.height;
     const hitsBytes = pixels * 16 * 4;
@@ -527,7 +547,7 @@ class StarPictureHost implements Host<FlatFrame> {
       this.encodeThreads(encoder, pipes, packed.value);
 
       const cp = encoder.beginComputePass({ label: 'Compose stars' });
-      cp.setPipeline(pipes.compose);
+      cp.setPipeline(compose);
       cp.setBindGroup(0, device.createBindGroup({
         layout: pipes.composeLayout,
         entries: [

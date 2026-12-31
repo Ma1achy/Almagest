@@ -87,7 +87,7 @@ fn sc_apply_star_life(
 ) -> vec3f {
   let coverMean = h11.w;
   if (coverMean <= 0.0) { return baseNmgy; }
-  let hasSun = (flags & SC_FLAG_SUN) != 0u;
+  let hasSun = (SC_LOOKS & SC_FLAG_SUN) != 0u && (flags & SC_FLAG_SUN) != 0u;
   if (hasSun) { sun_load(); }
   let localN = normalize(vec3f(dot(normal, ax0), dot(normal, ax1), dot(normal, ax2)));
   let away = b.dist / b.radius;
@@ -145,7 +145,7 @@ fn sc_photosphere(
   radiusPx: f32,
 ) -> vec3f {
   let analytic = b.glow * (1.0 - b.albedo * (1.0 - mu));
-  if ((flags & SC_FLAG_SUN) != 0u && radiusPx >= 1.5) {
+  if ((SC_LOOKS & SC_FLAG_SUN) != 0u && (flags & SC_FLAG_SUN) != 0u && radiusPx >= 1.5) {
     let resolved = sun_light(b, normal, mu);
     let blend = sn_smooth(1.5, 4.0, radiusPx);
     return mix(analytic, resolved, blend);
@@ -277,14 +277,14 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     var starDist = 0.0;
     var showsDisc = false;
 
-    if ((flags & SC_FLAG_FEEDING) != 0u) {
+    if ((SC_LOOKS & SC_FLAG_FEEDING) != 0u && (flags & SC_FLAG_FEEDING) != 0u) {
       let seen = fd_look(pScreen, d, true, gid.xy);
       starLight += seen.light;
       starTrans *= vec3f(seen.through);
       if (seen.through < 0.999 || any(seen.light > vec3f(0.0))) {
         starDist = select(max(b.dist - b.radius, 1.0), seen.dist * 1000.0, seen.dist > 0.0);
       }
-    } else if ((flags & SC_FLAG_NEUTRON) != 0u) {
+    } else if ((SC_LOOKS & SC_FLAG_NEUTRON) != 0u && (flags & SC_FLAG_NEUTRON) != 0u) {
       let seen = ns_look(b, pScreen, d, true, gid.xy);
       starLight += seen.light;
       starTrans *= vec3f(seen.through);
@@ -296,14 +296,14 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
         starLight += starTrans * wind;
         if (starDist == 0.0) { starDist = max(b.dist - b.radius, 1.0); }
       }
-    } else if ((flags & SC_FLAG_GAS) != 0u) {
+    } else if ((SC_LOOKS & SC_FLAG_GAS) != 0u && (flags & SC_FLAG_GAS) != 0u) {
       let seen = gs_look(b, pScreen, d, true, gid.xy);
       starLight += seen.light;
       starTrans *= seen.through;
       if (seen.hit > 0.5 || any(seen.through < vec3f(0.999)) || any(seen.light > vec3f(0.0))) {
         starDist = max(b.dist - b.radius, 1.0);
       }
-    } else if ((flags & SC_FLAG_GIANT) != 0u && radiusPx >= SC_DISC_PX) {
+    } else if ((SC_LOOKS & SC_FLAG_GIANT) != 0u && (flags & SC_FLAG_GIANT) != 0u && radiusPx >= SC_DISC_PX) {
       let seen = giant_seen(b, d, m, sinT, cosT, pixelRad);
       showsDisc = seen.hit > 0.5;
       starLight += seen.light;
@@ -311,14 +311,14 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
       if (seen.hit > 0.5 || any(seen.through < vec3f(0.999)) || any(seen.light > vec3f(0.0))) {
         starDist = max(b.dist - b.radius, 1.0);
       }
-    } else if ((flags & SC_FLAG_CORONA_EUV) != 0u) {
+    } else if ((SC_LOOKS & SC_FLAG_CORONA_EUV) != 0u && (flags & SC_FLAG_CORONA_EUV) != 0u) {
       let seen = co_look(b, d, m, sinT, cosT, pixelRad, gid.xy);
       if (any(seen.rgb > vec3f(0.0)) || seen.w > 0.5) {
         starLight += seen.rgb;
         if (seen.w > 0.5) { starTrans = vec3f(0.0); }
         starDist = max(b.dist - b.radius, 1.0);
       }
-    } else if ((flags & SC_FLAG_HALPHA) != 0u && (flags & SC_FLAG_SUN) != 0u) {
+    } else if ((SC_LOOKS & SC_FLAG_HALPHA) != 0u && (flags & SC_FLAG_HALPHA) != 0u && (SC_LOOKS & SC_FLAG_SUN) != 0u && (flags & SC_FLAG_SUN) != 0u) {
       let seen = sc_halpha_with_over(b, d, m, sinT, cosT, pixelRad, gid.xy, sc_has_threads);
       if (any(seen.rgb > vec3f(0.0)) || seen.w > 0.5) {
         starLight += seen.rgb;
@@ -327,7 +327,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
       }
     } else {
       var whiteOccluded = false;
-      if ((flags & SC_FLAG_CORONA_WHITE) != 0u) {
+      if ((SC_LOOKS & SC_FLAG_CORONA_WHITE) != 0u && (flags & SC_FLAG_CORONA_WHITE) != 0u) {
         let coW = co_white(b, d, m, sinT, cosT, gid.xy);
         if (coW.w >= 0.0) {
           starLight += coW.rgb;
@@ -388,7 +388,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
         }
         if (discCov > 0.0) {
           showsDisc = true;
-          if ((flags & SC_FLAG_STAR_LIFE) != 0u) {
+          if ((SC_LOOKS & SC_FLAG_STAR_LIFE) != 0u && (flags & SC_FLAG_STAR_LIFE) != 0u) {
             discLight = sc_apply_star_life(discLight, b, d, hitNormal, hitMu, flags, h3.xyz, h4.xyz, h5.xyz, h8, h9, h10, h11, h12);
           }
           starLight += starTrans * (discLight * discCov);
@@ -396,7 +396,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
           starDist = hitDist;
         }
       }
-      if ((flags & SC_FLAG_SIMPLE_CORONA) != 0u && any(starTrans > vec3f(0.001))) {
+      if ((SC_LOOKS & SC_FLAG_SIMPLE_CORONA) != 0u && (flags & SC_FLAG_SIMPLE_CORONA) != 0u && any(starTrans > vec3f(0.001))) {
         let glow = sc_simple_corona(b, d, sinT, cosT, h3.xyz, h4.xyz, h5.xyz, sIdx * 97u + 13u);
         if (any(glow > vec3f(0.0))) {
           starLight += starTrans * glow;
@@ -405,7 +405,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
       }
     }
 
-    if ((flags & SC_FLAG_STAR_LIFE) != 0u && sc_has_threads) {
+    if ((SC_LOOKS & SC_FLAG_STAR_LIFE) != 0u && (flags & SC_FLAG_STAR_LIFE) != 0u && sc_has_threads) {
       let arc = bitcast<vec4f>(textureLoad(hole_seen, gid.xy, 0));
       let arcShadow = exp(-min(max(arc.w, 0.0), 40.0) * vec3f(h12.y, h12.z, h12.w));
       starLight = starLight * arcShadow + arc.rgb;
@@ -415,7 +415,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
       }
     }
 
-    if ((flags & SC_FLAG_NOVA_SHELL) != 0u && sc_has_threads) {
+    if ((SC_LOOKS & SC_FLAG_NOVA_SHELL) != 0u && (flags & SC_FLAG_NOVA_SHELL) != 0u && sc_has_threads) {
       let g = bitcast<vec4f>(textureLoad(hole_seen, gid.xy, 0));
       if (g.w > 0.5) {
         let shellLight = g.rgb * exp2(g.w);
@@ -426,7 +426,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
       }
     }
 
-    if ((flags & SC_FLAG_PULSAR_WEB) != 0u) {
+    if ((SC_LOOKS & SC_FLAG_PULSAR_WEB) != 0u && (flags & SC_FLAG_PULSAR_WEB) != 0u) {
       let web = sc_pulsar_web(d, b, h13, h14, h15, gid.xy);
       var webLight = web.rgb;
       if (sc_has_threads) {
