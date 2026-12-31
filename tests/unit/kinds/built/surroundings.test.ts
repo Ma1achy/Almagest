@@ -17,6 +17,7 @@ it.each([[ring, 'made-ring', 'made-row-ours'], [studio, 'made-row-ours', 'made-r
     for (const cell of level.here(star, undefined as never)) level.flat!(cell, undefined as never, flat, 1, 1);
     return plug.picture.open().then(host => { valueOf(host.giveLight!({ scene: flat } as never, light, channels)); return light.customVolumes; });
   };
+  expect([...level.here({ address: 'a cell of the tree over the stars' }, undefined as never)]).toEqual([]);
   expect(await given(hasNot)).toHaveLength(0);
   const [volume, ...others] = await given(has);
   expect(others).toEqual([]);

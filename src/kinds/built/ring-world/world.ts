@@ -1,7 +1,7 @@
 import { add, scale, type Vector3 } from '../../../core/math/vec';
 import type { OpenWorld, WorldAsk } from '../../../engine/render/level/open-world';
 import { sunsOver, sunWm2 } from '../../../engine/render/level/suns';
-import type { SystemStar } from '../../../engine/render/level/system';
+import { isSystemStar } from '../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../engine/render/level/world';
 import type { BodyScene, Sphere } from '../../../engine/simulate/worlds/scene';
 import { steadyBlocks } from '../../../engine/render/picture/steady-blocks';
@@ -17,9 +17,9 @@ export function ringWorlds(): OpenWorld {
     levels({ request }: WorldAsk): Record<string, WorldLevel<Cell>> {
       const bands = request.pictureBands;
       if (!bands) return {};
-      const whole: WorldLevel<RingWorldCell, SystemStar> = {
+      const whole: WorldLevel<RingWorldCell> = {
         *here(star) {
-          const scene = star.materialize()?.scene;
+          const scene = isSystemStar(star) ? star.materialize()?.scene : undefined;
           for (const sphere of scene?.spheres ?? []) if (sphere.ringWorld) yield { address: [star.address, sphere.id, 'ring-world'].join('/'), scene: scene!, sphere };
         },
         size: ({ sphere }) => ({ distanceM: 0, radiusM: sphere.ringWorld!.radiusM, errorM: 0 }),

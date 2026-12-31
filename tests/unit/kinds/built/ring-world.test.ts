@@ -29,7 +29,7 @@ ${RING_WORLD_CONSTANTS}
 ${ringWgsl}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   hoop_load(0u);
-  let seen = hoop_look(vec3f(0.0, 0.0, 2.0), prim_data[id.x].xyz, 1e30, 0.5);
+  let seen = hoop_look(vec3f(0.0, 0.0, 2.0), prim_data[id.x].xyz, 1e30);
   out[2u * id.x] = vec4f(seen.light, 0.0);
   out[2u * id.x + 1u] = vec4f(seen.through, 0.0);
 }`;

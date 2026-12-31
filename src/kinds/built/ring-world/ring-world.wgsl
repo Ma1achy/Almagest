@@ -10,7 +10,7 @@ struct Hoop {
 }
 struct HoopPlace { high: f32, out_: vec3f, along: f32 }
 struct HoopMeet { t: f32, part: u32, met: bool }
-struct HoopPath { eye: vec3f, way: vec3f, farM: f32, seed: f32, done: bool }
+struct HoopPath { eye: vec3f, way: vec3f, farM: f32, done: bool }
 struct HoopSeen { light: vec3f, through: vec3f }
 
 const HOOP_FLOOR: u32 = 0u;
@@ -263,14 +263,14 @@ fn hoop_outside(p: vec3f, footM: f32) -> vec3f {
 
 fn hoop_slant(up: f32) -> f32 { return min(80e3 / max(abs(up), 0.02), 1.6e6); }
 
-fn hoop_march(o: vec3f, d: vec3f, a: f32, e: f32, close: bool, dice: f32, seen: ptr<function, HoopSeen>, sum: ptr<function, vec3f>) {
+fn hoop_march(o: vec3f, d: vec3f, a: f32, e: f32, close: bool, seen: ptr<function, HoopSeen>, sum: ptr<function, vec3f>) {
   let thin = hoop_row(HOOP_THIN_ROW).xyz; let haze = hoop_row(HOOP_HAZE_ROW).xyz;
   var last = a;
   for (var i = 0u; i < HOOP_STEPS; i++) {
     let x = f32(i + 1u) / f32(HOOP_STEPS);
     let t = a + (e - a) * select(1.0 - pow(1.0 - x, 1.6), pow(x, 2.2), close);
     let dt = t - last;
-    let q = o + d * (last + dt * (0.5 + 0.8 * (dice - 0.5)));
+    let q = o + d * (last + dt * 0.5);
     last = t;
     hoopSteps += 1u;
     let here = hoop_place(q);
@@ -296,7 +296,7 @@ fn hoop_clear_end(o: vec3f, d: vec3f) -> f32 {
   return max(sqrt(h) - b, 0.0);
 }
 
-fn hoop_look(o: vec3f, d: vec3f, farM: f32, dice: f32) -> HoopSeen {
+fn hoop_look(o: vec3f, d: vec3f, farM: f32) -> HoopSeen {
   let here = hoop_place(o);
   let inside = here.high < hoop.wallM && here.high > 0.0 && abs(here.along) < 0.5 * hoop.wideM;
   var near = 1.0;
@@ -312,7 +312,7 @@ fn hoop_look(o: vec3f, d: vec3f, farM: f32, dice: f32) -> HoopSeen {
   let again = max(met.t - hoop_slant(dot(d, hoop_place(o + d * met.t).out_)), from_);
   for (var near_ = 0u; near_ < 2u; near_++) {
     let close = near_ == 0u;
-    if (select(reached && again < met.t, inside, close)) { hoop_march(o, d, select(again, 0.0, close), select(met.t, from_, close), close, dice, &seen, &sum); }
+    if (select(reached && again < met.t, inside, close)) { hoop_march(o, d, select(again, 0.0, close), select(met.t, from_, close), close, &seen, &sum); }
   }
   seen.through = hoop_dim(sum);
   if (reached) {
@@ -337,7 +337,7 @@ fn hoop_span(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   let near = max(-b - sqrt(h), 0.0);
   let far = min(sqrt(h) - b, opaqueM);
   if (far <= near) { return vec2f(1.0, 0.0); }
-  hoopPaths[slot] = HoopPath(eye, way, opaqueM, seed, false);
+  hoopPaths[slot] = HoopPath(eye, way, opaqueM, false);
   return vec2f(near, far);
 }
 
@@ -346,6 +346,6 @@ fn hoop_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   if (path.done) { return VolumePart(vec3f(0.0), vec3f(1.0), 0u); }
   hoopPaths[slot].done = true;
   hoop_load(bitcast<vec4u>(prim_data[primOff + 3u]).x);
-  let seen = hoop_look(path.eye, path.way, path.farM, path.seed);
+  let seen = hoop_look(path.eye, path.way, path.farM);
   return VolumePart(seen.light, seen.through, hoopSteps);
 }

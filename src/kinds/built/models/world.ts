@@ -46,8 +46,10 @@ function bandValues(t: MadeThing, bands: Parameters<typeof bandOf>[1]): Record<s
   return out;
 }
 const FAR_M = 6e8;
+// source: OURS, a hand that has grown the moon holds 400 MB and took 7 s for it, its cuts 5 s a level, so the hand that places a scene cuts it too
 export const madeThing = worldKind({
   id: 'made-thing',
+  alone: true,
   under: ['body', 'system', 'galaxy'],
   fields: { reads: ['land.height', 'water.level'] },
   settings: { laid: { default: '' as string, help: 'The records of the scene shown (BodyScene.laid), in words' } },
@@ -83,5 +85,5 @@ export const madeThing = worldKind({
       return { p, f: Uint32Array.from({ length: 3 * n }, (_, i) => i) };
     },
   },
-  jobs: Object.fromEntries(CELLS.map((_, l) => [`cut${l + 1}`, { estimateMs: 2500, keep: `${MADE_MAKER}|${l}`, of: ofRun, run: run(l) }])),
+  jobs: Object.fromEntries(CELLS.map((_, l) => [`cut${l + 1}`, { estimateMs: 2500, keep: `${MADE_MAKER}|${l}`, alone: () => 'made-thing', of: ofRun, run: run(l) }])),
 });
