@@ -9,6 +9,7 @@ import { makeFrame } from '../../../../../src/engine/render/frame/world';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { Collector } from '../../../../../src/engine/render/picture/collect';
 import * as packing from '../../../../../src/engine/render/picture/pack';
+import { RenewedPlaces } from '../../../../../src/engine/render/picture/renew';
 import { createSurfaceHitGrid, LightScene, SURFACE_HIT_FLOATS, writeSurfaceHit, type BodyShaderPart, type CustomVolumeGiver } from '../../../../../src/engine/render/picture/contract';
 import { pictureExact, pictureMode } from '../../../../../src/engine/render/picture/mode';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
@@ -476,5 +477,30 @@ it('reaches a ray in every pixel of a world while its ground, trees and clock ch
     rounds = host.lightStats?.lightRounds ?? 0;
   }
   expect(rounds).toBeGreaterThan(0);
+  host.destroy();
+});
+
+it('keeps the last whole picture where matter comes before a standing eye, until the first sweep of the new one is whole', async () => {
+  const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1);
+  const camera = { ...defaultCamera(320, 240), mode: 'fly' as const }, scene = makeGalaxyFlatScene(frames, 50);
+  const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
+  const ground = { name: 'solid', needs: [], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {}, surfaceRevision: '1',
+    encodeSurfaceHits: () => ({ ok: true as const, value: undefined }) } satisfies Host<FlatFrame>;
+  host.picture.add(ground);
+  host.lightMode = 'light';
+  const show = () => { host.prepare({ scene, camera, frames, reading, force: true }); host.draw({ scene, camera, frames, reading, force: true }); };
+  show();
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
+  await new Promise(resolve => setTimeout(resolve, 0));
+  for (let i = 0; i < 400 && !(host.lightStats?.lightRounds); i++) show();
+  const reproject = vi.spyOn(packing, 'reprojectUniformWords');
+  const since = vi.spyOn(RenewedPlaces.prototype, 'since').mockReturnValueOnce(undefined);
+  ground.surfaceRevision = '2';
+  show();
+  expect(since).toHaveBeenCalled();
+  expect(reproject.mock.calls.at(-1)?.[2]).toBe(false);
+  reproject.mockRestore();
+  since.mockRestore();
   host.destroy();
 });

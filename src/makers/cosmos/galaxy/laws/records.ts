@@ -257,4 +257,7 @@ export const BASE_GALAXY_RECORDS: readonly GalaxyLawRecord[] = [
   measured(PRESETS.barred, 'barred-spiral-measured'),
   measured(PRESETS.spiral, 'usual-spiral-measured'),
   measured(PRESETS.flocculent, 'flocculent-spiral-measured'),
+  measured(PRESETS.antennae_merger, 'long-tails-measured'),
+  measured(PRESETS.dwarf_irr, 'irregular-measured'),
+  measured(PRESETS.quenched_s0, 'lenticular-measured'),
 ];

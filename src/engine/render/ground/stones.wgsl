@@ -29,12 +29,3 @@ fn groundGap(posM: vec3f, fp: f32) -> vec4f {
 // #place stones-end
   return vec4f(gapM, stepM, 0.0, 0.0);
 }
-
-fn solidNormal(posM: vec3f, fp: f32) -> vec3f {
-  // source: tetrahedral gradient of the same signed distance over the pixel footprint
-  let e = vec2f(0.5, -0.5) * fp;
-  let g = e.xyy * groundGap(posM + e.xyy, fp).x + e.yyx * groundGap(posM + e.yyx, fp).x
-    + e.yxy * groundGap(posM + e.yxy, fp).x + e.xxx * groundGap(posM + e.xxx, fp).x;
-  if (dot(g, g) == 0.0) { return field.normal; }
-  return normalize(g);
-}

@@ -2,7 +2,7 @@ import type { LaidScene } from '../../shared/laid/scene';
 import { sub, unit } from '../flora/growth/kit';
 import { type Affine, type Vector3 } from '../flora/growth/kit';
 import { coverAtSpot, habitatOrganisms, levelOfColony, settlePatch } from './habitat';
-import { buildReefPicture, wantOver } from './picture';
+import { buildReefPicture, diveLampByBandWm2, wantOver } from './picture';
 import { colonyStand } from './stand';
 import type { ReefForm } from './standing';
 import { PROOF_WORLDS } from './sea-worlds';
@@ -19,6 +19,11 @@ export function reefPlace(name: ReefPlace): ReefView {
   let view = views.get(name);
   if (!view) views.set(name, view = reefView(name));
   return view;
+}
+
+export function reefPlaceLight(name: ReefPlace): readonly number[] {
+  const { patch: { habitat }, picture } = reefPlace(name);
+  return picture.blueDiveLamp ? diveLampByBandWm2(picture.lampPowerScale) : habitat.bandIrradianceWm2;
 }
 
 const scenes = new Map<ReefPlace, LaidScene>();

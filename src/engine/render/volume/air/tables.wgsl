@@ -95,13 +95,23 @@ fn airU32(idx: u32) -> u32 {
 }
 
 fn airV3(idx: u32) -> vec3f {
+  return volume_store[idx / 4u].xyz;
+}
+
+fn airLoose3(idx: u32) -> vec3f {
   return vec3f(airWord(idx), airWord(idx + 1u), airWord(idx + 2u));
 }
 
 fn airV4(idx: u32) -> vec4f {
-  if (idx % 4u == 0u) { return volume_store[idx / 4u]; }
+  return volume_store[idx / 4u];
+}
+
+fn airLoose4(idx: u32) -> vec4f {
   return vec4f(airWord(idx), airWord(idx + 1u), airWord(idx + 2u), airWord(idx + 3u));
 }
+
+fn airHead(base: u32, field: u32) -> f32 { return volume_store[base / 4u + field / 4u][field % 4u]; }
+fn airHeadU32(base: u32, field: u32) -> u32 { return bitcast<u32>(airHead(base, field)); }
 
 fn airBand(v: vec4f, b: u32) -> f32 {
   if (b == 0u) { return v.x; }
@@ -204,8 +214,8 @@ fn airBandsToRgb(base: u32, bands: vec4f) -> vec3f {
 
 // source: sky-light/planet-clouds/src/render.rs Air::load, white card under incident starlight at unchanged Rec.709 luminance.
 fn airDaylightRgb(base: u32, bands: vec4f) -> vec3f {
-  let sunBase = base + airU32(base + AIR_H_OFF_SUNS);
-  let count = airU32(base + AIR_H_SUN_COUNT);
+  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
+  let count = airHeadU32(base, AIR_H_SUN_COUNT);
   var incident = vec4f(0.0);
   for (var i = 0u; i < count; i++) {
     incident += airV4(sunBase + i * AIR_SUN_WORDS + 4u);

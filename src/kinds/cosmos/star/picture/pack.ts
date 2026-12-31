@@ -589,8 +589,9 @@ export function packStars(
   });
 }
 
-export function starComposeUniformWords(packed: PackedStars): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(8);
+export interface StarRays { readonly round: number; readonly rounds: number; readonly firstRow: number }
+export function starComposeUniformWords(packed: PackedStars, { round, rounds, firstRow }: StarRays = { round: 0, rounds: 1, firstRow: 0 }): Uint32Array<ArrayBuffer> {
+  const words = new Uint32Array(12);
   const floats = new Float32Array(words.buffer);
   words[0] = packed.width;
   words[1] = packed.height;
@@ -600,6 +601,7 @@ export function starComposeUniformWords(packed: PackedStars): Uint32Array<ArrayB
   floats[5] = packed.wm2PerNmgy[0];
   floats[6] = packed.wm2PerNmgy[1];
   floats[7] = packed.wm2PerNmgy[2];
+  words.set([firstRow, round, rounds], 8);
   return words;
 }
 
