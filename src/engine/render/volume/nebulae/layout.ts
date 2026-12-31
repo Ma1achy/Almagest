@@ -10,6 +10,8 @@ export const NebulaRow = new Table('NEBULA', {
   shape: ['n', 'second', 'third', 'fourth'],
   more: ['phaseX', 'phaseY', 'phaseZ', 'behind'],
   own: ['x', 'y', 'z', 'along'],
+  cloud: ['x', 'y', 'z', 'sigma'],
+  giant: ['x', 'y', 'z', 'wide'],
   groups: GAS_GROUPS,
   grains: ['r', 'g', 'b'],
   scatters: ['r', 'g', 'b', 'asymmetry'],

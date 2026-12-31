@@ -15,7 +15,7 @@ import veilDrawWgsl from './petrova/veil/draw.wgsl?raw';
 import veilViewWgsl from './petrova/veil/view.wgsl?raw';
 import veilWgsl from './petrova/veil/field.wgsl?raw';
 
-const WGSL_SOURCES: Readonly<Record<string, string>> = {
+const WGSL_SOURCES = {
   'core/math/integration/erf.wgsl': erfWgsl,
   'engine/render/light/sky/hash.wgsl': hashWgsl,
   'engine/render/shaders/srgb.wgsl': srgbWgsl,
@@ -31,9 +31,10 @@ const WGSL_SOURCES: Readonly<Record<string, string>> = {
   'engine/render/star-life/petrova/spark-draw.wgsl': sparkDrawWgsl,
   'engine/render/star-life/petrova/look.wgsl': lookWgsl,
   'engine/render/star-life/petrova/tone.wgsl': toneWgsl,
-};
+} as const satisfies Readonly<Record<string, string>>;
+type Petrova = keyof typeof WGSL_SOURCES extends infer Path ? Path extends `engine/render/star-life/petrova/${infer Name}.wgsl` ? Name : never : never;
 
-const resolved = (name: string): string =>
+const resolved = (name: Petrova): string =>
   resolveWgslModule(`engine/render/star-life/petrova/${name}.wgsl`, WGSL_SOURCES);
 
 export interface PetrovaShaders {

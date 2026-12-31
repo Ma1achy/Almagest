@@ -14,6 +14,12 @@ export interface FrontAsk {
   readonly mean: number;
   readonly meanLow: number;
   readonly ln: Float32Array;
+  // source: scene/regions/hii-clusters.ts birthCloud, the clump and the giant cloud round the young stars, before the field's own detail
+  readonly clouds?: BirthClouds;
+}
+export interface BirthClouds {
+  readonly atPc: readonly number[]; readonly sigmaPc: number; readonly peakCm3: number;
+  readonly giantAtPc: readonly number[]; readonly widePc: number; readonly giantCm3: number;
 }
 
 export const octDirection = (i: number, j: number, n: number) => octDecode((i + .5) / n, (j + .5) / n);

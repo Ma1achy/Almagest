@@ -47,7 +47,7 @@ template <class T, class A, class B> static inline T clamp(T x, A a, B b) { retu
 template <class T, class S> static inline T mix(T a, T b, S t) { return a + (b - a) * t; }
 EACH static inline float dot(V a, V b) { float s = 0; for (int i = 0; i < n; i++) s += a[i] * b[i]; return s; }
 EACH static inline float length(V a) { return std::sqrt(dot(a, a)); } EACH static inline V normalize(V a) { return a / length(a); }
-EACH static inline V refract(V i, V n0, float eta) { float d = dot(n0, i), k = 1.0f - eta * eta * (1.0f - d * d); return k < 0.0f ? V(0.0f) : eta * i - (eta * d + std::sqrt(k)) * n0; }
+static inline float3 refract(float3 i, float3 n0, float eta) { float d = dot(n0, i), k = 1.0f - eta * eta * (1.0f - d * d); return k < 0.0f ? float3{0, 0, 0} : eta * i - (eta * d + std::sqrt(k)) * n0; }
 static inline float3 cross(float3 a, float3 b) { return float3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 template <class T> static inline T smoothstep(T a, T b, T x) { T t = clamp((x - a) / (b - a), (T)0.0f, (T)1.0f); return t * t * (3.0f - 2.0f * t); }
 template <class T, class C> static inline T select(T a, T b, C c) { if constexpr (std::is_arithmetic_v<C>) return c ? b : a; else { T o; for (int i = 0; i < N<T>; i++) o[i] = c[i] ? b[i] : a[i]; return o; } }

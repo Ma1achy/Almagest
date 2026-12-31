@@ -51,3 +51,10 @@ it('joins the readings of the gas with little crease where the map of directions
   const beside = [.15, .3, .45, -.15, -.3, -.45];
   expect(bend(0) / (beside.reduce((sum, z) => sum + bend(z), 0) / beside.length)).toBeLessThan(1.8);
 });
+
+it.runIf(able)('lets the clouds round the young stars stand dark before the light', () => {
+  const at = [0, 0, -.9 * map.meanPc], clouds = { atPc: at, sigmaPc: .15 * map.meanPc, peakCm3: 3e4, giantAtPc: [0, 0, 0], widePc: 1, giantCm3: 0 };
+  const rays = [{ eye: [0, 0, -100] as [number, number, number], way: [0, 0, 1] as [number, number, number] }], lit = { groupsW: [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [0, 0, 0], [0, 0, 0]] as never, dustToGas: 1, radiusPc: map.meanPc };
+  const [bare] = walkRays(drawn({ ...map, clouds: undefined, thinCm3: 0 }, lit), map.texels, rays, 1e-4), [dusty] = walkRays(drawn({ ...map, clouds, thinCm3: 0 }, lit), map.texels, rays, 1e-4);
+  expect(dusty!.depth).toBeGreaterThan(bare!.depth + .5);
+});

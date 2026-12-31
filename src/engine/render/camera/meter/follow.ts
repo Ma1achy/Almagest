@@ -12,7 +12,7 @@ export const PICTURE_EASE_S: Seconds = 0.6;
 const near = (now: number, aim: number) => now === aim || Math.abs(now - aim) <= THERE * Math.max(Math.abs(aim), THERE);
 
 // source: auto-exposure-hist.wgsl, the words in use and the words of the last reading
-export const FOLLOWED: readonly (readonly [now: number, aim: number])[] = [[5, 13], [6, 14], [7, 15], [144, 145], [146, 147], [148, 149], [150, 151], [152, 153]];
+export const FOLLOWED: readonly (readonly [now: number, aim: number])[] = [[5, 13], [6, 14], [7, 15], [144, 145], [146, 147], [148, 149], [150, 151], [152, 153], [154, 155]];
 
 export class Follow {
   private nowS = 0;
@@ -28,6 +28,9 @@ export class Follow {
   private before?: string;
   run = 0;
 
+  // source: OURS, a processor draws a frame in seconds, and follows as far as that time asks
+  constructor(private readonly longestStepS: Seconds = LONGEST_STEP_S) {}
+
   at(viewerS: Seconds, eye: string): void {
     this.nowS = viewerS;
     this.stands = eye === this.eye;
@@ -35,7 +38,7 @@ export class Follow {
   }
 
   share(light: string): number {
-    const stepS = this.ranS === undefined ? Infinity : Math.min(LONGEST_STEP_S, Math.max(0, this.nowS - this.ranS)), { stuck } = this;
+    const stepS = this.ranS === undefined ? Infinity : Math.min(this.longestStepS, Math.max(0, this.nowS - this.ranS)), { stuck } = this;
     this.run++;
     this.ranS = this.nowS;
     this.pictureS = Math.max(0, this.pictureS - stepS);

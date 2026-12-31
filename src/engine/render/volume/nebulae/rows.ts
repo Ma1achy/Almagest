@@ -20,7 +20,7 @@ interface Laid { readonly unit: number; readonly least: number; readonly most: n
 
 function laid({ shape: known, sheet, filled, radius }: DrawnNebula, made?: MadeMap): Laid {
   const shape: NebulaShape | undefined = known ?? made?.shape;
-  if (shape?.form === NEBULA_FORM.front) return { unit: radius, least: shape.widest, most: 1, shape: [shape.n, 0, 0, 0], own: [...shape.edge, 0], behind: 0 };
+  if (shape?.form === NEBULA_FORM.front) return { unit: radius, least: shape.widest, most: 1, shape: [shape.n, ...[shape.clouds?.peakCm3 ?? 0, shape.clouds?.giantCm3 ?? 0, shape.thinCm3].map(n => n * parsecCm * shape.meanPc)], own: [...shape.edge, 0], behind: 0 };
   if (filled) return { unit: radius * filled.reach, least: 0, most: 1 / filled.reach,
     shape: shape?.form === NEBULA_FORM.filled ? [shape.n, shape.m, filled.globules.count, 0] : [0, 0, 0, 0], own: [filled.hot, filled.nitrogen, 0, 0], behind: 0 };
   if (shape?.form === NEBULA_FORM.filled) return broken('A ball of gas is drawn without its gas');
@@ -29,6 +29,8 @@ function laid({ shape: known, sheet, filled, radius }: DrawnNebula, made?: MadeM
     shape: [shape?.n ?? 0, folds, shape?.shapeN ?? 0, shape?.strands ?? 0], own: [...shell?.field ?? [0, 0, 1], shell?.along ?? 1], behind: shape?.behind ?? 0 };
 }
 
+const placed = (at: readonly number[] = [0, 0, 0], sigma = 0, unitPc = 1) => ({ x: at[0]! / unitPc, y: at[1]! / unitPc, z: at[2]! / unitPc, sigma: sigma / unitPc });
+
 export function nebulaRows({ list, stir }: DrawnNebulae, colour: Float32Array, perArea: number, places: NebulaPlaces): Float32Array {
   const rows = new Float32Array(4 * NebulaRow.rows * list.length), stirred = stir === undefined ? undefined : places.first(stir);
   const albedo = GalaxyColour.float('albedo'), phase = GalaxyColour.float('phase'), asymmetry = (colour[phase]! + colour[phase + 1]! + colour[phase + 2]!) / 3;
@@ -36,7 +38,7 @@ export function nebulaRows({ list, stir }: DrawnNebulae, colour: Float32Array, p
     const { at, radius, groupsW, dustToGas, sheet, filled, map } = nebula, made = sheet || filled ? places.sheet(nebula.address) : undefined;
     const first = places.first(made?.block.key ?? map ?? ''), shape = nebula.shape ?? made?.shape, missing = first === undefined && !sheet && !filled;
     const { unit, least, most, behind, own, shape: held } = laid(nebula, first === undefined ? undefined : made), perVolume = perArea / unit ** 3;
-    const groups = new Float32Array(4 * groupsW.length), depth = DEPTH_PER_H * dustToGas;
+    const clouds = shape?.form === NEBULA_FORM.front ? shape.clouds : undefined, groups = new Float32Array(4 * groupsW.length), depth = DEPTH_PER_H * dustToGas;
     // source: OURS, the census counts the light of every photon that ionises, so gas that catches a part of them holds the whole of it
     const caught = shape?.form === NEBULA_FORM.front ? Math.max(LEAST_HELD, shape.holds) : 1;
     // source: shaders/filled-build.wgsl fb_whole; the last lines of a ball are its helium, given for as much of it as of hydrogen
@@ -49,6 +51,8 @@ export function nebulaRows({ list, stir }: DrawnNebulae, colour: Float32Array, p
       size: { unit, least, most, radiusPc: nebula.radiusPc },
       shape: { n: held[0]!, second: held[1]!, third: held[2]!, fourth: held[3]! },
       own: { x: own[0]!, y: own[1]!, z: own[2]!, along: own[3]! },
+      cloud: placed(clouds?.atPc, clouds?.sigmaPc, nebula.radiusPc),
+      giant: { ...placed(clouds?.giantAtPc, 0, nebula.radiusPc), wide: (clouds?.widePc ?? 0) / nebula.radiusPc },
       more: { phaseX: nebula.phase[0], phaseY: nebula.phase[1], phaseZ: nebula.phase[2], behind },
       grains: { r: colour[0]! * depth, g: colour[1]! * depth, b: colour[2]! * depth },
       scatters: { r: colour[albedo]!, g: colour[albedo + 1]!, b: colour[albedo + 2]!, asymmetry },

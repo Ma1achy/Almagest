@@ -25,11 +25,14 @@ function card(level: number): number[] {
   return light.map(x => x / mean * level);
 }
 
-export function worldCases(program = 2, ground = 0) {
+// source: e0d9805e3 looks, the meter of the planet-surfaces film: key .6 at the 95th percentile of what is lit
+const OLD_METER = [.95, .6, 3] as const;
+
+export function worldCases(program = 2, ground = 0, old = false) {
   const sunlit = seenAt(1).meter[0];
   const cases = [['sunlit', 1, 1, 'signature'], ['small in the sky', .1, 1, 'signature'], ['half a world', .5, 1, 'signature'], ['far off', 0, 1, 'signature'], ['night', 1, 2e-7, 'signature'], ['dusk', 1, 4e-5, 'signature'], ['chosen', 0, 1, 'world']] as const;
   return cases.map(([name, share, strength, id]) => {
-    const { obs, look } = id === 'world' ? chosen : signature, seen = seenAt(share, obs, ground), white = sunlit * strength;
+    const { obs, look } = id === 'world' ? chosen : signature, now = seenAt(share, obs, ground), seen = old ? { ...now, meter: [now.meter[0], ...OLD_METER] as const } : now, white = sunlit * strength;
     const patches: Patch[] = [[.1, white * .02], [.2, white * .1], [.3, white * .2], [.25, white * .3], [.05, white * .7], [.1, 0]];
     const numbers = meterNumbers(obs, W, H, { seen });
     numbers[0] = program;

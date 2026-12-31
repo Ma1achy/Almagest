@@ -4,6 +4,9 @@ import { SolidScene, SolidSender } from '../../../../../src/engine/render/things
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { Jobs } from '../../../../../src/engine/run/jobs/queue';
 import { ItemIndex } from '../../../../../src/engine/run/things/items';
+import { broken } from '../../../../../src/core/result';
+import type { AnyKind } from '../../../../../src/engine/run/things/kind';
+import { item, laidKind } from '../../../../../src/engine/simulate/things/laid-kind';
 import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { INSTANCE_BIT, INSTANCE_WORDS } from '../../../../../src/engine/render/crowds/types';
 import { scenes } from '../../../../../src/kinds/life/tree/scenes';
@@ -42,4 +45,15 @@ it('asks the crew only for the parts that an item has', () => {
   expect(levels.every(level => Number.isFinite(level.nominalM))).toBe(true);
   expect(asked).toEqual(['skin1', 'skin2', 'skin3', 'skin3']);
   expect(levelsOf(kind, { ...item, groups: [{ ...item.groups![0]!, mesh: 1 }] }).key).not.toBe(levelsOf(kind, item).key);
+});
+
+it('asks for every level that a copy of a thing needs, from the eye among them to the farthest', () => {
+  const asked: string[] = [], kind = { ...laidKind('spread', { version: '1', scene: () => broken('Nothing is made here') }, { under: [], layers: [], items: () => [] }) } as unknown as AnyKind;
+  const copies = Array.from({ length: 400 }, (_, i) => ({ m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -2 * 1.03 ** i], tint: [1, 1, 1] as const }));
+  const one = item(0, { frame: 'site', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, { shape: { mid: [0, 0, 0], half: [0.5, 0.5, 0.5], mats: [], of: { ask: 'tuft', parts: [] } }, copies } as never);
+  const jobs = new Jobs({ size: 9, ahead: () => true, run: (_, job) => { asked.push(job); return new Promise(() => undefined); }, stop() {} }), index = new ItemIndex();
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [one]);
+  const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
+  new SolidGather(jobs, () => 'spread').show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: visibleBands });
+  expect(asked.sort()).toEqual(['cut0', 'cut1', 'cut2', 'cut3']);
 });

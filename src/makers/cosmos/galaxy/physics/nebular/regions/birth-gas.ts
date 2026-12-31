@@ -29,12 +29,13 @@ export async function gasAtBirth(laws: GalaxyLaws, child: NebulaNear, atKpc: Vec
   const { structure } = laws, gas = structure.gas;
   if (!gas) return;
   const pc = 1000 * gas.kpcPerUnit, centre = atKpc.map(x => 1000 * x / pc) as HiiCluster['centre'], cluster = clusterOf(child, centre);
-  const { density } = birthGas(cluster, pc, sceneField(sceneDust(structure)), discMean(structure, gas));
+  const { density, at, sigma, peak, giantAt, giantPeak, wide } = birthGas(cluster, pc, sceneField(sceneDust(structure)), discMean(structure, gas));
   const { edge, mean, meanLow } = lineMix(cluster), farPc = frontReach(cluster), ln = new Float32Array(directions ** 2 * radii);
   for (let i = 0; i < ln.length; i++) {
     if (i % AT_ONCE === 0) await nextTurn();
     const d = octDirection(i % directions, Math.floor(i / directions) % directions, directions), r = LEAST_PC * (farPc / LEAST_PC) ** ((Math.floor(i / directions ** 2) + .5) / radii);
     ln[i] = Math.log(Math.max(1e-4, density(d, r, 3.5 / directions * r)));
   }
-  return { photonsPerS: cluster.q, ageMyr: Math.max(cluster.ageMyr, .02), farPc, leastPc: LEAST_PC, dustToGas: 10 ** cluster.logZ, directions, radii, edge, mean, meanLow, ln };
+  return { photonsPerS: cluster.q, ageMyr: Math.max(cluster.ageMyr, .02), farPc, leastPc: LEAST_PC, dustToGas: 10 ** cluster.logZ, directions, radii, edge, mean, meanLow, ln,
+    clouds: { atPc: at, sigmaPc: sigma, peakCm3: peak, giantAtPc: giantAt, widePc: wide, giantCm3: giantPeak } };
 }
