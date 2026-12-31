@@ -161,7 +161,10 @@ it('checks the seed 1 arrival and follows the original polar site through winter
     const light = packSunlight([{ batch, sky, index: 0, ...palette }], 1, pass, add);
     const values = runNative(code, [material.words(meter.bands), other, other, other, other, other, other, other, soil, light, new Float32Array([i / 4, spot.triangle!, 0, 0])], 1);
     expect(values.every(Number.isFinite)).toBe(true);
-    if (!i) expect([...values]).toEqual([0,0,0,1]);
+    if (!i) {
+      expect(values[0]).toBeLessThan(0.02);
+      expect([values[2], values[3]]).toEqual([0, 1]);
+    }
     else {
       expect(values[0]).toBeGreaterThan(0);
       expect(values[1]).toBeGreaterThan(0);

@@ -85,9 +85,9 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
       ] }
     ),
     highland: () => crumbs('highland', 'fresh rock', CRUMBS), 'lunar plain': () => crumbs('lunar plain', 'highland', CRUMBS),
-      'first dust': () => crumbs('first dust', 'basalt', .04), 'sulphur ash': () => crumbs('sulphur ash', 'lava rock', .06),
+      'first dust': () => crumbs('first dust', 'basalt', CRUMBS), 'sulphur ash': () => crumbs('sulphur ash', 'lava rock', CRUMBS),
     'fresh rock': () => bed('fresh rock', 'highland', CRUMBS), 'grey-red rock': () => bed('grey-red rock', 'stained soil', CRUMBS),
-      'first grey-red rock': () => bed('first grey-red rock', 'stained soil', CRUMBS), 'lava rock': () => bed('lava rock', 'basalt', .2),
+      'first grey-red rock': () => bed('first grey-red rock', 'stained soil', CRUMBS), 'lava rock': () => bed('lava rock', 'basalt', CRUMBS),
     gravel: () => made('grains', { of: [['gravel', .7], ['basalt', .3], ['', 0], ['stained soil', 0]], rough: .65, relief: .01, piece: [.05, .022, .02, 0], own: [.45, .5, .95, .25, 0, 0, .05] }),
     'old ice': () => waterIce('old ice', 'ice stain', .06), 'blue ice': () => waterIce('blue ice', 'old ice', .15),
       'ice stain': () => frozen('ice stain', 'old ice', CRUMBS), 'first ice stain': () => frozen('first ice stain', 'old ice', CRUMBS), 'dry ice': () => frozen('dry ice', 'dust', .05),

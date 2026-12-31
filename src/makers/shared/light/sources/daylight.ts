@@ -25,7 +25,7 @@ export interface WithDaylight { daylight?(bands: Bands): Answer<Daylight> }
 // source: interpolate in the root of the sine of the elevation, with its sign, to resolve the slant path near the horizon.
 // source: 32 intervals from dusk to the zenith put a knot on the horizon and one each 0.0025 beside it.
 const INTERVALS = 32;
-// source: shaft.wgsl DUSK_FROM, a Sun 21 degrees down lights no sky
+// source: shaft.wgsl shaftAt, a Sun 21 degrees down lights no sky
 const DUSK_FROM = -0.6;
 
 export function daylightAt(radiusM: number, column: AirWindowsRecord | undefined, sky: Illumination): Answer<Daylight> {

@@ -9,8 +9,8 @@ const place = { seed: 1, gravity: 1.8, ageGyr: 1, air: false, rainMm: 0 };
 const named = new Map(Object.values(SUBSTANCES).map(({ id }) => [substance(id), id]));
 
 it('sends from each soil of a made world the colour that its map names', () => {
-  const soils = [...new Set((['moon', 'ice', 'first-ice', 'first-moon', 'mars', 'first-mars'] as const).flatMap(kind => madeList(kind)))]
-    .filter(name => !['shade', 'dark sand', 'dry ice', 'shale', 'sandstone', 'blue ice', 'old ice'].includes(name));
+  const soils = [...new Set((['moon', 'ice', 'first-ice', 'first-moon', 'mars', 'first-mars', 'lava', 'first-lava'] as const).flatMap(kind => madeList(kind)))]
+    .filter(name => !['shade', 'dark sand', 'dry ice', 'shale', 'sandstone', 'blue ice', 'old ice', 'gravel'].includes(name));
   expect(soils).toContain('lunar plain');
   for (const [i, row] of groundRows(soils, place).slice(0, soils.length).entries()) for (const um of PAINT_UM) {
     let sent = 0, all = 0;

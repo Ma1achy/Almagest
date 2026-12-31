@@ -21,7 +21,6 @@ const solve = (rows: readonly Colour[], colour: Colour): number[] | undefined =>
   return part.every(x => x >= 0) ? part : undefined;
 };
 
-/** How much of each soil sends back a colour. A soil is never taken away, so the nearest colour that they can send stands for one that they cannot. */
 export function unmixed(colour: Colour, soils: readonly Mixture[]): readonly number[] {
   const sent = soils.map(name => mixed(name));
   let best: { off: number; parts: number[] } | undefined;

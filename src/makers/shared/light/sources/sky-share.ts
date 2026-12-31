@@ -14,7 +14,6 @@ const GROUND_SENDS = 0.2;
 // source: ball-air.ts dsMu, its table ends with the Sun 10.6 degrees down; from there the light goes on falling as it fell last
 const LAST_DUSK = -0.18, DUSK_STEP = 0.04;
 
-/** What level ground gets from the whole sky, as a share of the light that comes in above the air, for a Sun at a cosine from the zenith. Below the horizon it is the light of dusk. */
 export function skyShares(radiusM: number, column: AirWindowsRecord, bands: readonly SpectralBand[]): Answer<(zenithCosine: number) => Float64Array> {
   const scaleM = airScaleM(column), n = bands.length;
   const lost = { br: new Float64Array(n), bm: new Float64Array(n), am: new Float64Array(n), bo: new Float64Array(n) };
