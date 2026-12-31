@@ -105,7 +105,7 @@ export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Pa
   const wet = new Float32Array(STORE * STORE);
   if (texels) {
     relief = patch.relief = pageRelief(texels, side, texelM(world.radiusM, level));
-    if (world.made) setPaint(relief, texels.cover);
+    if (world.made) { setPaint(relief, texels.cover); patch.painted = true; }
     else coverOf(relief).set(texels.cover);
     if (!ground) {
       texels.fields.forEach((field, n) => packFields(relief, n % FIELD_SIDE, Math.floor(n / FIELD_SIDE), field));

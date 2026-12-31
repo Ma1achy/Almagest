@@ -37,5 +37,5 @@ export function cragPatch(site: string, radiusM: number, { face, level, i, j }: 
     const { loose, snow, soil, leaves } = layers.value;
     shares.set([Math.max(0, 1 - loose - snow - soil - leaves), loose, snow, soil, leaves], at);
   }
-  return { heightM, lowM, highM, names, shares, waters, missing };
+  return { painted: true, heightM, lowM, highM, names, shares, waters, missing };
 }

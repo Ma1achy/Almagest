@@ -31,23 +31,7 @@ fn pageSoils(p: SurfaceVertex) -> Soils {
   let above = soilsOver(max(reliefAbove(p.page), 1u) - 1u, uvAbove(p.page, uv), share * (1.0 - own));
   return Soils(p.low * (1.0 - share) + here.low + above.low, p.high * (1.0 - share) + here.high + above.high);
 }
-// source: relief.ts packPaint, the root of the light a texel sends back, and its roughness, which is never nothing where a page is painted
-fn paintOver(row: u32, uv: vec2f) -> vec4f {
-  let cell = vec2u(uv + 1.0);
-  let f = uv + 1.0 - vec2f(cell);
-  let i = cell.y * RELIEF_STORE + cell.x;
-  let near = mix(unpack4x8unorm(reliefPages[row].soils[i]), unpack4x8unorm(reliefPages[row].soils[i + 1u]), f.x);
-  let next = mix(unpack4x8unorm(reliefPages[row].soils[i + RELIEF_STORE]), unpack4x8unorm(reliefPages[row].soils[i + RELIEF_STORE + 1u]), f.x);
-  return mix(near, next, f.y);
-}
 fn pagePainted(page: u32) -> bool { return pages[page].relief != 0u && reliefPages[max(pages[page].relief, 1u) - 1u].painted > 0.0; }
-fn readPaint(p: SurfaceVertex) {
-  if (!pagePainted(p.page)) { return; }
-  let uv = clamp(p.pageUV, vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
-  let above = paintOver(max(reliefAbove(p.page), 1u) - 1u, uvAbove(p.page, uv));
-  let root = mix(above, paintOver(pages[p.page].relief - 1u, uv), ownShare(p.page, length(p.toEyeM)));
-  paintHere = vec4f(root.xyz * root.xyz, root.w);
-}
 
 // source: relief.ts heatCode, even steps of 1 / T between which the light of a texel and the next is interpolated
 fn texelHeat(row: u32, cell: vec2u) -> f32 {
