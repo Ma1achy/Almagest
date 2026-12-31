@@ -8,7 +8,7 @@ Files that end in `-native` show the new giant and ring parts alone, run by this
 | saturn-lit-native | no stars or moons; the shaded side is a little redder |
 | saturn-unlit-native | no moons |
 | saturn-edge-native | no moon and no shadow of a moon on the ball |
-| saturn-backlit-native | the bright rim of the rings is ragged, one ray a pixel; ringshine is redder than the original's |
+| saturn-backlit-native | ringshine is redder than the original's |
 | saturn-crescent-native | no glare of the lens round the crescent |
 | saturn-pole-native | nothing found beyond the missing stars |
 | saturn-bands-native | nothing found beyond the exposure |
@@ -31,6 +31,12 @@ Not made yet: clouds with depth when the eye goes down into the tops (giant-desc
 
 SwiftShader copies every function into each place that calls it. The rings' relief called its height law from seven places inside loops, and building that one program took more than 9 GB. With one place it takes 0.6 GB, with the same numbers. Mended in e419c59fe on cloud/look-giants. A page without rings that crashes has another cause: watch the memory of the browser's gpu process and build each part alone.
 
+## The backlit rim and the black notch
+
+The rim was drawn in steps: a ringlet thinner than a pixel lay wholly in one row or in the next. It is now shared between both (c18f16efe on cloud/look-giants). The same change stops the leaning ring of Uranus from being drawn twice when it is seen from far away.
+
+The black notch in the lower rings never shows in the native pictures, and no value there is infinite or missing. It is most likely a tile that kept light from before the ring program came, which 03117506e on pr/bones-2 mends. That is a guess until saturn-backlit is looked at again on a real chip.
+
 ## Why there is no finished picture of the page
 
-On this processor the page did not finish its first round of rays (six minutes at 480x300, still in 16 px blocks). A batch of few rays marches about 2.4 million samples through the galaxy that the eye sits in, and the page sends only what a graphics chip does in some milliseconds. That is the shared march and its pacing (src/engine/render/picture), left as it is. To be looked at on a real chip.
+With whole pictures drawn at once (e1df60fb3), 480x270 of saturn-lit finished its first round, at every fourth pixel, but had not settled after 25 minutes. Each batch waits for its slowest tile on one of four threads while the other three stand idle. That is the shared march and its pacing (src/engine/render/picture), left as it is.
