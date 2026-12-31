@@ -7,10 +7,10 @@ export interface ThinLight { readonly wavelengthUm: readonly number[]; readonly 
 export const LEAF_M = 2e-4;
 export const TURNED = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
-// source: OURS, the edges between the three colours that give the 428 colours of paints.json back through the bands of an eye, 0.011 from them in the mean
-const EDGES_UM = [[0.475, 0.495], [0.575, 0.595]] as const, EDGE_STEPS = [0, 0.25, 0.5, 0.75, 1] as const;
+// source: OURS, the edges between the three colours that give the 428 colours of paints.json back through the bands of an eye, 0.007 from them in the mean
+const EDGES_UM = [[0.475, 0.495], [0.575, 0.625]] as const, EDGE_STEPS = [0, 0.25, 0.5, 0.75, 1] as const;
 const RGB_UM = [0.38, ...EDGES_UM.flatMap(([from, to]) => EDGE_STEPS.map(t => from + t * (to - from))), 1.3, 1.45, 1.65, 1.94, 2.2, 8], RGB_WET = [0.75, 0.3, 2.2, 0.95, 9];
-const BARK_UM = [0.38, 0.475, 0.495, 0.575, 0.595, 1.3, 1.94, 2.2, 8];
+const BARK_UM = [0.38, 0.475, 0.495, 0.575, 0.625, 1.3, 1.94, 2.2, 8];
 // source: PRIOR, water in a leaf beyond 0.75 um, where pigments take nothing, from memory of leaf spectra.
 const LEAF_UM = [...Array.from({ length: 19 }, (_, i) => 0.39 + 0.02 * i), 0.8, 1.3, 1.45, 1.65, 1.94, 2.2, 2.7, 8], LEAF_WET = [0.01, 0.03, 0.75, 0.3, 2.2, 0.95, 6, 9];
 const over = (c: Three) => [c[2]! * 0.8, c[2]!, c[1]!, c[1]!, c[0]!, c[0]!];
@@ -34,10 +34,17 @@ function lossOf(law: (S: number, K: number) => number, S: number, wanted: number
   return lo;
 }
 
-// source: a sheet reflects and passes the mean of its light over a band, and not the light of its mean loss. One loss stands for both, halfway between the two that would give each alone.
+// source: a sheet reflects and passes the mean of its light over a band, and not the light of its mean loss. One loss stands for both, the one between the two that would give each alone which misses the two lights by the least squares.
 export function sheetLossPerM(mean: (of: (um: number) => number) => number, lossPerMAt: (um: number) => number, scatterPerM: number, sheetM: number): number {
-  const S = scatterPerM * sheetM, [sent, passed] = [back, through].map(law => lossOf(law, S, mean(um => law(S, lossPerMAt(um) * sheetM))));
-  return Math.exp((sent! + passed!) / 2) / sheetM;
+  const S = scatterPerM * sheetM, sides = [back, through].map(law => ({ law, light: mean(um => law(S, lossPerMAt(um) * sheetM)) }));
+  const losses = sides.map(({ law, light }) => lossOf(law, S, light));
+  const off = (at: number) => sides.reduce((sum, { law, light }) => sum + (law(S, Math.exp(at)) - light) ** 2, 0);
+  let lo = Math.min(...losses), hi = Math.max(...losses);
+  for (let i = 0; i < 40; i++) {
+    const third = (hi - lo) / 3;
+    if (off(lo + third) < off(hi - third)) hi -= third; else lo += third;
+  }
+  return Math.exp((lo + hi) / 2) / sheetM;
 }
 const layer = (wavelengthUm: readonly number[], S: number, K: readonly number[]): ThinLight => ({ wavelengthUm,
   sent: K.map(k => pile(1 + k / S)), lossPerM: K.map(k => k / LEAF_M), scatterPerM: S / LEAF_M, sheetM: LEAF_M });

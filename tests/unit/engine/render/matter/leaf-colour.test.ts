@@ -33,5 +33,7 @@ it('shows a leaf green, and green light through it, in the bands of the page', (
 it('gives the colours of plants back', () => {
   const thin = (paints.substances as { id: string; refl: number[]; tran?: number[] }[]).filter(({ tran }) => tran);
   const off = thin.map(({ id, refl }) => Math.hypot(...drawn(id)[0]!.map((x, i) => x - refl[i]!)) / Math.sqrt(3));
-  expect(off.reduce((a, b) => a + b, 0) / off.length).toBeLessThan(0.02);
+  expect(off.reduce((a, b) => a + b, 0) / off.length).toBeLessThan(0.01);
+  const [red, green] = drawn('plant petalheliconia')[0]!;
+  expect(green! / red!).toBeLessThan(0.15);
 });

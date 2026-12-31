@@ -26,8 +26,8 @@ const ERROR_PX = 1;
 const COARSEST_PX = 16;
 // source: OURS, the least width in thin.wgsl
 const LEAST_PX = 1.5;
-// source: OURS, three triangles for each pixel, and as many in a small picture as in one of a megapixel, for leaves are no fewer there
-const TRIANGLES_PER_PIXEL = 3, LEAST_TRIANGLES = 3e6;
+// source: OURS, three triangles for each pixel, and as many in a small picture as in one of 1920 by 1080, for leaves are no fewer there
+const TRIANGLES_PER_PIXEL = 3, LEAST_TRIANGLES = 6.2e6;
 const SPREAD = [[-0.8, 0.14], [-0.4, 0.23], [0, 0.26], [0.4, 0.23], [0.8, 0.14]] as const, ALONE = [[0, 1]] as const;
 const MOST_THINGS = 4096, MOST_PLACED = 120_000;
 const TAKE_BYTES = 8 << 20;
