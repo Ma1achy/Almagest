@@ -52,12 +52,15 @@ function wavesAt(water: Waters, moment: Moment, originM: Vector3): Answer<PageWa
   const drawn = kept.reduce((s, m) => s + 0.5 * steep(m) ** 2, 0);
   const local = modesAt(scale(direction, radiusM), latticeSizeM(radiusM), east, north, wave.seed, kept, moment);
   const longestM = kept.reduce((max, m) => Math.max(max, 2 * Math.PI / m.kPerM), 0);
+  // source: cloud/ocean-2 foam.rs, waves from 0.8 m on, read on pages whose cells grow with the sea; ours, a thirtieth of its main wave, for a great sea breaks in great sheets
+  const breaksM = Math.max(0.8, wave.peakWavelengthM / 30);
+  const turning = local.map(m => 2 * Math.PI / Math.hypot(m.eastPerM, m.northPerM) >= breaksM ? m.radPerS : 0);
   const farSpread = local.reduce((sum, m) => sum + 0.5 * (m.eastPerM ** 2 + m.northPerM ** 2) * m.ampM ** 2,
     Math.max(0, wave.totalSlopeVariance - drawn));
   return succeeded({ originM, east, north, longestM, farSpread, moment, slopeVariance: wave.totalSlopeVariance, rows: [
     [...east, Math.max(0, wave.totalSlopeVariance - drawn)], [...north, local.length],
     ...local.map(m => [m.eastPerM, m.northPerM, m.ampM, m.phaseRad] as const),
-    ...Array.from({ length: Math.ceil(local.length / 4) }, (_, i) => [0, 1, 2, 3].map(j => local[4 * i + j]?.radPerS ?? 0) as [number, number, number, number]),
+    ...Array.from({ length: Math.ceil(local.length / 4) }, (_, i) => [0, 1, 2, 3].map(j => turning[4 * i + j] ?? 0) as [number, number, number, number]),
   ], bubbles: liquidRecord ? [...bubbleRows(liquidRecord, column.optics.matter), [...scatteringPerM(liquidRecord, column.optics.matter), wave.significantHeightM] as const] : [] });
 }
 
