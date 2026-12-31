@@ -38,10 +38,29 @@ function validateIdentifiers(source, filename) {
   }
 }
 
+/** The language refuses a shift beside `&`, `|` or `^`, and `&&` beside `||`, without parentheses; the reflection parser takes both. */
+function validateMixes(source, filename) {
+  const text = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, all => all.replace(/[^\n]/g, ' ')), depth = [{}];
+  for (const { 0: sign, index } of text.matchAll(/&&|\|\||[<>=!]=|[-+*/%&|^]=| (?:<<|>>|[&|^]) |[()[\]{},;=]/g)) {
+    if ('([{'.includes(sign)) { depth.push({}); continue; }
+    if (')]}'.includes(sign)) depth.pop();
+    const seen = depth.at(-1), kind = sign === '&&' ? 'and' : sign === '||' ? 'or' : /^ (<<|>>) $/.test(sign) ? 'shift' : /^ . $/.test(sign) ? 'bits' : undefined;
+    if (!kind) {
+      if (/^[=!<>]=$/.test(sign)) depth[depth.length - 1] = { and: seen.and, or: seen.or };
+      else if (!')]'.includes(sign)) depth[depth.length - 1] = {};
+      continue;
+    }
+    seen[kind] = true;
+    if (seen.and && seen.or || seen.shift && seen.bits) throw new Error(`${filename}:${text.slice(0, index).split('\n').length}: ${seen.and && seen.or ? '&& beside ||' : 'A shift beside & | or ^'} needs parentheses`);
+    if (kind === 'and' || kind === 'or') seen.shift = seen.bits = false;
+  }
+}
+
 function resolveImports(filePath) {
   return resolveWgslImports(path.resolve(filePath), (abs) => {
     const src = fs.readFileSync(abs, 'utf8');
     validateIdentifiers(src, path.relative(shadersRoot, abs));
+    validateMixes(src, path.relative(shadersRoot, abs));
     return src;
   });
 }
