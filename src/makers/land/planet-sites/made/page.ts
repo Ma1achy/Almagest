@@ -10,7 +10,8 @@ import { add, clamp, cross, len, sat, scale, unit } from '../../terrain/noise';
 import { packCover, packShares, type Page } from '../land/pack';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { weatheredPage } from './weathered';
-import { sheet, type Sheet, type World } from '../land/ground/relief';
+import type { Sheet, World } from '../land/ground/relief';
+import { surroundings } from './surroundings';
 import type { Painting } from './heights';
 
 const RINGS = [0, 1, 3, 5, 7], WAYS = 10;
@@ -77,10 +78,10 @@ function closed(m: MadeWorld, face: number, level: number, i: number, j: number,
   const R = m.old.R, texel = texelM(R, level), out = new Float32Array(STORE * STORE), at = (x: number, y: number) => direction(face, nodeAt(level, own.x0 + x), nodeAt(level, own.y0 + y)), half = CELLS / 2 * 2 ** level, seen = 640 * 1.8;
   const rings = RINGS.map(k => {
     const q = Math.min(k, level), a = 2 ** q;
-    if (!q && !k) return { s: own, a: 1 };
+    if (!q && !k) return { s: { ...own, reach: () => {} }, a: 1 };
     const far = Math.min(Math.min(seen, 2.5 * 4 ** (RINGS.indexOf(k)) * 1.8), CELLS / 2 * 2 ** level) / a, X0 = Math.floor(i * CELLS / a - far) - 1, Y0 = Math.floor(j * CELLS / a - far) - 1;
     const nx = Math.ceil((i + 1) * CELLS / a + far) + 2 - X0, ny = Math.ceil((j + 1) * CELLS / a + far) + 2 - Y0;
-    const s = sheet(world, face, level - q, X0, Y0, nx, ny);
+    const s = surroundings(world, face, level - q, X0, Y0, nx, ny);
     return { s, a };
   });
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
@@ -92,6 +93,7 @@ function closed(m: MadeWorld, face: number, level: number, i: number, j: number,
         const v: Vector3 = [p[0] + t * (c * e[0] + z * f[0]), p[1] + t * (c * e[1] + z * f[1]), p[2] + t * (c * e[2] + z * f[2])], a = face >> 1, front = v[a]! * (face & 1 ? -1 : 1);
         if (front <= 0.2 * R) break;
         const { s, a: step } = rings[q]!, X = clamp((v[(a + 1) % 3]! / front + 1) * half / step - s.x0, 0, s.nx - 1.0001), Y = clamp((v[(a + 2) % 3]! / front + 1) * half / step - s.y0, 0, s.ny - 1.0001), I = Math.floor(X), J = Math.floor(Y), g = X - I, h = Y - J, b = J * s.nx + I;
+        s.reach(I, J); s.reach(I + 1, J); s.reach(I, J + 1); s.reach(I + 1, J + 1);
         const up = (s.h[b]! * (1 - g) + s.h[b + 1]! * g) * (1 - h) + (s.h[b + s.nx]! * (1 - g) + s.h[b + s.nx + 1]! * g) * h - (len(v) - R);
         if (up > 0) hi = Math.max(hi, up / Math.hypot(up, t));
       }

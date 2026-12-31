@@ -59,11 +59,11 @@ it.runIf(able).each([0, 1e25])('fills every skipped pixel throughout a sweep ove
   }
 });
 
-it.runIf(able)('counts the traced rays that left cloud out took all their steps or had no room for a light', () => {
-  const sparse = new Float32Array(SIDE * SIDE * WORDS), flags = new Uint32Array(sparse.buffer), LEFT = 128, CUT = 256, FULL = 512;
-  for (let i = 0; i < SIDE * SIDE; i++) flags[WORDS * i + 11] = HISTORY | (i % 2 ? TRACED : 0) | (i < 20 ? LEFT : 0) | (i >= 60 ? CUT : 0) | (i === 33 ? FULL : 0);
-  const left = drawNative(resolveCode(), [resolveUniformWords(SIDE, SIDE, 4, false, 0, SIDE, 0), sparse, new Float32Array(20), history(), new Float32Array(sparse.length), new Uint32Array(3), new Uint32Array(SIDE * SIDE)], [SIDE, SIDE], 2, 5);
-  expect([...new Uint32Array(left.buffer)]).toEqual([10, 2, 1]);
+it.runIf(able)('counts the traced rays that took all their steps or had no room for a light', () => {
+  const sparse = new Float32Array(SIDE * SIDE * WORDS), flags = new Uint32Array(sparse.buffer), CUT = 256, FULL = 512;
+  for (let i = 0; i < SIDE * SIDE; i++) flags[WORDS * i + 11] = HISTORY | (i % 2 ? TRACED : 0) | (i >= 60 ? CUT : 0) | (i === 33 ? FULL : 0);
+  const left = drawNative(resolveCode(), [resolveUniformWords(SIDE, SIDE, 4, false, 0, SIDE, 0), sparse, new Float32Array(20), history(), new Float32Array(sparse.length), new Uint32Array(2), new Uint32Array(SIDE * SIDE)], [SIDE, SIDE], 2, 5);
+  expect([...new Uint32Array(left.buffer)]).toEqual([2, 1]);
 });
 
 // the light of the rays, how much of it is their pixels' own, what was shown before, whether new matter stands there, and what an untraced pixel shows

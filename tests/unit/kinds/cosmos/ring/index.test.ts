@@ -1,3 +1,4 @@
+import { linearRgb } from '../../../../../src/core/physics/light/colour/crossing';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LAM, sumsOf, type Sums } from '../../../../../src/engine/simulate/light/visible-bands';
@@ -84,7 +85,7 @@ describe('tilted rings', () => {
   });
   it('lie where the pull of planet and star lets them, as the old laws have it', () => { OLD.tilt.forEach(([a, i]) => expect(laplaceTilt(WARM, a!) / i!).toBeCloseTo(1, 4)); OLD.life.forEach(([a, tau, angle, half, t, v]) => { const [T, V] = streamLife(SATURN, a!, tau!, angle, half); expect(T / t!).toBeCloseTo(1, 4); expect(V / v!).toBeCloseTo(1, 4); }); });
   it('have the old rows: axis, depth, dust, oval and bunches', () => {
-    for (const [name, rows] of Object.entries(OLD.rows)) TILTED[name as 'two-ways'].forEach((r, k) => { const t = tiltRows(name === 'retro-warped' ? WARM : SATURN, r, sums); expect(t).toHaveLength(12 * TILT_ROWS); rows[k]!.forEach((o, j) => { const i = 12 * 57 * j; for (const c of [0, 1, 2, 3, 7, 8, 9, 10, 11]) expect(Math.abs(t[i + c]! - o[c]!), `${name} ${k} ${j} ${c}`).toBeLessThan(2e-6 + 4e-5 * Math.abs(o[c]!)); reflects(o.slice(4, 7), sums).forEach((x, c) => expect(t[i + 4 + c]).toBeCloseTo(x, 6)); }); });
+    for (const [name, rows] of Object.entries(OLD.rows)) TILTED[name as 'two-ways'].forEach((r, k) => { const t = tiltRows(name === 'retro-warped' ? WARM : SATURN, r, sums); expect(t).toHaveLength(12 * TILT_ROWS); rows[k]!.forEach((o, j) => { const i = 12 * 57 * j; for (const c of [0, 1, 2, 3, 7, 8, 9, 10, 11]) expect(Math.abs(t[i + c]! - o[c]!), `${name} ${k} ${j} ${c}`).toBeLessThan(2e-6 + 4e-5 * Math.abs(o[c]!)); reflects(linearRgb(o[4]!, o[5]!, o[6]!), sums).forEach((x, c) => expect(t[i + 4 + c]).toBeCloseTo(x, 6)); }); });
   });
-  it('show white as white', () => reflects([1, 1, 1], sums).forEach((x, c) => expect(x / sums.white[c]!).toBeCloseTo(1, 3)));
+  it('show white as white', () => reflects(linearRgb(1, 1, 1), sums).forEach((x, c) => expect(x / sums.white[c]!).toBeCloseTo(1, 3)));
 });

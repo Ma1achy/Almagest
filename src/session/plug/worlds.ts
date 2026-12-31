@@ -48,6 +48,10 @@ export class OpenWorlds {
     for (const plug of this.later?.plugs ?? []) if (!plug.world!.under && !plug.world!.when) this.ask(plug);
   }
 
+  async ahead(level: string) {
+    for (const plug of this.later?.plugs ?? []) if (this.under.get(plug.id)?.includes(level) && !plug.world?.when) await this.load(plug);
+  }
+
   prime(place: PlaceAsked) {
     for (const plug of this.later?.plugs ?? []) if (plug.world?.prime) {
       this.ask(plug, place);

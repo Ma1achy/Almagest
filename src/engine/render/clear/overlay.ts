@@ -1,9 +1,8 @@
 import type { Frame } from '../../../core/physics/frames/coordinates';
-import { attemptAsync } from '../../../core/result';
-import { heard } from '../../../core/workers/spawn';
 import type { Waters } from '../../../makers/land/waters/gives';
-import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
-import { placeKey, placeParts, touches } from '../../../universe/address/place-key';
+import type { Answer } from '../../../universe/address/faces';
+import { placeKey, placeParts } from '../../../universe/address/place-key';
+import { readFace, Readings } from '../../../universe/address/readings';
 import { answerWords } from '../../simulate/settlements/face-fault';
 import type { GroundSamples } from '../matter/gives';
 import { bedTransmission, type BedSample } from './thickness';
@@ -27,12 +26,6 @@ export function clearViewMode(system: string | undefined): ClearDebugView | unde
   }
 }
 
-interface Visit {
-  asked: PlaceAsked;
-  waters?: Answer<Waters>;
-  pages: WeakMap<GroundSamples, Answer<BedSample[]>>;
-}
-
 interface Ground extends Cell {
   frame?: Frame;
   patch?: Extent;
@@ -46,30 +39,12 @@ interface Column extends Cell {
 
 export function openClearOverlay(host: WorldHost): OpenWorld {
   let active: ClearDebugView | undefined;
-  const visits = new Map<string, Visit>();
+  const pages = new WeakMap<Waters, WeakMap<GroundSamples, Answer<BedSample[]>>>();
+  const readings = new Readings<Waters>({ face: 'waters', wake: () => host.wake(), read: (asked, watch) => readFace(host.take('waters'), asked, watch) });
   const selected: Column[] = [];
   const seen = new Set<string>();
   const waiting = new Set<string>();
   const faults = new Set<string>();
-  let stop: (() => void) | undefined;
-
-  async function read(visit: Visit) {
-    const { address } = visit.asked;
-    const result = await attemptAsync(async () => {
-      const face = await host.take('waters');
-      if (!face.ok) return face;
-      if (!stop && visits.get(address) === visit) {
-        stop = face.value.moved?.(moved => {
-          for (const key of visits.keys()) if (touches(moved, key)) visits.delete(key);
-          host.wake();
-        });
-      }
-      return face.value.of(visit.asked);
-    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'waters', why: String(why) }));
-    if (visits.get(address) !== visit) return;
-    visit.waters = result.ok ? result.value : result;
-    host.wake();
-  }
 
   const level: WorldLevel<Column, Ground> = {
     steady: true,
@@ -84,19 +59,13 @@ export function openClearOverlay(host: WorldHost): OpenWorld {
       if (!body) return;
       const address = placeKey({ galaxy, star, body });
       seen.add(address);
-      let visit = visits.get(address);
-      if (!visit) {
-        visit = { asked: { address, moment: eye.time }, pages: new WeakMap() };
-        visits.set(address, visit);
-        heard(read(visit), 'Read water column at ' + address);
-      }
-      if (!visit.waters) { waiting.add(address); return; }
-      if (!visit.waters.ok) { faults.add(address + ' ' + answerWords(visit.waters.error)); return; }
-      let samples = visit.pages.get(page);
-      if (!samples) {
-        samples = bedTransmission(page, visit.waters.value);
-        visit.pages.set(page, samples);
-      }
+      const waters = readings.at({ address, moment: eye.time });
+      if (!waters) { waiting.add(address); return; }
+      if (!waters.ok) { faults.add(address + ' ' + answerWords(waters.error)); return; }
+      let sampled = pages.get(waters.value);
+      if (!sampled) pages.set(waters.value, sampled = new WeakMap());
+      let samples = sampled.get(page);
+      if (!samples) sampled.set(page, samples = bedTransmission(page, waters.value));
       if (!samples.ok) { faults.add(pictureKey + ' ' + answerWords(samples.error)); return; }
       if (samples.value.length) yield { address: placeKey({ ...place.value, thing: 'clear' }), frame, patch, samples: samples.value };
     },
@@ -109,10 +78,7 @@ export function openClearOverlay(host: WorldHost): OpenWorld {
     roots: ['clear'],
     begin(request) {
       active = clearViewMode(request.debug.system);
-      for (const [address, visit] of visits) {
-        if (active !== 'thickness' || request.time !== visit.asked.moment || !seen.has(address)) visits.delete(address);
-      }
-      if (active !== 'thickness') { stop?.(); stop = undefined; }
+      readings.begin(active === 'thickness');
       seen.clear();
       selected.length = 0;
       waiting.clear();

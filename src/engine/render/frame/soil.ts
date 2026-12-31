@@ -1,7 +1,7 @@
 import { STORE, faceOf, onFace } from '../../../core/math/geometry/cube';
 import { NONE } from '../../../core/physics/matter/types';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
-import { BOUNDS_WORDS, raisedM, reliefBounds, soilsPresent } from '../ground/relief';
+import { BOUNDS_WORDS, reliefBounds, soilsPresent } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
 import { ACROSS, BORDER, EDGES_AT, GROUND_SIDE as SIDE, HEADER, RELIEF_AT, SHELL_AT, SOILS_AT, allCovered } from '../matter/surface/soil';
 import type { FlatScene } from '../debug-picture/scene';
@@ -10,7 +10,7 @@ import type { FrameReading } from '../level/world';
 export interface SoilBatch {
   address: string;
   names: readonly string[];
-  law?: { readonly id: string; readonly radiusM: number };
+  law?: { readonly id: string; readonly radiusM: number; readonly painted?: true };
   missing?: string;
   ranges: { first: number; count: number }[];
   firstPage: number;
@@ -82,10 +82,10 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
     if (!parts.ok || !parts.value.body) { reading.faults.push('Supply a body key for ' + item.address); continue; }
     const address = placeKey({ ...parts.value, ground: undefined });
     const frame = scene.patches.words[start * scene.patches.stride + 7]!;
-    const key = address + ':' + page.names.join('/') + ':' + (page.law ?? '');
+    const key = address + ':' + page.names.join('/') + ':' + (page.law ?? '') + (page.painted ? '*' : '');
     let group = groups.get(key);
     if (!group) {
-      group = { batch: { address, names: page.names, ...page.law && { law: { id: page.law, radiusM: page.radiusM } }, frame, ranges: [], firstPage: 0, pages: 0, vertices: 0 }, blocks: [] };
+      group = { batch: { address, names: page.names, ...(page.law || page.painted) && { law: { id: page.law ?? '', radiusM: page.radiusM, ...page.painted && { painted: true as const } } }, frame, ranges: [], firstPage: 0, pages: 0, vertices: 0 }, blocks: [] };
       groups.set(key, group);
     }
     const { batch, blocks } = group;
@@ -151,7 +151,7 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
           const share = soil.floats[at + RELIEF_AT + 1]!, raised = !allCovered(soil.words[at + EDGES_AT]!);
           const nodeM = Math.hypot(...page.pointsM[0]!);
           soil.floats.set([raised ? share * Math.min(0, page.relief[0]!) : 0, raised ? share * Math.max(0, page.relief[1]!) : 0,
-            nodeM - page.radiusM - page.relief[BOUNDS_WORDS + STORE + 1]! + raisedM(page.relief), page.radiusM], at + SHELL_AT);
+            nodeM - page.radiusM - page.relief[BOUNDS_WORDS + STORE + 1]!, page.radiusM], at + SHELL_AT);
           soil.dirty(at + RELIEF_AT, at + SHELL_AT + 4);
         } else if (envelope.some((value, i) => relief.floats[start + i] !== value)) {
           relief.floats.set(envelope, start);

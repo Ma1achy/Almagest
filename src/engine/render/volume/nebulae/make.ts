@@ -7,6 +7,7 @@ import { mixAsk, mixOf } from '../../../../makers/cosmos/galaxy/physics/nebular/
 import { octWrap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/octa';
 import { frontOf, type FrontAsk } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front/ask';
 import { HiiChannel as Hii, packFrontMap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front/map';
+import { ALPHA_B, PC_CM } from '../../../../makers/cosmos/galaxy/physics/gas/light/ionisation';
 import { f32ToF16Bits } from '../../../../makers/cosmos/galaxy/types';
 import { NEBULA_FORM, type FrontShape, type Mapped, type Words } from './contract';
 
@@ -36,7 +37,8 @@ export function makeFront(ask: FrontAsk, n: number): Mapped<FrontShape> {
     }
     if (l) down += side + 2;
   }
-  return { form: NEBULA_FORM.front, texels: new Uint32Array(halves.buffer), n, widest: maxR / meanR, meanPc: meanR, holds: front.solid.reduce((sum, solid, i) => sum + solid * front.absorbed[i]!, 0), edge: [ask.edge, ask.mean, ask.meanLow] };
+  return { form: NEBULA_FORM.front, texels: new Uint32Array(halves.buffer), n, widest: maxR / meanR, meanPc: meanR, holds: front.solid.reduce((sum, solid, i) => sum + solid * front.absorbed[i]!, 0), edge: [ask.edge, ask.mean, ask.meanLow], clouds: ask.clouds,
+    thinCm3: Math.sqrt(front.qH / (ALPHA_B * (meanR * PC_CM) ** 3)) };
 }
 
 // source: e0d9805e3 kinds/remnant/population.ts, every death and wind of the census with the shells it left

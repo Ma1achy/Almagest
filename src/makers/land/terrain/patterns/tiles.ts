@@ -1,4 +1,5 @@
 import { mix } from './lib.ts';
+import { wetter } from './light.ts';
 import { MOST_SOILS, type Exposed } from './exposed.ts';
 export interface Site { x: number; y: number; z: number;   slope: number; gx: number; gy: number;    k: number; fp: number;   at: number; z0: number; cut: number;   solid: boolean;   up: number;   nx: number; ny: number; nz: number;
     observe?: { form(id: string, why: string): void; depth(thickM: number): void };
@@ -36,6 +37,7 @@ export function stain(S: Out, { loss, of }: Film, t: number): void {
   cover(S.part, of, 1 - Math.exp(-t * (loss[0]! + loss[1]! + loss[2]!) / 3));
   S.r *= Math.exp(-t * loss[0]!); S.g *= Math.exp(-t * loss[1]!); S.b *= Math.exp(-t * loss[2]!);
 }
+export const wetted = (dry: number, wet: number): number => mix(dry, wetter(dry), wet);
 export interface Shape {    roof?(x: number, y: number): number;   steep?: number; base(x: number, y: number, fp: number): number; matter(q: Site, s: Out, heightOnly?: boolean): void }
 export const blank = (): Out => ({ h: 0, r: 0.2, g: 0.2, b: 0.2, a: 1, f0: 0.04, wet: 0, soft: 0, open: 1, lost: 0, metal: 0, day: 0, part: new Float64Array(MOST_SOILS) });
 export const reset = (s: Out): Out => { s.h = 0; s.a = 1; s.f0 = 0.04; s.wet = 0; s.soft = 0; s.open = 1; s.lost = 0; s.metal = 0; s.day = 0; s.part.fill(0); return s; };

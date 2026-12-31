@@ -8,7 +8,7 @@ import { lieOf } from '../../../makers/land/planet-sites/made/placed';
 import type { DissolvedMatter } from '../../../makers/land/waters/light/optics';
 
 export interface PlacedWater {
-  readonly windMS?: number;
+  readonly windMS?: readonly [eastMS: number, northMS: number];
   readonly matter?: DissolvedMatter;
   readonly level: 'sea' | 'pool';
   readonly bedM: (direction: Vector3, cellM: number) => number;
@@ -28,5 +28,5 @@ export function imaginedWater({ land, radiusM }: Sphere): PlacedWater | undefine
   const { sea: { chl, cdom, silt, chalk }, dyes, milk, wind } = seaSeen(seaOf(id));
   // source: makers/life/alien-seas/places.json, the dyes of a purple sea are the three bands of light/optics.ts at their full share
   const matter = { chlorophyllMgM3: chl, cdomPerM: cdom, siltGM3: silt, chalkPerM: chalk + milk, anoxicPurpleShare: dyes.length ? 1 : 0 };
-  return { level: 'sea', matter, windMS: wind, bedM, levelM: () => 0 };
+  return { level: 'sea', matter, windMS: [wind, 0], bedM, levelM: () => 0 };
 }

@@ -3,6 +3,7 @@ import { bunches, type Put } from '../../../makers/life/flora/pack';
 import { holdCover } from '../../../engine/simulate/life/tree/detail';
 import { Mesh, sat } from '../../../makers/life/flora/kit';
 import { FORMS, gone, made, plain } from '../../../makers/life/flora/herbs/slots';
+import { outlined } from '../../../makers/life/flora/herbs/outline';
 import { PLANT, type PlantId } from '../../../makers/life/flora/herbs/records';
 
 const SLOTS = 4, VEINS_AT = 7;
@@ -18,9 +19,9 @@ function split(M: Mesh, slot: (mat: number) => number): { mesh: Mesh; slots: num
   }
   return { mesh: out, slots };
 }
-export function library(id: PlantId, far: number): Made {
+export function library(id: PlantId, far: number, most = Infinity): Made {
   const own = PLANT[id].slots, veins = new Uint32Array(1), forms = Array.from({ length: FORMS }, (_, form) => {
-    const { mesh, paints } = made(id, form, far);
+    const { mesh: grown, paints } = made(id, form, far), mesh = most < Infinity ? outlined(grown, most) : grown;
     paints.paints.forEach((p, i) => { const s = own.findIndex(o => o.name === plain(paints.names[i]!)); if (s >= 0 && s < SLOTS) veins[0]! |= (p.vein ?? 0) << 8 * s | Math.min(p.nv ?? 8, 31) << 8 * s + 3; });
     if (far > 1) holdCover(mesh, made(id, form, 1).mesh, true);
     const q = split(mesh, m => Math.max(0, own.findIndex(s => s.name === plain(paints.names[m]!)))), c = q.mesh.c.a;

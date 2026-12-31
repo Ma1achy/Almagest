@@ -5,11 +5,6 @@ struct SkySlice { rowStart: u32, rows: u32 }
 @group(0) @binding(14) var<uniform> skySlice: SkySlice;
 
 var<private> placeLevel: u32;
-fn acrossM(texels: vec2f) -> vec2f {
-  let du = pagePlace.du;
-  let dv = pagePlace.dv;
-  return vec2f(texels.x * dv.y - texels.y * du.y, texels.y * du.x - texels.x * dv.x) / (du.x * dv.y - du.y * dv.x);
-}
 fn facetAltitudeM(page: u32, uv: vec2f) -> f32 {
   let at = max(uv, vec2f(0.0)) * (f32(SOIL_SIDE) / RELIEF_CELLS);
   let square = min(vec2u(at), vec2u(u32(SOIL_SIDE) - 1u));
@@ -66,7 +61,7 @@ fn sunReaches(page: u32, uv: vec2f, wide: f32, sun: vec3f) -> f32 {
 fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u32) -> SkySeen {
   var returned = vec4f(0.0);
   let baseM = pageAltitudeM(start, pagePlace.uv);
-  let radiusM = pages[start].shell.w;
+  let radiusM = pages[start].shell.w + baseM;
   var hidden = 0.0;
   for (var way = 0u; way < 8u; way++) {
     let angle = f32(way) * 0.78539816;
@@ -144,12 +139,9 @@ const SKY_KNOWN = 0x800000u;
       let level = offsetM - up * (dot(offsetM, face.normal) / dot(up, face.normal));
       placeLevel = pages[page].tile.y;
       pagePlace.met = true;
-      pagePlace.basis = pageBasis(up);
-      let normal = inBasis(pagePlace.basis, face.normal);
-      pagePlace.du = acrossGround(slopes[0], normal);
-      pagePlace.dv = acrossGround(slopes[1], normal);
       let middle = (nodeUV(nodes.x) + nodeUV(nodes.y) + nodeUV(nodes.z)) / 3.0;
       pagePlace.uv = clamp(middle + vec2f(dot(slopes[0], level), dot(slopes[1], level)), vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
+      standOver(page, up, face.altitudeM);
       let body = atmosphere(pages[page].body);
       var suns: array<vec3f, RETURN_SUNS>;
       for (var star = 0u; star < min(body.stars, 23u); star++) {
@@ -172,5 +164,5 @@ const SKY_KNOWN = 0x800000u;
 fn apartToEye(vertex: u32) -> vec3f {
   let p = vertices[vertex];
   let v = views[p.frame];
-  return ((v.origin - p.high) + (v.residual - p.low) + v.shift * v.back) * v.metres;
+  return (apart(v.origin, v.residual, p.high, p.low, v.spare) + v.shift * v.back) * v.metres;
 }

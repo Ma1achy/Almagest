@@ -31,14 +31,15 @@ export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep,
   for (const { first, count } of sent) {
     const across = [count * blocks, blocks] as const;
     const buffers = (run: number, tiles = packed.tileData) => [composeUniformWords(packed, first, count, stride, phase, stride > 1 ? 'next' : 'all', round, reading, { run, runs }), packed.views, tiles, packed.primitives,
-      packed.cloudBricks, spaces, packed.surfaceHits, walked, packed.volumeStore];
-    for (let run = 0; run < runs; run++) spaces = drawNative(edit(composeCode(body, 'body')), buffers(run, crowded), across, 2, 5);
-    walked = drawNative(edit(composeCode(deep, 'deep')), buffers(runs), across, 2, 7);
+      spaces, packed.surfaceHits, walked, packed.volumeStore];
+    for (let run = 0; run < runs; run++) spaces = drawNative(edit(composeCode(body, 'body')), buffers(run, crowded), across, 2, 4);
+    walked = drawNative(edit(composeCode(deep, 'deep')), buffers(runs), across, 2, 6);
   }
   return walked;
 }
 
-export const immediate = (code: string) => code.replace('if (s0.x == gridStopM)', 'if (false)');
+export const immediate = (code: string) => code.replace('gridSlot = surfCount;', '')
+  .replace('RaySurface(vec3f(0.0), s4.xyz', 'RaySurface(surface_grid[sBase + 2u].xyz + surface_grid[sBase + 3u].xyz, s4.xyz');
 
 /** The whole picture of what the rays gathered. Without `ground` for rays that have added the light of the surfaces themselves. */
 export function finish(scene: LightScene, walked: Float32Array, stride = 1, ground = true, view?: FlatView) {

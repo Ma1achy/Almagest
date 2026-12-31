@@ -1,5 +1,5 @@
 import { lightSpeedUmS } from '../../../core/physics/constants';
-import { CONE_XYZ, coneOf } from '../../../core/physics/light/filters/cones';
+import { CONE_XYZ, throughCones } from '../../../core/physics/light/filters/cones';
 import { W_M2_HZ_PER_NMGY } from '../../../core/physics/light/planck';
 import type { ObsState } from '../../../makers/cosmos/galaxy/obs';
 import { SURVEY_PRESETS } from '../../../makers/cosmos/galaxy/spectrum/spectra';
@@ -29,8 +29,6 @@ export function lightAsked(record: InstrumentRecord, page: ObsState | undefined)
   if (record.bandWavelengthsUm) return Object.assign(asked, { surveyPreset: 'custom_lambda', bandWavelengthsUm: [...record.bandWavelengthsUm] });
   return Object.assign(asked, { bandIds: [...hardware.human_eye], bandWavelengthsUm: DEFAULT_VISIBLE_BANDS.map(({ wavelengthUm }) => wavelengthUm) });
 }
-
-const throughCones = ({ filters }: Channels['bands']) => !!filters?.every(({ id }) => coneOf(id) >= 0);
 
 export function lightBands({ bands, wm2PerNmgy }: Channels): readonly LightBand[] {
   if (throughCones(bands)) return DEFAULT_VISIBLE_BANDS;

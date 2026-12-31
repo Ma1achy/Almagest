@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { weightOf } from '../../../../../src/engine/render/picture/tile-lists.gpu';
-import { BATCH_LATE_MS, FIRST_RAYS, liveRaysPerFrame, passesOf, raySweeps, raysPerTile, TileBatch, tileSpread, type SentTiles } from '../../../../../src/engine/render/picture/work-bounds';
+import { BATCH_LATE_MS, finenessOf, FIRST_RAYS, liveRaysPerFrame, passesOf, raySweeps, raysPerTile, TileBatch, tileSpread, type SentTiles } from '../../../../../src/engine/render/picture/work-bounds';
 
 const TILE_PX = 16, GUARD_MS = 100, ESTIMATE = liveRaysPerFrame(0, 4, 2);
 interface Size { readonly across: number; readonly down: number }
@@ -105,6 +105,70 @@ it('sends a tile with thousands of entries alone, and tells its weight', () => {
   expect(batch.next(3, 397, 16, ESTIMATE, weight).count).toBeGreaterThan(1);
   expect(passesOf({ first: 0, count: 5 }, 16, weight).map(({ count }) => count)).toEqual([2, 1, 2]);
   expect(batch.next(0, 400, 16, ESTIMATE, () => Infinity).count).toBe(1);
+});
+
+it('stays under the guard where each finer sweep is up to twice as dear, and the rounds twice as dear again', () => {
+  for (const stands of [false, true]) {
+    const batch = opened(), waiting: { sent: SentTiles; ms: number }[] = [];
+    let worst = 0;
+    for (const [round, stride, rays, rayMs] of [[0, 16, 'missing', .12], [0, 8, 'missing', .2], [0, 4, 'missing', .38], [0, 4, 'next', .4], [1, 4, 'next', .8]] as const) {
+      const perTile = raysPerTile(TILE_PX, stride);
+      for (let first = 0; first < 2280;) {
+        batch.comes({ fineness: finenessOf({ stride, rays }, round), tiles: 2280, stands });
+        const sent = batch.next(first, 2280 - first, perTile, ESTIMATE), ms = 4 + rayMs * sent.count * perTile;
+        worst = Math.max(worst, ms);
+        waiting.push({ sent, ms });
+        if (waiting.length > 3) { const done = waiting.shift()!; batch.told(done.sent, [done.ms]); }
+        first += sent.count;
+      }
+    }
+    expect(worst).toBeLessThan(BATCH_LATE_MS + 15);
+  }
+});
+
+/** The frames a standing eye waits until each pixel has its ray, and the longest of them. */
+function standing(chip: Chip, worlds = false, volumes = true, late = 3, { across, down }: Size = large) {
+  const batch = new TileBatch(true), tiles = across * down, spread = tileSpread(tiles), waiting: { told: SentTiles; ms: number }[] = [];
+  batch.open('here', volumes, worlds);
+  const cost = (i: number) => { const tile = i * spread % tiles; return chip.tileMs((tile % across + .5) / across, (Math.floor(tile / across) + .5) / down) / 16; };
+  const batchMs: number[] = [];
+  const sweeps = raySweeps(tiles, TILE_PX, 4, perTile => batch.room(perTile, ESTIMATE));
+  let rays = 0;
+  for (let phase = 0, first = 0; phase < sweeps.length;) {
+    const sent: SentTiles[] = [];
+    let ms = chip.baseMs, more = true;
+    while (more && phase < sweeps.length) {
+      const used = sent.reduce((sum, one) => sum + one.rays, 0);
+      batch.comes({ fineness: finenessOf(sweeps[phase]!, 0), tiles, stands: true });
+      if (sent.length && batch.leaves(16, ESTIMATE, sent) < used / 4) break;
+      const { stride, share } = sweeps[phase]!, perTile = raysPerTile(TILE_PX, stride), one = batch.next(first, tiles - first, perTile, ESTIMATE, undefined, sent);
+      sent.push(one);
+      for (let i = first; i < first + one.count; i++) ms += cost(i) * perTile;
+      rays += one.count * perTile * share;
+      first += one.count;
+      more = first === tiles && batch.timed;
+      if (first === tiles) { first = 0; phase++; }
+    }
+    batchMs.push(ms);
+    waiting.push({ told: { ...sent[0]!, rays: sent.reduce((sum, one) => sum + one.rays, 0), count: sent.reduce((sum, one) => sum + one.count, 0) }, ms });
+    if (waiting.length > late) { const done = waiting.shift()!; batch.told(done.told, [done.ms]); }
+  }
+  return { rays, batchMs };
+}
+
+describe('a standing eye', () => {
+  const wait = { tileMs: () => .02, baseMs: 7 };
+  it.each(Object.entries({ sky, giant, giantAllOver, farGiant, galaxy, ground, wait }))('gets a ray in every pixel before %s, and no frame of rays is late', (_, chip) => {
+    for (const worlds of [false, true]) {
+      const { rays, batchMs } = standing(chip, worlds);
+      expect(rays).toBe(2280 * 256);
+      expect(Math.max(...batchMs)).toBeLessThanOrEqual(BATCH_LATE_MS + 5);
+    }
+  });
+  it('has them within eighty frames beside a world where rays are cheap, though a pass waits for its slowest ray, and within twelve in an empty sky', () => {
+    expect(standing(sky, false, false).batchMs.length).toBeLessThanOrEqual(12);
+    expect(standing(wait, true).batchMs.length).toBeLessThanOrEqual(80);
+  });
 });
 
 it('does not hear of a view that is gone', () => {

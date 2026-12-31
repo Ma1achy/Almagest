@@ -4,10 +4,10 @@ import { FlatGround, SIDE, type Patch } from '../../../../../../../src/session/t
 import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/page/maker';
 import { over, patchFrom, picture } from '../ground/under';
 
-it('restricts a complete family to its parent and leaves the original height under an unfinished family', () => {
+it('restricts a complete family without texels to its parent and leaves the original height under an unfinished family', () => {
   const radiusM = 10000, view = over([1, 0, 0], 12000, radiusM);
   const measure = (omit: number) => {
-    const ground = new FlatGround({ seed: 2, gravity: 1, oldestGyr: 1 }, radiusM, () => {}, {
+    const ground = new FlatGround({ seed: 2, gravity: 1, oldestGyr: 1, planet: { giant: {} } } as never, radiusM, () => {}, {
       stop() {}, ask(job, done) {
         const q = (job.i & 1) + 2 * (job.j & 1);
         if (job.level > 1 || job.level && q === omit) return;

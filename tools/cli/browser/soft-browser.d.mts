@@ -7,3 +7,4 @@ export function chipBrowser(type: BrowserType, options?: { args?: string[] }): P
 export function openBrowser(type: BrowserType, options?: { args?: string[] }): Promise<Browser>;
 export function softBrowser(chromium: BrowserType, options?: { args?: string[]; log?: (line: string) => void }): Promise<Browser>;
 export function guarded(shell: string, dir: string): { run: string; said: string; watch(each: (line: string) => void): { heard(): boolean; end(): void } };
+export function withLlvm(shell: string, library?: string, store?: string): string;

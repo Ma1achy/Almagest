@@ -42,6 +42,7 @@ export interface Substance {
   metal?: { n: readonly number[]; k: readonly number[] };
   lossPerM?: readonly number[];
   scatterPerM?: number;
+  sheetM?: Metres;
   index: number;
   inertia: ThermalInertiaJPerM2KRootS;
   body: SolidBody;

@@ -5,6 +5,7 @@ import { AU, SUN_KG, type Host, type TiltedRing } from '../../../universe/system
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import { laplaceRadiusM, laplaceTiltRad } from '../../../universe/systems/orbits/laplace';
 import { interp } from '../../../core/math/table';
+import { linearRgb, reflectanceAt, type LinearRgb } from '../../../core/physics/light/colour/crossing';
 import { noise, step } from './systems';
 
 export const TILT_ROWS = 400, TILT_TEXELS = 3;
@@ -20,15 +21,15 @@ function ringlets(r: TiltedRing): (a: number) => number {
   const y = x.map(a => { let t = r.depth * Math.exp(r.rough * noise((a - r.a0) / (wide / 9), r.seed, 7, .72)) * step(a, r.a0 + 3 * e, e) * step(-a, -r.a1 + 3 * e, e); for (const [from, to] of r.gaps ?? []) t *= 1 - .995 * step(a, from, .002) * step(-a, -to, .002); return t; });
   return a => interp(a, x, y);
 }
-const SPECTRUM = [[.06708, -.16759, 1.10051], [-.20686, 1.3485, -.14164], [.96174, -.06155, .09981]] as const;
-export function reflects(rgb: readonly number[], sums: Sums): [number, number, number] {
-  const s = SPECTRUM.map(m => m[0] * rgb[0]! + m[1] * rgb[1]! + m[2] * rgb[2]!), l = LAM.map(x => interp(x, [.44, .54, .62], s)); return sums.channels.map(c => c.reduce((a, w, i) => a + w * l[i]!, 0)) as [number, number, number];
+export function reflects(rgb: LinearRgb, sums: Sums): [number, number, number] {
+  const l = LAM.map(um => reflectanceAt(rgb, um));
+  return sums.channels.map(c => c.reduce((a, w, i) => a + w * l[i]!, 0)) as [number, number, number];
 }
 export function tiltRows(h: Host, r: TiltedRing, sums: Sums, seconds = 0): Float32Array<ArrayBuffer> {
   const out = new Float32Array(TILT_ROWS * 4 * TILT_TEXELS), deep = ringlets(r), g = new Dice(r.shade ?? r.seed), knots = Array.from({ length: 40 }, () => .04 * g.normal()), at = knots.map((_, i) => r.a0 + (r.a1 - r.a0) * i / 39), mid = .5 * (r.a0 + r.a1), [node, peri] = turning(h, mid, r.incl ?? 0, r.ecc ?? 0);
   for (let i = 0; i < TILT_ROWS; i++) {
     const a = r.a0 + (r.a1 - r.a0) * i / (TILT_ROWS - 1), tip = r.plane === 'laplace' ? laplaceTilt(h, a) * RAD : r.plane === 'free' ? (r.incl ?? 0) * RAD : 0, n = r.plane === 'free' ? (r.node ?? 0) * RAD + node * seconds : 0, w = (r.peri ?? 0) * RAD + peri * seconds, u = interp(a, at, knots), e = r.ecc ?? 0;
-    out.set([Math.sin(tip) * Math.cos(n), Math.sin(tip) * Math.sin(n), Math.cos(tip), deep(a), ...reflects(r.colour.map(c => Math.min(Math.max(c * (1 + u), .01), .97)), sums), r.dust, r.thick ?? 0, e * Math.cos(w), e * Math.sin(w), r.clump ?? 0], 12 * i);
+    out.set([Math.sin(tip) * Math.cos(n), Math.sin(tip) * Math.sin(n), Math.cos(tip), deep(a), ...reflects(linearRgb(...r.colour.map(c => Math.min(Math.max(c * (1 + u), .01), .97)) as [number, number, number]), sums), r.dust, r.thick ?? 0, e * Math.cos(w), e * Math.sin(w), r.clump ?? 0], 12 * i);
   }
   return out;
 }

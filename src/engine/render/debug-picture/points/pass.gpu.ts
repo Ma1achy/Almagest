@@ -6,7 +6,7 @@ import type { SurfaceRange } from '../../matter/surface/patches';
 import type { FrameLight } from '../light/index';
 import { Starlight } from '../light/starlight';
 import { NEAR_M, type FlatView } from '../view';
-import flat from '../pass.wgsl?raw';
+import { flat } from '../code';
 import srgb from '../../shaders/srgb.wgsl?raw';
 import points from './pass.wgsl?raw';
 

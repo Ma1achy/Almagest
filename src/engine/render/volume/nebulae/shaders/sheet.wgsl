@@ -99,6 +99,18 @@ fn rm_hot(a: f32, b: f32, len: f32) -> f32 {
   if (abs(a - b) < 1e-5) { return select(0.0, len, a <= 0.0 && a >= -RM_HOT); }
   return len * held / abs(a - b);
 }
+// source: tools/studies/remnants/remnant.cpp main(), a cloud that fills its shell, brighter to the middle; its whole over a ball of radius one is 1.5991
+const RM_FILL_WHOLE: f32 = 1.5991107;
+const RM_FILL_STEPS: u32 = 24u;
+fn rm_fill(k: RmMaps, p: vec3f) -> f32 {
+  let r = max(length(p), 1e-6);
+  let x = r / exp(rm_shape(k, neb_oct(p / r), 1u));
+  if (x > 1.1) { return 0.0; }
+  let phase = neb_row(k.off, NEBULA_MORE).xyz;
+  let broad = neb_stir(k.stir, p / 2.0 + phase, 0u).x;
+  let near = neb_stir(k.stir, p / 1.2 + phase.yzx, 0u).y;
+  return (1.0 - smoothstep(0.75, 1.0, x + 0.05 * near)) * exp(-1.3 * x * x) * max(0.1, 1.0 + 0.35 * broad) / RM_FILL_WHOLE;
+}
 struct RmSide { k: RmMaps, lag: f32, px: f32, oc: vec3f, dl: vec3f }
 fn rm_piece(o: ptr<function, RmSum>, e: RmSide, A: RmKnot, B: RmKnot, t0: f32, t1: f32, len: f32) {
   (*o).hot += rm_hot(A.f, B.f, len);
@@ -121,31 +133,43 @@ fn rm_side(k0: RmMaps, oc: vec3f, dl: vec3f, pixel: f32, ta: f32, tb: f32) -> Rm
   let fold = 10.0 * 3.5449077 / k0.shape_n * k0.slope * 8.0;
   var t = ta;
   var e = RmSide(k0, k0.behind, max(t, 0.0) * pixel, oc, dl);
-  var A = rm_knot(k0, oc + t * dl, e.px);
   var o = RmSum(vec4f(0.0), 0.0);
-  for (var k = 1u; k < RM_KNOTS && t < tb; k++) {
+  var A: RmKnot;
+  for (var k = 0u; k < RM_KNOTS && t < tb; k++) {
     e.px = max(t, 0.0) * pixel;
-    let d = sqrt(RM_PIXEL * e.px * e.px + A.wide);
-    let gap = min(abs(A.f), abs(A.f + e.lag));
-    let c = clamp(abs(dot(oc + t * dl, dl)) / A.r, 0.0, 1.0);
-    var h = max(RM_STRIDE * max(0.45, 1.0 - 2.0 * e.px / A.r) * gap / (c + RM_LEAN * sqrt(1.0 - c * c)), min(1.8 * max(e.px, d), 0.08 * A.r));
-    h = max(h, (tb - t) / f32(RM_KNOTS - k) * clamp((f32(k) - RM_PRESS) / (f32(RM_KNOTS) - 1.0 - RM_PRESS), 0.0, 1.0));
-    let u = min(tb, t + h);
+    var d = 0.0;
+    var u = t;
+    if (k > 0u) {
+      d = sqrt(RM_PIXEL * e.px * e.px + A.wide);
+      let gap = min(abs(A.f), abs(A.f + e.lag));
+      let c = clamp(abs(dot(oc + t * dl, dl)) / A.r, 0.0, 1.0);
+      let h = max(RM_STRIDE * max(0.45, 1.0 - 2.0 * e.px / A.r) * gap / (c + RM_LEAN * sqrt(1.0 - c * c)), min(1.8 * max(e.px, d), 0.08 * A.r));
+      u = min(tb, t + max(h, (tb - t) / f32(RM_KNOTS - k) * clamp((f32(k) - RM_PRESS) / (f32(RM_KNOTS) - 1.0 - RM_PRESS), 0.0, 1.0)));
+    }
     let B = rm_knot(k0, oc + u * dl, e.px);
+    if (k == 0u) { A = B; continue; }
     let close = 3.0 * (max(e.px, d) + e.lag) + fold;
     var P = A;
     var Q = B;
     var tp = t;
     var tq = u;
-    for (var i = 0u; i < RM_CLOSE && P.f * Q.f < 0.0 && tq - tp > close; i++) {
-      let at = mix(tp, tq, P.f / (P.f - Q.f));
-      let off = select(-1.0, 1.0, tq - at > at - tp) * min(0.4 * close, 0.3 * (tq - tp));
-      let m = clamp(at + off, mix(tp, tq, 0.05), mix(tp, tq, 0.95));
-      let C = rm_knot(k0, oc + m * dl, e.px);
-      if (C.f * P.f > 0.0) { rm_piece(&o, e, P, C, tp, m, m - tp); P = C; tp = m; }
-      else { rm_piece(&o, e, C, Q, m, tq, tq - m); Q = C; tq = m; }
+    for (var i = 0u; i <= RM_CLOSE; i++) {
+      let whole = i == RM_CLOSE || P.f * Q.f >= 0.0 || tq - tp <= close;
+      var near = P;
+      var far = Q;
+      var t0 = tp;
+      var t1 = tq;
+      if (!whole) {
+        let at = mix(tp, tq, P.f / (P.f - Q.f));
+        let off = select(-1.0, 1.0, tq - at > at - tp) * min(0.4 * close, 0.3 * (tq - tp));
+        t1 = clamp(at + off, mix(tp, tq, 0.05), mix(tp, tq, 0.95));
+        far = rm_knot(k0, oc + t1 * dl, e.px);
+        if (far.f * P.f > 0.0) { P = far; tp = t1; }
+        else { near = far; far = Q; t0 = t1; t1 = tq; Q = near; tq = t0; }
+      }
+      rm_piece(&o, e, near, far, t0, t1, t1 - t0);
+      if (whole) { break; }
     }
-    rm_piece(&o, e, P, Q, tp, tq, tq - tp);
     t = u;
     A = B;
   }
@@ -182,10 +206,18 @@ fn neb_sheet(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let column = exp(-0.5 * nn / wide2) / (6.2831853 * wide2);
     for (var i = 0u; i < count; i++) {
       let a = from_t + f32(i) * piece;
-      lit.emission[i] += wind * (column * (neb_cdf(a + piece - ts, sqrt(wide2)) - neb_cdf(a - ts, sqrt(wide2))) / piece);
+      lit.emission[i] += (1.0 - show) * wind * (column * (neb_cdf(a + piece - ts, sqrt(wide2)) - neb_cdf(a - ts, sqrt(wide2))) / piece);
     }
   }
   if (show <= 0.0 || nn >= hi * hi) { return lit; }
+  if (blows) {
+    let first = max(ts - h1, 0.0);
+    let dt = (ts + h1 - first) / f32(RM_FILL_STEPS);
+    for (var i = 0u; i < RM_FILL_STEPS; i++) {
+      let t = first + (f32(i) + neb_draw) * dt;
+      lit.emission[min(u32(max(t - from_t, 0.0) / piece), count - 1u)] += wind * (show * rm_fill(k, oc + t * d) * dt / piece);
+    }
+  }
   let lo = max(size.y - room - select(0.0, RM_HOT, any(hot > vec3f(0.0))), 0.0);
   let h0 = sqrt(max(lo * lo - nn, 0.0));
   for (var half = 0u; half < 2u; half++) {

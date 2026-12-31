@@ -3,12 +3,17 @@ import { sat, scale } from '../../../../../makers/land/terrain/noise';
 import { HEIGHT_CHANNELS } from '../../../../../makers/land/surfaces/relief/height.ts';
 import { BRIGHT, painted, molten, type MadeSheet } from '../../../../../makers/land/planet-sites/made/index';
 import type { Matter, World } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { PAINT_UM } from '../../../../../core/physics/matter/substances/paint';
+import { MIXTURES, isMixture, type Mixture } from '../../../../../core/physics/matter/substances/tables/mixtures';
+import { intimateSent } from '../../../../../core/physics/matter/substances/tables/minerals/light';
+import { reflectance, type Substance } from '../../../../../makers/land/planet-sites/land/spectra';
+import { unmix } from '../../../../../makers/land/terrain/patterns/exposed';
 import { madeWarmthK } from '../ground/surface-fields';
 
 export interface MadeNode { warmthK: number; lavaShare: number; lava: boolean; ch?: Float64Array; chOff: number }
 
 export function madeMatter(w: World, made: NonNullable<World['made']>, page: object, up: Vector3, h: number, tan: number, texel: number,
-  names: readonly string[], soil: Matter): MadeNode {
+  names: readonly (Substance | Mixture)[], soil: Matter): MadeNode {
   const lava = molten(made.kind);
   if (made.colour && 'c' in page && !painted(made)) {
     const ch = (page as MadeSheet).c, chOff = 4 * made.channels;
@@ -24,15 +29,13 @@ export function madeMatter(w: World, made: NonNullable<World['made']>, page: obj
     soil.loose = sat(1 - Math.min(1, tan * 0.8 + (g.rough > 0.35 ? 0.3 : 0)));
     return { warmthK: madeWarmthK(made, up, ch, chOff), lavaShare: lava ? sat(ch[chOff + HEIGHT_CHANNELS.b]!) : 0, lava, ch, chOff };
   }
-  const { warm, sent } = page as { warm?: Float32Array; sent?: Float32Array };
+  const { warm, sent, soils } = page as { warm?: Float32Array; sent?: Float32Array; soils?: Uint8Array };
   const warmthK = warm?.[4] ?? (lava ? 1200 : 200), lavaShare = lava ? sat((warmthK - 700) / 900) : 0;
   soil.share.fill(0);
-  if (sent) {
-    const r = sat(sent[12]!), g = sat(sent[13]!), b = sat(sent[14]!), sum = r + g + b || 1;
-    soil.share[0] = (1 - lavaShare) * (r / sum);
-    if (names.length > 1) soil.share[1] = (1 - lavaShare) * (g / sum);
-    if (names.length > 2) soil.share[2] = (1 - lavaShare) * (b / sum);
-    if (names.length > 3) soil.share[3] = lavaShare;
+  if (soils?.length === 9 * names.length) names.forEach((_, q) => { soil.share[q] = soils[4 * names.length + q]! / 255; });
+  else if (sent) {
+    const colours = names.map(name => PAINT_UM.map(um => isMixture(name) ? intimateSent(MIXTURES[name].of, um) : reflectance(name, um)));
+    unmix([sent[12]!, sent[13]!, sent[14]!], colours).forEach((part, i) => { if (i < names.length) soil.share[i] = part; });
   } else soil.share[0] = 1;
   soil.loose = sat(1 - Math.min(1, tan));
   return { warmthK, lavaShare, lava, chOff: 0 };

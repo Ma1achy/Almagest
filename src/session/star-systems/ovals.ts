@@ -8,7 +8,7 @@ import { placeKey, placeParts } from '../../universe/address/place-key';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
 import type { Moment } from '../../universe/time/clock';
 import type { Axes, SceneOrbits } from './placement';
-import { SystemReading } from './births/reading';
+import { DatedReading } from '../../universe/address/readings';
 
 export async function magnetismAt(take: Take, asked: PlaceAsked): Promise<Answer<BodyEnvironment>> {
   const magnetism = await take('magnetism');
@@ -20,7 +20,7 @@ export async function magnetismAt(take: Take, asked: PlaceAsked): Promise<Answer
 export type BodyOval = (id: string, axes: Axes, inScene: SceneOrbits['flip']) => Sphere['aurora'];
 
 export class DatedOvals {
-  private readonly bodies = new BoundedMap<string, SystemReading<BodyEnvironment>>(128);
+  private readonly bodies = new BoundedMap<string, DatedReading<BodyEnvironment>>(128);
 
   constructor(private readonly read: (asked: PlaceAsked) => Promise<Answer<BodyEnvironment>>,
     private readonly settled: (answer: Answer<BodyEnvironment>) => void) {}
@@ -31,7 +31,7 @@ export class DatedOvals {
     const { galaxy, star } = parts.value;
     return (body, [x, y, z], inScene) => {
       const address = placeKey({ galaxy, star, body });
-      const row = this.bodies.getOrMake(address, () => new SystemReading());
+      const row = this.bodies.getOrMake(address, () => new DatedReading());
       const result = row.at(moment, () => this.read({ address, moment }), this.settled);
       report?.(result);
       if (!result?.ok || result.value.kind !== 'world') return;

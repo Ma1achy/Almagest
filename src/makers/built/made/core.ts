@@ -34,15 +34,19 @@ export interface World {
   middle: Vector3; radiusM: number; turn: readonly number[]; kind: 'living' | 'bare' | 'ice';
   seed: number; air: number; cloud: number; sea: number; towns: number; sent: readonly number[];
 }
+export interface RingWorld {
+  middle: Vector3; axis: Vector3; radiusM: number; wideM: number; wallM: number; clearAt: Vector3; clearM: number;
+  seed: number; air: number; cloud: number; sea: number; towns: number;
+}
 
 interface Core {
   memory: WebAssembly.Memory; room(n: number): number; waves(): number; at(): number; size(): number; grown(): number;
   about(): number; shapes(): number; places(): number; stuff(): number; turns(): number;
-  suns(): number; lamps(): number; points(): number; worlds(): number; fumes(): number;
+  suns(): number; lamps(): number; points(): number; worlds(): number; fumes(): number; rings(): number;
   runs(each: number): number; run(i: number, from: number, to: number, cell: number): number;
   skin(i: number, from: number, nth: number, u: number, w: number, foot: number, low: number, high: number): number;
 }
-const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), '29f292afde4f');
+const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), 'eacc70688090');
 export const MADE_MAKER = core.version;
 export const madeHere = (onHere?: () => void): boolean => core.here(onHere);
 export const madeSoon = () => core.soon();
@@ -133,6 +137,11 @@ export const worldsOf = (line: Line): World[] =>
   list(wide(line, c => c.worlds()), 27, r => ({
     middle: r.v3(), radiusM: r.n(), turn: r.some(9), kind: (['living', 'bare', 'ice'] as const)[r.n()]!,
     seed: r.n(), air: r.n(), cloud: r.n(), sea: r.n(), towns: r.n(), sent: r.some(8),
+  }));
+export const ringsOf = (line: Line): RingWorld[] =>
+  list(wide(line, c => c.rings()), 18, r => ({
+    middle: r.v3(), axis: r.v3(), radiusM: r.n(), wideM: r.n(), wallM: r.n(), clearAt: r.v3(), clearM: r.n(),
+    seed: r.n(), air: r.n(), cloud: r.n(), sea: r.n(), towns: r.n(),
   }));
 export function fumesOf(line: Line): Uint32Array<ArrayBuffer>[] {
   const w = new Uint32Array(asked(line, c => c.fumes())), out: Uint32Array<ArrayBuffer>[] = [];

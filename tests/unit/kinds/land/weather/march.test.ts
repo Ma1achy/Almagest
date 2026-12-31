@@ -1,16 +1,12 @@
 import { expect, it } from 'vitest';
+import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
 import { succeeded } from '../../../../../src/core/result';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
-import type { CloudColumn } from '../../../../../src/engine/render/volume/clouds/gives';
-import type { CloudSpace } from '../../../../../src/engine/render/volume/clouds/samples';
+import type { VolumeBoundRecord, VolumeSpace } from '../../../../../src/engine/render/volume/march/layout';
 
 const radiusM = 6e6;
-const sky: CloudColumn = {
-  surfaceM: radiusM, cellM: 10, topM: 100, boundariesM: [0, 100], up: [0, 0, 1],
-  sample: () => ({ waterKgM3: 3e-4, iceShare: 0, extinctionPerKm: 45, dustOpticalDepth: 0, cover: 1, rainPerKm: 0,
-    radiusUm: 10, refractiveIndex: 1.333 }),
-  incident: () => succeeded({ sun: [0, 0, 1], shadow: 0, skyNmgy: [0, 0, 0], directNmgy: [1, 1, 1], angularRadiusRad: 0 }),
-};
+const record = (maxExtinctionPerM: number): VolumeBoundRecord => ({ leastM: [0, 0, radiusM], sizeM: [1, 1, 1], maxExtinctionPerM, maxEmissionPerM: 0, minStepM: 0, up: [0, 0, 1], surfaceM: radiusM,
+  recordFirst: 0, recordCount: 1, lamps: [], flags: 0, maxSteps: 1, offsets: [], extras: [] });
 const frame = childFrame(universeFrame(), { id: 'body', kind: 'body', unitPc: PC_PER_KM / 1000 });
 
 it('uses the galaxy tree and returns its brick leases after the picture', async () => {
@@ -28,23 +24,21 @@ it('uses the galaxy tree and returns its brick leases after the picture', async 
   function picture() {
     slots.join(galaxy, store);
     const faults: string[] = [];
-    const cells = cloudLevels(new Map(), message => faults.push(message), slots);
+    const cells = cloudLevels(new Map(), message => faults.push(message), slots, false, undefined, visibleBands);
     const eye = { at: positionAt(frame, [0, 0, radiusM + 50]) } as import('../../../../../src/engine/render/level/world').Eye;
     const roots = [...cells.here({ address: galaxy, place: { galaxy, star: [0, 0, 0, 0, 24222], body: 'C5' },
-      own: frame, radiusM, clouds: { column: () => succeeded(sky), brick: () => expect.fail('Use the column for the lit brick') } }, eye)];
+      own: frame, radiusM, clouds: { column: () => expect.fail('Use the volume'), volume: () => succeeded(record(1)), brick: () => expect.fail('Use the volume') } }, eye)];
     expect([...tree.nodesOf(0)]).toHaveLength(roots.length);
     let node = roots.find(item => cells.size(item, eye).distanceM === 0)!;
     while (node.edgeM > 150) node = [...cells.here(node, eye)].find(item => cells.size(item, eye).distanceM === 0)!;
     const scene = new FlatScene();
-    const clear = { ...sky, empty: () => true, sample: () => ({ ...sky.sample(0, 1), extinctionPerKm: 0 }) };
-    const empty = { ...node, clouds: { ...node.clouds, column: () => succeeded(clear) } };
+    const empty = { ...node, clouds: { ...node.clouds, volume: () => succeeded(record(0)) } };
     cells.flat(empty, eye, scene, 16, 1);
     expect(pool.dustUsed).toBe(0);
     expect(scene.spaces).toEqual([]);
     cells.flat(node, eye, scene, 16, 1);
-    const space = scene.spaces[0] as CloudSpace;
-    expect(space.cloudBricks[0]!.slot).toBe(0);
-    expect(space.cloudBricks[0]!.samples).toBeGreaterThan(0);
+    const space = scene.spaces[0] as VolumeSpace;
+    expect(space.volumes[0]!.slot).toBe(0);
     expect(pool.dustUsed).toBe(1);
     expect(faults).toEqual([]);
     slots.clear();

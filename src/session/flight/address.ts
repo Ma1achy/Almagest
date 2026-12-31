@@ -11,7 +11,7 @@ import { smallThingAt } from '../deep-field/small/things';
 import { outward } from '../star-systems/placement';
 import { designNamed, type Design } from '../worlds/design';
 import type { SavedSystem } from '../star-systems/system';
-import { spacePlace, type SpacePlace } from './space-place';
+import { spacePlace, type NebulaReader, type SpacePlace } from './space-place';
 import { addressSite, type AddressSite } from './site';
 
 interface SystemTarget {
@@ -28,7 +28,7 @@ export type FlightTarget = { readonly address: string; readonly galaxy: string }
   | { readonly kind: 'drifter'; readonly atGalaxyUnits: Vector3; readonly radiusM: number }
 );
 
-export async function flightTarget(take: Take, universe: UniverseAsked, asked: PlaceAsked, direction?: Readonly<Spot['direction']>): Promise<Answer<FlightTarget>> {
+export async function flightTarget(take: Take, universe: UniverseAsked, asked: PlaceAsked, direction?: Readonly<Spot['direction']>, nebulaOf?: NebulaReader): Promise<Answer<FlightTarget>> {
   const read = addressed(asked.address);
   if (!read.ok) return failed({ kind: 'outside-law', law: 'Catalogue number', says: read.error.say });
   const named = !read.value.includes('>') && designNamed(read.value);
@@ -61,7 +61,7 @@ export async function flightTarget(take: Take, universe: UniverseAsked, asked: P
     if (!found.ok) return found;
     return found.value.kind === 'free world' ? succeeded({ kind: 'drifter', address, galaxy, atGalaxyUnits: found.value.atGalaxyUnits, radiusM: found.value.radiusM }) : absent('free world');
   }
-  const space = await spacePlace(take, { ...asked, address }, place.value);
+  const space = await spacePlace(take, { ...asked, address }, place.value, nebulaOf);
   if (!space.ok) return space;
   if (space.value) return succeeded({ kind: 'space', address, galaxy, ...space.value });
   const starAt = { ...asked, address: placeKey({ galaxy, star }) };

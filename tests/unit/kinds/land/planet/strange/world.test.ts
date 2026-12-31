@@ -142,6 +142,7 @@ describe('strange-body OpenWorld and plug integration', () => {
     expect(emitMoved).toBeDefined();
     emitMoved!([address]);
     expect(world.news?.(request)).toBe(true);
-    expect(world.about?.(address)).toBeUndefined();
+    expect(world.about?.(address)).toMatchObject({ ok: true });
+    expect(world.late).toEqual([address]);
   });
 });

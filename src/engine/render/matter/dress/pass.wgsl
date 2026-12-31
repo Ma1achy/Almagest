@@ -143,8 +143,8 @@ fn old_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f, f
     case 0u: {
       if (m.vein > 0u) {
         let marks = leaf_marked(m.vein, m.nv, m.spot, uv, p, 1.0);
-        refl = leaf_sent(refl, marks);
-        tran = leaf_through(tran, marks);
+        refl = leaf_sent(refl, marks, SAME);
+        tran = leaf_through(tran, marks, SAME);
         if (m.vein == 4u) { n = leaf_crumpled(n, uv, m.nv); } else { n = leaf_quilted(n, uv, 1.0); }
       }
     }
@@ -267,7 +267,6 @@ fn old_alive(p: vec3f, nv: f32, fp: f32) -> f32 {
   if (fp < 0.002) { a += 0.45 * old_noise(p * 310.0) * (1.0 - fp * 500.0); }
   return clamp(a, 0.06, 1.3) * (0.4 + 0.6 * nv);
 }
-fn old_bands(c: vec3f) -> vec3f { return c.r * substance_row(OLD_COLOURS.x).sent + c.g * substance_row(OLD_COLOURS.y).sent + c.b * substance_row(OLD_COLOURS.z).sent; }
 var<private> old_most: f32 = 0.66;
 fn old_matter(m: OldMat, d: Dressed, glow: vec3f) -> Matter {
   var refl = max(d.refl, vec3f(0.0));
@@ -277,8 +276,8 @@ fn old_matter(m: OldMat, d: Dressed, glow: vec3f) -> Matter {
   let k = select(select(1.0, 0.95 / both, both > 0.95), old_most / top, top > old_most);
   refl *= k;
   tran *= k;
-  maker_through = old_bands(tran);
-  maker_glow = select(vec3f(0.0), old_bands(glow) * planck(8.6609) * (OLD_SUN_OMEGA * 0.959 / OLD_SUN), any(glow > vec3f(0.0)));
+  maker_through = rgb_in_bands(tran);
+  maker_glow = select(vec3f(0.0), rgb_in_bands(glow) * planck(8.6609) * (OLD_SUN_OMEGA * 0.959 / OLD_SUN), any(glow > vec3f(0.0)));
   let all = refl.r + refl.g + refl.b;
   let most = max(all, 1.0);
   return Matter(OLD_COLOURS, vec4f(refl, max(1.0 - all, 0.0)) / most, d.n, max(d.rough * d.rough, 0.02), 0.0, most, 1.0, 0.0, NO_ROW, 0.0, 0.0, NO_ROW, vec2f(0.0));

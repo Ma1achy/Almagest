@@ -55,16 +55,29 @@ export function veilAloft(cover: number): { readonly humidity: number; readonly 
   return { humidity, condensedPerS: waterKgM2 / WATER_ALOFT_KG_M2_S };
 }
 
-const veilOf = ({ sky }: WeatherSample) => sky.sheets.reduce((most, { cover, baseM, iceShare }) => iceShare > 0.5 && baseM > ICE_CLOUD_M ? Math.max(most, cover) : most, 0);
+// source: rust/src/clouds/column.rs, middle decks stand where 0.95 (both middle humidities - 0.7) + 0.2 ln(14 water) - 0.5 to 0.72 and the patterns of the air pass zero; storms feed on the lower humidity, which the page's profile keeps
+const DECK = { fromSigma: 0.42, toSigma: 0.6, driest: 0.8, moister: 0.22 } as const;
+// source: rust/src/weather.rs Fine::build, water left in the layer round 0.48 of the surface pressure over six hours; ESTIMATE, a full deck holds 0.1 kg/m2
+const WATER_MIDDLE_KG_M2_S = 7.5e6, DECK_WATER_KG_M2 = 0.1;
+// source: rust/src/clouds/column.rs, `cr`, rain of storms in mm a day for each kg/m2 of water in the middle layer, and for each mm a day of the page's own
+const STORMS_OF_DECK = 20 / 1.15;
 
-function layerOf(profile: VerticalColumnArrays, surfacePa: number, layer: number, gravityScaleM: number, veil: number) {
+/** How moist the air between the rain clouds and the ice is, and how fast it condenses, where the page's own weather has a middle deck of this cover. */
+export const deckAloft = (cover: number) => ({ humidity: DECK.driest + DECK.moister * clamp(cover, 0, 1), condensedPerS: DECK_WATER_KG_M2 * clamp(cover, 0, 1) / WATER_MIDDLE_KG_M2_S });
+
+const HIGH_CLOUD_M = 7000, LOW_CLOUD_M = 2500;
+const veilOf = ({ sky }: WeatherSample) => sky.sheets.reduce((most, { cover, baseM, iceShare }) => iceShare > 0.5 && baseM > ICE_CLOUD_M ? Math.max(most, cover) : most, 0);
+const deckOf = ({ sky }: WeatherSample) => sky.sheets.reduce((most, { cover, baseM }) => baseM > LOW_CLOUD_M && baseM < HIGH_CLOUD_M ? Math.max(most, cover) : most, 0);
+
+function layerOf(profile: VerticalColumnArrays, surfacePa: number, layer: number, gravityScaleM: number, veil: number, deck: number) {
   const pressurePa = layer * surfacePa, at = atPressure(profile.pressurePa, pressurePa);
   const temperatureK = at(profile.temperatureK), vapour = at(profile.mixingRatio), upMS = at(profile.verticalWindMS);
   const humidity = at(profile.relativeHumidity), saturated = vapour / Math.max(humidity, 1e-3);
   const aloft = veil > 0 && layer > VEIL.fromSigma && layer < VEIL.toSigma ? veilAloft(veil) : undefined;
+  const middle = deck > 0 && layer > DECK.fromSigma && layer < DECK.toSigma ? deckAloft(deck) : undefined;
   // source: hydrostatic balance, d sigma / dt = -w sigma / H; condensation of rising saturated air, w dq/dz
-  return [at(profile.windEastMS), at(profile.windNorthMS), -upMS * layer / gravityScaleM, temperatureK, Math.max(vapour, (aloft?.humidity ?? 0) * saturated),
-    Math.max(Math.max(upMS, 0) * saturated / VAPOUR_SCALE_M * smoothstep01(0.8, 1, humidity), aloft?.condensedPerS ?? 0)];
+  return [at(profile.windEastMS), at(profile.windNorthMS), -upMS * layer / gravityScaleM, temperatureK, Math.max(vapour, Math.max(aloft?.humidity ?? 0, middle?.humidity ?? 0) * saturated),
+    Math.max(Math.max(upMS, 0) * saturated / VAPOUR_SCALE_M * smoothstep01(0.8, 1, humidity), aloft?.condensedPerS ?? 0, middle?.condensedPerS ?? 0)];
 }
 
 // source: OURS, a sky full of storms rains 60 mm a day, as the strongest cells of the simulated tropics do (planet-clouds.md section 2)
@@ -97,11 +110,11 @@ export function weatherGlobe(weather: Weather, waters: Waters): Answer<WeatherGl
     radiusM = air.value.radiusM;
     meanPa += surfacePressurePa / PLACES;
     const wet = bed.value.surfacePresent ? 1 : 0;
-    const under = [surfacePressurePa, convectiveMmDay(air.value), HOURS_A_DAY * air.value.sky.precipitation.groundRateMmH, 0, wet, 0, surfaceTemperatureK];
+    const under = [surfacePressurePa, Math.max(0, convectiveMmDay(air.value) - STORMS_OF_DECK * DECK_WATER_KG_M2 * deckOf(air.value)), HOURS_A_DAY * air.value.sky.precipitation.groundRateMmH, 0, wet, 0, surfaceTemperatureK];
     under.forEach((value, field) => { surface[1 + field * PLACES + place] = value; });
     if (profile) {
       const scaleM = (profile.heightsM[1]! - profile.heightsM[0]!) / Math.log(profile.pressurePa[0]! / profile.pressurePa[1]!);
-      LAYERS.forEach((layer, k) => layerOf(profile, surfacePressurePa, layer, scaleM, veilOf(air.value))
+      LAYERS.forEach((layer, k) => layerOf(profile, surfacePressurePa, layer, scaleM, veilOf(air.value), deckOf(air.value))
         .forEach((value, field) => { fields[(field * LAYERS.length + k) * PLACES + place] = value; }));
     }
     const mapped = ((HIGH - 1 - j) * GLOBE_WIDE + i) * LAND_FIELDS;

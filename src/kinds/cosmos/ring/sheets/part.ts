@@ -34,6 +34,6 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Ch
 }
 
 export function sheetHost(): Host<FlatFrame> {
-  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [sheetPart], giveLight,
+  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [sheetPart], expects: ({ ring }) => !!ring, giveLight,
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null };
 }

@@ -5,8 +5,8 @@ fn gaussian_centre(x: f32) -> f32 {
   let q = (((((z + 33.56171416475031) * z + 521.3579497801527) * z + 4594.323829709801) * z + 22629.000061389095) * z + 49267.39426086359);
   return x * p / q;
 }
-fn gaussian_tail(x: f32) -> f32 {
-  if (x > 27.3) { return 0.0; }
+fn gaussian_tail(far: f32) -> f32 {
+  let x = min(far, 28.0);
   if (x < 8.0) {
     let p = (((((((2.461969814735305e-10 * x + 0.5641895648310688) * x + 7.463210564422699) * x + 48.63719709856814) * x + 196.5208329560771) * x + 526.4451949954774) * x + 934.5285271719576) * x + 1027.5518868951572) * x + 557.5353353693993;
     let q = (((((((x + 13.228195115474499) * x + 86.70721408859897) * x + 354.9377788878199) * x + 975.7085017432055) * x + 1823.9091668790973) * x + 2246.3376081871097) * x + 1656.6630919416135) * x + 557.5353408177277;
@@ -18,11 +18,10 @@ fn gaussian_tail(x: f32) -> f32 {
 }
 fn erf(x: f32) -> f32 {
   if (abs(x) < 1.0) { return gaussian_centre(x); }
-  if (x < 0.0) { return gaussian_tail(-x) - 1.0; }
-  return 1.0 - gaussian_tail(x);
+  return sign(x) * (1.0 - gaussian_tail(abs(x)));
 }
 fn erfc(x: f32) -> f32 {
   if (abs(x) < 1.0) { return 1.0 - gaussian_centre(x); }
-  if (x < 0.0) { return 2.0 - gaussian_tail(-x); }
-  return gaussian_tail(x);
+  let tail = gaussian_tail(abs(x));
+  return select(tail, 2.0 - tail, x < 0.0);
 }

@@ -1,3 +1,4 @@
+import { withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { isTypedArray } from 'node:util/types';
 import { valueOf } from '../../../../names/value';
 import { createHash } from 'node:crypto';
@@ -83,7 +84,7 @@ describe('the accepted look', () => {
     `);
   });
   it('is what the laws hand on for a preset', () => {
-    for (const [name, params] of Object.entries(PRESETS)) expect(proceduralParamsFromRecord(recordFromProceduralParams(params)), name).toEqual(params);
+    for (const [name, params] of Object.entries(PRESETS)) expect(proceduralParamsFromRecord(recordFromProceduralParams(params)), name).toEqual(withGenerator(params, 'measured'));
   });
   it('is what the laws hand on for a census disc', () => {
     for (const g of DISCS.slice(0, 3)) {

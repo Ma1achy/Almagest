@@ -1,13 +1,8 @@
 // #import ./coupled.wgsl
 // #import ./closure.wgsl
 // #import ./air.wgsl
+// #import ./steam/sends.wgsl
 // source: planet-clouds-4 render.rs Scene::ray_, with the two-hemisphere closure and mixed-slab weights.
-struct CloudLight {
-  radiance: vec4f,
-  gone: vec3f,
-  shadowSteps: u32,
-}
-
 fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: vec3f,
     foot: f32, swap: f32, hz: f32, tc: f32, gone: vec3f, wAir: vec4f) -> CloudLight {
   var result: CloudLight;
@@ -171,8 +166,7 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
     let msp = max(ms, 0.0);
     let loss4 = cloudSimilarityLoss4(al, ts * m0 * q2);
     let bounce4 = fStep4 * cloudGroundBounce4(td, tt, msp, groundAlbedo, mv) * loss4;
-    // source: land-kinds render.ts vapour, how steam near its ground sends sunlight on: 65 parts forward, 35 all round, light from its own neighbours, and a floor for the ground under it
-    let steam4 = fStep4 * ((0.65 * phase_hg(cs, 0.75) + 0.35 * phase_hg(cs, -0.05)) * (exp(-ts) + 0.25 * exp(-0.5 * ts)) + 0.03);
+    let steam4 = fStep4 * steamSends(cs, ts);
     cloudAccum4 += mix(direct * (sharp4 * al * al + loss4 * soft4) + ground * bounce4, direct * steam4, steam) * hill;
   }
 

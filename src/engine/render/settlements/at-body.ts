@@ -1,54 +1,22 @@
 import { failed } from '../../../core/result';
-import { heard } from '../../../core/workers/spawn';
 import type { Answer, Face, FaceFault, PlaceAsked } from '../../../universe/address/faces';
-import { touches } from '../../../universe/address/place-key';
+import { Readings, type ReadingLaw } from '../../../universe/address/readings';
+import { SECOND, type Moment } from '../../../universe/time/clock';
 import { answerWords } from '../../simulate/settlements/face-fault';
 import type { OpenWorld, WorldHost } from '../level/open-world';
 import type { GroundBody } from '../level/system';
 import type { Cell, Eye, WorldLevel } from '../level/world';
 
-interface Visit<T> {
-  readonly asked: PlaceAsked;
-  reading?: Answer<T>;
-}
+// source: ESTIMATE, a town, a road or a machine gains nothing in a day that can be seen from the next street
+const WORKS_LAST: Moment = 86400n * SECOND;
 
-export function addressedVisits<Made>(host: Pick<WorldHost, 'wake'>, face: Face<Made>) {
-  const visits = new Map<string, Visit<Made>>();
-  let seen = new Set<string>();
-  face.moved?.(moved => {
-    for (const address of visits.keys()) if (touches(moved, address)) visits.delete(address);
-    host.wake();
-  });
-  async function open(visit: Visit<Made>) {
-    const { asked } = visit;
-    const reading = await face.of(asked);
-    if (visits.get(asked.address) !== visit) return;
-    visit.reading = reading;
-    host.wake();
-  }
+export function addressedVisits<Made>(host: Pick<WorldHost, 'wake'>, face: string, read: ReadingLaw<Made>['read']) {
+  const readings = new Readings<Made>({ face, lasts: WORKS_LAST, read, wake: () => host.wake() });
   return {
-    at(asked: PlaceAsked): Answer<Made> | undefined {
-      const { address, moment } = asked;
-      seen.add(address);
-      let visit = visits.get(address);
-      if (!visit || visit.asked.moment !== moment) {
-        visit = { asked };
-        visits.set(address, visit);
-        heard(open(visit), 'Reading built works at ' + address);
-      }
-      return visit.reading;
-    },
-    begin() {
-      for (const key of visits.keys()) if (!seen.has(key)) visits.delete(key);
-      seen = new Set();
-    },
-    get late() { return [...seen].filter(address => !visits.get(address)?.reading); },
-    get faults() {
-      return [...seen].flatMap(address => {
-        const read = visits.get(address)?.reading;
-        return read && !read.ok && read.error.kind !== 'nothing-there' ? [address + ' ' + answerWords(read.error)] : [];
-      });
-    },
+    at: (asked: PlaceAsked) => readings.at(asked),
+    begin: (shown?: boolean) => readings.begin(shown),
+    get late() { return readings.late; },
+    get faults() { return readings.faults.map(([address, fault]) => address + ' ' + answerWords(fault)); },
   };
 }
 
@@ -60,12 +28,10 @@ export function atBody<Reading, Made, Context>(
   roots: readonly string[],
   levels: (at: (parent: Cell, eye: Eye) => readonly Context[]) => Readonly<Record<string, WorldLevel<Cell>>>,
 ): OpenWorld {
-  const visits = addressedVisits<Made>(host, {
-    moved: face.moved?.bind(face),
-    async of(asked) {
-      const given = await face.of(asked);
-      return given.ok ? read(given.value, asked) : given;
-    },
+  const visits = addressedVisits<Made>(host, roots[0]!, async (asked, watch) => {
+    watch(face);
+    const given = await face.of(asked);
+    return given.ok ? read(given.value, asked) : given;
   });
   const tree = levels((item, eye) => {
     const body = item as GroundBody;
@@ -74,7 +40,7 @@ export function atBody<Reading, Made, Context>(
     const reading = visits.at({ address, moment: eye.time });
     return reading?.ok ? [context(reading.value, body)] : [];
   });
-  return { roots, levels: () => tree, begin: visits.begin,
+  return { roots, levels: () => tree, begin: () => visits.begin(),
     get late() { return visits.late; }, get faults() { return visits.faults; } };
 }
 

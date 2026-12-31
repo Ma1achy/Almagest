@@ -25,7 +25,7 @@ export async function answerFrame(selection: BareSelection, request: BareRequest
     if (!inquiry) selection.out.beside = undefined;
   }
   const id = request.inquiryId;
-  if (inquiry && tell && id !== undefined && (request.inquire?.of === 'galaxy-address' || request.inquire?.of === 'galaxy-near' || request.inquire?.of === 'galaxy')) {
+  if (inquiry && tell && id !== undefined && (request.inquire?.of === 'galaxy-address' || request.inquire?.of === 'galaxy-near' || request.inquire?.of === 'nebula' || request.inquire?.of === 'galaxy')) {
     heard(inquiry(result).then(value => tell(id, value)), 'Could not answer the galaxy inquiry');
   } else if (inquiry || request.inquire && timeFault) {
     result.inquiryId = id;

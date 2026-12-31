@@ -6,7 +6,7 @@ import { PC_PER_KM } from '../../../../src/core/physics/frames/coordinates';
 import { stream } from '../../../../src/core/stream/index';
 import { NEAR_M } from '../../../../src/engine/render/debug-picture/view';
 import { BINS, ENDLESS_M, limitsNow, readCensus, slabNormal, spanOf, type LimitsNow } from '../../../../src/engine/render/views/limits.dev';
-import flat from '../../../../src/engine/render/debug-picture/pass.wgsl?raw';
+import { flat } from '../../../../src/engine/render/debug-picture/code';
 import censusCode from '../../../../src/engine/render/views/census.wgsl?raw';
 import rows from '../../../../src/engine/render/views/rows.wgsl?raw';
 import { freshViewing } from '../../../../src/session/views/words';
