@@ -19,6 +19,14 @@ What falls short, worst first:
 
 How it was made: the programs for grainy ground (`Ground relief grains`, `Ground soil shading grains`) were refused by the script that took the picture, because the second alone took more than 6 GB to compile on this machine of 16 GB. The page then draws that ground by its far program. Do not judge the ground here.
 
+## one-leaf (a computed chart, not a page picture)
+
+One mahogany leaf in plain sunlight, shown on it and behind it, at three times its brightness so that it can be judged. Left the original's own leaf colour, then what the page made of it before and after commit 193fc09fb. The shape is drawn for the chart alone; the colours are the page's numbers.
+
+Cause: neither wrong wavelengths nor a wrong leaf. A thin sheet was drawn from the mean loss over a band of the eye and not from the mean of its light.
+
+Still short: the leaf is a little yellower and darker than the original (0.064, 0.100, 0.011 beside 0.075, 0.114, 0.023), and passes less green (0.041 beside 0.058).
+
 ## What stops larger pictures
 
 Machine: 4 cores, 16 GB, SwiftShader. At 480x300, one new frame comes every one to two minutes once the trees stand. Earlier runs ended when the graphics process passed 10 GB while compiling; see the commits on `cloud/look-woods`.
