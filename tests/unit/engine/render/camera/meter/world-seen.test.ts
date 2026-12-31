@@ -64,3 +64,10 @@ it('measures the card in the units the picture brings its light in', () => {
     expect(seen * W_M2_HZ_PER_NMGY / card).toBeLessThan(1.07);
   });
 });
+
+it('films a star that fills the view as a world, by its own light, and leaves a far one to the galaxy', () => {
+  const star = { ...spring, spheres: [{ ...world, albedo: undefined, land: undefined, planet: undefined, air: undefined, temperatureK: 5772 }] };
+  expect(from(star, 3)).toMatchObject({ share: 1, ground: 0, beside: { film: 'planet-surfaces' } });
+  expect(from(star, 3).meter[0]).toBeGreaterThan(1e7);
+  expect(from(star, 2000)).toMatchObject({ share: 0, beside: undefined, meter: [0, 0, 0, 0] });
+});

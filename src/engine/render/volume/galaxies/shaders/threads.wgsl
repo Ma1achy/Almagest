@@ -209,3 +209,10 @@ fn galThreads(base: u32, world: vec3f, footFine: f32, footCoarse: f32) -> GalThr
 
   return GalThreads(phiF, select(phiF, phiC, wantCoarse), phiFirst);
 }
+
+// source: cloud/pillars tools/nebular/craft/march.ts sc.field, the galaxy's own gas at a place in one of its nebulae, as fine as a ray sees it and as wide as a patch of the nebula's map
+var<private> neb_galaxy: u32;
+fn neb_gas(p: vec3f, fine: f32, wide: f32) -> vec2f {
+  let threads = galThreads(neb_galaxy, p, fine, wide);
+  return max(vec2f(threads.fine, threads.coarse), vec2f(1e-4));
+}

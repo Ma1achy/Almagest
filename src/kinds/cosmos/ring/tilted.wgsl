@@ -1,5 +1,11 @@
 // #import ../../../engine/render/shaders/phase.wgsl
 // source: cloud/rings-ice-2 wide.rs, src/kinds/cosmos/ring/tilted.ts
+struct Tilt {
+  pole: vec3f, ball: u32,
+  east: vec3f, seed: u32,
+  a0: f32, da: f32, rows: u32, first: u32,
+  way: f32, spin: f32, inv: f32, pad: f32,
+}
 struct TiltRow { n: vec3f, tau: f32, colour: vec3f, dust: f32, more: vec4f }
 fn tilt_axes(T: Tilt, v: vec3f) -> vec3f { return vec3f(dot(v, T.east), dot(v, cross(T.east, T.pole)), dot(v, T.pole)); }
 fn tilt_end(T: Tilt) -> f32 { return T.a0 + T.da * f32(T.rows - 1u); }

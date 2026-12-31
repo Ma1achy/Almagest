@@ -19,7 +19,7 @@ export const GalaxyHead = new Table('GALAXY_HEAD', {
   gasMisc: ['liftedHeight', 'digHeight', 'dustRise', 'clouds:u32'],
   maps: ['gasMap:u32', 'gasAux:u32', 'starMap:u32', 'layerMap:u32'],
   mapSizes: ['gasMips:u32', 'starSize:u32', 'starMips:u32', 'layerSize:u32'],
-  starMaps: ['tall:u32'],
+  starMaps: ['tall:u32', 'tallSize:u32', 'tallMips:u32'],
   mapExtents: ['starHalf', 'layerHalf', 'calmBase', 'calmLoss'],
   parts: ['threads:u32', 'clouds:u32', 'groups:u32'],
   haloExt: ['haloMass', 'haloRadius', 'haloPlaneZ'],
@@ -59,6 +59,8 @@ export const GalaxyColour = new Table('GALAXY_COLOUR', {
   measured: ['r', 'g', 'b'],
   escapeParts: 2 * GALAXY_ESCAPE_HANDS,
   lit: ['known'],
+  grainOld: ['r', 'g', 'b'],
+  grainYoung: ['r', 'g', 'b'],
   ages: GALAXY_AGES,
   ageShares: 2 * GALAXY_POPULATIONS,
 } as const);

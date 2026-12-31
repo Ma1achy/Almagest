@@ -40,6 +40,7 @@ export interface CloudVoxInput {
   readonly cellKm: number;
   readonly rawPairs: Float32Array;
   readonly foot: Float32Array;
+  readonly dense?: true;
 }
 
 export interface CloudFogInput {
@@ -351,7 +352,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
     v4(base, ce[0], ce[1], ce[2], dot(v.c, Z) * R);
     v4(base + 1, ee[0], ee[1], ee[2], dot(ve, Z) * R);
     v4(base + 2, ne[0], ne[1], ne[2], dot(vn, Z) * R);
-    v4(base + 3, v.cellKm, v.halfKm, (v.nz - 1) * v.cellKm, 0);
+    v4(base + 3, v.cellKm, v.halfKm, (v.nz - 1) * v.cellKm, Number(!!v.dense));
     u4(base + 4, voxOffsets[i]!, footOffsets[i]!, v.nx, v.nz, [3, 4]);
     for (let o = 0, l = 3.4 * v.cellKm; o < 7; o++, l /= 2.05) {
       const g = 1 / l;

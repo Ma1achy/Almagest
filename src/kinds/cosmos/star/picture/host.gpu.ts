@@ -11,25 +11,25 @@ import type { LightScene, SurfaceHitGrid } from '../../../../engine/render/pictu
 import { sight } from '../../../../engine/render/picture/projection';
 import type { BodySpace } from '../../../../engine/render/volume/scene/bodies';
 import { PIECES_A_PASS, ThreadRows } from '../corona/threads/rows';
+import { mergeHitGrid, sameSight, type GridSight } from '../../../../engine/render/light/hit-grids';
 import { StarTableCache } from './cache';
 import {
   addStarLampsAndFallback,
   daylightWhiteBalance,
-  mergeStarSurfaceHits,
   packStars,
+  STAR_HEADER_VEC4S,
   starComposeUniformWords,
   type PackedStars,
   type StarInput,
 } from './pack';
 import { starRecordFromAge, type StarPictureRecord, type StarSpace } from './records';
-import { starComposeCode, starKeepCode, starNetBuildCode, starOverCode, starPresentCode, starThreadCode } from './shader-code';
+import { starComposeCode, starKeepCode, starNetBuildCode, starOverCode, starFamilies, starPresentCode, starThreadCode } from './shader-code';
 
 const NET_MAP_SIDE = 1024;
 const NET_SLICE_ROWS = 128;
 
 interface StarPipelines {
   readonly composeLayout: GPUBindGroupLayout;
-  readonly compose: GPUComputePipeline;
   readonly threads: GPURenderPipeline;
   readonly keep: GPUComputePipeline;
   readonly overLayout: GPUBindGroupLayout;
@@ -45,7 +45,6 @@ type PipelineFault = { readonly kind: 'pipeline'; readonly label: string; readon
 async function buildPipelines(device: GPUDevice): Promise<Result<StarPipelines, PipelineFault>> {
   const modules = attempt(() => {
     const format = navigator.gpu.getPreferredCanvasFormat();
-    const composeMod = device.createShaderModule({ label: 'Star picture compose', code: starComposeCode() });
     const threadMod = device.createShaderModule({ label: 'Star corona threads', code: starThreadCode() });
     const keepMod = device.createShaderModule({ label: 'Star thread keep', code: starKeepCode() });
     const overMod = device.createShaderModule({ label: 'Star thread over', code: starOverCode() });
@@ -87,22 +86,17 @@ async function buildPipelines(device: GPUDevice): Promise<Result<StarPipelines, 
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
       ],
     });
-    return { format, composeMod, threadMod, keepMod, overMod, netMod, presentMod, composeLayout, overLayout, netLayout, presentLayout };
+    return { format, threadMod, keepMod, overMod, netMod, presentMod, composeLayout, overLayout, netLayout, presentLayout };
   }, cause => ({ kind: 'pipeline', label: 'Stars', message: 'Could not open star picture shaders. ' + String(cause), cause } as const));
   if (!modules.ok) return modules;
 
-  const { format, composeMod, threadMod, keepMod, overMod, netMod, presentMod, composeLayout, overLayout, netLayout, presentLayout } = modules.value;
+  const { format, threadMod, keepMod, overMod, netMod, presentMod, composeLayout, overLayout, netLayout, presentLayout } = modules.value;
   const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
   const alpha: GPUBlendState = {
     color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
     alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
   };
   const pipes = await compiled([
-    computePipeline(device, 'Star picture compose', {
-      label: 'Star picture compose',
-      layout: device.createPipelineLayout({ label: 'Star picture compose', bindGroupLayouts: [composeLayout] }),
-      compute: { module: composeMod, entryPoint: 'composeStars' },
-    }),
     renderPipeline(device, 'Star corona threads', {
       label: 'Star corona threads',
       layout: 'auto',
@@ -134,8 +128,34 @@ async function buildPipelines(device: GPUDevice): Promise<Result<StarPipelines, 
     }),
   ]);
   if (!pipes.ok) return failed(pipes.error);
-  const [compose, threads, keep, over, netBuild, present] = pipes.value;
-  return succeeded({ composeLayout, compose, threads, keep, overLayout, over, netLayout, netBuild, presentLayout, present });
+  const [threads, keep, over, netBuild, present] = pipes.value;
+  return succeeded({ composeLayout, threads, keep, overLayout, over, netLayout, netBuild, presentLayout, present });
+}
+
+// source: Fowler, Noll & Vo, FNV-1a over the packed words: the same numbers are the same picture
+function contentOf({ headers, tables, starCount, threadPass }: PackedStars): string {
+  let hash = 2166136261;
+  for (const { buffer, byteOffset, length } of [headers, tables]) for (const word of new Uint32Array(buffer, byteOffset, length)) hash = Math.imul(hash ^ word, 16777619);
+  const threads = threadPass ? [...threadPass.sets ?? [], ...(threadPass.layers ?? []).flatMap(layer => layer.sets)].map(set => set.points.length) : [];
+  return [starCount, tables.length, hash >>> 0, ...threads].join('.');
+}
+
+function sightOf({ headers, starCount, width, height, focalPx }: PackedStars): GridSight {
+  const words = STAR_HEADER_VEC4S * 4, slots = Array.from({ length: starCount }, (_, slot) => headers.subarray(slot * words, (slot + 1) * words));
+  return { width, height, focalPx, ways: slots.flatMap(row => [0, 12, 16, 20].flatMap(at => [...row.subarray(at, at + 3)])), distancesM: slots.map(row => row[3]!) };
+}
+
+type Composer = { readonly families: readonly string[]; made?: Result<GPUComputePipeline, PipelineFault> };
+
+function buildComposer(device: GPUDevice, layout: GPUBindGroupLayout, families: ReturnType<typeof starFamilies>) {
+  const label = 'Star picture compose ' + families.join(' ');
+  const module = attempt(() => device.createShaderModule({ label, code: starComposeCode(families) }),
+    cause => ({ kind: 'pipeline', label, message: 'Could not open the star picture shader. ' + String(cause), cause } as const));
+  return module.ok ? computePipeline(device, label, {
+    label,
+    layout: device.createPipelineLayout({ label, bindGroupLayouts: [layout] }),
+    compute: { module: module.value, entryPoint: 'composeStars' },
+  }) : Promise.resolve(module);
 }
 
 export async function openStars({ device }: Lease, take: Take): Promise<Host<FlatFrame>> {
@@ -148,6 +168,9 @@ class StarPictureHost implements Host<FlatFrame> {
   readonly reusable = true;
   readonly chipMs = null;
   drawnRows = 0;
+  private standing?: GridSight;
+  private computed = '';
+  get surfaceRevision(): string { return this.cachedHits?.key ?? ''; }
 
   private readonly cache = new StarTableCache();
   private readonly ageRecords = new Map<string, StarPictureRecord | null>();
@@ -166,13 +189,14 @@ class StarPictureHost implements Host<FlatFrame> {
   private builtWebKey = '';
   private mapping = false;
   private destroyed = false;
-  private cachedHits?: { readonly key: string; readonly grid: SurfaceHitGrid; readonly addresses: readonly string[] };
+  private cachedHits?: { readonly key: string; readonly sight: GridSight; readonly grid: SurfaceHitGrid; readonly addresses: readonly string[] };
   private lastWidth = 0;
   private lastHeight = 0;
   private lastWb: readonly [number, number, number] = [1, 1, 1];
   private wakeCallback?: () => void;
   private ready?: Result<StarPipelines, PipelineFault>;
   private building = false;
+  private readonly composers: Composer[] = [];
 
   constructor(
     private readonly device: GPUDevice,
@@ -182,7 +206,7 @@ class StarPictureHost implements Host<FlatFrame> {
   }
 
   get waiting(): boolean {
-    return this.building || this.cache.waiting || this.ageAsking.size > 0;
+    return this.building || this.composers.some(({ made }) => !made) || this.cache.waiting || this.ageAsking.size > 0;
   }
 
   get bytes(): number {
@@ -474,13 +498,25 @@ class StarPictureHost implements Host<FlatFrame> {
     }), 'The passes of a near star could not be made');
   }
 
-  private frameKey(frame: FlatFrame): string {
-    const rev = frame.points?.light.revision ?? 0;
-    return [frame.reading?.selectionId, cameraViewKey(frame.camera), rev].join('/');
+  private composerFor(layout: GPUBindGroupLayout, flags: number): Composer['made'] {
+    const families = starFamilies(flags);
+    const able = this.composers.filter(held => families.every(name => held.families.includes(name)));
+    const ready = able.find(({ made }) => made?.ok) ?? able.find(({ made }) => made);
+    if (ready) return ready.made;
+    if (!able.length) {
+      const composer: Composer = { families };
+      this.composers.push(composer);
+      heard(buildComposer(this.device, layout, families).then(made => {
+        composer.made = made;
+        this.wakeCallback?.();
+      }), 'The passes of a near star could not be made');
+    }
+    return undefined;
   }
 
   prepare(frame: FlatFrame): boolean {
     this.drawnRows = 0;
+    this.standing = undefined;
     const { ready } = this;
     if (ready && !ready.ok) return this.fault(frame, ready.error.message);
     const { points, camera } = frame;
@@ -490,7 +526,6 @@ class StarPictureHost implements Host<FlatFrame> {
     const channels = channelsOf(bands);
     if (!channels.ok) return this.fault(frame, 'Star picture channels invalid.');
 
-    const key = this.frameKey(frame);
     const inputs = this.collectInputs(frame, () => 0);
     if (!inputs.length) return false;
     const numbered: StarInput[] = inputs.map((item, idx) => ({ ...item, emitterId: idx + 1 }));
@@ -499,9 +534,16 @@ class StarPictureHost implements Host<FlatFrame> {
     const packed = packStars(numbered, projection, channels.value, this.cache, false);
     if (!packed.ok) return this.fault(frame, packed.error.kind === 'outside-law' ? packed.error.says : 'Could not pack stars.');
     if (!packed.value.starCount) return false;
+    const key = [cameraViewKey(camera), points.light.revision, contentOf(packed.value)].join('/');
+    const sightNow = sightOf(packed.value);
+    this.standing = sightNow;
 
     if (!ready) { this.build(); return false; }
+    if (this.computed === key && this.hitsBuf) { this.drawnRows = packed.value.starCount; return true; }
     const pipes = ready.value;
+    const compose = this.composerFor(pipes.composeLayout, packed.value.flags);
+    if (!compose) return false;
+    if (!compose.ok) return this.fault(frame, compose.error.message);
     const { device } = this;
     const pixels = camera.width * camera.height;
     const hitsBytes = pixels * 16 * 4;
@@ -527,7 +569,7 @@ class StarPictureHost implements Host<FlatFrame> {
       this.encodeThreads(encoder, pipes, packed.value);
 
       const cp = encoder.beginComputePass({ label: 'Compose stars' });
-      cp.setPipeline(pipes.compose);
+      cp.setPipeline(compose.value);
       cp.setBindGroup(0, device.createBindGroup({
         layout: pipes.composeLayout,
         entries: [
@@ -551,6 +593,7 @@ class StarPictureHost implements Host<FlatFrame> {
       }
 
       device.queue.submit([encoder.finish()]);
+      this.computed = doCopy || key === this.cachedHits?.key ? key : '';
       this.lastWidth = camera.width;
       this.lastHeight = camera.height;
       this.lastWb = daylightWhiteBalance(channels.value);
@@ -565,7 +608,7 @@ class StarPictureHost implements Host<FlatFrame> {
           if (this.destroyed) return;
           const copy = new Float32Array(buf.getMappedRange().slice(0));
           buf.unmap();
-          this.cachedHits = { key, grid: { width: w, height: h, data: copy }, addresses };
+          this.cachedHits = { key, sight: sightNow, grid: { width: w, height: h, data: copy }, addresses };
           this.wakeCallback?.();
         }).finally(() => {
           this.mapping = false;
@@ -581,12 +624,11 @@ class StarPictureHost implements Host<FlatFrame> {
   giveLight(frame: FlatFrame, scene: LightScene, channels: Channels): Answer<void> {
     const inputs = this.collectInputs(frame, address => scene.emitterId(address));
     if (!inputs.length) return succeeded(undefined);
-    const key = this.frameKey(frame);
-    const matched = this.cachedHits && this.cachedHits.key === key
+    const matched = this.cachedHits && !!this.standing && sameSight(this.cachedHits.sight, this.standing)
       && this.cachedHits.grid.width === scene.view.width
       && this.cachedHits.grid.height === scene.view.height;
     if (matched) {
-      mergeStarSurfaceHits(scene, this.cachedHits!.grid, this.cachedHits!.addresses);
+      mergeHitGrid(scene, this.cachedHits!.grid, this.cachedHits!.addresses);
     }
     addStarLampsAndFallback(inputs, scene, channels, !!matched);
     return succeeded(undefined);

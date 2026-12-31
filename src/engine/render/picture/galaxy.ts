@@ -6,7 +6,7 @@ import type { GalaxyColours, Observed } from '../volume/galaxies/part-colour';
 import { GALAXY_HOOK } from '../volume/galaxies/part';
 import { NEBULA_POINT_FLOATS, type NebulaPoints } from '../volume/nebulae/points';
 import { nebulaBlock } from '../volume/nebulae/rows';
-import type { MadeSheet, SeenNebula } from '../volume/nebulae/sheet.gpu';
+import type { MadeMap, SeenNebula } from '../volume/nebulae/maps.gpu';
 import type { FlatView } from '../debug-picture/view';
 import type { GalaxyLight, LuminousSpace } from '../volume/scene/radiance';
 import type { Channels } from './bands';
@@ -54,7 +54,7 @@ export interface MarchFrom {
   readonly shelf: VolumeShelf;
   readonly dark?: boolean;
   readonly pass?: number;
-  sheet?(address: string): MadeSheet | undefined;
+  sheet?(address: string): MadeMap | undefined;
   readonly room?: { left: number };
 }
 

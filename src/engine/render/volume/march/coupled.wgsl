@@ -51,11 +51,14 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
   let flags = giverFlags(cfg);
   let lean = flags.x != 0u;
   let hasFog = flags.w != 0u;
+  let denseKm = vox_dense_km(cfg);
+  let least = select(vec3f(0.02, 0.05, 0.01), vec3f(0.5, 0.0, 0.5) * denseKm, denseKm > 0.0);
   var close = detail.x;
   var thin = detail.y;
   var creep = detail.z;
   var sample: CloudSample;
-  var dt = limitKm;
+  // source: OURS, a small block ends on the ground, so its walk does too
+  var dt = min(limitKm, (max(z, 0.0) + 1e-5) / max(-mv * f32(denseKm > 0.0), 1e-12));
   var e = vec2f(0.0);
   var cl = false;
   var tx = 0.0;
@@ -76,7 +79,7 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
         else if (lean) { fine = min(fine * 2.2, 1.2); }
         else { fine = min(fine * 5.0, 3.0); }
       }
-      let v = plan.inn / 13.0 / am / q;
+      let v = select(plan.inn / 13.0 / am / q, max(denseKm, foot), denseKm > 0.0);
       let slow = min(max(0.6 * foot, 0.012) * (1.0 + 0.45 * min(tc, 12.0)) / q, fine);
       if (near) { dt = min(dt, min(v, select(fine, slow, close > 0))); }
       else { dt = min(dt, min(v, tx * 1.2)); }
@@ -87,7 +90,7 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
       }
       var f: VolumeSkySample;
       for (var look = 0u; look < 2u; look++) {
-        f = giverCloudExt(cfg, p + dLocal * (dt * hz), foot, hasFog);
+        f = giverCloudExt(cfg, p + dLocal * (dt * mix(hz, 0.5, f32(denseKm > 0.0))), foot, hasFog);
         sample.reads += 1u;
         if (look > 0u) { break; }
         let k = f.drops + f.ice;
@@ -123,12 +126,11 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
       dt = min(dt, max(min(v, select(tx * 1.5, side, near)), plan.clearLeap));
     }
     if (plan.way > 0.0 && plan.way < 1e8) {
-      dt = min(dt, max(plan.way, 0.02));
+      dt = min(dt, max(plan.way, least.x));
     }
   } else if (z >= topKm && mv < 0.0) {
-    dt = min(dt, max((z - topKm) / am, 0.05) + 0.01);
+    dt = min(dt, max((z - topKm) / am, least.y) + least.z);
   }
-
 
   sample.lengthKm = dt;
   sample.detail = vec3i(close, thin, creep);

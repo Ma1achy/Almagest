@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
-import { paths } from '../../../../../src/engine/simulate/light/lens/path/paths';
+import { paths } from '../../../../../src/core/physics/light/bent-paths';
 import pathsWgsl from '../../../../../src/engine/render/light/lens/path/paths.wgsl?raw';
 import bentHost from '../../../../../src/kinds/cosmos/black-hole/bent-host.wgsl?raw';
 import type { DiscTables } from '../../../../../src/kinds/cosmos/black-hole/core';

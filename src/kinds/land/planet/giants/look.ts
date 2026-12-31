@@ -110,12 +110,10 @@ export const CLOSE_KM = 110;
 export function piecesAt(record: GiantRecord, world: WeatherWorld, moment: Moment): typeof NEAR {
   return NEAR.map(n => ({ ...n, at: giantDriftedAt(record, world, n.at, moment) }));
 }
-export function pieceNear(kind: KindName, eye: Vector3, pixel: number, radiusKm: number, now: string | null, pieces: typeof NEAR = NEAR): string | null {
-  let best: string | null = null, least = Infinity;
-  for (const n of pieces) {
-    if (n.kind !== kind) continue; const to = eye.map((x, i) => x - n.at[i]!), d = Math.hypot(...to), over = to.reduce((a, x, i) => a + x * n.at[i]!, 0) / d;
-
-    if (over > .05 && d * pixel * radiusKm < CLOSE_KM * (n.name === now ? 2 : 1) && d * (n.name === now ? .8 : 1) < least) { best = n.name; least = d * (n.name === now ? .8 : 1); }
-  }
-  return best;
+export function piecesNear(kind: KindName, eye: Vector3, pixel: number, radiusKm: number, now: ReadonlySet<string>, pieces: typeof NEAR = NEAR): { readonly name: string; readonly farRadii: number }[] {
+  return pieces.flatMap(({ name, kind: of, at }) => {
+    if (of !== kind) return [];
+    const to = eye.map((x, i) => x - at[i]!), farRadii = Math.hypot(...to), over = to.reduce((a, x, i) => a + x * at[i]!, 0) / farRadii;
+    return over > .05 && farRadii * pixel * radiusKm < CLOSE_KM * (now.has(name) ? 2 : 1) ? [{ name, farRadii }] : [];
+  }).sort((a, b) => a.farRadii - b.farRadii);
 }

@@ -23,6 +23,15 @@ const DUST_Q_PAH = 0.025;
 const WARM_UM = 2.5;
 const DUST_IR_AXES = 56;
 
+// source: cloud/galaxy-real develop.py FLUCTUATION. Absolute AB magnitude of the star that gives a population its scatter from place to place, sum L^2 / sum L, at .433, .536 and .806 um. Old: blue discs have -3.17 + 2.15 (g - i) in i. Under 100 Myr: supergiants.
+const GRAIN_LN_UM = [.433, .536, .806].map(Math.log) as [number, number, number];
+const GRAIN_OLD = [.7, -.4, -1.7] as const, GRAIN_YOUNG = [-4.4, -4.4, -4.6] as const;
+
+function grainNmgy(magnitudes: readonly [number, number, number], um: number, distanceMpc: number): number {
+  const x = Math.log(um), i = x < GRAIN_LN_UM[1] ? 0 : 1, f = clamp((x - GRAIN_LN_UM[i]!) / (GRAIN_LN_UM[i + 1]! - GRAIN_LN_UM[i]!), 0, 1);
+  return 10 ** (-.4 * (magnitudes[i]! + f * (magnitudes[i + 1]! - magnitudes[i]!) + 2.5 + 5 * Math.log10(distanceMpc)));
+}
+
 function between(lut: Float32Array, offset: number, count: number, value: number): readonly [number, number] {
   let index = 0;
   while (index < count - 2 && lut[offset + index + 1]! <= value) index++;
@@ -74,6 +83,8 @@ export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation, 
     ageShares[age < 3 ? 4 * p + age : 4 * (GALAXY_POPULATIONS + p)] = part;
   });
   const unitCm = mixture.kpcPerUnit * kiloparsecCm, albedo: Vector3 = [grains[0]!.albedo, grains[1]!.albedo, grains[2]!.albedo];
+  const grain = (magnitudes: readonly [number, number, number]) => [0, 1, 2].map(c => whole[c]! > 0 ? grainNmgy(magnitudes, restUm[c]!, observed.distanceMpc) / whole[c]! : 0);
+  const old = grain(GRAIN_OLD), young = grain(GRAIN_YOUNG);
   const escape = known?.share ?? escapeEstimate(mixture.columns, [kExt[0], kExt[1], kExt[2]], albedo);
   return GalaxyColour.write({
     extinction: { r: kExt[0], g: kExt[1], b: kExt[2], most: Math.max(...kExt) },
@@ -93,6 +104,8 @@ export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation, 
     measured: { r: 0, g: 0, b: 0 },
     escapeParts: new Float32Array(8 * GALAXY_ESCAPE_HANDS),
     lit: { known: 0 },
+    grainOld: { r: old[0]!, g: old[1]!, b: old[2]! },
+    grainYoung: { r: young[0]!, g: young[1]!, b: young[2]! },
     ages,
     ageShares,
   });
