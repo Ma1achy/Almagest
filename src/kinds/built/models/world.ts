@@ -10,7 +10,7 @@ import { PIECE_ROW, ROUND, ROW, bandOf, fixedOf, roundWords, spotValues, type Ma
 import { lineAt, site } from '../../../engine/simulate/nods/stand';
 import { standing } from '../../../core/physics/frames/stand';
 
-export const CELLS = [2.5, 5, 10, 25, 60, 150, 400, 1000, 0] as const, FINEST = 6000, SOLID_CELLS = 1000;
+export const CELLS = [2.5, 5, 10, 25, 60, 150, 0] as const, FINEST = 6000, SOLID_CELLS = 1000;
 // source: a point set down at the middle of its cube has moved half a side of it, root mean square, sqrt(3 / 12)
 const MOVED = 0.5;
 const offOf = (t: MadeThing, l: number) => MOVED * t.sizeM * t.spanM / (CELLS[l] || FINEST);
