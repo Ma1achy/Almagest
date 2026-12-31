@@ -23,7 +23,7 @@ it('puts the sea where the ray meets the ball, and not on the flat triangle unde
   rays.forEach(({ eye, place }, i) => {
     const met = add(eye, scale(sub(place, eye), out[i]!));
     flatM = Math.max(flatM, radiusM - Math.hypot(...place));
-    expect(Math.abs(Math.hypot(...met) - radiusM), 'ray ' + i).toBeLessThan(10);
+    expect(Math.abs(Math.hypot(...met) - radiusM), 'ray ' + i).toBeLessThan(1);
   });
   expect(flatM, 'the flat triangle lies far under it').toBeGreaterThan(3000);
 });
