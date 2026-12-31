@@ -199,7 +199,6 @@ struct ThingHit { @location(0) geometry: vec4u, @location(1) radiance: vec4u }
   let s = thingLight(c, false);
   let item = placedItems[c.item.x];
   let eye = eyes[placedCells[item.cellIndex].frameIndex];
-  // the length of the normal carries the covered share to hits/merge.wgsl
   let normal = normalize(inFrame(eye, s.normal)) * clamp(c.share, 1.0 / 255.0, 1.0);
   return ThingHit(bitcast<vec4u>(vec4f(normal, length(c.fromEyeM))), vec4u(bitcast<vec3u>(s.leaving), item.emitterId));
 }

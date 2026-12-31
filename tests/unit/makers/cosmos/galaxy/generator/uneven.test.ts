@@ -20,8 +20,10 @@ describe('uneven discs', () => {
     expect(zero.params.warpStrength).toBe(none.params.warpStrength);
     for (const r of [.5, 1, 2]) for (const f of [0, 1, 4]) expect(zero.gas!.tauFaceOn(r * 5, f)).toBe(none.gas!.tauFaceOn(r * 5, f));
   });
-  it('leaves the measured Milky Way alone', () => {
-    expect(buildGalaxyStructureContext({ ...findScenario('milky_way')!.params, uneven: 2 }).uneven).toBeUndefined();
+  it('leaves the measured Milky Way alone until somebody asks for uneven arms in it', () => {
+    const { params } = findScenario('milky_way')!;
+    expect(buildGalaxyStructureContext(params).uneven).toBeUndefined();
+    expect(buildGalaxyStructureContext({ ...params, uneven: 2 }).uneven).toBeDefined();
   });
   it('moves gas and light round their rings and never off them', () => {
     const { cells } = disc(1).uneven!;

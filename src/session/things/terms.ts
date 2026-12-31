@@ -27,6 +27,8 @@ export class GroundTerms {
   preview?: PageJob['preview'];
   preparing?: 'screen' | 'chosen';
   private formed = false;
+  /** What the pages of a place whose law takes long to solve are asked in: its coarse form until the whole is there. */
+  solving?: 'coarse' | 'solved';
   moves = 0;
 
   prepare(maker: PageMaker<GroundDelivery['page']>, land: GroundDelivery['land'], radiusM: number, radiusPx: number,
@@ -44,10 +46,14 @@ export class GroundTerms {
     const surface = { land, radiusM };
     const make = async () => {
       if (!this.preview) {
-        const { map, pages } = await first(surface, reason, () => radiusPx);
+        const { map, coarse, pages } = await first(surface, reason, () => radiusPx);
         if (this.preparing !== reason || land.planet && held(land.planet, radiusM)) return;
         this.formed = true;
         this.preview = map;
+        if (coarse && maker.solve) {
+          this.solving = 'coarse';
+          this.solve(maker, surface, reason, radiusPx, setbacks, wake);
+        }
         wake(pages.map((page, face) => ({ ...surface, name: root(face), page })));
       }
       const form = this.preview;
@@ -66,6 +72,17 @@ export class GroundTerms {
       setbacks.add('form', String(why), wake);
     }), 'Making the first ground');
     return !!this.preview;
+  }
+
+  private solve(maker: PageMaker<GroundDelivery['page']>, surface: { land: GroundDelivery['land']; radiusM: number }, reason: 'screen' | 'chosen', radiusPx: number,
+    setbacks: Setbacks, wake: () => void) {
+    heard(maker.solve!(surface, reason, () => radiusPx).then(() => {
+      this.solving = 'solved';
+      setbacks.over('solve');
+      wake();
+    }, why => {
+      setbacks.add('solve', String(why), () => { this.solve(maker, surface, reason, radiusPx, setbacks, wake); });
+    }), 'Solving a place');
   }
 
   largestPx = 0;

@@ -3,7 +3,7 @@ import { NONE } from '../../../core/physics/matter/types';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
 import { BOUNDS_WORDS, raisedM, reliefBounds, soilsPresent } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
-import { ACROSS, BORDER, COVERED, EDGES_AT, GROUND_SIDE as SIDE, HEADER, RELIEF_AT, SHELL_AT, SOILS_AT } from '../matter/surface/soil';
+import { ACROSS, BORDER, EDGES_AT, GROUND_SIDE as SIDE, HEADER, RELIEF_AT, SHELL_AT, SOILS_AT, allCovered } from '../matter/surface/soil';
 import type { FlatScene } from '../debug-picture/scene';
 import type { FrameReading } from '../level/world';
 
@@ -132,7 +132,6 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
         soil.words.set(header, at);
         soil.dirty(at, at + HEADER);
       }
-      // the page above, whose number the four sides and the cover leave room for
       const edges = page.rows![EDGES_AT - HEADER]! | (above === undefined ? 0 : above + 1) << 8;
       if (soil.words[at + EDGES_AT] !== edges) {
         soil.words[at + EDGES_AT] = edges;
@@ -148,7 +147,7 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
           soil.words[at + RELIEF_AT] = relief.count;
           soil.floats[at + RELIEF_AT + 1] = page.detailShare ?? 1;
           soil.words[at + SOILS_AT] = presentIn(page.relief);
-          const share = soil.floats[at + RELIEF_AT + 1]!, raised = !(soil.words[at + EDGES_AT]! & COVERED);
+          const share = soil.floats[at + RELIEF_AT + 1]!, raised = !allCovered(soil.words[at + EDGES_AT]!);
           const nodeM = Math.hypot(...page.pointsM[0]!);
           soil.floats.set([raised ? share * Math.min(0, page.relief[0]!) : 0, raised ? share * Math.max(0, page.relief[1]!) : 0,
             nodeM - page.radiusM - page.relief[BOUNDS_WORDS + STORE + 1]! + raisedM(page.relief), page.radiusM], at + SHELL_AT);

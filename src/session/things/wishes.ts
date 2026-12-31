@@ -67,7 +67,6 @@ export function groundWishes(pages: readonly Read[], view: GroundView, radiusKm:
   const pixels = view.widthPx * view.heightPx, asked: GroundWish[] = [];
   for (let n = standing.length - 1; n >= 0; n--) {
     const page = standing[n]!, { read: { name, slot }, parent, areaPx, levels, least, pxPerKm, widthKm } = page;
-    // the corners of a page with many levels under it come first and alone, for those wait for it
     const relief = areaPx > 0 && name.level > 0 && least <= COARSE_FIRST && (slot >= 0 || levels <= COARSE_FIRST) && here.relief(page.read) === 'wanted';
     if (slot >= 0 && !relief) continue;
     const after = wide(name.level) * (relief ? 1 : CORNERS), before = Math.min(widthKm, 2 * CORNERS * wide(name.level - 1));

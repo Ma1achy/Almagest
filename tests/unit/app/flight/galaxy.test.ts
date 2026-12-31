@@ -18,6 +18,7 @@ import { BareSession } from '../../../../src/session/index';
 import { OpenUniverse } from '../../../../src/session/world';
 import { EndlessWeb } from '../../../../src/session/web/stream';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
+import { galaxyDistance } from '../../../../src/session/flight/galaxy-eye';
 import { goToPlace } from '../../../../src/ui/flight/moves.dev';
 import { STILL } from '../../../../src/ui/controls/pilot';
 import { parse } from '../../../../src/ui/verbs.mjs';
@@ -130,7 +131,7 @@ it('flies to a catalogue dot, changes axes without a cut, opens its stars and vi
   expect(session.params.seed).toBe(target.params.seed);
   expect(session.flightFrames().scene.id).toBe(target.frame.id);
   expect(steer.mode).toBe('orbit');
-  expect(2 * 4.4 * cameraFocalPx(camera) / Math.hypot(...cameraEye(camera))).toBeCloseTo(camera.height / 2);
+  expect(Math.hypot(...cameraEye(camera)) / galaxyDistance(camera)).toBeCloseTo(1, 6);
   const point = projectPoint3DToScreen(camera, 0, 0, 0)!;
   expect(point[0]).toBeCloseTo(camera.width / 2, 3);
   expect(point[1]).toBeCloseTo(camera.height / 2, 3);

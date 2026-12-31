@@ -1,7 +1,7 @@
 import { heldRegion } from '../../../../../makers/land/terrain/landforms/water/place';
 import { heldPlaces } from '../../../../../makers/land/terrain/patterns/place';
 import { reliefSteps } from './relief';
-import { firstGround, season } from './first';
+import { coarseLand, firstGround, season, solve } from './first';
 import { world } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import type { Globe, GlobeForm } from '../../../../../makers/land/planet-sites/living/globe';
 import { sitePatchSteps } from './site';
@@ -16,7 +16,7 @@ import { ownerBytes } from '../../../../../engine/run/memory/owner-bytes';
 import { heldGlobes } from '../../../../../makers/land/planet-sites/living/ground/relief';
 import { planetPlan } from '../../requests';
 
-export interface PageJob { relief?: true; district?: import('./district').District; preview?: GlobeForm | Globe; land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }
+export interface PageJob { relief?: true; coarse?: true; district?: import('./district').District; preview?: GlobeForm | Globe; land: Land; radiusM: number; face: number; level: number; i: number; j: number; side?: number; depthBar?: number }
 export interface MadePage { page: Page | Patch; ms: number }
 
 export function* pageSteps(job: PageJob): Generator<void, MadePage> {
@@ -24,7 +24,8 @@ export function* pageSteps(job: PageJob): Generator<void, MadePage> {
     const t = profileMs();
     return { page: sampleGasPatch(job.land.planet, job.radiusM, job, job.side, job.depthBar), ms: profileMs() - t };
   }
-  const w = job.preview ? world(job.land, job.radiusM, job.preview) : worldFor(job.land, job.radiusM);
+  const land = job.coarse && coarseLand(job.land) || job.land;
+  const w = job.preview ? world(land, job.radiusM, job.preview) : worldFor(land, job.radiusM);
   function* make(): Generator<void, Page | Patch> {
     if (!job.side) return yield* makePageSteps(w, job.face, job.level, job.i, job.j);
     const patch = yield* (siteGridOnly(w) ? sitePatchSteps : samplePatchSteps)(w, job, job.side);
@@ -55,6 +56,7 @@ export function pageOf(job: PageJob): MadePage {
 const { page, patch, relief, deep, held } = planetPlan.jobs;
 export const groundJobs = {
   form: { ...planetPlan.jobs.form, run: firstGround },
+  solve: { ...planetPlan.jobs.solve, run: solve },
   season: { ...planetPlan.jobs.season, run: season },
   preview: { ...planetPlan.jobs.preview, run: pageOf, steps: pageSteps },
   page: { ...page, run: pageOf, steps: pageSteps },

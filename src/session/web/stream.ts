@@ -227,7 +227,7 @@ export class EndlessWeb {
   private urgency(name: string) {
     const one = this.rated.get(name);
     if (!one?.seen) return 0;
-    const px = one.errorPx * QUEUE_ERROR_PX / ERROR_PX;
+    const px = one.late ? one.errorPx : one.errorPx * QUEUE_ERROR_PX / ERROR_PX;
     return MOST_URGENT * px / (MOST_URGENT + px);
   }
 
