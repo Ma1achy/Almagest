@@ -75,6 +75,7 @@ export interface WatersWorld {
   readonly starWarmthK?: number;
   readonly starFluxWm2?: number;
   readonly imaginedLife?: boolean;
+  readonly matter?: DissolvedMatter;
   readonly liquidOverride?: LiquidRecord;
   readonly system?: StarSystem;
   readonly bodyId?: string;

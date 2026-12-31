@@ -31,6 +31,8 @@ export interface GalaxyMatter {
 }
 
 const LAYER_SIDE = 256;
+// source: cloud/galaxy-real dust-volume-march.wgsl STAR_MAP_SPAN and stellar-source.wgsl: the light of a disc ends well inside its gas, and a galaxy that fills the picture has 2048 cells across it, 20 pc each. Coarser cells make every knot a soft ball.
+const STAR_MAP_SPAN = .6, GAS_SIDE_MOST = 512, STAR_SIDE_MOST = 2048;
 // source: e0d9805e3 volumetric-lighting.ts, four e-folds past the isophote of 1 Msun/pc2 of hydrogen
 const LEAST_RADIUS = 4.6, GAS_FOLDS = 4;
 const DUST_RISE_KPC = 0.16;
@@ -78,7 +80,7 @@ export function galaxyMatter(ctx: GalaxyStructureContext, side: number, haloMsun
 
 function matterAt(part: ReturnType<typeof preparePart>, side: number): GalaxyMatter {
   const { ctx, haloMsun, place, k, accepted, mixture, dustOn, radius, halfZ, pattern, half, layers } = part;
-  const p = ctx.params, starSide = 2 * side;
+  const p = ctx.params, starSide = side < GAS_SIDE_MOST ? 2 * side : STAR_SIDE_MOST, tallSide = Math.min(starSide, STAR_SIDE_MOST / 2), starHalf = STAR_MAP_SPAN * half;
   let gas: GasMaps | null = null;
   if (ctx.gas) {
     const prepared = prepareGasMaps(ctx.gas, ctx, side, side, true, accepted);
@@ -87,7 +89,7 @@ function matterAt(part: ReturnType<typeof preparePart>, side: number): GalaxyMat
   }
   const none = new Float32Array(4), gasMap = gas ? buildMipChain2D(gas.map, side, side) : { data: none, mipCount: 1 };
   const gasAux = gas ? buildMipChain2D(gas.aux, side, side) : { data: none, mipCount: 1 };
-  const faces = buildStarMaps(ctx, pattern, starSide, half), stars = buildMipChain2D(faces.light, starSide, starSide), tall = buildMipChain2D(faces.tall, starSide, starSide);
+  const faces = buildStarMaps(ctx, pattern, starSide, starHalf, tallSide), stars = buildMipChain2D(faces.light, starSide, starSide), tall = buildMipChain2D(faces.tall, tallSide, tallSide);
   const clouds = gas && dustOn ? cloudRows(gas) : { rows: new Float32Array(0), halves: new Float32Array(0) };
 
   const parts = [inHalves(gasMap.data), inHalves(gasAux.data), inHalves(stars.data), layers, threads(gamerOf({ lanes: hasLanes(ctx) })), clouds.rows, inHalves(tall.data)];
@@ -116,8 +118,8 @@ function matterAt(part: ReturnType<typeof preparePart>, side: number): GalaxyMat
     gasMisc: { liftedHeight: lifted, digHeight, dustRise: accepted ? 0 : DUST_RISE_KPC / k, clouds: clouds.halves.length / 3 },
     maps: { gasMap: firsts[0]!, gasAux: firsts[1]!, starMap: firsts[2]!, layerMap: firsts[3]! },
     mapSizes: { gasMips: gasMap.mipCount, starSize: starSide, starMips: stars.mipCount, layerSize: LAYER_SIDE },
-    starMaps: { tall: firsts[6]! },
-    mapExtents: { starHalf: half, layerHalf: half, calmBase: accepted ? 0 : CALM, calmLoss: accepted || !gp ? 0 : calmLoss(gp, k) },
+    starMaps: { tall: firsts[6]!, tallSize: tallSide, tallMips: tall.mipCount },
+    mapExtents: { starHalf, layerHalf: half, calmBase: accepted ? 0 : CALM, calmLoss: accepted || !gp ? 0 : calmLoss(gp, k) },
     parts: { threads: firsts[4]!, clouds: firsts[5]!, groups: mixture.groups.length },
     haloExt: { haloMass: haloMsun / 1e12, haloRadius: Math.max(4.8, radius), haloPlaneZ: 0 },
     haloDust: { haloHeight: 0.78, haloExtentZ: 1.15, haloStrength: dustOn ? HALO_DUST * (p.dust ?? 1) : 0, haloFreq: 0.34 },

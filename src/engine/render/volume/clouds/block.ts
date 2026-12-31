@@ -12,9 +12,8 @@ import region from './region.wgsl?raw';
 const cell = new Table('CLOUD_CELL', {
   least: ['xM', 'yM', 'zM', 'config:u32'],
   size: ['xM', 'yM', 'zM', 'minStepM'],
+  joined: ['faces', 'pad1', 'pad2', 'pad3'],
 } as const);
-
-const CONFIG_BITS = 26;
 
 export function joinedFaces(boxes: readonly Pick<VolumeBoundRecord, 'leastM' | 'sizeM'>[]): number[] {
   const place = (atM: readonly number[], edgeM: number) => [edgeM, ...atM.map(x => Math.floor(x / edgeM))].join('/');
@@ -31,7 +30,7 @@ export function joinedFaces(boxes: readonly Pick<VolumeBoundRecord, 'leastM' | '
   }, bits), 0));
 }
 
-export const cloudModules = [box, `const CLOUD_CONFIG_MASK: u32 = ${2 ** CONFIG_BITS - 1}u;`, cell.wgsl(), cloudGiverCode(region), ...cloudInterval];
+export const cloudModules = [box, cell.wgsl(), cloudGiverCode(region), ...cloudInterval];
 
 export function cloudBlock(space: FlatSpace, address: string, revision: number): Answer<{ block: VolumeBlock; count: number } | undefined> {
   const records = (space as Partial<VolumeSpace>).volumes?.filter(v => v.flags & VOLUME_FLAG_PORTED_SKY);
@@ -67,7 +66,7 @@ export function cloudBlock(space: FlatSpace, address: string, revision: number):
     const config = at[0]! / 4;
     const [xM, yM, zM] = record.leastM;
     const [dx, dy, dz] = record.sizeM;
-    cell.write({ least: { xM, yM, zM, config: (config + joined[i]! * 2 ** CONFIG_BITS) >>> 0 }, size: { xM: dx, yM: dy, zM: dz, minStepM: record.minStepM } }, data, i * cell.rows);
+    cell.write({ least: { xM, yM, zM, config }, size: { xM: dx, yM: dy, zM: dz, minStepM: record.minStepM }, joined: { faces: joined[i]!, pad1: 0, pad2: 0, pad3: 0 } }, data, i * cell.rows);
     if (placed.has(config)) continue;
     placed.add(config);
     placeVolumeOffsets(record, at, data.subarray(at[0]!));

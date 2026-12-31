@@ -14,7 +14,7 @@ import { type IsleView, isleHigh, isleScene } from '../../../../../src/makers/li
 import { tableScene, type TableView } from '../../../../../src/makers/life/alien/sky/isles';
 import { DARK, ROCK_PLACES, type RockPlace, rockHigh, rockScene, rockView } from '../../../../../src/makers/life/alien/rock-world/index';
 import { rockColour } from '../../../../../src/makers/life/alien/rock-world/surface';
-import { alienWorld, planetOf } from '../../../../../src/ui/search/alien-worlds';
+import { alienWorld, planetOf } from '../../../../../src/session/worlds/design/alien-worlds';
 import { WILD, wild } from '../../../../../src/makers/life/alien/habitats/record.ts';
 import { planet } from '../../../../../src/makers/life/alien/living-ground/sites.ts';
 import { PLACES } from '../../../../../src/makers/life/alien/habitats/places.ts';

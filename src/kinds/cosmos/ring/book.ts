@@ -7,13 +7,15 @@ import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { sumsOf, type Sends, type Sums } from '../../../engine/simulate/light/visible-bands';
 import { inSlices } from '../../../makers/cosmos/galaxy/slices';
 import { pastIce } from './bands';
-import { dustLaw, planetShine, stoneScale, stones, type Shows } from './shade';
+import { dustLaw, planetShine, ringShine, stoneScale, stones, type Shows } from './shade';
 import type { Rings } from './systems';
 import { common, look, LOOK, ready, rung, RUNGS, rungOf, type Ready } from './table';
 
 export const LIT = 2, CAST = 4;
-export interface Under {   sines: number[]; bands: Bands; kelvin: number; inv: number; sends: Sends }
+export interface Under { sines: number[]; bands: Bands; kelvin: number }
 export interface Fine { r0: number; wide: number; common: Float32Array<ArrayBuffer>; looks: Float32Array<ArrayBuffer>[][]; lit: readonly { face: 0 | 1; rung: number; each: number; held: number }[] }
+// source: e0d9805e3 kinds/planet/giants/store.ts, latitudes and hours of the rings' light on their planet, and the air at its edge
+const BACK = [15, 8] as const, SOFT_EDGE = 1e-3;
 const cosine = (sine: number) => Math.max(Math.abs(sine), 1e-4);
 const shown = new WeakMap<Sphere, RingBook>();
 export const bookOf = (sphere: Sphere) => shown.get(sphere);
@@ -24,7 +26,6 @@ export const showBook = (sphere: Sphere, book: RingBook | null) => {
 export class RingBook {
   readonly rings: Rings; readonly scale: number; readonly edges: { from: number; to: number }; readonly sheets: Ready[]; readonly commons: Float32Array<ArrayBuffer>[];
   readonly dust: Vector3[] = []; readonly glow: Vector3[] = [];
-  shine: Float32Array<ArrayBuffer> = new Float32Array(0);
   private readonly looks = new Map<string, Float32Array<ArrayBuffer>>(); private readonly coming = new Set<string>();
   private constructor(readonly under: Under, readonly sums: Sums, private readonly work: RingWork) {
     const { rings, sheets, commons } = work; this.rings = rings; this.sheets = sheets; this.commons = commons; this.scale = stoneScale(rings.power);
@@ -37,9 +38,12 @@ export class RingBook {
     }
   }
   static async make(ring: Ring, radiusM: number, under: Under, across: readonly [number, number]): Promise<RingBook> {
-    const sums = sumsOf(under.bands, under.kelvin, pastIce), o = new RingBook(under, sums, await ringsLaid({ ring, radiusM, sums, across, mu0s: under.sines.slice(0, CAST).map(cosine), lit: LIT }));
-    o.shine = await inSlices(planetShine(under.sends, under.sines[0] ?? 0, under.inv, o.edges.from, o.edges.to));
-    return o;
+    const sums = sumsOf(under.bands, under.kelvin, pastIce);
+    return new RingBook(under, sums, await ringsLaid({ ring, radiusM, sums, across, mu0s: under.sines.slice(0, CAST).map(cosine), lit: LIT }));
+  }
+  async between(inv: number, sends: Sends, wideRad: number): Promise<[shine: Float32Array<ArrayBuffer>, back: Float32Array<ArrayBuffer>]> {
+    const { sines } = this.under, { from, to } = this.edges, me = this, sine = sines[0] ?? 0;
+    return [await inSlices(planetShine(sends, sine, inv, from, to)), await inSlices((function* () { return yield* ringShine(yield* me.shows(), sine, inv, wideRad, SOFT_EDGE, from, to, ...BACK); })())];
   }
   look(sheet: number, sun: number, face: 0 | 1, j: number): Float32Array<ArrayBuffer> {
     const key = `${sheet} ${sun} ${face} ${j}`; let t = this.looks.get(key);

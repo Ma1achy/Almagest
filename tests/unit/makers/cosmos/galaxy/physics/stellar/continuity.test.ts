@@ -186,6 +186,12 @@ it('does not create a third harmonic in an axisymmetric field population', () =>
   expect(amplitude.reduce((sum, a) => sum + a, 0) / amplitude.length).toBeLessThan(.2);
 });
 
+function barPast(from: number): number {
+  let past = 0;
+  for (let i = 0; i < 80; i++) for (let j = 0; j < 100; j++) past += 2 * (1 - from) * barShape(from + (1 - from) * (i + .5) / 80, (j + .5) / 250, BAR_Q) / 80 / 250;
+  return past;
+}
+
 it('gives the bar its measured width, and light at both orbital turning points', () => {
   const p = { ...PRESETS.barred, seed: 1269899, barAngleDeg: 0, enableFractalDust: false };
   const bar = componentSamples(stellarComponentModel(buildGalaxyStructureContext(p)), 'bar', p.nStellar);
@@ -208,7 +214,7 @@ it('gives the bar its measured width, and light at both orbital turning points',
   }
   expect(Math.sqrt(second / inner) / Math.sqrt(s2 / s0)).toBeGreaterThan(.9);
   expect(Math.sqrt(second / inner) / Math.sqrt(s2 / s0)).toBeLessThan(1.1);
-  expect(Math.min(left, right) / total).toBeGreaterThan(.04);
+  expect(Math.min(left, right) / total).toBeGreaterThan(.75 * barPast(.6));
 });
 
 it('preserves the recent light odds of a disc without a gas model when ageing the underlying disc', () => {
@@ -290,7 +296,7 @@ it('depletes young light inside a strong bar and bends both ends into the arms',
       lean[k]! += Math.sign(before.x) * (rightHanded![i]!.y - before.y) / (2 * p.barLen);
     }
   }
-  expect(Math.min(...ends) / leftHanded!.length).toBeGreaterThan(.01);
+  expect(Math.min(...ends) / leftHanded!.length).toBeGreaterThan(.75 * barPast(.75));
   for (const k of [0, 1]) expect(lean[k]! / ends[k]!).toBeGreaterThan(.01);
 });
 

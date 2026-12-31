@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { bentTo, cheapSweep, exactWithin, gravityRadius, Lenses, SHARE, sweep, type Mass, type Vector3 } from '../../../../../../src/engine/simulate/light/lens/bend';
 import { criticalImpactM, schwarzschild, shadowAngle } from '../../../../../../src/engine/simulate/light/lens/mass/compact';
 import { sis } from '../../../../../../src/engine/simulate/light/lens/mass/fields';
-import { paths } from '../../../../../../src/engine/simulate/light/lens/path/paths';
+import { paths } from '../../../../../../src/core/physics/light/bent-paths';
 import { local, sisEinstein } from '../../../../../../src/engine/simulate/light/lens/mass/planes';
 import { RayTable } from '../../../../../../src/engine/simulate/light/lens/mass/table';
 import { gravityRadius as bodyGravityRadius } from '../../../../../../src/universe/systems/stars/hole';

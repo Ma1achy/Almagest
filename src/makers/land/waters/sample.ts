@@ -311,7 +311,7 @@ export function sampleWaterPlace(
     if (cachedColumn) return cachedColumn;
     const starInfo = illuminationAt(world, dir, momentNow);
     const oxygenGasShare = world.gases?.o2 ?? 0;
-    const matter = inland.spring?.matter ?? openWaterMatter(
+    const matter = inland.spring?.matter ?? world.matter ?? openWaterMatter(
       localLiquidRecord, surfaceLiquidWarmthK, oxygenGasShare,
       world.haze ?? 0.1, world.hazeKind, effectiveDepthM, riverInfluenceShare,
     );
