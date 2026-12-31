@@ -1,8 +1,8 @@
 fn airLevelInside(base: u32, q: vec3f) -> f32 {
-  if (airU32(base + AIR_H_HAS_LEVEL) == 0u) {
+  if (airHeadU32(base, AIR_H_HAS_LEVEL) == 0u) {
     return 0.0;
   }
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let nx = f32(airU32(lOff + 0u));
   let ny = f32(airU32(lOff + 1u));
   let nz = f32(airU32(lOff + 2u));
@@ -39,7 +39,7 @@ fn airZeroMom() -> AirMom {
 }
 
 fn airLevelClearMom(base: u32, q: vec3f) -> AirMom {
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let nz = airU32(lOff + 2u);
   let cz = airWord(lOff + 4u);
   let y = clamp(q.z / cz - 0.5, 0.0, f32(nz) - 1.001);
@@ -54,7 +54,7 @@ fn airLevelClearMom(base: u32, q: vec3f) -> AirMom {
 
 // source: OURS, the 27 cells round a place weighed by quadratic splines, then the 8 beside it where those hold nothing; one read of the table serves both, for each read written out costs a compiler as much as the whole loop
 fn airLevelRead(base: u32, q: vec3f, within: bool, clear: AirMom) -> AirMom {
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let n = vec3u(airU32(lOff + 0u), airU32(lOff + 1u), airU32(lOff + 2u));
   let c = airWord(lOff + 3u);
   let momOff = base + airU32(lOff + 11u);
@@ -120,7 +120,7 @@ fn airLevelRead(base: u32, q: vec3f, within: bool, clear: AirMom) -> AirMom {
 fn airFieldBlend(base: u32, q: vec3f, within: bool) -> array<AirMom, 2> {
   var c = airZeroMom();
   var m = c;
-  if (airU32(base + AIR_H_HAS_LEVEL) != 0u) {
+  if (airHeadU32(base, AIR_H_HAS_LEVEL) != 0u) {
     c = airLevelClearMom(base, q);
     m = c;
     let k = airLevelInside(base, q);
@@ -133,10 +133,10 @@ fn airFieldBlend(base: u32, q: vec3f, within: bool) -> array<AirMom, 2> {
 }
 
 fn airLevelDepth(base: u32, q: vec3f, hills: bool, lamp: u32) -> vec4f {
-  if (airU32(base + AIR_H_HAS_LEVEL) == 0u) {
+  if (airHeadU32(base, AIR_H_HAS_LEVEL) == 0u) {
     return vec4f(0.0);
   }
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let nfx = 2u * airU32(lOff + 0u);
   let nfy = 2u * airU32(lOff + 1u);
   let nfz = 2u * airU32(lOff + 2u);

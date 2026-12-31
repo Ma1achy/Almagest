@@ -48,8 +48,8 @@ const INV_FOUR_PI = 1 / FOUR_PI;
 const REFERENCE_SPHERE_M2 = FOUR_PI * (1e6 * parsecM) ** 2;
 
 const BYTES_PER_ROW = 16;
-// source: OURS, the rest is for the nebulae, and for the gaps that blocks leave which have come and gone
-const VOLUME_SHARE = 0.8;
+// source: OURS, the rest is for the gaps that blocks leave which have come and gone
+const VOLUME_SHARE = 0.8, NEBULAE_SHARE = 0.1;
 
 export class Collector {
   readonly light = new FrameLight();
@@ -297,7 +297,7 @@ export class Collector {
       }
     }
 
-    const room = { left: Math.floor(VOLUME_SHARE * limitBytes / BYTES_PER_ROW) }, wide = (i: number) => spaces[i]!.light?.parts[0]?.radiusPx ?? 0;
+    const rowsMost = limitBytes / BYTES_PER_ROW, room = { left: Math.floor(VOLUME_SHARE * rowsMost), nebulae: Math.floor(NEBULAE_SHARE * rowsMost) }, wide = (i: number) => spaces[i]!.light?.parts[0]?.radiusPx ?? 0;
     for (const i of spaces.map((_, at) => at).sort((a, b) => wide(b) - wide(a))) {
       const space = spaces[i]!;
       if (!space.light) continue;

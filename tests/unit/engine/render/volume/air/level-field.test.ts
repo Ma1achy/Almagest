@@ -14,6 +14,7 @@ struct AirMom { m0: vec4f, m1: vec4f, m2: vec4f, m3: vec4f }
 @group(0) @binding(2) var<storage, read_write> told: array<vec4f>;
 fn airWord(i: u32) -> f32 { return words[i]; }
 fn airU32(i: u32) -> u32 { return u32(words[i]); }
+fn airHeadU32(base: u32, field: u32) -> u32 { return airU32(base + field); }
 fn airV3(i: u32) -> vec3f { return vec3f(words[i], words[i + 1u], words[i + 2u]); }
 fn airV4(i: u32) -> vec4f { return vec4f(words[i], words[i + 1u], words[i + 2u], words[i + 3u]); }
 ${text}

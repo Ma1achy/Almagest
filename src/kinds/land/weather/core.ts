@@ -34,7 +34,7 @@ export interface Core {
   page_load(cx: number, cy: number, cz: number, half: number, size: number): number;
   sky_sample(): number;
 }
-const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), '0e9481aa9c1a');
+const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), '71656110c41c');
 export { core as weatherCore };
 export const WEATHER_MAKER = core.version;
 export interface Storm { c: Vector3; reachKm: number }

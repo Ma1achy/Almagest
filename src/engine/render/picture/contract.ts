@@ -189,6 +189,7 @@ export interface VolumeShaderPart {
 
 export interface BodyShaderPart extends VolumeShaderPart {
   readonly space: 'body';
+  readonly cloudless?: VolumeShaderPart & { readonly space: 'body' };
 }
 
 export interface FarLightGiver {

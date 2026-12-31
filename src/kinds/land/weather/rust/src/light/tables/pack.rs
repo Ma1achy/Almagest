@@ -18,6 +18,11 @@ fn u32_word(v: usize) -> f32 {
     f32::from_bits(v as u32)
 }
 
+fn row(out: &mut Vec<f32>) -> usize {
+    out.resize(out.len().next_multiple_of(4), 0.0);
+    out.len()
+}
+
 fn rgb_pseudoinverse(m: &[B; 3]) -> [[f32; 3]; 4] {
     let mut a = [[0f32; 6]; 3];
     for i in 0..3 {
@@ -88,7 +93,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
         out[36 + c * 4..40 + c * 4].copy_from_slice(&sky.rgb[c]);
     }
 
-    let off_suns = out.len();
+    let off_suns = row(&mut out);
     out[56] = u32_word(off_suns);
     out.resize(off_suns + sc.suns.len() * SUN_WORDS, 0.0);
     for (i, sun) in sc.suns.iter().enumerate() {
@@ -97,7 +102,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
         out[base + 3] = sun.radius_rad;
         out[base + 4..base + 8].copy_from_slice(&sun.e);
         if let Some(Some(plate)) = sc.plates.get(i) {
-            let p_off = out.len();
+            let p_off = row(&mut out);
             out[base + 8] = u32_word(p_off);
             for b in plate.raw() {
                 out.extend_from_slice(b);
@@ -106,53 +111,53 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
     }
 
     if let Some(air) = &sky.solved {
-        let off_air = out.len();
+        let off_air = row(&mut out);
         out[57] = u32_word(off_air);
         out.resize(off_air + AIR_SUB_WORDS, 0.0);
 
-        let off_zn = out.len();
+        let off_zn = row(&mut out);
         out[off_air] = u32_word(off_zn);
         out.extend_from_slice(&air.zn);
 
-        let off_ax = out.len();
+        let off_ax = row(&mut out);
         out[off_air + 1] = u32_word(off_ax);
         out.extend_from_slice(&air.ax);
 
-        let off_emin = out.len();
+        let off_emin = row(&mut out);
         out[off_air + 2] = u32_word(off_emin);
         out.extend_from_slice(&air.emin);
 
-        let off_tsun = out.len();
+        let off_tsun = row(&mut out);
         out[off_air + 3] = u32_word(off_tsun);
         for v in &air.tsun {
             out.extend_from_slice(v);
         }
 
         if let Some(bare) = &sky.bare {
-            let off_bemin = out.len();
+            let off_bemin = row(&mut out);
             out[off_air + 4] = u32_word(off_bemin);
             out.extend_from_slice(&bare.emin);
 
-            let off_btsun = out.len();
+            let off_btsun = row(&mut out);
             out[off_air + 5] = u32_word(off_btsun);
             for v in &bare.tsun {
                 out.extend_from_slice(v);
             }
         }
 
-        let off_gd = out.len();
+        let off_gd = row(&mut out);
         out[off_air + 6] = u32_word(off_gd);
         for v in &air.gd {
             out.extend_from_slice(v);
         }
 
-        let off_harm = out.len();
+        let off_harm = row(&mut out);
         out[off_air + 7] = u32_word(off_harm);
         for v in &air.a {
             out.extend_from_slice(v);
         }
 
-        let off_scat_chi = out.len();
+        let off_scat_chi = row(&mut out);
         out[off_air + 8] = u32_word(off_scat_chi);
         for sc_i in &air.scat {
             for l in 0..=air.n {
@@ -163,7 +168,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
             }
         }
 
-        let off_loc_ext = out.len();
+        let off_loc_ext = row(&mut out);
         out[off_air + 9] = u32_word(off_loc_ext);
         let nz = air.nz;
         let mut loc_peak = Vec::with_capacity(nz * 4);
@@ -178,26 +183,26 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
             }
         }
 
-        let off_loc_peak = out.len();
+        let off_loc_peak = row(&mut out);
         out[off_air + 10] = u32_word(off_loc_peak);
         out.extend_from_slice(&loc_peak);
 
-        let off_loc_sca = out.len();
+        let off_loc_sca = row(&mut out);
         out[off_air + 11] = u32_word(off_loc_sca);
         out.extend_from_slice(&loc_sca);
 
-        let off_dens = out.len();
+        let off_dens = row(&mut out);
         out[off_air + 12] = u32_word(off_dens);
         out.extend_from_slice(&air.dens);
 
-        let off_hs = out.len();
+        let off_hs = row(&mut out);
         out[off_air + 13] = u32_word(off_hs);
         let q = air.quality.max(1e-6);
         for &h in &air.hs {
             out.push(h / q);
         }
 
-        let off_nodes = out.len();
+        let off_nodes = row(&mut out);
         out[off_air + 14] = u32_word(off_nodes);
         for node in &sky.nodes {
             out.extend_from_slice(&node.ext);
@@ -210,7 +215,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
         }
     }
 
-    let off_phases = out.len();
+    let off_phases = row(&mut out);
     out[58] = u32_word(off_phases);
     out.resize(off_phases + sky.phase.len() * PHASE_WORDS, 0.0);
     for (idx, ph) in sky.phase.iter().enumerate() {
@@ -219,18 +224,18 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
         out[base + 4..base + 8].copy_from_slice(&ph.f);
         out[base + 8..base + 12].copy_from_slice(&ph.g);
 
-        let p_off = out.len();
+        let p_off = row(&mut out);
         out[base + 12] = u32_word(p_off);
         for b in &ph.p {
             out.extend_from_slice(b);
         }
         if !ph.bent.is_empty() {
-            let b_off = out.len();
+            let b_off = row(&mut out);
             out[base + 13] = u32_word(b_off);
             for b in &ph.bent {
                 out.extend_from_slice(b);
             }
-            let bl_off = out.len();
+            let bl_off = row(&mut out);
             out[base + 14] = u32_word(bl_off);
             for b in &ph.bent_less {
                 out.extend_from_slice(b);
@@ -239,7 +244,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
         if idx < sky.k {
             let ht = &sky.haze.tables[idx];
             if !ht.is_empty() {
-                let h_off = out.len();
+                let h_off = row(&mut out);
                 out[base + 15] = u32_word(h_off);
                 for b in ht {
                     out.extend_from_slice(b);
@@ -249,7 +254,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
     }
 
     if !sc.shells.is_empty() {
-        let off_shells = out.len();
+        let off_shells = row(&mut out);
         out[59] = u32_word(off_shells);
         let pinv = rgb_pseudoinverse(&sky.rgb);
         for row in &pinv {
@@ -275,7 +280,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
     }
 
     if let Some(g) = &sc.ground {
-        let off_ground = out.len();
+        let off_ground = row(&mut out);
         out[60] = u32_word(off_ground);
         out.resize(off_ground + GROUND_WORDS, 0.0);
         out[off_ground] = u32_word(g.nx);
@@ -297,7 +302,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
     }
 
     if let Some(lv) = levels.first() {
-        let off_level = out.len();
+        let off_level = row(&mut out);
         out[61] = u32_word(off_level);
         out.resize(off_level + LEVEL_WORDS, 0.0);
         out[off_level] = u32_word(lv.n[0]);
@@ -310,7 +315,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
         out[off_level + 7] = u32_word(lv.nu_count());
         out[off_level + 8..off_level + 11].copy_from_slice(&lv.s);
 
-        let off_mom = out.len();
+        let off_mom = row(&mut out);
         out[off_level + 11] = u32_word(off_mom);
         for m in &lv.mom {
             for z in 0..4 {
@@ -318,7 +323,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
             }
         }
 
-        let off_clear = out.len();
+        let off_clear = row(&mut out);
         out[off_level + 12] = u32_word(off_clear);
         for m in &lv.clear {
             for z in 0..4 {
@@ -326,13 +331,13 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
             }
         }
 
-        let off_opt_s1 = out.len();
+        let off_opt_s1 = row(&mut out);
         out[off_level + 13] = u32_word(off_opt_s1);
         for (cell, &sol) in lv.opt.iter().zip(lv.solid_flags().iter()) {
             out.push(if sol { -1.0 } else { cell.s[1] });
         }
 
-        let off_tau = out.len();
+        let off_tau = row(&mut out);
         out[off_level + 14] = u32_word(off_tau);
         for lamp_tau in &lv.tau {
             for t in lamp_tau {
@@ -342,7 +347,7 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
     }
 
     if !sc.dense.is_empty() {
-        let off_dense = out.len();
+        let off_dense = row(&mut out);
         out[62] = u32_word(off_dense);
         out.resize(off_dense + sc.dense.len() * DENSE_WORDS, 0.0);
         for (i, d) in sc.dense.iter().enumerate() {
@@ -361,18 +366,18 @@ pub fn pack_scene(sc: &Scene, levels: &[Level]) -> Vec<f32> {
             out[base + 14] = u32_word(m[1]);
             out[base + 15] = u32_word(m[2]);
 
-            let d_off = out.len();
+            let d_off = row(&mut out);
             out[base + 16] = u32_word(d_off);
             out.extend_from_slice(&d.d);
 
-            let c_off = out.len();
+            let c_off = row(&mut out);
             out[base + 17] = u32_word(c_off);
             out.extend_from_slice(d.cap_blocks());
         }
     }
 
     if let Some(dome) = &sc.sea_dome {
-        let off_dome = out.len();
+        let off_dome = row(&mut out);
         out[63] = u32_word(off_dome);
         for b in dome.raw() {
             out.extend_from_slice(b);
