@@ -17,15 +17,6 @@ fn sea_tilt(start: u32, atM: vec2f, footM: f32, much: f32) -> Sea {
   return o;
 }
 
-// source: makers/land/waters/light/bubbles.ts, its rows from `start` on, then what the water turns aside (1/m) and the height of its waves (m)
-const BUBBLE_ROWS = 16u;
-fn sea_bubbles(start: u32, share: f32, depthM: f32) -> vec4f {
-  let much = clamp(share, 0.0, 0.9999);
-  let row = much * min(1.0, depthM / (0.4 + 1.4 * much)) * f32(BUBBLE_ROWS - 1u);
-  let i = u32(row);
-  return mix(sea_row(start + i), sea_row(start + i + 1u), row - f32(i));
-}
-
 struct Broken { recent: vec4f, older: vec4f, drawn: f32 }
 // source: sea-maker/core foam.rs ages, the seconds since a place may have broken
 const BROKE_RECENT_S = vec4f(0.0, 0.5, 1.0, 1.7);

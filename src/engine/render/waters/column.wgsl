@@ -317,6 +317,14 @@ fn waterFocus(slot: u32, alongM: f32) -> f32 {
   return clr_wave_caustic(slot, pointM, depthM, sun, w.ior, footprintM);
 }
 
+// source: makers/land/waters/light/bubbles.ts, its rows from `start` on, then what the water turns aside (1/m) and the height of its waves (m)
+fn sea_bubbles(start: u32, share: f32, depthM: f32) -> vec4f {
+  let much = clamp(share, 0.0, 0.9999);
+  let row = much * min(1.0, depthM / (0.4 + 1.4 * much)) * f32(BUBBLE_ROWS - 1u);
+  let i = u32(row);
+  return mix(sea_row(start + i), sea_row(start + i + 1u), row - f32(i));
+}
+
 // source: cloud/ocean-2 render.rs wet, the star through the thin top of a wave that stands between it and the eye
 fn waterCrest(path: WaterPath) -> vec3f {
   let w = path.water;
