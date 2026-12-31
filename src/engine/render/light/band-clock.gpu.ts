@@ -7,9 +7,26 @@ import { drawsByProcessor } from '../gpu/processor';
 const AIM_MS = { chip: 20, processor: 4000 };
 const GROWTH = 4;
 
-/** Bands of rows for the next submission after `count` of them took `ms`. */
-export const bandsAfter = (count: number, ms: number, aimMs: number): number =>
-  Math.max(1, Math.floor(count * Math.min(GROWTH, aimMs / Math.max(ms, 1e-3))));
+/** Work for the next submission after `work` of it took `ms`. */
+export const workAfter = (work: number, ms: number, aimMs: number): number => work * Math.min(GROWTH, aimMs / Math.max(ms, 1e-3));
+
+export interface Round { readonly rowPx: number; readonly reachPx: number }
+// source: ESTIMATE, a row of empty sky beside one that crosses a body from side to side
+const EMPTY = .02;
+/** What a band costs beside one that a body fills: the share of its width that lies on the bodies. */
+export const bandWork = (rowPx: number, widthPx: number, bodies: readonly Round[]): number =>
+  Math.max(EMPTY, Math.min(1, bodies.reduce((sum, body) => sum + 2 * Math.sqrt(Math.max(0, body.reachPx ** 2 - (rowPx - body.rowPx) ** 2)) / widthPx, 0)));
+
+/** The bands from `first` on that fit in `room` together, and one at least. */
+export function bandsIn(first: number, all: number, room: number, work: (band: number) => number): { readonly bands: number; readonly work: number } {
+  let sum = work(first), bands = 1;
+  for (; first + bands < all; bands++) {
+    const more = sum + work(first + bands);
+    if (more > room) break;
+    sum = more;
+  }
+  return { bands, work: sum };
+}
 
 /** Cuts the passes of a body into bands of rows, one submission at a time, each as long as the last one says it may be. */
 export class BandClock {
@@ -17,7 +34,8 @@ export class BandClock {
   private readonly aimMs: number;
   /** A processor takes seconds for each frame beside the bands, so they follow one another without a frame between them. */
   readonly runsOn: boolean;
-  private bands = 1;
+  // source: OURS, a band that a body fills from side to side, the least that can be sent
+  private room = 1;
   private flying = false;
 
   constructor(private readonly device: GPUDevice) {
@@ -27,12 +45,10 @@ export class BandClock {
   }
 
   get free(): boolean { return !this.flying; }
-  next(left: number): number { return Math.min(left, this.bands); }
-  /** Another kind of body costs something else. */
-  restart(): void { this.bands = 1; }
+  next(first: number, all: number, work: (band: number) => number) { return bandsIn(first, all, this.room, work); }
 
   /** `done` comes when the device has finished, and the next band may be sent. */
-  send(label: string, count: number, encode: (encoder: GPUCommandEncoder, stamps?: GPUComputePassTimestampWrites) => void, done: () => void): void {
+  send(label: string, work: number, encode: (encoder: GPUCommandEncoder, stamps?: GPUComputePassTimestampWrites) => void, done: () => void): void {
     const { device } = this, encoder = device.createCommandEncoder({ label }), time = this.time?.available ? this.time : undefined;
     time?.begin(1);
     encode(encoder, time?.forPass(0));
@@ -40,7 +56,7 @@ export class BandClock {
     const sentMs = profileMs();
     device.queue.submit([encoder.finish()]);
     this.flying = true;
-    const told = (ms: number | null) => { if (ms !== null && count === this.bands) this.bands = bandsAfter(count, ms, this.aimMs); };
+    const told = (ms: number | null) => { if (ms !== null) this.room = Math.max(EMPTY, ms > this.aimMs || work * GROWTH > this.room ? workAfter(work, ms, this.aimMs) : this.room); };
     time?.measure(0, () => { told(time.ms); });
     heard(device.queue.onSubmittedWorkDone().then(() => {
       if (!time) told(profileMs() - sentMs);

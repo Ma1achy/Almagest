@@ -28,6 +28,9 @@ export class Follow {
   private before?: string;
   run = 0;
 
+  /** A processor draws a frame in seconds: there it follows as far as that time asks, or no picture would ever settle. */
+  constructor(private readonly longestStepS: Seconds = LONGEST_STEP_S) {}
+
   at(viewerS: Seconds, eye: string): void {
     this.nowS = viewerS;
     this.stands = eye === this.eye;
@@ -35,7 +38,7 @@ export class Follow {
   }
 
   share(light: string): number {
-    const stepS = this.ranS === undefined ? Infinity : Math.min(LONGEST_STEP_S, Math.max(0, this.nowS - this.ranS)), { stuck } = this;
+    const stepS = this.ranS === undefined ? Infinity : Math.min(this.longestStepS, Math.max(0, this.nowS - this.ranS)), { stuck } = this;
     this.run++;
     this.ranS = this.nowS;
     this.pictureS = Math.max(0, this.pictureS - stepS);

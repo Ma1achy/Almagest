@@ -11,13 +11,15 @@ import type { LightScene, SurfaceHitGrid } from '../../../../engine/render/pictu
 import { sight } from '../../../../engine/render/picture/projection';
 import type { BodySpace } from '../../../../engine/render/volume/scene/bodies';
 import { PIECES_A_PASS, ThreadRows } from '../corona/threads/rows';
-import { BandClock } from '../../../../engine/render/light/band-clock.gpu';
+import { BandClock, bandWork, type Round } from '../../../../engine/render/light/band-clock.gpu';
 import { mergeHitGrid, sameSight, type GridSight } from '../../../../engine/render/light/hit-grids';
 import { StarTableCache } from './cache';
 import {
   addStarLampsAndFallback,
   daylightWhiteBalance,
   packStars,
+  STAR_FLAG_FEEDING,
+  STAR_FLAG_NEUTRON,
   STAR_HEADER_VEC4S,
   starComposeUniformWords,
   type PackedStars,
@@ -27,7 +29,10 @@ import { starRecordFromAge, type StarPictureRecord, type StarSpace } from './rec
 import { starComposeCode, starKeepCode, starNetBuildCode, starOverCode, starFamilies, starPresentCode, starThreadCode } from './shader-code';
 
 // source: OURS, one ray at once so that a star stands in the first picture, then as many as let the finest threads of its spots lie smooth; the original took four to nine
-const STAGES = [1, 8] as const;
+const STAGES = [1, 8] as const, STAGES_OF_FOUR = [1, 2] as const;
+// source: feeding/index.wgsl and neutron/index.wgsl, which send four rays of their own from a pixel
+const sendsFour = ({ flags }: PackedStars) => (flags & (STAR_FLAG_FEEDING | STAR_FLAG_NEUTRON)) !== 0;
+const stagesOf = (packed: PackedStars): readonly number[] => sendsFour(packed) ? STAGES_OF_FOUR : STAGES;
 const BAND_ROWS = 8;
 const NET_MAP_SIDE = 1024;
 const NET_SLICE_ROWS = 128;
@@ -149,7 +154,14 @@ function sightOf({ headers, starCount, width, height, focalPx }: PackedStars): G
   return { width, height, focalPx, ways: slots.flatMap(row => [0, 12, 16, 20].flatMap(at => [...row.subarray(at, at + 3)])), distancesM: slots.map(row => row[3]!) };
 }
 
-interface Job { readonly key: string; readonly sight: GridSight; readonly packed: PackedStars; readonly addresses: readonly string[]; stage: number; round: number; band: number }
+interface Job { readonly key: string; readonly sight: GridSight; readonly packed: PackedStars; readonly addresses: readonly string[]; readonly bodies: readonly Round[]; stage: number; round: number; band: number }
+function roundsOf({ headers, starCount, height, focalPx }: PackedStars): Round[] {
+  return Array.from({ length: starCount }, (_, slot) => {
+    const row = headers.subarray(slot * STAR_HEADER_VEC4S * 4);
+    return { rowPx: height / 2 - row[24]! * focalPx, reachPx: Math.max(1, row[19]!) * row[5]! };
+  });
+}
+
 type Composer = { readonly families: readonly string[]; made?: Result<GPUComputePipeline, PipelineFault> };
 
 function buildComposer(device: GPUDevice, layout: GPUBindGroupLayout, families: ReturnType<typeof starFamilies>) {
@@ -559,7 +571,7 @@ class StarPictureHost implements Host<FlatFrame> {
 
     const ran = attempt(() => {
       if (this.job?.key !== key) {
-        this.job = { key, sight: sightNow, packed: packed.value, addresses: inputs.map(item => item.record.address), stage: 0, round: 0, band: 0 };
+        this.job = { key, sight: sightNow, packed: packed.value, addresses: inputs.map(item => item.record.address), bodies: roundsOf(packed.value), stage: 0, round: 0, band: 0 };
         this.lay(packed.value, hitsBytes);
         this.lastWidth = camera.width;
         this.lastHeight = camera.height;
@@ -585,11 +597,11 @@ class StarPictureHost implements Host<FlatFrame> {
   }
 
   private advance(job: Job, pipes: StarPipelines, compose: GPUComputePipeline, hitsBytes: number): void {
-    const { device, clock } = this, { packed } = job, rounds = STAGES[job.stage]!, all = Math.ceil(packed.height / BAND_ROWS), bands = clock.next(all - job.band);
+    const { device, clock } = this, { packed } = job, rounds = stagesOf(packed)[job.stage]!, all = Math.ceil(packed.height / BAND_ROWS), { bands, work } = clock.next(job.band, all, band => bandWork((band + .5) * BAND_ROWS, packed.width, job.bodies));
     device.queue.writeBuffer(this.uniformBuf!, 0, starComposeUniformWords(packed, { round: job.round, rounds, firstRow: job.band * BAND_ROWS }));
     const opens = !job.stage && !job.round && !job.band, endsRound = job.band + bands >= all, shows = endsRound && job.round + 1 === rounds;
     if (shows) this.readbackBuf = this.ensureBuffer(this.readbackBuf, hitsBytes, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, 'Star hits readback');
-    clock.send('Star picture compute', bands, (encoder, stamps) => {
+    clock.send('Star picture compute', work, (encoder, stamps) => {
       if (opens) {
         this.encodeNetBuild(encoder, pipes, packed);
         this.encodeThreads(encoder, pipes, packed);
@@ -617,7 +629,7 @@ class StarPictureHost implements Host<FlatFrame> {
     });
     job.band = endsRound ? 0 : job.band + bands;
     if (endsRound) job.round = shows ? 0 : job.round + 1;
-    if (shows) this.readBack(job, ++job.stage === STAGES.length);
+    if (shows) this.readBack(job, ++job.stage === stagesOf(packed).length);
   }
 
   private readBack({ key, sight: sightThen, packed: { width, height }, addresses, stage }: Job, last: boolean): void {

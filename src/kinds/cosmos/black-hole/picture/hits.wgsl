@@ -12,5 +12,6 @@ fn holeHits(@builtin(global_invocation_id) id: vec3u) {
   star_hits[at] = vec4f(select(0.0, max(seen.dist, 1.0), shows), 0.0, 0.0, bitcast<f32>(select(0u, hits.slot, seen.through < 0.5)));
   star_hits[at + 1u] = vec4f(seen.light * hits.wm2.rgb, 0.0);
   star_hits[at + 2u] = vec4f(0.0);
-  star_hits[at + 3u] = vec4f(vec3f(select(1.0, seen.through, shows)), 0.0);
+  // source: OURS, as compose.wgsl of the stars: gas that takes most of the light behind it is solid for the picture, which gives such a hit its own light in its own pixel at once
+  star_hits[at + 3u] = vec4f(vec3f(select(1.0, select(0.0, seen.through, seen.through >= 0.5), shows)), 0.0);
 }

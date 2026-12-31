@@ -377,7 +377,8 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     }
   }
 
-  // source: OURS, the picture gives an opaque hit its own light in its own pixel at once and gathers the rest from the rays round it, so a limb keeps its covered share of light and hides the faint sky behind that one pixel
+  // source: OURS, the picture gives an opaque hit its own light in its own pixel at once and gathers the rest from the rays round it, so a limb and gas that takes most of the light behind it keep their own light and hide the faint sky
+  limb = limb || all(accTrans < vec3f(0.5));
   if (limb) { accTrans = vec3f(0.0); }
 
   let outBase = 4u * pixelIdx;

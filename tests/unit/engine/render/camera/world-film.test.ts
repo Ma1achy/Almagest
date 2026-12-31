@@ -106,6 +106,14 @@ describe('following the light', () => {
     expect(follow.following).toBe(true);
   });
 
+  it('follows the whole time a processor takes for a frame', () => {
+    const follow = new Follow(Infinity);
+    follow.at(0, 'a');
+    follow.share('one');
+    follow.at(5, 'a');
+    expect(follow.share('two')).toBeGreaterThan(.9999);
+  });
+
   it('lets the picture before go in about half a second, without a jump', () => {
     const follow = new Follow(), left: number[] = [];
     follow.at(0, 'eye');
