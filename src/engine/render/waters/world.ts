@@ -171,7 +171,7 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
         return at;
       };
       const bubblesOf = ({ bubbles }: PageWaves) => {
-        const colours = String(bubbles[1]), at = bubbled.get(colours) ?? out.waveTable(bubbles);
+        const colours = bubbles[1] + '/' + bubbles.at(-1), at = bubbled.get(colours) ?? out.waveTable(bubbles);
         bubbled.set(colours, at);
         return at;
       };

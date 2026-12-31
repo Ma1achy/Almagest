@@ -33,8 +33,10 @@ fn waterFroth(anchors: WaterPatch, shiftM: vec2f, footM: f32, foam: vec4f, torn:
     drawn += anchors.weights[i] * broken.drawn;
   }
   let level = froth_level(foam.x);
-  let near = froth_of(recent + torn * (0.35 + 0.65 * smoothstep(vec4f(0.0), vec4f(0.8), BROKE_RECENT_S)), BROKE_RECENT_S, level);
-  let far = froth_of(older + torn, BROKE_OLDER_S, level);
+  recent += torn * (0.35 + 0.65 * smoothstep(vec4f(0.0), vec4f(0.8), BROKE_RECENT_S));
+  older += torn;
+  let near = froth_of(recent, recent.xxyz, BROKE_RECENT_S, BROKE_RECENT_S.xxyz, level);
+  let far = froth_of(older, vec4f(recent.w, older.xyz), BROKE_OLDER_S, vec4f(BROKE_RECENT_S.w, BROKE_OLDER_S.xyz), level);
   let resolved = smoothstep(0.1, 0.6, drawn);
   let share = foam.x;
   return Froth(max(foam.y, mix(share, max(near.life, far.life), resolved)),
@@ -62,6 +64,7 @@ struct WaterPath {
   lace: vec2f,
   plume: f32,
   bubbles: u32,
+  heightM: f32,
   bed: WaterBed,
 }
 struct WaterBed { ray: vec3f, lengthM: f32, perM: f32, atPx: vec2f }
@@ -275,7 +278,7 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   var bed = WaterBed(frameRay, endM - beginM, 1.0, vec2f(pixel) + 0.5);
   if (!below) { bed = waterBed(view, water, frameRay, surfaceM, endM - beginM); }
   waterPaths[slot] = WaterPath(water, -frameRay, surfaceM, beginM, boundary.x, boundary.y, below, crossed && below && surfaceM <= opaqueM,
-    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, froth.plume, blocks.y + u32(volume_store[first + WATER_SPECTRUM].w), bed);
+    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, froth.plume, blocks.y + u32(volume_store[first + WATER_SPECTRUM].w), sea.heightM, bed);
   airDisplace(slot, frame, endM);
   let skyward = water_sky_ray(water, -frameRay, below);
   // source: the air is marched after the water of the same stretch, so a mirror finds its sky ready and a window hands its share on
@@ -312,6 +315,25 @@ fn waterFocus(slot: u32, alongM: f32) -> f32 {
   let pointM = path.atM + reachM * vec2f(dot(path.bed.ray, east), dot(path.bed.ray, north));
   let footprintM = max(alongM / compose_cfg.focalPx, depthM * 2.0 * tan(path.radiusRad));
   return clr_wave_caustic(slot, pointM, depthM, sun, w.ior, footprintM);
+}
+
+// source: cloud/ocean-2 render.rs wet, the star through the thin top of a wave that stands between it and the eye
+fn waterCrest(path: WaterPath) -> vec3f {
+  let w = path.water;
+  let turned = sea_row(path.bubbles + BUBBLE_ROWS);
+  let waveM = turned.w;
+  let eyeFlat = path.eye - w.up * dot(path.eye, w.up);
+  let sunFlat = w.sun - w.up * dot(w.sun, w.up);
+  let back = max(-dot(sunFlat, eyeFlat), 0.0);
+  if (waveM <= 0.2 || back <= 0.0 || path.surfaceM >= 900.0 || dot(w.sun, w.up) <= 0.0) { return vec3f(0.0); }
+  let toEye = dot(w.normal, normalize(eyeFlat)) / max(dot(w.normal, w.up), 0.05);
+  let top = path.heightM / waveM;
+  let thickM = waveM * clamp(0.9 - 0.8 * top, 0.12, 2.0);
+  let much = 0.45 * min(thickM, 2.5) * clamp(0.25 + 1.8 * toEye, 0.0, 1.0) * smoothstep(-0.2, 0.7, top) * back;
+  let toward = min(0.55 + 0.42 * back, 0.99);
+  let sent = 0.62 * phase_hg(toward, 0.90) + 0.34 * phase_hg(toward, 0.55) + 0.04 * INV_FOUR_PI;
+  return w.beam * (turned.xyz + 0.35 * path.plume * path.plume) * exp(-water_loss_depth(w.loss, 2.2 * thickM)) * sent * much
+    * (1.0 - clamp(path.lace.x, 0.0, 1.0)) * water_leads(w);
 }
 
 fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
@@ -353,6 +375,7 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
       let bubbles = sea_bubbles(path.bubbles, 0.48 * path.plume, w.depthM);
       let under = water_join(water_bubbles(bubbles, water_down(w, path.iceTransmission, 1.0)), seen);
       seen = water_join(water_entry(w, path.eye, sky, path.radiusRad, path.lace), under);
+      seen.light += waterCrest(path);
     }
   }
   if (leaving) {

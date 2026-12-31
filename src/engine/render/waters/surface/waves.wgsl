@@ -17,7 +17,7 @@ fn sea_tilt(start: u32, atM: vec2f, footM: f32, much: f32) -> Sea {
   return o;
 }
 
-// source: makers/land/waters/light/bubbles.ts, its rows from `start` on
+// source: makers/land/waters/light/bubbles.ts, its rows from `start` on, then what the water turns aside (1/m) and the height of its waves (m)
 const BUBBLE_ROWS = 16u;
 fn sea_bubbles(start: u32, share: f32, depthM: f32) -> vec4f {
   let much = clamp(share, 0.0, 0.9999);

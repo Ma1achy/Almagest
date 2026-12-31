@@ -6,7 +6,7 @@ import { latticeSizeM, modesAt } from '../../../makers/land/waters/sea/wave-mode
 import type { Answer } from '../../../universe/address/faces';
 import { PARTICLE_DESIGNS } from '../../../makers/shared/particles/designs';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
-import { bubbleRows } from '../../../makers/land/waters/light/bubbles';
+import { bubbleRows, scatteringPerM } from '../../../makers/land/waters/light/bubbles';
 import { drawnOut } from './foam/drawn-out';
 import { clipWet } from './shore-clip';
 import type { WaterTile } from './tile';
@@ -58,7 +58,7 @@ function wavesAt(water: Waters, moment: Moment, originM: Vector3): Answer<PageWa
     [...east, Math.max(0, wave.totalSlopeVariance - drawn)], [...north, local.length],
     ...local.map(m => [m.eastPerM, m.northPerM, m.ampM, m.phaseRad] as const),
     ...Array.from({ length: Math.ceil(local.length / 4) }, (_, i) => [0, 1, 2, 3].map(j => local[4 * i + j]?.radPerS ?? 0) as [number, number, number, number]),
-  ], bubbles: liquidRecord ? bubbleRows(liquidRecord, column.optics.matter) : [] });
+  ], bubbles: liquidRecord ? [...bubbleRows(liquidRecord, column.optics.matter), [...scatteringPerM(liquidRecord, column.optics.matter), wave.significantHeightM] as const] : [] });
 }
 
 // source: OURS, a corner is one place for every tile that meets there, and so are its waves; a thousandth of a millimetre on the greatest world

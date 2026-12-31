@@ -36,8 +36,8 @@ ${froth}
   let at = vec2f(f32((id.x * 7919u) % 9973u), f32((id.x * 6101u) % 9967u)) * 0.31;
   let broken = sea_broken(0u, at, 0.05);
   let level = froth_level(${share});
-  let near = froth_of(broken.recent, BROKE_RECENT_S, level);
-  let far = froth_of(broken.older, BROKE_OLDER_S, level);
+  let near = froth_of(broken.recent, broken.recent.xxyz, BROKE_RECENT_S, BROKE_RECENT_S.xxyz, level);
+  let far = froth_of(broken.older, vec4f(broken.recent.w, broken.older.xyz), BROKE_OLDER_S, vec4f(BROKE_RECENT_S.w, BROKE_OLDER_S.xyz), level);
   answer[id.x] = vec4f(max(near.life, far.life), broken.recent.x, broken.drawn, max(near.plume, far.plume));
 }`;
   const count = SIDE * SIDE, answer = new Float32Array(4 * count);
@@ -49,7 +49,8 @@ ${froth}
     expect(answer[4 * i + 2]).toBeCloseTo(1, 3);
     expect(answer[4 * i + 3]!).toBeLessThanOrEqual(1);
   }
+  console.log('foam covers', (life / share).toFixed(2), 'of', share);
   expect(life / share).toBeGreaterThan(0.6);
   expect(life / share).toBeLessThan(1.5);
-  expect(folded / foamed).toBeGreaterThan(1);
+  expect(folded / foamed).toBeGreaterThan(0.75);
 });

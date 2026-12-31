@@ -12,8 +12,11 @@ fn froth_level(share: f32) -> f32 {
 }
 
 // source: sea-maker/core foam.rs read, the life, freshness and bubbles left where the folding passed the level so long ago
-fn froth_of(folds: vec4f, agesS: vec4f, level: f32) -> Froth {
+fn froth_of(folds: vec4f, beforeFolds: vec4f, sampledS: vec4f, beforeS: vec4f, level: f32) -> Froth {
   let z = folds - level;
+  // source: OURS, the moment between two looks at which the folding fell under the level, or the age of foam goes in steps
+  let z0 = beforeFolds - level;
+  let agesS = mix(beforeS, sampledS, clamp(-z0 / max(z - z0, vec4f(1e-6)), vec4f(0.0), vec4f(1.0)));
   let hard = clamp(z / 0.10, vec4f(0.0), vec4f(1.0));
   let life = hard * 0.96 * pow(max(1.0 - agesS / 7.0, vec4f(0.0)), vec4f(1.25));
   let fresh = hard * (1.0 - smoothstep(vec4f(0.1), vec4f(1.8), agesS));
