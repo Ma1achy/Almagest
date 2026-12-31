@@ -1,0 +1,193 @@
+import { attemptAsync } from '../../../../core/result';
+import { dot, type Vector3 } from '../../../../core/math/vec';
+import { convertVector, type Frame } from '../../../../core/physics/frames/coordinates';
+import type { Bands } from '../../../../core/physics/light/emission/bands';
+import { radiance } from '../../../../core/physics/light/planck';
+import { heard } from '../../../../core/workers/spawn';
+import type { OpenWorld, WorldAsk, WorldHost } from '../../../../engine/render/level/open-world';
+import { kelvinOf, sunsOver, sunWm2, type Sun } from '../../../../engine/render/level/suns';
+import type { GroundBody } from '../../../../engine/render/level/system';
+import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
+import { steadyBlocks } from '../../../../engine/render/picture/steady-blocks';
+import type { VolumeBlock } from '../../../../engine/render/picture/volume-store';
+import { ballLooks, type BallLook, type RingedSpace } from '../../../../engine/render/volume/rings/gives';
+import type { Sends } from '../../../../engine/simulate/light/visible-bands';
+import type { Sphere } from '../../../../engine/simulate/worlds/scene';
+import { inSlices } from '../../../../makers/cosmos/galaxy/slices';
+import { phase, rate, type Moment } from '../../../../universe/time/clock';
+import { CAST, RingBook, type Fine } from '../book';
+import { EDGE, edgeTable } from '../shade';
+import { rungOf, RUNGS } from '../table';
+import { across, heights, nearest, orbitS, rungsFor } from '../view';
+import { LAMPS_HELD, RUNGS_HELD, sheetRows, type NearRows, type Rungs } from './rows';
+
+// source: ESTIMATE, under this the ring adds less than the light of a point
+const LEAST_OUTER_PX = 2;
+// source: OURS, stretches of the first sheet and of the others, all that their makers have where the eye can tell
+const ACROSS = [8192, 1024] as const;
+const FINE = 2048;
+// source: ESTIMATE, a tenth of a degree of the star's height, for the tables are made for it
+const SINE = 1 / 573;
+// source: ESTIMATE, a planet without gas over it
+const evenly: Sends = star => { const x = .3 * Math.max(star, 0); return [x, x, x]; };
+const PLAIN_LIGHT: Vector3 = [1, 1, 1];
+const PLAIN: BallLook = { known: '', inv: 1, haze: 5e-4, sends: () => evenly };
+
+interface RingCell extends Cell { readonly body: GroundBody }
+interface Held {
+  book?: RingBook; serial: number; key: string; making: string;
+  readonly set: Map<number, { rung: number; each: number }>; readonly rungs: Map<string, VolumeBlock | 'coming'>; readonly shown: Map<string, readonly Rungs[]>;
+  look: string; shine?: VolumeBlock; back?: VolumeBlock;
+  fine?: { readonly key: string; readonly who: string; readonly rows: NearRows; readonly made: Fine }; fining: string;
+}
+
+export function ringWorld(host: WorldHost): OpenWorld {
+  const held = new Map<string, Held>(), steady = steadyBlocks(), late = new Set<string>(), faults = new Set<string>();
+  let changed = false, serial = 0, edge: VolumeBlock | undefined;
+  const arrived = () => { changed = true; host.wake(); };
+  const work = <T>(what: string, job: () => Promise<T>, done: (made: T) => void, always = () => {}) => {
+    late.add(what);
+    heard(attemptAsync(job, cause => ({ kind: 'ring' as const, message: String(cause) })).then(made => {
+      if (made.ok) done(made.value); else faults.add(what + ': ' + made.error.message);
+      always();
+      arrived();
+    }), what);
+  };
+
+  function edgeBlock(): VolumeBlock {
+    if (edge) return edge;
+    const table = edgeTable(), data = new Float32Array(4 * EDGE);
+    for (let i = 0; i < EDGE; i++) data.set([table[i]!, table[Math.min(i + 1, EDGE - 1)]!], 4 * i);
+    return edge = { key: 'ring-edge', revision: 1, data };
+  }
+
+  function bookOf(address: string, sphere: Sphere, suns: readonly Sun[], bands: Bands): Held | undefined {
+    const ring = sphere.ring!, sines = suns.slice(0, CAST).map(({ way }) => way[2]), kelvin = kelvinOf(suns);
+    const key = JSON.stringify([ring, sphere.radiusM, bands, kelvin, sines.map(x => Math.round(x / SINE))]);
+    let own = held.get(address);
+    if (!own) held.set(address, own = { serial: 0, key: '', making: '', set: new Map(), rungs: new Map(), shown: new Map(), look: '', fining: '' });
+    const mine = own, what = 'the rings of ' + address;
+    if (mine.key !== key && !mine.making && sines.length) {
+      mine.making = key;
+      work(what, () => RingBook.make(ring, sphere.radiusM, { sines, bands, kelvin }, ACROSS), book => {
+        Object.assign(mine, { book, key, serial: ++serial, look: '', shine: undefined, back: undefined, fine: undefined, fining: '' });
+        mine.rungs.clear();
+        mine.shown.clear();
+      }, () => { mine.making = ''; });
+    } else if (mine.making) late.add(what);
+    return mine.book && mine;
+  }
+
+  function rungsOf(address: string, own: Held, sheet: number, sun: number, face: 0 | 1, low: number, high: number): Rungs | undefined {
+    const book = own.book!, at = 2 * sheet + sun, set = rungsFor(low, high, RUNGS_HELD, own.set.get(at)), name = [own.serial, sheet, sun, face].join('/');
+    own.set.set(at, set);
+    const wanted = Array.from({ length: RUNGS_HELD }, (_, j) => Math.min(set.rung + j * set.each, RUNGS - 1)), what = 'the light of the rings of ' + address;
+    const blocks = wanted.map(rung => own.rungs.get(name + '/' + rung));
+    wanted.forEach((rung, j) => {
+      const key = name + '/' + rung;
+      if (blocks[j] === 'coming') late.add(what);
+      if (blocks[j]) return;
+      own.rungs.set(key, 'coming');
+      const serialNow = own.serial;
+      work(what, () => inSlices((function* () { yield; return book.look(sheet, sun, face, rung); })()), data => {
+        if (own.serial === serialNow) own.rungs.set(key, { key: ['ring', address, key].join('/'), revision: 1, data });
+      });
+    });
+    const whole = blocks.every(block => block && block !== 'coming') ? { ...set, blocks: blocks as VolumeBlock[] } : undefined;
+    if (whole) own.shown.set(name, [whole]);
+    return whole ?? own.shown.get(name)?.[0];
+  }
+
+  function shineOf(address: string, own: Held, look: BallLook, bands: Bands, kelvin: number, wideRad: number): void {
+    const book = own.book!, name = own.serial + '/' + look.known + '/' + look.inv;
+    if (own.look === name) { if (!own.shine) late.add('the light between ' + address + ' and its planet'); return; }
+    own.look = name;
+    work('the light between ' + address + ' and its planet', () => book.between(look.inv, look.sends(bands, kelvin), wideRad), ([shine, back]) => {
+      if (own.look !== name) return;
+      own.shine = { key: ['ring', address, name, 'shine'].join('/'), revision: 1, data: shine };
+      own.back = { key: ['ring', address, name, 'back'].join('/'), revision: 1, data: back };
+    });
+  }
+
+  // source: e0d9805e3 kinds/ring/ring.ts `window`, finer rows of the first sheet about the place that the eye is near to
+  function finer(address: string, own: Held, lit: readonly Rungs[], faces: readonly (0 | 1)[], seen: ReturnType<typeof nearest>, low: number, high: number): NearRows | undefined {
+    const book = own.book!, { sheet: S, across: wide } = book.sheets[0]!, n = S.tau.length, who = own.serial + ' ' + faces.join();
+    if (own.fine && (own.fine.who !== who || own.fine.made.lit.some(l => low < l.rung - 1.5 || high > l.rung + (l.held - 1) * l.each + 1.5))) own.fine = undefined;
+    if (!seen || n <= wide) return own.fine?.rows;
+    const start = S.r0 - .5 * S.dr, span = (seen.to - seen.from) / S.dr, most = Math.log2(n / wide) - 1;
+    let p = Math.min(Math.max(Math.floor(Math.log2(seen.width / S.dr)), 0), most);
+    while (p < most && span > .85 * FINE * 2 ** p) p++;
+    const long = FINE * 2 ** p, step = long / 8, mid = span > .85 * long ? seen.best : .5 * (seen.from + seen.to);
+    const first = Math.min(Math.max(Math.round(((mid - start) / S.dr - .5 * long) / step) * step, 0), n - long);
+    const key = [who, first, long, ...lit.map(l => l.rung + '/' + l.each)].join(' '), what = 'the ringlets near the eye at ' + address;
+    if (own.fining) late.add(what);
+    else if (own.fine?.key !== key) {
+      own.fining = key;
+      const asked = lit.map(({ rung, each, blocks }, sun) => ({ face: faces[sun]!, rung, each, held: blocks.length }));
+      work(what, () => inSlices(book.finer(first, long, FINE, asked)), made => {
+        if (!who.startsWith(own.serial + ' ')) return;
+        const block = (name: string, data: Float32Array): VolumeBlock => ({ key: ['ring', address, key, name].join('/'), revision: 1, data });
+        own.fine = { key, who, made, rows: { r0: made.r0, wide: made.wide, across: FINE, common: block('common', made.common),
+          lit: made.looks.map((looks, sun) => ({ rung: asked[sun]!.rung, each: asked[sun]!.each, blocks: looks.map((data, j) => block(sun + '/' + j, data)) })) } };
+      }, () => { own.fining = ''; });
+    }
+    return own.fine?.rows;
+  }
+
+  function told(address: string, sphere: Sphere, suns: readonly Sun[], bands: Bands, view: NonNullable<GroundBody['view']>, stillRad: number, time: Moment, look: BallLook, hold: (block: VolumeBlock) => void): RingedSpace['rings'] {
+    const own = bookOf(address, sphere, suns, bands);
+    if (!own) return;
+    const book = own.book!, { kind, par } = book.rings, turnRad = stillRad + (kind === 1 || kind === 3 ? 2 * Math.PI * phase(time, rate(orbitS(sphere, par[0]!))) : 0);
+    const [right, up, back] = view.axes, pole: Vector3 = [right[2], up[2], back[2]], eye = view.eye.map(x => 1e3 * x / sphere.radiusM) as Vector3;
+    const seen = { width: view.widthPx, height: view.heightPx, focal: view.focalPx }, [low, high] = heights(seen, pole), lit = suns.slice(0, LAMPS_HELD), faces = lit.map(({ way }) => eye[2] * way[2] > 0 ? 0 as const : 1 as const);
+    const warm = [0, 1, 2].map(c => bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(sphere.ring!.kelvin, um, bands.z), 0));
+    const sheets = book.sheets.flatMap(({ sheet: S, across: wide }, k) => {
+      const rungs = lit.map((_, sun) => rungsOf(address, own, k, sun, faces[sun]!, low, high));
+      if (rungs.some(r => !r)) return [];
+      const outer = S.r0 + S.tau.length * S.dr, whole = rungs as Rungs[];
+      const near = k ? undefined : finer(address, own, whole, faces, nearest(seen, pole, [dot(right, eye), dot(up, eye), dot(back, eye)], S.r0, outer, 2 * (outer - S.r0) / wide), rungOf(low), rungOf(high));
+      return [{ k, inner: S.r0, outer, rungs: whole, near, common: { key: ['ring', address, own.serial, 'common', k].join('/'), revision: 1, data: book.commons[k]! } }];
+    });
+    shineOf(address, own, look, bands, kelvinOf(suns), suns[0]!.wideRad);
+    const { shine, back: returned } = own, lamps = lit.map(sun => ({ way: sun.way, wideRad: sun.wideRad, wm2: sunWm2(sun, bands, PLAIN_LIGHT) }));
+    return { radiusM: sphere.radiusM, sheets: sheets.map(({ k, inner, outer, rungs, near, common }) => {
+      for (const block of [common, edgeBlock(), shine, returned, ...rungs.flatMap(r => r.blocks), ...near ? [near.common, ...near.lit.flatMap(r => r.blocks)] : []]) if (block) hold(block);
+      const { data, points, light } = sheetRows({ book, sheet: k, inv: look.inv, haze: look.haze, turnRad, lamps, common, edge: edgeBlock(), shine, back: returned, lit: rungs, near,
+        glow: [0, 1, 2].map(c => warm[c]! * book.glow[k]![c]!) as Vector3 });
+      return { address: address + '/' + k, innerRadii: inner, outerRadii: outer, rows: { ...steady(address + '/' + k + '/rows', data), points, light } };
+    }) };
+  }
+
+  return {
+    roots: ['ring'],
+    begin() { changed = false; late.clear(); },
+    news: () => changed,
+    get late() { return [...late]; },
+    get faults() { return [...faults]; },
+    levels({ request, bodies, systems }: WorldAsk): Record<string, WorldLevel<Cell>> {
+      const bands = request.pictureBands;
+      if (!bands) return {};
+      const sheets: WorldLevel<RingCell, GroundBody> = {
+        *here(body, eye) {
+          const { ring, sphere, distanceM } = body;
+          if (ring && sphere.ring && sphere.ring.outer * eye.focalPx >= LEAST_OUTER_PX * distanceM) yield { address: body.address + '/sheets', body };
+        },
+        size: ({ body: { sphere, distanceM } }) => ({ distanceM, radiusM: sphere.ring!.outer, errorM: 0 }),
+        children: () => [],
+        flat({ address, body: { own, view, system, sphere } }, eye, out) {
+          const scene = systems?.get(system.id)?.scene ?? bodies;
+          if (!own || !view || !scene) return;
+          const space = out.spaces[out.space(own)]! as RingedSpace;
+          space.rings = told(address, sphere, sunsOver(scene, system, own), bands, view, stillOf(sphere, system, own), eye.time,
+            ballLooks.get(address.slice(0, -'/ring/sheets'.length)) ?? PLAIN, block => { out.volumes.hold(block); });
+        },
+      };
+      return { ring: sheets };
+    },
+  };
+}
+
+function stillOf(sphere: Sphere, system: Frame, own: Frame): number {
+  const still = convertVector(across([...sphere.spin?.pole ?? [0, 0, 1]] as Vector3), system, own);
+  return Math.atan2(still[1], still[0]);
+}

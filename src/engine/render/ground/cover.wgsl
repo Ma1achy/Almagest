@@ -40,11 +40,31 @@ fn paintOver(row: u32, uv: vec2f) -> vec4f {
   let next = mix(unpack4x8unorm(reliefPages[row].soils[i + RELIEF_STORE]), unpack4x8unorm(reliefPages[row].soils[i + RELIEF_STORE + 1u]), f.x);
   return mix(near, next, f.y);
 }
-fn pagePainted(page: u32) -> bool { return page != NO_ROW && pages[page].relief != 0u && reliefPages[max(pages[page].relief, 1u) - 1u].painted > 0.0; }
+fn pagePainted(page: u32) -> bool { return pages[page].relief != 0u && reliefPages[max(pages[page].relief, 1u) - 1u].painted > 0.0; }
 fn readPaint(p: SurfaceVertex) {
   if (!pagePainted(p.page)) { return; }
   let uv = clamp(p.pageUV, vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
   let above = paintOver(max(reliefAbove(p.page), 1u) - 1u, uvAbove(p.page, uv));
   let root = mix(above, paintOver(pages[p.page].relief - 1u, uv), ownShare(p.page, length(p.toEyeM)));
   paintHere = vec4f(root.xyz * root.xyz, root.w);
+}
+
+// source: relief.ts heatCode, even steps of 1 / T between which the light of a texel and the next is interpolated
+fn texelHeat(row: u32, cell: vec2u) -> f32 {
+  let i = cell.y * RELIEF_STORE + cell.x;
+  return f32((reliefPages[row].heat[i / 4u] >> (8u * (i % 4u))) & 255u);
+}
+fn heatOver(row: u32, uv: vec2f) -> f32 {
+  let cell = vec2u(uv + 1.0);
+  let f = uv + 1.0 - vec2f(cell);
+  return mix(mix(texelHeat(row, cell), texelHeat(row, cell + vec2u(1u, 0u)), f.x),
+    mix(texelHeat(row, cell + vec2u(0u, 1u)), texelHeat(row, cell + vec2u(1u, 1u)), f.x), f.y);
+}
+fn pageKelvin(page: u32, pageUV: vec2f, distanceM: f32) -> f32 {
+  let uv = clamp(pageUV, vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
+  let own = ownShare(page, distanceM);
+  var code = heatOver(pages[page].relief - 1u, uv);
+  if (own < 1.0) { code = mix(heatOver(reliefAbove(page) - 1u, uvAbove(page, uv)), code, own); }
+  if (code <= 1.0) { return 0.0; }
+  return 1.0 / mix(HEAT_LOW, HEAT_HIGH, (code - 1.0) / 254.0);
 }

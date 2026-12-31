@@ -249,6 +249,12 @@ fn surface_skin(m: Matter) -> Skin {
     depthM = mix(diffusion_depth_m(f), depthM, past);
     scatterRatio = mix(f.wetScatterRatio, scatterRatio, bare);
   }
+  // #place leaf-begin
+  let unmarked = sent + through;
+  sent = leaf_sent(sent, leaf_marks);
+  through = leaf_through(through, leaf_marks);
+  warm = max(warm + unmarked - sent - through, vec3f(0.0));
+  // #place leaf-end
   // #place maker-begin
   through += maker_through;
   if (any(maker_mirror > vec3f(0.0))) { mirror = maker_mirror; metal = 1.0; front = 0.0; }

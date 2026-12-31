@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { failed, succeeded } from '../../../../src/core/result';
 import { unit, type Vector3 } from '../../../../src/core/math/vec';
+import type { VolumeBoundRecord } from '../../../../src/engine/render/volume/march/layout';
 import { visibleBands } from '../../../../src/core/physics/matter/substances/paint';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../src/engine/render/debug-picture/scene';
@@ -90,13 +91,14 @@ it('divides the air of a design in the tree of the galaxy it stands in, down to 
   const count = gather();
   console.log({ count, seen, bricks: drawn.size });
   expect(said).toEqual([]);
-  expect(drawn.size).toBeGreaterThan(2);
-  expect(count, 'a pool of steam asks for no more than the shared store can keep').toBeLessThan(600);
+  expect(count, 'one box holds the whole of the steam, so that no joint cuts it').toBe(1);
+  const [{ leastM, sizeM, extras }] = (out.spaces.find(space => 'volumes' in space) as unknown as { volumes: [VolumeBoundRecord] }).volumes;
+  expect(extras!.reduce((words, part) => words + part.length, 0) * 4 / 2 ** 20, 'megabytes of steam').toBeLessThan(8);
   let missed = 0;
   const { land, lift } = landKind('kind-spring-air');
   for (let x = -60; x <= 100; x += 4) for (let y = -20; y <= 130; y += 4) for (let z = 0.5; z < 21; z += 2.5)
-    if (land.steam!.dens(x, y, z, 0.5) > 0 && !clouds.value.holds!(there({ R: radiusM, from: [0, 0] }, x, y, z + lift), 0.5)) missed++;
-  expect(missed, 'no steam stands where the clouds say there is none').toBe(0);
+    if (land.steam!.dens(x, y, z, 0.5) > 0 && !there({ R: radiusM, from: [0, 0] }, x, y, z + lift).every((v, i) => v > leastM[i]! && v < leastM[i]! + sizeM[i]!)) missed++;
+  expect(missed, 'no steam stands outside the box that gives it').toBe(0);
   slots.clear();
   slots.join('10/1/2/3/0', galaxy);
   expect(gather(false), 'the next picture begins with an empty tree').toBe(count);

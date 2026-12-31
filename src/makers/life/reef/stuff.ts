@@ -318,7 +318,6 @@ export function stuffToLaidMaterial(value: Stuff, incidentByBandWm2?: readonly n
     bump: value.bump ?? 0.15,
     ...emit && (emit[0] > 0 || emit[1] > 0 || emit[2] > 0) && { emit },
     raw: [
-      61,
       ...baseRgb,
       ...p1Rgb,
       ...p2Rgb,
@@ -329,9 +328,7 @@ export function stuffToLaidMaterial(value: Stuff, incidentByBandWm2?: readonly n
       value.bump ?? 0.15,
       value.fine ?? 300,
       value.skin ?? 0,
-      0,
-      0,
-      0,
+      ...emit ?? [0, 0, 0],
     ],
   };
 }

@@ -6,10 +6,12 @@ import { FAMILIES } from '../../simulate/matter/families';
 import type { GroundStage } from './stages';
 
 export type GroundProgram =
-  | { stage: 'relief' | 'stones' | 'soil' | 'triangles'; family: string }
-  | { stage: Exclude<GroundStage, 'relief' | 'stones'>; family?: never };
+  | { stage: 'relief' | 'stones' | 'soil' | 'triangles'; family: string; law?: undefined }
+  | { stage: 'law'; family?: undefined; law: NonNullable<LitGround['batch']['law']> }
+  | { stage: Exclude<GroundStage, 'relief' | 'stones'>; family?: undefined; law?: undefined };
 
-export function programName({ stage, family }: GroundProgram) {
+export function programName({ stage, family, law }: GroundProgram) {
+  if (law) return 'Ground law ' + law.id + ' ' + law.radiusM;
   const name = stage === 'soil' || stage === 'triangles' ? stage + ' shading' : stage;
   return 'Ground ' + name + (family ? ' ' + family : '');
 }
@@ -82,7 +84,9 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
         continue;
       }
       for (const pipeline of geometry) add(draws.geometry, pipeline!, slot, vertices);
-      for (const pipeline of shading) add(draws.shading, pipeline!, slot, vertices);
+      // the law of a place says of every pixel what its soils can only say of a texel
+      const whole = batch.law && need({ stage: 'law', law: batch.law });
+      for (const pipeline of whole ? [whole] : shading) add(draws.shading, pipeline!, slot, vertices);
     }
   }
   if (laid && draws.far.length) { draws.geometry.set(laid, draws.far); draws.laid = laid; }

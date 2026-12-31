@@ -100,12 +100,6 @@ fn frameSkin(cover: GroundCover, local: GroundFrame, shape: vec3f, fp: f32, caus
 // #place paint-begin
 // source: relief.ts packPaint, rgb sent back and roughness, over the soils named there
 var<private> paintHere: vec4f;
-fn paintedSkin(shape: vec3f) -> Skin {
-  // source: a mineral of index 1.5 sends back 0.04 at its front
-  return Skin(shape, paintHere.w, paintHere.xyz, 0.04, vec3f(0.0), 1.0, 1.0 - paintHere.xyz, 1.0, vec3f(0.0),
-    vec2f(0.0), vec3f(0.0), 0.0, 0.0, shape, 0.0, vec3f(0.0), 0.0, shape, 0.0, 1.0);
-}
-
 // #place paint-end
 fn groundSkin(cover: GroundCover, area: GroundSupport, altitudeM: f32, shape: vec3f, fp: f32, cause: Cause) -> GroundSkin {
   var result: GroundSkin;
@@ -129,7 +123,9 @@ fn groundSkin(cover: GroundCover, area: GroundSupport, altitudeM: f32, shape: ve
     result.optics = optics;
     result.lost = lost;
 // #place painted-begin
-    if (paintHere.w > 0.0) { result.optics = paintedSkin(shape); }
+    // source: a mineral of index 1.5 sends back 0.04 at its front
+    if (paintHere.w > 0.0) { result.optics = Skin(shape, paintHere.w, paintHere.xyz, 0.04, vec3f(0.0), 1.0, 1.0 - paintHere.xyz, 1.0, vec3f(0.0),
+      vec2f(0.0), vec3f(0.0), 0.0, 0.0, shape, 0.0, vec3f(0.0), 0.0, shape, 0.0, 1.0); }
 // #place painted-end
 // #place finish-end
   }

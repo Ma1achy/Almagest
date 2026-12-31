@@ -5,7 +5,7 @@ import type { Vector3 } from '../../../../../../src/core/physics/light/sunlight'
 import { ALIENS, alienSoon, oldView } from '../../../../../../src/makers/life/alien/sites/index';
 import { deepAt } from '../../../../../../src/makers/land/local-ground/makers';
 import '../../../../../../src/makers/life/alien/ossar/code';
-import { alienCamera, alienWorld } from '../../../../../../src/ui/search/alien-worlds';
+import { alienCamera, alienWorld } from '../../../../../../src/session/worlds/design/alien-worlds';
 import { AGE_CASTS, ELSE_CASTS, ageCamera, ageWorld } from '../../../../../../src/ui/search/cast-worlds';
 import { WORKS } from '../../../../../../src/makers/built/towns/scenes/index';
 import { workNamed, workStage } from '../../../../../../src/session/worlds/works-stage';

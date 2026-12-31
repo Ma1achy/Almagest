@@ -874,3 +874,51 @@ export function packCloudVolume(input: CloudVolumeInput): VolumeBoundRecord {
   });
   return { ...volume, sharedBillows: true };
 }
+
+interface DenseGrid {
+  readonly up: Vector3;
+  readonly halfM: number;
+  readonly lowM: number;
+  readonly topM: number;
+  readonly cellM: number;
+  extinctionPerKm(eastM: number, northM: number, heightM: number): number;
+}
+
+function freeWays(filled: Uint8Array, nx: number, nz: number): Float32Array {
+  const ways = Float32Array.from(filled, full => full ? 0 : 1e3), at = (i: number, j: number, k: number) => (k * nx + j) * nx + i;
+  // source: Borgefors (1986), two sweeps over the cells already passed give the way to the nearest full one along sides and corners
+  for (const way of [1, -1]) {
+    const order = (n: number) => Array.from({ length: n }, (_, i) => way > 0 ? i : n - 1 - i), across = order(nx);
+    for (const k of order(nz)) for (const j of across) for (const i of across) {
+      let least = ways[at(i, j, k)]!;
+      for (let step = 0; step < 13 && least > 0; step++) {
+        const x = i + way * (step % 3 - 1), y = j + way * (Math.floor(step / 3) % 3 - 1), z = k + way * (Math.floor(step / 9) - 1);
+        if (x >= 0 && y >= 0 && z >= 0 && x < nx && y < nx && z < nz) least = Math.min(least, 1 + ways[at(x, y, z)]!);
+      }
+      ways[at(i, j, k)] = least;
+    }
+  }
+  return ways;
+}
+
+function denseBlock({ up, halfM, lowM, topM, cellM, extinctionPerKm }: DenseGrid): CloudVoxInput {
+  const nx = Math.ceil(2 * halfM / cellM) + 4, nz = Math.ceil((topM - lowM) / cellM) + 3, halfKm = nx * cellM / 2000;
+  const rawPairs = new Float32Array(2 * nx * nx * nz), filled = new Uint8Array(nx * nx * nz);
+  for (let k = 0, o = 0; k < nz; k++) for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++, o++) {
+    const perKm = extinctionPerKm((i + 0.5 - nx / 2) * cellM, (j + 0.5 - nx / 2) * cellM, lowM + k * cellM);
+    rawPairs[2 * o] = perKm;
+    filled[o] = Number(perKm > 0);
+  }
+  freeWays(filled, nx, nz).forEach((cells, o) => { rawPairs[2 * o + 1] = Math.max(0, cells - 1) * cellM * 1e-3; });
+  return { c: up, halfKm, nx, nz, cellKm: cellM * 1e-3, rawPairs, foot: new Float32Array(nx * nx), dense: true };
+}
+
+// source: OURS, every box that cuts a small cloud reads one block of all of it, so that no joint can show
+export function packDenseVolume(grid: DenseGrid, radiusM: number, box: { readonly leastM: Vector3; readonly sizeM: Vector3 }, star: Vector3): VolumeBoundRecord {
+  const block = denseBlock(grid), most = block.rawPairs.reduce((top, x, i) => i % 2 ? top : Math.max(top, x), 0);
+  return { ...packSkyVolumeBound({
+    sky: { radiusKm: (radiusM + grid.lowM) * 1e-3, topKm: (block.nz - 1) * block.cellKm, hours: 48, eyeDir: grid.up, flowKmH: [0, 0, 0], starDir: star, quality: 1, lean: true, drawClouds: true, shafts: false,
+      billowSide: COMPACT_BILLOW_SIDE, sheets: [], billows: compactBillows(), vox: [block] },
+    ...box, up: grid.up, minStepM: 0, maxExtinctionPerM: 2 * most * 1e-3, lamps: [],
+  }), sharedBillows: true };
+}

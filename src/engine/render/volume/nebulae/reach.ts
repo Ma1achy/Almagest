@@ -18,4 +18,4 @@ export function reachOf(shape: FilledShape | FrontShape | SheetShape): number {
   }
 }
 
-export const farthest = ({ radius, shape }: DrawnNebula) => radius * (shape ? reachOf(shape) : SHEET_MOST + SHEET_ROOM + SHEET_BLUR);
+export const farthest = ({ radius, shape, filled }: DrawnNebula) => radius * (shape ? reachOf(shape) : filled ? Math.max(1, filled.reach) : SHEET_MOST + SHEET_ROOM + SHEET_BLUR);

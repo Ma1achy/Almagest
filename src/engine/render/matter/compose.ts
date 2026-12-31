@@ -19,6 +19,7 @@ import sorting from '../../simulate/matter/families/sorting.wgsl?raw';
 import { DEPTH_BIT, MIN_LAYER_M, LAYER_LOG_RANGE } from './row';
 import latticeWgsl from '../../../core/random/lattice.wgsl?raw';
 import matterWgsl from './base.wgsl?raw';
+import leafLightWgsl from './light/leaf.wgsl?raw';
 import lightWgsl from './light/pass.wgsl?raw';
 import airlessWgsl from './airless-law.wgsl?raw';
 import { ageWgslFor } from '../../simulate/matter/age';
@@ -55,7 +56,7 @@ const baseWgsl = (read: boolean, extras: boolean) => {
 
 function surfaceLightWgsl(hasThin: boolean, far = false): string {
   let code = lightWgsl;
-  const omit = ['maker', 'plain'];
+  const omit = ['maker', 'plain', 'leaf'];
   if (!hasThin) omit.push('slab');
   if (far) omit.push('glints', 'wrap', 'chord', 'glint-normal');
   code = withoutBlocks(code, ...omit);
@@ -67,7 +68,7 @@ function surfaceLightWgsl(hasThin: boolean, far = false): string {
 }
 
 const lightWrapper = (extras: boolean, hasThin = true) => extras
-  ? `${airlessWgsl}${lightWgsl}`
+  ? `${airlessWgsl}${leafLightWgsl}${lightWgsl}`
   : surfaceLightWgsl(hasThin);
 
 const lawsFarWgsl = () =>
