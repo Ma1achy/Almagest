@@ -10,7 +10,7 @@ struct StarComposeConfig {
   firstRow: u32,
   round: u32,
   rounds: u32,
-  spare: u32,
+  firstColumn: u32,
 }
 
 struct Ball {
@@ -122,7 +122,7 @@ fn sc_ray_place(round: u32) -> vec2f { return fract(vec2f(0.5) + f32(round) * ve
 
 @compute @workgroup_size(8, 8, 1)
 fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
-  let px = gid.x;
+  let px = gid.x + sc_cfg.firstColumn;
   let py = gid.y + sc_cfg.firstRow;
   if (px >= sc_cfg.width || py >= sc_cfg.height) { return; }
 
@@ -315,6 +315,13 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
           starDist = hitDist;
         }
       }
+      if ((flags & SC_FLAG_SUN) != 0u && !whiteOccluded && any(starTrans > vec3f(0.001))) {
+        let red = sun_fringe(b, d, pixelRad * sqrt(max(away * away - 1.0, 1e-6)) * view.grain);
+        if (any(red > vec3f(0.0))) {
+          starLight += starTrans * red;
+          if (starDist == 0.0) { starDist = max(b.dist * cosT, 1.0); }
+        }
+      }
       if ((flags & SC_FLAG_SIMPLE_CORONA) != 0u && any(starTrans > vec3f(0.001))) {
         let glow = sc_simple_corona(b, d, sinT, cosT, h3.xyz, h4.xyz, h5.xyz, sIdx * 97u + 13u);
         if (any(glow > vec3f(0.0))) {
@@ -377,7 +384,8 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     }
   }
 
-  // source: OURS, the picture gives an opaque hit its own light in its own pixel at once and gathers the rest from the rays round it, so a limb keeps its covered share of light and hides the faint sky behind that one pixel
+  // source: OURS, the picture gives an opaque hit its own light in its own pixel at once and gathers the rest from the rays round it, so a limb and gas that takes most of the light behind it keep their own light and hide the faint sky
+  limb = limb || all(accTrans < vec3f(0.5));
   if (limb) { accTrans = vec3f(0.0); }
 
   let outBase = 4u * pixelIdx;

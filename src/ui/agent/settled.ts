@@ -18,7 +18,6 @@ export const turnOf = (waits: Waits) => (waits.turn ?? nextFrame)();
 // source: OURS, the first words of a validation error name the thing refused
 export const sayRefusal = ({ frames, why }: Refusal) => `the frame itself: the device has refused ${frames}, so the picture stands still. ${why.slice(0, 300)}`;
 
-/** The rays in every pixel after which a picture may be taken as it stands. A processor needs hours for all of them. */
 const enoughRays = (session: BareSession, waits: Waits) => waits.rays ?? (onProcessor(session) ? 1 : Infinity);
 
 export function lateness(session: BareSession, rays = Infinity) {
@@ -27,11 +26,10 @@ export function lateness(session: BareSession, rays = Infinity) {
   const late = [...flat.answer.reading.late];
   const { refusal } = session.gpu.faults;
   if (refusal) late.unshift(sayRefusal(refusal));
-  const enough = flat.numbers.lightRounds >= rays;
-  if (flat.numbers.late && !late.length && !enough) late.push('picture work');
-  const works = enough ? flat.choosing || flat.adapting : flat.waiting;
-  // source: OURS, light that goes on past the rays asked for marks every frame as changed; a view that did change has no rays yet, one turn later
-  return { busy: works || session.changed && !session.uncapped && !enough, late };
+  // source: OURS, light that refines itself keeps the page late and changed to its last round, and a change of the eye starts the rounds again
+  if (flat.numbers.lightRounds >= rays) return { busy: flat.choosing || flat.adapting, late };
+  if (flat.numbers.late && !late.length) late.push('picture work');
+  return { busy: flat.waiting || session.changed && !session.uncapped, late };
 }
 
 // source: OURS, three turns of the program with nothing to do, so that an answer on its way between two threads is not missed

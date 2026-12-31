@@ -36,7 +36,7 @@ export function twinCores({ hands }) {
   return Number(hands) + (Number(hands) <= 3 ? 1 : 2);
 }
 
-export async function bareTwin(flags, define, graphics = keepingDevice(), showTitle = false) {
+export async function bareTwin(flags, define, graphics = keepingDevice(), showTitle = false, task = (name, run) => run()) {
   const [width, height] = (flags.size ?? '320x240').split('x').map(Number);
   const page = fakePage(graphics.context, width, height);
   const due = new Map(), faults = [], scopes = [], live = new Set(), timers = new Set();
@@ -84,7 +84,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
           (webTiles.delete(copy?.id) ? aside : later)(() => {
             if (!live.has(this)) return;
             this.pending.received(copy);
-            this.onmessage?.({ data: copy });
+            task('answer of ' + name, () => this.onmessage?.({ data: copy }));
           });
         },
       };
@@ -114,7 +114,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
             if (!live.has(this)) return;
             if (data.ready) this.pending.started();
             this.pending.received(data);
-            this.onmessage?.({ data });
+            task('answer of ' + name, () => this.onmessage?.({ data }));
           });
           for (const data of waiting) thread.postMessage(data);
           this.waiting = null;
@@ -172,7 +172,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   const window = new EventTarget();
   window.setTimeout = (call, ms, ...args) => {
     if (closed) return;
-    const timer = setTimeout(() => { timers.delete(timer); call(...args); }, ms);
+    const timer = setTimeout(() => { timers.delete(timer); task('timer', () => call(...args)); }, ms);
     timers.add(timer);
     return timer.unref();
   };
@@ -215,7 +215,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
     for (const key of now) {
       const call = due.get(key);
       due.delete(key);
-      call?.(performance.now());
+      task('frame', () => call?.(performance.now()));
     }
     if (!now.length && !flying) await new Promise(r => setTimeout(r, 5));
   }

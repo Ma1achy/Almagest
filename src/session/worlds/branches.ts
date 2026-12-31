@@ -7,7 +7,7 @@ import { systemFrames, type BodyScene } from '../../engine/simulate/worlds/scene
 import { placeParts } from '../../universe/address/place-key';
 import type { SystemCharts } from '../map/charts';
 import type { FormationScene } from '../star-systems/births/dated';
-import { designSystem } from './design';
+import { isDesigned } from './design';
 import { isDesignBranch } from './design/branches';
 import type { NearbySystems } from './nearby';
 
@@ -58,7 +58,7 @@ export function starBranches(request: BareRequest, selection: StarSelection, del
       if (charts) yield* chartStars(charts, eye);
       for (const bodies of delivered.values()) {
         if (known?.has(bodies.frame.id)) continue;
-        if (designSystem(bodies.frame.id)) continue;
+        if (isDesigned(bodies.frame.id)) continue;
         yield suppliedStar(bodies, eye);
       }
     },

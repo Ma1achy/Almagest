@@ -12,7 +12,6 @@ import {
 export const FIELD_LAYERS = 26;
 export const FIELD_POLAR_BINS = 16;
 export const FIELD_AZIMUTH_BINS = 24;
-export const FIELD_DIR_COUNT = FIELD_POLAR_BINS * FIELD_AZIMUTH_BINS;
 
 export interface UnderwaterFieldTop {
   readonly sunInWater: Vector3;

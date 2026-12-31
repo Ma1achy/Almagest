@@ -7,7 +7,7 @@ import { broken } from '../../../result';
 export interface FilterWindow { readonly band: SpectralBand; readonly weight: number; readonly line: boolean }
 
 const TILES = 24;
-const LINE_LN = .001;
+export const LINE_LN = .001;
 const LEAST = 1e-3;
 // source: NIST ASD, the bright lines of ionised gas, micrometres in air
 const LINES_UM = [.43405, .43632, .46857, .48613, .49589, .50068, .58757, .63003, .65480, .65628, .65835, .67164, .67308] as const;

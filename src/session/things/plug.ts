@@ -26,7 +26,7 @@ export default {
     order: 41, name: 'things', words: 'ADDRESS X Y Z RADIUS_M METRES_PER_PIXEL COUNT',
     inputs: 'address:string x:number y:number z:number radius:number:m size:number:m-per-px count:number',
     help: 'Read placed things at a direction and picture scale',
-    example: 'things 10/35/-9/-16/0>9/0/1/1/69>A1 -0.215997254 -0.140378502 0.96625 10 0.1 8',
+    example: 'things 10/35/-9/-16/0>9/0/1/1/69>A1 -0.514496 0.514496 -0.685994 10 0.1 8',
     answer: ask => import('./nearby-verb').then(m => m.nearbyVerb(ask)),
   }],
   fields: { open: () => import('../../search/field/world/things').then(m => m.thingFields) },

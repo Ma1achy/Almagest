@@ -1,20 +1,4 @@
-import {
-  PI,
-  TAU,
-  datan2,
-  dcos,
-  dexp,
-  dsin,
-  ease5,
-  vAdd,
-  vCross,
-  vDot,
-  vLen,
-  vScale,
-  vSub,
-  vUnit,
-  type Vec3,
-} from '../../../makers/shared/motion/det';
+import { PI, datan2, dcos, dexp, dsin, ease5, vAdd, vCross, vDot, vLen, vScale, vSub, vUnit, type Vec3 } from '../../../makers/shared/motion/det';
 
 export type MutableVec3 = [number, number, number];
 export type Basis3 = readonly [MutableVec3, MutableVec3, MutableVec3];
@@ -206,4 +190,4 @@ export function vecUnitScale(v: Vec3): MutableVec3 {
   return [v[0] / l, v[1] / l, v[2] / l];
 }
 
-export { PI, TAU };
+export { PI };

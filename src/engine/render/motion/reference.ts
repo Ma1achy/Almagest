@@ -57,14 +57,6 @@ export function projectCameraPixel(frame: MotionCameraFrame, camM: Vec3): [numbe
   return [0.5 * width + (focalPx * camM[0]) / z, 0.5 * height + (focalPx * camM[1]) / z];
 }
 
-export function exactMotionPx(camera: MotionScene['camera'], worldNowM: Vec3, worldPrevM: Vec3): [number, number] {
-  const cNow = worldToCameraPoint(camera.now, worldNowM);
-  const cPrev = worldToCameraPoint(camera.prev, worldPrevM);
-  const [uNow, vNow] = projectCameraPixel(camera.now, cNow);
-  const [uPrev, vPrev] = projectCameraPixel(camera.prev, cPrev);
-  return [uNow - uPrev, vNow - vPrev];
-}
-
 // source: Möller & Trumbore (1997), fast minimum storage ray-triangle intersection.
 function hitsTriBuffer(
   ox: number, oy: number, oz: number,
@@ -724,6 +716,12 @@ export function rasterMotionReference(
   return { surfaceHits: { width, height, data }, pixelsHit, triangleTests };
 }
 
+// source: WGSL specification, round: halfway between two whole numbers it gives the even one
+function nearestEven(x: number): number {
+  const whole = Math.round(x);
+  return whole - x === 0.5 && whole % 2 !== 0 ? whole - 1 : whole;
+}
+
 export function blurRadianceReference(
   input: Radiance,
   enabled: boolean,
@@ -767,8 +765,8 @@ export function blurRadianceReference(
       for (let t = 0; t < taps; t++) {
         const frac = (t + 0.5) / taps - 0.5;
         const ox = cvx * frac, oy = cvy * frac;
-        const sx = clamp(Math.round(px + ox), 0, width - 1);
-        const sy = clamp(Math.round(py + oy), 0, height - 1);
+        const sx = clamp(nearestEven(px + ox), 0, width - 1);
+        const sy = clamp(nearestEven(py + oy), 0, height - 1);
         const sIdx = sy * width + sx;
         if (sIdx === idx) continue;
         const [svx, svy] = clampVel(input.motionPx[2 * sIdx]!, input.motionPx[2 * sIdx + 1]!);

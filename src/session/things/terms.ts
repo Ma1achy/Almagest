@@ -27,7 +27,6 @@ export class GroundTerms {
   preview?: PageJob['preview'];
   preparing?: 'screen' | 'chosen';
   private formed = false;
-  /** What the pages of a place whose law takes long to solve are asked in: its coarse form until the whole is there. */
   solving?: 'coarse' | 'solved';
   moves = 0;
 
@@ -87,7 +86,6 @@ export class GroundTerms {
 
   largestPx = 0;
 
-  /** Passes a page over from what it shows to what has come for it, and says whether that takes more than one step. */
   begin(slot: number, from: Grid | undefined, to: Grid, view: GroundView, nowS: number): boolean {
     this.changes.delete(slot);
     if (!from) return false;
@@ -106,7 +104,6 @@ export class GroundTerms {
     }
     // source: OURS, a sheet that moves the ground by n pixels takes n steps, so that none moves it by more than one, and no more than FADE has frames
     const steps = from.relief && to.relief && flat ? Math.min(MOST_STEPS, Math.max(1, Math.ceil(detailPx))) : MOST_STEPS;
-    // pages of several levels may come at once, each a little off from the last, so only one that is not off at all is done at once
     if (flat && detailPx < SAME_PX && from.relief && to.relief) return false;
     this.changes.set(slot, { from, to, startS: nowS, steps, taken: -1, flat });
     return true;

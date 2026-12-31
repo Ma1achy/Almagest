@@ -18,7 +18,9 @@ import { existingWork, hasWorkers, work } from '../../../run/jobs/index';
 import type { OpenWorld, WorldHost } from '../../level/open-world';
 import type { Cell, WorldLevel } from '../../level/world';
 import type { StarHome } from '../../star-life/level';
-import { interstellarJobs, type GalaxyRegionsAsk, type GalaxyRegionsResult } from './jobs';
+import { interstellarJobs, type GalaxyRegionsAsk, type GalaxyRegionsResult, type GalaxySpectrumResult } from './jobs';
+import { keepSpectrum, spectrumHeld } from '../../../../makers/shared/light/adapters/sky/galactic-light';
+import { galaxyRecordOf } from '../../../../makers/shared/light/resolve';
 import { outlines, type Fronts } from './outlines';
 import { layers } from './layers';
 
@@ -69,8 +71,18 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     entry.stop = () => { old?.(); stop?.(); };
   }
 
-  async function readLight(entry: Pending) {
+  async function makeSpectrum({ address, moment }: Pending, queue: MatterQueue) {
+    const ages = await host.take('ages');
+    if (!ages.ok) return;
+    const dated = await ages.value.of({ address, moment });
+    const params = dated.ok && dated.value.galaxy?.record ? galaxyRecordOf(address, dated.value.galaxy.record).galaxyParams : undefined;
+    if (!params || spectrumHeld(params)) return;
+    keepSpectrum(params, (await queue.request<GalaxySpectrumResult>(interstellarJobs, 'spectrum', { address, params }, 'screen')).spectrum);
+  }
+
+  async function readLight(entry: Pending, queue?: MatterQueue) {
     const result = await attemptAsync(async () => {
+      if (queue) await makeSpectrum(entry, queue);
       const face = await host.take('light');
       if (!face.ok) return face;
       watch(entry, face.value);
@@ -95,7 +107,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
 
   async function load(entry: Pending) {
     const queue = jobsOverride ?? (hasWorkers() ? existingWork() ?? work() : undefined);
-    const light = entry.lit && readLight(entry).then(() => {
+    const light = entry.lit && readLight(entry, queue).then(() => {
       if (queue && pending.get(entry.address) === entry) wakeAll();
     });
     const field = await attemptAsync(() => readField(entry, queue),

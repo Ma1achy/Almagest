@@ -3,25 +3,25 @@ const RING_RUNGS = 32.0;
 const RING_LOW = 0.004;
 fn ring_rung(j: f32) -> f32 { return RING_LOW * pow(1.0 / RING_LOW, min(j / RING_RUNGS, 1.0)); }
 
-fn ring_rungs(row: u32, across: u32, span: vec4f, mu: f32) -> RingRow {
+fn ring_rungs(row: u32, across: u32, span: RingWindow, mu: f32) -> RingRow {
   let held = ring_texel(row).xyz;
   let u = clamp((log(mu / RING_LOW) / log(1.0 / RING_LOW) * RING_RUNGS - held.x) / held.y, 0.0, held.z - 1.0);
   let j = min(u32(u), u32(held.z) - 2u);
   let low = ring_rung(held.x + f32(j) * held.y);
   let f = clamp((mu - low) / (ring_rung(held.x + f32(j + 1u) * held.y) - low), 0.0, 1.0);
-  let one = ring_mean(bitcast<vec4u>(ring_texel(row + 1u + (j >> 2u)))[j & 3u], across, span.x, span.y, span.w);
-  let two = ring_mean(bitcast<vec4u>(ring_texel(row + 1u + ((j + 1u) >> 2u)))[(j + 1u) & 3u], across, span.x, span.y, span.w);
+  let one = ring_mean(bitcast<vec4u>(ring_texel(row + 1u + (j >> 2u)))[j & 3u], across, span);
+  let two = ring_mean(bitcast<vec4u>(ring_texel(row + 1u + ((j + 1u) >> 2u)))[(j + 1u) & 3u], across, span);
   return RingRow(mix(one.a, two.a, f), mix(one.b, two.b, f));
 }
-struct RingNear { span: vec4f, part: f32, across: u32, means: u32 }
+struct RingNear { span: RingWindow, part: f32, across: u32, means: u32 }
 fn ring_near(R: Ring, r: f32, w: f32) -> RingNear {
   let near = ring_texel(R.row + RING_NEAR);
-  if (near.z == 0.0) { return RingNear(vec4f(0.0), 0.0, 0u, 0u); }
+  if (near.z == 0.0) { return RingNear(RingWindow(0.0, 1.0, 0.0), 0.0, 0u, 0u); }
   let n = near.z;
   let mid = (r - near.x) / near.y * n;
-  let wide = max(w / near.y * n, 1.0);
-  let part = clamp(2.0 - w * f32(R.across) / R.wide, 0.0, 1.0) * clamp((min(mid, n - mid) - 0.5 * wide) / (0.04 * n), 0.0, 1.0);
-  return RingNear(vec4f(mid - 0.5 * wide, mid + 0.5 * wide, 1.0, wide), part, u32(n), bitcast<u32>(near.w));
+  let span = ring_window(mid, w / near.y * n, n);
+  let part = clamp(2.0 - w * f32(R.across) / R.wide, 0.0, 1.0) * clamp((min(mid, n - mid) - span.reach) / (0.04 * n), 0.0, 1.0);
+  return RingNear(span, part, u32(n), bitcast<u32>(near.w));
 }
 fn ring_stones(R: Ring, c: f32) -> f32 {
   let a = acos(clamp(c, -1.0, 1.0));
@@ -55,9 +55,9 @@ fn ring_light(R: Ring, sun: u32, x: f32, y: f32, v: vec3f, s: vec3f, pixel: f32,
   let g = turned.y * exp(form.deep);
   let at = turned.x + form.shift / RING_KM;
   let span = ring_span(R, at, w);
-  if (span.z <= 0.0) { return RingSeen(1.0, vec3f(0.0)); }
+  if (span.share <= 0.0) { return RingSeen(1.0, vec3f(0.0)); }
   var rows = ring_rungs(R.row + RING_RUNG_ROWS + 3u * sun, R.across, span, mu);
-  rows.a.x += 1.0 - span.z;
+  rows.a.x += 1.0 - span.share;
   let near = ring_near(R, at, w);
   if (near.part > 0.0) {
     let fine = ring_rungs(R.row + RING_NEAR + 1u + 3u * sun, near.across, near.span, mu);
@@ -80,7 +80,7 @@ fn ring_light(R: Ring, sun: u32, x: f32, y: f32, v: vec3f, s: vec3f, pixel: f32,
     light *= min(select(more * T1 / max(T, 1e-6), (1.0 - T1) / max(1.0 - T, 1e-6), front), 6.0);
     T = T1;
   }
-  let lean = ring_mean(R.means, R.across, span.x, span.y, span.w).a.w;
+  let lean = ring_mean(R.means, R.across, span).a.w;
   if (lean > 0.0) {
     let angle = atan2((x * v.y - y * v.x) / r, (x * v.x + y * v.y) / r) - 1.18682389;
     let m = lean * cos(2.0 * angle) * min(1.0, 0.45 / max(mu, 0.2));
@@ -168,10 +168,10 @@ fn sheet_light(R: Ring, hit: SheetHit) -> RingSeen {
     if (i == 0u && R.shine > 0u) {
       let moved = r + select(0.0, form.shift / RING_KM, form_tall(r * RING_KM));
       let span = ring_span(R, moved, hit.pixel);
-      if (span.z > 0.0) {
-        var sent = ring_mean(R.means, R.across, span.x, span.y, span.w).a.rgb;
+      if (span.share > 0.0) {
+        var sent = ring_mean(R.means, R.across, span).a.rgb;
         let near = ring_near(R, moved, hit.pixel);
-        if (near.part > 0.0) { sent = mix(sent, ring_mean(near.means, near.across, near.span.x, near.span.y, near.span.w).a.rgb, near.part); }
+        if (near.part > 0.0) { sent = mix(sent, ring_mean(near.means, near.across, near.span).a.rgb, near.part); }
         got += 0.45 * sent * ring_shone(R, (r - R.r0) / R.wide, acos(clamp(dot(at, way.xy) / max(r * length(way.xy), 1e-9), -1.0, 1.0)), hit.eye.z > 0.0);
       }
     }

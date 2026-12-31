@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { allStuffs, stuffRow } from '../../../../../../src/core/physics/matter/substances/face';
 import { buildStuff } from '../../../../../../src/core/physics/matter/substances/tables/build';
 import { LAND_ROWS, landRowSeed } from '../../../../../../src/core/physics/matter/substances/tables/land';
-import { EXTRA_MINERALS, mineralSeed } from '../../../../../../src/core/physics/matter/substances/tables/minerals';
+import { EXTRA_MINERALS, mineralSeed } from '../../../../../../src/core/physics/matter/substances/tables/minerals/rows';
 
 it('keeps land and mineral rows in order with their full physical properties', () => {
   const stuffs = allStuffs();

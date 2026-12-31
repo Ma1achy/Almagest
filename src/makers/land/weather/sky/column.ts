@@ -29,7 +29,7 @@ import {
 } from '../records';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { WeatherError } from '../faults';
-import type { ColumnProfileInput, ParcelLift, SkyDiagnosis } from './cloud-kinds';
+import type { ColumnProfileInput, ParcelLift, SkyDiagnosis, VerticalColumnArrays } from './cloud-kinds';
 import { diagnoseSky } from './clouds';
 import { dominantFrontAt, stormVelocityAt } from './fronts';
 import { readProfile } from './precip';
@@ -66,6 +66,7 @@ export interface WeatherSample {
   readonly wind: WindSample;
   readonly sky: SkyDiagnosis;
   readonly lift: ParcelLift;
+  readonly profile?: VerticalColumnArrays;
   readonly frontalLift: number;
   readonly warmFrontAheadM: number;
   readonly coldFrontBehindM: number;
@@ -329,6 +330,7 @@ function columnAt(
     wind,
     sky,
     lift,
+    profile: arrays,
     frontalLift: front.frontalLift,
     warmFrontAheadM: front.warmFrontAheadM,
     coldFrontBehindM: front.coldFrontBehindM,

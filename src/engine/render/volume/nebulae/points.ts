@@ -14,6 +14,9 @@ export interface NebulaPoints {
   // source: x, y, z and radius in parsecs, then watts in the three bands
   readonly rows: Float32Array;
   readonly takenW: Vec3;
+  // source: the name of `rows`, which stay while `dark` changes: the numbers of those that are drawn with a form
+  readonly base?: string;
+  readonly dark?: readonly number[];
 }
 
 export const NO_NEBULAE: NebulaPoints = { key: '', count: 0, rows: new Float32Array(0), takenW: [0, 0, 0] };
@@ -38,16 +41,15 @@ export function hydrogenWatts(nebulae: readonly NebulaNear[], channels: Channels
   return watts;
 }
 
-export function nebulaPoints(key: string, nebulae: readonly NebulaNear[], watts: Float32Array, channels: Channels, drawn?: ReadonlySet<string>): NebulaPoints {
+export function nebulaPoints(key: string, nebulae: readonly NebulaNear[], watts: Float32Array, channels: Channels): NebulaPoints {
   const hydrogen = galaxyHydrogenShare(channels), rows = new Float32Array(NEBULA_POINT_FLOATS * nebulae.length);
-  let count = 0, erg = 0;
-  nebulae.forEach(({ address, atPc, radiusPc, shell, hAlphaErgPerS = 0 }, i) => {
+  let erg = 0;
+  nebulae.forEach(({ atPc, radiusPc, shell, hAlphaErgPerS = 0 }, i) => {
     if (!shell) erg += hAlphaErgPerS * WATTS_PER_ERG_S;
-    if (drawn?.has(address)) return;
-    const at = NEBULA_POINT_FLOATS * count++;
+    const at = NEBULA_POINT_FLOATS * i;
     rows.set(atPc, at);
     rows[at + 3] = radiusPc;
     for (let c = 0; c < 3; c++) rows[at + 4 + c] = watts[3 * i + c]!;
   });
-  return { key, count, rows: rows.slice(0, NEBULA_POINT_FLOATS * count), takenW: [hydrogen[0]! * erg, hydrogen[1]! * erg, hydrogen[2]! * erg] };
+  return { key, base: key, count: nebulae.length, rows, takenW: [hydrogen[0]! * erg, hydrogen[1]! * erg, hydrogen[2]! * erg] };
 }

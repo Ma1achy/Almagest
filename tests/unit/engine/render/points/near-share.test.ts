@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { NearShare } from '../../../../../src/engine/render/points/stellar/near-share';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { MILKY_WAY_RECORD } from '../../../../../src/makers/cosmos/galaxy/laws/records';
+import { withGenerator } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { STELLAR_POINT_FLOATS as STRIDE, Word } from '../../../../../src/makers/cosmos/galaxy/types';
 import { madeGalaxy } from '../../../../../src/engine/render/web/galaxy-work';
 import { draw, openGalaxy } from '../volume/galaxies/run';
@@ -9,7 +10,7 @@ import { able } from '../../../helpers/native';
 
 const eye: [number, number, number] = [1.5, 0.3, 0.0044];
 let made: ReturnType<typeof madeGalaxy>['data']['structureCtx'] | undefined;
-const context = () => made ??= madeGalaxy(MILKY_WAY_RECORD.drawn!).data.structureCtx;
+const context = () => made ??= madeGalaxy(withGenerator(MILKY_WAY_RECORD.drawn!, 'measured')).data.structureCtx;
 
 it('draws the stars near the eye one by one and tells their field what is left to it', () => {
   const near = new NearShare(context(), 'one', () => {}), camera = { ...defaultCamera(960, 600), mode: 'fly' as const, flyPos: eye, fovYDeg: 40 };

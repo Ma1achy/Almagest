@@ -10,7 +10,6 @@ export const SAMPLES = 4;
 const STAGES = ['see', 'shade', 'hit'] as const;
 export type DrawnCode = (program: SolidProgram) => Promise<Result<string, { readonly kind: 'no-drawing'; readonly source: string }>>;
 export type Stage = typeof STAGES[number];
-type Opened = Result<GPUShaderModule, PipelineFault>;
 
 export function thingLayouts(device: GPUDevice) {
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT;
@@ -29,7 +28,7 @@ export function thingLayouts(device: GPUDevice) {
 
 export class ProgramPipes {
   private readonly made = new Map<string, Result<GPURenderPipeline, PipelineFault> | 'coming'>();
-  private readonly modules = new Map<string, Promise<Opened>>();
+  private readonly modules = new Map<string, Promise<Result<GPUShaderModule, PipelineFault>>>();
   readonly layouts;
   waiting = 0;
   readonly seenFormat: GPUTextureFormat;
@@ -63,7 +62,7 @@ export class ProgramPipes {
     return STAGES.flatMap(stage => { const made = this.made.get(`${id} ${stage}`); return !made || made === 'coming' || made.ok ? [] : [made.error]; });
   }
 
-  private async open(program: SolidProgram): Promise<Opened> {
+  private async open(program: SolidProgram): Promise<Result<GPUShaderModule, PipelineFault>> {
     const { id } = program, label = 'Things ' + id;
     const text = await attemptAsync(() => this.codeOf(program), (cause): PipelineFault => ({ kind: 'pipeline', label, cause, message: `Could not load the drawing of '${id}'` }));
     if (!text.ok) return text;

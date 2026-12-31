@@ -4,7 +4,8 @@ import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy
 import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { inReach, nearThreshold } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/near-light';
 import { NearGroups } from '../../../../../../src/engine/render/points/stellar/groups.gpu';
-import { nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearInput, type NearView } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
+import { nearInput, NearStars, NEAR_CAP, keep, pictureLimit, pointShare, wholeSky, type NearInput, type NearView } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
+import { memberPlace } from '../../../../../../src/makers/cosmos/galaxy/physics/stars/member-place';
 import { NEAR_ROWS } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
 import { STELLAR_POINT_FLOATS as STRIDE, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { half } from '../../../../../../src/makers/cosmos/galaxy/scene/regions/young-map';

@@ -3,7 +3,7 @@ import { luminance } from '../../../core/physics/light/colour/luminance';
 import type { LightFault } from '../../../core/physics/light/spectrum/fault';
 import { failed, type Result } from '../../../core/result';
 import type { Moment } from '../../../universe/time/clock';
-import type { Torch } from '../../../core/physics/light/torch';
+import type { Torch } from '../../../core/physics/light/emission/torch';
 import { FLASH } from './flash';
 import { blackBodySurfaceWatts, narrowLineShare, type SpectralBand } from '../../../core/physics/light/spectrum/bands';
 import { beamSolidAngleSr, buildGivesReading, type EmissionPart, type GivesReading } from '../../../makers/shared/light/reading';

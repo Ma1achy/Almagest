@@ -21,7 +21,6 @@ import { held, hold, keyOf, mapNote, type MapNote } from '../../../makers/land/p
 
 export type LifeAsk = Omit<LifeJob, 'id'>;
 type Surface = { land: Land; radiusM: number };
-/** What the law of a place has solved, by the names its maker keeps them under. */
 export interface SolvedPlace { fields: readonly Solved[] }
 export const SOLVED_PLACE = 'solved place';
 export interface Climate { globe: Globe; weather: Uint8Array<ArrayBuffer> }
@@ -30,7 +29,7 @@ const surfaceKey = ({ land, radiusM }: Surface) => JSON.stringify([land, radiusM
 function regionOwner({ land }: { land: Land | null }) {
   const site = siteOf(land?.made)?.site;
   // source: fire/place.ts solves a whole place at once, 14 planes of up to 1,536 squared floats; fire-strato-air held 273 MB.
-  // faults/faults.wasm likewise, 55 to 200 s a place on a loaded Mac.
+  // source: faults/faults.wasm, 55 to 200 s a place on a loaded Mac.
   return site && (isWater(site) ? 'water region' : isFire(site) ? 'fire place' : site.startsWith('fault-') ? 'fault place' : undefined);
 }
 // source: water-meander-air, 35.4 s cold in Node to migrate the channel and solve its floodplain; fire-strato-air, 67 s on a loaded Mac.

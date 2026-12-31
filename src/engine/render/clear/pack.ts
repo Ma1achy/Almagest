@@ -26,10 +26,6 @@ function waveMaxAmplitudeM(wave: WaveFieldRecord): number {
 export const CLEAR_WORK_WORDS = 8;
 export const CLEAR_UNIFORM_WORDS = 24;
 export const CLEAR_LAMP_STRIDE_VEC4 = 3;
-export const CLEAR_MAT_STRIDE_VEC4 = 8;
-export const CLEAR_SURF_STRIDE_VEC4 = 8;
-export const CLEAR_MED_STRIDE_VEC4 = 8;
-export const CLEAR_WAVE_STRIDE_VEC4 = 27;
 
 export interface PackedClearScene {
   readonly width: number;

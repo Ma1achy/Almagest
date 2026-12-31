@@ -1,13 +1,13 @@
 import { each } from '../../../core/math/geometry/components';
 import { cross, dot, len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { airPart } from '../volume/air/part';
-import type { Projection } from '../picture/contract';
+import { FRAME_POINT_WORDS, type Projection } from '../picture/contract';
 import { PRIM_KIND, type PackedMatter } from '../picture/pack';
 import type { Sight } from '../picture/projection';
 import { MOST_GLANCED } from './meter/glance.gpu';
 import type { LampSeen } from './picture-chain.gpu';
 
-export type LightRows = Pick<PackedMatter, 'lampCount' | 'primIndex' | 'primitives'>;
+export type LightRows = Pick<PackedMatter, 'lampCount' | 'primIndex' | 'primitives' | 'pointLists' | 'ownEntries'>;
 export interface LampInScene extends LampSeen { readonly id: string; readonly inView: boolean }
 
 // source: ESTIMATE: past 80 degrees from the gaze brow, nose and cheek keep a lamp from the eye
@@ -36,7 +36,7 @@ const hides = (ball: Ball, lamp: Lamp): boolean => {
   return along > 0 && along < distanceM - ball.radiusM && len(cross(ball.atM, toward)) < ball.radiusM;
 };
 
-export function lampsInScene({ lampCount, primIndex, primitives }: LightRows, sightOf: (frame: number) => Sight, { width, height, focalPx }: Projection): readonly LampInScene[] {
+export function lampsInScene({ lampCount, primIndex, primitives, pointLists, ownEntries = primIndex.length }: LightRows, sightOf: (frame: number) => Sight, { width, height, focalPx }: Projection): readonly LampInScene[] {
   const words = new Uint32Array(primitives.buffer, primitives.byteOffset, primitives.length);
   const vector = (at: number): Vector3 => [primitives[at]!, primitives[at + 1]!, primitives[at + 2]!];
   const reach = Math.hypot(width / 2, height / 2, focalPx) / focalPx;
@@ -56,13 +56,20 @@ export function lampsInScene({ lampCount, primIndex, primitives }: LightRows, si
     if (!sight) sights.set(frame, sight = sightOf(frame));
     return scale(sight.camera(sub(point, sight.eye)), unitM);
   };
-  for (const entry of primIndex) {
-    const kind = entry >>> 28, offset = entry & 0x0fffffff, at = 4 * offset;
-    if (kind === PRIM_KIND.framePoint) {
-      const atM = inFrame(words[at + 9]! & 0x3fffffff, vector(at), primitives[at + 8]!), distanceM = len(atM), perM2 = primitives[at + 11]! / distanceM / distanceM;
-      if (atM[2] <= 0 || (primitives[at + 4]! + primitives[at + 5]! + primitives[at + 6]!) * perM2 <= Math.min(inView.least, beside.least)) continue;
-      add(`row ${offset}`, atM, scale(vector(at + 4), perM2), primitives[at + 3]!);
-    } else if (kind === PRIM_KIND.point) add(`row ${offset}`, vector(at), vector(at + 4), primitives[at + 3]!);
+  const point = (rows: Float32Array, marks: Uint32Array, at: number, offset: number) => {
+    const from = (k: number): Vector3 => [rows[k]!, rows[k + 1]!, rows[k + 2]!];
+    const atM = inFrame(marks[at + 9]! & 0x3fffffff, from(at), rows[at + 8]!), distanceM = len(atM), perM2 = rows[at + 11]! / distanceM / distanceM;
+    if (atM[2] <= 0 || (rows[at + 4]! + rows[at + 5]! + rows[at + 6]!) * perM2 <= Math.min(inView.least, beside.least)) return;
+    add(`row ${offset}`, atM, scale(from(at + 4), perM2), rows[at + 3]!);
+  };
+  for (const { first, rows } of pointLists ?? []) {
+    const marks = new Uint32Array(rows.buffer, rows.byteOffset, rows.length);
+    for (let at = 0; at < rows.length; at += FRAME_POINT_WORDS) point(rows, marks, at, first + at / 4);
+  }
+  for (let i = 0; i < ownEntries; i++) {
+    const entry = primIndex[i]!, kind = entry >>> 28, offset = entry & 0x0fffffff, at = 4 * offset;
+    if (kind === PRIM_KIND.framePoint) point(primitives, words, at, offset);
+    else if (kind === PRIM_KIND.point) add(`row ${offset}`, vector(at), vector(at + 4), primitives[at + 3]!);
     else if (kind === PRIM_KIND.surfaceSphere) {
       const atM = vector(at), radiusM = primitives[at + 3]!, sr = Math.PI * (radiusM / len(atM)) ** 2;
       if (primitives[at + 4]! > 0) add(`row ${offset}`, atM, scale(vector(at + 4), sr), radiusM);
