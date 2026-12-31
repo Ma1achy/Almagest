@@ -1,17 +1,18 @@
 // #import ../look-common.wgsl
 
 // source: e0d9805e3 src/engine/light/sky/look.wgsl, the films of worlds
-fn old_film(rgb: vec3f, look: LookUniform) -> vec3f {
-  let c = max(rgb, vec3f(0.0));
-  let x = max(vec3f(dot(look.mix0.xyz, c), dot(look.mix1.xyz, c), dot(look.mix2.xyz, c)), vec3f(0.0));
-  return 1.0 - exp(-pow(x, vec3f(look.tone.x)));
-}
-
 fn film_inside(c: vec3f) -> vec3f {
   let low = min(c.r, min(c.g, c.b));
   if (low >= 0.0) { return c; }
   let y = max(rec709_luma(c), 0.0);
   return vec3f(y) + (c - vec3f(y)) * (y / (y - low + 1e-30));
+}
+
+// source: OURS, a film with a meter of its own shows lines of gas, which lie outside the screen's colours and pale towards grey instead of losing a colour
+fn old_film(rgb: vec3f, look: LookUniform) -> vec3f {
+  let c = select(max(rgb, vec3f(0.0)), film_inside(rgb), look.curve_.w > 0.5);
+  let x = max(vec3f(dot(look.mix0.xyz, c), dot(look.mix1.xyz, c), dot(look.mix2.xyz, c)), vec3f(0.0));
+  return 1.0 - exp(-pow(x, vec3f(look.tone.x)));
 }
 
 // source: Narkowicz (2015) for the curve, ITU-R BT.2087 for the wide primaries

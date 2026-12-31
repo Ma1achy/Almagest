@@ -184,7 +184,7 @@ export function lookUniform(
   if (look.even) out[35] = 1;
   out[63] = glareMost;
   if (film) { out[3] = 3; out[7] = peak; setFilm(out, film); return out; }
-  if (world && beside) { setFilm(out, beside); lookMatrix(world.white).forEach((row, i) => out.set(row, 52 + 4*i)); out[55] = 1; if (world.even) out[59] = 1; }
+  if (world && beside) { setFilm(out, beside); lookMatrix(world.white).forEach((row, i) => out.set(row, 52 + 4*i)); out[55] = 1; if (beside.lamp) out[63] = beside.lamp; if (world.even) out[59] = 1; }
   out[3] = 1 + look.rolloff;
   out[7] = peak;
   out[11] = look.glare;
