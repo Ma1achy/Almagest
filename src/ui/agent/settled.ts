@@ -27,8 +27,9 @@ export function lateness(session: BareSession, rays = Infinity) {
   const { refusal } = session.gpu.faults;
   if (refusal) late.unshift(sayRefusal(refusal));
   if (flat.numbers.late && !late.length) late.push('picture work');
-  const works = flat.numbers.lightRounds >= rays ? flat.choosing : flat.waiting;
-  return { busy: works || session.changed && !session.uncapped, late };
+  const enough = flat.numbers.lightRounds >= rays, works = enough ? flat.choosing : flat.waiting;
+  // source: OURS, light that goes on past the rays asked for marks every frame as changed; a view that did change has no rays yet, one turn later
+  return { busy: works || session.changed && !session.uncapped && !enough, late };
 }
 
 // source: OURS, three turns of the program with nothing to do, so that an answer on its way between two threads is not missed
