@@ -301,7 +301,7 @@ class HolePicture implements Host<FlatFrame> {
     const { sky } = this.bend, own = [key, this.shown, ...scene.framePointBatches.map(({ count }) => count)].join('/');
     if (this.bent?.key !== own) {
       const batches = scene.framePointBatches.map(batch => starsBehind(batch, ahead, sightOf, sky));
-      this.bent = { key: own, batches: laidIn(batches, scene.view, whiteOf(grid), this.shown, sightOf) };
+      this.bent = { key: own, batches: laidIn(batches, scene.view, whiteOf(grid), this.shown, ahead.distanceM, sightOf) };
     }
     scene.framePointBatches.splice(0, Infinity, ...this.bent.batches);
   }

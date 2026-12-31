@@ -145,11 +145,14 @@ export function lookWeights(l: Look, height: number) {
 }
 
 export const LOOK_FLOATS = 80;
-const RECIPE_FORM = 4;
+const RECIPE_FORM = 4, COUPLED = 2;
 
 function setFilm(out: Float32Array, film: OldFilm) {
   film.mix.forEach((row, i) => out.set(row, 32 + 4*i));
-  if (film.curve) { const { a, b, c, d, e, gain, wide } = film.curve; out.set([a, b, c, d, e, gain, Number(!!wide), 1], 44); } else out[12] = film.power;
+  const { curve } = film;
+  if (!curve) out[12] = film.power;
+  else if ('deep' in curve) out.set([curve.contrast, curve.deep, curve.glare, 0, 0, curve.gain, COUPLED, 1], 44);
+  else { const { a, b, c, d, e, gain, wide } = curve; out.set([a, b, c, d, e, gain, Number(!!wide), 1], 44); }
 }
 function setRecipe(out: Float32Array, { white, softness, hueGain, blackShare, exposure }: FilterRecipe, peak: number) {
   white.forEach((gain, c) => { out[5*c] = gain; });

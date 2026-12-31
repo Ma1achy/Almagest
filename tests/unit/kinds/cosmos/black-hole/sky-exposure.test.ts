@@ -8,14 +8,23 @@ const star = (x: number, z: number) => { const row = new Float32Array(12); row.s
 const batch = { count: 3, data: Float32Array.from([...star(1, 10), ...star(-2, 10), ...star(1, -10)]), hasOpaque: false, generalCandidates: 0 };
 
 it('lays the stars in with their mean light 7.6 stops under middle grey, and leaves them alone where no disc shows', () => {
-  const white = 1e6, sky = laidIn([batch], view, white, 1, () => sight);
+  const white = 1e6, sky = laidIn([batch], view, white, 1, 1, () => sight);
   expect(meanLight(sky, view, () => sight) / (.18 * 2 ** -7.6 * white)).toBeCloseTo(1, 4);
-  expect(laidIn([batch], view, white, 0, () => sight)[0]).toBe(batch);
-  expect(laidIn([batch], view, 1e-12, 1, () => sight)[0]).toBe(batch);
+  expect(laidIn([batch], view, white, 0, 1, () => sight)[0]).toBe(batch);
+  expect(laidIn([batch], view, 1e-12, 1, 1, () => sight)[0]).toBe(batch);
 });
 
 it('takes white from the brightest hundredth of the disc', () => {
   const data = new Float32Array(16 * 1000);
   for (let i = 0; i < 1000; i++) data[16 * i + 5] = i < 985 ? 1 : 80;
   expect(whiteOf({ width: 100, height: 10, data })).toBe(10);
+});
+
+it('keeps the brightest stars within a single float, in their place and as bright', () => {
+  const far = 5e19, giant = { ...batch, count: 1, data: Float32Array.from([0, 0, 1, 1e12, 1e31, 1e31, 1e31, 0, far, 0, 0, 1 / (4 * Math.PI)]) };
+  const white = 1e6, [{ data }] = laidIn([giant], view, white, 1, 5e15, () => sight) as [typeof giant];
+  expect([...data].every(Number.isFinite)).toBe(true);
+  expect(data[8]).toBeGreaterThan(5e15);
+  expect(data[3]! / data[8]! / (1e12 / far)).toBeCloseTo(1, 4);
+  expect(meanLight([{ ...giant, data }], view, () => sight) / (.18 * 2 ** -7.6 * white)).toBeCloseTo(1, 4);
 });

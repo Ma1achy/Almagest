@@ -25,7 +25,20 @@ fn curved_film(rgb: vec3f, look: LookUniform) -> vec3f {
   return film_inside(mat3x3f(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187) * y);
 }
 
+// source: cloud/disc-volume-4 disc-volume/develop.py `curve` with film 1, middle grey to itself
+fn coupled_film(rgb: vec3f, look: LookUniform) -> vec3f {
+  let c = look.curve_.y * max(rgb, vec3f(0.0));
+  let top = max(c.r, max(c.g, c.b));
+  if (!(top > 0.0)) { return vec3f(0.0); }
+  let layers = top * pow(c / top, vec3f(select(1.0, look.curve.y, c.r >= c.b)));
+  let filled = pow(layers, vec3f(look.curve.x));
+  return filled / (filled + pow(0.18, look.curve.x) * (1.0 / 0.18 - 1.0));
+}
+
+fn film_is_coupled(look: LookUniform) -> bool { return look.curve_.z > 1.5; }
+
 fn film_developed(rgb: vec3f, look: LookUniform) -> vec3f {
+  if (film_is_coupled(look)) { return coupled_film(rgb, look); }
   if (look.curve_.y > 0.0) { return curved_film(rgb, look); }
   return old_film(rgb, look);
 }
