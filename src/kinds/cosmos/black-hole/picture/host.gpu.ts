@@ -60,7 +60,7 @@ class HolePicture implements Host<FlatFrame> {
   private readonly gas: GPUTexture;
   private seen?: GPUTexture;
   private made?: Made;
-  private making = '';
+  private compiling = '';
   private tableFault = '';
   private pathsOf = 0;
   private grid?: { readonly key: string; readonly sight: GridSight; readonly address: string; readonly grid: SurfaceHitGrid };
@@ -77,7 +77,7 @@ class HolePicture implements Host<FlatFrame> {
     this.unread = { gas: this.gas.createView(), sampler: device.createSampler({ label: 'Hole gas' }) };
   }
 
-  get waiting(): boolean { return !!this.making || this.mapping || [...this.pipes.values()].includes(undefined); }
+  get waiting(): boolean { return !!this.compiling || this.mapping || [...this.pipes.values()].includes(undefined); }
   get surfaceRevision(): string { return this.grid?.key ?? ''; }
   get bytes(): number {
     const seen = this.seen ? 16 * this.seen.width * this.seen.height : 0;
@@ -120,11 +120,11 @@ class HolePicture implements Host<FlatFrame> {
   private tablesFor(disc: HoleDisc): Made | undefined {
     const key = JSON.stringify(disc);
     if (this.made?.key === key) return this.made;
-    if (this.making === key || this.tableFault.startsWith(key)) return undefined;
-    this.making = key;
+    if (this.compiling === key || this.tableFault.startsWith(key)) return undefined;
+    this.compiling = key;
     heard(makeTables(disc).then(made => {
-      if (this.making !== key || this.gone) { if (made.ok) made.value.free(); return; }
-      this.making = '';
+      if (this.compiling !== key || this.gone) { if (made.ok) made.value.free(); return; }
+      this.compiling = '';
       if (!made.ok) this.tableFault = key + ' ' + made.error.message;
       else {
         const rows = this.buffer('Hole rows', 16 * (ROW.all + FEED_ROWS), GPUBufferUsage.STORAGE), { queue } = this.device, head = made.value.rows();
@@ -253,7 +253,7 @@ class HolePicture implements Host<FlatFrame> {
 
   destroy(): void {
     this.gone = true;
-    this.making = '';
+    this.compiling = '';
     this.made?.tables.free();
     for (const held of [...this.held.values(), this.gas, ...this.seen ? [this.seen] : []]) held.destroy();
     this.held.clear();
