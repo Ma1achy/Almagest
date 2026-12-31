@@ -28,6 +28,15 @@ describe('short jobs behind long ones', () => {
     expect(sent.flat().map(c => c.data)).not.toContain(2 * each - 1); expect(sent.flat().map(c => c.data)).toContain(2 * each);
     jobs.stop();
   });
+  it('asks a full crew for room once for each kind of job, however many wait', () => {
+    let asked = 0, sent = 0;
+    const jobs = new Jobs({ size: 4, stop() {}, ahead: () => { asked++; return sent < 3; }, run: () => { sent++; return new Promise(() => {}); } });
+    for (let i = 0; i < 500; i++) jobs.ask(short, 'patch', i, 9);
+    jobs.begin(short);
+    expect(sent).toBe(3);
+    expect(asked).toBe(4);
+    jobs.stop();
+  });
   it('goes on handing them out where each takes longer than all that may lie ahead', async () => {
     const { jobs, sent, reply, of } = crewed(1), all = each + 8;
     for (let i = 0; i < all; i++) jobs.ask(short, 'patch', i, 9);
