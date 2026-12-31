@@ -38,7 +38,16 @@ fn galBulgeDensity(base: u32, p: vec3f, voxel: f32, dz: f32, accepted: bool) -> 
   return dens;
 }
 
-// source: e0d9805e3 stellar-field.wgsl bar_density and al_bar, Gadotti (2011) generalised ellipse or the slender bar of the accepted look.
+const GAL_LENS_AREA: f32 = 0.60006175;
+fn galLensAxis(q: f32) -> f32 { return min(0.95, 0.74 * sqrt(q / 0.37)); }
+fn galBarPart(u: f32, v: f32, c: f32) -> f32 {
+  let a = log2(max(vec2f(u, v), vec2f(1e-6)));
+  let e = exp2(c * a.x) + exp2(c * a.y);
+  if (e >= 1.0) { return 0.0; }
+  return exp(-2.904 * pow(e, 1.0 / (0.72 * c))) - 0.0548;
+}
+
+// source: e0d9805e3 stellar-field.wgsl al_bar, the slender bar of the accepted look, and cloud/galaxy-real bar_density, Gadotti (2011) generalised ellipse with a rounder lens inside it, .4 of the light (makers/cosmos/galaxy/physics/stellar/bar.ts).
 fn galBarDensity(base: u32, p: vec3f, dz: f32, slim: bool) -> f32 {
   let bar = galHead(base, GALAXY_HEAD_STELLAR_BAR);
   let bulge = galHead(base, GALAXY_HEAD_STELLAR_BULGE);
@@ -57,14 +66,15 @@ fn galBarDensity(base: u32, p: vec3f, dz: f32, slim: bool) -> f32 {
     let lobe = 0.25 * major * bulge.w * tanh(min(10.0, dot(p.xy, p.xy) / (s * s))) * exp(-4.0 * u * u);
     return ends * (1.0 - u * u) * exp(-abs(y) / minor) * galSheet(p.z, hz + 0.5 * lobe, dz) / (2.666667 * major * minor);
   }
-  let a = log2(max(vec2f(u, abs(y) / minor), vec2f(1e-6)));
-  let e = exp2(2.7 * a.x) + exp2(2.7 * a.y);
-  if (e >= 1.0) { return 0.0; }
-  let light = exp(-2.904 * pow(e, 0.514403)) - 0.0548;
+  let axis = minor / major;
+  let v = abs(y) / major;
+  let lens = galLensAxis(axis);
+  let light = 0.6 * galBarPart(u, v / (0.8 * axis), 2.7) / (0.65276 * 0.8 * axis) + 0.4 * galBarPart(2.0 * u, 2.0 * v / lens, 2.05) / (GAL_LENS_AREA * 0.25 * lens);
+  if (light <= 0.0) { return 0.0; }
   let thin = hz * GAL_SECH2_CONV;
   let r2 = dot(p.xy, p.xy) / (major * major);
   let wings = galSheet(p.z, thin + bulge.w * max(0.12 * major - thin, 0.0) * (1.0 - exp(-25.0 * r2)) * exp(-7.98 * r2 * r2 * sqrt(r2)), dz);
-  return ends * light * wings / (0.65276 * major * minor);
+  return ends * light * wings / (major * major);
 }
 
 fn galHaloDensity(base: u32, p: vec3f, voxel: f32) -> f32 {
