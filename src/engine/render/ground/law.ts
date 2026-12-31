@@ -6,6 +6,7 @@ import type { Bands } from '../../../core/physics/light/emission/bands';
 import { GROUND_CELL_M } from '../matter/surface/soil';
 import skin from './law.wgsl?raw';
 import painted from './painted.wgsl?raw';
+import film from './film.wgsl?raw';
 
 // source: relief.ts setPaint, the pages of a place without a law on the chip hold what its maker gives each texel
 export const PAINTED = 'painted';
@@ -37,12 +38,12 @@ const vec = (v: readonly number[], kind = 'f') => `vec3${kind}(${v.map(x => kind
 export const lawFor = (law: GroundLaw): GroundLaw | undefined => files.has(law.id) ? law : law.painted ? { ...law, id: PAINTED } : undefined;
 
 export function lawCode(text: string, { id, radiusM }: GroundLaw) {
-  if (id === PAINTED) return text;
+  if (id === PAINTED) return [film, text].join('\n');
   const middleM = PLACE.map(x => x * radiusM), cell = middleM.map(x => Math.round(x / GROUND_CELL_M));
   // the materials of a pixel bring a lattice of their own, of which only a part may be left
   return [lattice, noise.replace(/^\/\/ #import.*$/m, ''), `const LAW_RADIUS_M = ${radiusM.toFixed(1)};
 const LAW_CELL = ${vec(cell, 'i')};
 const LAW_REST = ${vec(middleM.map((x, i) => x - cell[i]! * GROUND_CELL_M))};
 const LAW_EAST = ${vec(EAST)};
-const LAW_NORTH = ${vec(NORTH)};`, text, skin].join('\n').replaceAll('lattice_', 'law_lattice_');
+const LAW_NORTH = ${vec(NORTH)};`, text, film, skin].join('\n').replaceAll('lattice_', 'law_lattice_');
 }

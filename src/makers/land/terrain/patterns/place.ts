@@ -131,7 +131,7 @@ function placeOf(id: string, L: Land): LandPlace {
   const standing = L.water && standingWater(L, L.water, lift);
   const shoreShare = (depthM: number) => smooth(0, 0.02, depthM);
   const water = (x: number, y: number) => L.water ? L.water.level(x, y) : -1e9, seen = (o: Painting): void => {
-    const wetter = (v: number) => mix(v, v / (1.777 * (1 - v) + v), S.wet); o.sent[0] = wetter(S.r); o.sent[1] = wetter(S.g); o.sent[2] = wetter(S.b); o.closed = 1 - sat(S.open); o.rough = Math.max(0, S.lost); o.matte = S.a * (1 - 0.7 * S.wet); o.soil = false; o.water = 0; o.warm = 0;
+    const wetter = (v: number) => mix(v, v / (1.777 * (1 - v) + v), S.wet); o.sent[0] = wetter(S.r); o.sent[1] = wetter(S.g); o.sent[2] = wetter(S.b); o.closed = 1 - sat(S.open); o.rough = Math.max(0, S.lost); o.matte = S.a; o.wet = S.wet; o.soil = false; o.water = 0; o.warm = 0;
   };
   const hangs: HangingRock | undefined = solid && {
     gap: (x, y, z, fp) => { const h = L.base(x, y, Math.max(fp, c0)); const g = z - lift - h, d = solid(x, y, z - lift, g, fp); return d < g - 1e-6 ? d : Math.abs(g) + 1e-3; }, scale: 0.7, R, from: [0, 0], side: size.side,

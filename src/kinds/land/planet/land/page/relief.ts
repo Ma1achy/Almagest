@@ -56,7 +56,7 @@ function* paintedTexels(made: NonNullable<World['made']>, { face, level, i, j }:
       const at = y * width + x, texelAt = (first + y - 1) * STORE + x - 1, a = x - 2, b = first + y - 2;
       height[2 * texelAt] = page.h[at]! - middleM;
       cover[texelAt] = packPaint(page.sent.subarray(3 * at, 3 * at + 3), page.matte?.[at] ?? 1);
-      if (a >= 0 && b >= 0 && a <= CELLS && b <= CELLS && !(a & 1 | b & 1)) fields.push({ slopeVariance: page.lost[at]!, wet: 0, pebbles: 0, water: 0 });
+      if (a >= 0 && b >= 0 && a <= CELLS && b <= CELLS && !(a & 1 | b & 1)) fields.push({ slopeVariance: page.lost[at]!, wet: page.wet?.[at] ?? 0, pebbles: 0, water: 0 });
     }
   }
   return { height, cover, fields };
@@ -131,7 +131,7 @@ export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Pa
   }
   const lost = lostSlopes(ground, world.radiusM, tile), part = (n: number, across: number) => n * (across - 1) / (FIELD_SIDE - 1);
   for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++) packFields(relief, x, y, {
-    slopeVariance: Math.max(between(lost, ACROSS, part(x, ACROSS), part(y, ACROSS)), texels?.fields[y * FIELD_SIDE + x]!.slopeVariance ?? 0), wet: wet[(2 * y + 1) * STORE + 2 * x + 1]!, pebbles: 0,
+    slopeVariance: Math.max(between(lost, ACROSS, part(x, ACROSS), part(y, ACROSS)), texels?.fields[y * FIELD_SIDE + x]!.slopeVariance ?? 0), wet: texels?.fields[y * FIELD_SIDE + x]!.wet ?? wet[(2 * y + 1) * STORE + 2 * x + 1]!, pebbles: 0,
     water: between(patch.waters, side + 1, part(x, side + 1), part(y, side + 1)),
   });
   return patch;

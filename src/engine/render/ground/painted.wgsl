@@ -24,7 +24,6 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   skin.optics.coat_n = face.normal;
   skin.optics.glint_n = face.normal;
   skin.optics.glint = 0.0;
-  skin.optics.coat = 0.0;
   skin.optics.mirror = vec3f(0.0);
   skin.optics.clear = 1.0;
   skin.optics.sent = root.xyz * root.xyz;
@@ -33,6 +32,7 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   skin.optics.front = 0.04;
   skin.optics.rough = clamp(lose(root.w, pageSlope2), LEAST_ROUGH, 1.0);
   skin.optics.open = 1.0;
+  skin.optics = filmOver(skin.optics, up, p.fields.x);
   skin.lost = pageSlope2;
   return skin;
 }
