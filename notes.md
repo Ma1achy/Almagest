@@ -4,7 +4,7 @@ Every NEW picture is the engine's own page, drawn by a processor (SwiftShader), 
 
 | View | Drawn at | What holds | What is worse |
 |---|---|---|---|
-| star-dunes | df7f3fe5 | Every crest, slip face and shadow edge where the original has it; warm sand; sky | Washed out: pale sky, shadows twice as bright beside the lit slopes (0.32 against 0.16). Front undulations almost gone. Jagged edges. Haze was five times too deep, mended after this picture |
+| star-dunes | 24c956de | Every crest, slip face and shadow edge where the original has it. Sky blue, shadows 0.21 of the lit slope against 0.17 (0.32 before the haze was mended) | Undulations of the foreground too soft, contrast 0.21 against 0.31: the ground was lit as fully rough where the original is plain matte, mended after this picture. Sand paler, less golden. Sky near the horizon lighter. Jagged edges at one ray |
 | stone-circles | 268a9c9a, before colour and air were mended | Every ring, ridge and moss patch, down to single stones | Pink, black sky, almost no shadow. Kept only for its shapes; to be drawn again |
 
 ## Cost on 4 cores, 16 GB
