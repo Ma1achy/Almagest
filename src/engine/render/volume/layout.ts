@@ -45,7 +45,6 @@ export const VtSystemFloat = {
   key: 52,
 } as const;
 
-export const VtKey = { born: 0, gas: 1, reach: 2, level: 3 } as const;
 
 export const VtPrimRows = new Table('VT_PRIM', { centre: ['x', 'y', 'z', 'kind:u32'], frame: 3, params: 1, params2: 1 } as const);
 export const VT_PRIM_FLOATS = 4 * VtPrimRows.rows;

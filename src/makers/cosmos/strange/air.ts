@@ -3,7 +3,7 @@ import { cie, xyzToRgb } from '../../../core/physics/light/cie';
 import { planckUm } from '../../../core/physics/light/planck';
 import { rec709Luma } from '../../../core/physics/light/srgb.twin';
 import { gasScaleM } from '../../../core/physics/matter/gas-scale';
-import { gravityM3KgS2, stefanWm2K4 } from '../../../core/physics/constants';
+import { gravityM3KgS2 } from '../../../core/physics/constants';
 import type { AtmosphereSpec, GasMix, StrangeWorldRecord } from './record';
 import { gasDensityKgM3 } from './laws';
 import { meanMolarMassKgMol } from './shape';
@@ -80,42 +80,6 @@ export function starRgbTint(temperatureK: number): readonly [number, number, num
   const lum = rec709Luma([r, g, b]);
   const inv = lum > 0 ? 1 / lum : 1;
   return [r * inv, g * inv, b * inv];
-}
-
-// source: ITU-R BT.2020 XYZ to linear RGB matrix & cloud/planet-lava thermal.ts/views.ts starE() in cd/m^2 sr
-export function starIlluminance2020(temperatureK: number, fluxWm2: number): readonly [number, number, number] {
-  if (fluxWm2 <= 0) return [0, 0, 0];
-  const clampedK = Math.max(1200, Math.min(40000, temperatureK));
-  const bolometricScale = (fluxWm2 / (stefanWm2K4 * clampedK * clampedK * clampedK * clampedK)) * Math.PI;
-  let x = 0;
-  let y = 0;
-  let z = 0;
-  for (let step = 0; step <= 100; step++) {
-    const um = 0.38 + step * 0.004;
-    const cmf = cie(um);
-    const val = planckUm(um, clampedK) * bolometricScale * 0.004 * 683;
-    x += cmf[0] * val;
-    y += cmf[1] * val;
-    z += cmf[2] * val;
-  }
-  return [
-    Math.max(0, 1.7166512 * x - 0.3556708 * y - 0.2533663 * z),
-    Math.max(0, -0.6666844 * x + 1.6164812 * y + 0.0157685 * z),
-    Math.max(0, 0.0176399 * x - 0.0427706 * y + 0.9421031 * z),
-  ];
-}
-
-// source: cloud/planet-lava thermal.ts emissivity(T) * Planck luminance integrated against CIE Y in cd/m^2
-export function blackbodyLumaCdM2(temperatureK: number): number {
-  if (temperatureK < 420) return 0;
-  const clampedK = Math.min(5200, temperatureK);
-  const emissivity = 0.95 - 0.15 * Math.min(1, Math.max(0, (clampedK - 1000) / 443));
-  let y = 0;
-  for (let step = 0; step <= 100; step++) {
-    const um = 0.38 + step * 0.004;
-    y += cie(um)[1] * emissivity * planckUm(um, clampedK) * 0.004 * 683;
-  }
-  return y;
 }
 
 // source: Hillaire 2020 + Bodhaine et al. 1999 Rayleigh lambda^-4.09 + Angstrom Mie aerosol + gas absorption

@@ -11,7 +11,7 @@ it('round trips every band including the whole spectrum', () => {
 });
 
 it('keeps equal, falling and rising ratios in the Wien tail and the low frequency limit', () => {
-  const shader = readFileSync('src/core/physics/light/ratio.wgsl', 'utf8') + `
+  const shader = readFileSync('src/core/physics/light/emission/ratio.wgsl', 'utf8') + `
 @group(0) @binding(0) var<storage, read_write> result: array<vec4f>;
 @compute @workgroup_size(1) fn main() {
   result[0] = vec4f(radiation_ratio(vec3f(85, 99, 101), vec3f(85, 100, 100)), 0.0);

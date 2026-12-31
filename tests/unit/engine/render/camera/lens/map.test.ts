@@ -107,3 +107,16 @@ it('keeps the same rays and splats regardless of reported depth bounds', () => {
   expect(exposureMap({ lens, settings: { ...settings, nearestDepthM: 0 }, sources: [] }))
     .toMatchObject({ ok: false, error: { kind: 'outside-law' } });
 });
+
+it('gives light to the whole of a view that is wider than the lens can throw', () => {
+  const settings = { width: 960, height: 600, stride: 960, focusDistanceM: 12, fNumber: 1.8, pixelScaleArcsec: 320.6, bands: DEFAULT_VISIBLE_BANDS };
+  const map = exposureMap({ lens: LENS_PRESCRIPTIONS['petzval-85']!, settings, sources: [] });
+  if (!map.ok) throw new Error(JSON.stringify(map.error));
+  const { fields, rays, lines } = map.value, rows = lines.length / (fields * fields * rays);
+  const light = Array.from({ length: fields * fields }, (_, node) => {
+    let sum = 0;
+    for (let i = 0; i < rays; i++) sum += lines[(node * rays + i) * rows + 7]!;
+    return sum;
+  });
+  expect(Math.min(...light)).toBeGreaterThan(.05 * Math.max(...light));
+});

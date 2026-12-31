@@ -1,7 +1,7 @@
 import type { ToolPlug as Plug } from '../../../../session/plug/cards';
 
 export default {
-  id: 'giants',
+  id: 'giant-planets',
   name: 'Giant planets',
   ticket: 'bone-scene-looks',
   jobs: async () => [(await import('./jobs')).giantJobs],

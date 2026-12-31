@@ -37,7 +37,7 @@ fn made_still(it: Head, piece: u32, v: u32) -> Vertex {
   return Vertex(made_put(s, made_v(o + 3u * k)) + s.at, made_side(s, unfolded(unpack2x16snorm(pool[o + 9u + k]))), vec2f(f32(o & 4095u), f32((o >> 12u) & 4095u)) - 2048.0, which, f32(o >> 24u) / 255.0, 0.0);
 }
 
-// #import ../../../core/physics/light/ratio.wgsl
+// #import ../../../core/physics/light/emission/ratio.wgsl
 fn made_shine(kelvin: f32) -> f32 {
   let x = RADIATION_UM_K / vec3f(0.61, 0.55, 0.465);
   return 133.0 / 6.794e-5 * rec709_luma(radiation_ratio(x / SOLAR_TEMPERATURE_K, x / kelvin));

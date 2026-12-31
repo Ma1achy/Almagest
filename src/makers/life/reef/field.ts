@@ -1,5 +1,5 @@
 // source: legacy reef-life/field.ts; Gibson 1998 surface nets; Turing reaction-diffusion valley rule
-import { Mesh, Rand, type Vector3, basis, clamp, cross, noise, unit } from '../flora/growth/kit';
+import { Mesh, Rand, type Vector3, clamp, noise, unit } from '../flora/growth/kit';
 
 export interface FieldSample {
   tipM: number;
@@ -541,8 +541,3 @@ export function valleyMaze(
   }
   return blur(u, Math.max(1, shortSteps >> 1));
 }
-
-export const sideTangent = (normal: Vector3, direction: Vector3): Vector3 => {
-  const tangent = cross(normal, direction);
-  return Math.hypot(tangent[0], tangent[1], tangent[2]) > 1e-3 ? unit(tangent) : basis(normal)[0];
-};

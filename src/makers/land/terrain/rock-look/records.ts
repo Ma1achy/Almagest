@@ -484,4 +484,4 @@ export function rockFaceFromHistory(
   });
 }
 
-export { proofLandformHistories, type ProofLandformCase } from './proof-histories';
+export { proofLandformHistories } from './proof-histories';

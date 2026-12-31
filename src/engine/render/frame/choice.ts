@@ -23,6 +23,7 @@ import type { Chosen } from '../../run/things';
 import type { TreePicture } from '../volume/scene/look';
 import type { Span } from '../../run/profile/span-log.dev';
 import type { WebLightUpdate } from '../picture/contract';
+import type { StructurePiece } from './structure-pieces';
 
 export interface ChangeMark {
   frame: string;
@@ -120,6 +121,6 @@ export interface WebOpening {
   centre: Place;
   frames: FlightFrames;
 }
-export type BareMessage = BareAnswer | { refused: string } | { opened: Opening } | { webOpened: WebOpening } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
+export type BareMessage = BareAnswer | { structurePiece: StructurePiece } | { refused: string } | { opened: Opening } | { webOpened: WebOpening } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
 export interface BareParts { pictures?: import('./guests').PictureParts; font: BitmapFont; worker(): Worker; learn(news: unknown): void;
     buffers?(): Record<string, unknown> }

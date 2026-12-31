@@ -11,7 +11,8 @@ import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../src/engine/render/camera/
 import { LAND_VIEWS, landScene } from '../../../../../src/kinds/land/planet/land/views';
 import { WORLD_NAMES, livingScene } from '../../../../../src/kinds/land/planet/living/example';
 import { twoSuns, type BodyScene } from '../../../../../src/engine/simulate/worlds/scene';
-import { besideLook, cardLight, lookIn, seenIn, worldMeter, worldShare } from '../../../../../src/engine/render/camera/meter/scene-exposure';
+import { besideLook, cardLight, lookIn, seenIn, worldMeter } from '../../../../../src/engine/render/camera/meter/scene-exposure';
+import { worldShare } from '../../../../../src/engine/render/camera/meter/share';
 import { lookLevel } from '../../../../../src/engine/render/camera/observe/tone';
 import { channelBands } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import type { ObsState } from '../../../../../src/makers/cosmos/galaxy/obs';
@@ -67,7 +68,7 @@ it('gives each old picture its own film and exposure', () => {
     ['dry-hoodoos', 'landforms'],
     ['water-falls-air', 'landforms-water']
   ] as const) expect(of(id).look.film === film || of(id).look.film === OLD_FILMS[film], id).toBe(true);
-  expect(of('moon-globe').meter.slice(1)).toEqual([.95, .6, 3]);
+  expect(of('moon-globe').meter.slice(1)).toEqual([1, 1, 10]);
   expect(of('lava-orbit').meter[1]).toBe(.97);
   expect(of('dry-hoodoos').meter.slice(1)).toEqual([.95, .74, 2]);
   // source: white card exposure, 2e5/π and 0.18 middle grey
@@ -85,7 +86,7 @@ it('leaves a look alone that the visitor has chosen, in every kind of scene', ()
     if (look !== seenIn(scene)) expect(lookIn(scene, o, bandsOf(o))).toBe(LOOKS[look]);
   }
   const film = { ...first(), filmDevice: 'portra' as const, lookChosen: true }; expect(besideLook(worldOf('mars-globe'), film, bandsOf(film))).toBeUndefined();
-  const o = first(); installLook(o, 'world'); expect(worldMeter(null, lookIn(null, o, bandsOf(o)), bandsOf(o))).toEqual([16, .95, .6, 3]);
+  const o = first(); installLook(o, 'world'); expect(worldMeter(null, lookIn(null, o, bandsOf(o)), bandsOf(o))).toEqual([16, 1, 1, 10]);
   expect(besideLook(worldOf('mars-globe'), { ...first(), whiteBalance: 'kelvin', whiteKelvin: 4000 }, bandsOf(first()))!.white).toBe(4000);
 });
 it('leaves galaxies, nebulae and holes as they were, to the bit', () => {

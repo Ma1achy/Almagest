@@ -45,6 +45,7 @@ export interface ObRootDonor {
 export interface ObRootDonorCapture {
   readonly sceneRevision: string;
   readonly records: ObRootDonor[];
+  readonly unplaced?: boolean;
 }
 
 export function emitStarClustersSubsystem(
@@ -112,7 +113,7 @@ export function emitStarClustersSubsystem(
         const { r, phi } = molecularBirthSite(gas, i, seed);
         const radius = r / gas.kpcPerUnit;
         const kin = evalSpiralKinematics(ctx, radius);
-        const local = showcase
+        const local: readonly [number, number, number] = donorCapture?.unplaced ? [radius * Math.cos(phi), radius * Math.sin(phi), 0] : showcase
           ? showcase.birthplace(placed, placed.gas!, dust!, i, clock.generation, r, phi)
           : birthplace(placed.gas!, dust!, i, clock.generation, r, phi);
         const born = carried(placed, ctx, local);

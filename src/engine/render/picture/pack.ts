@@ -10,6 +10,8 @@ import { FRAME_POINT_WORDS, SURFACE_HIT_FLOATS, type Bounds, type CloudBrickGive
 import { discPixelArea } from './disc';
 import { bounds, frameSight } from './projection';
 import { projectCameraBox, projectCameraPoints } from './reference';
+import type { PointList, PointPlaces } from './point-places';
+import { editsInVec4s } from './row-edits';
 import { VOLUME_BLOCKS, VolumeStore } from './volume-store';
 import { MAX_HETERO_SUBSTEPS, MAX_PIXEL_POINT_SLOTS, type BinLayout, type DispatchChunk, type TileArea } from './work-bounds';
 
@@ -39,6 +41,7 @@ export interface PackArenas {
   readonly cloudBricks: FloatArena;
   readonly surfaceHits: FloatArena;
   readonly volumes: VolumeStore;
+  readonly points?: PointPlaces;
 }
 
 export function createPackArenas(): PackArenas {
@@ -64,6 +67,9 @@ export interface PackedMatter {
   readonly farRadianceWm2Sr: readonly [number, number, number];
   readonly primIndex: Uint32Array<ArrayBuffer>;
   readonly primitives: Float32Array<ArrayBuffer>;
+  readonly pointLists?: readonly { readonly first: number; readonly rows: Float32Array }[];
+  readonly ownEntries?: number;
+  readonly primitiveBytes?: number;
   readonly cloudBricks: Float32Array<ArrayBuffer>;
   readonly surfaceHits: Float32Array<ArrayBuffer>;
 }
@@ -385,28 +391,38 @@ export function packLightMatter(
     emitEntry(PRIM_KIND.framePoint, off);
   }
 
+  const { points } = arenas;
+  const pointLists: { first: number; rows: Float32Array }[] = [], ownEntries = primIndex.length;
   const framePointTag = (PRIM_KIND.framePoint & 0xf) << 28;
-  const packPoints = (batch: PackedFramePointBatch) => {
-    if (batch.count <= 0) return;
-    const baseOff = prims.vec4Count;
-    prims.pushSlice(batch.data.subarray(0, batch.count * FRAME_POINT_WORDS));
+  const web = scene.webLight?.count ? scene.webLight : undefined, batches = scene.framePointBatches.filter(({ count }) => count > 0);
+  const rowsOf = ({ data, count }: PackedFramePointBatch) => data.subarray(0, count * FRAME_POINT_WORDS);
+  const places = points?.arrange([
+    ...batches.map((batch, i): PointList => ({ key: batch.key ?? `points ${i}`, id: batch.id ?? batch.data, parts: [rowsOf(batch)], grows: !!batch.id, edits: batch.edits && editsInVec4s(batch.edits, 0) })),
+    ...web ? [{ key: 'web', id: web.id ?? web.data, parts: [web.bands.rows, rowsOf(web)], edits: web.edits && editsInVec4s(web.edits, web.bands.rows.length / 4) }] : [],
+  ], prims.vec4Count, Math.floor(limitBytes / 16));
+  if (points && !places) return failed({ kind: 'outside-law', law: 'picture-limit', says: `The points of light of the picture need more than the ${Math.floor(limitBytes / 2 ** 20)} MB that the device gives at once.` });
+  for (const [i, batch] of batches.entries()) {
+    const rows = rowsOf(batch), baseOff = places?.[i] ?? prims.vec4Count;
+    if (places) pointLists.push({ first: baseOff, rows });
+    else prims.pushSlice(rows);
     primIndex.ensure(batch.count);
     const idxOut = primIndex.u32;
     let idxCursor = primIndex.length;
     for (let i = 0; i < batch.count; i++) {
-      idxOut[idxCursor++] = framePointTag | ((baseOff + i * 3) & 0x0fffffff);
+      idxOut[idxCursor++] = framePointTag | (baseOff + i * 3);
     }
     primIndex.length = idxCursor;
     if (batch.hasOpaque) hasOpaque = true;
     generalCount += batch.generalCandidates;
-  };
-  for (const batch of scene.framePointBatches) packPoints(batch);
-  const web = scene.webLight;
+  }
   let webSpan: PackedMatter['webSpan'];
-  if (web?.count) {
-    prims.pushSlice(web.bands.rows);
-    webSpan = { firstPrimitive: primIndex.length, firstRow: prims.vec4Count };
-    prims.pushSlice(web.data);
+  if (web) {
+    const first = places?.[batches.length] ?? prims.vec4Count;
+    webSpan = { firstPrimitive: primIndex.length, firstRow: first + web.bands.rows.length / 4 };
+    if (!places) {
+      prims.pushSlice(web.bands.rows);
+      prims.pushSlice(rowsOf(web));
+    }
     generalCount += web.generalCandidates;
   }
 
@@ -423,9 +439,9 @@ export function packLightMatter(
   const cloudBricksView = cloudBricks.usedView(8);
   const surfaceHitsView = packSurfaceGrid(scene.surfaceHits, surfArena);
 
-  const largest = Math.max(
+  const primitiveBytes = points ? 16 * points.vec4s : primitivesView.byteLength, largest = Math.max(
     primIndexView.byteLength,
-    primitivesView.byteLength,
+    primitiveBytes,
     cloudBricksView.byteLength,
     surfaceHitsView.byteLength,
   );
@@ -446,6 +462,7 @@ export function packLightMatter(
     farRadianceWm2Sr,
     primIndex: primIndexView,
     primitives: primitivesView,
+    ...points && { pointLists, ownEntries, primitiveBytes },
     cloudBricks: cloudBricksView,
     surfaceHits: surfaceHitsView,
   });
@@ -1015,13 +1032,17 @@ export function packLightScene(
   });
 }
 
+const BIN_UNIFORM_BYTES = 80;
+export const COMPOSE_UNIFORM_BYTES = 112;
+
 export function binUniformWords(
   layout: BinLayout,
   focalPx: number,
   chunk: Pick<DispatchChunk, 'start' | 'count' | 'auxStart' | 'auxCount'> = { start: 0, count: layout.primCount, auxStart: 0, auxCount: 0 },
   webSpan?: PackedMatter['webSpan'],
+  into = new ArrayBuffer(BIN_UNIFORM_BYTES),
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(20);
+  const words = new Uint32Array(into, 0, BIN_UNIFORM_BYTES / 4);
   const floats = new Float32Array(words.buffer);
   words[0] = layout.width;
   words[1] = layout.height;
@@ -1065,8 +1086,10 @@ export function composeUniformWords(
   spaces: SpaceRuns = { run: 0, runs: 0 },
   spread = 1,
   area?: TileArea,
+  into = new ArrayBuffer(COMPOSE_UNIFORM_BYTES),
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(28);
+  const words = new Uint32Array(into, 0, COMPOSE_UNIFORM_BYTES / 4);
+  words.fill(0);
   const floats = new Float32Array(words.buffer);
   words[0] = packed.width;
   words[1] = packed.height;

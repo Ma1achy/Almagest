@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('sends the galaxies as marks before any stars, and on a turn no row that the page has', async () => {
   const page = new FlatScene(), sim = simulated(), host = valueOf(await FlatHost.create(sim.device, sim.canvas));
-  const { opened, ask } = await pageWorker({ seed: 1, at: null });
+  const { opened, ask, structures } = await pageWorker({ seed: 1, at: null });
   const show = (data: BareAnswer) => {
     page.apply(data);
     if (data.web) host.webMarks.update(data.web, page.marks.stride);
@@ -27,12 +27,12 @@ it('sends the galaxies as marks before any stars, and on a turn no row that the 
   expect(first.error).toBe('');
   expect(first.stars).toBeUndefined();
   expect(host.stats.marks).toBeGreaterThan(5);
-  let last = first, models = 0;
+  let last = first;
   while (last.reading.late.length) {
     last = show(await ask({ ...next, wake: true }));
-    if (last.structure) models++;
   }
-  expect(models).toBe(1);
+  expect(structures).toHaveLength(1);
+  expect(structures[0]!.params).toBeDefined();
   console.log('Record, first, last worker ms', opened.catalogueMs.record, first.workerMs, last.workerMs, 'marks', host.stats.marks);
   const times: number[] = [];
   const had = new Map<number, string>();
