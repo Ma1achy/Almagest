@@ -98,6 +98,9 @@ fn galOwnLayer(light: vec2f, tall: vec4f, lay: vec4f) -> vec4f {
   return vec4f(middle.x, high.x, middle.y, high.y);
 }
 
+// source: OURS, the part of the starlight last asked for that comes from stars under 100 Myr
+var<private> gal_young_light: vec3f;
+
 fn galStarStand(base: u32, uv: vec2f, foot: f32, half: f32) -> vec4f {
   let tall = galHeadU(base, GALAXY_HEAD_STAR_MAPS);
   return galSampleMip(base + tall.x, tall.y, tall.z, uv, log2(max(foot * f32(tall.y) / (2.0 * half), 1.0)), false);
@@ -119,6 +122,7 @@ fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32, keeps: vec
   let z = p.z - lay.y;
   let spectra = colour + GALAXY_COLOUR_POPULATIONS;
   let thick = exp(-r / 0.423) * select(galSlab(z, 2.15 * h, dz), galSheet(z, 2.15 * h, dz), accepted) / (6.283185 * 0.423 * 0.423);
+  gal_young_light = vec3f(0.0);
   var j = volume_store[spectra + 4u].xyz * thick;
   if (inside && min(abs(z), abs(p.z - lay.x)) < 8.0 * h + dz) {
     let lod = log2(max(foot * f32(size.y) / (2.0 * half), 1.0));
@@ -139,7 +143,8 @@ fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32, keeps: vec
     } else {
       j += volume_store[spectra + 3u].xyz * (keeps.x * surf.x * galSlab(z, 0.68 * h, dz)) + volume_store[spectra + 6u].xyz * (keeps.w * surf.w * galSheet(z, lay.w, dz));
     }
-    j += volume_store[spectra + 5u].xyz * (keeps.y * young.x) + volume_store[spectra + 7u].xyz * (keeps.z * young.y);
+    gal_young_light = volume_store[spectra + 5u].xyz * (keeps.y * young.x) + volume_store[spectra + 7u].xyz * (keeps.z * young.y);
+    j += gal_young_light;
   }
   j += volume_store[spectra].xyz * galBulgeDensity(base, p, foot, dz, accepted);
   let bar = galBarDensity(base, p, dz, (style & GAL_STYLE_SLIM_BAR) != 0u);

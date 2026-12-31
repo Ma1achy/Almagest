@@ -233,7 +233,7 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let used = 0.5 * (A.used + B.used);
     let J = used / (12.566371 * (R * R * R * V + 2.0 * a * a * R * hii_depth(K, w)));
     let fold = 0.3 * w * R;
-    let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * gasA.clump, d1 - D - fold * gasB.clump, k, a);
+    let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * A.eddy, d1 - D - fold * B.eddy, k, a);
     let glow = window * max(glow0, 0.0) * J * 0.5 * (gasA.shine + gasB.shine);
     let at = min(u32((0.5 * (t + u) - from_t) / piece), NEB_PIECES - 1u);
     let share = ds / piece;

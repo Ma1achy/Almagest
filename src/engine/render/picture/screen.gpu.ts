@@ -1,4 +1,5 @@
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
+import { drawsByProcessor } from '../gpu/processor';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { profileMs } from '../../../core/tape/profile';
 import { heard } from '../../../core/workers/spawn';
@@ -509,7 +510,7 @@ export class LightScreen {
     private readonly pipes: ScreenPipelines,
   ) {
     const stamped = device.features?.has('timestamp-query') ?? false;
-    this.batch = new TileBatch(stamped);
+    this.batch = new TileBatch(stamped, drawsByProcessor(device.adapterInfo));
     if (stamped) this.lists = new TileLists(device, () => this.wakeNow());
     this.clocks = Array.from({ length: stamped ? CLOCKS : 0 }, () => new FlatTime(device, {}));
     this.sheets = new NebulaMaps(device, () => this.wakeNow());
@@ -1041,12 +1042,12 @@ export class LightScreen {
 
     const estimate = liveRaysPerFrame(matter.generalCount, matter.lampCount, matter.customCount), roundStride = chooseLiveStride(geom.tileCount, this.liveStride);
     const isNewScene = !sameLiveScene;
-    const seenBy = [width, height, rayReading(mode), light.revision].join(), blank = !this.hasHistory || this.liveBlank || this.seenBy !== seenBy;
+    const seenBy = [width, height, rayReading(mode), light.revision, this.volumeKey, spaceRuns].join(), blank = !this.hasHistory || this.liveBlank || this.seenBy !== seenBy;
     this.seenBy = seenBy;
     const viewed = [seenBy, cameraViewKey(frame.camera)].join(), sameView = this.viewed === viewed;
     this.viewed = viewed;
     const found = isNewScene ? this.renewed.since(this.packed!, matterView, colour => `${this.fills.done(colour)}/${this.measures.done(colour)}`) : undefined;
-    const goesOn = sameView && this.hasHistory && (found === 'goes on' || found?.length === 0), places = found === 'goes on' ? undefined : found, resetHistory = blank && !goesOn;
+    const goesOn = sameView && this.hasHistory && (found === 'goes on' || found?.length === 0), places = found === 'goes on' ? undefined : found, resetHistory = !goesOn && (blank || isNewScene && sameView && !places);
     const renew = goesOn ? [] : sameView && !blank ? places : undefined, stays = isNewScene && renew?.length === 0;
     if (isNewScene) {
       this.liveSceneKey = sceneKey;

@@ -9,14 +9,18 @@ import { apart } from '../../../universe/systems/stars/feeding/record';
 import { gravityRadius } from '../../../universe/systems/stars/hole';
 import { sceneFrame } from '../../../universe/time/scene-frames';
 import type { Moment } from '../../../universe/time/clock';
+import { broken } from '../../../core/result';
+import { sunNow } from '../../../kinds/cosmos/star/sun/sunspots';
 import { placed } from '../../star-systems/scene';
 
 type Ruler = 'radius' | 'apart' | 'gravity' | 'parsec';
 type Made = Pick<Spec, 'compact'> | Required<Pick<Spec, 'fed' | 'disc' | 'mass'>>;
 interface StarDesign {
   readonly name: string;
-  readonly of: Made;
+  readonly of: Made & { readonly seed?: number };
   readonly in: Ruler;
+  /** The parts of the eye are up, along and across the largest pair of spots, not along the axes of the star. */
+  readonly over?: 'spots';
   readonly eye: Vector3;
   readonly at?: Vector3;
   readonly up?: Vector3;
@@ -32,6 +36,12 @@ const paired = (name: string, compact: string, from: number, poleDeg: number, ro
   ({ name, of: { compact }, in: 'apart', eye: orbit(from, poleDeg, roundDeg, at), at, acrossDeg, aspect: 16 / 9 });
 const disc = (name: string, state: 'thin' | 'opaque' | 'thick', mass: number, fed: number, from: number, poleDeg: number, acrossDeg: number): StarDesign =>
   ({ name, of: { fed, disc: state, mass }, in: 'gravity', eye: orbit(from, poleDeg, 90), acrossDeg, aspect: 16 / 9 });
+const OF_ARC = 180 / Math.PI;
+const spots = (name: string, eye: Vector3, at: Vector3, up: Vector3, fov: number): StarDesign =>
+  ({ name, of: { compact: 'sun', seed: 3 }, in: 'radius', over: 'spots', eye, at, up, acrossDeg: fov * OF_ARC, aspect: 1 });
+const UP: Vector3 = [1, 0, 0], ACROSS: Vector3 = [0, 0, 1];
+// source: cloud/stars-close stars-close/sheets.py `approach`
+const EDGE = unit([1, -.02, -.016]);
 const sunward = (from: number): Vector3 => scale(unit([1, .2, .12]), from);
 
 // source: cloud/stars-look-3 stars-look/scenes.py, cloud/disc-volume-4 disc-volume/shots.py (VIEWS), cloud/compact-look-4 compact-look/scenes3.py (VIEWS3)
@@ -39,6 +49,11 @@ const STARS: Readonly<Record<string, StarDesign>> = {
   'star-sun': { name: 'Sun', of: { compact: 'sun' }, in: 'radius', eye: sunward(7), acrossDeg: 22, aspect: 1 },
   'star-sun-ejection': { name: 'Sun throwing out gas', of: { compact: 'sun-ejection' }, in: 'radius', eye: sunward(30), acrossDeg: 28, aspect: 1.5 },
   'star-sun-eclipse': { name: 'Sun at a total eclipse', of: { compact: 'sun-eclipse' }, in: 'radius', eye: sunward(16), acrossDeg: 26, aspect: 1.5 },
+  'star-sun-disc': { name: 'Sun, the whole disc', of: { compact: 'sun', seed: 3 }, in: 'radius', eye: [0, -14 * Math.cos(.25), 14 * Math.sin(.25)], acrossDeg: 2.5 / 14 * OF_ARC, aspect: 1 },
+  'star-sun-region': spots('Sun from half a radius up', [1.5, 0, -.55], [1, 0, 0], UP, .62),
+  'star-sun-spots': spots('Two spots of the Sun', [1.12, 0, 0], [1, 0, 0], ACROSS, .62),
+  'star-sun-granules': spots('Granules at the edge of a spot', scale(EDGE, 1.03), unit(add(EDGE, [0, .0002, 0])), ACROSS, .75),
+  'star-sun-low': spots('Low over the Sun', scale(unit([1, 0, -.115]), 1.022), unit([1, 0, -.012]), UP, .8),
   'star-supergiant': { name: 'Red supergiant', of: { compact: 'supergiant-deep' }, in: 'radius', eye: [0, -9, 1.2], acrossDeg: 24, aspect: 1 },
   'star-red-dwarf': { name: 'Fast red dwarf', of: { compact: 'red-dwarf' }, in: 'radius', eye: [0, -7, 1.6], acrossDeg: 24, aspect: 1 },
   'star-brown-dwarf': { name: 'Brown dwarf', of: { compact: 'brown-dwarf' }, in: 'radius', eye: [0, -7, 1.9], acrossDeg: 22, aspect: 1 },
@@ -68,6 +83,13 @@ function rulerM(ruler: Ruler, sphere: Sphere, system: StarSystem): number {
   }
 }
 
+function spotAxes(sphere: Sphere): readonly number[] {
+  const [largest] = [...sunNow(sphere, 0n).pairs].sort((a, b) => b.area - a.area);
+  if (!largest) broken('A design over spots names a star that has them');
+  const up = unit(add(largest.plus, largest.minus)), along = unit(sub(largest.plus, largest.minus));
+  return [...up, ...along, ...cross(up, along)];
+}
+
 function axesOf(sphere: Sphere): readonly number[] {
   return sphere.eats?.axes ?? sphere.hole?.axes ?? sphere.compact?.still ?? sphere.gassy?.axes ?? sphere.star?.axes ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
 }
@@ -82,12 +104,14 @@ export function designedStar(id: string) {
   const first = placed(system, childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3 }), 0n, null);
   const sphere = first.spheres[0]!, unitM = rulerM(design.in, sphere, system), axes = axesOf(sphere);
   const turned = ([x, y, z]: Vector3): Vector3 => [0, 1, 2].map(k => x * axes[k]! + y * axes[3 + k]! + z * axes[6 + k]!) as Vector3;
-  const inScene = (point: Vector3): Vector3 => add(sphere.position, turned(point), unitM);
+  const spotted = design.over && spotAxes(sphere);
+  const own = ([x, y, z]: Vector3): Vector3 => spotted ? [0, 1, 2].map(k => x * spotted[k]! + y * spotted[3 + k]! + z * spotted[6 + k]!) as Vector3 : [x, y, z];
+  const inScene = (point: Vector3): Vector3 => add(sphere.position, turned(own(point)), unitM);
   const eye = inScene(design.eye), fwd = unit(sub(inScene(design.at ?? [0, 0, 0]), eye));
-  const pole = turned(design.up ?? [0, 0, 1]), up = unit(cross(cross(fwd, pole), fwd));
+  const pole = turned(own(design.up ?? [0, 0, 1])), up = unit(cross(cross(fwd, pole), fwd));
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [...SUN_POSITION] as Vector3,
     radius: Math.max(40 * astronomicalUnitM, 400 * unitM) });
-  const at = (time: Moment, own = frame): BodyScene => placed(system, own, time, null);
+  const at = (time: Moment, inFrame = frame): BodyScene => placed(system, inFrame, time, null);
   return { name: design.name, seed: system.spec.seed, body: sphere.id, at,
     scene: { ...at(0n), look: { eye, fwd, up, fov: uprightDeg(design) } } };
 }

@@ -15,10 +15,10 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   let flags = giverFlags(cfg);
   let lean = flags.x != 0u;
   let hasFog = flags.w != 0u;
-  let lamps = airU32(base + AIR_H_SUN_COUNT);
-  let sunBase = base + airU32(base + AIR_H_OFF_SUNS);
+  let lamps = airHeadU32(base, AIR_H_SUN_COUNT);
+  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
   let groundAlbedo = airV4(base + AIR_H_ALBEDO);
-  let drop = base + airU32(base + AIR_H_OFF_PHASES) + airU32(base + AIR_H_SCAT_COUNT) * AIR_PHASE_WORDS;
+  let drop = base + airHeadU32(base, AIR_H_OFF_PHASES) + airHeadU32(base, AIR_H_SCAT_COUNT) * AIR_PHASE_WORDS;
   let ice = drop + AIR_PHASE_WORDS;
   let rain = drop + 3u * AIR_PHASE_WORDS;
   let omDrop = airV4(drop);

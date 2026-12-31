@@ -119,7 +119,14 @@ async function answerOfSystem(session: BareSession, ask: Request, given: Waits, 
   const found = verbNamed(name);
   if (!found) usage(`${name} is not in yet on the bare engine. It takes ${verbs.filter(v => v.bare).map(v => v.name).join(', ')}`);
   const obs = settingsOf(session), how = obs ? commonIn(obs) : NONE, { plug, card } = found;
-  const readySteer = async () => await steer() ?? usage('The first picture is not up yet. Ask again');
+  const readySteer = async () => {
+    for (const untilMs = performance.now() + withinS(ask) * 1000;;) {
+      const ready = await steer();
+      if (ready) return ready;
+      if (performance.now() > untilMs) usage('The first picture is not up yet. Give a longer --within');
+      await turnOf(waits);
+    }
+  };
   const faces = await session.faces();
   const seed = obs?.universeSeed ?? USUAL_UNIVERSE, request: MeasureRequest & AgentRequest = { args, flags, how, seed, moment: session.clock.now, address: addressOfVisit(session),
     findEye: name === 'find' ? placeOfVisit(session) : undefined,
