@@ -8,7 +8,7 @@ import type { SolidProgram } from './scene';
 
 export const SAMPLES = 4;
 export type DrawnCode = (program: SolidProgram) => Promise<Result<string, { readonly kind: 'no-drawing'; readonly source: string }>>;
-export interface ThingPipes { readonly hit: GPURenderPipeline; readonly see: GPURenderPipeline; readonly shade: GPURenderPipeline }
+export interface ThingPipes { readonly hit: GPURenderPipeline; readonly see: GPURenderPipeline; readonly shade: GPURenderPipeline; readonly depth: GPURenderPipeline }
 
 export function thingLayouts(device: GPUDevice) {
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT;
@@ -69,9 +69,10 @@ export class ProgramPipes {
     const pipes = await compiled([
       renderPipeline(device, label, { label, layout: layouts.both, primitive, depthStencil, multisample: { count: SAMPLES }, vertex: { module, entryPoint: 'thingVertex' }, fragment: { module, entryPoint: 'thingPixel', targets: [{ format }] } }),
       renderPipeline(device, label + ' shade', { label: label + ' shade', layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'shadeVertex' } }),
-      renderPipeline(device, label + ' hit', { label: label + ' hit', layout: layouts.both, primitive, depthStencil,
+      renderPipeline(device, label + ' depth', { label: label + ' depth', layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'thingVertex' } }),
+      renderPipeline(device, label + ' hit', { label: label + ' hit', layout: layouts.both, primitive, depthStencil: { ...depthStencil, depthWriteEnabled: false, depthCompare: 'equal' },
         vertex: { module, entryPoint: 'thingVertex' }, fragment: { module, entryPoint: 'thingHit', targets: [{ format: 'rgba32uint' }, { format: 'rgba32uint' }] } }),
     ]);
-    return pipes.ok ? { ok: true, value: { see: pipes.value[0], shade: pipes.value[1], hit: pipes.value[2] } } : pipes;
+    return pipes.ok ? { ok: true, value: { see: pipes.value[0], shade: pipes.value[1], depth: pipes.value[2], hit: pipes.value[3] } } : pipes;
   }
 }

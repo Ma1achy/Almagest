@@ -272,7 +272,7 @@ class ThingHost implements Host<FlatFrame> {
     if (!this.prepared) return succeeded(undefined);
     this.draws = 0;
     if (!this.paintable(frame)) return succeeded(undefined);
-    return this.hits.encode(step, preserve, this.prepared.bands, pass => this.draws = this.paint(pass, frame, 0, 'hit'));
+    return this.hits.encode(step, preserve, this.prepared.bands, pass => this.draws = this.paint(pass, frame, 0, 'hit'), 'things', undefined, undefined, pass => this.paint(pass, frame, 0, 'depth'));
   }
 
   beforePass(encoder: GPUCommandEncoder, frame: FlatFrame): void {
@@ -308,11 +308,11 @@ class ThingHost implements Host<FlatFrame> {
     return any;
   }
 
-  private paint(pass: GPURenderPassEncoder, frame: FlatFrame, eye: number, stage: 'see' | 'shade' | 'hit'): number {
+  private paint(pass: GPURenderPassEncoder, frame: FlatFrame, eye: number, stage: 'see' | 'shade' | 'depth' | 'hit'): number {
     const { forms, groups, bands } = this.prepared!, { store } = (this.ready as Extract<typeof this.ready, { ok: true }>).value, { indirect } = this.eyes[eye]!.rows!;
     const { programs } = frame.scene.solids;
     pass.setIndexBuffer(store.store.meshIndices, 'uint32');
-    const bind = stage !== 'shade' ? frame.matterFor!(pass) : undefined;
+    const lit = stage === 'see' || stage === 'hit', bind = lit ? frame.matterFor!(pass) : undefined;
     let draws = 0;
     for (const [n, program] of programs.entries()) {
       const mine = forms.buckets.flatMap(({ form, corners }, i) => form.program === n && corners ? [i] : []);
@@ -322,7 +322,7 @@ class ThingHost implements Host<FlatFrame> {
       if (!pipes.ok) continue;
       const pipe = pipes.value[stage];
       pass.setPipeline(pipe);
-      if (stage !== 'shade') {
+      if (lit) {
         const bound = bind!(pipe, 1, bands);
         if (!bound.ok) { this.tell(frame, 'The table of matter is not bound. ' + bound.error.kind); continue; }
       }

@@ -91,7 +91,7 @@ fn standing(item: PlacedItem, there: f32) -> Standing {
 }
 
 struct ThingCorner {
-  @builtin(position) pos: vec4f,
+  @builtin(position) @invariant pos: vec4f,
   @location(0) @interpolate(flat) item: vec4u,
   @location(1) @interpolate(perspective, centroid) p: vec3f,
   @location(2) @interpolate(perspective, centroid) n: vec3f,
