@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
-/// Set on the number of a stuff when the same cells hold a skin that faces the other way.
-pub const TWIN: u16 = 1 << 15;
+pub const HAS_BACK_SKIN: u16 = 1 << 15;
 pub type Tri = ([[f32; 3]; 3], [[f32; 3]; 3], [[f32; 2]; 3], u16);
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -163,7 +162,7 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
         }
         let twin = key.iter().any(|c| faces[c].iter().any(|f| dot(f.way, n) < -0.5));
         let out_by = dot(n, [0, 1, 2].map(|k| (t.0[0][k] + t.0[1][k] + t.0[2][k]) / 3.0));
-        let made = (p, t.1, t.2, if twin { t.3 | TWIN } else { t.3 });
+        let made = (p, t.1, t.2, if twin { t.3 | HAS_BACK_SKIN } else { t.3 });
         key.sort();
         let held = seen.entry(key).or_default();
         match held.iter_mut().find(|old| dot(old.1, n) > 0.0) {
@@ -251,21 +250,21 @@ mod tests {
         hull.extend(skins(0.465, 1.0, 1));
         hull.extend(skins(0.47, 1.0, 2));
         let few = less(hull.clone(), 0.13);
-        let (twins, single): (Vec<&Tri>, Vec<&Tri>) = few.iter().partition(|t| t.3 & TWIN != 0);
+        let (twins, single): (Vec<&Tri>, Vec<&Tri>) = few.iter().partition(|t| t.3 & HAS_BACK_SKIN != 0);
         assert!(single.len() * 20 < twins.len(), "{} {}", single.len(), twins.len());
         for side in [0, 2] {
-            assert!(twins.iter().any(|t| t.3 & !TWIN == side), "{side}")
+            assert!(twins.iter().any(|t| t.3 & !HAS_BACK_SKIN == side), "{side}")
         }
-        assert!(!twins.iter().any(|t| t.3 & !TWIN == 1), "the layer under the tiles shows");
-        assert!(less(hull, 0.004).iter().all(|t| t.3 & TWIN == 0));
+        assert!(!twins.iter().any(|t| t.3 & !HAS_BACK_SKIN == 1), "the layer under the tiles shows");
+        assert!(less(hull, 0.004).iter().all(|t| t.3 & HAS_BACK_SKIN == 0));
     }
 
     #[test]
     fn a_rivet_takes_nothing_from_the_hull_under_it() {
         let mut hull = skins(0.47, 1.0, 0);
-        let bare = less(hull.clone(), 0.13).iter().filter(|t| t.3 & !TWIN == 0).count();
+        let bare = less(hull.clone(), 0.13).iter().filter(|t| t.3 & !HAS_BACK_SKIN == 0).count();
         hull.extend(skins(0.01, 1.0, 1).into_iter().map(|t| (t.0.map(|p| [p[0] + 0.48, p[1], p[2] * 0.01 + 0.5]), t.1, t.2, t.3)));
-        assert_eq!(less(hull, 0.13).iter().filter(|t| t.3 & !TWIN == 0).count(), bare)
+        assert_eq!(less(hull, 0.13).iter().filter(|t| t.3 & !HAS_BACK_SKIN == 0).count(), bare)
     }
 
     #[test]

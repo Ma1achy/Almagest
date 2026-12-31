@@ -31,7 +31,7 @@ fn made_eye(it: Head) -> vec3f {
   let k = made_after(it); let at = made_v(it.row + TURN_AT);
   return at + made_about(made_v(it.row + TURN_AXIS), vec2f(k.x, -k.y), eye - at);
 }
-// source: made/rust/src/less.rs TWIN, of two skins in the same cells the one that faces the eye is drawn
+// source: made/rust/src/less.rs HAS_BACK_SKIN, of two skins in the same cells the one that faces the eye is drawn
 fn made_turned_off(it: Head, s: Spot, o: u32) -> bool {
   let n = unfolded(unpack2x16snorm(pool[o + 9u])) + unfolded(unpack2x16snorm(pool[o + 10u])) + unfolded(unpack2x16snorm(pool[o + 11u]));
   return dot(made_side(s, n), made_put(s, made_v(o)) + s.at - made_eye(it)) > 0.0;
