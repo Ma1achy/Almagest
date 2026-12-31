@@ -20,6 +20,7 @@ import { cloudRecordsFromWeather, openPuffGrower } from './columns/puffs';
 import { openColumn } from './columns/profile';
 import { overRelief } from './columns/relief';
 import { cloudBrick } from './columns/brick';
+import { skyOf } from './sky/face';
 
 // source: OURS, a box wider than the storms and bands of a world reads the weather all over, not at its middle
 const WIDE_M = 2e5;
@@ -49,8 +50,12 @@ export function cloudsFrom(take: Take, seed: number, grow = true): Faces['clouds
       const key = [...spot.direction, spot.cellM].join('/');
       return columns.getOrMake(key, () => openColumn(weather.value, waters, light, bodySeed, spot, column, read, resolve));
     };
+    const planet = crust.ok ? crust.value.surface?.planet : undefined;
+    const sky = grow && planet && waters.ok && light.ok
+      ? skyOf({ weather: weather.value, waters: waters.value, light: light.value, moment: asked.moment, dayS: planet.day, gravityMS2: planet.gravity }) : undefined;
     return succeeded({
       column,
+      sky,
       brick(box, cellM) {
         if (box.radiusM === undefined && !crust.ok) return crust;
         const radiusM = box.radiusM ?? (crust.ok ? crust.value.surface?.radiusM : undefined);

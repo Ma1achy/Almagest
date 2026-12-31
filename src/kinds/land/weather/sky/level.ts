@@ -1,0 +1,58 @@
+import { direction, faceOf, levelForCellM, texelM } from '../../../../core/math/geometry/cube';
+import { add, dot, len, scale, unit, type Vector3 } from '../../../../core/math/vec';
+import { convert, convertVector, type Frame } from '../../../../core/physics/frames/coordinates';
+import { cameraRowsFromQuaternion } from '../../../../engine/render/camera/flight/orientation';
+import { cameraQuaternion } from '../../../../engine/render/camera/flight/state';
+import type { Eye, WorldLevel } from '../../../../engine/render/level/world';
+import type { VolumeSpace } from '../../../../engine/render/volume/march/layout';
+import { sayFault } from '../../../../universe/address/faces';
+import { placeKey } from '../../../../universe/address/place-key';
+import type { Atmosphere } from '../columns/levels';
+import type { skiesAhead } from './ahead';
+import { looksAhead, setAt } from './plan';
+
+// source: OURS, the middle of the pages follows the eye in steps of a thirtieth of the finest page's half width, and turns with it in steps of 30 degrees
+const LEAST_STEP_M = 2000, STEP_OF_HEIGHT = 0.1, BEARINGS = 12;
+
+function galaxyOf(frame: Frame): Frame {
+  let at = frame;
+  while (at.kind !== 'galaxy' && at.parent) at = at.parent;
+  return at;
+}
+
+function snapped(eyeM: Vector3, radiusM: number, heightM: number): Vector3 {
+  const cellM = texelM(radiusM, levelForCellM(radiusM, Math.max(LEAST_STEP_M, STEP_OF_HEIGHT * heightM)));
+  const { face, u, v } = faceOf(eyeM), snap = (x: number) => Math.round(x * radiusM / cellM) * cellM / radiusM;
+  return direction(face, snap(u), snap(v));
+}
+
+function bearing(eye: Eye, own: Frame, up: Vector3): Vector3 {
+  const rows = cameraRowsFromQuaternion(cameraQuaternion(eye.camera));
+  const ahead = convertVector([-rows[6]!, -rows[7]!, -rows[8]!], galaxyOf(own), own) as Vector3;
+  const east = unit(Math.hypot(up[0], up[1]) > 1e-6 ? [-up[1], up[0], 0] : [0, 1, 0]);
+  const north: Vector3 = [up[1] * east[2] - up[2] * east[1], up[2] * east[0] - up[0] * east[2], up[0] * east[1] - up[1] * east[0]];
+  const turn = 2 * Math.PI / BEARINGS, angle = turn * Math.round(Math.atan2(dot(ahead, east), dot(ahead, north)) / turn);
+  return unit(add(scale(north, Math.cos(angle)), east, Math.sin(angle)));
+}
+
+export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string, object>, tell: (message: string) => void): WorldLevel<Atmosphere, Atmosphere> {
+  return {
+    here: atmosphere => [{ ...atmosphere, address: atmosphere.address + ' sky' }],
+    size({ own, radiusM }, eye) {
+      return { distanceM: Math.max(0, len(convert(eye.at, own).offset) - radiusM), radiusM, errorM: 0 };
+    },
+    children: () => [],
+    flat({ address, place, own, radiusM }, eye, out, radiusPx) {
+      const eyeM = convert(eye.at, own).offset, heightM = Math.max(0, len(eyeM) - radiusM), set = setAt(heightM / 1000);
+      const up = snapped(eyeM, radiusM, heightM), ahead = looksAhead(set) ? bearing(eye, own, up) : up;
+      const sky = skies.need(placeKey(place), eye.time, { up, ahead, set }, radiusPx);
+      if (!sky) return;
+      if (!sky.ok) return tell(sayFault(sky.error));
+      if (!sky.value) return;
+      drawn.set(address, { set, up, ahead });
+      const index = out.space(own), space: Partial<VolumeSpace> = out.spaces[index]!;
+      if (space.volumes) space.volumes.push(sky.value);
+      else out.spaces[index] = { ...out.spaces[index]!, volumes: [sky.value] } as VolumeSpace;
+    },
+  };
+}
