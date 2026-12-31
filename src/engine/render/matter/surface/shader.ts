@@ -134,7 +134,7 @@ function groundPlaces(mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
 function fragmentPass(ground: string, target: Sampled, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit', law?: string): string {
   const rock = !only || only.has('crystal') || only.has('layered');
   const grains = !far && (!only || only.has('grains'));
-  const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish') : cover;
+  const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish', 'tone') : cover;
   const deposits = fillSlot(fillSlot(layers, 'bed', rock ? bed : ''), 'transport', grains ? transport : '');
   const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, deposits, varyings, passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
   modules.push(mode && mode !== 'hit' && target !== 'triangles' ? reliefCover() : nodeCover);

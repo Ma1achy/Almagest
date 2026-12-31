@@ -11,13 +11,27 @@ export const FIELD_SIDE = CELLS / 2 + 1;
 const HEAT_AT = FIELDS_AT + FIELD_SIDE ** 2;
 export const HEAT_WORDS = Math.ceil(TEXELS_PER_PAGE / 4);
 // source: WGSL 14.4.1, a structure that holds a vec4f is a whole number of 16 bytes long, and one word more for the lift
-export const RELIEF_WORDS = 4 * Math.ceil((HEAT_AT + HEAT_WORDS + 1) / 4);
+const TONE_AT = HEAT_AT + HEAT_WORDS;
+export const RELIEF_WORDS = 4 * Math.ceil((TONE_AT + HEAT_WORDS + 1) / 4);
 // source: OURS, a word left over by the rounding, how far the heights lie above the first corner of the page that draws them
 const RAISED_AT = RELIEF_WORDS - 1;
 export const raisedM = (relief: Float32Array) => relief[RAISED_AT]!;
 export const heightsOf = (relief: Float32Array) => relief.subarray(BOUNDS_WORDS, COVER_AT);
 export const fieldsOf = (relief: Float32Array) => new Uint32Array(relief.buffer, relief.byteOffset + 4 * FIELDS_AT, FIELD_SIDE ** 2);
 export const heatOf = (relief: Float32Array) => new Uint8Array(relief.buffer, relief.byteOffset + 4 * HEAT_AT, TEXELS_PER_PAGE);
+export const toneOf = (relief: Float32Array) => new Uint8Array(relief.buffer, relief.byteOffset + 4 * TONE_AT, TEXELS_PER_PAGE);
+/** How much brighter a texel is than the fifteen parts of its soils say, a whole at 128 and none told at 0. */
+export const TONE_WHOLE = 128;
+export function toneCode(word: number, shares: ArrayLike<number>, sent: readonly number[]): number {
+  let exact = 0, all = 0, told = 0;
+  for (let i = 0; i < sent.length; i++) {
+    exact += shares[i]! * sent[i]!;
+    all += shares[i]!;
+    told += (word >>> SHARE_BITS * i & PARTS) / PARTS * sent[i]!;
+  }
+  return all > 0 && told > 0 ? toneOver(exact / all / told) : 0;
+}
+export const toneOver = (ratio: number) => Math.min(255, Math.max(1, Math.round(TONE_WHOLE * ratio)));
 // source: Wien 1896, log radiance is linear in 1 / T, so even steps of it are even steps of light: a tenth each at 0.6 um. None is seen below the first, no melt is hotter than the last.
 export const HEAT_K = [650, 3200] as const;
 const HEAT_STEPS = 254;
@@ -52,11 +66,12 @@ export function packFields(relief: Float32Array, x: number, y: number, { slopeVa
 
 // source: soils in the low eight bits, the highest says that a page has fields of its own
 export const FIELDS_PRESENT = 0x80000000;
-export const HEAT_PRESENT = 0x40000000;
+export const HEAT_PRESENT = 0x40000000, TONE_PRESENT = 0x20000000;
 export function soilsPresent(relief: Float32Array): number {
   let present = 0;
   for (let k = FIELDS_AT; k < FIELDS_AT + FIELD_SIDE ** 2 && !present; k++) if (relief[k] !== 0) present = FIELDS_PRESENT;
   if (heatOf(relief).some(code => code > 0)) present |= HEAT_PRESENT;
+  if (toneOf(relief).some(code => code > 0)) present |= TONE_PRESENT;
   for (const word of coverOf(relief)) for (let i = 0; i < 8; i++) if (word >>> SHARE_BITS * i & PARTS) present |= 1 << i;
   return present >>> 0;
 }
@@ -107,18 +122,19 @@ export function pageRelief(page: Pick<Page, 'height'>, side: number, texelM: num
 // source: Clark 1976, the detail of a page seen through the window of one some levels below it, until that one has its own;
 // cornersM are the corners of that one over the middle height of the page above
 export function windowRelief(above: Float32Array, levels: number, { i, j }: { readonly i: number; readonly j: number }, side: number, texelM: number, cornersM: ArrayLike<number>) {
-  const heights = heightsOf(above), soils = coverOf(above), heat = heatOf(above), wide = 2 ** levels;
-  const height = new Float32Array(2 * TEXELS_PER_PAGE), cover = new Uint32Array(TEXELS_PER_PAGE), warm = new Uint8Array(TEXELS_PER_PAGE);
+  const heights = heightsOf(above), soils = coverOf(above), planes = [heatOf(above), toneOf(above)], wide = 2 ** levels;
+  const height = new Float32Array(2 * TEXELS_PER_PAGE), cover = new Uint32Array(TEXELS_PER_PAGE), seen = planes.map(() => new Uint8Array(TEXELS_PER_PAGE));
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const u = 1 + (i % wide * CELLS + x - 1) / wide, v = 1 + (j % wide * CELLS + y - 1) / wide;
     const a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, at = b * STORE + a;
     height[2 * (y * STORE + x)] = (1 - t) * ((1 - s) * heights[at]! + s * heights[at + 1]!) + t * ((1 - s) * heights[at + STORE]! + s * heights[at + STORE + 1]!);
     cover[y * STORE + x] = soils[Math.round(v) * STORE + Math.round(u)]!;
-    warm[y * STORE + x] = (1 - t) * ((1 - s) * heat[at]! + s * heat[at + 1]!) + t * ((1 - s) * heat[at + STORE]! + s * heat[at + STORE + 1]!);
+    planes.forEach((from, n) => { seen[n]![y * STORE + x] = (1 - t) * ((1 - s) * from[at]! + s * from[at + 1]!) + t * ((1 - s) * from[at + STORE]! + s * from[at + STORE + 1]!); });
   }
   const window = pageRelief({ height }, side, texelM);
   coverOf(window).set(cover);
-  heatOf(window).set(warm);
+  heatOf(window).set(seen[0]!);
+  toneOf(window).set(seen[1]!);
   let lowM = Infinity, highM = -Infinity;
   for (let n = 0; n < cornersM.length; n++) {
     const at = (Math.floor(n / (side + 1)) * CELLS / side + 1) * STORE + n % (side + 1) * CELLS / side + 1, overM = height[2 * at]! - cornersM[n]!;
@@ -155,8 +171,8 @@ export function mixRelief(a: Float32Array, b: Float32Array, share: number) {
   const mixed = b.slice();
   for (let k = 0; k < COVER_AT; k++) mixed[k] = a[k]! + (b[k]! - a[k]!) * share;
   mixed[RAISED_AT] = a[RAISED_AT]! + (b[RAISED_AT]! - a[RAISED_AT]!) * share;
-  const cold = heatOf(a), warm = heatOf(mixed);
-  for (let k = 0; k < warm.length; k++) warm[k] = cold[k]! + (warm[k]! - cold[k]!) * share;
+  for (const [was, is] of [[heatOf(a), heatOf(mixed)], [toneOf(a), toneOf(mixed)]] as const)
+    for (let k = 0; k < is.length; k++) is[k] = was[k]! + (is[k]! - was[k]!) * share;
   const from = coverOf(a), to = coverOf(mixed), parts = new Float64Array(8);
   for (let k = 0; k < to.length; k++) {
     if (from[k] === to[k] || !from[k]) continue;

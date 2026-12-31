@@ -10,7 +10,7 @@ import crag from '../../../makers/land/terrain/rock-look/solid/crag-field.wgsl?r
 import boulders from '../../../makers/land/terrain/rock-look/solid/boulders.wgsl?raw';
 import solid from '../../../makers/land/terrain/rock-look/solid/field.wgsl?raw';
 import { BLOCK_CELLS, BLOCK_SIDE, BLOCKS_PER_PAGE, TEXELS_PER_PAGE } from './bounds';
-import { FIELD_SIDE, HEAT_K, HEAT_WORDS } from './relief';
+import { FIELD_SIDE, HEAT_K, HEAT_WORDS, TONE_WHOLE } from './relief';
 import cone from './cone.wgsl?raw';
 import reliefPage from './relief-page.wgsl?raw';
 import page from './page.wgsl?raw';
@@ -40,6 +40,7 @@ const RELIEF_NODES = ${TEXELS_PER_PAGE}u;
 const RELIEF_FIELDS = ${FIELD_SIDE ** 2}u;
 const FIELD_SIDE = ${FIELD_SIDE}u;
 const RELIEF_HEAT = ${HEAT_WORDS}u;
+const TONE_WHOLE = ${TONE_WHOLE}.0;
 const HEAT_LOW = ${1 / HEAT_K[0]};
 const HEAT_HIGH = ${1 / HEAT_K[1]};
 const RELIEF_BLOCK = ${BLOCK_CELLS}.0;
@@ -54,7 +55,7 @@ export const reliefCover = () => [sizes, reliefPage, cover].join('\n');
 // source: OURS, a drawn page stands as a shell around its ground, so a ray begins where it comes in; a bare facet lies inside, and its ray goes back first
 export const pageEntry = (raised: boolean) => page.replace('  // #place unraised\n', raised ? '' : unraised);
 export const pageMoves = page.slice(page.indexOf('fn uprightAt'), page.indexOf('fn enterPage'));
-export const nodeCover = 'struct Soils { low: vec4f, high: vec4f }\nfn pageSoils(p: SurfaceVertex) -> Soils { return Soils(p.low, p.high); }';
+export const nodeCover = 'struct Soils { low: vec4f, high: vec4f }\nfn pageSoils(p: SurfaceVertex) -> Soils { return Soils(p.low, p.high); }\nfn pageTone(p: SurfaceVertex) -> f32 { return 1.0; }';
 
 export function groundTrace(stage?: Exclude<GroundStage, 'flat' | 'distant'>) {
   let gap = stones, start = contact;

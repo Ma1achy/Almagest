@@ -51,3 +51,23 @@ fn pageKelvin(page: u32, pageUV: vec2f, distanceM: f32) -> f32 {
   if (code <= 1.0) { return 0.0; }
   return 1.0 / mix(HEAT_LOW, HEAT_HIGH, (code - 1.0) / 254.0);
 }
+
+fn texelTone(row: u32, cell: vec2u) -> f32 {
+  let i = cell.y * RELIEF_STORE + cell.x;
+  return f32((reliefPages[row].tone[i / 4u] >> (8u * (i % 4u))) & 255u);
+}
+fn toneOver(row: u32, uv: vec2f) -> f32 {
+  let cell = vec2u(uv + 1.0);
+  let f = uv + 1.0 - vec2f(cell);
+  return mix(mix(texelTone(row, cell), texelTone(row, cell + vec2u(1u, 0u)), f.x),
+    mix(texelTone(row, cell + vec2u(0u, 1u)), texelTone(row, cell + vec2u(1u, 1u)), f.x), f.y);
+}
+// source: relief.ts toneCode, what fifteen parts of a soil round away and what its maker paints brighter or darker
+fn pageTone(p: SurfaceVertex) -> f32 {
+  if (p.page == NO_ROW || pages[p.page].relief == 0u || (pages[p.page].soils & 0x20000000u) == 0u) { return 1.0; }
+  let uv = clamp(p.pageUV, vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
+  let own = ownShare(p.page, length(p.toEyeM));
+  var tone = toneOver(pages[p.page].relief - 1u, uv);
+  if (own < 1.0) { tone = mix(toneOver(reliefAbove(p.page) - 1u, uvAbove(p.page, uv)), tone, own); }
+  return mix(1.0, tone / TONE_WHOLE, pages[p.page].detailShare);
+}

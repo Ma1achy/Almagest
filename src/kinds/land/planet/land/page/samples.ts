@@ -4,7 +4,7 @@ import { soilNames } from '../../../../../makers/land/planet-sites/made/soils';
 import { len, unit } from '../../../../../core/math/vec';
 import { datumRadiusM } from '../../../../../makers/land/planet-sites/land/ground/datum';
 import { soilRows } from '../../../../../engine/render/matter/surface/soil';
-import { coverOf, heatCode, heatOf, packCoverShares, pageRelief } from '../../../../../engine/render/ground/relief';
+import { coverOf, heatCode, heatOf, packCoverShares, pageRelief, toneCode, toneOf, toneOver } from '../../../../../engine/render/ground/relief';
 import { CELLS, STORE, texelM } from '../../../../../core/math/geometry/cube';
 import { whole } from '../../../../../core/math/det';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
@@ -13,6 +13,7 @@ import { listOf, type Land } from '../../../../../makers/land/planet-sites/land/
 import { PAINTED } from '../../../../../makers/land/planet-sites/land/paint';
 import type { TileAt } from '../../../../../universe/address/place-key';
 import type { Patch } from '../ground/patch';
+import { soilsSend } from './tone';
 import { SIDE } from '../ground/under';
 import { shareOf, type Page } from './index';
 
@@ -97,7 +98,16 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
   }
   if (width && width <= 8 && !land.minerals) {
     const cover = coverOf(relief);
-    for (let k = 0; k < cover.length; k++) cover[k] = packCoverShares(soilsAt(k % STORE, Math.floor(k / STORE), k));
+    const tone = toneOf(relief), told = !page.soils || !!page.soilNames, sent = told ? soilsSend(names) : [];
+    for (let k = 0; k < cover.length; k++) {
+      const parts = soilsAt(k % STORE, Math.floor(k / STORE), k), word = cover[k] = packCoverShares(parts);
+      if (!told || isPainted && !page.soils) continue;
+      if (!isPainted) { tone[k] = toneCode(word, parts, sent); continue; }
+      let painted = 0, soils = 0;
+      for (let c = 0; c < 3; c++) painted += (page.share[4 * k + c]! / 255) ** 2;
+      for (let i = 0; i < width; i++) soils += (word >>> 4 * i & 15) / 15 * sent[i]!;
+      if (soils > 0) tone[k] = toneOver(painted / soils);
+    }
   }
   const samples = { ...land.datum && { datum: land.datum }, tile, radiusM, pointsM, names, shares };
   return packed({ ...samples, relief });
