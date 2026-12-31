@@ -1,10 +1,11 @@
 use crate::{bvh::*, vector::*};
+use std::rc::Rc;
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Kind {   Ground,   Leaf,   Water }
 pub struct Raw { pub pos: Vec<V>, pub nrm: Vec<V>, pub col: Vec<[u8; 4]>, pub idx: Vec<[u32; 3]>, pub kind: Kind }
 pub struct Mesh { pub pos: Vec<V>, pub nrm: Vec<V>, pub col: Vec<[u8; 4]>, pub idx: Vec<[u32; 3]>, pub kind: Kind, b: Bvh }
 pub struct Inst { pub mesh: u32, inv: M, pub tint: V }
 #[derive(Default)] pub struct Build { pub mesh: Vec<Mesh>, pub put: Vec<(u32, M, V)> }
-pub struct Scene { pub mesh: Vec<Mesh>, pub inst: Vec<Inst>, b: Bvh }
+pub struct Scene { pub mesh: Rc<Vec<Mesh>>, pub inst: Vec<Inst>, b: Bvh }
 #[derive(Clone, Copy)] pub struct Hit { pub t: f32, pub inst: u32, pub tri: u32, pub u: f32, pub v: f32 }
 pub struct Surf {   pub own: V, pub big: f32, pub p: V, pub n: V, pub ng: V, pub col: V, pub w: f32, pub kind: Kind, pub back: bool }
 pub const ONE: M = M([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
@@ -15,9 +16,9 @@ pub fn par<T>(n: usize, f: impl Fn(usize) -> T) -> Vec<T> { (0..n).map(f).collec
 impl Build {
     pub fn add(&mut self, r: Raw) -> u32 { self.mesh.push(Mesh::new(r)); self.mesh.len() as u32 - 1 }
     pub fn put(&mut self, mesh: u32, m: M, tint: V) { self.put.push((mesh, m, tint)); }
-    pub fn done(self) -> Scene { let bx: Vec<Box3> = self.put.iter().map(|(k, m, _)| { let h = self.mesh[*k as usize].b.all; if m.0 == ONE.0 { return h; } let mut o = Box3::NONE; for k in 0..8 { o.pt(m.pt(V(if k & 1 > 0 { h.a.0 } else { h.b.0 }, if k & 2 > 0 { h.a.1 } else { h.b.1 }, if k & 4 > 0 { h.a.2 } else { h.b.2 }))); } o }).collect(); if std::env::var("BOXES").is_ok() { let bad = self.put.iter().filter(|p| p.1.0.iter().any(|v| !v.is_finite())).count(); eprintln!("bad matrices {bad}"); let mut lo = std::collections::BTreeMap::new(); for (q, p) in bx.iter().zip(&self.put) { let k = self.mesh[p.0 as usize].idx.len(); let e = lo.entry(k).or_insert((0usize, 1e9f32, -1e9f32)); e.0 += 1; e.1 = e.1.min(q.a.2); e.2 = e.2.max(q.b.2); } for (k, v) in lo { eprintln!("faces {k}: {v:?}"); } } let b = Bvh::new(&bx, 1); Scene { mesh: self.mesh, inst: self.put.into_iter().map(|(mesh, m, tint)| Inst { mesh, inv: m.inv(), tint }).collect(), b } }
 }
 impl Scene {
+    pub fn over(mesh: &Rc<Vec<Mesh>>, put: Vec<(u32, M, V)>) -> Scene { let bx: Vec<Box3> = put.iter().map(|(k, m, _)| { let h = mesh[*k as usize].b.all; if m.0 == ONE.0 { return h; } let mut o = Box3::NONE; for k in 0..8 { o.pt(m.pt(V(if k & 1 > 0 { h.a.0 } else { h.b.0 }, if k & 2 > 0 { h.a.1 } else { h.b.1 }, if k & 4 > 0 { h.a.2 } else { h.b.2 }))); } o }).collect(); let b = Bvh::new(&bx, 1); Scene { mesh: mesh.clone(), inst: put.into_iter().map(|(mesh, m, tint)| Inst { mesh, inv: m.inv(), tint }).collect(), b } }
     pub fn trace<const ANY: bool>(&self, o: V, d: V, tmin: f32, tmax: f32) -> Option<Hit> {
         let mut best = None; let mut far = tmax;
         self.b.walk(o, d, tmin, &mut far, |ii, _, far| { let iid = self.b.order[ii]; let i = &self.inst[iid as usize]; let m = &self.mesh[i.mesh as usize]; if ANY && m.kind == Kind::Water { return false; } let (o2, d2) = (i.inv.pt(o), i.inv.dir(d));
