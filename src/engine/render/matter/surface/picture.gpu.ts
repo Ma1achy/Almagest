@@ -221,7 +221,6 @@ class SurfaceHost implements Host<Frame> {
     const pages = this.pages.prepare(frame, this.patches.soil, limit);
     if (!pages.ok) return this.tell(frame, pages.error);
     this.drawnRows = pages.value;
-    // a selection that finds the same ground under the same light leaves the picture of it as it is
     this.surfaceRevision = [patches.length ? reading.selectionId : '', this.revision, this.pages.revision, frame.scene.soil.count].join('/');
     this.inspect = material.inspect;
     if (surface.hits) {

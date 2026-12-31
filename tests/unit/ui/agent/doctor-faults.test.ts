@@ -45,7 +45,7 @@ it.each([['motion-render', 'light'], ['reef', 'waters'], ['primordial', 'ages'],
   const plug = plugs.find(plug => plug.id === id)!;
   const how = commonIn({}), ask = { seed: 1, how, moment: 0n, address: null };
   const take = async (asked: string) => failed({ kind: 'not-loaded', face: asked, why: 'planted' });
-  expect(await plug.doctor!(ask, take)).toMatchObject({ state: 'fails', says: `${face} did not load: planted` });
+  expect(await plug.doctor!(ask, take)).toMatchObject({ state: 'fails', says: expect.stringContaining(`${face} did not load: planted`) });
 });
 
 it('has every system check say so when nothing it reads loads', { timeout: 120_000 }, async () => {

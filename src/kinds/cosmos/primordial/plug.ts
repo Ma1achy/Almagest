@@ -45,7 +45,7 @@ export default {
       },
     },
     {
-      name: 'deep-field', words: '', example: 'deep-field --exposure 600',
+      name: 'deep-field', words: '', example: 'deep-field --exposure 600 --slices 2',
       flags: { exposure: 'exposure time in seconds', fov: 'field width in arcseconds', slices: 'number of light-cone slices', 'from-mpc': 'starting comoving distance in Mpc' } as Readonly<Record<string, string>>,
       help: 'Expose a deep field from the seeded galaxy catalogue along the light cone with detector noise and unresolved EBL.',
       calculates: true as const,

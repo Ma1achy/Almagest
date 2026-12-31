@@ -1,5 +1,6 @@
 import type { UniverseAsked } from '../../../universe/address/faces';
 import type { MapNote } from '../../../makers/land/planet-sites/living/ground/relief';
+import type { SolvedPlace } from './requests';
 import type { ToolPlug as Plug } from '../../../session/plug/cards';
 
 export default {
@@ -59,8 +60,8 @@ export default {
     { order: 53, id: 'part', label: 'Body path', sentence: 'Show the highest numbered part reached by the ray.', scale: ['None', 'Ball test', 'Point', 'Face', 'Land', 'Air', 'Cloud', 'Reflection'] },
   ],
   jobs: {
-    eager: ['form', 'season', 'preview', 'district', 'page', 'patch', 'relief', 'deep', 'held'],
-    topics: ['ground map'],
+    eager: ['form', 'solve', 'season', 'preview', 'district', 'page', 'patch', 'relief', 'deep', 'held'],
+    topics: ['ground map', 'solved place'],
     open: async (group, takeFor) => {
       const [{ planetPlan }, work] = await Promise.all([import('./requests'), import('./land/page/work')]);
       const jobs = group === 'eager'
@@ -68,7 +69,12 @@ export default {
         : await work.loadClimateJobs();
       return [{ id: planetPlan.id, jobs }];
     },
-    news: async (_topic, value) => {
+    news: async (topic, value) => {
+      if (topic === 'solved place') {
+        const { give } = await import('../../../makers/land/terrain/landforms/store');
+        for (const { name, field } of (value as SolvedPlace).fields) give(name, field);
+        return;
+      }
       (await import('../../../makers/land/planet-sites/living/ground/relief')).takeMap(value as MapNote);
     },
   },
