@@ -8,7 +8,13 @@ Code: `cloud/look-stars`.
 | brown-dwarf | 480x270, enlarged | Bands, swirls, polar oval and aurora stand where the original has them. Worse: stair steps at this small size. The hue is orange-red, not wine red: it follows from the star's temperature and broad sodium and potassium lines, while the original's was a tint set by hand from memory. |
 | sun-spots | 480x270, enlarged | The original's camera over a pair of spots. The spots are the newer irregular groups of stars-look-3: combed penumbrae, brown umbrae with bright dots, light bridges. Better than the original's two round spots. Worse: granules have less contrast. |
 | sun-low | 480x270, enlarged | Low over the Sun. Spots foreshorten well. Worse: no red fringe of spicules at the horizon, near granules soft and too pale. |
-| hole-thin-5 | 480x270, enlarged | Shape, bent far side, photon ring and brighter approaching side match, and the colours agree within a few percent where the light is alike. Worse: two stops too dark away from the core (a new meter for it is written, not yet drawn), blurred, no stars behind. |
+| hole-thin-5 | 960x540 | The rings are thin and sharp to the outer edge, the photon ring is whole, brightness and beaming match. Worse in this picture: too yellow (the film's couplers are corrected since, picture to come); no stars behind. They are placed where the bent paths show them now, but beside this disc they are about a billion times too faint; the original laid them in at an exposure of their own. |
+
+| petrova (arc and seam, no original in the image branches to lay beside them) | 480x270 | The Petrova line on the page for the first time: the whole line towards the planet, and the stretch where veils begin. The design itself is untouched. The views from between the veils run the software browser out of memory (9.7 GB) and are not drawn yet. |
+
+## Why the hole was a smear
+
+Neither the rays of the disc, nor its stored detail, nor what is made of it: the disc came sharp out of its march. Its gas counts as see-through, and the shared picture averages the light of see-through hits between neighbours until each pixel has had its own ray. Gas that takes over half of the light behind it is now handed over as solid, and its own light stands in its own pixel at once.
 
 ## What stood in the way
 
