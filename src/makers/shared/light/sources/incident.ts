@@ -8,7 +8,7 @@ import { bandAroundUm } from '../../../../core/physics/light/spectrum/bands';
 import { failed, succeeded } from '../../../../core/result';
 import type { Answer, PlaceAsked } from '../../../../universe/address/faces';
 import { stars, type Body, type StarSystem } from '../../../../universe/systems/record';
-import { airScaleM, airTakes } from '../adapters/air';
+import { airScaleM, slabCosine, airTakes } from '../adapters/air';
 import { airColumn } from '../adapters/system';
 import type { Incident, LightOf, SunBeam } from '../gives';
 import { defaultContactOcclusion } from '../sources';
@@ -103,7 +103,7 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
           const air = lightAnswer(airTakes({ ...column, zenithCosine }, band));
           if (!air.ok) return air;
           directNmgy[index]! += flux * air.value.letThrough;
-          skyNmgy[index]! += flux * seen.visibleShare * air.value.spread;
+          skyNmgy[index]! += flux * seen.visibleShare * slabCosine(zenithCosine) * air.value.spread;
           if (path) {
             const vertical = lightAnswer(airTakes(column, band));
             if (!vertical.ok) return vertical;
