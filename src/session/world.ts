@@ -16,6 +16,7 @@ import type { WebTree } from '../engine/render/web/tree';
 import type { OpenGalaxies } from './galaxy/galaxies';
 import type { GalaxyWish } from './galaxy/search';
 import type { Address, LatticeCell } from '../universe/interface';
+import { StandingDesigns } from './worlds/design/standing';
 import type { NearbySystems } from './worlds/nearby';
 import type { SystemCharts } from './map/charts';
 
@@ -35,6 +36,7 @@ export class OpenUniverse {
   get spaces() { return [this.web.space]; }
   axesAt(address: Address) { return this.galaxies.readAxes(address); }
   nearest(wish: GalaxyWish) { return this.galaxies.nearest(wish); }
+  readonly designs = new StandingDesigns(wish => this.galaxies.placeOfWish(wish));
   axes(address: string) { return this.galaxies.axes(address); }
   begin(data: BareRequest) {
     this.galaxies.begin(data.address);

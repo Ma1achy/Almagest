@@ -102,5 +102,5 @@ export function packDenseVolume(grid: DenseGrid, radiusM: number, box: { readonl
     sky: { radiusKm: (radiusM + grid.lowM) * 1e-3, topKm: (block.nz - 1) * block.cellKm, hours: 48, eyeDir: grid.up, flowKmH: [0, 0, 0], starDir: star, quality: 1, lean: true, drawClouds: true, shafts: false,
       billowSide: COMPACT_BILLOW_SIDE, sheets: [], billows: compactBillows(), vox: [block] },
     ...box, up: grid.up, minStepM: 0, maxExtinctionPerM: 2 * most * 1e-3, lamps: [],
-  }), sharedBillows: true };
+  }), sharedBillows: true, dense: true };
 }

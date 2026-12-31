@@ -1,12 +1,11 @@
-import { attempt, attemptAsync, failed, succeeded, unhandled, type Result } from '../../../core/result';
-import { heard } from '../../../core/workers/spawn';
+import { attempt, failed, succeeded, unhandled, type Result } from '../../../core/result';
 import { scale, sub, type Vector3 } from '../../../core/math/vec';
 import type { Daylight } from '../../../makers/shared/light/sources/daylight';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { sayFault } from '../../../universe/address/faces';
 import { bodyOfFrame, groundPlaces } from './grounds';
-import type { PlaceKey } from '../../../universe/address/place-key';
-import { seconds, type Moment } from '../../../universe/time/clock';
+import { seconds } from '../../../universe/time/clock';
+import { DAYLIGHT_LASTS, Readings } from '../../../universe/address/readings';
 import { cameraFocalPx } from '../camera/flight/state';
 import { attachCrowdReader } from '../crowds/inspect';
 import { packPlaced, type PackedCrowd } from '../crowds/pack';
@@ -36,6 +35,7 @@ type Fault = StoreFault | CrowdFault | AnswerFault;
 const SWITCHES = { ...ALL_CROWD_SWITCHES, occlusionCull: false, parentGrowth: false };
 const SHADE_LEAST_PX = 0.75;
 const STRIDE = 256;
+const NO_ROOM = 'things, no room for ';
 
 function say(fault: Fault): string {
   switch (fault.kind) {
@@ -50,7 +50,9 @@ function say(fault: Fault): string {
 }
 
 export type LightAt = (asked: PlaceAsked) => ReturnType<typeof lightAtBody>;
-interface Lit { readonly moment: Moment; light?: Awaited<ReturnType<typeof lightAtBody>> }
+
+type Lit = Extract<Awaited<ReturnType<LightAt>>, { ok: true }>['value'];
+
 interface Prepared {
   readonly forms: LaidForms;
   readonly crowds: readonly PackedCrowd[];
@@ -74,7 +76,7 @@ class ThingHost implements Host<FlatFrame> {
   drawnRows = 0;
   private readonly pipes: ProgramPipes;
   private readonly eyes: CrowdPipeline[] = [];
-  private readonly lights = new Map<PlaceKey, Lit>();
+  private readonly lights: Readings<Lit>;
   private readonly lightAt = new Map<string, number>();
   private readonly told = new Set<string>();
   private uniform?: GPUBuffer;
@@ -91,7 +93,8 @@ class ThingHost implements Host<FlatFrame> {
   draws = 0;
   private drawsWaiting = false;
 
-  constructor(private readonly device: GPUDevice, private readonly daylightOf: LightAt, codeOf: DrawnCode, private readonly hits: ThingHits, private readonly mist: MistPass, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
+  constructor(private readonly device: GPUDevice, daylightOf: LightAt, codeOf: DrawnCode, private readonly hits: ThingHits, private readonly mist: MistPass, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
+    this.lights = new Readings<Lit>({ face: 'light', lasts: DAYLIGHT_LASTS, wake() {}, read: daylightOf });
     this.pipes = new ProgramPipes(device, navigator.gpu.getPreferredCanvasFormat(), codeOf);
     this.standing = makeShade(device, TEXELS);
     this.noDepth = shadeDepth(device, 1);
@@ -102,7 +105,7 @@ class ThingHost implements Host<FlatFrame> {
     attachMemoryReader(store.store.ledger);
   }
 
-  get waiting(): boolean { return this.lightWaiting || this.drawsWaiting || this.pipes.waiting > 0 || this.ready.ok && this.ready.value.store.waiting; }
+  get waiting(): boolean { return this.lightWaiting || this.drawsWaiting || this.pipes.waiting > 0 || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
   get reusable(): boolean { return !this.waiting; }
   get bytes(): number {
     let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + 4 * TEXELS * TEXELS * HALF_M.length;
@@ -136,11 +139,13 @@ class ThingHost implements Host<FlatFrame> {
     const { scene, reading, points, material, camera } = frame, { solids } = scene;
     if (reading) for (const text of this.told) { const at = reading.faults.indexOf(text); if (at >= 0) reading.faults.splice(at, 1); }
     this.told.clear();
+    if (reading) reading.late = reading.late.filter(what => !what.startsWith(NO_ROOM));
     if (!solids.items.size || !reading || !points || !material) return false;
     if (!this.ready.ok) return this.tell(frame, this.ready.error);
     const { store } = this.ready.value;
     const fault = store.update(solids, material, ++this.frame);
     if (fault) this.tell(frame, fault);
+    reading.late.push(...store.without.map(key => NO_ROOM + key));
     for (const program of solids.programs) {
       for (const { message } of this.pipes.faultsOf(program)) this.tell(frame, message);
     }
@@ -187,26 +192,21 @@ class ThingHost implements Host<FlatFrame> {
   }
 
   private skies(frame: FlatFrame): Map<string, Daylight> {
+    this.lights.begin();
     const { scene, reading, points } = frame, places = groundPlaces(scene, reading!, why => this.tell(frame, why));
     const out = new Map<string, Daylight>(), moment = reading!.eye.time;
     for (const id of new Set([...scene.solids.items.values()].map(item => item.frame))) {
       const address = places.get(id) ?? bodyOfFrame(id);
       if (!address) { this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight for frame ' + id }); continue; }
-      let lit = this.lights.get(address);
-      if (lit?.moment !== moment) this.lights.set(address, lit = this.open(address, moment, lit));
-      if (!lit.light) { this.lightWaiting = true; continue; }
-      if (!lit.light.ok) { this.tell(frame, lit.light.error); continue; }
-      const day = lit.light.value.daylight?.(points!.light.bands);
+      const lit = this.lights.at({ address, moment });
+      if (!lit) { this.lightWaiting = true; continue; }
+      if (!lit.ok) { this.tell(frame, lit.error); continue; }
+      const day = lit.value.daylight?.(points!.light.bands);
       if (!day) this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight at ' + address });
       else if (day.ok) out.set(id, day.value); else this.tell(frame, day.error);
     }
+    this.lightWaiting ||= this.lights.late.length > 0;
     return out;
-  }
-
-  private open(address: PlaceKey, moment: Moment, last?: Lit): Lit {
-    const entry: Lit = { moment, light: last?.light };
-    heard(attemptAsync(() => this.daylightOf({ address, moment }), (cause): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(cause) })).then(answer => { entry.light = answer.ok ? answer.value : answer; }), 'Light on things at ' + address);
-    return entry;
   }
 
   private sunOf({ points }: FlatFrame, frames: readonly string[], spaces: ReadonlyMap<string, number>, sky: ReadonlyMap<string, Daylight>) {
@@ -296,7 +296,11 @@ class ThingHost implements Host<FlatFrame> {
     if (!this.prepared) return succeeded(undefined);
     this.draws = 0;
     if (!this.paintable(frame)) return succeeded(undefined);
-    const { bands, mist } = this.prepared, sent = this.hits.encode(step, preserve, bands, pass => this.draws = this.paint(pass, frame, 0, 'hit'));
+    const { bands, mist } = this.prepared;
+    const sent = this.hits.encode(step, preserve, bands, (pass, [foremost]) => {
+      pass.setBindGroup(2, this.device.createBindGroup({ label: 'Things foremost', layout: this.pipes.layouts.foremost, entries: [{ binding: 0, resource: foremost! }] }));
+      return this.draws = this.paint(pass, frame, 0, 'hit');
+    }, 'things', undefined, undefined, pass => this.paint(pass, frame, 0, 'depth'));
     return sent.ok && mist && (preserve || this.draws) ? this.mist.encode(step, bands, mist) : sent;
   }
 
@@ -337,17 +341,17 @@ class ThingHost implements Host<FlatFrame> {
     const { forms, groups, bands } = this.prepared!, { store } = (this.ready as Extract<typeof this.ready, { ok: true }>).value, { indirect } = this.eyes[eye]!.rows!;
     const { programs } = frame.scene.solids;
     pass.setIndexBuffer(store.store.meshIndices, 'uint32');
-    const bind = stage !== 'shade' ? frame.matterFor!(pass) : undefined;
+    const lit = stage === 'see' || stage === 'hit', bind = lit ? frame.matterFor!(pass) : undefined;
     let draws = 0;
     for (const [n, program] of programs.entries()) {
       const mine = forms.buckets.flatMap(({ form, corners }, i) => form.program === n && corners ? [i] : []);
       if (!mine.length) continue;
-      const made = this.pipes.of(program, stage), shade = this.pipes.of(program, 'shade');
-      if (made === 'coming' || shade === 'coming') { this.drawsWaiting = true; continue; }
-      if (!made.ok) continue;
+      const made = this.pipes.of(program, stage), partner = this.pipes.of(program, stage === 'depth' ? 'hit' : 'shade');
+      if (made === 'coming' || partner === 'coming') { this.drawsWaiting = true; continue; }
+      if (!made.ok || stage === 'depth' && !partner.ok) continue;
       const pipe = made.value;
       pass.setPipeline(pipe);
-      if (stage !== 'shade') {
+      if (lit) {
         const bound = bind!(pipe, 1, bands);
         if (!bound.ok) { this.tell(frame, 'The table of matter is not bound. ' + bound.error.kind); continue; }
       }

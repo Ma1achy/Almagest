@@ -8,6 +8,7 @@ import type { Eye } from '../../../../../src/engine/render/level/world';
 import type { WorldAsk } from '../../../../../src/engine/render/level/open-world';
 import { GROUND_SIDE } from '../../../../../src/engine/render/debug-picture/surface/sphere';
 import { cellLevel } from '../../../../../src/engine/run/things/place';
+import { LEVELS } from '../../../../../src/engine/simulate/things/laid-kind';
 import { seaLife } from '../../../../../src/kinds/life/sea-life/world';
 import { openWaters } from '../../../../../src/makers/land/waters/face';
 import { KELP_RECORD } from '../../../../../src/makers/life/reef/records';
@@ -86,7 +87,7 @@ it('feeds actual coral and kelp growth through the existing sea mesh levels', ()
     expect(made.length).toBeGreaterThan(0);
     const { shape } = made[0]!;
     expect(shape.mats.every(Number.isFinite)).toBe(true);
-    const mesh = seaLife.jobs!.cut3!.run(shape.of);
+    const mesh = seaLife.jobs![`cut${LEVELS - 1}`]!.run(shape.of);
     expect(mesh.index.length).toBeGreaterThan(0);
     expect(mesh.words.length).toBeGreaterThan(0);
   }

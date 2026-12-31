@@ -30,7 +30,7 @@ fn visibleDisc(r: f32, other: f32, gap: f32) -> f32 {
 
 // source: uniform stellar radiance, projected area integration over the union of foreground silhouettes and the horizon.
 // source: Vogel equal-area disc sequence, 256 rays for overlapping partial silhouettes, checked against circle segments.
-fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, sun: vec3f, sine: f32, distanceM: f32) -> f32 {
+fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, dip: f32, sun: vec3f, sine: f32, distanceM: f32) -> f32 {
   let axis = normalize(cross(sun, select(vec3f(1,0,0), vec3f(0,1,0), abs(sun.x) > 0.5)));
   let across = cross(sun, axis);
   var visible = 0.0;
@@ -38,7 +38,7 @@ fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, sun: vec3
     let angle = 2.39996323 * f32(k);
     let r = sine * sqrt((f32(k) + 0.5) / 256.0);
     let ray = sun * sqrt(1.0 - r*r) + r * (axis * cos(angle) + across * sin(angle));
-    var clear = dot(up, ray) > 0.0;
+    var clear = dot(up, ray) > -dip;
     for (var i = 0u; i < body.spheres && clear; i++) {
       if (i == source) { continue; }
       let sphere = bitcast<vec4f>(sunlight[body.first + i]);
@@ -54,7 +54,7 @@ fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, sun: vec3
 fn starStart(body: Atmosphere, star: u32) -> u32 {
   return body.first + body.spheres + star * (2u + 2u * body.angles + select(0u, 1u, body.angles > 0u));
 }
-fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32) -> Shaft {
+fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32, overlooksM: f32) -> Shaft {
   let start = starStart(body, star);
   let disc = bitcast<vec4f>(sunlight[start]);
   let power = sunlight[start + 1u];
@@ -62,17 +62,20 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   let sun = normalize(toSun);
   let radius = asin(clamp(disc.w / length(toSun), 0.0, 1.0));
   let elevation = dot(up, sun);
-  var visible = discAbove(elevation, sin(radius));
-  for (var i = 0u; i < body.spheres && visible > 0.0; i++) {
-    if (i == power.w) { continue; }
+  // source: the sine of the angle by which the horizon of a ball lies below level for one who stands above it, cos a = R / (R + h)
+  let dip = sqrt(overlooksM * (2.0 * body.radiusM + overlooksM)) / max(body.radiusM + overlooksM, 1.0);
+  var visible = discAbove(elevation + dip, sin(radius));
+  var clear = 1.0;
+  for (var i = 0u; i < body.spheres && clear > 0.0; i++) {
     let blocker = bitcast<vec4f>(sunlight[body.first + i]);
     let offset = blocker.xyz - pointM;
-    if (dot(offset, sun) <= 0.0 || length(offset) >= length(toSun)) { continue; }
+    if (i == power.w || dot(offset, sun) <= 0.0 || length(offset) >= length(toSun)) { continue; }
     let other = asin(clamp(blocker.w / length(offset), 0.0, 1.0));
     let gap = 2.0 * asin(clamp(0.5 * length(normalize(offset) - sun), 0.0, 1.0));
     let part = visibleDisc(radius, other, gap);
-    if (visible < 1.0 && part > 0.0 && part < 1.0) {
-      visible = maskedDisc(body, power.w, pointM, up, sun, sin(radius), length(toSun));
+    clear = min(clear, part);
+    if (visible > 0.0 && visible < 1.0 && part > 0.0 && part < 1.0) {
+      visible = maskedDisc(body, power.w, pointM, up, dip, sun, sin(radius), length(toSun));
       break;
     }
     visible = min(visible, part);
@@ -81,20 +84,18 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   if (body.angles == 0u) {
     return Shaft(sun, radius, flux, visible, vec3f(0.0), 0.0, vec3f(1.0), vec3f(0.0));
   }
-  let angle = sqrt(clamp(elevation, 0.0, 1.0)) * f32(body.angles - 1u);
-  let left = min(u32(angle), body.angles - 2u);
-  let f = angle - f32(left);
-  let a = start + 2u + 2u * left;
-  let beam = mix(bitcast<vec4f>(sunlight[a]), bitcast<vec4f>(sunlight[a + 2u]), f);
+  // source: daylight.ts DUSK_FROM, knots even in the signed root of the sine of the elevation, from dusk to the zenith
+  let angle = clamp((sign(elevation) * sqrt(abs(elevation)) + 0.6) / 1.6, 0.0, 1.0) * f32(body.angles - 1u);
+  let a = start + 2u + 2u * min(u32(angle), body.angles - 2u);
+  let f = angle - f32((a - start) / 2u - 1u);
+  // source: (1 - b^d) / (1 - b) goes to d as b goes to 1, for air that takes nothing
+  let beam = min(mix(bitcast<vec4f>(sunlight[a]), bitcast<vec4f>(sunlight[a + 2u]), f), vec4f(0.9999));
   let spread = mix(bitcast<vec4f>(sunlight[a + 1u]), bitcast<vec4f>(sunlight[a + 3u]), f);
-  let vertical = start + 2u * body.angles;
-  let trans = bitcast<vec4f>(sunlight[vertical]).xyz;
-  let scatter = bitcast<vec4f>(sunlight[vertical + 2u]).xyz;
   // source: hydrostatic exponential column and Beer-Lambert attenuation
-  let density = exp(-max(0.0, altitudeM) / body.scaleM);
-  let through = pow(beam.xyz, vec3f(density));
-  let sky = spread.xyz * (1.0 - through) / max(vec3f(1e-7), 1.0 - beam.xyz);
-  return Shaft(sun, radius, flux * through, visible, flux * visible * sky, beam.w, trans, scatter);
+  let through = pow(beam.xyz, vec3f(exp(-max(0.0, altitudeM) / body.scaleM)));
+  let sky = spread.xyz * (1.0 - through) / (1.0 - beam.xyz);
+  return Shaft(sun, radius, flux * through, visible, flux * clear * sky, beam.w,
+    bitcast<vec4f>(sunlight[start + 2u * body.angles]).xyz, bitcast<vec4f>(sunlight[start + 2u * body.angles + 2u]).xyz);
 }
 
 // source: single scattering along an exponential air column, Cornette-Shanks phase function

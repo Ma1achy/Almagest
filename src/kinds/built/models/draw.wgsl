@@ -25,6 +25,17 @@ fn made_thing_pose(it: Head, piece: u32, v: u32) -> Vertex {
   if (pool[it.row + TURNS] != 0u) { let k = made_after(it); let axis = made_v(it.row + TURN_AXIS); let at = made_v(it.row + TURN_AT); c.p = at + made_about(axis, k, c.p - at); c.n = made_about(axis, k, c.n); }
   return c;
 }
+fn made_eye(it: Head) -> vec3f {
+  let eye = -vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z));
+  if (pool[it.row + TURNS] == 0u) { return eye; }
+  let k = made_after(it); let at = made_v(it.row + TURN_AT);
+  return at + made_about(made_v(it.row + TURN_AXIS), vec2f(k.x, -k.y), eye - at);
+}
+// source: made/rust/src/less.rs HAS_BACK_SKIN, of two skins in the same cells the one that faces the eye is drawn
+fn made_turned_off(it: Head, s: Spot, o: u32) -> bool {
+  let n = unfolded(unpack2x16snorm(pool[o + 9u])) + unfolded(unpack2x16snorm(pool[o + 10u])) + unfolded(unpack2x16snorm(pool[o + 11u]));
+  return dot(made_side(s, n), made_put(s, made_v(o)) + s.at - made_eye(it)) > 0.0;
+}
 fn made_still(it: Head, piece: u32, v: u32) -> Vertex {
   let s = made_spot(piece);
   let which = (piece - it.pieces) / PIECE_WORDS;
@@ -39,6 +50,7 @@ fn made_still(it: Head, piece: u32, v: u32) -> Vertex {
     return Vertex(made_put(s, mix(low, high, 0.5 + 0.5 * q)) + s.at, made_side(s, n), vec2f(0.0), which, 0.0, 0.0);
   }
   let o = it.made + 19u * (v / 3u); let k = v % 3u;
+  if (pool[o + 18u] >> 31u == 1u && made_turned_off(it, s, o)) { return Vertex(s.at, vec3f(0.0, 0.0, 1.0), vec2f(0.0), which, 0.0, 0.0); }
   return Vertex(made_put(s, made_v(o + 3u * k)) + s.at, made_side(s, unfolded(unpack2x16snorm(pool[o + 9u + k]))), vec2f(f32(o & 4095u), f32((o >> 12u) & 4095u)) - 2048.0, which, f32(o >> 24u) / 255.0, 0.0);
 }
 
@@ -88,7 +100,7 @@ fn made_built(it: Head, h: Hit, fp: f32, eye: vec3f) -> Matter {
   for (var i = 0u; i < 4u; i++) { let c = piece + SPOT_CELLS + 2u * i; own.grime[i] = Big(pool[c], made_f(c + 1u)); own.foil[i] = Big(pool[c + 8u], made_f(c + 9u)); }
   for (var i = 0u; i < 5u; i++) { let c = piece + SPOT_CELLS + 16u + 2u * i; own.soot[i] = Big(pool[c], made_f(c + 1u)); }
   for (var i = 0u; i < 8u; i++) { let c = piece + SPOT_CELLS + 26u + 2u * i; own.vein[i] = Big(pool[c], made_f(c + 1u)); }
-  let which = pool[o + 18u]; let local = (q0 + e1 * u + e2 * w) * size;
+  let which = pool[o + 18u] & 0xffffu; let local = (q0 + e1 * u + e2 * w) * size;
   var k = made_skin(row, which, own, local, (a + d1 * u + d2 * w) * size, tu, tv, ng, n, fp);
   let dirt = made_f(row + BOX_DIRT); let kind = pool[row + MADE_STUFF + 24u * which]; let pat = kind & 63u;
   if (dirt > 0.0 && k.dust < 0.5 && (kind & 256u) == 0u && pat != 2u && pat != 12u) {

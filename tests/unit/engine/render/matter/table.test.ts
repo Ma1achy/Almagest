@@ -1,4 +1,4 @@
-// source: matterSky and matterSkyBehind at cf096f26e on the 600 decoded rows below.
+// source: matterSky and matterSkyBehind at cf096f26e on the 600 decoded rows below; the 510 rows that hold a leaf or a colour of a maker renewed for the bands of 193fc09fb and of core/physics/light/colour/crossing.
 import sky from '../../simulate/light/sky.json';
 import { describe, expect, it } from 'vitest';
 import { LOOK, flat, samples } from './twin';

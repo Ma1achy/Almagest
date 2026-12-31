@@ -15,6 +15,7 @@ export interface GroundSamples {
   readonly radiusM: number;
   readonly pointsM: readonly Vec3[];
   readonly law?: string;
+  readonly painted?: true;
   readonly names: readonly string[];
   readonly shares: Float32Array;
 }

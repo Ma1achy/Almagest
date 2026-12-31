@@ -52,3 +52,19 @@ it('reads the light entering the pool of a design through the faces the waters n
   expect(sky).toHaveLength(1);
   expect(sky[0]).toMatchObject({ stars: [{ temperatureK: expect.any(Number) }], air: { kind: 'air-windows' } });
 });
+
+it('ruffles the sea before the basalt columns as much as its land keeps, and leaves a spring nearly still', async () => {
+  const slopes = async (id: string, x: number, y: number) => {
+    const design = designNamed(id)!, body = design.scene.spheres.find(s => s.id === design.body)!;
+    const opened = await designWaters({ address: design.address, moment: steps(0) }, design, design.body);
+    if (!opened.ok) throw new Error(JSON.stringify(opened.error));
+    const water = opened.value.at({ direction: unit(there({ R: body.radiusM, from: [0, 0] }, x, y, 0)), cellM: 0.02 });
+    if (!water.ok) throw new Error(JSON.stringify(water.error));
+    return water.value.wave.totalSlopeVariance;
+  };
+  // source: cloud/land-kinds render.ts pool, 0.0212 at a wave of 0.035
+  const sea = await slopes('kind-column-coast', 0, 150);
+  expect(sea).toBeGreaterThan(0.012);
+  expect(sea).toBeLessThan(0.03);
+  expect(await slopes('kind-spring-air', 0, 52)).toBeLessThan(0.5 * sea);
+});

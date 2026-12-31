@@ -37,8 +37,10 @@ export interface SolidEdit {
   readonly view: SolidView;
 }
 
-// source: OURS, half of the chip store that solid things may fill
-const MESH_BYTES = 72 << 20;
+// source: OURS, seven eighths of the corners that store.gpu.ts holds; made-moon at 960 by 600 would take 101 MB at 1.5 pixels of error and stands at 2.4
+const MESH_BYTES = 112 << 20;
+// source: OURS, the rest is for the forms that stand until finer ones are there
+export const ROOM_BYTES = MESH_BYTES * 7 / 8;
 
 export class SolidScene {
   readonly programs: SolidProgram[] = [];

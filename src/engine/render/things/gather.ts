@@ -1,3 +1,4 @@
+import { profileMs } from '../../../core/tape/profile';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { broken } from '../../../core/result';
 import { NONE, type MaterialRow } from '../../../core/physics/matter/types';
@@ -17,22 +18,32 @@ import { NEAR_M } from '../debug-picture/view';
 import { recipeKey } from '../matter/layers';
 import { layoutsOf, rowValues } from './layouts';
 import { copyRungs, eyeHighM, levelBall, type CopyRung } from './copies';
-import { cornersOf, errorsOf, factsOf, inputOf, levelAt, levelsOf, type FormLevels, type MeshFacts } from './levels';
+import { addBytes, cornersOf, errorsOf, factsOf, inputOf, levelAt, levelsOf, type FormLevels, type MeshFacts } from './levels';
 import { standing } from './mist/rows';
-import { SolidSender, type SolidItem, type SolidLevel } from './scene';
+import { ROOM_BYTES, SolidSender, type SolidItem, type SolidLevel } from './scene';
 
 // source: OURS, the same allowance as LIMITS in session/selection.ts
 const ERROR_PX = 1;
 const COARSEST_PX = 16;
+// source: OURS, when the room is short what stands beside the picture is told less finely first, and then all things together
+const COARSEST_BESIDE = 16, COARSEST_FOR_ROOM_PX = 1000;
+// source: OURS, the error with which a piece may stand while its right level is made
+const FIRST_PX = 8;
+// source: OURS, a first level that saves less than half of the time is work for nothing
+const FIRST_SHARE = 0.5;
+// source: OURS, the pixels by which a thing is wrong are told ever less finely towards this many, so that a huge one near the eye does not outrank the ground
+const MOST_WRONG_PX = 16;
+// source: the same as BESIDE_PX of session/things/wishes.ts, after all that shows
+const BESIDE_PX = 0.9;
 // source: OURS, the least width in thin.wgsl
 const LEAST_PX = 1.5;
 // source: OURS, three triangles for each pixel, and as many in a small picture as in one of 1920 by 1080, for leaves are no fewer there
 const TRIANGLES_PER_PIXEL = 3, LEAST_TRIANGLES = 6.2e6;
 const SPREAD = [[-0.8, 0.14], [-0.4, 0.23], [0, 0.26], [0.4, 0.23], [0.8, 0.14]] as const, ALONE = [[0, 1]] as const;
 const MOST_THINGS = 4096, MOST_PLACED = 120_000;
-// source: OURS, a form is asked for by the pixels by which what stands there is off, told ever less finely towards this many, and by a tenth of them beside the picture
-const MOST_LACK_PX = 16, BESIDE = 0.1;
 const TAKE_BYTES = 8 << 20;
+// source: OURS, those bytes in each frame of a 60 Hz screen, so that a slow frame takes as much as the quick ones it stands for
+const TAKE_BYTES_PER_MS = TAKE_BYTES * 60 / 1000;
 const PIECES_AHEAD = 1.6, PIECES_LATE = 2.2;
 
 export interface GatherAsk {
@@ -45,7 +56,7 @@ export interface GatherAsk {
   readonly errorPx?: number;
 }
 interface Held { readonly entry: Entry; readonly item: Entry['item']; readonly near: boolean; readonly eyeM?: number; readonly moment: Moment; readonly bands: Bands; readonly solid: SolidItem }
-interface Wanted { readonly s: Seen; readonly form: FormLevels; readonly errors: readonly number[]; readonly near: boolean; readonly inPicture: boolean; readonly soonM: number; readonly eyeM?: number; readonly rungs?: readonly CopyRung[] }
+interface Wanted { readonly s: Seen; readonly distM: number; readonly reachM: number; readonly form: FormLevels; readonly errors: readonly number[]; readonly near: boolean; readonly inPicture: boolean; readonly soonM: number; readonly eyeM?: number; readonly rungs?: readonly CopyRung[] }
 
 export class SolidGather {
   private sender?: SolidSender;
@@ -54,9 +65,12 @@ export class SolidGather {
   private readonly held = new Map<string, Held>();
   private kinds = new Set<AnyKind>();
   private errorPx = ERROR_PX;
+  private beside = 1;
+  private beyond = 0;
   missing = 0;
   waitingFor: readonly string[] = [];
-  numbers = { things: 0, placed: 0, triangles: 0, forms: 0, errorPx: ERROR_PX };
+  private tookMs?: number;
+  numbers = { things: 0, placed: 0, triangles: 0, forms: 0, errorPx: ERROR_PX, bytes: 0, dropped: 0 };
 
   constructor(private readonly jobs: Jobs, private readonly sourceOf: (id: string) => string | undefined) {}
 
@@ -73,26 +87,30 @@ export class SolidGather {
     const wide = (s: Seen) => s.originM <= s.entry.reachM ? Infinity : s.entry.reachM / s.originM;
     const order = new Map(things.map(s => [s, { shows: things.length > MOST_THINGS && inView(s, camera, focalPx) ? 0 : 1, wide: wide(s) }] as const));
     things.sort((a, b) => { const p = order.get(a)!, q = order.get(b)!; return p.shows - q.shows || q.wide - p.wide || (a.entry.key < b.entry.key ? -1 : 1); });
-    if (things.length > MOST_THINGS) things.length = MOST_THINGS;
+    this.beyond = Math.max(0, things.length - MOST_THINGS);
+    if (this.beyond) things.length = MOST_THINGS;
     const wanted = things.map((s): Wanted => {
       this.refine(s.entry);
       const { kind, item } = s.entry, form = levelsOf(kind, item), errors = errorsOf(form, this.facts);
       const apart = form.near > 0 && !!kind.distributed, eyeM = apart && item.groups?.some(g => g.postM !== undefined) ? eyeHighM(s) : undefined;
       const rungs = (apart || !form.near) && (item.groups?.length ?? 0) > 1 ? copyRungs(s, camera, focalPx) : undefined;
-      const least = apart && rungs ? rungs.reduce((m, r) => Math.min(m, r.distM), Infinity) : s.distM;
-      let soonM = s.distM, soonest = least;
-      for (const later of ask.ahead) { const then = seen(s.entry, later); soonM = Math.min(soonM, then?.distM ?? Infinity); if (then) soonest = Math.min(soonest, least - s.originM + then.originM); }
+      const [lone] = !form.near && item.groups?.length === 1 ? copyRungs(s, camera, focalPx) : [], distM = lone?.distM ?? s.distM;
+      const least = apart && rungs ? rungs.reduce((m, r) => Math.min(m, r.distM), Infinity) : distM;
+      let soonM = distM, soonest = least;
+      for (const later of ask.ahead) { const then = seen(s.entry, later); soonM = Math.min(soonM, then ? lone ? distM - s.originM + then.originM : then.distM : Infinity); if (then) soonest = Math.min(soonest, least - s.originM + then.originM); }
       const wasNear = this.held.get(s.entry.key)?.near ?? false;
       const reachM = form.near ? form.scale * errors[form.near - 1]! * focalPx * (wasNear ? PIECES_LATE : PIECES_AHEAD) : Infinity;
-      return { s, form, errors, near: ask.errorPx !== undefined && ask.errorPx < ERROR_PX || !(soonest > reachM), inPicture: inView(s, camera, focalPx), soonM, eyeM, ...rungs && { rungs } };
+      return { s, distM, reachM: lone?.reachM ?? s.entry.reachM, form, errors, near: ask.errorPx !== undefined && ask.errorPx < ERROR_PX || !(soonest > reachM), inPicture: lone ? lone.seen > 0 : inView(s, camera, focalPx), soonM, eyeM, ...rungs && { rungs } };
     });
     this.fit(wanted, ask);
-    this.ask(wanted, focalPx);
+    this.ask(wanted, focalPx, camera.width);
     this.lay(wanted, ask);
   }
 
   private take(kinds: ReadonlySet<AnyKind>): void {
-    for (const kind of kinds) if (kind.jobs) for (const { key, made } of this.jobs.take<Made>(kind, TAKE_BYTES)) {
+    const nowMs = profileMs(), bytes = Math.max(TAKE_BYTES, TAKE_BYTES_PER_MS * (nowMs - (this.tookMs ?? nowMs)));
+    this.tookMs = nowMs;
+    for (const kind of kinds) if (kind.jobs) for (const { key, made } of this.jobs.take<Made>(kind, bytes)) {
       this.facts.set(key, factsOf(made));
       if (made.parts) this.parts.set(key, made.parts);
       this.sender!.mesh(key, made);
@@ -133,7 +151,7 @@ export class SolidGather {
     const most = Math.max(LEAST_TRIANGLES, TRIANGLES_PER_PIXEL * width * height);
     const count = (errorPx: number) => {
       let corners = 0;
-      for (const { s, form, errors, near, inPicture, rungs } of wanted) {
+      for (const { s, distM: awayM, reachM, form, errors, near, inPicture, rungs } of wanted) {
         if (!inPicture) continue;
         if (rungs) {
           for (const { slot, distM, seen: copies } of rungs) if (copies) {
@@ -142,9 +160,9 @@ export class SolidGather {
           }
           continue;
         }
-        const { pieces, groups } = s.entry.item, spread = form.near ? ALONE : SPREAD;
+        const { pieces, groups } = s.entry.item, middleM = groups?.length === 1 && !form.near ? awayM + reachM : s.originM, spread = form.near ? ALONE : SPREAD;
         for (const [along, weight] of spread) {
-          const allowedM = errorPx * Math.max(form.near ? s.distM : Math.abs(s.originM + along * s.entry.reachM), NEAR_M) / (focalPx * form.scale);
+          const allowedM = errorPx * Math.max(form.near ? awayM : Math.abs(middleM + along * reachM), NEAR_M) / (focalPx * form.scale);
           const level = this.known(form, Math.min(levelAt(errors, allowedM), near ? Infinity : form.near - 1));
           form.levels[level]!.slots.forEach((use, slot) => {
             const each = cornersOf(use, this.facts);
@@ -156,20 +174,44 @@ export class SolidGather {
     };
     let errorPx = fixed ?? ERROR_PX, triangles = count(errorPx);
     while (fixed === undefined && triangles > most && errorPx < COARSEST_PX) triangles = count(errorPx *= DETAIL_STEP);
+    let beside = 1, bytes = this.bytesAt(wanted, focalPx, errorPx, beside);
+    while (fixed === undefined && bytes > ROOM_BYTES && (beside < COARSEST_BESIDE || errorPx < COARSEST_FOR_ROOM_PX)) {
+      if (beside < COARSEST_BESIDE) beside *= 2; else errorPx *= DETAIL_STEP;
+      bytes = this.bytesAt(wanted, focalPx, errorPx, beside);
+    }
     this.errorPx = errorPx;
-    Object.assign(this.numbers, { triangles, errorPx });
+    this.beside = beside;
+    Object.assign(this.numbers, { triangles, errorPx, bytes });
   }
 
-  private ask(wanted: readonly Wanted[], focalPx: number): void {
+  private bytesAt(wanted: readonly Wanted[], focalPx: number, errorPx: number, beside: number): number {
+    const counted = new Set<string>();
+    let bytes = 0;
+    for (const want of wanted) if (want.form.kind.jobs) for (const level of this.levelsNow(want, focalPx, want.inPicture ? errorPx : errorPx * beside))
+      bytes += addBytes(want.form.levels[level]!, this.facts, counted);
+    return bytes;
+  }
+
+  private *levelsNow({ distM: awayM, form, errors, near, rungs }: Wanted, focalPx: number, errorPx: number): Generator<number> {
+    const at = (distM: number) => levelAt(errors, errorPx * Math.max(distM, NEAR_M) / (focalPx * form.scale));
+    const seen = rungs?.filter(rung => rung.seen);
+    if (!seen?.length) { yield at(awayM); return; }
+    for (const { slot, distM } of seen) {
+      const level = this.slotLevel(form, near, slot, at(distM));
+      if (level !== undefined) yield level;
+    }
+  }
+
+  private ask(wanted: readonly Wanted[], focalPx: number, widthPx: number): void {
     const { jobs } = this, kinds = new Set<AnyKind>(), awaited = new Map<string, string>();
-    for (const { s, form, errors, near, inPicture, soonM, rungs } of wanted) {
+    for (const { distM: awayM, reachM: wideM, form, errors, near, inPicture, soonM, rungs } of wanted) {
       const { kind, levels, scale } = form;
       if (!kind.jobs) continue;
       kinds.add(kind);
-      const at = (distM: number) => levelAt(errors, this.errorPx * Math.max(distM, NEAR_M) / (focalPx * scale));
-      const least = rungs?.reduce((m, r) => r.seen ? Math.min(m, r.distM) : m, Infinity) ?? s.distM;
-      const nearest = Number.isFinite(least) ? least : s.distM, now = at(nearest);
-      const first = levels.findIndex(level => level.needs.length);
+      const pxPerM = (distM: number) => focalPx / Math.max(distM, NEAR_M);
+      const at = (distM: number, errorPx = inPicture ? this.errorPx : this.errorPx * this.beside) => levelAt(errors, errorPx / (pxPerM(distM) * scale));
+      const least = rungs?.reduce((m, r) => r.seen ? Math.min(m, r.distM) : m, Infinity) ?? awayM, nearM = Number.isFinite(least) ? least : awayM;
+      const now = at(nearM), start = levels.findIndex(level => level.needs.length);
       const want = (level: number, priority: number, shown: boolean) => {
         for (const use of levels[level]!.slots) {
           if (!use.key || !use.job) continue;
@@ -179,24 +221,35 @@ export class SolidGather {
           jobs.ask(kind, use.job, inputOf(kind, use.job, form.data), priority);
         }
       };
-      const lack = (distM: number, level: number) => {
-        let drawn = level - 1;
-        while (drawn > 0 && !this.ready(form, drawn)) drawn--;
-        const px = Math.min(errors[Math.max(drawn, 0)]!, s.entry.reachM / scale) * scale * focalPx / Math.max(distM, NEAR_M);
-        return (inPicture ? 1 : BESIDE) * px / (1 + px / MOST_LACK_PX);
-      };
-      if (first >= 0 && now >= first && (now === first || !this.ready(form, first))) want(first, lack(nearest, first), inPicture);
-      if (rungs) {
-        const asked = new Map<number, number>();
-        for (const { slot, distM, seen: copies } of rungs) if (copies) {
-          const level = this.slotLevel(form, near, slot, at(distM)) ?? first;
-          if (level > first) asked.set(level, Math.max(lack(distM, level), asked.get(level) ?? 0));
-        }
-        for (const [level, px] of asked) want(level, px, true);
-      } else if (now > first) want(now, lack(nearest, now), inPicture);
-      if (soonM < s.distM) want(at(soonM), 0.04, false);
-      const farther = at(s.distM + 2 * s.entry.reachM);
-      if (farther !== now && farther > first) want(farther, 0.04, false);
+      if (start >= 0 && now >= start) {
+        // source: Hoppe 1997, first what mends the most of the picture: a piece waits by the pixels that it is wrong by now
+        const wrongPx = (level: number, distM = nearM, reachM = wideM) => Math.min(widthPx, 2 * reachM * pxPerM(distM), level < start ? Infinity : errors[level]! * scale * pxPerM(distM));
+        const waits = (px: number) => inPicture ? Math.max(ERROR_PX, px / (1 + px / MOST_WRONG_PX)) : BESIDE_PX * Math.min(1, px / widthPx);
+        const held = (level: number) => level >= start && !!levels[level]!.needs.length && this.ready(form, level);
+        let stands = now;
+        while (stands >= start && !held(stands)) stands--;
+        if (stands < start) stands = levels.findIndex((_, level) => level > now && held(level));
+        const takesMs = (level: number) => levels[level]!.slots.reduce((ms, { job }) => ms + (job ? kind.jobs![job]!.estimateMs : 0), 0);
+        const hopeless = levels[now]!.needs.some(key => jobs.hopeless(key));
+        const first = rungs ? start : Math.min(now, Math.max(start, at(nearM, FIRST_PX)));
+        const before = stands < start && (hopeless || takesMs(first) < FIRST_SHARE * takesMs(now));
+        if (before) {
+          want(first, waits(wrongPx(-1)), inPicture);
+          stands = first;
+        } else if (stands >= start) want(stands, 0, false);
+        if (rungs) {
+          const asked = new Map<number, number>();
+          for (const { slot, distM, seen: copies, reachM } of rungs) if (copies) {
+            const level = this.slotLevel(form, near, slot, at(distM)) ?? start;
+            if (level > start || !before) asked.set(level, Math.max(wrongPx(stands, distM, reachM), asked.get(level) ?? 0));
+          }
+          if (!asked.size && stands < start) want(start, waits(wrongPx(-1)), inPicture);
+          for (const [level, px] of asked) want(level, waits(px), true);
+        } else if (stands !== now) want(now, stands < now ? waits(wrongPx(stands)) : BESIDE_PX, inPicture);
+      }
+      if (soonM < awayM) want(at(soonM), 0.04, false);
+      const farther = at(awayM + 2 * wideM);
+      if (farther !== now && farther > start) want(farther, 0.04, false);
     }
     for (const kind of this.kinds) if (!kinds.has(kind) && kind.jobs) jobs.begin(kind);
     this.kinds = kinds;
@@ -222,7 +275,7 @@ export class SolidGather {
     }
     for (const key of this.held.keys()) if (!shown.has(key)) this.held.delete(key);
     this.sender!.show(shown, { errorPx: this.errorPx, leastPx: Math.min(LEAST_PX, ask.errorPx ?? LEAST_PX) });
-    Object.assign(this.numbers, { things: shown.size, placed, forms: forms.size });
+    Object.assign(this.numbers, { things: shown.size, placed, forms: forms.size, dropped: this.beyond + wanted.length - shown.size });
   }
 
   private formOf({ form, errors, near }: Wanted, slot: number): number {

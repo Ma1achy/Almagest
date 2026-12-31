@@ -1,4 +1,5 @@
 import { valueOf } from '../../names/value';
+import { broken } from '../../../../src/core/result';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { beforeAll, expect, it } from 'vitest';
 import { findPlace } from '../../../../src/app/measure/routes/places.dev';
@@ -154,9 +155,9 @@ it('says of a field not in yet that it is not, and asks nothing for it', async (
 
 it('hangs numbers, orbits and a ball\'s own field on the nodes of an opened system', async () => {
   at.trip.stars.open({ ...star, star: true, mass: 1 });
-  const ready = at.trip.stars.ready;
-  expect(ready).toBeDefined();
-  valueOf(await ready!);
+  const ready = await at.trip.stars.ready;
+  if (!ready) broken('An opened star has a date');
+  valueOf(ready);
   expect(at.trip.go(place.where.body!)).toBe(true);
   expect(at.trip.stars.scene?.of).toEqual(star.in);
   at.frame(undefined, true);

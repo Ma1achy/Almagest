@@ -9,7 +9,7 @@ import { fieldsWith, groundOfCell } from '../fields/near';
 import type { FieldId } from '../fields/index';
 import type { ItemIndex } from './items';
 import { largest } from '../level/visible';
-import { jobKey, PERHAPS_PX, type JobSource, type Jobs } from '../jobs/queue';
+import { jobKey, PERHAPS_PX, type JobSource, type Jobs, type Opened } from '../jobs/queue';
 import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec, type SettingsOf, type Tally } from './kind';
 import type { Item } from '../../../makers/shared/records/things';
 import { atOnce } from '../../../makers/cosmos/galaxy/slices';
@@ -74,13 +74,17 @@ const CELL_TAKES_MS = 100;
 const CELL_HUNG_MS = 300_000;
 /** source: half of the 50 ms that a slice may take; the other half is for the step in hand. */
 const REST_MS = 25;
-export interface Placed { items: Item<object, object>[] }
+export interface Placed extends Opened { items: Item<object, object>[] }
+function placed(kind: AnyKind, items: Placed['items']): Placed {
+  const opened = kind.scene && [...new Set(items.flatMap(({ data }) => kind.scene!(data) ?? []))];
+  return { items, ...opened?.length && { opened } };
+}
 export interface Counted extends Tally { at: Vector3 }
 
 export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource => {
   const told = (a: PlaceAsk) => {
     const kind = kinds.find(k => k.id === a.kind)!, fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), groundOfCell(a.ground.land, a.ground.radiusM, a.cell));
-    return { place: kind.place!, ctx: { ...placeContext(kind, a.cell, a.ground, fields, a.settings), whole: a.whole } };
+    return { kind, place: kind.place!, ctx: { ...placeContext(kind, a.cell, a.ground, fields, a.settings), whole: a.whole } };
   };
   function* count(a: PlaceAsk): Generator<void, { tally: Counted | null }> {
     let since = nowMs();
@@ -100,11 +104,11 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
     estimateMs: 1, keep: 'tally-1', remember: true,
     hungMs: CELL_HUNG_MS,
     run: (a: PlaceAsk) => atOnce(count(a)),
-    steps: count }, cell: { estimateMs: CELL_TAKES_MS, keep: 'cell-1', remember: true, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
-    run: (a: PlaceAsk): Placed => { const { place, ctx } = told(a); return { items: [...place.items(ctx, a.cell)] }; },
+    steps: count }, cell: { estimateMs: CELL_TAKES_MS, keep: 'cell-2', remember: true, hungMs: CELL_HUNG_MS, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind,
+    run: (a: PlaceAsk): Placed => { const { kind, place, ctx } = told(a); return placed(kind, [...place.items(ctx, a.cell)]); },
     *steps(a: PlaceAsk): Generator<void | Placed, Placed> {
       let since = nowMs();
-      const { place, ctx } = told(a), items: Placed['items'] = [];
+      const { kind, place, ctx } = told(a), items: Placed['items'] = [];
       let sent = 0, share: (() => Placed['items']) | undefined, shares = false;
       for (const next of place.steps?.(ctx, a.cell) ?? place.items(ctx, a.cell)) {
         if (next) { if ('share' in next) { share = () => [...next.share()]; shares = true; } else items.push(next); }
@@ -112,11 +116,11 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
           const early = shares ? share?.() ?? [] : items.slice(sent);
           sent = items.length;
           share = undefined;
-          yield early.length ? { items: early } : undefined;
+          yield early.length ? placed(kind, early) : undefined;
           since = nowMs();
         }
       }
-      return { items };
+      return placed(kind, items);
     },
   } } };
 };

@@ -88,14 +88,14 @@ fn law_poolMatter_1() {
     let was_0 = site_17_slope;
     let noise2D_0 = rock_noise2((x_0 / 1.7),(y_0 / 1.7), u32(54));
     let smoothstep01_1 = law_smooth((-0.2), 0.5, (was_0 + (0.35 * noise2D_0)));
-    law_over_14(vec3f(0.711512521, 0.583083111, 0.194970333), ((0.75 * smoothstep01_0) * smoothstep01_1), 0.95);
+    law_over_14(vec3f(0.691902413, 0.596990733, 0.227677049), ((0.75 * smoothstep01_0) * smoothstep01_1), 0.95);
     let smoothstep01_2 = law_smooth(1.0, 0.0, i_0);
-    law_over_14(vec3f(0.709067814, 0.667046474, 0.558988001), (0.3 * smoothstep01_2), 1.0);
+    law_over_14(vec3f(0.706090006, 0.670950322, 0.570775119), (0.3 * smoothstep01_2), 1.0);
     let noise2D_1 = rock_noise2((x_0 / 0.8),(y_0 / 0.8), u32(55));
     let smoothstep01_3 = law_smooth(0.7, 0.1, (i_0 + (0.35 * noise2D_1)));
     law_mats_17(74.0);
     if ((mats_9_all > 0.0)) {
-      law_over_20(vec3f(0.538180565, 0.38860097, 0.105262728), ((0.45 * smoothstep01_3) * mats_9_all));
+      law_over_20(vec3f(0.5, 0.42, 0.133333333), ((0.45 * smoothstep01_3) * mats_9_all));
     }
     return;
   }
@@ -140,8 +140,8 @@ fn law_sinter_3(temp_0: f32, film_0: f32, s_0: f32) {
   let fp_0 = site_17_fp;
   law_rock_4(s_0, 0.8);
   let fractalNoise2D_0 = law_fractalNoise2D_12(x_0, y_0, 2.4, 0.4, fp_0, (s_0 + 1.0), 7.0);
-  law_tint_13(vec3f(0.709067814, 0.667046474, 0.558988001), (0.8 + (0.08 * fractalNoise2D_0)));
-  law_over_14(vec3f(0.495348345, 0.428794227, 0.33435133), 0.0, 1.0);
+  law_tint_13(vec3f(0.706090006, 0.670950322, 0.570775119), (0.8 + (0.08 * fractalNoise2D_0)));
+  law_over_14(vec3f(0.494828808, 0.433236773, 0.345388254), 0.0, 1.0);
   let fractalNoise2D_1 = law_fractalNoise2D_12(x_0, y_0, 1.1, 0.5, fp_0, (s_0 + 2.0), 6.0);
   let smoothstep01_0 = law_smooth(0.4, 1.6, fractalNoise2D_1);
   law_stain_16((0.1 * smoothstep01_0));
@@ -205,13 +205,13 @@ fn law_sinter_3(temp_0: f32, film_0: f32, s_0: f32) {
         if (((got_3 > 0.86) && (sample_0_d1 < 0.34))) {
           let square_0 = (sample_0_d1 / 0.34);
           made_18_h = (made_18_h + ((0.005 * hide_0) * sqrt(max((1.0 - (square_0 * square_0)), 0.0))));
-          law_over_20(vec3f(0.709067814, 0.667046474, 0.558988001), (0.25 * hide_0));
+          law_over_20(vec3f(0.706090006, 0.670950322, 0.570775119), (0.25 * hide_0));
         }
       }
     }
     let fractalNoise2D_6 = law_fractalNoise2D_12(x_0, y_0, 0.33, 0.3, fp_0, (s_0 + 27.0), 6.0);
     let smoothstep01_6 = law_smooth(1.5, 2.1, fractalNoise2D_6);
-    law_over_14(vec3f(0.709067814, 0.667046474, 0.558988001), ((0.8 * hide_0) * smoothstep01_6), 0.95);
+    law_over_14(vec3f(0.706090006, 0.670950322, 0.570775119), ((0.8 * hide_0) * smoothstep01_6), 0.95);
   }
   let was_6 = made_18_wet;
   let got_4 = law_sat_10((film_0 * 1.6));
@@ -312,7 +312,7 @@ fn law_rock_4(s_0: f32, big_0: f32) {
   lost_0 = (lost_0 + ((0.15 * smoothstep01_6) * 0.1));
   let noise3D_0 = rock_noise3((x_0 / (0.9 * L1_0)),(y_0 / (0.9 * L1_0)),(zc_0 / (0.9 * L1_0)), u32(i32((s_0 + 5.0))));
   let fractalNoise3D_1 = law_fractalNoise3D_11(x_0, y_0, zc_0, (0.22 * L1_0), 0.25, fp_0, (s_0 + 15.0), 4.0);
-  law_tint_13(vec3f(0.755441711, 0.717313008, 0.608495314), max(0.3, ((1.0 + tone_0) + (0.05 * ((0.9 * noise3D_0) + (0.6 * fractalNoise3D_1))))));
+  law_tint_13(vec3f(0.752843228, 0.720775465, 0.62012748), max(0.3, ((1.0 + tone_0) + (0.05 * ((0.9 * noise3D_0) + (0.6 * fractalNoise3D_1))))));
   let hollow_0 = lawHollow(max(0.5, (60.0 * fp_0)));
   let got_6 = law_sat_10((0.5 + (4.0 * hollow_0)));
   let got_7 = law_sat_10((0.45 + (0.7 * site_17_nz)));
@@ -553,9 +553,9 @@ fn law_stain_16(t_0: f32) {
   if ((t_0 <= 0.0)) {
     return;
   }
-  made_18_r = (made_18_r * exp(((-t_0) * 1.07452921)));
-  made_18_g = (made_18_g * exp(((-t_0) * 1.6813542)));
-  made_18_b = (made_18_b * exp(((-t_0) * 3.1925215)));
+  made_18_r = (made_18_r * exp(((-t_0) * 1.12701176)));
+  made_18_g = (made_18_g * exp(((-t_0) * 1.60943791)));
+  made_18_b = (made_18_b * exp(((-t_0) * 2.83021784)));
 }
 fn law_mats_17(T_0: f32) {
   var s_0: f32 = 0.0;
@@ -620,65 +620,65 @@ fn law_overAll_18(weights_0: array<f32, 5>, t_0: f32, m_0: f32) {
   let weight_0 = weights_0[0];
   loop {
     {
-      sent_0.x = (sent_0.x + (weight_0 * 0.538180565));
+      sent_0.x = (sent_0.x + (weight_0 * 0.5));
     }
     {
-      sent_0.y = (sent_0.y + (weight_0 * 0.38860097));
+      sent_0.y = (sent_0.y + (weight_0 * 0.42));
     }
     {
-      sent_0.z = (sent_0.z + (weight_0 * 0.105262728));
+      sent_0.z = (sent_0.z + (weight_0 * 0.133333333));
     }
     break;
   }
   let weight_1 = weights_0[1];
   loop {
     {
-      sent_0.x = (sent_0.x + (weight_1 * 0.383998156));
+      sent_0.x = (sent_0.x + (weight_1 * 0.363));
     }
     {
-      sent_0.y = (sent_0.y + (weight_1 * 0.171615479));
+      sent_0.y = (sent_0.y + (weight_1 * 0.18));
     }
     {
-      sent_0.z = (sent_0.z + (weight_1 * 0.0396321303));
+      sent_0.z = (sent_0.z + (weight_1 * 0.0583333333));
     }
     break;
   }
   let weight_2 = weights_0[2];
   loop {
     {
-      sent_0.x = (sent_0.x + (weight_2 * 0.180482853));
+      sent_0.x = (sent_0.x + (weight_2 * 0.179));
     }
     {
-      sent_0.y = (sent_0.y + (weight_2 * 0.0842416903));
+      sent_0.y = (sent_0.y + (weight_2 * 0.085));
     }
     {
-      sent_0.z = (sent_0.z + (weight_2 * 0.0340297876));
+      sent_0.z = (sent_0.z + (weight_2 * 0.0413333333));
     }
     break;
   }
   let weight_3 = weights_0[3];
   loop {
     {
-      sent_0.x = (sent_0.x + (weight_3 * 0.091292776));
+      sent_0.x = (sent_0.x + (weight_3 * 0.09));
     }
     {
-      sent_0.y = (sent_0.y + (weight_3 * 0.0584020049));
+      sent_0.y = (sent_0.y + (weight_3 * 0.06));
     }
     {
-      sent_0.z = (sent_0.z + (weight_3 * 0.031464267));
+      sent_0.z = (sent_0.z + (weight_3 * 0.0348));
     }
     break;
   }
   let weight_4 = weights_0[4];
   loop {
     {
-      sent_0.x = (sent_0.x + (weight_4 * 0.0763152149));
+      sent_0.x = (sent_0.x + (weight_4 * 0.064));
     }
     {
-      sent_0.y = (sent_0.y + (weight_4 * 0.0930317773));
+      sent_0.y = (sent_0.y + (weight_4 * 0.105));
     }
     {
-      sent_0.z = (sent_0.z + (weight_4 * 0.0335270862));
+      sent_0.z = (sent_0.z + (weight_4 * 0.0384));
     }
     break;
   }
@@ -773,8 +773,8 @@ fn law_sinter_22(temp_0: f32, film_0: f32, s_0: f32, dry_0: f32) {
   let fp_0 = site_17_fp;
   law_rock_4(s_0, 0.8);
   let fractalNoise2D_0 = law_fractalNoise2D_12(x_0, y_0, 2.4, 0.4, fp_0, (s_0 + 1.0), 7.0);
-  law_tint_13(vec3f(0.709067814, 0.667046474, 0.558988001), (0.8 + (0.08 * fractalNoise2D_0)));
-  law_over_14(vec3f(0.495348345, 0.428794227, 0.33435133), (0.75 * dry_0), 1.0);
+  law_tint_13(vec3f(0.706090006, 0.670950322, 0.570775119), (0.8 + (0.08 * fractalNoise2D_0)));
+  law_over_14(vec3f(0.494828808, 0.433236773, 0.345388254), (0.75 * dry_0), 1.0);
   let fractalNoise2D_1 = law_fractalNoise2D_12(x_0, y_0, 1.1, 0.5, fp_0, (s_0 + 2.0), 6.0);
   let smoothstep01_0 = law_smooth(0.4, 1.6, fractalNoise2D_1);
   law_stain_16((0.1 * smoothstep01_0));
@@ -838,13 +838,13 @@ fn law_sinter_22(temp_0: f32, film_0: f32, s_0: f32, dry_0: f32) {
         if (((got_3 > 0.86) && (sample_0_d1 < 0.34))) {
           let square_0 = (sample_0_d1 / 0.34);
           made_18_h = (made_18_h + ((0.005 * hide_0) * sqrt(max((1.0 - (square_0 * square_0)), 0.0))));
-          law_over_20(vec3f(0.709067814, 0.667046474, 0.558988001), (0.25 * hide_0));
+          law_over_20(vec3f(0.706090006, 0.670950322, 0.570775119), (0.25 * hide_0));
         }
       }
     }
     let fractalNoise2D_6 = law_fractalNoise2D_12(x_0, y_0, 0.33, 0.3, fp_0, (s_0 + 27.0), 6.0);
     let smoothstep01_6 = law_smooth(1.5, 2.1, fractalNoise2D_6);
-    law_over_14(vec3f(0.709067814, 0.667046474, 0.558988001), ((0.8 * hide_0) * smoothstep01_6), 0.95);
+    law_over_14(vec3f(0.706090006, 0.670950322, 0.570775119), ((0.8 * hide_0) * smoothstep01_6), 0.95);
   }
   let was_6 = made_18_wet;
   let got_4 = law_sat_10((film_0 * 1.6));
@@ -860,7 +860,7 @@ fn law_meadow_23(s_0: f32) {
     law_forest_24((s_0 + 8.0), 6.0);
     return;
   }
-  law_earth_26(vec3f(0.496205202, 0.460620408, 0.361153425), 0.02, s_0);
+  law_earth_26(vec3f(0.489469193, 0.463826469, 0.371262869), 0.02, s_0);
   let was_1 = site_17_x;
   let was_2 = site_17_y;
   let was_3 = site_17_fp;
@@ -880,7 +880,7 @@ fn law_meadow_23(s_0: f32) {
     out_19_lost = 0;
     out_19_metal = 0;
     out_19_day = 0;
-    law_turf_29(vec3f(0.182160827, 0.157753153, 0.0675547659), 0.13, (s_0 + 2.0));
+    law_turf_29(vec3f(0.163180961, 0.169322, 0.076957875), 0.13, (s_0 + 2.0));
     law_lay_31(g_0);
   }
 }
@@ -889,7 +889,7 @@ fn law_forest_24(s_0: f32, D_0: f32) {
   let y_0 = site_17_y;
   let fp_0 = site_17_fp;
   let fractalNoise2D_0 = law_fractalNoise2D_12(x_0, y_0, (14.0 * D_0), 0.4, fp_0, s_0, 7.0);
-  law_tint_25(vec3f(0.0538439113, 0.0546971454, 0.0189722472), (1.0 + (0.18 * fractalNoise2D_0)));
+  law_tint_25(vec3f(0.0436232097, 0.0622864416, 0.0225881016), (1.0 + (0.18 * fractalNoise2D_0)));
   if ((D_0 > (1.6 * fp_0))) {
     let noise2D_0 = rock_noise2(((x_0 / D_0) * 2.0),((y_0 / D_0) * 2.0), u32(i32((s_0 + 1.0))));
     let noise2D_1 = rock_noise2((((x_0 / D_0) * 2.0) + 5.0),((y_0 / D_0) * 2.0), u32(i32((s_0 + 2.0))));
@@ -1255,12 +1255,20 @@ fn law_lay_33(t_0: f32) {
   let got_10 = law_mix_15(was_22, was_23, t_0);
   made_18_h = got_10;
 }
-fn law_part_34(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
-  let poolBase_0 = law_poolBase_35(x_0, y_0, fp_0);
-  let got_0 = law_hills_37(x_0, y_0, fp_0);
+fn law_wetted_34(dry_0: f32, wet_0: f32) -> f32 {
+  let got_0 = law_wetter_35(dry_0);
+  let got_1 = law_mix_15(dry_0, got_0, wet_0);
+  return got_1;
+}
+fn law_wetter_35(r_0: f32) -> f32 {
+  return (r_0 / ((1.777 * (1.0 - r_0)) + r_0));
+}
+fn law_part_36(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
+  let poolBase_0 = law_poolBase_37(x_0, y_0, fp_0);
+  let got_0 = law_hills_39(x_0, y_0, fp_0);
   return (poolBase_0 + got_0);
 }
-fn law_poolBase_35(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
+fn law_poolBase_37(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
   let got_0 = law_rim_2(x_0, y_0);
   let fractalNoise2D_0 = law_fractalNoise2D_12(x_0, y_0, 60.0, 0.9, fp_0, 63.0, 5.0);
   let smoothstep01_0 = law_smooth(0.0, 90.0, got_0);
@@ -1269,7 +1277,7 @@ fn law_poolBase_35(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
     let square_0 = ((got_0 - 0.35) / 0.3);
     let lip_0 = (0.03 * exp((-(square_0 * square_0))));
     let smoothstep01_1 = law_smooth(20.0, 90.0, got_0);
-    let braid_0 = law_braid_36(got_0, ((x_0 - 0.5) / length(vec2f((x_0 - 0.5), (y_0 - 7.6)))), ((y_0 - 7.6) / length(vec2f((x_0 - 0.5), (y_0 - 7.6)))), 6.9, 0.598, fp_0, 83.0, 2.0);
+    let braid_0 = law_braid_38(got_0, ((x_0 - 0.5) / length(vec2f((x_0 - 0.5), (y_0 - 7.6)))), ((y_0 - 7.6) / length(vec2f((x_0 - 0.5), (y_0 - 7.6)))), 6.9, 0.598, fp_0, 83.0, 2.0);
     let smoothstep01_2 = law_smooth(0.0, 0.9, braid_0);
     let smoothstep01_3 = law_smooth(0.0, 0.368, got_0);
     return (((((-0.015) + lip_0) - ((got_0 * 0.02) * (1.0 - (0.35 * smoothstep01_1)))) + plain_0) - ((0.06 * smoothstep01_2) * smoothstep01_3));
@@ -1294,7 +1302,7 @@ fn law_poolBase_35(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
   }
   return ((0.0 + shelf_0) - one_0);
 }
-fn law_braid_36(u_0: f32, a_0: f32, b_0: f32, R_0: f32, L_0: f32, fp_0: f32, s_0: f32, n_0: f32) -> f32 {
+fn law_braid_38(u_0: f32, a_0: f32, b_0: f32, R_0: f32, L_0: f32, fp_0: f32, s_0: f32, n_0: f32) -> f32 {
   var o_0: f32 = 0.0;
   var k_0: f32 = 0.0;
   var l_0: f32 = L_0;
@@ -1320,7 +1328,7 @@ fn law_braid_36(u_0: f32, a_0: f32, b_0: f32, R_0: f32, L_0: f32, fp_0: f32, s_0
   }
   return o_0;
 }
-fn law_hills_37(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
+fn law_hills_39(x_0: f32, y_0: f32, fp_0: f32) -> f32 {
   let d_0 = length(vec2f(x_0, (y_0 - 40.0)));
   var one_0: f32;
   if ((d_0 < 230.0)) {
@@ -1363,9 +1371,9 @@ fn lawMatter(at: vec3f, slope: vec2f, fp: f32) -> LawMatter {
   made_18_metal = 0.0;
   made_18_day = 0;
   law_part_0();
-  let dry = vec3f(made_18_r, made_18_g, made_18_b);
-  return LawMatter(mix(dry, dry / (1.777 * (1.0 - dry) + dry), made_18_wet), made_18_h * min(k, 1.8) / (1.0 + pow(k / 5.000, 2.0)), made_18_a, made_18_f0, made_18_wet, made_18_soft, made_18_open, made_18_lost);
+  let sent = vec3f(law_wetted_34(made_18_r, made_18_wet), law_wetted_34(made_18_g, made_18_wet), law_wetted_34(made_18_b, made_18_wet));
+  return LawMatter(sent, made_18_h, made_18_a, made_18_f0, made_18_wet, made_18_soft, made_18_open, made_18_lost);
 }
 const LAW_FINEST_M = 0.002408642501360466;
 const LAW_LIFT_M = 60.0;
-fn lawBase(x: f32, y: f32, fp: f32) -> f32 { return law_part_34(x, y, fp); }
+fn lawBase(x: f32, y: f32, fp: f32) -> f32 { return law_part_36(x, y, fp); }

@@ -31,3 +31,17 @@ it('rules out patches behind the horizon by the deepest ground there can be, unt
   }
   reads.mockRestore();
 });
+
+it('asks for the ground under a deep sea as far as the sea over it is seen', () => {
+  const radiusKm = 6371, low = new Float32Array(4096).fill(-4), high = new Float32Array(4096).fill(-3.9);
+  const view: GroundView = { eye: [0, 0, radiusKm + 0.005], axes: [[1, 0, 0], [0, 0, -1], [0, 1, 0]], focalPx: 500, widthPx: 480, heightPx: 270 };
+  const under = (water: { waterKm?: number }) => {
+    const table = new PageTable(4096), walk = () => choose(table, { low, high, ...water }, 0, radiusKm, [view], 1.2, 2000, 20);
+    for (let n = 0; n < 24; n++) for (const { name, slot } of walk()) if (slot < 0) table.take(name, 0);
+    return Math.max(...walk().map(({ name: { face, level, i, j } }) => {
+      const { mid, reach } = sight.patchOf(radiusKm, face, level, i, j);
+      return Math.hypot(mid[0] * radiusKm, mid[1] * radiusKm + 0.3) < reach && mid[2] > 0 ? level : 0;
+    }));
+  };
+  expect(under({ waterKm: 0 })).toBeGreaterThan(under({}) + 3);
+});

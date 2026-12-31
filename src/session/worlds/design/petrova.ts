@@ -1,10 +1,8 @@
 import { childFrame, PC_PER_KM } from '../../../core/physics/frames/coordinates';
 import { astronomicalUnitM } from '../../../core/physics/constants';
 import { broken } from '../../../core/result';
-import { arcAskForRecord, recordOfLived } from '../../../engine/render/star-life/record';
-import { petrovaEyes, type PetrovaEyeName } from '../../../engine/render/star-life/eyes';
+import type { PetrovaEyeAt } from '../../../engine/render/star-life/eyes';
 import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../../makers/cosmos/galaxy/catalogue/milky-way';
-import { makeArc } from '../../../makers/life/star-life/flight/arc';
 import { seededBloom } from './seeded-bloom';
 import { galaxySeed } from '../../../universe/address';
 import { catalogueAddress } from '../../../universe/catalogue/address';
@@ -12,8 +10,9 @@ import { sceneFrame } from '../../../universe/time/scene-frames';
 import type { Moment } from '../../../universe/time/clock';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import { placed } from '../../star-systems/scene';
+import eyes from './petrova-eyes.json';
 
-const VIEWS: Readonly<Record<string, readonly [name: string, eye: PetrovaEyeName]>> = {
+const VIEWS: Readonly<Record<string, readonly [name: string, eye: keyof typeof eyes]>> = {
   'petrova-arc': ['Petrova line from the star to its planet', 'whole-line'],
   'petrova-seam': ['Petrova line where its veils begin to show', 'seam-40'],
   'petrova-veils-side': ['Veils of the Petrova line from the side', 'veils-side'],
@@ -25,7 +24,7 @@ export const petrovaDesignNames = Object.keys(VIEWS);
 
 export function designedPetrova(id: string) {
   if (!Object.hasOwn(VIEWS, id)) return;
-  const [name, eyeName] = VIEWS[id]!, galaxy = catalogueAddress('10/273/448/247/0');
+  const [name, eyeName] = VIEWS[id]!, { eyeRadii, fwd, up, fovYDeg } = eyes[eyeName] as unknown as PetrovaEyeAt, galaxy = catalogueAddress('10/273/448/247/0');
   if (!galaxy.ok) broken('The galaxy of the bloom has an address');
   const { system, host, face, arrival, moment } = seededBloom(galaxySeed(1, galaxy.value));
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [...SUN_POSITION], radius: 40 * astronomicalUnitM });
@@ -35,9 +34,7 @@ export function designedPetrova(id: string) {
     const life = { arrival, host, epoch: moment, orbitAngleAtEpochRad: Math.atan2(quarry.position[1] - star.position[1], quarry.position[0] - star.position[0]) };
     return { ...scene, spheres: scene.spheres.map(sphere => sphere === star ? { ...sphere, life } : sphere) };
   };
-  const scene = at(moment), star = scene.spheres.find(sphere => sphere.life)!, record = recordOfLived(id, star.life!), ask = record && arcAskForRecord(record);
-  if (!ask?.ok) broken('The arc of the bloom can be made');
-  const { eyeRadii, fwd, up, fovYDeg } = petrovaEyes(makeArc(ask.value))[eyeName];
+  const scene = at(moment), star = scene.spheres.find(sphere => sphere.life)!;
   const eye = [0, 1, 2].map(i => star.position[i]! + eyeRadii[i]! * star.radiusM) as [number, number, number];
   return { name, seed: system.spec.seed, body: star.id, at, scene: { ...scene, look: { eye, fwd: [...fwd] as [number, number, number], up: [...up] as [number, number, number], fov: fovYDeg } } };
 }

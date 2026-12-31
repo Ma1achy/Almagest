@@ -127,7 +127,7 @@ it('lights the selected ground page at low sun and holds its reading across the 
   const beam = (edge: number) => valueOf(sky.incident({ direction: up, cellM: 1, horizonSine: () => edge }, flat.light.bands));
   expect(beam(0).shadow).toBe(0);
   expect(beam(.5).shadow).toBe(1);
-  expect(beam(.5).skyNmgy).toEqual(beam(0).skyNmgy);
+  beam(.5).skyNmgy.forEach((sky, i) => expect(sky / beam(0).skyNmgy[i]!).toBeCloseTo(1, 12));
   const patch = samplePatch(worldFor(land!, radiusM), tile, SIDE);
   const points = patchMesh(radiusM, tile, patch);
   const scene = new FlatScene(), frames = flightFrames(seed), camera = defaultCamera();

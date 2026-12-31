@@ -1,6 +1,6 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { NEAR_M } from '../../../../../src/engine/render/debug-picture/view';
-import code from '../../../../../src/engine/render/debug-picture/pass.wgsl?raw';
+import { flat as code } from '../../../../../src/engine/render/debug-picture/code';
 
 const parsed = new WgslParser().parse(code.replace('override nearM: f32;', 'const nearM = ' + NEAR_M + ';') + `
   @group(1) @binding(0) var<storage, read_write> result: array<vec4f>;

@@ -145,7 +145,7 @@ it.runIf(able)('leaves the seeded galaxy alone and stops at the bed inside the b
   expect(stars.some((x, i) => i % 12 === 0 && x > 0)).toBe(true);
   let sparse: Float32Array | undefined;
   for (let phase = 0; phase < 16; phase++) {
-    sparse = drawSplit(sky.scene, sky.view, { deep, body: [], runs: 0, stride: 4, phase, sparse });
+    sparse = drawSplit(sky.scene, sky.view, { deep, body: [], runs: 0, stride: 4, phase, sparse, edit: code => code.replaceAll(/pic_ray_px = max[^;]*;/g, '') });
   }
   // source: compose.wgsl pic_nested_rank and pic_ray_px, the first ray of each four by four pixels takes the mean of the light over two pixels
   const seen = finish(sky.scene, sparse!, 1, true, sky.view), first = (x: number, y: number) => x % 4 === 0 && y % 4 === 0;

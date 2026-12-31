@@ -10,6 +10,7 @@ import { FAILURE_SAYS, failurePlaces } from './code/failures.mjs';
 import { PLUG_SAYS, isPlug, plugPlaces, TABLES } from './architecture/plug.mjs';
 import { STOPWATCH_SAYS, stopwatchPlaces } from './code/stopwatch.mjs';
 import { MARCH_SAYS, marchPlaces } from './wgsl/marches.mjs';
+import { APART_SAYS, apartPlaces } from './wgsl/apart.mjs';
 import { COMMAND_SAYS, commandPlaces } from './code/commands.mjs';
 import { PRIVATE_SAYS, privatePlaces } from './code/private.mjs';
 import { SWITCH_SAYS, openSwitches, programOf } from './code/switches.mjs';
@@ -94,7 +95,7 @@ export const SAYS = {
   ...SWITCH_SAYS,
   ...PRIVATE_SAYS,
   ...COMMAND_SAYS,
-  ...STOPWATCH_SAYS, ...MARCH_SAYS,
+  ...STOPWATCH_SAYS, ...MARCH_SAYS, ...APART_SAYS,
 };
 
 function insideType(node) {
@@ -263,7 +264,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), marchPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), marchPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */

@@ -1,4 +1,4 @@
-fn apartM(a: Point, b: Point) -> vec3f { return difference(a.high, a.low, b.high, b.low) * views[a.frame].metres; }
+fn apartM(a: Point, b: Point) -> vec3f { return apart(a.high, a.low, b.high, b.low, views[a.frame].spare) * views[a.frame].metres; }
 
 fn nodeUV(node: u32) -> vec2f {
   let side = u32(SOIL_SIDE);
@@ -24,10 +24,11 @@ fn shellRiseM(page: u32, i: u32) -> f32 {
   return raised * select(pages[page].shell.y, pages[page].shell.x, foot);
 }
 
-// the bare facets of a quarter that a finer page stands on; a page drawn from its shell leaves the quarter out along each ray, and one covered whole lies under all of them
+// the bare facets of a quarter that a finer page stands on; a page drawn from its shell leaves the quarter out along each ray; one covered whole is left out too, or lies under the finer ones where they have no texels
 fn leftOut(page: u32, facet: u32) -> bool {
   let gone = (pages[page].edges >> COVERED_AT) & 15u;
-  if (gone == 0u || gone == 15u || (raised > 0.0 && pages[page].relief != 0u)) { return false; }
+  if (gone == 15u) { return pages[page].relief != 0u; }
+  if (gone == 0u || (raised > 0.0 && pages[page].relief != 0u)) { return false; }
   let square = facet / 2u;
   let middle = u32(SOIL_SIDE) / 2u;
   let quarter = u32(square % u32(SOIL_SIDE) >= middle) + 2u * u32(square / u32(SOIL_SIDE) >= middle);
@@ -98,7 +99,7 @@ fn leftOut(page: u32, facet: u32) -> bool {
     offsetM += riseM;
     p.low += riseM / v.metres;
   }
-  let toEyeM = ((v.origin - p.high) + (v.residual - p.low) + v.shift * v.back) * v.metres;
+  let toEyeM = (apart(v.origin, v.residual, p.high, p.low, v.spare) + v.shift * v.back) * v.metres;
   result.frame = p.frame;
   result.pos = clip(p);
   if (result.page != NO_ROW && leftOut(result.page, result.triangle)) { result.pos = vec4f(0.0, 0.0, -1.0, 1.0); }

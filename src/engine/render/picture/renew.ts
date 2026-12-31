@@ -7,9 +7,17 @@ import { frameSight, type Sight } from './projection';
 const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((i): Vector3 => [i & 1, (i >> 1) & 1, i >> 2]);
 // source: OURS, the stars that a galaxy gives away one by one change its glow by less than this, a fortieth of a stop, which no eye sees
 const UNSEEN = 0.02;
-// source: ESTIMATE, clouds that have doubled in number may cost a ray that much more
-const CLOUDS_GROWN = 2;
 const near = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]) || Math.abs(x - b[i]!) <= UNSEEN * Math.max(Math.abs(x), Math.abs(b[i]!)));
+
+function merged(all: readonly (PixelRect | undefined)[]): PixelRect[] {
+  let rects: PixelRect[] = [];
+  for (const rect of all) {
+    if (!rect || rects.some(one => covers(one, rect))) continue;
+    rects = [...rects.filter(one => !covers(rect, one)), rect];
+    if (rects.length > RENEW_RECTS) rects = [together(rects[0]!, rects[1]!), ...rects.slice(2)];
+  }
+  return rects;
+}
 
 interface Place { readonly rect: PixelRect | undefined; readonly numbers: readonly number[] }
 
@@ -47,27 +55,30 @@ export class RenewedPlaces {
   private places?: ReadonlyMap<string, Place>;
   private lit = '';
   private bodies?: string;
-  private clouds = 0;
+  private far?: ReadonlyMap<string, PixelRect | undefined>;
 
-  /** Nothing when the light of the frame hangs together and all of it must be asked for again: bodies, clouds, air and what they light. A lone ball of gas is a place of its own. */
+  constructor(private readonly alone: ReadonlySet<number>) {}
+
+  /** Nothing when the light of the frame hangs together and all of it must be asked for again: bodies, air and what they light. A lone ball of gas is a place of its own. */
   since(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string): readonly PixelRect[] | 'goes on' | undefined {
-    const before = this.places, plain = !scene.surfaces.length && balls(scene.volumes) && !scene.clouds.length && !scene.atmospheres.length && !scene.surfaceHits;
+    const before = this.places, plain = !scene.surfaces.length && balls(scene.volumes) && !scene.atmospheres.length && !scene.surfaceHits;
     const lit = JSON.stringify([scene.view, scene.far.map(({ address, radianceWm2Sr }) => [address, radianceWm2Sr])]), same = lit === this.lit;
     this.lit = lit;
-    const { bodies } = this, clouds = scene.clouds.length;
-    this.bodies = plain ? undefined : JSON.stringify([scene.view, scene.customVolumes.map(({ address, hookId }) => address + '|' + hookId).sort()]);
+    const { bodies, far } = this, sightOf = frameSight(view), name = ({ address, hookId }: CustomVolumeGiver) => address + '|' + hookId;
+    this.bodies = plain ? undefined : JSON.stringify([scene.view, scene.customVolumes.filter(({ hookId }) => !this.alone.has(hookId)).map(name).sort()]);
+    // source: Rybicki & Lightman 1.4, a galaxy far behind a world gives light to the rays that cross it and to no others
+    this.far = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId }) => this.alone.has(hookId)).map(volume => [name(volume), boxPx(sightOf(volume.frame), volume.least, volume.edge, scene.view)]));
     if (!plain) {
-      const grown = clouds > CLOUDS_GROWN * Math.max(1, this.clouds);
-      if (this.bodies !== bodies || grown) this.clouds = clouds;
       this.places = undefined;
-      return this.bodies === bodies && !grown ? 'goes on' : undefined;
+      if (this.bodies !== bodies || !far) return undefined;
+      const now = this.far!, rects = merged([...now, ...far].filter(([key]) => now.has(key) !== far.has(key)).map(([, rect]) => rect));
+      return rects.length ? rects : 'goes on';
     }
-    this.clouds = 0;
     const set = (key: string, rect: PixelRect | undefined, numbers: readonly number[] = []) => {
       const held = before?.get(key);
       places.set(key, held && near(held.numbers, numbers) ? held : { rect, numbers });
     };
-    const places = new Map<string, Place>(), sightOf = frameSight(view);
+    const places = new Map<string, Place>();
     for (const volume of scene.customVolumes) {
       const { least, edge, frame, address } = volume, sight = sightOf(frame), box = (at: Vector3, wide: number) => boxPx(sight, at, wide, scene.view);
       set(volumeKey(volume, filled), box(least, edge), [...volume.params, ...volume.more ?? []]);
@@ -84,14 +95,6 @@ export class RenewedPlaces {
     }
     this.places = places;
     if (!before || !same) return undefined;
-    let rects: PixelRect[] = [];
-    const add = (rect: PixelRect | undefined) => {
-      if (!rect || rects.some(one => covers(one, rect))) return;
-      rects = [...rects.filter(one => !covers(rect, one)), rect];
-      if (rects.length > RENEW_RECTS) rects = [together(rects[0]!, rects[1]!), ...rects.slice(2)];
-    };
-    for (const [key, place] of places) if (before.get(key) !== place) add(place.rect);
-    for (const [key, { rect }] of before) if (!places.has(key)) add(rect);
-    return rects;
+    return merged([...[...places].filter(([key, place]) => before.get(key) !== place), ...[...before].filter(([key]) => !places.has(key))].map(([, { rect }]) => rect));
   }
 }

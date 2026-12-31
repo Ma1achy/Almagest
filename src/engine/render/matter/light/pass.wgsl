@@ -251,8 +251,9 @@ fn surface_skin(m: Matter) -> Skin {
   }
   // #place leaf-begin
   let unmarked = sent + through;
-  sent = leaf_sent(sent, leaf_marks);
-  through = leaf_through(through, leaf_marks);
+  let rgb = rgb_columns();
+  sent = leaf_sent(sent, leaf_marks, rgb);
+  through = leaf_through(through, leaf_marks, rgb);
   warm = max(warm + unmarked - sent - through, vec3f(0.0));
   // #place leaf-end
   // #place maker-begin
@@ -392,6 +393,7 @@ fn gloss_multi(f0: vec3f, a: f32, mi: f32, mo: f32) -> vec3f {
 // source: area-weighted separation of metal and dielectric microfacet components for partially coated surfaces
 struct SkyParts { diffuse: vec3f, reflected: vec3f }
 fn skyParts(s: Skin, mu: f32) -> SkyParts {
+  if (s.told.x > 0.5) { let mirror = told_grow(s, mu); return SkyParts(s.sent * s.clear * (vec3f(1.0) - mirror), mirror); }
   let a = max(LEAST_ROUGH, s.rough);
   let metal = 1.0 - s.clear;
   var parts: SkyParts;

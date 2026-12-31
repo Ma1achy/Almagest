@@ -69,6 +69,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   wanted?(scene: WorldSites): Partial<SettingsOf<T>> | null;
   refine?(item: Item<R, P>, parts: MadeParts): Item<R, P>;
   alone?: true;
+  scene?(record: R): string | undefined;
   imagined?: true;
 
   place?: {

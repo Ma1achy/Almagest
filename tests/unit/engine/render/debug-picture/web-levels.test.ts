@@ -6,7 +6,7 @@ import { universeFrame, UNIVERSE_CELL_PC, type Vec3 } from '../../../../../src/c
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import { NEAR_M } from '../../../../../src/engine/render/debug-picture/view';
 import { emptyWebSelection, webFrustum, webLevel } from '../../../../../src/engine/render/level/web';
-import code from '../../../../../src/engine/render/debug-picture/pass.wgsl?raw';
+import { flat as code } from '../../../../../src/engine/render/debug-picture/code';
 import { EMERGE_SHAPE_BIT } from '../../../../../src/engine/run/level/growth';
 import { mpcToMetres } from '../../../../../src/engine/simulate/web/entries';
 import { WebTree, type WebCell } from '../../../../../src/engine/render/web/tree';

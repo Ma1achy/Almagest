@@ -64,7 +64,9 @@ fn look_developed(seen: vec3f, p: vec2f) -> vec3f {
 }
 
 fn film_light(seen: vec3f, p: vec2f, even: bool) -> vec3f {
-  let light = max(seen, vec3f(0.0)) / max(film_level(meter[6], meter[148], look) * obs.flux_cfg.x, 1e-30);
+  let level = film_level(meter[6], meter[148], look);
+  var light = max(seen, vec3f(0.0)) / max(level * obs.flux_cfg.x, 1e-30);
+  if (film_is_coupled(look)) { light = mix(light, textureSampleLevel(look_sum, look_sampler, p / obs.screen_cfg.xy, 0.0).rgb * meter[6] / max(level, 1e-30), look.curve.z); }
   return light * select(1.0, film_even(p, obs.screen_cfg.xy, obs.flux_cfg.x), even);
 }
 

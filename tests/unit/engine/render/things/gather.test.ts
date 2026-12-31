@@ -52,11 +52,12 @@ it('asks for every level that a copy of a thing needs, from the eye among them t
   const asked: string[] = [], kind = { ...laidKind('spread', { version: '1', scene: () => broken('Nothing is made here') }, { under: [], layers: [], items: () => [] }) } as unknown as AnyKind;
   const copies = Array.from({ length: 400 }, (_, i) => ({ m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -2 * 1.03 ** i], tint: [1, 1, 1] as const }));
   const one = item(0, { frame: 'site', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, { shape: { mid: [0, 0, 0], half: [0.5, 0.5, 0.5], mats: [], of: { ask: 'tuft', parts: [] } }, copies } as never);
+  expect(Math.max(...one.groups!.map(g => g.reachM)), 'a run is no wider than a few of its copies').toBeLessThan(8);
   const jobs = new Jobs({ size: 9, ahead: () => true, run: (_, job) => { asked.push(job); return new Promise(() => undefined); }, stop() {} }), index = new ItemIndex();
   index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [one]);
   const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
   new SolidGather(jobs, () => 'spread').show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: visibleBands });
-  expect(asked.sort()).toEqual(['cut0', 'cut1', 'cut2', 'cut3']);
+  expect(asked.sort()).toEqual(['cut0', 'cut1', 'cut2', 'cut3', 'cut4']);
 });
 
 it('keeps what the picture shows when there are more things than it can hold', () => {
@@ -85,7 +86,7 @@ it('chooses the leaves of a near tree bunch by bunch and its trunk beside the ey
 });
 
 it('draws of a mesh no more corners than the level asks for', () => {
-  const wood = WORLD_KINDS.find(k => k.id === 'far-wood')!, [, , coarse, , fine] = wood.levels, facts = new Map([['made', { index: 3612, corners: 0 }]]);
+  const wood = WORLD_KINDS.find(k => k.id === 'far-wood')!, [, , coarse, , fine] = wood.levels, facts = new Map([['made', { index: 3612, corners: 0, bytes: 0 }]]);
   expect([coarse, fine].map(level => cornersOf({ key: 'made', corners: level!.corners! }, facts))).toEqual([252, 3612]);
   expect(cornersOf({ key: 'made', corners: 0 }, facts)).toBe(3612);
 });

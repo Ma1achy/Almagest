@@ -3,6 +3,7 @@ import { able, runNative } from '../../../../helpers/native';
 import { reachableShader } from '../../../../../../src/engine/render/matter/surface/reachable';
 import { oldWgsl } from '../../../../../../src/engine/render/matter/dress/text';
 import { matterCode } from '../../../../../../src/engine/render/matter/compose';
+import { rgbStuffsWgsl } from '../../../../../../src/engine/render/matter/compose';
 import leafLight from '../../../../../../src/engine/render/matter/light/leaf.wgsl?raw';
 import lattice from '../../../../../../src/core/random/lattice.wgsl?raw';
 
@@ -30,7 +31,7 @@ it.runIf(able)('uses the same fibre paths with inferred and supplied absorption'
 });
 
 it.runIf(able)('preserves neutral lossless tissue through relief and tapered edges', () => {
-  const code = reachableShader(lattice + '\n' + leafLight + '\n' + oldWgsl, ['old_dress']) + `
+  const code = reachableShader(lattice + '\n' + rgbStuffsWgsl() + '\n' + leafLight + '\n' + oldWgsl, ['old_dress']) + `
 @group(0) @binding(0) var<storage, read_write> result: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   var m: OldMat;

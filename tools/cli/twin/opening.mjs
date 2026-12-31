@@ -55,7 +55,7 @@ export async function watchOpening(seconds) {
   globalThis.structuredClone = (value, options) => {
     if (value?.reading || value?.structurePiece) {
       const moved = (options?.transfer ?? []).reduce((sum, { byteLength }) => sum + byteLength, 0), bytes = bytesOf(value) - moved;
-      if (bytes > MOST_COPIED_BYTES) copied.push(`${(bytes / 1e6).toFixed(1)} MB: ` + Object.entries(value).map(([name, part]) => [name, bytesOf(part)]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, size]) => `${name} ${(size / 1e6).toFixed(1)}`).join(', '));
+      if (bytes > MOST_COPIED_BYTES && !ArrayBuffer.isView(value.structurePiece?.value)) copied.push(`${(bytes / 1e6).toFixed(1)} MB: ` + Object.entries(value).map(([name, part]) => [part?.path ? `${name} ${part.path.join('.')} (${Object.prototype.toString.call(part.value).slice(8, -1)} ${part.value?.length ?? Object.keys(part.value ?? {}).join('/')})` : name, bytesOf(part)]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, size]) => `${name} ${(size / 1e6).toFixed(1)}`).join(', '));
     }
     return clone(value, options);
   };

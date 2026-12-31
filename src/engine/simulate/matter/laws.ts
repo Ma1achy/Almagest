@@ -79,14 +79,23 @@ fn spacedCells(p: vec2f, s: u32, alignment: vec2f) -> Cell {
   var db = 99.0;
   var id = 0u;
   var other = 0u;
-  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+  for (var k = 0; k < 9; k++) {
+    let x = k % 3 - 1;
+    let y = k / 3 - 1;
     let h = mh(i32(i.x) + x, i32(i.y) + y, 0, s);
     let corner = i + vec2f(f32(x), f32(y));
     let centre = corner + 0.1 + 0.8 * vec2f(f32(h & 4095u), f32((h >> 12u) & 4095u)) / 4096.0;
     let to = vec3f(mix(centre, corner + 0.5, alignment) - p, 0.0);
     let d = dot(to, to);
-    if (d < da) { db = da; b = a; other = id; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; other = h; }
-  } }
+    let first = d < da;
+    let second = d < db;
+    b = select(select(b, to, second), a, first);
+    other = select(select(other, h, second), id, first);
+    db = select(select(db, d, second), da, first);
+    a = select(a, to, first);
+    id = select(id, h, first);
+    da = select(da, d, first);
+  }
   return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a, other, b);
 }
 // Eight middles, each within 0.3 of the centre of its cell.
@@ -104,7 +113,14 @@ fn cells3(at: vec3f, s: u32) -> Cell {
     let h = mh(i32(i.x + o.x), i32(i.y + o.y), i32(i.z + o.z), s);
     let to = i + o + 0.2 + 0.6 * vec3f(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u)) / 255.0 - p;
     let d = dot(to, to);
-    if (d < da) { db = da; b = a; other = id; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; other = h; }
+    let first = d < da;
+    let second = d < db;
+    b = select(select(b, to, second), a, first);
+    other = select(select(other, h, second), id, first);
+    db = select(select(db, d, second), da, first);
+    a = select(a, to, first);
+    id = select(id, h, first);
+    da = select(da, d, first);
   }
   return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a, other, b);
 }
@@ -128,25 +144,22 @@ fn patches_of(p: vec3f, size: f32, share: f32, soft: f32, fp: f32, s: u32) -> ve
 struct Flat { q: vec2f, u: vec3f, v: vec3f }
 fn flat_of(p: vec3f, n: vec3f) -> Flat {
   let a = abs(n);
-  if (a.z >= max(a.x, a.y)) { return Flat(p.xy, vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0)); }
-  if (a.x > a.y) { return Flat(p.yz, vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0)); }
-  return Flat(p.xz, vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0));
+  let level = a.z >= max(a.x, a.y);
+  let side = !level & (a.x > a.y);
+  return Flat(select(select(p.xz, p.yz, side), p.xy, level), select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), side), select(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 0.0), level));
 }
 
 // Which of the first k substances a piece is made of; all of it one, or their mean as pieces fall under a pixel (f: 1 to 0).
 fn one_of(share: vec4f, k: u32, x: f32, f: f32) -> vec4f {
-  var w = vec4f(0.0);
-  var all = 0.0;
-  for (var i = 0u; i < k; i++) { w[i] = share[i]; all += share[i]; }
-  if (all <= 0.0) { return vec4f(1.0, 0.0, 0.0, 0.0); }
-  w /= all;
-  var one = vec4f(0.0);
-  var past = 0.0;
-  var found = k - 1u;
-  for (var i = 0u; i < k - 1u; i++) { past += w[i]; if (x < past) { found = i; break; } }
-  if (w[found] <= 0.0) { found = 0u; }
-  one[found] = 1.0;
-  return mix(w, one, f);
+  let order = vec4u(0u, 1u, 2u, 3u);
+  let own = select(vec4f(0.0), share, order < vec4u(k));
+  let all = own.x + own.y + own.z + own.w;
+  let some = all > 0.0;
+  let w = own / select(1.0, all, some);
+  let past = vec3f(w.x, w.x + w.y, w.x + w.y + w.z);
+  let found = select(select(select(k - 1u, 2u, x < past.z && k > 3u), 1u, x < past.y && k > 2u), 0u, x < past.x && k > 1u);
+  let one = vec4f(order == vec4u(found));
+  return select(vec4f(1.0, 0.0, 0.0, 0.0), mix(w, select(vec4f(1.0, 0.0, 0.0, 0.0), one, dot(w, one) > 0.0), f), some);
 }
 // Substance i of a material alone, or the first when a material leaves it out.
 fn slot(r: MaterialRow, i: u32) -> vec4f {

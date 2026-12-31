@@ -1,6 +1,6 @@
 import type { SolidBody, Substance } from '../types';
 import { broken, failed, succeeded, type Result } from '../../../result';
-import { BASE_STUFF_SEEDS } from './tables/base';
+import { BASE_STUFF_SEEDS, SAMPLE_STUFF_SEEDS } from './tables/base';
 import { EXTRA_STUFF_SEEDS } from './tables/extra';
 import { mineralSeed } from './tables/minerals/rows';
 import { buildStuff } from './tables/build';
@@ -23,7 +23,7 @@ const galena = {
   opticsSource: 'ESTIMATE, opaque PbS frost without a measured grain spectrum, visible index 3–5 and absorption 50000–200000 per cm.',
 };
 const SEEDS: readonly StuffSeed[] = [...BASE_STUFF_SEEDS, ...PLANT_STUFF_SEEDS, ...EXTRA_STUFF_SEEDS, crystalIce, galena,
-  ...(Object.keys(MIXTURES) as Mixture[]).map(mixtureSeed)];
+  ...(Object.keys(MIXTURES) as Mixture[]).map(mixtureSeed), ...SAMPLE_STUFF_SEEDS];
 
 const ROWS: ReadonlyMap<string, number> = new Map(SEEDS.map(({ id }, row) => [id, row]));
 if (ROWS.size !== SEEDS.length) broken('two stuffs of one name');

@@ -21,6 +21,6 @@ export function kelvinOf(suns: readonly Sun[]): number {
 export function sunWm2({ star, wideRad }: Sun, bands: Bands, wm2PerNmgy: Readonly<Vector3>): Vector3 {
   // source: solid angle of a uniformly bright projected stellar disc
   const angleSr = Math.PI * wideRad ** 2;
-  const of = (c: number) => wm2PerNmgy[c]! * angleSr * bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(star.temperatureK, um, bands.z), 0);
+  const of = (c: number) => (star.sends ?? 1) * wm2PerNmgy[c]! * angleSr * bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(star.temperatureK, um, bands.z), 0);
   return [of(0), of(1), of(2)];
 }

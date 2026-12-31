@@ -59,7 +59,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
   const eye = options.value, startMs = performance.now(), deadline = startMs + withinS * 1000;
   const moment = eye.moment ?? session.clock.now;
   const { take } = await session.faces();
-  const found = await flightTarget(take(flight), { seed: seedOf(session.obs), how: commonIn(session.obs) }, { address, moment }, eye.spot);
+  const found = await flightTarget(take(flight), { seed: seedOf(session.obs), how: commonIn(session.obs) }, { address, moment }, eye.spot, session.nebulaAt);
   if (!found.ok) return found;
   const target = found.value;
   if (eye.heightM !== undefined && (target.kind !== 'system' || !target.site)) return use('Use --height with a ground, region or placed thing address');

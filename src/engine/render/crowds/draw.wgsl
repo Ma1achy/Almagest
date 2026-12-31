@@ -87,7 +87,7 @@ fn crowdVertex(corner: MeshCorner, @builtin(instance_index) visIdx: u32) -> Shad
   let nrm = normalize(cr_rotate_quat(inst.quat, corner.localNormal));
   let invMetres = select(1.0, 1.0 / viewRow.metres, viewRow.metres > 0.0);
   let localDelta = rotated * invMetres;
-  let rel = (inst.posHi - viewRow.origin) + (inst.posLo - viewRow.residual) + (1.0 - grow) * inst.parentOffset + localDelta;
+  let rel = apart(inst.posHi, inst.posLo, viewRow.origin, viewRow.residual, viewRow.spare) + (1.0 - grow) * inst.parentOffset + localDelta;
   let xy = vec2f(dot(viewRow.right, rel), dot(viewRow.down, rel));
   let depthM = (viewRow.shift - dot(viewRow.back, rel)) * viewRow.metres;
   let pixels = vec2f(viewRow.pixelX, viewRow.pixelY);

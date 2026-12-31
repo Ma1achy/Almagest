@@ -79,7 +79,8 @@ fn mistAlong(ray: vec3f, farM: f32, grain: f32) -> MistSeen {
   let body = atmosphere(mistView.body);
   let pointM = mistView.eyeM + 0.5 * lastM * ray;
   let up = normalize(pointM);
-  let shaft = shaftAt(body, 0u, pointM, up, max(0.0, length(pointM) - body.radiusM));
+  let altitudeM = max(0.0, length(pointM) - body.radiusM);
+  let shaft = shaftAt(body, 0u, pointM, up, altitudeM, altitudeM);
   let turn = dot(ray, shaft.sun);
   let beam = shaft.flux * shaft.visible;
   let level = shaft.sky + beam * max(dot(up, shaft.sun), 0.0);

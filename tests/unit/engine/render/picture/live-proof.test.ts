@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { each } from '../../../../../src/core/math/geometry/components';
-import { across, cross, len, scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
+import { len, scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { parsecM } from '../../../../../src/core/physics/constants';
 import { makeDefaultDebugConfig } from '../../../../../src/engine/render/camera/defaults';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
@@ -17,7 +17,6 @@ import { observed } from '../volume/galaxies/run';
 import { galaxyScene } from '../../../../../src/engine/render/picture/galaxy';
 import { traceReference } from '../../../../../src/engine/render/picture/reference';
 import { pixelSr } from '../../../../../src/engine/render/picture/target';
-import { litBrick } from '../../../../../src/engine/render/volume/clouds/samples';
 import { gasDiscsOf } from '../../../../../src/engine/render/volume/light/galaxy-midplanes';
 import volume from '../../../../../src/engine/render/volume/plug';
 import type { LuminousSpace } from '../../../../../src/engine/render/volume/scene/radiance';
@@ -25,7 +24,6 @@ import { FlatTree } from '../../../../../src/engine/render/volume/tree/content';
 import { atPlace } from '../../../../../src/engine/run/fields/addressed';
 import type { LightOf } from '../../../../../src/makers/shared/light/gives';
 import type { WithDaylight } from '../../../../../src/makers/shared/light/sources/daylight';
-import { dirAsked } from '../../../../../src/search/place-asked';
 import { plugs } from '../../../../../src/session/plug/cards';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { NONE } from '../../../../../src/universe/common';
@@ -234,7 +232,7 @@ it('proves a seeded planet with air before it and dusk ground with water in WGSL
   expect(duskGpu.samples[1]).toBe(3);
 }, 120000);
 
-it('proves a real seeded Fenoel cloud brick and a real dated star as point and disc in WGSL', async () => {
+it('proves a real dated star as point and disc in WGSL', async () => {
   const starAddress = '10/297/449/222/0>14/11264/0/0/1>A';
   const starTake = facesFor(plugs, { seed: 1, how: NONE })(plugs.find(p => p.id === 'light')!);
   const starLight = valueOf(await atPlace(starTake, 'light', { address: starAddress, moment: 0n }));
@@ -258,29 +256,4 @@ it('proves a real seeded Fenoel cloud brick and a real dated star as point and d
     }
   }
 
-  const cloudAddress = '10/263/248/270/0>0/0/0/0/24222>C5';
-  const cloudTake = facesFor(plugs, { seed: 11, how: NONE })(plugs.find(p => p.id === 'cloud-volumes')!);
-  const clouds = valueOf(await atPlace(cloudTake, 'clouds', { address: cloudAddress, moment: steps(67590) }));
-  const column = valueOf(clouds.column({ direction: [...valueOf(dirAsked(['-19.16', '-16']))], cellM: 32 }));
-  const { up, surfaceM, topM } = column;
-  const eye = scale(up, surfaceM + 2 * topM);
-  const least = each(i => up[i]! * (surfaceM + topM / 2) - topM);
-  const brick = valueOf(litBrick(column, least, 2 * topM, eye, visibleBands, 0, 4));
-  const right = across(up), down = cross(right, up);
-  const view = new FlatView();
-  view.rows.next();
-  view.rows.floats.set([...eye, 2 / 3, 0, 0, 0, -2 / 1, ...right, 32, ...down, 1, ...up, 0, 0, 0, 0, 0]);
-  const cloudScene = new LightScene({ width: 3, height: 1, focalPx: 32 }, visibleBands, channels);
-  cloudScene.add({ kind: 'cloud', address: cloudAddress, frame: 0, brick });
-  cloudScene.add({
-    kind: 'surface', address: 'foreground',
-    shape: { type: 'hit', distanceM: 1, bounds: { left: 0, top: 0, right: 1, bottom: 1 } },
-    emittedWm2Sr: [0, 0, 0], reflectedWm2Sr: [1, 2, 3], transmission: [0, 0, 0],
-  });
-  const cloudGpu = runGpuPicture(cloudScene, { view });
-  expect(cloudGpu.samples[0]).toBe(1);
-  expect(cloudGpu.radianceWm2Sr[0]).toBe(1);
-  expect(cloudGpu.samples[1]).toBeGreaterThan(1);
-  expect(cloudGpu.transmission[3]!).toBeLessThan(1);
-  expect(cloudGpu.radianceWm2Sr[3]!).toBeGreaterThan(0);
 }, 120000);

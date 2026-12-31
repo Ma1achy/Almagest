@@ -11,7 +11,7 @@ import { GRID, moved, rangeOf, readProbe, type LookValues } from './values.dev';
 import { cameraFocalPx, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
 import { BINS, limitsNow, limiting, readCensus, type Census, type LimitsAsked, type LimitsNow } from './limits.dev';
-import flat from '../debug-picture/pass.wgsl?raw';
+import { flat } from '../debug-picture/code';
 import censusCode from './census.wgsl?raw';
 import paintCode from './paint.wgsl?raw';
 import rowsCode from './rows.wgsl?raw';

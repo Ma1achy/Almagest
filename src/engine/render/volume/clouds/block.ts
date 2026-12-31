@@ -4,9 +4,9 @@ import type { Answer } from '../../../../universe/address/faces';
 import type { FlatSpace } from '../../debug-picture/scene';
 import type { VolumeBlock } from '../../picture/volume-store';
 import { placeVolumeOffsets, VOLUME_FLAG_PORTED_SKY, type VolumeBoundRecord, type VolumeSpace } from '../march/layout';
-import { cloudInterval } from '../march/interval';
+import { cloudInterval, steamInterval } from '../march/interval';
 import box from '../march/box.wgsl?raw';
-import { cloudGiverCode } from './laws';
+import { cloudGiverCode, steamGiverCode } from './laws';
 import region from './region.wgsl?raw';
 
 const cell = new Table('CLOUD_CELL', {
@@ -31,8 +31,9 @@ export function joinedFaces(boxes: readonly Pick<VolumeBoundRecord, 'leastM' | '
 }
 
 export const cloudModules = [box, cell.wgsl(), cloudGiverCode(region), ...cloudInterval];
+export const steamModules = [box, cell.wgsl(), steamGiverCode(region), ...steamInterval];
 
-export function cloudBlock(space: FlatSpace, address: string, revision: number): Answer<{ block: VolumeBlock; count: number } | undefined> {
+export function cloudBlock(space: FlatSpace, address: string, revision: number): Answer<{ block: VolumeBlock; count: number; steam: boolean } | undefined> {
   const records = (space as Partial<VolumeSpace>).volumes?.filter(v => v.flags & VOLUME_FLAG_PORTED_SKY);
   if (!records?.length) return succeeded(undefined);
   const count = records.length;
@@ -71,5 +72,5 @@ export function cloudBlock(space: FlatSpace, address: string, revision: number):
     placed.add(config);
     placeVolumeOffsets(record, at, data.subarray(at[0]!));
   }
-  return succeeded({ count, block: { key: 'clouds/' + address, revision, data } });
+  return succeeded({ count, steam: records.every(record => record.dense), block: { key: 'clouds/' + address, revision, data } });
 }

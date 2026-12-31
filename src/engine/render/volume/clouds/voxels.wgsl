@@ -8,7 +8,7 @@ struct VoxRead {
   hit: bool,
 }
 
-fn vox_slot(base: u32, vi: u32) -> u32 { return base + 30u + vi * 12u; }
+fn vox_slot(base: u32, vi: u32) -> u32 { return base + vi * 12u + select(100u, 30u, vi < 2u); }
 
 fn vox_proj(base: u32, vi: u32, p: vec3f) -> vec3f {
   let vs = vox_slot(base, vi);

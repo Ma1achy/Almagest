@@ -49,6 +49,8 @@ export interface PieceGroup {
   reachM: number;
   mesh?: number;
   postM?: number;
+  /** Half of the box about `at` along the item's own axes, where the ball is much wider than what is in it. */
+  half?: Vector3;
 }
 
 export interface Place {
