@@ -42,6 +42,12 @@ export function matterOf(id: string, turned = 0): Matter {
 // source: old hot springs, lands/springs.ts snagMatter; wood bleached by the sun, dark in its checks, white sinter where silica dried on it
 const WEATHERED: Matter = { leaf: of('bleached wood', 0.8), twig: of('bleached wood', 0.8), ridge: of('bleached wood', 0.8), furrow: of('checked wood', 0.8),
   crust: of('white sinter', 0.7), moss: of('moss', 0.8), tip: of('bleached wood', 0.8) };
+// source: cloud/living-places adea8756b living-ground/tree.ts ready, the leaf's vein pattern, its number of veins and its share of sick spots
+export function veinsOf(species: string, turned = 0): Vector3 {
+  const { shape } = TREES[species]!.leaf, late = TREES[species]!.evergreen ? 0 : turned / 8;
+  const pattern = shape === 'needle' ? 0 : shape === 'feather' || shape === 'linear' ? 2 : shape === 'fan' ? 3 : 1;
+  return [pattern, shape === 'linear' ? 3 : shape === 'fan' ? 6 : 9, 0.24 + 0.35 * late];
+}
 export const matterIn = (form: { species: string; weathered?: object }, turned = 0): Matter => form.weathered ? WEATHERED : matterOf(form.species, turned);
 export function treeAt(n: number, place: Item<Tree>['place'], form: FormKey, size: number, own: number, turned = 0, open = 1, whole = false, parts = whole ? wholeOf(form) : partsOf(form)): Item<Tree, Part> {
   const { form: same, pieces, groups, reachM, crown, thickM } = parts;

@@ -175,7 +175,7 @@ export function recordFromProceduralParams(
   const look: GalaxyLookRecord = (params.localBubble ?? 0) > 0
     ? MILKY_WAY_LOOK
     : params.generator === 'measured'
-      ? MEASURED_LOOK
+      ? { ...MEASURED_LOOK, scatteredShare: params.scatteredLight ?? MEASURED_LOOK.scatteredShare }
       : {
           ...USUAL_LOOK,
           scatteredShare: params.scatteredLight ?? USUAL_LOOK.scatteredShare,
@@ -245,7 +245,8 @@ export const USUAL_SPIRAL_RECORD: GalaxyLawRecord = recordFromProceduralParams(
 
 export const MILKY_WAY_RECORD: GalaxyLawRecord = recordFromProceduralParams(findScenario(MILKY_WAY_SCENARIO_ID)!.params, 'record/milky-way');
 
-const measured = (params: ProceduralGalaxyParams, name: string) => recordFromProceduralParams({ ...params, generator: 'measured', uneven: 1 }, 'record/' + name);
+// source: cloud/galaxy-real preview.py, whose portraits have no scattered light that fills the lanes; here the share that all galaxies of the census have
+const measured = (params: ProceduralGalaxyParams, name: string) => recordFromProceduralParams({ ...params, generator: 'measured', uneven: 1, scatteredLight: SCATTERED }, 'record/' + name);
 
 export const BASE_GALAXY_RECORDS: readonly GalaxyLawRecord[] = [
   USUAL_SPIRAL_RECORD,
@@ -256,4 +257,7 @@ export const BASE_GALAXY_RECORDS: readonly GalaxyLawRecord[] = [
   measured(PRESETS.barred, 'barred-spiral-measured'),
   measured(PRESETS.spiral, 'usual-spiral-measured'),
   measured(PRESETS.flocculent, 'flocculent-spiral-measured'),
+  measured(PRESETS.antennae_merger, 'long-tails-measured'),
+  measured(PRESETS.dwarf_irr, 'irregular-measured'),
+  measured(PRESETS.quenched_s0, 'lenticular-measured'),
 ];

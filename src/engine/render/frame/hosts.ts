@@ -40,6 +40,7 @@ export interface Host<F> {
   prepareSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
   encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep, preserve?: boolean): Answer<void>;
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
+  clouded?(): boolean;
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
@@ -47,6 +48,7 @@ export interface Host<F> {
   destroy(): void;
   readonly reusable?: boolean;
   readonly waiting?: boolean;
+  readonly making?: boolean;
   readonly drawnRows?: number;
   readonly bytes: number;
   readonly chipMs: number | null;
@@ -129,7 +131,8 @@ export class Hosts<F> {
     for (const { host } of this.active) if (host.volumeShaderParts) {
       for (const part of host.volumeShaderParts()) parts.push(part);
     }
-    return parts;
+    const clouded = this.active.some(({ host }) => host.clouded?.());
+    return clouded ? parts : parts.map(part => part.cloudless ?? part);
   }
 
   prepare(frame: F) {
@@ -162,6 +165,7 @@ export class Hosts<F> {
 
   get reusable() { return this.active.every(part => part.host.reusable); }
   get waiting() { return this.active.some(part => part.host.waiting); }
+  get making() { return this.active.some(part => part.host.making); }
   get ready() { return this.active.some(part => part.ready); }
 
   needs(field: Need<F>) { return this.active.some(part => part.host.needs.includes(field)); }

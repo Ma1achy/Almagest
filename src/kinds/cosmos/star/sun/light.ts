@@ -30,10 +30,19 @@ function sample(um: number, weight: number) {
   const fraction = a === b ? 0 : (um - LAM[a]!) / (LAM[b]! - LAM[a]!);
   return { low: a * ANGLES, high: b * ANGLES, fraction, weight };
 }
+// source: cloud/stars-look-3 stars-close/star.py `visible`, the whole curve of the eye is summed; a node of a band speaks for the slice around it, as the bands of titanium oxide are narrower than a slice
+const SLICE_STEPS = 24;
+function slices(channel: Bands['channels'][number], z: number) {
+  const um = channel.map(([at]) => at / (1 + z)), last = um.length - 1;
+  return channel.flatMap(([, weight], i) => {
+    const below = i ? (um[i]! - um[i - 1]!) / 2 : last ? (um[1]! - um[0]!) / 2 : 0, above = i < last ? (um[i + 1]! - um[i]!) / 2 : below;
+    return below + above ? Array.from({ length: SLICE_STEPS }, (_, k) => sample(um[i]! - below + (below + above) * (k + .5) / SLICE_STEPS, weight / SLICE_STEPS)) : [sample(um[i]!, weight)];
+  });
+}
 export function lightTable(all: readonly SurfaceLight[], bands: Bands): Float32Array {
   const out = new Float32Array(all.length * ANGLES * 4);
   for (let c = 0; c < 3; c++) {
-    const samples = bands.channels[c]!.map(([um, weight]) => sample(um / (1 + bands.z), weight));
+    const samples = slices(bands.channels[c]!, bands.z);
     for (let i = 0; i < all.length; i++) {
       const { light } = all[i]!;
       for (let m = 0; m < ANGLES; m++) {

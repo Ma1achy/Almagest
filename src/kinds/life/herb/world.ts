@@ -187,6 +187,7 @@ const OUTLINES = new Map<string, HerbForm>();
 const outlineOf = (plant: PlantId, form: number): HerbForm => { const key = plant + form; let one = OUTLINES.get(key); if (!one) OUTLINES.set(key, one = { plant, form }); return one; };
 export const herb = worldKind({
   id: 'herb',
+  matter: [],
   under: ['body'],
   wanted: s => s.spheres.some(x => plantGround(x.land) || x.land?.floats && !beforeLandPlants(x.land) || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.maker === 'valley')) ? { amount: 1 } : null,
   settings: {
@@ -210,7 +211,7 @@ export const herb = worldKind({
   grows: { of: (b, one) => one ? { from: outlineOf(b.plant, one.form % FORMS), size: one.size, turn: one.turn } : null, grow: skeletonOf },
   distributed: true,
   ...meshLevels<Bed, { plant: PlantId }>({
-    version: 'herb-2', of: keyOf, scale: b => b.largest ?? 1, start: [{ corners: [24] }],
+    version: 'herb-3', of: keyOf, scale: b => b.largest ?? 1, start: [{ corners: [24] }],
     featureM: (b, l) => PLANT[b.plant].reach / 4 ** l,
     meshes: [{ names: FAR.map((_, i) => 'mesh' + (i + 1)), estimateMs: 200,
       make: (b, l) => library(b.plant, FAR[l - 1]!), compare: (a, b) => compareShoots(a, b, true) }],

@@ -18,12 +18,29 @@ function cardOf(scene: BodyScene, bands: Bands): [number, number, number] | null
     0
   )) as [number, number, number];
 }
+export const shines = ({ albedo, temperatureK }: BodyScene['spheres'][number]) => albedo === undefined && temperatureK > 0;
+// source: OURS, the inner edge of a disc or the hot deck of a brown dwarf sends some thirty times the mean light of its surface, and the meter reads up to 1.8 times its card
+const SHINE_ROOM = 32;
+function shineOf(scene: BodyScene, bands: Bands): [number, number, number] | null {
+  const hottest = Math.max(0, ...scene.spheres.filter(shines).map(({ temperatureK }) => temperatureK));
+  if (!hottest) return null;
+  return [0, 1, 2].map(c => SHINE_ROOM * bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(hottest, um, bands.z), 0)) as [number, number, number];
+}
+// source: OURS, fitted to the originals: the face of the Sun is developed brighter than a deck of 1200 K, as in stars-close approach-3 beside stars-look-3 brown
+const SHINE_KEY = { from: 1e3 as CandelaPerM2, power: 1 / 30 };
+const shineKey = (scene: BodyScene) => Math.max(1, luminance(Math.max(...scene.spheres.filter(shines).map(({ temperatureK }) => temperatureK))) / SHINE_KEY.from) ** SHINE_KEY.power;
 const starWhite = (scene: BodyScene, bands: Bands) => { const card = cardOf(scene, bands); return card && card.every(x => x > 0) ? { card } : null; };
 export const seenIn = (scene: BodyScene): LookId | undefined => scene.seenIn ?? (scene.spheres.some(s => s.albedo !== undefined) && !scene.spheres.some(s => s.hole) ? 'world' : undefined);
 export function besideLook(scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined {
   if (!scene || obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || !seenIn(scene)) return undefined;
   const film = scene.film && 'curve' in OLD_FILMS[scene.film] ? scene.film : undefined;
   return withWhite(sceneLook({ ...scene, seenIn: 'world', film }, LOOKS.world, 'world', bands)!, obs);
+}
+// source: CIE D65, the white of daylight, by which the originals show the colour of a star
+const SHINING: Look = { ...LOOKS.world, white: 6504 };
+export function shiningLook(scene: BodyScene, obs: ObsState): Look | undefined {
+  if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || !scene.spheres.some(shines)) return undefined;
+  return withWhite(SHINING, obs);
 }
 export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined => {
   const own = sceneLook(scene, lookFor(obs), obs.look, bands);
@@ -43,16 +60,16 @@ export const worldShare = (worlds: readonly WorldInView[], half: number, high: n
   return Math.max(low, ease(.04, .16, inView));
 }));
 export const groundShare = (worlds: readonly WorldInView[], half: number, high: number): number => Math.max(0, ...worlds.map(world => filled(world, half, high).low));
-export function worldMeter(scene: BodyScene | null, look: Look | undefined, bands: Bands, gain = 1): [number, number, number, number] {
+export function worldMeter(scene: BodyScene | null, look: Look | undefined, bands: Bands, gain = 1, shining = false): [number, number, number, number] {
   const film = look && filmOf(look); if (!look || !film?.curve) return [0, 0, 0, 0];
-  const card = scene && cardOf(scene, bands),
+  const card = scene && (shining ? shineOf(scene, bands) : cardOf(scene, bands)),
     m = lookMatrix(look.white),
     light = card && card.every(x => x > 0) ? m.reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, v, c) => a + v * card[c]!, 0), 0) * SR_PER_ARCSEC2 : STARLIT;
   const even = look.even ? 2 : 0,
     fixed = scene && seenIn(scene) === 'world' ? scene.greyAt !== undefined ? scene.greyAt / .18 / cardLight(scene) : scene.exposed !== undefined ? 1 / (film.card * 2 ** scene.exposed) : null : null;
   if (fixed !== null) return [light, fixed, gain, 4 + even];
   const { key, share, all }: NonNullable<OldFilm['meter']> = film.meter ?? OLD_FILMS['planet-surfaces'].meter;
-  return [light, scene?.share ?? share, key * gain, even + Number(!all)];
+  return [light, scene?.share ?? share, key * gain * (scene && shining ? shineKey(scene) : 1), even + Number(!all)];
 }
 export function cardLight(scene: BodyScene): CandelaPerM2 {
   const world = scene.spheres.find(s => s.albedo !== undefined)!; let t = 0;

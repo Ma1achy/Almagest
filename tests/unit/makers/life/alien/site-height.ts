@@ -5,7 +5,7 @@ import '../../../../../src/makers/life/alien/ossar/code';
 import { expect, it } from 'vitest';
 import { alienGlobe, globeLevel } from '../../../../../src/makers/life/alien/sites/globe';
 import { ALIENS, alienSoon, type AlienId } from '../../../../../src/makers/life/alien/sites/index';
-import { alienBall, firstSite, planetOf } from '../../../../../src/ui/search/alien-worlds';
+import { alienBall, firstSite, planetOf } from '../../../../../src/session/worlds/design/alien-worlds';
 import { AGE_CASTS, ELSE_CASTS, ageWorld, type AgeCast } from '../../../../../src/ui/search/cast-worlds';
 import { livingPlace, type LivingId } from '../../../../../src/makers/life/flora/sites/all';
 import { broadAt, deepAt, reachOf, type Maker } from '../../../../../src/makers/land/local-ground/makers';

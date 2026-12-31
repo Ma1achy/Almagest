@@ -1,5 +1,6 @@
 import type { Vector3 } from '../../../../core/math/vec';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
+import type { FilledGas } from './filled/gas';
 import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
 
 // source: shaders/ray.wgsl, the ways a nebula's gas is laid out round its star
@@ -10,9 +11,10 @@ export interface FilledShape {
   readonly form: typeof NEBULA_FORM.filled;
   readonly n: number;
   readonly m: number;
-  readonly coarse: boolean;
   readonly reach: number;
   readonly rms: number;
+  // source: shaders/filled-build.wgsl fb_whole, [O III], hydrogen, [N II] with [S II], and He II of the grid
+  readonly whole: readonly [number, number, number, number];
 }
 export interface SheetShape {
   readonly form: typeof NEBULA_FORM.sheet;
@@ -47,9 +49,10 @@ export interface DrawnNebula {
   readonly phase: Vec3;
   readonly groupsW: GasPower;
   readonly dustToGas: number;
-  readonly shape?: FilledShape | FrontShape;
+  readonly shape?: FrontShape;
   readonly map?: string;
   readonly sheet?: SheetGas;
+  readonly filled?: FilledGas;
 }
 
 export interface DrawnNebulae {

@@ -23,7 +23,7 @@ const viewForWorld = (id: string, request: BareRequest): BareRequest => {
   const overlay = overlayFor(id, request);
   return overlay ? { ...request, debug: { ...request.debug, system: overlay.marks.world } } : request;
 };
-const mayName = (id: string, level: string) => level === id || level.startsWith(id + '/');
+export const mayName = (id: string, level: string) => level === id || level.startsWith(id + '/');
 
 export class OpenWorlds {
   private worlds: (readonly [string, OpenWorld])[];

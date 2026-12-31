@@ -30,13 +30,13 @@ import {
   renderReefPictureCpu,
 } from './picture';
 import {
-  PROOF_WORLDS,
-  type ProofScenarioId,
   type WorldProofResult,
   buildWorldScenarioShot,
   runThreeWorldProof,
   runWorldProof,
 } from './proof';
+import { PROOF_WORLDS } from './sea-worlds';
+import type { ProofScenarioId } from './views';
 import {
   BENTHIC_RECORDS,
   CORAL_RECORDS,

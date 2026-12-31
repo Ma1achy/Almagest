@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { designNamed } from '../../../../src/session/worlds/design';
-import { builtDesignNames } from '../../../../src/session/worlds/design/ground';
+import { builtDesignNames } from '../../../../src/session/worlds/design/built';
 import { WORK_LIST } from '../../../../src/session/worlds/works-stage';
 import { flightTarget } from '../../../../src/session/flight/address';
 import { NONE } from '../../../../src/universe/common';

@@ -33,7 +33,7 @@ const move = (j: NamedPiece) => [j.file];
 export const giantPlan = { id: 'giants', jobs: {
   map: { estimateMs: 1100, keep: 'giant-map-1', key: (j: NamedMap) => JSON.stringify([j.name, j.radiusKm, j.steep]), move },
   piece: { estimateMs: 1100, keep: 'giant-piece-1', key: (j: NamedPiece) => j.name, move },
-  light: { estimateMs: 400, keep: 'giant-light-1', key: (j: ColumnLight) => JSON.stringify([j.name, j.channels]) },
+  light: { estimateMs: 400, keep: 'giant-light-2', key: (j: ColumnLight) => JSON.stringify([j.name, j.channels]) },
 } } satisfies Plan;
 
 export function mapLaid(j: NamedMap, reason: Reason, jobs?: Jobs, signal?: AbortSignal): Promise<Result<MapWork, FileFault>> {

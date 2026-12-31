@@ -36,6 +36,7 @@ export function patch(n: number, place: Item<Patch>['place'], blocks: readonly (
 
 export const fern = worldKind({
   id: 'fern',
+  matter: [],
   under: ['body'],
   wanted: scene => scene.spheres.some(({ land }) => plantGround(land) || !!land?.place) ? {} : null,
   settings: { amount: { default: 1, range: [0, 2], help: 'Ferns where they can grow, times what the climate would bear.' } },
@@ -85,6 +86,6 @@ export const fern = worldKind({
   row: { fixed: { seen: 'f32', blade: 'material', stalk: 'material' } },
   fixed: (p: Patch) => ({ seen: p.seenM, blade: BLADE, stalk: STALK }),
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Fern) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 }) },
-  jobs: { broad: { estimateMs: 10, of: () => LIBRARY_KEY, run: () => library(2) }, blades: { estimateMs: 30, keep: 'fern-1', of: () => LIBRARY_KEY, run: () => library(1) }, lobes: { estimateMs: 100, keep: 'fern-1', of: () => LIBRARY_KEY, run: () => library(0) } },
+  jobs: { broad: { estimateMs: 10, of: () => LIBRARY_KEY, run: () => library(2) }, blades: { estimateMs: 30, keep: 'fern-2', of: () => LIBRARY_KEY, run: () => library(1) }, lobes: { estimateMs: 100, keep: 'fern-2', of: () => LIBRARY_KEY, run: () => library(0) } },
   fields: { reads: ['land.height', 'water.level', 'climate', 'cover'] },
 });

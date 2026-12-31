@@ -155,6 +155,7 @@ const FORMS = new WeakMap<FarSet, FormKey[]>();
 const grownIn = (set: FarSet) => { let all = FORMS.get(set); if (!all) FORMS.set(set, all = formsOf(set)); return all; };
 export const farWood = worldKind({
   id: 'far-wood',
+  matter: [],
   under: ['body'],
   with: 'tree',
   settings: { amount: { default: 1, range: [0, 1], help: 'As for trees.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'As for trees.' } },
