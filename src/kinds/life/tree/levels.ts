@@ -11,7 +11,7 @@ const names = (name: string, from: number, to: number) =>
 
 export const SPRAYS = 96;
 export const treeLevels = meshLevels<Tree, FormKey>({
-  version: 'tree-5', of: t => t.form, scale: t => t.size,
+  version: 'tree-6', of: t => t.form, scale: t => t.size,
   start: [{ corners: [24, 0, 6 * SPRAYS] }], whole: 4,
   // source: tree/index.ts nominal crown and shoot errors and declared mesh bytes.
   featureM: (t, level) => level < 4

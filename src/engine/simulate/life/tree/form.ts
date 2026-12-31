@@ -12,7 +12,7 @@ import { projection } from '../../surface/measure';
 import { facesOf } from '../../solid/geometry/bodies';
 import type { Faces } from '../../../run/things/solid';
 import { sharedMesh } from '../../surface/level/mesh';
-import type { Skin } from '../../../../makers/life/flora/bark';
+import { grownOver, type Skin } from '../../../../makers/life/flora/bark';
 import { TREES } from '../../../../makers/life/flora/trees/all';
 import { skinOf } from '../../../../makers/life/flora/trees/bark';
 import type { Made } from '../../../../makers/shared/records/things';
@@ -330,5 +330,6 @@ function makeTimber(k: FormKey, level: number): Made {
     o = WOODS[level - 1]!,
     skins = new Map<number, Skin>(),
     M = wood(f.S, f.K, WOOD, o.level, { fine: o.fine, top: 3.2, cut: o.cut, seed: 40 + k.stand, skin: (k.weathered ? checked : barkOf)(k.species, 40 + k.stand), note: (i, s) => skins.set(i, s) }, new Mesh());
-  return { index: triangles(M), words: corners(M, i => { const s = skins.get(i); return s ? [s.furrow, s.crust, s.moss, 1] : [0, 0.25, 0, 0]; }) };
+  const { moss = 0, lichen = 0 } = k.weathered ? {} : f.S.bark, bare = (i: number) => grownOver([M.p.a[3 * i]!, M.p.a[3 * i + 1]!, M.p.a[3 * i + 2]!], M.q.a[3 * i + 2]!, moss, lichen, 40 + k.stand);
+  return { index: triangles(M), words: corners(M, i => { const s = skins.get(i) ?? bare(i); return [s.furrow, s.crust, s.moss, 1]; }) };
 }
