@@ -45,8 +45,11 @@ fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let up = dot(n, it.up);
   if (h.part == 1u) {
     var m = mat_at(tree.leaf, p, n, fp, Cause(0.0, h.own, up, 0.2));
-    let rib = select(0.0, 1.0 - smoothstep(0.0, 0.08, abs(h.uv.x - 0.5)), it.level > 3u);
-    m.shade *= (0.8 + 0.4 * h.own) * (1.0 + 0.3 * rib * clamp(1.0 - fp / 0.004, 0.0, 1.0));
+    let shown = select(0.0, leaf_shown(corner_span), it.level > 3u);
+    let uv = vec2f(2.0 * h.uv.x - 1.0, h.uv.y);
+    leaf_marks = leaf_marked(u32(tree.veins.x), tree.veins.y, tree.veins.z, uv, h.p + 31.0 * tree.own, shown);
+    m.n = leaf_quilted(m.n, uv, shown);
+    m.shade *= 0.8 + 0.4 * h.own;
     m.open *= 0.25 + 0.75 * h.edge;
     return m;
   }

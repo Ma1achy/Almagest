@@ -159,6 +159,7 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
   pixelAcrossM = acrossM;
   pixelDownM = downM;
   let fp = max(length(acrossM), length(downM));
+  corner_span = max(length(dpdx(c.wear.xy)), length(dpdy(c.wear.xy)));
   corner_sky = c.sky;
   let m = KIND_matter(it, Hit(c.p, n, c.wear.xy, c.item.z, c.wear.z, c.wear.w), fp);
   let skin = matter_skin(m);

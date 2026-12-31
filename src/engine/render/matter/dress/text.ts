@@ -1,5 +1,7 @@
 import frontWgsl from '../../../../core/physics/light/front.wgsl?raw';
 import { substance } from '../../../../core/physics/matter/substances/index';
+import leafWgsl from './leaf.wgsl?raw';
+import noiseWgsl from './noise.wgsl?raw';
 import wgsl from './pass.wgsl?raw';
 import builtWgsl from './built.wgsl?raw';
 import stuffWgsl from './stuff.wgsl?raw';
@@ -8,7 +10,9 @@ import isleWgsl from './isle.wgsl?raw';
 import seabedWgsl from './seabed.wgsl?raw';
 import smallWgsl from './small.wgsl?raw';
 
-export const oldWgsl = `const OLD_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);
+export const leafDressWgsl = `${noiseWgsl}\n${leafWgsl}`;
+export const oldWgsl = `${leafDressWgsl}
+const OLD_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);
 ${wgsl}
 fn old_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn old_v(o: u32) -> vec3f { return vec3f(old_f(o), old_f(o + 1u), old_f(o + 2u)); }

@@ -2,52 +2,6 @@
 struct OldMat { kind: u32, vein: u32, tex: u32, refl: vec3f, tran: vec3f, rough: f32, f0: f32, nv: f32, bump: f32, moss: f32, spot: f32, lichen: f32, emit: vec3f }
 struct Dressed { refl: vec3f, tran: vec3f, n: vec3f, rough: f32 }
 
-fn old_hash(x: i32, y: i32, z: i32) -> f32 {
-  return f32(lattice_star(u32(x), u32(y), u32(z), 0u) & 0xffffffu) / 8388608.0 - 1.0;
-}
-fn old_noise(p: vec3f) -> f32 {
-  let c = floor(p);
-  let t = p - c;
-  let w = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
-  let i = vec3i(c);
-  let a = mix(mix(old_hash(i.x, i.y, i.z), old_hash(i.x + 1, i.y, i.z), w.x), mix(old_hash(i.x, i.y + 1, i.z), old_hash(i.x + 1, i.y + 1, i.z), w.x), w.y);
-  let b = mix(mix(old_hash(i.x, i.y, i.z + 1), old_hash(i.x + 1, i.y, i.z + 1), w.x), mix(old_hash(i.x, i.y + 1, i.z + 1), old_hash(i.x + 1, i.y + 1, i.z + 1), w.x), w.y);
-  return mix(a, b, w.z);
-}
-fn old_fbm(p0: vec3f, n: i32) -> f32 {
-  var p = p0;
-  var a = 0.5;
-  var s = 0.0;
-  for (var i = 0; i < n; i++) { s += a * old_noise(p); a *= 0.5; p = vec3f(p.x * 1.6 + p.y * 1.2 + 3.7, p.y * 1.6 - p.x * 1.2 + 1.3, p.z * 2.0 + 5.1); }
-  return s;
-}
-fn old_h1(i: i32, s: i32) -> f32 {
-  return f32(lattice_star(u32(i), u32(s), 0u, 0u) & 0xffffffu) / 16777216.0;
-}
-fn old_sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
-fn old_smooth(a: f32, b: f32, x: f32) -> f32 { let t = old_sat((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
-struct OldBasis { a: vec3f, b: vec3f }
-fn old_basis(n: vec3f) -> OldBasis {
-  let s = select(-1.0, 1.0, n.z >= 0.0);
-  let a = -1.0 / (s + n.z);
-  let b = n.x * n.y * a;
-  return OldBasis(vec3f(1.0 + s * n.x * n.x * a, s * b, -s * n.x), vec3f(b, s + n.y * n.y * a, -n.y));
-}
-fn old_cells(x: f32, y: f32) -> f32 {
-  let i = floor(x);
-  let j = floor(y);
-  var a = 9.0;
-  var b = 9.0;
-  for (var q = -1; q < 2; q++) { for (var p = -1; p < 2; p++) {
-    let u = i + f32(p);
-    let v = j + f32(q);
-    let dx = u + 0.5 + 0.45 * old_noise(vec3f(u * 7.31 + 0.5, v * 5.17 + 0.5, 1.5)) - x;
-    let dy = v + 0.5 + 0.45 * old_noise(vec3f(u * 7.31 + 0.5, v * 5.17 + 0.5, 8.5)) - y;
-    let d = dx * dx + dy * dy;
-    if (d < a) { b = a; a = d; } else if (d < b) { b = d; }
-  } }
-  return sqrt(b) - sqrt(a);
-}
 fn old_block(x: f32, y: f32, s: i32) -> vec4f {
   let i = i32(floor(x));
   let j = i32(floor(y));
@@ -195,33 +149,10 @@ fn old_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f, f
         let k = 0.11 * m.nv;
         n = normalize(n + ab.a * (k * old_noise(vec3f(u * 11.0, v * 5.0, 3.0))) + ab.b * (k * old_noise(vec3f(u * 11.0, v * 5.0, 9.0))));
       } else if (m.vein > 0u) {
-        let mid = pow(1.0 - min(abs(u) / 0.05, 1.0), 2.0);
-        var side = 0.0;
-        if (m.vein == 1u) { let q = (v - 0.32 * abs(u)) * m.nv; side = old_smooth(0.86, 1.0, abs(q - floor(q) - 0.5) * 2.0) * old_smooth(1.0, 0.6, abs(u)); }
-        else if (m.vein == 2u) { let q = u * m.nv; side = old_smooth(0.6, 1.0, abs(q - floor(q) - 0.5) * 2.0) * 0.6; }
-        else { let a = atan2(abs(u), v + 0.02) * m.nv; side = old_smooth(0.9, 1.0, abs(a - floor(a) - 0.5) * 2.0); }
-        let w = old_sat(mid + 0.45 * side);
-        var net = 0.0;
-        if (m.vein != 2u) { net = old_smooth(0.16, 0.02, old_cells(u * 9.0, v * 24.0)) * (1.0 - w); }
-        tran *= 1.0 - 0.05 * net;
-        refl *= 1.0 + 0.03 * net;
-        refl = mix(refl, min(refl * 1.45 + vec3f(0.02), max(vec3f(0.30, 0.34, 0.22), refl)), 0.6 * w);
-        tran *= 1.0 - 0.5 * w;
-        let b = old_noise(vec3f(u * 9.0, v * 30.0, 0.5));
-        refl *= 1.0 + 0.10 * b;
-        tran *= 1.0 + 0.10 * b;
-        if (m.spot > 0.0) {
-          let e = min(u * u, 1.0) * 0.30 + 0.22 * v * v;
-          let sick = 0.5 + 0.5 * old_noise(p * 2.7);
-          let k = 0.62 * old_noise(p * 41.0) + 0.38 * old_noise(p * 97.0) + e;
-          let t = old_smooth(1.0 - m.spot * (0.5 + sick), 1.16 - m.spot * (0.5 + sick), k);
-          let y = m.spot * old_sat(old_noise(p * 9.0) + 0.2);
-          refl *= vec3f(1.0 + 0.7 * y, 1.0 + 0.22 * y, 1.0);
-          tran *= vec3f(1.0 + 0.5 * y, 1.0 + 0.1 * y, 1.0);
-          refl = mix(refl, vec3f(0.15, 0.088, 0.035), 0.8 * t);
-          tran = mix(tran, vec3f(0.05, 0.02, 0.004), 0.8 * t);
-        }
-        n = normalize(n + ab.a * (0.10 * old_noise(vec3f(u * 5.0, v * 16.0, 3.0))) + ab.b * (0.10 * old_noise(vec3f(u * 5.0, v * 16.0, 9.0))));
+        let marks = leaf_marked(m.vein, m.nv, m.spot, uv, p, 1.0);
+        refl = leaf_sent(refl, marks);
+        tran = leaf_through(tran, marks);
+        n = leaf_quilted(n, uv, 1.0);
       }
     }
     case 2u: {

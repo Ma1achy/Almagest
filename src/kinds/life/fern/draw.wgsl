@@ -23,6 +23,13 @@ fn fern_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let row = fern_read(it.row);
   let n = normalize(h.n);
   var m = mat_at(select(row.stalk, row.blade, h.part == 1u), h.p, n, fp, Cause(0.0, h.own, dot(n, it.up), 0.2));
+  if (h.part == 1u && it.level > 0u) {
+    // source: living-ground/plants.ts mats dark, four veins and no spots
+    let shown = leaf_shown(corner_span);
+    let uv = vec2f(2.0 * h.uv.x - 1.0, h.uv.y);
+    leaf_marks = leaf_marked(1u, 4.0, 0.0, uv, h.p, shown);
+    m.n = leaf_quilted(m.n, uv, shown);
+  }
   m.shade *= 0.8 + 0.4 * h.own;
   m.open *= 0.3 + 0.7 * h.edge;
   return m;
