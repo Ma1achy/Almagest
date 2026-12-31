@@ -269,9 +269,9 @@ fn waterUnderAir(frame: u32) -> bool {
   return false;
 }
 
-fn clr_focus_slope(slot: u32, atM: vec2f, footprintM: f32) -> vec2f {
-  let path = waterPaths[slot];
-  return wavePatch(path.anchors, atM, footprintM).slope;
+fn clr_focus_surface(slot: u32, atM: vec2f, footprintM: f32) -> vec3f {
+  let sea = wavePatch(waterPaths[slot].anchors, atM, footprintM);
+  return vec3f(sea.slope, sea.spread);
 }
 
 // source: Born and Wolf ray tubes, projected solar diameter and camera pixel set the footprint.

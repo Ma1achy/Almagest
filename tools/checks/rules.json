@@ -9,7 +9,6 @@
  {"rule":"dev-only","key":"src/ui/verbs.mjs"},
  {"rule":"falloff","key":"src/engine/render/camera/shaders/senses.wgsl: return e * pass_ * skin.x * (rough * max(nl, 0.05) + min(lobe, vec3f(40.0)) * max(nl, 0.0)) / max(di"},
  {"rule":"falloff","key":"src/engine/render/camera/shaders/sensor.wgsl: e += excess / (dist * dist + 1.0);"},
- {"rule":"falloff","key":"src/engine/render/clear/focus.wgsl: let pixelSr = footprintM * footprintM / (depthM * depthM);"},
  {"rule":"falloff","key":"src/engine/render/clear/grains.wgsl: let density = (cellM * cellM * cellM) / ((4.0 / 3.0) * CLR_PI * radiusM * radiusM * radiusM);"},
  {"rule":"falloff","key":"src/engine/render/light/lens/shaders/medium.wgsl: gradient = gradient - offset * (mass / (distance * distance * distance));"},
  {"rule":"falloff","key":"src/engine/simulate/matter/families/finish.wgsl: variance += (1.0 - f * f) * rise * rise / (widthM * widthM);"},
