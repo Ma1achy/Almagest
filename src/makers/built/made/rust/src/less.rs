@@ -122,12 +122,13 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
         if !flat(&key) {
             for (c, p) in key.iter().zip(t.0) {
                 let held = faces.entry(*c).or_default();
+                let full = held.len() >= MOST_FACES;
                 match held.iter_mut().find(|f| f.body == *b && dot(f.way, n) > 0.7) {
                     Some(f) => {
                         f.sum = [0, 1, 2].map(|k| f.sum[k] + p[k]);
                         f.many += 1.0
                     }
-                    None if held.len() >= MOST_FACES => {}
+                    None if full => {}
                     None => held.push(Face { body: *b, way: n, sum: p, many: 1.0 }),
                 }
             }
@@ -139,6 +140,24 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
             own.is_some_and(|own| faces[c].iter().any(|f| f.body == other && dot(f.way, n) > 0.5 && f.high(n) > own))
         };
         faces[&key[0]].iter().any(|f| f.body != b && key.iter().all(|c| over(c, f.body)))
+    };
+    let mut stuffs: HashMap<[i32; 3], Vec<(u16, f32)>> = HashMap::new();
+    for t in &all {
+        let held = stuffs.entry(at([0, 1, 2].map(|k| (t.0[0][k] + t.0[1][k] + t.0[2][k]) / 3.0), cell)).or_default();
+        match held.iter_mut().find(|(stuff, _)| *stuff == t.3) {
+            Some((_, skin)) => *skin += area(&t.0),
+            None => held.push((t.3, area(&t.0))),
+        }
+    }
+    let most = |key: &[[i32; 3]; 3], own: u16| {
+        let mut sum: Vec<(u16, f32)> = vec![(own, 0.0)];
+        for (stuff, skin) in key.iter().filter_map(|c| stuffs.get(c)).flatten() {
+            match sum.iter_mut().find(|(s, _)| s == stuff) {
+                Some((_, all)) => *all += skin,
+                None => sum.push((*stuff, *skin)),
+            }
+        }
+        sum.iter().fold((own, 0.0), |a, b| if b.1 > a.1 { *b } else { a }).0
     };
     let mut seen: HashMap<[[i32; 3]; 3], Vec<(usize, [f32; 3], f32)>> = HashMap::new();
     let mut out: Vec<Tri> = vec![];
@@ -155,6 +174,18 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
             continue;
         }
         let p = key.map(|c| best[&c].0);
+        // source: OURS, leaves and twigs smaller than two cells show as the one mass they make, in the stuff that has most skin there
+        if long < 2.0 * cell {
+            key.sort();
+            let held = seen.entry(key).or_default();
+            if held.is_empty() {
+                let c = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+                let l = dot(c, c).sqrt().max(1e-30);
+                held.push((out.len(), [0.0; 3], f32::INFINITY));
+                out.push((p, [c.map(|x| x / l); 3], t.2, most(&key, t.3)))
+            }
+            continue;
+        }
         let n = facing(&t);
         // source: OURS, of two layers that lie on each other the outer one shows
         if under(&key, b, n) {
@@ -165,7 +196,7 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
         let made = (p, t.1, t.2, if twin { t.3 | HAS_BACK_SKIN } else { t.3 });
         key.sort();
         let held = seen.entry(key).or_default();
-        match held.iter_mut().find(|old| dot(old.1, n) > 0.0) {
+        match held.iter_mut().find(|old| dot(old.1, n) > 0.0 || old.2 == f32::INFINITY) {
             None => {
                 held.push((out.len(), n, out_by));
                 out.push(made)
@@ -265,6 +296,19 @@ mod tests {
         let bare = less(hull.clone(), 0.13).iter().filter(|t| t.3 & !HAS_BACK_SKIN == 0).count();
         hull.extend(skins(0.01, 1.0, 1).into_iter().map(|t| (t.0.map(|p| [p[0] + 0.48, p[1], p[2] * 0.01 + 0.5]), t.1, t.2, t.3)));
         assert_eq!(less(hull, 0.13).iter().filter(|t| t.3 & !HAS_BACK_SKIN == 0).count(), bare)
+    }
+
+    #[test]
+    fn a_crown_seen_from_afar_has_the_stuff_of_its_leaves() {
+        let mut crown = vec![];
+        for i in 0..4000 {
+            let u = |k: usize| ((i * [12_9898, 78_233, 37_719][k] + 7) % 1000) as f32 / 1000.0;
+            let (p, size, stuff) = ([u(0), u(1), u(2)], if i % 40 == 0 { 0.012 } else { 0.03 }, if i % 40 == 0 { 0 } else { 1 });
+            crown.push(([p, [p[0] + size, p[1], p[2]], [p[0], p[1] + size, p[2] + size]], [[1.0, 0.0, 0.0]; 3], [[0.0; 2]; 3], stuff))
+        }
+        let few = less(crown, 0.13);
+        assert!(few.len() > 50);
+        assert!(few.iter().all(|t| t.3 == 1), "{}", few.iter().filter(|t| t.3 != 1).count())
     }
 
     #[test]
