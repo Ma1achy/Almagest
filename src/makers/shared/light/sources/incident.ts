@@ -94,7 +94,7 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
       const edge = seen.visibleShare && horizonSine?.(unit(sub(lamp.positionM, observerPositionM)));
       const local = edge ? defaultContactOcclusion.visibility({ ...query, horizonSine: edge }) : seen;
       const sun: Vector3 = [...local.effectiveDirection], directNmgy: Vector3 = [0, 0, 0];
-      const zenithCosine = dot(normal, sun);
+      const zenithCosine = dot(normal, sun), skyCosine = slabCosine(dot(normal, unit([...seen.effectiveDirection])));
       // source: inverse square dilution from the body centre to the ground sample.
       const relative = (len(lamp.positionM) / len(sub(lamp.positionM, observerPositionM))) ** 2;
       for (const { index, band, fluxNmgy, weight } of lamp.channels) {
@@ -103,7 +103,7 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
           const air = lightAnswer(airTakes({ ...column, zenithCosine }, band));
           if (!air.ok) return air;
           directNmgy[index]! += flux * air.value.letThrough;
-          skyNmgy[index]! += flux * seen.visibleShare * slabCosine(zenithCosine) * air.value.spread;
+          skyNmgy[index]! += flux * seen.visibleShare * skyCosine * air.value.spread;
           if (path) {
             const vertical = lightAnswer(airTakes(column, band));
             if (!vertical.ok) return vertical;

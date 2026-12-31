@@ -95,8 +95,7 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   let through = pow(beam.xyz, vec3f(density));
   let sky = spread.xyz * (1.0 - through) / max(vec3f(1e-7), 1.0 - beam.xyz);
   // source: makers/shared/light/adapters/air.ts slabCosine, a square metre of flat air takes the beam by the sine of its height
-  let falls = max(0.05, elevation);
-  return Shaft(sun, radius, flux * through, visible, flux * visible * falls * sky, beam.w, trans, scatter);
+  return Shaft(sun, radius, flux * through, visible, flux * visible * max(0.05, elevation) * sky, beam.w, trans, scatter);
 }
 
 // source: single scattering along an exponential air column, Cornette-Shanks phase function
