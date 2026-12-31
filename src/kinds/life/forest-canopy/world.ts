@@ -20,8 +20,8 @@ import { formsOf, handOverM, readyTrees, treesIn, treeTally, type FarSet, type S
 import { tallOf } from '../../../engine/simulate/life/tree/height';
 export { HAND } from '../../../engine/simulate/life/tree/sown';
 
-export const BLADES = 600, SOME = [40, 200, BLADES] as const;
-const TRUNK = 12, BLOB = 24;
+export const BLADES = 600, SOME = [6, 160, 40, 200, BLADES] as const, GROWN = 2;
+const TRUNK = 12;
 export const FORMS_VERSION = '495afe6b91d0';
 const HEAD = 4, FORM = 8, BLADE = 6, LEAVES = 5;
 
@@ -149,8 +149,10 @@ export function* grownForms(set: FarSet): Generator<void, Made> {
 
 export const library = (set: FarSet): Made => atOnce(grownForms(set));
 
+const outlineOf = (species: string) => { const { H, D, R, base, lai } = TREES[species]!; return { crown: [base, R / H ** 1.5, D / H ** 2] as const, lai }; };
 const leafKeys = Array.from({ length: LEAVES }, (_, i) => `leaf${i}`);
-const OFF = [0.1, 0.0137, 0.0061, 0.0035] as const;
+// source: a crown by its outline alone is as far off with many sprays as with few, so that a grown one stands before it as soon as it is there
+const OFF = [0.1, 0.0999, 0.0137, 0.0061, 0.0035] as const;
 const FORMS = new WeakMap<FarSet, FormKey[]>();
 const grownIn = (set: FarSet) => { let all = FORMS.get(set); if (!all) FORMS.set(set, all = formsOf(set)); return all; };
 export const farWood = worldKind({
@@ -166,9 +168,9 @@ export const farWood = worldKind({
   heightM: (wood, tree) => tree?.tallM ?? wood.tallM,
   grows: { of: (wood, tree) => tree ? { from: grownIn(wood.set)[tree.far]!, size: tree.size, turn: [0, 0, Math.sin(tree.turn / 2), Math.cos(tree.turn / 2)] } : null, grow: (k: FormKey) => skeletonOf(grownOf(k)) },
   rangeM: w => [w.fromM, w.seenM || (w.gather === 1 ? gatherM(w.tallM) : Infinity)],
-  levels: OFF.map((share, l) => ({ error: (w: Wood) => ({ lengthM: share * w.tallM, light: 0.01 }), bytes: () => l ? 5e5 : 0, ...l ? { corners: TRUNK + 6 * SOME[l - 1]!, needs: { job: 'forms' } } : { corners: TRUNK + BLOB } })),
-  row: { fixed: { open: 'f32', seen: 'f32', gather: 'u32', silica: 'f32', bark: 'material', foot: 'material', ...Object.fromEntries(leafKeys.map(k => [k, 'material' as const])) as Record<'leaf0' | 'leaf1' | 'leaf2' | 'leaf3' | 'leaf4', 'material'> } },
-  fixed: (w: Wood) => ({ open: 1 - w.bare, seen: w.seenM, gather: w.gather, silica: w.set.weathered?.silicaM ?? 0, bark: matterIn(w.set).ridge, foot: matterIn(w.set).crust, ...Object.fromEntries(leafKeys.map((k, i): [string, MaterialRow] => [k, matterIn(w.set, w.turned[i] ?? w.turned[0]!).leaf])) }) as never,
+  levels: OFF.map((share, l) => ({ error: (w: Wood) => ({ lengthM: share * w.tallM, light: 0.01 }), bytes: () => l < GROWN ? 0 : 5e5, corners: TRUNK + 6 * SOME[l]!, ...l >= GROWN && { needs: { job: 'forms' } } })),
+  row: { fixed: { crown: 'vec3f', lai: 'f32', open: 'f32', seen: 'f32', gather: 'u32', silica: 'f32', bark: 'material', foot: 'material', ...Object.fromEntries(leafKeys.map(k => [k, 'material' as const])) as Record<'leaf0' | 'leaf1' | 'leaf2' | 'leaf3' | 'leaf4', 'material'> } },
+  fixed: (w: Wood) => ({ ...outlineOf(w.set.species), open: 1 - w.bare, seen: w.seenM, gather: w.gather, silica: w.set.weathered?.silicaM ?? 0, bark: matterIn(w.set).ridge, foot: matterIn(w.set).crust, ...Object.fromEntries(leafKeys.map((k, i): [string, MaterialRow] => [k, matterIn(w.set, w.turned[i] ?? w.turned[0]!).leaf])) }) as never,
   piece: { row: { fixed: { at: 'vec3f', turn: 'f32', size: 'f32', tall: 'f32', what: 'u32' } }, values: (t: FarTree) => ({ at: t.at, turn: t.turn, size: t.size, tall: t.tallM, what: (t.far | Math.round(255 * t.own) << 8 | t.leaf << 16 | Math.round(t.more * 31) << 20) >>> 0 }) },
   jobs: { forms: { estimateMs: 7000, keep: FORMS_VERSION, of: (w: Wood) => w.set, run: library, steps: grownForms } },
   fields: { reads: ['land.height', 'water.level', 'climate', 'cover'] },

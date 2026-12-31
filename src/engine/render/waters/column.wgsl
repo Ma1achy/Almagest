@@ -121,7 +121,7 @@ fn waterCornerRow(first: u32, weights: vec3f, row: u32) -> vec4f {
 fn waterRelative(first: u32, view: PictureView) -> vec3f {
   let high = volume_store[first + WATER_HIGH].xyz;
   let low = volume_store[first + WATER_LOW].xyz;
-  return ((high - view.origin) + (low - view.residual) - view.shift * view.back) * view.metres;
+  return (apart(high, low, view.origin, view.residual, view.spare) - view.shift * view.back) * view.metres;
 }
 
 struct BedPlace { atPx: vec2f, overM: f32, wet: bool }
@@ -402,8 +402,12 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   waterPaths[slot].cursorM = toM;
   let midM = path.cursorM + 0.5 * distanceM;
   // source: cloud/ocean-2 views.rs nets, the net of light is drawn on a bed and by an eye in the water; from above its many knots along one ray are their mean
-  var focus = 1.0;
-  if (path.below) { focus = waterFocus(slot, midM); }
+  let onBed = last && !(path.below && path.exits) && surface_grid[path.hit].x == toM && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0));
+  var focuses = vec2f(1.0);
+  for (var i = 0u; i < 2u; i++) {
+    if ((i == 0u && path.below) || (i == 1u && onBed)) { focuses[i] = waterFocus(slot, select(midM, toM, i == 1u)); }
+  }
+  let focus = focuses.x;
   var density = 1.0;
   // source: OURS, from above the water its waves break up the light of single grains
   if (path.below && path.grain.z > 0.0 && path.cursorM < 2.0 * path.grain.y * compose_cfg.focalPx) {
@@ -441,9 +445,8 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     let window = water_window(w, path.eye, select(sky, vec3f(0.0), handed), path.radiusRad, path.iceTransmission);
     seen = water_join(seen, WaterSeen(window, select(vec3f(0.0), water_window_share(w, path.eye), handed)));
   }
-  if (last && !leaving && surface_grid[path.hit].x == toM && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {
-    let bedFocus = waterFocus(slot, toM);
-    let illumination = water_down(w, path.iceTransmission, bedFocus);
+  if (onBed) {
+    let illumination = water_down(w, path.iceTransmission, focuses.y);
     var ratio = illumination / max(vec3f(1e-30), water_below_beam(w, 1.0));
     if (path.below) {
       let depthM = max(0.0, path.eyeDepthM + toM * dot(w.up, path.eye));

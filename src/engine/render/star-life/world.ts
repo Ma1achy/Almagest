@@ -1,7 +1,7 @@
-import { attemptAsync, succeeded, unhandled } from '../../../core/result';
-import { heard } from '../../../core/workers/spawn';
+import { failed, succeeded, unhandled } from '../../../core/result';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
-import { placeKey, placeParts, touches, type PlaceParts } from '../../../universe/address/place-key';
+import { placeKey, placeParts, type PlaceParts } from '../../../universe/address/place-key';
+import { Readings, type Watch } from '../../../universe/address/readings';
 import { catalogueAddress } from '../../../universe/catalogue/address';
 import { places } from '../../../universe/systems/orbits/orbit';
 import type { Moment } from '../../../universe/time/clock';
@@ -14,7 +14,7 @@ import type { FlatScene, FlatSpace } from '../debug-picture/scene';
 import type { OpenWorld, WorldAsk, WorldHost } from '../level/open-world';
 import type { GroundBody } from '../level/system';
 import type { Cell, WorldLevel } from '../level/world';
-import { recordOfLived, systemRecordFromHost, type PetrovaSystemRecord } from './record';
+import { recordOfLived, STAR_LIFE_LASTS, systemRecordFromHost, type PetrovaSystemRecord } from './record';
 
 export type StarLifeViewMode = 'petrova' | 'petrova-line-only' | 'light';
 
@@ -27,15 +27,6 @@ export interface StarLifeSpaceEntry {
 
 export interface StarLifeSpace extends FlatSpace {
   readonly starLife?: StarLifeSpaceEntry[];
-}
-
-interface PendingStar {
-  readonly address: string;
-  readonly place: PlaceParts;
-  readonly moment: Moment;
-  used: boolean;
-  stops: (() => void)[];
-  answer?: Answer<PetrovaSystemRecord | null>;
 }
 
 interface StarLifeCell extends Cell {
@@ -68,18 +59,14 @@ function isBenignAbsence(error: AnswerFault): boolean {
 }
 
 export function starLifeWorld(host: WorldHost): OpenWorld {
-  const pending = new Map<string, PendingStar>();
   const drawn = new Map<string, PetrovaSystemRecord>();
   const faults = new Set<string>();
   let changed = false;
   let lastAsk: WorldAsk | undefined;
 
-  function forget(entry: PendingStar): void {
-    pending.delete(entry.address);
-    for (const stop of entry.stops) stop();
-  }
-
-  async function readStar(entry: PendingStar): Promise<Answer<PetrovaSystemRecord | null>> {
+  async function readStar(asked: PlaceAsked, watch: Watch): Promise<Answer<PetrovaSystemRecord | null>> {
+    const place = placeParts(asked.address);
+    if (!place.ok) return failed({ kind: 'nothing-there', address: asked.address, what: 'a star' });
     const [living, ages, magnetism] = await Promise.all([
       host.take('star-life'),
       host.take('ages'),
@@ -88,31 +75,19 @@ export function starLifeWorld(host: WorldHost): OpenWorld {
     if (!living.ok) return living;
     if (!ages.ok) return ages;
     if (!magnetism.ok) return magnetism;
-    const onMove = (moved: readonly string[]) => {
-      if (pending.get(entry.address) === entry && touches(moved, entry.address)) {
-        forget(entry);
-        changed = true;
-        host.wake();
-      }
-    };
-    if (pending.get(entry.address) === entry) {
-      for (const face of [living.value, ages.value, magnetism.value]) {
-        if (face.moved) entry.stops.push(face.moved(onMove));
-      }
-    }
-    const asked: PlaceAsked = { address: entry.address, moment: entry.moment };
-    const starOnlyKey = placeKey({ galaxy: entry.place.galaxy, star: entry.place.star });
+    for (const face of [living.value, ages.value, magnetism.value]) watch(face);
+    const starOnlyKey = placeKey({ galaxy: place.value.galaxy, star: place.value.star });
     const [faceAns, hostAns, datedAns] = await Promise.all([
       living.value.of(asked),
-      catalogueHost(ages.value, magnetism.value, asked, entry.place),
-      ages.value.of({ address: starOnlyKey, moment: entry.moment }),
+      catalogueHost(ages.value, magnetism.value, asked, place.value),
+      ages.value.of({ address: starOnlyKey, moment: asked.moment }),
     ]);
     if (!faceAns.ok) return faceAns;
     if (!hostAns.ok) return hostAns;
     if (!hostAns.value) return succeeded(null);
     let orbitAngleAtEpochRad: number | undefined;
     if (datedAns.ok && datedAns.value.system && faceAns.value.sourceWorld && hostAns.value.starId) {
-      const positions = places(datedAns.value.system.system, entry.moment);
+      const positions = places(datedAns.value.system.system, asked.moment);
       const starPos = positions.get(hostAns.value.starId);
       const quarryPos = positions.get(faceAns.value.sourceWorld.id);
       if (starPos && quarryPos) {
@@ -120,11 +95,11 @@ export function starLifeWorld(host: WorldHost): OpenWorld {
       }
     }
     const built = systemRecordFromHost({
-      address: entry.address,
+      address: asked.address,
       host: hostAns.value,
       face: faceAns.value,
       orbitAngleAtEpochRad,
-      epoch: entry.moment,
+      epoch: asked.moment,
       lineFilter: PETROVA_FILTER,
     });
     if (!built.ok) {
@@ -139,29 +114,11 @@ export function starLifeWorld(host: WorldHost): OpenWorld {
     return succeeded(built.value);
   }
 
-  async function load(entry: PendingStar): Promise<void> {
-    const result = await attemptAsync(
-      () => readStar(entry),
-      (why): AnswerFault => ({ kind: 'not-loaded', face: 'star-life', why: String(why) }),
-    );
-    if (pending.get(entry.address) !== entry) return;
-    entry.answer = result.ok ? result.value : result;
-    changed = true;
-    host.wake();
-  }
-
-  function requestEntry(address: string, place: PlaceParts, moment: Moment): PendingStar {
-    let entry = pending.get(address);
-    if (!entry) {
-      entry = { address, place, moment, used: true, stops: [] };
-      pending.set(address, entry);
-      heard(load(entry), 'Star life at ' + address);
-    }
-    entry.used = true;
-    if (entry.answer && !entry.answer.ok && !isBenignAbsence(entry.answer.error)) {
-      faults.add(JSON.stringify(entry.answer.error));
-    }
-    return entry;
+  const readings = new Readings<PetrovaSystemRecord | null>({ face: 'star-life', lasts: STAR_LIFE_LASTS, read: readStar, wake() { changed = true; host.wake(); } });
+  function recordAt(address: string, moment: Moment) {
+    const answer = readings.at({ address, moment });
+    if (answer && !answer.ok && !isBenignAbsence(answer.error)) faults.add(JSON.stringify(answer.error));
+    return answer?.ok ? answer.value : null;
   }
 
   function attachScene(out: FlatScene, scene: BodyScene, mode: StarLifeViewMode, moment: Moment, fallbackGalaxy: string): void {
@@ -174,8 +131,7 @@ export function starLifeWorld(host: WorldHost): OpenWorld {
       const address = placeKey(place);
       const parsed = placeParts(address);
       if (!parsed.ok || !parsed.value.star) continue;
-      const entry = sphere.life ? undefined : requestEntry(address, parsed.value, moment);
-      const record = sphere.life ? recordOfLived(address, sphere.life) : entry?.answer?.ok ? entry.answer.value : null;
+      const record = sphere.life ? recordOfLived(address, sphere.life) : recordAt(address, moment);
       if (!record) continue;
       const lineFilter = mode === 'petrova-line-only' ? { ...record.lineFilter, lineOnly: true } : record.lineFilter;
       const fullRecord = lineFilter === record.lineFilter ? record : { ...record, lineFilter };
@@ -196,20 +152,17 @@ export function starLifeWorld(host: WorldHost): OpenWorld {
       drawn.clear();
       faults.clear();
       const mode = viewModeOf(request.debug.system, request.picture);
-      for (const entry of pending.values()) {
-        if (!mode || !entry.used || request.time !== entry.moment) forget(entry);
-        entry.used = false;
-      }
+      readings.begin(!!mode);
     },
     news: () => changed,
     get late() {
-      return [...pending.values()].filter(entry => entry.used && !entry.answer).map(entry => entry.address);
+      return readings.late;
     },
     get faults() {
       return [...faults];
     },
     get held() {
-      return { pending, drawn };
+      return { readings, drawn };
     },
     about: key => drawn.get(key),
     levels(ask): Record<string, WorldLevel<Cell>> {
@@ -222,8 +175,7 @@ export function starLifeWorld(host: WorldHost): OpenWorld {
           const body = parent as GroundBody;
           if (body.ring || body.sphere.albedo !== undefined || body.sphere.hole || !body.place?.star) return;
           const address = placeKey(body.place);
-          const entry = body.sphere.life ? undefined : requestEntry(address, body.place, eye.time);
-          const record = body.sphere.life ? recordOfLived(address, body.sphere.life) : entry?.answer?.ok ? entry.answer.value ?? undefined : undefined;
+          const record = (body.sphere.life ? recordOfLived(address, body.sphere.life) : recordAt(address, eye.time)) ?? undefined;
           yield { address, body, record };
         },
         size({ body, record }) {

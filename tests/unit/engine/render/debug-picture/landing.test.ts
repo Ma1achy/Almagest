@@ -47,7 +47,7 @@ it('leaves a seeded ground, returns to the same vertices and makes no patch agai
   expect(second).toEqual(first);
 });
 
-it('grows a patch out of its parent by its size in the picture, whatever the hour, and gives its room back on leaving', async () => {
+it('grows a patch without texels out of its parent by its size in the picture, whatever the hour, and gives its room back on leaving', async () => {
   const { FlatGround, patchMesh } = await import('../../../../../src/session/things/ground');
   const { nodeFields } = await import('../../../../../src/engine/render/matter/surface/soil');
   const radiusM = 6.4e6;
@@ -57,7 +57,7 @@ it('grows a patch out of its parent by its size in the picture, whatever the hou
     waters: new Float32Array((SIDE + 1) ** 2).fill(level), warmthK: undefined, rainMYear: undefined,
   });
   const maker: PageMaker<Patch> = { stop() {}, ask(job, done) { done(page(job.level), 0); } };
-  const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, radiusM, () => {}, maker);
+  const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4, planet: { giant: {} } } as never, radiusM, () => {}, maker);
   const from = (upKm: number) => ({ eye: [0, 0, 6400 + upKm], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 100, widthPx: 800, heightPx: 600 }) as GroundBody['view'] & {};
   const look = (upKm: number) => {
     const view = from(upKm);

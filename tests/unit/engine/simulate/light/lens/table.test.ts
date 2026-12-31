@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paths } from '../../../../../../src/core/physics/light/bent-paths';
+import { paths } from '../../../../../../src/core/physics/light/lens/bent-paths';
 import { RayTable } from '../../../../../../src/engine/simulate/light/lens/mass/table';
 
 const table = (r: number) => new RayTable(Float32Array.from(paths(r, 256, 128).all), r);

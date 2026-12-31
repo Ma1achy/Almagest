@@ -5,6 +5,7 @@ import type { Skin } from '../../../../../src/engine/render/matter/light';
 import base from '../../../../../src/engine/render/matter/base.wgsl?raw';
 import leaf from '../../../../../src/engine/render/matter/light/leaf.wgsl?raw';
 import pass from '../../../../../src/engine/render/matter/light/pass.wgsl?raw';
+import { rgbStuffsWgsl } from '../../../../../src/engine/render/matter/compose';
 import { substanceFloats } from '../../../../../src/engine/render/matter/table';
 import { runReference } from '../../../helpers/native';
 
@@ -25,6 +26,7 @@ fn substance_row(row: u32) -> SubstanceRow {
   return SubstanceRow(substances[o].xyz, substances[o].w, substances[o + 1u].xyz, substances[o + 1u].w,
     substances[o + 2u].xyz, substances[o + 2u].w, substances[o + 3u].xyz, substances[o + 3u].w);
 }
+${rgbStuffsWgsl()}
 ${leaf}
 ${pass.slice(0, pass.indexOf('// source: cloud/space-builders'))}
 ${pass.slice(pass.indexOf('fn surface_skin('), pass.indexOf('fn mirror_grow'))}

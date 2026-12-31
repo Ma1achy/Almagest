@@ -70,6 +70,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     selection.ground = ground;
     universe.nearby = new NearbySystems(systemFaces(clock), how, () => { wake(); });
     worlds.start();
+    heard(worlds.ahead('systems'), 'The kinds of bodies of a star system');
   };
   let standFault: string | undefined;
   let openingTileFault: { address: Parameters<EndlessWeb['prime']>[0]; message: string } | undefined;

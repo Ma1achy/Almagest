@@ -22,7 +22,7 @@ export const observed = {
 };
 
 export interface Shot { readonly eye: Vector3; readonly at: Vector3; readonly fov: number; readonly up?: Vector3; /** The width of a ray over its length, where the picture has fewer rays than pixels. */ readonly cone?: number }
-export interface Open { readonly matter: GalaxyMatter; readonly colour: Float32Array; readonly tree: FlatTree; readonly chip: TreeOnChip; readonly cells: GalaxyCells; nebulae?: readonly Float32Array[] }
+export interface Open { readonly matter: GalaxyMatter; readonly colour: Float32Array; readonly tree: FlatTree; readonly chip: TreeOnChip; readonly cells: GalaxyCells; nebulae?: readonly Float32Array[]; clouded?: boolean }
 
 export function openGalaxy(ctx: GalaxyStructureContext, side: number): Open {
   const matter = galaxyMatter(ctx, side), data = { structureCtx: ctx };
@@ -88,7 +88,8 @@ export function draw(open: Open, shot: Shot, width: number, height: number, edit
   gal_noise_reads = 0u;
   neb_none();
   galOpen(0u, at.x, at.y, at.z, ask[3].xyz, d, start, stop, ${(shot.cone ?? 1 / focal).toExponential()}, fract(ask[1].w + f32(lattice_weather(id.x, id.y, 0u, 7u) & 0xffffu) / 65536.0));
-  gal_rays[0].nebulae = at.w;
+  gal_rays[0].nebulae = ${open.clouded ? 'at.w + DARK_CLOUDS_ROWS' : 'at.w'};
+  gal_rays[0].darkClouds = ${open.clouded ? 'at.w' : '0u'};
   let part = galGo(0u, 1e30, true);
   let ray = gal_rays[0];
   let i = 4u * (id.y * ${width}u + id.x);

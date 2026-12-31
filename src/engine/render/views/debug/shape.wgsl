@@ -11,7 +11,7 @@ struct Selection { size: vec2f, pointer: vec2f, channel: vec4f }
 @group(0) @binding(4) var<uniform> selection: Selection;
 @group(0) @binding(5) var<storage, read> normals: array<f32>;
 
-fn edgeOf(a: Point, b: Point) -> vec3f { return difference(b.high, b.low, a.high, a.low); }
+fn edgeOf(a: Point, b: Point) -> vec3f { return apart(b.high, b.low, a.high, a.low, views[a.frame].spare); }
 fn inView(v: View, n: vec3f) -> vec3f { return vec3f(dot(v.right, n), -dot(v.down, n), dot(v.back, n)); }
 fn faceOf(first: u32) -> vec3f {
   let a = vertices[first];

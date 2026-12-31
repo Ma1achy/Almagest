@@ -14,6 +14,7 @@ import { PC_PER_KM, childFrame } from '../../../../core/physics/frames/coordinat
 import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../../../makers/cosmos/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../../../universe/time/scene-frames';
 import { thinAir } from '../../../../makers/land/planet-sites/air';
+import { AIR } from '../../../../makers/land/surfaces/air';
 import { AU_M, SUN_RADIUS_M, type BodyScene } from '../../../../engine/simulate/worlds/scene';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { JUPITER, WORLDS as LIVING, airOf, type Planet } from '../../../../makers/land/planet-sites/living/record';
@@ -78,6 +79,8 @@ const atmosphereOf = (planet: Planet) => ({ air: airOf(planet)!, gases: planet.g
 const atmospheres = {
   earth: atmosphereOf(SEA), dusty: atmosphereOf({ ...SEA, haze: 0.1, hazeKind: 'dust' }),
   titan: atmosphereOf(TAR), thick: atmosphereOf(DIM), mars: { air: thinAir, gases: LIVING.dry.gases },
+  // source: planet-surfaces air.ts, a clear day on Mars, the depth of its dust straight up
+  'clear mars': { air: { ...thinAir, dust: { ...thinAir.dust, depth: AIR.mars!.mie * AIR.mars!.hm } }, gases: LIVING.dry.gases },
 };
 // source: makers/land/terrain/landforms/water/channels/scenes.ts (ior); K
 const METHANE = { index: 1.28, freezes: 90.7 };
@@ -95,7 +98,7 @@ export function landScene(v: LandView): BodyScene {
   const from = (p: Vector3, s = 1) => at.map((x, i) => x + s * p[i]!) as Vector3;
   const site = siteOf(v.made), lakes = site?.wet && site.air === 'titan' ? { planet: { ...TAR, gravity: w.g, clouds: 'off' as const, rivers: false, water: 0, liquid: METHANE } } : null, sea = !lakes && ( geologyOf(v.made)?.geology === 'terra' || v.made === 'earth' || site?.wet);
   const atmosphere = site?.air ? atmospheres[site.air]
-    : sortOf(v.made) === 'mars' || geologyOf(v.made)?.geology === 'rust' ? atmospheres.mars
+    : sortOf(v.made) === 'mars' ? atmospheres['clear mars'] : geologyOf(v.made)?.geology === 'rust' ? atmospheres.mars
     : geologyOf(v.made)?.geology === 'terra' || sortOf(v.made) === 'earth' || v.made === 'first-earth' ? atmospheres.earth : undefined;
   const trace = site && !atmosphere && hasCloud(site.site) ? { pressurePa: 1e-7, temperatureK: 15000 * 0.04 * w.g / gasConstantJMolK, molarKg: 0.04, rayleighM2: 1e-31, dust: { ...thinAir.dust, depth: 0 } } : undefined;
   const giant = v.id === 'io-day' ? [jupiterAt('giant', from, v.fwd, v, 4.217e8)] : [];

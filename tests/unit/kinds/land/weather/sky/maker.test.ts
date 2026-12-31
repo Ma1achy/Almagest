@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { dot, unit, type Vector3 } from '../../../../../../src/core/math/vec';
 import { succeeded } from '../../../../../../src/core/result';
 import type { Core } from '../../../../../../src/kinds/land/weather/core';
-import { directionOn, GLOBE_WIDE, veilAloft, weatherGlobe } from '../../../../../../src/kinds/land/weather/sky/globe';
+import { deckAloft, directionOn, GLOBE_WIDE, veilAloft, weatherGlobe } from '../../../../../../src/kinds/land/weather/sky/globe';
 import { SkyMaker } from '../../../../../../src/kinds/land/weather/sky/maker';
 import type { SkyPlan } from '../../../../../../src/kinds/land/weather/sky/plan';
 import type { Waters } from '../../../../../../src/makers/land/waters/gives';
@@ -66,4 +66,21 @@ it('moistens the air aloft and lets it condense where the page has a veil of ice
   expect(at(moist, 5, 2)).toBeGreaterThan(10 * at(dry, 5, 2));
   expect(at(moist, 4, 2)).toBeGreaterThan(at(dry, 4, 2));
   expect(at(moist, 4, 7)).toBe(at(dry, 4, 7));
+});
+
+it('moistens the middle air where the page has a deck, and takes the rain that this would bring from its storms', () => {
+  const levels = [0.1, 0.5, 1].map(deckAloft);
+  for (let i = 1; i < levels.length; i++) {
+    expect(levels[i]!.humidity).toBeGreaterThan(levels[i - 1]!.humidity);
+    expect(levels[i]!.condensedPerS).toBeGreaterThan(levels[i - 1]!.condensedPerS);
+  }
+  const under = (sheets: object[]) => valueOf(weatherGlobe({ at: (spot: Spot) => { const air = valueOf(weather.at(spot, 'sustained')); return succeeded({ ...air, sky: { ...air.sky, sheets } }); } } as unknown as Weather, waters)).history;
+  const clear = under([]), decked = under([{ cover: 0.9, baseM: 4000, iceShare: 0 }]), places = GLOBE_WIDE ** 2 / 2, first = 1 + 7 * places;
+  // source: rust/src/weather.rs, the fifth of nine layers holds the middle deck, humidity is the fifth field and condensation the sixth
+  const mean = (values: Float32Array, field: number, layer: number) => values.subarray(first + (field * 9 + layer) * places, first + (field * 9 + layer + 1) * places).reduce((sum, x) => sum + x, 0) / places;
+  expect(mean(decked, 4, 4)).toBeGreaterThan(mean(clear, 4, 4));
+  expect(mean(decked, 5, 4)).toBeGreaterThan(mean(clear, 5, 4));
+  expect(mean(decked, 4, 7)).toBe(mean(clear, 4, 7));
+  const rain = (values: Float32Array) => values.subarray(1 + places, 1 + 2 * places).reduce((sum, x) => sum + x, 0);
+  expect(rain(decked)).toBeLessThan(rain(clear));
 });

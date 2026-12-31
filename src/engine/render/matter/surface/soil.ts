@@ -74,6 +74,14 @@ export function soilRows({ pointsM, names, shares, radiusM, datum }: GroundSampl
   return words;
 }
 
+export function movedRows(grid: GroundSamples) {
+  const from = grid.rows!, fields = new Float32Array(4 * grid.pointsM.length);
+  for (let n = 0; n < grid.pointsM.length; n++) fields.set(nodeFields(from, n), 4 * n);
+  const rows = soilRows(grid, fields);
+  rows.set(from.subarray(ROCK_AT - HEADER, ROCK_AT - HEADER + ROCK_WORDS), ROCK_AT - HEADER);
+  return rows;
+}
+
 export function nodeFields(rows: Uint32Array, index: number) {
   const start = rows.byteOffset + 4 * (FACETS * FACET_WORDS + NODE_WORDS * index + 8);
   return new Float32Array(rows.buffer, start, 4);

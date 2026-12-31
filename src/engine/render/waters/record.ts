@@ -5,11 +5,11 @@ import type { Waters } from '../../../makers/land/waters/gives';
 import { latticeSizeM, modesAt } from '../../../makers/land/waters/sea/wave-modes';
 import type { Answer } from '../../../universe/address/faces';
 import { PARTICLE_DESIGNS } from '../../../makers/shared/particles/designs';
-import { phase, rate, type Moment } from '../../../universe/time/clock';
+import { phase, rate, seconds, type Moment } from '../../../universe/time/clock';
 import { bubbleRows, scatteringPerM } from '../../../makers/land/waters/light/bubbles';
-import type { RippleTiles } from '../../../makers/land/sea/ripples';
+import { rippleTiles, type RippleTiles } from '../../../makers/land/sea/ripples';
 import { drawnOut } from './foam/drawn-out';
-import { rippleRows, shortWaves } from './surface/ripples';
+import { RIPPLE_ROWS, rippleRows, shortWaves } from './surface/ripples';
 import { hems } from './hems';
 import { clipWet } from './shore-clip';
 import type { WaterTile } from './tile';
@@ -20,6 +20,7 @@ export interface WaterVertex {
 }
 
 const DEPTH_WORD = 3;
+const SEA_HEAD = 2 + RIPPLE_ROWS;
 const MODES_DRAWN = 48;
 // source: the smallest footprint a reading takes every mode at, far under the shortest wave of wave-modes.ts, 0.14 m
 const EVERY_WAVE_M = 0.02;
@@ -32,6 +33,7 @@ export interface PageWaves {
   readonly longestM: number;
   readonly moment: Moment;
   readonly slopeVariance: number;
+  readonly radPerS: readonly number[];
   readonly rows: readonly (readonly [number, number, number, number])[];
   readonly bubbles: readonly (readonly [number, number, number, number])[];
   readonly ripples: RippleTiles;
@@ -65,11 +67,24 @@ function wavesAt(water: Waters, moment: Moment, originM: Vector3): Answer<PageWa
   const turning = local.map(m => 2 * Math.PI / Math.hypot(m.eastPerM, m.northPerM) >= breaksM ? m.radPerS : 0);
   const farSpread = local.reduce((sum, m) => sum + 0.5 * (m.eastPerM ** 2 + m.northPerM ** 2) * m.ampM ** 2,
     Math.max(0, wave.totalSlopeVariance - drawn));
-  return succeeded({ originM, east, north, longestM, farSpread, moment, slopeVariance: wave.totalSlopeVariance, ripples: ripples.value, rows: [
+  return succeeded({ originM, east, north, longestM, farSpread, moment, slopeVariance: wave.totalSlopeVariance, radPerS: local.map(m => m.radPerS), ripples: ripples.value, rows: [
     [...east, Math.max(0, wave.totalSlopeVariance - drawn)], [...north, local.length], ...lying.value,
     ...local.map(m => [m.eastPerM, m.northPerM, m.ampM, m.phaseRad] as const),
     ...Array.from({ length: Math.ceil(local.length / 4) }, (_, i) => [0, 1, 2, 3].map(j => turning[4 * i + j] ?? 0) as [number, number, number, number]),
   ], bubbles: liquidRecord ? [...bubbleRows(liquidRecord, column.optics.matter), [...scatteringPerM(liquidRecord, column.optics.matter), wave.significantHeightM] as const] : [] });
+}
+
+/** The same waves at another moment of the clock, so that they run on while a new reading of their water is under way. */
+export function wavesOn(waves: PageWaves, moment: Moment): PageWaves {
+  if (moment === waves.moment) return waves;
+  const { rows, radPerS } = waves, sinceS = seconds(moment - waves.moment);
+  return { ...waves, moment, ripples: rippleTiles(waves.ripples.gravityMS2, moment), rows: rows.map((row, i) => {
+    const turning = i < SEA_HEAD ? undefined : radPerS[i - SEA_HEAD];
+    if (turning === undefined) return row;
+    // source: makers/land/waters/sea/wave-modes.ts evaluateCornerModes, the phase of a wave falls as it runs
+    const phaseRad = row[3] - turning * sinceS;
+    return [row[0], row[1], row[2], phaseRad - 2 * Math.PI * Math.round(phaseRad / (2 * Math.PI))] as const;
+  }) };
 }
 
 // source: OURS, a corner is one place for every tile that meets there, and so are its waves; a thousandth of a millimetre on the greatest world

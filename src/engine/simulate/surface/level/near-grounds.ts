@@ -1,6 +1,10 @@
 import { mapNote, waitsForMap } from '../../../../makers/land/planet-sites/living/ground/relief';
 import { systemFrames, type BodyScene } from '../../worlds/scene';
-import { GROUND_MAP } from '../../../run/fields/near';
+import { GROUND_MAP, worldFor } from '../../../run/fields/near';
+import { finestLevel } from '../../../../core/math/geometry/cube';
+import type { Vector3 } from '../../../../core/math/vec';
+import { groundHeight, type Land } from '../../../../makers/land/planet-sites/land/ground/relief';
+import { waitsForPlace } from '../../../../makers/land/planet-sites/made/placed';
 import type { ItemFrames } from '../../../run/things/items';
 import type { Jobs } from '../../../run/jobs/queue';
 import type { AnyKind } from '../../../run/things/kind';
@@ -9,9 +13,18 @@ import { cellLevel, closestGround, type NearGround, type Placer } from '../../..
 import type { Chosen } from '../../../run/things/index';
 import { groundOf } from '../frame';
 
+// source: a place says its own ground before the globe about it is held, and an eye taken for as high as the place stands has no small plant in reach
+const heights = new WeakMap<Land, (d: Vector3) => number>();
+function placeHeight(land: Land | undefined, radiusM: number): ((d: Vector3) => number) | undefined {
+  if (!land?.place || waitsForPlace(land)) return undefined;
+  const known = heights.get(land) ?? groundHeight(worldFor(land, radiusM), finestLevel(radiusM));
+  heights.set(land, known);
+  return known;
+}
+
 export function nearGrounds(scene: BodyScene, now: ItemFrames, kinds: readonly AnyKind[], chosen: Chosen, jobs: () => Jobs) {
   const on = kinds.filter(k => chosen[k.with ?? k.id]), most = Math.max(0, ...on.flatMap(k => k.place?.layers.map(l => l.reachM) ?? []));
-  const { solid: solids } = systemFrames(scene);
+  let solids: ReturnType<typeof systemFrames>['solid'] | undefined;
   const grounds = scene.spheres.flatMap((b): NearGround[] => {
     const frame = groundOf(scene, b.id), at = now.in(frame);
     if (!at || b.albedo === undefined || Math.hypot(...at.eye) * at.metres > b.radiusM + most + 3e4) return [];
@@ -19,7 +32,10 @@ export function nearGrounds(scene: BodyScene, now: ItemFrames, kinds: readonly A
       if (waitsForMap(b.land, b.radiusM)) return [];
       const note = mapNote(b.land, b.radiusM); if (note) jobs().know(GROUND_MAP, note.map, note);
     }
-    const l = Math.hypot(...at.eye), solid = solids.find(x => x.ground.id === frame), highM = solid && 'height' in solid && solid.height && l > 0 ? Math.round(solid.height(at.eye.map(x => x / l) as [number, number, number]) * at.metres) : 0;
+    const l = Math.hypot(...at.eye), up = at.eye.map(x => x / l) as Vector3;
+    const placed = placeHeight(b.land, b.radiusM), solid = placed ? undefined : (solids ??= systemFrames(scene).solid).find(x => x.ground.id === frame);
+    const height = placed ?? (solid && 'height' in solid ? solid.height : undefined);
+    const highM = height && l > 0 ? Math.round(height(up) * at.metres) : 0;
     return [{ body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number], highM }];
   });
   return { on, grounds };

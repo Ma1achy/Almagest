@@ -10,7 +10,7 @@ import glitter from '../clear/glitter.wgsl?raw';
 import attenuation from '../clear/attenuation.wgsl?raw';
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import srgb from '../shaders/srgb.wgsl?raw';
-import flat from '../debug-picture/pass.wgsl?raw';
+import { flat } from '../debug-picture/code';
 import fresnel from '../../../core/physics/light/fresnel.wgsl?raw';
 import beckmann from '../../../core/physics/light/within/beckmann.wgsl?raw';
 import erf from '../../../core/math/integration/erf.wgsl?raw';

@@ -78,6 +78,12 @@ function lnuOf(row: ArrayLike<number>, nu: number) {
   return SOLAR_LNU * (um > um1 ? row[last]! * (um1 / um) ** 2 : lerpAt(lnUm, row, Math.log(um)));
 }
 
+/** Light in erg/s/Hz of a million suns' worth (in R) of stars still in the gas they light. */
+export function embeddedStars(): (nu: number) => number {
+  const row = mixedRow(sed.scrubber.star_cont, [{ population: 5, lum1e6LsunR: 1, logAge: NEBULA_LOG_AGE, logZ: 0 }]);
+  return nu => lnuOf(row, nu);
+}
+
 // source: OURS, a line as an even band, narrower than any window that asks for one
 const LINE_LN = 2e-4;
 export const LINE_NUS: readonly number[] = LINE_SHARE[0]![0]!.flatMap(([um]) => [-.51, -.49, .49, .51].map(at => nuOfUm(um) * Math.exp(at * LINE_LN)));

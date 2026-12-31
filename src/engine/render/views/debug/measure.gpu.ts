@@ -4,7 +4,7 @@ import { compiled, renderPipeline } from '../../gpu/pipelines.gpu';
 import type { FlatHost } from '../../debug-picture/pass.gpu';
 import type { FlatRows } from '../../debug-picture/rows';
 import { NEAR_M } from '../../debug-picture/view';
-import flat from '../../debug-picture/pass.wgsl?raw';
+import { flat } from '../../debug-picture/code';
 import readings from './reading.wgsl?raw';
 import code from './shape.wgsl?raw';
 import { shapeViews } from './shape.dev';

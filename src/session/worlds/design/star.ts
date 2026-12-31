@@ -47,7 +47,7 @@ const caged = (name: string, eye: Vector3, at: Vector3, acrossDeg: number): Star
   ({ name, of: { compact: 'pulsar-wind' }, in: 'parsec', eye: scale(eye, CAGE), at: scale(at, CAGE), acrossDeg, aspect: 16 / 9 });
 const sunward = (from: number): Vector3 => scale(unit([1, .2, .12]), from);
 
-// source: cloud/stars-look-3 stars-look/scenes.py, cloud/disc-volume-4 disc-volume/shots.py (VIEWS), cloud/compact-look-4 compact-look/scenes3.py (VIEWS3)
+// source: cloud/stars-look-3 stars-look/scenes.py, cloud/disc-volume-4 disc-volume/shots.py (VIEWS), cloud/compact-look-4 compact-look/scenes3.py (VIEWS3) and star3.py
 const STARS: Readonly<Record<string, StarDesign>> = {
   'star-sun': { name: 'Sun', of: { compact: 'sun' }, in: 'radius', eye: sunward(7), acrossDeg: 22, aspect: 1 },
   'star-sun-ejection': { name: 'Sun throwing out gas', of: { compact: 'sun-ejection' }, in: 'radius', eye: sunward(30), acrossDeg: 28, aspect: 1.5 },
@@ -70,7 +70,15 @@ const STARS: Readonly<Record<string, StarDesign>> = {
   'star-pulsar-nebula': caged('Pulsar nebula', scale(VIEWED, 4.2), [0, 0, 0], 43),
   'star-pulsar-nebula-edge': caged('Pulsar nebula from its edge', add(scale(BESIDE, 1.02), JET, .25), add(scale(JET, .62), VIEWED, -.12), 68),
   'star-pulsar-nebula-inside': caged('Inside a pulsar nebula', add(add(scale(VIEWED, -.3), BESIDE, .42), JET, .1), add(scale(BESIDE, -.5), JET, .18), 84),
+  'star-neutron': { name: 'Neutron star with a hot spot and a crescent', of: { compact: 'pulsar-j0030' }, in: 'radius', eye: orbit(6.2, 54, 0), acrossDeg: 48, aspect: 16 / 9 },
+  'star-neutron-crust': { name: 'Neutron star with a wound-up field', of: { compact: 'neutron-star-crust' }, in: 'radius', eye: orbit(6.2, 78, 38), acrossDeg: 48, aspect: 16 / 9 },
+  'star-magnetar-flare': { name: 'Magnetar after a giant flare', of: { compact: 'magnetar-flare' }, in: 'radius', eye: orbit(9.5, 72, 100), at: [0, 0, .15], acrossDeg: 62, aspect: 16 / 9 },
+  'star-nova-shell': { name: 'Shell of a nova a century old', of: { compact: 'nova-shell' }, in: 'parsec', eye: [0, -.35, .08], acrossDeg: 43, aspect: 16 / 9 },
   'hole-thin-5': disc('Thin disc from five degrees above it', 'thin', 4.5e10, 1e-4, 60, 85, 48),
+  'hole-thin-0': disc('Thin disc from above', 'thin', 4.5e10, 1e-4, 75, 4, 46),
+  'hole-opaque-0': disc('Opaque disc from above', 'opaque', 4.5e10, 6e-4, 75, 4, 46),
+  'hole-thin-in': disc('Inside the thin disc', 'thin', 4.5e10, 1e-4, 8.5, 80, 95),
+  'hole-thin-far': disc('Thin disc from far away', 'thin', 4.5e10, 1e-4, 900, 72, 24),
   'hole-thin-30': disc('Thin disc from thirty degrees above it', 'thin', 4.5e10, 1e-4, 75, 60, 44),
   'hole-opaque-5': disc('Opaque disc from five degrees above it', 'opaque', 4.5e10, 6e-4, 60, 85, 48),
   'hole-opaque-30': disc('Opaque disc from thirty degrees above it', 'opaque', 4.5e10, 6e-4, 75, 60, 44),

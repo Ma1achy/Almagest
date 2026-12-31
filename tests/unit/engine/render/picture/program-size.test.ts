@@ -5,6 +5,8 @@ import { airPart } from '../../../../../src/engine/render/volume/air/part';
 import { galaxyPart } from '../../../../../src/engine/render/volume/galaxies/part';
 import { waterPart } from '../../../../../src/engine/render/waters/part';
 import { sheetPart } from '../../../../../src/kinds/cosmos/ring/sheets/part';
+import { ringWorldPart } from '../../../../../src/kinds/built/ring-world/part';
+import { studioPart } from '../../../../../src/kinds/built/studio/part';
 import { giantPart } from '../../../../../src/kinds/land/planet/giants/globe/part';
 import { programSize } from './program-size';
 
@@ -20,14 +22,16 @@ const BUDGET: Readonly<Record<string, readonly [Space, readonly VolumeShaderPart
   // source: OURS, relief that called its height from seven places had 7 115 lines and took SwiftShader over 4 GB
   'rings': ['body', [sheetPart], 4_800, 500],
   'a giant with rings': ['body', [giantPart, sheetPart], 8_000, 560],
+  'a ring world': ['body', [ringWorldPart], 8_000, 560],
+  'a studio': ['body', [studioPart], 8_000, 560],
   'air, clouds and water': ['body', [airPart, waterPart], 50_000, 950],
 };
 
-it.each(Object.entries(BUDGET))('keeps the program of %s in its budget, with eight storage buffers', (_, [space, parts, lines, branches]) => {
+it.each(Object.entries(BUDGET))('keeps the program of %s in its budget, with seven storage buffers', (_, [space, parts, lines, branches]) => {
   const code = composeCode(parts, space), size = programSize(code, 'composeTile');
   expect(size.inlined).toBeLessThan(lines);
   expect(size.branches).toBeLessThan(branches);
-  expect(code.match(/var<storage/g)).toHaveLength(8);
+  expect(code.match(/var<storage/g)).toHaveLength(7);
   for (const other of ['fn galGo', 'fn airInterval']) expect(code.includes(other)).toBe(parts.some(({ modules }) => modules.some(code => code.includes(other))));
 });
 

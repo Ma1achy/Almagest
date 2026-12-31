@@ -203,6 +203,12 @@ export class OpenGalaxies implements Galaxies {
     this.seeking.set(name, pending);
     return pending;
   }
+  placeOfWish(wish: GalaxyWish): string | undefined {
+    const name = wishName(wish), found = this.found.get(name);
+    if (!found && !this.seeking.has(name)) heard(this.seek(name, wish), 'The home of a design');
+    return found?.ok ? keyOf(found.value) : undefined;
+  }
+
   get sought() { return [...this.seeking.keys()]; }
 
   axes(key: string) {

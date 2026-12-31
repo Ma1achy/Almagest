@@ -16,7 +16,7 @@ import type { ArcMagneticField, Vec3 } from '../../../makers/life/star-life/grow
 import { PcgGenerator } from '../../../makers/life/star-life/random';
 import { evaluateHostSuitability, type StarHost } from '../../../makers/life/star-life/spread/host';
 import type { StarLived } from '../../simulate/worlds/scene';
-import { phase, rate, type Moment } from '../../../universe/time/clock';
+import { phase, rate, SECOND, type Moment } from '../../../universe/time/clock';
 
 export { seededStarArcField };
 
@@ -71,6 +71,9 @@ export interface PetrovaSystemRecord {
 }
 
 const lived = new WeakMap<StarLived, StarLifeFace>(), records = new WeakMap<StarLived, PetrovaSystemRecord>();
+// source: ESTIMATE, the line of a star follows its record from an epoch, and its cells breed over months
+export const STAR_LIFE_LASTS: Moment = 86400n * SECOND;
+
 export function faceOfLived(life: StarLived): StarLifeFace {
   let face = lived.get(life);
   if (!face) {

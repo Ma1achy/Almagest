@@ -9,8 +9,9 @@ import { addressedMaker, type GroundSource } from '../../kinds/land/planet/land/
 import { ParentPages } from '../../kinds/land/planet/land/page/parents';
 import { madeBytes } from '../../engine/run/memory/buffers';
 import { existingWork } from '../../engine/run/jobs/index';
-import { COVERED_AT, edgedPages, nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
-import { overCornerM, windowRelief } from '../../engine/render/ground/relief';
+import { COVERED_AT, edgedPages, movedRows, nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
+import { BOUNDS_WORDS, cornerSheet, isPainted, type Sheet } from '../../engine/render/ground/relief';
+import { AgreedGround } from '../../kinds/land/planet/land/ground/agreed';
 import { refineGrid } from '../../engine/run/level/refine';
 import { groundSamples } from '../../kinds/land/planet/land/page/samples';
 import type { GroundSamples } from '../../engine/render/matter/gives';
@@ -57,8 +58,8 @@ export function pageRequest(land: Land, radiusM: number, name: PageName, depthBa
 
 export interface GroundDelivery { land: Land; radiusM: number; name: PageName; page: Page | Patch }
 const TOGETHER = 64;
-// source: ground.test.ts, 0.4 ms a page, so a frame lends at most some 6 ms of them
-const LENT_AT_ONCE = 16;
+// source: a place is first drawn from its form, then with its climate or coarse, and last as it was solved
+const STAGES = ['form', 'climate', 'coarse', undefined] as const;
 
 export type { Patch };
 
@@ -97,7 +98,8 @@ export class FlatGround {
   private readonly relief: boolean;
   private readonly footM: number;
   private readonly heights: Heights;
-  private readonly lent = new Uint8Array(KEPT);
+  private readonly texels = new Uint8Array(KEPT);
+  private readonly agreed?: AgreedGround;
   private readonly bare = new Uint8Array(KEPT);
   private readonly blending = new Map<number, GroundSamples & { pointsM: Vec3[] }>();
   private readonly shares = new Float32Array(KEPT);
@@ -107,6 +109,7 @@ export class FlatGround {
   private readonly points: Vec3[][] = [];
   private readonly parents = new ParentPages();
   private readonly samples: (GroundSamples & { pointsM: Vec3[] } | undefined)[] = [];
+  private readonly bases: (GroundSamples & { pointsM: Vec3[] } | undefined)[] = [];
   private readonly costs = new Float64Array(KEPT);
   private readonly sizes = new Uint32Array(KEPT);
   private readonly guesses = new Map<number, object>();
@@ -136,6 +139,7 @@ export class FlatGround {
     private readonly maker: PageMaker<Page | Patch>, readonly depthBar?: number, source?: GroundSource) {
     if (source) this.maker = addressedMaker(source, withGroundStar(source, maker));
     this.relief = land.made ? siteGridOnly(land) && !cragSite(land.made) : !land.planet?.giant;
+    if (this.relief) this.agreed = new AgreedGround(this.table, radiusM);
     this.uneven = unevenOf(land, radiusM);
     const lowestM = endsOf(land, radiusM).bottom, texelsM = texelKm(radiusM / 1000)(0) * 1000;
     // source: twice the width of a face's texel, below the ball that stands for a face and the sag of its chords
@@ -200,14 +204,11 @@ export class FlatGround {
       this.heights.low[slot] = bounds.low; this.heights.high[slot] = bounds.high;
       const pointsM = patchMesh(radiusM, name, page);
       const own = groundSamples(this.land, radiusM, name, page, pointsM);
-      this.lent[slot] = 0;
-      const relief = own.relief ?? this.lend(slot, name, page);
-      if (own.relief) this.lent[slot] = name.level;
-      const fine = { ...own, pointsM, relief };
-      // a new page begins as the page above shows the ground at this moment
-      const above = previous < 0 && relief ? this.shownAbove(slot, name, page) : undefined;
-      const shown = previous >= 0 ? this.blending.get(slot) ?? this.samples[slot] : above && { ...fine, relief: above };
-      const fading = this.terms.begin(slot, shown, fine, view, nowS);
+      this.texels[slot] = Number(!!own.relief);
+      const fine = { ...own, pointsM };
+      if (this.agreed) this.agreed.put(slot, name.level, previous < 0, this.store(name, page, fine), nowS);
+      const shown = previous >= 0 ? this.blending.get(slot) ?? this.samples[slot] : undefined;
+      const fading = !this.agreed && this.terms.begin(slot, shown, fine, view, nowS);
       this.arrivals++;
       this.bare[slot] = Number(!!bare);
       this.fields[slot] = 'heightM' in page ? page : undefined;
@@ -215,6 +216,7 @@ export class FlatGround {
       this.shares[slot] = 1;
       if (previous < 0) this.fresh.add(slot);
       this.mesh(slot, fading && shown ? shown : fine);
+      if (this.agreed) this.bases[slot] = fine;
     }
     answers.length = 0;
     answers.push(...waiting);
@@ -241,12 +243,17 @@ export class FlatGround {
       }
     }
     const radiusKm = radiusM / 1000, widthKm = texelKm(radiusKm), shown: GroundPatch[] = [], lacking: GroundPatch[] = [];
-    this.blend(pages, view, blended ? texelPx : 0);
-    this.bytes -= this.parents.bytes;
-    this.parents.fit(pages, table, this.under, this.samples, this.blending);
-    this.bytes += this.parents.bytes;
-    this.lower(pages, widthKm);
-    if (this.renew(pages, view, nowS)) this.wake();
+    if (this.agreed) {
+      const stood = pages.filter(({ slot }) => slot >= 0);
+      under.cover(stood, slot => table.above(slot), slot => { const { i, j } = table.nameOf(slot); return (i & 1) + 2 * (j & 1); });
+      this.agreed.settle(stood.map(({ slot, name }) => ({ slot, name, covered: under.covered[slot]! })), view, nowS, (slot, sheet) => { this.lay(slot, sheet); });
+    } else {
+      this.blend(pages, view, blended ? texelPx : 0);
+      this.bytes -= this.parents.bytes;
+      this.parents.fit(pages, table, this.under, this.samples, this.blending);
+      this.bytes += this.parents.bytes;
+      this.lower(pages, widthKm);
+    }
     if (this.whole) this.wish(pages, view, new Set(waiting.map(({ name }) => nameKey(name))));
     else this.askRoots(view.focalPx);
     for (const { name, slot } of pages) {
@@ -264,7 +271,7 @@ export class FlatGround {
 
   /** What stands on each page that a view reads. */
   private here(): GroundHere {
-    const { heights, lent, fields } = this;
+    const { heights, texels, fields } = this;
     const heightKm = ({ slot, name }: Read) => {
       if (slot >= 0) return (heights.low[slot]! + heights.high[slot]!) / 2;
       let above = name;
@@ -277,8 +284,8 @@ export class FlatGround {
     };
     const highKm = (read: Read) => read.slot >= 0 ? heights.high[read.slot]! : heightKm(read);
     const lowestKm = Math.min(...FACES.map(face => heights.low[this.table.find(root(face))]!));
-    const reliefOf = ({ slot, name }: Read) => {
-      if (slot >= 0 && lent[slot] === name.level) return 'own' as const;
+    const reliefOf = ({ slot }: Read) => {
+      if (slot >= 0 && texels[slot]) return 'own' as const;
       const stage = slot >= 0 ? fields[slot]?.stage : this.terms.preview && !('warmth' in this.terms.preview) ? 'form' : undefined;
       return this.relief && stage !== 'form' && !(slot >= 0 && this.bare[slot]) ? 'wanted' as const : undefined;
     };
@@ -294,44 +301,28 @@ export class FlatGround {
       this.asks++;
       this.ask(name, errorPx, false, false, relief);
     }
-    for (const { slot, name } of pages) if (slot >= 0 && this.needsTerms(slot) && this.asks++ < MOST_ASKED) this.ask(name, view.focalPx, false, false, this.lent[slot] === name.level);
+    for (const { slot, name } of pages) if (slot >= 0 && this.needsTerms(slot) && this.asks++ < MOST_ASKED) this.ask(name, view.focalPx, false, false, !!this.texels[slot]);
     this.late += this.sheets;
     this.contentFrom = this.asks ? undefined : seenFrom;
   }
 
-  private lend(slot: number, name: PageName, own: Page | Patch | undefined) {
-    if (!this.relief || !own || !('heightM' in own)) return undefined;
-    for (let above = this.table.above(slot), levels = 1; above >= 0; above = this.table.above(above), levels++) {
-      const level = name.level - levels;
-      if (level <= this.lent[slot]!) return undefined;
-      const from = this.fields[above];
-      if (!from?.relief) continue;
-      this.lent[slot] = level;
-      return windowRelief(from.relief, levels, name, SIDE, texelM(this.radiusM, name.level), own.heightM.map(h => h - (from.lowM + from.highM) / 2));
-    }
-    return undefined;
+  private store({ level }: PageName, page: Page | Patch, { relief, names, shares, rows }: GroundSamples) {
+    const texel = texelM(this.radiusM, level), stage = STAGES.indexOf('heightM' in page ? page.stage as typeof STAGES[number] : undefined);
+    const middleM = 'heightM' in page ? (page.lowM + page.highM) / 2 : page.midM;
+    const heightM = 'heightM' in page ? page.heightM : Float64Array.from({ length: (SIDE + 1) ** 2 }, (_, n) => middleM + page.height[2 * ((Math.floor(n / (SIDE + 1)) * CELLS / SIDE + 1) * STORE + n % (SIDE + 1) * CELLS / SIDE + 1)]!);
+    const fieldsAt = (n: number) => { const [wet, , pebbles, water] = nodeFields(rows!, n); return { wet: wet!, pebbles: pebbles!, water: water! }; };
+    return { stage, corners: () => cornerSheet(heightM, names.length ? shares : [], fieldsAt, SIDE, texel), ...relief && { texels: { relief, middleM } } };
   }
 
-  private shownAbove(slot: number, name: PageName, own: Page | Patch) {
-    const from = this.samples[this.table.above(slot)];
-    if (!from?.relief || !('heightM' in own)) return undefined;
-    const middleM = Math.hypot(...from.pointsM[0]!) - this.radiusM + overCornerM(from.relief);
-    return windowRelief(from.relief, 1, name, SIDE, texelM(this.radiusM, name.level), own.heightM.map(h => h - middleM));
-  }
-
-  private renew(pages: readonly Read[], view: GroundView, nowS: number) {
-    let left = LENT_AT_ONCE;
-    for (const { slot, name } of pages) {
-      if (!left) return true;
-      if (slot < 0 || this.under.covered[slot] === 15 || this.lent[slot] === name.level || this.blending.has(slot) || this.terms.changing(slot)) continue;
-      const relief = this.lend(slot, name, this.fields[slot]);
-      if (!relief) continue;
-      left--;
-      const samples = this.samples[slot]!;
-      const next = { ...samples, pointsM: this.points[slot]!, relief, rows: samples.rows!.slice() };
-      if (!samples.relief || !this.terms.begin(slot, samples, next, view, nowS)) this.mesh(slot, next);
-    }
-    return false;
+  private lay(slot: number, { relief, middleM }: Sheet) {
+    const base = this.bases[slot]!, { face, level, i, j } = this.table.nameOf(slot), step = CELLS / SIDE;
+    const pointsM = base.pointsM.map((_, n): Vec3 => {
+      const x = n % (SIDE + 1) * step, y = Math.floor(n / (SIDE + 1)) * step, d = direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y));
+      const r = this.radiusM + middleM + relief[BOUNDS_WORDS + (y + 1) * STORE + x + 1]!;
+      return [d[0] * r, d[1] * r, d[2] * r];
+    });
+    const grid = { ...base, pointsM, relief, ...isPainted(relief) && { painted: true as const } };
+    this.mesh(slot, { ...grid, rows: movedRows(grid) });
   }
 
   private guessKm(slot: number, below: PageName) {
@@ -341,6 +332,8 @@ export class FlatGround {
     const at = (n: number) => Math.hypot(...this.points[slot]![n]!), k = b * row + a;
     return ((1 - t) * ((1 - s) * at(k) + s * at(k + 1)) + t * ((1 - s) * at(k + row) + s * at(k + row + 1)) - this.radiusM) / 1000;
   }
+
+  get passing() { return !!this.terms.moving || !!this.agreed?.moving; }
 
   get whole() { return FACES.every(face => this.table.find(root(face)) >= 0); }
 

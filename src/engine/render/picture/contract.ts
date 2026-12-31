@@ -3,7 +3,6 @@ import type { Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import type { Answer } from '../../../universe/address/faces';
-import type { LitBrick } from '../volume/clouds/samples';
 import { encodeWithin, type WithinHit } from '../light/within/hit';
 import type { Channels } from './bands';
 import type { VolumeBlock } from './volume-store';
@@ -57,15 +56,6 @@ export interface VolumeGiver {
   readonly scatteringPerM?: Vec3;
   readonly asymmetryG?: number;
   readonly motionPx?: readonly [number, number];
-}
-
-export interface CloudBrickGiver {
-  readonly kind: 'cloud';
-  readonly address: string;
-  readonly emitterId?: number;
-  readonly frame: number;
-  readonly brick: LitBrick;
-  readonly frameLocal?: boolean;
 }
 
 export interface AtmosphereGiver {
@@ -220,7 +210,6 @@ export interface LampGiver {
 export type LightGiver =
   | SurfaceGiver
   | VolumeGiver
-  | CloudBrickGiver
   | AtmosphereGiver
   | PointGiver
   | FramePointGiver
@@ -326,7 +315,6 @@ export interface CameraChain<Optical, Signal, Developed, Scene = unknown, Output
 export class LightScene {
   readonly surfaces: SurfaceGiver[] = [];
   readonly volumes: VolumeGiver[] = [];
-  readonly clouds: CloudBrickGiver[] = [];
   readonly atmospheres: AtmosphereGiver[] = [];
   readonly points: PointGiver[] = [];
   readonly framePoints: FramePointGiver[] = [];
@@ -353,7 +341,6 @@ export class LightScene {
     switch (giver.kind) {
       case 'surface': this.surfaces.push(giver); break;
       case 'volume': this.volumes.push(giver); break;
-      case 'cloud': this.clouds.push(giver); break;
       case 'atmosphere': this.atmospheres.push(giver); break;
       case 'point': this.points.push(giver); break;
       case 'frame-point': this.framePoints.push(giver); break;

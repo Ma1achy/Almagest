@@ -14,6 +14,7 @@ import type { PictureEncoder, PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
 import type { StandingShade } from '../things/shade/binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
+import type { Sphere } from '../../simulate/worlds/scene';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
@@ -25,6 +26,7 @@ export interface FlatFrame extends Partial<PicturePass> {
   camera: CameraState;
   frames: FlightFrames;
   scene: FlatScene;
+  readonly bodies?: readonly Sphere[];
   force: boolean;
   readonly reading?: FrameReading & BareEnds;
 }
@@ -43,6 +45,7 @@ export interface Host<F> {
   encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep, preserve?: boolean): Answer<void>;
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
   clouded?(): Clouded;
+  expects?(body: Sphere): boolean;
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
@@ -139,6 +142,10 @@ export class Hosts<F> {
     if (asked.has('clouded')) return parts;
     const sky = asked.has('steamy') ? 'steamy' : 'cloudless';
     return parts.map(part => part[sky] ?? part);
+  }
+
+  expectedParts(bodies: readonly Sphere[] = []): readonly GpuVolumeShaderPart[] {
+    return this.active.flatMap(({ host }) => host.expects && bodies.some(body => host.expects!(body)) ? host.volumeShaderParts?.() ?? [] : []);
   }
 
   prepare(frame: F) {

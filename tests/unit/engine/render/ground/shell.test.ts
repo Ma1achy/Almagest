@@ -1,17 +1,17 @@
 import { expect, it } from 'vitest';
 import { able, drawNative } from '../../../helpers/native';
 import { add, cross, dot, len, scale, sub, unit } from '../../../../../src/core/math/vec';
-import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
+import { CELLS, STORE, direction, faceOf, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
 import { universeFrame, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
-import { pageRelief } from '../../../../../src/engine/render/ground/relief';
+import { BOUNDS_WORDS, pageRelief } from '../../../../../src/engine/render/ground/relief';
 import { pageEntry, reliefCover } from '../../../../../src/engine/render/ground/shader';
 import { reachableShader } from '../../../../../src/engine/render/matter/surface/reachable';
 import sky from '../../../../../src/engine/render/ground/sky.wgsl?raw';
 import sample from '../../../../../src/engine/render/matter/surface/sample.wgsl?raw';
 import { surfaceVertexCode } from '../../../../../src/engine/render/matter/surface/shader';
-import { ACROSS, BORDER, COVERED, EDGES_AT, allCovered } from '../../../../../src/engine/render/matter/surface/soil';
+import { ACROSS, BORDER, COVERED, COVERED_AT, EDGES_AT, RELIEF_AT, SHELL_AT, allCovered } from '../../../../../src/engine/render/matter/surface/soil';
 import { SIDE } from '../../../../../src/kinds/land/planet/land/ground/under';
 import { FlatGround } from '../../../../../src/session/things/ground';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
@@ -167,6 +167,22 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
   best.z += 0.5 * off;
   out[n] = best;
 }`].join('\n')), [views, vertices, list, asked, none, none, none, none, soil, new Float32Array(64), relief, new Float32Array(4 * W * H)], [W, H], 2);
+    const tiles = new Map<string, number>();
+    for (let slot = 0; slot < scene.soil.count; slot++) if (relief.length && soil[slot * scene.soil.stride + RELIEF_AT]) tiles.set(soil.subarray(slot * scene.soil.stride + 4, slot * scene.soil.stride + 8).join('/'), slot);
+    const reals = new Float32Array(soil.buffer), sheets = new Float32Array(relief.buffer);
+    // the ground as its pages draw it, which at their rims is what the pages beside them have too
+    const drawnM = (way: Vec3, texel: number) => {
+      const { face, u, v } = faceOf(way);
+      for (let level = 0; level < 24; level++) {
+        const wide = 2 ** level, i = Math.min(wide - 1, Math.floor((u + 1) / 2 * wide)), j = Math.min(wide - 1, Math.floor((v + 1) / 2 * wide)), slot = tiles.get([face, level, i, j].join('/'));
+        if (slot === undefined) continue;
+        const at = slot * scene.soil.stride, x = (u + 1) / 2 * wide - i, y = (v + 1) / 2 * wide - j;
+        if (soil[at + EDGES_AT]! >> COVERED_AT >> Number(x >= .5) + 2 * Number(y >= .5) & 1) continue;
+        const a = Math.min(CELLS - 1, Math.floor(x * CELLS)), b = Math.min(CELLS - 1, Math.floor(y * CELLS)), s = x * CELLS - a, t = y * CELLS - b, o = (soil[at + RELIEF_AT]! - 1) * scene.relief.stride + BOUNDS_WORDS + (b + 1) * STORE + a + 1;
+        return reals[at + SHELL_AT + 2]! + (1 - t) * ((1 - s) * sheets[o]! + s * sheets[o + 1]!) + t * ((1 - s) * sheets[o + STORE]! + s * sheets[o + STORE + 1]!);
+      }
+      return heightM(way, texel);
+    };
     const wrong: Record<string, number> = {};
     let agree = 0, dark = 0, near = 0, apart = 0, hidden = 0, returned = 0, returnApart = 0, holes = 0, off = 0, flat = 0, passed = 0, ground = 0, steps = 0;
     for (let n = 0; n < W * H; n++) {
@@ -179,15 +195,15 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
       const level = soil[slot * scene.soil.stride + 5]!, texel = texelM(R, level);
       if (Math.abs(altitude(away, texel)) > texel) off++;
       if (away < 2e4 && n % 7 === 0) {
-        const foot = unit(add(eye, scale(d, away))), from = scale(foot, R + heightM(foot, texel) + .1 * texel);
+        const foot = unit(add(eye, scale(d, away))), from = scale(foot, R + drawnM(foot, texel) + .02 * texel);
         let lit = 1;
-        for (let t = .2 * texel; t < 5000 && lit; t += Math.max(.2 * texel, t / 300)) { const p = add(from, scale(sun, t)); if (len(p) - R < heightM(unit(p), Math.max(texel, t / 200))) lit = 0; }
+        for (let t = .1 * texel; t < 5000 && lit; t += Math.max(.1 * texel, t / 300)) { const p = add(from, scale(sun, t)); if (len(p) - R < drawnM(unit(p), Math.max(texel, t / 200))) lit = 0; }
         near++;
         dark += 1 - lit;
         const told = found[4 * n + 3]!, seen = Number(told > 1);
         agree += Number(lit === seen);
-        const up = Math.hypot(...foot) ? foot : base, x = unit(cross(north, up)), y = cross(up, x), h0 = heightM(foot, texel);
-        const at = (a: number, b: number) => heightM(unit(add(scale(foot, R), add(scale(x, a), scale(y, b)))), Math.max(texel, Math.hypot(a, b) / 24));
+        const up = Math.hypot(...foot) ? foot : base, x = unit(cross(north, up)), y = cross(up, x), h0 = drawnM(foot, texel);
+        const at = (a: number, b: number) => (late ? drawnM : heightM)(unit(add(scale(foot, R), add(scale(x, a), scale(y, b)))), Math.max(texel, Math.hypot(a, b) / 24));
         const slope = unit(add(up, scale(add(scale(x, (at(texel, 0) - at(-texel, 0)) / (2 * texel)), scale(y, (at(0, texel) - at(0, -texel)) / (2 * texel))), -1)));
         let open = 1, sentBack = 0;
         for (let k = 0; k < 32; k++) { let top = 0, far = 0; const a = Math.cos(k * Math.PI / 16), b = Math.sin(k * Math.PI / 16); for (let t = texel; t < 5000 * texel; t *= 1.15) { const seen = dot(unit(add(add(scale(x, a * t), scale(y, b * t)), scale(up, at(a * t, b * t) - h0 - t * t / (2 * R)))), slope); if (seen > top) { top = seen; far = t; } }

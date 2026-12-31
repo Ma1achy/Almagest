@@ -1,4 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { planetPlan } from '../../../../../../src/kinds/land/planet/requests';
+import type { Slice } from '../../../../../../src/engine/run/jobs/queue';
+import * as clouds from '../../../../../../src/makers/cosmos/galaxy/physics/gas/clouds';
 import { failed, succeeded } from '../../../../../../src/core/result';
 import { galaxyMatter } from '../../../../../../src/engine/render/volume/galaxies/matter';
 import { interstellarJobs, matterKey, regionsKey, type GalaxyMatterAsk } from '../../../../../../src/engine/render/volume/scene/jobs';
@@ -33,4 +36,36 @@ it('keeps matter on the shelf, and no refusal', async () => {
   }
   expect(shelved).toHaveLength(1);
   expect(shelved[0]).toContain(keep);
+});
+
+it('rests while it lists the nebulae of a galaxy, and lists the same', async () => {
+  const { side, ...small } = { ...ask, address: '10/24/-26/-27/0' }, sites = vi.spyOn(clouds, 'molecularSite');
+  const work = interstellarJobs.jobs.regions.steps(small);
+  let rests = 0, most = 0, before = 0, step = await work.next();
+  for (; !step.done; step = await work.next()) { rests++; most = Math.max(most, sites.mock.calls.length - before); before = sites.mock.calls.length; }
+  const drawn = sites.mock.calls.length;
+  sites.mockRestore();
+  expect(drawn).toBeGreaterThan(4096);
+  expect(most).toBeLessThanOrEqual(64);
+  expect(rests).toBeGreaterThan(drawn / 64);
+  expect(valueOf(step.value.result).length).toBeGreaterThan(0);
+  expect((await interstellarJobs.jobs.regions.run({ ...small, revision: 1 })).result).toEqual(step.value.result);
+}, 120_000);
+
+it('gives the hand to the ground when the list of nebulae rests', async () => {
+  const order: string[] = [];
+  let rest: ((slice: Slice) => void) | undefined, listed: ((made: object) => void) | undefined;
+  const jobs = new Jobs({ size: 1, stop() {}, run: (_source, job, _data, _ms, _alone, _sector, _move, pause) => {
+    order.push(job);
+    if (job !== 'regions') return Promise.resolve({ page: {} });
+    rest = pause;
+    return new Promise(made => { listed = made; });
+  } });
+  const list = jobs.request(interstellarJobs, 'regions', ask, 'screen');
+  const ground = jobs.request(planetPlan, 'relief', { land: { seed: 1 }, radiusM: 1, face: 0, level: 3, i: 0, j: 0, side: 16, relief: true }, 'screen', undefined, () => 4);
+  expect(order).toEqual(['regions']);
+  rest!({ ready: () => true, drop() {}, resume() { order.push('regions again'); listed!({ result: succeeded([]) }); } });
+  await ground;
+  await list;
+  expect(order).toEqual(['regions', 'relief', 'regions again']);
 });

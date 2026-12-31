@@ -7,10 +7,22 @@ import { heartAddress } from '../../kinds/cosmos/black-hole/heart';
 import { isPrimordial } from '../../makers/cosmos/holes/primordial';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
 import type { PlaceParts } from '../../universe/address/place-key';
+import type { NebulaNear } from '../../makers/cosmos/galaxy/physics/nebular/gives';
+import type { NebulaAsk } from '../inquiry/nebula';
 
 export interface SpacePlace { readonly atPc: Vec3; readonly radiusM: number }
 
-export async function spacePlace(take: Take, asked: PlaceAsked, { galaxy, star, body, ground, thing }: PlaceParts): Promise<Answer<SpacePlace | undefined>> {
+type Nebula = Pick<NebulaNear, 'atPc' | 'radiusPc'>;
+export type NebulaReader = (asked: NebulaAsk) => Promise<Answer<Nebula>>;
+
+const fromFace = (take: Take): NebulaReader => async ({ address, galaxy, moment }) => {
+  const nebulae = await atPlace(take, 'nebulae', { address: galaxy, moment });
+  if (!nebulae.ok) return nebulae;
+  const found = nebulae.value.children.find(record => record.address === address);
+  return found ? succeeded(found) : failed({ kind: 'nothing-there', address, what: 'nebula at this date' });
+};
+
+export async function spacePlace(take: Take, asked: PlaceAsked, { galaxy, star, body, ground, thing }: PlaceParts, nebulaOf = fromFace(take)): Promise<Answer<SpacePlace | undefined>> {
   if (!star || ground || thing) return succeeded(undefined);
   const absent = (what: string): Answer<never> => failed({ kind: 'nothing-there', address: asked.address, what });
   if (asked.address === heartAddress(galaxy) || isPrimordial(star)) {
@@ -28,10 +40,8 @@ export async function spacePlace(take: Take, asked: PlaceAsked, { galaxy, star, 
     return cluster ? succeeded({ atPc: cluster.atPc, radiusM: cluster.radiusPc * parsecM }) : absent(body);
   }
   if (body && /^(hii-region|planetary-nebula|supernova-remnant|wind-bubble|dark-cloud|pillars)$/.test(body)) {
-    const nebulae = await atPlace(take, 'nebulae', { ...asked, address: galaxy });
-    if (!nebulae.ok) return nebulae;
-    const nebula = nebulae.value.children.find(record => record.address === asked.address);
-    return nebula ? succeeded({ atPc: nebula.atPc, radiusM: nebula.radiusPc * parsecM }) : absent(body);
+    const nebula = await nebulaOf({ address: asked.address, galaxy, moment: asked.moment });
+    return nebula.ok ? succeeded({ atPc: nebula.value.atPc, radiusM: nebula.value.radiusPc * parsecM }) : nebula;
   }
   return succeeded(undefined);
 }

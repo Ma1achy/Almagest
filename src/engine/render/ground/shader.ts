@@ -55,7 +55,7 @@ const fields = { columns: 'rock_columns_field_eval', crags: 'rock_crag_field_eva
 export const reliefCover = () => [sizes, reliefPage, cover].join('\n');
 // source: OURS, a drawn page stands as a shell around its ground, so a ray begins where it comes in; a bare facet lies inside, and its ray goes back first
 export const pageEntry = (raised: boolean) => page.replace('  // #place unraised\n', raised ? '' : unraised);
-export const pageMoves = page.slice(page.indexOf('fn uprightAt'), page.indexOf('fn enterPage'));
+export const pageMoves = page.slice(page.indexOf('fn pageHeightM('), page.indexOf('\n}\n', page.indexOf('fn pageHeightM(')) + 3) + page.slice(page.indexOf('fn uprightAt'), page.indexOf('fn enterPage'));
 export const nodeCover = 'struct Soils { low: vec4f, high: vec4f }\nfn pageSoils(p: SurfaceVertex) -> Soils { return Soils(p.low, p.high); }\nfn pageTone(p: SurfaceVertex) -> f32 { return 1.0; }\nfn pagePainted(page: u32) -> bool { return false; }';
 
 export function groundTrace(stage?: Exclude<GroundStage, 'flat' | 'distant'>) {

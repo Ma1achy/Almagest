@@ -1,5 +1,13 @@
 use super::*;
 
+/// The top of the ice of a column and how much of it is kept, between a veil and the lid of a storm.
+// source: OURS, a column holds one sheet of ice: where the anvil of a low storm lies far under the veil, each thins out before the other begins, and no sheet hangs between them
+fn one_sheet(veil: f32, lid: f32, over: f32) -> (f32, f32) {
+    let apart = smooth(0.6, 2.0, (veil - lid).abs());
+    let keep = mix(1.0, smooth(0.2, 0.7, 2.0 * (over - 0.5).abs()), apart);
+    (mix(veil, lid, mix(over, smooth(0.4, 0.6, over), apart)), keep)
+}
+
 impl Sky {
     pub fn column(&self, d: V, tx: f64, f: &[f32; C]) -> Col {
         if self.kind > 0 {
@@ -626,9 +634,9 @@ impl Sky {
                         }
                         if q.t > 0.0 {
                             let own = if self
-                                .hold2
-                                .as_ref()
-                                .is_some_and(|q| q.has(crate::grow::spot(d, dv, r), true, 9.0))
+                                .storms_held
+                                .iter()
+                                .any(|q| q.has(crate::grow::spot(d, dv, r), true, 9.0))
                             {
                                 mix(0.06, 1.0, smooth(-0.15 * stop, 0.9 * stop, al))
                             } else {
@@ -707,11 +715,7 @@ impl Sky {
                                 }
                             }
                         }
-                        let held = self
-                            .hold2
-                            .as_ref()
-                            .or(self.hold.as_ref())
-                            .is_some_and(|q| q.has(at(), true, 9.0));
+                        let held = self.storms_held.iter().chain(self.hold.as_ref()).any(|q| q.has(at(), true, 9.0));
                         if !held && al.abs() < 8.0 * rc && ac.abs() < 6.0 * rc {
                             let (hh, mm) = crate::cyclone::clump(h, al, ac, rc, 12, 0.9);
                             put(hh, mm, (zt + 1.3 * smooth(0.80, 0.95, hh) * k).min(1.5 + 2.4 * rc));
@@ -885,7 +889,9 @@ impl Sky {
         {
             let ta_ = trop - 1.6 + 0.35 * gh;
             let s = smooth(0.0, 0.95, acl);
-            let mut top = mix(ta_, if atop > 0.0 { atop } else { ta_ }, s.max(smooth(0.42, 0.74, halo)));
+            let lid = if atop > 0.0 { atop } else { ta_ };
+            let over = s.max(smooth(0.42, 0.74, halo));
+            let (mut top, keep) = one_sheet(ta_, lid, over);
             if hi_ > 0.0 {
                 top = mix(top, hc.ice_top, hi_ / (hi + 1e-6))
             }
@@ -896,7 +902,7 @@ impl Sky {
             let th = mix(th, hc.ice_thick.max(0.2), hi_ / (hi + 1e-6));
             c[6] = top - th;
             c[7] = top;
-            c[8] = if hi > 0.004 { hi / th } else { 0.0 };
+            c[8] = if hi * keep > 0.004 { hi * keep / th } else { 0.0 };
         }
         {
             let (pe, pn) = (e, n);
@@ -907,5 +913,21 @@ impl Sky {
         c[11] = shaft + hc.rain;
         c[22] = tower * smooth(0.0, 0.3, td / (td + tf + 0.01));
         c
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::one_sheet;
+
+    #[test]
+    fn hangs_no_ice_between_a_high_veil_and_a_low_anvil() {
+        for i in 0..=100 {
+            let (top, keep) = one_sheet(14.0, 9.0, i as f32 / 100.0);
+            assert!(keep < 1e-3 || top > 13.9 || top < 9.1, "{top} km keeps {keep}");
+            let (near, all) = one_sheet(14.0, 13.6, i as f32 / 100.0);
+            assert!((near - (14.0 - 0.4 * i as f32 / 100.0)).abs() < 1e-4 && all == 1.0);
+        }
+        assert_eq!([one_sheet(14.0, 9.0, 0.0), one_sheet(14.0, 9.0, 1.0)], [(14.0, 1.0), (9.0, 1.0)]);
     }
 }

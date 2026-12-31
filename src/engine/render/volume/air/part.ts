@@ -102,6 +102,7 @@ export function airHost(): Host<FlatFrame> {
   let clouded: Clouded = 'cloudless';
   return {
     name: 'volume', needs: ['scene'], volumeShaderParts: () => [airPart], clouded: () => clouded,
+    expects: ({ air: thin, planet }) => !!thin || !!planet && !planet.giant && planet.pressure > 0,
     giveLight: (frame, picture, channels) => {
       held.begin();
       return giveLight(held, frame, picture, channels, steam => { if (clouded !== 'clouded') clouded = steam ? 'steamy' : 'clouded'; });

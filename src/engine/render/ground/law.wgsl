@@ -32,23 +32,32 @@ fn lawPlace(cell: vec3i, restM: vec3f, altitudeM: f32) -> vec2f {
   return vec2f(dot(from_, LAW_EAST), dot(from_, LAW_NORTH)) * (LAW_RADIUS_M / (LAW_RADIUS_M + altitudeM));
 }
 
-fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: f32, eye: vec3f, texelM: f32, fp: f32) -> GroundSkin {
-  let place = lawPlace(face.cell, restM, altitudeM);
-  let x = place.x;
-  let y = place.y;
-  lawAt = vec3f(x, y, altitudeM - LAW_LIFT_M);
+// normal: east, north and up of the place
+struct LawSeen { matter: LawMatter, normal: vec3f }
+fn lawSeen(at: vec3f, texelM: f32, fp: f32) -> LawSeen {
+  lawAt = at;
   lawTexelM = max(texelM, LAW_FINEST_M);
   lawHollowOf = vec2f(0.0);
   let e = lawTexelM;
-  let slope = vec2f(lawBase(x + e, y, e) - lawBase(x - e, y, e), lawBase(x, y + e, e) - lawBase(x, y - e, e)) / (2.0 * e);
-  let here = lawMatter(lawAt, slope, fp);
-  // source: cloud/land-kinds render.ts, the small relief is felt over seven tenths of a pixel
+  let slope = vec2f(lawBase(at.x + e, at.y, e) - lawBase(at.x - e, at.y, e), lawBase(at.x, at.y + e, e) - lawBase(at.x, at.y - e, e)) / (2.0 * e);
+  let here = lawMatter(at, slope, fp);
+  // source: cloud/land-kinds render.ts, the small relief stands on the face and is felt over seven tenths of a pixel; on a wall it is felt in space
   let d = max(0.7 * fp, 2e-5);
-  let beside = lawMatter(lawAt + vec3f(d, 0.0, slope.x * d), slope, fp).heightM;
-  let below = lawMatter(lawAt + vec3f(0.0, d, slope.y * d), slope, fp).heightM;
-  let tilt = slope + vec2f(beside - here.heightM, below - here.heightM) / d;
+  let k = sqrt(1.0 + dot(slope, slope));
+  let isWall = dot(slope, slope) > 1.0;
+  let follows = select(slope * d, vec2f(0.0), isWall);
+  let rise = vec2f(lawMatter(at + vec3f(d, 0.0, follows.x), slope, fp).heightM, lawMatter(at + vec3f(0.0, d, follows.y), slope, fp).heightM) - here.heightM;
+  if (!isWall) { return LawSeen(here, normalize(vec3f(-slope - rise * (k / d), 1.0))); }
+  let grows = vec3f(rise, lawMatter(at + vec3f(0.0, 0.0, d), slope, fp).heightM - here.heightM) / d;
+  let face = vec3f(-slope, 1.0) / k;
+  return LawSeen(here, normalize(face - grows + dot(grows, face) * face));
+}
+
+fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: f32, eye: vec3f, texelM: f32, fp: f32) -> GroundSkin {
+  let seen = lawSeen(vec3f(lawPlace(face.cell, restM, altitudeM), altitudeM - LAW_LIFT_M), texelM, fp);
+  let here = seen.matter;
   let east = normalize(LAW_EAST - up * dot(LAW_EAST, up));
-  var n = normalize(up - tilt.x * east - tilt.y * normalize(cross(up, east)));
+  var n = normalize(seen.normal.z * up + seen.normal.x * east + seen.normal.y * normalize(cross(up, east)));
   // a face that a pixel sees leans to the eye at least a little
   n = normalize(n + eye * max(0.02 - dot(n, eye), 0.0));
   var most = 0u;
@@ -63,7 +72,7 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   skin.optics.coat_n = n;
   skin.optics.glint_n = n;
   skin.optics.glint = 0.0;
-  skin.optics.sent = clamp(here.sent, vec3f(0.0), vec3f(1.0));
+  skin.optics.sent = lawChannels(here.sent);
   skin.optics.warm = vec3f(1.0) - skin.optics.sent;
   skin.optics.front = here.f0;
   skin.optics.rough = clamp(lose(here.rough, here.lost), LEAST_ROUGH, 1.0);

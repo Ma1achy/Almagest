@@ -1,5 +1,5 @@
 import { len, sub, type Vector3 } from '../../../../core/math/vec';
-import { skyBend, type SkyBend } from '../../../../core/physics/light/sweep';
+import { skyBend, type SkyBend } from '../../../../core/physics/light/lens/sweep';
 import { FRAME_POINT_WORDS, type PackedFramePointBatch } from '../../../../engine/render/picture/contract';
 import type { Sight } from '../../../../engine/render/picture/projection';
 

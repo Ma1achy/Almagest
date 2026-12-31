@@ -12,6 +12,8 @@ import { CHANNELS as FIRST_CHANNELS, Patch as FirstPatch } from '../../terrain/c
 import { FirstColour } from '../../terrain/cloud-ground/colour.ts';
 import { WORLDS as FIRST, macro as firstMacro, prepare as firstPrepare } from '../../terrain/cloud-ground/worlds.ts';
 import { GEOLOGY, type GeoWorld } from '../../terrain/geology';
+import type { Mixture } from '../../../../core/physics/matter/substances/tables/mixtures';
+import { LAVA_SOILS } from '../../terrain/planet-lava/soils';
 import { LAVA_WORLDS, type WorldKind } from '../../terrain/planet-lava/globe.ts';
 import { CELLS, direction, nodeAt, texelM } from '../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
@@ -71,6 +73,7 @@ export function molten(made: MadeKind): boolean {
   return isLava(kind) ? LAVA_WORLDS[kind].molten : lawOf({ made }).hot > 0;
 }
 const grownOf = (k: GrownWorld) => { const law = k.grown === 'io' || k.grown === 'magma' ? WORLDS.moon : WORLDS[k.grown]; return { ...law, R: k.radiusM, g: k.gravity, age: k.age, star: k.star, ...law.craters ? { craters: { ...law.craters, g: k.gravity } } : {}, ...k.axis ? { axis: k.axis } : {} }; };
+export const lavaSoils = (m: MadeKind | MadeWorld): readonly Mixture[] | undefined => { const k = kindOf(m), sort = isGrown(k) ? k.grown : k; return typeof sort === 'string' && sort in LAVA_SOILS ? LAVA_SOILS[sort as WorldKind] : undefined; };
 export const oldWorld = (kind: MadeKind) => isGrown(kind) ? grownOf(kind) : kind === 'first-earth' ? FIRST.earth : isFirst(kind) ? FIRST[sortOf(kind) as SoilKind] : isSite(kind) ? { ...WORLDS.earth, R: kind.radiusM, g: kind.gravity, ...(kind.star ? { star: kind.star } : {}) } : isGeo(kind) ? { ...WORLDS.moon, R: GEOLOGY[kind.geology].radiusM, g: GEOLOGY[kind.geology].gravity } : isLava(kind) ? { ...WORLDS.moon, R: LAVA_WORLDS[kind].radiusM, star: LAVA_WORLDS[kind].star } : WORLDS[kind];
 export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind).seed): MadeWorld {
   const key = `${typeof kind === 'object' ? JSON.stringify(kind) : kind} ${radiusM} ${seed}`, had = worlds.get(key);

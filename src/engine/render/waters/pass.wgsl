@@ -40,7 +40,7 @@ struct WaterFragment {
 @vertex fn waterVertex(@builtin(vertex_index) i: u32) -> WaterFragment {
   let w = waters[i];
   let v = views[w.point.frame];
-  let toEyeM = ((v.origin - w.point.high) + (v.residual - w.point.low) + v.shift * v.back) * v.metres;
+  let toEyeM = (apart(v.origin, v.residual, w.point.high, w.point.low, v.spare) + v.shift * v.back) * v.metres;
   return WaterFragment(clip(w.point), toEyeM, normalize(w.point.high), vec2f(w.eastM, w.northM), w.sun, vec4f(w.beam, w.foam), vec4f(w.sky, w.fresh),
     vec4f(w.extinction, w.ior), vec4f(w.deep, w.ice), vec2f(w.depthM, w.much), u32(w.table), w.spread, w.returned, w.returnedSpread);
 }

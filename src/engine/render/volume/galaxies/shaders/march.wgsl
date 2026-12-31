@@ -17,7 +17,8 @@ const GAL_THIN: f32 = 1e-4;
 const GAL_DARK: f32 = 5.545177;
 const GAL_LONG_UP: f32 = 0.35;
 const GAL_STEP_ACROSS: f32 = 0.35;
-const GAL_READ_SHARE: f32 = 0.002;
+// source: OURS, inside the Milky Way .002 took 735 steps and 5400 reads of the noise a ray, this 433 and 2200, a fifth of its light apart in one ray and .028 brighter over a wide field; a still picture takes the mean of 65 rays a pixel
+const GAL_READ_SHARE: f32 = 0.006;
 const GAL_MOST_READS: f32 = 256.0;
 const GAL_STAR_STEPS: f32 = 2.0;
 // source: OURS, the end of the discs of young stars; cloud/galaxy-real gives grain to galaxies seen from outside only, and nearer than a whole disc the brightest stars are drawn one by one
@@ -51,6 +52,7 @@ struct GalRay {
   level: u32,
   start: f32,
   nebulae: u32,
+  darkClouds: u32,
   own: vec3f,
   measures: bool,
   bare: vec3f,
@@ -97,17 +99,20 @@ fn galEnter(slot: u32) {
   let count = listed & 1023u;
   let lists = bitcast<vec4u>(volume_store[ray.tree + TREE_CHIP_LISTS]).x;
   let clouds = galHeadU(ray.base, GALAXY_HEAD_GAS_MISC).w;
+  let drawn = bitcast<vec4u>(volume_store[ray.darkClouds + DARK_CLOUDS_COUNTS]);
   var held = 0u;
   neb_galaxy = ray.base;
   neb_draw = ray.jitter;
   for (var i = 0u; i < count; i++) {
     let item = tree_words(ray.tree, lists, (listed >> 10u) + i);
-    if (item >= clouds) {
+    var row = ray.base + galHeadU(ray.base, GALAXY_HEAD_PARTS).y + GAL_CLOUD_ROWS * item;
+    if (item >= clouds + drawn.x && ray.darkClouds > 0u) { row = ray.darkClouds + drawn.y + GAL_CLOUD_ROWS * (item - clouds - drawn.x); }
+    else if (item >= clouds) {
       if (ray.nebulae > 0u) { neb_meet(slot, ray.nebulae + NEBULA_ROWS * (item - clouds), ray.o, ray.d, ray.start, vec2f(ray.at, cell.leaveAt), ray.pixel); }
       continue;
     }
     if (held >= GAL_CLOUDS_A_CELL) { continue; }
-    let screen = galCloudScreen(ray.base, item, ray.o, ray.d, ray.at, cell.leaveAt, ray.pixel);
+    let screen = galCloudScreen(ray.base, row, ray.o, ray.d, ray.at, cell.leaveAt, ray.pixel);
     gal_rays[slot].screens += 1u;
     if (screen.at < 0.0) { continue; }
     var j = held;
@@ -126,7 +131,6 @@ fn galScreenNext(slot: u32, part: ptr<function, VolumePart>) -> f32 {
   let extinction = volume_store[gal_rays[slot].colour + GALAXY_COLOUR_EXTINCTION].xyz;
   let screen = gal_rays[slot].clouds[gal_rays[slot].cloudNext];
   gal_rays[slot].cloudNext += 1u;
-  if (screen.depth <= 1e-7) { return 0.0; }
   let p = gal_rays[slot].o + gal_rays[slot].d * screen.at;
   let thick = extinction * screen.depth;
   let lit = galDustLight(gal_rays[slot].base, gal_rays[slot].colour, p, gal_rays[slot].d);
@@ -189,11 +193,21 @@ fn galStrandShade(k: vec3f, strand: f32, deep: f32) -> vec3f {
 
 // source: e0d9805e3 march/stars.wgsl star_local: the stars near the eye that are drawn one by one are not in the light of their field.
 fn galFieldKeeps(near: u32, distance: f32) -> vec4f {
-  if (near == 0u) { return vec4f(1.0); }
-  let x = 15.0 * sqrt(distance * volume_store[near - 1u].x);
-  if (!(x < 15.0) || volume_store[near - 1u].x <= 0.0) { return vec4f(1.0); }
+  let inverse = volume_store[max(near, 1u) - 1u].x;
+  let x = 15.0 * sqrt(distance * max(inverse, 0.0));
+  if (near == 0u || inverse <= 0.0 || !(x < 15.0)) { return vec4f(1.0); }
   let i = min(u32(x), 14u);
   return mix(volume_store[near + i], volume_store[near + i + 1u], x - f32(i));
+}
+
+// source: OURS, the clouds that stand in the picture one by one are not in the gas of the map
+fn galGasKeeps(head: u32, distance: f32) -> f32 {
+  let x = 15.0 * sqrt(distance / max(volume_store[head + DARK_CLOUDS_COUNTS].z, 1e-9));
+  if (head == 0u || !(x < 15.0)) { return 1.0; }
+  let i = u32(x);
+  let a = volume_store[head + DARK_CLOUDS_KEEPS + (i >> 2u)][i & 3u];
+  let b = volume_store[head + DARK_CLOUDS_KEEPS + ((i + 1u) >> 2u)][(i + 1u) & 3u];
+  return mix(a, b, x - f32(i));
 }
 
 fn galGrainCell(p: vec3f, level: f32) -> f32 {
@@ -230,8 +244,7 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
   let least = min(extinction.x, min(extinction.y, extinction.z));
   let to = min(stop, gal_rays[slot].stop);
   loop {
-    if (gal_rays[slot].at >= to || (!gal_rays[slot].measures && least * gal_rays[slot].depth > GAL_DARK)) { break; }
-    if (ray_cut) { break; }
+    if (gal_rays[slot].at >= to || (!gal_rays[slot].measures && least * gal_rays[slot].depth > GAL_DARK) || ray_cut) { break; }
     if (gal_rays[slot].at >= gal_rays[slot].leaveAt) { galEnter(slot); }
     let long = galLongStep(gal_rays[slot]) * galFirst(gal_rays[slot].long, gal_rays[slot].jitter);
     let start = gal_rays[slot].at;
@@ -255,7 +268,7 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
     let grainy = far * (max(stars - young, vec3f(0.0)) * volume_store[colour + GALAXY_COLOUR_GRAIN_OLD].xyz + young * volume_store[colour + GALAXY_COLOUR_GRAIN_YOUNG].xyz) / (foot * foot);
     let haze = galHaloColumn(base, o + d * start, o + d * end, whole, jitter) / whole;
     let gassy = gal_rays[slot].dustMost * extinction.w * (gal_rays[slot].leaveAt - start) > GAL_THIN || gal_rays[slot].youngMost > 0.0;
-    if (!gassy) { gal_rays[slot].empty += 1u; }
+    gal_rays[slot].empty += u32(!gassy);
     loop {
       let begin = gal_rays[slot].at;
       if (begin >= end || !ray_may_step()) { break; }
@@ -282,7 +295,7 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
       if (gassy) {
         let stepFoot = max(begin * gal_rays[slot].pixel, GAL_LEAST_FOOT);
         let sheetB = galSheetD(base, b, stepFoot);
-        let column = galGasColumn(base, a, b, gal_rays[slot].sheet, sheetB, stepLen, stepFoot, galDraw(slot));
+        let column = galGasColumn(base, a, b, gal_rays[slot].sheet, sheetB, stepLen, stepFoot, galDraw(slot), galGasKeeps(gal_rays[slot].darkClouds, begin + 0.5 * stepLen));
         gal_rays[slot].rate = column.plain / stepLen;
         gal_rays[slot].short += 1u;
         part.samples += 1u;
@@ -296,7 +309,7 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
         gal_rays[slot].sheetAt = upTo;
         gal_rays[slot].leastH = column.leastH;
       }
-      if (gal_rays[slot].measures) { gal_rays[slot].bare += glow; }
+      gal_rays[slot].bare += glow * f32(gal_rays[slot].measures);
       if (depth > 1e-7) {
         glow += galDustLight(base, colour, sampled, d) * galStrandShade(extinction.xyz, strand.x, strand.y) * depth;
       }

@@ -4,6 +4,7 @@ import { siteGrid } from './site-grid';
 import { slopes, tangent } from '../land/ground/tangent';
 import { HEIGHT_CHANNELS } from '../../surfaces/relief/height.ts';
 import { grownGlobe, lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../terrain/planet-lava/globe.ts';
+import { LAVA_SOILS } from '../../terrain/planet-lava/soils';
 import { recordedSite, type SiteMaker, type Painting as Painting1 } from '../../terrain/site.ts';
 import { GEO, geoSheet } from '../../terrain/geology';
 import { direction, nodeAt, texelM } from '../../../../core/math/geometry/cube';
@@ -55,8 +56,12 @@ const globeOf = (m: MadeWorld) => typeof m.kind === 'object' && 'grown' in m.kin
 const lava: Painter = (m, face, level, x0, y0, nx, ny) => {
   const s = plain(x0, y0, nx, ny), n = nx * ny, px = texelM(m.old.R, level) / m.old.R, sent = new Float32Array(3 * n), warm = new Float32Array(n), second = new Float32Array(n);
   const mid = each(face, level, x0, y0, nx, Math.floor(ny / 2) * nx + Math.floor(nx / 2)), reach = Math.max(...[0, nx - 1, (ny - 1) * nx, ny * nx - 1].map(o => { const d = each(face, level, x0, y0, nx, o); return Math.hypot(d[0] - mid[0], d[1] - mid[1], d[2] - mid[2]); })), law = nearBy(globeOf(m), mid, 1.2 * reach * m.old.R + 1);
-  for (let o = 0; o < n; o++) { const q = lavaPlace(law, each(face, level, x0, y0, nx, o), px); s.h[o] = q.h; sent.set([q.r, q.g, q.b], 3 * o); warm[o] = q.T; second[o] = Math.sqrt(sat(q.cl / CLOUD_DEEP)); }
-  return { ...s, sent, warm, second };
+  const soilNames = LAVA_SOILS[law.kind], width = soilNames.length, soils = new Uint8Array(width * n), shares = new Float32Array(width);
+  for (let o = 0; o < n; o++) { const q = lavaPlace(law, each(face, level, x0, y0, nx, o), px); s.h[o] = q.h; sent.set([q.r, q.g, q.b], 3 * o); warm[o] = q.T; second[o] = Math.sqrt(sat(q.cl / CLOUD_DEEP));
+    let whole = 0; for (let i = 0; i < width; i++) whole += q.soils[i]!;
+    for (let i = 0; i < width; i++) shares[i] = q.soils[i]! / whole;
+    quantizeShares(shares, 0, soils, width * o, width); }
+  return { ...s, sent, warm, second, soils, soilNames };
 };
 const CLOUD_DEEP = 2.5;
 function dressedPainting(dressed: NonNullable<SiteMaker['dressed']>, flat: SiteMaker['flat'], R: number, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Painting {

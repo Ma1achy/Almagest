@@ -4,11 +4,11 @@ import { LIGHT_ERROR } from '../../run/level/choose';
 import type { AnyKind, LevelMesh } from '../../run/things/kind';
 import { measuredM } from '../../simulate/surface/measure';
 
-export interface MeshFacts { readonly error?: SurfaceError; readonly index: number; readonly corners: number }
-export const factsOf = (made: Made): MeshFacts => ({ error: made.error, index: made.index.length, corners: made.corners ?? 0 });
+export interface MeshFacts { readonly error?: SurfaceError; readonly index: number; readonly corners: number; readonly bytes: number }
+export const factsOf = (made: Made): MeshFacts => ({ error: made.error, index: made.index.length, corners: made.corners ?? 0, bytes: made.index.byteLength + made.words.byteLength });
 
 export interface SlotUse { readonly job?: string; readonly key?: string; readonly corners: number; readonly omitted?: string; readonly measuresWhole?: true }
-export interface FormLevel { readonly whole: boolean; readonly slots: readonly SlotUse[]; readonly nominalM: number; readonly needs: readonly string[] }
+export interface FormLevel { readonly bytes: number; readonly whole: boolean; readonly slots: readonly SlotUse[]; readonly nominalM: number; readonly needs: readonly string[] }
 export interface FormLevels {
   readonly key: string;
   readonly kind: AnyKind;
@@ -34,7 +34,7 @@ export function levelsOf(kind: AnyKind, { data, groups, whole }: Parted): FormLe
   const lightAllowed = Math.max(LIGHT_ERROR, kind.levels.at(-1)!.error(data).light);
   const levels = kind.levels.map((level): FormLevel => {
     const slots = [level, ...level.more ?? []].map((mesh, n): SlotUse => filled(n) ? slot(mesh) : { corners: 0 }), { lengthM, light } = level.error(data);
-    return { whole: !!level.whole, slots, needs: slots.flatMap(use => use.key ? [use.key] : []), nominalM: light > lightAllowed ? Infinity : lengthM / scale };
+    return { bytes: level.bytes(data), whole: !!level.whole, slots, needs: slots.flatMap(use => use.key ? [use.key] : []), nominalM: light > lightAllowed ? Infinity : lengthM / scale };
   });
   const near = Math.max(0, levels.findIndex(level => !level.whole));
   const inputs = new Set(levels.flatMap(level => level.slots.flatMap(use => use.job ? [recordText(inputOf(kind, use.job, data))] : [])));
@@ -69,7 +69,15 @@ export function levelAt(errors: readonly number[], allowedM: number): number {
   return level < 0 ? errors.length - 1 : level;
 }
 
+export function addBytes({ slots, bytes }: FormLevel, facts: ReadonlyMap<string, MeshFacts>, counted: Set<string>): number {
+  const parts = slots.filter(use => use.key).length;
+  let all = 0;
+  for (const { key } of slots) if (key && !counted.has(key)) { counted.add(key); all += facts.get(key)?.bytes ?? bytes / parts; }
+  return all;
+}
+
 export const cornersOf = (use: SlotUse, facts: ReadonlyMap<string, MeshFacts>): number => {
   const mesh = use.key ? facts.get(use.key) : undefined;
-  return mesh ? mesh.corners || mesh.index : use.key ? 0 : use.corners;
+  const all = mesh && (mesh.corners || mesh.index);
+  return all ? Math.min(all, use.corners || all) : use.key ? 0 : use.corners;
 };

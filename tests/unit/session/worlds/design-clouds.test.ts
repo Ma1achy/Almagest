@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { failed, succeeded } from '../../../../src/core/result';
-import { unit, type Vector3 } from '../../../../src/core/math/vec';
+import { unit } from '../../../../src/core/math/vec';
 import type { VolumeBoundRecord } from '../../../../src/engine/render/volume/march/layout';
 import { visibleBands } from '../../../../src/core/physics/matter/substances/paint';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../src/core/physics/frames/coordinates';
@@ -12,7 +12,6 @@ import { VtSlots } from '../../../../src/engine/render/volume/tree/slots';
 import { CloudSlots } from '../../../../src/engine/render/volume/clouds/store';
 import { cloudLevels } from '../../../../src/kinds/land/weather/columns/levels';
 import { placeParts } from '../../../../src/universe/address/place-key';
-import { litBrick } from '../../../../src/engine/render/volume/clouds/samples';
 import { there } from '../../../../src/makers/land/planet-sites/site-place';
 import { landKind } from '../../../../src/makers/land/terrain/patterns/place';
 import { cloudWorld } from '../../../../src/kinds/land/weather/clouds';
@@ -29,7 +28,7 @@ const take = async (face: string) => {
   return succeeded(face === 'light' ? light : { of: async () => failed({ kind: 'not-in-yet', face, asker: 'the test' }) });
 };
 
-it('lets steam rise over the pool of a hot spring as its land drew it, lit through the shared cloud sweep, and nowhere else', async () => {
+it('lets steam rise over the pool of a hot spring as its land drew it, and nowhere else', async () => {
   const design = designNamed('kind-spring-air')!, { radiusM } = design.scene.spheres.find(s => s.id === design.body)!;
   const clouds = await designClouds({ address: design.address, moment: steps(0) }, design, design.body, take as never);
   if (!clouds.ok) throw new Error(JSON.stringify(clouds.error));
@@ -47,13 +46,6 @@ it('lets steam rise over the pool of a hot spring as its land drew it, lit throu
   expect(drawn / old).toBeGreaterThan(0.7);
   expect(drawn / old).toBeLessThan(1.4);
   expect(columnAt(400, 400).topM).toBe(0);
-  const corner = there({ R: radiusM, from: [0, 0] }, 6, 56, lift + 6).map(v => v - 4) as Vector3;
-  const started = performance.now(), brick = litBrick(pool, corner, 8, there({ R: radiusM, from: [0, 0] }, 0, -62, lift + 62), visibleBands, 0, 8);
-  if (!brick.ok) throw new Error(JSON.stringify(brick.error));
-  console.log({ ms: performance.now() - started, layers: brick.value.layers.length });
-  const thickest = brick.value.density.reduce((most, v, i) => i % 4 === 3 ? Math.max(most, v) : most, 0);
-  expect(thickest).toBeGreaterThan(0);
-  expect(brick.value.density.reduce((most, v, i) => i % 4 < 3 ? Math.max(most, v) : most, 0)).toBeGreaterThan(0);
 });
 
 it('divides the air of a design in the tree of the galaxy it stands in, down to the steam over the pool', async () => {
@@ -64,7 +56,7 @@ it('divides the air of a design in the tree of the galaxy it stands in, down to 
   if (!place.ok) throw new Error('address');
   const tree = new VtTree(), galaxy = { tree, res: new VtResidency(tree, new VtSlots(VT_BUDGET), 10), frames: [] };
   const slots = new CloudSlots(), said: string[] = [], drawn = new Map<string, object>(), own = childFrame(scene.frame, { id: 'steam ground', kind: 'body', unitPc: PC_PER_KM / 1000 });
-  const levels = cloudLevels(drawn, text => said.push(text), slots), eyeM = there({ R: radiusM, from: [0, 0] }, 0, -62, 122);
+  const levels = cloudLevels(drawn, text => said.push(text), slots, false, undefined, visibleBands), eyeM = there({ R: radiusM, from: [0, 0] }, 0, -62, 122);
   const eye = { at: { frame: own, offset: eyeM }, time: steps(0) } as never, out = new FlatScene();
   let seen = 0;
   const gather = (draw = true) => {
@@ -137,4 +129,27 @@ it('says that the air of a world waits for its galaxy, and does not call it a fa
   seen(body, { galaxy: { address: galaxy.id, stars } });
   expect(seen(body)[0]!.atmosphere!.galaxy).toBe(galaxy.id);
   expect(world.late).toEqual([]);
+});
+
+it('keeps the clouds it has while those of a new date are under way', async () => {
+  const system = childFrame(universeFrame(), { id: 'a system', kind: 'system', unitPc: 1 }), place = { galaxy: 'g', star: [0, 0, 0, 0, 0], body: 'b' }, body = { own: system, place, system, sphere: { radiusM: 6e6, albedo: 0.1 } };
+  const asked: { moment: bigint; answer(): void }[] = [], face = { of: ({ moment }: { moment: bigint }) => new Promise(done => { asked.push({ moment, answer: () => { done(succeeded({ brick() {} })); } }); }) };
+  const wake = vi.fn(), world = cloudWorld({ take: async () => succeeded(face), wake } as never);
+  const late = (seconds: number) => {
+    const request = { picture: true, time: steps(seconds), debug: { system: 'light-picture/plain' } } as never;
+    world.begin!(request);
+    [...world.levels({ request } as never)['cloud-volumes']!.here(body as never, { time: steps(seconds) } as never) ?? []];
+    return world.late;
+  };
+  const known = ['the galaxy round the air of g>0/0/0/0/0>b'];
+  expect(late(0)).toEqual(['g>0/0/0/0/0>b']);
+  await vi.waitFor(() => { expect(asked).toHaveLength(1); });
+  asked[0]!.answer();
+  await vi.waitFor(() => { expect(late(0)).toEqual(known); });
+  expect(late(10)).toEqual(['g>0/0/0/0/0>b', ...known]);
+  await vi.waitFor(() => { expect(asked).toHaveLength(2); });
+  expect(late(20)).toEqual(['g>0/0/0/0/0>b', ...known]);
+  asked[1]!.answer();
+  await vi.waitFor(() => { expect(asked).toHaveLength(3); });
+  expect(asked.map(({ moment }) => moment)).toEqual([0, 10, 20].map(steps));
 });

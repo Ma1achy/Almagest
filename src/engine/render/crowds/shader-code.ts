@@ -3,8 +3,9 @@ import cull from './visibility/cull.wgsl?raw';
 import draw from './draw.wgsl?raw';
 import hiz from './visibility/hiz.wgsl?raw';
 import thin from './thin.wgsl?raw';
+import apart from '../gpu/apart.wgsl?raw';
 
 export const hizCode = () => hiz;
-export const cullCode = () => thin + '\n' + cull;
+export const cullCode = () => [apart, thin, cull].join('\n');
 export const compactCode = () => compact;
-export const crowdDrawCode = () => draw;
+export const crowdDrawCode = () => apart + '\n' + draw;

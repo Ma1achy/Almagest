@@ -1,5 +1,6 @@
 import { VISIBLE, SPECTRA, sample as lib } from '../../surfaces/materials.ts';
-import { Air, AIR, type AirKind } from '../../surfaces/air.ts';
+import { Air, type AirKind } from '../../../../core/physics/light/ball-air';
+import { AIR } from '../../surfaces/air.ts';
 import { MIXTURES, type Mixture } from '../../../../core/physics/matter/substances/tables/mixtures';
 import { mineralSent, type Mineral } from '../../../../core/physics/matter/substances/tables/minerals/light';
 import { EYE_WEIGHTS, VISIBLE_BANDS, blend, toRgb, type RGB } from '../history/minerals.ts';

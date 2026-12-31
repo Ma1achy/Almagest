@@ -45,6 +45,7 @@ export function childrenOf(galaxy: string, parts: readonly Family[], born?: Born
       children.push({
         address, atPc, radiusPc, kind: reflects ? 'reflection' : kindOf(child), form: child.kind, ageMyr, hAlphaErgPerS, ionisingPhotonsPerS, progenitorMassMsun,
         seed, massMsun, oxygenOh12, densityHCm3, oIii5007ErgPerS, nIi6584ErgPerS,
+        ...region && { bornKpc: positionKpc },
         ...source && { source: { ...source, address: placeKey({ galaxy, star }) } },
       });
     }

@@ -1,24 +1,24 @@
 import { profileMs } from '../../../core/tape/profile';
 import { broken } from '../../../core/result';
 import { answerJobs, type answer, type CrewCall, type CrewReply, type CrewStep, type Paused } from '../jobs/crew';
-import { arraysOf, type JobSource } from '../jobs/queue';
+import { arraysOf, type JobSource, type Steps } from '../jobs/queue';
 
 type Result = { reply: CrewReply | Paused; move: Transferable[] };
 
 export function slices(sources: readonly JobSource[], prepared?: Parameters<typeof answer>[1], nowMs = profileMs) {
   const run = answerJobs(sources, prepared);
-  const waiting = new Map<number, { work: Generator<void | object, object>; ms: number; sliceMs: number }>();
+  const waiting = new Map<number, { work: Steps<object>; ms: number; sliceMs: number }>();
   return async (call: CrewCall | CrewStep): Promise<Result | undefined> => {
     const { id } = call;
     try {
       let ms = 0, sliceMs = 0;
-      let work: Generator<void | object, object> | undefined;
+      let work: Steps<object> | undefined;
       if ('step' in call) {
         const paused = waiting.get(id);
         if (!paused) broken('There is no paused job to resume');
         ({ work, ms, sliceMs } = paused);
         waiting.delete(id);
-        if (call.step === 'drop') { work.return({}); return; }
+        if (call.step === 'drop') { await work.return({}); return; }
       } else {
         if (call.slices) {
           const job = sources.find(k => k.id === call.source)?.jobs?.[call.job];
@@ -28,8 +28,9 @@ export function slices(sources: readonly JobSource[], prepared?: Parameters<type
         if (!work) return run(call);
       }
       const startMs = nowMs();
-      let next = work.next();
-      while (!next.done && !next.value && sliceMs > 0 && nowMs() - startMs < sliceMs) next = work.next();
+      const step = async () => { const next = work.next(); return next instanceof Promise ? await next : next; };
+      let next = await step();
+      while (!next.done && !next.value && sliceMs > 0 && nowMs() - startMs < sliceMs) next = await step();
       ms += nowMs() - startMs;
       if (next.done) return { reply: { id, ms, made: next.value }, move: arraysOf(next.value) };
       waiting.set(id, { work, ms, sliceMs });

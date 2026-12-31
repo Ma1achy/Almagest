@@ -46,7 +46,7 @@ export class ThingHits {
 
   encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[]) => number,
     source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder) => number,
-    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView): Answer<void> {
+    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder) => number): Answer<void> {
     if (!this.pipeline.ok) return failed(fault(this.pipeline.error.message));
     const { width, height, buffer } = target, { device, pipeline: { value: pipeline } } = this;
     const channels = channelsOf(bands);
@@ -56,13 +56,13 @@ export class ThingHits {
       const views = [geometry.createView(), radiance.createView()];
       const slices = planRowDispatches(width, height);
       const strips = source === 'ground' ? planRowDispatches(width, height, GROUND_PIXELS_PER_PASS) : [{ rowStart: 0, rowCount: height }];
-      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder) => number) => {
+      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder) => number, holds: { before?: boolean; after?: boolean } = {}) => {
         let drawn = 0;
         for (const [i, { rowStart, rowCount }] of strips.entries()) {
           const last = i === strips.length - 1;
           const pass = encoder.beginRenderPass({
             label, colorAttachments: targets.map(view => ({ view, loadOp: i ? 'load' : 'clear', storeOp: 'store' } as const)),
-            depthStencilAttachment: { view: depth.createView(), depthLoadOp: i ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last ? 'discard' : 'store' },
+            depthStencilAttachment: holds.before ? { view: depth.createView(), depthReadOnly: true } : { view: depth.createView(), depthLoadOp: i ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last && !holds.after ? 'discard' : 'store' },
           });
           if (strips.length > 1) pass.setScissorRect(0, rowStart, width, rowCount);
           drawn += draw(pass);
@@ -79,7 +79,10 @@ export class ThingHits {
         if (!raster('Ground geometry', contacts, trace)) return false;
         if (light) contacts.push(light(encoder, contacts));
       }
-      if (!raster('Solid hits', views, pass => paint(pass, contacts))) return false;
+      // source: OURS, a sea bed laid 70 triangles over each pixel and shaded every one; only the foremost is shaded now
+      if (front && !raster('Solid front', [], front, { after: true })) return false;
+      if (front) contacts = [depth.createView()];
+      if (!raster('Solid hits', views, pass => paint(pass, contacts), { before: !!front })) return false;
       const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
       const words = new Uint32Array(slices.length * stride / 4);
       const floats = new Float32Array(words.buffer);

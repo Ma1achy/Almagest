@@ -5,10 +5,12 @@ import { materialFrame } from '../../../../../src/kinds/land/planet/land/page/ma
 import { validateWgsl } from '../../../helpers/native/validate';
 
 const radiusM = 6371e3;
+// source: programs.ts, the peaks of the eye's cones
+const EYE = { channels: [[[.567, 1]], [[.5415, 1]], [[.449, 1]]] as [number, number][][], z: 0 };
 it('draws a painted place by its texels, in a program without the grain of any soil', () => {
-  const law = lawFor({ id: 'star-dunes', radiusM, painted: true })!;
+  const law = lawFor({ id: 'tafoni', radiusM, painted: true })!;
   expect(law.id).toBe(PAINTED);
-  const code = surfaceHitCode(materialFrame(), undefined, 'soil', lawCode(lawText(law.id, () => {})!, law));
+  const code = surfaceHitCode(materialFrame(), undefined, 'soil', lawCode(lawText(law.id, () => {})!, law, EYE));
   validateWgsl('ground painted', code);
   expect(code).not.toContain('groundSkin(cover');
   const own = shaderStats(code), soils = shaderStats(surfaceHitCode(materialFrame(), 'grains', 'soil'));

@@ -28,8 +28,8 @@ it('asks for the gas of a planetary nebula and the front of a region by what eac
   const children = [{ ...near, address: 'ball', oIii5007ErgPerS: 1e36 }, { ...near, address: 'region', ionisingPhotonsPerS: 1e49 }];
   for (const census of [false, true]) {
     const asked: string[] = [];
-    const queue = { request: (_: unknown, job: string, wish: { seed?: number; nebula?: string }) => {
-      if (job === 'filled' || job === 'front') asked.push(`${job} ${wish.nebula ?? 'ball'}`);
+    const queue = { request: (_: unknown, job: string, wish: { seed?: number; nebula?: { address: string } }) => {
+      if (job === 'filled' || job === 'front') asked.push(`${job} ${wish.nebula?.address ?? 'ball'}`);
       return job === 'stir' ? Promise.resolve({ words: new Uint32Array(4) }) : job === 'nebulae' && census ? Promise.resolve({ result: succeeded(children) }) : new Promise(() => {});
     } };
     const nebulae = new GalaxyNebulae({ seed: 1, how: NONE } as never, () => {}, queue as never), camera = { width: 960, height: 600, inclDeg: 90, azimDeg: 0, mode: 'fly', flyPos: [0, 0, 0], lookDirection: [0, -1, 0], upDirection: [0, 0, 1] };

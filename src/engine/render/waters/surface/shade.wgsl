@@ -28,9 +28,9 @@ struct WaterSeen { light: vec3f, lets: vec3f }
 const SUN_DISC_RAD = 0.00465;
 
 // #import ../foam/froth.wgsl
-// source: cloud/ocean-2 render.rs floe, snow not yet wetted blue
+// source: cloud/ocean-2 render.rs floe, snow not yet wetted blue: 0.86, 0.87, 0.885 in linear RGB, through core/physics/light/colour/crossing.ts in the eye's three cones
 fn water_floe(w: WaterAt) -> vec3f {
-  let albedo = vec3f(0.86, 0.87, 0.885);
+  let albedo = vec3f(0.86648, 0.86856, 0.88332);
   let mu = max(dot(w.normal, w.sun), 0.0);
   let nz = dot(w.normal, w.up);
   return albedo / CLR_PI * (w.beam * mu + w.sky * (0.5 + 0.5 * nz) + 0.3 * albedo * w.sky * (1.0 - nz));
