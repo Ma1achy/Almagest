@@ -1,6 +1,6 @@
 import { formulaElements, mixElementShares } from './elements';
 import { SRC_EARTHS, SRC_GRAINS, SRC_LIVING, SRC_RADIO, SRC_ROCKS, SRC_SNOW } from './ingredients';
-import { MINERAL_UM, intimateSent, type Mineral, type MineralShares } from './mineral-light';
+import { MINERAL_UM, intimateSent, type Mineral, type MineralShares } from './minerals/light';
 import type { StuffSeed } from './numbers';
 
 // source: mineral formulas of tables/minerals.ts; living stuff as humus, cellulose and water
@@ -70,6 +70,30 @@ export const MIXTURES = {
   'bleached wood': { lies: 'growth', of: { wood: 0.93, humus: 0.05 } },
   'checked wood': { lies: 'growth', of: { wood: 0.6, humus: 0.4 } },
   'meadow grass': { lies: 'growth', of: { dryGrass: 0.86, grass: 0.14 } },
+  'snow of vents': { lies: 'ice', of: { snow: 1 } },
+  'bare ice': { lies: 'ice', of: { ice: 1 } },
+  'sulphur dioxide frost': { lies: 'ice', of: { so2Ice: 1, sulphur: 0.03 } },
+  'yellow sulphur': { lies: 'crust', of: { sulphur: 0.9, so2Ice: 0.2, goethite: 0.004 } },
+  'orange sulphur': { lies: 'crust', of: { sulphur: 0.35, redSulphur: 0.7 } },
+  'olive sulphur': { lies: 'crust', of: { sulphur: 0.5, augite: 0.12, illite: 0.3 } },
+  'red plume fallout': { lies: 'crust', of: { redSulphur: 0.8, haematite: 0.08, sulphur: 0.2 } },
+  'black lava crust': { lies: 'rock', of: { augite: 0.5, volcanicGlass: 0.4 } },
+  'tar sand': { lies: 'earth', of: { tholin: 0.7, humus: 0.12, ice: 0.1 } },
+  'tar-stained soil': { lies: 'earth', of: { tholin: 0.42, ice: 0.3, illite: 0.3 } },
+  'tar-stained ice': { lies: 'ice', of: { ice: 0.35, snow: 0.25, tholin: 0.18, illite: 0.2 } },
+  'ice cobble': { lies: 'ice', of: { snow: 0.4, ice: 0.3, tholin: 0.16 } },
+  'pink nitrogen frost': { lies: 'ice', of: { n2Ice: 0.7, tholin: 0.012, haematite: 0.004, snow: 0.3 } },
+  'stained nitrogen frost': { lies: 'ice', of: { n2Ice: 0.5, tholin: 0.10, snow: 0.3 } },
+  'nitrogen ice': { lies: 'ice', of: { n2Ice: 1, tholin: 0.005 } },
+  'methane frost': { lies: 'ice', of: { n2Ice: 0.6, tholin: 0.05, snow: 0.3 } },
+  'red mountain ice': { lies: 'ice', of: { ice: 0.3, tholin: 0.2, haematite: 0.04, snow: 0.3 } },
+  'hot basalt': { lies: 'rock', of: { augite: 0.45, albite: 0.35, magnetite: 0.06, illite: 0.12 } },
+  'hot basalt dust': { lies: 'earth', of: { augite: 0.35, albite: 0.5, goethite: 0.03 } },
+  'rusty dust': { lies: 'earth', of: { haematite: 0.10, goethite: 0.10, clay: 0.3, augite: 0.25, albite: 0.3 } },
+  'basalt sand': { lies: 'earth', of: { augite: 0.6, forsterite: 0.15, albite: 0.2, haematite: 0.03 } },
+  'rusty basalt': { lies: 'rock', of: { augite: 0.45, albite: 0.35, haematite: 0.05, goethite: 0.05, magnetite: 0.05 } },
+  'dusty polar ice': { lies: 'ice', of: { snow: 0.96, haematite: 0.002, goethite: 0.02 } },
+  'dusty dry ice': { lies: 'ice', of: { snow: 0.55, haematite: 0.03, goethite: 0.05, clay: 0.25 } },
 } as const satisfies Record<string, { lies: Lies; of: MineralShares }>;
 export type Mixture = keyof typeof MIXTURES;
 export const isMixture = (name: string): name is Mixture => Object.hasOwn(MIXTURES, name);

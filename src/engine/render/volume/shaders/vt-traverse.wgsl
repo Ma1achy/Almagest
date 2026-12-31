@@ -118,7 +118,7 @@ struct VtSystem {
   root: vec4u,
   root_lo: vec4i,
   tables: vec4u,
-  key: vec4u,                // source: layout.ts VtKey, carried gas weights, reach and biased level
+  key: vec4u,                // source: carried gas weights, reach and biased level
 }
 struct VtNode {
   cell: vec4i,

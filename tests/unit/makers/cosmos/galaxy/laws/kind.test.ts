@@ -25,7 +25,7 @@ it('gives the visible light of a galaxy as its finely sampled stars do', async (
   for (const um of [.44, .55, .65]) {
     const band = valueOf(bandAroundUm(um, .03)), parts: EmissionPart[] = [];
     addGalaxyLight({ target: 'galaxy', galaxyParams: record.drawn } as never, band, parts);
-    const got = parts.reduce((sum, { watts }) => sum + watts, 0), right = 1e-7 * bandPower(fine, ['stars'], band.nuLoHz, band.nuHiHz);
+    const got = parts.find(({ name }) => name === 'Stellar populations')!.watts, right = 1e-7 * bandPower(fine, ['stars'], band.nuLoHz, band.nuHiHz);
     expect(Math.abs(got / right - 1)).toBeLessThan(.02);
   }
 });

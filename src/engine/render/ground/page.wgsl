@@ -140,6 +140,7 @@ fn alongRay(vertex: SurfaceVertex, movedM: f32) -> SurfaceVertex {
     p.fields = vec4f(here.y, p.fields.y, here.z, here.w);
     pageSlope2 = here.x * here.x;
   }
+  if ((pages[p.page].soils & 0x40000000u) != 0u) { p.fields.y = pageKelvin(p.page, p.pageUV, length(p.toEyeM)); }
   return p;
 }
 
@@ -185,13 +186,20 @@ fn enterPage(vertex: SurfaceVertex) -> SurfaceVertex {
   let own = ownShare(page, length(vertex.toEyeM) + pagePlace.movedM);
   if (own < 1.0) { steep = mix(0.5 * pageSteep(reliefAbove(page) - 1u, uvAbove(page, at)), steep, own); }
   let rest = share * (steep - plane.xy);
-  let slope = rest.x * pagePlace.du + rest.y * pagePlace.dv - normal.xy / normal.z;
+  let placeM = vertex.offsetM - normalize(vertex.toEyeM) * pagePlace.movedM;
+  let slope = rest.x * pagePlace.du + rest.y * pagePlace.dv - normal.xy / normal.z - ballLean(page, inBasis(pagePlace.basis, placeM));
   pagePlace.steep = steep;
   pagePlace.uv = at;
   pagePlace.normal = pagePlace.basis * normalize(vec3f(-slope, 1.0));
   var p = alongRay(vertex, pagePlace.movedM);
   p.pageUV = at / RELIEF_CELLS;
   return p;
+}
+
+// source: a facet is a chord of its ball, square to it at its middle; the ball leans on by the way from there over its radius
+fn ballLean(page: u32, fromMiddleM: vec3f) -> vec2f {
+  let radiusM = pages[page].shell.w;
+  return select(vec2f(0.0), fromMiddleM.xy / max(radiusM, 1.0), radiusM > 0.0);
 }
 
 fn pagePlane(row: u32, triangle: u32, uv: vec2f) -> vec3f {

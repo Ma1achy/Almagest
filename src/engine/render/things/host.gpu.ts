@@ -4,7 +4,7 @@ import { scale, sub, type Vector3 } from '../../../core/math/vec';
 import type { Daylight } from '../../../makers/shared/light/sources/daylight';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { sayFault } from '../../../universe/address/faces';
-import { groundPlaces } from './grounds';
+import { bodyOfFrame, groundPlaces } from './grounds';
 import type { PlaceKey } from '../../../universe/address/place-key';
 import type { Moment } from '../../../universe/time/clock';
 import { cameraFocalPx } from '../camera/flight/state';
@@ -19,7 +19,7 @@ import type { lightAtBody } from '../matter/surface/answers';
 import { packSunlight } from '../matter/surface/sunlight';
 import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
-import { ProgramPipes, SAMPLES, type DrawnCode } from './pipes.gpu';
+import { ProgramPipes, SAMPLES, type DrawnCode, type Stage } from './pipes.gpu';
 import { makeShade, shadeDepth, type StandingShade } from './shade/binding.gpu';
 import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
 import { ThingHits } from './hits/pass.gpu';
@@ -133,8 +133,7 @@ class ThingHost implements Host<FlatFrame> {
     const fault = store.update(solids, material, ++this.frame);
     if (fault) this.tell(frame, fault);
     for (const program of solids.programs) {
-      const pipes = this.pipes.of(program);
-      if (pipes !== 'coming' && !pipes.ok) this.tell(frame, pipes.error.message);
+      for (const { message } of this.pipes.faultsOf(program)) this.tell(frame, message);
     }
     const forms = store.forms(solids), crowd = store.crowd(solids, id => this.lightOf(id));
     if (!crowd.count) return false;
@@ -182,7 +181,7 @@ class ThingHost implements Host<FlatFrame> {
     const { scene, reading, points } = frame, places = groundPlaces(scene, reading!, why => this.tell(frame, why));
     const out = new Map<string, Daylight>(), moment = reading!.eye.time;
     for (const id of new Set([...scene.solids.items.values()].map(item => item.frame))) {
-      const address = places.get(id);
+      const address = places.get(id) ?? bodyOfFrame(id);
       if (!address) { this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight for frame ' + id }); continue; }
       let lit = this.lights.get(address);
       if (lit?.moment !== moment) this.lights.set(address, lit = this.open(address, moment, lit));
@@ -304,14 +303,14 @@ class ThingHost implements Host<FlatFrame> {
     let any = false;
     for (const [n, program] of frame.scene.solids.programs.entries()) {
       if (!buckets.some(({ form, corners }) => form.program === n && corners)) continue;
-      const pipes = this.pipes.of(program);
-      if (pipes === 'coming') this.drawsWaiting = true;
-      else any ||= pipes.ok;
+      const pipe = this.pipes.of(program, 'hit');
+      if (pipe === 'coming') this.drawsWaiting = true;
+      else any ||= pipe.ok;
     }
     return any;
   }
 
-  private paint(pass: GPURenderPassEncoder, frame: FlatFrame, eye: number, stage: 'see' | 'shade' | 'depth' | 'hit'): number {
+  private paint(pass: GPURenderPassEncoder, frame: FlatFrame, eye: number, stage: Stage): number {
     const { forms, groups, bands } = this.prepared!, { store } = (this.ready as Extract<typeof this.ready, { ok: true }>).value, { indirect } = this.eyes[eye]!.rows!;
     const { programs } = frame.scene.solids;
     pass.setIndexBuffer(store.store.meshIndices, 'uint32');
@@ -320,10 +319,10 @@ class ThingHost implements Host<FlatFrame> {
     for (const [n, program] of programs.entries()) {
       const mine = forms.buckets.flatMap(({ form, corners }, i) => form.program === n && corners ? [i] : []);
       if (!mine.length) continue;
-      const pipes = this.pipes.of(program);
-      if (pipes === 'coming') { this.drawsWaiting = true; continue; }
-      if (!pipes.ok) continue;
-      const pipe = pipes.value[stage];
+      const made = this.pipes.of(program, stage), shade = this.pipes.of(program, 'shade');
+      if (made === 'coming' || shade === 'coming') { this.drawsWaiting = true; continue; }
+      if (!made.ok) continue;
+      const pipe = made.value;
       pass.setPipeline(pipe);
       if (lit) {
         const bound = bind!(pipe, 1, bands);

@@ -69,14 +69,37 @@ fn vox_way_one(base: u32, vi: u32, p: vec3f) -> f32 {
   let vat = bitcast<vec4u>(cl_config(vs + 4u));
   let room = 0.75 * vk.x + 0.05;
   let rd = vox_read(base, vi, p);
-  if (rd.hit) { return max(-rd.depth - room, 0.0); }
+  if (rd.hit) { return select(max(-rd.depth - room, 0.0), rd.dry, vk.w > 0.0); }
   let z = cl_height(base, p);
   let over = z - f32(vat.w - 1u) * vk.x;
   let q = vox_proj(base, vi, p);
   if (q.z < 0.9) { return 50.0; }
   let xy = vox_xy(base, q);
   let outside = max(abs(xy.x), abs(xy.y)) - vk.y + vk.x;
-  return max(max(over, outside), 0.02);
+  return max(max(over, outside), mix(0.02, 0.5 * vk.x, vk.w));
+}
+
+// source: OURS, a block that holds densities, and not ways to a face, is walked by its own cells; zero for the others
+fn vox_dense_km(base: u32) -> f32 {
+  let vk = cl_config(vox_slot(base, 0u) + 3u);
+  return vk.x * vk.w;
+}
+
+// source: terrain/patterns/steam.ts, the churn of steam finer than the cells of a block
+fn vox_wisps(base: u32, vi: u32, p: vec3f, foot: f32) -> f32 {
+  let body = cl_on_body(base, p);
+  let rot = vec3f(0.8 * body.x + 0.6 * body.y, 0.8 * body.y - 0.6 * body.x, body.z);
+  let slot = vox_slot(base, vi);
+  var size = 3.4 * cl_config(slot + 3u).x;
+  var share = 0.55;
+  var sum = 0.0;
+  for (var o = 0u; o < 4u; o++) {
+    let turns = cl_config(slot + 5u + o);
+    sum += clamp((size / foot - 2.0) / 2.4, 0.0, 1.0) * share * 3.0 * cl_billow(base, turns.xyz + rot * turns.w).x;
+    size /= 2.05;
+    share *= 0.7;
+  }
+  return max(0.0, 1.0 + sum);
 }
 
 fn vox_way(base: u32, p: vec3f) -> f32 {
@@ -99,6 +122,9 @@ fn vox_ext_one(base: u32, vi: u32, p: vec3f, foot: f32) -> VoxExt {
   let rd = vox_read(base, vi, p);
   if (!rd.hit) { return VoxExt(0.0, 0.0, false); }
   let vs = vox_slot(base, vi);
+  if (cl_config(vs + 3u).w > 0.0) {
+    return VoxExt(rd.depth * vox_wisps(base, vi, p, foot), rd.dry, true);
+  }
   let c = cl_config(vs + 3u).x;
   let room = 0.75 * c + 0.05;
   if (rd.depth < -room) { return VoxExt(0.0, -rd.depth - room, true); }

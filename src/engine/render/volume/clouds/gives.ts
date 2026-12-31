@@ -45,8 +45,18 @@ export interface CloudColumn {
   incident(heightM: number, bands: Bands, eyeM?: Vector3): Answer<CloudLight>;
 }
 
+export interface SkySeen {
+  readonly up: Vector3;
+  readonly ahead: Vector3;
+  readonly set: number;
+  readonly sharp: number;
+  readonly roomy?: boolean;
+}
+
 export interface Clouds {
+  sky?(seen: SkySeen): Answer<VolumeBoundRecord | undefined>;
   readonly finestM?: number;
+  readonly widestM?: number;
   holds?(centreM: Vector3, reachM: number): boolean;
   brick(box: AtmosphericBox, cellM: number): Answer<CloudBrick>;
   column(spot: Spot): Answer<CloudColumn>;

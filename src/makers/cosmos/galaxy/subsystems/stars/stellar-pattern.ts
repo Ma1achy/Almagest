@@ -9,9 +9,9 @@ import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } 
 export const NEAR_ROWS = 16;
 export const STELLAR_PATTERN_FLOATS = 20 + 256 * 12 + 8 + 4 * NEAR_ROWS;
 
-// source: near-infrared spiral arm contrast, Drimmel and Spergel (2001), Rix and Rieke (1993).
+// source: cloud/galaxy-real stellar-volume.ts armDepth: 1.32 in the Milky Way at .62, Drimmel and Spergel (2001), and .81 mag in I, the mean of large samples, Rix and Rieke (1993); ESTIMATE, the power between them
 export function armDepth(strength: number, flocculent: number) {
-  return .37 * Math.max(0, Math.min(1, strength)) ** 2.5 * (1 - .9 * flocculent);
+  return .463 * Math.max(0, Math.min(1, strength)) ** 3 * (1 - .9 * flocculent);
 }
 
 export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) {

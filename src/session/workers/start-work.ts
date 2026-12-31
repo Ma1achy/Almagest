@@ -3,7 +3,7 @@ import type { Jobs } from '../../engine/run/jobs/queue';
 import { catalogueKey } from '../../universe/catalogue/key';
 import { keyOf, webTileOf } from '../../universe/catalogue';
 import type { Address, LatticeCell, Place, RecordFault, Wish } from '../../universe/interface';
-import type { Now } from '../../universe/time/now';
+import { TODAY, type Now } from '../../universe/time/now';
 import type { Opening } from '../../engine/render/frame/choice';
 import { profileMs } from '../../core/tape/profile';
 import { noteFault } from '../../core/workers/spawn';
@@ -15,7 +15,7 @@ import type { OpeningPlace } from './address';
 interface Started { opened: Opening; tile: LatticeCell; emissionEtaMpc: number }
 
 export interface Sought { start: Start; now: Now; centre: Place }
-export function seekGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { start, now, centre }: Sought, reason: 'frame' | 'going') {
+export function seekGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { start, now, centre }: Sought, reason: 'frame' | 'screen') {
   return firstGalaxy(start, now, async (wish: Wish): Promise<Result<Address, StartFault>> => {
     const answer = await jobs.request<PickAnswer>(catalogueJobs, 'pick', { ...catalogue, wish, centre }, reason);
     if (answer.ok) return answer;
@@ -24,12 +24,12 @@ export function seekGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { start, now, ce
   }, () => false);
 }
 
-export async function rememberedGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { start, now, centre }: Sought): Promise<Result<Address, StartFault>> {
+export async function rememberedGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { start, now = TODAY, centre }: Omit<Sought, 'now'> & Partial<Pick<Sought, 'now'>>): Promise<Result<Address, StartFault>> {
   const key = JSON.stringify(['galaxy near', catalogueKey(catalogue.seed, catalogue.causes), start, now.eta, centre]);
   const saved = await jobs.shelf?.take(key) as { address?: unknown } | undefined;
   const named = typeof saved?.address === 'string' ? catalogueAddress(saved.address) : undefined;
   if (named?.ok) return succeeded(named.value);
-  const found = await seekGalaxy(jobs, catalogue, { start, now, centre }, 'going');
+  const found = await seekGalaxy(jobs, catalogue, { start, now, centre }, 'screen');
   if (found.ok) jobs.shelf?.give(key, { address: keyOf(found.value) });
   return found;
 }

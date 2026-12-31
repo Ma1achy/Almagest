@@ -112,6 +112,12 @@ fn water_entry(w: WaterAt, eye: vec3f, reflectedSky: vec3f, radiusRad: f32, lace
   return WaterSeen(light, vec3f((1.0 - back) * (1.0 - cover) * (1.0 - ice)));
 }
 
+// source: the part of the sky over the water that water_window lets down
+fn water_window_share(w: WaterAt, eye: vec3f) -> vec3f {
+  let back = fresnel(abs(dot(w.normal, eye)), 1.0 / w.ior);
+  return vec3f(water_leads(w) * (1.0 - clamp(w.foam, 0.0, 1.0) * 0.5) * (1.0 - back) * w.ior * w.ior);
+}
+
 fn water_window(w: WaterAt, eye: vec3f, sky: vec3f, radiusRad: f32, iceTransmission: f32) -> vec3f {
   let back = fresnel(abs(dot(w.normal, eye)), 1.0 / w.ior);
   let inside = w.deep * water_below_beam(w, 1.0) / CLR_PI;

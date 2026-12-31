@@ -16,8 +16,7 @@ struct CloudRegion {
 
 // source: cubic Hermite partition of unity over the three-sample support of airLevelInside.
 fn cloudCoverage(region: CloudRegion, atKm: f32, footKm: f32) -> vec2f {
-  if (!region.present) { return vec2f(0.0, 1e30); }
-  if (region.stepKm == 0.0) { return vec2f(1.0, 1e30); }
+  if (!region.present || region.stepKm == 0.0) { return vec2f(f32(region.present), 1e30); }
   let offset = region.fromLeastKm + region.ray * atKm;
   let nearest = min(offset + region.joinedLow * 1e9, region.sizeKm - offset + region.joinedHigh * 1e9);
   let gap = min(nearest.x, min(nearest.y, nearest.z));
@@ -41,6 +40,13 @@ struct CloudSample {
   detail: vec3i,
 }
 
+struct CloudOwed {
+  sample: CloudSample,
+  point: vec3f,
+  depth: f32,
+  air: vec4f,
+}
+
 fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz: f32, swap: f32, limitKm: f32, detail: vec3i) -> CloudSample {
   let z = cl_height(cfg, p);
   let mv = dot(cl_up(cfg, p), dLocal);
@@ -51,11 +57,15 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
   let flags = giverFlags(cfg);
   let lean = flags.x != 0u;
   let hasFog = flags.w != 0u;
+  let denseKm = vox_dense_km(cfg);
+  let small = f32(denseKm > 0.0);
+  let least = mix(vec3f(0.02, 0.05, 0.01), vec3f(0.5, 0.0, 0.5) * denseKm, small);
   var close = detail.x;
   var thin = detail.y;
   var creep = detail.z;
   var sample: CloudSample;
-  var dt = limitKm;
+  // source: OURS, a small block ends on the ground, so its walk does too
+  var dt = min(limitKm, (max(z, 0.0) + 1e-5) / max(-mv * small, 1e-12));
   var e = vec2f(0.0);
   var cl = false;
   var tx = 0.0;
@@ -76,7 +86,7 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
         else if (lean) { fine = min(fine * 2.2, 1.2); }
         else { fine = min(fine * 5.0, 3.0); }
       }
-      let v = plan.inn / 13.0 / am / q;
+      let v = mix(plan.inn / 13.0 / am / q, max(denseKm, foot), small);
       let slow = min(max(0.6 * foot, 0.012) * (1.0 + 0.45 * min(tc, 12.0)) / q, fine);
       if (near) { dt = min(dt, min(v, select(fine, slow, close > 0))); }
       else { dt = min(dt, min(v, tx * 1.2)); }
@@ -87,7 +97,7 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
       }
       var f: VolumeSkySample;
       for (var look = 0u; look < 2u; look++) {
-        f = giverCloudExt(cfg, p + dLocal * (dt * hz), foot, hasFog);
+        f = giverCloudExt(cfg, p + dLocal * (dt * mix(hz, 0.5, small)), foot, hasFog);
         sample.reads += 1u;
         if (look > 0u) { break; }
         let k = f.drops + f.ice;
@@ -117,18 +127,18 @@ fn cloudSample(cfg: u32, p: vec3f, dLocal: vec3f, t: f32, foot: f32, tc: f32, hz
         close = 8;
         sample.refine = true;
       }
-      if (cl) { close = 8; } else { close -= 1; }
+      // source: OURS, only cloud that a fine step can tell from clear air is worth the slow ones
+      if (cl && (e.x + e.y) * fine > 0.02) { close = 8; } else { close -= 1; }
     } else {
       let v = max(plan.gap * 0.92 / am, 0.03);
       dt = min(dt, max(min(v, select(tx * 1.5, side, near)), plan.clearLeap));
     }
     if (plan.way > 0.0 && plan.way < 1e8) {
-      dt = min(dt, max(plan.way, 0.02));
+      dt = min(dt, max(plan.way, least.x));
     }
   } else if (z >= topKm && mv < 0.0) {
-    dt = min(dt, max((z - topKm) / am, 0.05) + 0.01);
+    dt = min(dt, max((z - topKm) / am, least.y) + least.z);
   }
-
 
   sample.lengthKm = dt;
   sample.detail = vec3i(close, thin, creep);

@@ -6,7 +6,6 @@ import type { Vector3 } from './march/sky';
 export const CELLS = 192, DAYS = 26, FINE_WIDE = 2048;
 export interface Core {
   parcel?(key: number, xKm: number, yKm: number, zKm: number, heightKm: number, cellKm: number, ageH: number): number;
-  cloud_puffs?(key: number, cx: number, cy: number, cz: number, halfKm: number, footKm: number, ageH: number, maxPuffs: number): number;
   air_room?(words: number): number;
   air_ptr?(): number;
   air_pack?(index: number): number;
@@ -27,6 +26,8 @@ export interface Core {
   relief_z(dx: number, dy: number, dz: number): number;
   fog_solve(q: number, clock: number, sx: number, sy: number, sz: number): number;
   fog_data(part: number): number;
+  storm_seeds(cx: number, cy: number, cz: number, reachKm: number): number;
+  fine_about(cx: number, cy: number, cz: number, reachKm: number): number;
   vox_clear(): number;
   vox_grow(cx: number, cy: number, cz: number, half: number, nx: number, top: number, nearKm: number, farKm: number, leastKm: number, stormsOnly: number): number;
   vox_data(idx: number, part: number): number;
@@ -34,7 +35,7 @@ export interface Core {
   page_load(cx: number, cy: number, cz: number, half: number, size: number): number;
   sky_sample(): number;
 }
-const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), 'e3dd1a2ec096');
+const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), '06d2c06003b4');
 export { core as weatherCore };
 export const WEATHER_MAKER = core.version;
 export interface Storm { c: Vector3; reachKm: number }

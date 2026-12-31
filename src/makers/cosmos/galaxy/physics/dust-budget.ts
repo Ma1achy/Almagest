@@ -29,19 +29,22 @@ export function sandwich(tau: number, zeta: number) {
   return escape / 2;
 }
 
+type DiscTables = AnalyticDiscGas['tables'];
+
+export function ringDust(t: DiscTables, a: DiscTables['rings'][number]) {
+  const v = verticalAt(t.vertical, a.r), ep = t.mH2 > 0 ? t.ep * t.dustMass * a.lift * a.mH2 / t.mH2 : 0, coldHI = a.mHI * a.coldMean;
+  const dust = (1 - t.ep) * a.dg * (coldHI + a.mH2) + ep;
+  const moment = (1 - t.ep) * a.dg * (coldHI * v.HI.mean + a.mH2 * v.H2.mean) + ep * 1000 * t.epHeight;
+  return { dust, moment, tau: KAPPA_D * dust / (Math.PI * 1e6 * (a.hi ** 2 - a.lo ** 2)), zeta: dust ? Math.min(1, moment / (dust * t.vertical.hStarPc)) : 0 };
+}
+
 export function absorbedLuminosity(annuli: Float64Array, field: AnalyticDiscGas) {
   const t = field.tables;
   let absorbed = 0, emittedIr = 0, radial = 0, vertical = 0;
   const thermal = [];
   for (const [i, a] of t.rings.entries()) {
-    const v = verticalAt(t.vertical, a.r);
-    const ep = t.mH2 > 0 ? t.ep * t.dustMass * a.lift * a.mH2 / t.mH2 : 0;
-    const coldHI = a.mHI * a.coldMean;
-    const dust = (1 - t.ep) * a.dg * (coldHI + a.mH2) + ep;
-    const moment = (1 - t.ep) * a.dg * (coldHI * v.HI.mean + a.mH2 * v.H2.mean) + ep * 1000 * t.epHeight;
+    const { dust, moment, tau, zeta } = ringDust(t, a);
     const visualAreaPc2 = KAPPA_D * dust;
-    const tau = visualAreaPc2 / (Math.PI * 1e6 * (a.hi ** 2 - a.lo ** 2));
-    const zeta = dust ? Math.min(1, moment / (dust * t.vertical.hStarPc)) : 0;
     const heat1e6Lsun = annuli[i]! * (1 - sandwich(tau, zeta));
     const temperatureK = equilibriumDustKelvin(heat1e6Lsun, visualAreaPc2);
     const ir1e6Lsun = dustIrLuminosity(temperatureK, visualAreaPc2);

@@ -6,7 +6,7 @@ import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../core/physics/light/planck';
 import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
 import { failed, succeeded } from '../../../../core/result';
-import type { LightScene, Projection, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
+import type { LightScene, Projection } from '../../../../engine/render/picture/contract';
 import { inWatts, type Channels } from '../../../../engine/render/picture/bands';
 import type { Sight } from '../../../../engine/render/picture/projection';
 import { LAYER_TEXELS, layers } from '../../../../engine/render/worlds/layers';
@@ -72,9 +72,9 @@ export interface PackedStars {
   readonly height: number;
   readonly focalPx: number;
   readonly starCount: number;
-  readonly looks: number;
   readonly wm2PerNmgy: Vec3;
   readonly addresses: readonly string[];
+  readonly flags: number;
   readonly headers: Float32Array<ArrayBuffer>;
   readonly tables: Float32Array<ArrayBuffer>;
   readonly threadPass?: ThreadPassData;
@@ -207,12 +207,6 @@ class TableArena {
   }
 }
 
-function touchesPicture(at: Vector3, distM: number, reachM: number, { width, height, focalPx }: Projection): boolean {
-  if (reachM >= distM) return true;
-  const corner = Math.atan((Math.hypot(width, height) / 2 + RESOLVED_DISC_PX) / focalPx);
-  return Math.acos(Math.max(-1, Math.min(1, -at[2] / distM))) <= corner + Math.asin(reachM / distM);
-}
-
 export function packStars(
   inputs: readonly StarInput[],
   view: Projection,
@@ -258,7 +252,6 @@ export function packStars(
     if (!(distM > 0)) continue;
     const reachM = input.record.radiusM * input.record.reachRadii;
     if (-posStarCam[2] + reachM <= 0) continue;
-    if (!touchesPicture(posStarCam, distM, reachM, view)) continue;
     const ratio = Math.min(0.999999, input.record.radiusM / distM);
     const radiusPx = focalPx * (input.record.radiusM / Math.max(distM, 1)) / Math.sqrt(Math.max(1e-12, 1 - ratio * ratio));
     const reachPx = focalPx * (reachM / Math.max(distM - reachM, input.record.radiusM * 0.1));
@@ -272,10 +265,10 @@ export function packStars(
   const arena = new TableArena();
   const isEuv = showsHot(bands);
   const isHAlpha = showsLine(bands);
-  let looks = 0;
   let threadPass: ThreadPassData | undefined;
   let webSeeds: PulsarWebSeedBuffer | undefined;
   let webKey: string | undefined;
+  let everyFlag = 0;
 
   for (let slot = 0; slot < chosen.length; slot++) {
     const { input, posStarCam, distM, radiusPx, starCam } = chosen[slot]!;
@@ -561,7 +554,7 @@ export function packStars(
     const logGain = starLogShift > 0 ? Math.exp(starLogShift) : 1;
     const starWm2: Vec3 = each(c => channels.wm2PerNmgy[c]! * logGain);
 
-    looks |= flags;
+    everyFlag |= flags;
     const base = slot * STAR_HEADER_VEC4S * 4;
     headers.set([dirStarCam[0], dirStarCam[1], dirStarCam[2], distM], base + 0);
     headers.set([rec.radiusM, rec.reachRadii, limb, u32Bits(input.emitterId)], base + 4);
@@ -586,9 +579,9 @@ export function packStars(
     height,
     focalPx,
     starCount: chosen.length,
-    looks,
     wm2PerNmgy: channels.wm2PerNmgy,
     addresses: chosen.map(item => item.input.record.address),
+    flags: everyFlag,
     headers,
     tables: arena.finish(),
     ...(threadPass && { threadPass }),
@@ -596,8 +589,9 @@ export function packStars(
   });
 }
 
-export function starComposeUniformWords(packed: PackedStars): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(8);
+export interface StarRays { readonly round: number; readonly rounds: number; readonly firstRow: number; readonly firstColumn: number }
+export function starComposeUniformWords(packed: PackedStars, { round, rounds, firstRow, firstColumn }: StarRays = { round: 0, rounds: 1, firstRow: 0, firstColumn: 0 }): Uint32Array<ArrayBuffer> {
+  const words = new Uint32Array(12);
   const floats = new Float32Array(words.buffer);
   words[0] = packed.width;
   words[1] = packed.height;
@@ -607,65 +601,8 @@ export function starComposeUniformWords(packed: PackedStars): Uint32Array<ArrayB
   floats[5] = packed.wm2PerNmgy[0];
   floats[6] = packed.wm2PerNmgy[1];
   floats[7] = packed.wm2PerNmgy[2];
+  words.set([firstRow, round, rounds, firstColumn], 8);
   return words;
-}
-
-export function mergeStarSurfaceHits(
-  scene: LightScene,
-  starsGrid: SurfaceHitGrid,
-  slotAddresses?: readonly string[],
-): void {
-  const { width, height, data } = starsGrid;
-  const remapSlot = (rawFloat: number): number => {
-    if (!slotAddresses) return rawFloat;
-    f32Word[0] = rawFloat;
-    const slot = u32Word[0]!;
-    if (slot === 0 || slot > slotAddresses.length) return rawFloat;
-    return u32Bits(scene.emitterId(slotAddresses[slot - 1]!));
-  };
-  if (!scene.surfaceHits || scene.surfaceHits.width !== width || scene.surfaceHits.height !== height) {
-    const out = new Float32Array(data);
-    if (slotAddresses) {
-      const pixels = width * height;
-      for (let i = 0; i < pixels; i++) {
-        const o = i * 16;
-        if (out[o]! > 0 && out[o]! < 1e37) out[o + 3] = remapSlot(out[o + 3]!);
-      }
-    }
-    scene.surfaceHits = { width, height, data: out };
-    return;
-  }
-  const merged = new Float32Array(scene.surfaceHits.data);
-  const pixels = width * height;
-  for (let i = 0; i < pixels; i++) {
-    const o = i * 16;
-    const starDist = data[o]!;
-    if (!(starDist > 0 && starDist < 1e37)) continue;
-    const prevDist = merged[o]!;
-    const prevValid = prevDist > 0 && prevDist < 1e37;
-    if (!prevValid || starDist < prevDist) {
-      if (prevValid && (data[o + 12]! > 0 || data[o + 13]! > 0 || data[o + 14]! > 0)) {
-        for (let c = 0; c < 3; c++) {
-          const t = data[o + 12 + c]!;
-          merged[o + 4 + c] = data[o + 4 + c]! + t * (merged[o + 4 + c]! + merged[o + 8 + c]!);
-          merged[o + 8 + c] = 0;
-          merged[o + 12 + c] = t * merged[o + 12 + c]!;
-        }
-        merged[o] = starDist;
-        merged[o + 3] = remapSlot(data[o + 3]!);
-      } else {
-        for (let k = 0; k < 16; k++) merged[o + k] = data[o + k]!;
-        merged[o + 3] = remapSlot(data[o + 3]!);
-      }
-    } else if (merged[o + 12]! > 0 || merged[o + 13]! > 0 || merged[o + 14]! > 0) {
-      for (let c = 0; c < 3; c++) {
-        const t = merged[o + 12 + c]!;
-        merged[o + 4 + c] = merged[o + 4 + c]! + t * data[o + 4 + c]!;
-        merged[o + 12 + c] = t * data[o + 12 + c]!;
-      }
-    }
-  }
-  scene.surfaceHits = { width, height, data: merged };
 }
 
 export function addStarLampsAndFallback(

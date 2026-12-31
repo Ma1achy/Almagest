@@ -40,6 +40,7 @@ export interface CloudVoxInput {
   readonly cellKm: number;
   readonly rawPairs: Float32Array;
   readonly foot: Float32Array;
+  readonly dense?: true;
 }
 
 export interface CloudFogInput {
@@ -144,6 +145,17 @@ function wrap16(x: number): number {
 
 function align4(n: number): number {
   return Math.max(4, Math.ceil(n / 4) * 4);
+}
+
+const halved = new WeakMap<Float32Array, Float32Array>();
+function inHalves(billows: Float32Array): Float32Array {
+  const before = halved.get(billows);
+  if (before) return before;
+  const words = new Uint32Array(Math.max(4, billows.length / 2));
+  for (let i = 0; i < billows.length / 2; i++) words[i] = packHalf2(billows[2 * i]!, billows[2 * i + 1]!);
+  const packed = new Float32Array(words.buffer);
+  halved.set(billows, packed);
+  return packed;
 }
 
 export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
@@ -273,7 +285,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
   const u4 = (slot: number, x: number, y: number, z: number, w: number, buffers?: number[]) => {
     const at = slot * 4;
     buffers?.forEach((buffer, i) => {
-      if (buffer) offsets.push({ word: at + i, buffer, wordsPerUnit: buffer === 2 ? 4 : 1 });
+      if (buffer) offsets.push({ word: at + i, buffer, wordsPerUnit: buffer === 2 ? 2 : 1 });
     });
     u[at] = x >>> 0; u[at + 1] = y >>> 0; u[at + 2] = z >>> 0; u[at + 3] = w >>> 0;
   };
@@ -351,7 +363,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
     v4(base, ce[0], ce[1], ce[2], dot(v.c, Z) * R);
     v4(base + 1, ee[0], ee[1], ee[2], dot(ve, Z) * R);
     v4(base + 2, ne[0], ne[1], ne[2], dot(vn, Z) * R);
-    v4(base + 3, v.cellKm, v.halfKm, (v.nz - 1) * v.cellKm, 0);
+    v4(base + 3, v.cellKm, v.halfKm, (v.nz - 1) * v.cellKm, Number(!!v.dense));
     u4(base + 4, voxOffsets[i]!, footOffsets[i]!, v.nx, v.nz, [3, 4]);
     for (let o = 0, l = 3.4 * v.cellKm; o < 7; o++, l /= 2.05) {
       const g = 1 / l;
@@ -464,7 +476,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
   return {
     config, offsets,
     pages: new Float32Array(pagesU32.buffer),
-    billows: input.billows.length >= 4 ? input.billows : new Float32Array(4),
+    billows: inHalves(input.billows),
     voxWords: new Float32Array(voxU32.buffer),
     fields,
     sheetCount: input.sheets.length,

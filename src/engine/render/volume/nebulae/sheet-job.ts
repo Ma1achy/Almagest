@@ -5,8 +5,8 @@ import { SHOCK_WGSL } from '../../../../makers/cosmos/galaxy/physics/remnant/sho
 import { ShellKind, type Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
 import build from './shaders/sheet-build.wgsl?raw';
 
-// source: e0d9805e3 kinds/remnant/maps.gpu.ts, without its widest and with fewer of each, so that all maps stay under half of the smallest storage binding and a pass stays short
-export const SHEET_SIZES = [{ n: 256, count: 4, px: 36 }, { n: 128, count: 12, px: 14 }, { n: 64, count: 60, px: 3 }] as const;
+// source: e0d9805e3 kinds/remnant/maps.gpu.ts, with fewer of each, so that all maps stay under half of the smallest storage binding; the widest takes 18 MB
+export const SHEET_SIZES = [{ n: 512, count: 1, px: 80 }, { n: 256, count: 4, px: 36 }, { n: 128, count: 12, px: 14 }, { n: 64, count: 60, px: 3 }] as const;
 export const shapeSize = (n: number) => n >= 256 ? 2 * n : n;
 export const shapeBox = (n: number) => [shapeSize(n) * 1.5 + 4, shapeSize(n) + 6] as const;
 export const lightBox = (n: number) => [n * 2.5 + 6, n + 6] as const;

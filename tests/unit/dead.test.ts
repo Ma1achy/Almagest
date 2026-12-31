@@ -223,3 +223,16 @@ it('follows camelCase WGSL calls inside an interpolated template shader and stil
   });
   expect(rows.filter(r => r.dead).map(r => r.id)).toEqual(['function src/helpers.wgsl#unusedHelper']);
 });
+
+it('follows a WGSL function named whole in a record and leaves a namesake or a part of a sentence alone', () => {
+  const rows = run({
+    'src/main.ts': "import './compose'; import { FAMILY } from './family'; console.log(FAMILY.weather, FAMILY.says, FAMILY.twice);",
+    'src/compose.ts': "import pattern from './pattern.wgsl?raw'; import other from './other.wgsl?raw'; console.log(pattern, other);",
+    'src/family.ts': "export const FAMILY = { weather: 'coatWeather', says: 'told of onlyTold', twice: 'sharedName' };",
+    'src/pattern.wgsl': 'fn coatWeather() {}\nfn onlyTold() {}\nfn sharedName() {}',
+    'src/other.wgsl': 'fn sharedName() {}',
+  });
+  expect(rows.filter(r => r.dead).map(r => r.id)).toEqual([
+    'function src/other.wgsl#sharedName', 'function src/pattern.wgsl#onlyTold', 'function src/pattern.wgsl#sharedName',
+  ]);
+});

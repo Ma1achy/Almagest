@@ -22,8 +22,6 @@ const WGSL_SOURCES: Readonly<Record<string, string>> = {
   'kinds/cosmos/primordial/gas/clouds.wgsl': cloudsWgsl,
   'kinds/cosmos/primordial/gas/young/march.wgsl': youngMarchWgsl,
 };
-
-export const earlyNoiseCode = () => resolveWgslModule('kinds/cosmos/primordial/shaders/early-noise.wgsl', WGSL_SOURCES);
 export const youngGalaxyShaderCode = () => resolveWgslModule('kinds/cosmos/primordial/gas/young/march.wgsl', WGSL_SOURCES);
 export const gasCloudsShaderCode = () => resolveWgslModule('kinds/cosmos/primordial/gas/clouds.wgsl', WGSL_SOURCES);
 export const foregroundShaderCode = () => resolveWgslModule('kinds/cosmos/primordial/background/foreground.wgsl', WGSL_SOURCES);

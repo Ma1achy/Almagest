@@ -46,12 +46,6 @@ const MOONLIGHT = 1e-2 / CD_PER_NMGY;
 const DAYLIGHT = 1e4 / CD_PER_NMGY;
 const SUN_FACE = 1.9e9 / CD_PER_NMGY;
 
-fn visual_level(light: f32, margin: f32) -> f32 {
-  let l = clamp(light, STARLIGHT, SUN_FACE);
-  let ev = min(1., log2(l/STARLIGHT) / log2(DAYLIGHT/STARLIGHT));
-  return l * exp2(mix(log2(MOONLIGHT/STARLIGHT), log2(margin), ev));
-}
-
 fn sunlight(stops: f32) -> f32 { return smoothstep(-4.,4.,stops); }
 
 fn brightest(least: f32, most: f32, base: u32, log_area: bool) -> f32 {

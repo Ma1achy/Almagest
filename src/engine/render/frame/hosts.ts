@@ -48,6 +48,7 @@ export interface Host<F> {
   destroy(): void;
   readonly reusable?: boolean;
   readonly waiting?: boolean;
+  readonly making?: boolean;
   readonly drawnRows?: number;
   readonly bytes: number;
   readonly chipMs: number | null;
@@ -164,6 +165,7 @@ export class Hosts<F> {
 
   get reusable() { return this.active.every(part => part.host.reusable); }
   get waiting() { return this.active.some(part => part.host.waiting); }
+  get making() { return this.active.some(part => part.host.making); }
   get ready() { return this.active.some(part => part.ready); }
 
   needs(field: Need<F>) { return this.active.some(part => part.host.needs.includes(field)); }

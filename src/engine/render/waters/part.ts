@@ -18,14 +18,12 @@ import froth from './foam/froth.wgsl?raw';
 import surface from './surface/shade.wgsl?raw';
 import waves from './surface/waves.wgsl?raw';
 import column from './column.wgsl?raw';
-import skyMarch from './sky-march.wgsl?raw';
 
 const water = { space: 'body', hookId: 3, spanFn: 'waterSpan', goFn: 'waterGo', beginFn: 'waterBegin', readingFn: 'waterReading' } as const;
-// source: OURS, a clear sky over waves is the dome the air has solved; marching it again made the program too large to build in 16 GB
-const under = (air: readonly string[], marched: boolean) => [...air, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, waterRows.wgsl(),
-  `const WATER_AIR_HOOK = ${airPart.hookId}u;`, `const WATER_SKY_MARCHED: bool = ${marched};`, column.replace('// #place sky_march', () => marched ? skyMarch : '')];
-export const waterPart = { ...water, id: 'waters', modules: under(airPart.modules, true),
-  cloudless: { ...water, id: 'waters without clouds', modules: under(airPart.cloudless.modules, false) } } satisfies BodyShaderPart;
+const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, waterRows.wgsl(),
+  `const WATER_AIR_HOOK = ${airPart.hookId}u;`, column];
+export const waterPart = { ...water, id: 'waters', modules: under(airPart.modules),
+  cloudless: { ...water, id: 'waters without clouds', modules: under(airPart.cloudless.modules) } } satisfies BodyShaderPart;
 
 export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: number, view?: Pick<FlatView, 'eye'>): Answer<void> {
   const immersed = new Map<number, Immersion>();

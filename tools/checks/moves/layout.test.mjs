@@ -257,6 +257,13 @@ it('leaves the inside of each crate to Rust, including folders of more than twel
   expect(layout(root, true)).toMatchObject({ ok: false, error: { kind: 'table', message: expect.stringContaining('whole crate') } });
 });
 
+it('moves TypeScript and shaders within a crate that Rust does not read', () => {
+  const from = 'src/makers/ocean/torch.ts', to = 'src/makers/ocean/emission/torch.ts';
+  plant([[from, to]], { 'src/makers/ocean/Cargo.toml': '', [from]: 'export const W = 1;', 'src/makers/pier.ts': "import { W } from './ocean/torch';" });
+  expect(layout(root, true)).toMatchObject({ ok: true });
+  expect(readFileSync(join(root, 'src/makers/pier.ts'), 'utf8')).toBe("import { W } from './ocean/emission/torch';");
+});
+
 it('rejects a crowded shader folder and repeated prefixes', () => {
   const dir = 'src/kinds/land/planet/shaders';
   const files = [...Array.from({ length: 10 }, (_, i) => 'sun' + i + '.wgsl'), 'sea-tides.wgsl', 'sea-light.wgsl', 'sea-foam.wgsl'].map(name => join(dir, name));

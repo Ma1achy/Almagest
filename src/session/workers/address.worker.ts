@@ -8,7 +8,6 @@ import { placeOf } from '../../universe/catalogue';
 import { attemptAsync, succeeded } from '../../core/result';
 import { catalogueJobs, type GalaxyAnswer } from './catalogue-plan';
 import { initialGalaxy, rememberedGalaxy } from './start-work';
-import { TODAY } from '../../universe/time/now';
 import { webPopulation } from './web-population';
 import { prepareStands } from '../../engine/render/waters/level';
 import { pictureNow } from '../../engine/render/level/picture-now';
@@ -25,6 +24,7 @@ import { openPlugs } from '../plug/worlds';
 import { systemFaces } from '../star-systems/births/reader';
 import { openingAt, type Destination } from './address';
 import { answerFrame } from '../frames';
+import { structurePieces } from '../../engine/render/frame/structure-pieces';
 import { OpenGalaxies } from '../galaxy/galaxies';
 import { galaxyPicture } from '../galaxy/picture-time';
 import { BareSelection } from '../selection';
@@ -57,7 +57,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const galaxies = new OpenGalaxies({ key: galaxyWorkKey(catalogue),
     read: (address, epoch, observer, reason) => jobs.request<GalaxyAnswer>(catalogueJobs, 'record',
       { ...catalogue, address, now: { eta: epoch.eta }, observer }, reason),
-    seek: ({ start, fromMpc }) => rememberedGalaxy(jobs, catalogue, { start, now: TODAY, centre: placeOf(fromMpc) }),
+    seek: ({ start, fromMpc }) => rememberedGalaxy(jobs, catalogue, { start, centre: placeOf(fromMpc) }),
   }, root, jobs, () => { wake(); }, undefined, now, how);
   const clock = { seed: data.seed, how, mode: data.mode ?? 'everywhere', stoppedAt: data.stoppedAt };
   const worlds = openPlugs(plugs, clock, () => { wake(); });
@@ -163,7 +163,9 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
       result.reading.late.push('opening galaxy');
       result.late = result.reading.late.length;
     }
-    scope.postMessage(result, { transfer });
+    const { structure, ...rest } = result;
+    scope.postMessage(rest, { transfer });
+    if (structure) for (const structurePiece of structurePieces(result.reading.eye.address, structure)) scope.postMessage({ structurePiece } satisfies BareMessage);
     if (first && fromWeb) heard(openGalaxy(), 'Could not open the starting galaxy');
     if (first && !fromWeb) lookRound();
     if (!crew) heard(crew = startCrew(), 'Could not open the ground makers');

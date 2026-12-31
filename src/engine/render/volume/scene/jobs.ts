@@ -1,5 +1,8 @@
 import { BoundedMap } from '../../../../core/memory/cache';
 import { failed, succeeded } from '../../../../core/result';
+import { makeSeenSpectrum } from '../../../../makers/shared/light/adapters/sky/galactic-light';
+import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
+import type { GalaxySpectrum } from '../../../../makers/cosmos/galaxy/physics/spectrum/galaxy';
 import { catalogueGalaxyLaws } from '../../../../makers/cosmos/galaxy/laws/catalogue';
 import type { GalaxyLaws } from '../../../../makers/cosmos/galaxy/laws/face';
 import { childrenOf } from '../../../../makers/cosmos/galaxy/physics/nebular/children';
@@ -13,7 +16,8 @@ import { channelsOf } from '../../picture/bands';
 import { nebulaWatts } from '../nebulae/points';
 import { gasAround } from '../nebulae/around';
 import type { FrontShape, GasGrid, Mapped } from '../nebulae/contract';
-import { makeFilled, makeFront, makeStir, nebulaObjects } from '../nebulae/make';
+import { makeFilledGas } from '../nebulae/filled/gas';
+import { makeFront, makeStir, nebulaObjects } from '../nebulae/make';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Answer, UniverseAsked } from '../../../../universe/address/faces';
 import { read, type Moment } from '../../../../universe/time/clock';
@@ -47,6 +51,9 @@ export interface ShellGasResult { readonly result: Answer<GasGrid> }
 
 export interface NebulaLightAsk extends GalaxyRegionsAsk { readonly nebulae: readonly NebulaNear[]; readonly bands: Bands; readonly bandsKey: string }
 export interface NebulaLightResult { readonly result: Answer<Float32Array> }
+
+export interface GalaxySpectrumAsk { readonly address: string; readonly params: ProceduralGalaxyParams }
+export interface GalaxySpectrumResult { readonly spectrum: GalaxySpectrum }
 
 interface Opened {
   readonly laws: GalaxyLaws;
@@ -146,7 +153,7 @@ export const interstellarJobs = {
       alone: galaxyWorker,
       // source: tests/unit/engine/render/galaxies, 512 a side with its shadows on a loaded M3
       estimateMs: 8000,
-      keep: 'galaxy-matter-5',
+      keep: 'galaxy-matter-8',
       hungMs: 120000,
       key: matterKey,
       run: runMatter,
@@ -154,7 +161,7 @@ export const interstellarJobs = {
     regions: {
       alone: galaxyWorker,
       estimateMs: 400,
-      keep: 'interstellar-regions-3',
+      keep: 'interstellar-regions-4',
       remember: true,
       key: regionsKey,
       piece: (req: GalaxyRegionsAsk) => ({
@@ -169,14 +176,22 @@ export const interstellarJobs = {
       // source: 0.7 ms for the lines of each of 10 280 regions of seed 1, and its shells
       estimateMs: 9000,
       hungMs: 120000,
-      keep: 'interstellar-nebulae-2',
+      keep: 'interstellar-nebulae-3',
       key: (req: GalaxyRegionsAsk): string => `${req.seed}|${req.revision}|nebulae|${req.address}@${req.ticks}`,
       run: runNebulae,
+    },
+    spectrum: {
+      // source: 180 ms for a galaxy of seed 1 on a loaded M3
+      estimateMs: 200,
+      keep: 'galaxy-spectrum-2',
+      key: ({ params }: GalaxySpectrumAsk): string => JSON.stringify(params),
+      run: ({ params }: GalaxySpectrumAsk): GalaxySpectrumResult => ({ spectrum: makeSeenSpectrum(params) }),
     },
     'nebula-light': {
       // source: measured for the 33 900 nebulae of seed 1
       estimateMs: 5000,
       hungMs: 120000,
+      keep: 'interstellar-nebula-light-1',
       key: (req: NebulaLightAsk): string => `${req.seed}|${req.revision}|nebula-light|${req.address}@${req.ticks}|${req.nebulae.length}|${req.bandsKey}`,
       run: runNebulaLight,
     },
@@ -184,16 +199,16 @@ export const interstellarJobs = {
       alone: galaxyWorker,
       estimateMs: 2500,
       hungMs: 120000,
-      keep: 'interstellar-front-1',
+      keep: 'interstellar-front-2',
       run: runFront,
     },
     'shell-gas': {
       alone: galaxyWorker,
       estimateMs: 400,
-      keep: 'interstellar-shell-gas-1',
+      keep: 'interstellar-shell-gas-2',
       run: runShellGas,
     },
-    filled: { estimateMs: 4000, keep: 'interstellar-filled-1', run: makeFilled },
+    filled: { estimateMs: 60, keep: 'interstellar-filled-2', run: makeFilledGas },
     stir: { estimateMs: 700, keep: 'interstellar-stir-1', key: () => 'stir', run: makeStir },
   },
 } satisfies JobSource;

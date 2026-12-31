@@ -4,7 +4,9 @@
 var<private> cloudFirst: u32;
 
 fn cl_config(i: u32) -> vec4f { return volume_store[cloudFirst + i]; }
-fn cl_billow_texel(i: u32) -> vec4f { return cl_config(i); }
+fn cl_billow_texel(i: u32) -> vec4f {
+  return vec4f(unpack2x16float(bitcast<u32>(cl_field(2u * i))), unpack2x16float(bitcast<u32>(cl_field(2u * i + 1u))));
+}
 fn cl_field(i: u32) -> f32 { return airWord(cloudFirst * 4u + i); }
 fn cl_page_word(i: u32) -> f32 { return cl_field(i); }
 fn cl_vox_word(i: u32) -> f32 { return cl_field(i); }
@@ -40,10 +42,10 @@ fn cloudRegion(primOff: u32, eyeKm: vec3f, d: vec3f, atKm: f32) -> CloudRegion {
       region.sizeKm = sizeM * 1e-3;
       region.ray = ray;
       region.stepKm = cell.w * 1e-3;
-      let held = bitcast<u32>(least.w);
-      region.cfg = held & CLOUD_CONFIG_MASK;
-      region.joinedLow = vec3f((vec3u(held) >> vec3u(26u, 27u, 28u)) & vec3u(1u));
-      region.joinedHigh = vec3f((vec3u(held) >> vec3u(29u, 30u, 31u)) & vec3u(1u));
+      region.cfg = bitcast<u32>(least.w);
+      let faces = vec3u(u32(cl_config(row + CLOUD_CELL_JOINED).x));
+      region.joinedLow = vec3f((faces >> vec3u(0u, 1u, 2u)) & vec3u(1u));
+      region.joinedHigh = vec3f((faces >> vec3u(3u, 4u, 5u)) & vec3u(1u));
     }
   }
   if (region.present) {

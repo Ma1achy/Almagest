@@ -4,6 +4,7 @@ import groundBase from '../../ground/base.wgsl?raw';
 import geometry from '../../ground/geometry.wgsl?raw';
 import identity from '../../ground/identity.wgsl?raw';
 import laidFlat from '../../ground/flat.wgsl?raw';
+import distant from '../../ground/distant.wgsl?raw';
 import resolve from '../../ground/resolve.wgsl?raw';
 import groundPixel from '../../ground/pixel.wgsl?raw';
 import groundSky from '../../ground/sky.wgsl?raw';
@@ -131,21 +132,24 @@ function groundPlaces(mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
   return fillSlot(fillSlot(groundBase, 'moved', mode ? moved[mode] : ''), 'turned', pixel + (mode ? '\n  ' + turned[mode] : ''));
 }
 
-function fragmentPass(ground: string, target: Sampled, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
+function fragmentPass(ground: string, target: Sampled, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit', law?: string): string {
   const rock = !only || only.has('crystal') || only.has('layered');
   const grains = !far && (!only || only.has('grains'));
-  const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish') : cover;
+  const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish', 'tone') : cover;
   const deposits = fillSlot(fillSlot(layers, 'bed', rock ? bed : ''), 'transport', grains ? transport : '');
   const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, deposits, varyings, passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
   modules.push(mode && mode !== 'hit' && target !== 'triangles' ? reliefCover() : nodeCover);
   const probe = mode === 'probe';
   const shade = mode === 'resolve' ? 'if ((identityAtPixel.w & (1u << i)) != 0u) { visible = 0.0; }'
     : probe ? 'if (visible > 0.0) { visible *= groundShadow(shaft.sun, fp); }' : '';
-  const contact = mode === 'resolve' ? stonesOnly : '', spread = mode === 'resolve' ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
+  const contact = mode === 'resolve' && !law ? stonesOnly : '', spread = mode === 'resolve' && !law ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
   const seen = mode === 'resolve';
   const lit = fillSlot(fillSlot(groundLight, 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
     seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, mirrorRay);');
-  const body = fillSlot(lit, 'base', groundPlaces(mode));
+  const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',
+    law ? 'var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
+  const body = fillSlot(asked, 'base', groundPlaces(mode));
+  if (law) modules.push(law);
   const source = mode === 'resolve' || mode === 'hit' ? withoutBlocks(body, 'air', 'transmission') : body;
   const light = fillSlot(fillSlot(fillSlot(source, 'contact', contact), 'intersection', probe ? `
   contactPoint = groundContact(p, face, skin.local, skin.recipe, skin.cause, fp);
@@ -173,6 +177,7 @@ export function groundHitSampling(ground: string, standing: boolean) {
 
 export function surfaceGeometryCode(ground: string, stage: GroundStage, id?: string): string {
   if (stage === 'flat') return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, identity, laidFlat].join('\n'), ['groundGeometry']);
+  if (stage === 'distant') return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, reliefCover(), pageEntry(true), inBasisCode, identity, distant].join('\n'), ['groundGeometry']);
   const only = new Set(id ? [id, 'columnar'] : []);
   const sample = buildSample(only, { groundTrace: true, detail: 'near', extras: false, mixed: false, read: false }, false, 'soil');
   const reject = id ? 'if (skin.recipe.family != ' + family(id) + 'u) { discard; return GroundGeometry(); }' : '';
@@ -182,11 +187,11 @@ export function surfaceGeometryCode(ground: string, stage: GroundStage, id?: str
   return reachableShader(code.join('\n'), ['groundGeometry']);
 }
 
-export function surfaceHitCode(ground: string, id: string | undefined, target: SurfaceTarget): string {
+export function surfaceHitCode(ground: string, id: string | undefined, target: SurfaceTarget, law?: string): string {
   const only = id ? new Set([id, 'columnar']) : undefined;
   const sample = buildSample(only, { detail: id ? 'near' : 'far', extras: false, mixed: false, read: false }, false, target);
   const deferred = target === 'soil';
-  const modules = fragmentPass(ground, target, false, only, !id, true, deferred ? 'resolve' : 'hit');
+  const modules = fragmentPass(ground, target, false, only, !id, true, deferred ? 'resolve' : 'hit', law);
   const traced = deferred ? `
   identityAtPixel = textureLoad(groundIdentity, vec2i(p.pos.xy), 0);
   if (identityAtPixel.x != p.page + 1u || (identityAtPixel.y & 0x7fffffffu) != p.triangle) { discard; return GroundHit(); }

@@ -1,9 +1,12 @@
 import { expect, it } from 'vitest';
 import { broken } from '../../../../src/core/result';
+import { isUniverse } from '../../../../src/core/random/universe';
 import { groundDesignNames } from '../../../../src/session/worlds/design/ground';
+import { starDesignNames } from '../../../../src/session/worlds/design/star';
 import { flightTarget } from '../../../../src/session/flight/address';
 import { LAND_VIEWS } from '../../../../src/kinds/land/planet/land/views';
 import { NONE } from '../../../../src/universe/common';
+import { catalogueAddress } from '../../../../src/universe/catalogue/address';
 import { placeParts } from '../../../../src/universe/address/place-key';
 
 it('opens every land design both by name and its full world address without catalogue faces', async () => {
@@ -29,12 +32,30 @@ it('gives each supplied reference picture a source and a resolved address or mis
   const records: Readonly<Record<string, { address: string | null; old: string; source?: string; reason?: string; seed: number | null }>> = shots;
   const { designNamed } = await import('../../../../src/session/worlds/design');
   const supplied = Object.entries(records).filter(([, shot]) => shot.source !== undefined);
-  expect(supplied).toHaveLength(36);
+  expect(supplied).toHaveLength(62);
   for (const [name, shot] of supplied) {
-    expect(shot.old, name).toBe(name + '.png');
+    expect(name + '/', name).toContain(shot.old.replace(/\.(png|jpg)$/, '/'));
     if (shot.reason) continue;
     const galaxy = shot.address?.split('>')[0] ?? '';
+    if (catalogueAddress(galaxy).ok) { expect(isUniverse(shot.seed), name).toBe(true); continue; }
     expect(designNamed(galaxy), name).toMatchObject({ address: shot.address, seed: shot.seed });
+  }
+});
+
+it('asks every shot for a universe that exists', async () => {
+  const { default: shots } = await import('../../../../src/session/flight/shots.json');
+  const asked = Object.entries(shots).filter(([, shot]) => !('reason' in shot) && shot.seed !== null);
+  expect(asked.filter(([, shot]) => !isUniverse(shot.seed)).map(([name]) => name)).toEqual([]);
+});
+
+it('opens every star design at the eye of its original', async () => {
+  const take: Parameters<typeof flightTarget>[0] = face => broken('A design must open without catalogue face ' + face);
+  const { designNamed } = await import('../../../../src/session/worlds/design');
+  for (const name of starDesignNames) {
+    const opened = await flightTarget(take, { seed: 1, how: NONE }, { address: name, moment: 0n });
+    expect(opened, name).toMatchObject({ ok: true, value: { kind: 'system', galaxy: name, body: 'A' } });
+    const { scene, body } = designNamed(name)!, star = scene.spheres.find(sphere => sphere.id === body)!;
+    expect(Math.hypot(...star.position.map((x, axis) => x - scene.look!.eye[axis]!)), name).toBeGreaterThan(star.radiusM);
   }
 });
 
@@ -59,7 +80,7 @@ it('reads designed ground height from the same made surface and identifies missi
   await expect(designedFace('ages', absent, take).of(asked)).resolves.toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
 });
 
-it('opens a registered design under the galaxy level even before flight visits it', async () => {
+it('opens a visited design under the galaxy level, and makes none of the others for it', async () => {
   const [{ designBranches, isDesignBranch }, { designNamed }, { positionAt }, { bareCamera }] = await Promise.all([
     import('../../../../src/session/worlds/design/branches'), import('../../../../src/session/worlds/design'),
     import('../../../../src/core/physics/frames/coordinates'), import('../../../../src/session/flight/galaxy-eye'),
@@ -70,8 +91,9 @@ it('opens a registered design under the galaxy level even before flight visits i
   const at = positionAt(frame, design.scene.look!.eye);
   const eye = { address: '10/273/448/247/0', seed: 123, time: 0n, camera: bareCamera(64, 48),
     frames: { scene, known: [scene] }, at, sceneOffset: [0, 0, 0] as [number, number, number], focalPx: 50 };
-  const branches = designBranches({ here: () => [], size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }), children: () => [], flat: () => {} });
-  const branch = [...branches.here(eye, eye)].find(cell => cell.address === 'mars-ground');
+  const branches = designBranches({ here: () => [], size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }), children: () => [], flat: () => {} }, new Map([[frame.id, design.scene]]));
+  const [branch, ...others] = branches.here(eye, eye);
+  expect(others).toEqual([]);
   expect(branch).toBeDefined();
   expect(branches.children(branch!, eye)).toEqual(['stars']);
   expect(isDesignBranch(branch!) && branch!.standing!().frame.id).toBe('mars-ground');

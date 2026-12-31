@@ -39,7 +39,9 @@ struct WaterPath {
   hit: u32,
   resolved: bool,
   lace: vec2f,
+  bed: WaterBed,
 }
+struct WaterBed { ray: vec3f, lengthM: f32, perM: f32, atPx: vec2f }
 
 var<private> waterPaths: array<WaterPath, CUSTOM_VOLS>;
 var<private> waterSteps: u32;
@@ -66,6 +68,77 @@ fn waterSpot(corners: u32, tag: f32, uv: vec2f, view: PictureView) -> WaterSpot 
   let weights = vec3f(1.0 - uv.x - uv.y, uv);
   return WaterSpot(first, weights, weights.x * waterRelative(first, view) + weights.y * waterRelative(first + WATER_ROWS, view)
     + weights.z * waterRelative(first + 2u * WATER_ROWS, view));
+}
+
+struct BedPlace { atPx: vec2f, overM: f32, wet: bool }
+fn waterBedAt(view: PictureView, placeM: vec3f, surfaceM: vec3f, up: vec3f) -> BedPlace {
+  let size = vec2f(f32(compose_cfg.width), f32(compose_cfg.height));
+  let away = dot(view.back, placeM);
+  let atPx = 0.5 * size - vec2f(dot(view.right, placeM), dot(view.down, placeM)) * compose_cfg.focalPx / away;
+  if (away >= 0.0 || any(atPx < vec2f(0.0)) || any(atPx >= size)) { return BedPlace(atPx, 0.0, false); }
+  let pixel = vec2u(atPx);
+  let bedM = surface_grid[5u * (pixel.y * compose_cfg.width + pixel.x)].x;
+  let farM = length(placeM);
+  return BedPlace(atPx, bedM - farM, bedM > 0.0 && dot(placeM * (bedM / farM) - surfaceM, up) < 0.0);
+}
+
+const BED_STEPS = 32u;
+const BED_REFINE = 6u;
+// source: Snell law at the surface, then the first bed of the picture that the bent ray meets; a bed hidden from the eye leaves the last one seen
+fn waterBed(view: PictureView, w: WaterAt, frameRay: vec3f, surfaceM: f32, straightM: f32) -> WaterBed {
+  let size = vec2f(f32(compose_cfg.width), f32(compose_cfg.height));
+  let straightPx = 0.5 * size - vec2f(dot(view.right, frameRay), dot(view.down, frameRay)) * compose_cfg.focalPx / dot(view.back, frameRay);
+  let ray = refract(frameRay, w.normal, 1.0 / w.ior);
+  let sinks = -dot(ray, w.up);
+  let straight = WaterBed(frameRay, straightM, 1.0, straightPx);
+  if (straightM <= 0.0 || sinks <= 0.0) { return straight; }
+  let start = frameRay * surfaceM;
+  // source: the bed under the straight ray, met by the bent one after an eighth of the steps for each of its depths
+  let stepM = 8.0 * straightM * max(-dot(frameRay, w.up), 1e-3) / (sinks * f32(BED_STEPS));
+  var openM = 0.0;
+  var openPx = straightPx;
+  var shutM = 0.0;
+  for (var i = 1u; i <= BED_STEPS; i++) {
+    let atM = f32(i) * stepM;
+    let place = waterBedAt(view, start + ray * atM, start, w.up);
+    if (!place.wet) { break; }
+    if (place.overM <= 0.0) { shutM = atM; break; }
+    openM = atM;
+    openPx = place.atPx;
+  }
+  if (shutM > 0.0) {
+    for (var i = 0u; i < BED_REFINE; i++) {
+      let atM = 0.5 * (openM + shutM);
+      let place = waterBedAt(view, start + ray * atM, start, w.up);
+      if (place.wet && place.overM > 0.0) { openM = atM; openPx = place.atPx; } else { shutM = atM; }
+    }
+  }
+  let lengthM = max(openM, 0.5 * (openM + shutM));
+  if (lengthM <= 0.0) { return straight; }
+  return WaterBed(ray, lengthM, lengthM / straightM, openPx);
+}
+
+struct BedLight { given: vec3f, lit: vec3f, found: bool }
+fn waterBedLight(path: WaterPath) -> BedLight {
+  let size = vec2u(compose_cfg.width, compose_cfg.height);
+  let corner = path.bed.atPx - 0.5;
+  let low = floor(corner);
+  let f = corner - low;
+  var light = BedLight(vec3f(0.0), vec3f(0.0), false);
+  var all = 0.0;
+  for (var i = 0u; i < 4u; i++) {
+    let step = vec2f(f32(i & 1u), f32(i >> 1u));
+    let pixel = vec2u(clamp(low + step, vec2f(0.0), vec2f(size) - 1.0));
+    let hit = 5u * (pixel.y * size.x + pixel.x);
+    let share = mix(1.0 - f.x, f.x, step.x) * mix(1.0 - f.y, f.y, step.y);
+    let wet = surface_grid[hit + 4u].w == surface_grid[path.hit + 4u].w || surface_grid[hit + 4u].w <= -1.0;
+    if (share <= 0.0 || surface_grid[hit].x <= 0.0 || !wet || any(surface_grid[hit + 4u].xyz != vec3f(0.0))) { continue; }
+    light.given += share * surface_grid[hit + 2u].xyz;
+    light.lit += share * surface_grid[hit + 3u].xyz;
+    all += share;
+  }
+  if (all <= 0.0) { return light; }
+  return BedLight(light.given / all, light.lit / all, true);
 }
 
 fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f {
@@ -177,33 +250,23 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     if (abs(up.y) > max(abs(up.x), abs(up.z))) { plane = lowM.zx; origin = baseM.zx; }
     lace = lace_local(origin, plane, water.foam, footM);
   }
+  var bed = WaterBed(frameRay, endM - beginM, 1.0, vec2f(pixel) + 0.5);
+  if (!below) { bed = waterBed(view, water, frameRay, surfaceM, endM - beginM); }
   waterPaths[slot] = WaterPath(water, -frameRay, surfaceM, beginM, boundary.x, boundary.y, below, crossed && below && surfaceM <= opaqueM,
-    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace);
+    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, bed);
   airDisplace(slot, frame, endM);
+  let skyward = water_sky_ray(water, -frameRay, below);
+  // source: the air is marched after the water of the same stretch, so a mirror finds its sky ready and a window hands its share on
+  if ((!below || (crossed && surfaceM <= opaqueM)) && dot(skyward, up) > 0.0) { airAsk = AirAsk(frame + 1u, skyward, surfaceM, !resolved, below); }
   return vec2f(beginM, endM);
 }
 
-fn waterSky(frame: u32, path: WaterPath) -> vec3f {
-  let ray = water_sky_ray(path.water, path.eye, path.below);
-  if (dot(ray, path.water.up) <= 0.0) { return vec3f(0.0); }
-  var slot = CUSTOM_VOLS;
+fn waterUnderAir(frame: u32) -> bool {
   for (var i = 0u; i < CUSTOM_VOLS; i++) {
-    if ((pic_custom_open & (1u << i)) != 0u && pic_customs[i].hookId == WATER_AIR_HOOK && pic_customs[i].frame == frame) { slot = i; break; }
+    let air = pic_customs[i];
+    if ((pic_custom_open & (1u << i)) != 0u && air.hookId == WATER_AIR_HOOK && air.frame == frame) { return true; }
   }
-  if (slot < CUSTOM_VOLS) {
-    let air = pic_customs[slot];
-    let blocks = bitcast<vec4u>(prim_data[air.primOff + 3u]);
-    let east = prim_data[air.primOff + 2u].xyz;
-    let up = prim_data[air.primOff + 4u].xyz;
-    let direction = airLocal(mat3x3f(east, cross(up, east), up), ray);
-    let base = blocks.x * 4u;
-    if ((!path.resolved || !WATER_SKY_MARCHED) && airHeadU32(base, AIR_H_HAS_DOME) != 0u && direction.z >= 0.0) {
-      let sky = airDomeAt(base + airHeadU32(base, AIR_H_OFF_DOME), direction);
-      return airCameraBands(blocks.y, AirRayResult(sky, vec4f(1.0), 0u, 0.0, 0u, 0u, 0u, 0u)).light;
-    }
-    // #place sky_march
-  }
-  return vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB);
+  return false;
 }
 
 fn clr_focus_slope(slot: u32, atM: vec2f, footprintM: f32) -> vec2f {
@@ -220,11 +283,11 @@ fn waterFocus(slot: u32, alongM: f32) -> f32 {
   let east = sea_row(path.table).xyz;
   let north = sea_row(path.table + 1u).xyz;
   let sun = vec3f(dot(w.sun, east), dot(w.sun, north), high);
-  let depthM = select((alongM - path.surfaceM) * water_below_cos(dot(path.eye, w.up), w.ior),
-    path.eyeDepthM + alongM * dot(path.eye, w.up), path.below);
+  let bentM = (alongM - path.surfaceM) * path.bed.perM;
+  let depthM = select(-bentM * dot(path.bed.ray, w.up), path.eyeDepthM + alongM * dot(path.eye, w.up), path.below);
   if (depthM <= 0.0) { return 1.0; }
-  let reachM = select(alongM - path.surfaceM, alongM, path.below && !path.exits);
-  let pointM = path.atM - reachM * vec2f(dot(path.eye, east), dot(path.eye, north));
+  let reachM = select(alongM - path.surfaceM, alongM, path.below && !path.exits) * path.bed.perM;
+  let pointM = path.atM + reachM * vec2f(dot(path.bed.ray, east), dot(path.bed.ray, north));
   let footprintM = max(alongM / compose_cfg.focalPx, depthM * 2.0 * tan(path.radiusRad));
   return clr_wave_caustic(slot, pointM, depthM, sun, w.ior, footprintM);
 }
@@ -248,25 +311,28 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let interior = w.deep * water_down(w, path.iceTransmission, focus) * (density / CLR_PI);
   let entering = !path.below && path.cursorM == path.surfaceM;
   let leaving = path.below && path.exits && last;
+  let skyward = dot(water_sky_ray(w, path.eye, path.below), w.up) > 0.0;
+  let aired = (entering || leaving) && waterUnderAir(frame);
   var sky = vec3f(0.0);
-  if (entering || leaving) { sky = waterSky(frame, path); }
+  if (skyward && aired) { sky = airAnswer; }
+  if (skyward && !aired) { sky = vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB); }
   var seen: WaterSeen;
   if (path.below) {
     seen = water_column(w.loss, interior, path.cursorM, distanceM);
   } else {
     let downCos = water_below_cos(max(dot(w.up, w.sun), 0.0), w.ior);
-    let outCos = water_below_cos(max(dot(w.up, path.eye), 0.0), w.ior);
-    let there = 1.0 + outCos / downCos;
+    let there = path.bed.perM * (1.0 - dot(path.bed.ray, w.up) / downCos);
     seen = water_column(w.loss, interior / (w.ior * w.ior), (path.cursorM - path.surfaceM) * there, distanceM * there);
     if (entering) {
       seen = water_join(water_entry(w, path.eye, sky, path.radiusRad, path.lace), seen);
     }
   }
   if (leaving) {
-    let window = water_window(w, path.eye, sky, path.radiusRad, path.iceTransmission);
-    seen = water_join(seen, WaterSeen(window, vec3f(0.0)));
+    let handed = skyward && aired;
+    let window = water_window(w, path.eye, select(sky, vec3f(0.0), handed), path.radiusRad, path.iceTransmission);
+    seen = water_join(seen, WaterSeen(window, select(vec3f(0.0), water_window_share(w, path.eye), handed)));
   }
-  if (last && surface_grid[path.hit].x == toM && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {
+  if (last && !leaving && surface_grid[path.hit].x == toM && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {
     let bedFocus = waterFocus(slot, toM);
     let illumination = water_down(w, path.iceTransmission, bedFocus);
     var ratio = illumination / max(vec3f(1e-30), water_below_beam(w, 1.0));
@@ -275,8 +341,12 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
       let downM = depthM / water_below_cos(max(0.0, dot(w.sun, w.up)), w.ior);
       ratio *= exp(water_loss_depth(w.loss, toM) - water_loss_depth(w.loss, toM + downM));
     }
-    let bed = surface_grid[path.hit + 2u].xyz + surface_grid[path.hit + 3u].xyz * ratio;
-    seen = water_join(seen, WaterSeen(bed, vec3f(0.0)));
+    var light = BedLight(surface_grid[path.hit + 2u].xyz, surface_grid[path.hit + 3u].xyz, true);
+    if (!path.below) {
+      let bent = waterBedLight(path);
+      if (bent.found) { light = bent; }
+    }
+    seen = water_join(seen, WaterSeen(light.given + light.lit * ratio, vec3f(0.0)));
   }
   waterSteps++;
   return VolumePart(seen.light, seen.lets, 1u);

@@ -4,6 +4,7 @@ import { composeCode } from '../../../../../src/engine/render/picture/shader-cod
 import { airPart } from '../../../../../src/engine/render/volume/air/part';
 import { galaxyPart } from '../../../../../src/engine/render/volume/galaxies/part';
 import { waterPart } from '../../../../../src/engine/render/waters/part';
+import { sheetPart } from '../../../../../src/kinds/cosmos/ring/sheets/part';
 import { giantPart } from '../../../../../src/kinds/land/planet/giants/globe/part';
 import { programSize } from './program-size';
 
@@ -14,6 +15,9 @@ const BUDGET: Readonly<Record<string, readonly [Space, readonly VolumeShaderPart
   'air alone': ['body', [airPart.cloudless], 14_000, 700],
   'air and water': ['body', [airPart.cloudless, waterPart.cloudless], 30_000, 850],
   'a giant': ['body', [giantPart], 8_000, 560],
+  // source: OURS, relief that called its height from seven places had 7 115 lines and took SwiftShader over 4 GB
+  'rings': ['body', [sheetPart], 4_800, 500],
+  'a giant with rings': ['body', [giantPart, sheetPart], 8_000, 560],
   'air, clouds and water': ['body', [airPart, waterPart], 50_000, 950],
 };
 

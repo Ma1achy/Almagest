@@ -3,11 +3,11 @@ import { each } from '../../../../core/math/geometry/components';
 import { len, sub, type Vector3 } from '../../../../core/math/vec';
 import { convert, PC_PER_KPC, universeFrame, type Frame } from '../../../../core/physics/frames/coordinates';
 import { flatBox, groundColour } from '../../../../engine/render/debug-picture/cells';
-import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
+import type { Cell, Eye, WorldLevel } from '../../../../engine/render/level/world';
 import type { Clouds } from '../../../../engine/render/volume/clouds/gives';
 import { broken, succeeded } from '../../../../core/result';
 import type { bricksAhead } from './ahead';
-import { fillVolume } from './fill';
+import { fillVolume, type Fill } from './fill';
 import type { CloudSlots, VolumeStore } from '../../../../engine/render/volume/clouds/store';
 import type { CloudSpace } from '../../../../engine/render/volume/clouds/samples';
 import type { VolumeSpace } from '../../../../engine/render/volume/march/layout';
@@ -35,7 +35,24 @@ export interface Volume extends Atmosphere {
 }
 
 export function cloudLevels(drawn: Map<string, object>, tell: (message: string) => void, slots: CloudSlots, outlines = false, ahead?: ReturnType<typeof bricksAhead>, bands?: Bands): WorldLevel<Volume, Atmosphere | Volume> {
-  return {
+  function drawnBox({ own, leastM, mostM, centreM, radiusM, giant, edgeM }: Volume, eye: Eye): Fill {
+    const eyeM = convert(eye.at, own).offset, awayM = len(sub(centreM, eyeM)), widePx = Math.sqrt(3) * edgeM * eye.focalPx / Math.max(awayM, edgeM);
+    // source: OURS, a box stays the same for an eye that moves less than an eighth of its way to it, and is made at a power of two of cells
+    const stepM = Math.max(edgeM, awayM) / 8, snapped = each(i => centreM[i]! + Math.round((eyeM[i]! - centreM[i]!) / stepM) * stepM);
+    return { leastM, mostM, centreM, radiusM, giant, edgeM, side: Math.min(VT_INTERIOR, 2 ** Math.ceil(Math.log2(Math.max(1, widePx)))), eyeM: snapped, bands };
+  }
+  const made = (item: Volume, eye: Eye, errorPx: number) => ahead!.need(item.address, placeKey(item.place), eye.time, drawnBox(item, eye), errorPx);
+  // source: OURS, a box stands until all the finer ones in its place have come, so that nothing is ever missing between two levels
+  function finerStand(item: Volume, eye: Eye): boolean {
+    const { edgeM, clouds, centreM, own } = item;
+    if (clouds.widestM !== undefined && edgeM > clouds.widestM) return true;
+    const errorPx = edgeM / (2 * VT_INTERIOR) * eye.focalPx / Math.max(1, len(sub(centreM, convert(eye.at, own).offset)));
+    if (!made(item, eye, errorPx)) return false;
+    let all = true;
+    for (const child of levels.here(item, eye)) if (!made(child, eye, errorPx)) all = false;
+    return all;
+  }
+  const levels: WorldLevel<Volume, Atmosphere | Volume> = {
     *here(parent) {
       const { place, own, radiusM, clouds, giant, galaxy = place.galaxy } = parent;
       const store = 'node' in parent ? parent.store : slots.at(galaxy);
@@ -78,17 +95,19 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
       const errorM = edgeM / (2 * VT_INTERIOR);
       return { distanceM, radiusM: Math.sqrt(3) * edgeM / 2, errorM };
     },
-    children({ node, rootLevel, tree, edgeM, clouds }) {
+    children(item, eye) {
+      const { node, rootLevel, tree, edgeM, clouds } = item;
       if (clouds.finestM !== undefined && edgeM / VT_INTERIOR <= clouds.finestM) return [];
       // source: VtTree.cell holds signed 32-bit indices with two root cells on either side plus the outer shell.
-      return tree.level(node) < Math.min(VT_LEVEL_MAX, rootLevel + 29) ? ['cloud-volumes/cells'] : [];
+      if (tree.level(node) >= Math.min(VT_LEVEL_MAX, rootLevel + 29)) return [];
+      return outlines || !ahead || finerStand(item, eye) ? ['cloud-volumes/cells'] : [];
     },
     flat(item, eye, out, radiusPx, errorPx) {
       const { own, node, rootLevel, address, leastM, mostM, edgeM, clouds, tree, store, centreM, radiusM, giant } = item;
       const level = tree.level(node);
       const read = (side: number, eyeM?: Vector3) => {
         const box = { leastM, mostM, centreM, radiusM, giant, edgeM, side, eyeM, ...eyeM && { bands } };
-        if (ahead) return ahead.need(address, placeKey(item.place), eye.time, box, errorPx);
+        if (ahead) return ahead.need(address, placeKey(item.place), eye.time, outlines ? box : drawnBox(item, eye), errorPx);
         if (typeof document !== 'undefined') return broken('Supply the maker crew before drawing clouds on the page');
         return { result: fillVolume(clouds, box), fillMs: undefined };
       };
@@ -150,4 +169,5 @@ export function cloudLevels(drawn: Map<string, object>, tell: (message: string) 
       }
     },
   };
+  return levels;
 }

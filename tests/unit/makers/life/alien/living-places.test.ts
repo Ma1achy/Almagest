@@ -4,6 +4,7 @@ import type { AnyKind } from '../../../../../src/engine/run/things/kind';
 import type { Item } from '../../../../../src/makers/shared/records/things';
 import { cellsRound, placeContext, settingsOf } from '../../../../../src/engine/run/things/place';
 import { inFrame, turnBy } from '../../../../../src/core/physics/frames/stand';
+import { CORNER } from '../../../../../src/makers/life/flora/pack';
 import { livingPlace } from '../../../../../src/makers/life/flora/sites/all';
 import { LivingPlace } from '../../../../../src/makers/life/flora/sites/places';
 import { fern } from '../../../../../src/kinds/life/fern/index';
@@ -78,7 +79,7 @@ it('grows the old autumn wood, with its colours, litter and logs', () => {
 });
 it('makes logs that lie on the ground and are whole, dead trees, and crowns with some leaves gone', () => {
   const g = [...wood.logs(-40, -40, 40, 40)].reduce((a, b) => b.log.r > a.log.r ? b : a), key: FormKey = { species: g.species, stand: 0, g: 10, log: g.log }, f = formOf(key), { index, words } = timber(key, 5), at = new Float32Array(words.buffer); expect(f.bunches.length).toBe(0);
-  const p = (i: number) => [0, 1, 2].map(k => at[5 * index[i]! + k]!) as [number, number, number]; let V = 0; const sides = new Map<string, number>(), name = (q: number[]) => q.map(x => Math.round(x * 2e4)).join();
+  const p = (i: number) => [0, 1, 2].map(k => at[CORNER * index[i]! + k]!) as [number, number, number]; let V = 0; const sides = new Map<string, number>(), name = (q: number[]) => q.map(x => Math.round(x * 2e4)).join();
   for (let i = 0; i < index.length; i += 3) { const [a, b, c] = [p(i), p(i + 1), p(i + 2)]; V += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6; for (const [u, v] of [[a, b], [b, c], [c, a]]) { const n = name(u!), m = name(v!), k = n < m ? `${n}|${m}` : `${m}|${n}`; sides.set(k, (sides.get(k) ?? 0) + (n < m ? 1 : -1)); } }
   expect([...sides.values()].filter(n => n).length).toBeLessThan(0.01 * sides.size); expect(V / (Math.PI * g.log.r ** 2 * g.log.L * 0.73)).toBeGreaterThan(0.85); expect(V / (Math.PI * g.log.r ** 2 * g.log.L * 0.73)).toBeLessThan(1.2);
   const oak: FormKey = { species: 'oak', stand: 0, g: 10, as: { age: 0.45, seed: 7, crowd: 0.8 } }; expect(leaves({ ...oak, bare: 0.5 }, 6).words.length).toBeLessThan(leaves(oak, 6).words.length);

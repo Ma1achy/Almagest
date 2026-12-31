@@ -1,4 +1,6 @@
 // source: cloud/land-kinds, cloud/rock-look
+import { brightnessTemperatureK, planckUm } from '../../../../core/physics/light/planck';
+import { exitanceWm2 } from '../../../../core/physics/light/stellar';
 import { BoundedMap } from '../../../../core/memory/cache';
 import { type Vector3, dot, len } from '../../surfaces/core.ts';
 import { EAST, NORTH, PLACE } from '../landforms/scene.ts';
@@ -85,7 +87,6 @@ class Place implements Site {
     this.own = this.level(texelM); const q = this.B.smooth(this.own, x, y); this.x = this.X = x; this.y = this.Y = y; this.z = this.at = this.z0 = q.h; this.cut = 0; this.gx = q.x; this.gy = q.y; this.slope = Math.hypot(q.x, q.y); this.k = Math.sqrt(1 + this.slope ** 2);
     this.up = this.nz = 1 / this.k; this.nx = -this.gx * this.nz; this.ny = -this.gy * this.nz; this.fp = fp; this.solid = false; this.hollows.clear(); this.rises.clear();
   }
-  // a texel reads no finer ground than its own, however narrow the hollow: finer nodes lie far apart there, each in a block of its own
   private broadLevel(R: number): number { return Math.max(this.own, Math.floor(Math.log2(R / this.B.c0)) - 1); }
   hollow(R: number): number { let v = this.hollows.get(R); if (v === undefined) { const { X: x, Y: y, B } = this, d = 0.7 * R, k = this.broadLevel(R), b = (p: number, q: number) => B.read(k, p, q); v = ((b(x + R, y) + b(x - R, y) + b(x, y + R) + b(x, y - R) + b(x + d, y + d) + b(x - d, y + d) + b(x + d, y - d) + b(x - d, y - d)) / 8 - b(x, y)) / R; this.hollows.set(R, v); } return v; }
   rise(R: number): number { let v = this.rises.get(R); if (v === undefined) { const k = this.broadLevel(R), z = this.B.read(k, this.X, this.Y); v = 0; for (let i = 0; i < 8; i++) { const a = i * 0.7854; v = Math.max(v, (this.B.read(k, this.X + R * Math.cos(a), this.Y + R * Math.sin(a)) - z) / R); } this.rises.set(R, v); } return v; }
@@ -96,7 +97,12 @@ export const heldPlaces = () => places as ReadonlyMap<string, LandPlace> & { rea
 export function landKind(id: string): LandPlace {
   return places.getOrMake(id, () => placeOf(id, entryOf(id)!.make()));
 }
-const LIFT_M = 60;
+// source: the old pictures count light in the sunlight that falls on the ground; Planck 1901, the heat that sends so much of it at the red end
+const RED_UM = 0.62, SUN_K = 5772;
+export function glowK(red: number, sunWm2 = 1361): number {
+  return red > 0 ? brightnessTemperatureK(RED_UM, red * Math.PI * planckUm(RED_UM, SUN_K) * sunWm2 / exitanceWm2(SUN_K)) : 0;
+}
+export const LIFT_M = 60;
 const CLOSE = { side: 2, tops: 0.12 }, WIDE = { side: 16, tops: HOLDS_TOPS };
 export const closeRock = (id: string): boolean => id.startsWith('rock-') || id === 'kind-column-coast' || id === 'kind-tafoni';
 function placeOf(id: string, L: Land): LandPlace {
@@ -120,7 +126,7 @@ function placeOf(id: string, L: Land): LandPlace {
   return { land: L, R, lift, c0, broad: B, ...(hangs ? { hangs } : {}), ...standing && { standing }, ...L.deadTrees && { deadTrees: L.deadTrees }, ...L.steam && { steam: risingSteam(L.steam, lift) },
     flat(d: Vector3) { const l = len(d); return [dot(d, EAST) * R / l, dot(d, NORTH) * R / l, dot(d, PLACE) > 0]; },
     ...L.water && { waterShare: (x: number, y: number, fp: number) => shoreShare(water(x, y) - open(x, y, fp)) },
-    ...soils && { soils: { names: [...soils.names], sample: () => S.part, exposed: (x, y, fp) => exposing(soils, () => over(x, y, open(x, y, fp, false), fp)) + lift } },
+    ...soils && { soils: { names: [...soils.names], sample: () => S.part, wet: () => S.wet, exposed: (x, y, fp) => exposing(soils, () => over(x, y, open(x, y, fp, false), fp)) + lift } },
     within: (x, y, fp, texelM) => over(x, y, open(x, y, fp, true, texelM), fp) + lift,
     bed: (x, y, fp) => over(x, y, open(x, y, fp), fp) + lift,
     height: (x, y, fp) => Math.max(over(x, y, open(x, y, fp), fp), water(x, y)) + lift,
@@ -132,6 +138,6 @@ function placeOf(id: string, L: Land): LandPlace {
         const u = lengthIndex(2 * deep), i = u | 0, a = u - i, v = lengthIndex(deep), j = v | 0, b = v - j, T = table!.T, W = table!.S, shore = shoreShare(deep);
         for (let c = 0; c < 3; c++) { const t = T[i * 3 + c]! * (1 - a) + T[i * 3 + 3 + c]! * a, s = W[j * 3 + c]! * (1 - b) + W[j * 3 + 3 + c]! * b; o.sent[c] = o.sent[c]! * t * 0.9 + 0.54 * s; } o.water = shore; o.closed = 0; return;
       }
-      if (L.own) { const e = new Float64Array(3); L.own(Q, e); if (e[0]! > 0.02) o.warm = 850 + 350 * sat(e[0]! / 1.5); }
+      if (L.own) { const e = new Float64Array(3); L.own(Q, e); o.warm = glowK(e[0]!, L.sunWm2); }
     }) };
 }

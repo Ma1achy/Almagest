@@ -128,7 +128,8 @@ export class GalaxyMatters {
       const frame = flat.frames[system]!;
       const { chip } = held!;
       return { galaxy: `${address}/${system}/${revision}`, side: matter.side, radiusPx, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
-        radius: matter.radius, mixture: matter.mixture, frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum, ...system === 0 && { near: galaxy.stars?.near.kept } };
+        radius: matter.radius, mixture: matter.mixture, frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum, ...system === 0 && { near: galaxy.stars?.near.kept },
+        ...matter.knots && home.distanceM > home.radiusM && { knots: matter.knots } };
     });
   }
 }

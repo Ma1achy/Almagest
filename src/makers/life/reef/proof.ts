@@ -3,19 +3,7 @@ import type { Kelvin, Metres } from '../../../core/units';
 import type { PlaceKey } from '../../../universe/address/place-key';
 import { YEAR_S, steps } from '../../../universe/time/clock';
 import type { Vector3 } from '../flora/growth/kit';
-import {
-  OLD_REFERENCE_PROFILE,
-  type CoverSummary,
-  type PlacementWant,
-  type SeaCommunityKind,
-  type SeaFloorPatch,
-  type SeaHabitat,
-  type ThermalDynamics,
-  bleachingAndAgeState,
-  coverAtSpot,
-  patchFromHabitat,
-  profileSeaFloorPatch,
-} from './habitat';
+import { OLD_REFERENCE_PROFILE, type CoverSummary, type PlacementWant, type SeaCommunityKind, type SeaFloorPatch, type SeaHabitat, type ThermalDynamics, patchFromHabitat, profileSeaFloorPatch } from './habitat';
 import {
   type CpuImageMetrics,
   type CpuReefImage,
@@ -611,5 +599,3 @@ export function buildReferenceParityView(name: ReferenceViewName, options: Proof
 export function runThreeWorldProof(options: ProofRunOptions = {}): readonly WorldProofResult[] {
   return PROOF_WORLDS.map(world => runWorldProof(world, options));
 }
-
-export { bleachingAndAgeState, coverAtSpot };

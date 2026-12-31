@@ -122,6 +122,9 @@ function runShots({ args, flags }) {
   return checkShots(args.slice(1), async setup => (await import('../twin/page.mjs')).bareTwin(setup, settings.define), flags.within);
 }
 
+const isGalaxyAddress = address => /^-?\d+\//.test(address);
+const openingPage = ({ address }) => isGalaxyAddress(address) ? 'bare?at=' + encodeURIComponent(address) : 'bare';
+
 async function shotVisit(ask) {
   const { flags } = ask;
   if (ask.args.length || flags.scene) usage('Use --shot alone for the destination');
@@ -130,11 +133,13 @@ async function shotVisit(ask) {
   if (flags.on === 'twin') usage('The twin checks shot addresses. Use --on soft, chip or screen for a picture');
   const { shot: name, ...captureFlags } = flags;
   const setup = shotStart(shot);
-  const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true ? 'bare' : flags.page,
-    size: flags.size ?? setup.size, march: flags.march } };
+  const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true || flags.page === 'bare' ? openingPage(shot) : flags.page,
+    size: flags.size ?? setup.size, march: flags.march, within: flags.within, passing: true } };
   const visit = await start(open);
   try {
-    await visit.run(shotFlight(shot, flags.within));
+    await visit.run(shotFlight(shot, flags.within, true));
+    const settling = shotFlight(shot, flags.within);
+    await visit.run(flags.rays ? { ...settling, flags: { ...settling.flags, rays: flags.rays } } : settling);
     return { ...visit, run: async () => {
       const picture = await visit.run({ name: 'look', args: [], flags: { ...captureFlags, settled: true } });
       return { ...picture, shot: name, old: shot.old };

@@ -51,7 +51,8 @@ fn sun_light(b: Ball, normal: vec3f, mu: f32) -> vec3f {
   let high = sun_row(8u).x;
   let ray = b.dir * b.dist + normal * b.radius;
   var n = normalize(sun_own(normal));
-  let foot = length(ray) / (view.focal * b.radius);
+  // source: cloud/stars-look-3 look.cpp, the footprint of one of the rays of a pixel
+  let foot = length(ray) / (view.focal * b.radius) * view.grain;
   var wall = 0.0;
   if (foot < 0.3 * sun.gran && mu < 0.92 && high > 0.0) {
     let d = normalize(sun_own(ray));

@@ -24,6 +24,7 @@ import { sourcesOf } from '../../../simulate/matter/sections';
 import type { MaterialRow } from '../../../../core/physics/matter/types';
 import type { SurfaceRecipe } from '../../../simulate/matter/patterns';
 import type { LitGround } from './sunlight';
+import { lawCode, lawText, seesLaws } from '../../ground/law';
 
 export interface SurfacePass {
   readonly hits?: boolean;
@@ -229,8 +230,16 @@ class SurfaceHost implements Host<Frame> {
       const triangles = new Set(patches.flatMap(patch => patch.points.map(point => FAMILIES[point.recipe.family]!.id)));
       this.draws = groundDraws(frame.scene.soil, this.patches.soil, triangles, program => {
         const { stage, family } = program, key = programName(program);
+        if (stage === 'law') {
+          const text = seesLaws(surface.bands) ? lawText(program.law.id, () => surface.wake()) : undefined;
+          const pipe = text && this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, undefined, 'soil', lawCode(text, program.law)), () => surface.wake(), true);
+          if (!pipe || pipe === 'pending') return undefined;
+          if ('kind' in pipe) { this.tell(frame, pipe); return undefined; }
+          return pipe;
+        }
         const pipe = stage === 'soil' || stage === 'triangles'
           ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage), () => surface.wake(), stage === 'soil')
+          : stage === 'distant soil' ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, undefined, 'soil'), () => surface.wake(), true)
           : this.request(key, 'groundGeometry', ground => surfaceGeometryCode(ground, stage, family), () => surface.wake(), stage !== 'flat');
         if (pipe === 'pending') {
           this.waiting = true;
@@ -356,7 +365,7 @@ class SurfaceHost implements Host<Frame> {
       }
       const farPipe = (target: SurfaceTarget) => this.whole(frame, hit ? 'coarse' : 'far', target);
       const use = (pipeline: GPURenderPipeline, soilOnly: boolean, deferred = false) => {
-        const bound = pipeline === this.draws?.laid ? succeeded(undefined) : bind(pipeline, 1, surface.bands);
+        const bound = this.draws?.bare.has(pipeline) ? succeeded(undefined) : bind(pipeline, 1, surface.bands);
         if (!bound.ok) return bound;
         return attempt(() => {
           pass.setPipeline(pipeline);

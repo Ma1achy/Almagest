@@ -22,18 +22,21 @@ import { SOURCE, sunLaws, type SunNow } from '../../../makers/cosmos/magnetism/s
 import { PROMS, prominences } from './corona/prominences';
 import { sunFlares } from './corona/active-regions';
 import { lineShare } from './sun/hydrogen';
+import { HYDROGEN, lineShare as linesShare } from '../../../core/physics/light/emission/lines';
 const each = (f: (c: number) => number): Vector3 => [f(0), f(1), f(2)], xyz = (v: Vector3) => ({ x: v[0], y: v[1], z: v[2] });
 const RELIEF_MM = .35;
 export const SunRows = new Table('SUN', {
   x: ['x', 'y', 'z', 'ball'], y: ['x', 'y', 'z', 'from'], z: ['x', 'y', 'z', 'step'], m: ['x', 'y', 'z', 'rss'], size: ['mm', 'gran', 'rms', 'life'], heat: ['super', 't0', 'tu', 'tp'], peak: ['b', 'net', 't', 'seed'],
-  count: ['poles', 'pad0', 'pad1', 'pad2'], relief: ['high', 'pad0', 'pad1', 'pad2'], light: SURFACES * ANGLES, pole: SUN_POLES, flare: FlareRows.rows * FLARES, hot: ['r', 'g', 'b', 'flares'], line: ['fib', 'spic', 'proms', 'curves'], share: ['r', 'g', 'b', 'any'], middle: ['r', 'g', 'b', 'pad4'], prom: 3 * PROMS,
+  count: ['poles', 'layer', 'pad1', 'pad2'], relief: ['high', 'r', 'g', 'b'], light: SURFACES * ANGLES, pole: SUN_POLES, flare: FlareRows.rows * FLARES, hot: ['r', 'g', 'b', 'flares'], line: ['fib', 'spic', 'proms', 'curves'], share: ['r', 'g', 'b', 'any'], middle: ['r', 'g', 'b', 'pad4'], prom: 3 * PROMS,
 } as const);
+// source: cloud/stars-close stars-close/corona.py `spicules`, the scale height of the low atmosphere
+const lowAirRadii = (s: Sphere) => 1.8e5 * (s.temperatureK / 5777) * (274 / s.star!.gravity) / s.radiusM;
 const hours = (t: Moment, life: number) => window(t, steps(2 * life * 3600 * 65536)).share * 2 * life * 65536;
 export function sunRows(s: Sphere, now: SunNow, t: Moment, row: number, view: (v: readonly number[]) => Vector3, asks: readonly SurfaceAsk[], light: Float32Array, bands: Bands, combed = false): Float32Array {
-  const out = new Float32Array(LAYER_TEXELS * 4), w = now.laws, a = s.star!.axes, axis = (i: number) => { const v = view(a.slice(3 * i, 3 * i + 3)); return { x: v[0], y: v[1], z: v[2] }; }, from = 1 / asks[0]!.teff;
+  const out = new Float32Array(LAYER_TEXELS * 4), w = now.laws, a = s.star!.axes, axis = (i: number) => { const v = view(a.slice(3 * i, 3 * i + 3)); return { x: v[0], y: v[1], z: v[2] }; }, from = 1 / asks[0]!.teff, red = linesShare(bands, HYDROGEN), most = Math.max(...red, 1e-30);
   SunRows.writeSome({ x: { ...axis(0), ball: row }, y: { ...axis(1), from }, z: { ...axis(2), step: (1 / asks[asks.length - 1]!.teff - from) / (asks.length - 1) }, m: { x: now.m[0], y: now.m[1], z: now.m[2], rss: SOURCE },
     size: { mm: w.mm, gran: w.gran, rms: w.granRms, life: w.granLife }, heat: { super: w.super, t0: now.t0, tu: w.tu, tp: w.tp }, peak: { b: w.bpeak, net: w.qnet, t: hours(t, w.granLife), seed: (s.star!.seed >>> 0) % 4096 },
-    count: { poles: now.poles.length, pad0: 0, pad1: 0, pad2: 0 }, relief: { high: RELIEF_MM / w.mm, pad0: 0, pad1: 0, pad2: 0 }, light }, out);
+    count: { poles: now.poles.length, layer: lowAirRadii(s), pad1: 0, pad2: 0 }, relief: { high: RELIEF_MM / w.mm, r: red[0] / most, g: red[1] / most, b: red[2] / most }, light }, out);
   now.poles.forEach((p, i) => out.set([...p.at, p.q], SunRows.float('pole') + 4 * i));
   const flares = sunFlares(s, t), sent = (K: number, c: number) => bands.channels[c]!.reduce((n, [um, k]) => n + k * leaves(K, um, bands.z), 0), warm = each(c => sent(9500, c) / Math.max(sent(s.temperatureK, c), 1e-300));
   flares.forEach((f, i) => FlareRows.writeSome({ at: { ...xyz(f.at), size: f.size }, along: { ...xyz(f.along), share: f.share } }, out, SunRows.at.flare + FlareRows.rows * i)); SunRows.writeSome({ hot: { r: warm[0], g: warm[1], b: warm[2], flares: flares.length } }, out);

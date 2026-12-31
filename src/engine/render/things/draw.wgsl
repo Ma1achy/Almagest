@@ -100,6 +100,7 @@ struct ThingCorner {
   @location(4) @interpolate(perspective, centroid) fromEyeM: vec3f,
   @location(5) @interpolate(perspective, centroid) sky: f32,
   @location(6) @interpolate(perspective, centroid) share: f32,
+  @location(7) @interpolate(perspective, centroid) blade: vec2f,
 }
 
 struct Put { corner: Vertex, offsetM: vec3f, item: u32, grow: u32 }
@@ -110,6 +111,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   let own = standing(item, bitcast<f32>(seen.growBits));
   corner_sky = 1.0;
   corner_share = 1.0;
+  corner_blade = vec2f(0.0);
   let corner = KIND_pose(own.head, item.piece, v);
   let fromM = placedTurn(item, corner.p);
   return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), seen.instanceIndex, seen.growBits);
@@ -129,6 +131,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   sent.fromEyeM = put.offsetM;
   sent.sky = corner_sky;
   sent.share = corner_share;
+  sent.blade = corner_blade;
   if (film_posed()) { sent.item.w = 1u; }
   return sent;
 }
@@ -156,6 +159,7 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
   var n = normalize(c.n);
   if (dot(n, eyeOwn) < 0.0) { n = -n; }
   let fp = max(length(pixelAcrossM), length(pixelDownM));
+  corner_blade = c.blade;
   corner_sky = c.sky;
   let m = KIND_matter(it, Hit(c.p, n, c.wear.xy, c.item.z, c.wear.z, c.wear.w), fp);
   let skin = matter_skin(m);
@@ -189,6 +193,7 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
 @fragment fn thingPixel(c: ThingCorner) -> @location(0) vec4f {
   pixelAcrossM = dpdx(c.p);
   pixelDownM = dpdy(c.p);
+  corner_span = max(length(dpdx(c.blade)), length(dpdy(c.blade)));
   let s = thingLight(c, true);
   return vec4f(clamp((s.through * s.leaving + s.between) * s.exposure, vec3f(0.0), vec3f(1.0)), 1.0) * clamp(c.share, 0.0, 1.0);
 }
@@ -197,6 +202,7 @@ struct ThingHit { @location(0) geometry: vec4u, @location(1) radiance: vec4u }
 @fragment fn thingHit(c: ThingCorner) -> ThingHit {
   pixelAcrossM = dpdx(c.p);
   pixelDownM = dpdy(c.p);
+  corner_span = max(length(dpdx(c.blade)), length(dpdy(c.blade)));
   // source: OURS, a processor shades what the depth test will refuse; one part in a hundred thousand is far over the rounding of a depth
   if (c.pos.z < textureLoad(foremost, vec2i(c.pos.xy), 0) * 0.99999) { discard; return ThingHit(); }
   let s = thingLight(c, false);

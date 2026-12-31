@@ -4,9 +4,10 @@ import { failed, succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
 import type { GalaxyColours, Observed } from '../volume/galaxies/part-colour';
 import { GALAXY_HOOK } from '../volume/galaxies/part';
+import { emptyPoint } from './row-edits';
 import { NEBULA_POINT_FLOATS, type NebulaPoints } from '../volume/nebulae/points';
 import { nebulaBlock } from '../volume/nebulae/rows';
-import type { MadeSheet, SeenNebula } from '../volume/nebulae/sheet.gpu';
+import type { MadeMap, SeenNebula } from '../volume/nebulae/maps.gpu';
 import type { FlatView } from '../debug-picture/view';
 import type { GalaxyLight, LuminousSpace } from '../volume/scene/radiance';
 import type { Channels } from './bands';
@@ -21,7 +22,7 @@ export interface Inventory {
   pointsW: Vector3;
 }
 
-export function packNebulaPoints({ count, rows: given }: NebulaPoints, channels: Channels, unitPc: number, galaxyFrameIndex: number): PackedFramePointBatch {
+export function packNebulaPoints({ count, rows: given, dark = [] }: NebulaPoints, channels: Channels, unitPc: number, galaxyFrameIndex: number): PackedFramePointBatch {
   // source: isotropic volume emissivity per steradian and Tolman surface brightness dimming.
   const perSr = 1 / (4 * Math.PI * (1 + channels.bands.z) ** 4), unitM = unitPc * parsecM;
   const data = new Float32Array(count * 12), words = new Uint32Array(data.buffer);
@@ -34,6 +35,7 @@ export function packNebulaPoints({ count, rows: given }: NebulaPoints, channels:
     words[o + 10] = 1 | 2;
     data[o + 11] = perSr;
   }
+  for (const i of dark) emptyPoint(data, words, 12 * i);
   return { count, data, hasOpaque: false, generalCandidates: count };
 }
 
@@ -54,13 +56,23 @@ export interface MarchFrom {
   readonly shelf: VolumeShelf;
   readonly dark?: boolean;
   readonly pass?: number;
-  sheet?(address: string): MadeSheet | undefined;
-  readonly room?: { left: number };
+  sheet?(address: string): MadeMap | undefined;
+  readonly room?: { left: number; nebulae: number };
+  readonly pack?: (points: NebulaPoints, unitPc: number, frame: number) => PackedFramePointBatch | undefined;
 }
 
 const rowsOf = (blocks: readonly (VolumeBlock | undefined)[]) => blocks.reduce((sum, block) => sum + (block ? Math.ceil(Math.max(block.data.length / 4, block.room ?? 0)) : 0), 0);
 
-function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, room }: MarchFrom): number {
+// source: OURS, the maps of nebulae fill a share of their own first, then take the room that far galaxies would have; one that finds none stays an even light
+function fits(block: VolumeBlock, room: MarchFrom['room']): boolean {
+  if (!room) return true;
+  const rows = rowsOf([block]), from = rows <= room.nebulae ? 'nebulae' : 'left';
+  if (rows > room[from]) return false;
+  room[from] -= rows;
+  return true;
+}
+
+function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, room, pack }: MarchFrom): number {
   const { address, parts, watts, nebulae } = field, whole = parts.reduce((sum, part) => sum + part.lum, 0);
   if (room) {
     const wanted = parts.reduce((sum, part) => sum + rowsOf([shelf.get(part.matter), colours.of(part, observed), shelf.get(part.tree), part.near]), 0);
@@ -74,10 +86,11 @@ function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, pe
     const colour = colours.of(part, observed);
     const kept = given === 0 && nebulae && [nebulae.stir, ...nebulae.list.map(({ map, address: name }) => map ?? sheet(name)?.block)].flatMap(block => {
       const found = typeof block === 'string' ? shelf.get(block) : block;
-      return found ? [found] : [];
+      return found && fits(found, room) ? [found] : [];
     });
     given++;
-    const share = perSr * (whole > 0 ? part.lum / whole : 0) / unitM / unitM;
+    const own = whole > 0 ? part.lum / whole : 0, share = perSr * own / unitM / unitM, knots = colours.knotsOf(part, observed, scale(watts, own));
+    if (knots) scene.addFramePointBatch(pack?.(knots, unitPc, frame) ?? packNebulaPoints(knots, scene.channels, unitPc, frame));
     scene.add({
       kind: 'custom-volume', address, emitterId: scene.emitterId(address), frame, unitM, hookId: GALAXY_HOOK,
       least: [-radius, -radius, -radius], edge: 2 * radius,

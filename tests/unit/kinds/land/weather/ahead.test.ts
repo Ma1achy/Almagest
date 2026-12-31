@@ -50,6 +50,26 @@ it('queues each dated box once, rejects stale results and reports crew failures'
   jobs.stop();
 });
 
+it('shows the brick made before in a place until the new one there has come, and keeps a good one before a failed one', async () => {
+  let turn = 0;
+  const jobs = new Jobs({ size: 1, stop() {}, run: async () => { if (++turn === 2) throw new Error('lost hand'); return { result: { ok: true, value: undefined }, fillMs: turn }; } });
+  let told = 0;
+  const ahead = bricksAhead(universe, jobs, () => { told++; }), need = (side: number) => ahead.need('cell', address, moment, { ...box, side }, 2);
+  const done = () => { const before = told; return vi.waitFor(() => { expect(told).toBeGreaterThan(before); }); };
+  expect(need(1)).toBeUndefined();
+  await done();
+  expect(need(1)?.fillMs).toBe(1);
+  expect(need(2)?.fillMs, 'the coarse brick stands in').toBe(1);
+  await done();
+  expect(need(2)?.result.ok).toBe(false);
+  expect(need(4)?.fillMs, 'a failed brick is no stand-in').toBe(1);
+  await done();
+  expect(need(4)?.fillMs).toBe(3);
+  ahead.moved();
+  expect(need(4), 'another world begins anew').toBeUndefined();
+  jobs.stop();
+});
+
 it('lights a cloud in the bands of the picture, and again when the picture is seen in others', async () => {
   const sent: BrickRequest[] = [], jobs = new Jobs({ size: 1, stop() {}, run: async (_, _job, data) => { sent.push(data as BrickRequest); return { result: { ok: true, value: undefined }, fillMs: 1 }; } });
   const ahead = bricksAhead(universe, jobs, () => {}), eyeM = [0, 0, 0] as const, redder = { ...visibleBands, z: 0.1 };
