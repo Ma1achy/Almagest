@@ -16,6 +16,7 @@ import { oh12 } from '../gas/light/metallicity';
 import { verticalAt } from '../gas/flow/vertical';
 import { smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
+import { atOnce } from '../../slices';
 import { burst, PATCHES, stream, WIDE } from './bunch';
 import * as L from './chain';
 
@@ -100,7 +101,9 @@ function pick(seed: number, next: () => number, x: number, y: number, myr: numbe
 export const SLOTS_KEPT = 16384;
 const SAMPLE = 4096;
 const NONE = {} as never;
-export function drawComplexes(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, sfr: number, only = Infinity, wantedSlot?: number | 'regions'): { list: Complex[]; slots: number } {
+// source: OURS, a galaxy of the Milky Way's mass takes 9 to 16 s of processor for its complexes; whoever draws them may rest after this many
+const BATCH = 64;
+export function* complexSteps(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, sfr: number, only = Infinity, wantedSlot?: number | 'regions'): Generator<void, { list: Complex[]; slots: number }> {
   const seed = gas.frame.params.seed >>> 0, k = gas.kpcPerUnit, pc = 1 / (1000 * k), t = gas.tables, now = ctx.params.stellarTimeMyr ?? 0;
   const want = sfr * 1e6 * L.CYCLE, list: Complex[] = [];
   if (!(want > L.COMPLEX_MIN)) return { list, slots: 0 };
@@ -112,12 +115,15 @@ export function drawComplexes(ctx: GalaxyStructureContext, gas: AnalyticDiscGas,
     const top = L.clusterTop(column * 1e6 * sfr / t.mH2 * born.surge), hi = Math.max(4 * L.COMPLEX_MIN, L.COMPLEX_OVER_CLUSTER * top);
     return { site, born, column, top, hi, chance: born.share * base * least0 / L.meanMass(L.COMPLEX_MIN, hi) };
   };
-  const look = Array.from({ length: SAMPLE }, (_, i) => chance(i)!), best = look.map(x => x.chance).sort((x, y) => y - x)[SAMPLE >> 7]!;
+  const look: NonNullable<ReturnType<typeof chance>>[] = [];
+  for (let i = 0; i < SAMPLE; i++) { if (!(i % BATCH)) yield; look.push(chance(i)!); }
+  const best = look.map(x => x.chance).sort((x, y) => y - x)[SAMPLE >> 7]!;
   if (!(best > 0)) return { list, slots: 0 };
   const B = want * SAMPLE / look.reduce((s, x) => s + x.chance * Math.log(x.hi / L.COMPLEX_MIN), 0);
   const slots = Math.min(4e6, Math.max(SLOTS_KEPT, Math.ceil(0.65 * B * best / L.COMPLEX_MIN))), sun = Math.min(1, Math.max(0, ctx.params.localIsm ?? 0));
   const pattern = gas.model.sample('omega', ctx.rCorotation * k), drift = (r: number) => -ctx.winding * (gas.model.sample('omega', r) - pattern) / MYR_PER_KPC_PER_KMS;
   for (let slot = 0, G = 0; slot < Math.min(Math.max(only, SWEEPERS), slots); slot++) {
+    if (!(slot % BATCH)) yield;
     const [u, , w, x] = four(seed, slot, 1);
     G -= Math.log(u);
     const phase = w * L.CYCLE + now, generation = Math.floor(phase / L.CYCLE), ageMyr = phase - generation * L.CYCLE;
@@ -146,18 +152,21 @@ export function drawComplexes(ctx: GalaxyStructureContext, gas: AnalyticDiscGas,
       top, logZ: oh12(t.profiles, rKpc) - 8.69, ridge: site.ridge, surge: born.surge });
   }
   const dust = sceneDust(ctx);
-  list.forEach(c => {
-    if (typeof wantedSlot === 'number' && c.slot !== wantedSlot && !sweeps(c)) return;
+  for (const [n, c] of list.entries()) {
+    if (!(n % BATCH)) yield;
+    if (typeof wantedSlot === 'number' && c.slot !== wantedSlot && !sweeps(c)) continue;
     const i = c.slot;
     const x0 = c.at[0] - c.moved[0], y0 = c.at[1] - c.moved[1], plane = dust.plane(x0, y0), old: V3 = [x0, y0, c.at[2] - c.moved[2] - plane];
-    if (i >= DENSE && (c.msun < 300 || c.ageMyr > 12)) return;
+    if (i >= DENSE && (c.msun < 300 || c.ageMyr > 12)) continue;
     const born = i < DENSE ? birthplace(gas, dust, c.slot, c.generation, c.r, c.phi, BIRTH_HEIGHT) : clump(dust, seed,
       65536 * (c.generation & 4095) + c.slot, old, pc, [{ n: 6, scatter: 40, width: 16, height: 10 }]).map(
         (v, a) => a === 2 ? v + plane : v) as V3;
     c.at = [born[0] + c.moved[0], born[1] + c.moved[1], born[2] + c.moved[2]];
     c.zPc = (born[2] - evalYoungMidplaneZ(ctx, c.r / k, c.phi)) / pc;
-  });
+  }
+  yield;
   sweep(list, pc);
+  yield;
   if (typeof wantedSlot === 'number') return { list: list.filter(c => c.slot === wantedSlot), slots };
   if (only < SWEEPERS) list.length = Math.min(list.length, only);
   return { list, slots };
@@ -211,7 +220,7 @@ export function firstComplexes(ctx: GalaxyStructureContext, gas: AnalyticDiscGas
   const key = JSON.stringify([activity, ctx.params, sceneDust(ctx)]), whole = drawn.get(gas), known = firsts.get(gas);
   if (whole?.key === key) return whole.census.complexes;
   if (known?.key === key && known.list.length >= n) return known.list;
-  const { list } = drawComplexes(ctx, gas, censusSfr(gas, activity), n);
+  const { list } = atOnce(complexSteps(ctx, gas, censusSfr(gas, activity), n));
   firsts.set(gas, { key, list });
   return list;
 }
@@ -226,17 +235,21 @@ export function galaxyCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, 
 export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, activity: number): Census;
 export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, activity: number, slot: number | 'regions'): Pick<Census, 'complexes' | 'regions'>;
 export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, activity: number, slot?: number | 'regions') {
+  return atOnce(censusSteps(ctx, gas, activity, slot));
+}
+export function* censusSteps(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, activity: number, slot?: number | 'regions'): Generator<void, Census> {
   const sfr = gas.tables?.mH2 ? censusSfr(gas, activity) : 0, seed = gas.frame.params.seed >>> 0, pc = 1 / (1000 * gas.kpcPerUnit);
-  const { list, slots } = drawComplexes(ctx, gas, sfr, typeof slot === 'number' ? slot + 1 : Infinity, slot), budget = stellarBudget(ctx.params);
+  const { list, slots } = yield* complexSteps(ctx, gas, sfr, typeof slot === 'number' ? slot + 1 : Infinity, slot), budget = stellarBudget(ctx.params);
   const out: Census = { complexes: list, regions: [], blasts: [], clouds: [], holes: [], wolfRayet: [], sfr, q: 0, scale: 1, leaked: 0, faintQ: 0, faintCount: 0,
     ccRate: 0, iaRate: L.iaPerCentury(budget.stellarMass, budget.bulgeFraction, sfr), slots, stars: 0 };
   let leaked = 0;
-  list.forEach((c, index) => {
+  for (const [index, c] of list.entries()) {
+    if (!(index % BATCH)) yield;
     const spread = L.spreadMyr(c.cloudPc), top = Math.min(c.top, c.msun), first = L.CYCLE - L.CLOUD_WAIT;
-    if (c.msun < L.COMPLEX_MIN || c.ageMyr > 40 + spread && c.ageMyr < first) return;
+    if (c.msun < L.COMPLEX_MIN || c.ageMyr > 40 + spread && c.ageMyr < first) continue;
     const cloud = c.ageMyr < L.CLOUD_ALL - L.CLOUD_WAIT || c.ageMyr >= first ? { complex: index, msun: c.cloudMsun, radiusPc: c.cloudPc, active: false, reflects: false } : null;
     if (cloud) out.clouds.push(cloud);
-    if (c.ageMyr >= first) return;
+    if (c.ageMyr >= first) continue;
     const A = c.msun / Math.max(1, Math.log(top / Math.min(L.CLUSTER_MIN, 0.5 * top))), here: Cluster[] = [];
     let left = c.msun, rank = 0, dying = 0;
     for (let k = 0; left > 0 && k < 40000; k++) {
@@ -304,7 +317,7 @@ export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, ac
       leaked += r.q - r.held;
       if (r.q >= Q_LIMIT) out.regions.push(r); else { out.faintQ += r.q; out.faintCount++; }
     }
-  });
+  }
   out.regions.sort((a, b) => b.held - a.held);
   out.scale = out.q > 0 ? absorbedRate(gas, activity) / out.q : 0;
   out.leaked = out.q > 0 ? leaked / out.q : 0;

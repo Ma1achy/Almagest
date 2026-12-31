@@ -28,7 +28,7 @@ export interface Fallen {
   plate: boolean;
   id: number;
 }
-export interface Wood { stems: Stem[]; fallen: Fallen[]; gaps: Gap[]; light: (x: number, y: number) => number }
+export interface Wood { stems: Stem[]; fallen: Fallen[]; gaps: Gap[]; light: Shade }
 const bell = (x: number) => Math.exp(-0.5 * x * x), U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
 export const TREE_NEEDS = {
   warmth: (S: Species, p: Spot): number => bell((p.T - S.niche.T) / S.niche.dT),
@@ -46,6 +46,20 @@ export const stays = (press: number, S: Species): number => Math.exp(-press * pr
 export function stands(L: Land, S: Species, p: Spot, x: number, y: number, u = 0.5): boolean { const w = WADES[S.name] ?? 0; if (L.water !== undefined && p.z < L.water + (w ? -w : 0.35 + 0.35 * u)) return false; if (L.bank) { const b = L.bank(x, y); if (b < nearestM(S.name, u)) return false; } return true; }
 class Near<T extends { x: number; y: number }> { g = new Map<number, T[]>(); c: number; constructor(c: number) { this.c = c; } k(i: number, j: number) { return i * 73856093 ^ j * 19349663; } add(t: T) { const k = this.k(Math.floor(t.x / this.c), Math.floor(t.y / this.c)), l = this.g.get(k); if (l) l.push(t); else this.g.set(k, [t]); } each(x: number, y: number, r: number, f: (t: T) => void) { const a = Math.floor((x - r) / this.c), b = Math.floor((x + r) / this.c), c = Math.floor((y - r) / this.c), d = Math.floor((y + r) / this.c); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) for (const t of this.g.get(this.k(i, j)) ?? []) if (Math.abs(t.x - x) <= r && Math.abs(t.y - y) <= r) f(t); } }
 
+// source: OURS, whoever keeps a tile of a wood keeps its light, and with it no more than the trees that shade that tile
+export interface Shade { (x: number, y: number): number; within?(x0: number, y0: number, x1: number, y1: number): Shade }
+function shadeOf(trees: readonly Stem[], widestM: number, over = new Near<Stem>(Math.min(9, widestM))): Shade {
+  let ready = false;
+  const at = (x: number, y: number) => {
+    if (!ready) { for (const s of trees) over.add(s); ready = true; }
+    let k = 0;
+    over.each(x, y, widestM, t => { const d = Math.hypot(t.x - x, t.y - y) / (t.R + 0.01); if (d < 1) k += (t.snag ? 0.25 : 1) * 0.42 * t.S.lai * smooth(1, 0.45, d) * (t.bush ? 0.5 : 1) * 0.62; });
+    return Math.exp(-k);
+  };
+  return Object.assign(at, { within: (x0: number, y0: number, x1: number, y1: number) =>
+    shadeOf(trees.filter(({ x, y }) => x >= x0 - widestM && x <= x1 + widestM && y >= y0 - widestM && y <= y1 + widestM), widestM) });
+}
+
 export function wood(L: Land, o: Recipe, x0: number, y0: number, x1: number, y1: number, bushFits?: (x: number, y: number, id: number) => boolean,   wanted?: Wanted): Wood {
   const c = L.cause, seed = L.seed, pad = 26, X0 = x0 - pad, Y0 = y0 - pad, X1 = x1 + pad, Y1 = y1 + pad, sp = (n: string) => TREES[n]!, total = o.kinds.reduce((a, k) => a + k.share, 0) || 1, out: Stem[] = [], fallen: Fallen[] = [], f0 = closure(c);
   const K = o.kinds.map(k => ({ S: sp(k.name), w: k.share / total })), main = K[0]?.S, hole = main ? [...gaps(seed + 5, canopy(c, main).gaps, X0, Y0, X1, Y1, (c.to ?? 20) * Math.PI / 180)] : [], holes = new Near<Gap>(40); hole.forEach(g => holes.add(g));
@@ -62,15 +76,9 @@ export function wood(L: Land, o: Recipe, x0: number, y0: number, x1: number, y1:
     const lying = (c.burnt !== undefined ? 0.05 : 1) * D.dead * (1 - D.standing) / V / 1e4 * 2.6, to = (c.to ?? 20) * Math.PI / 180; const one = (x: number, y: number, id: number, rot: number, turn: number, fresh: boolean) => { const v = land(x, y); if (v < 0.25 || L.bank && L.bank(x, y) < 0.5) return; const p = L.at(x, y); if (L.water !== undefined && p.z < L.water - 0.1) return; let t = U(id, 13) * total, S = main; for (const k of K) { t -= k.w * total; if (t <= 0) { S = k.S; break; } } const size = per.size * (0.45 + 0.75 * U(id, 14)), full = S.H * Math.min(1, size ** 0.5); fallen.push({ x, y, z: p.z, turn, S, r: Math.max(0.05, S.D * size * 0.5), L: full * mix(0.75, 0.3, rot) * (0.6 + 0.4 * U(id, 15)), rot, plate: fresh && U(id, 16) < 0.6, id }); };
     let made = 0; for (const g of hole) if (g.x > x0 - 5 && g.x < x1 + 5 && g.y > y0 - 5 && g.y < y1 + 5) { one(g.x, g.y, g.id, sat(g.age * D.rot * 0.9 + 0.05), g.turn + 0.15, true); made++; } const more = Math.max(0, lying - made / ((x1 - x0) * (y1 - y0))); if (more > 1e-7) for (const p of even(seed + 6, 9101, more, x0, y0, x1, y1)) one(p.x, p.y, p.id, sat(0.15 + 0.85 * U(p.id, 17)), to + (U(p.id, 18) < 0.6 ? 1.1 * (U(p.id, 19) - 0.5) : TAU * U(p.id, 20)), false); } }
   const rmax = out.reduce((m, s) => Math.max(m, s.R), 3);
-  const over = new Near<Stem>(Math.min(9, rmax));
-  let ready = false;
-  function light(x: number, y: number): number {
-    if (!ready) {
-      out.forEach(s => over.add(s));
-      cells.g.forEach(l => l.forEach(s => { if (s.x < x0 || s.x >= x1 || s.y < y0 || s.y >= y1) over.add(s); }));
-      ready = true;
-    }
-    let k = 0; over.each(x, y, rmax, t => { const d = Math.hypot(t.x - x, t.y - y) / (t.R + 0.01); if (d < 1) k += (t.snag ? 0.25 : 1) * 0.42 * t.S.lai * smooth(1, 0.45, d) * (t.bush ? 0.5 : 1) * 0.62; }); return Math.exp(-k); }
+  const grown = [...out];
+  cells.g.forEach(l => l.forEach(s => { if (s.x < x0 || s.x >= x1 || s.y < y0 || s.y >= y1) grown.push(s); }));
+  const over = new Near<Stem>(Math.min(9, rmax)), light = shadeOf(grown, rmax, over);
   const eat = 1 - 0.85 * (c.graze ?? 0), youngs = [...K.map(k => ({ ...k, gap: false })), ...(o.first ?? []).map(k => ({ S: sp(k.name), w: k.share, gap: true }))]; youngs.forEach(({ S, w, gap }, q) => { const per = (o.young ?? 900 * f0) * w * eat / 1e4 * (gap ? 3 : 1); if (per <= 0) return; for (const p of clumps(seed + 2, 300 + q, per, 9, gap ? 5 : 3.5, x0, y0, x1, y1, wanted)) { if (wanted && U(p.id, 2) > wanted.most(p.x, p.y) * 1.2) continue; const v = land(p.x, p.y); if (U(p.id, 2) > v * 1.2) continue; const a = L.at(p.x, p.y); if (!stands(L, S, a, p.x, p.y, U(p.id, 4))) continue; const l = light(p.x, p.y), ok = S.niche.shade > 0.5 ? smooth(0.015, 0.12, l) * (0.35 + 0.65 * smooth(0.05, 0.4, l)) : smooth(0.22, 0.6, l); if (U(p.id, 3) > ok * Math.min(1, 1.3 * fits(S, a) ** 0.5)) continue; const g = gapAt(p.x, p.y), yrs = c.burnt !== undefined ? c.burnt * (0.5 + 0.5 * U(p.id, 9)) : g.d > 0 && g.g ? g.g.age : 4 + 22 * U(p.id, 9) ** 2, age = Math.max(0.02, 0.62 * (yrs * (0.10 + 0.35 * l) * (S.niche.shade < 0.2 ? 1.6 : 1) / S.H) ** 1.25 * (0.6 + 0.8 * U(p.id, 10))); let ok2 = U(p.id, 23) < Math.min(1, (0.115 / (S.D * age)) ** 1.605);   over.each(p.x, p.y, 1.2, t => { if (Math.hypot(t.x - p.x, t.y - p.y) < 0.35 + t.S.D * t.age) ok2 = false; }); if (ok2) out.push(mk(S, a, p.x, p.y, p.id, Math.min(0.55, age), sat(1 - l), false)); } });
   (o.bushes ?? []).forEach((k, q) => { const S = sp(k.name), per = (o.brush ?? 260) * k.share / 1e4; if (!per) return; for (const p of clumps(seed + 3, 400 + q, per, 6, S.R * 2.4, x0, y0, x1, y1, wanted)) { if (bushFits && !bushFits(p.x, p.y, p.id)) continue; const a = L.at(p.x, p.y); if (!stands(L, S, a, p.x, p.y, 0)) continue; const l = light(p.x, p.y), v = land(p.x, p.y); if (U(p.id, 3) > Math.min(1, 1.4 * fits(S, a) ** 0.5) * mix(smooth(0.1, 0.55, l), smooth(0.02, 0.2, l), S.niche.shade) * mix(1, 0.35, sat(1.4 * (v - 0.6)) * (1 - S.niche.shade) * f0) * (k.name === 'sage' || k.name === 'creosote' ? 1 : eat)) continue; let ok = true; over.each(p.x, p.y, 1.5, t => { if (Math.hypot(t.x - p.x, t.y - p.y) < 0.3 + t.S.D * t.age * 0.8) ok = false; }); if (ok) out.push(mk(S, a, p.x, p.y, p.id, 0.25 + 0.95 * U(p.id, 12) ** 0.8, 0, true)); } });
   return { stems: out, fallen, gaps: hole, light };

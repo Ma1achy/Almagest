@@ -11,16 +11,21 @@ import { NearGroups } from './groups.gpu';
 // source: e0d9805e3, the discs of young groups end at 4.6 lengths of a scene
 const DISC_END = 4.6;
 
+// source: OURS, two galaxies may stand at one address one after the other, and their rows are not the same
+let openings = 0;
+
 export class NearShare {
   private readonly groups: NearGroups;
   private readonly reach: number;
+  private readonly name: string;
   private revision = 0;
   private known = '';
   private block?: VolumeBlock;
   private within = false;
   private stood?: string;
 
-  constructor(ctx: GalaxyStructureContext, private readonly name: string, again: () => void) {
+  constructor(ctx: GalaxyStructureContext, name: string, again: () => void) {
+    this.name = `${name}.${++openings}`;
     this.groups = new NearGroups(ctx, true, again);
     this.groups.copies = true;
     this.reach = NEAR_REACH_KPC / ctx.units.kpcPerUnit;

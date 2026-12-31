@@ -1,4 +1,4 @@
-import flat from '../../debug-picture/pass.wgsl?raw';
+import { flat } from '../../debug-picture/code';
 import falloff from '../../../../core/physics/light/falloff.wgsl?raw';
 import phase from '../../shaders/phase.wgsl?raw';
 import { airLaws } from '../air/laws';

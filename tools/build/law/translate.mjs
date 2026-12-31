@@ -1,7 +1,7 @@
 // Writes the WGSL of a law that is written in TypeScript. What is known while building (records, colours, seeds) is taken
 // from the running modules; what a pixel decides keeps the control flow of the source.
 import ts from 'typescript';
-import { lawAt } from './tag.mjs';
+import { freeNames, lawAt } from './tag.mjs';
 
 class NeedStatic extends Error { constructor(name) { super('Known only on the chip: ' + name); this.needs = name; } }
 export class Unwritable extends Error {}
@@ -25,7 +25,10 @@ const isColour = v => (Array.isArray(v) || ArrayBuffer.isView(v)) && v.length ==
 const isList = v => Array.isArray(v) || ArrayBuffer.isView(v);
 const isName = e => /^[A-Za-z_]\w*$/.test(e);
 
+// one of a list of known things, the one that a number of the pixel picks
+const picked = (list, by) => ({ list, by });
 function natural(x) {
+  if (x.list) return x.list.every(v => typeof v === 'number' || v === undefined) ? 'f' : x.list.every(v => v === undefined || isColour(v)) ? 'v3' : undefined;
   if (x.fn || x.props) return undefined;
   if (x.items) return x.items.length === 3 ? 'v3' : 'a' + x.items.length;
   if (!isKnown(x)) return x.t;
@@ -43,7 +46,9 @@ export class Law {
   }
 
   begin() {
-    for (const name of ['functions', 'memory', 'fields', 'ids', 'places']) this[name] = new Map();
+    for (const name of ['functions', 'memory', 'fields', 'ids', 'places', 'tables']) this[name] = new Map();
+    this.samples ??= new Set();
+    for (const sample of this.samples) this.record(sample, 'sample');
     this.changed = false;
   }
 
@@ -57,7 +62,13 @@ export class Law {
     throw new Unwritable('The types of its variables do not settle');
   }
 
-  globals() { return [...this.fields].map(([name, type]) => `var<private> ${name}: ${wordOf(type)};`); }
+  /** A list of the module, once however often it is read. */
+  table(text) {
+    if (!this.tables.has(text)) this.tables.set(text, `LAW_TABLE_${this.tables.size}`);
+    return this.tables.get(text);
+  }
+
+  globals() { return [...[...this.tables].map(([text, name]) => `const ${name} = ${text};`), ...this.fields].map(x => typeof x === 'string' ? x : `var<private> ${x[0]}: ${wordOf(x[1])};`); }
 
   typed(key, type) {
     const had = this.types.get(key);
@@ -99,7 +110,7 @@ export class Law {
     const bound = node.parameters.map((p, k) => {
       const arg = args[k], name = ts.isIdentifier(p.name) ? p.name.text : undefined;
       if (!arg || isKnown(arg) && arg.v === undefined) return { p, name, how: 'absent' };
-      if (arg.fn || arg.props) throw new Unwritable('is given a function or a record made on the chip');
+      if (arg.fn || arg.props || arg.list) throw new Unwritable('is given a function or a record made on the chip');
       if (arg.items) return { p, name, how: 'chip', arg: chip(arg.items.length === 3 ? `vec3f(${arg.items.map(x => new Writer(this, {}, '').as(x, 'f')).join(', ')})` : '', 'v3'), type: 'v3' };
       if (!isKnown(arg)) {
         if (must.has(name)) throw new NeedStatic(arg.turn ?? arg.param ?? name);
@@ -138,8 +149,8 @@ export class Law {
       const back = place.returns !== 'none' ? ` -> ${wordOf(place.returns)}` : '';
       place.text = `fn ${name}(${params.join(', ')})${back} {\n${writer.lines.map(line => '  ' + line).join('\n')}\n}`;
     }
-    const { name, returns } = this.functions.get(key);
-    return { call: `${name}(${bound.filter(b => b.how === 'chip').map(b => b.arg.e).join(', ')})`, returns };
+    const { name, returns, gives } = this.functions.get(key);
+    return { call: `${name}(${bound.filter(b => b.how === 'chip').map(b => b.arg.e).join(', ')})`, returns, gives };
   }
 }
 
@@ -165,6 +176,7 @@ export class Writer {
       if (type.startsWith('a')) return `${wordOf(type)}(${[...x.v].map(v => number(v)).join(', ')})`;
       return number(x.v ?? 0, type);
     }
+    if (x.list) return this.as(this.pick(x), type);
     if (x.items) return `${wordOf(type)}(${x.items.map(item => this.as(item, 'f')).join(', ')})`;
     if (x.t === type) return x.e;
     if (type === 'f' && x.t === 'i') return `f32(${x.e})`;
@@ -173,16 +185,23 @@ export class Writer {
     throw new Unwritable(`${x.t} for ${type}`);
   }
   hold(x, word = 't') {
-    if (isKnown(x) || x.items || x.fn || x.props || isName(x.e) && !x.live) return x;
+    if (isKnown(x) || x.items || x.fn || x.props || x.list || isName(x.e) && !x.live) return x;
     const name = this.fresh(word);
     this.say(`let ${name} = ${x.e};`);
     return { ...x, e: name, live: false };
+  }
+  pick({ list, by }) {
+    const isColours = list.some(isColour), n = list.length;
+    if (!list.every(v => v === undefined || (isColours ? isColour(v) : typeof v === 'number' || typeof v === 'boolean'))) throw new Unwritable('picks between things the chip cannot hold');
+    const name = this.law.table(`array<${isColours ? 'vec3f' : 'f32'}, ${n}>(${list.map(v => isColours ? this.law.colour(v ?? [0, 0, 0]).e : number(Number(v ?? 0))).join(', ')})`);
+    return chip(`${name}[${by}]`, isColours ? 'v3' : 'f');
   }
   // what a name stood for when it was read, though it changes later
   freeze(x) { return !isKnown(x) && x.live ? this.hold(x, 'was') : x; }
   truth(x) {
     if (isKnown(x)) return !!x.v;
     if (x.fn || x.items || x.props) return true;
+    if (x.list) { const yes = x.list.map(Boolean); return yes.every(v => v === yes[0]) ? yes[0] : `(${this.pick(picked(yes.map(Number), x.by)).e} > 0.5)`; }
     return x.t === 'b' ? x.e : `(${x.e} != ${zero(x.t)})`;
   }
   changes(root, name) {
@@ -208,7 +227,7 @@ export class Writer {
       return;
     }
     const x = this.value(node.body);
-    if (!isKnown(x) || x.v !== undefined) this.giveBack(x);
+    if (natural(x)) this.giveBack(x); else if (isKnown(x) && this.law.isRecord(x.v)) place.gives = x.v;
     place.returns ??= 'none';
   }
   giveBack(x) {
@@ -226,7 +245,10 @@ export class Writer {
     this.depth++;
     try { return work(); } finally {
       this.depth--;
-      for (const [name, own] of names) if (own.kind === 'turn') own.value = this.names.get(name)?.value ?? own.value;
+      for (const [name, own] of names) {
+        if (own.kind === 'turn') own.value = this.names.get(name)?.value ?? own.value;
+        if (own.kind === 'held' && this.names.get(name) !== own) names.set(name, { ...own, lost: true });
+      }
       this.names = names;
     }
   }
@@ -244,7 +266,7 @@ export class Writer {
         // of a constant only the parts of a list change, whatever else in the function has its name
         this.declare(d.name, x, (isList || !(s.declarationList.flags & ts.NodeFlags.Const)) && this.changes(this.root, d.name.text));
       }
-      else this.bind(d.name, this.value(d.initializer));
+      else this.bind(d.name, this.value(d.initializer), !!(s.declarationList.flags & ts.NodeFlags.Const));
     } else if (ts.isExpressionStatement(s)) this.value(s.expression, true);
     else if (ts.isReturnStatement(s)) this.leaveWith(s);
     else if (ts.isIfStatement(s)) this.branch(s);
@@ -257,7 +279,7 @@ export class Writer {
   leaveWith(s) {
     const x = s.expression ? this.value(s.expression) : known(undefined);
     if (this.inlined) this.inlined.value = x;
-    else if (isKnown(x) && x.v === undefined) this.say('return;');
+    else if (isKnown(x) && (x.v === undefined || this.law.isRecord(x.v))) { this.place.gives ??= x.v; this.say('return;'); }
     else this.giveBack(x);
   }
   branch(s) {
@@ -339,8 +361,9 @@ export class Writer {
   }
   each(s) {
     const over = this.value(s.expression), { names, leave, skip, turn } = this;
+    if (over.list) return this.eachOf(s, over);
     const items = over.items ?? (isKnown(over) && over.v?.[Symbol.iterator] ? Array.from(over.v, known) : this.no(s, 'goes over what only the chip knows'));
-    if (/\bcontinue\b/.test(s.statement.getText())) this.no(s, 'skips turns');
+    if (items.length > 6 && items.every(isKnown) || /\bcontinue\b/.test(s.statement.getText())) return this.eachRow(s, items.map(x => x.v));
     this.leave = this.skip = undefined;
     this.say('loop {');
     this.depth++;
@@ -348,7 +371,7 @@ export class Writer {
       this.turn = `${turn}.${n}`;
       this.say('{');
       this.inside(() => {
-        this.bind(s.initializer.declarations[0].name, item);
+        this.bind(s.initializer.declarations[0].name, item, true);
         this.statement(s.statement);
       });
       this.say('}');
@@ -359,9 +382,44 @@ export class Writer {
     Object.assign(this, { names, leave, skip, turn });
   }
 
+  // a long list is a table of the module, gone through row by row
+  eachRow(s, list) {
+    const { names, leave, skip } = this, by = this.fresh('row');
+    this.leave = this.skip = undefined;
+    this.say(`for (var ${by} = 0; ${by} < ${list.length}; ${by}++) {`);
+    this.inside(() => {
+      this.bind(s.initializer.declarations[0].name, this.settle(picked(list, by)), true);
+      this.statement(s.statement);
+    });
+    this.say('}');
+    Object.assign(this, { names, leave, skip });
+  }
+  // of lists of several lengths, as many turns as the picked one has
+  eachOf(s, { list, by }) {
+    const { names, leave, skip, turn } = this, most = Math.max(...list.map(v => v.length)), long = this.pick(picked(list.map(v => v.length), by));
+    this.leave = this.skip = undefined;
+    this.say('loop {');
+    this.depth++;
+    for (let n = 0; n < most; n++) {
+      this.turn = `${turn}.${n}`;
+      this.say(`if (${long.e} < ${number(n + .5)}) { break; }`);
+      this.say('{');
+      this.inside(() => {
+        this.bind(s.initializer.declarations[0].name, this.settle(picked(list.map(v => v[n]), by)), true);
+        this.statement(s.statement);
+      });
+      this.say('}');
+    }
+    this.say('break;');
+    this.depth--;
+    this.say('}');
+    Object.assign(this, { names, leave, skip, turn });
+  }
+
   declare(name, x, changes, turn) {
+    if (changes && (x.list || isKnown(x) && x.v !== null && typeof x.v === 'object' && !isList(x.v))) { this.names.set(name.text, { kind: 'held', x }); return; }
     if (!changes) {
-      this.names.set(name.text, { kind: 'const', x: isKnown(x) ? x : x.items ? { items: x.items.map(item => this.freeze(item)) } : x.fn || x.props ? x : isName(x.e) && !x.live ? x : this.hold({ ...x, live: true }, name.text) });
+      this.names.set(name.text, { kind: 'const', x: isKnown(x) ? x : x.items ? { items: x.items.map(item => this.freeze(item)) } : x.fn || x.props || x.list ? x : isName(x.e) && !x.live ? x : this.hold({ ...x, live: true }, name.text) });
       return;
     }
     const key = `${this.key}/${name.text}@${name.pos}`;
@@ -369,14 +427,19 @@ export class Writer {
     this.say(`var ${own}: ${wordOf(type)} = ${this.as(x, type)};`);
     this.names.set(name.text, { kind: 'var', name: own, type, key, turn, param: x.param });
   }
-  bind(pattern, x) {
-    if (ts.isIdentifier(pattern)) this.declare(pattern, x, this.changes(this.root, pattern.text));
-    else if (ts.isObjectBindingPattern(pattern)) for (const e of pattern.elements) this.bind(e.name, this.get(x, (e.propertyName ?? e.name).getText(), pattern));
-    else pattern.elements.forEach((e, k) => { if (ts.isBindingElement(e)) this.bind(e.name, this.at(x, known(k), pattern)); });
+  bind(pattern, x, isConst = false) {
+    if (ts.isIdentifier(pattern)) this.declare(pattern, x, !isConst && this.changes(this.root, pattern.text));
+    else if (ts.isObjectBindingPattern(pattern)) for (const e of pattern.elements) this.bind(e.name, this.get(x, (e.propertyName ?? e.name).getText(), pattern), isConst);
+    else pattern.elements.forEach((e, k) => { if (ts.isBindingElement(e)) this.bind(e.name, this.at(x, known(k), pattern), isConst); });
   }
 
+  settle({ list, by }) {
+    if (list.every(v => Object.is(v, list[0]))) return known(list[0]);
+    return list.every(v => v === undefined || typeof v === 'number') || list.every(v => v === undefined || isColour(v)) ? this.hold({ ...this.pick(picked(list, by)), live: true }, 'picked') : picked(list, by);
+  }
   get(x, key, node) {
     if (x.props) return x.props.get(key) ?? known(undefined);
+    if (x.list) return this.settle(picked(x.list.map(v => v?.[key]), x.by));
     if (!isKnown(x)) {
       if (key === 'length') return known(x.items ? x.items.length : x.t === 'v3' ? 3 : Number(x.t.slice(1)));
       this.no(node, `has no ${key} on the chip`);
@@ -395,16 +458,22 @@ export class Writer {
   }
   at(x, index, node) {
     if (isKnown(index)) {
+      if (x.list) return this.settle(picked(x.list.map(v => v?.[index.v]), x.by));
       if (x.items) return x.items[index.v] ?? known(undefined);
       if (isKnown(x)) return known(x.v[index.v]);
       if (x.t === 'v3') return { ...chip(`${x.e}.${'xyz'[index.v]}`, 'f'), live: x.live };
       return { ...chip(`${x.e}[${index.v}]`, 'f'), live: true };
     }
     if (index.turn ?? index.param) throw new NeedStatic(index.turn ?? index.param);
+    if (x.list) this.no(node, 'an index only the chip knows');
     if (isKnown(x) && isList(x.v) && x.v.length <= 64 && [...x.v].every(v => typeof v === 'number')) {
       const name = this.fresh('row');
       this.say(`var ${name} = ${this.as(x, 'a' + x.v.length)};`);
       return chip(`${name}[${this.as(index, 'i')}]`, 'f');
+    }
+    if (isKnown(x) && isList(x.v) && x.v.length <= 64) {
+      const by = this.hold({ ...chip(`clamp(${this.as(index, 'i')}, 0, ${x.v.length - 1})`, 'i'), live: true }, 'by');
+      return this.settle(picked(Array.from(x.v), by.e));
     }
     if (isKnown(x) || x.items) this.no(node, 'an index only the chip knows');
     return { ...chip(`${x.e}[${this.as(index, 'i')}]`, 'f'), live: true };
@@ -413,10 +482,12 @@ export class Writer {
   find(name, node) {
     const own = this.names.get(name);
     if (own?.kind === 'const') return own.x;
+    if (own?.kind === 'held') { if (own.lost) this.no(node, 'stands for one thing or another'); return own.x; }
     if (own?.kind === 'turn') return known(own.value);
     if (own?.kind === 'var') return { ...chip(own.name, own.type), live: true, turn: own.turn, param: own.param };
     if (this.scope[name]) return known(this.scope[name]());
     if (name === 'undefined') return known(undefined);
+    if (name === 'Math') return known(Math);
     if (name === 'NaN' || name === 'Infinity') return known(globalThis[name]);
     return this.no(node, 'is not in sight');
   }
@@ -441,7 +512,7 @@ export class Writer {
         if (isKnown(of) && (of.v === undefined || of.v === null)) return node.questionDotToken ? known(undefined) : this.no(node, 'reads a part of nothing');
         return this.at(of, this.value(node.argumentExpression), node);
       }
-      case K.ArrowFunction: case K.FunctionExpression: return { fn: node, names: this.names };
+      case K.ArrowFunction: case K.FunctionExpression: return this.closure(node);
       case K.ArrayLiteralExpression: {
         const items = node.elements.flatMap(e => {
           if (!ts.isSpreadElement(e)) return [this.freeze(this.value(e))];
@@ -463,6 +534,21 @@ export class Writer {
     }
   }
 
+  closure(node) {
+    const inner = new Map(this.names), free = [...freeNames(node)];
+    // a function kept in a record must be known whole, and so must what it closes over
+    if (!ts.isCallExpression(node.parent)) for (const name of free) { const own = inner.get(name); if (own?.x?.param) throw new NeedStatic(own.x.param); }
+    if (ts.isCallExpression(node.parent) || free.some(name => { const own = inner.get(name); return own && !(own.kind === 'const' && isKnown(own.x)); })) return { fn: node, names: this.names };
+    const { law } = this, place = `fn ${this.key}@${node.pos}${this.turn}`;
+    if (!law.places.has(place)) {
+      const made = () => {}, scope = { ...this.scope };
+      for (const name of free) if (inner.has(name)) scope[name] = () => inner.get(name).x.v;
+      law.laws.set(made, { id: `${node.getSourceFile().fileName}:${node.pos}`, scope });
+      law.places.set(place, made);
+    }
+    return known(law.places.get(place));
+  }
+
   object(node) {
     const spread = node.properties.find(ts.isSpreadAssignment), from = spread && this.value(spread.expression);
     if (from && isKnown(from) && this.law.isRecord(from.v)) {
@@ -480,7 +566,12 @@ export class Writer {
       else if (ts.isPropertyAssignment(p)) props.set(p.name.text ?? p.name.getText(), this.freeze(this.value(p.initializer)));
       else this.no(p, 'cannot be written');
     }
-    return [...props.values()].every(isKnown) ? known(Object.fromEntries([...props].map(([k, x]) => [k, x.v]))) : { props };
+    if (![...props.values()].every(isKnown)) return { props };
+    // the same record each time it is read, so that a function written for it is written once
+    const place = `{} ${this.key}@${node.pos}${this.turn}`, made = Object.fromEntries([...props].map(([k, x]) => [k, x.v])), had = this.law.places.get(place);
+    if (had && Object.keys(made).every(k => Object.is(made[k], had[k]))) return known(had);
+    this.law.places.set(place, made);
+    return known(made);
   }
 
   unary(node) {
@@ -536,12 +627,19 @@ export class Writer {
     if (ts.isIdentifier(node)) {
       const own = this.names.get(node.text);
       if (own?.kind === 'turn' && isKnown(x)) { own.value = x.v; return; }
+      if (own?.kind === 'held') { this.names.set(node.text, { kind: 'held', x }); return; }
       if (own?.kind !== 'var') this.no(node, 'cannot be set');
       this.law.typed(own.key, natural(x) ?? this.no(node, 'becomes what the chip cannot hold'));
       this.say(`${own.name} = ${this.as(x, own.type)};`);
     } else if (ts.isPropertyAccessExpression(node)) {
       const of = this.value(node.expression);
       if (isKnown(of) && this.law.dropped.has(of.v)) return;
+      if (isKnown(of) && of.v && typeof of.v === 'object' && !this.law.isRecord(of.v)) {
+        // a law's own notebook: what it writes into it is of one pixel
+        this.law.samples.add(of.v);
+        this.law.record(of.v, 'sample');
+        this.law.changed = true;
+      }
       if (!isKnown(of) || !this.law.isRecord(of.v)) this.no(node, 'sets what is no record of a pixel');
       this.put(x, this.law.memory.get(of.v), node.name.text);
     } else if (ts.isElementAccessExpression(node)) {
@@ -621,6 +719,10 @@ export class Writer {
       if (isKnown(of) && this.law.isRecord(of.v) && this.law.chips[method]) return this.hold({ ...this.law.chips[method](this, given()), live: true }, method);
       const list = of.items ?? (isKnown(of) && isList(of.v) ? Array.from(of.v, known) : undefined);
       if (list && ['forEach', 'map', 'reduce'].includes(method)) return this.over(list, method, node.arguments.map(a => this.value(a)));
+      if (isKnown(of) && typeof of.v?.[method] === 'function' && !this.law.laws.has(of.v[method]) && !this.law.isRecord(of.v)) {
+        const args = given();
+        if (args.every(isKnown)) return known(of.v[method](...args.map(a => a.v)));
+      }
     }
     const law = this.value(expression);
     if (law.fn) return this.inline(law, given());
@@ -628,6 +730,9 @@ export class Writer {
     return this.apply(law.v, given(), node, isDropped);
   }
   apply(f, args, node, isDropped) {
+    const one = args.findIndex(a => a.list);
+    if (one >= 0 && args.every((a, k) => k === one || isKnown(a) && !this.law.isRecord(a.v)))
+      return this.settle(picked(args[one].list.map(v => f(...args.map((a, k) => k === one ? v : a.v))), args[one].by));
     const { law } = this, { name } = f, own = Object.hasOwn(law.chips, name) && law.chips[name];
     if (args.every(isKnown) && !args.some(a => law.isRecord(a.v)) && !law.writers.has(name)) {
       const made = f(...args.map(a => a.v));
@@ -638,12 +743,13 @@ export class Writer {
       for (const [key, v] of Object.entries(made)) if (typeof v === 'number') this.put(known(v), record, key);
       return known(kept);
     }
-    if (own) { const x = own(this, args); return isKnown(x) ? x : this.hold({ ...x, live: true }, name); }
+    if (own) { const x = own(this, args, f); return isKnown(x) ? x : this.hold({ ...x, live: true }, name); }
     if (!law.laws.has(f)) return this.no(node, 'calls a function outside the laws');
-    const { call, returns } = law.call(f, args.map(a => isKnown(a) || a.items ? a : { ...a, e: a.e }));
+    if (args.some(a => a.fn || a.props || a.list)) this.no(node, 'hands over a function or a record made on the chip');
+    const { call, returns, gives } = law.call(f, args);
     if (returns === 'none') {
       this.say(call + ';');
-      return known(isDropped ? undefined : args.find(a => isKnown(a) && law.isRecord(a.v))?.v);
+      return known(isDropped ? undefined : gives);
     }
     if (isDropped) { this.say(`_ = ${call};`); return known(undefined); }
     return this.hold({ ...chip(call, returns), live: true }, name || 'got');

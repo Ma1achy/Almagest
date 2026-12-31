@@ -32,7 +32,7 @@ it('gives each supplied reference picture a source and a resolved address or mis
   const records: Readonly<Record<string, { address: string | null; old: string; source?: string; reason?: string; seed: number | null }>> = shots;
   const { designNamed } = await import('../../../../src/session/worlds/design');
   const supplied = Object.entries(records).filter(([, shot]) => shot.source !== undefined);
-  expect(supplied).toHaveLength(62);
+  expect(supplied).toHaveLength(70);
   for (const [name, shot] of supplied) {
     expect(name + '/', name).toContain(shot.old.replace(/\.(png|jpg)$/, '/'));
     if (shot.reason) continue;

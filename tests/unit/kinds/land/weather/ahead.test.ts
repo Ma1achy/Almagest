@@ -78,8 +78,8 @@ it('lights a cloud in the bands of the picture, and again when the picture is se
   expect(sent.map(({ box: { bands } }) => bands!.z)).toEqual([0, 0.1]);
   const lit: unknown[] = [], clouds = { volume: (...[, , bands]: unknown[]) => { lit.push(bands); return { ok: true, value: undefined }; } };
   fillVolume(clouds as never, sent[1]!.box);
-  fillVolume(clouds as never, { ...box, eyeM: [...eyeM] });
-  expect(lit).toEqual([redder, visibleBands]);
+  expect(fillVolume(clouds as never, { ...box, eyeM: [...eyeM] })).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
+  expect(lit).toEqual([redder]);
   jobs.stop();
 });
 

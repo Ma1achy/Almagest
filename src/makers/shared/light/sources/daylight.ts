@@ -7,6 +7,7 @@ import type { AirWindowsRecord } from '../records';
 import { airScaleM, airTakes } from '../adapters/air';
 import type { OccluderSphere } from '../sources';
 import { lightAnswer } from './answer';
+import { skyShares } from './sky-share';
 
 export interface Channel { index: number; band: SpectralBand; weight: number; fluxNmgy: number }
 export interface Lamp extends OccluderSphere { channels: Channel[] }
@@ -21,9 +22,11 @@ export interface Daylight {
 }
 export interface WithDaylight { daylight?(bands: Bands): Answer<Daylight> }
 
-// source: interpolate in sqrt(sine of elevation) to resolve the slant path near the horizon.
-// source: 32 intervals give a zenith cosine step below 1/64 at the air adapter's grazing limit of 0.05.
+// source: interpolate in the root of the sine of the elevation, with its sign, to resolve the slant path near the horizon.
+// source: 32 intervals from dusk to the zenith put a knot on the horizon and one each 0.0025 beside it.
 const INTERVALS = 32;
+// source: shaft.wgsl shaftAt, a Sun 21 degrees down lights no sky
+const DUSK_FROM = -0.6;
 
 // source: sunlight.wgsl `shaftAt`, a table of two heights of the sun whose air takes nothing and spreads the same light from all sides
 function evenly(radiusM: number, lamps: Daylight['lamps'], occluders: OccluderSphere[], around: Readonly<Vector3>): Daylight {
@@ -45,16 +48,18 @@ export function daylightAt(radiusM: number, column: AirWindowsRecord | undefined
     const fluxNmgy: Vector3 = [0, 0, 0];
     for (const channel of channels) fluxNmgy[channel.index]! += channel.fluxNmgy;
     const air = new Float32Array(angles ? angles * 8 + 4 : 0);
-    for (const { fluxNmgy: flux, band, index, weight } of channels) {
+    const dusk = column && skyShares(radiusM, column, channels.map(({ band }) => band));
+    if (dusk && !dusk.ok) return dusk;
+    for (const [at, { fluxNmgy: flux, band, index, weight }] of channels.entries()) {
       if (!column) continue;
       const share = fluxNmgy[index]! > 0 ? flux / fluxNmgy[index]! : weight;
       for (let i = 0; i < angles; i++) {
-        const zenithCosine = (i / INTERVALS) ** 2;
-        const answer = lightAnswer(airTakes({ ...column, zenithCosine }, band));
+        const root = DUSK_FROM + (1 - DUSK_FROM) * i / INTERVALS, zenithCosine = Math.sign(root) * root * root;
+        const answer = lightAnswer(airTakes({ ...column, zenithCosine: Math.max(0, zenithCosine) }, band));
         if (!answer.ok) return answer;
         const { letThrough, spread, reflected, asymmetryG } = answer.value;
         air[8 * i + index]! += share * letThrough;
-        air[8 * i + 4 + index]! += share * spread;
+        air[8 * i + 4 + index]! += share * dusk!.value(zenithCosine)[at]!;
         if (i === INTERVALS) air[8 * angles + index]! += share * (spread + reflected);
         if (asymmetryG !== undefined) air[8 * i + 3] = asymmetryG;
       }

@@ -17,6 +17,8 @@ export interface LightGroup {
 export interface GalaxyMixture {
   readonly kpcPerUnit: number;
   readonly stars: readonly number[];
+  /** Light in R, in millions of suns, of the stars that the regions of glowing gas draw with them. */
+  readonly embedded: number;
   readonly hii: number;
   readonly dig: number;
   readonly scattered: number;
@@ -40,10 +42,11 @@ function lightGroups(bulgeRe: number, barLen: number, barAngleRad: number): Ligh
 }
 
 export function galaxyMixture(ctx: GalaxyStructureContext): GalaxyMixture {
-  const p = ctx.params, { stars, ionised1e6LsunR } = populationLight(ctx);
+  const p = ctx.params, { stars: all, ionised1e6LsunR } = populationLight(ctx), stars = all.filter(({ embedded }) => !embedded);
   return {
     kpcPerUnit: ctx.units.kpcPerUnit,
     stars: stars.flatMap(({ population, lum1e6LsunR, logAge, logZ }) => [population, lum1e6LsunR, logAge, logZ]),
+    embedded: all.reduce((sum, { embedded, lum1e6LsunR }) => sum + (embedded ? lum1e6LsunR : 0), 0),
     hii: 0,
     dig: ionised1e6LsunR,
     scattered: scatteredLight(p),

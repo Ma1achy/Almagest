@@ -22,13 +22,14 @@ export class ThingStore {
   private laid = '';
   private placed?: PackedInstances & { readonly items: readonly SolidItem[] };
   waiting = false;
+  /** The meshes for which there was no room. */
+  without: readonly string[] = [];
 
   private constructor(readonly store: ChipStore) {}
 
   static open(device: GPUDevice): Result<ThingStore, StoreFault> {
     const limit = Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize), usual = defaultStoreBudget(limit);
-    // source: OURS, three quarters of the chip store of the device, 192 MB on a desk and 96 MB on a phone
-    const meshVertexBytes = Math.min(limit, Math.floor(0.75 * usual.totalBytes)), meshIndexBytes = Math.min(limit, 48 << 20);
+    const meshVertexBytes = Math.min(limit, 128 << 20), meshIndexBytes = Math.min(limit, 32 << 20);
     const opened = ChipStore.open(device, { ...usual, totalBytes: meshVertexBytes + meshIndexBytes, meshVertexBytes, meshIndexBytes,
       maxUploadBytesPerFrame: UPLOAD_BYTES, instanceBytes: 16, brickSlots: 1, brickSlotBytes: 16, pageSlots: 1, pageSlotBytes: 16, textureSlots: 1, textureSlotBytes: 4 });
     return opened.ok ? succeeded(new ThingStore(opened.value)) : opened;
@@ -51,7 +52,7 @@ export class ThingStore {
   update(scene: SolidScene, material: (row: MaterialRow) => number, frame: number): StoreFault | undefined {
     let fault: StoreFault | undefined;
     const tell = (result: Result<unknown, StoreFault>) => { if (!result.ok) fault ??= result.error; };
-    const wanted = new Set<string>();
+    const wanted = new Set<string>(), without: string[] = [];
     for (const form of scene.forms) for (const level of form?.levels ?? []) if (level.mesh) wanted.add(level.mesh);
     for (const key of this.held) {
       if (key.startsWith('row/') || key.startsWith('counting/') || key === this.tableKey) continue;
@@ -72,8 +73,12 @@ export class ThingStore {
       this.counting = 2 ** Math.ceil(Math.log2(corners));
     }
     if (this.counting) tell(this.stage('counting/' + this.counting, new Uint32Array(1), Uint32Array.from({ length: this.counting }, (_, i) => i), frame, 0, true));
-    for (const mesh of [...scene.meshes.values()].filter(({ key }) => wanted.has(key)).sort((a, b) => a.words.length - b.words.length))
-      tell(this.stage(mesh.key, mesh.words, mesh.index, frame, mesh.words.length, mesh.words.length < 1 << 15));
+    for (const mesh of [...scene.meshes.values()].filter(({ key }) => wanted.has(key)).sort((a, b) => a.words.length - b.words.length)) {
+      const staged = this.stage(mesh.key, mesh.words, mesh.index, frame, mesh.words.length, mesh.words.length < 1 << 15);
+      if (!staged.ok && staged.error.kind === 'budget-exceeded') without.push(mesh.key);
+      tell(staged);
+    }
+    this.without = without;
     const table = scene.materials.map(material);
     if (table.length !== this.table.length || table.some((row, i) => row !== this.table[i])) {
       if (this.tableKey) tell(this.release(this.tableKey, frame));

@@ -35,7 +35,11 @@ fn veil_shade(place: vec3f, normal: vec3f, light: f32, cx: f32, cy: f32, eye: ve
 }
 
 @vertex
-fn veil_corner(@builtin(vertex_index) corner: u32, @builtin(instance_index) strip: u32) -> VeilVertex {
+fn veil_corner(@builtin(vertex_index) vertex: u32) -> VeilVertex {
+  // source: OURS, all strips in one, the first and last corner of each twice; as many instances the software renderer needs gigabytes
+  let span = 2u * u32(v.net.y) + 2u;
+  let strip = vertex / span;
+  let corner = clamp(vertex % span, 1u, span - 2u) - 1u;
   let rows = u32(v.net.x) - 1u;
   let c = strip / rows;
   let i = i32(strip % rows + (corner & 1u));

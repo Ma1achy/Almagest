@@ -1,6 +1,8 @@
 import type { Vector3 } from '../../../../core/math/vec';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { FilledGas } from './filled/gas';
+import type { BirthClouds } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front/ask';
+import type { DarkClouds } from './dark-clouds';
 import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
 
 // source: shaders/ray.wgsl, the ways a nebula's gas is laid out round its star
@@ -32,6 +34,8 @@ export interface FrontShape {
   readonly meanPc: number;
   readonly holds: number;
   readonly edge: Vector3;
+  readonly thinCm3: number;
+  readonly clouds?: BirthClouds;
 }
 export type NebulaShape = FilledShape | SheetShape | FrontShape;
 export type Mapped<S extends NebulaShape> = S & { readonly texels: Words };
@@ -57,6 +61,7 @@ export interface DrawnNebula {
 
 export interface DrawnNebulae {
   readonly key: string;
+  readonly clouds?: DarkClouds;
   readonly list: readonly DrawnNebula[];
   readonly stir?: string;
 }

@@ -1,8 +1,6 @@
 import { direction } from '../../../../core/math/geometry/cube';
 import { clamp } from '../../../../core/math/vec';
 import type { Frame, Vec3 } from '../../../../core/physics/frames/coordinates';
-import { attemptAsync } from '../../../../core/result';
-import { heard } from '../../../../core/workers/spawn';
 import type { FlatScene, FlatSpace } from '../../../../engine/render/debug-picture/scene';
 import { grid } from '../../../../engine/render/debug-picture/surface/sphere';
 import type { OpenWorld, WorldHost } from '../../../../engine/render/level/open-world';
@@ -12,12 +10,17 @@ import { readStrangeFromFaces } from '../../../../makers/cosmos/strange/face';
 import type { StrangeChemistry, StrangeWorldReading } from '../../../../makers/cosmos/strange/record';
 import { surfaceRadiusAlong } from '../../../../makers/cosmos/strange/radius';
 import { sampleShapeSpot } from '../../../../makers/cosmos/strange/shape';
-import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
-import { placeKey, touches } from '../../../../universe/address/place-key';
+import type { PlaceAsked } from '../../../../universe/address/faces';
+import { placeKey } from '../../../../universe/address/place-key';
+import { Readings } from '../../../../universe/address/readings';
+import { YEAR_STEPS } from '../../../../universe/time/clock';
 
 const VIEW_FIGURE = 'strange-body/figure';
 const VIEW_GRAVITY = 'strange-body/gravity';
 const VIEW_CHEMISTRY = 'strange-body/chemistry';
+
+// source: OURS, the figure and the rocks of a world take ages to change
+const FIGURE_LASTS = YEAR_STEPS;
 
 const CHEMISTRY_COLOUR: Readonly<Record<StrangeChemistry, number>> = {
   silicate: 0xff6b8eb8,
@@ -45,12 +48,6 @@ export interface StrangeBodyEntry {
 
 export interface StrangeBodySpace extends FlatSpace {
   strangeBodies?: StrangeBodyEntry[];
-}
-
-interface PendingBody extends PlaceAsked {
-  used: boolean;
-  stops: (() => void)[];
-  answer?: Answer<StrangeWorldReading>;
 }
 
 interface DrawnStrangeBody extends Cell {
@@ -118,43 +115,16 @@ function drawBodyFigure(
 }
 
 export function strangeWorld(host: WorldHost): OpenWorld {
-  const pending = new Map<string, PendingBody>();
   const faults = new Set<string>();
   let changed = false;
-
-  function forget(entry: PendingBody): void {
-    for (const stop of entry.stops) stop();
-    pending.delete(entry.address);
-  }
-
-  async function load(entry: PendingBody, body: GroundBody): Promise<void> {
-    const watch = async (name: 'interior' | 'climate') => {
-      const taken = await host.take(name);
-      if (taken.ok && pending.get(entry.address) === entry && taken.value.moved) {
-        entry.stops.push(taken.value.moved(moved => {
-          if (pending.get(entry.address) === entry && touches(moved, entry.address)) {
-            forget(entry);
-            changed = true;
-            host.wake();
-          }
-        }));
-      }
-    };
-    const opened = await attemptAsync(async () => {
-      await Promise.all([watch('interior'), watch('climate')]);
+  const readings = new Readings<StrangeWorldReading, PlaceAsked & { readonly body: GroundBody }>({ face: 'interior', lasts: FIGURE_LASTS, wake() { changed = true; host.wake(); },
+    async read({ address, moment, body }, watch) {
+      for (const taken of await Promise.all([host.take('interior'), host.take('climate')])) if (taken.ok) watch(taken.value);
       const system = body.chart?.record;
-      const bodyRecord = system?.bodies.find(b => b.id === body.sphere.id);
-      return readStrangeFromFaces({ address: entry.address, moment: entry.moment }, host.seed, host.take, {
-        system,
-        body: bodyRecord,
-        imaginedLand: host.cause('imaginedLand'),
+      return readStrangeFromFaces({ address, moment }, host.seed, host.take, {
+        system, body: system?.bodies.find(b => b.id === body.sphere.id), imaginedLand: host.cause('imaginedLand'),
       });
-    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'interior', why: String(why) }));
-    if (pending.get(entry.address) !== entry) return;
-    entry.answer = opened.ok ? opened.value : opened;
-    changed = true;
-    host.wake();
-  }
+    } });
 
   return {
     roots: ['strange-body'],
@@ -163,19 +133,16 @@ export function strangeWorld(host: WorldHost): OpenWorld {
       faults.clear();
       const view = request.debug.system;
       const active = view === VIEW_FIGURE || view === VIEW_GRAVITY || view === VIEW_CHEMISTRY;
-      for (const entry of pending.values()) {
-        if (!active || !entry.used || request.time !== entry.moment) forget(entry);
-        entry.used = false;
-      }
+      readings.begin(active);
     },
     news: () => changed,
     get late() {
-      return [...pending.values()].filter(e => e.used && !e.answer).map(e => e.address);
+      return readings.late;
     },
     get faults() {
       return [...faults];
     },
-    about: key => pending.get(key)?.answer,
+    about: key => readings.peek(key),
     levels({ request }): Record<string, WorldLevel<Cell>> {
       const view = request.debug.system;
       const isOverlay = view === VIEW_FIGURE || view === VIEW_GRAVITY || view === VIEW_CHEMISTRY;
@@ -184,21 +151,13 @@ export function strangeWorld(host: WorldHost): OpenWorld {
         *here(body, eye) {
           if (body.ring || body.sphere.albedo === undefined || !body.place) return;
           const address = placeKey(body.place);
-          let entry = pending.get(address);
-          if (!entry) {
-            entry = { address, moment: eye.time, used: true, stops: [] };
-            pending.set(address, entry);
-            heard(load(entry, body), 'Strange body at ' + address);
-          }
-          entry.used = true;
-          if (!entry.answer) return;
-          if (!entry.answer.ok) {
-            if (entry.answer.error.kind !== 'nothing-there' && entry.answer.error.kind !== 'part-not-in-yet') {
-              faults.add(JSON.stringify(entry.answer.error));
-            }
+          const answer = readings.at({ address, moment: eye.time, body });
+          if (!answer) return;
+          if (!answer.ok) {
+            if (answer.error.kind !== 'nothing-there' && answer.error.kind !== 'part-not-in-yet') faults.add(JSON.stringify(answer.error));
             return;
           }
-          yield { address, body, reading: entry.answer.value };
+          yield { address, body, reading: answer.value };
         },
         size: ({ body, reading }) => ({
           distanceM: body.distanceM,

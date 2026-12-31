@@ -16,6 +16,7 @@ export interface Piece {
   span: string;
   inputs: readonly string[];
 }
+export interface Opened { readonly opened?: readonly string[] }
 export interface JobPlan<R = unknown> {
   estimateMs: number;
   openingMs?(data: R): number | undefined;
@@ -30,7 +31,8 @@ export interface JobPlan<R = unknown> {
   shared?: string;
   move?(r: R): ArrayBuffer[];
 }
-export interface Job<R = unknown, M extends object = object> extends JobPlan<R> { run(r: R): M; steps?(r: R): Generator<void | object, M> }
+export type Steps<M> = Generator<void | object, M> | AsyncGenerator<void | object, M>;
+export interface Job<R = unknown, M extends object = object> extends JobPlan<R> { run(r: R): M; steps?(r: R): Steps<M> }
 export interface Plan { id: string; revision?: number; jobs?: Readonly<Record<string, JobPlan>>;
     run?(job: string, data: unknown): Promise<object> }
 export interface JobSource extends Plan { jobs?: Readonly<Record<string, Job>> }

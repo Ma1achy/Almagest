@@ -18,10 +18,11 @@ import {
   type VolumeLightGridRecord,
 } from '../march';
 
-export const CLOUD_CONFIG_VEC4S = 124;
+export const CLOUD_CONFIG_VEC4S = 148;
 export const CLOUD_CONFIG_WORDS = CLOUD_CONFIG_VEC4S * 4;
 export const CLOUD_PAGE_MAX = 2;
-export const CLOUD_VOX_MAX = 2;
+export const CLOUD_VOX_MAX = 4;
+const voxSlot = (index: number) => index < 2 ? 30 + index * 12 : 100 + index * 12;
 export const CLOUD_VOL_MAX = 2;
 
 export interface CloudPageInput {
@@ -358,7 +359,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
   for (let i = 0; i < voxList.length; i++) {
     const v = voxList[i]!;
     const [ve, vn] = frameAt(v.c);
-    const base = 30 + i * 12;
+    const base = voxSlot(i);
     const ce = on(v.c), ee = on(ve), ne = on(vn);
     v4(base, ce[0], ce[1], ce[2], dot(v.c, Z) * R);
     v4(base + 1, ee[0], ee[1], ee[2], dot(ve, Z) * R);

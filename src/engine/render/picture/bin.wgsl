@@ -29,7 +29,6 @@ const BIN_VOL_BOX: u32 = 1u;
 const BIN_VOL_SPHERE: u32 = 2u;
 const BIN_VOL_SLAB: u32 = 3u;
 const BIN_POINT: u32 = 4u;
-const BIN_CLOUD: u32 = 5u;
 const BIN_ATMOSPHERE: u32 = 6u;
 const BIN_SURFACE_SPHERE: u32 = 7u;
 const BIN_SURFACE_TRIANGLE: u32 = 8u;
@@ -58,7 +57,7 @@ fn bin_len(v: vec3f) -> f32 {
 }
 
 fn bin_frame_rel(v: BinView, p: vec3f) -> vec3f {
-  return (p - v.origin) - v.residual - v.shift * v.back;
+  return apart(p, vec3f(0.0), v.origin, v.residual, v.spare) - v.shift * v.back;
 }
 
 fn bin_cam_from_rel(v: BinView, rel: vec3f) -> vec3f {
@@ -362,17 +361,6 @@ fn binProject(@builtin(global_invocation_id) gid: vec3u) {
     let v0 = bin_prims[off];
     let topM = bin_prims[off + 1u].y;
     let rect = bin_project_cam_sphere(v0.xyz, topM);
-    if (rect.visible != 0u) { bin_emit_general(primIdx, entry, rect, 0u); }
-    return;
-  }
-  if (kind == BIN_CLOUD) {
-    let v0 = bin_prims[off];
-    let frameBits = bitcast<u32>(bin_prims[off + 4u].w);
-    let frame = frameBits & 0x3fffffffu;
-    let isFrameLocal = (frameBits & 0x40000000u) != 0u;
-    let v = bin_views[frame];
-    let leastRel = select(v0.xyz, bin_frame_rel(v, v0.xyz), isFrameLocal);
-    let rect = bin_project_frame_box(frame, leastRel, leastRel + vec3f(v0.w));
     if (rect.visible != 0u) { bin_emit_general(primIdx, entry, rect, 0u); }
     return;
   }

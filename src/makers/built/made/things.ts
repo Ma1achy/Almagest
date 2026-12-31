@@ -1,4 +1,5 @@
 import { succeeded, type Result } from '../../../core/result';
+import { linearRgb, reflectanceAt } from '../../../core/physics/light/colour/crossing';
 import { interpolateAt as along, mean3 } from '../../../core/physics/light/emission/bands';
 import type { Item, PieceGroup, Place } from '../../shared/records/things';
 import type { Fume } from '../../shared/records/air/fume';
@@ -7,11 +8,12 @@ import type { Vector3 } from '../../../core/physics/matter/types';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { sunIn } from './sunlight';
 import { firesIn, lampsIn } from './fire';
+import { each as components } from '../../../core/math/geometry/components';
 import { packNormal } from '../../../core/math/geometry/normal';
 import { readScene, type SceneFault, TRIANGLE, type Murk, openScene, placesOf, runsOf, stuffOf, turnsOf, type Turning, type Line, type Placed, type Run, type Stuff } from './core';
 
 export const STUFFS = 24, EACH = 12000;
-export interface MadeThing { line: Line; run: Run; stuffs: readonly Stuff[]; dirtM: number; spanM: number; sizeM: number; reachM: number; vast?: boolean;   turns?: Turning;   fires?: readonly Fume[]; lamps?: readonly Lamp[];   murk?: Murk }
+export interface MadeThing { line: Line; run: Run; stuffs: readonly Stuff[]; dirtM: number; spanM: number; sizeM: number; reachM: number;   turns?: Turning;   fires?: readonly Fume[]; lamps?: readonly Lamp[];   murk?: Murk }
 export interface Spot { axes: Placed['axes']; at: Vector3; seed: bigint }
 
 const long = (v: Vector3) => Math.hypot(...v);
@@ -29,7 +31,8 @@ const foot = (t: Turning, p: Vector3): Vector3 => {
   const k = (p[0] - t.at[0]) * t.axis[0] + (p[1] - t.at[1]) * t.axis[1] + (p[2] - t.at[2]) * t.axis[2];
   return [t.at[0] + k * t.axis[0], t.at[1] + k * t.axis[1], t.at[2] + k * t.axis[2]];
 };
-const MOST_PIECES = 60000, GROUPS = 400;
+const boxOf = ({ axes }: Spot, { low, high }: Run): Vector3 => components(i => axes.reduce((sum, axis, k) => sum + Math.abs(axis[i]!) * (high[k]! - low[k]!) / 2, 0));
+const MOST_PIECES = 60000, GROUPS = 96;
 
 function together(all: { s: Spot; at: Vector3 }[], most: number): { s: Spot; at: Vector3 }[][] {
   if (all.length <= most) return [all];
@@ -73,8 +76,6 @@ export function madeItems(line: Line, place: Place, first = 0, only: (shape: num
   }));
   if (!read.ok) return read;
   const { about: { dirtM, murk, eye }, stuffs, places, turns, runs } = read.value;
-  // source: OURS, a hand that grows 2.4 million triangles holds 400 MB for them, so a scene of more than these is grown by one hand
-  const VAST = 4e6, vast = runs.reduce((sum, { from, to }) => sum + to - from, 0) > VAST;
   const turning = new Map(turns.map(t => [places[t.place]!.shape, t])), by = new Map<number, Spot[]>(), out: Item<MadeThing, Spot>[] = [];
   for (const p of places) { const l = by.get(p.shape); if (l) l.push(p); else by.set(p.shape, [p]); }
   for (const run of runs) {
@@ -96,13 +97,14 @@ export function madeItems(line: Line, place: Place, first = 0, only: (shape: num
         groups.push({
           count: g.length, at,
           reachM: 1.0001 * Math.max(...g.map(p => long([p.at[0] - at[0], p.at[1] - at[1], p.at[2] - at[2]]) + stretch(p.s) * spanM / 2)) + 1e-3,
+          ...g.length === 1 && !turns && { half: boxOf(g[0]!.s, run) },
         });
         pieces.push(...g.map(p => p.s));
       }
       out.push({
         n: first + out.length, place,
         data: {
-          line, run, stuffs: run.stuffs.map(i => stuffs[i]!), dirtM, spanM, ...vast && { vast },
+          line, run, stuffs: run.stuffs.map(i => stuffs[i]!), dirtM, spanM,
           sizeM: Math.max(...some.map(p => stretch(p.s))),
           reachM: Math.max(...groups.map(g => long(g.at as Vector3) + g.reachM)),
           ...turns && { turns }, ...murk && { murk },
@@ -198,7 +200,7 @@ export function fixedOf(t: MadeThing): Record<string, unknown> {
 function veiled(m: Murk | undefined, bands: Bands): Record<string, unknown> {
   const seen = !!m && mean3(bands, um => um)[1] < 0.8;
   const by = (v: Vector3 | undefined, k: readonly number[] = [1, 1, 1]) => seen
-    ? [...mean3(bands, um => along([0.465, 0.55, 0.61], [v![2], v![1], v![0]], um)).map((x, c) => x * k[c]!), 0]
+    ? [...mean3(bands, um => reflectanceAt(linearRgb(...v!), um)).map((x, c) => x * k[c]!), 0]
     : [0, 0, 0, 0];
   return {
     veil_scatter: by(m?.scatter), veil_loss: by(m?.loss),

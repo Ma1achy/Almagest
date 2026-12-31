@@ -174,7 +174,7 @@ fn tiny_out(l: Tiny, n0: vec3f, out: vec3f, glow: vec3f) -> Matter {
     rough = mix(l.r1, l.r2, k / max(k + l.f0, 1e-4));
   }
   let m = old_matter(OldMat(4u, 0u, 0u, kd, kt, rough, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, glow), Dressed(kd, kt, n, max(rough, 0.03)), glow);
-  if (l.film.x != 0.0) { maker_mirror = max(old_bands(layers), vec3f(1e-4)); } else { tissue.front = max(l.f0, 1e-5); }
+  if (l.film.x != 0.0) { maker_mirror = max(rgb_in_bands(layers), vec3f(1e-4)); } else { tissue.front = max(l.f0, 1e-5); }
   return m;
 }
 fn tiny_strand(o: u32, g: vec3f, uv: vec2f, n: vec3f, out: vec3f) -> Matter {
@@ -189,7 +189,7 @@ fn tiny_strand(o: u32, g: vec3f, uv: vec2f, n: vec3f, out: vec3f) -> Matter {
   tissue.takes = fibreAbsorption(c, b);
   tissue.spread = vec4f(old_f(o + 8u), b, 0.0, 0.0);
   tissue.film = vec4f(0.035, 0.0, clamp(dot(n, across) / max(length(across), 1e-4), -0.98, 0.98), 1.0);
-  tissue.colours = mat3x3f(old_bands(vec3f(1.0, 0.0, 0.0)), old_bands(vec3f(0.0, 1.0, 0.0)), old_bands(vec3f(0.0, 0.0, 1.0)));
+  tissue.colours = rgb_columns();
   return m;
 }
 fn tiny_matter(o: u32, made: u32, part: u32, bright: f32, own: f32, uv: vec2f, pm: vec3f, n0: vec3f, to_eye: vec3f, fpm: f32) -> Matter {

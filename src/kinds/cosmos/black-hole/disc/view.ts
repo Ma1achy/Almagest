@@ -4,8 +4,9 @@ import { heard } from '../../../../core/workers/spawn';
 import type { OpenWorld, WorldHost } from '../../../../engine/render/level/open-world';
 import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
 import type { StarHome } from '../../../../engine/render/star-life/level';
-import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
-import { touches } from '../../../../universe/address/place-key';
+import type { Answer, AnswerFault } from '../../../../universe/address/faces';
+import { readFace, Readings } from '../../../../universe/address/readings';
+import { YEAR_STEPS } from '../../../../universe/time/clock';
 import type { HoleRecord } from '../gives';
 import { heartAddress } from '../heart';
 import { profileOf, type Annulus } from './profile';
@@ -13,99 +14,68 @@ import { drawJets } from './jets';
 import { drawDisc } from './section';
 
 const view = 'black-holes/structure';
-interface Reading extends PlaceAsked {
-  used: boolean;
-  stop?: () => void;
-  answer?: Answer<HoleRecord>;
-  loading?: true;
-  profile?: Answer<Annulus[]>;
-}
-interface Heart extends Cell { home: StarHome; record: HoleRecord; reading: Reading; radiusM: number }
+// source: OURS, the disc of a nucleus is drawn as rings of its mean flow, which take far longer than a year to change
+const NUCLEUS_LASTS = YEAR_STEPS;
+interface Profile { answer?: Answer<Annulus[]> }
+interface Heart extends Cell { home: StarHome; record: HoleRecord; radiusM: number }
 
 export function heartView(host: WorldHost): OpenWorld {
-  const readings = new Map<string, Reading>();
   let changed = false;
-  function forget(row: Reading) {
-    row.stop?.();
-    readings.delete(row.address);
-  }
-  function wake(row: Reading) {
-    if (readings.get(row.address) === row) {
-      changed = true;
-      host.wake();
-    }
-  }
+  const wake = () => { changed = true; host.wake(); };
   const fault = (why: unknown): AnswerFault => ({ kind: 'not-loaded', face: 'hole-records', why: String(why) });
-  async function load(row: Reading): Promise<Answer<HoleRecord>> {
-    const face = await host.take('hole-records');
-    if (!face.ok) return face;
-    if (readings.get(row.address) === row) row.stop = face.value.moved?.(moved => {
-      if (readings.get(row.address) === row && touches(moved, row.address)) {
-        forget(row);
-        changed = true;
-        host.wake();
-      }
-    });
-    const answer = await face.value.of({ address: row.address, moment: row.moment });
-    if (!answer.ok) return answer;
-    const record = answer.value.holes.find(hole => hole.address === row.address);
-    return record ? succeeded(record) : failed({ kind: 'nothing-there', address: row.address, what: 'a nucleus' });
-  }
+  const profiles = new WeakMap<HoleRecord, Profile>();
+  const readings = new Readings<HoleRecord>({ face: 'hole-records', lasts: NUCLEUS_LASTS, wake,
+    async read(asked, watch) {
+      const answer = await readFace(host.take('hole-records'), asked, watch);
+      if (!answer.ok) return answer;
+      const record = answer.value.holes.find(hole => hole.address === asked.address);
+      return record ? succeeded(record) : failed({ kind: 'nothing-there', address: asked.address, what: 'a nucleus' });
+    } });
+  const drawn = new Map<string, Profile>();
   const level: WorldLevel<Heart, StarHome> = {
     *here(home, eye) {
       const address = heartAddress(home.address);
-      let row = readings.get(address);
-      if (!row) {
-        const entry: Reading = { address, moment: eye.time, used: true };
-        readings.set(address, entry);
-        heard(attemptAsync(() => load(entry), fault).then(result => {
-          entry.answer = result.ok ? result.value : result;
-          wake(entry);
-        }), 'Nuclear history at ' + address);
-        row = entry;
-      }
-      row.used = true;
-      if (row.answer?.ok) {
-        const record = row.answer.value;
-        if (record.disc && record.lobes) yield { home, address, record, reading: row,
+      const answer = readings.at({ address, moment: eye.time });
+      if (answer?.ok) {
+        const record = answer.value;
+        if (record.disc && record.lobes) yield { home, address, record,
           radiusM: Math.max(record.lobes.lengthKpc * kiloparsecM, record.gravityRadiusM * record.disc.outerRg) };
       }
     },
     size: ({ home, radiusM }) => ({ distanceM: home.distanceM, radiusM, errorM: 0 }),
     children: () => [],
-    flat({ home, record, reading }, eye, out, radiusPx) {
+    flat({ home, address, record }, eye, out, radiusPx) {
       if (radiusPx < 1) return;
       const frame = home.galaxy.frame, unitM = frame.unitPc * parsecM, space = out.space(frame);
       drawJets(out, space, record.lobes!.lengthKpc, record.gravityRadiusM, unitM, home.distanceM, eye.focalPx);
       const disc = record.disc!;
       const discPx = disc.outerRg * record.gravityRadiusM * eye.focalPx / home.distanceM;
       if (discPx < 1) return;
-      if (!reading.profile && !reading.loading) {
-        reading.loading = true;
+      let profile = profiles.get(record);
+      if (!profile) {
+        const made: Profile = {};
+        profiles.set(record, profile = made);
         heard(attemptAsync(() => profileOf(disc, record.gravityRadiusM), fault).then(result => {
-          delete reading.loading;
-          reading.profile = result.ok ? result.value : result;
-          wake(reading);
+          made.answer = result.ok ? result.value : result;
+          wake();
         }), 'Disc temperatures at ' + record.address);
       }
-      if (reading.profile?.ok) drawDisc(out, space, reading.profile.value, unitM, discPx);
+      drawn.set(address, profile);
+      if (profile.answer?.ok) drawDisc(out, space, profile.answer.value, unitM, discPx);
     },
   };
   return {
     roots: [view],
     begin(request) {
       changed = false;
-      for (const row of readings.values()) {
-        if (!row.used || request.time !== row.moment || request.debug.system !== view) forget(row);
-        row.used = false;
-      }
+      drawn.clear();
+      readings.begin(request.debug.system === view);
     },
-    get late() { return [...readings.values()].filter(row => row.used && (!row.answer || row.loading)).map(row => row.address); },
+    get late() { return [...readings.late, ...[...drawn].flatMap(([address, { answer }]) => answer ? [] : [address + ' disc'])]; },
     get faults() {
-      return [...readings.values()].flatMap(row => [row.answer, row.profile].flatMap(answer =>
-        answer && !answer.ok && answer.error.kind !== 'nothing-there' ? [JSON.stringify(answer.error)] : []));
+      return [...readings.faults.map(([, why]) => why), ...[...drawn.values()].flatMap(({ answer }) => answer && !answer.ok ? [answer.error] : [])].map(why => JSON.stringify(why));
     },
-    about: key => readings.get(key)?.answer,
+    about: key => readings.peek(key),
     news: () => changed,
     levels({ request }): Record<string, WorldLevel<Cell>> { return request.debug.system === view ? { [view]: level } : {}; },
   };

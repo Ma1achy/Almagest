@@ -64,7 +64,7 @@ struct CrowdParams {
 
 fn cr_camera_pos(frameIndex: u32, posHi: vec3f, posLo: vec3f) -> vec4f {
   let v = crowd_views[frameIndex];
-  let rel = (posHi - v.origin) + (posLo - v.residual);
+  let rel = apart(posHi, posLo, v.origin, v.residual, v.spare);
   let camX = dot(v.right, rel) * v.metres;
   let camY = dot(v.down, rel) * v.metres;
   let depthM = (v.shift - dot(v.back, rel)) * v.metres;

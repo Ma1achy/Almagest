@@ -1,5 +1,6 @@
 import type { MaterialRow } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/math/vec';
+import type { PlacedMist } from './mist/rows';
 import type { Made } from '../../../makers/shared/records/things';
 
 export interface SolidProgram { readonly id: string; readonly source: string }
@@ -11,6 +12,7 @@ export interface SolidItem {
   readonly radiusM: number;
   readonly words: Uint32Array<ArrayBuffer>;
   readonly placed: Float32Array<ArrayBuffer>;
+  readonly mist?: PlacedMist;
 }
 export interface SolidLevel {
   readonly level: number;
@@ -35,8 +37,10 @@ export interface SolidEdit {
   readonly view: SolidView;
 }
 
-// source: OURS, three quarters of the vertices that the chip store of a desk holds for solid things
-export const MESH_BYTES = 144 << 20;
+// source: OURS, seven eighths of the corners that store.gpu.ts holds; made-moon at 960 by 600 would take 101 MB at 1.5 pixels of error and stands at 2.4
+const MESH_BYTES = 112 << 20;
+// source: OURS, the rest is for the forms that stand until finer ones are there
+export const ROOM_BYTES = MESH_BYTES * 7 / 8;
 
 export class SolidScene {
   readonly programs: SolidProgram[] = [];

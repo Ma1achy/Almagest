@@ -44,6 +44,7 @@ export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
 export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
   | { readonly of: 'galaxy'; readonly at?: readonly [number, number] }
   | { readonly of: 'galaxy-address'; readonly address: string }
+  | { readonly of: 'nebula'; readonly address: string; readonly galaxy: string; readonly moment: Moment }
   | { readonly of: 'galaxy-near'; readonly start: string; readonly fromMpc: readonly [number, number, number] };
 
 export interface BareRequest {

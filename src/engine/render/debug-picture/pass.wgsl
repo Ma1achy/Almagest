@@ -33,7 +33,7 @@ fn clip(p: Point) -> vec4f {
     return vec4f(p.high.xy * pixels() + vec2f(-1, 1), 1 - p.high.z, 1);
   }
   let v = views[p.frame];
-  let d = (p.high - v.origin) + (p.low - v.residual);
+  let d = apart(p.high, p.low, v.origin, v.residual, v.spare);
   let xy = vec2f(dot(v.right, d), dot(v.down, d));
   return vec4f(xy * pixels() * v.focalPx * v.metres, nearM, (v.shift - dot(v.back, d)) * v.metres);
 }
@@ -71,7 +71,7 @@ fn markPoint(m: Mark) -> Point {
     let away = select(1.0 - grown, grown, m.diameterM < 0.0);
     return Point(p.high + away * p.low, p.colour, vec3f(0.0), p.frame);
   }
-  let toOwn = (p.high - v.origin) - v.residual - v.shift * v.back;
+  let toOwn = apart(p.high, vec3f(0.0), v.origin, v.residual, v.spare) - v.shift * v.back;
   let distanceM = max(nearM, length(toOwn) * v.metres);
   let emerge = saturate(m.diameterM * v.focalPx / distanceM - 1.0);
   return Point(p.high + (1.0 - emerge) * p.low, p.colour, vec3f(0.0), p.frame);

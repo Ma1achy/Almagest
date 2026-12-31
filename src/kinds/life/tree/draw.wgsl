@@ -12,11 +12,13 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
     return Vertex(size * (way * tree.thick * mix(1.2, 0.35, high) + vec3f(0.0, 0.0, high * 0.75 * tree.crown.z)), way, vec2f(0.25, 0.0), 0u, 0.0, 0.5);
   }
   if (it.level == 0u) {
-    if (gone > 0.5) { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.5), 1u, 0.0, 0.5); }
-    let d = ball_corner(v, 2u);
+    let spray = flora_crown(v / 6u, TREE_SPRAYS, tree.own);
+    let q = flora_spray(v % 6u, spray.outline);
     let half = 0.5 * (tree.crown.z - tree.crown.y);
-    let p = vec3f(0.85 * tree.crown.x * d.xy, tree.crown.y + half * (1.0 + 0.95 * d.z));
-    return Vertex(size * p, d, vec2f(0.5), 1u, clamp(0.55 + 0.35 * d.z, 0.0, 1.0), 0.5);
+    let middle = vec3f(0.85 * tree.crown.x * spray.at.xy, tree.crown.y + half * (1.0 + 0.85 * spray.at.z));
+    // source: OURS, sprays enough to lay the crown's own ground four times over
+    let side = sqrt(4.0 * 3.14159265 / f32(TREE_SPRAYS)) * tree.crown.x * far_stays(f32(v / 6u), tree.own, 1.0 - gone);
+    return Vertex(size * (middle + side * (spray.up * q.x + cross(spray.along, spray.up) * q.y + spray.along * q.z)), spray.up, vec2f(0.5), 1u, spray.deep, 0.6 * spray.tone + 0.25);
   }
   if (it.mesh == 0u) {
     let c = flora_corner(it.made + 6u * v);

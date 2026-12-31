@@ -6,7 +6,7 @@ import type { Answer } from '../../../universe/address/faces';
 import { VT_INTERIOR } from '../../../universe/web/lattice';
 import type { FlatView } from '../debug-picture/view';
 import { FloatArena, UintArena } from './arena';
-import { FRAME_POINT_WORDS, SURFACE_HIT_FLOATS, type Bounds, type CloudBrickGiver, type CustomVolumeGiver, type LightScene, type PackedFramePointBatch, type Projection, type SurfaceHitGrid } from './contract';
+import { FRAME_POINT_WORDS, SURFACE_HIT_FLOATS, type Bounds, type CustomVolumeGiver, type LightScene, type PackedFramePointBatch, type Projection, type SurfaceHitGrid } from './contract';
 import { discPixelArea } from './disc';
 import { bounds, frameSight } from './projection';
 import { projectCameraBox, projectCameraPoints } from './reference';
@@ -27,7 +27,6 @@ export const PRIM_KIND = {
   volumeSphere: 2,
   volumeSlab: 3,
   point: 4,
-  cloud: 5,
   atmosphere: 6,
   surfaceSphere: 7,
   surfaceTriangle: 8,
@@ -38,7 +37,6 @@ export const PRIM_KIND = {
 export interface PackArenas {
   readonly prims: FloatArena;
   readonly primIndex: UintArena;
-  readonly cloudBricks: FloatArena;
   readonly surfaceHits: FloatArena;
   readonly volumes: VolumeStore;
   readonly points?: PointPlaces;
@@ -48,7 +46,6 @@ export function createPackArenas(): PackArenas {
   return {
     prims: new FloatArena(4096),
     primIndex: new UintArena(1024),
-    cloudBricks: new FloatArena(1024),
     surfaceHits: new FloatArena(64),
     volumes: new VolumeStore(),
   };
@@ -70,7 +67,6 @@ export interface PackedMatter {
   readonly pointLists?: readonly { readonly first: number; readonly rows: Float32Array }[];
   readonly ownEntries?: number;
   readonly primitiveBytes?: number;
-  readonly cloudBricks: Float32Array<ArrayBuffer>;
   readonly surfaceHits: Float32Array<ArrayBuffer>;
 }
 
@@ -94,20 +90,10 @@ export interface PackedLightScene {
   readonly views: Float32Array<ArrayBuffer>;
   readonly tileData: Uint32Array<ArrayBuffer>;
   readonly primitives: Float32Array<ArrayBuffer>;
-  readonly cloudBricks: Float32Array<ArrayBuffer>;
   readonly surfaceHits: Float32Array<ArrayBuffer>;
   readonly volumeStore: Float32Array;
   readonly tileWork: Uint32Array;
   readonly coalescedSaved: Uint32Array;
-}
-
-function packCloudBrick({ layers, density }: CloudBrickGiver['brick'], arena: FloatArena) {
-  arena.pushSlice(new Float32Array(arena.length & 7 ? 8 - (arena.length & 7) : 0));
-  const firstLayer = arena.length >>> 3;
-  arena.pushSlice(layers);
-  const densityOffset = arena.vec4Count;
-  arena.pushSlice(density);
-  return { firstLayer, layerCount: layers.length >>> 3, densityOffset };
 }
 
 function packU16Pair(lo: number, hi: number): number {
@@ -219,11 +205,10 @@ export function packLightMatter(
   arenas: PackArenas = createPackArenas(),
 ): Answer<PackedMatter> {
   const { width, height } = scene.view;
-  const { prims, primIndex, cloudBricks, surfaceHits: surfArena, volumes } = arenas;
+  const { prims, primIndex, surfaceHits: surfArena, volumes } = arenas;
   volumes.begin();
   prims.reset();
   primIndex.reset();
-  cloudBricks.reset();
 
   const lampCount = packLamps(scene, prims);
   let hasOpaque = !!scene.surfaceHits;
@@ -319,20 +304,6 @@ export function packLightMatter(
       emitEntry(PRIM_KIND.volumeSlab, off);
       generalCount++;
     }
-  }
-
-  for (let i = 0; i < scene.clouds.length; i++) {
-    const { brick, frame, frameLocal } = scene.clouds[i]!;
-    const { firstLayer, layerCount, densityOffset } = packCloudBrick(brick, cloudBricks);
-    const off = prims.vec4Count;
-    const frameWord = (frame & 0x3fffffff) | (frameLocal ? 0x40000000 : 0);
-    prims.push4(brick.leastM[0], brick.leastM[1], brick.leastM[2], brick.edgeM);
-    prims.push4(0, 0, 0, brick.surfaceM);
-    prims.push4(0, brick.side, brick.groundPass, brick.axis);
-    prims.push4Bits(firstLayer, layerCount, densityOffset, brick.groundStart, 15);
-    prims.push4u(scene.channels.wm2PerNmgy[0], scene.channels.wm2PerNmgy[1], scene.channels.wm2PerNmgy[2], frameWord);
-    emitEntry(PRIM_KIND.cloud, off);
-    generalCount++;
   }
 
   for (let i = 0; i < scene.atmospheres.length; i++) {
@@ -436,13 +407,11 @@ export function packLightMatter(
 
   const primIndexView = primIndex.usedView(4);
   const primitivesView = prims.usedView(4);
-  const cloudBricksView = cloudBricks.usedView(8);
   const surfaceHitsView = packSurfaceGrid(scene.surfaceHits, surfArena);
 
   const primitiveBytes = points ? 16 * points.vec4s : primitivesView.byteLength, largest = Math.max(
     primIndexView.byteLength,
     primitiveBytes,
-    cloudBricksView.byteLength,
     surfaceHitsView.byteLength,
   );
   if (largest > limitBytes) {
@@ -463,7 +432,6 @@ export function packLightMatter(
     primIndex: primIndexView,
     primitives: primitivesView,
     ...points && { pointLists, ownEntries, primitiveBytes },
-    cloudBricks: cloudBricksView,
     surfaceHits: surfaceHitsView,
   });
 }
@@ -517,7 +485,6 @@ export function packLightScene(
   const tilesY = Math.ceil(height / tilePx);
   const tileCount = tilesX * tilesY;
   const prims = new FloatArena(4096);
-  const cloudBricks = new FloatArena(1024);
   const surfArena = new FloatArena(64);
   const volumes = new VolumeStore();
 
@@ -668,27 +635,6 @@ export function packLightScene(
       prims.push4(s0, s1, s2, 0);
       bin(PRIM_KIND.volumeSlab, off, clipped, shape.fromM);
     }
-  }
-
-  for (let i = 0; i < scene.clouds.length; i++) {
-    const { brick, frame, frameLocal } = scene.clouds[i]!;
-    const part = axisOf(frame);
-    const leastRel = sub(brick.leastM, part.eye);
-    const rect = bounds(scene.view, part, leastRel, brick.edgeM);
-    const clipped = clipBounds(rect, width, height);
-    if (!clipped) continue;
-    const { firstLayer, layerCount, densityOffset } = packCloudBrick(brick, cloudBricks);
-    const off = prims.vec4Count;
-    const eyeM = part.eye;
-    const storeLeast = frameLocal ? brick.leastM : leastRel;
-    const frameWord = (frame & 0x3fffffff) | (frameLocal ? 0x40000000 : 0);
-    prims.push4(storeLeast[0], storeLeast[1], storeLeast[2], brick.edgeM);
-    prims.push4(eyeM[0], eyeM[1], eyeM[2], brick.surfaceM);
-    prims.push4(len(eyeM) - brick.surfaceM, brick.side, brick.groundPass, brick.axis);
-    prims.push4Bits(firstLayer, layerCount, densityOffset, brick.groundStart, 15);
-    prims.push4u(scene.channels.wm2PerNmgy[0], scene.channels.wm2PerNmgy[1], scene.channels.wm2PerNmgy[2], frameWord);
-    const nearM = len(each(k => Math.max(leastRel[k]!, -leastRel[k]! - brick.edgeM, 0)));
-    bin(PRIM_KIND.cloud, off, clipped, nearM);
   }
 
   for (let i = 0; i < scene.atmospheres.length; i++) {
@@ -989,7 +935,6 @@ export function packLightScene(
     ? new Float32Array(view.rows.floats.subarray(0, view.rows.count * view.rows.stride))
     : defaultViewRows(scene.view);
   const primitives = prims.copyUsed(4);
-  const packedCloudBricks = cloudBricks.copyUsed(8);
   const surfaceHits = packSurfaceGrid(scene.surfaceHits, surfArena).slice();
   const hasSurfaceHits = !!scene.surfaceHits;
 
@@ -997,7 +942,6 @@ export function packLightScene(
     views.byteLength,
     tileData.byteLength,
     primitives.byteLength,
-    packedCloudBricks.byteLength,
     surfaceHits.byteLength,
   );
   if (largest > limitBytes) {
@@ -1024,7 +968,6 @@ export function packLightScene(
     views,
     tileData,
     primitives,
-    cloudBricks: packedCloudBricks,
     surfaceHits,
     volumeStore: volumes.whole(),
     tileWork,

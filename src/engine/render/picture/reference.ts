@@ -4,7 +4,6 @@ import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { phaseCs } from '../../../core/physics/light/phase.twin';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import type { FlatView } from '../debug-picture/view';
-import { cloud } from './cloud';
 import { SURFACE_HIT_FLOATS, type AtmosphereGiver, type Bounds, type LightScene, type Projection } from './contract';
 import { disc } from './disc';
 import { bounds, boxSpan, frameSight, sphere, type Sight } from './projection';
@@ -236,9 +235,6 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
       }, shape.bounds);
     }
   }
-  for (const item of scene.clouds) {
-    cloud(picture, scene.channels, frameOf(item.frame), item.address, item.brick);
-  }
   for (const air of scene.atmospheres) {
     addAtmosphere(picture, air);
   }
@@ -265,15 +261,16 @@ export function addSceneToPicture(picture: Picture, scene: LightScene, frameOf: 
       const box = projectCameraBox(scene.view, centreM, radiusM);
       const emissionWm3Sr: Vec3 = each(c => (((powerW[c]! * perSr) / ((4 * Math.PI / 3) * radiusM)) / radiusM) / radiusM);
       picture.add((ray, x, y) => {
-        const hit = sphere(cameraRayDir(scene.view, x, y), centreM, radiusM);
+        const way = cameraRayDir(scene.view, x, y), hit = sphere(way, centreM, radiusM);
         if (!hit) return;
+        const even = 5 / 3 * (1 - (len(cross(centreM, way)) / radiusM) ** 2);
         ray.add({
           kind: 'volume',
           address,
           emitterId,
           fromM: hit.start,
           toM: hit.end,
-          emissionWm3Sr,
+          emissionWm3Sr: scale(emissionWm3Sr, even),
           extinctionPerM: [0, 0, 0],
           scatteringWm3Sr: [0, 0, 0],
         });

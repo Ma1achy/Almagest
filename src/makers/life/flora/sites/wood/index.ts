@@ -33,7 +33,7 @@ export const wood = (site: Site, x0: number, y0: number, x1: number, y1: number,
 
 const ROUND_M = 48, KEPT = 120;
 const LIT_M = 14;
-export interface Stand<L = never> { stems: Stem[]; fallen?: L[]; light?: (x: number, y: number) => number }
+export interface Stand<L = never> { stems: Stem[]; fallen?: L[]; light?: ((x: number, y: number) => number) & { within?(x0: number, y0: number, x1: number, y1: number): (x: number, y: number) => number } }
 export class Stems<L extends { x: number; y: number } = never> {
   private readonly tiles = new Map<string, Stand<L>>();
   private lastLight?: { i: number; j: number; read: (x: number, y: number) => number };
@@ -42,8 +42,8 @@ export class Stems<L extends { x: number; y: number } = never> {
     private readonly asking?: (x0: number, y0: number, x1: number, y1: number) => Generator<undefined, Stand<L>>) {}
   private about(i: number, j: number) { const x = i * this.tileM, y = j * this.tileM; return [x - this.roundM, y - this.roundM, x + this.tileM + this.roundM, y + this.tileM + this.roundM] as const; }
   private own(i: number, j: number, all: Stand<L>): Stand<L> {
-    const mine = (p: { x: number; y: number }) => Math.floor(p.x / this.tileM) === i && Math.floor(p.y / this.tileM) === j;
-    return keep(this.tiles, `${i},${j}`, { ...all, stems: all.stems.filter(mine), fallen: all.fallen?.filter(mine) });
+    const { tileM } = this, mine = (p: { x: number; y: number }) => Math.floor(p.x / tileM) === i && Math.floor(p.y / tileM) === j, { light } = all;
+    return keep(this.tiles, `${i},${j}`, { stems: all.stems.filter(mine), fallen: all.fallen?.filter(mine), light: light?.within?.(i * tileM, j * tileM, (i + 1) * tileM, (j + 1) * tileM) ?? light });
   }
   private tile(i: number, j: number): Stand<L> {
     const k = `${i},${j}`, had = this.tiles.get(k);

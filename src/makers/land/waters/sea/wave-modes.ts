@@ -192,6 +192,7 @@ export interface LocalMode {
   readonly northPerM: number;
   readonly ampM: number;
   readonly phaseRad: number;
+  readonly radPerS: number;
 }
 
 export function modesAt(worldPosM: Vector3, latticeM: number, east: Vector3, north: Vector3, seed: number,
@@ -202,7 +203,7 @@ export function modesAt(worldPosM: Vector3, latticeM: number, east: Vector3, nor
       [{ ...mode, shoalPhaseRad: mode.shoalPhaseRad - Math.PI / 2 }], at, false);
     const ampM = Math.hypot(one.heightM, turned.heightM);
     return { eastPerM: mode.kPerM * mode.cosDir, northPerM: mode.kPerM * mode.sinDir,
-      ampM: ampM * mode.shoalKScale, phaseRad: Math.atan2(turned.heightM, one.heightM) };
+      ampM: ampM * mode.shoalKScale, phaseRad: Math.atan2(turned.heightM, one.heightM), radPerS: mode.omegaRadS };
   });
 }
 

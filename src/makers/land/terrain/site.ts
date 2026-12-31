@@ -12,10 +12,12 @@ import type { Lamp } from './lava-places/heat.ts';
 import { isLandKind, landKind } from './patterns/place.ts';
 import { isWater, waterPlace } from './landforms/water/place.ts';
 
-export interface Painting { sent: Float64Array; rough: number; soil: boolean; water?: number; closed?: number; warm?: number; open?: number; lamp?: Lamp; gloss?: number }
+export interface Painting { sent: Float64Array; rough: number; matte?: number; wet?: number; facing?: Vector3; soil: boolean; water?: number; closed?: number; warm?: number; open?: number; lamp?: Lamp; gloss?: number }
 export interface StandingWater {
   levelM(x: number, y: number): number | undefined;
   readonly tableM?: number;
+  readonly windMS: readonly [x: number, y: number];
+  readonly reachM?: number;
   bedM(x: number, y: number, fp: number): number;
   spring: SpringWater;
 }
@@ -42,6 +44,7 @@ export interface SiteMaker {
   flat(d: Vector3): [x: number, y: number, here: boolean];
   height(x: number, y: number, fp: number): number;
   bed?(x: number, y: number, fp: number): number;
+  dressed?(x: number, y: number, fp: number, out: Painting): number;
   within?(x: number, y: number, fp: number, texelM: number): number;
   waterShare?(x: number, y: number, fp: number): number;
   paint(x: number, y: number, z: number, steep: number, fp: number, out: Painting, n?: Vector3): void;

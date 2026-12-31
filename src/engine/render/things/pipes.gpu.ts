@@ -7,7 +7,7 @@ import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import type { SolidProgram } from './scene';
 
 export const SAMPLES = 4;
-const STAGES = ['see', 'shade', 'hit'] as const;
+const STAGES = ['see', 'shade', 'depth', 'hit'] as const;
 export type DrawnCode = (program: SolidProgram) => Promise<Result<string, { readonly kind: 'no-drawing'; readonly source: string }>>;
 export type Stage = typeof STAGES[number];
 
@@ -22,7 +22,8 @@ export function thingLayouts(device: GPUDevice) {
     { binding: 11, visibility: F, sampler: { type: 'comparison' } },
   ] });
   const matter = device.createBindGroupLayout({ label: 'Things matter', entries: [storage(0, F)] });
-  return { placed, both: device.createPipelineLayout({ label: 'Things', bindGroupLayouts: [placed, matter] }),
+  const foremost = device.createBindGroupLayout({ label: 'Things foremost', entries: [{ binding: 0, visibility: F, texture: { sampleType: 'depth' } }] });
+  return { placed, foremost, hits: device.createPipelineLayout({ label: 'Things hits', bindGroupLayouts: [placed, matter, foremost] }), both: device.createPipelineLayout({ label: 'Things', bindGroupLayouts: [placed, matter] }),
     alone: device.createPipelineLayout({ label: 'Things shade', bindGroupLayouts: [placed] }) };
 }
 
@@ -79,11 +80,12 @@ export class ProgramPipes {
     if (!opened.ok) return opened;
     const module = opened.value, primitive: GPUPrimitiveState = { topology: 'triangle-list', cullMode: 'none' };
     const depthStencil: GPUDepthStencilState = { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' };
-    const vertex: GPUVertexState = { module, entryPoint: 'thingVertex' }, painted = { label, layout: layouts.both, primitive, depthStencil, vertex };
+    const vertex: GPUVertexState = { module, entryPoint: 'thingVertex' };
     const described: Record<Stage, GPURenderPipelineDescriptor> = {
-      see: { ...painted, multisample: { count: SAMPLES }, fragment: { module, entryPoint: 'thingPixel', targets: [{ format }] } },
+      see: { label, layout: layouts.both, primitive, depthStencil, vertex, multisample: { count: SAMPLES }, fragment: { module, entryPoint: 'thingPixel', targets: [{ format }] } },
       shade: { label, layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'shadeVertex' } },
-      hit: { ...painted, fragment: { module, entryPoint: 'thingHit', targets: [{ format: 'rgba32uint' }, { format: 'rgba32uint' }] } },
+      depth: { label, layout: layouts.alone, primitive, depthStencil, vertex },
+      hit: { label, layout: layouts.hits, primitive, depthStencil: { ...depthStencil, depthWriteEnabled: false, depthCompare: 'equal' }, vertex, fragment: { module, entryPoint: 'thingHit', targets: [{ format: 'rgba32uint' }, { format: 'rgba32uint' }] } },
     };
     return renderPipeline(device, label, described[stage]);
   }

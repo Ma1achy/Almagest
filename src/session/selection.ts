@@ -66,7 +66,7 @@ export class BareSelection {
     const marks = this.out.markCollection = frameMarks(data);
     this.scenes.clear();
     for (const [id, scene] of this.supplied) {
-      if (scene.time !== time || !frames.known.some(frame => frame.id === id)) this.supplied.delete(id);
+      if (scene.time !== time && id !== this.focus || !frames.known.some(frame => frame.id === id)) this.supplied.delete(id);
     }
     if (data.bodies !== undefined) {
       this.focus = data.bodies?.frame.id;

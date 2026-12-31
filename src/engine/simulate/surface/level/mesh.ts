@@ -41,10 +41,13 @@ const kept = new BoundedMap<string, { owner: object; mesh: Made }>(Infinity, {
   maxBytes: MAX_BYTES,
   sizeOf: entry => madeBytes(entry.mesh),
 });
+const keptBuffers = new WeakSet<ArrayBufferLike>();
+const ownMesh = (m: Made): Made => keptBuffers.has(m.words.buffer) || keptBuffers.has(m.index.buffer) ? copyMesh(m) : m;
 export function sharedMesh(owner: object, key: string, make: () => Made): Made {
   const old = kept.get(key);
   if (old?.owner === owner) return old.mesh;
   const mesh = make();
+  keptBuffers.add(mesh.words.buffer).add(mesh.index.buffer);
   kept.set(key, { owner, mesh });
   return mesh;
 }
@@ -68,7 +71,7 @@ export function meshLevels<R extends object, Q extends object>(recipe: Recipe<R,
       const layout = typeof mesh.rows === 'function' ? mesh.rows(made) : mesh.rows;
       return radiusPx !== undefined && layout ? reduce(made, layout, triangleTarget(radiusPx, made.index.length / 3)) : made;
     };
-    if (!meshes.some(m => m.together?.base === slot && m.names[step])) return make();
+    if (!meshes.some(m => m.together?.base === slot && m.names[step])) return ownMesh(make());
     const m = shared(version + '|' + slot + '/' + step + '|' + recordText(record), make);
     return copyMesh(m);
   };

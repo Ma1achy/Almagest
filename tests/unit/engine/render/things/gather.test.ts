@@ -11,7 +11,8 @@ import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { INSTANCE_BIT, INSTANCE_WORDS } from '../../../../../src/engine/render/crowds/types';
 import { scenes } from '../../../../../src/kinds/life/tree/scenes';
 import { scenes as animals } from '../../../../../src/kinds/life/animal/scenes';
-import { levelsOf } from '../../../../../src/engine/render/things/levels';
+import { bed } from '../../../../../src/kinds/life/herb/world';
+import { cornersOf, levelsOf } from '../../../../../src/engine/render/things/levels';
 import { sourceOfKind, WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
 
 it('gives each leaf bunch of an oak its own sphere on the crown', () => {
@@ -51,11 +52,56 @@ it('asks for every level that a copy of a thing needs, from the eye among them t
   const asked: string[] = [], kind = { ...laidKind('spread', { version: '1', scene: () => broken('Nothing is made here') }, { under: [], layers: [], items: () => [] }) } as unknown as AnyKind;
   const copies = Array.from({ length: 400 }, (_, i) => ({ m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -2 * 1.03 ** i], tint: [1, 1, 1] as const }));
   const one = item(0, { frame: 'site', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, { shape: { mid: [0, 0, 0], half: [0.5, 0.5, 0.5], mats: [], of: { ask: 'tuft', parts: [] } }, copies } as never);
+  expect(Math.max(...one.groups!.map(g => g.reachM)), 'a run is no wider than a few of its copies').toBeLessThan(8);
   const jobs = new Jobs({ size: 9, ahead: () => true, run: (_, job) => { asked.push(job); return new Promise(() => undefined); }, stop() {} }), index = new ItemIndex();
   index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [one]);
   const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
   new SolidGather(jobs, () => 'spread').show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: visibleBands });
-  expect(asked.sort()).toEqual(['cut0', 'cut1', 'cut2', 'cut3']);
+  expect(asked.sort()).toEqual(['cut0', 'cut1', 'cut2', 'cut3', 'cut4']);
+});
+
+it('keeps what the picture shows when there are more things than it can hold', () => {
+  const kind = { ...laidKind('spread', { version: '1', scene: () => broken('Nothing is made here') }, { under: [], layers: [], items: () => [] }) } as unknown as AnyKind;
+  const at = (n: number, offset: [number, number, number]) => item(n, { frame: 'site', offset, turn: [0, 0, 0, 1] }, { shape: { mid: [0, 0, 0], half: [0.5, 0.5, 0.5], mats: [], of: { ask: 'tuft', parts: [] } }, copies: [{ m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], tint: [1, 1, 1] }] } as never);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), index = new ItemIndex(), sender = new SolidSender(), scene = new SolidScene();
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [...Array.from({ length: 4200 }, (_, n) => at(n, [n % 70 / 10, Math.floor(n / 70) / 10, 5])), at(5000, [0, 0, -40])]);
+  const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
+  new SolidGather(jobs, () => 'spread').show(sender, { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: visibleBands });
+  scene.apply(sender.take()!);
+  expect(scene.items.size).toBe(4096);
+  expect([...scene.items.keys()].some(key => key.endsWith('|5000'))).toBe(true);
+});
+
+it('chooses the leaves of a near tree bunch by bunch and its trunk beside the eye, not from the ball about the whole tree', () => {
+  const kind = WORLD_KINDS.find(k => k.id === 'tree')!, index = new ItemIndex(), tree = scenes[0]!.items[0]!, tallM = kind.heightM!(tree.data);
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [tree]);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), sender = new SolidSender(), scene = new SolidScene();
+  const eye: [number, number, number] = [0, -0.9 * tallM, 2], now = { time: 0n, in: () => ({ eye, axes: [[1, 0, 0], [0, 0, 1], [0, 1, 0]].map(a => a.map(x => x)) as [number, number, number][], metres: 1 }) };
+  new SolidGather(jobs, sourceOfKind).show(sender, { entries: index.all(), now, ahead: [], camera: { width: 1920, height: 1080 }, focalPx: 1500, bands: visibleBands });
+  scene.apply(sender.take()!);
+  const [solid] = scene.items.values(), rows = Array.from({ length: solid!.placed.length / INSTANCE_WORDS }, (_, i) => solid!.placed.subarray(i * INSTANCE_WORDS + 28, i * INSTANCE_WORDS + 32));
+  const away = rows.map(([x, y, z, r]) => Math.hypot(x! - eye[0], y! - eye[1], z! - eye[2]) - r!);
+  expect(away[0]).toBeGreaterThan(0.6 * tallM);
+  expect(Math.max(...away.slice(1, -1)) - Math.min(...away.slice(1, -1))).toBeGreaterThan(0.1 * tallM);
+});
+
+it('draws of a mesh no more corners than the level asks for', () => {
+  const wood = WORLD_KINDS.find(k => k.id === 'far-wood')!, [, , coarse, , fine] = wood.levels, facts = new Map([['made', { index: 3612, corners: 0, bytes: 0 }]]);
+  expect([coarse, fine].map(level => cornersOf({ key: 'made', corners: level!.corners! }, facts))).toEqual([252, 3612]);
+  expect(cornersOf({ key: 'made', corners: 0 }, facts)).toBe(3612);
+});
+
+it('asks first for what is off by most pixels: the fine form of a flower at the feet before the first form of one far off', () => {
+  const kind = WORLD_KINDS.find(k => k.id === 'herb')!, index = new ItemIndex(), asked: { job: string; data: string; px: number }[] = [];
+  const at = (n: number, plant: 'heliconia' | 'ginger', awayM: number) => bed(n, plant, { frame: 'site', offset: [0, 0, -awayM], turn: [0, 0, 0, 1] }, [[{ at: [0, 0, 0], turn: [0, 0, 0, 1], size: 1, form: 0, own: 0.5 }], [{ at: [0.4, 0, 0], turn: [0, 0, 0, 1], size: 1, form: 1, own: 0.5 }]], 60)!;
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [at(0, 'heliconia', 2.5), at(1, 'ginger', 50)]);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), ask = jobs.ask.bind(jobs);
+  jobs.ask = (source, job, data, px, ...rest) => { asked.push({ job, data: JSON.stringify(data), px }); return ask(source, job, data, px, ...rest); };
+  const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
+  new SolidGather(jobs, sourceOfKind).show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 480, height: 300 }, focalPx: 370, bands: visibleBands });
+  const most = (plant: string, job: RegExp) => Math.max(...asked.filter(a => a.data.includes(plant) && job.test(a.job)).map(a => a.px));
+  expect(most('heliconia', /mesh[34]/)).toBeGreaterThan(most('ginger', /./));
+  expect(most('ginger', /./)).toBeGreaterThan(0);
 });
 
 it('cuts a part of a great thing by where that part stands, and not by where the thing was set down', () => {
