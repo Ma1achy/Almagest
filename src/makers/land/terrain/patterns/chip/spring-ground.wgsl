@@ -1374,6 +1374,6 @@ fn lawMatter(at: vec3f, slope: vec2f, fp: f32) -> LawMatter {
   let sent = vec3f(law_wetted_34(made_18_r, made_18_wet), law_wetted_34(made_18_g, made_18_wet), law_wetted_34(made_18_b, made_18_wet));
   return LawMatter(sent, made_18_h, made_18_a, made_18_f0, made_18_wet, made_18_soft, made_18_open, made_18_lost);
 }
-const LAW_FINEST_M = 0.005608397222781986;
+const LAW_FINEST_M = 0.0008899432849622116;
 const LAW_LIFT_M = 60.0;
 fn lawBase(x: f32, y: f32, fp: f32) -> f32 { return law_part_36(x, y, fp); }

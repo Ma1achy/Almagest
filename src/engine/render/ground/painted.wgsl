@@ -28,12 +28,10 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   skin.optics.clear = 1.0;
   skin.optics.sent = lawChannels(root.xyz * root.xyz);
   skin.optics.warm = vec3f(1.0) - skin.optics.sent;
-  // source: a mineral of index 1.5 sends back 0.04 at its front; cloud/land-kinds render.ts gloss, ground as rough as 0.95 has none
-  skin.optics.front = 0.04 * clamp((0.96 - root.w) / 0.02, 0.0, 1.0);
+  // source: a mineral of index 1.5 sends back 0.04 at its front
+  skin.optics.front = 0.04;
   skin.optics.rough = clamp(lose(root.w, pageSlope2), LEAST_ROUGH, 1.0);
   skin.optics.open = 1.0;
-  // source: cloud/land-kinds render.ts, ground is plain matte under a gloss of its own roughness
-  skin.optics.eon = 0.0;
   skin.optics = filmOver(skin.optics, up, p.fields.x);
   skin.lost = pageSlope2;
   return skin;

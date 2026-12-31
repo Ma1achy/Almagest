@@ -1,3 +1,4 @@
+import laws from '../../../../../makers/land/terrain/patterns/chip/index.gen.json';
 import { siteOf } from '../../../../../makers/land/planet-sites/site-place';
 import { brightOf, lawOf as madeLawOf } from '../../../../../makers/land/planet-sites/made/index';
 import { soilNames } from '../../../../../makers/land/planet-sites/made/soils';
@@ -27,12 +28,9 @@ export function paintedSoilIndex(way: number, count: number): number {
   return soil < count ? soil : Math.min(3, count - 1);
 }
 
-// source: patterns/place.ts, the lands of that maker are named with this before their own name
-const KIND = 'kind-';
-function lawOf(land: Land) {
-  const site = siteOf(land.made)?.site;
-  return site?.startsWith(KIND) ? site.slice(KIND.length) : undefined;
-}
+// source: tools/build/law/write.mjs, the law of each recorded place that has one on the chip
+const LAWS: Readonly<Record<string, string>> = laws;
+const lawOf = (land: Land) => LAWS[siteOf(land.made)?.site ?? ''];
 
 export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: Page | Patch, pointsM: Vec3[]): GroundSamples {
   const law = lawOf(land);
