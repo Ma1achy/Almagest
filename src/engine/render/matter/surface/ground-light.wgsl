@@ -2,7 +2,10 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
   // #place base
   // #place lying
   // #place contact
+// #place soils-begin
   var skin = groundSkin(cover, area, altitudeM, face.normal, fp, cause);
+// #place soils-end
+  // #place law
   // #place intersection
   let local = skin.local;
   let view = mirrorView(skin.optics, face.normal, eye);
@@ -19,9 +22,11 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
     var visible = terrain.visible;
     // #place shadow
     heightM = skin.contact.heightM;
+// #place bumps-begin
     if (visible > 0.0 && largestFeatureM(skin.recipe) > fp) {
       visible *= recipeSun(skin.recipe, local.atM, inBasis(local.basis, face.normal), fp, skin.cause, inBasis(local.basis, shaft.sun), shaft.radiusRad);
     }
+// #place bumps-end
 // #place air-begin
     if (body.angles > 0u) {
       throughAir = pow(shaft.vertical, vec3f(columnsTo(body, altitudeM, up, p.toEyeM)));

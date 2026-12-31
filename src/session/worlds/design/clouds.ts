@@ -1,17 +1,24 @@
-import { len, unit, type Vector3 } from '../../../core/math/vec';
+import { each } from '../../../core/math/geometry/components';
+import { add, scale, unit, type Vector3 } from '../../../core/math/vec';
+import { eastNorth } from '../../../core/physics/frames/stand';
+import type { Bands } from '../../../core/physics/light/emission/bands';
 import { failed, succeeded } from '../../../core/result';
-import type { CloudBrick, CloudColumn, Clouds, Medium } from '../../../engine/render/volume/clouds/gives';
+import { packDenseVolume } from '../../../engine/render/volume/clouds/records';
+import type { VolumeBoundRecord } from '../../../engine/render/volume/march/layout';
+import type { AtmosphericBox, CloudBrick, CloudColumn, Clouds, Medium } from '../../../engine/render/volume/clouds/gives';
 import { PAINT_UM } from '../../../makers/land/planet-sites/land/paint';
-import { siteOf } from '../../../makers/land/planet-sites/site-place';
+import { siteOf, there } from '../../../makers/land/planet-sites/site-place';
 import { recordedSite, type RisingSteam } from '../../../makers/land/terrain/site';
 import type { Answer, PlaceAsked, Spot, Take } from '../../../universe/address/faces';
 import { VT_INTERIOR } from '../../../universe/web/lattice';
-import { lightHere } from '../../surface/sphere';
+import { lightHere, starsOver } from '../../surface/sphere';
 import type { Design } from './index';
 
 // source: ESTIMATE, drops of steam fog over hot water are 4 to 10 um across the radius; index of water at 0.55 um
 const DROP_RADIUS_UM = 6, WATER_INDEX = 1.333;
 const WATER_KG_M3 = 1000, M_PER_KM = 1000;
+// source: OURS, a box of steam holds its block of densities so many times finer than its own cells; the first box is at most so many half widths of the steam
+const FINER = 8, WIDEST_BOX = 8;
 const CLEAR: Medium = { waterKgM3: 0, iceShare: 0, extinctionPerKm: 0, dustOpticalDepth: 0, rainPerKm: 0, radiusUm: 0, refractiveIndex: 0, cover: 0 };
 
 function mediumOf(lossPerM: number): Medium {
@@ -48,10 +55,22 @@ export async function designClouds(asked: PlaceAsked, design: Design, body: stri
       incident: (heightM, bands, eyeM) => light.value.incident({ direction: up, cellM, heightM, eyeM }, bands),
     });
   };
-  const holds = (centreM: Vector3, reachM: number) => {
-    const [eastM, northM, here] = at(centreM), heightM = len(centreM) - radiusM;
-    return reachM > radiusM / 2 || here && steam.holds(eastM, northM, heightM, reachM);
+  const middle = unit(there({ R: radiusM, from: [0, 0] }, ...steam.middle, 0)), middleM = scale(middle, radiusM + (steam.lowM + steam.topM) / 2);
+  // source: OURS, the one box that holds the middle of a small steam gives all of it, so that no joint cuts it
+  const holds = (centreM: Vector3, reachM: number) => centreM.every((x, i) => middleM[i]! >= x - reachM / Math.sqrt(3) && middleM[i]! < x + reachM / Math.sqrt(3));
+  const spanM = 2 * Math.hypot(steam.halfM * Math.SQRT2, (steam.topM - steam.lowM) / 2) + 8 * steam.finestM;
+  const [east, north] = eastNorth(middle), stepRad = 1e-6;
+  const [midX, midY] = at(middle), [xE, yE] = at(unit(add(middle, east, stepRad))), [xN, yN] = at(unit(add(middle, north, stepRad)));
+  const [xOfE, yOfE, xOfN, yOfN] = [xE - midX, yE - midY, xN - midX, yN - midY].map(x => x / (stepRad * radiusM)) as [number, number, number, number];
+  const star = starsOver(design, sphere, asked.moment)[0]?.positionM ?? middle;
+  const volume = (box: AtmosphericBox, _eyeM: Vector3, _bands: Bands, cellM: number): Answer<VolumeBoundRecord | undefined> => {
+    const edgeM = box.mostM[0] - box.leastM[0];
+    if (edgeM > WIDEST_BOX * steam.halfM) return succeeded(undefined);
+    const fineM = Math.max(steam.finestM, cellM / FINER);
+    return succeeded(packDenseVolume({ up: middle, halfM: steam.halfM * Math.SQRT2, lowM: steam.lowM, topM: steam.topM, cellM: fineM,
+      extinctionPerKm: (eastM, northM, heightM) => M_PER_KM * steam.lossPerM(midX + xOfE * eastM + xOfN * northM, midY + yOfE * eastM + yOfN * northM, heightM, fineM) },
+    radiusM, { leastM: each(i => middleM[i]! - spanM / 2), sizeM: [spanM, spanM, spanM] }, star));
   };
-  return succeeded({ holds, finestM: steam.finestM, column,
+  return succeeded({ holds, widestM: WIDEST_BOX * steam.halfM, finestM: 1.5 * steam.finestM * FINER, column, volume,
     brick: (): Answer<CloudBrick> => failed({ kind: 'part-not-in-yet', what: 'the mass of this steam by cells' }) });
 }

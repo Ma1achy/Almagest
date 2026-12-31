@@ -45,7 +45,7 @@ function resolveImports(filePath) {
     const name = path.relative(shadersRoot, abs);
     validateIdentifiers(src, name);
     const [mixed] = mixedOperators(src);
-    if (mixed) throw new Error(`${name}:${mixed.line}: Put parentheses where '${mixed.pair[0]}' and '${mixed.pair[1]}' meet. Chrome refuses the shader without them`);
+    if (mixed) throw new Error(`${name}:${mixed.line}: '${mixed.pair[0]}' beside '${mixed.pair[1]}' needs parentheses. Chrome refuses the shader without them`);
     return src;
   });
 }
