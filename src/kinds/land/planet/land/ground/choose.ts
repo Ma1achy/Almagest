@@ -18,6 +18,8 @@ export const chosenPages = new WeakMap<PageTable, Map<number, Chosen>>();
 export const UNMADE_KM = -30;
 // source: Pope and Fry 1997, the clearest water takes all but a hundredth of blue light on a way of 200 m down and up; what lies deeper is seen as the water over it
 const SEEN_KM = 0.1;
+// source: OURS, the waves of a page of water are worked out in each pixel and its corners give their mean surface alone
+const WATER_COARSER = 2;
 
 const levelOf = (table: PageTable, slot: number) => table.names[3 * slot]! >>> 11 & 31;
 export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity): Read[] {
@@ -40,13 +42,11 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
         unsureKm = (high - low) / 2 ** (level - levelOf(table, from));
         low = high = heights.guessKm(from, name);
       }
-      if (heights.waterKm !== undefined && low < heights.waterKm) {
-        high = Math.max(high, heights.waterKm);
-        low = Math.max(low, heights.waterKm - SEEN_KM);
-      }
-      const patch = { ...place, low, high }, voxel = width(level + 1);
-      if (heights.drowned !== undefined && level > 3 && (patch.high < heights.drowned || level > levelOf(table, from) + 1)) continue;
-      const first = views.findIndex((v, n) => n >= when && reads(v, radiusKm, floor, texelPx, patch, voxel, heights.uneven, unsureKm));
+      const water = heights.waterKm, over = water !== undefined && low < water ? { ...place, low: water, high: water } : undefined;
+      const patch = over && high < water! - SEEN_KM ? undefined : { ...place, low, high }, voxel = width(level + 1);
+      if (heights.drowned !== undefined && level > 3 && (high < heights.drowned || level > levelOf(table, from) + 1)) continue;
+      const first = views.findIndex((v, n) => n >= when && (patch && reads(v, radiusKm, floor, texelPx, patch, voxel, heights.uneven, unsureKm)
+        || over && reads(v, radiusKm, floor, WATER_COARSER * texelPx, over, voxel, heights.uneven)));
       if (first < 0) continue;
       for (let q = 0; q < 4; q++) { const child = { ball, ...childTile(name, q) }, s = table.find(child); next.push({ name: child, slot: s, from: s < 0 ? from : s, when: first }); }
     }
