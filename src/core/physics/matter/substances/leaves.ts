@@ -34,11 +34,14 @@ function lossOf(law: (S: number, K: number) => number, S: number, wanted: number
   return lo;
 }
 
-// source: a sheet reflects and passes the mean of its light over a band, and not the light of its mean loss. One loss stands for both, the one between the two that would give each alone which misses the two lights by the least squares.
+// source: a sheet reflects and passes the mean of its light over a band, and not the light of its mean loss
+// source: one loss stands for both sides, that which misses the two lights by the least squares
 export function sheetLossPerM(mean: (of: (um: number) => number) => number, lossPerMAt: (um: number) => number, scatterPerM: number, sheetM: number): number {
-  const S = scatterPerM * sheetM, sides = [back, through].map(law => ({ law, light: mean(um => law(S, lossPerMAt(um) * sheetM)) }));
+  const S = scatterPerM * sheetM;
+  const sides = [back, through].map(law => ({ law, light: mean(um => law(S, lossPerMAt(um) * sheetM)) }));
   const losses = sides.map(({ law, light }) => lossOf(law, S, light));
-  const off = (at: number) => sides.reduce((sum, { law, light }) => sum + (law(S, Math.exp(at)) - light) ** 2, 0);
+  const off = (at: number) =>
+    sides.reduce((sum, { law, light }) => sum + (law(S, Math.exp(at)) - light) ** 2, 0);
   let lo = Math.min(...losses), hi = Math.max(...losses);
   for (let i = 0; i < 40; i++) {
     const third = (hi - lo) / 3;
