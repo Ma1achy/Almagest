@@ -23,10 +23,11 @@ it.each(sines)('lets no square metre of ground get more from Sun and sky than fa
     expect(skyNmgy[c]!).toBeGreaterThan(0);
   }
 });
-it('fills the shade as the sky of the original does with the Sun at 15 degrees', () => {
-  // source: cloud/land-kinds land-kinds/light.ts sky(), light of the whole sky on level ground over the light above the air
-  const original = [.0236, .0408, .0765];
-  under(.2588).skyNmgy.forEach((sky, c) => { expect(sky / original[c]!).toBeGreaterThan(.6); expect(sky / original[c]!).toBeLessThan(1.5); });
+it('lights the ground and fills the shade as the air of the original does with the Sun at 15 degrees', () => {
+  // source: cloud/land-kinds land-kinds/light.ts sky(), its Sun and the light of its whole sky on level ground, over the light above the air
+  const original = { sun: [.728, .629, .404], sky: [.0236, .0408, .0765] }, { directNmgy, skyNmgy } = under(.2588);
+  original.sun.forEach((sun, c) => expect(Math.abs(directNmgy[c]! / sun - 1)).toBeLessThan(.12));
+  original.sky.forEach((sky, c) => expect(Math.abs(skyNmgy[c]! / sky - 1)).toBeLessThan(.3));
 });
 it.runIf(able)('gives the chip the same light of the sky', () => {
   const table = valueOf(beams.daylight(bands)), lamp = table.lamps[0]!;

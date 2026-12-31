@@ -17,58 +17,7 @@ import {
   type TakesReading,
 } from '../reading';
 import type { AirWindowsRecord } from '../records';
-
-type DepthTable = readonly (readonly [um: number, depth: number])[];
-
-// source: Column optical depths straight down matching makers/land/planet-sites/living/gas.ts (20 kg/m^2 H2O, 6 kg/m^2 CO2, Earth O3 & O2, 1 kg/m^2 CH4).
-const VAPOUR_DEPTH: DepthTable = [
-  [0.55, 1e-4], [0.68, 0.004], [0.72, 0.05], [0.76, 0.004], [0.82, 0.06], [0.87, 0.003],
-  [0.94, 0.5], [1.03, 0.004], [1.13, 0.7], [1.24, 0.02], [1.38, 5], [1.55, 0.04],
-  [1.65, 0.02], [1.87, 8], [2.1, 0.06], [2.22, 0.03], [2.45, 1], [2.7, 20], [3.2, 1.5],
-  [3.7, 0.12], [4.0, 0.1], [4.6, 0.4], [5.2, 2.5], [6.3, 30], [7.5, 6], [8.5, 0.6],
-  [10.0, 0.28], [11.0, 0.27], [12.0, 0.42], [14.0, 0.9], [18.0, 2.5], [22.0, 6],
-  [30.0, 20], [60.0, 150], [200.0, 200], [330.0, 15], [450.0, 6], [870.0, 0.8],
-  [1300.0, 0.25], [1640.0, 1.2], [2000.0, 0.2], [3300.0, 0.09], [9000.0, 0.02],
-  [13500.0, 0.07], [2e4, 0.008], [6e4, 0.001], [1e6, 1e-6],
-];
-
-const CO2_DEPTH: DepthTable = [
-  [0.75, 1e-9], [1.0, 1e-7], [1.43, 0.02], [1.6, 0.03], [2.01, 0.9], [2.7, 6],
-  [3.5, 1e-3], [4.26, 80], [4.8, 0.08], [7.0, 1e-3], [9.4, 0.06], [10.4, 0.05],
-  [11.5, 0.01], [13.0, 0.8], [14.0, 6], [15.0, 50], [16.0, 6], [17.2, 0.8],
-  [19.0, 0.02], [30.0, 1e-4], [1e6, 1e-9],
-];
-
-const OZONE_DEPTH: DepthTable = [
-  [0.20, 3], [0.255, 90], [0.29, 11], [0.31, 0.9], [0.33, 0.06], [0.35, 0.002],
-  [0.45, 0.003], [0.52, 0.018], [0.60, 0.042], [0.66, 0.018], [0.75, 0.002],
-  [0.85, 1e-4], [4.75, 0.03], [9.3, 0.35], [9.6, 1.1], [10.0, 0.2], [10.5, 0.002], [1e6, 1e-9],
-];
-
-const OXYGEN_DEPTH: DepthTable = [
-  [0.15, 1e4], [0.18, 100], [0.20, 0.4], [0.24, 0.02], [0.688, 0.08], [0.763, 0.4],
-  [1.27, 0.05], [2000, 1e-3], [2530, 1.5], [3000, 0.02], [4200, 0.2], [5000, 20],
-  [6000, 0.3], [9000, 0.01], [1e5, 0.003], [1e6, 1e-5],
-];
-
-const METHANE_DEPTH: DepthTable = [
-  [0.6, 1e-5], [0.73, 0.004], [0.89, 0.05], [1.17, 0.2], [1.4, 0.7], [1.7, 1.2],
-  [2.3, 3], [3.3, 40], [3.8, 0.3], [5.0, 0.01], [7.6, 15], [8.5, 0.2], [10.0, 1e-3], [1e6, 1e-9],
-];
-
-function interpDepth(table: DepthTable, um: number): number {
-  if (um <= table[0]![0]) return table[0]![1];
-  const idx = table.findIndex(p => p[0] >= um);
-  if (idx < 0) return table[table.length - 1]![1];
-  const [a, b] = [table[idx - 1]!, table[idx]!];
-  const x = Math.log(um / a[0]) / Math.log(b[0] / a[0]);
-  return Math.exp(Math.log(a[1]) + x * Math.log(b[1] / a[1]));
-}
-
-function curveGrowth(depth: number, columnRatio: number): number {
-  if (!(columnRatio > 0)) return 0;
-  return depth * (depth > 0.5 ? columnRatio ** 0.6 : columnRatio ** (1 - 0.4 * Math.min(depth / 0.5, 1)));
-}
+import { CARBON, depthAt, grown, METHANE, OXYGEN, OZONE, VAPOUR } from '../../../../core/physics/light/gas/depths';
 
 function meanMolarMassKg(r: AirWindowsRecord): number {
   const g = r.gases;
@@ -158,23 +107,23 @@ function airOpticsAtNu(r: AirWindowsRecord, nuHz: number): AirColumnOptics {
     // source: Clausius-Clapeyron precipitable water column scaling around 20 kg/m^2 at 288 K.
     const surfaceVapourKgM2 = 20 * Math.min(8, Math.exp(0.065 * (r.temperatureK - 288)));
     const vapourAbove = surfaceVapourKgM2 * Math.exp(-altM / vapourScaleM) * airMassFactor;
-    tauAbs += curveGrowth(interpDepth(VAPOUR_DEPTH, um), vapourAbove / 20);
+    tauAbs += grown(depthAt(VAPOUR, um), vapourAbove / 20);
   }
   if ((r.gases.co2 ?? 0) > 0) {
     const co2KgM2 = columnKgM2 * r.gases.co2! * (0.044 / molarKg);
-    tauAbs += curveGrowth(interpDepth(CO2_DEPTH, um), co2KgM2 / 6);
+    tauAbs += grown(depthAt(CARBON, um), co2KgM2 / 6);
   }
   if ((r.gases.ch4 ?? 0) > 0) {
     const ch4KgM2 = columnKgM2 * r.gases.ch4! * (0.016 / molarKg);
-    tauAbs += curveGrowth(interpDepth(METHANE_DEPTH, um), ch4KgM2);
+    tauAbs += grown(depthAt(METHANE, um), ch4KgM2);
   }
   if ((r.gases.o2 ?? 0) > 0) {
     const o2Ratio = (r.gases.o2! / 0.21) * (columnKgM2 / 10330);
-    tauAbs += curveGrowth(interpDepth(OXYGEN_DEPTH, um), o2Ratio);
+    tauAbs += grown(depthAt(OXYGEN, um), o2Ratio);
     // source: Stratospheric ozone layer centred near 2.8 * H (22-25 km on Earth, makers/land/planet-sites/living/gas.ts).
     const ozoneAboveShare = altM < 2.1 * scaleHeightM ? 1 : altM > 4.5 * scaleHeightM ? 0 : Math.exp(-(((altM - 2.1 * scaleHeightM) / scaleHeightM) ** 2));
     const totalO2ColumnRatio = (r.gases.o2! / 0.21) * (r.surfacePressurePa / grav / 10330);
-    tauAbs += interpDepth(OZONE_DEPTH, um) * Math.min(1.5, totalO2ColumnRatio ** 0.4) * ozoneAboveShare * airMassFactor;
+    tauAbs += depthAt(OZONE, um) * Math.min(1.5, totalO2ColumnRatio ** 0.4) * ozoneAboveShare * airMassFactor;
   }
 
   // source: Rayleigh molecular scattering cross-section ~ 4.6e-31 m^2 at 0.55 um for N2/O2 (lambda^-4.08, makers/land/planet-sites/air.ts).
