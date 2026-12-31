@@ -1,5 +1,5 @@
 export * from './world';
-import { madeThing as world } from './world';
+import { CELLS, madeThing as world } from './world';
 import { drawnKind } from '../../../engine/run/things/kind';
 import { layoutsOf } from '../../../engine/render/things/layouts';
 import type { RowLayout } from '../../../engine/render/things/rows';
@@ -20,4 +20,4 @@ const ROW_WORDS = words(row, {
 });
 const PIECE_WORDS = words(piece, { SPOT_X: 'x', SPOT_Y: 'y', SPOT_Z: 'z', SPOT_AT: 'at', SPOT_SEED_LOW: 'seed_low', SPOT_SEED_HIGH: 'seed_high', SPOT_CELLS: 'c0' });
 
-export const madeThing = drawnKind(world, { gloss: true, veil, wgsl: [...ROW_WORDS, ...PIECE_WORDS, radiationWgsl, ratioWgsl, skin, wgsl].join('\n') });
+export const madeThing = drawnKind(world, { gloss: true, veil, wgsl: [`const MADE_EXACT = ${CELLS.length}u;`, ...ROW_WORDS, ...PIECE_WORDS, radiationWgsl, ratioWgsl, skin, wgsl].join('\n') });

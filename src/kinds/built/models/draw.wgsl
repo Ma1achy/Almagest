@@ -70,9 +70,10 @@ fn made_built(it: Head, h: Hit, fp: f32, eye: vec3f) -> Matter {
   let flat_ = cross(e1, e2);
   var ng = made_side(s, flat_); if (dot(ng, d) > 0.0) { ng = -ng; }
   var n = made_side(s, unfolded(unpack2x16snorm(pool[o + 9u])) * (1.0 - u - w) + unfolded(unpack2x16snorm(pool[o + 10u])) * u + unfolded(unpack2x16snorm(pool[o + 11u])) * w);
-  if (dot(n, ng) < 0.0) { n = -n; }
+  let snapped = it.level < MADE_EXACT;
+  if (select(dot(n, ng) < 0.0, dot(n, d) > 0.0, snapped)) { n = -n; }
   let smooth_ = 1.0 - abs(dot(n, ng));
-  if (dot(n, d) > -0.02) { n = ng; }
+  if (dot(n, d) > -0.02) { n = select(ng, normalize(n - d * (dot(n, d) + 0.02)), snapped); }
   let a = vec2f(made_f(o + 12u), made_f(o + 13u)); let d1 = vec2f(made_f(o + 14u), made_f(o + 15u)) - a; let d2 = vec2f(made_f(o + 16u), made_f(o + 17u)) - a; let det = d1.x * d2.y - d2.x * d1.y;
   var tu = vec3f(0.0); var tv = vec3f(0.0);
   if (abs(det) > 1e-20) { tu = (e1 * d2.y - e2 * d1.y) / det; tv = (e2 * d1.x - e1 * d2.x) / det; }
