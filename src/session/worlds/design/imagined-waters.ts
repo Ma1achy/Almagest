@@ -8,7 +8,7 @@ import { lieOf } from '../../../makers/land/planet-sites/made/placed';
 import type { DissolvedMatter } from '../../../makers/land/waters/light/optics';
 
 export interface PlacedWater {
-  readonly windMS?: number;
+  readonly windMS?: number | undefined;
   readonly matter?: DissolvedMatter;
   readonly level: 'sea' | 'pool';
   readonly bedM: (direction: Vector3, cellM: number) => number;

@@ -20,7 +20,7 @@ interface WaterOfDesign extends PlacedWater { readonly spring?: SpringWater; rea
 function standingWater({ land }: Sphere): WaterOfDesign | undefined {
   const site = land && siteOf(land.made), place = site && recordedSite(site.site, PAINT_UM), standing = place?.standing;
   if (!place || !standing) return;
-  return { level: 'pool', spring: standing.spring, tableM: standing.tableM,
+  return { level: 'pool', spring: standing.spring, windMS: standing.windMS, tableM: standing.tableM,
     bedM(direction, cellM) { const [x, y, here] = place.flat(direction); return here ? standing.bedM(x, y, cellM) : 0; },
     levelM(direction) { const [x, y, here] = place.flat(direction); return here ? standing.levelM(x, y) : undefined; } };
 }

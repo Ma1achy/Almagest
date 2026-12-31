@@ -16,6 +16,7 @@ export interface Painting { sent: Float64Array; rough: number; matte?: number; w
 export interface StandingWater {
   levelM(x: number, y: number): number | undefined;
   readonly tableM?: number;
+  readonly windMS?: number;
   bedM(x: number, y: number, fp: number): number;
   spring: SpringWater;
 }
