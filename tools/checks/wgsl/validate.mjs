@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { mixedOperators } from './mixed.mjs';
 import { resolveWgslImports } from '../../../src/engine/render/gpu/wgsl-imports.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -42,6 +43,8 @@ function resolveImports(filePath) {
   return resolveWgslImports(path.resolve(filePath), (abs) => {
     const src = fs.readFileSync(abs, 'utf8');
     validateIdentifiers(src, path.relative(shadersRoot, abs));
+    const mixed = mixedOperators(src);
+    if (mixed) throw new Error(`${path.relative(shadersRoot, abs)}:${mixed.line}: Put parentheses where '${mixed.words.join("' and '")}' meet, no browser takes them bare`);
     return src;
   });
 }
