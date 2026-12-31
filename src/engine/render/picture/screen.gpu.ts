@@ -1044,7 +1044,7 @@ export class LightScreen {
     const isNewScene = !sameLiveScene;
     const seenBy = [width, height, rayReading(mode), light.revision].join(), blank = !this.hasHistory || this.liveBlank || this.seenBy !== seenBy;
     this.seenBy = seenBy;
-    const viewed = [seenBy, cameraViewKey(frame.camera)].join(), sameView = this.viewed === viewed;
+    const viewed = [seenBy, cameraViewKey(frame.camera), this.volumeKey, spaceRuns].join(), sameView = this.viewed === viewed;
     this.viewed = viewed;
     const found = isNewScene ? this.renewed.since(this.packed!, matterView, colour => `${this.fills.done(colour)}/${this.measures.done(colour)}`) : undefined;
     const goesOn = sameView && this.hasHistory && (found === 'goes on' || found?.length === 0), places = found === 'goes on' ? undefined : found, resetHistory = blank && !goesOn;
