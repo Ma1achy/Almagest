@@ -30,9 +30,9 @@ export function designNamed(name: string): Design | undefined {
   const ground = designedGround(name);
   if (!ground) return;
   const { scene: original } = ground;
-  const world = original.spheres.find(sphere => sphere.groundDesign && sphere.land);
-  if (!world?.land) broken('A land view names the body it designs');
-  const worldSeed = world.land.seed;
+  const world = original.spheres.find(sphere => original.laid ? sphere.id === original.laid[0]?.body : sphere.groundDesign && sphere.land);
+  if (!world) broken('A view names the body it designs');
+  const worldSeed = world.land?.seed ?? 0;
   const star = starPlace(worldSeed, original.frame.offset);
   const base = original.frame.parent!, root = base.parent!;
   const seed = galaxySeed(worldSeed, { scene: name, seed: worldSeed });
