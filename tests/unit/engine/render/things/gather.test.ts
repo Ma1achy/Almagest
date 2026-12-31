@@ -51,6 +51,7 @@ it('asks for every level that a copy of a thing needs, from the eye among them t
   const asked: string[] = [], kind = { ...laidKind('spread', { version: '1', scene: () => broken('Nothing is made here') }, { under: [], layers: [], items: () => [] }) } as unknown as AnyKind;
   const copies = Array.from({ length: 400 }, (_, i) => ({ m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -2 * 1.03 ** i], tint: [1, 1, 1] as const }));
   const one = item(0, { frame: 'site', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, { shape: { mid: [0, 0, 0], half: [0.5, 0.5, 0.5], mats: [], of: { ask: 'tuft', parts: [] } }, copies } as never);
+  expect(Math.max(...one.groups!.map(g => g.reachM)), 'a run is no wider than a few of its copies').toBeLessThan(8);
   const jobs = new Jobs({ size: 9, ahead: () => true, run: (_, job) => { asked.push(job); return new Promise(() => undefined); }, stop() {} }), index = new ItemIndex();
   index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [one]);
   const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };

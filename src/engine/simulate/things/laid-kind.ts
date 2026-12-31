@@ -37,25 +37,28 @@ const turnedBy = (v: Vector3, q: readonly number[]): Vector3 => {
 };
 
 const RUN = 40;
+// source: OURS, a copy takes its level of detail from the sphere of its run, so a run is no wider than a few of its copies
+const RUN_SIZES = 4;
 // source: OURS, each step keeps about three times the detail of the one before; the first is for a thing ten pixels wide
 const COARSE = [5, 14, 45, 150] as const;
 export const LEVELS = COARSE.length + 1;
 const cutLevel = (level: number) => Math.max(0, level - 1);
 
 const stretch = (m: Rows) => Math.max(Math.hypot(m[0]!, m[4]!, m[8]!), Math.hypot(m[1]!, m[5]!, m[9]!), Math.hypot(m[2]!, m[6]!, m[10]!));
-function runs(all: readonly Copy[]): (readonly Copy[])[] {
-  if (all.length <= RUN) return all.length ? [all] : [];
-  const wide = [3, 7, 11].map(i => { let a = Infinity, b = -Infinity; for (const c of all) { a = Math.min(a, c.m[i]!); b = Math.max(b, c.m[i]!); } return b - a; }),
-    i = 3 + 4 * wide.indexOf(Math.max(...wide)),
+function runs(all: readonly Copy[], sizeM: number): (readonly Copy[])[] {
+  if (all.length <= 1) return all.length ? [all] : [];
+  const wide = [3, 7, 11].map(i => { let a = Infinity, b = -Infinity; for (const c of all) { a = Math.min(a, c.m[i]!); b = Math.max(b, c.m[i]!); } return b - a; });
+  if (all.length <= RUN && Math.max(...wide) <= RUN_SIZES * sizeM) return [all];
+  const i = 3 + 4 * wide.indexOf(Math.max(...wide)),
     order = [...all].sort((p, q) => p.m[i]! - q.m[i]!),
     half = all.length >> 1;
-  return [...runs(order.slice(0, half)), ...runs(order.slice(half))];
+  return [...runs(order.slice(0, half), sizeM), ...runs(order.slice(half), sizeM)];
 }
 export function item(n: number, place: {
   frame: string;
   offset: [number, number, number];
   turn: Quat }, { shape, copies }: Laid, mists?: readonly Mist[], lamps?: readonly Lamp[]): Item<Thing, Copy> {
-  const r = Math.hypot(...shape.half), parts = r * Math.max(...copies.map(c => stretch(c.m))) > 5 ? copies.map(c => [c]) : runs(copies), groups = parts.map((l): PieceGroup => {
+  const r = Math.hypot(...shape.half), mostM = r * Math.max(...copies.map(c => stretch(c.m))), parts = mostM > 5 ? copies.map(c => [c]) : runs(copies, 2 * mostM), groups = parts.map((l): PieceGroup => {
     const mids = l.map(c => placeOn(c.m, ...shape.mid)), at = each(k => { const v = mids.map(q => q[k]!); return (Math.min(...v) + Math.max(...v)) / 2; });
     return { count: l.length, at, reachM: Math.max(...l.map((c, i) => 1.01 * r * stretch(c.m) + Math.hypot(mids[i]![0] - at[0], mids[i]![1] - at[1], mids[i]![2] - at[2]))) };
   });
