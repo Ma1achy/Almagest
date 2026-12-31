@@ -25,6 +25,8 @@ The page has not finished a picture of a sky on this machine, so nothing here cl
 | deep space, 25,000 words unrolled | 3 s, 0.4 GB |
 | body space, 246,000 words | died after 200 s at 13.5 GB |
 | body space without sampling, lighting or shading of clouds | not done after 100 s, 1.9 GB |
+| body space without cloudSample,cloudLight,cloudShade (blanked) | NOT DONE after 300 s, most 2108 MB |
+| body space without giverWalk,airGround,airCloud,fog_ext,fog_star (blanked) | GPUPipelineError: A valid external Instance reference no longer exists. 149 s, most 13459 MB |
 | `cloudSample` alone | 3 s, 0.3 GB |
 | `airAtmosphere` alone | 1 s, 0.2 GB |
 | `cloudLight` with `cloudSample` | not done after 24 s; 6 s without the walk to the star |
