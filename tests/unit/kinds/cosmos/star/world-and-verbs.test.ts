@@ -248,6 +248,9 @@ describe('star world, verbs, H-alpha layers, and multi-star isolation', () => {
         radiiPx.push(packed.value.headers[19]!);
       }
     }
+    const beside = lookAt([0, -120 * SUN_M, 0], [100 * SUN_M, -120 * SUN_M, 0]);
+    const outside = packStars([{ record: rec, sight: beside, emitterId: 1 }], { width: 640, height: 640, focalPx: 1400 }, eyeCh.value, cache, true);
+    expect(outside.ok && outside.value.starCount).toBe(0);
     expect(radiiPx[0]!).toBeLessThan(radiiPx[1]!);
     expect(radiiPx[1]!).toBeLessThan(radiiPx[2]!);
     expect(radiiPx[2]!).toBeLessThan(radiiPx[3]!);

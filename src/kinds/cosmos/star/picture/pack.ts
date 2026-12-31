@@ -206,6 +206,12 @@ class TableArena {
   }
 }
 
+function touchesPicture(at: Vector3, distM: number, reachM: number, { width, height, focalPx }: Projection): boolean {
+  if (reachM >= distM) return true;
+  const corner = Math.atan((Math.hypot(width, height) / 2 + RESOLVED_DISC_PX) / focalPx);
+  return Math.acos(Math.max(-1, Math.min(1, -at[2] / distM))) <= corner + Math.asin(reachM / distM);
+}
+
 export function packStars(
   inputs: readonly StarInput[],
   view: Projection,
@@ -251,6 +257,7 @@ export function packStars(
     if (!(distM > 0)) continue;
     const reachM = input.record.radiusM * input.record.reachRadii;
     if (-posStarCam[2] + reachM <= 0) continue;
+    if (!touchesPicture(posStarCam, distM, reachM, view)) continue;
     const ratio = Math.min(0.999999, input.record.radiusM / distM);
     const radiusPx = focalPx * (input.record.radiusM / Math.max(distM, 1)) / Math.sqrt(Math.max(1e-12, 1 - ratio * ratio));
     const reachPx = focalPx * (reachM / Math.max(distM - reachM, input.record.radiusM * 0.1));
