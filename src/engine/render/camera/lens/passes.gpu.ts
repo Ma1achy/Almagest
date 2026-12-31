@@ -1,5 +1,5 @@
-import { heard } from '../../../../core/workers/spawn';
 import { broken } from '../../../../core/result';
+import { heard } from '../../../../core/workers/spawn';
 import { computePipeline } from '../../gpu/pipelines.gpu';
 
 export type Bound = 'read' | 'write';

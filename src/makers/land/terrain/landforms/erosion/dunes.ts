@@ -1,7 +1,7 @@
 import { hash4, noise, sat, smooth } from '../../../surfaces/core.ts';
 import { type Material } from '../../../surfaces/materials.ts';
 import { DUSTY, type Ground, type Look, mottle } from '../scene.ts';
-import { Sand, type Wind, heaps, scatter } from './sand.ts';
+import { Sand, type Wind, heaps, scatter, total } from './sand.ts';
 import { keep } from '../store.ts';
 import { Tile, own, quilt } from '../tile.ts';
 
@@ -15,6 +15,12 @@ export const REGIMES: Record<string, Regime> = {
   star: { winds: [90, 210, 330].map(a => ({ to: a * D, share: 1 / 3 })), n: 256, dx: 8, start: () => heaps(256, 8, 24, 27, 5), spell: 200, stages: [[8, 5000], [7, 600], [5, 150]] },
   parabolic: { winds: one, n: 512, dx: 4, start: () => heaps(512, 4, 30, 10, 9), spell: 1, stages: [[4, 1000], [4, 60]], plants: 0.011 },
 };
+/** Sand as deep as that of the field lies on the mean, which the wind moves about and never makes or takes. */
+function evenly(name: string): ReturnType<typeof square> {
+  const start = REGIMES[name]!.start(), n = 4, depthM = total(start) / start.length;
+  return { h: new Float32Array(n * n).fill(depthM), veg: REGIMES[name]!.plants ? new Float32Array(n * n).fill(start.reduce((sum, h) => sum + Number(h < 0.3), 0) / start.length) : null, n, dx: sideM(name) / n };
+}
+const sideM = (name: string) => REGIMES[name]!.n * REGIMES[name]!.dx;
 export function square(name: string): { h: Float32Array; veg: Float32Array | null; n: number; dx: number } {
   const r = REGIMES[name]!, k = 2 ** (r.stages.length - 1), n = r.n * k, a = keep(`dune-${name}`, () => {
     let s = new Sand({ n: r.n, dx: r.dx, winds: r.winds, ls: r.stages[0]![0], threshold: 0.35, spell: r.spell, rest: REST, plants: r.plants }, r.start()); if (r.plants) for (let i = 0; i < s.h.length; i++) s.veg[i] = s.h[i]! < 0.3 ? 1 : 0;
@@ -22,12 +28,14 @@ export function square(name: string): { h: Float32Array; veg: Float32Array | nul
   return { h: a.subarray(0, n * n), veg: r.plants ? a.subarray(n * n) : null, n, dx: r.dx / k };
 }
 export function soften(h: Float32Array, n: number): Float32Array { const m = n - 1, t = new Float32Array(n * n), o = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) t[y * n + x] = 0.25 * (h[y * n + ((x - 1) & m)]! + h[y * n + ((x + 1) & m)]!) + 0.5 * h[y * n + x]!; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) o[y * n + x] = 0.25 * (t[((y - 1) & m) * n + x]! + t[((y + 1) & m) * n + x]!) + 0.5 * t[y * n + x]!; return o; }
+// source: the tile of ripples, 512 cells of 2, about the depth of 6 that ripple() takes from it
+const RIPPLED_M = 1024;
 export const ripples = () => { const n = 512; return new Tile(keep('ripples', () => { const s = new Sand({ n, dx: 2, winds: [{ to: 0, share: 1 }], ls: 2, threshold: 0.35, spell: 1, rest: REST }, scatter(n, 6, 0.25, 3, 4)); s.run(260); return s.h; }), n, 2); };
-export interface SeaSpec { regime: string;   size?: number;    turn?: number; sand: [Material, number][]; mul?: number; floor: [Material, number][];    ripple?: number; soil?: boolean; seed?: number;   green?: [Material, number][] }
+export interface SeaSpec { coarse?: boolean; regime: string;   size?: number;    turn?: number; sand: [Material, number][]; mul?: number; floor: [Material, number][];    ripple?: number; soil?: boolean; seed?: number;   green?: [Material, number][] }
 export class SandSea implements Ground {
   air?: Ground['air']; t: Tile; v: Tile | null; r: Tile; s: SeaSpec; k: number; c: number; sn: number; top: number; L: number; low = 0; rs: number; seed: number;
   constructor(s: SeaSpec) {
-    const q = square(s.regime); this.s = s; if (!s.soil) this.air = DUSTY; this.k = s.size ?? 1; this.t = new Tile(q.h, q.n, q.dx); this.v = q.veg ? new Tile(soften(q.veg, q.n), q.n, q.dx) : null; this.r = ripples(); this.L = q.n * q.dx; this.c = Math.cos((s.turn ?? 0) * D); this.sn = Math.sin((s.turn ?? 0) * D); this.seed = s.seed ?? 5; this.rs = (s.ripple ?? 0.13) / 40;
+    const q = (s.coarse ? evenly : square)(s.regime); this.s = s; if (!s.soil) this.air = DUSTY; this.k = s.size ?? 1; this.t = new Tile(q.h, q.n, q.dx); this.v = q.veg ? new Tile(soften(q.veg, q.n), q.n, q.dx) : null; this.r = s.coarse ? new Tile(new Float32Array(1).fill(6), 1, RIPPLED_M) : ripples(); this.L = q.n * q.dx; this.c = Math.cos((s.turn ?? 0) * D); this.sn = Math.sin((s.turn ?? 0) * D); this.seed = s.seed ?? 5; this.rs = (s.ripple ?? 0.13) / 40;
     let m = 0; for (const x of q.h) if (x > m) m = x; this.top = m * this.k * 1.25 + 8;
   }
   base(x: number, y: number, fp: number): number { let h = 0; for (const [l, a] of [[2600, 2.2], [700, 0.7], [160, 0.18], [30, 0.04]] as const) if (l > 2 * fp) h += a * noise(x / l, y / l, 0.3, this.seed + 40 + l); return h * Math.min(2, this.k) + 4; }

@@ -28,7 +28,7 @@ import bed from './bed.wgsl?raw';
 import transport from './transport.wgsl?raw';
 import { reachableShader } from './reachable';
 import { substance } from '../../../../core/physics/matter/substances';
-import { ACROSS, BORDER, FACETS, GROUND_CELL_M, GROUND_SIDE } from './soil';
+import { ACROSS, BORDER, COVERED_AT, FACETS, GROUND_CELL_M, GROUND_SIDE } from './soil';
 import { SURROUNDING } from './triangles';
 import phase from '../../shaders/phase.wgsl?raw';
 import sunlight from './sunlight.wgsl?raw';
@@ -59,7 +59,8 @@ const SOIL_SIDE = ${GROUND_SIDE}i;
 const ACROSS = ${ACROSS}i;
 const FACETS = ${FACETS}u;
 const NODES = ${(1 + GROUND_SIDE) ** 2}u;
-const SURROUNDING = ${SURROUNDING}u;`;
+const SURROUNDING = ${SURROUNDING}u;
+const COVERED_AT = ${COVERED_AT}u;`;
 const inBasisCode = sample.split('\n').find(line => line.startsWith('fn inBasis('))!;
 const STANDING = `${shade}
 @group(2) @binding(0) var<uniform> shadeView: ShadeView;

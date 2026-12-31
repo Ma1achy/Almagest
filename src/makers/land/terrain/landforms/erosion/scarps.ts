@@ -5,7 +5,7 @@ import { DUSTY, type Dress, type Ground, type Look, mottle } from '../scene.ts';
 import { flat } from '../../cover/noise.ts';
 import { type Rock, faceMost, faceOut } from '../../cover/face.ts';
 import { floorAt, top as open } from '../../cover/floor.ts';
-import { keep } from '../store.ts';
+import { COARSER, keep } from '../store.ts';
 import { Tile } from '../tile.ts';
 
 class Heap { v: Float32Array; k: Int32Array; n = 0; constructor(c: number) { this.v = new Float32Array(c); this.k = new Int32Array(c); }
@@ -22,10 +22,10 @@ export function reach(n: number, dx: number, seed: number, area: number): Float3
   while (Q.n) { const i = Q.pop(); if (done[i]) continue; done[i] = 1; const x = i & m, y = (i / n) | 0; for (let k = 0; k < 4; k++) { const X = (x + near[2 * k]!) & m, Y = (y + near[2 * k + 1]!) & m, j = Y * n + X; if (done[j]) continue; const a = Math.min(T[Y * n + ((X + 1) & m)]!, T[Y * n + ((X - 1) & m)]!), b = Math.min(T[((Y + 1) & m) * n + X]!, T[((Y - 1) & m) * n + X]!), w = dx * Math.exp(-0.45 * loop(X, Y, n, 420 / dx, seed + 50) - 0.3 * loop(X, Y, n, 130 / dx, seed + 51)), t = Math.abs(a - b) >= w ? Math.min(a, b) + w : 0.5 * (a + b + Math.sqrt(2 * w * w - (a - b) ** 2)); if (t < T[j]!) { T[j] = t; Q.push(t, j); } } }
   void L; return T;
 }
-export interface CliffSpec { seed: number; n?: number; dx?: number;    area?: number;    age: number;   relief: number; column?: number; plant?: number }
+export interface CliffSpec { coarse?: boolean; seed: number; n?: number; dx?: number;    area?: number;    age: number;   relief: number; column?: number; plant?: number }
 export class Cliffs implements Ground {
   air = DUSTY; steep = true; dress: Dress; rock: Rock; T: Tile; p: Profile; s: CliffSpec; top: number;
-  constructor(s: CliffSpec) { const n = s.n ?? 1024, dx = s.dx ?? 6; this.s = s; this.T = new Tile(keep(`reach-${s.seed}-${n}-${dx}-${s.area ?? 2e5}`, () => reach(n, dx, s.seed, s.area ?? 2e5)), n, dx); this.p = new Profile(s.column ?? s.seed, s.relief); this.top = s.relief + 20; this.rock = { bed: 6.5, joint: 9, massive: 0.35, relief: 0.42, stain: 0.55, strike: 0.6, seed: s.seed };
+  constructor(s: CliffSpec) { const wide = s.coarse ? COARSER : 1, n = (s.n ?? 1024) / wide, dx = (s.dx ?? 6) * wide; this.s = s; this.T = new Tile(keep(`reach-${s.seed}-${n}-${dx}-${s.area ?? 2e5}`, () => reach(n, dx, s.seed, s.area ?? 2e5)), n, dx); this.p = new Profile(s.column ?? s.seed, s.relief); this.top = s.relief + 20; this.rock = { bed: 6.5, joint: 9, massive: 0.35, relief: 0.42, stain: 0.55, strike: 0.6, seed: s.seed };
     const plant = s.plant ?? 0.25; this.dress = { rock: this.rock, z0: 5, floor: { stone: 1.1, cover: 0.34, sharp: 0.7, wash: 46, shrub: 0.55, shrubs: 0.55 * plant, tuft: 0.35 * plant, rough: 0.05, seed: s.seed + 200 }, loose: (_x, _y, st) => smooth(1.05, 0.5, st), tilt: (x, y) => this.tilt(x, y), sand: [['sand', 0.5]], stone: [['redRock', 0.45], ['shale', 0.22]], shrub: 'forest', tuft: 'dryGrass' }; }
   tilt(x: number, y: number): number { const d = this.T.at(x, y, 8) - this.s.age; return 0.62 * smooth(-25, 12, d) * smooth(this.p.width + 4, this.p.width - 8, d); }
   d(x: number, y: number, fp: number): number {

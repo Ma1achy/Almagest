@@ -7,7 +7,7 @@ import { blank, pickRows, slice } from './entries';
 export { pickRows } from './entries';
 import { addressRow, cellIndex, type CellFault, checkTile, compareAddress, keyOf } from '../rows';
 export { addressRow, keyOf } from '../rows';
-import { mpcOf, PC, placeOf } from './place';
+import { mpcOf, PC_PER_MPC, placeOf } from './place';
 export { mpcOf, placeOf } from './place';
 import { catalogueKey } from './key';
 import { judgeOf, SkyMean, Z_STOP, type Judge } from '../sky/mean';
@@ -36,7 +36,7 @@ import { contains, GALAXY_REACH_MPC, inclinationTo, rankGalaxies, type GalaxyBat
 const cosmos = defaultCosmology();
 
 const FAR_PULL_MPC = 32;
-const less = (a: Place, b: Place): Vec3 => [0, 1, 2].map(i => a.cell[i]! - b.cell[i]! + (a.offset[i]! - b.offset[i]!) / PC) as Vec3;
+const less = (a: Place, b: Place): Vec3 => [0, 1, 2].map(i => a.cell[i]! - b.cell[i]! + (a.offset[i]! - b.offset[i]!) / PC_PER_MPC) as Vec3;
 export const NOW: Clock = { etaNow: cosmos.etaNowMpc, s: 0, origin: { cell: [0, 0, 0], offset: [0, 0, 0] } };
 
 const topOf = (level: number) => level <= COARSEST ? 6e15 : level <= FINEST ? massOfRung(level, 2) * 3.2 : level === FINEST + 1 ? 1.6e13 : LEAST[level - FINEST - 2]!;
@@ -49,7 +49,7 @@ function placeOfMember(tile: HostTile, atMpc: Vec3, member: Member): Place {
   for (let axis = 0; axis < 3; axis++) {
     const mpc = atMpc[axis]! + member.at[axis]!, wholeMpc = Math.round(mpc);
     cell[axis] = wholeMpc + tile.corner[axis]!;
-    offset[axis] = (mpc - wholeMpc) * PC;
+    offset[axis] = (mpc - wholeMpc) * PC_PER_MPC;
   }
   return { cell, offset };
 }

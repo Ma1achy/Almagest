@@ -55,7 +55,6 @@ export interface MarchFrom {
   readonly dark?: boolean;
   readonly pass?: number;
   sheet?(address: string): MadeSheet | undefined;
-  /** The rows of four numbers that the volumes of the picture may still take. A galaxy that finds no room is a disc of light, not a reason to draw nothing. */
   readonly room?: { left: number };
 }
 

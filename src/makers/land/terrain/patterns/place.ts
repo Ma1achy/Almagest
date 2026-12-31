@@ -81,8 +81,8 @@ class Place implements Site {
   readonly B: Broad;
   constructor(B: Broad) { this.B = B; }
   level(fp: number): number { return Math.max(0, Math.round(Math.log2(fp / this.B.c0))); }
-  set(x: number, y: number, fp: number): void {
-    this.own = this.level(fp); const q = this.B.smooth(this.own, x, y); this.x = this.X = x; this.y = this.Y = y; this.z = this.at = this.z0 = q.h; this.cut = 0; this.gx = q.x; this.gy = q.y; this.slope = Math.hypot(q.x, q.y); this.k = Math.sqrt(1 + this.slope ** 2);
+  set(x: number, y: number, fp: number, texelM = fp): void {
+    this.own = this.level(texelM); const q = this.B.smooth(this.own, x, y); this.x = this.X = x; this.y = this.Y = y; this.z = this.at = this.z0 = q.h; this.cut = 0; this.gx = q.x; this.gy = q.y; this.slope = Math.hypot(q.x, q.y); this.k = Math.sqrt(1 + this.slope ** 2);
     this.up = this.nz = 1 / this.k; this.nx = -this.gx * this.nz; this.ny = -this.gy * this.nz; this.fp = fp; this.solid = false; this.hollows.clear(); this.rises.clear();
   }
   // a texel reads no finer ground than its own, however narrow the hollow: finer nodes lie far apart there, each in a block of its own
@@ -102,7 +102,7 @@ export const closeRock = (id: string): boolean => id.startsWith('rock-') || id =
 function placeOf(id: string, L: Land): LandPlace {
   const R = L.R ?? 6371e3, c0 = finest(L), B = new Broad(L, c0), Q = new Place(B), S: Out = blank(), lift = L.water ? LIFT_M : 0, table = L.water ? waterTable(L.water) : null, steep = L.steep ?? 5, size = closeRock(id) ? CLOSE : WIDE, solid = L.solid && hasHanging(id) ? L.solid : undefined;
   const soils = L.soils && new Exposed(L.soils);
-  const open = (x: number, y: number, fp: number, heightOnly = true): number => { Q.set(x, y, fp); Q.fp = fp * Math.min(Q.k, 4); L.matter(Q, reset(S), heightOnly); return L.base(x, y, fp) + S.h * Math.min(Q.k, 1.8) / (1 + (Q.k / steep) ** 2); };
+  const open = (x: number, y: number, fp: number, heightOnly = true, texelM = fp): number => { Q.set(x, y, fp, texelM); Q.fp = fp * Math.min(Q.k, 4); L.matter(Q, reset(S), heightOnly); return L.base(x, y, fp) + S.h * Math.min(Q.k, 1.8) / (1 + (Q.k / steep) ** 2); };
   const top = (x: number, y: number): number => Math.max(L.roof?.(x, y) ?? -1e9, L.base(x, y, 0.5) + (L.tall ?? 14));
   const over = (x: number, y: number, h: number, fp: number): number => {
     if (!solid || fp < size.tops) return h; let z = top(x, y) + fp, last = z; if (z <= h) return h;
@@ -121,6 +121,7 @@ function placeOf(id: string, L: Land): LandPlace {
     flat(d: Vector3) { const l = len(d); return [dot(d, EAST) * R / l, dot(d, NORTH) * R / l, dot(d, PLACE) > 0]; },
     ...L.water && { waterShare: (x: number, y: number, fp: number) => shoreShare(water(x, y) - open(x, y, fp)) },
     ...soils && { soils: { names: [...soils.names], sample: () => S.part, exposed: (x, y, fp) => exposing(soils, () => over(x, y, open(x, y, fp, false), fp)) + lift } },
+    within: (x, y, fp, texelM) => over(x, y, open(x, y, fp, true, texelM), fp) + lift,
     bed: (x, y, fp) => over(x, y, open(x, y, fp), fp) + lift,
     height: (x, y, fp) => Math.max(over(x, y, open(x, y, fp), fp), water(x, y)) + lift,
     dressed: (x, y, fp, o) => exposing(soils, () => {

@@ -40,7 +40,7 @@ it('change, undo, redo, changes and universes answer on the bare page, and only 
   };
   const kept = new BareChanges(session as never as BareSession, 1);
   keepChanges(kept.shelf, () => {}, () => {}, db);
-  session.travel = { target: '', targets: [], stars: { system: seeded, address: null, saved: null, edit: (c: Record<string, number | string>) => { editSystem(kept.store, HOME, star, c, seeded); } } };
+  session.travel = { target: '', targets: [], stars: { focus: {}, system: seeded, address: null, saved: null, edit: (c: Record<string, number | string>) => { editSystem(kept.store, HOME, star, c, seeded); } } };
   const ask = async (...words: string[]) => (await askBare(session as never as BareSession, words, undefined, { turn: async () => {} })).value as never;
 
   await ask('change', world + '.name', 'Home');
