@@ -108,7 +108,7 @@ fn reef_matter(o: u32, amounts: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f
   let through = select(vec3f(0.0), thin * exp(-0.75 * takes), thin > 0.0);
   let cream = mirror * (0.35 + 0.65 * exp(-(0.5 * d1 * old_v(o + 4u) + d2 * old_v(o + 7u)))) * exp(-0.6 * d2 * old_v(o + 7u));
   corner_sky = min(corner_sky, open);
-  let made = old_matter(OldMat(4u, 0u, 0u, refl, through, rough, old_f(o + 13u), 0.0, 0.0, 0.0, 0.0, 0.0, vec3f(0.0)), Dressed(refl, through, n, rough), vec3f(0.0));
+  let made = old_matter(OldMat(4u, 0u, 0u, refl, through, rough, old_f(o + 13u), 0.0, 0.0, 0.0, 0.0, 0.0, vec3f(0.0)), Dressed(refl, through, n, rough), old_v(o + 17u) * amounts.z);
   if (mirror > 0.0) { maker_mirror = old_bands(cream); }
   tissue.front = 0.004;
   tissue.plain = n0;

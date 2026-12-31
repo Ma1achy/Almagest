@@ -57,7 +57,7 @@ export const reefJobs = {
     // source: garden-2m took 6544 ms on one thread of the cloud machine
     settle: { estimateMs: 6500, keep: 'reef-settle-1', run: ({ place }: { readonly place: ReefPlace }) => reefPlaceColonies(place) },
     // source: standing.test.ts, first inhabited site with schooling fish took 764 ms on the sandbox Mac.
-    grow: { estimateMs: 764, keep: 'reef-grow-2', run: ({ form, incidentByBandWm2 }: ReefRequest) =>
+    grow: { estimateMs: 764, keep: 'reef-grow-3', run: ({ form, incidentByBandWm2 }: ReefRequest) =>
       shapesOf({ reef: form }, reefForm(form, incidentByBandWm2)) },
   },
 };
