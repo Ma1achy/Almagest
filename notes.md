@@ -11,16 +11,17 @@ The first is seen on the page in the pair below. The second is there in half.
 3. **Colder, more violet blue: open.** `src/core/physics/light/colour/crossing.ts` is not on `pr/bones-2` at 7155e2481 nor on any `cloud/look-*` branch. It has to be pushed first.
 4. **No clouds: not late, there are none.** The `sea-*` places have no cloud record. With one they need the big program of a whole sky, which this machine cannot build.
 
-Questions: is there an address for `water-column` in today's catalogue? Does the session of the ground know why the near columns of `column-coast` are missing?
+Question: is there an address for `water-column` in today's catalogue?
 
 ## The four points on column-coast
 
-1. **Columns missing: neither proven late nor a missing port.** The kind that draws them exists, `kinds/land/hanging-rock`, and its list names `kind-column-coast`. Tried alone it finds 169 blocks of columns within 12 m of the eye, and makes their shapes.
-   - Time the page had: 28 minutes. All ground had come after some 16 minutes. From then on it named one late thing, "picture work", and no `things`. The counts by kind were not kept; that was my omission. The next run logs them.
-   - Suspected, not proven: they were never asked for. Things of this layer are asked for when the eye is within 45 m of the ground. This place is lifted 60 m over its ball, so the eye stands 65 m over the ball and 7 m over the ground. If the page does not hand over the height of the ground (`highM` in `engine/simulate/surface/level/near-grounds.ts`), the eye counts as 65 m up and nothing is asked for. The next run logs this number.
-   - Slow too: one block takes 0.2, 0.9 and 4.2 s at three sharpnesses, beside a drawing page. The code expects 0.01, 0.06 and 0.3 s.
-   - The slopes in the picture are the foot of the columns, which the place lays 3 m under their tops.
-2. **Camera and Sun.** Both are the ones recorded for this place: 11 degrees down, Sun 23 degrees high. The eye is 5.3 m over the sea and should stand on the columns; without them it hangs in the air over the foot, which looks lower and nearer to the water. Whether the recorded Sun equals the original's is not checked. The light looked like evening at 23 degrees, which is wrong and not explained.
+1. **Columns missing: never asked for. Proven, and mended in f75aa156b.** They are drawn by the kind `kinds/land/hanging-rock`; no kind is missing. The page sends its view to the drawing worker without the heights of the ground (`frame/render.gpu.ts` passes only `scene` and `known`), so near things were judged from sea level. This place is lifted 60 m: the eye counted as 65 m up, and the columns' layer reaches 45 m. It was never asked for; the log showed cells of the layers for far cliffs only.
+   - Counts after 1 minute: late 816, of them things 809, kind-column-coast 2, coarse galaxy 1, galaxy regions 1, web tiles 1, spiral galaxy 1, ground 1. After 5 minutes: late 1925, of them ground 853, ground detail 259, things 809. Things drawn: 0 both times. None of the 809 was a column. That run was then stopped to mend the cause.
+   - The first run had 28 minutes and never named a column either.
+   - This held on every lifted place and for every kind with a short reach, not for this coast alone. Now the worker keeps the ground it makes and reads the height there. A test holds it. Not yet seen in a picture.
+   - Slow too: one block of columns takes 0.2, 0.9 and 4.2 s at three sharpnesses beside a drawing page, where the code expects 0.01, 0.06 and 0.3 s, and 169 blocks stand within 12 m.
+2. **Camera: it was wrong, but too high, not too low. Sun: right.** Recomputed from the original's code: way of looking (97, -11 degrees), lens (66 degrees across) and Sun (23 degrees high, at 55) equal the original's. The eye did not: the original counts its 2 m from the rock, our tool counted from the water. It stood at 5.3 m where the original stands at 3.1 m. Mended for this coast, the chalk coast (2.2 m), the causeway views (1.8 and 2.2 m), the terraces (0.1 m) and the biome views. It looked low because the columns under the eye were missing.
+   The evening look of the light at 23 degrees is not explained yet.
 3. **Pale green sheets**: most likely ledges of the foot close under the surface, lit through shallow water. With the columns standing they would be hidden. **Round pale spots**: single bright rays, of glint or foam, spread to discs by the coarse passes of an unfinished picture; the same discs on sea-breeze shrank to small whitecaps when it filled. Both read from the picture and the code, not proven.
 4. **Dots in the glare**: half of the pixels had no ray yet, which gives the checkered pattern. Under it the short waves do lie in too regular rows; that part is a true fault and still open.
 
@@ -48,7 +49,7 @@ Right: clear shallow water, green over the ledges below, glint of a low star to 
 
 Worse, largest first:
 
-1. The basalt columns of the foreground are missing. Only the far ones on the skyline stand. Cause not yet known.
+1. The basalt columns of the foreground are missing. Only the far ones on the skyline stand. Cause found since, see above.
 2. A dark green sheet lies over the land on the left: water where the original has dry rock. It may come from the first fault.
 3. Low, warm, dim light where the original has a clear blue day.
 4. The glint is a woven pattern; the waves lie in too regular rows.
