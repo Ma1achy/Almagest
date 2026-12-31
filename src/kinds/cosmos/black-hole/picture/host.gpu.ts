@@ -2,17 +2,17 @@ import { len, scale, sub, type Vector3 } from '../../../../core/math/vec';
 import { Table } from '../../../../core/memory/table';
 import { attempt, succeeded, type Result } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
-import { cameraFocalPx, cameraViewKey } from '../../../../engine/render/camera/flight/state';
+import { cameraFocalPx } from '../../../../engine/render/camera/flight/state';
 import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
 import type { Lease } from '../../../../engine/render/gpu/lease.gpu';
 import { compiled, computePipeline, type PipelineFault } from '../../../../engine/render/gpu/pipelines.gpu';
-import { mergeHitGrid } from '../../../../engine/render/light/hit-grids';
+import { mergeHitGrid, sameSight, type GridSight } from '../../../../engine/render/light/hit-grids';
 import { HEATS, planckRows } from '../../../../engine/render/light/lens/sky/planck-rows';
 import { bandRadiance } from '../../../../engine/render/light/planck-table';
 import { channelsOf, type Channels } from '../../../../engine/render/picture/bands';
 import type { LightScene, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
 import { sight, type Sight } from '../../../../engine/render/picture/projection';
-import { paths } from '../../../../engine/simulate/light/lens/path/paths';
+import { paths } from '../../../../core/physics/light/bent-paths';
 import type { Answer } from '../../../../universe/address/faces';
 import { seconds } from '../../../../universe/time/clock';
 import type { DiscTables } from '../core';
@@ -63,9 +63,10 @@ class HolePicture implements Host<FlatFrame> {
   private making = '';
   private tableFault = '';
   private pathsOf = 0;
-  private grid?: { readonly key: string; readonly address: string; readonly grid: SurfaceHitGrid };
-  private standing = '';
-  private computed = '';
+  private grid?: { readonly key: string; readonly sight: GridSight; readonly address: string; readonly grid: SurfaceHitGrid };
+  private standing?: GridSight;
+  private computed?: { readonly key: string; readonly sight: GridSight };
+  private reads = 0;
   private mapping = false;
   private gone = false;
   private wake?: () => void;
@@ -153,11 +154,11 @@ class HolePicture implements Host<FlatFrame> {
 
   prepare(frame: FlatFrame): boolean {
     this.drawnRows = 0;
-    this.standing = '';
+    this.standing = undefined;
     const { camera, points } = frame, chosen = this.nearest(frame);
     if (!points || !chosen) return false;
     if (frame.surface?.wake) this.wake = () => frame.surface!.wake();
-    const { hole, centreM } = chosen, { disc } = hole, { width, height } = camera, focalPx = cameraFocalPx(camera), unitM = gravityM(disc.massSun);
+    const { hole, centreM, sight: seenFrom } = chosen, { disc } = hole, { width, height } = camera, focalPx = cameraFocalPx(camera), unitM = gravityM(disc.massSun);
     const r = len(centreM) / unitM, window = windowOf(centreM, reachRg(disc) * unitM, focalPx, width, height);
     if (r < 3 || !window || reachRg(disc) / r * focalPx < LEAST_DISC_PX) return false;
     const channels = channelsOf(points.light.bands), fed = disc.state === 'torn', pipes = this.pipesFor(fed), made = this.tablesFor(disc);
@@ -165,15 +166,16 @@ class HolePicture implements Host<FlatFrame> {
     if (this.tableFault) return this.fault(frame, 'The numbers of a black hole could not be made. ' + this.tableFault);
     if (!pipes || !made) return false;
     if (!pipes.ok) return this.fault(frame, pipes.error.message);
-    const key = [made.key, hole.address, hole.moment, centreM.join(), cameraViewKey(camera), width, height, points.light.revision].join('/');
-    this.standing = key;
+    const key = [made.key, hole.address, hole.moment, points.light.revision].join('/'), axes = [0, 1, 2].flatMap(k => seenFrom.camera(hole.axes.slice(3 * k, 3 * k + 3) as Vector3));
+    const sightNow: GridSight = { width, height, focalPx, ways: [...scale(centreM, 1 / len(centreM)), ...axes], distancesM: [len(centreM)] };
+    this.standing = sightNow;
     this.drawnRows = 1;
-    if (this.computed === key) return true;
+    if (this.computed?.key === key && sameSight(this.computed.sight, sightNow)) return true;
     if (this.mapping) return false;
     const ran = attempt(() => { this.draws(pipes.value, made, chosen, window, channels.value, { width, height, focalPx, r, unitM, fed }); }, cause => ({ kind: 'gpu', cause } as const));
     if (!ran.ok) return this.fault(frame, 'A black hole could not be drawn. ' + String(ran.error.cause));
-    this.computed = key;
-    this.read(key, hole.address, width, height);
+    this.computed = { key, sight: sightNow };
+    this.read(key, sightNow, hole.address);
     return true;
   }
 
@@ -229,20 +231,21 @@ class HolePicture implements Host<FlatFrame> {
     pass.end();
   }
 
-  private read(key: string, address: string, width: number, height: number): void {
+  private read(key: string, sightThen: GridSight, address: string): void {
+    const { width, height } = sightThen;
     const back = this.held.get('Hole hits read')!;
     this.mapping = true;
     heard(back.mapAsync(GPUMapMode.READ, 0, width * height * HIT_BYTES).then(() => {
       if (this.gone) return;
       const data = new Float32Array(back.getMappedRange(0, width * height * HIT_BYTES).slice(0));
       back.unmap();
-      this.grid = { key, address, grid: { width, height, data } };
+      this.grid = { key: [key, ++this.reads].join('#'), sight: sightThen, address, grid: { width, height, data } };
     }).finally(() => { this.mapping = false; this.wake?.(); }), 'The light of a black hole could not be read back');
   }
 
   giveLight(_: FlatFrame, scene: LightScene): Answer<void> {
-    const { grid } = this;
-    if (grid && grid.key === this.standing && grid.grid.width === scene.view.width && grid.grid.height === scene.view.height) mergeHitGrid(scene, grid.grid, [grid.address]);
+    const { grid, standing } = this;
+    if (grid && standing && sameSight(grid.sight, standing)) mergeHitGrid(scene, grid.grid, [grid.address]);
     return succeeded(undefined);
   }
 

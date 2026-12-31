@@ -11,12 +11,13 @@ import type { LightScene, SurfaceHitGrid } from '../../../../engine/render/pictu
 import { sight } from '../../../../engine/render/picture/projection';
 import type { BodySpace } from '../../../../engine/render/volume/scene/bodies';
 import { PIECES_A_PASS, ThreadRows } from '../corona/threads/rows';
-import { mergeHitGrid } from '../../../../engine/render/light/hit-grids';
+import { mergeHitGrid, sameSight, type GridSight } from '../../../../engine/render/light/hit-grids';
 import { StarTableCache } from './cache';
 import {
   addStarLampsAndFallback,
   daylightWhiteBalance,
   packStars,
+  STAR_HEADER_VEC4S,
   starComposeUniformWords,
   type PackedStars,
   type StarInput,
@@ -139,6 +140,11 @@ function contentOf({ headers, tables, starCount, threadPass }: PackedStars): str
   return [starCount, tables.length, hash >>> 0, ...threads].join('.');
 }
 
+function sightOf({ headers, starCount, width, height, focalPx }: PackedStars): GridSight {
+  const words = STAR_HEADER_VEC4S * 4, slots = Array.from({ length: starCount }, (_, slot) => headers.subarray(slot * words, (slot + 1) * words));
+  return { width, height, focalPx, ways: slots.flatMap(row => [0, 12, 16, 20].flatMap(at => [...row.subarray(at, at + 3)])), distancesM: slots.map(row => row[3]!) };
+}
+
 type Composer = { readonly families: readonly string[]; made?: Result<GPUComputePipeline, PipelineFault> };
 
 function buildComposer(device: GPUDevice, layout: GPUBindGroupLayout, families: ReturnType<typeof starFamilies>) {
@@ -162,7 +168,7 @@ class StarPictureHost implements Host<FlatFrame> {
   readonly reusable = true;
   readonly chipMs = null;
   drawnRows = 0;
-  private standing = '';
+  private standing?: GridSight;
   private computed = '';
   get surfaceRevision(): string { return this.cachedHits?.key ?? ''; }
 
@@ -183,7 +189,7 @@ class StarPictureHost implements Host<FlatFrame> {
   private builtWebKey = '';
   private mapping = false;
   private destroyed = false;
-  private cachedHits?: { readonly key: string; readonly grid: SurfaceHitGrid; readonly addresses: readonly string[] };
+  private cachedHits?: { readonly key: string; readonly sight: GridSight; readonly grid: SurfaceHitGrid; readonly addresses: readonly string[] };
   private lastWidth = 0;
   private lastHeight = 0;
   private lastWb: readonly [number, number, number] = [1, 1, 1];
@@ -510,7 +516,7 @@ class StarPictureHost implements Host<FlatFrame> {
 
   prepare(frame: FlatFrame): boolean {
     this.drawnRows = 0;
-    this.standing = '';
+    this.standing = undefined;
     const { ready } = this;
     if (ready && !ready.ok) return this.fault(frame, ready.error.message);
     const { points, camera } = frame;
@@ -529,7 +535,8 @@ class StarPictureHost implements Host<FlatFrame> {
     if (!packed.ok) return this.fault(frame, packed.error.kind === 'outside-law' ? packed.error.says : 'Could not pack stars.');
     if (!packed.value.starCount) return false;
     const key = [cameraViewKey(camera), points.light.revision, contentOf(packed.value)].join('/');
-    this.standing = key;
+    const sightNow = sightOf(packed.value);
+    this.standing = sightNow;
 
     if (!ready) { this.build(); return false; }
     if (this.computed === key && this.hitsBuf) { this.drawnRows = packed.value.starCount; return true; }
@@ -601,7 +608,7 @@ class StarPictureHost implements Host<FlatFrame> {
           if (this.destroyed) return;
           const copy = new Float32Array(buf.getMappedRange().slice(0));
           buf.unmap();
-          this.cachedHits = { key, grid: { width: w, height: h, data: copy }, addresses };
+          this.cachedHits = { key, sight: sightNow, grid: { width: w, height: h, data: copy }, addresses };
           this.wakeCallback?.();
         }).finally(() => {
           this.mapping = false;
@@ -617,7 +624,7 @@ class StarPictureHost implements Host<FlatFrame> {
   giveLight(frame: FlatFrame, scene: LightScene, channels: Channels): Answer<void> {
     const inputs = this.collectInputs(frame, address => scene.emitterId(address));
     if (!inputs.length) return succeeded(undefined);
-    const matched = this.cachedHits && this.cachedHits.key === this.standing
+    const matched = this.cachedHits && !!this.standing && sameSight(this.cachedHits.sight, this.standing)
       && this.cachedHits.grid.width === scene.view.width
       && this.cachedHits.grid.height === scene.view.height;
     if (matched) {

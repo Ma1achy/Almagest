@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Vector3 } from '../../../../../src/core/math/vec';
 import { hitsCode, marchCode } from '../../../../../src/kinds/cosmos/black-hole/picture/code';
+import { sameSight } from '../../../../../src/engine/render/light/hit-grids';
 import { eyeOf, windowOf } from '../../../../../src/kinds/cosmos/black-hole/picture/window';
 import { reachRg, SHADOW_RG } from '../../../../../src/kinds/cosmos/black-hole/index';
 import { designNamed } from '../../../../../src/session/worlds/design';
@@ -37,4 +38,12 @@ it('sets the designed holes at the distance and height of their originals', () =
   expect(Math.asin(height) * 180 / Math.PI).toBeCloseTo(5, 6);
   expect(fov).toBeCloseTo(28.1, 1);
   expect(reachRg(disc)).toBe(39);
+});
+
+it('keeps a drawn hole when only the rounding of its frame changes, and draws it anew when the eye moves', () => {
+  const sight = { width: 480, height: 270, focalPx: 540, ways: [0, 0, -1], distancesM: [4e15] };
+  expect(sameSight(sight, { ...sight, ways: [1e-9, 0, -1], distancesM: [4.00000001e15] })).toBe(true);
+  expect(sameSight(sight, { ...sight, ways: [1e-3, 0, -1] })).toBe(false);
+  expect(sameSight(sight, { ...sight, distancesM: [3.99e15] })).toBe(false);
+  expect(sameSight(sight, { ...sight, width: 960 })).toBe(false);
 });

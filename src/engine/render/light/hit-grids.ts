@@ -64,3 +64,13 @@ export function mergeHitGrid(
   }
   scene.surfaceHits = { width, height, data: merged };
 }
+
+export interface GridSight { readonly width: number; readonly height: number; readonly focalPx: number; readonly ways: readonly number[]; readonly distancesM: readonly number[] }
+
+// source: OURS, less than a quarter of a pixel and a tenth of a per mille nearer is the same picture, in whatever frame the eye stands
+const MOVED_PX = .25, MOVED_SHARE = 1e-4;
+export function sameSight(a: GridSight, b: GridSight): boolean {
+  return a.width === b.width && a.height === b.height && a.focalPx === b.focalPx && a.ways.length === b.ways.length && a.distancesM.length === b.distancesM.length
+    && a.ways.every((way, i) => Math.abs(way - b.ways[i]!) * a.focalPx < MOVED_PX)
+    && a.distancesM.every((distanceM, i) => Math.abs(distanceM - b.distancesM[i]!) < MOVED_SHARE * distanceM);
+}

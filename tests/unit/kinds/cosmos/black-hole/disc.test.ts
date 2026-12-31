@@ -6,7 +6,7 @@ import { radiance } from '../../../../../src/core/physics/light/planck';
 import { fedHole } from '../../../../../src/engine/simulate/worlds/scene';
 import { hottest, makeTables, useCore } from '../../../../../src/kinds/cosmos/black-hole/index';
 import type { DiscTables } from '../../../../../src/kinds/cosmos/black-hole/core';
-import { paths } from '../../../../../src/engine/simulate/light/lens/path/paths';
+import { paths } from '../../../../../src/core/physics/light/bent-paths';
 import { bentTo } from '../../../../../src/engine/simulate/light/lens/bend';
 import { RayTable } from '../../../../../src/engine/simulate/light/lens/mass/table';
 import { tableDistance, turned } from '../../../../../src/kinds/cosmos/black-hole/disc/distance';
