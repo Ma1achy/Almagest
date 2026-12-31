@@ -30,6 +30,8 @@ const LEAST_PX = 1.5;
 const TRIANGLES_PER_PIXEL = 3, LEAST_TRIANGLES = 6.2e6;
 const SPREAD = [[-0.8, 0.14], [-0.4, 0.23], [0, 0.26], [0.4, 0.23], [0.8, 0.14]] as const, ALONE = [[0, 1]] as const;
 const MOST_THINGS = 4096, MOST_PLACED = 120_000;
+// source: OURS, a form is asked for by the pixels by which what stands there is off, told ever less finely towards this many, and by a tenth of them beside the picture
+const MOST_LACK_PX = 16, BESIDE = 0.1;
 const TAKE_BYTES = 8 << 20;
 const PIECES_AHEAD = 1.6, PIECES_LATE = 2.2;
 
@@ -165,8 +167,8 @@ export class SolidGather {
       if (!kind.jobs) continue;
       kinds.add(kind);
       const at = (distM: number) => levelAt(errors, this.errorPx * Math.max(distM, NEAR_M) / (focalPx * scale));
-      const wide = s.entry.reachM / Math.max(s.distM, NEAR_M), least = rungs?.reduce((m, r) => r.seen ? Math.min(m, r.distM) : m, Infinity) ?? s.distM;
-      const now = at(Number.isFinite(least) ? least : s.distM);
+      const least = rungs?.reduce((m, r) => r.seen ? Math.min(m, r.distM) : m, Infinity) ?? s.distM;
+      const nearest = Number.isFinite(least) ? least : s.distM, now = at(nearest);
       const first = levels.findIndex(level => level.needs.length);
       const want = (level: number, priority: number, shown: boolean) => {
         for (const use of levels[level]!.slots) {
@@ -177,15 +179,21 @@ export class SolidGather {
           jobs.ask(kind, use.job, inputOf(kind, use.job, form.data), priority);
         }
       };
-      if (first >= 0 && now >= first) want(first, (inPicture ? 2 : 1) + wide, inPicture);
+      const lack = (distM: number, level: number) => {
+        let drawn = level - 1;
+        while (drawn > 0 && !this.ready(form, drawn)) drawn--;
+        const px = Math.min(errors[Math.max(drawn, 0)]!, s.entry.reachM / scale) * scale * focalPx / Math.max(distM, NEAR_M);
+        return (inPicture ? 1 : BESIDE) * px / (1 + px / MOST_LACK_PX);
+      };
+      if (first >= 0 && now >= first && (now === first || !this.ready(form, first))) want(first, lack(nearest, first), inPicture);
       if (rungs) {
         const asked = new Map<number, number>();
-        for (const { slot, distM, seen: copies, reachM } of rungs) if (copies) {
-          const level = this.slotLevel(form, near, slot, at(distM)) ?? first, share = reachM / (reachM + distM);
-          if (level > first) asked.set(level, Math.max(share, asked.get(level) ?? 0));
+        for (const { slot, distM, seen: copies } of rungs) if (copies) {
+          const level = this.slotLevel(form, near, slot, at(distM)) ?? first;
+          if (level > first) asked.set(level, Math.max(lack(distM, level), asked.get(level) ?? 0));
         }
-        for (const [level, share] of asked) want(level, share, true);
-      } else if (now > first) want(now, (inPicture ? 1 : 0.5) * wide / (1 + wide), inPicture);
+        for (const [level, px] of asked) want(level, px, true);
+      } else if (now > first) want(now, lack(nearest, now), inPicture);
       if (soonM < s.distM) want(at(soonM), 0.04, false);
       const farther = at(s.distM + 2 * s.entry.reachM);
       if (farther !== now && farther > first) want(farther, 0.04, false);

@@ -11,6 +11,7 @@ import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { INSTANCE_BIT, INSTANCE_WORDS } from '../../../../../src/engine/render/crowds/types';
 import { scenes } from '../../../../../src/kinds/life/tree/scenes';
 import { scenes as animals } from '../../../../../src/kinds/life/animal/scenes';
+import { bed } from '../../../../../src/kinds/life/herb/world';
 import { cornersOf, levelsOf } from '../../../../../src/engine/render/things/levels';
 import { sourceOfKind, WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
 
@@ -87,4 +88,17 @@ it('draws of a mesh no more corners than the level asks for', () => {
   const wood = WORLD_KINDS.find(k => k.id === 'far-wood')!, [, , coarse, , fine] = wood.levels, facts = new Map([['made', { index: 3612, corners: 0 }]]);
   expect([coarse, fine].map(level => cornersOf({ key: 'made', corners: level!.corners! }, facts))).toEqual([252, 3612]);
   expect(cornersOf({ key: 'made', corners: 0 }, facts)).toBe(3612);
+});
+
+it('asks first for what is off by most pixels: the fine form of a flower at the feet before the first form of one far off', () => {
+  const kind = WORLD_KINDS.find(k => k.id === 'herb')!, index = new ItemIndex(), asked: { job: string; data: string; px: number }[] = [];
+  const at = (n: number, plant: 'heliconia' | 'ginger', awayM: number) => bed(n, plant, { frame: 'site', offset: [0, 0, -awayM], turn: [0, 0, 0, 1] }, [[{ at: [0, 0, 0], turn: [0, 0, 0, 1], size: 1, form: 0, own: 0.5 }], [{ at: [0.4, 0, 0], turn: [0, 0, 0, 1], size: 1, form: 1, own: 0.5 }]], 60)!;
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [at(0, 'heliconia', 2.5), at(1, 'ginger', 50)]);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), ask = jobs.ask.bind(jobs);
+  jobs.ask = (source, job, data, px, ...rest) => { asked.push({ job, data: JSON.stringify(data), px }); return ask(source, job, data, px, ...rest); };
+  const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
+  new SolidGather(jobs, sourceOfKind).show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 480, height: 300 }, focalPx: 370, bands: visibleBands });
+  const most = (plant: string, job: RegExp) => Math.max(...asked.filter(a => a.data.includes(plant) && job.test(a.job)).map(a => a.px));
+  expect(most('heliconia', /mesh[34]/)).toBeGreaterThan(most('ginger', /./));
+  expect(most('ginger', /./)).toBeGreaterThan(0);
 });
