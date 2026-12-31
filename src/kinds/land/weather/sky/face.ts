@@ -1,6 +1,7 @@
 import { failed, succeeded } from '../../../../core/result';
 import { visibleBands } from '../../../../engine/render/matter/surface/answers';
 import type { Clouds, SkySeen } from '../../../../engine/render/volume/clouds/gives';
+import type { VolumeBoundRecord } from '../../../../engine/render/volume/march/layout';
 import { packSkyVolumeBound } from '../../../../engine/render/volume/clouds/pack';
 import type { Waters } from '../../../../makers/land/waters/gives';
 import type { Weather } from '../../../../makers/land/weather/gives';
@@ -37,7 +38,7 @@ export function skyOf({ weather, waters, light, moment, dayS, gravityMS2 }: SkyC
     const hours = FIRST_HOUR + PATTERN_HOURS * window(moment, BigInt(PATTERN_HOURS * 3600) * SECOND).share;
     return succeeded(new SkyMaker(weatherCore.own(), { globe: globe.value, hours, spinRadS: 2 * Math.PI / dayS, gravityMS2 }));
   };
-  return (seen: SkySeen) => {
+  return (seen: SkySeen): Answer<VolumeBoundRecord | undefined> => {
     maker ??= open();
     if (!maker.ok) return maker;
     const beam = light.incident({ direction: seen.up, cellM: LIGHT_CELL_M, heightM: 0 }, visibleBands);
