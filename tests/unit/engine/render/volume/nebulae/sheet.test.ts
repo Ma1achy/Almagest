@@ -3,7 +3,7 @@ import { octDecode, octWrap } from '../../../../../../src/makers/cosmos/galaxy/p
 import { rnd } from '../../../../../../src/makers/cosmos/galaxy/physics/planetary/shape';
 import { f32ToF16Bits } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { packShell, walkShell, type ShellMap } from '../../../../../../src/kinds/cosmos/remnant/reference';
-import type { MadeSheet } from '../../../../../../src/engine/render/volume/nebulae/sheet.gpu';
+import type { MadeMap } from '../../../../../../src/engine/render/volume/nebulae/maps.gpu';
 import type { SheetShape } from '../../../../../../src/engine/render/volume/nebulae/contract';
 import { lightRow, lightWords, shapeRow, shapeWords } from '../../../../../../src/engine/render/volume/nebulae/sheet-job';
 import { shellsLeftBy } from '../../../../../../src/makers/cosmos/galaxy/physics/remnant/left';
@@ -15,7 +15,7 @@ const waves = Array.from({ length: 24 }, (_, i) => ({ d: octDecode((i * .618) % 
 const folded = (d: readonly number[], share: (k: number) => number, s: number) => waves.reduce((sum, w) => sum + share(w.k) * Math.sin(w.k * (d[0]! * w.d[0] + d[1]! * w.d[1] + d[2]! * w.d[2]) + s * w.p), 0);
 const shell = packShell(N, d => ({ r: 1 + folded(d, k => .06 / k, 1), ha: Math.max(0, folded(d, k => k ** -.5, 3) + .3), o3: Math.max(0, folded(d, k => k ** -.5, 5) + .2) }), SLOPE);
 
-function packed({ levels, min, max }: ShellMap): MadeSheet {
+function packed({ levels, min, max }: ShellMap): MadeMap {
   const halves = new Uint16Array(2 * (shapeWords(N) + lightWords(N))), light = 2 * shapeWords(N);
   let down = 0;
   for (const [l, { n, data }] of levels.entries()) {

@@ -3,8 +3,7 @@ import { broken } from '../../../core/result';
 import type { WorldLevel, Cell } from '../../../engine/render/level/world';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import { OPEN_PX } from '../../../engine/render/level/galaxies';
-import { groundDesignNames } from './ground';
-import { designNamed, sceneOfDesign } from './index';
+import { designNamed, designNames, designSystem, sceneOfDesign } from './index';
 
 export interface DesignBranch extends Cell {
   readonly designedSystem: BodyScene;
@@ -21,14 +20,15 @@ export function designBranches(galaxies: WorldLevel<Cell>, supplied?: ReadonlyMa
     *here(parent, eye) {
       yield* galaxies.here(parent, eye);
       if (parent !== eye) return;
-      for (const name of groundDesignNames) {
+      const visited = [...supplied?.keys() ?? []].flatMap(key => designSystem(key)?.scene.frame.parent!.id ?? []);
+      for (const name of new Set([...designNames, ...visited])) {
         const design = designNamed(name);
-        if (!design) broken('A listed ground design has a record');
-        const visited = supplied?.get(design.scene.frame.id), frame = visited?.frame ?? design.scene.frame;
+        if (!design) broken('A listed design has a record');
+        const shown = supplied?.get(design.scene.frame.id), frame = shown?.frame ?? design.scene.frame;
         const distanceM = Math.hypot(...convert(eye.at, frame).offset);
         if (frame.radius * eye.focalPx <= OPEN_PX * distanceM) continue;
         const galaxy = frame.parent!;
-        yield { address: name, pictureKey: name, distanceM, designedSystem: visited ?? sceneOfDesign(design, eye.time),
+        yield { address: name, pictureKey: name, distanceM, designedSystem: shown ?? sceneOfDesign(design, eye.time),
           standing: () => ({ is: 'ready' as const, frame: galaxy, position: [0, 0, 0] as Vec3 }) } satisfies DesignBranch;
       }
     },

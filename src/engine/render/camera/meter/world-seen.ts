@@ -6,11 +6,12 @@ import type { FlightFrames } from '../../../../core/physics/frames/flight';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { bandRedshift } from '../../../../makers/cosmos/galaxy/spectrum/observation-key';
 import { channelBands } from '../../../../makers/cosmos/galaxy/spectrum/spectra';
-import type { BodyScene } from '../../../simulate/worlds/scene';
+import type { BodyScene, Sphere } from '../../../simulate/worlds/scene';
+import { gravityM } from '../../../../universe/systems/stars/feeding/hole-disc';
 import { cameraFocalPx, cameraPlace, type CameraState } from '../flight/state';
 import { viewAxes } from '../flight/view-axes';
 import type { Look } from '../graph/looks';
-import { besideLook, cardLight, groundShare, lookIn, worldMeter, worldShare } from './scene-exposure';
+import { besideLook, cardLight, groundShare, lookIn, shines, shiningLook, worldMeter, worldShare } from './scene-exposure';
 
 export interface WorldSeen {
   readonly own?: Look;
@@ -24,13 +25,16 @@ export interface WorldSeen {
   readonly system: boolean;
 }
 
-function worldsFromEye(scene: BodyScene, camera: CameraState, frames: FlightFrames) {
+const isLit = ({ albedo }: Sphere) => albedo !== undefined;
+const bodyRadiusM = ({ hole, radiusM }: Sphere) => hole ? Math.max(radiusM, hole.disc.outerRg * gravityM(hole.disc.massSun)) : radiusM;
+
+function bodiesFromEye(scene: BodyScene, camera: CameraState, frames: FlightFrames) {
   // source: e0d9805e3 src/engine/body/frame.ts, the metres of a system are too coarse close to a sphere
   const at = cameraPlace(camera, frames), home = sameFrame(commonFrame(at.frame, scene.frame), scene.frame) ? at.frame : scene.frame;
   const eye = convert(at, home).offset, axes = viewAxes(camera, frames, home);
-  return scene.spheres.filter(({ albedo }) => albedo !== undefined).map(({ position, radiusM }) => {
-    const centre = convert(positionAt(scene.frame, position), home).offset, way = each(i => (centre[i]! - eye[i]!) / 1e3);
-    return { eyeKm: each(i => dot(axes[i]!, way)), radiusKm: radiusM / 1e3 };
+  return scene.spheres.filter(sphere => isLit(sphere) || shines(sphere)).map(sphere => {
+    const centre = convert(positionAt(scene.frame, sphere.position), home).offset, way = each(i => (centre[i]! - eye[i]!) / 1e3);
+    return { eyeKm: each(i => dot(axes[i]!, way)), radiusKm: bodyRadiusM(sphere) / 1e3, lit: isLit(sphere) };
   });
 }
 
@@ -55,15 +59,17 @@ export function worldAwaited(scene: BodyScene, camera: CameraState, frames: Flig
 
 export function worldFills(scene: BodyScene, camera: CameraState, frames: FlightFrames): boolean {
   const { half, high } = viewOf(camera);
-  return worldShare(worldsFromEye(scene, camera, frames), half, high) > 0;
+  return worldShare(bodiesFromEye(scene, camera, frames).filter(body => body.lit), half, high) > 0;
 }
 
 export function worldSeen(scene: BodyScene | null, obs: ObsState, camera: CameraState, frames: FlightFrames): WorldSeen {
-  const bands = { channels: channelBands(obs), z: bandRedshift(obs) }, beside = besideLook(scene, obs, bands), own = lookIn(scene, obs, bands), { half, high } = viewOf(camera);
-  const worlds = scene && beside ? worldsFromEye(scene, camera, frames) : [];
+  const bands = { channels: channelBands(obs), z: bandRedshift(obs) }, own = lookIn(scene, obs, bands), { half, high } = viewOf(camera);
+  const lit = besideLook(scene, obs, bands), shining = scene ? shiningLook(scene, obs) : undefined;
+  const bodies = scene && (lit ?? shining) ? bodiesFromEye(scene, camera, frames) : [], worlds = lit ? bodies.filter(body => body.lit) : [];
+  const share = worldShare(shining ? bodies : worlds, half, high), beside = lit ?? (share > 0 ? shining : undefined);
   return {
     own, beside, system: !!scene && !obs.exposeForGalaxy, meter: worldMeter(scene, beside ?? own, bands, obs.displayGainMult),
-    share: worldShare(worlds, half, high), ground: groundShare(worlds, half, high),
+    share, ground: groundShare(worlds, half, high),
     ...worlds.length && scene ? nearestLit(scene, camera, frames) : { mean: 0, sunUp: 0 },
   };
 }

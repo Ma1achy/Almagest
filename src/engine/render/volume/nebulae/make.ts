@@ -1,7 +1,5 @@
 import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { STIR_N } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/stir';
-import { drawNebula } from '../../../../makers/cosmos/galaxy/physics/planetary/shape';
-import { pnTexels } from '../../../../makers/cosmos/galaxy/physics/planetary/texels';
 import { STIR_TEXELS, STIR_TILES, stirSteps } from '../tree/stir';
 import { deathOf, shellChildren, shellsLeftBy } from '../../../../makers/cosmos/galaxy/physics/remnant/left';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
@@ -10,10 +8,8 @@ import { octWrap } from '../../../../makers/cosmos/galaxy/physics/nebular/region
 import { frontOf, type FrontAsk } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front/ask';
 import { HiiChannel as Hii, packFrontMap } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/front/map';
 import { f32ToF16Bits } from '../../../../makers/cosmos/galaxy/types';
-import { NEBULA_FORM, type FilledShape, type FrontShape, type Mapped, type Words } from './contract';
+import { NEBULA_FORM, type FrontShape, type Mapped, type Words } from './contract';
 
-export interface FilledAsk { readonly seed: number; readonly n: number; readonly m: number }
-export interface FilledMade { readonly map: Mapped<FilledShape>; readonly helium: number }
 export interface StirMade { readonly words: Words }
 
 // source: shaders/front.wgsl HiiTexel
@@ -24,11 +20,6 @@ const wordsOf = (...parts: readonly Uint16Array[]) => {
   for (const part of parts) { halves.set(part, at); at += part.length; }
   return new Uint32Array(halves.buffer);
 };
-
-export function makeFilled({ seed, n, m }: FilledAsk): FilledMade {
-  const { texels, coarse, rOutPc, rmsPc, helium } = pnTexels(seed, n, m), { radiusPc } = drawNebula(seed);
-  return { map: { form: NEBULA_FORM.filled, texels: wordsOf(texels, coarse), n, m, coarse: coarse.length > 0, reach: rOutPc / radiusPc, rms: rmsPc / radiusPc }, helium };
-}
 
 export function makeFront(ask: FrontAsk, n: number): Mapped<FrontShape> {
   const front = frontOf(ask, n), { levels, meanR, maxR } = packFrontMap(front), width = 3 * n / 2 + 4, layer = width * (n + 6), halves = new Uint16Array(2 * 4 * layer);

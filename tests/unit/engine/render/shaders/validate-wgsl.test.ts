@@ -39,9 +39,9 @@ it('finds no reserved word in the shaders written inside code files', () => {
 
 it('refuses mixed signs without parentheses, as browsers do', () => {
   const law = (value: string) => `fn law(a: u32, b: u32) -> u32 { return ${value}; }`;
-  expect(validate(law('a >> b & 1u')).stderr).toContain('needs parentheses');
+  expect(validate(law('a >> b & 1u')).stderr).toContain('Put parentheses');
   expect(validate(law('(a >> b) & 1u')).stderr).toBe('');
-  expect(validate(law('select(a, b, a > 1u || b > 1u && a > b)')).stderr).toContain('needs parentheses');
+  expect(validate(law('select(a, b, a > 1u || b > 1u && a > b)')).stderr).toContain('Put parentheses');
   expect(validate(law('select(a, b, a > 1u || (b > 1u && a > b))')).stderr).toBe('');
 });
 
