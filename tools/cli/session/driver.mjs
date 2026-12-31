@@ -134,7 +134,7 @@ async function shotVisit(ask) {
     size: flags.size ?? setup.size, march: flags.march } };
   const visit = await start(open);
   try {
-    await visit.run(shotFlight(shot, flags.within));
+    await visit.run(shotFlight(shot, flags.within, true));
     return { ...visit, run: async () => {
       const picture = await visit.run({ name: 'look', args: [], flags: { ...captureFlags, settled: true } });
       return { ...picture, shot: name, old: shot.old };
