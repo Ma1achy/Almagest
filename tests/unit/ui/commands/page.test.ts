@@ -16,10 +16,11 @@ import { visit } from '../../session/visit';
 vi.mock('../../../../src/session/web/reach', async original => ({ ...await original<typeof import('../../../../src/session/web/reach')>(), REACH: [0, 0, 0, 0, 0, 1, 1] }));
 vi.mock('../../../../src/kinds/shared/registry/world', async original => {
   const { cellMiddle } = await import('../../../../src/engine/run/things/place');
-  const post = { id: 'post', wanted: () => ({}), reachM: () => 3, heightM: () => 3, fields: { reads: ['land.height'] }, place: { layers: [{ cellM: 100, reachM: 250 }],
+  const { template, greyBall } = await import('../../../../src/kinds/shared/template/world');
+  const post = { ...template, id: 'post', wanted: () => ({}), fields: { reads: ['land.height'] }, place: { layers: [{ cellM: 100, reachM: 250 }],
     *items(ctx: PlaceContext, cell: Cell) {
       const { id, radiusM } = ctx.body!, dir = cellMiddle(cell, radiusM).dir, r = radiusM + ctx.fields.at('land.height', { body: id, dir, radiusM });
-      yield { n: 0, place: { frame: cell.frame, offset: dir.map(x => x * r), turn: [0, 0, 0, 1] }, data: {} };
+      yield { n: 0, place: { frame: cell.frame, offset: dir.map(x => x * r), turn: [0, 0, 0, 1] }, data: greyBall(1.5) };
     } } };
   return { ...await original<typeof import('../../../../src/kinds/shared/registry/world')>(), WORLD_KINDS: [post] };
 });

@@ -6,6 +6,7 @@ import { starDesignNames } from '../../../../src/session/worlds/design/star';
 import { flightTarget } from '../../../../src/session/flight/address';
 import { LAND_VIEWS } from '../../../../src/kinds/land/planet/land/views';
 import { NONE } from '../../../../src/universe/common';
+import { catalogueAddress } from '../../../../src/universe/catalogue/address';
 import { placeParts } from '../../../../src/universe/address/place-key';
 
 it('opens every land design both by name and its full world address without catalogue faces', async () => {
@@ -36,6 +37,7 @@ it('gives each supplied reference picture a source and a resolved address or mis
     expect(name + '/', name).toContain(shot.old.replace(/\.(png|jpg)$/, '/'));
     if (shot.reason) continue;
     const galaxy = shot.address?.split('>')[0] ?? '';
+    if (catalogueAddress(galaxy).ok) { expect(isUniverse(shot.seed), name).toBe(true); continue; }
     expect(designNamed(galaxy), name).toMatchObject({ address: shot.address, seed: shot.seed });
   }
 });
@@ -78,7 +80,7 @@ it('reads designed ground height from the same made surface and identifies missi
   await expect(designedFace('ages', absent, take).of(asked)).resolves.toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
 });
 
-it('opens a registered design under the galaxy level even before flight visits it', async () => {
+it('opens a visited design under the galaxy level, and makes none of the others for it', async () => {
   const [{ designBranches, isDesignBranch }, { designNamed }, { positionAt }, { bareCamera }] = await Promise.all([
     import('../../../../src/session/worlds/design/branches'), import('../../../../src/session/worlds/design'),
     import('../../../../src/core/physics/frames/coordinates'), import('../../../../src/session/flight/galaxy-eye'),
@@ -89,8 +91,9 @@ it('opens a registered design under the galaxy level even before flight visits i
   const at = positionAt(frame, design.scene.look!.eye);
   const eye = { address: '10/273/448/247/0', seed: 123, time: 0n, camera: bareCamera(64, 48),
     frames: { scene, known: [scene] }, at, sceneOffset: [0, 0, 0] as [number, number, number], focalPx: 50 };
-  const branches = designBranches({ here: () => [], size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }), children: () => [], flat: () => {} });
-  const branch = [...branches.here(eye, eye)].find(cell => cell.address === 'mars-ground');
+  const branches = designBranches({ here: () => [], size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }), children: () => [], flat: () => {} }, new Map([[frame.id, design.scene]]));
+  const [branch, ...others] = branches.here(eye, eye);
+  expect(others).toEqual([]);
   expect(branch).toBeDefined();
   expect(branches.children(branch!, eye)).toEqual(['stars']);
   expect(isDesignBranch(branch!) && branch!.standing!().frame.id).toBe('mars-ground');

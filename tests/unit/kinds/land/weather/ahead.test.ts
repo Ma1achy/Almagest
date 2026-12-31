@@ -53,7 +53,9 @@ it('queues each dated box once, rejects stale results and reports crew failures'
 it('shows the brick made before in a place until the new one there has come, and keeps a good one before a failed one', async () => {
   let turn = 0;
   const jobs = new Jobs({ size: 1, stop() {}, run: async () => { if (++turn === 2) throw new Error('lost hand'); return { result: { ok: true, value: undefined }, fillMs: turn }; } });
-  const ahead = bricksAhead(universe, jobs, () => {}), need = (side: number) => ahead.need('cell', address, moment, { ...box, side }, 2), done = () => new Promise(go => setTimeout(go, 20));
+  let told = 0;
+  const ahead = bricksAhead(universe, jobs, () => { told++; }), need = (side: number) => ahead.need('cell', address, moment, { ...box, side }, 2);
+  const done = () => { const before = told; return vi.waitFor(() => { expect(told).toBeGreaterThan(before); }); };
   expect(need(1)).toBeUndefined();
   await done();
   expect(need(1)?.fillMs).toBe(1);

@@ -2,6 +2,9 @@
 fn made_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn made_v(o: u32) -> vec3f { return vec3f(made_f(o), made_f(o + 1u), made_f(o + 2u)); }
 
+// source: OURS, a plain box wider than this is seen as a box and not as what it stands for
+const BOX_MOST_PX = 6.0;
+
 struct Spot { x: vec3f, y: vec3f, z: vec3f, at: vec3f }
 fn made_spot(piece: u32) -> Spot { return Spot(made_v(piece + SPOT_X), made_v(piece + SPOT_Y), made_v(piece + SPOT_Z), made_v(piece + SPOT_AT)); }
 fn made_put(s: Spot, p: vec3f) -> vec3f { return s.x * p.x + s.y * p.y + s.z * p.z; }
@@ -31,6 +34,8 @@ fn made_still(it: Head, piece: u32, v: u32) -> Vertex {
     var q = vec3f(far, a, b); var n = vec3f(far, 0.0, 0.0);
     if (face / 2u == 1u) { q = vec3f(b, far, a); n = vec3f(0.0, far, 0.0); } else if (face / 2u == 2u) { q = vec3f(a, b, far); n = vec3f(0.0, 0.0, far); }
     let low = made_v(it.row + BOX_LOW); let high = made_v(it.row + BOX_HIGH);
+    let middle = it.at + mat3x3f(it.x, it.y, it.z) * (made_put(s, 0.5 * (low + high)) + s.at);
+    if (length(made_put(s, high - low)) > BOX_MOST_PX * it.pixel * length(middle)) { return Vertex(s.at, vec3f(0.0, 0.0, 1.0), vec2f(0.0), which, 0.0, 0.0); }
     return Vertex(made_put(s, mix(low, high, 0.5 + 0.5 * q)) + s.at, made_side(s, n), vec2f(0.0), which, 0.0, 0.0);
   }
   let o = it.made + 19u * (v / 3u); let k = v % 3u;
@@ -70,9 +75,10 @@ fn made_built(it: Head, h: Hit, fp: f32, eye: vec3f) -> Matter {
   let flat_ = cross(e1, e2);
   var ng = made_side(s, flat_); if (dot(ng, d) > 0.0) { ng = -ng; }
   var n = made_side(s, unfolded(unpack2x16snorm(pool[o + 9u])) * (1.0 - u - w) + unfolded(unpack2x16snorm(pool[o + 10u])) * u + unfolded(unpack2x16snorm(pool[o + 11u])) * w);
-  if (dot(n, ng) < 0.0) { n = -n; }
+  let snapped = it.level < MADE_EXACT;
+  if (select(dot(n, ng) < 0.0, dot(n, d) > 0.0, snapped)) { n = -n; }
   let smooth_ = 1.0 - abs(dot(n, ng));
-  if (dot(n, d) > -0.02) { n = ng; }
+  if (dot(n, d) > -0.02) { n = select(ng, normalize(n - d * (dot(n, d) + 0.02)), snapped); }
   let a = vec2f(made_f(o + 12u), made_f(o + 13u)); let d1 = vec2f(made_f(o + 14u), made_f(o + 15u)) - a; let d2 = vec2f(made_f(o + 16u), made_f(o + 17u)) - a; let det = d1.x * d2.y - d2.x * d1.y;
   var tu = vec3f(0.0); var tv = vec3f(0.0);
   if (abs(det) > 1e-20) { tu = (e1 * d2.y - e2 * d1.y) / det; tv = (e2 * d1.x - e1 * d2.x) / det; }

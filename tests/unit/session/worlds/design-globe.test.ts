@@ -21,7 +21,7 @@ it('sets Jupiter in the sky of Europa through the world of the page, by the sun 
   const draw = () => {
     const out = new FlatScene();
     world.begin!(request);
-    const level = world.levels({ request, camera: undefined as never, bodies: scene }).giants!;
+    const level = world.levels({ request, camera: undefined as never, bodies: scene })['giant-planets']!;
     expect([...level.here(body(moon) as never, eye)]).toEqual([]);
     for (const cell of level.here(body(giant) as never, eye)) level.flat(cell, eye, out, 95, 0);
     return out;

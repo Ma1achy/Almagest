@@ -13,11 +13,13 @@ fn seenSoils(all: Soils) -> Soils {
   return Soils(all.low * vec4f(all.low >= least) * vec4f(above.low < vec4f(MOST_SOILS_SEEN)),
     all.high * vec4f(all.high >= least) * vec4f(above.high < vec4f(MOST_SOILS_SEEN)));
 }
+var<private> soilTone: f32 = 1.0;
 fn pageCover(rows: array<u32, 9>, p: SurfaceVertex) -> GroundCover {
   let pebbles = select(clamp(p.fields.z, 0.0, 1.0), 0.0, rows[8] == NO_ROW);
   var cover: GroundCover;
   cover.rows = rows;
   let soils = pageSoils(p);
+  soilTone = pageTone(p);
   let seen = seenSoils(Soils(select(soils.low, vec4f(0), vec4u(rows[0], rows[1], rows[2], rows[3]) == vec4u(NO_ROW)),
     select(soils.high, vec4f(0), vec4u(rows[4], rows[5], rows[6], rows[7]) == vec4u(NO_ROW))));
   let low = seen.low;

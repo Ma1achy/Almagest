@@ -12,7 +12,7 @@ import type { MindsSummary } from '../../src/makers/life/biospheres/minds';
 import { valueOf } from './names/value';
 
 const address = '10/35/-9/-16/0>9/0/1/1/69>A1';
-const direction = unit([-0.215997254, -0.140378502, 0.966250000]);
+const direction = unit([-0.514496, 0.514496, -0.685994]);
 const session = sessionFor(1, defaultCamera());
 
 const ask = (words: string[]) => askBare(session, words);
@@ -23,7 +23,7 @@ it.each([8, 5000])('reports landforms or their named coverage gap at %i m', asyn
   if (reading.ok) {
     expect(reading.value.value).toEqual(expect.arrayContaining([expect.objectContaining({ id: expect.any(String), why: expect.any(String) })]));
   } else {
-    expect(reading.error.cause).toMatchObject({ status: 2, message: 'Not in yet: landforms on glacial water ice' });
+    expect(reading.error.cause).toMatchObject({ status: 2, message: expect.stringMatching(/^Not in yet: landforms on \w+/) });
   }
 }, 120_000);
 

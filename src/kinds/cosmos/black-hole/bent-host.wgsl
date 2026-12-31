@@ -59,7 +59,7 @@ fn one(id: vec2u, d: vec3f) -> Ray1 {
 fn look(at: vec2f) -> vec3f { return normalize(view.fwd + view.pixel * (at.x * view.right + at.y * view.up)); }
 @compute @workgroup_size(8, 4)
 fn bent(@builtin(global_invocation_id) g: vec3u) {
-  let id = vec2u(g.x, g.y + view.first); if (id.x >= u32(view.w) || id.y >= u32(view.h)) { return; }
+  let id = vec2u(g.x + (view.first >> 16u), g.y + (view.first & 0xffffu)); if (id.x >= u32(view.w) || id.y >= u32(view.h)) { return; }
   let mid = vec2f(f32(id.x) + 0.5 - 0.5 * view.w, 0.5 * view.h - f32(id.y) - 0.5) + view.aside; let salt = view.frame * vec2u(7919u, 104729u);
   let first = one(id + salt, look(mid)); var o = first; let need = select(view.rays, first.need, view.rays <= 0.0);
   let count = clamp(need, 1.0, RAYS_MOST); let n = u32(ceil(count));

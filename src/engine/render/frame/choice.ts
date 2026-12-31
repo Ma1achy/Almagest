@@ -50,6 +50,7 @@ export interface BareRequest {
   litStars?: boolean;
   picture?: boolean;
   pictureBands?: import('../../../core/physics/light/emission/bands').Bands;
+  volumeBytes?: number;
   inquire?: Inquiry;
   inquiryId?: number;
   profile?: boolean;
