@@ -8,13 +8,19 @@ Code: `cloud/look-stars`.
 | brown-dwarf | 480x270, enlarged | Bands, swirls, polar oval and aurora stand where the original has them. Worse: stair steps at this small size. The hue is orange-red, not wine red: it follows from the star's temperature and broad sodium and potassium lines, while the original's was a tint set by hand from memory. |
 | sun-spots | 480x270, enlarged | The original's camera over a pair of spots. The spots are the newer irregular groups of stars-look-3: combed penumbrae, brown umbrae with bright dots, light bridges. Better than the original's two round spots. Worse: granules have less contrast. |
 | sun-low | 480x270, enlarged | Low over the Sun. The crimson fringe of spicules stands along the horizon, spots foreshorten with their threads, granules have dark lanes. Worse: the fringe is a little more purple than the original's, and the lanes are softer than its cracked pattern, which is closer to a real frame but less crisp. |
-| hole-thin-5 | 480x270, enlarged | Holds beside the original: thin sharp rings to the outer edge, whole photon ring, the same brightness, beaming and orange. Worse: stair steps of this small size (at 960x540 they are gone), the outermost gas a little darker, some grain where thin gas starts, no stars behind. The stars are placed where the bent paths show them, but beside this disc they are about a billion times too faint; the original laid them in at an exposure of their own. |
+| hole-thin-5 | 480x270, enlarged | Holds beside the original: fine rings to the outer edge, whole photon ring, brightness, beaming, orange, and now the stars bent round it. Worse: stair steps of this small size on the photon ring, and some dark grain where thin gas starts. |
+| hole-thin-30 | 480x270, enlarged | Holds beside the original in shape, light, colour and rings. Worse: a little softer (a quarter of the pixels), some grain in the lower left. |
 
 | petrova (arc and seam, no original in the image branches to lay beside them) | 480x270 | The Petrova line on the page for the first time: the whole line towards the planet, and the stretch where veils begin. The design itself is untouched. The views from between the veils run the software browser out of memory (9.7 GB) and are not drawn yet. |
 
 ## Why the hole was a smear
 
 Neither the rays of the disc, nor its stored detail, nor what is made of it: the disc came sharp out of its march. Its gas counts as see-through, and the shared picture averages the light of see-through hits between neighbours until each pixel has had its own ray. Gas that takes over half of the light behind it is now handed over as solid, and its own light stands in its own pixel at once.
+
+## The stars behind the hole, and its film
+
+The stars stand where their bent paths show them, two images each. Beside such a disc real stars are far too faint to see: as in the original they are laid in at an exposure of their own (their mean light 7.6 stops under middle grey). That is a free choice, not physics. So lifted, the brightest had more watts than a single float holds, which put black specks into the gas and upset the meter; they now stand just beyond the hole with the same light at the eye.
+The film is the original's own curve (contrast 1.2, warm light deepened by the power 1.6, 6.5% spread by the lens), no longer a fit to it.
 
 ## What stood in the way
 
