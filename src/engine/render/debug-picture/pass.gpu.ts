@@ -147,7 +147,6 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screen) this.screen.exact = on;
     this.redraw();
   }
-  /** The eye still gets used to the light of the picture. */
   get adapting() { return !!this.screenMode && !!this.instrument?.reading.look?.following; }
   get lightWaiting() { return this.marksOpening || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }

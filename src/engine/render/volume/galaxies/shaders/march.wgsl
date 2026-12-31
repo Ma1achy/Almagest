@@ -247,7 +247,7 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
     let foot = max(start * gal_rays[slot].pixel, GAL_LEAST_FOOT);
     let middle = o + d * (start + 0.5 * whole);
     let drawn = o + d * (start + jitter * whole);
-    let stars = galStarlight(base, colour, vec3f(drawn.xy, middle.z), foot, max(foot, whole * abs(d.z)), galFieldKeeps(gal_rays[slot].near, start + jitter * whole)) + gal_rays[slot].dark * galDarkMatter(base, middle);
+    let stars = galStarlight(base, colour, vec3f(drawn.xy, middle.z), foot, 1.0 - d.z * d.z, max(foot, whole * abs(d.z)), galFieldKeeps(gal_rays[slot].near, start + jitter * whole)) + gal_rays[slot].dark * galDarkMatter(base, middle);
     let young = gal_young_light;
     let grainy = (max(stars - young, vec3f(0.0)) * volume_store[colour + GALAXY_COLOUR_GRAIN_OLD].xyz + young * volume_store[colour + GALAXY_COLOUR_GRAIN_YOUNG].xyz) / (foot * foot);
     let haze = galHaloColumn(base, o + d * start, o + d * end, whole, jitter) / whole;

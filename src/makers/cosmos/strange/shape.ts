@@ -210,37 +210,6 @@ export function effectiveGravityVecMS2(
   return [-dPhiDx, -dPhiDy, -dPhiDz];
 }
 
-export function geometricNormalAt(figure: FigureSolution, direction: Readonly<Vector3>): Result<Vector3, StrangeFault> {
-  const length = len(direction);
-  if (!(length > 0 && Number.isFinite(length))) {
-    return failed({ kind: 'invalid-direction', direction: [direction[0], direction[1], direction[2]] });
-  }
-  const u = unit(direction, length);
-  if (figure.kind !== 'contact-binary') {
-    const nx = u[0] / (figure.axisXM * figure.axisXM);
-    const ny = u[1] / (figure.axisYM * figure.axisYM);
-    const nz = u[2] / (figure.axisZM * figure.axisZM);
-    return succeeded(unit([nx, ny, nz]));
-  }
-  const eps = 1e-4;
-  const refAxis: Vector3 = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-  const east = unit([refAxis[1] * u[2] - refAxis[2] * u[1], refAxis[2] * u[0] - refAxis[0] * u[2], refAxis[0] * u[1] - refAxis[1] * u[0]]);
-  const north: Vector3 = [u[1] * east[2] - u[2] * east[1], u[2] * east[0] - u[0] * east[2], u[0] * east[1] - u[1] * east[0]];
-  const r0 = surfaceRadiusAlong(figure, u);
-  const re = surfaceRadiusAlong(figure, unit(add(u, east, eps)));
-  const rn = surfaceRadiusAlong(figure, unit(add(u, north, eps)));
-  if (!r0.ok) return r0;
-  if (!re.ok) return re;
-  if (!rn.ok) return rn;
-  const p0 = scale(u, r0.value);
-  const pe = scale(unit(add(u, east, eps)), re.value);
-  const pn = scale(unit(add(u, north, eps)), rn.value);
-  const t1 = sub(pe, p0);
-  const t2 = sub(pn, p0);
-  const normal = unit([t1[1] * t2[2] - t1[2] * t2[1], t1[2] * t2[0] - t1[0] * t2[2], t1[0] * t2[1] - t1[1] * t2[0]]);
-  return succeeded(dot(normal, u) < 0 ? scale(normal, -1) : normal);
-}
-
 // source: molar mass weighted mean of dry atmosphere gases in kg/mol (IUPAC standard atomic weights)
 export function meanMolarMassKgMol(record: StrangeWorldRecord): number {
   const weights: Readonly<Record<string, number>> = {

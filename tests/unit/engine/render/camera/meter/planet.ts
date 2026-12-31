@@ -8,7 +8,8 @@ import { installLook } from '../../../../../../src/engine/render/camera/graph/id
 import type { LookId } from '../../../../../../src/engine/render/camera/graph/looks';
 import { displayLevels, lookLevel, meterWeights } from '../../../../../../src/engine/render/camera/observe/tone';
 import { METER_STATE_WORDS } from '../../../../../../src/engine/render/camera/developed/numbers';
-import { besideLook, worldMeter, worldShare } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
+import { besideLook, worldMeter } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
+import { worldShare } from '../../../../../../src/engine/render/camera/meter/share';
 import { meterSubject, type Subject } from '../../../../../../src/engine/render/camera/meter/subject';
 import { LAND_VIEWS, landScene } from '../../../../../../src/kinds/land/planet/land/views';
 import { channelBands } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';

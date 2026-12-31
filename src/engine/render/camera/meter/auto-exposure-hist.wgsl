@@ -109,7 +109,8 @@ fn display_levels() {
   if (wide) {
     aim[6] = visual_level(white/margin,margin);
     if (u_ae.world.x > 0. && (u32(u_ae.world.w)&4u) == 0u) {
-      let sun = max(sunlight(top+log2(CD_PER_NMGY)),u_ae.world_.y);
+      let of_day = select(top,log2(max(aim_world.y,1e-30)),(u32(u_ae.world.w)&8u) != 0u);
+      let sun = max(sunlight(of_day+log2(CD_PER_NMGY)),u_ae.world_.y);
       aim_world.x *= sun;
       let seen = visual_level(aim_world.y,1.);
       // source: OURS, on a dark ground the film is exposed as by day and its picture darkened, for in its toe the curve gives a dim stone more colour than it has
@@ -128,11 +129,56 @@ fn starlit(white: f32) -> f32 {
   return select(1.,1.-smoothstep(5.,8.,log2(max(white,1e-30))),wide_meter());
 }
 
+// source: OURS, a photographer's reading: the brightest matter over a real part of the frame keeps its detail, and what fills the frame stands two thirds up
+const REAL_PART = .007;
+const BODY_STOPS = 3.;
+// source: planet-surfaces curve, the light it shows at .93 and at .74 of white; .96 and .93 for what shines by itself
+const KEEPS_DETAIL = 1.7;
+const LAMP_KEEPS = 2.;
+const BODY_SHOWN = .5;
+const LAMP_SHOWN = 1.1;
+// source: ESTIMATE, log2 cd/m2 where the eye begins to take a surface for a lamp, and where it does wholly
+const LAMP_FROM = 15.;
+const LAMP_WHOLE = 23.;
+
+fn careful_light() -> f32 {
+  let base = select(192u,64u,sh_counts[255] > 0u);
+  var all = 0.;
+  var lit = 0.;
+  for (var i=0u; i<64u; i++) { let c = f32(sh_counts[base+i]); all += c; if (i > 0u) { lit += c; } }
+  let part = max(1.,min(REAL_PART*all,.25*lit));
+  var above = 0.;
+  var sum = 0.;
+  for (var k=0u; k<63u; k++) {
+    let c = min(f32(sh_counts[base+63u-k]),part-above);
+    if (c <= 0.) { continue; }
+    sum += c*seen_light(base,63u-k);
+    above += c;
+  }
+  let top = sum/max(above,1.);
+  var logs = 0.;
+  var kept = 0.;
+  for (var i=1u; i<64u; i++) {
+    let c = f32(sh_counts[base+i]);
+    let l = seen_light(base,i);
+    if (c > 0. && l > top-BODY_STOPS) { logs += c*l; kept += c; }
+  }
+  let body = logs/max(kept,1.);
+  let lamp = smoothstep(LAMP_FROM,LAMP_WHOLE,body+log2(CD_PER_NMGY));
+  return max(exp2(top)/mix(KEEPS_DETAIL,LAMP_KEEPS,lamp),exp2(body)/mix(BODY_SHOWN,LAMP_SHOWN,lamp));
+}
+
+fn seen_light(base: u32, i: u32) -> f32 {
+  if (base == 64u) { return bin_light(64u+i); }
+  return log2(u_ae.world.x)+.5*(world_start(i)+world_start(i+1u));
+}
+
 fn world_light() -> vec2f {
   let how = u32(u_ae.world.w);
   if ((how&4u) != 0u) { return vec2f(u_ae.world_.x,u_ae.world.x*u_ae.world.y/u_ae.world.z); }
   var lit = 0.;
   for (var i=1u; i<64u; i++) { lit += f32(sh_counts[192u+i]); }
+  if ((how&8u) != 0u && lit > 0.) { return vec2f(u_ae.world_.x,careful_light()/u_ae.world.z); }
   if (lit < 8.) {
     var all = 0.;
     for (var i=0u; i<64u; i++) { all += f32(sh_counts[64u+i]); }
@@ -149,10 +195,10 @@ fn world_light() -> vec2f {
     if (c > 0. && cum+c >= want) { stops = world_start(i)+clamp((want-cum)/c,0.,1.)*(world_start(i+1u)-world_start(i)); break; }
     cum += c;
   }
-  if (stops > .875) {
+  if (stops > 2.875) {
     var all = 0.;
     for (var i=0u; i<64u; i++) { all += f32(sh_counts[64u+i]); }
-    let own = max(exp2(level_percentile(1.-(1.-u_ae.world.y)*min(1.,4.*(lit+from_)/all),all)),1.8*u_ae.world.x);
+    let own = max(exp2(level_percentile(1.-(1.-u_ae.world.y)*min(1.,4.*(lit+from_)/all),all)),7.3*u_ae.world.x);
     return vec2f(u_ae.world_.x,own/u_ae.world.z);
   }
   return vec2f(u_ae.world_.x,exp2(stops)*u_ae.world.x/u_ae.world.z);
@@ -231,6 +277,13 @@ fn look_stretch(mean: f32) -> f32 {
 }
 
 fn sound(x: f32) -> bool { return ((bitcast<u32>(x)>>23u)&255u) != 255u; }
+
+fn visual_level(light: f32, margin: f32) -> f32 {
+  // source: OURS, the inner edge of a disc and hot stars outshine the face of the Sun, and scene-exposure.ts gives the light of what shines in view
+  let l = clamp(light, STARLIGHT, max(SUN_FACE, u_ae.world.x));
+  let ev = min(1., log2(l/STARLIGHT) / log2(DAYLIGHT/STARLIGHT));
+  return l * exp2(mix(log2(MOONLIGHT/STARLIGHT), log2(margin), ev));
+}
 
 @compute @workgroup_size(64)
 fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {

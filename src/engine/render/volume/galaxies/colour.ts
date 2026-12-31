@@ -3,13 +3,13 @@ import { kiloparsecCm, solarLuminosityErgS } from '../../../../core/physics/cons
 import {
   BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_QPAH, BAND_LUT_N_STAR, BAND_LUT_N_UMIN, BAND_LUT_N_Z, LUT_AGE,
 } from '../../../../makers/cosmos/galaxy/spectrum/band-table';
-import { compileBandLut } from '../../../../makers/cosmos/galaxy/spectrum/transport';
+import { bandTable } from '../../picture/band-table';
 import { resolveBandWavelengthsUm, type BandObservation } from '../../../../makers/cosmos/galaxy/spectrum/observation';
 import { NEBULA_LOG_AGE } from '../../../../makers/cosmos/galaxy/spectrum/emission/nebular';
 import { dustOptics } from '../../../../core/physics/light/spectrum/opacity';
 import { nuOfUm } from '../../../../core/physics/light/spectrum/domain';
 import sedTable from '../../../../generated/default_sed_v2.json';
-import type { GalaxyMixture } from './mixture';
+import { STAR_SHARE_FLOATS, type GalaxyMixture } from './mixture';
 import { escapeEstimate } from './escape';
 import { GALAXY_AGES, GALAXY_DUST_IR_ROWS, GALAXY_ESCAPE_HANDS, GALAXY_LIGHT_GROUPS, GALAXY_POPULATIONS, GalaxyColour } from './layout';
 
@@ -39,10 +39,11 @@ function between(lut: Float32Array, offset: number, count: number, value: number
   return [index, hi > lo ? clamp((value - lo) / (hi - lo), 0, 1) : 0];
 }
 
-function lightIn(lut: Float32Array, light: number, logAge: number, logZ: number, table = 0): [number, number, number, number] {
+function addLight(out: number[], lut: Float32Array, light: number, logAge: number, logZ: number, table = 0): number[] {
   const [age, a] = between(lut, LUT_AGE, BAND_LUT_N_AGE, logAge), [metal, z] = between(lut, 0, BAND_LUT_N_Z, logZ);
-  const at = (j: number, i: number, c: number) => lut[4 * (BAND_LUT_HEADER_VEC4S + table + (metal + j) * BAND_LUT_N_AGE + age + i) + c]!;
-  return [0, 1, 2, 3].map(c => light * ((1 - z) * ((1 - a) * at(0, 0, c) + a * at(0, 1, c)) + z * ((1 - a) * at(1, 0, c) + a * at(1, 1, c)))) as [number, number, number, number];
+  const poor = 4 * (BAND_LUT_HEADER_VEC4S + table + metal * BAND_LUT_N_AGE + age), rich = poor + 4 * BAND_LUT_N_AGE;
+  for (let c = 0; c < 4; c++) out[c]! += light * ((1 - z) * ((1 - a) * lut[poor + c]! + a * lut[poor + 4 + c]!) + z * ((1 - a) * lut[rich + c]! + a * lut[rich + 4 + c]!));
+  return out;
 }
 
 function dustIr(lut: Float32Array, whole: readonly number[]): Float32Array {
@@ -59,13 +60,12 @@ function dustIr(lut: Float32Array, whole: readonly number[]): Float32Array {
 }
 
 export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation, known?: KnownEscape): Float32Array {
-  const { lut, kExt } = compileBandLut(observed), restUm = resolveBandWavelengthsUm(observed).map(um => um / (1 + observed.redshiftZ));
+  const { lut, kExt } = bandTable(observed), restUm = resolveBandWavelengthsUm(observed).map(um => um / (1 + observed.redshiftZ));
   const grains = restUm.map(um => dustOptics(nuOfUm(um)));
   const populations = Array.from({ length: GALAXY_POPULATIONS }, () => [0, 0, 0, 0]);
-  for (const { population, light, logAge, logZ } of mixture.stars) {
-    lightIn(lut, light, logAge, logZ).forEach((x, c) => { populations[population]![c]! += x; });
-  }
-  const gas = (light: number) => lightIn(lut, light, NEBULA_LOG_AGE, 0).map((x, c) => x + lightIn(lut, light, NEBULA_LOG_AGE, 0, BAND_LUT_N_STAR)[c]!) as [number, number, number, number], hii = gas(mixture.hii), dig = gas(mixture.dig);
+  const { stars } = mixture;
+  for (let i = 0; i < stars.length; i += STAR_SHARE_FLOATS) addLight(populations[stars[i]!]!, lut, stars[i + 1]!, stars[i + 2]!, stars[i + 3]!);
+  const gas = (light: number) => addLight(addLight([0, 0, 0, 0], lut, light, NEBULA_LOG_AGE, 0), lut, light, NEBULA_LOG_AGE, 0, BAND_LUT_N_STAR) as [number, number, number, number], hii = gas(mixture.hii), dig = gas(mixture.dig);
   const whole = [0, 1, 2].map(c => populations.reduce((sum, row) => sum + row[c]!, 0) + hii[c]! + dig[c]!);
   const share = (row: ArrayLike<number>): number[] => [0, 1, 2].map(c => whole[c]! > 0 ? row[c]! / whole[c]! : 0);
   const rows = new Float32Array(4 * GALAXY_POPULATIONS), groups = new Float32Array(4 * GALAXY_LIGHT_GROUPS);

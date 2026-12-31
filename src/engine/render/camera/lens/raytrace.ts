@@ -226,24 +226,6 @@ export function traceOpticalPath(
   };
 }
 
-export function traceGhostRay(
-  surfaces: readonly LensSurface[],
-  bounceA: number,
-  bounceB: number,
-  originX: number,
-  originY: number,
-  originZ: number,
-  dirX: number,
-  dirY: number,
-  dirZ: number,
-  wavelengthNm: number,
-  stopRadiusMm: number,
-  sensorZOverrideMm?: number,
-): RayTraceHit {
-  const ctx = prepareRayTraceContext(surfaces, wavelengthNm, sensorZOverrideMm);
-  return traceGhostRayWithContext(ctx, bounceA, bounceB, originX, originY, originZ, dirX, dirY, dirZ, stopRadiusMm);
-}
-
 function focusInterceptZMm(
   surfaces: readonly LensSurface[],
   rayHeightMm: number,

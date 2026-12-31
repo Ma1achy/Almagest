@@ -9,14 +9,12 @@ import {
   evalRockBoulders,
   evalRockSolid,
   packRockSolidRecord,
-  rockFacets,
   rockGolombekCover,
   rockNoise2,
   rockNoise3,
   rockStratHeightM,
   rockSubpixelRoughness,
   rockSubpixelStoneCover,
-  rockWetFilmAlbedo,
   sampleRockSolid,
 } from '../../../../../../src/makers/land/terrain/rock-look/solid';
 
@@ -59,13 +57,6 @@ describe('rock-look unified WGSL solid law and generated TypeScript twin', () =>
     const farRough = rockSubpixelRoughness(0.65, 0.4, 0.6, 0.025, 0.8, 0.25);
     expect(farRough).toBeGreaterThan(nearRough);
     expect(farRough).toBeLessThanOrEqual(1.0);
-
-    const wet = rockWetFilmAlbedo([0.6, 0.3, 0.1], 1.0);
-    expect(wet[0]!).toBeCloseTo(0.4137, 2);
-    expect(wet[1]!).toBeCloseTo(0.1729, 2);
-    expect(wet[2]!).toBeCloseTo(0.0519, 2);
-    const dry = rockWetFilmAlbedo([0.6, 0.3, 0.1], 0.0);
-    expect(dry[0]!).toBeCloseTo(0.6, 5);
   });
 
   it.runIf(able)('matches real WGSL execution on emulated chip across columns, jointed blocks, and crag mass', () => {
@@ -120,7 +111,6 @@ describe('rock-look unified WGSL solid law and generated TypeScript twin', () =>
     expect(Math.sqrt(sum2 / samples)).toBeLessThan(1.30);
     expect(Math.sqrt(sum3 / samples)).toBeGreaterThan(0.75);
     expect(Math.sqrt(sum3 / samples)).toBeLessThan(1.30);
-    expect(Math.abs(rockFacets([-2.3, 1.7, 0.9], 0.8, 0.45, 77, 0.7))).toBeGreaterThan(0);
     const flat = rockStratHeightM([100, -50, 200], 0.25, 0.5, 0, 120, 42);
     const folded = rockStratHeightM([100, -50, 200], 0.25, 0.5, 18, 120, 42);
     expect(Math.abs(folded - flat)).toBeGreaterThan(1.0);

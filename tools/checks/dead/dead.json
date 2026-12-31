@@ -748,7 +748,6 @@
   {
     "reason": "Resolved nebulae would use stellar lifetimes, photon flux, winds and stirring to form shells.",
     "items": [
-      "export src/makers/cosmos/galaxy/physics/nebular/census.ts#firstComplexes",
       "export src/makers/cosmos/galaxy/physics/nebular/chain.ts#ionParameter",
       "export src/makers/cosmos/galaxy/physics/nebular/chain.ts#massOf",
       "export src/makers/cosmos/galaxy/physics/nebular/chain.ts#starKelvin",
@@ -857,7 +856,6 @@
       "export src/makers/land/terrain/landforms/water/channels/canyon.ts#migrate",
       "export src/makers/land/terrain/landforms/water/ice/glacier.ts#DRY",
       "export src/makers/land/terrain/landforms/scene.ts#floorMost",
-      "export src/makers/land/terrain/landforms/store.ts#give",
       "export src/makers/land/terrain/landforms/tile.ts#quilted",
       "export src/makers/land/terrain/lava-places/crust.ts#crustOf",
       "export src/makers/land/terrain/lava-places/crust.ts#mix",
@@ -1111,7 +1109,6 @@
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.displayHeadroom",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.dustShafts",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.enableDust",
-      "setting src/makers/cosmos/galaxy/obs.ts#ObsState.exposeForGalaxy",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.exposureGlide",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.farSky",
       "setting src/makers/cosmos/galaxy/obs.ts#ObsState.farWings",
@@ -1387,16 +1384,10 @@
     "items": [
       "binding src/kinds/cosmos/black-hole/fill.wgsl#fill",
       "binding src/kinds/cosmos/black-hole/fill.wgsl#made",
-      "binding src/kinds/cosmos/black-hole/look.wgsl#hole",
-      "binding src/kinds/cosmos/black-hole/look.wgsl#hole_seen",
-      "export src/kinds/cosmos/black-hole/disc/feed.ts#feedRows",
-      "export src/kinds/cosmos/black-hole/disc/feed.ts#feedTime",
       "function src/kinds/cosmos/black-hole/disc.wgsl#hd_dense",
       "function src/kinds/cosmos/black-hole/disc.wgsl#hole_disc_fill",
       "function src/kinds/cosmos/black-hole/fill.wgsl#store_fill",
-      "function src/kinds/cosmos/black-hole/look.wgsl#hole_look",
-      "shader src/kinds/cosmos/black-hole/fill.wgsl",
-      "shader src/kinds/cosmos/black-hole/look.wgsl"
+      "shader src/kinds/cosmos/black-hole/fill.wgsl"
     ]
   },
   {
@@ -1539,9 +1530,7 @@
       "binding src/kinds/land/planet/living/stream/tiles.wgsl#sides",
       "binding src/kinds/land/planet/living/stream/tiles.wgsl#tiles",
       "binding src/kinds/land/planet/living/stream/tiles.wgsl#waves",
-      "export src/kinds/land/planet/giants/jobs/index.ts#giantJobs",
       "export src/kinds/land/planet/giants/look.ts#columnsHere",
-      "export src/kinds/land/planet/giants/look.ts#giantLook",
       "export src/kinds/land/planet/land/band.ts#inBand",
       "export src/kinds/land/planet/land/ground/choose.ts#onward",
       "export src/engine/simulate/worlds/light/heat.ts#LOOSE",
@@ -1566,7 +1555,6 @@
       "export src/kinds/land/planet/living/stream/river.ts#riverOf",
       "export src/kinds/land/planet/living/stream/river.ts#streamIn",
       "export src/kinds/land/planet/living/sea/index.ts#OLD_WATER",
-      "file src/kinds/land/planet/giants/jobs/index.ts",
       "file src/kinds/land/planet/land/band.ts",
       "file src/kinds/land/planet/land/soil-heat.ts",
       "file src/kinds/land/planet/land/soil-mix.ts",
@@ -1617,24 +1605,6 @@
   {
     "reason": "src/kinds/cosmos/ring. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "binding src/kinds/cosmos/ring/pass.wgsl#rings",
-      "export src/kinds/cosmos/ring/shade.ts#ringShine",
-      "export src/kinds/cosmos/ring/view.ts#across",
-      "export src/kinds/cosmos/ring/view.ts#dot",
-      "export src/kinds/cosmos/ring/view.ts#heights",
-      "export src/kinds/cosmos/ring/view.ts#nearest",
-      "export src/kinds/cosmos/ring/view.ts#orbitS",
-      "export src/kinds/cosmos/ring/view.ts#rungsFor",
-      "export src/kinds/cosmos/ring/view.ts#unit",
-      "file src/kinds/cosmos/ring/view.ts",
-      "function src/kinds/cosmos/ring/form.wgsl#form_high",
-      "function src/kinds/cosmos/ring/form.wgsl#form_noise",
-      "function src/kinds/cosmos/ring/form.wgsl#form_propeller",
-      "function src/kinds/cosmos/ring/form.wgsl#form_soft",
-      "function src/kinds/cosmos/ring/form.wgsl#form_tall",
-      "function src/kinds/cosmos/ring/form.wgsl#form_wrap",
-      "function src/kinds/cosmos/ring/form.wgsl#ring_form",
-      "function src/kinds/cosmos/ring/form.wgsl#ring_relief",
       "function src/kinds/cosmos/ring/tilted.wgsl#tilt_axes",
       "function src/kinds/cosmos/ring/tilted.wgsl#tilt_axis",
       "function src/kinds/cosmos/ring/tilted.wgsl#tilt_between",
@@ -1655,34 +1625,7 @@
       "function src/kinds/cosmos/ring/tilted.wgsl#tilt_square",
       "function src/kinds/cosmos/ring/tilted.wgsl#tilt_turn",
       "function src/kinds/cosmos/ring/tilted.wgsl#tilts_meet",
-      "function src/kinds/cosmos/ring/pass.wgsl#form_part",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_axes",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_clumps",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_dust",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_eclipse",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_formed",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_hash",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_light",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_limit",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_mean",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_moons",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_near",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_noise",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_round",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_rung",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_rungs",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_shone",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_side",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_span",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_stones",
-      "function src/kinds/cosmos/ring/pass.wgsl#ring_texel",
-      "function src/kinds/cosmos/ring/pass.wgsl#rings_meet",
-      "function src/kinds/cosmos/ring/pass.wgsl#rings_shade",
-      "function src/kinds/cosmos/ring/pass.wgsl#rings_upto",
-      "function src/kinds/cosmos/ring/pass.wgsl#sq",
-      "shader src/kinds/cosmos/ring/form.wgsl",
-      "shader src/kinds/cosmos/ring/tilted.wgsl",
-      "shader src/kinds/cosmos/ring/pass.wgsl"
+      "shader src/kinds/cosmos/ring/tilted.wgsl"
     ]
   },
   {
@@ -2023,8 +1966,7 @@
       "export src/makers/land/local-ground/core.ts#netOf",
       "export src/makers/land/local-ground/core.ts#riverMaps",
       "export src/makers/land/local-ground/core.ts#wavesOf",
-      "export src/makers/land/local-ground/makers.ts#MAKERS",
-      "export src/makers/land/local-ground/makers.ts#makerSoon"
+      "export src/makers/land/local-ground/makers.ts#MAKERS"
     ]
   },
   {
@@ -2167,7 +2109,6 @@
       "type src/makers/land/weather/index.ts#FogCause",
       "type src/makers/land/weather/index.ts#FogState",
       "type src/makers/land/weather/index.ts#FrontalGeometry",
-      "type src/makers/land/weather/index.ts#GiantCloudDeck",
       "type src/makers/land/weather/index.ts#GiantRecord",
       "type src/makers/land/weather/index.ts#GiantVortexRecord",
       "type src/makers/land/weather/index.ts#GiantWeatherState",
@@ -2415,7 +2356,6 @@
   {
     "reason": "src/kinds/shared/template. World makers, designs and shader components await drawing through the shared hosts.",
     "items": [
-      "function src/kinds/shared/template/template.wgsl#template_matter",
       "function src/kinds/shared/template/template.wgsl#template_pose"
     ]
   },

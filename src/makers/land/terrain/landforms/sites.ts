@@ -18,7 +18,6 @@ const once = (k: string, f: () => Ground) => () => {
   if (!g) { memo.set(k, g = madeOf(f)); solvedIn.set(g.made, g.fields); }
   return g.made;
 };
-/** Ground whose law runs over time for seconds to minutes; its coarse form is there at once. */
 const solved = (k: string, f: (coarse: boolean) => Ground) => {
   const fine = once(k, () => f(false)), first = once(k + ' coarse', () => f(true)), ground = (coarse = false) => coarse ? first() : fine();
   slow.add(ground);

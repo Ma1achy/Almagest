@@ -1,22 +1,13 @@
 import * as det from '../../../core/math/det';
-import {
-  gasConstantJMolK,
-  gravityM3KgS2,
-  solarMassKg,
-  solarRadiusM,
-  stefanWm2K4,
-} from '../../../core/physics/constants';
+import { gasConstantJMolK, gravityM3KgS2, solarMassKg, solarRadiusM } from '../../../core/physics/constants';
 import { luminosityW, temperatureKFromFlux } from '../../../core/physics/light/stellar';
 import { gasScaleM } from '../../../core/physics/matter/gas-scale';
 import { boilingK, solvents } from '../../../core/physics/matter/solvents';
 import { escapingSilicate } from './escape';
 import { kepler3 } from '../../../core/physics/orbits/period';
 import { hillFraction, rocheLimitM } from '../../../core/physics/orbits/roche';
-import { equilibriumRangeM } from '../../../core/physics/orbits/tides';
 import type { FigureSolution, StrangeWorldRecord } from './record';
 import { meanMolarMassKgMol, solveFigure } from './shape';
-
-export { buoyantRadiusM as floaterRadiusM, payloadKg as floaterPayloadKg } from '../../../core/physics/dynamics/buoyancy';
 
 // source: cloud/wild-worlds wild-worlds/laws.ts
 export const CELSIUS_ZERO_K = 273.15;
@@ -53,9 +44,6 @@ export const levelVsFacingLight = (elevationDeg: number): { readonly level: numb
 
 export const eclipseDurationS = (hostRadiusM: number, orbitRadiusM: number, periodS: number): number =>
   periodS * det.asin(Math.min(1, hostRadiusM / Math.max(1e-9, orbitRadiusM))) / Math.PI;
-
-export const equilibriumTideM = (raisingKg: number, bodyMassKg: number, bodyRadiusM: number, distanceM: number): number =>
-  equilibriumRangeM(raisingKg, bodyMassKg, bodyRadiusM, distanceM);
 
 export const shallowWaveSpeedMS = (gravityMS2: number, depthM: number): number =>
   Math.sqrt(Math.max(0, gravityMS2 * depthM));
@@ -252,7 +240,3 @@ export function explainWorld(
 
   return [groundWhy, skyWhy, shapeStoryWhy];
 }
-
-export const solarMassFactor = (massKg: number): number => massKg / solarMassKg;
-export const thermalExitance = (tempK: number, emissivity = 1): number =>
-  emissivity * stefanWm2K4 * det.whole(Math.max(0, tempK), 4);

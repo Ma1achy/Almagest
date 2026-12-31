@@ -5,12 +5,6 @@ import { buildCameraStarburstKernel } from '../lens/starburst';
 import { type AtmosphereConditions, type LightBand } from './input';
 import type { LensDesignRecord, TelescopePupilRecord } from './records';
 
-export interface DiffractionMetrics {
-  readonly telescopeSpikeEnergy: number;
-  readonly starburstEnergy: number;
-  readonly effectiveSeeingArcsec: number;
-}
-
 export interface PupilOpticsOutput {
   readonly radiance: Float32Array;
   readonly spikeEnergy: number;

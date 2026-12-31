@@ -90,9 +90,9 @@ it.runIf(able)('fills a newly exposed hill from its own depth behind a moving fo
   const next = stripes(true, 1, 7);
   const live = flight(next, first, Math.atan(1 / (3 * focalPx)));
   expect(worst(live.full, exact(next))).toBeLessThan(2e-6);
-  expect(new Uint32Array(live.walked.buffer)[pixelWords * 8 + 11]! & 2).toBe(0);
-  expect(new Uint32Array(live.full.buffer)[pixelWords * 8 + 10]).toBe(7);
-  expect(live.full[pixelWords * 8 + 3]).toBe(100);
+  expect(new Uint32Array(live.walked.buffer)[pixelWords * 9 + 11]! & 2).toBe(0);
+  expect(new Uint32Array(live.full.buffer)[pixelWords * 9 + 10]).toBe(7);
+  expect(live.full[pixelWords * 9 + 3]).toBe(100);
 }, 120000);
 
 it.runIf(able)('averages the path through successive rounds without averaging the moving surface', () => {

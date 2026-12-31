@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { succeeded } from '../../../core/result';
-import { hear } from '../hear';
-import { emit } from '../emit';
-import { renderFarSum, sumOf } from '../../../makers/shared/sound/far-sum';
-import { loudestHz } from '../../../makers/shared/sound/wave/spectrum';
-import { medium, RATE, record, spectrum, sure } from '../../../../tests/unit/engine/sound/ask';
-import { around, stone } from '../../../../tests/unit/engine/sound/scape';
-import { Listener, soundingAt } from './scene';
+import { succeeded } from '../../../../../src/core/result';
+import { hear } from '../../../../../src/engine/sound/hear';
+import { emit } from '../../../../../src/engine/sound/emit';
+import { renderFarSum, sumOf } from '../../../../../src/makers/shared/sound/far-sum';
+import { loudestHz } from '../../../../../src/makers/shared/sound/wave/spectrum';
+import { medium, RATE, record, spectrum, sure } from '../ask';
+import { around, stone } from '../scape';
+import { Listener, soundingAt } from '../../../../../src/engine/sound/around/scene';
 
 it('keeps the firing line of distant engines inside the octave', () => {
   const air = medium('earth-air'), drive = record('ship-hull');
@@ -43,7 +43,7 @@ it('hears a moving sheet from the ice face even without breakers', () => {
 });
 
 it('resolves a single moving drive from its journey, shaft and work', async () => {
-  const { trafficAt } = await import('./sources/people');
+  const { trafficAt } = await import('../../../../../src/engine/sound/around/sources/people');
   const here = around({}), positionM = here.walker.atM;
   const carrier = { positionM, way: 'road', address: here.address, heading: [1,0,0], speedMps: 12, driveWorkW: 800, material: 'steel' };
   const vehicles = {
@@ -86,7 +86,7 @@ it('names the missing face and its giver where the sound should be', () => {
 });
 
 it('finds the same six closest callers without probing every occupied cell', async () => {
-  const { animalLayer } = await import('./sources/animals');
+  const { animalLayer } = await import('../../../../../src/engine/sound/around/sources/animals');
   const here = around({ animals: true }), web = sure(sure(here.life).web({ direction: [0,0,1], heightM: 0, cellM: 20 }));
   const dense = { ...web, species: web.species.map(s => ({ ...s, densityPerM2: 30 })) };
   let reads = 0;
@@ -99,7 +99,7 @@ it('finds the same six closest callers without probing every occupied cell', asy
 });
 
 it('apportions a town once and explains the contribution by its record', async () => {
-  const { townLayer } = await import('./sources/people');
+  const { townLayer } = await import('../../../../../src/engine/sound/around/sources/people');
   const town = townLayer(around({ townPeople: 140 }));
   expect(town.sounding.reduce((sum, s) => sum + s.make.count!, 0)).toBe(7);
   for (const sound of town.sounding) expect(sound.why).toContain(record(sound.make.law).summary);

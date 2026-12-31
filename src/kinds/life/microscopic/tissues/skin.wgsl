@@ -50,7 +50,7 @@ fn scene(p: vec3f) -> Met {
   return s;
 }
 fn normal_at(p: vec3f, e: f32) -> vec3f { let x = vec3f(e, 0.0, 0.0); return normalize(vec3f(scene(p + x).d - scene(p - x).d, scene(p + x.yxy).d - scene(p - x.yxy).d, scene(p + x.yyx).d - scene(p - x.yyx).d)); }
-// #import ../../../../core/physics/light/ratio.wgsl
+// #import ../../../../core/physics/light/emission/ratio.wgsl
 fn glow(T: f32) -> vec3f {
   let l = vec3f(0.61, 0.55, 0.465);
   return pow(l / 0.6, vec3f(-5.0)) * radiation_ratio(vec3f(RADIATION_UM_K / (0.6 * 1500.0)), RADIATION_UM_K / (l * T));

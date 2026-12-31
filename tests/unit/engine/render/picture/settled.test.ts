@@ -12,6 +12,8 @@ import { waterPart, waterVolumes } from '../../../../../src/engine/render/waters
 import { drawSplit, finish, immediate, type SplitFrame } from './split';
 
 const width = 16, height = 12;
+// source: src/engine/render/picture/shaders, FLAG_HAS_MOTION; rays that add the light of the ground themselves do not say how it moves
+const HAS_MOTION = 1;
 const frame = { deep: [], body: [], runs: 0 };
 
 function bed() {
@@ -30,6 +32,8 @@ function bed() {
 
 function compare(scene: LightScene, parts: SplitFrame = frame, view?: FlatView) {
   const before = finish(scene, drawSplit(scene, view, { ...parts, edit: immediate }), 1, false, view);
+  const flags = new Uint32Array(before.buffer);
+  if (scene.surfaceHits) for (let i = 0; i < width * height; i++) { before.set([1, -1], 12 * i + 8); flags[12 * i + 11]! |= HAS_MOTION; }
   let walked: Float32Array | undefined;
   for (let phase = 0; phase < 16; phase++) {
     walked = drawSplit(scene, view, { ...parts, phase, stride: 4, sparse: walked });
