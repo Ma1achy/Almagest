@@ -131,6 +131,14 @@ async function buildPipelines(device: GPUDevice): Promise<Result<StarPipelines, 
   return succeeded({ composeLayout, threads, keep, overLayout, over, netLayout, netBuild, presentLayout, present });
 }
 
+// source: Fowler, Noll & Vo, FNV-1a over the packed words: the same numbers are the same picture
+function contentOf({ headers, tables, starCount, threadPass }: PackedStars): string {
+  let hash = 2166136261;
+  for (const { buffer, byteOffset, length } of [headers, tables]) for (const word of new Uint32Array(buffer, byteOffset, length)) hash = Math.imul(hash ^ word, 16777619);
+  const threads = threadPass ? [...threadPass.sets ?? [], ...(threadPass.layers ?? []).flatMap(layer => layer.sets)].map(set => set.points.length) : [];
+  return [starCount, tables.length, hash >>> 0, ...threads].join('.');
+}
+
 type Composer = { readonly families: readonly string[]; made?: Result<GPUComputePipeline, PipelineFault> };
 
 function buildComposer(device: GPUDevice, layout: GPUBindGroupLayout, families: ReturnType<typeof starFamilies>) {
@@ -154,6 +162,9 @@ class StarPictureHost implements Host<FlatFrame> {
   readonly reusable = true;
   readonly chipMs = null;
   drawnRows = 0;
+  private standing = '';
+  private computed = '';
+  get surfaceRevision(): string { return this.cachedHits?.key ?? ''; }
 
   private readonly cache = new StarTableCache();
   private readonly ageRecords = new Map<string, StarPictureRecord | null>();
@@ -497,13 +508,9 @@ class StarPictureHost implements Host<FlatFrame> {
     return undefined;
   }
 
-  private frameKey(frame: FlatFrame): string {
-    const rev = frame.points?.light.revision ?? 0;
-    return [frame.reading?.selectionId, cameraViewKey(frame.camera), rev].join('/');
-  }
-
   prepare(frame: FlatFrame): boolean {
     this.drawnRows = 0;
+    this.standing = '';
     const { ready } = this;
     if (ready && !ready.ok) return this.fault(frame, ready.error.message);
     const { points, camera } = frame;
@@ -513,7 +520,6 @@ class StarPictureHost implements Host<FlatFrame> {
     const channels = channelsOf(bands);
     if (!channels.ok) return this.fault(frame, 'Star picture channels invalid.');
 
-    const key = this.frameKey(frame);
     const inputs = this.collectInputs(frame, () => 0);
     if (!inputs.length) return false;
     const numbered: StarInput[] = inputs.map((item, idx) => ({ ...item, emitterId: idx + 1 }));
@@ -522,8 +528,11 @@ class StarPictureHost implements Host<FlatFrame> {
     const packed = packStars(numbered, projection, channels.value, this.cache, false);
     if (!packed.ok) return this.fault(frame, packed.error.kind === 'outside-law' ? packed.error.says : 'Could not pack stars.');
     if (!packed.value.starCount) return false;
+    const key = [cameraViewKey(camera), points.light.revision, contentOf(packed.value)].join('/');
+    this.standing = key;
 
     if (!ready) { this.build(); return false; }
+    if (this.computed === key && this.hitsBuf) { this.drawnRows = packed.value.starCount; return true; }
     const pipes = ready.value;
     const compose = this.composerFor(pipes.composeLayout, packed.value.flags);
     if (!compose) return false;
@@ -577,6 +586,7 @@ class StarPictureHost implements Host<FlatFrame> {
       }
 
       device.queue.submit([encoder.finish()]);
+      this.computed = doCopy || key === this.cachedHits?.key ? key : '';
       this.lastWidth = camera.width;
       this.lastHeight = camera.height;
       this.lastWb = daylightWhiteBalance(channels.value);
@@ -607,8 +617,7 @@ class StarPictureHost implements Host<FlatFrame> {
   giveLight(frame: FlatFrame, scene: LightScene, channels: Channels): Answer<void> {
     const inputs = this.collectInputs(frame, address => scene.emitterId(address));
     if (!inputs.length) return succeeded(undefined);
-    const key = this.frameKey(frame);
-    const matched = this.cachedHits && this.cachedHits.key === key
+    const matched = this.cachedHits && this.cachedHits.key === this.standing
       && this.cachedHits.grid.width === scene.view.width
       && this.cachedHits.grid.height === scene.view.height;
     if (matched) {
