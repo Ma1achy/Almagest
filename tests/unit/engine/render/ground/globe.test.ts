@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { able, drawNative } from '../../../helpers/native';
 import { add, cross, dot, len, scale, sub, unit } from '../../../../../src/core/math/vec';
-import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
+import { CELLS, STORE, direction, faceOf, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
 import { universeFrame, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
@@ -11,7 +11,7 @@ import { reachableShader } from '../../../../../src/engine/render/matter/surface
 import sky from '../../../../../src/engine/render/ground/sky.wgsl?raw';
 import sample from '../../../../../src/engine/render/matter/surface/sample.wgsl?raw';
 import { surfaceVertexCode } from '../../../../../src/engine/render/matter/surface/shader';
-import { ACROSS, BORDER, EDGES_AT, allCovered } from '../../../../../src/engine/render/matter/surface/soil';
+import { ACROSS, BORDER, EDGES_AT, RING_AT, allCovered } from '../../../../../src/engine/render/matter/surface/soil';
 import { SIDE } from '../../../../../src/kinds/land/planet/land/ground/under';
 import { FlatGround } from '../../../../../src/session/things/ground';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
@@ -94,12 +94,13 @@ it.runIf(able).each([
   const views = new Float32Array(24);
   const high = eye.map(Math.fround) as Vec3;
   views.set([...high, 2 / W, ...sub(eye, high), -2 / H, ...right, focal, ...down, 1, ...back, 0]);
+  const levels = [...new Set(patches.map(patch => patch.name.level))].sort();
   const used = (rows: { words: Uint32Array; count: number; stride: number }) => rows.words.slice(0, rows.count * rows.stride);
   const vertices = used(scene.patches), soil = used(scene.soil), relief = used(scene.relief), none = new Uint32Array(16);
   const starts: number[] = [];
   for (let slot = 0; slot < scene.soil.count; slot++) for (let k = 0; k < soil[slot * scene.soil.stride + 1]!; k += 3) starts.push(slot, k);
   const list = Uint32Array.from(starts), count = list.length / 2;
-  console.log({ pages: patches.length, levels: [...new Set(patches.map(patch => patch.name.level))].sort() });
+  console.log({ pages: patches.length, levels });
 
   function draw(raised: boolean) {
     const corners = drawNative(reachableShader(vertex(raised) + `
@@ -173,7 +174,7 @@ it.runIf(able).each([
   best.z += 0.5 * off;
   out[n] = best;
 }`].join('\n')), [views, vertices, list, asked, none, none, none, none, soil, new Float32Array(64), relief, new Float32Array(4 * W * H)], [W, H], 2);
-    let low = Infinity, high = -Infinity, wrong = 0, outside = 0, holes = 0, ground = 0, dark = 0, day = 0, open = 0, off = 0;
+    let worst: { apartM: number; level?: number; beside?: number[]; texelsFromEdge?: number; pixelM?: number } = { apartM: 0 }, low = Infinity, high = -Infinity, wrong = 0, outside = 0, holes = 0, ground = 0, dark = 0, day = 0, open = 0, off = 0;
     const rows: string[] = [];
     for (let n = 0; n < W * H; n++) {
       const d = ray(n), along = -dot(eye, d), miss = len(add(eye, scale(d, along)));
@@ -182,13 +183,22 @@ it.runIf(able).each([
       const away = found[4 * n]!, slot = Math.floor(found[4 * n + 1]!), told = found[4 * n + 3]!;
       const p = add(eye, scale(d, along - Math.sqrt(R * R - miss * miss)));
       if (slot < 0) { holes++; if (rows.length < 12) rows.push([n % W, Math.floor(n / W), miss / R].join(' ')); continue; }
-      const altitude = len(add(eye, scale(d, away))) - R; low = Math.min(low, altitude); high = Math.max(high, altitude); wrong = Math.max(wrong, Math.abs(altitude - heightM(unit(add(eye, scale(d, away))), texelM(R, soil[slot * scene.soil.stride + 5]!))) * (miss < 0.95 * R ? 1 : 0));
+      const met = add(eye, scale(d, away)), altitude = len(met) - R, way = unit(met), row = slot * scene.soil.stride, level = soil[row + 5]!;
+      low = Math.min(low, altitude); high = Math.max(high, altitude);
+      // pages of two levels share out their heights along the line where they meet, so the ground there lies between those of the levels in sight
+      const made = levels.map(level => heightM(way, texelM(R, level))), own = heightM(way, texelM(R, level));
+      const off = Math.max(0, Math.min(...made) - altitude, altitude - Math.max(...made));
+      if (miss < 0.95 * R && off > wrong) { wrong = off; }
+      if (miss < 0.95 * R && Math.abs(altitude - own) > worst.apartM) {
+        const { u, v } = faceOf(way), wide = 2 ** level, x = (u + 1) / 2 * wide, y = (v + 1) / 2 * wide, across = CELLS * Math.min(x % 1, 1 - x % 1, y % 1, 1 - y % 1);
+        worst = { apartM: Math.abs(altitude - own), level, beside: [...soil.slice(row + RING_AT, row + RING_AT + 9)].map(next => next === 0xffffffff ? -1 : soil[next * scene.soil.stride + 5]!), texelsFromEdge: across, pixelM: away / focal };
+      }
       if (dot(unit(p), sun) < .17) continue;
       day++;
       dark += Number(told <= 1);
       open += told % 2;
     }
-    console.log({ visit, low, high, wrong, outside, raised, triangles: count, ground, holes, off, day, dark, open: open / day, rows });
+    console.log({ visit, worst, low, high, wrong, outside, raised, triangles: count, ground, holes, off, day, dark, open: open / day, rows });
     return { holes, outside, low, high, wrong };
   }
   const raised = draw(true);
@@ -196,5 +206,5 @@ it.runIf(able).each([
   expect(raised.outside, 'nothing outside the ball').toBe(0);
   expect(raised.low).toBeGreaterThan(-5200);
   expect(raised.high).toBeLessThan(3600);
-  expect(raised.wrong, 'the height of the ground there').toBeLessThan(400);
+  expect(raised.wrong, 'the height of the ground there').toBeLessThan(200);
 }, 240000);

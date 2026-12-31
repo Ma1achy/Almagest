@@ -78,6 +78,7 @@ class WaterHost implements Host<FlatFrame> {
   private exposure?: GPUBuffer;
   private readonly word = new Float32Array(4);
   drawnRows = 0;
+  laidRows = 0;
   waiting = false;
   private readonly told = { corners: { of: '', revision: 0 }, modes: { of: '', revision: 0 }, given: 0 };
   private given?: StandingWaters;
@@ -113,10 +114,11 @@ class WaterHost implements Host<FlatFrame> {
     if (!views || !points) return failed({ kind: 'part-not-in-yet', what: 'Water camera' });
     const pipeline = this.crossing.value, corners = this.lit.buffer();
     if (!corners.ok) return corners;
+    const looks = step.target.kind === 'look';
+    if (!looks) this.laidRows = 0;
     if (!corners.value) return succeeded(undefined);
     const { buffer, count } = corners.value;
     // source: OURS, water that is marked and not found would be read from an old picture, so none is marked until its volumes stand
-    const looks = step.target.kind === 'look';
     if (!looks) this.waiting = !step.volumes;
     if (!looks && !step.volumes) return succeeded(undefined);
     const marked = this.hits.encode(step, preserve, points.light.bands, pass => {
@@ -127,7 +129,9 @@ class WaterHost implements Host<FlatFrame> {
       pass.draw(count);
       return count;
     });
-    return marked.ok && !looks ? this.finder.encode(step, { views, triangles: count / 3, ...this.standing }) : marked;
+    if (!marked.ok || looks) return marked;
+    this.laidRows = count / 3;
+    return this.finder.encode(step, { views, triangles: count / 3, ...this.standing });
   }
 
   get needs() { return this.ready.ok ? ['scene', 'surface', 'views', 'pass'] as const : []; }

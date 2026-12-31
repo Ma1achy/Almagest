@@ -70,6 +70,8 @@ export class FlatBodies {
   get refining() { return [...this.active].some(key => this.ground(key).passing || this.ground(key).late > 0); }
   get sheets() { return [...this.active].reduce((sum, key) => sum + this.ground(key).sheets, 0); }
   get opening() { return [...this.active].flatMap(key => this.ground(key).opening); }
+  get grounds() { return [...this.active].map(key => { const ground = this.ground(key); return { frame: this.keep.get(key)?.id ?? key, planet: ground.land.planet, radiusM: ground.radiusM, stages: ground.stages.rows, fields: ground.shownFields }; }); }
+  get retries() { return [...this.setbacks.retries, ...[...this.active].flatMap(key => this.ground(key).retries.map(row => ({ ...row, frame: this.keep.get(key)?.id })))]; }
   get faults() { return [...this.searchFault ? [this.searchFault] : [], ...[...this.active].flatMap(key => this.ground(key).faults), ...this.setbacks.told.map(text => 'world ' + text)]; }
 
   private ground(key: string) {
@@ -137,7 +139,11 @@ export class FlatBodies {
         let ground = saved instanceof FlatGround ? saved : undefined;
         if (!ground) {
           const maker = this.maker();
-          if (land.planet && !maker.first && !this.ensureGlobe(land.planet, radiusM, 'screen', radiusPx)) return [];
+          if (land.planet && !maker.first && !this.ensureGlobe(land.planet, radiusM, 'screen', radiusPx)) {
+            // source: OURS, a globe whose maker stopped waits for its next try and is not being loaded, and its ground is late all the same
+            this.balls.push(address);
+            return [];
+          }
           const source = dated && place?.body && !land.small && !planet?.giant && !designPlace(system, sphere)
             ? { universe: dated.universe, take: dated.take, asked: { address: placeKey(place), moment: dated.moment }, roofReady: () => false }
             : undefined;

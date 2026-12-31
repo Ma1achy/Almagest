@@ -36,7 +36,7 @@ export interface StormTrackPoint {
 }
 
 export function rossbyRadiusM(world: WeatherWorld): number {
-  // source: Vallis 2017 section 9.5, the deformation radius N H / f at 45 degrees; N from the lapse of the air under that of dry air, H its scale height
+  // source: Munich lectures on dynamical meteorology, synoptic-scale instability and cyclogenesis (2007), the deformation radius N H / f, here at 45 degrees; N from the lapse of the air under that of dry air, H its scale height
   const { gravityMS2, heatCapacityJKgK, lapseKM, meanTemperatureK } = world;
   const holdsKM = Math.max(gravityMS2 / heatCapacityJKgK - lapseKM, 0.1 * gravityMS2 / heatCapacityJKgK);
   return specificGasConstant(world) * Math.sqrt(meanTemperatureK * holdsKM / gravityMS2) / middleTurnPerS(world);
@@ -44,13 +44,13 @@ export function rossbyRadiusM(world: WeatherWorld): number {
 
 function middleTurnPerS(world: WeatherWorld): number { return 4 * Math.PI / Math.max(spinDayS(world), 3600) * Math.SQRT1_2; }
 
-// source: Eady 1949, the wave that grows fastest is 3.9 deformation radii long; so many stand round the middle latitudes, and none where the air turns too slowly to hold one
+// source: Eady's waves as told in the same lecture, the wave that grows fastest is 3.9 deformation radii long; so many stand round the middle latitudes, and none where the air turns too slowly to hold one
 export function wavesRound(world: WeatherWorld): number { return 2 * Math.PI * Math.SQRT1_2 * world.radiusM / (3.9 * rossbyRadiusM(world)); }
 
 const BAND_RAD: readonly [number, number] = [20 * Math.PI / 180, 65 * Math.PI / 180];
 const EARTH_SHEAR_MS = 26;
 const shears = new WeakMap<ClimateMean, number>();
-// source: thermal wind of Holton 2004 section 3.4 over one scale height, from the warmth at 20 and 65 degrees of latitude through the year; its share of the 26 m/s that this climate gives the Earth is that of the wind of its storms
+// source: thermal wind over one scale height, from the warmth at 20 and 65 degrees of latitude through the year; its share of the 26 m/s that this climate gives the Earth is that of the wind of its storms
 export function stormShare(world: WeatherWorld, climate: ClimateMean): number {
   const known = shears.get(climate);
   if (known !== undefined) return known;
@@ -126,7 +126,7 @@ function buildSynopticPair(
   const rd = rossbyRadiusM(world);
   const radiusM = rd * (0.75 + 0.45 * drawUnit(seed, 4));
   const intensityDraw = 0.65 + 0.7 * drawUnit(seed, 5);
-  // source: ESTIMATE, the lows of the Earth on a usual day, so that with the wind of the month its seas have the 7 m/s at 10 m of Archer and Jacobson 2005
+  // source: ESTIMATE, the lows of the Earth on a usual day, so that with the wind of the month its seas have the 6.64 m/s at 10 m of Archer and Jacobson 2005
   const peakWindMS = (6 + 6.6 * intensityDraw) * stormShare(world, climate) * envelope;
   const density = world.surfacePressurePa / (specificGasConstant(world) * world.meanTemperatureK);
   // source: cyclostrophic/geostrophic pressure drop ΔP ~ rho * V * f * R (Holton)
@@ -170,7 +170,7 @@ function buildSynopticPair(
     ageShare: age,
     centerDir: centerHigh,
     radiusM: radiusM * 1.15,
-    // source: Holton 2004 section 3.2.5, the gradient wind of a high is bounded by its own turning and that of a low is not; ESTIMATE, half of it
+    // source: ESTIMATE, a high blows half as hard as a low, for the balance of push and turning bounds the wind round a high and not round a low
     peakWindMS: peakWindMS * 0.5,
     centralPressureAnomalyPa: pressureMagPa,
     hemisphereSign: hemi,

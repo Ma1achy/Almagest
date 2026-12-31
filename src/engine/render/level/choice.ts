@@ -197,7 +197,6 @@ function askInto(pool: ChoicePool, world: World, reading: FrameReading, cell: Ce
 export function ask(world: World, reading: FrameReading, cell: Cell, names: readonly string[]): PoolSlice {
   const pool = sharedPool.busy ? new ChoicePool() : sharedPool;
   pool.begin(world);
-  for (const level of world.without ?? []) if (!world.levels[level]) fault(reading, level, cell, 'No such level to leave out');
   askInto(pool, world, reading, cell, names);
   return { pool, start: 0, end: pool.count };
 }

@@ -253,17 +253,17 @@ export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i:
   else coverOf(relief).set(cover);
   [heatOf(relief), toneOf(relief)].forEach((plane, k) => {
     if (!read.some(({ planes }) => planes[k]!.some(code => code > 0))) return;
-    // source: toneCode, no tone is told at 0, so only sheets that tell one have a say
-    const told = k === 1;
+    // source: cover.wgsl pageTone, a page that tells no tone is drawn as its soils are, so beside one that does it counts as that and not as nothing, which would be the darkest tone of all
+    const untold = k === 1 ? toneOver(1) : 0;
     for (let y = 0, at = 0; y < STORE; y++) for (let x = 0; x < STORE; x++, at++) {
-      let sum = 0, all = 0;
+      let sum = 0;
       for (const { planes, x: across, y: down, weights } of read) {
         const from = planes[k]!, w = Math.max(0, weights?.[at] ?? 1), o = down.at[y]! * STORE + across.at[x]!, s = across.part[x]!, t = down.part[y]!;
-        if (!w || told && !from[o]) continue;
-        sum += w * ((1 - t) * ((1 - s) * from[o]! + s * from[o + 1]!) + t * ((1 - s) * from[o + STORE]! + s * from[o + STORE + 1]!));
-        all += w;
+        if (!w) continue;
+        const code = (n: number) => from[n]! || untold;
+        sum += w * ((1 - t) * ((1 - s) * code(o) + s * code(o + 1)) + t * ((1 - s) * code(o + STORE) + s * code(o + STORE + 1)));
       }
-      plane[at] = all ? Math.round(sum / (told ? all : 1)) : 0;
+      plane[at] = Math.round(sum);
     }
   });
   const nodes = read.map(({ wide, x0, y0 }) => [x0, y0].map(from => Int32Array.from({ length: FIELD_SIDE }, (_, n) => Math.round((from / 2 + n) / wide))));

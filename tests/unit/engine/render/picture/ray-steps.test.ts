@@ -40,7 +40,7 @@ const history = (picture: Float32Array) => {
   return out;
 };
 const renew = (sparse: Float32Array, rects: readonly PixelRect[], shown = sparse) => {
-  const code = reprojectCode(), still = [0, 0, 0] as const, none = new Float32Array(20), only = code.slice(0, code.indexOf('@compute')) + code.slice(code.lastIndexOf('// Where matter'));
+  const code = reprojectCode(), still = [0, 0, 0] as const, none = new Float32Array(20), only = code.slice(0, code.indexOf('@compute')) + code.slice(code.lastIndexOf('@compute'));
   return drawNative(only, [reprojectUniformWords(width, height, false, false, focalPx, focalPx, 0, false, still, still, still, still, 0, height, rects), history(shown), none, none, sparse], [width, height], 1);
 };
 

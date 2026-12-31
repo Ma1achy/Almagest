@@ -1,14 +1,9 @@
-import { moistCapacityRatio, pressureSlopePaK, WATER_VAPOUR } from '../../../core/physics/matter/vapour';
+import { moistCapacityRatio, WATER_VAPOUR } from '../../../core/physics/matter/vapour';
 import { EARTH_CP_JKGK, EARTH_OMEGA_RADS, EARTH_PRESSURE_PA, STEFAN_WM2K4, clamp, exp } from './math';
 import { spinRadS, type ClimateRecord } from './record';
 
 // source: latent heat of vaporisation of water, J/kg
 export const LATENT_VAPOUR_JKG = WATER_VAPOUR.latentHeatJKg;
-// source: Priestley & Taylor 1972 equilibrium evaporation (1.26 factor), the part of the heat of the light that goes into vapour where water is not short; 66 Pa/K at one bar
-export function vapourShare(kelvin: number, pressurePa: number): number {
-  const slope = pressureSlopePaK(kelvin);
-  return 1.26 * slope / Math.max(slope + 66 * (pressurePa / EARTH_PRESSURE_PA), 1e-6);
-}
 // source: relative humidity of the marine boundary layer, Held & Soden 2000
 const AIR_HUMIDITY = 0.8;
 // source: the largest gain before the air is steam alone and the grey law no longer holds

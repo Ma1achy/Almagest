@@ -27,7 +27,6 @@ export const PRIM_KIND = {
   volumeSphere: 2,
   volumeSlab: 3,
   point: 4,
-  atmosphere: 6,
   surfaceSphere: 7,
   surfaceTriangle: 8,
   framePoint: 9,
@@ -304,23 +303,6 @@ export function packLightMatter(
       emitEntry(PRIM_KIND.volumeSlab, off);
       generalCount++;
     }
-  }
-
-  for (let i = 0; i < scene.atmospheres.length; i++) {
-    const air = scene.atmospheres[i]!;
-    const topM = air.topM ?? air.radiusM + 16 * air.scaleM;
-    const sun = unit(air.sunDir);
-    const emitterId = air.emitterId ?? 0;
-    if (emitterId !== 0) nonPointEmitters.add(emitterId);
-    const off = prims.vec4Count;
-    prims.push4(air.centreM[0], air.centreM[1], air.centreM[2], air.radiusM);
-    prims.push4u(air.scaleM, topM, air.asymmetryG, emitterId);
-    prims.push4(sun[0], sun[1], sun[2], 0);
-    prims.push4(air.sunFluxWm2[0], air.sunFluxWm2[1], air.sunFluxWm2[2], 0);
-    prims.push4(air.verticalTransmission[0], air.verticalTransmission[1], air.verticalTransmission[2], 0);
-    prims.push4(air.verticalScatter[0], air.verticalScatter[1], air.verticalScatter[2], 0);
-    emitEntry(PRIM_KIND.atmosphere, off);
-    generalCount++;
   }
 
   const customFirst = prims.vec4Count;
@@ -635,25 +617,6 @@ export function packLightScene(
       prims.push4(s0, s1, s2, 0);
       bin(PRIM_KIND.volumeSlab, off, clipped, shape.fromM);
     }
-  }
-
-  for (let i = 0; i < scene.atmospheres.length; i++) {
-    const air = scene.atmospheres[i]!;
-    const topM = air.topM ?? air.radiusM + 16 * air.scaleM;
-    const rect = projectCameraBox(scene.view, air.centreM, topM);
-    const clipped = clipBounds(rect, width, height);
-    if (!clipped) continue;
-    const sun = unit(air.sunDir);
-    const emitterId = air.emitterId ?? 0;
-    if (emitterId !== 0) nonPointEmitters.add(emitterId);
-    const off = prims.vec4Count;
-    prims.push4(air.centreM[0], air.centreM[1], air.centreM[2], air.radiusM);
-    prims.push4u(air.scaleM, topM, air.asymmetryG, emitterId);
-    prims.push4(sun[0], sun[1], sun[2], 0);
-    prims.push4(air.sunFluxWm2[0], air.sunFluxWm2[1], air.sunFluxWm2[2], 0);
-    prims.push4(air.verticalTransmission[0], air.verticalTransmission[1], air.verticalTransmission[2], 0);
-    prims.push4(air.verticalScatter[0], air.verticalScatter[1], air.verticalScatter[2], 0);
-    bin(PRIM_KIND.atmosphere, off, clipped, Math.max(0, len(air.centreM) - topM));
   }
 
   const customFirst = prims.vec4Count;

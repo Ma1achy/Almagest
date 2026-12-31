@@ -9,6 +9,8 @@ import expose from './expose.wgsl?raw';
 import radiance from './radiance.wgsl?raw';
 import history from './history.wgsl?raw';
 import reproject from './reproject.wgsl?raw';
+import earlier from './shown/earlier.wgsl?raw';
+import shown from './shown/shown.wgsl?raw';
 import resolve from './resolve.wgsl?raw';
 import mean from './within-pixel/mean.wgsl?raw';
 import apartRow from './within-pixel/apart.wgsl?raw';
@@ -39,12 +41,13 @@ const webCode = (primitives: string) => [
 ].join('\n');
 
 export const binCode = () => [apart, webCode('bin_prims'), bin].join('\n');
-export const reprojectCode = () => [srgb, radiance, history, reproject].join('\n');
+export const reprojectCode = () => [srgb, radiance, history, earlier, reproject].join('\n');
 export const resolveCode = () => [srgb, radiance, history, tight, apartRow, resolve].join('\n');
-export const carryCode = () => [srgb, radiance, history, reproject, tight, apartRow, carry].join('\n');
+export const carryCode = () => [srgb, radiance, history, earlier, reproject, tight, apartRow, carry].join('\n');
 export const meanCode = () => [srgb, radiance, history, tight, apartRow, surfaceHit, lookHit, mean].join('\n');
 export const exposeCode = () => [srgb, radiance, expose].join('\n');
 export const screenCode = () => screen;
+export const shownCode = () => [radiance, earlier, shown].join('\n');
 
 const partKey = ({ id, hookId }: VolumeShaderPart) => `${id}:${hookId}`;
 export const partsKey = (parts: readonly VolumeShaderPart[]) => parts.map(partKey).join(',');

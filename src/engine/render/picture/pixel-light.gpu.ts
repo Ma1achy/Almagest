@@ -8,7 +8,7 @@ const three = (from: Float32Array, at: number): Three => [from[at]!, from[at + 1
 
 export interface PixelLight {
   readonly laid: boolean;
-  readonly solid: { readonly distanceM: number; readonly normal: Three; readonly leavingWm2Sr: Three; readonly through: Three } | null;
+  readonly solid: { readonly distanceM: number; readonly emitter: number; readonly normal: Three; readonly leavingWm2Sr: Three; readonly through: Three } | null;
   readonly waterTriangle: number | null;
   readonly shownWm2Sr: Three;
 }
@@ -17,7 +17,7 @@ export interface PixelLight {
 export function pixelLight(hit: Float32Array, light: Float32Array, laid: boolean): PixelLight {
   const distanceM = hit[0]!, water = hit[19]!, met = laid && distanceM > 0 && distanceM < 1e37;
   const sent = three(hit, 8), back = three(hit, 12);
-  return { laid, solid: met ? { distanceM, normal: three(hit, 4), leavingWm2Sr: [sent[0] + back[0], sent[1] + back[1], sent[2] + back[2]], through: three(hit, 16) } : null,
+  return { laid, solid: met ? { distanceM, emitter: new Uint32Array(hit.buffer, hit.byteOffset, 4)[3]!, normal: three(hit, 4), leavingWm2Sr: [sent[0] + back[0], sent[1] + back[1], sent[2] + back[2]], through: three(hit, 16) } : null,
     waterTriangle: laid && water <= -1 ? -water - 1 : null, shownWm2Sr: three(light, 0) };
 }
 

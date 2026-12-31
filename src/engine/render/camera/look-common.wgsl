@@ -33,14 +33,8 @@ fn look_log(c: vec3f, black: f32, look: LookUniform) -> f32 {
   return log(clamp(look_luma(c,look),0.,1.)+.5*black+3e-4);
 }
 
-// source: He, Sun and Tang (2010), Guided image filtering: where the light round a pixel varies by more than an edge does, its mean lies on neither side of that edge, and what
-// stands off it is no detail. OURS, the third power of their share, MEASURED on a drawn ship before an even ground: a rim of 25 grey levels falls to 3, a disc of clouds keeps 93 % of its detail
-fn look_band(fine: f32, coarse: vec2f, look: LookUniform) -> f32 {
-  let d = fine-coarse.x;
+fn look_band(fine: f32, coarse: f32, look: LookUniform) -> f32 {
+  let d = fine-coarse;
   let e = d/look.local.y;
-  let v = max(coarse.y-look_apart(coarse.x),0.)/(look.local.y*look.local.y);
-  return d/((1.+e*e)*(1.+v*v*v));
+  return d/(1.+e*e);
 }
-
-// source: OURS, the logarithms of a picture lie between -8.2 and 0.1; their squares about the middle keep more of the sixteen bits
-fn look_apart(level: f32) -> f32 { return (level+4.)*(level+4.); }

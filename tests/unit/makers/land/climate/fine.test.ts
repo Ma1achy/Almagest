@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/geometry/cube';
-import { shareOfRain, warmerBySlope } from '../../../../../src/makers/land/climate/fine';
+import { shareOfRain, warmerBySlope } from '../../../../../src/core/physics/matter/hill-climate';
 import { CLIMATE_SIDE, finerClimate, globe, rainAt, readAt } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { crustCause } from '../../../../../src/makers/land/planet-sites/living/crust';
 import { fieldNode, livingPlaces } from '../../../../../src/makers/land/planet-sites/living/ground/relief';

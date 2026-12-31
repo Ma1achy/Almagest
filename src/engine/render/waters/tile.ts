@@ -1,4 +1,4 @@
-import { CELLS, direction, nodeAt, texelM } from '../../../core/math/geometry/cube';
+import { CELLS, direction, nodeAt, STORE, texelM } from '../../../core/math/geometry/cube';
 import { len, scale, unit, type Vector3 } from '../../../core/math/vec';
 import { succeeded } from '../../../core/result';
 import type { Waters } from '../../../makers/land/waters/gives';
@@ -6,6 +6,7 @@ import type { WaterLight, WaterLightAt } from '../../../makers/land/waters/light
 import type { WaterReading } from '../../../makers/land/waters/face';
 import type { Answer } from '../../../universe/address/faces';
 import { GROUND_SIDE } from '../debug-picture/surface/sphere';
+import { BOUNDS_WORDS } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
 
 export interface WaterCorner {
@@ -20,8 +21,20 @@ export interface WaterTile {
   readonly corners: readonly WaterCorner[];
   readonly raisedM?: readonly number[];
 }
+// source: OURS, a bay may lie between dry corners; the lowest place of the page then stands behind the 25 corners as one more, and its water is laid on under all of them
 
-export type Bed = Pick<GroundSamples, 'tile' | 'above' | 'radiusM'> & Partial<Pick<GroundSamples, 'pointsM'>>;
+export type Bed = Pick<GroundSamples, 'tile' | 'above' | 'radiusM'> & Partial<Pick<GroundSamples, 'pointsM' | 'relief'>>;
+
+function lowest({ tile: { face, level, i, j }, pointsM, relief }: Bed): Vector3 | undefined {
+  if (!pointsM || !relief) return undefined;
+  const at = (x: number, y: number) => relief[BOUNDS_WORDS + (y + 1) * STORE + x + 1]!, middleM = len(pointsM[0]!) - at(0, 0);
+  let leastM = Infinity, x = 0, y = 0;
+  for (let n = 0; n < (CELLS + 1) ** 2; n++) {
+    const across = n % (CELLS + 1), down = Math.floor(n / (CELLS + 1)), heightM = at(across, down);
+    if (heightM < leastM) [leastM, x, y] = [heightM, across, down];
+  }
+  return scale(direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y)), middleM + leastM);
+}
 
 const grid = ({ tile: { face, level, i, j } }: Bed): Vector3[] => {
   const at = (k: number, n: number) => nodeAt(level, (k + n / GROUND_SIDE) * CELLS), all: Vector3[] = [];
@@ -41,7 +54,7 @@ export function waterTile(page: Bed, waters: Waters, lightAt?: WaterLightAt): An
   const corners: WaterCorner[] = [];
   const pointsM: Vector3[] = [];
   const groundM: Vector3[] = [];
-  for (const known of page.pointsM ?? grid(page)) {
+  const add = (known: Vector3): Answer<void> => {
     const way = unit(known), spot = { direction: way, cellM };
     const found = waters.at(spot);
     if (!found.ok) return found;
@@ -60,6 +73,17 @@ export function waterTile(page: Bed, waters: Waters, lightAt?: WaterLightAt): An
     if (water.surfacePresent) {
       pointsM.push(scale(way, surfaceRadiusM));
     } else pointsM.push(bedM);
+    return succeeded(undefined);
+  };
+  for (const known of page.pointsM ?? grid(page)) {
+    const added = add(known);
+    if (!added.ok) return added;
+  }
+  const low = corners.some(({ clearanceM }) => clearanceM > 0) ? undefined : lowest(page);
+  if (low) {
+    const added = add(low);
+    if (!added.ok) return added;
+    if (!(corners.at(-1)!.clearanceM > 0)) for (const row of [corners, pointsM, groundM]) row.pop();
   }
   return succeeded({ groundM, pointsM, corners });
 }

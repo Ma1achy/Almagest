@@ -366,7 +366,7 @@ fn besidePage(page: u32, uv: vec2f, outward: vec2f) -> PageBeside {
   if (here.x != there.x || next == page) { return PageBeside(NO_ROW, uv, 1.0); }
   return fromBeside(page, next, uv);
 }
-// the page beside this one that is as wide, or the narrowest of the wider ones; over the edge of the face the ground goes on as the page ends
+// source: OURS, the page beside this one that is as wide, or the narrowest of the wider ones; over the edge of the face the ground goes on as the page ends
 fn besideLevel(page: u32, uv: vec2f) -> PageBeside {
   let to = select(vec2i(0), vec2i(1), uv > vec2f(RELIEF_CELLS)) - select(vec2i(0), vec2i(1), uv < vec2f(0.0));
   if (all(to == vec2i(0))) { return PageBeside(page, uv, 1.0); }
@@ -396,7 +396,7 @@ fn rayRiseM(radiusM: f32, elevation: f32, turn: f32) -> f32 {
 // source: OURS, a chord over a fortieth of a radian leaves a ray 0.00008 of a radius too high at its middle, and a sixth more at each step lets 24 go round the ball
 const FIRST_TURN = 0.025;
 const NEXT_TURN = 0.15;
-// the page whose ground hid the sun at the last asking
+// source: OURS, the page whose ground hid the sun at the last asking
 var<private> shadedBy: u32 = NO_ROW;
 fn pageShadow(sun: vec3f, start: u32) -> f32 {
   if (!pagePlace.met) { return 1.0; }

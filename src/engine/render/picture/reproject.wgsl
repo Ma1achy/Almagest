@@ -1,5 +1,6 @@
 // #import ./history.wgsl
 // #import ../shaders/srgb.wgsl
+// #import ./shown/earlier.wgsl
 
 struct ReprojectParams {
   width: u32, height: u32, hasHistory: u32, resetHistory: u32,
@@ -19,24 +20,12 @@ struct ReprojectParams {
 
 const REPROJ_MAX_PRIO: u32 = 65535u;
 
-fn reproj_rotate(v: vec3f) -> vec3f {
-  return vec3f(
-    dot(reproj_cfg.prevRightFromCurr.xyz, v),
-    dot(reproj_cfg.prevDownFromCurr.xyz, v),
-    dot(reproj_cfg.prevBackFromCurr.xyz, v),
-  );
+fn reproj_eye() -> EarlierEye {
+  return EarlierEye(reproj_cfg.prevRightFromCurr, reproj_cfg.prevDownFromCurr, reproj_cfg.prevBackFromCurr, reproj_cfg.deltaEyePrevCamM,
+    0.5 * vec2f(f32(reproj_cfg.width), f32(reproj_cfg.height)), reproj_cfg.focalPx, reproj_cfg.prevFocalPx);
 }
-
-fn reproj_way(px: u32, py: u32) -> vec3f {
-  let across = vec2f(f32(px), f32(py)) + 0.5 - 0.5 * vec2f(f32(reproj_cfg.width), f32(reproj_cfg.height));
-  return reproj_rotate(normalize(vec3f(across, reproj_cfg.focalPx)));
-}
-
-fn reproj_place(way: vec3f, depthM: f32) -> vec3f {
-  var at = way;
-  if (depthM < 1e37 && any(reproj_cfg.deltaEyePrevCamM.xyz != vec3f(0.0))) { at = way * depthM + reproj_cfg.deltaEyePrevCamM.xyz; }
-  return vec3f(0.5 * vec2f(f32(reproj_cfg.width), f32(reproj_cfg.height)) + reproj_cfg.prevFocalPx * at.xy / at.z, at.z);
-}
+fn reproj_way(px: u32, py: u32) -> vec3f { return earlier_way(reproj_eye(), px, py); }
+fn reproj_place(way: vec3f, depthM: f32) -> vec3f { return earlier_place(reproj_eye(), way, depthM); }
 
 fn reproj_log_luma(rgb: vec3f) -> f32 {
   return log2(max(rec709_luma(rgb), 1e-30));
@@ -212,7 +201,7 @@ fn renewPicture(@builtin(global_invocation_id) gid: vec3u) {
   if (!changed && (held.flags & FLAG_TRACED) != 0u) { return; }
   if (otherLayer && (layer & LAYER_OPAQUE) != 0u) {
     curr_rad[idx] = SparsePixel(
-      vec3f(0.0), surface_grid[5u * idx].x, vec3f(1.0), 0u, 0u, 0u, 0u, FLAG_HISTORY_VALID | (REPROJ_MAX_PRIO << 16u),
+      vec3f(0.0), surface_grid[5u * idx].x, vec3f(1.0), 0u, 0u, 0u, 0u, FLAG_HISTORY_VALID | FLAG_FILLED | (REPROJ_MAX_PRIO << 16u),
     );
     return;
   }

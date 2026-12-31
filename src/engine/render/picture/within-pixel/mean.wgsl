@@ -52,20 +52,11 @@ fn mean_same(a: Solid, b: Solid) -> bool {
   return abs(a.depthM - b.depthM) <= LAYER_TOLERANCE * max(b.depthM, 1e-6) && all(abs(a.through - b.through) < vec3f(SAME_THROUGH));
 }
 
-// source: Karis (2013), High Quality Temporal Supersampling, the mean of samples taken on a curve that ends, and brought back by its inverse, so that one glint does not
-// outshine a pixel's edge. OURS, the curve is the light itself up to white, and bends above it towards twice white with no break in its slope.
-fn mean_white() -> f32 { return bitcast<f32>(meter[259]) * mean_cfg.whitePerRef; }
-fn mean_bent(radiance: vec3f) -> f32 {
-  let white = mean_white();
-  let luma = rec709_luma(radiance);
-  if (white <= 0.0 || luma <= white) { return 1.0; }
-  return (white / luma) * (2.0 - white / luma);
-}
-fn mean_unbent(radiance: vec3f) -> vec3f {
-  let white = mean_white();
-  let luma = rec709_luma(radiance);
-  if (white <= 0.0 || luma <= white) { return radiance; }
-  return radiance * (white / luma) * (white / max(2.0 * white - luma, 1e-4 * white));
+// source: Karis (2013), High Quality Temporal Supersampling, a sample counts the less the brighter it is, so that one glint does not outshine a pixel's edge, and samples
+// all alike keep their light whole. OURS, up to white each counts one, and above it white over its own light.
+fn mean_weight(radiance: vec3f) -> f32 {
+  let white = bitcast<f32>(meter[259]) * mean_cfg.whitePerRef;
+  return select(1.0, white / max(rec709_luma(radiance), 1e-37), white > 0.0 && rec709_luma(radiance) > white);
 }
 
 struct Elsewhere { radiance: vec3f, found: bool }
@@ -105,14 +96,25 @@ fn mean_elsewhere(px: i32, py: i32, solid: Solid) -> Elsewhere {
 }
 
 // source: OURS, the looks that fell on the solid of the first one leave only the solid's light here, so that the light before it goes on being that of all rays; the looks that fell elsewhere are whole
-struct PixelMean { elsewhere: vec3f, looks: f32, leaving: vec3f, own: f32 }
-const OWN_UNIT = 128.0;
+// source: OURS, a row holds the means and their weights, not the sums, so that what a weight loses to rounding never reaches the light of samples all alike
+struct PixelMean { elsewhere: vec3f, weight: f32, leaving: vec3f, own: f32 }
+
+// source: OURS, a weight in thirteen bits, six of its power of two and seven of its mantissa: whole numbers under 128 are exact
+fn weight_word(weight: f32) -> u32 {
+  if (weight <= 0.0) { return 0u; }
+  let power = clamp(frexp(weight).exp, -55, 7);
+  return min(u32(max(ldexp(weight, 8 - power), 128.0) + 0.5) - 128u + (u32(power + 56) << 7u), 8191u);
+}
+fn weight_of(word: u32) -> f32 { return select(ldexp(f32(128u + (word & 127u)), i32(word >> 7u) - 64), 0.0, word == 0u); }
+
 fn mean_read(idx: u32) -> PixelMean {
   let word = means[idx];
-  return PixelMean(loose(word.xy), f32(tight_rest(word.xy)), loose(word.zw), f32(tight_rest(word.zw)) / OWN_UNIT);
+  let weight = weight_of(tight_rest(word.xy));
+  let own = weight_of(tight_rest(word.zw));
+  return PixelMean(weight * loose(word.xy), weight, own * loose(word.zw), own);
 }
 fn mean_write(idx: u32, mean: PixelMean) {
-  means[idx] = vec4u(tight(mean.elsewhere, u32(mean.looks)), tight(mean.leaving, u32(mean.own * OWN_UNIT + 0.5)));
+  means[idx] = vec4u(tight(mean.elsewhere / max(mean.weight, 1e-30), weight_word(mean.weight)), tight(mean.leaving / max(mean.own, 1e-30), weight_word(mean.own)));
 }
 
 // source: OURS, a pixel at an edge falls now on one solid and now on the other, and its ray is asked for again each time; until it comes the light that a neighbour's ray met on the way to the same solid serves
@@ -121,16 +123,17 @@ fn mean_take(idx: u32, px: i32, py: i32, before: PixelMean, solid: Solid) -> Pix
   let same = mean_same(solid, mean_known(idx));
   var mean = before;
   if (same && held.met) {
-    let bent = mean_bent(held.radiance + held.through * solid.leaving);
-    mean.leaving += bent * solid.leaving;
-    mean.own += bent;
-  } else {
-    let other = mean_elsewhere(px, py, solid);
-    if (other.found) { mean.elsewhere += mean_bent(other.radiance) * other.radiance; }
-    else if (same) { mean.leaving += solid.leaving; mean.own += 1.0; }
-    else { return before; }
+    let weight = mean_weight(held.radiance + held.through * solid.leaving);
+    mean.leaving += weight * solid.leaving;
+    mean.own += weight;
+    return mean;
   }
-  mean.looks += 1.0;
+  let other = mean_elsewhere(px, py, solid);
+  if (other.found) {
+    let weight = mean_weight(other.radiance);
+    mean.elsewhere += weight * other.radiance;
+    mean.weight += weight;
+  } else if (same) { mean.leaving += solid.leaving; mean.own += 1.0; }
   return mean;
 }
 
@@ -195,14 +198,20 @@ fn showMean(@builtin(global_invocation_id) gid: vec3u) {
   let plain = held.radiance + held.through * known.leaving;
   var now = plain;
   var own = 1.0;
-  if (mean.looks > 0.0) {
-    own = min(1.0, mean.own / (mean.looks * mean_bent(plain)));
-    now = mean_unbent((mean.own * held.radiance + held.through * mean.leaving + mean.elsewhere) / mean.looks);
+  let all = mean.own + mean.weight;
+  if (all > 0.0) {
+    now = (mean.own * held.radiance + held.through * mean.leaving + mean.elsewhere) / all;
+    if (mean.weight > 0.0) {
+      let here = mean.own / mean_weight(plain);
+      own = here / (here + mean.weight / mean_weight(mean.elsewhere / mean.weight));
+    }
   }
   let was = shown_read(carried[idx]);
   let looks = f32(mean_cfg.looks);
   let kept = clamp(was.w, 0.0, PICTURES_KEPT) * max(0.0, 1.0 - (looks - 1.0) / PICTURES_KEPT);
-  let seen = mean_unbent((looks * mean_bent(now) * now + kept * mean_bent(was.xyz) * was.xyz) / (looks + kept));
+  let fresh = looks * mean_weight(now);
+  let old = kept * mean_weight(was.xyz);
+  let seen = (fresh * now + old * was.xyz) / (fresh + old);
   let count = select(min(kept + looks, PICTURES_KEPT), PICTURES_KEPT, was.w < 0.0);
   shown[idx] = shown_write(seen, count * f32(held.met || mean.own <= 0.0));
   picture[idx].radiance = seen + own * points;

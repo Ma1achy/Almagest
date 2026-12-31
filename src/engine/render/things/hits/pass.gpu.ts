@@ -2,8 +2,8 @@ import { attempt, failed, succeeded } from '../../../../core/result';
 import type { Answer, AnswerFault } from '../../../../universe/address/faces';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { computePipeline, type Compiled } from '../../gpu/pipelines.gpu';
-import { planRowDispatches, type RowChunk, UNIFORM_ALIGN_BYTES, WORKGROUP_2D } from '../../picture/work-bounds';
-import { groundStrips } from './strips';
+import { planRowDispatches, UNIFORM_ALIGN_BYTES, WORKGROUP_2D } from '../../picture/work-bounds';
+import { groundStrips, type Strip } from './strips';
 import { channelsOf } from '../../picture/bands';
 import type { SurfaceHitEncodeStep } from '../../picture/screen.gpu';
 import { hitCode, type HitKind } from '../../picture/within-pixel/hit-code';
@@ -15,7 +15,7 @@ const fault = (cause: unknown): AnswerFault => ({ kind: 'outside-law', law: 'sol
 
 
 // source: OURS, three ground programs in one pass held an M3 for 104 ms; each has a pass of its own, which can be sent and timed alone
-export interface HitParts { readonly geometry: number; readonly hits: number }
+export interface HitParts { readonly geometry: number; readonly hits: number; readonly strips?: (whole: readonly Strip[]) => readonly Strip[] }
 const ONE_PART: HitParts = { geometry: 1, hits: 1 };
 
 export class ThingHits {
@@ -49,9 +49,9 @@ export class ThingHits {
     return this.textures = { geometry: make('rgba32uint'), radiance: make('rgba32uint'), depth: make('depth32float') };
   }
 
-  encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[], part: number, strip: RowChunk) => number,
-    source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder, part: number, strip: RowChunk) => number,
-    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder) => number, parts: HitParts = ONE_PART): Answer<void> {
+  encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[], part: number, strip: Strip) => number,
+    source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder, part: number, strip: Strip) => number,
+    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder, part: number) => number, parts: HitParts = ONE_PART): Answer<void> {
     const kind: HitKind = target.kind ?? 'whole', made = this[kind];
     if (!made.ok) return failed(fault(made.error.message));
     const { width, height, buffer } = target, { device } = this, pipeline = made.value;
@@ -61,8 +61,8 @@ export class ThingHits {
       const { geometry, radiance, depth } = this.resize(width, height);
       const views = [geometry.createView(), radiance.createView()];
       const slices = planRowDispatches(width, height);
-      const strips = source === 'ground' ? groundStrips(width, height) : [{ rowStart: 0, rowCount: height }];
-      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder, part: number, strip: RowChunk) => number, count: number, holds: { before?: boolean; after?: boolean } = {}) => {
+      const whole = source === 'ground' ? groundStrips(width, height) : [{ rowStart: 0, rowCount: height, left: 0, wide: width }], strips = parts.strips?.(whole) ?? whole;
+      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder, part: number, strip: Strip) => number, count: number, holds: { before?: boolean; after?: boolean } = {}) => {
         let drawn = 0;
         for (const [i, strip] of strips.entries()) for (let part = 0; part < count; part++) {
           const going = i + part > 0, last = i === strips.length - 1 && part === count - 1;
@@ -70,7 +70,7 @@ export class ThingHits {
             label, colorAttachments: targets.map(view => ({ view, loadOp: going ? 'load' : 'clear', storeOp: 'store' } as const)),
             depthStencilAttachment: holds.before ? { view: depth.createView(), depthReadOnly: true } : { view: depth.createView(), depthLoadOp: going ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last && !holds.after ? 'discard' : 'store' },
           });
-          if (strips.length > 1) pass.setScissorRect(0, strip.rowStart, width, strip.rowCount);
+          if (strips.length > 1) pass.setScissorRect(strip.left, strip.rowStart, strip.wide, strip.rowCount);
           drawn += draw(pass, part, strip);
           pass.end();
         }
@@ -86,7 +86,7 @@ export class ThingHits {
         if (light) contacts.push(light(encoder, contacts));
       }
       // source: OURS, a sea bed laid 70 triangles over each pixel and shaded every one; only the foremost is shaded now
-      if (front && !raster('Solid front', [], front, 1, { after: true })) return false;
+      if (front && !raster('Solid front', [], front, parts.geometry, { after: true })) return false;
       if (front) contacts = [depth.createView()];
       if (!raster('Solid hits', views, (pass, part, strip) => paint(pass, contacts, part, strip), parts.hits, { before: !!front })) return false;
       const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);

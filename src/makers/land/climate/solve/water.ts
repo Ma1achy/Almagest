@@ -10,7 +10,8 @@ import {
   shareBelow,
   smooth,
 } from '../math';
-import { LATENT_VAPOUR_JKG, vapourShare } from '../heat-laws';
+import { vapourShare } from '../../../../core/physics/matter/vapour';
+import { LATENT_VAPOUR_JKG } from '../heat-laws';
 import { redness } from '../record';
 import { cellAlbedo } from './albedo';
 import {

@@ -1,10 +1,10 @@
-import { exp } from '../../../../../core/math/det';
+import { exp, hypot } from '../../../../../core/math/det';
 import type { Vector3 } from '../../../../../core/math/vec';
 import { clamp, dot, len, noise, sat, scale, shown, smooth } from '../../../terrain/noise';
 import { smoothAt } from '../crust';
 import { CLIMATE_SIDE, daylight, lapse, readAt } from '../globe';
-import { warmerBySlope } from '../../../climate/fine';
-import { vapourShare } from '../../../climate/heat-laws';
+import { warmerBySlope } from '../../../../../core/physics/matter/hill-climate';
+import { vapourShare } from '../../../../../core/physics/matter/vapour';
 import type { Living, LivingSheet } from './relief';
 
 // source: makers/land/terrain/history/conditions.ts; what a wet place loses under the Earth's light, m/yr
@@ -34,8 +34,8 @@ const VALLEYS = 0.35;
 // source: OURS, the mean way to the suns over a day and a year lies in the plane of the equator, on the side of the place; on a world that holds still it is one way
 function slopeWarmthK(w: Living, d: Vector3, rise: Vector3, tan: number): number {
   if (!(tan > 0)) return 0;
-  const { planet: p } = w, around = Math.hypot(d[0], d[1]) || 1, sun = p.still ? [1, 0, 0] as const : [d[0] / around, d[1] / around, 0] as const;
-  const flat = dot(d, [...sun]), faces = (flat - dot(rise, [...sun])) / Math.hypot(1, tan);
+  const { planet: p } = w, around = hypot(d[0], d[1]) || 1, sun = p.still ? [1, 0, 0] as const : [d[0] / around, d[1] / around, 0] as const;
+  const flat = dot(d, [...sun]), faces = (flat - dot(rise, [...sun])) / hypot(1, tan);
   return warmerBySlope(w.globe.seasonal.record.sky.suns.reduce((sum, { fluxWm2 }) => sum + fluxWm2, 0), faces, flat, p.pressure);
 }
 

@@ -17,6 +17,7 @@ import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
 import { rayReading, type LightMode } from '../picture/mode';
 import type { GpuCameraChain, LightScreen } from '../picture/screen.gpu';
+import type { ShownWatch } from '../picture/shown/watch.gpu';
 import type { tellLost } from '../picture/work-bounds';
 import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
@@ -158,6 +159,9 @@ export class FlatHost implements Host<FlatFrame> {
   get lightTableComes() { return !!this.screenMode && !!this.screen?.tableComes; }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }
   lightAt(x: number, y: number) { return this.screenMode ? this.screen?.lightAt(x, y) : undefined; }
+  capturedLight() { return this.screenMode ? this.screen?.captured() : undefined; }
+  watchShown(by?: Pick<ShownWatch, 'encode'>) { if (this.screen) this.screen.watching = by; }
+  scanLight() { return this.screenMode ? this.screen?.scan() : undefined; }
   get lightStats() { return this.screen?.stats; }
   instrument?: ChosenInstrument;
   private asked?: Parameters<ChosenInstrument['see']>;
@@ -433,6 +437,7 @@ export class FlatHost implements Host<FlatFrame> {
         else if (!faults) noteFault(ran.error.message);
       }
     }
+    if (this.screenMode && this.screen?.watching) this.screen.watch(encoder);
     if (this.prepared && !this.screenMode) this.picture.beforePass(encoder, this.framed());
     stats.markRows = stats.markPasses = 0;
     this.encode(encoder, this.passes, scene, Infinity, time);

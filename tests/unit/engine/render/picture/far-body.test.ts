@@ -37,8 +37,14 @@ it('asks the rays again when a giant comes into the sky of a ground whose pictur
   expect(host.lightStats!.lightSettled).toBe(1);
   const { lightRestarts } = host.lightStats!;
   come = true;
-  for (let i = 0; i < FRAMES && host.lightStats!.lightRounds < 3; i++) { show(i < 3); await new Promise(resolve => setTimeout(resolve, 0)); }
-  expect(host.lightStats!.lightRestarts).toBe(lightRestarts + 1);
+  const told: string[] = [];
+  for (let i = 0; i < FRAMES && (host.lightStats!.lightRestarts === lightRestarts || host.lightStats!.lightRounds < 3); i++) {
+    show(i < 3);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const { lightRestarts: restarts, lightRounds: rounds } = host.lightStats!, line = `${restarts} restarts, ${rounds} rounds`;
+    if (!told.at(-1)?.endsWith(line)) told.push(`${i}: ${line}`);
+  }
+  expect(host.lightStats!.lightRestarts, told.join('; ')).toBe(lightRestarts + 1);
   expect(host.lightStats!.lightRounds, 'a sky with a giant is marched in rounds').toBe(3);
   host.destroy();
 }, 120000);

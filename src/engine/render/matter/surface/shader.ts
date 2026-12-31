@@ -21,6 +21,8 @@ import grey from './grey.wgsl?raw';
 import placed from './placed.wgsl?raw';
 import readings from './readings.wgsl?raw';
 import weights from './weights.wgsl?raw';
+import lightParts from './light-parts.wgsl?raw';
+import { LIGHT_PARTS, type LightPart } from './light-parts';
 import facing from './facing.wgsl?raw';
 import terrainLight from './terrain-light.wgsl?raw';
 import shaft from './shaft.wgsl?raw';
@@ -140,7 +142,7 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   const grains = !far && (!only || only.has('grains'));
   const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish', 'tone') : cover;
   const deposits = fillSlot(fillSlot(layers, 'bed', rock ? bed : ''), 'transport', grains ? transport : '');
-  const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, deposits, varyings, law ? withoutBlocks(passage, 'told') : passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
+  const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, lightParts, deposits, varyings, law ? withoutBlocks(passage, 'told') : passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
   modules.push(mode && mode !== 'hit' && target !== 'triangles' ? reliefCover() : nodeCover);
   const probe = mode === 'probe';
   const shade = mode === 'resolve' ? 'if ((identityAtPixel.w & (1u << i)) != 0u) { visible = 0.0; }'
@@ -196,7 +198,7 @@ export function surfaceGeometryCode(ground: string, stage: GroundStage, id?: str
   return reachableShader(code.join('\n'), ['groundGeometry']);
 }
 
-export function surfaceHitCode(ground: string, id: string | undefined, target: SurfaceTarget, law?: string): string {
+export function surfaceHitCode(ground: string, id: string | undefined, target: SurfaceTarget, law?: string, part?: LightPart): string {
   const only = id ? new Set([id, 'columnar']) : undefined;
   const sample = buildSample(only, { detail: id ? 'near' : 'far', extras: false, mixed: false, read: false }, false, target);
   const deferred = target === 'soil';
@@ -218,8 +220,10 @@ export function surfaceHitCode(ground: string, id: string | undefined, target: S
   const reject = id ? 'if (unpack_material(row).family != ' + family(id) + 'u) { discard; return GroundHit(); }' : '';
   const entry = fillSlot(fillSlot(hit, 'identity', traced + '\n  ' + reject), 'placement', target !== 'triangles' && !id
     ? 'if (p.page != NO_ROW) { row = soilRow(pages[p.page].body, u32(sample.placement)); }' : '');
-  return reachableShader([reachableShader(flat, ['views']), sample, modules, footprint, deferred ? resolve : '',
-    fillSlot(entry, 'seen', deferred ? 'fp = seenPixelM;' : '')].join('\n'));
+  const parted = fillSlot(entry, 'part', part ? LIGHT_PARTS[part].leaving : '');
+  const text = reachableShader([reachableShader(flat, ['views']), sample, modules, footprint, deferred ? resolve : '',
+    fillSlot(parted, 'seen', deferred ? 'fp = seenPixelM;' : '')].join('\n'));
+  return part ? text.replace('const LIGHT_PART = 0u;', `const LIGHT_PART = ${LIGHT_PARTS[part].code}u;`) : text;
 }
 
 export function groundSkyCode(): string {

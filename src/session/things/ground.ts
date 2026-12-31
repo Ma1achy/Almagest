@@ -3,6 +3,7 @@ import { siteGridOnly } from '../../makers/land/planet-sites/site-place';
 import { FACES, root } from '../../kinds/land/planet/land/page/first';
 import { forecastPages, Landing } from './landing';
 import { GroundTerms } from './terms';
+import { StageMoves } from './stages';
 import { groundWishes, type GroundHere } from './wishes';
 import { withGroundStar } from '../ages/ground';
 import { addressedMaker, type GroundSource } from '../../kinds/land/planet/land/page/addressed';
@@ -124,6 +125,7 @@ export class FlatGround {
   private readonly unmade: Vec3[][] = [];
   readonly landing = new Landing();
   readonly terms = new GroundTerms();
+  readonly stages = new StageMoves();
   private picture = 0;
   private readonly pending = new Map<string, Asked>();
   private asks = 0;
@@ -136,6 +138,7 @@ export class FlatGround {
   private readonly answers: { name: PageName; page: Page | Patch; ahead: boolean; ms: number; bare?: boolean }[] = [];
   private delivered: GroundDelivery[] = [];
   private readonly setbacks = new Setbacks();
+  private readonly stuck: string[] = [];
   swaps = 0;
   swapShare = 0;
   late = 0;
@@ -200,7 +203,7 @@ export class FlatGround {
     const waiting: typeof answers = [];
     for (const answer of answers.sort((a, b) => a.name.level - b.name.level)) {
       const { name, page, ahead, ms, bare } = answer;
-      if (name.level && table.find({ ...name, level: name.level - 1, i: name.i >> 1, j: name.j >> 1 }) < 0) {
+      if (name.level && table.find(aboveOf(name)) < 0) {
         waiting.push(answer);
         continue;
       }
@@ -227,6 +230,7 @@ export class FlatGround {
       const fading = !this.agreed && this.terms.begin(slot, shown, fine, view, nowS);
       this.arrivals++;
       this.bare[slot] = Number(!!bare);
+      if (previous >= 0 && 'heightM' in page) this.stages.note(nameKey(name), this.fields[slot], page);
       this.fields[slot] = 'heightM' in page ? page : undefined;
       this.blending.delete(slot);
       this.shares[slot] = 1;
@@ -254,7 +258,15 @@ export class FlatGround {
     this.wanted = pages.length;
     this.count = this.beneath = this.late = this.sheets = this.asks = 0;
     const { waterKm } = this.heights, overKm = waterKm === undefined ? undefined : waterOverKm([view], radiusM / 1000, waterKm);
-    const here = this.here(), drowned = (read: Read) => overKm !== undefined && read.name.level > 0 && unseenUnderWater(here.highKm(read), overKm);
+    const here = this.here(), dry = new Set<string>();
+    // source: OURS, a page can only stand under those above it, so one that is guessed to lie deep under water is wanted all the same where a page below it is guessed to show
+    const sunk = (read: Read) => overKm !== undefined && read.name.level > 0 && unseenUnderWater(here.highKm(read), overKm);
+    if (overKm !== undefined) for (let n = pages.length - 1; n >= 0; n--) {
+      const { name, slot } = pages[n]!;
+      if (slot >= 0 || sunk(pages[n]!) && !dry.has(nameKey(name))) continue;
+      for (const key of [name, aboveOf(name)]) dry.add(nameKey(key));
+    }
+    const drowned = (read: Read) => sunk(read) && !dry.has(nameKey(read.name));
     for (const read of pages) {
       const { slot } = read;
       if (slot < 0) this.late += Number(!drowned(read));
@@ -278,6 +290,7 @@ export class FlatGround {
     }
     if (this.whole) this.wish(overKm === undefined ? pages : pages.filter(read => !drowned(read)), view, here, new Set(waiting.map(({ name }) => nameKey(name))));
     else this.askRoots(view.focalPx);
+    this.holdsUp(waiting, pages, drowned);
     for (const read of pages) {
       const { name, slot } = read, { face, level, i, j } = name, { mid, reach } = patchOf(radiusKm, face, level, i, j);
       const overKm = this.uneven && slot >= 0 ? (this.heights.low[slot]! + this.heights.high[slot]!) / 2 : 0;
@@ -295,6 +308,19 @@ export class FlatGround {
     return [...shown, ...lacking.sort((a, b) => b.errorM / b.distanceM - a.errorM / a.distanceM)];
   }
 
+  // source: OURS, an answer may wait only for a page that is itself on its way or told late; one that waits for nothing and is wanted is a fault, and one that nobody wants any more is let go
+  private holdsUp(waiting: typeof this.answers, pages: readonly Read[], drowned: (read: Read) => boolean) {
+    this.stuck.length = 0;
+    if (!waiting.length) return;
+    const wanted = new Set(pages.filter(read => !drowned(read)).map(({ name }) => nameKey(name))), held = new Set(waiting.map(({ name }) => nameKey(name)));
+    for (const { name } of waiting) {
+      const key = nameKey(name), above = nameKey(aboveOf(name));
+      if (held.has(above) || wanted.has(above) || this.pending.has(above) || this.setbacks.waits(above)) continue;
+      if (wanted.has(key)) this.stuck.push(`${key} waits for ${above}, which is neither asked for nor late`);
+      this.answers.splice(this.answers.findIndex(answer => answer.name === name), 1);
+    }
+  }
+
   private here(): GroundHere {
     const { heights, texels, fields } = this, guessed = new Map<PageName, number>();
     const heightKm = ({ slot, name }: Read) => {
@@ -308,7 +334,7 @@ export class FlatGround {
     const guessKm = (name: PageName) => {
       let above = name;
       while (above.level) {
-        above = { ...above, level: above.level - 1, i: above.i >> 1, j: above.j >> 1 };
+        above = aboveOf(above);
         const from = this.table.find(above);
         if (from >= 0) return this.guessKm(from, name);
       }
@@ -340,7 +366,7 @@ export class FlatGround {
     this.arriving = (wishes[0]?.errorPx ?? 0) > ARRIVING_PX;
     for (const { name, slot, errorPx, relief } of wishes) {
       if (slot >= 0 && relief) this.sheets++;
-      // the way down to the feet comes first, and no sheet, ten times as dear as a page, takes a hand from it
+      // source: OURS, the way down to the feet comes first, and no sheet, ten times as dear as a page, takes a hand from it
       if (slot >= 0 && path || answered.has(nameKey(name)) || this.asks >= MOST_ASKED) continue;
       this.asks++;
       this.ask(name, errorPx, false, false, relief && !path);
@@ -513,7 +539,9 @@ export class FlatGround {
   private setback(key: string, why: string) { this.setbacks.add(key, why, () => this.wake()); }
 
   get opening() { return this.maker.opening?.() ?? []; }
-  get faults() { return this.setbacks.told.map(text => 'ground ' + text); }
+  get shownFields() { return this.fields.filter((field, slot) => field && this.isShown(slot)) as Patch[]; }
+  get retries() { return this.setbacks.retries; }
+  get faults() { return [...this.stuck, ...this.setbacks.told].map(text => 'ground ' + text); }
 
   end(views: readonly (GroundView & { chosen?: boolean })[] = []) {
     const { table, picture, pending } = this;
@@ -555,6 +583,7 @@ export class FlatGround {
 }
 
 export { root };
+const aboveOf = (name: PageName): PageName => ({ ...name, level: name.level - 1, i: name.i >> 1, j: name.j >> 1 });
 const nameKey = ({ face, level, i, j }: PageName) => [face, level, i, j].join('/');
 
 interface Asked { chosen: boolean; picture: number; errorPx: number; ahead: boolean; drop?: (() => void) | void }

@@ -37,6 +37,7 @@ export interface Live {
   ms(): number;
   turn(): Promise<void>;
   inquire(question: Inquiry): Promise<PictureReply>;
+  aside?(question: import('../../engine/render/frame/aside').AsideAsk): Promise<Result<unknown, import('../../engine/render/frame/aside').AsideFault>>;
 }
 export interface Visit {
   readonly tools?: VisitTools;

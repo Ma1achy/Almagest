@@ -1,7 +1,7 @@
 import type { Vector3 } from '../../../../core/math/vec';
 import { broken } from '../../../../core/result';
 import { DEPTH_RAMP, FLOW_RAMP, SIGNED_RAMP, ZONE_PALETTE, packRgba, sampleRamp } from '../../../../makers/land/waters/debug/map';
-import { clipWet } from '../shore-clip';
+import { clipWet, levelWith } from '../shore-clip';
 import type { FlatScene } from '../../debug-picture/scene';
 import type { WaterTile } from '../tile';
 
@@ -41,6 +41,6 @@ function colour(corner: WaterTile['corners'][number], view: DrawView, brightestN
 }
 
 export function drawWaterTile(out: FlatScene, frame: number, tile: WaterTile, pointsM: readonly Vector3[], view: DrawView, brightestNmgy = 0) {
-  clipWet<Vector3>(tile, pointsM, at => pointsM[at]!, (_a, _b, _share, pointM) => pointM, (a, b, c, wet) =>
+  clipWet<Vector3>(tile, pointsM, (at, wet) => tile.corners[at]!.clearanceM > 0 ? pointsM[at]! : levelWith(pointsM, at, wet), (_a, _b, _share, pointM) => pointM, (a, b, c, wet) =>
     out.triangle(frame, a, b, c, colour(tile.corners[wet]!, view, brightestNmgy)));
 }

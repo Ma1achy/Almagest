@@ -136,10 +136,11 @@ export interface CrowdViewport {
   readonly nearM: Metres;
   readonly targetErrorPx: Pixels;
   readonly minSizePx: Pixels;
+  readonly innerM?: Metres;
   readonly logDepthSpan?: number;
 }
 
-export interface LevelEye { readonly rows: Float32Array; readonly nearM: Metres; readonly targetErrorPx: Pixels }
+export interface LevelEye { readonly rows: Float32Array; readonly nearM: Metres; readonly targetErrorPx: Pixels; readonly errorM?: Metres }
 export interface CrowdPlan extends CrowdViewport {
   readonly levelsBy?: LevelEye;
   readonly switches: CrowdSwitches;

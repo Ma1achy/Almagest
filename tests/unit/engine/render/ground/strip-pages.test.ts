@@ -3,9 +3,9 @@ import { len, scale, unit, type Vector3 } from '../../../../../src/core/math/vec
 import { CELLS, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
 import type { FlatView } from '../../../../../src/engine/render/debug-picture/view';
 import { FlatRows } from '../../../../../src/engine/render/debug-picture/rows';
-import { pageRows, runsIn } from '../../../../../src/engine/render/ground/strip-pages';
+import { pageBoxes, pagesIn, runsIn } from '../../../../../src/engine/render/ground/strip-pages';
 import { FACETS, GROUND_SIDE, SOIL_WORDS, HEADER, SHELL_AT, soilRows } from '../../../../../src/engine/render/matter/surface/soil';
-import { groundStrips } from '../../../../../src/engine/render/things/hits/strips';
+import { cutByPages, groundStrips, PAGES_PER_PASS } from '../../../../../src/engine/render/things/hits/strips';
 
 // source: shots.json w-europa-ridges, 1500 m over a ball of 1561 km, eight degrees down, 36 degrees high
 const RADIUS_M = 1.561e6, HIGH_M = 1500, [WIDTH, HEIGHT] = [960, 600] as const, FOCAL_PX = HEIGHT / 2 / Math.tan(35.9834 / 2 * Math.PI / 180), SHELL_M = 200;
@@ -45,15 +45,16 @@ floats.set(right, 8); floats[11] = FOCAL_PX; floats.set(down, 12); floats[15] = 
 const view = { rows: { stride: 24, floats }, eye: () => eyeM } as unknown as FlatView;
 
 it('draws in each strip every page that touches it, and few of the others', () => {
-  const { pages, soil, soilSlots } = ground(), rows = pageRows({ soil, soilSlots }, view, HEIGHT), all = [{ firstPage: 0, pages: pages.length, vertices: 3 * FACETS }];
-  const strips = groundStrips(WIDTH, HEIGHT), drawn = strips.map(strip => runsIn(all, rows, strip));
+  const { pages, soil, soilSlots } = ground(), boxes = pageBoxes({ soil, soilSlots }, view, [WIDTH, HEIGHT]), all = [{ firstPage: 0, pages: pages.length, vertices: 3 * FACETS }];
+  const strips = groundStrips(WIDTH, HEIGHT).flatMap(strip => cutByPages(strip, one => pagesIn(boxes, one))), drawn = strips.map(strip => runsIn(all, boxes, strip));
   for (const [slot, pointsM] of pages.entries()) for (const up of [-SHELL_M, 0, SHELL_M]) for (const p of pointsM) {
     const { x, y, z } = seen(scale(p, 1 + up / RADIUS_M));
     if (z <= 0 || x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) continue;
-    const strip = strips.findIndex(({ rowStart, rowCount }) => y >= rowStart && y < rowStart + rowCount);
+    const strip = strips.findIndex(({ rowStart, rowCount, left, wide }) => y >= rowStart && y < rowStart + rowCount && x >= left && x < left + wide);
     expect(drawn[strip]!.some(({ firstPage, pages: n }) => slot >= firstPage && slot < firstPage + n)).toBe(true);
   }
-  const counts = drawn.map(runs => runs.reduce((sum, run) => sum + run.pages, 0)), calls = drawn.map(runs => runs.length);
-  console.log(JSON.stringify({ pages: pages.length, strips: strips.length, counts, calls }));
-  expect(counts.reduce((a, b) => a + b, 0)).toBeLessThan(0.4 * pages.length * strips.length);
+  const counts = drawn.map(runs => runs.reduce((sum, run) => sum + run.pages, 0));
+  expect(counts.reduce((a, b) => a + b, 0)).toBeLessThan(0.3 * pages.length * strips.length);
+  expect(strips.reduce((sum, { rowCount, wide }) => sum + rowCount * wide, 0), 'every pixel once').toBe(WIDTH * HEIGHT);
+  for (const strip of strips) if (strip.wide >= 256) expect(pagesIn(boxes, strip)).toBeLessThanOrEqual(PAGES_PER_PASS);
 });

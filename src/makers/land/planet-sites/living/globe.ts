@@ -8,8 +8,8 @@ import { atOnce } from '../../../cosmos/galaxy/slices';
 import { direction } from '../../../../core/math/geometry/cube';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../terrain/noise';
 import { warmthAcross, warmthFromAfar, type WarmthFromAfar, buildWorldClimateSteps, gridOf, climateRecordFromPlanet, type FinerMaps, type WorldClimate } from '../../climate';
-import { vapourShare } from '../../climate/heat-laws';
-import { climbOf, FALLS_WITHIN_KM, rainOfClimb, shareOfRain } from '../../climate/fine';
+import { vapourShare } from '../../../../core/physics/matter/vapour';
+import { climbOf, FALLS_WITHIN_KM, rainOfClimb, shareOfRain } from '../../../../core/physics/matter/hill-climate';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { wet, type Planet, type PlanetSort } from './record';
 import { crustOf, smoothAt, ventsNear, volcano, type Crust } from './crust';
@@ -137,7 +137,20 @@ export { eastOf };
 
 export function globe(p: Planet, radiusM: number, keepRouting = false): Globe { return atOnce(globeSteps(p, radiusM, keepRouting)); }
 
-function* continents(p: Planet, side: number) {
+// source: OURS, every seventh corner of the finished net, so that the first form of a world has the sea of the finished one
+const SHORE_EVERY = 7;
+function shoreOf(p: Planet, landAt = (i: number) => Math.fround(large(p, place(GLOBE_SIDE, i)).land)): number {
+  if (p.outlines) return 0;
+  const count = Math.ceil(NODES(GLOBE_SIDE) / SHORE_EVERY), land = new Float32Array(count), dirs = new Float32Array(3 * count);
+  for (let k = 0; k < count; k++) { land[k] = landAt(k * SHORE_EVERY); dirs.set(place(GLOBE_SIDE, k * SHORE_EVERY), 3 * k); }
+  const lowestFirst = Array.from(land, (_, k) => k).sort((a, b) => land[a]! - land[b]!), area = (k: number) => areaWeight(dirs, k);
+  const whole = lowestFirst.reduce((sum, k) => sum + area(k), 0);
+  let shore = land[lowestFirst[0]!]! - 1, drowned = 0;
+  for (const k of lowestFirst) { drowned += area(k); if (drowned > p.water * whole) break; shore = land[k]!; }
+  return shore;
+}
+
+function* continents(p: Planet, side: number, known?: number) {
   const n1 = NODES(side), h = new Float32Array(n1), dirs = new Float32Array(3 * n1), all = new Float32Array(n1), parts: Large[] = new Array(n1);
   for (let i = 0; i < n1; i++) {
     const d = place(side, i), l = large(p, d);
@@ -145,10 +158,7 @@ function* continents(p: Planet, side: number) {
     dirs[3 * i] = d[0]; dirs[3 * i + 1] = d[1]; dirs[3 * i + 2] = d[2];
     if ((i + 1) % (NODES(side) / 6) === 0) yield;
   }
-  const by = Array.from({ length: Math.ceil(n1 / 7) }, (_, i) => i * 7).sort((a, b) => all[a]! - all[b]!), area = (i: number) => areaWeight(dirs, i);
-  const whole = by.reduce((a, i) => a + area(i), 0);
-  let shore = p.outlines ? 0 : all[by[0]!]! - 1, run = 0;
-  if (!p.outlines) for (const i of by) { run += area(i); if (run > p.water * whole) break; shore = all[i]!; }
+  const shore = known ?? (side === GLOBE_SIDE ? shoreOf(p, i => all[i]!) : shoreOf(p));
   for (let i = 0; i < n1; i++) h[i] = broad(parts[i]!, shore, p);
   tape?.step('globe: plates and shore', { water: p.water, seed: p.seed }, { shore, height: h }, { kind: 'faces', side: side + 1, values: h.slice() });
   yield;
@@ -168,13 +178,14 @@ function* plates(p: Planet, radiusM: number, side: number, crust: Crust) {
   return { shore: 0, crust, h, dirs, deep, side };
 }
 
-// source: geology check_grid minimum 4, crust fine grid twice the plate grid, same ratio as CELLS_ACROSS / COARSE.
+export interface WorldForm { readonly shore: number; readonly crust?: Crust }
+export const worldForm = (p: Planet, radiusM: number): WorldForm => p.tectonics ? { shore: 0, crust: crustOf(p, radiusM) } : { shore: shoreOf(p) };
+
+// source: geology check_grid minimum 4; the crust and the shore are the finished ones, for plates of 4 squares a face stood 1.8 km off at half of 200 spots of seed 1 A3
 const FIRST_SIDE = 4;
-export function firstForm(p: Planet, radiusM: number): GlobeForm {
+export function firstForm(p: Planet, radiusM: number, form = worldForm(p, radiusM)): GlobeForm {
   const side = 2 * FIRST_SIDE;
-  const { shore, h, crust } = p.tectonics
-    ? atOnce(plates(p, radiusM, side, crustOf(p, radiusM, FIRST_SIDE, side)))
-    : { ...atOnce(continents(p, side)), crust: undefined };
+  const { shore, h, crust } = form.crust ? atOnce(plates(p, radiusM, side, form.crust)) : { ...atOnce(continents(p, side, form.shore)), crust: undefined };
   return { shore, h, crust, side };
 }
 
@@ -186,11 +197,11 @@ export function firstClimate(p: Planet, radiusM: number, form: GlobeForm): Globe
   return { seed: p.seed, shore, crust, ...air, climateSide: side, rivers, lakes, ...sorted(rivers, lakes, radiusM), ms: profileMs() - startMs };
 }
 
-export function* globeSteps(p: Planet, radiusM: number, keepRouting = false): Generator<void, Globe> {
+export function* globeSteps(p: Planet, radiusM: number, keepRouting = false, form?: WorldForm): Generator<void, Globe> {
   const t0 = profileMs();
   if (p.tectonics) {
     yield;
-    const crust = crustOf(p, radiusM);
+    const crust = form?.crust ?? crustOf(p, radiusM);
     yield;
     const { h, dirs, deep } = yield* plates(p, radiusM, GLOBE_SIDE, crust);
     const around = nodes(dirs), basins = settle(h, deep, around);
@@ -200,7 +211,7 @@ export function* globeSteps(p: Planet, radiusM: number, keepRouting = false): Ge
     const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.seasonal.solution, air.warmth, keepRouting, basins, around) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
     return { seed: p.seed, shore: 0, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), crust, basins, ms: profileMs() - t0 };
   }
-  const { h, dirs, shore } = yield* continents(p, GLOBE_SIDE);
+  const { h, dirs, shore } = yield* continents(p, GLOBE_SIDE, form?.shore);
   const air = yield* climate(p, radiusM, h);
   tape?.step('globe: winds, warmth and rain', { pressure: p.pressure, day: p.day, tilt: p.tilt }, air);
   yield;

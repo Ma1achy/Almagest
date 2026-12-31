@@ -81,8 +81,8 @@ export class RenewedPlaces {
   since(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string): readonly PixelRect[] | 'goes on' | undefined {
     // source: MEASURED on the ground of spring-air (31 December 2026), its hits are written on the chip and not told here, and with its water taken for a place, 37 pages of ground each asked for the whole frame again; renewPicture finds the pixels whose hit is another
     const world = scene.customVolumes.some(({ hookId }) => !this.alone.has(hookId));
-    const before = this.places, plain = !world && !scene.surfaces.length && balls(scene.volumes) && !scene.atmospheres.length && !scene.surfaceHits;
-    const seen = JSON.stringify(scene.view), same = seen === this.seen, { width, height } = scene.view;
+    const before = this.places, plain = !world && !scene.surfaces.length && balls(scene.volumes) && !scene.surfaceHits;
+    const seen = JSON.stringify([scene.view, scene.far.map(({ address, radianceWm2Sr }) => [address, radianceWm2Sr])]), same = seen === this.seen, { width, height } = scene.view;
     this.seen = seen;
     const found = (changed: readonly Place[]) => {
       this.behindM = BEHIND * Math.min(...changed.map(({ wideM }) => wideM));

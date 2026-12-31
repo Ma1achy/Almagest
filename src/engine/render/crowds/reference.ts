@@ -199,9 +199,9 @@ function sphereOccludedByHiz(
 }
 
 export interface PickedLevel { readonly level: number; readonly begins: number; readonly ends: number }
-export function pickLevels(lods: readonly CrowdLodSpec[], pxPerM: number, allowedPx: number, { lodSelect, levelsPass }: Pick<CrowdSwitches, 'lodSelect' | 'levelsPass'>): { readonly levels: readonly PickedLevel[]; readonly rough: boolean } {
+export function pickLevels(lods: readonly CrowdLodSpec[], pxPerM: number, allowedPx: number, { lodSelect, levelsPass }: Pick<CrowdSwitches, 'lodSelect' | 'levelsPass'>, allowedM = 0): { readonly levels: readonly PickedLevel[]; readonly rough: boolean } {
   const ripeOf = (l: number) => { const lod = lods[l], ripe = lod?.resident ? lod.ripe ?? 1 : 0; return levelsPass ? ripe : Math.ceil(ripe); };
-  const shareOf = (l: number) => { if (!l) return 1; if (!lodSelect) return 0; const errorPx = lods[l]!.errorM * pxPerM; return levelsPass ? coarser_share(errorPx, allowedPx) : Number(errorPx <= allowedPx); };
+  const shareOf = (l: number) => { if (!l) return 1; if (!lodSelect) return 0; if (lods[l]!.errorM <= allowedM) return 1; const errorPx = lods[l]!.errorM * pxPerM; return levelsPass ? coarser_share(errorPx, allowedPx) : Number(errorPx <= allowedPx); };
   const shares = lods.map(() => 0), at = lods.map((_, l) => l);
   let begins = 0, rough = false;
   for (let l = lods.length - 1; l >= 0; l--) {
@@ -333,7 +333,8 @@ export function evaluateReferenceCrowd(
     const beside = (by: readonly [number, number, number] = [0, 0, 0]): [number, number, number] => [grown[0] + by[0], grown[1] + by[1], grown[2] + by[2]];
     const cam = cameraPositionOf(views, cell.frameIndex, beside(inst.centre));
 
-    if (switches.frustumCull && sphereOutsideView(cam.camX, cam.camY, cam.depthM, inst.radiusM, cam.focalPx, width, height, nearM)) {
+    const inner = Math.max(Math.abs(cam.camX), Math.abs(cam.camY)) + inst.radiusM < (input.innerM ?? 0);
+    if (switches.frustumCull && (inner || sphereOutsideView(cam.camX, cam.camY, cam.depthM, inst.radiusM, cam.focalPx, width, height, nearM))) {
       culledFrustum++;
       continue;
     }
@@ -354,8 +355,8 @@ export function evaluateReferenceCrowd(
     const whole = inst.whole ?? { centre: inst.centre ?? [0, 0, 0], radiusM: inst.radiusM };
     const by = input.levelsBy, from = cameraPositionOf(by?.rows ?? views, cell.frameIndex, beside(whole.centre));
     const levelDistanceM = Math.max(by?.nearM ?? nearM, Math.hypot(from.camX, from.camY, from.depthM) - whole.radiusM), allowedPx = by?.targetErrorPx ?? targetErrorPx;
-    const pxPerM = (inst.sized ? inst.scaleM : 1) / levelDistanceM * from.focalPx;
-    const { levels, rough } = pickLevels(arch.lods, pxPerM, allowedPx, switches);
+    const scaleM = inst.sized ? inst.scaleM : 1, pxPerM = scaleM / levelDistanceM * from.focalPx;
+    const { levels, rough } = pickLevels(arch.lods, pxPerM, allowedPx, switches, (by?.errorM ?? 0) / scaleM);
     if (!levels.length) { culledNotReady++; continue; }
     if (rough) lodFallbackCoarser++;
     drawnInstances++;

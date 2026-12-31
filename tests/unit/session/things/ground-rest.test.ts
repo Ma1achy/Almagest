@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { cross, unit } from '../../../../src/core/math/vec';
 import type { Vec3 } from '../../../../src/core/physics/frames/coordinates';
-import { texelM } from '../../../../src/core/math/geometry/cube';
+import { faceOf, texelM } from '../../../../src/core/math/geometry/cube';
+import type { PageName } from '../../../../src/kinds/land/planet/land/page/table';
 import { SOIL_WORDS } from '../../../../src/engine/render/matter/surface/soil';
 import { RELIEF_WORDS } from '../../../../src/engine/render/ground/relief';
 import type { GroundView } from '../../../../src/kinds/land/planet/land/ground/ask';
@@ -47,3 +48,36 @@ it('counts what that costs', () => {
   }
   console.log(rows.join('\n'));
 }, 300000);
+
+it('brings a page guessed to show over the sea though the page over it is guessed to lie deep under it', () => {
+  const view = seen(10.405e6, 90, 40, 480, 300), { face } = faceOf(unit(view.eye));
+  // source: OURS, a face whose mesh lies 4 km deep but for three nodes: the middle of a first quarter is the node beside them, and the middle of a quarter of that lies between all four
+  const nodeM = (i: number, j: number) => i === 1 && j === 1 || i < 1 || j < 1 || i > 2 || j > 2 ? -4000 : 3000;
+  const heightM = (x: number, y: number) => {
+    const a = Math.min(SIDE - 1, Math.floor(SIDE * x)), b = Math.min(SIDE - 1, Math.floor(SIDE * y)), s = SIDE * x - a, t = SIDE * y - b;
+    return (1 - t) * ((1 - s) * nodeM(a, b) + s * nodeM(a + 1, b)) + t * ((1 - s) * nodeM(a, b + 1) + s * nodeM(a + 1, b + 1));
+  };
+  const g = new FlatGround({ seed: 1, gravity: 5, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (asked, done) => {
+    const { face: own, level, i, j } = asked as unknown as PageName, heights = Float64Array.from({ length: nodes }, (_, n) => own === face ? heightM((i + n % (SIDE + 1) / SIDE) / 2 ** level, (j + Math.floor(n / (SIDE + 1)) / SIDE) / 2 ** level) : -4000);
+    done({ ...page(), heightM: heights, lowM: Math.min(...heights), highM: Math.max(...heights) } as never, 0);
+  } });
+  g['heights'].waterKm = 0;
+  const pages = stand(g, view);
+  expect(pages.filter(({ slot, drowned }) => slot < 0 && !drowned).map(({ name }) => name)).toEqual([]);
+  expect(pages.some(({ name, slot }) => name.face === face && name.level === 2 && slot >= 0)).toBe(true);
+  expect(g.late).toBe(0);
+});
+
+it('names at once an answer that waits for a page nobody asks for, and lets go of one that nobody wants', () => {
+  const g = ground(), child = { ball: 0, face: 2, level: 2, i: 1, j: 1 }, over = { ball: 0, face: 2, level: 1, i: 0, j: 0 };
+  const waits = () => { g['answers'].length = 0; g['answers'].push({ name: child, page: page() as never, ahead: false, ms: 0 }); return [...g['answers']]; };
+  const read = (name: PageName) => ({ name, slot: -1, when: 0 });
+  g['holdsUp'](waits(), [read(over), read(child)], () => false);
+  expect(g.faults).toEqual([]);
+  expect(g['answers']).toHaveLength(1);
+  g['holdsUp'](waits(), [read(over), read(child)], ({ name }) => name === over);
+  expect(g.faults).toEqual(['ground 2/2/1/1 waits for 2/1/0/0, which is neither asked for nor late']);
+  g['holdsUp'](waits(), [], () => false);
+  expect(g.faults).toEqual([]);
+  expect(g['answers']).toHaveLength(0);
+});

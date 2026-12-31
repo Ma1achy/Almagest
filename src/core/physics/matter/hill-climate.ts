@@ -1,4 +1,5 @@
-import { clamp, exp } from './math';
+import { exp } from '../../math/det';
+import { clamp } from '../../math/vec';
 
 const RISE_M = 700, WETTER = 0.95;
 // source: sub-grid orographic windward lift and lee drying along the solved wind (Smith & Barstad 2004)

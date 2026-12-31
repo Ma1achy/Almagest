@@ -8,7 +8,7 @@ import { besideFace } from './surface/chart';
 import { drive, type Drive } from './surface/drive';
 import { gridFaces, GROUND_SIDE } from '../debug-picture/surface/sphere';
 import { hems } from './hems';
-import { clipWet } from './shore-clip';
+import { clipWet, levelWith } from './shore-clip';
 import type { Bed, WaterTile } from './tile';
 
 export interface WaterVertex {
@@ -65,8 +65,11 @@ function waterCorner(tile: WaterTile, waves: CornerWaves, table: number, bubbles
 export function waterFaces(tile: WaterTile, pointsM: readonly Vector3[], corners: readonly CornerWaves[], tables: readonly { table: number; bubbles: number }[],
   now: Moment, emit: (a: WaterVertex, b: WaterVertex, c: WaterVertex) => void, openSides = 0) {
   const cornerOf = (at: number, wet: number) => {
-    const from = tile.corners[at]!.clearanceM > 0 ? at : wet;
-    return waterCorner(tile, corners[from]!, tables[from]!.table, tables[from]!.bubbles, at, from, pointsM[at]!, now);
+    const from = tile.corners[at]!.clearanceM > 0 ? at : wet, made = waterCorner(tile, corners[from]!, tables[from]!.table, tables[from]!.bubbles, at, from, pointsM[at]!, now);
+    if (!made || from === at) return made;
+    const pointM = levelWith(pointsM, at, from), away = sub(pointM, pointsM[from]!), [along, across] = corners[from]!.axes, words = [...made.words];
+    words.splice(1, 2, dot(away, along), dot(away, across));
+    return { pointM, words };
   };
   if (tile.raisedM) {
     gridFaces(GROUND_SIDE, (a, b, c) => {

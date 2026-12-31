@@ -129,14 +129,17 @@ struct Gathered {
   depth: f32, depthW: f32, most: f32, second: f32,
   mostRad: vec3f, mostW: f32,
   veil: f32, veilW: f32, samples: u32, count: u32,
-  pairRad: vec3f, pairW: f32,
-  pairWas: vec3f, pairThrough: vec3f, pairWasThrough: vec3f,
+  stops: f32, stopsW: f32, lowStops: f32, highStops: f32,
+  low: f32, high: f32,
 }
 var<private> found: Gathered;
 var<private> renewed: bool;
 
 fn res_forget() {
   found = Gathered();
+  found.lowStops = 1e9;
+  found.highStops = -1e9;
+  found.low = 1e38;
 }
 
 fn res_take(nIdx: u32, weight: f32, lone: bool) {
@@ -178,41 +181,18 @@ fn res_take(nIdx: u32, weight: f32, lone: bool) {
   found.samples += nb.samples & SAMPLES_MASK;
   found.count += 1u;
   if (own > 0.0) { return; }
-  let was = res_was(nIdx);
-  if (was.found) {
-    found.pairRad += light * radWt;
-    found.pairWas += was.radiance * radWt;
-    found.pairThrough += nb.transmission * radWt;
-    found.pairWasThrough += was.transmission * radWt;
-    found.pairW += radWt;
-  }
+  let most = pic_most(light);
+  found.low = min(found.low, most);
+  found.high = max(found.high, most);
+  if ((nb.flags >> 16u) == 0u) { return; }
+  let stops = res_stops(nb.flags);
+  found.stops += stops * wt;
+  found.stopsW += wt;
+  found.lowStops = min(found.lowStops, stops);
+  found.highStops = max(found.highStops, stops);
 }
 
-struct Was { radiance: vec3f, transmission: vec3f, found: bool }
-
-fn res_stood(flags: u32) -> bool { return (flags & FLAG_TRACED) == 0u && history_real(flags) && (flags & 0xff00u) != 0u; }
-
-fn res_was(idx: u32) -> Was {
-  let own = sparse_rad[idx];
-  if ((own.flags & FLAG_TRACED) == 0u) { return Was(own.radiance, own.transmission, res_stood(own.flags)); }
-  let layer = pic_layer(idx, resolve_cfg.hasSurfaceHits);
-  let x = idx % resolve_cfg.width;
-  let y = idx / resolve_cfg.width;
-  let beside = array<vec4u, 4>(vec4u(idx - 1u, u32(x > 0u), 0u, 0u), vec4u(idx + 1u, u32(x + 1u < resolve_cfg.width), 0u, 0u),
-    vec4u(idx - resolve_cfg.width, u32(y > 0u), 0u, 0u), vec4u(idx + resolve_cfg.width, u32(y + 1u < resolve_cfg.height), 0u, 0u));
-  var rad = vec3f(0.0);
-  var trans = vec3f(0.0);
-  var count = 0.0;
-  for (var i = 0u; i < 4u; i++) {
-    if (beside[i].y == 0u) { continue; }
-    let nb = sparse_rad[beside[i].x];
-    if (!res_stood(nb.flags) || pic_layer(beside[i].x, resolve_cfg.hasSurfaceHits) != layer) { continue; }
-    rad += nb.radiance;
-    trans += nb.transmission;
-    count += 1.0;
-  }
-  return Was(rad / max(count, 1.0), trans / max(count, 1.0), count > 0.0);
-}
+fn res_stops(flags: u32) -> f32 { return (f32(flags >> 16u) - 32768.0) / 2048.0; }
 
 // source: the quadratic B-spline (Unser 1999), whose slope has no break
 fn res_spline(x: f32) -> f32 {
@@ -302,23 +282,35 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
   }
   if (found.w <= 0.0 || found.radW <= 0.0) { return selfPix; }
 
-  let was = res_was(idx);
   var shown = selfPix;
   shown.radiance = found.rad / found.radW;
   shown.transmission = found.trans / found.w;
-  if (was.found && found.pairW > 0.0) {
-    let lit = res_changed(found.pairRad, found.pairWas);
-    if (lit.w > 0.0) {
-      shown.radiance = was.radiance * lit.xyz;
-      shown.transmission = clamp(was.transmission * res_changed(found.pairThrough, found.pairWasThrough).xyz, vec3f(0.0), vec3f(1.0));
-    } else { renewed = !traced; }
-  } else { renewed = !traced && !was.found; }
+  let since = select(0.0, res_stops(selfPix.flags), traced);
+  let stood = pic_stood(selfPix.flags) || (traced && (selfPix.flags >> 16u) != 0u);
+  let stops = found.stops / max(found.stopsW, 1e-30);
+  let goesOn = stood && found.stopsW > 0.0 && abs(stops) <= ANOTHER;
+  if (traced && stood) {
+    found.lowStops = min(found.lowStops, since);
+    found.highStops = max(found.highStops, since);
+  }
+  if (goesOn) {
+    let changed = smoothstep(UNCHANGED, CHANGED, abs(stops));
+    if (changed == 0.0 && abs(since) <= UNCHANGED) { return selfPix; }
+    let was = pic_most(selfPix.radiance) * exp2(-since);
+    let apart = smoothstep(UNCHANGED, CHANGED, found.highStops - found.lowStops);
+    let light = was * exp2(stops * changed);
+    let within = clamp(light, min(found.low, select(was, found.low, traced)), max(found.high, select(was, found.high, traced)));
+    let hue = mix(selfPix.radiance / max(pic_most(selfPix.radiance), 1e-37), shown.radiance / max(pic_most(shown.radiance), 1e-37), changed);
+    shown.radiance = hue * mix(light, within, apart);
+    shown.transmission = mix(selfPix.transmission, shown.transmission, changed);
+  }
+  renewed = !traced && !goesOn;
   if (traced) {
     if (rec709_luma(selfPix.radiance) >= LONE_LIGHT * max(found.second, 1e-30) && found.second > 0.0) { return selfPix; }
     shown.radiance += selfPix.radiance * pic_kept(selfPix.samples, selfPix.flags);
     return shown;
   }
-  if (!was.found || renewed) {
+  if (renewed) {
     shown.depthM = select(selfPix.depthM, found.depth / max(found.depthW, 1e-30), found.depthW > 0.0);
     shown.samples = max(1u, found.samples / max(1u, found.count));
   }
@@ -326,16 +318,7 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
   return shown;
 }
 
-// source: OURS, rays whose mean is within a thirtieth of a stop of what stood there say nothing new, those a seventh off all they say; beyond three stops it is another light
+// source: OURS, rays that say as one how the light has changed carry the detail between them along; where they differ nothing brighter or darker is laid than they have met. Rays whose mean is within a thirtieth of a stop of what stood there say nothing new, those a seventh off all they say; beyond three stops it is another light
 const UNCHANGED = 0.03;
 const CHANGED = 0.15;
 const ANOTHER = 3.0;
-
-fn res_changed(now: vec3f, was: vec3f) -> vec4f {
-  let least = 1e-6 * max(pic_brightest(now), pic_brightest(was)) + 1e-37;
-  let stops = log2((now + least) / (was + least));
-  let off = pic_brightest(abs(stops));
-  return vec4f(exp2(stops * smoothstep(UNCHANGED, CHANGED, off)), f32(off <= ANOTHER));
-}
-
-fn pic_brightest(light: vec3f) -> f32 { return max(light.x, max(light.y, light.z)); }

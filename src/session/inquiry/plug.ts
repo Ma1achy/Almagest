@@ -24,8 +24,15 @@ export default {
     help: 'Read the name, tags and measured facts at an address or catalogue number. With no address, use the visit.',
     answer: async ask => (await import('./facts/verb')).factsVerb(ask, false),
   }, {
-    name: 'why', order: 37, words: '[ADDRESS] [READING]', inputs: 'address? reading?', example: 'why 10/273/448/247/0',
-    help: 'Follow dated causes at an address or catalogue number. Give a step or reading to start there.',
-    answer: async ask => (await import('./facts/verb')).factsVerb(ask, true),
+    name: 'why', order: 37, words: '[X Y | ADDRESS] [READING]', inputs: 'address? reading?', example: 'why 10/273/448/247/0',
+    help: 'Why a pixel, or a thing, page or body that is not to be seen, looks as it does: follow it through asked, chosen, made, uploaded, drawn, met by the light, lit, resolved and shown, up to the first step that fails, with its reason. With an address the dated causes of the place follow. Give a step or reading to start there.',
+    answer: async ask => (await import('./follow/verb')).whyAsked(ask),
+  }, {
+    name: 'known', order: 37, words: '[SYMPTOM]', inputs: 'symptom?', example: 'known "the sea is white from orbit"',
+    help: 'Faults that were met before, by what is to be seen: the check that names each, its cause, its mend and its test. With no words, all of them.',
+    answer: async ({ args }) => {
+      const { KNOWN, knownBy } = await import('./known');
+      return { ok: true, value: { faults: args.length ? knownBy(args.join(' ')) : KNOWN } };
+    },
   }],
 } satisfies Plug;

@@ -4,7 +4,7 @@ import { spawn } from '../../../core/workers/spawn';
 import { browserShelf } from '../memory/shelf';
 import type { PageWord, WorkPort, WorkState } from '../memory/port';
 
-type FrameMessage<Reading, Opening, WebOpening, Beside> = Reading | Beside | { opened: Opening } | { webOpened: WebOpening } | { refused: string } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
+type FrameMessage<Reading, Opening, WebOpening, Beside> = Reading | Beside | { opened: Opening } | { webOpened: WebOpening } | { refused: string } | { openingFault: string } | { inquiryId: number; told: unknown } | { aside: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
 
 const isTransferablePort = (port: unknown): port is MessagePort =>
   typeof MessagePort !== 'undefined' ? port instanceof MessagePort : typeof (port as { close?: unknown } | undefined)?.close === 'function';
@@ -53,6 +53,8 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
     const sent = attempt(() => this.statePort?.postMessage(word), cause => ({ kind: 'work-control', cause } as const));
     if (!sent.ok) this.receive({ refused: 'Cannot change the worker state. ' + String(sent.error.cause) });
   }
+
+  ask(question: object) { return attempt(() => { this.worker.postMessage(question); }, cause => ({ kind: 'frame-copy', cause } as const)); }
 
   send(request: object, state?: WorkState) {
     const opened: MessagePort[] = [];

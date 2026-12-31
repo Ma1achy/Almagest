@@ -27,6 +27,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     restarts: n.lightRestarts ?? 0,
     restartsBy: { eye: n.lightRestartsByEye, program: n.lightRestartsByProgram, matter: n.lightRestartsByMatter, ground: n.lightRestartsByGround, choice: n.lightRestartsByChoice, rest: n.lightRestartsByRest },
     renewals: n.lightRenewals ?? 0,
+    waterTriangles: { chosen: n.waterTriangles ?? 0, laid: n.lightWaterTriangles ?? 0 },
     raysThrown: Math.round(n.lightRaysThrown ?? 0),
     thrownMs: n.lightThrownMs ?? 0,
     looks: n.lightLooks ?? 0,

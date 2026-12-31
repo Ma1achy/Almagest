@@ -7,15 +7,21 @@ import {
   clamp,
   cos,
   exp,
+  log,
   mix,
   smooth,
 } from '../math';
+import { beltMeans } from '../belts';
 import { airDensityKgM3, spinRadS } from '../record';
 import type { SolverState } from './state';
 
 const EARTH_TURN_S = 7.292e-5, EARTH_RADIUS_M = 6.371e6, EARTH_EDGE_RAD = hadleyEdgeRad(EARTH_TURN_S), EARTH_AIR_KG_M3 = 1.2, EARTH_WARMTH_K = 288;
-// source: ESTIMATE, the push for a contrast of 45 K that gives this solver the wind of the Earth's seas, 6.6 m/s in Archer and Jacobson 2005 and 7.3 in what satellites tell
+// source: ESTIMATE, the push for a contrast of 45 K that gives this solver the wind of the Earth's seas, 6.64 m/s at 10 m in the measurements told by Archer and Jacobson 2005
 const EARTH_BELT_PA = 600, EARTH_CONTRAST_K = 45;
+const KARMAN = 0.4;
+// source: logarithmic wind over even ground, the stress in shares of density and speed squared at 10 m; the roughness of open sea and of open flat ground from the table under Roughness length, Wikipedia
+const stressAt10m = (roughM: number) => (KARMAN / log(10 / roughM)) ** 2;
+const SEA_STRESS = stressAt10m(0.0002), LAND_STRESS = stressAt10m(0.03);
 
 export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Float32Array): void {
   const g = st.grid, r = st.record, c = g.c;
@@ -32,23 +38,7 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
   const wideRounds = Math.max(1, Math.round(9 * (g.n / 32) * (g.n / 32)));
   const wide = g.wide(sl, wideRounds);
 
-  const z = new Float32Array(B), w = new Float32Array(B);
-  for (let i = 0; i < c; i++) {
-    const dz = g.dir[3 * i + 2]!;
-    const k = Math.min(B - 1, Math.max(0, Math.floor((dz + 1) * 0.5 * B)));
-    const ar = g.area[i]!;
-    z[k] = z[k]! + wide[i]! * ar;
-    w[k] = w[k]! + ar;
-  }
-  // source: OURS, a coarse grid has belts with no cell in them, most of all beside the equator; such a belt lies between its neighbours and does not stand at nought
-  let known = -1;
-  for (let k = 0; k < B; k++) {
-    if (!(w[k]! > 0)) continue;
-    z[k] = z[k]! / w[k]!;
-    for (let q = known + 1; q < k; q++) z[q] = known < 0 ? z[k]! : z[known]! + (z[k]! - z[known]!) * (q - known) / (k - known);
-    known = k;
-  }
-  for (let q = known + 1; q < B; q++) z[q] = z[known]!;
+  const z = beltMeans(g, wide, B);
   const zTmp = new Float32Array(B);
   for (let s = 0; s < 3; s++) {
     zTmp.set(z);
@@ -96,7 +86,7 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
   const half = hadleyEdgeRad(om);
   const swing = r.sky.locked;
   const warmContrast = peak - 0.5 * (z[0]! + z[B - 1]!);
-  // source: Held and Hou 1980, air that keeps its turning moves by omega a phi squared at the edge of the cell, and the pressure that holds it goes as its density and the square of that
+  // source: Held and Hou 1980 as told by Vallis, Woods Hole lecture 10, air that keeps its turning moves by omega a phi squared at the edge of the cell; OURS, the pressure that holds it goes as its density and the square of that
   const turning = Math.abs(om) * r.radiusM * half * half / (EARTH_TURN_S * EARTH_RADIUS_M * EARTH_EDGE_RAD * EARTH_EDGE_RAD);
   const strong = EARTH_BELT_PA * warmContrast / EARTH_CONTRAST_K * rho / EARTH_AIR_KG_M3 * turning * turning;
 
@@ -138,8 +128,8 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
     const eScale = -kk * r1 / rho;
     const ex = gradP[0]! * eScale, ey = gradP[1]! * eScale, ez = gradP[2]! * eScale;
     const cx = dy * ez - dz * ey, cy = dz * ex - dx * ez, cz = dx * ey - dy * ex;
-    // source: Large and Pond 1981, stress over the sea is 1.3e-3 of the air's density and the square of its speed at 10 m; Garratt 1977, some three times that over open land. The speed at which that stress, the turning and the push of the pressure stand in balance
-    const holds = mix(3.9e-3, 1.3e-3, st.sea[i]!) / heldM, push = ex * ex + ey * ey + ez * ez, f2 = f * f;
+    // source: OURS, the speed at which the stress of the ground, the turning and the push of the pressure stand in balance
+    const holds = mix(LAND_STRESS, SEA_STRESS, st.sea[i]!) / heldM, push = ex * ex + ey * ey + ez * ez, f2 = f * f;
     const fric = holds * Math.sqrt(2 * push / (f2 + Math.sqrt(f2 * f2 + 4 * holds * holds * push) + 1e-30));
     const dn = 1 / (fric * fric + f * f + 1e-30);
     let vx = (ex * fric - cx * f) * dn;

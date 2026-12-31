@@ -10,6 +10,9 @@ export const SAMPLES = 4;
 const STAGES = ['see', 'shade', 'depth', 'hit', 'see passing', 'shade passing', 'depth passing'] as const;
 export type DrawnCode = (program: SolidProgram) => Promise<Result<string, { readonly kind: 'no-drawing'; readonly source: string }>>;
 export type Stage = typeof STAGES[number];
+// source: OURS, what shows is compiled before its shade, and nothing casts a shade that does not show
+const PASSES = { see: ['see', 'shade'], hit: ['hit', 'depth', 'shade'] } as const satisfies Partial<Record<Stage, readonly Stage[]>>;
+export type Seeing = keyof typeof PASSES;
 export const PASSING = { see: 'see passing', shade: 'shade passing', depth: 'depth passing', hit: 'hit' } as const satisfies Partial<Record<Stage, Stage>>;
 
 export function thingLayouts(device: GPUDevice) {
@@ -62,15 +65,22 @@ export class ProgramPipes {
     return 'coming';
   }
 
-  passes(program: SolidProgram, lit: boolean): boolean {
-    const stages = [lit ? PASSING.depth : PASSING.see, PASSING.shade];
-    const whole = [lit ? 'hit' : 'see', 'shade'].every(stage => { const made = this.made.get(`${program.id} ${stage}`); return made && made !== 'coming' && made.ok; });
-    if (!whole) return false;
-    return stages.map(stage => this.of(program, stage)).every(made => made !== 'coming' && made.ok);
+  whole(program: SolidProgram, seen: Seeing): 'coming' | boolean {
+    const made = PASSES[seen].map(stage => this.of(program, stage));
+    return made.includes('coming') ? 'coming' : made.every(pipe => pipe !== 'coming' && pipe.ok);
+  }
+
+  passes(program: SolidProgram, seen: Seeing): boolean {
+    if (this.whole(program, seen) !== true) return false;
+    return PASSES[seen].map(stage => this.of(program, PASSING[stage])).every(made => made !== 'coming' && made.ok);
   }
 
   faultsOf({ id }: SolidProgram): PipelineFault[] {
     return STAGES.flatMap(stage => { const made = this.made.get(`${id} ${stage}`); return !made || made === 'coming' || made.ok ? [] : [made.error]; });
+  }
+
+  get states(): Record<string, 'ready' | 'coming' | { readonly why: string }> {
+    return Object.fromEntries(Array.from(this.made, ([key, made]) => [key, made === 'coming' ? made : made.ok ? 'ready' : { why: made.error.message }]));
   }
 
   private async open(program: SolidProgram): Promise<Result<GPUShaderModule, PipelineFault>> {

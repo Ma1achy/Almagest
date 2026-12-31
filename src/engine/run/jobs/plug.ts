@@ -52,6 +52,11 @@ export default {
       },
     },
     {
+      name: 'timeline', example: 'timeline start', words: '[start]', inputs: 'action?', actions: { start: [0, 0] },
+      help: 'What arrived when, by kind, as a table and as bars: dots while it waited, lines while it was made. Who waited beside whose work, and the longest chain of pieces to the last one. Use timeline start, then go PLACE --arrive, then timeline.',
+      answer: async ask => (await import('../../../session/inquiry/survey/timeline')).timelineAsked(ask),
+    },
+    {
       name: 'pops', calculates: true, liveActions: ['landing'], words: '[way|all|planted|fields|visits|landing]', inputs: 'action?',
       actions: {
         all: [0, 0],

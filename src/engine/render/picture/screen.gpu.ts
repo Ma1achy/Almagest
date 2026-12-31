@@ -49,6 +49,8 @@ import {
 } from './pack';
 import { apart, covers, RenewedPlaces, sharePx } from './renew';
 import { TileLists } from './tile-lists.gpu';
+import type { FlightFrames } from '../../../core/physics/frames/flight';
+import type { ShownWatch } from './shown/watch.gpu';
 import { EyeJumps, reprojectTransform, snapshotCamera, type CameraSnap } from './reproject';
 import { binCode, composeCode, exposeCode, exposeUniformWords, bodySpaces, partsHeld, partsKey, reprojectCode, resolveCode, screenCode, screenColourMatrix } from './shader-code';
 import {
@@ -206,6 +208,8 @@ function groupOf(
     })),
   });
 }
+
+export interface CapturedPass { readonly name: string; readonly entry: string; readonly code: string; readonly bindings: readonly string[] }
 
 interface ScreenPipelines {
   readonly layouts: Readonly<Record<'bin' | 'reproject' | 'compose' | 'resolve' | 'expose' | 'present' | 'measure', GPUBindGroupLayout>>;
@@ -475,6 +479,7 @@ export class LightScreen {
 
   private hasHistory = false;
   private lastSnap?: CameraSnap;
+  private framesOfLight?: FlightFrames;
   private liveSceneKey = '';
   private standing?: string;
   private askedBands?: { readonly revision: number; readonly key: string };
@@ -716,6 +721,33 @@ export class LightScreen {
     return readPixelLight(this.device, hits, light, y * shownWidth + x, this.gpuSurfaceHitsWritten || !!this.uploadedMatter?.hasSurfaceHits);
   }
 
+  captured(): { readonly passes: readonly CapturedPass[]; readonly buffers: ReadonlyMap<string, GPUBuffer> } | undefined {
+    const { prims, volumes } = this.buffers, buffers = new Map<string, GPUBuffer>();
+    const held = { composeUniform: this.composeUniform, views: this.viewsBuf, tiles: this.tileDataBuf, prims, spaces: this.spacesBuf, hits: this.surfaceHitsBuf, rays: this.sparseBuf, volumes,
+      exposeUniform: this.exposeUniform, light: this.radianceBuf, meter: this.meterBuf, screen: this.screenBuf };
+    for (const [name, buffer] of Object.entries(held)) if (buffer) buffers.set(name, buffer);
+    if (buffers.size !== Object.keys(held).length || !this.shownWidth) return;
+    const compose = ['composeUniform', 'views', 'tiles', 'prims', 'spaces', 'hits', 'rays', 'volumes'] as const;
+    return { buffers, passes: [
+      ...this.bodyParts.length ? [{ name: 'body', entry: 'composeTile', code: composeCode(this.bodyParts, 'body'), bindings: compose }] : [],
+      { name: 'light', entry: 'composeTile', code: composeCode(OWN_PARTS, 'deep'), bindings: compose },
+      { name: 'expose', entry: 'developScreen', code: exposeCode(), bindings: ['exposeUniform', 'light', 'meter', 'screen'] },
+    ] };
+  }
+
+  async scan() {
+    const { surfaceHitsBuf: hits, radianceBuf: light, shownWidth, shownHeight } = this;
+    if (!hits || !light || !shownWidth) return undefined;
+    const { scanLight } = await import('./scan/index.gpu');
+    return scanLight(this.device, hits, light, shownWidth, shownHeight, this.gpuSurfaceHitsWritten || !!this.uploadedMatter?.hasSurfaceHits);
+  }
+
+  watching?: Pick<ShownWatch, 'encode'>;
+  watch(encoder: GPUCommandEncoder): void {
+    const { presentedBuf: screen, beforeBuf: before, radianceBuf: light, lastSnap: eye, shownWidth: widthPx, shownHeight: heightPx } = this;
+    if (this.ready && screen && before && light && eye && this.framesOfLight) this.watching!.encode(encoder, { screen, before, light, widthPx, heightPx, passed: this.passed, eye, frames: this.framesOfLight });
+  }
+
   get surfacesKey(): string { return [this.standing, this.nearMatter, this.tablesSent].join('/'); }
 
   // source: waters/column.wgsl waterSpan, a hit names its triangle in the table of the water, and the light of a bed is that under the water of its own page: while a table is on its way the hits of the one that stands stay, or a bed is lit through the water of another depth
@@ -850,8 +882,8 @@ export class LightScreen {
     spaceRuns: number,
     rowChunks: number,
   ): Result<number, ScreenFault> {
-    const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
-    const uniform = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
+    const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+    const uniform = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
     const { binLayout, binPlan } = geom;
     const pixels = binLayout.pixelCount;
     const { volumes } = this.arenas;
@@ -1227,6 +1259,8 @@ export class LightScreen {
     }
 
     const estimate = liveRaysPerFrame(matter.generalCount, matter.lampCount, matter.customCount), roundStride = chooseLiveStride(geom.tileCount, this.liveStride);
+    // source: OURS, a body whose program is still being compiled is in no ray yet; the picture goes on without it and begins anew once, when the program has come
+    const programComes = partsKey(partsHeld(hosts.volumeShaderParts(), matter.customBlocks, '')) !== drawnKey;
     const isNewScene = !sameLiveScene, wasWhole = this.liveRound > 0 || this.liveSettled;
     const seenBy = [width, height, rayReading(mode), light.revision, drawnKey, spaceRuns].join(), blank = !this.hasHistory || this.liveBlank || this.seenBy !== seenBy;
     this.seenBy = seenBy;
@@ -1237,7 +1271,7 @@ export class LightScreen {
       this.stood = { key: eyeKey, atMs: startMs, rayMs: this.stats.lightRayMs };
       this.stats.lightEveryPixelMs = this.stats.lightEveryPixelRayMs = this.stats.lightSettledMs = 0;
     }
-    const read = isNewScene ? this.renewed.since(this.packed!, matterView, colour => `${this.fills.done(colour)}/${this.measures.done(colour)}`) : undefined, found = this.outOfStep ? undefined : read;
+    const read = isNewScene ? this.renewed.since(this.packed!, matterView, colour => `${this.fills.done(colour)}/${this.measures.done(colour)}`) : undefined, found = this.outOfStep ? undefined : programComes ? 'goes on' : read;
     if (isNewScene) this.outOfStep = false;
     const goesOn = sameView && this.hasHistory && (found === 'goes on' || found?.length === 0), places = found === 'goes on' ? undefined : found && apart(found.map(rect => onTiles(rect, geom))), resetHistory = !goesOn && (blank || isNewScene && sameView && !places);
     const renew = goesOn ? [] : sameView && !blank ? places : undefined, stays = isNewScene && renew?.length === 0;
@@ -1751,6 +1785,7 @@ export class LightScreen {
       if (runResolve) {
         this.hasHistory = true;
         this.lastSnap = currSnap;
+        this.framesOfLight = frames;
       }
       this.stats.lightPixels = geom.width * geom.height;
       this.stats.lightTiles = geom.tileCount;

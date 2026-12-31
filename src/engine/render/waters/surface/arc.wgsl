@@ -8,6 +8,6 @@ fn water_to_ball(relative: vec3f, placeM: vec3f, underM2: f32) -> f32 {
   let eyeM = length(relative);
   let climb = dot(relative / eyeM, placeM);
   let further = select(1.0, -1.0, climb < 0.0) * underM2 / (abs(climb) + sqrt(climb * climb + underM2));
-  // an eye between the flat triangle and the ball keeps the flat one
+  // source: OURS, an eye between the flat triangle and the ball keeps the flat one
   return select(1.0, 1.0 + further / eyeM, further > -eyeM && underM2 > 0.0);
 }

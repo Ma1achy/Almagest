@@ -51,8 +51,12 @@ struct CrowdParams {
   logDepthSpan: f32,
   levelNearM: f32,
   levelErrorPx: f32,
+  innerM: f32,
+  levelErrorM: f32,
   lodBuckets: u32,
-  spare: u32,
+  spare0: u32,
+  spare1: u32,
+  spare2: u32,
 }
 
 @group(0) @binding(0) var<uniform> crowd_cfg: CrowdParams;
@@ -159,10 +163,11 @@ fn cr_ripe(bucket: u32) -> f32 {
   let ripe = bitcast<f32>(crowd_lods[cr_lod_bucket_base(bucket) + 3u]);
   return select(ripe, f32(ripe > 0.0), (crowd_cfg.flags & 128u) == 0u);
 }
-fn cr_share(first: u32, level: u32, lodCount: u32, pxPerM: f32) -> f32 {
+fn cr_share(first: u32, level: u32, lodCount: u32, scaleM: f32, pxPerM: f32) -> f32 {
   if (level == 0u) { return 1.0; }
   if (level >= lodCount || (crowd_cfg.flags & 16u) == 0u) { return 0.0; }
   let errorPx = cr_error_px(first + level, pxPerM);
+  if (cr_error_px(first + level, scaleM) <= crowd_cfg.levelErrorM) { return 1.0; }
   if ((crowd_cfg.flags & 128u) == 0u) { return f32(errorPx <= crowd_cfg.levelErrorPx); }
   return coarser_share(errorPx, crowd_cfg.levelErrorPx);
 }
@@ -177,7 +182,7 @@ fn cr_pick_bucket(archetypeIndex: u32, scaleM: f32, effDepthM: f32, focalPx: f32
   var begins = 0.0;
   for (var k = lodCount; k > 0u; k--) {
     let level = k - 1u;
-    let ends = cr_share(first, level, lodCount, pxPerM);
+    let ends = cr_share(first, level, lodCount, scaleM, pxPerM);
     if (ends <= begins) { continue; }
     var left = ends - begins;
     begins = ends;
@@ -309,7 +314,8 @@ fn cullInstances(@builtin(global_invocation_id) gid: vec3u) {
   let grownLo = inst.posLo + (1.0 - grow) * inst.parentOffset;
   let cam = cr_camera_pos(cell.frameIndex, inst.posHi, grownLo + inst.centre);
 
-  if ((crowd_cfg.flags & 2u) != 0u && cr_outside_frustum(cam.x, cam.y, cam.z, inst.radiusM, cam.w)) {
+  let inner = max(abs(cam.x), abs(cam.y)) + inst.radiusM < crowd_cfg.innerM;
+  if ((crowd_cfg.flags & 2u) != 0u && (inner || cr_outside_frustum(cam.x, cam.y, cam.z, inst.radiusM, cam.w))) {
     atomicAdd(&crowd_counters[2u], 1u);
     return;
   }

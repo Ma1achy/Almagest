@@ -14,7 +14,6 @@ import {
 } from '../../../../../src/engine/render/crowds/pack';
 import { compactCode, cullCode, hizCode } from '../../../../../src/engine/render/crowds/shader-code';
 import {
-  PASS_BIT,
   type CrowdCounts,
   type CrowdSceneInput,
   type IndirectBucketDraw,
@@ -137,7 +136,6 @@ export function runGpuCrowd(
     cull.dispatchWorkgroups('cullInstances', [slice.workgroups, 1, 1], cullBindings(sliceU));
   }
 
-  const doSort = (packed.flags & PASS_BIT.sort) !== 0;
   const useIndirectFirstInstance = options.useIndirectFirstInstance ?? true;
   const cmpBindings = (uniform: Uint32Array) => ({
     0: {
@@ -149,17 +147,14 @@ export function runGpuCrowd(
       5: visible,
     },
   });
-  const baseCmpU = compactUniformWords(packed, 0, slices[0]!.instanceCount, doSort, useIndirectFirstInstance);
+  const baseCmpU = compactUniformWords(packed, 0, slices[0]!.instanceCount, useIndirectFirstInstance);
+  compact.dispatchWorkgroups('prefixBins', [Math.ceil(packed.bucketCount / 64), 1, 1], cmpBindings(baseCmpU));
   compact.dispatchWorkgroups('prefixBuckets', [1, 1, 1], cmpBindings(baseCmpU));
   for (const slice of slices) {
     if (slice.workgroups <= 0) continue;
-    const sliceU = compactUniformWords(packed, slice.firstInstance, slice.instanceCount, doSort, useIndirectFirstInstance);
+    const sliceU = compactUniformWords(packed, slice.firstInstance, slice.instanceCount, useIndirectFirstInstance);
     compact.dispatchWorkgroups('scatterInstances', [slice.workgroups, 1, 1], cmpBindings(sliceU));
   }
-  if (doSort) {
-    compact.dispatchWorkgroups('sortSubBuckets', [Math.ceil((packed.bucketCount * packed.sortBins) / 64), 1, 1], cmpBindings(baseCmpU));
-  }
-
   const counts = decodeCrowdCounts(counters, packed);
   const draws = decodeIndirectDraws(indirect, packed, counters);
   const surviving = decodeSurvivingInstances(visible, draws.reduce((sum, { instanceCount }) => sum + instanceCount, 0), packed);

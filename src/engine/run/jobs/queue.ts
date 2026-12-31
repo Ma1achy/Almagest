@@ -1,9 +1,11 @@
+import { lawsOf } from '../../../core/runtime/build';
 import { profileMs } from '../../../core/tape/profile';
 import { canStart, chance, compare, lack, needed, order, rank, roomForUnseen, unseen, SHORT_MS, urgency, type Reason } from './priority';
 export { PERHAPS_PX, SHORT_MS, type Reason } from './priority';
 import { makerMs, WorkMeasures } from './measure';
 import { noteFault } from '../../../core/workers/spawn';
 import { Setbacks } from './setbacks';
+import { Refusals } from './refusals';
 import { WorkTimeline } from './timeline';
 import type { WorkState } from '../memory/port';
 import type { WorkShelf } from '../memory/shelf';
@@ -77,6 +79,7 @@ export interface Wish {
   behind?: boolean;
   since?: number;
   askedMs?: number;
+  begunMs?: number;
   startedMs?: number;
   spentMs?: number;
   store?: 'reading' | 'read';
@@ -99,7 +102,7 @@ export function jobKey(source: Plan, job: string, data: unknown): string {
 }
 const no = (answer: unknown) => !!answer && typeof answer === 'object' && 'ok' in answer && answer.ok === false;
 const refused = (made: object) => no(made) || 'result' in made && no(made.result);
-const nameOnShelf = (w: Wish) => `${w.plan.keep}|${w.key}`;
+const nameOnShelf = (w: Wish) => `${lawsOf(w.source.id)}|${w.plan.keep}|${w.key}`;
 export const workCancelled = Object.freeze(new DOMException('Work cancelled', 'AbortError'));
 
 const SHORTS_SHARE = 4;
@@ -125,6 +128,7 @@ export class Jobs {
   private hidden = false;
   readonly measures = new WorkMeasures();
   readonly timeline = new WorkTimeline();
+  readonly refusals = new Refusals();
   private nowMs?: number;
   private short = false;
   readonly count = { made: 0, failed: 0 };
@@ -139,7 +143,7 @@ export class Jobs {
 
   onDone(f: () => void): () => void { this.hear.add(f); return () => { this.hear.delete(f); }; }
 
-  restartTimeline() { this.timeline.restart(this.clockMs()); }
+  restartTimeline(spans = false) { this.timeline.restart(this.clockMs(), spans); }
   drawn(made: object | string) { this.timeline.seen(made, this.clockMs()); }
   arrival() { return this.timeline.report(this.clockMs()); }
   private lineOf(w: Wish): [string, number | null, number] {
@@ -398,7 +402,8 @@ export class Jobs {
       this.next();
     };
     const line = this.lineOf(w);
-    this.timeline.begun(...line, line[2] - w.askedMs!);
+    this.timeline.begun(...line, line[2] - (w.askedMs ??= line[2]));
+    w.begunMs = line[2];
     const guessed = rank(w) === urgency.perhaps;
     const run = () => {
       w.startedMs = this.clockMs();
@@ -414,7 +419,10 @@ export class Jobs {
       end();
     }, (error: unknown) => {
       if (this.stopped) return;
-      if (needed(w)) this.count.failed++;
+      if (needed(w)) {
+        this.count.failed++;
+        this.refusals.add(`${id}/${w.job}`, w.key, 'failed', String(error), this.clockMs());
+      }
       if (w.priority !== undefined) {
         this.setbacks.add(w.key, String(error), this.hear.size ? () => { for (const f of this.hear) f(); } : undefined);
         this.say(`The work '${w.job}' for '${id}' failed; it stays at a coarser level until another try.`, error);
@@ -442,7 +450,9 @@ export class Jobs {
       all.push({ key, made, priority: w.priority }); this.done.set(id, all);
       this.setbacks.over(key);
     }
+    this.refusals.answered(`${id}/${w.job}`, key, made, this.clockMs());
     this.timeline.done(...this.lineOf(w), { key, ms: fresh ? ms : 0, value: made, ahead: !visible });
+    this.timeline.ended({ maker: row.maker, level: row.level, key, askedMs: w.askedMs ?? this.clockMs(), begunMs: w.begunMs ?? this.clockMs(), doneMs: this.clockMs(), workMs: fresh ? ms : 0, parent: piece?.parent });
     this.count.made++;
     for (const a of w.waiters) a.done(made);
   }
@@ -571,6 +581,7 @@ export class Jobs {
     this.done.clear();
     this.wanted.clear();
     this.setbacks.clear();
+    this.refusals.clear();
     this.hear.clear();
     this.memory?.clear();
     this.crew.stop();

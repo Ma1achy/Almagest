@@ -42,10 +42,12 @@ export interface PackedCrowd {
   readonly nearM: number;
   readonly targetErrorPx: number;
   readonly minSizePx: number;
+  readonly innerM: number;
   readonly logDepthSpan: number;
   readonly levelRows: number;
   readonly levelNearM: number;
   readonly levelErrorPx: number;
+  readonly levelErrorM: number;
   readonly flags: number;
   readonly cellCount: number;
   readonly instanceCount: number;
@@ -368,10 +370,12 @@ export function packPlaced(
     nearM,
     targetErrorPx,
     minSizePx,
+    innerM: input.innerM ?? 0,
     logDepthSpan: input.logDepthSpan ?? 40,
     levelRows: levelsBy ? frameCount : 0,
     levelNearM: levelsBy?.nearM ?? nearM,
     levelErrorPx: levelsBy?.targetErrorPx ?? targetErrorPx,
+    levelErrorM: levelsBy?.errorM ?? 0,
     flags: switchesToMask(switches),
     cellCount: cells.length,
     instanceCount: placed.count,
@@ -397,13 +401,14 @@ export function packPlaced(
   });
 }
 
+export const CULL_WORDS = 28, COMPACT_WORDS = 12;
 export function cullUniformWords(
   packed: PackedCrowd,
   sliceFirst: number,
   sliceCount: number,
   hiz: PackedHizLayout,
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(24);
+  const words = new Uint32Array(CULL_WORDS);
   const floats = new Float32Array(words.buffer);
   words[0] = packed.width >>> 0;
   words[1] = packed.height >>> 0;
@@ -427,7 +432,9 @@ export function cullUniformWords(
   floats[19] = packed.logDepthSpan;
   floats[20] = packed.levelNearM;
   floats[21] = packed.levelErrorPx;
-  words[22] = packed.lodBuckets;
+  floats[22] = packed.innerM;
+  floats[23] = packed.levelErrorM;
+  words[24] = packed.lodBuckets;
   return words;
 }
 
@@ -435,10 +442,9 @@ export function compactUniformWords(
   packed: PackedCrowd,
   sliceFirst: number,
   sliceCount: number,
-  doSort: boolean,
   useIndirectFirstInstance = true,
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(12);
+  const words = new Uint32Array(COMPACT_WORDS);
   words[0] = packed.instanceCount >>> 0;
   words[1] = sliceFirst >>> 0;
   words[2] = sliceCount >>> 0;
@@ -447,10 +453,9 @@ export function compactUniformWords(
   words[5] = packed.sortBins >>> 0;
   words[6] = packed.pickOffset >>> 0;
   words[7] = packed.countsOffset >>> 0;
-  words[8] = doSort ? 1 : 0;
-  words[9] = packed.firstsOffset >>> 0;
-  words[10] = useIndirectFirstInstance ? 1 : 0;
-  words[11] = packed.lodBuckets;
+  words[8] = packed.firstsOffset >>> 0;
+  words[9] = useIndirectFirstInstance ? 1 : 0;
+  words[10] = packed.lodBuckets;
   return words;
 }
 
