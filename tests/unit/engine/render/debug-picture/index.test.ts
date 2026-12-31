@@ -14,7 +14,7 @@ import type { CrewCall } from '../../../../../src/engine/run/jobs/crew';
 import { pageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
 import { FlatScene, SCREEN, Shape } from '../../../../../src/engine/render/debug-picture/scene';
 import { FlatView, NEAR_M } from '../../../../../src/engine/render/debug-picture/view';
-import code from '../../../../../src/engine/render/debug-picture/pass.wgsl?raw';
+import { flat as code } from '../../../../../src/engine/render/debug-picture/code';
 import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { FlatPen } from '../../../../../src/ui/drawing/pen';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';

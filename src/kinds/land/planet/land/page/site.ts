@@ -39,5 +39,5 @@ export function* sitePatchSteps(world: World, tile: TileAt, side: number): Gener
       waters[start + x] = Math.round(255 * grid.second![x]!) / 255;
     }
   }
-  return { ...isCoarse(siteOf(world.made)?.site ?? '') && { stage: 'coarse' as const }, heightM, names, waters, shares, lowM: Math.min(...heightM), highM: Math.max(...heightM) };
+  return { ...isCoarse(siteOf(world.made)?.site ?? '') && { stage: 'coarse' as const }, ...!first.soils && { painted: true as const }, heightM, names, waters, shares, lowM: Math.min(...heightM), highM: Math.max(...heightM) };
 }

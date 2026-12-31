@@ -3,12 +3,13 @@ import type { Answer } from '../../../../../universe/address/faces';
 
 import type { FrontAsk } from './regions/front/ask';
 import type { Shell } from '../remnant/shells';
-import type { NebulaChildKind } from '../../laws/types';
+import type { NebulaChildKind, NebulaChildRecord } from '../../laws/types';
 import type { StarNear } from '../../subsystems/stars/gives';
 
 export type NebulaKind = 'cloud' | 'ionised' | 'planetary' | 'remnant' | 'reflection' | 'dark';
 export interface NebulaNear { readonly address: string; readonly kind: NebulaKind; readonly atPc: Vec3; readonly radiusPc: number;
   readonly form: NebulaChildKind;
+  readonly bornKpc?: NebulaChildRecord['positionKpc'];
   readonly source?: StarNear;
   readonly ageMyr?: number;
   readonly hAlphaErgPerS?: number;

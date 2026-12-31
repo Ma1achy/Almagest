@@ -5,10 +5,10 @@ import type { Formation } from '../../../../universe/census/formation';
 import type { Galaxy } from '../../../../universe/census/galaxy';
 import type { Moment } from '../../../../universe/time/clock';
 import { drawnParams } from '../catalogue/census-drawn';
-import { SCATTERED, SCATTERED_SEEN } from '../generator';
+import { SCATTERED_SEEN } from '../generator';
 import { MILKY_WAY_SCENARIO_ID } from '../catalogue/milky-way';
 import { THIN_HZ_PER_THICK } from '../catalogue/real-galaxies';
-import { findScenario } from '../presets';
+import { findScenario, withGenerator } from '../presets';
 import { lightFor, stellarBudget } from '../physics/galaxy-model';
 import { gasMasses } from '../physics/gas/masses';
 import { PRESETS, defaultParams } from '../presets/procedural/index';
@@ -20,16 +20,6 @@ import type {
   GalaxyLookRecord,
   NeighbourCause,
 } from './types';
-
-export const USUAL_LOOK: GalaxyLookRecord = {
-  id: 'look:usual',
-  name: 'Usual galaxy look',
-  author: 'owner',
-  scatteredShare: SCATTERED,
-  cloudThreads: true,
-  molecularRingStrength: 0,
-  localBubbleStrength: 0,
-};
 
 export const MEASURED_LOOK: GalaxyLookRecord = {
   id: 'look:measured',
@@ -47,7 +37,7 @@ export const MILKY_WAY_LOOK: GalaxyLookRecord = {
   id: 'look:milky-way',
   name: 'Milky Way local neighbourhood record',
   author: 'hand',
-  scatteredShare: 1,
+  scatteredShare: SCATTERED_SEEN,
   cloudThreads: false,
   molecularRingStrength: 1,
   localBubbleStrength: 1,
@@ -117,11 +107,11 @@ export function recordFromCensusGalaxy(
 }
 
 export function recordFromProceduralParams(
-  params: ProceduralGalaxyParams,
-  address = `preset/${params.seed}`,
+  asked: ProceduralGalaxyParams,
+  address = `preset/${asked.seed}`,
   referenceMoment: Moment = 0n,
 ): GalaxyLawRecord {
-  const budget = stellarBudget(params);
+  const params = withGenerator(asked, 'measured'), budget = stellarBudget(params);
   const stellarMass = Math.max(1e7, budget.stellarMass);
   const bulgeShare = Math.max(0, Math.min(0.99, params.bulge));
   const phases = params.gasFraction === 0
@@ -171,15 +161,7 @@ export function recordFromProceduralParams(
     neighbours: [],
   };
 
-  const look: GalaxyLookRecord = (params.localBubble ?? 0) > 0
-    ? MILKY_WAY_LOOK
-    : params.generator === 'measured'
-      ? { ...CENSUS_LOOK, scatteredShare: params.scatteredLight ?? CENSUS_LOOK.scatteredShare }
-      : {
-          ...USUAL_LOOK,
-          scatteredShare: params.scatteredLight ?? USUAL_LOOK.scatteredShare,
-          cloudThreads: params.cloudThreads ?? USUAL_LOOK.cloudThreads,
-        };
+  const look: GalaxyLookRecord = (params.localBubble ?? 0) > 0 ? MILKY_WAY_LOOK : { ...CENSUS_LOOK, scatteredShare: params.scatteredLight ?? CENSUS_LOOK.scatteredShare };
   return {
     address,
     seed: params.seed >>> 0,
@@ -237,26 +219,21 @@ export function proceduralParamsFromRecord(record: GalaxyLawRecord): ProceduralG
   return p;
 }
 
-export const USUAL_SPIRAL_RECORD: GalaxyLawRecord = recordFromProceduralParams(
-  PRESETS.spiral,
-  'record/usual-spiral',
-);
-
 export const MILKY_WAY_RECORD: GalaxyLawRecord = recordFromProceduralParams(findScenario(MILKY_WAY_SCENARIO_ID)!.params, 'record/milky-way');
 
-const measured = (params: ProceduralGalaxyParams, name: string) => recordFromProceduralParams({ ...params, generator: 'measured', uneven: 1 }, 'record/' + name);
+// source: cloud/galaxy-real tools/galaxy-real/export.ts, a portrait keeps the light its preset names, and its mass follows
+const uneven = (params: ProceduralGalaxyParams, name: string) => recordFromProceduralParams({ ...params, generator: 'measured', uneven: 1 }, 'record/' + name);
+
+export const USUAL_SPIRAL_RECORD: GalaxyLawRecord = uneven(PRESETS.spiral, 'usual-spiral');
 
 export const BASE_GALAXY_RECORDS: readonly GalaxyLawRecord[] = [
   USUAL_SPIRAL_RECORD,
   MILKY_WAY_RECORD,
-  recordFromProceduralParams(PRESETS.barred, 'record/barred-spiral'),
-  recordFromProceduralParams(PRESETS.flocculent, 'record/flocculent-spiral'),
+  uneven(PRESETS.barred, 'barred-spiral'),
+  uneven(PRESETS.flocculent, 'flocculent-spiral'),
   recordFromProceduralParams(PRESETS.elliptical, 'record/giant-elliptical'),
-  measured(PRESETS.barred, 'barred-spiral-measured'),
-  measured(PRESETS.spiral, 'usual-spiral-measured'),
-  measured(PRESETS.flocculent, 'flocculent-spiral-measured'),
-  measured(PRESETS.antennae_merger, 'long-tails-measured'),
-  measured(PRESETS.dwarf_irr, 'irregular-measured'),
-  measured(PRESETS.quenched_s0, 'lenticular-measured'),
-  measured(PRESETS.edge_on, 'edge-on-measured'),
+  uneven(PRESETS.antennae_merger, 'long-tails'),
+  uneven(PRESETS.dwarf_irr, 'irregular'),
+  uneven(PRESETS.quenched_s0, 'lenticular'),
+  uneven(PRESETS.edge_on, 'edge-on'),
 ];

@@ -33,7 +33,7 @@ it('works out a place of a living ground by itself, the same as in its whole rec
   expect(whole.h[1000]).not.toBe(0);
 });
 
-it('lets the worker go many times over a long cell, and places the same things', () => {
+it('lets the worker go many times over a long cell, and places the same things', async () => {
   const { ground } = filmGround(), source = placing(kinds);
   let clock = 0;
   for (const [kind, layer] of [[farWood, 2], [tree, 2], [herb, 4]] as const) {
@@ -41,8 +41,8 @@ it('lets the worker go many times over a long cell, and places the same things',
     const ask = { kind: kind.id, whole: true, cell, ground: { ...ground, eyeM: [0, 0, 0] } as NearGround, settings: settingsOf(kind, { amount: 1 }), on: fieldSources(kind, kinds) };
     const now = vi.spyOn(performance, 'now').mockImplementation(() => clock += 1000);
     const work = source.jobs!.cell!.steps!(ask);
-    let rests = 0, step = work.next();
-    for (; !step.done; step = work.next()) rests++;
+    let rests = 0, step = await work.next();
+    for (; !step.done; step = await work.next()) rests++;
     now.mockRestore();
     const items = (step.value as Placed).items;
     expect(rests, kind.id).toBeGreaterThan(8);

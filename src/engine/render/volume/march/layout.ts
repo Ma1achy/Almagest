@@ -59,6 +59,7 @@ export interface VolumeBoundRecord {
   readonly extras?: readonly Float32Array[];
   readonly offsets?: readonly VolumeOffset[];
   readonly sharedBillows?: boolean;
+  readonly dense?: boolean;
 }
 
 export interface VolumeOffset {

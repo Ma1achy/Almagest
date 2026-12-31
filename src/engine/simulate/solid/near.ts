@@ -15,7 +15,7 @@ const sourceOf = (k: AnyKind): JobSource => {
     made: JobSource = {
       id: `${k.id} solid`,
       ...import.meta.env.DEV && { revision: (k as JobSource).revision },
-      jobs: { solid: { estimateMs: s.estimateMs, remember: true, ...s.keep && { keep: `${s.keep}|solid-1` }, run: (q: object) => sorted(s.faces(q)) } } };
+      jobs: { solid: { estimateMs: s.estimateMs, remember: true, ...s.keep && { keep: `${s.keep}|solid-1` }, ...s.scene && { alone: s.scene }, run: (q: object) => sorted(s.faces(q)) } } };
   sources.set(k, made); return made;
 };
 export const solidsOf = (kinds: readonly AnyKind[]): JobSource[] => kinds.filter(k => k.solid).map(sourceOf);

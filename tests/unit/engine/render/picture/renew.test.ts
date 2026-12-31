@@ -16,7 +16,7 @@ const galaxy = (at: Vector3, side = 512, more: Partial<CustomVolumeGiver> = {}):
 });
 const scene = (...volumes: CustomVolumeGiver[]) => { const one = new LightScene(view, visibleBands, channels); volumes.forEach(volume => one.add(volume)); return one; };
 const rectsOf = (found: ReturnType<RenewedPlaces['since']>) => found === 'goes on' ? expect.fail('A sky without worlds has places') : found;
-const seen = (now: readonly (LightScene | [LightScene, string])[]) => { const places = new RenewedPlaces(); return now.map(one => { const [what, filled] = Array.isArray(one) ? one : [one, 'yes'] as const; return rectsOf(places.since(what, undefined, () => filled)); }); };
+const seen = (now: readonly (LightScene | [LightScene, string])[]) => { const places = new RenewedPlaces(new Set([1])); return now.map(one => { const [what, filled] = Array.isArray(one) ? one : [one, 'yes'] as const; return rectsOf(places.since(what, undefined, () => filled)); }); };
 const home = galaxy([0, 0, 10]), far = galaxy([12, 4, 40]);
 
 it('asks for the whole frame at first, and for nothing when only points have come', () => {
@@ -63,7 +63,7 @@ it('asks for the place of a ball of gas that has come, not for the frame', () =>
 it('sees a galaxy where the picture has it, from an eye away from the middle, and asks for nothing when only the numbers of the frames change', () => {
   const rows = defaultViewRows({ width: 960, height: 600, focalPx: 600 }), stride = rows.length, floats = new Float32Array(2 * stride), eye: Vector3 = [4, -3, -30];
   for (const n of [0, 1]) { floats.set(rows, n * stride); floats.set(eye, n * stride); }
-  const flat = { rows: { floats, count: 2, stride }, eye: () => eye } as unknown as FlatView, places = new RenewedPlaces(), ask = (one: LightScene) => rectsOf(places.since(one, flat, () => 'yes'));
+  const flat = { rows: { floats, count: 2, stride }, eye: () => eye } as unknown as FlatView, places = new RenewedPlaces(new Set([1])), ask = (one: LightScene) => rectsOf(places.since(one, flat, () => 'yes'));
   ask(scene(home));
   const at: Vector3 = [6, -1, 10], [rect, ...none] = ask(scene(home, galaxy(at)))!;
   expect(none).toEqual([]);
@@ -83,12 +83,26 @@ it('asks for the place of a galaxy that comes as an even ball before its matter,
 
 it('goes on with the rays of a world that gains ground, trees and a second on the clock, and begins again for a body that comes', () => {
   const world = (...volumes: CustomVolumeGiver[]) => Object.assign(scene(...volumes), { surfaceHits: {} as NonNullable<LightScene['surfaceHits']> });
-  const places = new RenewedPlaces(), since = (one: LightScene) => places.since(one, undefined, () => 'yes');
+  const places = new RenewedPlaces(new Set([1])), since = (one: LightScene) => places.since(one, undefined, () => 'yes');
   expect(since(scene(home))).toBeUndefined();
   expect(since(world(home))).toBeUndefined();
   expect(since(world(home))).toBe('goes on');
   expect(since(world({ ...home, params: [1.5, 2, 3, 0] }))).toBe('goes on');
-  expect(since(world(home, far))).toBeUndefined();
-  expect(since(world(home, far))).toBe('goes on');
-  expect(since(scene(home, far))).toBeUndefined();
+  const globe = galaxy([12, 4, 40], 512, { address: 'globe', hookId: 4 });
+  expect(since(world(home, globe))).toBeUndefined();
+  expect(since(world(home, globe))).toBe('goes on');
+  expect(since(scene(home, globe))).toBeUndefined();
+});
+
+it('asks only for the place of a galaxy that comes behind a world, and not again when its matter grows finer', () => {
+  const globe = galaxy([-2, 0, 10], 512, { address: 'globe', hookId: 4 }), world = (...volumes: CustomVolumeGiver[]) => Object.assign(scene(globe, ...volumes), { surfaceHits: {} as NonNullable<LightScene['surfaceHits']> });
+  const places = new RenewedPlaces(new Set([1])), since = (one: LightScene) => places.since(one, undefined, () => 'yes');
+  expect(since(world())).toBeUndefined();
+  for (const found of [since(world(far)), (since(world(galaxy([12, 4, 40], 64))), since(world()))]) {
+    expect(found).toHaveLength(1);
+    const [left, top, right, bottom] = (found as readonly (readonly number[])[])[0]! as [number, number, number, number], x = 480 + 600 * 12 / 40, y = 300 + 600 * 4 / 40;
+    expect([left < x, top < y, right > x, bottom > y, (right - left) * (bottom - top) < 50 * 50]).toEqual([true, true, true, true, true]);
+  }
+  since(world(far));
+  expect(since(world(galaxy([12, 4, 40], 64)))).toBe('goes on');
 });

@@ -136,7 +136,7 @@ fn built_matter(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, ng: vec3f
     let at = old_basis(ng);
     let n = normalize(ng + (at.a * old_noise(p * 1.7) + at.b * old_noise(p * 1.7 + 5.3)) * (0.5 * m.bump * built_seen(0.6, px)));
     var out = old_matter(m, Dressed(vec3f(0.006, 0.009, 0.007) * col, vec3f(0.0), n, 0.05), vec3f(0.0));
-    maker_mirror = old_bands(vec3f(0.02));
+    maker_mirror = rgb_in_bands(vec3f(0.02));
     return out;
   }
   if (m.kind == 21u) {
@@ -145,8 +145,8 @@ fn built_matter(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, ng: vec3f
     let f1 = 2.0 * 0.043 / 1.043;
     let n = normalize(ng + (at.a * built_pane_h(p) + at.b * built_pane_h(p + 3.7)) * (0.02 * m.bump));
     var out = old_matter(m, Dressed(vec3f(0.0), vec3f(0.0), n, 0.05), vec3f(0.0));
-    maker_mirror = old_bands(max(f1, m.f0) * mix(vec3f(1.0), m.refl, min(m.f0 * 8.0, 1.0)));
-    pane_through = max((1.0 - max(f1, m.f0)) * old_bands(m.tran * col), vec3f(1e-4));
+    maker_mirror = rgb_in_bands(max(f1, m.f0) * mix(vec3f(1.0), m.refl, min(m.f0 * 8.0, 1.0)));
+    pane_through = max((1.0 - max(f1, m.f0)) * rgb_in_bands(m.tran * col), vec3f(1e-4));
     return out;
   }
   return old_matter(m, built_weathered(m, built_dress(m, col, 2.0 * open, uv, p, ng, px), p, ng), vec3f(0.0));

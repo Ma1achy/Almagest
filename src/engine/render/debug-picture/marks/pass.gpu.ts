@@ -6,7 +6,7 @@ import type { GpuSurfaceHitTarget } from '../../picture/screen.gpu';
 import { kinds, type Draw } from '../draws';
 import type { OverlayRows } from './index';
 import { NEAR_M } from '../view';
-import flat from '../pass.wgsl?raw';
+import { flat } from '../code';
 import ink from './pass.wgsl?raw';
 
 const pixels = ['overlaySolid', 'overlaySolid', 'overlayMark', 'overlayLetter'] as const;

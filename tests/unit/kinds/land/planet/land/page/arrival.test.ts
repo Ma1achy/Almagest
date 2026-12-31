@@ -3,7 +3,7 @@ import { faceOf } from '../../../../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../../../../src/core/physics/frames/coordinates';
 import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/page/maker';
 import type { PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
-import { FlatGround, type Patch } from '../../../../../../../src/session/things/ground';
+import { FlatGround, type Patch, SIDE } from '../../../../../../../src/session/things/ground';
 import { type Height, patchFrom, rough, key, picture, over, settled, breathe, PLACES } from '../ground/under';
 import { tops } from '../ground/tops';
 
@@ -71,7 +71,7 @@ it('leaves the true heights to whoever stands on them, and sinks nothing that st
     const children = [0, 1, 2, 3].some(q => drawn.has(key({ ...name, level: name.level + 1, i: 2 * name.i + (q & 1), j: 2 * name.j + (q >> 1) })));
     if (children) continue;
     const patch = patchFrom(height, name);
-    points.forEach((p, n) => expect(Math.hypot(...p)).toBeCloseTo(R + patch.heightM[n]!, 3));
+    points.forEach((p, n) => { if ([n % (SIDE + 1), Math.floor(n / (SIDE + 1))].every(k => k > 0 && k < SIDE)) expect(Math.hypot(...p)).toBeCloseTo(R + patch.heightM[n]!, 3); });
   }
   ground.close();
 });

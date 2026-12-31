@@ -1,9 +1,10 @@
 import { PC_PER_KM, convert, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
 import { add, len, scale, sub } from '../../core/math/vec';
-import { attemptAsync, failed, succeeded } from '../../core/result';
-import { heard } from '../../core/workers/spawn';
-import type { Answer, AnswerFault, Faces, PlaceAsked } from '../../universe/address/faces';
-import { placeKey, placeParts, touches, type TileAt } from '../../universe/address/place-key';
+import { failed, succeeded } from '../../core/result';
+import type { Answer, Faces, PlaceAsked } from '../../universe/address/faces';
+import { placeKey, placeParts, type TileAt } from '../../universe/address/place-key';
+import { Readings } from '../../universe/address/readings';
+import { SECOND } from '../../universe/time/clock';
 import { cellMiddle } from '../../engine/run/things/place';
 import { Shape } from '../../engine/render/debug-picture/scene';
 import type { OpenWorld, WorldHost } from '../../engine/render/level/open-world';
@@ -39,47 +40,21 @@ function onGround(cell: Cell): cell is Cell & { readonly frame: Frame; readonly 
     typeof cell.ground.radiusM === 'number';
 }
 
-interface Reading {
-  used: boolean;
-  reading?: Answer<CensusMark>;
-  stop?: () => void;
-}
+// source: ESTIMATE, a herd has not left its register of some kilometres in ten minutes
+const CENSUS_LASTS = 600n * SECOND;
 
 export function censusWorld({ take, wake }: Pick<WorldHost, 'take' | 'wake'>): OpenWorld {
   const faults = new Set<string>();
   const seen = new Set<string>();
   const drawn = new Map<string, CensusMark>();
-  const readings = new Map<string, Reading>();
-  const ask = async (entry: Reading, place: PlaceAsked, bodyAddress: string, tile: TileAt): Promise<Answer<CensusMark>> => {
-    const [minds, ground] = await Promise.all([take('minds'), take('ground')]);
-    if (!minds.ok) return minds;
-    if (!ground.ok) return ground;
-    const moved = (places: readonly string[]) => {
-      if (readings.get(place.address) !== entry || !touches(places, bodyAddress)) return;
-      readings.delete(place.address);
-      entry.stop?.();
-      wake();
-    };
-    if (readings.get(place.address) === entry) {
-      const stop = minds.value.moved?.(moved);
-      entry.stop = () => stop?.();
-    }
-    return readCensus(place, bodyAddress, tile, minds.value, ground.value);
-  };
-
-  function open(place: PlaceAsked, bodyAddress: string, tile: TileAt) {
-    const entry: Reading = { used: true };
-    heard(attemptAsync(() => ask(entry, place, bodyAddress, tile), (thrown): AnswerFault => ({
-      kind: 'not-loaded', face: 'minds', why: String(thrown),
-    })).then(answer => {
-      entry.reading = answer.ok ? answer.value : answer;
-      if (readings.get(place.address) === entry) wake();
-    }), 'Animal census at ' + place.address);
-    readings.set(place.address, entry);
-    return entry;
-  }
-
-  let moment: PlaceAsked['moment'] | undefined;
+  const readings = new Readings<CensusMark, PlaceAsked & { readonly bodyAddress: string; readonly tile: TileAt }>({ face: 'minds', lasts: CENSUS_LASTS, wake, within: ({ bodyAddress }) => bodyAddress,
+    async read({ address, moment, bodyAddress, tile }, watch) {
+      const [minds, ground] = await Promise.all([take('minds'), take('ground')]);
+      if (!minds.ok) return minds;
+      if (!ground.ok) return ground;
+      watch(minds.value);
+      return readCensus({ address, moment }, bodyAddress, tile, minds.value, ground.value);
+    } });
   const level: WorldLevel<CensusCell> = {
     *here(parent) {
       if (!parent.pictureKey || !onGround(parent)) return;
@@ -104,15 +79,11 @@ export function censusWorld({ take, wake }: Pick<WorldHost, 'take' | 'wake'>): O
     },
     children: () => [],
     flat({ address, bodyAddress, tile, frame, position, direction, metresPerUnit }, eye, out) {
-      const entry = readings.get(address) ?? open({ address, moment: eye.time }, bodyAddress, tile);
-      entry.used = true;
-      if (!entry.reading) return [address];
-      if (!entry.reading.ok) {
-        faults.add(`${address} — ${sayFault(entry.reading.error)}`);
-        return;
-      }
-      const { represented, heightM } = entry.reading.value;
-      drawn.set(address, entry.reading.value);
+      const mark = readings.at({ address, moment: eye.time, bodyAddress, tile });
+      if (!mark) return [address];
+      if (!mark.ok) { faults.add(`${address} — ${sayFault(mark.error)}`); return; }
+      const { represented, heightM } = mark.value;
+      drawn.set(address, mark.value);
       if (!represented) return;
       const space = out.space(frame);
       const surface = add(position, direction, heightM / metresPerUnit);
@@ -130,13 +101,7 @@ export function censusWorld({ take, wake }: Pick<WorldHost, 'take' | 'wake'>): O
       seen.clear();
       drawn.clear();
       faults.clear();
-      for (const [address, entry] of readings) {
-        if (!entry.used || moment !== request.time || request.debug.system !== CENSUS_VIEW) {
-          entry.stop?.();
-          readings.delete(address);
-        } else entry.used = false;
-      }
-      moment = request.time;
+      readings.begin(request.debug.system === CENSUS_VIEW);
     },
     levels({ request }): Readonly<Record<string, WorldLevel<Cell>>> {
       return request.debug.system === CENSUS_VIEW ? { [CENSUS_VIEW]: level } : {};
@@ -145,6 +110,7 @@ export function censusWorld({ take, wake }: Pick<WorldHost, 'take' | 'wake'>): O
       const mark = drawn.get(address);
       return mark && censusMarkFacts(mark);
     },
+    get late() { return readings.late; },
     get faults() { return [...faults]; },
   };
 }

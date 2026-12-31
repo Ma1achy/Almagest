@@ -97,9 +97,9 @@ fn fungi_matter(it: Head, h: Hit, fp: f32) -> Matter {
     refl = vec3f(0.06);
     tran = vec3f(0.5);
   }
-  maker_through = old_bands(tran);
+  maker_through = rgb_in_bands(tran);
   let glow = fungi_three(m + 26u);
-  maker_glow = select(vec3f(0.0), old_bands(glow * skin * skin) * (f32((h.part >> 14u) & 3u) / 3.0) * planck(8.6609) * (OLD_SUN_OMEGA * 0.959 / FUNGI_SUN), any(glow > vec3f(0.0)));
+  maker_glow = select(vec3f(0.0), rgb_in_bands(glow * skin * skin) * (f32((h.part >> 14u) & 3u) / 3.0) * planck(8.6609) * (OLD_SUN_OMEGA * 0.959 / FUNGI_SUN), any(glow > vec3f(0.0)));
   let own = clamp((refl.r + refl.g + refl.b) / 3.0, 0.0, 0.9);
   let open = h.own / (1.0 - own * (1.0 - h.own));
   let rough = mix(fungi_float(m + 1u), 0.16, wet);

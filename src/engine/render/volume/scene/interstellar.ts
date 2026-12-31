@@ -2,7 +2,7 @@ import { attachBodyLight, BodyLight } from './bodies';
 import { BoundedMap } from '../../../../core/memory/cache';
 import type { EmittingHome, LuminousSpace } from './radiance';
 import { GalaxyMatters, type MatterQueue } from './matters';
-import { GalaxyNebulae } from './nebulae';
+import { GalaxyNebulae, sameNebulae } from './nebulae';
 import { NO_NEBULAE } from '../nebulae/points';
 import { pictureMode } from '../../picture/mode';
 import { bandsKey, channelsOf, powerW } from '../../picture/bands';
@@ -121,7 +121,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
   function prepare({ address, moment }: PlaceAsked, lit: boolean, face: Pending['face'], radiusPx?: number) {
     if (lit) matters.prepare(address, moment, radiusPx);
     let entry = pending.get(address);
-    if (entry && (entry.moment !== moment || entry.lit !== lit || entry.face !== face)) {
+    if (entry && (!sameNebulae(entry.moment, moment) || entry.lit !== lit || entry.face !== face)) {
       forget(entry);
       entry = undefined;
     }
@@ -141,7 +141,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       changed = false;
       const view = request.debug.system;
       const litNow = !!pictureMode(view);
-      bodies.begin(request, litNow);
+      bodies.begin(litNow);
       drawn.clear();
       faults.length = 0;
       const anyVisible = litNow || view === 'interstellar/fronts' || view === 'interstellar/layers';
@@ -153,7 +153,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       }
       for (const entry of [...pending.values()]) {
         const visible = entry.lit ? litNow : view === (entry.face === 'nebulae' ? 'interstellar/fronts' : 'interstellar/layers');
-        if (!visible || request.time !== entry.moment) {
+        if (!visible || !sameNebulae(entry.moment, request.time)) {
           forget(entry);
         }
         entry.used = false;
@@ -215,8 +215,8 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
             space.light = home.light;
             const { frames } = home.galaxy.stars?.tree ?? {};
             if (bands && bands.ok) {
-              const embedded = matters.held.peek(home.address)?.parts.reduce((sum, { mixture }) => sum + mixture.embedded, 0);
-              const seen = home.field && nebulae.of(home, eye, home.field.children, revisions.get(home.address) ?? 0, bands.value, bKey, frames?.length === 1 ? frames[0] : undefined, embedded);
+              const parts = matters.held.peek(home.address)?.parts, embedded = parts?.reduce((sum, { mixture }) => sum + mixture.embedded, 0);
+              const seen = home.field && nebulae.of(home, eye, home.field.children, revisions.get(home.address) ?? 0, bands.value, bKey, frames?.length === 1 ? frames[0] : undefined, parts?.[0]?.clumpedMsun, embedded);
               if (seen) home.light.regions = seen.points;
               home.light.nebulae = seen?.drawn;
               home.light.parts = matters.partsOf(home, eye, out, tell, seen?.spheres);

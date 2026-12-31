@@ -35,6 +35,9 @@ import { freshViewing } from './views/words';
 import type { GalaxyWish } from './galaxy/search';
 import type { BareTravel } from './flight/travel';
 import type { Destination } from './workers/address';
+import type { NebulaAsk } from './inquiry/nebula';
+import type { Answer } from '../universe/address/faces';
+import type { NebulaNear } from '../makers/cosmos/galaxy/physics/nebular/gives';
 
 const NO_MARKS: ChangeMark[] = [];
 
@@ -140,6 +143,12 @@ export class BareSession {
     if (!found.ok) return failed({ kind: 'galaxy visit', message: 'message' in found.error ? found.error.message : 'Choose a galaxy in the catalogue' });
     return succeeded(found.value);
   }
+
+  readonly nebulaAt = async (asked: NebulaAsk): Promise<Answer<NebulaNear>> => {
+    const reply = await this.flat?.inquire({ of: 'nebula', ...asked });
+    if (!reply?.ok || !reply.value) return failed({ kind: 'part-not-in-yet', what: reply && !reply.ok ? reply.error.say : 'the picture of ' + asked.galaxy });
+    return reply.value as Answer<NebulaNear>;
+  };
 
   async axesNear({ start, fromMpc }: GalaxyWish, wanted: () => boolean): Promise<Result<GalaxyAxes, { kind: 'galaxy visit'; message: string }> | undefined> {
     const { flat } = this;

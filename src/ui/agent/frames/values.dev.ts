@@ -1,5 +1,5 @@
 import { SCREEN } from '../../../engine/render/debug-picture/scene';
-import code from '../../../engine/render/debug-picture/pass.wgsl?raw';
+import { flat as code } from '../../../engine/render/debug-picture/code';
 import { decodeRows, layoutOf } from '../../drawing/rows/decode.dev.mjs';
 import { NEAR_M } from '../../../engine/render/debug-picture/view';
 

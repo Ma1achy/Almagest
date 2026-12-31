@@ -15,10 +15,10 @@ struct SparsePixel {
 const FLAG_HAS_MOTION: u32 = 1u;
 const FLAG_TRACED: u32 = 2u;
 const FLAG_HISTORY_VALID: u32 = 4u;
-const FLAG_CLOUDS_LEFT: u32 = 128u;
+const FLAG_VEIL: u32 = 8u;
 const FLAG_STEPS_CUT: u32 = 256u;
 const FLAG_LIGHTS_LEFT: u32 = 512u;
-const FLAGS_COUNTED: u32 = FLAG_CLOUDS_LEFT | FLAG_STEPS_CUT | FLAG_LIGHTS_LEFT;
+const FLAGS_COUNTED: u32 = FLAG_STEPS_CUT | FLAG_LIGHTS_LEFT;
 const FAR_DEPTH_M: f32 = 1e38;
 // source: OURS, blocks wider than this have their ray at this place in them, so that the rays of a wide block are among those of the next narrower ones
 const LEAST_FIXED: u32 = 4u;
@@ -52,6 +52,8 @@ const ROUNDS_MOST: u32 = 255u;
 fn pic_pack_ray(samples: u32, round: u32, own: f32) -> u32 { return min(samples, SAMPLES_MASK) | (min(round, ROUNDS_MOST) << 16u) | (u32(clamp(own, 0.0, 1.0) * 255.0 + 0.5) << 24u); }
 fn pic_round(word: u32) -> u32 { return (word >> 16u) & ROUNDS_MOST; }
 fn pic_own(word: u32) -> f32 { return f32(word >> 24u) / 255.0; }
+// A pixel whose hit lets light through (gas, glass) knows the light of the hit itself: FLAG_VEIL says that the share is that of the hit's light which comes through what lies before it.
+fn pic_kept(word: u32, flags: u32) -> f32 { return pic_own(word) * f32((flags & FLAG_VEIL) == 0u); }
 
 const POINTS_KNOWN: u32 = 0x40000000u;
 

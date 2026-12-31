@@ -9,7 +9,7 @@ import type { Made } from '../../../makers/shared/records/things';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { around } from '../../../engine/simulate/light/around';
-import { packNormal } from '../../../core/math/geometry/normal';
+import { packNormalShare } from '../../../core/math/geometry/normal';
 import { faceOf } from '../../../core/math/geometry/cube';
 import { siteOf, TURN, there } from '../../../makers/land/planet-sites/site-place';
 import { PAINT_UM } from '../../../core/physics/matter/substances/paint';
@@ -89,8 +89,9 @@ export function mesh(c: Column, n: number): Made {
   const wide = c.side / 20, sky = around((x, y, z) => r.gap(x, y, z, wide) / r.scale, wide, 2.5 * c.side);
   for (let k = 0; k < count; k++) {
     const x = pos[3 * k]!, y = pos[3 * k + 1]!, z = pos[3 * k + 2]!, g = r.gap(x, y, z, 0.5 * d), N: Vector3 = [r.gap(x + e, y, z, 0.5 * d) - g, r.gap(x, y + e, z, 0.5 * d) - g, r.gap(x, y, z + e, 0.5 * d) - g], l = Math.hypot(...N) || 1, up = Math.max(0.02, N[2] / l);
-    f.set([x - mid[0], y - mid[1], z - mid[2]], k * WORDS); words[k * WORDS + 3] = packNormal([N[0] / l, N[1] / l, N[2] / l]);
-    m.paint(x, y, z, Math.sqrt(Math.max(0, 1 - up * up)) / up, d, one, [N[0] / l, N[1] / l, N[2] / l]); words[k * WORDS + 4] = byte(one.sent[0]!) | byte(one.sent[1]!) << 8 | byte(one.sent[2]!) << 16 | Math.round(255 * sky([x, y, z], [N[0] / l, N[1] / l, N[2] / l])) << 24;
+    f.set([x - mid[0], y - mid[1], z - mid[2]], k * WORDS); one.facing = undefined;
+    m.paint(x, y, z, Math.sqrt(Math.max(0, 1 - up * up)) / up, d, one, [N[0] / l, N[1] / l, N[2] / l]); words[k * WORDS + 3] = packNormalShare(one.facing ?? [N[0] / l, N[1] / l, N[2] / l], one.matte ?? 1);
+    words[k * WORDS + 4] = byte(one.sent[0]!) | byte(one.sent[1]!) << 8 | byte(one.sent[2]!) << 16 | Math.round(255 * sky([x, y, z], [N[0] / l, N[1] / l, N[2] / l])) << 24;
   }
   const index: number[] = [], quad = (a: number, b: number, c_: number, e_: number, turn: boolean) => { if (a < 0 || b < 0 || c_ < 0 || e_ < 0) return; if (turn) index.push(a, b, c_, b, e_, c_); else index.push(a, c_, b, b, c_, e_); };
   for (let z = 1; z < nz - 1; z++) for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) {
@@ -138,6 +139,6 @@ export const hangingRock = worldKind({
   ],
   row: { fixed: { low: 'vec3f', high: 'vec3f', sent: 'vec3f' } },
   fixed: (c: Column) => ({ low: c.from, high: c.to, sent: c.sent }),
-  solid: { estimateMs: 300, keep: 'hanging-1', faces: (c: Column) => facesOf(mesh(c, FINE[2]), WORDS) },
-  jobs: Object.fromEntries(FINE.map((n, i) => [`cut${i}`, { estimateMs: [10, 60, 300, 2000][i]!, ...i && { keep: 'hanging-1' }, run: (c: Column) => mesh(c, n) }])),
+  solid: { estimateMs: 300, keep: 'hanging-2', faces: (c: Column) => facesOf(mesh(c, FINE[2]), WORDS) },
+  jobs: Object.fromEntries(FINE.map((n, i) => [`cut${i}`, { estimateMs: [10, 60, 300, 2000][i]!, ...i && { keep: 'hanging-2' }, run: (c: Column) => mesh(c, n) }])),
 });

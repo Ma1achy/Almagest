@@ -86,7 +86,7 @@ export default {
       onBare: { sentence: 'Show what was left out because a picture has no more room.', scale: 'A bar for each limit', panel: 'dropped' } },
   ],
   verbs: [
-    { order: 6, name: 'view', words: '[name] [ids] [layout]', inputs: 'name?', help: 'Choose a view or fields. Use view none for the light picture. Add +marks, +patches, +lines, +letters or +none to bare or a cell view, as in tree+lines+letters', example: 'view volume', photographExample: 'view field planet.height', options: ['within'],
+    { order: 6, name: 'view', words: '[name] [ids] [layout]', inputs: 'name?', help: 'Choose a view or fields. Use view none for the light picture. Add +marks, +patches, +lines, +letters or +none to bare or a cell view, as in tree+lines+letters', example: 'view volume', photographExample: 'view field planet.height', options: ['within', 'rays'],
       answer: ({ page }) => page!('view') },
     { name: 'overlay', words: 'NAME', inputs: 'name', help: 'Show an overlay over the light picture. Use none to clear them or strength 0 to remove one.', example: 'overlay star-marks --strength .5',
       flags: { strength: 'opacity from 0 to 1', through: 'flag' }, options: ['within'], answer: ({ page }) => page!('overlay') },

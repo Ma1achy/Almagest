@@ -2,6 +2,9 @@ import { convert } from '../../core/physics/frames/coordinates';
 import { failed, succeeded } from '../../core/result';
 import { turnedFrame, type Sphere } from '../../engine/simulate/worlds/scene';
 import type { Moment } from '../../universe/time/clock';
+import type { Air } from '../../makers/land/planet-sites/air';
+import { WORLDS, airOf, type Planet } from '../../makers/land/planet-sites/living/record';
+import { studioLight } from '../../makers/built/made/bright';
 import type { DesignSky } from '../../makers/shared/light/sources/design';
 import { lightAtBody } from '../../engine/render/matter/surface/answers';
 import { designNamed, type Design } from '../worlds/design';
@@ -14,8 +17,13 @@ import { landAtDate } from '../star-systems/terrain';
 export function starsOver({ scene }: Design, sphere: Sphere, time: Moment) {
   const own = turnedFrame({ ...scene, time }, sphere);
   return scene.spheres.filter(sun => sun.temperatureK > 0 && sun.albedo === undefined)
-    .map(sun => ({ id: sun.id, radiusM: sun.radiusM, positionM: convert({ frame: scene.frame, cell: [0, 0, 0], offset: sun.position }, own).offset, temperatureK: sun.temperatureK }));
+    .map(sun => ({ id: sun.id, radiusM: sun.radiusM, positionM: convert({ frame: scene.frame, cell: [0, 0, 0], offset: sun.position }, own).offset, temperatureK: sun.temperatureK, sends: sun.sends }));
 }
+
+const airWindow = (address: string, air: Air, gases: NonNullable<Planet['gases']>, gravityMS2: number, wetSurface: boolean): NonNullable<DesignSky['air']> => ({
+  kind: 'air-windows', address, areaM2: 1, observerAltitudeM: 0, surfacePressurePa: air.pressurePa, gravityMS2,
+  temperatureK: air.temperatureK, gases, dustDepthV: air.dust.depth, wetSurface,
+});
 
 export async function pictureSphere(take: Take, asked: PlaceAsked, parts: PlaceParts): Promise<Answer<{ sphere: Pick<Sphere, 'land' | 'radiusM' | 'air'>; design?: DesignSky }>> {
   const { address } = asked;
@@ -29,10 +37,8 @@ export async function pictureSphere(take: Take, asked: PlaceAsked, parts: PlaceP
     const air = sphere.air;
     const { gases, wetSurface } = sphere.groundDesign;
     if (air && !gases) return failed({ kind: 'part-not-in-yet', what: 'gas mixture for ' + design.name });
-    return succeeded({ sphere, design: { radiusM: sphere.radiusM, stars: starsOver(design, sphere, asked.moment), air: air && gases && {
-      kind: 'air-windows', address, areaM2: 1, observerAltitudeM: 0, surfacePressurePa: air.pressurePa, gravityMS2: sphere.land.gravity,
-      temperatureK: air.temperatureK, gases, dustDepthV: air.dust.depth, wetSurface,
-    } } });
+    return succeeded({ sphere, design: { radiusM: sphere.radiusM, stars: starsOver(design, sphere, asked.moment),
+      air: air && gases && airWindow(address, air, gases, sphere.land.gravity, wetSurface) } });
   }
   const ages = await take('ages');
   if (!ages.ok) return ages;
@@ -51,7 +57,13 @@ export async function lightHere(take: Take, asked: PlaceAsked): ReturnType<typeo
   const design = parts.ok && designNamed(parts.value.galaxy);
   if (!parts.ok || !design) return lightAtBody(face.value, asked);
   const unlanded = design.scene.spheres.find(({ id, land, air, planet }) => id === parts.value.body && (planet?.giant || !land && !air));
-  if (unlanded) return lightAtBody(face.value, asked, { radiusM: unlanded.radiusM, stars: starsOver(design, unlanded, asked.moment) });
+  if (unlanded) {
+    const air = airOf(WORLDS.wet), { gases } = WORLDS.wet;
+    // source: cloud/space-stations great-ring.json, the turn of a ring stands for weight, so that its air thins upward as that of a planet does
+    const above = unlanded.ringWorld && air && gases && airWindow(asked.address, air, gases, 9.81, true);
+    return lightAtBody(face.value, asked, { radiusM: unlanded.radiusM, stars: starsOver(design, unlanded, asked.moment), air: above,
+      aroundNmgy: unlanded.studio && (bands => studioLight(unlanded.studio!, bands)) });
+  }
   const lit = await pictureSphere(take, asked, parts.value);
   return lit.ok ? lightAtBody(face.value, asked, lit.value.design) : lit;
 }

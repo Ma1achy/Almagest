@@ -126,13 +126,13 @@ fn stuff_matter(o: u32, kind: u32, col: vec3f, open: f32, uv: vec2f, l: vec3f, n
   let shade = min(col, vec3f(1.0)) * (0.35 + 0.65 * min(open, 1.0));
   if (kind == 12u) {
     let nm = max(uv.y * (1.0 + 0.35 * old_fbm(q, 4) + 0.06 * old_noise(q * 37.0)), 0.0);
-    maker_mirror = old_bands(stuff_airy3(1.0, m.f0, m.emit, nm, m.refl, m.tran) * shade);
+    maker_mirror = rgb_in_bands(stuff_airy3(1.0, m.f0, m.emit, nm, m.refl, m.tran) * shade);
     return stuff_out(m, vec3f(0.0), through, n, max(rough, 0.05), kelvin);
   }
   let nm = max(uv.y * (1.0 + 0.45 * old_fbm(q, 4)), 8.0);
   let grown = mirror_grow(max(stuff_mu, 0.05));
   let back = clamp((stuff_airy3(max(stuff_mu, 0.05), m.f0, vec3f(0.0), nm, vec3f(1.0), vec3f(0.0)) - grown) / (1.0 - grown), vec3f(1e-4), vec3f(1.0));
-  maker_mirror = old_bands(back);
+  maker_mirror = rgb_in_bands(back);
   return stuff_out(m, vec3f(0.0), vec3f(0.0), n, max(rough, 0.05), kelvin);
 }
 fn stuff_out(m: OldMat, refl: vec3f, tran: vec3f, n: vec3f, rough: f32, kelvin: f32) -> Matter {

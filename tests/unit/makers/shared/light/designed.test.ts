@@ -21,6 +21,6 @@ it('lights a galaxy by the design it was given, not by the catalogue galaxy at i
     if (!region.ok) throw Error('no light');
     return region.value.galaxyParams;
   };
-  for (const design of [4, 6, 11]) expect(await paramsOf(design)).toEqual(proceduralParamsFromRecord(BASE_GALAXY_RECORDS[design]!));
+  for (const design of [0, 4, 8]) expect(await paramsOf(design)).toEqual(proceduralParamsFromRecord(BASE_GALAXY_RECORDS[design]!));
   expect(await paramsOf()).not.toEqual(await paramsOf(4));
 });

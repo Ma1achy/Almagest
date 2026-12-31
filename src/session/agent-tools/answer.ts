@@ -1,4 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
+import { profileMs } from '../../core/tape/profile';
 import type { Inquiry } from '../../engine/render/frame/choice';
 import type { PictureReply } from '../../engine/render/frame/questions';
 import type { Live, VerbAsk, VerbFault } from '../plug/contract';
@@ -19,9 +20,9 @@ export function liveIn({ live }: VerbAsk): Result<Live, VerbFault> {
 export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn'>, question: Inquiry): Promise<Result<T, Usage>> {
   let told: PictureReply | undefined;
   void live.inquire(question).then(reply => { told = reply; }, why => { told = failed({ kind: 'picture failed', say: String(why) }); });
-  for (let waited = 0, last = performance.now(); !told && waited < HEARD_MS;) {
+  for (let waited = 0, last = profileMs(); !told && waited < HEARD_MS;) {
     await live.turn();
-    const now = performance.now();
+    const now = profileMs();
     waited += Math.min(now - last, TURN_MOST_MS);
     last = now;
   }
