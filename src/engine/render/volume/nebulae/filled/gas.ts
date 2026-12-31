@@ -54,7 +54,7 @@ function globuleCells(knots: readonly Knot[], reach: number, peak: number): Fill
 
 export function makeFilledGas({ seed, n, m }: FilledAsk): FilledGas {
   const W = drawWhole(seed), { N } = W, rows = nebulaRows(W, 0, 0), stamped = gridKnots(W, n), holds = Float32Array.from(sliceVolumes(m));
-  const knots = W.knots.filter(({ r, size, tail }) => r + tail + CUTS * size < N.rOut), own = new Float32Array(rows.length + stamped.length + 4 * Math.ceil(m / 4));
+  const knots = W.knots.flatMap(knot => { const left = N.rOut - knot.r - CUTS * knot.size; return left > 0 ? [{ ...knot, tail: Math.min(knot.tail, left) }] : []; }), own = new Float32Array(rows.length + stamped.length + 4 * Math.ceil(m / 4));
   own.set(rows);
   own.set(stamped, rows.length);
   own.set(holds, rows.length + stamped.length);

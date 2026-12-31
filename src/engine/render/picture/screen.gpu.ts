@@ -530,8 +530,9 @@ export class LightScreen {
   }
 
   get ready() { return this.shownReady && !!this.presentGroup; }
+  get making() { return this.sheets.waiting > 0; }
   get waiting() {
-    if (this.scheduled || this.chain?.waiting) return true;
+    if (this.scheduled || this.making || this.chain?.waiting) return true;
     if (this.exactMode) return !!this.pendingExact;
     return this.shownReady && (!this.liveSettled || this.owed);
   }

@@ -1,10 +1,4 @@
 // source: tools/studies/planetary/pn.cpp fill(), with engine/render/nebulae/planetary/gas.wgsl
-//   fb_gas     density of each cell, with the globules' shades, outer knots and jets on it
-//   fb_need    what the gas could take of the star's light, summed over the sphere
-//   fb_spend   the star's light left in each cell
-//   fb_light   [O III], hydrogen, and [N II] with [S II] of each cell, and what each direction gives off
-//   fb_veil    He II and dust, a cell for eight
-//   fb_whole   the light of the whole nebula, line by line
 struct FbJob { n: u32, m: u32, first: u32, rows: u32, knots: u32, knots_at: u32, holds_at: u32, seed: u32 }
 @group(0) @binding(0) var<uniform> job: FbJob;
 @group(0) @binding(1) var<storage, read_write> work: array<f32>;

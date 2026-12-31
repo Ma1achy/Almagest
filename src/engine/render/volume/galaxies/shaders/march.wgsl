@@ -94,6 +94,8 @@ fn galEnter(slot: u32) {
   let lists = bitcast<vec4u>(volume_store[ray.tree + TREE_CHIP_LISTS]).x;
   let clouds = galHeadU(ray.base, GALAXY_HEAD_GAS_MISC).w;
   var held = 0u;
+  neb_galaxy = ray.base;
+  neb_draw = ray.jitter;
   for (var i = 0u; i < count; i++) {
     let item = tree_words(ray.tree, lists, (listed >> 10u) + i);
     if (item >= clouds) {

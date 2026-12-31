@@ -1,7 +1,7 @@
 import phase from '../../../../../../src/engine/render/shaders/phase.wgsl?raw';
 import erf from '../../../../../../src/core/math/integration/erf.wgsl?raw';
 import type { Vector3 } from '../../../../../../src/core/math/vec';
-import type { DrawnNebula, FrontShape, GasPower, SheetShape, Words } from '../../../../../../src/engine/render/volume/nebulae/contract';
+import type { DrawnNebula, FilledShape, FrontShape, GasPower, SheetShape, Words } from '../../../../../../src/engine/render/volume/nebulae/contract';
 import type { MadeMap } from '../../../../../../src/engine/render/volume/nebulae/maps.gpu';
 import { nebulaRows } from '../../../../../../src/engine/render/volume/nebulae/rows';
 import { nebulaShaders } from '../../../../../../src/engine/render/volume/nebulae/shaders';
@@ -11,14 +11,16 @@ import { runNative } from '../../../../helpers/native';
 const zero: Vector3 = [0, 0, 0];
 export const unitPower: GasPower = [[1, 0, 0], [0, 1, 0], [0, 0, 1], zero, zero, zero];
 
-export function drawn(shape: FrontShape | SheetShape | undefined, more: Partial<DrawnNebula> = {}): DrawnNebula {
-  return { address: 'g>0/3/0/0/1>nebula', at: [0, 0, 0], radius: 1, radiusPc: 1, phase: [.1, .2, .3], groupsW: unitPower, dustToGas: 0, map: 'map', ...!shape || shape.form === 1 ? {} : { shape }, ...more };
+export function drawn(shape: FrontShape | SheetShape | FilledShape | undefined, more: Partial<DrawnNebula> = {}): DrawnNebula {
+  return { address: 'g>0/3/0/0/1>nebula', at: [0, 0, 0], radius: 1, radiusPc: 1, phase: [.1, .2, .3], groupsW: unitPower, dustToGas: 0, map: 'map', ...shape && 'widest' in shape ? { shape } : {}, ...more };
 }
 
+// source: shaders/front.wgsl hii_shine_mean, even gas that shines as the mean of the galaxy's
+export const evenGas = `fn neb_gas(p: vec3f, fine: f32, wide: f32) -> vec2f { return vec2f(pow(0.55 + 0.45 * fine / (fine + 12.0), 2.5)); }`;
 export interface Told { readonly light: Vector3; readonly depth: number }
 
 export function walkRays(nebula: DrawnNebula, texels: Words, rays: readonly { readonly eye: Vector3; readonly way: Vector3 }[], pixel: number,
-  { sheet, edit = code => code }: { sheet?: MadeMap; edit?: (code: string) => string } = {}): Told[] {
+  { sheet, gas = evenGas, edit = code => code }: { sheet?: MadeMap; gas?: string; edit?: (code: string) => string } = {}): Told[] {
   const words = new Float32Array(texels.buffer, texels.byteOffset, texels.length), first = Math.ceil(words.length / 4), colour = new Float32Array(4 * GalaxyColour.rows).fill(.6);
   const rows = nebulaRows({ key: 'one', list: [nebula] }, colour, 1, { first: key => key === (sheet?.block.key ?? 'map') ? 0 : undefined, sheet: () => sheet });
   const store = new Float32Array(4 * first + rows.length), ask = new Float32Array(8 * rays.length);
@@ -29,6 +31,7 @@ export function walkRays(nebula: DrawnNebula, texels: Words, rays: readonly { re
 @group(0) @binding(0) var<storage, read> volume_store: array<vec4f>;
 @group(0) @binding(1) var<storage, read> ask: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> told: array<vec4f>;
+${gas}
 `, erf, ...nebulaShaders].join('\n').replace(/^\/\/\s*#import\s+.+$/gm, '')) + `
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let ray = neb_ray(${first}u, ask[2u * id.x].xyz, ask[2u * id.x + 1u].xyz, ${pixel.toExponential()});

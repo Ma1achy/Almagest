@@ -9,9 +9,8 @@ import { SHEET_SIZES } from './sheet-job';
 
 export interface MadeMap { readonly shape: SheetShape | FilledShape; readonly block: VolumeBlock }
 export interface SeenNebula { readonly nebula: DrawnNebula; readonly radiusPx: number }
-interface Built { readonly n: number; made?: MadeMap }
+interface Built { readonly n: number; made?: MadeMap; refused?: true }
 
-// The maps of the nebulae whose gas is laid out on the chip: shells, and balls of gas.
 export class NebulaMaps {
   private readonly held = new Map<string, Built>();
   private readonly sheets: SheetMaker;
@@ -52,6 +51,7 @@ export class NebulaMaps {
       });
       heard(attemptAsync(() => this.making, cause => ({ kind: 'nebula map', cause } as const)).then(done => {
         if (done.ok) return;
+        built.refused = true;
         this.making = Promise.resolve();
         noteFault('The gas of a nebula could not be made; it keeps an even light', String(done.error.cause));
       }), 'The gas of a nebula');
@@ -59,6 +59,6 @@ export class NebulaMaps {
   }
 
   of(address: string): MadeMap | undefined { return this.held.get(address)?.made; }
-  get waiting() { return [...this.held.values()].filter(built => built.made?.shape.n !== built.n).length; }
+  get waiting() { return [...this.held.values()].filter(built => !built.refused && built.made?.shape.n !== built.n).length; }
   destroy() { this.gone = true; this.held.clear(); }
 }

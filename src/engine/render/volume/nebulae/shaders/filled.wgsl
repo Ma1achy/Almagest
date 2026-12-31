@@ -58,7 +58,6 @@ fn pn_globule(P: vec3f, own: vec4f, oc: vec3f, d: vec3f, t: f32, px: f32) -> vec
   let edge = body * 0.22 * exp(-0.5 * pow(abs(ac - 0.9 * wide) / 0.35, 2.0));
   return vec2f(own.z * keep * (cap + edge), keep * min(0.8 * exp(-0.5 * pow(rr / 0.85, 4.0)) + 0.25 * body * exp(-0.5 * pow(ac / wide, 4.0)), 0.95));
 }
-// The globules that a ray meets, in the order it meets them.
 fn pn_meet(base: u32, oc: vec3f, d: vec3f, t0: f32, t1: f32, pixel: f32, lines: vec2f) -> u32 {
   let side = u32(PN_GLOBULE_SIDE);
   let entries = side * side * side;

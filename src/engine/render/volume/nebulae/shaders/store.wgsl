@@ -21,6 +21,8 @@ const NEB_HOT: u32 = 4u;
 const NEB_WIND: u32 = 5u;
 struct NebPieces { from_m: f32, to_m: f32, count: u32, lit: u32, emission: array<vec3f, NEB_PIECES>, extinction: array<vec3f, NEB_PIECES> }
 
+// source: cloud/pillars tools/nebular/craft/march.ts, each ray begins with a step of its own length, so that steps draw no lines
+var<private> neb_draw: f32 = 0.5;
 fn neb_row(off: u32, row: u32) -> vec4f { return volume_store[off + row]; }
 fn neb_group(off: u32, group: u32) -> vec3f { return volume_store[off + NEBULA_GROUPS + group].xyz; }
 fn neb_colour(off: u32, light: vec4f) -> vec3f {
