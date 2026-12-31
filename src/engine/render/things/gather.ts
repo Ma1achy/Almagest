@@ -29,6 +29,8 @@ const LEAST_PX = 1.5;
 // source: OURS, three triangles for each pixel, and a million in a small picture
 const TRIANGLES_PER_PIXEL = 3, LEAST_TRIANGLES = 1e6;
 const SPREAD = [[-0.8, 0.14], [-0.4, 0.23], [0, 0.26], [0.4, 0.23], [0.8, 0.14]] as const, ALONE = [[0, 1]] as const;
+// source: OURS, half the radius, the middle distance from a line through the middle of a round patch
+const BESIDE = 0.5;
 const MOST_THINGS = 4096, MOST_PLACED = 120_000;
 const TAKE_BYTES = 8 << 20;
 // source: OURS, those bytes in each frame of a 60 Hz screen, so that a slow frame takes as much as the quick ones it stands for
@@ -84,7 +86,7 @@ export class SolidGather {
       const wasNear = this.held.get(s.entry.key)?.near ?? false;
       const reachM = form.near ? form.scale * errors[form.near - 1]! * focalPx * (wasNear ? PIECES_LATE : PIECES_AHEAD) : Infinity;
       return { s, form, errors, near: ask.errorPx !== undefined && ask.errorPx < ERROR_PX || !(Math.min(soonM, s.distM) > reachM), inPicture: inView(s, camera, focalPx), soonM,
-        ...!form.near && (item.groups?.length ?? 0) > 1 && { rungs: copyRungs(s, camera, focalPx) } };
+        ...!form.near && item.groups?.some(({ at }, i) => i > 0 || at.some(Boolean)) && { rungs: copyRungs(s, camera, focalPx) } };
     });
     this.fit(wanted, ask);
     this.ask(wanted, focalPx);
@@ -127,7 +129,10 @@ export class SolidGather {
       for (const { s, form, errors, near, inPicture, rungs } of wanted) {
         if (!inPicture) continue;
         if (rungs) {
-          for (const { slot, distM, seen: copies } of rungs) if (copies) corners += copies * cornersOf(form.levels[this.known(form, levelAt(errors, errorPx * distM / (focalPx * form.scale)))]!.slots[slot]!, this.facts);
+          for (const { slot, distM, midM, reachM, many, seen: copies } of rungs) if (copies) for (const [along, weight] of many ? SPREAD : ALONE) {
+            const allowedM = errorPx * (many ? Math.max(Math.hypot(midM + along * reachM, BESIDE * reachM), NEAR_M) : distM) / (focalPx * form.scale);
+            corners += weight * copies * cornersOf(form.levels[this.known(form, levelAt(errors, allowedM))]!.slots[slot]!, this.facts);
+          }
           continue;
         }
         const { pieces, groups } = s.entry.item, spread = form.near ? ALONE : SPREAD;
@@ -157,7 +162,8 @@ export class SolidGather {
       const at = (distM: number) => levelAt(errors, this.errorPx * Math.max(distM, NEAR_M) / (focalPx * scale));
       const wide = s.entry.reachM / Math.max(s.distM, NEAR_M), least = rungs?.reduce((m, r) => r.seen ? Math.min(m, r.distM) : m, Infinity) ?? s.distM;
       const now = at(Number.isFinite(least) ? least : s.distM);
-      const coarsest = levels.findIndex(level => level.needs.length), first = rungs ? coarsest : Math.max(coarsest, Math.min(now, levelAt(errors, FIRST_PX * Math.max(s.distM, NEAR_M) / (focalPx * scale))));
+      const coarsest = levels.findIndex(level => level.needs.length), firstM = rungs ? rungs.reduce((m, r) => r.seen || !inPicture ? Math.max(m, r.distM) : m, 0) : s.distM;
+      const first = Math.max(coarsest, Math.min(at(firstM), levelAt(errors, FIRST_PX * Math.max(firstM, NEAR_M) / (focalPx * scale))));
       const want = (level: number, priority: number, shown: boolean) => {
         for (const use of levels[level]!.slots) {
           if (!use.key || !use.job) continue;
@@ -172,13 +178,13 @@ export class SolidGather {
         const asked = new Map<number, number>();
         for (const { distM, seen: copies, reachM } of rungs) if (copies) {
           const level = at(distM), share = reachM / (reachM + distM);
-          if (level > first) asked.set(level, Math.max(share, asked.get(level) ?? 0));
+          if (level !== first) asked.set(level, Math.max(share, asked.get(level) ?? 0));
         }
         for (const [level, share] of asked) want(level, share, true);
       } else if (now > first) want(now, (inPicture ? 1 : 0.5) * wide / (1 + wide), inPicture);
       if (soonM < s.distM) want(at(soonM), 0.04, false);
       const farther = at(s.distM + 2 * s.entry.reachM);
-      if (farther !== now && farther > first) want(farther, 0.04, false);
+      if (!rungs && farther !== now && farther > first) want(farther, 0.04, false);
     }
     for (const kind of this.kinds) if (!kinds.has(kind) && kind.jobs) jobs.begin(kind);
     this.kinds = kinds;

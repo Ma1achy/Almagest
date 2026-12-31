@@ -57,3 +57,17 @@ it('asks for every level that a copy of a thing needs, from the eye among them t
   new SolidGather(jobs, () => 'spread').show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: visibleBands });
   expect(asked.sort()).toEqual(['cut0', 'cut1', 'cut2', 'cut3']);
 });
+
+it('cuts a part of a great thing by where that part stands, and not by where the thing was set down', () => {
+  const least = (awayM: number) => {
+    const asked: string[] = [], kind = { ...laidKind('spread', { version: '1', scene: () => broken('Nothing is made here') }, { under: [], layers: [], items: () => [] }) } as unknown as AnyKind;
+    const one = item(0, { frame: 'site', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, { shape: { mid: [0, 0, 0], half: [0.5, 0.5, 0.5], mats: [], of: { ask: 'tuft', parts: [] } },
+      copies: [{ m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -awayM], tint: [1, 1, 1] as const }] } as never);
+    const jobs = new Jobs({ size: 9, ahead: () => true, run: (_, job) => { asked.push(job); return new Promise(() => undefined); }, stop() {} }), index = new ItemIndex();
+    index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [one]);
+    const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
+    new SolidGather(jobs, () => 'spread').show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: visibleBands });
+    return Math.max(...asked.map(job => Number(job.replace('cut', ''))));
+  };
+  expect(least(4000)).toBeLessThan(least(2));
+});

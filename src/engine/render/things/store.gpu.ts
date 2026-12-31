@@ -27,7 +27,8 @@ export class ThingStore {
 
   static open(device: GPUDevice): Result<ThingStore, StoreFault> {
     const limit = Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize), usual = defaultStoreBudget(limit);
-    const meshVertexBytes = Math.min(limit, 96 << 20), meshIndexBytes = Math.min(limit, 48 << 20);
+    // source: OURS, three quarters of the chip store of the device, 192 MB on a desk and 96 MB on a phone
+    const meshVertexBytes = Math.min(limit, Math.floor(0.75 * usual.totalBytes)), meshIndexBytes = Math.min(limit, 48 << 20);
     const opened = ChipStore.open(device, { ...usual, totalBytes: meshVertexBytes + meshIndexBytes, meshVertexBytes, meshIndexBytes,
       maxUploadBytesPerFrame: UPLOAD_BYTES, instanceBytes: 16, brickSlots: 1, brickSlotBytes: 16, pageSlots: 1, pageSlotBytes: 16, textureSlots: 1, textureSlotBytes: 4 });
     return opened.ok ? succeeded(new ThingStore(opened.value)) : opened;

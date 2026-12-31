@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { RowLayout } from '../../../../../src/engine/render/things/rows';
-import { SolidScene, SolidSender, type SolidItem } from '../../../../../src/engine/render/things/scene';
+import { MESH_BYTES, SolidScene, SolidSender, type SolidItem } from '../../../../../src/engine/render/things/scene';
 import { NONE, materialRow } from '../../../../../src/core/physics/matter/types';
 
 const item = (key: string): SolidItem => ({ key, frame: 'ground', at: [0, 0, 1], radiusM: 1, words: new Uint32Array(4), placed: new Float32Array(32) });
@@ -30,7 +30,7 @@ it('carries each mesh, row and material once, and lets go of what has left', () 
 });
 
 it('lets the least recently drawn meshes go when the room is spent, and never one in use', () => {
-  const sender = new SolidSender(), scene = new SolidScene(), big = () => ({ index: new Uint32Array(3), words: new Uint32Array(10 << 20) });
+  const sender = new SolidSender(), scene = new SolidScene(), big = () => ({ index: new Uint32Array(3), words: new Uint32Array(0.6 * MESH_BYTES / 4) });
   sender.mesh('old', big());
   sender.show(new Map(), view);
   sender.mesh('used', big());

@@ -35,8 +35,8 @@ export interface SolidEdit {
   readonly view: SolidView;
 }
 
-// source: OURS, half of the chip store that solid things may fill
-const MESH_BYTES = 72 << 20;
+// source: OURS, three quarters of the vertices that the chip store of a desk holds for solid things
+export const MESH_BYTES = 144 << 20;
 
 export class SolidScene {
   readonly programs: SolidProgram[] = [];

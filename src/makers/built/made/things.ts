@@ -29,7 +29,7 @@ const foot = (t: Turning, p: Vector3): Vector3 => {
   const k = (p[0] - t.at[0]) * t.axis[0] + (p[1] - t.at[1]) * t.axis[1] + (p[2] - t.at[2]) * t.axis[2];
   return [t.at[0] + k * t.axis[0], t.at[1] + k * t.axis[1], t.at[2] + k * t.axis[2]];
 };
-const MOST_PIECES = 60000, GROUPS = 96;
+const MOST_PIECES = 60000, GROUPS = 400;
 
 function together(all: { s: Spot; at: Vector3 }[], most: number): { s: Spot; at: Vector3 }[][] {
   if (all.length <= most) return [all];
