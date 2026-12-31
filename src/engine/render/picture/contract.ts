@@ -195,9 +195,11 @@ export interface VolumeShaderPart {
   readonly fill?: VolumeFill;
 }
 
+export type Clouded = 'cloudless' | 'steamy' | 'clouded';
 export interface BodyShaderPart extends VolumeShaderPart {
   readonly space: 'body';
   readonly cloudless?: VolumeShaderPart & { readonly space: 'body' };
+  readonly steamy?: VolumeShaderPart & { readonly space: 'body' };
 }
 
 export interface FarLightGiver {

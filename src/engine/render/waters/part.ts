@@ -23,6 +23,7 @@ const water = { space: 'body', hookId: 3, spanFn: 'waterSpan', goFn: 'waterGo', 
 const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, waterRows.wgsl(),
   `const WATER_AIR_HOOK = ${airPart.hookId}u;`, column];
 export const waterPart = { ...water, id: 'waters', modules: under(airPart.modules),
+  steamy: { ...water, id: 'waters with steam', modules: under(airPart.steamy.modules) },
   cloudless: { ...water, id: 'waters without clouds', modules: under(airPart.cloudless.modules) } } satisfies BodyShaderPart;
 
 export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: number, view?: Pick<FlatView, 'eye'>): Answer<void> {

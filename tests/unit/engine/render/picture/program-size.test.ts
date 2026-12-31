@@ -13,7 +13,9 @@ const BUDGET: Readonly<Record<string, readonly [Space, readonly VolumeShaderPart
   'deep space': ['deep', [galaxyPart], 8_000, 560],
   'air and clouds': ['body', [airPart], 25_000, 860],
   'air alone': ['body', [airPart.cloudless], 14_000, 700],
+  'air and steam': ['body', [airPart.steamy], 20_000, 800],
   'air and water': ['body', [airPart.cloudless, waterPart.cloudless], 30_000, 850],
+  'air, steam and water': ['body', [airPart.steamy, waterPart.steamy], 40_000, 900],
   'a giant': ['body', [giantPart], 8_000, 560],
   // source: OURS, relief that called its height from seven places had 7 115 lines and took SwiftShader over 4 GB
   'rings': ['body', [sheetPart], 4_800, 500],

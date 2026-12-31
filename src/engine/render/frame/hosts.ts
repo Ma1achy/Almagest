@@ -1,6 +1,6 @@
 import type { Picture } from '../picture/target';
 import type { Channels } from '../picture/bands';
-import type { LightScene } from '../picture/contract';
+import type { Clouded, LightScene } from '../picture/contract';
 import type { GpuSurfaceHitTarget, GpuVolumeShaderPart, SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import type { Answer } from '../../../universe/address/faces';
 import type { PointPass } from '../debug-picture/points/pass.gpu';
@@ -40,7 +40,7 @@ export interface Host<F> {
   prepareSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
   encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep, preserve?: boolean): Answer<void>;
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
-  clouded?(): boolean;
+  clouded?(): Clouded;
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
@@ -131,8 +131,10 @@ export class Hosts<F> {
     for (const { host } of this.active) if (host.volumeShaderParts) {
       for (const part of host.volumeShaderParts()) parts.push(part);
     }
-    const clouded = this.active.some(({ host }) => host.clouded?.());
-    return clouded ? parts : parts.map(part => part.cloudless ?? part);
+    const asked = new Set(this.active.map(({ host }) => host.clouded?.()));
+    if (asked.has('clouded')) return parts;
+    const sky = asked.has('steamy') ? 'steamy' : 'cloudless';
+    return parts.map(part => part[sky] ?? part);
   }
 
   prepare(frame: F) {
