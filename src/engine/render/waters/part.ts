@@ -43,7 +43,7 @@ export const placesKey = (frame: number) => 'waters/places/' + frame;
 export const LACE_KEY = 'waters/lace';
 const NOTHING = new Float32Array(0);
 
-export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: number, view?: Pick<FlatView, 'eye'>): Answer<void> {
+export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: { readonly corners: number; readonly modes: number; readonly given: number }, view?: Pick<FlatView, 'eye'>): Answer<void> {
   const immersed = new Map<number, Immersion>();
   const radii = new Map<number, number>();
   for (let i = 0; i < water.count; i++) {
@@ -59,8 +59,8 @@ export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, pictu
   }
   const laceMap = volumes.get(LACE_KEY);
   const blocks = [
-    { key: 'waters/corners', revision, data: water.floats.subarray(0, water.count * water.stride) },
-    { key: 'waters/modes', revision, data: waves.floats.subarray(0, waves.count * waves.stride) },
+    { key: 'waters/corners', revision: revision.corners, data: water.floats.subarray(0, water.count * water.stride) },
+    { key: 'waters/modes', revision: revision.modes, data: waves.floats.subarray(0, waves.count * waves.stride) },
   ];
   for (const [frame, radiusM] of radii) {
     const { id, unitPc } = spaces[frame]!.frame;
@@ -77,7 +77,7 @@ export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, pictu
         data.set([firstOf(seenKey(frame))!, head.length / SHORE_HEAD_FLOATS]);
         data.set(head, 4);
         for (let at = 4; at < data.length; at += SHORE_HEAD_FLOATS) data[at + 3] = firstOf(shoreKey(frame, data[at + 3]!))!;
-        return { key: placesKey(frame), revision, data };
+        return { key: placesKey(frame), revision: revision.given, data };
       },
       more: immersed.get(frame),
       params: [...picture.channels.wm2PerNmgy, water.count / 3],

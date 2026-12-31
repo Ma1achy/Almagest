@@ -50,7 +50,7 @@ it('bounds water separately per body and shares the selected corner and mode buf
     scene.waveTable([[1, 0, 0, 0], [0, 1, 0, 0]]);
     for (let i = 0; i < 3; i++) scene.waterVertex(frame, [0, 0, radiusM], words.subarray(8));
   }
-  valueOf(waterVolumes(scene, picture, 1));
+  valueOf(waterVolumes(scene, picture, { corners: 1, modes: 1, given: 1 }));
   expect(picture.customVolumes.map(v => Math.round(v.edge))).toEqual([100, 400]);
   const [near, far] = picture.customVolumes.map(v => v.blocks);
   expect(near!.slice(0, 2)).toEqual(far!.slice(0, 2));
@@ -67,7 +67,7 @@ it('retains a water interval for rays pointed down from between the surface and 
   for (const [x, y] of [[-1, -1], [3, -1], [-1, 3]] as const) scene.waterVertex(frame, [x, y, 6000000.125], words.subarray(8));
   const at = (heightM: number) => {
     const picture = new LightScene({ width: 640, height: 360, focalPx: 500 }, bands, valueOf(channelsOf(bands)));
-    valueOf(waterVolumes(scene, picture, 1, { eye: () => [0, 0, 6000000 + heightM] }));
+    valueOf(waterVolumes(scene, picture, { corners: 1, modes: 1, given: 1 }, { eye: () => [0, 0, 6000000 + heightM] }));
     return picture.customVolumes[0]!.more;
   };
   expect(at(0)).toEqual([1, 0.25, 0.25, 0.125]);

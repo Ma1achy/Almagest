@@ -118,8 +118,8 @@ export class Hosts<F> {
   get surfaceRevision() { return this.active.map(({ host }) => host.surfaceRevision ?? 0).join(','); }
   get hasSurfaceHitEncoders() { return this.active.some(({ host, ready }) => ready && !!host.encodeSurfaceHits); }
 
-  encodeSurfaceHits(frame: F, step: SurfaceHitEncodeStep): Answer<void> {
-    for (const { host, ready } of this.active) if (ready && host.prepareSurfaceHits) {
+  encodeSurfaceHits(frame: F, step: SurfaceHitEncodeStep, again = false): Answer<void> {
+    for (const { host, ready } of this.active) if (!again && ready && host.prepareSurfaceHits) {
       const sent = host.prepareSurfaceHits(frame, step);
       if (!sent.ok) return sent;
     }

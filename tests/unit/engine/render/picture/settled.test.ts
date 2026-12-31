@@ -85,7 +85,7 @@ it.runIf(able)('retains the water column and the light it calculates at the bed 
   }, words);
   flat.volumes.hold({ key: wavesKey(body), revision: 1, data: new Float32Array(4) });
   for (const [x, y] of [[-3, -3], [9, -3], [-3, 9]] as const) flat.waterVertex(body, [x, y, -100], words.subarray(8));
-  valueOf(waterVolumes(flat, scene, 1));
+  valueOf(waterVolumes(flat, scene, { corners: 1, modes: 1, given: 1 }));
   const grid = scene.surfaceHits!;
   for (let i = 0; i < width * height; i++) {
     grid.data[SURFACE_HIT_FLOATS * i + 11] = 0.25;

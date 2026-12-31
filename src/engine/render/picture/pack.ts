@@ -1121,6 +1121,7 @@ export function resolveUniformWords(
   rowCount = height,
   leftAt = 0,
   points: PointsPlace = { pxInfoOffset: 0, ptSlotsOffset: 0, focalPx: 1 },
+  apart = false,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(12);
   words[0] = width;
@@ -1133,5 +1134,6 @@ export function resolveUniformWords(
   words[7] = points.pxInfoOffset >>> 0;
   words[8] = points.ptSlotsOffset >>> 0;
   new Float32Array(words.buffer)[9] = points.focalPx;
+  words[10] = Number(apart);
   return words;
 }

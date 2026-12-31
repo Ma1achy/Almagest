@@ -35,7 +35,7 @@ function look(windMS: number, bedM = 1.5, antipode = false) {
     for (const [x, y] of [[-300, -300], [900, -300], [-300, 900]] as const) flat.waterVertex(body, [x, y, 100], night.subarray(8));
     for (let i = 0; i < width * height; i++) { grid.data[20 * i + 11] = 0.25; grid.data[20 * i + 15] = 0.25; grid.data[20 * i + 19] = -2; }
   }
-  valueOf(waterVolumes(flat, scene, 1, { eye: () => [0, 0, -98] }));
+  valueOf(waterVolumes(flat, scene, { corners: 1, modes: 1, given: 1 }, { eye: () => [0, 0, -98] }));
   const view = new FlatView();
   view.rows.next();
   view.rows.floats.set(defaultViewRows(scene.view));

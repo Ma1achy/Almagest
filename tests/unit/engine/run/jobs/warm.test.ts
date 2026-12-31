@@ -118,7 +118,8 @@ it('keeps the original globe and Saturn weather bytes', async () => {
   const values = [digest(globe(WORLDS.wet, 6.2e6)), digest(saturn)];
   // source: Saturn's levels before optimisation; the globe under the climate with Cox-Munk seas and heat stored in the ground (1e7548866), the albedo of surface and air (be23ae971) and the signed day (841c85435); in array order
   expect(values).toEqual([
-    'fb44f3e20e344b40b1fc80926460a8f8fc0c7202be3088b2a06792561202ec5e',
+    // source: the globe under the wind of 424c5c612, whose belts are filled and whose inflow is held back
+    '5126cac5e69de06eff32506ada8e075a4b17a6190818afbd65bd54d83931df3c',
     'c971e978d087fef84ffb5d41a3908da18dcb353bd82a04322ece84b5b1680407',
   ]);
 });

@@ -186,7 +186,8 @@ it('uses the visible patch budget for a whole surface gaining terms in one frame
   const { map, pages } = groundJobs.form.run({ land, radiusM });
   const out = new FlatScene();
   const looking: GroundView = { eye: [0, 0, 6020], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 800, widthPx: 1512, heightPx: 945 };
-  let count = 0, budget = 0;
+  // the floor of a deep sea is seen and not asked for once the form of the world is known, but asked for like all other ground before
+  let count = 0, budget = 0, lacking = 0;
   const ground = new FlatGround(land, radiusM, () => {}, {
     stop() {},
     ask(job, done) {
@@ -197,7 +198,7 @@ it('uses the visible patch budget for a whole surface gaining terms in one frame
   ground.terms.preview = map;
   for (let level = 0; level <= landingTiles(radiusM, looking.eye).length; level++) {
     count = 0;
-    ground.draw(out, 0, looking);
+    lacking = Math.max(lacking, ground.select(looking).filter(({ slot }) => slot < 0).length);
     ground.end();
     budget = Math.max(budget, count);
     if (!ground.late) break;
@@ -207,6 +208,6 @@ it('uses the visible patch budget for a whole surface gaining terms in one frame
   count = 0;
   ground.draw(out, 0, looking);
   expect(count).toBeGreaterThan(0);
-  expect(count).toBeLessThanOrEqual(budget + landingTiles(radiusM, looking.eye).length);
+  expect(count).toBeLessThanOrEqual(Math.max(budget, lacking) + landingTiles(radiusM, looking.eye).length);
   ground.close();
 });

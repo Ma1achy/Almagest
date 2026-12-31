@@ -77,7 +77,7 @@ class WaterHost implements Host<FlatFrame> {
   private readonly word = new Float32Array(4);
   drawnRows = 0;
   waiting = false;
-  private revision = 0;
+  private readonly told = { corners: { of: '', revision: 0 }, modes: { of: '', revision: 0 }, given: 0 };
   private given?: StandingWaters;
   private standing: StandingWaters = { waters: [], laced: false };
   constructor(private readonly device: GPUDevice, private readonly ready: Ready,
@@ -91,7 +91,14 @@ class WaterHost implements Host<FlatFrame> {
       const tiles = scene.volumes.get(wavesKey(frame));
       return tiles ? [{ frame, revision: tiles.revision }] : [];
     }) };
-    return waterVolumes(scene, picture, ++this.revision, points?.view);
+    const { corners, modes } = this.told;
+    for (const [told, { version, count }] of [[corners, scene.water], [modes, scene.waves]] as const) {
+      const now = version + '/' + count;
+      if (told.of === now) continue;
+      told.of = now;
+      told.revision++;
+    }
+    return waterVolumes(scene, picture, { corners: corners.revision, modes: modes.revision, given: ++this.told.given }, points?.view);
   }
 
   lightStands() {
@@ -107,8 +114,9 @@ class WaterHost implements Host<FlatFrame> {
     if (!corners.value) return succeeded(undefined);
     const { buffer, count } = corners.value;
     // source: OURS, water that is marked and not found would be read from an old picture, so none is marked until its volumes stand
-    this.waiting = !step.volumes;
-    if (!step.volumes) return succeeded(undefined);
+    const looks = step.target.kind === 'look';
+    if (!looks) this.waiting = !step.volumes;
+    if (!looks && !step.volumes) return succeeded(undefined);
     const marked = this.hits.encode(step, preserve, points.light.bands, pass => {
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
@@ -117,7 +125,7 @@ class WaterHost implements Host<FlatFrame> {
       pass.draw(count);
       return count;
     });
-    return marked.ok ? this.finder.encode(step, { views, triangles: count / 3, ...this.standing }) : marked;
+    return marked.ok && !looks ? this.finder.encode(step, { views, triangles: count / 3, ...this.standing }) : marked;
   }
 
   get needs() { return this.ready.ok ? ['scene', 'surface', 'views', 'pass'] as const : []; }
