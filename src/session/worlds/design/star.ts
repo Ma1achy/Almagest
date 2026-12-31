@@ -85,5 +85,5 @@ export function designedStar(id: string) {
     radius: Math.max(40 * astronomicalUnitM, 400 * unitM) });
   const at = (time: Moment, own = frame): BodyScene => placed(system, own, time, null);
   return { name: design.name, seed: system.spec.seed, body: sphere.id, at,
-    scene: { ...at(0n), look: { eye, fwd, up, fov: design.fovDeg }, seenIn: 'eye' as const } };
+    scene: { ...at(0n), look: { eye, fwd, up, fov: design.fovDeg } } };
 }

@@ -18,12 +18,22 @@ function cardOf(scene: BodyScene, bands: Bands): [number, number, number] | null
     0
   )) as [number, number, number];
 }
+export const shines = ({ albedo, temperatureK }: BodyScene['spheres'][number]) => albedo === undefined && temperatureK > 0;
+function shineOf(scene: BodyScene, bands: Bands): [number, number, number] | null {
+  const hottest = Math.max(0, ...scene.spheres.filter(shines).map(({ temperatureK }) => temperatureK));
+  if (!hottest || scene.spheres.some(({ albedo }) => albedo !== undefined)) return null;
+  return [0, 1, 2].map(c => bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(hottest, um, bands.z), 0)) as [number, number, number];
+}
 const starWhite = (scene: BodyScene, bands: Bands) => { const card = cardOf(scene, bands); return card && card.every(x => x > 0) ? { card } : null; };
 export const seenIn = (scene: BodyScene): LookId | undefined => scene.seenIn ?? (scene.spheres.some(s => s.albedo !== undefined) && !scene.spheres.some(s => s.hole) ? 'world' : undefined);
 export function besideLook(scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined {
   if (!scene || obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || !seenIn(scene)) return undefined;
   const film = scene.film && 'curve' in OLD_FILMS[scene.film] ? scene.film : undefined;
   return withWhite(sceneLook({ ...scene, seenIn: 'world', film }, LOOKS.world, 'world', bands)!, obs);
+}
+export function shiningLook(scene: BodyScene, obs: ObsState): Look | undefined {
+  if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || !scene.spheres.some(shines)) return undefined;
+  return withWhite(LOOKS.world, obs);
 }
 export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined => {
   const own = sceneLook(scene, lookFor(obs), obs.look, bands);
@@ -45,7 +55,7 @@ export const worldShare = (worlds: readonly WorldInView[], half: number, high: n
 export const groundShare = (worlds: readonly WorldInView[], half: number, high: number): number => Math.max(0, ...worlds.map(world => filled(world, half, high).low));
 export function worldMeter(scene: BodyScene | null, look: Look | undefined, bands: Bands, gain = 1): [number, number, number, number] {
   const film = look && filmOf(look); if (!look || !film?.curve) return [0, 0, 0, 0];
-  const card = scene && cardOf(scene, bands),
+  const card = scene && (cardOf(scene, bands) ?? shineOf(scene, bands)),
     m = lookMatrix(look.white),
     light = card && card.every(x => x > 0) ? m.reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, v, c) => a + v * card[c]!, 0), 0) * SR_PER_ARCSEC2 : STARLIT;
   const even = look.even ? 2 : 0,

@@ -112,6 +112,20 @@ fn sc_photosphere(
   return analytic;
 }
 
+// source: rotated grid of four rays (Laine & Karras 2006), so that a hard limb covers its share of a pixel
+const SC_GAS_RAYS = array<vec2f, 4>(vec2f(-0.125, -0.375), vec2f(0.375, -0.125), vec2f(0.125, 0.375), vec2f(-0.375, 0.125));
+fn sc_gas_seen(b: Ball, p: vec2f, id: vec2u) -> GsSeen {
+  var seen = GsSeen(vec3f(0.0), vec3f(0.0), 0.0);
+  for (var i = 0u; i < 4u; i++) {
+    let at = p + SC_GAS_RAYS[i] / sc_cfg.focalPx;
+    let ray = gs_look(b, at, normalize(vec3f(at, -1.0)), true, id + vec2u(i * 193u, i * 389u));
+    seen.light += 0.25 * ray.light;
+    seen.through += 0.25 * ray.through;
+    seen.hit = max(seen.hit, ray.hit);
+  }
+  return seen;
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
   let px = gid.x;
@@ -203,7 +217,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
         if (starDist == 0.0) { starDist = max(b.dist - b.radius, 1.0); }
       }
     } else if ((flags & SC_FLAG_GAS) != 0u) {
-      let seen = gs_look(b, pScreen, d, true, gid.xy);
+      let seen = sc_gas_seen(b, pScreen, gid.xy);
       starLight += seen.light;
       starTrans *= seen.through;
       if (seen.hit > 0.5 || any(seen.through < vec3f(0.999)) || any(seen.light > vec3f(0.0))) {

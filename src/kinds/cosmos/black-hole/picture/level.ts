@@ -19,7 +19,7 @@ export interface SeenHole {
 export interface HoleSpace extends FlatSpace { holes?: SeenHole[] }
 interface HoleCell extends Cell { readonly frame: Frame; readonly sphere: Sphere; readonly seen: SeenHole }
 
-const LEVEL = 'black-holes/pictures';
+const LEVEL = 'hole-picture/bodies';
 
 const level: WorldLevel<HoleCell> = {
   steady: true,
