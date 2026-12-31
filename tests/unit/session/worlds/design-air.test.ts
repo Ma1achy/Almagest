@@ -25,6 +25,8 @@ it.each(['kind-spring-air', 'kind-tepui', 'rock-granite'])('puts the air of %s o
   expect(share(blue)).toBeGreaterThan(2 * share(red));
   expect(share(blue)).toBeGreaterThan(0.05);
   expect(share(blue)).toBeLessThan(1);
+  // source: cloud/land-kinds planet-surfaces/air.ts, haze per metre at the ground times its depth
+  expect(world.air!.dust.depth).toBeCloseTo(name === 'kind-tepui' ? .0182 : .0078, 4);
 }, 60_000);
 
 it('gives the giant behind Europa an air, and the airless moon none', async () => {

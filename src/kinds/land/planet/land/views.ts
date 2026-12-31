@@ -75,8 +75,11 @@ const SEA = { ...LIVING.wet, gravity: 9.81, clouds: 'off', rivers: false } as co
 const TAR = { ...LIVING.thick, gravity: 1.352, warmth: 94, pressure: 1.5e5, gases: { ch4: 0.05 }, haze: 0.76 } as const;
 const DIM = { ...LIVING.thick, gravity: 8.87, warmth: 330, pressure: 1.9e5, gases: { co2: 0.96 }, haze: 1.8, hazeKind: 'tar' } as const;
 const atmosphereOf = (planet: Planet) => ({ air: airOf(planet)!, gases: planet.gases, recipe: planet });
+// source: cloud/land-kinds planet-surfaces/air.ts and lands/dry.ts, haze of 6e-6 and 1.4e-5 per metre at the ground, 1300 m deep
+const HAZE_DEEP_M = 1300, CLEAN_HAZE = 6e-6 * HAZE_DEEP_M, DUSTY_HAZE = 1.4e-5 * HAZE_DEEP_M;
+const siteAir = { earth: atmosphereOf({ ...SEA, haze: CLEAN_HAZE }) };
 const atmospheres = {
-  earth: atmosphereOf(SEA), dusty: atmosphereOf({ ...SEA, haze: 0.1, hazeKind: 'dust' }),
+  earth: atmosphereOf(SEA), dusty: atmosphereOf({ ...SEA, haze: DUSTY_HAZE, hazeKind: 'dust' }),
   titan: atmosphereOf(TAR), thick: atmosphereOf(DIM), mars: { air: thinAir, gases: LIVING.dry.gases, recipe: LIVING.dry },
 };
 // source: makers/land/terrain/landforms/water/channels/scenes.ts (ior); K
@@ -94,7 +97,7 @@ export function landScene(v: LandView): BodyScene {
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: v.id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as Vector3, radius: 40 * AU_M });
   const from = (p: Vector3, s = 1) => at.map((x, i) => x + s * p[i]!) as Vector3;
   const site = siteOf(v.made), lakes = site?.wet && site.air === 'titan' ? { planet: { ...TAR, gravity: w.g, clouds: 'off' as const, rivers: false, water: 0, liquid: METHANE } } : null, sea = !lakes && ( geologyOf(v.made)?.geology === 'terra' || v.made === 'earth' || site?.wet);
-  const atmosphere = site?.air ? atmospheres[site.air]
+  const atmosphere = site?.air ? { ...atmospheres, ...siteAir }[site.air]
     : sortOf(v.made) === 'mars' || geologyOf(v.made)?.geology === 'rust' ? atmospheres.mars
     : geologyOf(v.made)?.geology === 'terra' || sortOf(v.made) === 'earth' || v.made === 'first-earth' ? atmospheres.earth : undefined;
   const trace = site && !atmosphere && hasCloud(site.site) ? { pressurePa: 1e-7, temperatureK: 15000 * 0.04 * w.g / gasConstantJMolK, molarKg: 0.04, rayleighM2: 1e-31, dust: { ...thinAir.dust, depth: 0 } } : undefined;
