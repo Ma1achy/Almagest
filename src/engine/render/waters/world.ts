@@ -177,7 +177,8 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
         return at;
       };
       const nameOf = (body: string, tile: { face: number; level: number; i: number; j: number }) => [body, tile.face, tile.level, tile.i, tile.j].join('/');
-      const drawn = new Set(selected.map(({ body, page }) => nameOf(body, page.tile)));
+      // source: OURS, a tile with finer ones over it does not meet its neighbour corner for corner
+      const drawn = new Set(selected.filter((_, slot) => !under.covered[slot]).map(({ body, page }) => nameOf(body, page.tile)));
       selected.forEach(({ address, body, page, frame, tile, waves, anchors }, slot) => {
         // source: OURS, the four quarters of a tile that finer ones hide
         if (!waves || under.covered[slot] === 15) return;
