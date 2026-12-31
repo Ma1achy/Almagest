@@ -48,6 +48,7 @@ export interface DepthOpticsReading {
   readonly surfaceShare: number;
   readonly bestWavelengthNm: number;
   readonly pigmentScatteringPerM: number;
+  readonly matter: DissolvedMatter;
   readonly minAttenuationPerM: number;
   readonly clearnessM: number;
   readonly deepReflectanceLms: readonly [l: number, m: number, s: number];
@@ -59,7 +60,7 @@ export interface DepthOpticsReading {
 const BAND_WAVELENGTHS_NM: readonly number[] = Array.from({ length: VISIBLE_BAND_COUNT }, (_, i) => 400 + 10 * i);
 
 // source: the light over the water is carried in the bands of the cones, incident.ts, so its loss is the mean over the same curves
-const CONE_SHARES = coneShares(BAND_WAVELENGTHS_NM.map(nm => nm / 1000));
+export const CONE_SHARES = coneShares(BAND_WAVELENGTHS_NM.map(nm => nm / 1000));
 
 export function bandWavelengthNm(index: number): number {
   return 400 + 10 * index;
@@ -278,6 +279,7 @@ export function opticsAtDepth(
     surfaceShare,
     bestWavelengthNm,
     pigmentScatteringPerM: pigmentScattering(matter.chlorophyllMgM3),
+    matter,
     minAttenuationPerM: Number.isFinite(minKd) ? minKd : 400,
     clearnessM,
     deepReflectanceLms,

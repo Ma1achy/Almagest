@@ -6,6 +6,7 @@ import { latticeSizeM, modesAt } from '../../../makers/land/waters/sea/wave-mode
 import type { Answer } from '../../../universe/address/faces';
 import { PARTICLE_DESIGNS } from '../../../makers/shared/particles/designs';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
+import { bubbleRows } from '../../../makers/land/waters/light/bubbles';
 import { clipWet } from './shore-clip';
 import type { WaterTile } from './tile';
 
@@ -40,7 +41,7 @@ function wavesAt(water: Waters, moment: Moment, originM: Vector3): Answer<PageWa
   const direction = unit(originM);
   const found = water.at({ direction, cellM: EVERY_WAVE_M });
   if (!found.ok) return found;
-  const { wave } = found.value;
+  const { wave, liquidRecord, column } = found.value;
   const [east, north] = eastNorthAt(direction);
   const radiusM = len(originM);
   const steep = (m: { kPerM: number; ampM: number; weight: number; shoalKScale: number }) => m.kPerM * m.shoalKScale * m.ampM * m.weight;
@@ -54,6 +55,7 @@ function wavesAt(water: Waters, moment: Moment, originM: Vector3): Answer<PageWa
   return succeeded({ originM, east, north, longestM, farSpread, moment, slopeVariance: wave.totalSlopeVariance, rows: [
     [...east, Math.max(0, wave.totalSlopeVariance - drawn)], [...north, local.length],
     ...local.map(m => [m.eastPerM, m.northPerM, m.ampM, m.phaseRad] as const),
+    ...liquidRecord ? bubbleRows(liquidRecord, column.optics.matter) : [],
   ] });
 }
 
@@ -96,7 +98,7 @@ function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: numbe
     ...extinctionLmsPerM, water.liquidRecord.refractiveIndex,
     ...deepReflectanceLms, water.iceCoverShare,
     light.angularRadiusRad, water.ice.lightTransmissionShare, len(pointM), waves.longestM,
-    waves.farSpread * much * much, water.wave.seed, water.wave.breakingShare, water.wave.shoreWetnessShare,
+    waves.farSpread * much * much, water.wave.seed, water.wave.bubblePlumeShare, 0,
     cellM, radiusM, grainShare, fallM,
     ...extinctionSpreadLms.variancePerM2, extinctionSpreadLms.leastPerM[0],
     ...extinctionSpreadLms.returnedPerM, extinctionSpreadLms.leastPerM[1],

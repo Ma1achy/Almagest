@@ -52,6 +52,9 @@ fn water_down(w: WaterAt, iceTransmission: f32, focus: f32) -> vec3f {
   return water_leads(w) * water_below_beam(w, focus) + water_ice_light(w, iceTransmission);
 }
 
+// source: cloud/ocean-2 render.rs wet, bubbles under the surface light the water and hide what lies below
+fn water_bubbles(bubbles: vec4f, down: vec3f) -> WaterSeen { return WaterSeen(1.03 * bubbles.xyz * down / CLR_PI, vec3f(bubbles.w)); }
+
 fn water_below_cos(c: f32, ior: f32) -> f32 { return sqrt(max(1.0 - (1.0 - c * c) / (ior * ior), 0.05)); }
 
 // source: the Laplace transform of a gamma distribution, the mean of exp(-k L) over k; the colours a water takes soon are gone first and the way on is clearer.
@@ -131,7 +134,8 @@ fn water_above(w: WaterAt, toEye: vec3f) -> WaterSeen {
   let downCos = water_below_cos(max(dot(w.up, w.sun), 0.05), w.ior);
   let outCos = water_below_cos(max(dot(w.up, toEye), 0.05), w.ior);
   let pathM = w.depthM * (1.0 / downCos + 1.0 / outCos);
-  let body = w.deep * water_below_beam(w, 1.0) / (CLR_PI * w.ior * w.ior);
+  // source: makers/land/waters/light/optics.ts deepReflectanceLms, whose 0.52 is already the way out through the surface
+  let body = w.deep * water_below_beam(w, 1.0) / CLR_PI;
   return water_join(water_entry(w, toEye, w.sky / CLR_PI, SUN_DISC_RAD, vec2f(w.foam, 0.0)), water_column(w.loss, body, 0.0, pathM));
 }
 
