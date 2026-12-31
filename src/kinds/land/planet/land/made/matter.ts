@@ -24,10 +24,11 @@ export function madeMatter(w: World, made: NonNullable<World['made']>, page: obj
     soil.loose = sat(1 - Math.min(1, tan * 0.8 + (g.rough > 0.35 ? 0.3 : 0)));
     return { warmthK: madeWarmthK(made, up, ch, chOff), lavaShare: lava ? sat(ch[chOff + HEIGHT_CHANNELS.b]!) : 0, lava, ch, chOff };
   }
-  const { warm, sent } = page as { warm?: Float32Array; sent?: Float32Array };
+  const { warm, sent, soils } = page as { warm?: Float32Array; sent?: Float32Array; soils?: Uint8Array };
   const warmthK = warm?.[4] ?? (lava ? 1200 : 200), lavaShare = lava ? sat((warmthK - 700) / 900) : 0;
   soil.share.fill(0);
-  if (sent) {
+  if (soils?.length === 9 * names.length) names.forEach((_, q) => { soil.share[q] = soils[4 * names.length + q]! / 255; });
+  else if (sent) {
     const r = sat(sent[12]!), g = sat(sent[13]!), b = sat(sent[14]!), sum = r + g + b || 1;
     soil.share[0] = (1 - lavaShare) * (r / sum);
     if (names.length > 1) soil.share[1] = (1 - lavaShare) * (g / sum);

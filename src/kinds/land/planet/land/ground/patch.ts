@@ -6,7 +6,7 @@ import { exitanceWm2 } from '../../../../../core/physics/light/stellar';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../giants/profile';
 import { wet } from '../../../../../makers/land/planet-sites/wet';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
-import { molten, sortOf } from '../../../../../makers/land/planet-sites/made/index';
+import { lavaSoils, molten, sortOf } from '../../../../../makers/land/planet-sites/made/index';
 import { steep } from '../page/index';
 import { dryRockWarmthK, madeMatter } from '../made/matter';
 import { gatherFor, listOf, matter, sheetPlaces, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
@@ -100,7 +100,7 @@ export function samplePatch(w: World, job: Pick<PageJob, 'face' | 'level' | 'i' 
 export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob, 'face' | 'level' | 'i' | 'j'> & Partial<PageJob>, side: number): Generator<void, Patch> {
   if (w.planet?.giant) return sampleGasPatch(w.planet, w.radiusM, { face, level, i, j }, side);
   const count = (side + 1) ** 2, texel = texelM(w.radiusM, level) * CELLS / side;
-  const heightM = new Float64Array(count), names = listOf(w);
+  const heightM = new Float64Array(count), names: readonly string[] = w.made && lavaSoils(w.made) || listOf(w);
   const shares = new Float32Array(count * names.length);
   const waters = new Float32Array(count);
   const slope = new Float32Array(count);

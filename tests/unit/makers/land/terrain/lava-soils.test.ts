@@ -1,8 +1,23 @@
 import { expect, it } from 'vitest';
-import { lavaGlobe, lavaPlace } from '../../../../../src/makers/land/terrain/planet-lava/globe';
+import { samplePatch } from '../../../../../src/kinds/land/planet/land/ground/patch';
+import { makePage } from '../../../../../src/kinds/land/planet/land/page/index';
+import { world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
+import { LAVA_WORLDS, lavaGlobe, lavaPlace } from '../../../../../src/makers/land/terrain/planet-lava/globe';
 import { LAVA_SOILS, unmixed } from '../../../../../src/makers/land/terrain/planet-lava/soils';
 import { mixed } from '../../../../../src/makers/land/terrain/patterns/light';
 import { soilNames } from '../../../../../src/makers/land/planet-sites/made/soils';
+
+const io = world({ seed: 4, gravity: 1.8, oldestGyr: 1, made: 'io' }, LAVA_WORLDS.io.radiusM);
+
+it('names the same soils in the first coarse look at Io as in its pages', () => {
+  const tile = { face: 0, level: 3, i: 2, j: 3 }, first = samplePatch(io, tile, 16), page = makePage(io, 0, 3, 2, 3);
+  expect(first.names).toEqual(page.soilNames);
+  for (let n = 0; n < 17 * 17; n++) {
+    const parts = first.shares.subarray(6 * n, 6 * n + 6);
+    expect(parts.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 2);
+  }
+  expect(new Set(Array.from({ length: 289 }, (_, n) => first.shares.subarray(6 * n, 6 * n + 6)).map(p => p.indexOf(Math.max(...p)))).size).toBeGreaterThan(1);
+});
 
 const hue = (c: readonly number[]) => { const all = c[0]! + c[1]! + c[2]!; return c.map(x => x / all); };
 const lie = Array.from({ length: 1500 }, (_, i) => { const z = 1 - (2 * i + 1) / 1500, w = Math.sqrt(1 - z * z), a = i * 2.399963; return [w * Math.cos(a), w * Math.sin(a), z]; });
