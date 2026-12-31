@@ -11,7 +11,7 @@ export function shotNamed(name) {
 }
 
 export function shotStart(shot) {
-  return { ...shot.seed !== null && { seed: String(shot.seed) }, change: Object.entries(shot.settings).map(([name, value]) => name + '=' + value).join(','), size: shot.size ?? '960x600' };
+  return { ...shot.seed !== null && { seed: String(shot.seed) }, change: Object.entries(shot.settings).map(([name, value]) => name + '=' + value).join(','), size: shot.size ?? '960x600', ...shot.view && { view: shot.view } };
 }
 
 export function shotFlight(shot, within, arrive = false) {

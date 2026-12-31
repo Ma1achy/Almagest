@@ -24,7 +24,7 @@ export default {
       answer: ({ page }) => page!('where') },
     { order: 18, name: 'go', words: 'place|address|latitude longitude [height]|galaxy [X Y]', inputs: 'destination|latitude:number:deg longitude?:number:deg height?:number:m',
       help: 'Fly to a named design, an address or a catalogue number. Distance is from the centre, height is above ground and lens is the vertical field of view. Stand is a place within a galaxy, looking at its centre. Use --arrive to jump there without waiting for detail. Go star or go galaxy with X Y picks from the picture.',
-      example: 'go 10/273/448/247/0>11/0/0/0/39>A1 --lens 45 --at 0 --arrive', options: ['height', 'within', 'arrive', 'distance', 'lens', 'aim', 'at', 'ticks', 'spot', 'stand'],
+      example: 'go 10/273/448/247/0>11/0/0/0/39>A1 --lens 45 --at 0 --arrive', options: ['height', 'within', 'rays', 'arrive', 'distance', 'lens', 'aim', 'at', 'ticks', 'spot', 'stand'],
       answer: ({ page }) => page!('go') },
     { order: 19, name: 'turn', words: 'dx [dy]', inputs: 'dx:number:px dy?:number:px', help: 'Drag the view in pixels', example: 'turn 20 -10', options: ['within'],
       answer: ({ page }) => page!('turn') },

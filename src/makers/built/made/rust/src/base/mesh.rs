@@ -10,6 +10,36 @@ pub struct Tri {
 pub struct Mesh {
     pub t: Vec<Tri>,
 }
+type Bounds = ([f32; 3], [f32; 3]);
+// source: Morton (1966), the bits of three coordinates laid in turn
+fn along_curve(boxes: &[Bounds], lo: [f32; 3], hi: [f32; 3]) -> Vec<u32> {
+    let wide = [0, 1, 2].map(|k| hi[k] - lo[k]).into_iter().fold(f32::MIN_POSITIVE, f32::max);
+    let spread = |mut x: u64| {
+        x = (x | x << 32) & 0x1f00000000ffff;
+        x = (x | x << 16) & 0x1f0000ff0000ff;
+        x = (x | x << 8) & 0x100f00f00f00f00f;
+        x = (x | x << 4) & 0x10c30c30c30c30c3;
+        (x | x << 2) & 0x1249249249249249
+    };
+    let mut keyed: Vec<(u64, u32)> = boxes
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            let c = [0, 1, 2].map(|k| spread((((b.0[k] + b.1[k]) * 0.5 - lo[k]) / wide * 65535.0) as u64));
+            (c[0] | c[1] << 1 | c[2] << 2, i as u32)
+        })
+        .collect();
+    keyed.sort_unstable();
+    keyed.into_iter().map(|(_, i)| i).collect()
+}
+fn boxes(t: &[Tri]) -> Vec<Bounds> {
+    t.iter()
+        .map(|t| {
+            let g = |i: usize, f: fn(f32, f32) -> f32| f(f(t.p[0][i], t.p[1][i]), t.p[2][i]);
+            ([g(0, f32::min), g(1, f32::min), g(2, f32::min)], [g(0, f32::max), g(1, f32::max), g(2, f32::max)])
+        })
+        .collect()
+}
 pub struct Blas {
     pub t: Vec<Tri>,
     pub tree: Tree,
@@ -287,21 +317,22 @@ impl Mesh {
             .sum()
     }
     pub fn done(self) -> Blas {
-        let bx: Vec<([f32; 3], [f32; 3])> = self
-            .t
-            .iter()
-            .map(|t| {
-                let g = |i: usize, f: fn(f32, f32) -> f32| f(f(t.p[0][i], t.p[1][i]), t.p[2][i]);
-                ([g(0, f32::min), g(1, f32::min), g(2, f32::min)], [g(0, f32::max), g(1, f32::max), g(2, f32::max)])
-            })
-            .collect();
-        let tree = Tree::build(&bx, 4);
-        let t: Vec<Tri> = tree.order.iter().map(|&i| self.t[i as usize]).collect();
-        let (lo, hi) = if let Some(n) = tree.nodes.first() {
-            (v(n.lo[0] as f64, n.lo[1] as f64, n.lo[2] as f64), v(n.hi[0] as f64, n.hi[1] as f64, n.hi[2] as f64))
-        } else {
-            (V::default(), V::default())
-        };
-        Blas { t, tree, lo, hi }
+        let bx = boxes(&self.t);
+        let (lo, hi) = bx.iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), b| {
+            ([0, 1, 2].map(|k| lo[k].min(b.0[k])), [0, 1, 2].map(|k| hi[k].max(b.1[k])))
+        });
+        let order = along_curve(&bx, lo, hi);
+        let t: Vec<Tri> = order.iter().map(|&i| self.t[i as usize]).collect();
+        let wide = |q: [f32; 3]| if t.is_empty() { V::default() } else { v(q[0] as f64, q[1] as f64, q[2] as f64) };
+        let (lo, hi) = (wide(lo), wide(hi));
+        Blas { tree: Tree { nodes: vec![], order: vec![] }, t, lo, hi }
+    }
+}
+impl Blas {
+    pub fn trace_ready(&mut self) {
+        if self.tree.nodes.is_empty() {
+            self.tree = Tree::build(&boxes(&self.t), 4);
+            self.t = self.tree.order.iter().map(|&i| self.t[i as usize]).collect()
+        }
     }
 }

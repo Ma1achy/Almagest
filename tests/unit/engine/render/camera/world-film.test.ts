@@ -7,7 +7,9 @@ import { nightOver, REFLECTS, seenAt, stonesIn, worldCases } from './world-cases
 // source: e0d9805e3, its look_output and its meter run over the same light
 import before from '../../../../fixtures/looks/world-tones.json';
 
-const cases = worldCases(1), tone = newTone();
+const cases = worldCases(1, 0, true), tone = newTone();
+// source: OURS, the level of a world has a law of its own now, meter/careful.test.ts: the old film is compared at the level the old meter gave
+cases.forEach(({ state }, i) => { state[148] = before[i]!.level[4]!; state[154] = 1; });
 const shown = cases.map(({ look, state, pixels }) => screenOf(tone, 'look_encoded', look, state, pixels));
 
 const nightOn = (ground: number) => {
@@ -16,10 +18,10 @@ const nightOn = (ground: number) => {
 };
 
 describe('the film of worlds', () => {
-  it('reads the light of a world as the old meter did: white, stretch, share and card', () => {
+  it('reads the light round a world as the old meter did: white, stretch and share', () => {
     cases.forEach(({ name, state }, i) => {
       expect(before[i]!.name).toBe(name);
-      [5, 6, 7, 146, 148].forEach((word, k) => { expect(Math.abs(state[word]! - before[i]!.level[k]!), name + word).toBeLessThanOrEqual(1e-5 * Math.abs(before[i]!.level[k]!)); });
+      [5, 6, 7, 146].forEach((word, k) => { expect(Math.abs(state[word]! - before[i]!.level[k]!), name + word).toBeLessThanOrEqual(1e-5 * Math.abs(before[i]!.level[k]!)); });
     });
   });
 
@@ -90,7 +92,7 @@ describe('following the light', () => {
   }, 120_000);
 
   it('goes on where it was after a sleep, does not call a flight late, and begins again when the light refines', () => {
-    const follow = new Follow(), there = new Float32Array(154);
+    const follow = new Follow(), there = new Float32Array(156);
     follow.at(0, 'a');
     expect(follow.share('one')).toBe(1);
     follow.told(follow.run, there);
@@ -104,6 +106,14 @@ describe('following the light', () => {
     expect(follow.following).toBe(false);
     follow.share('two');
     expect(follow.following).toBe(true);
+  });
+
+  it('follows the whole time a processor takes for a frame', () => {
+    const follow = new Follow(Infinity);
+    follow.at(0, 'a');
+    follow.share('one');
+    follow.at(5, 'a');
+    expect(follow.share('two')).toBeGreaterThan(.9999);
   });
 
   it('lets the picture before go in about half a second, without a jump', () => {

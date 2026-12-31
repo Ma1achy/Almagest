@@ -8,7 +8,7 @@ export interface CellHere { readonly id: number; readonly signal: number; readon
 
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 
-// source: Stein & Nordlund, ApJ 499, 914 (1998); Trampedach et al., ApJ 769, 18 (2013)
+// source: Stein & Nordlund, ApJ 499, 914 (1998); Trampedach et al., ApJ 769, 18 (2013); cloud/stars-look-3 stars-look/more.h `cell_flux`, as in a frame of the DKIST
 export function granuleAtClock(cells: Cells, radiusM: number, seed: number, direction: Vector3, clockHalf: number, cellM = 0): CellHere {
   const g = cells.sizeM / radiusM;
   const foot = cellM / (2 * radiusM);
@@ -35,13 +35,13 @@ export function granuleAtClock(cells: Cells, radiusM: number, seed: number, dire
   const n4 = snNoise([px * 0.23, py * 0.23, pz * 0.23], baseSeed + 9);
   const cell = snCellsAt([qx * 0.80, qy * 0.80, qz * 0.80], baseSeed + 4, clockHalf);
   const wall = cell[0]!, dist = cell[1]!, id = cell[2]!, phase = cell[3]!;
-  const coolWidth = 0.20 + 0.20 * (0.5 + 0.5 * clamp(n0, -1, 1));
-  const upflow = 1 - Math.exp(-((Math.max(wall, 0) / coolWidth) ** 2));
-  const brake = smoothstep01(0.55, 0.85, phase) * (id > 0.45 ? 1 : 0) * Math.exp(-((dist / 0.17) ** 2)) * 0.75;
-  const hotEnthalpy = 0.70 + 0.62 * id + 0.16 * n1 + 0.06 * fine * n2;
-  const enthalpy = upflow * (hotEnthalpy - brake) + (1 - upflow) * (0.12 + 0.16 * n3);
+  const lane = 0.115 + 0.13 * (0.5 + 0.5 * clamp(n0, -1, 1)) ** 2, inside = Math.max(wall, 0);
+  const upflow = 1 - Math.exp(-((inside / lane) ** 2));
+  const brake = smoothstep01(0.60, 0.85, phase) * (id > 0.5 ? 1 : 0) * Math.exp(-((dist / 0.13) ** 2)) * 0.45;
+  const plateau = 0.78 + 0.24 * id - brake + 0.10 * n1 + 0.06 * fine * n2;
+  const enthalpy = upflow * plateau + (1 - upflow) * (0.16 + 0.10 * n3);
   const meso = 0.10 * n4;
-  return { id, signal: fade * ((enthalpy - 0.4460) / 0.3409 + meso), relief: upflow * (1 - brake) };
+  return { id, signal: fade * ((enthalpy - 0.5854) / 0.3017 + meso), relief: upflow * (1 - brake) };
 }
 
 export function cellHere(cells: Cells, radiusM: number, seed: number, direction: Vector3, moment: Moment, cellM = 0): CellHere {

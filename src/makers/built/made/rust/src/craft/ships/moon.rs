@@ -12,14 +12,15 @@ pub fn moon(o: &O) -> Result<(Scene, Cam), crate::request::Fault> {
     let h0 = move |x: f64, y: f64| {
         let r = (x * x + y * y).sqrt();
         let near = step(6.0, 40.0, r);
-        let hills =
-            420.0 * step(2.5e3, 1.4e4, r) * (0.45 + 0.75 * fbm(v(x / 9e3, y / 9e3, 4.0), 7, 0.48, 0.0, seed + 3)).max(0.0);
-        land::craters(x + 900.0, y + 333.0, 900.0, big, seed, 0.30) * near * 0.8
+        let far = step(2.5e3, 1.4e4, r);
+        let share = |much: f64, of: &dyn Fn() -> f64| if much == 0.0 { 0.0 } else { much * of() };
+        let hills = share(420.0 * far, &|| (0.45 + 0.75 * fbm(v(x / 9e3, y / 9e3, 4.0), 7, 0.48, 0.0, seed + 3)).max(0.0));
+        share(near * 0.8, &|| land::craters(x + 900.0, y + 333.0, 900.0, big, seed, 0.30))
             + land::craters(x, y, big, 1.4, seed + 1, 0.45) * (0.25 + 0.75 * near)
-            + land::craters(x, y, 1.3, 0.12, seed + 2, 0.55) * if r < 60.0 { 1.0 } else { 0.0 }
+            + if r < 60.0 { land::craters(x, y, 1.3, 0.12, seed + 2, 0.55) } else { 0.0 }
             + 0.10 * fbm(v(x * 0.35, y * 0.35, 2.0), 6, 0.55, 0.0, seed)
             + hills
-            + 3.0 * near * noise(v(x / 90.0, y / 90.0, 1.0), seed)
+            + share(3.0 * near, &|| noise(v(x / 90.0, y / 90.0, 1.0), seed))
     };
     let base = h0(0.0, 0.0);
     let (ex, ey) = (g(o, "ex", 10.0), g(o, "ey", -15.0));

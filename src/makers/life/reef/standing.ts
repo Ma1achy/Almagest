@@ -1,24 +1,11 @@
 import { reefPlaceColonies, type ReefPlace } from './places';
 import { shapesOf } from '../../shared/laid/shapes';
-import { Scene, type Mesh, type Part, UNIT } from '../flora/growth/kit';
+import { Scene, type Part, UNIT } from '../flora/growth/kit';
 import { buildKelpPlant, growOrganism, type GrowthOrder } from './grow';
-import { table, stuffToLaidMaterial } from './stuff';
-import type { LaidScene, LaidMesh } from '../../shared/laid/scene';
+import { meshToLaid, table, stuffToLaidMaterial } from './stuff';
+import type { LaidScene } from '../../shared/laid/scene';
 import { fish, type Fish } from '../fauna/reef/swim';
 import { waveShiftM, type SwellSpec } from './surge';
-
-export function meshToLaid(mesh: Mesh): LaidMesh {
-  return {
-    corners: mesh.nv,
-    triangles: mesh.nt,
-    p: mesh.p.get(),
-    n: mesh.q.get(),
-    t: mesh.t.get(),
-    c: mesh.c.get(),
-    f: mesh.f.get(),
-    m: mesh.m,
-  };
-}
 
 export type ReefForm =
   | { readonly colony: GrowthOrder }

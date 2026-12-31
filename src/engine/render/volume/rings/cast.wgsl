@@ -24,30 +24,33 @@ fn ring_load(row: u32) -> Ring {
 fn sq(x: f32) -> f32 { return x * x; }
 
 struct RingRow { a: vec4f, b: vec4f }
-fn ring_mean(first: u32, across: u32, a: f32, b: f32, w: f32) -> RingRow {
-  let l = u32(clamp(floor(log2(max(b - a, 1.0))) - 1.0, 0.0, log2(f32(across))));
+struct RingWindow { mid: f32, reach: f32, share: f32 }
+fn ring_within(x: f32) -> f32 { let t = clamp(x, -1.0, 1.0); return 0.5 + t * (1.0 - 0.5 * abs(t)); }
+// source: OURS, a tent and no box: a ringlet thinner than a pixel is shared between the pixels beside it, and its rim does not step
+fn ring_window(mid: f32, wide: f32, across: f32) -> RingWindow {
+  let reach = max(wide, 1.0);
+  return RingWindow(mid, reach, ring_within((across - mid) / reach) - ring_within(-mid / reach));
+}
+fn ring_mean(first: u32, across: u32, window: RingWindow) -> RingRow {
+  let l = u32(clamp(floor(log2(window.reach)) - 1.0, 0.0, log2(f32(across))));
   let k = exp2(-f32(l));
-  let lo = a * k;
-  let hi = b * k;
+  let mid = window.mid * k;
+  let reach = window.reach * k;
   let row = first + 2u * (2u * across - ((2u * across) >> l));
   var o = RingRow();
-  for (var i = u32(lo); f32(i) < hi && i < (across >> l); i++) {
-    let part = min(hi, f32(i) + 1.0) - max(lo, f32(i));
+  var before = ring_within((floor(max(mid - reach, 0.0)) - mid) / reach);
+  for (var i = u32(max(mid - reach, 0.0)); f32(i) < mid + reach && i < (across >> l); i++) {
+    let through = ring_within((f32(i) + 1.0 - mid) / reach);
+    let part = through - before;
+    before = through;
     o.a += part * ring_texel(row + 2u * i);
     o.b += part * ring_texel(row + 2u * i + 1u);
   }
-  o.a /= w * k;
-  o.b /= w * k;
   return o;
 }
-fn ring_span(R: Ring, r: f32, w: f32) -> vec4f {
-  let n = f32(R.across);
-  let fine = n / R.wide;
-  let wide = max(w * fine, 1.0);
-  let mid = (r - R.r0) * fine;
-  let a = clamp(mid - 0.5 * wide, 0.0, n);
-  let b = clamp(mid + 0.5 * wide, 0.0, n);
-  return vec4f(a, b, (b - a) / wide, wide);
+fn ring_span(R: Ring, r: f32, w: f32) -> RingWindow {
+  let fine = f32(R.across) / R.wide;
+  return ring_window((r - R.r0) * fine, w * fine, f32(R.across));
 }
 fn ring_hash(i: i32, j: i32, s: i32) -> f32 {
   var n = bitcast<u32>(i * 374761393 + j * 668265263 + s * 1442695041);
@@ -77,11 +80,11 @@ fn ring_round(R: Ring, r: f32, phi: f32, w: f32) -> vec2f {
     }
     return vec2f(r - 0.0011 * k - 0.0006 * sin(phi * 3.0 + 1.0), exp(0.75 * q));
   }
-  if (R.kind == 2u && r > at - 0.02 - w) {
+  if (R.kind == 2u && r > at * (1.0 - R.part.y) - 0.01 - w) {
     let c = cos(phi - 0.6);
     let a = at * (1.0 - R.part.y * c);
     let f = 1.0 - R.part.z * c;
-    return vec2f(select(r + 0.05, at + (r - a) / f, abs(r - a) < max(0.01, w)), 1.0 / f);
+    return vec2f(select(r + 0.05 + 2.0 * w / f, at + (r - a) / f, abs(r - a) < 0.01 + w), 1.0 / f);
   }
   if (R.kind == 3u && abs(r - at) < 6.0 * R.part.y) {
     let d = fract(phi / 6.2831853) * 360.0;
@@ -144,7 +147,7 @@ fn ring_clumps(r: f32, phi: f32, w: f32, t: f32) -> f32 {
   }
   return s;
 }
-fn ring_stretched(R: Ring, w: f32, stretch: f32) -> f32 { return select(w, w * max(stretch, 1.0), R.kind == 2u); }
+fn ring_stretched(R: Ring, w: f32, stretch: f32) -> f32 { return select(w, w * stretch, R.kind == 2u); }
 fn ring_way(R: Ring, x: f32, y: f32) -> f32 { return atan2(y * R.turn.x - x * R.turn.y, x * R.turn.x + y * R.turn.y); }
 
 fn ring_passed(R: Ring, sun: u32, at: vec3f, s: vec3f, foot: f32, starWide: f32) -> f32 {
@@ -158,11 +161,11 @@ fn ring_passed(R: Ring, sun: u32, at: vec3f, s: vec3f, foot: f32, starWide: f32)
   let phi = ring_way(R, q.x, q.y);
   let turned = ring_round(R, r, phi, w);
   let span = ring_span(R, turned.x, ring_stretched(R, w, turned.y));
-  if (span.z <= 0.0) { return 1.0; }
-  let means = ring_mean(R.means, R.across, span.x, span.y, span.w);
+  if (span.share <= 0.0) { return 1.0; }
+  let means = ring_mean(R.means, R.across, span);
   var g = turned.y;
   if (R.kind == 4u) { g *= exp(1.25 * ring_clumps(r, phi, w, R.age) - 1.0); }
-  return pow(max(means.b[sun] + 1.0 - span.z, 1e-9), g);
+  return pow(max(means.b[sun] + 1.0 - span.share, 1e-9), g);
 }
 fn ring_back(R: Ring, n: vec3f, s: vec3f) -> vec3f {
   if (R.back == 0u) { return vec3f(0.0); }

@@ -7,7 +7,7 @@ import { settings } from '../session/driver.mjs';
 import { keepingDevice } from './device.mjs';
 import { bareTwin } from './page.mjs';
 
-export const OPENING = { mostTaskMs: 16, mostSentBytes: 3.5 * 2 ** 20, mostCopiedBytes: 2 * 2 ** 20 };
+export const OPENING = { mostTaskMs: 16, mostSentBytes: 3.5 * 2 ** 20, mostCopiedBytes: 2 ** 20 };
 const { mostTaskMs: MOST_TASK_MS, mostSentBytes: MOST_SENT_BYTES, mostCopiedBytes: MOST_COPIED_BYTES } = OPENING;
 const GALAXY_BYTES = 20e6, LONGEST_MS = 300_000;
 // source: measured on a calm M3 with node 22, the sum below

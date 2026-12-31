@@ -74,7 +74,7 @@ fn meter_block(light: vec3f, cell: vec2u) {
   if (u_ae.world.x > 0.) {
     let off = (vec2f(cell)*4.+2.-.5*scr)*sqrt(obs.flux_cfg.x)/206264.806;
     let even = select(1.,pow(1.+dot(off,off),1.5),(u32(u_ae.world.w)&2u)!=0u);
-    atomicAdd(&sh_bins[192u+world_bin(surface*even/u_ae.world.x)],1u);
+    atomicAdd(&sh_bins[192u+world_bin(surface*even/u_ae.world.x)], 1u);
   }
   let meter_w = u32(round(1024.0*w_f));
   if (meter_w > 0u) {

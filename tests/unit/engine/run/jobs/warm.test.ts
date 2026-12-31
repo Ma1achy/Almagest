@@ -116,9 +116,9 @@ it('keeps the original globe and Saturn weather bytes', async () => {
   const file = Uint8Array.from(readFileSync(new URL('../../../../../src/kinds/land/planet/giants/maps/saturn.map', import.meta.url))).buffer;
   const saturn = valueOf(await layMap({ file, radiusKm: 60268, steep: STEEP }));
   const values = [digest(globe(WORLDS.wet, 6.2e6)), digest(saturn)];
-  // source: Saturn's levels before optimisation; the globe under the climate with Cox-Munk seas and heat stored in the ground (1e7548866); in array order
+  // source: Saturn's levels before optimisation; the globe under the climate with Cox-Munk seas and heat stored in the ground (1e7548866), the albedo of surface and air (be23ae971) and the signed day (841c85435); in array order
   expect(values).toEqual([
-    '063124e7f2368db24dc8ed195bf3861528bd3dbdbc1d921ccf6eafe13a92752d',
+    'fb44f3e20e344b40b1fc80926460a8f8fc0c7202be3088b2a06792561202ec5e',
     'c971e978d087fef84ffb5d41a3908da18dcb353bd82a04322ece84b5b1680407',
   ]);
 });
@@ -164,7 +164,7 @@ it('keeps the calibrated atmosphere bytes and only locates each band sample once
   const bands = { channels: [[[.01, .1], [.44, .9]], [[.55, 1]], [[.8, .3], [100, .7]]] as [number, number][][], get z() { reads++; return .2; } };
   const table = lightTable(all, bands);
   // source: atmosphere.ts with the shared proton mass and Stefan–Boltzmann constant, four temperatures and five band samples
-  expect(digest({ all, table })).toBe('ac9128846b30aa579a74a5c5ac263db614035e11deeeb2946cca956ea769954a');
+  expect(digest({ all, table })).toBe('5877f63f1e9256f0f85e4979569d4ef20d96c1f947361730487f25d9ac29d6e2');
   expect(reads).toBeLessThanOrEqual(5);
 });
 

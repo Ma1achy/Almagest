@@ -4,7 +4,7 @@ import type { StrangeWorldRecord } from '../../../../makers/cosmos/strange/recor
 import { sampleShapeSpot, solveFigure } from '../../../../makers/cosmos/strange/shape';
 import type { WorldMap } from '../maps/record';
 
-export function strangeWorldMaps(record: StrangeWorldRecord): readonly WorldMap[] {
+export function strangeWorldMaps(record: StrangeWorldRecord, heightM?: (direction: Vector3) => number): readonly WorldMap[] {
   const figure = solveFigure(record.shape);
   const frostAltM = metalFrostAltitudeM(record);
   const maxDepartureKm = Math.max(10, Math.abs(figure.axisXM - figure.axisZM) / 1000);
@@ -61,7 +61,7 @@ export function strangeWorldMaps(record: StrangeWorldRecord): readonly WorldMap[
     },
   ];
 
-  if (frostAltM !== null) {
+  if (frostAltM !== null && heightM) {
     maps.push({
       id: 'strange-frost',
       name: 'Metal frost snowline',
@@ -69,8 +69,7 @@ export function strangeWorldMaps(record: StrangeWorldRecord): readonly WorldMap[
       unit: 'm',
       scale: { of: 'signed', most: Math.max(500, record.surface.reliefM) },
       read(direction) {
-        const spot = readSpot(direction);
-        return spot ? spot.seaLevelOffsetM - frostAltM : -frostAltM;
+        return heightM(direction) - frostAltM;
       },
     });
   }

@@ -242,6 +242,7 @@ class SurfaceHost implements Host<Frame> {
         }
         const pipe = stage === 'soil' || stage === 'triangles'
           ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage), () => surface.wake(), stage === 'soil')
+          : stage === 'distant soil' ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, undefined, 'soil'), () => surface.wake(), true)
           : this.request(key, 'groundGeometry', ground => surfaceGeometryCode(ground, stage, family), () => surface.wake(), stage !== 'flat');
         if (pipe === 'pending') {
           this.waiting = true;
@@ -367,7 +368,7 @@ class SurfaceHost implements Host<Frame> {
       }
       const farPipe = (target: SurfaceTarget) => this.whole(frame, hit ? 'coarse' : 'far', target);
       const use = (pipeline: GPURenderPipeline, soilOnly: boolean, deferred = false) => {
-        const bound = pipeline === this.draws?.laid ? succeeded(undefined) : bind(pipeline, 1, surface.bands);
+        const bound = this.draws?.bare.has(pipeline) ? succeeded(undefined) : bind(pipeline, 1, surface.bands);
         if (!bound.ok) return bound;
         return attempt(() => {
           pass.setPipeline(pipeline);

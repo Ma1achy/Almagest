@@ -6,7 +6,7 @@ import { childFrame, PC_PER_KM, universeFrame } from '../../../../../../src/core
 import { eastNorth } from '../../../../../../src/core/physics/frames/stand';
 import { airLaws } from '../../../../../../src/engine/render/volume/air/laws';
 import { cloudBlock, cloudModules } from '../../../../../../src/engine/render/volume/clouds/block';
-import { packDenseVolume } from '../../../../../../src/engine/render/volume/clouds/records';
+import { packDenseVolume } from '../../../../../../src/engine/render/volume/clouds/dense';
 import phase from '../../../../../../src/engine/render/shaders/phase.wgsl?raw';
 import type { VolumeBoundRecord, VolumeSpace } from '../../../../../../src/engine/render/volume/march/layout';
 

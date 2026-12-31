@@ -2,7 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { WebOpening } from '../../../../src/engine/render/frame/choice';
 import { WORLDS } from '../../../../src/makers/land/planet-sites/living/record';
 import { questionKey, type StarNote } from '../../../../src/search/distance/notes';
+import { HOME } from '../../../../src/universe/address/home';
 import { NONE } from '../../../../src/universe/common';
+import { valueOf } from '../../names/value';
 import { frameWorker } from './worker';
 
 afterEach(async () => {
@@ -41,7 +43,14 @@ it('keeps the landing note while the ground makers load and replays it before th
 
 it('requests a missing star once before handing a district to the frame crew', { timeout: 60000 }, async () => {
   const universe = { seed: 1, how: NONE };
-  const address = '10/273/448/247/0>1/280/0/0/2147483693';
+  vi.resetModules();
+  const { FarStars } = await import('../../../../src/search/distance/far');
+  const { keyOf, openCatalogue } = await import('../../../../src/universe/catalogue/index');
+  const { nowIn } = await import('../../../../src/universe/time/now');
+  const galaxy = keyOf(HOME), moment = 0n;
+  const field = valueOf(new FarStars(openCatalogue({ seed: universe.seed }), universe.seed, NONE, nowIn(NONE, moment), moment).open(HOME));
+  const star = valueOf(valueOf(field.branches()).clusters.find(cluster => cluster.kind === 'young-cluster')!.member(0)).place;
+  const address = galaxy + '>' + star.join('/');
   const asked = { address: address + '>A1', moment: 8n };
   const district = { address: asked.address, universe, ticks: String(asked.moment) };
   const planet = WORLDS.wet, land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };
@@ -71,7 +80,7 @@ it('requests a missing star once before handing a district to the frame crew', {
     expect(calls).not.toContain('made');
     expect(received).toHaveLength(2);
     for (const note of received) expect(note).toMatchObject({
-      key: questionKey({ ...universe, address, moment: 0n }), reading: { star: { seed: 2093204290564551 } },
+      key: questionKey({ ...universe, address, moment: 0n }), reading: { star: { in: star } },
     });
     expect(cancelled).not.toHaveBeenCalled();
   } finally { maker.stop(); }

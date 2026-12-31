@@ -6,7 +6,7 @@ const asked = (estimateMs: number, keep?: string): Job => keep ? { estimateMs, k
 export const TIMES = { sky: 90000, spin: 90000, bend: 120000, patch: 120000, bake: 60000, cluster: 60000 } as const;
 export const EARLY: JobSource = { id: 'early', jobs: Object.fromEntries(Object.entries(TIMES).map(([k, ms]) => [k, asked(ms, EARLY_MAKER)])) };
 export const WEB = { id: 'primordial/web', jobs: {
-  block: asked(20000),
+  block: asked(20000, 'primordial-block-1'),
   people: asked(60000, 'primordial-people-1'),
   lit: asked(120000, 'primordial-lit-1'),
   young: asked(30000, 'primordial-young-1'),

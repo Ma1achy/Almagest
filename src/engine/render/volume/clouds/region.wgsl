@@ -4,7 +4,9 @@
 var<private> cloudFirst: u32;
 
 fn cl_config(i: u32) -> vec4f { return volume_store[cloudFirst + i]; }
-fn cl_billow_texel(i: u32) -> vec4f { return cl_config(i); }
+fn cl_billow_texel(i: u32) -> vec4f {
+  return vec4f(unpack2x16float(bitcast<u32>(cl_field(2u * i))), unpack2x16float(bitcast<u32>(cl_field(2u * i + 1u))));
+}
 fn cl_field(i: u32) -> f32 { return airWord(cloudFirst * 4u + i); }
 fn cl_page_word(i: u32) -> f32 { return cl_field(i); }
 fn cl_vox_word(i: u32) -> f32 { return cl_field(i); }
