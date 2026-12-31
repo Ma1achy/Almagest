@@ -41,8 +41,10 @@ fn far_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let i = v - 12u;
   let number = i / 6u;
   let area = body[4] * one.size * one.size * more * row.open;
-  let wide = 10.0 * far * it.pixel;
-  let count = clamp(area / max(wide * wide, 1e-9), FAR_WOOD_LEAST, FAR_WOOD_SOME[min(it.level, 4u)]);
+  // source: OURS, a spray narrower than this is lost between the samples of a pixel's neighbours
+  let wide = 4.0 * far * it.pixel;
+  let most = FAR_WOOD_SOME[min(it.level, 4u)];
+  let count = clamp(area / max(wide * wide, 1e-9), min(24.0, most), most);
   if (area <= 0.0 || f32(number) >= count) { return none; }
   var spray = CrownSpray();
   if (grown) {

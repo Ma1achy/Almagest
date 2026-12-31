@@ -26,8 +26,8 @@ const ERROR_PX = 1;
 const COARSEST_PX = 16;
 // source: OURS, the least width in thin.wgsl
 const LEAST_PX = 1.5;
-// source: OURS, three triangles for each pixel, and a million in a small picture
-const TRIANGLES_PER_PIXEL = 3, LEAST_TRIANGLES = 1e6;
+// source: OURS, three triangles for each pixel, and as many in a small picture as in one of a megapixel, for leaves are no fewer there
+const TRIANGLES_PER_PIXEL = 3, LEAST_TRIANGLES = 3e6;
 const SPREAD = [[-0.8, 0.14], [-0.4, 0.23], [0, 0.26], [0.4, 0.23], [0.8, 0.14]] as const, ALONE = [[0, 1]] as const;
 const MOST_THINGS = 4096, MOST_PLACED = 120_000;
 const TAKE_BYTES = 8 << 20;
@@ -69,7 +69,8 @@ export class SolidGather {
     }
     this.take(new Set([...things.map(s => s.entry.kind), ...this.kinds]));
     const wide = (s: Seen) => s.originM <= s.entry.reachM ? Infinity : s.entry.reachM / s.originM;
-    things.sort((a, b) => wide(b) - wide(a) || (a.entry.key < b.entry.key ? -1 : 1));
+    const order = new Map(things.map(s => [s, { shows: things.length > MOST_THINGS && inView(s, camera, focalPx) ? 0 : 1, wide: wide(s) }] as const));
+    things.sort((a, b) => { const p = order.get(a)!, q = order.get(b)!; return p.shows - q.shows || q.wide - p.wide || (a.entry.key < b.entry.key ? -1 : 1); });
     if (things.length > MOST_THINGS) things.length = MOST_THINGS;
     const wanted = things.map((s): Wanted => {
       this.refine(s.entry);

@@ -57,3 +57,15 @@ it('asks for every level that a copy of a thing needs, from the eye among them t
   new SolidGather(jobs, () => 'spread').show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: visibleBands });
   expect(asked.sort()).toEqual(['cut0', 'cut1', 'cut2', 'cut3']);
 });
+
+it('keeps what the picture shows when there are more things than it can hold', () => {
+  const kind = { ...laidKind('spread', { version: '1', scene: () => broken('Nothing is made here') }, { under: [], layers: [], items: () => [] }) } as unknown as AnyKind;
+  const at = (n: number, offset: [number, number, number]) => item(n, { frame: 'site', offset, turn: [0, 0, 0, 1] }, { shape: { mid: [0, 0, 0], half: [0.5, 0.5, 0.5], mats: [], of: { ask: 'tuft', parts: [] } }, copies: [{ m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], tint: [1, 1, 1] }] } as never);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), index = new ItemIndex(), sender = new SolidSender(), scene = new SolidScene();
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [...Array.from({ length: 4200 }, (_, n) => at(n, [n % 70 / 10, Math.floor(n / 70) / 10, 5])), at(5000, [0, 0, -40])]);
+  const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
+  new SolidGather(jobs, () => 'spread').show(sender, { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: visibleBands });
+  scene.apply(sender.take()!);
+  expect(scene.items.size).toBe(4096);
+  expect([...scene.items.keys()].some(key => key.endsWith('|5000'))).toBe(true);
+});
