@@ -18,7 +18,7 @@ import {
 import { cloudDecks, JUPITER_METALS, type GiantCloudDeck } from './decks';
 import type { GiantRecord, GiantVortexRecord, WeatherWorld } from '../records';
 
-export { cloudBaseBar, deckExtinctionPerM, type GiantCloudDeck } from './decks';
+export { cloudBaseBar, deckExtinctionPerM } from './decks';
 
 const DEG_TO_RAD = Math.PI / 180;
 const PA_PER_BAR = 1e5;

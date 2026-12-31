@@ -59,36 +59,3 @@ fn volBillow(p: vec3f, seed: u32) -> f32 {
   }
   return (0.55 - sqrt(minD2)) * 1.48;
 }
-
-// source: 3x3 Worley F1 and F2 in plane for cellular cloud decks and stratocumulus domes.
-fn volCells2d(p: vec2f, seed: u32) -> vec2f {
-  let base = vec2i(floor(p));
-  var f1 = 9.0;
-  var f2 = 9.0;
-  for (var dy = -1; dy <= 1; dy++) {
-    for (var dx = -1; dx <= 1; dx++) {
-      let cell = base + vec2i(dx, dy);
-      let h = volHash(vec3i(cell.x, cell.y, 0), seed);
-      let pt = vec2f(cell) + vec2f(f32(h & 1023u), f32((h >> 10u) & 1023u)) * (0.85 / 1023.0) + vec2f(0.075);
-      let d = length(pt - p);
-      if (d < f1) {
-        f2 = f1;
-        f1 = d;
-      } else if (d < f2) {
-        f2 = d;
-      }
-    }
-  }
-  return vec2f(f1, f2);
-}
-
-fn volSoftPositive(value: f32, variance: f32) -> f32 {
-  if (variance < 1e-6) { return max(value, 0.0); }
-  let sigma = sqrt(variance);
-  let x = value / sigma;
-  if (x > 5.0) { return value; }
-  if (x < -5.0) { return 0.0; }
-  // source: Gaussian expectation E[max(0, X)] for X ~ N(value, variance); normal CDF logistic fit from planet-clouds noise.rs.
-  let cdf = 1.0 / (1.0 + exp(-1.5976 * x - 0.07056 * x * x * x));
-  return sigma * 0.39894228 * exp(-0.5 * x * x) + value * cdf;
-}

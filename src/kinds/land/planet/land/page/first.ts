@@ -11,12 +11,10 @@ import { SIDE } from '../ground/under';
 export const FACES = [0, 1, 2, 3, 4, 5] as const;
 export const root = (face: number) => ({ ball: 0, face, level: 0, i: 0, j: 0 });
 
-/** The same land in the form its maker can give at once, where the whole of it takes seconds or minutes to solve. */
 export function coarseLand(land: Land): Land | undefined {
   const design = siteOf(land.made);
   if (!design || !isLandform(design.site) || !isSlow(design.site)) return undefined;
-  const made = { ...design, site: coarseOf(design.site) };
-  return { ...land, made: typeof land.made === 'object' && 'kind' in land.made ? { ...land.made as object, kind: made } as unknown as Land['made'] : made };
+  return { ...land, made: { ...design, site: coarseOf(design.site) } };
 }
 export const solve = ({ land }: FirstAsk): SolvedPlace => ({ fields: fieldsOf(siteOf(land.made)!.site) });
 export interface FirstAsk { land: Land; radiusM: number }

@@ -7,7 +7,9 @@ import { broken } from '../../../result';
 export interface FilterWindow { readonly band: SpectralBand; readonly weight: number; readonly line: boolean }
 
 const TILES = 24;
-const LINE_LN = .001;
+export const LINE_LN = .001;
+// source: OURS, the light beside a line is read this far from it, clear of its neighbours
+const BESIDE_LN = .004;
 const LEAST = 1e-3;
 // source: NIST ASD, the bright lines of ionised gas, micrometres in air
 const LINES_UM = [.43405, .43632, .46857, .48613, .49589, .50068, .58757, .63003, .65480, .65628, .65835, .67164, .67308] as const;
@@ -17,7 +19,7 @@ function windowAt(um: number, ln: number): SpectralBand {
   return made.ok ? made.value : broken('No band at ' + um + ' um');
 }
 
-const LINES = LINES_UM.map(rest => [rest, windowAt(rest, LINE_LN)] as const);
+const LINES = LINES_UM.map(rest => [rest, windowAt(rest, LINE_LN), [-1, 1].map(side => windowAt(rest * Math.exp(side * BESIDE_LN), LINE_LN))] as const);
 // source: AB magnitudes, one nanomaggie of even light through a filter
 const evenHz = (windows: readonly FilterWindow[]) => windows.reduce((sum, { band, weight, line }) => sum + (line ? 0 : weight * bandWidthHz(band)), 0);
 
@@ -27,7 +29,10 @@ const MIXED_HZ = nuOfUm(1);
 export function mixedWindows(id: string, share: number, linesOnly: boolean, z = 0): FilterWindow[] {
   const windows = filterWindows(id, z), even = share * MIXED_HZ / evenHz(windows);
   if (!linesOnly) return windows.map(window => ({ ...window, weight: window.weight * even }));
-  return LINES.map(([rest, band]) => ({ band, weight: lineFilterWeight(id, rest, z) * rest * (1 + z) * even, line: true })).filter(({ weight }) => weight > 0);
+  return LINES.flatMap(([rest, band, beside]) => {
+    const weight = lineFilterWeight(id, rest, z) * rest * (1 + z) * even;
+    return weight > 0 ? [{ band, weight, line: true }, ...beside.map(at => ({ band: at, weight: -weight / 2, line: true }))] : [];
+  });
 }
 
 // source: AB photon response, the mean of f_nu over T dln(lambda), as a sum of flat windows. A line is then set to the curve's own value at its wavelength.

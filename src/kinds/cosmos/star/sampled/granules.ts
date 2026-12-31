@@ -48,5 +48,3 @@ export function cellHere(cells: Cells, radiusM: number, seed: number, direction:
   const clockHalf = window(moment, steps(2 * cells.lifeS * 65536)).share * 65536;
   return granuleAtClock(cells, radiusM, seed, direction, clockHalf, cellM);
 }
-
-export const resolvedShare = (featureM: number, cellM: number): number => 1 / Math.hypot(1, cellM / featureM);

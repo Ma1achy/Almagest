@@ -14,12 +14,12 @@ import { layoutsOf } from './layouts';
 import shadeWgsl from './shade/sample.wgsl?raw';
 
 // source: matter/families/section.wgsl reads the rock that a fragment was cut from
-const PARENTS = ['layered', 'crystal'];
+const ROCKS = ['layered', 'crystal'];
 const PLACE = /\bKIND_/g;
 
 export function programCode(kind: AnyDrawnKind): string {
   const { row, piece } = layoutsOf(kind), name = wgslName(kind.id), films = /\bposed_film\b/.test(kind.gpu.wgsl);
   return reachableShader([srgbWgsl, phaseWgsl, sunlightWgsl, shaftWgsl, thinWgsl, `const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl,
-    matterCode(FAMILIES, new Set([...PARENTS, ...kind.matter ?? []])), row.wgsl(name), piece.fields.length ? piece.wgsl(name + '_piece') : '', kind.gpu.wgsl,
+    matterCode(FAMILIES, new Set(kind.matter ?? ROCKS)), row.wgsl(name), piece.fields.length ? piece.wgsl(name + '_piece') : '', kind.gpu.wgsl,
     shadeWgsl, `fn film_posed() -> bool { return ${films ? 'posed_film' : 'false'}; }`, drawWgsl.replace(PLACE, name + '_')].join('\n'));
 }

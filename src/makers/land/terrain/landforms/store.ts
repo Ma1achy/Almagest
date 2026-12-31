@@ -11,7 +11,6 @@ export function keep(name: string, make: () => Float32Array): Float32Array {
   read?.set(name, a);
   return a;
 }
-/** What was made, and each kept field that it was made of. */
 export function madeOf<T>(make: () => T): { made: T; fields: Solved[] } {
   const outer = read, own = read = new Map<string, Float32Array>();
   try {

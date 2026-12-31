@@ -15,7 +15,6 @@ export const REGIMES: Record<string, Regime> = {
   star: { winds: [90, 210, 330].map(a => ({ to: a * D, share: 1 / 3 })), n: 256, dx: 8, start: () => heaps(256, 8, 24, 27, 5), spell: 200, stages: [[8, 5000], [7, 600], [5, 150]] },
   parabolic: { winds: one, n: 512, dx: 4, start: () => heaps(512, 4, 30, 10, 9), spell: 1, stages: [[4, 1000], [4, 60]], plants: 0.011 },
 };
-/** Sand as deep as that of the field lies on the mean, which the wind moves about and never makes or takes. */
 function evenly(name: string): ReturnType<typeof square> {
   const start = REGIMES[name]!.start(), n = 4, depthM = total(start) / start.length;
   return { h: new Float32Array(n * n).fill(depthM), veg: REGIMES[name]!.plants ? new Float32Array(n * n).fill(start.reduce((sum, h) => sum + Number(h < 0.3), 0) / start.length) : null, n, dx: sideM(name) / n };

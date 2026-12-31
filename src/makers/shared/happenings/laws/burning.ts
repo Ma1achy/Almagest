@@ -2,7 +2,7 @@ import { draw } from '../../../../core/random/chain';
 import { seconds, steps, YEAR_S } from '../../../../universe/time/clock';
 import { seenOn } from '../../../land/local-ground/effects/lying';
 import { FUEL_PROFILES, type FuelProfile } from '../../fire/fuels';
-import { cellStateAt, fuelMoisturePct, HOUR_S, regrowthShare, spreadFire, type Burn, type FireHour } from '../fire';
+import { fuelMoisturePct, HOUR_S, regrowthShare, spreadFire, type Burn, type FireHour } from '../fire';
 import { overlaps, type Happening, type HappeningLaw, type Span, type Told } from '../record';
 import { HOUR, hourNumber, hourStart, type PlaceHours } from './place-hours';
 import { MOST_HOURS } from './hourly';
@@ -47,12 +47,6 @@ export function lights(seed: number, place: PlaceHours, hour: number): boolean {
 export function burnFrom(seed: number, fuel: Fuel, place: PlaceHours, hour: number): Burn {
   const ground = { across: ACROSS, cellM: CELL_M, seed: (seed + hour) | 0, fuel: fuel.profile, fuelKgM2: fuel.kgM2 };
   return spreadFire(ground, k => fireHourOf(place, hour + k), (ACROSS * ACROSS - 1) / 2, BURNS_FOR_H);
-}
-
-export function scarAt(burn: Burn, fuel: Fuel, atS: number) {
-  const tally = { unburnt: 0, flaming: 0, ash: 0, regrowing: 0, grown: 0 };
-  for (let cell = 0; cell < burn.arrivalS.length; cell++) tally[cellStateAt(burn, fuel.profile, cell, atS)]++;
-  return tally;
 }
 
 const RECOVERED = 0.95;

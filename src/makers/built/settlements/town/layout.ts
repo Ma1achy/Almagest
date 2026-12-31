@@ -22,10 +22,6 @@ import {
 import { millOnStream } from './mill';
 import { streetWidths } from './traffic';
 
-export function pointNearPolyline(point: LocalPoint2, line: readonly LocalPoint2[]): Metres {
-  return distanceToPolylineM(line, point[0], point[1]).distanceM;
-}
-
 function buildWaterChannelThroughTown(
   grid: RegionGrid,
   site: SettlementSite,

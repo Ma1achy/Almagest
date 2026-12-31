@@ -1,4 +1,4 @@
-// #import ./planck.gen.wgsl
+// #import ../planck.gen.wgsl
 // source: Taylor expansion of 1 - exp(-x) at zero through the cubic term.
 fn radiation_correction(x: vec3f) -> vec3f {
   let small = min(x, vec3f(0.01));

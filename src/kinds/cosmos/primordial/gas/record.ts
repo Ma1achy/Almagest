@@ -9,7 +9,7 @@ import type { Vec3 } from '../../../../universe/interface';
 import { addressRow, keyOf } from '../../../../universe/rows';
 import type { Site, Triple } from '../core';
 import { NH0 } from './clouds';
-import { behindOf, LIT, starsOf, type Lit, type LitName, type March } from './view';
+import { type March } from './view';
 import { halosInChecked } from '../web/map';
 import OLD from './lit.json';
 
@@ -56,44 +56,6 @@ export interface PrimordialGasRecord {
 const ZERO_CORE: readonly [number, number, number, number, number] = [0, 0, 0, 0, 0];
 const YEAR_SECONDS = 3.156e7;
 const MEGAPARSEC_M = parsecM * 1e6;
-
-export function gasRecordFromPreset(name: LitName, seed = 1): PrimordialGasRecord {
-  const preset: Lit = LIT[name];
-  const block = preset.block;
-  const src = preset.source;
-  return {
-    address: `primordial/${name}`,
-    seed,
-    redshift: preset.z,
-    label: preset.label,
-    words: preset.words,
-    block: 'even' in block
-      ? { even: block.even, acrossKpc: block.kpc, cells: 8 }
-      : { centreMpc: block.centre, acrossMpc: block.across, level: block.level, cells: block.cells, sub: block.sub, thin: block.thin },
-    ionising: {
-      seed: src.seed,
-      threads: src.threads,
-      core: src.core,
-      atomsPerCm3: src.atoms ?? NH0 * (1 + preset.z) ** 3,
-      photonsPerS: src.photons,
-      ageS: src.years * YEAR_SECONDS,
-      clump: src.clump,
-      axis: src.axis ?? [0, 0, 1],
-      cosine: src.cosine ?? 1,
-      widen: src.widen,
-      soften: src.soften,
-    },
-    eyeBox: [...preset.eye],
-    lookAtBox: [...preset.at],
-    tanHalfFov: preset.tan,
-    marches: preset.marches,
-    exposure: preset.exposure,
-    halo: preset.halo,
-    depth: preset.depth,
-    points: starsOf(name),
-    behind: behindOf(name),
-  };
-}
 
 export function siteFromGasRecord(record: PrimordialGasRecord): Site {
   const acrossKpc = record.block.acrossKpc ?? (record.block.acrossMpc! / (1 + record.redshift) * 1e3);

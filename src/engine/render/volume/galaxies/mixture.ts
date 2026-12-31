@@ -5,12 +5,7 @@ import { populationLight } from '../../../../makers/cosmos/galaxy/subsystems/sta
 import { dustColumns, type DustColumn } from './escape';
 import { GALAXY_LIGHT_GROUPS } from './layout';
 
-export interface StarShare {
-  readonly population: number;
-  readonly light: number;
-  readonly logAge: number;
-  readonly logZ: number;
-}
+export const STAR_SHARE_FLOATS = 4;
 
 export interface LightGroup {
   readonly centre: readonly [number, number, number];
@@ -21,7 +16,7 @@ export interface LightGroup {
 
 export interface GalaxyMixture {
   readonly kpcPerUnit: number;
-  readonly stars: readonly StarShare[];
+  readonly stars: readonly number[];
   readonly hii: number;
   readonly dig: number;
   readonly scattered: number;
@@ -48,7 +43,7 @@ export function galaxyMixture(ctx: GalaxyStructureContext): GalaxyMixture {
   const p = ctx.params, { stars, ionised1e6LsunR } = populationLight(ctx);
   return {
     kpcPerUnit: ctx.units.kpcPerUnit,
-    stars: stars.map(({ population, lum1e6LsunR: light, logAge, logZ }) => ({ population, light, logAge, logZ })),
+    stars: stars.flatMap(({ population, lum1e6LsunR, logAge, logZ }) => [population, lum1e6LsunR, logAge, logZ]),
     hii: 0,
     dig: ionised1e6LsunR,
     scattered: scatteredLight(p),

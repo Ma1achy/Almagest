@@ -4,10 +4,9 @@ import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { irradianceWm2, luminosityW } from '../../../core/physics/light/stellar';
 import { DARK, type PictureNow } from '../../run/level/picture-error';
 import type { BodyScene } from '../../simulate/worlds/scene';
-import { worldFills } from '../camera/meter/world-seen';
+import { worldFills } from '../camera/meter/world-fills';
 import { cameraPlace, type CameraState } from '../camera/flight/state';
 
-/** The solid balls round the eye, and the white of a card in the sun of the world in view, which the picture is exposed for. */
 export function pictureNow(scene: BodyScene | null | undefined, camera: CameraState, frames: FlightFrames): PictureNow {
   if (!scene) return DARK;
   const eye = convert(cameraPlace(camera, frames), scene.frame).offset, root = universeFrame();

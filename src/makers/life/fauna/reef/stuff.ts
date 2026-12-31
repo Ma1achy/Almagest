@@ -1,21 +1,15 @@
 // source: src/makers/life/reef/stuff.ts
 export {
-  BANDS,
   BASE,
-  FLUO,
-  LAM,
   PIG,
   band,
   flat,
-  glows,
   plus,
-  pts,
   record,
   reflectance,
   stuff,
   table,
   times,
-  type Fluorescence,
   type Spec,
   type Stuff,
 } from '../../reef/stuff';

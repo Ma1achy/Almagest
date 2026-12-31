@@ -1,4 +1,4 @@
-import { MINERAL_UM, intimateSent, type Mineral, type MineralShares } from '../../../../core/physics/matter/substances/tables/mineral-light';
+import { MINERAL_UM, intimateSent, type Mineral, type MineralShares } from '../../../../core/physics/matter/substances/tables/minerals/light';
 import { crustOf } from './crust';
 import type { Inventory } from '../../../../universe/elements';
 import { eye, VISIBLE } from '../../../../core/physics/light/filters/visible';

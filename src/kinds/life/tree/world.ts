@@ -64,6 +64,7 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
 }
 export const tree = worldKind({
   id: 'tree',
+  matter: [],
   under: ['body'],
   wanted: s => s.spheres.some(x => plantGround(x.land) || !!deadTreesOf(x.land) || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.alien)) ? {} : null,
   settings: { amount: { default: 1, range: [0, 1], help: 'Share of the trees that the climate would bear.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'Oaks alone; every tree where the place suits it; or the trees of a river bank.' } },

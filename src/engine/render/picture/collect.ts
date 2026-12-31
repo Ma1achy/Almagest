@@ -2,10 +2,9 @@ import { each } from '../../../core/math/geometry/components';
 import { add, len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { parsecM } from '../../../core/physics/constants';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
-import { BoundedMap } from '../../../core/memory/cache';
 import { succeeded } from '../../../core/result';
 import { Word } from '../../../makers/cosmos/galaxy/types';
-import { compileBandLut } from '../../../makers/cosmos/galaxy/spectrum/transport';
+import { bandTable, type BandTable } from './band-table';
 import type { Answer } from '../../../universe/address/faces';
 import { makeDefaultObs } from '../camera/defaults';
 import { cameraFocalPx } from '../camera/flight/state';
@@ -23,7 +22,8 @@ import type { LuminousSpace } from '../volume/scene/radiance';
 import { channelsOf, inWatts, type Channels } from './bands';
 import { LightScene, type PackedFramePointBatch } from './contract';
 import { GalaxyColours, type Observed } from '../volume/galaxies/part-colour';
-import { galaxyScene, packNebulaPoints, type MarchFrom } from './galaxy';
+import { galaxyScene, type MarchFrom } from './galaxy';
+import { RegionPoints } from './region-points';
 import type { NebulaPoints } from '../volume/nebulae/points';
 import type { MadeMap } from '../volume/nebulae/maps.gpu';
 import { sight } from './projection';
@@ -39,6 +39,7 @@ interface CachedStars {
   generalCandidates: number;
   pointsW: Map<string, Vector3>;
   bandsRev: number;
+  readonly id: object;
   spacesKey: string;
 }
 
@@ -57,14 +58,14 @@ export class Collector {
   private readonly colours = new GalaxyColours();
   private readonly stars = new Starlight();
   private lutBands?: FrameLight['bands'];
-  private table?: ReturnType<typeof compileBandLut>;
+  private table?: BandTable;
   private spectraRevision = 0;
   private lastSpectraCount = -1;
   private lastSpectraPass = -1;
   private starCacheKey = '';
   private starCache?: CachedStars;
   private channelRead?: { bands: FrameLight['bands']; revision: number; answer: Answer<Channels> };
-  private readonly pointCache = new BoundedMap<string, PackedFramePointBatch>(16);
+  private readonly pointCache = new RegionPoints();
   sheets?: { readonly revision: number; of(address: string): MadeMap | undefined };
   private passes = 0;
 
@@ -78,11 +79,11 @@ export class Collector {
   }
 
   private marchFrom({ volumes }: FlatScene): MarchFrom {
-    return { observed: this.observed(), colours: this.colours, shelf: volumes, dark: this.dark, pass: this.passes++, sheet: address => this.sheets?.of(address) };
+    return { observed: this.observed(), colours: this.colours, shelf: volumes, dark: this.dark, pass: this.passes++, sheet: address => this.sheets?.of(address), pack: (points, unitPc, frame) => { const read = this.channels(); return read.ok ? this.ensurePoints(points, read.value, unitPc, frame) : undefined; } };
   }
 
   private ensurePoints(points: NebulaPoints, channels: Channels, unitPc: number, frameIndex: number): PackedFramePointBatch {
-    return this.pointCache.getOrMake(`${points.key}|${unitPc}|${frameIndex}`, () => packNebulaPoints(points, channels, unitPc, frameIndex));
+    return this.pointCache.of(points, channels, unitPc, frameIndex);
   }
 
   private ensureStarCache(scene: FlatScene, channels: Channels): CachedStars {
@@ -129,7 +130,7 @@ export class Collector {
     if (total > startRow) {
       if (!this.table || this.lutBands !== this.light.bands) {
         this.lutBands = this.light.bands;
-        this.table = compileBandLut(this.observed().bands);
+        this.table = bandTable(this.observed().bands);
       }
       const { lut, kExt } = this.table;
       const { wm2PerNmgy } = channels;
@@ -199,6 +200,7 @@ export class Collector {
       generalCandidates,
       pointsW,
       bandsRev: this.light.revision,
+      id: canAppend ? prev.id : {},
       spacesKey,
     };
     this.starCacheKey = key;
@@ -219,7 +221,7 @@ export class Collector {
       const s = spaces[i]!;
       if (s.light) {
         sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.key}:${s.light.nebulae ? this.sheets?.revision : ''}`;
-        for (const part of s.light.parts) sig += `:${part.matter}:${part.treeRoom}:${part.lum}:${part.near?.revision ?? 0}`;
+        for (const part of s.light.parts) sig += `:${part.matter}:${part.treeRoom}:${part.lum}:${part.near?.revision ?? 0}:${part.knots ? 1 : 0}`;
       }
       if (s.emitters?.length) {
         sig += `|E:${i}:${s.emitters.length}`;
@@ -260,6 +262,8 @@ export class Collector {
         data: cachedStars.data.subarray(0, cachedStars.count * 12),
         hasOpaque: cachedStars.hasOpaque,
         generalCandidates: cachedStars.generalCandidates,
+        key: 'stars',
+        id: cachedStars.id,
       };
       out.addFramePointBatch(batch);
     }

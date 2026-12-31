@@ -11,16 +11,7 @@ import {
   vSub,
   type Vec3,
 } from '../../../makers/shared/motion/det';
-import {
-  AXIS_Z,
-  ZERO_VEC,
-  splitMixChance,
-  splitMixWander,
-  toU64,
-  vecOff,
-  vecUnitScale,
-  type MutableVec3,
-} from './spring';
+import { ZERO_VEC, splitMixChance, splitMixWander, toU64, vecOff, vecUnitScale, type MutableVec3 } from './spring';
 
 // source: rosse_motion group.rs SLOW = 1/30 s collective step.
 export const GROUP_STEP_DT = 1 / 30;
@@ -371,5 +362,3 @@ export class GroupDynamics {
     };
   }
 }
-
-export { AXIS_Z };

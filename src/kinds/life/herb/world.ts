@@ -187,6 +187,7 @@ const OUTLINES = new Map<string, HerbForm>();
 const outlineOf = (plant: PlantId, form: number): HerbForm => { const key = plant + form; let one = OUTLINES.get(key); if (!one) OUTLINES.set(key, one = { plant, form }); return one; };
 export const herb = worldKind({
   id: 'herb',
+  matter: [],
   under: ['body'],
   wanted: s => s.spheres.some(x => plantGround(x.land) || x.land?.floats && !beforeLandPlants(x.land) || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.maker === 'valley')) ? { amount: 1 } : null,
   settings: {

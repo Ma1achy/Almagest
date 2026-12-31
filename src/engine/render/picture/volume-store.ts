@@ -8,15 +8,20 @@ export interface VolumeBlock {
   learn?(answer: Float32Array): void;
 }
 
-interface Held { fresh: boolean; first: number; vec4s: number; revision: number; block: VolumeBlock; used: boolean }
+interface Held { sent?: number; fresh: boolean; first: number; vec4s: number; revision: number; block: VolumeBlock; used: boolean }
 
 export interface VolumeWrite { readonly vec4: number; readonly data: Float32Array }
 
 export const VOLUME_BLOCKS = 4;
+// source: OURS, a smaller block goes over in one write
+const SENT_AT_ONCE_VEC4S = 1 << 14;
 
 export class VolumeStore {
-  private readonly ranges = new Ranges();
+  private ranges = new Ranges();
+  private anew = false;
   private readonly held = new Map<string, Held>();
+  private leaving: { first: number; vec4s: number }[] = [];
+  staged = false;
 
   get vec4s(): number { return Math.max(1, this.ranges.end); }
 
@@ -31,36 +36,79 @@ export class VolumeStore {
   place(block: VolumeBlock): number {
     const vec4s = Math.ceil(Math.max(block.data.length / 4, block.room ?? 0));
     const held = this.held.get(block.key);
-    if (held && held.vec4s >= vec4s) {
+    const moves = this.staged && !!held && vec4s > SENT_AT_ONCE_VEC4S && held.revision !== -1 && held.revision !== block.revision;
+    if (held && held.vec4s >= vec4s && !moves) {
       held.block = block;
       held.used = true;
       return held.first;
     }
-    if (held) this.ranges.give(held.first, held.vec4s);
+    if (held) this.leave(held);
     const first = this.ranges.take(vec4s);
-    this.held.set(block.key, { first, vec4s, revision: -1, block, used: true, fresh: true });
+    this.held.set(block.key, { first, vec4s, revision: -1, block, used: true, fresh: true, ...this.staged && { sent: 0 } });
     return first;
   }
 
   refresh(latest: { get(key: string): VolumeBlock | undefined }): void {
-    for (const held of this.held.values()) held.block = latest.get(held.block.key) ?? held.block;
+    for (const held of this.held.values()) if (held.sent === undefined) held.block = latest.get(held.block.key) ?? held.block;
   }
 
   end(): void {
     for (const [key, held] of this.held) if (!held.used) {
-      this.ranges.give(held.first, held.vec4s);
+      this.leave(held);
       this.held.delete(key);
     }
   }
 
+  private leave({ first, vec4s }: Held): void {
+    if (this.staged) this.leaving.push({ first, vec4s });
+    else this.ranges.give(first, vec4s);
+  }
+
+  settle(): void {
+    for (const { first, vec4s } of this.leaving) this.ranges.give(first, vec4s);
+    this.leaving = [];
+  }
+
+  get waits(): boolean { return [...this.held.values()].some(({ sent }) => sent !== undefined); }
+
+  stage(mostBytes: number): VolumeWrite[] {
+    const out: VolumeWrite[] = [];
+    let left = Math.floor(mostBytes / 16) * 4;
+    for (const held of this.held.values()) {
+      if (held.sent === undefined || left <= 0) continue;
+      const { block: { data, revision }, first, sent } = held, piece = data.subarray(sent, sent + left);
+      if (piece.length) out.push({ vec4: first + sent / 4, data: piece });
+      left -= piece.length;
+      held.sent = sent + piece.length;
+      if (held.sent < data.length) continue;
+      held.sent = undefined;
+      held.revision = revision;
+      held.fresh = true;
+    }
+    return out;
+  }
+
+  clear(): void {
+    this.ranges = new Ranges();
+    this.held.clear();
+    this.leaving = [];
+    this.anew = true;
+  }
+
+  takeAnew(): boolean {
+    const { anew } = this;
+    this.anew = false;
+    return anew;
+  }
+
   forget(): void {
-    for (const held of this.held.values()) held.revision = -1;
+    for (const held of this.held.values()) { held.revision = -1; held.sent = undefined; }
   }
 
   *writes(): Generator<VolumeWrite> {
     for (const held of this.held.values()) {
       const { block, first, revision } = held;
-      if (revision === block.revision || block.data.length > 4 * held.vec4s) continue;
+      if (held.sent !== undefined || revision === block.revision || block.data.length > 4 * held.vec4s) continue;
       held.revision = block.revision;
       held.fresh = true;
       yield { vec4: first, data: block.data };
