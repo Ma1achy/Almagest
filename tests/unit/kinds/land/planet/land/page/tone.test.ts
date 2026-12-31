@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
-import { coverOf, TONE_WHOLE, toneOf } from '../../../../../../../src/engine/render/ground/relief';
+import { coverOf, lightTold, toneOf, toneRatio } from '../../../../../../../src/engine/render/ground/relief';
 import { groundSamples } from '../../../../../../../src/kinds/land/planet/land/page/samples';
 import { shareOf, type Page } from '../../../../../../../src/kinds/land/planet/land/page/index';
 import { soilsSend } from '../../../../../../../src/kinds/land/planet/land/page/tone';
 import { landScene, LAND_VIEWS } from '../../../../../../../src/kinds/land/planet/land/views';
 import { pageOf } from '../../../../../../../src/kinds/land/planet/land/page/work';
+import { BRIGHT } from '../../../../../../../src/makers/land/planet-sites/made/index';
 import { listOf } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { SIDE } from '../../../../../../../src/kinds/land/planet/land/ground/under';
 
@@ -20,11 +21,12 @@ it('keeps the light and dark of the highlands of the Moon that fifteen parts of 
     let rest = 1;
     page.names.forEach((index, c) => { const share = shareOf(page, k, c); if (index < names.length) parts[index] = share; rest -= share; });
     page.rest.forEach((weight, index) => { parts[index]! += Math.max(0, rest) * weight; });
-    const true_ = parts.reduce((sum, share, i) => sum + share * sent[i]!, 0) / parts.reduce((a, b) => a + b, 0);
-    const told = sent.reduce((sum, light, i) => sum + (cover[k]! >>> 4 * i & 15) / 15 * light, 0);
+    // source: made/page.ts, the albedo of a made world is its shares times BRIGHT
+    const true_ = BRIGHT * parts.reduce((sum, share, i) => sum + share * sent[i]!, 0) / parts.reduce((a, b) => a + b, 0);
+    const told = lightTold(cover[k]!, sent);
     roundedOff = Math.max(roundedOff, Math.abs(told / true_ - 1));
-    tonedOff = Math.max(tonedOff, Math.abs(told * tone[k]! / TONE_WHOLE / true_ - 1));
+    tonedOff = Math.max(tonedOff, Math.abs(told * toneRatio(tone[k]!) / true_ - 1));
   }
-  expect(roundedOff, 'the fault this mends').toBeGreaterThan(0.08);
+  expect(roundedOff, 'the fault this mends: the shade of a soil never reached the page').toBeGreaterThan(0.5);
   expect(tonedOff).toBeLessThan(0.02);
 });

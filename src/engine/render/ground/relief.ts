@@ -20,18 +20,29 @@ export const heightsOf = (relief: Float32Array) => relief.subarray(BOUNDS_WORDS,
 export const fieldsOf = (relief: Float32Array) => new Uint32Array(relief.buffer, relief.byteOffset + 4 * FIELDS_AT, FIELD_SIDE ** 2);
 export const heatOf = (relief: Float32Array) => new Uint8Array(relief.buffer, relief.byteOffset + 4 * HEAT_AT, TEXELS_PER_PAGE);
 export const toneOf = (relief: Float32Array) => new Uint8Array(relief.buffer, relief.byteOffset + 4 * TONE_AT, TEXELS_PER_PAGE);
-/** How much brighter a texel is than the fifteen parts of its soils say, a whole at 128 and none told at 0. */
-export const TONE_WHOLE = 128;
-export function toneCode(word: number, shares: ArrayLike<number>, sent: readonly number[]): number {
-  let exact = 0, all = 0, told = 0;
+// source: OURS, even steps of the logarithm from an eighth to twice as bright, 1.1 percent each; none is told at 0
+export const TONE_LOG2 = [-3, 1] as const;
+const TONE_STEPS = 254;
+export const toneOver = (ratio: number) => ratio > 0
+  ? 1 + Math.round(TONE_STEPS * Math.min(1, Math.max(0, (Math.log2(ratio) - TONE_LOG2[0]) / (TONE_LOG2[1] - TONE_LOG2[0])))) : 0;
+export const toneRatio = (code: number) => 2 ** (TONE_LOG2[0] + (code - 1) / TONE_STEPS * (TONE_LOG2[1] - TONE_LOG2[0]));
+// source: passage.wgsl pageCover, soils without matter of their own, as shade is, are left out and the rest is made whole
+export function lightTold(word: number, sent: readonly number[]): number {
+  let parts = 0, told = 0;
   for (let i = 0; i < sent.length; i++) {
-    exact += shares[i]! * sent[i]!;
-    all += shares[i]!;
-    told += (word >>> SHARE_BITS * i & PARTS) / PARTS * sent[i]!;
+    if (!(sent[i]! > 0)) continue;
+    const part = word >>> SHARE_BITS * i & PARTS;
+    parts += part;
+    told += part * sent[i]!;
   }
-  return all > 0 && told > 0 ? toneOver(exact / all / told) : 0;
+  return parts > 0 ? told / parts : 0;
 }
-export const toneOver = (ratio: number) => Math.min(255, Math.max(1, Math.round(TONE_WHOLE * ratio)));
+export function toneCode(word: number, shares: ArrayLike<number>, sent: readonly number[], bright = 1): number {
+  let exact = 0, all = 0;
+  for (let i = 0; i < sent.length; i++) { exact += shares[i]! * sent[i]!; all += shares[i]!; }
+  const told = lightTold(word, sent);
+  return all > 0 && told > 0 ? toneOver(bright * exact / all / told) : 0;
+}
 // source: Wien 1896, log radiance is linear in 1 / T, so even steps of it are even steps of light: a tenth each at 0.6 um. None is seen below the first, no melt is hotter than the last.
 export const HEAT_K = [650, 3200] as const;
 const HEAT_STEPS = 254;
