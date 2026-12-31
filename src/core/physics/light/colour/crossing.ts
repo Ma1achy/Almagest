@@ -27,3 +27,10 @@ export function reflectanceAt(rgb: LinearRgb, um: number): number {
   return red * rgb[0] + green * rgb[1] + blue * rgb[2];
 }
 export const rgbInBands = (bands: Bands, rgb: LinearRgb) => named<InBands>(mean3(bands, um => reflectanceAt(rgb, um)));
+
+type Row = readonly number[];
+// source: OURS, light that is told as a screen shows it, exact where the bands are cones; a paint cannot use this, as it may ask for less than no light at some wavelength
+export function shownLightInBands([red, green, blue]: LinearRgb, fromScreen: readonly Row[]): InBands {
+  const into = ([ofRed = 0, ofGreen = 0, ofBlue = 0]: Row = []) => ofRed * red + ofGreen * green + ofBlue * blue;
+  return named<InBands>([into(fromScreen[0]), into(fromScreen[1]), into(fromScreen[2])]);
+}

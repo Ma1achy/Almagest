@@ -1,4 +1,4 @@
-import { fft3 } from '../../../../../../core/math/fft';
+import { fft3 } from '../../../../../../core/math/fourier/fft';
 import { f32ToF16Bits } from '../../../types';
 import { params as p } from '../../data/params';
 import { randF32 } from '../../../../../../core/random/rng';

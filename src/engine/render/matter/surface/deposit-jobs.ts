@@ -12,7 +12,7 @@ interface Query {
   tile: GroundSamples['tile']; radiusM: number; stored: Float32Array;
 }
 
-const plan = { id: 'stuffs', jobs: {
+const plan = { id: 'surface', jobs: {
   // source: the same dated minerals, waters and climate as the ground district.
   deposits: { estimateMs: 1000, keep: 'surface-deposits-1', alone: ({ address }: Query) => 'ground ' + address },
 } } satisfies Plan;

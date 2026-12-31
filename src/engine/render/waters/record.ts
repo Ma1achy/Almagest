@@ -7,7 +7,9 @@ import type { Answer } from '../../../universe/address/faces';
 import { PARTICLE_DESIGNS } from '../../../makers/shared/particles/designs';
 import { phase, rate, seconds, type Moment } from '../../../universe/time/clock';
 import { bubbleRows, scatteringPerM } from '../../../makers/land/waters/light/bubbles';
+import type { RippleTiles } from '../../../makers/land/sea/ripples';
 import { drawnOut } from './foam/drawn-out';
+import { rippleRows, shortWaves } from './surface/ripples';
 import { hems } from './hems';
 import { clipWet } from './shore-clip';
 import type { WaterTile } from './tile';
@@ -33,6 +35,7 @@ export interface PageWaves {
   readonly radPerS: readonly number[];
   readonly rows: readonly (readonly [number, number, number, number])[];
   readonly bubbles: readonly (readonly [number, number, number, number])[];
+  readonly ripples: RippleTiles;
 }
 
 export function pageWaves(water: Waters, moment: Moment, tile: WaterTile): Answer<PageWaves> {
@@ -48,25 +51,28 @@ function wavesAt(water: Waters, moment: Moment, originM: Vector3): Answer<PageWa
   const { wave, liquidRecord, column } = found.value;
   const [east, north] = eastNorthAt(direction);
   const radiusM = len(originM);
+  const ripples = shortWaves(wave.windSea.shape.state.gravityMS2, moment);
+  if (!ripples.ok) return ripples;
   const steep = (m: { kPerM: number; ampM: number; weight: number; shoalKScale: number }) => m.kPerM * m.shoalKScale * m.ampM * m.weight;
-  const kept = [...wave.modes].sort((a, b) => steep(b) - steep(a)).slice(0, MODES_DRAWN)
+  const kept = wave.modes.filter(m => 2 * Math.PI / m.kPerM > ripples.value.longestM).sort((a, b) => steep(b) - steep(a)).slice(0, MODES_DRAWN)
     .map(m => ({ ...m, ampM: m.ampM * m.weight, weight: 1 }));
   const drawn = kept.reduce((s, m) => s + 0.5 * steep(m) ** 2, 0);
   const local = modesAt(scale(direction, radiusM), latticeSizeM(radiusM), east, north, wave.seed, kept, moment);
-  const longestM = kept.reduce((max, m) => Math.max(max, 2 * Math.PI / m.kPerM), 0);
+  const lying = rippleRows(water, wave, originM, ripples.value, EVERY_WAVE_M, kept.reduce((most, m) => Math.max(most, m.choppyScale), 0));
+  if (!lying.ok) return lying;
+  const longestM = kept.reduce((max, m) => Math.max(max, 2 * Math.PI / m.kPerM), ripples.value.longestM);
   // source: cloud/ocean-2 foam.rs, waves from 0.8 m on, read on pages whose cells grow with the sea; ours, a thirtieth of its main wave, for a great sea breaks in great sheets
   const breaksM = Math.max(0.8, wave.peakWavelengthM / 30);
   const turning = local.map(m => 2 * Math.PI / Math.hypot(m.eastPerM, m.northPerM) >= breaksM ? m.radPerS : 0);
   const farSpread = local.reduce((sum, m) => sum + 0.5 * (m.eastPerM ** 2 + m.northPerM ** 2) * m.ampM ** 2,
     Math.max(0, wave.totalSlopeVariance - drawn));
-  return succeeded({ originM, east, north, longestM, farSpread, moment, slopeVariance: wave.totalSlopeVariance, radPerS: local.map(m => m.radPerS), rows: [
-    [...east, Math.max(0, wave.totalSlopeVariance - drawn)], [...north, local.length],
+  return succeeded({ originM, east, north, longestM, farSpread, moment, slopeVariance: wave.totalSlopeVariance, radPerS: local.map(m => m.radPerS), ripples: ripples.value, rows: [
+    [...east, Math.max(0, wave.totalSlopeVariance - drawn)], [...north, local.length], ...lying.value,
     ...local.map(m => [m.eastPerM, m.northPerM, m.ampM, m.phaseRad] as const),
     ...Array.from({ length: Math.ceil(local.length / 4) }, (_, i) => [0, 1, 2, 3].map(j => turning[4 * i + j] ?? 0) as [number, number, number, number]),
   ], bubbles: liquidRecord ? [...bubbleRows(liquidRecord, column.optics.matter), [...scatteringPerM(liquidRecord, column.optics.matter), wave.significantHeightM] as const] : [] });
 }
 
-/** The same waves at another moment of the clock, so that they run on while a new reading of their water is under way. */
 export function wavesOn(waves: PageWaves, moment: Moment): PageWaves {
   if (moment === waves.moment) return waves;
   const { rows, radPerS } = waves, sinceS = seconds(moment - waves.moment);

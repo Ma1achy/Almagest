@@ -1,4 +1,4 @@
-import { Fft, type Transform } from '../../../core/math/mixed-radix';
+import { Fft, type Transform } from '../../../core/math/fourier/mixed-radix';
 import { PcgGenerator as Generator } from '../../../core/random/dice';
 export { Generator };
 
@@ -28,7 +28,6 @@ export function interp(x: number, xs: Arr, ys: Arr, right = ys[ys.length - 1]!):
 export const mean = (a: Arr): number => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]!; return s / a.length; };
 export const std = (a: Arr, m = mean(a)): number => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i]! - m) ** 2; return Math.sqrt(s / a.length); };
 export const clip = (x: number, a: number, b: number): number => x < a ? a : x > b ? b : x;
-export const square = (x: number): number => x * x;
 
 export function filtered(a: Float64Array, w: number, h: number, gain: (fy: number, fx: number) => number): Float64Array {
   const re = Float64Array.from(a), im = new Float64Array(w * h), fr = (i: number, n: number) => (i < (n + 1) >> 1 ? i : i - n) / n, R = Fft.of(w), C = Fft.of(h), cr = new Float64Array(h), ci = new Float64Array(h);

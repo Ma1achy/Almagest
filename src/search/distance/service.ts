@@ -11,7 +11,11 @@ import { BoundedMap } from '../../core/memory/cache';
 import { attempt, attemptAsync, broken, failed, succeeded } from '../../core/result';
 import { spawn } from '../../core/workers/spawn';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
-import type { Answer } from '../../universe/address/faces';
+import type { Answer, UniverseAsked } from '../../universe/address/faces';
+import { written, type Moment } from '../../universe/time/clock';
+import type { GalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
+import { keepRegions } from '../../makers/cosmos/galaxy/laws/nebulae';
+import { families } from '../../makers/cosmos/galaxy/physics/nebular/families';
 import { starAtAddress, type StarQuestion, type StarReading } from './addressed';
 import type { PreparedStars } from './stellar-index';
 
@@ -116,6 +120,17 @@ export async function readDraw(ask: DrawQuestion, visit?: Pick<StarQuestion, 'se
     }
     return 'bright' in reply.value ? { ok: true, value: reply.value } : broken('Return the prepared stellar draw from its worker.');
   });
+}
+
+export async function readYoungStars(laws: GalaxyLaws, { seed, how }: UniverseAsked, moment: Moment): Promise<Answer<void>> {
+  if (localCatalogue() || !hasWorkers()) return succeeded(undefined);
+  const read = await attemptAsync(async () => (await import('../../session/workers/stars')).crewYoungStars(work(),
+    { seed, how, address: laws.record.address, ticks: written(moment), revision: 0 }), cause => unavailable('star-tree', cause));
+  if (!read.ok) return read;
+  if (!read.value.ok) return read.value;
+  const drawn = read.value.value;
+  families(laws, moment).forEach((part, i) => { if (drawn[i]) keepRegions(part.laws, part.moment, drawn[i]); });
+  return succeeded(undefined);
 }
 
 async function prepare(question: DrawQuestion, source?: DrawSource, visit?: Parameters<typeof readDraw>[1]): Promise<Answer<PreparedStars>> {

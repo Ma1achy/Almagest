@@ -4,7 +4,7 @@ import { type Weather, type WeatherState, SeededWeather, weatherState } from './
 import type { Page } from './terrain.ts';
 
 import { type WindBody, engineSpeed } from './body.ts';
-export { type WindBody, BODIES, density, engineSpeed } from './body.ts';
+export { type WindBody, BODIES } from './body.ts';
 
 export interface Ground { height(d: Vector3, texel: number): number; rough?(d: Vector3): number }
 

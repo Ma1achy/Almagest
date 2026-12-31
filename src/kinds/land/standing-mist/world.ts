@@ -10,13 +10,15 @@ import works from '../../../makers/built/towns/scenes/views.json';
 import { substance } from '../../../core/physics/matter/substances/index';
 import { materialRow } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import type { Mist } from '../../../makers/shared/records/air/mist';
+import type { Mist, UnderCrowns } from '../../../makers/shared/records/air/mist';
+import { grownAt } from '../../../makers/life/flora/sites/all';
+import type { Maker } from '../../../makers/land/local-ground/makers';
 
 type PerMetre = number;
 type UnitInterval = number;
 
 export const MIST_M = 160, FOG_M = 4000;
-export interface Standing { loss: PerMetre; ahead: UnitInterval; low?: { loss: PerMetre; upTo: number; falls: number } }
+export interface Standing { loss: PerMetre; ahead: UnitInterval; under?: UnderCrowns; low?: { loss: PerMetre; upTo: number; falls: number } }
 type Seen = { eye: readonly number[]; sky?: Pick<OldSky, 'mist' | 'mistg' | 'fog'> };
 const WORKS: Readonly<Record<string, { eye: number; fog?: readonly number[] }>> = works;
 const seenAt = (maker: string): Seen | null => {
@@ -40,6 +42,19 @@ function mistOf(view: Seen): Standing | null {
   return loss > 0 || fog ? { loss, ahead: mistg ?? 0.72, ...fog && { low: { loss: fog[0]!, upTo: fog[1]! - eye[2]!, falls: Math.max(0.1, fog[2]!) } } } : null;
 }
 
+// source: OURS, the sky seen from thirteen places a crown apart about the eye stands for the whole mist
+const ABOUT_M = [-24, -12, 0, 12, 24] as const, WOOD_M = 30;
+export function crownsOver(maker: Maker, x: number, y: number): UnderCrowns | undefined {
+  const place = grownAt(maker);
+  if (!place?.open) return undefined;
+  const sky = ABOUT_M.flatMap(a => ABOUT_M.filter(b => Math.abs(a) + Math.abs(b) <= 24).map(b => place.open!(x + a, y + b)));
+  const open = sky.reduce((sum, one) => sum + one, 0) / sky.length;
+  if (open > 0.99) return undefined;
+  let highM = 0;
+  for (const { stem, E, size } of place.trees(x - WOOD_M, y - WOOD_M, x + WOOD_M, y + WOOD_M, true)) highM = Math.max(highM, stem.S.H * Math.min(1, E.age) * size);
+  return highM > 0 ? { open, highM } : undefined;
+}
+
 const GREY = materialRow({ sub: [substance('grey'), 0xffffffff, 0xffffffff, 0xffffffff], rough: 0.5 });
 export const standingMist = worldKind({
   id: 'standing-mist',
@@ -54,13 +69,15 @@ export const standingMist = worldKind({
       const view = seenAt(made.maker);
       if (!view) return;
       const mist = mistOf(view), [x, y, z] = view.eye, eye = made.there(x!, y!, z!);
-      if (mist && made.uv(eye)) yield { n: 0, place: { frame: cell.frame, offset: [eye[0], eye[1], eye[2]], turn: made.turn }, data: mist };
+      if (!mist || !made.uv(eye)) return;
+      const under = crownsOver(made.maker, x!, y!);
+      yield { n: 0, place: { frame: cell.frame, offset: [eye[0], eye[1], eye[2]], turn: made.turn }, data: { ...mist, ...under && { under } } };
     },
   },
   reachM: ({ data: m }) => m.low ? FOG_M : MIST_M,
   mist: (m: Standing): Mist[] => [
-    ...m.loss > 0 ? [{ is: 'even' as const, at: [0, 0, 0] as Vector3, half: [MIST_M, MIST_M, MIST_M] as Vector3, loss: m.loss, g: m.ahead }] : [],
-    ...m.low ? [{ is: 'low' as const, at: [0, 0, m.low.upTo] as Vector3, half: [FOG_M, FOG_M, Math.max(12, 6 * m.low.falls)] as Vector3, loss: m.low.loss, falls: m.low.falls }] : [],
+    ...m.loss > 0 ? [{ is: 'even' as const, at: [0, 0, 0] as Vector3, half: [MIST_M, MIST_M, MIST_M] as Vector3, loss: m.loss, g: m.ahead, ...m.under && { under: m.under } }] : [],
+    ...m.low ? [{ is: 'low' as const, at: [0, 0, m.low.upTo] as Vector3, half: [FOG_M, FOG_M, Math.max(12, 6 * m.low.falls)] as Vector3, loss: m.low.loss, falls: m.low.falls, ...m.under && { under: m.under } }] : [],
   ],
   levels: [{ error: () => ({ lengthM: 0.001, light: 0 }), corners: 3, bytes: () => 0 }],
   row: { fixed: { mat: 'material' } },

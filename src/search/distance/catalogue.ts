@@ -23,6 +23,7 @@ export function blocksOf(field: StarField, galaxy: string, base?: readonly TreeS
       const star = field.drawn(place);
       return star ? succeeded(read(star)) : absent(place);
     },
-    block: countedBlock((level, x, y, z) => !level && base ? base : field.candidates(level, x, y, z).map(read)),
+    block: countedBlock((level, x, y, z) => level ? field.candidates(level, x, y, z).map(read)
+      : base ?? Array.from(field.brightStars(), star => catalogueStar(galaxy, field.unitPc, star))),
   };
 }

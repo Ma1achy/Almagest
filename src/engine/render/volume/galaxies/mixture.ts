@@ -17,7 +17,6 @@ export interface LightGroup {
 export interface GalaxyMixture {
   readonly kpcPerUnit: number;
   readonly stars: readonly number[];
-  /** Light in R, in millions of suns, of the stars that the regions of glowing gas draw with them. */
   readonly embedded: number;
   readonly hii: number;
   readonly dig: number;

@@ -16,6 +16,10 @@ export interface FrontAsk {
   readonly ln: Float32Array;
   // source: scene/regions/hii-clusters.ts birthCloud, the clump and the giant cloud round the young stars, before the field's own detail
   readonly clouds?: BirthClouds;
+  readonly seed?: number;
+  readonly massMsun?: number;
+  // source: ../stir.ts boundEddy, km/s at one parsec
+  readonly eddyKmS?: number;
 }
 export interface BirthClouds {
   readonly atPc: readonly number[]; readonly sigmaPc: number; readonly peakCm3: number;

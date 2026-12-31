@@ -76,9 +76,9 @@ interface CrowdPipelines {
   readonly cullClear: GPUComputePipeline;
   readonly cullCells: GPUComputePipeline;
   readonly cullInstances: GPUComputePipeline;
+  readonly prefixBins: GPUComputePipeline;
   readonly prefixBuckets: GPUComputePipeline;
   readonly scatterInstances: GPUComputePipeline;
-  readonly sortSubBuckets: GPUComputePipeline;
   readonly draw: GPURenderPipeline;
 }
 
@@ -120,9 +120,9 @@ export async function openCrowdPipeline(
     computePipeline(device, 'Crowd clear', { label: 'Crowd clear', layout: cullLayout.pipeline, compute: { module: cullMod, entryPoint: 'cullClear' } }),
     computePipeline(device, 'Crowd cells', { label: 'Crowd cells', layout: cullLayout.pipeline, compute: { module: cullMod, entryPoint: 'cullCells' } }),
     computePipeline(device, 'Crowd instances', { label: 'Crowd instances', layout: cullLayout.pipeline, compute: { module: cullMod, entryPoint: 'cullInstances' } }),
+    computePipeline(device, 'Crowd bins', { label: 'Crowd bins', layout: compactLayout.pipeline, compute: { module: compactMod, entryPoint: 'prefixBins' } }),
     computePipeline(device, 'Crowd prefix', { label: 'Crowd prefix', layout: compactLayout.pipeline, compute: { module: compactMod, entryPoint: 'prefixBuckets' } }),
     computePipeline(device, 'Crowd scatter', { label: 'Crowd scatter', layout: compactLayout.pipeline, compute: { module: compactMod, entryPoint: 'scatterInstances' } }),
-    computePipeline(device, 'Crowd sort', { label: 'Crowd sort', layout: compactLayout.pipeline, compute: { module: compactMod, entryPoint: 'sortSubBuckets' } }),
     renderPipeline(device, 'Crowd indirect draw', {
       label: 'Crowd indirect draw',
       layout: drawLayout.pipeline,
@@ -147,7 +147,7 @@ export async function openCrowdPipeline(
     if (ownsStore) store.destroy();
     return failed({ kind: 'crowd-device', label: pipes.error.label, cause: pipes.error.message });
   }
-  const [hizSeed, hizReduce, cullClear, cullCells, cullInstances, prefixBuckets, scatterInstances, sortSubBuckets, draw] = pipes.value;
+  const [hizSeed, hizReduce, cullClear, cullCells, cullInstances, prefixBins, prefixBuckets, scatterInstances, draw] = pipes.value;
   const hasIndirectFirstInstance = device.features?.has('indirect-first-instance') ?? false;
   return succeeded(new CrowdPipeline(device, store, ownsStore, hasIndirectFirstInstance, {
     layouts: { hiz: hizLayout.group, cull: cullLayout.group, compact: compactLayout.group, draw: drawLayout.group },
@@ -156,9 +156,9 @@ export async function openCrowdPipeline(
     cullClear,
     cullCells,
     cullInstances,
+    prefixBins,
     prefixBuckets,
     scatterInstances,
-    sortSubBuckets,
     draw,
   }));
 }
@@ -286,7 +286,6 @@ export class CrowdPipeline {
       }
 
       const slices = packed.slices.length > 0 ? packed.slices : [{ firstInstance: 0, instanceCount: 0, workgroups: 0 }];
-      const doSort = (packed.flags & PASS_BIT.sort) !== 0;
 
       const hizTable = new Uint32Array(hizSlots * UNIFORM_STRIDE_WORDS);
       if (this.hizLayout.levels > 0) {
@@ -321,7 +320,7 @@ export class CrowdPipeline {
       for (let i = 0; i < slices.length; i++) {
         const slice = slices[i]!;
         cullTable.set(cullUniformWords(packed, slice.firstInstance, slice.instanceCount, this.hizLayout), i * UNIFORM_STRIDE_WORDS);
-        compactTable.set(compactUniformWords(packed, slice.firstInstance, slice.instanceCount, doSort, this.hasIndirectFirstInstance), i * UNIFORM_STRIDE_WORDS);
+        compactTable.set(compactUniformWords(packed, slice.firstInstance, slice.instanceCount, this.hasIndirectFirstInstance), i * UNIFORM_STRIDE_WORDS);
       }
 
       this.device.queue.writeBuffer(this.hizUniform, 0, hizTable);
@@ -398,9 +397,10 @@ export class CrowdPipeline {
       }
       cullPass.end();
 
-      const doSort = (packed.flags & PASS_BIT.sort) !== 0;
-      const cmpPass = encoder.beginComputePass({ label: 'Crowd compact and sort' });
+      const cmpPass = encoder.beginComputePass({ label: 'Crowd compact' });
       cmpPass.setBindGroup(0, this.compactGroup!, [0]);
+      cmpPass.setPipeline(this.pipes.prefixBins);
+      cmpPass.dispatchWorkgroups(Math.ceil(packed.bucketCount / 64), 1, 1);
       cmpPass.setPipeline(this.pipes.prefixBuckets);
       cmpPass.dispatchWorkgroups(1, 1, 1);
       cmpPass.setPipeline(this.pipes.scatterInstances);
@@ -409,11 +409,6 @@ export class CrowdPipeline {
         if (slice.workgroups <= 0) continue;
         cmpPass.setBindGroup(0, this.compactGroup!, [i * UNIFORM_STRIDE_BYTES]);
         cmpPass.dispatchWorkgroups(slice.workgroups, 1, 1);
-      }
-      if (doSort) {
-        cmpPass.setBindGroup(0, this.compactGroup!, [0]);
-        cmpPass.setPipeline(this.pipes.sortSubBuckets);
-        cmpPass.dispatchWorkgroups(Math.ceil((packed.bucketCount * packed.sortBins) / 64), 1, 1);
       }
       cmpPass.end();
 
