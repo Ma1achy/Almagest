@@ -5,7 +5,7 @@ import { shotFlags } from '../../../../src/session/flight/shot-flags.dev.mjs';
 it('dispatches recorded weather flights and reports underground and unresolved shots', async () => {
   const calls = [];
   let closed = 0;
-  const result = await checkShots(['storm-day', 'ridge-fog', 'crab-pwn'], async flags => ({
+  const result = await checkShots(['storm-day', 'ridge-fog', 'sun-euv'], async flags => ({
     run(ask) {
       calls.push({ flags, ask });
       if (ask.name === 'frame') return { numbers: { patches: 2, things: 0 }, chosen: { ground: 2 }, late: 1, errors: [] };
@@ -18,7 +18,7 @@ it('dispatches recorded weather flights and reports underground and unresolved s
   expect(result.rows).toEqual(expect.arrayContaining([
     expect.objectContaining({ name: 'storm-day', state: 'checked', clearanceM: 400, picture: { chosen: { ground: 2 }, patches: 2, things: 0, late: 1, errors: [] } }),
     expect.objectContaining({ name: 'ridge-fog', state: 'failed', clearanceM: -1 }),
-    expect.objectContaining({ name: 'crab-pwn', state: 'unresolved', reason: expect.any(String) }),
+    expect.objectContaining({ name: 'sun-euv', state: 'unresolved', reason: expect.any(String) }),
   ]));
   expect(result.failed).toBe(true);
   expect(shotFlight(shotNamed('storm-day'), '30')).toMatchObject({ flags: { within: '30' } });

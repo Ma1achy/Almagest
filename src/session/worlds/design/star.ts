@@ -41,6 +41,10 @@ const spots = (name: string, eye: Vector3, at: Vector3, up: Vector3, fov: number
 const UP: Vector3 = [1, 0, 0], ACROSS: Vector3 = [0, 0, 1];
 // source: cloud/stars-close stars-close/sheets.py `approach`
 const EDGE = unit([1, -.02, -.016]);
+// source: cloud/compact-look-4 compact-look/web.py (`crab_far`, `crab_edge`, `crab_in`), in radii of the nebula, 1.7 parsecs
+const CAGE = 1.7, VIEWED = unit([-.55, -.95, .38]), JET = unit([.29, -.55, .78]), BESIDE = unit(cross(VIEWED, JET));
+const caged = (name: string, eye: Vector3, at: Vector3, acrossDeg: number): StarDesign =>
+  ({ name, of: { compact: 'pulsar-wind' }, in: 'parsec', eye: scale(eye, CAGE), at: scale(at, CAGE), acrossDeg, aspect: 16 / 9 });
 const sunward = (from: number): Vector3 => scale(unit([1, .2, .12]), from);
 
 // source: cloud/stars-look-3 stars-look/scenes.py, cloud/disc-volume-4 disc-volume/shots.py (VIEWS), cloud/compact-look-4 compact-look/scenes3.py (VIEWS3)
@@ -63,6 +67,9 @@ const STARS: Readonly<Record<string, StarDesign>> = {
   'star-pair-outburst': paired('Dwarf nova in outburst', 'dwarf-nova', 3, 62, -62, 38),
   'star-pair-quiet': paired('Dwarf nova between outbursts', 'dwarf-nova-quiet', 3, 62, -62, 38),
   'star-pair-polar': paired('Magnetic white dwarf with no disc', 'polar', 2.1, 72, -70, 42, [.42, 0, 0]),
+  'star-pulsar-nebula': caged('Pulsar nebula', scale(VIEWED, 4.2), [0, 0, 0], 43),
+  'star-pulsar-nebula-edge': caged('Pulsar nebula from its edge', add(scale(BESIDE, 1.02), JET, .25), add(scale(JET, .62), VIEWED, -.12), 68),
+  'star-pulsar-nebula-inside': caged('Inside a pulsar nebula', add(add(scale(VIEWED, -.3), BESIDE, .42), JET, .1), add(scale(BESIDE, -.5), JET, .18), 84),
   'hole-thin-5': disc('Thin disc from five degrees above it', 'thin', 4.5e10, 1e-4, 60, 85, 48),
   'hole-thin-30': disc('Thin disc from thirty degrees above it', 'thin', 4.5e10, 1e-4, 75, 60, 44),
   'hole-opaque-5': disc('Opaque disc from five degrees above it', 'opaque', 4.5e10, 6e-4, 60, 85, 48),
