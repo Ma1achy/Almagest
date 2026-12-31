@@ -44,7 +44,7 @@ interface Kept {
   readonly moment: Moment;
   wanted?: boolean;
   nebulae?: readonly NebulaNear[];
-  readonly asked: Set<string>;
+  readonly asked: Map<string, { readonly shows: boolean }>;
   readonly held: Map<string, Held>;
   readonly ready: Map<string, Held>;
   readonly gas: Map<string, GasGrid>;
@@ -80,18 +80,18 @@ export class GalaxyNebulae {
   ) {}
 
   get late(): string[] {
-    const late = [...this.kept].filter(([address, { asked }]) => asked.size > 0 && this.seen.has(address)).map(([address]) => address);
+    const late = [...this.kept].filter(([address, { asked }]) => this.seen.has(address) && [...asked.values()].some(({ shows }) => shows)).map(([address]) => address);
     this.seen = new Set();
     return late;
   }
 
   clear(): void { this.kept.clear(); }
 
-  private ask<T>(kept: Kept, name: string, job: keyof typeof interstellarJobs.jobs, wish: object, urgent: boolean, take: (made: T) => void): void {
+  private ask<T>(kept: Kept, name: string, job: keyof typeof interstellarJobs.jobs, wish: object, shows: boolean, take: (made: T) => void): void {
     const queue = this.jobs ?? (hasWorkers() ? existingWork() ?? work() : undefined);
     if (!queue || kept.asked.has(name)) return;
-    kept.asked.add(name);
-    heard(attemptAsync(() => queue.request<T & object>(interstellarJobs, job, wish, urgent ? 'screen' : 'nearby'),
+    kept.asked.set(name, { shows });
+    heard(attemptAsync(() => queue.request<T & object>(interstellarJobs, job, wish, shows ? 'screen' : 'nearby'),
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'nebulae', why: String(why) })).then(made => {
       kept.asked.delete(name);
       if (made.ok) take(made.value);
@@ -105,11 +105,11 @@ export class GalaxyNebulae {
     return { seed, how, address, ticks: written(moment), revision };
   }
 
-  private shapeOf(address: string, kept: Kept, { address: name, seed, atPc, radiusPc, shell }: NebulaNear, n: number): void {
+  private shapeOf(address: string, kept: Kept, { address: name, seed, atPc, radiusPc, shell }: NebulaNear, n: number, shows: boolean): void {
     if (shell) {
       if (kept.gas.has(name)) return;
       const wish: ShellGasAsk = { ...this.place(address, kept), atPc, radiusPc: shell.radiusPc };
-      return this.ask<ShellGasResult>(kept, name, 'shell-gas', wish, false, ({ result }) => { if (result.ok) kept.gas.set(name, result.value); });
+      return this.ask<ShellGasResult>(kept, name, 'shell-gas', wish, shows, ({ result }) => { if (result.ok) kept.gas.set(name, result.value); });
     }
     if (kept.held.get(name)?.n === n) return;
     const held: Held = { n }, take = (made: Pick<Held, 'map' | 'shape' | 'data' | 'filled'>) => {
@@ -120,10 +120,10 @@ export class GalaxyNebulae {
     const size = FILLED.find(filled => filled.n === n);
     if (size && radiusPc > 0 && kept.nebulae?.find(near => near.address === name)?.ionisingPhotonsPerS === undefined) {
       const wish: FilledAsk = { seed, n, m: size.m };
-      return this.ask<FilledGas>(kept, `${name}/${n}`, 'filled', wish, true, filled => take({ filled }));
+      return this.ask<FilledGas>(kept, `${name}/${n}`, 'filled', wish, shows, filled => take({ filled }));
     }
     const wish: NebulaFrontAsk = { ...this.place(address, kept), nebula: name, side: n };
-    this.ask<NebulaFrontResult>(kept, `${name}/${n}`, 'front', wish, true, ({ result }) => {
+    this.ask<NebulaFrontResult>(kept, `${name}/${n}`, 'front', wish, shows, ({ result }) => {
       if (!result.ok) return;
       const { texels, ...shape } = result.value as Mapped<FrontShape>;
       take({ map: `${name}/${n}`, shape, data: viewed(texels) });
@@ -138,9 +138,13 @@ export class GalaxyNebulae {
     });
     const least = FRONTS[1].px * .7, near = nebulae.filter(nebula => measure(nebula).radiusPx >= least), edge = focalPx / Math.hypot(focalPx, width / 2, height / 2);
     // source: OURS, the nebulae that send the eye most light get a form first, and those outside the picture last
-    const flux = ({ atPc, radiusPc, hAlphaErgPerS = 0, oIii5007ErgPerS = 0 }: NebulaNear) => {
+    const place = ({ atPc, radiusPc }: NebulaNear) => {
       const away = sub(atPc, eyePc), far = Math.max(Math.hypot(...away), radiusPc);
-      return (hAlphaErgPerS + oIii5007ErgPerS) / far ** 2 * (dot(away, ahead) + radiusPc > edge * far ? 1 : BEHIND);
+      return { far, shows: dot(away, ahead) + radiusPc > edge * far };
+    };
+    const flux = (nebula: NebulaNear) => {
+      const { hAlphaErgPerS = 0, oIii5007ErgPerS = 0 } = nebula, { far, shows } = place(nebula);
+      return (hAlphaErgPerS + oIii5007ErgPerS) / far ** 2 * (shows ? 1 : BEHIND);
     };
     const brightest = (some: NebulaNear[], most: number) => some.length <= most ? some : some.map(nebula => ({ nebula, light: flux(nebula) })).sort((a, b) => b.light - a.light).slice(0, most).map(({ nebula }) => nebula);
     const own = near.filter(({ shell }) => !shell);
@@ -149,7 +153,7 @@ export class GalaxyNebulae {
       ...mapSizes(FRONTS, brightest(own.filter(nebula => nebula.ionisingPhotonsPerS !== undefined), 42), measure).want,
       ...mapSizes(SHELLS, brightest(near.filter(({ shell }) => shell), SHELLS[0].count), measure).want,
     ]);
-    for (const [nebula, n] of want) this.shapeOf(address, kept, nebula, n);
+    for (const [nebula, n] of want) this.shapeOf(address, kept, nebula, n, place(nebula).shows);
     const wanted = new Set([...want.keys()].map(nebula => nebula.address));
     for (const name of kept.held.keys()) if (kept.held.size > FORMS_KEPT && !wanted.has(name)) { kept.held.delete(name); kept.ready.delete(name); }
     return [...want.keys()].filter(nebula => nebula.shell || kept.ready.has(nebula.address)).slice(0, NEBULAE_MOST);
@@ -160,7 +164,7 @@ export class GalaxyNebulae {
     this.seen.add(address);
     let kept = this.kept.get(address);
     if (!kept || kept.revision !== revision || eye.time - kept.moment > LASTS || kept.moment - eye.time > LASTS) {
-      kept = { revision, moment: eye.time, asked: new Set(), held: new Map(), ready: new Map(), gas: new Map(), watts: new Map() };
+      kept = { revision, moment: eye.time, asked: new Map(), held: new Map(), ready: new Map(), gas: new Map(), watts: new Map() };
       this.kept.set(address, kept);
     }
     if (shaped && !kept.nebulae && !kept.wanted) {

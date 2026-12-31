@@ -7,6 +7,10 @@ struct StarComposeConfig {
   wm2R: f32,
   wm2G: f32,
   wm2B: f32,
+  firstRow: u32,
+  round: u32,
+  rounds: u32,
+  spare: u32,
 }
 
 struct Ball {
@@ -23,6 +27,7 @@ struct Ball {
 
 struct StarView {
   focal: f32,
+  grain: f32,
   sun: u32,
   giant: u32,
   remnants: u32,
@@ -112,43 +117,36 @@ fn sc_photosphere(
   return analytic;
 }
 
-// source: rotated grid of four rays (Laine & Karras 2006), so that a hard limb covers its share of a pixel
-const SC_GAS_RAYS = array<vec2f, 4>(vec2f(-0.125, -0.375), vec2f(0.375, -0.125), vec2f(0.125, 0.375), vec2f(-0.375, 0.125));
-fn sc_gas_seen(b: Ball, p: vec2f, id: vec2u) -> GsSeen {
-  var seen = GsSeen(vec3f(0.0), vec3f(0.0), 0.0);
-  for (var i = 0u; i < 4u; i++) {
-    let at = p + SC_GAS_RAYS[i] / sc_cfg.focalPx;
-    let ray = gs_look(b, at, normalize(vec3f(at, -1.0)), true, id + vec2u(i * 193u, i * 389u));
-    seen.light += 0.25 * ray.light;
-    seen.through += 0.25 * ray.through;
-    seen.hit = max(seen.hit, ray.hit);
-  }
-  return seen;
-}
+// source: Roberts (2018), the R2 sequence, so that any count of rays lies evenly over the pixel; the first goes through its middle
+fn sc_ray_place(round: u32) -> vec2f { return fract(vec2f(0.5) + f32(round) * vec2f(0.7548776662, 0.5698402910)); }
 
 @compute @workgroup_size(8, 8, 1)
 fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
   let px = gid.x;
-  let py = gid.y;
+  let py = gid.y + sc_cfg.firstRow;
   if (px >= sc_cfg.width || py >= sc_cfg.height) { return; }
 
   let w = f32(sc_cfg.width);
   let h = f32(sc_cfg.height);
   let focal = sc_cfg.focalPx;
   let pixelIdx = py * sc_cfg.width + px;
-  let sx = f32(px) + 0.5 - 0.5 * w;
-  let sy = f32(py) + 0.5 - 0.5 * h;
+  let inside = sc_ray_place(sc_cfg.round);
+  let sx = f32(px) + inside.x - 0.5 * w;
+  let sy = f32(py) + inside.y - 0.5 * h;
+  let pixel = vec2u(px, py);
+  let id = vec2u(px + 193u * sc_cfg.round, py + 389u * sc_cfg.round);
   let pScreen = vec2f(sx / focal, -sy / focal);
   let d = normalize(vec3f(pScreen, -1.0));
   let pixelRad = 1.0 / focal;
   let fallbackWm2 = vec3f(sc_cfg.wm2R, sc_cfg.wm2G, sc_cfg.wm2B);
 
-  view = StarView(focal, 0u, 2u, (1u << 24u) | (3u << 16u) | (5u << 8u) | 4u);
+  view = StarView(focal, 1.0 / sqrt(f32(sc_cfg.rounds)), 0u, 2u, (1u << 24u) | (3u << 16u) | (5u << 8u) | 4u);
 
   var accLight = vec3f(0.0);
   var accTrans = vec3f(1.0);
   var firstDist = 0.0;
   var firstEmitter: u32 = 0u;
+  var limb = false;
 
   for (var sIdx = 0u; sIdx < sc_cfg.starCount; sIdx++) {
     if (!any(accTrans > vec3f(0.001))) { break; }
@@ -198,26 +196,26 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     var showsDisc = false;
 
     if ((flags & SC_FLAG_FEEDING) != 0u) {
-      let seen = fd_look(pScreen, d, true, gid.xy);
+      let seen = fd_look(pScreen, d, true, id);
       starLight += seen.light;
       starTrans *= vec3f(seen.through);
       if (seen.through < 0.999 || any(seen.light > vec3f(0.0))) {
         starDist = select(max(b.dist - b.radius, 1.0), seen.dist * 1000.0, seen.dist > 0.0);
       }
     } else if ((flags & SC_FLAG_NEUTRON) != 0u) {
-      let seen = ns_look(b, pScreen, d, true, gid.xy);
+      let seen = ns_look(b, pScreen, d, true, id);
       starLight += seen.light;
       starTrans *= vec3f(seen.through);
       if (seen.through < 0.999 || any(seen.light > vec3f(0.0))) {
         starDist = select(max(b.dist - b.radius, 1.0), seen.dist, seen.dist > 0.0);
       }
-      let wind = pw_look(d, gid.xy);
+      let wind = pw_look(d, id);
       if (any(wind > vec3f(0.0))) {
         starLight += starTrans * wind;
         if (starDist == 0.0) { starDist = max(b.dist - b.radius, 1.0); }
       }
     } else if ((flags & SC_FLAG_GAS) != 0u) {
-      let seen = sc_gas_seen(b, pScreen, gid.xy);
+      let seen = gs_look(b, pScreen, d, true, id);
       starLight += seen.light;
       starTrans *= seen.through;
       if (seen.hit > 0.5 || any(seen.through < vec3f(0.999)) || any(seen.light > vec3f(0.0))) {
@@ -232,14 +230,14 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
         starDist = max(b.dist - b.radius, 1.0);
       }
     } else if ((flags & SC_FLAG_CORONA_EUV) != 0u) {
-      let seen = co_look(b, d, m, sinT, cosT, pixelRad, gid.xy);
+      let seen = co_look(b, d, m, sinT, cosT, pixelRad, id);
       if (any(seen.rgb > vec3f(0.0)) || seen.w > 0.5) {
         starLight += seen.rgb;
         if (seen.w > 0.5) { starTrans = vec3f(0.0); }
         starDist = max(b.dist - b.radius, 1.0);
       }
     } else if ((flags & SC_FLAG_HALPHA) != 0u && (flags & SC_FLAG_SUN) != 0u) {
-      let seen = sc_halpha_with_over(b, d, m, sinT, cosT, pixelRad, gid.xy, sc_has_threads);
+      let seen = sc_halpha_with_over(b, d, m, sinT, cosT, pixelRad, id, sc_has_threads);
       if (any(seen.rgb > vec3f(0.0)) || seen.w > 0.5) {
         starLight += seen.rgb;
         if (seen.w > 0.5) { starTrans = vec3f(0.0); }
@@ -248,7 +246,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     } else {
       var whiteOccluded = false;
       if ((flags & SC_FLAG_CORONA_WHITE) != 0u) {
-        let coW = co_white(b, d, m, sinT, cosT, gid.xy);
+        let coW = co_white(b, d, m, sinT, cosT, id);
         if (coW.w >= 0.0) {
           starLight += coW.rgb;
           if (any(coW.rgb > vec3f(0.0))) { starDist = max(b.dist - b.radius, 1.0); }
@@ -308,6 +306,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
         }
         if (discCov > 0.0) {
           showsDisc = true;
+          limb = true;
           if ((flags & SC_FLAG_STAR_LIFE) != 0u) {
             discLight = sc_apply_star_life(discLight, b, d, hitNormal, hitMu, flags, h3.xyz, h4.xyz, h5.xyz, h8, h9, h10, h11, h12);
           }
@@ -326,7 +325,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     }
 
     if ((flags & SC_FLAG_STAR_LIFE) != 0u && sc_has_threads) {
-      let arc = bitcast<vec4f>(textureLoad(hole_seen, gid.xy, 0));
+      let arc = bitcast<vec4f>(textureLoad(hole_seen, pixel, 0));
       let arcShadow = exp(-min(max(arc.w, 0.0), 40.0) * vec3f(h12.y, h12.z, h12.w));
       starLight = starLight * arcShadow + arc.rgb;
       starTrans *= arcShadow;
@@ -336,7 +335,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     }
 
     if ((flags & SC_FLAG_NOVA_SHELL) != 0u && sc_has_threads) {
-      let g = bitcast<vec4f>(textureLoad(hole_seen, gid.xy, 0));
+      let g = bitcast<vec4f>(textureLoad(hole_seen, pixel, 0));
       if (g.w > 0.5) {
         let shellLight = g.rgb * exp2(g.w);
         if (any(shellLight > vec3f(0.0))) {
@@ -347,10 +346,10 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     }
 
     if ((flags & SC_FLAG_PULSAR_WEB) != 0u) {
-      let web = sc_pulsar_web(d, b, h13, h14, h15, gid.xy);
+      let web = sc_pulsar_web(d, b, h13, h14, h15, id);
       var webLight = web.rgb;
       if (sc_has_threads) {
-        let g = bitcast<vec4f>(textureLoad(hole_seen, gid.xy, 0));
+        let g = bitcast<vec4f>(textureLoad(hole_seen, pixel, 0));
         if (g.w > 0.5) {
           webLight += g.rgb * exp2(g.w);
         }
@@ -378,16 +377,20 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
     }
   }
 
+  // source: OURS, the picture gives an opaque hit its own light in its own pixel at once and gathers the rest from the rays round it, so a limb keeps its covered share of light and hides the faint sky behind that one pixel
+  if (limb) { accTrans = vec3f(0.0); }
+
   let outBase = 4u * pixelIdx;
-  if (firstDist > 0.0) {
-    star_hits[outBase + 0u] = vec4f(firstDist, 0.0, 0.0, bitcast<f32>(firstEmitter));
-    star_hits[outBase + 1u] = vec4f(accLight, bitcast<f32>(0u));
-    star_hits[outBase + 2u] = vec4f(0.0, 0.0, 0.0, 0.0);
-    star_hits[outBase + 3u] = vec4f(accTrans, 0.0);
-  } else {
-    star_hits[outBase + 0u] = vec4f(0.0, 0.0, 0.0, 0.0);
-    star_hits[outBase + 1u] = vec4f(0.0, 0.0, 0.0, 0.0);
-    star_hits[outBase + 2u] = vec4f(0.0, 0.0, 0.0, 0.0);
-    star_hits[outBase + 3u] = vec4f(1.0, 1.0, 1.0, 0.0);
+  let share = 1.0 / f32(sc_cfg.round + 1u);
+  var place = vec4f(firstDist, 0.0, 0.0, bitcast<f32>(firstEmitter));
+  if (sc_cfg.round > 0u) {
+    let held = star_hits[outBase];
+    if (firstDist == 0.0 || (held.x > 0.0 && held.x < firstDist)) { place = held; }
+    accLight = mix(star_hits[outBase + 1u].rgb, accLight, share);
+    accTrans = select(mix(star_hits[outBase + 3u].rgb, accTrans, share), vec3f(0.0), limb || star_hits[outBase + 3u].w > 0.0);
   }
+  star_hits[outBase] = place;
+  star_hits[outBase + 1u] = vec4f(accLight, 0.0);
+  star_hits[outBase + 2u] = vec4f(0.0);
+  star_hits[outBase + 3u] = vec4f(accTrans, select(0.0, 1.0, limb));
 }

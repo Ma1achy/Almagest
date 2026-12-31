@@ -122,28 +122,28 @@ fn airWaveGlitter(w: AirWaves, v: vec3f, s: vec3f, n: vec3f) -> f32 {
 }
 
 fn airGround(base: u32, sea: bool, p: vec3f, d: vec3f, foot: f32, jit: f32) -> vec4f {
-  let r = airWord(base + AIR_H_RADIUS_KM);
+  let r = airHead(base, AIR_H_RADIUS_KM);
   let soil = airGroundSoil(base, sea, p);
   let u = airUp(p, r);
   let p1 = p + u * (5e-3 + 0.02 * foot);
   let q = airArc(p1, r);
   let v = -d;
-  let sunCount = airU32(base + AIR_H_SUN_COUNT);
-  let scatCount = airU32(base + AIR_H_SCAT_COUNT);
-  let sunBase = base + airU32(base + AIR_H_OFF_SUNS);
-  let hasSolved = airU32(base + AIR_H_HAS_SOLVED) != 0u;
+  let sunCount = airHeadU32(base, AIR_H_SUN_COUNT);
+  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
+  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
+  let hasSolved = airHeadU32(base, AIR_H_HAS_SOLVED) != 0u;
   var fDrop = 0.0;
   var fIce = 0.0;
   var fRain = 0.0;
   if (hasSolved) {
-    let phaseBase = base + airU32(base + AIR_H_OFF_PHASES);
+    let phaseBase = base + airHeadU32(base, AIR_H_OFF_PHASES);
     fDrop = airV4(phaseBase + scatCount * AIR_PHASE_WORDS + 4u).y;
     fIce = airV4(phaseBase + (scatCount + 1u) * AIR_PHASE_WORDS + 4u).y;
     fRain = airV4(phaseBase + (scatCount + 3u) * AIR_PHASE_WORDS + 4u).y;
   }
   var waves = AirWaves(0.0, 0.0, 0.037, 0.037, 1.0, vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), soil.normal);
   if (soil.wet != 0u) {
-    waves = airWavesAt(airArc(p, r), d, soil.normal, foot, airWord(base + AIR_H_WAVES));
+    waves = airWavesAt(airArc(p, r), d, soil.normal, foot, airHead(base, AIR_H_WAVES));
   }
   var direct = vec4f(0.0);
   var diffuse = vec4f(0.0);
@@ -186,8 +186,8 @@ fn airGround(base: u32, sea: bool, p: vec3f, d: vec3f, foot: f32, jit: f32) -> v
   var fs = 0.0;
   if (soil.wet != 0u) {
     let sig = sqrt(waves.left * 0.5);
-    let useDome = soil.normal.z > 0.999 && airU32(base + AIR_H_HAS_DOME) != 0u;
-    let domeOff = base + airU32(base + AIR_H_OFF_DOME);
+    let useDome = soil.normal.z > 0.999 && airHeadU32(base, AIR_H_HAS_DOME) != 0u;
+    let domeOff = base + airHeadU32(base, AIR_H_OFF_DOME);
     let qPos = vec3f(-1.7320508, 0.0, 1.7320508);
     let qWts = vec3f(1.0 / 6.0, 2.0 / 3.0, 1.0 / 6.0);
     var back = vec4f(0.0);
