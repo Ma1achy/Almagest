@@ -182,6 +182,7 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
   for (const [q, tree] of place.sheds.entries()) yield* put(LITTER + q, `${place.autumn > 0.3 ? 'fallen' : 'litter'}-${tree}` as PlantId, fallen.filter(s => s.tree === tree), late);
 }
 
+const OUTLINE = 72;
 const hangs = (id: PlantId) => PLANT[id].low < -1;
 const OUTLINES = new Map<string, HerbForm>();
 const outlineOf = (plant: PlantId, form: number): HerbForm => { const key = plant + form; let one = OUTLINES.get(key); if (!one) OUTLINES.set(key, one = { plant, form }); return one; };
@@ -211,10 +212,11 @@ export const herb = worldKind({
   grows: { of: (b, one) => one ? { from: outlineOf(b.plant, one.form % FORMS), size: one.size, turn: one.turn } : null, grow: skeletonOf },
   distributed: true,
   ...meshLevels<Bed, { plant: PlantId }>({
-    version: 'herb-3', of: keyOf, scale: b => b.largest ?? 1, start: [{ corners: [24] }],
-    featureM: (b, l) => PLANT[b.plant].reach / 4 ** l,
-    meshes: [{ names: FAR.map((_, i) => 'mesh' + (i + 1)), estimateMs: 200,
-      make: (b, l) => library(b.plant, FAR[l - 1]!), compare: (a, b) => compareShoots(a, b, true) }],
+    version: 'herb-4', of: keyOf, scale: b => b.largest ?? 1, start: [{ corners: [24] }],
+    // source: OURS, eight triangles stand for a plant within a fifth of its reach, its leaves by their outlines within a tenth
+    featureM: (b, l) => PLANT[b.plant].reach * (l ? 0.4 / 4 ** l : 0.2),
+    meshes: [{ names: ['outline', ...FAR.map((_, i) => 'mesh' + (i + 1))], estimateMs: 200,
+      make: (b, l) => l === 1 ? library(b.plant, FAR[0], OUTLINE) : library(b.plant, FAR[l - 2]!), compare: (a, b) => compareShoots(a, b, true) }],
   }),
   row: { fixed: { seen: 'f32', begins: 'f32', high: 'f32', across: 'f32', flower: 'u32', a: 'material', b: 'material', c: 'material', d: 'material', a2: 'material', b2: 'material', c2: 'material', d2: 'material' } },
   fixed: (b: Bed) => { const p = PLANT[b.plant], high = hangs(b.plant) ? p.low : Math.max(p.high, 0.02); return { seen: b.seenM, begins: b.fromM, high, across: high < 0 ? Math.min(0.03 * -high, 0.5) : Math.min(0.5 * p.reach, 0.35, 1.9 * Math.sqrt(Math.max(0, p.reach ** 2 - 0.96 * high ** 2))), flower: flowerOf(b.plant), ...matterOf(b.plant, b.autumn) } as never; },
