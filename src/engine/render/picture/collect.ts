@@ -25,7 +25,7 @@ import { LightScene, type PackedFramePointBatch } from './contract';
 import { GalaxyColours, type Observed } from '../volume/galaxies/part-colour';
 import { galaxyScene, packNebulaPoints, type MarchFrom } from './galaxy';
 import type { NebulaPoints } from '../volume/nebulae/points';
-import type { MadeSheet } from '../volume/nebulae/sheet.gpu';
+import type { MadeMap } from '../volume/nebulae/maps.gpu';
 import { sight } from './projection';
 import { addSceneToPicture } from './reference';
 import { Picture } from './target';
@@ -65,7 +65,7 @@ export class Collector {
   private starCache?: CachedStars;
   private channelRead?: { bands: FrameLight['bands']; revision: number; answer: Answer<Channels> };
   private readonly pointCache = new BoundedMap<string, PackedFramePointBatch>(16);
-  sheets?: { readonly revision: number; of(address: string): MadeSheet | undefined };
+  sheets?: { readonly revision: number; of(address: string): MadeMap | undefined };
   private passes = 0;
 
   private observed(): Observed {

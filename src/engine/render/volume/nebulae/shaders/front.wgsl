@@ -7,11 +7,29 @@ const HII_ANGLE: f32 = 0.028;
 // source: measured against 4000 knots, 1.4 % rms of the peak without jitter; e0d9805e3 took 0.6 and 1.5 pixels and jittered
 const HII_STRIDE: f32 = 0.4;
 const HII_STEP_PX: f32 = 0.4;
-const HII_KNOTS: u32 = 96u;
+const HII_KNOTS: u32 = 128u;
+// source: cloud/pillars tools/nebular/craft/march.ts, no step longer than .15 of what is lit; here half, since the light carries the gas's own detail
+const HII_DEEP: f32 = 0.03;
 const HII_KNOT_WALL: f32 = 6.0;
 
 struct HiiMap { off: u32, base: u32, width: u32, n: f32, stir: u32, eddies: f32, phase: vec3f, radius_pc: f32, widest: f32 }
 struct HiiKnot { r: f32, front: f32, k: f32, w: f32, used: f32, soft: f32, swept: f32, wall: f32, closed: f32, eddy: f32, lean: f32 }
+// source: cloud/pillars tools/nebular/craft/march.ts: a clump holds the front back by .8 of a patch for each e-fold it stands over the gas round it, and gas shines as its density to the .4, whose mean falls to .55 where 12 pc are resolved
+const HII_LAG: f32 = 0.8;
+const HII_CLUMP: f32 = 0.35;
+const HII_SHINE: f32 = 0.4;
+const HII_SHINE_LEAST: f32 = 0.55;
+const HII_SHINE_PC: f32 = 12.0;
+struct HiiGas { clump: f32, shine: f32, grain: f32 }
+fn hii_shine_mean(wide_pc: f32) -> f32 { return HII_SHINE_LEAST + (1.0 - HII_SHINE_LEAST) * wide_pc / (wide_pc + HII_SHINE_PC); }
+fn hii_gas(m: HiiMap, off: u32, p: vec3f, wide: f32, around: f32) -> HiiGas {
+  let unit = neb_row(off, NEBULA_SIZE).x;
+  let patch_wide = max(hii_patch(m) * length(p), wide);
+  let gas = neb_gas(neb_row(off, NEBULA_PLACE).xyz + p * unit, wide * unit, patch_wide * unit);
+  let over = gas.x / gas.y;
+  return HiiGas(clamp(HII_CLUMP * (1.0 - wide / patch_wide) + log(over), -2.0, 2.0),
+    pow(gas.x / around, HII_SHINE) * hii_shine_mean(m.radius_pc) / hii_shine_mean(wide * m.radius_pc), clamp(over, 0.2, 4.0));
+}
 struct HiiTexel { a: vec4f, b: vec4f }
 
 fn hii_map(off: u32) -> HiiMap {
@@ -159,7 +177,7 @@ fn hii_far(m: HiiMap, r: f32, x: f32, knot: HiiKnot, held: bool, px: f32) -> f32
   let free = HII_STRIDE * gap / (c + max(knot.lean, 1.0) * sqrt(1.0 - c * c));
   let base = max(HII_STEP_PX * px, select(0.5, 0.25, gap <= 0.0) * hii_patch(m) * r);
   let hollow = select(1e30, max(0.5 * abs(knot.r - knot.w * knot.front), 0.12 * knot.w * knot.front), held && knot.w > 0.02);
-  return min(max(base, min(free, hollow)), 0.1 * reach);
+  return min(max(base, min(free, hollow)), max(HII_DEEP * reach, base));
 }
 
 fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
@@ -181,14 +199,16 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
   let dust = neb_row(off, NEBULA_GRAINS).xyz;
   let scatters = neb_row(off, NEBULA_SCATTERS);
   let all = neb_colour(off, vec4f(1.0));
+  let around = neb_gas(neb_row(off, NEBULA_PLACE).xyz, size.x, size.x).x;
   var t = from_t;
   var A = hii_knot(m, oc + t * d, max(t, 0.0) * pixel);
+  var gasA = hii_gas(m, off, oc + t * d, max(t * pixel, 0.35 * HII_DEEP * reach), around);
   for (var step = 1u; step <= HII_KNOTS && t < to_t; step++) {
     let px = max(t, 0.0) * pixel;
     let p0 = oc + t * d;
     var go = hii_far(m, A.r, dot(p0, d), A, true, px);
     go = max(go, (to_t - t) / f32(HII_KNOTS + 1u - step) * clamp((f32(step) - HII_KNOT_WALL) / (f32(HII_KNOTS) - HII_KNOT_WALL), 0.0, 1.0));
-    let u = min(to_t, t + go);
+    let u = min(to_t, t + go * select(1.0, 0.1 + 0.9 * neb_draw, step == 1u));
     let p1 = oc + u * d;
     let B = hii_knot(m, p1, px);
     let ds = u - t;
@@ -202,8 +222,10 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let a = 0.5 * (A.soft + B.soft);
     let k = K / R;
     let D = R * (1.0 - w);
-    let d0 = A.front - A.r;
-    let d1 = B.front - B.r;
+    let gasB = hii_gas(m, off, p1, max(px, 0.5 * ds), around);
+    let lag = HII_LAG * hii_patch(m) * R;
+    let d0 = A.front - A.r - lag * gasA.clump;
+    let d1 = B.front - B.r - lag * gasB.clump;
     let dd = d1 - d0;
     let dm = 0.5 * (d0 + d1);
     let V = max(hii_volume(K, w), 1e-5);
@@ -211,8 +233,8 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let used = 0.5 * (A.used + B.used);
     let J = used / (12.566371 * (R * R * R * V + 2.0 * a * a * R * hii_depth(K, w)));
     let fold = 0.3 * w * R;
-    let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * A.eddy, d1 - D - fold * B.eddy, k, a);
-    let glow = window * max(glow0, 0.0) * J;
+    let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * gasA.clump, d1 - D - fold * gasB.clump, k, a);
+    let glow = window * max(glow0, 0.0) * J * 0.5 * (gasA.shine + gasB.shine);
     let at = min(u32((0.5 * (t + u) - from_t) / piece), NEB_PIECES - 1u);
     let share = ds / piece;
     if (glow > 0.0) {
@@ -226,7 +248,7 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let x1 = exp(min(d1, 0.0) / W);
     var wall = select(0.0, exp(dm / W), dm < 0.0);
     if (abs(dd) >= 0.02 * W) { wall = (W * (x1 - x0)) / dd; }
-    wall *= bound * nw;
+    wall *= bound * nw * 0.5 * (gasA.grain + gasB.grain);
     if (wall > 0.0) {
       let through = nw * W * (1.0 - exp(min(dm, 0.0) / W));
       let mu = dot(middle / rs, -d);
@@ -237,6 +259,7 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     }
     t = u;
     A = B;
+    gasA = gasB;
   }
   return lit;
 }

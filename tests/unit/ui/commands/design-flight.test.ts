@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { broken } from '../../../../src/core/result';
+import { isUniverse } from '../../../../src/core/random/universe';
 import { groundDesignNames } from '../../../../src/session/worlds/design/ground';
+import { starDesignNames } from '../../../../src/session/worlds/design/star';
 import { flightTarget } from '../../../../src/session/flight/address';
 import { LAND_VIEWS } from '../../../../src/kinds/land/planet/land/views';
 import { NONE } from '../../../../src/universe/common';
@@ -29,12 +31,29 @@ it('gives each supplied reference picture a source and a resolved address or mis
   const records: Readonly<Record<string, { address: string | null; old: string; source?: string; reason?: string; seed: number | null }>> = shots;
   const { designNamed } = await import('../../../../src/session/worlds/design');
   const supplied = Object.entries(records).filter(([, shot]) => shot.source !== undefined);
-  expect(supplied).toHaveLength(36);
+  expect(supplied).toHaveLength(62);
   for (const [name, shot] of supplied) {
-    expect(shot.old, name).toBe(name + '.png');
+    expect(name + '/', name).toContain(shot.old.replace(/\.(png|jpg)$/, '/'));
     if (shot.reason) continue;
     const galaxy = shot.address?.split('>')[0] ?? '';
     expect(designNamed(galaxy), name).toMatchObject({ address: shot.address, seed: shot.seed });
+  }
+});
+
+it('asks every shot for a universe that exists', async () => {
+  const { default: shots } = await import('../../../../src/session/flight/shots.json');
+  const asked = Object.entries(shots).filter(([, shot]) => !('reason' in shot) && shot.seed !== null);
+  expect(asked.filter(([, shot]) => !isUniverse(shot.seed)).map(([name]) => name)).toEqual([]);
+});
+
+it('opens every star design at the eye of its original', async () => {
+  const take: Parameters<typeof flightTarget>[0] = face => broken('A design must open without catalogue face ' + face);
+  const { designNamed } = await import('../../../../src/session/worlds/design');
+  for (const name of starDesignNames) {
+    const opened = await flightTarget(take, { seed: 1, how: NONE }, { address: name, moment: 0n });
+    expect(opened, name).toMatchObject({ ok: true, value: { kind: 'system', galaxy: name, body: 'A' } });
+    const { scene, body } = designNamed(name)!, star = scene.spheres.find(sphere => sphere.id === body)!;
+    expect(Math.hypot(...star.position.map((x, axis) => x - scene.look!.eye[axis]!)), name).toBeGreaterThan(star.radiusM);
   }
 });
 

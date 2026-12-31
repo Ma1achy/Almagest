@@ -3,8 +3,8 @@ import reference from './peoples.json';
 import { expect, it } from 'vitest';
 import { animalsOf } from '../../../../../../src/makers/life/alien/species/animals';
 import { FOLK_PLACES, PEOPLE_PLACES, alienScene, type AlienId } from '../../../../../../src/makers/life/alien/sites/index';
-import { ALIEN_SYSTEMS } from '../../../../../../src/ui/search/alien-systems';
-import { alienWorld } from '../../../../../../src/ui/search/alien-worlds';
+import { ALIEN_SYSTEMS } from '../../../../../../src/session/worlds/design/alien-systems';
+import { alienWorld } from '../../../../../../src/session/worlds/design/alien-worlds';
 import type { Scene } from '../../../../../../src/makers/life/alien/living-ground/kit.ts';
 
 // source: cloud/other-peoples f08aa4ddc, cloud/studio-peoples 5d73eeda0, 25 December 2026.

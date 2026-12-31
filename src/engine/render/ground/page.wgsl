@@ -140,6 +140,7 @@ fn alongRay(vertex: SurfaceVertex, movedM: f32) -> SurfaceVertex {
     p.fields = vec4f(here.y, p.fields.y, here.z, here.w);
     pageSlope2 = here.x * here.x;
   }
+  if ((pages[p.page].soils & 0x40000000u) != 0u) { p.fields.y = pageKelvin(p.page, p.pageUV, length(p.toEyeM)); }
   return p;
 }
 

@@ -3,14 +3,15 @@ import type { Made } from '../../shared/records/things';
 import type { Mesh, Vector3 } from './kit';
 
 type UnitShare = number;
-export const CORNER = 5, HEAD_WORDS = 8;
+export const CORNER = 6, HEAD_WORDS = 8;
+const snorm = (x: number) => Math.round(Math.min(Math.max(x, -1), 1) * 32767) & 0xffff;
 const bytes = (a: number, b: number, c: number, d: number) =>
   [a, b, c, d].reduce((w, x, i) => w | Math.round(Math.min(Math.max(x, 0), 1) * 255) << 8 * i, 0) >>> 0;
 export function corners(m: Mesh, four: (i: number) => readonly [UnitShare, UnitShare, UnitShare, UnitShare]): Uint32Array<ArrayBuffer> {
   const w = new Uint32Array(m.nv * CORNER), f = new Float32Array(w.buffer);
   for (let i = 0; i < m.nv; i++) {
     const o = i * CORNER, n = [m.q.a[3 * i]!, m.q.a[3 * i + 1]!, m.q.a[3 * i + 2]!] as Vector3, l = Math.hypot(...n);
-    f.set(m.p.a.subarray(3 * i, 3 * i + 3), o); w[o + 3] = packNormal(l > 1e-9 ? n : [0, 0, 1]); w[o + 4] = bytes(...four(i));
+    f.set(m.p.a.subarray(3 * i, 3 * i + 3), o); w[o + 3] = packNormal(l > 1e-9 ? n : [0, 0, 1]); w[o + 4] = bytes(...four(i)); w[o + 5] = (snorm(m.t.a[3 * i]!) | snorm(m.t.a[3 * i + 1]!) << 16) >>> 0;
   }
   return w;
 }
