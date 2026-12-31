@@ -1,5 +1,5 @@
 // source: cloud/studio-life d31d98f8d life-core/accrete.ts
-import { Mesh, Rand, TAU, type Vector3, add, basis, clamp, cross, dot, len, mad, mix, noise, sat, scale, smooth, sub, unit } from '../living-ground/kit.ts';
+import { Mesh, Rand, TAU, type Vector3, add, basis, clamp, cross, dot, len, mad, mix, noise, scale, smooth, sub, unit } from '../living-ground/kit.ts';
 type UnitShare = number;
 type Radians = number;
 type Kelvin = number;
@@ -38,4 +38,3 @@ export function pipe(M: Mesh, pts: Vector3[], wide: (f: number) => number, d: Pi
   if (o.core !== undefined) { const b = o.coreAt ?? 0.4; pipe(M, rows.slice(1, -1).map(r => r.p), f => wide(f) * b, { sides: 0, flat: d.flat, hollow: 0, point: 0, film: d.film }, { mat: o.core, level: o.level * 0.7 }, heat, film, sd + 5); }
 }
 export function blob(M: Mesh, c: Vector3, r: number, mat: number, t: Vector3 = [0, 0, 1], long = 1, T = 0, k = 7, bump = 0, sd = 0, col: Vector3 = [1, 1, 1]): void { const [x, y] = basis(t), b = M.nv, m = Math.max(4, k), n = 2 * m, P = (j: number, i: number): Vector3 => { const th = Math.PI * j / m, a = TAU * i / n, d: Vector3 = add(add(scale(x, Math.sin(th) * Math.cos(a)), scale(y, Math.sin(th) * Math.sin(a))), scale(t, long * Math.cos(th))); return mad(c, d, r * (1 + (bump ? bump * noise(d[0] * 1.7 + sd, d[1] * 1.7, d[2] * 1.7, 3) : 0))); }; for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const p = P(j, i % n), nn = bump ? (() => { const g = cross(sub(P(j, i + 0.3), P(j, i - 0.3)), sub(P(Math.min(m, j + 0.3), i), P(Math.max(0, j - 0.3), i))), l = len(g); return l > 1e-20 ? unit(dot(g, sub(p, c)) < 0 ? scale(g, -1) : g) : unit(sub(p, c)); })() : unit(add(add(scale(x, dot(sub(p, c), x)), scale(y, dot(sub(p, c), y))), scale(t, dot(sub(p, c), t) / (long * long)))); M.vert(p, nn, T, 0, col, 1); } for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const o = b + j * (n + 1) + i; if (j > 0) M.tri(o, o + n + 1, o + 1, mat); if (j < m - 1) M.tri(o + 1, o + n + 1, o + n + 2, mat); } }
-export { sat };

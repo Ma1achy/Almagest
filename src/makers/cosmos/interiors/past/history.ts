@@ -63,8 +63,16 @@ export async function worldPast(asked: PastAsked, spaceAt: SpaceAt): Promise<Res
   const budget = budgetOf(asked);
   if (!budget) return failed({ kind: 'no-orbit' });
   const space = await spaceThrough(spaceAt, budget.todayGyr);
-  if (!space.ok) return space;
-  const made = settled(budget, space.value);
+  return space.ok ? pastWithin(budget, space.value) : space;
+}
+
+export function pastThrough(asked: PastAsked, space: SpaceThen): Result<WorldPast, PastFault> {
+  const budget = budgetOf(asked);
+  return budget ? pastWithin(budget, space) : failed({ kind: 'no-orbit' });
+}
+
+function pastWithin(budget: Budget, space: SpaceThen): Result<WorldPast, PastFault> {
+  const made = settled(budget, space);
   if (!made.ok) return made;
   const { ladder, today } = made.value, todayGyr = budget.todayGyr, gone = budget.gone;
 

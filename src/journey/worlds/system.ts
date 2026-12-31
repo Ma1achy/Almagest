@@ -3,7 +3,7 @@ import { cos, sin } from '../../core/math/det';
 import { rate, phase, type Moment, type Rate } from '../../universe/time/clock';
 import { stateAtTurn } from '../../core/physics/orbits/ellipse';
 import { axes, type State } from '../../core/physics/orbits/conic';
-import { add, across, cross, len, scale, TAU, unit, type Vector3 } from '../../core/math/vec';
+import { add, across, cross, scale, TAU, unit, type Vector3 } from '../../core/math/vec';
 
 type Metres = number;
 type Seconds = number;
@@ -76,4 +76,3 @@ export class System {
   }
   clear(id: string, air = true) { const w = this.get(id); return w.radius + Math.max(w.relief ?? 0, air ? w.air?.top ?? 0 : 0); }
 }
-export const distance = (sys: System, a: string, b: string, t: number) => len(sys.from(a, b, t).r);

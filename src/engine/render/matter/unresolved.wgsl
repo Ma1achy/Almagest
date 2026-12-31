@@ -1,9 +1,5 @@
-// source: the largest feature a recipe draws, in metres. A pixel wider than that holds only its average.
-// source: unresolved.test.ts, films and exposure flags change the average by up to 28 percent, so such a recipe has no width at which this law holds.
-const ALWAYS_RESOLVED_M = 1e9;
 fn largestFeatureM(r: MaterialRow) -> f32 {
-  let rippleM = r.own[4] * f32(r.family == LOOSE_BED);
-  return ALWAYS_RESOLVED_M * f32(r.film != NO_ROW) + ALWAYS_RESOLVED_M * f32(r.flags) + max(max(r.relief, rippleM), max(max(r.piece.x, r.piece.y), max(r.piece.z, r.piece.w)));
+  return largest_feature(r.film != NO_ROW || r.flags != 0u, r.relief, r.own[4] * f32(r.family == LOOSE_BED), r.piece.x, r.piece.y, r.piece.z, r.piece.w);
 }
 fn mat_unresolved(source: MaterialRow, pointM: vec3f, n: vec3f, fp: f32) -> Matter {
   let r = arranged(source, pointM, fp); var m = matter_of(r, n);

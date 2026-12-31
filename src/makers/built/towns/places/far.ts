@@ -1,5 +1,5 @@
 // source: cloud/buildings 18d744f11 living-places/far.ts
-import { type Part, Scene, UNIT, type Vector3, hash4, noise, smooth } from '../ground/kit.ts';
+import { type Part, Scene, type Vector3, hash4, noise } from '../ground/kit.ts';
 import type { Stem } from '../../../life/flora/places/place';
 import { ready, type Kit, type Look } from '../../../life/flora/growth/tree';
 import { crown } from '../ground/crown';
@@ -18,4 +18,3 @@ export function tiles(sc: Scene, L: Land, r: Recipe, o: { eye: Vector3; dir: num
       sc.put(t.id, [C, -S, 0, x, S, C, 0, y, gx * C + gy * S, -gx * S + gy * C, 1, z - (o.below ?? 0.3)], [tone * yl, tone, tone / yl]); n++; out.trees += t.n; } out.sides.push([side, a, b]); out.count += n; }
   return out;
 }
-export { UNIT, smooth };

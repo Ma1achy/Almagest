@@ -8,6 +8,7 @@ import { succeeded } from '../../../../src/core/result';
 import { systemAt } from '../../../../src/universe/births/face';
 import { placeKey } from '../../../../src/universe/address/place-key';
 import { YEAR_STEPS } from '../../../../src/universe/time/clock';
+import { elapsedGyr } from '../../../../src/universe/time/now';
 import { valueOf } from '../../names/value';
 
 it('reads an aged planet and its interior and magnetic field through the same birth face', async () => {
@@ -21,7 +22,7 @@ it('reads an aged planet and its interior and magnetic field through the same bi
   const provider: Plug = {
     id: 'test-births', name: 'Test births', ticket: 'test',
     gives: { births: { open: async () => ({
-      of: async asked => succeeded({ ...at.value, moment: asked.moment, ageMyr: asked.moment === 0n ? 4600 : 5600 }),
+      of: async asked => succeeded({ ...at.value, moment: asked.moment, ageMyr: 4600 + 1000 * elapsedGyr(asked.moment) }),
     }) } },
   };
   const read = facesFor([provider, plug, histories], { seed: spec.seed, how: NONE })({
@@ -63,7 +64,7 @@ it('reads an aged planet and its interior and magnetic field through the same bi
     radiusM: solid.radius,
     land: { seed: expect.any(Number) },
     weathering: { p: dated.airPa, T: dated.warmthK, age: 5.6e9, heat: dated.heatWm2 },
-    past: { now: dated },
+    past: { now: { ...dated, fieldT: expect.closeTo(dated.fieldT, 15) } },
   });
   expect(ground.value.at({ direction: [1, 0, 0], cellM: 1000 })).toMatchObject({ ok: true, value: { heatWm2: expect.any(Number) } });
   expect(ground.value.at({ direction: [0, 0, 0], cellM: 1000 })).toMatchObject({ ok: false, error: { kind: 'outside-law' } });

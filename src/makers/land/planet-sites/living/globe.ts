@@ -9,7 +9,7 @@ import { direction } from '../../../../core/math/geometry/cube';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../terrain/noise';
 import { warmthAcross, warmthFromAfar, type WarmthFromAfar, buildWorldClimateSteps, gridOf, climateRecordFromPlanet, type FinerMaps, type WorldClimate } from '../../climate';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { wet, type Planet } from './record';
+import { wet, type Planet, type PlanetSort } from './record';
 import { crustOf, smoothAt, ventsNear, volcano, type Crust } from './crust';
 import { balance, settle, type Basins, type Nodes } from './basins';
 import type { RiverRouting } from '../../waters/rivers/runoff';
@@ -89,24 +89,28 @@ export interface Globe {
 export const BIN_SIDE = 64;
 export const finerClimate = (g: Globe, d: Vector3): FinerMaps => ({ seaLevelKelvin: readAt(g.warmth, g.climateSide ?? CLIMATE_SIDE, d), annualRainMYr: readAt(g.rain, g.climateSide ?? CLIMATE_SIDE, d) });
 
-const afar = new WeakMap<Planet, WarmthFromAfar>();
-function bandsOf(p: Planet): WarmthFromAfar {
+const afar = new WeakMap<PlanetSort, WarmthFromAfar>();
+function bandsOf(p: PlanetSort): WarmthFromAfar {
   const had = afar.get(p);
   if (had) return had;
   const made = warmthFromAfar(climateRecordFromPlanet(p, 6.371e6, { lapseKM: lapse(p), hasWater: wet(p) }), p.warmth);
   afar.set(p, made);
   return made;
 }
-export const level = (p: Planet, sin: number): number => warmthAcross(bandsOf(p), sin);
+export const level = (p: PlanetSort, sin: number): number => warmthAcross(bandsOf(p), sin);
 const starUp = (d: Vector3) => d[0];
 export const daylight = (p: Planet, d: Vector3): number => p.still ? smooth(-0.03, 0.1, starUp(d)) : 1;
-export const levelAt = (p: Planet, d: Vector3): number => level(p, p.still ? starUp(d) : d[2]);
-export const lapse = (p: Planet) => 0.0065 * p.gravity / 9.81 * (p.gases.h2 ? 0.3 : 1);
+export const levelAt = (p: PlanetSort, d: Vector3): number => level(p, p.still ? starUp(d) : d[2]);
+export const lapse = (p: PlanetSort) => 0.0065 * p.gravity / 9.81 * (p.gases.h2 ? 0.3 : 1);
 export const cellEdge = (p: Planet) => hadleyEdgeRad(2 * Math.PI / p.day);
 
 export { eastOf };
 
 export function globe(p: Planet, radiusM: number, keepRouting = false): Globe { return atOnce(globeSteps(p, radiusM, keepRouting)); }
+
+const toldShore = (p: Planet, shore: number, h: Float32Array, side: number) =>
+  tape?.step('globe: plates and shore', { water: p.water, seed: p.seed }, { shore, height: h }, { kind: 'faces', side: side + 1, values: h.slice() });
+const toldWaters = (p: Planet, water: { rivers: Float32Array; lakes: Float32Array }) => tape?.step('globe: rivers and lakes', { rivers: p.rivers !== false }, water);
 
 function* continents(p: Planet, side: number) {
   const n1 = NODES(side), h = new Float32Array(n1), dirs = new Float32Array(3 * n1), all = new Float32Array(n1), parts: Large[] = new Array(n1);
@@ -121,7 +125,7 @@ function* continents(p: Planet, side: number) {
   let shore = p.outlines ? 0 : all[by[0]!]! - 1, run = 0;
   if (!p.outlines) for (const i of by) { run += area(i); if (run > p.water * whole) break; shore = all[i]!; }
   for (let i = 0; i < n1; i++) h[i] = broad(parts[i]!, shore, p);
-  tape?.step('globe: plates and shore', { water: p.water, seed: p.seed }, { shore, height: h }, { kind: 'faces', side: side + 1, values: h.slice() });
+  toldShore(p, shore, h, side);
   yield;
   return { shore, h, dirs, side };
 }
@@ -136,6 +140,7 @@ function* plates(p: Planet, radiusM: number, side: number, crust: Crust) {
     deep[i] = readAt(crust.thickKm, crust.n, d);
     if ((i + 1) % (NODES(side) / 6) === 0) yield;
   }
+  toldShore(p, 0, h, side);
   return { shore: 0, crust, h, dirs, deep, side };
 }
 
@@ -169,14 +174,14 @@ export function* globeSteps(p: Planet, radiusM: number, keepRouting = false): Ge
     const air = yield* climate(p, radiusM, h.map((x, i) => basins.shut[i] ? Math.max(x, 2) : x));
     yield;
     const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.seasonal.solution, air.warmth, keepRouting, basins, around) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
+    toldWaters(p, water);
     return { shore: 0, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), crust, basins, ms: profileMs() - t0 };
   }
   const { h, dirs, shore } = yield* continents(p, GLOBE_SIDE);
   const air = yield* climate(p, radiusM, h);
-  tape?.step('globe: winds, warmth and rain', { pressure: p.pressure, day: p.day, tilt: p.tilt }, air);
   yield;
   const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.seasonal.solution, air.warmth, keepRouting) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
-  tape?.step('globe: rivers and lakes', { rivers: p.rivers !== false }, water);
+  toldWaters(p, water);
   return { shore, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), ms: profileMs() - t0 };
 }
 
@@ -211,7 +216,9 @@ function* climate(p: Planet, radiusM: number, h: Float32Array, side = GLOBE_SIDE
       high[i] = sat(grid.read(sol.meanHigh, dx, dy, dz));
     }
   }
-  return { warmth, rain, heaps, decks, high, east, north, moist, flows, inland: shores, seasonal };
+  const air = { warmth, rain, heaps, decks, high, east, north, moist, flows, inland: shores, seasonal };
+  tape?.step('globe: winds, warmth and rain', { pressure: p.pressure, day: p.day, tilt: p.tilt }, air);
+  return air;
 }
 
 function nodes(dirs: Float32Array): Nodes & { dir(i: number): Vector3 } {

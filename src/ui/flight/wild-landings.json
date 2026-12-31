@@ -1,5 +1,5 @@
 [
- {"id":"land-wild-fungi","name":"Wood of fungi","seed":780,"mass":1.04,"world":"A3","lat":45.955495,"lon":25.220562,"seconds":76451},
- {"id":"land-wild-roofs","name":"Desert of shade plants","seed":1013,"mass":1.2,"world":"A2","lat":21.41996,"lon":-36.353627,"seconds":15938},
- {"id":"land-wild-lamps","name":"Lamp trees","seed":552,"mass":0.86,"world":"A2","lat":56.263528,"lon":76.627531,"seconds":29350}
+ {"id":"land-wild-fungi","name":"Wood of fungi","seed":780,"mass":1.04,"world":"A3","lat":5.163607,"lon":106.312759,"seconds":28951},
+ {"id":"land-wild-roofs","name":"Desert of shade plants","seed":1013,"mass":1.2,"world":"A2","lat":-28.659281,"lon":91.831391,"seconds":13995},
+ {"id":"land-wild-lamps","name":"Lamp trees","seed":552,"mass":0.86,"world":"A2","lat":4.703614,"lon":41.390182,"seconds":88037}
 ]

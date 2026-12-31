@@ -1,7 +1,7 @@
 import { boilingK, solvents } from '../../../../core/physics/matter/solvents';
 import { xyzToRgb } from '../../../../core/physics/light/cie';
 // source: cloud/wild-worlds a1f5b459d alien-lands/world.ts
-import { type Vector3, sat, smooth } from '../living-ground/kit.ts';
+import { type Vector3, smooth } from '../living-ground/kit.ts';
 import { rec709Luma } from '../../../../core/physics/light/srgb.twin';
 import { eye } from '../living-ground/light.ts';
 import type { World as Climate } from '../living-ground/plants/invent.ts';
@@ -52,4 +52,3 @@ export const GLOWS = { fungus: { photons: 1.6e14, peak: 526, width: 36 }, moss: 
 export const flash = (t: number, rise = 0.12, fall = 1.6): number => (t < 0 ? 0 : (1 - Math.exp(-t / rise)) * Math.exp(-t / fall));
 // source: Oliveira et al. 2015 (h: 0..1 of night)
 export const nightly = (h: number): number => 0.15 + 0.85 * smooth(0, 0.18, h) * smooth(1, 0.82, h);
-export { sat };

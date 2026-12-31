@@ -158,7 +158,7 @@ fn one_of(share: vec4f, k: u32, x: f32, f: f32) -> vec4f {
   let w = own / select(1.0, all, some);
   let past = vec3f(w.x, w.x + w.y, w.x + w.y + w.z);
   let found = select(select(select(k - 1u, 2u, x < past.z && k > 3u), 1u, x < past.y && k > 2u), 0u, x < past.x && k > 1u);
-  let one = vec4f(order == vec4u(found));
+  let one = select(vec4f(0.0), vec4f(1.0), order == vec4u(found));
   return select(vec4f(1.0, 0.0, 0.0, 0.0), mix(w, select(vec4f(1.0, 0.0, 0.0, 0.0), one, dot(w, one) > 0.0), f), some);
 }
 // Substance i of a material alone, or the first when a material leaves it out.

@@ -11,7 +11,7 @@ import { cosmologyIn, oldestStar, type Common } from '../../universe/common';
 import type { Moment } from '../../universe/time/clock';
 import { lawsAt, nowIn } from '../../universe/time/now';
 import { sharedField, type CatalogueField } from './members';
-import { readDraw } from './service';
+import { readDraw, readYoungStars } from './service';
 
 export async function catalogueField(laws: GalaxyLaws, how: Common, moment: Moment, seed: number): Promise<Answer<CatalogueField>> {
   const law = cosmologyIn(how), now = nowIn(how, moment, law);
@@ -30,5 +30,7 @@ export async function catalogueField(laws: GalaxyLaws, how: Common, moment: Mome
   }
   const draw = await readDraw({ galaxy, galaxySeed, params, oldestGyr }, home.ok ? { seed, how, etaMpc: now.eta } : undefined);
   if (!draw.ok) return draw;
+  const young = await readYoungStars(laws, { seed, how }, moment);
+  if (!young.ok) return young;
   return succeeded(sharedField(params, galaxySeed, oldestGyr, { galaxy, seed, moment, laws: () => laws }, draw.value));
 }

@@ -14,7 +14,7 @@ export default {
   verbs: [{
     name: 'climate', calculates: true, words: 'LAT LON', inputs: 'latitude:number:deg longitude:number:deg', example: 'climate 10 20', needs: 'a visited star (go star)', options: ['kind'],
     help: 'Say the climate at a place on the date of the clock. --kind names the body',
-    answer: ask => import('../../../search/place-asked').then(m => m.climateAsked(ask, ask.moment)),
+    answer: ask => import('./asked').then(m => m.climateAsked(ask)),
   }, {
     name: 'climate-impact', calculates: true, words: 'shade LAT LON|towns|farms LAT LON',
     inputs: 'action latitude?:number:deg longitude?:number:deg', actions: { shade: [2, 2], towns: [0, 0], farms: [2, 2] },

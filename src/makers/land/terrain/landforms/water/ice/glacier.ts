@@ -1,5 +1,5 @@
 // source: shallow-ice approximation
-import { type Region, DRY, blur, clamp, cover, distance, fractalNoise2D, noise2D, smooth, spread } from '../region.ts';
+import { type Region, blur, clamp, cover, distance, fractalNoise2D, noise2D, smooth, spread } from '../region.ts';
 import { flowYearS, iceDensityKgM3, temperateRatePerPa3S } from './strain';
 import { double } from '../relief.ts';
 import { Solver, regular, type Fields } from '../../../relief/solve.ts';
@@ -60,4 +60,3 @@ export function lakes(r: Region, least: number, silt: number): void {
   const s = new Solver(net, f, 5, 0); s.route(); s.gather(null, null); const seen = new Uint8Array(N); for (let i = 0; i < N; i++) { r.A[i] = Math.max(r.A[i]!, 0); if (seen[i] || s.fill[i]! < z[i]! + 1.0 || r.ice[i]! > 0) continue; const q = [i], lv = s.fill[i]!; seen[i] = 1; for (let k = 0; k < q.length; k++) for (const d of [1, -1, n, -n]) { const j = q[k]! + d; if (j < 0 || j >= N || seen[j] || r.ice[j]! > 0 || Math.abs(s.fill[j]! - lv) > 0.4 || s.fill[j]! < z[j]! + 0.02) continue; seen[j] = 1; q.push(j); } if (q.length * dx * dx < least) continue; for (const j of q) { r.water[j] = lv; r.silt[j] = silt; } }
   spread(r, 3);
 }
-export { DRY };

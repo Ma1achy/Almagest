@@ -1,3 +1,4 @@
+// #import ../../../../makers/cosmos/galaxy/physics/stellar/bar.wgsl
 // Arms of the old and middle-aged disc: density of the stars over its mean on the
 // circle, broad like the wave they answer to: x over 1 Gyr, y 100 Myr-1 Gyr. The rows hold
 // their depths (stellar-volume.ts armDepth, stellar-ages.ts middleDepth); von Mises across the arm, ARM_K sharp, as arms
@@ -136,15 +137,6 @@ fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
   return bulge_d;
 }
 
-const LENS_AREA: f32 = .60006175;
-fn lens_axis(q: f32) -> f32 { return min(.95, .74*sqrt(q/.37)); }
-fn bar_part(u: f32, v: f32, c: f32) -> f32 {
-  let a = log2(max(vec2f(u, v), vec2f(1e-6)));
-  let e = exp2(c*a.x) + exp2(c*a.y);
-  if (e >= 1.) { return 0.; }
-  return exp(-2.904*pow(e, 1./(.72*c))) - .0548;
-}
-
 fn bar_density(p: vec3f, dz: f32) -> f32 {
   if (accepted_look() && !(al_placed() && clips[stellar_sys].disc.y < 16.)) { return al_bar(p, dz); }
   let bar = clips[stellar_sys].bar;
@@ -154,9 +146,7 @@ fn bar_density(p: vec3f, dz: f32) -> f32 {
   if (u >= 1.0) { return 0.; }
   let y = dot(p.xy, vec2f(-bar.y, bar.x));
   let axis = max(.025,bar.w)/major;
-  let v = abs(y)/major;
-  let lens = lens_axis(axis);
-  let light = .6*bar_part(u, v/(.8*axis), 2.7)/(.65276*.8*axis) + .4*bar_part(2.*u, 2.*v/lens, 2.05)/(LENS_AREA*.25*lens);
+  let light = bar_shape(u, y/major, axis);
   if (light <= 0.) { return 0.; }
   let hz = mix(.72,.4,bulge.w)*SECH2*max(.01, clips[stellar_sys].disc.w);
   // source: Sormani et al. (2022), bar height 0.68/0.52/0.30 kpc at 1.5–4 kpc

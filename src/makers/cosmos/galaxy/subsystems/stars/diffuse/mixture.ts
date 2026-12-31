@@ -8,7 +8,8 @@ import { showcaseGas } from '../../../generator/gas/hii-nebulae';
 import { DIG_FRACTION } from '../../../physics/dust/gas/grid/maps';
 import { absorbedRate, ionisingSite, nebularFraction } from '../../../physics/gas/light/ionisation';
 import { KNOT_LIFE } from '../../../physics/galaxy-model';
-import { BAR_Q, barPoint } from '../../../physics/stellar/bar';
+import { barPoint } from '../../../physics/stellar/bar';
+import { BAR_Q } from '../../../physics/stellar/bar.twin';
 import { emissionBudget } from '../../../presets/procedural/budget';
 import { stellarLight } from '../../../scene/stellar/populations';
 import { NEBULA_LOG_AGE } from '../../../spectrum/emission/nebular';
@@ -17,7 +18,6 @@ import { emitStarClustersSubsystem, type ObRootDonor } from '../star-clusters';
 import { stellarPlan } from './allocation';
 import { discStars } from './disc';
 
-/** `embedded`: stars still in the gas they light, whose place is their region and not the map of the clusters. */
 export interface PopulationLight { readonly population: number; readonly lum1e6LsunR: number; readonly logAge: number; readonly logZ: number; readonly embedded?: true }
 
 const BAR_IDS = 200000, BAR_ROWS = 640, STARS = 8400;

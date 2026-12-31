@@ -200,6 +200,9 @@ pub extern "C" fn room(n: usize) -> *mut f32 {
 #[path = "requests/coast_request.rs"]
 mod coast_request;
 pub use coast_request::*;
+#[path = "requests/tiles_request.rs"]
+mod tiles_request;
+pub use tiles_request::*;
 #[path = "requests/light_request.rs"]
 mod light_request;
 pub use light_request::*;

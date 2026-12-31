@@ -2,6 +2,7 @@ import { pageUrl } from '../../../src/ui/agent/verbs.dev.mjs';
 import { recordDevice, watchPipelines } from '../inspect/record.mjs';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { serveBuilt, wantsBuilt } from './built.mjs';
 import { freePort } from '../browser/free-port.mjs';
 import { permitted } from './guard.mjs';
 import { softBrowser, chipBrowser } from '../browser/soft-browser.mjs';
@@ -16,7 +17,7 @@ const dimensions = size => {
 };
 export async function startPage(on, flags, settings) {
   const chip = on === 'chip';
-  const target=typeof flags.page==='string' ? pageUrl(flags.page) : null;
+  const built = wantsBuilt(flags.page), target = !built && typeof flags.page === 'string' ? pageUrl(flags.page) : null;
   if (target && chip) usage('Use software for a published build');
   const lock = chip && await acquireLock(permitted());
   const size = dimensions(flags.size ?? (chip ? '756x426' : '256x256'));
@@ -32,7 +33,8 @@ export async function startPage(on, flags, settings) {
   };
   if (lock) process.once('exit', lock.release);
   try {
-    if (!target || target==='local') {
+    if (built) server = await serveBuilt();
+    else if (!target || target==='local') {
       server = await createServer({ ...settings, server: { ...settings.server, port: await freePort(), strictPort: true, ws: true } });
       await server.listen();
     }

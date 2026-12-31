@@ -1,8 +1,8 @@
 // source: cloud/studio-life d31d98f8d other-life/land.ts
-import { UNIT, type Affine } from '../living-ground/kit.ts';
+import { UNIT } from '../living-ground/kit.ts';
 import { accrete, blob } from '../genomes/accrete.ts';
-import { Mesh, Rand, TAU, type Vector3, add, cell2, clamp, cross, dot, fbm, len, mad, mix, noise, scale, smooth, stand, stone, sub, unit } from './bodies.ts';
-import { World, brown, electron, mist, steps, sulphurLoss, sum, GLASS_EPS } from './matter.ts';
+import { Mesh, Rand, TAU, type Vector3, add, cell2, clamp, fbm, len, mix, noise, smooth, stand, stone, sub, unit } from './bodies.ts';
+import { World, brown, electron, mist, steps, sulphurLoss, sum } from './matter.ts';
 export type Height = (x: number, y: number) => number;
 export interface Look { eye: Vector3; look: Vector3; fov: number; aspect: number; px: number }
 export const deg = Math.PI / 180;
@@ -27,4 +27,4 @@ export const EARTH = {
   brine: (w: World) => w.stuff('brine pool', () => ({ skin: 1, ior: 1.38, rough: 0.012, lose: sum(brown(0.5, 0.13), 0.1), scat: 0.6, g: 0.8, bump: 0.006, grain: 0.1, eps: 0.96 })),
 };
 export const lobes = (x: number, y: number, sd: number): number => { const u = x + 0.6 * noise(x / 2, y / 2, 1, sd), v = y + 0.6 * noise(x / 2, y / 2, 5, sd), a = cell2(u / 3.4, v / 3.4, sd), b = cell2(u / 1.05 + 3, v / 1.05, sd + 1), pil = Math.sqrt(clamp(a.e * 3.0, 0, 1)), small = Math.sqrt(clamp(b.e * 3.2, 0, 1)), rope = Math.sin(TAU * (a.d * 7 + 0.7 * noise(x * 1.3, y * 1.3, 2, sd))) * smooth(0.45, 0.8, a.id) * smooth(0, 0.12, a.e); return 0.34 * pil * (0.5 + 0.8 * a.id) + 0.10 * small * (0.4 + b.id) + 0.022 * rope + 0.02 * fbm(x * 1.7, y * 1.7, 0, sd, 4); };
-export { UNIT, type Affine, World, Mesh, Rand, TAU, type Vector3, accrete, add, blob, cell2, clamp, cross, dot, fbm, len, mad, mix, noise, scale, smooth, stand, sub, unit, GLASS_EPS };
+export { UNIT, World, Mesh, Rand, TAU, type Vector3, accrete, add, blob, cell2, clamp, fbm, len, mix, noise, smooth, stand, sub, unit };

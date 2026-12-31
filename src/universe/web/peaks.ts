@@ -3,7 +3,7 @@
 import { TILE, type Vec3 } from '../interface';
 import { defaultCosmology } from '../../core/physics/cosmology';
 import { exp, log, whole } from '../../core/math/det';
-import { BALLS, RADII, sample, spacing, type Packed, type Region } from '../address/field';
+import { BALLS, RADII, spacing, type Packed, type Region } from '../address/field';
 import { floats, kernels } from '../kernels';
 import { oneNoise } from '../noise';
 
@@ -123,4 +123,3 @@ export function pullOn(total: Packed, p: Peaks, i: number, tile: Vec3): Vec3 {
   return out.map((v, a) => v * total.scale[a + 1]!) as Vec3;
 }
 export const massOfRung = (level: number, rung: number) => defaultCosmology().massSolarIn(RADII[rung as 0 | 1 | 2] * spacing(level));
-export { sample };

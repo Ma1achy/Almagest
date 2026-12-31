@@ -20,11 +20,12 @@ import { CELL, treesIn } from '../../../../../src/engine/simulate/life/tree/sown
 afterEach(() => new Promise<void>(r => { setTimeout(r); }));
 const R = 6.2e6, planet: Planet = { ...WORLDS.wet, seed: 20261 };
 let living: { planet: Planet; radiusM: number; globe: ReturnType<typeof globeOf> }, one: Growth;
-const spots = new Map<string, { face: number; h: Here }>();
+interface Place { face: number; h: Here }
+const spots = new Map<string, Place>(), like = new Map<string, Place[]>(), LIKE = 4;
 beforeAll(() => {
   living = { planet, radiusM: R, globe: globeOf(planet, R) }; one = new Growth(living);
   const want: Record<string, (h: Here) => boolean> = { mild: h => h.T > 7 && h.T < 14 && h.wet > 0.42 && h.wet < 0.65 && h.whole > 0.8 && Math.hypot(h.gx, h.gy) < 0.2, dry: h => h.T > 14 && h.wet > 0.1 && h.wet < 0.16, cold: h => h.T < -2 && h.T > -12 && h.snow < 0.6, hot: h => h.T > 22 && h.wet > 0.6 };
-  for (let k = 0; k < 900 && spots.size < 4; k++) { const face = k % 6, h = one.causes.at(face, ((k * 0.61803) % 1 - 0.5) * 1.5 * R, ((k * 0.41421) % 1 - 0.5) * 1.5 * R); if (h.h < 10 || h.bank < 30) continue; for (const [n, is] of Object.entries(want)) if (!spots.has(n) && is(h)) spots.set(n, { face, h }); }
+  for (let k = 0; k < 900 && !(like.size === 4 && [...like.values()].every(all => all.length === LIKE)); k++) { const face = k % 6, h = one.causes.at(face, ((k * 0.61803) % 1 - 0.5) * 1.5 * R, ((k * 0.41421) % 1 - 0.5) * 1.5 * R); if (h.h < 10 || h.bank < 30) continue; for (const [n, is] of Object.entries(want)) { const all = like.get(n) ?? []; if (all.length === LIKE || !is(h)) continue; like.set(n, all); all.push({ face, h }); if (!spots.has(n)) spots.set(n, { face, h }); } }
 });
 const level = { high: () => 0, deep: () => 0 }, key = (t: { x: number; y: number; stem: { id: number; S: { name: string } } }) => `${t.x.toFixed(3)},${t.y.toFixed(3)},${t.stem.id},${t.stem.S.name}`;
 
@@ -60,10 +61,18 @@ describe('who is there follows from the needs', () => {
     }
   });
   it('the ground is covered, by those who bear the place best: who does not do a fifth as well holds little of it', () => {
-    const at = (n: string) => { const { face, h } = spots.get(n)!, g = new Ground(one, face, level), by = new Map<string, number>(); HERBS.forEach((id, q) => { let k = 0; for (const p of g.plants(q, 1, h.x, h.y, h.x + 40, h.y + 40)) k += (p.size * PLANT[id as PlantId].reach) ** 2; if (k) by.set(id, k); }); return by; };
+    const at = ({ face, h }: Place) => { const g = new Ground(one, face, level), by = new Map<string, number>(); HERBS.forEach((id, q) => { let k = 0; for (const p of g.plants(q, 1, h.x, h.y, h.x + 40, h.y + 40)) k += (p.size * PLANT[id as PlantId].reach) ** 2; if (k) by.set(id, k); }); return by; };
     const suit = (id: string, h: Here) => { const W = WANTS[id]!, b = (v: number, [m, s]: readonly [number, number]) => Math.exp(-0.5 * ((v - m) / s) ** 2);   return b(h.wet, W.wet) * b(h.T + 0.1 * (h.swing - 14), W.T); };
-    for (const n of ['mild', 'dry', 'cold']) { const by = at(n), { h } = spots.get(n)!, best = Math.max(...HERBS.map(id => suit(id, h))), all = [...by].reduce((a, [, k]) => a + k, 0), good = [...by].reduce((a, [id, k]) => a + (suit(id, h) > 0.2 * best ? k : 0), 0); expect(all, n).toBeGreaterThan(30); expect(good / all, n).toBeGreaterThan(0.85); }
-    const mild = at('mild'), dry = at('dry'); expect(mild.size).toBeGreaterThan(4); for (const id of ['moss', 'feather-moss', 'sedge']) expect(dry.get(id) ?? 0).toBe(0);
+    for (const n of ['mild', 'dry', 'cold']) {
+      const shares = like.get(n)!.map(place => {
+        const by = at(place), { h } = place, best = Math.max(...HERBS.map(id => suit(id, h))), all = [...by].reduce((a, [, k]) => a + k, 0);
+        expect(all, n).toBeGreaterThan(30);
+        return [...by].reduce((a, [id, k]) => a + (suit(id, h) > 0.2 * best ? k : 0), 0) / all;
+      });
+      expect(shares.length, n).toBeGreaterThan(1);
+      expect(shares.reduce((a, b) => a + b) / shares.length, n + ' ' + shares.map(x => x.toFixed(2)).join(' ')).toBeGreaterThan(0.85);
+    }
+    const mild = at(spots.get('mild')!), dry = at(spots.get('dry')!); expect(mild.size).toBeGreaterThan(4); for (const id of ['moss', 'feather-moss', 'sedge']) expect(dry.get(id) ?? 0).toBe(0);
   });
 });
 describe('the kinds ask the world and not a name', () => {

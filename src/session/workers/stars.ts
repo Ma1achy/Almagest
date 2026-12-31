@@ -1,6 +1,7 @@
 import type { DrawSource } from '../../search/distance/galaxy';
 import type { DrawQuestion, readDraw } from '../../search/distance/service';
 import type { PreparedStars } from '../../search/distance/stellar-index';
+import type { GalaxyRegionsAsk, YoungStarsResult } from '../../engine/render/volume/scene/jobs';
 import { attemptAsync } from '../../core/result';
 import type { Jobs } from '../../engine/run/jobs/queue';
 import { CLUSTER_RANK } from '../../makers/cosmos/galaxy/physics/nebular/families';
@@ -46,6 +47,11 @@ export async function crewStar(jobs: Jobs, question: StarQuestion): Promise<Answ
   const reply = read.value;
   if (reply.ok) rememberStar({ key: questionKey(question), reading: reply.value }, jobs);
   return reply;
+}
+
+export async function crewYoungStars(jobs: Jobs, ask: GalaxyRegionsAsk): Promise<YoungStarsResult['result']> {
+  const { interstellarJobs } = await import('../../engine/render/volume/scene/jobs');
+  return (await jobs.request<YoungStarsResult>(interstellarJobs, 'young-stars', ask, 'screen')).result;
 }
 
 export async function crewDraw(jobs: Jobs, question: DrawQuestion, source?: DrawSource,

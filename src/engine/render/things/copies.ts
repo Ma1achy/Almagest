@@ -4,14 +4,11 @@ import type { PieceGroup } from '../../../makers/shared/records/things';
 import { NEAR_M } from '../debug-picture/view';
 
 type Vec3 = readonly [number, number, number];
-/** Copies of one thing that stand about as far from the eye as each other. */
 export interface CopyRung { readonly slot: number; readonly distM: number; readonly seen: number; readonly reachM: number }
 
 // source: OURS, the height at which an eye passes a post is told in steps of this
 const POST_STEP_M = 4;
-/** How high the eye stands along the item's own axis, in steps. */
 export const eyeHighM = ({ at, axes: [, , z], entry: { item: { size = 1 } } }: Seen): number => Math.round(-(at[0] * z[0] + at[1] * z[1] + at[2] * z[2]) / size / POST_STEP_M) * POST_STEP_M;
-/** The ball by whose distance a group's level is chosen: its own, or for a post the piece of it beside the eye. */
 export function levelBall(group: PieceGroup, eyeM: number): Pick<PieceGroup, 'at' | 'reachM'> {
   const { postM, reachM, at } = group;
   return postM === undefined ? group : { at: [at[0], at[1], Math.min(Math.max(eyeM, at[2]), at[2] + reachM)], reachM: postM + POST_STEP_M / 2 };
