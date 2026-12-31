@@ -10,6 +10,10 @@ The page has not finished a picture of a sky on this machine, so nothing here cl
 |---|---|---|
 | untouched `pr/bones-2` (91ff9b6f) | 480x300 | graphics process killed by the system for memory at 9.4 GB, after some 10 minutes, on 16 GB |
 | with the new sky, before the merge of 7a18f74e | 480x300 | killed for memory; it held over 7 GB, with checks running beside it |
+| after the merge of 7a18f74e | 480x270 | killed after 7.5 minutes. My own fault: a check ran beside it. The page held 5.6 GB, the graphics process 3.4 GB |
+| the same, clouds no longer copied on every frame | 480x270 | stopped by hand after 3.5 minutes: ground programs refused by Chrome, see below. The page levelled off near 4.6 GB |
+
+**In 7a18f74e the ground does not compile in Chrome**: `>>` beside `&`, and `||` beside `&&`, without parentheses, in `ground/page.wgsl` and `matter/surface/vertex.wgsl`. Mended on `cloud/look-skies`, and `validate:wgsl` now refuses such lines (`tools/checks/wgsl/mixed.mjs`). Other branches that merged it need the same mend.
 
 ## For whoever mends the boxes in the clouds
 
