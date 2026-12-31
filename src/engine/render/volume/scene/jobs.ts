@@ -17,7 +17,7 @@ import { nebulaWatts } from '../nebulae/points';
 import { gasAround } from '../nebulae/around';
 import type { FrontShape, GasGrid, Mapped } from '../nebulae/contract';
 import { makeFilledGas } from '../nebulae/filled/gas';
-import { makeFront, makeStir, nebulaObjects } from '../nebulae/make';
+import { makeFront, makeStir, nebulaObjects, stirRead } from '../nebulae/make';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Answer, UniverseAsked } from '../../../../universe/address/faces';
 import { read, type Moment } from '../../../../universe/time/clock';
@@ -122,7 +122,7 @@ async function runFront(req: NebulaFrontAsk): Promise<NebulaFrontResult> {
   if (!census.ok) return { result: census };
   const { laws, children, born } = census.value, place = born.get(req.nebula), child = children.find(near => near.address === req.nebula);
   const gas = place && child && await gasAtBirth(laws, child, place.atKpc, birthReadings(req.side));
-  return { result: gas ? succeeded(makeFront(gas, req.side)) : failed({ kind: 'nothing-there', address: req.nebula, what: 'gas round this cluster' }) };
+  return { result: gas ? succeeded(makeFront(gas, req.side, stirRead)) : failed({ kind: 'nothing-there', address: req.nebula, what: 'gas round this cluster' }) };
 }
 
 async function runShellGas(req: ShellGasAsk): Promise<ShellGasResult> {
@@ -199,7 +199,7 @@ export const interstellarJobs = {
       alone: galaxyWorker,
       estimateMs: 9000,
       hungMs: 120000,
-      keep: 'interstellar-front-3',
+      keep: 'interstellar-front-4',
       run: runFront,
     },
     'shell-gas': {

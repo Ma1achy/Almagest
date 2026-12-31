@@ -1,3 +1,4 @@
+// #import ./store.wgsl
 // source: makers/cosmos/galaxy/physics/nebular/crafted/index.ts (craftDensity)
 // rows of CRF_BLOCK: written by tools/build/rows/write.mjs, do not edit
 const CRF_BLOCK_ROWS: u32 = 505u;
@@ -30,26 +31,26 @@ const CRF_FINE_FOLD: f32 = 0.3;
 
 struct CrfSample { n: f32, radius: f32, gap: f32 }
 
-fn crf_density(at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {
+fn crf_density(stir: u32, at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {
   var o = CrfSample(0.0, 1.0, 1e9);
   var left = ids;
   while (left != 0u) {
     let k = countTrailingZeros(left);
     left &= left - 1u;
     let row = at + CRF_BLOCK_PIECES + CRF_PIECE_ROWS * k;
-    let ball = vt_tables[row];
+    let ball = volume_store[row];
     let away = length(p - ball.xyz) - ball.w;
     if (away > 0.0) { o.gap = min(o.gap, away + 0.2 * ball.w); continue; }
-    let place = vt_tables[row + CRF_PIECE_PLACE];
-    let form = vt_tables[row + CRF_PIECE_FORM];
+    let place = volume_store[row + CRF_PIECE_PLACE];
+    let form = volume_store[row + CRF_PIECE_FORM];
     let u = p / place.w + place.xyz;
     let c0 = CRF_ROUGH.x * form.y;
-    let A = vt_stir(u, 0.0);
+    let A = neb_stir(stir, u, 0u);
     var push = form.x * A.xyz;
     var lg = c0 * A.w - 0.5 * c0 * c0;
     let fine = 1.0 - smoothstep(0.15, 0.6, width * CRF_FINER * 3.0 / place.w);
     if (fine > 0.0) {
-      let B = vt_stir(u * CRF_FINER + vec3f(0.37, 0.11, 0.73), 0.0);
+      let B = neb_stir(stir, u * CRF_FINER + vec3f(0.37, 0.11, 0.73), 0u);
       let c1 = CRF_ROUGH.y * form.y * fine;
       push += form.x * CRF_FINE_FOLD * fine * B.xyz;
       lg += c1 * B.w - 0.5 * c1 * c1;
@@ -60,16 +61,16 @@ fn crf_density(at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {
     var rad = 1.0;
     let first = at + CRF_BLOCK_CAPS + CRF_CAP_ROWS * u32(form.z);
     for (var i = 0u; i < u32(form.w); i++) {
-      let a = vt_tables[first + CRF_CAP_ROWS * i];
-      let b = vt_tables[first + CRF_CAP_ROWS * i + CRF_CAP_B];
+      let a = volume_store[first + CRF_CAP_ROWS * i];
+      let b = volume_store[first + CRF_CAP_ROWS * i + CRF_CAP_B];
       let along = b.xyz - a.xyz;
       let t = clamp(dot(q - a.xyz, along) / max(dot(along, along), 1e-12), 0.0, 1.0);
       let r = mix(a.w, b.w, t);
-      let d = distance(q, a.xyz + t * along);
+      let d = length(q - a.xyz - t * along);
       o.gap = min(o.gap, max(d - 1.6 * r, 0.12 * r));
       let x = d / sqrt(r * r + blur);
       if (x > 2.2) { continue; }
-      let nn = vt_tables[first + CRF_CAP_ROWS * i + CRF_CAP_GAS];
+      let nn = volume_store[first + CRF_CAP_ROWS * i + CRF_CAP_GAS];
       let m = mix(nn.x, nn.y, t) * exp(-1.5 * x * x * x) * r * r / (r * r + blur);
       if (m > n) { n = m; rad = r; }
     }

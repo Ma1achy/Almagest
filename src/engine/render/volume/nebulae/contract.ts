@@ -35,6 +35,10 @@ export interface FrontShape {
   readonly edge: Vector3;
   readonly thinCm3: number;
   readonly clouds?: BirthClouds;
+  readonly ageMyr: number;
+  readonly eddyKmS: number;
+  // source: shaders/crafted-gas.wgsl, where the pillars and globules begin, in rows from the map's first
+  readonly craftedAt: number;
 }
 export type NebulaShape = FilledShape | SheetShape | FrontShape;
 export type Mapped<S extends NebulaShape> = S & { readonly texels: Words };

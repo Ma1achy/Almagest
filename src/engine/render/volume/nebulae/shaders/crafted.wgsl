@@ -1,3 +1,5 @@
+// #import ./crafted-gas.wgsl
+// #import ./front-map.wgsl
 // source: makers/cosmos/galaxy/physics/nebular/crafted/front.ts, young.ts
 const CRF_SKIN: f32 = 0.12;
 const CRF_SOURCE_PC: f32 = 1.0;
@@ -7,10 +9,8 @@ const CRF_HELD: u32 = 6u;
 struct CrfKnot { a: f32, b: f32, rho: f32, c: f32, r: f32 }
 struct CrfActive { at: u32, ids: u32, held: bool, knot: CrfKnot, glows: u32, next: u32 }
 struct CrfBody { t: f32, h: f32, l: f32, dust: f32 }
-var<private> crf_at: array<CrfActive, 12>;
-var<private> crf_body: array<CrfBody, 72>;
-
-fn crf_block(row: u32) -> u32 { return u32(vt_tables[row + HII_CRAFT].x); }
+var<private> crf_at: CrfActive;
+var<private> crf_body: array<CrfBody, CRF_HELD>;
 
 fn crf_noise(seed: f32, k: f32) -> f32 {
   var p = fract((k + 1.0 + 57.0 * seed) * 0.1031);
@@ -68,12 +68,12 @@ fn crf_bubble(seed: f32, shape: f32, p: vec3f) -> vec3f {
   let e = (0.12 + 0.88 * smoothstep(-0.9, 0.7, mu)) * (0.55 + 0.45 * sin(2.7 * p.x + 3.3 * p.y - 2.1 * p.z + 11.0 * seed)) * exp(select(d / thick, -d / (0.35 * thick), d > 0.0));
   return vec3f(e, 0.25 * e * exp(min(d, 0.0) / (0.4 * thick)), 0.0);
 }
-fn crf_small(at: u32, k: u32, o: vec3f, v: vec3f, px: f32, slot: u32, lo: f32, hi: f32) {
-  let r0 = vt_tables[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k];
-  let r2 = vt_tables[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k + CRF_BODY_LOOK];
-  let show = smoothstep(r2.w, 2.0 * r2.w, r0.w / max(px, 1e-9));
+fn crf_small(at: u32, k: u32, o: vec3f, v: vec3f, px: f32, lo: f32, hi: f32) {
+  let r0 = volume_store[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k];
+  let r2 = volume_store[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k + CRF_BODY_LOOK];
+  let show = smoothstep(r2.w, 2.0 * r2.w, r0.w / max(px * max(dot(r0.xyz - o, v), 0.0), 1e-9));
   if (show <= 0.0) { return; }
-  let r1 = vt_tables[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k + CRF_BODY_AXIS];
+  let r1 = volume_store[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k + CRF_BODY_AXIS];
   let kind = u32(r1.w);
   let p = (o - r0.xyz) / r0.w;
   let tm = -dot(p, v);
@@ -114,62 +114,50 @@ fn crf_small(at: u32, k: u32, o: vec3f, v: vec3f, px: f32, slot: u32, lo: f32, h
   }
   let scale = show * r2.x * dt / (r0.w * r0.w);
   let body = CrfBody(depth, h * scale, l * scale, show * dust);
-  let c = &crf_at[slot];
-  if ((*c).glows >= CRF_HELD) { return; }
-  var j = (*c).glows;
+  if (crf_at.glows >= CRF_HELD) { return; }
+  var j = crf_at.glows;
   while (j > 0u) {
-    if (crf_body[slot * CRF_HELD + j - 1u].t <= body.t) { break; }
-    crf_body[slot * CRF_HELD + j] = crf_body[slot * CRF_HELD + j - 1u];
+    if (crf_body[j - 1u].t <= body.t) { break; }
+    crf_body[j] = crf_body[j - 1u];
     j -= 1u;
   }
-  crf_body[slot * CRF_HELD + j] = body;
-  (*c).glows += 1u;
+  crf_body[j] = body;
+  crf_at.glows += 1u;
 }
 
-fn crf_begin(slot: u32, row: u32, oc: vec3f, d: vec3f, px: f32, lo: f32, hi: f32) {
-  let at = crf_block(row);
-  crf_at[slot] = CrfActive(at, 0u, false, CrfKnot(0.0, 0.0, 0.0, 0.0, 0.0), 0u, 0u);
+fn crf_begin(m: HiiMap, oc: vec3f, d: vec3f, pixel: f32, lo: f32, hi: f32) {
+  let at = m.crafted;
+  crf_at = CrfActive(at, 0u, false, CrfKnot(0.0, 0.0, 0.0, 0.0, 0.0), 0u, 0u);
   if (at == 0u) { return; }
-  let v = normalize(d);
-  let head = vt_tables[at];
+  let head = volume_store[at];
   var ids = 0u;
   for (var k = 0u; k < u32(head.x); k++) {
-    let ball = vt_tables[at + CRF_BLOCK_PIECES + CRF_PIECE_ROWS * k];
+    let ball = volume_store[at + CRF_BLOCK_PIECES + CRF_PIECE_ROWS * k];
     let to = ball.xyz - oc;
-    let b = dot(to, v);
+    let b = dot(to, d);
     if (dot(to, to) - b * b < ball.w * ball.w) { ids |= 1u << k; }
   }
-  crf_at[slot].ids = ids;
-  for (var k = 0u; k < u32(head.y); k++) { crf_small(at, k, oc, v, px, slot, lo, hi); }
+  crf_at.ids = ids;
+  for (var k = 0u; k < u32(head.y); k++) { crf_small(at, k, oc, d, pixel, lo, hi); }
 }
-fn crf_limit(slot: u32, p: vec3f, px: f32) -> f32 {
-  let c = &crf_at[slot];
-  if ((*c).ids == 0u) { return 1e30; }
-  let s = crf_density((*c).at, (*c).ids, p, px);
-  let skin = select(1e30, 0.4 * abs((*c).knot.a - (*c).knot.r), (*c).held && (*c).knot.c > 0.0);
+fn crf_limit(m: HiiMap, p: vec3f, px: f32) -> f32 {
+  if (crf_at.ids == 0u) { return 1e30; }
+  let s = crf_density(m.stir, crf_at.at, crf_at.ids, p, px);
+  let skin = select(1e30, 0.4 * abs(crf_at.knot.a - crf_at.knot.r), crf_at.held && crf_at.knot.c > 0.0);
   return max(min(s.gap, skin), 1.2 * px);
 }
 
-fn crf_level(cell: vec4f, uv: vec2f, l: u32) -> vec4f {
-  let n0 = u32(cell.z);
-  var o = cell.xy;
-  if (l > 0u) {
-    o.x += f32(n0 + 2u);
-    for (var i = 1u; i < l; i++) { o.y += f32((n0 >> i) + 2u); }
-  }
-  return textureSampleLevel(t_hii, s_vt, (o + 1.0 + uv * f32(n0 >> l)) / vec2f(textureDimensions(t_hii)), 2, 0.0);
-}
-fn crf_knot(row: u32, p: vec3f, px: f32) -> CrfKnot {
+fn crf_level(m: HiiMap, uv: vec2f, l: u32) -> vec4f { return hii_read(m, hii_at(m, l) + uv * f32(u32(m.n) >> l), 2u); }
+fn crf_knot(m: HiiMap, p: vec3f, px: f32) -> CrfKnot {
   let r = max(length(p), 1e-6);
-  let cell = vt_tables[row + HII_MAP];
-  let uv = hii_oct(p / r);
-  let lod = clamp(log2(max(px / r * cell.z / 3.5449077, 1e-6)), 0.0, log2(cell.z / 8.0));
+  let uv = neb_oct(p / r);
+  let lod = clamp(log2(max(px / r / hii_texel(m), 1e-6)), 0.0, log2(m.n / 8.0));
   let l = u32(lod);
-  var m = crf_level(cell, uv, l);
-  if (lod - f32(l) > 0.01) { m = mix(m, crf_level(cell, uv, l + 1u), lod - f32(l)); }
-  if (m.w < 1e-3) { return CrfKnot(0.0, 0.0, 0.0, 0.0, r); }
-  let q = vt_tables[row].x * exp(m.xyz / m.w);
-  return CrfKnot(q.x, q.y, q.z, min(m.w, 1.0), r);
+  var c = crf_level(m, uv, l);
+  if (lod - f32(l) > 0.01) { c = mix(c, crf_level(m, uv, l + 1u), lod - f32(l)); }
+  if (c.w < 1e-3) { return CrfKnot(0.0, 0.0, 0.0, 0.0, r); }
+  let q = exp(c.xyz / c.w);
+  return CrfKnot(q.x, q.y, q.z, min(c.w, 1.0), r);
 }
 
 fn crf_softplus(x: f32) -> f32 { return select(log(1.0 + exp(clamp(x, -30.0, 30.0))), x, x > 30.0); }
@@ -177,10 +165,10 @@ fn crf_past(x0: f32, x1: f32, s: f32) -> f32 {
   if (abs(x1 - x0) < 0.05 * s) { return 1.0 / (1.0 + exp(-clamp(0.5 * (x0 + x1) / s, -40.0, 40.0))); }
   return clamp(s * (crf_softplus(x1 / s) - crf_softplus(x0 / s)) / (x1 - x0), 0.0, 1.0);
 }
-fn crf_refill(a: f32, b: f32, rho: f32, R: f32) -> f32 {
+fn crf_refill(m: HiiMap, a: f32, b: f32, rho: f32, R: f32) -> f32 {
   let gap = R - b;
   if (gap <= 0.0) { return 0.0; }
-  let x = max(gap * max(CRF_SOURCE_PC - rho, 0.02) / max(rho * a, 1e-6), 1e-4);
+  let x = max(gap * max(CRF_SOURCE_PC / m.radius_pc - rho, 0.02 / m.radius_pc) / max(rho * a, 1e-6), 1e-4);
   return CRF_SCATTERED + (1.0 - CRF_SCATTERED) * (1.0 - (1.0 - exp(-x)) / x);
 }
 
@@ -193,16 +181,15 @@ struct CrfStep {
   gas: f32,
   over: f32,
 }
-fn crf_step(slot: u32, row: u32, p0: vec3f, p1: vec3f, pm: vec3f, px: f32, R: f32, K: f32, w: f32, V: f32, used: f32, q: f32) -> CrfStep {
+fn crf_step(m: HiiMap, p0: vec3f, p1: vec3f, pm: vec3f, px: f32, grain: f32, R: f32, K: f32, w: f32, V: f32, used: f32) -> CrfStep {
   var o = CrfStep(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0);
-  let c = &crf_at[slot];
-  if ((*c).at == 0u) { return o; }
-  if (!(*c).held) { (*c).knot = crf_knot(row, p0, px); }
-  let A = (*c).knot;
-  let B = crf_knot(row, p1, px);
-  (*c).knot = B;
-  (*c).held = true;
-  if ((*c).ids != 0u) { o.gas = crf_density((*c).at, (*c).ids, pm, px).n * clamp(vt_phi / max(vt_phi_wide, 1e-4), 0.2, 4.0); }
+  if (crf_at.at == 0u) { return o; }
+  if (!crf_at.held) { crf_at.knot = crf_knot(m, p0, px); }
+  let A = crf_at.knot;
+  let B = crf_knot(m, p1, px);
+  crf_at.knot = B;
+  crf_at.held = true;
+  if (crf_at.ids != 0u) { o.gas = crf_density(m.stir, crf_at.at, crf_at.ids, pm, px).n * grain; }
   if (A.c <= 0.0 && B.c <= 0.0) { return o; }
   var P = A;
   var Q = B;
@@ -214,7 +201,7 @@ fn crf_step(slot: u32, row: u32, p0: vec3f, p1: vec3f, pm: vec3f, px: f32, R: f3
   let bm = 0.5 * (P.b + Q.b);
   let deep = max(CRF_SKIN * rho, 0.5 * px);
   let soft = max(0.35 * px, 0.25 * deep);
-  let back = crf_refill(am, bm, rho, R);
+  let back = crf_refill(m, am, bm, rho, R);
   let e0 = P.a - A.r;
   let e1 = Q.a - B.r;
   let shade = crf_past(-e0, -e1, soft);
@@ -222,7 +209,7 @@ fn crf_step(slot: u32, row: u32, p0: vec3f, p1: vec3f, pm: vec3f, px: f32, R: f3
   if (am < R) {
     let share = 1.0 - used * (1.0 - hii_left(K, w, am / R, V));
     let S = am / deep;
-    let J = share * q / (12.566371 * (am * am * am * hii_volume(S, 0.0) + 2.0 * soft * soft * am * hii_depth(S, 0.0)));
+    let J = share / (12.566371 * (am * am * am * hii_volume(S, 0.0) + 2.0 * soft * soft * am * hii_depth(S, 0.0)));
     o.skin = cover * J * max(hii_edge_mean(e0, e1, 1.0 / deep, soft), 0.0);
     o.left = share * (1.0 - exp(-max(0.5 * (e0 + e1), 0.0) / deep));
   }
@@ -232,14 +219,13 @@ fn crf_step(slot: u32, row: u32, p0: vec3f, p1: vec3f, pm: vec3f, px: f32, R: f3
   o.over = cover * shade * o.gas * max(-0.5 * (e0 + e1), 0.0);
   return o;
 }
-fn crf_bodies(slot: u32, tb: f32) -> vec3f {
+fn crf_bodies(tb: f32) -> vec3f {
   var o = vec3f(0.0);
-  let c = &crf_at[slot];
-  while ((*c).next < (*c).glows) {
-    let b = crf_body[slot * CRF_HELD + (*c).next];
+  while (crf_at.next < crf_at.glows) {
+    let b = crf_body[crf_at.next];
     if (b.t >= tb) { break; }
     o += vec3f(b.h, b.l, b.dust);
-    (*c).next += 1u;
+    crf_at.next += 1u;
   }
   return o;
 }
