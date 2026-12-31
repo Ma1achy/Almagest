@@ -335,8 +335,13 @@ fn pageShadow(sun: vec3f, start: u32) -> f32 {
     heightM = endM;
     uv += along * widthM;
     if (pages[page].tile.y <= GLOBE_LEVELS) {
-      if (widthM >= spanM) { page = pageAt(page, uv, outward * step(room, vec2f(widthM))); }
-      if (page == NO_ROW) { break; }
+      if (widthM >= spanM) {
+        let beside = pageAt(page, uv, outward * step(room, vec2f(widthM)));
+        let above = pages[page].edges >> 8u;
+        if (beside == NO_ROW && above == 0u) { break; }
+        // source: ground that no eye sees has no page of its own, but the wider page above it knows it
+        page = select(beside, above - 1u, beside == NO_ROW);
+      }
       let here = up * cos(turn) + toward * sin(turn);
       let over = texelsOver(page, here);
       uv = uvOver(page, here);
