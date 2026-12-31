@@ -2,16 +2,19 @@
 
 ORIGINAL left, NEW right. NEW is always the engine's own page (`--page bare`), drawn by a processor (SwiftShader). Code: `cloud/look-water`.
 
-## The four points on sea-breeze
+## The five points on sea-breeze of 11:15
 
-The first is seen on the page in the pair below. The second is there in half.
+`pr/bones-2` took this branch at 63b9f12df. Four commits after that one change these points; the last merge, 30adcfb82, has `pr/bones-2` ae3f14c93 in it.
 
-1. **Too much white: changed.** The original lays a pixel on the water as a strip, its width over the cosine and at most forty times as long, takes several samples along it, and mirrors with three slopes for what is finer. Now each wave is filtered by how it crosses that strip and goes into the roughness, the mirror uses the three slopes, and the search for the surface no longer leaps to another wave.
-2. **Dark dotted lines: changed.** They were gaps between water tiles of different sizes. Each open edge has a hem now. The dashes at the horizon should have the same cause; that is not proven.
-3. **Colder, more violet blue: open.** `src/core/physics/light/colour/crossing.ts` is not on `pr/bones-2` at 7155e2481 nor on any `cloud/look-*` branch. It has to be pushed first.
-4. **No clouds: not late, there are none.** The `sea-*` places have no cloud record. With one they need the big program of a whole sky, which this machine cannot build.
+1. **Black dashes: mended in ebd811a32.** Tiles counted a hidden parent as their neighbour and hung no hem beside it. An unfinished page picture with that commit had none left in the sea and one at the horizon.
+2. **White patches: foam without form at this size.** They are whitecaps, not holes. At 480 pixels one is a few pixels wide. On the test bench at 1440 they have torn edges. Not yet seen so on the page.
+3. **Fine chop: in 6d5df06a3 and 0ea7ad834, not yet seen on the page.** A corner drew 48 single waves, none under 0.14 m, and between 3 and 85 m only six lengths. Waves under 3 m now come from the three finest tiles of the original's own sea maker, laid in its turned patches, riding on the long waves. Every longer wave has a length of its own. On the bench it stands close to the original.
+4. **Turquoise line: cause found, mended in 6d5df06a3, not yet seen on the page.** Past the horizon a ray meets the water from its far side; the program took the eye for a diver and filled the whole 6 km with lit water.
+5. **No clouds: open.** The sea places have no cloud record, and the program with a whole sky does not build on this machine.
 
-Question: is there an address for `water-column` in today's catalogue?
+Colder and more violet: our deep water, worked out in the three cones, equals the full spectrum. Measured on the page the sea is about 1.6 times brighter than the original's and slightly bluer.
+
+The columns of `column-coast` are left to the ground session. For them: f75aa156b gives near things the height of made sites too, which `placeHeight` alone does not, and 101d032e1 lowers the eye of that view by 2.2 m to where the original has it.
 
 ## The four points on column-coast
 
