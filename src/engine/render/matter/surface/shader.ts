@@ -117,13 +117,14 @@ export function surfaceSkyCode(): string {
 }`].join('\n'));
 }
 
+// source: OURS, a discarded pixel runs on to the end of its shader on a processor; the return after it is what ends the work
 const stonesOnly = `if ((identityAtPixel.y & 0x80000000u) != 0u) {
     cover.weights = array<f32, 9>();
     cover.weights[8] = 1.0;
   }`;
 
 function groundPlaces(mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
-  const moved = { resolve: 'p = alongRay(vertex, shapeAtPixel.w - length(vertex.toEyeM));', geometry: 'p = enterPage(vertex);\n  if (pages[p.page].relief != 0u && !pagePlace.met) { discard; }',
+  const moved = { resolve: 'p = alongRay(vertex, shapeAtPixel.w - length(vertex.toEyeM));', geometry: 'p = enterPage(vertex);\n  if (pages[p.page].relief != 0u && !pagePlace.met) { discard; return GroundGeometry(); }',
     probe: 'p = enterPage(vertex);', hit: '' };
   const turned = { resolve: 'face.normal = shapeAtPixel.xyz;', geometry: 'if (pagePlace.met) { face.normal = pagePlace.normal; }', probe: 'if (pagePlace.met) { face.normal = pagePlace.normal; }', hit: '' };
   const pixel = mode === 'resolve' || mode === 'geometry' ? 'let fp = groundPixelSizeM(p, face.normal);\n  seenPixelM = fp;' : 'let fp = givenM;';
@@ -174,9 +175,9 @@ export function surfaceGeometryCode(ground: string, stage: GroundStage, id?: str
   if (stage === 'flat') return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, identity, laidFlat].join('\n'), ['groundGeometry']);
   const only = new Set(id ? [id, 'columnar'] : []);
   const sample = buildSample(only, { groundTrace: true, detail: 'near', extras: false, mixed: false, read: false }, false, 'soil');
-  const reject = id ? 'if (skin.recipe.family != ' + family(id) + 'u) { discard; }' : '';
+  const reject = id ? 'if (skin.recipe.family != ' + family(id) + 'u) { discard; return GroundGeometry(); }' : '';
   const entry = fillSlot(fillSlot(fillSlot(geometry, 'base', groundPlaces('geometry')), 'family', reject), 'cliff',
-    'if (field.cliff == ' + Boolean(id) + ') { discard; }');
+    'if (field.cliff == ' + Boolean(id) + ') { discard; return GroundGeometry(); }');
   const code = [reachableShader(flat, ['views']), sample, fragmentPass(ground, 'soil', false, only, false, false, 'geometry'), footprint, groundTrace(stage), identity, entry];
   return reachableShader(code.join('\n'), ['groundGeometry']);
 }
@@ -188,7 +189,7 @@ export function surfaceHitCode(ground: string, id: string | undefined, target: S
   const modules = fragmentPass(ground, target, false, only, !id, true, deferred ? 'resolve' : 'hit');
   const traced = deferred ? `
   identityAtPixel = textureLoad(groundIdentity, vec2i(p.pos.xy), 0);
-  if (identityAtPixel.x != p.page + 1u || (identityAtPixel.y & 0x7fffffffu) != p.triangle) { discard; }
+  if (identityAtPixel.x != p.page + 1u || (identityAtPixel.y & 0x7fffffffu) != p.triangle) { discard; return GroundHit(); }
   var row = identityAtPixel.z;
   shapeAtPixel = bitcast<vec4f>(textureLoad(groundShape, vec2i(p.pos.xy), 0));
   let offsetM = shapeAtPixel.w - length(p.toEyeM);
@@ -199,7 +200,7 @@ export function surfaceHitCode(ground: string, id: string | undefined, target: S
   let offsetM = 0.0;
   var row: u32;
   if (p.page == NO_ROW) { row = triangles[p.triangle].row; }`;
-  const reject = id ? 'if (unpack_material(row).family != ' + family(id) + 'u) { discard; }' : '';
+  const reject = id ? 'if (unpack_material(row).family != ' + family(id) + 'u) { discard; return GroundHit(); }' : '';
   const entry = fillSlot(fillSlot(hit, 'identity', traced + '\n  ' + reject), 'placement', target !== 'triangles' && !id
     ? 'if (p.page != NO_ROW) { row = soilRow(pages[p.page].body, u32(sample.placement)); }' : '');
   return reachableShader([reachableShader(flat, ['views']), sample, modules, footprint, deferred ? resolve : '',
