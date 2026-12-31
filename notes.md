@@ -5,7 +5,7 @@ Every NEW picture is the engine's own page, drawn by a processor (SwiftShader), 
 | View | Drawn at | What holds | What is worse |
 |---|---|---|---|
 | star-dunes | 24c956de | Every crest, slip face and shadow edge where the original has it. Sky blue, shadows 0.21 of the lit slope against 0.17 (0.32 before the haze was mended) | Undulations of the foreground too soft, contrast 0.21 against 0.31: the ground was lit as fully rough where the original is plain matte, mended after this picture. Sand paler, less golden. Sky near the horizon lighter. Jagged edges at one ray |
-| stone-circles | 78130bd1, exposed by hand meter, before the sky light was mended | Every ring, ridge and moss patch, down to single stones; brightness of the lit ground | Shade far too light and blue (causes below, mended in d68db878 and d4e5431b, being drawn). Contrast 0.79 against 1.12. Stones and edges stepped at one ray |
+| stone-circles | d4e5431b | Every ring, ridge and moss patch, down to single stones; warm ground, blue-grey shade with weight, shape and light of the hills | Area for area 1.2 to 1.3 times too bright, most towards the Sun: painted ground kept a sheen where the original's matte soil has none, mended after this picture. Shade a little too blue (blue 1.46 times the original's in the darkest tenth, red equal). Every edge stepped and stones coarse at one ray and 480x270 |
 
 ## Cost on 4 cores, 16 GB
 
