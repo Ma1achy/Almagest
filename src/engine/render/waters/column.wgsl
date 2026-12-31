@@ -260,8 +260,9 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     var origin = baseM.xy;
     if (abs(up.x) > abs(up.z)) { plane = lowM.yz; origin = baseM.yz; }
     if (abs(up.y) > max(abs(up.x), abs(up.z))) { plane = lowM.zx; origin = baseM.zx; }
-    if (resolved) { froth = waterFroth(anchors, atM, footM, foam, foam_torn(origin, plane, footM)); }
-    lace = lace_local(origin, plane, froth.life, footM);
+    let place = lace_drawn_out(origin, plane, u32(volume_store[first + WATER_SPECTRUM].z));
+    if (resolved) { froth = waterFroth(anchors, atM, footM, foam, foam_torn(place.originM, place.x, footM)); }
+    lace = lace_local(place.originM, place.x, froth.life, footM);
   }
   water.foam = froth.life;
   water.fresh = froth.fresh;

@@ -24,6 +24,25 @@ fn foam_at(originM: vec2i, x: vec2f, periodDm: i32, seed: u32) -> f32 {
   return foam_cell_noise(base, local.x, local.y, seed);
 }
 
+struct LacePlace { originM: vec2i, x: vec2f }
+// source: cloud/ocean-2 render.rs wet; `drawn` is the way and length of drawn-out.ts, laid over whole metres in steps of 1/4096
+fn lace_drawn_out(originM: vec2i, x: vec2f, drawn: u32) -> LacePlace {
+  if (drawn == 0u) { return LacePlace(originM, x); }
+  let turn = 0.09817477 * f32((drawn - 1u) % 64u);
+  let along = vec2f(cos(turn), sin(turn));
+  let side = vec2f(-along.y, along.x);
+  let first = round(4096.0 * (along / (1.0 + 0.25 * f32((drawn - 1u) / 64u)) + 0.25 * side));
+  let second = round(4096.0 * 1.25 * side);
+  let steps = mat2x2<f32>(first.x, second.x, first.y, second.y);
+  let great = originM >> vec2u(12u);
+  let small = originM & vec2i(4095);
+  let a = vec2i(first);
+  let b = vec2i(second);
+  let sum = vec2i(a.x * small.x + a.y * small.y, b.x * small.x + b.y * small.y);
+  let whole = vec2i(a.x * great.x + a.y * great.y, b.x * great.x + b.y * great.y) + (sum >> vec2u(12u));
+  return LacePlace(whole, vec2f(sum & vec2i(4095)) / 4096.0 + steps * x / 4096.0);
+}
+
 // source: sea-maker/core foam.rs torn, how foam is torn as it opens
 fn foam_torn(originM: vec2i, x: vec2f, fp: f32) -> f32 {
   let periodsDm = vec4i(55, 20, 7, 3);

@@ -7,6 +7,7 @@ import type { Answer } from '../../../universe/address/faces';
 import { PARTICLE_DESIGNS } from '../../../makers/shared/particles/designs';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 import { bubbleRows } from '../../../makers/land/waters/light/bubbles';
+import { drawnOut } from './foam/drawn-out';
 import { clipWet } from './shore-clip';
 import type { WaterTile } from './tile';
 
@@ -99,7 +100,7 @@ function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: numbe
     ...extinctionLmsPerM, water.liquidRecord.refractiveIndex,
     ...deepReflectanceLms, water.iceCoverShare,
     light.angularRadiusRad, water.ice.lightTransmissionShare, len(pointM), waves.longestM,
-    waves.farSpread * much * much, water.wave.seed, 0, 0,
+    waves.farSpread * much * much, water.wave.seed, drawnOut(pointM, water.wave.windMS), 0,
     cellM, radiusM, grainShare, fallM,
     ...extinctionSpreadLms.variancePerM2, extinctionSpreadLms.leastPerM[0],
     ...extinctionSpreadLms.returnedPerM, extinctionSpreadLms.leastPerM[1],
