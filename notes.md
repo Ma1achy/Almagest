@@ -13,7 +13,25 @@ The page has not finished a picture of a sky on this machine, so nothing here cl
 | after the merge of 7a18f74e | 480x270 | killed after 7.5 minutes. My own fault: a check ran beside it. The page held 5.6 GB, the graphics process 3.4 GB |
 | the same, clouds no longer copied on every frame | 480x270 | stopped by hand after 3.5 minutes: ground programs refused by Chrome, see below. The page levelled off near 4.6 GB |
 
-**In 7a18f74e the ground does not compile in Chrome**: `>>` beside `&`, and `||` beside `&&`, without parentheses, in `ground/page.wgsl` and `matter/surface/vertex.wgsl`. Mended on `cloud/look-skies`, and `validate:wgsl` now refuses such lines (`tools/checks/wgsl/mixed.mjs`). Other branches that merged it need the same mend.
+**Mended upstream since: in 7a18f74e the ground does not compile in Chrome**: `>>` beside `&`, and `||` beside `&&`, without parentheses, in `ground/page.wgsl` and `matter/surface/vertex.wgsl`. `pr/bones-2` has its own mend and check, which this branch took over.
+| merged with 9cbd47df, nothing running beside it | 480x270 | graphics process killed at 10.1 GB after some 34 minutes, no pixel of the sky drawn |
+
+## Why: the program of the body space cannot be built here
+
+`Compose body space` (`src/engine/render/picture/screen.gpu.ts`) is `composeTile` with the air and the clouds in it. Built by itself in the same browser, with nothing else on the page:
+
+| Program | Result |
+|---|---|
+| deep space, 25,000 words unrolled | 3 s, 0.4 GB |
+| body space, 246,000 words | died after 200 s at 13.5 GB |
+| body space without sampling, lighting or shading of clouds | not done after 100 s, 1.9 GB |
+| `cloudSample` alone | 3 s, 0.3 GB |
+| `airAtmosphere` alone | 1 s, 0.2 GB |
+| `cloudLight` with `cloudSample` | not done after 24 s; 6 s without the walk to the star |
+
+SwiftShader unrolls every call. The pieces build in seconds, repetition adds in proportion, and each loop round a piece adds again. In this program the walk to the star stands inside the loops of legs, lamps, steps, intervals, rays and pixels.
+
+**Needed in `src/engine/render/picture`, which is not mine to rewrite**: the air and clouds of a body in a program that holds only its march, with one loop of rays round it, and not the whole of `composeTile`.
 
 ## For whoever mends the boxes in the clouds
 
