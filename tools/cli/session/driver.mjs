@@ -97,8 +97,8 @@ export async function start(ask, connected) {
       const { connectRecorder } = await import('../inspect/screen-record.mjs');
       await connectRecorder(host);
     }
-    if (name === 'open' && flags.scene) await run(toScene(flags));
-    if (name === 'open' && flags.view) await run(parse(['view',flags.view]));
+    if (name === 'open' && flags.scene) await during(() => run(toScene(flags)));
+    if (name === 'open' && flags.view) await during(() => run(parse(['view',flags.view])));
     return { ...host, on, close: async () => { rest?.end(); try { await host.close(); } finally { leave(); } }, resting: () => rest?.resting ?? false,
       setRegister(register) {host.register=register;}, run: host.pause ? async (request, progress) => {
       try { return await run(request, progress); }
@@ -132,12 +132,13 @@ async function shotVisit(ask) {
   if (shot.reason) usage(shot.name + ': ' + shot.reason);
   if (flags.on === 'twin') usage('The twin checks shot addresses. Use --on soft, chip or screen for a picture');
   const { shot: name, ...captureFlags } = flags;
-  const setup = shotStart(shot);
+  const { view, ...setup } = shotStart(shot);
   const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true || flags.page === 'bare' ? openingPage(shot) : flags.page,
     size: flags.size ?? setup.size, march: flags.march, within: flags.within, passing: true } };
   const visit = await start(open);
   try {
     await visit.run(shotFlight(shot, flags.within, true));
+    if (view) await visit.run(parse(['view', view, ...flags.within === undefined ? [] : ['--within=' + flags.within]]));
     const settling = shotFlight(shot, flags.within);
     await visit.run(flags.rays ? { ...settling, flags: { ...settling.flags, rays: flags.rays } } : settling);
     return { ...visit, run: async () => {
