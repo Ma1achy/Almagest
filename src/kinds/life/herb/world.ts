@@ -212,7 +212,7 @@ export const herb = worldKind({
   grows: { of: (b, one) => one ? { from: outlineOf(b.plant, one.form % FORMS), size: one.size, turn: one.turn } : null, grow: skeletonOf },
   distributed: true,
   ...meshLevels<Bed, { plant: PlantId }>({
-    version: 'herb-4', of: keyOf, scale: b => b.largest ?? 1, start: [{ corners: [24] }],
+    version: 'herb-5', of: keyOf, scale: b => b.largest ?? 1, start: [{ corners: [24] }],
     // source: OURS, eight triangles stand for a plant within a fifth of its reach, its leaves by their outlines within a tenth
     featureM: (b, l) => PLANT[b.plant].reach * (l ? 0.4 / 4 ** l : 0.2),
     meshes: [{ names: ['outline', ...FAR.map((_, i) => 'mesh' + (i + 1))], estimateMs: 200,
