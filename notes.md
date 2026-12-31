@@ -8,13 +8,13 @@ ORIGINAL left, NEW right, drawn by the engine's own page on a processor (SwiftSh
 
 480x270, enlarged twice; two rays in every pixel, at most 65 minutes on 4 cores; 14 GB of memory free. Commit f8c00ea9.
 
-Holds: the bar with its lens, the dust lanes that curl into the ring round the nucleus, both arms, a cream bulge in a blue grey disc. From 0.3 to 8 kpc every colour is within 12 levels of 255 of the original's.
+Holds: the bar with its lens, the dust lanes that curl into the ring round the nucleus, both arms, a cream bulge in a blue grey disc.
+
+Brightness. The disc from 2 to 8 kpc looks 10 to 17 levels of 255 brighter than in the original's picture. That is the exposure, not the galaxy: the original's own linear light (barred-linear-1512x945.npz), developed by its own law at 1512 pixels, is within 7 levels of ours at every radius from 0.3 to 14 kpc. Finer pixels catch brighter grains in the nucleus and set the white point higher. To be seen again in a larger picture. (Earlier notes compared 34 kpc of sky with 38 as if they were the same; pairs are cut to the same sky from here on.)
 
 Worse than the original:
 - The dust along the arms is smoother: few feathers and broken strands. A pixel here is 77 pc, in the original 11, so a closer view has to tell how much of it is size.
 - Pink regions are single dots of one size. The original has a few large clumps, nearly white in the middle. The blue clusters beside them outshine them.
-- The disc from 2 to 5 kpc is a little too bright and too even (spread of light in a ring 16 to 28 levels against 22 to 36).
-- Beyond 10 kpc the disc fades too soon: 22 levels against 31 at 12 kpc, 6 against 17 at 14.
 
 portrait-barred-one-ray-and-two.jpg, the same place after one ray in every pixel (left) and after two (right). The regular dots of the first pair were pixels without a ray of their own and are gone in both. But the left one still holds the light of the coarse maps: the fine ones came after its rays. A picture taken at the first ray makes every galaxy soft.
 
