@@ -7,8 +7,11 @@ fn old_noise(p: vec3f) -> f32 {
   let t = p - c;
   let w = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
   let i = vec3i(c);
-  let a = mix(mix(old_hash(i.x, i.y, i.z), old_hash(i.x + 1, i.y, i.z), w.x), mix(old_hash(i.x, i.y + 1, i.z), old_hash(i.x + 1, i.y + 1, i.z), w.x), w.y);
-  let b = mix(mix(old_hash(i.x, i.y, i.z + 1), old_hash(i.x + 1, i.y, i.z + 1), w.x), mix(old_hash(i.x, i.y + 1, i.z + 1), old_hash(i.x + 1, i.y + 1, i.z + 1), w.x), w.y);
+  // source: OURS, one call in a loop, so that a compiler that copies functions into their callers copies the hash once
+  var h = array<f32, 8>();
+  for (var k = 0; k < 8; k++) { h[k] = old_hash(i.x + (k & 1), i.y + ((k >> 1u) & 1), i.z + (k >> 2u)); }
+  let a = mix(mix(h[0], h[1], w.x), mix(h[2], h[3], w.x), w.y);
+  let b = mix(mix(h[4], h[5], w.x), mix(h[6], h[7], w.x), w.y);
   return mix(a, b, w.z);
 }
 fn old_fbm(p0: vec3f, n: i32) -> f32 {

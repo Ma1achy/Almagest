@@ -53,6 +53,7 @@ const FIRM = new Set<What>(['stem', 'shared stem', 'young stem', 'limbs', 'log']
 const CELL = 64, SEEN = 300;
 export const beechWood = worldKind({
   id: 'beech-wood',
+  matter: [],
   under: ['body'],
   wanted: s => s.spheres.some(x => x.land?.place?.maker === 'beech wood') ? {} : null,
   place: {

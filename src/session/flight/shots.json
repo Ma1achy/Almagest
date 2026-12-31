@@ -74,7 +74,12 @@
   "fast-star": {"seed": 1, "settings": {}, "address": "star-fast", "date": 0, "eye": {}, "lensDeg": null, "old": "stars-look-3--fast.png"},
   "white-dwarf-rubble": {"seed": 1, "settings": {}, "address": "star-rubble", "date": 0, "eye": {}, "lensDeg": null, "old": "stars-look-3--whitedwarf.png"},
   "sun-eclipse": {"seed": 1, "settings": {}, "address": "star-sun-eclipse", "date": 0, "eye": {}, "lensDeg": null, "old": "stars-close--sun-eclipse-maximum.jpg"},
-  "sun-close": {"seed": 1, "settings": {}, "address": "10/273/448/247/0>14/-1/0/0/16403>A", "date": 0, "eye": {"distanceM": 4000000000.0}, "lensDeg": 25, "old": "stars-close--approach-3.jpg"},
+  "sun-close": {"seed": 1, "settings": {}, "address": "star-sun-disc", "date": 0, "eye": {}, "lensDeg": null, "old": "stars-close--approach-3.jpg"},
+  "sun-region": {"seed": 1, "settings": {}, "address": "star-sun-region", "date": 0, "eye": {}, "lensDeg": null, "old": "stars-close--approach-4.jpg"},
+  "sun-spots": {"seed": 1, "settings": {}, "address": "star-sun-spots", "date": 0, "eye": {}, "lensDeg": null, "old": "stars-close--approach-5.jpg"},
+  "sun-granules": {"seed": 1, "settings": {}, "address": "star-sun-granules", "date": 0, "eye": {}, "lensDeg": null, "old": "stars-close--approach-6.jpg"},
+  "sun-low": {"seed": 1, "settings": {}, "address": "star-sun-low", "date": 0, "eye": {}, "lensDeg": null, "old": "stars-close--approach-7.jpg"},
+  "star-with-worlds": {"seed": 1, "settings": {}, "address": "10/273/448/247/0>14/-1/0/0/16403>A", "date": 0, "eye": {"distanceM": 4000000000.0}, "lensDeg": 25, "old": "stars-close--approach-3.jpg"},
   "sun-cme": {"seed": 1, "settings": {}, "address": "star-sun-ejection", "date": 0, "eye": {}, "lensDeg": null, "old": "stars-look-3--cme.png"},
   "sun-h-alpha": {"seed": 0, "settings": {}, "address": "10/273/448/247/0>14/-1/0/0/16403>A", "date": 120960000, "eye": {}, "lensDeg": null, "old": "stars-look-3--cheap-limb_ha.png", "reason": "The report gives relative lens factors with no starting lens or eye distance."},
   "sun-euv": {"seed": 0, "settings": {}, "address": "10/273/448/247/0>14/-1/0/0/16403>A", "date": 120960000, "eye": {}, "lensDeg": null, "old": "stars-look-3--cheap-loops.png", "reason": "The report gives relative lens factors with no starting lens or eye distance."},
@@ -88,7 +93,7 @@
   "sulphur": {"seed": 108, "settings": {}, "address": null, "date": 0, "eye": {}, "lensDeg": null, "old": "planet-lava--io-day.png", "reason": "The report supplies a system fixture and body ID without a catalogue address."},
   "steam": {"seed": 6, "settings": {}, "address": null, "date": 0, "eye": {}, "lensDeg": null, "old": "wild-worlds--worlds--halyard-orbit.png", "reason": "The report supplies a system fixture and body ID without a catalogue address."},
   "deep-ice": {"seed": 1, "settings": {}, "address": null, "date": 0, "eye": {}, "lensDeg": null, "old": "Crevasses_glacier_blue_ice_NPS_Photo_17314316625_.jpg and wild-worlds--worlds--mere-eye.png", "reason": "The report supplies a system fixture and body ID without a catalogue address."},
-  "merger-tails": {"seed": 4038, "settings": {}, "address": "antennae_merger", "date": 0, "eye": {}, "lensDeg": null, "old": "Long-tails view", "reason": "The report names an old scenario and orbit controls without a seeded catalogue address."},
+  "merger-tails": {"seed": 1, "settings": {"galaxy-design.10/273/448/247/0": 8}, "address": "10/273/448/247/0", "date": 0, "eye": {"standKpc": [127.6, 31.8, 269.6]}, "lensDeg": 10, "view": "light-picture/portrait", "old": "port-galaxies antennae.png and Merger_long_tails.webp"},
   "spiral-far-infrared": {"seed": 628, "settings": {}, "address": "spiral", "date": 0, "eye": {}, "lensDeg": null, "old": "Spiral at 100 μm", "reason": "The report names an old scenario and orbit controls without a seeded catalogue address."},
   "spiral-hii": {"seed": 628, "settings": {}, "address": "spiral", "date": 0, "eye": {}, "lensDeg": null, "old": "Seed-628 spiral H II view", "reason": "The report names an old scenario and orbit controls without a seeded catalogue address."},
   "barred-hii": {"seed": 1300, "settings": {}, "address": "barred", "date": 0, "eye": {}, "lensDeg": null, "old": "Seed-1300 barred H II view", "reason": "The report names an old scenario and orbit controls without a seeded catalogue address."},
@@ -241,5 +246,7 @@
   "nebula-planetary": {"seed": 1, "settings": {}, "address": "10/273/448/247/0>0/3/0/0/4051244693>planetary-nebula", "date": 0, "eye": {"distanceM": 62758239148200000}, "lensDeg": 50, "view": "light-picture/signature", "old": "planetary/2-better/sheet-scene.png", "size": "1000x1000"},
   "nebula-hii": {"seed": 1, "settings": {}, "address": "10/273/448/247/0>1/261/0/102/2147483720>hii-region", "date": 0, "eye": {"distanceM": 8500000000000000000}, "lensDeg": 50, "view": "light-picture/signature", "old": "nebula-shapes/full-28.png", "size": "1000x1000"},
   "nebula-remnant": {"seed": 1, "settings": {}, "address": "10/273/448/247/0>0/3/0/0/3772372298>supernova-remnant", "date": 0, "eye": {"distanceM": 1008832630180000000}, "lensDeg": 50, "view": "light-picture/signature", "old": "remnants/cpu-sheet-2.png", "size": "1000x1000"},
-  "nebula-dark": {"seed": 1, "settings": {}, "address": "10/273/448/247/0>0/3/0/0/744266696>dark-cloud", "date": 0, "eye": {"distanceM": 1298375842230000000}, "lensDeg": 50, "view": "light-picture/signature", "old": "pillars/02-regions-00-03.png", "size": "1000x1000"}
+  "nebula-dark": {"seed": 1, "settings": {}, "address": "10/273/448/247/0>0/3/0/0/744266696>dark-cloud", "date": 0, "eye": {"distanceM": 1298375842230000000}, "lensDeg": 50, "view": "light-picture/signature", "old": "pillars/02-regions-00-03.png", "size": "1000x1000"},
+  "portrait-irregular": {"seed": 1, "settings": {"galaxy-design.10/273/448/247/0": 9}, "address": "10/273/448/247/0", "date": 0, "eye": {"standKpc": [63.8, 23.2, 100.6]}, "lensDeg": 10, "view": "light-picture/portrait", "old": "galaxy-census-2 live/after/dwarf.png"},
+  "portrait-lenticular": {"seed": 1, "settings": {"galaxy-design.10/273/448/247/0": 10}, "address": "10/273/448/247/0", "date": 0, "eye": {"standKpc": [120, 39, 67.1]}, "lensDeg": 10, "view": "light-picture/portrait", "old": "s0-3024.png"}
 }

@@ -24,7 +24,7 @@ fn sc_apply_star_life(
   let rayO = vec3f(dot(eyeCam, ax0), dot(eyeCam, ax1), dot(eyeCam, ax2));
   let rayD = normalize(vec3f(dot(d, ax0), dot(d, ax1), dot(d, ax2)));
   let ray = b.dir * b.dist + normal * b.radius;
-  let foot = length(ray) / (view.focal * b.radius);
+  let foot = length(ray) / (view.focal * b.radius) * view.grain;
   let matSeed = bitcast<u32>(h8.y);
   let cut = h8.z;
   let soft = h8.w;
