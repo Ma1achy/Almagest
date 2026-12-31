@@ -174,26 +174,22 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
 fn waterSky(frame: u32, path: WaterPath) -> vec3f {
   let ray = water_sky_ray(path.water, path.eye, path.below);
   if (dot(ray, path.water.up) <= 0.0) { return vec3f(0.0); }
+  var slot = CUSTOM_VOLS;
   for (var i = 0u; i < CUSTOM_VOLS; i++) {
-    if ((pic_custom_open & (1u << i)) == 0u) { continue; }
-    let air = pic_customs[i];
-    if (air.hookId != WATER_AIR_HOOK || air.frame != frame) { continue; }
+    if ((pic_custom_open & (1u << i)) != 0u && pic_customs[i].hookId == WATER_AIR_HOOK && pic_customs[i].frame == frame) { slot = i; break; }
+  }
+  if (slot < CUSTOM_VOLS) {
+    let air = pic_customs[slot];
     let blocks = bitcast<vec4u>(prim_data[air.primOff + 3u]);
     let east = prim_data[air.primOff + 2u].xyz;
     let up = prim_data[air.primOff + 4u].xyz;
     let direction = airLocal(mat3x3f(east, cross(up, east), up), ray);
-    let view = airPaths[i];
-    let origin = view.eyeKm + view.direction * (path.surfaceM * 1e-3);
     let base = blocks.x * 4u;
-    if (!path.resolved && airHeadU32(base, AIR_H_HAS_DOME) != 0u && direction.z >= 0.0) {
+    if ((!path.resolved || !WATER_SKY_MARCHED) && airHeadU32(base, AIR_H_HAS_DOME) != 0u && direction.z >= 0.0) {
       let sky = airDomeAt(base + airHeadU32(base, AIR_H_OFF_DOME), direction);
       return airCameraBands(blocks.y, AirRayResult(sky, vec4f(1.0), 0u, 0.0, 0u, 0u, 0u, 0u)).light;
     }
-    let ends = airSphereEnds(origin, direction, airHead(base, AIR_H_RADIUS_KM), airHead(base, AIR_H_TOP_KM));
-    let segment = AirSegment(0.0, ends.topFarKm, true, true, 4096u, air.primOff, view.seed, false, false);
-    let back = airInterval(segment, base, origin, direction, 1.0 / compose_cfg.focalPx, false, false);
-    waterSteps += back.steps;
-    return airCameraBands(blocks.y, back).light;
+    // #place sky_march
   }
   return vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB);
 }
