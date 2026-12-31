@@ -4,7 +4,7 @@ import { shaderStats } from '../../../../../src/engine/render/matter/surface/sha
 import { groundDraws, programName } from '../../../../../src/engine/render/ground/draws';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { groundRows } from '../../../../../src/engine/render/matter/surface/ground';
-import { FACETS, FACET_WORDS, HEADER, ROCK_AT, ROCK_WORDS } from '../../../../../src/engine/render/matter/surface/soil';
+import { FACETS, FACET_WORDS, HEADER, ROCK_AT, ROCK_WORDS, SHELL_AT, TILE_AT } from '../../../../../src/engine/render/matter/surface/soil';
 import { groundPrograms } from './programs';
 
 const stages = groundPrograms();
@@ -19,7 +19,7 @@ it('bounds each pipeline and compiles only the requested geometry or shading law
     expect(stats.branches, name).toBeLessThanOrEqual(468);
     expect(stats.loops, name).toBeLessThanOrEqual(30);
     const geometry = code.includes('fn groundGeometry(');
-    expect(code.includes('fn groundContact('), name).toBe(geometry && name !== 'ground-flat');
+    expect(code.includes('fn groundContact('), name).toBe(geometry && !['ground-flat', 'ground-distant'].includes(name));
     expect(code.includes('fn lightMatter('), name).toBe(!geometry && name !== 'ground-light');
     expect(code.includes('fn rock_boulders_eval('), name).toBe(name.startsWith('ground-stones-'));
     expect(code.includes('fn rock_columns_field_eval('), name).toBe(name === 'ground-columns');
@@ -59,4 +59,23 @@ it('keeps pending pages coarse independently and shares one shade across differe
   expect(all.geometry.get('Ground crags')).toEqual(plan.far);
   expect(all.shading.get('Ground soil shading grains')).toEqual([{ firstPage: 0, pages: 5, vertices: 96 }]);
   expect(tell).not.toHaveBeenCalled();
+});
+
+it('draws a page by its mean light alone once every feature of its soils is smaller than a pixel', () => {
+  const { soil } = new FlatScene(), names = ['lunar plain', 'highland'];
+  const rows = groundRows(names, { seed: 9, ageGyr: 4, gravity: 1.6, rainMm: 0, air: false });
+  for (const level of [16, 22]) {
+    const start = soil.next();
+    soil.floats[start + HEADER + FACETS * FACET_WORDS] = 1;
+    soil.words[start + TILE_AT + 1] = level;
+    soil.floats[start + SHELL_AT + 3] = 1.737e6;
+  }
+  const batch = { firstPage: 0, pages: 2, vertices: 96, address: 'a', ranges: [], names, frame: 0 };
+  const groups = [{ batch, index: 0, age: 0, rows, sky: { radiusM: 1, scaleM: 0, angles: 0, lamps: [], occluders: [] } }];
+  const plan = groundDraws(soil, groups, new Set(), programName, vi.fn());
+  expect(plan.geometry.get('Ground distant')).toEqual([{ firstPage: 0, pages: 1, vertices: 96 }]);
+  expect([...plan.bare], 'programs without materials bind no table of them').toEqual(['Ground distant']);
+  expect(plan.shading.get('Ground distant soil')).toEqual([{ firstPage: 0, pages: 1, vertices: 96 }]);
+  expect(plan.geometry.get('Ground relief grains')).toEqual([{ firstPage: 1, pages: 1, vertices: 96 }]);
+  expect(plan.shading.get('Ground soil shading grains')).toEqual([{ firstPage: 1, pages: 1, vertices: 96 }]);
 });

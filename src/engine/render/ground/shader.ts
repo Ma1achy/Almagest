@@ -56,7 +56,7 @@ export const pageEntry = (raised: boolean) => page.replace('  // #place unraised
 export const pageMoves = page.slice(page.indexOf('fn uprightAt'), page.indexOf('fn enterPage'));
 export const nodeCover = 'struct Soils { low: vec4f, high: vec4f }\nfn pageSoils(p: SurfaceVertex) -> Soils { return Soils(p.low, p.high); }';
 
-export function groundTrace(stage?: Exclude<GroundStage, 'flat'>) {
+export function groundTrace(stage?: Exclude<GroundStage, 'flat' | 'distant'>) {
   let gap = stones, start = contact;
   if (stage) {
     const soil = stage === 'relief' || stage === 'stones';

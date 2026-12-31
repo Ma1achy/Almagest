@@ -4,6 +4,7 @@ import groundBase from '../../ground/base.wgsl?raw';
 import geometry from '../../ground/geometry.wgsl?raw';
 import identity from '../../ground/identity.wgsl?raw';
 import laidFlat from '../../ground/flat.wgsl?raw';
+import distant from '../../ground/distant.wgsl?raw';
 import resolve from '../../ground/resolve.wgsl?raw';
 import groundPixel from '../../ground/pixel.wgsl?raw';
 import groundSky from '../../ground/sky.wgsl?raw';
@@ -175,6 +176,7 @@ export function groundHitSampling(ground: string, standing: boolean) {
 
 export function surfaceGeometryCode(ground: string, stage: GroundStage, id?: string): string {
   if (stage === 'flat') return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, identity, laidFlat].join('\n'), ['groundGeometry']);
+  if (stage === 'distant') return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, reliefCover(), pageEntry(true), inBasisCode, identity, distant].join('\n'), ['groundGeometry']);
   const only = new Set(id ? [id, 'columnar'] : []);
   const sample = buildSample(only, { groundTrace: true, detail: 'near', extras: false, mixed: false, read: false }, false, 'soil');
   const reject = id ? 'if (skin.recipe.family != ' + family(id) + 'u) { discard; }' : '';
