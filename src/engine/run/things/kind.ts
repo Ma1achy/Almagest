@@ -72,7 +72,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   imagined?: true;
 
   place?: {
-    layers: readonly { cellM: number; reachM: number; fromM?: number; applies?(land?: Land): boolean; carried?: true }[];
+    layers: readonly { cellM: number; reachM: number; fromM?: number; goneM?: number; applies?(land?: Land): boolean; carried?: true }[];
     items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>>;
     steps?(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P> | Share<Item<R, P>> | undefined>;
     counts?(item: Item<R, P>): number;

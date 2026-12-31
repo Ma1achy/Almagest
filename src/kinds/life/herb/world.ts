@@ -196,7 +196,7 @@ export const herb = worldKind({
   },
   place: { layers: [
     ...[NEAR, WIDE].map(l => ({ ...l, applies: (land: Parameters<typeof grows>[0]) => !grows(land) })),
-    ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to, fromM: b.from })),
+    ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to, fromM: b.from, goneM: BANDS.at(-1)!.to })),
     { ...ISLE_CELL, reachM: 3500, applies: land => (land?.floats ?? 0) > 0 },
   ], items: (ctx, cell) => unrested(sow(ctx, cell)), steps: sow,
     counts: item => item.pieces!.length,

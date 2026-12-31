@@ -186,7 +186,7 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
     let ground = GROUND_SENT / 3.14159265 * level;
     let around = aroundThing(skin.n, upOwn, open, shaft.sky, level, ground);
     let view = mirrorView(skin, n, eyeOwn);
-    light += matterSurroundings(skin, eyeOwn, around.front, open * mix(ground, shaft.sky / 3.14159265, skyShare(view, upOwn)), around.behind / 3.14159265);
+    light += matterSurroundings(skin, eyeOwn, around.front, mix(open * ground + around.walls / 3.14159265, shaft.sky / 3.14159265, openShare(view, upOwn, open * skin.open)), around.behind / 3.14159265);
     if (path && body.angles > 0u) {
       through = pow(shaft.vertical, vec3f(columnsTo(body, altitudeM, up, -c.fromEyeM)));
       between += airLight(shaft, -eye, through);

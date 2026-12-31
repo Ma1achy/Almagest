@@ -234,7 +234,7 @@ export class Placer {
               made: same ? had!.made : undefined,
               tally: same ? had!.tally : undefined,
               radiusPx: apparentCell(g, cell, focalPx, l.fromM),
-              offPx: Math.min(apparentCell(g, cell, focalPx, l.fromM), focalPx * PIXEL_AT_REACH * l.reachM / Math.max(distanceM, cellMiddle(cell, g.radiusM).reachM)),
+              offPx: Math.min(apparentCell(g, cell, focalPx, l.fromM), focalPx * PIXEL_AT_REACH * (l.goneM ?? l.reachM) / Math.max(distanceM, cellMiddle(cell, g.radiusM).reachM)),
               far: rank + Math.max(0, nth + 1 - grounds.length),
               late: !kind.place!.steps && (distanceM > NEAR_M || nth >= grounds.length),
               ask }

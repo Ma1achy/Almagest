@@ -72,3 +72,19 @@ it('lights a trunk under leaves by the sun that came into the wood, and never by
   expect(open![0]).toBeCloseTo(open![2]!, 5);
   for (let i = 0; i < 9; i++) { expect(at(i)[1]).toBeCloseTo(at(i)[0]!, 5); expect(at(i)[0]).toBeLessThan(6); }
 });
+
+it('mirrors the open sky overhead under leaves, and the wood towards the horizon', () => {
+  const table = new MatterTable();
+  table.add(KINDS.ice());
+  const probe = materialProbe(3, `
+    let up = vec3f(0.0, 0.0, 1.0);
+    let height = f32(i) / 8.0;
+    let view = MirrorView(vec3f(sqrt(1.0 - height * height), 0.0, height), vec3f(0.0, 0.0, 1.0), vec2f(0.05));
+    out[o] = openShare(view, up, 0.2);
+    out[o + 1u] = openShare(view, up, 1.0);
+    out[o + 2u] = skyShare(view, up);`);
+  const seen = probe(table.words(EYE), new Float32Array(8), 9);
+  expect(seen[3 * 1]).toBeLessThan(0.05);
+  expect(seen[3 * 8]).toBeGreaterThan(0.9);
+  for (let i = 0; i < 9; i++) expect(seen[3 * i + 1]).toBeCloseTo(seen[3 * i + 2]!, 5);
+});

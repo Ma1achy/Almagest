@@ -27,6 +27,14 @@ fn skyShare(view: MirrorView, up: vec3f) -> f32 {
   return 0.5 + 0.5 * dot(view.direction, up) / horizonWidth(view, up);
 }
 
+// source: visibility cone about the zenith, a cap of the open share of the half sphere ends at height 1 - open, softened as the horizon is above
+fn openShare(view: MirrorView, up: vec3f, open: f32) -> f32 {
+  let above = dot(view.direction, up) - (1.0 - open);
+  let height = dot(view.direction, up);
+  let width = horizonWidth(view, up);
+  return 0.5 + 0.5 * above / sqrt(above * above + width * width - height * height);
+}
+
 fn groundRay(view: MirrorView, up: vec3f) -> vec3f {
   // source: conditional first moment of the Trowbridge-Reitz marginal below the horizon
   let horizontal = view.direction - dot(view.direction, up) * up;
@@ -41,11 +49,11 @@ fn hemisphereAmbient(n: vec3f, up: vec3f, skyLight: vec3f, groundRadiance: vec3f
 
 // source: old engine/surface/more.ts HOLLOW, what the walls of a hollow give back of the light that comes in by its mouth, the open share of the sky
 const HOLLOW_SENT = 0.45;
-struct Around { front: vec3f, behind: vec3f }
+struct Around { front: vec3f, behind: vec3f, walls: vec3f }
 fn aroundThing(n: vec3f, up: vec3f, open: f32, skyLight: vec3f, levelLight: vec3f, groundRadiance: vec3f) -> Around {
   let hidden = 1.0 - open;
   let walls = levelLight * (hidden * HOLLOW_SENT * open / (1.0 - HOLLOW_SENT * hidden));
-  return Around(open * hemisphereAmbient(n, up, skyLight, groundRadiance) + walls, open * hemisphereAmbient(-n, up, skyLight, groundRadiance) + walls);
+  return Around(open * hemisphereAmbient(n, up, skyLight, groundRadiance) + walls, open * hemisphereAmbient(-n, up, skyLight, groundRadiance) + walls, walls);
 }
 
 // source: geometric series for diffuse multi-bounce inter-reflection inside a cavity of sky visibility open
