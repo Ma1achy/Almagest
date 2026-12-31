@@ -26,12 +26,12 @@ fn foam_at(originM: vec2i, x: vec2f, periodDm: i32, seed: u32) -> f32 {
 
 // source: sea-maker/core foam.rs torn, how foam is torn as it opens
 fn foam_torn(originM: vec2i, x: vec2f, fp: f32) -> f32 {
-  let keeps = 1.0 - smoothstep(vec4f(0.4), vec4f(1.0), fp / vec4f(5.5, 2.0, 0.7, 0.3));
+  let periodsDm = vec4i(55, 20, 7, 3);
+  let much = vec4f(0.17, 0.15, 0.13, 0.09) * (1.0 - smoothstep(vec4f(0.4), vec4f(1.0), 10.0 * fp / vec4f(periodsDm)));
   var torn = 0.0;
-  if (keeps.x > 0.0) { torn += 0.17 * keeps.x * foam_at(originM, x, 55, 21u); }
-  if (keeps.y > 0.0) { torn += 0.15 * keeps.y * foam_at(originM, x, 20, 22u); }
-  if (keeps.z > 0.0) { torn += 0.13 * keeps.z * foam_at(originM, x, 7, 23u); }
-  if (keeps.w > 0.0) { torn += 0.09 * keeps.w * foam_at(originM, x, 3, 24u); }
+  for (var i = 0u; i < 4u; i++) {
+    if (much[i] > 0.0) { torn += much[i] * foam_at(originM, x, periodsDm[i], 21u + i); }
+  }
   return torn;
 }
 
