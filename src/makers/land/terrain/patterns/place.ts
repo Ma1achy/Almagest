@@ -96,7 +96,7 @@ export const heldPlaces = () => places as ReadonlyMap<string, LandPlace> & { rea
 export function landKind(id: string): LandPlace {
   return places.getOrMake(id, () => placeOf(id, entryOf(id)!.make()));
 }
-const LIFT_M = 60;
+export const LIFT_M = 60;
 const CLOSE = { side: 2, tops: 0.12 }, WIDE = { side: 16, tops: HOLDS_TOPS };
 export const closeRock = (id: string): boolean => id.startsWith('rock-') || id === 'kind-column-coast' || id === 'kind-tafoni';
 function placeOf(id: string, L: Land): LandPlace {
