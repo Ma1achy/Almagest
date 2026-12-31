@@ -18,6 +18,17 @@ Worse than the original:
 
 portrait-barred-one-ray-and-two.jpg, the same place after one ray in every pixel (left) and after two (right). The regular dots of the first pair were pixels without a ray of their own and are gone in both. But the left one still holds the light of the coarse maps: the fine ones came after its rays. A picture taken at the first ray makes every galaxy soft.
 
+### portrait-spiral
+
+480x270, enlarged twice; two rays in every pixel, 40 minutes. Commit 551dd670, before the mending below. To be drawn again.
+
+Does not hold yet:
+- The disc is cream and too bright between the arms; the original is blue grey. Taken back through the film, ours had 19 % more red against blue than the original's march over the same maps. The cause is found: a galaxy given a design still took its brightness and colour from the catalogue galaxy at that address. Mended in the next commits; the portrait's light is now within 4 % of the original's in all three filters. The elliptical and the irregular portraits had the same fault.
+- Some 5 % too much red against blue is left over at a test of 160x90 before the last of those commits. Not explained.
+- Dust stands in thick smudges here. The same maps through the original's own march, at a quarter of the width, are as sharp as the original's, so the maps are not the cause at that size.
+- Fewer pink regions, and the blue knots outshine them.
+- Our sky has many small dim stars; the original has a few bright ones and small far galaxies.
+
 ## Changed so far
 
 | Fault | Before | Now | Original |
@@ -27,6 +38,7 @@ portrait-barred-one-ray-and-two.jpg, the same place after one ray in every pixel
 | Mean dust at 0.6 kpc, where the ring round the nucleus belongs | 0.36 | 1.89 | 1.79 |
 | Bar | one lozenge, more light | lens inside a thin bar, less light | the same |
 | Scattered light in the portraits (it fills the lanes) | all of it | 15 %, as in every census galaxy | none |
+| Light of a portrait, F814W, F555W, F435W | that of another galaxy, 119, 117 and 115 % of its own | its own, 103, 100 and 98 % of the original | 100 % |
 | Scatter of finitely many stars | none | the original telescope's numbers | in the picture tool only |
 
 ## Drawing on a processor
