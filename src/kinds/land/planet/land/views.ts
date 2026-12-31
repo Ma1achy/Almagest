@@ -20,6 +20,7 @@ import { JUPITER, WORLDS as LIVING, airOf, type Planet } from '../../../../maker
 import { hasCloud } from '../../../../makers/land/terrain/cloud';
 import { geologyOf, oldWorld, sortOf, type MadeKind } from '../../../../makers/land/planet-sites/made';
 import { broken } from '../../../../core/result';
+import { handMetered } from './hand-meter';
 import { siteOf } from '../../../../makers/land/planet-sites/site-place';
 
 export interface LandView {
@@ -41,7 +42,10 @@ function oldPicture(v: LandView): Partial<BodyScene> {
   if (v.made === 'first-earth') return { seenIn: 'eye', white: 'star', film: 'planet-clouds', drew: 'brightness', ...(v.ev === undefined ? {} : { exposed: v.ev }) };
   if (v.made === 'io' || v.made === 'magma' || v.made === 'young') return { film: 'planet-lava', white: 'screen', ...own };
   if (geologyOf(v.made)) return { film: 'planet-geology', exposed: 0 };
-  return site ? { film: v.id.startsWith('water-') ? 'landforms-water' : 'landforms', ...own } : own;
+  if (!site) return own;
+  if (v.id.startsWith('water-')) return { film: 'landforms-water', ...own };
+  const exposed = site.air === 'earth' || site.air === 'dusty' ? handMetered(site.site, site.air, v.eye, v.sun) : undefined;
+  return { film: 'landforms', ...(exposed === undefined ? {} : { exposed }), ...own };
 }
 interface RawView {
   id: string; name: string; made: unknown;
