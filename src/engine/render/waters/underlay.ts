@@ -16,6 +16,7 @@ export interface DrawTile {
 const addressOf = ({ body, page }: DrawTile) => body + '>' + groundPart(page.tile);
 
 export interface WaterUnderlay {
+  readonly covered: ArrayLike<number>;
   set(slot: number, face: number, i: number, j: number, pointsM: readonly Vector3[], coarseM?: readonly Vector3[]): void;
   draw(slot: number, up: number, i: number, j: number, texelM: number): void;
   mesh(slot: number, pointsM: Vector3[]): Vector3[];

@@ -54,7 +54,7 @@ function record(windMS: number, bedM: number) {
   const tile = valueOf(waterTile(page(bedM), water, (spot, reading) => waterLightAt({ incident }, spot, reading)));
   const waves = valueOf(pageWaves(water, 0n, tile));
   let words: readonly number[] = [], faces = 0;
-  waterFaces(tile, tile.pointsM, waves, 0, a => { faces++; words = words.length ? words : a.words; });
+  waterFaces(tile, tile.pointsM, waves, 0, 0, a => { faces++; words = words.length ? words : a.words; });
   expect(faces).toBeGreaterThan(0);
   // As the eye sees it from so far that every wave is in the spread: level water, and the slopes of all its waves.
   const much = words[7]!, spread = much * much * waves.rows.slice(2, 2 + waves.rows[1]![3]).reduce((s, m) => s + 0.5 * (m[0] ** 2 + m[1] ** 2) * m[2] ** 2, waves.rows[0]![3]);
@@ -174,7 +174,7 @@ it('from below shows the old sea\'s bright circle: sky inside it, the water mirr
 it('carries its corners from the worker to the page unchanged', () => {
   const made = new FlatScene(), page_ = new FlatScene();
   const table = made.waveTable(open.waves.rows);
-  waterFaces(open.tile, open.tile.pointsM, open.waves, table, (a, b, c) => { for (const v of [a, b, c]) made.waterVertex(0, v.pointM, v.words); });
+  waterFaces(open.tile, open.tile.pointsM, open.waves, table, 0, (a, b, c) => { for (const v of [a, b, c]) made.waterVertex(0, v.pointM, v.words); });
   const transfer: ArrayBuffer[] = [];
   page_.apply(structuredClone({ spaces: made.spaces, edits: made.take(transfer) }, { transfer }));
   expect(page_.water.count).toBe(3 * open.faces);
@@ -235,7 +235,7 @@ it('makes the same anchor on the shared edge when the two pages have different d
   expect(left[0]!.rows).not.toEqual(left[1]!.rows);
   expect(left.map(a => a.rows)).toEqual(right.reverse().map(a => a.rows));
   const vertices = new Set<number>();
-  waterFaces(tile, tile.pointsM, waves, 0, (a, b, c) => {
+  waterFaces(tile, tile.pointsM, waves, 0, 0, (a, b, c) => {
     for (const v of [a, b, c]) vertices.add(v.words[0]!);
   }, left.map((waves, table) => ({ waves, table })));
   expect(vertices.size).toBe(tile.pointsM.length);

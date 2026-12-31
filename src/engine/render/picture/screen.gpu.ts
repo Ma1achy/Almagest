@@ -680,6 +680,7 @@ export class LightScreen {
     this.uploadedChannels = staging.scene.channels;
     this.uploadedMatterKey = staging.key;
     this.matterViews.pack(staging);
+    hosts.lightStands();
     return succeeded(true);
   }
 

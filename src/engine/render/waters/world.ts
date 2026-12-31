@@ -12,7 +12,7 @@ import type { OpenWorld, WorldHost } from '../level/open-world';
 import type { Cell, Extent, WorldLevel } from '../level/world';
 import type { GroundSamples } from '../matter/gives';
 import { drawWaterTile, enteringLightNmgy, waterView } from './surface/mesh';
-import { cornerWaves, pageWaves, waterFaces, type PageWaves } from './record';
+import { cornerWaves, pageWaves, waterFaces, type KnownWaves, type PageWaves } from './record';
 import { waterTile, type WaterTile } from './tile';
 import { lowerWater, type DrawTile, type WaterUnderlay } from './underlay';
 
@@ -27,6 +27,7 @@ interface WetVisit {
   readonly waves: WeakMap<GroundSamples, Answer<PageWaves>>;
   readonly anchors: WeakMap<GroundSamples, Answer<PageWaves[]>>;
   readonly lit: boolean;
+  known: KnownWaves;
   reading?: Answer<SurfaceReading>;
 }
 
@@ -88,7 +89,7 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       seen.add(address);
       let visit = visits.get(address);
       if (!visit) {
-        visit = { asked: { address, moment: eye.time }, lit: pictured || active === 'light', anchors: new WeakMap(), tiles: new WeakMap(), waves: new WeakMap() };
+        visit = { asked: { address, moment: eye.time }, lit: pictured || active === 'light', known: new Map(), anchors: new WeakMap(), tiles: new WeakMap(), waves: new WeakMap() };
         visits.set(address, visit);
         heard(open(visit), 'Read waters at ' + address);
       }
@@ -116,7 +117,7 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
         if (inLight && parent.patch.distanceM - parent.patch.radiusM < waves.longestM * eye.focalPx) {
           let local = visit.anchors.get(page);
           if (!local) {
-            local = cornerWaves(visit.reading.value.water, surface.value, waves);
+            local = cornerWaves(visit.reading.value.water, surface.value, waves, visit.known);
             visit.anchors.set(page, local);
           }
           if (!local.ok) { faults.add(key + ' ' + answerWords(local.error)); return; }
@@ -163,14 +164,25 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       if (!pictured || !selected.length) return;
       if (nearFoam && laceMap?.ok) out.volumes.hold({ key: 'waters/lace', revision: 1, data: laceMap.value });
       const under = lowerWater(selected, underlay);
-      const previous = out.by;
+      const previous = out.by, tables = new Map<PageWaves['rows'], number>(), bubbled = new Map<string, number>();
+      const tableOf = ({ rows }: PageWaves) => {
+        const at = tables.get(rows) ?? out.waveTable(rows);
+        tables.set(rows, at);
+        return at;
+      };
+      const bubblesOf = ({ bubbles }: PageWaves) => {
+        const colours = String(bubbles[1]), at = bubbled.get(colours) ?? out.waveTable(bubbles);
+        bubbled.set(colours, at);
+        return at;
+      };
       selected.forEach(({ address, frame, tile, waves, anchors }, slot) => {
-        if (!waves) return;
+        // source: OURS, the four quarters of a tile that finer ones hide
+        if (!waves || under.covered[slot] === 15) return;
         out.by = address;
-        const space = out.space(frame), table = out.waveTable(waves.rows);
-        waterFaces(tile, under.mesh(slot, tile.pointsM), waves, table, (a, b, c) => {
+        const space = out.space(frame), table = tableOf(waves);
+        waterFaces(tile, under.mesh(slot, tile.pointsM), waves, table, bubblesOf(waves), (a, b, c) => {
           for (const { pointM, words } of [a, b, c]) out.waterVertex(space, pointM, words);
-        }, anchors?.map(local => ({ waves: local, table: local === waves ? table : out.waveTable(local.rows) })));
+        }, anchors?.map(local => ({ waves: local, table: tableOf(local) })));
       });
       out.by = previous;
     },

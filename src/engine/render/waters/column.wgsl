@@ -61,6 +61,7 @@ struct WaterPath {
   resolved: bool,
   lace: vec2f,
   plume: f32,
+  bubbles: u32,
   bed: WaterBed,
 }
 struct WaterBed { ray: vec3f, lengthM: f32, perM: f32, atPx: vec2f }
@@ -274,7 +275,7 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   var bed = WaterBed(frameRay, endM - beginM, 1.0, vec2f(pixel) + 0.5);
   if (!below) { bed = waterBed(view, water, frameRay, surfaceM, endM - beginM); }
   waterPaths[slot] = WaterPath(water, -frameRay, surfaceM, beginM, boundary.x, boundary.y, below, crossed && below && surfaceM <= opaqueM,
-    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, froth.plume, bed);
+    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, froth.plume, blocks.y + u32(volume_store[first + WATER_SPECTRUM].w), bed);
   airDisplace(slot, frame, endM);
   let skyward = water_sky_ray(water, -frameRay, below);
   // source: the air is marched after the water of the same stretch, so a mirror finds its sky ready and a window hands its share on
@@ -349,7 +350,7 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     seen = water_column(w.loss, interior, (path.cursorM - path.surfaceM) * there, distanceM * there);
     if (entering) {
       // source: cloud/ocean-2 render.rs wet, 0.48 of the plume at its fullest
-      let bubbles = sea_bubbles(path.table, 0.48 * path.plume, w.depthM);
+      let bubbles = sea_bubbles(path.bubbles, 0.48 * path.plume, w.depthM);
       let under = water_join(water_bubbles(bubbles, water_down(w, path.iceTransmission, 1.0)), seen);
       seen = water_join(water_entry(w, path.eye, sky, path.radiusRad, path.lace), under);
     }

@@ -65,9 +65,12 @@ struct Crossing {
   @location(1) @interpolate(flat) triangle: u32,
 }
 
+// source: OURS, the corners of the light picture's own scene, which may be some frames older than the newest
+@group(0) @binding(7) var<storage, read> litCorners: array<Point>;
+
 @vertex fn crossingVertex(@builtin(vertex_index) i: u32) -> Crossing {
   let corner = i % 3u;
-  return Crossing(clip(waters[i].point), vec2f(f32(corner == 1u), f32(corner == 2u)), i / 3u);
+  return Crossing(clip(litCorners[i]), vec2f(f32(corner == 1u), f32(corner == 2u)), i / 3u);
 }
 
 struct CrossingHit { @location(0) shape: vec4u, @location(1) light: vec4u }
