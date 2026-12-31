@@ -1,11 +1,14 @@
 import { failed, succeeded, type Result } from '../../../../core/result';
-import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from './limits';
+import { TURB_3D_RES } from './limits';
 
 interface Plan {
   tier: number;
   descriptor: { requiredFeatures: GPUFeatureName[]; requiredLimits: { maxStorageBufferBindingSize: number; maxBufferSize: number } };
 }
 export interface InsufficientLimit { kind: 'limit'; name: string; required: number; available: number }
+
+// source: OURS, a sea with its air and the galaxy behind it holds 176 MB of volumes in one store
+const MOST_BYTES = 256 << 20;
 
 export function devicePlan(adapter: GPUAdapter, pressure: number): Result<Plan, InsufficientLimit> {
   const l = adapter.limits;
@@ -20,14 +23,14 @@ export function devicePlan(adapter: GPUAdapter, pressure: number): Result<Plan, 
     const available = l[name as keyof typeof minimum];
     if (available < required) return failed({ kind: 'limit', name, required, available });
   }
-  const storage = Math.min(l.maxBufferSize, l.maxStorageBufferBindingSize, TARGET_MAX_TILE_PAIRS * 4);
+  const storage = Math.min(l.maxBufferSize, l.maxStorageBufferBindingSize, MOST_BYTES);
   const tier = pressure;
   const optional: GPUFeatureName[] = tier ? ['timestamp-query'] : ['timestamp-query', 'float32-blendable'];
   return succeeded({
     tier,
     descriptor: {
       requiredFeatures: optional.filter(f => adapter.features.has(f)),
-      requiredLimits: { maxStorageBufferBindingSize: storage, maxBufferSize: Math.min(l.maxBufferSize, 256 << 20) },
+      requiredLimits: { maxStorageBufferBindingSize: storage, maxBufferSize: Math.min(l.maxBufferSize, MOST_BYTES) },
     },
   });
 }
