@@ -1,6 +1,7 @@
 import { childFrame, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { draw } from '../../../core/random/chain';
 import { broken } from '../../../core/result';
+import { designedGiant } from './giants';
 import { designedGround } from './ground';
 import { galaxySeed, starPlace } from '../../../universe/address';
 import { placeKey, starPart } from '../../../universe/address/place-key';
@@ -27,12 +28,12 @@ export interface Design {
 export function designNamed(name: string): Design | undefined {
   const existing = designs.get(name);
   if (existing) return existing;
-  const ground = designedGround(name);
-  if (!ground) return;
-  const { scene: original } = ground;
-  const world = original.spheres.find(sphere => sphere.groundDesign && sphere.land);
-  if (!world?.land) broken('A land view names the body it designs');
-  const worldSeed = world.land.seed;
+  const made = designedGround(name) ?? designedGiant(name);
+  if (!made) return;
+  const { scene: original } = made;
+  const world = original.spheres.find(sphere => sphere.groundDesign && sphere.land || sphere.planet?.giant);
+  const worldSeed = world?.land?.seed ?? world?.planet?.seed;
+  if (!world || worldSeed === undefined) broken('A view names the body it designs');
   const star = starPlace(worldSeed, original.frame.offset);
   const base = original.frame.parent!, root = base.parent!;
   const seed = galaxySeed(worldSeed, { scene: name, seed: worldSeed });
@@ -47,7 +48,7 @@ export function designNamed(name: string): Design | undefined {
   const [x, y, z] = original.frame.offset, turn = 2 * Math.PI * draw(seed, 'chain.place'), out = QUIET[0] + (QUIET[1] - QUIET[0]) * draw(seed, 'chain.place', 1);
   const spot: Vec3 = [out * (x * Math.cos(turn) - y * Math.sin(turn)), out * (x * Math.sin(turn) + y * Math.cos(turn)), z];
   const fromMpc = webCentreMpc.map((at, axis) => at + webRadiusMpc * (2 * draw(seed, 'chain.group', axis) - 1) / Math.sqrt(3)) as Vec3;
-  const design = { seed: worldSeed, home: { wish: { start: 'spiral' as const, fromMpc }, spot }, name: ground.name, address: placeKey({ galaxy: name, star, body }), body,
+  const design = { seed: worldSeed, home: { wish: { start: 'spiral' as const, fromMpc }, spot }, name: made.name, address: placeKey({ galaxy: name, star, body }), body,
     scene: { ...original, frame, spheres, of: star } };
   designs.set(name, design);
   return design;
