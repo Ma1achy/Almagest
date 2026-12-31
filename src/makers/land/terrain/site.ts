@@ -26,7 +26,6 @@ export interface RisingSteam {
   readonly middle: readonly [x: number, y: number];
   readonly halfM: number;
   readonly finestM: number;
-  holds(x: number, y: number, z: number, reachM: number): boolean;
 }
 export interface DeadTree { readonly x: number; readonly y: number; readonly tallM: number; readonly lean: readonly [x: number, y: number]; readonly seed: number }
 export interface DeadTrees {
