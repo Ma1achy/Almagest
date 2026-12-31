@@ -27,6 +27,7 @@ fn herb_pose(it: Head, piece: u32, v: u32) -> Vertex {
 fn herb_blown(rootM: vec3f, p: vec3f, highM: f32) -> vec3f { return rootM + herb_swayed(p, rootM, highM); }
 
 fn herb_matter(it: Head, h: Hit, fp: f32) -> Matter {
+  under_leaves = true;
   let row = herb_read(it.row);
   let n = normalize(h.n);
   let bare = array<u32, 4>(row.a, row.b, row.c, row.d)[min(h.part, 3u)];

@@ -44,6 +44,7 @@ fn tree_sky(open: f32, crown: vec3f, log: f32, high: f32) -> f32 { return select
 fn silica_foot(risesM: f32, highM: f32) -> f32 { return f32(risesM > 0.0) * (1.0 - smoothstep(0.23 * risesM, risesM + 1e-6, highM)); }
 
 fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
+  under_leaves = true;
   let tree = tree_read(it.row);
   let n = normalize(h.n);
   let p = h.p / tree.size;

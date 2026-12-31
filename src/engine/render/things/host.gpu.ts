@@ -25,6 +25,7 @@ import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, shadeWords, squareFocalPx,
 import { ThingHits } from './hits/pass.gpu';
 import { MistPass, type MistSeen } from './mist/pass.gpu';
 import { mistRows } from './mist/rows';
+import { leafSent } from './shade/leaves';
 import { breeze, windWords, WIND_FLOATS } from './wind/rows';
 import type { WindWaveField } from '../../simulate/motion/plant';
 import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
@@ -244,7 +245,7 @@ class ThingHost implements Host<FlatFrame> {
     const lit = packSunlight(groups, this.lightAt.size, frame.surface ?? own, frame.material!);
     this.sunlight = this.buffer(this.sunlight, 'Things sunlight', Math.max(80, lit.byteLength), GPUBufferUsage.STORAGE);
     queue.writeBuffer(this.sunlight, 0, lit);
-    queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row) : new Float32Array(SHADE_FLOATS));
+    queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row, leafSent(light.bands)) : new Float32Array(SHADE_FLOATS));
 
     this.wind = this.buffer(this.wind, 'Things wind', 4 * WIND_FLOATS, GPUBufferUsage.UNIFORM);
     queue.writeBuffer(this.wind, 0, sun && sky.get(sun.id)!.angles ? windWords(this.windOf(sun.id), sun.squares.eyeM, seconds(frame.reading!.eye.time)) : new Float32Array(WIND_FLOATS));

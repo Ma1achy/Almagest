@@ -2,12 +2,14 @@
 // #import ../../matter/surface/sunlight.wgsl
 // #import ../../matter/surface/shaft.wgsl
 // #import ../shade/sample.wgsl
+// #import ../../matter/light/surroundings.wgsl
 struct MistBody {
   middleM: vec3f, lossPerM: f32,
   x: vec3f, halfX: f32,
   y: vec3f, halfY: f32,
   z: vec3f, halfZ: f32,
   ahead: f32, fallsM: f32, low: f32, unused: f32,
+  open: f32, crownM: f32, spare: vec2f,
 }
 struct MistView {
   wm2PerNmgy: vec3f, rowStart: u32,
@@ -52,6 +54,12 @@ fn mistSun(m: MistBody, turn: f32) -> f32 {
 }
 fn mistSky(m: MistBody) -> f32 { return select(0.5, 0.85, m.low > 0.5) / 3.14159265; }
 
+fn mistAround(m: MistBody, atM: vec3f, skyLight: vec3f, levelLight: vec3f) -> vec3f {
+  let high = dot(m.z, atM - m.middleM);
+  let open = select(mix(m.open, 1.0, smoothstep(0.5 * m.crownM, m.crownM, high)), 1.0, m.crownM <= 0.0);
+  return open * skyLight + levelLight * leavesSent(open, shadeView.leaf);
+}
+
 // source: interleaved gradient noise, Jimenez (2014)
 fn mistGrain(pixel: vec2f) -> f32 { return fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715)))); }
 
@@ -74,25 +82,26 @@ fn mistAlong(ray: vec3f, farM: f32, grain: f32) -> MistSeen {
   let shaft = shaftAt(body, 0u, pointM, up, max(0.0, length(pointM) - body.radiusM));
   let turn = dot(ray, shaft.sun);
   let beam = shaft.flux * shaft.visible;
+  let level = shaft.sky + beam * max(dot(up, shaft.sun), 0.0);
   for (var i = 0u; i < MIST_LOOKS; i++) {
     let a = lastM * pow(f32(i) / f32(MIST_LOOKS), MIST_CLOSER);
     let b = lastM * pow(f32(i + 1u) / f32(MIST_LOOKS), MIST_CLOSER);
     let atM = ray * mix(a, b, grain);
     var loss = 0.0;
     var fromSun = 0.0;
-    var fromSky = 0.0;
+    var fromSky = vec3f(0.0);
     for (var k = 0u; k < mistView.count; k++) {
       let one = mistBodies[k];
       if (any(abs(mistOwn(one, atM - one.middleM)) > vec3f(one.halfX, one.halfY, one.halfZ))) { continue; }
       let own = mistLoss(one, atM);
       loss += own;
       fromSun += own * mistSun(one, turn);
-      fromSky += own * mistSky(one);
+      fromSky += own * mistSky(one) * mistAround(one, atM, shaft.sky, level);
     }
     if (loss <= 0.0) { continue; }
     let stopped = seen.left * (1.0 - exp(-loss * (b - a)));
     let open = shadeShare(mistView.frame, atM, shadeView.z);
-    seen.light += stopped / loss * (beam * open * fromSun + shaft.sky * fromSky);
+    seen.light += stopped / loss * (beam * open * fromSun + fromSky);
     seen.left -= stopped;
   }
   return seen;
