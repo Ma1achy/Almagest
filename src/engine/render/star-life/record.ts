@@ -1,11 +1,12 @@
 import { kepler3 } from '../../../core/physics/orbits/period';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { PHYSICS } from '../../../makers/life/star-life/constants';
-import type {
-  StarLifeArcSummary,
-  StarLifeFace,
-  StarLifeOriginInfo,
-  StarLifeSourceWorldInfo,
+import {
+  assembleStarLifeFace,
+  type StarLifeArcSummary,
+  type StarLifeFace,
+  type StarLifeOriginInfo,
+  type StarLifeSourceWorldInfo,
 } from '../../../makers/life/star-life/face';
 import type { Stage } from '../../../makers/life/star-life/rules';
 import type { ArcAsk } from '../../../makers/life/star-life/flight/arc';
@@ -13,7 +14,7 @@ import { seededStarArcField } from '../../../makers/life/star-life/flight/field-
 import { PETROVA_FILTER, type LineFilter, type PetrovaEye, type PetrovaScene } from '../../../makers/life/star-life/growth/filter';
 import type { ArcMagneticField, Vec3 } from '../../../makers/life/star-life/growth/surface-noise';
 import { PcgGenerator } from '../../../makers/life/star-life/random';
-import type { StarHost } from '../../../makers/life/star-life/spread/host';
+import { evaluateHostSuitability, type StarHost } from '../../../makers/life/star-life/spread/host';
 import type { StarLived } from '../../simulate/worlds/scene';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 
@@ -69,12 +70,20 @@ export interface PetrovaSystemRecord {
   readonly veilsEnabled: boolean;
 }
 
-const lived = new WeakMap<StarLived['face'], PetrovaSystemRecord>();
-export function recordOfLived(address: string, { face, host, epoch, orbitAngleAtEpochRad }: StarLived): PetrovaSystemRecord | undefined {
-  const held = lived.get(face);
+const lived = new WeakMap<StarLived, StarLifeFace>(), records = new WeakMap<StarLived, PetrovaSystemRecord>();
+export function faceOfLived(life: StarLived): StarLifeFace {
+  let face = lived.get(life);
+  if (!face) {
+    const { host, arrival, epoch } = life;
+    lived.set(life, face = assembleStarLifeFace({ host, suitability: evaluateHostSuitability(host, { imagined: 1, peoples: 0 }), arrival, moment: epoch }));
+  }
+  return face;
+}
+export function recordOfLived(address: string, life: StarLived): PetrovaSystemRecord | undefined {
+  const held = records.get(life);
   if (held?.address === address) return held;
-  const made = systemRecordFromHost({ address, host, face, epoch, orbitAngleAtEpochRad });
-  if (made.ok) lived.set(face, made.value);
+  const { host, epoch, orbitAngleAtEpochRad } = life, made = systemRecordFromHost({ address, host, face: faceOfLived(life), epoch, orbitAngleAtEpochRad });
+  if (made.ok) records.set(life, made.value);
   return made.ok ? made.value : undefined;
 }
 

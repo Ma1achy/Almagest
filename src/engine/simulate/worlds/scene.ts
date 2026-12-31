@@ -22,7 +22,7 @@ import type { StarLook } from '../../../makers/cosmos/magnetism/star/look';
 import type { CompactLook } from '../../../universe/systems/stars/compact';
 import type { ShellLook } from '../../../universe/systems/stars/nova';
 import type { FeedingLook } from '../../../universe/systems/stars/feeding/look';
-import type { StarLifeFace } from '../../../makers/life/star-life/face';
+import type { SpreadArrival } from '../../../makers/life/star-life/growth/spread';
 import type { StarHost } from '../../../makers/life/star-life/spread/host';
 import type { GasStarLook } from '../../../universe/systems/stars/gas-star-look';
 import { DISC_RG, FEEDING } from '../../../universe/systems/stars/hole';
@@ -41,7 +41,7 @@ import { endsOf, groundHeight, unevenOf, world, type Land } from '../../../maker
 import { airOf, landOf, type Planet } from '../../../makers/land/planet-sites/living/record';
 import { waitsForMap } from '../../../makers/land/planet-sites/living/ground/relief';
 
-export interface StarLived { readonly face: StarLifeFace; readonly host: StarHost; readonly epoch: Moment; readonly orbitAngleAtEpochRad: number }
+export interface StarLived { readonly arrival: SpreadArrival; readonly host: StarHost; readonly epoch: Moment; readonly orbitAngleAtEpochRad: number }
 export interface Sphere {
   moon?: boolean;
   id: string;

@@ -315,7 +315,7 @@ fn composeStars(@builtin(global_invocation_id) gid: vec3u) {
           starDist = hitDist;
         }
       }
-      if ((flags & SC_FLAG_SUN) != 0u && (flags & SC_FLAG_CORONA_WHITE) == 0u && any(starTrans > vec3f(0.001))) {
+      if ((flags & SC_FLAG_SUN) != 0u && !whiteOccluded && any(starTrans > vec3f(0.001))) {
         let red = sun_fringe(b, d, pixelRad * sqrt(max(away * away - 1.0, 1e-6)) * view.grain);
         if (any(red > vec3f(0.0))) {
           starLight += starTrans * red;

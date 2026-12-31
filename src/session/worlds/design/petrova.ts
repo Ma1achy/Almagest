@@ -27,12 +27,12 @@ export function designedPetrova(id: string) {
   if (!Object.hasOwn(VIEWS, id)) return;
   const [name, eyeName] = VIEWS[id]!, galaxy = catalogueAddress('10/273/448/247/0');
   if (!galaxy.ok) broken('The galaxy of the bloom has an address');
-  const { system, host, face, moment } = seededBloom(galaxySeed(1, galaxy.value));
+  const { system, host, face, arrival, moment } = seededBloom(galaxySeed(1, galaxy.value));
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [...SUN_POSITION], radius: 40 * astronomicalUnitM });
   const at = (time: Moment, inFrame = frame): BodyScene => {
     const scene = placed(system, inFrame, time, null), star = scene.spheres.find(sphere => sphere.id === host.starId)!, quarry = scene.spheres.find(sphere => sphere.id === face.sourceWorld?.id);
     if (!quarry) broken('The planet the cells fly to stands in its scene');
-    const life = { face, host, epoch: moment, orbitAngleAtEpochRad: Math.atan2(quarry.position[1] - star.position[1], quarry.position[0] - star.position[0]) };
+    const life = { arrival, host, epoch: moment, orbitAngleAtEpochRad: Math.atan2(quarry.position[1] - star.position[1], quarry.position[0] - star.position[0]) };
     return { ...scene, spheres: scene.spheres.map(sphere => sphere === star ? { ...sphere, life } : sphere) };
   };
   const scene = at(moment), star = scene.spheres.find(sphere => sphere.life)!, record = recordOfLived(id, star.life!), ask = record && arcAskForRecord(record);

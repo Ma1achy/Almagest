@@ -7,6 +7,7 @@ import type { OpenWorld, WorldAsk, WorldHost } from '../../../engine/render/leve
 import { designPlace, type SystemStar } from '../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../engine/render/level/world';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
+import { faceOfLived } from '../../../engine/render/star-life/record';
 import type { StarLifeFace } from '../../../makers/life/star-life/face';
 import { galaxySeed, placeOf } from '../../../universe/address';
 import type { Answer, AnswerFault } from '../../../universe/address/faces';
@@ -122,7 +123,7 @@ export function starWorld(host?: WorldHost): OpenWorld {
     },
     children: () => [],
     flat({ sphere, companion, frame, pictureAddress, galaxyAddress, moment }, _, out) {
-      const starLife = sphere.life ? imaginedEnabled ? sphere.life.face : undefined : starLifeFor(pictureAddress, moment);
+      const starLife = sphere.life ? imaginedEnabled ? faceOfLived(sphere.life) : undefined : starLifeFor(pictureAddress, moment);
       const record = starRecordFromSphere(sphere, pictureAddress, galaxyAddress, moment, { companion, starLife, preserveCepheidBeat: true });
       const space: StarSpace = out.spaces[out.space(frame)]!;
       (space.stars ??= []).push(record);
