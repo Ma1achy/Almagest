@@ -10,7 +10,7 @@ import { able, runNative } from '../../../helpers/native';
 import { valueOf } from '../../../names/value';
 
 const MARS_M = 3.39e6, FAR_M = 2.28e11;
-const air: AirWindowsRecord = { address: 'mars', surfacePressurePa: 610, temperatureK: 215, gravityMS2: 3.72, gases: { co2: 0.96 }, observerAltitudeM: 0, areaM2: 1, dustDepthV: 0.12 };
+const air: AirWindowsRecord = { kind: 'air-windows', wetSurface: false, address: 'mars', surfacePressurePa: 610, temperatureK: 215, gravityMS2: 3.72, gases: { co2: 0.96 }, observerAltitudeM: 0, areaM2: 1, dustDepthV: 0.12 };
 const light = overDesign(steps(0), { radiusM: MARS_M, air, stars: [{ id: 'sun', positionM: [0, 0, FAR_M], radiusM: 7e8, temperatureK: 5772 }] });
 const over = (sine: number) => valueOf(light.incident({ direction: [Math.sqrt(1 - sine * sine), 0, sine], cellM: 1 }, visibleBands));
 
