@@ -182,10 +182,11 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
     if (i == 0u && clear > 0.0) { clear *= shadeShare(placedCells[item.cellIndex].frameIndex, c.fromEyeM, placedTurn(item, n)); }
     light += shaft.flux * clear * matter_sun(skin, sun, shaft.radiusRad, eyeOwn);
     let open = clamp(c.sky, 0.0, 1.0);
-    let ground = GROUND_SENT / 3.14159265 * (shaft.sky + shaft.flux * shaft.visible * max(dot(up, shaft.sun), 0.0));
-    let ambient = hemisphereAmbient(skin.n, upOwn, open * shaft.sky, open * ground);
+    let level = shaft.sky + shaft.flux * shaft.visible * max(dot(up, shaft.sun), 0.0);
+    let ground = GROUND_SENT / 3.14159265 * level;
+    let around = aroundThing(skin.n, upOwn, open, shaft.sky, level, ground);
     let view = mirrorView(skin, n, eyeOwn);
-    light += matterSurroundings(skin, eyeOwn, ambient, open * mix(ground, shaft.sky / 3.14159265, skyShare(view, upOwn)), ground);
+    light += matterSurroundings(skin, eyeOwn, around.front, open * mix(ground, shaft.sky / 3.14159265, skyShare(view, upOwn)), around.behind / 3.14159265);
     if (path && body.angles > 0u) {
       through = pow(shaft.vertical, vec3f(columnsTo(body, altitudeM, up, -c.fromEyeM)));
       between += airLight(shaft, -eye, through);

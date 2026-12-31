@@ -51,3 +51,24 @@ it.runIf(able)('turns the plate reflection from sky to shingle when the eye rise
   expect([...pixels].every(Number.isFinite)).toBe(true);
   expect(pixels[2]! / pixels[0]!).toBeGreaterThan(pixels[8]! / pixels[6]!);
 });
+
+it('lights a trunk under leaves by the sun that came into the wood, and never by more than fell on it', () => {
+  const table = new MatterTable();
+  table.add(KINDS.ice());
+  const probe = materialProbe(4, `
+    let up = vec3f(0.0, 0.0, 1.0);
+    let open = f32(i) / 8.0;
+    let sky = vec3f(1.0);
+    let level = vec3f(6.0);
+    let around = aroundThing(vec3f(1.0, 0.0, 0.0), up, open, sky, level, 0.18 / 3.14159265 * level);
+    out[o] = around.front.x;
+    out[o + 1u] = around.behind.x;
+    out[o + 2u] = open * hemisphereAmbient(vec3f(1.0, 0.0, 0.0), up, sky, 0.18 / 3.14159265 * level).x;`);
+  const seen = probe(table.words(EYE), new Float32Array(8), 9), at = (i: number) => [0, 1, 2].map(k => seen[4 * i + k]!);
+  const [dark, shaded, open] = [at(0), at(2), at(8)];
+  expect(dark[0]).toBe(0);
+  expect(shaded![0]).toBeCloseTo(0.25 * 1.04 + 6 * 0.75 * 0.45 * 0.25 / (1 - 0.45 * 0.75), 4);
+  expect(shaded![0]).toBeGreaterThan(3 * shaded![2]!);
+  expect(open![0]).toBeCloseTo(open![2]!, 5);
+  for (let i = 0; i < 9; i++) { expect(at(i)[1]).toBeCloseTo(at(i)[0]!, 5); expect(at(i)[0]).toBeLessThan(6); }
+});

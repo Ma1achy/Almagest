@@ -39,6 +39,15 @@ fn hemisphereAmbient(n: vec3f, up: vec3f, skyLight: vec3f, groundRadiance: vec3f
   return skyLight * skyPart + groundRadiance * (3.14159265 * (1.0 - skyPart));
 }
 
+// source: old engine/surface/more.ts HOLLOW, what the walls of a hollow give back of the light that comes in by its mouth, the open share of the sky
+const HOLLOW_SENT = 0.45;
+struct Around { front: vec3f, behind: vec3f }
+fn aroundThing(n: vec3f, up: vec3f, open: f32, skyLight: vec3f, levelLight: vec3f, groundRadiance: vec3f) -> Around {
+  let hidden = 1.0 - open;
+  let walls = levelLight * (hidden * HOLLOW_SENT * open / (1.0 - HOLLOW_SENT * hidden));
+  return Around(open * hemisphereAmbient(n, up, skyLight, groundRadiance) + walls, open * hemisphereAmbient(-n, up, skyLight, groundRadiance) + walls);
+}
+
 // source: geometric series for diffuse multi-bounce inter-reflection inside a cavity of sky visibility open
 fn cavityBounce(open: f32, albedo: vec3f) -> vec3f {
   let o = clamp(open, 0.0, 1.0);
