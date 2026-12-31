@@ -7,22 +7,230 @@
  "seed": 41,
  "kind": "rocket",
  "when": 2018,
- "craft": {
-  "join": "bolt",
-  "fuel": [
-   "kero",
-   "kero"
-  ],
-  "thin": 16,
-  "unit": 920000.0
- },
- "need": {
-  "load": 16000,
-  "back": "legs"
- },
+ "craft": {"join": "bolt", "fuel": ["kero", "kero"], "thin": 16, "unit": 920000.0},
+ "need": {"load": 16000, "back": "legs"},
  "place": {},
  "look": {},
- "state": {
-  "flights": 6
+ "state": {"flights": 6},
+ "measured": {
+  "source": "SpaceX Falcon User's Guide (August 2020), table 2-1 and figure 2-1 read at 23 pixels a metre: 70 m high, 3.66 m wide, fairing 5.2 m wide and 13.2 m high",
+  "facts": {"mass": 549000.0},
+  "joints": [47.7],
+  "pieces": [
+   {
+    "name": "stage0",
+    "parts": [
+     {
+      "as": "bell",
+      "burn": "kero",
+      "source": "Merlin 1D: expansion 16, 854 kN at the ground, table 2-1; mouth 0.92 m, ESTIMATE from photographs",
+      "re": 0.47,
+      "rt": 0.115,
+      "long": 0.98,
+      "thrust": 854000.0,
+      "pc": 9700000.0,
+      "stage": 0,
+      "year": 2018,
+      "at": [1.27, 0, 0],
+      "round": {"n": 8, "from": -22.5}
+     },
+     {
+      "as": "bell",
+      "burn": "kero",
+      "source": "Merlin 1D: expansion 16, 854 kN at the ground, table 2-1; mouth 0.92 m, ESTIMATE from photographs",
+      "re": 0.47,
+      "rt": 0.115,
+      "long": 0.98,
+      "thrust": 854000.0,
+      "pc": 9700000.0,
+      "stage": 0,
+      "year": 2018,
+      "at": [0, 0, 0]
+     },
+     {
+      "as": "turned",
+      "k": "dark",
+      "sides": 96,
+      "line": [[1.35, 0.02], [1.35, 1.6], [1.45, 1.95], [1.75, 1.98], [2.05, 1.86], [2.9, 1.85], [2.95, 1.83]],
+      "crease": 0.4,
+      "source": "SpaceX Falcon User's Guide (August 2020), table 2-1 and figure 2-1 read at 23 pixels a metre: 70 m high, 3.66 m wide, fairing 5.2 m wide and 13.2 m high"
+     },
+     {"as": "turned", "k": "white", "sides": 96, "line": [[2.95, 1.83], [16.5, 1.83], [28.6, 1.83], [40.95, 1.83]]},
+     {"as": "mark", "k": "grey", "round": [0, 360, 16.5, 16.52]},
+     {"as": "mark", "k": "grey", "round": [0, 360, 28.6, 28.62]},
+     {
+      "as": "copies",
+      "places": [[0, 0, 0, -45], [0, 0, 0, 45], [0, 0, 0, 135], [0, 0, 0, 225]],
+      "parts": [
+       {
+        "as": "hull",
+        "k": "dark",
+        "unless": "legs",
+        "whole": 1,
+        "across": 3,
+        "step": 0.8,
+        "crease": 0.5,
+        "source": "stands 0.7 m off the hull and is 9 m high, figure 2-1 and NASA photograph NHQ202210010026",
+        "rings": [
+         {"s": 1.75, "p": [[1.62, -1.0], [2.004, -0.86], [2.1, -0.35], [2.1, 0.35], [2.004, 0.86], [1.62, 1.0]]},
+         {"s": 2.3, "p": [[1.62, -1.04], [2.26, -0.894], [2.42, -0.364], [2.42, 0.364], [2.26, 0.894], [1.62, 1.04]]},
+         {"s": 3.2, "p": [[1.62, -1.0], [2.34, -0.86], [2.52, -0.35], [2.52, 0.35], [2.34, 0.86], [1.62, 1.0]]},
+         {"s": 6, "p": [[1.62, -0.78], [2.348, -0.671], [2.53, -0.273], [2.53, 0.273], [2.348, 0.671], [1.62, 0.78]]},
+         {"s": 8.8, "p": [[1.62, -0.56], [2.284, -0.482], [2.45, -0.196], [2.45, 0.196], [2.284, 0.482], [1.62, 0.56]]},
+         {"s": 10.1, "p": [[1.62, -0.44], [2.132, -0.378], [2.26, -0.154], [2.26, 0.154], [2.132, 0.378], [1.62, 0.44]]},
+         {"s": 10.7, "p": [[1.62, -0.27], [1.924, -0.232], [2.0, -0.095], [2.0, 0.095], [1.924, 0.232], [1.62, 0.27]]},
+         {"s": 10.95, "p": [[1.62, -0.1], [1.812, -0.086], [1.86, -0.035], [1.86, 0.035], [1.812, 0.086], [1.62, 0.1]]}
+        ]
+       },
+       {
+        "as": "plate",
+        "k": "dark",
+        "when": "legs",
+        "thick": 0.3,
+        "source": "legs span 18 m when out, SpaceX; the height of the feet is an ESTIMATE",
+        "ring": [[1.75, -1.05, 1.9], [8.2, -0.42, -1.0], [8.9, -0.3, -1.35], [8.9, 0.3, -1.35], [8.2, 0.42, -1.0], [1.75, 1.05, 1.9]]
+       },
+       {"as": "cone", "k": "white", "when": "legs", "from": [1.8, 0, 10.3], "to": [4.6, 0, 5.4], "r": 0.3, "r2": 0.26},
+       {"as": "cone", "k": "alu", "when": "legs", "from": [4.6, 0, 5.4], "to": [7.6, 0, -0.4], "r": 0.2, "r2": 0.13},
+       {"as": "cone", "k": "dark", "when": "legs", "from": [8.75, 0, -1.62], "to": [8.75, 0, -1.2], "r": 0.52, "r2": 0.3}
+      ]
+     },
+     {"as": "tunnel", "k": "dark", "a": 62, "wide": 0.24, "high": 0.13, "line": [[3, 1.83], [40.9, 1.83]]},
+     {
+      "as": "hull",
+      "k": "dark",
+      "whole": 1,
+      "across": 2,
+      "step": 0.5,
+      "crease": 0.5,
+      "round": {"n": 1, "from": 62},
+      "rings": [
+       {"s": 18.45, "p": [[1.75, -0.05], [1.85, 0], [1.75, 0.05]]},
+       {"s": 18.8, "p": [[1.75, -0.27], [2.08, 0], [1.75, 0.27]]},
+       {"s": 19.599999999999998, "p": [[1.75, -0.27], [2.08, 0], [1.75, 0.27]]},
+       {"s": 19.95, "p": [[1.75, -0.05], [1.85, 0], [1.75, 0.05]]}
+      ]
+     },
+     {
+      "as": "hull",
+      "k": "dark",
+      "whole": 1,
+      "across": 2,
+      "step": 0.5,
+      "crease": 0.5,
+      "round": {"n": 1, "from": 62},
+      "rings": [
+       {"s": 38.05, "p": [[1.75, -0.05], [1.85, 0], [1.75, 0.05]]},
+       {"s": 38.4, "p": [[1.75, -0.27], [2.08, 0], [1.75, 0.27]]},
+       {"s": 39.199999999999996, "p": [[1.75, -0.27], [2.08, 0], [1.75, 0.27]]},
+       {"s": 39.55, "p": [[1.75, -0.05], [1.85, 0], [1.75, 0.05]]}
+      ]
+     }
+    ],
+    "frost": [16.6, 40.9],
+    "soot": [0, 40.95],
+    "worn": 0.2
+   },
+   {
+    "name": "inter0",
+    "parts": [
+     {
+      "as": "turned",
+      "k": "black",
+      "sides": 96,
+      "line": [[40.95, 1.83], [47.7, 1.83]],
+      "source": "SpaceX Falcon User's Guide (August 2020), table 2-1 and figure 2-1 read at 23 pixels a metre: 70 m high, 3.66 m wide, fairing 5.2 m wide and 13.2 m high"
+     },
+     {"as": "turned", "k": "dark", "sides": 64, "line": [[41.0, 1.8], [41.2, 1.2], [41.5, 0.02]]},
+     {
+      "as": "copies",
+      "places": [[0, 0, 0, -45], [0, 0, 0, 45], [0, 0, 0, 135], [0, 0, 0, 225]],
+      "parts": [
+       {
+        "as": "lattice",
+        "unless": "fins",
+        "at": [1.99, 0, 41.2],
+        "n": [1, 0, 0],
+        "x": [0, 0, -1],
+        "k": "titan",
+        "pitch": 0.17,
+        "deep": 0.13,
+        "thin": 0.014,
+        "rim": 0.03,
+        "ring": [[-0.8, -0.35], [-0.55, -0.6], [0.8, -0.6], [0.8, 0.6], [-0.55, 0.6], [-0.8, 0.35]],
+        "source": "titanium fins, some 1.2 by 1.6 m, ESTIMATE from NASA photographs"
+       },
+       {
+        "as": "lattice",
+        "when": "fins",
+        "at": [2.92, 0, 42.1],
+        "n": [0, 0, 1],
+        "x": [1, 0, 0],
+        "k": "titan",
+        "pitch": 0.17,
+        "deep": 0.13,
+        "thin": 0.014,
+        "rim": 0.03,
+        "ring": [[-0.8, -0.35], [-0.55, -0.6], [0.8, -0.6], [0.8, 0.6], [-0.55, 0.6], [-0.8, 0.35]],
+        "source": "titanium fins, some 1.2 by 1.6 m, ESTIMATE from NASA photographs"
+       },
+       {"as": "box", "k": "dark", "at": [1.93, 0, 42.15], "n": [1, 0, 0], "x": [0, 0, 1], "size": [0.42, 0.5, 0.3], "bevel": 0.05}
+      ]
+     }
+    ],
+    "soot": [30, 62]
+   },
+   {
+    "name": "stage1",
+    "parts": [
+     {"as": "turned", "k": "white", "sides": 96, "line": [[47.72, 1.83], [52.3, 1.83], [56.3, 1.83]]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 47.72, 47.75]},
+     {"as": "mark", "k": "grey", "round": [0, 360, 52.3, 52.32]},
+     {"as": "tunnel", "k": "white", "a": 75, "wide": 0.2, "high": 0.1, "line": [[48, 1.83], [56.6, 1.83]]},
+     {
+      "as": "bell",
+      "burn": "kero",
+      "re": 1.65,
+      "rt": 0.128,
+      "long": 2.75,
+      "at": [0, 0, 42.3],
+      "thrust": 981000.0,
+      "pc": 9700000.0,
+      "stage": 1,
+      "year": 2018,
+      "source": "one engine of 981 kN, table 2-1; expansion 165"
+     }
+    ],
+    "frost": [52.3, 56.6]
+   },
+   {
+    "name": "nose",
+    "parts": [
+     {
+      "as": "turned",
+      "k": "white",
+      "sides": 96,
+      "line": [[56.3, 1.83], [56.4, 1.85], [57.45, 2.58], [57.6, 2.6]],
+      "crease": 0.2,
+      "source": "SpaceX Falcon User's Guide (August 2020), table 2-1 and figure 2-1 read at 23 pixels a metre: 70 m high, 3.66 m wide, fairing 5.2 m wide and 13.2 m high"
+     },
+     {
+      "as": "turned",
+      "k": "white",
+      "sides": 96,
+      "soft": 2,
+      "line": [
+       [64.0, 2.6], [64.8, 2.58], [65.5, 2.5], [66.25, 2.36], [67.0, 2.18], [67.69, 1.95], [68.35, 1.66], [68.79, 1.5], [69.22, 1.16], [69.44, 0.98],
+       [69.66, 0.78], [69.84, 0.52], [69.96, 0.24], [70.0, 0.02]
+      ],
+      "crease": 0.5
+     },
+     {"as": "turned", "k": "white", "sides": 96, "line": [[57.6, 2.6], [61, 2.6], [64.0, 2.6]]},
+     {"as": "mark", "k": "grey", "round": [0, 360, 57.58, 57.6]},
+     {"as": "mark", "k": "grey", "round": [-25, -24.4, 56.9, 69.9]},
+     {"as": "mark", "k": "grey", "round": [155, 155.6, 56.9, 69.9]}
+    ]
+   }
+  ]
  }
 }

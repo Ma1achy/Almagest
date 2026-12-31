@@ -1,8 +1,8 @@
 import { placedItems } from '../../../makers/built/made/placement';
-import { worldKind } from '../../../engine/run/things/kind';
+import { unrested, worldKind, type Cell, type PlaceContext } from '../../../engine/run/things/kind';
 import type { Item } from '../../../makers/shared/records/things';
 import { phase, rate } from '../../../universe/time/clock';
-import { MADE_MAKER, TRIANGLE, trianglesOf } from '../../../makers/built/made/core';
+import { MADE_MAKER, TRIANGLE, opening, trianglesOf } from '../../../makers/built/made/core';
 import type { Fields } from '../../../engine/run/fields/index';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import type { LaidRecord } from '../../../makers/shared/records/things';
@@ -11,21 +11,21 @@ import { lineAt, site } from '../../../engine/simulate/nods/stand';
 import { standing } from '../../../core/physics/frames/stand';
 
 // source: made-moon beside a loaded machine, the mean of its 273 pieces of 9,000 triangles; the whole piece is copied out and only the coarser cuts are worked out
-const CUTS = [{ cells: 2.5, ms: 10 }, { cells: 5, ms: 10 }, { cells: 10, ms: 10 }, { cells: 25, ms: 12 }, { cells: 60, ms: 15 }, { cells: 150, ms: 18 }, { cells: 400, ms: 19 }, { cells: 1000, ms: 19 }, { cells: 0, ms: 1 }] as const;
-export const CELLS = CUTS.map(cut => cut.cells), FINEST = 6000, SOLID_CELLS = 1000;
+const CUTS = [{ cells: 2.5, ms: 10 }, { cells: 5, ms: 10 }, { cells: 10, ms: 10 }, { cells: 25, ms: 12 }, { cells: 60, ms: 15 }, { cells: 150, ms: 18 }, { cells: 400, ms: 19 }, { cells: 1000, ms: 19 }, { cells: 0, folds: 1, ms: 1 }, { cells: 0, folds: 1 / 2, ms: 1 }, { cells: 0, folds: 3 / 16, ms: 1 }, { cells: 0, ms: 1 }] as const;
+export const CELLS = CUTS.map(cut => cut.cells), FOLDS = CUTS.map(cut => 'folds' in cut ? cut.folds : 0), FINEST = 6000, SOLID_CELLS = 1000;
 // source: the same 273 pieces, 1.7 triangles for each square of 25 cells and 1.3 of 60; 150 cells kept 83 of 100 triangles and took 35 times as long as the whole piece
 const TRIANGLES_A_CELL = 1.5, WORTH = 0.7;
 const saves = (t: MadeThing, cells: number) => TRIANGLES_A_CELL * cells ** 2 < WORTH * (t.run.to - t.run.from);
 // source: a point set down at the middle of its cube has moved half a side of it, root mean square, sqrt(3 / 12)
 const MOVED = 0.5;
-/** A cut that saves too little is as far off as the one before it, so that nobody chooses it. */
 const offOf = (t: MadeThing, l: number): number => {
   const cells = CELLS[l]!, wideM = t.sizeM * t.spanM;
+  if (FOLDS[l]) return t.run.foldM ? Math.min(MOVED * FOLDS[l]! * t.run.foldM * t.sizeM, offOf(t, l - 1)) : offOf(t, l - 1);
   if (!cells) return MOVED * wideM / FINEST;
   return saves(t, cells) ? MOVED * wideM / cells : l ? offOf(t, l - 1) : wideM;
 };
-const keys = new Map<string, object>(), ofRun = (t: MadeThing) => { const k = `${t.line}|${t.run.shape}|${t.run.from}`; return keys.get(k) ?? keys.set(k, { line: t.line, shape: t.run.shape, from: t.run.from, to: t.run.to, spanM: t.spanM, ...t.run.shape === ROUND && { low: t.run.low, high: t.run.high } }).get(k)!; };
-interface Asked { line: string; shape: number; from: number; to: number; spanM: number; low?: Vector3; high?: Vector3 }
+const keys = new Map<string, object>(), ofRun = (t: MadeThing) => { const k = `${t.line}|${t.run.shape}|${t.run.from}`; return keys.get(k) ?? keys.set(k, { line: t.line, shape: t.run.shape, from: t.run.from, to: t.run.to, spanM: t.spanM, foldM: t.run.foldM, ...t.run.shape === ROUND && { low: t.run.low, high: t.run.high } }).get(k)!; };
+interface Asked { line: string; shape: number; from: number; to: number; spanM: number; foldM: number; low?: Vector3; high?: Vector3 }
 function countedTo(n: number): Uint32Array<ArrayBuffer> {
   const all = new Uint32Array(n);
   for (let i = 0; i < n; i++) all[i] = i;
@@ -35,7 +35,7 @@ function cut(q: Asked, l: number): Uint32Array<ArrayBuffer> {
   if (q.shape === ROUND) return roundWords(q.low!, q.high!);
   // source: OURS, the coarsest grid can swallow a flat piece whole; the next that leaves something stands for it
   for (let level = l;; level++) {
-    const cells = CELLS[level]!, words = trianglesOf(q.line, q, cells ? q.spanM / cells : 0);
+    const cells = CELLS[level]!, words = trianglesOf(q.line, q, cells ? q.spanM / cells : -FOLDS[level]! * q.foldM);
     if (words.length || !cells) return words;
   }
 }
@@ -71,27 +71,27 @@ function bandValues(t: MadeThing, bands: Parameters<typeof bandOf>[1]): Record<s
   return out;
 }
 const sceneOf = ({ line }: { readonly line: string }) => `made-thing ${line}`;
-// source: ESTIMATE, a hand that must first open the scene took 23 s beside a loaded machine
-const OPEN_HUNG_MS = 300_000;
 const FAR_M = 6e8;
+function* stand({ settings, body, fields }: PlaceContext<{ laid: string }>, cell: Cell): Generator<Item<MadeThing, Spot> | undefined> {
+  if (!settings.laid) return;
+  let first = 0;
+  for (const said of JSON.parse(String(settings.laid)) as LaidRecord[]) {
+    if (said.body !== body?.id) continue;
+    if (said.alone) { if (cell.layer === 1 && cell.at[0] === 0) { yield* opening(said.line); const items = placedItems(said.line, { frame: cell.frame.split('/')[0]!, offset: [0, 0, 0], turn: said.turn, way: said.way! }, first); first += items.length; yield* items; } continue; }
+    if (cell.layer === 1) continue;
+    const l = said.find ? setDown(said, body.radiusM, fields) : said;
+    if (!l || cell.at[0] !== 0) continue;
+    yield* opening(l.line);
+    const items = placedItems(l.line, { frame: cell.frame, offset: [...l.offset], turn: l.turn }, first); first += items.length; yield* items;
+  }
+}
 export const madeThing = worldKind({
   id: 'made-thing',
   under: ['body', 'system', 'galaxy'],
   fields: { reads: ['land.height', 'water.level'] },
   settings: { laid: { default: '' as string, help: 'The records of the scene shown (BodyScene.laid), in words' } },
   wanted: scene => { const mine = scene.laid?.filter(l => l.kind === 'made-thing'); return mine?.length ? { laid: JSON.stringify(mine.map(l => ({ ...l, line: lineAt(l, scene.time) }))) } : null; },
-  place: { layers: [{ cellM: 1e9, reachM: FAR_M }, { cellM: 1e14, reachM: 1e13 }], *items(ctx, cell): Iterable<Item<MadeThing, Spot>> {
-    if (!ctx.settings.laid) return;
-    let first = 0;
-    for (const said of JSON.parse(String(ctx.settings.laid)) as LaidRecord[]) {
-      if (said.body !== ctx.body?.id) continue;
-      if (said.alone) { if (cell.layer === 1 && cell.at[0] === 0) { const items = placedItems(said.line, { frame: cell.frame.split('/')[0]!, offset: [0, 0, 0], turn: said.turn, way: said.way! }, first); first += items.length; yield* items; } continue; }
-      if (cell.layer === 1) continue;
-      const l = said.find ? setDown(said, ctx.body.radiusM, ctx.fields) : said;
-      if (!l || cell.at[0] !== 0) continue;
-      const items = placedItems(l.line, { frame: cell.frame, offset: [...l.offset], turn: l.turn }, first); first += items.length; yield* items;
-    }
-  } },
+  place: { layers: [{ cellM: 1e9, reachM: FAR_M }, { cellM: 1e14, reachM: 1e13 }], items: (ctx, cell) => unrested(stand(ctx, cell)), steps: stand },
   scene: (t: MadeThing) => sceneOf(t),
   fume: t => t.fires ?? [], lamps: t => t.lamps ?? [],
   reachM: (item: Item<MadeThing, Spot>) => item.data.reachM,
@@ -107,11 +107,12 @@ export const madeThing = worldKind({
   solid: {
     estimateMs: 2500, keep: MADE_MAKER, of: (t: MadeThing) => t.turns || t.run.shape === ROUND ? null : ofRun(t), at: ({ axes: [x, y, z], at: o }: Spot) => ({ rows: [0, 1, 2].flatMap(i => [x[i]!, y[i]!, z[i]!, o[i]!]) }),
     scene: (q: Asked) => q.shape === ROUND ? undefined : sceneOf(q),
+    opening: (q: Asked) => q.shape === ROUND ? [] : opening(q.line),
     faces: (q: Asked) => {
       const v = trianglesOf(q.line, q, q.to - q.from > 2e5 ? q.spanM / SOLID_CELLS : 0), f = new Float32Array(v.buffer, v.byteOffset, v.length), n = Math.floor(v.length / TRIANGLE), p = new Float32Array(9 * n);
       for (let i = 0; i < n; i++) p.set(f.subarray(TRIANGLE * i, TRIANGLE * i + 9), 9 * i);
       return { p, f: countedTo(3 * n) };
     },
   },
-  jobs: Object.fromEntries(CUTS.map(({ ms }, l) => [`cut${l + 1}`, { estimateMs: ms, hungMs: OPEN_HUNG_MS, keep: `${MADE_MAKER}|${l}`, of: ofRun, alone: (q: Asked) => q.shape === ROUND ? undefined : sceneOf(q), run: run(l) }])),
+  jobs: Object.fromEntries(CUTS.map(({ ms }, l) => [`cut${l + 1}`, { estimateMs: ms, keep: `${MADE_MAKER}|${l}`, of: ofRun, alone: (q: Asked) => q.shape === ROUND ? undefined : sceneOf(q), run: run(l), *steps(q: Asked) { if (q.shape !== ROUND) yield* opening(q.line); return run(l)(q); } }])),
 });

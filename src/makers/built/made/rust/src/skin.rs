@@ -14,11 +14,11 @@ pub struct Surf {
     pub listed: bool,
     pub absorb: f64,
 }
-/// A line of half width w at every whole number; returns 0..1, held at its mean when finer than the footprint.
+/// A line of half width w at every whole number; returns the share of the footprint it covers.
 fn line(x: f64, w: f64, foot: f64) -> f64 {
     let d = (x - x.round()).abs();
     let e = foot.max(1e-6);
-    let sharp = 1.0 - step(w - e * 0.5, w + e * 0.5, d);
+    let sharp = ((d + e * 0.5).min(w) - (d - e * 0.5).max(-w)).max(0.0) / e;
     mix(sharp, 2.0 * w, step(0.3, 0.9, foot))
 }
 fn h2(i: f64, j: f64, s: u64) -> f64 {
@@ -90,7 +90,7 @@ pub fn skin<const CRAFT: bool>(mt: &Mat, band: &Band<CRAFT>, p: V, uv: (f64, f64
             if mt.pat != Pat::Panel {
                 let g = |o: f64| 0.18 * fbm(v(u * 3.0 + o, w * 3.0, 2.0), 4, 0.6, foot * 3.0, 17);
                 tilt = (g(0.0), g(33.0));
-                rho *= 1.0 + 0.25 * grime(0.7, 0.7)
+                rho *= 1.0 + 0.7143 * worn * grime(0.7, 0.7)
             }
         }
         Pat::Blanket => {
@@ -105,7 +105,7 @@ pub fn skin<const CRAFT: bool>(mt: &Mat, band: &Band<CRAFT>, p: V, uv: (f64, f64
             tilt.0 += wr * fbm(q, 4, 0.6, foot * 5.0, 3);
             tilt.1 += wr * fbm(q + v(50., 7., 0.), 4, 0.6, foot * 5.0, 3);
             let seam = line(a, 0.008, f).max(line(b, 0.008, f));
-            rho *= (1.0 - 0.45 * seam) * (1.0 + 0.10 * (id - 0.5));
+            rho *= (1.0 - 0.45 * seam) * (1.0 + 0.10 * (id - 0.5) * (1.0 - step(0.6, 2.0, f)));
             let d = clamp(0.45 + grime(0.35, 0.35) + 0.5 * grime(1.7, 0.3), 0.0, 1.3) * worn;
             rho = rho * V::all(1.0).mix(band.rho(&[0.35, 0.60, 0.76, 0.88, 0.96, 1.0, 1.0, 1.0]), d * 0.8)
         }
@@ -362,12 +362,14 @@ pub fn skin<const CRAFT: bool>(mt: &Mat, band: &Band<CRAFT>, p: V, uv: (f64, f64
             let b = w / z;
             let row = b.floor();
             let sheets = h2(row, 3.0, seed);
-            let a = u / (z * 3.4) + sheets;
+            // source: a ring of Starship is one coil, 28.3 m round and 1.83 m high; other barrels are of sheets, ESTIMATE
+            let sheet = if mt.metal { 15.45 } else { 3.4 };
+            let a = u / (z * sheet) + sheets;
             let ring = line(b, 0.006, f);
-            let seam = line(a, 0.0022, f / 3.4);
+            let seam = line(a, 0.0075 / sheet, f / sheet);
             let id = h2(a.floor(), row, seed ^ 21);
             let k = 1.0 - step(0.5, 2.0, f);
-            let heat = (-((b - b.round()).abs() / 0.03).powi(2)).exp().max((-((a - a.round()).abs() / 0.010).powi(2)).exp())
+            let heat = (-((b - b.round()).abs() / 0.03).powi(2)).exp().max((-((a - a.round()).abs() * sheet / 0.034).powi(2)).exp())
                 * near(z * 0.1);
             let can = near(z * 0.8);
             let g = |o: f64| fbm(v(u / z * 1.5 + o, w / z * 1.8, id * 3.0 + row), 3, 0.5, f * 1.5, 7);
@@ -392,7 +394,7 @@ pub fn skin<const CRAFT: bool>(mt: &Mat, band: &Band<CRAFT>, p: V, uv: (f64, f64
         Pat::Ribs => {
             let a = u / z;
             let x = a - a.round();
-            let k = near(z * 0.9);
+            let k = 1.0 - step(0.2, 0.45, f);
             let side = step(0.16, 0.22, x.abs()) * (1.0 - step(0.26, 0.32, x.abs()));
             tilt.0 = 1.1 * side * x.signum() * k;
             rho *= 1.0 - 0.30 * side * k - 0.12 * (1.0 - k);
@@ -600,4 +602,19 @@ pub fn skin<const CRAFT: bool>(mt: &Mat, band: &Band<CRAFT>, p: V, uv: (f64, f64
     s.rough = clamp(s.rough, 0.02, 1.0);
     s.absorb = 1.0 - (mt.rho[2] * 0.5 + mt.rho[4] * 0.5);
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::line;
+    #[test]
+    fn a_line_finer_than_the_footprint_keeps_its_share() {
+        for foot in [0.001, 0.02, 0.1, 0.25, 0.5, 2.0] {
+            for w in [0.0028, 0.022, 0.12] {
+                let n = 20000;
+                let mean = (0..n).map(|i| line(i as f64 / n as f64, w, foot)).sum::<f64>() / n as f64;
+                assert!((mean / (2.0 * w) - 1.0).abs() < 0.03, "{foot} {w} {mean}")
+            }
+        }
+    }
 }

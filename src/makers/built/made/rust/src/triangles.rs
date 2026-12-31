@@ -6,7 +6,7 @@ pub extern "C" fn run(i: usize, a: usize, b: usize, cell: f64) -> i32 {
         }
         let set = &held()?.set;
         let clear = panes(set);
-        let all: Vec<crate::less::Tri> = both!(set, s, _c => s.meshes.get(i).and_then(|m|m.t.get(a..b)).ok_or(Fault::InvalidIndex)?.iter().filter(|t| !clear[t.mat as usize]).map(|t| (t.p, t.n, t.uv, t.mat)).collect());
+        let all: Vec<crate::less::Tri> = both!(set, s, _c => s.meshes.get(i).and_then(|m|m.t.get(a..b)).ok_or(Fault::InvalidIndex)?.iter().filter(|t| !clear[t.mat as usize] && t.shows(cell.abs())).map(|t| (t.p, t.n, t.uv, t.mat)).collect());
         let mut l: Vec<u16> = all.iter().map(|t| t.3).collect();
         l.sort();
         l.dedup();
@@ -38,7 +38,7 @@ pub extern "C" fn skin(i: usize, from: usize, nth: usize, u: f64, w: f64, foot: 
         }
         let seed = (seed_high as u64) << 32 | seed_low as u64;
         let clear = panes(&held()?.set);
-        let k = both!(&held()?.set, s, _c => { let t = &s.meshes.get(i).ok_or(Fault::InvalidIndex)?.t; (from..t.len()).filter(|q| !clear[t[*q].mat as usize]).nth(nth).ok_or(Fault::InvalidIndex)? });
+        let k = both!(&held()?.set, s, _c => { let t = &s.meshes.get(i).ok_or(Fault::InvalidIndex)?.t; (from..t.len()).filter(|q| !clear[t[*q].mat as usize] && t[*q].shows(0.0)).nth(nth).ok_or(Fault::InvalidIndex)? });
         let o = out();
         macro_rules! ask {
             ($s:expr, $m:ident) => {{

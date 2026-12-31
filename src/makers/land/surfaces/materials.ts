@@ -1,6 +1,6 @@
 import { hapkeW, slopesHide } from '../../../core/physics/matter/hapke.twin';
 import { stefanWm2K4 } from '../../../core/physics/constants';
-import { type Vector3, clamp, dot, sat } from './core.ts';
+import { type Vector3, clamp, dot } from './core.ts';
 
 const L = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2];
 // source: ESTIMATE, spectra from memory
@@ -68,4 +68,3 @@ export function rough(n: Vector3, t: Vector3, b: Vector3, l: Vector3, v: Vector3
   return sum / seen * (1 / (1 + slopesHide(Math.max(cl, 0.01), s)));
 }
 export const lambert = (mu0: number) => mu0;
-export { sat };

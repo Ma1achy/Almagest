@@ -7,17 +7,18 @@ import { birthGas, discMean, frontReach, giantGas, lineMix } from '../../../scen
 import { BIRTH_N, BIRTH_SIGMA, CLOUD_EFFICIENCY, CLUMP_EFFICIENCY, normal } from '../../../scene/regions/birth';
 import type { HiiCluster } from '../../../scene/regions/population';
 import type { NebulaNear } from '../gives';
+import { boundEddy } from './stir';
 import { MSUN_PC3_PER_H, octDirection, type FrontAsk } from './front/ask';
 
 // source: e0d9805e3 makers/galaxy/scene/hii-clusters.ts, one cluster of the census in the place where it was born
 function clusterOf(child: NebulaNear, centre: HiiCluster['centre']): HiiCluster {
   const massMsun = child.massMsun ?? 1000, key = child.seed;
-  const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(child.seed, 1, 1))));
+  const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(child.seed, 1, 1)))), cloudPc = Math.cbrt(massMsun / CLOUD_EFFICIENCY / (giantGas(1) * MSUN_PC3_PER_H));
   return {
     id: child.address, key, centre, massMsun, ageMyr: child.ageMyr ?? 1, q: child.ionisingPhotonsPerS ?? 0,
     logZ: (child.oxygenOh12 ?? params.solarOH) - params.solarOH,
     nPeak, sigmaPc: Math.cbrt(massMsun / CLUMP_EFFICIENCY / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI),
-    cloudAt: centre, cloudPc: Math.cbrt(massMsun / CLOUD_EFFICIENCY / (giantGas(1) * MSUN_PC3_PER_H)), others: [], eddy: 1,
+    cloudAt: centre, cloudPc, others: [], eddy: boundEddy(massMsun / CLOUD_EFFICIENCY / (Math.PI * cloudPc ** 2)),
   };
 }
 
@@ -36,6 +37,6 @@ export async function gasAtBirth(laws: GalaxyLaws, child: NebulaNear, atKpc: Vec
     const d = octDirection(i % directions, Math.floor(i / directions) % directions, directions), r = LEAST_PC * (farPc / LEAST_PC) ** ((Math.floor(i / directions ** 2) + .5) / radii);
     ln[i] = Math.log(Math.max(1e-4, density(d, r, 3.5 / directions * r)));
   }
-  return { photonsPerS: cluster.q, ageMyr: Math.max(cluster.ageMyr, .02), farPc, leastPc: LEAST_PC, dustToGas: 10 ** cluster.logZ, directions, radii, edge, mean, meanLow, ln,
+  return { photonsPerS: cluster.q, ageMyr: Math.max(cluster.ageMyr, .02), farPc, leastPc: LEAST_PC, dustToGas: 10 ** cluster.logZ, directions, radii, edge, mean, meanLow, ln, seed: child.seed, massMsun: cluster.massMsun, eddyKmS: cluster.eddy,
     clouds: { atPc: at, sigmaPc: sigma, peakCm3: peak, giantAtPc: giantAt, widePc: wide, giantCm3: giantPeak } };
 }

@@ -42,7 +42,7 @@ pub struct Gas {
 }
 include!("jet.rs");
 pub fn jets(c: &Craft, t: &T, pick: &dyn Fn(&Fire) -> bool, pa: f64, time: f64, on: f64) -> Vec<Jet> {
-    let level = c.design.as_ref().map_or(2030.0, |d| d.level);
+    let level = c.level;
     let mut g: Vec<Vec<Fire>> = vec![];
     for f in c.fires.iter().filter(|f| pick(f)) {
         let pt = c.pieces[f.piece].at;

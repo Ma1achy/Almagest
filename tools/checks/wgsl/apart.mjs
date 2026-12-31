@@ -1,4 +1,4 @@
-const HOME = 'src/engine/render/gpu/apart.wgsl';
+const HOME = 'src/core/physics/frames/apart.wgsl';
 export const APART_SAYS = {
   'split-difference': `Take the difference of two places held in a high and a low part with apart() of ${HOME}; a chip's compiler may reorder a sum written out by hand and lose the low parts`,
 };

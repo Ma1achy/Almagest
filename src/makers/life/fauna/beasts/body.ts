@@ -1,4 +1,4 @@
-import { Mesh, Rand, TAU, type Vector3, add, basis, clamp, cross, dot, hash4, len, mad, mix, noise, sat, scale, smooth, sub, unit } from '../plans/kit';
+import { Rand, TAU, type Vector3, add, basis, clamp, cross, dot, hash4, len, mad, mix, noise, sat, scale, smooth, sub, unit } from '../plans/kit';
 import { net } from '../../alien/island-ecology/net';
 import type { Form } from './form';
 import { type Frame, SPINE, girth } from './bones';
@@ -68,4 +68,3 @@ function parts(Q: Pile, B: Body, sd: number, spikes: { p: Vector3; n: Vector3; b
   if (f.lamps) for (let i = 0; i < f.lamps; i++) for (const s of [1, -1]) { const u = (i + 0.7) / (f.lamps + 0.6), v = u * SPINE, k = Math.min(SPINE - 1, Math.floor(v)), F = fr[k]!, d = unit(add(scale(F.y, s), scale(F.x, -0.1))), p = surf(mad(F.o, F.z, (v - k) * F.l), d), r = 0.008, b = Q.p.length / 3; for (let j = 0; j <= 4; j++) for (let a = 0; a <= 8; a++) { const t = Math.PI * j / 4, q: Vector3 = [Math.sin(t) * Math.cos(TAU * a / 8), Math.sin(t) * Math.sin(TAU * a / 8), Math.cos(t)]; Q.vert(mad(p, q, r), q, 0, 0, [1, 1, 1], k); } for (let j = 0; j < 4; j++) for (let a = 0; a < 8; a++) { const o = b + j * 9 + a; Q.tri(o, o + 1, o + 10, LAMP); Q.tri(o, o + 10, o + 9, LAMP); } }
 }
 const faceLen2 = (f: Form): number => 0.62 + 0.62 * f.face.snout;
-export { Mesh };

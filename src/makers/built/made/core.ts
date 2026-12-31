@@ -40,13 +40,13 @@ export interface RingWorld {
 }
 
 interface Core {
-  memory: WebAssembly.Memory; room(n: number): number; waves(): number; at(): number; size(): number; grown(): number;
+  memory: WebAssembly.Memory; room(n: number): number; waves(): number; at(): number; size(): number; grown(): number; grows(points: number): number;
   about(): number; shapes(): number; places(): number; stuff(): number; turns(): number;
   suns(): number; lamps(): number; points(): number; worlds(): number; fumes(): number; rings(): number;
   runs(each: number): number; run(i: number, from: number, to: number, cell: number): number;
   skin(i: number, from: number, nth: number, u: number, w: number, foot: number, low: number, high: number): number;
 }
-const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), 'eacc70688090');
+const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), '7c0c653bcb0e');
 export const MADE_MAKER = core.version;
 export const madeHere = (onHere?: () => void): boolean => core.here(onHere);
 export const madeSoon = () => core.soon();
@@ -54,10 +54,16 @@ export interface SceneFault { kind: 'scene'; line: Line; cause: unknown }
 export function readScene<T>(line: Line, read: () => T): Result<T, SceneFault> {
   return attempt(read, cause => ({ kind: 'scene', line, cause }));
 }
-function grow(c: Core, line: Line): number {
+function name(c: Core, line: Line): Core {
   const text = new TextEncoder().encode(line), at = c.room(text.length);
   new Uint8Array(c.memory.buffer, at, text.length).set(text);
-  return c.grown();
+  return c;
+}
+const grow = (c: Core, line: Line): number => name(c, line).grown();
+// source: made-moon has 1.1 million heights at some 2 us each beside a loaded machine; its last piece, which lays out the triangles, takes 0.8 s, and what stands before the ground is made again for each piece
+const HEIGHTS_BEFORE_REST = 300_000, GROWS_ON = 1;
+export function* opening(line: Line): Generator<undefined, void> {
+  while (core.ask(c => name(c, line).grows(HEIGHTS_BEFORE_REST)) === GROWS_ON) yield;
 }
 function output(c: Core, line: Line, f: (c: Core) => number): ArrayBuffer {
   madeRecord(f(c), line);
@@ -148,11 +154,11 @@ export function fumesOf(line: Line): Uint32Array<ArrayBuffer>[] {
   for (let o = 0; o < w.length; o += 1 + w[o]!) out.push(w.slice(o + 1, o + 1 + w[o]!));
   return out;
 }
-export interface Run { shape: number; from: number; to: number; low: Vector3; high: Vector3; most: number; stuffs: readonly number[] }
+export interface Run { shape: number; from: number; to: number; low: Vector3; high: Vector3; most: number; stuffs: readonly number[]; foldM: number }
 export const runsOf = (line: Line, each: number): Run[] =>
   list(wide(line, c => c.runs(each)), 36, r => {
     const o = { shape: r.n(), from: r.n(), to: r.n(), low: r.v3(), high: r.v3(), most: r.n() }, n = r.n();
-    return { ...o, stuffs: r.some(24).slice(0, n) };
+    return { ...o, stuffs: r.some(24).slice(0, n), foldM: r.n() };
   });
 export const trianglesOf = (line: Line, r: { shape: number; from: number; to: number }, cellM: number): Uint32Array<ArrayBuffer> =>
   new Uint32Array(asked(line, c => c.run(r.shape, r.from, r.to, cellM)));
@@ -165,9 +171,7 @@ export function skinOf(line: Line, run: Run, nth: number, u: number, w: number, 
 }
 // source: src/makers/built/made/rust/src/sea
 export const wavesOf = (numbers: readonly number[]): string => core.ask(c => {
-  const text = new TextEncoder().encode(numbers.join(' ')), at = c.room(text.length);
-  new Uint8Array(c.memory.buffer, at, text.length).set(text);
-   madeRecord(c.waves(), 'sea waves');
+  madeRecord(name(c, numbers.join(' ')).waves(), 'sea waves');
   const from = c.at() >>> 0;
   return Array.from(new Uint32Array(c.memory.buffer.slice(from, from + 4 * c.size())), x => String.fromCharCode(x)).join('');
 });

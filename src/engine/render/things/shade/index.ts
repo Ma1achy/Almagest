@@ -19,9 +19,9 @@ export function sunSquares(eyeM: Vector3, toSun: Vector3): SunSquares {
   return { x, y, z, eyeM, middlesM };
 }
 
-export function shadeWords({ x, y, z, middlesM }: SunSquares, frame: number): Float32Array<ArrayBuffer> {
+export function shadeWords({ x, y, z, middlesM }: SunSquares, frame: number, leaf: Readonly<Vector3>): Float32Array<ArrayBuffer> {
   const out = new Float32Array(SHADE_FLOATS);
-  out.set([...x, HALF_M.length, ...y, TEXELS, ...z, DEEP_M, frame]);
+  out.set([...x, HALF_M.length, ...y, TEXELS, ...z, DEEP_M, ...leaf, frame]);
   middlesM.forEach((middle, i) => out.set([...middle, HALF_M[i]!], 16 + 4 * i));
   return out;
 }

@@ -119,7 +119,7 @@ export function madeItems(line: Line, place: Place, first = 0, only: (shape: num
       shape: ROUND, from: 0, to: 12,
       low: [eye[0] - r, eye[1] - r, eye[2] - r],
       high: [eye[0] + r, eye[1] + r, eye[2] + r],
-      most: 0, stuffs: [0],
+      most: 0, stuffs: [0], foldM: 0,
     };
     const spot: Spot = { axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], at: [0, 0, 0], seed: 0n };
     out.push({

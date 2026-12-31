@@ -4,6 +4,7 @@ import type { Daylight } from '../../../makers/shared/light/sources/daylight';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { sayFault } from '../../../universe/address/faces';
 import { bodyOfFrame, groundPlaces } from './grounds';
+import { seconds } from '../../../universe/time/clock';
 import { DAYLIGHT_LASTS, Readings } from '../../../universe/address/readings';
 import { cameraFocalPx } from '../camera/flight/state';
 import { attachCrowdReader } from '../crowds/inspect';
@@ -23,6 +24,9 @@ import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, shadeWords, squareFocalPx,
 import { ThingHits } from './hits/pass.gpu';
 import { MistPass, type MistSeen } from './mist/pass.gpu';
 import { mistRows } from './mist/rows';
+import { leafSent } from './shade/leaves';
+import { breeze, windWords, WIND_FLOATS } from './wind/rows';
+import type { WindWaveField } from '../../simulate/motion/plant';
 import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import type { SolidItem } from './scene';
 import { ThingStore, type LaidForms } from './store.gpu';
@@ -77,6 +81,8 @@ class ThingHost implements Host<FlatFrame> {
   private readonly told = new Set<string>();
   private uniform?: GPUBuffer;
   private sunlight?: GPUBuffer;
+  private wind?: GPUBuffer;
+  private readonly winds = new Map<string, WindWaveField>();
   private readonly standing: StandingShade;
   private readonly noDepth: GPUTexture;
   private seen?: { readonly many: GPUTexture; readonly depth: GPUTexture; readonly one: GPUTexture };
@@ -212,6 +218,12 @@ class ThingHost implements Host<FlatFrame> {
     return { id, squares: sunSquares(eyeM, sub(sky.get(id)!.lamps[0]!.disc.positionM as Vector3, eyeM)), row, metres };
   }
 
+  private windOf(id: string): WindWaveField {
+    let wind = this.winds.get(id);
+    if (!wind) this.winds.set(id, wind = breeze([...id].reduce((sum, c) => (31 * sum + c.charCodeAt(0)) % 9973, 7)));
+    return wind;
+  }
+
   private mistOf({ points }: FlatFrame, items: readonly SolidItem[], { id, row, metres, squares }: NonNullable<ReturnType<ThingHost['sunOf']>>): MistSeen | undefined {
     const bodies = items.flatMap(({ frame, at, mist }) => mist && frame === id ? [{ at, mist }] : []);
     if (!bodies.length) return;
@@ -225,7 +237,7 @@ class ThingHost implements Host<FlatFrame> {
     return this.device.createBuffer({ label, size: Math.ceil(size / 256) * 512, usage: usage | GPUBufferUsage.COPY_DST });
   }
 
-  private lay(frame: FlatFrame, forms: LaidForms, crowds: readonly PackedCrowd[], sky: ReadonlyMap<string, Daylight>, sun: { readonly squares: SunSquares; readonly row: number } | undefined, store: ThingStore, leastPx: number): GPUBindGroup[] {
+  private lay(frame: FlatFrame, forms: LaidForms, crowds: readonly PackedCrowd[], sky: ReadonlyMap<string, Daylight>, sun: { readonly id: string; readonly squares: SunSquares; readonly row: number } | undefined, store: ThingStore, leastPx: number): GPUBindGroup[] {
     const { queue } = this.device, { light } = frame.points!;
     let exposure = light.exposure;
     const own = { get exposure() { return exposure; }, meter: (most: number) => { if (most > 0) exposure = light.gain * Math.PI / most; } };
@@ -233,7 +245,10 @@ class ThingHost implements Host<FlatFrame> {
     const lit = packSunlight(groups, this.lightAt.size, frame.surface ?? own, frame.material!);
     this.sunlight = this.buffer(this.sunlight, 'Things sunlight', Math.max(80, lit.byteLength), GPUBufferUsage.STORAGE);
     queue.writeBuffer(this.sunlight, 0, lit);
-    queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row) : new Float32Array(SHADE_FLOATS));
+    queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row, leafSent(light.bands)) : new Float32Array(SHADE_FLOATS));
+
+    this.wind = this.buffer(this.wind, 'Things wind', 4 * WIND_FLOATS, GPUBufferUsage.UNIFORM);
+    queue.writeBuffer(this.wind, 0, sun && sky.get(sun.id)!.angles ? windWords(this.windOf(sun.id), sun.squares.eyeM, seconds(frame.reading!.eye.time)) : new Float32Array(WIND_FLOATS));
 
     const table = new Uint32Array(crowds.length * Math.max(1, forms.buckets.length) * STRIDE / 4), floats = new Float32Array(table.buffer);
     crowds.forEach((crowd, eye) => forms.buckets.forEach(({ form, level, made }, i) => {
@@ -248,7 +263,7 @@ class ThingHost implements Host<FlatFrame> {
       const depth = !eye && sun ? this.standing.depth : this.noDepth;
       return this.device.createBindGroup({ label: 'Things placed', layout: this.pipes.layouts.placed, entries: [
         buffer(0, this.uniform!, 48), buffer(1, frame.views ?? this.eyes[0]!.rows!.views), buffer(2, rows.cells), buffer(3, rows.instances), buffer(4, rows.visible), buffer(5, rows.counters),
-        buffer(6, store.store.meshVertices), buffer(8, this.standing.uniform), buffer(9, this.sunlight!),
+        buffer(6, store.store.meshVertices), buffer(7, this.wind!, 4 * WIND_FLOATS), buffer(8, this.standing.uniform), buffer(9, this.sunlight!),
         { binding: 10, resource: depth.createView({ dimension: '2d-array' }) }, { binding: 11, resource: this.standing.sampler },
       ] });
     });
@@ -358,6 +373,7 @@ class ThingHost implements Host<FlatFrame> {
     if (this.ready.ok) this.ready.value.store.destroy();
     this.uniform?.destroy();
     this.sunlight?.destroy();
+    this.wind?.destroy();
     this.standing.uniform.destroy();
     this.standing.depth.destroy();
     for (const old of Object.values(this.seen ?? {})) old.destroy();

@@ -14,7 +14,7 @@ import { HOLE_TWIST, STRUCTURE_TWIST } from '../../../gas/flow/disc-structure';
 import { KAPPA_D } from '../../../gas/light/metallicity';
 import { GAS_TABLE, GasParams } from '../rows';
 import { GAS_MAP_R, GAS_MAP_PHI, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FRACTION, DIG_GRID, logVariance, TAU_PER_H, packClouds } from './map-parts';
-export { GAS_MAP_R, GAS_MAP_PHI, CLOUD_ROWS, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FRACTION, DIG_GRID, logVariance, TAU_PER_H, packClouds } from './map-parts';
+export { GAS_MAP_R, GAS_MAP_PHI, CLOUD_ROWS, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FRACTION, DIG_GRID, TAU_PER_H, packClouds } from './map-parts';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../../../../../../../core/physics/light/spectrum/domain';
 import { leakedPhotons } from '../../../nebular/regions/leaks';
 import { atomicColumn, molecularColumn } from '../../../gas/profiles';

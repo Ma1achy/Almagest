@@ -1,6 +1,6 @@
 import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../../generated/hipparcos-data.gen';
 import { meanExtinctionV } from '../../makers/cosmos/galaxy/scene/stellar/solar-neighbourhood';
-import { clamp, dex, log10 } from '../light';
+import { clamp, dex } from '../light';
 import { Chance, seedOf } from '../chance';
 import { fromGalactic, toGalactic, type Equatorial } from './ephemeris';
 import { starlightS10 } from './night';
@@ -76,4 +76,3 @@ export function lightBetween(from: number, to: number, lDeg: number, bDeg: numbe
   return sum;
 }
 export const starsBrighter = (v: number) => realStars().filter(s => s.v < v).length;
-export { log10 };

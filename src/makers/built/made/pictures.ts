@@ -10,6 +10,8 @@ export const PICTURES: readonly (readonly [name: string, line: string, stops: nu
   ['beyond-2', 'craft over id=grown-shell kind=living world=7 turn=2.1 pitch=62 yaw=50 az=20 el=9 lens=30 high=420 far=1.3 sunup=26 sunaz=130 with=seed-of-many wx=900 wy=-900 wz=-500', 0.6, 'spacecraft-images/p/beyond-2.png'],
   ['entry', 'craft enter az=-38 el=-6 far=8.4 lx=1.7 lens=40', 0.8, 'spacecraft-images/p/entry.png'],
   ['part', 'craft part t=3', 0.8, 'spacecraft-images/p/part.png'],
+  ['part-boosters', 'craft part id=winged-carrier at=0 t=2.5 az=32 el=14 far=1.5 lens=40 sunup=22 sunaz=60', 0.8, null],
+  ['part-tank', 'craft part id=winged-carrier at=1 t=9 az=38 el=8 far=1.5 lens=40 sunup=22 sunaz=70', 0.8, null],
   ['landed', 'craft stand id=comes-back only=stage0+inter0 set.state.legs=1 set.state.fins=1.35 ex=34 ey=-70 lz=21 lens=34 px=9 py=-14', 1.5, 'spacecraft-images/p/landed.png'],
   ['wreck', 'craft stand id=three-to-the-moon ruin=.8 dunes=7 ex=6 ey=-34 lx=2 lz=3 lens=26 sunup=8 sunaz=-125 px=-3 py=-12', 1.6, 'spacecraft-images/p/wreck.png'],
   ['dock', 'craft dock t=35 sunaz=205 sunup=28', 0.6, 'spacecraft-images/p/dock.png'],

@@ -56,10 +56,10 @@ fn made_cells_big(x: f32, y: f32, z: Big, s: u32) -> Cells {
 }
 fn made_big_add(z: Big, x: f32) -> Big { if (z.part < 0.0) { return z; } let t = z.part + x; let w = floor(t); return Big(z.cell + bitcast<u32>(i32(w)), t - w); }
 
-// A line of half width w at every whole number; held at its mean when finer than the footprint.
+// A line of half width w at every whole number; the share of the footprint it covers.
 fn made_line(x: f32, w: f32, foot: f32) -> f32 {
   let d = abs(x - round(x)); let e = max(foot, 1e-6);
-  return mix(1.0 - made_step(w - e * 0.5, w + e * 0.5, d), 2.0 * w, made_step(0.3, 0.9, foot));
+  return mix(max(min(d + e * 0.5, w) - max(d - e * 0.5, -w), 0.0) / e, 2.0 * w, made_step(0.3, 0.9, foot));
 }
 fn made_dye(row: u32, k: u32) -> vec3f { let o = row + MADE_DYE + 4u * k; return vec3f(made_f(o), made_f(o + 1u), made_f(o + 2u)); }
 fn made_bolt(along: f32, off: f32, z: f32, gap: f32) -> f32 {
@@ -81,7 +81,6 @@ fn made_grime(g: Grime, own: ptr<function, Own>, a: f32, b: f32) -> f32 {
   return r;
 }
 fn made_near(foot: f32, x: f32) -> f32 { return 1.0 - made_step(0.2, 0.8, foot / x); }
-fn made_two(p: vec3f, k: f32, s: f32, oct: u32, gain: f32, foot: f32, seed: u32, far: f32) -> vec2f { return k * vec2f(made_fbm(p * s, oct, gain, foot * s, seed), made_fbm(p * s + far, oct, gain, foot * s, seed)); }
 
 fn made_skin(row: u32, which: u32, own_in: Own, p: vec3f, uv: vec2f, tu: vec3f, tv: vec3f, ng: vec3f, n: vec3f, foot: f32) -> MadeSkin {
   var own = own_in;
@@ -105,13 +104,13 @@ fn made_skin(row: u32, which: u32, own_in: Own, p: vec3f, uv: vec2f, tu: vec3f, 
       let run = made_grime(g, &own, 1.6 / z4, 0.22 / z4); let blot = made_grime(g, &own, 0.5 / z6, 0.5 / z6); let dirt = clamp(0.5 + 0.9 * run + 0.6 * blot, 0.0, 1.4) * worn;
       rho = rho * mix(vec3f(1.0), made_dye(row, MADE_TAN), clamp(dirt * 0.55, 0.0, 1.0)) * (1.0 - 0.18 * dirt);
       tilt = 0.012 * k * vec2f(made_fbm(vec3f(u / z * 1.3, w / z * 1.3, id * 9.0), 3u, 0.5, f, 7u), made_fbm(vec3f(u / z * 1.3 + 40.0, w / z * 1.3, id * 9.0), 3u, 0.5, f, 7u));
-      if (!panel) { tilt = 0.18 * vec2f(made_fbm(vec3f(u * 3.0, w * 3.0, 2.0), 4u, 0.6, foot * 3.0, 17u), made_fbm(vec3f(u * 3.0 + 33.0, w * 3.0, 2.0), 4u, 0.6, foot * 3.0, 17u)); rho *= 1.0 + 0.25 * made_grime(g, &own, 0.7, 0.7); }
+      if (!panel) { tilt = 0.18 * vec2f(made_fbm(vec3f(u * 3.0, w * 3.0, 2.0), 4u, 0.6, foot * 3.0, 17u), made_fbm(vec3f(u * 3.0 + 33.0, w * 3.0, 2.0), 4u, 0.6, foot * 3.0, 17u)); rho *= 1.0 + 0.7143 * worn * made_grime(g, &own, 0.7, 0.7); }
     }
     case 1u: {
       let a = u / z; let b = w / z; let id = made_h2(floor(a), floor(b), seed); let x = a - floor(a) - 0.5; let y = b - floor(b) - 0.5; let puff = 0.22 * made_near(foot, z * 0.6);
       tilt = puff * 2.0 * vec2f(8.0 * x * x * x, 8.0 * y * y * y); let q = vec3f(u * 5.0, w * 5.0, id * 30.0); let wr = 0.30 * made_near(foot, 0.15);
       tilt += wr * vec2f(made_fbm(q, 4u, 0.6, foot * 5.0, 3u), made_fbm(q + vec3f(50.0, 7.0, 0.0), 4u, 0.6, foot * 5.0, 3u));
-      let seam = max(made_line(a, 0.008, f), made_line(b, 0.008, f)); rho *= (1.0 - 0.45 * seam) * (1.0 + 0.10 * (id - 0.5));
+      let seam = max(made_line(a, 0.008, f), made_line(b, 0.008, f)); rho *= (1.0 - 0.45 * seam) * (1.0 + 0.10 * (id - 0.5) * (1.0 - made_step(0.6, 2.0, f)));
       let d = clamp(0.45 + made_grime(g, &own, 0.35, 0.35) + 0.5 * made_grime(g, &own, 1.7, 0.3), 0.0, 1.3) * worn; rho = rho * mix(vec3f(1.0), made_dye(row, MADE_TAN_CLOTH), d * 0.8);
     }
     case 2u: {
@@ -204,15 +203,15 @@ fn made_skin(row: u32, which: u32, own_in: Own, p: vec3f, uv: vec2f, tu: vec3f, 
       rho *= 1.0 - 0.75 * gap; s.rough = clamp(s.rough + 0.25 * (id - 0.5) * k + 0.2 * gap, 0.05, 1.0); tilt = k * vec2f(0.030 * (made_h2(id * 1e6, 1.0, vec2u(5u, 0u)) - 0.5) + 0.05 * e2.x, 0.030 * (made_h2(id * 1e6, 2.0, vec2u(5u, 0u)) - 0.5) + 0.05 * e2.y);
     }
     case 33u: {
-      let b = w / z; let line = floor(b); let sheets = made_h2(line, 3.0, seed); let a = u / (z * 3.4) + sheets; let ring = made_line(b, 0.006, f); let seam = made_line(a, 0.0022, f / 3.4); let id = made_h2(floor(a), line, made_other(seed, 21u)); let k = 1.0 - made_step(0.5, 2.0, f);
-      let db = abs(b - round(b)); let da = abs(a - round(a)); let heat = max(exp(-(db / 0.03) * (db / 0.03)), exp(-(da / 0.010) * (da / 0.010))) * made_near(foot, z * 0.1); let can = made_near(foot, z * 0.8); let depth = select(0.009, 0.040, was_metal);
+      let b = w / z; let line = floor(b); let sheets = made_h2(line, 3.0, seed); let sheet = select(3.4, 15.45, was_metal); let a = u / (z * sheet) + sheets; let ring = made_line(b, 0.006, f); let seam = made_line(a, 0.0075 / sheet, f / sheet); let id = made_h2(floor(a), line, made_other(seed, 21u)); let k = 1.0 - made_step(0.5, 2.0, f);
+      let db = abs(b - round(b)); let da = abs(a - round(a)) * sheet / 0.034; let heat = max(exp(-(db / 0.03) * (db / 0.03)), exp(-da * da)) * made_near(foot, z * 0.1); let can = made_near(foot, z * 0.8); let depth = select(0.009, 0.040, was_metal);
       tilt = depth * can * vec2f(made_fbm(vec3f(u / z * 1.5, w / z * 1.8, id * 3.0 + line), 3u, 0.5, f * 1.5, 7u), made_fbm(vec3f(u / z * 1.5 + 40.0, w / z * 1.8, id * 3.0 + line), 3u, 0.5, f * 1.5, 7u));
       if (was_metal) { rho *= 1.0 - 0.22 * heat; rho *= 1.0 + 0.08 * (id - 0.5) * k; s.rough = clamp(s.rough * (0.75 + 0.6 * id * k + 0.7 * heat), 0.08, 1.0); tilt.y += 0.06 * ring * can; }
       else { rho *= 1.0 - 0.10 * ring - 0.07 * seam; tilt.y += 0.05 * select(-1.0, 1.0, b > round(b)) * exp(-(db / 0.012) * (db / 0.012)) * made_near(foot, z * 0.05); }
       let dirt = clamp(0.35 + 0.9 * made_grime(g, &own, 1.4, 0.10), 0.0, 1.3) * worn; rho = rho * mix(vec3f(1.0), made_dye(row, MADE_TAN_WELD), dirt * 0.30); s.rough *= 1.0 + 0.25 * made_grime(g, &own, 2.0, 2.0);
     }
     case 34u: {
-      let a = u / z; let x = a - round(a); let k = made_near(foot, z * 0.9); let side = made_step(0.16, 0.22, abs(x)) * (1.0 - made_step(0.26, 0.32, abs(x))); tilt.x = 1.1 * side * select(-1.0, 1.0, x >= 0.0) * k; rho *= 1.0 - 0.30 * side * k - 0.12 * (1.0 - k); s.rough = mix(0.75, s.rough, k);
+      let a = u / z; let x = a - round(a); let k = 1.0 - made_step(0.2, 0.45, f); let side = made_step(0.16, 0.22, abs(x)) * (1.0 - made_step(0.26, 0.32, abs(x))); tilt.x = 1.1 * side * select(-1.0, 1.0, x >= 0.0) * k; rho *= 1.0 - 0.30 * side * k - 0.12 * (1.0 - k); s.rough = mix(0.75, s.rough, k);
       rho *= 1.0 - 0.25 * made_line(w / (z * 5.0), 0.02, f / 5.0); let d = length(vec2f(x * z, (w / 0.07 - round(w / 0.07)) * 0.07)); rho *= 1.0 - 0.35 * (1.0 - made_step(0.005, 0.008, d)) * made_near(foot, 0.03); rho *= 1.0 - 0.16 * worn * clamp(0.5 + made_grime(g, &own, 1.0, 0.2), 0.0, 1.0);
     }
     case 35u: { let a = u / z; let x = a - round(a); let k = made_near(foot, z); tilt.x = 2.6 * x * k; rho *= 1.0 - 0.45 * made_step(0.38, 0.5, abs(x)) * k - 0.12 * (1.0 - k); s.rough = mix(0.5, s.rough, k); rho *= 1.0 + 0.25 * made_grime(g, &own, 0.8, 1.6); }

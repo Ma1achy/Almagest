@@ -1,4 +1,5 @@
 import { BoundedMap } from '../../../../core/memory/cache';
+import { ledger } from '../../../../core/memory/ledger';
 import { byName, childOf } from '../../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { HA_PER_PHOTON, blastRadius } from '../../../../core/physics/dynamics/blast';
@@ -14,17 +15,33 @@ import type { GalaxyLawsError, NebulaChildKind, NebulaChildRecord, Vec3Kpc } fro
 const ACTIVITY = 1;
 const MYR_S = 1e6 * YEAR_S;
 
-const KEPT = new WeakMap<GalaxyLaws, BoundedMap<Moment, Census | null>>();
+// source: seed 1 at 10/273/448/247/0 in Node, 35 MB as sent for 87,496 complexes and what is on them
+const COMPLEX_BYTES = 450;
+const censuses = ledger.map<string, Census | null>('galaxy censuses', census => COMPLEX_BYTES * (census?.complexes.length ?? 0));
+const numbers = new WeakMap<GalaxyLaws, number>();
+let opened = 0;
+function nameOf(laws: GalaxyLaws, moment: Moment): string {
+  let number = numbers.get(laws);
+  if (number === undefined) numbers.set(laws, number = ++opened);
+  return number + '/' + moment;
+}
 
-type Regions = Pick<Census, 'complexes' | 'regions'>;
+export type Regions = Pick<Census, 'complexes' | 'regions' | 'scale'>;
 const bySlot = new WeakMap<GalaxyLaws, BoundedMap<string, Regions>>();
 
-const MEETING = { kind: 'not-in-yet', what: 'nebulae of galaxies that are meeting' } as const;
-function keptOf(laws: GalaxyLaws) {
-  let kept = KEPT.get(laws);
-  if (!kept) KEPT.set(laws, kept = new BoundedMap(2));
-  return kept;
+function slotsOf(laws: GalaxyLaws) {
+  let slots = bySlot.get(laws);
+  if (!slots) bySlot.set(laws, slots = new BoundedMap(2));
+  return slots;
 }
+export function keepRegions(laws: GalaxyLaws, moment: Moment, regions: Regions): void { slotsOf(laws).set(moment + '/regions', regions); }
+export function regionsAlone({ complexes, regions, scale }: Regions): Regions {
+  const at = new Map<number, number>(), used: Complex[] = [];
+  const place = (complex: number) => { let to = at.get(complex); if (to === undefined) { at.set(complex, to = used.length); used.push(complexes[complex]!); } return to; };
+  return { regions: regions.map(region => ({ ...region, complex: place(region.complex) })), complexes: used, scale };
+}
+
+const MEETING = { kind: 'not-in-yet', what: 'nebulae of galaxies that are meeting' } as const;
 function grown({ structure, record }: GalaxyLaws, moment: Moment) {
   const stellarTimeMyr = (structure.params.stellarTimeMyr ?? 0) + seconds(moment - record.referenceMoment) / MYR_S;
   return { ...structure, params: { ...structure.params, stellarTimeMyr } };
@@ -32,11 +49,10 @@ function grown({ structure, record }: GalaxyLaws, moment: Moment) {
 
 export function* censusAtSteps(laws: GalaxyLaws, moment: Moment): Generator<void, Result<Census | null, GalaxyLawsError>> {
   if (laws.meeting) return failed(MEETING);
-  const kept = keptOf(laws), had = kept.get(moment), { gas } = laws.structure;
+  const name = nameOf(laws, moment), had = censuses.get(name), { gas } = laws.structure;
   if (had !== undefined) return succeeded(had);
   const made = gas ? yield* censusSteps(grown(laws, moment), gas, ACTIVITY) : null;
-  kept.set(moment, made);
-  return succeeded(made);
+  return succeeded(censuses.set(name, made));
 }
 
 export function censusAt(laws: GalaxyLaws, moment: Moment): Result<Census | null, GalaxyLawsError>;
@@ -44,11 +60,10 @@ export function censusAt(laws: GalaxyLaws, moment: Moment, slot: number | 'regio
 export function censusAt(laws: GalaxyLaws, moment: Moment, slot?: number | 'regions'): Result<Regions | null, GalaxyLawsError> {
   if (slot === undefined) return atOnce(censusAtSteps(laws, moment));
   if (laws.meeting) return failed(MEETING);
-  const kept = keptOf(laws), had = kept.get(moment), { gas } = laws.structure;
+  const had = censuses.get(nameOf(laws, moment)), { gas } = laws.structure;
   if (had !== undefined) return succeeded(had);
   if (!gas) return succeeded(null);
-  let slots = bySlot.get(laws);
-  if (!slots) bySlot.set(laws, slots = new BoundedMap(kept.limit));
+  const slots = slotsOf(laws);
   return succeeded(slots.get(moment + '/regions') ?? slots.getOrMake(moment + '/' + slot, () => drawCensus(grown(laws, moment), gas, ACTIVITY, slot)));
 }
 
@@ -66,9 +81,10 @@ type More = Omit<NebulaChildRecord, 'address' | 'parentAddress' | 'parentKind' |
 export function nebulaeAt(laws: GalaxyLaws, moment: Moment, kinds: readonly NebulaChildKind[]): Result<readonly NebulaChildRecord[], GalaxyLawsError> {
   if (kinds.includes('pillars')) return failed({ kind: 'not-in-yet', what: 'pillars' });
   const wanted = new Set(kinds), out: NebulaChildRecord[] = [], galaxy = laws.record.address;
-  const census = censusAt(laws, moment);
+  const some = wanted.size === 1 && wanted.has('hii-region') ? censusAt(laws, moment, 'regions') : undefined, census = some ? succeeded(null) : censusAt(laws, moment);
+  if (some && !some.ok) return some;
   if (!census.ok) return census;
-  const c = census.value;
+  const c = census.value, fronts = c ?? some?.value;
   const make = (
     complex: Complex, tail: string, kind: NebulaChildKind, parentKind: 'young-cluster'
       | 'star',
@@ -81,11 +97,11 @@ export function nebulaeAt(laws: GalaxyLaws, moment: Moment, kinds: readonly Nebu
       ...more.ageMyr !== undefined && { birthMoment: moment - steps(more.ageMyr * MYR_S) },
     });
   };
-  if (c && wanted.has('hii-region')) for (const r of c.regions) {
-    const x = c.complexes[r.complex]!, k = r.members[0]!.k;
+  if (fronts && wanted.has('hii-region')) for (const r of fronts.regions) {
+    const x = fronts.complexes[r.complex]!, k = r.members[0]!.k;
     make(x, `region/${k}`, 'hii-region', 'young-cluster', `cluster/${k}`, r.at, r.radiusPc, {
       ageMyr: r.ageMyr, massMsun: r.msun, densityHCm3: r.n, temperatureK: nebularTemperature(x.logZ + 8.69),
-      ionisingPhotonsPerS: r.q * c.scale, hAlphaErgPerS: HA_PER_PHOTON * r.held * c.scale, progenitorMassMsun: r.star,
+      ionisingPhotonsPerS: r.q * fronts.scale, hAlphaErgPerS: HA_PER_PHOTON * r.held * fronts.scale, progenitorMassMsun: r.star,
     });
   }
   if (c && wanted.has('wind-bubble')) {

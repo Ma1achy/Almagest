@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../../core/memory/cache';
 import { scale } from '../../../../../core/math/vec';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { StarPlace } from '../../../../../universe/address';
@@ -19,7 +20,13 @@ export interface Family {
   atPc(pointKpc: Vec3Kpc, role: 'star' | 'gas', seed: number): Vec3;
 }
 
-export function families(laws: GalaxyLaws, moment: Moment): Family[] {
+const opened = new WeakMap<GalaxyLaws, BoundedMap<Moment, readonly Family[]>>();
+export function families(laws: GalaxyLaws, moment: Moment): readonly Family[] {
+  let dates = opened.get(laws);
+  if (!dates) opened.set(laws, dates = new BoundedMap(2));
+  return dates.getOrMake(moment, () => familiesAt(laws, moment));
+}
+function familiesAt(laws: GalaxyLaws, moment: Moment): Family[] {
   const meeting = laws.meeting;
   const family = (source: GalaxyLaws, part: number, map: DeformationMap | null): Family => {
     const sample = newMapSample(), unit = source.structure.units.kpcPerUnit;
