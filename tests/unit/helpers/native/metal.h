@@ -42,6 +42,8 @@ ONE(sinh, std::sinh(x)) ONE(cosh, std::cosh(x)) ONE(asin, std::asin(x)) ONE(asin
 template <class T> static inline T abs(T x) { if constexpr (std::is_arithmetic_v<T>) return x < 0 ? -x : x; else { T o; for (int i = 0; i < N<T>; i++) o[i] = x[i] < 0 ? -x[i] : x[i]; return o; } }
 #define TWO(f, e) static inline float f(float a, float b) { return e; } static inline uint f(uint a, uint b) { return e; } static inline int f(int a, int b) { return e; } EACH static inline V f(V u, V v) { V o; for (int i = 0; i < n; i++) { auto a = u[i], b = v[i]; o[i] = e; } return o; }
 TWO(max, a > b ? a : b) TWO(min, a < b ? a : b)
+static inline float frexp(float x, int& e) { return std::frexp(x, &e); } EACH static inline V frexp(V x, typename Of<V>::I& e) { V o; for (int i = 0; i < n; i++) { int k; o[i] = std::frexp(x[i], &k); e[i] = k; } return o; }
+static inline float ldexp(float x, int e) { return std::ldexp(x, e); } EACH static inline V ldexp(V x, typename Of<V>::I e) { V o; for (int i = 0; i < n; i++) o[i] = std::ldexp(x[i], e[i]); return o; }
 static inline float pow(float a, float b) { return std::pow(a, b); } EACH static inline V pow(V a, V b) { V o; for (int i = 0; i < n; i++) o[i] = std::pow(a[i], b[i]); return o; }
 template <class T, class A, class B> static inline T clamp(T x, A a, B b) { return min(max(x, (T)a), (T)b); }
 template <class T, class S> static inline T mix(T a, T b, S t) { return a + (b - a) * t; }

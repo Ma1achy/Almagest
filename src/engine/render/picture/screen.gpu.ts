@@ -20,6 +20,9 @@ import type { LuminousSpace } from '../volume/scene/radiance';
 import { DEFAULT_METER, NEUTRAL_FILM, type Exposure, type NeutralFilmRecord } from './camera';
 import { Collector } from './collect';
 import { galaxyPart } from '../volume/galaxies/part';
+import { makeMeanPipes, MEAN_PIPELINES, type MeanPipes } from './within-pixel/pipes.gpu';
+import type { HitKind } from './within-pixel/hit-code';
+import { PixelMeans } from './within-pixel/pass.gpu';
 import { VolumeFills, type PartFill } from './volume-fills.gpu';
 import { VolumeMeasures, type PartMeasure } from './volume-measures.gpu';
 import { NebulaMaps } from '../volume/nebulae/maps.gpu';
@@ -88,7 +91,7 @@ const OWN_PARTS: readonly VolumeShaderPart[] = [galaxyPart];
 const MEASURES: readonly PartMeasure[] = OWN_PARTS.flatMap(part => part.measure ? [{ hookId: part.hookId, ...part.measure }] : []);
 const FILLS: readonly PartFill[] = OWN_PARTS.flatMap(part => part.fill ? [{ hookId: part.hookId, ...part.fill }] : []);
 const entriesOf = ({ piece, sum, blend }: PartMeasure) => [piece, sum, blend];
-export const LIGHT_COMPUTE_PIPELINES = 18 + MEASURES.flatMap(entriesOf).length;
+export const LIGHT_COMPUTE_PIPELINES = 18 + MEAN_PIPELINES + MEASURES.flatMap(entriesOf).length;
 
 export type ScreenFault = { readonly kind: 'screen'; readonly message: string };
 const fault = (cause: unknown): ScreenFault => ({ kind: 'screen', message: 'Could not present light. ' + String(cause) });
@@ -99,6 +102,8 @@ export interface GpuSurfaceHitTarget {
   readonly strideFloats: typeof SURFACE_HIT_FLOATS;
   readonly buffer: GPUBuffer;
   readonly hasPriorHits?: boolean;
+  readonly turn?: number;
+  readonly kind?: HitKind;
   markWritten(): void;
 }
 
@@ -215,6 +220,7 @@ interface ScreenPipelines {
   readonly meterBins: GPUComputePipeline;
   readonly meterSolve: GPUComputePipeline;
   readonly developScreen: GPUComputePipeline;
+  readonly means: MeanPipes;
   readonly present: GPURenderPipeline;
 }
 
@@ -236,6 +242,7 @@ export async function openScreen(
     composeLayout: layoutOf(device, 'Compose light tiles', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'read', 'write', 'read', 'write', 'read']),
     resolveLayout: layoutOf(device, 'Resolve light radiance', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'write', 'write', 'write', 'read']),
     exposeLayout: layoutOf(device, 'Expose light radiance', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'write', 'write']),
+    means: makeMeanPipes(device),
     presentLayout: layoutOf(device, 'Read radiance', GPUShaderStage.FRAGMENT, ['read']),
   }), fault);
   if (!modules.ok) return modules;
@@ -265,6 +272,7 @@ export async function openScreen(
       fragment: { module: m.present, entryPoint: 'readPixel', targets: [{ format }] },
       depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' },
     }),
+    ...m.means.pipes,
     ...MEASURES.flatMap((measure, i) => entriesOf(measure).map(entryPoint =>
       computePipeline(device, 'Measure volumes ' + entryPoint, { label: 'Measure volumes', layout: m.measureLayout.pipeline, compute: { module: m.measures[i]!, entryPoint } }))),
   ] as const);
@@ -273,7 +281,7 @@ export async function openScreen(
     binClearMeta, binClearSlots, binProject, binCountWide, binAllocTiles,
     binAllocPixels, binScatterDirect, binScatterWide, binAccumSlices, binFinalizePixels,
     reproject, renew, compose, resolve,
-    meterClear, meterBins, meterSolve, developScreen, present, ...measures
+    meterClear, meterBins, meterSolve, developScreen, present, take, show, carry, ...measures
   ] = pipes.value;
   return succeeded(new LightScreen(device, {
     layouts: {
@@ -290,6 +298,7 @@ export async function openScreen(
     binAllocPixels, binScatterDirect, binScatterWide, binAccumSlices, binFinalizePixels,
     reproject, renew, compose, resolve,
     meterClear, meterBins, meterSolve, developScreen, present,
+    means: { layouts: m.means.layouts, take, show, carry },
   }));
 }
 
@@ -390,11 +399,12 @@ export class LightScreen {
   private arenas: PackArenas & { readonly points: PointPlaces } = { ...createPackArenas(), points: new PointPlaces(1 << 14) };
   private readonly tables = [this.arenas, createPackArenas()] as const;
   private table = 0;
-  private staging?: { readonly matter: PackedMatter; readonly scene: LightScene; readonly key: string; readonly spaces: FlatScene['spaces'] };
+  private staging?: { readonly matter: PackedMatter; readonly scene: LightScene; readonly key: string; readonly step: string; readonly spaces: FlatScene['spaces'] };
   private packing = { gatherMs: 0, packMs: 0 };
   private readonly sheets: NebulaMaps;
   private readonly measures: VolumeMeasures;
   private readonly fills: VolumeFills;
+  private readonly means: PixelMeans;
   private wakeNow = () => {};
 
   private binUniform?: GPUBuffer;
@@ -481,6 +491,14 @@ export class LightScreen {
   private shownHeight = 0;
   private shownReady = false;
   private gpuSurfaceHitsWritten = false;
+  private hitsNews = '';
+  private hitsOf?: string;
+  private matterStep?: string;
+  private tablesSent = 0;
+  private hitsEye = '';
+  private standsStill = false;
+  private outOfStep = false;
+  private roundsToFill = 0;
   private mapping = false;
   private copiedStats = false;
   private binned?: BinLayout;
@@ -495,6 +513,7 @@ export class LightScreen {
     lightPointsLost: 0,
     lightRaysCut: 0,
     lightRaysFull: 0,
+    lightRaysUnsound: 0,
     raySamples: 0,
     maxRaySamples: 0,
     referenceWm2Sr: 0,
@@ -508,6 +527,8 @@ export class LightScreen {
     lightSettled: 0,
     lightRounds: 0,
     lightRestarts: 0,
+    lightLooks: 0,
+    lightLooksOwed: 0,
     lightSweepsSent: 0,
     lightRaysSent: 0,
     lightRayMs: 0,
@@ -535,6 +556,7 @@ export class LightScreen {
     this.batch = new TileBatch(stamped, drawsByProcessor(device.adapterInfo));
     if (stamped) this.lists = new TileLists(device, () => this.wakeNow());
     this.clocks = Array.from({ length: stamped ? CLOCKS : 0 }, () => new FlatTime(device, {}));
+    this.means = new PixelMeans(device, pipes.means);
     this.sheets = new NebulaMaps(device, () => this.wakeNow());
     this.collector.sheets = this.sheets;
     this.fills = new VolumeFills(device, FILLS, () => this.wakeNow());
@@ -556,9 +578,16 @@ export class LightScreen {
   get making() { return this.sheets.waiting > 0; }
   get waiting() {
     if (this.scheduled || this.making || this.chain?.waiting) return true;
-    if (this.exactMode) return !!this.pendingExact;
-    return this.shownReady && (!this.liveSettled || this.owed);
+    if (this.exactMode) return !!this.pendingExact || this.shownReady && this.owesLook;
+    return this.shownReady && (!this.liveSettled || this.owed || this.owesLook);
   }
+
+  private get lightNow() { return { round: this.liveRound, settled: this.exactMode ? !this.pendingExact : this.liveSettled }; }
+  private get owesLook(): boolean { return this.gpuSurfaceHitsWritten && this.means.owes(this.lightNow); }
+  private get dueLook(): boolean { return this.gpuSurfaceHitsWritten && this.means.asks(this.lightNow); }
+  get asksLook(): boolean { return !!this.scheduled?.runResolve && this.dueLook; }
+  endLook(): void { this.means.ended(); }
+  nextLook(): number { return this.means.looks.next(); }
 
   get bytes() {
     let total = 0;
@@ -570,7 +599,7 @@ export class LightScreen {
     ]) {
       total += buf?.size ?? 0;
     }
-    return total;
+    return total + this.means.bytes;
   }
 
   setCameraChain<Optical, Signal, Developed>(chain?: GpuCameraChain<Optical, Signal, Developed>): void {
@@ -614,9 +643,20 @@ export class LightScreen {
     }), 'Could not compile custom volume shader parts');
   }
 
-  get surfacesKey(): string { return this.standing + '/' + this.nearMatter; }
+  get surfacesKey(): string { return [this.standing, this.nearMatter, this.tablesSent].join('/'); }
 
-  beginSurfaceHits(width: number, height: number): Result<GpuSurfaceHitTarget, ScreenFault> {
+  // source: waters/column.wgsl waterSpan, a hit names its triangle in the table of the water, and the light of a bed is that under the water of its own page: while a table is on its way the hits of the one that stands stay, or a bed is lit through the water of another depth
+  get takesHits(): boolean { return !this.standsStill || !this.gpuSurfaceHitsWritten || !this.staging; }
+
+  get tableComes(): boolean { return this.standsStill && !!this.staging; }
+
+  // source: OURS, a table of far lights that comes lays the same solids again; through the same place of the pixels they are the same hits, and the looks since then stay
+  private solids?: { readonly standing?: string; readonly turn: number };
+
+  beginSurfaceHits(width: number, height: number, stood = false): Result<GpuSurfaceHitTarget, ScreenFault> {
+    const same = stood && !!this.solids && this.solids.standing === this.standing;
+    if (!same) this.solids = { standing: this.standing, turn: this.nextLook() };
+    const { turn } = this.solids!;
     const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     const byteLength = Math.max(80, width * height * SURFACE_HIT_FLOATS * 4);
     return attempt(() => {
@@ -637,8 +677,15 @@ export class LightScreen {
         strideFloats: SURFACE_HIT_FLOATS,
         buffer: sh.buffer,
         hasPriorHits: this.uploadedMatter?.hasSurfaceHits === true,
-        markWritten: () => { this.gpuSurfaceHitsWritten = true; },
+        markWritten: () => { this.gpuSurfaceHitsWritten = true; this.hitsOf = this.hitsNews; if (!same) this.means.lay('first'); },
+        turn,
       } as GpuSurfaceHitTarget;
+    }, fault);
+  }
+
+  beginLook(width: number, height: number): Result<GpuSurfaceHitTarget, ScreenFault> {
+    return attempt(() => {
+      return { width, height, strideFloats: SURFACE_HIT_FLOATS, buffer: this.means.lookBuffer(width, height), hasPriorHits: false, kind: 'look', markWritten: () => { this.means.lay('again'); } } as GpuSurfaceHitTarget;
     }, fault);
   }
 
@@ -663,7 +710,7 @@ export class LightScreen {
 
   private stageMatter(frame: FlatFrame, hosts: Hosts<FlatFrame>, asked: string, limit: number, whole: boolean): Result<boolean, ScreenFault> {
     if (!this.staging) {
-      if (asked === this.uploadedMatterKey && this.uploadedMatter) return succeeded(false);
+      if (asked === this.uploadedMatterKey && this.uploadedMatter) { this.matterStep = this.hitsNews; return succeeded(false); }
       const gathered = profileMs(), collected = this.collector.collectMatter(frame, hosts, limit);
       if (!collected.ok) return failed(fault(JSON.stringify(collected.error)));
       const began = profileMs();
@@ -683,7 +730,7 @@ export class LightScreen {
       }
       const { value: matter } = packed, begun = attempt(() => { this.buffers.begin(points, volumes, matter.primIndex, limit); }, fault);
       if (!begun.ok) return begun;
-      this.staging = { matter, scene: collected.value, key: asked, spaces: [...frame.scene.spaces] };
+      this.staging = { matter, scene: collected.value, key: asked, step: this.hitsNews, spaces: [...frame.scene.spaces] };
     }
     const { staging, buffers, arenas: { points, volumes } } = this;
     const sent = attempt(() => {
@@ -700,6 +747,8 @@ export class LightScreen {
     this.uploadedBands = staging.scene.bands;
     this.uploadedChannels = staging.scene.channels;
     this.uploadedMatterKey = staging.key;
+    this.matterStep = staging.step;
+    this.tablesSent++;
     this.matterViews.pack(staging);
     hosts.lightStands();
     return succeeded(true);
@@ -853,6 +902,7 @@ export class LightScreen {
     mode: LightMode,
     wake: () => void,
   ): Result<boolean, ScreenFault> {
+    this.means.looks.frame();
     const startMs = profileMs();
     const { width, height } = frame.camera;
     const focalPx = cameraFocalPx(frame.camera);
@@ -880,10 +930,13 @@ export class LightScreen {
     this.sheets.choose(seenNebulae(frame.scene.spaces, view, focalPx));
     const news = this.collector.matterSignature(frame, hosts);
     const standing = [width, height, hosts.surfaceRevision, cameraViewKey(frame.camera), Math.max(1, rayReading(mode)), exact ? 'exact' : 'live', light.revision].join('/');
-    const sameEye = this.standing === standing && !!this.uploadedMatter;
+    const sameEye = this.standing === standing && !!this.uploadedMatter, eye = [width, height, cameraViewKey(frame.camera)].join();
+    this.standsStill = this.hitsEye === eye;
+    this.hitsEye = eye;
     this.standing = standing;
     const nearer = news.replace(FAR_WEB, ''), sameNear = this.nearMatter === nearer;
     // source: OURS, far tiles that come while the first whole picture of a standing eye is drawn wait for its end, or no picture would ever end while a sky is loading; a galaxy or a world does not wait
+    this.hitsNews = hosts.surfaceRevision + '/' + nearer;
     const holds = sameEye && sameNear && !exact && !!this.liveSceneKey && this.liveRound === 0 && !this.liveSettled;
     if (!holds && !this.staging) this.nearMatter = nearer;
     this.owed = holds && news !== this.uploadedMatterKey;
@@ -950,7 +1003,7 @@ export class LightScreen {
         this.pendingExact = undefined;
       }
       if (!this.pendingExact) {
-        if (key === this.shownKey && !uploadMatter && !measuring) {
+        if (key === this.shownKey && !uploadMatter && !measuring && !this.dueLook) {
           this.recordPageStats(startMs, gatherMs, packMs, 0, 0, matter.primitiveCount, binLayout.maxPtSlots, 1, true, true);
           return succeeded(frame.force);
         }
@@ -974,7 +1027,7 @@ export class LightScreen {
             stride: 1,
             phase: 0,
             round: 0,
-            runResolve: false,
+            runResolve: this.dueLook,
             finishes: true,
             reexposeOnly: true,
             prevSnap: this.lastSnap,
@@ -1052,7 +1105,7 @@ export class LightScreen {
 
     const sameLiveScene = this.liveSceneKey === sceneKey && !uploadMatter;
     if (sameLiveScene && this.liveSettled) {
-      if (key === this.shownKey) {
+      if (key === this.shownKey && !this.dueLook) {
         this.recordPageStats(startMs, gatherMs, packMs, 0, 0, matter.primitiveCount, binLayout.maxPtSlots, this.liveSweep.stride, false, true);
         return succeeded(frame.force);
       }
@@ -1075,7 +1128,7 @@ export class LightScreen {
         stride: 1,
         phase: 0,
         round: 0,
-        runResolve: false,
+        runResolve: this.dueLook,
         finishes: true,
         reexposeOnly: true,
         prevSnap: this.lastSnap,
@@ -1089,6 +1142,8 @@ export class LightScreen {
     }
 
     const estimate = liveRaysPerFrame(matter.generalCount, matter.lampCount, matter.customCount), roundStride = chooseLiveStride(geom.tileCount, this.liveStride);
+    // source: OURS, a body whose program is still being compiled is in no ray yet; the picture goes on without it and begins anew once, when the program has come
+    const programComes = partsKey(partsHeld(hosts.volumeShaderParts(), matter.customBlocks, '')) !== drawnKey;
     const isNewScene = !sameLiveScene, wasWhole = this.liveRound > 0 || this.liveSettled;
     const seenBy = [width, height, rayReading(mode), light.revision, drawnKey, spaceRuns].join(), blank = !this.hasHistory || this.liveBlank || this.seenBy !== seenBy;
     this.seenBy = seenBy;
@@ -1099,7 +1154,8 @@ export class LightScreen {
       this.stood = { key: eyeKey, atMs: startMs, rayMs: this.stats.lightRayMs };
       this.stats.lightEveryPixelMs = this.stats.lightEveryPixelRayMs = this.stats.lightSettledMs = 0;
     }
-    const found = isNewScene ? this.renewed.since(this.packed!, matterView, colour => `${this.fills.done(colour)}/${this.measures.done(colour)}`) : undefined;
+    const read = isNewScene ? this.renewed.since(this.packed!, matterView, colour => `${this.fills.done(colour)}/${this.measures.done(colour)}`) : undefined, found = this.outOfStep ? undefined : programComes ? 'goes on' : read;
+    if (isNewScene) this.outOfStep = false;
     const goesOn = sameView && this.hasHistory && (found === 'goes on' || found?.length === 0), places = found === 'goes on' ? undefined : found, resetHistory = !goesOn && (blank || isNewScene && sameView && !places);
     const renew = goesOn ? [] : sameView && !blank ? places : undefined, stays = isNewScene && renew?.length === 0;
     if (isNewScene) {
@@ -1114,6 +1170,8 @@ export class LightScreen {
     if (found === 'goes on' && goesOn || stays && !sameEye) {
       this.liveSettled = false;
       this.liveRound = Math.min(this.liveRound, LIGHT_ROUNDS - CATCH_ROUNDS);
+      // source: reproject.wgsl renewPicture, pixels anywhere may have lost their ray, and only the round after the running one is sure to pass over all of them
+      this.roundsToFill = 2;
     } else if (isNewScene && !stays) {
       const come = renew?.map((rect): CatchUp => { const area = tilesUnder([rect], geom.tilePx); return { id: ++this.catches, rect, area, tiles: area.wide * area.high, phase: 0, cursor: 0 }; });
       const waiting = come && [...this.catching.filter(({ rect }) => !come.some(one => covers(one.rect, rect))), ...come];
@@ -1149,9 +1207,11 @@ export class LightScreen {
       const slot = place * spread % tiles;
       return area ? (area.top + Math.floor(slot / area.wide)) * geom.tilesX + area.left + slot % area.wide : slot;
     };
+    const filling = this.roundsToFill > 0;
     const weight = lists && ((place: number) => lists.weight(costView, tileAt(place)));
     const sent: SentTiles[] = [], composeChunks: RayChunk[] = [];
     let raysAsked = 0, endsRound = false, more = !idle && !waits, sweep = catching ? catching.sweeps![catching.phase]! : this.liveSweep, activeStride = sweep.stride, stillCoarse = 1;
+    this.outOfStep ||= hasGpuSurfaceHits && more && (this.takesHits ? this.hitsNews : this.hitsOf) !== this.matterStep;
     while (more) {
       const at = catching ? catching.cursor : this.liveTileCursor, ahead = (at < sweepStart ? sweepStart : tiles) - at;
       this.batch.comes({ fineness: finenessOf(sweep, roundNow), tiles, stands: sameView });
@@ -1176,6 +1236,7 @@ export class LightScreen {
         continue;
       }
       endsRound = swept && phase + 1 >= (roundNow ? stride ** 2 : this.liveSweeps.length);
+      if (endsRound && this.roundsToFill) this.roundsToFill--;
       if (endsRound) this.liveRound = measuring && roundNow + 1 >= LIGHT_ROUNDS ? 1 : roundNow + 1;
       this.sweptOnce ||= endsRound;
       if (swept) {
@@ -1226,7 +1287,7 @@ export class LightScreen {
       composeChunks,
       spread,
       area,
-      fills: idle || endsRound || roundNow > 0 ? 1 : Math.max(activeStride, stillCoarse),
+      fills: idle || !filling && (endsRound || roundNow > 0) ? 1 : Math.max(activeStride, stillCoarse),
       stride: activeStride,
       phase: phaseNow,
       round: roundNow,
@@ -1487,10 +1548,10 @@ export class LightScreen {
         const scratch = this.scratchFor(rowChunks.length);
         for (let i = 0; i < rowChunks.length; i++) {
           const chunk = rowChunks[i]!;
-          scratch.set(resolveUniformWords(geom.width, geom.height, resolveStride, hasSurfaceHits, chunk.rowStart, chunk.rowCount, leftAt, { pxInfoOffset: geom.binLayout.pxInfoOffset, ptSlotsOffset: geom.binLayout.ptSlotsOffset, focalPx: geom.focalPx }), i * strideWords);
+          scratch.set(resolveUniformWords(geom.width, geom.height, resolveStride, hasSurfaceHits, chunk.rowStart, chunk.rowCount, leftAt, { pxInfoOffset: geom.binLayout.pxInfoOffset, ptSlotsOffset: geom.binLayout.ptSlotsOffset, focalPx: geom.focalPx }, hasSurfaceHits), i * strideWords);
         }
         this.device.queue.writeBuffer(this.resolveUniform!, 0, scratch);
-        this.device.queue.writeBuffer(this.tileMetaBuf!, 4 * leftAt, new Uint32Array(2));
+        this.device.queue.writeBuffer(this.tileMetaBuf!, 4 * leftAt, new Uint32Array(3));
         const pass = encoder.beginComputePass({ label: 'Resolve light radiance' });
         pass.setPipeline(this.pipes.resolve);
         for (let i = 0; i < rowChunks.length; i++) {
@@ -1498,6 +1559,18 @@ export class LightScreen {
           pass.dispatchWorkgroups(gx, Math.ceil(rowChunks[i]!.rowCount / WORKGROUP_2D), 1);
         }
         pass.end();
+        if (!hasSurfaceHits) this.means.forget();
+        else {
+          if (!runReproject && !renew) {
+            const scratch = this.scratchFor(rowChunks.length), still = [0, 0, 0] as const;
+            rowChunks.forEach(({ rowStart, rowCount }, i) => scratch.set(reprojectUniformWords(geom.width, geom.height, false, false, geom.focalPx, geom.focalPx, 0, true, still, still, still, still, rowStart, rowCount), i * strideWords));
+            this.device.queue.writeBuffer(this.reprojectUniform!, 0, scratch);
+          }
+          this.means.encode(encoder, { width: geom.width, height: geom.height, picture: this.radianceBuf!, hits: this.surfaceHitsBuf!, meter: this.meterBuf!, reproject: this.reprojectUniform! },
+            { anew: runReproject && !this.gpuSurfaceHitsWritten, stands: this.standsStill, round, whitePerRef: 1 / (NEUTRAL_FILM.grey * gain), further: this.gpuSurfaceHitsWritten && !matter.hasSurfaceHits });
+        }
+        this.stats.lightLooks = this.means.looks.count;
+        this.stats.lightLooksOwed = Number(this.means.looks.early);
       }
     }, fault);
     if (!ran.ok) return ran;
@@ -1600,6 +1673,7 @@ export class LightScreen {
       this.stats.lightPointsLost = lost.points;
       this.stats.lightRaysCut = lost.cutRays;
       this.stats.lightRaysFull = lost.fullRays;
+      this.stats.lightRaysUnsound = words[11]!;
       if (lost.entries !== this.lost.entries || lost.points !== this.lost.points || lost.cutRays !== this.lost.cutRays || lost.fullRays !== this.lost.fullRays) { this.lost = lost; this.wakeNow(); }
       buf.unmap();
     }).finally(() => {
@@ -1638,6 +1712,7 @@ export class LightScreen {
     this.readbackBuf?.destroy();
     this.screenBuf?.destroy();
     this.measures.destroy();
+    this.means.destroy();
     this.fills.destroy();
     this.sheets.destroy();
     this.pendingExact = this.scheduled = this.completedExact = undefined;

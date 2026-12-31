@@ -20,6 +20,7 @@ struct MistView {
   size: vec2u, spare: vec2u,
 }
 @group(0) @binding(0) var<storage, read_write> hits: array<PictureHit>;
+// #place hits
 @group(0) @binding(1) var<uniform> mistView: MistView;
 @group(0) @binding(2) var<storage, read> mistBodies: array<MistBody>;
 @group(0) @binding(8) var<uniform> shadeView: ShadeView;
@@ -132,5 +133,5 @@ fn marchMist(@builtin(global_invocation_id) index: vec3u) {
   let side = (at - 0.5 * vec2f(mistView.size)) / mistView.focalPx;
   let ray = normalize(mistView.right * side.x + mistView.down * side.y - mistView.back);
   let pixel = id.y * mistView.size.x + id.x;
-  hits[pixel] = throughMist(hits[pixel], ray, mistGrain(vec2f(id)));
+  putHit(pixel, throughMist(hitAt(pixel), ray, mistGrain(vec2f(id))));
 }
