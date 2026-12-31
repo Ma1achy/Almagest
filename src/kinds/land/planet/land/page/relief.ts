@@ -90,12 +90,16 @@ export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Pa
   const { soils } = ground ?? {}, exposed = soils?.exposed;
   const height = new Float32Array(2 * STORE * STORE);
   const cover = exposed && new Uint32Array(STORE * STORE);
+  const wet = new Float32Array(STORE * STORE);
   const place = ground && { flat: ground.flat, height: exposed ?? ground.bed ?? ground.height };
   for (let row = 0; row < STORE; row++) {
     yield;
     const { h } = place
       ? siteGrid(place, world.radiusM, face, level, x, y + row, STORE, 1, 1, 1,
-        cover && (col => { cover[row * STORE + col] = packCoverShares(soils!.sample()); }))
+        cover && (col => {
+          cover[row * STORE + col] = packCoverShares(soils!.sample());
+          wet[row * STORE + col] = soils!.wet?.() ?? 0;
+        }))
       : sheet(world, face, level, x, y + row, STORE, 1, true);
     for (let col = 0; col < STORE; col++) height[2 * (row * STORE + col)] = h[col]! - middleM;
   }
@@ -104,7 +108,7 @@ export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Pa
   if (!ground) return patch;
   const lost = lostSlopes(ground, world.radiusM, tile), part = (n: number, across: number) => n * (across - 1) / (FIELD_SIDE - 1);
   for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++) packFields(patch.relief, x, y, {
-    slopeVariance: between(lost, ACROSS, part(x, ACROSS), part(y, ACROSS)), wet: 0, pebbles: 0,
+    slopeVariance: between(lost, ACROSS, part(x, ACROSS), part(y, ACROSS)), wet: wet[(2 * y + 1) * STORE + 2 * x + 1]!, pebbles: 0,
     water: between(patch.waters, side + 1, part(x, side + 1), part(y, side + 1)),
   });
   return patch;

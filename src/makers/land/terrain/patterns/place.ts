@@ -120,7 +120,7 @@ function placeOf(id: string, L: Land): LandPlace {
   return { land: L, R, lift, c0, broad: B, ...(hangs ? { hangs } : {}), ...standing && { standing }, ...L.deadTrees && { deadTrees: L.deadTrees }, ...L.steam && { steam: risingSteam(L.steam, lift) },
     flat(d: Vector3) { const l = len(d); return [dot(d, EAST) * R / l, dot(d, NORTH) * R / l, dot(d, PLACE) > 0]; },
     ...L.water && { waterShare: (x: number, y: number, fp: number) => shoreShare(water(x, y) - open(x, y, fp)) },
-    ...soils && { soils: { names: [...soils.names], sample: () => S.part, exposed: (x, y, fp) => exposing(soils, () => over(x, y, open(x, y, fp, false), fp)) + lift } },
+    ...soils && { soils: { names: [...soils.names], sample: () => S.part, wet: () => S.wet, exposed: (x, y, fp) => exposing(soils, () => over(x, y, open(x, y, fp, false), fp)) + lift } },
     within: (x, y, fp, texelM) => over(x, y, open(x, y, fp, true, texelM), fp) + lift,
     bed: (x, y, fp) => over(x, y, open(x, y, fp), fp) + lift,
     height: (x, y, fp) => Math.max(over(x, y, open(x, y, fp), fp), water(x, y)) + lift,
