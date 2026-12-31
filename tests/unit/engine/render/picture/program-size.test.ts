@@ -6,6 +6,7 @@ import { galaxyPart } from '../../../../../src/engine/render/volume/galaxies/par
 import { waterPart } from '../../../../../src/engine/render/waters/part';
 import { sheetPart } from '../../../../../src/kinds/cosmos/ring/sheets/part';
 import { ringWorldPart } from '../../../../../src/kinds/built/ring-world/part';
+import { studioPart } from '../../../../../src/kinds/built/studio/part';
 import { giantPart } from '../../../../../src/kinds/land/planet/giants/globe/part';
 import { programSize } from './program-size';
 
@@ -20,6 +21,7 @@ const BUDGET: Readonly<Record<string, readonly [Space, readonly VolumeShaderPart
   'rings': ['body', [sheetPart], 4_800, 500],
   'a giant with rings': ['body', [giantPart, sheetPart], 8_000, 560],
   'a ring world': ['body', [ringWorldPart], 8_000, 560],
+  'a studio': ['body', [studioPart], 8_000, 560],
   'air, clouds and water': ['body', [airPart, waterPart], 50_000, 950],
 };
 

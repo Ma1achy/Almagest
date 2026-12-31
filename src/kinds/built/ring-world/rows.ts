@@ -1,9 +1,8 @@
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { mean3 } from '../../../core/physics/light/emission/bands';
-import { radiance } from '../../../core/physics/light/planck';
-import { rec709Luma } from '../../../core/physics/light/srgb.twin';
 import type { Vector3 } from '../../../core/math/vec';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
+import { glowOf } from '../../../makers/built/made/bright';
 import { colour } from '../../../makers/built/made/things';
 
 // source: ./ring-world.wgsl, one table of rows for a ring
@@ -24,9 +23,8 @@ export const RING_WORLD_CONSTANTS = [...NAMES.map((name, i) => `const HOOP_${nam
 const THICK: readonly ((um: number) => number)[] = [
   um => 1.16e-5 * (0.55 / um) ** 4.08, um => 4e-6 * (0.55 / um) ** 1.2, um => um < 0.75 ? 2.4e-6 * Math.exp(-(((um - 0.60) / 0.055) ** 2)) : 0,
 ];
-// source: cloud/space-stations band.rs, 133 klm/m2 of sunlight at 5772 K over 6.794e-5 sr, and lamps of 3300 K
-const LAMP_K = 3300, luma = (kelvin: number) => rec709Luma([0.61, 0.55, 0.465].map(um => radiance(kelvin, um)));
-const lampShare = (klmM2Sr: number) => klmM2Sr * 6.794e-5 * luma(5772) / (133 * luma(LAMP_K));
+// source: cloud/space-stations globes/globe_surface.rs `lamps`
+const LAMP_K = 3300;
 
 export interface RingSun { readonly way: Vector3; readonly wm2: Vector3 }
 export function ringWorldRows({ middle, axis, radiusM, wideM, wallM, clearAt, clearM, seed, air, cloud, sea, towns, axes }: NonNullable<Sphere['ringWorld']>, bands: Bands, suns: readonly RingSun[]) {
@@ -40,7 +38,7 @@ export function ringWorldRows({ middle, axis, radiusM, wideM, wallM, clearAt, cl
   axes.forEach((own, i) => row(AXES + i, ...own));
   THICK.forEach((of, i) => row(THIN + i, ...mean3(bands, um => air * of(um))));
   PAINTS.forEach((sent, i) => row(THIN + THICK.length + i, ...colour(bands, sent)));
-  row(LAMPS, ...bands.channels.map(channel => lampShare(towns / Math.PI) * channel.reduce((sum, [um, weight]) => sum + weight * radiance(LAMP_K, um, bands.z), 0)));
+  row(LAMPS, ...glowOf(towns / Math.PI, LAMP_K, bands));
   held.forEach(({ way, wm2 }, i) => { row(SUNS + 2 * i, ...axes.map(own => own[0] * way[0] + own[1] * way[1] + own[2] * way[2])); row(SUNS + 2 * i + 1, ...wm2); });
   return { data, points: [], light: [LAMPS, ...held.map((_, i) => SUNS + 2 * i + 1)] };
 }

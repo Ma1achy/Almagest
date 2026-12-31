@@ -85,7 +85,8 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   let left = min(u32(angle), body.angles - 2u);
   let f = angle - f32(left);
   let a = start + 2u + 2u * left;
-  let beam = mix(bitcast<vec4f>(sunlight[a]), bitcast<vec4f>(sunlight[a + 2u]), f);
+  // source: (1 - b^d) / (1 - b) goes to d as b goes to 1, for air that takes nothing
+  let beam = min(mix(bitcast<vec4f>(sunlight[a]), bitcast<vec4f>(sunlight[a + 2u]), f), vec4f(0.9999));
   let spread = mix(bitcast<vec4f>(sunlight[a + 1u]), bitcast<vec4f>(sunlight[a + 3u]), f);
   let vertical = start + 2u * body.angles;
   let trans = bitcast<vec4f>(sunlight[vertical]).xyz;
@@ -93,7 +94,7 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   // source: hydrostatic exponential column and Beer-Lambert attenuation
   let density = exp(-max(0.0, altitudeM) / body.scaleM);
   let through = pow(beam.xyz, vec3f(density));
-  let sky = spread.xyz * (1.0 - through) / max(vec3f(1e-7), 1.0 - beam.xyz);
+  let sky = spread.xyz * (1.0 - through) / (1.0 - beam.xyz);
   return Shaft(sun, radius, flux * through, visible, flux * visible * sky, beam.w, trans, scatter);
 }
 

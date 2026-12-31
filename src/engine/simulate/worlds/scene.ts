@@ -49,6 +49,7 @@ export interface Sphere {
   position: Vector3;
   radiusM: number;
   temperatureK: number;
+  sends?: number;
   star?: StarLook;
   compact?: CompactLook;
   shell?: ShellLook;
@@ -67,6 +68,7 @@ export interface Sphere {
   lamps?: readonly Lamp[];
   planet?: Planet;
   ring?: Ring & { kelvin: number };
+  studio?: { klmM2Sr: number };
   ringWorld?: RingWorld & { axes: readonly [Vector3, Vector3, Vector3] };
   tilted?: Tilted;
   aurora?: AuroraOver;

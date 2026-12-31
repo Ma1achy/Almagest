@@ -5,5 +5,5 @@ export default {
   name: 'Ring worlds',
   ticket: 'bone-scene-looks',
   picture: { host: 'volume', open: async () => (await import('./part')).ringWorldHost() },
-  world: { under: ['systems'], open: async () => (await import('./world')).ringWorlds() },
+  world: { under: ['stars'], open: async () => (await import('./world')).ringWorlds() },
 } satisfies Plug;
