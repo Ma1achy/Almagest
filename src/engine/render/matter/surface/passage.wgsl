@@ -5,13 +5,13 @@ var<private> transmission: f32;
 const MOST_SOILS_SEEN = 4.0;
 const LEAST_SOIL_SEEN = 1.0 / 30.0;
 fn greaterThan(some: vec4f, shares: vec4f) -> vec4f {
-  return vec4f(some.xxxx > shares) + vec4f(some.yyyy > shares) + vec4f(some.zzzz > shares) + vec4f(some.wwww > shares);
+  return 4.0 - step(some.xxxx, shares) - step(some.yyyy, shares) - step(some.zzzz, shares) - step(some.wwww, shares);
 }
 fn seenSoils(all: Soils) -> Soils {
   let least = vec4f(LEAST_SOIL_SEEN * (dot(all.low, vec4f(1.0)) + dot(all.high, vec4f(1.0))));
   let above = Soils(greaterThan(all.low, all.low) + greaterThan(all.high, all.low), greaterThan(all.low, all.high) + greaterThan(all.high, all.high));
-  return Soils(all.low * vec4f(all.low >= least) * vec4f(above.low < vec4f(MOST_SOILS_SEEN)),
-    all.high * vec4f(all.high >= least) * vec4f(above.high < vec4f(MOST_SOILS_SEEN)));
+  return Soils(all.low * step(least, all.low) * (1.0 - step(vec4f(MOST_SOILS_SEEN), above.low)),
+    all.high * step(least, all.high) * (1.0 - step(vec4f(MOST_SOILS_SEEN), above.high)));
 }
 var<private> soilTone: f32 = 1.0;
 fn pageCover(rows: array<u32, 9>, p: SurfaceVertex) -> GroundCover {
@@ -19,7 +19,9 @@ fn pageCover(rows: array<u32, 9>, p: SurfaceVertex) -> GroundCover {
   var cover: GroundCover;
   cover.rows = rows;
   let soils = pageSoils(p);
+// #place told-begin
   soilTone = pageTone(p);
+// #place told-end
   let seen = seenSoils(Soils(select(soils.low, vec4f(0), vec4u(rows[0], rows[1], rows[2], rows[3]) == vec4u(NO_ROW)),
     select(soils.high, vec4f(0), vec4u(rows[4], rows[5], rows[6], rows[7]) == vec4u(NO_ROW))));
   let total = max(dot(seen.low, vec4f(1.0)) + dot(seen.high, vec4f(1.0)), 1e-6);

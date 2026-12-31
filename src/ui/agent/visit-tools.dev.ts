@@ -23,6 +23,7 @@ export function visitTools(s: BareSession, waits: Waits, steer: () => Promise<Ba
     },
     debug: async state => succeeded(more.debug(s, state)),
     levels: async level => succeeded(more.lod(s, level)),
+    without: async levels => succeeded(more.without(s, levels)),
     doctor: async (address, quick) => succeeded(await (await import('./doctor.dev')).doctor(s, address, quick, waits.doctorProgress)),
     hold: async withinS => succeeded(await (await apart()).stop(s, waits, withinS)),
     step: async (unit, pass) => succeeded(await (await apart()).step(s, waits, unit, pass)),

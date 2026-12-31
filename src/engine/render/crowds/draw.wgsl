@@ -77,7 +77,7 @@ fn crowdVertex(corner: MeshCorner, @builtin(instance_index) visIdx: u32) -> Shad
   let viewRow = draw_views[cell.frameIndex];
   let grow = bitcast<f32>(vis.growBits);
   let archOff = inst.archetypeIndex * 8u;
-  let bOff = draw_cfg.archetypeCount * 8u + vis.bucketIndex * 8u;
+  let bOff = draw_cfg.archetypeCount * 8u + (vis.bucketIndex & 0xffffu) * 8u;
   let isSolid = (inst.instFlags & 4u) != 0u;
   let lowerM = select(0.0, bitcast<f32>(draw_lods[bOff + 5u]) + cell.coarseLowerM, isSolid);
   let share = select(grow, 1.0, isSolid);

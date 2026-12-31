@@ -3,7 +3,9 @@ import { NONE } from '../../../core/physics/matter/types';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
 import { BOUNDS_WORDS, reliefBounds, soilsPresent } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
-import { ACROSS, BORDER, EDGES_AT, GROUND_SIDE as SIDE, HEADER, RELIEF_AT, SHELL_AT, SOILS_AT, allCovered } from '../matter/surface/soil';
+import { len, sub } from '../../../core/math/vec';
+import { gridFaces } from '../debug-picture/surface/sphere';
+import { ACROSS, BORDER, EDGES_AT, RING_AT, GROUND_SIDE as SIDE, HEADER, RELIEF_AT, SHELL_AT, SOILS_AT, allCovered } from '../matter/surface/soil';
 import type { FlatScene } from '../debug-picture/scene';
 import type { FrameReading } from '../level/world';
 
@@ -46,6 +48,16 @@ function neighbour(slots: Slots, tile: TileAt, x: number, y: number) {
   return NONE;
 }
 
+function besideOf(slots: Slots, { face, level, i, j }: TileAt, x: number, y: number) {
+  let a = i + x, b = j + y;
+  if (a < 0 || b < 0 || a >= 2 ** level || b >= 2 ** level) return NONE;
+  for (; level >= 0; level--, a >>= 1, b >>= 1) {
+    const index = slots.get(level * 6 + face)?.get(a + b * 2 ** level);
+    if (index !== undefined) return index;
+  }
+  return NONE;
+}
+
 function retainSlots(blocks: Block[], first: number, previous: Map<Uint32Array, number>) {
   const ordered: Block[] = new Array(blocks.length);
   const newPages: Block[] = [];
@@ -66,6 +78,20 @@ function presentIn(relief: Float32Array) {
   const found = soilsPresent(relief);
   present.set(relief, found);
   return found;
+}
+
+const bulges = new WeakMap<GroundSamples['pointsM'], number>();
+// source: a triangle on a ball lies under its arc by at most c^2 / 2R, c the radius of the circle through its corners, which is no more than its longest side over the root of 3 where no angle is blunt
+function bulgeM(points: GroundSamples['pointsM']) {
+  const known = bulges.get(points);
+  if (known !== undefined) return known;
+  let most = 0;
+  gridFaces(SIDE, (a, b, c) => {
+    const p = points[a]!, q = points[b]!, r = points[c]!, longest = Math.max(len(sub(q, p)), len(sub(r, p)), len(sub(r, q)));
+    most = Math.max(most, longest ** 2 / (6 * Math.min(len(p), len(q), len(r))));
+  });
+  bulges.set(points, most);
+  return most;
 }
 
 export function gatherSoil(reading: FrameReading, scene: FlatScene) {
@@ -120,6 +146,7 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
       header.set([first, count, batches.length, batch.frame, tile.face, tile.level, tile.i, tile.j]);
       for (let y = 0; y < ACROSS; y++) for (let x = 0; x < ACROSS; x++)
         header[8 + y * ACROSS + x] = neighbour(slots, tile, x - BORDER, y - BORDER);
+      for (let n = 0; n < 9; n++) header[RING_AT + n] = besideOf(slots, tile, n % 3 - 1, Math.floor(n / 3) - 1);
       soilSlots.set(page.rows!, slot);
       const refresh = previous.get(page.rows!) !== slot;
       const oldRelief = soil.words[at + RELIEF_AT];
@@ -150,7 +177,7 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
           soil.words[at + SOILS_AT] = presentIn(page.relief);
           const share = soil.floats[at + RELIEF_AT + 1]!, raised = !allCovered(soil.words[at + EDGES_AT]!);
           const nodeM = Math.hypot(...page.pointsM[0]!);
-          soil.floats.set([raised ? share * Math.min(0, page.relief[0]!) : 0, raised ? share * Math.max(0, page.relief[1]!) : 0,
+          soil.floats.set([raised ? share * Math.min(0, page.relief[0]!) : 0, raised ? share * Math.max(0, page.relief[1]!) + bulgeM(page.pointsM) : 0,
             nodeM - page.radiusM - page.relief[BOUNDS_WORDS + STORE + 1]!, page.radiusM], at + SHELL_AT);
           soil.dirty(at + RELIEF_AT, at + SHELL_AT + 4);
         } else if (envelope.some((value, i) => relief.floats[start + i] !== value)) {

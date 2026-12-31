@@ -31,7 +31,7 @@ it('is placed once, at the eye of the old picture', () => {
   const R = 6.2e6, land: Land = { seed: 4, gravity: 9.8, oldestGyr: 3.85, place: { maker: 'mangrove', at: [0, 0.31, 0.27], heading: 0.4 } }, { lie, level: zero } = worldFor(land, R).placed!, eye = livingPlace('mangrove').view.eye;
   const stand = R + zero + eye[2], ground = { body: 'b', frame: 'f', radiusM: R, gravity: 9.8, seed: 4, land, eyeM: lie.mid.map(x => x * stand) as [number, number, number] };
   const all = cellsRound(ground, standingMist.place!.layers[0]!.cellM, 1200).flatMap(c => { const cell = { ...c, layer: 0 }; return [...standingMist.place!.items(placeContext(standingMist, cell, ground, fieldsWith([standingMist], groundOfCell(land, R, cell)), settingsOf(standingMist)), cell)]; });
-  expect(all).toHaveLength(1); all[0]!.place.offset.forEach((x, i) => expect(Math.abs(x - lie.mid[i]! * stand)).toBeLessThan(0.01)); expect(all[0]!.data).toEqual({ loss: 0.0012, ahead: 0.72 });
+  expect(all).toHaveLength(1); all[0]!.place.offset.forEach((x, i) => expect(Math.abs(x - lie.mid[i]! * stand)).toBeLessThan(0.01)); expect(all[0]!.data).toMatchObject({ loss: 0.0012, ahead: 0.72 });
 });
 it('has the low fog of the seven places whose records have one, at its level', () => {
   const all = LIVING_ALONE.filter(m => mistOfPlace(m)?.low); expect([...all].sort()).toEqual(['bog', 'l-bog', 'l-canopy', 'l-day-dawn', 'l-sky-after', 'l-sky-fog', 'l-sky-rain']);

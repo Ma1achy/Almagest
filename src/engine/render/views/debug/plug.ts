@@ -98,6 +98,8 @@ export default {
       answer: async ask => (await import('../../../../session/surface/readings.dev')).frameReading(ask) },
     { order: 26, name: 'lod', words: '[dust|gas|ionised|stars|ground]', inputs: 'channel?', help: 'Read resident cells, levels and changes', example: 'lod', photographExample: 'lod ground', options: ['out'],
       answer: ({ page }) => page!('lod') },
+    { order: 26.5, name: 'without', words: '[LEVEL...|none]', inputs: 'levels?', help: 'Leave levels of the tree out of the picture, with all that stands on them, or put all back with none. lod lists the levels', example: 'without waters things',
+      answer: ({ page }) => page!('without') },
     { order: 27, name: 'views', words: '', help: 'List debug colours, numbers and availability', example: 'views',
       answer: async () => (await import('../../../../session/surface/readings.dev')).availableViews() },
     { order: 29, name: 'look', words: '[place or address]', inputs: 'destination?', help: 'Save a PNG of the engine or the page. Use --shot NAME to capture a named view in its own universe.', example: 'look --out a.png', photographExample: 'look two-suns --size 128x96 --view patches --out a.png', needs: 'a chip or software, the twin draws nothing', flags: { shot: 'named shot record', rays: 'rays in every pixel that are enough, 1 on a processor' }, options: ['rays', 'size', 'march', 'view', 'out', 'page', 'band', 'within', 'settled', 'describe', 'previous', 'shot'], on: ['soft', 'chip', 'screen'],

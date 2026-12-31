@@ -233,7 +233,7 @@ export function galaxyCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, 
 }
 
 export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, activity: number): Census;
-export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, activity: number, slot: number | 'regions'): Pick<Census, 'complexes' | 'regions'>;
+export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, activity: number, slot: number | 'regions'): Pick<Census, 'complexes' | 'regions' | 'scale'>;
 export function drawCensus(ctx: GalaxyStructureContext, gas: AnalyticDiscGas, activity: number, slot?: number | 'regions') {
   return atOnce(censusSteps(ctx, gas, activity, slot));
 }

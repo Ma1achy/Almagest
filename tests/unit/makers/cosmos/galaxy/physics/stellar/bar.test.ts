@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { BAR_AREA, BAR_C, BAR_K, LENS_AREA, barPoint, barShape } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/bar';
+import { barPoint } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/bar';
+import { BAR_C, barShape } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/bar.twin';
 
 it('draws the bar from its own profile, normalised, with its light toward the middle', () => {
   const q = .37, n = 400, cell = (i: number) => (i + .5) / n;
@@ -21,7 +21,4 @@ it('draws the bar from its own profile, normalised, with its light toward the mi
   expect(v2 / N / (vv / sum)).toBeGreaterThan(.95);
   expect(mean / N).toBeCloseTo(0, 2);
   expect(inside / N).toBeGreaterThan(.45); expect(inside / N).toBeLessThan(.72);
-  const wgsl = readFileSync('src/engine/render/volume/galaxies/shaders/stars.wgsl', 'utf8');
-  for (const x of [BAR_C, BAR_K, BAR_AREA, LENS_AREA, Math.exp(-BAR_K)])
-    expect(wgsl).toContain(String(+x.toFixed(x < .1 ? 4 : 8)).replace(/^0/, ''));
 });

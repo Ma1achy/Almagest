@@ -13,6 +13,8 @@
 struct Step { weight: vec4f }
 @group(0) @binding(8) var<uniform> step_: Step;
 @group(0) @binding(9) var coarser: texture_2d<f32>;
+@group(0) @binding(10) var spread: texture_2d<f32>;
+@group(0) @binding(11) var spread_target: texture_storage_2d<rgba16float, write>;
 
 fn given(c: vec3f) -> vec3f {
   let most = select(look.m1.w,look.q2.w,look.q2.w > 0.);
@@ -36,11 +38,15 @@ fn first(@builtin(global_invocation_id) id: vec3u) {
   let black = meter[5]/max(meter[6],1e-30);
   let w = array(.125,.375,.375,.125);
   var sum = vec4f(0);
+  var squares = 0.;
   for (var y=0; y<4; y++) { for (var x=0; x<4; x++) {
     let c = light(2*vec2i(id.xy)+vec2i(x,y)-1,size,unit);
-    sum += w[x]*w[y]*vec4f(c,look_log(c,black,look));
+    let level = look_log(c,black,look);
+    sum += w[x]*w[y]*vec4f(c,level);
+    squares += w[x]*w[y]*look_apart(level);
   } }
   textureStore(target_,id.xy,sum);
+  textureStore(spread_target,id.xy,vec4f(squares));
 }
 
 @compute @workgroup_size(8,8)
@@ -52,6 +58,9 @@ fn down(@builtin(global_invocation_id) id: vec3u) {
   let sum = textureSampleLevel(source,linear,uv-d,0.)+textureSampleLevel(source,linear,uv+d,0.)+
     textureSampleLevel(source,linear,uv+vec2f(d.x,-d.y),0.)+textureSampleLevel(source,linear,uv+vec2f(-d.x,d.y),0.);
   textureStore(target_,id.xy,.25*sum);
+  let squares = textureSampleLevel(spread,linear,uv-d,0.).r+textureSampleLevel(spread,linear,uv+d,0.).r+
+    textureSampleLevel(spread,linear,uv+vec2f(d.x,-d.y),0.).r+textureSampleLevel(spread,linear,uv+vec2f(-d.x,d.y),0.).r;
+  textureStore(spread_target,id.xy,vec4f(.25*squares));
 }
 
 @compute @workgroup_size(8,8)
@@ -69,6 +78,6 @@ fn up(@builtin(global_invocation_id) id: vec3u) {
     wide += select(1.,step_.weight.z,first_)*textureSampleLevel(above,linear,q,0.).rgb;
   }
   var sum = vec4f(.25*wide,select(textureSampleLevel(above,linear,uv,0.).a,0.,first_));
-  sum += vec4f(step_.weight.x*here.rgb,step_.weight.y*look_band(here.a,next.a,look));
+  sum += vec4f(step_.weight.x*here.rgb,step_.weight.y*look_band(here.a,vec2f(next.a,textureSampleLevel(spread,linear,uv,0.).r),look));
   textureStore(target_,id.xy,sum);
 }

@@ -3,9 +3,9 @@ import type { Moment } from '../../../universe/time/clock';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { WeatherError } from './faults';
 import { clamp01, clampValue, scaleHeightM, smoothRange } from './math';
-import type { ClimateMean, WeatherWorld } from './records';
+import type { WeatherWorld } from './records';
 import { cloudKindNameOf, precipitationKindOf, type PrecipitationKind } from './sky/cloud-kinds';
-import { weatherAt } from './sky/column';
+import type { WeatherSample } from './sky/column';
 import { busingerDyerPsiM } from './sky/gusts';
 import {
   CH_CLOUD_HIGH,
@@ -278,33 +278,22 @@ export function sampleWeatherTile(
   });
 }
 
-export function explainWeatherAt(
-  world: WeatherWorld,
-  climate: ClimateMean,
-  dir: Vector3,
-  altitudeM: number,
-  moment: Moment,
-): Result<WeatherExplanation, WeatherError> {
-  const sampleRes = weatherAt(world, climate, dir, altitudeM, moment);
-  if (!sampleRes.ok) return sampleRes;
-  const s = sampleRes.value;
-  return succeeded({
-    momentTicks: String(moment),
-    altitudeM: s.altitudeM,
-    temperatureK: s.temperatureK,
-    pressurePa: s.pressurePa,
-    windSpeedMS: s.wind.speedMS,
-    windEastMS: s.wind.eastMS,
-    windNorthMS: s.wind.northMS,
-    relativeHumidity: s.relativeHumidity,
-    cloudCoverTotal: s.sky.cloudCoverTotal,
-    dominantCloudKind: s.sky.dominantCloudKind,
-    precipitationKind: s.sky.precipitation.kind,
-    rainRateMmH: s.sky.precipitation.groundRateMmH,
-    lightningRatePerKm2H: s.sky.storm.flashRatePerKm2H,
-    dustOpticalDepth: s.sky.dust.opticalDepth,
-    nearestStormName: s.nearestStorm ? s.nearestStorm.name : null,
-    reasons: s.reasons,
-    activePhenomena: s.sky.activePhenomena,
-  });
-}
+export const explainWeather = (s: WeatherSample, moment: Moment): WeatherExplanation => ({
+  momentTicks: String(moment),
+  altitudeM: s.altitudeM,
+  temperatureK: s.temperatureK,
+  pressurePa: s.pressurePa,
+  windSpeedMS: s.wind.speedMS,
+  windEastMS: s.wind.eastMS,
+  windNorthMS: s.wind.northMS,
+  relativeHumidity: s.relativeHumidity,
+  cloudCoverTotal: s.sky.cloudCoverTotal,
+  dominantCloudKind: s.sky.dominantCloudKind,
+  precipitationKind: s.sky.precipitation.kind,
+  rainRateMmH: s.sky.precipitation.groundRateMmH,
+  lightningRatePerKm2H: s.sky.storm.flashRatePerKm2H,
+  dustOpticalDepth: s.sky.dust.opticalDepth,
+  nearestStormName: s.nearestStorm ? s.nearestStorm.name : null,
+  reasons: s.reasons,
+  activePhenomena: s.sky.activePhenomena,
+});

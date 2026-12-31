@@ -1,4 +1,5 @@
 import { attempt } from '../../../core/result';
+import { serveChip, type ChipHand } from './chip';
 import { spawn } from '../../../core/workers/spawn';
 import { browserShelf } from '../memory/shelf';
 import type { PageWord, WorkPort, WorkState } from '../memory/port';
@@ -15,6 +16,7 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
   private refused?: string;
   private pending = false;
   private discard = false;
+  chip?: ChipHand;
 
   constructor(private readonly parts: { worker(): Worker; learn(news: unknown): void }) {
     this.worker = spawn('Bare', () => parts.worker(), refused => this.receive({ refused }));
@@ -39,7 +41,7 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
   }
 
   detach() {
-    this.receiver = undefined;
+    this.receiver = this.chip = undefined;
     this.discard = this.pending;
   }
 
@@ -63,10 +65,11 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
     const sent = attempt(() => {
       const saved = browserShelf();
       if (this.statePort || !saved && !state) { this.worker.postMessage(request); return; }
-      const states = channel(), work = saved && channel();
-      const link: WorkPort = { ...state && { workState: state }, ...states && { statePort: states.port2 }, ...work && { savedPort: work.port2 } };
+      const states = channel(), work = saved && channel(), chips = channel();
+      const link: WorkPort = { ...state && { workState: state }, ...states && { statePort: states.port2 }, ...work && { savedPort: work.port2 }, ...chips && { chipPort: chips.port2 } };
+      if (chips) serveChip(chips.port1, () => this.chip);
       if (work) saved!.share(work.port1, shelfLost => { this.tell({ shelfLost }); });
-      const ports = [states?.port2, work?.port2].filter(port => port !== undefined);
+      const ports = [states?.port2, work?.port2, chips?.port2].filter(port => port !== undefined);
       if (ports.length) this.worker.postMessage({ ...request, ...link }, ports); else this.worker.postMessage({ ...request, ...link });
       this.statePort = states?.port1;
     }, cause => ({ kind: 'frame-copy', cause } as const));

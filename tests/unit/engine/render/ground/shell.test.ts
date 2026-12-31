@@ -60,7 +60,7 @@ function build(late: boolean) {
     const more = ground.select(view, false, k * 100);
     const done = more.filter(patch => patch.slot >= 0).length === patches.length && more.length > 6 && (late ? k > 20 : more.every(patch => patch.slot >= 0));
     patches = more.filter(patch => patch.slot >= 0);
-    if (done && stood) break;
+    if (done && stood && !ground.passing) break;
     stood = done;
   }
   scene.clear();
@@ -156,7 +156,7 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
       placeLevel = pages[start.x].tile.y;
       var suns: array<vec3f, RETURN_SUNS>;
       suns[0] = inBasis(pagePlace.basis, sun);
-      let seen = openSky(start.x, inBasis(pagePlace.basis, pagePlace.normal), suns, 1u);
+      let seen = openSky(start.x, inBasis(pagePlace.basis, pagePlace.normal), suns, 1u, away / ${focal.toFixed(1)});
       let page = pages[start.x];
       let above = pageAltitudeM(start.x, pagePlace.uv) - facetAltitudeM(start.x, pagePlace.uv);
       let texel = reliefPages[page.relief - 1u].bounds.w;
@@ -193,9 +193,11 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
       if (slot < 0) { if (dot(d, base) < -0.06) holes++; continue; }
       ground++;
       const level = soil[slot * scene.soil.stride + 5]!, texel = texelM(R, level);
-      if (Math.abs(altitude(away, texel)) > texel) off++;
+      // beside a page that is late the ground passes over to what that one's place has, so there it is the drawn ground that a ray must meet
+      const met = add(eye, scale(d, away));
+      if (Math.abs(late ? len(met) - R - drawnM(unit(met), texel) : altitude(away, texel)) > texel) off++;
       if (away < 2e4 && n % 7 === 0) {
-        const foot = unit(add(eye, scale(d, away))), from = scale(foot, R + drawnM(foot, texel) + .02 * texel);
+        const foot = unit(add(eye, scale(d, away))), from = scale(foot, R + drawnM(foot, texel) + .1 * texel);
         let lit = 1;
         for (let t = .1 * texel; t < 5000 && lit; t += Math.max(.1 * texel, t / 300)) { const p = add(from, scale(sun, t)); if (len(p) - R < drawnM(unit(p), Math.max(texel, t / 200))) lit = 0; }
         near++;
@@ -206,14 +208,23 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
         const at = (a: number, b: number) => (late ? drawnM : heightM)(unit(add(scale(foot, R), add(scale(x, a), scale(y, b)))), Math.max(texel, Math.hypot(a, b) / 24));
         const slope = unit(add(up, scale(add(scale(x, (at(texel, 0) - at(-texel, 0)) / (2 * texel)), scale(y, (at(0, texel) - at(0, -texel)) / (2 * texel))), -1)));
         let open = 1, sentBack = 0;
-        for (let k = 0; k < 32; k++) { let top = 0, far = 0; const a = Math.cos(k * Math.PI / 16), b = Math.sin(k * Math.PI / 16); for (let t = texel; t < 5000 * texel; t *= 1.15) { const seen = dot(unit(add(add(scale(x, a * t), scale(y, b * t)), scale(up, at(a * t, b * t) - h0 - t * t / (2 * R)))), slope); if (seen > top) { top = seen; far = t; } }
+        // the ground in sight along each way, strip by strip from the foot of the slope to its horizon
+        for (let k = 0; k < 32; k++) {
+          let top = 0;
+          const a = Math.cos(k * Math.PI / 16), b = Math.sin(k * Math.PI / 16);
+          for (let t = texel; t < 5000 * texel; t *= 1.15) {
+            const seen = dot(unit(add(add(scale(x, a * t), scale(y, b * t)), scale(up, at(a * t, b * t) - h0 - t * t / (2 * R)))), slope);
+            if (seen <= top) continue;
+            const strip = (seen * seen - top * top) / 32;
+            top = seen;
+            const wide = Math.max(texel, t / 24), X = a * t, Y = b * t, tilt = unit(add(up, scale(add(scale(x, (at(X + wide, Y) - at(X, Y)) / wide), scale(y, (at(X, Y + wide) - at(X, Y)) / wide)), -1)));
+            const spot = scale(unit(add(scale(foot, R), add(scale(x, X), scale(y, Y)))), R + at(X, Y));
+            let clear = 1;
+            for (let t = 2 * wide; t < 64 * wide && clear; t *= 1.2) { const q = add(spot, scale(sun, t)); if (len(q) - R < heightM(unit(q), wide)) clear = 0; }
+            sentBack += strip * clear * Math.max(0, dot(tilt, sun));
+          }
           open -= top * top / 32;
-          if (!far) continue;
-          const wide = Math.max(texel, far / 24), X = a * far, Y = b * far, tilt = unit(add(up, scale(add(scale(x, (at(X + wide, Y) - at(X, Y)) / wide), scale(y, (at(X, Y + wide) - at(X, Y)) / wide)), -1)));
-          const spot = scale(unit(add(scale(foot, R), add(scale(x, X), scale(y, Y)))), R + at(X, Y));
-          let clear = 1;
-          for (let t = 2 * wide; t < 64 * wide && clear; t *= 1.2) { const q = add(spot, scale(sun, t)); if (len(q) - R < heightM(unit(q), wide)) clear = 0; }
-          sentBack += top * top / 32 * clear * Math.max(0, dot(tilt, sun)); }
+        }
         returned += sentBack; returnApart += Math.abs(sentBack - told1);
         apart += Math.abs(open - told % 2);
         hidden += 1 - open;

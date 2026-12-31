@@ -172,7 +172,7 @@ it.runIf(able)('brings every ray through the air to its end, near a world and fa
   const steps = (eye: Vector3, edit?: (code: string) => string) => {
     const { scene, view } = picture(data, [{ eye, solid: false }]);
     const words = new Uint32Array(drawSplit(scene, view, { ...frame, edit }).buffer);
-    return { most: Math.max(...words.filter((_, i) => i % 12 === 7)), cut: words.filter((word, i) => i % 12 === 11 && word & 256).length };
+    return { most: Math.max(...words.filter((_, i) => i % 12 === 7).map(word => word & 0xffff)), cut: words.filter((word, i) => i % 12 === 11 && word & 256).length };
   };
   const still = (code: string) => code.replace(/bd\.y = ray_step\([^\n]*\n/, '\n').replaceAll('t += ray_step(t, ds, 0.0)', 't += ds');
   const stuck = steps([0, 0, -3 * R], code => still(code).replace(/RAY_PLAIN_STEPS: f32 = [\d.]+/, 'RAY_PLAIN_STEPS: f32 = 1e9'));

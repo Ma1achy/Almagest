@@ -9,6 +9,7 @@ export const PASS_BIT = {
   lod: 16,
   sort: 32,
   growth: 64,
+  passing: 128,
 } as const;
 
 export const CELL_BIT = {
@@ -51,6 +52,7 @@ export interface CrowdSwitches {
   readonly lodSelect: boolean;
   readonly depthSort: boolean;
   readonly parentGrowth: boolean;
+  readonly levelsPass?: boolean;
   readonly useReference: boolean;
 }
 
@@ -71,6 +73,7 @@ export interface CrowdLodSpec {
   readonly firstIndex: number;
   readonly baseVertex: number;
   readonly resident: boolean;
+  readonly ripe?: number;
   readonly errorM: Metres;
   readonly lowerM: Metres;
   readonly vertexBytes?: number;
@@ -183,6 +186,7 @@ export interface SurvivingInstance {
   readonly lodIndex: number;
   readonly depthM: Metres;
   readonly growShare: number;
+  readonly passing?: { readonly begins: number; readonly ends: number };
 }
 
 export interface CrowdSlice {
@@ -205,5 +209,6 @@ export function switchesToMask(switches: CrowdSwitches): number {
   if (switches.lodSelect) mask |= PASS_BIT.lod;
   if (switches.depthSort) mask |= PASS_BIT.sort;
   if (switches.parentGrowth) mask |= PASS_BIT.growth;
+  if (switches.levelsPass) mask |= PASS_BIT.passing;
   return mask >>> 0;
 }

@@ -10,6 +10,9 @@ import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
 import { strictGpuDevice, type StrictBuffer } from './strict-device';
 
+// source: OURS, the programs of the picture are loaded and opened in the background, a second or more beside other tests
+const OPENS_MS = 60_000;
+
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const SIDE = 32, CPU_M = 77, GPU_M = 5;
@@ -28,8 +31,8 @@ async function open(also: Partial<Host<FlatFrame>>) {
   host.lightMode = 'light';
   const frameAt = (turn: number) => ({ scene, camera: { ...camera, flyQuat: [0, Math.sin(turn / 2), 0, Math.cos(turn / 2)] as [number, number, number, number] }, frames, reading, force: false });
   host.prepare(frameAt(0));
-  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
-  await vi.waitFor(() => expect(host.instrument).toBeDefined());
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES), OPENS_MS);
+  await vi.waitFor(() => expect(host.instrument).toBeDefined(), OPENS_MS);
   await new Promise(resolve => setTimeout(resolve, 0));
   const show = (turn: number) => {
     sim.dispatches.length = 0;

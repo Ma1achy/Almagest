@@ -15,7 +15,7 @@ import { shaderStats, surfaceHitCode } from '../../../../../src/engine/render/ma
 import { materialFrame } from '../../../../../src/kinds/land/planet/land/page/material';
 
 const at = (um: number) => ({ channels: [[[um, 1]], [[um, 1]], [[um, 1]]] as [number, number][][], z: 0 });
-const laws = import.meta.glob<string>('../../../../../src/makers/land/terrain/patterns/chip/*.wgsl', { query: '?raw', import: 'default', eager: true });
+const laws = import.meta.glob<string>('../../../../../src/makers/land/terrain/patterns/chip/*.gen.wgsl', { query: '?raw', import: 'default', eager: true });
 
 it.each(Object.entries(laws))('compiles a pixel of ground that asks %s', (path, text) => {
   const code = surfaceHitCode(materialFrame(), undefined, 'soil', lawCode(text, { id: path, radiusM: 6371e3 }, at(.55)));
@@ -35,7 +35,7 @@ it.runIf(able)('finds the place of a pixel in its land to a tenth of a millimetr
     want.push([east, north]);
     asked.set([...cell, h, ...at.map((v, i) => v - cell[i]! * GROUND_CELL_M), 0], 8 * k);
   }
-  const code = lawCode(laws[Object.keys(laws).find(path => path.endsWith('spring-pool.wgsl'))!]!, { id: 'spring-pool', radiusM }, at(.55));
+  const code = lawCode(laws[Object.keys(laws).find(path => path.endsWith('spring-pool.gen.wgsl'))!]!, { id: 'spring-pool', radiusM }, at(.55));
   const found = drawNative(reachableShader([`const GROUND_CELL = ${GROUND_CELL_M}.0;`, code.slice(0, code.indexOf('// The law of a place, asked')), code.slice(code.indexOf('fn lawPlace('), code.indexOf('fn lawSkin(')), `
 @group(0) @binding(0) var<storage, read> asked: array<vec4f>;
 @group(0) @binding(1) var<storage, read_write> out: array<vec4f>;

@@ -1,5 +1,6 @@
 import { heard } from '../../../../core/workers/spawn';
 import type { GroundSamples } from '../gives';
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 import { succeeded, unhandled } from '../../../../core/result';
 import { CELLS, direction, nodeAt, texelM } from '../../../../core/math/geometry/cube';
 import type { Answer, Face, Faces } from '../../../../universe/address/faces';
@@ -10,11 +11,14 @@ import { DEPOSIT_WORDS, GROUND_SIDE, SOIL_WORDS, SOIL_NODES } from './soil';
 type Catalogue = Faces['substances'] extends Face<infer T> ? T : never;
 type Sample = NonNullable<Catalogue['deposits']>;
 
-export function readDeposits(sample: Sample, { face, level, i: x, j: y }: GroundSamples['tile'], radiusM: number, stored: Float32Array): Answer<Float32Array> {
+export const readDeposits = (...from: Parameters<typeof depositSteps>): Answer<Float32Array> => atOnce(depositSteps(...from));
+
+export function* depositSteps(sample: Sample, { face, level, i: x, j: y }: GroundSamples['tile'], radiusM: number, stored: Float32Array): Generator<void, Answer<Float32Array>> {
   const cellM = texelM(radiusM, level) * CELLS / GROUND_SIDE;
   const coordinate = (tile: number, node: number) => nodeAt(level, tile * CELLS + node * CELLS / GROUND_SIDE);
   const fields = new Float32Array(SOIL_NODES * DEPOSIT_WORDS);
   for (let i = 0; i < SOIL_NODES; i++) {
+    if (i) yield;
     const u = coordinate(x, i % (GROUND_SIDE + 1)), v = coordinate(y, Math.floor(i / (GROUND_SIDE + 1)));
     const offset = i * DEPOSIT_WORDS;
     const heightM = stored[offset + 7]!;

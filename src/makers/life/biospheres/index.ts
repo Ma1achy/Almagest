@@ -15,14 +15,10 @@ import type { Answer } from '../../../universe/address/faces';
 import type { LifeWorld } from './habitat/world';
 
 export type { LifeWorld, LifeChange } from './habitat/world';
-export type { Dir3, RegionInfo } from './habitat/barriers';
-export type { ConditionsDoor, ConditionsFault, Place, PlaceConditions, WaterHere } from './habitat/conditions';
-export type { PlaceSpecies, PlaceWeb, Meal, EcologicalRelation, MatterYear } from './web';
+export type { Dir3 } from './habitat/barriers';
+export type { ConditionsFault, Place, PlaceConditions, WaterHere } from './habitat/conditions';
+export type { PlaceSpecies, PlaceWeb } from './web';
 export type { SpeciesRecord, Role } from './record';
-export type { SpeciesFactSheet } from './fact-sheet';
-export type { Fuels, FuelBed } from './habitat/fuels';
-export type { MindsSummary } from './minds';
-export type { SphereCell, CellSums } from './fields';
 export { conditionsDoor, movedTo, PATCH_M, UPPER_M } from './habitat/conditions';
 export { cubeCellAreaM2, fireRisk, isAnimal } from './fields';
 export { evaluateNeeds, homeRealm } from './habitat/niche';

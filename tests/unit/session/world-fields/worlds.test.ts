@@ -148,11 +148,11 @@ describe('all world kinds through the one register and patch sampler', () => {
   it('produces order-independent, seam-free patches across all 6 faces, levels, and poles for solid worlds', () => {
     const solidCases: { name: string; world: World; body: Body; has: string[]; lacks: string[] }[] = [
       { name: 'crusted ocean world', world: crustedWorld, body: bodies.sea!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.rain', 'planet.plate', 'planet.plates', 'planet.age', 'ground.volcanicHeat', 'ground.water', 'ground.riverFlow', 'ground.ice'], lacks: ['ground.exposure'] },
-      { name: 'dry rock', world: worldFor(surfaceOf(system, bodies.dry!).land!, bodies.dry!.radius), body: bodies.dry!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow', 'planet.age'] },
-      { name: 'airless moon', world: worldFor(surfaceOf(system, bodies.moon!).land!, bodies.moon!.radius), body: bodies.moon!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
-      { name: 'ice world', world: worldFor(surfaceOf(system, bodies.ice!).land!, bodies.ice!.radius), body: bodies.ice!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure', 'ground.ice'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
-      { name: 'cloud/lava world', world: worldFor(surfaceOf(system, bodies.cloud!).land!, bodies.cloud!.radius), body: bodies.cloud!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.volcanicHeat'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
-      { name: 'soot comet', world: worldFor(surfaceOf(system, bodies.soot!).land!, bodies.soot!.radius), body: bodies.soot!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
+      { name: 'dry rock', world: worldFor(surfaceOf(system, bodies.dry!, 0n).land!, bodies.dry!.radius), body: bodies.dry!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow', 'planet.age'] },
+      { name: 'airless moon', world: worldFor(surfaceOf(system, bodies.moon!, 0n).land!, bodies.moon!.radius), body: bodies.moon!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
+      { name: 'ice world', world: worldFor(surfaceOf(system, bodies.ice!, 0n).land!, bodies.ice!.radius), body: bodies.ice!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure', 'ground.ice'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
+      { name: 'cloud/lava world', world: worldFor(surfaceOf(system, bodies.cloud!, 0n).land!, bodies.cloud!.radius), body: bodies.cloud!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.volcanicHeat'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
+      { name: 'soot comet', world: worldFor(surfaceOf(system, bodies.soot!, 0n).land!, bodies.soot!.radius), body: bodies.soot!, has: ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.matter', 'ground.loose', 'ground.biome', 'ground.life', 'ground.exposure'], lacks: ['ground.rain', 'planet.plate', 'planet.plates', 'ground.water', 'ground.riverFlow'] },
     ];
 
     for (const { name, world, body, has, lacks } of solidCases) {
@@ -171,19 +171,20 @@ describe('all world kinds through the one register and patch sampler', () => {
         for (let i = 0; i < p.heightM.length; i++) expect(world.radiusM + p.heightM[i]!, `${name} positive radius`).toBeGreaterThan(0);
       }
 
-      const land = world.living ? { seed: crustedPlanet.seed, gravity: crustedPlanet.gravity, oldestGyr: 3.9, close: true, planet: crustedPlanet } : surfaceOf(system, body).land!;
+      const land = world.living ? { seed: crustedPlanet.seed, gravity: crustedPlanet.gravity, oldestGyr: 3.9, close: true, planet: crustedPlanet } : surfaceOf(system, body, 0n).land!;
       const host = hostOf(system, { ...body, radius: world.radiusM }, world, world.living?.planet, land);
       const at = [0, 1, 2, 3, 4, 5].flatMap(face => [0, 1, 2, 3, 4].map(k => fieldSite(host, { dir: direction(face, k / 3 - .6, .7 - k / 2.9), groundLevel: 0 })));
       const valued = (id: string) => at.some(site => readField(fieldOf(id), site) !== null);
       for (const id of has) expect(valued(id), `${name} ${id}`).toBe(true);
       for (const id of [...lacks, ...GAS]) expect(valued(id), `${name} ${id}`).toBe(false);
-      for (let n = 1; n < SIDE; n++) {
-        const site = fieldSite(host, { dir: direction(0, nodeAt(0, n * CELLS / SIDE), nodeAt(0, n * CELLS / SIDE)), groundLevel: 0 });
-        const i = n * (SIDE + 1) + n, p = forward[0]!;
-        expect(readField(fieldOf('ground.surfaceWarmth'), site) as number, `${name} warmth at a node`).toBeCloseTo(p.warmthK![i]!, 3);
-        expect(readField(fieldOf('ground.loose'), site) as number, `${name} loose at a node`).toBeCloseTo(p.soil![i]!, 3);
+      const whole = samplePatch(world, { face: 0, level: 0, i: 0, j: 0 }, CELLS);
+      for (let n = CELLS / SIDE; n < CELLS; n += CELLS / SIDE) {
+        const site = fieldSite(host, { dir: direction(0, nodeAt(0, n), nodeAt(0, n)), groundLevel: 0 });
+        const i = n * (CELLS + 1) + n;
+        expect(readField(fieldOf('ground.surfaceWarmth'), site) as number, `${name} warmth at a node`).toBeCloseTo(whole.warmthK![i]!, 3);
+        expect(readField(fieldOf('ground.loose'), site) as number, `${name} loose at a node`).toBeCloseTo(whole.soil![i]!, 3);
         const mix = fieldOf('ground.matter').mix!(site)!;
-        expect(mix.names).toEqual(p.names);
+        expect(mix.names).toEqual(whole.names);
         expect(mix.names).toContain(readField(fieldOf('ground.matter'), site));
       }
 
@@ -234,7 +235,7 @@ describe('all world kinds through the one register and patch sampler', () => {
   it('produces order-independent, seam-free depth-selectable patches for gas giants and ice giants', () => {
     for (const id of ['giant', 'neptune'] as const) {
       const b = bodies[id]!;
-      const planet = surfaceOf(system, b).planet!;
+      const planet = surfaceOf(system, b, 0n).planet!;
       expect(planet.giant).toBe(true);
 
       const shallow = [0, 1, 2, 3, 4, 5].map(face => sampleGasPatch(planet, b.radius, { face, level: 0, i: 0, j: 0 }, SIDE, 0.2));
@@ -295,7 +296,7 @@ describe('all world kinds through the one register and patch sampler', () => {
   it('builds and draws the 8-step chain of causes panel for every body make', () => {
     const expectedStages = ['Star & distance', 'Warmth', 'Air', 'Water', 'Rock', 'Climate', 'Soil', 'May grow'];
     for (const body of Object.values(bodies)) {
-      const chain = causeChainAt(system, body, [0.8, 0.4, 0.4472], { depthBar: 2 });
+      const chain = causeChainAt(system, body, [0.8, 0.4, 0.4472], 0n, { depthBar: 2 });
       expect(chain.steps.map(s => s.stage)).toEqual(expectedStages);
       for (const step of chain.steps) {
         expect(step.value.length).toBeGreaterThan(0);

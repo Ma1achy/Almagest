@@ -1,4 +1,5 @@
 import { FrameWorker } from '../../run/jobs/frame';
+import type { ChipHand } from '../../run/jobs/chip';
 import type { WorkState } from '../../run/memory/port';
 import type { TravelPlan, ForecastRequest } from '../../run/level/forecast';
 import type { BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation';
@@ -52,7 +53,7 @@ export class BareRenderer {
     visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0,
     lightPixels: 0, lightEntries: 0, lightEntriesLost: 0, lightPointsLost: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0,
     lightBinDispatches: 0, lightComposeDispatches: 0, lightMaxPtSlots: 0,
-    lightStride: 1, lightExact: 0, lightSettled: 0, lightRounds: 0, lightRestarts: 0, lightSweepsSent: 0, lightRaysSent: 0, lightRayMs: 0, lightFramesWaited: 0, lightBatchRays: 0, lightLongestMs: 0, lightEveryPixelMs: 0, lightEveryPixelRayMs: 0, lightSettledMs: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
+    lightStride: 1, lightExact: 0, lightSettled: 0, lightRounds: 0, lightRestarts: 0, lightLooks: 0, lightLooksOwed: 0, lightRenewals: 0, lightRaysThrown: 0, lightThrownMs: 0, lightRaysUnsound: 0, lightRaysCut: 0, lightRaysFull: 0, lightSweepsSent: 0, lightRaysSent: 0, lightRayMs: 0, lightFramesWaited: 0, lightBatchRays: 0, lightLongestMs: 0, lightEveryPixelMs: 0, lightEveryPixelRayMs: 0, lightSettledMs: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
   readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0, firstLightMs: undefined as number | undefined };
   private readonly telemetry: FrameTelemetry = {
     backend: 'webgpu', baseStarCount: 0, activeMarkCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
@@ -92,6 +93,7 @@ export class BareRenderer {
   private growsUntilS = 0;
   private pending = 0;
   private pendingBehind = 0;
+  private undrawn = false;
   private readonly finished = () => {
     this.pending--;
     if (!this.closed && this.host.offscreen) this.onFree?.();
@@ -124,7 +126,7 @@ export class BareRenderer {
   answer?: BareAnswer;
 
   constructor(readonly host: FlatHost, private readonly gpu: GpuContext, private readonly parts: BareParts,
-    private readonly hosts: Pick<Hosts<FlatFrame>, 'prepare' | 'draw' | 'readings'>) {
+    private readonly hosts: Pick<Hosts<FlatFrame>, 'prepare' | 'draw' | 'readings'>, readonly chip?: ChipHand) {
     host.onPicture = () => this.gpu.onOpticsReady?.();
     host.onStir = () => this.gpu.onOpticsReady?.(true);
     this.telemetry.hasTimestampQuery = !!host.time;
@@ -156,6 +158,7 @@ export class BareRenderer {
 
   resume(link: FrameWorker<BareAnswer, Opening, WebOpening, { structurePiece: StructurePiece }>) {
     this.link = link;
+    link.chip = this.chip;
     this.busy = link.draining;
     link.attach(message => {
       if (this.busy && !this.begun && !link.draining && 'wake' in message) {
@@ -261,6 +264,7 @@ export class BareRenderer {
     if (time) this.onGalaxyTime?.(data.reading.eye.address, time);
     if ('workMs' in data && typeof data.workMs === 'number') this.workMs = data.workMs;
     this.answer = data;
+    this.undrawn = true;
     this.lightPlace.answered();
     if (data.inquiryId !== undefined && data.told !== undefined) this.questions.answer(data.inquiryId, data.told);
     const { scene, numbers, telemetry } = this;
@@ -296,11 +300,15 @@ export class BareRenderer {
     const marks = visit.changeMarks?.(), newMarks = marks !== this.marks && !!(marks?.length || this.marks?.length);
     const picture = this.host.picture.needs('reading');
     const litMode = pictureMode(debug.system);
-    const key = [address, eye, camera.flyVel, camera.goToFlight?.endPos, camera.goToFlight?.endQuat, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, debug.items, debug.system, JSON.stringify(debug.overlays), litMode ? this.host.light.revision : '', debug.fields && JSON.stringify(debug.fields)].join('/');
+    const key = [address, eye, camera.flyVel, camera.goToFlight?.endPos, camera.goToFlight?.endQuat, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, debug.items, debug.system, JSON.stringify(debug.overlays), litMode ? this.host.light.revision : '', debug.fields && JSON.stringify(debug.fields), debug.without?.join()].join('/');
     const changed = key !== this.sent || this.plan !== visit.forecast;
     const query = this.questions.next, look = this.look || !!query;
-    if (!this.measure && !look && !this.wake && !changed && !systemRecords && bodies === this.bodies &&
-        edits === this.edits && time === this.time && !newMarks) return;
+    if (!this.measure && !look && !changed && !systemRecords && bodies === this.bodies &&
+        edits === this.edits && time === this.time && !newMarks) {
+      if (!this.wake) return;
+      // source: MEASURED on the ground of spring-air (31 December 2026), its water takes seven frames to the chip and a page of ground came in each of them, so that ground and water were never of one moment
+      if (litMode && (this.undrawn || this.host.lightGathers || this.host.lightTableComes)) { this.gpu.onOpticsReady?.(true); return; }
+    }
     this.behind = behind && this.wake !== 'now' && !changed;
     const request: BareRequest & ForecastRequest = { address, time, nowS: this.nowS, viewChanged: changed,
       camera, room: TURN_ROOM, frames: { scene: frames.scene, known: frames.known }, debug, systemRecords };
@@ -372,6 +380,7 @@ export class BareRenderer {
       const done = this.draw(this.scene, camera, frames, force || !!this.onFree, start, answer.reading, !numbers.late, behind);
       if (done && !answer.coarse) this.startup.detailMs ||= profileMs() - this.started;
     }
+    this.undrawn = false;
     const lightStats = this.host.lightMode ? this.host.lightStats : undefined;
     numbers.lightPixels = lightStats?.lightPixels ?? 0;
     numbers.raySamples = lightStats?.raySamples ?? 0;
@@ -390,6 +399,14 @@ export class BareRenderer {
     numbers.lightSettled = lightStats?.lightSettled ?? 0;
     numbers.lightRounds = lightStats?.lightRounds ?? 0;
     numbers.lightRestarts = lightStats?.lightRestarts ?? 0;
+    numbers.lightRenewals = lightStats?.lightRenewals ?? 0;
+    numbers.lightRaysThrown = lightStats?.lightRaysThrown ?? 0;
+    numbers.lightThrownMs = lightStats?.lightThrownMs ?? 0;
+    numbers.lightRaysUnsound = lightStats?.lightRaysUnsound ?? 0;
+    numbers.lightRaysCut = lightStats?.lightRaysCut ?? 0;
+    numbers.lightRaysFull = lightStats?.lightRaysFull ?? 0;
+    numbers.lightLooks = lightStats?.lightLooks ?? 0;
+    numbers.lightLooksOwed = lightStats?.lightLooksOwed ?? 0;
     numbers.lightSweepsSent = lightStats?.lightSweepsSent ?? 0;
     numbers.lightRaysSent = lightStats?.lightRaysSent ?? 0;
     numbers.lightRayMs = lightStats?.lightRayMs ?? 0;
@@ -413,8 +430,9 @@ export class BareRenderer {
   }
 
   draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force: boolean, start: number, reading?: FrameReading, whole = !this.numbers.late, behind = false) {
-    if (!showFrame(this.hosts, { scene, camera, frames, force, bodies: bodiesInSight(this.gpu.bodies, camera, frames), reading: reading ?? this.answer?.reading }, reading)) return;
+    const drawn = showFrame(this.hosts, { scene, camera, frames, force, bodies: bodiesInSight(this.gpu.bodies, camera, frames), reading: reading ?? this.answer?.reading }, reading);
     if (reading && !this.failed) this.numbers.error = reading.faults.join('\n');
+    if (!drawn) return;
     this.rate(start);
     if (this.startup.firstLightMs === undefined && this.host.lightShown && !lightStillComing(scene, frames.scene.kind === 'universe').length) {
       this.startup.firstLightMs = profileMs() - this.started;

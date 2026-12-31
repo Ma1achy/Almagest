@@ -22,10 +22,8 @@ const LEAST_SHARE = .05;
 export interface DarkClouds {
   readonly key: string;
   readonly count: number;
-  /** Four rows each: the middle and the depth at V over the whole cloud, then three axes with their widths. */
   readonly rows: Float32Array;
   readonly spheres: Float64Array;
-  /** What is left of the clumped gas of the map beside the clouds that are drawn, by the root of the distance over `reach`. */
   readonly keeps: Float32Array;
   readonly reach: number;
 }

@@ -162,7 +162,18 @@ const LEVELS: [(f64, [f64; 8]); 12] = [
     (2200., [3.0e7, 250., 0.30, 1.0e7, 1.0, 0.8, 1900., 20000.]),
     (2500., [3.0e7, 300., 0.15, 2.0e7, 1.0, 0.3, 2400., 40000.]),
 ];
+thread_local! {
+    static LAST: std::cell::Cell<Option<Tech>> = const { std::cell::Cell::new(None) };
+}
 pub fn tech(y: f64) -> Tech {
+    if let Some(known) = LAST.get().filter(|known| known.level == y) {
+        return known;
+    }
+    let known = tech_at(y);
+    LAST.set(Some(known));
+    known
+}
+fn tech_at(y: f64) -> Tech {
     let n = LEVELS.len();
     let i = (0..n - 1).rev().find(|&i| y >= LEVELS[i].0).unwrap_or(0);
     let t = ((y - LEVELS[i].0) / (LEVELS[i + 1].0 - LEVELS[i].0)).clamp(0.0, 1.0);

@@ -7,9 +7,10 @@ import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import type { SolidProgram } from './scene';
 
 export const SAMPLES = 4;
-const STAGES = ['see', 'shade', 'depth', 'hit'] as const;
+const STAGES = ['see', 'shade', 'depth', 'hit', 'see passing', 'shade passing', 'depth passing'] as const;
 export type DrawnCode = (program: SolidProgram) => Promise<Result<string, { readonly kind: 'no-drawing'; readonly source: string }>>;
 export type Stage = typeof STAGES[number];
+export const PASSING = { see: 'see passing', shade: 'shade passing', depth: 'depth passing', hit: 'hit' } as const satisfies Partial<Record<Stage, Stage>>;
 
 export function thingLayouts(device: GPUDevice) {
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT;
@@ -17,9 +18,11 @@ export function thingLayouts(device: GPUDevice) {
   const placed = device.createBindGroupLayout({ label: 'Things placed', entries: [
     { binding: 0, visibility: V | F, buffer: { type: 'uniform', hasDynamicOffset: true } },
     storage(1, V | F), storage(2, V | F), storage(3, V | F), storage(4, V), storage(5, V), storage(6, V | F),
+    { binding: 7, visibility: V, buffer: { type: 'uniform' } },
     { binding: 8, visibility: V | F, buffer: { type: 'uniform' } }, storage(9, V | F),
     { binding: 10, visibility: F, texture: { sampleType: 'depth', viewDimension: '2d-array' } },
     { binding: 11, visibility: F, sampler: { type: 'comparison' } },
+    { binding: 12, visibility: F, buffer: { type: 'uniform' } }, { binding: 13, visibility: F, buffer: { type: 'uniform' } },
   ] });
   const matter = device.createBindGroupLayout({ label: 'Things matter', entries: [storage(0, F)] });
   const foremost = device.createBindGroupLayout({ label: 'Things foremost', entries: [{ binding: 0, visibility: F, texture: { sampleType: 'depth' } }] });
@@ -59,6 +62,13 @@ export class ProgramPipes {
     return 'coming';
   }
 
+  passes(program: SolidProgram, lit: boolean): boolean {
+    const stages = [lit ? PASSING.depth : PASSING.see, PASSING.shade];
+    const whole = [lit ? 'hit' : 'see', 'shade'].every(stage => { const made = this.made.get(`${program.id} ${stage}`); return made && made !== 'coming' && made.ok; });
+    if (!whole) return false;
+    return stages.map(stage => this.of(program, stage)).every(made => made !== 'coming' && made.ok);
+  }
+
   faultsOf({ id }: SolidProgram): PipelineFault[] {
     return STAGES.flatMap(stage => { const made = this.made.get(`${id} ${stage}`); return !made || made === 'coming' || made.ok ? [] : [made.error]; });
   }
@@ -85,6 +95,9 @@ export class ProgramPipes {
       see: { label, layout: layouts.both, primitive, depthStencil, vertex, multisample: { count: SAMPLES }, fragment: { module, entryPoint: 'thingPixel', targets: [{ format }] } },
       shade: { label, layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'shadeVertex' } },
       depth: { label, layout: layouts.alone, primitive, depthStencil, vertex },
+      'see passing': { label, layout: layouts.both, primitive, depthStencil, vertex, multisample: { count: SAMPLES }, fragment: { module, entryPoint: 'thingPassingPixel', targets: [{ format }] } },
+      'shade passing': { label, layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'shadePassingVertex' }, fragment: { module, entryPoint: 'shadePassing', targets: [] } },
+      'depth passing': { label, layout: layouts.alone, primitive, depthStencil, vertex, fragment: { module, entryPoint: 'thingPassing', targets: [] } },
       hit: { label, layout: layouts.hits, primitive, depthStencil: { ...depthStencil, depthWriteEnabled: false, depthCompare: 'equal' }, vertex, fragment: { module, entryPoint: 'thingHit', targets: [{ format: 'rgba32uint' }, { format: 'rgba32uint' }] } },
     };
     return renderPipeline(device, label, described[stage]);

@@ -1,4 +1,6 @@
+import { passingMost, passingStep } from './passing.twin';
 import { smoothstep01 } from '../../../core/math/smooth';
+import { coarser_share } from '../../run/level/share.twin';
 import { thinned } from './thin.twin';
 import type { FlatView } from '../debug-picture/view';
 import {
@@ -12,6 +14,8 @@ import {
   CELL_VIS_NOT_READY,
   CELL_VIS_REPLACED,
   type CrowdCounts,
+  type CrowdLodSpec,
+  type CrowdSwitches,
   type CrowdSceneInput,
   type IndirectBucketDraw,
   type SurvivingInstance,
@@ -194,6 +198,38 @@ function sphereOccludedByHiz(
   return false;
 }
 
+export interface PickedLevel { readonly level: number; readonly begins: number; readonly ends: number }
+export function pickLevels(lods: readonly CrowdLodSpec[], pxPerM: number, allowedPx: number, { lodSelect, levelsPass }: Pick<CrowdSwitches, 'lodSelect' | 'levelsPass'>): { readonly levels: readonly PickedLevel[]; readonly rough: boolean } {
+  const ripeOf = (l: number) => { const lod = lods[l], ripe = lod?.resident ? lod.ripe ?? 1 : 0; return levelsPass ? ripe : Math.ceil(ripe); };
+  const shareOf = (l: number) => { if (!l) return 1; if (!lodSelect) return 0; const errorPx = lods[l]!.errorM * pxPerM; return levelsPass ? coarser_share(errorPx, allowedPx) : Number(errorPx <= allowedPx); };
+  const shares = lods.map(() => 0), at = lods.map((_, l) => l);
+  let begins = 0, rough = false;
+  for (let l = lods.length - 1; l >= 0; l--) {
+    const ends = shareOf(l);
+    if (ends <= begins) continue;
+    let left = ends - begins, last = -1;
+    begins = ends;
+    for (const other of [l, l - 1, ...at.slice(l + 1), ...at.slice(0, Math.max(0, l - 1)).reverse()]) {
+      const takes = left * ripeOf(other);
+      if (!(takes > 0)) continue;
+      rough ||= other > l;
+      shares[other]! += takes;
+      left -= takes;
+      last = other;
+    }
+    if (last >= 0) shares[last]! += left;
+  }
+  const levels: { level: number; end: number }[] = [];
+  let end = 0;
+  for (const l of [...at].reverse()) if (shares[l]! > 0) {
+    end += shares[l]!;
+    if (levels.length === passingMost()) levels.pop();
+    levels.push({ level: l, end });
+  }
+  const steps = levels.map(({ end }, k) => k === levels.length - 1 ? passingStep(1) : passingStep(end));
+  return { levels: levels.map(({ level }, k) => ({ level, begins: k ? steps[k - 1]! : 0, ends: steps[k]! })), rough };
+}
+
 export function evaluateReferenceCrowd(
   input: CrowdSceneInput,
   view: FlatView | undefined,
@@ -259,7 +295,8 @@ export function evaluateReferenceCrowd(
     cellState[c] = CELL_VIS_KEEP;
   }
 
-  const perBucket: SurvivingInstance[][] = flatBuckets.map(() => []);
+  const drawnBuckets = switches.levelsPass ? [...flatBuckets, ...flatBuckets] : flatBuckets;
+  const perBucket: SurvivingInstance[][] = drawnBuckets.map(() => []);
   let sentInstances = 0;
   let drawnInstances = 0;
   let culledFrustum = 0;
@@ -317,54 +354,30 @@ export function evaluateReferenceCrowd(
     const whole = inst.whole ?? { centre: inst.centre ?? [0, 0, 0], radiusM: inst.radiusM };
     const by = input.levelsBy, from = cameraPositionOf(by?.rows ?? views, cell.frameIndex, beside(whole.centre));
     const levelDistanceM = Math.max(by?.nearM ?? nearM, Math.hypot(from.camX, from.camY, from.depthM) - whole.radiusM), allowedPx = by?.targetErrorPx ?? targetErrorPx;
-    let desired = 0;
-    if (switches.lodSelect) {
-      for (let l = arch.lods.length - 1; l >= 0; l--) {
-        if ((arch.lods[l]!.errorM * (inst.sized ? inst.scaleM : 1) / levelDistanceM) * from.focalPx <= allowedPx) {
-          desired = l;
-          break;
-        }
-      }
-    }
-    let chosen = -1;
-    if (arch.lods[desired]!.resident) {
-      chosen = desired;
-    } else {
-      for (let up = desired + 1; up < arch.lods.length; up++) {
-        if (arch.lods[up]!.resident) { chosen = up; lodFallbackCoarser++; break; }
-      }
-      if (chosen < 0) {
-        for (let down = desired - 1; down >= 0; down--) {
-          if (arch.lods[down]!.resident) { chosen = down; break; }
-        }
-      }
-    }
-    if (chosen < 0) { culledNotReady++; continue; }
-
-    const bucketIndex = firstB + chosen;
-    const lodSpec = arch.lods[chosen]!;
+    const pxPerM = (inst.sized ? inst.scaleM : 1) / levelDistanceM * from.focalPx;
+    const { levels, rough } = pickLevels(arch.lods, pxPerM, allowedPx, switches);
+    if (!levels.length) { culledNotReady++; continue; }
+    if (rough) lodFallbackCoarser++;
     drawnInstances++;
-    drawnByLod[Math.min(3, chosen)]!++;
-    trianglesDrawn += Math.floor(lodSpec.indexCount / 3);
-    perBucket[bucketIndex]!.push({
-      instanceIndex: i,
-      bucketIndex,
-      archetypeIndex: inst.archetypeIndex,
-      lodIndex: chosen,
-      depthM: cam.depthM > 0 ? cam.depthM : 0,
-      growShare: grow,
-    });
+    drawnByLod[Math.min(3, levels.reduce((a, b) => b.ends - b.begins > a.ends - a.begins ? b : a).level)]!++;
+    const passes = levels.length > 1;
+    for (const { level: lodIndex, begins, ends } of levels) {
+      const bucketIndex = firstB + lodIndex, whole = !begins && ends === passingStep(1);
+      trianglesDrawn += Math.floor(arch.lods[lodIndex]!.indexCount / 3);
+      perBucket[bucketIndex + (passes ? flatBuckets.length : 0)]!.push({ instanceIndex: i, bucketIndex, archetypeIndex: inst.archetypeIndex, lodIndex,
+        depthM: cam.depthM > 0 ? cam.depthM : 0, growShare: grow, ...!whole && { passing: ends ? { begins, ends } : { begins: 1, ends: 1 } } });
+    }
   }
 
   const draws: IndirectBucketDraw[] = [];
   const visible: SurvivingInstance[] = [];
   let activeBuckets = 0;
-  for (let b = 0; b < flatBuckets.length; b++) {
+  for (let b = 0; b < drawnBuckets.length; b++) {
     const list = perBucket[b]!;
     if (switches.depthSort && list.length > 1) {
       list.sort((x, y) => x.depthM - y.depthM || x.instanceIndex - y.instanceIndex);
     }
-    const meta = flatBuckets[b]!;
+    const meta = drawnBuckets[b]!;
     const firstInstance = visible.length;
     if (list.length > 0) activeBuckets++;
     for (let k = 0; k < list.length; k++) visible.push(list[k]!);

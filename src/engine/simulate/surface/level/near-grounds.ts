@@ -1,6 +1,5 @@
-import type { FlightFrames } from '../../../../core/physics/frames/flight';
 import { mapNote, waitsForMap } from '../../../../makers/land/planet-sites/living/ground/relief';
-import type { BodyScene } from '../../worlds/scene';
+import { systemFrames, type BodyScene } from '../../worlds/scene';
 import { GROUND_MAP, worldFor } from '../../../run/fields/near';
 import { finestLevel } from '../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../core/math/vec';
@@ -23,8 +22,9 @@ function placeHeight(land: Land | undefined, radiusM: number): ((d: Vector3) => 
   return known;
 }
 
-export function nearGrounds(scene: BodyScene, now: ItemFrames, flight: FlightFrames, kinds: readonly AnyKind[], chosen: Chosen, jobs: () => Jobs) {
+export function nearGrounds(scene: BodyScene, now: ItemFrames, kinds: readonly AnyKind[], chosen: Chosen, jobs: () => Jobs) {
   const on = kinds.filter(k => chosen[k.with ?? k.id]), most = Math.max(0, ...on.flatMap(k => k.place?.layers.map(l => l.reachM) ?? []));
+  const { solid: solids } = systemFrames(scene);
   const grounds = scene.spheres.flatMap((b): NearGround[] => {
     const frame = groundOf(scene, b.id), at = now.in(frame);
     if (!at || b.albedo === undefined || Math.hypot(...at.eye) * at.metres > b.radiusM + most + 3e4) return [];
@@ -32,7 +32,7 @@ export function nearGrounds(scene: BodyScene, now: ItemFrames, flight: FlightFra
       if (waitsForMap(b.land, b.radiusM)) return [];
       const note = mapNote(b.land, b.radiusM); if (note) jobs().know(GROUND_MAP, note.map, note);
     }
-    const l = Math.hypot(...at.eye), up = at.eye.map(x => x / l) as Vector3, height = flight.solid?.find(x => x.ground.id === frame)?.height ?? placeHeight(b.land, b.radiusM);
+    const l = Math.hypot(...at.eye), up = at.eye.map(x => x / l) as Vector3, height = solids.find(x => x.ground.id === frame)?.height ?? placeHeight(b.land, b.radiusM);
     const highM = height && l > 0 ? Math.round(height(up) * at.metres) : 0;
     return [{ body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number], highM }];
   });

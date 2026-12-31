@@ -26,7 +26,7 @@ import { Setbacks } from '../engine/run/jobs/setbacks';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
 import { FlatGround, pageRequest, root, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
 
-interface PatchCell extends Cell { patch: GroundPatch; frame: Frame; ground: FlatGround; view: GroundView }
+interface PatchCell extends Cell { patch: GroundPatch; readonly tile: GroundPatch['name']; readonly radiusM: number; frame: Frame; ground: FlatGround; view: GroundView }
 
 // source: tools/perf/filling.test.ts: a horizon of 2,000 patches takes six makers a second; what is made for later has left the table again
 const GROUND_S = 5;
@@ -66,6 +66,7 @@ export class FlatBodies {
       return { frame: this.keep.get(key)?.id, ...ground.landing.report(), heightMoves: ground.terms.moves, largestPx: ground.terms.largestPx };
     }).filter(row => row.needed);
   }
+  get standingFrom() { return Object.fromEntries([...this.active].map(key => [this.keep.get(key)?.id ?? key, this.ground(key).standingFrom()])); }
   get refining() { return [...this.active].some(key => this.ground(key).passing || this.ground(key).late > 0); }
   get sheets() { return [...this.active].reduce((sum, key) => sum + this.ground(key).sheets, 0); }
   get opening() { return [...this.active].flatMap(key => this.ground(key).opening); }
@@ -122,7 +123,7 @@ export class FlatBodies {
     if (land.planet) this.ensureGlobe(land.planet, radiusM, 'chosen', 0);
   }
 
-  level(patches?: PatchView, depthBar?: number, dated?: { universe?: UniverseAsked; take: Take; moment: Moment }): WorldLevel<PatchCell, GroundBody> {
+  level(patches?: PatchView, depthBar?: number, dated?: { universe?: UniverseAsked; take: Take; moment: Moment }, seaLeftOut = false): WorldLevel<PatchCell, GroundBody> {
     return {
       steady: true,
       here: ({ sphere, own, view, address, place, distanceM, system }) => {
@@ -142,6 +143,7 @@ export class FlatBodies {
             : undefined;
           ground = new FlatGround(land, radiusM, this.wake, maker, depth, source);
         }
+        ground.seen(seaLeftOut);
         const prepared = ground.prepare(radiusPx, view, this.nowS);
         if (land.planet) this.ensureGlobe(land.planet, radiusM, 'screen', radiusPx);
         const pages = prepared ? ground.select(view, true, this.nowS) : [];
@@ -156,7 +158,7 @@ export class FlatBodies {
           const { face, level, i, j } = patch.name;
           const key = place && placeKey({ ...place, ground: patch.name });
           return { standing: () => ({ is: patch.slot >= 0 ? 'ready' : level ? 'coarse' : 'missing', frame: own, position: ground.middle(patch) }),
-            patch, ground, frame: own, view, address: [address, face, level, i, j].join('/'), pictureKey: key,
+            patch, tile: patch.name, radiusM, ground, frame: own, view, address: [address, face, level, i, j].join('/'), pictureKey: key,
             ...key && { picturePage: () => !planet?.giant && !patches ? ground.page(patch) : undefined } };
         });
       },
@@ -169,6 +171,7 @@ export class FlatBodies {
           this.levels[patch.name.level] = (this.levels[patch.name.level] ?? 0) + 1;
           return;
         }
+        if (patch.drowned) return;
         this.late++;
         if (!patch.name.level) this.unmade++;
         return [address];

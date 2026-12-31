@@ -107,8 +107,12 @@ fn rm_fill(k: RmMaps, p: vec3f) -> f32 {
   let x = r / exp(rm_shape(k, neb_oct(p / r), 1u));
   if (x > 1.1) { return 0.0; }
   let phase = neb_row(k.off, NEBULA_MORE).xyz;
-  let broad = neb_stir(k.stir, p / 2.0 + phase, 0u).x;
-  let near = neb_stir(k.stir, p / 1.2 + phase.yzx, 0u).y;
+  var broad = 0.0;
+  var near = 0.0;
+  if (k.eddies > 0.0) {
+    broad = neb_stir(k.stir, p / 2.0 + phase, 0u).x;
+    near = neb_stir(k.stir, p / 1.2 + phase.yzx, 0u).y;
+  }
   return (1.0 - smoothstep(0.75, 1.0, x + 0.05 * near)) * exp(-1.3 * x * x) * max(0.1, 1.0 + 0.35 * broad) / RM_FILL_WHOLE;
 }
 struct RmSide { k: RmMaps, lag: f32, px: f32, oc: vec3f, dl: vec3f }

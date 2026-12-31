@@ -8,7 +8,7 @@ struct ReprojectParams {
   prevDownFromCurr: vec4f,
   prevBackFromCurr: vec4f,
   deltaEyePrevCamM: vec4f,
-  rowStart: u32, rowCount: u32, renewCount: u32, pad1: u32,
+  rowStart: u32, rowCount: u32, renewCount: u32, behindM: f32,
   renewPx: array<vec4u, 8>,
 }
 
@@ -27,12 +27,23 @@ fn reproj_rotate(v: vec3f) -> vec3f {
   );
 }
 
+fn reproj_way(px: u32, py: u32) -> vec3f {
+  let across = vec2f(f32(px), f32(py)) + 0.5 - 0.5 * vec2f(f32(reproj_cfg.width), f32(reproj_cfg.height));
+  return reproj_rotate(normalize(vec3f(across, reproj_cfg.focalPx)));
+}
+
+fn reproj_place(way: vec3f, depthM: f32) -> vec3f {
+  var at = way;
+  if (depthM < 1e37 && any(reproj_cfg.deltaEyePrevCamM.xyz != vec3f(0.0))) { at = way * depthM + reproj_cfg.deltaEyePrevCamM.xyz; }
+  return vec3f(0.5 * vec2f(f32(reproj_cfg.width), f32(reproj_cfg.height)) + reproj_cfg.prevFocalPx * at.xy / at.z, at.z);
+}
+
 fn reproj_log_luma(rgb: vec3f) -> f32 {
   return log2(max(rec709_luma(rgb), 1e-30));
 }
 
 fn reproj_matches(sample: LightHistory, layer: u32, depthM: f32) -> bool {
-  if ((sample.flags & (LAYER_MASK | FLAG_HISTORY_VALID)) != (layer | FLAG_HISTORY_VALID)) { return false; }
+  if ((sample.flags & (LAYER_MASK | FLAG_HISTORY_VALID | FLAG_FILLED)) != (layer | FLAG_HISTORY_VALID)) { return false; }
   if (depthM >= 1e37) { return sample.depthM >= 1e37; }
   return abs(sample.depthM - depthM) <= LAYER_TOLERANCE * max(depthM, 1e-6);
 }
@@ -53,9 +64,6 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
 
   let w = f32(reproj_cfg.width);
   let h = f32(reproj_cfg.height);
-  let sx = f32(px) + 0.5 - 0.5 * w;
-  let sy = f32(py) + 0.5 - 0.5 * h;
-  let dirCurr = normalize(vec3f(sx, sy, reproj_cfg.focalPx));
 
   let layer = pic_layer(idx, reproj_cfg.hasSurfaceHits);
   var estDepthM = FAR_DEPTH_M;
@@ -73,7 +81,7 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
     }
   }
 
-  let dirPrevInf = reproj_rotate(dirCurr);
+  let dirPrevInf = reproj_way(px, py);
   if (dirPrevInf.z <= 1e-5) {
     curr_rad[idx] = SparsePixel(
       vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, 0u, 0u, 0u, REPROJ_MAX_PRIO << 16u,
@@ -81,8 +89,9 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
     return;
   }
 
-  var uPrev = 0.5 * w + reproj_cfg.prevFocalPx * dirPrevInf.x / dirPrevInf.z;
-  var vPrev = 0.5 * h + reproj_cfg.prevFocalPx * dirPrevInf.y / dirPrevInf.z;
+  let far = reproj_place(dirPrevInf, FAR_DEPTH_M);
+  var uPrev = far.x;
+  var vPrev = far.y;
 
   if (estDepthM >= 1e37 && uPrev >= 0.0 && uPrev < w && vPrev >= 0.0 && vPrev < h) {
     let ix0 = min(reproj_cfg.width - 1u, u32(floor(uPrev)));
@@ -98,15 +107,15 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   }
 
   if (estDepthM < 1e37 && any(reproj_cfg.deltaEyePrevCamM.xyz != vec3f(0.0))) {
-    let posPrev = dirPrevInf * estDepthM + reproj_cfg.deltaEyePrevCamM.xyz;
-    if (posPrev.z <= 1e-5) {
+    let near = reproj_place(dirPrevInf, estDepthM);
+    if (near.z <= 1e-5) {
       curr_rad[idx] = SparsePixel(
         vec3f(0.0), FAR_DEPTH_M, vec3f(1.0), 0u, 0u, 0u, 0u, REPROJ_MAX_PRIO << 16u,
       );
       return;
     }
-    uPrev = 0.5 * w + reproj_cfg.prevFocalPx * posPrev.x / posPrev.z;
-    vPrev = 0.5 * h + reproj_cfg.prevFocalPx * posPrev.y / posPrev.z;
+    uPrev = near.x;
+    vPrev = near.y;
   }
 
   if (hasSurfMot) {
@@ -179,7 +188,6 @@ fn reprojectPicture(@builtin(global_invocation_id) gid: vec3u) {
   );
 }
 
-// Where matter has come or gone before a standing eye, the rays are asked for again. Until they have come, and wherever none has come yet, the last whole picture stays.
 @compute @workgroup_size(8, 8, 1)
 fn renewPicture(@builtin(global_invocation_id) gid: vec3u) {
   let px = gid.x;
@@ -197,6 +205,8 @@ fn renewPicture(@builtin(global_invocation_id) gid: vec3u) {
   let otherLayer = (shown.flags & LAYER_MASK) != layer;
   if (reproj_cfg.hasSurfaceHits != 0u) {
     let depthM = surface_grid[5u * idx].x;
+    // a ray that ends on a body before all that has changed sees none of it
+    changed = changed && !((layer & LAYER_OPAQUE) != 0u && depthM < reproj_cfg.behindM);
     changed = changed || otherLayer || (pic_hit(depthM) && abs(shown.depthM - depthM) > LAYER_TOLERANCE * max(depthM, 1e-6));
   }
   if (!changed && (held.flags & FLAG_TRACED) != 0u) { return; }
@@ -208,6 +218,6 @@ fn renewPicture(@builtin(global_invocation_id) gid: vec3u) {
   }
   curr_rad[idx] = SparsePixel(
     shown.radiance, shown.depthM, shown.transmission, held.samples, held.motionPx, 0u, held.emitterId,
-    (held.flags & FLAG_HAS_MOTION) | (shown.flags & FLAG_HISTORY_VALID) | select(1u << 8u, 0u, changed) | (REPROJ_MAX_PRIO << 16u),
+    (held.flags & FLAG_HAS_MOTION) | (shown.flags & (FLAG_HISTORY_VALID | FLAG_FILLED)) | select(1u << 8u, 0u, changed) | (REPROJ_MAX_PRIO << 16u),
   );
 }

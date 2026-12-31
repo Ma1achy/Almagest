@@ -1,0 +1,59 @@
+import { expect, it } from 'vitest';
+import { len, scale, unit, type Vector3 } from '../../../../../src/core/math/vec';
+import { CELLS, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
+import type { FlatView } from '../../../../../src/engine/render/debug-picture/view';
+import { FlatRows } from '../../../../../src/engine/render/debug-picture/rows';
+import { pageRows, runsIn } from '../../../../../src/engine/render/ground/strip-pages';
+import { FACETS, GROUND_SIDE, SOIL_WORDS, HEADER, SHELL_AT, soilRows } from '../../../../../src/engine/render/matter/surface/soil';
+import { groundStrips } from '../../../../../src/engine/render/things/hits/strips';
+
+// source: shots.json w-europa-ridges, 1500 m over a ball of 1561 km, eight degrees down, 36 degrees high
+const RADIUS_M = 1.561e6, HIGH_M = 1500, [WIDTH, HEIGHT] = [960, 600] as const, FOCAL_PX = HEIGHT / 2 / Math.tan(35.9834 / 2 * Math.PI / 180), SHELL_M = 200;
+const eyeM: Vector3 = [0, 0, RADIUS_M + HIGH_M], pitch = -8 * Math.PI / 180;
+const right: Vector3 = [1, 0, 0], ahead: Vector3 = [0, Math.cos(pitch), Math.sin(pitch)], down: Vector3 = [0, Math.sin(pitch), -Math.cos(pitch)];
+const on = (axis: Vector3, p: Vector3) => axis[0] * p[0] + axis[1] * p[1] + axis[2] * p[2];
+const seen = (p: Vector3) => { const d: Vector3 = [p[0] - eyeM[0], p[1] - eyeM[1], p[2] - eyeM[2]], z = on(ahead, d); return { x: WIDTH / 2 + FOCAL_PX * on(right, d) / z, y: HEIGHT / 2 + FOCAL_PX * on(down, d) / z, z }; };
+
+interface Tile { face: number; level: number; i: number; j: number }
+const pointsOf = ({ face, level, i, j }: Tile) => Array.from({ length: (GROUND_SIDE + 1) ** 2 }, (_, n): Vector3 =>
+  scale(unit(direction(face, nodeAt(level, (i + n % (GROUND_SIDE + 1) / GROUND_SIDE) * CELLS), nodeAt(level, (j + Math.floor(n / (GROUND_SIDE + 1)) / GROUND_SIDE) * CELLS)) as Vector3), RADIUS_M));
+
+function ground() {
+  const pages: Vector3[][] = [];
+  const open = (tile: Tile) => {
+    const pointsM = pointsOf(tile), nearM = Math.min(...pointsM.map(p => len([p[0] - eyeM[0], p[1] - eyeM[1], p[2] - eyeM[2]])));
+    const wideM = texelM(RADIUS_M, tile.level) * CELLS, away = Math.max(HIGH_M, nearM - wideM);
+    if (pointsM.every(p => on(unit(p), eyeM) < RADIUS_M - wideM) && tile.level > 3) return;
+    if (tile.level > 2 && pointsM.every(p => seen(p).z < -wideM)) return;
+    if (texelM(RADIUS_M, tile.level) * FOCAL_PX / away <= 2) { pages.push(pointsM); return; }
+    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) open({ face: tile.face, level: tile.level + 1, i: 2 * tile.i + a, j: 2 * tile.j + b });
+  };
+  for (let face = 0; face < 6; face++) open({ face, level: 0, i: 0, j: 0 });
+  const soil = new FlatRows(SOIL_WORDS, pages.length), soilSlots = new Map<Uint32Array, number>();
+  for (const pointsM of pages) {
+    const at = soil.next(), rows = soilRows({ pointsM, names: ['ice'], shares: new Float32Array(pointsM.length), radiusM: RADIUS_M } as never, new Float32Array(4 * pointsM.length));
+    soil.words.set(rows, at + HEADER);
+    soil.words[at + 3] = 0;
+    soil.floats.set([-SHELL_M, SHELL_M], at + SHELL_AT);
+    soilSlots.set(rows, soil.count - 1);
+  }
+  return { pages, soil, soilSlots };
+}
+
+const floats = new Float32Array(24);
+floats.set(right, 8); floats[11] = FOCAL_PX; floats.set(down, 12); floats[15] = 1; floats.set(ahead.map(x => -x), 16);
+const view = { rows: { stride: 24, floats }, eye: () => eyeM } as unknown as FlatView;
+
+it('draws in each strip every page that touches it, and few of the others', () => {
+  const { pages, soil, soilSlots } = ground(), rows = pageRows({ soil, soilSlots }, view, HEIGHT), all = [{ firstPage: 0, pages: pages.length, vertices: 3 * FACETS }];
+  const strips = groundStrips(WIDTH, HEIGHT), drawn = strips.map(strip => runsIn(all, rows, strip));
+  for (const [slot, pointsM] of pages.entries()) for (const up of [-SHELL_M, 0, SHELL_M]) for (const p of pointsM) {
+    const { x, y, z } = seen(scale(p, 1 + up / RADIUS_M));
+    if (z <= 0 || x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) continue;
+    const strip = strips.findIndex(({ rowStart, rowCount }) => y >= rowStart && y < rowStart + rowCount);
+    expect(drawn[strip]!.some(({ firstPage, pages: n }) => slot >= firstPage && slot < firstPage + n)).toBe(true);
+  }
+  const counts = drawn.map(runs => runs.reduce((sum, run) => sum + run.pages, 0)), calls = drawn.map(runs => runs.length);
+  console.log(JSON.stringify({ pages: pages.length, strips: strips.length, counts, calls }));
+  expect(counts.reduce((a, b) => a + b, 0)).toBeLessThan(0.4 * pages.length * strips.length);
+});

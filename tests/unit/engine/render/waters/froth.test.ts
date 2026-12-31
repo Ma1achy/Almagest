@@ -1,51 +1,29 @@
 import { expect, it } from 'vitest';
-import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import froth from '../../../../../src/engine/render/waters/foam/froth.wgsl?raw';
-import harmonic from '../../../../../src/engine/render/clear/harmonic.wgsl?raw';
-import waves from '../../../../../src/engine/render/waters/surface/waves.wgsl?raw';
-import { scale, type Vector3 } from '../../../../../src/core/math/vec';
-import { pageWaves } from '../../../../../src/engine/render/waters/record';
-import type { WaterTile } from '../../../../../src/engine/render/waters/tile';
-import { openWaters } from '../../../../../src/makers/land/waters/face';
-import type { Waters } from '../../../../../src/makers/land/waters/gives';
-import { valueOf } from '../../../names/value';
+import { cross, unit, type Vector3 } from '../../../../../src/core/math/vec';
+import { able, drawNative } from '../../../helpers/native';
+import { seaCode, seaTables, seaWorld, triangleAt } from './sea';
 
-const SIDE = 48;
-const radiusM = 6.371e6;
+const SIDE = 72;
+const middle = unit([0.3, 0.5, Math.sqrt(0.66)]), along: Vector3 = unit(cross([0, 0, 1], middle));
 
-function table(windMS: number) {
-  const face = valueOf(openWaters({
-    seed: 23, radiusM, gravityMS2: 9.8, ageGyr: 4.5, dayS: 86400, tiltRad: 0, waterShare: 0.7,
-    warmthK: 288, pressurePa: 101325, airMolarMassKgMol: 0.029, bedHeightM: () => -100,
-    climateAt: () => ({ warmthK: 288, windEastMS: windMS, windNorthMS: 0, rainMYr: 1, currentWarmingK: 0, inlandShare: 0 }),
-  }));
-  const originM: Vector3 = scale([0.3, 0.5, Math.sqrt(0.66)], radiusM);
-  const water = { at: ({ direction, cellM }) => face.at({ dir: direction, footprintM: cellM }, 0n) } as Pick<Waters, 'at'> as Waters;
-  const tile = { pointsM: [originM], corners: [{ clearanceM: 1 }] } as unknown as WaterTile;
-  return new Float32Array(valueOf(pageWaves(water, 0n, tile)).rows.flat());
-}
-
-it.each([[8, 0.01], [16, 0.05], [28, 0.25]])('breaks on the crests of a %d m/s sea and covers the share asked for, %d', (windMS, share) => {
-  const code = `@group(0) @binding(0) var<storage, read> seaModes: array<vec4f>;
-@group(0) @binding(1) var<storage, read_write> answer: array<vec4f>;
-fn sea_row(row: u32) -> vec4f { return seaModes[row]; }
-${harmonic}
-${waves}
-${froth}
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let at = vec2f(f32((id.x * 7919u) % 9973u), f32((id.x * 6101u) % 9967u)) * 0.31;
-  let broken = sea_broken(0u, at, water_round_foot(0.05));
+it.runIf(able).each([[8, 0.01], [16, 0.05], [28, 0.25]])('breaks on the crests of a %d m/s sea and covers the share asked for, %d', (windMS, share) => {
+  const made = seaTables(seaWorld(windMS), [triangleAt(middle, 1500, [along, cross(middle, along)])], 0n), rows = made.drives[0]!.rows.length;
+  const code = seaCode(`@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (spots[0].x < 0.0) { return; }
+  let at = vec2f(f32((id.x * 7919u) % 9973u) / 9973.0, f32((id.x * 6101u) % 9967u) / 9967.0) * 0.5;
+  sea_place(0u, vec3u(0u, ${rows}u, ${2 * rows}u), vec3f(1.0 - at.x - at.y, at), vec2f(0.0));
+  let broken = sea_broken(0u, vec2f(0.0), 0.05);
   let level = froth_level(${share});
   let near = froth_of(broken.recent, broken.recent.xxyz, BROKE_RECENT_S, BROKE_RECENT_S.xxyz, level);
   let far = froth_of(broken.older, vec4f(broken.recent.w, broken.older.xyz), BROKE_OLDER_S, vec4f(BROKE_RECENT_S.w, BROKE_OLDER_S.xyz), level);
   answer[id.x] = vec4f(max(near.life, far.life), broken.recent.x, broken.drawn, max(near.plume, far.plume));
-}`;
-  const count = SIDE * SIDE, answer = new Float32Array(4 * count);
-  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', [count, 1, 1], { 0: { 0: table(windMS), 1: answer } });
+  answer[id.x + ${SIDE * SIDE}u] = vec4f(near.fresh);
+}`);
+  const count = SIDE * SIDE, answer = drawNative(code, [made.rows, made.tiles, new Float32Array(4), new Float32Array(8 * count)], [count, 1], 2);
   let life = 0, folded = 0, foamed = 0;
   for (let i = 0; i < count; i++) {
     life += answer[4 * i]! / count;
-    if (answer[4 * i]! > 0.8) { folded += answer[4 * i + 1]!; foamed++; }
+    if (answer[4 * (i + count)]! > 0.8) { folded += answer[4 * i + 1]!; foamed++; }
     expect(answer[4 * i + 2]).toBeCloseTo(1, 3);
     expect(answer[4 * i + 3]!).toBeLessThanOrEqual(1);
   }

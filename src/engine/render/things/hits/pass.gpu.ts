@@ -2,32 +2,37 @@ import { attempt, failed, succeeded } from '../../../../core/result';
 import type { Answer, AnswerFault } from '../../../../universe/address/faces';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { computePipeline, type Compiled } from '../../gpu/pipelines.gpu';
-import { planRowDispatches, UNIFORM_ALIGN_BYTES, WORKGROUP_2D } from '../../picture/work-bounds';
+import { planRowDispatches, type RowChunk, UNIFORM_ALIGN_BYTES, WORKGROUP_2D } from '../../picture/work-bounds';
+import { groundStrips } from './strips';
 import { channelsOf } from '../../picture/bands';
 import type { SurfaceHitEncodeStep } from '../../picture/screen.gpu';
-import surfaceHit from '../../shaders/surface-hit.wgsl?raw';
+import { hitCode, type HitKind } from '../../picture/within-pixel/hit-code';
 import hits from './merge.wgsl?raw';
 
-export const thingHitsCode = surfaceHit + hits;
+export const thingHitsCode = hitCode(hits, 'whole'), thingLooksCode = hitCode(hits, 'look');
+type Pipeline = Compiled<GPUComputePipeline>;
 const fault = (cause: unknown): AnswerFault => ({ kind: 'outside-law', law: 'solid hits', says: String(cause) });
 
-// source: OURS, a shaded ground pixel took 0.8 us on an M3 with every page still coarse, so one pass of these stays near 50 ms at the worst
-const GROUND_PIXELS_PER_PASS = 65_536;
+
+// source: OURS, three ground programs in one pass held an M3 for 104 ms; each has a pass of its own, which can be sent and timed alone
+export interface HitParts { readonly geometry: number; readonly hits: number }
+const ONE_PART: HitParts = { geometry: 1, hits: 1 };
 
 export class ThingHits {
   private textures?: { geometry: GPUTexture; radiance: GPUTexture; depth: GPUTexture };
   private contacts?: GPUTexture[];
   private weights?: GPUBuffer;
 
-  constructor(private readonly device: GPUDevice, private readonly pipeline: Compiled<GPUComputePipeline>) {}
+  constructor(private readonly device: GPUDevice, private readonly whole: Pipeline, private readonly look: Pipeline = whole) {}
 
   static async open(device: GPUDevice) {
     const label = 'Things in light';
-    const module = attempt(() => device.createShaderModule({ label, code: thingHitsCode }),
-      cause => ({ kind: 'pipeline', label, cause, message: 'Could not load the solid hit shader' } as const));
-    return new ThingHits(device, module.ok ? await computePipeline(device, label, {
-      label, layout: 'auto', compute: { module: module.value, entryPoint: 'joinThingHits' },
-    }) : module);
+    const open = async (code: string) => {
+      const module = attempt(() => device.createShaderModule({ label, code }),
+        cause => ({ kind: 'pipeline', label, cause, message: 'Could not load the solid hit shader' } as const));
+      return module.ok ? await computePipeline(device, label, { label, layout: 'auto', compute: { module: module.value, entryPoint: 'joinThingHits' } }) : module;
+    };
+    return new ThingHits(device, ...await Promise.all([open(thingHitsCode), open(thingLooksCode)]));
   }
 
   get bytes() {
@@ -44,28 +49,29 @@ export class ThingHits {
     return this.textures = { geometry: make('rgba32uint'), radiance: make('rgba32uint'), depth: make('depth32float') };
   }
 
-  encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[]) => number,
-    source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder) => number,
-    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder) => number): Answer<void> {
-    if (!this.pipeline.ok) return failed(fault(this.pipeline.error.message));
-    const { width, height, buffer } = target, { device, pipeline: { value: pipeline } } = this;
+  encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[], part: number, strip: RowChunk) => number,
+    source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder, part: number, strip: RowChunk) => number,
+    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder) => number, parts: HitParts = ONE_PART): Answer<void> {
+    const kind: HitKind = target.kind ?? 'whole', made = this[kind];
+    if (!made.ok) return failed(fault(made.error.message));
+    const { width, height, buffer } = target, { device } = this, pipeline = made.value;
     const channels = channelsOf(bands);
     if (!channels.ok) return channels;
     const sent = attempt(() => {
       const { geometry, radiance, depth } = this.resize(width, height);
       const views = [geometry.createView(), radiance.createView()];
       const slices = planRowDispatches(width, height);
-      const strips = source === 'ground' ? planRowDispatches(width, height, GROUND_PIXELS_PER_PASS) : [{ rowStart: 0, rowCount: height }];
-      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder) => number, holds: { before?: boolean; after?: boolean } = {}) => {
+      const strips = source === 'ground' ? groundStrips(width, height) : [{ rowStart: 0, rowCount: height }];
+      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder, part: number, strip: RowChunk) => number, count: number, holds: { before?: boolean; after?: boolean } = {}) => {
         let drawn = 0;
-        for (const [i, { rowStart, rowCount }] of strips.entries()) {
-          const last = i === strips.length - 1;
+        for (const [i, strip] of strips.entries()) for (let part = 0; part < count; part++) {
+          const going = i + part > 0, last = i === strips.length - 1 && part === count - 1;
           const pass = encoder.beginRenderPass({
-            label, colorAttachments: targets.map(view => ({ view, loadOp: i ? 'load' : 'clear', storeOp: 'store' } as const)),
-            depthStencilAttachment: holds.before ? { view: depth.createView(), depthReadOnly: true } : { view: depth.createView(), depthLoadOp: i ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last && !holds.after ? 'discard' : 'store' },
+            label, colorAttachments: targets.map(view => ({ view, loadOp: going ? 'load' : 'clear', storeOp: 'store' } as const)),
+            depthStencilAttachment: holds.before ? { view: depth.createView(), depthReadOnly: true } : { view: depth.createView(), depthLoadOp: going ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last && !holds.after ? 'discard' : 'store' },
           });
-          if (strips.length > 1) pass.setScissorRect(0, rowStart, width, rowCount);
-          drawn += draw(pass);
+          if (strips.length > 1) pass.setScissorRect(0, strip.rowStart, width, strip.rowCount);
+          drawn += draw(pass, part, strip);
           pass.end();
         }
         return drawn;
@@ -76,13 +82,13 @@ export class ThingHits {
           label, format: 'rgba32uint', size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
         }));
         contacts = this.contacts.map(texture => texture.createView());
-        if (!raster('Ground geometry', contacts, trace)) return false;
+        if (!raster('Ground geometry', contacts, trace, parts.geometry)) return false;
         if (light) contacts.push(light(encoder, contacts));
       }
       // source: OURS, a sea bed laid 70 triangles over each pixel and shaded every one; only the foremost is shaded now
-      if (front && !raster('Solid front', [], front, { after: true })) return false;
+      if (front && !raster('Solid front', [], front, 1, { after: true })) return false;
       if (front) contacts = [depth.createView()];
-      if (!raster('Solid hits', views, pass => paint(pass, contacts), { before: !!front })) return false;
+      if (!raster('Solid hits', views, (pass, part, strip) => paint(pass, contacts, part, strip), parts.hits, { before: !!front })) return false;
       const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
       const words = new Uint32Array(slices.length * stride / 4);
       const floats = new Float32Array(words.buffer);

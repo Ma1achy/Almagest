@@ -12,6 +12,7 @@
 @group(0) @binding(6) var look_sampler: sampler;
 @group(0) @binding(7) var<storage, read_write> screen: array<u32>;
 @group(0) @binding(8) var<storage, read> before: array<u32>;
+@group(0) @binding(9) var look_blur_spread: texture_2d<f32>;
 
 // source: Ottosson (2020) Oklab; e0d9805e3 src/engine/light/sky/look.wgsl
 fn look_colour(rgb: vec3f, t: f32) -> vec3f {
@@ -45,7 +46,8 @@ fn look_developed(seen: vec3f, p: vec2f) -> vec3f {
   let sharp = max(seen, vec3f(0.0)) * unit;
   let sum = textureSampleLevel(look_sum, look_sampler, uv, 0.0);
   let blur = textureSampleLevel(look_blur, look_sampler, uv, 0.0).a;
-  let local = look.local.x * (sum.a + look.local.w * look_band(look_log(sharp, black, look), blur, look));
+  let spread = textureSampleLevel(look_blur_spread, look_sampler, uv, 0.0).r;
+  let local = look.local.x * (sum.a + look.local.w * look_band(look_log(sharp, black, look), vec2f(blur, spread), look));
   let c = mix(sharp, sum.rgb, look.m2.w);
   let d = max(look_luma(c, look), 0.0) - black;
   let e = 0.35 * black;
@@ -66,7 +68,7 @@ fn look_developed(seen: vec3f, p: vec2f) -> vec3f {
 fn film_light(seen: vec3f, p: vec2f, even: bool) -> vec3f {
   let level = film_level(meter[6], meter[148], look);
   var light = max(seen, vec3f(0.0)) / max(level * obs.flux_cfg.x, 1e-30);
-  if (film_is_coupled(look)) { light = mix(light, textureSampleLevel(look_sum, look_sampler, p / obs.screen_cfg.xy, 0.0).rgb * meter[6] / max(level, 1e-30), look.curve.z); }
+  if (look.mix1.w > 0.0) { light = mix(light, textureSampleLevel(look_sum, look_sampler, p / obs.screen_cfg.xy, 0.0).rgb * meter[6] / max(level, 1e-30), look.mix1.w); }
   return light * select(1.0, film_even(p, obs.screen_cfg.xy, obs.flux_cfg.x), even);
 }
 

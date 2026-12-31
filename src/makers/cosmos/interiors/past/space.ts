@@ -7,7 +7,7 @@ import type { PastFault, Space, SpaceAt, SpaceThen } from './record';
 // as a power of its age (Wood et al. 2005 ApJ 628, L143), which a straight line between two logarithms follows.
 export const YOUNG_GYR = 0.1;
 
-function between(young: Space, today: Space, todayGyr: number): SpaceThen {
+export function spaceBetween(young: Space, today: Space, todayGyr: number): SpaceThen {
   const span = det.log(todayGyr / YOUNG_GYR);
   const power = (early: number, now: number, ageGyr: number) => early > 0 && now > 0
     ? early * det.pow(now / early, det.log(Math.max(ageGyr, YOUNG_GYR) / YOUNG_GYR) / span)
@@ -26,5 +26,5 @@ export async function spaceThrough(spaceAt: SpaceAt, todayGyr: number): Promise<
   if (!now || todayGyr <= 2 * YOUNG_GYR) return succeeded(() => now);
   const young = await spaceAt(momentFromDeltaGyr(YOUNG_GYR - todayGyr));
   if (!young.ok) return failed({ kind: 'face', fault: young.error });
-  return succeeded(young.value ? between(young.value, now, todayGyr) : () => now);
+  return succeeded(young.value ? spaceBetween(young.value, now, todayGyr) : () => now);
 }

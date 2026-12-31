@@ -14,6 +14,7 @@ import { sayFault, type Answer, type AnswerFault } from '../../../../../universe
 import { placeKey, touches } from '../../../../../universe/address/place-key';
 import { DatedReading } from '../../../../../universe/address/readings';
 import { cloudsOfGiantShow } from '../../giants/globe/near';
+import type { AirKept, AirOptics } from '../../../../../universe/systems/air/gives';
 import { airJobs, airSpot, makeAir, type AirRequest, type SolvedAir } from './jobs';
 
 // source: OURS, an air is solved in some fifteen seconds, and in one minute the Sun goes a quarter of a degree over it
@@ -63,7 +64,21 @@ export function airWorld(host: WorldHost): OpenWorld {
       });
       watched = true;
       if (!hasWorkers()) return makeAir(request, host.take);
-      return work().request<Answer<SolvedAir | undefined>>(airJobs, 'solve', request, 'screen', abort.signal, () => radiusPx);
+      const ask = <T>(job: keyof typeof airJobs.jobs, data: object) => work().request<Answer<T>>(airJobs, job, data, 'screen', abort.signal, () => radiusPx);
+      const optics = await ask<AirOptics | undefined>('optics', request);
+      if (!optics.ok) return optics;
+      if (!optics.value) return ask<SolvedAir | undefined>('solve', request);
+      const { solves, drop, rain } = optics.value;
+      const [dropLight, rainLight, ...solved] = await Promise.all([ask<Float32Array>('phase', drop), rain && ask<Float32Array>('phase', rain),
+        ...solves.map(({ ask: { profile, radiusRad } }) => ask<Float32Array>('keep', { profile, radiusRad }))]);
+      if (!dropLight.ok) return dropLight;
+      if (rainLight && !rainLight.ok) return rainLight;
+      const words: { words: Float32Array; share: number }[] = [];
+      for (const [i, one] of solved.entries()) {
+        if (!one.ok) return one;
+        words.push({ words: one.value, share: solves[i]!.share });
+      }
+      return ask<SolvedAir | undefined>('solve', { ...request, kept: { solved: words, drop: dropLight.value, ...rainLight && { rain: rainLight.value } } satisfies AirKept });
     }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'air', why: address + ' ' + String(why) }));
     const solved = made.ok ? made.value : made;
     return solved.ok ? succeeded({ solved: solved.value, up: request.spot.direction }) : solved;

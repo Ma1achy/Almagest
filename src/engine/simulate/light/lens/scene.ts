@@ -1,6 +1,5 @@
 import { lightSpeedKmS } from '../../../../core/physics/constants';
 import type { Degrees, GravitationalRadii } from '../../../../core/units';
-import type { Moment } from '../../../../universe/time/clock';
 import type { Vector3 } from './path';
 import type { ClusterId } from './mass/cluster';
 import type { Switches } from './observer/flight';
@@ -19,4 +18,3 @@ export const readsSky = (b: Bent | undefined): boolean => !!b && b.kind !== 'clu
 export interface BentPlace { id: string; name: string; kind: string; note?: string }
 export const SUN_KM = 1.476625;
 export const secondsOf = (suns: number) => suns * SUN_KM / lightSpeedKmS;
-export type { Moment };

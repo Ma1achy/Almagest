@@ -7,6 +7,8 @@ struct SoilPage {
   first: u32, count: u32, body: u32, frame: u32,
   tile: vec4u,
   halo: array<u32, HALO_SIZE>,
+  // the nine squares about a page, row by row, each with the page as wide as this one or the narrowest that is wider
+  ring: array<u32, 12>,
   facets: array<Facet, FACETS>,
   nodes: array<SoilNode, NODES>,
   relief: u32, detailShare: f32, edges: u32, soils: u32,

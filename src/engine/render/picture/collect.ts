@@ -65,7 +65,7 @@ export class Collector {
   private starCache?: CachedStars;
   private channelRead?: { bands: FrameLight['bands']; revision: number; answer: Answer<Channels> };
   private readonly pointCache = new RegionPoints();
-  sheets?: { readonly revision: number; of(address: string): MadeMap | undefined };
+  sheets?: { readonly revision: number; of(address: string): MadeMap | undefined; comes(address: string): boolean };
   private passes = 0;
 
   private observed(): Observed {
@@ -78,7 +78,7 @@ export class Collector {
   }
 
   private marchFrom({ volumes }: FlatScene): MarchFrom {
-    return { observed: this.observed(), colours: this.colours, shelf: volumes, dark: this.dark, pass: this.passes++, sheet: address => this.sheets?.of(address), pack: (points, unitPc, frame) => { const read = this.channels(); return read.ok ? this.ensurePoints(points, read.value, unitPc, frame) : undefined; } };
+    return { observed: this.observed(), colours: this.colours, shelf: volumes, dark: this.dark, pass: this.passes++, sheet: address => this.sheets?.of(address), comes: address => !!this.sheets?.comes(address), pack: (points, unitPc, frame) => { const read = this.channels(); return read.ok ? this.ensurePoints(points, read.value, unitPc, frame) : undefined; } };
   }
 
   private ensurePoints(points: NebulaPoints, channels: Channels, unitPc: number, frameIndex: number): PackedFramePointBatch {

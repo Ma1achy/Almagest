@@ -1,6 +1,7 @@
 import { solarLuminosityW } from '../../core/physics/constants';
 import { faceOf } from '../../core/math/geometry/cube';
 import type { Vector3 } from '../../core/physics/light/sunlight';
+import type { Moment } from '../../universe/time/clock';
 import type { CauseChain, CauseStep } from '../../engine/render/frame/choice';
 import { worldFor } from '../../engine/run/fields/near';
 import { sunOver, tide } from '../../engine/simulate/worlds/grown';
@@ -49,6 +50,7 @@ export function causeChainAt(
   system: StarSystem,
   body: Body,
   dir: Vector3,
+  moment: Moment,
   options: { depthBar?: number; groundLevel?: number } = {},
 ): CauseChain {
   const lenD = Math.hypot(dir[0], dir[1], dir[2]) || 1;
@@ -60,7 +62,7 @@ export function causeChainAt(
   const over = sunOver(system, body);
   const distAu = orbitAu(system, body);
   const tidalW = body.kind === 'moon' ? tide(system, body) : 0;
-  const surface = surfaceOf(system, body);
+  const surface = surfaceOf(system, body, moment);
   const mix = body.mix;
   const p = surface.planet;
   const isGas = !!p?.giant;

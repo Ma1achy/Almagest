@@ -250,11 +250,14 @@ fn surface_skin(m: Matter) -> Skin {
     scatterRatio = mix(f.wetScatterRatio, scatterRatio, bare);
   }
   // #place leaf-begin
-  let unmarked = sent + through;
-  let rgb = rgb_columns();
-  sent = leaf_sent(sent, leaf_marks, rgb);
-  through = leaf_through(through, leaf_marks, rgb);
-  warm = max(warm + unmarked - sent - through, vec3f(0.0));
+  // source: MatterTable.words compact, the table of a ground holds its own stuffs alone, and not the three colours of a screen
+  if (leaf_is_marked(leaf_marks)) {
+    let unmarked = sent + through;
+    let rgb = rgb_columns();
+    sent = leaf_sent(sent, leaf_marks, rgb);
+    through = leaf_through(through, leaf_marks, rgb);
+    warm = max(warm + unmarked - sent - through, vec3f(0.0));
+  }
   // #place leaf-end
   // #place maker-begin
   through += maker_through;
@@ -353,6 +356,7 @@ fn eon_matte(rho: vec3f, r: f32, mi: f32, mo: f32, li: f32) -> vec3f {
   let scale = max(1e-7, 1.0 - eon_e(mo, r)) * max(1e-7, 1.0 - eon_e(mi, r)) / max(1e-7, 1.0 - avg);
   return (rho * (a * (1.0 + r * st)) + again * scale) / 3.14159265;
 }
+// source: OURS, a matte part may be smoother than the gloss over it: s.eon at 1 is as rough as the gloss, at a half plain matte as Lambert has it
 fn eon_matte_all(rho: vec3f, r: f32, mo: f32) -> vec3f {
   let a = 1.0 / (1.0 + EON_C1 * r);
   let avg = a * (1.0 + EON_C2 * r);
@@ -400,7 +404,7 @@ fn skyParts(s: Skin, mu: f32) -> SkyParts {
   if (s.clear > 1e-4) {
     let ge = gloss_e(vec3f(s.front / s.clear), a, mu);
     var sent = s.sent;
-    if (s.eon > 0.5) { sent = s.clear * eon_matte_all(s.sent / s.clear, s.rough, mu); }
+    if (s.eon > 0.5) { sent = s.clear * eon_matte_all(s.sent / s.clear, s.rough * clamp(2.0 * s.eon - 1.0, 0.0, 1.0), mu); }
     parts.diffuse = sent * (vec3f(1.0) - ge);
     parts.reflected = s.clear * ge;
   }
@@ -457,7 +461,7 @@ fn surface_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f {
     if (s.clear > 1e-4) {
       let fd = vec3f(s.front / s.clear);
       let rho = (s.sent - sub) / s.clear;
-      body = s.clear * eon_matte(rho, s.rough, l, v, li) * gloss_pass(fd, a, l, v) * (coatPass * l) + subScatter;
+      body = s.clear * eon_matte(rho, s.rough * clamp(2.0 * s.eon - 1.0, 0.0, 1.0), l, v, li) * gloss_pass(fd, a, l, v) * (coatPass * l) + subScatter;
       baseSpec += s.clear * gloss_multi(fd, a, l, v) * (coatPass * (1.0 - s.glint) * l);
     } else {
       body = subScatter;

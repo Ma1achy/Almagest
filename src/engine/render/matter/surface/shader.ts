@@ -7,6 +7,7 @@ import laidFlat from '../../ground/flat.wgsl?raw';
 import distant from '../../ground/distant.wgsl?raw';
 import resolve from '../../ground/resolve.wgsl?raw';
 import groundPixel from '../../ground/pixel.wgsl?raw';
+import around from '../../ground/around.wgsl?raw';
 import groundSky from '../../ground/sky.wgsl?raw';
 import { groundTrace, nodeCover, pageEntry, pageMoves, reliefCover } from '../../ground/shader';
 import intersection from '../../ground/intersection.wgsl?raw';
@@ -139,7 +140,7 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   const grains = !far && (!only || only.has('grains'));
   const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish', 'tone') : cover;
   const deposits = fillSlot(fillSlot(layers, 'bed', rock ? bed : ''), 'transport', grains ? transport : '');
-  const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, deposits, varyings, passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
+  const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, deposits, varyings, law ? withoutBlocks(passage, 'told') : passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
   modules.push(mode && mode !== 'hit' && target !== 'triangles' ? reliefCover() : nodeCover);
   const probe = mode === 'probe';
   const shade = mode === 'resolve' ? 'if ((identityAtPixel.w & (1u << i)) != 0u) { visible = 0.0; }'
@@ -148,12 +149,15 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   const seen = mode === 'resolve';
   // source: ground/sky.wgsl, where the way to a sun was followed over the ground itself, that and not the horizon of a smooth ball says whether it is up
   const overlooks = seen ? 'max(altitudeM, 1e12 * f32(min(pages[page].relief, 1u)))' : 'max(altitudeM, 0.0)';
-  const lit = fillSlot(fillSlot(fillSlot(groundLight, 'shaft', `let shaft = shaftAt(body, i, pointM, up, altitudeM, ${overlooks});`), 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
-    seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
+  const lit = fillSlot(fillSlot(fillSlot(groundLight, 'shaft', `let shaft = shaftAt(body, i, pointM, up, altitudeM, ${overlooks});`), 'lying', seen && !law ? 'let lying = cover.weights;' : ''), 'around',
+    seen ? `let terrain = seenLight(i, aroundSent(page, p.pageUV, length(p.toEyeM), ${law ? 'skin.optics.sent' : 'sentBack(lying)'}), shaft, max(dot(up, shaft.sun), 0.0) * f32((identityAtPixel.w & (1u << i)) == 0u));` : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
   const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',
     law ? 'pixelOnPage = p;\n  var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
   const body = fillSlot(asked, 'base', groundPlaces(mode));
   if (law) modules.push('var<private> pixelOnPage: SurfaceVertex;', law);
+  if (seen) modules.push(fillSlot(around, 'sent', law?.includes('fn paintSent(') ? 'return paintSent(pages[at].relief - 1u, uv);' : `if ((pages[at].soils & 255u) == 0u) { return own; }
+  let lie = soilsOver(pages[at].relief - 1u, uv, 1.0);
+  return sentBack(array<f32, 9>(lie.low.x, lie.low.y, lie.low.z, lie.low.w, lie.high.x, lie.high.y, lie.high.z, lie.high.w, 0.0));`));
   const source = mode === 'resolve' || mode === 'hit' ? withoutBlocks(body, 'air', 'transmission') : body;
   const light = fillSlot(fillSlot(fillSlot(source, 'contact', contact), 'intersection', probe ? `
   contactPoint = groundContact(p, face, skin.local, skin.recipe, skin.cause, fp);
@@ -161,7 +165,8 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
 ${intersection}
     skin = groundSkin(cover, area, altitudeM, face.normal, fp, cause);
   }` : spread), 'shadow', shade);
-  if (mode === 'resolve') modules.push(pageMoves);
+  // source: relief.ts setPaint and patterns/chip, a law gives each pixel its own colour, and none of its lands holds melt
+  if (mode === 'resolve') modules.push(law ? withoutBlocks(pageMoves, 'heat') : pageMoves);
   if (mode === 'resolve' || mode === 'geometry') modules.push(groundPixel);
   if (target !== 'triangles') modules.push(phase, sunlight, shaft, soil, terrainLight, probe ? groundTrace() : '', light);
   if (target !== 'soil') modules.push(corners, triangles);
@@ -204,7 +209,8 @@ export function surfaceHitCode(ground: string, id: string | undefined, target: S
   let offsetM = shapeAtPixel.w - length(p.toEyeM);
   let sky = textureLoad(groundSkySeen, vec2i(p.pos.xy), 0).xy;
   if ((sky.x & 0x800000u) != 0u) { openHere = f32(sky.x >> 24u) / 255.0; }
-  returnedHere = unpack4x8unorm(sky.y);
+  let returned = unpack4x8unorm(sky.y);
+  returnedHere = returned * returned;
   identityAtPixel.w |= sky.x & 0x7fffffu;` : `
   let offsetM = 0.0;
   var row: u32;

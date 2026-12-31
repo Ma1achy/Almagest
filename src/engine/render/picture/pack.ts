@@ -1013,7 +1013,6 @@ export interface SpaceRuns {
   readonly runs: number;
 }
 
-/** `all`: one ray for each block; `next`: another one in each block; `missing`: one in the blocks that hold none. */
 export const LIVE_RAYS = ['all', 'next', 'missing'] as const;
 export type LiveRays = typeof LIVE_RAYS[number];
 
@@ -1062,7 +1061,6 @@ export function composeUniformWords(
   return words;
 }
 
-/** Left, top, right and bottom, the last two outside. */
 export type PixelRect = readonly [number, number, number, number];
 export const RENEW_RECTS = 8;
 
@@ -1082,6 +1080,7 @@ export function reprojectUniformWords(
   rowStart = 0,
   rowCount = height,
   renew: readonly PixelRect[] = [],
+  behindM = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(28 + 4 * RENEW_RECTS);
   const floats = new Float32Array(words.buffer);
@@ -1108,6 +1107,7 @@ export function reprojectUniformWords(
   words[24] = rowStart >>> 0;
   words[25] = rowCount >>> 0;
   words[26] = renew.length;
+  floats[27] = Math.min(behindM, 1e37);
   renew.forEach((rect, i) => words.set(rect, 28 + 4 * i));
   return words;
 }
@@ -1123,6 +1123,7 @@ export function resolveUniformWords(
   rowCount = height,
   leftAt = 0,
   points: PointsPlace = { pxInfoOffset: 0, ptSlotsOffset: 0, focalPx: 1 },
+  apart = false,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(12);
   words[0] = width;
@@ -1135,5 +1136,6 @@ export function resolveUniformWords(
   words[7] = points.pxInfoOffset >>> 0;
   words[8] = points.ptSlotsOffset >>> 0;
   new Float32Array(words.buffer)[9] = points.focalPx;
+  words[10] = Number(apart);
   return words;
 }

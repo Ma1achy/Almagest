@@ -5,6 +5,7 @@ export interface VisitTools {
   layers(layers?: readonly string[]): Answer;
   debug(state?: string): Answer;
   levels(level?: string): Answer;
+  without(levels: readonly string[]): Answer;
   doctor(address?: string, quick?: boolean): Answer;
   hold(withinS?: number): Answer;
   step(unit?: string, pass?: string): Answer;
