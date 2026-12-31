@@ -34,13 +34,17 @@ The view nebula-remnant now shows one with 1.46 times as much [O III]; no pictur
 Original: `elements/cassiopeia-visible.png`, another object. Holds: knots and arcs of ejecta in teal and red, faint blast wave ahead.
 Worse: threads coarser at this size; field stars grainy with one ray a pixel.
 
-## nebula-region (480x270, two rays a pixel)
-Original: region 02 of `pillars/02-regions-00-03.png`, another galaxy. Holds: dark clouds and lanes before the glow, ragged silhouettes, violet light
-scattered by dust, ionised skins, a second young region beside it.
-Mended for this: the birth cloud and the giant cloud round the young stars were in the front's gas but never drawn as dust; the glowing gas now holds
-dust too; each step stands in the shade of those before it.
-Worse: the dust ends too roundly on the right and looks net-like; ridges softer than the original's (its map had 512 directions, this has 128);
-no pillars with bright tips (`crafted` is still not in the march).
+## nebula-region (480x270, two rays a pixel; drawn anew with everything below)
+Original: region 02 of `pillars/02-regions-00-03.png`, another galaxy. Holds: frayed black clouds before the glow, glowing gas with depth, bright rims, two more
+clusters lighting their own hollows, violet starlight scattered by dust, rust where dust thins.
+Mended since the last one: clouds are read up to six times a step where they can be seen, so lanes fray down to the pixel and the net is gone; they end where
+their own gas does, not in a round edge; gas shines by the share of its volume that it fills; eddies tear the fronts into threads.
+Worse: a black block of 18 by 12 pixels at the upper right (354, 31). No nebula of the list stands there and the shaders of the nebulae give no broken number
+in 21 single drawings, so its cause is still open. Dark lanes at the left and lower right are smooth-edged: those belong to the galaxy's own march, which drew a near cloud as
+one flat slice. That is mended too (eight slices), and not yet in this picture. Grain in thin dust.
+
+## nebula-dark (480x270, `page/nebula-dark.png`, before that mending)
+Dark clouds before the bulge, with glowing regions behind. Worse: single worm-like lines, from the one slice. No pair yet.
 
 ## nebula-pillars (480x270, two rays a pixel)
 Original: region 10 of `pillars/03-close-views.png`, another region of another galaxy, in hydrogen light; ours is the page's own signature film.
@@ -60,9 +64,8 @@ is mended since (glowing gas fills only a share of its volume; clumps too dense 
 
 ## Open
 - `look --shot` flies without `--arrive` and stalls here for good, processor idle; `shots check` always arrives, so it cannot see it. Likely the "second flight did not move".
-- nebula-dark: the census's dark clouds and the clouds that the march draws are two lists. The addressed cloud is not drawn.
-- nebula-hii's address died when the galaxies were dealt anew; nebula-region stands for it.
-- New matter goes up 3 MB a frame (`matter-stage.gpu.ts`, owner of render/picture). With frames of 160 s a map shows after 25 minutes; until then nebulae are plain balls. These pictures were taken with that pace lifted locally, not committed: a processor should send all at once.
+- nebula-hii's address died when the galaxies were dealt anew; it now names a region of 8800 suns, 1.7 million years old.
+- New matter went up 3 MB a frame, 25 minutes for one map here. Now a slow frame sends what the quick ones it stands for would (3 MB a frame at 60 Hz, unchanged when frames are quick).
 - `march/remnant.wgsl` is not connected on purpose: remnants are drawn by `neb_sheet` from the original's own shock maps, and a second, simpler law would be weaker.
 
 ## Machine
