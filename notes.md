@@ -4,6 +4,7 @@ Files that end in `-native` show the new giant and ring parts alone, run by this
 
 | Pair | What is still worse |
 |---|---|
+| saturn-lit | **the page itself**, 480x300, held after six minutes, not settled: only the first pass of 16 px blocks, so nothing about sharpness can be judged. Place, colours, rings and the ball's shadow are right |
 | saturn-lit-native | no stars or moons; the shaded side is a little redder |
 | saturn-unlit-native | no moons |
 | saturn-edge-native | no moon and no shadow of a moon on the ball |
@@ -29,3 +30,7 @@ Not made yet: clouds with depth when the eye goes down into the tops (giant-desc
 ## Why pages with rings crashed ("Target crashed")
 
 SwiftShader copies every function into each place that calls it. The rings' relief called its height law from seven places inside loops, and building that one program took more than 9 GB. With one place it takes 0.6 GB, with the same numbers. Mended in e419c59fe on cloud/look-giants. A page without rings that crashes has another cause: watch the memory of the browser's gpu process and build each part alone.
+
+## Why there is no finished picture of the page
+
+On this processor the page did not finish its first round of rays (six minutes at 480x300, still in 16 px blocks). A batch of few rays marches about 2.4 million samples through the galaxy that the eye sits in, and the page sends only what a graphics chip does in some milliseconds. That is the shared march and its pacing (src/engine/render/picture), left as it is. To be looked at on a real chip.
