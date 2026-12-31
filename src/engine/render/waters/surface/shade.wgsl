@@ -28,9 +28,9 @@ struct WaterSeen { light: vec3f, lets: vec3f }
 const SUN_DISC_RAD = 0.00465;
 
 // #import ../foam/froth.wgsl
-// source: cloud/ocean-2 render.rs floe, snow not yet wetted blue
+// source: cloud/ocean-2 render.rs floe, snow not yet wetted blue: 0.86, 0.87, 0.885 in linear RGB, through core/physics/light/colour/crossing.ts in the eye's three cones
 fn water_floe(w: WaterAt) -> vec3f {
-  let albedo = vec3f(0.86, 0.87, 0.885);
+  let albedo = vec3f(0.86648, 0.86856, 0.88332);
   let mu = max(dot(w.normal, w.sun), 0.0);
   let nz = dot(w.normal, w.up);
   return albedo / CLR_PI * (w.beam * mu + w.sky * (0.5 + 0.5 * nz) + 0.3 * albedo * w.sky * (1.0 - nz));
@@ -51,6 +51,9 @@ fn water_ice_light(w: WaterAt, iceTransmission: f32) -> vec3f {
 fn water_down(w: WaterAt, iceTransmission: f32, focus: f32) -> vec3f {
   return water_leads(w) * water_below_beam(w, focus) + water_ice_light(w, iceTransmission);
 }
+
+// source: cloud/ocean-2 render.rs wet, bubbles under the surface light the water and hide what lies below
+fn water_bubbles(bubbles: vec4f, down: vec3f) -> WaterSeen { return WaterSeen(1.03 * bubbles.xyz * down / CLR_PI, vec3f(bubbles.w)); }
 
 fn water_below_cos(c: f32, ior: f32) -> f32 { return sqrt(max(1.0 - (1.0 - c * c) / (ior * ior), 0.05)); }
 
@@ -78,10 +81,40 @@ fn water_join(front: WaterSeen, behind: WaterSeen) -> WaterSeen {
   return WaterSeen(front.light + front.lets * behind.light, front.lets * behind.lets);
 }
 
+struct WaterMirror { ray: vec3f, left: f32, back: f32 }
+
+// source: cloud/ocean-2 render.rs (water), three slopes for those too fine for the pixel, each as large as the eye sees it; what would mirror from under the horizon is another wave, dimmer than the sky it mirrors in turn
+fn water_mirror_of(w: WaterAt, eye: vec3f) -> WaterMirror {
+  let away = normalize(w.up * dot(eye, w.up) - eye + 1e-6 * w.normal);
+  let rms = sqrt(0.5 * max(w.spread, 0.0));
+  var ray = vec3f(0.0);
+  var left = 0.0;
+  var back = 0.0;
+  var seen = 0.0;
+  for (var q = -1; q <= 1; q++) {
+    if (rms < 0.004 && q != 0) { continue; }
+    let facet = normalize(w.normal - 1.732 * f32(q) * rms * away);
+    let facing = dot(eye, facet);
+    if (facing <= 0.001) { continue; }
+    let share = select(1.0 / 6.0, 2.0 / 3.0, q == 0) * facing / max(dot(facet, w.up), 0.05);
+    let sent = share * fresnel(facing, w.ior);
+    let straight = 2.0 * facing * facet - eye;
+    let high = dot(straight, w.up);
+    let sinks = high < 0.03;
+    let lifted = select(straight, normalize(straight + w.up * (abs(high - 0.03) * 1.3 + 0.03 - high)), sinks);
+    ray += sent * lifted;
+    left += sent * select(1.0, 1.0 - 0.62 * (1.0 - smoothstep(-0.30, 0.03, high)), sinks);
+    back += sent;
+    seen += share;
+  }
+  if (back <= 0.0) { return WaterMirror(w.up, 1.0, 1.0); }
+  return WaterMirror(normalize(ray), left / back, back / seen);
+}
+
 // source: Snell law in vector form. Zero direction denotes total internal reflection.
 fn water_sky_ray(w: WaterAt, eye: vec3f, below: bool) -> vec3f {
   let c = dot(eye, w.normal);
-  if (!below) { return 2.0 * c * w.normal - eye; }
+  if (!below) { return water_mirror_of(w, eye).ray; }
   let root = 1.0 - w.ior * w.ior * (1.0 - c * c);
   if (root <= 0.0) { return vec3f(0.0); }
   return (w.ior * c + sqrt(root)) * w.normal - w.ior * eye;
@@ -103,10 +136,11 @@ fn water_glitter(w: WaterAt, eye: vec3f, radiusRad: f32, below: bool) -> vec3f {
 }
 
 fn water_entry(w: WaterAt, eye: vec3f, reflectedSky: vec3f, radiusRad: f32, lace: vec2f) -> WaterSeen {
-  let back = fresnel(dot(w.normal, eye), w.ior);
+  let mirrored = water_mirror_of(w, eye);
+  let back = mirrored.back;
   let cover = clamp(lace.x, 0.0, 1.0);
   let ice = clamp(w.ice, 0.0, 1.0);
-  let mirror = back * reflectedSky + water_glitter(w, eye, radiusRad, false);
+  let mirror = back * mirrored.left * reflectedSky + water_glitter(w, eye, radiusRad, false);
   let foam = Froth(w.foam, w.fresh, 0.0, 0.0);
   let light = mix(mix(mirror, froth_light(foam, lace.y, dot(w.normal, w.sun), dot(w.up, w.sun), w.beam, w.sky), cover), water_floe(w), ice);
   return WaterSeen(light, vec3f((1.0 - back) * (1.0 - cover) * (1.0 - ice)));
@@ -131,7 +165,8 @@ fn water_above(w: WaterAt, toEye: vec3f) -> WaterSeen {
   let downCos = water_below_cos(max(dot(w.up, w.sun), 0.05), w.ior);
   let outCos = water_below_cos(max(dot(w.up, toEye), 0.05), w.ior);
   let pathM = w.depthM * (1.0 / downCos + 1.0 / outCos);
-  let body = w.deep * water_below_beam(w, 1.0) / (CLR_PI * w.ior * w.ior);
+  // source: makers/land/waters/light/optics.ts deepReflectanceLms, whose 0.52 is already the way out through the surface
+  let body = w.deep * water_below_beam(w, 1.0) / CLR_PI;
   return water_join(water_entry(w, toEye, w.sky / CLR_PI, SUN_DISC_RAD, vec2f(w.foam, 0.0)), water_column(w.loss, body, 0.0, pathM));
 }
 

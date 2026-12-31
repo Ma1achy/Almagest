@@ -4,7 +4,7 @@ import { attempt, broken } from '../../../core/result';
 import { deadlineAction } from '../../../core/workers/deadline-action';
 import { profileMs } from '../../../core/tape/profile';
 import { isMobile } from '../../../core/runtime/browser';
-import { arraysOf, SHORT_MS, type Crew, type JobSource, type Slice } from './queue';
+import { arraysOf, SHORT_MS, type Crew, type JobSource, type Opened, type Slice } from './queue';
 import { AHEAD_MS } from '../level/forecast';
 import type { SpanLog } from '../profile/span-log.dev';
 
@@ -15,6 +15,8 @@ export const jobTimes: { log?: SpanLog } = {};
 export interface CrewCall { shared?: string; id: number; source: string; job: string; data: unknown; slices?: boolean }
 export interface CrewStep { id: number; step: 'resume' | 'drop' }
 export interface Paused { id: number; paused: true; part?: object }
+/** What a worker says before and after it fetches the code of a job: until then it is starting, not working. */
+export interface Fetching { id: number; fetching: boolean }
 export const READY = { id: 0, ready: true } as const;
 export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object;   ms?: number; atMs?: number } | { id: number; error: string };
@@ -33,7 +35,7 @@ interface Call {
   pause?: (slice: Slice, part?: object) => void;
   yes: (made: object) => void;
   no: (e: Error) => void }
-export type CrewMessage = CrewReply | Paused | typeof READY;
+export type CrewMessage = CrewReply | Paused | Fetching | typeof READY;
 export interface CrewPort {
   terminate(): void;
   postMessage(message: CrewCall | CrewStep | CrewNews, move?: Transferable[]): void;
@@ -49,6 +51,7 @@ interface Hand {
   holds: Set<string>;
   input?: object;
   ready?: boolean;
+  fetching: Set<number>;
   gone?: boolean;
   deadline: ReturnType<typeof deadlineAction> }
 
@@ -84,7 +87,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
     if (first) {
       first.lost = (first.lost ?? 0) + 1;
       if (first.lost < MOST_LOST && mayRestart(first)) {
-        noteFault('A worker stopped. Trying the work again.', why);
+        noteFault('A worker stopped. Trying the work again.', `${first.source} ${first.job}: ${why}`);
         give(first);
       }
       else first.no(new Error(why));
@@ -96,25 +99,31 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   };
   const watch = (h: Hand) => {
     h.deadline.cancel();
-    const c = h.calls.values().next().value;
+    const c = h.calls.values().next().value, works = h.ready && !h.fetching.size;
     if (!c && h.ready) return;
-    const ms = h.ready ? c!.hungMs ?? Math.max(LONGEST_MS, 20 * c!.estimateMs) : START_MS, due = nowMs() + ms;
+    const ms = works ? c!.hungMs ?? Math.max(LONGEST_MS, 20 * c!.estimateMs) : START_MS, due = nowMs() + ms;
     h.deadline.at(due, () => {
       if (nowMs() - due > LATE_MS) watch(h);
-      else lose(h, h.ready ? `no answer after ${ms} ms` : `the worker did not start in ${ms} ms`);
+      else lose(h, works ? `no answer after ${ms} ms` : h.ready ? `its code did not come in ${ms} ms` : `the worker did not start in ${ms} ms`);
     });
   };
   const start = (): Hand => {
     let h!: Hand;
     const worker = spawn('maker worker', make, why => lose(h, why));
-    h = { number: ++started, worker, deadline: deadlineAction(nowMs), paused: new Map(), calls: new Map(), holds: new Set() };
+    h = { number: ++started, worker, deadline: deadlineAction(nowMs), paused: new Map(), calls: new Map(), holds: new Set(), fetching: new Set() };
     h.worker.onmessage = ({ data: r }: MessageEvent<CrewMessage>) => {
       const first = !h.ready;
       h.ready = true;
       if ('ready' in r) { if (first) watch(h); return; }
+      if ('fetching' in r) {
+        if (r.fetching) h.fetching.add(r.id); else h.fetching.delete(r.id);
+        watch(h);
+        return;
+      }
       const c = h.calls.get(r.id);
       h.calls.delete(r.id); watch(h);
       if (!c) return;
+      for (const scene of ('made' in r ? r.made as Opened : 'paused' in r ? r.part as Opened | undefined : undefined)?.opened ?? []) h.holds.add(scene);
       if ('paused' in r && c.pause) {
         const id = r.id;
         c.sentPart ||= r.part !== undefined;
@@ -237,10 +246,11 @@ export function answer(
 export function answerJobs(sources: readonly JobSource[], prepared?: Parameters<typeof answer>[1]) {
   const run = answer(sources, prepared);
   return async (call: CrewCall) => {
-    const result = run(call), { reply } = result;
+    const start = profileMs(), result = run(call), { reply } = result;
     if ('made' in reply && reply.made instanceof Promise) {
       try {
         reply.made = await reply.made;
+        reply.ms = profileMs() - start;
         result.move = arraysOf(reply.made);
       } catch (error) {
         return { reply: { id: call.id, error: String(error) }, move: [] };

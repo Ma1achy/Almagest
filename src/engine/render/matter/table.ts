@@ -10,6 +10,7 @@ import { planckTable } from '../light/planck-table';
 import { mirrorFront } from '../../simulate/matter/light/front';
 import { MATERIAL_WORDS, packMaterial } from './row';
 import { SUBSTANCES } from '../../../core/physics/matter/substances/index';
+import { sheetLossPerM } from '../../../core/physics/matter/substances/leaves';
 import type { MaterialRow, Substance } from '../../../core/physics/matter/types';
 
 export const SUBSTANCE_FLOATS = 16;
@@ -21,7 +22,8 @@ export const mirrored = absorbingShare;
 export function substanceFloats(s: Substance, bands: Bands): number[] {
   const metal = s.metal, sent = metal ? [0, 0, 0] : mean3(bands, x => interpolateAt(s.um, s.sent, x));
   const mirror = metal ? mean3(bands, x => mirrored(interpolateAt(s.um, metal.n, x), interpolateAt(s.um, metal.k, x))) : [0, 0, 0];
-  const loss = s.lossPerM ? mean3(bands, x => interpolateAt(s.um, s.lossPerM!, x)) : [0, 0, 0];
+  const lossAt = (um: number) => interpolateAt(s.um, s.lossPerM!, um), { scatterPerM, sheetM } = s;
+  const loss = !s.lossPerM ? [0, 0, 0] : sheetM && scatterPerM ? [0, 1, 2].map(c => bands.channels[c]!.length < 2 ? mean3(bands, lossAt)[c]! : sheetLossPerM(of => mean3(bands, of)[c]!, lossAt, scatterPerM, sheetM)) : mean3(bands, lossAt);
   const ratio = !metal && s.scatterPerM && s.index > 1 ? wetScatterRatio(s.index) : 1;
   return [...sent, mirrorFront(s.index), ...mirror, Number(!!metal), ...loss, s.scatterPerM ?? 0, ...(metal ? mirror : sent).map(x => 1 - x), ratio];
 }

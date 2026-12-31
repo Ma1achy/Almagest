@@ -18,13 +18,13 @@ function apart(held: readonly (readonly [string, number])[]) {
 
 it('gives every mark of a ray its own bit', () => {
   const marks = [...bits(radianceWgsl, 'FLAG_'), ...bits(composeWgsl, 'FLAG_')];
-  expect(marks.length).toBeGreaterThan(7);
+  expect(marks.length).toBeGreaterThan(6);
   apart(marks);
 });
 
 it('keeps the marks, the layers, the age and the order of the history apart', () => {
   const counted = /const FLAGS_COUNTED: u32 = ([^;]+);/.exec(radianceWgsl)![1]!.split(' | ');
-  expect(counted.length).toBeGreaterThan(2);
+  expect(counted.length).toBeGreaterThan(1);
   expect(resolveWgsl).toContain('pixel.flags & ~FLAGS_COUNTED');
   const kept = bits(radianceWgsl, 'FLAG_').filter(([name]) => !counted.includes(name));
   expect(apart([...kept, ...bits(historyWgsl, 'LAYER_')]) & AGE_AND_ORDER).toBe(0);

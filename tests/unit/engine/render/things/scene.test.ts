@@ -30,7 +30,7 @@ it('carries each mesh, row and material once, and lets go of what has left', () 
 });
 
 it('lets the least recently drawn meshes go when the room is spent, and never one in use', () => {
-  const sender = new SolidSender(), scene = new SolidScene(), big = () => ({ index: new Uint32Array(3), words: new Uint32Array(10 << 20) });
+  const sender = new SolidSender(), scene = new SolidScene(), big = () => ({ index: new Uint32Array(3), words: new Uint32Array(16 << 20) });
   sender.mesh('old', big());
   sender.show(new Map(), view);
   sender.mesh('used', big());

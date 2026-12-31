@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { catchAngle, skyBend, sweep } from '../../../../../src/core/physics/light/sweep';
+import { catchAngle, skyBend, sweep } from '../../../../../src/core/physics/light/lens/sweep';
 import type { Vector3 } from '../../../../../src/core/math/vec';
 import type { Sight } from '../../../../../src/engine/render/picture/projection';
 import { starsBehind } from '../../../../../src/kinds/cosmos/black-hole/picture/stars-behind';

@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { resolveWgslImports } from '../../../../../src/engine/render/gpu/wgsl-imports.mjs';
 import { CONE_XYZ, EYE_BANDS, NATIVE_CURVES } from '../../../../../src/core/physics/light/filters/cones';
+import { linearRgb, rgbInBands } from '../../../../../src/core/physics/light/colour/crossing';
+import { makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
+import { installLook } from '../../../../../src/engine/render/camera/graph/ideal';
+import { observedBands } from '../../../../../src/engine/render/debug-picture/light/bands';
 import { LIQUID_RECORDS } from '../../../../../src/makers/land/waters/liquids';
 import { bandOpticsPerM, opticsAtDepth } from '../../../../../src/makers/land/waters/light/optics';
 import { able, drawNative } from '../../../helpers/native';
@@ -51,4 +55,11 @@ it.runIf(able)('gives water the colour and the light of the fine spectral sum in
     expect(luminance(light) / luminance(back), pathM + ' m, how much returns').toBeCloseTo(1, 1);
   }
   expect(far(xy(deepReflectanceLms), xy(seen(band => returned[band]!)))).toBeLessThan(0.01);
+});
+
+it('gives a floe the snow of the old sea in the bands of the cones', () => {
+  const said = /fn water_floe[^]*?vec3f\(([^)]+)\)/.exec(shader)![1]!.split(',').map(Number), snow = linearRgb(0.86, 0.87, 0.885);
+  const asked = makeDefaultObs();
+  installLook(asked, 'eye');
+  rgbInBands(observedBands(asked), snow).forEach((share, c) => expect(said[c]!).toBeCloseTo(share, 4));
 });

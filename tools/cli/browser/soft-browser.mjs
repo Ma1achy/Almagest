@@ -5,7 +5,7 @@
 //
 // This file is the only place that starts a browser (tests/unit/engine/render/gpu/soft-browser.test.ts): softBrowser for the processor, chipBrowser for
 // the real chip, which is the same headless shell, and is refused unless the guard's stop file is named and absent (gpu-safe/guard.mjs).
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { mayStart } from '../gpu-safe/guard.mjs';
@@ -34,6 +34,21 @@ export function findShell(env = process.env, platform = process.platform) {
   if (bad) throw Error(`${shell} holds ${basename(bad)}: it opens the graphics chip by itself`);
   return shell;
 }
+// The cloud machines hold SwiftShader built with LLVM. Chromium's own runs out of 16 GB on the shader of sand, which LLVM builds in 10 s and 0.4 GB.
+const LLVM = '/opt/swiftshader-llvm-fast/libvk_swiftshader.so', OWN = 'libvk_swiftshader.so';
+/** `shell`, or a copy of it beside that library, where a machine has one: WebGPU takes the library that lies beside the program. */
+export function withLlvm(shell, library = LLVM, store = tmpdir()) {
+  const real = [shell + '.real', shell].find(existsSync), from = dirname(real);
+  if (!existsSync(library) || !existsSync(join(from, OWN))) return shell;
+  const { size, mtimeMs } = statSync(library), dir = join(store, `soft-shell-${basename(dirname(from))}-${size}-${Math.floor(mtimeMs)}`);
+  if (!existsSync(dir)) {
+    const made = mkdtempSync(join(store, 'soft-shell-making-'));
+    cpSync(from, made, { recursive: true });
+    copyFileSync(library, join(made, OWN));
+    try { renameSync(made, dir); } catch (cause) { rmSync(made, { recursive: true, force: true }); if (!existsSync(dir)) throw cause; }
+  }
+  return join(dir, basename(real));
+}
 /**
  * A script that starts `shell` with the chip refused (macOS) and all it says in a file. Playwright's own `logger` hands on nothing the
  * browser writes. `watch` gives each new line and stops the clock with `end`; `heard` says whether the file has been read at all.
@@ -52,7 +67,7 @@ export function guarded(shell, dir) {
 }
 /** `args` are added to those that keep the chip shut; `log` gets every line the browser writes. */
 export async function softBrowser(chromium, { args = [], log = () => {} } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'soft-browser-')), g = guarded(findShell(), dir); let browser;
+  const dir = mkdtempSync(join(tmpdir(), 'soft-browser-')), g = guarded(process.env.SOFT_CHROME ? findShell() : withLlvm(findShell()), dir); let browser;
   process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
   const ear = g.watch(line => {
     const real = realAdapter(line); log(line);

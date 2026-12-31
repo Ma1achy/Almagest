@@ -33,6 +33,7 @@ import { FIELDS, isField, type FieldKind } from '../../../universe/systems/discs
 import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from '../../../makers/cosmos/discs/planet-forming-disc';
 import type { SystemDust } from './system/dust';
 import type { Bent } from '../light/lens/scene';
+import type { RingWorld } from '../../../makers/built/made/core';
 import type { Ring, Tilted } from '../../../universe/systems/record';
 import { finestLevel } from '../../../core/math/geometry/cube';
 import { waitsForPlace } from '../../../makers/land/planet-sites/made/placed';
@@ -50,6 +51,7 @@ export interface Sphere {
   position: Vector3;
   radiusM: number;
   temperatureK: number;
+  sends?: number;
   star?: StarLook;
   compact?: CompactLook;
   shell?: ShellLook;
@@ -68,6 +70,8 @@ export interface Sphere {
   lamps?: readonly Lamp[];
   planet?: Planet;
   ring?: Ring & { kelvin: number };
+  studio?: { klmM2Sr: number };
+  ringWorld?: RingWorld & { axes: readonly [Vector3, Vector3, Vector3] };
   tilted?: Tilted;
   aurora?: AuroraOver;
   outflow?: Outflow;

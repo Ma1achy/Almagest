@@ -22,7 +22,7 @@ pub struct Sky {
     pub fog: Option<drain::Fog>,
     pub vox: Vec<crate::grow::Vox>,
     pub hold: Option<crate::grow::Hold>,
-    pub hold2: Option<crate::grow::Hold>,
+    pub storms_held: Vec<crate::grow::Hold>,
     pub catch: Option<std::sync::Mutex<std::collections::BTreeMap<u32, (f64, crate::grow::Seed)>>>,
 }
 

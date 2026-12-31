@@ -67,8 +67,8 @@ const times = (a: Mat3, b: Mat3) => a.map(r => b[0]!.map((_, j) => r.reduce((s, 
 const apply = (a: Mat3, v: readonly number[]) => a.map(r => r.reduce((s, x, i) => s + x*v[i]!, 0));
 type Triple = readonly [number, number, number];
 type Square = readonly [Triple, Triple, Triple];
-function inverse(m: Square): Mat3 {
-  const [[a, b, c], [d, e, f], [g, h, i]] = m;
+export function inverse(m: Square | Mat3): Mat3 {
+  const [[a, b, c], [d, e, f], [g, h, i]] = m as Square;
   const A = e*i-f*h, B = f*g-d*i, C = d*h-e*g, det = a*A+b*B+c*C;
   return [[A, c*h-b*i, b*f-c*e], [B, a*i-c*g, c*d-a*f], [C, b*g-a*h, a*e-b*d]].map(r => r.map(x => x/det));
 }

@@ -1,7 +1,6 @@
 import type { Frame } from '../../../core/physics/frames/coordinates';
 import type { Machine, MachinePlacement } from '../../../makers/built/made/gives';
 import { holdsWorkshop, machineAtParent } from '../../../makers/built/made/sites';
-import type { Answer } from '../../../universe/address/faces';
 import type { OpenWorld, WorldHost } from '../level/open-world';
 import type { Cell, WorldLevel } from '../level/world';
 import { answerWords } from '../../simulate/settlements/face-fault';
@@ -30,12 +29,10 @@ export async function openInstalledMachines(host: WorldHost): Promise<OpenWorld>
   const found = await host.take('machines');
   if (!found.ok) return bodyFaceFault(found.error);
   const face = found.value;
-  const visits = addressedVisits(host, {
-    moved: face.moved?.bind(face),
-    async of(asked): Promise<Answer<Machine>> {
-      const factory = await face.of(asked);
-      return factory.ok ? factory.value.one(asked.address) : factory;
-    },
+  const visits = addressedVisits<Machine>(host, 'machines', async (asked, watch) => {
+    watch(face);
+    const factory = await face.of(asked);
+    return factory.ok ? factory.value.one(asked.address) : factory;
   });
   let faults: string[] = [];
   const level: WorldLevel<Installed, Parent> = {

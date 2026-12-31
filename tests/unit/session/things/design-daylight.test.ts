@@ -33,3 +33,16 @@ it('lights a craft over a bare world by the sun of its scene, with no ground to 
   expect(day.value.lamps[0]!.disc.radiusM).toBe(sun.radiusM);
   expect(dot(unit(day.value.lamps[0]!.disc.positionM), unit(sub(sun.position, world.position)))).toBeGreaterThan(0.9);
 });
+
+it('gives the studio the share of its lamp and the light of its walls', async () => {
+  const address = designNamed('made-row-ours')!.address, lit = await lightHere(async () => succeeded(light) as never, { address, moment: steps(0) });
+  const bare = await lightHere(async () => succeeded(light) as never, { address: designNamed('made-ring')!.address, moment: steps(0) });
+  const day = lit.ok ? lit.value.daylight?.(visibleBands) : undefined, sunny = bare.ok ? bare.value.daylight?.(visibleBands) : undefined;
+  if (!day?.ok || !sunny?.ok) throw new Error('no light');
+  const { fluxNmgy, air } = day.value.lamps[0]!;
+  // source: rust/src/craft/views/scenes.rs `row`, 16 times the disc and 5.5 % of its light, over walls of 10 klm/m2/sr
+  expect(fluxNmgy[1]! / sunny.value.lamps[0]!.fluxNmgy[1]!).toBeCloseTo(16 * .055, 1);
+  expect(air[1]).toBe(1);
+  expect(air[5]! * fluxNmgy[1]! / sunny.value.lamps[0]!.fluxNmgy[1]!).toBeCloseTo(26.7 / 133, 2);
+  expect(sunny.value.angles).toBeGreaterThan(2);
+});

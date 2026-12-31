@@ -1,3 +1,4 @@
+import { substance } from '../../../core/physics/matter/substances/index';
 import unresolved from './unresolved.wgsl?raw';
 import { withoutBlocks } from '../gpu/wgsl-modules';
 import { reachableShader } from './surface/reachable';
@@ -28,6 +29,8 @@ import contact from './contact.wgsl?raw';
 import relief from './relief.wgsl?raw';
 import surroundings from './light/surroundings.wgsl?raw';
 import { FAMILIES, family, type SurfaceFamily } from '../../simulate/matter/families/index';
+
+export const rgbStuffsWgsl = () => `const RGB_STUFFS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);`;
 
 export interface MatterCodeOptions {
   readonly detail?: 'near' | 'far';
@@ -316,7 +319,8 @@ function wearInput({ weather }: SurfaceFamily) {
 
 export function matterCode(families: readonly SurfaceFamily[] = FAMILIES, only?: ReadonlySet<string>, options: MatterCodeOptions = {}): string {
   const { detail = 'near', extras = true, mixed = true, read = true } = options;
-  const header = `const DEPTH_BIT = ${DEPTH_BIT}u;
+  const header = `${rgbStuffsWgsl()}
+const DEPTH_BIT = ${DEPTH_BIT}u;
 const LAYER_COUNT = ${LAYER_WORDS / 4}u;
 const MIN_LAYER_M = ${MIN_LAYER_M};
 const LAYER_LOG_RANGE = ${LAYER_LOG_RANGE};

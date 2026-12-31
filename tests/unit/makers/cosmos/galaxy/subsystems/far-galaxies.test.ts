@@ -5,7 +5,7 @@ import { defaultCamera } from '../../../../../../src/engine/render/camera/flight
 import { childFrame, universeFrame } from '../../../../../../src/core/physics/frames/coordinates';
 import { inGalaxy, NEAR_M } from '../../../../../../src/engine/render/debug-picture/view';
 import { lightBits } from '../../../../../../src/engine/run/level/growth';
-import code from '../../../../../../src/engine/render/debug-picture/pass.wgsl?raw';
+import { flat as code } from '../../../../../../src/engine/render/debug-picture/code';
 
 const MPC_M = 3.0857e22;
 function shares(inside: number, marks: readonly (readonly [lightSun: number, mpc: number])[]) {

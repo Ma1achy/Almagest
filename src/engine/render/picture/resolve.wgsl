@@ -26,9 +26,8 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
   let layer = pic_layer(idx, resolve_cfg.hasSurfaceHits);
   let traced = sparse_rad[idx].flags;
   if ((traced & FLAG_TRACED) != 0u) {
-    if ((traced & FLAG_CLOUDS_LEFT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt], 1u); }
-    if ((traced & FLAG_STEPS_CUT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt + 1u], 1u); }
-    if ((traced & FLAG_LIGHTS_LEFT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt + 2u], 1u); }
+    if ((traced & FLAG_STEPS_CUT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt], 1u); }
+    if ((traced & FLAG_LIGHTS_LEFT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt + 1u], 1u); }
   }
   let pixel = res_fill(idx, px, py, w, h, layer);
   var depthM = pixel.depthM;
@@ -39,6 +38,11 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
     pixel.radiance, pixel.depthM, pixel.transmission, pixel.samples & SAMPLES_MASK, unpack2x16float(pixel.motionPx), pixel.emitterId, pixel.flags,
   );
   finished = res_points(finished, idx, pixel.points, px, py, layer);
+  if ((layer & LAYER_TRANSPARENT) != 0u) {
+    var before = 1.0;
+    if ((traced & FLAG_VEIL) != 0u) { before = pic_own(sparse_rad[idx].samples); } else if (found.veilW > 0.0) { before = found.veil / found.veilW; }
+    finished.radiance += before * (surface_grid[5u * idx + 2u].xyz + surface_grid[5u * idx + 3u].xyz);
+  }
   if ((layer & LAYER_OPAQUE) != 0u) {
     let base = 5u * idx;
     // source: Rybicki & Lightman §1.4, formal solution with boundary radiance emitted plus reflected.
@@ -108,7 +112,7 @@ struct Gathered {
   sameMin: vec3f, sameCount: u32,
   sameMax: vec3f, most: f32,
   mostRad: vec3f, mostW: f32,
-  second: f32,
+  second: f32, veil: f32, veilW: f32,
 }
 var<private> found: Gathered;
 
@@ -122,7 +126,7 @@ fn res_forget() {
 fn res_take(nIdx: u32, weight: f32, lone: bool) {
   let nb = sparse_rad[nIdx];
   if ((nb.flags & FLAG_TRACED) == 0u || pic_layer(nIdx, resolve_cfg.hasSurfaceHits) != asks.layer) { return; }
-  let own = pic_own(nb.samples);
+  let own = pic_kept(nb.samples, nb.flags);
   if (own >= 1.0) { return; }
   let light = nb.radiance * (1.0 - own);
   var depthM = nb.depthM;
@@ -160,6 +164,7 @@ fn res_take(nIdx: u32, weight: f32, lone: bool) {
     found.mostW = radWt;
   } else { found.second = max(found.second, lum); }
   found.trans += nb.transmission * wt;
+  if ((nb.flags & FLAG_VEIL) != 0u) { found.veil += pic_own(nb.samples) * wt; found.veilW += wt; }
   found.w += wt;
   found.farthestM = max(found.farthestM, depthM);
   if (nbFinite) { found.depth += depthM * wt; found.depthW += wt; }
@@ -262,7 +267,7 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
   if (traced) {
     if (!whole || rec709_luma(selfPix.radiance) >= LONE_LIGHT * max(found.second, 1e-30)) { return selfPix; }
     var smooth_ = selfPix;
-    smooth_.radiance = found.rad / found.radW + selfPix.radiance * pic_own(selfPix.samples);
+    smooth_.radiance = found.rad / found.radW + selfPix.radiance * pic_kept(selfPix.samples, selfPix.flags);
     smooth_.transmission = found.trans / found.w;
     return smooth_;
   }

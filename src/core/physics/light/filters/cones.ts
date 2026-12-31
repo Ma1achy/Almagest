@@ -1,4 +1,5 @@
 import { observer } from '../cie';
+import type { Bands } from '../emission/bands';
 import curves from './filter-curves.json';
 
 // The eye's three cone classes as transport bands. Any light through them,
@@ -62,6 +63,8 @@ export function coneShares(gridUm: readonly number[]): readonly (readonly number
 }
 
 export const coneOf = (id: string) => Math.max(EYE_BANDS.indexOf(id), ...HYDROGEN.map(h => eyeBands(h).indexOf(id)));
+
+export const throughCones = ({ filters }: Pick<Bands, 'filters'>) => !!filters?.length && filters.every(({ id }) => coneOf(id) >= 0);
 
 export const CONE_PARTS = 5;
 

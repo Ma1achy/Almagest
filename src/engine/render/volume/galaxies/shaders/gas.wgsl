@@ -120,7 +120,7 @@ fn galStepShare(da: f32, db: f32, h: f32, whole: f32, atA: f32, atMid: f32, atB:
 }
 
 // source: good-march vt-sample.wgsl vt_sheet_at, vt_disc_column and vt_sheet_column: the profile over a step is exact, the maps are read where it is thickest.
-fn galGasColumn(base: u32, pa: vec3f, pb: vec3f, da: f32, db: f32, stepLen: f32, foot: f32, jitter: f32) -> GalColumn {
+fn galGasColumn(base: u32, pa: vec3f, pb: vec3f, da: f32, db: f32, stepLen: f32, foot: f32, jitter: f32, keeps: f32) -> GalColumn {
   let misc = galHead(base, GALAXY_HEAD_GAS_MISC);
   let maps = galHeadU(base, GALAXY_HEAD_MAPS);
   let dd = db - da;
@@ -153,7 +153,7 @@ fn galGasColumn(base: u32, pa: vec3f, pb: vec3f, da: f32, db: f32, stepLen: f32,
     galStepShare(da, db, least, galExpCdfDiff(da, db, h.w), galExpP(da, h.w), galExpP(dm, h.w), galExpP(db, h.w), stepLen),
   );
   let cavity = galCavity(base, p);
-  let cold = ((gas.x + aux.w) * share.x + gas.y * share.y + gas.w * share.w) * place.edge;
+  let cold = ((gas.x + keeps * aux.w) * share.x + gas.y * share.y + gas.w * share.w) * place.edge;
   let warm = gas.z * share.z * place.edge;
   if (cold + warm + cavity.blend <= 1e-8) { return column; }
   let rise = misc.z;
@@ -171,7 +171,7 @@ fn galGasColumn(base: u32, pa: vec3f, pb: vec3f, da: f32, db: f32, stepLen: f32,
   }
   column.dust = dust * cavity.factor;
   column.strand = threads.fine;
-  column.deep = dot(gas, vec4f(1.0)) + aux.w;
+  column.deep = dot(gas, vec4f(1.0)) + keeps * aux.w;
   column.plain = plain * cavity.factor;
   return column;
 }

@@ -20,7 +20,7 @@ export function workerPending(name, number) {
       }
     },
     received(data) {
-      if (data?.wake || data?.done === false || data?.paused || data?.ready) return;
+      if (data?.wake || data?.done === false || data?.paused || data?.ready || data?.fetching !== undefined) return;
       requests.delete(data?.id ?? name);
     },
     list() {

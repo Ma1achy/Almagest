@@ -9,7 +9,6 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
   // #place intersection
   let local = skin.local;
   let view = mirrorView(skin.optics, face.normal, eye);
-  let mirrorRay = groundRay(view, up);
   var sample: SurfaceSample;
   readSoils(index);
   var totalSky = vec3f(0.0);
@@ -17,7 +16,7 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
   var reflected = vec3f(0.0);
   var open = 1.0;
   for (var i = 0u; i < body.stars; i++) {
-    let shaft = shaftAt(body, i, pointM, up, altitudeM);
+    // #place shaft
     // #place around
     var visible = terrain.visible;
     // #place shadow

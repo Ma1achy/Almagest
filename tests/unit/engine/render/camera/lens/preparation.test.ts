@@ -49,7 +49,7 @@ it('keeps coarse optics, refuses stale light and does not retrace for a flux cha
   expect(draw(3, 7).ok).toBe(true);
   expect(sim.write).toHaveBeenCalledTimes(2);
   expect(worker.sent).toHaveLength(2);
-  expect(pass.dispatchWorkgroups).toHaveBeenCalledTimes(7);
+  expect(pass.dispatchWorkgroups).toHaveBeenCalledTimes(14);
   const missing = failed({ kind: 'part-not-in-yet', what: 'rear light' });
   expect(draw(3, 7, { projectedRgbDepthM: () => missing })).toEqual(missing);
   const short = sim.device.createBuffer({ size: 16 * 31 * 32, usage: GPUBufferUsage.STORAGE });
@@ -61,7 +61,7 @@ it('keeps coarse optics, refuses stale light and does not retrace for a flux cha
   Object.assign(sim.device.limits, { maxStorageBufferBindingSize: buffer.size });
   expect(draw(3)).toMatchObject({ ok: false, error: { kind: 'not-loaded', face: 'lens maps' } });
   expect(worker.sent).toHaveLength(2);
-  expect(pass.dispatchWorkgroups).toHaveBeenCalledTimes(7);
+  expect(pass.dispatchWorkgroups).toHaveBeenCalledTimes(14);
   optics.destroy();
   expect(worker.latest()!.terminate).toHaveBeenCalledOnce();
 });

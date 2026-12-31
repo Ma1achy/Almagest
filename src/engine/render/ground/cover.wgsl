@@ -31,6 +31,7 @@ fn pageSoils(p: SurfaceVertex) -> Soils {
   let above = soilsOver(max(reliefAbove(p.page), 1u) - 1u, uvAbove(p.page, uv), share * (1.0 - own));
   return Soils(p.low * (1.0 - share) + here.low + above.low, p.high * (1.0 - share) + here.high + above.high);
 }
+fn pagePainted(page: u32) -> bool { return pages[page].relief != 0u && reliefPages[max(pages[page].relief, 1u) - 1u].painted > 0.0; }
 
 // source: relief.ts, a byte for each texel of a page, the heat of its melt in one plane and its tone in the other
 fn texelByte(row: u32, plane: u32, cell: vec2u) -> f32 {
@@ -59,5 +60,5 @@ fn pageKelvin(page: u32, pageUV: vec2f, distanceM: f32) -> f32 {
 fn pageTone(p: SurfaceVertex) -> f32 {
   if (p.page == NO_ROW || pages[p.page].relief == 0u || (pages[p.page].soils & 0x20000000u) == 0u) { return 1.0; }
   let tone = pageByte(p.page, 1u, p.pageUV, length(p.toEyeM));
-  return select(exp2(mix(TONE_LOW, TONE_HIGH, (tone - 1.0) / 254.0) * pages[p.page].detailShare), 1.0, tone < 0.5);
+  return exp2(mix(TONE_LOW, TONE_HIGH, (tone - 1.0) / 254.0) * pages[p.page].detailShare);
 }

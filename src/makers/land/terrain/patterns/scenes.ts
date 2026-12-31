@@ -4,6 +4,7 @@ import { SPRINGS } from './lands/springs.ts';
 import { SPRINGS2 } from './lands/hydrothermal.ts';
 import { DRY } from './lands/dry.ts';
 import { WET } from './lands/wet.ts';
+import { SEA } from './lands/sea.ts';
 import { WORLDS } from './lands/worlds.ts';
 import { COUNTRY } from './lands/country.ts';
 
@@ -15,4 +16,4 @@ export function mapCache<T>(build: () => T): MapCache<T> {
 }
 
 export interface Entry { cache?: { clear(): void }; make(): Land }
-export const LANDS: Record<string, Entry> = { ...CLOSE, ...SPRINGS, ...SPRINGS2, ...DRY, ...WET, ...WORLDS, ...COUNTRY };
+export const LANDS: Record<string, Entry> = { ...CLOSE, ...SPRINGS, ...SPRINGS2, ...DRY, ...WET, ...SEA, ...WORLDS, ...COUNTRY };

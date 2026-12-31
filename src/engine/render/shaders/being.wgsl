@@ -741,8 +741,8 @@ fn bh_out(l: Covered, plain: vec3f, glow: vec3f) -> Matter {
   tissue.plain = plain;
   tissue.strand = vec3f(0.0);
   tissue.film.w = 0.0;
-  maker_through = old_bands(l.tran);
-  maker_glow = select(vec3f(0.0), old_bands(glow) * planck(8.6609) * (OLD_SUN_OMEGA * 0.959 / OLD_SUN), any(glow > vec3f(0.0)));
+  maker_through = rgb_in_bands(l.tran);
+  maker_glow = select(vec3f(0.0), rgb_in_bands(glow) * planck(8.6609) * (OLD_SUN_OMEGA * 0.959 / OLD_SUN), any(glow > vec3f(0.0)));
   let all_three = l.refl.r + l.refl.g + l.refl.b;
   let most = max(all_three, 1.0);
   return Matter(OLD_COLOURS, vec4f(l.refl, max(1.0 - all_three, 0.0)) / most, l.n, max(l.rough * l.rough, 0.02), 0.0, most, 1.0, 0.0, NO_ROW, 0.0, 0.0, NO_ROW, vec2f(0.0));
@@ -767,7 +767,7 @@ fn bh_pelt(m: OldMat, o: u32, k: u32, h: Hit, n: vec3f, ax: vec3f, widthPx: f32)
   tissue.takes = takes;
   tissue.spread = vec4f(min(min(m.rough + 0.35 * mud, 0.9) + 0.16 * fine, 0.95), min(min(m.nv + 0.35 * mud, 0.9) + 0.24 * fine, 0.95), m.f0, m.bump * (1.0 - 0.5 * wet));
   tissue.film = vec4f(0.045 * (1.0 - wet), wet, -clamp(h.uv.y, -0.97, 0.97), 1.0);
-  tissue.colours = mat3x3f(substance_row(OLD_COLOURS.x).sent, substance_row(OLD_COLOURS.y).sent, substance_row(OLD_COLOURS.z).sent);
+  tissue.colours = rgb_columns();
   return made;
 }
 

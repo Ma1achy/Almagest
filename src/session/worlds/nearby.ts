@@ -15,17 +15,21 @@ import { systemAddress } from '../star-systems/births/address';
 import { datedReachM, systemDate, SystemScenes, type SystemDate } from '../star-systems/births/dated';
 import { SYSTEM_ANCHOR_AU } from '../star-systems/placement';
 import { DatedOvals, magnetismAt } from '../star-systems/ovals';
-import { SystemReading } from '../star-systems/births/reading';
+import { DatedReading } from '../../universe/address/readings';
+import { SECOND } from '../../universe/time/clock';
 import { systemView } from './system-view';
 
 interface Local {
-  readonly reading: SystemReading<SystemDate>;
+  readonly reading: DatedReading<SystemDate>;
   readonly charts: SystemCharts;
   made?: { date: SystemDate; record: StarSystem; radiusM: number };
 }
 
+// source: ESTIMATE, a star at 20 km/s moves a hundredth of an astronomical unit in a day
+const STARS_LAST = 86400n * SECOND;
+
 export class NearbySystems {
-  private readonly trees = new BoundedMap<string, SystemReading<StarTree>>(64);
+  private readonly trees = new BoundedMap<string, DatedReading<StarTree>>(64);
   private readonly locals = new BoundedMap<string, Local>(256);
   private readonly scenes = new SystemScenes();
   private readonly ovals = new DatedOvals(asked => magnetismAt(this.take, asked), () => this.wake());
@@ -62,13 +66,13 @@ export class NearbySystems {
     const middlePc = scale(convert(eye.at, parent).offset, unitPc);
     const radiusPc = SYSTEM_ANCHOR_AU * PC_PER_AU * eye.focalPx;
     if (Math.hypot(...middlePc) > parent.radius * unitPc + radiusPc) return;
-    const trees = this.trees.getOrMake(galaxy.address, () => new SystemReading<StarTree>());
+    const trees = this.trees.getOrMake(galaxy.address, () => new DatedReading<StarTree>(STARS_LAST));
     const tree = trees.at(eye.time, () => this.tree({ address: galaxy.address, moment: eye.time }), this.wake);
     if (!tree?.ok) { this.report(tree); return; }
     for (const star of tree.value.near(middlePc, radiusPc, Infinity)) {
       const address = systemAddress(galaxy.address, star.place);
       if (!address || known?.has(address)) continue;
-      const local = this.locals.getOrMake(address, () => ({ reading: new SystemReading(), charts: new SystemCharts() }));
+      const local = this.locals.getOrMake(address, () => ({ reading: new DatedReading(), charts: new SystemCharts() }));
       const dated = local.reading.at(eye.time, () => systemDate(this.take, { address, moment: eye.time }), this.wake);
       if (!dated?.ok) { this.report(dated); continue; }
       const date = dated.value;

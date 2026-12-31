@@ -5,6 +5,7 @@ import { picked, pixelCandidates } from './pick';
 import { galaxyAt, widestGalaxy } from './galaxy';
 import { catalogueAddress } from '../galaxy/scene';
 import { startOf } from '../galaxy/start';
+import { nebulaAt } from './nebula';
 import type { BareSelection } from '../selection';
 
 export function inquiry(selection: BareSelection, request: BareRequest, ask: Inquiry) {
@@ -13,6 +14,7 @@ export function inquiry(selection: BareSelection, request: BareRequest, ask: Inq
     const address = catalogueAddress(ask.address);
     return address.ok ? await selection.around.axesAt(address.value) : address;
   };
+  if (ask.of === 'nebula') return () => nebulaAt(selection.worlds?.universe, ask);
   if (ask.of === 'galaxy-near') return () => selection.around.nearest({ start: startOf(ask.start), fromMpc: [...ask.fromMpc] });
   const out = selection.out;
   out.owners = new Map();

@@ -46,9 +46,9 @@ const EDGE = unit([1, -.02, -.016]);
 const CAGE = 1.7, VIEWED = unit([-.55, -.95, .38]), JET = unit([.29, -.55, .78]), BESIDE = unit(cross(VIEWED, JET));
 const caged = (name: string, eye: Vector3, at: Vector3, acrossDeg: number): StarDesign =>
   ({ name, of: { compact: 'pulsar-wind' }, in: 'parsec', eye: scale(eye, CAGE), at: scale(at, CAGE), acrossDeg, aspect: 16 / 9 });
-// source: cloud/live-jets makers/cosmos/galaxy/physics/data/flow-young-star.flow, 768 cells of 2.424e-4 parsecs, and photoreal/docs/objects/live-jets.md; ESTIMATE, three magnitudes of dust before the flow, for young jets show H-alpha five to ten times H-beta
-const YOUNG_FLOW: Outflow = { piece: 'young-star', spectrum: 'shock', seed: 1, axis: unit([.05, -1, -.09]), lengthUnit: .18617, unitM: parsecM,
-  lineLuminosityW: .04 * solarLuminosityW, dustScale: 1, veiledTauV: 3, starLuminosityW: .15 * solarLuminosityW, starTemperatureK: 4000 };
+// source: cloud/live-jets makers/cosmos/galaxy/physics/data/flow-young-star.flow, 768 cells of 2.424e-4 parsecs, and photoreal/docs/objects/live-jets.md; ESTIMATE, two magnitudes of dust before the flow, for young jets show H-alpha five to ten times H-beta
+const YOUNG_FLOW: Outflow = { piece: 'young-star', spectrum: 'shock', seed: 1, axis: unit([-.866, -.5, -.09]), lengthUnit: .18617, unitM: parsecM,
+  lineLuminosityW: .04 * solarLuminosityW, dustScale: 1, veiledTauV: 2, starLuminosityW: .15 * solarLuminosityW, starTemperatureK: 4000 };
 const thrown = (name: string, eye: Vector3, at: Vector3, acrossDeg: number): StarDesign =>
   ({ name, of: { mass: .6, age: .002 }, in: 'parsec', throws: YOUNG_FLOW, eye: scale(eye, YOUNG_FLOW.lengthUnit), at: scale(at, YOUNG_FLOW.lengthUnit), acrossDeg, aspect: 16 / 9 });
 const sunward = (from: number): Vector3 => scale(unit([1, .2, .12]), from);
@@ -76,9 +76,9 @@ const STARS: Readonly<Record<string, StarDesign>> = {
   'star-pulsar-nebula': caged('Pulsar nebula', scale(VIEWED, 4.2), [0, 0, 0], 43),
   'star-pulsar-nebula-edge': caged('Pulsar nebula from its edge', add(scale(BESIDE, 1.02), JET, .25), add(scale(JET, .62), VIEWED, -.12), 68),
   'star-pulsar-nebula-inside': caged('Inside a pulsar nebula', add(add(scale(VIEWED, -.3), BESIDE, .42), JET, .1), add(scale(BESIDE, -.5), JET, .18), 84),
-  'star-jet': thrown('Jets of a young star', [1.45, 0, .06], [0, 0, 0], 43),
-  'star-jet-head': thrown('Head of a young star\'s jet', [.4, -.41, 0], [.02, -.41, -.037], 46),
-  'star-jet-root': thrown('Root of a young star\'s jets', [.3, .05, .06], [0, 0, 0], 50),
+  'star-jet': thrown('Jets of a young star', [.725, -1.256, .06], [0, 0, 0], 43),
+  'star-jet-head': thrown('Head of a young star\'s jet', [-.155, -.551, -.02], [-.355, -.205, -.037], 46),
+  'star-jet-root': thrown('Root of a young star\'s jets', [.15, -.26, .06], [0, 0, 0], 50),
   'star-neutron': { name: 'Neutron star with a hot spot and a crescent', of: { compact: 'pulsar-j0030' }, in: 'radius', eye: orbit(6.2, 54, 0), acrossDeg: 48, aspect: 16 / 9 },
   'star-neutron-crust': { name: 'Neutron star with a wound-up field', of: { compact: 'neutron-star-crust' }, in: 'radius', eye: orbit(6.2, 78, 38), acrossDeg: 48, aspect: 16 / 9 },
   'star-magnetar-flare': { name: 'Magnetar after a giant flare', of: { compact: 'magnetar-flare' }, in: 'radius', eye: orbit(9.5, 72, 100), at: [0, 0, .15], acrossDeg: 62, aspect: 16 / 9 },

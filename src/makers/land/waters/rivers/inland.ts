@@ -52,7 +52,7 @@ export interface InlandWaters {
   readonly rivers?: Float32Array;
   readonly lakes?: Float32Array;
   readonly spatialIndex?: { readonly cellsAcross: number; readonly start: Uint32Array; readonly list: Uint32Array };
-  readonly closedBasinAt?: (dir: Vector3) => { readonly closed: boolean; readonly levelM: number; readonly salty: boolean; readonly spring?: SpringWater } | undefined;
+  readonly closedBasinAt?: (dir: Vector3) => { readonly closed: boolean; readonly levelM: number; readonly salty: boolean; readonly spring?: SpringWater; readonly reachM?: number } | undefined;
 }
 
 export const NO_INLAND: InlandWaterHit = { kind: 'none', baseLevelM: 0, baseDepthM: 0, dischargeM3S: 0, flowEastMS: 0, flowNorthMS: 0, salty: false, distanceToEdgeM: Infinity };
@@ -109,7 +109,7 @@ export function inlandWaterAt(
   if (closed?.closed && closed.levelM > 0) {
     const bedM = bedAt(dir);
     if (bedM < closed.levelM) {
-      return { hit: { ...NO_INLAND, kind: closed.spring ? 'pool' : 'closed-sea', spring: closed.spring, baseLevelM: closed.levelM, baseDepthM: closed.levelM - bedM, salty: closed.salty, distanceToEdgeM: 0 }, riverInfluenceShare: 0 };
+      return { hit: { ...NO_INLAND, kind: closed.spring ? 'pool' : 'closed-sea', spring: closed.spring, baseLevelM: closed.levelM, baseDepthM: closed.levelM - bedM, salty: closed.salty, distanceToEdgeM: closed.reachM ?? 0 }, riverInfluenceShare: 0 };
     }
   }
 

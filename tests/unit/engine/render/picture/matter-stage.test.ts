@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import { makeFrame } from '../../../../../src/engine/render/frame/world';
-import { STAGE_BYTES } from '../../../../../src/engine/render/picture/matter-stage.gpu';
+import { MatterBuffers, STAGE_BYTES } from '../../../../../src/engine/render/picture/matter-stage.gpu';
 import { PointPlaces } from '../../../../../src/engine/render/picture/point-places';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
 import { VolumeStore, type VolumeWrite } from '../../../../../src/engine/render/picture/volume-store';
@@ -87,6 +87,41 @@ it('moves a large volume that changed to a free place, and writes a small one wh
   while (store.waits) for (const { vec4, data } of store.stage(1 << 17)) expect(vec4 >= gas! + (1 << 15) || vec4 + data.length / 4 <= gas!).toBe(true);
   store.settle();
   expect(place(3)[0]).toBe(gas);
+});
+
+it('makes the next store of volumes when the one in use is three quarters full, and then only copies into it', () => {
+  vi.stubGlobal('GPUBufferUsage', { STORAGE: 128, COPY_DST: 8, COPY_SRC: 4 });
+  const made: number[] = [], submitted: number[] = [];
+  const device = {
+    createBuffer: ({ label, size }: GPUBufferDescriptor) => { if (label === 'Volumes') made.push(size >> 20); return { size, destroy() {} }; },
+    createCommandEncoder: () => { let bytes = 0; return { copyBufferToBuffer: (...a: number[]) => { bytes += a[4]!; }, finish: () => bytes }; },
+    queue: { writeBuffer() {}, submit: (list: number[]) => { submitted.push(...list); } },
+  } as unknown as GPUDevice;
+  let limit = 512 << 20;
+  const buffers = new MatterBuffers(device), points = new PointPlaces(16), store = new VolumeStore(), index = new Uint32Array(4);
+  points.arrange([], 10);
+  const hold = (...megabytes: number[]) => {
+    store.begin();
+    megabytes.forEach((mb, i) => store.place({ key: `gas ${i}`, revision: 0, data: new Float32Array(4), room: mb << 16 }));
+    store.end();
+    buffers.begin(points, store, index, limit);
+    buffers.send(points, store, index, Infinity);
+    buffers.settle(points, store);
+  };
+  hold(62);
+  expect(made).toEqual([128]);
+  hold(62, 40);
+  expect(made).toEqual([128, 256]);
+  submitted.length = 0;
+  hold(62, 40, 60);
+  expect(made).toEqual([128, 256]);
+  expect(Math.max(...submitted)).toBeLessThanOrEqual(8 << 20);
+  expect(submitted.reduce((sum, bytes) => sum + bytes)).toBe(128 << 20);
+  limit = 128 << 20;
+  store.clear();
+  hold(8);
+  expect(made.at(-1)).toBe(32);
+  vi.unstubAllGlobals();
 });
 
 it('sends 400,000 new points of light over many frames, a few megabytes in each, and draws the matter before until they are all there', async () => {

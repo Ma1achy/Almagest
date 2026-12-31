@@ -1,16 +1,14 @@
 import { cross, scale, unit } from '../../../core/math/vec';
 import { parsecM } from '../../../core/physics/constants';
 import { convert, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
-import { attemptAsync } from '../../../core/result';
-import { heard } from '../../../core/workers/spawn';
 import { Shape, type FlatScene } from '../../../engine/render/debug-picture/scene';
 import type { OpenWorld, WorldHost } from '../../../engine/render/level/open-world';
 import type { SystemStar } from '../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../engine/render/level/world';
 import type { StarHome } from '../../../engine/render/star-life/level';
 import type { JetSystemRecord } from '../../../makers/cosmos/jets/record';
-import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
-import { touches } from '../../../universe/address/place-key';
+import { Readings } from '../../../universe/address/readings';
+import { SECOND } from '../../../universe/time/clock';
 import { OUTFLOW_LEVEL, Outflows } from './outflow/level';
 import { createJetHistoryCache, resolveJet } from './resolve';
 
@@ -21,11 +19,8 @@ const COLOUR_SHOCK = 0xff88aaff;
 const COLOUR_TORUS = 0xff44bbff;
 const COLOUR_CAVITY = 0xff778866;
 
-interface PendingJet extends PlaceAsked {
-  used: boolean;
-  stop?: () => void;
-  answer?: Answer<JetSystemRecord>;
-}
+// source: ESTIMATE, a jet of a few light seconds turns over in some minutes, and one of a galaxy in years
+const JET_LASTS = 60n * SECOND;
 
 interface DrawnJet extends Cell {
   readonly frame: Frame;
@@ -122,38 +117,14 @@ function drawJetOverlay(out: FlatScene, space: number, record: JetSystemRecord, 
 }
 
 export function jetWorld(host: WorldHost): OpenWorld {
-  const outflows = new Outflows(host);
-  const pending = new Map<string, PendingJet>();
-  const historyOf = createJetHistoryCache();
+  const historyOf = createJetHistoryCache(), outflows = new Outflows(host);
   let changed = false;
-
-  function forget(entry: PendingJet) {
-    entry.stop?.();
-    pending.delete(entry.address);
-  }
-
-  function wake(entry: PendingJet) {
-    if (pending.get(entry.address) === entry) {
-      changed = true;
-      host.wake();
-    }
-  }
-
-  const faultOf = (why: unknown): AnswerFault => ({ kind: 'not-loaded', face: 'holes', why: String(why) });
-
-  async function load(entry: PendingJet): Promise<Answer<JetSystemRecord>> {
-    const ages = await host.take('ages');
-    if (ages.ok && pending.get(entry.address) === entry) {
-      entry.stop = ages.value.moved?.(moved => {
-        if (pending.get(entry.address) === entry && touches(moved, entry.address)) {
-          forget(entry);
-          changed = true;
-          host.wake();
-        }
-      });
-    }
-    return resolveJet(host.take, host, { address: entry.address, moment: entry.moment }, historyOf);
-  }
+  const readings = new Readings<JetSystemRecord>({ face: 'holes', lasts: JET_LASTS, wake() { changed = true; host.wake(); },
+    async read(asked, watch) {
+      const ages = await host.take('ages');
+      if (ages.ok) watch(ages.value);
+      return resolveJet(host.take, host, asked, historyOf);
+    } });
 
   const level: WorldLevel<DrawnJet, StarHome | SystemStar> = {
     *here(parent, eye) {
@@ -172,18 +143,9 @@ export function jetWorld(host: WorldHost): OpenWorld {
         return;
       }
       const address = parent.address;
-      let entry = pending.get(address);
-      if (!entry) {
-        entry = { address, moment: eye.time, used: true };
-        pending.set(address, entry);
-        heard(attemptAsync(() => load(entry!), faultOf).then(res => {
-          entry!.answer = res.ok ? res.value : res;
-          wake(entry!);
-        }), 'Jets at ' + address);
-      }
-      entry.used = true;
-      if (entry.answer?.ok) {
-        const record = entry.answer.value;
+      const answer = readings.at({ address, moment: eye.time });
+      if (answer?.ok) {
+        const record = answer.value;
         yield {
           address,
           frame,
@@ -208,22 +170,11 @@ export function jetWorld(host: WorldHost): OpenWorld {
     begin(request) {
       changed = false;
       outflows.begin();
-      for (const entry of pending.values()) {
-        if (!entry.used || request.time !== entry.moment || request.debug.system !== VIEW_ID) forget(entry);
-        entry.used = false;
-      }
+      readings.begin(request.debug.system === VIEW_ID);
     },
-    get late() {
-      return [...outflows.late, ...[...pending.values()].filter(e => e.used && !e.answer).map(e => e.address)];
-    },
-    get faults() {
-      return [...outflows.faults, ...[...pending.values()].flatMap(e =>
-        e.answer && !e.answer.ok && e.answer.error.kind !== 'nothing-there'
-          ? [JSON.stringify(e.answer.error)]
-          : [],
-      )];
-    },
-    about: key => pending.get(key)?.answer,
+    get late() { return [...outflows.late, ...readings.late]; },
+    get faults() { return [...outflows.faults, ...readings.faults.map(([, fault]) => JSON.stringify(fault))]; },
+    about: key => readings.peek(key),
     news: () => changed || outflows.news,
     levels({ request }): Readonly<Record<string, WorldLevel<Cell>>> {
       if (request.debug.system === VIEW_ID) return { [VIEW_ID]: level };

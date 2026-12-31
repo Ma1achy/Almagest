@@ -60,7 +60,8 @@ it('draws one counted mark when multiple visible ground pages share its census t
   const change = placeKey({ ...body.value, ground: { ...tile, level: tile.level + 1 }, thing: 'tree-5' });
   moved?.([change]);
   const edited = cells();
-  expect(edited.level.flat(edited.items[0]!, eye, new FlatScene(), 10, 0)).toEqual([address]);
+  expect(edited.level.flat(edited.items[0]!, eye, new FlatScene({ '?': '#' }), 10, 0)).toBeUndefined();
+  expect(world.late).toEqual([address]);
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
 });
 
