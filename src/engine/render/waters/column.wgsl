@@ -289,10 +289,10 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     // source: cloud/ocean-2 render.rs one, slopes stand steeper where the water is drawn together
     sea.slope /= max(1.0 - sea.fold, 0.25);
     normal = normalize(up - east * sea.slope.x - north * sea.slope.y);
-    // source: cloud/ocean-2 render.rs (water), a slope turned from the eye lies behind the one before it
-    let facing = -dot(normal, frameRay);
-    if (!below && facing < 0.02) { normal = normalize(normal - (0.02 - facing) * frameRay); }
   }
+  // source: cloud/ocean-2 render.rs (water), a slope turned from the eye lies behind the one before it; so does the sea past the horizon
+  let facing = -dot(normal, frameRay);
+  if (!below && facing < 0.02) { normal = normalize(normal - (0.02 - facing) * frameRay); }
   var water = WaterAt(up, location.w, normal, sea.spread, normalize(sun.xyz), loss.w,
     beam.xyz * bands.xyz, beam.w, sky.xyz * bands.xyz, sky.w, water_loss(loss, waterCornerRow(first, weights, WATER_SPREAD),
     waterCornerRow(first, weights, WATER_RETURNED), waterCornerRow(first, weights, WATER_RETURNED_SPREAD)), deep.w, deep.xyz);
