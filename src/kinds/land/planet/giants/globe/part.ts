@@ -14,17 +14,20 @@ import ringCast from '../../../../../engine/render/volume/rings/cast.wgsl?raw';
 import globe from './globe.wgsl?raw';
 import night from './night.wgsl?raw';
 import piece from './piece.wgsl?raw';
-import { GLOBE_CONSTANTS } from './rows';
+import { GLOBE_CONSTANTS, nearRows } from './rows';
 
 export interface GiantGlobe {
   readonly address: string;
   readonly shape: readonly [radiusM: number, inverse: number, number, number];
   readonly map: string;
   readonly light: string;
-  readonly piece?: string;
+  readonly pieces: readonly string[];
   readonly rows: NamedRows;
 }
 export interface GiantSpace extends FlatSpace { readonly giants: GiantGlobe[] }
+
+// source: ./globe.wgsl GAS_AIR_REACH, scale heights of air over the edge that still show
+const AIR_REACH = 12;
 
 export const giantPart: BodyShaderPart = {
   id: 'giants', space: 'body', hookId: 4, modules: [rayStep, ringCast, GLOBE_CONSTANTS, piece, night, globe],
@@ -34,14 +37,14 @@ export const giantPart: BodyShaderPart = {
 function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Channels): Answer<void> {
   for (const [frame, space] of scene.spaces.entries()) {
     const { giants, rings } = space as Partial<GiantSpace> & RingedSpace;
-    for (const { address, shape: [radiusM, inverse], map: mapKey, light: lightKey, piece, rows } of giants ?? []) {
-      const unitM = space.frame.unitPc * parsecM, radius = radiusM / unitM, ring = rings?.sheets[0]?.rows, kept = ring && keptOf(ring, scene.volumes);
-      const map = scene.volumes.get(mapKey), light = scene.volumes.get(lightKey), near = piece === undefined ? undefined : scene.volumes.get(piece);
-      if (!map || !light || piece !== undefined && !near || ring && !kept) return failed({ kind: 'part-not-in-yet', what: 'the weather of ' + address });
-      const own = placedRows(rows, wm2PerNmgy as Vector3, () => undefined), mark = contentMark([lightKey, piece, ...ring?.points.map(({ key }) => key) ?? []]);
+    for (const { address, shape: [radiusM, inverse, , thin], map: mapKey, light: lightKey, pieces, rows } of giants ?? []) {
+      const unitM = space.frame.unitPc * parsecM, wide = radiusM / unitM * (1 + AIR_REACH * thin), beside = nearRows(address, pieces, rings?.sheets[0]?.rows);
+      const map = scene.volumes.get(mapKey), light = scene.volumes.get(lightKey), kept = keptOf(beside, scene.volumes);
+      if (!map || !light || !kept) return failed({ kind: 'part-not-in-yet', what: 'the weather of ' + address });
+      const own = placedRows(rows, wm2PerNmgy as Vector3, () => undefined), mark = contentMark([lightKey, ...beside.points.map(({ key }) => key)]);
       picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: giantPart.hookId, unitM,
-        least: [-radius, -radius, -radius], edge: 2 * radius, params: [radiusM, inverse, ring ? 1 : 0, 0], blocks: [map, { ...own, key: own.key + '/' + mark.key }, light],
-        beside: near, ...ring && { kept, rows: first => placedRows(ring, wm2PerNmgy as Vector3, first) } });
+        least: [-wide, -wide, -wide], edge: 2 * wide, params: [radiusM, inverse, 0, thin], blocks: [map, { ...own, key: own.key + '/' + mark.key }, light],
+        kept, rows: first => placedRows(beside, wm2PerNmgy as Vector3, first) });
     }
   }
   return succeeded(undefined);

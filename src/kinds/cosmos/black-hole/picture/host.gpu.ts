@@ -37,6 +37,8 @@ const TEXELS_A_PASS = 16384;
 const WIDEST = 1536;
 // source: e0d9805e3 src/engine/body/apparent.ts, a smaller disc is a point
 const LEAST_DISC_PX = 1.5;
+// source: a half float ends at 2^16, so gas coming at the eye may outshine the hottest at rest sixteen times
+const HEADROOM_STOPS = 12;
 const HIT_BYTES = 64;
 const xyz = ([x, y, z]: Vector3) => ({ x, y, z });
 const rgb = ([r, g, b]: Vector3) => ({ r, g, b });
@@ -201,7 +203,7 @@ class HolePicture implements Host<FlatFrame> {
     }
     const eye = eyeOf(centreM, [0, 1, 2].map(i => { const [x, y, z] = seenFrom.camera(hole.axes.slice(3 * i, 3 * i + 3) as Vector3); return [x, y, -z] as Vector3; }), unitM);
     // source: e0d9805e3 src/kinds/black-hole/layer.ts, a power of two over the hottest light it can send
-    const units = [0, 1, 2].map(c => 2 ** (Math.ceil(Math.log2(Math.max(bandRadiance(bands, c, hottest(made.tables.rows())), 1e-30))) - 15)) as Vector3;
+    const units = [0, 1, 2].map(c => 2 ** (Math.ceil(Math.log2(Math.max(bandRadiance(bands, c, hottest(made.tables.rows())), 1e-30))) - HEADROOM_STOPS)) as Vector3;
     const view = ViewRows.write({
       eye: { ...xyz(scale(eye.eye, k)), width: wide }, right: { ...xyz(eye.right), height: high }, up: { ...xyz(eye.up), pixel: texel / focalPx / k }, fwd: { ...xyz(turned(eye.fwd, eye.eye, k)), reach: reachRg(hole.disc) },
       step: { step: .35, depth: .15, row: 0, first: 0 }, unit: { ...rgb(units), rays: 0 },
