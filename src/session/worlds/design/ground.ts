@@ -20,6 +20,7 @@ const works = new Map(WORK_LIST.map(([view, title]) => ['work-' + view, { view, 
 const titles = new Map(LISTED);
 const pictures = new Map([...PICTURES.map(([name]) => name), ...titles.keys()].filter(PICTURED).map(name => ['made-' + name.replaceAll(' ', '-'), name]));
 export const builtDesignNames = [...works.keys(), ...pictures.keys()];
+export const designNames = [...groundDesignNames, ...builtDesignNames];
 
 function onDesignedGround(scene: BodyScene): BodyScene {
   for (const world of scene.spheres) if (world.land && world.planet)

@@ -4,6 +4,9 @@ import { builtDesignNames } from '../../../../src/session/worlds/design/ground';
 import { WORK_LIST } from '../../../../src/session/worlds/works-stage';
 import { flightTarget } from '../../../../src/session/flight/address';
 import { NONE } from '../../../../src/universe/common';
+import { designBranches } from '../../../../src/session/worlds/design/branches';
+import { positionAt } from '../../../../src/core/physics/frames/coordinates';
+import { bareCamera } from '../../../../src/session/flight/galaxy-eye';
 import { broken } from '../../../../src/core/result';
 
 it('opens every town, building, station and craft by its name and its address', async () => {
@@ -21,4 +24,14 @@ it('opens every town, building, station and craft by its name and its address', 
 
 it('puts each work on ground of its own maker', () => {
   for (const [view] of WORK_LIST) expect(designNamed('work-' + view)!.scene.spheres.find(s => s.id === 'world')!.land!.place!.maker).toBe(view);
+});
+
+it('offers every building and craft to the picture while the eye stands in it', () => {
+  const branches = designBranches({ here: () => [], size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }), children: () => [], flat: () => {} });
+  for (const name of builtDesignNames) {
+    const { frame, look } = designNamed(name)!.scene, scene = frame.parent!.parent!;
+    const eye = { address: '10/273/448/247/0', seed: 123, time: 0n, camera: bareCamera(64, 48), frames: { scene, known: [scene] },
+      at: positionAt(frame, look!.eye), sceneOffset: [0, 0, 0] as [number, number, number], focalPx: 50 };
+    expect([...branches.here(eye, eye)].map(cell => cell.address), name).toContain(name);
+  }
 });
