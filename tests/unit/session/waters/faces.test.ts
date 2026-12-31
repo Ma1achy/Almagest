@@ -8,35 +8,38 @@ import { globeOf } from '../../../../src/makers/land/planet-sites/living/ground/
 import { RIVER_STRIDE } from '../../../../src/makers/land/waters/rivers/inland';
 import { facesFor } from '../../../../src/session/plug/faces';
 import type { Plug } from '../../../../src/session/plug/contract';
-import { surfaceOf } from '../../../../src/session/star-systems/scene';
 import waters from '../../../../src/session/waters/plug';
+import interiors from '../../../../src/makers/cosmos/interiors/plug';
+import deep from '../../../../src/session/deep-field/plug';
+import { systemAt } from '../../../../src/universe/births/face';
 import climate from '../../../../src/session/world-fields/climate/plug';
 import weather from '../../../../src/session/world-fields/weather/plug';
 import { NONE } from '../../../../src/universe/common';
 import type { Spot } from '../../../../src/universe/address/faces';
 import { placeKey } from '../../../../src/universe/address/place-key';
-import { nitrogen } from '../../../../src/universe/systems/air/sea';
 import { makeSystem } from '../../../../src/universe/systems/make';
-import { gravity, type Body } from '../../../../src/universe/systems/record';
+import type { Body } from '../../../../src/universe/systems/record';
 import { steps } from '../../../../src/universe/time/clock';
 
 const { system, body } = Array.from({ length: 40 }, (_, index) => makeSystem({
   seed: index + 1, mass: 1, age: 4.6, metals: 0, stars: 1, crowd: 8,
 })).flatMap(system => system.bodies.filter(body => body.make === 'sea' && body.air > 0).map(body => ({ system, body })))[0]!;
-const planetFor = (body: Body): Plug => ({
-  id: 'seeded-planet', name: 'Seeded planet', ticket: 'test',
-  gives: { planet: { open: async () => ({ of: async () => succeeded({
-    system, body, gravityMS2: gravity(body), meanK: body.warmth, airPa: body.air,
-    airShares: body.mix ? { ...body.mix.gases, n2: nitrogen(body.mix.gases) } : {},
-  }) }) } },
-});
+const planetFor = (changed: Body): readonly Plug[] => {
+  const datedSystem = { ...system, bodies: system.bodies.map(other => other.id === changed.id ? changed : other) };
+  return [{
+    id: 'seeded-planet', name: 'Seeded planet', ticket: 'test',
+    gives: { births: { open: async () => ({
+      of: async ({ moment }) => succeeded(valueOf(systemAt(system.spec, moment, { datedSystem }))),
+    }) } },
+  }, deep, interiors];
+};
 const planet = planetFor(body);
 const reader: Plug = { id: 'shore-reader', name: 'Shore reader', ticket: 'test', reads: ['climate', 'weather', 'waters'] };
 const address = placeKey({ galaxy: '10/273/448/247/0', star: [8, 12, 3, 0, 17], body: body.id });
 
 it('distinguishes a sterile water cycle from missing runoff data', async () => {
   const rock = { ...body, make: 'rock' as const, air: 0 };
-  const take = facesFor([planetFor(rock), climate, waters], { seed: 11, how: NONE })(waters);
+  const take = facesFor([...planetFor(rock), climate, waters], { seed: 11, how: NONE })(waters);
   const asked = { address, moment: 0n };
   const oceans = valueOf(await take('waters'));
   const samples = valueOf(await oceans.of(asked));
@@ -51,7 +54,7 @@ it('distinguishes a sterile water cycle from missing runoff data', async () => {
 
 it('reports the absence of a water-bearing surface on giant planets', async () => {
   const giant = { ...body, make: 'giant' as const };
-  const take = facesFor([planetFor(giant), waters], { seed: 11, how: NONE })(reader);
+  const take = facesFor([...planetFor(giant), waters], { seed: 11, how: NONE })(reader);
   const oceans = valueOf(await take('waters'));
   expect(await oceans.of({ address, moment: 0n })).toEqual({
     ok: false, error: { kind: 'nothing-there', address, what: 'surface on which water can collect' },
@@ -60,7 +63,7 @@ it('reports the absence of a water-bearing surface on giant planets', async () =
 
 it('opens climate, weather and waters by the same seeded body address and date', async () => {
   const asked = { address, moment: steps(9000) };
-  const take = facesFor([planet, climate, weather, waters], { seed: 11, how: NONE })(reader);
+  const take = facesFor([...planet, climate, weather, waters], { seed: 11, how: NONE })(reader);
   const air = await take('weather');
   const ocean = await take('waters');
   const seasons = await take('climate');
@@ -77,7 +80,7 @@ it('opens climate, weather and waters by the same seeded body address and date',
   const at = water.value.at(spot);
   expect(at).toMatchObject({ ok: true, value: { wave: { significantHeightM: expect.any(Number) } } });
   if (!at.ok) return;
-  const takeForWater = facesFor([planet, climate, weather, waters], { seed: 11, how: NONE })(waters);
+  const takeForWater = facesFor([...planet, climate, weather, waters], { seed: 11, how: NONE })(waters);
   const viaVerb = await waters.verbs[0]!.answer({
     ...asked, address: null, seed: 11, how: NONE, take: takeForWater,
     args: ['waves', address, '0', '0'], flags: { distance: '250' },
@@ -105,7 +108,7 @@ it('opens climate, weather and waters by the same seeded body address and date',
 });
 
 it('tracks one storm by address and clock across successive positions', async () => {
-  const take = facesFor([planet, climate, weather], { seed: 11, how: NONE })(weather);
+  const take = facesFor([...planet, climate, weather], { seed: 11, how: NONE })(weather);
   const tracked = await weather.verbs.find(verb => verb.name === 'storm')?.answer({
     args: [address, '45', '0'], flags: {}, moment: steps(9000), address: null, seed: 11, how: NONE, take,
   });
@@ -117,8 +120,11 @@ it('tracks one storm by address and clock across successive positions', async ()
 });
 
 it('reads routed rain through the water verb on a surveyed coastal river in the seeded world', async () => {
-  const model = surfaceOf(system, body).planet!;
-  const globe = globeOf(model, body.radius);
+  const take = facesFor([...planet, climate, weather, waters], { seed: 11, how: NONE })(waters);
+  const crust = valueOf(await valueOf(await take('crust')).of({ address, moment: steps(9000) }));
+  const surface = crust.surface;
+  if (!surface?.planet) expect.fail('Read the dated ground used by the water face.');
+  const globe = globeOf(surface.planet, surface.radiusM);
   const reaches = globe.rivers;
   const mouths = Array.from({ length: reaches.length / RIVER_STRIDE }, (_, row) => row * RIVER_STRIDE)
     .filter(offset => reaches[offset + 7] === 0 && reaches[offset + 6]! > 10)
@@ -128,7 +134,6 @@ it('reads routed rain through the water verb on a surveyed coastal river in the 
   const [x, y, z] = unit([reaches[at]! + reaches[at + 3]!, reaches[at + 1]! + reaches[at + 4]!, reaches[at + 2]! + reaches[at + 5]!]);
   const latitude = Math.atan2(z, Math.hypot(x, y)) * 180 / Math.PI;
   const longitude = Math.atan2(y, x) * 180 / Math.PI;
-  const take = facesFor([planet, climate, weather, waters], { seed: 11, how: NONE })(waters);
   const viaVerb = await waters.verbs[0]!.answer({
     address, moment: steps(9000), seed: 11, how: NONE, take, system,
     args: ['runoff', body.id, String(latitude), String(longitude)], flags: { distance: '200000' },

@@ -73,7 +73,7 @@ export function help(command) {
   const list=command ? verbs.filter(v=>v.name===command) : verbs;
   if (!list.length) usage('Try help '+nearest(command,verbs.map(v=>v.name)));
   return {verbs:list,common,exitCodes:{0:'success',1:'execution failed',2:'usage',3:'session ended',4:'condition failed',86:'graphics stopped'},
-    devices:{twin:'No graphics. Scene data, geometry and WGSL interpreter.',soft:'SwiftShader. Local instrumented views use reduced gas maps and one ground layer. Use --settled for convergence. The first preview can lack diffuse light and dust (volumePending). Default split tiles, --march whole for the undivided ray.',
+    devices:{twin:'No graphics. Scene data, geometry and WGSL interpreter.',soft:'SwiftShader. The whole page, drawn by the processor. A picture is taken after one ray in every pixel. Use --rays N for finer light. The first preview can lack diffuse light and dust (volumePending). Default split tiles, --march whole for the undivided ray.',
       chip:'Guarded device. Requires GPU_STOP_FILE, GALAXY_GPU_LOCK and GPU_LANE.'},
     defaults:'Start with doctor. Use VERB --schema for the answer form. Twin for numbers, soft for pictures. Use --session NAME after open. --soft means --on soft.',
     dump:verbs.find(v=>v.name==='dump').help,

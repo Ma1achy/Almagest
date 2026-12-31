@@ -45,7 +45,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   const threadCode = new Map();
   let flying = 0;
   const later = f => { flying++; setImmediate(() => { flying--; f(); }); };
-  const aside = f => setTimeout(f, 20).unref();
+  const aside = f => setTimeout(f, 20);
   const before = new Map();
   function set(name, value) {
     if (!before.has(name)) before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));

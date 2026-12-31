@@ -72,7 +72,7 @@ export class GalaxyMatters {
     const { seed, how } = this.universe;
     const wish: GalaxyMatterAsk = { seed, how, address, ticks: written(kept.moment), revision: kept.revision, side };
     heard(attemptAsync(
-      () => queue.request<GalaxyMatterResult>(interstellarJobs, 'matter', wish, first ? 'frame' : 'going', stop.signal, () => first ? kept.radiusPx : 2 * kept.radiusPx / kept.parts[0]!.side),
+      () => queue.request<GalaxyMatterResult>(interstellarJobs, 'matter', wish, first ? 'frame' : 'screen', stop.signal, () => first ? kept.radiusPx : 2 * kept.radiusPx / kept.parts[0]!.side),
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'galaxy', why: String(why) }),
     ).then(made => {
       if (stop.signal.aborted) return;

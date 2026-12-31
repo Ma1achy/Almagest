@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Jobs, type Crew } from '../../../../../src/engine/run/jobs/queue';
 import { bricksAhead } from '../../../../../src/kinds/land/weather/columns/ahead';
 import { fillVolume, type Fill } from '../../../../../src/kinds/land/weather/columns/fill';
@@ -54,7 +54,7 @@ it('lights a cloud in the bands of the picture, and again when the picture is se
   const sent: BrickRequest[] = [], jobs = new Jobs({ size: 1, stop() {}, run: async (_, _job, data) => { sent.push(data as BrickRequest); return { result: { ok: true, value: undefined }, fillMs: 1 }; } });
   const ahead = bricksAhead(universe, jobs, () => {}), eyeM = [0, 0, 0] as const, redder = { ...visibleBands, z: 0.1 };
   for (const bands of [visibleBands, structuredClone(visibleBands), redder]) ahead.need('cell', address, moment, { ...box, eyeM: [...eyeM], bands }, 2);
-  await new Promise(done => setTimeout(done, 20));
+  await vi.waitFor(() => { expect(sent).toHaveLength(2); });
   expect(sent.map(({ box: { bands } }) => bands!.z)).toEqual([0, 0.1]);
   const lit: unknown[] = [], clouds = { volume: (...[, , bands]: unknown[]) => { lit.push(bands); return { ok: true, value: undefined }; } };
   fillVolume(clouds as never, sent[1]!.box);
