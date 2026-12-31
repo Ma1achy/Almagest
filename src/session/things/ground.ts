@@ -21,6 +21,7 @@ import { detailShare, fitted, patchOf, texelKm, type GroundView } from '../../ki
 import { UNMADE_KM, boundsKm, choose, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
 import type { Page } from '../../makers/land/planet-sites/land/pack';
 import { endsOf, unevenOf, type Land } from '../../makers/land/planet-sites/land/ground/relief';
+import { standingWaterM } from '../../makers/land/planet-sites/standing-water';
 import type { PageMaker } from '../../kinds/land/planet/land/page/maker';
 import type { Patch } from '../../kinds/land/planet/land/ground/patch';
 import { ENTRIES, PageTable, type PageName } from '../../kinds/land/planet/land/page/table';
@@ -139,7 +140,8 @@ export class FlatGround {
     const lowestM = endsOf(land, radiusM).bottom, texelsM = texelKm(radiusM / 1000)(0) * 1000;
     // source: twice the width of a face's texel, below the ball that stands for a face and the sag of its chords
     this.footM = this.uneven ? Math.max(0.01 * radiusM, radiusM + lowestM) : radiusM - 2 * texelsM;
-    this.heights = { low: new Float32Array(KEPT), high: new Float32Array(KEPT), uneven: this.uneven, guessKm: (slot, below) => this.guessKm(slot, below), ...this.uneven && { unmadeKm: lowestM / 1000 } };
+    const waterM = standingWaterM(land);
+    this.heights = { ...waterM !== undefined && { waterKm: waterM / 1000 }, low: new Float32Array(KEPT), high: new Float32Array(KEPT), uneven: this.uneven, guessKm: (slot, below) => this.guessKm(slot, below), ...this.uneven && { unmadeKm: lowestM / 1000 } };
     this.bytes = madeBytes([this.table, this.heights, this.under, this.costs, this.sizes, this.shownIn]);
   }
 

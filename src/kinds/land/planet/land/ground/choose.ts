@@ -6,7 +6,7 @@ import { cross, dot, unit } from '../../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import type { PageName, PageTable } from '../page/table';
 
-export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; drowned?: number; uneven?: boolean; unmadeKm?: number;
+export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; drowned?: number; waterKm?: number; uneven?: boolean; unmadeKm?: number;
   guessKm?(slot: number, below: PageName): number }
 export const boundsKm = (p: Pick<Page, 'lowM' | 'highM'>) => ({ low: p.lowM / 1e3 - 1e-6, high: p.highM / 1e3 + 1e-6 });
 
@@ -16,6 +16,8 @@ interface Chosen { reads: Read[]; texelPx: number; heights: Heights; floorKm: nu
 export const chosenPages = new WeakMap<PageTable, Map<number, Chosen>>();
 
 export const UNMADE_KM = -30;
+// source: Pope and Fry 1997, the clearest water takes all but a hundredth of blue light on a way of 200 m down and up; what lies deeper is seen as the water over it
+const SEEN_KM = 0.1;
 
 const levelOf = (table: PageTable, slot: number) => table.names[3 * slot]! >>> 11 & 31;
 export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity): Read[] {
@@ -37,6 +39,10 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
         // source: relief left below a level halves with it, as slopes stay alike (Mandelbrot 1983)
         unsureKm = (high - low) / 2 ** (level - levelOf(table, from));
         low = high = heights.guessKm(from, name);
+      }
+      if (heights.waterKm !== undefined && low < heights.waterKm) {
+        high = Math.max(high, heights.waterKm);
+        low = Math.max(low, heights.waterKm - SEEN_KM);
       }
       const patch = { ...place, low, high }, voxel = width(level + 1);
       if (heights.drowned !== undefined && level > 3 && (patch.high < heights.drowned || level > levelOf(table, from) + 1)) continue;

@@ -105,7 +105,7 @@ fn waterBed(view: PictureView, w: WaterAt, frameRay: vec3f, surfaceM: f32, strai
   let ray = refract(frameRay, w.normal, 1.0 / w.ior);
   let sinks = -dot(ray, w.up);
   let straight = WaterBed(frameRay, straightM, 1.0, straightPx);
-  if (straightM <= 0.0 || sinks <= 0.0) { return straight; }
+  if (straightM <= 0.0 || sinks <= 0.0 || dot(frameRay, w.up) >= 0.0) { return straight; }
   let start = frameRay * surfaceM;
   // source: the bed under the straight ray, met by the bent one after an eighth of the steps for each of its depths
   let stepM = 8.0 * straightM * max(-dot(frameRay, w.up), 1e-3) / (sinks * f32(BED_STEPS));
@@ -127,7 +127,8 @@ fn waterBed(view: PictureView, w: WaterAt, frameRay: vec3f, surfaceM: f32, strai
       if (place.wet && place.overM > 0.0) { openM = atM; openPx = place.atPx; } else { shutM = atM; }
     }
   }
-  let lengthM = max(openM, 0.5 * (openM + shutM));
+  // source: OURS, a bed that the bent ray meets outside the picture lies as deep as the one straight behind the surface
+  let lengthM = select(max(openM, straightM * -dot(frameRay, w.up) / sinks), 0.5 * (openM + shutM), shutM > 0.0);
   if (lengthM <= 0.0) { return straight; }
   return WaterBed(ray, lengthM, lengthM / straightM, openPx);
 }
@@ -194,7 +195,8 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   let deep = waterCornerRow(first, weights, WATER_DEEP);
   let boundary = waterCornerRow(first, weights, WATER_BOUNDARY);
   let table = blocks.y + u32(volume_store[first + WATER_LOCATION].x);
-  let footM = surfaceM / (compose_cfg.focalPx * max(abs(dot(frameRay, up)), 1.0 / compose_cfg.focalPx));
+  // source: cloud/ocean-2 render.rs surface, a pixel seen along the water is read at the mean of its two sides
+  let footM = surfaceM / (compose_cfg.focalPx * sqrt(max(abs(dot(frameRay, up)), 1.0 / compose_cfg.focalPx)));
   let spectrum = waterCornerRow(first, weights, WATER_SPECTRUM);
   let grain = waterCornerRow(first, weights, WATER_GRAINS);
   var sea = Sea(vec2f(0.0), spectrum.x, 0.0);
@@ -234,6 +236,9 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
       }
     }
     normal = normalize(up - east * sea.slope.x - north * sea.slope.y);
+    // source: cloud/ocean-2 render.rs (water), a slope turned from the eye lies behind the one before it
+    let facing = -dot(normal, frameRay);
+    if (!below && facing < 0.02) { normal = normalize(normal - (0.02 - facing) * frameRay); }
   }
   var water = WaterAt(up, location.w, normal, sea.spread, normalize(sun.xyz), loss.w,
     beam.xyz * bands.xyz, beam.w, sky.xyz * bands.xyz, sky.w, water_loss(loss, waterCornerRow(first, weights, WATER_SPREAD),
@@ -315,9 +320,12 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let distanceM = toM - path.cursorM;
   waterPaths[slot].cursorM = toM;
   let midM = path.cursorM + 0.5 * distanceM;
-  let focus = waterFocus(slot, midM);
+  // source: cloud/ocean-2 views.rs nets, the net of light is drawn on a bed and by an eye in the water; from above its many knots along one ray are their mean
+  var focus = 1.0;
+  if (path.below) { focus = waterFocus(slot, midM); }
   var density = 1.0;
-  if (path.grain.z > 0.0 && path.cursorM < 2.0 * path.grain.y * compose_cfg.focalPx) {
+  // source: OURS, from above the water its waves break up the light of single grains
+  if (path.below && path.grain.z > 0.0 && path.cursorM < 2.0 * path.grain.y * compose_cfg.focalPx) {
     let east = sea_row(path.table).xyz;
     let north = sea_row(path.table + 1u).xyz;
     let ray = vec3f(-dot(path.eye, east), -dot(path.eye, north), -dot(path.eye, w.up));
