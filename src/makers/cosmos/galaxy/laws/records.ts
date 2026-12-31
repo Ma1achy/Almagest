@@ -258,4 +258,5 @@ export const BASE_GALAXY_RECORDS: readonly GalaxyLawRecord[] = [
   measured(PRESETS.antennae_merger, 'long-tails-measured'),
   measured(PRESETS.dwarf_irr, 'irregular-measured'),
   measured(PRESETS.quenched_s0, 'lenticular-measured'),
+  measured(PRESETS.edge_on, 'edge-on-measured'),
 ];
