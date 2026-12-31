@@ -26,7 +26,7 @@ fn shellRiseM(page: u32, i: u32) -> f32 {
 
 // the bare facets of a quarter that a finer page stands on; a page drawn from its shell leaves the quarter out along each ray, and one covered whole lies under all of them
 fn leftOut(page: u32, facet: u32) -> bool {
-  let gone = pages[page].edges >> COVERED_AT & 15u;
+  let gone = (pages[page].edges >> COVERED_AT) & 15u;
   if (gone == 0u || gone == 15u || raised > 0.0 && pages[page].relief != 0u) { return false; }
   let square = facet / 2u;
   let middle = u32(SOIL_SIDE) / 2u;
