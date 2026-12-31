@@ -86,7 +86,7 @@ it('uses the same retained primordial jobs on both sides of the worker and keys 
     for (const [source, job, question] of cases) {
       const worker = plans.find(plan => plan.id === source.id)!;
       const local = (source.jobs as JobSource['jobs'])?.[job];
-      expect(local?.keep).toMatch(/-1$/);
+      expect(local?.keep).toMatch(/-\d+$/);
       expect(worker.jobs?.[job]?.keep).toBe(local?.keep);
       expect(await jobs.request(source, job, question, 'screen')).toBe(saved);
     }

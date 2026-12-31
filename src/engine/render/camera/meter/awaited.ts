@@ -34,7 +34,7 @@ const DUST_HEIGHT = .25, DUST_ROWS = 48;
 // source: ESTIMATE, the brightest twentieth of a ground against the mean of its world, and the least a ground shows
 const [BRIGHT_OVER_MEAN, LEAST_BRIGHT, MOST_BRIGHT] = [2.5, .3, .9];
 // source: auto-exposure-hist.wgsl KEEPS_DETAIL and BODY_SHOWN
-const [KEEPS_DETAIL, BODY_SHOWN] = [1.7, .5];
+const [KEEPS_DETAIL, BODY_SHOWN] = [1.7, .42];
 
 const starsAt = (um: number) => frequencyWeight(um, STARS_K) / frequencyWeight(R_UM, STARS_K);
 function weightOnStars(obs: ObsState): number {

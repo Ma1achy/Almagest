@@ -7,7 +7,7 @@ import { unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
 import { volumeTiles, type VolumeSpace } from '../../../../../src/engine/render/volume/march';
-import { cloudBoxBounds, packCloudVolume, type CloudSheetInput } from '../../../../../src/engine/render/volume/clouds/records';
+import { cloudBoxBounds, packCloudVolume, type CloudSheetInput } from './laid-clouds';
 import { cloudMarchCode, cloudSweepCode } from '../../../../../src/engine/render/volume/clouds/volume';
 import { packRemnantVolume, remnantVolumeCode } from '../../../../../src/engine/render/volume/march/remnant';
 import { transport, transportProgram } from '../../../../../src/kinds/land/planet/living/air/transport';

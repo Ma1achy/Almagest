@@ -115,7 +115,7 @@ it('routes tools to index.html and opens the page in twin mode', async () => {
     async goto(url) { visited.push(url); },
     url: () => visited.at(-1) ?? 'http://127.0.0.1:1/',
     async waitForFunction() {},
-    async evaluate() { return { at: { build: 'b', settings: { engine: 'bare' } }, value: {} }; },
+    async evaluate(_, words) { return !!words && { at: { build: 'b', settings: { engine: 'bare' } }, value: {} }; },
   };
   await published(fakePage, 'http://127.0.0.1:1/', { seed: '42' }, () => {});
   expect(visited).toEqual(['http://127.0.0.1:1/index.html?menu=0&seed=42']);

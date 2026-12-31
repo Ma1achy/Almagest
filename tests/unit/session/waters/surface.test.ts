@@ -120,20 +120,23 @@ it('attaches to the ground and opens every visible body independently at the pic
   expect(world.faults).toEqual([]);
 });
 
-it('keeps the coarse water beneath a ready fine tile in the same body only', () => {
+it('keeps the coarse water beneath its four finer tiles once all are ready, in the same body only', () => {
   const sample = valueOf(calm.at({ dir: [1, 0, 0] }, 0n));
-  const coarse = pageAt(), fine = {
-    ...pageAt(bathymetry, { ...tile, level: tile.level + 1, i: 2 * tile.i, j: 2 * tile.j }),
-    above: tile,
-  };
+  const coarse = pageAt();
   const first = { address: 'coarse', body: 'A1', page: coarse, frame: at.frame,
     tile: valueOf(waterTile(coarse, { at: () => succeeded(sample) })) };
-  const second = { ...first, address: 'fine', page: fine, tile: valueOf(waterTile(fine, { at: () => succeeded(sample) })) };
-  const layers = lowerWater([first, second, { ...first, body: 'A2' }], slots => new Underlay(slots));
+  const finer = [0, 1, 2, 3].map(q => {
+    const page = { ...pageAt(bathymetry, { ...tile, level: tile.level + 1, i: 2 * tile.i + (q & 1), j: 2 * tile.j + (q >> 1) }), above: tile };
+    return { ...first, address: 'fine ' + q, page, tile: valueOf(waterTile(page, { at: () => succeeded(sample) })) };
+  });
+  const other = { ...first, body: 'A2' };
+  const layers = lowerWater([first, other, ...finer], slots => new Underlay(slots));
   const low = layers.mesh(0, first.tile.pointsM);
   expect(len(low[0]!)).toBeLessThan(len(first.tile.pointsM[0]!));
-  expect(layers.mesh(1, second.tile.pointsM)).toBe(second.tile.pointsM);
-  expect(layers.mesh(2, first.tile.pointsM)).toBe(first.tile.pointsM);
+  expect(layers.mesh(1, first.tile.pointsM)).toBe(first.tile.pointsM);
+  finer.forEach((item, k) => expect(layers.mesh(2 + k, item.tile.pointsM)).toBe(item.tile.pointsM));
+  const early = lowerWater([first, other, ...finer.slice(1)], slots => new Underlay(slots));
+  expect(early.mesh(0, first.tile.pointsM)).toBe(first.tile.pointsM);
 });
 
 it('reads shared incident light at the moving surface and transmits only the visible share', () => {

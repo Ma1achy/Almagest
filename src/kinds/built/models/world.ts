@@ -10,7 +10,7 @@ import { PIECE_ROW, ROUND, ROW, bandOf, fixedOf, roundWords, spotValues, type Ma
 import { lineAt, site } from '../../../engine/simulate/nods/stand';
 import { standing } from '../../../core/physics/frames/stand';
 
-const CELLS = [10, 25, 60, 150, 400, 1000, 0] as const, FINEST = 6000;
+export const CELLS = [10, 25, 60, 150, 400, 1000, 0] as const, FINEST = 6000;
 const offOf = (t: MadeThing, l: number) => t.sizeM * t.spanM / (CELLS[l] || FINEST);
 const keys = new Map<string, object>(), ofRun = (t: MadeThing) => { const k = `${t.line}|${t.run.shape}|${t.run.from}`; return keys.get(k) ?? keys.set(k, { line: t.line, shape: t.run.shape, from: t.run.from, to: t.run.to, spanM: t.spanM, ...t.run.shape === ROUND && { low: t.run.low, high: t.run.high } }).get(k)!; };
 interface Asked { line: string; shape: number; from: number; to: number; spanM: number; low?: Vector3; high?: Vector3 }

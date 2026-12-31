@@ -15,7 +15,7 @@ export const OLD_FILMS = {
   'planet-lava': { mix: [[.93, .035, .035], [.035, .93, .035], [.014, .035, .951]], power: 0, curve: { ...ACES, gain: .82, wide: true }, card: 1 },
   // source: cloud/planet-geology (optics.rs, view.rs)
   'planet-geology': { mix: PLAIN, power: 0, curve: { gain: 1.05, a: 1.506, b: .06, c: 1.458, d: .59, e: .1 }, card: 1 },
-  // source: cloud/disc-volume-4 disc-volume/develop.py `curve` and shots.py TONE, the couplers of a colour film deepen orange and leave white white; `high` at 8 puts the brightest hundredth of the light so many times over white, so that blazing parts burn out as in a photograph of a fire
-  'disc-volume': { mix: [[1, 0, 0], [-.12, 1.12, 0], [-.05, 0, 1.05]], power: 0, curve: { ...ACES, gain: .72 }, card: 1/Math.PI, meter: { key: 12, share: .99 } },
+  // source: cloud/disc-volume-4 disc-volume/develop.py `curve` and shots.py TONE, each layer goes through n^1.2 / (n^1.2 + 0.582), here within a tenth, and the couplers deepen orange and leave white white; `high` at 8 puts the brightest hundredth of the light so many times over white, so that blazing parts burn out as in a photograph of a fire
+  'disc-volume': { mix: [[1, 0, 0], [-.31, 1.31, 0], [-.134, 0, 1.134]], power: 0, curve: { a: 1, b: .0203, c: .9604, d: .6834, e: .0397, gain: 1 }, card: 1, meter: { key: 8, share: .99 } },
 } as const satisfies Record<string, OldFilm>;
 export type OldFilmId = keyof typeof OLD_FILMS;

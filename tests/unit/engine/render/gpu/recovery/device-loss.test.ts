@@ -104,6 +104,8 @@ it('selects compatible features and limits and caps canvas allocations', () => {
   const all = recording<GPUAdapter>({ ...a, features: new Set(['timestamp-query', 'float32-blendable']) }), none = recording<GPUAdapter>({ ...a, features: new Set() });
   expect([0, 1, 2].map(t => plan(all, t).descriptor.requiredFeatures)).toEqual([['timestamp-query', 'float32-blendable'], ['timestamp-query'], ['timestamp-query']]);
   expect(plan(none, 1).descriptor.requiredFeatures).toEqual([]);
+  const large = recording<GPUAdapter>({ ...a, limits: { ...adapter.limits, maxStorageBufferBindingSize: 2 ** 32, maxBufferSize: 2 ** 32 } as never });
+  expect([0, 1].map(tier => plan(large, tier).descriptor.requiredLimits.maxStorageBufferBindingSize)).toEqual([512 << 20, 128 << 20]);
   Object.assign(adapter, {isFallbackAdapter:true});
   expect(plan(a, 0).tier).toBe(0);
   Object.assign(adapter.limits,{maxStorageBufferBindingSize: 48 << 20});

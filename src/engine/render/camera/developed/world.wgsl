@@ -19,7 +19,7 @@ fn curved_film(rgb: vec3f, look: LookUniform) -> vec3f {
   let wide = look.curve_.z > 0.5;
   var c = film_inside(rgb);
   if (wide) { c = max(mat3x3f(0.627404, 0.069097, 0.016391, 0.329283, 0.91954, 0.088013, 0.043313, 0.011362, 0.895595) * rgb, vec3f(0.0)); }
-  let x = look.curve_.y * vec3f(dot(look.mix0.xyz, c), dot(look.mix1.xyz, c), dot(look.mix2.xyz, c));
+  let x = max(look.curve_.y * vec3f(dot(look.mix0.xyz, c), dot(look.mix1.xyz, c), dot(look.mix2.xyz, c)), vec3f(0.0));
   let y = clamp(x * (look.curve.x * x + look.curve.y) / (x * (look.curve.z * x + look.curve.w) + look.curve_.x), vec3f(0.0), vec3f(1.0));
   if (!wide) { return y; }
   return film_inside(mat3x3f(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187) * y);
@@ -28,6 +28,15 @@ fn curved_film(rgb: vec3f, look: LookUniform) -> vec3f {
 fn film_developed(rgb: vec3f, look: LookUniform) -> vec3f {
   if (look.curve_.y > 0.0) { return curved_film(rgb, look); }
   return old_film(rgb, look);
+}
+
+// source: OURS, a shoulder that puts light `held` times over the highlights' place back into it, by a power of its brightness above the body's place; auto-exposure-hist.wgsl KEEPS_DETAIL and BODY_SHOWN
+fn film_held(light: vec3f, held: f32) -> vec3f {
+  if (!(held > 1.0)) { return light; }
+  let room = log2(1.7 / 0.42);
+  let given = log2(held) / (room + log2(held));
+  let over = max(light.r, max(light.g, light.b)) / 0.42;
+  return light * pow(1.0 + over * over, -0.5 * given);
 }
 
 fn film_level(white: f32, lit: f32, look: LookUniform) -> f32 {

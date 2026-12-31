@@ -309,7 +309,7 @@ export class BareRenderer {
     if (picture || litMode) request.picture = true;
     if (debug.fields || picture || litMode) request.seed = visit.obs?.universeSeed;
     if (this.host.picture.needs('points') || litMode) request.litStars = true;
-    if (litMode) request.pictureBands = this.host.light.bands;
+    if (litMode) { request.pictureBands = this.host.light.bands; request.volumeBytes = this.host.volumeBytes; }
     if (jobTimes.log) request.profile = true;
     if (this.measure) request.measure = true;
     if (this.wake) request.wake = true;

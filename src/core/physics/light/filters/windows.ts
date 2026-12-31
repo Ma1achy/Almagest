@@ -8,8 +8,6 @@ export interface FilterWindow { readonly band: SpectralBand; readonly weight: nu
 
 const TILES = 24;
 export const LINE_LN = .001;
-// source: OURS, the light beside a line is read this far from it, clear of its neighbours
-const BESIDE_LN = .004;
 const LEAST = 1e-3;
 // source: NIST ASD, the bright lines of ionised gas, micrometres in air
 const LINES_UM = [.43405, .43632, .46857, .48613, .49589, .50068, .58757, .63003, .65480, .65628, .65835, .67164, .67308] as const;
@@ -19,7 +17,10 @@ function windowAt(um: number, ln: number): SpectralBand {
   return made.ok ? made.value : broken('No band at ' + um + ' um');
 }
 
-const LINES = LINES_UM.map(rest => [rest, windowAt(rest, LINE_LN), [-1, 1].map(side => windowAt(rest * Math.exp(side * BESIDE_LN), LINE_LN))] as const);
+// source: OURS, the continuum of a line is the mean of its two sides, clear of every line above: 79 angstroms from H alpha, and [N II] and [S II] keep to their own
+const BESIDE_LN = .012;
+const besideOf = (rest: number) => [-1, 1].map(side => { const um = rest * Math.exp(side * BESIDE_LN); return { um, band: windowAt(um, LINE_LN) }; });
+const LINES = LINES_UM.map(rest => [rest, windowAt(rest, LINE_LN), besideOf(rest)] as const);
 // source: AB magnitudes, one nanomaggie of even light through a filter
 const evenHz = (windows: readonly FilterWindow[]) => windows.reduce((sum, { band, weight, line }) => sum + (line ? 0 : weight * bandWidthHz(band)), 0);
 
@@ -31,7 +32,7 @@ export function mixedWindows(id: string, share: number, linesOnly: boolean, z = 
   if (!linesOnly) return windows.map(window => ({ ...window, weight: window.weight * even }));
   return LINES.flatMap(([rest, band, beside]) => {
     const weight = lineFilterWeight(id, rest, z) * rest * (1 + z) * even;
-    return weight > 0 ? [{ band, weight, line: true }, ...beside.map(at => ({ band: at, weight: -weight / 2, line: true }))] : [];
+    return weight > 0 ? [{ band, weight, line: true }, ...beside.map(({ um, band: side }) => ({ band: side, weight: -weight / beside.length * um / rest, line: true }))] : [];
   });
 }
 

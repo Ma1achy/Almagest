@@ -65,11 +65,11 @@ pub fn craters(x: f64, y: f64, big: f64, small: f64, s: u32, much: f64) -> f64 {
                 }
                 let (cx, cy) = ((i + a) as f64 + r.u(), (j + b) as f64 + r.u());
                 let rad = 0.16 + 0.22 * r.u();
-                let old = r.u().powf(0.6);
                 let q = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt() / rad;
                 if q > 2.2 {
                     continue;
                 }
+                let old = r.u().powf(0.6);
                 let dep = 0.40 * rad * d * 1.6 * (1.0 - 0.88 * old);
                 let edge = 1.0 + 0.10 * noise(v(px * 9.0, py * 9.0, 0.5), s);
                 let q = q * edge;

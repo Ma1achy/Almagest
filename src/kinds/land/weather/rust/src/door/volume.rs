@@ -145,6 +145,25 @@ pub extern "C" fn vox_clear() -> i32 {
 }
 
 #[no_mangle]
+pub extern "C" fn storm_seeds(cx: f64, cy: f64, cz: f64, reach_km: f64) -> i32 {
+    make_storm_seeds(unit([cx, cy, cz]), reach_km).map_or_else(|f| f as i32, |()| 0)
+}
+fn make_storm_seeds(c: V, reach_km: f64) -> Result<(), Fault> {
+    let s = now();
+    let k = s.sky.as_mut().ok_or(Fault::MissingInput)?;
+    let hold = crate::grow::Hold { c, r: k.r, near: 0.0, far: reach_km, least: 0.0 };
+    let was = k.hold.take();
+    let seeds = k.gather(&hold);
+    k.hold = was;
+    s.out = seeds
+        .iter()
+        .filter(|seed| seed.kind == 1)
+        .flat_map(|seed| [seed.d[0] as f32, seed.d[1] as f32, seed.d[2] as f32, seed.rad, seed.base, seed.top])
+        .collect();
+    Ok(())
+}
+
+#[no_mangle]
 pub extern "C" fn vox_grow(
     cx: f64,
     cy: f64,
@@ -176,7 +195,9 @@ fn make_vox_grow(
         return Err(Fault::InvalidRecord);
     }
     let h = crate::grow::Hold { c, r: k.r, near: near_km, far: far_km, least: least_km };
+    let was = k.hold.take();
     let mut seeds = k.gather(&h);
+    k.hold = was;
     if storms_only {
         seeds.retain(|sd| dot(sd.d, h.c).clamp(-1.0, 1.0).acos() * k.r < h.far && sd.kind > 0);
     } else {

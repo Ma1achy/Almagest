@@ -8,6 +8,7 @@ export function groundPrograms() {
   const stages: Record<string, string> = {};
   for (const target of ['soil', 'triangles'] as const) stages['ground-far-' + target] = surfaceHitCode(ground, undefined, target);
   stages['ground-light'] = groundSkyCode();
+  stages['ground-distant'] = surfaceGeometryCode(ground, 'distant');
   stages['ground-flat'] = surfaceGeometryCode(ground, 'flat');
   for (const stage of solidStages) stages['ground-' + stage] = surfaceGeometryCode(ground, stage);
   for (const { id } of FAMILIES) {

@@ -25,9 +25,6 @@ function shineOf(scene: BodyScene, bands: Bands): [number, number, number] | nul
   if (!hottest) return null;
   return [0, 1, 2].map(c => SHINE_ROOM * bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(hottest, um, bands.z), 0)) as [number, number, number];
 }
-// source: OURS, fitted to the originals: the face of the Sun is developed brighter than a deck of 1200 K, as in stars-close approach-3 beside stars-look-3 brown
-const SHINE_KEY = { from: 1e3 as CandelaPerM2, power: 1 / 40 };
-const shineKey = (scene: BodyScene) => Math.max(1, luminance(Math.max(...scene.spheres.filter(shines).map(({ temperatureK }) => temperatureK))) / SHINE_KEY.from) ** SHINE_KEY.power;
 const fireIn = (scene: BodyScene) => scene.spheres.find(({ hole }) => hole)?.hole?.disc.state;
 // source: cloud/disc-volume-4 disc-volume/shots.py TONES, the thick disc is developed at 2.3 where the others are at 8
 const THICK_KEY = 2.3 / 8;
@@ -58,10 +55,10 @@ export function worldMeter(scene: BodyScene | null, look: Look | undefined, band
   const even = look.even ? 2 : 0,
     fixed = scene && seenIn(scene) === 'world' ? scene.greyAt !== undefined ? scene.greyAt / .18 / cardLight(scene) : scene.exposed !== undefined ? 1 / (film.card * 2 ** scene.exposed) : null : null;
   if (fixed !== null) return [light, fixed, gain, 4 + even];
-  if (!shining && !scene?.film && scene?.share === undefined && film === OLD_FILMS['planet-surfaces']) return [light, 1, gain, 8 + even];
   const state = scene && shining ? fireIn(scene) : undefined;
+  if (!state && !scene?.film && scene?.share === undefined && film === OLD_FILMS['planet-surfaces']) return [light, 1, gain, 8 + even];
   const { key, share, all }: NonNullable<OldFilm['meter']> = film.meter ?? OLD_FILMS['planet-surfaces'].meter;
-  return [light, scene?.share ?? share, key * gain * (state ? state === 'thick' ? THICK_KEY : 1 : scene && shining ? shineKey(scene) : 1), even + Number(!all)];
+  return [light, scene?.share ?? share, key * gain * (state === 'thick' ? THICK_KEY : 1), even + Number(!all)];
 }
 export function cardLight(scene: BodyScene): CandelaPerM2 {
   const world = scene.spheres.find(s => s.albedo !== undefined)!; let t = 0;

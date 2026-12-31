@@ -1,6 +1,6 @@
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { whole } from '../../../../../core/math/det';
-import { FIELD_SIDE, coverOf, packCoverShares, packFields, pageRelief, type TexelFields } from '../../../../../engine/render/ground/relief';
+import { FIELD_SIDE, coverOf, packCoverShares, packFields, pageRelief, toneCode, toneOf, type TexelFields } from '../../../../../engine/render/ground/relief';
 import { listOf, matter, sheet, type Matter, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { PAINT_UM } from '../../../../../makers/land/planet-sites/land/paint';
 import { siteGrid } from '../../../../../makers/land/planet-sites/made/site-grid';
@@ -9,8 +9,9 @@ import { recordedSite, type SiteMaker } from '../../../../../makers/land/terrain
 import type { TileAt } from '../../../../../universe/address/place-key';
 import { paintSoils, type Patch } from '../ground/patch';
 import { steep } from './index';
+import { soilsSend } from './tone';
 
-interface Fine { height: Float32Array; cover: Uint32Array; fields: TexelFields[] }
+interface Fine { height: Float32Array; cover: Uint32Array; tone: Uint8Array; fields: TexelFields[] }
 // source: OURS, a sixth of a page between two pauses, 10 to 25 ms on the test Mac under load
 const BAND = 12;
 
@@ -18,7 +19,7 @@ function* worldTexels(world: World, { face, level, i, j }: TileAt, middleM: numb
   const texel = texelM(world.radiusM, level), width = STORE + 2, names = listOf(world);
   const x0 = i * CELLS - 2, y0 = j * CELLS - 2;
   const frost = world.minerals?.frost;
-  const height = new Float32Array(2 * STORE * STORE), cover = new Uint32Array(STORE * STORE), fields: TexelFields[] = [];
+  const height = new Float32Array(2 * STORE * STORE), cover = new Uint32Array(STORE * STORE), tone = new Uint8Array(STORE * STORE), fields: TexelFields[] = [], sent = soilsSend(names);
   const soil: Matter = { share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0] };
   for (let first = 0; first < STORE; first += BAND) {
     yield;
@@ -38,9 +39,10 @@ function* worldTexels(world: World, { face, level, i, j }: TileAt, middleM: numb
       const a = x - 2, b = first + y - 2;
       if (a >= 0 && b >= 0 && a <= CELLS && b <= CELLS && !(a & 1 | b & 1)) fields.push({ slopeVariance: page.lost[at]!, wet: soil.wet ?? 0, pebbles: soil.cover[3], water });
       cover[texelAt] = packCoverShares(soil.share);
+      tone[texelAt] = toneCode(cover[texelAt]!, soil.share, sent);
     }
   }
-  return { height, cover, fields };
+  return { height, cover, tone, fields };
 }
 
 // source: OURS, four octaves under a texel, where rock and rubble of the designs have most of their slopes
@@ -78,10 +80,11 @@ export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Pa
   const ground = design && recordedSite(design.site, PAINT_UM);
   const middleM = (patch.lowM + patch.highM) / 2;
   if (!world.made) {
-    const { height, cover, fields } = yield* worldTexels(world, tile, middleM);
+    const { height, cover, tone, fields } = yield* worldTexels(world, tile, middleM);
     const relief = patch.relief = pageRelief({ height }, side, texelM(world.radiusM, level));
     fields.forEach((field, n) => packFields(relief, n % FIELD_SIDE, Math.floor(n / FIELD_SIDE), field));
     coverOf(patch.relief).set(cover);
+    toneOf(patch.relief).set(tone);
     return patch;
   }
   const x = i * CELLS - 1, y = j * CELLS - 1;

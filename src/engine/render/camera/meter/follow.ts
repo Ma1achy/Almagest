@@ -12,7 +12,7 @@ export const PICTURE_EASE_S: Seconds = 0.6;
 const near = (now: number, aim: number) => now === aim || Math.abs(now - aim) <= THERE * Math.max(Math.abs(aim), THERE);
 
 // source: auto-exposure-hist.wgsl, the words in use and the words of the last reading
-export const FOLLOWED: readonly (readonly [now: number, aim: number])[] = [[5, 13], [6, 14], [7, 15], [144, 145], [146, 147], [148, 149], [150, 151], [152, 153]];
+export const FOLLOWED: readonly (readonly [now: number, aim: number])[] = [[5, 13], [6, 14], [7, 15], [144, 145], [146, 147], [148, 149], [150, 151], [152, 153], [154, 155]];
 
 export class Follow {
   private nowS = 0;

@@ -1,0 +1,21 @@
+import { expect, it } from 'vitest';
+import type { Vector3 } from '../../../../../src/core/math/vec';
+import type { Sight } from '../../../../../src/engine/render/picture/projection';
+import { laidIn, meanLight, whiteOf } from '../../../../../src/kinds/cosmos/black-hole/picture/sky-exposure';
+
+const sight = { eye: [0, 0, 0], camera: (v: Vector3): Vector3 => v } as unknown as Sight, view = { width: 100, height: 60, focalPx: 80 };
+const star = (x: number, z: number) => { const row = new Float32Array(12); row.set([x, 0, z, 0, 2, 2, 2, 0, 1, 0, 0, .1]); return [...row]; };
+const batch = { count: 3, data: Float32Array.from([...star(1, 10), ...star(-2, 10), ...star(1, -10)]), hasOpaque: false, generalCandidates: 0 };
+
+it('lays the stars in with their mean light 7.6 stops under middle grey, and leaves them alone where no disc shows', () => {
+  const white = 1e6, sky = laidIn([batch], view, white, 1, () => sight);
+  expect(meanLight(sky, view, () => sight) / (.18 * 2 ** -7.6 * white)).toBeCloseTo(1, 4);
+  expect(laidIn([batch], view, white, 0, () => sight)[0]).toBe(batch);
+  expect(laidIn([batch], view, 1e-12, 1, () => sight)[0]).toBe(batch);
+});
+
+it('takes white from the brightest hundredth of the disc', () => {
+  const data = new Float32Array(16 * 1000);
+  for (let i = 0; i < 1000; i++) data[16 * i + 5] = i < 985 ? 1 : 80;
+  expect(whiteOf({ width: 100, height: 10, data })).toBe(10);
+});
