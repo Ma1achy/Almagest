@@ -5,6 +5,7 @@ import builtWgsl from './built.wgsl?raw';
 import stuffWgsl from './stuff.wgsl?raw';
 import seaWgsl from './sea.wgsl?raw';
 import isleWgsl from './isle.wgsl?raw';
+import reefWgsl from './reef.wgsl?raw';
 import seabedWgsl from './seabed.wgsl?raw';
 import smallWgsl from './small.wgsl?raw';
 
@@ -23,5 +24,6 @@ ${stuffWgsl}
 ${seaWgsl}
 ${isleWgsl}
 ${seabedWgsl}
+${reefWgsl}
 ${frontWgsl}\n${smallWgsl}
 ${builtWgsl}`;

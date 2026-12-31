@@ -16,6 +16,8 @@ import { item } from '../../engine/simulate/things/laid-kind';
 import { seaLife } from '../../kinds/life/sea-life/world';
 import { readHabitatFromFaces, type SeaHabitat } from '../../makers/life/reef/habitat';
 import { occupants } from '../../makers/life/reef/occupants';
+import { isReef } from '../../makers/life/alien-seas/places';
+import { type Colonies, reefPlace, type ReefPlace } from '../../makers/life/reef/places';
 import { KELP_RECORD } from '../../makers/life/reef/records';
 import { SCHOOL_RADIUS_M } from '../../makers/life/reef/schools';
 import { reefJobs, type ReefRequest } from '../../makers/life/reef/standing';
@@ -26,9 +28,13 @@ import type { Waters } from '../../makers/land/waters/gives';
 import type { Answer, AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import { sayFault } from '../plug/register';
+import { designNamed } from '../worlds/design';
+import { each } from '../../core/math/geometry/components';
+import { direction as directionOf } from '../../core/math/geometry/cube';
 
 interface Bed extends Cell { frame?: Frame }
 interface SiteCell extends Cell {
+  garden?: ReefPlace;
   frame: Frame;
   site: Site;
   asked: PlaceAsked;
@@ -74,6 +80,13 @@ function wetNodes(page: GroundSamples, waters: Waters, level: number): Answer<re
   return succeeded(wet);
 }
 
+// source: ESTIMATE, the farthest colony of any reef view of scenes.ts
+const GARDEN_REACH_M = 45;
+function gardenOf(galaxy: string, body: string) {
+  const place = designNamed(galaxy)?.scene.spheres.find(({ id }) => id === body)?.land?.place;
+  return place?.sea && isReef(place.sea) ? { name: place.sea, direction: directionOf(...place.at) } : undefined;
+}
+
 export function reefWorld(host: WorldHost): OpenWorld {
   const seas = new Map<string, Sea>();
   const opening = new Set<string>();
@@ -94,6 +107,7 @@ export function reefWorld(host: WorldHost): OpenWorld {
     }), 'Waters at ' + asked.address);
     return sea;
   }
+  const planted = new Set<string>();
   const growing = new Map<string, Growth>();
   function grow(request: ReefRequest) {
     const key = jobKey(reefJobs, 'grow', request);
@@ -110,6 +124,18 @@ export function reefWorld(host: WorldHost): OpenWorld {
       if (growing.get(key) === entry) host.wake();
     }), 'Growing sea life');
   }
+  const settling = new Map<ReefPlace, Answer<readonly Colonies[]> | 'asked'>();
+  function coloniesOf(place: ReefPlace) {
+    const known = settling.get(place);
+    if (known) return known === 'asked' ? undefined : known;
+    settling.set(place, 'asked');
+    heard(attemptAsync(() => work().request<readonly Colonies[]>(reefJobs, 'settle', { place }, 'screen'),
+      (why): AnswerFault => ({ kind: 'not-loaded', face: 'life', why: String(why) })).then(result => {
+      settling.set(place, result);
+      host.wake();
+    }), 'Settling ' + place);
+    return undefined;
+  }
   const readings = new Map<string, Reading>();
   const faults = new Set<string>();
   const level: WorldLevel<SiteCell, Bed> = {
@@ -117,12 +143,21 @@ export function reefWorld(host: WorldHost): OpenWorld {
       const page = parent.picturePage?.();
       if (!page || !parent.frame || !parent.pictureKey) return;
       const { level } = page.tile;
-      const siteLevel = cellLevel(page.radiusM, KELP_RECORD.spacingM);
-      if (level + Math.log2(GROUND_SIDE) !== siteLevel) return;
       const parts = placeParts(parent.pictureKey);
       if (!parts.ok || !parts.value.body) return;
       const { galaxy, star, body } = parts.value;
       const asked = { address: placeKey({ galaxy, star, body }), moment: eye.time };
+      const garden = gardenOf(galaxy, body);
+      if (garden) {
+        if (planted.has(asked.address)) return;
+        planted.add(asked.address);
+        const { name, direction } = garden, { at } = siteOf(page, 0, level);
+        yield { address: placeKey({ galaxy, star, body, thing: 'reef' }), garden: name, site: { frame: parent.frame.id, level, at }, frame: parent.frame, asked,
+          direction, radiusM: page.radiusM, extent: { distanceM: 0, radiusM: GARDEN_REACH_M, errorM: 0 } };
+        return;
+      }
+      const siteLevel = cellLevel(page.radiusM, KELP_RECORD.spacingM);
+      if (level + Math.log2(GROUND_SIDE) !== siteLevel) return;
       const sea = seaOf(asked);
       if (!sea.waters) { opening.add(asked.address); return; }
       if (!sea.waters.ok) {
@@ -144,7 +179,26 @@ export function reefWorld(host: WorldHost): OpenWorld {
     },
     size: cell => cell.extent,
     children: () => [],
-    flat({ address, site, frame, asked, direction, radiusM, extent }, eye, out) {
+    flat({ address, garden, site, frame, asked, direction, radiusM, extent }, eye, out) {
+      if (garden) {
+        const { patch: { habitat } } = reefPlace(garden), place = { frame: frame.id, offset: scale(direction, radiusM / (frame.unitPc * 1000 / PC_PER_KM)), turn: standing(direction) };
+        const settled = coloniesOf(garden);
+        if (!settled) return [address];
+        if (!settled.ok) { faults.add(address + ' ' + sayFault(settled.error)); return; }
+        const items = [];
+        let waiting = false;
+        for (const { form, stands } of settled.value) {
+          const made = grow({ form, incidentByBandWm2: habitat.bandIrradianceWm2 });
+          if (!made) { waiting = true; continue; }
+          if (!made.ok) { faults.add(address + ' ' + sayFault(made.error)); continue; }
+          for (const { shape, copies } of made.value) items.push(item(items.length, place, { shape,
+            copies: stands.flatMap(({ matrix, tint }) => copies.map(copy => ({ m: mul(matrix, [...copy.m]), tint: each(i => copy.tint[i]! * tint[i]!) }))) }));
+        }
+        const index = new ItemIndex();
+        index.put(site, seaLife, items);
+        out.standing.push(...index.all());
+        return waiting ? [address] : undefined;
+      }
       let reading = readings.get(address);
       if (!reading) {
         const entry: Reading = { used: true, asked };
@@ -204,6 +258,7 @@ export function reefWorld(host: WorldHost): OpenWorld {
     begin(request) {
       faults.clear();
       opening.clear();
+      planted.clear();
       for (const [key, sea] of seas) {
         if (!sea.used || sea.asked.moment !== request.time) seas.delete(key);
         sea.used = false;

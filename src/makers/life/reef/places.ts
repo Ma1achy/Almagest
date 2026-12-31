@@ -1,6 +1,10 @@
 import type { LaidScene } from '../../shared/laid/scene';
 import { sub, unit } from '../flora/growth/kit';
-import { buildReefPicture } from './picture';
+import { type Affine, type Vector3 } from '../flora/growth/kit';
+import { coverAtSpot, habitatOrganisms, levelOfColony, settlePatch } from './habitat';
+import { buildReefPicture, wantOver } from './picture';
+import { colonyStand } from './stand';
+import type { ReefForm } from './standing';
 import { PROOF_WORLDS } from './sea-worlds';
 import { reefView, type ReefView, type ReferenceViewName } from './views';
 
@@ -22,10 +26,39 @@ export function reefPlaceScene(name: ReefPlace): LaidScene {
   const known = scenes.get(name);
   if (known) return known;
   const { patch, want, picture } = reefPlace(name);
-  const { surfaces } = buildReefPicture(patch, want, picture);
+  const { surfaces } = buildReefPicture(patch, want, { ...picture, includeColonies: false });
   scenes.clear();
   scenes.set(name, surfaces);
   return surfaces;
+}
+
+export interface Colonies {
+  readonly form: ReefForm;
+  readonly stands: { readonly matrix: Affine; readonly tint: Vector3 }[];
+  readonly nearestM: number;
+}
+
+// source: legacy reef-life/zone.ts levelOf, the forms finer than this are cups as shapes; coarser ones are cut from it by the engine at its own error
+const FINEST_SHARED = 2;
+const colonies = new Map<ReefPlace, readonly Colonies[]>();
+export function reefPlaceColonies(name: ReefPlace): readonly Colonies[] {
+  const known = colonies.get(name);
+  if (known) return known;
+  const { patch, want: asked, picture } = reefPlace(name), { habitat, swell } = patch;
+  const organisms = habitatOrganisms(habitat), cover = coverAtSpot(habitat, organisms), want = wantOver(cover, asked, picture.coverScale);
+  const grows = cover.community !== 'hydrothermal-vent' && cover.community !== 'pelagic-drifters';
+  const by = new Map<string, Colonies & { nearestM: number }>();
+  for (const colony of grows ? settlePatch(patch, want, organisms) : []) {
+    const fine = Math.max(picture.minColonyLevel ?? 0, levelOfColony(colony, want)), level = Math.min(fine, FINEST_SHARED);
+    const { order, baseKey, matrix, tint } = colonyStand(colony, { habitat, swell, timeS: 0, fine, maxVariants: picture.maxShapesPerKind ?? 2 });
+    const key = baseKey + '/' + level, awayM = Math.hypot(...sub(colony.p, want.eye));
+    const same = by.get(key);
+    if (!same) by.set(key, { form: { colony: { ...order, level } }, stands: [{ matrix, tint }], nearestM: awayM });
+    else { same.stands.push({ matrix, tint }); same.nearestM = Math.min(same.nearestM, awayM); }
+  }
+  const all = [...by.values()].sort((a, b) => a.nearestM - b.nearestM);
+  colonies.set(name, all);
+  return all;
 }
 
 // source: ESTIMATE, the sheet of the bed in the scene lies on this ground and its mesh is coarser than the relief, so the ground keeps under it
