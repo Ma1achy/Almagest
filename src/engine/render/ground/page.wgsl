@@ -292,6 +292,12 @@ const FIRST_TURN = 0.025;
 const NEXT_TURN = 0.15;
 // source: OURS, down to here a texel is an 8000th of the radius or wider, and 24 bits tell a place in it to a thousandth
 const GLOBE_LEVELS = 8u;
+// source: OURS, a page beside may know the same edge a little higher; ground is no shade to a ray that left it less than two texels ago
+fn overNeighbour(page: u32, uv: vec2f, heightM: f32, texels: f32) -> f32 {
+  let relief = pages[page].relief;
+  if (texels > 2.0 || relief == 0u) { return heightM; }
+  return max(heightM, pages[page].shell.z + pageHeightM(relief - 1u, uv) + PAGE_LIFT * reliefPages[relief - 1u].bounds.w);
+}
 fn pageShadow(sun: vec3f, start: u32) -> f32 {
   if (!pagePlace.met) { return 1.0; }
   let direction = inBasis(pagePlace.basis, sun);
@@ -336,6 +342,7 @@ fn pageShadow(sun: vec3f, start: u32) -> f32 {
       uv = uvOver(page, here);
       let way = (toward * cos(turn) - up * sin(turn)) * (level / radiusM);
       along = vec2f(dot(way, over[0]), dot(way, over[1]));
+      heightM = overNeighbour(page, uv, heightM, s * length(along));
       continue;
     }
     if (widthM < spanM) { continue; }
@@ -344,6 +351,7 @@ fn pageShadow(sun: vec3f, start: u32) -> f32 {
     page = next.page;
     uv = clamp(next.uv, vec2f(0.0), vec2f(RELIEF_CELLS));
     along *= next.wider;
+    heightM = overNeighbour(page, uv, heightM, s * length(along));
   }
   // source: beyond the ground at hand a ray that still falls is hidden if it passes under the ball
   let falls = elevation < 0.0 && s * level / radiusM < -elevation;
