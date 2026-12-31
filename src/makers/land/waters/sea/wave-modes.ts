@@ -316,14 +316,15 @@ export function buildWaveModes(spec: {
       ? clamp(1 / Math.sqrt(Math.max(0.22, Math.tanh(kd) * (1 + (2 * kd) / Math.max(Math.sinh(2 * kd), 1e-5)))), 0.9, 1.65)
       : 1;
     const resWeight = smooth(1.2, 3.2, wavelengthM / footprintM);
-    const omega0 = dispersionOmegaRadS(deepState, k);
-    const periodS0 = omega0 > 1e-6 ? (2 * Math.PI) / omega0 : 1e6;
 
     for (let ia = 0; ia < ANGLE_BINS; ia++) {
       const fracAngle = dirSamples[ia]! * scaleNorm;
       const modeSlopeVar = bVal * dLnK * fracAngle * envSq;
-      const modeHeightVar = (modeSlopeVar / (k * k)) * shoaling * shoaling;
-      addRay(k, (ia + rotation) * dTheta, modeHeightVar, modeSlopeVar, resWeight, omega0, periodS0, ik * 32 + ia + 1);
+      // source: OURS, each way of a band has a length of its own in it, so that the sum repeats nowhere
+      const own = k * Math.exp((unitRandom(ik, ia, 7, spec.seed) - 0.5) * dLnK);
+      const omega = dispersionOmegaRadS(deepState, own);
+      addRay(own, (ia + rotation) * dTheta, (modeSlopeVar / (own * own)) * shoaling * shoaling, modeSlopeVar, resWeight,
+        omega, omega > 1e-6 ? (2 * Math.PI) / omega : 1e6, ik * 32 + ia + 1);
     }
   }
 
