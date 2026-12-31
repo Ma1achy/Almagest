@@ -1,4 +1,6 @@
-struct PageRay { row: u32, share: f32, uv: vec2f, along: vec2f, heightM: f32, climb: f32 }
+// gone: one bit for each quarter of the page that a finer page stands on, where this one has no ground
+struct PageRay { row: u32, share: f32, uv: vec2f, along: vec2f, heightM: f32, climb: f32, gone: u32 }
+fn pageQuarter(at: vec2f) -> u32 { let half = vec2u(step(vec2f(0.5), at)); return half.x + 2u * half.y; }
 
 fn pageNodeM(row: u32, cell: vec2u) -> f32 { return reliefPages[row].offsetsM[(cell.y + 1u) * RELIEF_STORE + cell.x + 1u]; }
 
@@ -30,7 +32,8 @@ fn meetPage(r: PageRay, reachM: f32) -> f32 {
     let blockOut = max((vec2f(tile) * RELIEF_BLOCK + ahead * RELIEF_BLOCK - r.uv) * way, vec2f(0.0)) * per;
     let leaves = min(min(blockOut.x, blockOut.y), last);
     let topM = reliefPages[r.row].blocks[tile.y * RELIEF_SIDE + tile.x].w;
-    if (min(gapM, r.heightM + r.climb * leaves) > r.share * topM) {
+    let gone = (r.gone >> pageQuarter((vec2f(cell) + 0.5) / RELIEF_CELLS) & 1u) != 0u;
+    if (gone || min(gapM, r.heightM + r.climb * leaves) > r.share * topM) {
       if (leaves >= last) { break; }
       t = max(leaves, t + t * 1e-6);
       continue;
@@ -170,7 +173,7 @@ fn enterPage(vertex: SurfaceVertex) -> SurfaceVertex {
   var back = 0.0;
   // #place unraised
   uv -= along * back;
-  var ray = PageRay(row, share, uv, along, 0.0, fall + share * dot(plane.xy, along));
+  var ray = PageRay(row, share, uv, along, 0.0, fall + share * dot(plane.xy, along), pages[page].edges >> COVERED_AT & 15u);
   ray.heightM = raisedM + share * plane.z - ray.climb * back;
   let t = meetPage(ray, 1e30);
   if (t < 0.0) { return vertex; }
@@ -206,7 +209,6 @@ fn pagePlane(row: u32, triangle: u32, uv: vec2f) -> vec3f {
 
 // source: a fiftieth of a texel keeps the ground a ray leaves from standing in its own light
 const PAGE_LIFT = 0.02;
-// the page beside a place on its rim, and the same place in the cells of that page
 struct PageBeside { page: u32, uv: vec2f, wider: f32 }
 fn besidePage(page: u32, uv: vec2f, outward: vec2f) -> PageBeside {
   let quad = vec2i(floor(uv * (f32(SOIL_SIDE) / RELIEF_CELLS) + 0.01 * outward)) + vec2i(BORDER);
@@ -249,7 +251,7 @@ fn pageShadow(sun: vec3f, start: u32) -> f32 {
     let endM = startM + end * (direction.z + end * bend);
     let relief = pages[page].relief;
     if (relief != 0u) {
-      if (meetPage(PageRay(relief - 1u, 1.0, uv, along, heightM - pages[page].shell.z, (endM - heightM) / max(widthM, 1e-20)), widthM) >= 0.0) { return 0.0; }
+      if (meetPage(PageRay(relief - 1u, 1.0, uv, along, heightM - pages[page].shell.z, (endM - heightM) / max(widthM, 1e-20), 0u), widthM) >= 0.0) { return 0.0; }
     } else {
       let middle = clamp(uv + 0.5 * along * widthM, vec2f(0.0), vec2f(RELIEF_CELLS - 1.0)) * (f32(SOIL_SIDE) / RELIEF_CELLS);
       let square = vec2u(middle);

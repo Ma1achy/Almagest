@@ -9,7 +9,10 @@ export interface DriftSpec extends CliffSpec {    x: number; y: number; winds: W
 export class SandedCliffs extends Cliffs {
   drift: Tile; q: DriftSpec; L: number;
   constructor(q: DriftSpec) {
-    super(q); this.q = q; const n = 512, dx = 5, _L = this.L = n * dx; void _L; this.drift = new Tile(keep(`drift-${q.seed}-${q.age}-${q.x}-${q.y}-${q.turns}`, () => {
+    super(q); this.q = q; const n = 512, dx = 5, _L = this.L = n * dx; void _L;
+    // source: the solve keeps its sand, whose mean depth is what the wind finds
+    if (q.coarse) { this.drift = new Tile(new Float32Array(1).fill(q.mean), 1, _L, false); return; }
+    this.drift = new Tile(keep(`drift-${q.seed}-${q.age}-${q.x}-${q.y}-${q.turns}`, () => {
       const base = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const e = Math.min(i, j, n - 1 - i, n - 1 - j) * dx; base[j * n + i] = 4 + (super.height(q.x + (i + 0.5) * dx, q.y + (j + 0.5) * dx, dx) - 4) * smooth(0, 160, e); }
       const s = new Sand({ n, dx, winds: q.winds, ls: dx, threshold: 0.35, spell: 60, rest: Math.tan(33.5 * Math.PI / 180) }, scatter(n, q.mean, 2.5, 11, 8), base); for (let k = 0; k < base.length; k++) if (base[k]! > 45) s.h[k] = 0; s.slip(4); s.run(q.turns); s.slip(20); return soften(s.h, n); }), n, dx, false);
   }

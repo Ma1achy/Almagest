@@ -401,7 +401,7 @@ describe('five physical laws beyond BASE.md', () => {
       const subLunarSys: Vector3 = [dx / dist, dy / dist, dz / dist];
       const subLunarBody: Vector3 = [
         subLunarSys[0] * Math.cos(spinAngle) + subLunarSys[1] * Math.sin(spinAngle),
-        subLunarSys[0] * Math.sin(spinAngle) - subLunarSys[1] * Math.cos(spinAngle),
+        subLunarSys[1] * Math.cos(spinAngle) - subLunarSys[0] * Math.sin(spinAngle),
         subLunarSys[2],
       ];
 

@@ -3,13 +3,13 @@ import { siteGridOnly } from '../../makers/land/planet-sites/site-place';
 import { FACES, root } from '../../kinds/land/planet/land/page/first';
 import { forecastPages, Landing } from './landing';
 import { GroundTerms } from './terms';
-import { groundWishes } from './wishes';
+import { groundWishes, type GroundHere } from './wishes';
 import { withGroundStar } from '../ages/ground';
 import { addressedMaker, type GroundSource } from '../../kinds/land/planet/land/page/addressed';
 import { ParentPages } from '../../kinds/land/planet/land/page/parents';
 import { madeBytes } from '../../engine/run/memory/buffers';
 import { existingWork } from '../../engine/run/jobs/index';
-import { COVERED, edgedPages, nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
+import { COVERED_AT, edgedPages, nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
 import { overCornerM, windowRelief } from '../../engine/render/ground/relief';
 import { refineGrid } from '../../engine/run/level/refine';
 import { groundSamples } from '../../kinds/land/planet/land/page/samples';
@@ -170,6 +170,7 @@ export class FlatGround {
 
   private needsTerms(slot: number) {
     const stage = this.fields[slot]?.stage, map = this.terms.preview;
+    if (stage === 'coarse') return this.terms.solving === 'solved';
     return !!stage && (!map || stage === 'form' && 'warmth' in map);
   }
 
@@ -252,16 +253,15 @@ export class FlatGround {
       const awayKm = Math.hypot(...mid.map((x, k) => x * (radiusKm + overKm) - view.eye[k]!)), distanceKm = slot < 0 ? Math.max(awayKm - reach, .001) : awayKm;
       const covered = slot >= 0 && under.covered[slot] === 15;
       let edges = slot < 0 || this.wanted <= 6 && !this.late ? 0 : openEdges(table, this.isShown, name, this.drawn(slot), this.drawn);
-      if (covered) edges |= COVERED;
-      else if (slot >= 0 && this.samples[slot]!.relief) edges = 15;
+      if (slot >= 0 && !covered && this.samples[slot]!.relief) edges = 15;
+      if (slot >= 0) edges |= under.covered[slot]! << COVERED_AT;
       (slot < 0 ? lacking : shown).push({ name, slot, edges, distanceM: distanceKm * 1000, radiusM: reach * 1000, errorM: widthKm(level) * 1000 });
     }
     return [...shown, ...lacking.sort((a, b) => b.errorM / b.distanceM - a.errorM / a.distanceM)];
   }
 
-  private wish(pages: readonly Read[], view: GroundView, answered: ReadonlySet<string>) {
-    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.terms.preview && Object.keys(this.terms.preview).length].join();
-    if (seenFrom === this.contentFrom) return;
+  /** What stands on each page that a view reads. */
+  private here(): GroundHere {
     const { heights, lent, fields } = this;
     const heightKm = ({ slot, name }: Read) => {
       if (slot >= 0) return (heights.low[slot]! + heights.high[slot]!) / 2;
@@ -280,13 +280,19 @@ export class FlatGround {
       const stage = slot >= 0 ? fields[slot]?.stage : this.terms.preview && !('warmth' in this.terms.preview) ? 'form' : undefined;
       return this.relief && stage !== 'form' && !(slot >= 0 && this.bare[slot]) ? 'wanted' as const : undefined;
     };
-    for (const { name, slot, errorPx, relief } of groundWishes(pages, view, this.radiusM / 1000, { lowestKm, heightKm, highKm, relief: reliefOf })) {
+    return { lowestKm, heightKm, highKm, relief: reliefOf };
+  }
+
+  private wish(pages: readonly Read[], view: GroundView, answered: ReadonlySet<string>) {
+    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.terms.solving, this.terms.preview && Object.keys(this.terms.preview).length].join();
+    if (seenFrom === this.contentFrom) return;
+    for (const { name, slot, errorPx, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here())) {
       if (slot >= 0 && relief) this.sheets++;
       if (answered.has(nameKey(name)) || this.asks >= MOST_ASKED) continue;
       this.asks++;
       this.ask(name, errorPx, false, false, relief);
     }
-    for (const { slot, name } of pages) if (slot >= 0 && this.needsTerms(slot) && this.asks++ < MOST_ASKED) this.ask(name, view.focalPx, false, false, lent[slot] === name.level);
+    for (const { slot, name } of pages) if (slot >= 0 && this.needsTerms(slot) && this.asks++ < MOST_ASKED) this.ask(name, view.focalPx, false, false, this.lent[slot] === name.level);
     this.late += this.sheets;
     this.contentFrom = this.asks ? undefined : seenFrom;
   }
@@ -439,7 +445,7 @@ export class FlatGround {
     const asked: Asked = { picture, errorPx, ahead, chosen };
     pending.set(key, asked);
     const request = pageRequest(land, radiusM, name, this.depthBar);
-    asked.drop = this.maker.ask({ ...request, ...this.terms.preview && { preview: this.terms.preview }, ...relief && { relief: true } }, (page, ms) => {
+    asked.drop = this.maker.ask({ ...request, ...this.terms.preview && { preview: this.terms.preview }, ...this.terms.solving === 'coarse' && { coarse: true }, ...relief && { relief: true } }, (page, ms) => {
       if (pending.get(key) !== asked) return;
       pending.delete(key);
       this.setbacks.over(key);
@@ -475,6 +481,12 @@ export class FlatGround {
           if (room-- <= 0 || asks >= MOST_ASKED) break;
           if (slot >= 0) table.want(slot, picture);
           else this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen);
+        }
+        // the sheets of a view to come are made on the way there too, once all its pages stand
+        if (pages.some(({ slot }) => slot < 0)) continue;
+        for (const { name, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here())) {
+          if (asks >= MOST_ASKED) break;
+          if (relief && pending.get(nameKey(name))?.picture !== picture) this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen, true);
         }
       }
     }

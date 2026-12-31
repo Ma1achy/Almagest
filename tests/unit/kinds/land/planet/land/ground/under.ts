@@ -40,6 +40,10 @@ export function reach({ name: { face, level, i, j }, points }: Drawn, u: number,
 export const parentOf = (n: PageName) => ({ ...n, level: n.level - 1, i: n.i >> 1, j: n.j >> 1 });
 export const bounds = ({ level, i, j }: PageName) => [2 * i / 2 ** level - 1, 2 * j / 2 ** level - 1, 2 / 2 ** level] as const;
 
+/** Whether finer pages stand on all four quarters; of any other page the picture leaves out the quarters that finer ones stand on. */
+export const whollyCovered = (drawn: Map<string, Drawn>, { face, level, i, j }: PageName) =>
+  [0, 1, 2, 3].every(q => drawn.has(key({ ball: 0, face, level: level + 1, i: 2 * i + (q & 1), j: 2 * j + (q >> 1) })));
+
 export function through(drawn: Map<string, Drawn>) {
   let most = -Infinity, apart = 0;
   const heights = new Float64Array(13 * 13);
@@ -51,11 +55,12 @@ export function through(drawn: Map<string, Drawn>) {
     for (let name = fine.name; name.level;) {
       name = parentOf(name);
       const coarse = drawn.get(key(name))!;
+      apart = Math.max(apart, fine.name.level - name.level);
+      if (!whollyCovered(drawn, name)) continue;
       for (let y = 0; y <= 12; y++) for (let x = 0; x <= 12; x++) {
         const u = u0 + w * x / 12, v = v0 + w * y / 12;
         most = Math.max(most, reach(coarse, u, v) - heights[y * 13 + x]!);
       }
-      apart = Math.max(apart, fine.name.level - name.level);
     }
   }
   return { most, apart };

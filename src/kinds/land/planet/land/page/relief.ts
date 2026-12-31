@@ -4,7 +4,7 @@ import { listOf, matter, sheet, type Matter, type World } from '../../../../../m
 import { PAINT_UM } from '../../../../../makers/land/planet-sites/land/paint';
 import { siteGrid } from '../../../../../makers/land/planet-sites/made/site-grid';
 import { siteOf } from '../../../../../makers/land/planet-sites/site-place';
-import { recordedSite } from '../../../../../makers/land/terrain/site';
+import { recordedSite, type SiteMaker } from '../../../../../makers/land/terrain/site';
 import type { TileAt } from '../../../../../universe/address/place-key';
 import { paintSoils, type Patch } from '../ground/patch';
 import { steep } from './index';
@@ -42,6 +42,38 @@ function* worldTexels(world: World, { face, level, i, j }: TileAt, middleM: numb
   return { height, cover, fields };
 }
 
+// source: OURS, four octaves under a texel, where rock and rubble of the designs have most of their slopes
+const NARROW = 1 / 16;
+// source: OURS, the corners of the page's own squares, which the pages beside it read alike
+const APART = CELLS / 4, ACROSS = CELLS / APART + 1;
+
+/** The variance of the slopes that a texel of a design holds and its sheet cannot draw, by the law of its ground: the slope of a narrow spot less the slope drawn there. */
+function lostSlopes(ground: SiteMaker, radiusM: number, { face, level, i, j }: TileAt): Float64Array {
+  const texel = texelM(radiusM, level), bed = ground.bed ?? ground.height, within = ground.within ?? ((x, y, fp) => bed(x, y, fp));
+  const wide = ACROSS + 2, raw = new Float64Array(wide * wide), lost = new Float64Array(ACROSS * ACROSS);
+  const at = (x: number, y: number) => ground.flat(direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y)));
+  const slope = (x: number, y: number, step: number) => {
+    const height = (a: number, b: number) => { const [eastM, northM, here] = at(a, b); return here ? within(eastM, northM, step * texel, texel) : 0; };
+    const h = height(x, y);
+    return [(height(x + step, y) - h) / (step * texel), (height(x, y + step) - h) / (step * texel)] as const;
+  };
+  for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) {
+    const X = (x - 1) * APART, Y = (y - 1) * APART, narrow = slope(X, Y, NARROW), drawn = slope(X, Y, 1);
+    raw[y * wide + x] = Math.min(1, (narrow[0] - drawn[0]) ** 2 + (narrow[1] - drawn[1]) ** 2);
+  }
+  // one spot tells little of a variance, so each corner takes those round it too
+  for (let y = 0; y < ACROSS; y++) for (let x = 0; x < ACROSS; x++) for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++)
+    lost[y * ACROSS + x]! += (2 - Math.abs(a - 1)) * (2 - Math.abs(b - 1)) / 16 * raw[(y + b) * wide + x + a]!;
+  return lost;
+}
+
+/** The value at (x, y) of a square of corners, over the two triangles that the page draws between them. */
+function between(corners: ArrayLike<number>, across: number, x: number, y: number) {
+  const a = Math.min(Math.floor(x), across - 2), b = Math.min(Math.floor(y), across - 2), u = x - a, v = y - b, o = b * across + a;
+  return u + v <= 1 ? (1 - u - v) * corners[o]! + u * corners[o + 1]! + v * corners[o + across]!
+    : (u + v - 1) * corners[o + across + 1]! + (1 - v) * corners[o + 1]! + (1 - u) * corners[o + across]!;
+}
+
 export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Patch) {
   const { face, level, i, j } = tile;
   const design = siteOf(world.made);
@@ -69,5 +101,11 @@ export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Pa
   }
   patch.relief = pageRelief({ height }, side, texelM(world.radiusM, level));
   if (cover) coverOf(patch.relief).set(cover);
+  if (!ground) return patch;
+  const lost = lostSlopes(ground, world.radiusM, tile), part = (n: number, across: number) => n * (across - 1) / (FIELD_SIDE - 1);
+  for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++) packFields(patch.relief, x, y, {
+    slopeVariance: between(lost, ACROSS, part(x, ACROSS), part(y, ACROSS)), wet: 0, pebbles: 0,
+    water: between(patch.waters, side + 1, part(x, side + 1), part(y, side + 1)),
+  });
   return patch;
 }
