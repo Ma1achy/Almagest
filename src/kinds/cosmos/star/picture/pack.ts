@@ -74,6 +74,7 @@ export interface PackedStars {
   readonly starCount: number;
   readonly wm2PerNmgy: Vec3;
   readonly addresses: readonly string[];
+  readonly flags: number;
   readonly headers: Float32Array<ArrayBuffer>;
   readonly tables: Float32Array<ArrayBuffer>;
   readonly threadPass?: ThreadPassData;
@@ -267,6 +268,7 @@ export function packStars(
   let threadPass: ThreadPassData | undefined;
   let webSeeds: PulsarWebSeedBuffer | undefined;
   let webKey: string | undefined;
+  let everyFlag = 0;
 
   for (let slot = 0; slot < chosen.length; slot++) {
     const { input, posStarCam, distM, radiusPx, starCam } = chosen[slot]!;
@@ -552,6 +554,7 @@ export function packStars(
     const logGain = starLogShift > 0 ? Math.exp(starLogShift) : 1;
     const starWm2: Vec3 = each(c => channels.wm2PerNmgy[c]! * logGain);
 
+    everyFlag |= flags;
     const base = slot * STAR_HEADER_VEC4S * 4;
     headers.set([dirStarCam[0], dirStarCam[1], dirStarCam[2], distM], base + 0);
     headers.set([rec.radiusM, rec.reachRadii, limb, u32Bits(input.emitterId)], base + 4);
@@ -578,6 +581,7 @@ export function packStars(
     starCount: chosen.length,
     wm2PerNmgy: channels.wm2PerNmgy,
     addresses: chosen.map(item => item.input.record.address),
+    flags: everyFlag,
     headers,
     tables: arena.finish(),
     ...(threadPass && { threadPass }),
