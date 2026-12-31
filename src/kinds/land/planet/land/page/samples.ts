@@ -1,8 +1,9 @@
+import { lawOf } from '../../../../../makers/land/planet-sites/made/index';
 import { soilNames } from '../../../../../makers/land/planet-sites/made/soils';
 import { len, unit } from '../../../../../core/math/vec';
 import { datumRadiusM } from '../../../../../makers/land/planet-sites/land/ground/datum';
 import { soilRows } from '../../../../../engine/render/matter/surface/soil';
-import { coverOf, packCoverShares, pageRelief } from '../../../../../engine/render/ground/relief';
+import { coverOf, heatCode, heatOf, packCoverShares, pageRelief } from '../../../../../engine/render/ground/relief';
 import { CELLS, STORE, texelM } from '../../../../../core/math/geometry/cube';
 import { whole } from '../../../../../core/math/det';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
@@ -81,6 +82,10 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
     if (!land.minerals) shares.set(soilsAt(x, y, k), n * width);
   }
   const relief = pageRelief(page, SIDE, texelM(radiusM, tile.level));
+  if (land.made && lawOf({ made: land.made }).hot !== 0) {
+    const heat = heatOf(relief);
+    for (let k = 0; k < heat.length; k++) heat[k] = heatCode(page.height[2 * k + 1]!);
+  }
   if (width && width <= 8 && !land.minerals) {
     const cover = coverOf(relief);
     for (let k = 0; k < cover.length; k++) cover[k] = packCoverShares(soilsAt(k % STORE, Math.floor(k / STORE), k));
