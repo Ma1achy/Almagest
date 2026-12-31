@@ -167,6 +167,14 @@ impl Ring {
     }
 }
 impl Far for Ring {
+    fn ring(&self) -> Option<Vec<f64>> {
+        let (h, r) = self.hole.unwrap_or((self.c, 0.0));
+        let g = &self.land;
+        Some(vec![
+            self.c.0, self.c.1, self.c.2, self.axis.0, self.axis.1, self.axis.2, self.r, self.w, self.wall, h.0, h.1, h.2, r,
+            g.seed as f64, g.air, g.cloud, g.sea, g.towns,
+        ])
+    }
     fn look(&self, b: &Band, suns: &[Sun], o: V, d: V, far: f64, angle: f64, rough: bool, dice: f64) -> Option<Seen> {
         let (_, l, z) = self.parts(o);
         let inside = l > self.r - self.wall && l < self.r && z.abs() < self.w * 0.5;
@@ -432,5 +440,30 @@ impl Far for Swarm {
     }
     fn shade(&self, _b: &Band, _p: V, _d: V) -> V {
         V::all(1.0)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::band::{Band, BandKind};
+
+    #[test]
+    fn the_ground_of_the_ring_has_six_tenths_of_the_sun_and_nine_klx_of_sky() {
+        let set = crate::door::grow("base ring sunaz=160 sunup=14 eh=5 cloud=0.2").ok().expect("the line is known");
+        let crate::door::Set::Base(s, _) = set else { panic!("the ring is a base scene") };
+        let (b, p) = (Band::new(BandKind::Visible), v(0.0, 0.0, 2.0));
+        let look = |d: V| s.far[0].look(&b, &s.suns, p, d.norm(), 1e30, 1e-3, false, 0.5).expect("the ring is seen every way");
+        let (l, _, sun) = s.suns[0].see(p, &b);
+        assert!((sun.lum() * l.2 - 32.18).abs() < 0.05);
+        assert!((look(l).through.lum() - 0.598).abs() < 0.01);
+        let n = 4000;
+        let sky: f64 = (0..n)
+            .map(|i| {
+                let z = ((i as f64 + 0.5) / n as f64).sqrt();
+                let (r, a) = ((1.0 - z * z).sqrt(), i as f64 * 2.399963);
+                look(v(r * a.cos(), r * a.sin(), z)).light.lum() * PI / n as f64
+            })
+            .sum();
+        assert!((sky - 9.02).abs() < 0.1, "{sky}")
     }
 }

@@ -65,6 +65,9 @@ pub trait Far: Sync + Send {
     fn fume(&self) -> Option<Vec<u32>> {
         None
     }
+    fn ring(&self) -> Option<Vec<f64>> {
+        None
+    }
 }
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
