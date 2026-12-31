@@ -33,10 +33,11 @@ it('sets Jupiter in the sky of Europa through the world of the page, by the sun 
   expect(world.faults).toEqual([]);
   expect(wake).toHaveBeenCalled();
   const out = draw(), [globe] = (out.spaces.find(({ frame }) => frame === own) as GiantSpace).giants;
-  const rows = globe!.rows([1, 1, 1]), sun = scene.spheres.find(({ temperatureK, albedo }) => albedo === undefined && temperatureK > 0)!;
+  const rowsOf = (from: FlatScene) => from.volumes.get('star/behind/globe/rows')!, rows = rowsOf(out), sun = scene.spheres.find(({ temperatureK, albedo }) => albedo === undefined && temperatureK > 0)!;
   const way = [...rows.data.slice(rows.data.length - 8, rows.data.length - 5)] as Vector3;
   expect(dot(way, unit(convert({ frame: scene.frame, cell: [0, 0, 0], offset: sun.position }, own).offset as Vector3))).toBeCloseTo(1, 5);
-  expect(globe!.rows([1, 1, 1]), 'an unchanged giant is not sent again').toBe(rows);
+  expect(rowsOf(draw()), 'an unchanged giant is not sent again').toBe(rows);
+  expect(structuredClone(globe), 'a giant crosses from the worker to the page').toEqual(globe);
   expect(unit(sub(sun.position, giant.position))).not.toEqual(way);
   const channels = valueOf(channelsOf(visibleBands)), picture = new LightScene({ width: 960, height: 600, focalPx: 924 }, visibleBands, channels);
   valueOf(giantHost().giveLight!({ scene: out } as never, picture, channels));

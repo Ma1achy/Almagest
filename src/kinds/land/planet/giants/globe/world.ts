@@ -8,6 +8,7 @@ import { heard } from '../../../../../core/workers/spawn';
 import type { OpenWorld, WorldAsk, WorldHost } from '../../../../../engine/render/level/open-world';
 import type { GroundBody } from '../../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../../engine/render/level/world';
+import { channelsOf as pictureChannels } from '../../../../../engine/render/picture/bands';
 import type { VolumeBlock } from '../../../../../engine/render/picture/volume-store';
 import { hasWorkers, work } from '../../../../../engine/run/jobs/index';
 import type { BodyScene } from '../../../../../engine/simulate/worlds/scene';
@@ -90,6 +91,9 @@ export function giantWorld(host: WorldHost): OpenWorld {
     levels({ request, bodies, systems }: WorldAsk): Record<string, WorldLevel<Cell>> {
       const bands = request.pictureBands;
       if (!bands) return {};
+      const picture = pictureChannels(bands);
+      if (!picture.ok) { faults.add(sayFault(picture.error)); return {}; }
+      const wm2PerNmgy = picture.value.wm2PerNmgy as Vector3;
       const globes: WorldLevel<GlobeCell, GroundBody> = {
         *here(body, eye) {
           const { own, sphere, ring, distanceM } = body, planet = sphere.planet;
@@ -108,15 +112,13 @@ export function giantWorld(host: WorldHost): OpenWorld {
           const finest = Math.min(map.levels.length - 2, Math.max(0, Math.floor(Math.log2(distanceM / radiusM / eye.focalPx * map.rows / Math.PI))));
           const { block, firsts } = laidFrom(map, finest, kind + ' ' + radiusM);
           const ways = suns.map(sun => ({ sun, at: convert({ frame: system, cell: [0, 0, 0], offset: sun.position }, own).offset as Vector3 }));
-          const rows = (wm2PerNmgy: Vector3): VolumeBlock => sameOr(address + '/rows', globeRows(planet, radiusM, map, finest, firsts, bands, wm2PerNmgy, kelvin, ways.map(({ sun, at }) => {
+          const rows = sameOr(address + '/rows', globeRows(planet, radiusM, map, finest, firsts, bands, wm2PerNmgy, kelvin, ways.map(({ sun, at }) => {
             // source: solid angle of a uniformly bright projected stellar disc
             const angleSr = Math.PI * (sun.radiusM / len(at)) ** 2;
             return { way: unit(at), wm2: bands.channels.map((channel, c) => wm2PerNmgy[c]! * angleSr * channel.reduce((sum, [um, weight]) => sum + weight * radiance(sun.temperatureK, um, bands.z), 0)) as unknown as Vector3 };
           })));
-          out.volumes.hold(block);
-          out.volumes.hold(light);
           const index = out.space(own), space = out.spaces[index]! as Partial<GiantSpace> & typeof out.spaces[number];
-          const globe = { address, shape: globeShape(planet, radiusM), map: block, light, rows };
+          const globe = { address, shape: globeShape(planet, radiusM), blocks: [block, light, rows].map(held => out.volumes.hold(held)) };
           if (space.giants) space.giants.push(globe);
           else Object.assign(space, { giants: [globe] });
         },
