@@ -99,6 +99,18 @@ fn rm_hot(a: f32, b: f32, len: f32) -> f32 {
   if (abs(a - b) < 1e-5) { return select(0.0, len, a <= 0.0 && a >= -RM_HOT); }
   return len * held / abs(a - b);
 }
+// source: tools/studies/remnants/remnant.cpp main(), a cloud that fills its shell, brighter to the middle; its whole over a ball of radius one is 1.5991
+const RM_FILL_WHOLE: f32 = 1.5991107;
+const RM_FILL_STEPS: u32 = 24u;
+fn rm_fill(k: RmMaps, p: vec3f) -> f32 {
+  let r = max(length(p), 1e-6);
+  let x = r / exp(rm_shape(k, neb_oct(p / r), 1u));
+  if (x > 1.1) { return 0.0; }
+  let phase = neb_row(k.off, NEBULA_MORE).xyz;
+  let broad = neb_stir(k.stir, p / 2.0 + phase, 0u).x;
+  let near = neb_stir(k.stir, p / 1.2 + phase.yzx, 0u).y;
+  return (1.0 - smoothstep(0.75, 1.0, x + 0.05 * near)) * exp(-1.3 * x * x) * max(0.1, 1.0 + 0.35 * broad) / RM_FILL_WHOLE;
+}
 struct RmSide { k: RmMaps, lag: f32, px: f32, oc: vec3f, dl: vec3f }
 fn rm_piece(o: ptr<function, RmSum>, e: RmSide, A: RmKnot, B: RmKnot, t0: f32, t1: f32, len: f32) {
   (*o).hot += rm_hot(A.f, B.f, len);
@@ -182,10 +194,18 @@ fn neb_sheet(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let column = exp(-0.5 * nn / wide2) / (6.2831853 * wide2);
     for (var i = 0u; i < count; i++) {
       let a = from_t + f32(i) * piece;
-      lit.emission[i] += wind * (column * (neb_cdf(a + piece - ts, sqrt(wide2)) - neb_cdf(a - ts, sqrt(wide2))) / piece);
+      lit.emission[i] += (1.0 - show) * wind * (column * (neb_cdf(a + piece - ts, sqrt(wide2)) - neb_cdf(a - ts, sqrt(wide2))) / piece);
     }
   }
   if (show <= 0.0 || nn >= hi * hi) { return lit; }
+  if (blows) {
+    let first = max(ts - h1, 0.0);
+    let dt = (ts + h1 - first) / f32(RM_FILL_STEPS);
+    for (var i = 0u; i < RM_FILL_STEPS; i++) {
+      let t = first + (f32(i) + neb_draw) * dt;
+      lit.emission[min(u32(max(t - from_t, 0.0) / piece), count - 1u)] += wind * (show * rm_fill(k, oc + t * d) * dt / piece);
+    }
+  }
   let lo = max(size.y - room - select(0.0, RM_HOT, any(hot > vec3f(0.0))), 0.0);
   let h0 = sqrt(max(lo * lo - nn, 0.0));
   for (var half = 0u; half < 2u; half++) {
