@@ -1,6 +1,6 @@
+import { pulsarWebFromCompact, type PulsarWebTrait } from '../../../../universe/systems/stars/pulsar-nebula';
 import { astronomicalUnitM, gravityM3KgS2, lightSpeedMS, parsecM, solarMassKg } from '../../../../core/physics/constants';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
-import type { Vector3 } from '../../../../core/math/vec';
 import { draw } from '../../../../core/random/chain';
 import type { FlatSpace } from '../../../../engine/render/debug-picture/scene';
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
@@ -10,28 +10,16 @@ import { sunLaws } from '../../../../makers/cosmos/magnetism/star/sun-rows';
 import type { StarLifeFace } from '../../../../makers/life/star-life/face';
 import type { AgeState } from '../../../../universe/ages/face';
 import { gassyOf } from '../../../../universe/systems/air/gassy';
-import { spinPower, type CompactLook } from '../../../../universe/systems/stars/compact';
+import { type CompactLook } from '../../../../universe/systems/stars/compact';
 import type { FeedingLook } from '../../../../universe/systems/stars/feeding/look';
 import { apart } from '../../../../universe/systems/stars/feeding/record';
 import type { GasStarLook } from '../../../../universe/systems/stars/gas-star-look';
 import { shellPower, shellRadius, type ShellLook } from '../../../../universe/systems/stars/nova';
 import { DAY } from '../../../../universe/systems/record';
-import { seconds, type Moment } from '../../../../universe/time/clock';
+import { type Moment } from '../../../../universe/time/clock';
 import { gasReach } from '../gas/reach';
 import { sunLike, sunStar } from '../sun/sunspots';
 import { stellarVariability, type VariabilityReading } from '../variability';
-
-export interface PulsarWebTrait {
-  readonly seed: number;
-  readonly ageKy: number;
-  readonly spinPowerW: number;
-  readonly radiusPc: number;
-  readonly axis: Vector3;
-  readonly stretch: number;
-  readonly count: number;
-  readonly split: number;
-  readonly shockFrac: number;
-}
 
 export interface StarLifeTrait {
   readonly coverMean: number;
@@ -112,50 +100,7 @@ export interface StarRecordExtras {
 // source: cloud/stars-look-3 sun.ts, 0.35 Mm solar granule relief height
 const SOLAR_RELIEF_MM = 0.35;
 
-// source: cloud/compact-look-4 wind.py + Crab/Vela PWN scaling (young spin-down pulsars < 50 kyr)
-const PWN_FIELD_OVER_DAY2_MIN = 1.7e11;
-const PWN_SPIN_POWER_MIN_W = 1e29;
-const PWN_MAX_AGE_KY = 50;
-
 const IDENTITY_AXES: readonly number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-
-function unitAxis(x: number, y: number, z: number): Vector3 {
-  const length = Math.hypot(x, y, z) || 1;
-  return [x / length, y / length, z / length];
-}
-
-export function pulsarWebFromCompact(compact: CompactLook, ageGyr: number | undefined, moment: Moment): PulsarWebTrait | undefined {
-  const star = compact.star;
-  if (star.kind !== 'neutron star') return undefined;
-  if (star.field / (compact.day * compact.day) <= PWN_FIELD_OVER_DAY2_MIN) return undefined;
-  const powerW = spinPower(compact.day, star.field);
-  if (powerW < PWN_SPIN_POWER_MIN_W) return undefined;
-  const baseAgeKy = ageGyr !== undefined ? Math.max(0.15, ageGyr * 1e6) : 1.0 + Math.max(0, seconds(moment - compact.since) / (3.15576e10));
-  if (baseAgeKy > PWN_MAX_AGE_KY) return undefined;
-  // source: Chevalier (2005) PWN expansion scaling R ~ (E_dot t / rho)^(1/5), anchored to Crab 1.7 pc at 1 kyr
-  const radiusPc = Math.min(4.5, Math.max(0.35, 1.7 * ((powerW / 4.5e31) ** 0.2) * ((baseAgeKy / 1.0) ** 0.6)));
-  const s = compact.seed;
-  const stretch = 1.15 + 0.35 * draw(s, 'pwn.stretch', 0);
-  // source: tools/studies/nebula-lab/net.py Crab PWN uses count=130, split=4
-  const count = Math.round(105 + 45 * draw(s, 'pwn.count', 0));
-  const split = Math.round(3 + 2 * draw(s, 'pwn.split', 0));
-  const axis = unitAxis(
-    Math.sin(star.lean) * Math.cos(star.leanAt),
-    Math.sin(star.lean) * Math.sin(star.leanAt),
-    Math.cos(star.lean),
-  );
-  return {
-    seed: s,
-    ageKy: baseAgeKy,
-    spinPowerW: powerW,
-    radiusPc,
-    axis,
-    stretch,
-    count,
-    split,
-    shockFrac: 0.082,
-  };
-}
 
 function starLifeTraitFromFace(face: StarLifeFace | undefined, starSeed: number): StarLifeTrait | undefined {
   if (!face || !face.suitability.imaginedEnabled || face.coverMean <= 0) return undefined;

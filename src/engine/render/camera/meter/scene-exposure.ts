@@ -9,6 +9,8 @@ import { radiance } from '../../../../core/physics/light/planck';
 import type { BodyScene } from '../../../simulate/worlds/scene';
 import { linesSeen } from '../../../../core/physics/light/emission/seen-lines';
 import { FLOW_SPECTRA } from '../../../../makers/cosmos/galaxy/physics/gas/flow/spectra';
+import { parsecM } from '../../../../core/physics/constants';
+import { nebulaVisibleW, pulsarWebFromCompact } from '../../../../universe/systems/stars/pulsar-nebula';
 import { shines } from './share';
 
 const SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
@@ -34,6 +36,12 @@ function thrownLight(scene: BodyScene, bands: Bands): [number, number, number] |
   const wm2Sr = SHINE_ROOM * flow.lineLuminosityW / (4 * Math.PI) / ((flow.lengthUnit * flow.unitM) ** 2 / 4), each = FLOW_SPECTRA[flow.spectrum].map(lines => linesSeen(bands, lines, wm2Sr / 3));
   return [0, 1, 2].map(c => each.reduce((sum, light) => sum + light[c]!, 0)) as [number, number, number];
 }
+const nebulaIn = (scene: BodyScene) => { for (const { compact } of scene.spheres) { const web = compact && pulsarWebFromCompact(compact, undefined, scene.time); if (web) return web; } };
+// source: cloud/compact-look-4 compact-look/nebula.py SB_NEB, the mean light of the whole nebula from outside, white sunlight for its three channels
+function nebulaLight(scene: BodyScene, bands: Bands): [number, number, number] | null {
+  const web = nebulaIn(scene);
+  return web ? linesSeen(bands, [.61, .55, .465].map(um => [um, 1 / 3] as const), nebulaVisibleW(web) / (4 * Math.PI) / (Math.PI * (web.radiusPc * parsecM) ** 2)) : null;
+}
 const fireIn = (scene: BodyScene) => scene.spheres.find(({ hole }) => hole)?.hole?.disc.state;
 const starWhite = (scene: BodyScene, bands: Bands) => { const card = cardOf(scene, bands); return card && card.every(x => x > 0) ? { card } : null; };
 export const seenIn = (scene: BodyScene): LookId | undefined => scene.seenIn ?? (scene.spheres.some(s => s.albedo !== undefined) && !scene.spheres.some(s => s.hole) ? 'world' : undefined);
@@ -48,9 +56,12 @@ const SHINING: Look = { ...LOOKS.world, white: 6504 };
 const FIRE: Look = { ...SHINING, film: 'disc-volume' }, THICK_FIRE: Look = { ...SHINING, white: 13000, film: 'disc-volume-thick' };
 // source: cloud/live-jets live-jets/picture.py WHITE, a black body of 5900 K is neutral
 const THROWN: Look = { ...LOOKS.world, white: 5900, film: 'young-jet' };
+// source: cloud/compact-look-4 compact-look/web.py `crab_far`, .6 stops over middle grey stands the mean light of the nebula
+const PRINTED: Look = { ...LOOKS.world, white: 6504, film: 'nebula-print' }, NEBULA_STOPS = .6;
 export function thrownLook(scene: BodyScene, obs: ObsState): Look | undefined {
-  if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || !scene.spheres.some(({ outflow }) => outflow)) return undefined;
-  return withWhite(THROWN, obs);
+  if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs)) return undefined;
+  if (scene.spheres.some(({ outflow }) => outflow)) return withWhite(THROWN, obs);
+  return nebulaIn(scene) ? withWhite(PRINTED, obs) : undefined;
 }
 const filmFor = (state: ReturnType<typeof fireIn>): Look => state ? state === 'thick' ? THICK_FIRE : FIRE : SHINING;
 export function shiningLook(scene: BodyScene, obs: ObsState): Look | undefined {
@@ -65,7 +76,7 @@ const withWhite = (look: Look, obs: ObsState): Look => { const k = whiteAsked(ob
 const STARLIT: NanomaggiesPerArcsec2 = 16;
 export function worldMeter(scene: BodyScene | null, look: Look | undefined, bands: Bands, gain = 1, shining?: 'star' | 'flow'): [number, number, number, number] {
   const film = look && filmOf(look); if (!look || !film || !film.curve && !film.meter) return [0, 0, 0, 0];
-  const card = scene && (shining === 'flow' ? thrownLight(scene, bands) : shining ? shineOf(scene, bands) : cardOf(scene, bands)),
+  const card = scene && (shining === 'flow' ? thrownLight(scene, bands) ?? nebulaLight(scene, bands) : shining ? shineOf(scene, bands) : cardOf(scene, bands)),
     m = lookMatrix(look.white),
     light = card && card.every(x => x > 0) ? m.reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, v, c) => a + v * card[c]!, 0), 0) * SR_PER_ARCSEC2 : STARLIT;
   const even = look.even ? 2 : 0,
@@ -73,6 +84,7 @@ export function worldMeter(scene: BodyScene | null, look: Look | undefined, band
   if (fixed !== null) return [light, fixed, gain, 4 + even];
   const state = scene && shining === 'star' ? fireIn(scene) : undefined;
   if (!state && !scene?.film && scene?.share === undefined && film === OLD_FILMS['planet-surfaces']) return [light, 1, gain, 8 + even];
+  if (shining === 'flow' && !film.meter) return [light, 1 / (.18 * 2 ** NEBULA_STOPS), gain, 4 + even];
   const { key, share, all }: NonNullable<OldFilm['meter']> = film.meter ?? OLD_FILMS['planet-surfaces'].meter;
   return [light, scene?.share ?? share, key * gain, even + Number(!all) + (shining === 'flow' ? 16 : 0)];
 }

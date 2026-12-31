@@ -25,7 +25,8 @@ import { makeThreads, POINTS, type ThreadAsk } from '../corona/threads/lines';
 import { ThreadRows } from '../corona/threads/rows';
 import { eruptionsAt, fewer, frontRows, LINE_LAYERS, ropeThreads, type LinesMade } from '../corona/white';
 import { pulsarWebLineBrightnessNmgy } from './pulsar-web';
-import type { PulsarWebTrait, StarLifeTrait } from './records';
+import type { PulsarWebTrait } from '../../../../universe/systems/stars/pulsar-nebula';
+import type { StarLifeTrait } from './records';
 
 // source: src/kinds/cosmos/star/corona/index.wgsl table offsets
 export const CORONA_POLES_OFFSET = 17;

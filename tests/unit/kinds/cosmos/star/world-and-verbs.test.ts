@@ -13,7 +13,8 @@ import { inspectStellarLook, inspectStellarVariable } from '../../../../../src/k
 import { StarTableCache } from '../../../../../src/kinds/cosmos/star/picture/cache';
 import { packHAlphaThreadPass } from '../../../../../src/kinds/cosmos/star/picture/corona-pack';
 import { packStars, STAR_FLAG_HALPHA, STAR_FLAG_SUN, STAR_FLAG_THREADS, type StarInput } from '../../../../../src/kinds/cosmos/star/picture/pack';
-import { pulsarWebFromCompact, starRecordFromSphere, type StarSpace } from '../../../../../src/kinds/cosmos/star/picture/records';
+import { pulsarWebFromCompact } from '../../../../../src/universe/systems/stars/pulsar-nebula';
+import { starRecordFromSphere, type StarSpace } from '../../../../../src/kinds/cosmos/star/picture/records';
 import { prominences } from '../../../../../src/kinds/cosmos/star/corona/prominences';
 import { sunNow } from '../../../../../src/kinds/cosmos/star/sun/sunspots';
 import { starWorld } from '../../../../../src/kinds/cosmos/star/levels';

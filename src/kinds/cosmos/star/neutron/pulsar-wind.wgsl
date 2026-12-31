@@ -3,6 +3,8 @@ const PW_ROWS = 176u;
 const PW_SYNC_P = 2.2;
 const PW_SYNC_ALPHA = 0.6;
 const PW_SYNC_BEXP = 1.6;
+// source: Sari, Piran and Narayan (1998), pairs that cool at once give what they are given however strong the field; about half a light cylinder from the star, and as the near law of cloud/compact-look-4 wind.py `plasma`, which holds no field
+const PW_COOLED = 2.0;
 fn pw_gas(p: vec3f, r: f32, k: vec3f, t: f32, lag: f32, lean: vec3f) -> vec3f {
   let n = p / r; let a = lean.z - lag - r * sn_smooth(0.0, 0.8, r); let ca = cos(a); let sa = sin(a);
   let mHat = vec3f(lean.x * ca, lean.x * sa, lean.y);
@@ -31,7 +33,7 @@ fn pw_gas(p: vec3f, r: f32, k: vec3f, t: f32, lag: f32, lean: vec3f) -> vec3f {
     var uPair = 0.24 * sechSep * sechSep * exp(b - 0.35) / (r + 0.08);
     if (L < 1.0) { uPair += 0.028 * exp(1.0 * sn_fbm(vec3f(f * 9.0, L * 7.0), 503u, 5u, 0.7) - 0.35) / pow(r + 0.12, 1.4); }
     else { uPair += 0.10 * exp(-min(sn_sq((L - 1.0) / 1.6), 80.0) + 1.0 * b - 0.35) / pow(r + 0.06, 1.2); }
-    jPrime += uPair * pow(bDip * sinChiDip, PW_SYNC_BEXP) * (1.0 - sn_smooth(0.95, 1.15, r));
+    jPrime += uPair * pow(min(bDip * sinChiDip, PW_COOLED), PW_SYNC_BEXP) * (1.0 - sn_smooth(0.95, 1.15, r));
     far = abs(d); wide = w;
   }
   if (r > 0.85) {

@@ -36,9 +36,25 @@ fn coupled_film(rgb: vec3f, look: LookUniform) -> vec3f {
   return filled / (filled + pow(0.18, look.curve.x) * (1.0 / 0.18 - 1.0));
 }
 
-fn film_is_coupled(look: LookUniform) -> bool { return look.curve_.z > 1.5; }
+fn film_is_coupled(look: LookUniform) -> bool { return abs(look.curve_.z - 2.0) < 0.5; }
+fn film_is_print(look: LookUniform) -> bool { return look.curve_.z > 2.5; }
+
+// source: cloud/compact-look-4 compact-look/scenes3.py `film3`, mid grey to itself with a slope of 1.65 that eases to .72 a stop and a half above it
+fn print_film(rgb: vec3f, look: LookUniform) -> vec3f {
+  let x = look.curve_.y * max(rgb, vec3f(0.0));
+  let y = max(rec709_luma(x), 1e-9);
+  let over_grey = log(y / 0.18);
+  let d = 1.0 / (1.0 + (0.82 / 0.18) * exp(0.93 * 0.35 * log(1.0 + exp(min((over_grey - 1.1) / 0.35, 60.0))) - 1.65 * over_grey));
+  let dyed = max(vec3f(1.0) + look.curve.x * (x / y - vec3f(1.0)), vec3f(0.0));
+  let strength = 1.0 - (1.0 - look.curve.y) * pow(clamp((d - 0.30) / 0.70, 0.0, 1.0), 1.3);
+  let b = d * (vec3f(1.0) + (dyed - vec3f(1.0)) * strength);
+  let top = max(b.r, max(b.g, b.b));
+  let past = clamp((top - 1.0) / max(top - d, 1e-6), 0.0, 1.0);
+  return max(0.7 * (b + (vec3f(d) - b) * past) + 0.3 * b / max(top, 1.0), vec3f(0.0));
+}
 
 fn film_developed(rgb: vec3f, look: LookUniform) -> vec3f {
+  if (film_is_print(look)) { return print_film(rgb, look); }
   if (film_is_coupled(look)) { return coupled_film(rgb, look); }
   if (look.curve_.y > 0.0) { return curved_film(rgb, look); }
   return old_film(rgb, look);

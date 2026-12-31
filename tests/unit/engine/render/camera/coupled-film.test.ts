@@ -16,3 +16,8 @@ it.each([
 ] as const)('develops %s as the original did: %j', (film, light, wanted) => {
   shown(film, light).forEach((x, c) => { expect(Math.abs(x - wanted[c]!)).toBeLessThan(2e-4); });
 });
+
+// source: cloud/compact-look-4 compact-look/scenes3.py `film3` run over these colours
+it.each([[[.18, .18, .18], [.17798, .17798, .17798]], [[.5, .2, .1], [.66702, .18423, .0233]], [[4, 1, .5], [1, .53574, .46361]], [[.02, .03, .08], [.00553, .01135, .04043]], [[30, 30, 40], [.89735, .89735, 1]]] as const)('prints a nebula as the original did: %j', (light, wanted) => {
+  shown('nebula-print', light).forEach((x, c) => { expect(Math.abs(x - wanted[c]!)).toBeLessThan(3e-4); });
+});

@@ -6,14 +6,11 @@ import { W_M2_HZ_PER_NMGY } from '../../../../core/physics/light/planck';
 import { bellDraw, draw } from '../../../../core/random/chain';
 import { netShape } from '../../../../engine/render/nebulae/net/channels';
 import { seconds, type Moment } from '../../../../universe/time/clock';
-import type { PulsarWebTrait } from './records';
+import { nebulaVisibleW, windScale as windOf, type PulsarWebTrait } from '../../../../universe/systems/stars/pulsar-nebula';
 
 // source: cloud/compact-look-4 compact-look/web.py (LINES = 0.38 visible filament share, DUST = 0.55) and nebulae/net/channels.ts
-const CRAB_TOTAL_VISIBLE_ERG_S = 1.3e36;
 const CRAB_LINE_SHARE = 0.38;
-const CRAB_VISIBLE_ERG_S = CRAB_TOTAL_VISIBLE_ERG_S * (1 - CRAB_LINE_SHARE);
 const CRAB_HARD_ERG_S = 4e37;
-const CRAB_SPIN_POWER_W = 4.5e31;
 // source: measured 3D volume integrals of nebulae/net/pass.wgsl net_fill (1.279 per unit stretch) and net_ring (0.0309)
 const WHOLE_FILL_UNIT = 1.279;
 const WHOLE_RING = 0.0309;
@@ -170,10 +167,9 @@ export function pulsarWebLineBrightnessNmgy(
   logShift = 0,
 ): { readonly low: readonly [number, number, number]; readonly high: readonly [number, number, number] } {
   const invShift = logShift > 0 ? Math.exp(-logShift) : 1;
-  const windScale = Math.min(20, Math.max(0.05, trait.spinPowerW / CRAB_SPIN_POWER_W));
   const radiusM = trait.radiusPc * parsecM;
   const areaM2 = 4 * Math.PI * radiusM * radiusM;
-  const linePowerW = CRAB_TOTAL_VISIBLE_ERG_S * CRAB_LINE_SHARE * windScale * share * 1e-7;
+  const linePowerW = nebulaVisibleW(trait) * CRAB_LINE_SHARE * share;
   const lowRaw = linesSeen(bands, LOW_ION_LINES, linePowerW / areaM2);
   const highRaw = linesSeen(bands, HIGH_ION_LINES, linePowerW / areaM2);
   return {
@@ -193,7 +189,7 @@ export function packPulsarWebRows(
   const out = new Float32Array(4 * PULSAR_WEB_ROWS);
   const ageNormalized = Math.min(1, Math.max(0.05, trait.ageKy / 2.2));
   const shape = netShape({ count: trait.count, split: trait.split, age: ageNormalized });
-  const windScale = Math.min(20, Math.max(0.05, trait.spinPowerW / CRAB_SPIN_POWER_W));
+  const windScale = windOf(trait);
   const radiusM = trait.radiusPc * parsecM;
   const areaM2 = 4 * Math.PI * radiusM * radiusM;
   const windClock = (seconds(moment) / 3.15576e7) % 1024;
@@ -211,7 +207,7 @@ export function packPulsarWebRows(
   out.set([lowNmgy[0], lowNmgy[1], lowNmgy[2], 0], 16);
   out.set([highNmgy[0], highNmgy[1], highNmgy[2], 0], 20);
 
-  const visibleW = CRAB_VISIBLE_ERG_S * windScale * 1e-7;
+  const visibleW = nebulaVisibleW(trait) * (1 - CRAB_LINE_SHARE);
   const hardW = CRAB_HARD_ERG_S * windScale * 1e-7;
   const fillIntegral = WHOLE_FILL_UNIT * Math.max(0.5, trait.stretch);
   const softScaleW = visibleW / (fillIntegral + 2.4 * WHOLE_RING + 0.22 * WHOLE_SKIN);

@@ -1,6 +1,7 @@
 interface CoupledCurve { gain: number; contrast: number; deep: number }
+interface PrintCurve { gain: number; dye: number; keep: number }
 export interface OldFilm { mix: readonly (readonly [number, number, number])[]; card: number;
-  power: number; curve?: { gain: number; a: number; b: number; c: number; d: number; e: number; wide?: true } | CoupledCurve;
+  power: number; curve?: { gain: number; a: number; b: number; c: number; d: number; e: number; wide?: true } | CoupledCurve | PrintCurve;
   glare?: number; lamp?: number;
   meter?: { key: number; share: number; all?: true } }
 const PLAIN = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const, ACES = { a: 2.51, b: .03, c: 2.43, d: .59, e: .14 } as const;
@@ -22,5 +23,7 @@ export const OLD_FILMS = {
   'disc-volume-thick': { mix: PLAIN, power: 0, curve: { gain: 1, contrast: 1.9, deep: 2.6 }, card: 1, glare: .1, meter: { key: 2.3, share: .99 } },
   // source: cloud/jets-2 jets-2/develop.py `film`, MIX, `glare`, and cloud/live-jets live-jets/picture.py, its curve 1 - e^(-x (1 + .15 x) / (1 + .12 x)) here within a tenth of x; 1.2 is where the brightest of 200 pixels stands; `lamp`, OURS, how many whites of the sky a star may spread through the lens, so that the one in the middle does not drown its knots
   'young-jet': { mix: [[.90, .08, .02], [.07, .86, .07], [.02, .08, .90]], power: 1.05, card: 1, glare: .08, lamp: 8, meter: { key: 1.2, share: .995 } },
+  // source: cloud/compact-look-4 compact-look/scenes3.py `film3`, a long-shouldered print that keeps a part of its colour in the highlights; stars-look/develop.py `glare`
+  'nebula-print': { mix: PLAIN, power: 0, curve: { gain: 1, dye: 1.5, keep: .62 }, card: 1, glare: .08, lamp: 8 },
 } as const satisfies Record<string, OldFilm>;
 export type OldFilmId = keyof typeof OLD_FILMS;
