@@ -11,8 +11,8 @@ export const filledBuildCode = () => [lattice, gas, build].join('\n');
 export const ENTRIES = ['fb_gas', 'fb_need', 'fb_spend', 'fb_light', 'fb_veil', 'fb_whole'] as const;
 type Entry = (typeof ENTRIES)[number];
 const SUMS = 6, STATE = 8, JOB_WORDS = 8;
-// source: OURS, sixteen rows of directions stay far under the time a browser gives one submission
-const ROWS_AT_ONCE = 16;
+// source: OURS, sixteen rows of directions stay far under the time a browser gives one submission; a wait stands behind whole pictures in the queue, so sixteen pieces go in between two
+const ROWS_AT_ONCE = 16, PIECES_A_WAIT = 16;
 
 export const fineWords = (n: number, m: number) => (n + 2) ** 2 * m;
 export const veilWords = (n: number, m: number) => (n / 2 + 2) ** 2 * m / 2;
@@ -55,6 +55,7 @@ export class FilledMaker {
       const wordsMade = fineWords(n, m) + veilWords(n, m), kept = U.STORAGE | U.COPY_SRC;
       const work = room(4 * workFloats(n, m), U.STORAGE), cells = room(4 * wordsMade, kept), state = room(4 * STATE, kept), rows = room(own.byteLength, U.STORAGE | U.COPY_DST);
       device.queue.writeBuffer(rows, 0, own);
+      let pieces = 0;
       const run = async (entries: readonly Entry[], side: number) => {
         for (let first = 0; first < side; first += ROWS_AT_ONCE) {
           const down = Math.min(ROWS_AT_ONCE, side - first), job = room(4 * JOB_WORDS, U.UNIFORM | U.COPY_DST);
@@ -64,7 +65,7 @@ export class FilledMaker {
           for (const entry of entries) { pass.setPipeline(of[entry]); pass.dispatchWorkgroups(side > 1 ? Math.ceil(side / 8) : 1, side > 1 ? Math.ceil(down / 8) : 1); }
           pass.end();
           device.queue.submit([encoder.finish()]);
-          await device.queue.onSubmittedWorkDone();
+          if (++pieces % PIECES_A_WAIT === 0) await device.queue.onSubmittedWorkDone();
         }
       };
       await run(['fb_gas'], n);
