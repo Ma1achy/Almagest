@@ -160,7 +160,7 @@ export function ringWorld(host: WorldHost): OpenWorld {
   }
 
   return {
-    roots: ['ring-sheets'],
+    roots: ['ring'],
     begin() { changed = false; late.clear(); },
     news: () => changed,
     get late() { return [...late]; },
@@ -182,7 +182,7 @@ export function ringWorld(host: WorldHost): OpenWorld {
           space.rings = told(address, sphere, sunsOver(scene, system, own), bands, view, stillOf(sphere, system, own), eye.time);
         },
       };
-      return { 'ring-sheets': sheets };
+      return { ring: sheets };
     },
   };
 }

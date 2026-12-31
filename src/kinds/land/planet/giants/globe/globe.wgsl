@@ -33,7 +33,7 @@ fn gas_span(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32,
   let farM = t * radiusM;
   if (t <= 0.0 || farM >= opaqueM) { return vec2f(1.0, 0.0); }
   let s = cross(w, c) / ww * (inner / max(off, 1e-9)) - halfWay * w;
-  gasHits[slot] = GasHit(cover, farM, vec3f(s.xy, s.z / inv), normalize(vec3f(s.xy, s.z * inv)), -frameRay, foot, false);
+  gasHits[slot] = GasHit(cover, farM, vec3f(s.xy, s.z / inv), normalize(vec3f(s.xy, s.z * inv)), -frameRay, t / compose_cfg.focalPx, false);
   return vec2f(farM, farM * (1.0 + 4.0 * RAY_LEAST_SHARE));
 }
 
@@ -178,7 +178,7 @@ fn gas_ringed(rings: u32, sun: u32, hit: GasHit, m1: f32, s: vec4f) -> f32 {
   return ring_passed(ring_load(rings - 1u), sun, hit.at, s.xyz, hit.foot / max(m1, 0.15), s.w);
 }
 
-fn gas_light(info: u32, map: u32, light: u32, rings: u32, hit: GasHit) -> vec3f {
+fn gas_light(info: u32, map: u32, light: u32, rings: u32, piece: u32, radiusKm: f32, hit: GasHit) -> vec3f {
   let n = hit.normal;
   let v = hit.eye;
   let m1 = dot(n, v);
@@ -188,14 +188,20 @@ fn gas_light(info: u32, map: u32, light: u32, rings: u32, hit: GasHit) -> vec3f 
   if (gas_row(info, 4u).w > 0.5) { return gas_far_light(info, map, rings, hit, m1, level); }
   let raw = gas_map(map, info, n, 0u, level);
   let c = max(length(n.xy), 1e-6);
-  let cloud = raw.x * steps.y;
-  let dye = raw.y * steps.z;
+  var cloud = raw.x * steps.y;
+  var dye = raw.y * steps.z;
+  var near = GasPiece(0.0, 0.0, 0.0, 0.0, 1.0);
+  if (piece > 0u && band.w > 0.0) {
+    near = gas_piece(piece - 1u, band.x, n, v, gas_row(info, GAS_LAMPS).xyz, hit.foot);
+    cloud = mix(cloud, near.cloud * steps.y, near.part);
+    dye = mix(dye, near.dye * steps.z, near.part);
+  }
   let rise = (raw.zw * 2.0 - 1.0) * steps.w;
   let relief = gas_row(info, 5u).xy;
   let clearings = gas_row(info, 5u).w;
   let columns = u32(gas_row(info, 2u).w);
   var hole = vec4f(0.0);
-  if (clearings > 0.0) { hole = gas_map(map, info, n, 1u, level); }
+  if (clearings > 0.0) { hole = mix(gas_map(map, info, n, 1u, level), vec4f(near.clear, 0.8, 0.0, 0.0), near.part); }
   var o = vec3f(0.0);
   for (var i = 0u; i < u32(band.w); i++) {
     let lamp = gas_row(info, GAS_LAMPS + 2u * i);
@@ -221,12 +227,14 @@ fn gas_light(info: u32, map: u32, light: u32, rings: u32, hit: GasHit) -> vec3f 
         day *= 1.0 - 0.10 * clamp((h - cloud - 0.5) / 1.6, 0.0, 1.0) * clamp((m1 - 0.08) / 0.25, 0.0, 1.0) * clamp((m0 - 0.1) / 0.3, 0.0, 1.0);
       }
     }
+    if (i == 0u) { day = mix(day, near.lit, near.part); }
     o += gas_row(info, GAS_LAMPS + 2u * i + 1u).xyz * sent * day * gas_day(m0) * gas_ringed(rings, i, hit, m1, lamp);
   }
   if (rings > 0u && band.w > 0.0) {
     let back = ring_back(ring_load(rings - 1u), n, gas_row(info, GAS_LAMPS).xyz) * gas_row(info, GAS_LAMPS + 1u).xyz;
     if (any(back > vec3f(0.0))) { o += back * gas_column(light, info, GasSeen(4.0, 0.0, vec2f(39.75, 5.905)), cloud, dye) * (0.75 + 0.25 * m1) * (1.0 - exp(-4.0 * max(m1, 0.0))); }
   }
+  o += gas_night(info, light, n, v, m1, hit.foot, radiusKm);
   let white = gas_column(light, info, GasSeen(1.0, 0.0, vec2f(39.5, 0.0)), cloud, dye);
   return o + clamp(1.0 - white, vec3f(0.0), vec3f(1.0)) * gas_heat(info, gas_row(info, 3u).w + 7.0 * (1.0 - raw.x));
 }
@@ -237,5 +245,5 @@ fn gas_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   gasHits[slot].reached = true;
   gasSteps += 1u;
   let blocks = bitcast<vec4u>(prim_data[primOff + 3u]);
-  return VolumePart(hit.cover * gas_light(blocks.z, blocks.x, blocks.y, select(0u, blocks.w + 1u, prim_data[primOff + 2u].z > 0.5), hit), vec3f(1.0 - hit.cover), 1u);
+  return VolumePart(hit.cover * gas_light(blocks.z, blocks.x, blocks.y, select(0u, blocks.w + 1u, prim_data[primOff + 2u].z > 0.5), bitcast<u32>(prim_data[primOff + 4u].w), prim_data[primOff + 2u].x / 1000.0, hit), vec3f(1.0 - hit.cover), 1u);
 }

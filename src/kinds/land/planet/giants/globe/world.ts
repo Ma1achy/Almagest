@@ -1,6 +1,6 @@
 import { unreadable, type FileFault } from '../../../../../core/loading/held-file';
 import { attemptAsync, succeeded, type Result } from '../../../../../core/result';
-import type { Vector3 } from '../../../../../core/math/vec';
+import { len, scale, type Vector3 } from '../../../../../core/math/vec';
 import type { Bands } from '../../../../../core/physics/light/emission/bands';
 import { heard } from '../../../../../core/workers/spawn';
 import type { OpenWorld, WorldAsk, WorldHost } from '../../../../../engine/render/level/open-world';
@@ -13,11 +13,11 @@ import type { RingedSpace } from '../../../../../engine/render/volume/rings/give
 import { hasWorkers, work } from '../../../../../engine/run/jobs/index';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
 import { sayFault } from '../../../../../universe/address/faces';
-import { giantPlan, type MapWork } from '../jobs/work';
+import { giantPlan, type MapWork, type PieceWork } from '../jobs/work';
 import type { KindName } from '../kinds';
-import { channelsOf, columnsSoon, giantLook, kindOf, mapHere, mapSoon } from '../look';
+import { channelsOf, columnsSoon, giantLook, kindOf, mapHere, mapSoon, pieceNear, pieceSoon } from '../look';
 import type { GiantSpace } from './part';
-import { globeLight, globeMap, globeRows, globeShape } from './rows';
+import { globeLight, globeMap, globeRows, globeShape, pieceRows, turnShareOf } from './rows';
 
 // source: ESTIMATE, under this it is a point of light like any other far body
 const LEAST_RADIUS_PX = 1.5;
@@ -28,6 +28,7 @@ interface Laid { readonly block: VolumeBlock; readonly firsts: readonly number[]
 export function giantWorld(host: WorldHost): OpenWorld {
   const lights = new Map<string, VolumeBlock | 'coming'>(), laid = new WeakMap<MapWork, Map<number, Laid>>();
   const late = new Set<string>(), faults = new Set<string>(), failed = new Set<string>(), asked = new Set<string>();
+  const pieces = new Map<string, PieceWork | 'coming'>(), shown = new Map<string, string>(), piecesLaid = new WeakMap<PieceWork, Map<number, VolumeBlock>>();
   const steady = steadyBlocks();
   let changed = false;
   const arrived = () => { changed = true; host.wake(); };
@@ -71,8 +72,32 @@ export function giantWorld(host: WorldHost): OpenWorld {
     return made;
   }
 
+  function pieceOf(kind: KindName, address: string, eye: Vector3, pixelRad: number, radiusM: number, turnShare: number): VolumeBlock | undefined {
+    const a = 2 * Math.PI * turnShare, onMap: Vector3 = [eye[0] * Math.cos(a) - eye[1] * Math.sin(a), eye[0] * Math.sin(a) + eye[1] * Math.cos(a), eye[2]];
+    const name = pieceNear(kind, onMap, pixelRad, radiusM / 1e3, shown.get(address) ?? null);
+    if (!name) { shown.delete(address); return; }
+    shown.set(address, name);
+    const held = pieces.get(name), what = 'the storm ' + name + ' on ' + address;
+    if (!held && !failed.has(name)) {
+      pieces.set(name, 'coming');
+      heard(pieceSoon(name).then(made => {
+        if (made.ok) pieces.set(name, made.value);
+        else { pieces.delete(name); failed.add(name); faults.add(sayFault({ kind: 'not-loaded', face: 'weather', why: made.error.message })); }
+        arrived();
+      }), what);
+    }
+    if (!held || held === 'coming') { if (!failed.has(name)) late.add(what); return; }
+    const { km, radiusKm } = held.head, footRadii = pixelRad * Math.max(len(onMap) - 1, 0);
+    const finest = Math.min(held.levels.length - 2, Math.max(0, Math.floor(Math.log2(footRadii * radiusKm / km))));
+    const levels = piecesLaid.get(held) ?? new Map<number, VolumeBlock>();
+    piecesLaid.set(held, levels);
+    let block = levels.get(finest);
+    if (!block) levels.set(finest, block = { key: ['giant-piece', name, finest].join('/'), revision: 1, data: pieceRows(held, finest) });
+    return block;
+  }
+
   return {
-    roots: ['giant-globes'],
+    roots: ['giants'],
     begin() { changed = false; late.clear(); },
     news: () => changed,
     get late() { return [...late]; },
@@ -89,7 +114,7 @@ export function giantWorld(host: WorldHost): OpenWorld {
         size: ({ body }) => ({ distanceM: body.distanceM, radiusM: body.sphere.radiusM, errorM: 0 }),
         children: () => [],
         flat({ address, body, planet }, eye, out) {
-          const { own, sphere: { radiusM }, system, distanceM } = body, kind = kindOf(planet), scene = systems?.get(system.id)?.scene ?? bodies;
+          const { own, view, sphere: { radiusM }, system, distanceM } = body, kind = kindOf(planet), scene = systems?.get(system.id)?.scene ?? bodies;
           if (!own || !scene) return;
           const suns = sunsOver(scene, system, own), kelvin = kelvinOf(suns), map = mapOf(kind, radiusM, address);
           const light = lightOf(kind, planet, bands, kelvin, address);
@@ -98,16 +123,18 @@ export function giantWorld(host: WorldHost): OpenWorld {
           const { block, firsts } = laidFrom(map, finest, kind + ' ' + radiusM);
           const rows = (wm2PerNmgy: Vector3) => steady(address + '/rows', globeRows(planet, radiusM, map, finest, firsts, bands, wm2PerNmgy, kelvin,
             suns.map(sun => ({ way: sun.way, wideRad: sun.wideRad, wm2: sunWm2(sun, bands, wm2PerNmgy) }))));
+          const piece = view && pieceOf(kind, address, scale(view.eye, 1e3 / radiusM), 1 / eye.focalPx, radiusM, turnShareOf(planet));
+          if (piece) out.volumes.hold(piece);
           out.volumes.hold(block);
           out.volumes.hold(light);
           const index = out.space(own), space = out.spaces[index]! as Partial<GiantSpace> & RingedSpace;
           space.ballLook = giantLook(body.sphere);
-          const globe = { address, shape: globeShape(planet, radiusM), map: block, light, rows };
+          const globe = { address, shape: globeShape(planet, radiusM), map: block, light, piece, rows };
           if (space.giants) space.giants.push(globe);
           else Object.assign(space, { giants: [globe] });
         },
       };
-      return { 'giant-globes': globes };
+      return { giants: globes };
     },
   };
 }
