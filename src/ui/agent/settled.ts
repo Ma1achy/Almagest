@@ -26,9 +26,10 @@ export function lateness(session: BareSession, rays = Infinity) {
   const late = [...flat.answer.reading.late];
   const { refusal } = session.gpu.faults;
   if (refusal) late.unshift(sayRefusal(refusal));
+  // source: OURS, light that refines itself keeps the page late and changed to its last round, and a change of the eye starts the rounds again
+  if (flat.numbers.lightRounds >= rays) return { busy: flat.choosing || flat.adapting, late };
   if (flat.numbers.late && !late.length) late.push('picture work');
-  const works = flat.numbers.lightRounds >= rays ? flat.choosing || flat.adapting : flat.waiting;
-  return { busy: works || session.changed && !session.uncapped, late };
+  return { busy: flat.waiting || session.changed && !session.uncapped, late };
 }
 
 // source: OURS, three turns of the program with nothing to do, so that an answer on its way between two threads is not missed
