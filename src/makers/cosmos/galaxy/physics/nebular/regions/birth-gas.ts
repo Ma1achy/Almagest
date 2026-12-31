@@ -21,18 +21,20 @@ function clusterOf(child: NebulaNear, centre: HiiCluster['centre']): HiiCluster 
   };
 }
 
-const DIRECTIONS = 24, RADII = 24, LEAST_PC = .05, AT_ONCE = 256;
+const LEAST_PC = .05, AT_ONCE = 256;
+// source: OURS, two texels of the front to a reading of its gas; a reading takes 14 us, so the widest front waits 3 s for them
+export const birthReadings = (side: number) => ({ directions: Math.max(24, side / 2), radii: Math.max(24, 3 * side / 8) });
 
-export async function gasAtBirth(laws: GalaxyLaws, child: NebulaNear, atKpc: Vec3Kpc): Promise<FrontAsk | undefined> {
+export async function gasAtBirth(laws: GalaxyLaws, child: NebulaNear, atKpc: Vec3Kpc, { directions, radii } = birthReadings(0)): Promise<FrontAsk | undefined> {
   const { structure } = laws, gas = structure.gas;
   if (!gas) return;
   const pc = 1000 * gas.kpcPerUnit, centre = atKpc.map(x => 1000 * x / pc) as HiiCluster['centre'], cluster = clusterOf(child, centre);
   const { density } = birthGas(cluster, pc, sceneField(sceneDust(structure)), discMean(structure, gas));
-  const { edge, mean, meanLow } = lineMix(cluster), farPc = frontReach(cluster), ln = new Float32Array(DIRECTIONS ** 2 * RADII);
+  const { edge, mean, meanLow } = lineMix(cluster), farPc = frontReach(cluster), ln = new Float32Array(directions ** 2 * radii);
   for (let i = 0; i < ln.length; i++) {
     if (i % AT_ONCE === 0) await nextTurn();
-    const d = octDirection(i % DIRECTIONS, Math.floor(i / DIRECTIONS) % DIRECTIONS, DIRECTIONS), r = LEAST_PC * (farPc / LEAST_PC) ** ((Math.floor(i / DIRECTIONS ** 2) + .5) / RADII);
-    ln[i] = Math.log(Math.max(1e-4, density(d, r, 3.5 / DIRECTIONS * r)));
+    const d = octDirection(i % directions, Math.floor(i / directions) % directions, directions), r = LEAST_PC * (farPc / LEAST_PC) ** ((Math.floor(i / directions ** 2) + .5) / radii);
+    ln[i] = Math.log(Math.max(1e-4, density(d, r, 3.5 / directions * r)));
   }
-  return { photonsPerS: cluster.q, ageMyr: Math.max(cluster.ageMyr, .02), farPc, leastPc: LEAST_PC, dustToGas: 10 ** cluster.logZ, directions: DIRECTIONS, radii: RADII, edge, mean, meanLow, ln };
+  return { photonsPerS: cluster.q, ageMyr: Math.max(cluster.ageMyr, .02), farPc, leastPc: LEAST_PC, dustToGas: 10 ** cluster.logZ, directions, radii, edge, mean, meanLow, ln };
 }

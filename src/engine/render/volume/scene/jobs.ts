@@ -5,7 +5,7 @@ import type { GalaxyLaws } from '../../../../makers/cosmos/galaxy/laws/face';
 import { childrenOf } from '../../../../makers/cosmos/galaxy/physics/nebular/children';
 import { families } from '../../../../makers/cosmos/galaxy/physics/nebular/families';
 import type { Born } from '../../../../makers/cosmos/galaxy/physics/nebular/children';
-import { gasAtBirth } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/birth-gas';
+import { birthReadings, gasAtBirth } from '../../../../makers/cosmos/galaxy/physics/nebular/regions/birth-gas';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import { volumeAt } from '../../../../makers/cosmos/galaxy/physics/gas/volume';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
@@ -115,7 +115,7 @@ async function runFront(req: NebulaFrontAsk): Promise<NebulaFrontResult> {
   const census = await censusOf(req);
   if (!census.ok) return { result: census };
   const { laws, children, born } = census.value, place = born.get(req.nebula), child = children.find(near => near.address === req.nebula);
-  const gas = place && child && await gasAtBirth(laws, child, place.atKpc);
+  const gas = place && child && await gasAtBirth(laws, child, place.atKpc, birthReadings(req.side));
   return { result: gas ? succeeded(makeFront(gas, req.side)) : failed({ kind: 'nothing-there', address: req.nebula, what: 'gas round this cluster' }) };
 }
 

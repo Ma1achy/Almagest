@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { packFrontMap } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front/map';
 import { frontOf, octDirection, type FrontAsk } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front/ask';
+import { octEncode } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/octa';
 import { fbm, rnd } from '../../../../../../src/makers/cosmos/galaxy/physics/planetary/shape';
 import { makeFront } from '../../../../../../src/engine/render/volume/nebulae/make';
 import { able } from '../../../../helpers/native';
@@ -34,3 +35,19 @@ it.runIf(able)('gives off no more than the whole hydrogen light of a region, and
   const [dusty] = walkRays({ ...nebula, dustToGas: 1 }, map.texels, [{ eye: [.1, .1, -100], way: [0, 0, 1] }], 1e-4);
   expect(dusty!.depth).toBeGreaterThan(.01);
 }, 60000);
+
+it('joins the readings of the gas with little crease where the map of directions folds', () => {
+  const smooth = Float32Array.from({ length: D * D * RADII }, (_, i) => {
+    const d = octDirection(i % D, Math.floor(i / D) % D, D), r = LEAST_PC * (FAR_PC / LEAST_PC) ** ((Math.floor(i / D ** 2) + .5) / RADII);
+    return 4 + 2.2 * fbm(d[0] * 1.5 + r / 30, d[1] * 1.5, d[2] * 1.5, 7, 3);
+  });
+  const n = 128, { R } = frontOf({ ...ask, ln: smooth }, n), apart = .06;
+  const front = (z: number, turn: number) => {
+    const [u, v] = octEncode([Math.cos(turn) * Math.cos(z), Math.sin(turn) * Math.cos(z), Math.sin(z)]), x = Math.min(n - 1.001, Math.max(0, u * n - .5)), y = Math.min(n - 1.001, Math.max(0, v * n - .5));
+    const i = Math.floor(x), j = Math.floor(y), at = (a: number, b: number) => Math.log(R[a + n * b]!) * (a > i ? x - i : 1 - x + i) * (b > j ? y - j : 1 - y + j);
+    return at(i, j) + at(i + 1, j) + at(i, j + 1) + at(i + 1, j + 1);
+  };
+  const bend = (z: number) => Array.from({ length: 720 }, (_, k) => k * Math.PI / 360).reduce((sum, turn) => sum + Math.abs(front(z + apart, turn) - 2 * front(z, turn) + front(z - apart, turn)), 0);
+  const beside = [.15, .3, .45, -.15, -.3, -.45];
+  expect(bend(0) / (beside.reduce((sum, z) => sum + bend(z), 0) / beside.length)).toBeLessThan(1.8);
+});
