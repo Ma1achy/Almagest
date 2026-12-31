@@ -131,10 +131,12 @@ async function shotVisit(ask) {
   const { shot: name, ...captureFlags } = flags;
   const setup = shotStart(shot);
   const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true ? 'bare' : flags.page,
-    size: flags.size ?? setup.size, march: flags.march, ...flags.within !== undefined && { within: flags.within } } };
+    size: flags.size ?? setup.size, march: flags.march, within: flags.within, passing: true } };
   const visit = await start(open);
   try {
-    await visit.run(shotFlight(shot, flags.within));
+    await visit.run(shotFlight(shot, flags.within, true));
+    const settling = shotFlight(shot, flags.within);
+    await visit.run(flags.rays ? { ...settling, flags: { ...settling.flags, rays: flags.rays } } : settling);
     return { ...visit, run: async () => {
       const picture = await visit.run({ name: 'look', args: [], flags: { ...captureFlags, settled: true } });
       return { ...picture, shot: name, old: shot.old };

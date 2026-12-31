@@ -16,6 +16,7 @@ fn fern_pose(it: Head, piece: u32, v: u32) -> Vertex {
     return Vertex(one.at + turned(p * size, one.turn), turned(select(-n, n, n.z > 0.0), one.turn), vec2f(0.5), 1u, clamp(p.z / 0.3, 0.2, 1.0), own);
   }
   let g = flora_bunch(it.made, one.form & 255u, v);
+  corner_blade = g.blade;
   return Vertex(one.at + turned(g.p * size, one.turn), turned(g.n, one.turn), g.four.zw, select(1u, 0u, g.four.x > 0.5), clamp(g.p.z / 0.3, 0.2, 1.0), clamp(own * 0.5 + g.four.y * 0.5, 0.0, 1.0));
 }
 
@@ -23,6 +24,12 @@ fn fern_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let row = fern_read(it.row);
   let n = normalize(h.n);
   var m = mat_at(select(row.stalk, row.blade, h.part == 1u), h.p, n, fp, Cause(0.0, h.own, dot(n, it.up), 0.2));
+  if (h.part == 1u && it.level > 0u) {
+    // source: living-ground/plants.ts mats dark, four veins and no spots
+    let shown = leaf_shown(corner_span);
+    leaf_marks = leaf_marked(1u, 4.0, 0.0, corner_blade, h.p, shown);
+    m.n = leaf_quilted(m.n, corner_blade, shown);
+  }
   m.shade *= 0.8 + 0.4 * h.own;
   m.open *= 0.3 + 0.7 * h.edge;
   return m;

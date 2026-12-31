@@ -176,7 +176,7 @@ export class BareRenderer {
   get ready() { return !!this.answer && !this.failed; }
   get waiting() { return !this.failed && (this.busy && !this.behind || !!this.queued || this.pending > this.pendingBehind || !this.answer || this.host.picture.waiting || this.host.lightWaiting || this.questions.awaiting); }
   get adapting() { return this.host.adapting; }
-  get choosing() { return this.busy || !!this.queued; }
+  get choosing() { return this.busy || !!this.queued || this.host.picture.making; }
   get saturated() { return this.pending >= 2; }
   private readonly records = new SystemRecords();
   *heldStars(address?: string) {

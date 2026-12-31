@@ -34,6 +34,10 @@ fn KIND_pose(it: Head, piece: u32, v: u32) -> Vertex {
     return Vertex(vec3f(dot(k.a, q), dot(k.b, q), dot(k.c, q)), normalize(turned_n * sign(dot(cross(x, y), z))), uv, one, min(0.5 * col.g * sqrt(max(k.tint.g, 0.0)), 1.0), f32(last & 31u) / 31.0);
   }
   let c = min(col * k.tint, vec3f(1.99));
+  if (old_mat(law).kind == 61u) {
+    let amounts = (last >> 5u) | (u32(clamp(c.y * 0.5, 0.0, 1.0) * 63.0 + 0.5) << 3u) | (u32(clamp(c.z * 0.5, 0.0, 1.0) * 63.0 + 0.5) << 9u);
+    return Vertex(KIND_gone(it, vec3f(dot(k.a, q), dot(k.b, q), dot(k.c, q))), KIND_faced(it, normalize(turned_n * sign(dot(cross(x, y), z)))), uv, amounts, c.x * 0.5, f32(last & 31u) / 31.0);
+  }
   let hue = clamp(vec2f(c.r, c.b) / max(c.g, 1e-3) * 0.5, vec2f(0.0), vec2f(1.0));
   let part = (last >> 5u) | (u32(hue.x * 63.0 + 0.5) << 3u) | (u32(hue.y * 63.0 + 0.5) << 9u);
   return Vertex(KIND_gone(it, vec3f(dot(k.a, q), dot(k.b, q), dot(k.c, q))), KIND_faced(it, normalize(turned_n * sign(dot(cross(x, y), z)))), uv, part, c.g * 0.5, f32(last & 31u) / 31.0);
@@ -55,6 +59,7 @@ fn KIND_dressed(it: Head, h: Hit, fp: f32) -> Matter {
   if (m.kind == 72u) { return isle_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), h.uv, h.own, h.p, n, fp); }
   if (m.kind == 74u) { return bed_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), h.uv, h.own, g, h.p, n, fp); }
   if (m.kind == 75u) { return tiny_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), select(it.made, ~0u, it.level == 0u), select(h.part, 272u << 3u, it.level == 0u), select(h.edge, 0.5, it.level == 0u), h.own, h.uv, h.p, n, -normalize(h.p + vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z))), fp); }
+  if (m.kind == 61u) { return reef_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), vec3f(2.0 * h.edge, 2.0 * f32((h.part >> 3u) & 63u) / 63.0, 2.0 * f32((h.part >> 9u) & 63u) / 63.0), h.own, h.uv, h.p, n, fp); }
   if (m.kind >= 20u && m.kind < 30u) { return built_matter(m, col, h.own, h.uv, h.p, n, fp); }
   if (m.kind >= 10u && m.kind < 70u) { if (m.kind == 14u) { stuff_mu = abs(dot(n, normalize(h.p + vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z))))); } return stuff_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), m.kind, col, h.own, h.uv, h.p, n, fp); }
   let d = old_dress(m, col, h.own, h.uv, h.p, n, fp);

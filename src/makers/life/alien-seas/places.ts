@@ -1,5 +1,6 @@
 // source: tools/build/alien/seas-places.ts (metres, z up from mean sea)
 import { broken } from '../../../core/result';
+import { REEF_PLACES, type ReefPlace, reefPlaceSeen } from '../reef/places';
 import facts from './places.json';
 
 type Metres = number;
@@ -115,15 +116,23 @@ export const ALL_SEA_PLACES = [
   'quarry', 'drowned', 'roof', 'icefront', 'bench', 'rains', 'dusk', 'still',
 ] as const;
 export type AllSeaPlace = typeof ALL_SEA_PLACES[number];
-export type SeaView = SeaPlace | `all-sea-${AllSeaPlace}`;
+export type SeaView = SeaPlace | `all-sea-${AllSeaPlace}` | ReefPlace;
+const REEFS: ReadonlySet<string> = new Set(REEF_PLACES);
+export const isReef = (view: SeaView): view is ReefPlace => REEFS.has(view);
 export const isAllSea = (v: SeaView): v is `all-sea-${AllSeaPlace}` => v.startsWith('all-sea-');
-export type SeaId = `sea-${SeaPlace}` | `all-sea-${AllSeaPlace}`;
-export const SEA_IDS = SEA_PLACES.map((v): SeaId => `sea-${v}`);
+export type SeaId = `sea-${SeaPlace | ReefPlace}` | `all-sea-${AllSeaPlace}`;
+export const SEA_IDS = [...SEA_PLACES, ...REEF_PLACES].map((v): SeaId => `sea-${v}`);
 export const ALL_SEA_IDS = ALL_SEA_PLACES.map((v): SeaId => `all-sea-${v}`);
 const IDS: ReadonlySet<string> = new Set([...SEA_IDS, ...ALL_SEA_IDS]);
 export const isSea = (id: string): id is SeaId => IDS.has(id);
 export const seaOf = (id: SeaId): SeaView => (id.startsWith('sea-') ? id.slice(4) : id) as SeaView;
-export const seaSeen = (v: SeaView): SeaSeen => FACTS[v]!;
+const reefs = new Map<ReefPlace, SeaSeen>();
+export function seaSeen(view: SeaView): SeaSeen {
+  if (!isReef(view)) return FACTS[view]!;
+  let seen = reefs.get(view);
+  if (!seen) reefs.set(view, seen = reefPlaceSeen(view));
+  return seen;
+}
 
 export function seaCamera(v: SeaView): { eye: SeaV3; look: SeaV3; fov: number } {
   const { eye: [x, y, z], under, az, pitch, fov } = seaSeen(v);

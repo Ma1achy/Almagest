@@ -22,11 +22,13 @@ const R = 7.15e7, W = 128, H = 128, K = 6, F = 60 * Math.sqrt(K * K - 1), sun: V
 
 async function drawn(eye: Vector3) {
   const map = valueOf(await mapOwn('jupiter', R)), channels = sharesOf(JUPITER, visibleBands, 5772), columns = valueOf(await columnsSoon()), finest = 3;
-  const { data, firsts } = globeMap(map, finest), light = globeLight('jupiter', columns, channels), white: Vector3 = [1, 1, 1];
-  const rows = globeRows(JUPITER, R, map, finest, firsts, visibleBands, white, 5772, [{ way: sun, wm2: scale(white, Math.PI) }]);
+  const { data, firsts } = globeMap(map, finest), light = globeLight('jupiter', columns, channels), { wm2PerNmgy } = valueOf(channelsOf(visibleBands));
+  const rows = globeRows(JUPITER, R, map, finest, firsts, visibleBands, 5772, [{ way: sun, wm2: wm2PerNmgy.map(x => Math.PI / x) as unknown as Vector3 }]);
   const scene = new LightScene({ width: W, height: H, focalPx: F }, visibleBands, valueOf(channelsOf(visibleBands))), flat = new FlatScene();
   const index = flat.space(childFrame(universeFrame(), { id: 'giant', kind: 'body', unitPc: PC_PER_KM / 1000 }));
-  Object.assign(flat.spaces[index]!, { giants: [{ address: 'giant', shape: globeShape(JUPITER, R), map: { key: 'map', revision: 1, data }, light: { key: 'light', revision: 1, data: light }, rows: () => ({ key: 'rows', revision: 1, data: rows }) }] });
+  Object.assign(flat.spaces[index]!, { giants: [{ address: 'giant', shape: globeShape(JUPITER, R), map: 'map', light: 'light', pieces: [], rows: { key: 'rows', revision: 1, ...rows } }] });
+  flat.volumes.hold({ key: 'map', revision: 1, data });
+  flat.volumes.hold({ key: 'light', revision: 1, data: light });
   valueOf(giantHost().giveLight!({ scene: flat } as never, scene, valueOf(channelsOf(visibleBands))));
   const row = Float32Array.from(defaultViewRows(scene.view)), eyeM = scale(eye, K * R);
   row.set(eyeM); row.set([-eye[1], eye[0], 0], 8); row.set([0, 0, -1], 12); row.set(eye, 16);

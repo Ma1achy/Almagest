@@ -38,7 +38,7 @@ export interface SiteMaker {
   steam?: RisingSteam;
   standing?: StandingWater;
   hangs?: HangingRock;
-  soils?: { names: string[]; sample: () => ArrayLike<number>; exposed?(x: number, y: number, fp: number): number };
+  soils?: { names: string[]; sample: () => ArrayLike<number>; wet?: () => number; exposed?(x: number, y: number, fp: number): number };
   flat(d: Vector3): [x: number, y: number, here: boolean];
   height(x: number, y: number, fp: number): number;
   bed?(x: number, y: number, fp: number): number;

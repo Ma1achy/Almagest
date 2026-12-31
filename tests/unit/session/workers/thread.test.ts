@@ -10,7 +10,7 @@ vi.mock('../../../../src/makers/life/flora/sites/all', async whole => { const a 
 
 const { NAMED } = await import('../../../../src/ui/search/by-name'), { standingMist } = await import('../../../../src/kinds/land/standing-mist/world');
 const { ALIENS } = await import('../../../../src/makers/life/alien/sites/index');
-const { alienCamera, alienWorld } = await import('../../../../src/ui/search/alien-worlds');
+const { alienCamera, alienWorld } = await import('../../../../src/session/worlds/design/alien-worlds');
 const { MADE, WORKS, systems, openNamed } = await (async () => {
   const { livingSphere, systemFrames } = await import('../../../../src/engine/simulate/worlds/scene');
   const { WORLDS } = await import('../../../../src/makers/land/planet-sites/living/record');

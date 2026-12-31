@@ -1,3 +1,4 @@
+import { drawsByProcessor } from '../../engine/render/gpu/processor';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Refusal } from '../../engine/render/gpu/recovery/faults';
 import type { BareSession } from '../../session/index';
@@ -9,7 +10,7 @@ export interface Waits {
 export interface Late { kind: 'late'; late: string[]; seconds: number }
 
 interface OnDevice { gpu?: { adapter?: { info?: { architecture: string } } } }
-const onProcessor = ({ gpu }: OnDevice) => gpu?.adapter?.info?.architecture === 'swiftshader';
+const onProcessor = ({ gpu }: OnDevice) => drawsByProcessor(gpu?.adapter?.info);
 
 const nextFrame = () => new Promise<void>(done => { requestAnimationFrame(() => done()); });
 export const turnOf = (waits: Waits) => (waits.turn ?? nextFrame)();
