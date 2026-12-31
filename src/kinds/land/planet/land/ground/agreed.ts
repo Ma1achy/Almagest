@@ -136,7 +136,7 @@ export class AgreedGround {
   }
 
   private corner(face: number, level: number, I: number, J: number): Weights {
-    const wide = two(level), point = onFace(face, 2 * I / wide - 1, 2 * J / wide - 1), key = point.map(x => Math.round(x * FINEST)).join();
+    const wide = two(level), point = onFace(face, 2 * I / wide - 1, 2 * J / wide - 1), key = [level, ...point.map(x => Math.round(x * FINEST))].join();
     const had = this.points.get(key);
     if (had) {
       if (had.from >= 0) this.reads.add(had.from);
