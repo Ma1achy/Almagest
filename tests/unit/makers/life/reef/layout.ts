@@ -2,7 +2,7 @@
 import type { LaidCopy, LaidMesh } from '../../../../../src/makers/shared/laid/scene';
 import { type Affine, type Vector3, cross, len, mad, smooth, sub, transformPoint, unit } from '../../../../../src/makers/life/flora/growth/kit';
 import type { ReefPicturePacket } from '../../../../../src/makers/life/reef/picture';
-import type { ReefRenderHints } from '../../../../../src/makers/life/reef/proof';
+import type { ReefRenderHints } from '../../../../../src/makers/life/reef/views';
 import { BANDS, LAM, band, bandToLinearRgbMatrix, flat, radianceToLinearRgb, record, waterOpticsByBand } from '../../../../../src/makers/life/reef/stuff';
 
 export const REEF_FRAME_WORDS = 256;

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { broken } from '../../../../src/core/result';
 import { dot, len, sub, unit } from '../../../../src/core/math/vec';
+import { reefPlace, reefPlaceScene } from '../../../../src/makers/life/reef/places';
 import { seaSeen } from '../../../../src/makers/life/alien-seas/places';
 import { designedFace } from '../../../../src/session/worlds/design/face';
 import { designNamed } from '../../../../src/session/worlds/design';
@@ -37,4 +38,18 @@ it.each(['shallows', 'purple', 'vents'] as const)('opens the sea of %s with its 
   const bed = ground.value.heightAt!({ direction: unit(seen), cellM: 0.5 });
   if (!bed.ok) return broken(JSON.stringify(bed.error));
   expect(Math.abs(bed.value - read.value.bedHeightM)).toBeLessThan(0.5);
+});
+
+it('opens the reef garden at the camera of its old picture, with its colonies above the ground', async () => {
+  const design = designNamed('reef-garden-2m')!, asked = { address: design.address, moment: 0n };
+  const world = design.scene.spheres.find(({ id }) => id === design.body)!, seen = sub(design.scene.look!.eye, world.position);
+  const { want } = reefPlace('garden-2m');
+  expect(len(seen) - world.radiusM).toBeCloseTo(want.eye[2], 1);
+  const ground = await designedFace('ground', absent, take).of(asked) as Answer<Ground>;
+  if (!ground.ok) return broken(JSON.stringify(ground.error));
+  const bed = ground.value.heightAt!({ direction: unit(seen), cellM: 0.5 });
+  expect(bed.ok && bed.value).toBeLessThan(want.eye[2] - 0.6);
+  const { meshes, copies } = reefPlaceScene('garden-2m');
+  expect(meshes.length).toBeGreaterThan(20);
+  expect([...copies].length).toBeGreaterThan(300);
 });

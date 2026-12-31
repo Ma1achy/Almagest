@@ -6,7 +6,7 @@ import { LIVING_ALONE } from '../../../makers/life/flora/sites/all';
 import { MAKERS } from '../../../makers/land/local-ground/core';
 import { keptOf } from '../../../makers/land/local-ground/kept';
 import type { Maker } from '../../../makers/land/local-ground/makers';
-import { ALIEN_SYSTEMS, UNLISTED_SYSTEMS } from './alien-systems';
+import { ALIEN_SYSTEMS, REEF_SYSTEMS, UNLISTED_SYSTEMS } from './alien-systems';
 import { alienLook } from './alien-worlds';
 
 const land = new Map(LAND_VIEWS.map(view => [view.id, view]));
@@ -14,7 +14,7 @@ const namedId = (prefix: string, maker: Maker) => [prefix + maker.replaceAll(' '
 const local = new Map([...LIVING_ALONE.map(maker => namedId('place-', maker)), ...MAKERS.map(maker => namedId('ground-', maker))]);
 export const groundDesignNames = [...land.keys(), ...[...local].filter(([, maker]) => keptOf(maker).ok).map(([name]) => name)];
 
-const imagined = new Map([...ALIEN_SYSTEMS, ...UNLISTED_SYSTEMS].map(system => [system.id, system]));
+const imagined = new Map([...ALIEN_SYSTEMS, ...REEF_SYSTEMS, ...UNLISTED_SYSTEMS].map(system => [system.id, system]));
 export const imaginedDesignNames = [...imagined.keys()];
 
 function imaginedGround(name: string) {
