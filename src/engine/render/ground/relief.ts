@@ -41,7 +41,7 @@ export function toneCode(word: number, shares: ArrayLike<number>, sent: readonly
   let exact = 0, all = 0;
   for (let i = 0; i < sent.length; i++) { exact += shares[i]! * sent[i]!; all += shares[i]!; }
   const told = lightTold(word, sent);
-  return all > 0 && told > 0 ? toneOver(bright * exact / all / told) : 0;
+  return toneOver(all > 0 && told > 0 ? bright * exact / all / told : 1);
 }
 // source: Wien 1896, log radiance is linear in 1 / T, so even steps of it are even steps of light: a tenth each at 0.6 um. None is seen below the first, no melt is hotter than the last.
 export const HEAT_K = [650, 3200] as const;

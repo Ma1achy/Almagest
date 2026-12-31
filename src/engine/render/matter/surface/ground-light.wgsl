@@ -9,7 +9,6 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
   // #place intersection
   let local = skin.local;
   let view = mirrorView(skin.optics, face.normal, eye);
-  let mirrorRay = groundRay(view, up);
   var sample: SurfaceSample;
   readSoils(index);
   var totalSky = vec3f(0.0);

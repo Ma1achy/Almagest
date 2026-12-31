@@ -9,6 +9,7 @@
   var pointM = vec3f(face.cell) * GROUND_CELL + restM;
   let up = normalize(pointM);
   var altitudeM = face.altitudeM + dot(up, p.offsetM);
+  // #place height
   var area = groundSupport(face.cell, restM);
   let eye = normalize(p.toEyeM);
   let rows = array<u32, 9>(soilRow(index, 0u), soilRow(index, 1u), soilRow(index, 2u), soilRow(index, 3u),

@@ -59,5 +59,5 @@ fn pageKelvin(page: u32, pageUV: vec2f, distanceM: f32) -> f32 {
 fn pageTone(p: SurfaceVertex) -> f32 {
   if (p.page == NO_ROW || pages[p.page].relief == 0u || (pages[p.page].soils & 0x20000000u) == 0u) { return 1.0; }
   let tone = pageByte(p.page, 1u, p.pageUV, length(p.toEyeM));
-  return select(exp2(mix(TONE_LOW, TONE_HIGH, (tone - 1.0) / 254.0) * pages[p.page].detailShare), 1.0, tone < 0.5);
+  return exp2(mix(TONE_LOW, TONE_HIGH, (tone - 1.0) / 254.0) * pages[p.page].detailShare);
 }

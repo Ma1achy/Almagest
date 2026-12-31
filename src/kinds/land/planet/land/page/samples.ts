@@ -106,7 +106,7 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
       let painted = 0;
       for (let c = 0; c < 3; c++) painted += (page.share[4 * k + c]! / 255) ** 2;
       const soils = lightTold(word, sent);
-      if (soils > 0) tone[k] = toneOver(painted / soils);
+      tone[k] = toneOver(soils > 0 ? painted / soils : 1);
     }
   }
   const samples = { ...land.datum && { datum: land.datum }, tile, radiusM, pointsM, names, shares };

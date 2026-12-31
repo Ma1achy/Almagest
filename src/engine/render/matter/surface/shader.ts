@@ -128,7 +128,9 @@ function groundPlaces(mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
     probe: 'p = enterPage(vertex);', hit: '' };
   const turned = { resolve: 'face.normal = shapeAtPixel.xyz;', geometry: 'if (pagePlace.met) { face.normal = pagePlace.normal; }', probe: 'if (pagePlace.met) { face.normal = pagePlace.normal; }', hit: '' };
   const pixel = mode === 'resolve' || mode === 'geometry' ? 'let fp = groundPixelSizeM(p, face.normal);\n  seenPixelM = fp;' : 'let fp = givenM;';
-  return fillSlot(fillSlot(groundBase, 'moved', mode ? moved[mode] : ''), 'turned', pixel + (mode ? '\n  ' + turned[mode] : ''));
+  // source: a facet is a chord of its ball and dips below it, by a kilometre on a whole globe; a page holds the height itself
+  const height = mode && mode !== 'hit' ? 'altitudeM = select(altitudeM, pages[page].shell.z + pageHeightM(max(pages[page].relief, 1u) - 1u, p.pageUV * RELIEF_CELLS), pages[page].relief != 0u);' : '';
+  return fillSlot(fillSlot(fillSlot(groundBase, 'moved', mode ? moved[mode] : ''), 'height', height), 'turned', pixel + (mode ? '\n  ' + turned[mode] : ''));
 }
 
 function fragmentPass(ground: string, target: Sampled, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit', law?: string): string {
@@ -144,7 +146,7 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   const contact = mode === 'resolve' && !law ? stonesOnly : '', spread = mode === 'resolve' && !law ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
   const seen = mode === 'resolve';
   const lit = fillSlot(fillSlot(groundLight, 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
-    seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, mirrorRay);');
+    seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
   const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',
     law ? 'var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
   const body = fillSlot(asked, 'base', groundPlaces(mode));

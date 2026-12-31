@@ -9,9 +9,8 @@ fn pageHeightM(row: u32, uv: vec2f) -> f32 {
   let cell = vec2u(at);
   let f = at - vec2f(cell);
   let i = cell.y * RELIEF_STORE + cell.x;
-  let above = mix(reliefPages[row].offsetsM[i], reliefPages[row].offsetsM[i + 1u], f.x);
-  let below = mix(reliefPages[row].offsetsM[i + RELIEF_STORE], reliefPages[row].offsetsM[i + RELIEF_STORE + 1u], f.x);
-  return mix(above, below, f.y);
+  let h = vec4f(reliefPages[row].offsetsM[i], reliefPages[row].offsetsM[i + 1u], reliefPages[row].offsetsM[i + RELIEF_STORE], reliefPages[row].offsetsM[i + RELIEF_STORE + 1u]);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 
 // source: Amanatides and Woo 1987 over blocks and cells, and the quadratic a ray makes over a bilinear cell (Ramsey, Potter and Hansen 2004)
