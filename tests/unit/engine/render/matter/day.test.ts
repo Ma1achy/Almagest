@@ -86,10 +86,12 @@ it('checks the seed 1 arrival and follows the original polar site through winter
     return { sky, spot, beam, sine };
   };
   for (const time of [0, 40000, 60000]) {
-    const { sine, beam } = await sample(time);
+    const { sine, beam, sky } = await sample(time);
     expect(sine).toBeLessThan(-beam.angularRadiusRad);
     expect(beam.shadow).toBe(1);
-    expect(beam.skyNmgy).toEqual([0,0,0]);
+    // source: planet-surfaces air.ts, the light of dusk fades from a hundredth of the beam on the horizon
+    const { fluxNmgy } = valueOf((sky as typeof sky & WithDaylight).daylight!(meter.bands)).lamps[0]!;
+    beam.skyNmgy.forEach((n, i) => expect(n).toBeLessThan(0.03 * fluxNmgy[i]!));
   }
   const day = [];
   for (let i = 0; i <= 16; i++) day.push(await sample(Math.round(springS + body.day * i / 16)));

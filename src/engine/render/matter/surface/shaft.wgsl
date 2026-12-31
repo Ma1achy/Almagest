@@ -60,6 +60,8 @@ fn horizonDip(radiusM: f32, altitudeM: f32) -> f32 {
   return select(0.0, sqrt(h * (2.0 * radiusM + h)) / (radiusM + h), radiusM > 0.0);
 }
 
+// source: daylight.ts, knots even in the signed root of the sine of the elevation, from dusk to the zenith
+const DUSK_FROM = -0.6;
 fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32) -> Shaft {
   let start = starStart(body, star);
   let disc = bitcast<vec4f>(sunlight[start]);
@@ -70,7 +72,8 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   let elevation = dot(up, sun);
   let dip = horizonDip(body.radiusM, altitudeM);
   var visible = discAbove(elevation + dip, sin(radius));
-  for (var i = 0u; i < body.spheres && visible > 0.0; i++) {
+  var clear = 1.0;
+  for (var i = 0u; i < body.spheres && clear > 0.0; i++) {
     if (i == power.w) { continue; }
     let blocker = bitcast<vec4f>(sunlight[body.first + i]);
     let offset = blocker.xyz - pointM;
@@ -78,7 +81,8 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
     let other = asin(clamp(blocker.w / length(offset), 0.0, 1.0));
     let gap = 2.0 * asin(clamp(0.5 * length(normalize(offset) - sun), 0.0, 1.0));
     let part = visibleDisc(radius, other, gap);
-    if (visible < 1.0 && part > 0.0 && part < 1.0) {
+    clear = min(clear, part);
+    if (visible > 0.0 && visible < 1.0 && part > 0.0 && part < 1.0) {
       visible = maskedDisc(body, power.w, pointM, up, dip, sun, sin(radius), length(toSun));
       break;
     }
@@ -88,7 +92,8 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   if (body.angles == 0u) {
     return Shaft(sun, radius, flux, visible, vec3f(0.0), 0.0, vec3f(1.0), vec3f(0.0));
   }
-  let angle = sqrt(clamp(elevation, 0.0, 1.0)) * f32(body.angles - 1u);
+  let root = sign(elevation) * sqrt(min(abs(elevation), 1.0));
+  let angle = clamp((root - DUSK_FROM) / (1.0 - DUSK_FROM), 0.0, 1.0) * f32(body.angles - 1u);
   let left = min(u32(angle), body.angles - 2u);
   let f = angle - f32(left);
   let a = start + 2u + 2u * left;
@@ -101,7 +106,7 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   let density = exp(-max(0.0, altitudeM) / body.scaleM);
   let through = pow(beam.xyz, vec3f(density));
   let sky = spread.xyz * (1.0 - through) / max(vec3f(1e-7), 1.0 - beam.xyz);
-  return Shaft(sun, radius, flux * through, visible, flux * visible * sky, beam.w, trans, scatter);
+  return Shaft(sun, radius, flux * through, visible, flux * clear * sky, beam.w, trans, scatter);
 }
 
 // source: single scattering along an exponential air column, Cornette-Shanks phase function

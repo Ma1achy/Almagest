@@ -13,10 +13,11 @@ const NR = 28, NM = 96, MR = 12, MM = 32, DS = 26, DE = 26, DA = 13;
 export class Air {
   k: AirKind; R: number; n: number; um: number[]; br: Float64Array; bm: Float64Array; am: Float64Array; bo: Float64Array;
   T: Float64Array; M: Float64Array; dome: Float64Array; E: Float64Array;
-  constructor(k: AirKind, R: number, um: number[]) {
+  constructor(k: AirKind, R: number, um: number[], lost?: Pick<Air, 'br' | 'bm' | 'am' | 'bo'>) {
     this.k = k; this.R = R; this.um = um; const n = this.n = um.length;
     this.br = Float64Array.from(um, x => k.ray * (0.55 / x) ** 4.09); this.bm = Float64Array.from(um, x => k.mie * (0.55 / x) ** k.mieSlope);
     this.am = Float64Array.from(um, x => k.ssa(x)); this.bo = Float64Array.from(um, x => k.ozone * pick(CHAPPUIS, x));
+    if (lost) Object.assign(this, lost);
     this.T = new Float64Array(NR * NM * n); this.M = new Float64Array(MR * MM * n); this.dome = new Float64Array(DS * DE * DA * n); this.E = new Float64Array(DS * n);
     this.tables();
   }
