@@ -4,7 +4,7 @@ export default {
   id: 'interstellar',
   name: 'Gas and stars',
   ticket: '10',
-  reads: ['ages', 'gas-levels', 'nebulae', 'light'],
+  reads: ['ages', 'galaxy', 'gas-levels', 'nebulae', 'light'],
   world: {
     under: ['galaxies'],
     prime: true,

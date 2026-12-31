@@ -20,7 +20,7 @@ import type { Cell, WorldLevel } from '../../level/world';
 import type { StarHome } from '../../star-life/level';
 import { interstellarJobs, type GalaxyRegionsAsk, type GalaxyRegionsResult, type GalaxySpectrumResult } from './jobs';
 import { keepSpectrum, spectrumHeld } from '../../../../makers/shared/light/adapters/sky/galactic-light';
-import { galaxyRecordOf } from '../../../../makers/shared/light/resolve';
+import { galaxyRegion } from '../../../../makers/shared/light/sources/galaxy-region';
 import { outlines, type Fronts } from './outlines';
 import { layers } from './layers';
 
@@ -75,7 +75,8 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
     const ages = await host.take('ages');
     if (!ages.ok) return;
     const dated = await ages.value.of({ address, moment });
-    const params = dated.ok && dated.value.galaxy?.record ? galaxyRecordOf(address, dated.value.galaxy.record).galaxyParams : undefined;
+    const region = dated.ok && dated.value.galaxy?.record && await galaxyRegion(host.take, host.how, { address, moment }, dated.value.galaxy.record);
+    const params = region && region.ok && region.value.galaxyParams;
     if (!params || spectrumHeld(params)) return;
     keepSpectrum(params, (await queue.request<GalaxySpectrumResult>(interstellarJobs, 'spectrum', { address, params }, 'screen')).spectrum);
   }

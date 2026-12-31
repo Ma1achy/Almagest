@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { universeFrame } from '../../../../../../src/core/physics/frames/coordinates';
 import { catalogueGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/catalogue';
-import { designKey } from '../../../../../../src/makers/cosmos/galaxy/laws/designed';
+import { designKey } from '../../../../../../src/universe/address/design';
 import { BASE_GALAXY_RECORDS, MILKY_WAY_RECORD } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
 import { galaxyIn } from '../../../../../../src/session/galaxy/frame';
 import { HOME } from '../../../../../../src/universe/address/home';

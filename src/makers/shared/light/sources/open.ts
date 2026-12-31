@@ -8,7 +8,7 @@ import { cosmologyIn, type Common } from '../../../../universe/common';
 import { checkedCosmicGyr, cosmicGyrAt, timeLimitWords } from '../../../../universe/time/now';
 import type { LightOf } from '../gives';
 import { holeLight } from '../adapters/system';
-import { galaxyRecordOf } from '../resolve';
+import { galaxyRegion } from './galaxy-region';
 import { recordLight } from './answer';
 import { systemLight } from './system';
 import { builtLight } from './works';
@@ -51,9 +51,10 @@ export function openLight(take: Take, { how }: UniverseAsked, includeWorks = fal
       return systemLight(asked, parts, system, take, built.value);
     }
     if (!parts.star && galaxy?.record) {
-      const region = galaxyRecordOf(address, galaxy.record);
-      const params = region.galaxyParams!;
-      if (galaxy.record.nucleus > 0 || (params.agnStrength ?? 0) > 0 || (params.jetStrength ?? 0) > 0) {
+      const lit = await galaxyRegion(take, how, asked, galaxy.record);
+      if (!lit.ok) return lit;
+      const region = lit.value, params = region.galaxyParams!;
+      if ((region.activeNucleusErgS ?? 0) > 0 || (params.agnStrength ?? 0) > 0 || (params.jetStrength ?? 0) > 0) {
         const holes = await take('holes');
         if (!holes.ok) return holes;
         const nucleus = await holes.value.of(asked);
