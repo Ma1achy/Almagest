@@ -257,7 +257,6 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
         gal_rays[slot].rate = column.plain / stepLen;
         gal_rays[slot].short += 1u;
         part.samples += 1u;
-        // taken again where it holds more than its share, but only if the next one is shorter: in the thickest dust none is
         if (ray_step(begin, galShortStep(gal_rays[slot], plain, gal_rays[slot].rate), 0.0) < 0.5 * stepLen) { continue; }
         depth += column.dust;
         glow += hii * column.hii + dig * column.dig;
