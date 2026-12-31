@@ -122,6 +122,9 @@ function runShots({ args, flags }) {
   return checkShots(args.slice(1), async setup => (await import('../twin/page.mjs')).bareTwin(setup, settings.define), flags.within);
 }
 
+// A place of its own design has no galaxy to open in, so the flight goes there.
+const openingPage = ({ address }) => /^-?\d+\//.test(address) ? 'bare?at=' + encodeURIComponent(address) : 'bare';
+
 async function shotVisit(ask) {
   const { flags } = ask;
   if (ask.args.length || flags.scene) usage('Use --shot alone for the destination');
@@ -130,7 +133,7 @@ async function shotVisit(ask) {
   if (flags.on === 'twin') usage('The twin checks shot addresses. Use --on soft, chip or screen for a picture');
   const { shot: name, ...captureFlags } = flags;
   const setup = shotStart(shot);
-  const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true || flags.page === 'bare' ? 'bare?at=' + encodeURIComponent(shot.address) : flags.page,
+  const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true || flags.page === 'bare' ? openingPage(shot) : flags.page,
     size: flags.size ?? setup.size, march: flags.march, within: flags.within } };
   const visit = await start(open);
   try {
