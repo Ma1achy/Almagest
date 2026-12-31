@@ -172,6 +172,9 @@ impl Band {
     pub fn filled(&self) -> bool {
         !self.lv.is_empty()
     }
+    pub fn slopes(&self) -> impl Iterator<Item = [f32; 4]> + '_ {
+        self.lv.iter().flat_map(|(_, level)| level).map(|x| [x[3], x[4], x[8] + x[10], x[5] + x[6]])
+    }
     pub fn made_of(&self) -> (u32, &[f32], &[[f32; 2]]) {
         (self.seed, &self.gain, &self.amp)
     }

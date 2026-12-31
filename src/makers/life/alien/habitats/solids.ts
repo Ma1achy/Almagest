@@ -1,5 +1,5 @@
 // source: cloud/wild-worlds a1f5b459d wild-worlds/solids.ts
-import { Mesh, Rand, Scene, TAU, type Vector3, hash4, mix, noise, sat, smooth } from '../living-ground/kit.ts';
+import { Mesh, Rand, Scene, TAU, type Vector3, hash4, mix, noise, smooth } from '../living-ground/kit.ts';
 import { jointed } from '../island-ecology/islands.ts';
 import { type Solid, net } from '../island-ecology/net.ts';
 export interface Shape { f: Solid; lo: Vector3; hi: Vector3; rough: number }
@@ -13,4 +13,3 @@ export function skin(name: string, s: Shape, n: number, mat: number): Mesh { con
 export interface Rock { name: string; shape: (k: number) => Shape; stand: Stand; mat: number;   one?: boolean; clear?: boolean }
 export interface Stand { x: number; y: number; z: number; R: number; k: number; yaw: number; tall: number }
 export function raise(sc: Scene, name: string, make: (k: number) => Shape, list: Stand[], mat: number, o: { eye: Vector3; pix: number; fine?: number; seen?: (s: Stand) => boolean;   holds?: boolean }): { p: Vector3; up: number; s: Stand }[] { const obj = new Map<string, { id: number; hold: [Vector3, number][] }>(), out: { p: Vector3; up: number; s: Stand }[] = []; for (const s of list) { if (o.seen && !o.seen(s)) continue; const d = Math.max(s.R * 0.4, Math.hypot(s.x - o.eye[0], s.y - o.eye[1]) - s.R), want = s.R / (d * o.pix * 1.5), n = want > 95 ? (o.fine ?? 110) : want > 42 ? 64 : want > 18 ? 30 : 14, key = `${name}${s.k}/${n}`; let q = obj.get(key); if (!q && o.holds === false) obj.set(key, q = { id: 0, hold: [] }); if (!q) { const M = skin(`${name}${s.k}`, make(s.k), n, mat), hold: [Vector3, number][] = [], R = new Rand(s.k + 5); for (let i = 0; i < 9000 && hold.length < 420; i++) { const v = Math.floor(R.u() * M.nv), nz = M.q.a[3 * v + 2]!, p = M.at(v); if (nz > 0.45 && p[2] > 0.12) hold.push([p, nz]); } q = { id: 0, hold }; obj.set(key, q); } const c = Math.cos(s.yaw) * s.R, e = Math.sin(s.yaw) * s.R, t = s.R * s.tall; sc.rocks.push({ name: name + s.k, shape: make, stand: s, mat }); for (const [p, nz] of q.hold) out.push({ p: [s.x + c * p[0] - e * p[1], s.y + e * p[0] + c * p[1], s.z + t * p[2]], up: nz, s }); } return out; }
-export { sat };

@@ -1,0 +1,972 @@
+{
+ "recipe": {
+  "name": "Recipe",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [],
+  "ask": {
+   "recipe": "recipe show",
+   "home": "where"
+  },
+  "right": [
+   {
+    "law": "The universe is as old as its own cosmology makes it",
+    "that": "recipe.ageGyr ~ 13.787 within 0.005"
+   },
+   {
+    "law": "The recipe says the seed of the page",
+    "that": "recipe.seed = 1"
+   }
+  ],
+  "seen": [
+   "web-gas"
+  ],
+  "held": null
+ },
+ "changes": {
+  "name": "Changes and saves",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "planet asks changes",
+   "waters asks changes"
+  ],
+  "ask": {
+   "before": "facts 10/273/448/247/0>11/0/0/0/39>A1",
+   "change": "change A1.name Proof",
+   "after": "facts 10/273/448/247/0>11/0/0/0/39>A1",
+   "list": "changes",
+   "undo": "undo",
+   "back": "facts 10/273/448/247/0>11/0/0/0/39>A1"
+  },
+  "right": [
+   {
+    "law": "A change is told by every system that reads it",
+    "that": "after.name.name = 'Proof'"
+   },
+   {
+    "law": "Undo brings the first answer back to the bit",
+    "that": "back = before"
+   }
+  ],
+  "seen": [
+   "bone-shore"
+  ],
+  "held": null
+ },
+ "time": {
+  "name": "Time",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "black-holes asks ages",
+   "light asks ages"
+  ],
+  "ask": {
+   "now": "ages now",
+   "young": "ages at -2",
+   "again": "ages now"
+  },
+  "right": [
+   {
+    "law": "Luminosity follows radius and temperature (Stefan and Boltzmann)",
+    "of": {
+     "now.star.lightSuns": 1,
+     "now.star.radiusSuns": -2,
+     "now.star.temperatureK": -4
+    },
+    "is": 9.0095e-16,
+    "within": 0.002
+   },
+   {
+    "law": "The same date gives the same bits after a detour",
+    "that": "again = now"
+   }
+  ],
+  "seen": [
+   "bone-star"
+  ],
+  "held": null
+ },
+ "galaxy": {
+  "name": "Galaxy",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "star-tree asks galaxy"
+  ],
+  "ask": {
+   "pull": "gravity 10/273/448/247/0 8000 0 0",
+   "near": "star-tree near 10/273/448/247/0 8000 0 0 10 5",
+   "kinds": "facts 10/273/448/247/0"
+  },
+  "right": [
+   {
+    "law": "The pull at 8 kpc turns a galaxy of this mass at about 210 km/s (v² = g r)",
+    "of": {
+     "pull.pullMS2.0": 1
+    },
+    "is": -1.79e-10,
+    "within": 0.25
+   },
+   {
+    "law": "Stars asked for near the Sun's distance lie there",
+    "that": "near.0.atPc.0 ~ 8000 within 0.002"
+   }
+  ],
+  "seen": [
+   "bone-galaxy",
+   "milky-way-sun"
+  ],
+  "held": null
+ },
+ "light": {
+  "name": "Light",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "interstellar asks light",
+   "light asks ages"
+  ],
+  "ask": {
+   "world": "spectrum at",
+   "past": "past"
+  },
+  "right": [
+   {
+    "law": "A world sends out what its star gives it (light in = light out)",
+    "of": {
+     "world.sumAcrossBandsWatts": 1,
+     "past.state.lightWm2": -1,
+     "past.state.radiusM": -2
+    },
+    "is": 3.14159265,
+    "within": 0.05
+   }
+  ],
+  "seen": [
+   "bone-ridge",
+   "bone-orbit"
+  ],
+  "held": null
+ },
+ "systems": {
+  "name": "Births, rings and small bodies",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "deep-field asks births",
+   "star-systems asks small-bodies"
+  ],
+  "ask": {
+   "birth": "births at",
+   "line": "births timeline",
+   "belts": "small list"
+  },
+  "right": [
+   {
+    "law": "The mass of the cloud is all accounted for",
+    "that": "birth.ledger.totalAccountedKg ~ birth.ledger.initialCloudKg within 1e-9"
+   },
+   {
+    "law": "The system is as old as its star",
+    "that": "line.address = birth.address"
+   }
+  ],
+  "seen": [
+   "bone-ring"
+  ],
+  "held": null
+ },
+ "inside": {
+  "name": "Insides",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "deep-field asks interior",
+   "deep-field asks worldPast"
+  ],
+  "ask": {
+   "inside": "deep inside",
+   "past": "past",
+   "facts": "facts 10/273/448/247/0>11/0/0/0/39>A1"
+  },
+  "right": [
+   {
+    "law": "The body asked about is the one visited",
+    "of": {
+     "inside.massKg": 1,
+     "facts.numbers.0.value": -1
+    },
+    "is": 1,
+    "within": 0.001
+   },
+   {
+    "law": "Pull at the ground is G M / R²",
+    "of": {
+     "facts.numbers.3.value": 1,
+     "facts.numbers.0.value": -1,
+     "facts.numbers.1.value": 2
+    },
+    "is": 6.6743e-11,
+    "within": 0.001
+   }
+  ],
+  "seen": [
+   "bone-orbit"
+  ],
+  "held": null
+ },
+ "ground": {
+  "name": "Ground",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "planet asks crust",
+   "planet asks ground"
+  ],
+  "drawn": [
+   "chosen.ground > 0"
+  ],
+  "ask": {
+   "climate": "climate 36.9 105",
+   "water": "water at 10/273/448/247/0>11/0/0/0/39>A1 36.9 105",
+   "minerals": "minerals 36.9 105"
+  },
+  "right": [
+   {
+    "law": "Climate and water stand on one ground",
+    "that": "climate.heightM ~ water.bedHeightM within 0.05"
+   },
+   {
+    "law": "Minerals and water stand on one ground",
+    "that": "minerals.elevationM ~ water.bedHeightM within 0.05"
+   }
+  ],
+  "seen": [
+   "bone-orbit",
+   "bone-air",
+   "bone-shore",
+   "bone-ridge"
+  ],
+  "held": null
+ },
+ "water": {
+  "name": "Water",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "waters asks crust",
+   "waters asks climate"
+  ],
+  "drawn": [
+   "chosen.waters > 0"
+  ],
+  "ask": {
+   "water": "water at 10/273/448/247/0>11/0/0/0/39>A1 36.9 105",
+   "climate": "climate 36.9 105",
+   "past": "past"
+  },
+  "right": [
+   {
+    "law": "Where the bed lies below the level there is sea",
+    "that": "water.bodyKind = 'sea'"
+   },
+   {
+    "law": "The climate knows of that sea",
+    "that": "climate.isSea = water.surfacePresent"
+   },
+   {
+    "law": "The sea is as warm as its world",
+    "that": "water.warmthK ~ past.state.warmthK within 0.05"
+   }
+  ],
+  "seen": [
+   "bone-shore",
+   "bone-air",
+   "water-column"
+  ],
+  "held": null
+ },
+ "air": {
+  "name": "Air and weather",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "weather asks planet",
+   "weather asks climate"
+  ],
+  "ask": {
+   "low": "weather 36.9 105",
+   "high": "weather 36.9 105 --height 5000",
+   "past": "past"
+  },
+  "right": [
+   {
+    "law": "The air presses as the air of this world does",
+    "that": "low.pressurePa ~ past.state.airPa within 0.1"
+   },
+   {
+    "law": "Air thins with height",
+    "that": "high.pressurePa < low.pressurePa"
+   }
+  ],
+  "seen": [
+   "bone-ridge",
+   "bone-dust",
+   "storm-day"
+  ],
+  "held": null
+ },
+ "clouds": {
+  "name": "Clouds and particles",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "cloud-volumes asks clouds",
+   "clouds asks weather"
+  ],
+  "drawn": [
+   "chosen.cloud-volumes > 0"
+  ],
+  "ask": {
+   "column": "cloud-column 10/273/448/247/0>11/0/0/0/39>A1 36.9 105 --distance 500",
+   "rain": "weather 36.9 105"
+  },
+  "right": [
+   {
+    "law": "Cloud stands where the weather put it",
+    "that": "column.weather.cloudCoverTotal ~ rain.cloudCoverTotal within 0.05"
+   }
+  ],
+  "seen": [
+   "bone-orbit",
+   "bone-ridge",
+   "ridge-fog"
+  ],
+  "held": null
+ },
+ "life": {
+  "name": "Life",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "things asks minds",
+   "reef asks life"
+  ],
+  "drawn": [
+   "chosen.things > 0"
+  ],
+  "ask": {
+   "verb": "life web 36.9 105",
+   "asked": "life web 36.9 105 --address 10/273/448/247/0>11/0/0/0/39>A1"
+  },
+  "right": [
+   {
+    "law": "One world has one web of life, whichever way it is asked",
+    "that": "verb.matter = asked.matter"
+   }
+  ],
+  "seen": [
+   "bone-ridge",
+   "kelp-wood"
+  ],
+  "held": null
+ },
+ "contact": {
+  "name": "Contact",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "solid-contact asks things",
+   "solid-contact asks waters"
+  ],
+  "ask": {
+   "ground": "physics ground"
+  },
+  "right": [],
+  "seen": [
+   "bone-shore"
+  ],
+  "held": null
+ },
+ "facts": {
+  "name": "Facts",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "anyone asks facts"
+  ],
+  "ask": {
+   "why": "why 10/273/448/247/0>11/0/0/0/39>A1",
+   "facts": "facts 10/273/448/247/0>11/0/0/0/39>A1"
+  },
+  "right": [
+   {
+    "law": "Why begins at the thing asked about",
+    "that": "why.steps.0.address = why.address"
+   },
+   {
+    "law": "Why and facts tell one mass",
+    "that": "why.numbers.0 = facts.numbers.0"
+   },
+   {
+    "law": "The chain reaches the cloud",
+    "that": "why.steps.3.stage = 'cloud'"
+   }
+  ],
+  "seen": [
+   "bone-shore"
+  ],
+  "held": null
+ },
+ "materials": {
+  "name": "Materials",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "planet asks substances",
+   "planet asks picture"
+  ],
+  "ask": {
+   "surface": "surface -0.161371 0.600290 0.783333 1 10/273/448/247/0>11/0/0/0/39>A1 --why"
+  },
+  "right": [
+   {
+    "law": "One stuff lies at one spot",
+    "that": "surface.stuffId = surface.recipe.design"
+   },
+   {
+    "law": "Its roughness is that of its recipe",
+    "that": "surface.roughness = surface.recipe.rough"
+   }
+  ],
+  "seen": [
+   "bone-shore",
+   "rock-granite"
+  ],
+  "held": null
+ },
+ "stars": {
+  "name": "Stars",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "stellar asks ages",
+   "star-systems asks star-tree"
+  ],
+  "drawn": [
+   "chosen.stars > 0"
+  ],
+  "ask": {
+   "near": "star-tree near 10/273/448/247/0 8000 0 0 10 5",
+   "now": "ages now"
+  },
+  "right": [
+   {
+    "law": "The star lives as long as its mass allows",
+    "that": "now.stage = 'main-sequence'"
+   }
+  ],
+  "seen": [
+   "bone-star",
+   "sun-close"
+  ],
+  "held": null
+ },
+ "holes": {
+  "name": "Black holes",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "black-holes asks hole-records",
+   "light asks holes"
+  ],
+  "ask": {
+   "holes": "holes 10/273/448/247/0"
+  },
+  "right": [
+   {
+    "law": "The gravitational radius is G M / c²",
+    "of": {
+     "holes.holes.0.gravityRadiusM": 1,
+     "holes.holes.0.massKg": -1
+    },
+    "is": 7.42616e-28,
+    "within": 0.0005
+   }
+  ],
+  "seen": [
+   "hole-thin-5",
+   "hole-thick-30"
+  ],
+  "held": null
+ },
+ "gas": {
+  "name": "Gas and nebulae",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "interstellar asks nebulae",
+   "interstellar asks light"
+  ],
+  "drawn": [
+   "chosen.interstellar > 0"
+  ],
+  "ask": {
+   "near": "nebulae near 10/273/448/247/0 8000 0 0 1000 3"
+  },
+  "right": [
+   {
+    "law": "Clouds asked for near 8 kpc lie there",
+    "that": "near.0.atPc.0 ~ 8000 within 0.13"
+   }
+  ],
+  "seen": [
+   "bone-cloud",
+   "crab-pwn"
+  ],
+  "held": null
+ },
+ "minerals": {
+  "name": "Minerals",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "planet asks minerals",
+   "minerals asks crust"
+  ],
+  "ask": {
+   "here": "minerals 36.9 105",
+   "there": "minerals -40 20"
+  },
+  "right": [
+   {
+    "law": "Rock differs from place to place",
+    "that": "here.rockId != there.rockId"
+   }
+  ],
+  "seen": [
+   "bone-ridge"
+  ],
+  "held": null
+ },
+ "bodies": {
+  "name": "Bodies and motion",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "things asks minds",
+   "things asks motion"
+  ],
+  "ask": {
+   "grown": "bodies bases"
+  },
+  "right": [],
+  "seen": [
+   "bone-ridge"
+  ],
+  "held": null
+ },
+ "map": {
+  "name": "Journeys and map",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "map asks births"
+  ],
+  "ask": {
+   "plan": "journey plan 10/273/448/247/0>11/0/0/0/39>A1 10/273/448/247/0>11/0/0/0/39>A2",
+   "view": "map view 10/273/448/247/0>11/0/0/0/39>A1"
+  },
+  "right": [],
+  "seen": [
+   "bone-orbit"
+  ],
+  "held": null
+ },
+ "sound": {
+  "name": "Sound and senses",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "world-sound asks contact",
+   "world-sound asks weather"
+  ],
+  "ask": {
+   "sound": "sound about 36.9 105",
+   "water": "water at 10/273/448/247/0>11/0/0/0/39>A1 36.9 105"
+  },
+  "right": [
+   {
+    "law": "One hears from the ground one stands on",
+    "that": "sound.heightM ~ water.bedHeightM within 0.01"
+   }
+  ],
+  "seen": [
+   "sound-shore"
+  ],
+  "held": null
+ },
+ "happenings": {
+  "name": "Happenings",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "world-events asks weather",
+   "world-events asks ages"
+  ],
+  "ask": {
+   "kinds": "happenings kinds",
+   "next": "happenings next eclipse"
+  },
+  "right": [],
+  "seen": [
+   "sun-eclipse"
+  ],
+  "held": null
+ },
+ "laid": {
+  "name": "The laid real sky",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "star-tree asks laid"
+  ],
+  "ask": {
+   "status": "laid status",
+   "sky": "laid sky 0.05 1e-6"
+  },
+  "right": [
+   {
+    "law": "The catalogue holds the stars the eye can see",
+    "that": "status.hipparcosCount = 8785"
+   }
+  ],
+  "seen": [
+   "milky-way-sun"
+  ],
+  "held": null
+ },
+ "instruments": {
+  "name": "Instruments",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "light-lens asks gravity",
+   "instruments asks star-tree"
+  ],
+  "ask": {
+   "count": "observe counts 10/273/448/247/0>11/0/0/0/39>A1 10/273/448/247/0>11/0/0/0/39 camera50 1"
+  },
+  "right": [],
+  "seen": [
+   "deep-field"
+  ],
+  "held": null
+ },
+ "inward": {
+  "name": "Inward to cells",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "inward asks substances",
+   "inward asks life"
+  ],
+  "ask": {
+   "grain": "inward step 0.001",
+   "cell": "inward step 0.00001"
+  },
+  "right": [
+   {
+    "law": "What is named is what it is made of",
+    "that": "grain.subject = grain.stuffId"
+   }
+  ],
+  "seen": [
+   "bone-shore"
+  ],
+  "held": null
+ },
+ "tools": {
+  "name": "Debug tools",
+  "visit": {
+   "seed": 1,
+   "settings": {}
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "planet asks picture"
+  ],
+  "ask": {
+   "frame": "frame",
+   "late": "why-late"
+  },
+  "right": [
+   {
+    "law": "The page draws without an error",
+    "that": "frame.errors.length = 0"
+   }
+  ],
+  "seen": [
+   "planet-dryness-patches"
+  ],
+  "held": null
+ },
+ "peoples": {
+  "name": "Peoples",
+  "visit": {
+   "seed": 1,
+   "settings": {
+    "imagined": 1,
+    "peoples": 1
+   }
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "settlements asks peoples",
+   "light asks peoples"
+  ],
+  "ask": {
+   "sites": "settlements summary --address 10/273/448/247/0>11/0/0/0/39>A1"
+  },
+  "right": [],
+  "seen": [
+   "bone-town"
+  ],
+  "held": null
+ },
+ "works": {
+  "name": "Works",
+  "visit": {
+   "seed": 1,
+   "settings": {
+    "imagined": 1,
+    "peoples": 1
+   }
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "space-works asks works",
+   "light asks works"
+  ],
+  "ask": {
+   "works": "space-works summary"
+  },
+  "right": [],
+  "seen": [
+   "station-wheel"
+  ],
+  "held": null
+ },
+ "built": {
+  "name": "Buildings",
+  "visit": {
+   "seed": 1,
+   "settings": {
+    "imagined": 1,
+    "peoples": 1
+   }
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "buildings asks buildings",
+   "settlements asks buildings"
+  ],
+  "ask": {
+   "plots": "building-plots --address 10/273/448/247/0>11/0/0/0/39>A1"
+  },
+  "right": [],
+  "seen": [
+   "bone-town"
+  ],
+  "held": null
+ },
+ "ways": {
+  "name": "Ways and vehicles",
+  "visit": {
+   "seed": 1,
+   "settings": {
+    "imagined": 1,
+    "peoples": 1
+   }
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "vehicles asks vehicles",
+   "infrastructure asks networks"
+  ],
+  "ask": {
+   "traffic": "vehicle traffic 10/273/448/247/0>11/0/0/0/39>A1"
+  },
+  "right": [],
+  "seen": [
+   "bone-town"
+  ],
+  "held": null
+ },
+ "star-life": {
+  "name": "Star life",
+  "visit": {
+   "seed": 1,
+   "settings": {
+    "imagined": 1,
+    "peoples": 1
+   }
+  },
+  "go": [
+   "go 10/273/448/247/0>11/0/0/0/39>A1 --spot 36.9,105 --height 300 --arrive"
+  ],
+  "linked": [
+   "star-life asks star-life"
+  ],
+  "ask": {
+   "cell": "star-life particle"
+  },
+  "right": [],
+  "seen": [
+   "petrova-veils"
+  ],
+  "held": null
+ }
+}

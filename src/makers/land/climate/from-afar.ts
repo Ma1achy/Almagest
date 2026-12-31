@@ -1,11 +1,15 @@
-import { cos, exp } from './math';
+import { planetAlbedo } from '../../../core/physics/light/gas/planet-albedo';
+import { cos, exp, iceAlbedo, mix, shareBelow } from './math';
 import { greyDepth, lostSlope, lostWm2, spreadWm2K } from './heat-laws';
-import type { ClimateRecord } from './record';
+import { redness, type ClimateRecord } from './record';
 
 const BANDS = 24;
 const ROUNDS = 12;
 // source: planetary albedo of the Earth, 0.29 (Stephens and others 2015)
 const TAKEN = 0.71;
+// source: solve/water.ts, sea water freezes at 270.6 K; ESTIMATE, the seasons of a band spread it by 8 K, and half of the ice lies under cloud and a low sun
+export const FREEZES_K = 270.6;
+const YEAR_SPREAD_K = 8, ICE_CLOUD = 0.5, ICE_SUN_COS = 0.35;
 const DEPTH_STEP_K = 0.012;
 
 export interface WarmthFromAfar { readonly locked: boolean; readonly kelvin: Float64Array }
@@ -23,6 +27,9 @@ function lightAt(r: ClimateRecord, x: number): number {
 export function warmthFromAfar(r: ClimateRecord, meanK: number): WarmthFromAfar {
   const light = Float64Array.from({ length: BANDS }, (_, i) => lightAt(r, middle(i)));
   const share = light.reduce((a, b) => a + b, 0) / BANDS, taken = r.sky.suns.reduce((sum, s) => sum + s.fluxWm2, 0) / 4 * TAKEN;
+  // source: OURS, a band under ice takes less of its light, so that frozen poles are colder than their sun alone makes them
+  const red = redness(r), underIce = 1 - planetAlbedo(iceAlbedo(red), r.pressurePa, red, ICE_CLOUD, ICE_SUN_COS);
+  const takes = (t: number) => r.hasWater ? mix(TAKEN, underIce, shareBelow(t - FREEZES_K, YEAR_SPREAD_K)) / TAKEN : 1;
   const kelvin = new Float64Array(BANDS).fill(meanK), up = new Float64Array(BANDS), rest = new Float64Array(BANDS), edge = new Float64Array(BANDS + 1);
   for (let round = 0; round < ROUNDS; round++) {
     for (let i = 1; i < BANDS; i++) {
@@ -37,7 +44,7 @@ export function warmthFromAfar(r: ClimateRecord, meanK: number): WarmthFromAfar 
       const t = kelvin[i]!, depth = depthAt(t), slope = Math.max(0.3, lostSlope(depth, t));
       const own = slope + edge[i]! + edge[i + 1]! - (i ? edge[i]! * up[i - 1]! : 0);
       up[i] = edge[i + 1]! / own;
-      rest[i] = (taken * light[i]! / share - lostWm2(depth, t) + slope * t + (i ? edge[i]! * rest[i - 1]! : 0)) / own;
+      rest[i] = (taken * light[i]! * takes(t) / share - lostWm2(depth, t) + slope * t + (i ? edge[i]! * rest[i - 1]! : 0)) / own;
     }
     for (let i = BANDS - 1; i >= 0; i--) kelvin[i] = rest[i]! + (i + 1 < BANDS ? up[i]! * kelvin[i + 1]! : 0);
     const off = meanK - kelvin.reduce((a, b) => a + b, 0) / BANDS;

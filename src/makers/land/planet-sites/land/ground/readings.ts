@@ -4,13 +4,15 @@ import type { Vector3 } from '../../../../../core/math/vec';
 import { clamp, dot } from '../../../terrain/noise';
 import { heatOf, plateNode, plateVelocityMmYr, PLATE_ROW } from '../../living/crust';
 import { daylight, readAt } from '../../living/globe';
-import { DEEP_M, growing, rockShares, type Forming, type Living, type IncisedSheet } from '../../living/ground/relief';
+import { DEEP_M, growing, livingMatter, type LivingMatter, type Forming, type Living, type IncisedSheet } from '../../living/ground/relief';
 import { hasPlants, wet } from '../../wet';
 import type { Planet } from '../../living/record';
 import type { Sheet, World } from './relief';
 
-export function formingReading({ planet }: Forming, up: Vector3, shares: Float64Array) {
-  rockShares(planet.seed, up, shares.fill(0), 1);
+const LEVEL: Vector3 = [0, 0, 0];
+/** The ground of a world whose climate is not solved yet, by the warmth and rain of its belts, on level ground. */
+export function formingReading(w: Forming, up: Vector3, page: Sheet, index: number, cellM: number, out: LivingMatter) {
+  livingMatter(w, up, page as IncisedSheet, index, LEVEL, cellM, out);
 }
 
 export function waterDepthAt(h: number, freshCode: number): number {

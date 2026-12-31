@@ -22,9 +22,12 @@ const VIEWS: Readonly<Record<string, readonly [name: string, eye: keyof typeof e
 };
 export const petrovaDesignNames = Object.keys(VIEWS);
 
+const three = ([x = 0, y = 0, z = 0]: readonly number[]): [number, number, number] => [x, y, z];
+const eyeOf = ({ eyeRadii, fwd, up, fovYDeg }: (typeof eyes)[keyof typeof eyes]): PetrovaEyeAt => ({ eyeRadii: three(eyeRadii), fwd: three(fwd), up: three(up), fovYDeg });
+
 export function designedPetrova(id: string) {
   if (!Object.hasOwn(VIEWS, id)) return;
-  const [name, eyeName] = VIEWS[id]!, { eyeRadii, fwd, up, fovYDeg } = eyes[eyeName] as unknown as PetrovaEyeAt, galaxy = catalogueAddress('10/273/448/247/0');
+  const [name, eyeName] = VIEWS[id]!, { eyeRadii, fwd, up, fovYDeg } = eyeOf(eyes[eyeName]), galaxy = catalogueAddress('10/273/448/247/0');
   if (!galaxy.ok) broken('The galaxy of the bloom has an address');
   const { system, host, face, arrival, moment } = seededBloom(galaxySeed(1, galaxy.value));
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [...SUN_POSITION], radius: 40 * astronomicalUnitM });

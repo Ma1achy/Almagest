@@ -10,6 +10,7 @@ import harmonic from '../clear/harmonic.wgsl?raw';
 import glitter from '../clear/glitter.wgsl?raw';
 import attenuation from '../clear/attenuation.wgsl?raw';
 import { BUBBLE_ROWS } from '../../../makers/land/waters/light/bubbles';
+import { RIPPLE_BANDS } from '../../../makers/land/sea/ripples';
 import { waterRows, type FlatScene } from '../debug-picture/scene';
 import type { LightScene, BodyShaderPart } from '../picture/contract';
 import { airPart } from '../volume/air/part';
@@ -18,16 +19,19 @@ import laceStore from './foam/store.wgsl?raw';
 import froth from './foam/froth.wgsl?raw';
 import surface from './surface/shade.wgsl?raw';
 import waves from './surface/waves.wgsl?raw';
+import ripples from './surface/ripples.wgsl?raw';
 import column from './column.wgsl?raw';
 
 const water = { space: 'body', hookId: 3, spanFn: 'waterSpan', goFn: 'waterGo', beginFn: 'waterBegin', readingFn: 'waterReading' } as const;
-const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, waterRows.wgsl(),
-  `const WATER_AIR_HOOK = ${airPart.hookId}u;\nconst BUBBLE_ROWS = ${BUBBLE_ROWS}u;`, column];
+const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, ripples, waterRows.wgsl(),
+  `const WATER_AIR_HOOK = ${airPart.hookId}u;\nconst BUBBLE_ROWS = ${BUBBLE_ROWS}u;\nconst RIPPLE_BANDS = ${RIPPLE_BANDS}u;`, column];
 export const waterPart = { ...water, id: 'waters', modules: under(airPart.modules),
   steamy: { ...water, id: 'waters with steam', modules: under(airPart.steamy.modules) },
   cloudless: { ...water, id: 'waters without clouds', modules: under(airPart.cloudless.modules) } } satisfies BodyShaderPart;
 
-export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: number, view?: Pick<FlatView, 'eye'>): Answer<void> {
+export const ripplesKey = (frame: number) => 'waters/ripples/' + frame;
+
+export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: { readonly corners: number; readonly modes: number }, view?: Pick<FlatView, 'eye'>): Answer<void> {
   const immersed = new Map<number, Immersion>();
   const radii = new Map<number, number>();
   for (let i = 0; i < water.count; i++) {
@@ -43,17 +47,17 @@ export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, pictu
   }
   const laceMap = volumes.get('waters/lace');
   const blocks = [
-    { key: 'waters/corners', revision, data: water.floats.subarray(0, water.count * water.stride) },
-    { key: 'waters/modes', revision, data: waves.floats.subarray(0, waves.count * waves.stride) },
-    ...laceMap ? [laceMap] : [],
+    { key: 'waters/corners', revision: revision.corners, data: water.floats.subarray(0, water.count * water.stride) },
+    { key: 'waters/modes', revision: revision.modes, data: waves.floats.subarray(0, waves.count * waves.stride) },
   ];
   for (const [frame, radiusM] of radii) {
     const { id, unitPc } = spaces[frame]!.frame;
     const unitM = unitPc * parsecM;
-    const radius = radiusM / unitM;
+    const radius = radiusM / unitM, shortWaves = volumes.get(ripplesKey(frame));
+    if (!shortWaves) return failed({ kind: 'part-not-in-yet', what: 'Short waves' });
     picture.add({
       kind: 'custom-volume', address: id + '>water', frame, hookId: waterPart.hookId, unitM,
-      least: [-radius, -radius, -radius], edge: 2 * radius, blocks,
+      least: [-radius, -radius, -radius], edge: 2 * radius, blocks: [...blocks, shortWaves, ...laceMap ? [laceMap] : []],
       more: immersed.get(frame),
       params: [...picture.channels.wm2PerNmgy, water.count / (laceMap ? 3 : -3)],
     });

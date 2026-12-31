@@ -2,7 +2,7 @@ import { spheroidFit } from '../../physics/stellar/spheroid';
 import { acceptedMark, isAccepted } from '../../generator/index';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { layerReach } from '../../physics/stellar/layers';
-import { BAR_Q } from '../../physics/stellar/bar';
+import { BAR_Q } from '../../physics/stellar/bar.twin';
 import { middleDepth, lightByAge, shapeOf } from '../../physics/stellar/ages';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from '../galaxy-field';
 

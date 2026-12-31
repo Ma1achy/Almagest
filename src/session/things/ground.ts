@@ -58,8 +58,8 @@ export function pageRequest(land: Land, radiusM: number, name: PageName, depthBa
 
 export interface GroundDelivery { land: Land; radiusM: number; name: PageName; page: Page | Patch }
 const TOGETHER = 64;
-// source: a place is first drawn from its form, then with its climate or coarse, and last as it was solved
-const STAGES = ['form', 'climate', 'coarse', undefined] as const;
+// source: a world is first drawn from its charter, a slow place coarse, and both last as they were solved
+const STAGES = ['form', 'coarse', undefined] as const;
 
 export type { Patch };
 
@@ -175,9 +175,9 @@ export class FlatGround {
   }
 
   private needsTerms(slot: number) {
-    const stage = this.fields[slot]?.stage, map = this.terms.preview;
+    const stage = this.fields[slot]?.stage;
     if (stage === 'coarse') return this.terms.solving === 'solved';
-    return !!stage && (!map || stage === 'form' && 'warmth' in map);
+    return !!stage && !this.terms.preview;
   }
 
   select(view: GroundView, blended = false, nowS = 0): GroundPatch[] {
@@ -269,7 +269,6 @@ export class FlatGround {
     return [...shown, ...lacking.sort((a, b) => b.errorM / b.distanceM - a.errorM / a.distanceM)];
   }
 
-  /** What stands on each page that a view reads. */
   private here(): GroundHere {
     const { heights, texels, fields } = this;
     const heightKm = ({ slot, name }: Read) => {
@@ -286,14 +285,14 @@ export class FlatGround {
     const lowestKm = Math.min(...FACES.map(face => heights.low[this.table.find(root(face))]!));
     const reliefOf = ({ slot }: Read) => {
       if (slot >= 0 && texels[slot]) return 'own' as const;
-      const stage = slot >= 0 ? fields[slot]?.stage : this.terms.preview && !('warmth' in this.terms.preview) ? 'form' : undefined;
+      const stage = slot >= 0 ? fields[slot]?.stage : this.terms.preview && 'form';
       return this.relief && stage !== 'form' && !(slot >= 0 && this.bare[slot]) ? 'wanted' as const : undefined;
     };
     return { lowestKm, heightKm, highKm, relief: reliefOf };
   }
 
   private wish(pages: readonly Read[], view: GroundView, answered: ReadonlySet<string>) {
-    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.terms.solving, this.terms.preview && Object.keys(this.terms.preview).length].join();
+    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.terms.solving, !!this.terms.preview].join();
     if (seenFrom === this.contentFrom) return;
     for (const { name, slot, errorPx, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here())) {
       if (slot >= 0 && relief) this.sheets++;
@@ -477,7 +476,6 @@ export class FlatGround {
           if (slot >= 0) table.want(slot, picture);
           else this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen);
         }
-        // the sheets of a view to come are made on the way there too, once all its pages stand
         if (pages.some(({ slot }) => slot < 0)) continue;
         for (const { name, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here())) {
           if (asks >= MOST_ASKED) break;

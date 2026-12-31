@@ -20,7 +20,7 @@ export function pastRefusal(fault: PastFault, address: string): AnswerFault {
   }
 }
 
-function spaceOf(environment: Environment): Space | null {
+export function spaceOf(environment: Environment): Space | null {
   if (environment.kind !== 'world') return null;
   const { inside, field, bubble, loss } = environment;
   return {

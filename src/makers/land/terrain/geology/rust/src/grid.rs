@@ -73,7 +73,7 @@ pub fn chart(f: usize, x: f64, y: f64, n: usize) -> V {
 }
 
 #[inline(always)]
-pub fn place(d: V) -> (usize, f32, f32) {
+fn side(d: V) -> (usize, f32, f32) {
     let a = [d[0].abs(), d[1].abs(), d[2].abs()];
     let k = if a[0] >= a[1] && a[0] >= a[2] {
         0
@@ -84,9 +84,16 @@ pub fn place(d: V) -> (usize, f32, f32) {
     };
     let w = a[k];
     let f = 2 * k + (d[k] < 0.0) as usize;
-    let (u, v) = (d[(k + 1) % 3] / w, d[(k + 2) % 3] / w);
-    let t = |x: f32| (atan(x) * (4.0 / std::f32::consts::PI) + 1.0) * 0.5;
-    (f, t(u), t(v))
+    (f, d[(k + 1) % 3] / w, d[(k + 2) % 3] / w)
+}
+#[inline(always)]
+fn turn(x: f32) -> f32 {
+    (atan(x) * (4.0 / std::f32::consts::PI) + 1.0) * 0.5
+}
+#[inline(always)]
+pub fn place(d: V) -> (usize, f32, f32) {
+    let (f, u, v) = side(d);
+    (f, turn(u), turn(v))
 }
 pub struct Grid {
     pub n: usize,
@@ -98,6 +105,29 @@ pub struct Grid {
     pub geo: Vec<[f32; 4]>,
     pub nrm: Vec<[V; 4]>,
     pub lat: Vec<f32>,
+    rows: Vec<f32>,
+}
+/// Where each row of cells begins on a face, in tangents of its angle: the first number that `place` puts into it.
+fn rows(n: usize) -> Vec<f32> {
+    let row = |x: f32| ((turn(x) * n as f32) as usize).min(n - 1);
+    let mut o = vec![f32::NEG_INFINITY];
+    for k in 1..n {
+        let (mut low, mut high) = (-1.0f32, 1.0f32);
+        loop {
+            let mid = low + (high - low) * 0.5;
+            if mid <= low || mid >= high {
+                break;
+            }
+            if row(mid) >= k {
+                high = mid
+            } else {
+                low = mid
+            }
+        }
+        o.push(high)
+    }
+    o.push(f32::INFINITY);
+    o
 }
 impl Grid {
     pub fn new(n: usize) -> Grid {
@@ -112,6 +142,7 @@ impl Grid {
             geo: vec![[0.0; 4]; c],
             nrm: vec![[[0.0; 3]; 4]; c],
             lat: vec![0.0; c],
+            rows: rows(n),
         };
         for f in 0..6 {
             for y in 0..n {
@@ -178,9 +209,20 @@ impl Grid {
     }
     #[inline(always)]
     pub fn cell(&self, d: V) -> usize {
-        let (f, u, v) = place(d);
+        let (f, u, v) = side(d);
         let n = self.n;
-        let q = |t: f32| ((t * n as f32) as usize).min(n - 1);
+        // source: OURS, x (1.273 - 0.273 |x|) stands within 0.005 of 4/pi atan x, a third of a row of 64; the table then settles which side of the line
+        let q = |x: f32| {
+            let near = (x * (1.273 - 0.273 * x.abs()) + 1.0) * 0.5 * n as f32;
+            let mut k = (near.max(0.0) as usize).min(n - 1);
+            while x < self.rows[k] {
+                k -= 1
+            }
+            while x >= self.rows[k + 1] {
+                k += 1
+            }
+            k
+        };
         f * n * n + q(v) * n + q(u)
     }
     pub fn four(&self, d: V) -> ([usize; 4], [f32; 4]) {

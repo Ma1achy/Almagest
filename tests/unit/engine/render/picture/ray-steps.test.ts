@@ -40,7 +40,7 @@ const history = (picture: Float32Array) => {
   return out;
 };
 const renew = (sparse: Float32Array, rects: readonly PixelRect[], shown = sparse) => {
-  const code = reprojectCode(), still = [0, 0, 0] as const, none = new Float32Array(20), only = code.slice(0, code.indexOf('@compute')) + code.slice(code.lastIndexOf('// Where matter'));
+  const code = reprojectCode(), still = [0, 0, 0] as const, none = new Float32Array(20), only = code.slice(0, code.indexOf('@compute')) + code.slice(code.lastIndexOf('@compute'));
   return drawNative(only, [reprojectUniformWords(width, height, false, false, focalPx, focalPx, 0, false, still, still, still, still, 0, height, rects), history(shown), none, none, sparse], [width, height], 1);
 };
 
@@ -132,14 +132,14 @@ describe.runIf(able)('a picture that grows finer in steps', () => {
     }
   });
 
-  it('lets each pixel keep its own count of rounds', () => {
+  it('lets each pixel keep its own count of rounds, and count its first ray unless that was a wide one', () => {
     const { walk, tileCount } = opened(), rounds = (sparse: Float32Array, at: number) => flags(sparse)[WORDS * at + 7]! >> 16 & 255, rect: PixelRect = [32, 16, 48, 32];
     let sparse = walk(empty(), 0, tileCount, 1, 'all');
     for (let phase = 0; phase < 32; phase++) sparse = walk(sparse, 0, tileCount, 4, 'next', phase % 16, 1);
     sparse = renew(sparse, [rect]);
     for (let phase = 0; phase < 16; phase++) sparse = walk(sparse, 0, 1, 4, 'next', phase, 0, tilesUnder([rect], TILE));
     for (let phase = 0; phase < 16; phase++) sparse = walk(sparse, 0, tileCount, 4, 'next', phase, 2);
-    expect([rounds(sparse, 20 * width + 40), rounds(sparse, 20 * width + 20)]).toEqual([1, 3]);
+    expect([rounds(sparse, 20 * width + 40), rounds(sparse, 20 * width + 41), rounds(sparse, 20 * width + 20)]).toEqual([1, 2, 4]);
   });
 
   it('keeps the sum of light over the rounds', () => {

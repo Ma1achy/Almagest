@@ -47,13 +47,17 @@ export function shaderUses(files, nodes) {
   for (const [file, node] of nodes) {
     if (!node.strings || !node.who.size) continue;
     const modules = node.edges.filter(e => e.mode !== 'scan' && definitions.has(e.to)).map(e => e.to);
+    const drawsKind = node.edges.some(e => e.mode === 'import' && e.names.includes('drawnKind'));
     for (const mod of modules) {
       if (!nodes.get(mod).from.has(file)) continue;
-      for (const [name, { symbol }] of definitions.get(mod)) {
+      const defs = definitions.get(mod);
+      for (const [name, { symbol }] of defs) {
         const prefix = /^(vs_|fs_|cs_)/.exec(name)?.[0];
         if (node.strings.has(name) || prefix && node.strings.has(prefix) && node.strings.has(name.slice(prefix.length))) {
           work.push([symbol, node.who, file]);
         }
+        const matter = drawsKind && name.endsWith('_pose') && defs.get(name.slice(0, -5) + '_matter');
+        if (matter) work.push([symbol, node.who, file], [matter.symbol, node.who, file]);
       }
     }
     for (const text of node.strings) {

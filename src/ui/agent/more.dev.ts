@@ -14,7 +14,7 @@ export function lod(s: BareSession, level: string | undefined) {
   if (level !== undefined && !(level in chosen)) usage(`Nothing of ${level} is chosen here. There are ${Object.keys(chosen).join(', ')}`);
   const names = level === undefined ? Object.keys(chosen) : [level];
   return { groundLevels: s.flat?.answer?.groundLevels, levels: Object.fromEntries(names.map(n => [n, chosen[n]])), visitedCells: s.flat?.numbers.visited ?? 0, patches: s.flat?.numbers.patches ?? 0, things: s.flat?.numbers.things ?? 0,
-    over: reading?.over ?? 0, late: late.length, lateNames: late.slice(0, 16) };
+    over: reading?.over ?? 0, leftOut: reading?.leftOut ?? 0, late: late.length, lateNames: late.slice(0, 16) };
 }
 
 export function teleport(s: BareSession, steer: BareSteer, [x = NaN, y = 0, z = 0]: readonly number[]) {

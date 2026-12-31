@@ -41,7 +41,7 @@ export interface FlatItems {
 export const TURN_ROOM = 1 / 8;
 export interface EyeThen {   inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
-export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
+export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late' } | { readonly of: 'asks' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
   | { readonly of: 'galaxy'; readonly at?: readonly [number, number] }
   | { readonly of: 'galaxy-address'; readonly address: string }
   | { readonly of: 'nebula'; readonly address: string; readonly galaxy: string; readonly moment: Moment }

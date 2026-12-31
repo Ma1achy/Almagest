@@ -3,6 +3,7 @@ import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { broken } from '../../../core/result';
 import { NONE, type MaterialRow } from '../../../core/physics/matter/types';
 import type { Bands } from '../../../core/physics/light/emission/bands';
+import { bandsKey } from '../picture/bands';
 import type { Vector3 } from '../../../core/math/vec';
 import { each } from '../../../core/math/geometry/components';
 import type { Made, MadeParts, PieceGroup } from '../../../makers/shared/records/things';
@@ -70,11 +71,15 @@ export class SolidGather {
   missing = 0;
   waitingFor: readonly string[] = [];
   private tookMs?: number;
-  numbers = { things: 0, placed: 0, triangles: 0, forms: 0, errorPx: ERROR_PX, bytes: 0, dropped: 0 };
+  private bands?: Bands;
+  numbers = { things: 0, placed: 0, triangles: 0, forms: 0, errorPx: ERROR_PX, bytes: 0, dropped: 0, asked: 0 };
 
   constructor(private readonly jobs: Jobs, private readonly sourceOf: (id: string) => string | undefined) {}
 
-  show(sender: SolidSender, ask: GatherAsk): void {
+  show(sender: SolidSender, asked: GatherAsk): void {
+    // source: OURS, each question to a worker brings its own copy of the same bands, and by that alone every thing was laid and sent again
+    const bands = this.bands && bandsKey(this.bands) === bandsKey(asked.bands) ? this.bands : asked.bands, ask = { ...asked, bands };
+    this.bands = bands;
     if (this.sender !== sender) this.held.clear();
     this.sender = sender;
     const { camera, focalPx, now } = ask;
@@ -85,10 +90,9 @@ export class SolidGather {
     }
     this.take(new Set([...things.map(s => s.entry.kind), ...this.kinds]));
     const wide = (s: Seen) => s.originM <= s.entry.reachM ? Infinity : s.entry.reachM / s.originM;
-    const order = new Map(things.map(s => [s, { shows: things.length > MOST_THINGS && inView(s, camera, focalPx) ? 0 : 1, wide: wide(s) }] as const));
-    things.sort((a, b) => { const p = order.get(a)!, q = order.get(b)!; return p.shows - q.shows || q.wide - p.wide || (a.entry.key < b.entry.key ? -1 : 1); });
-    this.beyond = Math.max(0, things.length - MOST_THINGS);
-    if (this.beyond) things.length = MOST_THINGS;
+    const order = new Map(things.map(s => [s, { shows: inView(s, camera, focalPx) ? 0 : 1, wide: wide(s) }] as const));
+    things.sort((a, b) => { const p = order.get(a)!, q = order.get(b)!; return p.shows - q.shows || (p.wide === q.wide ? a.originM - b.originM : q.wide - p.wide) || (a.entry.key < b.entry.key ? -1 : 1); });
+    this.beyond = things.splice(MOST_THINGS).filter(s => inView(s, camera, focalPx)).length;
     const wanted = things.map((s): Wanted => {
       this.refine(s.entry);
       const { kind, item } = s.entry, form = levelsOf(kind, item), errors = errorsOf(form, this.facts);
@@ -261,6 +265,7 @@ export class SolidGather {
   private lay(wanted: readonly Wanted[], ask: GatherAsk): void {
     const shown = new Map<string, SolidItem>(), forms = new Set<string>();
     let placed = 0;
+    const asked = wanted.reduce((sum, { s: { entry: { item } } }) => sum + (item.groups?.reduce((n, g) => n + g.count, 0) ?? item.pieces?.length ?? 1), 0);
     for (const want of wanted) {
       const { s: { entry }, form, near, eyeM } = want, { kind, item } = entry;
       const known = this.held.get(entry.key), moving = !!(kind.time || kind.joints || item.place.way);
@@ -275,7 +280,9 @@ export class SolidGather {
     }
     for (const key of this.held.keys()) if (!shown.has(key)) this.held.delete(key);
     this.sender!.show(shown, { errorPx: this.errorPx, leastPx: Math.min(LEAST_PX, ask.errorPx ?? LEAST_PX) });
-    Object.assign(this.numbers, { things: shown.size, placed, forms: forms.size, dropped: this.beyond + wanted.length - shown.size });
+    const dropped = this.beyond + wanted.filter(({ s, inPicture }) => inPicture && !shown.has(s.entry.key)).length;
+    if (dropped) this.waitingFor = [...this.waitingFor, `room for ${dropped} things of the picture`];
+    Object.assign(this.numbers, { things: shown.size, placed, asked, forms: forms.size, dropped });
   }
 
   private formOf({ form, errors, near }: Wanted, slot: number): number {

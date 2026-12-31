@@ -1,5 +1,5 @@
 // source: cloud/buildings 18d744f11 living-places/stand.ts
-import { type Vector3, hash4, mix, noise, Rand, sat, smooth, TAU } from '../ground/kit.ts';
+import { hash4, mix, Rand, sat, smooth, TAU } from '../ground/kit.ts';
 import type { Species } from '../../../life/flora/growth/grow';
 import { BUSHES, SPECIES } from '../../../life/flora/growth/species';
 import '../../../life/flora/growth/flora';
@@ -217,4 +217,3 @@ export function survey(
     dead: (up + down) / ha, standing: up / Math.max(1e-9, up + down), cover: hit / n,
   };
 }
-export { noise, type Vector3 };

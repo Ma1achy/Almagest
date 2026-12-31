@@ -36,7 +36,7 @@ export async function whyLate(ask: VerbAsk): Answer {
   if (!live.ok) return live;
   const asked = await inquired<Waiting>(live.value, { of: 'late' });
   if (!asked.ok) return asked;
-  const { late, jobs, failing, overBudget, globesWaiting, queue, faults } = asked.value;
+  const { late, jobs, failing, overBudget, leftOut, globesWaiting, queue, faults } = asked.value;
   const refusal = live.value.refusal?.(), inPage = live.value.failure().split('\n').filter(Boolean);
   const all = ask.flags.all !== undefined;
   const states: Record<string, number> = {};
@@ -52,6 +52,7 @@ export async function whyLate(ask: VerbAsk): Answer {
     jobs: all ? sorted.map(told) : grouped(sorted).slice(0, SHOWN),
     ...!all && jobs.length > 1 && { each: 'why-late --all' },
     ...failing.length && { failing: failing.slice(0, all ? failing.length : SHOWN) },
+    ...leftOut && { leftOut: `${leftOut} things in the picture are left out: there are more than it can hold, and they do not come` },
     ...overBudget && { overBudget: `${overBudget} cells wanted but over the frame's budget: they stay coarse however long one waits` },
     ...globesWaiting && { globes: 'a globe map is not there yet' },
     ...count && !jobs.length && { note: 'No job in the frame worker\'s queue stands for this; some things load by another way, so this does not say why' },

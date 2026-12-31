@@ -11,6 +11,7 @@ import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 import { orbitAxesInScene, outward, systemFrame, type Axes } from '../placement';
 import { placed } from '../scene';
 import { bornDiscs } from '../disc';
+import type { BodyLand } from '../lands';
 import type { BodyOval } from '../ovals';
 import { ringsAt, withDatedRings } from './rings';
 
@@ -51,10 +52,10 @@ export async function systemDate(take: Take, asked: PlaceAsked): Promise<Result<
   return succeeded({ ...system, phase, stage, born, rings });
 }
 
-export function datedScene(date: SystemDate, frame: Frame, eyeM: Vec3 | null, focalPx = 1, system = date.system, oval?: BodyOval): FormationScene {
+export function datedScene(date: SystemDate, frame: Frame, eyeM: Vec3 | null, focalPx = 1, system = date.system, oval?: BodyOval, lands?: BodyLand, wanted?: string): FormationScene {
   const atDate = systemWithAge(system, date.ageGyr);
   const dressed = date.rings ? withDatedRings(atDate, date.rings) : atDate;
-  const scene = { ...placed(dressed, frame, date.moment, eyeM, undefined, undefined, { focalPx, before: [], all: true, dated: true, oval }),
+  const scene = { ...placed(dressed, frame, date.moment, eyeM, undefined, undefined, { focalPx, before: [], all: true, dated: true, oval, lands, wanted }),
     orbitAxes: orbitAxesInScene(outward(dressed)) };
   if (!date.formation) return scene;
   bornDiscs(scene.spheres, date.formation, system);

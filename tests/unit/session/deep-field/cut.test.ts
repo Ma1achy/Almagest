@@ -42,9 +42,10 @@ it('cuts three worlds of one seeded system and explains their fields and plates'
 });
 
 it('moves no plates where the water of a world is frozen', () => {
-  // source: IAPWS R14-08(2011), ice Ih melts at 269 K only above some 47 MPa
+  // source: IAPWS R14-08(2011), ice Ih melts at 269 K only above some 47 MPa; Rose 2015, at a mean of 272 to 282 K the sea freezes only beyond 40 to 50 degrees of latitude
   const heat = (surfaceWarmthK: number, surfacePressurePa: number) => surfaceHeat({ id: 'A1', seed: 1, spinPeriodS: 86400, insolationWm2: 1361, gasShare: 0, massKg: EARTH_KG, ironShare: 0.32, waterShare: 1e-3, ageGyr: 4.5, surfaceWarmthK, surfacePressurePa }).tectonicRegime;
   expect(heat(288, 1e5)).toBe('mobile-lid');
-  expect(heat(269.4, 621000)).toBe('stagnant-lid');
+  expect(heat(269.4, 1e5)).toBe('mobile-lid');
+  expect(heat(250, 1e5)).toBe('stagnant-lid');
   expect(heat(269.4, 6e7)).toBe('mobile-lid');
 });

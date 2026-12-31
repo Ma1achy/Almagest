@@ -219,12 +219,9 @@ export class FlatBodies {
         if (this.nearby.has(key)) continue;
         const maker = this.maker();
         this.nearby.set(key, maker);
-        if (maker.first && maker.season && (siteGridOnly(land) || land.planet && !land.planet.giant && !held(land.planet, radiusM))) {
+        if (maker.first && (siteGridOnly(land) || land.planet && !land.planet.giant && !held(land.planet, radiusM))) {
           const reason = visible ? 'going' : chosen ? 'chosen' : near ? 'nearby' : 'search';
-          const surface = { land, radiusM };
-          heard(maker.first(surface, reason, () => radiusPx).then(({ map }) =>
-            map && maker.season!({ ...surface, form: map }, reason, () => radiusPx)
-          ).catch(why => {
+          heard(maker.first({ land, radiusM }, reason, () => radiusPx).catch(why => {
             this.nearby.delete(key);
             this.setbacks.add(key, String(why), () => this.wake());
           }), 'Preparing the ground ahead');

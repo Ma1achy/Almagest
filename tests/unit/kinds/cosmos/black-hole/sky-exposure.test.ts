@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Vector3 } from '../../../../../src/core/math/vec';
 import type { Sight } from '../../../../../src/engine/render/picture/projection';
-import { laidIn, meanLight, whiteOf } from '../../../../../src/kinds/cosmos/black-hole/picture/sky-exposure';
+import { laidIn, meanLight, throughGas, whiteOf } from '../../../../../src/kinds/cosmos/black-hole/picture/sky-exposure';
 
 const sight = { eye: [0, 0, 0], camera: (v: Vector3): Vector3 => v } as unknown as Sight, view = { width: 100, height: 60, focalPx: 80 };
 const star = (x: number, z: number) => { const row = new Float32Array(12); row.set([x, 0, z, 0, 2, 2, 2, 0, 1, 0, 0, .1]); return [...row]; };
@@ -11,7 +11,7 @@ it('lays the stars in with their mean light 7.6 stops under middle grey, and lea
   const white = 1e6, sky = laidIn([batch], view, white, 1, 1, () => sight);
   expect(meanLight(sky, view, () => sight) / (.18 * 2 ** -7.6 * white)).toBeCloseTo(1, 4);
   expect(laidIn([batch], view, white, 0, 1, () => sight)[0]).toBe(batch);
-  expect(laidIn([batch], view, 1e-12, 1, 1, () => sight)[0]).toBe(batch);
+  expect(laidIn([batch], view, 0, 1, 1, () => sight)[0]).toBe(batch);
 });
 
 it('takes white from the brightest hundredth of the disc', () => {
@@ -27,4 +27,12 @@ it('keeps the brightest stars within a single float, in their place and as brigh
   expect(data[8]).toBeGreaterThan(5e15);
   expect(data[3]! / data[8]! / (1e12 / far)).toBeCloseTo(1, 4);
   expect(meanLight([{ ...giant, data }], view, () => sight) / (.18 * 2 ** -7.6 * white)).toBeCloseTo(1, 4);
+});
+
+it('dims a star by the gas of its own pixel, and leaves one before the gas alone', () => {
+  const width = 100, height = 60, data = new Float32Array(16 * width * height), at = (column: number, line: number) => 16 * (line * width + column);
+  data[at(58, 30)] = 32;
+  data[at(58, 30) + 15] = .25;
+  const [out] = throughGas([batch], { width, height, data }, 80, 5, () => sight) as [typeof batch], [near] = throughGas([batch], { width, height, data }, 80, 50, () => sight) as [typeof batch];
+  expect([out.data[4], out.data[16], near.data[4]]).toEqual([.5, 2, 2]);
 });

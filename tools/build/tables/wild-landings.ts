@@ -3,7 +3,8 @@ import { faceOf } from '../../../src/core/math/geometry/cube';
 import { convertVector, type Vec3 } from '../../../src/core/physics/frames/coordinates';
 import { placed, systemFrame } from '../../../src/session/star-systems/scene';
 import { systemFrames } from '../../../src/engine/simulate/worlds/scene';
-import { livingPlanet } from '../../../src/makers/land/planet-sites/living/of-body';
+import { geologySoon } from '../../../src/makers/land/terrain/geology';
+import { planetOf } from '../../../src/session/deep-field/dated-surface';
 import { globeOf } from '../../../src/makers/land/planet-sites/living/ground/relief';
 import { taken } from '../../../src/makers/life/alien/vegetation/claim';
 import { landOn, spotOn } from '../../../src/makers/life/alien/vegetation/tell';
@@ -39,7 +40,7 @@ function* worldsWith(land: string, first: World): Generator<World> {
   const from = [first, ...Array.from({ length: WORLDS }, (_, seed) => ({ seed, mass: MASSES[seed % MASSES.length]! }))];
   for (const { seed, mass } of from) {
     const system = systemOf({ seed, mass });
-    for (const body of system.bodies) if (landOn(system, body, IMAGINED)?.name === land) yield { seed, mass, world: body.id };
+    for (const body of system.bodies) if (body.make === 'sea' && landOn(planetOf(system, body, 0n)!)?.name === land) yield { seed, mass, world: body.id };
   }
 }
 
@@ -57,9 +58,9 @@ function sunOver(world: World) {
 }
 
 function placeOn(world: World, { sunDeg: [low, high] }: Wants): Pick<Landing, 'lat' | 'lon' | 'seconds'> | null {
-  const system = systemOf(world), body = system.bodies.find(b => b.id === world.world)!, land = landOn(system, body, IMAGINED)!, spot = spotOn(system, body, IMAGINED);
+  const system = systemOf(world), body = system.bodies.find(b => b.id === world.world)!, planet = planetOf(system, body, 0n)!, land = landOn(planet)!, spot = spotOn(planet, body.radius);
   if (!spot) return null;
-  const planet = livingPlanet(system, body), radiusM = body.radius, { causes } = growthOf({ planet, radiusM, globe: globeOf(planet, radiusM), grown: true }), hours = sunOver(world);
+  const radiusM = body.radius, { causes } = growthOf({ planet, radiusM, globe: globeOf(planet, radiusM), grown: true }), hours = sunOver(world);
   for (let n = 0; n < STEPS_OUT; n++) {
     const outDeg = STEP_M * Math.sqrt(n) / radiusM / RAD, lat = round(spot.lat + outDeg * Math.sin(n * GOLDEN)), lon = round(spot.lon + outDeg * Math.cos(n * GOLDEN) / Math.cos(spot.lat * RAD));
     const up = upAt(lat, lon), { face, u, v } = faceOf(up), [x, y] = causes.onFace(face, u, v), here = causes.at(face, x, y), held = taken(land, here, up);
@@ -74,6 +75,7 @@ function placeOn(world: World, { sunDeg: [low, high] }: Wants): Pick<Landing, 'l
   return null;
 }
 
+await geologySoon();
 const kept = JSON.parse(readFileSync(KEPT, 'utf8')) as Landing[];
 const found = kept.map(landing => {
   const wants = WANTS[landing.id]!;

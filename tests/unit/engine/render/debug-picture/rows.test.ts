@@ -94,3 +94,22 @@ it('sends many small changes near each other in few writes', () => {
   uploadRows(rows, queue, {} as GPUBuffer, false);
   expect(writes).toEqual([0]);
 });
+
+it('tells a new version only when a word has changed', () => {
+  const maker = new FlatRows(2), page = new FlatRows(2);
+  const answer = (rows: number[]) => {
+    maker.clear();
+    for (const v of rows) {
+      const at = maker.next();
+      if (maker.words[at] === v) continue;
+      maker.words[at] = v;
+      maker.dirty(at);
+    }
+    const edit = maker.take();
+    if (edit) page.apply(edit);
+    return page.version;
+  };
+  const first = answer([3, 4, 5]);
+  expect(answer([3, 4, 5])).toBe(first);
+  expect(answer([3, 9, 5])).toBeGreaterThan(first);
+});

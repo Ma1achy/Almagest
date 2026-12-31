@@ -148,6 +148,9 @@ export function stormVelocityAt(
   let dustStormBoost = 0;
   let nearestStorm: StormRecord | null = null;
   let bestInfluence = 0;
+  // source: OURS, pressure systems of the middle latitudes stand beside each other and do not add up: where several reach, each has its share, and none holds near the equator, where nothing turns the wind along its isobars
+  const middle: [number, number, number] = [0, 0, 0];
+  let reaching = 0;
   const spinSign = world.sky.spinWay;
 
   for (let i = 0; i < storms.length; i++) {
@@ -220,15 +223,21 @@ export function stormVelocityAt(
       dir[0] * tUnit[1] - dir[1] * tUnit[0],
     ];
 
-    const cosIn = Math.cos(inflowRad);
+    const cosIn = Math.cos(inflowRad), isMiddle = storm.kind !== 'tropical-cyclone';
+    if (isMiddle) reaching += Math.exp(-0.5 * u * u);
     const sinIn = Math.sin(inflowRad);
-    vx += speedMS * (turnSign * tUnit[0] * cosIn - radialOut[0] * sinIn);
-    vy += speedMS * (turnSign * tUnit[1] * cosIn - radialOut[1] * sinIn);
-    vz += speedMS * (turnSign * tUnit[2] * cosIn - radialOut[2] * sinIn);
+    const blows = (i: 0 | 1 | 2) => speedMS * (turnSign * tUnit[i] * cosIn - radialOut[i] * sinIn);
+    if (isMiddle) for (const i of [0, 1, 2] as const) middle[i] += blows(i);
+    else {
+      vx += blows(0);
+      vy += blows(1);
+      vz += blows(2);
+    }
   }
 
+  const share = smoothRange(0.09, 0.34, Math.abs(dir[2])) / Math.max(1, reaching);
   return {
-    velocityTangentMS: [vx, vy, vz],
+    velocityTangentMS: [vx + share * middle[0], vy + share * middle[1], vz + share * middle[2]],
     pressureAnomalyPa,
     anticycloneCalm: clamp01(anticycloneCalm),
     tropicalWetness: clamp01(tropicalWetness),

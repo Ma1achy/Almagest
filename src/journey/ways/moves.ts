@@ -2,7 +2,7 @@ import { repelled, type Repulsion } from '../../core/physics/orbits/repulsion';
 import { cos, exp, log, pow, sin } from '../../core/math/det';
 import { atTime, type Elements, type State } from '../../core/physics/orbits/conic';
 import { frameOf, mover, type Piece } from '../ship/record';
-import { add, clamp, cross, dot, len, PI, scale, sub, unit, type Vector3 } from '../../core/math/vec';
+import { add, clamp, dot, len, PI, scale, sub, unit, type Vector3 } from '../../core/math/vec';
 
 type Metres = number;
 type Seconds = number;
@@ -120,4 +120,3 @@ export function airPass(mu: number, q: number, e: number, density: number, H: nu
   const v = Math.sqrt(mu * (1 + e) / q), column = density * Math.sqrt(2 * PI * H * q * (1 + e) / Math.max(e, 0.02)), dv = v * (1 - exp(-column / (2 * load)));
   return { v, column, dv, push: density * v * v / (2 * load), /* source: Sutton & Graves (W/m^2, 1 m nose) */ heat: 1.74e-4 * Math.sqrt(density) * v * v * v };
 }
-export const pole = (a: Vector3, b: Vector3) => unit(cross(a, b));

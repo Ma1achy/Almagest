@@ -3,7 +3,8 @@ import { birthFactor } from '../../subsystems/stars/associations';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { historyOf } from '../galaxy-model';
 import { shapeAt } from '../stars/star-history';
-import { BAR_Q, barShape, barShare } from './bar';
+import { barShare } from './bar';
+import { BAR_Q, barShape } from './bar.twin';
 
 export const AGE_EDGES = [10, 100, 1000] as const;
 export const AGE_ROWS = 256, AGE_ROW_STEP = 1 / 64;

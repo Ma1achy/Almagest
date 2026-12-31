@@ -1,12 +1,14 @@
 import * as det from '../../../../core/math/det';
-import { openSeaClimate, surfaceAt } from '../../../../universe/systems/air/planet';
+import { groundUnderCloudK, surfaceAt } from '../../../../universe/systems/air/planet';
 import { bodyAlbedo } from '../../../../universe/systems/air/albedo';
 import { radiusOf } from '../../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M, STEFAN, type Make } from '../../../../universe/systems/record';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { escapedShare } from '../../../../universe/systems/air/escape';
 import { YEAR_S } from '../../../../universe/time/clock';
+import { seaStandsOpen } from '../../../land/climate/open-sea';
 import { solveInside } from '../face';
+import { seaClimateOf } from '../heat';
 import type { InsideBodyInput, InsideProfile } from '../records';
 import type { Budget } from './budget';
 import type { PastFault, Rates, SeaState, Space, Totals, WorldState } from './record';
@@ -57,12 +59,12 @@ export function solveState(budget: Budget, held: Reservoirs, totals: Totals, spa
   const waterShare = Math.min(1 - input.ironShare, Math.max(0, input.waterShare + (held.waterKg - budget.surfaceWaterKg) / held.massKg));
   const asked: InsideBodyInput = {
     ...input, massKg: held.massKg, radiusM, ageGyr, gasShare: held.gasShare,
-    surfaceWarmthK: Math.max(3, warmthK), surfacePressurePa: held.airPa, insolationWm2: lightWm2,
+    surfaceWarmthK: Math.max(3, make === 'cloud' ? groundUnderCloudK(warmthK, held.airPa) : warmthK), surfacePressurePa: held.airPa, insolationWm2: lightWm2,
     waterShare,
   };
   const solved = solveInside(atRecord ? input : asked);
   if (!solved.ok) return failed({ kind: 'no-inside', why: solved.error.kind });
-  return succeeded(stateOf(budget, held, solved.value, space, { make, warmthK, lightWm2, radiusM }, totals, ageGyr));
+  return succeeded(stateOf(budget, held, solved.value, space, { make, warmthK, lightWm2, radiusM, asked: atRecord ? input : asked }, totals, ageGyr));
 }
 
 function radiusAlong(budget: Budget, held: Reservoirs, lightWm2: number, warmthK: number, ageGyr: number) {
@@ -73,13 +75,13 @@ function radiusAlong(budget: Budget, held: Reservoirs, lightWm2: number, warmthK
   return then / now;
 }
 
-function seaOf(make: Make, waterKg: number, warmthK: number, airPa: number): SeaState {
+function seaOf(make: Make, waterKg: number, asked: InsideBodyInput): SeaState {
   if (!(waterKg > 0) || make === 'giant' || make === 'neptune') return 'none';
-  if (make === 'sea' && openSeaClimate(warmthK, airPa)) return 'liquid';
-  return warmthK < 273.15 ? 'ice' : 'vapour';
+  if (make === 'sea' && seaStandsOpen(seaClimateOf(asked))) return 'liquid';
+  return asked.surfaceWarmthK < 273.15 ? 'ice' : 'vapour';
 }
 
-interface Surface { readonly make: Make; readonly warmthK: number; readonly lightWm2: number; readonly radiusM: number }
+interface Surface { readonly make: Make; readonly warmthK: number; readonly lightWm2: number; readonly radiusM: number; readonly asked: InsideBodyInput }
 
 // source: the energy-limited loss of universe/systems/air/escape.ts, as a rate by a small step in age.
 function energyLimitedKgS(massKg: number, radiusM: number, lightWm2: number, ageGyr: number) {
@@ -95,8 +97,8 @@ function secondaryKgS(space: Space | null, radiusM: number) {
 }
 
 function stateOf(budget: Budget, held: Reservoirs, profile: InsideProfile, space: Space | null, surface: Surface, totals: Totals, ageGyr: number): Solved {
-  const { make, warmthK, lightWm2, radiusM } = surface;
-  const sea = seaOf(make, held.waterKg, warmthK, held.airPa);
+  const { make, warmthK, lightWm2, radiusM, asked } = surface;
+  const sea = seaOf(make, held.waterKg, asked);
   const enveloped = held.gasShare > 0;
   const strippable = enveloped || sea === 'vapour';
   const boiledKgS = strippable ? energyLimitedKgS(held.massKg, radiusM, lightWm2, ageGyr) : 0;

@@ -7,7 +7,7 @@ export function areaWeight(dirs: Float32Array, i: number): number {
   return peak * peak * peak;
 }
 
-export function catchments(climate: WorldClimate['solution'], grid: ReturnType<typeof gridOf>, order: readonly number[],
+export function catchments(climate: WorldClimate['solution'], grid: ReturnType<typeof gridOf>, order: Iterable<number>,
   dirs: Float32Array, same: Int32Array) {
   const { annualRunoffMYr, seaMask, record, annualPetMYr, annualRainMYr } = climate;
   const weight = new Float64Array(grid.area.length);
