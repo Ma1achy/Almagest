@@ -1,5 +1,6 @@
 // #import ./surface/shade.wgsl
 // #import ./surface/waves.wgsl
+// #import ./surface/ripples.wgsl
 
 struct WaterPatch {
   tables: vec3u,
@@ -10,14 +11,49 @@ struct WaterPatch {
 }
 
 fn wavePatch(anchors: WaterPatch, shiftM: vec2f, foot: WaterFoot) -> Sea {
-  var sea = Sea(vec2f(0.0), 0.0, 0.0);
+  var sea = Sea(vec2f(0.0), 0.0, 0.0, 0.0, 0.0, vec2f(0.0));
   for (var i = 0u; i < 3u; i++) {
     let atM = vec2f(anchors.eastM[i], anchors.northM[i]) + shiftM;
     let s = sea_tilt(anchors.tables[i], atM, foot, anchors.tilt[i]);
     sea.heightM += anchors.weights[i] * s.heightM;
     sea.slope += anchors.weights[i] * s.slope;
     sea.spread += anchors.weights[i] * s.spread;
+    sea.fold += anchors.weights[i] * s.fold;
+    sea.folded += anchors.weights[i] * s.folded;
+    sea.leanM += anchors.weights[i] * s.leanM;
   }
+  return sea;
+}
+
+// source: OURS, corners on one chart read the short waves once at the mean of their strengths; charts that meet share them as the patches of one chart do
+fn waterRipples(anchors: WaterPatch, shiftM: vec2f, foot: WaterFoot, long: Sea) -> Sea {
+  var sea = long;
+  var all = 0.0;
+  var slope = vec2f(0.0);
+  var spread = 0.0;
+  for (var i = 0u; i < 3u; i++) {
+    let place = sea_row(anchors.tables[i] + RIPPLE_PLACE);
+    var share = 0.0;
+    var strengths = vec3f(0.0);
+    var told = false;
+    for (var j = 0u; j < 3u; j++) {
+      if (sea_row(anchors.tables[j] + RIPPLE_PLACE).w != place.w) { continue; }
+      if (j < i) { told = true; break; }
+      let much = anchors.weights[j] * anchors.tilt[j];
+      share += anchors.weights[j];
+      strengths += much * sea_row(anchors.tables[j] + RIPPLE_STRENGTH).xyz;
+    }
+    if (told || share <= 0.0) { continue; }
+    strengths /= share;
+    let atM = place.xy + vec2f(anchors.eastM[i], anchors.northM[i]) + shiftM;
+    let r = ripple_sum(u32(place.w), place.z, atM, strengths, foot, long.fold, long.folded);
+    slope += share * r.slope;
+    spread += share * share * r.spread;
+    for (var k = 0u; k < RIPPLE_BANDS; k++) { sea.spread -= share * strengths[k] * strengths[k] * ripple_band(k).variance; }
+    all += share * share;
+  }
+  sea.slope += slope / sqrt(all);
+  sea.spread = max(sea.spread, 0.0) + spread / all;
   return sea;
 }
 
@@ -189,7 +225,8 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     + weights.z * waterRelative(first + 2u * WATER_ROWS, view);
   var surfaceM = length(relative);
   let up = normalize(waterCornerRow(first, weights, WATER_HIGH).xyz);
-  let below = !crossed || dot(frameRay, up) > 0.0;
+  // source: OURS, past the horizon a ray meets the water from its far side, and an eye in the air is still in the air
+  let below = !crossed || (immersed.x != 0.0 && dot(frameRay, up) > 0.0);
   if (!below && surfaceM >= opaqueM) { return vec2f(0.0); }
   let location = waterCornerRow(first, weights, WATER_LOCATION);
   let sun = waterCornerRow(first, weights, WATER_SUN);
@@ -203,12 +240,13 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   let footM = surfaceM / (compose_cfg.focalPx * sqrt(max(abs(dot(frameRay, up)), 1.0 / compose_cfg.focalPx)));
   let spectrum = waterCornerRow(first, weights, WATER_SPECTRUM);
   let grain = waterCornerRow(first, weights, WATER_GRAINS);
-  var sea = Sea(vec2f(0.0), spectrum.x, 0.0);
+  var sea = Sea(vec2f(0.0), spectrum.x, 0.0, 0.0, 0.0, vec2f(0.0));
   var anchors: WaterPatch;
   anchors.weights = weights;
   var atM = vec2f(0.0);
   var normal = up;
   var foot = water_round_foot(footM);
+  rippleFirst = blocks.z;
   let resolved = boundary.w > 0.0 && wave_filter(6.2831853 / boundary.w, footM) > 0.0;
   if (resolved) {
     let east = sea_row(table).xyz;
@@ -230,22 +268,26 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
       if (crossed) { planeM += weights[i] * sea_tilt(anchor, loc.yz, foot, anchors.tilt[i]).heightM; }
     }
     sea = wavePatch(anchors, atM, foot);
-    if (crossed) {
-      // source: Newton intersection with the height remaining above the interpolated triangle.
-      let flatM = surfaceM;
-      let along = vec2f(dot(frameRay, east), dot(frameRay, north));
-      for (var i = 0u; i < 2u; i++) {
-        // source: OURS, where the water runs along the ray a whole Newton step lands on another wave, so it is taken as if the ray sank as in still water
-        let still = dot(frameRay, up);
+    let along = vec2f(dot(frameRay, east), dot(frameRay, north));
+    let still = dot(frameRay, up);
+    let flatM = surfaceM;
+    for (var i = 0u; i < 2u; i++) {
+      if (crossed) {
+        // source: Newton intersection with the height remaining above the interpolated triangle; OURS, where the water runs along the ray a whole step lands on another wave, so it is taken as if the ray sank as in still water
         let slope = select(still - dot(along, sea.slope), still, (still - dot(along, sea.slope)) * sign(still) < abs(still));
         if (slope == 0.0) { break; }
-        let deltaM = (sea.heightM - planeM - (surfaceM - flatM) * dot(frameRay, up)) / slope;
+        let deltaM = (sea.heightM - planeM - (surfaceM - flatM) * still) / slope;
         if (surfaceM + deltaM <= 0.0) { break; }
         surfaceM += deltaM;
-        atM += along * deltaM;
-        sea = wavePatch(anchors, atM, foot);
       }
+      // source: cloud/ocean-2 render.rs light, the strip is as long as the face of the wave under it lets it be
+      foot.along = normalize(flatRay + vec2f(1e-9)) * acrossM / clamp(abs(still - dot(along, sea.slope)), 0.025, 1.0);
+      atM = along * (surfaceM - flatM) - sea.leanM;
+      sea = wavePatch(anchors, atM, foot);
     }
+    sea = waterRipples(anchors, atM, foot, sea);
+    // source: cloud/ocean-2 render.rs one, slopes stand steeper where the water is drawn together
+    sea.slope /= max(1.0 - sea.fold, 0.25);
     normal = normalize(up - east * sea.slope.x - north * sea.slope.y);
     // source: cloud/ocean-2 render.rs (water), a slope turned from the eye lies behind the one before it
     let facing = -dot(normal, frameRay);
@@ -268,7 +310,7 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   var froth = Froth(water.foam, water.fresh, foam.w, 0.0);
   var lace = vec2f(water.foam, 0.0);
   if (bands.w > 0.0 && footM < 31.0 / 4.0 && max(foam.x, foam.y) > 0.0) {
-    laceFirst = blocks.z;
+    laceFirst = blocks.w;
     let highM = view.origin * view.metres;
     let lowM = fract(highM) + (view.residual + view.shift * view.back) * view.metres + relative;
     let baseM = vec3i(floor(highM));
@@ -303,7 +345,8 @@ fn waterUnderAir(frame: u32) -> bool {
 
 fn clr_focus_slope(slot: u32, atM: vec2f, footprintM: f32) -> vec2f {
   let path = waterPaths[slot];
-  return wavePatch(path.anchors, atM, water_round_foot(footprintM)).slope;
+  let foot = water_round_foot(footprintM);
+  return waterRipples(path.anchors, atM, foot, wavePatch(path.anchors, atM, foot)).slope;
 }
 
 // source: Born and Wolf ray tubes, projected solar diameter and camera pixel set the footprint.

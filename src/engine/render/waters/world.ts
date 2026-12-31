@@ -1,5 +1,6 @@
 import type { Frame } from '../../../core/physics/frames/coordinates';
 import { seaCore } from '../../../makers/land/sea/core';
+import type { RippleTiles } from '../../../makers/land/sea/ripples';
 import { lacePyramid } from '../../../makers/land/sea/lace';
 import { attempt, attemptAsync, succeeded } from '../../../core/result';
 import { heard } from '../../../core/workers/spawn';
@@ -14,6 +15,7 @@ import type { GroundSamples } from '../matter/gives';
 import { drawWaterTile, enteringLightNmgy, waterView } from './surface/mesh';
 import { cornerWaves, pageWaves, waterFaces, type KnownWaves, type PageWaves } from './record';
 import { openSidesOf } from './hems';
+import { ripplesKey } from './part';
 import { waterTile, type WaterTile } from './tile';
 import { lowerWater, type DrawTile, type WaterUnderlay } from './underlay';
 
@@ -55,6 +57,13 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
   let active: ReturnType<typeof waterView>;
   let pictured = false;
   let inLight = false;
+  const revisions = new WeakMap<RippleTiles, number>();
+  let rippled = 0;
+  const revisionOf = (tiles: RippleTiles) => {
+    const at = revisions.get(tiles) ?? ++rippled;
+    revisions.set(tiles, at);
+    return at;
+  };
   let laceMap: Answer<Float32Array> | undefined;
   let nearFoam = false;
   waters.moved?.(moved => {
@@ -183,7 +192,9 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
         // source: OURS, the four quarters of a tile that finer ones hide
         if (!waves || under.covered[slot] === 15) return;
         out.by = address;
-        const space = out.space(frame), table = tableOf(waves);
+        const space = out.space(frame);
+        out.volumes.hold({ key: ripplesKey(space), revision: revisionOf(waves.ripples), data: waves.ripples.rows });
+        const table = tableOf(waves);
         waterFaces(tile, under.mesh(slot, tile.pointsM), waves, table, bubblesOf(waves), (a, b, c) => {
           for (const { pointM, words } of [a, b, c]) out.waterVertex(space, pointM, words);
         }, anchors?.map(local => ({ waves: local, table: tableOf(local) })), openSidesOf(page.tile, name => drawn.has(nameOf(body, name))));
