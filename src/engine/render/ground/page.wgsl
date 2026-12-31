@@ -32,7 +32,7 @@ fn meetPage(r: PageRay, reachM: f32) -> f32 {
     let blockOut = max((vec2f(tile) * RELIEF_BLOCK + ahead * RELIEF_BLOCK - r.uv) * way, vec2f(0.0)) * per;
     let leaves = min(min(blockOut.x, blockOut.y), last);
     let topM = reliefPages[r.row].blocks[tile.y * RELIEF_SIDE + tile.x].w;
-    let gone = (r.gone >> pageQuarter((vec2f(cell) + 0.5) / RELIEF_CELLS) & 1u) != 0u;
+    let gone = ((r.gone >> pageQuarter((vec2f(cell) + 0.5) / RELIEF_CELLS)) & 1u) != 0u;
     if (gone || min(gapM, r.heightM + r.climb * leaves) > r.share * topM) {
       if (leaves >= last) { break; }
       t = max(leaves, t + t * 1e-6);
