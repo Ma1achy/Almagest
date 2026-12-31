@@ -36,6 +36,7 @@ portrait-barred-one-ray-and-two.jpg, the same place after one ray in every pixel
 - `go` refused `--rays`, so `look --shot --rays N` failed at once. Mended in `src/session/flight/plug.ts`, 2811d2e4. Every session that draws on a processor needs these two.
 
 - Rounds of rays are not counted anew when finer maps of a galaxy arrive, so `--rays 1` can take a picture of the coarse ones. Until `lightRounds` in `src/engine/render/picture` knows that, ask for two rays or more.
+- When the look of the picture changes, rays gathered through the filters before it stay until each is replaced. At one ray the edge-on galaxy was magenta, at 480x270 teal, background and all; after four rays cream, and the same ever after. Choose the look before the flight (`shotStart` does so now) and take two rays or more.
 - Named views may hang at opening since 7155e248: `shotStart` hands the view to `open`, which waits for it. Seen in my own tool, not tried with `look --shot`.
 
 ## Originals
