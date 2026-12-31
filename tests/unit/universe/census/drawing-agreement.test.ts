@@ -27,7 +27,7 @@ it('carries the census into the drawing inputs for 225 galaxies across all nine 
     if (drawing.params.bar !== row.bar) errors.push(`${i} ${row.kind}: bar`);
     if (Math.abs(phases.births - row.sfr) > row.sfr * 1e-8) errors.push(`${i} ${row.kind}: formation`);
     if (Math.abs(phases.gas - coldGasShare(row.stars, row.hi + row.h2)) > 1e-8) errors.push(`${i} ${row.kind}: gas ${phases.gas} vs ${coldGasShare(row.stars, row.hi + row.h2)}`);
-    expect(mixture.stars.every(part => Number.isFinite(part.light))).toBe(true);
+    expect(mixture.stars.every(Number.isFinite)).toBe(true);
     if ([...coverage.values()].every(count => count === 25)) break;
   }
   expect([...coverage.values()]).toEqual(KINDS.map(() => 25));

@@ -4,7 +4,6 @@ import type { RockFaceRecord } from './records';
 import { rockSeed } from './seed';
 import {
   rockBouldersEval,
-  rockFacets,
   rockGolombekCover,
   rockNoise2,
   rockNoise3,
@@ -13,18 +12,15 @@ import {
   rockStratHeightM,
   rockSubpixelRoughness,
   rockSubpixelStoneCover,
-  rockWetFilmAlbedo,
 } from './solid.twin';
 
 export {
-  rockFacets,
   rockGolombekCover,
   rockNoise2,
   rockNoise3,
   rockStratHeightM,
   rockSubpixelRoughness,
   rockSubpixelStoneCover,
-  rockWetFilmAlbedo,
 };
 
 export type RockFaceKind = 'bedrock' | 'column' | 'boulder' | 'snow';

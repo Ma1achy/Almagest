@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
-import { succeeded } from '../../core/result';
-import { NONE } from '../../universe/common';
-import { address, around } from '../../../tests/unit/engine/sound/scape';
-import { sure } from '../../../tests/unit/engine/sound/ask';
-import { answerJobs } from '../run/jobs/crew';
-import { soundJobs, soundPlan } from './around/jobs';
+import { succeeded } from '../../../../src/core/result';
+import { NONE } from '../../../../src/universe/common';
+import { address, around } from './scape';
+import { sure } from './ask';
+import { answerJobs } from '../../../../src/engine/run/jobs/crew';
+import { soundJobs, soundPlan } from '../../../../src/engine/sound/around/jobs';
 
 const take = (async () => succeeded({ of: async () => succeeded({ around: async () => succeeded(around({})) }) })) as never;
-const ask = async (args: string[], flags = {}) => (await import('./studio.dev')).studioVerb({
+const ask = async (args: string[], flags = {}) => (await import('../../../../src/engine/sound/studio.dev')).studioVerb({
   args: ['studio', ...args], seed: 12, how: NONE, take, address, moment: 0n, flags: { seconds: '0.3', ...flags },
 });
 
@@ -43,7 +43,7 @@ it('carries the same sound through a studio worker and the verb', async () => {
 });
 
 it('answers the existing catalogue commands without a page', async () => {
-  const { studioVerb } = await import('./studio.dev');
+  const { studioVerb } = await import('../../../../src/engine/sound/studio.dev');
   const play = (...args: string[]) => studioVerb({ args, seed: 12, how: NONE, address, moment: 0n, flags: { seconds: '0.3' }, take });
   expect(sure(await play('list'))).toHaveProperty('media');
   expect(sure(await play('hear', 'wind-rock'))).toHaveProperty('wav');

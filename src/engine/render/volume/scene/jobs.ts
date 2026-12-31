@@ -1,5 +1,8 @@
 import { BoundedMap } from '../../../../core/memory/cache';
 import { failed, succeeded } from '../../../../core/result';
+import { makeSeenSpectrum } from '../../../../makers/shared/light/adapters/sky/galactic-light';
+import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
+import type { GalaxySpectrum } from '../../../../makers/cosmos/galaxy/physics/spectrum/galaxy';
 import { catalogueGalaxyLaws } from '../../../../makers/cosmos/galaxy/laws/catalogue';
 import type { GalaxyLaws } from '../../../../makers/cosmos/galaxy/laws/face';
 import { childrenOf } from '../../../../makers/cosmos/galaxy/physics/nebular/children';
@@ -48,6 +51,9 @@ export interface ShellGasResult { readonly result: Answer<GasGrid> }
 
 export interface NebulaLightAsk extends GalaxyRegionsAsk { readonly nebulae: readonly NebulaNear[]; readonly bands: Bands; readonly bandsKey: string }
 export interface NebulaLightResult { readonly result: Answer<Float32Array> }
+
+export interface GalaxySpectrumAsk { readonly address: string; readonly params: ProceduralGalaxyParams }
+export interface GalaxySpectrumResult { readonly spectrum: GalaxySpectrum }
 
 interface Opened {
   readonly laws: GalaxyLaws;
@@ -147,7 +153,7 @@ export const interstellarJobs = {
       alone: galaxyWorker,
       // source: tests/unit/engine/render/galaxies, 512 a side with its shadows on a loaded M3
       estimateMs: 8000,
-      keep: 'galaxy-matter-7',
+      keep: 'galaxy-matter-8',
       hungMs: 120000,
       key: matterKey,
       run: runMatter,
@@ -173,6 +179,13 @@ export const interstellarJobs = {
       keep: 'interstellar-nebulae-3',
       key: (req: GalaxyRegionsAsk): string => `${req.seed}|${req.revision}|nebulae|${req.address}@${req.ticks}`,
       run: runNebulae,
+    },
+    spectrum: {
+      // source: 180 ms for a galaxy of seed 1 on a loaded M3
+      estimateMs: 200,
+      keep: 'galaxy-spectrum-2',
+      key: ({ params }: GalaxySpectrumAsk): string => JSON.stringify(params),
+      run: ({ params }: GalaxySpectrumAsk): GalaxySpectrumResult => ({ spectrum: makeSeenSpectrum(params) }),
     },
     'nebula-light': {
       // source: measured for the 33 900 nebulae of seed 1

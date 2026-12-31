@@ -184,9 +184,10 @@ export class GalaxyNebulae {
       this.ask<NebulaLightResult>(kept, 'light ' + bandsKey, 'nebula-light', wish, true, ({ result }) => { if (result.ok) given.set(bandsKey, result.value); });
     }
     const watts = kept.watts.get(bandsKey);
-    const key = [address, revision, String(kept.moment), kept.nebulae ? 1 : 0, watts ? 1 : 0, bandsKey, ...chosen.map(({ address: name, shell }) => name + (shell ? kept.gas.has(name) : kept.ready.get(name)!.n))].join('|');
+    const list = [address, revision, String(kept.moment), kept.nebulae ? 1 : 0, watts ? 1 : 0, bandsKey].join('|');
+    const key = [list, ...chosen.map(({ address: name, shell }) => name + (shell ? kept.gas.has(name) : kept.ready.get(name)!.n))].join('|'), base = kept.nebulae ? list : key;
     if (kept.points?.key !== key) {
-      const colours = gasColours(bands), list = frame ? chosen.map((nebula): DrawnNebula => {
+      const colours = gasColours(bands), forms = frame ? chosen.map((nebula): DrawnNebula => {
         const { address: name, atPc, seed, shell, oxygenOh12 = SOLAR_OH } = nebula, ready = kept.ready.get(name);
         const radiusPc = ready?.shape?.meanPc ?? nebula.radiusPc;
         return {
@@ -195,9 +196,10 @@ export class GalaxyNebulae {
           ...shell ? { sheet: { shell, gas: kept.gas.get(name) } } : ready!.filled ? { filled: ready!.filled } : { shape: ready!.shape, map: ready!.map },
         };
       }) : [];
-      kept.points = nebulaPoints(key, nebulae, watts ?? hydrogenWatts(nebulae, bands), bands, new Set(chosen.map(nebula => nebula.address)));
-      kept.drawn = list.length ? { key, list, stir: 'nebulae/stir' } : undefined;
-      kept.spheres = list.length ? { key, count: list.length, rows: Float64Array.from(list.flatMap(nebula => [...nebula.at, farthest(nebula)])) } : undefined;
+      const points = kept.points?.base === base ? kept.points : nebulaPoints(base, nebulae, watts ?? hydrogenWatts(nebulae, bands), bands), formed = new Set(chosen.map(nebula => nebula.address));
+      kept.points = { ...points, key, dark: nebulae.flatMap(({ address: name }, i) => formed.has(name) ? [i] : []) };
+      kept.drawn = forms.length ? { key, list: forms, stir: 'nebulae/stir' } : undefined;
+      kept.spheres = forms.length ? { key, count: forms.length, rows: Float64Array.from(forms.flatMap(nebula => [...nebula.at, farthest(nebula)])) } : undefined;
     }
     return { points: kept.points!, drawn: kept.drawn, spheres: kept.spheres };
   }

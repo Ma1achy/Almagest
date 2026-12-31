@@ -189,10 +189,6 @@ fn petrova_developed_sample(s: vec2f, spread: vec2f, ev: f32) -> vec2f {
   return petrova_apart(v.ahead.w * scaled.x + spread.x * ev, v.ahead.w * scaled.y + spread.y * v.heat.w);
 }
 
-fn petrova_developed(p: vec2u, spread: vec2f, ev: f32) -> vec2f {
-  return petrova_developed_sample(petrova_scene(p).xy, spread, ev);
-}
-
 @compute @workgroup_size(8, 8)
 fn petrova_light(@builtin(global_invocation_id) id: vec3u) {
   let size = textureDimensions(into);

@@ -18,7 +18,6 @@ export const turnOf = (waits: Waits) => (waits.turn ?? nextFrame)();
 // source: OURS, the first words of a validation error name the thing refused
 export const sayRefusal = ({ frames, why }: Refusal) => `the frame itself: the device has refused ${frames}, so the picture stands still. ${why.slice(0, 300)}`;
 
-/** The rays in every pixel after which a picture may be taken as it stands. A processor needs hours for all of them. */
 const enoughRays = (session: BareSession, waits: Waits) => waits.rays ?? (onProcessor(session) ? 1 : Infinity);
 
 export function lateness(session: BareSession, rays = Infinity) {
