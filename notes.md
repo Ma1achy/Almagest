@@ -4,21 +4,19 @@ ORIGINAL left, NEW right. The new side is the engine's own page (`--page bare`),
 
 ## rainforest
 
-Commit 3726124cd, drawn at 480x300 and enlarged, about 14 minutes after the start, one ray a pixel, not settled.
+Page picture, drawn at 480x300 and enlarged, about 13 minutes after the start, one ray a pixel, not settled. **It does not hold beside the original yet.** Right: undergrowth stands where the original has it, stems are pale and lit, sun falls through the leaves onto the floor, no ball and no diamond.
 
-**It does not hold beside the original yet.** What is right: the wood is green, by day and against the light; no ball and no diamond is left; crowns have a broken outline at every distance; the same trunks lean at the same places; distance fades.
+Answers to the five questions:
 
-What falls short, worst first:
+1. **White-blue lines: missing ground, and my own doing.** They have the colour of ground that is not drawn yet, and most of their pixels were unfilled ground one frame before. They are strips of grainy soil. The shader of that soil needs more than 10.6 GB here and kills the page, so the script that takes my pictures refuses it, and nothing was drawn there. An earlier note here and a commit message (37ba57f62) blamed the roots of the trees. That was wrong. With another ground program put in its place the lines are gone. Two real faults were found on the way and are mended: thin wood had a flat quarter of pale lichen, and rough bark mirrored 27 % of the sky when seen aslant (now 4 %).
+2. **Leaf size: the budget of triangles chose the coarse form.** At 15 m the law asks for leaf level 6. It was refused: the allowed error had been raised from 1 to 16 pixels, because 24,000 far crowns drew all of their 600 sprays at every level (18.6 million triangles at one pixel), and because every tree within its own height of the eye was asked for its finest leaves, whole (another 18.8 million). Both are mended. At an error of 2 pixels the picture now needs 8 million triangles instead of 47 million; the budget is 3 million, so the error still goes up. The largest cost left was herbs, 3.9 million; they have a middle form since b3a4a75f7, not yet in this picture.
+3. **Light under the crowns.** Worked back from the original's PNG through its own film and meter, its wood is about 1/500 of a white sheet in the open, uncertain by one and a half stops. Our law gives about 1/150 where a tenth of the sky is open. The wood is not darker in light than the original's. It is darker in exposure: the original's meter lifts it to a median of 0.097, the page leaves it near 0.02. That is the camera's meter, which I have not touched.
+4. **Undergrowth: never asked for.** The page took the eye for 228 m above the ground, because it learnt the height of a place only from a whole globe of pages that is no longer stored. Every layer that reaches less far had no cell: herbs, litter, saplings, logs. Before: 0 herbs of 8,431 beds and trees. After (21a64c320): 925 beds of herbs and 7,200 more saplings and logs near the eye, 391 beds with 24,490 plants in the picture. This held for every living place, not for this view alone.
+5. **Bark.** Its colour is right in numbers (kapok returns 0.25, 0.24, 0.22). It was black because the light that goes about under the crowns had been lost, and is pale now. It is still smooth: the stem is drawn in its coarsest form here, four sides.
 
-1. The flowers, tall blades and ferns of the foreground are missing. The laws place them (some 4,000 plants within 12 m, among them 220 heliconias, made in half a second), but the page never asked for their program. Why is not known yet.
-2. Trunks are still far too dark, some of them black. The light that goes about under the crowns is back, but stems stand where the wood leaves less than a tenth of the sky open.
-3. Haze is thin and grey; the original's is thick and green, with shafts of sun.
-4. Leaves are large flat pieces: the crowns stand in their first form, whole sprays, while finer ones are made.
-5. White lines on the ground: they are the surface roots of the trees. Their corners had a flat quarter of pale lichen. Mended in 37ba57f62, after this picture.
-6. Pale blue edges on leaves and twigs seen aslant: they mirror a sky that the wood hides.
-7. Edges are jagged: one ray a pixel at a small size.
+Also open: flowers in their first form are orange spikes, the original's are red with five petals.
 
-How it was made: the programs for grainy ground (`Ground relief grains`, `Ground soil shading grains`) were refused by the script that took the picture. With them the graphics process passes 10.6 GB and is killed, twice today. The page then draws that ground by its far program. Do not judge the ground here.
+**Mist as a pass of its own.** It can be a volume of the one march, and should be. One thing is missing for it: a part that joins the march (`BodyShaderPart`) may bring rows, but no texture, and the shafts of sun need the sun's view of the leaves (`Things shade`, a depth texture). The march and its bindings are in `render/picture`, which I am not to change. If its owner lets a part name that texture, `mistAlong` in `things/mist/march.wgsl` moves over as it is and the pass goes.
 
 ## rainforest-crowns (page pictures, BEFORE left, AFTER right)
 
