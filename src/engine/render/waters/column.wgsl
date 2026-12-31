@@ -243,34 +243,18 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   waterPaths[slot] = WaterPath(water, -frameRay, surfaceM, beginM, boundary.x, boundary.y, below, crossed && below && surfaceM <= opaqueM,
     table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, bed);
   airDisplace(slot, frame, endM);
+  let skyward = water_sky_ray(water, -frameRay, below);
+  // source: the air is marched after the water of the same stretch, so a mirror finds its sky ready and a window hands its share on
+  if ((!below || (crossed && surfaceM <= opaqueM)) && dot(skyward, up) > 0.0) { airAsk = AirAsk(frame + 1u, skyward, surfaceM, !resolved, below); }
   return vec2f(beginM, endM);
 }
 
-fn waterSky(frame: u32, path: WaterPath) -> vec3f {
-  let ray = water_sky_ray(path.water, path.eye, path.below);
-  if (dot(ray, path.water.up) <= 0.0) { return vec3f(0.0); }
+fn waterUnderAir(frame: u32) -> bool {
   for (var i = 0u; i < CUSTOM_VOLS; i++) {
-    if ((pic_custom_open & (1u << i)) == 0u) { continue; }
     let air = pic_customs[i];
-    if (air.hookId != WATER_AIR_HOOK || air.frame != frame) { continue; }
-    let blocks = bitcast<vec4u>(prim_data[air.primOff + 3u]);
-    let east = prim_data[air.primOff + 2u].xyz;
-    let up = prim_data[air.primOff + 4u].xyz;
-    let direction = airLocal(mat3x3f(east, cross(up, east), up), ray);
-    let view = airPaths[i];
-    let origin = view.eyeKm + view.direction * (path.surfaceM * 1e-3);
-    let base = blocks.x * 4u;
-    if (!path.resolved && airU32(base + AIR_H_HAS_DOME) != 0u && direction.z >= 0.0) {
-      let sky = airDomeAt(base + airU32(base + AIR_H_OFF_DOME), direction);
-      return airCameraBands(blocks.y, AirRayResult(sky, vec4f(1.0), 0u, 0.0, 0u, 0u, 0u, 0u)).light;
-    }
-    let ends = airSphereEnds(origin, direction, airWord(base + AIR_H_RADIUS_KM), airWord(base + AIR_H_TOP_KM));
-    let segment = AirSegment(0.0, ends.topFarKm, true, true, 4096u, air.primOff, view.seed, false, false);
-    let back = airInterval(segment, base, origin, direction, 1.0 / compose_cfg.focalPx, false, false);
-    waterSteps += back.steps;
-    return airCameraBands(blocks.y, back).light;
+    if ((pic_custom_open & (1u << i)) != 0u && air.hookId == WATER_AIR_HOOK && air.frame == frame) { return true; }
   }
-  return vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB);
+  return false;
 }
 
 fn clr_focus_slope(slot: u32, atM: vec2f, footprintM: f32) -> vec2f {
@@ -315,8 +299,11 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let interior = w.deep * water_down(w, path.iceTransmission, focus) * (density / CLR_PI);
   let entering = !path.below && path.cursorM == path.surfaceM;
   let leaving = path.below && path.exits && last;
+  let skyward = dot(water_sky_ray(w, path.eye, path.below), w.up) > 0.0;
+  let aired = (entering || leaving) && waterUnderAir(frame);
   var sky = vec3f(0.0);
-  if (entering || leaving) { sky = waterSky(frame, path); }
+  if (skyward && aired) { sky = airAnswer; }
+  if (skyward && !aired) { sky = vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB); }
   var seen: WaterSeen;
   if (path.below) {
     seen = water_column(w.loss, interior, path.cursorM, distanceM);
@@ -329,10 +316,11 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     }
   }
   if (leaving) {
-    let window = water_window(w, path.eye, sky, path.radiusRad, path.iceTransmission);
-    seen = water_join(seen, WaterSeen(window, vec3f(0.0)));
+    let handed = skyward && aired;
+    let window = water_window(w, path.eye, select(sky, vec3f(0.0), handed), path.radiusRad, path.iceTransmission);
+    seen = water_join(seen, WaterSeen(window, select(vec3f(0.0), water_window_share(w, path.eye), handed)));
   }
-  if (last && surface_grid[path.hit].x == toM && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {
+  if (last && !leaving && surface_grid[path.hit].x == toM && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {
     let bedFocus = waterFocus(slot, toM);
     let illumination = water_down(w, path.iceTransmission, bedFocus);
     var ratio = illumination / max(vec3f(1e-30), water_below_beam(w, 1.0));
