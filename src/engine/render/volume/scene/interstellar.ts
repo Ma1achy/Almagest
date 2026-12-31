@@ -214,7 +214,8 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
             space.light = home.light;
             const { frames } = home.galaxy.stars?.tree ?? {};
             if (bands && bands.ok) {
-              const seen = home.field && nebulae.of(home, eye, home.field.children, revisions.get(home.address) ?? 0, bands.value, bKey, frames?.length === 1 ? frames[0] : undefined);
+              const embedded = matters.held.peek(home.address)?.parts.reduce((sum, { mixture }) => sum + mixture.embedded, 0);
+              const seen = home.field && nebulae.of(home, eye, home.field.children, revisions.get(home.address) ?? 0, bands.value, bKey, frames?.length === 1 ? frames[0] : undefined, embedded);
               if (seen) home.light.regions = seen.points;
               home.light.nebulae = seen?.drawn;
               home.light.parts = matters.partsOf(home, eye, out, tell, seen?.spheres);

@@ -1,7 +1,8 @@
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import { HYDROGEN } from '../../../../core/physics/light/emission/lines';
-import { narrowLineShare, WATTS_PER_ERG_S } from '../../../../core/physics/light/spectrum/bands';
+import { integrateBandWatts, narrowLineShare, WATTS_PER_ERG_S } from '../../../../core/physics/light/spectrum/bands';
 import { nuOfUm } from '../../../../core/physics/light/spectrum/domain';
+import { embeddedStars } from '../../../../makers/cosmos/galaxy/physics/spectrum/galaxy';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Channels } from '../../picture/bands';
 import { gasColours } from './colours';
@@ -41,7 +42,15 @@ export function hydrogenWatts(nebulae: readonly NebulaNear[], channels: Channels
   return watts;
 }
 
-export function nebulaPoints(key: string, nebulae: readonly NebulaNear[], watts: Float32Array, channels: Channels): NebulaPoints {
+// source: cloud/galaxy-real hii-nebulae.ts emitBirthRegions, the stars of a region shine as its photons do: a region's share of the light is its share of H alpha
+function embeddedWatts(light1e6LsunR: number, channels: Channels): Vec3 {
+  const watts: Vec3 = [0, 0, 0], stars = embeddedStars();
+  for (const { channel, weight, band } of channels.windows) watts[channel]! += weight * light1e6LsunR * WATTS_PER_ERG_S * integrateBandWatts(band, stars).watts;
+  return watts;
+}
+
+export function nebulaPoints(key: string, nebulae: readonly NebulaNear[], watts: Float32Array, channels: Channels, embedded1e6LsunR = 0): NebulaPoints {
+  const photons = nebulae.reduce((sum, { shell, hAlphaErgPerS = 0 }) => sum + (shell ? 0 : hAlphaErgPerS), 0), stars: Vec3 = photons > 0 && embedded1e6LsunR > 0 ? embeddedWatts(embedded1e6LsunR, channels) : [0, 0, 0];
   const hydrogen = galaxyHydrogenShare(channels), rows = new Float32Array(NEBULA_POINT_FLOATS * nebulae.length);
   let erg = 0;
   nebulae.forEach(({ atPc, radiusPc, shell, hAlphaErgPerS = 0 }, i) => {
@@ -49,7 +58,8 @@ export function nebulaPoints(key: string, nebulae: readonly NebulaNear[], watts:
     const at = NEBULA_POINT_FLOATS * i;
     rows.set(atPc, at);
     rows[at + 3] = radiusPc;
-    for (let c = 0; c < 3; c++) rows[at + 4 + c] = watts[3 * i + c]!;
+    const share = shell || !photons ? 0 : hAlphaErgPerS / photons;
+    for (let c = 0; c < 3; c++) rows[at + 4 + c] = watts[3 * i + c]! + stars[c]! * share;
   });
-  return { key, base: key, count: nebulae.length, rows, takenW: [hydrogen[0]! * erg, hydrogen[1]! * erg, hydrogen[2]! * erg] };
+  return { key, base: key, count: nebulae.length, rows, takenW: [hydrogen[0]! * erg + stars[0], hydrogen[1]! * erg + stars[1], hydrogen[2]! * erg + stars[2]] };
 }
