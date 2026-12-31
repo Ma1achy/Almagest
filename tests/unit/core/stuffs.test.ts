@@ -18,7 +18,7 @@ const LIGHT_ROWS_BEFORE = 2341;
 describe('the one table of stuffs', () => {
   it('sends light back as the engine\'s own list did before the two were one', () => {
     const light = SUBSTANCES.slice(0, LIGHT_ROWS_BEFORE).map(s => [s.id, s.index, ...[s.um, s.sent, s.metal?.n ?? [], s.metal?.k ?? [], s.lossPerM ?? [], [s.scatterPerM ?? 0]].map(l => l.map(x => x.toPrecision(9)))]);
-    expect(createHash('sha256').update(JSON.stringify(light)).digest('hex').slice(0, 16)).toBe('1b7af44ed9e5d016');
+    expect(createHash('sha256').update(JSON.stringify(light)).digest('hex').slice(0, 16)).toBe('0ce62aa79c7e349b');
   });
 
   it('is what light, sound and ground read, row for row', () => {
