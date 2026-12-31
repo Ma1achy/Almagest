@@ -124,7 +124,7 @@ it('makes the next store of volumes when the one in use is three quarters full, 
   vi.unstubAllGlobals();
 });
 
-it('sends 400,000 new points of light over many frames, a few megabytes in each, and draws the matter before until they are all there', async () => {
+it('sends 400,000 new points of light over many quick frames, a few megabytes in each, or in a slow one or two, and draws the matter before until they are all there', async () => {
   const sim = strictGpuDevice({ stats: { lit: 200, totalSamples: 800, maxSamples: 8, refWm2Sr: 0.4 } }), host = valueOf(await FlatHost.create(sim.device, sim.canvas));
   const frames = flightFrames(1), camera = { ...defaultCamera(320, 240), mode: 'fly' as const }, scene = new FlatScene(), space = scene.spaces[scene.space(frames.scene)]!;
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
@@ -143,8 +143,10 @@ it('sends 400,000 new points of light over many frames, a few megabytes in each,
   host.draw(input);
   const write = vi.spyOn(sim.device.queue, 'writeBuffer'), had = host.lightStats!.lightPrimitiveCount;
   emit(400_000);
+  const clock = vi.spyOn(performance, 'now'), quick = 16;
   let most = 0, turns = 0, sum = 0;
   do {
+    clock.mockReturnValue(1e6 + quick * turns);
     write.mockClear();
     host.prepare(input);
     host.draw(input);
@@ -157,4 +159,15 @@ it('sends 400,000 new points of light over many frames, a few megabytes in each,
   expect(most).toBeLessThan(STAGE_BYTES + (1 << 18));
   expect(turns).toBeGreaterThan(3);
   expect(turns).toBeLessThan(20);
+  emit(300_000);
+  const now = host.lightStats!.lightPrimitiveCount, slow = 60_000;
+  let slowTurns = 0;
+  do {
+    clock.mockReturnValue(2e6 + slow * slowTurns);
+    host.prepare(input);
+    host.draw(input);
+    slowTurns++;
+  } while (host.lightStats!.lightPrimitiveCount === now && slowTurns < 60);
+  clock.mockRestore();
+  expect(slowTurns).toBeLessThan(4);
 }, 60_000);

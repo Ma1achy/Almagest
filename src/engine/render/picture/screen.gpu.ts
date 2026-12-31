@@ -1,4 +1,4 @@
-import { MatterBuffers, STAGE_BYTES } from './matter-stage.gpu';
+import { MatterBuffers, stageBytes } from './matter-stage.gpu';
 import { PointPlaces } from './point-places';
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import { drawsByProcessor } from '../gpu/processor';
@@ -406,6 +406,7 @@ export class LightScreen {
   private exposeUniform?: GPUBuffer;
 
   private viewsBuf?: GPUBuffer;
+  private stagedMs?: number;
   private readonly buffers: MatterBuffers;
   private projBuf?: GPUBuffer;
   private tileMetaBuf?: GPUBuffer;
@@ -687,10 +688,13 @@ export class LightScreen {
       const { value: matter } = packed, begun = attempt(() => { this.buffers.begin(points, volumes, matter.primIndex, limit); }, fault);
       if (!begun.ok) return begun;
       this.staging = { matter, scene: collected.value, key: asked, spaces: [...frame.scene.spaces] };
+      this.stagedMs = undefined;
     }
     const { staging, buffers, arenas: { points, volumes } } = this;
+    const nowMs = profileMs(), bytes = whole ? Infinity : stageBytes(nowMs - (this.stagedMs ?? nowMs));
+    this.stagedMs = nowMs;
     const sent = attempt(() => {
-      const all = buffers.send(points, volumes, staging.matter.primIndex, whole ? Infinity : STAGE_BYTES);
+      const all = buffers.send(points, volumes, staging.matter.primIndex, bytes);
       if (all) buffers.settle(points, volumes);
       return all;
     }, fault);

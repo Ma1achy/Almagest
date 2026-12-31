@@ -4,6 +4,9 @@ import type { VolumeStore } from './volume-store';
 
 // source: OURS, measured on an M3 in Chrome: a megabyte takes the page's thread some 3 ms
 export const STAGE_BYTES = 3 << 20;
+// source: OURS, those bytes in each frame of a 60 Hz screen, so that a slow frame takes as much as the quick ones it stands for; at 3 ms a megabyte that is half of its time, so a long frame is followed by one half as long
+const STAGE_BYTES_PER_MS = STAGE_BYTES * 60 / 1000;
+export const stageBytes = (sinceMs: number) => Math.max(STAGE_BYTES, STAGE_BYTES_PER_MS * sinceMs);
 const HEAD_ROOM = 1.25;
 // source: OURS, said by the page on a loaded M3: 92 MB of new buffer held the chip 296 ms at its first use, whatever was copied into it. A galaxy of 73 MB fits the first room, which is a quarter of what the device binds at once and so a phone's is smaller; each later one doubles
 const VOLUMES_FIRST_BYTES = 128 << 20, VOLUMES_GROW = 2;
