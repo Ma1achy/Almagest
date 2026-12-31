@@ -5,10 +5,11 @@ import { childFrame, universeFrame, PC_PER_KM } from '../../../../../src/core/ph
 import { FlatScene, waterRows } from '../../../../../src/engine/render/debug-picture/scene';
 import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
 import { defaultViewRows } from '../../../../../src/engine/render/picture/pack';
+import { rippleTiles } from '../../../../../src/makers/land/sea/ripples';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
 import { createSurfaceHitGrid, LightScene, SURFACE_HIT_FLOATS, writeSurfaceHit } from '../../../../../src/engine/render/picture/contract';
-import { waterPart, waterVolumes } from '../../../../../src/engine/render/waters/part';
+import { ripplesKey, waterPart, waterVolumes } from '../../../../../src/engine/render/waters/part';
 import { drawSplit, finish, immediate, type SplitFrame } from './split';
 
 const width = 16, height = 12;
@@ -82,9 +83,10 @@ it.runIf(able)('retains the water column and the light it calculates at the bed 
     location: [0, 0, 0, 5], sun: [0.6, 0, -0.8, 0], beam: [1, 1, 1, 0], sky: [1, 1, 1, 0],
     extinction: [0.2, 0.1, 0.05, 1.33], boundary: [0.00465, 1, 100, 0],
   }, words);
-  flat.waveTable([[1, 0, 0, 0], [0, 1, 0, 0]]);
+  flat.waveTable([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0]]);
+  flat.volumes.hold({ key: ripplesKey(body), revision: 1, data: rippleTiles(9.81, 0n).rows });
   for (const [x, y] of [[-3, -3], [9, -3], [-3, 9]] as const) flat.waterVertex(body, [x, y, -100], words.subarray(8));
-  valueOf(waterVolumes(flat, scene, 1));
+  valueOf(waterVolumes(flat, scene, { corners: 1, modes: 1 }));
   const grid = scene.surfaceHits!;
   for (let i = 0; i < width * height; i++) {
     grid.data[SURFACE_HIT_FLOATS * i + 11] = 0.25;

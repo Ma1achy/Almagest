@@ -195,7 +195,7 @@ it('adds each page\'s waves as the processor adds them, and spreads what is too 
   const { wave } = valueOf(face.at({ dir: toward, footprintM: 0.02 }, 0n));
   expect(new Set(wave.modes.map(m => Math.atan2(m.sinDir, m.cosDir))).size).toBeGreaterThan(12);
   const steep = (m: (typeof wave.modes)[number]) => m.kPerM * m.shoalKScale * m.ampM * m.weight;
-  const kept = [...wave.modes].sort((a, b) => steep(b) - steep(a)).slice(0, 48).map(m => ({ ...m, ampM: m.ampM * m.weight, weight: 1 }));
+  const kept = wave.modes.filter(m => 2 * Math.PI / m.kPerM > waves.ripples.longestM).sort((a, b) => steep(b) - steep(a)).slice(0, 48).map(m => ({ ...m, ampM: m.ampM * m.weight, weight: 1 }));
   const spots = [[0, 0], [1.5, -2], [6, 3], [-11, 7], [20, 25]] as const;
   const rows = new Float32Array(waves.rows.flat());
   const code = `@group(0) @binding(0) var<storage, read> seaModes: array<vec4f>;

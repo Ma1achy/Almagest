@@ -2,7 +2,7 @@ import { unhandled } from '../../../../core/result';
 // source: cloud/living-places adea8756b living-ground/leaf.ts
 import { bell, bloom, globe, petal } from '../herbs/bloom';
 import { type Sent, holdingCover } from './cover';
-import { type Vector3, type Affine, UNIT, Mesh, Rand, GOLD, TAU, along, transformPoint, basis, cross, dot, frame, mad, rot, scale, sub, tube, unit, mix, sat } from './kit';
+import { type Vector3, type Affine, UNIT, Mesh, Rand, GOLD, TAU, along, transformPoint, basis, cross, dot, mad, scale, sub, tube, unit, mix, sat } from './kit';
 
 export type Outline = 'ovate' | 'lance' | 'obovate' | 'lobed' | 'round' | 'triangle' | 'linear' | 'needle' | 'fan' | 'scale' | 'feather' | 'petal' | 'heart' | 'spoon' | 'pinna' |   'drawn';
 type Metres = number;
@@ -125,4 +125,4 @@ function tip(M: Mesh, kind: string, p: Vector3, d: Vector3, size: number, mat: n
   if (kind === 'cone') { const [a, b] = basis(down); for (let i = 0; i < (level ? 14 : 70); i++) { const t = i / (level ? 14 : 70), q = i * GOLD, r = w * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.12)) ** 0.7, x = mad(scale(a, Math.cos(q)), b, Math.sin(q)), o = mad(mad(p, down, len * t), x, r * 0.55); leaf(M, { shape: 'round', L: len * 0.17 * (level ? 2 : 1), W: len * 0.2 * (level ? 2 : 1), curl: -0.6, fold: -0.2 }, along(unit(mad(down, x, 0.9)), x, o), mat, 1, [1, 1, 1], level ? 2 : 1); } }
   else { const pts: Vector3[] = [], r: number[] = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push(mad(p, down, len * t)); r.push(w * Math.sqrt(Math.max(0.01, 1 - (2 * t - 1) ** 2)) * (kind === 'catkin' ? 0.8 + 0.4 * (i % 2) : 1)); } tube(M, pts, r, level ? 4 : 8, mat, {}); } void green;
 }
-export { frame, rot, sat };
+export { sat };

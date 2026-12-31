@@ -3,6 +3,7 @@ import { isMobile } from '../../../core/runtime/browser';
 import { workerCrew, type CrewPort } from './crew';
 import { Jobs } from './queue';
 import { KEPT_MS, Memory, memoryBytes } from '../memory/usage';
+import { connectChip } from './chip';
 import { hearPage, shelfAt, type WorkPort, type WorkState } from '../memory/port';
 import { browserShelf } from '../memory/shelf';
 export { browserShelf as workShelf, keepWork } from '../memory/shelf';
@@ -22,7 +23,8 @@ export function controlWork(change: WorkState) {
   if (change !== 'pressure') state = change;
   current?.control(change);
 }
-export function connectWork({ workState, statePort, savedPort }: WorkPort) {
+export function connectWork({ workState, statePort, savedPort, chipPort }: WorkPort) {
+  connectChip(chipPort);
   if (workState) controlWork(workState);
   if (statePort) hearPage(statePort, controlWork, why => { shared?.lose(why); });
   if (savedPort) {

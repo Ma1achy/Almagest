@@ -14,6 +14,7 @@ export class FlatRows {
   count = 0;
   pass = 0;
   allocatedBytes = 0;
+  version = 0;
   private sent = 0;
   private known = 0;
   private spans = new Uint32Array(16);
@@ -49,6 +50,7 @@ export class FlatRows {
   }
 
   dirty(at: number, limit = at + this.stride) {
+    this.version++;
     if (this.end && at === this.spans[this.end - 1]) { this.spans[this.end - 1] = limit; return; }
     if (this.end === this.spans.length) {
       const more = new Uint32Array(2 * this.end);

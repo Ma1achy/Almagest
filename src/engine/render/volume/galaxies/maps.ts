@@ -183,14 +183,15 @@ export function unevenGas(gas: GasMaps, t: UnevenTable, side: number): GasMaps {
 }
 
 export const CLOUD_FLOATS = 16;
-const CLOUD_REACH = Math.sqrt(30);
+// source: shaders/clouds.wgsl GAL_CLOUD_ENDS
+const CLOUD_REACH = Math.sqrt(20);
 
 export interface GalaxyClouds {
   readonly rows: Float32Array;
   readonly halves: Float32Array;
 }
 
-// source: good-march vt-prims, each cloud is a mass, a centre and three axes with their widths. Its screen ends at 30 variances.
+// source: good-march vt-prims, each cloud is a mass, a centre and three axes with their widths. Its screen ends at 20 variances.
 export function cloudRows(gasMaps: GasMaps): GalaxyClouds {
   const rows: number[] = [], halves: number[] = [];
   for (let o = 0; o + 4 * CLOUD_ROWS <= gasMaps.clouds.length; o += 4 * CLOUD_ROWS) {

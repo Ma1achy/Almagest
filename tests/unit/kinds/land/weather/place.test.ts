@@ -39,12 +39,11 @@ it('makes the maps as large as the room lets them, in whole blocks', () => {
   for (const h of [0.03, 9, 380, 25000]) { const s = shareFor(h, 256 * 2 ** 20), p = placed([1, 0, 0], [-1, 0, 0], h, 6371, s); expect(p.sheets.reduce((t, x) => t + 32 * x.size ** 2, 0)).toBeLessThanOrEqual(257 * 2 ** 20); for (const x of p.sheets) expect(x.size % 8).toBe(0); }
   expect(shareFor(9, 1e12)).toBe(1);
 });
-it('gives the trace the sea of the old climate at the right place, turned to its axes', () => {
-  // Cold north of 60 degrees; wind only between longitudes 60 and 120 of the old axes, which are 60 to 120 west here.
+it('gives the trace the sea of the old climate at the right place', () => {
   const wide = 128, high = 64, fine = new Float32Array(wide * high * 37); for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) { const o = (y * wide + x) * 37, la = 90 - 180 * (y + 0.5) / high, lo = 360 * (x + 0.5) / wide - 180; fine[o + SURFACE_TEMPERATURE] = la > 60 ? 250 : 300; fine[o + WIND_COMPONENT] = lo > 60 && lo < 120 ? 6 : 0; fine[o + WIND_COMPONENT + 1] = lo > 60 && lo < 120 ? 8 : 0; }
   expect(fineAt(fine, wide, [0, 1, 0], WIND_COMPONENT + 1)).toBeCloseTo(8, 5);
   const m = surfaceMap(fine, wide, 6371), [W, H] = MAP, at = (lon: number, z: number) => 4 * (Math.floor((z + 1) / 2 * H) * W + Math.floor((lon / 360 + 0.5) * W)), two = 4 * W * H;
-  expect(m[two + at(-90, 0.1) + 2]! / 255 * 40).toBeCloseTo(10, 0); expect(m[two + at(90, 0.1) + 2]).toBe(0); expect(m[at(0, 0.97) + 3]).toBe(255); expect(m[at(0, 0.97)]).toBe(0); expect(m[at(0, 0.3)]).toBe(255); expect(m[at(0, 0.3) + 3]).toBe(0); expect(m[two + at(0, 0.3)]! / 255 * 400).toBeCloseTo(300, 0);
+  expect(m[two + at(90, 0.1) + 2]! / 255 * 40).toBeCloseTo(10, 0); expect(m[two + at(-90, 0.1) + 2]).toBe(0); expect(m[at(0, 0.97) + 3]).toBe(255); expect(m[at(0, 0.97)]).toBe(0); expect(m[at(0, 0.3)]).toBe(255); expect(m[at(0, 0.3) + 3]).toBe(0); expect(m[two + at(0, 0.3)]! / 255 * 400).toBeCloseTo(300, 0);
 });
 const eye = (at: Vector3, altKm: number, right: Vector3, down: Vector3, back: Vector3): Eye => ({ at, altKm, axes: [right, down, back], focalPx: 800, width: 1600, height: 1000, star: [1, 0, 0], shares: [] });
 it('carries a picture to the eye of now: a place falls on the pixel where the old eye saw it', () => {

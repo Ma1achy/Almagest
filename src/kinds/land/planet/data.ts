@@ -4,7 +4,6 @@ export { dot, cross };
 import { failed, succeeded, type Result } from '../../../core/result';
 import { rec709Luma } from '../../../core/physics/light/srgb.twin';
 export type Vector3 = [number, number, number];
-export const unit = (a: Vector3): Vector3 => { const n = Math.hypot(...a); return [a[0] / n, a[1] / n, a[2] / n]; };
 export const lin = (...t: [number, Vector3][]): Vector3 => { const o: Vector3 = [0, 0, 0]; for (const [k, v] of t) for (let i = 0; i < 3; i++) o[i]! += k * v[i]!; return o; };
 export const lonlat = (lo: number, la: number): Vector3 => { const o = lo * Math.PI / 180, a = la * Math.PI / 180; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };
 export { eastNorth } from '../../../core/physics/frames/stand';

@@ -3,7 +3,7 @@ import { cellIndex } from '../rows';
 import { type Name, uniform } from '../census/chance';
 import { galaxy, KINDS, type Galaxy } from '../census/galaxy';
 import { BAND_NAMES, BANDS, BAND_COUNT } from '../census/starlight';
-import { ENTRY_BYTES, LOG_STEP, LOG_ZERO, type GalaxyRecord, type Vec3 } from '../interface';
+import { LOG_STEP, LOG_ZERO, type Vec3 } from '../interface';
 import { exp, log, log10, pow, pow10, whole } from '../../core/math/det';
 import { direction, type Member, type Moment } from '../catalogue/members';
 
@@ -94,5 +94,4 @@ export function placeEntry(out: DataView, o: number, cell: Vec3, offset: Vec3, z
   return succeeded(undefined);
 }
 export const readFlux = (out: DataView, o: number, word: number) => { const v = out.getUint16(o + word, true); return v ? pow10(v / LOG_STEP - LOG_ZERO) : 0; };
-export { ENTRY_BYTES, exp, log };
-export type { GalaxyRecord };
+export { exp, log };

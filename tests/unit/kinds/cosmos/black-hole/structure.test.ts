@@ -52,7 +52,7 @@ it('adds the hot disc and two jets under their galaxy only in the requested view
   const jets = render(true, 2);
   const verticesPerSection = 2 * 4 * 2;
   expect(jets.scene.lines.count).toBeGreaterThan(verticesPerSection);
-  expect(world.late).toEqual([heartAddress(address)]);
+  expect(world.late).toEqual([heartAddress(address) + ' disc']);
   await news;
   const disc = render(true, 2);
   expect(world.faults).toEqual([]);

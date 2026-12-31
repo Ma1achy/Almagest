@@ -1,4 +1,3 @@
-// gone: one bit for each quarter of the page that a finer page stands on, where this one has no ground
 struct PageRay { row: u32, share: f32, uv: vec2f, along: vec2f, heightM: f32, climb: f32, gone: u32 }
 fn pageQuarter(at: vec2f) -> u32 { let half = vec2u(step(vec2f(0.5), at)); return half.x + 2u * half.y; }
 
@@ -274,6 +273,18 @@ fn besidePage(page: u32, uv: vec2f, outward: vec2f) -> PageBeside {
   let quad = quadAt(uv, outward);
   if (next == page && all(quad >= vec2i(BORDER)) && all(quad < vec2i(ACROSS - BORDER))) { return PageBeside(page, uv, 1.0); }
   if (here.x != there.x || next == page) { return PageBeside(NO_ROW, uv, 1.0); }
+  return fromBeside(page, next, uv);
+}
+fn besideLevel(page: u32, uv: vec2f) -> PageBeside {
+  let to = select(vec2i(0), vec2i(1), uv > vec2f(RELIEF_CELLS)) - select(vec2i(0), vec2i(1), uv < vec2f(0.0));
+  if (all(to == vec2i(0))) { return PageBeside(page, uv, 1.0); }
+  let next = pages[page].ring[(3 * (to.y + 1) + to.x + 1) % 9];
+  if (next == NO_ROW || pages[next].tile.x != pages[page].tile.x) { return PageBeside(page, uv, 1.0); }
+  return fromBeside(page, next, uv);
+}
+fn fromBeside(page: u32, next: u32, uv: vec2f) -> PageBeside {
+  let here = pages[page].tile;
+  let there = pages[next].tile;
   let finer = i32(there.y) - i32(here.y);
   let scale = exp2(f32(finer));
   if (finer >= 0) {

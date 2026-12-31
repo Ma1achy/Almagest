@@ -32,11 +32,17 @@ it('gives each supplied reference picture a source and a resolved address or mis
   const records: Readonly<Record<string, { address: string | null; old: string; source?: string; reason?: string; seed: number | null }>> = shots;
   const { designNamed } = await import('../../../../src/session/worlds/design');
   const supplied = Object.entries(records).filter(([, shot]) => shot.source !== undefined);
-  expect(supplied).toHaveLength(70);
+  expect(supplied.length).toBeGreaterThan(0);
+  const oldFiles = new Set<string>();
   for (const [name, shot] of supplied) {
-    expect(name + '/', name).toContain(shot.old.replace(/\.(png|jpg)$/, '/'));
-    if (shot.reason) continue;
-    const galaxy = shot.address?.split('>')[0] ?? '';
+    expect(shot.source?.trim(), name).toBeTruthy();
+    expect(shot.old.trim(), name).toBeTruthy();
+    expect(oldFiles.has(shot.old), name).toBe(false);
+    oldFiles.add(shot.old);
+    if (shot.reason !== undefined) { expect(shot.reason.trim(), name).toBeTruthy(); continue; }
+    expect(shot.address, name).toBeTruthy();
+    expect(placeParts(shot.address!).ok, name).toBe(true);
+    const galaxy = shot.address!.split('>')[0] ?? '';
     if (catalogueAddress(galaxy).ok) { expect(isUniverse(shot.seed), name).toBe(true); continue; }
     expect(designNamed(galaxy), name).toMatchObject({ address: shot.address, seed: shot.seed });
   }

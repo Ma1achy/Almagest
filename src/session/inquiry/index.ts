@@ -9,7 +9,10 @@ import { nebulaAt } from './nebula';
 import type { BareSelection } from '../selection';
 
 export function inquiry(selection: BareSelection, request: BareRequest, ask: Inquiry) {
-  if (ask.of === 'late') return async (result: BareAnswer) => waiting(selection, result);
+  if (ask.of === 'late') {
+    if (ask.restart) existingWork()?.restartTimeline();
+    return async (result: BareAnswer) => waiting(selection, result);
+  }
   if (ask.of === 'galaxy-address') return async () => {
     const address = catalogueAddress(ask.address);
     return address.ok ? await selection.around.axesAt(address.value) : address;
@@ -45,8 +48,10 @@ function waiting(selection: BareSelection, { reading }: BareAnswer) {
     ],
     failing: work?.retries ?? [],
     overBudget: reading.over,
+    leftOut: reading.leftOut ?? 0,
     globesWaiting: selection.ground?.waiting ?? false,
     queue: work?.status(),
+    arrival: work?.arrival(),
     standing: standing(selection),
     landings: selection.ground?.landings,
     faults: reading.faults,

@@ -6,7 +6,7 @@ import { crc32 } from '../../../../src/core/math/crc32';
 import * as det from '../../../../src/core/math/det';
 import { evenly } from '../../../../src/core/math/evenly';
 import { direction, faceOf, finestLevel, nodeAt, texelM } from '../../../../src/core/math/geometry/cube';
-import { Fft } from '../../../../src/core/math/mixed-radix';
+import { Fft } from '../../../../src/core/math/fourier/mixed-radix';
 
 const INEXACT = /^(a?(sin|cos|tan)h?|atan2|exp|expm1|pow|log|log10|log1p|log2|cbrt|hypot)$/;
 const MATH_ROOT = join(process.cwd(), 'src/core/math');

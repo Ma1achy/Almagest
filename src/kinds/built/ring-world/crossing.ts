@@ -1,5 +1,7 @@
+import { each } from '../../../core/math/geometry/components';
 import type { Vector3 } from '../../../core/math/vec';
 import type { Bands } from '../../../core/physics/light/emission/bands';
+import { linearRgb, shownLightInBands } from '../../../core/physics/light/colour/crossing';
 import { coneOf } from '../../../core/physics/light/filters/cones';
 import { radiance } from '../../../core/physics/light/planck';
 import { rec709Luma } from '../../../core/physics/light/srgb.twin';
@@ -13,5 +15,8 @@ export function crossing(bands: Bands): Vector3[] {
   if (bands.z !== 0 || !bands.filters?.every(({ id }) => coneOf(id) >= 0)) return evenCrossing(bands);
   const look = lookMatrix(SUNLIGHT), back = inverse(look), white = sunOf(SEEN), cones = sunOf(bands);
   const bright = rec709Luma(look.map(row => row.reduce((sum, v, c) => sum + v * cones[c]!, 0)));
-  return white.map((own, k) => [0, 1, 2].map(c => back[c]![k]! * bright / own) as Vector3);
+  return white.map((own, k) => {
+    const [first, second, third] = shownLightInBands(linearRgb(...each(i => Number(i === k))), back);
+    return [first * bright / own, second * bright / own, third * bright / own];
+  });
 }

@@ -425,7 +425,6 @@ export function compactUniformWords(
   packed: PackedCrowd,
   sliceFirst: number,
   sliceCount: number,
-  doSort: boolean,
   useIndirectFirstInstance = true,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(12);
@@ -437,9 +436,8 @@ export function compactUniformWords(
   words[5] = packed.sortBins >>> 0;
   words[6] = packed.pickOffset >>> 0;
   words[7] = packed.countsOffset >>> 0;
-  words[8] = doSort ? 1 : 0;
-  words[9] = packed.firstsOffset >>> 0;
-  words[10] = useIndirectFirstInstance ? 1 : 0;
+  words[8] = packed.firstsOffset >>> 0;
+  words[9] = useIndirectFirstInstance ? 1 : 0;
   return words;
 }
 

@@ -72,6 +72,24 @@ it('keeps what the picture shows when there are more things than it can hold', (
   expect([...scene.items.keys()].some(key => key.endsWith('|5000'))).toBe(true);
 });
 
+it('gives the room for copies to the picture first, and lays nothing again for a second copy of the same bands', () => {
+  const kind = { ...laidKind('spread', { version: '1', scene: () => broken('Nothing is made here') }, { under: [], layers: [], items: () => [] }) } as unknown as AnyKind;
+  const copies = Array.from({ length: 5000 }, () => ({ m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], tint: [1, 1, 1] as const }));
+  const at = (n: number, offset: [number, number, number]) => item(n, { frame: 'site', offset, turn: [0, 0, 0, 1] }, { shape: { mid: [0, 0, 0], half: [0.5, 0.5, 0.5], mats: [], of: { ask: 'tuft', parts: [] } }, copies } as never);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), index = new ItemIndex(), sender = new SolidSender(), scene = new SolidScene();
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [...Array.from({ length: 40 }, (_, n) => at(n, [n / 10, 0, 5])), ...Array.from({ length: 20 }, (_, n) => at(100 + n, [n / 10, 0, -40]))]);
+  const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
+  const gather = new SolidGather(jobs, () => 'spread'), show = () => gather.show(sender, { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: structuredClone(visibleBands) });
+  show();
+  scene.apply(sender.take()!);
+  const laid = [...scene.items.keys()].map(key => Number(key.split('|').at(-1)));
+  expect(laid.filter(n => n >= 100)).toHaveLength(20);
+  expect(laid.length).toBeLessThan(60);
+  expect(gather.numbers).toMatchObject({ asked: 300_000, dropped: 0 });
+  show();
+  expect(sender.take()?.items ?? []).toHaveLength(0);
+});
+
 it('chooses the leaves of a near tree bunch by bunch and its trunk beside the eye, not from the ball about the whole tree', () => {
   const kind = WORLD_KINDS.find(k => k.id === 'tree')!, index = new ItemIndex(), tree = scenes[0]!.items[0]!, tallM = kind.heightM!(tree.data);
   index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [tree]);

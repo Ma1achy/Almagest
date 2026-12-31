@@ -1,7 +1,7 @@
 // source: cloud/settlements d2f53bc62 settlements/ways.ts
 import { MOVERS, type Mover } from '../../../../life/alien/town-plans/people.ts';
-import { CELL_WIDTH_M, Heap, GRID_SIDE, type Region, noise, sat, smooth, type Stream } from './index.ts';
-import { type Point2, Index, box, dist, length, near, relax, resample } from './geo.ts';
+import { CELL_WIDTH_M, Heap, GRID_SIDE, type Region, noise } from './index.ts';
+import { type Point2, Index, box, dist, near, relax, resample } from './geo.ts';
 import type { Work } from '../../../../life/alien/town-plans/plot.ts';
 export type Kind = 'path' | 'lane' | 'road' | 'street' | 'motorway' | 'rail' | 'canal';
 export interface Way {
@@ -303,4 +303,3 @@ export const tightest = (l: Point2[]): number => {
   }
   return r;
 };
-export { length, sat, smooth, type Stream };

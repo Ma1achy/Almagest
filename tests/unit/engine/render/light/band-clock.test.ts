@@ -25,6 +25,17 @@ it('never sends more than twice the aim, whether the sky ends or a view begins',
   expect(Math.max(...flown((band, part) => lit(band, part) ? 6 : .003, () => 1, PARTS)), 'the planted fault: a whole band first, and all of them alike').toBeGreaterThan(40);
 });
 
+it('weighs the ring of a hole five times a cell beside it, so that no piece learned on smooth gas meets it whole', () => {
+  const plain = { rowPx: 135, columnPx: 240, reachPx: 230 }, hole = { ...plain, core: { reachPx: 60, times: 5 } }, middle = Math.floor(135 / BAND);
+  const told = pieceAt(middle * PARTS, ALL, 20, workOn([hole], 480, BAND)), untold = pieceAt(middle * PARTS, ALL, 20, workOn([plain], 480, BAND));
+  const ringCells = ({ band, bands, part, parts }: typeof told) => Array.from({ length: bands * PARTS }, (_, i) => i).filter(i => i % PARTS >= part && i % PARTS < part + parts || bands > 1)
+    .filter(i => Math.hypot((band + Math.floor(i / PARTS) + .5) * BAND - 135, (i % PARTS + .5) * 30 - 240) < 60).length;
+  expect(ringCells(told)).toBeLessThanOrEqual(4);
+  expect(ringCells(untold)).toBeGreaterThan(0);
+  expect(told.work).toBeLessThanOrEqual(20);
+  expect(told.parts * told.bands).toBeLessThan(untold.parts * untold.bands);
+});
+
 it('fills the aim with cheap work', () => {
   const each = flown(() => 1.4 / PARTS, () => 1);
   expect(Math.max(...each)).toBeLessThanOrEqual(AIM_MS + 1);
