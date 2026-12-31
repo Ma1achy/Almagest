@@ -6,17 +6,31 @@ import { LIVING_ALONE } from '../../../makers/life/flora/sites/all';
 import { MAKERS } from '../../../makers/land/local-ground/core';
 import { keptOf } from '../../../makers/land/local-ground/kept';
 import type { Maker } from '../../../makers/land/local-ground/makers';
+import { ALIEN_SYSTEMS, UNLISTED_SYSTEMS } from './alien-systems';
+import { alienLook } from './alien-worlds';
 
 const land = new Map(LAND_VIEWS.map(view => [view.id, view]));
 const namedId = (prefix: string, maker: Maker) => [prefix + maker.replaceAll(' ', '-'), maker] as const;
 const local = new Map([...LIVING_ALONE.map(maker => namedId('place-', maker)), ...MAKERS.map(maker => namedId('ground-', maker))]);
 export const groundDesignNames = [...land.keys(), ...[...local].filter(([, maker]) => keptOf(maker).ok).map(([name]) => name)];
 
+const imagined = new Map([...ALIEN_SYSTEMS, ...UNLISTED_SYSTEMS].map(system => [system.id, system]));
+export const imaginedDesignNames = [...imagined.keys()];
+
+function imaginedGround(name: string) {
+  const system = imagined.get(name);
+  if (!system) return;
+  const made = system.make(), world = made.spheres.find(sphere => sphere.id === 'world')!, { planet } = world;
+  world.groundDesign = { gases: planet?.gases, wetSurface: !!planet?.water };
+  const scene = { ...made, frame: { ...made.frame, id: name } };
+  return { name: system.name, scene: { ...scene, look: alienLook(scene, system.view), seenIn: 'eye' as const } };
+}
+
 export function designedGround(name: string) {
   const view = land.get(name);
   if (view) return { name: view.name, scene: landScene(view) };
   const maker = local.get(name);
-  if (!maker) return;
+  if (!maker) return imaginedGround(name);
   const kept = keptOf(maker);
   if (!kept.ok) return;
   const scene = placeWorld(name, maker, 0n), world = scene.spheres.find(sphere => sphere.land);

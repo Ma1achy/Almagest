@@ -157,9 +157,22 @@ export function alienWorld(view: AlienView, time: BodyScene['time'] = 0n): BodyS
   }
 }
 interface Hung { of: string; c?: readonly number[]; c2?: readonly number[]; in?: number; out?: number; seed?: number; az?: number; el?: number; half?: number }
-export function alienCamera(scene: BodyScene, view: AlienView, kpcPerUnit = MILKY_WAY_KPC_PER_UNIT): Partial<CameraState> {
-  const old = oldView(view), known = systemFrames(scene), frames = flightFrames(kpcPerUnit, known), g = known.solid.find(s => s.ground.id.endsWith('/world/ground'))!, ball = scene.spheres.find(s => s.id === 'world')!, place = ball.land?.place, { at: mid, heading } = place ?? siteOf(view.id), up = direction(...mid), turn = standing(up, heading);
+function standOf(scene: BodyScene, view: AlienView) {
+  const old = oldView(view), ground = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!.ground;
+  const ball = scene.spheres.find(s => s.id === 'world')!, place = ball.land?.place;
+  const { at: mid, heading } = place ?? siteOf(view.id), up = direction(...mid), turn = standing(up, heading);
   const foot = ball.radiusM + (place?.level ?? 0), put = (v: readonly number[]): Vector3 => inFrame(turn, v as Vector3).map((x, i) => x + up[i]! * foot) as Vector3;
-  const eye = put(old.eye), back = unit(convertVector(eye.map((x, i) => x - put(old.look)[i]!) as Vector3, g.ground, frames.scene)), upS = unit(convertVector([...up] as Vector3, g.ground, frames.scene)), right = unit(cross(back, upS)), at = { frame: g.ground, cell: [0, 0, 0] as Vector3, offset: eye }, flyPos = [...convert(at, frames.scene).offset] as Vector3;
-  return { mode: 'fly', flyPos, place: { at, flyPos: [...flyPos] }, flyQuat: mat3ToQuat([...right, ...cross(back, right), ...back]), fovYDeg: 360 / Math.PI * Math.atan(Math.tan(old.fov * Math.PI / 360) * old.size[1] / old.size[0]), flyBankRad: 0, flyVel: [0, 0, 0], aim: undefined };
+  const eyeM = put(old.eye), to = put(old.look);
+  return { ground, up: [...up] as Vector3, eyeM, back: eyeM.map((x, i) => x - to[i]!) as Vector3,
+    fovYDeg: 360 / Math.PI * Math.atan(Math.tan(old.fov * Math.PI / 360) * old.size[1] / old.size[0]) };
+}
+export function alienLook(scene: BodyScene, view: AlienView): NonNullable<BodyScene['look']> {
+  const { ground, up, eyeM, back, fovYDeg } = standOf(scene, view);
+  return { eye: [...convert({ frame: ground, cell: [0, 0, 0], offset: eyeM }, scene.frame).offset] as Vector3,
+    fwd: unit(convertVector(back.map(x => -x) as Vector3, ground, scene.frame)), up: unit(convertVector(up, ground, scene.frame)), fov: fovYDeg };
+}
+export function alienCamera(scene: BodyScene, view: AlienView, kpcPerUnit = MILKY_WAY_KPC_PER_UNIT): Partial<CameraState> {
+  const { ground, up, eyeM, back: behind, fovYDeg } = standOf(scene, view), frames = flightFrames(kpcPerUnit, systemFrames(scene));
+  const back = unit(convertVector(behind, ground, frames.scene)), upS = unit(convertVector(up, ground, frames.scene)), right = unit(cross(back, upS)), at = { frame: ground, cell: [0, 0, 0] as Vector3, offset: eyeM }, flyPos = [...convert(at, frames.scene).offset] as Vector3;
+  return { mode: 'fly', flyPos, place: { at, flyPos: [...flyPos] }, flyQuat: mat3ToQuat([...right, ...cross(back, right), ...back]), fovYDeg, flyBankRad: 0, flyVel: [0, 0, 0], aim: undefined };
 }
