@@ -3,7 +3,7 @@
 
 // rows of GALAXY_HEAD: written by tools/build/rows/write.mjs, do not edit
 const GALAXY_HEAD_ROWS: u32 = 169u;
-const GALAXY_HEAD_PLACE: u32 = 0u;  // radiusLimit, halfZ, dustOn, style
+const GALAXY_HEAD_PLACE: u32 = 0u;  // radiusLimit, halfZ, dustOn
 const GALAXY_HEAD_GAS_GEOM: u32 = 1u;  // rMin, lnSpan, nR, nPhi
 const GALAXY_HEAD_GAS_MISC: u32 = 2u;  // liftedHeight, digHeight, dustRise, clouds
 const GALAXY_HEAD_MAPS: u32 = 3u;  // gasMap, gasAux, starMap, layerMap
@@ -54,9 +54,6 @@ const GALAXY_COLOUR_AGES: u32 = 219u;  // 4 rows
 const GALAXY_COLOUR_AGE_SHARES: u32 = 223u;  // 16 rows
 // end of the rows of GALAXY_COLOUR
 
-const GAL_STYLE_ACCEPTED: u32 = 1u;
-const GAL_STYLE_PLACED: u32 = 2u;
-const GAL_STYLE_SLIM_BAR: u32 = 4u;
 const GAL_PI: f32 = 3.14159265;
 const GAL_TWO_PI: f32 = 6.283185307;
 const GAL_SECH2_CONV: f32 = 1.4426950;

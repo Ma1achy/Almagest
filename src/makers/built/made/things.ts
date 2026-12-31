@@ -1,4 +1,5 @@
 import { succeeded, type Result } from '../../../core/result';
+import { linearRgb, reflectanceAt } from '../../../core/physics/light/colour/crossing';
 import { interpolateAt as along, mean3 } from '../../../core/physics/light/emission/bands';
 import type { Item, PieceGroup, Place } from '../../shared/records/things';
 import type { Fume } from '../../shared/records/air/fume';
@@ -7,6 +8,7 @@ import type { Vector3 } from '../../../core/physics/matter/types';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { sunIn } from './sunlight';
 import { firesIn, lampsIn } from './fire';
+import { each as components } from '../../../core/math/geometry/components';
 import { packNormal } from '../../../core/math/geometry/normal';
 import { readScene, type SceneFault, TRIANGLE, type Murk, openScene, placesOf, runsOf, stuffOf, turnsOf, type Turning, type Line, type Placed, type Run, type Stuff } from './core';
 
@@ -29,6 +31,7 @@ const foot = (t: Turning, p: Vector3): Vector3 => {
   const k = (p[0] - t.at[0]) * t.axis[0] + (p[1] - t.at[1]) * t.axis[1] + (p[2] - t.at[2]) * t.axis[2];
   return [t.at[0] + k * t.axis[0], t.at[1] + k * t.axis[1], t.at[2] + k * t.axis[2]];
 };
+const boxOf = ({ axes }: Spot, { low, high }: Run): Vector3 => components(i => axes.reduce((sum, axis, k) => sum + Math.abs(axis[i]!) * (high[k]! - low[k]!) / 2, 0));
 const MOST_PIECES = 60000, GROUPS = 96;
 
 function together(all: { s: Spot; at: Vector3 }[], most: number): { s: Spot; at: Vector3 }[][] {
@@ -94,6 +97,7 @@ export function madeItems(line: Line, place: Place, first = 0, only: (shape: num
         groups.push({
           count: g.length, at,
           reachM: 1.0001 * Math.max(...g.map(p => long([p.at[0] - at[0], p.at[1] - at[1], p.at[2] - at[2]]) + stretch(p.s) * spanM / 2)) + 1e-3,
+          ...g.length === 1 && !turns && { half: boxOf(g[0]!.s, run) },
         });
         pieces.push(...g.map(p => p.s));
       }
@@ -146,7 +150,10 @@ export const DYES: readonly (readonly number[])[] = [
   [0.08, 0.15, 0.21, 0.29, 0.38, 0.4, 0.35, 0.08], [0.035, 0.045, 0.055, 0.072, 0.11, 0.18, 0.2, 0.07],
   [0.80, 0.85, 0.86, 0.85, 0.80, 0.25, 0.15, 0.04], [0.07, 0.12, 0.155, 0.19, 0.25, 0.3, 0.3, 0.06],
 ];
-const colour = (bands: Bands, sent: readonly number[]) => [...mean3(bands, um => along(KNOTS, sent, um)), 0] as [number, number, number, number];
+// source: rust/src/band.rs reads no light between 0.35 and 0.465 um; the edge of rutile white at 0.41 um, and paints and metals are even over it
+const EDGE_UM = 0.41, SEEN = [KNOTS[0]!, EDGE_UM, ...KNOTS.slice(1)];
+export const sentAt = (sent: readonly number[], um: number) => along(SEEN, [sent[0]!, sent[1]!, ...sent.slice(1)], um);
+export const colour = (bands: Bands, sent: readonly number[]) => [...mean3(bands, um => sentAt(sent, um)), 0] as [number, number, number, number];
 const each = <T>(n: number, f: (i: number) => [string, T][]): Record<string, T> =>
   Object.fromEntries(Array.from({ length: n }, (_, i) => f(i)).flat());
 
@@ -193,7 +200,7 @@ export function fixedOf(t: MadeThing): Record<string, unknown> {
 function veiled(m: Murk | undefined, bands: Bands): Record<string, unknown> {
   const seen = !!m && mean3(bands, um => um)[1] < 0.8;
   const by = (v: Vector3 | undefined, k: readonly number[] = [1, 1, 1]) => seen
-    ? [...mean3(bands, um => along([0.465, 0.55, 0.61], [v![2], v![1], v![0]], um)).map((x, c) => x * k[c]!), 0]
+    ? [...mean3(bands, um => reflectanceAt(linearRgb(...v!), um)).map((x, c) => x * k[c]!), 0]
     : [0, 0, 0, 0];
   return {
     veil_scatter: by(m?.scatter), veil_loss: by(m?.loss),

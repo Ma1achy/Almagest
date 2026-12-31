@@ -251,8 +251,9 @@ fn surface_skin(m: Matter) -> Skin {
   }
   // #place leaf-begin
   let unmarked = sent + through;
-  sent = leaf_sent(sent, leaf_marks);
-  through = leaf_through(through, leaf_marks);
+  let rgb = rgb_columns();
+  sent = leaf_sent(sent, leaf_marks, rgb);
+  through = leaf_through(through, leaf_marks, rgb);
   warm = max(warm + unmarked - sent - through, vec3f(0.0));
   // #place leaf-end
   // #place maker-begin
@@ -352,7 +353,6 @@ fn eon_matte(rho: vec3f, r: f32, mi: f32, mo: f32, li: f32) -> vec3f {
   let scale = max(1e-7, 1.0 - eon_e(mo, r)) * max(1e-7, 1.0 - eon_e(mi, r)) / max(1e-7, 1.0 - avg);
   return (rho * (a * (1.0 + r * st)) + again * scale) / 3.14159265;
 }
-// source: OURS, a matte part may be smoother than the gloss over it: s.eon at 1 is as rough as the gloss, at a half plain matte as Lambert has it
 fn eon_matte_all(rho: vec3f, r: f32, mo: f32) -> vec3f {
   let a = 1.0 / (1.0 + EON_C1 * r);
   let avg = a * (1.0 + EON_C2 * r);
@@ -393,13 +393,15 @@ fn gloss_multi(f0: vec3f, a: f32, mi: f32, mo: f32) -> vec3f {
 // source: area-weighted separation of metal and dielectric microfacet components for partially coated surfaces
 struct SkyParts { diffuse: vec3f, reflected: vec3f }
 fn skyParts(s: Skin, mu: f32) -> SkyParts {
-  if (s.eon <= 0.5) { return SkyParts(s.sent * past_front(s, mu), mirror_metal(s, mu) + mirror_glass(s, mu)); }
+  if (s.told.x > 0.5) { let mirror = told_grow(s, mu); return SkyParts(s.sent * s.clear * (vec3f(1.0) - mirror), mirror); }
   let a = max(LEAST_ROUGH, s.rough);
   let metal = 1.0 - s.clear;
   var parts: SkyParts;
   if (s.clear > 1e-4) {
     let ge = gloss_e(vec3f(s.front / s.clear), a, mu);
-    parts.diffuse = s.clear * eon_matte_all(s.sent / s.clear, s.rough * clamp(2.0 * s.eon - 1.0, 0.0, 1.0), mu) * (vec3f(1.0) - ge);
+    var sent = s.sent;
+    if (s.eon > 0.5) { sent = s.clear * eon_matte_all(s.sent / s.clear, s.rough, mu); }
+    parts.diffuse = sent * (vec3f(1.0) - ge);
     parts.reflected = s.clear * ge;
   }
   if (metal > 1e-4) { parts.reflected += metal * gloss_e(s.mirror / metal, a, mu); }
@@ -455,7 +457,7 @@ fn surface_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f {
     if (s.clear > 1e-4) {
       let fd = vec3f(s.front / s.clear);
       let rho = (s.sent - sub) / s.clear;
-      body = s.clear * eon_matte(rho, s.rough * clamp(2.0 * s.eon - 1.0, 0.0, 1.0), l, v, li) * gloss_pass(fd, a, l, v) * (coatPass * l) + subScatter;
+      body = s.clear * eon_matte(rho, s.rough, l, v, li) * gloss_pass(fd, a, l, v) * (coatPass * l) + subScatter;
       baseSpec += s.clear * gloss_multi(fd, a, l, v) * (coatPass * (1.0 - s.glint) * l);
     } else {
       body = subScatter;

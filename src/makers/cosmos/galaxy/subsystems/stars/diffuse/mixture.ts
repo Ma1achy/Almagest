@@ -17,7 +17,8 @@ import { emitStarClustersSubsystem, type ObRootDonor } from '../star-clusters';
 import { stellarPlan } from './allocation';
 import { discStars } from './disc';
 
-export interface PopulationLight { readonly population: number; readonly lum1e6LsunR: number; readonly logAge: number; readonly logZ: number }
+/** `embedded`: stars still in the gas they light, whose place is their region and not the map of the clusters. */
+export interface PopulationLight { readonly population: number; readonly lum1e6LsunR: number; readonly logAge: number; readonly logZ: number; readonly embedded?: true }
 
 const BAR_IDS = 200000, BAR_ROWS = 640, STARS = 8400;
 const OLDEST_MYR = 12;
@@ -88,7 +89,7 @@ export function populationLight(ctx: GalaxyStructureContext, unplaced = false): 
   const bar = barStars(plan, smooth * plan.wBar), barML = bar.reduce((sum, row) => sum + row.lum1e6LsunR * plan.stellarML(row.logAge, row.logZ), 0) / Math.max(smooth, 1e-12);
   const births = birthsOf(ctx, all * light.ob, unplaced), disc = discStars(plan, barML), out: PopulationLight[] = [
     { population: 0, lum1e6LsunR: smooth * plan.wBulge, logAge: 10, logZ: 0 }, { population: 1, lum1e6LsunR: smooth * plan.wHalo, logAge: 10, logZ: 0 },
-    ...bar, ...births ? youngStars(ctx, births) : [], { population: 5, lum1e6LsunR: births ? all * light.hii : 0, logAge: NEBULA_LOG_AGE, logZ: 0 },
+    ...bar, ...births ? youngStars(ctx, births) : [], { population: 5, lum1e6LsunR: births ? all * light.hii : 0, logAge: NEBULA_LOG_AGE, logZ: 0, ...!accepted && { embedded: true } },
   ];
   disc?.lum1e6LsunR.forEach((lum1e6LsunR, i) => {
     const logAge = disc.logAge[i]!, logZ = disc.logZ[i]!, row = (population: number, share = 1) => { out.push({ population, lum1e6LsunR: lum1e6LsunR * share, logAge, logZ }); };

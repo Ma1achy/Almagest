@@ -1,14 +1,18 @@
 import { expect, it } from 'vitest';
+// @ts-expect-error a tool of the build, written in JavaScript
+import { LANDS as LANDS_OF_CHIP, opened, written } from '../../../../../../tools/build/law/write.mjs';
 import { able, drawNative } from '../../../../helpers/native';
 import lattice from '../../../../../../src/core/random/lattice.wgsl?raw';
 import noise from '../../../../../../src/makers/land/terrain/rock-look/solid/noise.wgsl?raw';
 import { LANDS } from '../../../../../../src/makers/land/terrain/patterns/scenes';
-import { blank, reset, type Site } from '../../../../../../src/makers/land/terrain/patterns/tiles';
+import { blank, reset, wetted, type Site } from '../../../../../../src/makers/land/terrain/patterns/tiles';
 import { reachableShader } from '../../../../../../src/engine/render/matter/surface/reachable';
 
-const chips = import.meta.glob<string>('../../../../../../src/makers/land/terrain/patterns/chip/*.wgsl', { query: '?raw', import: 'default', eager: true });
+// in the colours of a screen, as the modules of this test see them
+const modules = await opened('screen');
 
-it.runIf(able).each(Object.entries(chips).map(([path, code]) => [path.split('/').at(-1)!.replace('.wgsl', ''), code] as const))('gives on the chip the ground that the law of %s gives here', (id, code) => {
+it.runIf(able).each(LANDS_OF_CHIP as string[])('gives on the chip the ground that the law of %s gives here', id => {
+  const code = written(modules, id) as string;
   const land = LANDS[id]!.make(), side = 48, { cam } = land;
   const asked = new Float32Array(8 * side * side);
   for (let k = 0; k < side * side; k++) {
@@ -36,8 +40,8 @@ fn lawRise(reachM: f32) -> f32 { return 0.02; }`, code, `
     const slope = Math.hypot(gx, gy), up = Math.sqrt(1 + slope ** 2);
     const Q = { x, y, z, at: z, z0: z, cut: 0, gx, gy, slope, k: up, up: 1 / up, nx: -gx / up, ny: -gy / up, nz: 1 / up, fp: fp * Math.min(up, 4), solid: false, hollow: () => .01, rise: () => .02 } as Site;
     land.matter(Q, reset(S), false);
-    const h = S.h * Math.min(up, 1.8) / (1 + (up / (land.steep ?? 5)) ** 2), off = Math.abs(h - found[8 * k + 3]!);
-    colour += Math.hypot(S.r - found[8 * k]!, S.g - found[8 * k + 1]!, S.b - found[8 * k + 2]!) / side ** 2;
+    const { h } = S, off = Math.abs(h - found[8 * k + 3]!);
+    colour += Math.hypot(...[S.r, S.g, S.b].map((dry, c) => wetted(dry, S.wet) - found[8 * k + c]!)) / side ** 2;
     height += off / side ** 2;
     most = Math.max(most, off);
     tall += Math.abs(h) / side ** 2;

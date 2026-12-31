@@ -46,7 +46,7 @@ import srgb from '../../shaders/srgb.wgsl?raw';
 import exposure from './exposure.wgsl?raw';
 import sample from './sample.wgsl?raw';
 import { surfaceChannels } from './channels';
-import flat from '../../debug-picture/pass.wgsl?raw';
+import { flat } from '../../debug-picture/code';
 import footprint from './footprint.wgsl?raw';
 import hit from './hit.wgsl?raw';
 import pass from './pass.wgsl?raw';
@@ -129,7 +129,9 @@ function groundPlaces(mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
     probe: 'p = enterPage(vertex);', hit: '' };
   const turned = { resolve: 'face.normal = shapeAtPixel.xyz;', geometry: 'if (pagePlace.met) { face.normal = pagePlace.normal; }', probe: 'if (pagePlace.met) { face.normal = pagePlace.normal; }', hit: '' };
   const pixel = mode === 'resolve' || mode === 'geometry' ? 'let fp = groundPixelSizeM(p, face.normal);\n  seenPixelM = fp;' : 'let fp = givenM;';
-  return fillSlot(fillSlot(groundBase, 'moved', mode ? moved[mode] : ''), 'turned', pixel + (mode ? '\n  ' + turned[mode] : ''));
+  // source: a facet is a chord of its ball and dips below it, by a kilometre on a whole globe; a page holds the height itself
+  const height = mode && mode !== 'hit' ? 'altitudeM = select(altitudeM, pages[page].shell.z + pageHeightM(max(pages[page].relief, 1u) - 1u, p.pageUV * RELIEF_CELLS), pages[page].relief != 0u);' : '';
+  return fillSlot(fillSlot(fillSlot(groundBase, 'moved', mode ? moved[mode] : ''), 'height', height), 'turned', pixel + (mode ? '\n  ' + turned[mode] : ''));
 }
 
 function fragmentPass(ground: string, target: Sampled, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit', law?: string): string {
@@ -144,8 +146,10 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
     : probe ? 'if (visible > 0.0) { visible *= groundShadow(shaft.sun, fp); }' : '';
   const contact = mode === 'resolve' && !law ? stonesOnly : '', spread = mode === 'resolve' && !law ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
   const seen = mode === 'resolve';
-  const lit = fillSlot(fillSlot(groundLight, 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
-    seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, mirrorRay);');
+  // source: ground/sky.wgsl, where the way to a sun was followed over the ground itself, that and not the horizon of a smooth ball says whether it is up
+  const overlooks = seen ? 'max(altitudeM, 1e12 * f32(min(pages[page].relief, 1u)))' : 'max(altitudeM, 0.0)';
+  const lit = fillSlot(fillSlot(fillSlot(groundLight, 'shaft', `let shaft = shaftAt(body, i, pointM, up, altitudeM, ${overlooks});`), 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
+    seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
   const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',
     law ? 'pixelOnPage = p;\n  var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
   const body = fillSlot(asked, 'base', groundPlaces(mode));

@@ -3,8 +3,8 @@ import { heard } from '../../../core/workers/spawn';
 import { FlatTime } from '../debug-picture/time.gpu';
 import { drawsByProcessor } from '../gpu/processor';
 
-// source: OURS, milliseconds of one submission: the guard's limit on a chip is a hundred and the shared march aims at twenty-eight; a processor has no other work to give way to
-const AIM_MS = { chip: 20, processor: 4000 };
+// source: OURS, milliseconds of one submission: the guard's limit on a chip is a hundred and the shared march aims at twenty-eight
+const AIM_MS = 20;
 const GROWTH = 2;
 // source: ESTIMATE, a sixteenth of a band under empty sky beside one on a body
 const EMPTY = .02;
@@ -58,21 +58,19 @@ export function columnsOf({ part, parts }: Piece, groups: number): { readonly fi
 
 export class BandClock {
   private readonly time?: FlatTime;
-  readonly runsOn: boolean;
-  private pace: Pace;
-  private readonly aimMs: number;
-  private flying = false;
+  // source: OURS, a processor has no guard to fear and keeps each piece waiting behind the rays of a whole frame, so there a body goes at once
+  readonly atOnce: boolean;
+  private pace = new Pace(AIM_MS);
+  private flying = 0;
 
   constructor(private readonly device: GPUDevice) {
     if (device.features?.has('timestamp-query')) this.time = new FlatTime(device, {});
-    this.runsOn = drawsByProcessor(device.adapterInfo);
-    this.aimMs = AIM_MS[this.runsOn ? 'processor' : 'chip'];
-    this.pace = new Pace(this.aimMs);
+    this.atOnce = drawsByProcessor(device.adapterInfo);
   }
 
-  get free(): boolean { return !this.flying; }
-  begin(): void { this.pace = new Pace(this.aimMs); }
-  next(cell: number, all: number, workOf: CellWork): Piece { return pieceAt(cell, all, this.pace.room, workOf); }
+  get free(): boolean { return this.flying === 0; }
+  begin(): void { this.pace = new Pace(AIM_MS); }
+  next(cell: number, all: number, workOf: CellWork): Piece { return pieceAt(cell, all, this.atOnce ? Infinity : this.pace.room, workOf); }
 
   send(label: string, work: number, encode: (encoder: GPUCommandEncoder, stamps?: GPUComputePassTimestampWrites) => void, done: () => void): void {
     const { device } = this, encoder = device.createCommandEncoder({ label }), time = this.time?.available ? this.time : undefined;
@@ -81,12 +79,12 @@ export class BandClock {
     time?.resolve(encoder);
     const sentMs = profileMs();
     device.queue.submit([encoder.finish()]);
-    this.flying = true;
+    this.flying++;
     const told = (ms: number | null) => { if (ms !== null) this.pace.told(work, ms); };
     time?.measure(0, () => { told(time.ms); });
     heard(device.queue.onSubmittedWorkDone().then(() => {
       if (!time) told(profileMs() - sentMs);
-    }).finally(() => { this.flying = false; done(); }), 'A band of a body was lost');
+    }).finally(() => { this.flying--; done(); }), 'A band of a body was lost');
   }
 
   destroy(): void { this.time?.destroy(); }

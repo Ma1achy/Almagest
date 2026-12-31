@@ -119,7 +119,7 @@ fn make_sky(world: usize, cells: usize, w: usize, hours: f64) -> Result<(), Faul
         fog: None,
         vox: vec![],
         hold: None,
-        hold2: None,
+        storms_held: vec![],
         catch: None,
     });
     Ok(())

@@ -20,6 +20,7 @@ import { interstellarJobs, type GalaxyMatterAsk, type GalaxyMatterResult } from 
 export type MatterQueue = Pick<Jobs, 'request' | 'peek'>;
 
 interface Kept {
+  readonly opened: number;
   readonly revision: number;
   readonly moment: Moment;
   parts: readonly GalaxyMatter[];
@@ -35,9 +36,13 @@ export const GALAXIES_KEPT = 64;
 // source: a galaxy's gas and stars turn over in some hundred million years, far longer than this.
 const LASTS: Moment = 1_000_000n * YEAR_STEPS;
 const FIRST_SIDE = 64;
-const SIDES = [128, 256, 512] as const;
+// source: OURS, three cells of the map of stars a pixel at every step; the last, 62 MB, is for a galaxy that fills the picture
+const SIDES = [128, 256, 512, 1024] as const;
 
 const sideFor = (radiusPx: number) => SIDES.find(side => 2 * radiusPx < 0.6 * side) ?? SIDES.at(-1)!;
+
+// source: OURS, an address may hold another galaxy after an edit or by another design, so that rows are named by the opening they were made for
+let openings = 0;
 
 export class GalaxyMatters {
   private readonly kept = new BoundedMap<string, Kept>(GALAXIES_KEPT);
@@ -90,7 +95,7 @@ export class GalaxyMatters {
     let kept = this.kept.get(address);
     if (!kept || kept.revision !== revision || moment - kept.moment > LASTS || kept.moment - moment > LASTS) {
       kept?.asked?.stop.abort();
-      kept = { revision, moment, radiusPx: 0, parts: kept?.parts ?? [], fresh: false };
+      kept = { opened: ++openings, revision, moment, radiusPx: 0, parts: kept?.parts ?? [], fresh: false };
       this.kept.set(address, kept);
     }
     if (radiusPx !== undefined) kept.radiusPx = radiusPx;
@@ -117,7 +122,7 @@ export class GalaxyMatters {
     }
     const flat = full ?? kept.roots!.value;
     return kept.parts.slice(0, flat.frames.length).map((matter, system) => {
-      const name = `${address}/${system}/${matter.side}/${revision}`;
+      const own = `${address}/${system}/${revision}.${kept.opened}`, name = `${own}/${matter.side}`;
       let held = this.trees.get(matter);
       if (held?.tree !== flat.tree) {
         const cells = new GalaxyCells(matter.peaks);
@@ -127,7 +132,7 @@ export class GalaxyMatters {
       held!.chip.sync();
       const frame = flat.frames[system]!;
       const { chip } = held!;
-      return { galaxy: `${address}/${system}/${revision}`, side: matter.side, radiusPx, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
+      return { galaxy: own, side: matter.side, radiusPx, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
         radius: matter.radius, mixture: matter.mixture, frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum, ...system === 0 && { near: galaxy.stars?.near.kept },
         ...matter.knots && home.distanceM > home.radiusM && { knots: matter.knots } };
     });

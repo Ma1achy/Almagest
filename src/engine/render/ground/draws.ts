@@ -69,7 +69,7 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
     const families = rows.map(row => row && FAMILIES[row.family]!.id);
     for (let slot = firstPage; slot < firstPage + pages; slot++) {
       const start = slot * SOIL_WORDS;
-      if (allCovered(soil.words[start + EDGES_AT]!)) { append(draws.far, slot, vertices); continue; }
+      if (allCovered(soil.words[start + EDGES_AT]!)) { if (!soil.words[start + RELIEF_AT]) append(draws.far, slot, vertices); continue; }
       const nodes = start + HEADER + FACETS * FACET_WORDS;
       const solid = solids?.get(slot);
       const active = new Set<string>();
@@ -92,8 +92,9 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
       const stones = rubble && soil.floats[start + ROCK_AT + ROCK_WORDS - 2]! > 0;
       const pixelM = texelM(soil.floats[start + SHELL_AT + 3]!, soil.words[start + TILE_AT + 1]!) / PIXELS_PER_TEXEL;
       const seen = rows.every((row, j) => !row || !(present >>> j & 1 || holds.has(j)) || largestFeatureM(row) < pixelM);
-      if (seen && holds.size && !solid && !batch.law && soil.floats[start + SCREE_AT]! < pixelM) {
-        const shape = need({ stage: 'distant' }), light = need({ stage: 'distant soil' });
+      if (seen && holds.size && !solid && soil.floats[start + SCREE_AT]! < pixelM) {
+        const shape = need({ stage: 'distant' }), own = batch.law && !(batch.law.painted && !soil.words[start + RELIEF_AT]) ? asked({ stage: 'law', law: batch.law }) : undefined;
+        const light = own && own !== 'coming' ? own : need({ stage: 'distant soil' });
         if (shape && light) {
           draws.bare.add(shape);
           add(draws.geometry, shape, slot, vertices);

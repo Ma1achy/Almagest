@@ -1,17 +1,24 @@
 // #import ../../galaxies/shaders/record.wgsl
 // #import ../../../../../core/math/integration/erf.wgsl
 
+// rows of DARK_CLOUDS: written by tools/build/rows/write.mjs, do not edit
+const DARK_CLOUDS_ROWS: u32 = 5u;
+const DARK_CLOUDS_COUNTS: u32 = 0u;  // nebulae, first, reach
+const DARK_CLOUDS_KEEPS: u32 = 1u;  // 4 rows
+// end of the rows of DARK_CLOUDS
 // rows of NEBULA: written by tools/build/rows/write.mjs, do not edit
-const NEBULA_ROWS: u32 = 14u;
+const NEBULA_ROWS: u32 = 16u;
 const NEBULA_PLACE: u32 = 0u;  // x, y, z, reach
 const NEBULA_WHAT: u32 = 1u;  // map, form, stir, eddies
 const NEBULA_SIZE: u32 = 2u;  // unit, least, most, radiusPc
 const NEBULA_SHAPE: u32 = 3u;  // n, second, third, fourth
 const NEBULA_MORE: u32 = 4u;  // phaseX, phaseY, phaseZ, behind
 const NEBULA_OWN: u32 = 5u;  // x, y, z, along
-const NEBULA_GROUPS: u32 = 6u;  // 6 rows
-const NEBULA_GRAINS: u32 = 12u;  // r, g, b
-const NEBULA_SCATTERS: u32 = 13u;  // r, g, b, asymmetry
+const NEBULA_CLOUD: u32 = 6u;  // x, y, z, sigma
+const NEBULA_GIANT: u32 = 7u;  // x, y, z, wide
+const NEBULA_GROUPS: u32 = 8u;  // 6 rows
+const NEBULA_GRAINS: u32 = 14u;  // r, g, b
+const NEBULA_SCATTERS: u32 = 15u;  // r, g, b, asymmetry
 // end of the rows of NEBULA
 
 const NEB_PIECES: u32 = 4u;

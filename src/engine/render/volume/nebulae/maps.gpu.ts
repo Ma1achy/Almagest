@@ -9,13 +9,16 @@ import { SHEET_SIZES } from './sheet-job';
 
 export interface MadeMap { readonly shape: SheetShape | FilledShape; readonly block: VolumeBlock }
 export interface SeenNebula { readonly nebula: DrawnNebula; readonly radiusPx: number }
+// source: OURS, each build waits for the queue of the chip, behind the pictures in it
+const BUILDS_AT_ONCE = 4;
 interface Built { readonly n: number; made?: MadeMap; refused?: true }
 
 export class NebulaMaps {
   private readonly held = new Map<string, Built>();
   private readonly sheets: SheetMaker;
   private readonly filled: FilledMaker;
-  private making: Promise<void> = Promise.resolve();
+  private readonly making: Promise<void>[] = Array.from({ length: BUILDS_AT_ONCE }, () => Promise.resolve());
+  private begun = 0;
   private gone = false;
   omitted = 0;
   revision = 0;
@@ -41,7 +44,7 @@ export class NebulaMaps {
       if (had?.n === n) continue;
       const built: Built = { n, made: had?.made };
       this.held.set(address, built);
-      this.making = this.making.then(async () => {
+      const lane = this.begun++ % BUILDS_AT_ONCE, making = this.making[lane]!.then(async () => {
         if (this.gone || this.held.get(address) !== built) return;
         const made = await this.build(nebula, n);
         if (this.held.get(address) !== built) return;
@@ -49,10 +52,11 @@ export class NebulaMaps {
         this.revision++;
         this.ready();
       });
-      heard(attemptAsync(() => this.making, cause => ({ kind: 'nebula map', cause } as const)).then(done => {
+      this.making[lane] = making;
+      heard(attemptAsync(() => making, cause => ({ kind: 'nebula map', cause } as const)).then(done => {
         if (done.ok) return;
         built.refused = true;
-        this.making = Promise.resolve();
+        this.making[lane] = Promise.resolve();
         noteFault('The gas of a nebula could not be made; it keeps an even light', String(done.error.cause));
       }), 'The gas of a nebula');
     }

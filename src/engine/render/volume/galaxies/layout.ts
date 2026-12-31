@@ -9,12 +9,9 @@ export const GALAXY_ESCAPE_HANDS = 64;
 export const GALAXY_THREAD_LUT_N = 64;
 export const GALAXY_THREAD_LUT_BANDS = 4;
 
-export const GALAXY_STYLE_ACCEPTED = 1;
-export const GALAXY_STYLE_PLACED = 2;
-export const GALAXY_STYLE_SLIM_BAR = 4;
 
 export const GalaxyHead = new Table('GALAXY_HEAD', {
-  place: ['radiusLimit', 'halfZ', 'dustOn', 'style:u32'],
+  place: ['radiusLimit', 'halfZ', 'dustOn'],
   gasGeom: ['rMin', 'lnSpan', 'nR', 'nPhi'],
   gasMisc: ['liftedHeight', 'digHeight', 'dustRise', 'clouds:u32'],
   maps: ['gasMap:u32', 'gasAux:u32', 'starMap:u32', 'layerMap:u32'],

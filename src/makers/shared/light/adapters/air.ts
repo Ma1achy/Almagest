@@ -1,3 +1,4 @@
+import { AIR } from '../../../land/surfaces/air';
 import { gasScaleM } from '../../../../core/physics/matter/gas-scale';
 import { avogadroPerMol, lightSpeedUmS } from '../../../../core/physics/constants';
 import type { Result } from '../../../../core/result';
@@ -43,10 +44,6 @@ export function airScaleM(r: AirWindowsRecord, molarKg = meanMolarMassKg(r)) {
   return gasScaleM({ temperatureK: Math.max(30, r.temperatureK), molarKg }, Math.max(0.1, r.gravityMS2));
 }
 
-// source: a flat slab; its slant path is held where the round Earth's grows no further, and the light that falls on a square metre of it leans by the same cosine
-const GRAZING = 0.05;
-export const slabCosine = (zenithCosine: number) => Math.max(GRAZING, zenithCosine);
-
 function airOpticsAtNu(r: AirWindowsRecord, nuHz: number): AirColumnOptics {
   if (!(r.surfacePressurePa > 0)) {
     return { tauAbs: 0, tauSca: 0, ionosphereReflected: false, plasmaCutoffHz: 0 };
@@ -56,7 +53,7 @@ function airOpticsAtNu(r: AirWindowsRecord, nuHz: number): AirColumnOptics {
   const scaleHeightM = airScaleM(r, molarKg);
   const altM = Math.max(0, r.observerAltitudeM);
   const pressureAbovePa = altM > 80 * scaleHeightM ? 0 : r.surfacePressurePa * Math.exp(-altM / scaleHeightM);
-  const airMassFactor = 1 / slabCosine(r.zenithCosine ?? 1);
+  const airMassFactor = 1 / Math.max(0.05, r.zenithCosine ?? 1);
   const columnKgM2 = (pressureAbovePa / grav) * airMassFactor;
 
   // source: Earth F2 peak n_e ~ 1.0e6 cm^-3 by day (~9 MHz cutoff), 1.2e5 cm^-3 by night (~3.1 MHz), vanishing above ~350 km (40 scale heights).
@@ -132,9 +129,10 @@ function airOpticsAtNu(r: AirWindowsRecord, nuHz: number): AirColumnOptics {
 
   const dustV = (r.dustDepthV ?? 0) * Math.exp(-altM / scaleHeightM) * airMassFactor;
   if (dustV > 0 && um <= 40) {
-    const dustExt = dustV * Math.min(4, (0.55 / Math.max(um, 0.1)) ** 0.8);
-    tauSca += 0.82 * dustExt;
-    tauAbs += 0.18 * dustExt;
+    // source: planet-surfaces air.ts, grains of a micron or two hide every colour alike and send blue light back least; past two microns they hide less
+    const dustExt = dustV * Math.min(1, (2 / um) ** 0.8), sent = AIR.mars!.ssa(um);
+    tauSca += sent * dustExt;
+    tauAbs += (1 - sent) * dustExt;
   }
   const cloudV = altM < 1.5 * scaleHeightM ? (r.cloudOpticalDepthV ?? 0) * airMassFactor : 0;
   if (cloudV > 0 && um <= 300) {

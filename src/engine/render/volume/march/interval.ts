@@ -1,8 +1,10 @@
 import air from './air.wgsl?raw';
 import coupled from './coupled.wgsl?raw';
 import scatter from './scatter.wgsl?raw';
+import steamSends from './steam/sends.wgsl?raw';
+import steamLight from './steam/light.wgsl?raw';
 
-export const cloudInterval = [coupled, scatter, air
+const cloudedAir = air
   .replace('// #place cloud_path', `var region: CloudRegion;
   var detail = vec3i(0);
   var gone = vec3f(1.0);
@@ -58,5 +60,7 @@ export const cloudInterval = [coupled, scatter, air
     coarseDepth += all * ds;
     if (gone.z < 0.008) {
       return AirRayResult(lum, vec4f(0.0), 0u, dist, steps, reads.x, reads.y, reads.z);
-    }`),
-];
+    }`);
+
+export const cloudInterval = [coupled, steamSends, scatter, cloudedAir];
+export const steamInterval = [coupled, steamSends, steamLight, cloudedAir];

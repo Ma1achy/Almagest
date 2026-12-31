@@ -20,7 +20,7 @@ export type FlatPoint = readonly [number, number, number];
 export type BitmapFont = Readonly<Record<string, string>>;
 export const SCREEN = 0xffffffff;
 export const waterRows = new Table('WATER', {
-  high: 1, low: 1, location: 1, sun: 1, beam: 1, sky: 1, extinction: 1, deep: 1, boundary: 1, spectrum: 1, grains: 1, spread: 1, returned: 1, returnedSpread: 1,
+  high: 1, low: 1, location: 1, sun: 1, beam: 1, sky: 1, extinction: 1, deep: 1, boundary: 1, spectrum: 1, grains: 1, spread: 1, returned: 1, returnedSpread: 1, foam: 1,
 } as const);
 export const WATER_VERTEX_WORDS = 4 * waterRows.rows;
 const ZERO: Vec3 = [0, 0, 0], MARK = new Float64Array(3);

@@ -71,7 +71,7 @@ fn galFillGrid(column: vec2u) {
     let half = vec3f(0.0, 0.0, 0.5 * dz);
     let d = p.z + sheet;
     var dust = 0.0;
-    if (dusty) { dust = galGasColumn(base, p - half, p + half, d - half.z, d + half.z, dz, voxel, 0.5).plain / dz + galCloudMean(base, p, away, vec3f(r * GAL_GRID_LN / 128.0, r * GAL_TWO_PI / 256.0, dz)); }
+    if (dusty) { dust = galGasColumn(base, p - half, p + half, d - half.z, d + half.z, dz, voxel, 0.5, 1.0).plain / dz + galCloudMean(base, p, away, vec3f(r * GAL_GRID_LN / 128.0, r * GAL_TWO_PI / 256.0, dz)); }
     let groups = GALAXY_COLOUR_AGE_SHARES - GALAXY_COLOUR_POPULATIONS;
     let some = galStarlight(base, gal_fill.colour + groups, p, voxel, 0.0, dz, vec4f(1.0));
     let last = galStarlight(base, gal_fill.colour + groups + 8u, p, voxel, 0.0, dz, vec4f(1.0)).x;

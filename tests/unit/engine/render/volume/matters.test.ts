@@ -23,6 +23,7 @@ import { plugs } from '../../../../../src/session/plug/cards';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { plugFaults } from '../../../../../src/session/plug/register';
 import { NONE } from '../../../../../src/universe/common';
+import { SECOND } from '../../../../../src/universe/time/clock';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
 
@@ -108,10 +109,11 @@ it('makes the matter of a galaxy coarse first in a worker, keeps it until the fi
     await new Promise(r => setTimeout(r, 0));
   };
 
+  let now = moment;
   const stepFrame = (flyPos: Vector3, errorPx = 1, includeGalaxy = true) => {
     const camera = { ...defaultCamera(64, 64), mode: 'fly' as const, flyPos, flyQuat: [0, 0, 0, 1] as [number, number, number, number], fovYDeg: 60 };
     const request: BareRequest = {
-      address, time: moment, camera, frames, pictureBands: visibleBands, viewChanged: true,
+      address, time: now, camera, frames, pictureBands: visibleBands, viewChanged: true,
       debug: { ...makeDefaultDebugConfig(), system: 'interstellar/light' },
     };
     world.begin!(request);
@@ -171,6 +173,13 @@ it('makes the matter of a galaxy coarse first in a worker, keeps it until the fi
   for (let i = 0; i < 5; i++) expect(stepFrame([0, 0, 6]).light!.parts).toHaveLength(1);
   expect(started.length).toBe(before);
   expect(syncGasCalls).toBe(0);
+
+  for (let frame = 0; frame < 30; frame++) {
+    now += SECOND / 60n;
+    expect(stepFrame([0, 0, 6]).light!.parts).toHaveLength(1);
+    await new Promise(r => setTimeout(r, 0));
+  }
+  expect(started.slice(before)).toEqual([]);
 
   for (const fn of movedListeners) fn([address + '>1/0/0/0/1']);
   expect(wakes).toBeGreaterThan(0);

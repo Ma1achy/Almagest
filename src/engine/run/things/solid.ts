@@ -27,5 +27,6 @@ export interface Solid<R = object, P = object> {
   keep?: string;
   of?(r: R): object | null;
   faces(q: object): Faces;
+  scene?(q: object): string | undefined;
   stuff?(r: R): Stuff;
   at?(p: P, r: R): { rows: Rows; part?: number } | null }

@@ -5,7 +5,8 @@ import { windowLight } from '../glass';
 import { hairLight, HAIR_DIAMETER_M } from '../hair';
 import { LAND_LIGHT, LAND_UM as LAND_GRID_UM } from '../land-light';
 import { leafLight, tissueLight } from '../leaves';
-import { PAINT_UM, paintIn } from '../paint';
+import { RGB_EDGES_UM, rgbSharesAt } from '../../../light/colour/crossing';
+import { paintIn } from '../paint';
 import {
   SRC_GRAINS,
   SRC_ROCKS,
@@ -44,7 +45,14 @@ import {
 } from './ingredients';
 import { landRowSeed, LAND_ROWS } from './land';
 
-const MAKER_UM = [0.35, ...[...PAINT_UM].reverse(), 5, 8], makerSent = (k: 0 | 1 | 2) => MAKER_UM.map(um => um > 5 ? 0.05 : paintIn(um)[k]);
+const MAKER_UM = [0.35, 0.465, ...RGB_EDGES_UM[0], 0.55, ...RGB_EDGES_UM[1], 0.61, 5, 8];
+const makerSeed = (id: string, shareAt: (um: number) => number): StuffSeed => ({
+  id, kind: 'synthetic', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_MAKERS,
+  densityKgM3: 2900, grainDensityKgM3: 2980, bodySource: SRC_ROCKS, youngPa: 70e9, poisson: 0.25, lossFactor: 0.008,
+  pullPa: 10e6, pushPa: 150e6, strengthSource: SRC_ROCKS, meltingK: 1470, heatHeldJKgK: 840, inertiaJm2Ks05: 1500, thermalSource: SRC_MAKERS,
+  wavelengthUm: MAKER_UM, sent: MAKER_UM.map(um => shareAt(um)), index: 1.5, opticsSource: SRC_MAKERS,
+  permittivity: 6.0, lossTangent: 0.01, radioSource: SRC_RADIO,
+});
 // source: Warren & Brandt (2008), doi:10.1029/2007JD009744, table IOP_2008, imaginary index on ROCK_GRID_UM; 2.2 and 10.6 µm between their neighbours
 const ICE_IMAGINARY_INDEX = [2e-11, 9.239e-11, 2.289e-9, 1.43e-8, 2.15e-7, 1.29e-5, 2.361e-4, 2.547e-4, 0.1245];
 const ICE_LOSS_PER_M = ICE_IMAGINARY_INDEX.map((k, i) => 4 * Math.PI * k / (ROCK_GRID_UM[i]! * 1e-6));
@@ -605,32 +613,7 @@ export const BASE_STUFF_SEEDS: readonly StuffSeed[] = [
     wavelengthUm: BEAST_GRID_UM, sent: [0.058, 0.105, 0.17, 0.4, 0.15, 0.05], index: 1.55, opticsSource: SRC_BEASTS,
     grainM: 1e-4, hardnessMohs: 4.0, permittivity: 7.2, lossTangent: 0.05, radioSource: SRC_RADIO,
   },
-  {
-    id: 'maker colour 1', kind: 'synthetic', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_MAKERS,
-    densityKgM3: 2900, grainDensityKgM3: 2980, bodySource: SRC_ROCKS, youngPa: 70e9, poisson: 0.25, lossFactor: 0.008,
-    pullPa: 10e6, pushPa: 150e6, strengthSource: SRC_ROCKS, meltingK: 1470, heatHeldJKgK: 840, inertiaJm2Ks05: 1500, thermalSource: SRC_MAKERS,
-    wavelengthUm: MAKER_UM, sent: makerSent(0), index: 1.5, opticsSource: SRC_MAKERS,
-    permittivity: 6.0, lossTangent: 0.01, radioSource: SRC_RADIO,
-  },
-  {
-    id: 'maker colour 2', kind: 'synthetic', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_MAKERS,
-    densityKgM3: 2900, grainDensityKgM3: 2980, bodySource: SRC_ROCKS, youngPa: 70e9, poisson: 0.25, lossFactor: 0.008,
-    pullPa: 10e6, pushPa: 150e6, strengthSource: SRC_ROCKS, meltingK: 1470, heatHeldJKgK: 840, inertiaJm2Ks05: 1500, thermalSource: SRC_MAKERS,
-    wavelengthUm: MAKER_UM, sent: makerSent(1), index: 1.5, opticsSource: SRC_MAKERS,
-    permittivity: 6.0, lossTangent: 0.01, radioSource: SRC_RADIO,
-  },
-  {
-    id: 'maker colour 3', kind: 'synthetic', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_MAKERS,
-    densityKgM3: 2900, grainDensityKgM3: 2980, bodySource: SRC_ROCKS, youngPa: 70e9, poisson: 0.25, lossFactor: 0.008,
-    pullPa: 10e6, pushPa: 150e6, strengthSource: SRC_ROCKS, meltingK: 1470, heatHeldJKgK: 840, inertiaJm2Ks05: 1500, thermalSource: SRC_MAKERS,
-    wavelengthUm: MAKER_UM, sent: makerSent(2), index: 1.5, opticsSource: SRC_MAKERS,
-    permittivity: 6.0, lossTangent: 0.01, radioSource: SRC_RADIO,
-  },
-  {
-    id: 'maker dark', kind: 'synthetic', bonding: 'oxide-silicate', elements: EL_BASALT, elementsSource: SRC_MAKERS,
-    densityKgM3: 2900, grainDensityKgM3: 2980, bodySource: SRC_ROCKS, youngPa: 70e9, poisson: 0.25, lossFactor: 0.008,
-    pullPa: 10e6, pushPa: 150e6, strengthSource: SRC_ROCKS, meltingK: 1470, heatHeldJKgK: 840, inertiaJm2Ks05: 1500, thermalSource: SRC_MAKERS,
-    wavelengthUm: MAKER_UM, sent: [0, 0, 0, 0, 0, 0], index: 1.5, opticsSource: SRC_MAKERS,
-    permittivity: 6.0, lossTangent: 0.01, radioSource: SRC_RADIO,
-  },
+  ...[0, 1, 2].map(k => makerSeed(`maker colour ${k + 1}`, um => um > 5 ? 0.05 : rgbSharesAt(um)[k]!)),
+  makerSeed('maker dark', () => 0),
 ];
+export const SAMPLE_STUFF_SEEDS: readonly StuffSeed[] = [0, 1, 2].map(k => makerSeed(`maker sample ${k + 1}`, um => um > 5 ? 0.05 : paintIn(um)[k]!));

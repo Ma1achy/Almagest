@@ -16,7 +16,7 @@ import { MOST, MOST_EVER, outward, placed } from './scene';
 import { datedReachM, datedScene, SystemScenes, type SystemDate } from './births/dated';
 import { systemAddress } from './births/address';
 import { systemAnchor } from './placement';
-import { SystemReading } from './births/reading';
+import { DatedReading } from '../../universe/address/readings';
 import { DatedOvals, type magnetismAt } from './ovals';
 import type { Answer, AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import type { BodyScene, Sphere } from '../../engine/simulate/worlds/scene';
@@ -104,7 +104,7 @@ export class StarSystemHost {
   most = MOST;
   private parent?: Frame;
   private made: StarSystem | null = null;
-  private readonly readings = new SystemReading();
+  private readonly readings = new DatedReading<SystemDate>();
   private readonly ovals = new DatedOvals(asked => this.session.readMagnetism(asked), answer => {
     if (!answer.ok && answer.error.kind !== 'nothing-there') this.session.dateFault(answer.error);
     this.key = '';

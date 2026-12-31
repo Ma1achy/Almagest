@@ -12,7 +12,7 @@ const single = {
   salt: KINDS['salt crust'](),
 };
 const mixed = materialRow({
-  sub: [substance('maker colour 1'), substance('maker colour 2'), substance('maker colour 3'), substance('maker dark')],
+  sub: [substance('maker sample 1'), substance('maker sample 2'), substance('maker sample 3'), substance('maker dark')],
 });
 
 export const keyed = (maker: Maker): maker is keyof typeof single => Object.hasOwn(single, maker);

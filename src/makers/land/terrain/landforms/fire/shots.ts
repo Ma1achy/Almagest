@@ -1,5 +1,6 @@
 import { fbm, smooth } from '../../planet-lava/fast.ts';
-import { AIR, type AirKind } from '../../../surfaces/air.ts';
+import type { AirKind } from '../../../../../core/physics/light/ball-air';
+import { AIR } from '../../../surfaces/air.ts';
 import type { AshSpec } from '../../planet-lava/scene-ash.ts';
 import type { Vent } from '../../planet-lava/scene-land.ts';
 import { MAT, type Patch } from './page.ts';

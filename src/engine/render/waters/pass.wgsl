@@ -40,7 +40,7 @@ struct WaterFragment {
 @vertex fn waterVertex(@builtin(vertex_index) i: u32) -> WaterFragment {
   let w = waters[i];
   let v = views[w.point.frame];
-  let toEyeM = ((v.origin - w.point.high) + (v.residual - w.point.low) + v.shift * v.back) * v.metres;
+  let toEyeM = (apart(v.origin, v.residual, w.point.high, w.point.low, v.spare) + v.shift * v.back) * v.metres;
   return WaterFragment(clip(w.point), toEyeM, normalize(w.point.high), vec2f(w.eastM, w.northM), w.sun, vec4f(w.beam, w.foam), vec4f(w.sky, w.fresh),
     vec4f(w.extinction, w.ior), vec4f(w.deep, w.ice), vec2f(w.depthM, w.much), u32(w.table), w.spread, w.returned, w.returnedSpread);
 }
@@ -48,7 +48,7 @@ struct WaterFragment {
 @fragment fn waterPixel(f: WaterFragment) -> @location(0) vec4f {
   let up = normalize(f.up);
   let across = fwidth(f.atM);
-  let sea = sea_tilt(f.table, f.atM, max(across.x, across.y), f.more.y);
+  let sea = sea_tilt(f.table, f.atM, water_round_foot(max(across.x, across.y)), f.more.y);
   let normal = normalize(up - seaModes[f.table].xyz * sea.slope.x - seaModes[f.table + 1u].xyz * sea.slope.y);
   let w = WaterAt(up, max(f.more.x, 0.0), normal, max(sea.spread, 0.0), normalize(f.sun), f.extinction.w,
     f.beam.rgb, f.beam.w, f.sky.rgb, f.sky.w, water_loss(f.extinction, f.spread, f.returned, f.returnedSpread), f.deep.w, f.deep.rgb);
@@ -65,9 +65,12 @@ struct Crossing {
   @location(1) @interpolate(flat) triangle: u32,
 }
 
+// source: OURS, the corners of the light picture's own scene, which may be some frames older than the newest
+@group(0) @binding(7) var<storage, read> litCorners: array<Point>;
+
 @vertex fn crossingVertex(@builtin(vertex_index) i: u32) -> Crossing {
   let corner = i % 3u;
-  return Crossing(clip(waters[i].point), vec2f(f32(corner == 1u), f32(corner == 2u)), i / 3u);
+  return Crossing(clip(litCorners[i]), vec2f(f32(corner == 1u), f32(corner == 2u)), i / 3u);
 }
 
 struct CrossingHit { @location(0) shape: vec4u, @location(1) light: vec4u }

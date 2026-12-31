@@ -55,13 +55,14 @@ fn KIND_dressed(it: Head, h: Hit, fp: f32) -> Matter {
   let g = 2.0 * h.edge;
   let col = g * vec3f(2.0 * f32((h.part >> 3u) & 63u) / 63.0, 1.0, 2.0 * f32((h.part >> 9u) & 63u) / 63.0);
   let n = normalize(h.n);
-  if (m.kind == 71u) { return sea_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), vec2f(f32((h.part >> 3u) & 63u), f32((h.part >> 9u) & 63u)) / 63.0, max(2.0 * g - 0.03, 0.0) / 0.97, h.own, h.uv, h.p, n, normalize(h.p + vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z))), fp); }
-  if (m.kind == 72u) { return isle_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), h.uv, h.own, h.p, n, fp); }
-  if (m.kind == 74u) { return bed_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), h.uv, h.own, g, h.p, n, fp); }
-  if (m.kind == 75u) { return tiny_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), select(it.made, ~0u, it.level == 0u), select(h.part, 272u << 3u, it.level == 0u), select(h.edge, 0.5, it.level == 0u), h.own, h.uv, h.p, n, -normalize(h.p + vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z))), fp); }
-  if (m.kind == 61u) { return reef_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), vec3f(2.0 * h.edge, 2.0 * f32((h.part >> 3u) & 63u) / 63.0, 2.0 * f32((h.part >> 9u) & 63u) / 63.0), h.own, h.uv, h.p, n, fp); }
-  if (m.kind >= 20u && m.kind < 30u) { return built_matter(m, col, h.own, h.uv, h.p, n, fp); }
-  if (m.kind >= 10u && m.kind < 70u) { if (m.kind == 14u) { stuff_mu = abs(dot(n, normalize(h.p + vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z))))); } return stuff_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), m.kind, col, h.own, h.uv, h.p, n, fp); }
+  if (WEARS_SEA && m.kind == 71u) { return sea_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), vec2f(f32((h.part >> 3u) & 63u), f32((h.part >> 9u) & 63u)) / 63.0, max(2.0 * g - 0.03, 0.0) / 0.97, h.own, h.uv, h.p, n, normalize(h.p + vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z))), fp); }
+  if (WEARS_ISLE && m.kind == 72u) { return isle_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), h.uv, h.own, h.p, n, fp); }
+  if (WEARS_BED && m.kind == 74u) { return bed_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), h.uv, h.own, g, h.p, n, fp); }
+  if (WEARS_TINY && m.kind == 75u) { return tiny_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), select(it.made, ~0u, it.level == 0u), select(h.part, 272u << 3u, it.level == 0u), select(h.edge, 0.5, it.level == 0u), h.own, h.uv, h.p, n, -normalize(h.p + vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z))), fp); }
+  if (WEARS_REEF && m.kind == 61u) { return reef_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), vec3f(2.0 * h.edge, 2.0 * f32((h.part >> 3u) & 63u) / 63.0, 2.0 * f32((h.part >> 9u) & 63u) / 63.0), h.own, h.uv, h.p, n, fp); }
+  if (WEARS_BUILT && m.kind >= 20u && m.kind < 30u) { return built_matter(m, col, h.own, h.uv, h.p, n, fp); }
+  if (WEARS_STUFF && m.kind >= 10u && m.kind < 70u) { if (m.kind == 14u) { stuff_mu = abs(dot(n, normalize(h.p + vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z))))); } return stuff_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), m.kind, col, h.own, h.uv, h.p, n, fp); }
+  if (!WEARS_PLAIN) { return Matter(); }
   let d = old_dress(m, col, h.own, h.uv, h.p, n, fp);
   var made = old_matter(m, d, m.emit * col * (h.own * select(1.0, old_alive(h.p, 0.7, fp), old_f(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u) + 3u) > 0.0)));
   KIND_HEAT

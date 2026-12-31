@@ -8,7 +8,7 @@ import { bandAroundUm } from '../../../../core/physics/light/spectrum/bands';
 import { failed, succeeded } from '../../../../core/result';
 import type { Answer, PlaceAsked } from '../../../../universe/address/faces';
 import { stars, type Body, type StarSystem } from '../../../../universe/systems/record';
-import { airScaleM, slabCosine, airTakes } from '../adapters/air';
+import { airScaleM, airTakes } from '../adapters/air';
 import { airColumn } from '../adapters/system';
 import type { Incident, LightOf, SunBeam } from '../gives';
 import { defaultContactOcclusion } from '../sources';
@@ -18,6 +18,7 @@ import { pathsTo } from './paths';
 import { sourcesForPlace } from './place';
 
 import { lampChannels } from './channels';
+import { skyShares } from './sky-share';
 import { daylightAt, type Lamp, type Illumination, type Daylight } from './daylight';
 
 export function incidentAt({ address, moment }: PlaceAsked, system: StarSystem, body: Body, centre: Vector3,
@@ -75,6 +76,15 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
     return made;
   }
 
+  const dusks = new WeakMap<Bands, Map<string, ReturnType<typeof skyShares>>>();
+  function duskOf(bands: Bands, lamp: Lamp, column: AirWindowsRecord) {
+    const held = dusks.get(bands) ?? new Map<string, ReturnType<typeof skyShares>>();
+    dusks.set(bands, held);
+    const made = held.get(lamp.id) ?? skyShares(radius, column, lamp.channels.map(({ band }) => band));
+    held.set(lamp.id, made);
+    return made;
+  }
+
   const incident: LightOf['incident'] = ({ direction, heightM = 0, cellM, eyeM, horizonSine }, bands): Answer<Incident> => {
     if (!(len(direction) > 0 && Number.isFinite(len(direction)) && cellM > 0 && Number.isFinite(cellM) && Number.isFinite(heightM) && (!eyeM || Number.isFinite(len(eyeM)))))
       return failed({ kind: 'outside-law', law: 'light', says: 'Give a direction, height and positive cell width in metres' });
@@ -86,24 +96,32 @@ export function surfaceBeams(moment: PlaceAsked['moment'], radius: number, air: 
       transmission: [0, 0, 0] as Vector3, scatteredNmgySr: [0, 0, 0] as Vector3,
       ...airPath(observerPositionM, eyeM, airScaleM(column)),
     } : undefined;
+    const thinness = column ? Math.exp(-Math.max(0, heightM) / airScaleM(column)) : 1;
     const beams: SunBeam[] = [], skyNmgy: Vector3 = [0, 0, 0];
     for (const lamp of sky.value.lamps) {
       const query = { observerPositionM, observerNormal: normal, observerBodyRadiusM: radiusM,
         sourceId: lamp.id, sourcePositionM: lamp.positionM, sourceRadiusM: lamp.radiusM, occluders: sky.value.occluders, moment };
       const seen = defaultContactOcclusion.visibility(query);
+      const dusk = air && duskOf(bands, lamp, air);
+      if (dusk && !dusk.ok) return dusk;
+      const clear = !dusk || seen.visibleShare === 1 ? seen.visibleShare
+        : defaultContactOcclusion.visibility({ ...query, observerNormal: undefined, observerBodyRadiusM: undefined }).visibleShare;
       const edge = seen.visibleShare && horizonSine?.(unit(sub(lamp.positionM, observerPositionM)));
       const local = edge ? defaultContactOcclusion.visibility({ ...query, horizonSine: edge }) : seen;
       const sun: Vector3 = [...local.effectiveDirection], directNmgy: Vector3 = [0, 0, 0];
-      const zenithCosine = dot(normal, sun), skyCosine = slabCosine(dot(normal, unit([...seen.effectiveDirection])));
+      const zenithCosine = dot(normal, sun);
       // source: inverse square dilution from the body centre to the ground sample.
       const relative = (len(lamp.positionM) / len(sub(lamp.positionM, observerPositionM))) ** 2;
-      for (const { index, band, fluxNmgy, weight } of lamp.channels) {
+      const share = dusk?.value(zenithCosine);
+      for (const [at, { index, band, fluxNmgy, weight }] of lamp.channels.entries()) {
         const flux = relative * fluxNmgy;
         if (column) {
           const air = lightAnswer(airTakes({ ...column, zenithCosine }, band));
           if (!air.ok) return air;
           directNmgy[index]! += flux * air.value.letThrough;
-          skyNmgy[index]! += flux * seen.visibleShare * skyCosine * air.value.spread;
+          // source: shaft.wgsl shaftAt, the sky above a height is the sky of the ground as far as the beam still has light to lose there
+          const { letThrough } = air.value, toGround = letThrough ** (1 / thinness);
+          skyNmgy[index]! += flux * clear * share![at]! * (toGround < 1 ? (1 - letThrough) / (1 - toGround) : 0);
           if (path) {
             const vertical = lightAnswer(airTakes(column, band));
             if (!vertical.ok) return vertical;

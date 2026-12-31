@@ -66,7 +66,7 @@ export class FlatBodies {
       return { frame: this.keep.get(key)?.id, ...ground.landing.report(), heightMoves: ground.terms.moves, largestPx: ground.terms.largestPx };
     }).filter(row => row.needed);
   }
-  get refining() { return [...this.active].some(key => this.ground(key).terms.moving || this.ground(key).late > 0); }
+  get refining() { return [...this.active].some(key => this.ground(key).passing || this.ground(key).late > 0); }
   get sheets() { return [...this.active].reduce((sum, key) => sum + this.ground(key).sheets, 0); }
   get opening() { return [...this.active].flatMap(key => this.ground(key).opening); }
   get faults() { return [...this.searchFault ? [this.searchFault] : [], ...[...this.active].flatMap(key => this.ground(key).faults), ...this.setbacks.told.map(text => 'world ' + text)]; }

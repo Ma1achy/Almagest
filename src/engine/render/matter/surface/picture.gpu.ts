@@ -25,6 +25,7 @@ import type { MaterialRow } from '../../../../core/physics/matter/types';
 import type { SurfaceRecipe } from '../../../simulate/matter/patterns';
 import type { LitGround } from './sunlight';
 import { PAINTED, lawCode, lawFor, lawText, seesLaws } from '../../ground/law';
+import { bandsKey } from '../../picture/bands';
 
 export interface SurfacePass {
   readonly hits?: boolean;
@@ -234,8 +235,8 @@ class SurfaceHost implements Host<Frame> {
           const law = seesLaws(surface.bands) ? lawFor(program.law) : undefined;
           if (!law) return undefined;
           const text = lawText(law.id, () => surface.wake());
-          const pipe = text && this.request(law.id === PAINTED ? 'Ground painted' : key, 'surfaceHit',
-            ground => surfaceHitCode(ground, undefined, 'soil', lawCode(text, law)), () => surface.wake(), true);
+          const pipe = text && this.request((law.id === PAINTED ? 'Ground painted' : key) + ' ' + bandsKey(surface.bands), 'surfaceHit',
+            ground => surfaceHitCode(ground, undefined, 'soil', lawCode(text, law, surface.bands)), () => surface.wake(), true);
           if (!pipe || pipe === 'pending') { this.waiting = true; return 'coming'; }
           if ('kind' in pipe) { this.tell(frame, pipe); return undefined; }
           return pipe;

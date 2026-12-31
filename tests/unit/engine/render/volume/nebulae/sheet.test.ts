@@ -46,3 +46,11 @@ it.runIf(able)('gives off the whole light of a shell, before its map is made and
   expect(wholeLight(nebula, texels, 80, 1.6, sheet)[1]).toBeCloseTo(1, 1);
   expect(wholeLight(nebula, texels, 80, 1.6)[1]).toBeCloseTo(1, 1.5);
 }, 60000);
+
+it.runIf(able)('fills a pulsar shell with an even glow to its edge, and keeps the whole of it', () => {
+  const glow = { ...nebula, groupsW: [0, 0, 0, 0, 0, 1].map(w => [w, w, w]) as never }, far = 1e3;
+  expect(wholeLight(glow, texels, 60, 1.6, sheet)[1]).toBeGreaterThan(.75);
+  expect(wholeLight(glow, texels, 60, 1.6, sheet)[1]).toBeLessThan(1.25);
+  const [middle, half] = [0, .5].map(from => walkRays(glow, texels, Array.from({ length: 24 }, (_, i) => ({ eye: [from * Math.cos(i * Math.PI / 12), from * Math.sin(i * Math.PI / 12), -far] as [number, number, number], way: [0, 0, 1] as [number, number, number] })), 1e-5, { sheet }).reduce((sum, { light }) => sum + light[1], 0));
+  expect(half! / middle!).toBeGreaterThan(.5);
+});

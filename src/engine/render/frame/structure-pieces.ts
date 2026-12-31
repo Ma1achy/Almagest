@@ -2,8 +2,8 @@ import type { GalaxyStructureContext } from '../../../makers/cosmos/galaxy/subsy
 
 export interface StructurePiece { readonly address: string; readonly path: readonly string[]; readonly value: unknown; readonly goesOn: boolean; readonly left: number }
 
-// source: OURS, some 200 to 600 kilobytes of a list of clusters or stars
-const ROWS_A_PIECE = 2000;
+// source: OURS, half a megabyte of clusters, a kilobyte each
+const ROWS_A_PIECE = 500;
 const DEEPEST = 2;
 type Fields = Record<string, unknown>;
 const isPlain = (value: unknown): value is Fields => !!value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;

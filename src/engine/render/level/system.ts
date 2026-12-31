@@ -22,6 +22,8 @@ export interface SystemStar extends Cell {
   materialize(): SystemView | undefined;
 }
 
+export const isSystemStar = (cell: Cell): cell is SystemStar => 'materialize' in cell;
+
 export interface GroundBody extends Cell {
   place?: PlaceParts;
   chart?: ChartedBodies;

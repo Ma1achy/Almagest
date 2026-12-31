@@ -11,12 +11,9 @@ export const FIELD_SIDE = CELLS / 2 + 1;
 const PAINTED_AT = FIELDS_AT + FIELD_SIDE ** 2;
 const HEAT_AT = PAINTED_AT + 1;
 export const HEAT_WORDS = Math.ceil(TEXELS_PER_PAGE / 4);
-// source: WGSL 14.4.1, a structure that holds a vec4f is a whole number of 16 bytes long, and one word more for the lift
+// source: WGSL 14.4.1, a structure that holds a vec4f is a whole number of 16 bytes long
 const TONE_AT = HEAT_AT + HEAT_WORDS;
-export const RELIEF_WORDS = 4 * Math.ceil((TONE_AT + HEAT_WORDS + 1) / 4);
-// source: OURS, a word left over by the rounding, how far the heights lie above the first corner of the page that draws them
-const RAISED_AT = RELIEF_WORDS - 1;
-export const raisedM = (relief: Float32Array) => relief[RAISED_AT]!;
+export const RELIEF_WORDS = 4 * Math.ceil((TONE_AT + HEAT_WORDS) / 4);
 export const heightsOf = (relief: Float32Array) => relief.subarray(BOUNDS_WORDS, COVER_AT);
 export const fieldsOf = (relief: Float32Array) => new Uint32Array(relief.buffer, relief.byteOffset + 4 * FIELDS_AT, FIELD_SIDE ** 2);
 export const heatOf = (relief: Float32Array) => new Uint8Array(relief.buffer, relief.byteOffset + 4 * HEAT_AT, TEXELS_PER_PAGE);
@@ -42,7 +39,7 @@ export function toneCode(word: number, shares: ArrayLike<number>, sent: readonly
   let exact = 0, all = 0;
   for (let i = 0; i < sent.length; i++) { exact += shares[i]! * sent[i]!; all += shares[i]!; }
   const told = lightTold(word, sent);
-  return all > 0 && told > 0 ? toneOver(bright * exact / all / told) : 0;
+  return toneOver(all > 0 && told > 0 ? bright * exact / all / told : 1);
 }
 // source: Wien 1896, log radiance is linear in 1 / T, so even steps of it are even steps of light: a tenth each at 0.6 um. None is seen below the first, no melt is hotter than the last.
 export const HEAT_K = [650, 3200] as const;
@@ -141,77 +138,144 @@ export function pageRelief(page: Pick<Page, 'height'>, side: number, texelM: num
   return result;
 }
 
-// source: Clark 1976, the detail of a page seen through the window of one some levels below it, until that one has its own;
-// cornersM are the corners of that one over the middle height of the page above
-export function windowRelief(above: Float32Array, levels: number, { i, j }: { readonly i: number; readonly j: number }, side: number, texelM: number, cornersM: ArrayLike<number>) {
-  const heights = heightsOf(above), soils = coverOf(above), planes = [heatOf(above), toneOf(above)], wide = 2 ** levels;
-  const height = new Float32Array(2 * TEXELS_PER_PAGE), cover = new Uint32Array(TEXELS_PER_PAGE), seen = planes.map(() => new Uint8Array(TEXELS_PER_PAGE));
-  for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
-    const u = 1 + (i % wide * CELLS + x - 1) / wide, v = 1 + (j % wide * CELLS + y - 1) / wide;
-    const a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, at = b * STORE + a;
-    height[2 * (y * STORE + x)] = (1 - t) * ((1 - s) * heights[at]! + s * heights[at + 1]!) + t * ((1 - s) * heights[at + STORE]! + s * heights[at + STORE + 1]!);
-    cover[y * STORE + x] = soils[Math.round(v) * STORE + Math.round(u)]!;
-    planes.forEach((from, n) => { seen[n]![y * STORE + x] = (1 - t) * ((1 - s) * from[at]! + s * from[at + 1]!) + t * ((1 - s) * from[at + STORE]! + s * from[at + STORE + 1]!); });
+export interface Sheet { readonly relief: Float32Array; readonly middleM: number }
+export interface SheetPart { readonly sheet: Sheet; readonly levels: number; readonly weights?: Float64Array }
+
+export function cornerSheet(heightM: ArrayLike<number>, shares: ArrayLike<number>, fieldsAt: (corner: number) => Omit<TexelFields, 'slopeVariance'>, side: number, texelM: number): Sheet {
+  const across = side + 1, count = heightM.length, soils = shares.length / count, step = CELLS / side, middleM = heightM[count >> 1]!;
+  const height = new Float32Array(2 * TEXELS_PER_PAGE), cover = new Uint32Array(TEXELS_PER_PAGE), parts = new Float64Array(Math.min(8, soils));
+  const square = (n: number) => Math.min(side - 1, Math.max(0, Math.floor(n / step))), told = soils > 0 && soils <= 8;
+  let even = told;
+  for (let k = soils; even && k < shares.length; k++) even = shares[k] === shares[k - soils];
+  if (even) cover.fill(packCoverShares(Array.from({ length: soils }, (_, k) => shares[k]!)));
+  for (let y = 0, at = 0; y < STORE; y++) {
+    const b = square(y - 1), t = (y - 1) / step - b, row = b * across;
+    for (let x = 0; x < STORE; x++, at++) {
+      const a = square(x - 1), s = (x - 1) / step - a, o = row + a, under = o + across;
+      const above = heightM[o]! + s * (heightM[o + 1]! - heightM[o]!), below = heightM[under]! + s * (heightM[under + 1]! - heightM[under]!);
+      height[2 * at] = above + t * (below - above) - middleM;
+      if (!told || even) continue;
+      const p = Math.min(1, Math.max(0, s)), q = Math.min(1, Math.max(0, t));
+      for (let k = 0; k < soils; k++) parts[k] = (1 - q) * ((1 - p) * shares[o * soils + k]! + p * shares[(o + 1) * soils + k]!) + q * ((1 - p) * shares[under * soils + k]! + p * shares[(under + 1) * soils + k]!);
+      cover[at] = packCoverShares(parts);
+    }
   }
-  const window = pageRelief({ height }, side, texelM);
-  coverOf(window).set(cover);
-  window[PAINTED_AT] = above[PAINTED_AT]!;
-  heatOf(window).set(seen[0]!);
-  toneOf(window).set(seen[1]!);
-  let lowM = Infinity, highM = -Infinity;
-  for (let n = 0; n < cornersM.length; n++) {
-    const at = (Math.floor(n / (side + 1)) * CELLS / side + 1) * STORE + n % (side + 1) * CELLS / side + 1, overM = height[2 * at]! - cornersM[n]!;
-    if (!n) window[RAISED_AT] = overM;
-    lowM = Math.min(lowM, overM);
-    highM = Math.max(highM, overM);
+  const relief = pageRelief({ height }, side, texelM), given = Array.from({ length: count }, (_, o) => fieldsAt(o));
+  coverOf(relief).set(cover);
+  for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++) {
+    const a = square(2 * x), b = square(2 * y), s = 2 * x / step - a, t = 2 * y / step - b, o = b * across + a;
+    const [p, q, r, w] = [given[o]!, given[o + 1]!, given[o + across]!, given[o + across + 1]!];
+    const mean = (of: 'wet' | 'pebbles' | 'water') => (1 - t) * ((1 - s) * p[of] + s * q[of]) + t * ((1 - s) * r[of] + s * w[of]);
+    packFields(relief, x, y, { slopeVariance: 0, wet: mean('wet'), pebbles: mean('pebbles'), water: mean('water') });
   }
-  // source: between corners the two planes part by no more than at the corners
-  for (let at = 0; at < BOUNDS_WORDS; at += 4) {
-    window[at]! += lowM;
-    window[at + 1]! += highM;
-  }
-  const from = fieldsOf(above), to = fieldsOf(window);
-  for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++)
-    to[y * FIELD_SIDE + x] = from[Math.round((j % wide * CELLS / 2 + y) / wide) * FIELD_SIDE + Math.round((i % wide * CELLS / 2 + x) / wide)]!;
-  return window;
+  return { relief, middleM };
 }
 
-/** The middle that the heights of a sheet are over, above the first corner of its page. */
-export const overCornerM = (relief: Float32Array) => relief[RAISED_AT]! - relief[BOUNDS_WORDS + STORE + 1]!;
-/** How far two sheets over the same corners lie apart at most: every texel is read, since a page and the one above agree at each texel that both have. */
-export function reliefApartM(a: Float32Array, b: Float32Array) {
-  const over = overCornerM(b) - overCornerM(a);
+export function sheetsApartM(own: Sheet, above: Sheet, levels: number, { i, j }: { readonly i: number; readonly j: number }) {
+  const wide = 2 ** levels, mine = heightsOf(own.relief), from = heightsOf(above.relief);
   let most = 0;
-  for (let y = 0; y <= CELLS; y++) for (let x = 0; x <= CELLS; x++) {
-    const at = BOUNDS_WORDS + (y + 1) * STORE + x + 1;
-    most = Math.max(most, Math.abs(b[at]! - a[at]! + over));
+  for (let y = 0; y <= CELLS; y += 5) for (let x = 0; x <= CELLS; x += 5) {
+    const u = 1 + (i % wide * CELLS + x) / wide, v = 1 + (j % wide * CELLS + y) / wide, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, o = b * STORE + a;
+    const h = (1 - t) * ((1 - s) * from[o]! + s * from[o + 1]!) + t * ((1 - s) * from[o + STORE]! + s * from[o + STORE + 1]!);
+    most = Math.max(most, Math.abs(own.middleM + mine[(y + 1) * STORE + x + 1]! - above.middleM - h));
   }
   return most;
 }
 
-// source: heights, their bounds and their lift are linear in the share; soils are fifteen parts of eight, mixed part by part
-export function mixRelief(a: Float32Array, b: Float32Array, share: number) {
-  const mixed = b.slice();
-  for (let k = 0; k < COVER_AT; k++) mixed[k] = a[k]! + (b[k]! - a[k]!) * share;
-  mixed[RAISED_AT] = a[RAISED_AT]! + (b[RAISED_AT]! - a[RAISED_AT]!) * share;
-  for (const [was, is] of [[heatOf(a), heatOf(mixed)], [toneOf(a), toneOf(mixed)]] as const)
-    for (let k = 0; k < is.length; k++) is[k] = was[k]! + (is[k]! - was[k]!) * share;
-  const from = coverOf(a), to = coverOf(mixed), parts = new Float64Array(8);
-  if (isPainted(a) !== isPainted(b)) return mixed;
-  if (isPainted(b)) {
-    for (let k = 0; k < to.length; k++) {
-      let word = 0;
-      for (let i = 0; i < 32; i += 8) word |= Math.round((1 - share) * (from[k]! >>> i & 255) + share * (to[k]! >>> i & 255)) << i;
-      to[k] = word >>> 0;
+interface Paint { readonly soils: Uint32Array; readonly x: { readonly near: Int32Array }; readonly y: { readonly near: Int32Array }; readonly weights?: Float64Array }
+// source: packPaint, colours are mixed as the light they send back and not as its root; a sheet of soils has no say in them, and where none that is painted stands they come from the finest of those
+function paintsMixed(paints: readonly Paint[]) {
+  const out = new Uint32Array(TEXELS_PER_PAGE), last = paints.at(-1)!;
+  for (let y = 0, at = 0; y < STORE; y++) for (let x = 0; x < STORE; x++, at++) {
+    let all = 0, r = 0, g = 0, b = 0, rough = 0;
+    for (const { soils, x: across, y: down, weights } of paints) {
+      const w = Math.max(0, weights?.[at] ?? 1), word = soils[down.near[y]! * STORE + across.near[x]!]!;
+      if (!w) continue;
+      all += w; r += w * (word & 255) ** 2; g += w * (word >>> 8 & 255) ** 2; b += w * (word >>> 16 & 255) ** 2; rough += w * (word >>> 24);
     }
-    return mixed;
+    out[at] = all ? (Math.round(Math.sqrt(r / all)) | Math.round(Math.sqrt(g / all)) << 8 | Math.round(Math.sqrt(b / all)) << 16 | Math.max(1, Math.round(rough / all)) << 24) >>> 0
+      : last.soils[last.y.near[y]! * STORE + last.x.near[x]!]!;
   }
-  for (let k = 0; k < to.length; k++) {
-    if (from[k] === to[k] || !from[k]) continue;
-    for (let i = 0; i < 8; i++) parts[i] = (1 - share) * (from[k]! >>> SHARE_BITS * i & PARTS) + share * (to[k]! >>> SHARE_BITS * i & PARTS);
-    to[k] = packCoverShares(parts);
+  return out;
+}
+
+const total = new Float64Array(TEXELS_PER_PAGE);
+// source: Clark 1976, a page seen through the window of one some levels above it; each texel has its own share of each
+export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i: number; readonly j: number }, side: number, texelM: number): Sheet {
+  const only = parts.length === 1 ? parts[0]! : undefined;
+  if (only && !only.levels && !only.weights) return only.sheet;
+  const read = parts.map(({ sheet, levels, weights }) => {
+    const wide = 2 ** levels, x0 = i % wide * CELLS, y0 = j % wide * CELLS, along = (from: number) => {
+      const at = new Int32Array(STORE), part = new Float64Array(STORE), near = new Int32Array(STORE);
+      for (let n = 0; n < STORE; n++) {
+        const u = 1 + (from + n - 1) / wide;
+        at[n] = Math.min(STORE - 2, Math.floor(u));
+        part[n] = u - at[n]!;
+        near[n] = Math.round(u);
+      }
+      return { at, part, near };
+    };
+    return { wide, x0, y0, x: along(x0), y: along(y0), heights: heightsOf(sheet.relief), soils: coverOf(sheet.relief), planes: [heatOf(sheet.relief), toneOf(sheet.relief)], fields: fieldsOf(sheet.relief), middleM: sheet.middleM, weights, painted: isPainted(sheet.relief) };
+  });
+  const sum = total.fill(0);
+  for (const { x: across, y: down, heights, middleM, weights } of read) for (let y = 0, at = 0; y < STORE; y++) {
+    const row = down.at[y]! * STORE, t = down.part[y]!;
+    for (let x = 0; x < STORE; x++, at++) {
+      const w = weights ? weights[at]! : 1;
+      if (!w) continue;
+      const o = row + across.at[x]!, s = across.part[x]!;
+      const above = heights[o]! + s * (heights[o + 1]! - heights[o]!);
+      const h = t ? above + t * (heights[o + STORE]! + s * (heights[o + STORE + 1]! - heights[o + STORE]!) - above) : above;
+      sum[at]! += w * (middleM + h);
+    }
   }
-  return mixed;
+  const middleM = sum[(CELLS / 2 + 1) * STORE + CELLS / 2 + 1]!, height = new Float32Array(2 * TEXELS_PER_PAGE), cover = new Uint32Array(TEXELS_PER_PAGE), mixed = new Float64Array(8);
+  for (let y = 0, at = 0; y < STORE; y++) for (let x = 0; x < STORE; x++, at++) {
+    height[2 * at] = sum[at]! - middleM;
+    let first = -1, alike = true;
+    for (let k = 0; k < read.length; k++) {
+      const one = read[k]!;
+      if (one.weights && !one.weights[at]) continue;
+      const word = one.soils[one.y.near[y]! * STORE + one.x.near[x]!]!;
+      if (first < 0) first = word;
+      else alike &&= word === first;
+    }
+    if (alike) { cover[at] = first; continue; }
+    mixed.fill(0);
+    for (const one of read) {
+      const w = Math.max(0, one.weights?.[at] ?? 1), word = one.soils[one.y.near[y]! * STORE + one.x.near[x]!]!;
+      for (let n = 0; n < 8; n++) mixed[n]! += w * (word >>> SHARE_BITS * n & PARTS);
+    }
+    cover[at] = packCoverShares(mixed);
+  }
+  const relief = pageRelief({ height }, side, texelM), to = fieldsOf(relief), paints = read.filter(({ painted }) => painted);
+  if (paints.length) setPaint(relief, paintsMixed(paints));
+  else coverOf(relief).set(cover);
+  [heatOf(relief), toneOf(relief)].forEach((plane, k) => {
+    if (!read.some(({ planes }) => planes[k]!.some(code => code > 0))) return;
+    // source: toneCode, no tone is told at 0, so only sheets that tell one have a say
+    const told = k === 1;
+    for (let y = 0, at = 0; y < STORE; y++) for (let x = 0; x < STORE; x++, at++) {
+      let sum = 0, all = 0;
+      for (const { planes, x: across, y: down, weights } of read) {
+        const from = planes[k]!, w = Math.max(0, weights?.[at] ?? 1), o = down.at[y]! * STORE + across.at[x]!, s = across.part[x]!, t = down.part[y]!;
+        if (!w || told && !from[o]) continue;
+        sum += w * ((1 - t) * ((1 - s) * from[o]! + s * from[o + 1]!) + t * ((1 - s) * from[o + STORE]! + s * from[o + STORE + 1]!));
+        all += w;
+      }
+      plane[at] = all ? Math.round(sum / (told ? all : 1)) : 0;
+    }
+  });
+  for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++) {
+    let word = 0;
+    for (let shift = 0; shift < 32; shift += 8) {
+      let sum = 0;
+      for (const { wide, x0, y0, fields, weights } of read) sum += (weights?.[(2 * y + 1) * STORE + 2 * x + 1] ?? 1) * (fields[Math.round((y0 / 2 + y) / wide) * FIELD_SIDE + Math.round((x0 / 2 + x) / wide)]! >>> shift & 255);
+      word |= Math.min(255, Math.max(0, Math.round(sum))) << shift;
+    }
+    to[y * FIELD_SIDE + x] = word >>> 0;
+  }
+  return { relief, middleM };
 }
 
 export function reliefBounds(pages: readonly { page: Pick<GroundSamples, 'tile' | 'relief'> }[]) {
