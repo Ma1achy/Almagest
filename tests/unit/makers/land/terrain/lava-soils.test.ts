@@ -24,14 +24,19 @@ const lie = Array.from({ length: 1500 }, (_, i) => { const z = 1 - (2 * i + 1) /
 
 it('lays on Io the sulphurs, frost, fallout and lava that send back the colours of its old map', () => {
   const globe = lavaGlobe('io'), sent = LAVA_SOILS.io.map(name => mixed(name));
-  let off = 0, worst = 0;
+  let off = 0, worst = 0, whole = 0, darkest = Infinity, brightest = 0;
   const seen = new Set<number>();
   for (const d of lie) {
     const place = lavaPlace(globe, d, 0.003), told = [0, 1, 2].map(c => sent.reduce((sum, s, i) => sum + place.soils[i]! * s[c]!, 0));
     LAVA_SOILS.io.forEach((_, i) => { if (place.soils[i]! > 0.2 * place.soils.slice(0, 6).reduce((a, b) => a + b, 0)) seen.add(i); });
     const a = hue(told), b = hue([place.r, place.g, place.b]), far = Math.hypot(...a.map((x, c) => x - b[c]!));
+    const bright = (place.r + place.g + place.b) / (told[0]! + told[1]! + told[2]!);
+    whole = Math.max(whole, place.soils.slice(0, 6).reduce((a, b) => a + b, 0)); darkest = Math.min(darkest, bright); brightest = Math.max(brightest, bright);
     off += far / lie.length; worst = Math.max(worst, far);
   }
+  expect(whole).toBeLessThan(1.001);
+  expect(darkest).toBeGreaterThan(0.4);
+  expect(brightest).toBeLessThan(1.8);
   expect(off).toBeLessThan(0.02);
   expect(worst).toBeLessThan(0.12);
   expect(seen.size).toBe(LAVA_SOILS.io.length);
@@ -44,4 +49,9 @@ it('cannot send the orange of Io from the grounds of a wet world, the fault this
     Math.hypot(...[0, 1, 2].map(c => names.reduce((sum, name, i) => sum + parts[i]! * mixed(name)[c]!, 0) - orange[c]!));
   expect(far(told, LAVA_SOILS.io)).toBeLessThan(0.01);
   expect(far(dull, ['black lava crust', 'hot basalt'])).toBeGreaterThan(0.1);
+});
+
+it('lays frost and not lava where the old map is white', () => {
+  const [, , , frost] = unmixed([0.74, 0.71, 0.58], LAVA_SOILS.io);
+  expect(frost).toBeGreaterThan(0.6);
 });

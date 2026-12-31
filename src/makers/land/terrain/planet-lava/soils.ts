@@ -28,7 +28,13 @@ export function unmixed(colour: Colour, soils: readonly Mixture[]): readonly num
     const some = sent.flatMap((_, i) => set >> i & 1 ? [i] : []);
     // source: Lawson and Hanson 1974, a non-negative least squares answer in three bands needs three soils at most
     if (some.length > 3) continue;
-    const part = solve(some.map(i => sent[i]!), colour);
+    // source: the shares of an area are its whole at most; what they do not fill is the shade between
+    let part = solve(some.map(i => sent[i]!), colour);
+    if (!part || part.reduce((a, b) => a + b, 0) > 1) {
+      const last = sent[some.at(-1)!]!, others = solve(some.slice(0, -1).map(i => sent[i]!.map((x, c) => x - last[c]!)), colour.map((x, c) => x - last[c]!));
+      const left = 1 - (others ?? [2]).reduce((a, b) => a + b, 0);
+      part = others && left >= 0 ? [...others, left] : undefined;
+    }
     if (!part) continue;
     const off = colour.reduce((sum, x, c) => sum + (x - some.reduce((all, i, j) => all + part[j]! * sent[i]![c]!, 0)) ** 2, 0);
     if (best && best.off <= off + 1e-12) continue;
