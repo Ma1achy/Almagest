@@ -33,6 +33,8 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   skin.optics.front = 0.04;
   skin.optics.rough = clamp(lose(root.w, pageSlope2), LEAST_ROUGH, 1.0);
   skin.optics.open = 1.0;
+  // source: cloud/land-kinds render.ts, ground is plain matte under a gloss of its own roughness
+  skin.optics.eon = 0.501;
   skin.lost = pageSlope2;
   return skin;
 }
