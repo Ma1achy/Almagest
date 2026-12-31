@@ -106,7 +106,12 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
       const lawful = batch.law && active.size && !(batch.law.painted && !soil.words[start + RELIEF_AT]);
       const whole = lawful ? asked({ stage: 'law', law: batch.law! }) : undefined;
       if (whole === 'coming' || batch.law?.painted && !lawful) { append(draws.far, slot, vertices); continue; }
-      for (const family of active) {
+      // source: relief.ts setPaint, the heights of a painted page hold all the relief that its maker knows
+      if (whole && batch.law?.painted && !solid && !stones) {
+        const shape = need({ stage: 'distant' });
+        if (shape) draws.bare.add(shape);
+        geometry.push(shape);
+      } else for (const family of active) {
         geometry.push(need({ stage: stones ? 'stones' : 'relief', family }));
         if (!whole) shading.push(need({ stage: 'soil', family }));
       }
