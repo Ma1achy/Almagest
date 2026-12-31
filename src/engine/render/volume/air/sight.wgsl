@@ -1,9 +1,9 @@
 // source: planet-air view.rs, RK2 refracted ray per band for dispersed limb-darkened star discs.
 fn airBentBand(base: u32, z0M: f32, a0: f32, band: u32) -> vec3f {
-  let airOff = base + airU32(base + AIR_H_OFF_AIR);
-  let r0M = airWord(base + AIR_H_RADIUS_KM) * 1e3;
-  let topM = airWord(base + AIR_H_TOP_KM) * 1e3;
-  let nz = airU32(base + AIR_H_NZ);
+  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
+  let r0M = airHead(base, AIR_H_RADIUS_KM) * 1e3;
+  let topM = airHead(base, AIR_H_TOP_KM) * 1e3;
+  let nz = airHeadU32(base, AIR_H_NZ);
   let extOff = base + airU32(airOff + 9u);
   let peakOff = base + airU32(airOff + 10u);
   let densOff = base + airU32(airOff + 12u);
@@ -63,11 +63,11 @@ fn airBentBand(base: u32, z0M: f32, a0: f32, band: u32) -> vec3f {
 }
 
 fn airDiscs(base: u32, eyeKm: vec3f, ray: vec3f, cloudTr: f32, ta: vec4f) -> vec4f {
-  let sunCount = airU32(base + AIR_H_SUN_COUNT);
-  let sunBase = base + airU32(base + AIR_H_OFF_SUNS);
-  let r = airWord(base + AIR_H_RADIUS_KM);
-  let topM = airWord(base + AIR_H_TOP_KM) * 1e3;
-  let hasSolved = airU32(base + AIR_H_HAS_SOLVED) != 0u;
+  let sunCount = airHeadU32(base, AIR_H_SUN_COUNT);
+  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
+  let r = airHead(base, AIR_H_RADIUS_KM);
+  let topM = airHead(base, AIR_H_TOP_KM) * 1e3;
+  let hasSolved = airHeadU32(base, AIR_H_HAS_SOLVED) != 0u;
   let up = airUp(eyeKm, r);
   let hM = max(airAlt(eyeKm, r), 0.0) * 1e3;
   let el = asin(clamp(dot(up, ray), -1.0, 1.0));

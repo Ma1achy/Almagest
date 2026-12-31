@@ -11,7 +11,7 @@ import { eyeLamps, seaLamps, seaMaker, seaScene, type SeaLife, type SeaPlace } f
 
 type Ask = { reef: ReefForm } | { garden: ReefPlace } | { sea: SeaPlace } | { rock: SeaPlace } | { allSea: AllSeaView };
 const maker: LaidMaker<Ask> = {
-  version: `${seaMaker.version} ${allSeaMaker.version} reef-growth-3`,
+  version: `${seaMaker.version} ${allSeaMaker.version} reef-growth-4`,
   scene: a => 'reef' in a ? reefForm(a.reef) : 'garden' in a ? reefPlaceScene(a.garden) : 'sea' in a ? seaMaker.scene(a) : 'rock' in a ? rockScene(a.rock) : allSeaMaker.scene(a),
 };
 export const allSeaLaid = (allSea: AllSeaView) => shapesOf({ allSea }, allSeaScene(allSea));

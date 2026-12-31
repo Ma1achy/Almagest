@@ -40,6 +40,7 @@ export interface Host<F> {
   prepareSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
   encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep, preserve?: boolean): Answer<void>;
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
+  clouded?(): boolean;
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
@@ -130,7 +131,8 @@ export class Hosts<F> {
     for (const { host } of this.active) if (host.volumeShaderParts) {
       for (const part of host.volumeShaderParts()) parts.push(part);
     }
-    return parts;
+    const clouded = this.active.some(({ host }) => host.clouded?.());
+    return clouded ? parts : parts.map(part => part.cloudless ?? part);
   }
 
   prepare(frame: F) {
