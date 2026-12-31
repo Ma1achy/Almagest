@@ -19,7 +19,7 @@ import type { lightAtBody } from '../matter/surface/answers';
 import { packSunlight } from '../matter/surface/sunlight';
 import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
-import { ProgramPipes, SAMPLES, type DrawnCode } from './pipes.gpu';
+import { ProgramPipes, SAMPLES, type DrawnCode, type Stage } from './pipes.gpu';
 import { makeShade, shadeDepth, type StandingShade } from './shade/binding.gpu';
 import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
 import { ThingHits } from './hits/pass.gpu';
@@ -133,8 +133,7 @@ class ThingHost implements Host<FlatFrame> {
     const fault = store.update(solids, material, ++this.frame);
     if (fault) this.tell(frame, fault);
     for (const program of solids.programs) {
-      const pipes = this.pipes.of(program);
-      if (pipes !== 'coming' && !pipes.ok) this.tell(frame, pipes.error.message);
+      for (const { message } of this.pipes.faultsOf(program)) this.tell(frame, message);
     }
     const forms = store.forms(solids), crowd = store.crowd(solids, id => this.lightOf(id));
     if (!crowd.count) return false;
@@ -301,14 +300,14 @@ class ThingHost implements Host<FlatFrame> {
     let any = false;
     for (const [n, program] of frame.scene.solids.programs.entries()) {
       if (!buckets.some(({ form, corners }) => form.program === n && corners)) continue;
-      const pipes = this.pipes.of(program);
-      if (pipes === 'coming') this.drawsWaiting = true;
-      else any ||= pipes.ok;
+      const pipe = this.pipes.of(program, 'hit');
+      if (pipe === 'coming') this.drawsWaiting = true;
+      else any ||= pipe.ok;
     }
     return any;
   }
 
-  private paint(pass: GPURenderPassEncoder, frame: FlatFrame, eye: number, stage: 'see' | 'shade' | 'hit'): number {
+  private paint(pass: GPURenderPassEncoder, frame: FlatFrame, eye: number, stage: Stage): number {
     const { forms, groups, bands } = this.prepared!, { store } = (this.ready as Extract<typeof this.ready, { ok: true }>).value, { indirect } = this.eyes[eye]!.rows!;
     const { programs } = frame.scene.solids;
     pass.setIndexBuffer(store.store.meshIndices, 'uint32');
@@ -317,10 +316,10 @@ class ThingHost implements Host<FlatFrame> {
     for (const [n, program] of programs.entries()) {
       const mine = forms.buckets.flatMap(({ form, corners }, i) => form.program === n && corners ? [i] : []);
       if (!mine.length) continue;
-      const pipes = this.pipes.of(program);
-      if (pipes === 'coming') { this.drawsWaiting = true; continue; }
-      if (!pipes.ok) continue;
-      const pipe = pipes.value[stage];
+      const made = this.pipes.of(program, stage), shade = this.pipes.of(program, 'shade');
+      if (made === 'coming' || shade === 'coming') { this.drawsWaiting = true; continue; }
+      if (!made.ok) continue;
+      const pipe = made.value;
       pass.setPipeline(pipe);
       if (stage !== 'shade') {
         const bound = bind!(pipe, 1, bands);

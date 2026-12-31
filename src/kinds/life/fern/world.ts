@@ -36,6 +36,7 @@ export function patch(n: number, place: Item<Patch>['place'], blocks: readonly (
 
 export const fern = worldKind({
   id: 'fern',
+  matter: [],
   under: ['body'],
   wanted: scene => scene.spheres.some(({ land }) => plantGround(land) || !!land?.place) ? {} : null,
   settings: { amount: { default: 1, range: [0, 2], help: 'Ferns where they can grow, times what the climate would bear.' } },
