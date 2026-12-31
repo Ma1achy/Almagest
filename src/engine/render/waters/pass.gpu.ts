@@ -157,7 +157,7 @@ class WaterHost implements Host<FlatFrame> {
           this.tiles?.buffer.destroy();
           this.tiles = { buffer: device.createBuffer({ label: 'Sea wave tiles', size: tiles.data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }), key: '', revision: 0 };
         }
-        device.queue.writeBuffer(this.tiles.buffer, 0, tiles.data);
+        device.queue.writeBuffer(this.tiles.buffer, 0, tiles.data as Float32Array<ArrayBuffer>);
         this.tiles = { buffer: this.tiles.buffer, key: tiles.key, revision: tiles.revision };
       }
       this.exposure ??= device.createBuffer({ label: 'Water exposure', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
