@@ -1,10 +1,11 @@
 // #import ./history.wgsl
 // #import ../shaders/srgb.wgsl
+// #import ./within-pixel/apart.wgsl
 
 struct ResolveParams {
   width: u32, height: u32, stride: u32, hasSurfaceHits: u32,
   rowStart: u32, rowCount: u32, leftAt: u32, pxInfoOffset: u32,
-  ptSlotsOffset: u32, focalPx: f32, pad0: u32, pad1: u32,
+  ptSlotsOffset: u32, focalPx: f32, apart: u32, pad1: u32,
 }
 
 @group(0) @binding(0) var<uniform> resolve_cfg: ResolveParams;
@@ -13,6 +14,11 @@ struct ResolveParams {
 @group(0) @binding(4) var<storage, read_write> full_rad: array<RadiancePixel>;
 @group(0) @binding(5) var<storage, read_write> left_out: array<atomic<u32>>;
 @group(0) @binding(6) var<storage, read> tile_data: array<u32>;
+
+// source: IEEE 754 binary32, infinity and what is no number have every bit of the exponent; read by the bits, since a shader may take it that neither exists
+fn res_unsound(light: vec3f) -> bool {
+  return any((bitcast<vec3u>(light) & vec3u(0x7f800000u)) == vec3u(0x7f800000u));
+}
 
 @compute @workgroup_size(8, 8, 1)
 fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
@@ -28,20 +34,30 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
   if ((traced & FLAG_TRACED) != 0u) {
     if ((traced & FLAG_STEPS_CUT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt], 1u); }
     if ((traced & FLAG_LIGHTS_LEFT) != 0u) { atomicAdd(&left_out[resolve_cfg.leftAt + 1u], 1u); }
+    if (res_unsound(sparse_rad[idx].radiance)) { atomicAdd(&left_out[resolve_cfg.leftAt + 2u], 1u); }
   }
   let pixel = res_fill(idx, px, py, w, h, layer);
+  let met = (traced & FLAG_TRACED) != 0u || (!renewed && history_real(traced));
   var depthM = pixel.depthM;
   if ((layer & (LAYER_OPAQUE | LAYER_TRANSPARENT)) != 0u) { depthM = surface_grid[5u * idx].x; }
-  next_history[idx] = LightHistory(pixel.radiance, depthM, pixel.transmission, select(pixel.flags, pixel.flags & ~FLAGS_COUNTED, (traced & FLAG_TRACED) != 0u) | layer);
+  var before = 1.0;
+  if ((layer & LAYER_TRANSPARENT) != 0u) {
+    if ((traced & FLAG_VEIL) != 0u) { before = pic_own(sparse_rad[idx].samples); } else if (found.veilW > 0.0) { before = found.veil / found.veilW; }
+  }
+  let kept = history_flags(select(pixel.flags, pixel.flags & ~FLAGS_COUNTED, (traced & FLAG_TRACED) != 0u) | layer, before);
+  // source: OURS, only what rays have met goes on into the next picture; what is laid between them is shown and forgotten
+  let own = sparse_rad[idx];
+  let plain = met && all(pixel.radiance == own.radiance);
+  if (met) { next_history[idx] = LightHistory(own.radiance, depthM, own.transmission, kept); }
+  else { next_history[idx] = LightHistory(pixel.radiance, depthM, pixel.transmission, kept | FLAG_FILLED); }
 
   var finished = RadiancePixel(
     pixel.radiance, pixel.depthM, pixel.transmission, pixel.samples & SAMPLES_MASK, unpack2x16float(pixel.motionPx), pixel.emitterId, pixel.flags,
   );
   finished = res_points(finished, idx, pixel.points, px, py, layer);
+  let points = finished.radiance - pixel.radiance;
   if ((layer & LAYER_TRANSPARENT) != 0u) {
-    var before = 1.0;
-    if ((traced & FLAG_VEIL) != 0u) { before = pic_own(sparse_rad[idx].samples); } else if (found.veilW > 0.0) { before = found.veil / found.veilW; }
-    finished.radiance += before * (surface_grid[5u * idx + 2u].xyz + surface_grid[5u * idx + 3u].xyz);
+    finished.radiance += history_before(kept) * (surface_grid[5u * idx + 2u].xyz + surface_grid[5u * idx + 3u].xyz);
   }
   if ((layer & LAYER_OPAQUE) != 0u) {
     let base = 5u * idx;
@@ -60,10 +76,16 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
       finished.flags = (pixel.flags & ~FLAG_HAS_MOTION) | (bitcast<u32>(surface_grid[base + 1u].w) & FLAG_HAS_MOTION);
     }
   }
+  if (resolve_cfg.apart != 0u) {
+    finished.radiance = pixel.radiance;
+    finished.flags = (finished.flags & ~FLAG_FILLED) | select(FLAG_FILLED, 0u, plain);
+    var through = pixel.transmission;
+    if ((layer & LAYER_TRANSPARENT) != 0u) { through = vec3f(history_before(kept)); }
+    finished = apart_write(finished, through, max(points, vec3f(0.0)));
+  }
   full_rad[idx] = finished;
 }
 
-// The points of the pixel, through as much dust as its ray has met before them. Without a ray: through all of it behind the middle of the light, through none before.
 fn res_points(ray: RadiancePixel, idx: u32, known: u32, px: i32, py: i32, layer: u32) -> RadiancePixel {
   var lit = ray;
   let info = tile_data[resolve_cfg.pxInfoOffset + idx];
@@ -94,35 +116,32 @@ fn res_points(ray: RadiancePixel, idx: u32, known: u32, px: i32, py: i32, layer:
   return lit;
 }
 
-// What a pixel knows of itself while it reads the rays round it.
 struct Asker {
-  layer: u32, hasHit: u32, hasHist: u32, byDepth: u32,
+  layer: u32, hasHit: u32, side: u32, id: u32,
   normal: vec3f, hasNormal: u32,
-  side: u32, id: u32, depthM: f32, logLum: f32,
+  depthM: f32,
 }
 var<private> asks: Asker;
 
 struct Gathered {
   rad: vec3f, radW: f32,
   trans: vec3f, w: f32,
-  depth: f32, depthW: f32, farthestM: f32, dimmestLog: f32,
-  samples: u32, count: u32,
-  sameRad: vec3f, sameW: f32,
-  sameTrans: vec3f, sameSamples: u32,
-  sameMin: vec3f, sameCount: u32,
-  sameMax: vec3f, most: f32,
+  depth: f32, depthW: f32, most: f32, second: f32,
   mostRad: vec3f, mostW: f32,
-  second: f32, veil: f32, veilW: f32,
+  veil: f32, veilW: f32, samples: u32, count: u32,
+  stops: f32, stopsW: f32, lowStops: f32, highStops: f32,
+  low: f32, high: f32,
 }
 var<private> found: Gathered;
+var<private> renewed: bool;
 
 fn res_forget() {
   found = Gathered();
-  found.dimmestLog = 1e38;
-  found.sameMin = vec3f(1e38);
+  found.lowStops = 1e9;
+  found.highStops = -1e9;
+  found.low = 1e38;
 }
 
-// One ray, by its place in the picture. `lone`: a mean weighted by inverse luminance keeps a lone star out of the sky beside it, Karis (2013).
 fn res_take(nIdx: u32, weight: f32, lone: bool) {
   let nb = sparse_rad[nIdx];
   if ((nb.flags & FLAG_TRACED) == 0u || pic_layer(nIdx, resolve_cfg.hasSurfaceHits) != asks.layer) { return; }
@@ -136,18 +155,10 @@ fn res_take(nIdx: u32, weight: f32, lone: bool) {
     if (((asks.side | otherSide) & 4u) != 0u && (asks.side != otherSide || asks.id != bitcast<u32>(surface_grid[5u * nIdx].w))) { return; }
   }
   var wt = weight;
-  let selfFinite = asks.depthM < 1e37;
-  let nbFinite = depthM < 1e37;
-  var sameLayer = selfFinite == nbFinite;
-  if (asks.byDepth != 0u) {
-    if (selfFinite && nbFinite) {
-      let dDiff = abs(depthM - asks.depthM) / max(asks.depthM, 1e-6);
-      wt *= exp(-dDiff * 4.0);
-      if (dDiff > LAYER_TOLERANCE) {
-        if (asks.hasHit != 0u) { return; }
-        sameLayer = false;
-      }
-    } else if (selfFinite != nbFinite) { wt *= 0.02; }
+  if (asks.hasHit != 0u && asks.depthM < 1e37 && depthM < 1e37) {
+    let dDiff = abs(depthM - asks.depthM) / max(asks.depthM, 1e-6);
+    if (dDiff > LAYER_TOLERANCE) { return; }
+    wt *= exp(-dDiff * 4.0);
   }
   if (asks.hasNormal != 0u) {
     let ns1 = surface_grid[5u * nIdx + 1u];
@@ -166,25 +177,22 @@ fn res_take(nIdx: u32, weight: f32, lone: bool) {
   found.trans += nb.transmission * wt;
   if ((nb.flags & FLAG_VEIL) != 0u) { found.veil += pic_own(nb.samples) * wt; found.veilW += wt; }
   found.w += wt;
-  found.farthestM = max(found.farthestM, depthM);
-  if (nbFinite) { found.depth += depthM * wt; found.depthW += wt; }
+  if (depthM < 1e37) { found.depth += depthM * wt; found.depthW += wt; }
   found.samples += nb.samples & SAMPLES_MASK;
   found.count += 1u;
-  let logLum = log2(lum);
-  found.dimmestLog = min(found.dimmestLog, logLum);
-  if (!sameLayer || asks.hasHist == 0u) { return; }
-  // source: Tomasi & Manduchi (1998) joint bilateral range weight in log2 luminance.
-  let lumDiff = abs(logLum - asks.logLum);
-  if (lumDiff >= 3.0) { return; }
-  let rWt = wt * exp(-lumDiff * 0.75);
-  found.sameRad += light * rWt;
-  found.sameTrans += nb.transmission * rWt;
-  found.sameW += rWt;
-  found.sameMin = min(found.sameMin, light);
-  found.sameMax = max(found.sameMax, light);
-  found.sameSamples += nb.samples & SAMPLES_MASK;
-  found.sameCount += 1u;
+  if (own > 0.0) { return; }
+  let most = pic_most(light);
+  found.low = min(found.low, most);
+  found.high = max(found.high, most);
+  if ((nb.flags >> 16u) == 0u) { return; }
+  let stops = res_stops(nb.flags);
+  found.stops += stops * wt;
+  found.stopsW += wt;
+  found.lowStops = min(found.lowStops, stops);
+  found.highStops = max(found.highStops, stops);
 }
+
+fn res_stops(flags: u32) -> f32 { return (f32(flags >> 16u) - 32768.0) / 2048.0; }
 
 // source: the quadratic B-spline (Unser 1999), whose slope has no break
 fn res_spline(x: f32) -> f32 {
@@ -195,7 +203,6 @@ fn res_spline(x: f32) -> f32 {
 // source: OURS, a ray so many times brighter than the next bright one round a pixel has met a star
 const LONE_LIGHT = 256.0;
 
-// The nine rays round the pixel of the lattice whose rays stand `step` pixels apart, compose.wgsl. Whether all of them have come.
 fn res_lattice(px: i32, py: i32, w: i32, h: i32, step: i32) -> bool {
   var first = 0;
   if (step > i32(LEAST_FIXED)) { first = i32(LEAST_FIXED); }
@@ -213,7 +220,6 @@ fn res_lattice(px: i32, py: i32, w: i32, h: i32, step: i32) -> bool {
       res_take(nIdx, res_spline(at.x - f32(k.x)) * res_spline(at.y - f32(k.y)), false);
     }
   }
-  // a lone light among dark ones is its own pixel's
   if (found.count > 1u && found.most > LONE_LIGHT * found.second && found.radW > found.mostW) {
     found.rad -= found.mostRad;
     found.radW -= found.mostW;
@@ -239,10 +245,8 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
   let traced = (selfPix.flags & FLAG_TRACED) != 0u;
   if (traced && res_enclosed(px, py, w, h)) { return selfPix; }
 
-  let hasHist = !traced && (selfPix.flags & FLAG_HISTORY_VALID) != 0u;
-  let fresh = ((selfPix.flags >> 8u) & 0xffu) == 0u;
   let hasHit = (layer & (LAYER_OPAQUE | LAYER_TRANSPARENT)) != 0u;
-  asks = Asker(layer, u32(hasHit), u32(hasHist), u32(hasHit || (hasHist && !fresh)), vec3f(0.0), 0u, 0u, 0u, selfPix.depthM, log2(max(rec709_luma(selfPix.radiance), 1e-30)));
+  asks = Asker(layer, u32(hasHit), 0u, 0u, vec3f(0.0), 0u, selfPix.depthM);
   if (hasHit) {
     let s0 = surface_grid[5u * idx];
     let s1 = surface_grid[5u * idx + 1u];
@@ -251,10 +255,7 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
     asks.depthM = s0.x;
     if ((bitcast<u32>(s1.w) & 2u) != 0u) { asks.normal = s1.xyz; asks.hasNormal = 1u; }
   }
-  let selfDepth = asks.depthM;
-  let selfFinite = selfDepth < 1e37;
 
-  // the finest lattice whose rays have all come round the pixel
   var blockPx = 2;
   var whole = false;
   loop {
@@ -264,19 +265,9 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
     if (whole || blockPx >= 16) { break; }
     blockPx = 2 * blockPx;
   }
-  if (traced) {
-    if (!whole || rec709_luma(selfPix.radiance) >= LONE_LIGHT * max(found.second, 1e-30)) { return selfPix; }
-    var smooth_ = selfPix;
-    smooth_.radiance = found.rad / found.radW + selfPix.radiance * pic_kept(selfPix.samples, selfPix.flags);
-    smooth_.transmission = found.trans / found.w;
-    return smooth_;
-  }
-
-  let radius = i32(LEAST_FIXED);
   if (!whole) {
-    // rays that stand in no lattice, as after a move of the eye
     res_forget();
-    blockPx = i32(LEAST_FIXED);
+    let radius = i32(LEAST_FIXED);
     let side = 2 * radius + 1;
     for (var at = 0; at < side * side; at++) {
       let nx = px + at % side - radius;
@@ -286,52 +277,48 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
       let dy = ny - py;
       res_take(u32(ny * w + nx), exp(-f32(dx * dx + dy * dy) / 12.0), true);
     }
-    if (found.count == 0u) {
-      blockPx = 8;
-      whole = res_lattice(px, py, w, h, 8);
-    }
-    if (found.count == 0u) {
-      blockPx = 16;
-      whole = res_lattice(px, py, w, h, 16);
-    }
+    if (found.count == 0u) { whole = res_lattice(px, py, w, h, 8); }
+    if (found.count == 0u) { whole = res_lattice(px, py, w, h, 16); }
   }
+  if (found.w <= 0.0 || found.radW <= 0.0) { return selfPix; }
 
-  // source: the 25% depth tolerance above, with every traced neighbour on the near side of the old layer.
-  let arrived = !hasHit && found.depth > 0.0 && found.farthestM < 1e37 && (!selfFinite || found.farthestM < (1.0 - LAYER_TOLERANCE) * selfDepth);
-  // new matter stands here (age 0), and nothing round the pixel is like what was shown
-  let other = found.sameCount == 0u && found.count > 0u && fresh;
-  let litSince = other || (found.sameCount == 0u && found.dimmestLog < 1e37 && found.dimmestLog > asks.logLum);
-  if (!hasHist || arrived || litSince) {
-    if (found.w <= 0.0) {
-      return selfPix;
-    }
-    let spatialRad = found.rad / found.radW;
-    let spatialTrans = found.trans / found.w;
-    let spatialDepth = select(selfPix.depthM, found.depth / found.w, found.depth > 0.0);
-    let avgSamples = select(selfPix.samples, max(1u, found.samples / max(1u, found.count)), found.count > 0u);
-    return SparsePixel(
-      spatialRad, spatialDepth, spatialTrans, avgSamples, selfPix.motionPx, 0u, selfPix.emitterId, selfPix.flags | FLAG_HISTORY_VALID,
-    );
+  var shown = selfPix;
+  shown.radiance = found.rad / found.radW;
+  shown.transmission = found.trans / found.w;
+  let since = select(0.0, res_stops(selfPix.flags), traced);
+  let stood = pic_stood(selfPix.flags) || (traced && (selfPix.flags >> 16u) != 0u);
+  let stops = found.stops / max(found.stopsW, 1e-30);
+  let goesOn = stood && found.stopsW > 0.0 && abs(stops) <= ANOTHER;
+  if (traced && stood) {
+    found.lowStops = min(found.lowStops, since);
+    found.highStops = max(found.highStops, since);
   }
-
-  if (found.sameW <= 1e-4 || found.sameCount == 0u) {
-    return selfPix;
+  if (goesOn) {
+    let changed = smoothstep(UNCHANGED, CHANGED, abs(stops));
+    if (changed == 0.0 && abs(since) <= UNCHANGED) { return selfPix; }
+    let was = pic_most(selfPix.radiance) * exp2(-since);
+    let apart = smoothstep(UNCHANGED, CHANGED, found.highStops - found.lowStops);
+    let light = was * exp2(stops * changed);
+    let within = clamp(light, min(found.low, select(was, found.low, traced)), max(found.high, select(was, found.high, traced)));
+    let hue = mix(selfPix.radiance / max(pic_most(selfPix.radiance), 1e-37), shown.radiance / max(pic_most(shown.radiance), 1e-37), changed);
+    shown.radiance = hue * mix(light, within, apart);
+    shown.transmission = mix(selfPix.transmission, shown.transmission, changed);
   }
-
-  let spatialRad = found.sameRad / found.sameW;
-  let spatialTrans = found.sameTrans / found.sameW;
-  let avgSamples = max(1u, found.sameSamples / found.sameCount);
-  let loClamp = found.sameMin * 0.5;
-  let hiClamp = found.sameMax * 2.0 + vec3f(1e-30);
-  let isWide = blockPx > i32(LEAST_FIXED);
-  let clampedHist = select(clamp(selfPix.radiance, loClamp, hiClamp), selfPix.radiance, isWide);
-  let age = f32((selfPix.flags >> 8u) & 0xffu);
-  let nearness = min(1.0, f32(radius * radius) / f32(max(1, blockPx * blockPx)));
-  let blend = clamp(0.15 + age * 0.04, 0.15, 0.65) * nearness;
-  let outRad = mix(clampedHist, spatialRad, blend);
-  let outTrans = mix(selfPix.transmission, spatialTrans, blend);
-
-  return SparsePixel(
-    outRad, selfPix.depthM, outTrans, max(selfPix.samples, avgSamples), selfPix.motionPx, 0u, selfPix.emitterId, selfPix.flags,
-  );
+  renewed = !traced && !goesOn;
+  if (traced) {
+    if (rec709_luma(selfPix.radiance) >= LONE_LIGHT * max(found.second, 1e-30) && found.second > 0.0) { return selfPix; }
+    shown.radiance += selfPix.radiance * pic_kept(selfPix.samples, selfPix.flags);
+    return shown;
+  }
+  if (renewed) {
+    shown.depthM = select(selfPix.depthM, found.depth / max(found.depthW, 1e-30), found.depthW > 0.0);
+    shown.samples = max(1u, found.samples / max(1u, found.count));
+  }
+  shown.flags |= FLAG_HISTORY_VALID;
+  return shown;
 }
+
+// source: OURS, rays that say as one how the light has changed carry the detail between them along; where they differ nothing brighter or darker is laid than they have met. Rays whose mean is within a thirtieth of a stop of what stood there say nothing new, those a seventh off all they say; beyond three stops it is another light
+const UNCHANGED = 0.03;
+const CHANGED = 0.15;
+const ANOTHER = 3.0;

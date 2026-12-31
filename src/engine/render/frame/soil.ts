@@ -3,7 +3,7 @@ import { NONE } from '../../../core/physics/matter/types';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
 import { BOUNDS_WORDS, reliefBounds, soilsPresent } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
-import { ACROSS, BORDER, EDGES_AT, GROUND_SIDE as SIDE, HEADER, RELIEF_AT, SHELL_AT, SOILS_AT, allCovered } from '../matter/surface/soil';
+import { ACROSS, BORDER, DEPOSIT_WORDS, EDGES_AT, FACETS, FACET_WORDS, RING_AT, GROUND_SIDE as SIDE, HEADER, NODE_WORDS, RELIEF_AT, ROCK_AT, ROCK_WORDS, SHELL_AT, SOILS_AT, SOIL_WORDS, allCovered } from '../matter/surface/soil';
 import type { FlatScene } from '../debug-picture/scene';
 import type { FrameReading } from '../level/world';
 
@@ -46,6 +46,16 @@ function neighbour(slots: Slots, tile: TileAt, x: number, y: number) {
   return NONE;
 }
 
+function besideOf(slots: Slots, { face, level, i, j }: TileAt, x: number, y: number) {
+  let a = i + x, b = j + y;
+  if (a < 0 || b < 0 || a >= 2 ** level || b >= 2 ** level) return NONE;
+  for (; level >= 0; level--, a >>= 1, b >>= 1) {
+    const index = slots.get(level * 6 + face)?.get(a + b * 2 ** level);
+    if (index !== undefined) return index;
+  }
+  return NONE;
+}
+
 function retainSlots(blocks: Block[], first: number, previous: Map<Uint32Array, number>) {
   const ordered: Block[] = new Array(blocks.length);
   const newPages: Block[] = [];
@@ -66,6 +76,36 @@ function presentIn(relief: Float32Array) {
   const found = soilsPresent(relief);
   present.set(relief, found);
   return found;
+}
+
+const CORNER_VALUES = [[HEADER + FACET_WORDS * FACETS, NODE_WORDS], [ROCK_AT + ROCK_WORDS, DEPOSIT_WORDS]] as const;
+const BORDER_NODES = Array.from({ length: (SIDE + 1) ** 2 }, (_, n) => ({ n, a: n % (SIDE + 1), b: Math.floor(n / (SIDE + 1)) })).filter(({ a, b }) => a % SIDE === 0 || b % SIDE === 0);
+const beside = (at: number) => at === 0 ? [0, -1] : at === SIDE ? [0, 1] : [0];
+const joined = new WeakSet<Uint32Array>();
+// source: Losasso and Hoppe 2004, what a page tells at its corners alone is straight between them, so beside a wider page its corners on the shared line take what that one tells there
+function joinCorners(soil: FlatScene['soil'], pages: readonly GroundSamples[], first: number) {
+  for (const [index, { rows, tile }] of pages.entries()) {
+    const at = (first + index) * SOIL_WORDS, ring = soil.words.subarray(at + RING_AT, at + RING_AT + 9), wide = (slot: number) => slot === NONE ? tile.level : soil.words[slot * SOIL_WORDS + 5]!;
+    const wider = ring.some(slot => wide(slot) < tile.level);
+    if (!wider && !joined.has(rows!)) continue;
+    if (wider) joined.add(rows!); else joined.delete(rows!);
+    const own = new Float32Array(rows!.buffer, rows!.byteOffset, rows!.length);
+    let changed = false;
+    for (const { n, a, b } of BORDER_NODES) {
+      let from: number = NONE;
+      for (const y of beside(b)) for (const x of beside(a)) { const slot = ring[3 * (y + 1) + x + 1]!; if ((x || y) && wide(slot) < (from === NONE ? tile.level : wide(from))) from = slot; }
+      const page = from === NONE ? undefined : pages[from - first]!, over = 2 ** (tile.level - (page?.tile.level ?? 0));
+      const told = page && new Float32Array(page.rows!.buffer, page.rows!.byteOffset, page.rows!.length);
+      const u = page ? (tile.i * SIDE + a) / over - page.tile.i * SIDE : 0, v = page ? (tile.j * SIDE + b) / over - page.tile.j * SIDE : 0;
+      const p = Math.min(SIDE - 1, Math.max(0, Math.floor(u))), q = Math.min(SIDE - 1, Math.max(0, Math.floor(v))), s = u - p, t = v - q;
+      for (const [start, words] of CORNER_VALUES) for (let k = 0; k < words; k++) {
+        const here = (x: number, y: number) => told![start - HEADER + words * (y * (SIDE + 1) + x) + k]!, to = at + start + words * n + k;
+        const value = Math.fround(told ? (1 - t) * ((1 - s) * here(p, q) + s * here(p + 1, q)) + t * ((1 - s) * here(p, q + 1) + s * here(p + 1, q + 1)) : own[start - HEADER + words * n + k]!);
+        if (soil.floats[to] !== value) { soil.floats[to] = value; changed = true; }
+      }
+    }
+    if (changed) soil.dirty(at + HEADER, at + SOIL_WORDS);
+  }
 }
 
 export function gatherSoil(reading: FrameReading, scene: FlatScene) {
@@ -120,6 +160,7 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
       header.set([first, count, batches.length, batch.frame, tile.face, tile.level, tile.i, tile.j]);
       for (let y = 0; y < ACROSS; y++) for (let x = 0; x < ACROSS; x++)
         header[8 + y * ACROSS + x] = neighbour(slots, tile, x - BORDER, y - BORDER);
+      for (let n = 0; n < 9; n++) header[RING_AT + n] = besideOf(slots, tile, n % 3 - 1, Math.floor(n / 3) - 1);
       soilSlots.set(page.rows!, slot);
       const refresh = previous.get(page.rows!) !== slot;
       const oldRelief = soil.words[at + RELIEF_AT];
@@ -159,6 +200,7 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
         }
       }
     }
+    joinCorners(soil, blocks.map(({ page }) => page), batch.firstPage);
     batches.push(batch);
   }
   reading.soil = { batches, other };

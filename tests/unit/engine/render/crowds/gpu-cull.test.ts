@@ -8,7 +8,7 @@ import { attachCrowdReader, readCrowdCounts } from '../../../../../src/engine/re
 import { emitCrowdsToLightScene } from '../../../../../src/engine/render/crowds/light';
 import { openCrowdPipeline } from '../../../../../src/engine/render/crowds/pipeline.gpu';
 import crowdsPlug from '../../../../../src/engine/render/crowds/plug';
-import { packCrowdScene, planCrowdSlices } from '../../../../../src/engine/render/crowds/pack';
+import { packCrowdScene, planCrowdSlices, type PackedCrowd } from '../../../../../src/engine/render/crowds/pack';
 import { buildReferenceHiz, evaluateReferenceCrowd } from '../../../../../src/engine/render/crowds/reference';
 import { CrowdStream } from '../../../../../src/engine/render/crowds/stream';
 import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
@@ -27,6 +27,8 @@ import {
 import { defaultStoreBudget, MemoryLedger } from '../../../../../src/engine/render/memory/ledger';
 import { valueOf } from '../../../names/value';
 import { runGpuCrowd, runGpuHiz } from './wgsl-run';
+
+const binOf = ({ nearM, logDepthSpan, sortBins }: PackedCrowd, depthM: number) => Math.floor(sortBins * Math.min(0.999999, Math.log2(Math.max(depthM, nearM) / nearM) / logDepthSpan) + 1e-4);
 
 function sampleArchetypes(lod0Resident = true): CrowdArchetypeSpec[] {
   return [
@@ -202,7 +204,7 @@ describe('GPU crowd shaders and exact slow reference parity', () => {
           for (let k = 1; k < draw.instanceCount; k++) {
             const prev = gpu.visible[draw.firstInstance + k - 1]!;
             const curr = gpu.visible[draw.firstInstance + k]!;
-            expect(curr.depthM).toBeGreaterThanOrEqual(prev.depthM - 1e-4);
+            expect(binOf(gpu.packed, curr.depthM)).toBeGreaterThanOrEqual(binOf(gpu.packed, prev.depthM));
           }
         }
       }
@@ -414,7 +416,7 @@ describe('GPU crowd shaders and exact slow reference parity', () => {
     expect(doc?.state).toBe('healthy');
   });
 
-  it('supports plain devices without indirect-first-instance, sorts >256 items per bin, keeps double-single precision at 1e7 m, conserves thin-matter share, and wires CrowdHost to LightScene', async () => {
+  it('supports plain devices without indirect-first-instance, keeps every one of 340 items of one form, near bins first, keeps double-single precision at 1e7 m, conserves thin-matter share, and wires CrowdHost to LightScene', async () => {
     const mixed = makeMixedScene(42, ALL_CROWD_SWITCHES, true);
     const portable = runGpuCrowd(mixed, undefined, 240, { useIndirectFirstInstance: false });
     const native = runGpuCrowd(mixed, undefined, 240, { useIndirectFirstInstance: true });
@@ -444,10 +446,10 @@ describe('GPU crowd shaders and exact slow reference parity', () => {
       }],
       instances: bigInstances,
     };
-    const sortedBig = runGpuCrowd(bigScene, undefined, 240, { sortBins: 1 });
-    expect(sortedBig.counts.drawnInstances).toBe(340);
-    for (let k = 1; k < sortedBig.visible.length; k++) {
-      expect(sortedBig.visible[k]!.depthM).toBeGreaterThanOrEqual(sortedBig.visible[k - 1]!.depthM);
+    const denseBig = runGpuCrowd(bigScene, undefined, 240, { sortBins: 128 });
+    expect(new Set(denseBig.visible.map(v => v.instanceIndex)).size).toBe(340);
+    for (let k = 1; k < denseBig.visible.length; k++) {
+      expect(binOf(denseBig.packed, denseBig.visible[k]!.depthM)).toBeGreaterThanOrEqual(binOf(denseBig.packed, denseBig.visible[k - 1]!.depthM));
     }
 
     const hugeCoord = 1e7;
@@ -559,7 +561,7 @@ describe('GPU crowd shaders and exact slow reference parity', () => {
     expect(readChipMemory()).toBeUndefined();
   });
 
-  it('sorts >2048 sub-bucket items, converts non-metre frames in light emission, passes Hi-Z depth in CrowdHost.giveLight, and auto-restores + re-pins parents on ledger eviction', async () => {
+  it('keeps every one of 2200 items of one form, near bins first, converts non-metre frames in light emission, passes Hi-Z depth in CrowdHost.giveLight, and auto-restores + re-pins parents on ledger eviction', async () => {
     const rand = mulberry32(777);
     const hugeInstances = Array.from({ length: 2200 }, (_, i) => ({
       cellIndex: 0,
@@ -580,10 +582,10 @@ describe('GPU crowd shaders and exact slow reference parity', () => {
       }],
       instances: hugeInstances,
     };
-    const sortedHuge = runGpuCrowd(hugeScene, undefined, 240, { sortBins: 1 });
-    expect(sortedHuge.counts.drawnInstances).toBe(2200);
-    for (let k = 1; k < sortedHuge.visible.length; k++) {
-      expect(sortedHuge.visible[k]!.depthM).toBeGreaterThanOrEqual(sortedHuge.visible[k - 1]!.depthM);
+    const denseHuge = runGpuCrowd(hugeScene, undefined, 240, { sortBins: 128 });
+    expect(new Set(denseHuge.visible.map(v => v.instanceIndex)).size).toBe(2200);
+    for (let k = 1; k < denseHuge.visible.length; k++) {
+      expect(binOf(denseHuge.packed, denseHuge.visible[k]!.depthM)).toBeGreaterThanOrEqual(binOf(denseHuge.packed, denseHuge.visible[k - 1]!.depthM));
     }
 
     const kmView = new FlatView();

@@ -13,7 +13,7 @@ import { awning, bentHall, dome, screenWall, spire, steps, tent } from './buildi
 import { planked } from './buildings/hull.ts';
 import { type Draft, type Mass, type Need, block, inHand, palette, planting, roofOf } from './design.ts';
 import { type Way, copy, forWealth, kindOf, over } from './way.ts';
-export { USES, type Need, type Use } from './design.ts';
+export { type Need, type Use } from './design.ts';
 type P2 = [number, number];
 const wallName = (D: Draft): string => { const n = D.way.wall.name; return D.pal.at(n === 'frame' ? 'planks' : n); };
 const faceOf = (D: Draft): string => D.way.wall.coat ? D.pal.at(D.way.wall.coat) : wallName(D);

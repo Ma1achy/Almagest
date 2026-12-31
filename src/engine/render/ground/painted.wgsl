@@ -7,6 +7,7 @@ fn paintOver(row: u32, uv: vec2f) -> vec4f {
   let next = mix(unpack4x8unorm(reliefPages[row].soils[i + RELIEF_STORE]), unpack4x8unorm(reliefPages[row].soils[i + RELIEF_STORE + 1u]), f.x);
   return mix(near, next, f.y);
 }
+fn paintSent(row: u32, uv: vec2f) -> vec3f { let root = paintOver(row, uv); return lawChannels(root.xyz * root.xyz); }
 // source: relief.ts setPaint, a place whose maker names a colour, a roughness and lost slopes at each texel
 fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: f32, eye: vec3f, texelM: f32, fp: f32) -> GroundSkin {
   let p = pixelOnPage;

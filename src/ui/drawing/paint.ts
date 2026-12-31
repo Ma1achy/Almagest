@@ -23,7 +23,7 @@ export interface Zone extends Box {
 }
 interface Walked extends Box { walk: (by: number) => void }
 export interface Laid {   scroll?: (by: number) => void;   bars?: Walked[];   areas: Box[]; zones: Zone[]; list: Box | null; fits?: number; count?: number; pulls?: { box: Box; by: (dx: number) => void }[]; wheel?: [number, number];   said: string }
-export { frameOf, ROW, type Frame } from '../signs/form';
+export { type Frame } from '../signs/form';
 function drawConsole(d: Dots, m: Digicam, f: Frame, laid: Laid, onlyErrors = false) {
   paintConsole(d, m.console, f, laid, {
     copy: () => m.runCommand('/copy'),

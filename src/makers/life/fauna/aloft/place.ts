@@ -1,5 +1,5 @@
 import { type Air, heat, rho, lift, live, larder, floatRadius, warming, heaviest, light, scaleHeight, fly } from './air.ts';
-import { exp, log, pow } from '../../../../core/math/det.ts';
+import { exp, pow } from '../../../../core/math/det.ts';
 import { rnd } from './maker.ts';
 export type Way = 'haze' | 'great float' | 'gas float' | 'swimmer' | 'flier' | 'guest';
 type Metres = number;
@@ -48,4 +48,3 @@ export function herds(
 }
 // source: ESTIMATE, 1-3% pigment, 40 m2/g at 0.44 um
 export const bloomDepth = (gm2: number, share = .015, m2g = 40): number => gm2 * share * m2g;
-export { log };

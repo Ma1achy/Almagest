@@ -2,7 +2,7 @@ import { NearField } from '../../../../../../../src/makers/cosmos/galaxy/subsyst
 import { fieldInput } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/near/population';
 import { componentSamples } from '../../scene/stellar/samples';
 import { MEASURED as PRESETS } from '../../../../../helpers/presets';
-import { BAR_Q, barShape } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/bar';
+import { BAR_Q, barShape } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/bar.twin';
 import { points } from '../../../../../../../src/engine/render/drawn/placement/anchors';
 import { SCENE_RD } from '../../../../../../../src/core/physics/dynamics/units';
 import { galaxyLight } from '../../scene/light';

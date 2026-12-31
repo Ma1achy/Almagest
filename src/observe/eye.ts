@@ -1,4 +1,4 @@
-import { ARCSEC, ARCSEC2_PER_SR, clamp, dex, log10 } from './light';
+import { clamp, dex, log10 } from './light';
 
 // source: Schaefer 1990
 export const eyeLimit = (mu: number) => 7.93 - 5 * log10(dex(4.316 - mu / 5) + 1);
@@ -19,4 +19,3 @@ export function seesStar(mu: number, v: number): { sight: Sight; times: number }
   const times = dex(.4 * (eyeLimit(mu) - v));
   return { sight: times > 3 ? 'plain' : times > 1 ? 'faint' : 'not seen', times };
 }
-export { ARCSEC, ARCSEC2_PER_SR };

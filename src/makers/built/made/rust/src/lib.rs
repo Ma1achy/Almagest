@@ -10,6 +10,7 @@ pub mod files;
 pub mod fume;
 pub mod less;
 mod request;
+mod rest;
 pub mod sea;
 pub mod base {
     #[path = "balloons/bag.rs"] pub mod bag;

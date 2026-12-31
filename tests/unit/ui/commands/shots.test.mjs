@@ -9,12 +9,12 @@ it('dispatches recorded weather flights and reports underground and unresolved s
     run(ask) {
       calls.push({ flags, ask });
       if (ask.name === 'frame') return { numbers: { patches: 2, things: 0 }, chosen: { ground: 2 }, late: 1, errors: [] };
-      return { address: ask.args[0], moment: String(ask.flags.at), clearanceM: ask.flags.at === '67590' ? 400 : -1 };
+      return { address: ask.args[0], moment: String(ask.flags.at), clearanceM: flags.seed === '1' ? 400 : -1 };
     },
     close() { closed++; },
   }));
-  expect(closed).toBe(1);
-  expect(calls[0]).toMatchObject({ flags: { seed: '11' }, ask: { name: 'go', flags: { arrive: true, spot: '-30,9.966', height: '400', lens: '64', at: '67590' } } });
+  expect(closed).toBe(2);
+  expect(calls[0]).toMatchObject({ flags: { seed: '1' }, ask: { name: 'go', flags: { arrive: true, spot: '-2.9463,27.6171', height: '400', lens: '42.68', at: '43200' } } });
   expect(result.rows).toEqual(expect.arrayContaining([
     expect.objectContaining({ name: 'storm-day', state: 'checked', clearanceM: 400, picture: { chosen: { ground: 2 }, patches: 2, things: 0, late: 1, errors: [] } }),
     expect.objectContaining({ name: 'ridge-fog', state: 'failed', clearanceM: -1 }),
@@ -41,5 +41,5 @@ it('flies the same recorded eye for a named visit and a capture, with explicit s
   expect(shotFlags(shot)).toEqual(shotFlight(shot).flags);
   const flags = shotFlags(shot, { ticks: '9', lens: '45' });
   expect(flags).not.toHaveProperty('at');
-  expect(flags).toMatchObject({ ticks: '9', lens: '45', spot: '-30,9.966', aim: '0,16', height: '400' });
+  expect(flags).toMatchObject({ ticks: '9', lens: '45', spot: '-2.9463,27.6171', aim: '190,16', height: '400' });
 });

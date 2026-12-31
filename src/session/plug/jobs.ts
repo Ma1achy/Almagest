@@ -9,6 +9,9 @@ export interface JobFault { readonly kind: 'not-loaded'; readonly system: string
 
 const jobPlug = (plug: Plug): JobPlug | undefined => typeof plug.jobs === 'object' ? plug.jobs : undefined;
 
+export const giverOf = (list: readonly Plug[], source: string) => list.find(p => p.jobs && (source === p.id || source.startsWith(p.id + '/')))
+  ?? list.find(p => jobPlug(p)?.fallback);
+
 export function pluggedJobs(list: readonly Plug[] = plugs) {
   const all = list === plugs ? plugs : [...list, ...plugs.filter(p => !list.some(item => item.id === p.id))];
   const held = new Map<string, Promise<Result<Run, JobFault>>>();
@@ -20,8 +23,7 @@ export function pluggedJobs(list: readonly Plug[] = plugs) {
     return run;
   }
   return (source: string, job?: string): Promise<Result<Run, JobFault>> | undefined => {
-    const plug = list.find(p => p.jobs && (source === p.id || source.startsWith(p.id + '/')))
-      ?? list.find(p => jobPlug(p)?.fallback);
+    const plug = giverOf(list, source);
     if (!plug) return;
     const eager = jobPlug(plug)?.eager;
     const group: 'eager' | 'rest' | undefined = eager ? (job !== undefined && eager.includes(job) ? 'eager' : 'rest') : undefined;

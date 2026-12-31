@@ -104,7 +104,7 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
       if (!told || isPainted && !page.soils) continue;
       if (!isPainted) { tone[k] = toneCode(word, parts, sent, bright); continue; }
       let painted = 0;
-      for (let c = 0; c < 3; c++) painted += (page.share[4 * k + c]! / 255) ** 2;
+      for (let c = 0; c < 3; c++) painted += whole(page.share[4 * k + c]! / 255, 2);
       const soils = lightTold(word, sent);
       tone[k] = toneOver(soils > 0 ? painted / soils : 1);
     }

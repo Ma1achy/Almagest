@@ -5,7 +5,9 @@ var<private> gal_opened: u32;
 fn galaxyBegin() {
   gal_opened = 0u;
   gal_noise_reads = 0u;
-  gal_share = select(0.5, 1.0, compose_cfg.round == 0u);
+  let first = compose_cfg.round == 0u;
+  gal_share = select(0.5, 1.0, first);
+  gal_read_share = select(GAL_READ_SHARE, GAL_FIRST_READ_SHARE, first);
   neb_none();
 }
 
