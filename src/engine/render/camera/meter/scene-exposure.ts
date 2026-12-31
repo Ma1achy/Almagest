@@ -27,10 +27,10 @@ function shineOf(scene: BodyScene, bands: Bands): [number, number, number] | nul
   return [0, 1, 2].map(c => SHINE_ROOM * bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(hottest, um, bands.z), 0)) as [number, number, number];
 }
 // source: OURS, fitted to the originals: the face of the Sun is developed brighter than a deck of 1200 K, as in stars-close approach-3 beside stars-look-3 brown
-const SHINE_KEY = { from: 1e3 as CandelaPerM2, power: 1 / 30 };
+const SHINE_KEY = { from: 1e3 as CandelaPerM2, power: 1 / 40 };
 const shineKey = (scene: BodyScene) => Math.max(1, luminance(Math.max(...scene.spheres.filter(shines).map(({ temperatureK }) => temperatureK))) / SHINE_KEY.from) ** SHINE_KEY.power;
-// source: cloud/disc-volume-4 disc-volume/shots.py TONES and develop.py `high`: the brightest hundredth of the light stands so many times over white, and blazing parts burn out, as in a photograph of a fire; their curve gives white as much as this film gives 0.9 of its key
-const FIRE = { share: .99, over: { thin: 8, opaque: 8, thick: 2.3 }, key: .9 } as const;
+// source: cloud/disc-volume-4 disc-volume/shots.py TONES and develop.py `high`: the brightest hundredth of the light stands so many times over white, and blazing parts burn out, as in a photograph of a fire; their curve gives white as much as this film gives 1.5 of its key
+const FIRE = { share: .99, over: { thin: 8, opaque: 8, thick: 2.3 }, key: 1.5 } as const;
 const fireIn = (scene: BodyScene) => scene.spheres.find(({ hole }) => hole)?.hole?.disc.state;
 const starWhite = (scene: BodyScene, bands: Bands) => { const card = cardOf(scene, bands); return card && card.every(x => x > 0) ? { card } : null; };
 export const seenIn = (scene: BodyScene): LookId | undefined => scene.seenIn ?? (scene.spheres.some(s => s.albedo !== undefined) && !scene.spheres.some(s => s.hole) ? 'world' : undefined);

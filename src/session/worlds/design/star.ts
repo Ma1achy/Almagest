@@ -19,7 +19,6 @@ interface StarDesign {
   readonly name: string;
   readonly of: Made & { readonly seed?: number };
   readonly in: Ruler;
-  /** The parts of the eye are up, along and across the largest pair of spots, not along the axes of the star. */
   readonly over?: 'spots';
   readonly eye: Vector3;
   readonly at?: Vector3;

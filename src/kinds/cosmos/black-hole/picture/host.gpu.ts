@@ -6,7 +6,7 @@ import { cameraFocalPx } from '../../../../engine/render/camera/flight/state';
 import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
 import type { Lease } from '../../../../engine/render/gpu/lease.gpu';
 import { compiled, computePipeline, type PipelineFault } from '../../../../engine/render/gpu/pipelines.gpu';
-import { BandClock, bandWork, type Round } from '../../../../engine/render/light/band-clock.gpu';
+import { BandClock, cellsOf, columnsOf, PARTS, workOn, type Round } from '../../../../engine/render/light/band-clock.gpu';
 import { mergeHitGrid, sameSight, type GridSight } from '../../../../engine/render/light/hit-grids';
 import { HEATS, planckRows } from '../../../../engine/render/light/lens/sky/planck-rows';
 import { bandRadiance } from '../../../../engine/render/light/planck-table';
@@ -48,7 +48,7 @@ const rgb = ([r, g, b]: Vector3) => ({ r, g, b });
 interface Pipes { readonly march: GPUComputePipeline; readonly hits: GPUComputePipeline }
 interface Made { readonly key: string; readonly tables: DiscTables; readonly rows: GPUBuffer }
 interface Chosen { readonly hole: SeenHole; readonly sight: Sight; readonly centreM: Vector3 }
-interface Job { readonly key: string; readonly sight: GridSight; readonly address: string; readonly strip: Float32Array; readonly wide: number; readonly high: number; readonly body: Round; readonly paths: Readonly<Record<number, Bound>>; readonly hits: Readonly<Record<number, Bound>>; row: number }
+interface Job { readonly key: string; readonly sight: GridSight; readonly address: string; readonly strip: Float32Array; readonly wide: number; readonly high: number; readonly body: Round; readonly paths: Readonly<Record<number, Bound>>; readonly hits: Readonly<Record<number, Bound>>; cell: number }
 type Bound = GPUBuffer | GPUBindingResource;
 
 export const openHoles = ({ device }: Lease): Promise<Host<FlatFrame>> => Promise.resolve(new HolePicture(device));
@@ -181,8 +181,10 @@ class HolePicture implements Host<FlatFrame> {
     if (this.computed?.key === key && sameSight(this.computed.sight, sightNow)) { this.job = undefined; return true; }
     if (this.mapping || !this.clock.free) return false;
     const ran = attempt(() => {
-      if (!this.job || this.job.key !== key || !sameSight(this.job.sight, sightNow))
-        this.job = { key, sight: sightNow, address: hole.address, row: 0, ...this.lay(made, chosen, window, channels.value, { width, height, focalPx, r, unitM, fed }) };
+      if (!this.job || this.job.key !== key || !sameSight(this.job.sight, sightNow)) {
+        this.clock.begin();
+        this.job = { key, sight: sightNow, address: hole.address, cell: 0, ...this.lay(made, chosen, window, channels.value, { width, height, focalPx, r, unitM, fed }) };
+      }
       this.advance(this.job, pipes.value);
     }, cause => ({ kind: 'gpu', cause } as const));
     if (!ran.ok) { this.job = undefined; return this.fault(frame, 'A black hole could not be drawn. ' + String(ran.error.cause)); }
@@ -221,17 +223,17 @@ class HolePicture implements Host<FlatFrame> {
     const size = this.filled('Hole hit size', HitRows.write({ size: { width, height, slot: 1 }, wm2: rgb(channels.wm2PerNmgy as Vector3) }), UNIFORM);
     const hits = this.buffer('Hole hits', width * height * HIT_BYTES, STORAGE | GPUBufferUsage.COPY_SRC);
     this.buffer('Hole hits read', width * height * HIT_BYTES, GPUBufferUsage.MAP_READ);
-    return { strip: view, wide, high, body: { rowPx: (height / 2 - centreM[1] / -centreM[2] * focalPx - window.y) / texel, reachPx: reachRg(hole.disc) / r * focalPx / texel }, hits: { 0: size, 1: hits, 20: place, 21: this.seen.createView() },
+    return { strip: view, wide, high, body: { columnPx: (width / 2 + centreM[0] / -centreM[2] * focalPx - window.x) / texel, rowPx: (height / 2 - centreM[1] / -centreM[2] * focalPx - window.y) / texel, reachPx: reachRg(hole.disc) / r * focalPx / texel }, hits: { 0: size, 1: hits, 20: place, 21: this.seen.createView() },
       paths: { 0: made.rows, 1: this.unread.gas, 2: this.unread.gas, 3: this.unread.sampler, 4: table, 5: swept, 6: this.buffer('Hole strip', view.byteLength, UNIFORM), 7: this.seen.createView(), 10: heats, 11: ages } };
   }
 
   private advance(job: Job, pipes: Pipes): void {
-    const { device, clock } = this, { width, height } = job.sight, all = Math.ceil(job.high / BAND_ROWS), { bands, work } = clock.next(job.row, all, band => bandWork((band + .5) * BAND_ROWS, job.wide, [job.body])), ends = job.row + bands >= all;
+    const { device, clock } = this, { width, height } = job.sight, all = Math.ceil(job.high / BAND_ROWS), piece = clock.next(job.cell, all, workOn([job.body], job.wide, BAND_ROWS)), columns = columnsOf(piece, Math.ceil(job.wide / 8)), next = job.cell + cellsOf(piece), ends = next >= all * PARTS;
     const strip = job.strip.slice();
-    new Uint32Array(strip.buffer)[ViewRows.float('step', 'first')] = job.row * BAND_ROWS;
+    new Uint32Array(strip.buffer)[ViewRows.float('step', 'first')] = piece.band * BAND_ROWS | columns.first * 8 << 16;
     device.queue.writeBuffer(this.held.get('Hole strip')!, 0, strip as Float32Array<ArrayBuffer>);
-    clock.send('Black hole', work, (encoder, stamps) => {
-      this.run(encoder, pipes.march, 'Hole march', job.paths, [Math.ceil(job.wide / 8), bands, 1], stamps);
+    clock.send('Black hole', piece.work, (encoder, stamps) => {
+      this.run(encoder, pipes.march, 'Hole march', job.paths, [columns.count, piece.bands, 1], stamps);
       if (!ends) return;
       this.run(encoder, pipes.hits, 'Hole hits', job.hits, [Math.ceil(width / 8), Math.ceil(height / 8), 1]);
       encoder.copyBufferToBuffer(this.held.get('Hole hits')!, 0, this.held.get('Hole hits read')!, 0, width * height * HIT_BYTES);
@@ -239,7 +241,7 @@ class HolePicture implements Host<FlatFrame> {
       if (clock.runsOn && this.job === job && !this.gone) this.advance(job, pipes);
       else this.wake?.();
     });
-    job.row += bands;
+    job.cell = next;
     if (!ends) return;
     this.job = undefined;
     this.computed = { key: job.key, sight: job.sight };

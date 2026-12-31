@@ -28,7 +28,7 @@ export class Follow {
   private before?: string;
   run = 0;
 
-  /** A processor draws a frame in seconds: there it follows as far as that time asks, or no picture would ever settle. */
+  // source: OURS, a processor draws a frame in seconds, and follows as far as that time asks
   constructor(private readonly longestStepS: Seconds = LONGEST_STEP_S) {}
 
   at(viewerS: Seconds, eye: string): void {

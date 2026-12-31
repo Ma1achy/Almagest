@@ -1,30 +1,40 @@
 import { expect, it } from 'vitest';
-import { bandsIn, bandWork, workAfter } from '../../../../../src/engine/render/light/band-clock.gpu';
+import { cellsOf, columnsOf, Pace, PARTS, pieceAt, workOn, type CellWork } from '../../../../../src/engine/render/light/band-clock.gpu';
 
 const ROWS = 270, BAND = 8, ALL = Math.ceil(ROWS / BAND), AIM_MS = 20;
 
-function flown(ms: (band: number) => number, work: (band: number) => number) {
-  const each: number[] = [];
-  for (let first = 0, room = 1, round = 0; round < 3;) {
-    const sent = bandsIn(first, ALL, room, work);
-    const took = Array.from({ length: sent.bands }, (_, i) => ms(first + i)).reduce((a, b) => a + b, 0);
+function flown(msOfCell: (band: number, part: number) => number, work: CellWork, start = 1) {
+  const each: number[] = [], pace = new Pace(AIM_MS);
+  pace.room = start;
+  for (let cell = 0, round = 0; round < 3;) {
+    const piece = pieceAt(cell, ALL, pace.room, work), cells = cellsOf(piece);
+    const took = Array.from({ length: cells }, (_, i) => msOfCell(Math.floor((cell + i) / PARTS), (cell + i) % PARTS)).reduce((a, b) => a + b, 0);
     each.push(took);
-    room = workAfter(sent.work, took, AIM_MS);
-    first += sent.bands;
-    if (first >= ALL) { first = 0; round++; }
+    pace.told(piece.work, took);
+    cell += cells;
+    if (cell >= ALL * PARTS) { cell = 0; round++; }
   }
   return each;
 }
+const star = { rowPx: 135, columnPx: 240, reachPx: 90 }, cost = workOn([star], 480, BAND);
+const lit = (band: number, part: number) => Math.hypot((band + .5) * BAND - star.rowPx, (part + .5) * 30 - 240) < star.reachPx;
 
-it('never sends a stall of work when the empty sky ends and a dear star begins', () => {
-  const star = { rowPx: 135, reachPx: 90 }, cost = (band: number) => bandWork((band + .5) * BAND, 480, [star]);
-  const dear = (band: number) => .05 + 25 * Math.max(0, cost(band) - .02);
-  expect(Math.max(...flown(dear, cost))).toBeLessThan(60);
-  expect(Math.max(...flown(dear, () => 1)), 'the planted fault: every band counted alike').toBeGreaterThan(60);
+it('never sends more than twice the aim, whether the sky ends or a view begins', () => {
+  expect(Math.max(...flown((band, part) => lit(band, part) ? 6 : .003, cost))).toBeLessThan(40);
+  expect(Math.max(...flown(() => 6, () => 1))).toBeLessThan(40);
+  expect(Math.max(...flown((band, part) => lit(band, part) ? 6 : .003, () => 1, PARTS)), 'the planted fault: a whole band first, and all of them alike').toBeGreaterThan(40);
 });
 
 it('fills the aim with cheap work', () => {
-  const each = flown(() => 1.4, () => 1);
+  const each = flown(() => 1.4 / PARTS, () => 1);
   expect(Math.max(...each)).toBeLessThanOrEqual(AIM_MS + 1);
-  expect(each.length).toBeLessThan(14);
+  expect(each.length).toBeLessThan(28);
+});
+
+it('covers each column of the picture once', () => {
+  for (const groups of [5, 60, 121]) {
+    const each = Array.from({ length: PARTS }, (_, part) => columnsOf({ band: 0, bands: 1, part, parts: 1, work: 0 }, groups));
+    expect(each.reduce((sum, { count }) => sum + count, 0)).toBe(groups);
+    each.forEach(({ first }, i) => { expect(first).toBe(i ? each[i - 1]!.first + each[i - 1]!.count : 0); });
+  }
 });

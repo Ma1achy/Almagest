@@ -3,6 +3,7 @@ import { draw } from '../../../core/random/chain';
 import { broken } from '../../../core/result';
 import { designedGiant, giantDesignNames } from './giants';
 import { designedGround, groundDesignNames } from './ground';
+import { designedPetrova, petrovaDesignNames } from './petrova';
 import { designedStar, starDesignNames } from './star';
 import { galaxySeed, starPlace } from '../../../universe/address';
 import { placeKey, starPart } from '../../../universe/address/place-key';
@@ -12,7 +13,7 @@ import { webCentreMpc, webRadiusMpc } from '../../flight/web';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 
 const designs = new Map<string, Design>();
-export const designNames = [...groundDesignNames, ...giantDesignNames, ...starDesignNames];
+export const designNames = [...groundDesignNames, ...giantDesignNames, ...starDesignNames, ...petrovaDesignNames];
 // source: ESTIMATE, in distances of the Sun from the middle of its galaxy, the quiet disc outside the bright inner arms
 const QUIET = [1, 1.3] as const;
 
@@ -32,7 +33,7 @@ interface Shown { readonly name: string; readonly seed: number; readonly body: s
 
 function made(name: string): Shown | undefined {
   const planet = designedGround(name) ?? designedGiant(name);
-  if (!planet) return designedStar(name);
+  if (!planet) return designedStar(name) ?? designedPetrova(name);
   const { scene } = planet;
   const world = scene.spheres.find(sphere => sphere.groundDesign && sphere.land || sphere.planet?.giant);
   const seed = world?.land?.seed ?? world?.planet?.seed;

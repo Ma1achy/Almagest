@@ -14,6 +14,7 @@ import { PETROVA_FILTER, type LineFilter, type PetrovaEye, type PetrovaScene } f
 import type { ArcMagneticField, Vec3 } from '../../../makers/life/star-life/growth/surface-noise';
 import { PcgGenerator } from '../../../makers/life/star-life/random';
 import type { StarHost } from '../../../makers/life/star-life/spread/host';
+import type { StarLived } from '../../simulate/worlds/scene';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 
 export { seededStarArcField };
@@ -66,6 +67,15 @@ export interface PetrovaSystemRecord {
   readonly lineFilter: LineFilter;
   readonly strandCount: number;
   readonly veilsEnabled: boolean;
+}
+
+const lived = new WeakMap<StarLived['face'], PetrovaSystemRecord>();
+export function recordOfLived(address: string, { face, host, epoch, orbitAngleAtEpochRad }: StarLived): PetrovaSystemRecord | undefined {
+  const held = lived.get(face);
+  if (held?.address === address) return held;
+  const made = systemRecordFromHost({ address, host, face, epoch, orbitAngleAtEpochRad });
+  if (made.ok) lived.set(face, made.value);
+  return made.ok ? made.value : undefined;
 }
 
 export interface SystemCameraFrame {

@@ -11,7 +11,7 @@ import type { LightScene, SurfaceHitGrid } from '../../../../engine/render/pictu
 import { sight } from '../../../../engine/render/picture/projection';
 import type { BodySpace } from '../../../../engine/render/volume/scene/bodies';
 import { PIECES_A_PASS, ThreadRows } from '../corona/threads/rows';
-import { BandClock, bandWork, type Round } from '../../../../engine/render/light/band-clock.gpu';
+import { BandClock, cellsOf, columnsOf, PARTS, workOn, type Round } from '../../../../engine/render/light/band-clock.gpu';
 import { mergeHitGrid, sameSight, type GridSight } from '../../../../engine/render/light/hit-grids';
 import { StarTableCache } from './cache';
 import {
@@ -154,11 +154,11 @@ function sightOf({ headers, starCount, width, height, focalPx }: PackedStars): G
   return { width, height, focalPx, ways: slots.flatMap(row => [0, 12, 16, 20].flatMap(at => [...row.subarray(at, at + 3)])), distancesM: slots.map(row => row[3]!) };
 }
 
-interface Job { readonly key: string; readonly sight: GridSight; readonly packed: PackedStars; readonly addresses: readonly string[]; readonly bodies: readonly Round[]; stage: number; round: number; band: number }
-function roundsOf({ headers, starCount, height, focalPx }: PackedStars): Round[] {
+interface Job { readonly key: string; readonly sight: GridSight; readonly packed: PackedStars; readonly addresses: readonly string[]; readonly bodies: readonly Round[]; stage: number; round: number; cell: number }
+function roundsOf({ headers, starCount, width, height, focalPx }: PackedStars): Round[] {
   return Array.from({ length: starCount }, (_, slot) => {
     const row = headers.subarray(slot * STAR_HEADER_VEC4S * 4);
-    return { rowPx: height / 2 - row[24]! * focalPx, reachPx: Math.max(1, row[19]!) * row[5]! };
+    return { rowPx: height / 2 - row[24]! * focalPx, columnPx: width / 2 + row[23]! * focalPx, reachPx: Math.max(1, row[19]!) * row[5]! };
   });
 }
 
@@ -571,8 +571,9 @@ class StarPictureHost implements Host<FlatFrame> {
 
     const ran = attempt(() => {
       if (this.job?.key !== key) {
-        this.job = { key, sight: sightNow, packed: packed.value, addresses: inputs.map(item => item.record.address), bodies: roundsOf(packed.value), stage: 0, round: 0, band: 0 };
+        this.job = { key, sight: sightNow, packed: packed.value, addresses: inputs.map(item => item.record.address), bodies: roundsOf(packed.value), stage: 0, round: 0, cell: 0 };
         this.lay(packed.value, hitsBytes);
+        this.clock.begin();
         this.lastWidth = camera.width;
         this.lastHeight = camera.height;
         this.lastWb = daylightWhiteBalance(channels.value);
@@ -597,11 +598,11 @@ class StarPictureHost implements Host<FlatFrame> {
   }
 
   private advance(job: Job, pipes: StarPipelines, compose: GPUComputePipeline, hitsBytes: number): void {
-    const { device, clock } = this, { packed } = job, rounds = stagesOf(packed)[job.stage]!, all = Math.ceil(packed.height / BAND_ROWS), { bands, work } = clock.next(job.band, all, band => bandWork((band + .5) * BAND_ROWS, packed.width, job.bodies));
-    device.queue.writeBuffer(this.uniformBuf!, 0, starComposeUniformWords(packed, { round: job.round, rounds, firstRow: job.band * BAND_ROWS }));
-    const opens = !job.stage && !job.round && !job.band, endsRound = job.band + bands >= all, shows = endsRound && job.round + 1 === rounds;
+    const { device, clock } = this, { packed } = job, rounds = stagesOf(packed)[job.stage]!, all = Math.ceil(packed.height / BAND_ROWS), piece = clock.next(job.cell, all, workOn(job.bodies, packed.width, BAND_ROWS)), columns = columnsOf(piece, Math.ceil(packed.width / 8)), next = job.cell + cellsOf(piece);
+    device.queue.writeBuffer(this.uniformBuf!, 0, starComposeUniformWords(packed, { round: job.round, rounds, firstRow: piece.band * BAND_ROWS, firstColumn: columns.first * 8 }));
+    const opens = !job.stage && !job.round && !job.cell, endsRound = next >= all * PARTS, shows = endsRound && job.round + 1 === rounds;
     if (shows) this.readbackBuf = this.ensureBuffer(this.readbackBuf, hitsBytes, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, 'Star hits readback');
-    clock.send('Star picture compute', work, (encoder, stamps) => {
+    clock.send('Star picture compute', piece.work, (encoder, stamps) => {
       if (opens) {
         this.encodeNetBuild(encoder, pipes, packed);
         this.encodeThreads(encoder, pipes, packed);
@@ -620,14 +621,14 @@ class StarPictureHost implements Host<FlatFrame> {
           { binding: 6, resource: { buffer: this.hitsBuf! } },
         ],
       }));
-      pass.dispatchWorkgroups(Math.ceil(packed.width / 8), bands * BAND_ROWS / 8);
+      pass.dispatchWorkgroups(columns.count, piece.bands * BAND_ROWS / 8);
       pass.end();
       if (shows) encoder.copyBufferToBuffer(this.hitsBuf!, 0, this.readbackBuf!, 0, hitsBytes);
     }, () => {
       if (clock.runsOn && this.job === job && !this.mapping && !this.destroyed) this.advance(job, pipes, compose, hitsBytes);
       else this.wakeCallback?.();
     });
-    job.band = endsRound ? 0 : job.band + bands;
+    job.cell = endsRound ? 0 : next;
     if (endsRound) job.round = shows ? 0 : job.round + 1;
     if (shows) this.readBack(job, ++job.stage === stagesOf(packed).length);
   }

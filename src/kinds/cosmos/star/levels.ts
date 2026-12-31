@@ -122,7 +122,7 @@ export function starWorld(host?: WorldHost): OpenWorld {
     },
     children: () => [],
     flat({ sphere, companion, frame, pictureAddress, galaxyAddress, moment }, _, out) {
-      const starLife = starLifeFor(pictureAddress, moment);
+      const starLife = sphere.life ? imaginedEnabled ? sphere.life.face : undefined : starLifeFor(pictureAddress, moment);
       const record = starRecordFromSphere(sphere, pictureAddress, galaxyAddress, moment, { companion, starLife, preserveCepheidBeat: true });
       const space: StarSpace = out.spaces[out.space(frame)]!;
       (space.stars ??= []).push(record);
