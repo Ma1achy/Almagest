@@ -10,8 +10,10 @@ import { PIECE_ROW, ROUND, ROW, bandOf, fixedOf, roundWords, spotValues, type Ma
 import { lineAt, site } from '../../../engine/simulate/nods/stand';
 import { standing } from '../../../core/physics/frames/stand';
 
-export const CELLS = [10, 25, 60, 150, 400, 1000, 0] as const, FINEST = 6000;
-const offOf = (t: MadeThing, l: number) => t.sizeM * t.spanM / (CELLS[l] || FINEST);
+export const CELLS = [2.5, 5, 10, 25, 60, 150, 400, 1000, 0] as const, FINEST = 6000, SOLID_CELLS = 1000;
+// source: a point set down at the middle of its cube has moved half a side of it, root mean square, sqrt(3 / 12)
+const MOVED = 0.5;
+const offOf = (t: MadeThing, l: number) => MOVED * t.sizeM * t.spanM / (CELLS[l] || FINEST);
 const keys = new Map<string, object>(), ofRun = (t: MadeThing) => { const k = `${t.line}|${t.run.shape}|${t.run.from}`; return keys.get(k) ?? keys.set(k, { line: t.line, shape: t.run.shape, from: t.run.from, to: t.run.to, spanM: t.spanM, ...t.run.shape === ROUND && { low: t.run.low, high: t.run.high } }).get(k)!; };
 interface Asked { line: string; shape: number; from: number; to: number; spanM: number; low?: Vector3; high?: Vector3 }
 const run = (l: number) => (q: Asked) => { const words = q.shape === ROUND ? roundWords(q.low!, q.high!) : trianglesOf(q.line, q, CELLS[l] ? q.spanM / CELLS[l]! : 0), n = words.length / TRIANGLE; return { index: Uint32Array.from({ length: 3 * n }, (_, i) => i), words }; };
@@ -80,7 +82,7 @@ export const madeThing = worldKind({
   solid: {
     estimateMs: 2500, keep: MADE_MAKER, of: (t: MadeThing) => t.turns || t.run.shape === ROUND ? null : ofRun(t), at: ({ axes: [x, y, z], at: o }: Spot) => ({ rows: [0, 1, 2].flatMap(i => [x[i]!, y[i]!, z[i]!, o[i]!]) }),
     faces: (q: Asked) => {
-      const v = trianglesOf(q.line, q, q.to - q.from > 2e5 ? q.spanM / CELLS[5] : 0), f = new Float32Array(v.buffer, v.byteOffset, v.length), n = Math.floor(v.length / TRIANGLE), p = new Float32Array(9 * n);
+      const v = trianglesOf(q.line, q, q.to - q.from > 2e5 ? q.spanM / SOLID_CELLS : 0), f = new Float32Array(v.buffer, v.byteOffset, v.length), n = Math.floor(v.length / TRIANGLE), p = new Float32Array(9 * n);
       for (let i = 0; i < n; i++) p.set(f.subarray(TRIANGLE * i, TRIANGLE * i + 9), 9 * i);
       return { p, f: Uint32Array.from({ length: 3 * n }, (_, i) => i) };
     },
