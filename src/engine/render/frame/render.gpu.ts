@@ -21,6 +21,8 @@ import type { FlatFrame, Hosts } from './hosts';
 import { ownerBytes } from '../../run/memory/owner-bytes';
 import { jobTimes } from '../../run/jobs/crew';
 import { showFrame } from './show';
+import { PiecesFirst } from './pieces-first';
+import { drawsByProcessor } from '../gpu/processor';
 import type { FrameReading } from '../level/world';
 import type { Moment } from '../../../universe/time/clock';
 import type { GpuContext } from '../gpu/context.gpu';
@@ -96,6 +98,7 @@ export class BareRenderer {
     if (!this.closed && this.host.offscreen) this.onFree?.();
   };
   onFree?: () => void;
+  private readonly piecesFirst?: PiecesFirst;
   private readonly intervals = new Float64Array(100);
   private previous = 0;
   private sample = 0;
@@ -126,6 +129,7 @@ export class BareRenderer {
     private readonly hosts: Pick<Hosts<FlatFrame>, 'prepare' | 'draw' | 'readings'>) {
     host.onPicture = () => this.gpu.onOpticsReady?.();
     host.onStir = () => this.gpu.onOpticsReady?.(true);
+    if (drawsByProcessor(gpu.lease?.device.adapterInfo)) this.piecesFirst = new PiecesFirst();
     this.telemetry.hasTimestampQuery = !!host.time;
     if (gpu.population) gpu.population.onChange = () => gpu.onOpticsReady?.();
   }
@@ -367,7 +371,8 @@ export class BareRenderer {
     this.countLate(false);
     telemetry.stands = shown;
     telemetry.held = !shown;
-    if (answer && !left && (frames.scene.kind !== 'universe' || !this.host.lightMode || this.scene.webLight?.count)) {
+    const waits = !force && !!this.piecesFirst?.holds(answer?.late ?? 0, start);
+    if (answer && !left && !waits && (frames.scene.kind !== 'universe' || !this.host.lightMode || this.scene.webLight?.count)) {
       const done = this.draw(this.scene, camera, frames, force || !!this.onFree, start, answer.reading, !numbers.late, behind);
       if (done && !answer.coarse) this.startup.detailMs ||= profileMs() - this.started;
     }
@@ -414,8 +419,9 @@ export class BareRenderer {
     }
     const done = this.gpu.lease!.device.queue.onSubmittedWorkDone();
     this.pending++;
+    this.piecesFirst?.begin(profileMs());
     if (behind) this.pendingBehind++;
-    const finished = () => { if (behind) this.pendingBehind--; this.finished(); };
+    const finished = () => { this.piecesFirst?.end(profileMs()); if (behind) this.pendingBehind--; this.finished(); };
     void done.then(finished, finished);
     this.gpu.submitted(done, true, whole && !this.host.picture.waiting && !this.host.lightWaiting);
     return done;
