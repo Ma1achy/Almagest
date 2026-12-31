@@ -2,6 +2,7 @@ import lattice from '../../../core/random/lattice.wgsl?raw';
 import rayWork from '../../../core/math/integration/ray-work.wgsl?raw';
 import phase from '../shaders/phase.wgsl?raw';
 import srgb from '../shaders/srgb.wgsl?raw';
+import apart from '../gpu/apart.wgsl?raw';
 import bin from './bin.wgsl?raw';
 import compose from './compose.wgsl?raw';
 import expose from './expose.wgsl?raw';
@@ -18,6 +19,7 @@ import { WEB_POINT_FLAG } from './contract';
 import type { Space, VolumeShaderPart } from './contract';
 import { DEFAULT_METER, NEUTRAL_FILM, filmCurveWords, type Exposure, type NeutralFilmRecord } from './camera';
 import type { Channels } from './bands';
+import { throughCones } from '../../../core/physics/light/filters/cones';
 import { lookMatrix, SUNLIGHT } from '../camera/graph/looks';
 import { rayReading, type LightMode } from './mode';
 import { MAX_BODY_SPACES, METER_BLOCK_PX } from './work-bounds';
@@ -30,7 +32,7 @@ const webCode = (primitives: string) => [
   webSpectrum.replaceAll('web_primitives', primitives),
 ].join('\n');
 
-export const binCode = () => [webCode('bin_prims'), bin].join('\n');
+export const binCode = () => [apart, webCode('bin_prims'), bin].join('\n');
 export const reprojectCode = () => [srgb, radiance, history, reproject].join('\n');
 export const resolveCode = () => [srgb, radiance, history, resolve].join('\n');
 export const exposeCode = () => [srgb, radiance, expose].join('\n');
@@ -52,8 +54,9 @@ export const bodySpaces = (parts: readonly VolumeShaderPart[], held: readonly { 
 export function composeCode(volumeParts: readonly VolumeShaderPart[] = [], space: Space = 'deep'): string {
   const cases = (call: (part: VolumeShaderPart) => string) =>
     volumeParts.map(part => `  if (hookId == ${part.hookId}u) { return ${call(part)}; }`).join('\n');
-  return [phase, lattice, rayWork, webCode('prim_data'), radiance, compose]
+  return [apart, phase, lattice, rayWork, webCode('prim_data'), radiance, compose]
     .join('\n')
+    .replace(/\/\/ #only (deep|body)\n([\s\S]*?)\/\/ #only end\n/g, (_, where: string, own: string) => where === space ? own : '')
     .replace('// #place volume_functions', () => [...new Set(volumeParts.flatMap(part => part.modules))].filter(code => code !== lattice && code !== rayWork).join('\n'))
     .replace('// #place space', () => `const IN_BODY_SPACE: bool = ${space === 'body'};`)
     .replace('  // #place volume_here', () => volumeParts.map(part => `  if (hookId == ${part.hookId}u) { return true; }`).join('\n'))
@@ -73,7 +76,7 @@ const PLAIN_RGB: ScreenColourMatrix = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 // source: CIE 1931 colour of three cone channels, at the white of sunlight
 export function screenColourMatrix({ bands, wm2PerNmgy }: Channels): ScreenColourMatrix {
-  if (!bands.filters) return PLAIN_RGB;
+  if (!throughCones(bands)) return PLAIN_RGB;
   const mean = (wm2PerNmgy[0] + wm2PerNmgy[1] + wm2PerNmgy[2]) / 3;
   return lookMatrix(SUNLIGHT).map(row => row.map((v, c) => v * mean / wm2PerNmgy[c]!));
 }

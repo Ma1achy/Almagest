@@ -1,7 +1,6 @@
 import { len } from '../../../../../core/math/vec';
 import { convert } from '../../../../../core/physics/frames/coordinates';
-import { attemptAsync } from '../../../../../core/result';
-import { heard } from '../../../../../core/workers/spawn';
+import { attemptAsync, succeeded } from '../../../../../core/result';
 import type { OpenWorld, WorldHost } from '../../../../../engine/render/level/open-world';
 import type { GroundBody } from '../../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../../engine/render/level/world';
@@ -10,19 +9,23 @@ import type { AirColumnBlock, AirSpace } from '../../../../../engine/render/volu
 import type { VolumeBlock } from '../../../../../engine/render/picture/volume-store';
 import { localEastNorth } from '../../../../../makers/land/weather/math';
 import { hasWorkers, work } from '../../../../../engine/run/jobs/index';
-import { jobKey } from '../../../../../engine/run/jobs/queue';
-import { written } from '../../../../../universe/time/clock';
-import { sayFault, type Answer, type AnswerFault, type PlaceAsked } from '../../../../../universe/address/faces';
+import { SECOND, written } from '../../../../../universe/time/clock';
+import { sayFault, type Answer, type AnswerFault } from '../../../../../universe/address/faces';
 import { placeKey, touches } from '../../../../../universe/address/place-key';
+import { DatedReading } from '../../../../../universe/address/readings';
 import { cloudsOfGiantShow } from '../../giants/globe/near';
 import { airJobs, airSpot, makeAir, type AirRequest, type SolvedAir } from './jobs';
 
-interface PendingAir extends PlaceAsked {
+// source: OURS, an air is solved in some fifteen seconds, and in one minute the Sun goes a quarter of a degree over it
+const AIR_LASTS = 60n * SECOND;
+
+interface AirOverSpot { readonly solved?: SolvedAir; readonly up: AirRequest['spot']['direction'] }
+interface PendingAir {
+  readonly address: string;
   used: boolean;
-  stop?: () => void;
-  abort: AbortController;
-  answer?: Answer<SolvedAir | undefined>;
-  spotKey: string;
+  readonly abort: AbortController;
+  readonly reading: DatedReading<AirOverSpot>;
+  spotKey?: string;
   column?: AirColumnBlock;
   block?: VolumeBlock;
 }
@@ -40,36 +43,36 @@ export function airWorld(host: WorldHost): OpenWorld {
   let changed = false;
   let revision = 0, changes = 0;
 
+  let watched = false;
+
   function forget(entry: PendingAir) {
     pending.delete(entry.address);
     entry.abort.abort();
-    entry.stop?.();
+    entry.reading.clear();
   }
 
-  async function load(entry: PendingAir, request: AirRequest, radiusPx: number) {
-    const { address, abort } = entry;
-    const opened = await attemptAsync(async (): Promise<Answer<SolvedAir | undefined>> => {
+  async function solve({ address, abort }: PendingAir, request: AirRequest, radiusPx: number): Promise<Answer<AirOverSpot>> {
+    const made = await attemptAsync(async (): Promise<Answer<SolvedAir | undefined>> => {
       const face = await host.take('air');
       if (!face.ok) return face;
-      if (!abort.signal.aborted) entry.stop = face.value.moved?.(moved => {
-        if (!abort.signal.aborted && touches(moved, address)) {
-          changes++;
-          forget(entry);
-          changed = true;
-          host.wake();
-        }
+      if (!watched) face.value.moved?.(moved => {
+        changes++;
+        for (const entry of pending.values()) if (touches(moved, entry.address)) entry.reading.renew();
+        changed = true;
+        host.wake();
       });
+      watched = true;
       if (!hasWorkers()) return makeAir(request, host.take);
       return work().request<Answer<SolvedAir | undefined>>(airJobs, 'solve', request, 'screen', abort.signal, () => radiusPx);
-    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'air', why: String(why) }));
-    if (abort.signal.aborted) return;
-    entry.answer = opened.ok ? opened.value : opened;
-    if (entry.answer.ok && entry.answer.value) {
-      const { data, radiusM, outerKm } = entry.answer.value;
-      const up = request.spot.direction;
-      entry.block = { key: 'air/' + address, revision: ++revision, data };
-      entry.column = { address, key: entry.block.key, east: localEastNorth(up).east, up, radiusM, outerKm };
-    }
+    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'air', why: address + ' ' + String(why) }));
+    const solved = made.ok ? made.value : made;
+    return solved.ok ? succeeded({ solved: solved.value, up: request.spot.direction }) : solved;
+  }
+
+  function stand(entry: PendingAir, answer: Answer<AirOverSpot>) {
+    const { address } = entry, over = answer.ok ? answer.value : undefined, solved = over?.solved;
+    if (solved) entry.block = { key: 'air/' + address, revision: ++revision, data: solved.data };
+    entry.column = solved && { address, key: entry.block!.key, east: localEastNorth(over!.up).east, up: over!.up, radiusM: solved.radiusM, outerKm: solved.outerKm };
     changed = true;
     host.wake();
   }
@@ -82,13 +85,13 @@ export function airWorld(host: WorldHost): OpenWorld {
       faults.clear();
       const visible = Boolean(request.pictureBands);
       for (const entry of pending.values()) {
-        if (!visible || !entry.used || request.time !== entry.moment) forget(entry);
+        if (!visible || !entry.used) forget(entry);
         entry.used = false;
       }
     },
     news: request => changed || Boolean(column.news?.(request)),
     get late() {
-      const own = [...pending.values()].filter(e => e.used && !e.answer).map(e => e.address);
+      const own = [...pending.values()].filter(e => e.used && e.reading.late).map(e => e.address);
       return [...(column.late ?? []), ...own];
     },
     get faults() { return [...(column.faults ?? []), ...faults]; },
@@ -108,15 +111,13 @@ export function airWorld(host: WorldHost): OpenWorld {
           const radiusM = body.sphere.radiusM;
           if (body.sphere.planet?.giant && !cloudsOfGiantShow(radiusM, distanceM, eye.focalPx)) return;
           const spot = airSpot(eyeM, radiusM, eye.focalPx);
-          const request = { address, seed: host.seed, how: host.how, ticks: written(eye.time), spot, revision: changes };
-          const spotKey = jobKey(airJobs, 'solve', request);
           let entry = pending.get(address);
-          if (entry?.spotKey !== spotKey) {
-            if (entry) forget(entry);
-            entry = { address, moment: eye.time, used: true, abort: new AbortController(), spotKey };
-            pending.set(address, entry);
-            heard(load(entry, request, radiusM * eye.focalPx / distanceM), 'Air at ' + address);
-          }
+          if (!entry) pending.set(address, entry = { address, used: true, abort: new AbortController(), reading: new DatedReading(AIR_LASTS) });
+          const spotKey = JSON.stringify(spot), one = entry;
+          if (entry.spotKey !== undefined && entry.spotKey !== spotKey) entry.reading.renew();
+          entry.spotKey = spotKey;
+          entry.reading.at(eye.time, () => solve(one, { address, seed: host.seed, how: host.how, ticks: written(eye.time), spot, revision: changes }, radiusM * eye.focalPx / distanceM),
+            answer => { stand(one, answer); });
           entry.used = true;
           yield { address, body, entry };
         },
@@ -124,9 +125,10 @@ export function airWorld(host: WorldHost): OpenWorld {
         children: () => [],
         flat({ body, entry }, _eye, out) {
           const { own } = body;
-          if (!own || !entry.answer) return;
-          if (!entry.answer.ok) {
-            const fault = entry.answer.error;
+          const { answer } = entry.reading;
+          if (!own || !answer) return;
+          if (!answer.ok) {
+            const fault = answer.error;
             if (fault.kind !== 'nothing-there' || fault.what !== 'a world for air') tell(sayFault(fault));
             return;
           }

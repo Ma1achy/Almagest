@@ -4,6 +4,7 @@ import { PC_PER_KM, childFrame } from '../../core/physics/frames/coordinates';
 import { inFrame, standing } from '../../core/physics/frames/stand';
 import type { Quat } from '../../core/physics/matter/types';
 import { AU_M, SUN_RADIUS_M, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
+import type { RingWorld } from '../../makers/built/made/core';
 import type { LaidRecord } from '../../makers/shared/records/things';
 import type { Vector3 } from '../../core/physics/light/sunlight';
 import { WORLDS, airOf } from '../../makers/land/planet-sites/living/record';
@@ -21,6 +22,8 @@ interface View {
   lensMm: number;
   suns: readonly { at: readonly number[]; radiusM: number; kelvin: number; share: number; mirrors: boolean }[];
   worlds: readonly { middle: readonly number[]; radiusM: number; kind: string }[];
+  studio?: number;
+  rings?: readonly (Omit<RingWorld, 'middle' | 'axis' | 'clearAt'> & { middle: readonly number[]; axis: readonly number[]; clearAt: readonly number[] })[];
 }
 export const VIEWS: Readonly<Record<string, View>> = views;
 const ROOM_MB: Readonly<Record<string, number>> = { moon: 128, city: 128, swarm: 96, 'wheel-3-day': 128 };
@@ -40,7 +43,7 @@ export function madeStage(name: string, livingSphere: (id: string, at: Vector3, 
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as Vector3, radius: 40 * AU_M });
   const still = { pole: [0, 0, 1] as Vector3, periodS: 1e15, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, spheres: Sphere[] = [];
   const main = v.suns.find(s => !s.mirrors) ?? v.suns[0];
-  if (main) spheres.push({ id: 'sun a', position: way(main.at), radiusM: main.radiusM, temperatureK: main.kelvin });
+  if (main) spheres.push({ id: 'sun a', position: way(main.at), radiusM: main.radiusM, temperatureK: main.kelvin, sends: main.share });
   else spheres.push({ id: 'sun a', position: way([0, 3000 * AU_M, 0]), radiusM: SUN_RADIUS_M, temperatureK: 5772 });
   const near = v.worlds.map(w => ({ ...w, high: long(w.middle) - w.radiusM })).sort((a, b) => a.high - b.high), ground = near[0] && near[0].high < 1e8 ? near[0] : null;
   if (ground) {
@@ -48,6 +51,9 @@ export function madeStage(name: string, livingSphere: (id: string, at: Vector3, 
     spheres.push({ ...ground.high < 100 ? { id: 'world', position: at, radiusM: ground.radiusM, temperatureK: 0, albedo: 0.3, gravity: 9.8, air: airOf(WORLDS.wet)! } : ground.kind === 'living' ? livingSphere('world', at, ground.radiusM) : { id: 'world', position: at, radiusM: ground.radiusM, temperatureK: 0, albedo: ground.kind === 'ice' ? 0.6 : 0.12, gravity: 1.6 }, spin: still });
   } else spheres.push({ id: 'world', position: way([0, 0, -(MOON_M + (GROUNDED.has(name) ? UNDER_M : FREE))]), radiusM: MOON_M, temperatureK: 0, albedo: 0.11, gravity: 1.62, spin: still });
   near.filter(w => w !== ground).forEach((w, i) => spheres.push({ ...w.kind === 'living' ? livingSphere(`far ${i + 1}`, way(w.middle), w.radiusM) : { id: `far ${i + 1}`, position: way(w.middle), radiusM: w.radiusM, temperatureK: 0, albedo: 0.12, gravity: 1.6 }, spin: still }));
+  const ring = v.rings?.[0];
+  if (ring) spheres[1]!.ringWorld = { ...ring, middle: add(origin, ring.middle), axis: add(origin, ring.axis), clearAt: add(origin, ring.clearAt), axes: [way([1, 0, 0]), way([0, 1, 0]), way([0, 0, 1])] };
+  if (v.studio) spheres[1]!.studio = { klmM2Sr: v.studio };
   const world = spheres[1]!, offset = scale(world.position, -1);
   const fwd: Vector3 = [v.look[0]! - v.eye[0]!, v.look[1]! - v.eye[1]!, v.look[2]! - v.eye[2]!];
   const l = long(fwd);

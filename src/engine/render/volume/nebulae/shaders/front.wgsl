@@ -89,18 +89,21 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
   var shade: array<vec3f, NEB_PIECES>;
   crf_begin(m, oc, d, pixel, from_t, to_t);
   var t = from_t;
-  var A = hii_knot(m, oc + t * d, max(t, 0.0) * pixel);
-  var gasA = hii_gas(m, off, oc + t * d, max(t * pixel, 0.35 * HII_DEEP * reach), around);
-  for (var step = 1u; step <= HII_KNOTS && t < to_t; step++) {
+  var A: HiiKnot;
+  var gasA: HiiGas;
+  for (var step = 0u; step <= HII_KNOTS && t < to_t; step++) {
     let px = max(t, 0.0) * pixel;
     let p0 = oc + t * d;
-    var go = hii_far(m, A.r, dot(p0, d), A, true, px);
-    if (crf_at.ids != 0u) { go = min(go, crf_limit(m, p0, px)); }
+    var go = 0.0;
+    if (step > 0u) { go = hii_far(m, A.r, dot(p0, d), A, true, px); }
+    if (step > 0u && crf_at.ids != 0u) { go = min(go, crf_limit(m, p0, px)); }
     go = max(go, (to_t - t) / f32(HII_KNOTS + 1u - step) * clamp((f32(step) - HII_KNOT_WALL) / (f32(HII_KNOTS) - HII_KNOT_WALL), 0.0, 1.0));
     let u = min(to_t, t + go * select(1.0, 0.1 + 0.9 * neb_draw, step == 1u));
     let p1 = oc + u * d;
     let B = hii_knot(m, p1, px);
     let ds = u - t;
+    let gasB = hii_gas(m, off, p1, max(px, select(0.5 * ds, 0.35 * HII_DEEP * reach, step == 0u)), around);
+    if (step == 0u) { A = B; gasA = gasB; continue; }
     let middle = 0.5 * (p0 + p1);
     let rs = max(length(middle), 1e-6);
     let bound = 1.0 - smoothstep(0.85 * reach, reach, rs);
@@ -111,7 +114,6 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let a = 0.5 * (A.soft + B.soft);
     let k = K / R;
     let D = R * (1.0 - w);
-    let gasB = hii_gas(m, off, p1, max(px, 0.5 * ds), around);
     let lag = HII_LAG * hii_patch(m) * R;
     let d0 = A.front - A.r - lag * gasA.clump;
     let d1 = B.front - B.r - lag * gasB.clump;

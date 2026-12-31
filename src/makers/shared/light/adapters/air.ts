@@ -1,3 +1,4 @@
+import { AIR } from '../../../land/surfaces/air';
 import { gasScaleM } from '../../../../core/physics/matter/gas-scale';
 import { avogadroPerMol, lightSpeedUmS } from '../../../../core/physics/constants';
 import type { Result } from '../../../../core/result';
@@ -179,9 +180,10 @@ function airOpticsAtNu(r: AirWindowsRecord, nuHz: number): AirColumnOptics {
 
   const dustV = (r.dustDepthV ?? 0) * Math.exp(-altM / scaleHeightM) * airMassFactor;
   if (dustV > 0 && um <= 40) {
-    const dustExt = dustV * Math.min(4, (0.55 / Math.max(um, 0.1)) ** 0.8);
-    tauSca += 0.82 * dustExt;
-    tauAbs += 0.18 * dustExt;
+    // source: planet-surfaces air.ts, grains of a micron or two hide every colour alike and send blue light back least; past two microns they hide less
+    const dustExt = dustV * Math.min(1, (2 / um) ** 0.8), sent = AIR.mars!.ssa(um);
+    tauSca += sent * dustExt;
+    tauAbs += (1 - sent) * dustExt;
   }
   const cloudV = altM < 1.5 * scaleHeightM ? (r.cloudOpticalDepthV ?? 0) * airMassFactor : 0;
   if (cloudV > 0 && um <= 300) {

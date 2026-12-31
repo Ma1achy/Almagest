@@ -140,7 +140,7 @@ pub extern "C" fn vox_clear() -> i32 {
     };
     k.vox.clear();
     k.hold = None;
-    k.hold2 = None;
+    k.storms_held.clear();
     0
 }
 
@@ -209,22 +209,9 @@ fn make_vox_grow(
     k.vox.push(v);
     k.vox.sort_by(|a, b| a.cell.total_cmp(&b.cell));
     if storms_only {
-        if k.hold.is_none() {
-            k.hold = Some(crate::grow::Hold { c, r: k.r, near: 0.0, far: far_km, least: 0.035 });
-        } else {
-            if let Some(h0) = k.hold.as_mut() {
-                h0.far = far_km;
-            }
-            k.hold2 = Some(h);
-        }
+        k.storms_held.push(h);
     } else {
-        k.hold = Some(crate::grow::Hold {
-            c,
-            r: k.r,
-            near: near_km,
-            far: k.hold2.as_ref().map_or(0.0, |q| q.far),
-            least: least_km,
-        });
+        k.hold = Some(crate::grow::Hold { c, r: k.r, near: near_km, far: 0.0, least: least_km });
     }
     s.out = info.to_vec();
     Ok(())

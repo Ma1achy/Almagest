@@ -16,7 +16,6 @@ import type { FlatView } from '../debug-picture/view';
 import type { FlatFrame, Hosts } from '../frame/hosts';
 import { starLight } from '../light/lens/sky/points';
 import { bandRadiance } from '../light/planck-table';
-import type { CloudSpace } from '../volume/clouds/samples';
 import type { BodySpace } from '../volume/scene/bodies';
 import type { LuminousSpace } from '../volume/scene/radiance';
 import { channelsOf, inWatts, type Channels } from './bands';
@@ -136,7 +135,7 @@ export class Collector {
       const { wm2PerNmgy } = channels;
       const specFloats = spectra.floats;
       const specWords = spectra.words;
-      const lumSpaces = spaces as (LuminousSpace & BodySpace & Partial<CloudSpace>)[];
+      const lumSpaces = spaces as (LuminousSpace & BodySpace)[];
 
       for (let i = startRow * specStride; i < total * specStride; i += specStride) {
         const at = i + Spectra.position;
@@ -215,7 +214,7 @@ export class Collector {
       this.lastSpectraCount = spectra.count;
       this.lastSpectraPass = spectra.pass;
     }
-    const spaces = scene.spaces as (LuminousSpace & BodySpace & Partial<CloudSpace>)[];
+    const spaces = scene.spaces as (LuminousSpace & BodySpace)[];
     let sig = `${this.dark}|${this.light.revision}|${this.spectraRevision}|${spectra.count}|${spaces.length}`;
     for (let i = 0; i < spaces.length; i++) {
       const s = spaces[i]!;
@@ -225,9 +224,6 @@ export class Collector {
       }
       if (s.emitters?.length) {
         sig += `|E:${i}:${s.emitters.length}`;
-      }
-      if (s.cloudBricks?.length) {
-        sig += `|C:${i}:${s.cloudBricks.length}`;
       }
     }
     if (scene.webLight) sig += `|W:${scene.webLight.revision}`;
@@ -251,7 +247,7 @@ export class Collector {
     const channels = this.channels();
     if (!channels.ok) return channels;
     const out = new LightScene({ width, height, focalPx: cameraFocalPx(camera) }, this.light.bands, channels.value);
-    const spaces = scene.spaces as (LuminousSpace & BodySpace & Partial<CloudSpace>)[];
+    const spaces = scene.spaces as (LuminousSpace & BodySpace)[];
     const cachedStars = this.ensureStarCache(scene, channels.value);
     const pointsW = new Map<string, Vector3>();
     for (const [addr, w] of cachedStars.pointsW) pointsW.set(addr, [w[0], w[1], w[2]]);
@@ -276,11 +272,6 @@ export class Collector {
 
     for (let i = 0; i < spaces.length; i++) {
       const space = spaces[i]!;
-      if (space.cloudBricks) {
-        for (let b = 0; b < space.cloudBricks.length; b++) {
-          out.add({ kind: 'cloud', address: space.frame.id, frame: i, brick: space.cloudBricks[b]!, frameLocal: true });
-        }
-      }
       if (space.emitters) {
         const unitM = space.frame.unitPc * parsecM;
         const invUnitM = 1 / unitM;
@@ -321,7 +312,7 @@ export class Collector {
     const channels = this.channels();
     if (!channels.ok) return channels;
     const out = new LightScene({ width, height, focalPx: cameraFocalPx(camera) }, this.light.bands, channels.value);
-    const spaces: (LuminousSpace & BodySpace & Partial<CloudSpace>)[] = scene.spaces;
+    const spaces: (LuminousSpace & BodySpace)[] = scene.spaces;
     const axes = spaces.map((_, i) => sight(view, i));
     const pointsW = new Map<string, Vector3>();
     const account = (address: string, watts: Vector3) => {
@@ -341,9 +332,6 @@ export class Collector {
     }
     for (const [i, space] of spaces.entries()) {
       const part = axes[i]!;
-      if (space.cloudBricks) for (const brick of space.cloudBricks) {
-        out.add({ kind: 'cloud', address: space.frame.id, frame: i, brick });
-      }
       if (space.emitters) for (const { address, galaxyAddress, positionM, radiusM, watts } of space.emitters) {
         const centreM = part.camera(sub(positionM, part.eye)), distanceM = len(centreM);
         account(galaxyAddress, watts);

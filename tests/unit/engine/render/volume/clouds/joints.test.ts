@@ -5,7 +5,7 @@ import type { Vector3 } from '../../../../../../src/core/math/vec';
 import { childFrame, PC_PER_KM, universeFrame } from '../../../../../../src/core/physics/frames/coordinates';
 import { eastNorth } from '../../../../../../src/core/physics/frames/stand';
 import { airLaws } from '../../../../../../src/engine/render/volume/air/laws';
-import { cloudBlock, cloudModules } from '../../../../../../src/engine/render/volume/clouds/block';
+import { cloudBlock, cloudModules, steamModules } from '../../../../../../src/engine/render/volume/clouds/block';
 import { packDenseVolume } from '../../../../../../src/engine/render/volume/clouds/dense';
 import phase from '../../../../../../src/engine/render/shaders/phase.wgsl?raw';
 import type { VolumeBoundRecord, VolumeSpace } from '../../../../../../src/engine/render/volume/march/layout';
@@ -51,10 +51,12 @@ const probe = `
     }
     t += ray_step(t, ds, 0.0);
   }
-  found[id.x] = vec4f(depth, t, 0.0, 0.0);
+  region = cloudRegion(0u, eye.xyz + d * 0.03, d, 0.0);
+  let toStar = giverWalk(region.cfg, CloudWalk(region.axes * (eye.xyz + d * 0.03) + region.offsetKm, vec3f(0.6, 0.0, 0.8), 0.004, 8u, 0.03, 0.4, 4u, WALK_STAR));
+  found[id.x] = vec4f(depth, t, toStar, f32(region.present));
 }`;
 
-function read(volumes: VolumeBoundRecord[], rays: readonly (readonly number[])[]) {
+function read(volumes: VolumeBoundRecord[], rays: readonly (readonly number[])[], modules = cloudModules) {
   const frame = childFrame(universeFrame(), { id: 'steam', kind: 'body', unitPc: PC_PER_KM / 1000 }), space: VolumeSpace = { cell: [0, 0, 0], frame, volumes };
   const { block, count } = valueOf(cloudBlock(space, 'steam', 1))!, store = new Float32Array(block.data.length + 16);
   store.fill(radiusM / 1000, 0, 16);
@@ -63,7 +65,7 @@ function read(volumes: VolumeBoundRecord[], rays: readonly (readonly number[])[]
   prims.set([1, 0, 0, 0], 8);
   new Uint32Array(prims.buffer).set([0, 0, 4, 0], 12);
   prims.set([...up, count], 16);
-  return drawNative([phase, ...airLaws, ...cloudModules, probe].join('\n'), [prims, store, Float32Array.from(rays.flat()), new Float32Array(2 * rays.length)], [rays.length / 2, 1]);
+  return drawNative([phase, ...airLaws, ...modules, probe].join('\n'), [prims, store, Float32Array.from(rays.flat()), new Float32Array(2 * rays.length)], [rays.length / 2, 1]);
 }
 
 it('reads a row of ten boxes at two levels without a step at their joints', () => {
@@ -92,4 +94,15 @@ it('loses no steam where a ray passes from box to box or enters through its top'
     for (const found of [whole, parts, levels]) expect(Math.abs(found[4 * i]! / law - 1), 'ray ' + i).toBeLessThan(0.06);
     expect(Math.abs(parts[4 * i]! / whole[4 * i]! - 1), 'ray ' + i).toBeLessThan(0.01);
   }
+});
+
+it('finds the same depths with the program of steam alone as with the clouds of a whole sky beside it', () => {
+  const rays = Array.from({ length: 60 }, (_, i) => {
+    const toward = [40 * Math.sin(7 * i), 12 * Math.sin(3 * i), 4 + 8 * ((i * 0.37) % 1)], from = [90 * Math.cos(i), 15 * Math.sin(i), 6 + (i % 14)];
+    return [[...from.map(x => x / 1000), 0], [...toward.map((x, k) => x - from[k]!), 0]];
+  }).flat();
+  const boxes = [steam(1, [-110, -110, radiusM - 2], [220, 220, 22])], sky = read(boxes, rays), alone = read(boxes, rays, steamModules);
+  expect(sky.filter((x, i) => i % 4 === 0 && x > 0.01).length).toBeGreaterThan(20);
+  expect(sky.filter((x, i) => i % 4 === 2 && x > 0.001).length).toBeGreaterThan(5);
+  for (let i = 0; i < sky.length; i++) expect(Math.abs(alone[i]! - sky[i]!), 'number ' + i).toBeLessThan(1e-4 * Math.max(1, Math.abs(sky[i]!)));
 });

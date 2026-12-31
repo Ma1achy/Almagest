@@ -2,37 +2,10 @@
 @group(0) @binding(1) var<storage, read> lines: array<vec4f>;
 @group(0) @binding(2) var<storage, read> bins: array<vec4f>;
 @group(0) @binding(3) var<storage, read> points: array<vec4f>;
-@group(0) @binding(4) var<storage, read> light: array<vec4f>;
+@group(0) @binding(4) var<storage, read> levels: array<vec4f>;
 @group(0) @binding(5) var<storage, read> depths: array<vec4f>;
 @group(0) @binding(6) var<storage, read> behind: array<vec4f>;
 @group(0) @binding(7) var<storage, read_write> result: array<vec4f>;
-
-fn bin_at(p: vec2u) -> vec4u {
-  let grid = vec4u(sensor[SENSOR_GRID]);
-  let tile = vec2u(p.x / grid.z, p.y / grid.z);
-  let first = u32(bins[tile.y * grid.w + tile.x].x);
-  if (first == 0u) { return vec4u(0u); }
-  let cell = p - tile * grid.z;
-  return vec4u(bins[first + cell.y * grid.z + cell.x]);
-}
-
-fn radiance(pixel: u32) -> vec3f {
-  var rgb = light[pixel].rgb;
-  if (sensor[SENSOR_DEPTH].z > 0.0) {
-    let stride = u32(sensor[SENSOR_PICTURE].z);
-    let span = bin_at(vec2u(pixel % stride, pixel / stride));
-    if (span.w > 0u) {
-      let debit = u32(sensor[SENSOR_DEPTH].w) + span.z;
-      rgb -= points[debit * POINT_ROWS + POINT_FLUX].rgb;
-    }
-  }
-  return max(vec3f(0.0), rgb);
-}
-
-fn vergence(distance_m: f32) -> f32 {
-  if (distance_m > 0.0) { return 1.0 / distance_m; }
-  return 0.0;
-}
 
 fn pixel_at(line: vec4f, d: f32) -> u32 {
   let picture = sensor[SENSOR_PICTURE];
@@ -83,6 +56,43 @@ fn first_hit(line: vec4f, local_d: f32, limit_d: f32) -> SurfaceHit {
   return hit;
 }
 
+// source: Krivanek and Colbert (2008), a filtered sample: each ray reads the light over the area of the lens that it stands for
+fn light_over(line: vec4f, hit: SurfaceHit, spacing: f32) -> vec3f {
+  let own = levels[hit.index].rgb;
+  if (spacing < 1.5) { return own; }
+  let level = min(BOKEH_LEVELS - 1u, u32(round(log2(spacing))));
+  if (level == 0u) { return own; }
+  let size = level_size(level);
+  let first = level_first(level);
+  let picture = vec4u(sensor[SENSOR_PICTURE]);
+  let most = vec2i((picture.xy - vec2u(1u)) >> vec2u(level));
+  let at = (line.xy + hit.d * line.zw + vec2f(0.5)) / f32(1u << level) - vec2f(0.5);
+  let base = floor(at);
+  let t = at - base;
+  var sum = vec3f(0.0);
+  for (var i = 0u; i < 4u; i++) {
+    let next = vec2u(i & 1u, i >> 1u);
+    let p = vec2u(clamp(vec2i(base) + vec2i(next), vec2i(0), most));
+    let near_light = levels[first + p.y * size.x + p.x];
+    let depth = near_light.w;
+    if (depth < 0.0) { return own; }
+    if (discs_apart(depth, hit.d)) { return own; }
+    let corner = vec2f(next);
+    let part = vec2f(1.0) - abs(corner - t);
+    sum += near_light.rgb * part.x * part.y;
+  }
+  return sum;
+}
+
+// source: OURS, the rays of one colour lie further apart than those of all
+const COLOUR_SPACING = 2.0;
+
+fn ray_line(nodes: vec4u, t: vec2f, i: u32) -> vec4f {
+  let weight = field_value(nodes, t, i * RAY_ROWS + RAY_RESPONSE).w;
+  if (weight <= 0.0) { return vec4f(0.0); }
+  return field_value(nodes, t, i * RAY_ROWS + RAY_LINE) / weight;
+}
+
 fn field_value(nodes: vec4u, t: vec2f, offset: u32) -> vec4f {
   let i = nodes + vec4u(offset);
   return mix(mix(lines[i.x], lines[i.y], t.x), mix(lines[i.z], lines[i.w], t.x), t.y);
@@ -110,7 +120,11 @@ fn extended_light(p: vec2u, local_d: f32) -> vec3f {
     if (hit.rear) {
       sum += behind[hit.index].rgb * weight.rgb;
     } else {
-      sum += radiance(hit.index) * weight.rgb;
+      var beside = ray_line(nodes, t, i ^ 1u);
+      if (all(beside == vec4f(0.0))) { beside = ray_line(nodes, t, i ^ 8u); }
+      var apart = vec4f(0.0);
+      if (any(beside != vec4f(0.0))) { apart = ray - beside; }
+      sum += light_over(line, hit, COLOUR_SPACING * length(apart.xy + hit.d * apart.zw)) * weight.rgb;
     }
   }
   return sum / select(vec3f(1.0), response, response > vec3f(0.0));

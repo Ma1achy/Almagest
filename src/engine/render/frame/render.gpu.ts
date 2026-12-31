@@ -27,6 +27,7 @@ import type { GpuContext } from '../gpu/context.gpu';
 import { LightPlace, snapshotCamera } from '../picture/reproject';
 import { pictureExact, pictureInstrument, pictureMode } from '../picture/mode';
 import { lightStillComing } from './light-readiness';
+import { bodiesInSight } from '../level/bodies-in-sight';
 import type { FrameTelemetry } from './telemetry';
 import { StructureJoin, type StructurePiece } from './structure-pieces';
 
@@ -51,7 +52,7 @@ export class BareRenderer {
     visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0,
     lightPixels: 0, lightEntries: 0, lightEntriesLost: 0, lightPointsLost: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0,
     lightBinDispatches: 0, lightComposeDispatches: 0, lightMaxPtSlots: 0,
-    lightStride: 1, lightExact: 0, lightSettled: 0, lightRounds: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
+    lightStride: 1, lightExact: 0, lightSettled: 0, lightRounds: 0, lightRestarts: 0, lightSweepsSent: 0, lightRaysSent: 0, lightRayMs: 0, lightFramesWaited: 0, lightBatchRays: 0, lightLongestMs: 0, lightEveryPixelMs: 0, lightEveryPixelRayMs: 0, lightSettledMs: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0 };
   readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0, firstLightMs: undefined as number | undefined };
   private readonly telemetry: FrameTelemetry = {
     backend: 'webgpu', baseStarCount: 0, activeMarkCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
@@ -388,6 +389,16 @@ export class BareRenderer {
     numbers.lightExact = lightStats?.lightExact ?? 0;
     numbers.lightSettled = lightStats?.lightSettled ?? 0;
     numbers.lightRounds = lightStats?.lightRounds ?? 0;
+    numbers.lightRestarts = lightStats?.lightRestarts ?? 0;
+    numbers.lightSweepsSent = lightStats?.lightSweepsSent ?? 0;
+    numbers.lightRaysSent = lightStats?.lightRaysSent ?? 0;
+    numbers.lightRayMs = lightStats?.lightRayMs ?? 0;
+    numbers.lightFramesWaited = lightStats?.lightFramesWaited ?? 0;
+    numbers.lightBatchRays = lightStats?.lightBatchRays ?? 0;
+    numbers.lightLongestMs = lightStats?.lightLongestMs ?? 0;
+    numbers.lightEveryPixelMs = lightStats?.lightEveryPixelMs ?? 0;
+    numbers.lightEveryPixelRayMs = lightStats?.lightEveryPixelRayMs ?? 0;
+    numbers.lightSettledMs = lightStats?.lightSettledMs ?? 0;
     numbers.lightPageMs = lightStats?.lightPageMs ?? 0;
     numbers.lightGatherMs = lightStats?.lightGatherMs ?? 0;
     numbers.lightPackMs = lightStats?.lightPackMs ?? 0;
@@ -402,7 +413,7 @@ export class BareRenderer {
   }
 
   draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force: boolean, start: number, reading?: FrameReading, whole = !this.numbers.late, behind = false) {
-    if (!showFrame(this.hosts, { scene, camera, frames, force, reading: reading ?? this.answer?.reading }, reading)) return;
+    if (!showFrame(this.hosts, { scene, camera, frames, force, bodies: bodiesInSight(this.gpu.bodies, camera, frames), reading: reading ?? this.answer?.reading }, reading)) return;
     if (reading && !this.failed) this.numbers.error = reading.faults.join('\n');
     this.rate(start);
     if (this.startup.firstLightMs === undefined && this.host.lightShown && !lightStillComing(scene, frames.scene.kind === 'universe').length) {

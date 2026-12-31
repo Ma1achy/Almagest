@@ -1,0 +1,41 @@
+import { expect, it, vi } from 'vitest';
+import { childFrame, universeFrame } from '../../../../../../../src/core/physics/frames/coordinates';
+import { succeeded } from '../../../../../../../src/core/result';
+import { FlatScene } from '../../../../../../../src/engine/render/debug-picture/scene';
+import type { WorldHost } from '../../../../../../../src/engine/render/level/open-world';
+import { airHead } from '../../../../../../../src/engine/render/volume/air/record';
+import { airWorld } from '../../../../../../../src/kinds/land/planet/living/air/world';
+import type { AirSpace } from '../../../../../../../src/engine/render/volume/air/part';
+import { steps } from '../../../../../../../src/universe/time/clock';
+
+it('shows the air it has while the air of a new date or of another spot is under way', async () => {
+  const asked: { moment: bigint; answer(): void }[] = [], own = childFrame(universeFrame(), { id: 'a world', kind: 'body', unitPc: 1 / 3.0856775814913673e16 });
+  const air = { of: ({ moment }: { moment: bigint }) => new Promise(done => { asked.push({ moment, answer: () => { done(succeeded({ at: () => succeeded({ topM: 1e5, radiusM: 6e6, open: () => succeeded({ pack: () => succeeded(new Float32Array(4 * airHead.rows + 64)) }) }) })); } }); }) };
+  const wake = vi.fn(), world = airWorld({ take: async () => succeeded(air), wake, seed: 1, how: undefined } as unknown as WorldHost);
+  const body = { own, place: { galaxy: 'g', star: [0, 0, 0, 0, 0], body: 'b' }, distanceM: 7e6, sphere: { radiusM: 6e6, albedo: 0.3 } };
+  const draw = (seconds: number, eastM = 0) => {
+    const time = steps(seconds), request = { pictureBands: {}, debug: {}, time } as never, out = new FlatScene(), eye = { at: { frame: own, offset: [7e6, eastM, 0] }, time, focalPx: 800 } as never;
+    world.begin!(request);
+    const level = world.levels({ request } as never)['planet-air/volume']!, count = [...level.here(body as never, eye) ?? []].map(item => level.flat(item, eye, out, 1, 1)).length;
+    expect(count).toBe(1);
+    return (out.spaces as Partial<AirSpace>[]).flatMap(space => space.airColumns ?? []);
+  };
+  expect(draw(0)).toHaveLength(0);
+  await vi.waitFor(() => { expect(asked).toHaveLength(1); });
+  asked[0]!.answer();
+  await vi.waitFor(() => { expect(draw(0)).toHaveLength(1); });
+  expect(world.late).toEqual([]);
+  expect(draw(30)).toHaveLength(1);
+  expect(asked).toHaveLength(1);
+  expect(draw(3600)).toHaveLength(1);
+  await vi.waitFor(() => { expect(asked).toHaveLength(2); });
+  expect(world.late).toHaveLength(1);
+  const [before] = draw(3601, 3e6);
+  expect(before!.up).toEqual([1, 0, 0]);
+  asked[1]!.answer();
+  await vi.waitFor(() => { expect(asked).toHaveLength(3); });
+  expect(draw(3601, 3e6)[0]!.up).toEqual([1, 0, 0]);
+  asked[2]!.answer();
+  await vi.waitFor(() => { expect(draw(3601, 3e6)[0]!.up[1]).toBeGreaterThan(0.3); });
+  expect(asked[2]!.moment).toBe(steps(3601));
+});

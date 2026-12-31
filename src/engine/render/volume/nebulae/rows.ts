@@ -6,7 +6,7 @@ import { KMS_MYR } from '../../../../makers/cosmos/galaxy/physics/nebular/region
 import type { VolumeBlock } from '../../picture/volume-store';
 import { GalaxyColour } from '../galaxies/layout';
 import { NEBULA_FORM, type DrawnNebula, type DrawnNebulae, type NebulaShape } from './contract';
-import { NebulaRow } from './layout';
+import { CLOUD_KEEPS, CloudHead, NebulaRow } from './layout';
 import { reachOf, SHEET_LEAST, SHEET_MOST } from './reach';
 import type { MadeMap } from './maps.gpu';
 
@@ -14,6 +14,7 @@ import type { MadeMap } from './maps.gpu';
 const DEPTH_PER_H = TAU_PER_H / parsecCm;
 const TEXELS_A_ROW = 2;
 const LEAST_HELD = 0.02;
+const NOTHING_TAKEN = new Float32Array(CLOUD_KEEPS).fill(1);
 
 export interface NebulaPlaces { first(key: string): number | undefined; sheet(address: string): MadeMap | undefined }
 
@@ -63,5 +64,10 @@ export function nebulaRows({ list, stir }: DrawnNebulae, colour: Float32Array, p
 }
 
 export function nebulaBlock(key: string, revision: number, drawn: DrawnNebulae, colour: VolumeBlock, perArea: number, places: NebulaPlaces): VolumeBlock {
-  return { key: key + '/nebulae', revision, data: nebulaRows(drawn, colour.data, perArea, places) };
+  const rows = nebulaRows(drawn, colour.data, perArea, places), { clouds } = drawn, first = CloudHead.rows + rows.length / 4;
+  const data = new Float32Array(4 * first + (clouds?.rows.length ?? 0));
+  CloudHead.write({ counts: { nebulae: drawn.list.length, first, reach: clouds?.reach ?? 0 }, keeps: clouds?.keeps ?? NOTHING_TAKEN }, data);
+  data.set(rows, 4 * CloudHead.rows);
+  if (clouds) data.set(clouds.rows, 4 * first);
+  return { key: key + '/nebulae', revision, data };
 }

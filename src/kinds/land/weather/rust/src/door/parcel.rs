@@ -104,56 +104,6 @@ pub extern "C" fn parcel(key: u32, x: f64, y: f64, z: f64, height: f32, foot: f3
     0
 }
 
-#[no_mangle]
-pub extern "C" fn cloud_puffs(
-    key: u32,
-    cx: f64,
-    cy: f64,
-    cz: f64,
-    half_km: f32,
-    foot_km: f32,
-    age: f64,
-    max_puffs: u32,
-) -> i32 {
-    let state = now();
-    let parcel = match record(&state.input, key) {
-        Ok(parcel) => parcel,
-        Err(fault) => return fault as i32,
-    };
-    state.out.clear();
-    let p = [cx, cy, cz];
-    if !(dot(p, p) > 0.0 && half_km > 0.0 && foot_km >= 0.0 && age.is_finite() && p.iter().all(|q| q.is_finite())) {
-        return Fault::InvalidRecord as i32;
-    }
-    let Parcel::Rising(air) = parcel else {
-        state.out.extend([0.0, 0.0, 0.0, 0.0]);
-        return 0;
-    };
-    let packed = crate::clouds::thermal::collect_puffs(air, p, half_km, foot_km, age, key, max_puffs.min(24576) as usize);
-    state.out.extend([packed.clusters.len() as f32, packed.puffs.len() as f32, packed.roofs.len() as f32, 0.0]);
-    for c in &packed.clusters {
-        state.out.extend([
-            c.center[0], c.center[1], c.center[2], c.radius,
-            c.puff_first as f32, c.puff_count as f32, c.carve_km, c.flags as f32,
-        ]);
-    }
-    for pf in &packed.puffs {
-        state.out.extend([
-            pf.pos[0], pf.pos[1], pf.pos[2], pf.radius,
-            pf.squash, pf.dry, pf.base, pf.ext_scale,
-        ]);
-    }
-    for rf in &packed.roofs {
-        state.out.extend([
-            rf.center[0], rf.center[1], rf.base, rf.top,
-            rf.wide, rf.reach, rf.roof_share, rf.lean[0],
-            rf.lean[1], rf.dir[0], rf.dir[1], rf.rain_mm_h,
-            rf.pouches, rf.stop, rf.seed as f32, rf.freeze,
-        ]);
-    }
-    0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

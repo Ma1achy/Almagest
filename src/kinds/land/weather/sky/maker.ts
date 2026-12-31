@@ -2,7 +2,7 @@ import { madeRecord } from '../../../../core/loading/maker-request';
 import { direction, faceOf } from '../../../../core/math/geometry/cube';
 import { add, dot, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import type { SkySeen } from '../../../../engine/render/volume/clouds/gives';
-import type { CloudPageInput, CloudSkyInput, CloudVolInput, CloudVoxInput } from '../../../../engine/render/volume/clouds/pack';
+import { CLOUD_VOX_MAX, type CloudPageInput, type CloudSkyInput, type CloudVolInput, type CloudVoxInput } from '../../../../engine/render/volume/clouds/pack';
 import type { Core } from '../core';
 import { GLOBE_WIDE, type WeatherGlobe } from './globe';
 import type { DepthPlan, PagePlan, SkyPlan, TowerPlan } from './plan';
@@ -15,7 +15,7 @@ const DRIFT_CELLS = 8;
 // source: cloud/planet-clouds-4 sheets4.sh, a box of storms ends 9 km beyond the last one it grows
 const EDGE_KM = 9;
 // source: ESTIMATE, a tower and those that follow it stand within so many of its widths, and its top swells over the level it rises to
-const FOLLOWERS = 3, SWELL_KM = 1.5, FINEST_KM = 0.06;
+const FOLLOWERS = 3, SWELL_KM = 3, FINEST_KM = 0.06, NEAREST_KM = 10;
 
 export interface SkyWorld { readonly globe: WeatherGlobe; readonly hours: number; readonly spinRadS: number; readonly gravityMS2: number }
 export interface LitSky extends SkySeen { readonly sun: Vector3 }
@@ -39,11 +39,16 @@ function broadly(up: Vector3): Vector3 {
   return direction(face, snap(u), snap(v));
 }
 
-/** A box no larger than its storm, with the words of the whole one spent on finer cells. */
-export function boxOf({ halfKm, cells, topKm }: TowerPlan, storm: { readonly wideKm: number; readonly topKm: number }): TowerPlan {
-  const half = Math.min(halfKm, EDGE_KM + FOLLOWERS * storm.wideKm), top = Math.min(topKm, storm.topKm + SWELL_KM);
-  const finer = Math.cbrt(cells ** 3 * topKm / halfKm * half / top);
-  return { halfKm: half, topKm: top, cells: 8 * Math.floor(Math.min(finer, 2 * half / FINEST_KM) / 8) };
+interface Storm { readonly at: Vector3; readonly wideKm: number; readonly topKm: number; readonly awayKm: number }
+const STORMS_GROWN = CLOUD_VOX_MAX - 1;
+// source: OURS, a storm gains by growing as it looks wide, and as wide as a texel of the page about it looks
+const gain = ({ wideKm, awayKm }: Storm) => wideKm / Math.max(awayKm, NEAREST_KM) ** 2;
+
+/** Boxes no larger than their storms. They share the words of the plan, so that a cell looks as wide in each of them from where the eye is. */
+export function boxesOf({ halfKm, cells, topKm }: TowerPlan, storms: readonly Pick<Storm, 'wideKm' | 'topKm' | 'awayKm'>[]): TowerPlan[] {
+  const boxes = storms.map(({ wideKm, topKm: storm, awayKm }) => ({ halfKm: Math.min(halfKm, EDGE_KM + FOLLOWERS * wideKm), topKm: Math.min(topKm, storm + SWELL_KM), awayKm: Math.max(awayKm, NEAREST_KM) }));
+  const words = cells ** 3 * topKm / (2 * halfKm), asked = boxes.reduce((sum, box) => sum + (2 * box.halfKm) ** 2 * box.topKm / box.awayKm ** 3, 0);
+  return boxes.map(({ awayKm, ...box }) => ({ ...box, cells: 8 * Math.floor(2 * box.halfKm / Math.max(FINEST_KM, awayKm * Math.cbrt(asked / words)) / 8) }));
 }
 
 export class SkyMaker {
@@ -77,18 +82,18 @@ export class SkyMaker {
     return core.size() ? words(core)[0]! : 0;
   }
 
-  private nearestStorm(seen: SkySeen, reachKm: number): { at: Vector3; wideKm: number; topKm: number } | undefined {
+  /** The storms that gain most by growing, each beyond the box of those before it. */
+  private stormsAbout(seen: SkySeen, reachKm: number): Storm[] {
     const { core } = this;
     madeRecord(core.storm_seeds(...seen.up, reachKm), 'storms about an eye');
-    const seeds = words(core);
-    let best: { at: Vector3; wideKm: number; topKm: number } | undefined, most = 0;
-    for (let i = 0; i < seeds.length; i += SEED_WORDS) {
-      const at = vectorAt(seeds, i), wideKm = seeds[i + 3]!;
-      const awayKm = this.radiusKm * Math.acos(Math.min(1, dot(at, seen.up)));
-      const seenWide = wideKm / Math.max(awayKm, 10);
-      if (seenWide > most) { most = seenWide; best = { at, wideKm, topKm: seeds[i + 5]! }; }
-    }
-    return best;
+    const seeds = words(core), away = (a: Vector3, b: Vector3) => this.radiusKm * Math.acos(Math.min(1, dot(a, b)));
+    const all = Array.from({ length: seeds.length / SEED_WORDS }, (_, i): Storm => {
+      const at = vectorAt(seeds, SEED_WORDS * i);
+      return { at, wideKm: seeds[SEED_WORDS * i + 3]!, topKm: seeds[SEED_WORDS * i + 5]!, awayKm: away(at, seen.up) };
+    }).sort((a, b) => gain(b) - gain(a));
+    const grown: Storm[] = [];
+    for (const storm of all) if (grown.length < STORMS_GROWN && !grown.some(({ at, wideKm }) => away(at, storm.at) < FOLLOWERS * wideKm)) grown.push(storm);
+    return grown;
   }
 
   private voxels(count: number): CloudVoxInput[] {
@@ -123,12 +128,9 @@ export class SkyMaker {
     madeRecord(core.bare(), 'a bare sky');
     madeRecord(core.vox_clear(), 'a bare sky');
     let grown = 0;
-    const storm = plan.storms && this.nearestStorm(seen, plan.storms.reachKm);
+    const storms = plan.storms ? this.stormsAbout(seen, plan.storms.reachKm) : [];
     if (plan.heaps) grown += Number(this.grown(seen.up, plan.heaps, 0.9 * plan.heaps.halfKm, 0, false) >= 0);
-    if (plan.storms && storm) {
-      const box = boxOf(plan.storms, storm);
-      grown += Number(this.grown(storm.at, box, 0, box.halfKm - EDGE_KM, true) >= 0);
-    }
+    for (const [i, box] of (plan.storms ? boxesOf(plan.storms, storms) : []).entries()) grown += Number(this.grown(storms[i]!.at, box, 0, box.halfKm - EDGE_KM, true) >= 0);
     const vox = this.voxels(grown);
     const sheets = this.pages(seen, plan.pages);
     const lit = dot(seen.up, seen.sun) > -0.1;

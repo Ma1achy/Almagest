@@ -3,7 +3,6 @@ import type { RadianceDoctorAsk, RadianceDoctorLine, RadianceFault, RadianceVerb
 import { dustPhases, mapColumn } from '../../../../makers/cosmos/galaxy/physics/dust/density';
 import { circularSpeedAtKpc } from '../../../../makers/cosmos/galaxy/laws/face';
 import { nebulaeAt } from '../../../../makers/cosmos/galaxy/laws/nebulae';
-import { isAccepted } from '../../../../makers/cosmos/galaxy/generator/index';
 import { prepareGasMaps, rasterRows } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import { dustOptics } from '../../../../core/physics/light/spectrum/opacity';
 import { nuOfUm } from '../../../../core/physics/light/spectrum/domain';
@@ -25,15 +24,15 @@ export async function galaxyVolumeAsk(ask: RadianceVerbAsk): Promise<Result<unkn
   if (!opened.ok) return opened;
 
   const laws = opened.value;
-  const ctx = laws.structure, accepted = isAccepted(ctx.params);
+  const ctx = laws.structure;
   const observed = { ...makeDefaultObs(), surveyPreset: 'custom_lambda' as const, distanceMpc: 1, redshiftZ: 0,
     bandWavelengthsUm: visibleBands.channels.map(samples => samples[0]![0]) as [number, number, number] };
   const { kExt } = compileBandLut(observed), grains = observed.bandWavelengthsUm.map(um => dustOptics(nuOfUm(um)));
   const k = laws.structure.units.kpcPerUnit;
   const rKpc = Math.hypot(xKpc, yKpc);
   const vCircKmS = circularSpeedAtKpc(laws, Math.max(rKpc, 0.05));
-  const prepared = ctx.gas && prepareGasMaps(ctx.gas, ctx, SIDE, SIDE, true, accepted);
-  const gasMaps = prepared && rasterRows(ctx.gas!, ctx, prepared.rows, prepared, SIDE, accepted);
+  const prepared = ctx.gas && prepareGasMaps(ctx.gas, ctx, SIDE, SIDE, true, false);
+  const gasMaps = prepared && rasterRows(ctx.gas!, ctx, prepared.rows, prepared, SIDE, false);
   const columnTauV = gasMaps ? mapColumn(gasMaps, xKpc / k, yKpc / k) : 0;
   const phase = gasMaps ? dustPhases(gasMaps, [xKpc / k, yKpc / k, zKpc / k]) : null;
   const dustRhoPerKpc = phase

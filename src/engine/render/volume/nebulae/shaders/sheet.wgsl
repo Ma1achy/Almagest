@@ -137,31 +137,43 @@ fn rm_side(k0: RmMaps, oc: vec3f, dl: vec3f, pixel: f32, ta: f32, tb: f32) -> Rm
   let fold = 10.0 * 3.5449077 / k0.shape_n * k0.slope * 8.0;
   var t = ta;
   var e = RmSide(k0, k0.behind, max(t, 0.0) * pixel, oc, dl);
-  var A = rm_knot(k0, oc + t * dl, e.px);
   var o = RmSum(vec4f(0.0), 0.0);
-  for (var k = 1u; k < RM_KNOTS && t < tb; k++) {
+  var A: RmKnot;
+  for (var k = 0u; k < RM_KNOTS && t < tb; k++) {
     e.px = max(t, 0.0) * pixel;
-    let d = sqrt(RM_PIXEL * e.px * e.px + A.wide);
-    let gap = min(abs(A.f), abs(A.f + e.lag));
-    let c = clamp(abs(dot(oc + t * dl, dl)) / A.r, 0.0, 1.0);
-    var h = max(RM_STRIDE * max(0.45, 1.0 - 2.0 * e.px / A.r) * gap / (c + RM_LEAN * sqrt(1.0 - c * c)), min(1.8 * max(e.px, d), 0.08 * A.r));
-    h = max(h, (tb - t) / f32(RM_KNOTS - k) * clamp((f32(k) - RM_PRESS) / (f32(RM_KNOTS) - 1.0 - RM_PRESS), 0.0, 1.0));
-    let u = min(tb, t + h);
+    var d = 0.0;
+    var u = t;
+    if (k > 0u) {
+      d = sqrt(RM_PIXEL * e.px * e.px + A.wide);
+      let gap = min(abs(A.f), abs(A.f + e.lag));
+      let c = clamp(abs(dot(oc + t * dl, dl)) / A.r, 0.0, 1.0);
+      let h = max(RM_STRIDE * max(0.45, 1.0 - 2.0 * e.px / A.r) * gap / (c + RM_LEAN * sqrt(1.0 - c * c)), min(1.8 * max(e.px, d), 0.08 * A.r));
+      u = min(tb, t + max(h, (tb - t) / f32(RM_KNOTS - k) * clamp((f32(k) - RM_PRESS) / (f32(RM_KNOTS) - 1.0 - RM_PRESS), 0.0, 1.0)));
+    }
     let B = rm_knot(k0, oc + u * dl, e.px);
+    if (k == 0u) { A = B; continue; }
     let close = 3.0 * (max(e.px, d) + e.lag) + fold;
     var P = A;
     var Q = B;
     var tp = t;
     var tq = u;
-    for (var i = 0u; i < RM_CLOSE && P.f * Q.f < 0.0 && tq - tp > close; i++) {
-      let at = mix(tp, tq, P.f / (P.f - Q.f));
-      let off = select(-1.0, 1.0, tq - at > at - tp) * min(0.4 * close, 0.3 * (tq - tp));
-      let m = clamp(at + off, mix(tp, tq, 0.05), mix(tp, tq, 0.95));
-      let C = rm_knot(k0, oc + m * dl, e.px);
-      if (C.f * P.f > 0.0) { rm_piece(&o, e, P, C, tp, m, m - tp); P = C; tp = m; }
-      else { rm_piece(&o, e, C, Q, m, tq, tq - m); Q = C; tq = m; }
+    for (var i = 0u; i <= RM_CLOSE; i++) {
+      let whole = i == RM_CLOSE || P.f * Q.f >= 0.0 || tq - tp <= close;
+      var near = P;
+      var far = Q;
+      var t0 = tp;
+      var t1 = tq;
+      if (!whole) {
+        let at = mix(tp, tq, P.f / (P.f - Q.f));
+        let off = select(-1.0, 1.0, tq - at > at - tp) * min(0.4 * close, 0.3 * (tq - tp));
+        t1 = clamp(at + off, mix(tp, tq, 0.05), mix(tp, tq, 0.95));
+        far = rm_knot(k0, oc + t1 * dl, e.px);
+        if (far.f * P.f > 0.0) { P = far; tp = t1; }
+        else { near = far; far = Q; t0 = t1; t1 = tq; Q = near; tq = t0; }
+      }
+      rm_piece(&o, e, near, far, t0, t1, t1 - t0);
+      if (whole) { break; }
     }
-    rm_piece(&o, e, P, Q, tp, tq, tq - tp);
     t = u;
     A = B;
   }

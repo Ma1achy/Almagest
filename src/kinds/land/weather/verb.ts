@@ -1,3 +1,4 @@
+import { visibleBands } from '../../../core/physics/matter/substances/paint';
 import { dirAsked } from '../../../core/math/geometry/direction';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { atPlace } from '../../../engine/run/fields/addressed';
@@ -90,13 +91,13 @@ export async function columnAsked(ask: WeatherVerbAsk): Promise<Result<object, W
   const spot = giant ? succeeded(point) : water.ok ? overSurface(water.value, point) : water;
   const clouds = await atPlace(take, 'clouds', asked);
   const volume = !spot.ok ? spot : !clouds.ok ? clouds : cloudAt(clouds.value, spot.value, giant);
-  const light = clouds.ok ? daylight(clouds.value, point) : clouds;
+  const light = clouds.ok ? daylight(clouds.value, point, visibleBands) : clouds;
   const why = [...reasons];
   if (light.ok) why.push('Optical depth ' + light.value.opticalDepth + ' through ' + cellM + ' m. Direct and diffuse light include cloud shadows.');
   if (flags.why !== undefined && light.ok) {
     if (light.value.fogDepthM !== undefined && light.value.fogDepthM !== sky.fog.depthM)
       why.push(`Fog depth changes from ${sky.fog.depthM} m to ${light.value.fogDepthM} m over the local ground.`);
-    why.push(`Light used ${light.value.samples} medium samples. First scattering and diffuse returns are given in nanomaggies per steradian.`);
+    why.push(`Light used ${light.value.samples} medium samples. First scattering and diffuse returns are given in nanomaggies per steradian at ${visibleBands.channels.map(([sample]) => sample![0]).join(', ')} µm.`);
     const { cloudForms } = await import('../../../makers/land/weather/sky/forms');
     for (const { baseM, topM, widthM, flow, cause } of cloudForms(reading.value)) {
       if (heightM < baseM || heightM > topM) continue;
@@ -120,7 +121,7 @@ export async function checkColumn({ address, moment }: WeatherDoctorAsk, take?: 
     if (!answer.ok) return { of, state: answer.error.kind === 'circle' || answer.error.kind === 'not-loaded' ? 'fails' : 'late',
       says: surfaceFault(answer.error), next: 'cloud-column ' + address + ' 0 0 --distance 100 --why' };
     if ('column' in answer.value) {
-      const beam = daylight(answer.value, { direction: [1, 0, 0], cellM: 100 });
+      const beam = daylight(answer.value, { direction: [1, 0, 0], cellM: 100 }, visibleBands);
       if (!beam.ok) return { of, state: 'late', says: surfaceFault(beam.error) };
       if (!(beam.value.transmission >= 0 && beam.value.transmission <= beam.value.totalTransmission && beam.value.totalTransmission <= 1))
         return { of, state: 'fails', says: 'Keep the direct beam within the total transmitted light.' };

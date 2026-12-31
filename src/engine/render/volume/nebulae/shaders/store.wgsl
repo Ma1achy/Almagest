@@ -1,6 +1,11 @@
 // #import ../../galaxies/shaders/record.wgsl
 // #import ../../../../../core/math/integration/erf.wgsl
 
+// rows of DARK_CLOUDS: written by tools/build/rows/write.mjs, do not edit
+const DARK_CLOUDS_ROWS: u32 = 5u;
+const DARK_CLOUDS_COUNTS: u32 = 0u;  // nebulae, first, reach
+const DARK_CLOUDS_KEEPS: u32 = 1u;  // 4 rows
+// end of the rows of DARK_CLOUDS
 // rows of NEBULA: written by tools/build/rows/write.mjs, do not edit
 const NEBULA_ROWS: u32 = 16u;
 const NEBULA_PLACE: u32 = 0u;  // x, y, z, reach

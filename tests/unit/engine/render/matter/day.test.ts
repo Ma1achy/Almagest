@@ -86,10 +86,12 @@ it('checks the seed 1 arrival and follows the original polar site through winter
     return { sky, spot, beam, sine };
   };
   for (const time of [0, 40000, 60000]) {
-    const { sine, beam } = await sample(time);
+    const { sine, beam, sky } = await sample(time);
     expect(sine).toBeLessThan(-beam.angularRadiusRad);
     expect(beam.shadow).toBe(1);
-    expect(beam.skyNmgy).toEqual([0,0,0]);
+    // source: planet-surfaces air.ts, the light of dusk fades from a hundredth of the beam on the horizon
+    const { fluxNmgy } = valueOf((sky as typeof sky & WithDaylight).daylight!(meter.bands)).lamps[0]!;
+    beam.skyNmgy.forEach((n, i) => expect(n).toBeLessThan(0.03 * fluxNmgy[i]!));
   }
   const day = [];
   for (let i = 0; i <= 16; i++) day.push(await sample(Math.round(springS + body.day * i / 16)));
@@ -159,7 +161,10 @@ it('checks the seed 1 arrival and follows the original polar site through winter
     const light = packSunlight([{ batch, sky, index: 0, ...palette }], 1, pass, add);
     const values = runNative(code, [material.words(meter.bands), other, other, other, other, other, other, other, soil, light, new Float32Array([i / 4, spot.triangle!, 0, 0])], 1);
     expect(values.every(Number.isFinite)).toBe(true);
-    if (!i) expect([...values]).toEqual([0,0,0,1]);
+    if (!i) {
+      expect(values[0]).toBeLessThan(0.02);
+      expect([values[2], values[3]]).toEqual([0, 1]);
+    }
     else {
       expect(values[0]).toBeGreaterThan(0);
       expect(values[1]).toBeGreaterThan(0);

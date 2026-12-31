@@ -17,7 +17,7 @@ interface Set_ { readonly underKm: number; readonly pages: readonly PagePlan[]; 
 const SETS: readonly Set_[] = [
   { underKm: 3, pages: [{ halfKm: 60, size: 1900, aheadKm: 0 }, { halfKm: 400, size: 1500, aheadKm: 0 }],
     depths: [{ halfKm: 60, cells: 450, levels: 56, topKm: 17, aheadKm: 0 }, { halfKm: 380, cells: 420, levels: 36, topKm: 18, aheadKm: 0 }],
-    heaps: { halfKm: 13, cells: 520, topKm: 4 }, storms: { halfKm: 26, cells: 440, topKm: 17.5, reachKm: 48 } },
+    heaps: { halfKm: 13, cells: 520, topKm: 4 }, storms: { halfKm: 26, cells: 440, topKm: 17.5, reachKm: 90 } },
   { underKm: 60, pages: [{ halfKm: 110, size: 2600, aheadKm: 70 }, { halfKm: 500, size: 1700, aheadKm: 200 }],
     depths: [{ halfKm: 110, cells: 560, levels: 40, topKm: 16, aheadKm: 70 }, { halfKm: 500, cells: 400, levels: 36, topKm: 18, aheadKm: 200 }],
     heaps: { halfKm: 28, cells: 700, topKm: 4.5 }, storms: { halfKm: 26, cells: 440, topKm: 17.5, reachKm: 90 } },

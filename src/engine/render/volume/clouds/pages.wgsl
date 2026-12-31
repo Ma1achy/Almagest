@@ -177,6 +177,7 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
   var c: PageRows;
   var first: PageRows;
   var high = vec4f(0.0);
+  var mid = vec3f(0.0);
   var wind = vec2f(0.0);
   var fall = vec3f(0.0);
   var big = 0.0;
@@ -227,20 +228,25 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
       lift = cl_sm(0.0, 0.35, (z - min(c.a.x, select(1e9, c.a.w, c.b.y > 0.0))) / max(depth, 0.2));
       q = p + cl_off_body(base, v) * (hs * (0.75 + 0.25 * lift));
     } else if (look == 2u) {
-      if (!(foot < 0.22 && high.z * (high.y - high.x) > 0.4 && z > high.x - 0.6 && z < high.y + 0.6)) { continue; }
+      let veiled = high.z * (high.y - high.x) > 0.4 && z > high.x - 0.6 && z < high.y + 0.6;
+      let decked = first.f.w < 0.01 && mid.z * (mid.y - mid.x) > 0.4 && z > mid.x - 0.6 && z < mid.y + 0.6;
+      if (foot >= 0.22 || !(veiled || decked)) { continue; }
       g = 1.0 - cl_sm(0.09, 0.22, foot);
-      let firm = cl_sm(0.6, 2.2, high.y - high.x);
+      // source: ESTIMATE, the grains of a middle deck are as firm as those of an anvil 1.4 km thick
+      let firm = select(0.5, cl_sm(0.6, 2.2, high.y - high.x), veiled);
       let upBody = cl_on_body(base, up);
       var v = vec3f(0.0);
       var size = 5.2;
-      for (var i = 0u; i < 4u; i++) {
+      for (var i = 0u; i < 7u; i++) {
         let k = clamp((size / foot - 1.8) / 2.4, 0.0, 1.0);
         if (k > 0.0) {
-          let ic = cl_config(base + 26u + i);
+          // source: OURS, strands finer than the four kept sizes halve the last of them, which the block of billows repeats without a seam
+          let finer = f32(1u << (max(i, 3u) - 3u));
+          let ic = cl_config(base + 26u + min(i, 3u)) * finer;
           let s = cl_billow(base, ic.xyz + body * ic.w);
           v += s.yzw * (k * size * 0.17) + upBody * (0.10 * s.x * k * size);
         }
-        size /= 2.1;
+        size /= select(2.1, 2.0, i > 2u);
       }
       q = p + cl_off_body(base, v) * (g * (0.25 + 0.75 * firm));
     } else if (look == 3u) {
@@ -258,6 +264,7 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
         return res;
       }
       high = vec4f(c.b.z, c.b.w, c.c.x, c.f.w);
+      mid = c.d.xyz;
       wind = c.f.xy;
       big = cl_sm(2.5, 7.0, c.b.x - c.a.w) * cl_sm(0.5, 6.0, c.b.y * (c.b.x - c.a.w));
       depth = select(c.b.x - c.a.w, c.a.y - c.a.x, z < c.a.y + 0.3);
@@ -273,6 +280,7 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
         let rise = (cl_height(base, q) - z) * g;
         high = vec4f(r.rows.b.z - rise, r.rows.b.w - rise, r.rows.c.x, r.rows.f.w);
         wind = r.rows.f.xy;
+        if (first.f.w < 0.01) { mid = vec3f(r.rows.d.xy - rise, r.rows.d.z); }
       }
     } else {
       fall = vec3f(r.rows.b.zw, r.rows.c.x);
@@ -314,15 +322,15 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
     de = mix(de, e, l.nw);
   }
   var mi = 0.0;
-  if (first.d.z > 0.0 && z > first.d.x && z < first.d.y) {
-    let x = (z - first.d.x) / (first.d.y - first.d.x);
-    mi = first.d.z * 6.0 * x * (1.0 - x);
+  if (mid.z > 0.0 && z > mid.x && z < mid.y) {
+    let x = (z - mid.x) / (mid.y - mid.x);
+    mi = mid.z * 6.0 * x * (1.0 - x);
     if (first.f.w > 0.01) {
-      mi *= mix(1.0, 1.45 * cl_sm(0.02, 0.30, abs(fract(x * (first.d.y - first.d.x) / 0.30) - 0.5)) + 0.10, first.f.w * cl_sm(0.35, 0.9, first.d.y - first.d.x));
+      mi *= mix(1.0, 1.45 * cl_sm(0.02, 0.30, abs(fract(x * (mid.y - mid.x) / 0.30) - 0.5)) + 0.10, first.f.w * cl_sm(0.35, 0.9, mid.y - mid.x));
     }
   }
-  if (first.d.z > 6.0 && high.w < 0.01 && z <= first.d.x && z > first.d.x - 1.1) {
-    let h = first.d.x - z;
+  if (mid.z > 6.0 && high.w < 0.01 && z <= mid.x && z > mid.x - 1.1) {
+    let h = mid.x - z;
     let q = cl_on_body(base, vec3f(p.xy, p.z + rKm) - (e_ * wind.x + n_ * wind.y) * (0.05 * h * h)) * (6371.0 / (rKm + z));
     var m = 0.0;
     var sizes = array<f32, 3>(5.2, 1.5, 0.5);
@@ -330,7 +338,7 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
     for (var i = 0u; i < 3u; i++) {
       if (sizes[i] > 2.0 * foot) { m += shares[i] * cl_noise(q / sizes[i], 97u + i); }
     }
-    mi += 0.05 * first.d.z * cl_sm(0.25, 1.3, m) * exp(-1.9 * h);
+    mi += 0.05 * mid.z * cl_sm(0.25, 1.3, m) * exp(-1.9 * h);
   }
   var hi = 0.0;
   if (high.z > 0.0 && z > high.x && z < high.y) {

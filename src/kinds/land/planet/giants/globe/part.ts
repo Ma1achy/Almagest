@@ -51,6 +51,6 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Ch
 }
 
 export function giantHost(): Host<FlatFrame> {
-  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [giantPart], giveLight,
+  return { name: 'volume', needs: ['scene'], volumeShaderParts: () => [giantPart], expects: ({ planet }) => !!planet?.giant, giveLight,
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null };
 }

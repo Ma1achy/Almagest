@@ -321,6 +321,32 @@ fn test_vol_reading(reading: u32) -> u32 { return 0u; }
   host.draw({ scene: flatScene, camera, frames, reading, force: false });
   expect(encodedHits).toBe(1);
   expect(receivedStride).toBe(SURFACE_HIT_FLOATS);
+
+  let revision = 0;
+  const wide = { ...camera, width: 640, height: 480 };
+  const show = () => { host.prepare({ scene: flatScene, camera: wide, frames, reading, force: true }); host.draw({ scene: flatScene, camera: wide, frames, reading, force: true }); };
+  Object.defineProperty(mockSurfaceHost, 'surfaceRevision', { get: () => String(revision) });
+  show();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  show();
+  for (let i = 0; i < 400 && !host.lightStats!.lightRounds; i++) show();
+  expect(host.lightStats!.lightRounds).toBeGreaterThan(0);
+  for (const [found, keeps] of [[[[0, 0, wide.width, wide.height]], true], [undefined, false]] as const) {
+    const since = vi.spyOn(RenewedPlaces.prototype, 'since').mockReturnValueOnce(found);
+    revision++;
+    let early = 0;
+    sim.dispatches.length = 0;
+    show();
+    since.mockRestore();
+    expect(host.lightStats!.lightRounds).toBe(0);
+    for (let i = 0; i < 400 && !host.lightStats!.lightRounds; i++) {
+      early += sim.dispatches.filter(({ label }) => label === 'Resolve light radiance').length;
+      sim.dispatches.length = 0;
+      show();
+    }
+    expect(early > 0).toBe(!keeps);
+    expect(sim.dispatches.some(({ label }) => label === 'Resolve light radiance')).toBe(true);
+  }
   host.destroy();
 });
 
@@ -502,5 +528,33 @@ it('keeps the last whole picture where matter comes before a standing eye, until
   expect(reproject.mock.calls.at(-1)?.[2]).toBe(false);
   reproject.mockRestore();
   since.mockRestore();
+  host.destroy();
+});
+
+it('gives every pixel its first ray before a place where matter has come gets its own, and does not settle before that place has them', async () => {
+  const sim = strictGpuDevice(), host = valueOf(await FlatHost.create(sim.device, sim.canvas)), frames = flightFrames(1);
+  const camera = { ...defaultCamera(320, 240), mode: 'fly' as const }, scene = makeGalaxyFlatScene(frames, 50);
+  const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n }, { budget: 1, errorPx: 1 }, new FlatScene());
+  const ground = { name: 'solid', needs: [], bytes: 0, chipMs: null, prepare: () => true, draw: () => false, destroy() {}, surfaceRevision: '1',
+    encodeSurfaceHits: () => ({ ok: true as const, value: undefined }) } satisfies Host<FlatFrame>;
+  host.picture.add(ground);
+  host.lightMode = 'light';
+  const show = () => { host.prepare({ scene, camera, frames, reading, force: true }); host.draw({ scene, camera, frames, reading, force: true }); };
+  show();
+  await vi.waitFor(() => expect(sim.createComputePipelineAsync).toHaveBeenCalledTimes(LIGHT_COMPUTE_PIPELINES));
+  await vi.waitFor(() => expect(host.instrument).toBeDefined());
+  await new Promise(resolve => setTimeout(resolve, 0));
+  show();
+  expect(host.lightStats!.lightRounds).toBe(0);
+  const compose = vi.spyOn(packing, 'composeUniformWords'), placed = () => compose.mock.calls.some(call => call[10] !== undefined);
+  const since = vi.spyOn(RenewedPlaces.prototype, 'since').mockReturnValueOnce([[32, 32, 64, 64]]);
+  ground.surfaceRevision = '2';
+  show();
+  since.mockRestore();
+  for (let i = 0; i < 400 && !host.lightStats!.lightRounds; i++) { expect(placed()).toBe(false); show(); }
+  expect(host.lightStats!.lightSettled).toBe(0);
+  for (let i = 0; i < 400 && !host.lightStats!.lightSettled; i++) show();
+  expect(placed()).toBe(true);
+  expect(host.lightStats!.lightSettled).toBe(1);
   host.destroy();
 });
