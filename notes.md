@@ -4,7 +4,20 @@ ORIGINAL left, NEW right, drawn by the engine's own page on a processor (SwiftSh
 
 ## Pictures
 
-None finished yet.
+### portrait-barred
+
+480x270, enlarged twice; about 20 minutes on 4 cores, a little under one ray in every pixel; 14 GB of memory free. Drawn at commit 75a56378, before the H alpha filter was mended.
+
+Holds: the bar with its lens, the two dust lanes that curl into the ring round the nucleus, both arms, brightness at every radius from 0.3 to 12 kpc within a tenth of the original's.
+
+Worse than the original:
+- Colour. The whole disc is mauve where the original is cool grey blue, and the bulge is slightly pink. Partly the filter (mended since, not yet drawn).
+- Pink regions are small coral dots of one size. The original's stand in uneven clumps, nearly white in the middle.
+- Dust along the arms is a smooth dull red band. The original has dark brown strands and feathers there.
+- Knots of young stars are still soft blobs, and few. The picture has only a quarter of the original's width in pixels, so part of this is size.
+- The large star complexes on the arm at the lower left are fewer and fainter.
+- Beyond 13 kpc the disc ends too soon.
+- A faint grid of dots over the disc: rays still missing in some pixels.
 
 ## Changed so far
 
