@@ -94,10 +94,10 @@ function bodyOf(seed: StuffSeed): SolidBody {
 }
 
 function substanceOf(seed: StuffSeed): Substance {
-  const { id, wavelengthUm, sent, metal, lossPerM, scatterPerM, index, opticsSource } = seed;
+  const { id, wavelengthUm, sent, metal, lossPerM, scatterPerM, sheetM, index, opticsSource } = seed;
   return {
     id, um: wavelengthUm, sent, index, inertia: heatOf(seed).inertia, body: bodyOf(seed), source: opticsSource, measured: false,
-    ...(metal !== undefined && { metal }), ...(lossPerM !== undefined && { lossPerM }), ...(scatterPerM !== undefined && { scatterPerM }),
+    ...(metal !== undefined && { metal }), ...(lossPerM !== undefined && { lossPerM }), ...(scatterPerM !== undefined && { scatterPerM }), ...(sheetM !== undefined && { sheetM }),
   };
 }
 export const STUFF_SUBSTANCES: readonly Substance[] = SEEDS.map(substanceOf);

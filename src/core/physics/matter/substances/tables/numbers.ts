@@ -200,6 +200,7 @@ export interface StuffSeed {
   readonly metal?: { readonly n: readonly number[]; readonly k: readonly number[] };
   readonly lossPerM?: readonly number[];
   readonly scatterPerM?: number;
+  readonly sheetM?: number;
   readonly christiansenUm?: number;
   readonly opticsSource: string;
   readonly grainM?: number;
