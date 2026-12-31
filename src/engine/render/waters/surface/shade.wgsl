@@ -81,19 +81,40 @@ fn water_join(front: WaterSeen, behind: WaterSeen) -> WaterSeen {
   return WaterSeen(front.light + front.lets * behind.light, front.lets * behind.lets);
 }
 
-// source: cloud/ocean-2 render.rs (water), what a wave would mirror from under the horizon is another wave, dimmer than the sky it mirrors in turn; the last number is how much is left
-fn water_mirror_ray(w: WaterAt, eye: vec3f) -> vec4f {
-  let straight = 2.0 * dot(eye, w.normal) * w.normal - eye;
-  let high = dot(straight, w.up);
-  if (high >= 0.03) { return vec4f(straight, 1.0); }
-  let lifted = normalize(straight + w.up * (abs(high - 0.03) * 1.3 + 0.03 - high));
-  return vec4f(lifted, 1.0 - 0.62 * (1.0 - smoothstep(-0.30, 0.03, high)));
+struct WaterMirror { ray: vec3f, left: f32, back: f32 }
+
+// source: cloud/ocean-2 render.rs (water), three slopes for those too fine for the pixel, each as large as the eye sees it; what would mirror from under the horizon is another wave, dimmer than the sky it mirrors in turn
+fn water_mirror_of(w: WaterAt, eye: vec3f) -> WaterMirror {
+  let away = normalize(w.up * dot(eye, w.up) - eye + 1e-6 * w.normal);
+  let rms = sqrt(0.5 * max(w.spread, 0.0));
+  var ray = vec3f(0.0);
+  var left = 0.0;
+  var back = 0.0;
+  var seen = 0.0;
+  for (var q = -1; q <= 1; q++) {
+    if (rms < 0.004 && q != 0) { continue; }
+    let facet = normalize(w.normal - 1.732 * f32(q) * rms * away);
+    let facing = dot(eye, facet);
+    if (facing <= 0.001) { continue; }
+    let share = select(1.0 / 6.0, 2.0 / 3.0, q == 0) * facing / max(dot(facet, w.up), 0.05);
+    let sent = share * fresnel(facing, w.ior);
+    let straight = 2.0 * facing * facet - eye;
+    let high = dot(straight, w.up);
+    let sinks = high < 0.03;
+    let lifted = select(straight, normalize(straight + w.up * (abs(high - 0.03) * 1.3 + 0.03 - high)), sinks);
+    ray += sent * lifted;
+    left += sent * select(1.0, 1.0 - 0.62 * (1.0 - smoothstep(-0.30, 0.03, high)), sinks);
+    back += sent;
+    seen += share;
+  }
+  if (back <= 0.0) { return WaterMirror(w.up, 1.0, 1.0); }
+  return WaterMirror(normalize(ray), left / back, back / seen);
 }
 
 // source: Snell law in vector form. Zero direction denotes total internal reflection.
 fn water_sky_ray(w: WaterAt, eye: vec3f, below: bool) -> vec3f {
   let c = dot(eye, w.normal);
-  if (!below) { return water_mirror_ray(w, eye).xyz; }
+  if (!below) { return water_mirror_of(w, eye).ray; }
   let root = 1.0 - w.ior * w.ior * (1.0 - c * c);
   if (root <= 0.0) { return vec3f(0.0); }
   return (w.ior * c + sqrt(root)) * w.normal - w.ior * eye;
@@ -115,10 +136,11 @@ fn water_glitter(w: WaterAt, eye: vec3f, radiusRad: f32, below: bool) -> vec3f {
 }
 
 fn water_entry(w: WaterAt, eye: vec3f, reflectedSky: vec3f, radiusRad: f32, lace: vec2f) -> WaterSeen {
-  let back = fresnel(dot(w.normal, eye), w.ior);
+  let mirrored = water_mirror_of(w, eye);
+  let back = mirrored.back;
   let cover = clamp(lace.x, 0.0, 1.0);
   let ice = clamp(w.ice, 0.0, 1.0);
-  let mirror = back * water_mirror_ray(w, eye).w * reflectedSky + water_glitter(w, eye, radiusRad, false);
+  let mirror = back * mirrored.left * reflectedSky + water_glitter(w, eye, radiusRad, false);
   let foam = Froth(w.foam, w.fresh, 0.0, 0.0);
   let light = mix(mix(mirror, froth_light(foam, lace.y, dot(w.normal, w.sun), dot(w.up, w.sun), w.beam, w.sky), cover), water_floe(w), ice);
   return WaterSeen(light, vec3f((1.0 - back) * (1.0 - cover) * (1.0 - ice)));
