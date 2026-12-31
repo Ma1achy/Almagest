@@ -14,12 +14,13 @@ real nebulae with so much helium show 5 to 20, so the catalogue's value stays. [
 drowns the helium ring. Widening the zone of O2+ instead was tried and taken out again: it washed out the rims and rays that match the
 original, and the ring still did not show (`page/nebula-planetary-zones-rejected.png`). Colour and helium ring stay open; so do the globules at a larger size.
 
-## crab-pwn (320x180)
+## crab-pwn (480x270, two rays a pixel)
 Original: the 17th object of `remnants/cpu-sheet-2.png`: another object of the same kind, not the same one.
-Holds: cage of branching threads, synchrotron light within, true line colours; and a torn shell of ejecta outside, which the original leaves out.
-Worse: threads coarse at this size. Asked: why a core within a ring? That one is 700 years old, its bubble (0.7 pc) has not reached the ejecta (1.7 pc).
-The view now shows 1216368635: 1300 years, stretched 0.78, threads at 1.5 pc against ejecta at 1.7. And the glow was a round Gaussian from the old
-GPU port; the original's own law fills the lens to its edge, and that law is back. No picture of it yet.
+Holds: a lens evenly filled with blue glow, a cage of teal and red threads on it, fine rays; and a torn shell of ejecta outside, which the original leaves out.
+Asked: why a core within a ring before? That one was 700 years old, its bubble (0.7 pc) had not reached the ejecta (1.7 pc). This is 1216368635: 1300 years,
+stretched 0.78, threads at 1.5 pc against ejecta at 1.7. And the glow was a round Gaussian from the old GPU port; the original's own law is back.
+Worse: the glow is several times brighter against its threads than in the original, which set both levels by hand (here both come from the census), so the threads
+in front of it lose contrast; the threads themselves are thicker at this size; the picture is not centred on the lens.
 
 ## nebula-remnant (320x180; now the view nebula-remnant-loop)
 Original: the 7th object of the same sheet, another object. Holds: rippled filaments, bright limb on one side.
@@ -38,6 +39,11 @@ Mended for this: the birth cloud and the giant cloud round the young stars were 
 dust too; each step stands in the shade of those before it.
 Worse: the dust ends too roundly on the right and looks net-like; ridges softer than the original's (its map had 512 directions, this has 128);
 no pillars with bright tips (`crafted` is still not in the march).
+
+## Pillars and threads (new in the code since the pictures above; page pictures are being drawn)
+The original's pillars, towers, hooks, arches, comets, globules, dark lanes and jets are now in the new march, and its eddies tear the front as far as
+they have turned in the region's age. This answers "fine threads of bright gas are rare" and "lanes of one width". `page/lab-check-pillars-eddies.png` is only
+a check: single regions drawn by the same shaders without the galaxy round them, two directions each. It is no result.
 
 ## Mended on the way
 - A planetary map pushed the volumes past 128 MB and the page then drew no light at all: maps are now counted in the room of the picture.
