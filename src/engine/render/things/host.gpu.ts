@@ -4,7 +4,7 @@ import { scale, sub, type Vector3 } from '../../../core/math/vec';
 import type { Daylight } from '../../../makers/shared/light/sources/daylight';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { sayFault } from '../../../universe/address/faces';
-import { groundPlaces } from './grounds';
+import { bodyOfFrame, groundPlaces } from './grounds';
 import type { PlaceKey } from '../../../universe/address/place-key';
 import type { Moment } from '../../../universe/time/clock';
 import { cameraFocalPx } from '../camera/flight/state';
@@ -182,7 +182,7 @@ class ThingHost implements Host<FlatFrame> {
     const { scene, reading, points } = frame, places = groundPlaces(scene, reading!, why => this.tell(frame, why));
     const out = new Map<string, Daylight>(), moment = reading!.eye.time;
     for (const id of new Set([...scene.solids.items.values()].map(item => item.frame))) {
-      const address = places.get(id);
+      const address = places.get(id) ?? bodyOfFrame(id);
       if (!address) { this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight for frame ' + id }); continue; }
       let lit = this.lights.get(address);
       if (lit?.moment !== moment) this.lights.set(address, lit = this.open(address, moment, lit));
