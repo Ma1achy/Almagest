@@ -15,12 +15,12 @@ import type { Design } from './index';
 // source: ESTIMATE, a light air of 1 m/s, as the steam of cloud/land-kinds leans; the designs keep no weather of their own
 const LIGHT_AIR_MS = 1;
 
-interface WaterOfDesign extends PlacedWater { readonly spring?: SpringWater; readonly tableM?: number }
+interface WaterOfDesign extends PlacedWater { readonly spring?: SpringWater; readonly tableM?: number; readonly reachM?: number | undefined }
 
 function standingWater({ land }: Sphere): WaterOfDesign | undefined {
   const site = land && siteOf(land.made), place = site && recordedSite(site.site, PAINT_UM), standing = place?.standing;
   if (!place || !standing) return;
-  return { level: 'pool', spring: standing.spring, windMS: standing.windMS, tableM: standing.tableM,
+  return { level: 'pool', spring: standing.spring, windMS: standing.windMS, reachM: standing.reachM, tableM: standing.tableM,
     bedM(direction, cellM) { const [x, y, here] = place.flat(direction); return here ? standing.bedM(x, y, cellM) : 0; },
     levelM(direction) { const [x, y, here] = place.flat(direction); return here ? standing.levelM(x, y) : undefined; } };
 }
@@ -29,16 +29,17 @@ export async function designWaters(asked: PlaceAsked, design: Design, body: stri
   const sphere = design.scene.spheres.find(({ id }) => id === body);
   const planet = sphere?.planet, water: WaterOfDesign | undefined = sphere && (imaginedWater(sphere) ?? standingWater(sphere));
   if (!sphere || !water || !planet) return failed({ kind: 'nothing-there', address: asked.address, what: 'standing water in this design' });
-  const { radiusM } = sphere, { matter, bedM, levelM } = water;
+  const { radiusM } = sphere, { matter, bedM, levelM, windMS = [0, 0] } = water;
+  const [windEastMS, windNorthMS] = Math.hypot(...windMS) > LIGHT_AIR_MS ? windMS : [LIGHT_AIR_MS, 0];
   const opened = openWaters({
     seed: sphere.land!.seed, radiusM, gravityMS2: planet.gravity, ageGyr: planet.age, dayS: Math.abs(planet.day), tiltRad: planet.tilt,
     waterShare: planet.water, warmthK: planet.warmth, pressurePa: planet.pressure, airMolarMassKgMol: molar(planet.gases), gases: planet.gases,
     haze: planet.haze, hazeKind: planet.hazeKind, matter,
     bedHeightM: (direction, cellM = 1) => bedM(direction, cellM),
-    climateAt: () => ({ warmthK: planet.warmth, windEastMS: water.windMS ?? LIGHT_AIR_MS, windNorthMS: 0, rainMYr: 0.5, currentWarmingK: 0, inlandShare: 1 }),
+    climateAt: () => ({ warmthK: planet.warmth, windEastMS, windNorthMS, rainMYr: 0.5, currentWarmingK: 0, inlandShare: 1 }),
     ...water.level === 'pool' && { closedBasinAt(direction: Vector3) {
       const surfaceM = levelM(direction, 1);
-      return surfaceM === undefined ? undefined : { closed: true, levelM: surfaceM, salty: false, spring: water.spring };
+      return surfaceM === undefined ? undefined : { closed: true, levelM: surfaceM, salty: false, spring: water.spring, ...water.reachM !== undefined && { reachM: water.reachM } };
     } },
   });
   if (!opened.ok) return failed(watersFault(opened.error));
