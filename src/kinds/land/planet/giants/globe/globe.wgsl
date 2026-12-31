@@ -245,5 +245,5 @@ fn gas_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   gasHits[slot].reached = true;
   gasSteps += 1u;
   let blocks = bitcast<vec4u>(prim_data[primOff + 3u]);
-  return VolumePart(hit.cover * gas_light(blocks.z, blocks.x, blocks.y, select(0u, blocks.w + 1u, prim_data[primOff + 2u].z > 0.5), bitcast<u32>(prim_data[primOff + 4u].w), prim_data[primOff + 2u].x / 1000.0, hit), vec3f(1.0 - hit.cover), 1u);
+  return VolumePart(hit.cover * gas_light(blocks.y, blocks.x, blocks.z, select(0u, blocks.w + 1u, prim_data[primOff + 2u].z > 0.5), bitcast<u32>(prim_data[primOff + 4u].w), prim_data[primOff + 2u].x / 1000.0, hit), vec3f(1.0 - hit.cover), 1u);
 }

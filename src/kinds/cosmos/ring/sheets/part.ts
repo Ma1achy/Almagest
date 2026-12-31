@@ -5,6 +5,7 @@ import { succeeded } from '../../../../core/result';
 import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
 import type { Channels } from '../../../../engine/render/picture/bands';
 import type { BodyShaderPart, LightScene } from '../../../../engine/render/picture/contract';
+import { contentMark } from '../../../../engine/render/picture/steady-blocks';
 import cast from '../../../../engine/render/volume/rings/cast.wgsl?raw';
 import type { RingedSpace } from '../../../../engine/render/volume/rings/gives';
 import type { Answer } from '../../../../universe/address/faces';
@@ -23,7 +24,7 @@ function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Ch
     for (const { address, innerRadii, outerRadii, kept, rows } of rings?.sheets(wm2PerNmgy as Vector3, ballLook) ?? []) {
       const unitM = space.frame.unitPc * parsecM, radius = rings!.radiusM * outerRadii / unitM;
       picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: sheetPart.hookId, unitM,
-        least: [-radius, -radius, -radius], edge: 2 * radius, params: [rings!.radiusM, innerRadii, outerRadii, 0], kept, rows });
+        least: [-radius, -radius, -radius], edge: 2 * radius, params: [rings!.radiusM, innerRadii, outerRadii, 0], blocks: [contentMark(kept)], kept, rows });
     }
   }
   return succeeded(undefined);
