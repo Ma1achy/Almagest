@@ -63,6 +63,7 @@ const aheadOf = (home: StarHome, eye: Eye): Vec3 => {
 
 export interface NebulaeSeen { readonly points: NebulaPoints; readonly drawn?: DrawnNebulae; readonly spheres?: NebulaSpheres }
 
+const isBall = ({ shell, oIii5007ErgPerS, ionisingPhotonsPerS }: NebulaNear) => !shell && oIii5007ErgPerS !== undefined && ionisingPhotonsPerS === undefined;
 const lit = (children: readonly NebulaNear[]) => children.filter(child => child.radiusPc > 0 && (child.hAlphaErgPerS || child.oIii5007ErgPerS));
 // source: e0d9805e3 kinds/nebula/shaders/pn-march.wgsl
 const phaseOf = (seed: number): Vec3 => [0.6180339 * (seed % 4096) % 1, 0.7548777 * (seed % 4096) % 1, 0.5698403 * (seed % 4096) % 1];
@@ -105,7 +106,8 @@ export class GalaxyNebulae {
     return { seed, how, address, ticks: written(moment), revision };
   }
 
-  private shapeOf(address: string, kept: Kept, { address: name, seed, atPc, radiusPc, shell }: NebulaNear, n: number, shows: boolean): void {
+  private shapeOf(address: string, kept: Kept, nebula: NebulaNear, n: number, shows: boolean): void {
+    const { address: name, seed, atPc, shell } = nebula;
     if (shell) {
       if (kept.gas.has(name)) return;
       const wish: ShellGasAsk = { ...this.place(address, kept), atPc, radiusPc: shell.radiusPc };
@@ -117,9 +119,8 @@ export class GalaxyNebulae {
       if (kept.held.get(name) === held) kept.ready.set(name, held);
     };
     kept.held.set(name, held);
-    const size = FILLED.find(filled => filled.n === n);
-    if (size && radiusPc > 0 && kept.nebulae?.find(near => near.address === name)?.ionisingPhotonsPerS === undefined) {
-      const wish: FilledAsk = { seed, n, m: size.m };
+    if (isBall(nebula)) {
+      const wish: FilledAsk = { seed, n, m: FILLED.find(filled => filled.n === n)!.m };
       return this.ask<FilledGas>(kept, `${name}/${n}`, 'filled', wish, shows, filled => take({ filled }));
     }
     const wish: NebulaFrontAsk = { ...this.place(address, kept), nebula: name, side: n };
@@ -149,7 +150,7 @@ export class GalaxyNebulae {
     const brightest = (some: NebulaNear[], most: number) => some.length <= most ? some : some.map(nebula => ({ nebula, light: flux(nebula) })).sort((a, b) => b.light - a.light).slice(0, most).map(({ nebula }) => nebula);
     const own = near.filter(({ shell }) => !shell);
     const want = new Map([
-      ...mapSizes(FILLED, brightest(own.filter(nebula => nebula.oIii5007ErgPerS !== undefined && nebula.ionisingPhotonsPerS === undefined), 5), measure).want,
+      ...mapSizes(FILLED, brightest(own.filter(isBall), 5), measure).want,
       ...mapSizes(FRONTS, brightest(own.filter(nebula => nebula.ionisingPhotonsPerS !== undefined), 42), measure).want,
       ...mapSizes(SHELLS, brightest(near.filter(({ shell }) => shell), SHELLS[0].count), measure).want,
     ]);
