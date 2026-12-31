@@ -53,7 +53,7 @@ export async function mapOwn(k: KindName, radiusM: number): Promise<Result<MapWo
 }
 export const mapHere = (k: KindName, radiusM: number) => maps.get(mapKey(k, radiusM));
 export async function mapSoon(k: KindName, radiusM: number, reason: Reason = 'screen', signal?: AbortSignal,
-  jobs = typeof Worker === 'undefined' ? undefined : work()): Promise<Result<MapWork, FileFault>> {
+  jobs = typeof Worker === 'undefined' ? undefined : work(), gapPx?: () => number): Promise<Result<MapWork, FileFault>> {
   const key = mapKey(k, radiusM), known = maps.get(key);
   if (known) return succeeded(known);
   let pending = asked.get(key);
@@ -64,7 +64,7 @@ export async function mapSoon(k: KindName, radiusM: number, reason: Reason = 'sc
     if (!data.ok) return data;
     if (signal?.aborted) return failed(unreadable(k)(signal.reason));
     const request = { name: k, file: data.value, radiusKm: radiusM / 1e3, steep: STEEP };
-    const result = await attemptAsync(() => jobs ? mapLaid(request, reason, jobs, signal) : pending.here ??= mapLaid(request, reason), unreadable(k));
+    const result = await attemptAsync(() => jobs ? mapLaid(request, reason, jobs, signal, gapPx) : pending.here ??= mapLaid(request, reason), unreadable(k));
     if (!result.ok) return result;
     const made = result.value;
     if (!made.ok) return made;
@@ -77,12 +77,12 @@ export async function mapSoon(k: KindName, radiusM: number, reason: Reason = 'sc
 export const NEAR: readonly { name: string; kind: KindName; at: Vector3; url: () => URL }[] = [
   { name: 'spot', kind: 'jupiter', at: [.30952, -.8712, -.38107], url: () => new URL('./maps/storms/spot.piece', import.meta.url) }, { name: 'festoon', kind: 'jupiter', at: [.49627, -.85957, .12187], url: () => new URL('./maps/storms/festoon.piece', import.meta.url) },
   { name: 'southpole', kind: 'jupiter', at: [0, 0, -1], url: () => new URL('./maps/storms/southpole.piece', import.meta.url) }, { name: 'northpole', kind: 'jupiter', at: [0, 0, 1], url: () => new URL('./maps/storms/northpole.piece', import.meta.url) }, { name: 'hexagon', kind: 'saturn', at: [0, 0, 1], url: () => new URL('./maps/storms/hexagon.piece', import.meta.url) }];
-export async function pieceSoon(name: string): Promise<Result<PieceWork, FileFault>> {
+export async function pieceSoon(name: string, gapPx?: () => number): Promise<Result<PieceWork, FileFault>> {
   const piece = NEAR.find(n => n.name === name);
   if (!piece) return failed(unreadable(name)('unknown piece of weather'));
   const data = await file(piece.url());
   if (!data.ok) return data;
-  const made = await attemptAsync(() => pieceLaid({ name, file: data.value }), unreadable(name));
+  const made = await attemptAsync(() => pieceLaid({ name, file: data.value }, gapPx), unreadable(name));
   return made.ok ? made.value : made;
 }
 export function channelsOf(p: Planet, bands: Bands, kelvin: number): number[][] {

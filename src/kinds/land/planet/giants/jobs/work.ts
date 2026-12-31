@@ -36,9 +36,10 @@ export const giantPlan = { id: 'giant-planets', jobs: {
   light: { estimateMs: 400, keep: 'giant-light-2', key: (j: ColumnLight) => JSON.stringify([j.name, j.channels]) },
 } } satisfies Plan;
 
-export function mapLaid(j: NamedMap, reason: Reason, jobs?: Jobs, signal?: AbortSignal): Promise<Result<MapWork, FileFault>> {
-  return jobs ? jobs.request(giantPlan, 'map', j, reason, signal) : layMap(j);
+type Gap = () => number;
+export function mapLaid(j: NamedMap, reason: Reason, jobs?: Jobs, signal?: AbortSignal, gapPx?: Gap): Promise<Result<MapWork, FileFault>> {
+  return jobs ? jobs.request(giantPlan, 'map', j, reason, signal, gapPx) : layMap(j);
 }
-export function pieceLaid(j: NamedPiece): Promise<Result<PieceWork, FileFault>> {
-  return typeof Worker === 'undefined' ? layPiece(j.file) : work().request(giantPlan, 'piece', j, 'screen');
+export function pieceLaid(j: NamedPiece, gapPx?: Gap): Promise<Result<PieceWork, FileFault>> {
+  return typeof Worker === 'undefined' ? layPiece(j.file) : work().request(giantPlan, 'piece', j, 'screen', undefined, gapPx);
 }

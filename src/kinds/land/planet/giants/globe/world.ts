@@ -31,6 +31,8 @@ export function giantWorld(host: WorldHost): OpenWorld {
   const late = new Set<string>(), faults = new Set<string>(), failed = new Set<string>(), asked = new Set<string>();
   const pieces = new Map<string, PieceWork | 'coming'>(), shown = new Map<string, ReadonlySet<string>>(), piecesLaid = new WeakMap<PieceWork, Map<number, VolumeBlock>>();
   const steady = steadyBlocks();
+  // source: engine/run/jobs/priority.ts order, a globe that is not there yet is wrong by its whole width, and only what says so goes before the ground of a nearer world
+  const widePx = new Map<string, number>(), gapOf = (address: string) => () => widePx.get(address) ?? 0;
   let changed = false;
   const arrived = () => { changed = true; host.wake(); };
 
@@ -40,7 +42,7 @@ export function giantWorld(host: WorldHost): OpenWorld {
     late.add('map of ' + address);
     if (asked.has(key)) return;
     asked.add(key);
-    heard(mapSoon(kind, radiusM).then(made => {
+    heard(mapSoon(kind, radiusM, 'screen', undefined, undefined, gapOf(address)).then(made => {
       asked.delete(key);
       if (!made.ok) { failed.add(key); faults.add(sayFault({ kind: 'not-loaded', face: 'weather', why: made.error.message })); }
       arrived();
@@ -53,7 +55,7 @@ export function giantWorld(host: WorldHost): OpenWorld {
     if (held || failed.has(key)) return;
     lights.set(key, 'coming');
     heard(attemptAsync(async (): Promise<Result<Float32Array, FileFault>> => {
-      if (hasWorkers()) return work().request<Result<Float32Array, FileFault>>(giantPlan, 'light', { name: kind, channels }, 'screen');
+      if (hasWorkers()) return work().request<Result<Float32Array, FileFault>>(giantPlan, 'light', { name: kind, channels }, 'screen', undefined, gapOf(address));
       const read = await columnsSoon();
       return read.ok ? succeeded(globeLight(kind, read.value, channels)) : read;
     }, unreadable('the light of a giant')).then(made => {
@@ -82,7 +84,7 @@ export function giantWorld(host: WorldHost): OpenWorld {
       if (failed.has(name)) return [];
       if (!held) {
         pieces.set(name, 'coming');
-        heard(pieceSoon(name).then(made => {
+        heard(pieceSoon(name, gapOf(address)).then(made => {
           if (made.ok) pieces.set(name, made.value);
           else { pieces.delete(name); failed.add(name); faults.add(sayFault({ kind: 'not-loaded', face: 'weather', why: made.error.message })); }
           arrived();
@@ -101,7 +103,7 @@ export function giantWorld(host: WorldHost): OpenWorld {
 
   return {
     roots: [giantPlan.id],
-    begin() { changed = false; late.clear(); },
+    begin() { changed = false; late.clear(); widePx.clear(); },
     news: () => changed,
     get late() { return [...late]; },
     get faults() { return [...faults]; },
@@ -112,6 +114,7 @@ export function giantWorld(host: WorldHost): OpenWorld {
         *here(body, eye) {
           const { own, sphere, ring, distanceM } = body, planet = sphere.planet;
           if (!own || ring || !planet?.giant || sphere.radiusM * eye.focalPx < LEAST_RADIUS_PX * distanceM) return;
+          widePx.set(body.address + '/globe', sphere.radiusM * eye.focalPx / distanceM);
           yield { address: body.address + '/globe', body, planet };
         },
         size: ({ body }) => ({ distanceM: body.distanceM, radiusM: body.sphere.radiusM, errorM: 0 }),
