@@ -15,7 +15,7 @@ import type { OpeningPlace } from './address';
 interface Started { opened: Opening; tile: LatticeCell; emissionEtaMpc: number }
 
 export interface Sought { start: Start; now: Now; centre: Place }
-export function seekGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { start, now, centre }: Sought, reason: 'frame' | 'going') {
+export function seekGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { start, now, centre }: Sought, reason: 'frame' | 'screen') {
   return firstGalaxy(start, now, async (wish: Wish): Promise<Result<Address, StartFault>> => {
     const answer = await jobs.request<PickAnswer>(catalogueJobs, 'pick', { ...catalogue, wish, centre }, reason);
     if (answer.ok) return answer;
@@ -29,7 +29,7 @@ export async function rememberedGalaxy(jobs: Jobs, catalogue: CatalogueAsk, { st
   const saved = await jobs.shelf?.take(key) as { address?: unknown } | undefined;
   const named = typeof saved?.address === 'string' ? catalogueAddress(saved.address) : undefined;
   if (named?.ok) return succeeded(named.value);
-  const found = await seekGalaxy(jobs, catalogue, { start, now, centre }, 'going');
+  const found = await seekGalaxy(jobs, catalogue, { start, now, centre }, 'screen');
   if (found.ok) jobs.shelf?.give(key, { address: keyOf(found.value) });
   return found;
 }
