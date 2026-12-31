@@ -61,7 +61,7 @@ fn sunReaches(page: u32, uv: vec2f, wide: f32, sun: vec3f) -> f32 {
 fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u32) -> SkySeen {
   var returned = vec4f(0.0);
   let baseM = pageAltitudeM(start, pagePlace.uv);
-  let radiusM = pages[start].shell.w;
+  let radiusM = pages[start].shell.w + baseM;
   var hidden = 0.0;
   for (var way = 0u; way < 8u; way++) {
     let angle = f32(way) * 0.78539816;

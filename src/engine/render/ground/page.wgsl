@@ -184,8 +184,10 @@ fn enterPage(vertex: SurfaceVertex) -> SurfaceVertex {
   var steep = pageSteep(row, at);
   let own = ownShare(page, length(vertex.toEyeM) + pagePlace.movedM);
   if (own < 1.0) { steep = mix(0.5 * pageSteep(reliefAbove(page) - 1u, uvAbove(page, at)), steep, own); }
-  let rest = share * (steep - plane.xy);
-  let slope = rest.x * pagePlace.du + rest.y * pagePlace.dv - normal.xy / normal.z - ballLean(page, vertex.triangle, at);
+  // source: on a ball a slope is what its heights rise along the ground there, whatever its facets lean; a flat page has only its facets
+  let bent = pages[page].shell.w > 0.0;
+  let rest = share * (steep - plane.xy) + select(vec2f(0.0), plane.xy, bent);
+  let slope = rest.x * pagePlace.du + rest.y * pagePlace.dv - select(normal.xy / normal.z, vec2f(0.0), bent);
   pagePlace.steep = steep;
   pagePlace.uv = at;
   pagePlace.normal = pagePlace.basis * normalize(vec3f(-slope, 1.0));
@@ -200,9 +202,7 @@ fn acrossM(texels: vec2f) -> vec2f {
   return vec2f(texels.x * dv.y - texels.y * du.y, texels.y * du.x - texels.x * dv.x) / (du.x * dv.y - du.y * dv.x);
 }
 // source: a triangle whose corners lie on a ball is square to it at the centre of the circle through them; the ball leans on by the way from there over its radius
-fn ballLean(page: u32, triangle: u32, uv: vec2f) -> vec2f {
-  let radiusM = pages[page].shell.w;
-  if (radiusM <= 0.0) { return vec2f(0.0); }
+fn ballLean(radiusM: f32, triangle: u32, uv: vec2f) -> vec2f {
   let stride = RELIEF_CELLS / f32(SOIL_SIDE);
   let square = triangle / 2u;
   let second = f32(triangle & 1u);
@@ -250,7 +250,13 @@ fn besidePage(page: u32, uv: vec2f, outward: vec2f) -> PageBeside {
 
 // source: longer than any shadow on a world, short enough for its square in 32 bits
 const REACH_M = 1e7;
-// source: the height of a straight ray over a sphere, h0 + s sin(a) + s^2 cos(a)^2 / 2R, a chord of it over each page
+// source: a straight line past the middle of a ball in polar form, r = r0 cos(a) / cos(a + turn), how far it has risen when it has gone round by the turn
+fn rayRiseM(radiusM: f32, elevation: f32, turn: f32) -> f32 {
+  return radiusM * 2.0 * sin(elevation + 0.5 * turn) * sin(0.5 * turn) / cos(elevation + turn);
+}
+// source: OURS, a chord over a fortieth of a radian leaves a ray 0.00008 of a radius too high at its middle, and a sixth more at each step lets 24 go round the ball
+const FIRST_TURN = 0.025;
+const NEXT_TURN = 0.15;
 fn pageShadow(sun: vec3f, start: u32) -> f32 {
   if (!pagePlace.met) { return 1.0; }
   let direction = inBasis(pagePlace.basis, sun);
@@ -260,14 +266,19 @@ fn pageShadow(sun: vec3f, start: u32) -> f32 {
   let outward = 2.0 * step(vec2f(0.0), along) - 1.0;
   let first = pages[page].relief - 1u;
   let startM = pages[page].shell.z + pageHeightM(first, uv) + PAGE_LIFT * reliefPages[first].bounds.w;
-  let bend = dot(direction.xy, direction.xy) / (2.0 * pages[page].shell.w);
+  let radiusM = pages[page].shell.w + startM;
+  let level = max(length(direction.xy), 1e-6);
+  let elevation = atan2(direction.z, level);
   var s = 0.0;
   var heightM = startM;
   for (var k = 0u; k < SHADOW_PAGES; k++) {
     let room = max((RELIEF_CELLS * step(vec2f(0.0), along) - uv) * outward, vec2f(0.0)) / max(abs(along), vec2f(1e-20));
-    let widthM = min(min(room.x, room.y), REACH_M);
+    let spanM = min(min(room.x, room.y), REACH_M);
+    let widthM = min(spanM, FIRST_TURN * radiusM / level + NEXT_TURN * s);
     let end = s + widthM;
-    let endM = startM + end * (direction.z + end * bend);
+    let turn = end * level / radiusM;
+    if (elevation + turn > 1.5) { return 1.0; }
+    let endM = startM + rayRiseM(radiusM, elevation, turn);
     let relief = pages[page].relief;
     if (relief != 0u) {
       if (meetPage(PageRay(relief - 1u, 1.0, uv, along, heightM - pages[page].shell.z, (endM - heightM) / max(widthM, 1e-20), 0u), widthM) >= 0.0) { return 0.0; }
@@ -276,13 +287,15 @@ fn pageShadow(sun: vec3f, start: u32) -> f32 {
       let square = vec2u(middle);
       if (0.5 * (heightM + endM) < pages[page].facets[2u * (square.y * u32(SOIL_SIDE) + square.x)].altitudeM) { return 0.0; }
     }
-    let next = besidePage(page, uv + along * widthM, outward * step(room, vec2f(widthM)));
+    s = end;
+    heightM = endM;
+    uv += along * widthM;
+    if (widthM < spanM) { continue; }
+    let next = besidePage(page, uv, outward * step(room, vec2f(widthM)));
     if (next.page == NO_ROW) { break; }
     page = next.page;
     uv = clamp(next.uv, vec2f(0.0), vec2f(RELIEF_CELLS));
     along *= next.wider;
-    s = end;
-    heightM = endM;
   }
   return 1.0;
 }

@@ -8,7 +8,7 @@
     let chord = inBasis(pagePlace.basis, facet.normal);
     pagePlace.du = acrossGround(p.uPerM, chord);
     pagePlace.dv = acrossGround(p.vPerM, chord);
-    let lean = ballLean(p.page, p.triangle, p.pageUV * RELIEF_CELLS);
+    let lean = ballLean(pages[p.page].shell.w + facet.altitudeM, p.triangle, p.pageUV * RELIEF_CELLS);
     normal = pagePlace.basis * normalize(vec3f(chord.xy / chord.z + lean, 1.0));
   }
   let distanceM = length(p.toEyeM);
