@@ -30,70 +30,60 @@ fn page_word(at: u32) -> u32 {
   return bitcast<u32>(cl_page_word(at));
 }
 
-fn page_texel(base: u32, s: u32, idx: u32) -> array<f32, 24> {
-  let sat = bitcast<vec4u>(cl_config(page_slot(base, s) + 4u));
-  let at = sat.x + idx * CLOUD_WORDS;
-  var q: array<u32, 8>;
-  for (var i = 0u; i < 8u; i++) { q[i] = page_word(at + i); }
-  var c: array<f32, 24>;
-  let a = unpack2x16float(q[0]);
-  let b = unpack2x16float(q[1]);
-  c[0] = a.x; c[1] = a.y; c[3] = b.x; c[4] = b.y;
-  let h = unpack4x8unorm(q[2]);
-  c[12] = h.x * 10.0 + 1.0; c[13] = c[12] + h.y * 2.55; c[7] = h.z * 17.4 + 3.0; c[6] = c[7] - h.w * 6.4;
-  let e = unpack4x8unorm(q[3]) * 4.47;
-  let last = q[7];
-  let on = last >> 16u;
-  let k = select(vec4f(0.0), max(e * e * e * e, vec4f(1e-6)), (vec4u(on) & vec4u(1u, 2u, 4u, 8u)) != vec4u(0u));
-  c[2] = k.x; c[5] = k.y; c[14] = k.z; c[8] = k.w;
-  let m = unpack4x8unorm(q[4]);
-  c[15] = m.x; c[10] = m.y; c[22] = m.z; c[11] = m.w * 75.0;
-  c[9] = 0.42 + 0.58 * cl_sm(0.0, 0.1, c[22]);
-  let l = unpack4x8unorm(q[5]) * 3.2 - 1.6;
-  c[16] = l.x; c[17] = l.y; c[18] = l.z; c[19] = l.w;
-  let w = unpack2x16float(q[6]);
-  c[20] = w.x; c[21] = w.y; c[23] = unpack2x16float(last & 0xffffu).x;
-  return c;
+struct PageRows { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, f: vec4f }
+
+fn page_texel(at: u32) -> PageRows {
+  let kinds = vec4f(unpack2x16float(page_word(at)), unpack2x16float(page_word(at + 1u)));
+  let h = unpack4x8unorm(page_word(at + 2u));
+  let low = h.x * 10.0 + 1.0;
+  let top = h.z * 17.4 + 3.0;
+  let e = unpack4x8unorm(page_word(at + 3u)) * 4.47;
+  let last = page_word(at + 7u);
+  let k = select(vec4f(0.0), max(e * e * e * e, vec4f(1e-6)), (vec4u(last >> 16u) & vec4u(1u, 2u, 4u, 8u)) != vec4u(0u));
+  let m = unpack4x8unorm(page_word(at + 4u));
+  let l = unpack4x8unorm(page_word(at + 5u)) * 3.2 - 1.6;
+  return PageRows(
+    vec4f(kinds.xy, k.x, kinds.z),
+    vec4f(kinds.w, k.y, top - h.w * 6.4, top),
+    vec4f(k.w, 0.42 + 0.58 * cl_sm(0.0, 0.1, m.z), m.y, m.w * 75.0),
+    vec4f(low, low + h.y * 2.55, k.z, m.x),
+    l,
+    vec4f(unpack2x16float(page_word(at + 6u)), m.z, unpack2x16float(last & 0xffffu).x));
 }
 
-fn page_bilinear(base: u32, s: u32, u: vec2f) -> array<f32, 24> {
-  let i = vec2u(u);
-  let f = u - vec2f(i);
-  let n = bitcast<vec4u>(cl_config(page_slot(base, s) + 4u)).z;
-  let o = i.y * n + i.x;
-  var at: array<array<f32, 24>, 4>;
-  for (var k = 0u; k < 4u; k++) { at[k] = page_texel(base, s, o + (k & 1u) + (k >> 1u) * n); }
-  var res: array<f32, 24>;
-  for (var k = 0u; k < CLOUD_K; k++) {
-    res[k] = mix(mix(at[0][k], at[1][k], f.x), mix(at[2][k], at[3][k], f.x), f.y);
-  }
-  return res;
-}
-
+// source: OURS, the corners of up to two sheets summed by their shares in one loop, in rows and not in arrays, for a compiler that copies functions into their callers copies each array of 24 with them
 fn page_read(base: u32, p: vec3f) -> PageRead {
-  var got: PageRead;
-  got.tx = 1e9;
-  var w = -1.0;
+  var got = PageRows(vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0));
+  var tx = 1e9;
+  var kept = -1.0;
   let nSheets = cl_counts(base).x;
   for (var s = 0u; s < nSheets; s++) {
     let u = page_uv(base, s, p);
     if (u.x < 0.0) { continue; }
-    var c = page_bilinear(base, s, u);
-    let sk = cl_config(page_slot(base, s) + 3u);
-    let tx = sk.x;
-    if (w >= 0.0) {
-      for (var k = 0u; k < CLOUD_K; k++) { got.c[k] = mix(c[k], got.c[k], w); }
-      got.tx = mix(tx, got.tx, w);
-      return got;
+    let ps = page_slot(base, s);
+    let sk = cl_config(ps + 3u);
+    let sat = bitcast<vec4u>(cl_config(ps + 4u));
+    let i = vec2u(u);
+    let f = u - vec2f(i);
+    let old = max(kept, 0.0);
+    let share = 1.0 - old;
+    got = PageRows(got.a * old, got.b * old, got.c * old, got.d * old, got.e * old, got.f * old);
+    for (var k = 0u; k < 4u; k++) {
+      let x = k & 1u;
+      let y = k >> 1u;
+      let w = share * select(1.0 - f.x, f.x, x == 1u) * select(1.0 - f.y, f.y, y == 1u);
+      let cell = page_texel(sat.x + ((i.y + y) * sat.z + i.x + x) * CLOUD_WORDS);
+      got = PageRows(got.a + w * cell.a, got.b + w * cell.b, got.c + w * cell.c, got.d + w * cell.d, got.e + w * cell.e, got.f + w * cell.f);
     }
-    let h = sk.y;
-    let e = 1.0 - max(abs(u.x - h), abs(u.y - h)) / h;
-    got.c = c;
-    got.tx = tx;
-    if (e > 0.12) { return got; }
-    w = cl_sm(0.0, 0.12, e);
+    tx = select(sk.x, mix(sk.x, tx, old), kept >= 0.0);
+    let e = 1.0 - max(abs(u.x - sk.y), abs(u.y - sk.y)) / sk.y;
+    if (kept >= 0.0 || e > 0.12) { break; }
+    kept = cl_sm(0.0, 0.12, e);
   }
-  return got;
+  return PageRead(array<f32, 24>(
+    got.a.x, got.a.y, got.a.z, got.a.w, got.b.x, got.b.y, got.b.z, got.b.w,
+    got.c.x, got.c.y, got.c.z, got.c.w, got.d.x, got.d.y, got.d.z, got.d.w,
+    got.e.x, got.e.y, got.e.z, got.e.w, got.f.x, got.f.y, got.f.z, got.f.w), tx);
 }
 
 fn page_clear_way(base: u32, p: vec3f, z: f32, am: f32) -> f32 {
@@ -295,7 +285,8 @@ fn page_cloud_at(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
       c0[6] = r.c[6] - rise;
       c0[7] = r.c[7] - rise;
       c0[8] = r.c[8];
-      for (var k = 16u; k < 22u; k++) { c0[k] = r.c[k]; }
+      c0[16] = r.c[16]; c0[17] = r.c[17]; c0[18] = r.c[18];
+      c0[19] = r.c[19]; c0[20] = r.c[20]; c0[21] = r.c[21];
       c0[23] = r.c[23];
     }
   }
