@@ -4,7 +4,7 @@ ORIGINAL left, NEW right. NEW is always the engine's own page (`--page bare`), d
 
 ## The four points on sea-breeze
 
-The pair below is older than these changes. A new page picture is being drawn; until it is here, none of them has been seen on the page.
+The first is seen on the page in the pair below. The second is there in half.
 
 1. **Too much white: changed.** The original lays a pixel on the water as a strip, its width over the cosine and at most forty times as long, takes several samples along it, and mirrors with three slopes for what is finer. Now each wave is filtered by how it crosses that strip and goes into the roughness, the mirror uses the three slopes, and the search for the surface no longer leaps to another wave.
 2. **Dark dotted lines: changed.** They were gaps between water tiles of different sizes. Each open edge has a hem now. The dashes at the horizon should have the same cause; that is not proven.
@@ -26,20 +26,19 @@ Questions: is there an address for `water-column` in today's catalogue? Does the
 
 ## Pairs
 
-### [sea-breeze](pairs/sea-breeze.jpg), 480x270 enlarged. **Not done. It does not hold beside the original yet.**
+### [sea-breeze](pairs/sea-breeze.jpg), 480x270 enlarged. **Much nearer. It does not hold beside the original yet.**
 
-Drawn by the page in 40 minutes, one whole round: every pixel has a ray of its own. It was taken as the time ran out; the page did not call it settled.
+Drawn by the page in 60 minutes with the water of 63b9f12df, a ray in every pixel. The page did not call it settled.
 
-Right: long waves with ripples on them, dark near water, sky mirrored far away, a whitecap, horizon and light in their places.
+Better than the pair before: the white streaks of the far water are gone, the tone is even, long waves carry smaller ones.
 
 Worse, largest first:
 
-1. Dark dashed lines run across the water. Tiles of different sizes meet there with a gap between them, and the dark behind shows. **Not mended yet.**
-2. Too much contrast: the far water is nearly as bright as the sky, the near water nearly black. The original is an even, deep blue.
-3. Hard bright and dark specks on far waves: one ray a pixel.
-4. The whitecap is a soft spot without lace at this size.
-5. No clouds and no swell from afar; the original has both.
-6. No sparkle of the sun on the left, only a pale patch.
+1. Black dashes in slanting rows. Gaps between water tiles; this picture still had a hem on one side only. The other side is in the code since, not seen yet.
+2. The water is smoother than the original's, which is full of small ripples, and the ripples lie in too regular rows.
+3. A bright blue line along the horizon. Cause not known.
+4. Colder and more violet than the original; waits for `crossing.ts`.
+5. No sparkle of the sun on the left, only a soft patch. No clouds. The sky is paler.
 
 ### [column-coast](pairs/column-coast.jpg), 480x270 enlarged. **Failed. Nothing like the original yet.**
 
