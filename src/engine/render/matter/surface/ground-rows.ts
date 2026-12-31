@@ -31,6 +31,8 @@ function varied(r: MaterialRow, id: number): MaterialRow {
     rough: Math.min(r.rough * by(2, 1.1), 1) };
 }
 
+// source: OURS, a map already says how its soils lie together; what lies between the grains of one may not change what it sends by more than a twentieth
+const CRUMBS = .02;
 const crumbs = (id: string, with_: string, much: number) => made(
   'grains',
   { of: [[id, 1 - much], [with_, much], ['', 0], [id, 0]], rough: .9, relief: .035, piece: [.022, .009, .012, 0], own: [.4, .25, .4, .15, 0, 0, .3] }
@@ -82,13 +84,13 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
         leaf.piece.height / leaf.piece.length, leaf.own[0]! / leaf.piece.length, leaf.own[1]! / leaf.piece.length,
       ] }
     ),
-    highland: () => crumbs('highland', 'fresh rock', .2), 'lunar plain': () => crumbs('lunar plain', 'highland', .2),
+    highland: () => crumbs('highland', 'fresh rock', CRUMBS), 'lunar plain': () => crumbs('lunar plain', 'highland', CRUMBS),
       'first dust': () => crumbs('first dust', 'basalt', .04), 'sulphur ash': () => crumbs('sulphur ash', 'lava rock', .06),
-    'fresh rock': () => bed('fresh rock', 'highland', .2), 'grey-red rock': () => bed('grey-red rock', 'stained soil', .15),
-      'first grey-red rock': () => bed('first grey-red rock', 'stained soil', .15), 'lava rock': () => bed('lava rock', 'basalt', .2),
+    'fresh rock': () => bed('fresh rock', 'highland', CRUMBS), 'grey-red rock': () => bed('grey-red rock', 'stained soil', CRUMBS),
+      'first grey-red rock': () => bed('first grey-red rock', 'stained soil', CRUMBS), 'lava rock': () => bed('lava rock', 'basalt', .2),
     gravel: () => made('grains', { of: [['gravel', .7], ['basalt', .3], ['', 0], ['stained soil', 0]], rough: .65, relief: .01, piece: [.05, .022, .02, 0], own: [.45, .5, .95, .25, 0, 0, .05] }),
     'old ice': () => waterIce('old ice', 'ice stain', .06), 'blue ice': () => waterIce('blue ice', 'old ice', .15),
-      'ice stain': () => frozen('ice stain', 'old ice', .25), 'first ice stain': () => frozen('first ice stain', 'old ice', .25), 'dry ice': () => frozen('dry ice', 'dust', .05),
+      'ice stain': () => frozen('ice stain', 'old ice', CRUMBS), 'first ice stain': () => frozen('first ice stain', 'old ice', CRUMBS), 'dry ice': () => frozen('dry ice', 'dust', .05),
     slabs: () => made(
       'courses',
       { form: 3, of: [['sandstone', .8], ['shale', .2], ['', 0], ['dust', 0]], rough: .8, relief: .012, piece: [.95, .7, .05, .05], own: [.12, .05, .06, .03, .25, .04, .015] }
