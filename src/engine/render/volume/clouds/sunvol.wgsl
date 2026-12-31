@@ -113,7 +113,6 @@ fn walk_stored(base: u32, w: CloudWalk) -> WalkSteps {
   return WalkSteps(0.0, 0.0, 0.0, -1.0);
 }
 
-var<private> cloudWalked: u32;
 fn cloud_walk(base: u32, w: CloudWalk) -> f32 {
   var w4 = array<f32, 4>(0.08, 0.17, 0.30, 0.45);
   var w2 = array<f32, 2>(0.32, 0.68);

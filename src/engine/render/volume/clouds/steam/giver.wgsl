@@ -36,6 +36,7 @@ fn giverWalk(base: u32, walk: CloudWalk) -> f32 {
   var stepKm = walk.first;
   var depth = 0.0;
   for (var i = 0u; i < walk.count && goneKm < steps.length && depth <= 90.0; i++) {
+    cloudWalked += 1u;
     let at = walk.at + walk.toward * (goneKm + stepKm * fract(walk.jitter + f32(i) * 0.618));
     depth += giverCloudExt(base, at, max(walk.foot, stepKm * 0.5), false).drops * stepKm;
     goneKm += ray_step(goneKm, stepKm, 0.0);

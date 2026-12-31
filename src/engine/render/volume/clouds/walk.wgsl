@@ -5,6 +5,8 @@ const WALK_ALONG: u32 = 0u;
 const WALK_STAR: u32 = 1u;
 const WALK_SOFT: u32 = 2u;
 
+var<private> cloudWalked: u32;
+
 struct CloudWalk {
   at: vec3f,
   toward: vec3f,
