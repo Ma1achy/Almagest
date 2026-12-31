@@ -4,7 +4,7 @@ import type { WorldKind } from './globe';
 
 // source: planet-lava globe.ts, what each of its colours is on Io; its melts and crusts are basalt
 export const LAVA_SOILS: Record<WorldKind, readonly Mixture[]> = {
-  io: ['yellow sulphur', 'orange sulphur', 'olive sulphur', 'sulphur dioxide frost', 'red plume fallout', 'black lava crust'],
+  io: ['yellow sulphur', 'orange sulphur', 'olive sulphur', 'fresh sulphur dioxide frost', 'fresh plume fallout', 'black lava crust'],
   magma: ['black lava crust', 'hot basalt'],
   young: ['black lava crust', 'hot basalt'],
 };

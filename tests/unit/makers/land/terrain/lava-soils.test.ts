@@ -37,7 +37,7 @@ it('lays on Io the sulphurs, frost, fallout and lava that send back the colours 
   expect(whole).toBeLessThan(1.001);
   expect(darkest).toBeGreaterThan(0.4);
   expect(brightest).toBeLessThan(1.8);
-  expect(off).toBeLessThan(0.02);
+  expect(off).toBeLessThan(0.012);
   expect(worst).toBeLessThan(0.12);
   expect(seen.size).toBe(LAVA_SOILS.io.length);
 });
