@@ -19,12 +19,13 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
     return Vertex(size * p, d, vec2f(0.5), 1u, clamp(0.55 + 0.35 * d.z, 0.0, 1.0), 0.5);
   }
   if (it.mesh == 0u) {
-    let c = flora_corner(it.made + 5u * v);
+    let c = flora_corner(it.made + 6u * v);
     corner_sky = tree_sky(tree.open, tree.crown, tree.log, c.p.z);
     return Vertex(size * c.p, c.n, c.four.yz, 0u, c.four.x, tree.own);
   }
   let bunch = tree_piece_read(piece).number;
   let g = flora_bunch(it.made, bunch, v);
+  corner_blade = g.blade;
   let shoot = f32(bunch * pool[it.made + 1u] + v / pool[it.made]);
   let stays = far_stays(shoot, tree.own, 1.0 - gone);
   let lot = fract(0.754877666 * f32(v / 3u) + 0.569840291 * shoot + tree.own);
@@ -46,9 +47,8 @@ fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
   if (h.part == 1u) {
     var m = mat_at(tree.leaf, p, n, fp, Cause(0.0, h.own, up, 0.2));
     let shown = select(0.0, leaf_shown(corner_span), it.level > 3u);
-    let uv = vec2f(2.0 * h.uv.x - 1.0, h.uv.y);
-    leaf_marks = leaf_marked(u32(tree.veins.x), tree.veins.y, tree.veins.z, uv, h.p + 31.0 * tree.own, shown);
-    m.n = leaf_quilted(m.n, uv, shown);
+    leaf_marks = leaf_marked(u32(tree.veins.x), tree.veins.y, tree.veins.z, corner_blade, h.p + 31.0 * tree.own, shown);
+    m.n = leaf_quilted(m.n, corner_blade, shown);
     m.shade *= 0.8 + 0.4 * h.own;
     m.open *= 0.25 + 0.75 * h.edge;
     return m;

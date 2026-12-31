@@ -141,18 +141,11 @@ fn old_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f, f
   let ab = old_basis(n);
   switch m.kind {
     case 0u: {
-      if (m.vein == 4u) {
-        let q = u * (7.0 + 5.0 * v) + 0.5 * old_noise(vec3f(u * 4.0, v * 6.0, 1.0));
-        let l = old_smooth(0.62, 0.98, abs(q - floor(q) - 0.5) * 2.0) * old_smooth(1.0, 0.3, v);
-        refl *= 1.0 - 0.13 * l;
-        tran *= (1.0 - 0.30 * l) * (1.0 + 0.12 * old_noise(vec3f(u * 6.0, v * 9.0, 4.0)));
-        let k = 0.11 * m.nv;
-        n = normalize(n + ab.a * (k * old_noise(vec3f(u * 11.0, v * 5.0, 3.0))) + ab.b * (k * old_noise(vec3f(u * 11.0, v * 5.0, 9.0))));
-      } else if (m.vein > 0u) {
+      if (m.vein > 0u) {
         let marks = leaf_marked(m.vein, m.nv, m.spot, uv, p, 1.0);
         refl = leaf_sent(refl, marks);
         tran = leaf_through(tran, marks);
-        n = leaf_quilted(n, uv, 1.0);
+        if (m.vein == 4u) { n = leaf_crumpled(n, uv, m.nv); } else { n = leaf_quilted(n, uv, 1.0); }
       }
     }
     case 2u: {
