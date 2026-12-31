@@ -6,7 +6,7 @@ export const GLOBULE_SIDE = 24;
 const COARSE_N = 16, COARSE_M = 20, PICTURE = 24, BRIGHT = .9;
 const FLOATS_A_GLOBULE = 8, CUTS = 3;
 
-export interface FilledAsk { readonly seed: number; readonly oxygenOverHBeta?: number; readonly n: number; readonly m: number }
+export interface FilledAsk { readonly seed: number; readonly n: number; readonly m: number }
 export interface FilledGas {
   readonly seed: number;
   readonly n: number;
@@ -34,18 +34,6 @@ function skinOf(N: Nebula): number {
   return sky.sort()[Math.floor(BRIGHT * sky.length)]!;
 }
 
-// source: tools/studies/planetary/pn.cpp shine(), of every four photons of [O III] three are at 5007
-const AT_5007 = .749, ZONES = [1e-4, 10] as const, HALVINGS = 9;
-// source: OURS, the light of [O III] is the catalogue's; the zone of O2+ grows or shrinks until it gives it, so that the zone of He2+ within keeps its own
-export function zonesFor(N: Nebula, oxygenOverHBeta: number): Nebula {
-  let [low, high] = ZONES.map(Math.log) as [number, number];
-  for (let i = 0; i < HALVINGS; i++) {
-    const middle = (low + high) / 2, { totals: [oxygen, hydrogen] } = nebulaMap({ ...N, uLow: Math.exp(middle) }, COARSE_N, COARSE_M);
-    if (oxygen * AT_5007 / hydrogen > oxygenOverHBeta) low = middle; else high = middle;
-  }
-  return { ...N, uLow: Math.exp((low + high) / 2) };
-}
-
 function globuleCells(knots: readonly Knot[], reach: number, peak: number): FilledGas['globules'] {
   const n = GLOBULE_SIDE, cells: number[][] = Array.from({ length: n ** 3 }, () => []), cell = (x: number) => Math.min(n - 1, Math.max(0, Math.floor((x * .5 + .5) * n)));
   knots.forEach(({ dir, r, size, tail }, i) => {
@@ -64,8 +52,8 @@ function globuleCells(knots: readonly Knot[], reach: number, peak: number): Fill
   return { count: knots.length, data };
 }
 
-export function makeFilledGas({ seed, n, m, oxygenOverHBeta }: FilledAsk): FilledGas {
-  const drawn = drawWhole(seed), N = oxygenOverHBeta === undefined ? drawn.N : zonesFor(drawn.N, oxygenOverHBeta), W = { ...drawn, N }, rows = nebulaRows(W, 0, 0), stamped = gridKnots(W, n), holds = Float32Array.from(sliceVolumes(m));
+export function makeFilledGas({ seed, n, m }: FilledAsk): FilledGas {
+  const W = drawWhole(seed), { N } = W, rows = nebulaRows(W, 0, 0), stamped = gridKnots(W, n), holds = Float32Array.from(sliceVolumes(m));
   const knots = W.knots.flatMap(knot => { const left = N.rOut - knot.r - CUTS * knot.size; return left > 0 ? [{ ...knot, tail: Math.min(knot.tail, left) }] : []; }), own = new Float32Array(rows.length + stamped.length + 4 * Math.ceil(m / 4));
   own.set(rows);
   own.set(stamped, rows.length);

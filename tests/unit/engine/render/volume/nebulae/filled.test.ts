@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { makeFilledGas, zonesFor } from '../../../../../../src/engine/render/volume/nebulae/filled/gas';
+import { makeFilledGas } from '../../../../../../src/engine/render/volume/nebulae/filled/gas';
 import { drawNebula, nebulaMap } from '../../../../../../src/makers/cosmos/galaxy/physics/planetary/shape';
 import { able } from '../../../../helpers/native';
 import { buildFilled } from './filled-native';
@@ -33,11 +33,3 @@ it.runIf(able)('breaks when one line of its shader is broken', () => {
   const [right] = walkRays(nebula, texels, rays, 1e-5, { sheet: map }), [wrong] = walkRays(nebula, texels, rays, 1e-5, { sheet: map, edit: code => code.replace('PN_POWER: f32 = 1.3', 'PN_POWER: f32 = 1.1') });
   expect(Math.abs(wrong!.light[1] / right!.light[1] - 1)).toBeGreaterThan(.02);
 }, 60000);
-
-it('widens the zone of [O III] to the light that the catalogue gives, and leaves the helium within its own', () => {
-  const N = drawNebula(24), lines = (of: typeof N) => { const { totals: [oxygen, hydrogen,, helium] } = nebulaMap(of, 16, 20); return { oxygen: .749 * oxygen / hydrogen, helium: helium / hydrogen }; };
-  const [little, much] = [1, 2].map(want => lines(zonesFor(N, want)));
-  expect(little!.oxygen).toBeCloseTo(1, 1);
-  expect(much!.oxygen).toBeCloseTo(2, 1);
-  expect(Math.abs(much!.helium / little!.helium - 1)).toBeLessThan(.25);
-});
