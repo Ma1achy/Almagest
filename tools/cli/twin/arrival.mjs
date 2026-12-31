@@ -1,4 +1,4 @@
-// node tools/cli/twin/arrival.mjs VIEW [SECONDS] [HANDS] [SIZE] [OUT] [PROFILE] : flies to a named view on the twin's own clock and says, by kind of piece, when it was asked, begun, done and drawn
+// node tools/cli/twin/arrival.mjs VIEW|"ADDRESS --FLAG=…" [SECONDS] [HANDS] [SIZE] [OUT] [PROFILE] : flies to a named view or an address on the twin's own clock and says, by kind of piece, when it was asked, begun, done and drawn
 import { writeFileSync } from 'node:fs';
 import { parse } from '../../../src/ui/verbs.mjs';
 import { settings } from '../session/driver.mjs';
@@ -27,7 +27,7 @@ await ask(['arrival', 'start']);
 const sampler = profile && await sampled();
 const began = twin.nowMs(), trail = [], sinceS = () => +((twin.nowMs() - began) / 1000).toFixed(2);
 let went, last;
-void (shot ? twin.run(shotFlight(shot, undefined, true)) : ask(['go', view, '--arrive'])).then(() => { went = { s: sinceS() }; }, error => { went = { error: String(error).slice(0, 300) }; });
+void (shot ? twin.run(shotFlight(shot, undefined, true)) : ask(['go', ...view.split(' '), '--arrive'])).then(({ preparationMs, waitedMs }) => { went = { s: sinceS(), preparationMs, waitedMs }; }, error => { went = { error: String(error).slice(0, 300) }; });
 while (sinceS() < seconds) {
   for (const rest = twin.nowMs() + 100; twin.nowMs() < rest;) await twin.turn();
   last = await ask(['arrival']).catch(error => ({ error: String(error).slice(0, 200) }));

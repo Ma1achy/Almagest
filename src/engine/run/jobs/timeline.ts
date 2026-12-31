@@ -1,3 +1,5 @@
+import type { DearWork } from '../../../core/tape/dear';
+
 export interface TimelineRow {
   maker: string;
   level: number | null;
@@ -25,12 +27,14 @@ export class WorkTimeline {
   private readonly rows = new Map<string, TimelineRow>();
   private made = new WeakMap<object, Kept>();
   private readonly byKey = new Map<string, Kept>();
+  private readonly works: (DearWork & { by: string })[] = [];
 
   restart(nowMs: number) {
     this.fromMs = nowMs;
     this.rows.clear();
     this.made = new WeakMap();
     this.byKey.clear();
+    this.works.length = 0;
   }
 
   private row(maker: string, level: number | null, nowMs: number) {
@@ -68,6 +72,8 @@ export class WorkTimeline {
     }
   }
 
+  dear(by: string, works: readonly DearWork[]) { for (const work of works) this.works.push({ ...work, by }); }
+
   seen(what: object | string, nowMs: number) {
     const kept = typeof what === 'string' ? this.byKey.get(what) : this.made.get(what);
     if (!kept || kept.seen) return;
@@ -78,6 +84,6 @@ export class WorkTimeline {
   }
 
   report(nowMs: number) {
-    return { sinceMs: nowMs - this.fromMs, rows: [...this.rows.values()].sort((a, b) => a.firstAskedMs - b.firstAskedMs) };
+    return { sinceMs: nowMs - this.fromMs, dear: this.works, rows: [...this.rows.values()].sort((a, b) => a.firstAskedMs - b.firstAskedMs) };
   }
 }

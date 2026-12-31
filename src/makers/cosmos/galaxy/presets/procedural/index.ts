@@ -1,3 +1,4 @@
+import { dearSteps } from '../../../../../core/tape/dear';
 import { f16BitsToF32 } from './half';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../../physics/galaxy-model';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from '../from-votes-photometric';
@@ -74,7 +75,9 @@ export function makeGalaxyPopulation(
   return atOnce(galaxyPopulationSteps(params, options, false));
 }
 
-export function* galaxyPopulationSteps(params: ProceduralGalaxyParams, options?: ProceduralGenerationOptions,
+export const galaxyPopulationSteps = (params: ProceduralGalaxyParams, options?: ProceduralGenerationOptions, sliced = true) =>
+  dearSteps('stars of a galaxy', JSON.stringify([params, options]), populationSteps(params, options, sliced));
+function* populationSteps(params: ProceduralGalaxyParams, options?: ProceduralGenerationOptions,
   sliced = true): Generator<void, GalaxyPopulation> {
   const scene = buildGalaxyScene(params);
   if (scene.galaxies.length === 1 && scene.galaxies[0]!.map === null) {

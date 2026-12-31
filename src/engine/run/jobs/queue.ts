@@ -1,7 +1,8 @@
 import { profileMs } from '../../../core/tape/profile';
 import { canStart, chance, compare, lack, leads, needed, order, rank, roomForUnseen, unseen, SHORT_MS, urgency, type Reason } from './priority';
 export { PERHAPS_PX, SHORT_MS, type Reason } from './priority';
-import { makerMs, WorkMeasures } from './measure';
+import { tellDear } from '../../../core/tape/dear';
+import { dearWork, makerMs, WorkMeasures } from './measure';
 import { noteFault } from '../../../core/workers/spawn';
 import { Setbacks } from './setbacks';
 import { WorkTimeline } from './timeline';
@@ -102,7 +103,8 @@ export function jobKey(source: Plan, job: string, data: unknown): string {
 }
 const no = (answer: unknown) => !!answer && typeof answer === 'object' && 'ok' in answer && answer.ok === false;
 const refused = (made: object) => no(made) || 'result' in made && no(made.result);
-const nameOnShelf = (w: Wish) => `${w.plan.keep}|${w.key}`;
+export const shelfName = (keep: string, key: string) => `${keep}|${key}`;
+const nameOnShelf = (w: Wish) => shelfName(w.plan.keep!, w.key);
 export const workCancelled = Object.freeze(new DOMException('Work cancelled', 'AbortError'));
 
 const SHORTS_SHARE = 4;
@@ -146,7 +148,7 @@ export class Jobs {
 
   restartTimeline() { this.timeline.restart(this.clockMs()); }
   drawn(made: object | string) { this.timeline.seen(made, this.clockMs()); }
-  arrival() { return this.timeline.report(this.clockMs()); }
+  arrival() { this.timeline.dear('its own thread', tellDear()); return this.timeline.report(this.clockMs()); }
   private lineOf(w: Wish): [string, number | null, number] {
     const { maker, level } = this.measures.row(w.source.id, w.job, w.data, w.plan.piece?.(w.data).level);
     return [maker, level, this.clockMs()];
@@ -162,6 +164,11 @@ export class Jobs {
     const alone = plan.alone?.(data), apart = !!source.run, short = !apart && !!this.crew.ahead && plan.estimateMs <= SHORT_MS && alone === undefined;
     this.short ||= short;
     return { key, source, job, data, plan, alone, short, apart, sector: plan.sector?.(data), waiters: new Set(), since: this.nowMs };
+  }
+
+  async kept<T extends object>(source: Plan, job: string, data: unknown): Promise<T | undefined> {
+    const key = jobKey(source, job, data), { keep } = source.jobs![job]!;
+    return (this.memory?.get(key) ?? (keep ? await this.shelf?.take(shelfName(keep, key)) : undefined)) as T | undefined;
   }
 
   peek<T extends object>(source: Plan, job: string, data: unknown): T | undefined {
@@ -421,6 +428,7 @@ export class Jobs {
       if (cached) this.hit(w.source, w.job, w.data, made, rank(w) >= urgency.screen);
       const ms = makerMs.get(made) ?? (w.startedMs === undefined ? estimateMs : (w.spentMs ?? 0) + this.clockMs() - w.startedMs);
       this.finish(w, made, ms, guessed, !cached);
+      if (!cached) this.timeline.dear(this.lineOf(w)[0], dearWork.get(made) ?? []);
       end();
     }, (error: unknown) => {
       if (this.stopped) return;

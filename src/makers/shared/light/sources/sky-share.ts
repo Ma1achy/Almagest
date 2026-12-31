@@ -1,3 +1,5 @@
+import { BoundedMap } from '../../../../core/memory/cache';
+import { dearly } from '../../../../core/tape/dear';
 import { Air } from '../../../../core/physics/light/ball-air';
 import type { SpectralBand } from '../../../../core/physics/light/spectrum/bands';
 import { succeeded } from '../../../../core/result';
@@ -14,6 +16,9 @@ const GROUND_SENDS = 0.2;
 // source: ball-air.ts dsMu, its table ends with the Sun 10.6 degrees down; from there the light goes on falling as it fell last
 const LAST_DUSK = -0.18, DUSK_STEP = 0.04;
 
+// source: OURS, the airs of a system of suns and worlds, for the eye's and the picture's bands
+const airs = new BoundedMap<string, Air>(16);
+
 export function skyShares(radiusM: number, column: AirWindowsRecord, bands: readonly SpectralBand[]): Answer<(zenithCosine: number) => Float64Array> {
   const scaleM = airScaleM(column), n = bands.length;
   const lost = { br: new Float64Array(n), bm: new Float64Array(n), am: new Float64Array(n), bo: new Float64Array(n) };
@@ -27,7 +32,8 @@ export function skyShares(radiusM: number, column: AirWindowsRecord, bands: read
     g = Math.max(g, asymmetryG ?? 0);
   }
   const kind = { top: TOP_SCALES * scaleM, ray: 0, hr: scaleM, mie: 0, hm: scaleM, mieSlope: 0, ssa: () => 1, g, ozone: 0, ground: GROUND_SENDS };
-  const air = new Air(kind, radiusM, bands.map(() => 1), lost);
+  const key = JSON.stringify([radiusM, scaleM, g, [...lost.bm], [...lost.am]]);
+  const air = airs.getOrMake(key, () => dearly('light of an air', key, () => new Air(kind, radiusM, bands.map(() => 1), lost)));
   const at = (zenithCosine: number) => { const share = new Float64Array(n); air.skyE(zenithCosine, share); return share; };
   const last = at(LAST_DUSK), before = at(LAST_DUSK + DUSK_STEP);
   return succeeded(zenithCosine => zenithCosine >= LAST_DUSK ? at(zenithCosine)

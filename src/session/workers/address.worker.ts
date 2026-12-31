@@ -23,6 +23,7 @@ import { plugs } from '../plug/cards';
 import { openPlugs } from '../plug/worlds';
 import { systemFaces } from '../star-systems/births/reader';
 import { openingAt, type Destination } from './address';
+import { supplyOffered } from '../../engine/run/memory/offered';
 import { answerFrame } from '../frames';
 import { structurePieces } from '../../engine/render/frame/structure-pieces';
 import { OpenGalaxies } from '../galaxy/galaxies';
@@ -33,6 +34,7 @@ import { untilLoaded } from '../until-loaded';
 import { EndlessWeb, workedTiles } from '../web/stream';
 import { observerPlace, visitEpoch } from '../web/visit-clock';
 
+supplyOffered(async () => (await import('../../generated/offered.gen.json')).default);
 const MAKE_MS = 4;
 const scope = self;
 keepFrameOffCatalogue();
@@ -47,7 +49,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const { jobs, ground: makeGround, opened: openedStar } = pageCrew(wake);
   supplyCatalogue({
     async record(ask) {
-      const read = await attemptAsync(() => jobs.request<GalaxyAnswer>(catalogueJobs, 'record', ask, 'screen'), cause =>
+      const read = await attemptAsync(() => jobs.request<GalaxyAnswer>(catalogueJobs, 'record', { ...ask, how }, 'screen'), cause =>
         ({ kind: 'record', address: ask.address, why: String(cause), message: 'Could not read the galaxy record. ' + String(cause) } as const));
       if (!read.ok) return read;
       return read.value.ok ? succeeded(read.value.value.record) : read.value;

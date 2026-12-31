@@ -9,13 +9,15 @@ import { catalogueAddress } from '../../universe/catalogue/address';
 import { galaxiesOf } from '../../universe/census/causes';
 import { cosmologyIn } from '../../universe/common';
 import { nowAt, timeLimitWords, type Now } from '../../universe/time/now';
-import type { Address } from '../../universe/interface';
+import type { Address, GalaxyRecord } from '../../universe/interface';
 import type { StarPlace } from '../../universe/address';
 import type { LocatedStar } from './field';
 import { FarStars } from './far';
+import { inOwnCell } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/individuals';
+import { isComposed } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
 
 export type StarQuestion = PlaceAsked & UniverseAsked;
-export type StarReading = { star: LocatedStar; unitPc: number };
+export type StarReading = { star: LocatedStar; unitPc: number; unproven?: true };
 
 const skies = new BoundedMap<string, Sky>(3);
 const catalogues = new BoundedMap<string, FarStars>(3);
@@ -46,4 +48,18 @@ export function starAtAddress(ask: StarQuestion, draw?: GalaxyDraw, cache?: Poin
   if (!path.ok) return path;
   const { star, home, now } = path.value;
   return catalogueAt(ask.seed, ask.how, now, star[0] ? ask.moment : undefined).point(home, star, draw, cache);
+}
+
+export function starHere(ask: StarQuestion, draw?: GalaxyDraw, cache?: PointCache): Answer<StarReading> {
+  const path = starPath(ask);
+  if (!path.ok || draw || !inOwnCell(path.value.star)) return starAtAddress(ask, draw, cache);
+  const { home, now } = path.value, found = skyAt(ask.seed, ask.how).recordNow(home, now.eta);
+  return found.ok && !isComposed(catalogueAt(ask.seed, ask.how, now, ask.moment).paramsOf(found.value)) ? starOfCellAt(ask, found.value) : starAtAddress(ask, draw, cache);
+}
+
+export function starOfCellAt(ask: StarQuestion, record: GalaxyRecord): Answer<StarReading> {
+  const path = starPath(ask);
+  if (!path.ok) return path;
+  const { star, now } = path.value, found = catalogueAt(ask.seed, ask.how, now, ask.moment).ofCell(record, star);
+  return found ? succeeded({ ...found, unproven: true }) : failed({ kind: 'nothing-there', address: ask.address, what: 'star' });
 }

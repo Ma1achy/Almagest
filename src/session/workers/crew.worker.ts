@@ -1,3 +1,4 @@
+import { tellDear } from '../../core/tape/dear';
 import { webBandWork } from '../../engine/render/web/band-work';
 import { catalogueWork } from './catalogue-work';
 import { attemptAsync, succeeded, type Result } from '../../core/result';
@@ -41,6 +42,10 @@ async function answer(call: CrewCall | CrewStep) {
   running.set(call.id, of.value);
   const result = await of.value(call);
   if (!result || !('paused' in result.reply)) running.delete(call.id);
+  if (result && 'made' in result.reply) {
+    const dear = tellDear();
+    if (dear.length) result.reply.dear = dear;
+  }
   return result;
 }
 

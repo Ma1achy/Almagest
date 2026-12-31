@@ -234,3 +234,46 @@ it('opens a cell without mark travel in flat.wgsl, keeps brightest members fixed
     }
   }
 });
+
+it('keeps the cut of a still eye, and lets no galaxy in sight go while it moves and turns a little', () => {
+  const { root, space, tree } = sampleWeb(36), frames = { scene: root, known: [root] };
+  const seen = (camera: CameraState) => {
+    const selection = emptyWebSelection();
+    const { asked, over, faults } = makeFrame({ roots: ['web'], spaces: [space], levels: { web: webLevel({ tree, space, camera, selection }) } },
+      { address: 'web', time: 0n, camera, frames }, { errorPx: 1, budget: 8192 }, new FlatScene());
+    expect([over, faults]).toEqual([0, []]);
+    checkNoAncestorDrawnBesideChild(selection.chosenCells);
+    return { asked, cells: selection.chosenCells };
+  };
+  const names = (cells: readonly WebCell[]) => cells.map(cell => cell.address).sort();
+  const at = (x: number, turn: number) => flyCameraAt(root, [128 + x, 128, 200], [128 + turn, 128, 128], 1920, 1080, 60);
+  const first = seen(at(0, 0)), again = seen(at(0, 0));
+  expect(names(again.cells)).toEqual(names(first.cells));
+  expect(again.asked).toBe(first.cells.length);
+  expect(first.asked).toBeGreaterThan(1.2 * again.asked);
+
+  const lostAt = (camera: CameraState) => {
+    const { cells } = seen(camera);
+    const drawn = new Uint8Array(tree.xMpc.length);
+    for (const cell of cells) for (const galaxy of tree.galaxiesOf(cell)) drawn[galaxy] = 1;
+    const { eyeMpc, planes } = webFrustum(camera, frames, space, tree.originCell);
+    let lost = 0;
+    for (const node of tree.nodes) for (const galaxy of node.own ?? []) {
+      const x = tree.xMpc[galaxy]! - eyeMpc[0], y = tree.yMpc[galaxy]! - eyeMpc[1], z = tree.zMpc[galaxy]! - eyeMpc[2];
+      if (!drawn[galaxy] && planes.every(({ nx, ny, nz }) => x * nx + y * ny + z * nz > 0)) lost++;
+    }
+    return lost;
+  };
+  let kept = 0;
+  for (let i = 1; i <= 20; i++) {
+    const before = tree.kept;
+    expect(lostAt(at(0.01 * i, 0.3 * i))).toBe(0);
+    if (tree.kept === before) kept++;
+  }
+  for (const turn of [10, 40, -30, 90, 0]) {
+    const before = tree.kept;
+    expect(lostAt(at(0.2, turn))).toBe(0);
+    expect(tree.kept).not.toBe(before);
+  }
+  expect(kept).toBeGreaterThan(10);
+});

@@ -6,8 +6,8 @@ import { arraysOf, type JobSource, type Steps } from '../jobs/queue';
 
 type Result = { reply: CrewReply | Paused; move: Transferable[] };
 
-// source: OURS, a job that no one may put off still lets short work in after so long
-const THROUGH_MS = 20;
+// source: OURS, a job that no one may put off still lets short work in within half a frame of sixty a second
+const THROUGH_MS = 8;
 
 export function slices(sources: readonly JobSource[], prepared?: Parameters<typeof answer>[1], nowMs = profileMs) {
   const run = answerJobs(sources, prepared);
@@ -45,7 +45,7 @@ export function slices(sources: readonly JobSource[], prepared?: Parameters<type
           await nextTurn();
           if (stopped.delete(id)) { going.delete(id); await work.return({}); return { reply: { id, error: 'Work cancelled' }, move: [] }; }
           startMs = nowMs();
-          do next = await step(); while (!next.done && !next.value && nowMs() - startMs < (sliceMs || THROUGH_MS));
+          do next = await step(); while (!next.done && !next.value && nowMs() - startMs < Math.min(sliceMs || THROUGH_MS, THROUGH_MS));
           ms += nowMs() - startMs;
         }
         going.delete(id);

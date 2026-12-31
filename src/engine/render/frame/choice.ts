@@ -39,7 +39,7 @@ export interface FlatItems {
 }
 // source: two answers of 10 ms under a turn of 290 degrees a second, in a view 60 degrees high
 export const TURN_ROOM = 1 / 8;
-export interface EyeThen {   inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
+export interface EyeThen {   inS: number; coarse?: true; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
 export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late'; readonly restart?: true } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
   | { readonly of: 'galaxy'; readonly at?: readonly [number, number] }

@@ -1,3 +1,5 @@
+import { dearly } from '../../../../../core/tape/dear';
+import { keyOf } from '../../../../../makers/land/planet-sites/living/ground/relief';
 import { levelForCellM } from '../../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import type { WatersWorld } from '../../../../../makers/land/waters/face';
@@ -15,7 +17,7 @@ const routings = new WeakMap<Globe, RiverRouting>();
 function surveyedRoutes(p: Planet, radiusM: number, source: Globe): RiverRouting | undefined {
   const prior = routings.get(source);
   if (prior) return prior;
-  const routing = globe(p, radiusM, true).riverRouting;
+  const routing = dearly('globe', keyOf(p, radiusM), () => globe(p, radiusM, true)).riverRouting;
   if (routing) routings.set(source, routing);
   return routing;
 }

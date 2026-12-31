@@ -185,11 +185,11 @@ export class BareSession {
     return travel;
   }
 
-  async whenOpened() { if (!this.address && !this.startRefused) await new Promise<void>(done => { this.opens.push(done); }); }
+  async whenOpened() { if (!this.axes.size && !this.startRefused) await new Promise<void>(done => { this.opens.push(done); }); }
 
-  async visit(found?: BareTravel) {
+  async visit(found?: BareTravel, designed = false) {
     await this.keeping();
-    await this.whenOpened();
+    if (!designed || !this.eye) await this.whenOpened();
     if (!this.travel) {
       const travel = found ?? await this.survey();
       this.travel ??= travel;
@@ -274,7 +274,8 @@ export class BareSession {
         };
         this.flat.onOpen = data => {
           const axes = { frame: data.frames.scene, params: data.params };
-          if (this.findingStart) {
+          if (this.findingStart && this.travel?.stars.focus.design) this.axes.set(axes.frame.id, axes);
+          else if (this.findingStart) {
             if (this.camera.mode === 'fly') this.orbitIn(axes);
             else {
               this.camera.panGal = [0, 0, 0];

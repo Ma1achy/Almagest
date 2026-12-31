@@ -1,4 +1,5 @@
-import { makerMs } from './measure';
+import type { DearWork } from '../../../core/tape/dear';
+import { dearWork, makerMs } from './measure';
 import { noteFault, spawn } from '../../../core/workers/spawn';
 import { attempt, broken } from '../../../core/result';
 import { deadlineAction } from '../../../core/workers/deadline-action';
@@ -18,7 +19,7 @@ export interface Paused { id: number; paused: true; part?: object }
 export interface Fetching { id: number; fetching: boolean }
 export const READY = { id: 0, ready: true } as const;
 export interface CrewNews { topic: string; value: unknown }
-export type CrewReply = { id: number; made: object;   ms?: number; atMs?: number } | { id: number; error: string };
+export type CrewReply = { id: number; made: object; ms?: number; atMs?: number; dear?: readonly DearWork[] } | { id: number; error: string };
 interface Call {
   through?: (stop: () => void) => void;
   behind?: boolean;
@@ -144,6 +145,7 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
         if (r.ms !== undefined && c.estimateMs <= SHORT_MS) took.set(c.source + '|' + c.job, (3 * costMs(c.source, c.job, c.estimateMs) + r.ms) / 4);
         if (r.atMs !== undefined && r.ms !== undefined) jobTimes.log?.note({ lane: 'maker worker ' + h.number, name: c.source + ' ' + c.job, startMs: r.atMs, ms: r.ms });
         if (r.ms !== undefined) makerMs.set(r.made, r.ms);
+        if (r.dear) dearWork.set(r.made, r.dear);
         if (r.ms !== undefined && r.atMs !== undefined) heard(r.atMs + r.ms);
         c.yes(r.made);
       }
@@ -154,11 +156,11 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
     return h;
   };
   const took = new Map<string, number>();
-  // how long an answer lies before whoever holds the queue hears it: for that long a hand needs work at hand
   let awayMs = 0;
   const heard = (endedMs: number) => { const ms = Math.min(MOST_AWAY_MS, Math.max(0, performance.timeOrigin + profileMs() - endedMs)); awayMs = Math.max(ms, (7 * awayMs + ms) / 8); };
   const costMs = (source: string, job: string, estimateMs: number) => took.get(source + '|' + job) ?? estimateMs;
-  const load = (h: Hand) => { let ms = 0; for (const c of h.calls.values()) if (!c.through) ms += costMs(c.source, c.job, c.estimateMs); return ms; };
+  const cost = (h: Hand, counts: (c: Call) => boolean) => { let ms = 0; for (const c of h.calls.values()) if (counts(c)) ms += costMs(c.source, c.job, c.estimateMs); return ms; };
+  const load = (h: Hand) => cost(h, c => !c.through), whole = (h: Hand) => cost(h, () => true);
   let shortHands = hands;
   const isLong = (c: Call) => c.estimateMs > SHORT_MS && !c.through;
   const forShort = () => {
@@ -170,10 +172,10 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
   const give = (c: Call, hand?: Hand) => {
     try {
       const own = c.alone === undefined ? undefined : all.find(x => x.holds.has(c.alone!));
-      const local = preferred(c.sector), at = isLong(c) ? all : forShort(), from = at.length ? at : all;
-      const more = all.length < hands && (isLong(c) || at.filter(x => x.calls.size).length < shortHands);
+      const long = isLong(c) || !!c.through, weight = long ? whole : load, local = preferred(c.sector), at = long ? all : forShort(), from = at.length ? at : all;
+      const more = all.length < hands && (long || at.filter(x => x.calls.size).length < shortHands);
       const h = hand ?? own ?? (c.behind ? all.filter(isLate).sort((a, b) => load(a) - load(b))[0] : undefined) ?? (local && !local.calls.size ? local : undefined) ?? from.find(x => x.ready && !x.calls.size) ?? from.find(x => !x.calls.size)
-        ?? (more || !from.length ? start() : from.reduce((a, b) => load(b) < load(a) ? b : a)),
+        ?? (more || !from.length ? start() : from.reduce((a, b) => weight(b) < weight(a) ? b : a)),
         id = next++;
       if (c.alone !== undefined) h.holds.add(c.alone);
       h.calls.set(id, c);

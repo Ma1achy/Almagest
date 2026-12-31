@@ -3,9 +3,7 @@ import { BoundedMap } from '../../core/memory/cache';
 import { noteFault } from '../../core/workers/spawn';
 import { galaxyScene, tiered } from '../../session/galaxy/scene';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
-import { recall } from '../../universe/census/formation';
-import { openGalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
-import { recordFromCensusGalaxy } from '../../makers/cosmos/galaxy/laws/records';
+import { lawsOfRecord } from '../../makers/cosmos/galaxy/laws/catalogue';
 import { keyOf } from '../../universe/rows';
 import type { GalaxyAt } from '../../universe/address/index';
 import { isAddress, type StarAt, type Vector3 } from '../../names/place/where';
@@ -17,9 +15,9 @@ import { failed, succeeded } from '../../core/result';
 import type { Answer } from '../../universe/address/faces';
 import { NONE, cosmologyIn, oldestStar, type Common } from '../../universe/common';
 import { lawsAt, nowIn, timeLimitWords } from '../../universe/time/now';
-import type { Address } from '../../universe/interface';
+import type { Address, GalaxyRecord } from '../../universe/interface';
 
-import { StarField } from './field';
+import { StarField, starOfCell } from './field';
 import { sharedField, CatalogueField, type PointCache } from './members';
 
 export { StarField };
@@ -42,6 +40,16 @@ export class FarStars {
     return star.ok ? succeeded({ star: star.value, unitPc: field.value.unitPc }) : star;
   }
 
+  paramsOf(record: GalaxyRecord) {
+    return galaxyScene(record.galaxy, drawnSeed(this.universe, record.address), undefined, this.now.eta, cosmologyIn(this.how));
+  }
+
+  ofCell(record: GalaxyRecord, place: StarPlace) {
+    const law = cosmologyIn(this.how);
+    return starOfCell(this.paramsOf(record), galaxySeed(this.universe, record.address),
+      oldestStar(lawsAt(this.how, this.now, law)), place);
+  }
+
   model(g: Address, draw?: GalaxyDraw, supplied = draw?.record): Answer<CatalogueField> {
     const key = keyOf(g), saved = this.fields.get(key);
     if (saved instanceof CatalogueField) {
@@ -59,10 +67,7 @@ export class FarStars {
     const params = draw?.ctx.params ?? galaxyScene(galaxy, seed, undefined, this.now.eta, law);
     const field = sharedField(params, galaxySeed(this.universe, address), oldestStar(lawsAt(this.how, this.now, law)), {
       seed: this.universe, galaxy: name, moment: when.value,
-      laws: structure => {
-        const formation = recall(galaxy);
-        return openGalaxyLaws(recordFromCensusGalaxy(galaxy, seed, name, when.value, { formation }), { formation, structure });
-      },
+      laws: structure => lawsOfRecord(this.universe, record.value, when.value, structure),
     }, draw);
     this.fields.set(key, field);
     return succeeded(field);

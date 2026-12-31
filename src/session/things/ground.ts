@@ -15,6 +15,7 @@ import { AgreedGround } from '../../kinds/land/planet/land/ground/agreed';
 import { refineGrid } from '../../engine/run/level/refine';
 import { groundSamples } from '../../kinds/land/planet/land/page/samples';
 import type { GroundSamples } from '../../engine/render/matter/gives';
+import { spin, unit } from '../../core/math/vec';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../core/math/geometry/cube';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { TEXEL_PX } from '../../engine/run/level/texels';
@@ -36,6 +37,23 @@ import type { Extent } from '../../engine/render/level/world';
 // source: requested 2,000 ground patches, plus space for their parents
 const ROOM = 3072;
 const KEPT = ENTRIES / 4;
+// source: OURS, ground that no eye looks at yet stands eight times as coarse, as much as a flight may blur it (level/forecast.ts)
+const COARSER = 8;
+// source: OURS, the ring round the eye stands until it has gone a fifth of its height
+const ROUND_MOVES = 0.2, LOWEST_KM = 0.01;
+// source: kinds/land/planet/requests.ts, a page before any is told, and over how many the mean runs
+const PAGE_MS = 12, PAGES_TOLD = 16;
+interface ViewAhead extends GroundView { chosen?: boolean; coarse?: true; inS?: number }
+// source: OURS, coarse ground stands as far as the eye comes in three times the longest way of work
+const FARTHER = 3;
+const farther = (from: GroundView, view: ViewAhead): ViewAhead => {
+  const at = unit(view.eye.map((x, k) => from.eye[k]! + FARTHER * (x - from.eye[k]!)) as Vec3), away = Math.hypot(...view.eye);
+  return { ...view, inS: view.inS && FARTHER * view.inS, eye: [at[0] * away, at[1] * away, at[2] * away] };
+};
+const roundViews = (view: GroundView): GroundView[] => {
+  const up = unit(view.eye), turns = Array.from({ length: 8 }, (_, k) => k * Math.PI / 4);
+  return turns.slice(1).map(angleRad => ({ ...view, axes: [spin(view.axes[0], up, angleRad), spin(view.axes[1], up, angleRad), spin(view.axes[2], up, angleRad)] }));
+};
 // source: a step of a sixteenth moves no corner by more than a tenth of a texel of the picture
 const SHARES = 16;
 export { SIDE };
@@ -125,6 +143,9 @@ export class FlatGround {
   private readonly pending = new Map<string, Asked>();
   private asks = 0;
   private arrivals = 0;
+  private seen?: GroundView;
+  private pageMs = PAGE_MS;
+  private ring?: { eye: Vec3; names: readonly PageName[]; whole: boolean; arrivals: number };
   private contentFrom?: string;
   private wanted = 0;
   private readonly answers: { name: PageName; page: Page | Patch; ahead: boolean; ms: number; bare?: boolean }[] = [];
@@ -228,6 +249,7 @@ export class FlatGround {
       this.mesh(slot, grid);
     });
     this.picture++;
+    this.seen = view;
     if (this.land.planet && !this.land.planet.giant || siteGridOnly(this.land)) {
       this.landing.follow(table, radiusM, view, nowS, (name, ahead) => {
         if (this.whole && !waiting.some(answer => nameKey(answer.name) === nameKey(name))) this.ask(name, view.focalPx, ahead, true);
@@ -383,10 +405,10 @@ export class FlatGround {
     }
   }
 
-  private read(view: GroundView) {
+  private read(view: GroundView, leastPx = TEXEL_PX) {
     const { table } = this, finest = this.land.planet?.giant ? 4 : undefined;
     const ask = (texelPx: number) => choose(table, this.heights, 0, this.radiusM / 1000, [view], texelPx, Infinity, finest);
-    let texelPx = TEXEL_PX, pages = ask(texelPx);
+    let texelPx = leastPx, pages = ask(texelPx);
     while (pages.length > ROOM) pages = ask(texelPx = fitted(texelPx, pages.length, ROOM));
     return { pages, texelPx };
   }
@@ -446,6 +468,7 @@ export class FlatGround {
       if (pending.get(key) !== asked) return;
       pending.delete(key);
       this.setbacks.over(key);
+      if (!relief) this.pageMs += (ms - this.pageMs) / PAGES_TOLD;
       answers.push({ name, page, ms, ahead: asked.ahead, bare: relief && !('relief' in page && page.relief) });
       this.delivered.push({ land, radiusM, name, page });
       if (!chosen && name.level > 0 && 'heightM' in page && this.delivered.length < TOGETHER && (asked.ahead ? pending.size > 0 : [...pending.values()].some(p => !p.ahead))) return;
@@ -463,27 +486,49 @@ export class FlatGround {
   get opening() { return this.maker.opening?.() ?? []; }
   get faults() { return this.setbacks.told.map(text => 'ground ' + text); }
 
-  end(views: readonly (GroundView & { chosen?: boolean })[] = []) {
+  private round(): readonly PageName[] {
+    const view = this.seen!, { ring } = this, heightKm = Math.max(LOWEST_KM, Math.hypot(...view.eye) - this.radiusM / 1000);
+    if (ring && (ring.whole || ring.arrivals === this.arrivals) && Math.hypot(...view.eye.map((x, k) => x - ring.eye[k]!)) < ROUND_MOVES * heightKm) return ring.names;
+    const names = new Map<string, PageName>();
+    let whole = true;
+    for (const turned of roundViews(view)) for (const { name, slot } of this.read(turned, COARSER * TEXEL_PX).pages) { names.set(nameKey(name), name); whole &&= slot >= 0; }
+    this.ring = { eye: view.eye, names: [...names.values()], whole, arrivals: this.arrivals };
+    return this.ring.names;
+  }
+
+  private readAhead(view: ViewAhead) {
+    const most = view.chosen || view.inS === undefined ? Infinity : view.inS * 1000 * (existingWork()?.hands ?? 1) / this.pageMs;
+    let texelPx = view.coarse ? COARSER * TEXEL_PX : TEXEL_PX, { pages } = this.read(view, texelPx);
+    while (texelPx < COARSER * TEXEL_PX && pages.filter(({ slot }) => slot < 0).length > most) ({ pages } = this.read(view, texelPx *= Math.SQRT2));
+    return { pages, fine: texelPx === TEXEL_PX };
+  }
+
+  end(views: readonly ViewAhead[] = [], round = false) {
     const { table, picture, pending } = this;
     if (!this.whole && this.terms.preparing) return;
     let room = KEPT - this.wanted, asks = 0;
     if (pending.size <= MOST_ASKED / 4 || ![...pending.values()].some(p => !p.ahead)) {
-      for (const [turn, view] of views.entries()) {
+      for (const [turn, view] of [...views, ...views.flatMap(view => view.coarse && this.seen ? [farther(this.seen, view)] : [])].entries()) {
         if (room <= 0 || asks >= MOST_ASKED) break;
-        const pages = this.read(view).pages;
+        const { pages, fine } = this.readAhead(view), order = () => 1 / (2 + (view.inS ?? turn) + ++asks / MOST_ASKED);
         const ahead = this.land.planet && !this.land.planet.giant || siteGridOnly(this.land) ? forecastPages(table, this.radiusM, view, pages) : pages;
         for (const { name, slot } of ahead) {
           if (slot >= 0 && table.wanted[slot] === picture) continue;
           if (slot < 0 && pending.get(nameKey(name))?.picture === picture) continue;
           if (room-- <= 0 || asks >= MOST_ASKED) break;
           if (slot >= 0) table.want(slot, picture);
-          else this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen);
+          else this.ask(name, order(), true, view.chosen);
         }
-        if (pages.some(({ slot }) => slot < 0)) continue;
+        if (!fine || pages.some(({ slot }) => slot < 0)) continue;
         for (const { name, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here())) {
           if (asks >= MOST_ASKED) break;
-          if (relief && pending.get(nameKey(name))?.picture !== picture) this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen, true);
+          if (relief && pending.get(nameKey(name))?.picture !== picture) this.ask(name, order(), true, view.chosen, true);
         }
+      }
+      if (round && this.seen && this.whole) for (const name of this.round()) {
+        const slot = table.find(name);
+        if (slot >= 0) table.want(slot, picture);
+        else if (asks < MOST_ASKED && room-- > 0 && pending.get(nameKey(name))?.picture !== picture) this.ask(name, 1 / (MOST_ASKED + ++asks), true);
       }
     }
     for (const [key, asked] of pending) if (asked.picture < picture) {

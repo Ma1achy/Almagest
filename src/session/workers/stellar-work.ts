@@ -4,13 +4,13 @@ import { blocksOf } from '../../search/distance/catalogue';
 import { StarField } from '../../search/distance/field';
 import type { RootAsk, TreeAsk } from './catalogue-plan';
 
-export function stellarRoot({ question, draw }: RootAsk) {
+export function stellarRoot({ question, draw, young }: RootAsk) {
   const path = starPath(question);
   if (!path.ok) return path;
   const catalogue = catalogueAt(question.seed, question.how, path.value.now, question.moment);
   const field = catalogue.model(path.value.home, draw);
   if (!field.ok) return field;
-  const result = field.value.root();
+  const result = field.value.root(young);
   if (!result.ok) return result;
   const { positions, rest } = result.value;
   return succeeded({ rest, positions: { ...positions, atPc: positions.atPc.slice() } });

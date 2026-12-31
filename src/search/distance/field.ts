@@ -1,7 +1,7 @@
 import { drawFor, type StellarDraw } from './stellar-index';
 import { visitRing } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/branches';
 import { PC_PER_KPC } from '../../core/physics/frames/coordinates';
-import type { GalaxyStructureContext } from '../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import { buildGalaxyStructureContext, type GalaxyStructureContext } from '../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import { CameraStarfieldRefiner } from '../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 import { STELLAR_POINT_FLOATS as stride, type ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { compareStars, type StarAt, type Vector3 } from '../../names/place/where';
@@ -10,6 +10,27 @@ import { wordOf, type StarPlace } from '../../universe/address';
 import { vtCellSize, VT_LEVEL_MAX } from '../../universe/web/lattice';
 
 export type LocatedStar = StarAt & { in: StarPlace; massSun: number; atPc?: Vector3 };
+
+function* decoded(galaxy: number, ctx: GalaxyStructureContext, oldest: number, block: Float32Array): Generator<LocatedStar> {
+  const words = new Uint32Array(block.buffer, block.byteOffset, block.length);
+  for (let i = 0; i < block.length; i += stride) {
+    const star = starOf(galaxy, ctx, held(block, words, i));
+    if (star.light > 0) yield star;
+    const dead = deadBeside(galaxy, star, oldest, ctx);
+    if (dead) yield dead;
+  }
+}
+
+const matching = (place: StarPlace) => (star: LocatedStar) => star.in.every((v, i) => v === place[i]);
+
+export function starOfCell(params: ProceduralGalaxyParams, galaxy: number, oldest: number, place: StarPlace) {
+  const ctx = buildGalaxyStructureContext(params), cells = new CameraStarfieldRefiner(), [level, x, y, z] = place;
+  cells.setWorkerContext('one cell', ctx);
+  for (const star of decoded(galaxy, ctx, oldest, cells.candidates(level, x, y, z))) {
+    if (matching(place)(star)) return { star, unitPc: ctx.units.kpcPerUnit * PC_PER_KPC };
+  }
+  return undefined;
+}
 
 export class StarField {
   private readonly model = new CameraStarfieldRefiner();
@@ -52,22 +73,13 @@ export class StarField {
     const block = level ? this.refiner.candidates(level, x, y, z) : this.bright;
     const cached = this.draw.decoded.get(block);
     if (cached) return cached;
-    const stars = [...this.decoded(block)];
+    const stars = [...decoded(this.galaxy, this.ctx, this.oldest, block)];
     this.draw.decoded.set(block, stars);
     return stars;
   }
 
-  private *decoded(block: Float32Array): Generator<LocatedStar> {
-    const words = this.words(block);
-    for (let i = 0; i < block.length; i += stride) {
-      const star = starOf(this.galaxy, this.ctx, held(block, words, i));
-      if (star.light > 0) yield star;
-      const dead = deadBeside(this.galaxy, star, this.oldest, this.ctx);
-      if (dead) yield dead;
-    }
-  }
   // source: heap snapshot of a crew worker, 48 MB for the 70,000 bright stars of one galaxy with the elements of each
-  brightStars(): Generator<LocatedStar> { return this.decoded(this.bright); }
+  brightStars(): Generator<LocatedStar> { return decoded(this.galaxy, this.ctx, this.oldest, this.bright); }
 
   ring(at: Vector3, k: number): LocatedStar[] {
     const hits: { star: LocatedStar; distance: number }[] = [];
@@ -88,7 +100,7 @@ export class StarField {
 
   drawn(place: StarPlace): LocatedStar | null {
     const [level, x, y, z] = place;
-    const matches = (star: LocatedStar) => star.in.every((v, i) => v === place[i]);
+    const matches = matching(place);
     if (level) return this.block(level, x, y, z).find(matches) ?? null;
     const offset = this.draw.offsets.get(wordOf(place));
     if (offset === undefined) return null;

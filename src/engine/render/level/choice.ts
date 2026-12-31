@@ -201,16 +201,20 @@ export function ask(world: World, reading: FrameReading, cell: Cell, names: read
 }
 
 export function choose(world: World, reading: FrameReading, roots: PoolSlice, limits: Limits): PoolSlice {
-  const { pool } = roots;
-  let pendingLen = roots.end - roots.start;
-  for (let i = 0; i < pendingLen; i++) pool.pendingBuf[i] = roots.start + i;
+  const { pool } = roots, errorLimit = limits.errorPx, rootCount = roots.end - roots.start;
+  const mayOpen = (id: number) => pool.errorPx[id]! > errorLimit ||
+    !!world.levels[pool.levels[id]!]!.attached && !pool.items[id]!.standIn && pool.radiusPx[id]! > errorLimit;
+  let chosenLen = 0, pendingLen = 0;
+  const choosing = (id: number) => { pool.chosenMask[id] = 1; pool.chosenBuf[chosenLen++] = id; };
+  reading.over = Math.max(0, rootCount - limits.budget);
+  for (let id = roots.start; id < roots.end; id++) {
+    if (reading.over || mayOpen(id)) pool.pendingBuf[pendingLen++] = id;
+    else choosing(id);
+  }
   if (pendingLen > 1) sortIds(pool.pendingBuf, 0, pendingLen - 1, (a, b) => importantId(pool, a, b));
-  reading.over = Math.max(0, pendingLen - limits.budget);
   pendingLen -= reading.over;
 
-  let chosenLen = 0;
   let openedStrings: Map<string, Set<string>> | undefined;
-  const errorLimit = limits.errorPx;
 
   while (pendingLen > 0) {
     let nextLen = 0;
@@ -258,19 +262,14 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
               } else reading.over += count;
             }
             for (let id = childStart; id < childEnd; id++) {
-              if (pool.errorPx[id]! > errorLimit || world.levels[pool.levels[id]!]!.attached && !pool.items[id]!.standIn && pool.radiusPx[id]! > errorLimit) {
-                pool.nextBuf[nextLen++] = id;
-              } else {
-                pool.chosenMask[id] = 1;
-                pool.chosenBuf[chosenLen++] = id;
-              }
+              if (mayOpen(id)) pool.nextBuf[nextLen++] = id;
+              else choosing(id);
             }
             if (replace) continue;
           }
         } catch (error) { fault(reading, level, item, error); }
       }
-      pool.chosenMask[parentId] = 1;
-      pool.chosenBuf[chosenLen++] = parentId;
+      choosing(parentId);
     }
     if (nextLen > 1) sortIds(pool.nextBuf, 0, nextLen - 1, (a, b) => importantId(pool, a, b));
     const swap = pool.pendingBuf;
@@ -281,34 +280,18 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
 
   const chosenIds = pool.chosenBuf;
   if (chosenLen > 0) {
-    let singleRank = pool.levelRank[chosenIds[0]!]!;
-    for (let i = 1; i < chosenLen; i++) {
-      if (pool.levelRank[chosenIds[i]!] !== singleRank) { singleRank = -1; break; }
-    }
-    if (singleRank >= 0) {
-      const levelName = pool.levels[chosenIds[0]!]!;
-      if (pool.steadyByRank[singleRank]) {
-        if (chosenLen > 1) {
-          let w = 0;
-          const total = pool.count, mask = pool.chosenMask;
-          for (let id = 0; id < total; id++) {
-            if (mask[id]) chosenIds[w++] = id;
-          }
-        }
-      } else if (chosenLen > 1) {
-        sortIds(chosenIds, 0, chosenLen - 1, (a, b) => nearId(pool, a, b));
-      }
-      reading.chosen[levelName] = chosenLen;
-    } else {
-      sortIds(chosenIds, 0, chosenLen - 1, (a, b) => {
-        const dr = pool.levelRank[a]! - pool.levelRank[b]!;
-        if (dr !== 0) return dr;
-        return pool.levelSteady[a] ? a - b : nearId(pool, a, b);
-      });
-      for (let i = 0; i < chosenLen; i++) {
-        const lev = pool.levels[chosenIds[i]!]!;
-        reading.chosen[lev] = (reading.chosen[lev] ?? 0) + 1;
-      }
+    const starts = new Int32Array(pool.levelCount + 1);
+    for (let i = 0; i < chosenLen; i++) starts[pool.levelRank[chosenIds[i]!]! + 1]!++;
+    for (let rank = 0; rank < pool.levelCount; rank++) starts[rank + 1]! += starts[rank]!;
+    const next = starts.slice();
+    for (let id = 0; id < pool.count; id++) if (pool.chosenMask[id]) chosenIds[next[pool.levelRank[id]!]!++] = id;
+    for (let rank = 0; rank < pool.levelCount; rank++) {
+      const from = starts[rank]!, to = starts[rank + 1]!;
+      if (to === from) continue;
+      const name = pool.levels[chosenIds[from]!]!, source = world.levels[name]!;
+      reading.chosen[name] = to - from;
+      if (!pool.steadyByRank[rank]) sortIds(chosenIds, from, to - 1, (a, b) => nearId(pool, a, b));
+      if (source.keep && !reading.over) source.keep(Array.from(chosenIds.subarray(from, to), id => pool.items[id]!), reading.eye);
     }
     const { choices } = reading;
     for (let i = 0; i < chosenLen; i++) {

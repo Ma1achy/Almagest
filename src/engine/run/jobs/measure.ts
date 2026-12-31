@@ -1,6 +1,8 @@
+import type { DearWork } from '../../../core/tape/dear';
 import { ERROR_PX } from '../level/choose';
 
 export const makerMs = new WeakMap<object, number>();
+export const dearWork = new WeakMap<object, readonly DearWork[]>();
 
 export interface WorkSample {
   maker: string;

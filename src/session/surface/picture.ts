@@ -5,6 +5,8 @@ import { log2 } from '../../core/math/det';
 import { axisOf, CELLS, faceOf, finestLevel, texelM } from '../../core/math/geometry/cube';
 import { clamp, cross, dot, len, scale, sub, unit } from '../../core/math/vec';
 import { failed, succeeded } from '../../core/result';
+import { globeSoon } from '../deep-field/globe';
+import { siteGridOnly } from '../../makers/land/planet-sites/site-place';
 import type { Answer, Face, Take } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
 import type { GroundSamples, PictureOf, SurfaceHere } from '../../engine/render/matter/gives';
@@ -41,6 +43,10 @@ export function groundPicture(take: Take): Face<PictureOf> {
     if (!target.ok) return target;
     const { sphere, design } = target.value, { land, radiusM } = sphere;
     if (!land) return failed({ kind: 'nothing-there', address, what: 'solid ground' });
+    if (land.planet && !land.planet.giant && !siteGridOnly(land)) {
+      const globe = await globeSoon(land.planet, radiusM);
+      if (!globe.ok) return globe;
+    }
     const place = placeOf(sphere);
     let held: GroundSamples | undefined;
     const recipes = new Map<string, ReturnType<typeof groundRows>>();

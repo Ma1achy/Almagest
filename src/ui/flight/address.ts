@@ -73,7 +73,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
     return axes ? failed({ kind: 'nothing-there', address: target.galaxy, what: 'galaxy (' + axes.error.message + ')' }) :
       use('Still reading galaxy ' + target.galaxy + '. Give a longer --within');
   }
-  const travel = await session.visit();
+  const travel = await session.visit(undefined, !!design);
   travel.underWay = () => steer.flying;
   if (axes?.ok) session.useAxes(axes.value);
   const galaxyFrame = session.flightFrames().scene;

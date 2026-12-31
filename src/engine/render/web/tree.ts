@@ -5,6 +5,7 @@ import { COARSEST } from '../../../universe/address/field';
 import { CellMarks, DIRECT_LEAF_MAX, MARK_STRIDE, membersOf, type BuiltMarks } from './cell-marks';
 import { starsWithinM } from '../level/galaxies';
 import type { Cell } from '../level/world';
+import type { WebView } from '../level/web';
 import { WebEntries, mpcToMetres, tileKey30 } from '../../simulate/web/entries';
 
 // source: 16 brightest real members kept at their exact places per cell (slot 0 holds heaviest halo for opensM); cells of <= 24 draw directly
@@ -46,6 +47,16 @@ export interface WebCell extends Cell {
   readonly marks?: WebCell;
 }
 
+export interface KeptCut {
+  readonly built: number;
+  readonly originCell: Vec3;
+  readonly maxDelivery: number;
+  readonly focalPx: number;
+  readonly view: WebView;
+  readonly nearestMpc: number;
+  readonly cells: readonly WebCell[];
+}
+
 const ANEW_MARKS = 4_000_000;
 
 interface Sent { mask: Uint8Array; epoch: number; cursor: number; marks: number; drawn: number; rows: Map<number, Uint32Array> }
@@ -53,6 +64,8 @@ interface Sent { mask: Uint8Array; epoch: number; cursor: number; marks: number;
 export class WebTree extends WebEntries<WebNode> {
   private readonly marks = new CellMarks(this);
   private epoch = 0;
+  built = 0;
+  kept?: KeptCut;
   visStamp = new Int32Array(0);
   visState = new Int8Array(0);
   private stamp = 0;
@@ -147,6 +160,7 @@ export class WebTree extends WebEntries<WebNode> {
 
   ensureBuilt() {
     if (!this.dirty.size) return;
+    this.built++;
     let dirty = this.dirty;
     this.dirty = new Map();
     const made = new Set<WebNode>();

@@ -6,6 +6,7 @@ import { KEPT_MS, Memory, memoryBytes } from '../memory/usage';
 import { connectChip } from './chip';
 import { hearPage, shelfAt, type WorkPort, type WorkState } from '../memory/port';
 import { browserShelf } from '../memory/shelf';
+import { overOffered } from '../memory/offered';
 export { browserShelf as workShelf, keepWork } from '../memory/shelf';
 
 let make: () => CrewPort;
@@ -29,7 +30,7 @@ export function connectWork({ workState, statePort, savedPort, chipPort }: WorkP
   if (statePort) hearPage(statePort, controlWork, why => { shared?.lose(why); });
   if (savedPort) {
     shared = shelfAt(savedPort);
-    if (current) current.shelf = shared;
+    if (current) current.shelf = overOffered(shared);
   }
 }
 
@@ -37,7 +38,7 @@ export const makeWorkMemory = () => new Memory(memoryBytes(isMobile()), KEPT_MS,
 
 export function work(): Jobs {
   if (!current) {
-    current = new Jobs(workerCrew(make, undefined, undefined, replay), undefined, shared ?? browserShelf(), makeWorkMemory());
+    current = new Jobs(workerCrew(make, undefined, undefined, replay), undefined, overOffered(shared ?? browserShelf()), makeWorkMemory());
     current.control(state);
   }
   return current;

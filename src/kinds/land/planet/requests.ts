@@ -48,7 +48,7 @@ export const planetPlan = { id: 'planet', jobs: {
   held: { estimateMs: 0 },
   // source: seed 1 A1, 36 ms for the 4 by 8 crust and 9 ms for the six faces, 283 ms for the cold seasonal solve.
   // source: the arrival at the meadow in the twin (31 December 2026), ms of the longest way behind each: the season and the first pages, the true pages, the air's own light and its dress
-  form: { estimateMs: 45, opens: 1000, keep: 'first-form-1', openingMs, alone: regionOwner, remember: true, key: surfaceKey },
+  form: { estimateMs: 45, opens: 2100, keep: 'first-form-1', openingMs, alone: regionOwner, remember: true, key: surfaceKey },
   // source: dunes-transverse-air, 50 s in Node on a loaded Mac for 800 steps of wind and sand; slide-earth 26 s.
   solve: { estimateMs: 50000, hungMs: 600000, keep: 'solved-1', key: ({ land }: Surface) => siteOf(land.made)!.site },
   season: { estimateMs: 283, opens: 300, keep: 'first-season-1', remember: true, key: surfaceKey },
@@ -85,8 +85,13 @@ export function tellMap(jobs: Jobs, note: MapNote | null): void {
   if (note) jobs.know(GROUND_MAP, note.map, note);
 }
 
+export function holdClimate(planet: Planet, radiusM: number, { globe, weather }: Climate): void {
+  maps.set(globe, weather);
+  hold(keyOf(planet, radiusM), globe);
+}
+
 export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, reason: Reason, signal?: AbortSignal, errorPx?: () => number): Promise<Climate> {
-  const job = { planet, radiusM }, k = keyOf(planet, radiusM);
+  const job = { planet, radiusM };
   const ready = jobs.peek<Climate>(planetPlan, 'globe', job);
   const have = held(planet, radiusM);
   if (!ready && have) {
@@ -99,8 +104,8 @@ export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, rea
     return { globe: have, weather };
   }
   const made = ready ?? await jobs.request<Climate>(planetPlan, 'globe', job, reason, signal, errorPx);
-  maps.set(made.globe, made.weather);
-  if (reason === 'screen' || reason === 'standing' || reason === 'sheet') hold(k, made.globe);
+  if (reason === 'screen' || reason === 'standing' || reason === 'sheet') holdClimate(planet, radiusM, made);
+  else maps.set(made.globe, made.weather);
   return made;
 }
 

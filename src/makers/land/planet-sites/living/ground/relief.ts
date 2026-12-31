@@ -2,6 +2,7 @@ import { stoneBands } from '../../../terrain/relief/detail/cover';
 import { exp, positivePower } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
+import { dearly } from '../../../../../core/tape/dear';
 import { tape } from '../../../../../core/tape/record';
 import { add, clamp, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
 import { coursesAt } from './courses';
@@ -19,7 +20,7 @@ const made = new BoundedMap<string, Globe>(2);
 export const heldGlobes = () => made as ReadonlyMap<string, Globe>;
 export function letGlobesGo(): void { made.clear(); }
 export function globeOf(p: Planet, radiusM: number): Globe {
-  return made.getOrMake(keyOf(p, radiusM), () => globe(p, radiusM));
+  return made.getOrMake(keyOf(p, radiusM), () => dearly('globe', keyOf(p, radiusM), () => globe(p, radiusM)));
 }
 export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.sky, p.giant, p.rivers, ...p.solution ? [p.solution.saltGKg] : [], ...p.outlines ? [p.outlines] : [], ...p.tectonics ? [p.tectonics] : [], ...p.still ? ['still'] : []]);
 export function hold(k: string, g: Globe): void { made.set(k, g); }

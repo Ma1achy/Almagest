@@ -9,6 +9,7 @@ import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import { catalogueStar, locatedStar } from './reading';
 import { broken, succeeded } from '../../core/result';
 import type { GalaxyLaws } from '../../makers/cosmos/galaxy/laws/face';
+import { keepRegions, type Regions } from '../../makers/cosmos/galaxy/laws/nebulae';
 import { CLUSTER_RANK, families } from '../../makers/cosmos/galaxy/physics/nebular/families';
 import { groupsOf, inGroup } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/groups';
 import { census, type StellarRoot, type StellarPath } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/census';
@@ -112,7 +113,11 @@ export class CatalogueField extends StarField {
     return this.parts ??= families(this.structure ??= this.source.laws(this.indexed?.ctx), this.source.moment);
   }
 
-  root(): Answer<StellarRoot> {
+  root(young?: readonly (Regions | null)[]): Answer<StellarRoot> {
+    if (young) {
+      this.pointLaws();
+      this.families().forEach((part, i) => { if (young[i]) keepRegions(part.laws, part.moment, young[i]); });
+    }
     const found = this.fieldPath();
     return found.ok ? succeeded(found.value.root) : found;
   }

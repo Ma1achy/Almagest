@@ -168,8 +168,8 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
     return Promise.resolve({ globe: {}, weather: new Uint8Array(4) }) as never;
   });
   const ground = new FlatBodies(() => {}, () => ({ ask: vi.fn(), stop() {} }), () => jobs);
-  const look = async (distanceM: number) => {
-    ground.begin();
+  const look = async (distanceM: number, nowS = 0) => {
+    ground.begin([], nowS);
     ground.end(systems, positionAt(frame, [0, 0, distanceM]), undefined, undefined, 500);
     await vi.dynamicImportSettled();
   };
@@ -195,6 +195,35 @@ it('starts a globe ahead in its system and at once from three pixels, and leaves
   replies.splice(0, 1)[0]!();
   expect(cells()).toBeGreaterThanOrEqual(6);
   expect(bare.unmade).toBe(0);
+});
+
+it('asks for a globe sooner once the eye comes on so fast that the world is seen before it can be made', async () => {
+  const { positionAt, childFrame } = await import('../../../../../src/core/physics/frames/coordinates');
+  const { Jobs } = await import('../../../../../src/engine/run/jobs/queue');
+  const { WORLDS } = await import('../../../../../src/makers/land/planet-sites/living/record');
+  const planet = { ...WORLDS.wet, seed: 90211 }, radiusM = 6.4e6;
+  const frame = childFrame(universeFrame(), { kind: 'system', id: 'near', radius: 1e13, unitPc: 1 });
+  const land = { seed: planet.seed, gravity: planet.gravity, oldestGyr: 3, planet };
+  const spheres = [{ id: 'a', position: [0, 0, 0] as [number, number, number], temperatureK: 290, radiusM, land }];
+  const systems = [{ scene: { frame, spheres, time: 0n, detailed: 1 }, frames: { scene: frame, known: [] } }];
+  const jobs = new Jobs({ size: 4, stop() {}, run: () => new Promise(() => {}) });
+  const asked: string[] = [], request = vi.spyOn(jobs, 'request').mockImplementation((_plan, job, _data, reason) => {
+    asked.push(job + ' ' + reason);
+    return Promise.resolve({ globe: {}, weather: new Uint8Array(4) }) as never;
+  });
+  const ground = new FlatBodies(() => {}, () => ({ ask: vi.fn(), stop() {} }), () => jobs);
+  const look = async (distanceM: number, nowS = 0) => {
+    ground.begin([], nowS);
+    ground.end(systems, positionAt(frame, [0, 0, distanceM]), undefined, undefined, 500);
+    await vi.dynamicImportSettled();
+  };
+  await look(500 * radiusM, 1);
+  await look(400 * radiusM, 61);
+  expect(asked).toEqual(['globe nearby']);
+  await look(200 * radiusM, 62);
+  await look(180 * radiusM, 62.1);
+  expect(asked).toEqual(['globe nearby', 'globe going']);
+  request.mockRestore();
 });
 
 it('asks the dated ground face for resolved district pages of the ordinary globe', async () => {

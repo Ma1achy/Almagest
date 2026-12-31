@@ -2,8 +2,8 @@ export function keepingDevice(vendor = 'twin') {
   const draws = [];
   const texture = (size = [1, 1], label = '') => ({ label, width: size[0], height: size[1], createView: () => ({}), destroy() {} });
   const buffer = ({ size, label, usage }) => {
-    const data = new ArrayBuffer(size);
-    return { label, size, usage, data, destroy() {}, mapAsync: async () => {}, unmap() {}, getMappedRange: () => data };
+    let data;
+    return { label, size, usage, get data() { return data ??= new ArrayBuffer(size); }, destroy() {}, mapAsync: async () => {}, unmap() {}, getMappedRange() { return this.data; } };
   };
   function encoder() {
     const list = [];

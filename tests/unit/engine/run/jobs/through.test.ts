@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { workerCrew, type CrewPort } from '../../../../../src/engine/run/jobs/crew';
 import { slices } from '../../../../../src/engine/run/memory/slices';
 import type { JobSource } from '../../../../../src/engine/run/jobs/queue';
 
@@ -28,4 +29,19 @@ it('ends such a piece at its next step when nobody needs it any more', async () 
   await run({ id: 1, step: 'drop' });
   expect((await globe)?.reply).toEqual({ id: 1, error: 'Work cancelled' });
   expect(heard.length).toBeLessThan(12);
+});
+
+it('gives each of the pieces that open the way a hand of its own while there are hands', () => {
+  const given: number[] = [], made: CrewPort[] = [];
+  vi.stubGlobal('Worker', class {});
+  const crew = workerCrew(() => {
+    const at = made.length, port: CrewPort = { terminate() {}, postMessage(call: object) { if ('job' in call) given.push(at); } };
+    made.push(port);
+    return port;
+  }, 3);
+  for (let i = 0; i < 6; i++) void crew.run('world', 'share', { i }, 1500, undefined, undefined, undefined, undefined, undefined, undefined, undefined, () => {}).catch(() => {});
+  expect(given.slice(0, 3).sort()).toEqual([0, 1, 2]);
+  expect(given.slice(3).sort()).toEqual([0, 1, 2]);
+  crew.stop();
+  vi.unstubAllGlobals();
 });

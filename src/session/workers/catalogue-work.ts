@@ -1,4 +1,4 @@
-import type { PointAsk, RootAsk, TreeAsk } from './catalogue-plan';
+import type { CellAsk, PointAsk, RootAsk, TreeAsk } from './catalogue-plan';
 import { universeFrame } from '../../core/physics/frames/coordinates';
 import { broken, failed, succeeded, type Result } from '../../core/result';
 import { webCatalogue } from '../../engine/simulate/web/work';
@@ -44,6 +44,7 @@ export const catalogueWork = { ...catalogueJobs, jobs: {
   stellarRoot: { ...catalogueJobs.jobs.stellarRoot, run: async (ask: RootAsk) => (await import('./stellar-work')).stellarRoot(ask) },
   star: { ...catalogueJobs.jobs.star, run: async ({ question, draw, root, record }: PointAsk) =>
     (await import('../../search/distance/addressed')).starAtAddress(question, draw, { root, record }) },
+  cellStar: { ...catalogueJobs.jobs.cellStar, run: async ({ question, record }: CellAsk) => (await import('../../search/distance/addressed')).starOfCellAt(question, record) },
   stellarDraw: { ...catalogueJobs.jobs.stellarDraw, run: async (ask: TreeAsk) => (await import('./stellar-work')).preparedDraw(ask) },
   savedHosts: { ...catalogueJobs.jobs.savedHosts, run: ({ seed, causes }: CatalogueAsk) => webCatalogue(seed, causes).save() },
   population: { ...catalogueJobs.jobs.population, run: ({ seed, causes, now }: PopulationAsk) =>

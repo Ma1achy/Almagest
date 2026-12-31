@@ -4,9 +4,9 @@ import { failed, succeeded } from '../../../../core/result';
 import { makeSeenSpectrum } from '../../../../makers/shared/light/adapters/sky/galactic-light';
 import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
 import type { GalaxySpectrum } from '../../../../makers/cosmos/galaxy/physics/spectrum/galaxy';
-import { catalogueGalaxyLaws } from '../../../../makers/cosmos/galaxy/laws/catalogue';
+import { catalogueGalaxyLaws, lawsOfRecord } from '../../../../makers/cosmos/galaxy/laws/catalogue';
 import type { GalaxyLaws } from '../../../../makers/cosmos/galaxy/laws/face';
-import { censusAtSteps, regionsAlone, type Regions } from '../../../../makers/cosmos/galaxy/laws/nebulae';
+import { censusAtSteps, regionShareSteps, type RegionShare, type Regions } from '../../../../makers/cosmos/galaxy/laws/nebulae';
 import { childrenOf } from '../../../../makers/cosmos/galaxy/physics/nebular/children';
 import { families } from '../../../../makers/cosmos/galaxy/physics/nebular/families';
 import { reading } from '../../../../makers/cosmos/galaxy/physics/reading';
@@ -25,6 +25,8 @@ import type { Answer, UniverseAsked } from '../../../../universe/address/faces';
 import { read, type Moment } from '../../../../universe/time/clock';
 import { prepareMatter, type GalaxyMatter } from '../galaxies/matter';
 import type { JobSource } from '../../../run/jobs/queue';
+import type { GalaxyRecord } from '../../../../universe/interface';
+import type { Share } from '../../../../makers/cosmos/galaxy/physics/nebular/census';
 
 // source: OURS, a hand that lists the nebulae of a galaxy is free for the ground after so long
 const SLICE_MS = 100;
@@ -48,7 +50,8 @@ export interface GalaxyRegionsResult {
   readonly result: Answer<readonly NebulaNear[]>;
 }
 
-export interface YoungStarsResult { readonly result: Answer<readonly (Regions | null)[]> }
+export interface RegionShareAsk extends GalaxyRegionsAsk { readonly share: Share; readonly record?: GalaxyRecord }
+export interface RegionShareResult { readonly result: Answer<readonly (RegionShare | null)[]> }
 
 export interface NebulaFrontAsk extends GalaxyRegionsAsk { readonly nebula: NebulaNear; readonly side: number }
 export interface NebulaFrontResult { readonly result: Answer<Mapped<FrontShape>> }
@@ -74,10 +77,10 @@ function galaxyCacheKey({ seed, how, address, ticks, revision }: GalaxyRegionsAs
 
 const galaxyWorker = ({ address }: GalaxyRegionsAsk) => 'galaxy laws ' + address;
 
-function lawsFor(req: GalaxyRegionsAsk): Promise<Answer<Opened>> {
+function lawsFor(req: GalaxyRegionsAsk, record?: GalaxyRecord): Promise<Answer<Opened>> {
   const key = galaxyCacheKey(req);
   return openedLaws.getOrMake(key, () => {
-    const pending = openLaws(req).then(answer => {
+    const pending = openLaws(req, record).then(answer => {
       if (!answer.ok && openedLaws.peek(key) === pending) openedLaws.delete(key);
       return answer;
     });
@@ -85,9 +88,10 @@ function lawsFor(req: GalaxyRegionsAsk): Promise<Answer<Opened>> {
   });
 }
 
-async function openLaws({ seed, how, address, ticks }: GalaxyRegionsAsk): Promise<Answer<Opened>> {
+async function openLaws({ seed, how, address, ticks }: GalaxyRegionsAsk, record?: GalaxyRecord): Promise<Answer<Opened>> {
   const moment = read(ticks);
   if (!moment.ok) return failed({ kind: 'outside-law', law: 'interstellar clock', says: moment.error.message });
+  if (record) return succeeded({ laws: lawsOfRecord(seed, record, moment.value), moment: moment.value });
   const laws = await catalogueGalaxyLaws({ seed, how }).of({ address, moment: moment.value });
   return laws.ok ? succeeded({ laws: laws.value, moment: moment.value }) : laws;
 }
@@ -111,11 +115,17 @@ function* drawnParts({ laws, moment }: Opened): Generator<void, Answer<readonly 
   return succeeded(all);
 }
 
-async function* youngSteps(req: GalaxyRegionsAsk): AsyncGenerator<void, YoungStarsResult> {
-  const opened = await lawsFor(req);
+async function* shareSteps(req: RegionShareAsk): AsyncGenerator<void, RegionShareResult> {
+  const opened = await lawsFor(req, req.record);
   if (!opened.ok) return { result: opened };
-  const drawn = yield* drawnParts(opened.value);
-  return { result: drawn.ok ? succeeded(drawn.value.map(part => part && regionsAlone(part))) : drawn };
+  const { laws, moment } = opened.value, all: (RegionShare | null)[] = [];
+  yield;
+  for (const part of families(laws, moment)) {
+    const drawn = reading(yield* regionShareSteps(part.laws, part.moment, req.share));
+    if (!drawn.ok) return { result: drawn };
+    all.push(drawn.value);
+  }
+  return { result: succeeded(all) };
 }
 
 async function* censusOf(req: GalaxyRegionsAsk): AsyncGenerator<void, Answer<readonly NebulaNear[]>> {
@@ -203,17 +213,16 @@ export const interstellarJobs = {
       run: (req: GalaxyRegionsAsk) => whole(regionsSteps(req)),
       steps: regionsSteps,
     },
-    'young-stars': {
-      alone: galaxyWorker,
-      // source: 10/273/448/247/0 of seed 1 in Node, 14 s of processor to draw and 6 MB to send
-      estimateMs: 14000,
+    'region-share': {
+      // source: 10/273/448/247/0 of seed 1 in Node, 5.2 s of processor for all shares together
+      estimateMs: 1500,
+      opens: 3500,
       hungMs: 20000,
       sliceMs: () => SLICE_MS,
-      keep: 'interstellar-young-stars-2',
-      remember: true,
-      key: (req: GalaxyRegionsAsk): string => `${galaxyCacheKey(req)}|young-stars`,
-      run: (req: GalaxyRegionsAsk) => whole(youngSteps(req)),
-      steps: youngSteps,
+      keep: 'interstellar-region-share-1',
+      key: ({ share, ...req }: RegionShareAsk): string => `${galaxyCacheKey(req)}|region-share|${share.part}/${share.of}`,
+      run: (req: RegionShareAsk) => whole(shareSteps(req)),
+      steps: shareSteps,
     },
     nebulae: {
       alone: galaxyWorker,

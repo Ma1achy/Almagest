@@ -35,6 +35,7 @@ export interface WorldLevel<T extends Cell, Parent extends Cell = Cell> {
   size(item: T, eye: Eye): Extent;
   attached?(item: T, eye: Eye): readonly string[];
   children(item: T, eye: Eye): readonly string[];
+  keep?(chosen: readonly T[], eye: Eye): void;
   flat(item: T, eye: Eye, scene: FlatScene, radiusPx: number, errorPx: number): void | readonly string[];
 }
 
