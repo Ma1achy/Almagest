@@ -36,7 +36,7 @@ const TAKE_BYTES = 8 << 20;
 // source: OURS, those bytes in each frame of a 60 Hz screen, so that a slow frame takes as much as the quick ones it stands for
 const TAKE_BYTES_PER_MS = TAKE_BYTES * 60 / 1000;
 // source: OURS, a cut that errs by more than this stands for nothing on the picture; ground at the feet waits for its fine cut
-const FIRST_PX = 24;
+const FIRST_PX = 24, FIRST_SHARE = 1.9, LEAST_SHARE = 0.1;
 const PIECES_AHEAD = 1.6, PIECES_LATE = 2.2;
 
 export interface GatherAsk {
@@ -176,8 +176,9 @@ export class SolidGather {
       if (first >= 0 && now >= first) want(first, (inPicture ? 2 : 1) + wide, inPicture);
       if (rungs) {
         const asked = new Map<number, number>();
-        for (const { distM, seen: copies, reachM } of rungs) if (copies) {
-          const level = at(distM), share = reachM / (reachM + distM);
+        for (const { distM, seen: copies } of rungs) if (copies) {
+          // source: jobs/priority.ts, a priority is the error on the picture that stands until the work is done; the first cut goes before it
+          const level = at(distM), owedPx = errors[first]! * focalPx * scale / Math.max(distM, NEAR_M), share = Math.min(Math.max(FIRST_SHARE * owedPx / FIRST_PX, LEAST_SHARE), FIRST_SHARE);
           if (level !== first) asked.set(level, Math.max(share, asked.get(level) ?? 0));
         }
         for (const [level, share] of asked) want(level, share, true);

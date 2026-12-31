@@ -70,4 +70,5 @@ it('cuts a part of a great thing by where that part stands, and not by where the
     return Math.max(...asked.map(job => Number(job.replace('cut', ''))));
   };
   expect(least(4000)).toBeLessThan(least(2));
+  expect(least(200)).toBeGreaterThan(least(4000));
 });
