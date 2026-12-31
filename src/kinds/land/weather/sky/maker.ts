@@ -19,6 +19,8 @@ function words(core: Core): Float32Array<ArrayBuffer> {
   return new Float32Array(core.memory.buffer, core.at(), core.size()).slice();
 }
 
+const vectorAt = (values: Float32Array, at: number): Vector3 => [values[at]!, values[at + 1]!, values[at + 2]!];
+
 function put(core: Core, ...parts: readonly Float32Array[]) {
   let at = core.room(parts.reduce((sum, part) => sum + part.length, 0));
   for (const part of parts) {
@@ -69,10 +71,10 @@ export class SkyMaker {
     const seeds = words(core);
     let best: Vector3 | undefined, most = 0;
     for (let i = 0; i < seeds.length; i += SEED_WORDS) {
-      const [x, y, z, wideKm] = seeds.subarray(i, i + SEED_WORDS) as unknown as [number, number, number, number];
-      const awayKm = this.radiusKm * Math.acos(Math.min(1, dot([x, y, z], seen.up)));
+      const at = vectorAt(seeds, i), wideKm = seeds[i + 3]!;
+      const awayKm = this.radiusKm * Math.acos(Math.min(1, dot(at, seen.up)));
       const seenWide = wideKm / Math.max(awayKm, 10);
-      if (seenWide > most) { most = seenWide; best = [x, y, z]; }
+      if (seenWide > most) { most = seenWide; best = at; }
     }
     return best;
   }
@@ -82,8 +84,7 @@ export class SkyMaker {
     return Array.from({ length: count }, (_, i) => {
       const read = (part: number) => { madeRecord(core.vox_data(i, part), 'grown clouds'); return words(core); };
       const rawPairs = read(0), foot = read(1), place = read(2);
-      const [x, y, z] = place as unknown as Vector3;
-      return { c: unit([x, y, z]), halfKm: place[9]!, cellKm: place[10]!, nx: place[11]!, nz: place[12]!, rawPairs, foot };
+      return { c: unit(vectorAt(place, 0)), halfKm: place[9]!, cellKm: place[10]!, nx: place[11]!, nz: place[12]!, rawPairs, foot };
     });
   }
 
@@ -118,9 +119,9 @@ export class SkyMaker {
     const lit = dot(seen.up, seen.sun) > -0.1;
     const vols = lit ? plan.depths.map(depth => this.depth(seen, depth)) : [];
     madeRecord(core.flow(...broadly(seen.up)), 'the drift of clouds');
-    const [eastKmH, northKmH, upKmH] = words(core) as unknown as [number, number, number];
+    const flowKmH = vectorAt(words(core), 0);
     if (!this.billows) { core.lumps(); this.billows = words(core); }
-    return { radiusKm: this.radiusKm, topKm: TOP_KM, hours: this.world.hours, eyeDir: seen.up, flowKmH: [eastKmH, northKmH, upKmH],
+    return { radiusKm: this.radiusKm, topKm: TOP_KM, hours: this.world.hours, eyeDir: seen.up, flowKmH,
       starDir: seen.sun, quality: 1, lean: true, drawClouds: true, shafts: true, sheets, billows: this.billows, vox, vols };
   }
 }
