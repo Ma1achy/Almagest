@@ -34,3 +34,11 @@ it('gives the giant behind Europa an air, and the airless moon none', async () =
   expect(column.topM).toBeGreaterThan(1e5);
   expect(await airOf('kind-w-europa-ridges', 'world')).toMatchObject({ ok: false, error: { kind: 'nothing-there', what: 'a world for air' } });
 }, 60_000);
+
+it.each(['mars-globe', 'kind-w-titan-ground'])('gives %s, a dry world, the air its scene names', async name => {
+  const world = designNamed(name)!.scene.spheres.find(({ id }) => id === 'world')!;
+  const column = valueOf(valueOf(await airOf(name, 'world')).at({ direction: [0, 0, 1], cellM: 1e4 }));
+  expect(column).toMatchObject({ pressurePa: world.air!.pressurePa, radiusM: world.radiusM });
+  expect(column.hazeOpticalDepth).toBeGreaterThan(0);
+  expect(valueOf(column.open()).lamps.length).toBeGreaterThan(0);
+}, 60_000);
