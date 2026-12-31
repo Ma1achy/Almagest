@@ -1,8 +1,7 @@
-import type { Bands } from '../../../core/physics/light/emission/bands';
 import { mean3 } from '../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../core/math/vec';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
-import { glowOf } from '../../../makers/built/made/bright';
+import { glowOf, SEEN } from '../../../makers/built/made/bright';
 import { colour } from '../../../makers/built/made/things';
 
 // source: ./ring-world.wgsl, one table of rows for a ring
@@ -27,7 +26,7 @@ const THICK: readonly ((um: number) => number)[] = [
 const LAMP_K = 3300;
 
 export interface RingSun { readonly way: Vector3; readonly wm2: Vector3 }
-export function ringWorldRows({ middle, axis, radiusM, wideM, wallM, clearAt, clearM, seed, air, cloud, sea, towns, axes }: NonNullable<Sphere['ringWorld']>, bands: Bands, suns: readonly RingSun[]) {
+export function ringWorldRows({ middle, axis, radiusM, wideM, wallM, clearAt, clearM, seed, air, cloud, sea, towns, axes }: NonNullable<Sphere['ringWorld']>, suns: readonly RingSun[]) {
   const held = suns.slice(0, SUNS_HELD), data = new Float32Array(4 * (SUNS + 2 * SUNS_HELD));
   const row = (at: number, ...values: number[]) => data.set(values, 4 * at);
   row(0, ...middle, radiusM);
@@ -36,9 +35,9 @@ export function ringWorldRows({ middle, axis, radiusM, wideM, wallM, clearAt, cl
   row(3, wallM, cloud, sea, towns);
   row(4, seed, held.length);
   axes.forEach((own, i) => row(AXES + i, ...own));
-  THICK.forEach((of, i) => row(THIN + i, ...mean3(bands, um => air * of(um))));
-  PAINTS.forEach((sent, i) => row(THIN + THICK.length + i, ...colour(bands, sent)));
-  row(LAMPS, ...glowOf(towns / Math.PI, LAMP_K, bands));
+  THICK.forEach((of, i) => row(THIN + i, ...mean3(SEEN, um => air * of(um))));
+  PAINTS.forEach((sent, i) => row(THIN + THICK.length + i, ...colour(SEEN, sent)));
+  row(LAMPS, ...glowOf(towns / Math.PI, LAMP_K, SEEN));
   held.forEach(({ way, wm2 }, i) => { row(SUNS + 2 * i, ...axes.map(own => own[0] * way[0] + own[1] * way[1] + own[2] * way[2])); row(SUNS + 2 * i + 1, ...wm2); });
-  return { data, points: [], light: [LAMPS, ...held.map((_, i) => SUNS + 2 * i + 1)] };
+  return { data, points: [], light: [] };
 }

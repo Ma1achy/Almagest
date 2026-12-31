@@ -1,3 +1,4 @@
+import { profileMs } from '../../../core/tape/profile';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { broken } from '../../../core/result';
 import { NONE, type MaterialRow } from '../../../core/physics/matter/types';
@@ -30,6 +31,10 @@ const TRIANGLES_PER_PIXEL = 3, LEAST_TRIANGLES = 1e6;
 const SPREAD = [[-0.8, 0.14], [-0.4, 0.23], [0, 0.26], [0.4, 0.23], [0.8, 0.14]] as const, ALONE = [[0, 1]] as const;
 const MOST_THINGS = 4096, MOST_PLACED = 120_000;
 const TAKE_BYTES = 8 << 20;
+// source: OURS, those bytes in each frame of a 60 Hz screen, so that a slow frame takes as much as the quick ones it stands for
+const TAKE_BYTES_PER_MS = TAKE_BYTES * 60 / 1000;
+// source: OURS, a cut that errs by more than this stands for nothing on the picture; ground at the feet waits for its fine cut
+const FIRST_PX = 24;
 const PIECES_AHEAD = 1.6, PIECES_LATE = 2.2;
 
 export interface GatherAsk {
@@ -53,6 +58,7 @@ export class SolidGather {
   private errorPx = ERROR_PX;
   missing = 0;
   waitingFor: readonly string[] = [];
+  private tookMs?: number;
   numbers = { things: 0, placed: 0, triangles: 0, forms: 0, errorPx: ERROR_PX };
 
   constructor(private readonly jobs: Jobs, private readonly sourceOf: (id: string) => string | undefined) {}
@@ -86,7 +92,9 @@ export class SolidGather {
   }
 
   private take(kinds: ReadonlySet<AnyKind>): void {
-    for (const kind of kinds) if (kind.jobs) for (const { key, made } of this.jobs.take<Made>(kind, TAKE_BYTES)) {
+    const nowMs = profileMs(), bytes = Math.max(TAKE_BYTES, TAKE_BYTES_PER_MS * (nowMs - (this.tookMs ?? nowMs)));
+    this.tookMs = nowMs;
+    for (const kind of kinds) if (kind.jobs) for (const { key, made } of this.jobs.take<Made>(kind, bytes)) {
       this.facts.set(key, factsOf(made));
       if (made.parts) this.parts.set(key, made.parts);
       this.sender!.mesh(key, made);
@@ -149,7 +157,7 @@ export class SolidGather {
       const at = (distM: number) => levelAt(errors, this.errorPx * Math.max(distM, NEAR_M) / (focalPx * scale));
       const wide = s.entry.reachM / Math.max(s.distM, NEAR_M), least = rungs?.reduce((m, r) => r.seen ? Math.min(m, r.distM) : m, Infinity) ?? s.distM;
       const now = at(Number.isFinite(least) ? least : s.distM);
-      const first = levels.findIndex(level => level.needs.length);
+      const coarsest = levels.findIndex(level => level.needs.length), first = rungs ? coarsest : Math.max(coarsest, Math.min(now, levelAt(errors, FIRST_PX * Math.max(s.distM, NEAR_M) / (focalPx * scale))));
       const want = (level: number, priority: number, shown: boolean) => {
         for (const use of levels[level]!.slots) {
           if (!use.key || !use.job) continue;

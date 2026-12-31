@@ -341,11 +341,13 @@ fn hoop_span(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   return vec2f(near, far);
 }
 
+fn hoop_cross(v: vec3f, first: u32) -> vec3f { return volume_store[first].xyz * v.x + volume_store[first + 1u].xyz * v.y + volume_store[first + 2u].xyz * v.z; }
 fn hoop_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let path = hoopPaths[slot];
   if (path.done) { return VolumePart(vec3f(0.0), vec3f(1.0), 0u); }
   hoopPaths[slot].done = true;
   hoop_load(bitcast<vec4u>(prim_data[primOff + 3u]).x);
   let seen = hoop_look(path.eye, path.way, path.farM);
-  return VolumePart(seen.light, seen.through, hoopSteps);
+  let into = bitcast<vec4u>(prim_data[primOff + 3u]).y;
+  return VolumePart(hoop_cross(seen.light, into), hoop_cross(seen.through, into) / max(hoop_cross(vec3f(1.0), into), vec3f(1e-30)), hoopSteps);
 }

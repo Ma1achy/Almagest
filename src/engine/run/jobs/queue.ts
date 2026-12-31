@@ -60,7 +60,7 @@ export interface Crew {
   stop(): void;
 }
 export interface AskedJob { source: string; job: string; state: 'running' | 'waiting'; why: string; errorPx: number; estimateMs: number }
-export interface Done<M extends object = object> { key: string; made: M; part?: true }
+export interface Done<M extends object = object> { key: string; made: M; part?: true; priority?: number }
 interface Waiter { reason: Reason; errorPx(): number; done(made: object): void; fail(error: unknown): void }
 export interface Wish {
   key: string; source: Plan; job: string; data: unknown; plan: JobPlan; alone?: string;
@@ -396,7 +396,7 @@ export class Jobs {
       chance: guessed && !visible ? chance(w) : undefined });
     if (w.priority !== undefined && this.wanted.get(id)?.has(key) !== false) {
       const all = this.done.get(id) ?? [];
-      all.push({ key, made }); this.done.set(id, all);
+      all.push({ key, made, priority: w.priority }); this.done.set(id, all);
       this.setbacks.over(key);
     }
     this.count.made++;
@@ -472,7 +472,7 @@ export class Jobs {
 
   take<M extends object = object>(source: JobSource, maxBytes: number): Done<M>[] {
     const all = this.done.get(source.id) ?? [];
-    all.sort((a, b) => a.key < b.key ? -1 : 1);
+    all.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || (a.key < b.key ? -1 : 1));
     let n = 0, bytes = 0;
     while (n < all.length && (n === 0 || bytes + madeBytes(all[n]!.made) <= maxBytes)) bytes += madeBytes(all[n++]!.made);
     return all.splice(0, n) as Done<M>[];

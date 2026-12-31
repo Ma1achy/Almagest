@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
 import { unit, type Vector3 } from '../../../../src/core/math/vec';
-import type { Bands } from '../../../../src/core/physics/light/emission/bands';
 import { radiance } from '../../../../src/core/physics/light/planck';
 import { rec709Luma } from '../../../../src/core/physics/light/srgb.twin';
 import latticeWgsl from '../../../../src/core/random/lattice.wgsl?raw';
@@ -12,7 +11,7 @@ import views from '../../../../src/makers/built/made/views.json';
 import { able, runNative } from '../../helpers/native';
 
 // source: src/makers/built/made/rust band.rs and far.rs, its three wavelengths and 133 klm/m2 of sunlight in each
-const bands: Bands = { channels: [[[0.61, 1]], [[0.55, 1]], [[0.465, 1]]], z: 0 }, KLX = 133.005;
+const KLX = 133.005;
 const sunWm2 = [0.61, 0.55, 0.465].map(um => 6.794e-5 * radiance(5772, um)) as [number, number, number];
 const RAYS = 4000;
 const code = `${latticeWgsl}
@@ -36,7 +35,7 @@ ${ringWgsl}
 
 function looks(ways: readonly Vector3[]) {
   const { rings: [ring], suns: [sun] } = views.ring;
-  const { data } = ringWorldRows({ ...ring!, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } as never, bands, [{ way: unit(sun!.at as Vector3), wm2: sunWm2 }]);
+  const { data } = ringWorldRows({ ...ring!, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } as never, [{ way: unit(sun!.at as Vector3), wm2: sunWm2 }]);
   const words = (from: Float32Array) => new Uint32Array(from.buffer);
   const out = new Float32Array(runNative(code, [words(Float32Array.from(ways.flatMap(way => [...way, 0]))), words(data), new Uint32Array(8 * ways.length)], ways.length).buffer);
   return ways.map((_, i) => ({ light: rec709Luma(sunWm2.map((sun, c) => out[8 * i + c]! * KLX / sun)), through: rec709Luma([...out.slice(8 * i + 4, 8 * i + 7)]) }));

@@ -8,6 +8,7 @@ import type { BodyShaderPart, LightScene } from '../../../engine/render/picture/
 import { placedRows, type NamedRows } from '../../../engine/render/picture/named-rows';
 import type { Answer } from '../../../universe/address/faces';
 import noise from '../noise.wgsl?raw';
+import { crossing } from './crossing';
 import { RING_WORLD_CONSTANTS } from './rows';
 import wgsl from './ring-world.wgsl?raw';
 
@@ -19,12 +20,13 @@ export const ringWorldPart: BodyShaderPart = {
   spanFn: 'hoop_span', goFn: 'hoop_go', beginFn: 'hoop_begin', readingFn: 'hoop_reading',
 };
 
-function giveLight({ scene }: FlatFrame, picture: LightScene, { wm2PerNmgy }: Channels): Answer<void> {
+function giveLight({ scene }: FlatFrame, picture: LightScene, { bands, wm2PerNmgy }: Channels): Answer<void> {
+  const crossed = Float32Array.from(crossing(bands).flatMap(row => [...row.map((sent, c) => sent * wm2PerNmgy[c]!), 0]));
   for (const [frame, space] of scene.spaces.entries()) for (const { address, middle, reachM, rows } of (space as Partial<RingWorldSpace>).ringWorlds ?? []) {
     const unitM = space.frame.unitPc * parsecM, wide = reachM / unitM;
     picture.add({ kind: 'custom-volume', address, frame, emitterId: 0, hookId: ringWorldPart.hookId, unitM,
       least: [middle[0] / unitM - wide, middle[1] / unitM - wide, middle[2] / unitM - wide], edge: 2 * wide, params: [0, 0, 0, 0],
-      blocks: [placedRows(rows, wm2PerNmgy as Vector3, () => undefined)] });
+      blocks: [placedRows(rows, wm2PerNmgy as Vector3, () => undefined), { key: 'ring-world/crossing/' + crossed.join(' '), revision: 1, data: crossed }] });
   }
   return succeeded(undefined);
 }
