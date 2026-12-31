@@ -1,7 +1,7 @@
 import type { AnswerFault } from '../../../universe/address/faces';
 import type { FlatRows } from '../debug-picture/rows';
 import type { LitGround } from '../matter/surface/sunlight';
-import { COVERED, EDGES_AT, FACET_WORDS, FACETS, HEADER, NODE_WORDS, ROCK_AT, ROCK_WORDS, SOILS_AT, SOIL_NODES, SOIL_WORDS } from '../matter/surface/soil';
+import { EDGES_AT, FACET_WORDS, FACETS, HEADER, NODE_WORDS, ROCK_AT, ROCK_WORDS, SOILS_AT, SOIL_NODES, SOIL_WORDS, allCovered } from '../matter/surface/soil';
 import { FAMILIES } from '../../simulate/matter/families';
 import type { GroundStage } from './stages';
 
@@ -51,7 +51,7 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
     const families = rows.map(row => row && FAMILIES[row.family]!.id);
     for (let slot = firstPage; slot < firstPage + pages; slot++) {
       const start = slot * SOIL_WORDS;
-      if (soil.words[start + EDGES_AT]! & COVERED) { append(draws.far, slot, vertices); continue; }
+      if (allCovered(soil.words[start + EDGES_AT]!)) { append(draws.far, slot, vertices); continue; }
       const nodes = start + HEADER + FACETS * FACET_WORDS;
       const solid = solids?.get(slot);
       const active = new Set<string>();

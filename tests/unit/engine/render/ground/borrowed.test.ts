@@ -5,7 +5,7 @@ import { universeFrame, type Vec3 } from '../../../../../src/core/physics/frames
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
 import { BOUNDS_WORDS, pageRelief, raisedM } from '../../../../../src/engine/render/ground/relief';
-import { RELIEF_AT, SHELL_AT } from '../../../../../src/engine/render/matter/surface/soil';
+import { RELIEF_AT, SHELL_AT, allCovered } from '../../../../../src/engine/render/matter/surface/soil';
 import { SIDE } from '../../../../../src/kinds/land/planet/land/ground/under';
 import { FlatGround } from '../../../../../src/session/things/ground';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
@@ -44,7 +44,7 @@ it('lays pages that borrow the heights of one above them where that one lies, an
   const { soil, relief } = scene;
   let borrowed = 0, worstM = 0, outsideM = 0;
   patches.forEach(({ name, edges }, slot) => {
-    if (name.level <= FINEST || edges & 16) return;
+    if (name.level <= FINEST || allCovered(edges)) return;
     const at = slot * soil.stride, row = soil.words[at + RELIEF_AT]! - 1;
     expect(row).toBeGreaterThanOrEqual(0);
     borrowed++;
@@ -87,7 +87,7 @@ it('passes a page over to its own heights by no more than a pixel a frame', () =
     const h = (x: number, y: number) => waves(direction(face, nodeAt(FINEST, x), nodeAt(FINEST, y)));
     return (1 - t) * ((1 - s) * h(a, b) + s * h(a + 1, b)) + t * ((1 - s) * h(a, b + 1) + s * h(a + 1, b + 1));
   });
-  const surfaces = () => new Map(ground.select(view, false, nowS).filter(patch => patch.slot >= 0 && patch.name.level > FINEST && !(patch.edges & 16)).map(patch => {
+  const surfaces = () => new Map(ground.select(view, false, nowS).filter(patch => patch.slot >= 0 && patch.name.level > FINEST && !allCovered(patch.edges)).map(patch => {
     const page = ground.page(patch)!, relief = page.relief!, zeroM = Math.hypot(...page.pointsM[0]!) - R - relief[BOUNDS_WORDS + STORE + 1]! + raisedM(relief);
     const awayM = Math.min(...page.pointsM.map(p => Math.hypot(...p.map((x, i) => x - eye[i]!))));
     return [[patch.name.face, patch.name.level, patch.name.i, patch.name.j].join('/'), { name: patch.name, px: view.focalPx / awayM, h: Array.from({ length: 64 }, (_, n) => zeroM + relief[BOUNDS_WORDS + (n % 8 * 8 + 6) * STORE + Math.floor(n / 8) * 8 + 4]!) }];

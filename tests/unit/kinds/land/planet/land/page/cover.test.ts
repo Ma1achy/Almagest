@@ -4,17 +4,23 @@ import { samplePatch } from '../../../../../../../src/kinds/land/planet/land/gro
 import { world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import type { PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
 import { FlatGround, SIDE, type Patch } from '../../../../../../../src/session/things/ground';
-import { rough, key, picture, parentOf, through, over, settled, some, breathe, PLACES } from '../ground/under';
+import { bounds, reach, rough, key, picture, parentOf, through, over, settled, some, breathe, whollyCovered, PLACES } from '../ground/under';
 
 it('keeps every coarser patch under the finer ones, on rough land, all six faces, with patches missing', async () => {
   const R = 1e5;
   const faces = new Set<number>();
-  let apart = 0, joints = 0;
+  let apart = 0, joints = 0, partly = 0;
   for (const [n, place] of PLACES.entries()) for (const share of [0, .15, .5]) {
     const { ground, drawn } = settled(rough(R), R, over(place, 300, R), some(share));
     const seen = through(drawn);
     expect(seen.most, `place ${n}, ${share} missing`).toBeLessThan(1e-6);
     apart = Math.max(apart, seen.apart);
+    for (const page of drawn.values()) {
+      const { name } = page, { face, level, i, j } = name, [u, v] = bounds(name);
+      if (whollyCovered(drawn, name) || ![0, 1, 2, 3].some(q => drawn.has(key({ ...name, level: level + 1, i: 2 * i + (q & 1), j: 2 * j + (q >> 1) })))) continue;
+      partly++;
+      expect(reach(page, u, v) - R, 'a page that still shows stands where its ground is').toBeCloseTo(rough(R)(face, level, u, v), 5);
+    }
     for (const { name } of drawn.values()) {
       faces.add(name.face);
       if (name.level) expect(drawn.has(key(parentOf(name)))).toBe(true);
@@ -29,6 +35,7 @@ it('keeps every coarser patch under the finer ones, on rough land, all six faces
   expect(faces.size).toBe(6);
   expect(apart).toBeGreaterThan(4);
   expect(joints).toBeGreaterThan(0);
+  expect(partly).toBeGreaterThan(20);
 });
 
 it('keeps the coarser under the finer on the land of a world', async () => {

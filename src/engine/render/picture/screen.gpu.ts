@@ -821,7 +821,6 @@ export class LightScreen {
     const news = this.collector.matterSignature(frame, hosts);
     const standing = [width, height, hosts.surfaceRevision, cameraViewKey(frame.camera), Math.max(1, rayReading(mode)), exact ? 'exact' : 'live', light.revision].join('/');
     const sameEye = this.standing === standing && !!this.uploadedMatter;
-    // ground, plants and water that come before a standing eye keep the light of every pixel whose own layer and depth still fit, reproject.wgsl
     this.standing = standing;
     const nearer = news.replace(FAR_WEB, ''), sameNear = this.nearMatter === nearer;
     // source: OURS, far tiles that come while the first whole picture of a standing eye is drawn wait for its end, or no picture would ever end while a sky is loading; a galaxy or a world does not wait
