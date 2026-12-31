@@ -5,6 +5,8 @@ import { GROUND_MAP, worldFor } from '../../../run/fields/near';
 import { finestLevel } from '../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../core/math/vec';
 import { groundHeight, type Land } from '../../../../makers/land/planet-sites/land/ground/relief';
+import { siteOf } from '../../../../makers/land/planet-sites/site-place';
+import { heightAtHand } from '../../../../makers/land/terrain/site';
 import { waitsForPlace } from '../../../../makers/land/planet-sites/made/placed';
 import type { ItemFrames } from '../../../run/things/items';
 import type { Jobs } from '../../../run/jobs/queue';
@@ -16,7 +18,9 @@ import { groundOf } from '../frame';
 
 // source: a place says its own ground before the globe about it is held, and an eye taken for as high as the place stands has no small plant in reach
 const heights = new WeakMap<Land, (d: Vector3) => number>();
-function placeHeight(land: Land | undefined, radiusM: number): ((d: Vector3) => number) | undefined {
+function placeHeight(land: Land | undefined, radiusM: number): ((d: Vector3) => number | undefined) | undefined {
+  const site = siteOf(land?.made);
+  if (site) return heightAtHand(site.site);
   if (!land?.place || waitsForPlace(land)) return undefined;
   const known = heights.get(land) ?? groundHeight(worldFor(land, radiusM), finestLevel(radiusM));
   heights.set(land, known);
@@ -33,7 +37,7 @@ export function nearGrounds(scene: BodyScene, now: ItemFrames, flight: FlightFra
       const note = mapNote(b.land, b.radiusM); if (note) jobs().know(GROUND_MAP, note.map, note);
     }
     const l = Math.hypot(...at.eye), up = at.eye.map(x => x / l) as Vector3, height = flight.solid?.find(x => x.ground.id === frame)?.height ?? placeHeight(b.land, b.radiusM);
-    const highM = height && l > 0 ? Math.round(height(up) * at.metres) : 0;
+    const highM = height && l > 0 ? Math.round((height(up) ?? 0) * at.metres) : 0;
     return [{ body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number], highM }];
   });
   return { on, grounds };

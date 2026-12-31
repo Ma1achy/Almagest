@@ -66,6 +66,12 @@ export function siteMaker(id: string, um: readonly number[]): Result<SiteMaker, 
   if (isLandform(id)) return succeeded(landform(id, mats.m, um.length));
   return failed({ kind: 'site', id });
 }
+// source: OURS, a place of patterns/ is ready as soon as it is named; the others are made by a core that must be loaded first
+export function heightAtHand(id: string): ((d: Vector3) => number | undefined) | undefined {
+  if (!isLandKind(id)) return undefined;
+  const place = landKind(id), WIDE_M = 1;
+  return d => { const [x, y, here] = place.flat(d); return here ? place.height(x, y, WIDE_M) : undefined; };
+}
 export const siteSoon = (id: string): Loading => isCrag(id) ? cragSoon() : isFault(id) ? faultSoon() : Promise.resolve(succeeded(undefined));
 export function recordedSite(id: string, um: readonly number[]): SiteMaker {
   const made = siteMaker(id, um);

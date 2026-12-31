@@ -9,6 +9,8 @@ import { nearGrounds } from '../../../../../../src/engine/simulate/surface/level
 import type { BodyScene } from '../../../../../../src/engine/simulate/worlds/scene';
 import { recordedPlace } from '../../../../../../src/makers/land/local-ground/kept';
 import { herb } from '../../../../../../src/kinds/life/herb/world';
+import { hangingRock } from '../../../../../../src/kinds/land/hanging-rock/world';
+import { LAND_VIEWS, landScene } from '../../../../../../src/kinds/land/planet/land/views';
 
 it('has the plants at the feet in reach while the globe about a place is not held', () => {
   const { at, eye } = recordedPlace('l-rainforest'), R = 6.4e6, away = Math.hypot(...at);
@@ -19,4 +21,14 @@ it('has the plants at the feet in reach while the globe about a place is not hel
     { solid: [] } as unknown as FlightFrames, [herb], { herb: { amount: 1 } }, () => ({ know() {} }) as unknown as Jobs);
   expect(Math.abs(ground!.highM! - level)).toBeLessThan(10);
   expect(cellsRound(ground!, 4, 9).length).toBeGreaterThan(10);
+});
+
+it('has the columns of a coast in reach, whose ground its maker lifts over the sea', () => {
+  const scene = landScene(LAND_VIEWS.find(({ id }) => id === 'kind-column-coast')!), world = scene.spheres.find(({ id }) => id === 'world')!, frame = groundOf(scene, 'world');
+  const eye = scene.look!.eye.map((x, i) => x - world.position[i]!) as [number, number, number];
+  const near = (bodies: BodyScene) => nearGrounds(bodies, { time: 0n, in: id => id === frame ? { eye, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], metres: 1 } : null },
+    { solid: [] } as unknown as FlightFrames, [hangingRock], { 'hanging-rock': {} } as never, () => ({ know() {} }) as unknown as Jobs).grounds[0]!;
+  const { cellM, reachM } = hangingRock.place!.layers[1]!;
+  expect(near(scene).highM!).toBeGreaterThan(55);
+  expect(cellsRound(near(scene), cellM, reachM).length).toBeGreaterThan(20);
 });
