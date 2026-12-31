@@ -55,10 +55,19 @@ export interface MarchFrom {
   readonly dark?: boolean;
   readonly pass?: number;
   sheet?(address: string): MadeMap | undefined;
-  readonly room?: { left: number };
+  readonly room?: { left: number; nebulae: number };
 }
 
 const rowsOf = (blocks: readonly (VolumeBlock | undefined)[]) => blocks.reduce((sum, block) => sum + (block ? Math.ceil(Math.max(block.data.length / 4, block.room ?? 0)) : 0), 0);
+
+// source: OURS, the maps of nebulae fill a share of their own first, then take the room that far galaxies would have; one that finds none stays an even light
+function fits(block: VolumeBlock, room: MarchFrom['room']): boolean {
+  if (!room) return true;
+  const rows = rowsOf([block]), from = rows <= room.nebulae ? 'nebulae' : 'left';
+  if (rows > room[from]) return false;
+  room[from] -= rows;
+  return true;
+}
 
 function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, room }: MarchFrom): number {
   const { address, parts, watts, nebulae } = field, whole = parts.reduce((sum, part) => sum + part.lum, 0);
@@ -74,7 +83,7 @@ function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, pe
     const colour = colours.of(part, observed);
     const kept = given === 0 && nebulae && [nebulae.stir, ...nebulae.list.map(({ map, address: name }) => map ?? sheet(name)?.block)].flatMap(block => {
       const found = typeof block === 'string' ? shelf.get(block) : block;
-      return found ? [found] : [];
+      return found && fits(found, room) ? [found] : [];
     });
     given++;
     const share = perSr * (whole > 0 ? part.lum / whole : 0) / unitM / unitM;
