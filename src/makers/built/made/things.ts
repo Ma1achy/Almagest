@@ -11,7 +11,7 @@ import { packNormal } from '../../../core/math/geometry/normal';
 import { readScene, type SceneFault, TRIANGLE, type Murk, openScene, placesOf, runsOf, stuffOf, turnsOf, type Turning, type Line, type Placed, type Run, type Stuff } from './core';
 
 export const STUFFS = 24, EACH = 12000;
-export interface MadeThing { line: Line; run: Run; stuffs: readonly Stuff[]; dirtM: number; spanM: number; sizeM: number; reachM: number;   turns?: Turning;   fires?: readonly Fume[]; lamps?: readonly Lamp[];   murk?: Murk }
+export interface MadeThing { line: Line; run: Run; stuffs: readonly Stuff[]; dirtM: number; spanM: number; sizeM: number; reachM: number; vast?: boolean;   turns?: Turning;   fires?: readonly Fume[]; lamps?: readonly Lamp[];   murk?: Murk }
 export interface Spot { axes: Placed['axes']; at: Vector3; seed: bigint }
 
 const long = (v: Vector3) => Math.hypot(...v);
@@ -73,6 +73,8 @@ export function madeItems(line: Line, place: Place, first = 0, only: (shape: num
   }));
   if (!read.ok) return read;
   const { about: { dirtM, murk, eye }, stuffs, places, turns, runs } = read.value;
+  // source: OURS, a hand that grows 2.4 million triangles holds 400 MB for them, so a scene of more than these is grown by one hand
+  const VAST = 4e6, vast = runs.reduce((sum, { from, to }) => sum + to - from, 0) > VAST;
   const turning = new Map(turns.map(t => [places[t.place]!.shape, t])), by = new Map<number, Spot[]>(), out: Item<MadeThing, Spot>[] = [];
   for (const p of places) { const l = by.get(p.shape); if (l) l.push(p); else by.set(p.shape, [p]); }
   for (const run of runs) {
@@ -100,7 +102,7 @@ export function madeItems(line: Line, place: Place, first = 0, only: (shape: num
       out.push({
         n: first + out.length, place,
         data: {
-          line, run, stuffs: run.stuffs.map(i => stuffs[i]!), dirtM, spanM,
+          line, run, stuffs: run.stuffs.map(i => stuffs[i]!), dirtM, spanM, ...vast && { vast },
           sizeM: Math.max(...some.map(p => stretch(p.s))),
           reachM: Math.max(...groups.map(g => long(g.at as Vector3) + g.reachM)),
           ...turns && { turns }, ...murk && { murk },

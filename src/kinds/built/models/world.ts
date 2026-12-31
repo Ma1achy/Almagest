@@ -14,8 +14,8 @@ export const CELLS = [2.5, 5, 10, 25, 60, 150, 0] as const, FINEST = 6000, SOLID
 // source: a point set down at the middle of its cube has moved half a side of it, root mean square, sqrt(3 / 12)
 const MOVED = 0.5;
 const offOf = (t: MadeThing, l: number) => MOVED * t.sizeM * t.spanM / (CELLS[l] || FINEST);
-const keys = new Map<string, object>(), ofRun = (t: MadeThing) => { const k = `${t.line}|${t.run.shape}|${t.run.from}`; return keys.get(k) ?? keys.set(k, { line: t.line, shape: t.run.shape, from: t.run.from, to: t.run.to, spanM: t.spanM, ...t.run.shape === ROUND && { low: t.run.low, high: t.run.high } }).get(k)!; };
-interface Asked { line: string; shape: number; from: number; to: number; spanM: number; low?: Vector3; high?: Vector3 }
+const keys = new Map<string, object>(), ofRun = (t: MadeThing) => { const k = `${t.line}|${t.run.shape}|${t.run.from}`; return keys.get(k) ?? keys.set(k, { line: t.line, shape: t.run.shape, from: t.run.from, to: t.run.to, spanM: t.spanM, ...t.vast && { vast: true }, ...t.run.shape === ROUND && { low: t.run.low, high: t.run.high } }).get(k)!; };
+interface Asked { line: string; shape: number; from: number; to: number; spanM: number; vast?: boolean; low?: Vector3; high?: Vector3 }
 const run = (l: number) => (q: Asked) => { const words = q.shape === ROUND ? roundWords(q.low!, q.high!) : trianglesOf(q.line, q, CELLS[l] ? q.spanM / CELLS[l]! : 0), n = words.length / TRIANGLE; return { index: new Uint32Array(0), corners: 3 * n, words }; };
 
 const sites = new Map<string, ReturnType<typeof site>>();
@@ -48,7 +48,6 @@ function bandValues(t: MadeThing, bands: Parameters<typeof bandOf>[1]): Record<s
   return out;
 }
 const FAR_M = 6e8;
-// source: OURS, a hand that has grown the moon holds 400 MB and took 7 s for it, its cuts 5 s a level, so the hand that places a scene cuts it too
 export const madeThing = worldKind({
   id: 'made-thing',
   alone: true,
@@ -87,5 +86,5 @@ export const madeThing = worldKind({
       return { p, f: Uint32Array.from({ length: 3 * n }, (_, i) => i) };
     },
   },
-  jobs: Object.fromEntries(CELLS.map((_, l) => [`cut${l + 1}`, { estimateMs: 2500, keep: `${MADE_MAKER}|${l}`, alone: () => 'made-thing', of: ofRun, run: run(l) }])),
+  jobs: Object.fromEntries(CELLS.map((_, l) => [`cut${l + 1}`, { estimateMs: 2500, keep: `${MADE_MAKER}|${l}`, alone: q => (q as Asked).vast ? 'made-thing' : undefined, of: ofRun, run: run(l) }])),
 });
