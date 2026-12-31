@@ -15,6 +15,7 @@ export interface SandSpec {
 export const DRAG_IN_PHASE = 3.2, DRAG_OUT_OF_PHASE = 1.4;                       // in and out of phase drag response over a rough bed (PRIOR; Fourriere 2010, Claudin 2013)
 const DROP = 0.25;
 export class Sand {
+  private answers?: ReturnType<Sand['answered']>;
   s: SandSpec; n: number; h: Float32Array; base: Float32Array; env: Float32Array; tx: Float32Array; ty: Float32Array; q: Float32Array; veg: Float32Array; f: Fft2; re: Float32Array; im: Float32Array; carry: Float32Array[]; turn = 0; steps = 0; spells = 0; w = 0; dirty = 0; dep: Float32Array;
   constructor(s: SandSpec, h?: Float32Array, base?: Float32Array) {
     this.s = s; const n = this.n = s.n, N = n * n, z = () => new Float32Array(N);
@@ -34,14 +35,27 @@ export class Sand {
     }
   }
   drag(to: number): void {
-    const n = this.n, N = n * n, re = this.re, im = this.im, c = Math.cos(to), s = Math.sin(to), K = 2 * Math.PI / (n * this.s.dx);
+    const re = this.re, im = this.im;
+    if (this.answers?.to !== to) this.answers = this.answered(to);
+    const { inPhase, outOfPhase, across } = this.answers;
     re.set(this.env); im.fill(0); this.f.run(re, im, false);
-    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
-      const o = a * n + b, kx = (a < n / 2 ? a : a - n) * K, ky = (b < n / 2 ? b : b - n) * K, k = Math.hypot(kx, ky); if (!k || a === n / 2 || b === n / 2) { re[o] = im[o] = 0; continue; }
-      const l = kx * c + ky * s, t = ky * c - kx * s, R = re[o]!, I = im[o]!, damp = Math.exp(-0.35 * (k * this.s.dx) ** 2), f1 = damp * DRAG_IN_PHASE * l * l / k, f2 = damp * DRAG_OUT_OF_PHASE * l, g = damp * DRAG_IN_PHASE * l * t / k, px = f1 * R - f2 * I, py = f1 * I + f2 * R, qx = g * R, qy = g * I;
+    for (let o = 0; o < re.length; o++) {
+      const R = re[o]!, I = im[o]!, f1 = inPhase[o]!, f2 = outOfPhase[o]!, g = across[o]!;
+      const px = f1 * R - f2 * I, py = f1 * I + f2 * R, qx = g * R, qy = g * I;
       re[o] = px - qy; im[o] = py + qx;
     }
-    this.f.run(re, im, true); this.tx.set(re); this.ty.set(im); void N;
+    this.f.run(re, im, true); this.tx.set(re); this.ty.set(im);
+  }
+  /** What each wave of the bed does to the drag of a wind, the same at every step. */
+  private answered(to: number) {
+    const n = this.n, c = Math.cos(to), s = Math.sin(to), K = 2 * Math.PI / (n * this.s.dx);
+    const inPhase = new Float64Array(n * n), outOfPhase = new Float64Array(n * n), across = new Float64Array(n * n);
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+      const o = a * n + b, kx = (a < n / 2 ? a : a - n) * K, ky = (b < n / 2 ? b : b - n) * K, k = Math.hypot(kx, ky); if (!k || a === n / 2 || b === n / 2) continue;
+      const l = kx * c + ky * s, t = ky * c - kx * s, damp = Math.exp(-0.35 * (k * this.s.dx) ** 2);
+      inPhase[o] = damp * DRAG_IN_PHASE * l * l / k; outOfPhase[o] = damp * DRAG_OUT_OF_PHASE * l; across[o] = damp * DRAG_IN_PHASE * l * t / k;
+    }
+    return { to, inPhase, outOfPhase, across };
   }
   step(dt: number): void {
     const S = this.s, n = this.n, m = n - 1, h = this.h, base = this.base, W = S.winds[this.w]!, F = (W.force ?? 1);
@@ -77,11 +91,32 @@ export class Sand {
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = y * n + x; h[o]! += k * (f[y * n + ((x - 1) & m)]! - f[o]! + g[((y - 1) & m) * n + x]! - g[o]!); }
   }
   slip(rounds: number): number {
-    const n = this.n, m = n - 1, h = this.h, base = this.base, dx = this.s.dx, T = this.s.rest, near = [1, 0, 0, 1, -1, 0, 0, -1, 1, 1, -1, 1, -1, -1, 1, -1]; let moved = 0; const d = new Float64Array(8);
-    for (let r = 0; r < rounds; r++) for (let yy = 0; yy < n; yy++) for (let xx = 0; xx < n; xx++) {
-      const y = r & 1 ? m - yy : yy, x = r & 1 ? m - xx : xx, o = y * n + x, H = h[o]!; if (H <= 0.001) continue; const z = H + base[o]!; let sum = 0, top = 0;
-      for (let k = 0; k < 8; k++) { const p = ((y + near[2 * k + 1]!) & m) * n + ((x + near[2 * k]!) & m), l = k < 4 ? dx : dx * Math.SQRT2, e = z - h[p]! - base[p]! - T * l; d[k] = e > 0 ? e : 0; if (e > 0) { sum += e; if (e > top) top = e; } }
-      if (!sum) continue; const go = Math.min(H, 0.4 * top); moved += go; h[o] = H - go; for (let k = 0; k < 8; k++) if (d[k]! > 0) h[((y + near[2 * k + 1]!) & m) * n + ((x + near[2 * k]!) & m)]! += go * d[k]! / sum;
+    const n = this.n, m = n - 1, h = this.h, base = this.base, along = this.s.rest * this.s.dx, corner = this.s.rest * (this.s.dx * Math.SQRT2);
+    let moved = 0;
+    for (let r = 0; r < rounds; r++) for (let yy = 0; yy < n; yy++) {
+      const y = r & 1 ? m - yy : yy, here = y * n, up = ((y + 1) & m) * n, under = ((y - 1) & m) * n;
+      for (let xx = 0; xx < n; xx++) {
+        const x = r & 1 ? m - xx : xx, o = here + x, H = h[o]!;
+        if (H <= 0.001) continue;
+        const z = H + base[o]!, right = (x + 1) & m, left = (x - 1) & m;
+        const p0 = here + right, p1 = up + x, p2 = here + left, p3 = under + x, p4 = up + right, p5 = up + left, p6 = under + left, p7 = under + right;
+        const e0 = z - h[p0]! - base[p0]! - along, e1 = z - h[p1]! - base[p1]! - along, e2 = z - h[p2]! - base[p2]! - along, e3 = z - h[p3]! - base[p3]! - along;
+        const e4 = z - h[p4]! - base[p4]! - corner, e5 = z - h[p5]! - base[p5]! - corner, e6 = z - h[p6]! - base[p6]! - corner, e7 = z - h[p7]! - base[p7]! - corner;
+        const top = Math.max(e0, e1, e2, e3, e4, e5, e6, e7);
+        if (!(top > 0)) continue;
+        const sum = Math.max(e0, 0) + Math.max(e1, 0) + Math.max(e2, 0) + Math.max(e3, 0) + Math.max(e4, 0) + Math.max(e5, 0) + Math.max(e6, 0) + Math.max(e7, 0);
+        const go = Math.min(H, 0.4 * top);
+        moved += go;
+        h[o] = H - go;
+        if (e0 > 0) h[p0]! += go * e0 / sum;
+        if (e1 > 0) h[p1]! += go * e1 / sum;
+        if (e2 > 0) h[p2]! += go * e2 / sum;
+        if (e3 > 0) h[p3]! += go * e3 / sum;
+        if (e4 > 0) h[p4]! += go * e4 / sum;
+        if (e5 > 0) h[p5]! += go * e5 / sum;
+        if (e6 > 0) h[p6]! += go * e6 / sum;
+        if (e7 > 0) h[p7]! += go * e7 / sum;
+      }
     }
     return moved;
   }

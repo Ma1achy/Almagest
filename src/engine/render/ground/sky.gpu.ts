@@ -38,7 +38,7 @@ export class GroundSky {
     return this.texture.createView();
   }
 
-  encode(encoder: GPUCommandEncoder, given: GPUBindGroupEntry[], contacts: GPUTextureView[], width: number, height: number) {
+  encode(encoder: GPUCommandEncoder, given: GPUBindGroupEntry[], contacts: GPUTextureView[], width: number, height: number): Result<undefined, { readonly kind: 'part-not-in-yet'; readonly what: string }> {
     if (!this.pipeline?.ok) return failed({ kind: 'part-not-in-yet', what: 'the light on ground' } as const);
     const pipeline = this.pipeline.value, slices = planRowDispatches(width, height, PIXELS_PER_PASS);
     const rows = this.rows ??= this.device.createBuffer({ label: 'Ground sky rows', size: 64 * UNIFORM_ALIGN_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });

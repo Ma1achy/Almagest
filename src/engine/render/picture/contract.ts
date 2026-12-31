@@ -147,7 +147,6 @@ export interface CustomVolumeGiver {
   readonly blocks?: readonly VolumeBlock[];
   readonly kept?: readonly VolumeBlock[];
   readonly beside?: VolumeBlock;
-  /** What lies in the volume and comes by itself, in the units of its frame. */
   readonly inside?: readonly { readonly key: string; readonly at: Vector3; readonly radius: number }[];
   rows?(first: (key: string) => number | undefined): VolumeBlock;
 }

@@ -196,7 +196,9 @@ it('never waits for missing pages, asks once and uses each reply until the groun
   ground.draw(out, 0, view);
   expect(ground.count).toBe(6);
   expect(ground.late).toBe(0);
-  expect(out.patches.count).toBe(6 * 32 * 3);
+  // a page with heights of its own is drawn from the shell round it, which has four sides of four squares
+  const surfaceVertices = 6 * 32 * 3, sideVertices = 6 * 4 * 4 * 2 * 3;
+  expect(out.patches.count).toBe(surfaceVertices + sideVertices);
   ground.close();
 });
 

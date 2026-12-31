@@ -11,10 +11,7 @@ it('flies 200 continuous frames in bareTwin on strict WebGPU with a whole pictur
   });
   const twin = await bareTwin({ size: '640x360', seed: '1', view: 'interstellar/light' }, settings.define, sim);
   try {
-    for (let i = 0; i < 40; i++) {
-      await twin.turn();
-      if (sim.dispatches.some(d => d.label === 'Look tone')) break;
-    }
+    while (!sim.dispatches.some(d => d.label === 'Look tone')) await twin.turn();
 
     const openedStatus = await twin.run(parse(['light-picture', 'status']));
     expect(openedStatus.pixels).toBe(640 * 360);
