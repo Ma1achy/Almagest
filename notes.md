@@ -8,10 +8,11 @@ Code: `cloud/look-stars`.
 | brown-dwarf | 480x270, enlarged | Bands, swirls, polar oval and aurora stand where the original has them. Worse: stair steps at this small size. The hue is orange-red, not wine red: it follows from the star's temperature and broad sodium and potassium lines, while the original's was a tint set by hand from memory. |
 | sun-spots | 480x270, enlarged | The original's camera over a pair of spots. The spots are the newer irregular groups of stars-look-3: combed penumbrae, brown umbrae with bright dots, light bridges. Better than the original's two round spots. Worse: granules have less contrast. |
 | sun-low | 480x270, enlarged | Low over the Sun. The crimson fringe of spicules stands along the horizon, spots foreshorten with their threads, granules have dark lanes. Worse: the fringe is a little more purple than the original's, and the lanes are softer than its cracked pattern, which is closer to a real frame but less crisp. |
-| hole-thin-5 | 480x270, enlarged | Holds beside the original: fine rings to the outer edge, whole photon ring, brightness, beaming, orange, and now the stars bent round it. Worse: stair steps of this small size on the photon ring, and some dark grain where thin gas starts. |
+| hole-thin-5 | 480x270, enlarged | Holds beside the original: fine rings to the outer edge, both photon rings whole, a clean inner rim, brightness, beaming, orange, stars bent round it. Worse: the far right of the disc is a little dimmer, and a thin dark line crosses the left end of the lower arc. |
 | hole-thin-30 | 480x270, enlarged | Holds beside the original in shape, light, colour and rings. Worse: a little softer (a quarter of the pixels), some grain in the lower left. |
 
 | petrova (arc and seam, no original in the image branches to lay beside them) | 480x270 | The Petrova line on the page for the first time: the whole line towards the planet, and the stretch where veils begin. The design itself is untouched. The views from between the veils run the software browser out of memory (9.7 GB) and are not drawn yet. |
+| young-jet | 480x270, one round of rays | A young star's jets on the page for the first time: the same solved flow as cloud/live-jets, in the one march, with its forked heads, bow shocks and inner knots, between the galaxy's own stars. The eye is not yet the original's: the jet leans the other way. Worse: too crimson (the original paled its lines by hand; here they follow the eye's cones, and need more dust before them), grain of one round, and black specks where faint stars stand in the gas. |
 
 ## Why the hole was a smear
 
@@ -38,5 +39,9 @@ The film is the original's own curve (contrast 1.2, warm light deepened by the p
 ## Wanted from src/engine/render/picture
 
 A hit that lets light through (gas of a disc, a corona) gets its own light averaged with its neighbours' until every pixel has had its ray, so gas looks blurred or blocky for a long time while a solid body is sharp at once. Its own light and share are known in every pixel, as for a solid hit: only what stands behind it and before it needs rays.
+
+Black specks where a faint star stands in shining gas (young-jet), after the first round of rays: the pixel of the star shows no gas. They were not seen in the volume's own light.
+
+A picture with any volume in it is sent one tile at a time, which leaves three of four cores of a processor idle. My drawings send a whole sweep at once (a change to the drawing copy alone): five times as fast, the same light.
 
 A processor spends most of a star or hole picture on the home galaxy round it: 370,000 to 440,000 far things in the bins, 4 to 5 s a frame, and after four minutes at 480x270 not yet one ray in every pixel.
