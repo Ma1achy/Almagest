@@ -2,6 +2,9 @@
 fn made_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn made_v(o: u32) -> vec3f { return vec3f(made_f(o), made_f(o + 1u), made_f(o + 2u)); }
 
+// source: OURS, a plain box wider than this is seen as a box and not as what it stands for
+const BOX_MOST_PX = 6.0;
+
 struct Spot { x: vec3f, y: vec3f, z: vec3f, at: vec3f }
 fn made_spot(piece: u32) -> Spot { return Spot(made_v(piece + SPOT_X), made_v(piece + SPOT_Y), made_v(piece + SPOT_Z), made_v(piece + SPOT_AT)); }
 fn made_put(s: Spot, p: vec3f) -> vec3f { return s.x * p.x + s.y * p.y + s.z * p.z; }
@@ -31,6 +34,8 @@ fn made_still(it: Head, piece: u32, v: u32) -> Vertex {
     var q = vec3f(far, a, b); var n = vec3f(far, 0.0, 0.0);
     if (face / 2u == 1u) { q = vec3f(b, far, a); n = vec3f(0.0, far, 0.0); } else if (face / 2u == 2u) { q = vec3f(a, b, far); n = vec3f(0.0, 0.0, far); }
     let low = made_v(it.row + BOX_LOW); let high = made_v(it.row + BOX_HIGH);
+    let middle = it.at + mat3x3f(it.x, it.y, it.z) * (made_put(s, 0.5 * (low + high)) + s.at);
+    if (length(made_put(s, high - low)) > BOX_MOST_PX * it.pixel * length(middle)) { return Vertex(s.at, vec3f(0.0, 0.0, 1.0), vec2f(0.0), which, 0.0, 0.0); }
     return Vertex(made_put(s, mix(low, high, 0.5 + 0.5 * q)) + s.at, made_side(s, n), vec2f(0.0), which, 0.0, 0.0);
   }
   let o = it.made + 19u * (v / 3u); let k = v % 3u;
