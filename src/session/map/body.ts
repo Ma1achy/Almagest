@@ -6,6 +6,7 @@ import { canMap, groundOf } from '../../kinds/land/planet/maps/ground';
 import { grouped, mapsOf, type Known, type WorldMap } from '../../kinds/land/planet/maps/record';
 import '../../kinds/land/planet/maps/bodies';
 import '../../kinds/land/planet/maps/waters';
+import { strangeWorldMaps } from '../../kinds/land/planet/strange/maps';
 import { measuredMagneticMap } from '../../kinds/land/planet/maps/magnetic';
 import { DEFAULT_DEPTH_BAR, gasAt, giantRecordOf } from '../../kinds/land/planet/giants/profile';
 import { interp } from '../../core/math/table';
@@ -19,6 +20,7 @@ import { bodyAsked } from '../deep-field/body';
 import { sceneOrbits } from '../star-systems/placement';
 import { sunParts } from '../star-systems/sun';
 import { surfaceOf } from '../star-systems/surface';
+import { strangeRecordOf } from '../star-systems/terrain';
 import { discMaps, ringMaps } from './annulus';
 
 export interface BodyMaps {
@@ -109,6 +111,7 @@ export async function bodyMaps(take: Take, asked: PlaceAsked, depthBar = DEFAULT
   if (dated) maps.push({ id: 'shield', name: 'Magnetic shield', group: 'Body', unit: '',
     scale: { of: 'kinds', names: [dated.shield] }, read: () => 0 });
   const height = maps.find(map => map.id === 'height');
+  if (land && !land.small) maps.push(...strangeWorldMaps(strangeRecordOf(system, body, land.seed), height && (d => height.read(d))));
   const coast = known.planet && wet(known.planet) && height ? (d: Vector3) => height.read(d) < 0 : undefined;
   return succeeded({ body, name: body.name, maps: grouped(maps), coast, missing });
 }

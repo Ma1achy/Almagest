@@ -13,14 +13,31 @@ fn area(p: &[[f32; 3]; 3]) -> f32 {
     let c = cross(sub(p[1], p[0]), sub(p[2], p[0]));
     0.5 * dot(c, c).sqrt()
 }
-fn chance(i: usize, k: u32) -> f32 {
-    let mut h = (i as u32).wrapping_mul(0x9e3779b1) ^ k.wrapping_mul(0x85ebca6b);
-    h ^= h >> 15;
-    h = h.wrapping_mul(0xc2b2ae35);
-    h ^= h >> 13;
-    h = h.wrapping_mul(0x27d4eb2f);
-    h ^= h >> 16;
-    h as f32 / 4294967296.0
+fn bodies(all: &[Tri]) -> Vec<u32> {
+    let mut points: HashMap<[u32; 3], u32> = HashMap::new();
+    let mut root: Vec<u32> = vec![];
+    fn top(root: &mut [u32], mut i: u32) -> u32 {
+        while root[i as usize] != i {
+            root[i as usize] = root[root[i as usize] as usize];
+            i = root[i as usize]
+        }
+        i
+    }
+    let mut first = Vec::with_capacity(all.len());
+    for t in all {
+        let c = t.0.map(|p| {
+            *points.entry(p.map(|x| (x + 0.0).to_bits())).or_insert_with(|| {
+                root.push(root.len() as u32);
+                root.len() as u32 - 1
+            })
+        });
+        for k in 1..3 {
+            let (a, b) = (top(&mut root, c[0]), top(&mut root, c[k]));
+            root[a.max(b) as usize] = a.min(b)
+        }
+        first.push(c[0])
+    }
+    first.into_iter().map(|c| top(&mut root, c)).collect()
 }
 pub fn less(all: Vec<Tri>, cell: f32) -> Vec<Tri> {
     let at = |p: [f32; 3], c: f32| -> [i32; 3] { p.map(|x| (x / c).floor() as i32) };
@@ -48,78 +65,92 @@ pub fn less(all: Vec<Tri>, cell: f32) -> Vec<Tri> {
             }
         }
     }
+    let body = bodies(&all);
+    let flat = |c: &[[i32; 3]; 3]| c[0] == c[1] || c[1] == c[2] || c[0] == c[2];
+    let mut size: HashMap<u32, ([f32; 3], [f32; 3], f32)> = HashMap::new();
+    for (t, b) in all.iter().zip(&body) {
+        let (low, high, skin) = size.entry(*b).or_insert((t.0[0], t.0[0], 0.0));
+        *skin += area(&t.0);
+        for p in t.0 {
+            for k in 0..3 {
+                low[k] = low[k].min(p[k]);
+                high[k] = high[k].max(p[k])
+            }
+        }
+    }
     let mut seen: HashSet<[[i32; 3]; 3]> = HashSet::new();
     let mut out = vec![];
-    let mut lost = vec![];
-    let wide = 3.0 * cell;
-    let mut owed: HashMap<([i32; 3], u16), f32> = HashMap::new();
-    for (i, t) in all.iter().enumerate() {
-        let c = t.0.map(|p| at(p, cell));
-        let mid = [0, 1, 2].map(|k| (t.0[0][k] + t.0[1][k] + t.0[2][k]) / 3.0);
-        let home = (at(mid, wide), t.3);
-        let was = area(&t.0);
-        let long = [0, 1, 2]
-            .map(|k| {
-                let e = sub(t.0[(k + 1) % 3], t.0[k]);
-                dot(e, e)
-            })
-            .into_iter()
-            .fold(0f32, f32::max)
-            .sqrt();
-        if long <= 0.0 {
+    for (t, b) in all.into_iter().zip(body) {
+        let (low, high, skin) = size[&b];
+        let long = dot(sub(high, low), sub(high, low)).sqrt();
+        // source: OURS, a strut less than three cells round would break up, so it stays as it was made while it is longer than two
+        if long > 2.0 * cell && skin < 3.0 * cell * long {
+            out.push(t);
             continue;
         }
-        let thin = 2.0 * was / long < 0.5 * cell;
-        let same = c[0] == c[1] || c[1] == c[2] || c[0] == c[2];
-        if !same && !(thin && long > 2.0 * cell) {
-            let mut key = c;
-            let r = (0..3).min_by_key(|&k| c[k]).expect("each triangle has three corners");
-            key.rotate_left(r);
-            let p = c.map(|c| best[&c].0);
-            let now = area(&p);
-            *owed.entry(home).or_default() += was;
-            if seen.insert(key) {
-                *owed.entry(home).or_default() -= now;
-                out.push((p, t.1, t.2, t.3))
-            }
-        } else {
-            *owed.entry(home).or_default() += was;
-            lost.push((i, home, was, long))
-        }
-    }
-    let mut sum: HashMap<([i32; 3], u16), f32> = HashMap::new();
-    for l in &lost {
-        *sum.entry(l.1).or_default() += l.2
-    }
-    for (i, home, was, long) in lost {
-        let share = (owed[&home] / sum[&home]).clamp(0.0, 1.0);
-        let t = &all[i];
-        let high = 2.0 * was / long;
-        let up = (0.7 * cell / high.max(1e-12)).max(1.0);
-        let along = (cell / long).max(1.0);
-        let grow = up * along;
-        if chance(i, 7) * grow >= share {
+        let mut key = t.0.map(|p| at(p, cell));
+        if flat(&key) {
             continue;
         }
-        let k = (0..3)
-            .max_by(|&a, &b| {
-                let l = |k: usize| {
-                    let e = sub(t.0[(k + 1) % 3], t.0[k]);
-                    dot(e, e)
-                };
-                l(a).total_cmp(&l(b))
-            })
-            .expect("each triangle has three edges");
-        let e = sub(t.0[(k + 1) % 3], t.0[k]);
-        let x = e.map(|q| q / long);
-        let mid = [0, 1, 2].map(|k| (t.0[0][k] + t.0[1][k] + t.0[2][k]) / 3.0);
-        let p = t.0.map(|p| {
-            let q = sub(p, mid);
-            let a = dot(q, x);
-            let r = [0, 1, 2].map(|k| q[k] - a * x[k]);
-            [0, 1, 2].map(|k| mid[k] + along * a * x[k] + up * r[k])
-        });
-        out.push((p, t.1, t.2, t.3))
+        let p = key.map(|c| best[&c].0);
+        let first = (0..3).min_by_key(|&k| key[k]).expect("each triangle has three corners");
+        key.rotate_left(first);
+        if seen.insert(key) {
+            out.push((p, t.1, t.2, t.3))
+        }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tube(sides: usize, rings: usize, radius: f32, high: f32) -> Vec<Tri> {
+        let at = |i: usize, j: usize| {
+            let a = std::f32::consts::TAU * (i % sides) as f32 / sides as f32;
+            [radius * a.cos(), radius * a.sin(), high * j as f32 / rings as f32]
+        };
+        let mut out = vec![];
+        for j in 0..rings {
+            for i in 0..sides {
+                for p in [[at(i, j), at(i + 1, j), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i, j + 1)]] {
+                    out.push((p, [[0.0, 0.0, 1.0]; 3], [[0.0; 2]; 3], 0))
+                }
+            }
+        }
+        out
+    }
+
+    fn open_edges(all: &[Tri]) -> usize {
+        let mut edges: HashMap<[[u32; 3]; 2], i32> = HashMap::new();
+        for t in all {
+            let p = t.0.map(|p| p.map(f32::to_bits));
+            for k in 0..3 {
+                let (a, b) = (p[k], p[(k + 1) % 3]);
+                *edges.entry(if a < b { [a, b] } else { [b, a] }).or_default() += if a < b { 1 } else { -1 }
+            }
+        }
+        edges.iter().filter(|(e, n)| **n != 0 && e.iter().all(|p| (0.2..0.8).contains(&f32::from_bits(p[2])))).count()
+    }
+
+    #[test]
+    fn a_coarse_hull_stays_closed_and_within_a_cell() {
+        let whole = tube(96, 48, 0.5, 1.0);
+        let slivers = tube(400, 4, 0.5, 1.0);
+        for (whole, cell) in [(&whole, 0.02), (&whole, 0.05), (&whole, 0.11), (&slivers, 0.05), (&slivers, 0.11)] {
+            let few = less(whole.clone(), cell);
+            assert!(!few.is_empty() && few.len() <= whole.len(), "{cell}: {}", few.len());
+            assert_eq!(open_edges(&few), 0, "{cell}");
+            for p in few.iter().flat_map(|t| t.0) {
+                assert!(p[0].hypot(p[1]) < 0.5 + 1e-4 && (-1e-4..1.0001).contains(&p[2]), "{cell}: {p:?}")
+            }
+        }
+    }
+
+    #[test]
+    fn a_thin_strut_is_kept_as_it_was_made() {
+        let strut = tube(6, 1, 0.002, 1.0);
+        assert_eq!(less(strut.clone(), 0.05).len(), strut.len());
+    }
 }

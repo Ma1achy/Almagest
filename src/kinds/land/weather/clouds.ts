@@ -143,7 +143,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
         here: (parent, eye) => 'body' in parent ? parent.atmosphere ? cells.here(parent.atmosphere, eye) : [] : cells.here(parent, eye),
       };
       if (!skies) return { 'cloud-volumes': bodies, 'cloud-volumes/cells': layer };
-      const whole = skyLevel(skies, drawn, tell);
+      const whole = skyLevel(skies, drawn, tell, request.volumeBytes);
       const over: WorldLevel<Atmosphere, DatedBody> = { ...whole, here: (parent, eye) => parent.atmosphere ? whole.here(parent.atmosphere, eye) : [] };
       return { 'cloud-volumes': bodies, 'cloud-volumes/cells': layer, 'cloud-volumes/sky': over };
     },

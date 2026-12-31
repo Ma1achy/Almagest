@@ -8,6 +8,7 @@ import {
   type PetrovaSystemRecord,
   type SystemCameraFrame,
 } from '../../../../../src/engine/render/star-life/record';
+import { cross3, petrovaEyes, unit3, type PetrovaEyeName } from '../../../../../src/engine/render/star-life/eyes';
 import { veilBlendAt } from '../../../../../src/engine/render/star-life/rows';
 import { solveBodyEnvironment } from '../../../../../src/makers/cosmos/magnetism/face';
 import { starLifeFaceAt } from '../../../../../src/makers/life/star-life/face';
@@ -15,7 +16,6 @@ import { farStars, makeArc, type ArcMade } from '../../../../../src/makers/life/
 import { insideAt } from '../../../../../src/makers/life/star-life/flight/spark';
 import { PETROVA_FILTER, type PetrovaEye } from '../../../../../src/makers/life/star-life/growth/filter';
 import { NEIGHBOURS_NEEDED_PC, queryNearbyOrigins, spreadToStarAt } from '../../../../../src/makers/life/star-life/growth/spread';
-import { KEPT, POINTS, WAY } from '../../../../../src/makers/life/star-life/growth/strand';
 import { grown } from '../../../../../src/makers/life/star-life/rules';
 import type { Vec3 } from '../../../../../src/makers/life/star-life/growth/surface-noise';
 import { rowsFor } from '../../../../../src/makers/life/star-life/growth/veil';
@@ -33,19 +33,6 @@ const ENABLED = { imagined: 1, peoples: 0 };
 
 function dot3(a: Vec3, b: Vec3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-function unit3(v: Vec3): Vec3 {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
-}
-
-function cross3(a: Vec3, b: Vec3): Vec3 {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-
-function add3(a: Vec3, b: Vec3, scale = 1): Vec3 {
-  return [a[0] + b[0] * scale, a[1] + b[1] * scale, a[2] + b[2] * scale];
 }
 
 function cameraFromVectors(
@@ -175,31 +162,6 @@ function buildNaturalSeededBloom(strandCount = 1500): SeededBloomSystem {
   return { systemSeed: chosenSeed, address, moment: bestMoment, host: targetHost, record: rec.value };
 }
 
-function pointOnMiddle(middle: Float32Array, targetWayFrac: number): { readonly point: Vec3; readonly tangent: Vec3 } {
-  let idx = 1;
-  while (idx < POINTS - 2 && WAY[idx * KEPT]! < targetWayFrac) idx++;
-  const p: Vec3 = [middle[3 * idx]!, middle[3 * idx + 1]!, middle[3 * idx + 2]!];
-  const prev: Vec3 = [middle[3 * (idx - 1)]!, middle[3 * (idx - 1) + 1]!, middle[3 * (idx - 1) + 2]!];
-  const next: Vec3 = [middle[3 * (idx + 1)]!, middle[3 * (idx + 1) + 1]!, middle[3 * (idx + 1) + 2]!];
-  return {
-    point: p,
-    tangent: unit3([next[0] - prev[0], next[1] - prev[1], next[2] - prev[2]]),
-  };
-}
-
-function solvePullbackEye(middle: Float32Array, anchor: Vec3, pullDir: Vec3, targetNearRadii: number): Vec3 {
-  let lo = 0;
-  let hi = targetNearRadii * 1.6 + 20;
-  for (let it = 0; it < 36; it++) {
-    const mid = 0.5 * (lo + hi);
-    const eye = add3(anchor, pullDir, mid);
-    const near = rowsFor(middle, eye).near;
-    if (near < targetNearRadii) lo = mid;
-    else hi = mid;
-  }
-  return add3(anchor, pullDir, 0.5 * (lo + hi));
-}
-
 export interface SeededViewSpec {
   readonly name: string;
   readonly camera: SystemCameraFrame;
@@ -209,68 +171,18 @@ export interface SeededViewSpec {
 
 function seededLikeViews(record: PetrovaSystemRecord, made: ArcMade): readonly SeededViewSpec[] {
   const starR = record.star.radiusM;
-  const planetPos = made.at;
-  const distP = Math.hypot(planetPos[0], planetPos[1], planetPos[2]);
-  const uRad = unit3(planetPos);
-  const uUp: Vec3 = [0, 0, 1];
-  const uTan = unit3(cross3(uUp, uRad));
-
-  // 1. Whole line: oblique vantage inside the bend looking toward the quarry planet tip (same relative geometry as glow2.png)
-  const wholeEye = add3(add3(add3([0, 0, 0], uRad, 0.43 * distP), uTan, 0.053 * distP), uUp, 0.088 * distP);
-  const wholeFwd = unit3(add3(add3(add3([0, 0, 0], uRad, 0.984), uTan, -0.092), uUp, -0.152));
-  const wholeFovY = (2 * Math.atan(Math.tan((22 * Math.PI) / 180) * (676 / 1280)) * 180) / Math.PI;
-  const wholeCam = cameraFromVectors(wholeEye, wholeFwd, uUp, wholeFovY, 1280, 676, starR);
-
-  // Local stream frame ~1/3 of the way from star to quarry planet
-  const { point: midPt, tangent: streamTan } = pointOnMiddle(made.middle, 0.34);
-  const sideOut = unit3(cross3(streamTan, uUp));
-  const sidePull = unit3(add3(sideOut, uUp, 0.175));
-  const sideFwd = unit3([-sidePull[0], -sidePull[1], -sidePull[2]]);
-
-  // 2-8. Seam pullback at 13, 25, 40, 60, 80, 110, 160 radii (1068x600 = 16:9 and >= 960x600 per side)
-  const seamDistances = [13, 25, 40, 60, 80, 110, 160];
-  const seamSpecs: SeededViewSpec[] = seamDistances.map(dist => {
-    const eye = solvePullbackEye(made.middle, midPt, sidePull, dist);
-    return {
-      name: `seam-${dist}`,
-      camera: cameraFromVectors(eye, sideFwd, uUp, 37.35, 1068, 600, starR),
-      veilsEnabled: true,
-      deltaS: 0,
-    };
-  });
-
-  // 9. Veils from the side (13R, 1280x720)
-  const sideEye13 = solvePullbackEye(made.middle, midPt, sidePull, 13.4);
-  const veilsSideCam = cameraFromVectors(sideEye13, sideFwd, uUp, 37.35, 1280, 720, starR);
-
-  // 10. Veils from above (13.4R above/beside looking down with stream running vertically, 1280x720)
-  const abovePull = unit3(add3(uUp, sideOut, 0.55));
-  const aboveEye = solvePullbackEye(made.middle, midPt, abovePull, 13.4);
-  const aboveFwd = unit3([-abovePull[0], -abovePull[1], -abovePull[2]]);
-  const veilsAboveCam = cameraFromVectors(aboveEye, aboveFwd, streamTan, 29.4, 1280, 720, starR);
-
-  // 11. Veils from inside / below looking up through the cathedral of sheets (3.0R, 1280x720)
-  const insideVeilPull = unit3(add3(sideOut, uUp, -0.65));
-  const insideVeilEye = solvePullbackEye(made.middle, midPt, insideVeilPull, 3.0);
-  const insideVeilFwd = unit3(add3(add3(streamTan, uUp, 0.55), sideOut, -0.25));
-  const veilsInsideCam = cameraFromVectors(insideVeilEye, insideVeilFwd, uUp, 46.7, 1280, 720, starR);
-
-  // 12. Inside the stream with glistening sparks & faceted bokeh (1.3R, looking along the stream, 1280x720)
-  const { point: sparkPt, tangent: sparkTan } = pointOnMiddle(made.middle, 0.37);
-  const sparkSide = unit3(cross3(sparkTan, uUp));
-  const sparkPull = unit3(add3(sparkSide, uUp, 0.25));
-  const sparkEye = solvePullbackEye(made.middle, sparkPt, sparkPull, 1.25);
-  const sparkFwd = unit3(add3(add3(sparkTan, sparkSide, -0.22), uUp, -0.08));
-  const sparksInsideCam = cameraFromVectors(sparkEye, sparkFwd, uUp, 43.0, 1280, 720, starR);
-  const sparksTimeCam = cameraFromVectors(sparkEye, sparkFwd, uUp, 43.0, 960, 600, starR);
+  const eyes = petrovaEyes(made);
+  const camera = (name: PetrovaEyeName, width: number, height: number) => { const { eyeRadii, fwd, up, fovYDeg } = eyes[name]; return cameraFromVectors(eyeRadii, fwd, up, fovYDeg, width, height, starR); };
+  const seamSpecs: SeededViewSpec[] = ([13, 25, 40, 60, 80, 110, 160] as const).map(dist => ({ name: `seam-${dist}`, camera: camera(`seam-${dist}`, 1068, 600), veilsEnabled: true, deltaS: 0 }));
+  const sparksTimeCam = camera('sparks-inside', 960, 600);
 
   return [
-    { name: 'whole-line', camera: wholeCam, veilsEnabled: false, deltaS: 0 },
+    { name: 'whole-line', camera: camera('whole-line', 1280, 676), veilsEnabled: false, deltaS: 0 },
     ...seamSpecs,
-    { name: 'veils-side', camera: veilsSideCam, veilsEnabled: true, deltaS: 0 },
-    { name: 'veils-above', camera: veilsAboveCam, veilsEnabled: true, deltaS: 0 },
-    { name: 'veils-inside', camera: veilsInsideCam, veilsEnabled: true, deltaS: 0 },
-    { name: 'sparks-inside', camera: sparksInsideCam, veilsEnabled: true, deltaS: 0 },
+    { name: 'veils-side', camera: camera('veils-side', 1280, 720), veilsEnabled: true, deltaS: 0 },
+    { name: 'veils-above', camera: camera('veils-above', 1280, 720), veilsEnabled: true, deltaS: 0 },
+    { name: 'veils-inside', camera: camera('veils-inside', 1280, 720), veilsEnabled: true, deltaS: 0 },
+    { name: 'sparks-inside', camera: camera('sparks-inside', 1280, 720), veilsEnabled: true, deltaS: 0 },
     { name: 'sparks-t0', camera: sparksTimeCam, veilsEnabled: true, deltaS: 0 },
     { name: 'sparks-t1', camera: sparksTimeCam, veilsEnabled: true, deltaS: 8 },
     { name: 'sparks-t2', camera: sparksTimeCam, veilsEnabled: true, deltaS: 16 },

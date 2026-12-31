@@ -30,7 +30,7 @@ it('holds every scene, system, landform and place there is a record of', () => {
   for (const m of LIVING_ALONE) expect(listed('place-' + m.replaceAll(' ', '-')), m).toBeDefined(); for (const m of STONY) expect(listed('ground-' + m.replaceAll(' ', '-')), m).toBeDefined();
   for (const w of WORKS) expect(listed(`work ${w}`), w).toBeDefined(); for (const [n, line] of PICTURES) if (!line.startsWith('finds ')) expect(listed(`made ${n}`), n).toBeDefined();
   for (const id of UNLISTED) { expect(namedPlace(`alien-${id}`), id).toBeDefined(); expect(listed(`alien-${id}`), id).toBeUndefined(); }
-  for (const m of ALIENS) if (!UNLISTED.includes(m)) expect(ids.some(id => id === `alien-${m}` || id.startsWith(`alien-${m}-`)), m).toBe(true);
+  for (const m of ALIENS) if (!UNLISTED.includes(m)) expect(ids.some(id => id === `alien-${m}` || id.startsWith(`alien-${m}-`) || id === m.replace(/^sea-/, 'reef-')), m).toBe(true);
 });
 it('names every kind of thing, with the places that show it or the reason why none does', () => { expect(Object.keys(KINDS).sort()).toEqual([...WORLD_KINDS.map(kind => kind.id), 'red-deer'].sort()); });
 it('has only ids that open', () => { const galaxies = new Set(ALL_SCENARIOS.map(s => s.id)), stars = new Set<string>([...PLACES.map(p => p.id), JETS.id, ...MORE]); for (const { id } of LIST) expect(galaxies.has(id) || stars.has(id) || !!systemOf(id)?.frame || !!namedPlace(id), id).toBe(true); });

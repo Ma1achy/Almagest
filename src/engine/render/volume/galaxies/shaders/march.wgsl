@@ -20,6 +20,8 @@ const GAL_STEP_ACROSS: f32 = 0.35;
 const GAL_READ_SHARE: f32 = 0.002;
 const GAL_MOST_READS: f32 = 256.0;
 const GAL_STAR_STEPS: f32 = 2.0;
+// source: OURS, the end of the discs of young stars; cloud/galaxy-real gives grain to galaxies seen from outside only, and nearer than a whole disc the brightest stars are drawn one by one
+const GAL_GRAIN_FROM: f32 = 4.6;
 
 struct GalRay {
   base: u32,
@@ -249,9 +251,8 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
     let drawn = o + d * (start + jitter * whole);
     let stars = galStarlight(base, colour, vec3f(drawn.xy, middle.z), foot, 1.0 - d.z * d.z, max(foot, whole * abs(d.z)), galFieldKeeps(gal_rays[slot].near, start + jitter * whole)) + gal_rays[slot].dark * galDarkMatter(base, middle);
     let young = gal_young_light;
-    // source: makers/cosmos/galaxy/scene/stellar/near-light.ts inReach, the stars nearer than this are drawn one by one: what is left of their light has no grain
-    let grainOld = volume_store[colour + GALAXY_COLOUR_GRAIN_OLD];
-    let grainy = smoothstep(0.75, 1.0, (start + 0.5 * whole) / grainOld.w) * (max(stars - young, vec3f(0.0)) * grainOld.xyz + young * volume_store[colour + GALAXY_COLOUR_GRAIN_YOUNG].xyz) / (foot * foot);
+    let far = smoothstep(0.5 * GAL_GRAIN_FROM, GAL_GRAIN_FROM, start + 0.5 * whole);
+    let grainy = far * (max(stars - young, vec3f(0.0)) * volume_store[colour + GALAXY_COLOUR_GRAIN_OLD].xyz + young * volume_store[colour + GALAXY_COLOUR_GRAIN_YOUNG].xyz) / (foot * foot);
     let haze = galHaloColumn(base, o + d * start, o + d * end, whole, jitter) / whole;
     let gassy = gal_rays[slot].dustMost * extinction.w * (gal_rays[slot].leaveAt - start) > GAL_THIN || gal_rays[slot].youngMost > 0.0;
     if (!gassy) { gal_rays[slot].empty += 1u; }

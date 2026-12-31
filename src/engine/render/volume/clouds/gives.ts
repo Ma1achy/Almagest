@@ -50,6 +50,7 @@ export interface SkySeen {
   readonly ahead: Vector3;
   readonly set: number;
   readonly sharp: number;
+  readonly roomy?: boolean;
 }
 
 export interface Clouds {

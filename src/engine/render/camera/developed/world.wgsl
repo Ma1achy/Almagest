@@ -30,6 +30,15 @@ fn film_developed(rgb: vec3f, look: LookUniform) -> vec3f {
   return old_film(rgb, look);
 }
 
+// source: OURS, a shoulder that puts light `held` times over the highlights' place back into it, by a power of its brightness above the body's place; auto-exposure-hist.wgsl KEEPS_DETAIL and BODY_SHOWN
+fn film_held(light: vec3f, held: f32) -> vec3f {
+  if (!(held > 1.0)) { return light; }
+  let room = log2(1.7 / 0.42);
+  let given = log2(held) / (room + log2(held));
+  let over = max(light.r, max(light.g, light.b)) / 0.42;
+  return light * pow(1.0 + over * over, -0.5 * given);
+}
+
 fn film_level(white: f32, lit: f32, look: LookUniform) -> f32 {
   return select(white, lit, look.curve_.w > 0.5 && lit > 0.0);
 }

@@ -27,9 +27,9 @@ it('puts each work on ground of its own maker', () => {
 });
 
 it('offers every building and craft to the picture while the eye stands in it', () => {
-  const branches = designBranches({ here: () => [], size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }), children: () => [], flat: () => {} });
   for (const name of builtDesignNames) {
-    const { frame, look } = designNamed(name)!.scene, scene = frame.parent!.parent!;
+    const { scene: stood } = designNamed(name)!, { frame, look } = stood, scene = frame.parent!.parent!;
+    const branches = designBranches({ here: () => [], size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }), children: () => [], flat: () => {} }, new Map([[frame.id, stood]]));
     const eye = { address: '10/273/448/247/0', seed: 123, time: 0n, camera: bareCamera(64, 48), frames: { scene, known: [scene] },
       at: positionAt(frame, look!.eye), sceneOffset: [0, 0, 0] as [number, number, number], focalPx: 50 };
     expect([...branches.here(eye, eye)].map(cell => cell.address), name).toContain(name);

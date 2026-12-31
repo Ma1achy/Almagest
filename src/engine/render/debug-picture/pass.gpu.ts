@@ -134,6 +134,7 @@ export class FlatHost implements Host<FlatFrame> {
     }), 'The overlay pipelines could not open');
   }
   set layers(choice: readonly BareLayer[] | undefined) { this.visible.layers = choice; }
+  get volumeBytes() { return Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize); }
   get lightMode() { return this.screenMode; }
   set lightMode(mode: LightMode | undefined) {
     if (this.screenMode === mode) return;

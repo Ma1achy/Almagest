@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { dot, unit, type Vector3 } from '../../../../../../src/core/math/vec';
 import { succeeded } from '../../../../../../src/core/result';
 import type { Core } from '../../../../../../src/kinds/land/weather/core';
-import { directionOn, GLOBE_WIDE, weatherGlobe } from '../../../../../../src/kinds/land/weather/sky/globe';
+import { directionOn, GLOBE_WIDE, veilAloft, weatherGlobe } from '../../../../../../src/kinds/land/weather/sky/globe';
 import { SkyMaker } from '../../../../../../src/kinds/land/weather/sky/maker';
 import type { SkyPlan } from '../../../../../../src/kinds/land/weather/sky/plan';
 import type { Waters } from '../../../../../../src/makers/land/waters/gives';
@@ -24,7 +24,7 @@ function profile(surfaceK: number, humid: number) {
 const weather = { at({ direction }: Spot) {
   const wet = dot(direction, stormy) > 0.9, surfaceTemperatureK = 300 - 40 * direction[2] ** 2;
   return succeeded({ radiusM, surfacePressurePa, surfaceTemperatureK, profile: profile(surfaceTemperatureK, wet ? 0.9 : 0.4),
-    sky: { storm: { intensity: wet ? 1 : 0 }, precipitation: { groundRateMmH: 0 } } });
+    sky: { sheets: [], storm: { intensity: wet ? 1 : 0 }, precipitation: { groundRateMmH: 0 } } });
 } } as unknown as Weather;
 const waters = { at: () => succeeded({ surfacePresent: true, surfaceLevelM: 0, stillLevelM: 0, bedHeightM: -4000 }) } as unknown as Waters;
 const plan: SkyPlan = { fineWide: 64, fineReachKm: 2000,
@@ -52,3 +52,18 @@ it('lays the same sky each time, with its finest page first and storms grown whe
   expect(sky.vols![0]!.depths).toHaveLength(32 * 32 * 8);
   expect(Math.max(...sky.vols![0]!.depths)).toBeGreaterThan(1);
 }, 60000);
+
+it('moistens the air aloft and lets it condense where the page has a veil of ice, the more the wider the veil', () => {
+  const levels = [0.1, 0.3, 0.5, 0.7, 0.9].map(veilAloft);
+  for (let i = 1; i < levels.length; i++) {
+    expect(levels[i]!.humidity).toBeGreaterThan(levels[i - 1]!.humidity);
+    expect(levels[i]!.condensedPerS).toBeGreaterThan(levels[i - 1]!.condensedPerS);
+  }
+  expect(levels[4]!.humidity).toBeLessThan(1.05);
+  const veiled = { at: (spot: Spot) => { const air = valueOf(weather.at(spot, 'sustained')); return succeeded({ ...air, sky: { ...air.sky, sheets: [{ cover: 0.8, baseM: 9000, topM: 10000, iceShare: 1 }] } }); } } as unknown as Weather;
+  const places = GLOBE_WIDE ** 2 / 2, first = 1 + 7 * places, dry = valueOf(weatherGlobe(weather, waters)).history, moist = valueOf(weatherGlobe(veiled, waters)).history;
+  const at = (history: Float32Array, field: number, layer: number) => history[first + (field * 9 + layer) * places + places / 2]!;
+  expect(at(moist, 5, 2)).toBeGreaterThan(10 * at(dry, 5, 2));
+  expect(at(moist, 4, 2)).toBeGreaterThan(at(dry, 4, 2));
+  expect(at(moist, 4, 7)).toBe(at(dry, 4, 7));
+});

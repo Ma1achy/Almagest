@@ -21,12 +21,16 @@ const SETS: readonly Set_[] = [
   { underKm: 60, pages: [{ halfKm: 110, size: 2600, aheadKm: 70 }, { halfKm: 500, size: 1700, aheadKm: 200 }],
     depths: [{ halfKm: 110, cells: 560, levels: 40, topKm: 16, aheadKm: 70 }, { halfKm: 500, cells: 400, levels: 36, topKm: 18, aheadKm: 200 }],
     heaps: { halfKm: 28, cells: 700, topKm: 4.5 }, storms: { halfKm: 26, cells: 440, topKm: 17.5, reachKm: 90 } },
-  { underKm: 3000, pages: [{ halfKm: 540, size: 2600, aheadKm: 440 }, { halfKm: 1900, size: 2000, aheadKm: 900 }],
-    depths: [{ halfKm: 540, cells: 700, levels: 40, topKm: 18, aheadKm: 440 }, { halfKm: 1900, cells: 500, levels: 30, topKm: 18, aheadKm: 900 }] },
+  // source: cinematic-light orbit.sh, the pages of orbit-sunrise reach beyond the limb
+  { underKm: 3000, pages: [{ halfKm: 700, size: 2400, aheadKm: 1000 }, { halfKm: 1900, size: 2000, aheadKm: 1300 }],
+    depths: [{ halfKm: 1900, cells: 800, levels: 40, topKm: 18, aheadKm: 1300 }] },
   { underKm: Infinity, pages: [{ halfKm: 9000, size: 2900, aheadKm: 0 }], depths: [] },
 ];
 // source: OURS, millions of words for the pages, the grown clouds and the star depths of a sky: the first stands within seconds, and the last leaves half of the 128 MB that a chip must bind to all other matter
 export const SHARPNESS = [{ pages: 0.6, grown: 1.2, depths: 0.2 }, { pages: 2.5, grown: 3, depths: 0.6 }, { pages: 6, grown: 5.5, depths: 1.2 }] as const;
+// source: OURS, a chip that binds 384 MB and more holds a sky two and a half times as large
+export const ROOMY_BYTES = 384 << 20;
+const ROOMY = 2.5;
 const PAGE_WORDS = 8, HALVES_A_WORD = 2, MILLION = 1e6;
 const LEAST_CELLS = 64, FINE_WIDE = [256, 512, 1024] as const;
 
@@ -37,8 +41,8 @@ const fitting = (words: number, millions: number, across: 2 | 3) => Math.min(1, 
 export const setAt = (heightKm: number) => SETS.findIndex(({ underKm }) => heightKm < underKm);
 export const looksAhead = (set: number) => SETS[set]!.pages.some(({ aheadKm }) => aheadKm > 0);
 
-export function skyPlan({ set: chosen, sharp }: Pick<SkySeen, 'set' | 'sharp'>, radiusKm: number): SkyPlan {
-  const set = SETS[chosen]!, room = SHARPNESS[sharp]!, towers = [set.heaps, set.storms].filter(plan => plan !== undefined);
+export function skyPlan({ set: chosen, sharp, roomy }: Pick<SkySeen, 'set' | 'sharp' | 'roomy'>, radiusKm: number): SkyPlan {
+  const set = SETS[chosen]!, base = SHARPNESS[sharp]!, large = roomy && sharp === SHARPNESS.length - 1 ? ROOMY : 1, room = { pages: large * base.pages, grown: large * base.grown, depths: large * base.depths }, towers = [set.heaps, set.storms].filter(plan => plan !== undefined);
   const mostKm = 0.5 * Math.PI * radiusKm;
   const pageShare = fitting(total(set.pages.map(({ size }) => PAGE_WORDS * size ** 2)), towers.length ? room.pages : room.pages + room.grown, 2);
   const grownShare = fitting(total(towers.map(({ cells, halfKm, topKm }) => cells ** 3 * topKm / (2 * halfKm))), room.grown, 3);

@@ -13,6 +13,7 @@ var<private> aim: array<f32, 8>;
 var<private> aim_starlit: f32;
 var<private> aim_world: vec2f;
 var<private> aim_shade: f32;
+var<private> aim_held: f32;
 
 fn optical_pixel(i: u32) -> vec3f {
   if (packs_light(obs)) { return unpack_light(bitcast<u32>(optical_flux[i>>2u][i&3u])); }
@@ -112,7 +113,8 @@ fn display_levels() {
       let of_day = select(top,log2(max(aim_world.y,1e-30)),(u32(u_ae.world.w)&8u) != 0u);
       let sun = max(sunlight(of_day+log2(CD_PER_NMGY)),u_ae.world_.y);
       aim_world.x *= sun;
-      let seen = visual_level(aim_world.y,1.);
+      let night = visual_level(aim_world.y,1.);
+      let seen = select(night,exp2(mix(log2(aim_world.y),log2(night),u_ae.world_.y)),(u32(u_ae.world.w)&8u) != 0u);
       // source: OURS, on a dark ground the film is exposed as by day and its picture darkened, for in its toe the curve gives a dim stone more colour than it has
       aim_shade = pow(min(1.,aim_world.y/seen),u_ae.world_.y);
       aim_world.y = exp2(mix(log2(aim[6]),log2(seen),sun))*aim_shade;
@@ -132,16 +134,21 @@ fn starlit(white: f32) -> f32 {
 // source: OURS, a photographer's reading: the brightest matter over a real part of the frame keeps its detail, and what fills the frame stands two thirds up
 const REAL_PART = .007;
 const BODY_STOPS = 3.;
-// source: planet-surfaces curve, the light it shows at .93 and at .74 of white; .96 and .93 for what shines by itself
+// source: planet-surfaces curve, the light it shows at .93 and at .70 of white; .96 and .93 for what shines by itself
 const KEEPS_DETAIL = 1.7;
 const LAMP_KEEPS = 2.;
-const BODY_SHOWN = .5;
+const BODY_SHOWN = .42;
 const LAMP_SHOWN = 1.1;
 // source: ESTIMATE, log2 cd/m2 where the eye begins to take a surface for a lamp, and where it does wholly
 const LAMP_FROM = 15.;
 const LAMP_WHOLE = 23.;
 
-fn careful_light() -> f32 {
+// source: OURS, dim matter as wide as the bright shows at a fifth of the display, and the shoulder of the film takes up to a stop and a half of highlights for it
+const DIM_SHOWN = .056;
+const DIM_STOPS = 9.;
+const MOST_HELD = 3.;
+
+fn careful_light() -> vec2f {
   let base = select(192u,64u,sh_counts[255] > 0u);
   var all = 0.;
   var lit = 0.;
@@ -164,8 +171,18 @@ fn careful_light() -> f32 {
     if (c > 0. && l > top-BODY_STOPS) { logs += c*l; kept += c; }
   }
   let body = logs/max(kept,1.);
-  let lamp = smoothstep(LAMP_FROM,LAMP_WHOLE,body+log2(CD_PER_NMGY));
-  return max(exp2(top)/mix(KEEPS_DETAIL,LAMP_KEEPS,lamp),exp2(body)/mix(BODY_SHOWN,LAMP_SHOWN,lamp));
+  let lamp = smoothstep(LAMP_FROM,LAMP_WHOLE,clamp(body+log2(CD_PER_NMGY),LAMP_FROM,LAMP_WHOLE));
+  let unit = max(exp2(top)/mix(KEEPS_DETAIL,LAMP_KEEPS,lamp),exp2(body)/mix(BODY_SHOWN,LAMP_SHOWN,lamp));
+  var dim = 0.;
+  var wide = 0.;
+  for (var i=1u; i<64u; i++) {
+    let c = f32(sh_counts[base+i]);
+    let l = seen_light(base,i);
+    if (c > 0. && l <= top-BODY_STOPS && l > top-DIM_STOPS) { dim += c*l; wide += c; }
+  }
+  let asked = clamp(log2(DIM_SHOWN*unit)-dim/max(wide,1.),0.,log2(MOST_HELD));
+  let held = asked*smoothstep(.5,1.2,clamp(wide/max(kept,1.),.5,1.2))*smoothstep(.02,.05,clamp(wide/max(all,1.),.02,.05))*(1.-lamp);
+  return vec2f(unit*exp2(-held),exp2(held));
 }
 
 fn seen_light(base: u32, i: u32) -> f32 {
@@ -178,7 +195,11 @@ fn world_light() -> vec2f {
   if ((how&4u) != 0u) { return vec2f(u_ae.world_.x,u_ae.world.x*u_ae.world.y/u_ae.world.z); }
   var lit = 0.;
   for (var i=1u; i<64u; i++) { lit += f32(sh_counts[192u+i]); }
-  if ((how&8u) != 0u && lit > 0.) { return vec2f(u_ae.world_.x,careful_light()/u_ae.world.z); }
+  if ((how&8u) != 0u && lit > 0.) {
+    let light = careful_light();
+    aim_held = light.y;
+    return vec2f(u_ae.world_.x,light.x/u_ae.world.z);
+  }
   if (lit < 8.) {
     var all = 0.;
     for (var i=0u; i<64u; i++) { all += f32(sh_counts[64u+i]); }
@@ -302,6 +323,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   aim_starlit = auto_exp_state[145];
   aim_world = vec2f(auto_exp_state[147],auto_exp_state[149]);
   aim_shade = 1.;
+  aim_held = 1.;
   var lit = 0u;
   let optical = wide_meter() && u_ae.cfg0.x < 7.;
   for (var i=1u; i<64u; i++) { lit |= select(sh_counts[i],0u,optical) | sh_counts[i+64u]; }
@@ -320,6 +342,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     auto_exp_state[147] = aim_world.x;
     auto_exp_state[149] = aim_world.y;
     if (sound(aim_shade)) { auto_exp_state[153] = aim_shade; }
+    if (sound(aim_held)) { auto_exp_state[155] = aim_held; }
     var key = 0.;
     if (u_ae.lit.x > 0.) { key = lit_key(); }
     if (wide_meter() && key > 0.) { key = visual_level(key,1.); }
@@ -368,7 +391,7 @@ fn paced(family: u32, from_: f32, to: f32, share: f32) -> f32 {
 fn follow_light(share: f32) {
   for (var i=0u; i<8u; i++) { if (!sound(auto_exp_state[i])) { auto_exp_state[i] = aim[i]; } }
   if (!sound(auto_exp_state[144])) { auto_exp_state[144] = aim_starlit; }
-  for (var i=146u; i<151u; i+=2u) { if (!sound(auto_exp_state[i])) { auto_exp_state[i] = auto_exp_state[i+1u]; } }
+  for (var i=146u; i<155u; i+=2u) { if (!sound(auto_exp_state[i])) { auto_exp_state[i] = auto_exp_state[i+1u]; } }
   let exposes = u_ae.cfg0.x < 6.;
   let black = auto_exp_state[5]/max(auto_exp_state[6],1e-30);
   var part = vec2f(share);
@@ -391,6 +414,8 @@ fn follow_light(share: f32) {
   auto_exp_state[148] = select(aim_world.y,lit*pow(aim_world.y/max(lit,1e-30),part.y),share < 1. && lit > 0. && aim_world.y > 0.);
   let shade = auto_exp_state[152];
   auto_exp_state[152] = select(auto_exp_state[153],shade*pow(auto_exp_state[153]/shade,part.y),share < 1. && shade > 0. && auto_exp_state[153] > 0.);
+  let held = auto_exp_state[154];
+  auto_exp_state[154] = select(auto_exp_state[155],held*pow(auto_exp_state[155]/held,part.y),share < 1. && held > 0. && auto_exp_state[155] > 0.);
   let key = auto_exp_state[150];
   auto_exp_state[150] = select(auto_exp_state[151], key*pow(auto_exp_state[151]/key, part.y), share < 1. && key > 0. && auto_exp_state[151] > 0.);
   if (share < 1.) { auto_exp_state[5] = mix(black, aim[5]/max(aim[6],1e-30), part.y)*auto_exp_state[6]; }

@@ -8,7 +8,6 @@ import { resolveBandWavelengthsUm, type BandObservation } from '../../../../make
 import { NEBULA_LOG_AGE } from '../../../../makers/cosmos/galaxy/spectrum/emission/nebular';
 import { dustOptics } from '../../../../core/physics/light/spectrum/opacity';
 import { nuOfUm } from '../../../../core/physics/light/spectrum/domain';
-import { NEAR_REACH_KPC } from '../../../../makers/cosmos/galaxy/scene/stellar/near-light';
 import sedTable from '../../../../generated/default_sed_v2.json';
 import { STAR_SHARE_FLOATS, type GalaxyMixture } from './mixture';
 import { escapeEstimate } from './escape';
@@ -105,7 +104,7 @@ export function galaxyColour(mixture: GalaxyMixture, observed: BandObservation, 
     measured: { r: 0, g: 0, b: 0 },
     escapeParts: new Float32Array(8 * GALAXY_ESCAPE_HANDS),
     lit: { known: 0 },
-    grainOld: { r: old[0]!, g: old[1]!, b: old[2]!, from: NEAR_REACH_KPC / mixture.kpcPerUnit },
+    grainOld: { r: old[0]!, g: old[1]!, b: old[2]! },
     grainYoung: { r: young[0]!, g: young[1]!, b: young[2]! },
     ages,
     ageShares,

@@ -40,13 +40,31 @@ function atPressure(pressurePa: Float64Array, wantedPa: number) {
   return (values: Float64Array) => values[below]! + (values[below + 1]! - values[below]!) * share;
 }
 
-function layerOf(profile: VerticalColumnArrays, surfacePa: number, layer: number, gravityScaleM: number) {
+// source: rust/src/clouds/column.rs, veils of ice stand where 3.6 (humidity - 0.84) + 0.4 ln(22 water) - 0.14 and patterns with a spread near 0.7 together pass zero
+const VEIL = { fromSigma: 0.1, toSigma: 0.45, driest: 0.75, moister: 0.3, spread: 0.7, humidity: 3.6, dry: 0.84, water: 0.4, scale: 22, loss: 0.14 } as const;
+// source: rust/src/weather.rs Fine::build, water aloft in kg/m2 left by one unit of condensation over ten hours in the upper layer
+const WATER_ALOFT_KG_M2_S = 1.26e7;
+const ICE_CLOUD_M = 5000;
+
+/** How moist the air aloft is, and how fast it condenses, where the page's own weather has a veil of ice of this cover. */
+export function veilAloft(cover: number): { readonly humidity: number; readonly condensedPerS: number } {
+  const share = clamp(cover, 0.02, 0.98), humidity = VEIL.driest + VEIL.moister * share;
+  // source: Tukey (1960), the normal quantile within one percent
+  const level = VEIL.spread * 4.91 * (share ** 0.14 - (1 - share) ** 0.14);
+  const waterKgM2 = Math.exp((level + VEIL.loss - VEIL.humidity * (humidity - VEIL.dry)) / VEIL.water) / VEIL.scale;
+  return { humidity, condensedPerS: waterKgM2 / WATER_ALOFT_KG_M2_S };
+}
+
+const veilOf = ({ sky }: WeatherSample) => sky.sheets.reduce((most, { cover, baseM, iceShare }) => iceShare > 0.5 && baseM > ICE_CLOUD_M ? Math.max(most, cover) : most, 0);
+
+function layerOf(profile: VerticalColumnArrays, surfacePa: number, layer: number, gravityScaleM: number, veil: number) {
   const pressurePa = layer * surfacePa, at = atPressure(profile.pressurePa, pressurePa);
   const temperatureK = at(profile.temperatureK), vapour = at(profile.mixingRatio), upMS = at(profile.verticalWindMS);
   const humidity = at(profile.relativeHumidity), saturated = vapour / Math.max(humidity, 1e-3);
+  const aloft = veil > 0 && layer > VEIL.fromSigma && layer < VEIL.toSigma ? veilAloft(veil) : undefined;
   // source: hydrostatic balance, d sigma / dt = -w sigma / H; condensation of rising saturated air, w dq/dz
-  return [at(profile.windEastMS), at(profile.windNorthMS), -upMS * layer / gravityScaleM, temperatureK, vapour,
-    Math.max(upMS, 0) * saturated / VAPOUR_SCALE_M * smoothstep01(0.8, 1, humidity)];
+  return [at(profile.windEastMS), at(profile.windNorthMS), -upMS * layer / gravityScaleM, temperatureK, Math.max(vapour, (aloft?.humidity ?? 0) * saturated),
+    Math.max(Math.max(upMS, 0) * saturated / VAPOUR_SCALE_M * smoothstep01(0.8, 1, humidity), aloft?.condensedPerS ?? 0)];
 }
 
 // source: OURS, a sky full of storms rains 60 mm a day, as the strongest cells of the simulated tropics do (planet-clouds.md section 2)
@@ -83,7 +101,7 @@ export function weatherGlobe(weather: Weather, waters: Waters): Answer<WeatherGl
     under.forEach((value, field) => { surface[1 + field * PLACES + place] = value; });
     if (profile) {
       const scaleM = (profile.heightsM[1]! - profile.heightsM[0]!) / Math.log(profile.pressurePa[0]! / profile.pressurePa[1]!);
-      LAYERS.forEach((layer, k) => layerOf(profile, surfacePressurePa, layer, scaleM)
+      LAYERS.forEach((layer, k) => layerOf(profile, surfacePressurePa, layer, scaleM, veilOf(air.value))
         .forEach((value, field) => { fields[(field * LAYERS.length + k) * PLACES + place] = value; }));
     }
     const mapped = ((HIGH - 1 - j) * GLOBE_WIDE + i) * LAND_FIELDS;

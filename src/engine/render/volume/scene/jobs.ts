@@ -191,6 +191,7 @@ export const interstellarJobs = {
       // source: measured for the 33 900 nebulae of seed 1
       estimateMs: 5000,
       hungMs: 120000,
+      keep: 'interstellar-nebula-light-1',
       key: (req: NebulaLightAsk): string => `${req.seed}|${req.revision}|nebula-light|${req.address}@${req.ticks}|${req.nebulae.length}|${req.bandsKey}`,
       run: runNebulaLight,
     },
