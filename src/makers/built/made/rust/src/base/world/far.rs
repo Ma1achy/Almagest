@@ -53,6 +53,21 @@ impl Ring {
         }
         best
     }
+    fn landing(&self, suns: &[Sun], p: V) -> (V, V) {
+        const WAYS: usize = 4000;
+        let b = Band::new(BandKind::Visible);
+        let look = |d: V| self.look(&b, suns, p, d.norm(), 1e30, 1e-3, false, 0.5).map_or((V::default(), V::all(1.0)), |s| (s.light, s.through));
+        let (l, _, sun) = suns[0].see(p, &b);
+        let mut sky = V::default();
+        let up = -self.parts(p).0;
+        let (a, c) = frame(up);
+        for i in 0..WAYS {
+            let z = ((i as f64 + 0.5) / WAYS as f64).sqrt();
+            let (r, t) = ((1.0 - z * z).sqrt(), i as f64 * 2.399963);
+            sky += look(a * (r * t.cos()) + c * (r * t.sin()) + up * z).0 * (PI / WAYS as f64)
+        }
+        (look(l).1, V(sky.0 / sun.0, sky.1 / sun.1, sky.2 / sun.2))
+    }
     pub fn air(&self, p: V, d: V) -> [f64; 3] {
         {
             let (e, l, z) = self.parts(p);
@@ -167,12 +182,14 @@ impl Ring {
     }
 }
 impl Far for Ring {
-    fn ring(&self) -> Option<Vec<f64>> {
+    fn ring(&self, suns: &[Sun]) -> Option<Vec<f64>> {
         let (h, r) = self.hole.unwrap_or((self.c, 0.0));
+        let floor = self.hole.map_or(self.c + frame(self.axis).0 * self.r, |x| x.0);
         let g = &self.land;
+        let (through, sky) = self.landing(suns, floor - self.parts(floor).0 * 2.0);
         Some(vec![
             self.c.0, self.c.1, self.c.2, self.axis.0, self.axis.1, self.axis.2, self.r, self.w, self.wall, h.0, h.1, h.2, r,
-            g.seed as f64, g.air, g.cloud, g.sea, g.towns,
+            g.seed as f64, g.air, g.cloud, g.sea, g.towns, through.0, through.1, through.2, sky.0, sky.1, sky.2,
         ])
     }
     fn look(&self, b: &Band, suns: &[Sun], o: V, d: V, far: f64, angle: f64, rough: bool, dice: f64) -> Option<Seen> {

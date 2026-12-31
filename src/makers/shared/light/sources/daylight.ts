@@ -11,7 +11,9 @@ import { skyShares } from './sky-share';
 
 export interface Channel { index: number; band: SpectralBand; weight: number; fluxNmgy: number }
 export interface Lamp extends OccluderSphere { channels: Channel[] }
-export interface Illumination { lamps: Lamp[]; occluders: OccluderSphere[]; aroundNmgy?: Vector3 }
+export interface Illumination { lamps: Lamp[]; occluders: OccluderSphere[]; aroundNmgy?: Vector3; landing?: Landing }
+/** What the air of a place lets through of its lamp, and what its sky sends down, in shares of that lamp. */
+export interface Landing { readonly through: Vector3; readonly sky: Vector3; readonly scaleM: number }
 
 export interface Daylight {
   radiusM: number;
@@ -29,13 +31,14 @@ const INTERVALS = 32;
 const DUSK_FROM = -0.6;
 
 // source: sunlight.wgsl `shaftAt`, a table of two heights of the sun whose air takes nothing and spreads the same light from all sides
-function evenly(radiusM: number, lamps: Daylight['lamps'], occluders: OccluderSphere[], around: Readonly<Vector3>): Daylight {
-  const angles = 2, FAR_M = 1e30;
-  return { radiusM, scaleM: FAR_M, angles, occluders, lamps: lamps.map((lamp, i) => {
+const FAR_M = 1e30;
+function evenly(radiusM: number, lamps: Daylight['lamps'], occluders: OccluderSphere[], { through, sky, scaleM }: Landing): Daylight {
+  const angles = 2;
+  return { radiusM, scaleM, angles, occluders, lamps: lamps.map((lamp, i) => {
     const air = new Float32Array(angles * 8 + 4);
     for (let at = 0; at < angles; at++) for (let c = 0; c < 3; c++) {
-      air[8 * at + c] = 1;
-      if (!i) air[8 * at + 4 + c] = around[c]! / lamp.fluxNmgy[c]!;
+      air[8 * at + c] = through[c]!;
+      if (!i) air[8 * at + 4 + c] = sky[c]!;
     }
     return { ...lamp, air };
   }) };
@@ -66,6 +69,7 @@ export function daylightAt(radiusM: number, column: AirWindowsRecord | undefined
     }
     lamps.push({ disc, fluxNmgy, air });
   }
-  if (sky.aroundNmgy && !column) return succeeded(evenly(radiusM, lamps, sky.occluders, sky.aroundNmgy));
+  const landing = sky.landing ?? (sky.aroundNmgy && lamps[0] && { through: [1, 1, 1] as Vector3, sky: sky.aroundNmgy.map((x, c) => x / lamps[0]!.fluxNmgy[c]!) as unknown as Vector3, scaleM: FAR_M });
+  if (landing && !column) return succeeded(evenly(radiusM, lamps, sky.occluders, landing));
   return succeeded({ radiusM, scaleM: column ? airScaleM(column) : 0, angles, lamps, occluders: sky.occluders });
 }

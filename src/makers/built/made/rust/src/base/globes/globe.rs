@@ -65,7 +65,7 @@ pub trait Far: Sync + Send {
     fn fume(&self) -> Option<Vec<u32>> {
         None
     }
-    fn ring(&self) -> Option<Vec<f64>> {
+    fn ring(&self, _: &[Sun]) -> Option<Vec<f64>> {
         None
     }
 }

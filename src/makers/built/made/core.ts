@@ -35,7 +35,7 @@ export interface World {
   seed: number; air: number; cloud: number; sea: number; towns: number; sent: readonly number[];
 }
 export interface RingWorld {
-  middle: Vector3; axis: Vector3; radiusM: number; wideM: number; wallM: number; clearAt: Vector3; clearM: number;
+  middle: Vector3; axis: Vector3; radiusM: number; wideM: number; wallM: number; clearAt: Vector3; clearM: number; through: Vector3; sky: Vector3;
   seed: number; air: number; cloud: number; sea: number; towns: number;
 }
 
@@ -46,7 +46,7 @@ interface Core {
   runs(each: number): number; run(i: number, from: number, to: number, cell: number): number;
   skin(i: number, from: number, nth: number, u: number, w: number, foot: number, low: number, high: number): number;
 }
-const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), '51430cb27d4b');
+const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), '6486e892305a');
 export const MADE_MAKER = core.version;
 export const madeHere = (onHere?: () => void): boolean => core.here(onHere);
 export const madeSoon = () => core.soon();
@@ -139,9 +139,9 @@ export const worldsOf = (line: Line): World[] =>
     seed: r.n(), air: r.n(), cloud: r.n(), sea: r.n(), towns: r.n(), sent: r.some(8),
   }));
 export const ringsOf = (line: Line): RingWorld[] =>
-  list(wide(line, c => c.rings()), 18, r => ({
+  list(wide(line, c => c.rings()), 24, r => ({
     middle: r.v3(), axis: r.v3(), radiusM: r.n(), wideM: r.n(), wallM: r.n(), clearAt: r.v3(), clearM: r.n(),
-    seed: r.n(), air: r.n(), cloud: r.n(), sea: r.n(), towns: r.n(),
+    seed: r.n(), air: r.n(), cloud: r.n(), sea: r.n(), towns: r.n(), through: r.v3(), sky: r.v3(),
   }));
 export function fumesOf(line: Line): Uint32Array<ArrayBuffer>[] {
   const w = new Uint32Array(asked(line, c => c.fumes())), out: Uint32Array<ArrayBuffer>[] = [];

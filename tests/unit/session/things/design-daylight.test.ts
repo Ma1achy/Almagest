@@ -44,5 +44,4 @@ it('gives the studio the share of its lamp and the light of its walls', async ()
   expect(fluxNmgy[1]! / sunny.value.lamps[0]!.fluxNmgy[1]!).toBeCloseTo(16 * .055, 1);
   expect(air[1]).toBe(1);
   expect(air[5]! * fluxNmgy[1]! / sunny.value.lamps[0]!.fluxNmgy[1]!).toBeCloseTo(26.7 / 133, 2);
-  expect(sunny.value.angles).toBeGreaterThan(2);
 });

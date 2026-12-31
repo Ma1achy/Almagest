@@ -1,9 +1,12 @@
+import { len, type Vector3 } from '../../core/math/vec';
+import type { Bands } from '../../core/physics/light/emission/bands';
+import { linearRgb, rgbInBands } from '../../core/physics/light/colour/crossing';
 import { convert } from '../../core/physics/frames/coordinates';
 import { failed, succeeded } from '../../core/result';
 import { turnedFrame, type Sphere } from '../../engine/simulate/worlds/scene';
 import type { Moment } from '../../universe/time/clock';
 import type { Air } from '../../makers/land/planet-sites/air';
-import { WORLDS, airOf, type Planet } from '../../makers/land/planet-sites/living/record';
+import type { Planet } from '../../makers/land/planet-sites/living/record';
 import { studioLight } from '../../makers/built/made/bright';
 import type { DesignSky } from '../../makers/shared/light/sources/design';
 import { lightAtBody } from '../../engine/render/matter/surface/answers';
@@ -50,6 +53,13 @@ export async function pictureSphere(take: Take, asked: PlaceAsked, parts: PlaceP
   return succeeded({ sphere: sphere.land ? { ...sphere, land: landAtDate(sphere.land, asked.moment) } : sphere });
 }
 
+// source: cloud/space-stations globes/globe.rs, thin air over 8.4 km
+const RING_THIN_M = 8400;
+function shares(bands: Bands, [red, green, blue]: readonly [number, number, number]): Vector3 {
+  const [long, middle, short] = rgbInBands(bands, linearRgb(red, green, blue));
+  return [long, middle, short];
+}
+
 export async function lightHere(take: Take, asked: PlaceAsked): ReturnType<typeof lightAtBody> {
   const face = await take('light');
   if (!face.ok) return face;
@@ -58,10 +68,10 @@ export async function lightHere(take: Take, asked: PlaceAsked): ReturnType<typeo
   if (!parts.ok || !design) return lightAtBody(face.value, asked);
   const unlanded = design.scene.spheres.find(({ id, land, air, planet }) => id === parts.value.body && (planet?.giant || !land && !air));
   if (unlanded) {
-    const air = airOf(WORLDS.wet), { gases } = WORLDS.wet;
-    // source: cloud/space-stations great-ring.json, the turn of a ring stands for weight, so that its air thins upward as that of a planet does
-    const above = unlanded.ringWorld && air && gases && airWindow(asked.address, air, gases, 9.81, true);
-    return lightAtBody(face.value, asked, { radiusM: unlanded.radiusM, stars: starsOver(design, unlanded, asked.moment), air: above,
+    // source: made-stage.ts, the body that carries the scene of a ring lies far below it, and its air stands on the floor where the scene has its origin
+    const floorM = unlanded.ringWorld ? len(unlanded.position) : unlanded.radiusM;
+    return lightAtBody(face.value, asked, { radiusM: floorM, stars: starsOver(design, unlanded, asked.moment),
+      landing: unlanded.ringWorld && (bands => ({ through: shares(bands, unlanded.ringWorld!.through), sky: shares(bands, unlanded.ringWorld!.sky), scaleM: RING_THIN_M })),
       aroundNmgy: unlanded.studio && (bands => studioLight(unlanded.studio!, bands)) });
   }
   const lit = await pictureSphere(take, asked, parts.value);

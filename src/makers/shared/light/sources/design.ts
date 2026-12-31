@@ -7,13 +7,14 @@ import type { Moment } from '../../../../universe/time/clock';
 import type { AirWindowsRecord } from '../records';
 import type { OccluderSphere } from '../sources';
 import { lampChannels } from './channels';
-import type { Illumination, Lamp, WithDaylight } from './daylight';
+import type { Illumination, Landing, Lamp, WithDaylight } from './daylight';
 import { surfaceBeams } from './incident';
 
 export interface DesignSky {
   radiusM: number;
   air?: AirWindowsRecord;
   aroundNmgy?: (bands: Bands) => Vector3;
+  landing?: (bands: Bands) => Landing;
   stars: (OccluderSphere & { temperatureK: number; sends?: number })[];
 }
 
@@ -23,7 +24,7 @@ declare module '../gives' {
   }
 }
 
-export function overDesign(moment: Moment, { radiusM, air, stars, aroundNmgy }: DesignSky) {
+export function overDesign(moment: Moment, { radiusM, air, stars, aroundNmgy, landing }: DesignSky) {
   return surfaceBeams(moment, radiusM, air, (bands): Answer<Illumination> => {
     const lamps: Lamp[] = [];
     if (!stars.length) return failed({ kind: 'part-not-in-yet', what: 'illuminating star in the design' });
@@ -34,6 +35,6 @@ export function overDesign(moment: Moment, { radiusM, air, stars, aroundNmgy }: 
       if (!channels.ok) return channels;
       lamps.push({ ...disc, channels: channels.value });
     }
-    return succeeded({ lamps, occluders: stars, aroundNmgy: aroundNmgy?.(bands) });
+    return succeeded({ lamps, occluders: stars, aroundNmgy: aroundNmgy?.(bands), landing: landing?.(bands) });
   });
 }

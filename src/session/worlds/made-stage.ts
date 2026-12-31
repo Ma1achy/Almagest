@@ -23,7 +23,7 @@ interface View {
   suns: readonly { at: readonly number[]; radiusM: number; kelvin: number; share: number; mirrors: boolean }[];
   worlds: readonly { middle: readonly number[]; radiusM: number; kind: string }[];
   studio?: number;
-  rings?: readonly (Omit<RingWorld, 'middle' | 'axis' | 'clearAt'> & { middle: readonly number[]; axis: readonly number[]; clearAt: readonly number[] })[];
+  rings?: readonly (Omit<RingWorld, 'middle' | 'axis' | 'clearAt' | 'through' | 'sky'> & Readonly<Record<'middle' | 'axis' | 'clearAt' | 'through' | 'sky', readonly number[]>>)[];
 }
 export const VIEWS: Readonly<Record<string, View>> = views;
 const ROOM_MB: Readonly<Record<string, number>> = { moon: 128, city: 128, swarm: 96, 'wheel-3-day': 128 };
@@ -52,7 +52,7 @@ export function madeStage(name: string, livingSphere: (id: string, at: Vector3, 
   } else spheres.push({ id: 'world', position: way([0, 0, -(MOON_M + (GROUNDED.has(name) ? UNDER_M : FREE))]), radiusM: MOON_M, temperatureK: 0, albedo: 0.11, gravity: 1.62, spin: still });
   near.filter(w => w !== ground).forEach((w, i) => spheres.push({ ...w.kind === 'living' ? livingSphere(`far ${i + 1}`, way(w.middle), w.radiusM) : { id: `far ${i + 1}`, position: way(w.middle), radiusM: w.radiusM, temperatureK: 0, albedo: 0.12, gravity: 1.6 }, spin: still }));
   const ring = v.rings?.[0];
-  if (ring) spheres[1]!.ringWorld = { ...ring, middle: add(origin, ring.middle), axis: add(origin, ring.axis), clearAt: add(origin, ring.clearAt), axes: [way([1, 0, 0]), way([0, 1, 0]), way([0, 0, 1])] };
+  if (ring) spheres[1]!.ringWorld = { ...ring, middle: add(origin, ring.middle), axis: add(origin, ring.axis), clearAt: add(origin, ring.clearAt), through: add(origin, ring.through), sky: add(origin, ring.sky), axes: [way([1, 0, 0]), way([0, 1, 0]), way([0, 0, 1])] };
   if (v.studio) spheres[1]!.studio = { klmM2Sr: v.studio };
   const world = spheres[1]!, offset = scale(world.position, -1);
   const fwd: Vector3 = [v.look[0]! - v.eye[0]!, v.look[1]! - v.eye[1]!, v.look[2]! - v.eye[2]!];
