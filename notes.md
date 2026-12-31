@@ -17,21 +17,27 @@ original, and the ring still did not show (`page/nebula-planetary-zones-rejected
 ## crab-pwn (320x180)
 Original: the 17th object of `remnants/cpu-sheet-2.png`: another object of the same kind, not the same one.
 Holds: cage of branching threads, synchrotron light within, true line colours; and a torn shell of ejecta outside, which the original leaves out.
-Worse: threads coarse at this size; the wind is brighter against them than in the original.
+Worse: threads coarse at this size. Asked: why a core within a ring? That one is 700 years old, its bubble (0.7 pc) has not reached the ejecta (1.7 pc).
+The view now shows 1216368635: 1300 years, stretched 0.78, threads at 1.5 pc against ejecta at 1.7. And the glow was a round Gaussian from the old
+GPU port; the original's own law fills the lens to its edge, and that law is back. No picture of it yet.
 
 ## nebula-remnant (320x180; now the view nebula-remnant-loop)
 Original: the 7th object of the same sheet, another object. Holds: rippled filaments, bright limb on one side.
 Worse: all red. This one sends out a third as much [O III] as H-alpha, and the original sheet set each line to its own brightest level.
+Asked: is [O III] lost on the way? No: the census gives it 0.33 of H-alpha, [N II] 0.90 and [S II] 1.50, and the page shows that.
 The view nebula-remnant now shows one with 1.46 times as much [O III]; no picture of it yet. Hard edges on some filaments at this size.
 
 ## nebula-remnant-young (320x180)
 Original: `elements/cassiopeia-visible.png`, another object. Holds: knots and arcs of ejecta in teal and red, faint blast wave ahead.
 Worse: threads coarser at this size; field stars grainy with one ray a pixel.
 
-## nebula-region (320x180)
-Original: region 02 of `pillars/02-regions-00-03.png`, another galaxy. Holds: folded ionised ridges, bright core, dark lane, neighbours, faint outskirts.
-Worse: smaller and softer; no pillars, globules or dust drawn as pieces before it (`crafted` is not in the new march); core close to white;
-one ray a pixel, so stars are grainy. The straight seams of the first picture are gone.
+## nebula-region (480x270, two rays a pixel)
+Original: region 02 of `pillars/02-regions-00-03.png`, another galaxy. Holds: dark clouds and lanes before the glow, ragged silhouettes, violet light
+scattered by dust, ionised skins, a second young region beside it.
+Mended for this: the birth cloud and the giant cloud round the young stars were in the front's gas but never drawn as dust; the glowing gas now holds
+dust too; each step stands in the shade of those before it.
+Worse: the dust ends too roundly on the right and looks net-like; ridges softer than the original's (its map had 512 directions, this has 128);
+no pillars with bright tips (`crafted` is still not in the march).
 
 ## Mended on the way
 - A planetary map pushed the volumes past 128 MB and the page then drew no light at all: maps are now counted in the room of the picture.
