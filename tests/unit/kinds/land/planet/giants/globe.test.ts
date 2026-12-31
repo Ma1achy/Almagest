@@ -26,7 +26,7 @@ async function drawn(eye: Vector3) {
   const rows = globeRows(JUPITER, R, map, finest, firsts, visibleBands, 5772, [{ way: sun, wm2: wm2PerNmgy.map(x => Math.PI / x) as unknown as Vector3 }]);
   const scene = new LightScene({ width: W, height: H, focalPx: F }, visibleBands, valueOf(channelsOf(visibleBands))), flat = new FlatScene();
   const index = flat.space(childFrame(universeFrame(), { id: 'giant', kind: 'body', unitPc: PC_PER_KM / 1000 }));
-  Object.assign(flat.spaces[index]!, { giants: [{ address: 'giant', shape: globeShape(JUPITER, R), map: 'map', light: 'light', rows: { key: 'rows', revision: 1, ...rows } }] });
+  Object.assign(flat.spaces[index]!, { giants: [{ address: 'giant', shape: globeShape(JUPITER, R), map: 'map', light: 'light', pieces: [], rows: { key: 'rows', revision: 1, ...rows } }] });
   flat.volumes.hold({ key: 'map', revision: 1, data });
   flat.volumes.hold({ key: 'light', revision: 1, data: light });
   valueOf(giantHost().giveLight!({ scene: flat } as never, scene, valueOf(channelsOf(visibleBands))));

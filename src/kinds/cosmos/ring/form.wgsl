@@ -160,6 +160,12 @@ fn ring_form(at: RingAt, w: f32) -> RingForm {
   return o;
 }
 fn form_tall(r: f32) -> bool { return (r > RING_B - 1500.0 && r < RING_B + 700.0) || (r > 136300.0 && r < 136700.0) || (r > 131400.0 && r < 132100.0) || (r > 133300.0 && r < 136000.0); }
+// source: OURS, one loop for slopes, near shadow and the three walls, so that a compiler that copies functions into their callers copies `form_high` once
+const RELIEF_SLOPES = 4;
+const RELIEF_NEAR = 52;
+const RELIEF_WALL = 96;
+const RELIEF_NEXT = 124;
+const RELIEF_END = 152;
 fn ring_relief(r: f32, phi: f32, w: f32, s: vec3f, z0: f32) -> f32 {
   let e = max(0.5 * w, 0.15);
   let c = cos(phi);
@@ -167,42 +173,52 @@ fn ring_relief(r: f32, phi: f32, w: f32, s: vec3f, z0: f32) -> f32 {
   let sr = s.x * c + s.y * q;
   let sp = s.y * c - s.x * q;
   let up = select(-1.0, 1.0, s.z > 0.0);
-  let zr = (form_high(RingAt(r, e, phi, 0.0), w).high - form_high(RingAt(r, -e, phi, 0.0), w).high) / (2.0 * e);
-  let zp = (form_high(RingAt(r, 0.0, phi, e), w).high - form_high(RingAt(r, 0.0, phi, -e), w).high) / (2.0 * e);
-  let m = (abs(s.z) - (zr * sr + zp * sp) * up) / max(abs(s.z), 1e-3);
-  let k = 1.0 + 0.55 * (clamp(m, 0.0, 3.0) - 1.0);
   let hs = length(vec2f(sr, sp));
   let ta = abs(s.z) / max(hs, 1e-6);
+  let lim = 4.0 / ta;
+  let ur = sr / hs;
+  let ul = sp / hs;
+  let last = select(RELIEF_SLOPES, RELIEF_END, ta < 0.35);
+  var high = vec4f(0.0);
   var S = 1.0;
-  if (ta < 0.35) {
-    let lim = 4.0 / ta;
-    let ur = sr / hs;
-    let ul = sp / hs;
-    var d = max(0.5 * w, 0.3);
-    for (var i = 0; i < 48 && d <= lim; i++) {
-      let z = form_high(RingAt(r, d * ur, phi, d * ul), w).high;
-      let b = ((z - z0) * up - d * ta) / max(0.06 + 0.15 * d * ta, 0.02);
-      if (b > 0.0) { S = min(S, 1.0 - 0.93 * min(b, 1.0)); }
+  var d = max(0.5 * w, 0.3);
+  for (var i = 0; i < last; i++) {
+    var t = 0.0;
+    var at = RingAt(r, 0.0, phi, 0.0);
+    var wide = w;
+    if (i < RELIEF_SLOPES) {
+      let way = select(e, -e, (i & 1) == 1);
+      at.dr = select(0.0, way, i < 2);
+      at.dl = select(way, 0.0, i < 2);
+    } else if (i < RELIEF_NEAR) {
+      if (d > lim) { i = RELIEF_NEAR - 1; continue; }
+      t = d;
+      at.dr = d * ur;
+      at.dl = d * ul;
       d = 1.13 * d + 0.25 * w;
-    }
-    for (var n = 0; n < 3; n++) {
-      let rb = array<f32, 3>(RING_B + 38.0 * cos(2.0 * (phi - 0.55)), 136487.5, 136522.5)[n];
+    } else {
+      let outer = i < RELIEF_WALL;
+      let first = select(select(RELIEF_NEXT, RELIEF_WALL, i < RELIEF_NEXT), RELIEF_NEAR, outer);
+      let rb = select(select(136522.5, 136487.5, i < RELIEF_NEXT), RING_B + 38.0 * cos(2.0 * (phi - 0.55)), outer);
       if (abs(rb - r) > lim + 30.0) { continue; }
-      for (var i = 0; i < select(14, 22, n == 0); i++) {
-        let x = rb - r + select((f32(i) - 6.5) * 1.1, 13.0 - 1.6 * f32(i), n == 0);
-        let D = r * r * ur * ur + x * (2.0 * r + x);
-        if (D < 0.0) { continue; }
-        let far = -r * ur - sqrt(D) * select(-1.0, 1.0, ur > 0.0);
-        let near = -x * (2.0 * r + x) / far;
-        for (var g = 0; g < 2; g++) {
-          let t = select(far, near, g == 0);
-          if (!(t >= 0.2 && t <= lim)) { continue; }
-          let z = form_high(RingAt(r, x, phi, r * atan2(t * ul, r + t * ur)), max(w * 0.3, 0.3)).high * up;
-          let b = (z - z0 * up - t * ta) / (0.05 + 0.05 * t * ta);
-          if (b > 0.0) { S = min(S, 1.0 - 0.93 * min(b, 1.0)); }
-        }
-      }
+      let step = f32((i - first) >> 1u);
+      let x = rb - r + select((step - 6.5) * 1.1, 13.0 - 1.6 * step, outer);
+      let D = r * r * ur * ur + x * (2.0 * r + x);
+      if (D < 0.0) { continue; }
+      let far = -r * ur - sqrt(D) * select(-1.0, 1.0, ur > 0.0);
+      t = select(far, -x * (2.0 * r + x) / far, ((i - first) & 1) == 0);
+      if (!(t >= 0.2 && t <= lim)) { continue; }
+      at.dr = x;
+      at.dl = r * atan2(t * ul, r + t * ur);
+      wide = max(w * 0.3, 0.3);
     }
+    let z = form_high(at, wide).high;
+    if (i < RELIEF_SLOPES) { high[i] = z; continue; }
+    let b = ((z - z0) * up - t * ta) / select(0.05 + 0.05 * t * ta, max(0.06 + 0.15 * t * ta, 0.02), i < RELIEF_NEAR);
+    if (b > 0.0) { S = min(S, 1.0 - 0.93 * min(b, 1.0)); }
   }
-  return k * S;
+  let zr = (high.x - high.y) / (2.0 * e);
+  let zp = (high.z - high.w) / (2.0 * e);
+  let m = (abs(s.z) - (zr * sr + zp * sp) * up) / max(abs(s.z), 1e-3);
+  return (1.0 + 0.55 * (clamp(m, 0.0, 3.0) - 1.0)) * S;
 }

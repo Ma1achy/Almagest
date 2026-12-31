@@ -1,4 +1,5 @@
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
+import { drawsByProcessor } from '../gpu/processor';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { profileMs } from '../../../core/tape/profile';
 import { heard } from '../../../core/workers/spawn';
@@ -509,7 +510,7 @@ export class LightScreen {
     private readonly pipes: ScreenPipelines,
   ) {
     const stamped = device.features?.has('timestamp-query') ?? false;
-    this.batch = new TileBatch(stamped);
+    this.batch = new TileBatch(stamped, drawsByProcessor(device.adapterInfo));
     if (stamped) this.lists = new TileLists(device, () => this.wakeNow());
     this.clocks = Array.from({ length: stamped ? CLOCKS : 0 }, () => new FlatTime(device, {}));
     this.sheets = new NebulaMaps(device, () => this.wakeNow());
