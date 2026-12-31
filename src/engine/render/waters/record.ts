@@ -77,7 +77,7 @@ function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: numbe
   const away = sub(pointM, waves.originM);
   // source: waves die as depth and ice take them, as this corner's reading has it against the middle's
   const much = waves.slopeVariance > 0 ? Math.min(1.5, Math.sqrt(water.wave.totalSlopeVariance / waves.slopeVariance)) : 0;
-  const { extinctionLmsPerM, deepReflectanceLms, extinctionSpreadLms, pigmentScatteringPerM } = water.column.optics;
+  const { extinctionLmsPerM, deepReflectanceLms, extinctionSpreadLms, turnedLmsPerM, pigmentScatteringPerM } = water.column.optics;
   const { body, emission } = PARTICLE_DESIGNS.plankton!.parts;
   const [smallM, largeM] = body.diameterRangeM;
   const radiusM = (smallM + largeM) / 4;
@@ -101,6 +101,7 @@ function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: numbe
     ...extinctionSpreadLms.variancePerM2, extinctionSpreadLms.leastPerM[0],
     ...extinctionSpreadLms.returnedPerM, extinctionSpreadLms.leastPerM[1],
     ...extinctionSpreadLms.returnedVariancePerM2, extinctionSpreadLms.leastPerM[2],
+    ...turnedLmsPerM.molecular, 0, ...turnedLmsPerM.particles, 0,
   ] };
 }
 

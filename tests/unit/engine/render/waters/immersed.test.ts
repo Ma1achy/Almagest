@@ -18,7 +18,7 @@ function look(waves: readonly (readonly [number, number, number, number])[], bed
   for (let y = 0; y < height; y++) for (let x = 0; x < width / 2; x++)
     writeSurfaceHit(grid, x, y, { distanceM: bedM, emitterId: 13, emittedWm2Sr: [0, 0, 0], reflectedWm2Sr: [1, 1, 1], transmission: [0, 0, 0] });
   const body = flat.space(childFrame(universeFrame(), { id: 'water', kind: 'body', unitPc: PC_PER_KM / 1000 })), words = new Float32Array(waterRows.rows * 4);
-  waterRows.writeSome({ location: [0, 0, 0, 5], sun: [0.6, 0, -0.8, 1], beam: [1, 1, 1, 0], sky: [1, 1, 1, 0], deep: [0.02, 0.04, 0.08, 0],
+  waterRows.writeSome({ location: [0, 0, 0, 5], sun: [0.6, 0, -0.8, 1], beam: [1, 1, 1, 0], sky: [1, 1, 1, 0], deep: [0.02, 0.04, 0.08, 0], molecular: [0.002, 0.003, 0.005, 0], particles: [0.06, 0.07, 0.08, 0],
     extinction: [0.2, 0.1, 0.05, 1.33], spread: [0.001, 0.001, 0.001, 0.1], returned: [0.03, 0.05, 0.04, 0.06], returnedSpread: [0.0001, 0.0001, 0.0001, 0.03],
     boundary: [0.00465, 1, 100, waves.length ? 5 : 0] }, words);
   flat.waveTable([[1, 0, 0, 0], [0, 1, 0, waves.length], ...waves]);

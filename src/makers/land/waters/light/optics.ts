@@ -53,6 +53,7 @@ export interface DepthOpticsReading {
   readonly deepReflectanceLms: readonly [l: number, m: number, s: number];
   readonly extinctionLmsPerM: readonly [l: number, m: number, s: number];
   readonly extinctionSpreadLms: ExtinctionSpread;
+  readonly turnedLmsPerM: { readonly molecular: Lms; readonly particles: Lms };
   readonly thermalLuminanceCdM2: number;
 }
 
@@ -140,7 +141,7 @@ export function bandOpticsPerM(
   liquid: LiquidRecord,
   matter: DissolvedMatter,
   bandIndex: number,
-): { absorptionPerM: number; scatteringPerM: number; backscatteringPerM: number; beamAttenuationPerM: number } {
+): { absorptionPerM: number; molecularPerM: number; scatteringPerM: number; backscatteringPerM: number; beamAttenuationPerM: number } {
   const nm = 400 + 10 * bandIndex;
   let a = 0;
   let bMol = 0;
@@ -155,7 +156,7 @@ export function bandOpticsPerM(
       bMol = 2.5e-3 * Math.pow(550 / nm, 4.0);
       break;
     case 'opaque':
-      return { absorptionPerM: 400, scatteringPerM: 0, backscatteringPerM: 0, beamAttenuationPerM: 400 };
+      return { absorptionPerM: 400, molecularPerM: 0, scatteringPerM: 0, backscatteringPerM: 0, beamAttenuationPerM: 400 };
   }
 
   if (matter.chlorophyllMgM3 > 0) {
@@ -184,6 +185,7 @@ export function bandOpticsPerM(
 
   return {
     absorptionPerM: a,
+    molecularPerM: bMol,
     scatteringPerM: bTotal,
     backscatteringPerM: bBack,
     beamAttenuationPerM: a + bTotal,
@@ -230,11 +232,12 @@ export function opticsAtDepth(
   let minKd = Infinity;
 
   const deepReflectanceLms: [number, number, number] = [0, 0, 0], extinctionLmsPerM: [number, number, number] = [0, 0, 0];
+  const molecular: [number, number, number] = [0, 0, 0], particles: [number, number, number] = [0, 0, 0];
   const lossPerM: number[] = [], returned: number[] = [];
 
   for (let i = 0; i < VISIBLE_BAND_COUNT; i++) {
     const nm = 400 + 10 * i;
-    const { absorptionPerM, backscatteringPerM, beamAttenuationPerM } = bandOpticsPerM(liquid, matter, i);
+    const { absorptionPerM, molecularPerM, scatteringPerM, backscatteringPerM, beamAttenuationPerM } = bandOpticsPerM(liquid, matter, i);
     minBeamC = Math.min(minBeamC, beamAttenuationPerM);
     const kd = (absorptionPerM + backscatteringPerM) / cosInWater;
     minKd = Math.min(minKd, kd);
@@ -259,6 +262,8 @@ export function opticsAtDepth(
     for (let cone = 0; cone < 3; cone++) {
       const share = CONE_SHARES[cone]![i]!;
       deepReflectanceLms[cone]! += share * deepR;
+      molecular[cone]! += share * molecularPerM;
+      particles[cone]! += share * (scatteringPerM - molecularPerM);
       extinctionLmsPerM[cone]! += share * (absorptionPerM + backscatteringPerM);
     }
   }
@@ -283,6 +288,7 @@ export function opticsAtDepth(
     deepReflectanceLms,
     extinctionLmsPerM,
     extinctionSpreadLms: spreadOf(lossPerM, returned),
+    turnedLmsPerM: { molecular, particles },
     thermalLuminanceCdM2,
   };
 }

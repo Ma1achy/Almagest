@@ -105,6 +105,13 @@ fn clr_focus_surface(wave: u32, atM: vec2f, footprintM: f32) -> vec3f {
   return vec3f(surface.slopeU, surface.slopeV, surface.slopeVarAdd);
 }
 
+fn clr_focus_bend(wave: u32, atM: vec2f, footprintM: f32) -> vec3f {
+  let du = vec2f(0.5 * footprintM, 0.0);
+  let across = (clr_focus_surface(wave, atM + du, footprintM).xy - clr_focus_surface(wave, atM - du, footprintM).xy) / footprintM;
+  let along = (clr_focus_surface(wave, atM + du.yx, footprintM).xy - clr_focus_surface(wave, atM - du.yx, footprintM).xy) / footprintM;
+  return vec3f(across.x, along.y, 0.5 * (across.y + along.x));
+}
+
 // #import ./focus.wgsl
 
 fn clr_water_sun_trans(mOff: u32, pt: vec3f, sunDir: vec3f, countCaustic: bool, forBeam: bool) -> vec3f {

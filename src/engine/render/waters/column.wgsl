@@ -10,13 +10,14 @@ struct WaterPatch {
 }
 
 fn wavePatch(anchors: WaterPatch, shiftM: vec2f, footM: f32) -> Sea {
-  var sea = Sea(vec2f(0.0), 0.0, 0.0);
+  var sea = Sea(vec2f(0.0), 0.0, 0.0, vec3f(0.0));
   for (var i = 0u; i < 3u; i++) {
     let atM = vec2f(anchors.eastM[i], anchors.northM[i]) + shiftM;
     let s = sea_tilt(anchors.tables[i], atM, footM, anchors.tilt[i]);
     sea.heightM += anchors.weights[i] * s.heightM;
     sea.slope += anchors.weights[i] * s.slope;
     sea.spread += anchors.weights[i] * s.spread;
+    sea.bend += anchors.weights[i] * s.bend;
   }
   return sea;
 }
@@ -40,6 +41,8 @@ struct WaterPath {
   resolved: bool,
   lace: vec2f,
   bed: WaterBed,
+  blurPerM: f32,
+  turns: WaterTurns,
 }
 struct WaterBed { ray: vec3f, lengthM: f32, perM: f32, atPx: vec2f }
 
@@ -186,7 +189,7 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   let footM = surfaceM / (compose_cfg.focalPx * max(abs(dot(frameRay, up)), 1.0 / compose_cfg.focalPx));
   let spectrum = waterCornerRow(first, weights, WATER_SPECTRUM);
   let grain = waterCornerRow(first, weights, WATER_GRAINS);
-  var sea = Sea(vec2f(0.0), spectrum.x, 0.0);
+  var sea = Sea(vec2f(0.0), spectrum.x, 0.0, vec3f(0.0));
   var anchors: WaterPatch;
   anchors.weights = weights;
   var atM = vec2f(0.0);
@@ -253,7 +256,9 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   var bed = WaterBed(frameRay, endM - beginM, 1.0, vec2f(pixel) + 0.5);
   if (!below) { bed = waterBed(view, water, frameRay, surfaceM, endM - beginM); }
   waterPaths[slot] = WaterPath(water, -frameRay, surfaceM, beginM, boundary.x, boundary.y, below, crossed && below && surfaceM <= opaqueM,
-    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, bed);
+    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, bed, 0.0,
+    WaterTurns(waterCornerRow(first, weights, WATER_MOLECULAR).xyz, waterCornerRow(first, weights, WATER_PARTICLES).xyz));
+  waterPaths[slot].blurPerM = waterBlur(slot, endM);
   airDisplace(slot, frame, endM);
   let skyward = water_sky_ray(water, -frameRay, below);
   // source: the air is marched after the water of the same stretch, so a mirror finds its sky ready and a window hands its share on
@@ -269,37 +274,12 @@ fn waterUnderAir(frame: u32) -> bool {
   return false;
 }
 
-fn clr_focus_surface(slot: u32, atM: vec2f, footprintM: f32) -> vec3f {
-  let sea = wavePatch(waterPaths[slot].anchors, atM, footprintM);
-  return vec3f(sea.slope, sea.spread);
-}
-
-// source: Born and Wolf ray tubes, projected solar diameter and camera pixel set the footprint.
-fn waterFocus(slot: u32, alongM: f32) -> f32 {
-  let path = waterPaths[slot];
-  let w = path.water;
-  let high = dot(w.sun, w.up);
-  if (!path.resolved || high <= 0.0 || water_leads(w) == 0.0) { return 1.0; }
-  let east = sea_row(path.table).xyz;
-  let north = sea_row(path.table + 1u).xyz;
-  let sun = vec3f(dot(w.sun, east), dot(w.sun, north), high);
-  let bentM = (alongM - path.surfaceM) * path.bed.perM;
-  let depthM = select(-bentM * dot(path.bed.ray, w.up), path.eyeDepthM + alongM * dot(path.eye, w.up), path.below);
-  if (depthM <= 0.0) { return 1.0; }
-  let reachM = select(alongM - path.surfaceM, alongM, path.below && !path.exits) * path.bed.perM;
-  let pointM = path.atM + reachM * vec2f(dot(path.bed.ray, east), dot(path.bed.ray, north));
-  let footprintM = max(alongM / compose_cfg.focalPx, depthM * 2.0 * tan(path.radiusRad));
-  return clr_wave_caustic(slot, pointM, depthM, sun, w.ior, footprintM);
-}
-
 fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let path = waterPaths[slot];
   let w = path.water;
   let frame = bitcast<u32>(prim_data[primOff + 1u].y);
   let distanceM = toM - path.cursorM;
   waterPaths[slot].cursorM = toM;
-  let midM = path.cursorM + 0.5 * distanceM;
-  let focus = waterFocus(slot, midM);
   var density = 1.0;
   if (path.grain.z > 0.0 && path.cursorM < 2.0 * path.grain.y * compose_cfg.focalPx) {
     let east = sea_row(path.table).xyz;
@@ -308,7 +288,6 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     let origin = vec3f(path.atM + vec2f(path.anchors.eastM.x, path.anchors.northM.x), path.grain.w) - select(path.surfaceM, 0.0, path.below && !path.exits) * ray;
     density += path.grain.z * clr_grain_excess(origin, ray, path.cursorM, toM, path.seed, path.grain.x, path.grain.y, compose_cfg.focalPx);
   }
-  let interior = w.deep * water_down(w, path.iceTransmission, focus) * (density / CLR_PI);
   let entering = !path.below && path.cursorM == path.surfaceM;
   let leaving = path.below && path.exits && last;
   let skyward = dot(water_sky_ray(w, path.eye, path.below), w.up) > 0.0;
@@ -318,18 +297,16 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   if (skyward && !aired) { sky = vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB); }
   var seen: WaterSeen;
   if (path.below) {
-    seen = water_column(w.loss, interior, path.cursorM, distanceM);
+    seen = waterGather(slot, density, path.cursorM, distanceM);
   } else {
-    let downCos = water_below_cos(max(dot(w.up, w.sun), 0.0), w.ior);
-    let there = path.bed.perM * (1.0 - dot(path.bed.ray, w.up) / downCos);
-    seen = water_column(w.loss, interior / (w.ior * w.ior), (path.cursorM - path.surfaceM) * there, distanceM * there);
+    seen = waterGather(slot, density / (w.ior * w.ior), path.cursorM, distanceM);
     if (entering) {
       seen = water_join(water_entry(w, path.eye, sky, path.radiusRad, path.lace), seen);
     }
   }
   if (leaving) {
     let handed = skyward && aired;
-    let window = water_window(w, path.eye, select(sky, vec3f(0.0), handed), path.radiusRad, path.iceTransmission);
+    let window = water_window_over(w, path.eye, water_mirrored(w, path.turns, water_shone(w, path.iceTransmission), path.eye), select(sky, vec3f(0.0), handed), path.radiusRad, path.iceTransmission);
     seen = water_join(seen, WaterSeen(window, select(vec3f(0.0), water_window_share(w, path.eye), handed)));
   }
   if (last && !leaving && surface_grid[path.hit].x == toM && all(surface_grid[path.hit + 4u].xyz == vec3f(0.0))) {

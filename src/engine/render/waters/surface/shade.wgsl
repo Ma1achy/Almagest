@@ -119,8 +119,11 @@ fn water_window_share(w: WaterAt, eye: vec3f) -> vec3f {
 }
 
 fn water_window(w: WaterAt, eye: vec3f, sky: vec3f, radiusRad: f32, iceTransmission: f32) -> vec3f {
+  return water_window_over(w, eye, w.deep * water_below_beam(w, 1.0) / CLR_PI, sky, radiusRad, iceTransmission);
+}
+
+fn water_window_over(w: WaterAt, eye: vec3f, inside: vec3f, sky: vec3f, radiusRad: f32, iceTransmission: f32) -> vec3f {
   let back = fresnel(abs(dot(w.normal, eye)), 1.0 / w.ior);
-  let inside = w.deep * water_below_beam(w, 1.0) / CLR_PI;
   let window = (1.0 - back) * w.ior * w.ior * sky + water_glitter(w, eye, radiusRad, true);
   // source: area average of lead radiance and Lambertian flux through the ice from the waters face.
   let lit = mix(back * inside + window, inside, clamp(w.foam, 0.0, 1.0) * 0.5);

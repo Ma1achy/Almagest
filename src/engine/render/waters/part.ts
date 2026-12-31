@@ -18,10 +18,15 @@ import froth from './foam/froth.wgsl?raw';
 import surface from './surface/shade.wgsl?raw';
 import waves from './surface/waves.wgsl?raw';
 import column from './column.wgsl?raw';
+import beams from './beams.wgsl?raw';
+import turned from './turned.wgsl?raw';
+import { SHARED_PETZOLD_PHASE as PHASE } from '../clear/spectral-water';
 
 const water = { space: 'body', hookId: 3, spanFn: 'waterSpan', goFn: 'waterGo', beginFn: 'waterBegin', readingFn: 'waterReading' } as const;
+const PHASES = Array.from({ length: 65 }, (_, i) => PHASE.particulatePerSr(Math.cos(Math.PI * (i / 64) ** 2)));
+const phases = `const WATER_PHASES = ${PHASES.length}u;\nconst WATER_PHASE_CUT = ${PHASE.forwardCutShare};\nvar<private> WATER_PHASE: array<f32, ${PHASES.length}> = array(${PHASES.map(p => p.toPrecision(6)).join(', ')});`;
 const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, waterRows.wgsl(),
-  `const WATER_AIR_HOOK = ${airPart.hookId}u;`, column];
+  `const WATER_AIR_HOOK = ${airPart.hookId}u;`, phases, turned, column, beams];
 export const waterPart = { ...water, id: 'waters', modules: under(airPart.modules),
   cloudless: { ...water, id: 'waters without clouds', modules: under(airPart.cloudless.modules) } } satisfies BodyShaderPart;
 
