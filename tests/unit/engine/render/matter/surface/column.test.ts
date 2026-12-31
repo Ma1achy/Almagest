@@ -22,6 +22,26 @@ ${reachableShader(shaft, ['shaftAt'])}
   for (const [i, value] of [1,.5,.5,.5,.25,0].entries()) expect(Math.abs(actual[i]! - value)).toBeLessThan(.01);
 });
 
+it.runIf(able)('lets the Sun set for a mountain top where the ball hides it, and for a plain where the plain does', () => {
+  const lit = (law: string) => {
+    const code = `
+@group(0) @binding(0) var<storage, read> sunlight: array<vec4u>;
+@group(0) @binding(1) var<storage, read_write> result: array<f32>;
+${reachableShader(law, ['shaftAt'])}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let body = Atmosphere(1.7374e6,1,0,1,id.x * 2u,0u,1u,0u);
+  result[id.x] = shaftAt(body,0u,vec3f(0.0),vec3f(0,0,1),select(3000.0,0.0,id.x == 3u)).visible;
+}`;
+    // source: cos a = R / (R + h), a peak of 3 km on the Moon sees 3.366 degrees below level
+    const dip = Math.acos(1.7374e6 / 1.7404e6), far = 1.5e11;
+    const inputs = Float32Array.from([dip - .01, dip, dip + .01, dip - .01].flatMap(down => [far * Math.cos(down), 0, -far * Math.sin(down), 7e8, 1, 1, 1, -1]));
+    return runNative(code, [inputs, new Float32Array(4)], 4);
+  };
+  const seen = lit(shaft);
+  for (const [i, value] of [1, .5, 0, 0].entries()) expect(Math.abs(seen[i]! - value)).toBeLessThan(.03);
+  expect(lit(shaft.replace('discAbove(elevation + dip', 'discAbove(elevation'))[0]).toBe(0);
+});
+
 it.runIf(able)('integrates vertical and tangent exponential columns to the top of the sky', () => {
   const code = `
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;

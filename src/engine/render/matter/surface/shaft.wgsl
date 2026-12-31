@@ -30,7 +30,7 @@ fn visibleDisc(r: f32, other: f32, gap: f32) -> f32 {
 
 // source: uniform stellar radiance, projected area integration over the union of foreground silhouettes and the horizon.
 // source: Vogel equal-area disc sequence, 256 rays for overlapping partial silhouettes, checked against circle segments.
-fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, sun: vec3f, sine: f32, distanceM: f32) -> f32 {
+fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, dip: f32, sun: vec3f, sine: f32, distanceM: f32) -> f32 {
   let axis = normalize(cross(sun, select(vec3f(1,0,0), vec3f(0,1,0), abs(sun.x) > 0.5)));
   let across = cross(sun, axis);
   var visible = 0.0;
@@ -38,7 +38,7 @@ fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, sun: vec3
     let angle = 2.39996323 * f32(k);
     let r = sine * sqrt((f32(k) + 0.5) / 256.0);
     let ray = sun * sqrt(1.0 - r*r) + r * (axis * cos(angle) + across * sin(angle));
-    var clear = dot(up, ray) > 0.0;
+    var clear = dot(up, ray) > -dip;
     for (var i = 0u; i < body.spheres && clear; i++) {
       if (i == source) { continue; }
       let sphere = bitcast<vec4f>(sunlight[body.first + i]);
@@ -54,6 +54,12 @@ fn maskedDisc(body: Atmosphere, source: u32, pointM: vec3f, up: vec3f, sun: vec3
 fn starStart(body: Atmosphere, star: u32) -> u32 {
   return body.first + body.spheres + star * (2u + 2u * body.angles + select(0u, 1u, body.angles > 0u));
 }
+// source: the sine of the angle by which the horizon of a ball lies below level for one who stands above it, cos a = R / (R + h)
+fn horizonDip(radiusM: f32, altitudeM: f32) -> f32 {
+  let h = max(altitudeM, 0.0);
+  return select(0.0, sqrt(h * (2.0 * radiusM + h)) / (radiusM + h), radiusM > 0.0);
+}
+
 fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32) -> Shaft {
   let start = starStart(body, star);
   let disc = bitcast<vec4f>(sunlight[start]);
@@ -62,7 +68,8 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
   let sun = normalize(toSun);
   let radius = asin(clamp(disc.w / length(toSun), 0.0, 1.0));
   let elevation = dot(up, sun);
-  var visible = discAbove(elevation, sin(radius));
+  let dip = horizonDip(body.radiusM, altitudeM);
+  var visible = discAbove(elevation + dip, sin(radius));
   for (var i = 0u; i < body.spheres && visible > 0.0; i++) {
     if (i == power.w) { continue; }
     let blocker = bitcast<vec4f>(sunlight[body.first + i]);
@@ -72,7 +79,7 @@ fn shaftAt(body: Atmosphere, star: u32, pointM: vec3f, up: vec3f, altitudeM: f32
     let gap = 2.0 * asin(clamp(0.5 * length(normalize(offset) - sun), 0.0, 1.0));
     let part = visibleDisc(radius, other, gap);
     if (visible < 1.0 && part > 0.0 && part < 1.0) {
-      visible = maskedDisc(body, power.w, pointM, up, sun, sin(radius), length(toSun));
+      visible = maskedDisc(body, power.w, pointM, up, dip, sun, sin(radius), length(toSun));
       break;
     }
     visible = min(visible, part);
