@@ -32,10 +32,10 @@ struct AirSegment {
 }
 
 fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32, includeGround: bool, includeDisc: bool) -> AirRayResult {
-  let r = airHead(base, AIR_H_RADIUS_KM);
-  let topKm = airHead(base, AIR_H_TOP_KM);
-  let night = airV4(base + AIR_H_NIGHT);
-  let hasSolved = airHeadU32(base, AIR_H_HAS_SOLVED) != 0u;
+  let r = airHead(AIR_H_RADIUS_KM);
+  let topKm = airHead(AIR_H_TOP_KM);
+  let night = airHeadRow(AIR_H_NIGHT);
+  let hasSolved = airHeadU32(AIR_H_HAS_SOLVED) != 0u;
 
   var steps = 0u;
   var reads = vec3u(0u);
@@ -68,17 +68,17 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
   let ground = hitG.x > 0.5 && dist + hitG.y <= segment.limitKm;
   let endKm = select(min(select(farKm, hitG.y, ground), segment.limitKm - dist), 0.0, bare);
 
-  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
-  let sunCount = airHeadU32(base, AIR_H_SUN_COUNT);
-  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
-  let phaseBase = base + airHeadU32(base, AIR_H_OFF_PHASES);
-  let mistCol = airV4(base + AIR_H_MIST);
+  let scatCount = airHeadU32(AIR_H_SCAT_COUNT);
+  let sunCount = airHeadU32(AIR_H_SUN_COUNT);
+  let sunBase = base + airHeadU32(AIR_H_OFF_SUNS);
+  let phaseBase = base + airHeadU32(AIR_H_OFF_PHASES);
+  let mistCol = airHeadRow(AIR_H_MIST);
   let omDrop = airV4(phaseBase + scatCount * AIR_PHASE_WORDS + 0u);
   let fDrop = airV4(phaseBase + scatCount * AIR_PHASE_WORDS + 4u).y;
   let fIce = airV4(phaseBase + (scatCount + 1u) * AIR_PHASE_WORDS + 4u).y;
   let fMist = airV4(phaseBase + (scatCount + 2u) * AIR_PHASE_WORDS + 4u);
   let fRain = airV4(phaseBase + (scatCount + 3u) * AIR_PHASE_WORDS + 4u).y;
-  let denseCount = airHeadU32(base, AIR_H_DENSE_COUNT);
+  let denseCount = airHeadU32(AIR_H_DENSE_COUNT);
   let minCell = select(1.0, airDenseMinCell(base), denseCount > 0u);
 
   var plain = 0.0;
@@ -93,9 +93,8 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
   var t = max(0.0, segment.beginKm - dist);
   var hz = segment.jitter;
   if (!segment.resumes) { airHeld = AIR_UNASKED; }
-  let lvlOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
-  let hasLevel = airHeadU32(base, AIR_H_HAS_LEVEL) != 0u;
-  let lvlCell = select(1.0, airWord(lvlOff + 3u), hasLevel);
+  let hasLevel = airHeadU32(AIR_H_HAS_LEVEL) != 0u;
+  let lvlCell = select(1.0, airLevelHead(3u), hasLevel);
 
   // #place cloud_path
   for (var nStep = 0u; nStep < segment.budget; nStep++) {
@@ -203,7 +202,7 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
     }
     return AirRayResult(lum, select(ta * dimEnd, vec4f(0.0), shadeGround || bare), 1u, dist + hitG.y, steps, reads.x, reads.y, reads.z);
   }
-  if (airHeadU32(base, AIR_H_SHELL_COUNT) > 0u) {
+  if (airHeadU32(AIR_H_SHELL_COUNT) > 0u) {
     lum += ta * dimEnd * airGlowAlong(base, oKm, d, segment.beginKm, segment.limitKm);
   }
   if (!segment.background) {

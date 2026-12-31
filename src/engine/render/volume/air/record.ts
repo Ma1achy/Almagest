@@ -35,12 +35,13 @@ export function airOffsets(): string {
     return (typeof fields === 'number' ? [row] : fields).map((field, index) =>
       `const AIR_H_${constant(field.split(':')[0]!)}: u32 = ${start + index}u;`);
   });
+  const rows = `const AIR_HEAD_ROWS: u32 = ${airHead.rows}u;`;
   const records = [shell, mode, sun].flatMap(table => [
     `const ${table.prefix}_WORDS: u32 = ${table.rows * 4}u;`,
     ...Object.entries(table.at).map(([name, row]) =>
       `const ${table.prefix}_${constant(name)}: u32 = ${4 * row}u;`),
   ]);
-  return [...fields, ...records].join('\n');
+  return [rows, ...fields, ...records].join('\n');
 }
 
 export function airExtentKm(data: Float32Array): number {

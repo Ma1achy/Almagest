@@ -12,6 +12,7 @@ export function airRaysShader(): string {
     '@group(0) @binding(3) var<storage, read_write> airOut: array<f32>;',
     ...airModules,
     `@compute @workgroup_size(1, 1, 1) fn main(@builtin(global_invocation_id) id: vec3u) {
+      airOpen(0u);
       let i = id.x;
       let oKm = vec3f(airParams[0], airParams[1], airParams[2]);
       let pxRad = airParams[3];
@@ -39,6 +40,7 @@ export function airFrameShader(): string {
     '@group(0) @binding(2) var<storage, read_write> airOut: array<f32>;',
     ...airModules,
     `@compute @workgroup_size(1, 1, 1) fn main(@builtin(global_invocation_id) id: vec3u) {
+      airOpen(0u);
       let w = u32(airParams[0]);
       let h = u32(airParams[1]);
       let focalPx = airParams[2];

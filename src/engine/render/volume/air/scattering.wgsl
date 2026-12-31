@@ -38,21 +38,21 @@ fn airSeenTable(eminOff: u32, tsunOff: u32, tz: u32, tm: u32, topM: f32, zM: f32
 }
 
 fn airSunAt(base: u32, p: vec3f, s: vec3f) -> vec4f {
-  if (airHeadU32(base, AIR_H_HAS_SOLVED) == 0u) {
+  if (airHeadU32(AIR_H_HAS_SOLVED) == 0u) {
     return vec4f(1.0);
   }
-  let r = airHead(base, AIR_H_RADIUS_KM);
+  let r = airHead(AIR_H_RADIUS_KM);
   return airLit(base, max(airAlt(p, r), 0.0) * 1e3, dot(airUp(p, r), s));
 }
 
 fn airLit(base: u32, zM: f32, ms: f32) -> vec4f {
-  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
-  let topM = airHead(base, AIR_H_TOP_KM) * 1e3;
+  let airOff = base + airHeadU32(AIR_H_OFF_AIR);
+  let topM = airHead(AIR_H_TOP_KM) * 1e3;
   return airSeenTable(
     base + airU32(airOff + 2u),
     base + airU32(airOff + 3u),
-    airHeadU32(base, AIR_H_TZ),
-    airHeadU32(base, AIR_H_TM),
+    airHeadU32(AIR_H_TZ),
+    airHeadU32(AIR_H_TM),
     topM,
     zM,
     ms
@@ -63,8 +63,8 @@ fn airLit(base: u32, zM: f32, ms: f32) -> vec4f {
 const AIR_LAMP_SHARE: f32 = 1e-3;
 
 fn airStrongest(base: u32, zM: f32, up: vec3f) -> f32 {
-  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
-  let count = airHeadU32(base, AIR_H_SUN_COUNT);
+  let sunBase = base + airHeadU32(AIR_H_OFF_SUNS);
+  let count = airHeadU32(AIR_H_SUN_COUNT);
   if (count < 2u) { return 0.0; }
   var most = 0.0;
   for (var i = 0u; i < count; i++) {
@@ -77,19 +77,19 @@ fn airStrongest(base: u32, zM: f32, up: vec3f) -> f32 {
 fn airLampCounts(fluxAbove: vec4f, most: f32) -> bool { return airBmax(fluxAbove) >= AIR_LAMP_SHARE * most; }
 
 fn airSunBareAt(base: u32, p: vec3f, s: vec3f) -> vec4f {
-  if (airHeadU32(base, AIR_H_HAS_BARE) == 0u) {
+  if (airHeadU32(AIR_H_HAS_BARE) == 0u) {
     return vec4f(1.0);
   }
-  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
-  let r = airHead(base, AIR_H_RADIUS_KM);
-  let topM = airHead(base, AIR_H_TOP_KM) * 1e3;
+  let airOff = base + airHeadU32(AIR_H_OFF_AIR);
+  let r = airHead(AIR_H_RADIUS_KM);
+  let topM = airHead(AIR_H_TOP_KM) * 1e3;
   let zM = max(airAlt(p, r), 0.0) * 1e3;
   let ms = dot(airUp(p, r), s);
   return airSeenTable(
     base + airU32(airOff + 4u),
     base + airU32(airOff + 5u),
-    airHeadU32(base, AIR_H_TZ),
-    airHeadU32(base, AIR_H_TM),
+    airHeadU32(AIR_H_TZ),
+    airHeadU32(AIR_H_TM),
     topM,
     zM,
     ms
@@ -97,13 +97,13 @@ fn airSunBareAt(base: u32, p: vec3f, s: vec3f) -> vec4f {
 }
 
 fn airGroundSky(base: u32, ms: f32) -> vec4f {
-  if (airHeadU32(base, AIR_H_HAS_SOLVED) == 0u) {
+  if (airHeadU32(AIR_H_HAS_SOLVED) == 0u) {
     return vec4f(0.0);
   }
-  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
+  let airOff = base + airHeadU32(AIR_H_OFF_AIR);
   let axOff = base + airU32(airOff + 1u);
   let gdOff = base + airU32(airOff + 6u);
-  let axLen = airHeadU32(base, AIR_H_AX_LEN);
+  let axLen = airHeadU32(AIR_H_AX_LEN);
   let br = airFindBracket(axOff, axLen, ms);
   let j = u32(br.x);
   return mix(airV4(gdOff + j * 4u), airV4(gdOff + (j + 1u) * 4u), br.y);
@@ -111,13 +111,13 @@ fn airGroundSky(base: u32, ms: f32) -> vec4f {
 
 fn airNodeAt(base: u32, hKm: f32) -> AirNode {
   var node = AirNode(vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0));
-  let topKm = airHead(base, AIR_H_TOP_KM);
-  if (hKm > topKm || airHeadU32(base, AIR_H_HAS_SOLVED) == 0u) {
+  let topKm = airHead(AIR_H_TOP_KM);
+  if (hKm > topKm || airHeadU32(AIR_H_HAS_SOLVED) == 0u) {
     return node;
   }
-  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
+  let airOff = base + airHeadU32(AIR_H_OFF_AIR);
   let nodesOff = base + airU32(airOff + 14u);
-  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
+  let scatCount = airHeadU32(AIR_H_SCAT_COUNT);
   let u = sqrt(min(max(hKm, 0.0) / topKm, 1.0)) * f32(AIR_NN - 1u);
   let i = min(u32(u), AIR_NN - 2u);
   let f = u - f32(i);
@@ -154,11 +154,11 @@ fn airNodeSca(node: AirNode, c: u32) -> vec4f {
 }
 
 fn airScaleKm(base: u32, hKm: f32) -> f32 {
-  let topKm = airHead(base, AIR_H_TOP_KM);
-  if (airHeadU32(base, AIR_H_HAS_SOLVED) == 0u || topKm <= 0.0) {
+  let topKm = airHead(AIR_H_TOP_KM);
+  if (airHeadU32(AIR_H_HAS_SOLVED) == 0u || topKm <= 0.0) {
     return 1.0;
   }
-  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
+  let airOff = base + airHeadU32(AIR_H_OFF_AIR);
   let nodesOff = base + airU32(airOff + 14u);
   let u = sqrt(min(max(hKm, 0.0) / topKm, 1.0)) * f32(AIR_NN - 1u);
   let i = min(u32(u), AIR_NN - 2u);
@@ -171,10 +171,10 @@ struct SkyHarmonics {
 }
 
 fn airHarmonics(base: u32, zM: f32, ms: f32) -> SkyHarmonics {
-  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
-  let nc = airHeadU32(base, AIR_H_NC);
-  let znLen = airHeadU32(base, AIR_H_ZN_LEN);
-  let axLen = airHeadU32(base, AIR_H_AX_LEN);
+  let airOff = base + airHeadU32(AIR_H_OFF_AIR);
+  let nc = airHeadU32(AIR_H_NC);
+  let znLen = airHeadU32(AIR_H_ZN_LEN);
+  let axLen = airHeadU32(AIR_H_AX_LEN);
   let brZ = airFindBracket(base + airU32(airOff + 0u), znLen, zM);
   let brM = airFindBracket(base + airU32(airOff + 1u), axLen, ms);
   let iz = u32(brZ.x);
@@ -202,11 +202,11 @@ fn airHarmonic(grid: SkyHarmonics, index: u32) -> vec4f {
 }
 
 fn airLater(base: u32, zM: f32, up: f32, ms: f32, cosp: f32) -> vec4f {
-  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
-  let order = airHeadU32(base, AIR_H_ORDER);
-  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
-  let nz = airHeadU32(base, AIR_H_NZ);
-  let topM = airHead(base, AIR_H_TOP_KM) * 1e3;
+  let airOff = base + airHeadU32(AIR_H_OFF_AIR);
+  let order = airHeadU32(AIR_H_ORDER);
+  let scatCount = airHeadU32(AIR_H_SCAT_COUNT);
+  let nz = airHeadU32(AIR_H_NZ);
+  let topM = airHead(AIR_H_TOP_KM) * 1e3;
 
   let grid = airHarmonics(base, zM, ms);
   var per: array<vec4f, 6>;
@@ -266,9 +266,9 @@ fn airLater(base: u32, zM: f32, up: f32, ms: f32, cosp: f32) -> vec4f {
 }
 
 fn airLocalExtPerKm(base: u32, zM: f32) -> vec4f {
-  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
-  let nz = airHeadU32(base, AIR_H_NZ);
-  let topM = airHead(base, AIR_H_TOP_KM) * 1e3;
+  let airOff = base + airHeadU32(AIR_H_OFF_AIR);
+  let nz = airHeadU32(AIR_H_NZ);
+  let topM = airHead(AIR_H_TOP_KM) * 1e3;
   let uz = sqrt(min(max(zM, 0.0) / topM, 1.0)) * f32(nz - 1u);
   let li = min(u32(uz), nz - 2u);
   let lf = uz - f32(li);
@@ -293,7 +293,7 @@ fn airBentRow(t: f32) -> f32 {
 }
 
 fn airPhaseSeen(base: u32, idx: u32, c: f32, t: f32, less: bool) -> vec4f {
-  let descOff = base + airHeadU32(base, AIR_H_OFF_PHASES) + idx * AIR_PHASE_WORDS;
+  let descOff = base + airHeadU32(AIR_H_OFF_PHASES) + idx * AIR_PHASE_WORDS;
   let fVec = airV4(descOff + 4u);
   let pOff = base + airU32(descOff + 12u);
   let bOffRel = airU32(descOff + select(13u, 14u, less));

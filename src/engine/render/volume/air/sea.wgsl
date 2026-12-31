@@ -122,28 +122,28 @@ fn airWaveGlitter(w: AirWaves, v: vec3f, s: vec3f, n: vec3f) -> f32 {
 }
 
 fn airGround(base: u32, sea: bool, p: vec3f, d: vec3f, foot: f32, jit: f32) -> vec4f {
-  let r = airHead(base, AIR_H_RADIUS_KM);
+  let r = airHead(AIR_H_RADIUS_KM);
   let soil = airGroundSoil(base, sea, p);
   let u = airUp(p, r);
   let p1 = p + u * (5e-3 + 0.02 * foot);
   let q = airArc(p1, r);
   let v = -d;
-  let sunCount = airHeadU32(base, AIR_H_SUN_COUNT);
-  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
-  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
-  let hasSolved = airHeadU32(base, AIR_H_HAS_SOLVED) != 0u;
+  let sunCount = airHeadU32(AIR_H_SUN_COUNT);
+  let scatCount = airHeadU32(AIR_H_SCAT_COUNT);
+  let sunBase = base + airHeadU32(AIR_H_OFF_SUNS);
+  let hasSolved = airHeadU32(AIR_H_HAS_SOLVED) != 0u;
   var fDrop = 0.0;
   var fIce = 0.0;
   var fRain = 0.0;
   if (hasSolved) {
-    let phaseBase = base + airHeadU32(base, AIR_H_OFF_PHASES);
+    let phaseBase = base + airHeadU32(AIR_H_OFF_PHASES);
     fDrop = airV4(phaseBase + scatCount * AIR_PHASE_WORDS + 4u).y;
     fIce = airV4(phaseBase + (scatCount + 1u) * AIR_PHASE_WORDS + 4u).y;
     fRain = airV4(phaseBase + (scatCount + 3u) * AIR_PHASE_WORDS + 4u).y;
   }
   var waves = AirWaves(0.0, 0.0, 0.037, 0.037, 1.0, vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), soil.normal);
   if (soil.wet != 0u) {
-    waves = airWavesAt(airArc(p, r), d, soil.normal, foot, airHead(base, AIR_H_WAVES));
+    waves = airWavesAt(airArc(p, r), d, soil.normal, foot, airHead(AIR_H_WAVES));
   }
   var direct = vec4f(0.0);
   var diffuse = vec4f(0.0);
@@ -173,7 +173,7 @@ fn airGround(base: u32, sea: bool, p: vec3f, d: vec3f, foot: f32, jit: f32) -> v
       diffuse += airGroundSky(base, dot(u, sunD)) * sunE;
     }
   }
-  diffuse += AIR_PI * airV4(base + AIR_H_NIGHT);
+  diffuse += AIR_PI * airHeadRow(AIR_H_NIGHT);
   if (airLevelInside(base, q) > 0.0) {
     let pair = airFieldBlend(base, q, false);
     let f = pair[0];
@@ -186,8 +186,8 @@ fn airGround(base: u32, sea: bool, p: vec3f, d: vec3f, foot: f32, jit: f32) -> v
   var fs = 0.0;
   if (soil.wet != 0u) {
     let sig = sqrt(waves.left * 0.5);
-    let useDome = soil.normal.z > 0.999 && airHeadU32(base, AIR_H_HAS_DOME) != 0u;
-    let domeOff = base + airHeadU32(base, AIR_H_OFF_DOME);
+    let useDome = soil.normal.z > 0.999 && airHeadU32(AIR_H_HAS_DOME) != 0u;
+    let domeOff = base + airHeadU32(AIR_H_OFF_DOME);
     let qPos = vec3f(-1.7320508, 0.0, 1.7320508);
     let qWts = vec3f(1.0 / 6.0, 2.0 / 3.0, 1.0 / 6.0);
     var back = vec4f(0.0);
@@ -217,7 +217,7 @@ fn airGround(base: u32, sea: bool, p: vec3f, d: vec3f, foot: f32, jit: f32) -> v
     if (useDome) {
       reflected = back * invW;
     } else {
-      var amb = airV4(base + AIR_H_NIGHT) * AIR_PI;
+      var amb = airHeadRow(AIR_H_NIGHT) * AIR_PI;
       if (hasSolved) {
         for (var i = 0u; i < sunCount; i++) {
           let sunOff = sunBase + i * AIR_SUN_WORDS;

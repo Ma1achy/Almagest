@@ -74,11 +74,11 @@ fn airDenseRead(base: u32, descOff: u32, q: vec3f) -> f32 {
 }
 
 fn airDenseExtQ(base: u32, q: vec3f) -> vec4f {
-  let count = airHeadU32(base, AIR_H_DENSE_COUNT);
+  let count = airHeadU32(AIR_H_DENSE_COUNT);
   if (count == 0u) {
     return vec4f(0.0);
   }
-  let dBase = base + airHeadU32(base, AIR_H_OFF_DENSE);
+  let dBase = base + airHeadU32(AIR_H_OFF_DENSE);
   var res = vec4f(0.0);
   let fl = airGroundZ(base, q.x, q.y);
   for (var i = 0u; i < count; i++) {
@@ -96,22 +96,22 @@ fn airDenseExtQ(base: u32, q: vec3f) -> vec4f {
 }
 
 fn airDenseBound(base: u32, p: vec3f, d: vec3f) -> vec2f {
-  let count = airHeadU32(base, AIR_H_DENSE_COUNT);
+  let count = airHeadU32(AIR_H_DENSE_COUNT);
   if (count == 0u) {
     return vec2f(0.0, 1e9);
   }
-  let r = airHead(base, AIR_H_RADIUS_KM);
+  let r = airHead(AIR_H_RADIUS_KM);
   let q = airArc(p, r);
   let rad = r + q.z;
   let k = r / rad;
   let rise = dot(airUp(p, r), d);
   let v = vec3f(d.x * k - q.x * rise / rad, d.y * k - q.y * rise / rad, rise);
-  let dBase = base + airHeadU32(base, AIR_H_OFF_DENSE);
-  let hasGnd = airHeadU32(base, AIR_H_HAS_GROUND) != 0u;
+  let dBase = base + airHeadU32(AIR_H_OFF_DENSE);
+  let hasGnd = airHeadU32(AIR_H_HAS_GROUND) != 0u;
   var hi = 0.0;
   var gCell = 0.0;
   if (hasGnd) {
-    let gOff = base + airHeadU32(base, AIR_H_OFF_GROUND);
+    let gOff = base + airHeadU32(AIR_H_OFF_GROUND);
     gCell = airWord(gOff + 1u);
     hi = airWord(gOff + 3u);
   }
@@ -179,8 +179,8 @@ fn airDenseBound(base: u32, p: vec3f, d: vec3f) -> vec2f {
 }
 
 fn airDenseMinCell(base: u32) -> f32 {
-  let count = airHeadU32(base, AIR_H_DENSE_COUNT);
-  let dBase = base + airHeadU32(base, AIR_H_OFF_DENSE);
+  let count = airHeadU32(AIR_H_DENSE_COUNT);
+  let dBase = base + airHeadU32(AIR_H_OFF_DENSE);
   var cell = 1e30;
   for (var i = 0u; i < count; i++) {
     let descOff = dBase + i * AIR_DENSE_WORDS;

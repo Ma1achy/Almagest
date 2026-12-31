@@ -110,8 +110,27 @@ fn airLoose4(idx: u32) -> vec4f {
   return vec4f(airWord(idx), airWord(idx + 1u), airWord(idx + 2u), airWord(idx + 3u));
 }
 
-fn airHead(base: u32, field: u32) -> f32 { return volume_store[base / 4u + field / 4u][field % 4u]; }
-fn airHeadU32(base: u32, field: u32) -> u32 { return bitcast<u32>(airHead(base, field)); }
+// source: OURS, the head of an air and of its near level are the same all along a ray, and a compiler pays for every read of the store it is shown
+var<private> airHeadRows: array<vec4f, AIR_HEAD_ROWS>;
+var<private> airLevelRows: array<vec4f, 4>;
+
+fn airOpen(base: u32) {
+  let at = base / 4u;
+  airHeadRows = array<vec4f, AIR_HEAD_ROWS>(
+    volume_store[at], volume_store[at + 1u], volume_store[at + 2u], volume_store[at + 3u],
+    volume_store[at + 4u], volume_store[at + 5u], volume_store[at + 6u], volume_store[at + 7u],
+    volume_store[at + 8u], volume_store[at + 9u], volume_store[at + 10u], volume_store[at + 11u],
+    volume_store[at + 12u], volume_store[at + 13u], volume_store[at + 14u], volume_store[at + 15u],
+  );
+  let level = at + airHeadU32(AIR_H_OFF_LEVEL) / 4u;
+  airLevelRows = array<vec4f, 4>(volume_store[level], volume_store[level + 1u], volume_store[level + 2u], volume_store[level + 3u]);
+}
+
+fn airHead(field: u32) -> f32 { return airHeadRows[field / 4u][field % 4u]; }
+fn airHeadU32(field: u32) -> u32 { return bitcast<u32>(airHead(field)); }
+fn airHeadRow(field: u32) -> vec4f { return airHeadRows[field / 4u]; }
+fn airLevelHead(field: u32) -> f32 { return airLevelRows[field / 4u][field % 4u]; }
+fn airLevelHeadU32(field: u32) -> u32 { return bitcast<u32>(airLevelHead(field)); }
 
 fn airBand(v: vec4f, b: u32) -> f32 {
   if (b == 0u) { return v.x; }
@@ -206,16 +225,16 @@ fn airSphereEnds(o: vec3f, d: vec3f, r: f32, topKm: f32) -> AirEnds {
 }
 
 fn airBandsToRgb(base: u32, bands: vec4f) -> vec3f {
-  let rRow = airV4(base + AIR_H_RGB);
-  let gRow = airV4(base + AIR_H_RGB + 4u);
-  let bRow = airV4(base + AIR_H_RGB + 8u);
+  let rRow = airHeadRow(AIR_H_RGB);
+  let gRow = airHeadRow(AIR_H_RGB + 4u);
+  let bRow = airHeadRow(AIR_H_RGB + 8u);
   return vec3f(dot(bands, rRow), dot(bands, gRow), dot(bands, bRow));
 }
 
 // source: sky-light/planet-clouds/src/render.rs Air::load, white card under incident starlight at unchanged Rec.709 luminance.
 fn airDaylightRgb(base: u32, bands: vec4f) -> vec3f {
-  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
-  let count = airHeadU32(base, AIR_H_SUN_COUNT);
+  let sunBase = base + airHeadU32(AIR_H_OFF_SUNS);
+  let count = airHeadU32(AIR_H_SUN_COUNT);
   var incident = vec4f(0.0);
   for (var i = 0u; i < count; i++) {
     incident += airV4(sunBase + i * AIR_SUN_WORDS + 4u);

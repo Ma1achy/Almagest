@@ -1,8 +1,8 @@
 fn airGroundZ(base: u32, x: f32, y: f32) -> f32 {
-  if (airHeadU32(base, AIR_H_HAS_GROUND) == 0u) {
+  if (airHeadU32(AIR_H_HAS_GROUND) == 0u) {
     return 0.0;
   }
-  let gOff = base + airHeadU32(base, AIR_H_OFF_GROUND);
+  let gOff = base + airHeadU32(AIR_H_OFF_GROUND);
   let nx = airU32(gOff + 0u);
   let cell = airWord(gOff + 1u);
   let half = airWord(gOff + 2u);
@@ -24,7 +24,7 @@ fn airGroundZ(base: u32, x: f32, y: f32) -> f32 {
 }
 
 fn airGroundPeak(base: u32, x: f32, y: f32, w: f32) -> f32 {
-  let gOff = base + airHeadU32(base, AIR_H_OFF_GROUND);
+  let gOff = base + airHeadU32(AIR_H_OFF_GROUND);
   let nx = airU32(gOff + 0u);
   let cell = airWord(gOff + 1u);
   let half = airWord(gOff + 2u);
@@ -45,7 +45,7 @@ fn airGroundPeak(base: u32, x: f32, y: f32, w: f32) -> f32 {
 }
 
 fn airGroundNearEdge(base: u32, q: vec3f, d: vec3f) -> f32 {
-  let gOff = base + airHeadU32(base, AIR_H_OFF_GROUND);
+  let gOff = base + airHeadU32(AIR_H_OFF_GROUND);
   let s = airWord(gOff + 1u) * f32(AIR_BK);
   let half = airWord(gOff + 2u);
   let fx = fract((q.x + half) / s);
@@ -60,15 +60,15 @@ fn airGroundNearEdge(base: u32, q: vec3f, d: vec3f) -> f32 {
 }
 
 fn airGroundHit(base: u32, o: vec3f, d: vec3f, farKm: f32) -> vec2f {
-  let r = airHead(base, AIR_H_RADIUS_KM);
-  let topKm = airHead(base, AIR_H_TOP_KM);
+  let r = airHead(AIR_H_RADIUS_KM);
+  let topKm = airHead(AIR_H_TOP_KM);
   let ends = airSphereEnds(o, d, r, topKm);
   let hasBase = ends.hitGround != 0u && ends.groundKm < farKm;
   let baseHit = select(vec2f(0.0, 0.0), vec2f(1.0, ends.groundKm), hasBase);
-  if (airHeadU32(base, AIR_H_HAS_GROUND) == 0u) {
+  if (airHeadU32(AIR_H_HAS_GROUND) == 0u) {
     return baseHit;
   }
-  let gOff = base + airHeadU32(base, AIR_H_OFF_GROUND);
+  let gOff = base + airHeadU32(AIR_H_OFF_GROUND);
   let cell = airWord(gOff + 1u);
   let half = airWord(gOff + 2u);
   let hi = airWord(gOff + 3u);
@@ -128,16 +128,16 @@ fn airGroundHit(base: u32, o: vec3f, d: vec3f, farKm: f32) -> vec2f {
 }
 
 fn airGroundOver(base: u32, p: vec3f, s: vec3f, radiusRad: f32, foot: f32) -> f32 {
-  if (airHeadU32(base, AIR_H_HAS_GROUND) == 0u) {
+  if (airHeadU32(AIR_H_HAS_GROUND) == 0u) {
     return 1.0;
   }
-  let gOff = base + airHeadU32(base, AIR_H_OFF_GROUND);
+  let gOff = base + airHeadU32(AIR_H_OFF_GROUND);
   let cell = airWord(gOff + 1u);
   let hi = airWord(gOff + 3u);
   if (hi <= 0.0) {
     return 1.0;
   }
-  let r = airHead(base, AIR_H_RADIUS_KM);
+  let r = airHead(AIR_H_RADIUS_KM);
   var t = 0.012 + 0.5 * foot;
   var m = 1.0;
   for (var it = 0u; it < 400u; it++) {
@@ -152,11 +152,11 @@ fn airGroundOver(base: u32, p: vec3f, s: vec3f, radiusRad: f32, foot: f32) -> f3
 }
 
 fn airGroundSoil(base: u32, sea: bool, p: vec3f) -> AirSoil {
-  let r = airHead(base, AIR_H_RADIUS_KM);
+  let r = airHead(AIR_H_RADIUS_KM);
   let up = airUp(p, r);
-  let isSea = airHeadU32(base, AIR_H_SEA) != 0u || sea;
-  if (airHeadU32(base, AIR_H_HAS_GROUND) != 0u) {
-    let gOff = base + airHeadU32(base, AIR_H_OFF_GROUND);
+  let isSea = airHeadU32(AIR_H_SEA) != 0u || sea;
+  if (airHeadU32(AIR_H_HAS_GROUND) != 0u) {
+    let gOff = base + airHeadU32(AIR_H_OFF_GROUND);
     let nx = airU32(gOff + 0u);
     let cell = airWord(gOff + 1u);
     let half = airWord(gOff + 2u);
@@ -193,5 +193,5 @@ fn airGroundSoil(base: u32, sea: bool, p: vec3f) -> AirSoil {
   if (isSea) {
     return AirSoil(AIR_WATER_ALBEDO, up, 1u);
   }
-  return AirSoil(airV4(base + AIR_H_ALBEDO), up, 0u);
+  return AirSoil(airHeadRow(AIR_H_ALBEDO), up, 0u);
 }

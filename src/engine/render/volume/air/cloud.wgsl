@@ -7,13 +7,12 @@ fn airToward(base: u32, lamp: u32, p: vec3f, q: vec3f, foot: f32, jit: f32, hill
   if (airLevelInside(base, q) <= 0.0) {
     return vec4f(0.0);
   }
-  let sunOff = base + airHeadU32(base, AIR_H_OFF_SUNS) + lamp * AIR_SUN_WORDS;
+  let sunOff = base + airHeadU32(AIR_H_OFF_SUNS) + lamp * AIR_SUN_WORDS;
   let s = airV3(sunOff);
-  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
-  let cell = airWord(lOff + 3u);
-  let cz = airWord(lOff + 4u);
+  let cell = airLevelHead(3u);
+  let cz = airLevelHead(4u);
   let reach0 = 1.7 * min(cell, cz / max(abs(s.z), 0.05));
-  let r = airHead(base, AIR_H_RADIUS_KM);
+  let r = airHead(AIR_H_RADIUS_KM);
   var acc = vec4f(0.0);
   var reach = 0.0;
   if (here * reach0 >= 0.12) {
@@ -32,18 +31,18 @@ fn airToward(base: u32, lamp: u32, p: vec3f, q: vec3f, foot: f32, jit: f32, hill
 }
 
 fn airCloud(base: u32, p: vec3f, q: vec3f, d: vec3f, m: vec4f, foot: f32, jit: f32, plain: f32) -> AirSrc {
-  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
-  let sunCount = airHeadU32(base, AIR_H_SUN_COUNT);
-  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
-  let phaseBase = base + airHeadU32(base, AIR_H_OFF_PHASES);
-  let mistCol = airV4(base + AIR_H_MIST);
+  let scatCount = airHeadU32(AIR_H_SCAT_COUNT);
+  let sunCount = airHeadU32(AIR_H_SUN_COUNT);
+  let sunBase = base + airHeadU32(AIR_H_OFF_SUNS);
+  let phaseBase = base + airHeadU32(AIR_H_OFF_PHASES);
+  let mistCol = airHeadRow(AIR_H_MIST);
   let fDrop = airV4(phaseBase + scatCount * AIR_PHASE_WORDS + 4u).y;
   let fMist = airV4(phaseBase + (scatCount + 2u) * AIR_PHASE_WORDS + 4u);
   let fld = airFieldBlend(base, q, true)[0];
   let all = m.x + m.y + m.z + m.w;
   var a = vec4f(0.0);
   var b = vec4f(0.0);
-  let most = airStrongest(base, max(q.z, 0.0) * 1e3, airUp(p, airHead(base, AIR_H_RADIUS_KM)));
+  let most = airStrongest(base, max(q.z, 0.0) * 1e3, airUp(p, airHead(AIR_H_RADIUS_KM)));
   for (var lamp = 0u; lamp < sunCount; lamp++) {
     let sunOff = sunBase + lamp * AIR_SUN_WORDS;
     let sunD = airV3(sunOff);
@@ -100,19 +99,19 @@ fn airScatterPhase(base: u32, description: u32, cosine: f32, depth: vec4f) -> ve
 fn airAtmosphere(base: u32, p: vec3f, q: vec3f, d: vec3f, shade: f32, coarseShare: f32) -> AirLocalSample {
   let h = max(q.z, 0.0);
   let node = airNodeAt(base, h);
-  if (airHeadU32(base, AIR_H_HAS_SOLVED) == 0u) {
+  if (airHeadU32(AIR_H_HAS_SOLVED) == 0u) {
     return AirLocalSample(vec4f(0.0), node.ext);
   }
-  let r = airHead(base, AIR_H_RADIUS_KM);
+  let r = airHead(AIR_H_RADIUS_KM);
   let u = airUp(p, r);
   let up = dot(u, d);
   let thin = airLocalExtPerKm(base, h * 1e3);
-  let sunCount = airHeadU32(base, AIR_H_SUN_COUNT);
-  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
-  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
-  let phaseBase = base + airHeadU32(base, AIR_H_OFF_PHASES);
-  let mistCol = airV4(base + AIR_H_MIST);
-  let fbar = airV4(base + AIR_H_FBAR);
+  let sunCount = airHeadU32(AIR_H_SUN_COUNT);
+  let scatCount = airHeadU32(AIR_H_SCAT_COUNT);
+  let sunBase = base + airHeadU32(AIR_H_OFF_SUNS);
+  let phaseBase = base + airHeadU32(AIR_H_OFF_PHASES);
+  let mistCol = airHeadRow(AIR_H_MIST);
+  let fbar = airHeadRow(AIR_H_FBAR);
   let fDrop = airV4(phaseBase + scatCount * AIR_PHASE_WORDS + 4u).y;
   let fIce = airV4(phaseBase + (scatCount + 1u) * AIR_PHASE_WORDS + 4u).y;
   let fMist = airV4(phaseBase + (scatCount + 2u) * AIR_PHASE_WORDS + 4u);

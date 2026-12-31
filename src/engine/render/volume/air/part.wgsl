@@ -46,7 +46,7 @@ fn airSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, 
   let up = prim_data[primOff + 4u].xyz;
   let axes = mat3x3f(east, cross(up, east), up);
   let base = bitcast<u32>(prim_data[primOff + 3u].x) * 4u;
-  let r = airHead(base, AIR_H_RADIUS_KM);
+  let r = airWord(base + AIR_H_RADIUS_KM);
   let outerKm = prim_data[primOff + 2u].w;
   let o = airLocal(axes, eyeF * unitM - up * (r * 1e3)) * 1e-3;
   let ray = normalize(airLocal(axes, frameRay));
@@ -55,7 +55,7 @@ fn airSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, 
   let exitM = ends.topFarKm * 1e3;
   if (ends.hitTop == 0u || opaqueM <= startM) { return vec2f(1.0, 0.0); }
   airHeldBy[slot] = AIR_UNASKED;
-  airPaths[slot] = AirPath(o, ray, startM, opaqueM <= exitM, airAlt(o, r) <= airHead(base, AIR_H_TOP_KM), seed);
+  airPaths[slot] = AirPath(o, ray, startM, opaqueM <= exitM, airAlt(o, r) <= airWord(base + AIR_H_TOP_KM), seed);
   return vec2f(startM, min(opaqueM, exitM));
 }
 
@@ -71,8 +71,9 @@ fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   if (!own && !asks) { return VolumePart(vec3f(0.0), vec3f(1.0), 0u); }
   let blocks = bitcast<vec4u>(prim_data[primOff + 3u]);
   let base = blocks.x * 4u;
+  airOpen(base);
   let escaped = last && !path.solidDepth && path.localSky;
-  let sea = airHeadU32(base, AIR_H_SEA) != 0u;
+  let sea = airHeadU32(AIR_H_SEA) != 0u;
   var seen = VolumePart(vec3f(0.0), vec3f(1.0), 0u);
   for (var way = select(1u, 0u, own); way < select(1u, 2u, asks); way++) {
     let asked = way == 1u;
@@ -85,12 +86,12 @@ fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
       let east = prim_data[primOff + 2u].xyz;
       let up = prim_data[primOff + 4u].xyz;
       direction = airLocal(mat3x3f(east, cross(up, east), up), airAsk.direction);
-      let ends = airSphereEnds(fromKm, direction, airHead(base, AIR_H_RADIUS_KM), airHead(base, AIR_H_TOP_KM));
+      let ends = airSphereEnds(fromKm, direction, airHead(AIR_H_RADIUS_KM), airHead(AIR_H_TOP_KM));
       segment = AirSegment(0.0, ends.topFarKm, true, true, 4096u, primOff, path.seed, false, false);
-      domed = airAsk.even && airHeadU32(base, AIR_H_HAS_DOME) != 0u && direction.z >= 0.0;
+      domed = airAsk.even && airHeadU32(AIR_H_HAS_DOME) != 0u && direction.z >= 0.0;
     } else { airHeld = airHeldBy[slot]; }
     var part: AirRayResult;
-    if (domed) { part = AirRayResult(airDomeAt(base + airHeadU32(base, AIR_H_OFF_DOME), direction), vec4f(1.0), 0u, 0.0, 0u, 0u, 0u, 0u); }
+    if (domed) { part = AirRayResult(airDomeAt(base + airHeadU32(AIR_H_OFF_DOME), direction), vec4f(1.0), 0u, 0.0, 0u, 0u, 0u, 0u); }
     else { part = airInterval(segment, base, fromKm, direction, 1.0 / compose_cfg.focalPx, sea && !asked, path.localSky && !asked); }
     airSteps += part.steps;
     let light = airCameraBands(blocks.y, part);

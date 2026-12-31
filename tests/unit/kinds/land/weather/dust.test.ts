@@ -10,6 +10,7 @@ const shader = [...airModules, `
 @group(0) @binding(0) var<storage, read> volume_store: array<vec4f>;
 @group(0) @binding(1) var<storage, read_write> result: array<vec4f>;
 @compute @workgroup_size(1) fn integrate(@builtin(global_invocation_id) id: vec3u) {
+  airOpen(0u);
   let node = airNodeAt(0u, 0.0);
   let dust = airU32(AIR_H_OFF_PHASES) + AIR_PHASE_WORDS;
   let mu = (f32(id.x) + 0.5) / 2048.0 - 1.0;

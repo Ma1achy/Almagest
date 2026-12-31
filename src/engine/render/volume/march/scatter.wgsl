@@ -15,10 +15,10 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   let flags = giverFlags(cfg);
   let lean = flags.x != 0u;
   let hasFog = flags.w != 0u;
-  let lamps = airHeadU32(base, AIR_H_SUN_COUNT);
-  let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
-  let groundAlbedo = airV4(base + AIR_H_ALBEDO);
-  let drop = base + airHeadU32(base, AIR_H_OFF_PHASES) + airHeadU32(base, AIR_H_SCAT_COUNT) * AIR_PHASE_WORDS;
+  let lamps = airHeadU32(AIR_H_SUN_COUNT);
+  let sunBase = base + airHeadU32(AIR_H_OFF_SUNS);
+  let groundAlbedo = airHeadRow(AIR_H_ALBEDO);
+  let drop = base + airHeadU32(AIR_H_OFF_PHASES) + airHeadU32(AIR_H_SCAT_COUNT) * AIR_PHASE_WORDS;
   let ice = drop + AIR_PHASE_WORDS;
   let rain = drop + 3u * AIR_PHASE_WORDS;
   let omDrop = airV4(drop);
@@ -29,7 +29,7 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   let qv = vec3f(q0, sqrt(q0 * q2), q2);
   let tall = max(cl_top(cfg) / 19.0, 1.0);
   let tcl = exp(-min(tc, 80.0));
-  var skyJCache = airV4(base + AIR_H_NIGHT);
+  var skyJCache = airHeadRow(AIR_H_NIGHT);
   var skyHCache = vec4f(0.0);
   var groundSunFluxCache = vec4f(0.0);
   let hill = giverHillLit(cfg, x);
