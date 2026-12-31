@@ -3,25 +3,25 @@ import { spawn } from '../../../core/workers/spawn';
 import { browserShelf } from '../memory/shelf';
 import type { PageWord, WorkPort, WorkState } from '../memory/port';
 
-type FrameMessage<Reading, Opening, WebOpening> = Reading | { opened: Opening } | { webOpened: WebOpening } | { refused: string } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
+type FrameMessage<Reading, Opening, WebOpening, Beside> = Reading | Beside | { opened: Opening } | { webOpened: WebOpening } | { refused: string } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
 
 const isTransferablePort = (port: unknown): port is MessagePort =>
   typeof MessagePort !== 'undefined' ? port instanceof MessagePort : typeof (port as { close?: unknown } | undefined)?.close === 'function';
 
-export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, Opening, WebOpening = never> {
+export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, Opening, WebOpening = never, Beside extends object = never> {
   readonly worker: Worker;
   private statePort?: MessagePort;
-  private receiver?: (message: FrameMessage<Reading, Opening, WebOpening>) => void;
+  private receiver?: (message: FrameMessage<Reading, Opening, WebOpening, Beside>) => void;
   private refused?: string;
   private pending = false;
   private discard = false;
 
   constructor(private readonly parts: { worker(): Worker; learn(news: unknown): void }) {
     this.worker = spawn('Bare', () => parts.worker(), refused => this.receive({ refused }));
-    this.worker.onmessage = ({ data }: MessageEvent<FrameMessage<Reading, Opening, WebOpening>>) => this.receive(data);
+    this.worker.onmessage = ({ data }: MessageEvent<FrameMessage<Reading, Opening, WebOpening, Beside>>) => this.receive(data);
   }
 
-  private receive(message: FrameMessage<Reading, Opening, WebOpening>) {
+  private receive(message: FrameMessage<Reading, Opening, WebOpening, Beside>) {
     if ('refused' in message) this.refused = message.refused;
     if ('reading' in message && !message.coarse) this.pending = false;
     if (this.discard && 'reading' in message) {
@@ -33,7 +33,7 @@ export class FrameWorker<Reading extends { reading: unknown; coarse: boolean }, 
     else if ('wake' in message && message.news) this.parts.learn(message.news);
   }
 
-  attach(receiver: (message: FrameMessage<Reading, Opening, WebOpening>) => void) {
+  attach(receiver: (message: FrameMessage<Reading, Opening, WebOpening, Beside>) => void) {
     this.receiver = receiver;
     if (this.refused) receiver({ refused: this.refused });
   }

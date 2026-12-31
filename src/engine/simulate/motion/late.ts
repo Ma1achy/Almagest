@@ -11,19 +11,7 @@ import {
   vSub,
   type Vec3,
 } from '../../../makers/shared/motion/det';
-import {
-  AXIS_Z,
-  IDENTITY_BASIS,
-  MOTION_STEP_DT,
-  basisApply,
-  basisArc,
-  basisThen,
-  springStepVec3,
-  vecMix,
-  vecUnitScale,
-  type Basis3,
-  type MutableVec3,
-} from './spring';
+import { AXIS_Z, MOTION_STEP_DT, basisApply, basisArc, basisThen, springStepVec3, vecMix, vecUnitScale, type Basis3, type MutableVec3 } from './spring';
 
 export type LateFault = { readonly kind: 'outside-law'; readonly law: 'late'; readonly says: string };
 
@@ -413,5 +401,3 @@ export class TissueSheet {
     return this.positionsM.map((p, i) => hermiteVec3(this.prevPositionsM[i]!, this.prevVelocitiesMps[i]!, p, this.velocitiesMps[i]!, MOTION_STEP_DT, share));
   }
 }
-
-export { IDENTITY_BASIS };

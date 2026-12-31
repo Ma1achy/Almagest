@@ -14,7 +14,7 @@ import type { FlatScene, FlatSpace } from '../debug-picture/scene';
 import type { OpenWorld, WorldAsk, WorldHost } from '../level/open-world';
 import type { GroundBody } from '../level/system';
 import type { Cell, WorldLevel } from '../level/world';
-import { systemRecordFromHost, type PetrovaSystemRecord } from './record';
+import { recordOfLived, systemRecordFromHost, type PetrovaSystemRecord } from './record';
 
 export type StarLifeViewMode = 'petrova' | 'petrova-line-only' | 'light';
 
@@ -174,8 +174,8 @@ export function starLifeWorld(host: WorldHost): OpenWorld {
       const address = placeKey(place);
       const parsed = placeParts(address);
       if (!parsed.ok || !parsed.value.star) continue;
-      const entry = requestEntry(address, parsed.value, moment);
-      const record = entry.answer?.ok ? entry.answer.value : null;
+      const entry = sphere.life ? undefined : requestEntry(address, parsed.value, moment);
+      const record = sphere.life ? recordOfLived(address, sphere.life) : entry?.answer?.ok ? entry.answer.value : null;
       if (!record) continue;
       const lineFilter = mode === 'petrova-line-only' ? { ...record.lineFilter, lineOnly: true } : record.lineFilter;
       const fullRecord = lineFilter === record.lineFilter ? record : { ...record, lineFilter };
@@ -222,8 +222,8 @@ export function starLifeWorld(host: WorldHost): OpenWorld {
           const body = parent as GroundBody;
           if (body.ring || body.sphere.albedo !== undefined || body.sphere.hole || !body.place?.star) return;
           const address = placeKey(body.place);
-          const entry = requestEntry(address, body.place, eye.time);
-          const record = entry.answer?.ok ? entry.answer.value ?? undefined : undefined;
+          const entry = body.sphere.life ? undefined : requestEntry(address, body.place, eye.time);
+          const record = body.sphere.life ? recordOfLived(address, body.sphere.life) : entry?.answer?.ok ? entry.answer.value ?? undefined : undefined;
           yield { address, body, record };
         },
         size({ body, record }) {

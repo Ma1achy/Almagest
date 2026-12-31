@@ -14,7 +14,6 @@ export interface GroundSamples {
   readonly above?: TileAt;
   readonly radiusM: number;
   readonly pointsM: readonly Vec3[];
-  /** The law of ground, by its name, that worked these samples out and can be asked again at each pixel. */
   readonly law?: string;
   readonly painted?: true;
   readonly names: readonly string[];

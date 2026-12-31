@@ -6,7 +6,7 @@ import { acceptedMark, isAccepted } from '../../../../makers/cosmos/galaxy/gener
 import { solarLayer } from '../../../../makers/cosmos/galaxy/physics/dust/density';
 import { gamerOf } from '../../../../makers/cosmos/galaxy/physics/dust/field';
 import { LUT_N, LUT_NA, gamerLut, type GamerParams } from '../../../../makers/cosmos/galaxy/physics/dust/gamer';
-import { CALM, prepareGasMaps, rasterRows, type GasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
+import { CALM, prepareGasMaps, rasterRows, spreadIonised, type GasMaps } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import { GAS_TABLE, GasParams } from '../../../../makers/cosmos/galaxy/physics/dust/gas/rows';
 import { hasLanes, vtDustField } from '../../../../makers/cosmos/galaxy/physics/dust/gas/eddy';
 import { localCavity } from '../../../../makers/cosmos/galaxy/subsystems/local-ism';
@@ -28,6 +28,7 @@ export interface GalaxyMatter {
   readonly peaks: GalaxyPeaks;
   readonly radius: number;
   readonly halfZ: number;
+  readonly knots?: Float32Array;
 }
 
 const LAYER_SIDE = 256;
@@ -35,6 +36,8 @@ const LAYER_SIDE = 256;
 const STAR_MAP_SPAN = .6, GAS_SIDE_MOST = 512, STAR_SIDE_MOST = 2048;
 // source: e0d9805e3 volumetric-lighting.ts, four e-folds past the isophote of 1 Msun/pc2 of hydrogen
 const LEAST_RADIUS = 4.6, GAS_FOLDS = 4;
+// source: OURS, a galaxy with a finer map than this is large enough in the view to show its groups of stars one by one
+const KNOTS_SIDE = 256;
 const DUST_RISE_KPC = 0.16;
 const HALO_DUST = 0.085;
 const PATTERN_FIT = 20 + 256 * 12;
@@ -85,6 +88,7 @@ function matterAt(part: ReturnType<typeof preparePart>, side: number): GalaxyMat
   if (ctx.gas) {
     const prepared = prepareGasMaps(ctx.gas, ctx, side, side, true, accepted);
     gas = rasterRows(ctx.gas, ctx, prepared.rows, prepared, side, accepted);
+    if (!accepted) spreadIonised(gas, prepared, side, k);
     if (ctx.uneven) gas = unevenGas(gas, ctx.uneven, side);
   }
   const none = new Float32Array(4), gasMap = gas ? buildMipChain2D(gas.map, side, side) : { data: none, mipCount: 1 };
@@ -157,5 +161,5 @@ function matterAt(part: ReturnType<typeof preparePart>, side: number): GalaxyMat
       most: solar.amp.reduce((sum, amp, i) => sum + amp * (i < 3 ? 0.4534498 / solar.heights[i]! : 0.5 / lifted), 0),
     } } : {},
   };
-  return { place, side, lum: p.intrinsicLum1e6LsunR, rows, mixture, peaks, radius, halfZ };
+  return { place, side, lum: p.intrinsicLum1e6LsunR, rows, mixture, peaks, radius, halfZ, ...side >= KNOTS_SIDE && faces.knots && { knots: faces.knots } };
 }

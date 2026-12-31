@@ -15,7 +15,7 @@ it('names which parts of the first light picture are still being made', () => {
   expect(firstLightWaiting({ debug: {}, flat })).toBe('Waiting for coarse web light');
   pending.answer = { reading: { eye: { address: '10/273/448/247/0' } } };
   expect(firstLightWaiting({ debug: {}, flat })).toBe('Waiting for coarse web light and the galaxy preview');
-  scene.spaces.push({ frame: universeFrame(), cell: [0, 0, 0], light: {} } as unknown as LuminousSpace);
+  scene.spaces.push({ frame: universeFrame(), cell: [0, 0, 0], light: { regions: {} } } as unknown as LuminousSpace);
   expect(firstLightWaiting({ debug: {}, flat })).toBe('Waiting for coarse web light');
   scene.apply({ spaces: [...scene.spaces], edits: [], webLight: {
     revision: 1, count: 1, rows: new Float32Array(12), generalCandidates: 0, bands: { rows: new Float32Array(4), limitM: 1 },

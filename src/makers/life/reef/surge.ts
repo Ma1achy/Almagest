@@ -1,6 +1,6 @@
 // source: linear Airy wave theory dispersion omega^2 = g*k*tanh(k*h); legacy reef-life/surge.ts
 import type { Metres, MetresPerSecond, MetresPerSecond2, Radians, Seconds, UnitInterval } from '../../../core/units';
-import { type Vector3, noise } from '../flora/growth/kit';
+import { type Vector3 } from '../flora/growth/kit';
 import type { Bend } from './shapes';
 
 export interface SwellSpec {
@@ -96,5 +96,3 @@ export function swayBend(
     return [p[0] + offsetX, p[1] + offsetY, p[2] * sag];
   };
 }
-
-export const gustFactor = (xM: Metres, yM: Metres): UnitInterval => 0.5 + 0.5 * noise(xM, yM, 0, 5);

@@ -134,6 +134,7 @@ export class FlatHost implements Host<FlatFrame> {
     }), 'The overlay pipelines could not open');
   }
   set layers(choice: readonly BareLayer[] | undefined) { this.visible.layers = choice; }
+  get volumeBytes() { return Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize); }
   get lightMode() { return this.screenMode; }
   set lightMode(mode: LightMode | undefined) {
     if (this.screenMode === mode) return;
@@ -147,7 +148,6 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screen) this.screen.exact = on;
     this.redraw();
   }
-  /** The eye still gets used to the light of the picture. */
   get adapting() { return !!this.screenMode && !!this.instrument?.reading.look?.following; }
   get lightWaiting() { return this.marksOpening || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }

@@ -86,7 +86,7 @@ export class FlatThings implements OpenWorld {
 
   level(scene: BodyScene | null, camera: CameraState, { ahead, picture, pictureBands, debug }: BareRequest, shown: boolean, byKind?: ByKind, systems?: WorldAsk['systems']): WorldLevel<Cell> {
     return {
-      here: (_, eye) => scene ? [{ address: `${eye.address}/${scene.frame.id}/things` }] : [],
+      here: () => scene ? [{ address: `${scene.frame.id}/things` }] : [],
       size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }),
       children: () => [],
       flat: ({ address }, { frames }, out) => {

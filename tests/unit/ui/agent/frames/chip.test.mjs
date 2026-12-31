@@ -78,7 +78,7 @@ it('lays the six faces of a globe beside each other', () => {
 
 it('answers no turn with ok when the eye did not turn', async () => {
   const flat = { waiting: false, numbers: { late: 0 }, answer: { reading: { late: [] } } };
-  const session = { camera: defaultCamera(), flat, markDirty() {}, wantsFrame: () => false };
+  const session = { camera: defaultCamera(), flat, gpu: { faults: {} }, markDirty() {}, wantsFrame: () => false };
   const still = { halt() {}, look() {} }, turns = { halt() {}, look(dx) { session.camera.azDeg += dx; } }, waits = { async turn() {} };
   await expect(turn(session, still, waits, 10, 0)).rejects.toThrow('Nothing changed');
   await expect(turn(session, turns, waits, 0, 0)).rejects.toThrow('Nothing to turn by');

@@ -304,7 +304,14 @@ export class Jobs {
     for (;;) {
       const perhaps = this.perhapsLeft();
       let spare: boolean | undefined;
-      const i = list.findIndex(w => (!unseen(w) || (spare ??= roomForUnseen(this.hands, this.running, this.pending))) && (rank(w) !== urgency.perhaps || perhaps > 0) && this.crew.ahead!(w.source.id, w.job, w.plan.estimateMs));
+      const room = new Map<string, boolean>();
+      const ahead = ({ source: { id }, job, plan: { estimateMs } }: Wish) => {
+        const kind = `${id}|${job}|${estimateMs}`;
+        let has = room.get(kind);
+        if (has === undefined) room.set(kind, has = this.crew.ahead!(id, job, estimateMs));
+        return has;
+      };
+      const i = list.findIndex(w => (!unseen(w) || (spare ??= roomForUnseen(this.hands, this.running, this.pending))) && (rank(w) !== urgency.perhaps || perhaps > 0) && ahead(w));
       if (i < 0) return;
       if (this.hands === 1 && this.pending.size > this.waiting) {
         const long = (this.longs ??= this.pendingOf(false)).find(w => rank(w) >= urgency.going);

@@ -18,6 +18,7 @@ import giantRayWgsl from '../giant/ray.wgsl?raw';
 import neutronWgsl from '../neutron/index.wgsl?raw';
 import windWgsl from '../neutron/pulsar-wind.wgsl?raw';
 import hydrogenWgsl from '../sun/hydrogen.wgsl?raw';
+import fringeWgsl from '../sun/fringe.wgsl?raw';
 import sunWgsl from '../sun/index.wgsl?raw';
 import surfaceWgsl from '../sun/surface.wgsl?raw';
 import {
@@ -48,8 +49,9 @@ type FamilyName = 'sun' | 'line' | 'corona' | 'life' | 'giant' | 'gas' | 'neutro
 const SEEN_NOTHING = 'vec4f(0.0)';
 const FAMILIES: Readonly<Record<FamilyName, Family>> = {
   sun: { flags: STAR_FLAG_SUN,
-    code: () => [surfaceWgsl.replace(/\bsun_poles\[(\w+)\]/g, 'sun_row(SUN_FIRST + $1)'), hydrogenWgsl.replace(/\bsun_proms\[i\]/g, 'sun_prom(i)'), sunWgsl],
-    absent: 'fn sun_light(b: Ball, normal: vec3f, mu: f32) -> vec3f { return b.glow; }' },
+    code: () => [surfaceWgsl.replace(/\bsun_poles\[(\w+)\]/g, 'sun_row(SUN_FIRST + $1)'), hydrogenWgsl.replace(/\bsun_proms\[i\]/g, 'sun_prom(i)'), sunWgsl, fringeWgsl],
+    absent: `fn sun_light(b: Ball, normal: vec3f, mu: f32) -> vec3f { return b.glow; }
+fn sun_fringe(b: Ball, d: vec3f, pixel: f32) -> vec3f { return vec3f(0.0); }` },
   line: { flags: STAR_FLAG_HALPHA, needs: ['sun'], code: () => [lineWgsl],
     absent: `fn sc_halpha_with_over(b: Ball, d: vec3f, m: vec3f, sinT: f32, cosT: f32, pixelRad: f32, id: vec2u, useOver: bool) -> vec4f { return ${SEEN_NOTHING}; }` },
   corona: { flags: STAR_FLAG_CORONA_EUV | STAR_FLAG_CORONA_WHITE, code: () => [adaptCorona(coronaWgsl)],

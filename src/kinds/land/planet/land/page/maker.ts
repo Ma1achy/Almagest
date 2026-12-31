@@ -18,7 +18,6 @@ export interface Opening {
 export interface PageMaker<P = Page> {
   first?(ask: FirstAsk, reason: Reason, px: () => number): Promise<ReturnType<typeof firstGround>>;
   season?(ask: Parameters<typeof season>[0], reason: Reason, px: () => number): Promise<ReturnType<typeof season>>;
-  /** Solves the whole law of a place whose first pages came in a coarse form, and tells every worker. */
   solve?(ask: FirstAsk, reason: Reason, px: () => number): Promise<void>;
   opening?(): Opening[];
   ask(job: PageJob, done: (page: P, ms: number) => void, failed: (why: string) => void, reason?: Reason, errorPx?: () => number): (() => void) | void;

@@ -585,6 +585,9 @@ fn pic_bayer_rank(dx: u32, dy: u32, stride: u32, phase: u32) -> u32 {
   return (idx * 7u + 3u) % n;
 }
 
+// source: Shannon (1949), rays that stand n pixels apart carry nothing finer than 2n: each takes the mean of the light over half of n
+var<private> pic_ray_px: f32 = 1.0;
+
 @compute @workgroup_size(8, 8, 1)
 fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   let tilePx = compose_cfg.tilePx;
@@ -611,6 +614,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   var px = tileX + blockX;
   var py = tileY + blockY;
   if (live == LIVE_COVER) {
+    pic_ray_px = max(1.0, 0.5 * f32(stride));
     if (px >= compose_cfg.width || py >= compose_cfg.height) { return; }
     let first = select(0u, LEAST_FIXED, stride > LEAST_FIXED);
     px = min(px + first, compose_cfg.width - 1u);
@@ -644,6 +648,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       }
     }
     if (!found) { return; }
+    if (compose_cfg.round == 0u && pic_nested_rank(px - tileX - blockX, py - tileY - blockY) == 0u) { pic_ray_px = max(1.0, 0.5 * f32(min(stride, 4u))); }
   }
   if (px >= compose_cfg.width || py >= compose_cfg.height) { return; }
 

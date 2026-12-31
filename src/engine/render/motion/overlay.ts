@@ -1,13 +1,6 @@
 import { clamp } from '../../../makers/shared/motion/det';
-import type { MotionLevel } from '../../simulate/motion/reach';
 import type { SurfaceHitGrid } from '../picture/contract';
 import { SURFACE_HIT_FLOATS } from './pack';
-
-export const MOTION_LEVEL_COLOURS: Readonly<Record<MotionLevel, readonly [number, number, number]>> = {
-  full: [70, 232, 165],
-  coarse: [255, 198, 72],
-  mark: [120, 175, 255],
-};
 
 export interface MotionVectorSummary {
   readonly movingPixels: number;

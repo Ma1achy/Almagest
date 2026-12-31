@@ -87,7 +87,6 @@ class Place implements Site {
     this.own = this.level(texelM); const q = this.B.smooth(this.own, x, y); this.x = this.X = x; this.y = this.Y = y; this.z = this.at = this.z0 = q.h; this.cut = 0; this.gx = q.x; this.gy = q.y; this.slope = Math.hypot(q.x, q.y); this.k = Math.sqrt(1 + this.slope ** 2);
     this.up = this.nz = 1 / this.k; this.nx = -this.gx * this.nz; this.ny = -this.gy * this.nz; this.fp = fp; this.solid = false; this.hollows.clear(); this.rises.clear();
   }
-  // a texel reads no finer ground than its own, however narrow the hollow: finer nodes lie far apart there, each in a block of its own
   private broadLevel(R: number): number { return Math.max(this.own, Math.floor(Math.log2(R / this.B.c0)) - 1); }
   hollow(R: number): number { let v = this.hollows.get(R); if (v === undefined) { const { X: x, Y: y, B } = this, d = 0.7 * R, k = this.broadLevel(R), b = (p: number, q: number) => B.read(k, p, q); v = ((b(x + R, y) + b(x - R, y) + b(x, y + R) + b(x, y - R) + b(x + d, y + d) + b(x - d, y + d) + b(x + d, y - d) + b(x - d, y - d)) / 8 - b(x, y)) / R; this.hollows.set(R, v); } return v; }
   rise(R: number): number { let v = this.rises.get(R); if (v === undefined) { const k = this.broadLevel(R), z = this.B.read(k, this.X, this.Y); v = 0; for (let i = 0; i < 8; i++) { const a = i * 0.7854; v = Math.max(v, (this.B.read(k, this.X + R * Math.cos(a), this.Y + R * Math.sin(a)) - z) / R); } this.rises.set(R, v); } return v; }

@@ -1,6 +1,7 @@
 import { valueOf } from '../../../names/value';
 import { expect, it } from 'vitest';
 import { STANDS, crown, formOf, leaves, timber, placeOf, speciesOf } from '../../../../../src/engine/simulate/life/tree/form';
+import { CORNER } from '../../../../../src/makers/life/flora/pack';
 import { grow } from '../../../../../src/makers/life/flora/grow';
 import { cover, tree } from '../../../../../src/kinds/life/tree/world';
 import { library } from '../../../../../src/kinds/life/fern/frond';
@@ -17,7 +18,7 @@ function blades(m: Made, see: (a: P, b: P, c: P, lit: number) => void, places = 
   for (let i = 0; i < Math.min(n, places); i++) {
     const o = puts + i * 6, last = w[o + 5]!, size = (last & 0xffff) / 65535 * 4, form = last >>> 16 & 255; if (!size) continue;
     const z = unfold(w[o + 3]!), x = unfold(w[o + 4]!), y: P = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], at = (c: number): P => [0, 1, 2].map(k => f[o + k]! + size * (x[k]! * f[c]! + y[k]! * f[c + 1]! + z[k]! * f[c + 2]!)) as P;
-    for (let t = 0; t < most; t += 3) { const c = [0, 1, 2].map(k => corners + w[lists + form * most + t + k]! * 5); if ((w[c[0]! + 4]! & 255) <= 127) see(at(c[0]!), at(c[1]!), at(c[2]!), last >>> 28 & 15); }
+    for (let t = 0; t < most; t += 3) { const c = [0, 1, 2].map(k => corners + w[lists + form * most + t + k]! * CORNER); if ((w[c[0]! + 4]! & 255) <= 127) see(at(c[0]!), at(c[1]!), at(c[2]!), last >>> 28 & 15); }
   }
 }
 const area = (a: P, b: P, c: P) => { const u = b.map((x, i) => x - a[i]!), v = c.map((x, i) => x - a[i]!); return Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2; };

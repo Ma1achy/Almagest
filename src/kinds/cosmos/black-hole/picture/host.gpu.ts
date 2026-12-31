@@ -6,13 +6,14 @@ import { cameraFocalPx } from '../../../../engine/render/camera/flight/state';
 import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
 import type { Lease } from '../../../../engine/render/gpu/lease.gpu';
 import { compiled, computePipeline, type PipelineFault } from '../../../../engine/render/gpu/pipelines.gpu';
-import { BandClock } from '../../../../engine/render/light/band-clock.gpu';
+import { BandClock, cellsOf, columnsOf, PARTS, workOn, type Round } from '../../../../engine/render/light/band-clock.gpu';
 import { mergeHitGrid, sameSight, type GridSight } from '../../../../engine/render/light/hit-grids';
 import { HEATS, planckRows } from '../../../../engine/render/light/lens/sky/planck-rows';
 import { bandRadiance } from '../../../../engine/render/light/planck-table';
 import { channelsOf, type Channels } from '../../../../engine/render/picture/bands';
-import type { LightScene, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
-import { sight, type Sight } from '../../../../engine/render/picture/projection';
+import type { LightScene, PackedFramePointBatch, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
+import { frameSight, sight, type Sight } from '../../../../engine/render/picture/projection';
+import { skyBend, type SkyBend } from '../../../../core/physics/light/sweep';
 import { paths } from '../../../../core/physics/light/bent-paths';
 import type { Answer } from '../../../../universe/address/faces';
 import { seconds } from '../../../../universe/time/clock';
@@ -23,6 +24,7 @@ import { HEAD, hottest, ROW } from '../disc/rows';
 import { gravityM, makeTables, reachRg, type HoleDisc } from '../index';
 import { hitsCode, marchCode } from './code';
 import type { HoleSpace, SeenHole } from './level';
+import { starsBehind, type HoleAhead } from './stars-behind';
 import { eyeOf, windowOf } from './window';
 
 const HoleRows = new Table('HOLE', { unit: ['r', 'g', 'b', 'ball'], place: ['x', 'y', 'texel', 'km'], used: ['width', 'height', 'ready'] } as const);
@@ -48,7 +50,7 @@ const rgb = ([r, g, b]: Vector3) => ({ r, g, b });
 interface Pipes { readonly march: GPUComputePipeline; readonly hits: GPUComputePipeline }
 interface Made { readonly key: string; readonly tables: DiscTables; readonly rows: GPUBuffer }
 interface Chosen { readonly hole: SeenHole; readonly sight: Sight; readonly centreM: Vector3 }
-interface Job { readonly key: string; readonly sight: GridSight; readonly address: string; readonly strip: Float32Array; readonly wide: number; readonly high: number; readonly paths: Readonly<Record<number, Bound>>; readonly hits: Readonly<Record<number, Bound>>; row: number }
+interface Job { readonly key: string; readonly sight: GridSight; readonly address: string; readonly strip: Float32Array; readonly wide: number; readonly high: number; readonly body: Round; readonly paths: Readonly<Record<number, Bound>>; readonly hits: Readonly<Record<number, Bound>>; cell: number }
 type Bound = GPUBuffer | GPUBindingResource;
 
 export const openHoles = ({ device }: Lease): Promise<Host<FlatFrame>> => Promise.resolve(new HolePicture(device));
@@ -71,6 +73,9 @@ class HolePicture implements Host<FlatFrame> {
   private grid?: { readonly key: string; readonly sight: GridSight; readonly address: string; readonly grid: SurfaceHitGrid };
   private standing?: GridSight;
   private job?: Job;
+  private ahead?: HoleAhead;
+  private bend?: { readonly r: number; readonly sky: SkyBend };
+  private bent = new WeakMap<Float32Array, { readonly key: string; readonly batch: PackedFramePointBatch }>();
   private readonly clock: BandClock;
   private computed?: { readonly key: string; readonly sight: GridSight };
   private reads = 0;
@@ -177,12 +182,15 @@ class HolePicture implements Host<FlatFrame> {
     const key = [made.key, hole.address, hole.moment, points.light.revision].join('/'), axes = [0, 1, 2].flatMap(k => seenFrom.camera(hole.axes.slice(3 * k, 3 * k + 3) as Vector3));
     const sightNow: GridSight = { width, height, focalPx, ways: [...scale(centreM, 1 / len(centreM)), ...axes], distancesM: [len(centreM)] };
     this.standing = sightNow;
+    this.ahead = { wayInCamera: [centreM[0] / len(centreM), centreM[1] / len(centreM), -centreM[2] / len(centreM)], distanceM: len(centreM), distanceRg: r };
     this.drawnRows = 1;
     if (this.computed?.key === key && sameSight(this.computed.sight, sightNow)) { this.job = undefined; return true; }
     if (this.mapping || !this.clock.free) return false;
     const ran = attempt(() => {
-      if (!this.job || this.job.key !== key || !sameSight(this.job.sight, sightNow))
-        this.job = { key, sight: sightNow, address: hole.address, row: 0, ...this.lay(made, chosen, window, channels.value, { width, height, focalPx, r, unitM, fed }) };
+      if (!this.job || this.job.key !== key || !sameSight(this.job.sight, sightNow)) {
+        this.clock.begin();
+        this.job = { key, sight: sightNow, address: hole.address, cell: 0, ...this.lay(made, chosen, window, channels.value, { width, height, focalPx, r, unitM, fed }) };
+      }
       this.advance(this.job, pipes.value);
     }, cause => ({ kind: 'gpu', cause } as const));
     if (!ran.ok) { this.job = undefined; return this.fault(frame, 'A black hole could not be drawn. ' + String(ran.error.cause)); }
@@ -221,17 +229,17 @@ class HolePicture implements Host<FlatFrame> {
     const size = this.filled('Hole hit size', HitRows.write({ size: { width, height, slot: 1 }, wm2: rgb(channels.wm2PerNmgy as Vector3) }), UNIFORM);
     const hits = this.buffer('Hole hits', width * height * HIT_BYTES, STORAGE | GPUBufferUsage.COPY_SRC);
     this.buffer('Hole hits read', width * height * HIT_BYTES, GPUBufferUsage.MAP_READ);
-    return { strip: view, wide, high, hits: { 0: size, 1: hits, 20: place, 21: this.seen.createView() },
+    return { strip: view, wide, high, body: { columnPx: (width / 2 + centreM[0] / -centreM[2] * focalPx - window.x) / texel, rowPx: (height / 2 - centreM[1] / -centreM[2] * focalPx - window.y) / texel, reachPx: reachRg(hole.disc) / r * focalPx / texel }, hits: { 0: size, 1: hits, 20: place, 21: this.seen.createView() },
       paths: { 0: made.rows, 1: this.unread.gas, 2: this.unread.gas, 3: this.unread.sampler, 4: table, 5: swept, 6: this.buffer('Hole strip', view.byteLength, UNIFORM), 7: this.seen.createView(), 10: heats, 11: ages } };
   }
 
   private advance(job: Job, pipes: Pipes): void {
-    const { device, clock } = this, { width, height } = job.sight, all = Math.ceil(job.high / BAND_ROWS), bands = clock.next(all - job.row), ends = job.row + bands >= all;
+    const { device, clock } = this, { width, height } = job.sight, all = Math.ceil(job.high / BAND_ROWS), piece = clock.next(job.cell, all, workOn([job.body], job.wide, BAND_ROWS)), columns = columnsOf(piece, Math.ceil(job.wide / 8)), next = job.cell + cellsOf(piece), ends = next >= all * PARTS;
     const strip = job.strip.slice();
-    new Uint32Array(strip.buffer)[ViewRows.float('step', 'first')] = job.row * BAND_ROWS;
+    new Uint32Array(strip.buffer)[ViewRows.float('step', 'first')] = piece.band * BAND_ROWS | columns.first * 8 << 16;
     device.queue.writeBuffer(this.held.get('Hole strip')!, 0, strip as Float32Array<ArrayBuffer>);
-    clock.send('Black hole', bands, (encoder, stamps) => {
-      this.run(encoder, pipes.march, 'Hole march', job.paths, [Math.ceil(job.wide / 8), bands, 1], stamps);
+    clock.send('Black hole', piece.work, (encoder, stamps) => {
+      this.run(encoder, pipes.march, 'Hole march', job.paths, [columns.count, piece.bands, 1], stamps);
       if (!ends) return;
       this.run(encoder, pipes.hits, 'Hole hits', job.hits, [Math.ceil(width / 8), Math.ceil(height / 8), 1]);
       encoder.copyBufferToBuffer(this.held.get('Hole hits')!, 0, this.held.get('Hole hits read')!, 0, width * height * HIT_BYTES);
@@ -239,7 +247,7 @@ class HolePicture implements Host<FlatFrame> {
       if (clock.runsOn && this.job === job && !this.gone) this.advance(job, pipes);
       else this.wake?.();
     });
-    job.row += bands;
+    job.cell = next;
     if (!ends) return;
     this.job = undefined;
     this.computed = { key: job.key, sight: job.sight };
@@ -267,10 +275,23 @@ class HolePicture implements Host<FlatFrame> {
     }).finally(() => { this.mapping = false; this.wake?.(); }), 'The light of a black hole could not be read back');
   }
 
-  giveLight(_: FlatFrame, scene: LightScene): Answer<void> {
-    const { grid, standing } = this;
-    if (grid && standing && sameSight(grid.sight, standing)) mergeHitGrid(scene, grid.grid, [grid.address]);
+  giveLight({ points }: FlatFrame, scene: LightScene): Answer<void> {
+    const { grid, standing, ahead } = this;
+    if (!grid || !standing || !sameSight(grid.sight, standing)) return succeeded(undefined);
+    mergeHitGrid(scene, grid.grid, [grid.address]);
+    if (points && ahead) this.bendStars(scene, ahead, grid.key, frameSight(points.view));
     return succeeded(undefined);
+  }
+
+  private bendStars(scene: LightScene, ahead: HoleAhead, key: string, sightOf: (frame: number) => Sight): void {
+    if (this.bend?.r !== ahead.distanceRg) this.bend = { r: ahead.distanceRg, sky: skyBend(ahead.distanceRg) };
+    const { sky } = this.bend;
+    scene.framePointBatches.forEach((batch, i) => {
+      const own = key + '/' + batch.count, held = this.bent.get(batch.data);
+      const bent = held?.key === own ? held.batch : starsBehind(batch, ahead, sightOf, sky);
+      if (bent !== held?.batch) this.bent.set(batch.data, { key: own, batch: bent });
+      scene.framePointBatches[i] = bent;
+    });
   }
 
   draw(): boolean { return false; }

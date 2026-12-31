@@ -33,7 +33,7 @@ it('change, undo, redo, changes and universes answer on the bare page, and only 
   const db: ChangeDb = { lane: async () => 1, read: async () => ({ entries: [] }), append: async (_, e) => { await new Promise<void>(done => { release = done; setTimeout(done, 20); }); appended.push(e); }, compact: async () => {}, remove: async () => {} };
   const openFaces = visitFaces();
   const session = {
-    camera: { width: 1, height: 1 }, obs: { universeSeed: 1, shaderDebugMode: 0 }, clock: { now: 40n }, debug: {}, saveOf: () => 0,
+    camera: { width: 1, height: 1 }, obs: { universeSeed: 1, shaderDebugMode: 0 }, clock: { now: 40n }, debug: {}, gpu: { faults: {} }, saveOf: () => 0,
     travel: undefined as unknown, changesMoved() {}, markDirty() {}, keeping: async () => kept,
     faces: async () => openFaces({ seed: 1, how: NONE }, kept.store),
     flat: { answer: { reading: { late: [], eye: { address: null } } }, numbers: { late: 0 }, waiting: false, host: { stats: {} } }, wantsFrame: () => false, uncapped: false,

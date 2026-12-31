@@ -11,7 +11,6 @@ export const bit = (h: number, k: number) => ((h >>> k) & 1023) / 1023;
 export const gradientLength2D = 4.636;
 const N = 256, CX = new Float64Array(N), CY = new Float64Array(N), GX = new Float64Array(N), GY = new Float64Array(N), GZ = new Float64Array(N);
 for (let i = 0; i < N; i++) { const a = i / N * 2 * Math.PI, z = 1 - (2 * i + 1) / N, b = i * 2.399963229728653, r = Math.sqrt(1 - z * z); CX[i] = Math.cos(a) * gradientLength2D; CY[i] = Math.sin(a) * gradientLength2D; GX[i] = r * Math.cos(b) * 5.2423; GY[i] = r * Math.sin(b) * 5.2423; GZ[i] = z * 5.2423; }
-// the word of a corner is a sum, so the next corner along lies one constant on
 const STEP_X = latticeSum(1, 0, 0) | 0, STEP_Y = latticeSum(0, 1, 0) | 0, STEP_Z = latticeSum(0, 0, 1) | 0;
 const cornerOf = (word: number) => latticeFinish(word) & 255;
 export function noise2D(x: number, y: number, s: number): number {

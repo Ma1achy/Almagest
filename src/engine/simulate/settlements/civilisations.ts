@@ -25,16 +25,19 @@ export async function openCivilisations(take: Take, { seed, how }: UniverseAsked
     if (!local.ok) return local;
     const origins = expeditionSites(galaxySeed(seed, catalogue.value), how, wanted.value.atPc, asked.moment);
     const homes = new Map<string, Answer<StarWorldReadings>>([[address, local]]);
-    const polities = new Map<number, Polity>();
+    const polities = new Map<number, Polity>(), notInYet = new Map<string, Answer<never>>();
+    let known = 0;
     for (const origin of origins) {
       for (const starNear of homesNearExpedition(tree.value, origin.at)) {
         if (spaceDistance3Pc(starNear.atPc, wanted.value.atPc) > MOST_REACH_PC) continue;
         const reading = homes.get(starNear.address) ?? await starWorlds(take, galaxy, starNear, asked, seed, false);
         homes.set(starNear.address, reading);
         if (!reading.ok) {
-          if (reading.error.kind === 'nothing-there') continue;
-          return reading;
+          if (reading.error.kind === 'part-not-in-yet') notInYet.set(starNear.address, reading);
+          else if (reading.error.kind !== 'nothing-there') return reading;
+          continue;
         }
+        known++;
         const record = reading.value.native.find(people => people.plan.steps.stars.firstReachedYears !== null && people.originMoment <= origin.born);
         if (!record) continue;
         if (!polities.has(record.peopleSeed)) polities.set(record.peopleSeed, {
@@ -44,7 +47,9 @@ export async function openCivilisations(take: Take, { seed, how }: UniverseAsked
         break;
       }
     }
-    const cost = { beginnings: origins.length, starsAsked: homes.size };
+    const [unknown] = notInYet.values();
+    if (unknown && !known) return unknown;
+    const cost = { beginnings: origins.length, starsAsked: homes.size, ...notInYet.size && { homesNotInYet: notInYet.size } };
     const forces = [...polities.values()];
     const target = { ...wanted.value, worlds: local.value.worlds };
     const claim = starFromPeoples(target, asked.moment, forces, local.value.native, cost);

@@ -1,5 +1,6 @@
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
-import { FIELD_SIDE, coverOf, packCoverShares, packFields, packPaint, pageRelief, setPaint, type TexelFields } from '../../../../../engine/render/ground/relief';
+import { whole } from '../../../../../core/math/det';
+import { FIELD_SIDE, coverOf, packCoverShares, packFields, packPaint, pageRelief, setPaint, toneCode, toneOf, type TexelFields } from '../../../../../engine/render/ground/relief';
 import { listOf, matter, sheet, type Matter, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { PAINT_UM } from '../../../../../makers/land/planet-sites/land/paint';
 import { groundPainting } from '../../../../../makers/land/planet-sites/made/heights';
@@ -9,8 +10,9 @@ import { recordedSite, type SiteMaker } from '../../../../../makers/land/terrain
 import type { TileAt } from '../../../../../universe/address/place-key';
 import { paintSoils, type Patch } from '../ground/patch';
 import { steep } from './index';
+import { soilsSend } from './tone';
 
-interface Fine { height: Float32Array; cover: Uint32Array; fields: TexelFields[] }
+interface Fine { height: Float32Array; cover: Uint32Array; tone: Uint8Array; fields: TexelFields[] }
 // source: OURS, a sixth of a page between two pauses, 10 to 25 ms on the test Mac under load
 const BAND = 12;
 
@@ -18,7 +20,7 @@ function* worldTexels(world: World, { face, level, i, j }: TileAt, middleM: numb
   const texel = texelM(world.radiusM, level), width = STORE + 2, names = listOf(world);
   const x0 = i * CELLS - 2, y0 = j * CELLS - 2;
   const frost = world.minerals?.frost;
-  const height = new Float32Array(2 * STORE * STORE), cover = new Uint32Array(STORE * STORE), fields: TexelFields[] = [];
+  const height = new Float32Array(2 * STORE * STORE), cover = new Uint32Array(STORE * STORE), tone = new Uint8Array(STORE * STORE), fields: TexelFields[] = [], sent = soilsSend(names);
   const soil: Matter = { share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0] };
   for (let first = 0; first < STORE; first += BAND) {
     yield;
@@ -38,13 +40,14 @@ function* worldTexels(world: World, { face, level, i, j }: TileAt, middleM: numb
       const a = x - 2, b = first + y - 2;
       if (a >= 0 && b >= 0 && a <= CELLS && b <= CELLS && !(a & 1 | b & 1)) fields.push({ slopeVariance: page.lost[at]!, wet: soil.wet ?? 0, pebbles: soil.cover[3], water });
       cover[texelAt] = packCoverShares(soil.share);
+      tone[texelAt] = toneCode(cover[texelAt]!, soil.share, sent);
     }
   }
-  return { height, cover, fields };
+  return { height, cover, tone, fields };
 }
 
 // source: OURS, a ring one texel wide around a band of rows gives each its slope
-function* paintedTexels(made: NonNullable<World['made']>, { face, level, i, j }: TileAt, middleM: number): Generator<void, Fine | undefined> {
+function* paintedTexels(made: NonNullable<World['made']>, { face, level, i, j }: TileAt, middleM: number): Generator<void, Omit<Fine, 'tone'> | undefined> {
   const width = STORE + 2, height = new Float32Array(2 * STORE * STORE), cover = new Uint32Array(STORE * STORE), fields: TexelFields[] = [];
   for (let first = 0; first < STORE; first += BAND) {
     yield;
@@ -66,7 +69,6 @@ const NARROW = 1 / 16;
 // source: OURS, the corners of the page's own squares, which the pages beside it read alike
 const APART = CELLS / 4, ACROSS = CELLS / APART + 1;
 
-/** The variance of the slopes that a texel of a design holds and its sheet cannot draw, by the law of its ground: the slope of a narrow spot less the slope drawn there. */
 function lostSlopes(ground: SiteMaker, radiusM: number, { face, level, i, j }: TileAt): Float64Array {
   const texel = texelM(radiusM, level), bed = ground.bed ?? ground.height, within = ground.within ?? ((x, y, fp) => bed(x, y, fp));
   const wide = ACROSS + 2, raw = new Float64Array(wide * wide), lost = new Float64Array(ACROSS * ACROSS);
@@ -78,15 +80,13 @@ function lostSlopes(ground: SiteMaker, radiusM: number, { face, level, i, j }: T
   };
   for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) {
     const X = (x - 1) * APART, Y = (y - 1) * APART, narrow = slope(X, Y, NARROW), drawn = slope(X, Y, 1);
-    raw[y * wide + x] = Math.min(1, (narrow[0] - drawn[0]) ** 2 + (narrow[1] - drawn[1]) ** 2);
+    raw[y * wide + x] = Math.min(1, whole(narrow[0] - drawn[0], 2) + whole(narrow[1] - drawn[1], 2));
   }
-  // one spot tells little of a variance, so each corner takes those round it too
   for (let y = 0; y < ACROSS; y++) for (let x = 0; x < ACROSS; x++) for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++)
     lost[y * ACROSS + x]! += (2 - Math.abs(a - 1)) * (2 - Math.abs(b - 1)) / 16 * raw[(y + b) * wide + x + a]!;
   return lost;
 }
 
-/** The value at (x, y) of a square of corners, over the two triangles that the page draws between them. */
 function between(corners: ArrayLike<number>, across: number, x: number, y: number) {
   const a = Math.min(Math.floor(x), across - 2), b = Math.min(Math.floor(y), across - 2), u = x - a, v = y - b, o = b * across + a;
   return u + v <= 1 ? (1 - u - v) * corners[o]! + u * corners[o + 1]! + v * corners[o + across]!
@@ -98,15 +98,22 @@ export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Pa
   const design = siteOf(world.made);
   const ground = design && recordedSite(design.site, PAINT_UM);
   const middleM = (patch.lowM + patch.highM) / 2;
+  if (!world.made) {
+    const { height, cover, tone, fields } = yield* worldTexels(world, tile, middleM);
+    const relief = patch.relief = pageRelief({ height }, side, texelM(world.radiusM, level));
+    fields.forEach((field, n) => packFields(relief, n % FIELD_SIDE, Math.floor(n / FIELD_SIDE), field));
+    coverOf(patch.relief).set(cover);
+    toneOf(patch.relief).set(tone);
+    return patch;
+  }
   const { soils } = ground ?? {}, exposed = soils?.exposed;
-  const texels = !world.made ? yield* worldTexels(world, tile, middleM)
-    : !soils && !world.edits?.length && !world.skins?.length ? yield* paintedTexels(world.made, tile, middleM) : undefined;
+  const texels = !soils && !world.edits?.length && !world.skins?.length ? yield* paintedTexels(world.made, tile, middleM) : undefined;
   let relief: Float32Array;
   const wet = new Float32Array(STORE * STORE);
   if (texels) {
     relief = patch.relief = pageRelief(texels, side, texelM(world.radiusM, level));
-    if (world.made) { setPaint(relief, texels.cover); patch.painted = true; }
-    else coverOf(relief).set(texels.cover);
+    setPaint(relief, texels.cover);
+    patch.painted = true;
     if (!ground) {
       texels.fields.forEach((field, n) => packFields(relief, n % FIELD_SIDE, Math.floor(n / FIELD_SIDE), field));
       return patch;

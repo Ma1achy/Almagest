@@ -65,6 +65,11 @@ export function shaderUses(files, nodes) {
       for (const entry of stages.get(text) ?? []) {
         if (!modules.length || modules.some(mod => scope.get(mod).has(entry.file))) work.push([entry, node.who, file]);
       }
+      const only = names.get(text);
+      if (only?.length === 1 && /[a-z][A-Z]|_/.test(text)) {
+        const { symbol } = definitions.get(only[0]).get(text);
+        if (symbol.kind === 'function') work.push([symbol, node.who, file]);
+      }
       if (!text.includes('(')) continue;
       const body = text.replace(/\/\*[^]*?\*\/|\/\/[^\n]*/g, '');
       if (/\b(?:fn\s+\w+|texture\w+\s*\()/.test(body)) {

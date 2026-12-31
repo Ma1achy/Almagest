@@ -10,11 +10,12 @@ import { NONE, type Common } from '../../../universe/common';
 import type { FlatScene, FlatSpace } from '../debug-picture/scene';
 import type { WebSelection } from '../level/web';
 import { FloatArena } from '../picture/arena';
-import { FRAME_POINT_WORDS, WEB_POINT_FLAG, type WebLightUpdate } from '../picture/contract';
+import { WEB_POINT_FLAG, type WebLightUpdate } from '../picture/contract';
 import type { LuminousSpace } from '../volume/scene/radiance';
 import { mpcToMetres } from '../../simulate/web/entries';
 import { webSamples, type WebSample } from './light';
 import type { WebSea } from './sea';
+import { WebSlots, type PointBlock } from './slots';
 import { WEB_BAND_STEPS, webForm, type WebBands } from './spectrum';
 import type { WebTree } from './tree';
 
@@ -24,22 +25,18 @@ function* unopened(samples: Iterable<WebSample>, open: ReadonlySet<string>) {
 
 export const webLightOf = (scene: FlatScene) => scene.webLight;
 
-const TABLE_WORD = 6;
-
-interface PointBlock { key: string; rows: Float32Array<ArrayBuffer>; general: number }
+interface KeyedBlock extends PointBlock { readonly key: string }
 
 export class WebEmission {
-  private readonly points = new FloatArena();
+  private readonly slots = new WebSlots();
   private table?: WebBands;
   private asked?: { key: string; promise: Promise<Answer<WebBands>>; answer?: Answer<WebBands> };
   constructor(private readonly crew?: { jobs: Pick<Jobs, 'request'>; wake(): void }) {}
   private bandsKey?: string;
   private geometryKey?: string;
-  private readonly blocks = new WeakMap<object, PointBlock>();
+  private readonly blocks = new WeakMap<object, KeyedBlock>();
   private readonly identities = new WeakMap<object, number>();
   private nextIdentity = 0;
-  private previous = new Float32Array(0);
-  private generalCandidates = 0;
   private revision = 0;
   private delivered = false;
 
@@ -51,7 +48,7 @@ export class WebEmission {
     return id;
   }
 
-  private block(part: object | undefined, key: string, fill: (out: FloatArena) => number): PointBlock {
+  private block(part: object | undefined, key: string, fill: (out: FloatArena) => number): KeyedBlock {
     const had = part && this.blocks.get(part);
     if (had?.key === key) return had;
     const points = new FloatArena(), general = fill(points);
@@ -63,7 +60,7 @@ export class WebEmission {
   clear() {
     if (!this.delivered) return undefined;
     this.delivered = false;
-    this.previous = new Float32Array(0);
+    this.slots.clear();
     return null;
   }
 
@@ -124,38 +121,22 @@ export class WebEmission {
       }
       return general;
     };
-    const points = this.points;
-    points.reset();
-    let generalCandidates = 0;
-    const add = ({ rows, general }: PointBlock) => {
-      const start = points.length;
-      points.pushSlice(rows);
-      for (let at = start; at < points.length; at += FRAME_POINT_WORDS) points.u32[at + TABLE_WORD] = bandRows + at / 4;
-      generalCandidates += general;
-    };
+    const blocks: PointBlock[] = [];
     const placing = JSON.stringify([frame, unitM, tree.originCell, limitM]);
     const openKey = placing + [...open].join();
     for (const cell of chosen.chosenCells) {
-      add(this.block(cell, openKey, encode(unopened(webSamples(tree, [cell]), open))));
+      blocks.push(this.block(cell, openKey, encode(unopened(webSamples(tree, [cell]), open))));
     }
     if (sea) for (const { tile, octants } of chosen.seaCells ?? []) {
       const key = placing + this.identity(sea.standPopulation(tile.level));
-      for (const octant of octants) add(this.block(tile.samples[octant], key, encode(sea.standSamples(tile, octant))));
+      for (const octant of octants) blocks.push(this.block(tile.samples[octant], key, encode(sea.standSamples(tile, octant))));
     }
-    const current = points.u32.subarray(0, points.length);
-    const before = new Uint32Array(this.previous.buffer);
-    let changed = !this.delivered || current.length !== before.length;
-    for (let i = 0; !changed && i < current.length; i++) changed = current[i] !== before[i];
-    if (!changed && !bandsChanged) return succeeded(undefined);
-    if (changed) {
-      this.previous = points.f32.slice(0, points.length);
-      this.generalCandidates = generalCandidates;
-    }
-    const rows = changed ? this.previous.slice() : undefined;
+    const news = this.slots.take(blocks, bandRows, !this.delivered);
+    if (!news && !bandsChanged) return succeeded(undefined);
     this.delivered = true;
     return succeeded({
-      revision: ++this.revision, generalCandidates: this.generalCandidates,
-      ...rows && { rows, count: rows.length / FRAME_POINT_WORDS },
+      revision: ++this.revision, generalCandidates: blocks.reduce((sum, { general }) => sum + general, 0),
+      ...news && { ...news, count: this.slots.count },
       ...bandsChanged && { bands: { rows: table.rows.slice(), limitM: table.limitM } },
     });
   }
