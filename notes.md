@@ -2,7 +2,53 @@
 
 Code: `cloud/look-skies`. Pairs hold ORIGINAL left, NEW right, and only pictures of the engine's own page count.
 
-## No pairs yet
+## Where this stands after the merge of 7155e248
+
+**Still no pair.** The page has now drawn ground here (Mars, 480x270), with a black sky over it, and then the graphics process ran out of memory. No picture of a sky has been drawn.
+
+### Why another machine sees 1.45 GB and this one 13
+
+The browser on this machine compiles WebGPU with SwiftShader's Subzero, its compiler for x86. On ARM, SwiftShader uses LLVM. That is the likely reason for the difference; it has not been tried on both. Subzero writes many branches for each read of a store, and its memory grows much faster than the program.
+
+All on 16 GB, each alone in the browser. "Died" is the 13.4 GB at which the system ends it.
+
+| Program | Before | Now |
+|---|---|---|
+| rings | | 6 s, 0.5 GB |
+| air without clouds | not done when stopped at 80 s and at some 130 s | 210 s, 1.9 GB, after the head of the air is read once along a ray (1 030 reads in the text, now 680) |
+| air with clouds | died after 170 s | died after 182 s with the air's part mended (1 557 reads) |
+| air with clouds, the clouds' fixed rows read once too | | tried on the text only, not in the source: died after 337 s (1 101 reads) |
+
+### What stops every place with ground: `Ground soil shading grains`
+
+| Ground program, built and drawn once by itself | Result |
+|---|---|
+| distant soil | 1 s, 0.5 GB |
+| soil shading layered | 6 s, 0.7 GB |
+| soil shading crystal | 9 s, 0.7 GB |
+| **soil shading grains** | not done after 260 s, 5.9 GB and rising |
+| grains without `mat_grains` | 5 s, 0.6 GB |
+| grains with one copy of `mat_grains` instead of two (`recipeSun` blanked) | died at 13.4 GB |
+| stones layered, crystal, grains | 2 s, 2 s, 18 s, about 0.5 GB |
+
+Leaving out any one helper of `mat_grains` did not let it finish within 45 s. Its long loop over the sizes of grain holds everything at once. **Needed from whoever owns the ground**: that loop cut into parts that do not live together.
+
+The page asks for its sky only after this, so the smaller air program could not be shown on the page.
+
+### Mended on the way
+
+- The head of an air and of its near level is read once along a ray. All seven comparisons with the original's core pass.
+- The way to the ground, its slope and the ways to the stars share one loop, so the programs of loose stones are 56% of what they were. 35 test drawings were the same in every bit. This did **not** turn out to be what stops the page.
+
+### Views added, not drawn yet
+
+- `land-sky-mars`: sky-light's `mars`, Sun 3 degrees up, 60 degrees across, aim 5.2 degrees up. It stands at `mars-ground`, not on the original's hills.
+- `land-earth-low-sun`: planet-air-2's `earth-low-sun`, Sun 9 degrees up, 62 degrees across. It stands at `world-coast`, some 300 m up; the original stood at 45 m.
+- Ridge fog, valley fog, rain with its bow, night and ice halos need the clouds' program, which does not build here. Not started.
+
+## Before that merge
+
+### Runs of the page
 
 The page has not finished a picture of a sky on this machine, so nothing here claims that a view holds beside its original.
 
