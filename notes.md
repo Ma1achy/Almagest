@@ -19,7 +19,20 @@ Worse, largest first:
 5. No clouds and no swell from afar; the original has both.
 6. No sparkle of the sun on the left, only a pale patch.
 
-No other water view has finished a picture on this machine. `water-column`, `reef-garden-2m` and `basalt-shore` were asked for first: the first has no address that is found, the last no place on its world, and the reef has not been drawn yet.
+### [column-coast](pairs/column-coast.jpg), 480x270 enlarged. **Failed. Nothing like the original yet.**
+
+Drawn by the page in 28 minutes, stopped by hand with about half of the pixels done, with the water of commit fc96c28f. It stands here for `basalt-shore`, which has no place on its world.
+
+Right: clear shallow water, green over the ledges below, glint of a low star to the right, ground seen bent through the waves.
+
+Worse, largest first:
+
+1. The basalt columns of the foreground are missing. Only the far ones on the skyline stand. Cause not yet known.
+2. A dark green sheet lies over the land on the left: water where the original has dry rock. It may come from the first fault.
+3. Low, warm, dim light where the original has a clear blue day.
+4. The glint is a woven pattern; the waves lie in too regular rows.
+
+No other water view has given a picture on this machine. `water-column`, `reef-garden-2m` and `basalt-shore` were asked for first: the first has no address that is found, the last no place on its world, and the reef has not been drawn yet.
 
 ## Runs that failed
 
