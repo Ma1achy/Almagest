@@ -18,6 +18,7 @@ import { recipeKey } from '../matter/layers';
 import { layoutsOf, rowValues } from './layouts';
 import { copyRungs, type CopyRung } from './copies';
 import { cornersOf, errorsOf, factsOf, inputOf, levelAt, levelsOf, type FormLevels, type MeshFacts } from './levels';
+import { standing } from './mist/rows';
 import { SolidSender, type SolidItem, type SolidLevel } from './scene';
 
 // source: OURS, the same allowance as LIMITS in session/selection.ts
@@ -249,7 +250,8 @@ export class SolidGather {
       }
       from += group.count;
     }
-    return { key: entry.key, frame: item.place.frame, at: offset, radiusM: reachM, words, placed };
+    const bodies = standing(kind.mist?.(item.data) ?? []);
+    return { key: entry.key, frame: item.place.frame, at: offset, radiusM: reachM, words, placed, ...bodies.length && { mist: { axes: own, size, bodies } } };
   }
 }
 

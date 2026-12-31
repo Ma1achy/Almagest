@@ -23,7 +23,10 @@ import { ProgramPipes, SAMPLES, type DrawnCode, type Stage } from './pipes.gpu';
 import { makeShade, shadeDepth, type StandingShade } from './shade/binding.gpu';
 import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
 import { ThingHits } from './hits/pass.gpu';
+import { MistPass, type MistSeen } from './mist/pass.gpu';
+import { mistRows } from './mist/rows';
 import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
+import type { SolidItem } from './scene';
 import { ThingStore, type LaidForms } from './store.gpu';
 
 type Fault = StoreFault | CrowdFault | AnswerFault;
@@ -51,13 +54,14 @@ interface Prepared {
   readonly shade: boolean;
   readonly bands: NonNullable<FlatFrame['points']>['light']['bands'];
   readonly groups: readonly GPUBindGroup[];
+  readonly mist?: MistSeen;
 }
 
 export async function openThings(lease: Lease, lightAt: LightAt, codeOf: DrawnCode): Promise<Host<FlatFrame>> {
   const { device } = lease;
   const store = ThingStore.open(device);
   const opened = store.ok ? await openCrowdPipeline(device, navigator.gpu.getPreferredCanvasFormat(), { store: store.value.store }) : store;
-  return new ThingHost(device, lightAt, codeOf, await ThingHits.open(device), opened.ok && store.ok ? succeeded({ store: store.value, crowd: opened.value }) : failed(opened.ok ? { kind: 'invalid-crowd', says: 'Open the store before the crowd' } : opened.error));
+  return new ThingHost(device, lightAt, codeOf, await ThingHits.open(device), await MistPass.open(device), opened.ok && store.ok ? succeeded({ store: store.value, crowd: opened.value }) : failed(opened.ok ? { kind: 'invalid-crowd', says: 'Open the store before the crowd' } : opened.error));
 }
 
 class ThingHost implements Host<FlatFrame> {
@@ -82,7 +86,7 @@ class ThingHost implements Host<FlatFrame> {
   draws = 0;
   private drawsWaiting = false;
 
-  constructor(private readonly device: GPUDevice, private readonly daylightOf: LightAt, codeOf: DrawnCode, private readonly hits: ThingHits, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
+  constructor(private readonly device: GPUDevice, private readonly daylightOf: LightAt, codeOf: DrawnCode, private readonly hits: ThingHits, private readonly mist: MistPass, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
     this.pipes = new ProgramPipes(device, navigator.gpu.getPreferredCanvasFormat(), codeOf);
     this.standing = makeShade(device, TEXELS);
     this.noDepth = shadeDepth(device, 1);
@@ -99,7 +103,7 @@ class ThingHost implements Host<FlatFrame> {
     let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + 4 * TEXELS * TEXELS * HALF_M.length;
     if (this.ready.ok) bytes += this.ready.value.store.store.allocatedGpuBytes;
     for (const eye of this.eyes) bytes += eye.bytes;
-    return bytes + this.hits.bytes + (this.seen ? (8 * SAMPLES + 4) * this.seen.one.width * this.seen.one.height : 0);
+    return bytes + this.hits.bytes + this.mist.bytes + (this.seen ? (8 * SAMPLES + 4) * this.seen.one.width * this.seen.one.height : 0);
   }
 
   private picture(width: number, height: number) {
@@ -163,7 +167,7 @@ class ThingHost implements Host<FlatFrame> {
     }
     const laid = attempt(() => this.lay(frame, forms, crowds, sky, sun, store, solids.view.leastPx), (cause): CrowdFault => ({ kind: 'crowd-device', label: 'Things', cause }));
     if (!laid.ok) return this.tell(frame, laid.error);
-    this.prepared = { forms, crowds, shade: !!sun, bands: points.light.bands, groups: laid.value };
+    this.prepared = { forms, crowds, shade: !!sun, bands: points.light.bands, groups: laid.value, mist: sun && this.mistOf(frame, crowd.items, sun) };
     const resident = forms.archetypes.flatMap(form => form.lods.map(level => Number(level.resident))).join('');
     this.surfaceRevision = [solids.version, reading.eye.time, crowd.count, resident, this.pipes.waiting, ...sky.keys()].join('/');
     this.drawnRows = crowd.count;
@@ -206,7 +210,14 @@ class ThingHost implements Host<FlatFrame> {
     const [id] = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0] ?? [];
     if (id === undefined) return;
     const row = spaces.get(id)!, { view } = points!, metres = view.rows.floats[row * view.rows.stride + 15]!, eyeM = scale(view.eye(row) as Vector3, metres);
-    return { squares: sunSquares(eyeM, sub(sky.get(id)!.lamps[0]!.disc.positionM as Vector3, eyeM)), row, metres };
+    return { id, squares: sunSquares(eyeM, sub(sky.get(id)!.lamps[0]!.disc.positionM as Vector3, eyeM)), row, metres };
+  }
+
+  private mistOf({ points }: FlatFrame, items: readonly SolidItem[], { id, row, metres, squares }: NonNullable<ReturnType<ThingHost['sunOf']>>): MistSeen | undefined {
+    const bodies = items.flatMap(({ frame, at, mist }) => mist && frame === id ? [{ at, mist }] : []);
+    if (!bodies.length) return;
+    const { view } = points!, { floats, stride } = view.rows;
+    return { rows: mistRows(bodies, view.eye(row) as Vector3, metres), view: floats.subarray(row * stride, (row + 1) * stride), frame: row, body: this.lightOf(id), eyeM: squares.eyeM, shade: this.standing, sunlight: this.sunlight! };
   }
 
   private buffer(old: GPUBuffer | undefined, label: string, size: number, usage: GPUBufferUsageFlags): GPUBuffer {
@@ -271,7 +282,8 @@ class ThingHost implements Host<FlatFrame> {
     if (!this.prepared) return succeeded(undefined);
     this.draws = 0;
     if (!this.paintable(frame)) return succeeded(undefined);
-    return this.hits.encode(step, preserve, this.prepared.bands, pass => this.draws = this.paint(pass, frame, 0, 'hit'));
+    const { bands, mist } = this.prepared, sent = this.hits.encode(step, preserve, bands, pass => this.draws = this.paint(pass, frame, 0, 'hit'));
+    return sent.ok && mist && (preserve || this.draws) ? this.mist.encode(step, bands, mist) : sent;
   }
 
   beforePass(encoder: GPUCommandEncoder, frame: FlatFrame): void {
@@ -347,6 +359,7 @@ class ThingHost implements Host<FlatFrame> {
     this.standing.depth.destroy();
     for (const old of Object.values(this.seen ?? {})) old.destroy();
     this.hits.destroy();
+    this.mist.destroy();
     this.noDepth.destroy();
   }
 }

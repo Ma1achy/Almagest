@@ -1,5 +1,6 @@
 import type { MaterialRow } from '../../../core/physics/matter/types';
 import type { Vector3 } from '../../../core/math/vec';
+import type { PlacedMist } from './mist/rows';
 import type { Made } from '../../../makers/shared/records/things';
 
 export interface SolidProgram { readonly id: string; readonly source: string }
@@ -11,6 +12,7 @@ export interface SolidItem {
   readonly radiusM: number;
   readonly words: Uint32Array<ArrayBuffer>;
   readonly placed: Float32Array<ArrayBuffer>;
+  readonly mist?: PlacedMist;
 }
 export interface SolidLevel {
   readonly level: number;
