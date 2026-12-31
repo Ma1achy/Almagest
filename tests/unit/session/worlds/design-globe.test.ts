@@ -10,6 +10,7 @@ import { giantHost, giantPart, type GiantSpace } from '../../../../src/kinds/lan
 import { giantWorld } from '../../../../src/kinds/land/planet/giants/globe/world';
 import { designNamed } from '../../../../src/session/worlds/design';
 import { valueOf } from '../../names/value';
+import { mayName } from '../../../../src/session/plug/worlds';
 
 it('sets Jupiter in the sky of Europa through the world of the page, by the sun of the scene, and says what it waits for', async () => {
   const { scene } = designNamed('kind-w-europa-ridges')!, giant = scene.spheres.find(({ id }) => id === 'behind')!, moon = scene.spheres.find(({ id }) => id === 'world')!;
@@ -19,7 +20,9 @@ it('sets Jupiter in the sky of Europa through the world of the page, by the sun 
   const draw = () => {
     const out = new FlatScene();
     world.begin!(request);
-    const level = world.levels({ request, camera: undefined as never, bodies: scene })['giant-globes']!;
+    const levels = world.levels({ request, camera: undefined as never, bodies: scene });
+    expect(Object.keys(levels).filter(name => !mayName('giants', name))).toEqual([]);
+    const level = levels['giants/globes']!;
     expect([...level.here(body(moon) as never, eye)]).toEqual([]);
     for (const cell of level.here(body(giant) as never, eye)) level.flat(cell, eye, out, 95, 0);
     return out;
