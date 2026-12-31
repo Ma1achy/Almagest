@@ -31,8 +31,8 @@ it('sharpens one sky step by step and leaves the last standing while the next is
   const beside = { up: east, ahead: east, set: 0 };
   expect(skies.need(address, moment, beside, 100)).toEqual(succeeded({ ...here, sharp: SHARPNESS.length - 1 }));
   await woken();
-  expect(skies.need(address, moment, beside, 100)).toEqual(succeeded({ ...beside, sharp: 0 }));
-  expect(sent.map(({ seen }) => seen.sharp)).toEqual([0, 1, 2, 0, 1]);
+  expect(skies.need(address, moment, beside, 100)).toEqual(succeeded({ ...beside, sharp: 1 }));
+  expect(sent.map(({ seen }) => seen.sharp)).toEqual([0, 1, 2, 1, 2]);
 });
 
 it('keeps a refusal and does not ask again until something has moved', async () => {

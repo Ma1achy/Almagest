@@ -5,7 +5,7 @@ import { CLOCK_WORD, readStrips, STRIP_MAX, stripsReach, advanceMixerTime } from
 import { addTail, resetTailFdn } from './tail.hot';
 import { CROSSFADE_MAX, MAX_VOICES, type SoundMixer } from './state';
 
-export { makeMixer, MAX_SOURCES, MAX_VOICES, type SoundMixer } from './state';
+export { makeMixer, MAX_SOURCES } from './state';
 export { applyPackedScene, setMixerExposure, setMixerOutput, turnMixerHead } from './voices';
 
 export function resetMixer(mixer: SoundMixer): void {

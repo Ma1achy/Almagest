@@ -9,7 +9,7 @@ import { sayFault } from '../../../../universe/address/faces';
 import { placeKey } from '../../../../universe/address/place-key';
 import type { Atmosphere } from '../columns/levels';
 import type { skiesAhead } from './ahead';
-import { looksAhead, setAt } from './plan';
+import { looksAhead, ROOMY_BYTES, setAt } from './plan';
 
 // source: OURS, the middle of the pages follows the eye in steps of a thirtieth of the finest page's half width, and turns with it in steps of 30 degrees
 const LEAST_STEP_M = 2000, STEP_OF_HEIGHT = 0.1, BEARINGS = 12;
@@ -35,7 +35,7 @@ function bearing(eye: Eye, own: Frame, up: Vector3): Vector3 {
   return unit(add(scale(north, Math.cos(angle)), east, Math.sin(angle)));
 }
 
-export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string, object>, tell: (message: string) => void): WorldLevel<Atmosphere, Atmosphere> {
+export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string, object>, tell: (message: string) => void, volumeBytes = 0): WorldLevel<Atmosphere, Atmosphere> {
   return {
     here: atmosphere => [{ ...atmosphere, address: atmosphere.address + ' sky' }],
     size({ own, radiusM }, eye) {
@@ -45,7 +45,7 @@ export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string
     flat({ address, place, own, radiusM }, eye, out, radiusPx) {
       const eyeM = convert(eye.at, own).offset, heightM = Math.max(0, len(eyeM) - radiusM), set = setAt(heightM / 1000);
       const up = snapped(eyeM, radiusM, heightM), ahead = looksAhead(set) ? bearing(eye, own, up) : up;
-      const sky = skies.need(placeKey(place), eye.time, { up, ahead, set }, radiusPx);
+      const sky = skies.need(placeKey(place), eye.time, { up, ahead, set, ...volumeBytes >= ROOMY_BYTES && { roomy: true } }, radiusPx);
       if (!sky) return;
       if (!sky.ok) return tell(sayFault(sky.error));
       if (!sky.value) return;

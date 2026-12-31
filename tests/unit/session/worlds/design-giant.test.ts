@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
-import { dot, scale, sub, unit } from '../../../../src/core/math/vec';
+import { dot, sub, unit } from '../../../../src/core/math/vec';
 import { failed, succeeded } from '../../../../src/core/result';
-import { visibleBands } from '../../../../src/core/physics/matter/substances/paint';
 import { overDesign } from '../../../../src/makers/shared/light/sources/design';
 import { designNamed } from '../../../../src/session/worlds/design';
 import { giantClouds, giantOf, giantWeather } from '../../../../src/session/worlds/design/giant';
@@ -24,25 +23,17 @@ it('shows Jupiter behind Europa as large and as far as it stands there', () => {
   expect(Math.asin(giant.radiusM / farM)).toBeCloseTo(0.10297, 5);
 });
 
-it('gives the planet behind Europa the weather and lit clouds of a giant', async () => {
+it('gives the planet behind Europa the weather of a giant, and no clouds in boxes', async () => {
   expect(giant.planet?.giant).toBe(true);
   const weather = giantWeather(asked, design, 'behind');
   if (!weather.ok) throw new Error(JSON.stringify(weather.error));
   const clouds = await giantClouds(asked, design, 'behind', take as never);
   if (!clouds.ok) throw new Error(JSON.stringify(clouds.error));
   const sun = scene.spheres.find(s => s.temperatureK > 0)!, toSun = unit(sub(sun.position, giant.position)), world = scene.spheres.find(s => s.land)!;
-  const toEye = unit(sub(world.position, giant.position));
-  const read = (direction: typeof toSun) => {
-    const edgeM = 4e6, middleM = scale(direction, giant.radiusM + 46_000), eyeM = scale(toEye, 3e8);
-    const leastM = middleM.map(v => v - edgeM / 2) as typeof toSun, mostM = middleM.map(v => v + edgeM / 2) as typeof toSun;
-    const made = clouds.value.volume!({ leastM, mostM, radiusM: giant.radiusM, giant: true }, eyeM, visibleBands, edgeM / 16);
-    if (!made.ok) throw new Error(JSON.stringify(made.error));
-    return { clouds: made.value?.maxExtinctionPerM ?? 0, suns: made.value?.lamps.length ?? 0 };
-  };
-  const day = read(toSun), night = read(scale(toSun, -1) as typeof toSun);
-  console.log({ day, night, litShare: (1 + dot(toSun, toEye)) / 2 });
-  expect(day.clouds).toBeGreaterThan(0);
-  expect(day.suns).toBe(1);
-  expect(night.clouds).toBeGreaterThan(0);
-  expect(night.suns).toBe(0);
+  const column = clouds.value.column({ direction: toSun, cellM: 1e5 });
+  if (!column.ok) throw new Error(JSON.stringify(column.error));
+  expect(column.value.topM).toBeGreaterThan(0);
+  expect(dot(toSun, unit(sub(world.position, giant.position)))).toBeGreaterThan(-1);
+  expect(clouds.value.volume).toBeUndefined();
+  expect(clouds.value.sky).toBeUndefined();
 });

@@ -13,7 +13,6 @@ import type { Particles } from '../../../makers/shared/particles/gives';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { placeKey, touches } from '../../../universe/address/place-key';
 import { hasWorkers, work } from '../../../engine/run/jobs/index';
-import { cloudsOfGiantShow } from '../planet/giants/globe/near';
 import { bricksAhead } from './columns/ahead';
 import { cloudLevels, type Atmosphere, type Volume } from './columns/levels';
 import { skiesAhead } from './sky/ahead';
@@ -109,7 +108,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           }
           const { own, place, sphere } = body;
           if (!own || !place || body.ring || sphere.albedo === undefined) return;
-          if (sphere.planet?.giant && !outlines && !cloudsOfGiantShow(sphere.radiusM, body.distanceM, eye.focalPx)) return;
+          if (sphere.planet?.giant && !outlines) return;
           const address = placeKey(place);
           let entry = pending.get(address);
           if (!entry) {
@@ -131,7 +130,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
         },
         size: ({ body }) => ({ distanceM: body.distanceM, radiusM: body.sphere.radiusM, errorM: 0 }),
         children: () => [],
-        attached: ({ atmosphere }) => !atmosphere ? [] : [skies && !outlines && atmosphere.clouds.sky ? 'cloud-volumes/sky' : 'cloud-volumes/cells'],
+        attached: ({ atmosphere }) => !atmosphere ? [] : outlines || atmosphere.clouds.volume ? ['cloud-volumes/cells'] : skies && atmosphere.clouds.sky ? ['cloud-volumes/sky'] : [],
         flat({ address, body, particles, contact }, eye, out) {
           if (!particles) return;
           const reading = nearby(body, particles, eye, out, writer, tell, contact);
@@ -144,7 +143,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
         here: (parent, eye) => 'body' in parent ? parent.atmosphere ? cells.here(parent.atmosphere, eye) : [] : cells.here(parent, eye),
       };
       if (!skies) return { 'cloud-volumes': bodies, 'cloud-volumes/cells': layer };
-      const whole = skyLevel(skies, drawn, tell);
+      const whole = skyLevel(skies, drawn, tell, request.volumeBytes);
       const over: WorldLevel<Atmosphere, DatedBody> = { ...whole, here: (parent, eye) => parent.atmosphere ? whole.here(parent.atmosphere, eye) : [] };
       return { 'cloud-volumes': bodies, 'cloud-volumes/cells': layer, 'cloud-volumes/sky': over };
     },

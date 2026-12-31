@@ -13,55 +13,14 @@ import { ensureSurfaceHitGrid } from './grid';
 import { project } from '../core';
 import { clusterComptonY, type ClusterHalo } from '../web/map';
 import { opacity } from './far';
-import {
-  foregroundEmissionUk,
-  MILKY_WAY_FOREGROUND_RECORD,
-  wideScaleColour,
-  type ForegroundColumns,
-  type GalacticForegroundRecord,
-} from './foreground';
-import {
-  defaultClusterShadowMap,
-  makeLicGrain,
-  renderFirstLightSheet,
-  type FirstLightSheetRecord,
-} from './sheet';
-import {
-  packSlabParams,
-  packSlabTables,
-  type PackedSlabInputs,
-  type SlabPackOptions,
-} from './slab';
-import {
-  channelRadianceTable,
-  cmbRadianceWm2Sr,
-  LAYER,
-  mapShare,
-  MOTION,
-  motionWay,
-  PATCH,
-  PATCH_STEP,
-  polarise,
-  sampleRadianceTable,
-  T0,
-  type ChannelRadianceTable,
-} from './sky';
+import { defaultClusterShadowMap, renderFirstLightSheet } from './sheet';
+import { packSlabParams } from './slab';
+import { channelRadianceTable, cmbRadianceWm2Sr, LAYER, mapShare, MOTION, motionWay, PATCH, polarise, sampleRadianceTable, T0, type ChannelRadianceTable } from './sky';
 
 export {
   defaultClusterShadowMap,
-  foregroundEmissionUk,
-  makeLicGrain,
-  MILKY_WAY_FOREGROUND_RECORD,
   packSlabParams,
-  packSlabTables,
-  PATCH_STEP,
   renderFirstLightSheet,
-  wideScaleColour,
-  type FirstLightSheetRecord,
-  type ForegroundColumns,
-  type GalacticForegroundRecord,
-  type PackedSlabInputs,
-  type SlabPackOptions,
 };
 
 export interface FirstLightWallRecord {

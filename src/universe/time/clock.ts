@@ -36,7 +36,17 @@ export const tickPart = (t: Moment) => Number(t & 0xfffffffn) / det.two(28);
 
 export type Rate = bigint;
 const TURN = 160, MASK = (1n << 160n) - 1n;
+const RATES_HELD = 4096;
+const rates = new Map<number, Rate>();
 export function rate(periodS: number): Rate {
+  const held = rates.get(periodS);
+  if (held !== undefined) return held;
+  const made = rateOf(periodS);
+  if (rates.size >= RATES_HELD) rates.clear();
+  rates.set(periodS, made);
+  return made;
+}
+function rateOf(periodS: number): Rate {
   if (periodS === Infinity) return 0n;
   const [m, e] = whole(Math.abs(periodS));
   if (m === 0n) broken('A period of nothing', RangeError);

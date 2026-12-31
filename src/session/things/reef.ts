@@ -17,7 +17,7 @@ import { seaLife } from '../../kinds/life/sea-life/world';
 import { readHabitatFromFaces, type SeaHabitat } from '../../makers/life/reef/habitat';
 import { occupants } from '../../makers/life/reef/occupants';
 import { isReef } from '../../makers/life/alien-seas/places';
-import { type Colonies, reefPlace, type ReefPlace } from '../../makers/life/reef/places';
+import { type Colonies, reefPlaceLight, type ReefPlace } from '../../makers/life/reef/places';
 import { KELP_RECORD } from '../../makers/life/reef/records';
 import { SCHOOL_RADIUS_M } from '../../makers/life/reef/schools';
 import { reefJobs, type ReefRequest } from '../../makers/life/reef/standing';
@@ -183,14 +183,14 @@ export function reefWorld(host: WorldHost): OpenWorld {
     children: () => [],
     flat({ address, garden, site, frame, asked, direction, radiusM, extent }, eye, out) {
       if (garden) {
-        const { patch: { habitat } } = reefPlace(garden), place = { frame: frame.id, offset: scale(direction, radiusM / (frame.unitPc * 1000 / PC_PER_KM)), turn: standing(direction) };
+        const incidentByBandWm2 = reefPlaceLight(garden), place = { frame: frame.id, offset: scale(direction, radiusM / (frame.unitPc * 1000 / PC_PER_KM)), turn: standing(direction) };
         const settled = coloniesOf(garden);
         if (!settled) return [address];
         if (!settled.ok) { faults.add(address + ' ' + sayFault(settled.error)); return; }
         const items = [];
         let waiting = false;
         for (const { form, stands } of settled.value) {
-          const made = grow({ form, incidentByBandWm2: habitat.bandIrradianceWm2 });
+          const made = grow({ form, incidentByBandWm2 });
           if (!made) { waiting = true; continue; }
           if (!made.ok) { faults.add(address + ' ' + sayFault(made.error)); continue; }
           for (const { shape, copies } of made.value) items.push(item(items.length, place, { shape,

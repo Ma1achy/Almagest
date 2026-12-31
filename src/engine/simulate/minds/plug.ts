@@ -44,7 +44,7 @@ export default {
     words: 'numbers|census X Y Z CELL_M AREA_M2 [SPECIES]|groups X Y Z|why ADDRESS',
     inputs: 'action x-or-address:string y?:number z?:number cell?:number:m area?:number:m2 species?',
     actions: { numbers: [5, 5], census: [6, 6], groups: [3, 3], why: [1, 1] },
-    example: 'minds numbers -0.215997254 -0.140378502 0.96625 100 1000000 --address 10/35/-9/-16/0>9/0/1/1/69>A1',
+    example: 'minds numbers -0.514496 0.514496 -0.685994 100 1000000 --address 10/35/-9/-16/0>9/0/1/1/69>A1',
     help: 'Read animal numbers, a species census, herds in the census tile at a direction, or the food and group of an addressed animal.',
     flags: { address: 'world address' },
     answer: ask => ask.args[0] === 'groups' || ask.args[0] === 'why'

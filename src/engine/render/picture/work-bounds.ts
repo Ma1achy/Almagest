@@ -334,17 +334,22 @@ export function exactTilesPerSlice(tilePx: number, generalCount: number, lampCou
 
 // source: OURS, milliseconds of the chip for one submission that count as too long; the guard's limit is a hundred
 export const BATCH_LATE_MS = 60;
-const BATCH_REACH_MS = 55;
+const BATCH_REACH_MS = 48;
 // source: MEASURED at 960 x 600 (30 December 2026), sixteen rays of one tile through the dearest program
 const DEAREST_RAY_MS = 10 / 16;
 // source: MEASURED at 480 x 270 beside the giant (31 December 2026), 64 rays through a galaxy's middle and air took 110 ms
 const DEAREST_WORLD_RAY_MS = 110 / 64;
 const GOLDEN = 2 / (1 + Math.sqrt(5));
-// source: OURS, the rays of a batch before anything of a new view has been timed, forty milliseconds in the dearest program without a world; the most growth from one batch to the next; the batches it is judged by; the most rays in one dispatch
-export const FIRST_RAYS = 64;
-// source: OURS, the same near a world, some 28 milliseconds, and the longest that one pass there is meant to take
-export const FIRST_WORLD_RAYS = 16;
+// source: MEASURED at 960 x 600, 4.3 lengths from a galaxy full of nebulae (31 December 2026), one pass took 101 ms after a view that began with 64 rays, how many it held was not read; OURS, a new view begins with fewer than half of those; the most growth from one batch to the next; the batches it is judged by; the most rays in one dispatch
+export const FIRST_RAYS = 24;
+// source: OURS, the same near a world, some 28 milliseconds
+const FIRST_WORLD_RAYS = 16;
+// source: MEASURED before two galaxies at 960 x 600 (30 and 31 December 2026), a pass waits 15 to 25 ms for its slowest ray: one tile took 20 ms, and seventy of them 17; OURS, the share of the shortest batch that may be such a wait, and the growth after three batches that did little but wait: two tiles where there was one
+const CLIMB = 2.1, CLIMB_JUDGED = 3, WAIT_MS = 30, WAIT_SHARE = .9;
+// source: OURS, the longest that one pass is meant to take
 const PASS_MS = 28;
+// source: OURS, a processor has no other work to give way to, and each frame costs it more than its rays do
+const PROCESSOR_RAYS = 2 ** 17;
 const BATCH_GROWTH = 4, JUDGED = 16, PASS_RAYS = 2048;
 
 /** Tiles side by side, counted from the left and the top of the frame. */
@@ -418,7 +423,7 @@ export class TileBatch {
   private times: readonly BatchTime[] = [];
   private readonly left = new Map<string, readonly BatchTime[]>();
 
-  constructor(private readonly stamped: boolean) {}
+  constructor(private readonly stamped: boolean, private readonly processor = false) {}
 
   /** `key` is all that may change the cost at once: the matter, the programs, the size, and jumps of the eye. `worlds`: air or water stand near the eye, whether their program is there yet or not. */
   open(key: string, volumes: boolean, worlds = false): void {
@@ -434,20 +439,26 @@ export class TileBatch {
   }
 
   room(perTile: number, estimate: number): number {
+    if (this.processor) return PROCESSOR_RAYS;
     const { times } = this, last = times.at(-1);
     if (!this.stamped || !this.volumes && !last) return estimate;
     if (!last) return Math.min(estimate, this.worlds ? FIRST_WORLD_RAYS : FIRST_RAYS);
     const raysPerMs = this.pace(last), dear = perTile * (this.worlds ? DEAREST_WORLD_RAY_MS : DEAREST_RAY_MS);
     // source: Poisson, dear tiles come by chance: the mean with twice its deviation stays under the limit
-    const aimMs = (Math.sqrt(dear + BATCH_REACH_MS) - Math.sqrt(dear)) ** 2;
-    return Math.max(1, Math.min(estimate, BATCH_GROWTH * Math.max(...times.map(one => one.rays)), aimMs * raysPerMs));
+    const aimMs = (Math.sqrt(dear + BATCH_REACH_MS - this.wait) - Math.sqrt(dear)) ** 2;
+    const most = this.worlds ? Infinity : BATCH_LATE_MS * last.rays / last.ms;
+    const recent = times.slice(-CLIMB_JUDGED), few = Math.max(...recent.map(one => one.rays)), climbs = !this.worlds && few <= CLIMB * perTile && recent.every(one => one.ms <= WAIT_MS + 5) ? CLIMB * few : 0;
+    return Math.max(1, Math.min(estimate, BATCH_GROWTH * Math.max(...times.map(one => one.rays)), Math.max(climbs, Math.min(most, aimMs * raysPerMs))));
   }
 
+  private get wait(): number { return this.worlds ? 0 : Math.min(WAIT_MS, WAIT_SHARE * Math.min(...this.times.map(one => one.ms))); }
+
   private pace(last: BatchTime): number {
-    const { times } = this, rays = times.reduce((sum, one) => sum + one.rays, 0), ms = times.reduce((sum, one) => sum + one.ms, 0);
+    const { times, wait } = this;
+    const rays = times.reduce((sum, one) => sum + one.rays, 0), ms = times.reduce((sum, one) => sum + one.ms - wait, 0);
     // the few rays at the end of a sweep wait as long as many, and say little when that is short
     const speaks = [...times].reverse().find(one => one.rays * times.length * 2 >= rays || one.ms > BATCH_LATE_MS / 3) ?? last;
-    return Math.min(rays / ms, speaks.rays / speaks.ms);
+    return Math.min(rays / ms, speaks.rays / (speaks.ms - wait));
   }
 
   next(first: number, tiles: number, perTile: number, estimate: number, weight = EVEN): SentTiles {

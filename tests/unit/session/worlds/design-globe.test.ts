@@ -21,7 +21,7 @@ it('sets Jupiter in the sky of Europa through the world of the page, by the sun 
   const draw = () => {
     const out = new FlatScene();
     world.begin!(request);
-    const level = world.levels({ request, camera: undefined as never, bodies: scene }).giants!;
+    const level = world.levels({ request, camera: undefined as never, bodies: scene })['giant-planets']!;
     expect([...level.here(body(moon) as never, eye)]).toEqual([]);
     for (const cell of level.here(body(giant) as never, eye)) level.flat(cell, eye, out, 95, 0);
     return out;
@@ -64,5 +64,5 @@ it('sends Saturn and its rings from the worker to the page as plain data, and bo
   const channels = valueOf(channelsOf(visibleBands)), picture = new LightScene({ width: 544, height: 340, focalPx }, visibleBands, channels);
   for (const host of [giantHost(), sheetHost()]) valueOf(host.giveLight!({ scene: page } as never, picture, channels));
   expect(picture.customVolumes.map(({ hookId }) => hookId)).toEqual([giantPart.hookId, sheetPart.hookId, sheetPart.hookId]);
-  expect(picture.customVolumes[0]).toMatchObject({ params: [saturn.radiusM, expect.any(Number), 1, 0] });
+  expect(picture.customVolumes[0]!.kept!.length, 'the ball knows the rings that shade it').toBeGreaterThan(0);
 }, 60_000);

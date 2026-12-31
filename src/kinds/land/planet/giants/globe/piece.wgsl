@@ -79,5 +79,5 @@ fn gas_piece(row: u32, turnShare: f32, n: vec3f, v: vec3f, s: vec3f, foot: f32) 
       d = 1.03 * d + 0.6;
     }
   }
-  return GasPiece(part, seen.x, seen.y, seen.w, mix(1.0, slope * (0.16 + 0.84 * open), smoothstep(0.0, 0.06, m0)));
+  return GasPiece(part, seen.x, seen.y, seen.w, mix(1.0, slope * (0.16 + 0.84 * open), clamp((m0 - 0.04) / 0.25, 0.0, 1.0)));
 }

@@ -18,7 +18,7 @@ const FIRST_HOUR = 48;
 // source: OURS, the clock of the patterns starts again after thirty days
 const PATTERN_HOURS = 720;
 const LIGHT_CELL_M = 1000;
-const LEAST_STEP_M = 20, MOST_STEPS = 4000;
+const MOST_STEPS = 4000;
 const LEAST_EXTINCTION_PER_M = 0.14;
 
 export interface SkyCauses {
@@ -47,6 +47,6 @@ export function skyOf({ weather, waters, light, moment, dayS, gravityMS2 }: SkyC
     if (!sky.sheets.length) return failed({ kind: 'part-not-in-yet', what: 'a page of clouds' });
     const halfM = radiusM + 1000 * sky.topKm;
     return succeeded(packSkyVolumeBound({ sky, leastM: [-halfM, -halfM, -halfM], sizeM: [2 * halfM, 2 * halfM, 2 * halfM], up: seen.up,
-      minStepM: LEAST_STEP_M, maxSteps: MOST_STEPS, maxExtinctionPerM: LEAST_EXTINCTION_PER_M, lamps: [] }));
+      minStepM: 0, maxSteps: MOST_STEPS, maxExtinctionPerM: LEAST_EXTINCTION_PER_M, lamps: [] }));
   };
 }

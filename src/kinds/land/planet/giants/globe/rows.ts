@@ -1,4 +1,4 @@
-import type { Vector3 } from '../../../../../core/math/vec';
+import { clamp, type Vector3 } from '../../../../../core/math/vec';
 import type { Bands } from '../../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../../core/physics/light/planck';
 import type { NamedRows } from '../../../../../engine/render/picture/named-rows';
@@ -14,8 +14,8 @@ import { flatOf, heatOf, kindOf, STEEP } from '../look';
 // source: columns.bin, two columns of air without cloud
 const CLEARINGS = 2;
 // source: e0d9805e3 kinds/planet/giants/store.ts, the uniform of a ball of gas as rows
-const GLOWS = 10, HEAD = 12, SPECTRUM = HEAD, HEAT = SPECTRUM + 8, HEATS = 64, LAMPS = HEAT + HEATS;
-export const GLOBE_CONSTANTS = [`const GAS_SPECTRUM: u32 = ${SPECTRUM}u;`, `const GAS_HEAT: u32 = ${HEAT}u;`, `const GAS_LAMPS: u32 = ${LAMPS}u;`, `const GAS_GLOWS: u32 = ${GLOWS}u;`,
+const GLOWS = 10, AIR = 12, HEAD = 13, SPECTRUM = HEAD, HEAT = SPECTRUM + 8, HEATS = 64, LAMPS = HEAT + HEATS;
+export const GLOBE_CONSTANTS = [`const GAS_SPECTRUM: u32 = ${SPECTRUM}u;`, `const GAS_HEAT: u32 = ${HEAT}u;`, `const GAS_LAMPS: u32 = ${LAMPS}u;`, `const GAS_GLOWS: u32 = ${GLOWS}u;`, `const GAS_AIR: u32 = ${AIR}u;`,
   `const GAS_ACROSS: u32 = ${ACROSS}u;`, `const GAS_DOWN: u32 = ${DOWN}u;`].join('\n');
 
 export interface GlobeLamp { readonly way: Vector3; readonly wideRad?: number; readonly wm2: Vector3 }
@@ -26,9 +26,8 @@ const flashesAt = (kind: KindName) => Math.ceil(PHASES.length * lightColumnsOf(k
 export const turnShareOf = (planet: Planet) => planet.like ? 0 : planet.seed * .61803398875 % 1;
 const inverseOf = (planet: Planet, radiusM: number) => 1 / (1 - flatOf(planet, radiusM));
 const packed = (from: Uint8Array, i: number) => (from[i]! | from[i + 1]! << 8 | from[i + 2]! << 16 | Math.round(from[i + 3]! / 255 * 126) << 24) >>> 0;
-export const globeShape = (planet: Planet, radiusM: number) => [radiusM, inverseOf(planet, radiusM), 0, 0] as const;
+export const globeShape = (planet: Planet, radiusM: number) => [radiusM, inverseOf(planet, radiusM), 0, KINDS[kindOf(planet)].airM / radiusM] as const;
 
-/** The map from `finest` down, four bytes a texel. The last byte stays under 127, so that no word reads as a number that is none. */
 export function globeMap({ levels }: MapWork, finest: number): { data: Float32Array; firsts: number[] } {
   const firsts = levels.map(() => 0);
   let texels = 0;
@@ -40,6 +39,16 @@ export function globeMap({ levels }: MapWork, finest: number): { data: Float32Ar
       words[at] = packed(layer, i);
   }
   return { data: new Float32Array(words.buffer), firsts };
+}
+
+// source: ./globe.wgsl, two rows before those of the rings: where each storm piece lies, one more than its first row
+export const PIECES_HELD = 4, NEAR_ROWS = 2;
+export function nearRows(address: string, pieces: readonly string[], ring?: NamedRows): NamedRows {
+  const data = new Float32Array(4 * NEAR_ROWS + (ring?.data.length ?? 0));
+  data.set([pieces.length, ring ? 1 : 0]);
+  if (ring) data.set(ring.data, 4 * NEAR_ROWS);
+  return { key: address + '/near', revision: ring?.revision ?? 0, data, light: ring?.light.map(row => row + NEAR_ROWS) ?? [],
+    points: [...pieces.map((key, i) => ({ word: 4 + i, key })), ...ring?.points.map(({ word, key }) => ({ word: word + 4 * NEAR_ROWS, key })) ?? []] };
 }
 
 export function pieceRows({ head, levels }: PieceWork, finest: number): Float32Array {
@@ -85,6 +94,12 @@ export function globeRows(planet: Planet, radiusM: number, map: MapWork, finest:
   if (far) row(5, far.own?.[0] ?? far.day * planet.warmth, far.own?.[1] ?? far.night * planet.warmth, far.shift * Math.PI / 180, scale);
   else row(5, .8, K.cast, 0, kind === 'jupiter' ? own : 0);
   row(6, cool, warm, Math.max(.55 * Math.sqrt(2 * scale), .012), far ? far.dayClear : 0);
+  // source: near.py `view` of cloud/planet-giants, light of the air by wavelength; beyond.py for the clear gas of the others
+  const clear = (um: number) => far ? far.clear[0] + (um < .55 ? (far.clear[1] - far.clear[0]) * clamp((um - .4) / .15, 0, 1) : far.clear[1] - far.clear[0] + (far.clear[2] - far.clear[1]) * clamp((um - .55) / .15, 0, 1)) : (.55 / um) ** 2.5;
+  row(AIR, ...bands.channels.map(channel => {
+    const lit = channel.map(([um, weight]) => weight * radiance(kelvin, um, bands.z)), all = lit.reduce((a, b) => a + b, 0);
+    return all ? channel.reduce((sum, [um], i) => sum + lit[i]! * clear(um), 0) / all : 0;
+  }));
   if (kind === 'jupiter') {
     row(GLOWS, ...auroraOf(bands));
     row(GLOWS + 1, ...flashOf(bands), flashesAt(kind));

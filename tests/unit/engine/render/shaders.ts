@@ -1,4 +1,4 @@
-import ratioWgsl from '../../../../src/core/physics/light/ratio.wgsl?raw';
+import ratioWgsl from '../../../../src/core/physics/light/emission/ratio.wgsl?raw';
 import radiationWgsl from '../../../../src/core/physics/light/planck.gen.wgsl?raw';
 import fresnelWgsl from '../../../../src/core/physics/light/fresnel.wgsl?raw';
 import erfWgsl from '../../../../src/core/math/integration/erf.wgsl?raw';

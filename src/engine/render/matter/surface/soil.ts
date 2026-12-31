@@ -19,6 +19,8 @@ export const BORDER = GROUND_SIDE / 2;
 export const ACROSS = GROUND_SIDE + 2 * BORDER;
 // source: SoilPage in soil.wgsl, in 32-bit words
 export const HEADER = 8 + ACROSS ** 2;
+// source: the face, level and place of a page behind its first four words, SoilPage
+export const TILE_AT = 4;
 export const FACET_WORDS = 12, NODE_WORDS = 12;
 export const SOIL_NODES = (GROUND_SIDE + 1) ** 2, DEPOSIT_WORDS = 16;
 export const RELIEF_AT = HEADER + FACET_WORDS * FACETS + NODE_WORDS * SOIL_NODES;

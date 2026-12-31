@@ -916,10 +916,6 @@ export const BENTHIC_RECORDS: readonly BenthicRecord[] = [
   },
 ];
 
-export const BENTHICS: Readonly<Record<string, BenthicRecord>> = Object.fromEntries(
-  BENTHIC_RECORDS.map(item => [item.name, item]),
-);
-
 export const BASE_ORGANISMS: readonly ReefOrganismRecord[] = [...CORAL_RECORDS, ...BENTHIC_RECORDS];
 
 // source: Hurd & Pilditch 2011 kelp blade waves; src/makers/life/biospheres/bases/sea.ts giant kelp range

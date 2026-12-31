@@ -2,6 +2,12 @@ import { placeKey, placeParts, type PlaceKey } from '../../../universe/address/p
 import type { FlatScene } from '../debug-picture/scene';
 import type { FrameReading } from '../level/world';
 
+export function bodyOfFrame(id: string): PlaceKey | undefined {
+  const [, system, body] = /^(.+)\/([^/]+)\/ground$/.exec(id) ?? [];
+  const parts = system === undefined ? undefined : placeParts(system);
+  return parts?.ok && parts.value.star ? placeKey({ ...parts.value, body }) : undefined;
+}
+
 export function groundPlaces(scene: FlatScene, reading: Pick<FrameReading, 'made' | 'soil'>, tell: (message: string) => void) {
   const places = new Map<string, PlaceKey>();
   const frameId = (index: number) => {

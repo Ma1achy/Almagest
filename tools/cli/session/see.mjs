@@ -84,9 +84,10 @@ async function showPacedCanvases() {
   return copied;
 }
 
-export async function picture(page, timeout) {
+const WITHOUT_INTERFACE = 'body *:not(canvas):not(:has(canvas)) { visibility: hidden !important }';
+export async function picture(page, timeout, alone = false) {
   const copied = await page.evaluate(showPacedCanvases);
-  try { return await page.screenshot({ timeout, caret: 'initial', scale: 'css' }); }
+  try { return await page.screenshot({ timeout, caret: 'initial', scale: 'css', ...alone && { style: WITHOUT_INTERFACE } }); }
   finally { if (copied) await page.evaluate(() => { for (const copy of document.querySelectorAll('[data-hand-copy]')) copy.remove(); }); }
 }
 

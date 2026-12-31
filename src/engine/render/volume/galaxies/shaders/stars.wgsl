@@ -98,13 +98,16 @@ fn galOwnLayer(light: vec2f, tall: vec4f, lay: vec4f) -> vec4f {
   return vec4f(middle.x, high.x, middle.y, high.y);
 }
 
+// source: OURS, the part of the starlight last asked for that comes from stars under 100 Myr
+var<private> gal_young_light: vec3f;
+
 fn galStarStand(base: u32, uv: vec2f, foot: f32, half: f32) -> vec4f {
   let tall = galHeadU(base, GALAXY_HEAD_STAR_MAPS);
   return galSampleMip(base + tall.x, tall.y, tall.z, uv, log2(max(foot * f32(tall.y) / (2.0 * half), 1.0)), false);
 }
 
 // source: e0d9805e3 stellar-field.wgsl disc_density, al_disc and stellar_emissivity. The star map holds old stars, knots, the skirt and middle-aged stars or the pattern of young ones, the layer map the planes and heights of gas and stars.
-fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32, keeps: vec4f) -> vec3f {
+fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, slant: f32, dz: f32, keeps: vec4f) -> vec3f {
   let style = galHeadU(base, GALAXY_HEAD_PLACE).w;
   let accepted = (style & GAL_STYLE_ACCEPTED) != 0u;
   let h = galHead(base, GALAXY_HEAD_STELLAR_DISC).x;
@@ -119,14 +122,21 @@ fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32, keeps: vec
   let z = p.z - lay.y;
   let spectra = colour + GALAXY_COLOUR_POPULATIONS;
   let thick = exp(-r / 0.423) * select(galSlab(z, 2.15 * h, dz), galSheet(z, 2.15 * h, dz), accepted) / (6.283185 * 0.423 * 0.423);
+  gal_young_light = vec3f(0.0);
   var j = volume_store[spectra + 4u].xyz * thick;
   if (inside && min(abs(z), abs(p.z - lay.x)) < 8.0 * h + dz) {
-    let lod = log2(max(foot * f32(size.y) / (2.0 * half), 1.0));
+    let finer = f32(size.y) / (2.0 * half);
+    let lod = log2(max(foot * finer, 1.0));
     let surf = galSampleMip(base + maps.z, size.y, size.z, uv, lod, false);
     var young = vec2f(0.0);
     if (surf.y + surf.z > 0.0) {
-      let own = galOwnLayer(surf.yz, galStarStand(base, uv, foot, half), lay);
-      young = surf.yz * vec2f(galSheet(p.z - own.x, own.y, dz), galSheet(p.z - own.z, own.w, dz));
+      // source: cloud/galaxy-real dust-volume-march.wgsl star_local: the map holds no heights, so the young are read no finer than their layer is thick across the ray, or each group stands upright
+      let wide = select(1.2 * lay.z * slant, 0.0, accepted);
+      let soft = max(lod, log2(max(wide * finer, 1.0)));
+      var groups = surf.yz;
+      if (soft > lod) { groups = galSampleMip(base + maps.z, size.y, size.z, uv, soft, false).yz; }
+      let own = galOwnLayer(groups, galStarStand(base, uv, max(foot, wide), half), lay);
+      young = groups * vec2f(galSheet(p.z - own.x, own.y, dz), galSheet(p.z - own.z, own.w, dz));
     }
     if (accepted) {
       let inner = exp(-r / 0.55);
@@ -139,7 +149,8 @@ fn galStarlight(base: u32, colour: u32, p: vec3f, foot: f32, dz: f32, keeps: vec
     } else {
       j += volume_store[spectra + 3u].xyz * (keeps.x * surf.x * galSlab(z, 0.68 * h, dz)) + volume_store[spectra + 6u].xyz * (keeps.w * surf.w * galSheet(z, lay.w, dz));
     }
-    j += volume_store[spectra + 5u].xyz * (keeps.y * young.x) + volume_store[spectra + 7u].xyz * (keeps.z * young.y);
+    gal_young_light = volume_store[spectra + 5u].xyz * (keeps.y * young.x) + volume_store[spectra + 7u].xyz * (keeps.z * young.y);
+    j += gal_young_light;
   }
   j += volume_store[spectra].xyz * galBulgeDensity(base, p, foot, dz, accepted);
   let bar = galBarDensity(base, p, dz, (style & GAL_STYLE_SLIM_BAR) != 0u);

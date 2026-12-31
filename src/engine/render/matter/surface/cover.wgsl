@@ -120,6 +120,9 @@ fn groundSkin(cover: GroundCover, area: GroundSupport, altitudeM: f32, shape: ve
     result.lost = lost;
 // #place finish-end
   }
+// #place tone-begin
+  result.optics.sent = min(result.optics.sent * soilTone, vec3f(0.98));
+// #place tone-end
   orientPixel(result.local.basis);
   heightM = result.contact.heightM;
   return result;

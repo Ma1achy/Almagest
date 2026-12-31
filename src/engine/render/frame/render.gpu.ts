@@ -28,6 +28,7 @@ import { LightPlace, snapshotCamera } from '../picture/reproject';
 import { pictureExact, pictureInstrument, pictureMode } from '../picture/mode';
 import { lightStillComing } from './light-readiness';
 import type { FrameTelemetry } from './telemetry';
+import { StructureJoin, type StructurePiece } from './structure-pieces';
 
 export interface Visit {
   camera: CameraState;
@@ -58,7 +59,7 @@ export class BareRenderer {
       cacheHits: 0, cacheMisses: 0, spawnsThisFrame: 0, visibleBricks: 0, culledBricks: 0 },
     starfield: { baseStarCount: 0, dynamicPrimCount: 0, activeOctreeLevels: 0, cachedCells: 0, cellHits: 0, cellMisses: 0 },
   };
-  private link?: FrameWorker<BareAnswer, Opening, WebOpening>;
+  private link?: FrameWorker<BareAnswer, Opening, WebOpening, { structurePiece: StructurePiece }>;
   workMs?: number;
   private plan?: TravelPlan<CameraState>;
   private readonly forecast = makeForecast();
@@ -117,6 +118,7 @@ export class BareRenderer {
   private base: Float32Array = new Float32Array(0);
   private dynamic: Float32Array = new Float32Array(0);
   structure?: BareAnswer['structure'];
+  private readonly join = new StructureJoin();
   starFrame?: string;
   answer?: BareAnswer;
 
@@ -151,7 +153,7 @@ export class BareRenderer {
     return link;
   }
 
-  resume(link: FrameWorker<BareAnswer, Opening, WebOpening>) {
+  resume(link: FrameWorker<BareAnswer, Opening, WebOpening, { structurePiece: StructurePiece }>) {
     this.link = link;
     this.busy = link.draining;
     link.attach(message => {
@@ -175,6 +177,7 @@ export class BareRenderer {
   get seenMs() { return this.nowS * 1000; }
   get ready() { return !!this.answer && !this.failed; }
   get waiting() { return !this.failed && (this.busy && !this.behind || !!this.queued || this.pending > this.pendingBehind || !this.answer || this.host.picture.waiting || this.host.lightWaiting || this.questions.awaiting); }
+  get adapting() { return this.host.adapting; }
   get choosing() { return this.busy || !!this.queued || this.host.picture.making; }
   get saturated() { return this.pending >= 2; }
   private readonly records = new SystemRecords();
@@ -201,6 +204,11 @@ export class BareRenderer {
     }
     if ('told' in data && !('reading' in data)) {
       this.questions.answer(data.inquiryId, data.told);
+      return;
+    }
+    if ('structurePiece' in data) {
+      const whole = this.join.add(data.structurePiece);
+      if (whole) this.takeStructure(whole, data.structurePiece.address);
       return;
     }
     if ('openingFault' in data) { this.onOpenFault?.(data.openingFault); return; }
@@ -236,6 +244,12 @@ export class BareRenderer {
     this.numbers.late = Number(this.busy && !this.behind || !!this.queued || !answer) + (answer?.late ?? 0) + Number(hostLate);
   }
 
+  private takeStructure(structure: NonNullable<BareAnswer['structure']>, address: string) {
+    this.structure = structure;
+    this.starFrame = address;
+    this.telemetry.modelRebuilds++;
+  }
+
   private accept(data: BareAnswer, start: number) {
     const time = data.galaxyTime, before = this.answer?.galaxyTime;
     if (data.timeFault || (time ? !time.ok || before?.ok && before.value.epoch !== time.value.epoch :
@@ -254,7 +268,7 @@ export class BareRenderer {
       this.host.webMarks.receive(data.web, scene.marks.stride);
       this.growsUntilS = data.web.growsUntilS ?? this.growsUntilS;
     }
-    if (data.structure) { this.structure = data.structure; this.starFrame = data.reading.eye.address; telemetry.modelRebuilds++; }
+    if (data.structure) this.takeStructure(data.structure, data.reading.eye.address);
     if (data.base) this.base = data.base;
     if (data.dynamic) this.dynamic = data.dynamic;
     if (data.memory) this.memory = { ...data.memory, ...ownerBytes({
@@ -295,7 +309,7 @@ export class BareRenderer {
     if (picture || litMode) request.picture = true;
     if (debug.fields || picture || litMode) request.seed = visit.obs?.universeSeed;
     if (this.host.picture.needs('points') || litMode) request.litStars = true;
-    if (litMode) request.pictureBands = this.host.light.bands;
+    if (litMode) { request.pictureBands = this.host.light.bands; request.volumeBytes = this.host.volumeBytes; }
     if (jobTimes.log) request.profile = true;
     if (this.measure) request.measure = true;
     if (this.wake) request.wake = true;

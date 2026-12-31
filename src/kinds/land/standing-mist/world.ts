@@ -43,6 +43,7 @@ function mistOf(view: Seen): Standing | null {
 const GREY = materialRow({ sub: [substance('grey'), 0xffffffff, 0xffffffff, 0xffffffff], rough: 0.5 });
 export const standingMist = worldKind({
   id: 'standing-mist',
+  matter: [],
   under: ['body'],
   wanted: s => s.spheres.some(x => { const m = x.land?.place?.maker; return !!m && isLiving(m) && !!mistOfPlace(m); }) ? {} : null,
   place: {

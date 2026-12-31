@@ -5,7 +5,7 @@ import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { params as p } from '../data/params';
 import { G } from '../../../../../core/physics/dynamics/units';
-import { complexesAt, discStructure, LOG_SIGMA, patchGain, structureAt } from './flow/disc-structure';
+import { complexesAt, discStructure, logSigma, patchGain, structureAt } from './flow/disc-structure';
 import { bins, type AnalyticDiscGas } from './field';
 import { azimuth, modulation, radialPair, ringIndex } from './structure/columns';
 import { shockSite } from './structure/shocks';
@@ -46,8 +46,8 @@ export function quantile(cdf: Float64Array, u: number) {
 
 const PLACES = 8;
 export function gathered(field: AnalyticDiscGas, r: number, phi: number): number {
-  const s = discStructure(field.frame);
-  const at = (cell: number) => { const { log, gate } = structureAt(s, r, phi, cell, false); return patchGain(LOG_SIGMA.H2, log, gate) * complexesAt(s, r, phi, cell, gate); };
+  const s = discStructure(field.frame), sigma = logSigma(field.frame).H2;
+  const at = (cell: number) => { const { log, gate } = structureAt(s, r, phi, cell, false); return patchGain(sigma, log, gate) * complexesAt(s, r, phi, cell, gate); };
   return at(.05) / at(2 * Math.PI * r / bins);
 }
 type Site = { r: number; phi: number; e: number; ridge: number; bend: number };

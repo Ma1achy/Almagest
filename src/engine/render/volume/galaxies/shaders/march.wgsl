@@ -20,6 +20,8 @@ const GAL_STEP_ACROSS: f32 = 0.35;
 const GAL_READ_SHARE: f32 = 0.002;
 const GAL_MOST_READS: f32 = 256.0;
 const GAL_STAR_STEPS: f32 = 2.0;
+// source: OURS, the end of the discs of young stars; cloud/galaxy-real gives grain to galaxies seen from outside only, and nearer than a whole disc the brightest stars are drawn one by one
+const GAL_GRAIN_FROM: f32 = 4.6;
 
 struct GalRay {
   base: u32,
@@ -52,6 +54,8 @@ struct GalRay {
   own: vec3f,
   measures: bool,
   bare: vec3f,
+  starry: vec3f,
+  grain: vec3f,
   rate: f32,
   near: u32,
   cloudCount: u32,
@@ -192,6 +196,32 @@ fn galFieldKeeps(near: u32, distance: f32) -> vec4f {
   return mix(volume_store[near + i], volume_store[near + i + 1u], x - f32(i));
 }
 
+fn galGrainCell(p: vec3f, level: f32) -> f32 {
+  let cell = vec3i(floor(p * exp2(-level)));
+  let u = volHash(cell, 401u + bitcast<u32>(i32(level)));
+  let v = volHash(cell, 7919u + bitcast<u32>(i32(level)));
+  return sqrt(-2.0 * log((f32(u >> 8u) + 0.5) / 16777216.0)) * cos(GAL_TWO_PI * f32(v >> 8u) / 16777216.0);
+}
+
+// source: cloud/galaxy-real develop.py grain: the light of finitely many stars. Each place holds a draw about its mean with the scatter of its stars, the same in every band, for the same stars shine in all; a lognormal here instead of its gamma. The draw stands in the galaxy, where the ray passes nearest its middle, in cells of a pixel there.
+fn galGrain(slot: u32) -> vec3f {
+  let mean = gal_rays[slot].starry;
+  let spread = gal_rays[slot].grain;
+  gal_rays[slot].starry = vec3f(0.0);
+  gal_rays[slot].grain = vec3f(0.0);
+  if (gal_rays[slot].measures || !any(spread > vec3f(0.0))) { return vec3f(0.0); }
+  let o = gal_rays[slot].o;
+  let d = gal_rays[slot].d;
+  let at = max(-dot(o, d), 1.0);
+  let level = log2(at * gal_rays[slot].pixel);
+  let low = floor(level);
+  let f = level - low;
+  let p = o + d * at;
+  let draw = ((1.0 - f) * galGrainCell(p, low) + f * galGrainCell(p, low + 1.0)) / sqrt((1.0 - f) * (1.0 - f) + f * f);
+  let variance = min(log(vec3f(1.0) + spread / max(mean * mean, vec3f(1e-30))), vec3f(1.0));
+  return mean * (exp(sqrt(variance) * draw - 0.5 * variance) - vec3f(1.0));
+}
+
 fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
   var part = VolumePart(vec3f(0.0), vec3f(1.0), 0u);
   let extinction = volume_store[gal_rays[slot].colour + GALAXY_COLOUR_EXTINCTION];
@@ -219,7 +249,10 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
     let foot = max(start * gal_rays[slot].pixel, GAL_LEAST_FOOT);
     let middle = o + d * (start + 0.5 * whole);
     let drawn = o + d * (start + jitter * whole);
-    let stars = galStarlight(base, colour, vec3f(drawn.xy, middle.z), foot, max(foot, whole * abs(d.z)), galFieldKeeps(gal_rays[slot].near, start + jitter * whole)) + gal_rays[slot].dark * galDarkMatter(base, middle);
+    let stars = galStarlight(base, colour, vec3f(drawn.xy, middle.z), foot, 1.0 - d.z * d.z, max(foot, whole * abs(d.z)), galFieldKeeps(gal_rays[slot].near, start + jitter * whole)) + gal_rays[slot].dark * galDarkMatter(base, middle);
+    let young = gal_young_light;
+    let far = smoothstep(0.5 * GAL_GRAIN_FROM, GAL_GRAIN_FROM, start + 0.5 * whole);
+    let grainy = far * (max(stars - young, vec3f(0.0)) * volume_store[colour + GALAXY_COLOUR_GRAIN_OLD].xyz + young * volume_store[colour + GALAXY_COLOUR_GRAIN_YOUNG].xyz) / (foot * foot);
     let haze = galHaloColumn(base, o + d * start, o + d * end, whole, jitter) / whole;
     let gassy = gal_rays[slot].dustMost * extinction.w * (gal_rays[slot].leaveAt - start) > GAL_THIN || gal_rays[slot].youngMost > 0.0;
     if (!gassy) { gal_rays[slot].empty += 1u; }
@@ -276,6 +309,9 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
         let thick = extinction.xyz * depth * share + within.depth;
         let through = part.transmission * galStepMean(thick);
         part.light += through * glow * share;
+        let starry = through * share * stepLen;
+        gal_rays[slot].starry += starry * stars;
+        gal_rays[slot].grain += through * starry * grainy;
         gal_rays[slot].own += through * within.glow;
         part.transmission *= exp(-min(thick, vec3f(60.0)));
         held += min(within.depth.x, min(within.depth.y, within.depth.z)) / max(least, 1e-6);
@@ -285,5 +321,6 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
       gal_rays[slot].at = upTo;
     }
   }
+  part.light += galGrain(slot);
   return part;
 }

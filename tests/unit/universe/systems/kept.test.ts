@@ -12,7 +12,7 @@ import SUMS from './sums.json';
 import TABLES from './tables.json';
 
 const SEEN = PLACES.filter(p => p.id in SUMS);
-/** Of every system that a visitor can be led to by name: its whole record, its worlds and what is drawn of it from two places, as the maker of commit bf76037e6 had them, with these changes since: seas have moving plates, every world has its land and air from any distance, det.ts gives the last digit, a world that goes round a star has its sky (year, day, lean and suns), and a small body has the shape, stuff, colour and centre of mass of its own kind. */
+/** Of every system that a visitor can be led to by name: its whole record, its worlds and what is drawn of it from two places, as the maker of commit bf76037e6 had them, with these changes since: seas have moving plates, every world has its land and air from any distance, det.ts gives the last digit, a world that goes round a star has its sky (year, day, lean and suns), and a small body has the shape, stuff, colour and centre of mass of its own kind, sea worlds have the albedo of their own surface and air (be23ae971), and worlds and suns turn the right way round (841c85435). */
 const say = (x: unknown) => JSON.stringify(x, (k, v: unknown) => k === 'moon' || k === 'land' && typeof v === 'number' ? undefined : typeof v === 'bigint' ? String(v) : v);
 it('systems that people were led to are the same to the last bit, planets, moons, ground and picture', () => {
   expect(Object.keys(SUMS).filter(id => !PLACES.some(p => p.id === id))).toEqual([]);

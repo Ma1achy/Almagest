@@ -87,6 +87,9 @@ export function szShape(ghz: number, temperatureK = T0): number {
 }
 export const ghzOf = (um: number): number => lightSpeedKmS / um;
 
+// source: Wien's displacement law in frequency, 58.79 GHz a kelvin: beyond it a black body only falls
+const WIEN_PEAK_HZ_PER_K = 58.79e9;
+
 export function cmbRadianceWm2Sr(channels: Channels, temperatureK: number, comptonY = 0, kszDeltaT = 0): Vector3 {
   const out: Vector3 = [0, 0, 0];
   if (!(temperatureK > 0)) return out;
@@ -94,6 +97,7 @@ export function cmbRadianceWm2Sr(channels: Channels, temperatureK: number, compt
   for (const { band, weight, channel } of channels.windows) {
     const nuLoHz = Math.max(NU_MIN, band.nuLoHz / shift);
     const nuHiHz = Math.min(NU_MAX, Math.max(nuLoHz, band.nuHiHz / shift));
+    if (comptonY === 0 && kszDeltaT === 0 && nuLoHz > WIEN_PEAK_HZ_PER_K * temperatureK && planckRadianceSiWPerM2SrHz(nuLoHz, temperatureK) === 0) continue;
     const observed = { ...band, nuLoHz, nuHiHz };
     const integrated = integrateBandWatts(observed, nuHz => {
       const sz = comptonY !== 0 || kszDeltaT !== 0 ? 1 + comptonY * szShape(nuHz * 1e-9, temperatureK) - kszDeltaT : 1;

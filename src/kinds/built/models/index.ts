@@ -1,10 +1,10 @@
 export * from './world';
-import { madeThing as world } from './world';
+import { CELLS, madeThing as world } from './world';
 import { drawnKind } from '../../../engine/run/things/kind';
 import { layoutsOf } from '../../../engine/render/things/layouts';
 import type { RowLayout } from '../../../engine/render/things/rows';
 import radiationWgsl from '../../../core/physics/light/planck.gen.wgsl?raw';
-import ratioWgsl from '../../../core/physics/light/ratio.wgsl?raw';
+import ratioWgsl from '../../../core/physics/light/emission/ratio.wgsl?raw';
 import skin from './skin.wgsl?raw';
 import wgsl from './draw.wgsl?raw';
 import veil from './veil.wgsl?raw';
@@ -20,4 +20,4 @@ const ROW_WORDS = words(row, {
 });
 const PIECE_WORDS = words(piece, { SPOT_X: 'x', SPOT_Y: 'y', SPOT_Z: 'z', SPOT_AT: 'at', SPOT_SEED_LOW: 'seed_low', SPOT_SEED_HIGH: 'seed_high', SPOT_CELLS: 'c0' });
 
-export const madeThing = drawnKind(world, { gloss: true, veil, wgsl: [...ROW_WORDS, ...PIECE_WORDS, radiationWgsl, ratioWgsl, skin, wgsl].join('\n') });
+export const madeThing = drawnKind(world, { gloss: true, veil, wgsl: [`const MADE_EXACT = ${CELLS.length}u;`, ...ROW_WORDS, ...PIECE_WORDS, radiationWgsl, ratioWgsl, skin, wgsl].join('\n') });

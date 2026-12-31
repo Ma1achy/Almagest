@@ -45,7 +45,8 @@ export function skiesAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request'>,
       const sky = held.get(address) ?? { used: true, sharp: -1, place };
       held.set(address, sky);
       sky.used = true;
-      if (sky.place !== place) { sky.place = place; sky.sharp = -1; }
+      // source: OURS, a sky beside one that stands is laid at the middle sharpness first, so that a flight does not see it fall back to the coarsest
+      if (sky.place !== place) { sky.place = place; sky.sharp = sky.stands ? 0 : -1; }
       if (sky.stands?.ok === false || sky.sharp >= SHARPNESS.length - 1) return sky.stands;
       const request: SkyRequest = { seed: universe.seed, how: universe.how, address, ticks, revision, seen: { ...seen, sharp: sky.sharp + 1 } };
       const key = jobKey(skyJobs, 'sky', request);

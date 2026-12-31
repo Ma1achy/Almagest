@@ -11,7 +11,7 @@ import type { LightScene, BodyShaderPart } from '../../picture/contract';
 import type { VolumeBlock } from '../../picture/volume-store';
 import { cloudBlock, cloudModules } from '../clouds/block';
 import type { VolumeBoundRecord, VolumeSpace } from '../march/layout';
-import { airLaws } from './laws';
+import { airLaws, airModules } from './laws';
 import part from './part.wgsl?raw';
 
 export interface AirColumnBlock {
@@ -27,10 +27,9 @@ export interface AirSpace extends FlatSpace {
   readonly airColumns: AirColumnBlock[];
 }
 
-export const airPart: BodyShaderPart = {
-  id: 'air', space: 'body', hookId: 2, modules: [...airLaws, ...cloudModules, part],
-  spanFn: 'airSpan', goFn: 'airGo', beginFn: 'airBegin', readingFn: 'airReading',
-};
+const air = { space: 'body', hookId: 2, spanFn: 'airSpan', goFn: 'airGo', beginFn: 'airBegin', readingFn: 'airReading' } as const;
+export const airPart = { ...air, id: 'air', modules: [...airLaws, ...cloudModules, part],
+  cloudless: { ...air, id: 'air without clouds', modules: [...airModules, part] } } satisfies BodyShaderPart;
 
 function cameraBands({ windows }: Channels): VolumeBlock {
   const data = new Float32Array(3 * skyBandsUm.length);
@@ -72,7 +71,7 @@ export function keptClouds() {
   };
 }
 
-function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, picture: LightScene, channels: Channels): Answer<void> {
+function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, picture: LightScene, channels: Channels, seen: () => void): Answer<void> {
   let bands: VolumeBlock | undefined;
   for (const [frame, space] of scene.spaces.entries()) {
     const columns = (space as Partial<AirSpace>).airColumns;
@@ -86,6 +85,7 @@ function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, pi
       const clouds = held.of(space, address);
       if (!clouds.ok) return clouds;
       const detail = clouds.value;
+      if (detail) seen();
       picture.add({
         kind: 'custom-volume', address, frame, emitterId: 0, hookId: airPart.hookId, unitM,
         least: [-radius, -radius, -radius], edge: 2 * radius,
@@ -98,11 +98,12 @@ function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, pi
 
 export function airHost(): Host<FlatFrame> {
   const held = keptClouds();
+  let clouded = false;
   return {
-    name: 'volume', needs: ['scene'], volumeShaderParts: () => [airPart],
+    name: 'volume', needs: ['scene'], volumeShaderParts: () => [airPart], clouded: () => clouded,
     giveLight: (frame, picture, channels) => {
       held.begin();
-      return giveLight(held, frame, picture, channels);
+      return giveLight(held, frame, picture, channels, () => { clouded = true; });
     },
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null,
   };

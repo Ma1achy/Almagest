@@ -1,8 +1,10 @@
 import { childFrame, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { draw } from '../../../core/random/chain';
 import { broken } from '../../../core/result';
+import { builtDesignNames, designedBuilt } from './built';
 import { designedGiant, giantDesignNames } from './giants';
-import { designedGround, groundDesignNames } from './ground';
+import { designedGround, groundDesignNames, imaginedDesignNames } from './ground';
+import { designedPetrova, petrovaDesignNames } from './petrova';
 import { designedStar, starDesignNames } from './star';
 import { galaxySeed, starPlace } from '../../../universe/address';
 import { placeKey, starPart } from '../../../universe/address/place-key';
@@ -12,7 +14,8 @@ import { webCentreMpc, webRadiusMpc } from '../../flight/web';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
 
 const designs = new Map<string, Design>();
-export const designNames = [...groundDesignNames, ...giantDesignNames, ...starDesignNames];
+export const designNames = [...groundDesignNames, ...builtDesignNames, ...giantDesignNames, ...starDesignNames, ...petrovaDesignNames];
+const known = new Set([...designNames, ...imaginedDesignNames]);
 // source: ESTIMATE, in distances of the Sun from the middle of its galaxy, the quiet disc outside the bright inner arms
 const QUIET = [1, 1.3] as const;
 
@@ -31,11 +34,11 @@ export interface Design {
 interface Shown { readonly name: string; readonly seed: number; readonly body: string; readonly scene: BodyScene; readonly at?: Design['at'] }
 
 function made(name: string): Shown | undefined {
-  const planet = designedGround(name) ?? designedGiant(name);
-  if (!planet) return designedStar(name);
+  const planet = designedGround(name) ?? designedBuilt(name) ?? designedGiant(name);
+  if (!planet) return designedStar(name) ?? designedPetrova(name);
   const { scene } = planet;
-  const world = scene.spheres.find(sphere => sphere.groundDesign && sphere.land || sphere.planet?.giant);
-  const seed = world?.land?.seed ?? world?.planet?.seed;
+  const world = scene.spheres.find(sphere => scene.laid ? sphere.id === scene.laid[0]?.body : sphere.groundDesign && sphere.land || sphere.planet?.giant);
+  const seed = world?.land?.seed ?? world?.planet?.seed ?? (scene.laid && 0);
   if (!world || seed === undefined) broken('A view names the body it designs');
   const missingGas = !!world.air && !world.groundDesign?.gases;
   const spheres = missingGas ? scene.spheres.map(sphere => sphere === world ? { ...world, air: undefined } : sphere) : scene.spheres;
@@ -64,6 +67,8 @@ export function designNamed(name: string): Design | undefined {
   designs.set(name, design);
   return design;
 }
+
+export const isDesigned = (key: string) => known.has(key.split('>')[0]!);
 
 export function designSystem(key: string): Design | undefined {
   const [name, star, ...rest] = key.split('>');
