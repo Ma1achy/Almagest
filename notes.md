@@ -14,14 +14,18 @@ Files that end in `-native` show the new giant and ring parts alone, run by this
 | saturn-full-native | drawn with the later rings (ringed-giants), so it differs from this older original by intent |
 | saturn-hexagon-native | the day's edge lies elsewhere: ours is where the star's height puts it; the hexagon is sharper than the original's |
 | rings-close-native | faint spokes show that the original picture has not |
-| rings-close-unlit-native | nothing found beyond the exposure |
+| rings-close-unlit-native | the dense middle ring is redder; the original is olive brown there |
 | uranus-native, uranus-close-native | no moons |
 | neptune-native, neptune-close-native | a little bluer than the original; no shadow of a moon |
 | young-native, young-close-native | no moon |
-| great-spot-native | softer in the lower right, where the storm piece ends and the map of the whole planet takes over; no blue air on the edge |
-| festoons-native | as great-spot |
-| jupiter-south-pole-native | the day's edge lies elsewhere, as for the hexagon; no thin air over the edge |
+| great-spot-native | softer in the lower right, where the storm piece ends and the map of the whole planet takes over |
+| festoons-native | relief of the smallest clouds a little weaker |
+| jupiter-south-pole-native | the day's edge lies elsewhere, as for the hexagon; the shaded half is darker and its relief weaker |
 | jupiter-full-native | no moon and no shadow of one |
 | jupiter-crescent-native | nothing found beyond the exposure |
 
 Not made yet: clouds with depth when the eye goes down into the tops (giant-descent), and rings seen as single boulders (rings-ice-2).
+
+## Why pages with rings crashed ("Target crashed")
+
+SwiftShader copies every function into each place that calls it. The rings' relief called its height law from seven places inside loops, and building that one program took more than 9 GB. With one place it takes 0.6 GB, with the same numbers. Mended in e419c59fe on cloud/look-giants. A page without rings that crashes has another cause: watch the memory of the browser's gpu process and build each part alone.
