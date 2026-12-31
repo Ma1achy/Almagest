@@ -10,6 +10,7 @@ import faults from '../../../../makers/land/terrain/views/faults.json';
 import crags from '../../../../makers/land/terrain/views/crags.json';
 import earth from '../../../../makers/land/terrain/views/earth.json';
 import water from '../../../../makers/land/terrain/views/water.json';
+import sky from '../../../../makers/land/terrain/views/sky.json';
 import { PC_PER_KM, childFrame } from '../../../../core/physics/frames/coordinates';
 import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../../../makers/cosmos/galaxy/catalogue/milky-way';
 import { sceneFrame } from '../../../../universe/time/scene-frames';
@@ -67,7 +68,7 @@ function toLandView(v: RawView): LandView {
     ...(v.second ? { second: { way: vec3(v.second.way), rad: v.second.rad, share: v.second.share } } : {}),
   };
 }
-const RAW_VIEWS: readonly RawView[] = [...views, ...dry, ...water, ...fire, ...kinds, ...lava, ...faults, ...crags, ...earth];
+const RAW_VIEWS: readonly RawView[] = [...views, ...dry, ...water, ...fire, ...kinds, ...lava, ...faults, ...crags, ...earth, ...sky];
 export const LAND_VIEWS: readonly LandView[] = RAW_VIEWS.map(toLandView);
 export const worldName = (m: MadeKind) => typeof m === 'string' ? m : 'geology' in m ? m.geology : 'site' in m ? m.site : m.grown;
 const OPEN = { ...LIVING.wet, gravity: 9.81, rivers: false } as const;
