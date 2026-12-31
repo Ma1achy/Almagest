@@ -81,7 +81,6 @@ fn made_grime(g: Grime, own: ptr<function, Own>, a: f32, b: f32) -> f32 {
   return r;
 }
 fn made_near(foot: f32, x: f32) -> f32 { return 1.0 - made_step(0.2, 0.8, foot / x); }
-fn made_two(p: vec3f, k: f32, s: f32, oct: u32, gain: f32, foot: f32, seed: u32, far: f32) -> vec2f { return k * vec2f(made_fbm(p * s, oct, gain, foot * s, seed), made_fbm(p * s + far, oct, gain, foot * s, seed)); }
 
 fn made_skin(row: u32, which: u32, own_in: Own, p: vec3f, uv: vec2f, tu: vec3f, tv: vec3f, ng: vec3f, n: vec3f, foot: f32) -> MadeSkin {
   var own = own_in;

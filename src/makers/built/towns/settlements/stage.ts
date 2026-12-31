@@ -14,8 +14,8 @@ import { Crowns, tiles } from '../places/far.ts';
 import { carpet } from '../places/carpet.ts';
 import { sheet } from '../places/skin.ts';
 import type { Cause } from '../../../life/flora/sites/causes/cause';
-import { CELL_WIDTH_M, GRID_SIDE, noise, sat, smooth } from './land/index.ts';
-import { Index, type Point2, area, box, centre, dist, inside, near, resample, toLine } from './land/geo.ts';
+import { noise, sat, smooth } from './land/index.ts';
+import { Index, type Point2, area, box, centre, dist, inside, resample } from './land/geo.ts';
 import { type Cover, type Piece, hash as H, sway } from './land/fields.ts';
 import type { Towns } from './towns.ts';
 import { mass } from './mass.ts';
@@ -99,4 +99,3 @@ export class Stage {
 }
 const this_z = (s: Stage, x: number, y: number): number => s.high(x, y, 0.5);
 const z0 = (s: Stage, x: number, y: number): number => { const z = s.high(x, y, 1); return z < 1.4 ? z / 0.06 - 12 : 999; };
-export { CELL_WIDTH_M, GRID_SIDE, near, toLine };

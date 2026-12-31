@@ -1,3 +1,4 @@
+// #import ../../../../../makers/cosmos/galaxy/physics/stellar/bar.wgsl
 // source: good-march stellar-field.wgsl & Sormani et al. 2022 boxy bulge + Prugniel-Simien Sersic.
 fn galBulgeDensity(base: u32, p: vec3f, voxel: f32, dz: f32) -> f32 {
   let bar = galHead(base, GALAXY_HEAD_STELLAR_BAR);
@@ -26,16 +27,7 @@ fn galBulgeDensity(base: u32, p: vec3f, voxel: f32, dz: f32) -> f32 {
   return dens;
 }
 
-const GAL_LENS_AREA: f32 = 0.60006175;
-fn galLensAxis(q: f32) -> f32 { return min(0.95, 0.74 * sqrt(q / 0.37)); }
-fn galBarPart(u: f32, v: f32, c: f32) -> f32 {
-  let a = log2(max(vec2f(u, v), vec2f(1e-6)));
-  let e = exp2(c * a.x) + exp2(c * a.y);
-  if (e >= 1.0) { return 0.0; }
-  return exp(-2.904 * pow(e, 1.0 / (0.72 * c))) - 0.0548;
-}
-
-// source: cloud/galaxy-real bar_density, Gadotti (2011) generalised ellipse with a rounder lens inside it, .4 of the light (makers/cosmos/galaxy/physics/stellar/bar.ts).
+// source: cloud/galaxy-real bar_density, Gadotti (2011)
 fn galBarDensity(base: u32, p: vec3f, dz: f32) -> f32 {
   let bar = galHead(base, GALAXY_HEAD_STELLAR_BAR);
   let bulge = galHead(base, GALAXY_HEAD_STELLAR_BULGE);
@@ -50,9 +42,7 @@ fn galBarDensity(base: u32, p: vec3f, dz: f32) -> f32 {
   // source: backup/asymmetry stellar-field.wgsl, a bar's ends need not be alike.
   let ends = 1.0 + disc.y * (x / major) * smoothstep(0.62, 0.9, u);
   let axis = minor / major;
-  let v = abs(y) / major;
-  let lens = galLensAxis(axis);
-  let light = 0.6 * galBarPart(u, v / (0.8 * axis), 2.7) / (0.65276 * 0.8 * axis) + 0.4 * galBarPart(2.0 * u, 2.0 * v / lens, 2.05) / (GAL_LENS_AREA * 0.25 * lens);
+  let light = bar_shape(u, y / major, axis);
   if (light <= 0.0) { return 0.0; }
   let thin = hz * GAL_SECH2_CONV;
   let r2 = dot(p.xy, p.xy) / (major * major);

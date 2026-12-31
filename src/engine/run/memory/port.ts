@@ -3,18 +3,17 @@ import { answering, heard, noteFault } from '../../../core/workers/spawn';
 import type { Cost, WorkShelf } from './shelf';
 
 export type WorkState = 'hidden' | 'visible' | 'pressure';
-export interface WorkPort { workState?: WorkState; statePort?: MessagePort; savedPort?: MessagePort }
+export interface WorkPort { workState?: WorkState; statePort?: MessagePort; savedPort?: MessagePort; chipPort?: MessagePort }
 type Request = { id: number; name: string; made?: object; cost?: Cost };
 type Reply = Result<object | undefined, { kind: 'copy'; why: string }>;
 type Response = { id: number; reply: Reply };
 
 const copyFault = (cause: unknown) => ({ kind: 'copy' as const, why: String(cause) });
 
-export function shareShelf(port: MessagePort, shelf: Pick<WorkShelf, 'take' | 'give'>, build: string) {
+export function shareShelf(port: MessagePort, shelf: Pick<WorkShelf, 'take' | 'give'>) {
   port.onmessage = answering(async ({ data: { id, name, made, cost } }: MessageEvent<Request>) => {
-    const key = build + '|' + name;
-    if (made) shelf.give(key, made, cost);
-    const reply = succeeded(made ? undefined : await shelf.take(key));
+    if (made) shelf.give(name, made, cost);
+    const reply = succeeded(made ? undefined : await shelf.take(name));
     const sent = attempt(() => port.postMessage({ id, reply } satisfies Response), copyFault);
     if (!sent.ok) port.postMessage({ id, reply: failed(sent.error) } satisfies Response);
   });

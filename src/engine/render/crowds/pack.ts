@@ -1,3 +1,4 @@
+import { passingMost } from './passing.twin';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { FlatView } from '../debug-picture/view';
 import {
@@ -41,15 +42,18 @@ export interface PackedCrowd {
   readonly nearM: number;
   readonly targetErrorPx: number;
   readonly minSizePx: number;
+  readonly innerM: number;
   readonly logDepthSpan: number;
   readonly levelRows: number;
   readonly levelNearM: number;
   readonly levelErrorPx: number;
+  readonly levelErrorM: number;
   readonly flags: number;
   readonly cellCount: number;
   readonly instanceCount: number;
   readonly archetypeCount: number;
   readonly bucketCount: number;
+  readonly lodBuckets: number;
   readonly sortBins: number;
   readonly pickOffset: number;
   readonly countsOffset: number;
@@ -67,6 +71,11 @@ export interface PackedCrowd {
   readonly bucketArchetype: Uint32Array;
   readonly bucketLod: Uint32Array;
 }
+
+// source: visibility/cull.wgsl, seven words for each instance: up to four levels, depth, growth and where each level's pixels end
+const PICK_WORDS = 7;
+// source: passing.wgsl, a level and what it shares stand in one word, half for each
+const MOST_LOD_BUCKETS = 65_536;
 
 const f32Scratch = new Float32Array(1);
 const u32Scratch = new Uint32Array(f32Scratch.buffer);
@@ -235,14 +244,16 @@ export function packPlaced(
     return failed({ kind: 'invalid-crowd', says: 'Supply at least one hierarchy cell.' });
   }
 
-  let bucketCount = 0;
+  let lodBuckets = 0;
   for (let a = 0; a < archetypes.length; a++) {
     const arch = archetypes[a]!;
     if (arch.lods.length === 0 || arch.lods.length > MAX_LOD_LEVELS) {
       return failed({ kind: 'invalid-crowd', says: `Archetype ${arch.key} must hold 1 to ${MAX_LOD_LEVELS} LOD levels.` });
     }
-    bucketCount += arch.lods.length;
+    lodBuckets += arch.lods.length;
   }
+  if (lodBuckets > MOST_LOD_BUCKETS) return failed({ kind: 'invalid-crowd', says: `Supply at most ${MOST_LOD_BUCKETS} LOD levels in all.` });
+  const passing = !!switches.levelsPass, bucketCount = passing ? 2 * lodBuckets : lodBuckets;
 
   const sortBins = switches.depthSort ? Math.max(1, Math.min(128, options.sortBins ?? DEFAULT_SORT_BINS)) : 1;
   const seen = view && view.rows.count > 0
@@ -297,7 +308,7 @@ export function packPlaced(
     cellBuf[base + 15] = cell.minPixelSize;
   }
 
-  const lodWords = new Uint32Array(Math.max(8, archetypes.length * ARCHETYPE_WORDS + bucketCount * BUCKET_WORDS));
+  const lodWords = new Uint32Array(Math.max(8, archetypes.length * ARCHETYPE_WORDS + lodBuckets * BUCKET_WORDS));
   const bucketArchetype = new Uint32Array(bucketCount);
   const bucketLod = new Uint32Array(bucketCount);
   let nextBucket = 0;
@@ -318,13 +329,12 @@ export function packPlaced(
       lodWords[bBase] = lod.indexCount >>> 0;
       lodWords[bBase + 1] = lod.firstIndex >>> 0;
       lodWords[bBase + 2] = lod.baseVertex | 0;
-      lodWords[bBase + 3] = lod.resident ? 1 : 0;
+      lodWords[bBase + 3] = floatToBits(lod.resident ? lod.ripe ?? 1 : 0);
       lodWords[bBase + 4] = floatToBits(lod.errorM);
       lodWords[bBase + 5] = floatToBits(lod.lowerM);
       lodWords[bBase + 6] = a >>> 0;
       lodWords[bBase + 7] = l >>> 0;
-      bucketArchetype[nextBucket] = a;
-      bucketLod[nextBucket] = l;
+      for (let b = nextBucket; b < bucketCount; b += lodBuckets) { bucketArchetype[b] = a; bucketLod[b] = l; }
       nextBucket++;
     }
   }
@@ -332,10 +342,10 @@ export function packPlaced(
   const pickOffset = cells.length;
   const countsOffset = STATS_WORDS;
   const firstsOffset = countsOffset + bucketCount * sortBins;
-  const scratchWords = Math.max(4, pickOffset + placed.count * 3);
+  const scratchWords = Math.max(4, pickOffset + placed.count * PICK_WORDS);
   const counterWords = Math.max(STATS_WORDS, firstsOffset + bucketCount);
   const indirectWords = Math.max(INDIRECT_WORDS, bucketCount * INDIRECT_WORDS);
-  const visibleWords = Math.max(VISIBLE_WORDS, placed.count * VISIBLE_WORDS);
+  const visibleWords = Math.max(VISIBLE_WORDS, placed.count * VISIBLE_WORDS * (passing ? passingMost() : 1));
 
   const largestBytes = Math.max(
     views.byteLength,
@@ -360,15 +370,18 @@ export function packPlaced(
     nearM,
     targetErrorPx,
     minSizePx,
+    innerM: input.innerM ?? 0,
     logDepthSpan: input.logDepthSpan ?? 40,
     levelRows: levelsBy ? frameCount : 0,
     levelNearM: levelsBy?.nearM ?? nearM,
     levelErrorPx: levelsBy?.targetErrorPx ?? targetErrorPx,
+    levelErrorM: levelsBy?.errorM ?? 0,
     flags: switchesToMask(switches),
     cellCount: cells.length,
     instanceCount: placed.count,
     archetypeCount: archetypes.length,
     bucketCount,
+    lodBuckets,
     sortBins,
     pickOffset,
     countsOffset,
@@ -388,13 +401,14 @@ export function packPlaced(
   });
 }
 
+export const CULL_WORDS = 28, COMPACT_WORDS = 12;
 export function cullUniformWords(
   packed: PackedCrowd,
   sliceFirst: number,
   sliceCount: number,
   hiz: PackedHizLayout,
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(24);
+  const words = new Uint32Array(CULL_WORDS);
   const floats = new Float32Array(words.buffer);
   words[0] = packed.width >>> 0;
   words[1] = packed.height >>> 0;
@@ -418,6 +432,9 @@ export function cullUniformWords(
   floats[19] = packed.logDepthSpan;
   floats[20] = packed.levelNearM;
   floats[21] = packed.levelErrorPx;
+  floats[22] = packed.innerM;
+  floats[23] = packed.levelErrorM;
+  words[24] = packed.lodBuckets;
   return words;
 }
 
@@ -425,10 +442,9 @@ export function compactUniformWords(
   packed: PackedCrowd,
   sliceFirst: number,
   sliceCount: number,
-  doSort: boolean,
   useIndirectFirstInstance = true,
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(12);
+  const words = new Uint32Array(COMPACT_WORDS);
   words[0] = packed.instanceCount >>> 0;
   words[1] = sliceFirst >>> 0;
   words[2] = sliceCount >>> 0;
@@ -437,9 +453,9 @@ export function compactUniformWords(
   words[5] = packed.sortBins >>> 0;
   words[6] = packed.pickOffset >>> 0;
   words[7] = packed.countsOffset >>> 0;
-  words[8] = doSort ? 1 : 0;
-  words[9] = packed.firstsOffset >>> 0;
-  words[10] = useIndirectFirstInstance ? 1 : 0;
+  words[8] = packed.firstsOffset >>> 0;
+  words[9] = useIndirectFirstInstance ? 1 : 0;
+  words[10] = packed.lodBuckets;
   return words;
 }
 
@@ -530,7 +546,7 @@ export function decodeSurvivingInstances(visible: Uint32Array, count: number, pa
   const out: SurvivingInstance[] = [];
   for (let i = 0; i < count; i++) {
     const o = i * VISIBLE_WORDS;
-    const bucketIndex = visible[o + 1]!;
+    const word = visible[o + 1]!, bucketIndex = word & 0xffff, ends = word >>> 24;
     out.push({
       instanceIndex: visible[o]!,
       bucketIndex,
@@ -538,6 +554,7 @@ export function decodeSurvivingInstances(visible: Uint32Array, count: number, pa
       lodIndex: packed.bucketLod[bucketIndex]!,
       depthM: bitsToFloat(visible[o + 2]!),
       growShare: bitsToFloat(visible[o + 3]!),
+      ...ends && { passing: { begins: word >>> 16 & 0xff, ends } },
     });
   }
   return out;

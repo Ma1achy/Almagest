@@ -1,10 +1,10 @@
 // source: cloud/buildings 18d744f11 buildings/boat/boats.ts
 import { aboard, massOf, skinLoad, type Load } from './loads';
-import { type Hands, type Vector3, Rand, TAU, add, cross, lerp, mix, noise, scale, smooth, unit, wall } from '../../architecture/buildings/solid.ts';
+import { type Hands, type Vector3, Rand, TAU, add, cross, lerp, mix, noise, scale, unit, wall } from '../../architecture/buildings/solid.ts';
 import { painted } from '../../architecture/buildings/matter.ts';
 import { type Lines, type Skin, body, deck, halfAt, planked, railZ, skin, waterline } from '../../architecture/buildings/hull.ts';
-import { type Body, type Mass, type Pose, rest, total, wetted } from './float.ts';
-import { type Set, type Wind, apparent, rope, sail, trim } from './rig.ts';
+import { type Body, type Mass, type Pose, rest } from './float.ts';
+import { type Wind, rope, sail, trim } from './rig.ts';
 export interface Sail { corners: [Vector3, Vector3, Vector3, Vector3]; area: number; ce: Vector3 }
 export interface Boat {
   name: string; lines: Lines; body: Body; mass: Mass[]; pose: Pose & { sinks: boolean; GM: number; mass: number };
@@ -478,4 +478,4 @@ const car = (H: Hands, p: Vector3, r: Rand): void => {
     for (const x of [-1.3, 1.3]) H.beam(add(p, [x, q * 0.66, 0.32]), add(p, [x, q * 0.88, 0.32]), 0.62, 0.62, 'iron', { round: true });
   }
 };
-export { apparent, trim, total, wetted, type Set, smooth };
+export { trim };

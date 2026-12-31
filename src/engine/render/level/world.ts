@@ -42,6 +42,7 @@ export interface World {
   roots: readonly string[];
   levels: Readonly<Record<string, WorldLevel<Cell>>>;
   spaces?: readonly FlatSpace[];
+  without?: readonly string[];
 }
 
 export interface Limits { errorPx: number; budget: number }
@@ -61,6 +62,7 @@ export interface FrameReading {
   late: string[];
   coming: number;
   faults: string[];
+  leftOut?: number;
   over: number;
   bytes: number;
   hostBytes: number;

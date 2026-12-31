@@ -1,13 +1,13 @@
 import sediment from './sediment.wgsl?raw';
 import bars from './bars.wgsl?raw';
 import litter from './litter.wgsl?raw';
+import coursesArea from './courses-area.wgsl?raw';
 import type { SurfaceFamily } from './index';
 
 export const LOOSE_GRAINS = 4;
 export const GRAINS_ON_SURFACE = 5;
 
-// source: original shingle specimen, mean projected area of an isolated piece per cell
-const isolatedArea = 0.456;
+export { coursesArea };
 
 export const grains: SurfaceFamily = {
   id: 'grains',
@@ -16,9 +16,7 @@ export const grains: SurfaceFamily = {
   wgsl: /* wgsl */`
 ${bars}
 ${sediment}
-// source: original shingle radii between 0.30 and 0.48 cell widths
-const CLAST_RADIUS = 0.39;
-const ISOLATED_AREA = ${isolatedArea};
+${coursesArea}
 ${litter}
 // A piece whose middle lies at \`to\`: how far the point is from it, how far it reaches that way, and the way out.
 fn stone_at(id: u32, to2: vec2f, round: f32, layer: RepeatLayer, grade: f32, split: f32) -> vec4f {
@@ -26,7 +24,10 @@ fn stone_at(id: u32, to2: vec2f, round: f32, layer: RepeatLayer, grade: f32, spl
   let angle = select(3.14159265, layer.angleSpreadRad, varies);
   let turn = angle * (2.0 * mr(id, 0) - select(0.0, 1.0, varies));
   let t = vec2f(cos(turn), sin(turn));
-  if (varies) {
+  // #place unvaried-if-begin
+  if (varies)
+  // #place unvaried-if-end
+  {
     let edge = fracture(id, to2, t, layer.shapeSpread, round, split);
     // source: log diameter classes with symmetric spread in octaves, area normalised by the second moment of a log-uniform radius
     let width = layer.sizeSpread * 0.69314718;
@@ -34,6 +35,7 @@ fn stone_at(id: u32, to2: vec2f, round: f32, layer: RepeatLayer, grade: f32, spl
     let radius = CLAST_RADIUS * grade * exp(width * (2.0 * mr(id, 1) - 1.0)) / sqrt(max(1.0, moment));
     return vec4f(edge.x, radius, edge.yz);
   }
+  // #place unvaried-begin
   // Longer one way, of the same area.
   let to = vec2f(dot(to2, t) * 0.86, dot(to2, vec2f(-t.y, t.x)) * 1.163);
   let d = length(to);
@@ -44,6 +46,7 @@ fn stone_at(id: u32, to2: vec2f, round: f32, layer: RepeatLayer, grade: f32, spl
   let radius = grade * (CLAST_RADIUS + spread * (2.0 * mr(id, 1) - 1.0));
   let shape = round;
   return vec4f(d, radius * mix(sharp, 1.0, shape), (t * to.x * 0.86 + vec2f(-t.y, t.x) * to.y * 1.163) / max(d, 1e-4));
+  // #place unvaried-end
 }
 struct ClastPick {
   edge: vec4f,
@@ -65,15 +68,6 @@ fn sampleClast(id: u32, to: vec2f, r: MaterialRow, count: u32, round: f32, piece
     edge.y *= 1.0 + 0.14 * sin(3.0 * ang) + 0.08 * sin(5.0 * ang + 2.0 * mr(id, 4));
   }
   return ClastPick(edge, mineral, parent, br.cleavage, weathered);
-}
-fn clastDensity(density: f32, below: bool) -> f32 {
-  // source: Golombek et al. (2021) R2 / ground-history/ground.ts multi-decade clast cascade filling pores from cobbles down to coarse grit
-  return select(density, density * (0.72 + 0.28 * density), below);
-}
-fn clastFootprint(many: f32, packed: bool) -> f32 {
-  // source: bed.test.ts upper course and fragment probe, 39.4% at 97% density and 20.7% uncovered after three classes at 96%.
-  // source: pairwise occlusion scales with density squared.
-  return select(ISOLATED_AREA, mix(ISOLATED_AREA, 0.41, many), packed);
 }
 fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var m = matter_of(r, n);
@@ -109,32 +103,23 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var left = 1.0;
   var under = 1.0;
   var s = whole;
-  let fallen = r.own[7] > 0.0 && r.own[8] > 0.0 && thick > 0.0;
-  let packed = !surface && !fallen && pieces.spacingM > 0.0 && r.piece.z > 0.0;
-  // source: the supporting sizes start one grade finer, down to the smallest pieces that fill pores.
-  let layers = select(3u, 5u, packed);
-  var sedimentM = 0.0;
-  if (packed) { sedimentM = rockFabric(r).grainM; }
-  for (var level = 0u; level < layers; level++) {
+  let bed = coursesOf(r);
+  let fallen = bed.fallen;
+  let packed = bed.packed;
+  for (var level = 0u; level < bed.count; level++) {
     if (left <= 0.0) { break; }
     let i = level % 3u;
     let below = level >= 3u;
-    var many = clastDensity(density, below);
-    // source: projected diameter is twice the mean radius. A pixel spanning several clasts retains their area-averaged variance.
     let diskM = 2.0 * CLAST_RADIUS * s;
     // source: design prior, a clod needs two constituent grains. The sediment law already accounts for single grains.
-    if (diskM <= sedimentM) { break; }
-    if (sedimentM > 0.0) { many *= smoothstep(sedimentM, 2.0 * sedimentM, diskM); }
+    if (diskM <= bed.sedimentM) { break; }
+    let course = courseArea(r, bed, density, level, s);
+    let many = course.x;
+    let meanArea = course.y;
     // source: variance of a mean over independent footprints falls as inverse area. Integrate over the support of both courses.
     let disk = shows(8.0 * diskM, fp) * diskM / length(vec2f(diskM, fp));
     let resolvedScale = smoothstep(0.75, 1.35, s / max(fp, 1e-9));
     let f = select(shows(s, fp), mix(disk, 1.0, shows(diskM, fp)) * resolvedScale, packed);
-    // source: area between the two parabolic margins integrated over the length
-    let footprint = clastFootprint(many, packed);
-    // source: integral of the parabolic blade and rectangular twig over the unit cell, weighted by frequency.
-    let twig = 4.0 * TWIG_HALF_LENGTH * TWIG_HALF_WIDTH;
-    let litterArea = r.own[7] * select(2.0 / 3.0, mix(twig, 2.0 / 3.0, BLADE_SHARE), r.layers > 0u);
-    let meanArea = select(footprint, litterArea, fallen) * many;
     var area = meanArea;
     var grade = 1.0;
     if (!fallen && meanArea > 0.0 && gradeAt != 0.0 && (below || i != 1u)) {
@@ -146,11 +131,14 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     }
     var riseM = 0.0;
     var made = mean;
+    var bury = buriedShare(packed && !loose, level);
+    let deepest = bury / BURIED_RIM;
     var grey = 1.0;
-    let baseSky = select(0.83, 0.85, pieces.spacingM > 0.0 && !fallen);
+    let skies = courseSky(r, bed, many);
+    let baseSky = skies.x;
     var sky = baseSky;
     var slope = vec3f(0.0);
-    let baseHidden = 1.0 - select(0.2, 0.14, pieces.spacingM > 0.0 && !fallen) * many;
+    let baseHidden = skies.y;
     var hidden = baseHidden;
     var resolved = 0.0;
     if (f > 0.0 && area > 0.0) {
@@ -243,8 +231,10 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
               let chip = impactCut(at.q, away, (reach - d) * s, chipM, fp, id);
               riseM -= chip.x;
               slope += f * (at.u * chip.y + at.v * chip.z);
+              // source: ground-history/ground.ts buried stone skirt rises smoothly from surrounding sand/grit matrix
+              bury = mix(bury, smoothstep(0.82, 1.0, x) * deepest, f);
               // source: only the resolved footprint intersects the parent. Its unresolved share already carries the mean spectrum.
-              let part = left * min(resolved, mix(area, resolved, f)) * f;
+              let part = left * min(resolved, mix(area, resolved, f)) * f * (1.0 - bury);
               if (part > section.part) {
                 let offsetM = (at.u * centre.x + at.v * centre.y) * -s + n * riseM;
                 let diamM = 2.0 * reach * s;
@@ -254,15 +244,11 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
                 let wear = select(smoothed * (0.22 + 0.78 * sizePolish * (0.35 + 0.65 * crown)) * max(c.age, 0.32 * sizePolish) * chipLoss, 0.0, softCrumb);
                 section = Section(parent, id, part, mineral, offsetM, diamM, wear, x);
                 let chordM = max(0.00025, diamM * thickness * sqrt(max(0.002, 1.0 - x * x)));
-                surfaceOptics.thinM = mix(surfaceOptics.thinM, chordM, part);
+                surfaceOptics.thinM = chordM;
+                surfaceOptics.thinShare = part;
               }
               let toneSeen = shows(2.0 * s, fp);
               made = mix(mean, mineral, f * mix(0.45, 1.0, toneSeen));
-              // source: ground-history/ground.ts buried stone skirt rises smoothly from surrounding sand/grit matrix
-              if (packed && !loose && x > 0.82) {
-                let bury = smoothstep(0.82, 1.0, x) * select(0.28, 0.48, level >= 1u) * f;
-                made = mix(made, slot(r, 3u), bury);
-              }
               grey = 1.0 + pieces.colourSpread * (2.0 * mr(id, 6) - 1.0) * f * mix(0.35, 1.0, toneSeen);
             }
           }
@@ -276,7 +262,9 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
           hidden = mix(hidden, 1.0, shows(s, fp));
         }
         if (!heightOnly) { grainContact(id, s, area, resolved); }
-      } else {
+      }
+      // #place unspaced-begin
+      else {
         let one = stone_at(neighbours.id, neighbours.to.xy, round, pieces, grade, 0.0);
         var two = vec4f(0.0);
         if (mr(neighbours.id2, 2) < many && (one.x >= one.y || mr(neighbours.id, 2) >= many || mr(neighbours.id2, 7) > mr(neighbours.id, 7))) {
@@ -308,6 +296,7 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
         made = one_of(r.share, count, mr(id, 5), f);
         grey = 1.0 + r.own[3] * (2.0 * mr(id, 6) - 1.0) * f;
       }
+      // #place unspaced-end
       if (fallen && !heightOnly) {
         grainContact(id, s, area, resolved);
         let substanceDraw = mr(id, 7);
@@ -315,6 +304,7 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
         grey = 1.0 + select(r.own[3], pieces.colourSpread, pieces.spacingM > 0.0) * (2.0 * mr(id, 6) - 1.0) * f;
       }
     }
+    if (bury > 0.0) { made = mix(made, slot(r, 3u), bury); }
     let cover = mix(area, resolved, f);
     // source: transfer of unresolved slope variance to clusters eight diameters wide, using the mean square gradient in bumps.
     let cluster = select(0.0, disk * sqrt(max(0.0, 1.0 - f * f)), packed);

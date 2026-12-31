@@ -1,8 +1,8 @@
 import { placedItems } from '../../../makers/built/made/placement';
-import { worldKind } from '../../../engine/run/things/kind';
+import { unrested, worldKind, type Cell, type PlaceContext } from '../../../engine/run/things/kind';
 import type { Item } from '../../../makers/shared/records/things';
 import { phase, rate } from '../../../universe/time/clock';
-import { MADE_MAKER, TRIANGLE, trianglesOf } from '../../../makers/built/made/core';
+import { MADE_MAKER, TRIANGLE, opening, trianglesOf } from '../../../makers/built/made/core';
 import type { Fields } from '../../../engine/run/fields/index';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import type { LaidRecord } from '../../../makers/shared/records/things';
@@ -18,7 +18,6 @@ const TRIANGLES_A_CELL = 1.5, WORTH = 0.7;
 const saves = (t: MadeThing, cells: number) => TRIANGLES_A_CELL * cells ** 2 < WORTH * (t.run.to - t.run.from);
 // source: a point set down at the middle of its cube has moved half a side of it, root mean square, sqrt(3 / 12)
 const MOVED = 0.5;
-/** A cut that saves too little is as far off as the one before it, so that nobody chooses it. */
 const offOf = (t: MadeThing, l: number): number => {
   const cells = CELLS[l]!, wideM = t.sizeM * t.spanM;
   if (!cells) return MOVED * wideM / FINEST;
@@ -71,27 +70,28 @@ function bandValues(t: MadeThing, bands: Parameters<typeof bandOf>[1]): Record<s
   return out;
 }
 const sceneOf = ({ line }: { readonly line: string }) => `made-thing ${line}`;
-// source: ESTIMATE, a hand that must first open the scene took 23 s beside a loaded machine
-const OPEN_HUNG_MS = 300_000;
 const FAR_M = 6e8;
+function* stand({ settings, body, fields }: PlaceContext<{ laid: string }>, cell: Cell): Generator<Item<MadeThing, Spot> | undefined> {
+  if (!settings.laid) return;
+  let first = 0;
+  for (const said of JSON.parse(String(settings.laid)) as LaidRecord[]) {
+    if (said.body !== body?.id) continue;
+    if (said.alone) { if (cell.layer === 1 && cell.at[0] === 0) { yield* opening(said.line); yield; const items = placedItems(said.line, { frame: cell.frame.split('/')[0]!, offset: [0, 0, 0], turn: said.turn, way: said.way! }, first); first += items.length; yield* items; } continue; }
+    if (cell.layer === 1) continue;
+    const l = said.find ? setDown(said, body.radiusM, fields) : said;
+    if (!l || cell.at[0] !== 0) continue;
+    yield* opening(l.line);
+    yield;
+    const items = placedItems(l.line, { frame: cell.frame, offset: [...l.offset], turn: l.turn }, first); first += items.length; yield* items;
+  }
+}
 export const madeThing = worldKind({
   id: 'made-thing',
   under: ['body', 'system', 'galaxy'],
   fields: { reads: ['land.height', 'water.level'] },
   settings: { laid: { default: '' as string, help: 'The records of the scene shown (BodyScene.laid), in words' } },
   wanted: scene => { const mine = scene.laid?.filter(l => l.kind === 'made-thing'); return mine?.length ? { laid: JSON.stringify(mine.map(l => ({ ...l, line: lineAt(l, scene.time) }))) } : null; },
-  place: { layers: [{ cellM: 1e9, reachM: FAR_M }, { cellM: 1e14, reachM: 1e13 }], *items(ctx, cell): Iterable<Item<MadeThing, Spot>> {
-    if (!ctx.settings.laid) return;
-    let first = 0;
-    for (const said of JSON.parse(String(ctx.settings.laid)) as LaidRecord[]) {
-      if (said.body !== ctx.body?.id) continue;
-      if (said.alone) { if (cell.layer === 1 && cell.at[0] === 0) { const items = placedItems(said.line, { frame: cell.frame.split('/')[0]!, offset: [0, 0, 0], turn: said.turn, way: said.way! }, first); first += items.length; yield* items; } continue; }
-      if (cell.layer === 1) continue;
-      const l = said.find ? setDown(said, ctx.body.radiusM, ctx.fields) : said;
-      if (!l || cell.at[0] !== 0) continue;
-      const items = placedItems(l.line, { frame: cell.frame, offset: [...l.offset], turn: l.turn }, first); first += items.length; yield* items;
-    }
-  } },
+  place: { layers: [{ cellM: 1e9, reachM: FAR_M }, { cellM: 1e14, reachM: 1e13 }], items: (ctx, cell) => unrested(stand(ctx, cell)), steps: stand },
   scene: (t: MadeThing) => sceneOf(t),
   fume: t => t.fires ?? [], lamps: t => t.lamps ?? [],
   reachM: (item: Item<MadeThing, Spot>) => item.data.reachM,
@@ -107,11 +107,12 @@ export const madeThing = worldKind({
   solid: {
     estimateMs: 2500, keep: MADE_MAKER, of: (t: MadeThing) => t.turns || t.run.shape === ROUND ? null : ofRun(t), at: ({ axes: [x, y, z], at: o }: Spot) => ({ rows: [0, 1, 2].flatMap(i => [x[i]!, y[i]!, z[i]!, o[i]!]) }),
     scene: (q: Asked) => q.shape === ROUND ? undefined : sceneOf(q),
+    opening: (q: Asked) => q.shape === ROUND ? [] : opening(q.line),
     faces: (q: Asked) => {
       const v = trianglesOf(q.line, q, q.to - q.from > 2e5 ? q.spanM / SOLID_CELLS : 0), f = new Float32Array(v.buffer, v.byteOffset, v.length), n = Math.floor(v.length / TRIANGLE), p = new Float32Array(9 * n);
       for (let i = 0; i < n; i++) p.set(f.subarray(TRIANGLE * i, TRIANGLE * i + 9), 9 * i);
       return { p, f: countedTo(3 * n) };
     },
   },
-  jobs: Object.fromEntries(CUTS.map(({ ms }, l) => [`cut${l + 1}`, { estimateMs: ms, hungMs: OPEN_HUNG_MS, keep: `${MADE_MAKER}|${l}`, of: ofRun, alone: (q: Asked) => q.shape === ROUND ? undefined : sceneOf(q), run: run(l) }])),
+  jobs: Object.fromEntries(CUTS.map(({ ms }, l) => [`cut${l + 1}`, { estimateMs: ms, keep: `${MADE_MAKER}|${l}`, of: ofRun, alone: (q: Asked) => q.shape === ROUND ? undefined : sceneOf(q), run: run(l), *steps(q: Asked) { if (q.shape !== ROUND) yield* opening(q.line); return run(l)(q); } }])),
 });

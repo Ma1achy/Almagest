@@ -18,7 +18,9 @@ fn mat_courses(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
   let area = select(f, grainVisible(sqrt(l * h), fp), pieces.spacingM > 0.0);
   let mean = one_of(r.share, 3u, 0.0, 0.0);
   // Area of the joints, of straight courses and of rubble.
-  var gap = select(1.0 - (1.0 - joint / l) * (1.0 - joint / h), min(1.0, 1.9 * joint / min(l, h)), scattered);
+  // source: OURS, for plates that crack anew within themselves the length of cracks drawn below, over 1,500 places
+  let crackLength = select(1.9, 2.75, r.layers > 0u && r.own[7] > 0.5);
+  var gap = select(1.0 - (1.0 - joint / l) * (1.0 - joint / h), min(1.0, crackLength * joint / min(l, h)), scattered);
   var made = mean;
   var grey = 1.0;
   var slope = vec3f(0.0);

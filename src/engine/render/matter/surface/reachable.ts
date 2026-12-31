@@ -47,3 +47,19 @@ export function reachableShader(code: string, roots?: readonly string[]): string
   }
   return (result + retained.slice(cursor)).replace(/[ \t]+$/gm, '').replace(/\n{2,}/g, '\n');
 }
+
+// a value kept outside every function that one shader writes and never reads is left out with what writes it, unless the writing calls a function of the shader
+export function withoutUnread(code: string): string {
+  const called = new Set(Array.from(code.matchAll(/\bfn (\w+)/g), ([, name]) => name!));
+  for (let text = code; ;) {
+    const uses = new Map<string, number>(), writes = new Map<string, number>();
+    for (const [word] of text.matchAll(/\b[A-Za-z_]\w*/g)) uses.set(word, (uses.get(word) ?? 0) + 1);
+    for (const [, name, value] of text.matchAll(/^ *(\w+) = ([^;]*);$/gm)) {
+      const words: string[] = value!.match(/\b[A-Za-z_]\w*/g) ?? [];
+      if (!words.includes(name!) && !words.some(word => called.has(word))) writes.set(name!, (writes.get(name!) ?? 0) + 1);
+    }
+    const unread = new Set(Array.from(text.matchAll(/^var<private> (\w+)/gm), ([, name]) => name!).filter(name => uses.get(name) === 1 + (writes.get(name) ?? 0)));
+    if (!unread.size) return text;
+    text = text.replace(/^(?:var<private> (\w+)\b[^;]*| *(\w+) = [^;]*);\n/gm, (line, held, written) => unread.has(held ?? written) ? '' : line);
+  }
+}

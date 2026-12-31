@@ -1,3 +1,5 @@
+import { HitTrace } from '../things/hits/trace.gpu';
+import { AsideViews } from './aside.gpu';
 import type { MarkOverlay, MarkView } from '../../../core/plugs/views';
 import type { OverlayRows } from './marks';
 import type { openMarks } from './marks/pass.gpu';
@@ -10,12 +12,13 @@ import { attemptAsync, attempt, failed, type Result } from '../../../core/result
 import { profileMs } from '../../../core/tape/profile';
 import type { CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
-import { Hosts, type FlatFrame, type Host } from '../frame/hosts';
+import { Hosts, type FlatFrame, type HitsLack, type Host } from '../frame/hosts';
 import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
 import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
 import { rayReading, type LightMode } from '../picture/mode';
 import type { GpuCameraChain, LightScreen } from '../picture/screen.gpu';
+import type { ShownWatch } from '../picture/shown/watch.gpu';
 import type { tellLost } from '../picture/work-bounds';
 import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
@@ -75,6 +78,9 @@ class Storage {
   }
 }
 
+// source: OURS, solids that a laying had to leave out are asked for in the next frames, and then now and then, so that a refusal for good does not lay them without end
+const MOST_MISSES = 8, RETRY_MS = 250;
+
 export class FlatHost implements Host<FlatFrame> {
   readonly name = 'flat';
   readonly picture = new Hosts<FlatFrame>();
@@ -103,7 +109,7 @@ export class FlatHost implements Host<FlatFrame> {
   private frameMarks?: readonly OverlayRows[];
   private marksKey?: string;
   private occluders?: GpuSurfaceHitTarget;
-  private laid?: { readonly by: LightScreen; readonly key: string; readonly target: GpuSurfaceHitTarget };
+  private laid?: { readonly by: LightScreen; readonly key: string; readonly target: GpuSurfaceHitTarget; readonly lack: readonly HitsLack[]; readonly misses: number; readonly atMs: number };
 
   get catalogueMarks() {
     return this.screenMode ? !!this.markOverlays?.some(({ marks }) => marks.catalogue) : !this.markView || !!this.markView.catalogue;
@@ -150,8 +156,27 @@ export class FlatHost implements Host<FlatFrame> {
     this.redraw();
   }
   get adapting() { return !!this.screenMode && !!this.instrument?.reading.look?.following; }
-  get lightWaiting() { return this.marksOpening || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
+  get undrawn() { return this.screenMode && this.screen?.undrawn || []; }
+  private get laysAgain(): boolean { return this.hitsLack.length > 0 && (this.laid!.misses < MOST_MISSES || profileMs() - this.laid!.atMs >= RETRY_MS); }
+  get hitsLack() { return this.screenMode ? this.laid?.lack ?? [] : []; }
+  get lightOlder() { return !!this.screenMode && !!this.screen?.showsOlder; }
+  get lightWaiting() { return this.marksOpening || this.hitsLack.length > 0 || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
+  get lightGathers() { return !!this.screenMode && !!this.screen?.gathers; }
+  get lightTableComes() { return !!this.screenMode && !!this.screen?.tableComes; }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }
+  lightAt(x: number, y: number) { return this.screenMode ? this.screen?.lightAt(x, y) : undefined; }
+  // source: OURS, the first question at a pixel begins its trace, and the next one there reads it
+  async traceHits(x: number, y: number) {
+    const { picture } = this;
+    if (picture.trace?.isAt(x, y)) return picture.trace.read();
+    picture.trace?.destroy();
+    picture.trace = new HitTrace(this.device, [x, y]);
+    return [];
+  }
+  probeWater(x: number, y: number, part: number) { return this.camera.buffer && this.picture.probe('water', this.camera.buffer, [x, y], part); }
+  capturedLight() { return this.screenMode ? this.screen?.captured() : undefined; }
+  watchShown(by?: Pick<ShownWatch, 'encode'>) { if (this.screen) this.screen.watching = by; }
+  scanLight() { return this.screenMode ? this.screen?.scan() : undefined; }
   get lightStats() { return this.screen?.stats; }
   instrument?: ChosenInstrument;
   private asked?: Parameters<ChosenInstrument['see']>;
@@ -199,6 +224,7 @@ export class FlatHost implements Host<FlatFrame> {
   private constructor(private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement,
     context: GPUCanvasContext, private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
     this.webMarks = new WebMarks(device);
+    this.aside = new AsideViews(device);
     this.context = context;
     context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
     this.passes = new FlatPasses(overlay);
@@ -263,6 +289,13 @@ export class FlatHost implements Host<FlatFrame> {
   onTime?: () => void;
   externalTiming = false;
   private seenWebRevision = 0;
+  private saidBefore: ReadonlySet<string> = new Set();
+  // source: OURS, a new answer of the worker about the same picture leaves its passes as they are, and with them all that they lack
+  private tellAgain({ reading }: FlatFrame) {
+    const { prepared } = this;
+    if (!reading || !prepared?.reading || prepared.reading === reading) return;
+    for (const text of prepared.reading.faults) if (!this.saidBefore.has(text) && !reading.faults.includes(text)) reading.faults.push(text);
+  }
   prepare(frame: FlatFrame) {
     const { scene, camera, frames, force } = frame;
     const start = profileMs(), stats = this.stats, { device, canvas } = this;
@@ -292,9 +325,10 @@ export class FlatHost implements Host<FlatFrame> {
     const previousReading = this.prepared?.reading;
     const sameSelection = previousReading === frame.reading || (frame.reading?.selectionId !== undefined &&
       this.prepared?.scene === scene && previousReading?.selectionId === frame.reading.selectionId);
-    if (guests && (frame.surface || !sameSelection || !this.picture.reusable || this.revision !== this.light.revision)) changed = true;
+    if (guests && (this.laysAgain || frame.surface || !sameSelection || !this.picture.reusable || this.revision !== this.light.revision)) changed = true;
     const lit = this.screenMode;
     const screenNeedsWork = !!lit && (!this.screen || this.screen.waiting || changed || overlay || this.revision !== this.light.revision);
+    if (!guests || !changed) this.tellAgain(frame);
     if (!changed && !overlay && !screenNeedsWork) { stats.written = stats.markWrittenBytes = stats.matterWrittenBytes = 0; this.writtenBy.fill(0); this.againBy.fill(0); return false; }
     const limit = device.limits.maxStorageBufferBindingSize;
     if (views.bytes > limit) { noteFault('Reduce the number of Flat view rows to fit this device'); return false; }
@@ -335,6 +369,7 @@ export class FlatHost implements Host<FlatFrame> {
         ? surfacePass(this.light, vertices, this.wake, ranges => { this.visible.covered = ranges; }, this.view, lightOnly) : undefined);
       const points = { view: this.view, light: this.light, covered: (ranges: typeof this.visible.points) => { this.visible.points = ranges; } };
       frame = { ...frame, surface, points, views: this.camera.buffer, material: this.matter?.begin() };
+      this.saidBefore = new Set(frame.reading === previousReading ? this.saidBefore : frame.reading?.faults);
       if (lightOnly) this.picture.prepareForLight(frame);
       else this.picture.prepare(frame);
       this.prepared = frame;
@@ -380,20 +415,28 @@ export class FlatHost implements Host<FlatFrame> {
     const scene = 'groups' in input ? input : input.scene;
     const { device, stats, canvas: { width, height } } = this;
     const submit = profileMs();
-    const encoder = device.createCommandEncoder();
+    let encoder = device.createCommandEncoder();
     const colour = this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
-    this.occluders = undefined;
+    const keepsHits = this.screenMode && this.screen?.takesHits === false;
+    if (!keepsHits) this.occluders = undefined;
     if (this.screenMode && this.screen) {
       const key = `${width}/${height}/${this.screen.surfacesKey}`, { laid } = this;
-      if (laid?.by === this.screen && laid.key === key) this.occluders = laid.target;
-      else if (this.picture.hasSurfaceHitEncoders && this.prepared) {
-        const target = this.screen.beginSurfaceHits(width, height);
+      const stands = laid?.by === this.screen && laid.key === key;
+      if (stands && !this.laysAgain) {
+        this.occluders = laid.target;
+        if (this.screen.asksLook && this.prepared) this.layLook(encoder, this.screen, width, height, input);
+      }
+      else if (this.picture.hasSurfaceHitEncoders && this.prepared && !keepsHits) {
+        const target = this.screen.beginSurfaceHits(width, height, laid?.by === this.screen);
         if (target.ok) {
-          const hitSent = this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder });
-          if (hitSent.ok) { this.occluders = target.value; this.laid = this.picture.waiting ? undefined : { by: this.screen, key, target: target.value }; }
-          else {
+          const hitSent = this.aside.through(encoder, this.camera.buffer!, this.view.rows, target.value.turn!,
+            () => this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder, volumes: this.screen!.volumeRows }));
+          const { hitsLack: lack } = this.picture;
+          this.occluders = target.value;
+          this.laid = { by: this.screen, key, target: target.value, lack, misses: lack.length ? 1 + (stands ? laid.misses : 0) : 0, atMs: submit };
+          if (!hitSent.ok) {
             const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
             const msg = JSON.stringify(hitSent.error);
             if (faults && !faults.includes(msg)) faults.push(msg);
@@ -405,13 +448,18 @@ export class FlatHost implements Host<FlatFrame> {
           else if (!faults) noteFault(target.error.message);
         }
       }
-      const ran = this.screen.encodeCompute(encoder);
+      const ran = this.screen.encodeCompute(encoder, () => {
+        device.queue.submit([encoder.finish()]);
+        return encoder = device.createCommandEncoder();
+      });
+      this.picture.trace?.end(encoder, this.screen.hits, width);
       if (!ran.ok) {
         const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
         if (faults && !faults.includes(ran.error.message)) faults.push(ran.error.message);
         else if (!faults) noteFault(ran.error.message);
       }
     }
+    if (this.screenMode && this.screen?.watching) this.screen.watchShown(encoder);
     if (this.prepared && !this.screenMode) this.picture.beforePass(encoder, this.framed());
     stats.markRows = stats.markPasses = 0;
     this.encode(encoder, this.passes, scene, Infinity, time);
@@ -432,6 +480,18 @@ export class FlatHost implements Host<FlatFrame> {
     time?.measure(stats.frame, this.onTime);
     stats.submitMs = profileMs() - submit;
     return true;
+  }
+
+  private readonly aside: AsideViews;
+  private layLook(encoder: GPUCommandEncoder, screen: LightScreen, width: number, height: number, input: FlatScene | FlatFrame) {
+    const target = screen.beginLook(width, height);
+    const sent = target.ok ? this.aside.through(encoder, this.camera.buffer!, this.view.rows, screen.nextLook(),
+      () => this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder }, true)) : target;
+    screen.endLook();
+    if (sent.ok) return;
+    const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults, message = 'message' in sent.error ? sent.error.message : JSON.stringify(sent.error);
+    if (!faults) noteFault(message);
+    else if (!faults.includes(message)) faults.push(message);
   }
 
   private framed(): FlatFrame {
@@ -522,6 +582,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.destroyed = true;
     this.marks?.destroy();
     this.screen?.destroy();
+    this.aside.destroy();
     this.instrument?.destroy();
     this.screen = undefined;
     this.picture.destroy();

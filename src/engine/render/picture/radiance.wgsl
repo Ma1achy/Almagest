@@ -1,11 +1,10 @@
+// #import ../shaders/unsound.wgsl
 struct RadiancePixel {
   radiance: vec3f, depthM: f32,
   transmission: vec3f, samples: u32,
   motionPx: vec2f, emitterId: u32, flags: u32,
 }
 
-// What a ray has gathered in its own pixel. The points of a pixel (stars, far galaxies, regions) are known for every pixel without a ray: their light is
-// left out here, and `points` tells what share of it comes through.
 struct SparsePixel {
   radiance: vec3f, depthM: f32,
   transmission: vec3f, samples: u32,
@@ -16,10 +15,30 @@ const FLAG_HAS_MOTION: u32 = 1u;
 const FLAG_TRACED: u32 = 2u;
 const FLAG_HISTORY_VALID: u32 = 4u;
 const FLAG_VEIL: u32 = 8u;
+// source: OURS, light that no ray of this pixel has met: it is shown until one has, and is no sample for the pictures after it
+const FLAG_FILLED = 128u;
 const FLAG_STEPS_CUT: u32 = 256u;
 const FLAG_LIGHTS_LEFT: u32 = 512u;
-const FLAGS_COUNTED: u32 = FLAG_STEPS_CUT | FLAG_LIGHTS_LEFT;
+// source: OURS, the last ray of this pixel was infinite or no number: it is not kept, and the pixel is asked again after the others of its block
+const FLAG_UNSOUND: u32 = 32768u;
+// source: OURS, a ray of a pixel that has taken the mean of a wider place than its own: the next finer lattice and the next round ask it again
+const FLAG_WIDE: u32 = 1024u;
+// source: OURS, bits 8 to 14 of a pixel without a ray count the pictures since it had one
+const AGE_MOST: u32 = 127u;
+fn pic_age(flags: u32) -> u32 { return (flags >> 8u) & AGE_MOST; }
+const FLAGS_COUNTED: u32 = FLAG_STEPS_CUT | FLAG_LIGHTS_LEFT | FLAG_WIDE;
 const FAR_DEPTH_M: f32 = 1e38;
+fn history_real(flags: u32) -> bool { return (flags & (FLAG_HISTORY_VALID | FLAG_FILLED)) == FLAG_HISTORY_VALID; }
+
+// source: OURS, light of an earlier ray of this pixel, or of one carried here, that no ray has met again yet
+fn pic_stood(flags: u32) -> bool { return (flags & FLAG_TRACED) == 0u && history_real(flags); }
+// source: OURS, how many stops the light of a ray lies above what stood in its pixel before it, in 2048ths within sixteen, beside the marks of the pixel; nought where nothing stood
+fn pic_stops(now: vec3f, before: SparsePixel) -> u32 {
+  if (!pic_stood(before.flags)) { return select(0u, before.flags & 0xffff0000u, (before.flags & FLAG_TRACED) != 0u); }
+  let light = vec2f(pic_most(now), pic_most(before.radiance));
+  let safe = light + 1e-6 * max(light.x, light.y) + 1e-37;
+  return u32(clamp(round(log2(safe.x / safe.y) * 2048.0) + 32768.0, 1.0, 65535.0)) << 16u;
+}
 // source: OURS, blocks wider than this have their ray at this place in them, so that the rays of a wide block are among those of the next narrower ones
 const LEAST_FIXED: u32 = 4u;
 
@@ -30,6 +49,8 @@ fn pic_hit(distanceM: f32) -> bool {
 fn pic_opaque(transmission: vec3f) -> bool {
   return all(transmission <= vec3f(0.0));
 }
+
+fn pic_most(light: vec3f) -> f32 { return max(light.x, max(light.y, light.z)); }
 
 const PI_RAD: f32 = 3.14159265359;
 
@@ -45,19 +66,17 @@ fn pic_pixel_sr(width: f32, height: f32, focalPx: f32, px: f32, py: f32) -> f32 
     - pic_corner_sr(u + 1.0, v, focalPx) - pic_corner_sr(u, v + 1.0, focalPx);
 }
 
-// how much of the light a ray has gathered is its pixel's own and is not handed to its neighbours: a disc of a few pixels, a volume narrower than the block.
-// It lies over the count of samples and of the rounds the pixel has had, each place its own.
 const SAMPLES_MASK: u32 = 0xffffu;
 const ROUNDS_MOST: u32 = 255u;
 fn pic_pack_ray(samples: u32, round: u32, own: f32) -> u32 { return min(samples, SAMPLES_MASK) | (min(round, ROUNDS_MOST) << 16u) | (u32(clamp(own, 0.0, 1.0) * 255.0 + 0.5) << 24u); }
 fn pic_round(word: u32) -> u32 { return (word >> 16u) & ROUNDS_MOST; }
 fn pic_own(word: u32) -> f32 { return f32(word >> 24u) / 255.0; }
-// A pixel whose hit lets light through (gas, glass) knows the light of the hit itself: FLAG_VEIL says that the share is that of the hit's light which comes through what lies before it.
 fn pic_kept(word: u32, flags: u32) -> f32 { return pic_own(word) * f32((flags & FLAG_VEIL) == 0u); }
 
 const POINTS_KNOWN: u32 = 0x40000000u;
+// source: OURS, a pixel without points of light keeps there the steps of its ray through the galaxies, and which share of them, in fifteenths, it took behind the air or water of a body
+fn pic_pack_steps(steps: u32, behind: u32) -> u32 { return (min(steps, 4095u) << 4u) | ((15u * behind + steps / 2u) / max(steps, 1u)); }
 
-// three shares of ten bits, their roots, so that a star behind much dust keeps its half per cent
 fn pic_pack_share(share: vec3f) -> u32 {
   let q = sqrt(clamp(share, vec3f(0.0), vec3f(1.0))) * 1023.0 + 0.5;
   return u32(q.x) | (u32(q.y) << 10u) | (u32(q.z) << 20u) | POINTS_KNOWN;

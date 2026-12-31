@@ -4,6 +4,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
+// @ts-expect-error a tool of the build, written in JavaScript
+import { LANDS, OUT } from '../../../tools/build/law/write.mjs';
 
 const root = join(import.meta.dirname, '../../..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -23,10 +25,13 @@ const RUNS: Record<string, { tool: string; with: string }> = { 'src/generated/bl
 /** Held to their data by instrument-tables.test.ts. */
 const INSTRUMENTS = ['src/engine/run/config/physical-cameras.gen.ts', ...['bands', 'instrument-ids', 'survey-presets'].map(name => `src/makers/cosmos/galaxy/spectrum/${name}.gen.ts`)];
 
+/** Held to the laws they are written from by tools/build/law/write.test.mjs. */
+const CHIP = LANDS.map((id: string) => `${OUT}${id}.gen.wgsl`);
+
 it('knows every file that a tool writes', () => {
   const written = (f: string) => !f.includes('.twin.') && /\.(ts|wgsl)$/.test(f) && (f.startsWith('src/generated/') || /^\/[/*]+\s*(Generated|Made) by /.test(read(f)));
   const there = readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }).map(f => `src/${f}`).filter(written);
-  expect([...ABI, ...Object.keys(CANNOT), ...Object.keys(RUNS), ...INSTRUMENTS, 'src/core/physics/light/planck.gen.wgsl'].sort()).toEqual(there.sort());
+  expect([...ABI, ...Object.keys(CANNOT), ...Object.keys(RUNS), ...INSTRUMENTS, ...CHIP, 'src/core/physics/light/planck.gen.wgsl'].sort()).toEqual(there.sort());
 });
 
 for (const [path, { tool, with: needs }] of Object.entries(RUNS)) {

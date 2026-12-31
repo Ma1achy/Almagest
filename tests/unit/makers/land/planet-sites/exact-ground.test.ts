@@ -105,6 +105,7 @@ it('hashes IEEE-754 little-endian bits with 1-ULP and signed-zero sensitivity', 
     warm: new Float32Array(25).fill(288),
     rain: new Float32Array(25).fill(0.9),
     damp: new Float32Array(25).fill(0.2),
+    crest: new Float32Array(25),
   };
   const livingB: LivingSheet = { ...livingA, rain: new Float32Array(25).fill(0.91) };
   expect(hashSheet(livingA).fieldsCrc).not.toBe(hashSheet(livingB).fieldsCrc);

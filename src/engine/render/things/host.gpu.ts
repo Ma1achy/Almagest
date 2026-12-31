@@ -1,9 +1,11 @@
+import { profileMs } from '../../../core/tape/profile';
 import { attempt, failed, succeeded, unhandled, type Result } from '../../../core/result';
 import { scale, sub, type Vector3 } from '../../../core/math/vec';
 import type { Daylight } from '../../../makers/shared/light/sources/daylight';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { sayFault } from '../../../universe/address/faces';
-import { bodyOfFrame, groundPlaces } from './grounds';
+import { bodyOfFrame, groundPlaces, nearRows, readyFrames } from './grounds';
+import { seconds } from '../../../universe/time/clock';
 import { DAYLIGHT_LASTS, Readings } from '../../../universe/address/readings';
 import { cameraFocalPx } from '../camera/flight/state';
 import { attachCrowdReader } from '../crowds/inspect';
@@ -11,26 +13,35 @@ import { packPlaced, type PackedCrowd } from '../crowds/pack';
 import { openCrowdPipeline, type CrowdPipeline } from '../crowds/pipeline.gpu';
 import { ALL_CROWD_SWITCHES, INDIRECT_WORDS, NO_PARENT_CELL, type CrowdFault, type CrowdPlan } from '../crowds/types';
 import { NEAR_M } from '../debug-picture/view';
-import type { FlatFrame, Host } from '../frame/hosts';
+import type { FlatFrame, Host, HostState, LayingNote } from '../frame/hosts';
 import type { Lease } from '../gpu/context.gpu';
 import type { lightAtBody } from '../matter/surface/answers';
 import { packSunlight } from '../matter/surface/sunlight';
 import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
-import { ProgramPipes, SAMPLES, type DrawnCode, type Stage } from './pipes.gpu';
+import { easedErrorPx } from './arrivals';
+import { PASSING, ProgramPipes, SAMPLES, type DrawnCode, type Seeing } from './pipes.gpu';
+import { copiesOf, drawParts } from './parts';
 import { makeShade, shadeDepth, type StandingShade } from './shade/binding.gpu';
-import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
+import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, innerM, texelM, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
 import { ThingHits } from './hits/pass.gpu';
 import { MistPass, type MistSeen } from './mist/pass.gpu';
 import { mistRows } from './mist/rows';
+import { leafSent } from './shade/leaves';
+import { breeze, windWords, WIND_FLOATS } from './wind/rows';
+import type { WindWaveField } from '../../simulate/motion/plant';
+import { rayStartWords } from '../picture/grain/ray-start';
 import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import type { SolidItem } from './scene';
+import { lackingOf, type Seen } from './state';
 import { ThingStore, type LaidForms } from './store.gpu';
 
 type Fault = StoreFault | CrowdFault | AnswerFault;
 const SWITCHES = { ...ALL_CROWD_SWITCHES, occlusionCull: false, parentGrowth: false };
 const SHADE_LEAST_PX = 0.75;
 const STRIDE = 256;
+// source: OURS, a laying that a device refuses for good is not asked for without end
+const MOST_MISSES = 8;
 const NO_ROOM = 'things, no room for ';
 
 function say(fault: Fault): string {
@@ -52,6 +63,7 @@ type Lit = Extract<Awaited<ReturnType<LightAt>>, { ok: true }>['value'];
 interface Prepared {
   readonly forms: LaidForms;
   readonly crowds: readonly PackedCrowd[];
+  readonly parts: readonly ReturnType<typeof drawParts>[];
   readonly shade: boolean;
   readonly bands: NonNullable<FlatFrame['points']>['light']['bands'];
   readonly groups: readonly GPUBindGroup[];
@@ -65,6 +77,8 @@ export async function openThings(lease: Lease, lightAt: LightAt, codeOf: DrawnCo
   return new ThingHost(device, lightAt, codeOf, await ThingHits.open(device), await MistPass.open(device), opened.ok && store.ok ? succeeded({ store: store.value, crowd: opened.value }) : failed(opened.ok ? { kind: 'invalid-crowd', says: 'Open the store before the crowd' } : opened.error));
 }
 
+const COUNTED_KEPT = 24;
+
 class ThingHost implements Host<FlatFrame> {
   readonly name = 'solid';
   readonly needs = ['scene', 'reading', 'camera', 'points', 'material', 'views', 'pass'] as const;
@@ -77,32 +91,53 @@ class ThingHost implements Host<FlatFrame> {
   private readonly told = new Set<string>();
   private uniform?: GPUBuffer;
   private sunlight?: GPUBuffer;
+  private wind?: GPUBuffer;
+  private readonly winds = new Map<string, WindWaveField>();
   private readonly standing: StandingShade;
   private readonly noDepth: GPUTexture;
+  private readonly ranks: GPUBuffer;
+  private readonly look: GPUBuffer;
+  private looks = 0;
   private seen?: { readonly many: GPUTexture; readonly depth: GPUTexture; readonly one: GPUTexture };
   private prepared?: Prepared;
   private frame = 0;
   surfaceRevision = '';
   private lightWaiting = false;
   draws = 0;
+  private litFrames: readonly string[] = [];
+  private stood?: Seen;
+  private hitsLaid?: { readonly laid: string; readonly laidFrame: number };
   private drawsWaiting = false;
+  private unready = '';
+  private hitsSay = '';
+  private readonly counted: { readonly turn: number; readonly note: LayingNote }[] = [];
+  private missed = false;
+  private misses = 0;
+  private allowed?: { readonly errorPx: number; readonly atS: number };
+  private easing = false;
+  private lit = false;
 
   constructor(private readonly device: GPUDevice, daylightOf: LightAt, codeOf: DrawnCode, private readonly hits: ThingHits, private readonly mist: MistPass, private readonly ready: Result<{ store: ThingStore; crowd: CrowdPipeline }, StoreFault | CrowdFault>) {
     this.lights = new Readings<Lit>({ face: 'light', lasts: DAYLIGHT_LASTS, wake() {}, read: daylightOf });
     this.pipes = new ProgramPipes(device, navigator.gpu.getPreferredCanvasFormat(), codeOf);
     this.standing = makeShade(device, TEXELS);
     this.noDepth = shadeDepth(device, 1);
+    const ranks = rayStartWords(), usage = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
+    this.ranks = device.createBuffer({ label: 'Things ranks', size: ranks.byteLength, usage });
+    this.look = device.createBuffer({ label: 'Things look', size: 16, usage });
+    device.queue.writeBuffer(this.ranks, 0, ranks);
     if (!ready.ok) return;
     const { crowd, store } = ready.value;
     this.eyes.push(crowd, ...HALF_M.map(() => crowd.beside()));
+    crowd.onCounts = (turn, { sentInstances, drawnInstances, culledNotReady, culledFrustum, culledSmall, culledByCell, culledOccluded }) => { for (const one of this.counted) if (one.turn === turn) one.note.counts = { sentInstances, drawnInstances, culledNotReady, culledFrustum, culledSmall, culledByCell, culledOccluded }; };
     attachCrowdReader({ counts: () => crowd.latestCounts, switches: () => SWITCHES });
     attachMemoryReader(store.store.ledger);
   }
 
-  get waiting(): boolean { return this.lightWaiting || this.drawsWaiting || this.pipes.waiting > 0 || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
-  get reusable(): boolean { return !this.waiting; }
+  get waiting(): boolean { return this.lightWaiting || this.drawsWaiting || this.misses > 0 && this.misses < MOST_MISSES || this.pipes.waiting > 0 || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
+  get reusable(): boolean { return !this.waiting && !this.easing; }
   get bytes(): number {
-    let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + 4 * TEXELS * TEXELS * HALF_M.length;
+    let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + this.ranks.size + this.look.size + 4 * TEXELS * TEXELS * HALF_M.length;
     if (this.ready.ok) bytes += this.ready.value.store.store.allocatedGpuBytes;
     for (const eye of this.eyes) bytes += eye.bytes;
     return bytes + this.hits.bytes + this.mist.bytes + (this.seen ? (8 * SAMPLES + 4) * this.seen.one.width * this.seen.one.height : 0);
@@ -120,7 +155,7 @@ class ThingHost implements Host<FlatFrame> {
   }
 
   private tell(frame: FlatFrame, fault: Fault | string): false {
-    const text = 'Things. ' + (typeof fault === 'string' ? fault : say(fault)), faults = frame.reading?.faults;
+    const text = this.unready = 'Things. ' + (typeof fault === 'string' ? fault : say(fault)), faults = frame.reading?.faults;
     if (faults && !faults.includes(text)) { faults.push(text); this.told.add(text); }
     return false;
   }
@@ -134,6 +169,9 @@ class ThingHost implements Host<FlatFrame> {
     if (reading) for (const text of this.told) { const at = reading.faults.indexOf(text); if (at >= 0) reading.faults.splice(at, 1); }
     this.told.clear();
     if (reading) reading.late = reading.late.filter(what => !what.startsWith(NO_ROOM));
+    this.stood = { items: solids.items };
+    const missing = Object.entries({ things: solids.items.size, reading, points, material }).filter(([, there]) => !there).map(([name]) => name);
+    this.unready = missing.length ? `the frame brought no ${missing.join(', no ')}` : '';
     if (!solids.items.size || !reading || !points || !material) return false;
     if (!this.ready.ok) return this.tell(frame, this.ready.error);
     const { store } = this.ready.value;
@@ -143,24 +181,31 @@ class ThingHost implements Host<FlatFrame> {
     for (const program of solids.programs) {
       for (const { message } of this.pipes.faultsOf(program)) this.tell(frame, message);
     }
-    const forms = store.forms(solids), crowd = store.crowd(solids, id => this.lightOf(id));
-    if (!crowd.count) return false;
+    const nowS = profileMs() / 1000, askedPx = solids.view.errorPx, errorPx = easedErrorPx(this.allowed?.errorPx, askedPx, nowS - (this.allowed?.atS ?? nowS));
+    this.allowed = { errorPx, atS: nowS };
+    const forms = store.forms(solids, nowS), crowd = store.crowd(solids, id => this.lightOf(id));
+    this.stood = { items: solids.items, ready: crowd.items, spaces: scene.spaces };
+    if (!crowd.count) { this.unready = `none of ${solids.items.size} things has a row on the chip`; return false; }
 
-    const spaces = new Map(scene.spaces.flatMap(({ frame: { id }, cell }, i) => cell.some(Boolean) ? [] : [[id, i] as const]));
+    const spaces = nearRows(scene.spaces);
     const sky = this.skies(frame);
+    this.stood = { ...this.stood, sky };
+    const ready = readyFrames(crowd.items, spaces, sky);
     const cells = crowd.items.map(({ key, frame: id, at, radiusM }) => {
       const frameIndex = spaces.get(id) ?? 0;
-      return { key, owner: 'things', frameIndex, center: [at[0], at[1], at[2]] as Vector3, radiusM, parentIndex: NO_PARENT_CELL, ready: spaces.has(id) && sky.has(id), replaced: false, keepPoint: true, bornS: 0, growS: 0, coarseLowerM: 0, minPixelSize: 0 };
+      return { key, owner: 'things', frameIndex, center: [at[0], at[1], at[2]] as Vector3, radiusM, parentIndex: NO_PARENT_CELL, ready: ready.has(id), replaced: false, keepPoint: true, bornS: 0, growS: 0, coarseLowerM: 0, minPixelSize: 0 };
     });
+    this.easing = store.arrivals.moving || errorPx !== askedPx;
+    const switches = { ...SWITCHES, levelsPass: solids.programs.every((program, n) => !forms.buckets.some(({ form, corners }) => form.program === n && corners) || this.pipes.passes(program, this.lit ? 'hit' : 'see')) };
     const limit = Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize);
-    const seen: CrowdPlan = { width: camera.width, height: camera.height, nearM: NEAR_M, targetErrorPx: solids.view.errorPx, minSizePx: solids.view.leastPx, logDepthSpan: 32, switches: SWITCHES, archetypes: forms.archetypes, cells };
+    const seen: CrowdPlan = { width: camera.width, height: camera.height, nearM: NEAR_M, targetErrorPx: errorPx, minSizePx: solids.view.leastPx, logDepthSpan: 32, switches, archetypes: forms.archetypes, cells };
     const focalPx = cameraFocalPx(camera), sun = this.sunOf(frame, crowd.items.map(item => item.frame), spaces, sky);
-    const levelsBy = { rows: points.view.rows.floats, nearM: NEAR_M, targetErrorPx: solids.view.errorPx };
+    const levelsBy = { rows: points.view.rows.floats, nearM: NEAR_M, targetErrorPx: errorPx };
     const plans = [packPlaced(seen, crowd, points.view, focalPx, limit)];
     if (sun) for (let i = 0; i < HALF_M.length; i++) {
       const count = points.view.rows.count, floats = squareView(sun.squares, i, count, sun.row, sun.metres);
       const rows = Object.assign(Object.create(points.view.rows) as typeof points.view.rows, { floats });
-      plans.push(packPlaced({ ...seen, width: TEXELS, height: TEXELS, nearM: SQUARE_NEAR_M, levelsBy, minSizePx: SHADE_LEAST_PX }, crowd, { rows }, squareFocalPx(i), limit));
+      plans.push(packPlaced({ ...seen, width: TEXELS, height: TEXELS, nearM: SQUARE_NEAR_M, levelsBy: { ...levelsBy, errorM: texelM(i) }, minSizePx: SHADE_LEAST_PX, innerM: innerM(i) }, crowd, { rows }, squareFocalPx(i), limit));
     }
     const crowds: PackedCrowd[] = [];
     for (const [i, plan] of plans.entries()) {
@@ -171,12 +216,32 @@ class ThingHost implements Host<FlatFrame> {
     }
     const laid = attempt(() => this.lay(frame, forms, crowds, sky, sun, store, solids.view.leastPx), (cause): CrowdFault => ({ kind: 'crowd-device', label: 'Things', cause }));
     if (!laid.ok) return this.tell(frame, laid.error);
-    this.prepared = { forms, crowds, shade: !!sun, bands: points.light.bands, groups: laid.value, mist: sun && this.mistOf(frame, crowd.items, sun) };
-    const resident = forms.archetypes.flatMap(form => form.lods.map(level => Number(level.resident))).join('');
-    this.surfaceRevision = [solids.version, reading.eye.time, crowd.count, resident, this.pipes.waiting, ...sky.keys()].join('/');
+    this.litFrames = [...ready];
+    const copies = copiesOf(crowd);
+    this.prepared = { forms, crowds, parts: crowds.map((_, eye) => drawParts(forms.buckets, copies, this.eyes[eye]!.drawnCopies)), shade: !!sun, bands: points.light.bands, groups: laid.value, mist: sun && this.mistOf(frame, crowd.items, sun) };
+    const resident = forms.archetypes.flatMap(form => form.lods.map(level => level.ripe)).join();
+    this.surfaceRevision = [solids.version, errorPx, switches.levelsPass, reading.eye.time, crowd.count, resident, this.pipes.waiting, ...ready].join('/');
     this.drawnRows = crowd.count;
     if (sun) frame.standing = this.standing;
     return true;
+  }
+
+  laying(ready: boolean): LayingNote {
+    const { prepared, draws, hitsSay } = this;
+    if (!ready || !prepared) return { laid: false, says: `the part of the things was not prepared: ${this.unready || 'no reason was told'}` };
+    if (hitsSay) return { laid: false, says: hitsSay, draws };
+    const note: LayingNote = { laid: true, says: `${draws} draws of ${this.drawnRows} things${this.drawsWaiting ? ', some of them left out while their shaders are on their way' : ''}`, draws };
+    this.counted.push({ turn: this.eyes[0]!.encoded, note });
+    if (this.counted.length > COUNTED_KEPT) this.counted.shift();
+    return note;
+  }
+
+  state(): HostState {
+    const { prepared } = this, counts = this.eyes[0]?.latestCounts, store = this.ready.ok ? this.ready.value.store : undefined;
+    return { laid: prepared ? this.litFrames : [], hits: { prepared: this.surfaceRevision, ...this.hitsLaid }, lacking: this.stood ? lackingOf(this.stood) : [],
+      forms: prepared?.forms.archetypes.flatMap((form, at) => form.lods.some(level => level.resident) ? [at] : []) ?? [], coming: store?.without ?? [], refused: [...this.told], shaders: this.pipes.states,
+      counts: { frame: this.frame, prepared: Number(!!prepared), placed: this.drawnRows, draws: this.draws, shade: Number(!!prepared?.shade), formsHere: prepared?.forms.archetypes.filter(form => form.lods.some(level => level.resident)).length ?? 0,
+        forms: prepared?.forms.archetypes.length ?? 0, ...counts && Object.fromEntries(Object.entries(counts).filter(([, n]) => typeof n === 'number')) } };
   }
 
   private lightOf(id: string): number {
@@ -212,6 +277,12 @@ class ThingHost implements Host<FlatFrame> {
     return { id, squares: sunSquares(eyeM, sub(sky.get(id)!.lamps[0]!.disc.positionM as Vector3, eyeM)), row, metres };
   }
 
+  private windOf(id: string): WindWaveField {
+    let wind = this.winds.get(id);
+    if (!wind) this.winds.set(id, wind = breeze([...id].reduce((sum, c) => (31 * sum + c.charCodeAt(0)) % 9973, 7)));
+    return wind;
+  }
+
   private mistOf({ points }: FlatFrame, items: readonly SolidItem[], { id, row, metres, squares }: NonNullable<ReturnType<ThingHost['sunOf']>>): MistSeen | undefined {
     const bodies = items.flatMap(({ frame, at, mist }) => mist && frame === id ? [{ at, mist }] : []);
     if (!bodies.length) return;
@@ -225,7 +296,7 @@ class ThingHost implements Host<FlatFrame> {
     return this.device.createBuffer({ label, size: Math.ceil(size / 256) * 512, usage: usage | GPUBufferUsage.COPY_DST });
   }
 
-  private lay(frame: FlatFrame, forms: LaidForms, crowds: readonly PackedCrowd[], sky: ReadonlyMap<string, Daylight>, sun: { readonly squares: SunSquares; readonly row: number } | undefined, store: ThingStore, leastPx: number): GPUBindGroup[] {
+  private lay(frame: FlatFrame, forms: LaidForms, crowds: readonly PackedCrowd[], sky: ReadonlyMap<string, Daylight>, sun: { readonly id: string; readonly squares: SunSquares; readonly row: number } | undefined, store: ThingStore, leastPx: number): GPUBindGroup[] {
     const { queue } = this.device, { light } = frame.points!;
     let exposure = light.exposure;
     const own = { get exposure() { return exposure; }, meter: (most: number) => { if (most > 0) exposure = light.gain * Math.PI / most; } };
@@ -233,11 +304,14 @@ class ThingHost implements Host<FlatFrame> {
     const lit = packSunlight(groups, this.lightAt.size, frame.surface ?? own, frame.material!);
     this.sunlight = this.buffer(this.sunlight, 'Things sunlight', Math.max(80, lit.byteLength), GPUBufferUsage.STORAGE);
     queue.writeBuffer(this.sunlight, 0, lit);
-    queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row) : new Float32Array(SHADE_FLOATS));
+    queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row, leafSent(light.bands)) : new Float32Array(SHADE_FLOATS));
 
-    const table = new Uint32Array(crowds.length * Math.max(1, forms.buckets.length) * STRIDE / 4), floats = new Float32Array(table.buffer);
-    crowds.forEach((crowd, eye) => forms.buckets.forEach(({ form, level, made }, i) => {
-      const at = (eye * forms.buckets.length + i) * STRIDE / 4;
+    this.wind = this.buffer(this.wind, 'Things wind', 4 * WIND_FLOATS, GPUBufferUsage.UNIFORM);
+    queue.writeBuffer(this.wind, 0, sun && sky.get(sun.id)!.angles ? windWords(this.windOf(sun.id), sun.squares.eyeM, seconds(frame.reading!.eye.time)) : new Float32Array(WIND_FLOATS));
+
+    const laid = [...forms.buckets, ...forms.buckets], table = new Uint32Array(crowds.length * Math.max(1, laid.length) * STRIDE / 4), floats = new Float32Array(table.buffer);
+    crowds.forEach((crowd, eye) => laid.forEach(({ form, level, made }, i) => {
+      const at = (eye * laid.length + i) * STRIDE / 4;
       table.set([i, crowd.firstsOffset, this.eyes[eye]!.hasIndirectFirstInstance ? 1 : 0, level, made, form.slot, Math.max(0, eye - 1), store.materials], at);
       floats.set([NEAR_M, leastPx], at + 8);
     }));
@@ -248,13 +322,13 @@ class ThingHost implements Host<FlatFrame> {
       const depth = !eye && sun ? this.standing.depth : this.noDepth;
       return this.device.createBindGroup({ label: 'Things placed', layout: this.pipes.layouts.placed, entries: [
         buffer(0, this.uniform!, 48), buffer(1, frame.views ?? this.eyes[0]!.rows!.views), buffer(2, rows.cells), buffer(3, rows.instances), buffer(4, rows.visible), buffer(5, rows.counters),
-        buffer(6, store.store.meshVertices), buffer(8, this.standing.uniform), buffer(9, this.sunlight!),
-        { binding: 10, resource: depth.createView({ dimension: '2d-array' }) }, { binding: 11, resource: this.standing.sampler },
+        buffer(6, store.store.meshVertices), buffer(7, this.wind!, 4 * WIND_FLOATS), buffer(8, this.standing.uniform), buffer(9, this.sunlight!),
+        { binding: 10, resource: depth.createView({ dimension: '2d-array' }) }, { binding: 11, resource: this.standing.sampler }, buffer(12, this.ranks), buffer(13, this.look),
       ] });
     });
   }
 
-  private cullAndShade(encoder: GPUCommandEncoder, frame: FlatFrame): void {
+  private cullAndShade(encoder: GPUCommandEncoder, frame: FlatFrame, seen: Seeing): void {
     const { prepared } = this;
     if (!prepared) return;
     for (const [i, crowd] of prepared.crowds.entries()) {
@@ -263,40 +337,63 @@ class ThingHost implements Host<FlatFrame> {
     }
     if (prepared.shade) HALF_M.forEach((_, i) => {
       const view = this.standing.depth.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 });
-      const pass = encoder.beginRenderPass({ label: 'Things shade', colorAttachments: [], depthStencilAttachment: { view, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' } });
-      this.paint(pass, frame, i + 1, 'shade');
-      pass.end();
+      prepared.parts[i + 1]!.forEach((part, n) => {
+        const pass = encoder.beginRenderPass({ label: 'Things shade', colorAttachments: [], depthStencilAttachment: { view, depthClearValue: 0, depthLoadOp: n ? 'load' : 'clear', depthStoreOp: 'store' } });
+        this.paint(pass, frame, i + 1, 'shade', seen, part);
+        pass.end();
+      });
     });
   }
 
   prepareSurfaceHits(frame: FlatFrame, step: SurfaceHitEncodeStep): Answer<void> {
     if (!this.prepared) return succeeded(undefined);
+    // source: MEASURED on an oak (tests/unit/engine/render/things/crossing), a pixel of leaves differs by half of its light between two levels: while the eye moves the shares stand still, so that a pixel changes hands once, and they go on only for further looks at one view
+    this.looks = 0;
     if (!frame.matterFor || frame.camera.width !== step.target.width || frame.camera.height !== step.target.height)
       return failed({ kind: 'outside-law', law: 'solid hits', says: 'Bind matter and match solid hits to the camera size.' });
-    return attempt(() => this.cullAndShade(step.encoder, frame),
+    return attempt(() => this.cullAndShade(step.encoder, frame, 'hit'),
       (cause): AnswerFault => ({ kind: 'outside-law', law: 'solid shade', says: String(cause) }));
   }
 
-  encodeSurfaceHits(frame: FlatFrame, step: SurfaceHitEncodeStep, preserve = false): Answer<void> {
-    if (!this.prepared) return succeeded(undefined);
+  holdsHits({ scene }: FlatFrame): boolean { return scene.solids.items.size > 0; }
+
+  private get lacks(): readonly string[] {
+    return [...this.missed ? ['the table of matter'] : [], ...this.drawsWaiting ? [`${this.pipes.waiting} shaders that are on their way`] : [], ...this.lightWaiting ? ['the daylight of a frame'] : []];
+  }
+
+  encodeSurfaceHits(frame: FlatFrame, step: SurfaceHitEncodeStep, preserve = false): Answer<readonly string[]> {
+    this.hitsSay = '';
+    if (!this.prepared) return succeeded([]);
+    this.lit = true;
+    this.device.queue.writeBuffer(this.look, 0, Uint32Array.of(this.looks++, 0, 0, 0));
     this.draws = 0;
-    if (!this.paintable(frame)) return succeeded(undefined);
-    const { bands, mist } = this.prepared;
-    const sent = this.hits.encode(step, preserve, bands, (pass, [foremost]) => {
+    this.missed = false;
+    if (!this.paintable(frame)) { this.hitsSay = `no program has a shader for the light ready, ${this.pipes.waiting} are on their way`; return succeeded([this.hitsSay]); }
+    const { bands, mist, parts: [parts] } = this.prepared, count = parts!.length;
+    const sent = this.hits.encode(step, preserve, bands, (pass, [foremost], part) => {
       pass.setBindGroup(2, this.device.createBindGroup({ label: 'Things foremost', layout: this.pipes.layouts.foremost, entries: [{ binding: 0, resource: foremost! }] }));
-      return this.draws = this.paint(pass, frame, 0, 'hit');
-    }, 'things', undefined, undefined, pass => this.paint(pass, frame, 0, 'depth'));
-    return sent.ok && mist && (preserve || this.draws) ? this.mist.encode(step, bands, mist) : sent;
+      const draws = this.paint(pass, frame, 0, 'hit', 'hit', parts![part]!);
+      this.draws += draws;
+      return draws;
+    }, 'things', undefined, undefined, (pass, part) => this.paint(pass, frame, 0, 'depth', 'hit', parts![part]!), { geometry: count, hits: count });
+    this.misses = this.missed || !sent.ok ? this.misses + 1 : 0;
+    if (!sent.ok) this.hitsSay = `the pass was refused: ${say(sent.error)}`;
+    else if (!this.draws) this.hitsSay = `the pass was begun and painted nothing, ${this.missed ? 'its table of matter was not bound' : `${this.pipes.waiting} shaders are on their way`}`;
+    if (sent.ok && this.draws && (step.target.kind ?? 'whole') === 'whole') this.hitsLaid = { laid: this.surfaceRevision, laidFrame: this.frame };
+    if (!sent.ok) return sent;
+    const misty = mist && (preserve || this.draws) ? this.mist.encode(step, bands, mist) : succeeded(undefined);
+    return misty.ok ? succeeded(this.lacks) : misty;
   }
 
   beforePass(encoder: GPUCommandEncoder, frame: FlatFrame): void {
     if (!this.prepared) return;
-    this.cullAndShade(encoder, frame);
+    this.lit = false;
+    this.cullAndShade(encoder, frame, 'see');
     const { many, depth, one } = this.picture(frame.camera.width, frame.camera.height);
     const pass = encoder.beginRenderPass({ label: 'Things',
       colorAttachments: [{ view: many.createView(), resolveTarget: one.createView(), clearValue: [0, 0, 0, 0], loadOp: 'clear', storeOp: 'discard' }],
       depthStencilAttachment: { view: depth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' } });
-    this.draws = this.paint(pass, frame, 0, 'see');
+    this.draws = this.prepared.parts[0]!.reduce((draws, part) => draws + this.paint(pass, frame, 0, 'see', 'see', part), 0);
     pass.end();
   }
 
@@ -315,41 +412,50 @@ class ThingHost implements Host<FlatFrame> {
     let any = false;
     for (const [n, program] of frame.scene.solids.programs.entries()) {
       if (!buckets.some(({ form, corners }) => form.program === n && corners)) continue;
-      const pipe = this.pipes.of(program, 'hit');
-      if (pipe === 'coming') this.drawsWaiting = true;
-      else any ||= pipe.ok;
+      const whole = this.pipes.whole(program, 'hit');
+      if (whole === 'coming') this.drawsWaiting = true;
+      else any ||= whole;
     }
     return any;
   }
 
-  private paint(pass: GPURenderPassEncoder, frame: FlatFrame, eye: number, stage: Stage): number {
-    const { forms, groups, bands } = this.prepared!, { store } = (this.ready as Extract<typeof this.ready, { ok: true }>).value, { indirect } = this.eyes[eye]!.rows!;
+  private paint(pass: GPURenderPassEncoder, frame: FlatFrame, eye: number, stage: keyof typeof PASSING, seen: Seeing, part: readonly number[]): number {
+    const { forms, crowds, groups, bands } = this.prepared!, { store } = (this.ready as Extract<typeof this.ready, { ok: true }>).value, { indirect } = this.eyes[eye]!.rows!;
     const { programs } = frame.scene.solids;
     pass.setIndexBuffer(store.store.meshIndices, 'uint32');
     const lit = stage === 'see' || stage === 'hit', bind = lit ? frame.matterFor!(pass) : undefined;
     let draws = 0;
     for (const [n, program] of programs.entries()) {
-      const mine = forms.buckets.flatMap(({ form, corners }, i) => form.program === n && corners ? [i] : []);
+      const mine = part.filter(i => forms.buckets[i]!.form.program === n);
       if (!mine.length) continue;
-      const made = this.pipes.of(program, stage), partner = this.pipes.of(program, stage === 'depth' ? 'hit' : 'shade');
-      if (made === 'coming' || partner === 'coming') { this.drawsWaiting = true; continue; }
-      if (!made.ok || stage === 'depth' && !partner.ok) continue;
+      const whole = this.pipes.whole(program, seen), made = this.pipes.of(program, stage);
+      if (whole === 'coming' || made === 'coming') { this.drawsWaiting = true; continue; }
+      if (!whole || !made.ok) continue;
       const pipe = made.value;
       pass.setPipeline(pipe);
       if (lit) {
         const bound = bind!(pipe, 1, bands);
-        if (!bound.ok) { this.tell(frame, 'The table of matter is not bound. ' + bound.error.kind); continue; }
+        if (!bound.ok) { this.missed = true; this.tell(frame, 'The table of matter is not bound. ' + bound.error.kind); continue; }
       }
-      for (const i of mine) {
-        pass.setBindGroup(0, groups[eye]!, [(eye * forms.buckets.length + i) * STRIDE]);
-        pass.drawIndexedIndirect(indirect, i * INDIRECT_WORDS * 4);
+      const { length } = forms.buckets, paint = (first: number) => { for (const i of mine) {
+        pass.setBindGroup(0, groups[eye]!, [(2 * eye * length + first + i) * STRIDE]);
+        pass.drawIndexedIndirect(indirect, (first + i) * INDIRECT_WORDS * 4);
         draws++;
+      } };
+      paint(0);
+      if (crowds[eye]!.bucketCount === length) continue;
+      const passing = this.pipes.of(program, PASSING[stage]);
+      if (passing === 'coming' || !passing.ok) continue;
+      if (passing.value !== pipe) {
+        pass.setPipeline(passing.value);
+        if (lit) bind!(passing.value, 1, bands);
       }
+      paint(length);
     }
     return draws;
   }
 
-  submitted(): void { this.eyes[0]?.submitted(); }
+  submitted(): void { for (const eye of this.eyes) eye.submitted(); }
 
   destroy(): void {
     attachCrowdReader(undefined);
@@ -358,11 +464,14 @@ class ThingHost implements Host<FlatFrame> {
     if (this.ready.ok) this.ready.value.store.destroy();
     this.uniform?.destroy();
     this.sunlight?.destroy();
+    this.wind?.destroy();
     this.standing.uniform.destroy();
     this.standing.depth.destroy();
     for (const old of Object.values(this.seen ?? {})) old.destroy();
     this.hits.destroy();
     this.mist.destroy();
     this.noDepth.destroy();
+    this.ranks.destroy();
+    this.look.destroy();
   }
 }

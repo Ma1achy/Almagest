@@ -27,6 +27,7 @@ import { MeterTap } from './meter/tap.gpu';
 import { prescriptionFromLensDesign } from './lens/prescription';
 import { Transform } from './lens/transform.gpu';
 import bridgeWgsl from './picture-bridge.wgsl?raw';
+import unsoundWgsl from '../shaders/unsound.wgsl?raw';
 import focusMotionWgsl from './shaders/focus-motion.wgsl?raw';
 import glareWgsl from './shaders/glare.wgsl?raw';
 import lookPackWgsl from './shaders/look-pack.wgsl?raw';
@@ -45,7 +46,7 @@ import {
   type Projection3,
 } from './picture-layout';
 
-export const pictureBridgeSource = srgbWgsl + bridgeWgsl;
+export const pictureBridgeSource = srgbWgsl + unsoundWgsl + bridgeWgsl;
 export const focusMotionSource = focusMotionWgsl;
 export const glareSource = glareWgsl;
 export const sensorSource = sensorWgsl;

@@ -16,6 +16,8 @@ export interface Core {
   plan(): number;
   amplitudes(band: number): number;
   patches(band: number): number;
+  tiles(band: number): number;
+  octave(longestM: number, beta: number, gravity: number, tension: number, seed: number, seconds: number, long: number): number;
   waves(x: number, y: number, dx: number, dy: number, count: number, overM: number): number;
   coast(
     kind: number, heightM: number, periodS: number, way: number, half: number,
@@ -33,12 +35,13 @@ export interface Core {
   cover(x: number, y: number, dx: number, dy: number, count: number, life: number, overM: number): number;
   water(chl: number, silt: number, chalk: number, cdom: number, screen: number): number;
   lit(el: number, az: number, wind: number): number;
+  shore(cells: number, halfM: number, heightM: number, periodS: number, way: number, gravity: number): number;
   land(place: number, cells: number): number;
   land_map(): number;
   land_surf(x: number, y: number, dx: number, dy: number, count: number, seconds: number, overM: number): number;
 }
 
-export const seaCore = wasmCore<Core>('sea', () => new URL('./core.wasm', import.meta.url), '652468dbe402');
+export const seaCore = wasmCore<Core>('sea', () => new URL('./core.wasm', import.meta.url), '601d5a7035ea');
 export const COASTS = ['beach', 'cove', 'islands', 'rocks', 'lagoon'] as const;
 export const answer = (c: Core): Float32Array<ArrayBuffer> =>
   new Float32Array(c.memory.buffer, c.at(), c.size()).slice();

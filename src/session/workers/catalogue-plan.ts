@@ -37,9 +37,9 @@ export const catalogueJobs = { id: 'catalogue addresses', jobs: {
   // source: 680 historical dates of seed 1 took 485 ms in the frame worker test.
   ages: { estimateMs: 485 },
   // source: seed 1 CPU profiles, root totals 4–8 s, cell paths 0.1–0.6 s, galaxy and bright catalogue several seconds.
-  stellarRoot: { estimateMs: 6000, key: rootKey, shared: 'draw', remember: true, keep: 'stellar-root-2' },
+  stellarRoot: { estimateMs: 6000, sliceMs: () => 100, key: rootKey, shared: 'draw', remember: true, keep: 'stellar-root-2' },
   star: { estimateMs: 400, key: pointKey, shared: 'draw', remember: true },
-  stellarDraw: { estimateMs: 6000, key: ({ question }: TreeAsk) => JSON.stringify(question), shared: 'draw', remember: true },
+  stellarDraw: { estimateMs: 6000, sliceMs: () => 100, key: ({ question }: TreeAsk) => JSON.stringify(question), shared: 'draw', remember: true },
   savedHosts: { estimateMs: 40 },
   population: { estimateMs: 40, remember: true },
 } } satisfies Plan;

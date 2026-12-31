@@ -3,6 +3,8 @@ import { TEXEL_PX, WHOLE_AT } from '../../../../../engine/run/level/texels';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 
 export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number }
+// source: ESTIMATE, the least share of its face that ground seen aslant shows, a ridge standing up in it
+export const ASLANT = .05;
 const UNSEEN = 0.075, MARGIN = 1.15;
 
 export interface Patch { mid: Vector3; reach: number; low: number; high: number }
@@ -12,7 +14,9 @@ export function reads(v: GroundView, radius: number, floor: number, texelPx: num
   const wider = uneven ? Math.max(m / radius, 0.05) : 1;
   const r = Math.hypot(uneven ? g.reach * Math.max(1, 1 + g.high / radius) : g.reach, (g.high - g.low) / 2);
   const to = g.mid.map((x, i) => x * m - v.eye[i]!) as Vector3, l = Math.hypot(...to), d = Math.hypot(...v.eye);
-  const near = Math.max(l - r, unsureKm), width = voxel * wider * Math.max(...g.mid.map(Math.abs)) ** 1.5, fine = (angle: number) => width > 0.5 * angle * near;
+  // source: OURS, the eye is as far from a page as from the flat block between its lowest and its highest ground; over a ball that is not round, from the ball about them
+  const along = dot(v.eye, g.mid), beyond = Math.sqrt(Math.max(0, d * d - along * along)) - g.reach, over = Math.max(along - radius - g.high, radius + g.low - g.reach ** 2 / (2 * radius) - along, 0);
+  const near = Math.max(uneven ? l - r : Math.max(l - r, Math.hypot(Math.max(0, beyond), over)), unsureKm), width = voxel * wider * Math.max(...g.mid.map(Math.abs)) ** 1.5, fine = (angle: number) => width > 0.5 * angle * near;
   if (!fine(texelPx / v.focalPx)) return false;
   if (l <= Math.max(r, unsureKm)) return true;
   // source: a chord of length 2 r sin(angle / 2) on a sphere of radius r

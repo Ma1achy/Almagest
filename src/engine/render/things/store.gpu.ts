@@ -5,6 +5,7 @@ import { INSTANCE_WORDS, type CrowdArchetypeSpec, type PackedInstances } from '.
 import { ChipStore } from '../memory/arena.gpu';
 import { defaultStoreBudget } from '../memory/ledger';
 import type { AllocationHandle, StoreFault } from '../memory/types';
+import { Arrivals } from './arrivals';
 import type { SolidForm, SolidItem, SolidScene } from './scene';
 
 const OWNER = 'things';
@@ -22,7 +23,7 @@ export class ThingStore {
   private laid = '';
   private placed?: PackedInstances & { readonly items: readonly SolidItem[] };
   waiting = false;
-  /** The meshes for which there was no room. */
+  readonly arrivals = new Arrivals();
   without: readonly string[] = [];
 
   private constructor(readonly store: ChipStore) {}
@@ -95,18 +96,22 @@ export class ThingStore {
   get materials(): number { return (this.store.ledger.get('mesh', this.tableKey)?.offset ?? 0) / 4; }
   private ready(key: string): boolean { return this.store.ledger.isReady('mesh', key); }
 
-  forms(scene: SolidScene): LaidForms {
+  forms(scene: SolidScene, nowS: number): LaidForms {
+    const { arrivals } = this;
+    arrivals.begin();
     const { ledger } = this.store, counting = (ledger.get('mesh', 'counting/' + this.counting)?.secondaryOffset ?? 0) / 4;
     const buckets: LaidForms['buckets'][number][] = [];
-    const archetypes = scene.forms.map((form, at): CrowdArchetypeSpec => ({
+    const archetypes = scene.forms.map((form, at): CrowdArchetypeSpec => {
+      const here = form.levels.filter(({ needs }) => needs.every(key => this.ready(key))).map(({ level }) => level).sort((a, b) => a - b), ripe = arrivals.ripe(at, here, nowS);
+      return {
       key: String(at), emittedWm2Sr: [0, 0, 0], transmission: 0, pointRadiusM: 0,
-      lods: form.levels.map(({ level, errorM, needs, mesh, corners }) => {
+      lods: form.levels.map(({ level, errorM, mesh, corners }) => {
         const handle = mesh ? ledger.get('mesh', mesh) : undefined, made = mesh ? scene.meshes.get(mesh) : undefined;
-        const resident = needs.every(key => this.ready(key)), listed = !!made?.index.length;
+        const share = ripe[here.indexOf(level)] ?? 0, resident = share > 0, listed = !!made?.index.length;
         buckets.push({ form, level, made: (handle?.offset ?? 0) / 4, corners });
-        return { key: at + '/' + level, indexCount: resident ? corners : 0, firstIndex: listed ? (handle?.secondaryOffset ?? 0) / 4 : counting, baseVertex: 0, resident, errorM, lowerM: 0 };
+        return { key: at + '/' + level, indexCount: resident ? corners : 0, firstIndex: listed ? (handle?.secondaryOffset ?? 0) / 4 : counting, baseVertex: 0, resident, ripe: share, errorM, lowerM: 0 };
       }),
-    }));
+    }; });
     return { archetypes, buckets };
   }
 

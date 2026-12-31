@@ -100,9 +100,9 @@ fn clr_caustic_net_beam(pt: vec3f) -> f32 {
   return visibility * raw;
 }
 
-fn clr_focus_slope(wave: u32, atM: vec2f, footprintM: f32) -> vec2f {
+fn clr_focus_surface(wave: u32, atM: vec2f, footprintM: f32) -> vec3f {
   let surface = clr_wave_eval(wave, atM.x, atM.y, footprintM);
-  return vec2f(surface.slopeU, surface.slopeV);
+  return vec3f(surface.slopeU, surface.slopeV, surface.slopeVarAdd);
 }
 
 // #import ./focus.wgsl
@@ -149,7 +149,7 @@ fn clr_water_sun_trans(mOff: u32, pt: vec3f, sunDir: vec3f, countCaustic: bool, 
       let vAx = normalize(cross(up, uAx));
       let light = vec3f(dot(sunDir, uAx), dot(sunDir, vAx), cosAir);
       let pointM = vec2f(dot(pt, uAx), dot(pt, vAx));
-      let footprintM = max(length(pt), depthM) / clear_cfg.focalPx;
+      let footprintM = max(max(length(pt), depthM) / clear_cfg.focalPx, 2.0 * depthM * tan(clr_sun().radius));
       caustic = clr_wave_caustic(cSlot - 1u, pointM, depthM, light, nW, footprintM);
       if (countCaustic) { atomicAdd(&work_stats[6], 1u); }
     }

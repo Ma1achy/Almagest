@@ -57,3 +57,39 @@ struct FILE { x: f32 }
   const result = runNative(code, [new Float32Array([3.5]), new Float32Array(1)], 1);
   expect([...result]).toEqual([7]);
 });
+
+it.each([2, 3, 4])('chooses each of %i lanes by its own truth, in a loop that the compiler unrolls', lanes => {
+  const each = (of: (bit: number) => string) => Array.from({ length: lanes }, (_, lane) => of(1 << lane)).join(', '), rest = ', 0.0'.repeat(4 - lanes);
+  const code = `
+@group(0) @binding(0) var<storage, read_write> answer: array<vec4f>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  for (var k = 0u; k < 16u; k++) {
+    let far = vec${lanes}<bool>(${each(bit => `(k & ${bit}u) == ${bit}u`)});
+    answer[32u * id.x + 2u * k] = vec4f(select(vec${lanes}f(0.0), vec${lanes}f(${each(bit => `${bit}.0`)}), far)${rest});
+    answer[32u * id.x + 2u * k + 1u] = vec4f(select(0.0, 1.0, any(far)), select(0.0, 1.0, all(far)), 0.0, 0.0);
+  }
+}`;
+  const result = runNative(code, [new Float32Array(128)], 1), every = (1 << lanes) - 1;
+  for (let k = 0; k < 16; k++) {
+    expect([...result.slice(8 * k, 8 * k + 4)]).toEqual([1, 2, 4, 8].map(bit => k & bit & every));
+    expect([...result.slice(8 * k + 4, 8 * k + 6)]).toEqual([k & every ? 1 : 0, (k & every) === every ? 1 : 0]);
+  }
+});
+
+it('refuses a comparison made into numbers, which it would read with the wrong sign', () => {
+  const code = `
+@group(0) @binding(0) var<storage, read_write> answer: array<f32>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let row = vec4u(0u, 1u, 2u, 3u); let one = vec4f(row == vec4u(2u)); answer[id.x] = one.z; }`;
+  expect(() => runNative(code, [new Float32Array(1)], 1)).toThrow('Choose between two rows with select');
+});
+
+it('takes numbers apart into share and power of two, and puts them together again', () => {
+  const code = `
+@group(0) @binding(0) var<storage, read_write> answer: array<vec4f>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let v = answer[id.x].xyz;
+  let one = frexp(v.x);
+  answer[id.x] = vec4f(one.fract, f32(one.exp), ldexp(v, vec3i(3, 4, -2)).yz);
+}`;
+  expect([...runNative(code, [new Float32Array([12, 5, 3, 0])], 1)]).toEqual([.75, 4, 80, .75]);
+});

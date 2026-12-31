@@ -22,3 +22,27 @@ it('gives the rows of another design at the same address another name', async ()
   }));
   names[0]!.forEach((name, i) => expect(names[1]![i]).not.toBe(name));
 }, 120000);
+
+it('goes back to a coarser map of a galaxy once that has its cells under a pixel, and not before', async () => {
+  const ctx = madeGalaxy(BASE_GALAXY_RECORDS[0]!.drawn!).data.structureCtx, wake = vi.fn(), sides: number[] = [], made = galaxyMatter(ctx, 64);
+  const queue = { request: (_: unknown, __: unknown, { side }: { side: number }) => { sides.push(side); return Promise.resolve({ result: succeeded([{ ...made, side }]) }); }, peek: () => undefined };
+  const matters = new GalaxyMatters({ seed: 1, how: NONE } as never, wake, () => 0, queue as never), frame = sceneFrame(ctx.units.kpcPerUnit), tell = vi.fn();
+  const seen = async (radiusPx: number) => {
+    matters.prepare('here', 0n, radiusPx);
+    await vi.waitFor(() => expect(matters.held.get('here')!.asked).toBeUndefined());
+    matters.partsOf({ address: 'here', galaxy: { frame }, radiusM: 1, distanceM: 2, camera: {} } as never, { time: 0n, focalPx: 1, frames: flightFrames(1) } as never, { volumes: new VolumeShelf(), space: () => 0 } as never, tell);
+    const late = matters.late;
+    await vi.waitFor(() => expect(matters.held.get('here')!.asked).toBeUndefined());
+    return late;
+  };
+  await seen(400);
+  await seen(150);
+  expect(sides).toEqual([64, 1024]);
+  expect(await seen(100), 'a coarser map keeps no picture waiting').toEqual([]);
+  expect(sides).toEqual([64, 1024, 512]);
+  await seen(150);
+  await seen(200);
+  expect(sides).toEqual([64, 1024, 512, 1024]);
+  for (const [i, side] of sides.entries()) if (side < (sides[i - 1] ?? 0)) expect(0.6 * side / (2 * 100)).toBeGreaterThan(1);
+  expect(tell).not.toHaveBeenCalled();
+}, 120000);

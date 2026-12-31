@@ -14,6 +14,8 @@ var<private> neb_open: array<NebPieces, NEB_OPEN>;
 // source: OURS, the slot of the volume that opened it and one more, or nothing where the place is free.
 var<private> neb_owner: array<u32, NEB_OPEN>;
 var<private> neb_met: u32;
+// source: OURS, how many places are taken; most steps of a ray pass no nebula and look at none
+var<private> neb_taken: u32;
 
 struct NebStep {
   glow: vec3f,
@@ -23,6 +25,7 @@ struct NebStep {
 fn neb_none() {
   for (var i = 0u; i < NEB_OPEN; i++) { neb_owner[i] = 0u; }
   neb_met = 0u;
+  neb_taken = 0u;
 }
 
 fn neb_ray(off: u32, eye: vec3f, d: vec3f, pixel: f32) -> NebPieces {
@@ -55,6 +58,7 @@ fn neb_meet(slot: u32, off: u32, eye: vec3f, d: vec3f, start: f32, cell: vec2f, 
     if (neb_owner[i] == 0u) {
       neb_open[i] = ray;
       neb_owner[i] = slot + 1u;
+      neb_taken += 1u;
       return;
     }
   }
@@ -62,7 +66,7 @@ fn neb_meet(slot: u32, off: u32, eye: vec3f, d: vec3f, start: f32, cell: vec2f, 
 
 fn neb_until(slot: u32, at: f32, to: f32) -> f32 {
   var next = to;
-  if (neb_met == 0u) { return to; }
+  if (neb_taken == 0u) { return to; }
   for (var i = 0u; i < NEB_OPEN; i++) {
     if (neb_owner[i] != slot + 1u) { continue; }
     let piece = (neb_open[i].to_m - neb_open[i].from_m) / f32(neb_open[i].count);
@@ -76,7 +80,7 @@ fn neb_until(slot: u32, at: f32, to: f32) -> f32 {
 
 fn neb_step(slot: u32, a: f32, b: f32) -> NebStep {
   var step = NebStep(vec3f(0.0), vec3f(0.0));
-  if (neb_met == 0u) { return step; }
+  if (neb_taken == 0u) { return step; }
   for (var i = 0u; i < NEB_OPEN; i++) {
     if (neb_owner[i] != slot + 1u) { continue; }
     let piece = (neb_open[i].to_m - neb_open[i].from_m) / f32(neb_open[i].count);
@@ -88,7 +92,7 @@ fn neb_step(slot: u32, a: f32, b: f32) -> NebStep {
         step.depth += neb_open[i].extinction[k] * held;
       }
     }
-    if (b >= neb_open[i].to_m) { neb_owner[i] = 0u; }
+    if (b >= neb_open[i].to_m) { neb_owner[i] = 0u; neb_taken -= 1u; }
   }
   return step;
 }

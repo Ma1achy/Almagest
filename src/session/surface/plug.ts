@@ -4,9 +4,10 @@ export default {
   id: 'surface',
   name: 'Surface',
   ticket: '112, 258',
-  reads: ['picture', 'substances', 'light', 'ages', 'ground', 'crust', 'climate', 'weather'],
+  reads: ['picture', 'substances', 'light', 'ages', 'ground', 'crust', 'world-land', 'climate', 'weather'],
+  jobs: async takeFor => (await import('../../engine/render/matter/surface/deposit-jobs')).depositJobs(takeFor),
   gives: {
-    picture: { from: ['ages', 'ground', 'crust', 'substances', 'climate', 'weather'], open: async take => (await import('./picture')).groundPicture(take) },
+    picture: { from: ['ages', 'ground', 'crust', 'world-land', 'substances', 'climate', 'weather'], open: async take => (await import('./picture')).groundPicture(take) },
   },
   doctor: ({ address }) => address
     ? { of: 'surface', state: 'healthy', says: 'Read the ground along a body direction.', next: 'surface 1 0 0 1 ' + address + ' --why' }

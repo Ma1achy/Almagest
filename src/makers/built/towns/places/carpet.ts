@@ -1,6 +1,6 @@
 import { broken } from '../../../../core/result';
 // source: cloud/buildings 18d744f11 living-places/carpet.ts
-import { type Affine, type Part, Rand, Scene, TAU, type Vector3, along, hash4, mix, noise, sat, smooth, unit } from '../ground/kit.ts';
+import { type Affine, type Part, Rand, Scene, TAU, type Vector3, along, hash4, noise, smooth, unit } from '../ground/kit.ts';
 import { WANTS, type Spot } from '../../../life/flora/places/place';
 import { plant } from '../../../life/flora/herbs/plants';
 import type { Look } from '../../../life/flora/growth/tree';
@@ -197,4 +197,3 @@ export function carpet(sc: Scene, L: Country, o: Carpet): { plants: number; patc
   }
   return c;
 }
-export { mix, sat };

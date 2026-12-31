@@ -24,11 +24,6 @@ export function depths(air: Air): Depths {
   const haze = spectrum(nm => air.haze * pow(nm / 550, -(air.angstrom ?? 1.3))), o3 = spectrum(nm => 1e-21 * ozone(nm) * OZONE_COLUMN);
   return { molecules, haze, ozone: o3, all: spectrum((_, i) => molecules[i]! + haze[i]! + o3[i]! + (air.cloud ?? 0)) };
 }
-/** Air masses toward a height in the sky (Kasten and Young 1989). Below the horizon: the horizon's. */
-export function airMass(altDeg: number) {
-  const a = Math.max(0, altDeg);
-  return 1 / (sin(a * DEG) + .50572 * pow(a + 6.07995, -1.6364));
-}
 export function transmission(d: Depths, mass: number): Spectrum { return d.all.map(t => exp(-t * mass)); }
 export function extinction(d: Depths, nm: number) { return 1.0857362 * d.all[WAVES.indexOf(nm)]!; }
 

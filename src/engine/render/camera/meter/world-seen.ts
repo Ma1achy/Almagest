@@ -9,7 +9,7 @@ import { channelBands } from '../../../../makers/cosmos/galaxy/spectrum/spectra'
 import type { BodyScene } from '../../../simulate/worlds/scene';
 import { cameraPlace, type CameraState } from '../flight/state';
 import type { Look } from '../graph/looks';
-import { besideLook, cardLight, lookIn, shiningLook, worldMeter } from './scene-exposure';
+import { besideLook, cardLight, lookIn, shiningLook, thrownLook, worldMeter } from './scene-exposure';
 import { groundShare, worldShare } from './share';
 import { bodiesFromEye, viewOf, worldFills } from './world-fills';
 
@@ -41,12 +41,13 @@ export function worldAwaited(scene: BodyScene, camera: CameraState, frames: Flig
 
 export function worldSeen(scene: BodyScene | null, obs: ObsState, camera: CameraState, frames: FlightFrames): WorldSeen {
   const bands = { channels: channelBands(obs), z: bandRedshift(obs) }, own = lookIn(scene, obs, bands), { half, high } = viewOf(camera);
-  const lit = besideLook(scene, obs, bands), shining = scene ? shiningLook(scene, obs) : undefined;
-  const bodies = scene && (lit ?? shining) ? bodiesFromEye(scene, camera, frames) : [], worlds = lit ? bodies.filter(body => body.lit) : [];
-  const ofWorlds = worldShare(worlds, half, high), ofStars = shining ? worldShare(bodies.filter(body => !body.lit), half, high) : 0;
-  const shines = ofStars > ofWorlds, share = shines ? ofStars : ofWorlds, beside = shines ? shining : lit;
+  const lit = besideLook(scene, obs, bands), shining = scene ? shiningLook(scene, obs) : undefined, thrown = scene ? thrownLook(scene, obs) : undefined;
+  const bodies = scene && (lit ?? shining ?? thrown) ? bodiesFromEye(scene, camera, frames) : [], worlds = lit ? bodies.filter(body => body.lit) : [];
+  const ofWorlds = worldShare(worlds, half, high), ofStars = shining ? worldShare(bodies.filter(body => !body.lit && !body.flows), half, high) : 0;
+  const ofFlows = thrown ? worldShare(bodies.filter(({ flows }) => flows), half, high) : 0, flows = ofFlows > Math.max(ofWorlds, ofStars);
+  const shines = ofStars > ofWorlds, share = Math.max(ofStars, ofWorlds, ofFlows), beside = flows ? thrown : shines ? shining : lit;
   return {
-    own, beside, system: !!scene && !obs.exposeForGalaxy, meter: worldMeter(scene, beside ?? own, bands, obs.displayGainMult, shines),
+    own, beside, system: !!scene && !obs.exposeForGalaxy, meter: worldMeter(scene, beside ?? own, bands, obs.displayGainMult, flows ? 'flow' : shines ? 'star' : undefined),
     share, ground: groundShare(worlds, half, high),
     ...worlds.length && scene ? nearestLit(scene, camera, frames) : { mean: 0, sunUp: 0 },
   };

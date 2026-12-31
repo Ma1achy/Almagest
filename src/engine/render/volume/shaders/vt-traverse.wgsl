@@ -255,7 +255,7 @@ fn vt_locate(sys: u32, start: u32, p: vec3f, level: i32) -> u32 {
     let l = vt_node_level(node);
     if (node.child == 0u || l >= level) { break; }
     let half = vt_box_lo(node) + 0.5 * vt_edge(l);
-    let o = vec3u(p >= half);
+    let o = select(vec3u(0u), vec3u(1u), p >= half);
     n = node.child + o.x + 2u * o.y + 4u * o.z;
   }
   return n;

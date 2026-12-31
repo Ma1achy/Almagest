@@ -19,12 +19,27 @@ export interface WorldAsk {
   readonly systems?: ReadonlyMap<string, SystemView>;
   readonly shot?: { readonly things: boolean; readonly byKind: ByKind };
 }
+export interface RoomMove { readonly atMs: number; readonly things: number; readonly placed: number; readonly dropped: number; readonly errorPx: number; readonly bytes: number }
+export interface RoomOfThings {
+  readonly moves: readonly RoomMove[];
+  readonly things: number;
+  readonly placed: number;
+  readonly asked?: number;
+  readonly triangles: number;
+  readonly forms: number;
+  readonly errorPx: number;
+  readonly bytes: number;
+  readonly dropped: number;
+  readonly roomBytes: number;
+}
 export interface OpenWorld {
   readonly roots: readonly string[];
   readonly spaces?: readonly FlatSpace[];
   readonly late?: readonly string[];
   readonly faults?: readonly string[];
   readonly count?: number;
+  readonly leftOut?: number;
+  readonly room?: RoomOfThings;
   readonly held?: unknown;
   prime?(place: PlaceAsked): void;
   begin?(request: BareRequest): void;

@@ -12,6 +12,8 @@ import { paintSoils, type Patch } from '../ground/patch';
 import { steep } from './index';
 import { soilsSend } from './tone';
 
+import { ACROSS, NARROW, SLOPE_POINTS, STORE_POINTS, sheetOf, type SheetRead } from '../../../../../engine/render/ground/sheet';
+
 interface Fine { height: Float32Array; cover: Uint32Array; tone: Uint8Array; fields: TexelFields[] }
 // source: OURS, a sixth of a page between two pauses, 10 to 25 ms on the test Mac under load
 const BAND = 12;
@@ -64,22 +66,32 @@ function* paintedTexels(made: NonNullable<World['made']>, { face, level, i, j }:
   return { height, cover, tone: new Uint8Array(STORE * STORE), fields };
 }
 
-// source: OURS, four octaves under a texel, where rock and rubble of the designs have most of their slopes
-const NARROW = 1 / 16;
-// source: OURS, the corners of the page's own squares, which the pages beside it read alike
-const APART = CELLS / 4, ACROSS = CELLS / APART + 1;
+function chipTexels(chip: SheetRead, middleM: number): Fine {
+  const height = new Float32Array(2 * STORE * STORE), cover = new Uint32Array(STORE * STORE), fields: TexelFields[] = [];
+  for (let n = 0; n < STORE * STORE; n++) {
+    const a = n % STORE - 1, b = Math.floor(n / STORE) - 1;
+    height[2 * n] = chip.heightM(n) - middleM;
+    cover[n] = chip.paint(n);
+    if (a >= 0 && b >= 0 && a <= CELLS && b <= CELLS && !(a & 1 | b & 1)) fields.push({ slopeVariance: chip.lost(n), wet: chip.wet(n), pebbles: 0, water: 0 });
+  }
+  return { height, cover, tone: new Uint8Array(STORE * STORE), fields };
+}
 
-function lostSlopes(ground: SiteMaker, radiusM: number, { face, level, i, j }: TileAt): Float64Array {
+function lostSlopes(ground: SiteMaker, radiusM: number, { face, level, i, j }: TileAt, chip?: SheetRead): Float64Array {
   const texel = texelM(radiusM, level), bed = ground.bed ?? ground.height, within = ground.within ?? ((x, y, fp) => bed(x, y, fp));
   const wide = ACROSS + 2, raw = new Float64Array(wide * wide), lost = new Float64Array(ACROSS * ACROSS);
   const at = (x: number, y: number) => ground.flat(direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y)));
-  const slope = (x: number, y: number, step: number) => {
-    const height = (a: number, b: number) => { const [eastM, northM, here] = at(a, b); return here ? within(eastM, northM, step * texel, texel) : 0; };
-    const h = height(x, y);
-    return [(height(x + step, y) - h) / (step * texel), (height(x, y + step) - h) / (step * texel)] as const;
+  const heightM = (n: number) => {
+    if (chip) return chip.heightM(STORE_POINTS + n);
+    const { x, y, width } = SLOPE_POINTS[n]!, [eastM, northM, here] = at(x, y);
+    return here ? within(eastM, northM, width * texel, texel) : 0;
+  };
+  const slope = (n: number, width: number) => {
+    const h = heightM(n);
+    return [(heightM(n + 1) - h) / (width * texel), (heightM(n + 2) - h) / (width * texel)] as const;
   };
   for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) {
-    const X = (x - 1) * APART, Y = (y - 1) * APART, narrow = slope(X, Y, NARROW), drawn = slope(X, Y, 1);
+    const n = 6 * (y * wide + x), narrow = slope(n, NARROW), drawn = slope(n + 3, 1);
     raw[y * wide + x] = Math.min(1, whole(narrow[0] - drawn[0], 2) + whole(narrow[1] - drawn[1], 2));
   }
   for (let y = 0; y < ACROSS; y++) for (let x = 0; x < ACROSS; x++) for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++)
@@ -93,13 +105,13 @@ function between(corners: ArrayLike<number>, across: number, x: number, y: numbe
     : (u + v - 1) * corners[o + across + 1]! + (1 - v) * corners[o + 1]! + (1 - u) * corners[o + across]!;
 }
 
-export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Patch) {
+export function* reliefSteps(world: World, tile: TileAt & { readonly chip?: ArrayBuffer }, side: number, patch: Patch) {
   const { face, level, i, j } = tile;
-  const design = siteOf(world.made);
+  const design = siteOf(world.made), chip = tile.chip && design ? sheetOf(tile.chip, design.site) : undefined;
   const ground = design && recordedSite(design.site, PAINT_UM);
   const middleM = (patch.lowM + patch.highM) / 2;
   const { soils } = ground ?? {}, exposed = soils?.exposed;
-  const texels = !world.made ? yield* worldTexels(world, tile, middleM)
+  const texels = chip ? chipTexels(chip, middleM) : !world.made ? yield* worldTexels(world, tile, middleM)
     : !soils && !world.edits?.length && !world.skins?.length ? yield* paintedTexels(world.made, tile, middleM) : undefined;
   let relief: Float32Array;
   const wet = new Float32Array(STORE * STORE);
@@ -132,7 +144,7 @@ export function* reliefSteps(world: World, tile: TileAt, side: number, patch: Pa
     if (cover) coverOf(relief).set(cover);
     if (!ground) return patch;
   }
-  const lost = lostSlopes(ground, world.radiusM, tile), part = (n: number, across: number) => n * (across - 1) / (FIELD_SIDE - 1);
+  const lost = lostSlopes(ground, world.radiusM, tile, chip), part = (n: number, across: number) => n * (across - 1) / (FIELD_SIDE - 1);
   for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++) packFields(relief, x, y, {
     slopeVariance: Math.max(between(lost, ACROSS, part(x, ACROSS), part(y, ACROSS)), texels?.fields[y * FIELD_SIDE + x]!.slopeVariance ?? 0), wet: texels?.fields[y * FIELD_SIDE + x]!.wet ?? wet[(2 * y + 1) * STORE + 2 * x + 1]!, pebbles: 0,
     water: between(patch.waters, side + 1, part(x, side + 1), part(y, side + 1)),

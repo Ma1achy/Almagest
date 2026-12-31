@@ -1,7 +1,7 @@
 // source: cloud/buildings 18d744f11 living-ground/sway.ts
 import { BoundedMap } from '../../../../../core/memory/cache';
 import { BODIES, Wind, eastNorth, lonlat, windOut, type WindBody } from '../../wind/flow.ts';
-import { type Vector3, dot, mix, noise, unit } from '../kit.ts';
+import { type Vector3, dot, noise, unit } from '../kit.ts';
 import { type Species } from '../../../../life/flora/growth/grow';
 export class Breeze {
   w: Wind; d: Vector3; e: Vector3; n: Vector3; maps = new BoundedMap<number, Float32Array>(400);
@@ -83,4 +83,3 @@ export const shear = (S: Species, D: number, H: number, wind: WindAt, x: number,
   const a = answer(wind, x, y, t, swayHz(D, H), 0.09, 14); void S;
   return [a[0] * 0.0004, a[1] * 0.0004];
 };
-export { mix };

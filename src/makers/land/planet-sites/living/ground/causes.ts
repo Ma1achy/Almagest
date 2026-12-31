@@ -11,7 +11,8 @@ import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geome
 import { add, clamp, dot, noise, sat, scale, smooth, unit } from '../../../terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { CLIMATE_SIDE, daylight, readAt } from '../globe';
-import { DEEP_M, growing, livingPlaces, type Living, type LivingSheet } from './relief';
+import { DEEP_M, livingPlaces, type Living, type LivingSheet } from './relief';
+import { growing, takes } from './growing';
 import { atOnce } from '../../../../cosmos/galaxy/slices';
 
 const TEXEL_M = 8;
@@ -126,7 +127,7 @@ export class Causes {
       const X = a + left, Y = b + top, o = Y * W + X, k = (b * side + a) * MANY, u = nodeAt(level, x0 + X), v = nodeAt(level, y0 + Y), d = direction(face, u, v), q = scale(d, R);
       const rise = steep(w, face, level, s, X, Y);
       const g = growing(w, d, s, o, rise, texel), ax = axesAt(d, face), near = 1 - bank.far[o]! / BANK_M, z = s.h[o]!, over = Math.max(0, z - bank.level[o]!), C = g.T - 273.15;
-      const low = (h(X - 3, Y) + h(X + 3, Y) + h(X, Y - 3) + h(X, Y + 3)) / 4 - z, dry = wetOf(C, 1e3 * g.R);
+      const low = (h(X - 3, Y) + h(X + 3, Y) + h(X, Y - 3) + h(X, Y + 3)) / 4 - z, dry = wetOf(C, 1e3 * g.R * takes(g.T) / g.losesM);
       const soaks = near > 0 ? smooth(0, 0.6, near) * exp(-over / 0.6) : 0, wide = dry + 0.22 * g.damp * (1 - dry), wet = wetter(sat(wide + 0.12 * clamp(low / 1.5, -1, 1) * smooth(0.05, 0.3, dry) - 0.1 * smooth(0.3, 0.9, g.tan)), soaks);
       t[k + F.h] = z; t[k + F.gx] = dot(rise, ax.x); t[k + F.gy] = dot(rise, ax.y); t[k + F.T] = C; t[k + F.wet] = wet; const day = daylight(w.planet, d); t[k + F.whole] = g.whole * day; t[k + F.snow] = g.snow; t[k + F.grass] = z < 0 ? 0 : Math.max(g.grass, 0.9 * smooth(0.04, 0.3, dry) * smooth(1, 8, C + 0.32 * swingAt(w, d)) * smooth(1.15, 0.55, g.tan) * (1 - g.snow) * day); t[k + F.rock] = g.rock; t[k + F.swing] = swingAt(w, d);
       t[k + F.soil] = sat((0.3 + 0.65 * smooth(0.02, 0.4, dry) * smooth(-14, 4, C + 0.32 * t[k + F.swing]!)) * smooth(1.05, 0.4, g.tan) + 0.3 * g.damp) * (z < 6 ? smooth(1.5, 6, z + (bank.sea[o] ? 0 : 6)) : 1);

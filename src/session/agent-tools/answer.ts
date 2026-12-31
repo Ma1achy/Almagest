@@ -17,7 +17,12 @@ export function liveIn({ live }: VerbAsk): Result<Live, VerbFault> {
   return live ? succeeded(live) : unusable('No open picture to ask. Start a session with: open --session NAME, then go or look');
 }
 
-export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn'>, question: Inquiry): Promise<Result<T, Usage>> {
+export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn' | 'aside'>, question: Inquiry): Promise<Result<T, Usage>> {
+  if (live.aside && (question.of === 'late' || question.of === 'survey' || question.of === 'held')) {
+    const told = await live.aside(question);
+    if (!told.ok) return unusable(told.error.say);
+    return told.value === null ? unusable('The frame worker has not chosen a picture yet') : succeeded(told.value as T);
+  }
   let told: PictureReply | undefined;
   void live.inquire(question).then(reply => { told = reply; }, why => { told = failed({ kind: 'picture failed', say: String(why) }); });
   for (let waited = 0, last = profileMs(); !told && waited < HEARD_MS;) {
@@ -27,7 +32,8 @@ export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn
     last = now;
   }
   if (told?.ok) return succeeded(told.value as T);
-  const why = told?.error.say ?? live.failure();
-  return unusable(why ? `The frame worker failed: ${why.slice(0, 300)}. Next: mend that, then open again` :
-    `The frame worker gave no answer in ${HEARD_MS / 1000} s. Next: stop, then passes to see what still runs`);
+  if (told) return unusable(`The frame worker failed: ${told.error.say.slice(0, 300)}. Next: mend that, then open again`);
+  const standing = live.failure();
+  return unusable(`The frame worker gave no answer in ${HEARD_MS / 1000} s. Why is not known. Next: stop, then passes to see what still runs` +
+    (standing ? `. The picture has these faults, which need not be the reason: ${standing.slice(0, 300)}` : ''));
 }

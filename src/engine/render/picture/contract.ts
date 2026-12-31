@@ -58,21 +58,6 @@ export interface VolumeGiver {
   readonly motionPx?: readonly [number, number];
 }
 
-export interface AtmosphereGiver {
-  readonly kind: 'atmosphere';
-  readonly address: string;
-  readonly emitterId?: number;
-  readonly centreM: Vector3;
-  readonly radiusM: number;
-  readonly scaleM: number;
-  readonly topM?: number;
-  readonly sunDir: Vector3;
-  readonly sunFluxWm2: Vec3;
-  readonly verticalTransmission: Vec3;
-  readonly verticalScatter: Vec3;
-  readonly asymmetryG: number;
-}
-
 export interface PointGiver {
   readonly kind: 'point';
   readonly address: string;
@@ -143,6 +128,8 @@ export interface CustomVolumeGiver {
   readonly params: readonly [number, number, number, number];
   readonly more?: readonly [number, number, number, number];
   readonly blocks?: readonly VolumeBlock[];
+  // source: OURS, where this volume changes the surface hits change too, and its rays are renewed by those
+  readonly bySurface?: true;
   readonly kept?: readonly VolumeBlock[];
   readonly beside?: VolumeBlock;
   readonly inside?: readonly { readonly key: string; readonly at: Vector3; readonly radius: number }[];
@@ -210,7 +197,6 @@ export interface LampGiver {
 export type LightGiver =
   | SurfaceGiver
   | VolumeGiver
-  | AtmosphereGiver
   | PointGiver
   | FramePointGiver
   | CustomVolumeGiver
@@ -315,7 +301,6 @@ export interface CameraChain<Optical, Signal, Developed, Scene = unknown, Output
 export class LightScene {
   readonly surfaces: SurfaceGiver[] = [];
   readonly volumes: VolumeGiver[] = [];
-  readonly atmospheres: AtmosphereGiver[] = [];
   readonly points: PointGiver[] = [];
   readonly framePoints: FramePointGiver[] = [];
   readonly framePointBatches: PackedFramePointBatch[] = [];
@@ -341,7 +326,6 @@ export class LightScene {
     switch (giver.kind) {
       case 'surface': this.surfaces.push(giver); break;
       case 'volume': this.volumes.push(giver); break;
-      case 'atmosphere': this.atmospheres.push(giver); break;
       case 'point': this.points.push(giver); break;
       case 'frame-point': this.framePoints.push(giver); break;
       case 'custom-volume': this.customVolumes.push(giver); break;

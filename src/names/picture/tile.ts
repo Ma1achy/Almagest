@@ -6,7 +6,6 @@ export const RMIN = 10, RMAX = 50;
 export const PILOTS = 96;
 export const PILOT_GAIN = 3.1;
 
-export interface LayerSpace { name: 'core' | 'view' | 'edits'; n: number; copies: number }
 export const SPACE = { core: { n: 2048, copies: 2 }, view: { n: 1024, copies: 2 }, edits: { n: 1024, copies: 1 } } as const;
 
 export interface Layout {
@@ -86,7 +85,6 @@ export function drawTile(s: { re: Float32Array; im: Float32Array }, size: number
   return out;
 }
 
-export const tilePlaces = () => layout().dataK.length * 2;
 export type LayerName = keyof typeof SPACE;
 export const ROOM = { core: [60, 84], view: [36], edits: [40] } as const;
 const SCRAMBLE = { core: 0x11c0, view: 0x22c1, edits: 0x33c2 };

@@ -1,5 +1,5 @@
 import { placeKey, placeParts, type PlaceKey } from '../../../universe/address/place-key';
-import type { FlatScene } from '../debug-picture/scene';
+import type { FlatScene, FlatSpace } from '../debug-picture/scene';
 import type { FrameReading } from '../level/world';
 
 export function bodyOfFrame(id: string): PlaceKey | undefined {
@@ -7,6 +7,12 @@ export function bodyOfFrame(id: string): PlaceKey | undefined {
   const parts = system === undefined ? undefined : placeParts(system);
   return parts?.ok && parts.value.star ? placeKey({ ...parts.value, body }) : undefined;
 }
+
+export const nearRows = (spaces: readonly FlatSpace[]): ReadonlyMap<string, number> =>
+  new Map(spaces.flatMap(({ frame: { id }, cell }, i) => cell.some(Boolean) ? [] : [[id, i] as const]));
+
+export const readyFrames = (items: readonly { readonly frame: string }[], rows: ReadonlyMap<string, number>, sky: ReadonlyMap<string, unknown>): ReadonlySet<string> =>
+  new Set(items.map(({ frame }) => frame).filter(id => rows.has(id) && sky.has(id)));
 
 export function groundPlaces(scene: FlatScene, reading: Pick<FrameReading, 'made' | 'soil'>, tell: (message: string) => void) {
   const places = new Map<string, PlaceKey>();

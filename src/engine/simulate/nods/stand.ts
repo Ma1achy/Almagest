@@ -5,7 +5,7 @@ import { orbitWay } from '../../../makers/built/ways/way';
 import { makeSystem } from '../../../universe/systems/make';
 import { gravity, worldSeed, type Body, type StarSystem } from '../../../universe/systems/record';
 import type { Planet } from '../../../makers/land/planet-sites/living/record';
-import { livingPlanet } from '../../../makers/land/planet-sites/living/of-body';
+import { planetFacts } from '../../../makers/land/planet-sites/living/of-body';
 import { PICTURES, TOO_LARGE } from '../../../makers/built/made/pictures';
 import type { GroundPoint } from '../../run/fields/index';
 import { SECOND, type Moment } from '../../../universe/time/clock';
@@ -22,8 +22,9 @@ const seedIn = (address: string): number => Number(address.split('/')[0]);
 interface Home { seed: number; body?: string }
 const HOMES = homes as Readonly<Record<string, Home>>;
 export const LONE = ['ladder', 'bead', 'teapot', 'far-garden', 'three-hearths'] as const;
+type HostPlanet = Pick<Planet, 'water' | 'giant'>;
 export const numbered = (seed: number): StarSystem => makeSystem({ seed, mass: 1, age: 4.6, metals: 0 });
-export function walk(id: (typeof LONE)[number], planetOf: (s: StarSystem, b: Body) => Planet | null, universe = USUAL_UNIVERSE): Home | null {
+export function walk(id: (typeof LONE)[number], planetOf: (s: StarSystem, b: Body) => HostPlanet | null, universe = USUAL_UNIVERSE): Home | null {
   const n = all().find(x => x.id === id)!; let found: Home | null = null;
   home(universe, n, (_, r) => {
     const seed = Math.floor(r('system') * 1e9), s = numbered(seed), l = s.bodies.filter(b => b.kind === 'planet'), b = l[Math.floor(r('body') * l.length)];
@@ -32,10 +33,10 @@ export function walk(id: (typeof LONE)[number], planetOf: (s: StarSystem, b: Bod
   });
   return found;
 }
-const bare = (s: StarSystem, b: Body): Planet | null => b.make === 'sea' ? livingPlanet(s, b) : null;
+const bare = (s: StarSystem, b: Body): HostPlanet | null => b.make === 'sea' ? planetFacts(s, b) : null;
 const AU_M = astronomicalUnitM;
 const walked = new Map<string, Home | null>();
-export function homeOf(universe: number, id: (typeof LONE)[number], planetOf: (s: StarSystem, b: Body) => Planet | null): Home | null {
+export function homeOf(universe: number, id: (typeof LONE)[number], planetOf: (s: StarSystem, b: Body) => HostPlanet | null): Home | null {
   if (universe === USUAL_UNIVERSE) return HOMES[id] ?? null;
   const key = `${universe}/${id}`;
   if (!walked.has(key)) walked.set(key, walk(id, planetOf, universe));
@@ -59,7 +60,7 @@ export function lonely(s: StarSystem, near: string, flip: (v: readonly number[])
   });
 }
 
-export function hostOf(s: StarSystem, b: Body, planet: Planet | null): Host {
+export function hostOf(s: StarSystem, b: Body, planet: HostPlanet | null): Host {
   const suns = s.bodies.filter(x => x.kind === 'star'),
     main = suns[0],
     T = b.warmth - 273.15,
@@ -72,7 +73,7 @@ export function hostOf(s: StarSystem, b: Body, planet: Planet | null): Host {
     ...main && main.radius > 5 * solarRadiusM && main.temperature < 5300 ? { star_type: 'red giant' } : {} } };
 }
 const kept = new WeakMap<Body, { universe: number; nod: Nod | null }>();
-export function nodOn(s: StarSystem, b: Body, planet: Planet | null, universe = USUAL_UNIVERSE): Nod | null {
+export function nodOn(s: StarSystem, b: Body, planet: HostPlanet | null, universe = USUAL_UNIVERSE): Nod | null {
   let n = kept.get(b);
   if (n === undefined || n.universe !== universe) {
     const own = LONE.find(id => HOMES[id] && homeOf(universe, id, bare)?.body === b.id && homeOf(universe, id, bare)!.seed === s.spec.seed);

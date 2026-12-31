@@ -21,6 +21,13 @@ export async function start(ask, connected) {
     return { on: 'twin', close() {}, run: request => runShots(request) };
   }
   if (!connected && name === 'look' && flags.shot) return shotVisit(ask);
+  if (!connected && (name === 'first-bad' || name === 'compare' && ask.args.length > 2)) return { on: 'twin', close() {}, run: async (request, progress) => name === 'compare'
+    ? (await import('../commits/compare.mjs')).compareCommits(process.cwd(), request) : (await import('../commits/first-bad.mjs')).firstBad(process.cwd(), request, progress) };
+  if (!connected && name === 'replay') return { on: 'twin', close() {}, run: async request => (await import('../capture/replay.mjs')).replay(request) };
+  if (!connected && name === 'proof' && ask.args[0] === 'bones') {
+    const on = flags.on ?? 'twin';
+    return { on, close() {}, run: async (request, progress) => (await import('./bones.mjs')).proveBones({ ...request, flags: { ...request.flags, on } }, start, progress) };
+  }
   if (name === 'record') {
     const { readyToRecord, routeOf } = await import('../inspect/screen-record.mjs');
     readyToRecord(flags);
@@ -39,7 +46,7 @@ export async function start(ask, connected) {
   const host = await opened().catch(async e => { leave(); await early?.stop(); throw e; });
   async function opened() {
     if (name === 'record') return startHand({ page: 'bare?stamp=1', size: '1512x945' }, settings, 'screen');
-    return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
+    return connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name === 'profile' && ask.args[0] === 'diff' || name === 'inspect' && ask.args[0] === 'pattern' || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
     : handPage(flags.page) || ['see','hand','faults'].includes(name) ? await startHand(flags,settings,on)
     : on === 'screen' ? await startHand({...flags,page:'bare?menu=0'},settings,on)
     : on === 'twin' ? await (await import('../twin/page.mjs')).bareTwin(flags, settings.define, undefined, !!flags.title)
@@ -51,6 +58,8 @@ export async function start(ask, connected) {
     host.guardRequest?.();
     const { flags, name, args } = request;
     if (name === 'shots') return runShots(request);
+    if (name === 'replay') return (await import('../capture/replay.mjs')).replay(request);
+    if (name === 'capture' && !flags.part && !flags.end && !flags.zip) return (await import('../capture/take.mjs')).takeCapture(host, request);
     if (name === 'look' && flags.shot) {
       const capture = await shotVisit(request);
       try { return await capture.run(request); }
@@ -58,6 +67,7 @@ export async function start(ask, connected) {
     }
     if (name === 'bench') return (await import('../profile/bench.mjs')).routeCosts(host, request);
     if (name === 'doctor' && flags.chain) return (await import('../chain.mjs')).worldChain(run, flags.chain);
+    if (name === 'gate' && flags.reference && !flags.reference.startsWith('{')) request = { ...request, flags: { ...flags, reference: readFileSync(flags.reference, 'utf8') } };
     if (name === 'record') return (await import('../inspect/screen-record.mjs')).recordVisit(host, flags);
     if (name === 'profile') return (await import('../profile/cpu.mjs')).profileBare(host, request, early);
     if (name==='look' && flags.previous && resolve(flags.previous)===resolve(flags.out ?? 'look.png'))
@@ -65,6 +75,7 @@ export async function start(ask, connected) {
     if (name==='read' && flags.file) return (await import('../part.mjs')).readPart(flags);
     if (name==='compare' && flags.a) usage('Comparing builds is not in yet. Choose two saved answers');
     if (name==='film') return (await import('../twin/film.mjs')).bareFilm(run, flags, args);
+    if (name==='inspect' && args[0]==='pattern') return (await import('../inspect/pattern.mjs')).patternReport(args.slice(1));
     if (name==='sheet') return (await import('../inspect/evidence.mjs')).sheet(args,flags.out);
     if (name==='diff' || name==='stats' && args.length) return (await import('../inspect/metrics.mjs')).readRecordings(args);
     if (name === 'compare' || name === 'gen' && args[0] === 'diff' && args.slice(1).every(x=>x.endsWith('.json')))
@@ -78,6 +89,7 @@ export async function start(ask, connected) {
     if (name === 'check') await host.begin?.();
     let result = await host.run(request, progress);
     if (name==='look' && flags.describe) result=await (await import('../inspect/evidence.mjs')).describeLook(result,flags,host);
+    if (name==='look' && lightView(result.view ?? flags.view) && /\.png$/i.test(result.out ?? '')) result={...result,findings:[...result.findings ?? [],...(await import('../inspect/pattern.mjs')).patternFindings(result.out)]};
     if (name === 'check') {
       const until = performance.now() + Number(flags.within ?? 0)*1000;
       while (!result.pass && performance.now() < until) {
@@ -106,6 +118,8 @@ export async function start(ask, connected) {
     } : (request, progress) => during(() => run(request, progress)) };
   } catch (error) { rest?.end(); await host.close(); leave(); throw error; }
 }
+
+const lightView=view=>!view || view==='none' || view.startsWith('light-picture');
 
 function toScene({ scene, ...flags }) {
   const options = ['height', 'within', 'arrive', 'distance', 'lens', 'aim', 'at', 'ticks', 'spot', 'stand'];

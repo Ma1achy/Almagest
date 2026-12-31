@@ -96,14 +96,12 @@ fn water_mirror_of(w: WaterAt, eye: vec3f) -> WaterMirror {
     let facet = normalize(w.normal - 1.732 * f32(q) * rms * away);
     let facing = dot(eye, facet);
     if (facing <= 0.001) { continue; }
-    let share = select(1.0 / 6.0, 2.0 / 3.0, q == 0) * facing / max(dot(facet, w.up), 0.05);
+    let share = (1.0 + 3.0 * f32(q == 0)) / 6.0 * facing / max(dot(facet, w.up), 0.05);
     let sent = share * fresnel(facing, w.ior);
     let straight = 2.0 * facing * facet - eye;
     let high = dot(straight, w.up);
-    let sinks = high < 0.03;
-    let lifted = select(straight, normalize(straight + w.up * (abs(high - 0.03) * 1.3 + 0.03 - high)), sinks);
-    ray += sent * lifted;
-    left += sent * select(1.0, 1.0 - 0.62 * (1.0 - smoothstep(-0.30, 0.03, high)), sinks);
+    ray += sent * normalize(straight + w.up * (2.3 * max(0.03 - high, 0.0)));
+    left += sent * (1.0 - 0.62 * (1.0 - smoothstep(-0.30, 0.03, high)));
     back += sent;
     seen += share;
   }
@@ -122,9 +120,10 @@ fn water_sky_ray(w: WaterAt, eye: vec3f, below: bool) -> vec3f {
 
 fn water_glitter(w: WaterAt, eye: vec3f, radiusRad: f32, below: bool) -> vec3f {
   if (dot(w.sun, w.up) <= 0.0 || all(w.beam == vec3f(0.0))) { return vec3f(0.0); }
-  let n = w.normal * select(1.0, -1.0, below);
-  let incident = select(1.0, w.ior, below);
-  let other = select(w.ior, 1.0, below);
+  let wet = f32(below);
+  let n = w.normal * (1.0 - 2.0 * wet);
+  let incident = mix(1.0, w.ior, wet);
+  let other = mix(w.ior, 1.0, wet);
   if (w.spread > 0.0) {
     return w.beam * clr_disc_response(eye, w.sun, n, w.spread, radiusRad, incident, other, below, 16u);
   }

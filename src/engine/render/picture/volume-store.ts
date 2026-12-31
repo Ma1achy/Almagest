@@ -48,8 +48,8 @@ export class VolumeStore {
     return first;
   }
 
-  refresh(latest: { get(key: string): VolumeBlock | undefined }): void {
-    for (const held of this.held.values()) if (held.sent === undefined) held.block = latest.get(held.block.key) ?? held.block;
+  refresh(latest: { get(key: string): VolumeBlock | undefined }, waits: ReadonlyMap<string, number>): void {
+    for (const held of this.held.values()) if (held.sent === undefined && !waits.has(held.block.key)) held.block = latest.get(held.block.key) ?? held.block;
   }
 
   end(): void {

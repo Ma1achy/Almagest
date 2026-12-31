@@ -1,6 +1,6 @@
 {
   "tests/unit/app/measure/routes/places.test.ts": 0.002,
-  "tests/unit/app/built.test.mjs": 0.002,
+  "tools/cli/session/built.test.mjs": 0.002,
   "tests/unit/app/dead-ends.test.ts": 0.011,
   "tests/unit/app/file-patterns.test.mjs": 1.986,
   "tests/unit/app/flight/camera-axes.test.ts": 2.737,

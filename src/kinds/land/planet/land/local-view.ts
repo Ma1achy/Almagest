@@ -47,9 +47,9 @@ export function oldLight(m: Maker, sky?: OldSky): { sun: Vector3; radiusM: numbe
   return { sun: way(...sun), radiusM: 6.2e6, planet: { ...WORLDS.wet, haze: haze ?? USUAL, pressure: AIR * (thick ?? 1) }, ...star && { star } };
 }
 
-function placeBall(maker: Maker, kept: Pick<Kept, 'at' | 'sky'> = recordedPlace(maker), at: Vector3 = [0, 0, 0]): Sphere {
+function placeBall(maker: Maker, kept: Pick<Kept, 'at' | 'level' | 'sky'> = recordedPlace(maker), at: Vector3 = [0, 0, 0]): Sphere {
   const { radiusM, planet } = oldLight(maker, kept.sky), world = livingSphere({ ...planet, tilt: 0, clouds: 'off' }, 'world', at, radiusM);
-  if (world.land) world.land = { ...world.land, close: true, place: { maker, at: kept.at, heading: 0 } };
+  if (world.land) world.land = { ...world.land, close: true, place: { maker, at: kept.at, heading: 0, level: kept.level } };
   if (maker === 'titan') delete world.land!.planet;
   if (maker === 'river titan' || maker === 'river mars') world.land!.planet = world.planet = { ...world.planet!, gravity: 120 };
   return world;

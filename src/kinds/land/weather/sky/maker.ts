@@ -44,7 +44,6 @@ const STORMS_GROWN = CLOUD_VOX_MAX - 1;
 // source: OURS, a storm gains by growing as it looks wide, and as wide as a texel of the page about it looks
 const gain = ({ wideKm, awayKm }: Storm) => wideKm / Math.max(awayKm, NEAREST_KM) ** 2;
 
-/** Boxes no larger than their storms. They share the words of the plan, so that a cell looks as wide in each of them from where the eye is. */
 export function boxesOf({ halfKm, cells, topKm }: TowerPlan, storms: readonly Pick<Storm, 'wideKm' | 'topKm' | 'awayKm'>[]): TowerPlan[] {
   const boxes = storms.map(({ wideKm, topKm: storm, awayKm }) => ({ halfKm: Math.min(halfKm, EDGE_KM + FOLLOWERS * wideKm), topKm: Math.min(topKm, storm + SWELL_KM), awayKm: Math.max(awayKm, NEAREST_KM) }));
   const words = cells ** 3 * topKm / (2 * halfKm), asked = boxes.reduce((sum, box) => sum + (2 * box.halfKm) ** 2 * box.topKm / box.awayKm ** 3, 0);
@@ -82,7 +81,6 @@ export class SkyMaker {
     return core.size() ? words(core)[0]! : 0;
   }
 
-  /** The storms that gain most by growing, each beyond the box of those before it. */
   private stormsAbout(seen: SkySeen, reachKm: number): Storm[] {
     const { core } = this;
     madeRecord(core.storm_seeds(...seen.up, reachKm), 'storms about an eye');
@@ -139,6 +137,6 @@ export class SkyMaker {
     const flowKmH = vectorAt(words(core), 0);
     if (!this.billows) { core.lumps(); this.billows = words(core); }
     return { radiusKm: this.radiusKm, topKm: TOP_KM, hours: this.world.hours, eyeDir: seen.up, flowKmH,
-      starDir: seen.sun, quality: 1, lean: true, drawClouds: true, shafts: true, sheets, billows: this.billows, vox, vols };
+      starDir: seen.sun, quality: 1, lean: true, drawClouds: true, shafts: true, sheets, billows: this.billows.slice(), vox, vols };
   }
 }

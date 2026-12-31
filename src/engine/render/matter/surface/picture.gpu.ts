@@ -1,3 +1,6 @@
+import { pageBoxes, pagesIn, runsIn } from '../../ground/strip-pages';
+import type { PageRun } from '../../ground/draws';
+import { cutByPages, type Strip } from '../../things/hits/strips';
 import { heard } from '../../../../core/workers/spawn';
 import { groundDraws, programName, type GroundDraws } from '../../ground/draws';
 import type { SurfaceHitEncodeStep } from '../../picture/screen.gpu';
@@ -9,7 +12,7 @@ import { ShadeBinding } from '../../things/shade/binding.gpu';
 import { attempt, failed, succeeded, unhandled, type Result } from '../../../../core/result';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { AnswerFault, Take, UniverseAsked } from '../../../../universe/address/faces';
-import type { FlatFrame, Host } from '../../frame/hosts';
+import type { FlatFrame, Host, HostState } from '../../frame/hosts';
 import type { Lease } from '../../gpu/lease.gpu';
 import { renderPipeline, type PipelineFault } from '../../gpu/pipelines.gpu';
 import { NEAR_M, type FlatView } from '../../debug-picture/view';
@@ -26,6 +29,9 @@ import type { SurfaceRecipe } from '../../../simulate/matter/patterns';
 import type { LitGround } from './sunlight';
 import { PAINTED, lawCode, lawFor, lawText, seesLaws } from '../../ground/law';
 import { bandsKey } from '../../picture/bands';
+import { RELIEF_AT, SOIL_WORDS, TILE_AT } from './soil';
+import type { LightPart } from './light-parts';
+import type { GroundReadings, GroundStand, GroundWords } from '../../views/ground/readings.gpu';
 
 export interface SurfacePass {
   readonly hits?: boolean;
@@ -100,7 +106,7 @@ async function prepareSurface(device: GPUDevice, take: Take, ground: string, uni
 const WHOLE = {
   far: { key: 'Surface far', entry: 'surfacePixel', code: surfaceFarCode },
   read: { key: 'Surface read', entry: 'readSurface', code: (ground: string, target: SurfaceTarget) => surfaceReadCode(ground, undefined, target) },
-  coarse: { key: 'Ground far', entry: 'surfaceHit', code: (ground: string, target: SurfaceTarget) => surfaceHitCode(ground, undefined, target) },
+  coarse: { key: 'Ground far', entry: 'surfaceHit', code: (ground: string, target: SurfaceTarget, part?: LightPart) => surfaceHitCode(ground, undefined, target, undefined, part) },
 } as const;
 
 export async function openSurface(lease: Lease, take: Take, ground: string, universe?: UniverseAsked): Promise<Host<FlatFrame>> {
@@ -128,11 +134,14 @@ class SurfaceHost implements Host<Frame> {
   private soilNearKey?: string;
   private triNearKey?: string;
   waiting = false;
+  private skyComes = false;
   private handedOver = false;
   drawnRows = 0;
   private readonly pages: SurfacePages;
   private readonly sky: GroundSky;
   private readonly shade: ShadeBinding;
+  private readings?: GroundReadings;
+  private wake?: () => void;
   get bytes() { return this.hits.bytes + this.sky.bytes + this.pages.bytes + (this.triangles?.size ?? 0) + (this.paths?.size ?? 0) + (this.surrounding?.size ?? 0); }
   constructor(private readonly device: GPUDevice, private readonly ready: Ready, private readonly hits: ThingHits) { this.pages = new SurfacePages(device); this.sky = new GroundSky(device); this.shade = new ShadeBinding(device); }
 
@@ -178,8 +187,8 @@ class SurfaceHost implements Host<Frame> {
   }
 
   private whole(frame: Frame, name: keyof typeof WHOLE, target: SurfaceTarget) {
-    const { key, entry, code } = WHOLE[name];
-    return this.built(frame, key + ' ' + target, entry, ground => code(ground, target));
+    const { key, entry, code } = WHOLE[name], part = name === 'coarse' ? this.part : undefined;
+    return this.built(frame, key + ' ' + target + (part ? ', ' + part : ''), entry, ground => code(ground, target, part));
   }
 
   private built(frame: Frame, key: string, entry: string, code: (ground: string) => string): GPURenderPipeline | undefined {
@@ -194,6 +203,13 @@ class SurfaceHost implements Host<Frame> {
     const key = 'Surface near ' + target + ':' + [...families].sort().join(',');
     this.request(key, 'surfacePixel', ground => surfaceNearCode(ground, families, target), wake);
     return key;
+  }
+
+  state(): HostState {
+    const { patches } = this;
+    return { laid: [...patches?.soil.map(({ batch }) => batch.address) ?? [], ...patches?.lit ?? []], coming: [...patches?.coming ?? []], refused: [...this.reported],
+      shaders: Object.fromEntries(Array.from(this.nearPipes, ([key, pipe]) => [key, pipe === 'pending' ? 'coming' : 'kind' in pipe ? { why: pipe.message } : 'ready'])),
+      counts: { rows: this.drawnRows, batches: patches?.soil.length ?? 0 } };
   }
 
   prepare(frame: Frame) {
@@ -214,6 +230,7 @@ class SurfaceHost implements Host<Frame> {
     if (!this.ready.ok) return this.tell(frame, this.ready.error);
     if (!reading.made) return this.tell(frame, { kind: 'part-not-in-yet', what: 'surface triangle addresses' });
     if (!surface || !material) return this.tell(frame, { kind: 'part-not-in-yet', what: 'shared exposure and surface pass' });
+    this.wake = surface.wake;
     this.patches ??= new SurfacePatches(this.ready.value.faces, () => { this.revision++; surface.wake(); });
     const patches = this.patches.collect(frame, surface.bands, (address, error) => this.tell(frame, error, address));
     this.waiting = this.patches.waiting;
@@ -230,25 +247,24 @@ class SurfaceHost implements Host<Frame> {
       if (patches.length) this.whole(frame, 'coarse', 'triangles');
       const triangles = new Set(patches.flatMap(patch => patch.points.map(point => FAMILIES[point.recipe.family]!.id)));
       this.draws = groundDraws(frame.scene.soil, this.patches.soil, triangles, program => {
-        const { stage, family } = program, key = programName(program);
+        const { stage, family } = program, { part } = this, shades = stage === 'law' || stage === 'soil' || stage === 'triangles' || stage === 'distant soil';
+        const key = programName(program) + (part && shades ? ', ' + part : '');
         if (stage === 'law') {
           const law = seesLaws(surface.bands) ? lawFor(program.law) : undefined;
           if (!law) return undefined;
           const text = lawText(law.id, () => surface.wake());
-          const pipe = text && this.request((law.id === PAINTED ? 'Ground painted' : key) + ' ' + bandsKey(surface.bands), 'surfaceHit',
-            ground => surfaceHitCode(ground, undefined, 'soil', lawCode(text, law, surface.bands)), () => surface.wake(), true);
+          const pipe = text && this.request((law.id === PAINTED ? 'Ground painted' + (part ? ', ' + part : '') : key) + ' ' + bandsKey(surface.bands), 'surfaceHit',
+            ground => surfaceHitCode(ground, undefined, 'soil', lawCode(text, law, surface.bands), part), () => surface.wake(), true);
           if (!pipe || pipe === 'pending') { this.waiting = true; return 'coming'; }
           if ('kind' in pipe) { this.tell(frame, pipe); return undefined; }
           return pipe;
         }
         const pipe = stage === 'soil' || stage === 'triangles'
-          ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage), () => surface.wake(), stage === 'soil')
-          : stage === 'distant soil' ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, undefined, 'soil'), () => surface.wake(), true)
+          ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, family, stage, undefined, part), () => surface.wake(), stage === 'soil')
+          : stage === 'distant soil' ? this.request(key, 'surfaceHit', ground => surfaceHitCode(ground, undefined, 'soil', undefined, part), () => surface.wake(), true)
           : this.request(key, 'groundGeometry', ground => surfaceGeometryCode(ground, stage, family), () => surface.wake(), stage !== 'flat');
-        if (pipe === 'pending') {
-          this.waiting = true;
-          this.report(frame, key + ' is compiling. Drawing far triangles.');
-        } else if ('kind' in pipe) this.tell(frame, pipe);
+        if (pipe === 'pending') this.waiting = true;
+        else if ('kind' in pipe) this.tell(frame, pipe);
         else return pipe;
       }, error => this.tell(frame, error));
     } else if (this.patches.soil.length > 0) {
@@ -288,8 +304,49 @@ class SurfaceHost implements Host<Frame> {
     return true;
   }
 
+  private part?: LightPart;
+  showPart(part?: LightPart) {
+    if (part === this.part) return;
+    this.part = part;
+    this.revision++;
+    this.wake?.();
+  }
+  async openGround() {
+    const { GroundReadings } = await import('../../views/ground/readings.gpu');
+    return (this.readings ??= new GroundReadings(this.device)).open();
+  }
+  async readGround(): Promise<Answer<GroundWords>> {
+    return this.readings?.ask(() => { this.revision++; this.wake?.(); }) ?? failed({ kind: 'part-not-in-yet', what: 'the reader of the ground' });
+  }
+  submitted() { this.readings?.submitted(); }
+
+  private standNow({ scene: { soil, relief }, surface }: Frame): GroundStand | undefined {
+    const lit = this.patches?.soil[0], view = surface?.view;
+    if (!lit || !view) return undefined;
+    const { floats, stride } = view.rows, at = lit.batch.frame * stride, metres = floats[at + 15]!, axis = (k: number): [number, number, number] => [floats[at + k]!, floats[at + k + 1]!, floats[at + k + 2]!];
+    const [x, y, z] = view.eye(lit.batch.frame), sunM = lit.sky.lamps[0]?.disc.positionM;
+    const tiles = Array.from({ length: soil.count }, (_, slot) => { const [face, level, i, j] = soil.words.subarray(slot * SOIL_WORDS + TILE_AT, slot * SOIL_WORDS + TILE_AT + 4); return { face: face!, level: level!, i: i!, j: j!, relief: soil.words[slot * SOIL_WORDS + RELIEF_AT] !== 0 }; });
+    return { tiles, rows: { soil, relief }, eyeM: [x * metres, y * metres, z * metres], axes: [axis(8), axis(12), axis(16)], focalPx: floats[at + 11]!, ...sunM && { sunM: [sunM[0]!, sunM[1]!, sunM[2]!] } };
+  }
+
   private inspect?: NonNullable<Frame['material']>['inspect'];
-  encodeSurfaceHits(frame: Frame, step: SurfaceHitEncodeStep, preserve = false): Answer<void> {
+  holdsHits({ scene }: Frame): boolean { return scene.patches.count > 0; }
+
+  private get lacks(): readonly string[] {
+    const sky = this.skyComes ? ['the light of the sky on it, whose program is on its way'] : [];
+    if (!this.waiting) return sky;
+    const programs = [...this.nearPipes].flatMap(([key, pipe]) => pipe === 'pending' ? [`program ${key}`] : []);
+    return [...sky, ...programs, ...this.patches?.waiting ? ['answers about its pages'] : [], ...programs.length || this.patches?.waiting ? [] : ['a program that is not begun yet']];
+  }
+
+  encodeSurfaceHits(frame: Frame, step: SurfaceHitEncodeStep, preserve = false): Answer<readonly string[]> {
+    this.skyComes = false;
+    const sent = this.encodeGround(frame, step, preserve);
+    if (this.readings?.wanted) this.readings.tell(failed({ kind: 'part-not-in-yet', what: 'ground under this eye' }));
+    return sent.ok ? succeeded(this.lacks) : sent;
+  }
+
+  private encodeGround(frame: Frame, step: SurfaceHitEncodeStep, preserve: boolean): Answer<void> {
     const { matterFor, surface, camera } = frame;
     if (!this.ready.ok || !surface || !matterFor || camera.width !== step.target.width || camera.height !== step.target.height)
       return failed({ kind: 'outside-law', law: 'ground hits', says: 'Bind surface matter and match the camera dimensions.' });
@@ -299,21 +356,32 @@ class SurfaceHost implements Host<Frame> {
     const soil = !!shading.size || !!far.length && !!this.whole(frame, 'coarse', 'soil');
     const other = !!this.ranges.length && (!!triangles.length || !!this.whole(frame, 'coarse', 'triangles'));
     if (!soil && !other) return succeeded(undefined);
-    const draw = (pass: GPURenderPassEncoder, contacts: GPUTextureView[] | 'geometry') =>
-      Number(this.draw({ ...frame, pass, bindMatter: matterFor(pass) }, contacts));
-    return this.hits.encode(step, preserve, surface.bands, draw, 'ground',
-      this.draws.geometry.size ? pass => draw(pass, 'geometry') : undefined,
+    const seen = frame.points && pageBoxes(frame.scene, frame.points.view, [step.target.width, step.target.height]);
+    const draw = (pass: GPURenderPassEncoder, contacts: GPUTextureView[] | 'geometry', part: number, strip: Strip) =>
+      Number(this.draw({ ...frame, pass, bindMatter: matterFor(pass) }, contacts, part, seen && (runs => runsIn(runs, seen, strip))));
+    const parts = { geometry: this.draws.geometry.size, hits: shading.size + Number(far.length > 0) + (this.ranges.length ? Math.max(1, triangles.length) : 0),
+      ...seen && { strips: (whole: readonly Strip[]) => whole.flatMap(strip => cutByPages(strip, one => pagesIn(seen, one))) } };
+    const seenBy: GPUTextureView[] = [];
+    const sent = this.hits.encode(step, preserve, surface.bands, draw, 'ground',
+      this.draws.geometry.size ? (pass, part, strip) => draw(pass, 'geometry', part, strip) : undefined,
       (encoder, contacts) => {
         const { width, height } = step.target, seen = this.sky.view(width, height);
         const opened = this.sky.open(() => { this.revision++; surface.wake(); });
+        this.skyComes = opened.ok && !opened.value;
         if (!opened.ok) this.tell(frame, opened.error);
         else if (opened.value) this.sky.encode(encoder, [{ binding: 0, resource: { buffer: frame.views! } }, { binding: 1, resource: { buffer: surface.vertices } },
           ...this.pages.bindings, this.pages.reliefBinding], [...contacts, seen], width, height);
+        seenBy.push(...contacts, seen);
         return seen;
-      });
+      }, undefined, parts);
+    if (sent.ok && this.readings?.wanted && seenBy.length) {
+      const stand = this.standNow(frame);
+      if (stand) this.readings.encode(step.encoder, [{ binding: 0, resource: { buffer: frame.views! } }, { binding: 1, resource: { buffer: surface.vertices } }, ...this.pages.bindings, this.pages.reliefBinding], seenBy, step.target.buffer, step.target.width, step.target.height, stand);
+    }
+    return sent;
   }
 
-  draw(frame: Frame, hit?: GPUTextureView[] | 'geometry') {
+  draw(frame: Frame, hit?: GPUTextureView[] | 'geometry', part?: number, touching: (runs: readonly PageRun[]) => readonly PageRun[] = runs => runs) {
     const { pass, views, surface, bindMatter } = frame;
     if (!this.ready.ok || !surface || !pass || !views || !bindMatter) return this.tell(frame, { kind: 'part-not-in-yet', what: 'surface bindings' });
     const readyPipe = (key: string | undefined) => {
@@ -377,20 +445,23 @@ class SurfaceHost implements Host<Frame> {
           if (hit !== 'geometry') this.shade.bind(pass, pipeline, 2, frame.standing);
         }, deviceFault);
       };
+      let next = 0;
+      const asked = () => part === undefined || next++ === part;
       if (hit) {
         const { geometry, shading, far } = this.draws!;
         for (const [pipe, runs] of hit === 'geometry' ? geometry : shading) {
+          if (!asked()) continue;
           const bound = use(pipe, true, pipe !== this.draws!.laid);
           if (!bound.ok) return bound;
-          const drawn = attempt(() => this.pages.drawSoil(pass, runs), deviceFault);
+          const drawn = attempt(() => this.pages.drawSoil(pass, touching(runs)), deviceFault);
           if (!drawn.ok) return drawn;
         }
         if (hit === 'geometry') return succeeded(undefined);
-        const pipe = far.length ? farPipe('soil') : undefined;
+        const pipe = far.length && asked() ? farPipe('soil') : undefined;
         if (pipe) {
           const bound = use(pipe, true, true);
           if (!bound.ok) return bound;
-          const drawn = attempt(() => this.pages.drawSoil(pass, far), deviceFault);
+          const drawn = attempt(() => this.pages.drawSoil(pass, touching(far)), deviceFault);
           if (!drawn.ok) return drawn;
         }
       } else if (this.patches!.soil.length > 0) {
@@ -414,7 +485,7 @@ class SurfaceHost implements Host<Frame> {
       if (this.ranges.length > 0) {
         const near = hit ? this.draws!.triangles : [readyPipe(this.triNearKey)].filter(pipe => pipe !== undefined);
         for (const pipe of near.length ? near : [farPipe('triangles')]) {
-          if (!pipe) continue;
+          if (!asked() || !pipe) continue;
           const bound = use(pipe, false);
           if (!bound.ok) return bound;
           const drawn = attempt(triangles, deviceFault);
@@ -435,6 +506,7 @@ class SurfaceHost implements Host<Frame> {
     this.pages.destroy();
     this.sky.destroy();
     this.shade.destroy();
+    this.readings?.destroy();
     this.patches?.destroy();
     this.triangles?.destroy();
     this.paths?.destroy();

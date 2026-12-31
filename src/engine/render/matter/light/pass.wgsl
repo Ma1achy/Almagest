@@ -32,6 +32,8 @@ struct SurfaceOptics {
   glintN: vec3f,
   macroN: vec3f,
   enabled: f32,
+  // the share of the pixel that the thin piece takes
+  thinShare: f32,
 }
 var<private> surfaceOptics: SurfaceOptics;
 
@@ -218,18 +220,16 @@ fn surface_skin(m: Matter) -> Skin {
     if (m.sub[i] == NO_ROW || m.share[i] <= 0.0) { continue; }
     let s = substance_row(m.sub[i]);
     let w = m.share[i];
+    sent += w * s.sent;
+    warm += w * s.warm;
     // #place slab-begin
     if (m.thick_m > 0.0) {
       let l = thin_layer(s, m.thick_m);
-      sent += w * l.back;
+      sent += w * (l.back - s.sent);
       through += w * l.through;
-      warm += w * (s.warm + s.sent - l.back - l.through);
-    } else
-    // #place slab-end
-    {
-      sent += w * s.sent;
-      warm += w * s.warm;
+      warm += w * (s.sent - l.back - l.through);
     }
+    // #place slab-end
     mirror += w * s.mirror;
     metal += w * s.metal;
     front += w * (1.0 - s.metal) * s.front;
@@ -250,11 +250,14 @@ fn surface_skin(m: Matter) -> Skin {
     scatterRatio = mix(f.wetScatterRatio, scatterRatio, bare);
   }
   // #place leaf-begin
-  let unmarked = sent + through;
-  let rgb = rgb_columns();
-  sent = leaf_sent(sent, leaf_marks, rgb);
-  through = leaf_through(through, leaf_marks, rgb);
-  warm = max(warm + unmarked - sent - through, vec3f(0.0));
+  // source: MatterTable.words compact, the table of a ground holds its own stuffs alone, and not the three colours of a screen
+  if (leaf_is_marked(leaf_marks)) {
+    let unmarked = sent + through;
+    let rgb = rgb_columns();
+    sent = leaf_sent(sent, leaf_marks, rgb);
+    through = leaf_through(through, leaf_marks, rgb);
+    warm = max(warm + unmarked - sent - through, vec3f(0.0));
+  }
   // #place leaf-end
   // #place maker-begin
   through += maker_through;
@@ -298,10 +301,11 @@ fn surface_skin(m: Matter) -> Skin {
   var transmitted = vec3f(0.0);
   // #place chord-begin
   if (surfaceOptics.thinM > 0.0) {
-    transmitted = select(vec3f(0.0), seen * exp(-surfaceOptics.thinM / max(depthM, vec3f(1e-12))), diffuses);
+    transmitted = surfaceOptics.thinShare * select(vec3f(0.0), seen * exp(-surfaceOptics.thinM / max(depthM, vec3f(1e-12))), diffuses);
   }
   // #place chord-end
-  let clampedSeen = seen - transmitted;
+  // source: OURS, only the pieces of a bed are thin, and behind a piece lies the bed, which sends back what comes through as the piece would were it thick
+  let clampedSeen = seen;
   through += transmitted;
   warm += sent - seen;
   let subsurface = select(vec3f(0.0), clampedSeen, diffuses);

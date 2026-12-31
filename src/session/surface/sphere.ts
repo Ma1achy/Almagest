@@ -10,9 +10,8 @@ import { lightAtBody } from '../../engine/render/matter/surface/answers';
 import { designNamed, type Design } from '../worlds/design';
 import { placeKey, placeParts, type PlaceParts } from '../../universe/address/place-key';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
-import { systemWithAge } from '../../universe/systems/dated';
-import { surfaceOf } from '../star-systems/surface';
-import { landAtDate } from '../star-systems/terrain';
+import { surfaceWith } from '../deep-field/dated-surface';
+import { atPlace } from '../../engine/run/fields/addressed';
 
 export function starsOver({ scene }: Design, sphere: Sphere, time: Moment) {
   const own = turnedFrame({ ...scene, time }, sphere);
@@ -46,8 +45,9 @@ export async function pictureSphere(take: Take, asked: PlaceAsked, parts: PlaceP
   if (!dated.ok) return dated;
   const { system, body } = dated.value;
   if (!body || !system || body.kind === 'star') return failed({ kind: 'nothing-there', address, what: 'solid ground at this date' });
-  const sphere = surfaceOf(systemWithAge(system.system, system.ageGyr), body);
-  return succeeded({ sphere: sphere.land ? { ...sphere, land: landAtDate(sphere.land, asked.moment) } : sphere });
+  if (body.make === 'giant' || body.make === 'neptune') return succeeded({ sphere: surfaceWith(system.system, body) });
+  const land = await atPlace(take, 'world-land', asked);
+  return land.ok ? succeeded({ sphere: surfaceWith(system.system, body, land.value.recipe) }) : land;
 }
 
 export async function lightHere(take: Take, asked: PlaceAsked): ReturnType<typeof lightAtBody> {
