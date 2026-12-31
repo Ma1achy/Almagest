@@ -17,6 +17,7 @@ export function thingLayouts(device: GPUDevice) {
   const placed = device.createBindGroupLayout({ label: 'Things placed', entries: [
     { binding: 0, visibility: V | F, buffer: { type: 'uniform', hasDynamicOffset: true } },
     storage(1, V | F), storage(2, V | F), storage(3, V | F), storage(4, V), storage(5, V), storage(6, V | F),
+    { binding: 7, visibility: V, buffer: { type: 'uniform' } },
     { binding: 8, visibility: V | F, buffer: { type: 'uniform' } }, storage(9, V | F),
     { binding: 10, visibility: F, texture: { sampleType: 'depth', viewDimension: '2d-array' } },
     { binding: 11, visibility: F, sampler: { type: 'comparison' } },

@@ -2,6 +2,7 @@
 // #import ../matter/surface/sunlight.wgsl
 // #import ./head.wgsl
 // #import ./shade/sample.wgsl
+// #import ./wind/bend.wgsl
 struct EyeView {
   origin: vec3f, pixelX: f32,
   residual: vec3f, pixelY: f32,
@@ -111,6 +112,8 @@ fn putCorner(v: u32, shown: u32) -> Put {
   corner_sky = 1.0;
   corner_share = 1.0;
   corner_blade = vec2f(0.0);
+  wind_axes = mat3x3f(placedTurn(item, vec3f(1.0, 0.0, 0.0)), placedTurn(item, vec3f(0.0, 1.0, 0.0)), placedTurn(item, vec3f(0.0, 0.0, 1.0)));
+  wind_from = own.offsetM;
   let corner = KIND_pose(own.head, item.piece, v);
   let fromM = placedTurn(item, corner.p);
   return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), seen.instanceIndex, seen.growBits);
