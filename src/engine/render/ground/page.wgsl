@@ -173,7 +173,7 @@ fn enterPage(vertex: SurfaceVertex) -> SurfaceVertex {
   var back = 0.0;
   // #place unraised
   uv -= along * back;
-  var ray = PageRay(row, share, uv, along, 0.0, fall + share * dot(plane.xy, along), pages[page].edges >> COVERED_AT & 15u);
+  var ray = PageRay(row, share, uv, along, 0.0, fall + share * dot(plane.xy, along), (pages[page].edges >> COVERED_AT) & 15u);
   ray.heightM = raisedM + share * plane.z - ray.climb * back;
   let t = meetPage(ray, 1e30);
   if (t < 0.0) { return vertex; }
