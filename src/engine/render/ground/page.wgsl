@@ -296,14 +296,15 @@ fn pageShadow(sun: vec3f, start: u32) -> f32 {
   if (!pagePlace.met) { return 1.0; }
   let direction = inBasis(pagePlace.basis, sun);
   var page = start;
+  let up = pagePlace.basis[2];
   var uv = pagePlace.uv;
+  if (pages[page].tile.y <= GLOBE_LEVELS) { uv = uvOver(page, up); }
   var along = vec2f(dot(pagePlace.du, direction.xy), dot(pagePlace.dv, direction.xy));
   let first = pages[page].relief - 1u;
   let startM = pages[page].shell.z + pageHeightM(first, uv) + PAGE_LIFT * reliefPages[first].bounds.w;
   let radiusM = pages[page].shell.w + startM;
   let level = max(length(direction.xy), 1e-6);
   let elevation = atan2(direction.z, level);
-  let up = pagePlace.basis[2];
   let toward = (sun - direction.z * up) / level;
   var s = 0.0;
   var heightM = startM;
