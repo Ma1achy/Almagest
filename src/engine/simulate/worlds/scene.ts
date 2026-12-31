@@ -78,7 +78,9 @@ export interface Sphere {
   thrown?: 'plumes' | 'disc' | Fell;
   spin?: { pole: Vector3; periodS: number; axes?: number[];   way?: 1 | -1 };
 }
+export interface Ride { id: string; on: string; offset: Vector3; rotation: number[] }
 export interface BodyScene {
+  rides?: readonly Ride[];
   of?: StarPlace;
   omittedBalls?: number;
   omittedGrounds?: number;
@@ -211,6 +213,17 @@ export function drawnOf(land: Land, radiusM: number, d: Vector3): Drawn & { know
   const f = drawns.get(land) ?? drawns.set(land, drawnHeight(land, radiusM)).get(land)!, p = f(d); return p && { ...p, known: !inWorker(land) };
 }
 
+// source: OURS, a craft of some hundred metres and room to fly round it
+const RIDE_M = 500;
+function rideFrames(scene: BodyScene, frameOf: (body: string) => Frame | undefined): Frame[] {
+  return (scene.rides ?? []).flatMap(({ id, on, offset, rotation }) => {
+    const parent = frameOf(on);
+    if (!parent) return [];
+    const own = childFrame(parent, { id: `${parent.id}/${id}`, kind: 'body', unitPc: parent.unitPc, offset: [...offset], radius: RIDE_M });
+    return [own, childFrame(own, { id: `${own.id}/turned`, kind: 'body', unitPc: own.unitPc, rotation })];
+  });
+}
+
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> & Pick<FlightFrames, 'near'> {
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
@@ -224,7 +237,7 @@ export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'kno
     return s ? [{ thing, frame: smallFrame(s.ground, thing, s.radius + ('height' in s ? s.height?.(up) ?? 0 : 0)) }] : [];
   });
   return {
-    known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground]), ...sheets.map(s => s.frame)],
+    known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground]), ...sheets.map(s => s.frame), ...rideFrames(scene, on => solid.find(s => s.frame.id === `${scene.frame.id}/${on}`)?.frame)],
     solid,
     ...sheets.length ? { near: sheets.map(({ thing, frame }) => ({ frame, way: (p: Vector3) => wayTo(thing.id, onSheet(p)), least: LADDERS[thing.id].least * 0.2 })) } : {} };
 }

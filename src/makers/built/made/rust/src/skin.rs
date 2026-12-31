@@ -377,8 +377,9 @@ pub fn skin<const CRAFT: bool>(mt: &Mat, band: &Band<CRAFT>, p: V, uv: (f64, f64
             tilt = (depth * g(0.0) * can, depth * g(40.0) * can);
             if mt.metal {
                 rho *= 1.0 - 0.22 * heat;
-                rho *= 1.0 + 0.08 * (id - 0.5) * k;
-                s.rough = clamp(s.rough * (0.75 + 0.6 * id * k + 0.7 * heat), 0.08, 1.0);
+                // source: ESTIMATE from photographs of Starship S20 and of the fifth flight: rings of one mill differ little, the mirrored land and sky do the rest
+                rho *= (1.0 + 0.03 * (id - 0.5) * k) * (1.0 - 0.10 * ring - 0.07 * seam);
+                s.rough = clamp(s.rough * (0.97 + 0.16 * id * k + 0.7 * heat), 0.08, 1.0);
                 tilt.1 += 0.06 * ring * can
             } else {
                 rho *= 1.0 - 0.10 * ring - 0.07 * seam;

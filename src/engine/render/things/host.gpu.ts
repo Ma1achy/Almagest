@@ -15,6 +15,7 @@ import { NEAR_M } from '../debug-picture/view';
 import type { FlatFrame, Host } from '../frame/hosts';
 import type { Lease } from '../gpu/context.gpu';
 import type { lightAtBody } from '../matter/surface/answers';
+import { skySoon } from '../matter/surface/sky-jobs';
 import { packSunlight } from '../matter/surface/sunlight';
 import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
@@ -201,7 +202,8 @@ class ThingHost implements Host<FlatFrame> {
       const lit = this.lights.at({ address, moment });
       if (!lit) { this.lightWaiting = true; continue; }
       if (!lit.ok) { this.tell(frame, lit.error); continue; }
-      const day = lit.value.daylight?.(points!.light.bands);
+      const day = lit.value.daylight?.(points!.light.bands, skySoon);
+      if (day === 'coming') { this.lightWaiting = true; continue; }
       if (!day) this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight at ' + address });
       else if (day.ok) out.set(id, day.value); else this.tell(frame, day.error);
     }

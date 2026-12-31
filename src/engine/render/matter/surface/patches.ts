@@ -10,6 +10,7 @@ import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/addre
 import { placeKey, placeParts, touches } from '../../../../universe/address/place-key';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { FlatFrame } from '../../frame/hosts';
+import { skySoon } from './sky-jobs';
 import { vertexAt } from './vertex';
 import { atPlace, type SurfaceFaces, type SurfacePoint } from './answers';
 
@@ -119,7 +120,8 @@ export class SurfacePatches {
         continue;
       }
       if (batch.missing) tell(address, { kind: 'part-not-in-yet', what: batch.missing });
-      const sky = daylight(bands);
+      const sky = daylight(bands, skySoon);
+      if (sky === 'coming') { this.waiting = true; continue; }
       if (!sky.ok) { tell(address, sky.error); continue; }
       const recipes = palette(batch.names);
       if (!recipes.ok) { tell(address, recipes.error); continue; }
@@ -157,6 +159,7 @@ export class SurfacePatches {
         lit.add(item.address);
         continue;
       }
+      if (opened.value.daylight?.(bands, skySoon) === 'coming') { this.waiting = true; continue; }
       const patch = patchPoints(frame, range, cellM, bands, opened.value.sample, item.page);
       if (patch.ok) {
         this.samples.set(item.address, { opened, cellM, page: item.page, patch: patch.value });

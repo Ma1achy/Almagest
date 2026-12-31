@@ -272,6 +272,8 @@ pub fn by(s: &str) -> K {
         "cream" => K::CREAM,
         "kapton" => K::KAPTON,
         "lagging" => K::LAGGING,
+        "red" => K::FLAGRED,
+        "navy" => K::FLAGBLUE,
         _ => K::PAINT,
     }
 }

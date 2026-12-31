@@ -4,6 +4,7 @@ use super::super::{
     mesh::{Mesh, Near, Tri},
     record::J,
 };
+use super::letters::{lettering, Plane};
 use super::read::*;
 
 #[derive(Clone, Copy)]
@@ -78,6 +79,10 @@ impl Region {
             return Region { cells, facing: Some(facing.unwrap_or(n)) };
         }
         let ring = pairs(j, "ring");
+        if let Some(plane) = Plane::read(j, way) {
+            let cells = slabs(&ring).iter().map(|q| plane.cell(q)).collect();
+            return Region { cells, facing: Some(plane.eye()) };
+        }
         let limits: Vec<Side> = ["x", "y", "s"]
             .iter()
             .enumerate()
@@ -185,17 +190,22 @@ impl Region {
                     left.push(t);
                     continue;
                 }
-                let mut kept = vec![t];
+                let (mut kept, mut cut) = (vec![t], vec![]);
                 for s in cell {
                     let mut next = vec![];
                     for t in kept {
                         let (a, b) = split(t, s);
                         next.extend(a);
-                        left.extend(b)
+                        cut.extend(b)
                     }
                     kept = next
                 }
-                inside.t.extend(kept)
+                if kept.is_empty() {
+                    left.push(t)
+                } else {
+                    left.append(&mut cut);
+                    inside.t.append(&mut kept)
+                }
             }
             rest.t = left
         }
@@ -253,9 +263,24 @@ fn within(m: &Mesh, a: f64, b: f64, over: Option<(u16, f32)>, kin: u16) -> Mesh 
     Mesh { t }
 }
 pub fn mark(p: &J, way: Way, m: Mesh, k: K, kin: u16) -> Mesh {
+    let add = |all: &mut Mesh, mut m: Mesh| all.t.append(&mut m.t);
+    if let (Some(plane), Some(_)) = (Plane::read(p, way), p.get("text")) {
+        let l = lettering(p, &plane);
+        let (around, mut rest) = l.line.divide(m);
+        add(&mut rest, within(&around, l.high, 0.0, None, kin));
+        add(&mut rest, within(&around, l.stroke, l.high, Some((k as u16, l.share as f32)), kin));
+        let (mut painted, mut left) = (Mesh::new(), around);
+        for (room, strokes) in &l.letters {
+            let (own, other) = room.divide(left);
+            add(&mut painted, strokes.paint(own, k));
+            left = other
+        }
+        add(&mut painted, left);
+        add(&mut rest, within(&painted, 0.0, l.stroke, None, kin));
+        return rest;
+    }
     let own = Region::read(p, way);
     let Some((_, wide)) = thin(p, &m, 1.0) else { return own.paint(m, k) };
-    let add = |all: &mut Mesh, mut m: Mesh| all.t.append(&mut m.t);
     if wide < SEAM {
         let (inside, mut rest) = own.divide(m);
         add(&mut rest, within(&inside, wide, 0.0, None, kin));

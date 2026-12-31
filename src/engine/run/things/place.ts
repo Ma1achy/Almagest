@@ -109,10 +109,11 @@ export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource
     *steps(a: PlaceAsk): Generator<void | Placed, Placed> {
       let since = nowMs();
       const { kind, place, ctx } = told(a), items: Placed['items'] = [];
-      let sent = 0, share: (() => Placed['items']) | undefined, shares = false;
+      let sent = 0, share: (() => Placed['items']) | undefined, shares = false, waits = false;
       for (const next of place.steps?.(ctx, a.cell) ?? place.items(ctx, a.cell)) {
-        if (next) { if ('share' in next) { share = () => [...next.share()]; shares = true; } else items.push(next); }
-        if (nowMs() - since >= REST_MS) {
+        if (next) { if ('share' in next) { share = () => [...next.share()]; waits = !shares; shares = true; } else items.push(next); }
+        if (waits || nowMs() - since >= REST_MS) {
+          waits = false;
           const early = shares ? share?.() ?? [] : items.slice(sent);
           sent = items.length;
           share = undefined;

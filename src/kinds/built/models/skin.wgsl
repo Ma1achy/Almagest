@@ -206,7 +206,7 @@ fn made_skin(row: u32, which: u32, own_in: Own, p: vec3f, uv: vec2f, tu: vec3f, 
       let b = w / z; let line = floor(b); let sheets = made_h2(line, 3.0, seed); let sheet = select(3.4, 15.45, was_metal); let a = u / (z * sheet) + sheets; let ring = made_line(b, 0.006, f); let seam = made_line(a, 0.0075 / sheet, f / sheet); let id = made_h2(floor(a), line, made_other(seed, 21u)); let k = 1.0 - made_step(0.5, 2.0, f);
       let db = abs(b - round(b)); let da = abs(a - round(a)) * sheet / 0.034; let heat = max(exp(-(db / 0.03) * (db / 0.03)), exp(-da * da)) * made_near(foot, z * 0.1); let can = made_near(foot, z * 0.8); let depth = select(0.009, 0.040, was_metal);
       tilt = depth * can * vec2f(made_fbm(vec3f(u / z * 1.5, w / z * 1.8, id * 3.0 + line), 3u, 0.5, f * 1.5, 7u), made_fbm(vec3f(u / z * 1.5 + 40.0, w / z * 1.8, id * 3.0 + line), 3u, 0.5, f * 1.5, 7u));
-      if (was_metal) { rho *= 1.0 - 0.22 * heat; rho *= 1.0 + 0.08 * (id - 0.5) * k; s.rough = clamp(s.rough * (0.75 + 0.6 * id * k + 0.7 * heat), 0.08, 1.0); tilt.y += 0.06 * ring * can; }
+      if (was_metal) { rho *= 1.0 - 0.22 * heat; rho *= (1.0 + 0.03 * (id - 0.5) * k) * (1.0 - 0.10 * ring - 0.07 * seam); s.rough = clamp(s.rough * (0.97 + 0.16 * id * k + 0.7 * heat), 0.08, 1.0); tilt.y += 0.06 * ring * can; }
       else { rho *= 1.0 - 0.10 * ring - 0.07 * seam; tilt.y += 0.05 * select(-1.0, 1.0, b > round(b)) * exp(-(db / 0.012) * (db / 0.012)) * made_near(foot, z * 0.05); }
       let dirt = clamp(0.35 + 0.9 * made_grime(g, &own, 1.4, 0.10), 0.0, 1.3) * worn; rho = rho * mix(vec3f(1.0), made_dye(row, MADE_TAN_WELD), dirt * 0.30); s.rough *= 1.0 + 0.25 * made_grime(g, &own, 2.0, 2.0);
     }

@@ -6,10 +6,10 @@ pub extern "C" fn run(i: usize, a: usize, b: usize, cell: f64) -> i32 {
         }
         let set = &held()?.set;
         let clear = panes(set);
-        let all: Vec<crate::less::Tri> = both!(set, s, _c => s.meshes.get(i).and_then(|m|m.t.get(a..b)).ok_or(Fault::InvalidIndex)?.iter().filter(|t| !clear[t.mat as usize] && t.shows(cell.abs())).map(|t| (t.p, t.n, t.uv, t.mat)).collect());
-        let mut l: Vec<u16> = all.iter().map(|t| t.3).collect();
-        l.sort();
-        l.dedup();
+        let (l, all): (Vec<u16>, Vec<crate::less::Tri>) = both!(set, s, _c => {
+            let t = s.meshes.get(i).and_then(|m| m.t.get(a..b)).ok_or(Fault::InvalidIndex)?;
+            (skins(t.iter().map(|t| (t.mat, t.p)), &clear).into_keys().collect(), t.iter().filter(|t| !clear[t.mat as usize] && t.shows(cell.abs())).map(|t| (t.p, t.n, t.uv, t.mat)).collect())
+        });
         let all = if cell > 0.0 { crate::less::less(all, cell as f32) } else { all };
         let o = out();
         for t in &all {
@@ -109,6 +109,32 @@ pub extern "C" fn waves() -> i32 {
             return Err(Fault::InvalidRecord);
         }
         out().extend(crate::sea::list(&a).bytes().map(u32::from));
+        Ok(())
+    })
+}
+#[no_mangle]
+pub extern "C" fn legs(until: f64) -> i32 {
+    status(|| {
+        if !(until > 0.0 && until < 1e5) {
+            return Err(Fault::InvalidRecord);
+        }
+        let id = String::from_utf8(unsafe { GIVEN.clone() }).map_err(|_| Fault::InvalidRecord)?;
+        crate::request::record("craft", &id)?;
+        let (flight, legs) = crate::craft::staging::legs_of(&id, until).ok_or(Fault::InvalidRecord)?;
+        let o = out();
+        for x in [flight.air.r, flight.air.mu(), flight.air.turn] {
+            o.wide(x)
+        }
+        for leg in legs {
+            o.wide(leg.bodies.iter().map(|b| (1u32 << b) as f64).sum());
+            o.wide(leg.down as u8 as f64);
+            o.wide(leg.knots.len() as f64);
+            for k in leg.knots {
+                for x in [k.t, k.at.0, k.at.1, k.at.2, k.go.0, k.go.1, k.go.2].into_iter().chain(k.turned) {
+                    o.wide(x)
+                }
+            }
+        }
         Ok(())
     })
 }

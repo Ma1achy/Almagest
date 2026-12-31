@@ -154,6 +154,7 @@ const ALL: &[(&str, &str)] = &[
     ("little/f2794.txt", include_str!("../../records/little/f2794.txt")),
     ("little/f537.txt", include_str!("../../records/little/f537.txt")),
     ("little/faces.txt", include_str!("../../records/little/faces.txt")),
+    ("paint/letters.json", include_str!("../../records/paint/letters.json")),
 ];
 pub fn read(name: impl AsRef<str>) -> Result<String, String> {
     let n = name.as_ref();

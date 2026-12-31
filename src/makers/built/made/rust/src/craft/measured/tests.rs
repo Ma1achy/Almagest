@@ -118,3 +118,24 @@ fn a_rib_goes_into_the_surface_when_the_cells_are_wider() {
     assert!(near.1 - near.0 > 0.04, "{near:?}");
     assert!(far.1 - far.0 < 1e-3 && (far.1 - near.1).abs() < 1e-3, "{near:?} {far:?}")
 }
+#[test]
+fn painted_words_are_cut_into_the_skin_and_fade_into_it_far_off() {
+    let c = make("three-to-the-moon", &[]);
+    let near_red = |cell: f64, seen: &dyn Fn(f64) -> bool| -> f64 {
+        c.whole_of("stage0")
+            .iter()
+            .flat_map(|p| &p.m.t)
+            .filter(|t| t.shows(cell) && t.near.over.is_none() && t.mat == K::FLAGRED as u16)
+            .filter(|t| seen(t.p.iter().map(|q| q[2] as f64).sum::<f64>() / 3.0))
+            .map(|t| area(&Mesh { t: vec![*t] }))
+            .sum()
+    };
+    let word = |z: f64| (12.0..18.0).contains(&z);
+    // source: GPN-2000-000630, letters of 1.4 m and strokes of 0.23 m, four times round
+    let red = near_red(0.0, &word);
+    assert!((6.0..9.5).contains(&red), "{red} m2 of red letters");
+    assert_eq!(near_red(1.0, &word), 0.0);
+    // source: 624109main, four flags of 3.7 m by 2.35 m, seven stripes of thirteen less the blue field
+    let red = near_red(0.0, &|z| (29.0..35.0).contains(&z));
+    near(red, 4.0 * 3.7 * 2.35 / 13.0 * (3.0 + 4.0 * 0.6), 1.2)
+}

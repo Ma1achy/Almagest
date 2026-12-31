@@ -121,7 +121,7 @@ export async function goAddress(session: BareSession, steer: BareSteer, waits: W
         rows: [unit(convertVector(look[0], ground, frame)), unit(convertVector(look[1], ground, frame)), unit(convertVector(look[2], ground, frame))] };
       radius += heightM;
     } else if (design?.scene.look && body === design.body && eye.distanceM === undefined && !eye.aimDeg) {
-      const look = design.scene.look;
+      const look = design.at?.(moment, frame).look ?? design.scene.look;
       pose = { at: look.eye, rows: facing(look.fwd, look.up) };
       lensDeg ??= look.fov;
       const ground = travel.ground(body), parts = placeParts(target.address);

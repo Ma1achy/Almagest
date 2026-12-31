@@ -10,9 +10,10 @@ import { sunIn } from './sunlight';
 import { firesIn, lampsIn } from './fire';
 import { each as components } from '../../../core/math/geometry/components';
 import { packNormal } from '../../../core/math/geometry/normal';
-import { readScene, type SceneFault, TRIANGLE, type Murk, openScene, placesOf, runsOf, stuffOf, turnsOf, type Turning, type Line, type Placed, type Run, type Stuff } from './core';
+import { EACH, readScene, type SceneFault, TRIANGLE, type Murk, openScene, placesOf, runsOf, stuffOf, turnsOf, type Turning, type Line, type Placed, type Run, type Stuff } from './core';
 
-export const STUFFS = 24, EACH = 12000;
+export { EACH };
+export const STUFFS = 24;
 export interface MadeThing { line: Line; run: Run; stuffs: readonly Stuff[]; dirtM: number; spanM: number; sizeM: number; reachM: number;   turns?: Turning;   fires?: readonly Fume[]; lamps?: readonly Lamp[];   murk?: Murk }
 export interface Spot { axes: Placed['axes']; at: Vector3; seed: bigint }
 
@@ -68,7 +69,7 @@ export function roundWords(low: Vector3, high: Vector3): Uint32Array<ArrayBuffer
   }
   return w;
 }
-export function madeItems(line: Line, place: Place, first = 0, only: (shape: number) => boolean = () => true): Result<Item<MadeThing, Spot>[], SceneFault> {
+export function madeItems(line: Line, place: Place, first = 0, only: (shape: number) => boolean = () => true, lit = true): Result<Item<MadeThing, Spot>[], SceneFault> {
   const opened = openScene(line);
   if (!opened.ok) return opened;
   const read = readScene(line, () => ({
@@ -128,7 +129,7 @@ export function madeItems(line: Line, place: Place, first = 0, only: (shape: num
       pieces: [spot], groups: [{ count: 1, at: eye, reachM: r * Math.sqrt(3) }],
     });
   }
-  if (out[0] && !first) {
+  if (out[0] && !first && lit) {
     const lights = readScene(line, () => ({ fires: firesIn(line), lamps: lampsIn(line) }));
     if (!lights.ok) return lights;
     const { fires, lamps } = lights.value;
