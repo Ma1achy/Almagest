@@ -8,6 +8,7 @@ import { PARTICLE_DESIGNS } from '../../../makers/shared/particles/designs';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 import { bubbleRows, scatteringPerM } from '../../../makers/land/waters/light/bubbles';
 import { drawnOut } from './foam/drawn-out';
+import { hems } from './hems';
 import { clipWet } from './shore-clip';
 import type { WaterTile } from './tile';
 
@@ -122,12 +123,14 @@ function waterCorner(tile: WaterTile, waves: PageWaves, table: number, bubbles: 
 
 export function waterFaces(tile: WaterTile, pointsM: readonly Vector3[], waves: PageWaves, table: number, bubbles: number,
   emit: (a: WaterVertex, b: WaterVertex, c: WaterVertex) => void,
-  anchors?: readonly { waves: PageWaves; table: number }[]) {
-  clipWet<WaterVertex>(tile, pointsM, (at, wet) => {
+  anchors?: readonly { waves: PageWaves; table: number }[], openSides = 0) {
+  const cornerOf = (at: number, wet: number) => {
     const from = tile.corners[at]!.clearanceM > 0 ? at : wet;
     const anchor = anchors?.[from];
     return waterCorner(tile, anchor?.waves ?? waves, anchor?.table ?? table, bubbles, at, from, pointsM[at]!);
-  }, (a, b, share, pointM) => {
+  };
+  hems(tile, pointsM, openSides, at => cornerOf(at, at), emit);
+  clipWet<WaterVertex>(tile, pointsM, cornerOf, (a, b, share, pointM) => {
     const wet = a.words[DEPTH_WORD]! > 0 ? a : b;
     const anchor = anchors?.find(item => item.table === wet.words[0])?.waves ?? waves;
     const away = sub(pointM, anchor.originM);

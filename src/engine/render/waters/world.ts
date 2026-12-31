@@ -13,6 +13,7 @@ import type { Cell, Extent, WorldLevel } from '../level/world';
 import type { GroundSamples } from '../matter/gives';
 import { drawWaterTile, enteringLightNmgy, waterView } from './surface/mesh';
 import { cornerWaves, pageWaves, waterFaces, type KnownWaves, type PageWaves } from './record';
+import { openSidesOf } from './hems';
 import { waterTile, type WaterTile } from './tile';
 import { lowerWater, type DrawTile, type WaterUnderlay } from './underlay';
 
@@ -175,14 +176,16 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
         bubbled.set(colours, at);
         return at;
       };
-      selected.forEach(({ address, frame, tile, waves, anchors }, slot) => {
+      const nameOf = (body: string, tile: { face: number; level: number; i: number; j: number }) => [body, tile.face, tile.level, tile.i, tile.j].join('/');
+      const drawn = new Set(selected.map(({ body, page }) => nameOf(body, page.tile)));
+      selected.forEach(({ address, body, page, frame, tile, waves, anchors }, slot) => {
         // source: OURS, the four quarters of a tile that finer ones hide
         if (!waves || under.covered[slot] === 15) return;
         out.by = address;
         const space = out.space(frame), table = tableOf(waves);
         waterFaces(tile, under.mesh(slot, tile.pointsM), waves, table, bubblesOf(waves), (a, b, c) => {
           for (const { pointM, words } of [a, b, c]) out.waterVertex(space, pointM, words);
-        }, anchors?.map(local => ({ waves: local, table: tableOf(local) })));
+        }, anchors?.map(local => ({ waves: local, table: tableOf(local) })), openSidesOf(page.tile, name => drawn.has(nameOf(body, name))));
       });
       out.by = previous;
     },
