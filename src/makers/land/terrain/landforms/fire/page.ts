@@ -1,4 +1,4 @@
-import { fbm, quad, bil, rnd, shared } from '../../planet-lava/fast.ts';
+import { fbm, quad, bil, shared } from '../../planet-lava/fast.ts';
 
 export interface Site {
   g: number;
@@ -29,4 +29,3 @@ export function refine(p: Patch, n: number, size = p.size, cx = 0, cy = 0): Patc
     for (const k of PLANES) o[k][q] = k === 'h' ? quad(p.h, p.n, p.n, u, v) : NEAR.has(k) ? p[k][z]! : bil(p[k], p.n, p.n, u, v);
   }); return o;
 }
-export { rnd };

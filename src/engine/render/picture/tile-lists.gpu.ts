@@ -9,7 +9,6 @@ const HELD_FRAMES = 12;
 
 export const weightOf = (entries: number) => 1 + entries / ENTRIES_A_RAY;
 
-/** How many entries each tile's list holds, read back before the first tile of a new view is sent. */
 export class TileLists {
   private buffer?: GPUBuffer;
   private copied?: { readonly view: number; readonly tiles: number };
@@ -23,13 +22,11 @@ export class TileLists {
 
   get bytes(): number { return this.buffer?.size ?? 0; }
 
-  /** Whether the lists of this view are known, or have been waited for long enough. */
   ready(view: number, tiles: number): boolean {
     if (this.view === view && this.weights.length === tiles) { this.held = 0; return true; }
     return ++this.held > HELD_FRAMES;
   }
 
-  /** What a ray of this tile costs beside one of a usual tile. */
   weight(view: number, tile: number): number {
     return this.view === view ? this.weights[tile] ?? Infinity : Infinity;
   }

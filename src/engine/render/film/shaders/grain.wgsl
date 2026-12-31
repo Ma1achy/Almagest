@@ -51,7 +51,7 @@ fn grain_field(@builtin(global_invocation_id) gid: vec3u,
 }
 
 fn shoulder(d:f32, threshold:f32) -> f32 {
-  return .1*log(1.+exp(10.*(d-threshold)));
+  return .1*softplus(10.*(d-threshold));
 }
 fn characteristic(k:i32,x:f32) -> f32 {
   let i=min(255,i32(x));

@@ -1,6 +1,6 @@
-import { vtCellSize, vtVoxel } from '../../../../universe/web/lattice';
+import { vtVoxel } from '../../../../universe/web/lattice';
 import {
-  VT_EMPTY, VT_FLAT, VT_NO_SLOT, VtNodeWord, packSlotWord,
+  VT_NO_SLOT, VtNodeWord, packSlotWord,
 } from '../layout';
 import type { VtPool } from './pool.gpu';
 import type { VtSlot } from './slots';
@@ -190,5 +190,3 @@ export function discContent(o: {
     full() { return (o.components ?? 1) > 1; },
   };
 }
-
-export { VT_EMPTY, VT_FLAT, vtCellSize };

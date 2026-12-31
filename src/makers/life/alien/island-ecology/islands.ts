@@ -1,5 +1,5 @@
 // source: cloud/wild-worlds a1f5b459d alien-lands/islands.ts
-import { type Vector3, Rand, TAU, add, clamp, cross, dot, hash4, mix, noise, sat, scale, smooth, sub, unit } from '../living-ground/kit.ts';
+import { type Vector3, Rand, TAU, clamp, cross, dot, hash4, mix, noise, sat, scale, smooth, sub, unit } from '../living-ground/kit.ts';
 import type { Site, Spot } from '../living-ground/place.ts';
 import { type World, lifts } from './world.ts';
 import type { Solid } from './net.ts';
@@ -49,4 +49,3 @@ export function site(w: World, i: Isle, B: Body = body(i)): Site & { edge: (x: n
 }
 // source: DERIVED, rain on top plus 1/3 of wind-driven cloud water combed by crowns
 export function supply(w: World, i: Isle, cloudWater = 4e-4, windMS: MetresPerS = 7): { rain: M3PerS; comb: M3PerS; storm: M3PerS } { const A = 0.8 * Math.PI * i.R * i.R, year = 5 * w.wet ** 1.5; return { rain: A * year * 0.6 / 3.156e7, comb: 0.33 * windMS * 2 * i.R * 22 * cloudWater / 1000, storm: A * 0.012 / 3600 }; }
-export { add };

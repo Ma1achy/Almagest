@@ -1,6 +1,6 @@
-import { TAU, type Vector3, clamp, hash4, len, mix, noise, sat, smooth } from '../plans/kit';
+import { TAU, type Vector3, clamp, hash4, mix, noise, sat, smooth } from '../plans/kit';
 import { type Form, hipOf } from './form';
-import { type Ask, type Chain, pieces, restFoot, stand } from './bones';
+import { type Ask, type Chain, restFoot, stand } from './bones';
 import type { Home } from '../../alien/genomes/genome';
 
 export type Ground = (x: number, y: number) => number;
@@ -65,4 +65,3 @@ export const beats = (mass: number, g: number, b: number, A: number, rho: number
 export function aloft(f: Form, S: number, h: Home, mass: number, t: number, o: { power: number; bank?: number; climb?: number; fold?: number; seed?: number }): Ask & { breath: number; sway: Vector3 } {
   const w = f.reach.filter(l => l.web > 0.5), span = 2 * Math.max(...w.map(l => l.L)) * S, area = w.reduce((s, l) => s + l.n * l.rows * l.L * l.L * 0.30 * l.web, 0) * S * S, fr = beats(mass, h.g, span, area, 1.2 * h.air), sd = o.seed ?? 1, a = TAU * (fr * t + sd * 0.37), A = 0.12 + 0.62 * o.power, legs = stand(f).chains;
   const heave = -0.055 * o.power * Math.cos(a - 0.5); return { at: [0, 0, heave], turn: [0, (o.climb ?? 0) + 0.03 * o.power * Math.sin(a), o.bank ?? 0], stroke: i => { const l = legs[i]!, d = l.row * 1.4, r = a - d, down = Math.cos(r); return [0.10 + A * Math.sin(r), -0.02 + A * 1.15 * Math.sin(r - 0.75), (o.fold ?? 0) + 0.20 * o.power * Math.max(0, down)]; }, foot: i => { const c = legs[i]!; if (f.reach[c.reach]!.load <= 0.5) return undefined; const r = c.p[0]!, L = f.reach[c.reach]!.L; return [r[0] - 0.55 * L + 0.02 * Math.sin(a - 1), r[1] * 1.1, r[2] - 0.45 * L]; }, lag: (i, s) => [0.10 * s * noise(t * 0.8 - s, i + sd, 2, 2) - 0.3 * s * (o.bank ?? 0), 0.16 * s * o.power * Math.sin(a - 1.0 - 1.6 * s)], look: i => { const g = glance(sd, i, t, 2.4); return [g[0] * 0.3, g[1] * 0.12 - 0.12]; }, breath: 0.6 * Math.sin(a), sway: [0, 0, 0.004 * Math.sin(a - 1)] }; }
-export { len, pieces };

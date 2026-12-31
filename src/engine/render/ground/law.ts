@@ -14,12 +14,11 @@ import film from './film.wgsl?raw';
 export const PAINTED = 'painted';
 
 export interface GroundLaw { readonly id: string; readonly radiusM: number; readonly painted?: true }
-const written = import.meta.glob<string>('../../../makers/land/terrain/patterns/chip/*.wgsl', { query: '?raw', import: 'default' });
-const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.wgsl'.length);
+const written = import.meta.glob<string>('../../../makers/land/terrain/patterns/chip/*.gen.wgsl', { query: '?raw', import: 'default' });
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.gen.wgsl'.length);
 const files = new Map(Object.entries(written).map(([path, open]) => [nameOf(path), open]));
 const texts = new Map<string, string | 'coming'>();
 
-/** The chip's side of a law, once it has come; whoever asks is woken then. */
 export function lawText(id: string, wake: () => void): string | undefined {
   if (id === PAINTED) return painted;
   const had = texts.get(id);
@@ -44,8 +43,7 @@ fn lawChannels(sent: vec3f) -> vec3f {
 export function lawCode(text: string, { id, radiusM }: GroundLaw, bands: Bands) {
   if (id === PAINTED) return [channelCode(lawShares(bands, um => paintIn(um))), film, text].join('\n');
   const middleM = PLACE.map(x => x * radiusM), cell = middleM.map(x => Math.round(x / GROUND_CELL_M));
-  // the materials of a pixel bring a lattice of their own, of which only a part may be left
-  return [lattice, noise.replace(/^\/\/ #import.*$/m, ''), `const LAW_RADIUS_M = ${radiusM.toFixed(1)};
+  return [lattice, noise, `const LAW_RADIUS_M = ${radiusM.toFixed(1)};
 const LAW_CELL = ${vec(cell, 'i')};
 const LAW_REST = ${vec(middleM.map((x, i) => x - cell[i]! * GROUND_CELL_M))};
 const LAW_EAST = ${vec(EAST)};

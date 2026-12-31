@@ -1,3 +1,4 @@
+// #import ../../../../core/math/numbers.wgsl
 // #import ../../clear/glitter.wgsl
 // #import ../../clear/attenuation.wgsl
 // source: ours, the losses of one cone's wavelengths as a gamma distribution above the least of them; `returned` is the same weighed by the light sent back
@@ -61,7 +62,7 @@ fn water_below_cos(c: f32, ior: f32) -> f32 { return sqrt(max(1.0 - (1.0 - c * c
 fn water_depth(least: vec3f, mean: vec3f, variance: vec3f, distanceM: f32) -> vec3f {
   let over = max(mean - least, vec3f(0.0));
   let grown = variance / max(over, vec3f(1e-12)) * distanceM;
-  let slowed = select(log(1.0 + grown) / max(grown, vec3f(1e-3)), 1.0 - 0.5 * grown, grown < vec3f(1e-3));
+  let slowed = select(log_one_plus3(grown) / max(grown, vec3f(1e-3)), 1.0 - 0.5 * grown, grown < vec3f(1e-3));
   return (least + over * slowed) * distanceM;
 }
 

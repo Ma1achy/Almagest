@@ -24,8 +24,7 @@ const PI = 3.14159265;
 
 // source: Fresnel equations averaged over both polarisations, Schlick (1994)
 fn mirror(cosine: f32) -> f32 {
-  let f0 = 0.0465;
-  return f0 + (1.0 - f0) * pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0);
+  return schlick(0.0465, cosine);
 }
 
 fn bell(x: f32, wide: f32) -> f32 {

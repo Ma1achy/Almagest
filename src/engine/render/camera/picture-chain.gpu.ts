@@ -30,6 +30,7 @@ import bridgeWgsl from './picture-bridge.wgsl?raw';
 import focusMotionWgsl from './shaders/focus-motion.wgsl?raw';
 import glareWgsl from './shaders/glare.wgsl?raw';
 import lookPackWgsl from './shaders/look-pack.wgsl?raw';
+import numbersWgsl from '../../../core/math/numbers.wgsl?raw';
 import sensorWgsl from './shaders/sensor.wgsl?raw';
 import {
   BRIDGE_PARAMS_BYTES,
@@ -48,8 +49,8 @@ import {
 export const pictureBridgeSource = srgbWgsl + bridgeWgsl;
 export const focusMotionSource = focusMotionWgsl;
 export const glareSource = glareWgsl;
-export const sensorSource = sensorWgsl;
-export const lookPackSource = srgbWgsl + lookPackWgsl;
+export const sensorSource = numbersWgsl + sensorWgsl;
+export const lookPackSource = numbersWgsl + srgbWgsl + lookPackWgsl;
 
 export interface GpuRadianceTarget {
   readonly width: number;

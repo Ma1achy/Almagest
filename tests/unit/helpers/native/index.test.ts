@@ -57,3 +57,21 @@ struct FILE { x: f32 }
   const result = runNative(code, [new Float32Array([3.5]), new Float32Array(1)], 1);
   expect([...result]).toEqual([7]);
 });
+
+it('refuses a comparison made into numbers, which it would read with the wrong sign', () => {
+  const code = `
+@group(0) @binding(0) var<storage, read_write> answer: array<f32>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let row = vec4u(0u, 1u, 2u, 3u); let one = vec4f(row == vec4u(2u)); answer[id.x] = one.z; }`;
+  expect(() => runNative(code, [new Float32Array(1)], 1)).toThrow('Choose between two rows with select');
+});
+
+it('takes numbers apart into share and power of two, and puts them together again', () => {
+  const code = `
+@group(0) @binding(0) var<storage, read_write> answer: array<vec4f>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let v = answer[id.x].xyz;
+  let one = frexp(v.x);
+  answer[id.x] = vec4f(one.fract, f32(one.exp), ldexp(v, vec3i(3, 4, -2)).yz);
+}`;
+  expect([...runNative(code, [new Float32Array([12, 5, 3, 0])], 1)]).toEqual([.75, 4, 80, .75]);
+});

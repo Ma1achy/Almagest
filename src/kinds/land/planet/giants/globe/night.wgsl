@@ -37,7 +37,7 @@ fn gas_aurora(n: vec3f, m1: f32) -> f32 {
     if (to < 0.9) { continue; }
     let e = n - to * c;
     let w = atan2(dot(e, vec3f(c.y, -c.x, 0.0)), e.z);
-    let d = degrees(acos(min(to, 1.0))) - select(11.0, 13.5, k == 0) - 1.6 * cos(2.0 * w);
+    let d = degrees(acos(clamp(to, -1.0, 1.0))) - select(11.0, 13.5, k == 0) - 1.6 * cos(2.0 * w);
     if (d > 5.0) { continue; }
     let ring = vec2f(cos(w), sin(w));
     let wide = d / (0.45 + 0.25 * clamp(gas_fbm(vec3f(ring * 3.0, 0.0), 5), 0.0, 2.0));

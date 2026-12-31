@@ -39,8 +39,8 @@ it('takes retained ground, water, season, air, reef and web results without open
     ['reef', 'grow', ground], ['web tiles', 'stands', ground],
     ['solid-contact', 'underfoot', { ...underfoot, ticks: '0' }],
     ['solid-contact', 'underfoot', { ...underfoot, ticks: '1' }],
-    ['stuffs', 'deposits', { ...deposits, ticks: '0' }],
-    ['stuffs', 'deposits', { ...deposits, ticks: '1' }],
+    ['surface', 'deposits', { ...deposits, ticks: '0' }],
+    ['surface', 'deposits', { ...deposits, ticks: '1' }],
   ] as const;
   try {
     for (const [id, job, question] of cases) {

@@ -23,12 +23,14 @@ import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import { NEAR_M } from '../debug-picture/view';
 import { uploadRows, type FlatRows } from '../debug-picture/rows/upload.gpu';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
+import numbers from '../../../core/math/numbers.wgsl?raw';
 
 const SOURCES = {
   'engine/render/waters/foam/froth.wgsl': froth,
   'engine/render/clear/harmonic.wgsl': harmonic,
   'engine/render/clear/glitter.wgsl': glitter,
   'engine/render/clear/attenuation.wgsl': attenuation,
+  'core/math/numbers.wgsl': numbers,
   'core/math/integration/erf.wgsl': erf,
   'core/physics/light/within/beckmann.wgsl': beckmann,
   'core/physics/light/fresnel.wgsl': fresnel,
@@ -70,7 +72,7 @@ class WaterHost implements Host<FlatFrame> {
   private exposure?: GPUBuffer;
   private readonly word = new Float32Array(4);
   drawnRows = 0;
-  private revision = 0;
+  private readonly told = { corners: { of: '', revision: 0 }, modes: { of: '', revision: 0 } };
   constructor(private readonly device: GPUDevice, private readonly ready: Ready,
     private readonly crossing: Ready, private readonly hits: ThingHits) { this.lit = new LitCorners(device); }
 
@@ -78,7 +80,14 @@ class WaterHost implements Host<FlatFrame> {
 
   giveLight({ scene, points }: FlatFrame, picture: LightScene) {
     this.lit.give(scene.water);
-    return waterVolumes(scene, picture, ++this.revision, points?.view);
+    const { corners, modes } = this.told;
+    for (const [told, { version, count }] of [[corners, scene.water], [modes, scene.waves]] as const) {
+      const now = version + '/' + count;
+      if (told.of === now) continue;
+      told.of = now;
+      told.revision++;
+    }
+    return waterVolumes(scene, picture, { corners: corners.revision, modes: modes.revision }, points?.view);
   }
 
   lightStands() { this.lit.stand(); }

@@ -2,7 +2,7 @@ const PATH_N = 256u; const PATH_HALF = 128u; const PATH_CROWD = 12.0;
 @group(0) @binding(4) var<storage, read> path_table: array<vec4f>;
 @group(0) @binding(5) var<storage, read> path_all: array<f32>;
 struct Path { e1: vec3f, b: f32, e2: vec3f, spin: f32, energy: f32, row: f32, all: f32, falls: bool, r0: f32 }
-fn path_edge(u: f32) -> f32 { return asin(min(5.196152 * u * sqrt(1.0 - 2.0 * u), 1.0)); }
+fn path_edge(u: f32) -> f32 { return asin(clamp(5.196152 * u * sqrt(1.0 - 2.0 * u), 0.0, 1.0)); }
 fn ray_path(eye: vec3f, d: vec3f) -> Path {
   var o: Path;
   o.r0 = length(eye);
@@ -16,7 +16,7 @@ fn ray_path(eye: vec3f, d: vec3f) -> Path {
   o.b = o.r0 * s / o.energy;
   o.spin = o.b * cross(o.e1, o.e2).z;
   let turn = atan2(s, -c); let e = path_edge(u0); o.falls = turn < e; let off = select((turn - e) / (3.14159265 - e), 1.0 - turn / e, o.falls);
-  let k = clamp(log(1.0 + off * (exp(PATH_CROWD) - 1.0)) / PATH_CROWD, 0.0, 1.0) * f32(PATH_HALF - 1u);
+  let k = clamp(log_one_plus(off * (exp(PATH_CROWD) - 1.0)) / PATH_CROWD, 0.0, 1.0) * f32(PATH_HALF - 1u);
   o.row = min(k, f32(PATH_HALF) - 1.001) + select(f32(PATH_HALF), 0.0, o.falls);
   let i = u32(o.row);
   o.all = mix(path_all[i], path_all[i + 1u], fract(o.row));
@@ -36,7 +36,7 @@ fn path_place(w: Path, angle: f32) -> f32 {
   let e = path_edge(1.0 / w.r0);
   let falls = angle < e;
   let off = select((angle - e) / (3.14159265 - e), 1.0 - angle / e, falls);
-  return select(1.0, -1.0, falls) * log(1.0 + off * (exp(PATH_CROWD) - 1.0));
+  return select(1.0, -1.0, falls) * log_one_plus(off * (exp(PATH_CROWD) - 1.0));
 }
 fn path_angle(w: Path, place: f32) -> vec2f {
   let e = path_edge(1.0 / w.r0);

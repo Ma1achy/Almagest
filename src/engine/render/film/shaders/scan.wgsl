@@ -82,7 +82,7 @@ fn scanGlare(p:vec2i,phase:f32) -> vec3f {
   var sum=vec3f(0);
   for(var i=0;i<16;i++) {
     let angle=2.399963*f32(i)+6.2831853*phase;
-    let r=450./cfg[0].z*sqrt(-2.*log((f32(i)+.5)/16.));
+    let r=450./cfg[0].z*normal_radius((f32(i)+.5)/16.);
     let delta=vec2i(round(r*vec2f(cos(angle),sin(angle))));
     sum+=src[idx(p+delta)].rgb;
   }

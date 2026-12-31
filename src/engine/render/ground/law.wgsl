@@ -1,6 +1,5 @@
 // The law of a place, asked at each pixel for ground as wide as that pixel: the page gives the shape and the place.
 var<private> lawTexelM: f32;
-// a pixel feels its slope from three askings of the law, and all three stand in the same hollow
 var<private> lawHollowOf: vec2f;
 fn lawHollow(reachM: f32) -> f32 {
   if (lawHollowOf.x == reachM) { return lawHollowOf.y; }
@@ -26,13 +25,12 @@ fn lawRise(reachM: f32) -> f32 {
 }
 var<private> lawAt: vec3f;
 
-// the middle of the place is taken off in whole cells first, for the ball is too wide for a grain in 32 bits
+// source: OURS, the middle of the place is taken off in whole cells first, for the ball is too wide for a grain in 32 bits
 fn lawPlace(cell: vec3i, restM: vec3f, altitudeM: f32) -> vec2f {
   let from_ = vec3f(cell - LAW_CELL) * GROUND_CELL + (restM - LAW_REST);
   return vec2f(dot(from_, LAW_EAST), dot(from_, LAW_NORTH)) * (LAW_RADIUS_M / (LAW_RADIUS_M + altitudeM));
 }
 
-// normal: east, north and up of the place
 struct LawSeen { matter: LawMatter, normal: vec3f }
 fn lawSeen(at: vec3f, texelM: f32, fp: f32) -> LawSeen {
   lawAt = at;
@@ -58,7 +56,6 @@ fn lawSkin(cover: GroundCover, face: Facet, restM: vec3f, up: vec3f, altitudeM: 
   let here = seen.matter;
   let east = normalize(LAW_EAST - up * dot(LAW_EAST, up));
   var n = normalize(seen.normal.z * up + seen.normal.x * east + seen.normal.y * normalize(cross(up, east)));
-  // a face that a pixel sees leans to the eye at least a little
   n = normalize(n + eye * max(0.02 - dot(n, eye), 0.0));
   var most = 0u;
   for (var i = 1u; i < 9u; i++) { if (cover.weights[i] > cover.weights[most]) { most = i; } }

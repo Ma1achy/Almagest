@@ -269,7 +269,6 @@ export class FlatGround {
     return [...shown, ...lacking.sort((a, b) => b.errorM / b.distanceM - a.errorM / a.distanceM)];
   }
 
-  /** What stands on each page that a view reads. */
   private here(): GroundHere {
     const { heights, texels, fields } = this;
     const heightKm = ({ slot, name }: Read) => {
@@ -477,7 +476,6 @@ export class FlatGround {
           if (slot >= 0) table.want(slot, picture);
           else this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen);
         }
-        // the sheets of a view to come are made on the way there too, once all its pages stand
         if (pages.some(({ slot }) => slot < 0)) continue;
         for (const { name, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here())) {
           if (asks >= MOST_ASKED) break;

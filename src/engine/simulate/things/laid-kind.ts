@@ -10,7 +10,7 @@ import type { Mist } from '../../../makers/shared/records/air/mist';
 import { dressOf, OLD_MAT, type Dress } from '../../../makers/shared/laid/dress/pass';
 import { broken } from '../../../core/result';
 import { MOST_MATS, coarser, gather, pack, placeOn, spanOf } from '../../../makers/shared/laid/mesh';
-import type { LaidCopy, LaidMaker, LaidMesh, Rows, Vector3 } from '../../../makers/shared/laid/scene';
+import type { LaidMaker, LaidMesh, Rows, Vector3 } from '../../../makers/shared/laid/scene';
 import type { Copy, Laid, Shape, Source } from '../../../makers/shared/laid/shapes';
 
 export interface Thing extends Shape { spanM: number; grow: number; mists?: readonly Mist[]; lamps?: readonly Lamp[]; film?: { secs: number; at: readonly number[] } }
@@ -170,4 +170,3 @@ export function laidKind<T extends SettingsSpec = Record<never, never>>(id: stri
     )),
   }), { laid: { skied: !!o.skied, moving: !!o.moving, heat: !!o.heat, ...o.wears && { wears: o.wears } } });
 }
-export type { LaidCopy };

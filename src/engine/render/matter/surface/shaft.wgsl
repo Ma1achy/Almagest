@@ -17,7 +17,7 @@ fn discAbove(height: f32, radius: f32) -> f32 {
   if (height <= -radius) { return 0.0; }
   if (height >= radius) { return 1.0; }
   let x = height / radius;
-  return (acos(-x) + x * sqrt(max(0.0, 1.0 - x * x))) / 3.14159265;
+  return (acos(clamp(-x, -1.0, 1.0)) + x * sqrt(max(0.0, 1.0 - x * x))) / 3.14159265;
 }
 
 // source: intersection of two circles as segments about their common chord

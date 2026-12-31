@@ -61,7 +61,7 @@ it('lights a trunk under leaves by the sun that came into the wood, and never by
     let open = f32(i) / 8.0;
     let sky = vec3f(1.0);
     let level = vec3f(6.0);
-    let around = aroundThing(vec3f(1.0, 0.0, 0.0), up, open, sky, level, 0.18 / 3.14159265 * level);
+    let around = aroundThing(vec3f(1.0, 0.0, 0.0), up, open, hollowSent(open), sky, level, 0.18 / 3.14159265 * level);
     out[o] = around.front.x;
     out[o + 1u] = around.behind.x;
     out[o + 2u] = open * hemisphereAmbient(vec3f(1.0, 0.0, 0.0), up, sky, 0.18 / 3.14159265 * level).x;`);
@@ -72,6 +72,22 @@ it('lights a trunk under leaves by the sun that came into the wood, and never by
   expect(shaded![0]).toBeGreaterThan(3 * shaded![2]!);
   expect(open![0]).toBeCloseTo(open![2]!, 5);
   for (let i = 0; i < 9; i++) { expect(at(i)[1]).toBeCloseTo(at(i)[0]!, 5); expect(at(i)[0]).toBeLessThan(6); }
+});
+
+it('greens the light under leaves, and lets no more through than fell on them', () => {
+  const table = new MatterTable();
+  table.add(KINDS.ice());
+  const probe = materialProbe(3, `
+    let sent = leavesSent(f32(i) / 8.0, vec3f(0.12, 0.2, 0.04));
+    out[o] = sent.x; out[o + 1u] = sent.y; out[o + 2u] = sent.z;`);
+  const seen = probe(table.words(EYE), new Float32Array(8), 9);
+  expect(seen[3 * 2 + 1]).toBeCloseTo(0.25 ** Math.sqrt(0.8) - 0.25, 5);
+  for (let i = 0; i < 9; i++) {
+    const [red, green, blue] = [0, 1, 2].map(k => seen[3 * i + k]!);
+    expect(blue).toBeGreaterThanOrEqual(0);
+    if (i && i < 8) { expect(green).toBeGreaterThan(red!); expect(red).toBeGreaterThan(blue!); }
+    expect(i / 8 + green!).toBeLessThanOrEqual(1);
+  }
 });
 
 it('mirrors the open sky overhead under leaves, and the wood towards the horizon', () => {

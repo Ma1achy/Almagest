@@ -15,12 +15,12 @@ fn mirrorView(s: Skin, shape: vec3f, eye: vec3f) -> MirrorView {
   return MirrorView(2.0 * dot(n, eye) * n - eye, along, widths);
 }
 
+// source: marginal of the Trowbridge-Reitz slope distribution, reflection doubles the angle
+fn mirrorSpread(view: MirrorView, up: vec3f) -> f32 {
+  return 2.0 * length(view.spread * vec2f(dot(view.along, up), length(cross(view.along, up))));
+}
 fn horizonWidth(view: MirrorView, up: vec3f) -> f32 {
-  // source: marginal of the Trowbridge-Reitz slope distribution, reflection doubles the angle
-  let tilt = dot(view.along, up);
-  let spread = length(view.spread * vec2f(tilt, sqrt(max(0.0, 1.0 - tilt * tilt))));
-  let height = dot(view.direction, up);
-  return sqrt(height * height + 4.0 * spread * spread);
+  return length(vec2f(dot(view.direction, up), mirrorSpread(view, up)));
 }
 
 fn skyShare(view: MirrorView, up: vec3f) -> f32 {
@@ -30,9 +30,7 @@ fn skyShare(view: MirrorView, up: vec3f) -> f32 {
 // source: visibility cone about the zenith, a cap of the open share of the half sphere ends at height 1 - open, softened as the horizon is above
 fn openShare(view: MirrorView, up: vec3f, open: f32) -> f32 {
   let above = dot(view.direction, up) - (1.0 - open);
-  let height = dot(view.direction, up);
-  let width = horizonWidth(view, up);
-  return 0.5 + 0.5 * above / sqrt(above * above + width * width - height * height);
+  return 0.5 + 0.5 * above / max(length(vec2f(above, mirrorSpread(view, up))), 1e-10);
 }
 
 fn groundRay(view: MirrorView, up: vec3f) -> vec3f {
@@ -49,10 +47,16 @@ fn hemisphereAmbient(n: vec3f, up: vec3f, skyLight: vec3f, groundRadiance: vec3f
 
 // source: old engine/surface/more.ts HOLLOW, what the walls of a hollow give back of the light that comes in by its mouth, the open share of the sky
 const HOLLOW_SENT = 0.45;
-struct Around { front: vec3f, behind: vec3f, walls: vec3f }
-fn aroundThing(n: vec3f, up: vec3f, open: f32, skyLight: vec3f, levelLight: vec3f, groundRadiance: vec3f) -> Around {
+fn hollowSent(open: f32) -> vec3f {
   let hidden = 1.0 - open;
-  let walls = levelLight * (hidden * HOLLOW_SENT * open / (1.0 - HOLLOW_SENT * hidden));
+  return vec3f(hidden * HOLLOW_SENT * open / (1.0 - HOLLOW_SENT * hidden));
+}
+// source: Goudriaan 1977, Crop micrometeorology, leaves that send on a share of the light let as much down as black leaves would at the root of 1 - share of their density
+fn leavesSent(open: f32, leaf: vec3f) -> vec3f { return pow(vec3f(max(open, 1e-4)), sqrt(1.0 - leaf)) - max(open, 1e-4); }
+
+struct Around { front: vec3f, behind: vec3f, walls: vec3f }
+fn aroundThing(n: vec3f, up: vec3f, open: f32, sent: vec3f, skyLight: vec3f, levelLight: vec3f, groundRadiance: vec3f) -> Around {
+  let walls = levelLight * sent;
   return Around(open * hemisphereAmbient(n, up, skyLight, groundRadiance) + walls, open * hemisphereAmbient(-n, up, skyLight, groundRadiance) + walls, walls);
 }
 

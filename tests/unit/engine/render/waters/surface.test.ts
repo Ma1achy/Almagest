@@ -21,6 +21,7 @@ import beckmann from '../../../../../src/core/physics/light/within/beckmann.wgsl
 import erf from '../../../../../src/core/math/integration/erf.wgsl?raw';
 import fresnelWgsl from '../../../../../src/core/physics/light/fresnel.wgsl?raw';
 import mirror from '../../../../../src/engine/render/waters/surface/mirror.wgsl?raw';
+import numbers from '../../../../../src/core/math/numbers.wgsl?raw';
 import surface from '../../../../../src/engine/render/waters/surface/shade.wgsl?raw';
 import wavesWgsl from '../../../../../src/engine/render/waters/surface/waves.wgsl?raw';
 import { eastNorthAt } from '../../../../../src/makers/land/waters/compass';
@@ -68,7 +69,7 @@ const sources = {
   'engine/render/waters/foam/froth.wgsl': froth,
   'engine/render/clear/harmonic.wgsl': harmonic,
   'engine/render/clear/glitter.wgsl': glitter,
-  'engine/render/clear/attenuation.wgsl': attenuation, 'core/math/integration/erf.wgsl': erf, 'core/physics/light/fresnel.wgsl': fresnelWgsl, 'engine/render/waters/surface/mirror.wgsl': mirror, 'engine/render/waters/surface/shade.wgsl': surface };
+  'engine/render/clear/attenuation.wgsl': attenuation, 'core/math/numbers.wgsl': numbers, 'core/math/integration/erf.wgsl': erf, 'core/physics/light/fresnel.wgsl': fresnelWgsl, 'engine/render/waters/surface/mirror.wgsl': mirror, 'engine/render/waters/surface/shade.wgsl': surface };
 const LOOKS = 8;
 // Looks from 8 deg to 80 deg above the water, toward and across the sun; under water, up from below at the same slopes.
 function shade(words: readonly number[], under: boolean) {
@@ -195,7 +196,7 @@ it('adds each page\'s waves as the processor adds them, and spreads what is too 
   const { wave } = valueOf(face.at({ dir: toward, footprintM: 0.02 }, 0n));
   expect(new Set(wave.modes.map(m => Math.atan2(m.sinDir, m.cosDir))).size).toBeGreaterThan(12);
   const steep = (m: (typeof wave.modes)[number]) => m.kPerM * m.shoalKScale * m.ampM * m.weight;
-  const kept = [...wave.modes].sort((a, b) => steep(b) - steep(a)).slice(0, 48).map(m => ({ ...m, ampM: m.ampM * m.weight, weight: 1 }));
+  const kept = wave.modes.filter(m => 2 * Math.PI / m.kPerM > waves.ripples.longestM).sort((a, b) => steep(b) - steep(a)).slice(0, 48).map(m => ({ ...m, ampM: m.ampM * m.weight, weight: 1 }));
   const spots = [[0, 0], [1.5, -2], [6, 3], [-11, 7], [20, 25]] as const;
   const rows = new Float32Array(waves.rows.flat());
   const code = `@group(0) @binding(0) var<storage, read> seaModes: array<vec4f>;
