@@ -17,6 +17,8 @@ export function designedFace(face: FaceName, base: Face<unknown>, take: Take): F
       if (!design) return base.of(asked);
       if (star && placeKey({ galaxy, star }) !== design.scene.frame.id)
         return failed({ kind: 'nothing-there', address: asked.address, what: 'star in this design' });
+      const maker = design.scene.spheres.find(({ id }) => id === body)?.land?.place?.maker;
+      if (maker) await (await import('../../../makers/land/local-ground/makers')).makerSoon(maker);
       if (face === 'ground') return (await import('./surface')).designSurface(asked, design, body, take);
       if (face === 'weather' || face === 'clouds') {
         const { giantOf, giantWeather, giantClouds } = await import('./giant');

@@ -55,6 +55,7 @@ export interface SkySeen {
 export interface Clouds {
   sky?(seen: SkySeen): Answer<VolumeBoundRecord | undefined>;
   readonly finestM?: number;
+  readonly widestM?: number;
   holds?(centreM: Vector3, reachM: number): boolean;
   brick(box: AtmosphericBox, cellM: number): Answer<CloudBrick>;
   column(spot: Spot): Answer<CloudColumn>;

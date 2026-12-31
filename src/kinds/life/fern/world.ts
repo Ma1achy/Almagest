@@ -85,6 +85,6 @@ export const fern = worldKind({
   row: { fixed: { seen: 'f32', blade: 'material', stalk: 'material' } },
   fixed: (p: Patch) => ({ seen: p.seenM, blade: BLADE, stalk: STALK }),
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Fern) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 }) },
-  jobs: { broad: { estimateMs: 10, of: () => LIBRARY_KEY, run: () => library(2) }, blades: { estimateMs: 30, keep: 'fern-1', of: () => LIBRARY_KEY, run: () => library(1) }, lobes: { estimateMs: 100, keep: 'fern-1', of: () => LIBRARY_KEY, run: () => library(0) } },
+  jobs: { broad: { estimateMs: 10, of: () => LIBRARY_KEY, run: () => library(2) }, blades: { estimateMs: 30, keep: 'fern-2', of: () => LIBRARY_KEY, run: () => library(1) }, lobes: { estimateMs: 100, keep: 'fern-2', of: () => LIBRARY_KEY, run: () => library(0) } },
   fields: { reads: ['land.height', 'water.level', 'climate', 'cover'] },
 });

@@ -1,3 +1,4 @@
+import { broken } from '../../../../core/result';
 import { parsecCm } from '../../../../core/physics/constants';
 import { TAU_PER_H } from '../../../../makers/cosmos/galaxy/physics/dust/gas/grid/map-parts';
 import { ShellKind } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
@@ -6,23 +7,23 @@ import { GalaxyColour } from '../galaxies/layout';
 import { NEBULA_FORM, type DrawnNebula, type DrawnNebulae, type NebulaShape } from './contract';
 import { NebulaRow } from './layout';
 import { reachOf, SHEET_LEAST, SHEET_MOST } from './reach';
-import type { MadeSheet } from './sheet.gpu';
+import type { MadeMap } from './maps.gpu';
 
 // source: makers/cosmos/galaxy/physics/dust/gas/grid/map-parts.ts, depth at V of one hydrogen atom a square centimetre
 const DEPTH_PER_H = TAU_PER_H / parsecCm;
 const TEXELS_A_ROW = 2;
 const LEAST_HELD = 0.02;
-const GLOWING = 4;
 
-export interface NebulaPlaces { first(key: string): number | undefined; sheet(address: string): MadeSheet | undefined }
+export interface NebulaPlaces { first(key: string): number | undefined; sheet(address: string): MadeMap | undefined }
 
 interface Laid { readonly unit: number; readonly least: number; readonly most: number; readonly shape: readonly number[]; readonly own: readonly number[]; readonly behind: number }
 
-function laid({ shape: known, sheet, radius }: DrawnNebula, made?: MadeSheet): Laid {
+function laid({ shape: known, sheet, filled, radius }: DrawnNebula, made?: MadeMap): Laid {
   const shape: NebulaShape | undefined = known ?? made?.shape;
   if (shape?.form === NEBULA_FORM.front) return { unit: radius, least: shape.widest, most: 1, shape: [shape.n, 0, 0, 0], own: [...shape.edge, 0], behind: 0 };
-  if (shape?.form === NEBULA_FORM.filled) return { unit: radius * shape.reach, least: shape.rms / shape.reach, most: 1 / shape.reach,
-    shape: [shape.n, shape.m, shape.coarse ? 1 : 0, 0], own: [0, 0, 0, 0], behind: 0 };
+  if (filled) return { unit: radius * filled.reach, least: 0, most: 1 / filled.reach,
+    shape: shape?.form === NEBULA_FORM.filled ? [shape.n, shape.m, filled.globules.count, 0] : [0, 0, 0, 0], own: [filled.hot, filled.nitrogen, 0, 0], behind: 0 };
+  if (shape?.form === NEBULA_FORM.filled) return broken('A ball of gas is drawn without its gas');
   const shell = sheet?.shell, folds = shell && shell.kind !== ShellKind.THREADS && shell.kind !== ShellKind.EJECTA ? shell.slope : 0;
   return { unit: radius, least: shape?.least ?? SHEET_LEAST, most: shape?.most ?? SHEET_MOST,
     shape: [shape?.n ?? 0, folds, shape?.shapeN ?? 0, shape?.strands ?? 0], own: [...shell?.field ?? [0, 0, 1], shell?.along ?? 1], behind: shape?.behind ?? 0 };
@@ -32,17 +33,19 @@ export function nebulaRows({ list, stir }: DrawnNebulae, colour: Float32Array, p
   const rows = new Float32Array(4 * NebulaRow.rows * list.length), stirred = stir === undefined ? undefined : places.first(stir);
   const albedo = GalaxyColour.float('albedo'), phase = GalaxyColour.float('phase'), asymmetry = (colour[phase]! + colour[phase + 1]! + colour[phase + 2]!) / 3;
   list.forEach((nebula, i) => {
-    const { at, radius, groupsW, dustToGas, sheet, map } = nebula, made = sheet && places.sheet(nebula.address);
-    const first = places.first(made?.block.key ?? map ?? ''), shape = nebula.shape ?? made?.shape, missing = first === undefined && !sheet;
+    const { at, radius, groupsW, dustToGas, sheet, filled, map } = nebula, made = sheet || filled ? places.sheet(nebula.address) : undefined;
+    const first = places.first(made?.block.key ?? map ?? ''), shape = nebula.shape ?? made?.shape, missing = first === undefined && !sheet && !filled;
     const { unit, least, most, behind, own, shape: held } = laid(nebula, first === undefined ? undefined : made), perVolume = perArea / unit ** 3;
     const groups = new Float32Array(4 * groupsW.length), depth = DEPTH_PER_H * dustToGas;
     // source: OURS, the census counts the light of every photon that ionises, so gas that catches a part of them holds the whole of it
     const caught = shape?.form === NEBULA_FORM.front ? Math.max(LEAST_HELD, shape.holds) : 1;
-    groupsW.forEach((watts, group) => watts.forEach((w, c) => { groups[4 * group + c] = w * perVolume / (group < GLOWING ? caught : 1); }));
+    // source: shaders/filled-build.wgsl fb_whole; the last lines of a ball are its helium, given for as much of it as of hydrogen
+    const inMap = shape?.form === NEBULA_FORM.filled ? [shape.whole[0], shape.whole[1], shape.whole[2], shape.whole[1]] : filled ? [1, 1, 1, Infinity] : [caught, caught, caught, caught];
+    groupsW.forEach((watts, group) => watts.forEach((w, c) => { groups[4 * group + c] = w * perVolume / (inMap[group] ?? 1); }));
     NebulaRow.write({
       groups,
-      place: { x: at[0], y: at[1], z: at[2], reach: missing ? 0 : radius * (shape ? reachOf(shape) : 1) },
-      what: { map: TEXELS_A_ROW * (first ?? 0), form: shape?.form ?? NEBULA_FORM.sheet, stir: TEXELS_A_ROW * (stirred ?? 0), eddies: stirred === undefined ? 0 : 1 },
+      place: { x: at[0], y: at[1], z: at[2], reach: missing ? 0 : filled ? radius * filled.reach : radius * (shape ? reachOf(shape) : 1) },
+      what: { map: TEXELS_A_ROW * (first ?? 0), form: shape?.form ?? (filled ? NEBULA_FORM.filled : NEBULA_FORM.sheet), stir: TEXELS_A_ROW * (stirred ?? 0), eddies: stirred === undefined ? 0 : 1 },
       size: { unit, least, most, radiusPc: nebula.radiusPc },
       shape: { n: held[0]!, second: held[1]!, third: held[2]!, fourth: held[3]! },
       own: { x: own[0]!, y: own[1]!, z: own[2]!, along: own[3]! },

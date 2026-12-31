@@ -77,10 +77,9 @@ export async function startHand(flags, settings, on = 'soft') {
     const open = async () => {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
       await page.waitForFunction(() => !window.almagest || window.almagest.ready, null, { timeout, polling: 100 });
-      if (flags.leaving) return;
-      if (soft) await page.waitForFunction(() => !globalThis.almagestPlace?.().busy, null, { timeout, polling: 500 });
+      if (soft && !flags.passing) await page.waitForFunction(() => !globalThis.almagestPlace?.().busy, null, { timeout, polling: 500 });
       // The first picture of a page that is still making its shaders can take a minute: it is paid here, not by the first press.
-      if (soft) await picture(page, timeout);
+      if (soft && !flags.passing) await picture(page, timeout);
     };
     await open();
     // A film's hand only acts: reading the page and taking its picture between two moves would hold the frames that are being filmed.

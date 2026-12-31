@@ -5,7 +5,8 @@ import { Mesh, Scene, len } from '../../../../../src/makers/life/flora/growth/ki
 import { DistanceField, icoGlobe, valleyMaze } from '../../../../../src/makers/life/reef/field';
 import { developUnderwaterFilm } from './film';
 import { REEF_FRAME_FIELDS, packReefGpuBuffers } from './layout';
-import { buildReferenceParityView, type ReefRenderHints } from '../../../../../src/makers/life/reef/proof';
+import { buildReferenceParityView } from '../../../../../src/makers/life/reef/proof';
+import type { ReefRenderHints } from '../../../../../src/makers/life/reef/views';
 import { crown, lathe, pipe, ribbon, shell, thinMesh } from '../../../../../src/makers/life/reef/shapes';
 import {
   BASE,

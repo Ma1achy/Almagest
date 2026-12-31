@@ -1,4 +1,4 @@
-struct Grown { p: vec3f, n: vec3f, four: vec4f, tone: f32, lit: f32, mid: vec3f }
+struct Grown { p: vec3f, n: vec3f, four: vec4f, tone: f32, lit: f32, mid: vec3f, blade: vec2f }
 fn flora_corner(o: u32) -> Grown {
   return Grown(
     vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])),
@@ -7,6 +7,7 @@ fn flora_corner(o: u32) -> Grown {
     0.5,
     1.0,
     vec3f(0.0),
+    unpack2x16snorm(pool[o + 5u]),
   );
 }
 fn flora_bunch(made: u32, bunch: u32, v: u32) -> Grown {
@@ -16,7 +17,7 @@ fn flora_bunch(made: u32, bunch: u32, v: u32) -> Grown {
   let last = pool[put + 5u];
   let size = f32(last & 0xffffu) / 65535.0 * 4.0;
   let corner = pool[made + pool[made + 2u] + ((last >> 16u) & 255u) * most + v % most];
-  var g = flora_corner(made + pool[made + 3u] + corner * 5u);
+  var g = flora_corner(made + pool[made + 3u] + corner * 6u);
   let z = unfolded(unpack2x16snorm(pool[put + 3u]));
   let x = unfolded(unpack2x16snorm(pool[put + 4u]));
   let y = cross(z, x);

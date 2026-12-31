@@ -19,7 +19,7 @@ export const GalaxyHead = new Table('GALAXY_HEAD', {
   gasMisc: ['liftedHeight', 'digHeight', 'dustRise', 'clouds:u32'],
   maps: ['gasMap:u32', 'gasAux:u32', 'starMap:u32', 'layerMap:u32'],
   mapSizes: ['gasMips:u32', 'starSize:u32', 'starMips:u32', 'layerSize:u32'],
-  starMaps: ['tall:u32'],
+  starMaps: ['tall:u32', 'tallSize:u32', 'tallMips:u32'],
   mapExtents: ['starHalf', 'layerHalf', 'calmBase', 'calmLoss'],
   parts: ['threads:u32', 'clouds:u32', 'groups:u32'],
   haloExt: ['haloMass', 'haloRadius', 'haloPlaneZ'],

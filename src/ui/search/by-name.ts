@@ -1,8 +1,8 @@
 import { noteFault } from '../../core/workers/spawn';
 import { succeeded } from '../../core/result';
 import { type Loading } from '../../core/loading/held-file';
-import { ALIEN_SYSTEMS, type AlienSystem, UNLISTED_SYSTEMS } from './alien-systems';
-import { alienCamera, alienWorld } from './alien-worlds';
+import { ALIEN_SYSTEMS, type AlienSystem, UNLISTED_SYSTEMS } from '../../session/worlds/design/alien-systems';
+import { alienCamera, alienWorld } from '../../session/worlds/design/alien-worlds';
 import { ATLAS } from '../../guide/atlas';
 import { auroraWorlds } from '../../kinds/cosmos/aurora/planet-views';
 import { cameraQuaternionFromRows, facingRows } from '../../engine/render/camera/flight/orientation';

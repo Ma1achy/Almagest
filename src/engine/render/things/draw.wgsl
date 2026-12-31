@@ -99,6 +99,7 @@ struct ThingCorner {
   @location(4) @interpolate(perspective, centroid) fromEyeM: vec3f,
   @location(5) @interpolate(perspective, centroid) sky: f32,
   @location(6) @interpolate(perspective, centroid) share: f32,
+  @location(7) @interpolate(perspective, centroid) blade: vec2f,
 }
 
 struct Put { corner: Vertex, offsetM: vec3f, item: u32, grow: u32 }
@@ -109,6 +110,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   let own = standing(item, bitcast<f32>(seen.growBits));
   corner_sky = 1.0;
   corner_share = 1.0;
+  corner_blade = vec2f(0.0);
   let corner = KIND_pose(own.head, item.piece, v);
   let fromM = placedTurn(item, corner.p);
   return Put(corner, own.offsetM + own.centreM + own.swell * (fromM - own.centreM), seen.instanceIndex, seen.growBits);
@@ -128,6 +130,7 @@ fn putCorner(v: u32, shown: u32) -> Put {
   sent.fromEyeM = put.offsetM;
   sent.sky = corner_sky;
   sent.share = corner_share;
+  sent.blade = corner_blade;
   if (film_posed()) { sent.item.w = 1u; }
   return sent;
 }
@@ -159,6 +162,8 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
   pixelAcrossM = acrossM;
   pixelDownM = downM;
   let fp = max(length(acrossM), length(downM));
+  corner_span = max(length(dpdx(c.blade)), length(dpdy(c.blade)));
+  corner_blade = c.blade;
   corner_sky = c.sky;
   let m = KIND_matter(it, Hit(c.p, n, c.wear.xy, c.item.z, c.wear.z, c.wear.w), fp);
   let skin = matter_skin(m);

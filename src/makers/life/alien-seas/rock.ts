@@ -1,7 +1,8 @@
 import { madeRecord } from '../../../core/loading/maker-request';
 // source: cloud/alien-seas-2 alien/land.rs, dive/floor.rs
 import type { LaidCopy, LaidMaterial, LaidMesh, LaidScene, Vector3 } from '../../shared/laid/scene';
-import { type SeaPlace, type SeaView, isAllSea, seaSeen } from './places';
+import { reefBedM } from '../reef/places';
+import { type SeaPlace, type SeaView, isAllSea, isReef, seaSeen } from './places';
 import { put, reader, seasCore } from './core';
 
 const held = new WeakMap<object, SeaPlace>();
@@ -17,7 +18,7 @@ const onFloor = <T>(
 });
 
 export const seaHigh = (view: SeaView, xM: number, yM: number): number => (
-  isAllSea(view) ? -seaSeen(view).depth : onFloor(view, c => {
+  isReef(view) ? reefBedM(view, xM, yM) : isAllSea(view) ? -seaSeen(view).depth : onFloor(view, c => {
   const heightM = c.sea_high(xM, yM);
   if (Number.isNaN(heightM)) madeRecord(-2, 'sea high');
   return heightM;
@@ -33,6 +34,8 @@ export const seaTone = (
   slopeY: number,
   footprintM: number,
 ): [number, number, number] => {
+  // source: reef-life stuff.ts, coral sand at 610, 550 and 465 nm
+  if (isReef(view)) return [0.60, 0.54, 0.44];
   if (isAllSea(view)) return [0.24, 0.2, 0.135];
   return onFloor(view, c => {
      madeRecord(c.sea_tone(xM, yM, zM + seaSeen(view).under, slopeX, slopeY, footprintM), 'sea tone');
