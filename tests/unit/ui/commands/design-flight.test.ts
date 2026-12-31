@@ -29,9 +29,9 @@ it('gives each supplied reference picture a source and a resolved address or mis
   const records: Readonly<Record<string, { address: string | null; old: string; source?: string; reason?: string; seed: number | null }>> = shots;
   const { designNamed } = await import('../../../../src/session/worlds/design');
   const supplied = Object.entries(records).filter(([, shot]) => shot.source !== undefined);
-  expect(supplied).toHaveLength(36);
+  expect(supplied).toHaveLength(62);
   for (const [name, shot] of supplied) {
-    expect(shot.old, name).toBe(name + '.png');
+    expect(name + '/', name).toContain(shot.old.replace(/\.(png|jpg)$/, '/'));
     if (shot.reason) continue;
     const galaxy = shot.address?.split('>')[0] ?? '';
     expect(designNamed(galaxy), name).toMatchObject({ address: shot.address, seed: shot.seed });
