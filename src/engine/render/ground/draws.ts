@@ -88,8 +88,10 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
       const stones = rubble && soil.floats[start + ROCK_AT + ROCK_WORDS - 2]! > 0;
       const pixelM = texelM(soil.floats[start + SHELL_AT + 3]!, soil.words[start + TILE_AT + 1]!) / PIXELS_PER_TEXEL;
       const seen = rows.every((row, j) => !row || !(present >>> j & 1 || holds.has(j)) || largestFeatureM(row) < pixelM);
-      if (seen && holds.size && !solid && !batch.law && soil.floats[start + SCREE_AT]! < pixelM) {
-        const shape = need({ stage: 'distant' }), light = need({ stage: 'distant soil' });
+      // the law of a place says of every pixel what its soils can only say of a texel
+      const whole = batch.law && need({ stage: 'law', law: batch.law });
+      if (seen && holds.size && !solid && soil.floats[start + SCREE_AT]! < pixelM) {
+        const shape = need({ stage: 'distant' }), light = whole ?? need({ stage: 'distant soil' });
         if (shape && light) {
           draws.bare.add(shape);
           add(draws.geometry, shape, slot, vertices);
@@ -108,8 +110,6 @@ export function groundDraws<T>(soil: FlatRows, groups: readonly LitGround[], tri
         continue;
       }
       for (const pipeline of geometry) add(draws.geometry, pipeline!, slot, vertices);
-      // the law of a place says of every pixel what its soils can only say of a texel
-      const whole = batch.law && need({ stage: 'law', law: batch.law });
       for (const pipeline of whole ? [whole] : shading) add(draws.shading, pipeline!, slot, vertices);
     }
   }
