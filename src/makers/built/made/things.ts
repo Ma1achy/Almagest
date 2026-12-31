@@ -146,7 +146,10 @@ export const DYES: readonly (readonly number[])[] = [
   [0.08, 0.15, 0.21, 0.29, 0.38, 0.4, 0.35, 0.08], [0.035, 0.045, 0.055, 0.072, 0.11, 0.18, 0.2, 0.07],
   [0.80, 0.85, 0.86, 0.85, 0.80, 0.25, 0.15, 0.04], [0.07, 0.12, 0.155, 0.19, 0.25, 0.3, 0.3, 0.06],
 ];
-export const colour = (bands: Bands, sent: readonly number[]) => [...mean3(bands, um => along(KNOTS, sent, um)), 0] as [number, number, number, number];
+// source: rust/src/band.rs reads no light between 0.35 and 0.465 um; the edge of rutile white at 0.41 um, and paints and metals are even over it
+const EDGE_UM = 0.41, SEEN = [KNOTS[0]!, EDGE_UM, ...KNOTS.slice(1)];
+export const sentAt = (sent: readonly number[], um: number) => along(SEEN, [sent[0]!, sent[1]!, ...sent.slice(1)], um);
+export const colour = (bands: Bands, sent: readonly number[]) => [...mean3(bands, um => sentAt(sent, um)), 0] as [number, number, number, number];
 const each = <T>(n: number, f: (i: number) => [string, T][]): Record<string, T> =>
   Object.fromEntries(Array.from({ length: n }, (_, i) => f(i)).flat());
 
