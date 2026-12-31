@@ -4,7 +4,21 @@ ORIGINAL left, NEW right. NEW is always the engine's own page (`--page bare`), d
 
 ## Pairs
 
-None yet. No water view has finished a picture on this machine, so nothing here claims that one holds beside its original.
+### [sea-breeze](pairs/sea-breeze.jpg), 480x270 enlarged. **Not done. It does not hold beside the original.**
+
+Drawn by the page after 23 minutes and taken before it was finished: about half of the pixels had a ray of their own, the rest are filled in from their neighbours.
+
+Right: place, horizon, light from the left, dark near water, bright far water, whitecaps where waves break.
+
+Worse, largest first:
+
+1. Not finished. The checkered pixels and the dark dotted line at the horizon are rays still to come.
+2. The waves are blotches where the original has thin crests. At this size and at one ray no judgement of the waves is possible.
+3. Light and dark lie too far apart: the far water is as bright as the sky, the near water almost black.
+4. No clouds. The original has them, this place has none.
+5. No swell from afar.
+
+No other water view has finished a picture on this machine. `water-column`, `reef-garden-2m` and `basalt-shore` were asked for first: the first has no address that is found, the last no place on its world, and the reef has not been drawn yet.
 
 ## Runs that failed
 
@@ -15,23 +29,40 @@ Machine: 4 cores, 16 GB, nothing else running unless said.
 | spring-pool, untouched `pr/bones-2` (91ff9b6f) | 960x540 | 9 | 7.7 GB, killed by the system | checks ran beside it; my own fault |
 | spring-pool | 480x270 | 9 | 8.4 GB, crashed | building `Compose body space` with the clouds in it |
 | spring-pool | 240x135 | 7 | 10.4 GB, crashed | the same |
+| spring-pool, steam with a program of its own | 480x270 | 13, stopped by hand | 1.6 GB while building, then 0.6 GB | every program built. Then some 200 s a frame, and each frame brought only a few hundred of 2,729 pages of ground |
 | tidal-flat | 480x270 | 13 | 12.5 GB, killed | building the ground's drawing programs |
-| tidal-flat | 480x270 | 12 | 12.1 GB, stopped by hand | `Compose body space` without clouds was done after 211 s and 1.6 GB; then the ground's drawing programs at their first use |
-| tidal-flat, painted ground | 480x270 | 25, stopped at my limit | 0.8 GB | every program built after 7 minutes; the picture was asked for with `--settled`, which waits for all rounds of light. Asked for after one ray a pixel since |
-| water-column | 480x270 | 3, stopped by hand | 0.1 GB | nothing: its address `10/263/248/270/0>0/0/0/0/24222>C5` finds no galaxy in the catalogue of today, and the page stands at "Choose a galaxy in the catalogue" |
+| tidal-flat | 480x270 | 12 | 12.1 GB, stopped by hand | the same, at their first use |
+| tidal-flat, painted ground | 480x270 | 25, my limit | 0.8 GB | every program built after 7 minutes, then waiting for late pages |
+| water-column | 480x270 | 3, stopped by hand | 0.1 GB | nothing: its address `10/263/248/270/0>0/0/0/0/24222>C5` finds no galaxy in the catalogue of today |
+| sea-breeze, four runs | 480x270 | 9 to 14 | 1.3 GB | each showed a fault, see below |
 
-The air, clouds and water in one program, built by themselves in the same browser: 13.4 GB after 220 s and dead. Without clouds: 205 s, 1.5 GB.
+The air, clouds and water in one program, built by themselves in the same browser: 13.4 GB after 220 s and dead. Air, steam and water: 222 s, 1.6 GB.
 
-## Mended in the code, not yet seen in a picture
+**Pace on a processor.** The page asks for 256 pages of ground and sends 3 MB of light a frame. That is right at 60 frames a second and means half an hour here, where a frame takes one to four minutes. For the sea pictures both limits were raised in the copy that drew them (`MOST_ASKED`, `LENT_AT_ONCE` in `session/things/ground.ts`, `STAGE_BYTES` in `picture/matter-stage.gpu.ts`). It changes how fast a picture fills and nothing in it.
+
+## Found by looking, and mended
 
 | Fault | Before | Now |
 |---|---|---|
-| The eye looks through water as through glass | bed drawn straight under the ray | the ray bends at each wave and meets the bed where it goes |
+| The sea near the eye was missing | the marks on the water were drawn from the newest corners and named triangles that the light picture had not received yet. On a real chip this is a gap in the water for some frames at each change of detail | marks are drawn from the corners that stand in the light picture |
+| Black ragged lines along crests | a mirrored ray under the horizon met nothing | it meets the next wave, as in the original |
+| Blue specks in deep water seen from above | single grains and knots of the net of light | their mean |
 | Deep water too dark | divided twice by the index squared, 1.8 times | once, as the original |
 | Bubbles under breaking waves | carried over, drawn nowhere | light the water and hide the bed, by the original's sixteen steps |
-| Whitecaps | a grey mean between the corners of a tile | break on the crests of the waves drawn, tear and open behind them for six seconds; the cover each wind asks for is kept as the mean |
+| Whitecaps | a grey mean between the corners of a tile | break along the crests, tear, open behind them for six seconds, and are drawn out along a gale; cover against the share asked for: 1.04, 1.00, 0.80 times at 8, 16 and 28 m/s |
+| Light through the tops of waves | missing | the original's law |
+| The eye looks through water as through glass | bed drawn straight under the ray | the ray bends at each wave and meets the bed where it goes |
 | Banks and tidal flat | dry | wear a film of water |
-| Steam of a spring needed the program of a whole sky | cannot be built here | a program of its own, 15,253 lines unrolled beside 22,251 |
+| Sea before the basalt columns | a light air of 1 m/s | the wind that its recorded waves mean, some 3.5 m/s |
+| Steam of a spring needed the program of a whole sky | cannot be built here | a program of its own, 15,253 lines unrolled beside 22,251, with the same depths to the last digit on 60 rays |
+| Ground under a deep sea stayed coarse, and the sea on it | level 12 under four kilometres | as fine as the sea over it needs |
+
+## Still short
+
+- Short ripples lie in too regular rows. In the original they ride on the long waves; the shader keeps the 48 steepest waves and does not move them sideways.
+- No swell from afar in the open seas (the original has 0.8 m at 120 m, and 2 m at 190 m in the gale), and no clouds over them.
+- The light of steam has been checked by reading only; its depths are checked by numbers.
+- Rapids of rivers have no foam of their own yet.
 
 ## Views without all they need
 
