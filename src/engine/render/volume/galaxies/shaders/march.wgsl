@@ -115,12 +115,6 @@ fn galEnter(slot: u32) {
   gal_rays[slot].cloudCount = held;
 }
 
-// source: good-march dust-volume-march.wgsl b_self, mean of exp(-kx) over a step.
-fn galStepMean(x: vec3f) -> vec3f {
-  let small = vec3f(1.0) - 0.5 * x + x * x * 0.16666667;
-  return select((vec3f(1.0) - exp(-min(x, vec3f(60.0)))) / max(x, vec3f(1e-4)), small, x < vec3f(1e-3));
-}
-
 // source: e0d9805e3 march/light.wgsl dv_hit_light: the light table is the light round a cloud, its inside is in its own shade. A Gaussian cloud in an even field (Monte Carlo, albedo .67, g .54) sends out the mean of exp(-x) along a third of the depth through its centre.
 fn galScreenNext(slot: u32, part: ptr<function, VolumePart>) -> f32 {
   let extinction = volume_store[gal_rays[slot].colour + GALAXY_COLOUR_EXTINCTION].xyz;

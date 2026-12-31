@@ -13,7 +13,8 @@ import { channelsOf } from '../../picture/bands';
 import { nebulaWatts } from '../nebulae/points';
 import { gasAround } from '../nebulae/around';
 import type { FrontShape, GasGrid, Mapped } from '../nebulae/contract';
-import { makeFilled, makeFront, makeStir, nebulaObjects } from '../nebulae/make';
+import { makeFilledGas } from '../nebulae/filled/gas';
+import { makeFront, makeStir, nebulaObjects } from '../nebulae/make';
 import type { NebulaNear } from '../../../../makers/cosmos/galaxy/physics/nebular/gives';
 import type { Answer, UniverseAsked } from '../../../../universe/address/faces';
 import { read, type Moment } from '../../../../universe/time/clock';
@@ -193,7 +194,7 @@ export const interstellarJobs = {
       keep: 'interstellar-shell-gas-1',
       run: runShellGas,
     },
-    filled: { estimateMs: 4000, keep: 'interstellar-filled-1', run: makeFilled },
+    filled: { estimateMs: 60, keep: 'interstellar-filled-2', run: makeFilledGas },
     stir: { estimateMs: 700, keep: 'interstellar-stir-1', key: () => 'stir', run: makeStir },
   },
 } satisfies JobSource;

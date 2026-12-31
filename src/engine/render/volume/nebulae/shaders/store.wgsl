@@ -69,3 +69,8 @@ fn neb_begin(from_m: f32, to_m: f32, count: u32) -> NebPieces {
 fn neb_cdf(x: f32, width: f32) -> f32 { return 0.5 + 0.5 * erf(x / (1.414213562 * width)); }
 // source: the chord of a ball of even light, whose whole is one.
 fn neb_ball(near2: f32) -> f32 { return 2.0 * sqrt(max(0.0, 1.0 - near2)) / 4.18879020; }
+// source: good-march dust-volume-march.wgsl b_self, mean of exp(-kx) over a step.
+fn galStepMean(x: vec3f) -> vec3f {
+  let small = vec3f(1.0) - 0.5 * x + x * x * 0.16666667;
+  return select((vec3f(1.0) - exp(-min(x, vec3f(60.0)))) / max(x, vec3f(1e-4)), small, x < vec3f(1e-3));
+}
