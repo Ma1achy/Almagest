@@ -44,6 +44,7 @@ fn sunReaches(page: u32, uv: vec2f, wide: f32, sun: vec3f) -> f32 {
   let perM = length(along);
   if (perM < 1e-20) { return 1.0; }
   let baseM = pageAltitudeM(page, uv);
+  var clear = 1.0;
   for (var texels = 2.0; texels < 32.0; texels *= 2.0) {
     var there = page;
     var at = uv + along * (texels / perM);
@@ -53,9 +54,10 @@ fn sunReaches(page: u32, uv: vec2f, wide: f32, sun: vec3f) -> f32 {
       there = beside.page;
       at = clamp(beside.uv, vec2f(0.0), vec2f(RELIEF_CELLS));
     }
-    if (pageAltitudeM(there, at) - baseM > sun.z * texels / perM) { return 0.0; }
+    // source: OURS, ground known at four points alone says within a twentieth how much of it a sun reaches
+    clear = min(clear, smoothstep(-0.05, 0.05, sun.z - (pageAltitudeM(there, at) - baseM) * perM / texels));
   }
-  return 1.0;
+  return clear;
 }
 
 fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u32) -> SkySeen {
@@ -71,7 +73,6 @@ fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u3
     var uv = pagePlace.uv;
     var wide = 1.0;
     var highest = 0.0;
-    var seen = PageBeside(NO_ROW, uv, 1.0);
     var reach = 1.5;
     for (var k = 0u; k < SKY_STEPS; k++) {
       var at = uv + step * reach;
@@ -88,8 +89,17 @@ fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u3
       let rise = pageAltitudeM(there, at) - baseM - dot(across, across) / (2.0 * radiusM);
       let height = dot(normalize(vec3f(across, rise)), normal);
       if (height > highest) {
+        // source: Bavoil and Sainz 2008, each step of the horizon adds the ring of sky that it hides, and sends back what light falls on it
+        let share = (height * height - highest * highest) / 8.0;
         highest = height;
-        seen = PageBeside(there, at, span);
+        hidden += share;
+        if (lamps > 0u) {
+          let slope = slopeAt(there, at, span);
+          for (var star = 0u; star < lamps; star++) {
+            let faces = dot(slope, suns[star]);
+            if (faces > 0.0) { returned[star] += share * faces * sunReaches(there, at, span, suns[star]); }
+          }
+        }
       }
       reach *= 1.8;
       if (reach > SKY_WIDER) {
@@ -100,15 +110,6 @@ fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u3
         wide *= 2.0;
         reach *= 0.5;
       }
-    }
-    let share = highest * highest / 8.0;
-    hidden += share;
-    if (seen.page == NO_ROW || lamps == 0u) { continue; }
-    let slope = slopeAt(seen.page, seen.uv, seen.wider);
-    for (var star = 0u; star < lamps; star++) {
-      let sun = suns[star];
-      let faces = dot(slope, sun);
-      if (faces > 0.0) { returned[star] += share * faces * sunReaches(seen.page, seen.uv, seen.wider, sun); }
     }
   }
   return SkySeen(1.0 - hidden, returned);

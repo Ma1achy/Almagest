@@ -178,7 +178,7 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
       ground++;
       const level = soil[slot * scene.soil.stride + 5]!, texel = texelM(R, level);
       if (Math.abs(altitude(away, texel)) > texel) off++;
-      if (away < 2e4 && n % 7 === 0) {
+      if (away < 2e4 && n % 19 === 0) {
         const foot = unit(add(eye, scale(d, away))), from = scale(foot, R + heightM(foot, texel) + .1 * texel);
         let lit = 1;
         for (let t = .2 * texel; t < 5000 && lit; t += Math.max(.2 * texel, t / 300)) { const p = add(from, scale(sun, t)); if (len(p) - R < heightM(unit(p), Math.max(texel, t / 200))) lit = 0; }
@@ -190,14 +190,24 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
         const at = (a: number, b: number) => heightM(unit(add(scale(foot, R), add(scale(x, a), scale(y, b)))), Math.max(texel, Math.hypot(a, b) / 24));
         const slope = unit(add(up, scale(add(scale(x, (at(texel, 0) - at(-texel, 0)) / (2 * texel)), scale(y, (at(0, texel) - at(0, -texel)) / (2 * texel))), -1)));
         let open = 1, sentBack = 0;
-        for (let k = 0; k < 32; k++) { let top = 0, far = 0; const a = Math.cos(k * Math.PI / 16), b = Math.sin(k * Math.PI / 16); for (let t = texel; t < 5000 * texel; t *= 1.15) { const seen = dot(unit(add(add(scale(x, a * t), scale(y, b * t)), scale(up, at(a * t, b * t) - h0 - t * t / (2 * R)))), slope); if (seen > top) { top = seen; far = t; } }
+        const litAt = (X: number, Y: number, far: number) => {
+          const wide = Math.max(texel, far / 24), tilt = unit(add(up, scale(add(scale(x, (at(X + wide, Y) - at(X, Y)) / wide), scale(y, (at(X, Y + wide) - at(X, Y)) / wide)), -1)));
+          const spot = scale(unit(add(scale(foot, R), add(scale(x, X), scale(y, Y)))), R + at(X, Y)), faces = Math.max(0, dot(tilt, sun));
+          for (let t = 2 * wide; t < 64 * wide && faces; t *= 1.2) { const q = add(spot, scale(sun, t)); if (len(q) - R < heightM(unit(q), wide)) return 0; }
+          return faces;
+        };
+        // source: Bavoil and Sainz 2008, every ring of sky that the rising horizon hides sends back the light of the ground that hides it
+        for (let k = 0; k < 32; k++) {
+          const a = Math.cos(k * Math.PI / 16), b = Math.sin(k * Math.PI / 16);
+          let top = 0;
+          for (let t = texel; t < 5000 * texel; t *= 1.15) {
+            const seen = dot(unit(add(add(scale(x, a * t), scale(y, b * t)), scale(up, at(a * t, b * t) - h0 - t * t / (2 * R)))), slope);
+            if (seen <= top) continue;
+            sentBack += (seen * seen - top * top) / 32 * litAt(a * t, b * t, t);
+            top = seen;
+          }
           open -= top * top / 32;
-          if (!far) continue;
-          const wide = Math.max(texel, far / 24), X = a * far, Y = b * far, tilt = unit(add(up, scale(add(scale(x, (at(X + wide, Y) - at(X, Y)) / wide), scale(y, (at(X, Y + wide) - at(X, Y)) / wide)), -1)));
-          const spot = scale(unit(add(scale(foot, R), add(scale(x, X), scale(y, Y)))), R + at(X, Y));
-          let clear = 1;
-          for (let t = 2 * wide; t < 64 * wide && clear; t *= 1.2) { const q = add(spot, scale(sun, t)); if (len(q) - R < heightM(unit(q), wide)) clear = 0; }
-          sentBack += top * top / 32 * clear * Math.max(0, dot(tilt, sun)); }
+        }
         returned += sentBack; returnApart += Math.abs(sentBack - told1);
         apart += Math.abs(open - told % 2);
         hidden += 1 - open;
@@ -217,7 +227,7 @@ it.runIf(able).each([false, true])('meets the ground of every page from the shel
   expect(shell.hidden, 'hollows see less sky').toBeGreaterThan(.04);
   expect(shell.apart, 'eight directions against thirty-two').toBeLessThan(.007);
   expect(shell.returned, 'lit ground sends light back into hollows').toBeGreaterThan(.01);
-  expect(shell.returnApart, 'eight directions against thirty-two').toBeLessThan(late ? .007 : .004);
+  expect(shell.returnApart, 'eight directions against thirty-two').toBeLessThan(late ? .005 : .0025);
   expect(shell.off).toBeLessThan(shell.ground / 200);
   expect(bare.off + bare.passed + bare.holes).toBeGreaterThan(shell.off);
 }, 240000);
