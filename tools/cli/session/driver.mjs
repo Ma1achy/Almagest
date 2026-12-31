@@ -130,8 +130,8 @@ async function shotVisit(ask) {
   if (flags.on === 'twin') usage('The twin checks shot addresses. Use --on soft, chip or screen for a picture');
   const { shot: name, ...captureFlags } = flags;
   const setup = shotStart(shot);
-  const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true ? 'bare' : flags.page,
-    size: flags.size ?? setup.size, march: flags.march } };
+  const open = { name: 'open', args: [], flags: { ...setup, on: flags.on ?? 'soft', page: flags.page === true || flags.page === 'bare' ? 'bare?at=' + encodeURIComponent(shot.address) : flags.page,
+    size: flags.size ?? setup.size, march: flags.march, within: flags.within } };
   const visit = await start(open);
   try {
     await visit.run(shotFlight(shot, flags.within));
