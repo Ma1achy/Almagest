@@ -194,7 +194,7 @@ export const interstellarJobs = {
       keep: 'interstellar-shell-gas-2',
       run: runShellGas,
     },
-    filled: { estimateMs: 60, keep: 'interstellar-filled-2', run: makeFilledGas },
+    filled: { estimateMs: 400, keep: 'interstellar-filled-3', run: makeFilledGas },
     stir: { estimateMs: 700, keep: 'interstellar-stir-1', key: () => 'stir', run: makeStir },
   },
 } satisfies JobSource;

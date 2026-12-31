@@ -32,6 +32,8 @@ import { GALAXIES_KEPT, type MatterQueue } from './matters';
 const FILLED = [{ n: 256, m: 128, px: 120, count: 1 }, { n: 128, m: 64, px: 30, count: 1 }, { n: 64, m: 32, px: 3, count: 4 }] as const;
 const FRONTS = [{ n: 128, px: 60, count: 2 }, { n: 64, px: 3, count: 40 }] as const;
 const SHELLS = [{ n: 1, px: 3, count: 76 }] as const;
+// source: Storey & Hummer (1995) case B, H-alpha over H-beta at 10^4 K
+const HYDROGEN_ALPHA = 2.86;
 // source: a shell of a young remnant grows by a thousandth of its radius in about a year; the census moves with the date that is asked
 const LASTS: Moment = 10n * YEAR_STEPS;
 const FORMS_KEPT = 72;
@@ -120,7 +122,7 @@ export class GalaxyNebulae {
     };
     kept.held.set(name, held);
     if (isBall(nebula)) {
-      const wish: FilledAsk = { seed, n, m: FILLED.find(filled => filled.n === n)!.m };
+      const wish: FilledAsk = { seed, oxygenOverHBeta: nebula.oIii5007ErgPerS! * HYDROGEN_ALPHA / Math.max(nebula.hAlphaErgPerS ?? 0, 1), n, m: FILLED.find(filled => filled.n === n)!.m };
       return this.ask<FilledGas>(kept, `${name}/${n}`, 'filled', wish, shows, filled => take({ filled }));
     }
     const wish: NebulaFrontAsk = { ...this.place(address, kept), nebula: name, side: n };
