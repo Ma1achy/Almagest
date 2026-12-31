@@ -2,6 +2,17 @@
 
 ORIGINAL left, NEW right. NEW is always the engine's own page (`--page bare`), drawn by a processor (SwiftShader). Code: `cloud/look-water`.
 
+## The four points on sea-breeze
+
+The pair below is older than these changes. A new page picture is being drawn; until it is here, none of them has been seen on the page.
+
+1. **Too much white: changed.** The original lays a pixel on the water as a strip, its width over the cosine and at most forty times as long, takes several samples along it, and mirrors with three slopes for what is finer. Now each wave is filtered by how it crosses that strip and goes into the roughness, the mirror uses the three slopes, and the search for the surface no longer leaps to another wave.
+2. **Dark dotted lines: changed.** They were gaps between water tiles of different sizes. Each open edge has a hem now. The dashes at the horizon should have the same cause; that is not proven.
+3. **Colder, more violet blue: open.** `src/core/physics/light/colour/crossing.ts` is not on `pr/bones-2` at 7155e2481 nor on any `cloud/look-*` branch. It has to be pushed first.
+4. **No clouds: not late, there are none.** The `sea-*` places have no cloud record. With one they need the big program of a whole sky, which this machine cannot build.
+
+Questions: is there an address for `water-column` in today's catalogue? Does the session of the ground know why the near columns of `column-coast` are missing?
+
 ## Pairs
 
 ### [sea-breeze](pairs/sea-breeze.jpg), 480x270 enlarged. **Not done. It does not hold beside the original yet.**
