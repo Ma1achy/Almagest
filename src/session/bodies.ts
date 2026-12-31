@@ -26,7 +26,7 @@ import { Setbacks } from '../engine/run/jobs/setbacks';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
 import { FlatGround, pageRequest, root, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
 
-interface PatchCell extends Cell { patch: GroundPatch; frame: Frame; ground: FlatGround; view: GroundView }
+interface PatchCell extends Cell { patch: GroundPatch; readonly tile: GroundPatch['name']; readonly radiusM: number; frame: Frame; ground: FlatGround; view: GroundView }
 
 // source: tools/perf/filling.test.ts: a horizon of 2,000 patches takes six makers a second; what is made for later has left the table again
 const GROUND_S = 5;
@@ -156,7 +156,7 @@ export class FlatBodies {
           const { face, level, i, j } = patch.name;
           const key = place && placeKey({ ...place, ground: patch.name });
           return { standing: () => ({ is: patch.slot >= 0 ? 'ready' : level ? 'coarse' : 'missing', frame: own, position: ground.middle(patch) }),
-            patch, ground, frame: own, view, address: [address, face, level, i, j].join('/'), pictureKey: key,
+            patch, tile: patch.name, radiusM, ground, frame: own, view, address: [address, face, level, i, j].join('/'), pictureKey: key,
             ...key && { picturePage: () => !planet?.giant && !patches ? ground.page(patch) : undefined } };
         });
       },
@@ -169,6 +169,7 @@ export class FlatBodies {
           this.levels[patch.name.level] = (this.levels[patch.name.level] ?? 0) + 1;
           return;
         }
+        if (patch.drowned) return;
         this.late++;
         if (!patch.name.level) this.unmade++;
         return [address];

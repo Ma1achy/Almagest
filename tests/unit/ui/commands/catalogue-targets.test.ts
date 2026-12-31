@@ -76,7 +76,7 @@ it('reads galaxy, star, body, ground, region, settlement, building, nebula, clus
   });
   await expect(flightTarget(take, universe, { address: star + '>X', moment })).resolves.toMatchObject({ ok: false, error: { what: 'body X at this date' } });
   await expect(flightTarget(take, universe, { address: galaxy + '>0/3/0/0/37>planetary-nebula', moment })).resolves.toMatchObject({
-    ok: false, error: { what: 'planetary-nebula' },
+    ok: false, error: { what: 'nebula at this date' },
   });
   expect(catalogueAddress('10//448/247/0').ok).toBe(false);
   expect(placeParts(galaxy + '>11//0/0/39').ok).toBe(false);

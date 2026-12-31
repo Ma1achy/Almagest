@@ -1,6 +1,7 @@
 // source: cloud/living-places adea8756b, photoreal/tools/objects/living-ground/place.ts
 // Where things grow. Every place answers from the maps and a seed alone: candidates on a jittered lattice, the fitter and larger one keeps the ground, small ones live in what is left.
-import { GOLD, Rand, TAU, UNIT, type Vector3, basis, cross, dot, hash4, mix, noise, sat, smooth, unit, Mesh, Scene, type Affine, along } from '../growth/kit';
+import { Rand, TAU, UNIT, type Vector3, hash4, mix, noise, sat, smooth, unit, Mesh, Scene, type Affine, along } from '../growth/kit';
+import { ledger } from '../../../../core/memory/ledger';
 import { stand } from '../forest/index';
 import { type Place, type Skel, type Species, growing } from '../growth/grow';
 import { atOnce } from '../../../cosmos/galaxy/slices';
@@ -69,9 +70,10 @@ export function wood(
   for (const [bi, b] of (o.bushes ?? []).entries()) { const S = BUSHES[b] ?? SPECIES[b]!, d = S.R * 2.6; for (let j = Math.floor(y0 / d); j < y1 / d; j++) for (let i = Math.floor(x0 / d); i < x1 / d; i++) { const x = (i + u01(i, j, 61 + bi, seed)) * d, y = (j + u01(i, j, 71 + bi, seed)) * d, p = site.at(x, y), D = dens(x, y, p); let light = 1; near(x, y, t => { if (Math.hypot(t.x - x, t.y - y) < t.R * 0.9) light *= 0.6; }); const edge = Math.exp(-(((D - 0.35) / 0.25) ** 2)); if (site.water !== undefined && p.z < site.water + 0.2) continue; if (u01(i, j, 81 + bi, seed) > suits(S, p) * mix(light, 0.35 + 0.65 * light, S.niche.shade) * (0.18 + 0.75 * edge) * smooth(-0.1, 0.5, noise(x / 14, y / 14, bi * 7, seed)) * 1.6 * (o.bushy ?? 1)) continue; const age = 0.3 + 0.8 * u01(i, j, 91 + bi, seed); out.push({ x, y, z: p.z, S, age, crowd: 0, side: [0, 0, 0], lean: 0, T: p.T, wet: p.wet, yaw: u01(i, j, 95 + bi, seed) * TAU, id: hash4(i, j, 99 + bi, seed), R: S.R * age ** 0.7, bush: true }); } }
   return out;
 }
-const memo = new Map<string, Skel>();
+// source: measured in a rainforest arrival, some 200 bytes for each node of a skeleton
+const memo = ledger.map<string, Skel>('skeletons of trees', K => 200 * K.P.length);
 export const grown = (S: Species, E: Place): Skel => atOnce(growingKept(S, E));
-export function* growingKept(S: Species, E: Place): Generator<undefined, Skel> { const k = S.name + JSON.stringify(E); let K = memo.get(k); if (!K) { K = yield* keeping('skel2' + spell(S) + spell(E), function* () { const G = yield* growing(S, E); return { ...G, n: G.n } as Skel;   }); if (memo.size > 700) memo.clear(); memo.set(k, K); } return K; }
+export function* growingKept(S: Species, E: Place): Generator<undefined, Skel> { const k = S.name + JSON.stringify(E); let K = memo.get(k); if (!K) { K = yield* keeping('skel2' + spell(S) + spell(E), function* () { const G = yield* growing(S, E); return { ...G, n: G.n } as Skel;   }); memo.set(k, K); } return K; }
 export interface Draw {
   eye: Vector3;
   near?: [Metres, Metres, Metres, Metres?];
@@ -143,4 +145,3 @@ export function log(sc: Scene, site: Site, S: Species, x: number, y: number, a: 
   if (shelves) for (let i = 0; i < 9; i++) if (R.u() < 0.75) { const t = 0.88 * (R.u() - 0.5), sd = i % 2 ? 1 : -1, px = x + Math.cos(a) * L * t, py = y + Math.sin(a) * L * t, rr = r * (1 - 0.3 * (t + 0.5)), e = 0.15 + 0.55 * R.u(), n0 = unit([-Math.sin(a) * sd * Math.cos(e), Math.cos(a) * sd * Math.cos(e), Math.sin(e)]), yv: Vector3 = [Math.sin(a) * sd, -Math.cos(a) * sd, 0], c: Vector3 = [px, py, site.at(px, py).z + r * 0.62]; sc.put(plant(sc, 'bracket', i % 4), [Math.cos(a) * sd, yv[0], 0, c[0] + n0[0] * rr * 0.95, Math.sin(a) * sd, yv[1], 0, c[1] + n0[1] * rr * 0.95, 0, 0, 1, c[2] + n0[2] * rr * 0.95].map((v, q) => q % 4 === 3 ? v : v * 1.1)); }
   for (let i = 0; i < 7; i++) { const t = 0.9 * (R.u() - 0.5), px = x + Math.cos(a) * L * t, py = y + Math.sin(a) * L * t; sc.put(plant(sc, i % 2 ? 'feather-moss' : 'moss', i % 4), along([0, 0, 1], [Math.cos(a + i), Math.sin(a + i), 0], [px, py, site.at(px, py).z + r * 0.62 + r * (1 - 0.3 * (t + 0.5)) * 0.98], Math.min(1, r * 5))); } }
 export const thick = (site: Site, x: number, y: number, p: Spot, fp = 1): number => stand(site.cover * (site.land?.(x, y) ?? 1) * smooth(0.02, 0.2, p.soil) * (site.water !== undefined ? smooth(-0.35, 0.15, p.z - site.water) : 1), x, y, Math.hypot(p.gx, p.gy), site.seed + 40, fp);
-export { GOLD, basis, cross, dot };

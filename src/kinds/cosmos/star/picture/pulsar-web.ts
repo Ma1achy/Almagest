@@ -1,7 +1,7 @@
 import { lightSpeedMS, parsecM } from '../../../../core/physics/constants';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
-import { lineShare, type Lines } from '../../../../core/physics/light/emission/lines';
-import { CONE_PARTS, coneSamples, EYE_BANDS, NATIVE_CURVES } from '../../../../core/physics/light/filters/cones';
+import type { Lines } from '../../../../core/physics/light/emission/lines';
+import { linesSeen } from '../../../../core/physics/light/emission/seen-lines';
 import { W_M2_HZ_PER_NMGY } from '../../../../core/physics/light/planck';
 import { bellDraw, draw } from '../../../../core/random/chain';
 import { netShape } from '../../../../engine/render/nebulae/net/channels';
@@ -18,14 +18,12 @@ const CRAB_SPIN_POWER_W = 4.5e31;
 const WHOLE_FILL_UNIT = 1.279;
 const WHOLE_RING = 0.0309;
 const WHOLE_SKIN = 0.0533;
-const WAVELENGTH_BAND_WIDTH_RATIO = 0.14;
 const GOLDEN_ANGLE = 2.399963229728653;
 
 // source: src/engine/render/nebulae/net/channels.ts low-ionisation ([N II], H-alpha, [S II]) and high-ionisation ([O III]) lines
 const LOW_ION_LINES: Lines = [[0.6583, 0.35], [0.6548, 0.12], [0.6563, 0.28], [0.6716, 0.12], [0.6731, 0.13]];
 const HIGH_ION_LINES: Lines = [[0.5007, 0.749], [0.4959, 0.251]];
 
-const EYE_CONE_REF = [0, 1, 2].map(c => coneSamples(c, CONE_PARTS));
 
 export const PULSAR_WEB_ROWS = 10;
 
@@ -129,68 +127,6 @@ export function pulsarWebSeedBuffer(trait: PulsarWebTrait): PulsarWebSeedBuffer 
   };
 }
 
-function isEyeConeBands(bands: Bands): boolean {
-  for (let c = 0; c < 3; c++) {
-    const samples = bands.channels[c]!;
-    const ref = EYE_CONE_REF[c]!;
-    if (samples.length !== ref.length) return false;
-    for (let i = 0; i < ref.length; i++) {
-      if (Math.abs(samples[i]![0] - ref[i]![0]) > 5e-4 || Math.abs(samples[i]![1] - ref[i]![1]) > 5e-4) return false;
-    }
-  }
-  return true;
-}
-
-function coneCurveAt(channel: number, um: number): number {
-  const curve = NATIVE_CURVES[EYE_BANDS[channel]!]!;
-  if (um < curve.um[0]! || um > curve.um[curve.um.length - 1]!) return 0;
-  const pos = (um - curve.um[0]!) / (curve.um[1]! - curve.um[0]!);
-  const idx = Math.min(curve.t.length - 2, Math.max(0, Math.floor(pos)));
-  const frac = pos - idx;
-  const tVal = curve.t[idx]! * (1 - frac) + curve.t[idx + 1]! * frac;
-  return tVal / curve.lnNorm;
-}
-
-function lineSurfaceBrightnessNmgy(
-  bands: Bands,
-  lines: Lines,
-  powerW: number,
-  areaM2: number,
-  useConeCurves: boolean,
-): [number, number, number] {
-  const fluxWm2Sr = powerW / areaM2;
-  const z1 = 1 + bands.z;
-  if (useConeCurves) {
-    const out: [number, number, number] = [0, 0, 0];
-    for (let c = 0; c < 3; c++) {
-      let sum = 0;
-      for (const [restUm, share] of lines) {
-        const obsUm = restUm * z1;
-        const obsNu = lightSpeedMS / (obsUm * 1e-6);
-        sum += share * (fluxWm2Sr / obsNu) * coneCurveAt(c, obsUm) / (W_M2_HZ_PER_NMGY * z1 * z1);
-      }
-      out[c] = sum;
-    }
-    return out;
-  }
-  const shareVec = lineShare(bands, lines);
-  const out: [number, number, number] = [0, 0, 0];
-  for (let c = 0; c < 3; c++) {
-    if (shareVec[c]! < 1e-6) continue;
-    let meanUm = 0;
-    let totalW = 0;
-    for (const [um, w] of bands.channels[c]!) {
-      meanUm += um * w;
-      totalW += w;
-    }
-    meanUm /= Math.max(totalW, 1e-30);
-    const widthRatio = bands.widths?.[c] ?? WAVELENGTH_BAND_WIDTH_RATIO;
-    const dNu = (lightSpeedMS / (meanUm * 1e-6)) * widthRatio;
-    out[c] = (shareVec[c]! * fluxWm2Sr) / (dNu * W_M2_HZ_PER_NMGY * z1 * z1 * z1);
-  }
-  return out;
-}
-
 // source: exact integral of (maxUm/um)^slope d(ln um) over [u0, u1]
 function powerLawNorm(slope: number, maxUm: number, u0: number, u1: number): number {
   if (Math.abs(slope) < 1e-6) return Math.log(u1 / u0);
@@ -237,10 +173,9 @@ export function pulsarWebLineBrightnessNmgy(
   const windScale = Math.min(20, Math.max(0.05, trait.spinPowerW / CRAB_SPIN_POWER_W));
   const radiusM = trait.radiusPc * parsecM;
   const areaM2 = 4 * Math.PI * radiusM * radiusM;
-  const useCones = isEyeConeBands(bands);
   const linePowerW = CRAB_TOTAL_VISIBLE_ERG_S * CRAB_LINE_SHARE * windScale * share * 1e-7;
-  const lowRaw = lineSurfaceBrightnessNmgy(bands, LOW_ION_LINES, linePowerW, areaM2, useCones);
-  const highRaw = lineSurfaceBrightnessNmgy(bands, HIGH_ION_LINES, linePowerW, areaM2, useCones);
+  const lowRaw = linesSeen(bands, LOW_ION_LINES, linePowerW / areaM2);
+  const highRaw = linesSeen(bands, HIGH_ION_LINES, linePowerW / areaM2);
   return {
     low: [lowRaw[0] * invShift, lowRaw[1] * invShift, lowRaw[2] * invShift],
     high: [highRaw[0] * invShift, highRaw[1] * invShift, highRaw[2] * invShift],

@@ -45,6 +45,7 @@ function waiting(selection: BareSelection, { reading }: BareAnswer) {
     ],
     failing: work?.retries ?? [],
     overBudget: reading.over,
+    leftOut: reading.leftOut ?? 0,
     globesWaiting: selection.ground?.waiting ?? false,
     queue: work?.status(),
     standing: standing(selection),

@@ -14,6 +14,8 @@ import type { Stand } from '../../../makers/land/planet-sites/standing';
 import type { PageJob, pageOf } from './land/page/work';
 import type { Land } from '../../../makers/land/planet-sites/land/ground/relief';
 import { inWorker } from '../../../makers/land/planet-sites/made';
+import type { ShoreJob } from './land/page/shore';
+import type { ShoreMap } from '../../../makers/land/waters/shore/solve';
 import type { LifeJob } from './living/jobs';
 import type { Planet } from '../../../makers/land/planet-sites/living/record';
 import type { Globe } from '../../../makers/land/planet-sites/living/globe';
@@ -71,6 +73,8 @@ export const planetPlan = { id: 'planet', jobs: {
   sheet: { estimateMs: 1500, keep: 'sheet-1', alone: water, remember: true },
   light: { estimateMs: 75, alone: water },
   river: { estimateMs: 1000 },
+  // source: seed 1 A3 in Node on a loaded Mac, 1.3 s for the ground of a square of 400 m and its waves.
+  shore: { estimateMs: 1300, keep: 'shore-1', alone: water, remember: true },
   ground: { estimateMs: 1000, keep: 'ground-1', openingMs, alone: regionOwner, remember: true },
   marks: { estimateMs: 1000, keep: 'marks-1', openingMs, alone: regionOwner, remember: true },
   stand: { estimateMs: 1000, openingMs, alone: regionOwner },
@@ -120,6 +124,11 @@ export function askLife<T>(jobs: Jobs, job: LifeAsk, reason: Reason, signal?: Ab
 export function groundPage(jobs: Jobs, job: PageJob, reason: Reason, signal?: AbortSignal, errorPx?: () => number) {
   if (job.district) return jobs.request<Answer<ReturnType<typeof pageOf>>>(planetPlan, 'district', job, reason, signal, errorPx);
   return jobs.request<ReturnType<typeof pageOf>>(planetPlan, job.relief ? 'relief' : job.preview ? 'preview' : job.side ? 'patch' : inWorker(job.land) ? 'deep' : 'page', job, reason, signal, errorPx).then(succeeded);
+}
+
+export function askShore(jobs: Jobs, job: ShoreJob): Promise<ShoreMap> {
+  tellMap(jobs, mapNote(job.land, job.radiusM));
+  return jobs.request(planetPlan, 'shore', job, 'standing');
 }
 
 export function stands(job: StandJob): Promise<Stand[]> {

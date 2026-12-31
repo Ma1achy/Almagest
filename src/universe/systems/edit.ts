@@ -1,6 +1,6 @@
 import { solarLuminosityW } from '../../core/physics/constants';
 import * as det from '../../core/math/det';
-import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, bodyOf, pairOf, periodOf, massOf, starsUnder, luminosity, type Body, type StarSystem } from './record';
+import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, bodyOf, pairOf, periodOf, starsUnder, luminosity, type Body, type StarSystem } from './record';
 import { balance, dwarf } from './bodies';
 import { bodyAlbedo } from './air/albedo';
 import { DISCS, settleHole } from './stars/hole';
@@ -184,4 +184,3 @@ export function readEdits(x: unknown): Edits {
 }
 /** Days a body needs to come round: for the lists. */
 export const yearOf = (s: StarSystem, id: string) => periodOf(s, id) / DAY;
-export const weight = massOf;

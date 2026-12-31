@@ -17,14 +17,17 @@ fn herb_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let foot = select(0.0, 0.7, flower) * row.high;
     let top = row.high * select(0.62 + 0.05 * f32(k), 0.98, flower);
     let p = array<vec3f, 3>(out * 0.25 * row.across - side * w + vec3f(0.0, 0.0, foot), out * 0.3 * row.across + side * w + vec3f(0.0, 0.0, foot), out * 0.5 * row.across + vec3f(0.0, 0.0, top))[v % 3u];
-    return Vertex(one.at + turned(p * size, one.turn), turned(normalize(out + vec3f(0.0, 0.0, 0.6)), one.turn), vec2f(0.0, 0.5), select(0u, row.flower, flower), clamp(select(0.4 + p.z / max(row.high, 0.01), 0.8, row.high < 0.0), 0.0, 1.0), own);
+    return Vertex(herb_blown(one.at, turned(p * size, one.turn), row.high * size), turned(normalize(out + vec3f(0.0, 0.0, 0.6)), one.turn), vec2f(0.0, 0.5), select(0u, row.flower, flower), clamp(select(0.4 + p.z / max(row.high, 0.01), 0.8, row.high < 0.0), 0.0, 1.0), own);
   }
   let g = flora_bunch(it.made, one.form & 255u, v);
   corner_blade = g.blade;
-  return Vertex(one.at + turned(g.p * size, one.turn), turned(g.n, one.turn), vec2f(g.four.z, g.four.y), u32(g.four.x * 255.0 + 0.5), g.four.w, own);
+  return Vertex(herb_blown(one.at, turned(g.p * size, one.turn), row.high * size), turned(g.n, one.turn), vec2f(g.four.z, g.four.y), u32(g.four.x * 255.0 + 0.5), g.four.w, own);
 }
 
+fn herb_blown(rootM: vec3f, p: vec3f, highM: f32) -> vec3f { return rootM + herb_swayed(p, rootM, highM); }
+
 fn herb_matter(it: Head, h: Hit, fp: f32) -> Matter {
+  under_leaves = true;
   let row = herb_read(it.row);
   let n = normalize(h.n);
   let bare = array<u32, 4>(row.a, row.b, row.c, row.d)[min(h.part, 3u)];

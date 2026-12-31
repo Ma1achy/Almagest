@@ -3,6 +3,8 @@ import { TEXEL_PX, WHOLE_AT } from '../../../../../engine/run/level/texels';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 
 export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number }
+// source: ESTIMATE, the least share of its face that ground seen aslant shows, a ridge standing up in it
+export const ASLANT = .05;
 const UNSEEN = 0.075, MARGIN = 1.15;
 
 export interface Patch { mid: Vector3; reach: number; low: number; high: number }

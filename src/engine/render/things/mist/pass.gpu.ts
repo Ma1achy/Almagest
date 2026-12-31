@@ -9,6 +9,7 @@ import type { SurfaceHitEncodeStep } from '../../picture/screen.gpu';
 import { planRowDispatches, UNIFORM_ALIGN_BYTES, WORKGROUP_2D } from '../../picture/work-bounds';
 import shaft from '../../matter/surface/shaft.wgsl?raw';
 import sunlight from '../../matter/surface/sunlight.wgsl?raw';
+import surroundings from '../../matter/light/surroundings.wgsl?raw';
 import phase from '../../shaders/phase.wgsl?raw';
 import surfaceHit from '../../shaders/surface-hit.wgsl?raw';
 import type { StandingShade } from '../shade/binding.gpu';
@@ -16,7 +17,7 @@ import shade from '../shade/sample.wgsl?raw';
 import march from './march.wgsl?raw';
 import { MIST_FLOATS } from './rows';
 
-export const mistCode = reachableShader([phase, sunlight, shaft, surfaceHit, shade, march].join('\n'));
+export const mistCode = reachableShader([phase, sunlight, shaft, surfaceHit, surroundings, shade, march].join('\n'));
 const VIEW_BYTES = 96;
 // source: OURS, 24 looks of five taps in one pixel, a quarter of a ground pixel's work
 const PIXELS_PER_DISPATCH = 131_072;

@@ -1,6 +1,6 @@
 import { type Bed, type Region, clamp, cover, fractalNoise2D, noise2D, smooth, spread } from '../region.ts';
 import { relief } from '../relief.ts';
-import { type Path, along, migrate, lazy } from './meander.ts';
+import { type Path, along } from './meander.ts';
 
 export interface Layer { thick: number; hard: number; steep: number; rgb: [number, number, number] }
 export const stack = (l: Layer[], base = 0): Bed[] => { let z = base; return l.map(q => ({ top: z += q.thick, hard: q.hard, rgb: q.rgb })); };
@@ -20,4 +20,3 @@ export function canyon(r: Region, q: CanyonIn): void {
     if (dist[i]! < q.W * 0.62) { const u = dist[i]! / (q.W / 2), l = level(at[i]!); r.rock[i] = Math.min(h, l - 6 * Math.max(0, 1 - u * u) + (u > 1 ? (u - 1) * 6 : 0)); r.water[i] = l - 1; const k = Math.min(q.river.n - 2, at[i]! | 0), ax = q.river.x[k + 1]! - q.river.x[k]!, ay = q.river.y[k + 1]! - q.river.y[k]!, m = Math.hypot(ax, ay) || 1; r.vx[i] = ax / m * 2; r.vy[i] = ay / m * 2; r.silt[i] = 0.12; sand[i] = 1; } else sand[i] = smooth(q.W * 1.6, q.W * 0.7, dist[i]!) * smooth(0.5, 0.2, s) * 0.9; void fractalNoise2D; }
   spread(r, 3);
 }
-export { lazy, migrate };

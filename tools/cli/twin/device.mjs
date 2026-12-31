@@ -25,7 +25,7 @@ export function keepingDevice(vendor = 'twin') {
       finish: () => list,
     };
   }
-  const limits = { maxTextureDimension2D: 8192, maxBufferSize: 256 << 20, maxStorageBufferBindingSize: 128 << 20 };
+  const limits = { maxTextureDimension2D: 8192, maxBufferSize: 256 << 20, maxStorageBufferBindingSize: 128 << 20, minUniformBufferOffsetAlignment: 256 };
   const features = new Set();
   const device = {
     lost: new Promise(() => {}), features, limits, addEventListener() {}, removeEventListener() {}, destroy() {},

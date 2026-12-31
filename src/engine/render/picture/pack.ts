@@ -1013,7 +1013,6 @@ export interface SpaceRuns {
   readonly runs: number;
 }
 
-/** `all`: one ray for each block; `next`: another one in each block; `missing`: one in the blocks that hold none. */
 export const LIVE_RAYS = ['all', 'next', 'missing'] as const;
 export type LiveRays = typeof LIVE_RAYS[number];
 
@@ -1062,7 +1061,6 @@ export function composeUniformWords(
   return words;
 }
 
-/** Left, top, right and bottom, the last two outside. */
 export type PixelRect = readonly [number, number, number, number];
 export const RENEW_RECTS = 8;
 

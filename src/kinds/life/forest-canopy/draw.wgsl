@@ -63,7 +63,7 @@ fn far_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let thin = 1.0 - 0.29 * clamp(log2(200.0 / count) / 2.32, 0.0, 1.3);
   let side = sqrt(thin * area / count) * far_stays(f32(number), own, share) * clamp(count - f32(number), 0.0, 1.0);
   let p = spray.at * one.size + side * (x * q.x + y * q.y + z * q.z);
-  return Vertex(one.at + vec3f(c * p.x - s * p.y, s * p.x + c * p.y, p.z), vec3f(c * x.x - s * x.y, s * x.x + c * x.y, x.z), vec2f(0.5), leaf, spray.deep, 0.6 * spray.tone + 0.25);
+  return Vertex(one.at + far_leaned(vec3f(c * p.x - s * p.y, s * p.x + c * p.y, p.z), one.at, one.tall, 2.0 * body[3] * one.size), vec3f(c * x.x - s * x.y, s * x.x + c * x.y, x.z), vec2f(0.5), leaf, spray.deep, 0.6 * spray.tone + 0.25);
 }
 
 fn far_wood_matter(it: Head, h: Hit, fp: f32) -> Matter {

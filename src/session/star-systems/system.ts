@@ -43,7 +43,6 @@ import type { ClusterNebulaAnchor, GalaxyStructureContext } from '../../makers/c
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import type { ObsState } from '../../makers/cosmos/galaxy/obs';
 import { deadBeside, held, lightOf, starOf, type HeldStar } from '../galaxy/star';
-export { type HeldStar } from '../galaxy/star';
 import { sceneOfDesign, type Design } from '../worlds/design';
 import { bentScene, readBent } from '../../engine/render/light/lens/view/places';
 import type { Bent } from '../../engine/simulate/light/lens/scene';

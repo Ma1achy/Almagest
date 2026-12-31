@@ -1,4 +1,5 @@
 import { substance } from '../../../core/physics/matter/substances/index';
+import feature from './feature.wgsl?raw';
 import unresolved from './unresolved.wgsl?raw';
 import { withoutBlocks } from '../gpu/wgsl-modules';
 import { reachableShader } from './surface/reachable';
@@ -343,6 +344,7 @@ ${extras ? lightWrapper(true) : surfaceLightWgsl(false, true)}
 ${surroundings}
 ${contactFarWgsl()}
 ${coat}
+${feature}
 ${unresolved}
 ${farMatterBody}`;
   }
@@ -408,7 +410,7 @@ fn mat_at(row: u32, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
   return mat_aged(r, mat_young(r, p, n, fp, cause), p, fp, cause);
 }
 ${contactNearWgsl(mixed, hasGrainContact)}
-${options.unresolved ? hasGrainContact ? unresolved : unresolved.replace('grainRank = -1.0; grainGap = 1.0; grainSizeM = 0.0; ', '') : ''}
+${options.unresolved ? feature + '\n' : ''}${options.unresolved ? hasGrainContact ? unresolved : unresolved.replace('grainRank = -1.0; grainGap = 1.0; grainSizeM = 0.0; ', '') : ''}
 ${lightWrapper(extras, hasThin)}
 ${surroundings}
 ${reliefNearWgsl(extras || mixed, hasGrains, hasBrushed)}

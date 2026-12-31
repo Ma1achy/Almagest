@@ -4,7 +4,7 @@ import { moment, read, seconds, steps, type Moment } from '../../universe/time/c
 import { atTime, axes, type Elements, type State } from '../../core/physics/orbits/conic';
 import { System } from '../worlds/system';
 import { easeSlope, thrustAt, warpAt, type Thrust, type Warp } from './powered';
-import { add, clamp, cross, dot, ease, len, qdot, qunit, scale, sub, unit, type Quat, type Vector3 } from '../../core/math/vec';
+import { add, clamp, cross, ease, len, qdot, qunit, scale, sub, type Quat, type Vector3 } from '../../core/math/vec';
 
 type Metres = number;
 type MetresPerS = number;
@@ -199,4 +199,3 @@ export const momentAt = (j: Pick<Journey, 'start' | 'worlds'>, t: number) => {
   if (!start.ok || j.worlds === 'held') return start;
   return succeeded(moment(start.value + steps(t)));
 };
-export const closing = (s: State) => dot(s.v, unit(s.r));

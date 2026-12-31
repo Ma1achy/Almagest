@@ -1,6 +1,5 @@
 use super::*;
 
-/// The top of the ice of a column and how much of it is kept, between a veil and the lid of a storm.
 // source: OURS, a column holds one sheet of ice: where the anvil of a low storm lies far under the veil, each thins out before the other begins, and no sheet hangs between them
 fn one_sheet(veil: f32, lid: f32, over: f32) -> (f32, f32) {
     let apart = smooth(0.6, 2.0, (veil - lid).abs());

@@ -391,7 +391,7 @@ export class FlatHost implements Host<FlatFrame> {
       else if (this.picture.hasSurfaceHitEncoders && this.prepared) {
         const target = this.screen.beginSurfaceHits(width, height);
         if (target.ok) {
-          const hitSent = this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder });
+          const hitSent = this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder, volumes: this.screen.volumeRows });
           if (hitSent.ok) { this.occluders = target.value; this.laid = this.picture.waiting ? undefined : { by: this.screen, key, target: target.value }; }
           else {
             const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;

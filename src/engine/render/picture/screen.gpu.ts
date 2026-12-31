@@ -105,6 +105,7 @@ export interface GpuSurfaceHitTarget {
 export interface SurfaceHitEncodeStep {
   readonly target: GpuSurfaceHitTarget;
   readonly encoder: GPUCommandEncoder;
+  readonly volumes?: { readonly buffer: GPUBuffer; first(key: string): number };
 }
 
 export type GpuVolumeShaderPart = BodyShaderPart;
@@ -341,7 +342,6 @@ interface ScheduledFrame {
   readonly renew?: readonly PixelRect[];
   readonly spread?: number;
   readonly area?: TileArea;
-  /** How far apart the rays are that a pixel without one is filled from. */
   readonly fills?: number;
   readonly composeChunks?: readonly RayChunk[];
   readonly stride: number;
@@ -376,7 +376,6 @@ const COST_SHARE = 0.05;
 // source: collect.ts matterSignature, the count of the far web and the number of the choice it was drawn in, which ticks with every tile that comes
 const FAR_WEB = /\|W:\d+|(?<=\|H:)\d+/g;
 
-/** The rays of one place where matter has come. Every place is a sample of its own: what a ray cost elsewhere does not tell what it costs here. */
 interface CatchUp { readonly id: number; readonly rect: PixelRect; readonly area: TileArea; readonly tiles: number; sweeps?: readonly RaySweep[]; phase: number; cursor: number }
 // source: OURS, places under more tiles than this are the picture; new matter in a finished picture is looked at so many times more
 const CATCH_SHARE = 0.6, CATCH_ROUNDS = 16;
@@ -466,7 +465,6 @@ export class LightScreen {
   private liveTileCursor = 0;
   private liveSweepStart = 0;
   private liveRound = 0;
-  /** The rays of places where matter has come since, before the rest of the picture goes on. */
   private catching: readonly CatchUp[] = [];
   private catches = 0;
   private sweptOnce = false;
@@ -615,6 +613,11 @@ export class LightScreen {
       }
       wake();
     }), 'Could not compile custom volume shader parts');
+  }
+
+  get volumeRows(): SurfaceHitEncodeStep['volumes'] {
+    const { volumes: buffer } = this.buffers;
+    return this.staging || !buffer ? undefined : { buffer, first: key => this.arenas.volumes.first(key) };
   }
 
   get surfacesKey(): string { return this.standing + '/' + this.nearMatter; }

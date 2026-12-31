@@ -9,7 +9,7 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let a = 1.5707963 * side + 0.785;
     let way = vec3f(cos(a), sin(a), 0.0);
     corner_sky = tree_sky(tree.open, tree.crown, tree.log, high * 0.75 * tree.crown.z);
-    return Vertex(size * (way * tree.thick * mix(1.2, 0.35, high) + vec3f(0.0, 0.0, high * 0.75 * tree.crown.z)), way, vec2f(0.25, 0.0), 0u, 0.0, 0.5);
+    return Vertex(tree_blown(tree, size * (way * tree.thick * mix(1.2, 0.35, high) + vec3f(0.0, 0.0, high * 0.75 * tree.crown.z))), way, vec2f(0.25, 0.0), 0u, 0.0, 0.5);
   }
   if (it.level == 0u) {
     let spray = flora_crown(v / 6u, TREE_SPRAYS, tree.own);
@@ -18,12 +18,12 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let middle = vec3f(0.85 * tree.crown.x * spray.at.xy, tree.crown.y + half * (1.0 + 0.85 * spray.at.z));
     // source: OURS, sprays enough to lay the crown's own ground four times over
     let side = sqrt(4.0 * 3.14159265 / f32(TREE_SPRAYS)) * tree.crown.x * far_stays(f32(v / 6u), tree.own, 1.0 - gone);
-    return Vertex(size * (middle + side * (spray.up * q.x + cross(spray.along, spray.up) * q.y + spray.along * q.z)), spray.up, vec2f(0.5), 1u, spray.deep, 0.6 * spray.tone + 0.25);
+    return Vertex(tree_blown(tree, size * (middle + side * (spray.up * q.x + cross(spray.along, spray.up) * q.y + spray.along * q.z))), spray.up, vec2f(0.5), 1u, spray.deep, 0.6 * spray.tone + 0.25);
   }
   if (it.mesh == 0u) {
     let c = flora_corner(it.made + 6u * v);
     corner_sky = tree_sky(tree.open, tree.crown, tree.log, c.p.z);
-    return Vertex(size * c.p, c.n, c.four.yz, 0u, c.four.x, tree.own);
+    return Vertex(tree_blown(tree, size * c.p), c.n, c.four.yz, 0u, c.four.x, tree.own);
   }
   let bunch = tree_piece_read(piece).number;
   let g = flora_bunch(it.made, bunch, v);
@@ -34,14 +34,17 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let left = unpack2x16float(pool[it.made + 6u]);
   let part = select(select(1u, 3u, g.four.x > 0.1), 2u, g.four.x > 0.5);
   let stood = select(part, select(select(1u, 3u, lot < left.x + left.y), 2u, lot < left.x), part == 1u);
-  return Vertex(size * mix(g.mid, g.p, stays), g.n, g.four.zw, stood, g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
+  return Vertex(tree_blown(tree, size * mix(g.mid, g.p, stays)), g.n, g.four.zw, stood, g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
 }
+
+fn tree_blown(tree: tree_Row, p: vec3f) -> vec3f { return tree_swayed(p, select(tree.crown.z * tree.size, 0.0, tree.log > 0.5), tree.thick * tree.size); }
 
 fn tree_sky(open: f32, crown: vec3f, log: f32, high: f32) -> f32 { return select(mix(open, 1.0, smoothstep(crown.y, crown.z, high)), open, log > 0.5); }
 
 fn silica_foot(risesM: f32, highM: f32) -> f32 { return f32(risesM > 0.0) * (1.0 - smoothstep(0.23 * risesM, risesM + 1e-6, highM)); }
 
 fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
+  under_leaves = true;
   let tree = tree_read(it.row);
   let n = normalize(h.n);
   let p = h.p / tree.size;

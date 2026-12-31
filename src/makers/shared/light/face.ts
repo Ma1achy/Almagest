@@ -54,7 +54,6 @@ export type {
   DirectionAxes,
   EmissionPart,
   GivesReading,
-  TakesInput,
   TakesReading,
 } from './reading';
 export { directionalIntensityWPerSr } from './reading';

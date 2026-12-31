@@ -1,7 +1,7 @@
 import { broken } from '../../core/result';
 import { crc } from './bits';
 import { polarDecode } from './read/polar';
-import { encodeLayer, ROOM, scramble, SPACE, toBytes, type LayerName } from './tile';
+import { encodeLayer, ROOM, scramble, toBytes, type LayerName } from './tile';
 
 export interface Layers { core: Uint8Array; view?: Uint8Array; edits?: Uint8Array }
 const START = 0x526f737365n;
@@ -40,4 +40,3 @@ export function decodeLayer(llr: Float32Array, layer: LayerName, core: Uint8Arra
   }
   return null;
 }
-export { SPACE };

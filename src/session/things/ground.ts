@@ -19,7 +19,7 @@ import { CELLS, STORE, direction, nodeAt, texelM } from '../../core/math/geometr
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { TEXEL_PX } from '../../engine/run/level/texels';
 import { detailShare, fitted, patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
-import { UNMADE_KM, boundsKm, choose, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
+import { UNMADE_KM, boundsKm, choose, unseenUnderWater, waterOverKm, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
 import type { Page } from '../../makers/land/planet-sites/land/pack';
 import { endsOf, unevenOf, type Land } from '../../makers/land/planet-sites/land/ground/relief';
 import { standingWaterM } from '../../makers/land/planet-sites/standing-water';
@@ -234,8 +234,11 @@ export class FlatGround {
     const { pages, texelPx } = this.read(view);
     this.wanted = pages.length;
     this.count = this.beneath = this.late = this.sheets = this.asks = 0;
-    for (const { slot } of pages) {
-      if (slot < 0) this.late++;
+    const { waterKm } = this.heights, overKm = waterKm === undefined ? undefined : waterOverKm([view], radiusM / 1000, waterKm);
+    const here = this.here(), drowned = (read: Read) => read.name.level > 0 && unseenUnderWater(here.highKm(read), overKm);
+    for (const read of pages) {
+      const { slot } = read;
+      if (slot < 0) this.late += Number(!drowned(read));
       else {
         table.want(slot, this.picture);
         this.shownIn[slot] = this.picture;
@@ -254,22 +257,21 @@ export class FlatGround {
       this.bytes += this.parents.bytes;
       this.lower(pages, widthKm);
     }
-    if (this.whole) this.wish(pages, view, new Set(waiting.map(({ name }) => nameKey(name))));
+    if (this.whole) this.wish(pages.filter(read => !drowned(read)), view, new Set(waiting.map(({ name }) => nameKey(name))));
     else this.askRoots(view.focalPx);
-    for (const { name, slot } of pages) {
-      const { face, level, i, j } = name, { mid, reach } = patchOf(radiusKm, face, level, i, j);
+    for (const read of pages) {
+      const { name, slot } = read, { face, level, i, j } = name, { mid, reach } = patchOf(radiusKm, face, level, i, j);
       const overKm = this.uneven && slot >= 0 ? (this.heights.low[slot]! + this.heights.high[slot]!) / 2 : 0;
       const awayKm = Math.hypot(...mid.map((x, k) => x * (radiusKm + overKm) - view.eye[k]!)), distanceKm = slot < 0 ? Math.max(awayKm - reach, .001) : awayKm;
       const covered = slot >= 0 && under.covered[slot] === 15;
       let edges = slot < 0 || this.wanted <= 6 && !this.late ? 0 : openEdges(table, this.isShown, name, this.drawn(slot), this.drawn);
       if (slot >= 0 && !covered && this.samples[slot]!.relief) edges = 15;
       if (slot >= 0) edges |= under.covered[slot]! << COVERED_AT;
-      (slot < 0 ? lacking : shown).push({ name, slot, edges, distanceM: distanceKm * 1000, radiusM: reach * 1000, errorM: widthKm(level) * 1000 });
+      (slot < 0 ? lacking : shown).push({ name, slot, edges, ...slot < 0 && drowned(read) && { drowned: true as const }, distanceM: distanceKm * 1000, radiusM: reach * 1000, errorM: widthKm(level) * 1000 });
     }
     return [...shown, ...lacking.sort((a, b) => b.errorM / b.distanceM - a.errorM / a.distanceM)];
   }
 
-  /** What stands on each page that a view reads. */
   private here(): GroundHere {
     const { heights, texels, fields } = this;
     const heightKm = ({ slot, name }: Read) => {
@@ -477,7 +479,6 @@ export class FlatGround {
           if (slot >= 0) table.want(slot, picture);
           else this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen);
         }
-        // the sheets of a view to come are made on the way there too, once all its pages stand
         if (pages.some(({ slot }) => slot < 0)) continue;
         for (const { name, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here())) {
           if (asks >= MOST_ASKED) break;
@@ -507,4 +508,4 @@ const nameKey = ({ face, level, i, j }: PageName) => [face, level, i, j].join('/
 interface Asked { chosen: boolean; picture: number; errorPx: number; ahead: boolean; drop?: (() => void) | void }
 
 type SlotOrPending = number;
-export interface GroundPatch extends Extent { name: PageName; edges: number; slot: SlotOrPending }
+export interface GroundPatch extends Extent { name: PageName; edges: number; slot: SlotOrPending; readonly drowned?: true }

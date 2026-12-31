@@ -1,5 +1,5 @@
 import { gasConstantJMolK, gravityM3KgS2 } from '../../../../core/physics/constants';
-import { ATM, type Air, air, column, density, sinks } from './air.ts';
+import { ATM, type Air, air, column, sinks } from './air.ts';
 type Kilograms = number;
 type Metres = number;
 type Seconds = number;
@@ -45,4 +45,3 @@ export function ancestors(heads: number, years: number, land: number, age: numbe
 }
 // source: ESTIMATE, max 40/km2 (~9 kg mineral/yr per 100 kg)
 export const heads = (green: number): number => 40 * green;
-export { density };
