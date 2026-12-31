@@ -103,10 +103,11 @@ export async function startHand(flags, settings, on = 'soft') {
       if (name === 'look') {
         const flight = flags.within ? { within: flags.within } : {};
         if (args.length) await command({ name: 'go', args, flags: flight });
-        if (flags.view) await command({ name: 'view', args: [flags.view], flags: flight });
+        const view = flags.view ?? (flags.settled ? (await command({ name: 'view', args: [], flags: {} })).view : undefined);
+        if (view) await command({ name: 'view', args: [view], flags: { ...flight, ...flags.rays && { rays: flags.rays } } });
         const out = flags.out ?? 'look.png';
         writeFileSync(out, await picture(page, timeout));
-        return { ...page.viewportSize(), out };
+        return { ...page.viewportSize(), out, ...errors.length && { errors: [...errors] } };
       }
       if (name === 'hand') return hand.act(args, flags);
       if (name === 'faults') return (await import('./faults.mjs')).faults({ page, hand: { ...hand, open }, args, flags, events, on });
