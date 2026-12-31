@@ -27,8 +27,8 @@ function full(name: string, form: number, look: Look): Grown {
 }
 export function made(name: string, form: number, far: number, look: Look = PLAIN): Grown {
   if (far <= 1) return full(name, form, look);
-  const { mesh, paints } = grow(name, form, far, look);
-  return { mesh: holdingCover(mesh, full(name, form, look).mesh), paints };
+  const near = full(name, form, look), { mesh, paints } = grow(name, form, far, look, near.paints.copy());
+  return { mesh: holdingCover(mesh, near.mesh), paints };
 }
 export interface Slot { name: string; paint: Paint; tint: readonly [number, number, number] | null; area: number; high: number }
 export const evenly = (c: readonly number[]) => { const y = (c[0]! + c[1]! + c[2]!) / 3 || 1; return c.map(x => x / y) as [number, number, number]; };

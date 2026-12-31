@@ -44,6 +44,7 @@ export class FlatThings implements OpenWorld {
   readonly solids: SolidGather;
   private ahead?: { eyes?: readonly EyeThen[]; override: Chosen | null; seen: SeenGrounds };
   constructor(private readonly jobs: Jobs, wake: () => void) {
+    this.things.placer.tallies = true;
     this.skeletons = new Skeletons(WORLD_KINDS, jobs);
     this.solids = new SolidGather(jobs, sourceOfKind);
     jobs.onDone(() => { if (!this.batch || !jobs.active) wake(); });

@@ -16,7 +16,10 @@
 #define threadgroup
 typedef uint32_t uint; typedef unsigned char uchar; typedef unsigned short ushort;
 #define VEC(T) typedef T T##2 __attribute__((ext_vector_type(2))); typedef T T##3 __attribute__((ext_vector_type(3))); typedef T T##4 __attribute__((ext_vector_type(4)));
-VEC(float) VEC(int) VEC(uint) VEC(bool)
+VEC(float) VEC(int) VEC(uint)
+// source: OURS, measured on Apple clang 21: with -O2 a row of three packed bools reads its neighbours' truths, so each truth has a byte of its own
+#define TRUTH signed char
+typedef TRUTH bool2 __attribute__((ext_vector_type(2))); typedef TRUTH bool3 __attribute__((ext_vector_type(3))); typedef TRUTH bool4 __attribute__((ext_vector_type(4)));
 template <class V> struct Of; template <class V> constexpr int N = 0;
 #define OF(T) template <> struct Of<T##2> { typedef T E; typedef int2 I; typedef bool2 B; }; template <> struct Of<T##3> { typedef T E; typedef int3 I; typedef bool3 B; }; template <> struct Of<T##4> { typedef T E; typedef int4 I; typedef bool4 B; }; template <> constexpr int N<T##2> = 2; template <> constexpr int N<T##3> = 3; template <> constexpr int N<T##4> = 4;
 OF(float) OF(int) OF(uint) OF(bool)

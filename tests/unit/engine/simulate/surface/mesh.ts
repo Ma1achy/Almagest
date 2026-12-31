@@ -211,10 +211,10 @@ export function checkCoarse(entry: Entry, pixelM: number) {
     }
     radiusM *= item.size!;
   } else {
-    const row = kind.fixed(data) as { across: number; high: number };
+    const row = kind.fixed(data) as { tip: number; high: number };
     for (const p of item.pieces!) {
-      // source: herb.wgsl and far-wood/wood.wgsl level zero, maximum blade extent; for far-wood its trunk, its crown and a spray of the least count.
-      const extentM = kind.id === 'herb' ? p.size * Math.hypot(.5 * row.across, .98 * row.high) : Math.hypot(.7525 * p.tallM, .46 * pixelM);
+      // source: herb/draw.wgsl herb_clump, the head of its longest blade; far-wood/wood.wgsl level zero, its trunk, its crown and a spray of the least count.
+      const extentM = kind.id === 'herb' ? p.size * Math.hypot((p.wide ?? 1) * row.tip, row.high) : Math.hypot(.7525 * p.tallM, .46 * pixelM);
       radiusM = Math.max(radiusM, Math.hypot(...p.at) + extentM);
     }
   }
