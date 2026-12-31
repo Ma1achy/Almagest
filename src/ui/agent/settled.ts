@@ -20,16 +20,24 @@ export const sayRefusal = ({ frames, why }: Refusal) => `the frame itself: the d
 
 const enoughRays = (session: BareSession, waits: Waits) => waits.rays ?? (onProcessor(session) ? 1 : Infinity);
 
-export function lateness(session: BareSession, rays = Infinity) {
+export function lateness(session: BareSession, rays = Infinity, since = 0) {
   const flat = session.flat;
   if (!flat?.answer) return { busy: true, late: ['the first picture'] };
   const late = [...flat.answer.reading.late];
   const { refusal } = session.gpu.faults;
   if (refusal) late.unshift(sayRefusal(refusal));
   // source: OURS, light that refines itself keeps the page late and changed to its last round, and a change of the eye starts the rounds again
-  if (flat.numbers.lightRounds >= rays) return { busy: flat.choosing || flat.adapting, late };
+  if (flat.numbers.lightRounds - since >= rays) return { busy: flat.choosing || flat.adapting, late };
   if (flat.numbers.late && !late.length) late.push('picture work');
   return { busy: flat.waiting || session.changed && !session.uncapped, late };
+}
+
+// source: OURS, rays gathered while matter was still on its way went through its coarser maps, and the round that was under way when it came did in part: those rounds do not count
+export function countedFrom({ flat }: BareSession, since: number): number {
+  if (!flat?.answer) return 0;
+  const { lightRounds, lightRaysSent } = flat.numbers;
+  if (!flat.answer.reading.late.length) return lightRounds < since - 1 ? 0 : since;
+  return lightRaysSent > 0 ? lightRounds + 1 : 0;
 }
 
 // source: OURS, three turns of the program with nothing to do, so that an answer on its way between two threads is not missed
@@ -40,9 +48,10 @@ export const patienceMs = (session: OnDevice) => onProcessor(session) ? 300_000 
 
 export async function settled(session: BareSession, waits: Waits, mostMs = patienceMs(session)): Promise<Result<true, Late>> {
   const began = performance.now();
-  for (let still = 0;;) {
+  for (let still = 0, since = 0;;) {
     await turnOf(waits);
-    const { busy, late } = lateness(session, enoughRays(session, waits));
+    since = countedFrom(session, since);
+    const { busy, late } = lateness(session, enoughRays(session, waits), since);
     still = busy || late.length ? 0 : still + 1;
     if (still >= STILL_TURNS) return succeeded(true);
     if (performance.now() - began >= mostMs) {
