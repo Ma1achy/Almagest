@@ -10,8 +10,9 @@ because the page takes the catalogue's [O III] and [N II] powers and the old pro
 
 The colour, asked for by the main session: 5007/H-beta is 13.5 in the catalogue and 0.74 in the old program, while [N II] agrees
 (0.98 and 0.90 of H-alpha). The old program gives the same nebula a star of 122 000 K and He II/H-beta 0.60; as far as I recall (not looked up)
-real nebulae with so much helium show 5 to 20, so the catalogue's value stays. The multiplying was wrong, though: [O III] was raised 18 times
-everywhere and drowned the helium zone. Now the zone of O2+ widens until it gives that light, and 2.4 is left to multiply. That picture is not taken yet.
+real nebulae with so much helium show 5 to 20, so the catalogue's value stays. [O III] is multiplied 18 times alike everywhere, which
+drowns the helium ring. Widening the zone of O2+ instead was tried and taken out again: it washed out the rims and rays that match the
+original, and the ring still did not show (`page/nebula-planetary-zones-rejected.png`). Colour and helium ring stay open; so do the globules at a larger size.
 
 ## crab-pwn (320x180)
 Original: the 17th object of `remnants/cpu-sheet-2.png`: another object of the same kind, not the same one.
@@ -22,6 +23,10 @@ Worse: threads coarse at this size; the wind is brighter against them than in th
 Original: the 7th object of the same sheet, another object. Holds: rippled filaments, bright limb on one side.
 Worse: all red. This one sends out a third as much [O III] as H-alpha, and the original sheet set each line to its own brightest level.
 The view nebula-remnant now shows one with 1.46 times as much [O III]; no picture of it yet. Hard edges on some filaments at this size.
+
+## nebula-remnant-young (320x180)
+Original: `elements/cassiopeia-visible.png`, another object. Holds: knots and arcs of ejecta in teal and red, faint blast wave ahead.
+Worse: threads coarser at this size; field stars grainy with one ray a pixel.
 
 ## nebula-region (320x180)
 Original: region 02 of `pillars/02-regions-00-03.png`, another galaxy. Holds: folded ionised ridges, bright core, dark lane, neighbours, faint outskirts.
