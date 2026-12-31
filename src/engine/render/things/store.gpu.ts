@@ -27,9 +27,10 @@ export class ThingStore {
 
   private constructor(readonly store: ChipStore) {}
 
+  // source: scene.ts ROOM_BYTES, 98 MB of meshes in all; closed rock has two triangles of 12 bytes to a corner of 20, so 54 of them are triangles
   static open(device: GPUDevice): Result<ThingStore, StoreFault> {
     const limit = Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize), usual = defaultStoreBudget(limit);
-    const meshVertexBytes = Math.min(limit, 128 << 20), meshIndexBytes = Math.min(limit, 32 << 20);
+    const meshVertexBytes = Math.min(limit, 128 << 20), meshIndexBytes = Math.min(limit, 64 << 20);
     const opened = ChipStore.open(device, { ...usual, totalBytes: meshVertexBytes + meshIndexBytes, meshVertexBytes, meshIndexBytes,
       maxUploadBytesPerFrame: UPLOAD_BYTES, instanceBytes: 16, brickSlots: 1, brickSlotBytes: 16, pageSlots: 1, pageSlotBytes: 16, textureSlots: 1, textureSlotBytes: 4 });
     return opened.ok ? succeeded(new ThingStore(opened.value)) : opened;
