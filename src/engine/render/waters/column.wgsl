@@ -145,12 +145,13 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     waterCornerRow(first, weights, WATER_RETURNED), waterCornerRow(first, weights, WATER_RETURNED_SPREAD)), deep.w, deep.xyz);
   let bottomM = surfaceM + location.w / water_below_cos(max(0.0, dot(-frameRay, up)), loss.w);
   let beginM = select(surfaceM, 0.0, below);
-  var endM = min(opaqueM, select(bottomM, surfaceM, below));
+  // source: OURS, water reaches to what the ray meets; the bed read at the corners stands in only where nothing is met, for the ground between them lies deeper or higher
+  var endM = select(select(bottomM, opaqueM, opaqueM < FAR_DEPTH_M), min(opaqueM, surfaceM), below);
   if (!crossed) {
     let down = -dot(frameRay, up);
     endM = opaqueM;
-    if (down > 0.0) { endM = min(endM, (location.w - immersed.w) / down); }
-    if (endM == FAR_DEPTH_M) { return vec2f(0.0); }
+    if (down > 0.0 && opaqueM >= FAR_DEPTH_M) { endM = (location.w - immersed.w) / down; }
+    if (endM >= FAR_DEPTH_M) { return vec2f(0.0); }
   }
   if (endM <= beginM) { return vec2f(0.0); }
   var lace = vec2f(water.foam, 0.0);
