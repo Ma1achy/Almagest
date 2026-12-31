@@ -7,7 +7,10 @@ import { marchedParts } from '../../../../../../../../src/engine/render/volume/g
 import { feathersAt, gasGathers, gasStability } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/feathers';
 
 const MOST = 40;
-const disc = (gasFraction?: number) => { const p = withGenerator(findScenario(MILKY_WAY_SCENARIO_ID)!.params, 'measured'); return marchedParts(openGalaxyLaws(recordFromProceduralParams(gasFraction === undefined ? p : { ...p, gasFraction }, 'test/' + gasFraction)).structure)[0]!; };
+const disc = (gasFraction?: number) => {
+  const p = withGenerator(findScenario(MILKY_WAY_SCENARIO_ID)!.params, 'measured');
+  return marchedParts(openGalaxyLaws(recordFromProceduralParams(gasFraction === undefined ? p : { ...p, gasFraction }, 'test/' + gasFraction)).structure)[0]!;
+};
 const strength = (ctx: ReturnType<typeof disc>) => {
   const m = ctx.gas!.model;
   let sum = 0;

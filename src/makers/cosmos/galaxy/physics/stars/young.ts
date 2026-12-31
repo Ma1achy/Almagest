@@ -51,7 +51,8 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
     if (i % nest === 0) {
       let sum = 0;
       for (let place = 0; place < PLACES; place++) {
-        const at = molecularSite(gas, 200000 + PLACES * i / 3 + place, seed), here = Math.max(.02, modulation(radialPair(gas.tables, at.r), 'H2', at.phi)), weight = (gathered(gas, at.r, at.phi) * here) ** 1.4 / here;
+        const at = molecularSite(gas, 200000 + PLACES * i / 3 + place, seed), here = Math.max(.02, modulation(radialPair(gas.tables, at.r), 'H2', at.phi));
+        const weight = (gathered(gas, at.r, at.phi) * here) ** 1.4 / here;
         sum += weight;
         if (random(seed, id, 50 + place) * sum <= weight) site = { r: at.r, phi: at.phi };
       }
@@ -96,7 +97,8 @@ function split(rows: number[], stars: number[], stand: number[], seed: number, k
   const lightOf = (i: number) => rows[5 * i + 3]! + rows[5 * i + 4]!, order = Array.from({ length: rows.length / 5 }, (_, i) => i).sort((a, b) => lightOf(b) - lightOf(a));
   const at: [number, number, number] = [0, 0, 0];
   for (const i of order.slice(0, SPLIT)) {
-    const [x, y, sigma, knot, skirt] = rows.slice(5 * i, 5 * i + 5) as [number, number, number, number, number], age = stars[2 * i]!, z = stars[2 * i + 1]!, [first, second] = [stand[2 * i]!, stand[2 * i + 1]!];
+    const [x, y, sigma, knot, skirt] = rows.slice(5 * i, 5 * i + 5) as [number, number, number, number, number];
+    const age = stars[2 * i]!, z = stars[2 * i + 1]!, [first, second] = [stand[2 * i]!, stand[2 * i + 1]!];
     const w = Array.from({ length: PARTS }, (_, j) => 10 ** (1.3 * random(seed, 9e6 + i, 70 + j))), sum = w.reduce((a, b) => a + b, 0);
     for (let j = 0; j < PARTS; j++) {
       memberPlace(seed, PARTS_ID + i, j, sigma * 1000 * kpc, 10 ** (age - 6), at);
