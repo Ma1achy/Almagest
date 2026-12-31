@@ -1,6 +1,5 @@
-import type { FlightFrames } from '../../../../core/physics/frames/flight';
 import { mapNote, waitsForMap } from '../../../../makers/land/planet-sites/living/ground/relief';
-import type { BodyScene } from '../../worlds/scene';
+import { systemFrames, type BodyScene } from '../../worlds/scene';
 import { GROUND_MAP } from '../../../run/fields/near';
 import type { ItemFrames } from '../../../run/things/items';
 import type { Jobs } from '../../../run/jobs/queue';
@@ -10,8 +9,9 @@ import { cellLevel, closestGround, type NearGround, type Placer } from '../../..
 import type { Chosen } from '../../../run/things/index';
 import { groundOf } from '../frame';
 
-export function nearGrounds(scene: BodyScene, now: ItemFrames, flight: FlightFrames, kinds: readonly AnyKind[], chosen: Chosen, jobs: () => Jobs) {
+export function nearGrounds(scene: BodyScene, now: ItemFrames, kinds: readonly AnyKind[], chosen: Chosen, jobs: () => Jobs) {
   const on = kinds.filter(k => chosen[k.with ?? k.id]), most = Math.max(0, ...on.flatMap(k => k.place?.layers.map(l => l.reachM) ?? []));
+  const { solid: solids } = systemFrames(scene);
   const grounds = scene.spheres.flatMap((b): NearGround[] => {
     const frame = groundOf(scene, b.id), at = now.in(frame);
     if (!at || b.albedo === undefined || Math.hypot(...at.eye) * at.metres > b.radiusM + most + 3e4) return [];
@@ -19,7 +19,7 @@ export function nearGrounds(scene: BodyScene, now: ItemFrames, flight: FlightFra
       if (waitsForMap(b.land, b.radiusM)) return [];
       const note = mapNote(b.land, b.radiusM); if (note) jobs().know(GROUND_MAP, note.map, note);
     }
-    const l = Math.hypot(...at.eye), solid = flight.solid?.find(x => x.ground.id === frame), highM = solid?.height && l > 0 ? Math.round(solid.height(at.eye.map(x => x / l) as [number, number, number]) * at.metres) : 0;
+    const l = Math.hypot(...at.eye), solid = solids.find(x => x.ground.id === frame), highM = solid && 'height' in solid && solid.height && l > 0 ? Math.round(solid.height(at.eye.map(x => x / l) as [number, number, number]) * at.metres) : 0;
     return [{ body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number], highM }];
   });
   return { on, grounds };
