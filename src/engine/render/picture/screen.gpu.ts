@@ -1,4 +1,5 @@
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
+import { drawsByProcessor } from '../gpu/processor';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { profileMs } from '../../../core/tape/profile';
 import { heard } from '../../../core/workers/spawn';
@@ -19,7 +20,7 @@ import { Collector } from './collect';
 import { galaxyPart } from '../volume/galaxies/part';
 import { VolumeFills, type PartFill } from './volume-fills.gpu';
 import { VolumeMeasures, type PartMeasure } from './volume-measures.gpu';
-import { SheetMaps } from '../volume/nebulae/sheet.gpu';
+import { NebulaMaps } from '../volume/nebulae/maps.gpu';
 import { seenNebulae } from './galaxy';
 import { SURFACE_HIT_FLOATS, type BodyShaderPart, type LightScene, type VolumeShaderPart } from './contract';
 import { rayReading, type LightMode } from './mode';
@@ -378,7 +379,7 @@ export class LightScreen {
   private timing?: { readonly clock: FlatTime; readonly sent: SentTiles; readonly runs: number };
   private readonly collector = new Collector();
   private readonly arenas = createPackArenas();
-  private readonly sheets: SheetMaps;
+  private readonly sheets: NebulaMaps;
   private readonly measures: VolumeMeasures;
   private readonly fills: VolumeFills;
   private wakeNow = () => {};
@@ -509,10 +510,10 @@ export class LightScreen {
     private readonly pipes: ScreenPipelines,
   ) {
     const stamped = device.features?.has('timestamp-query') ?? false;
-    this.batch = new TileBatch(stamped);
+    this.batch = new TileBatch(stamped, drawsByProcessor(device.adapterInfo));
     if (stamped) this.lists = new TileLists(device, () => this.wakeNow());
     this.clocks = Array.from({ length: stamped ? CLOCKS : 0 }, () => new FlatTime(device, {}));
-    this.sheets = new SheetMaps(device, () => this.wakeNow());
+    this.sheets = new NebulaMaps(device, () => this.wakeNow());
     this.collector.sheets = this.sheets;
     this.fills = new VolumeFills(device, FILLS, () => this.wakeNow());
     this.measures = new VolumeMeasures(device, { layout: pipes.layouts.measure, of: pipes.measures }, MEASURES, () => this.wakeNow());
@@ -530,8 +531,9 @@ export class LightScreen {
   }
 
   get ready() { return this.shownReady && !!this.presentGroup; }
+  get making() { return this.sheets.waiting > 0; }
   get waiting() {
-    if (this.scheduled || this.chain?.waiting) return true;
+    if (this.scheduled || this.making || this.chain?.waiting) return true;
     if (this.exactMode) return !!this.pendingExact;
     return this.shownReady && (!this.liveSettled || this.owed);
   }
@@ -1042,7 +1044,7 @@ export class LightScreen {
     const isNewScene = !sameLiveScene;
     const seenBy = [width, height, rayReading(mode), light.revision].join(), blank = !this.hasHistory || this.liveBlank || this.seenBy !== seenBy;
     this.seenBy = seenBy;
-    const viewed = [seenBy, cameraViewKey(frame.camera)].join(), sameView = this.viewed === viewed;
+    const viewed = [seenBy, cameraViewKey(frame.camera), this.volumeKey, spaceRuns].join(), sameView = this.viewed === viewed;
     this.viewed = viewed;
     const found = isNewScene ? this.renewed.since(this.packed!, matterView, colour => `${this.fills.done(colour)}/${this.measures.done(colour)}`) : undefined;
     const goesOn = sameView && this.hasHistory && (found === 'goes on' || found?.length === 0), places = found === 'goes on' ? undefined : found, resetHistory = blank && !goesOn;

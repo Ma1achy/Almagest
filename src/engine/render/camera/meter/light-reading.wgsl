@@ -47,7 +47,8 @@ const DAYLIGHT = 1e4 / CD_PER_NMGY;
 const SUN_FACE = 1.9e9 / CD_PER_NMGY;
 
 fn visual_level(light: f32, margin: f32) -> f32 {
-  let l = clamp(light, STARLIGHT, SUN_FACE);
+  // source: OURS, the inner edge of a disc and hot stars outshine the face of the Sun, and scene-exposure.ts gives the light of what shines in view
+  let l = clamp(light, STARLIGHT, max(SUN_FACE, u_ae.world.x));
   let ev = min(1., log2(l/STARLIGHT) / log2(DAYLIGHT/STARLIGHT));
   return l * exp2(mix(log2(MOONLIGHT/STARLIGHT), log2(margin), ev));
 }

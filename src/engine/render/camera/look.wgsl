@@ -12,6 +12,7 @@
 @group(0) @binding(7) var<uniform> look: LookUniform;
 struct Step { weight: vec4f }
 @group(0) @binding(8) var<uniform> step_: Step;
+@group(0) @binding(9) var coarser: texture_2d<f32>;
 
 fn given(c: vec3f) -> vec3f {
   let most = select(look.m1.w,look.q2.w,look.q2.w > 0.);
@@ -59,13 +60,13 @@ fn up(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy>=dims)) { return; }
   let uv = (vec2f(id.xy)+.5)/vec2f(dims);
   let here = textureLoad(source,id.xy,0);
-  let next = textureSampleLevel(source,linear,uv,1.);
+  let next = textureSampleLevel(coarser,linear,uv,0.);
   let first_ = step_.weight.z > 0.;
-  let d = .5/vec2f(select(textureDimensions(above),textureDimensions(source,1),first_));
+  let d = .5/vec2f(textureDimensions(above));
   var wide = vec3f(0);
   for (var k=0; k<4; k++) {
     let q = uv+d*vec2f(f32(k&1)*2.-1.,f32(k>>1u)*2.-1.);
-    if (first_) { wide += step_.weight.z*textureSampleLevel(source,linear,q,1.).rgb; } else { wide += textureSampleLevel(above,linear,q,0.).rgb; }
+    wide += select(1.,step_.weight.z,first_)*textureSampleLevel(above,linear,q,0.).rgb;
   }
   var sum = vec4f(.25*wide,select(textureSampleLevel(above,linear,uv,0.).a,0.,first_));
   sum += vec4f(step_.weight.x*here.rgb,step_.weight.y*look_band(here.a,next.a,look));

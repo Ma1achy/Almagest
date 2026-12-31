@@ -1,7 +1,8 @@
+import { reefPlaceColonies, type ReefPlace } from './places';
 import { shapesOf } from '../../shared/laid/shapes';
 import { Scene, type Mesh, type Part, UNIT } from '../flora/growth/kit';
 import { buildKelpPlant, growOrganism, type GrowthOrder } from './grow';
-import { reflectance, threeBandRgb, table, stuffToLaidMaterial } from './stuff';
+import { table, stuffToLaidMaterial } from './stuff';
 import type { LaidScene, LaidMesh } from '../../shared/laid/scene';
 import { fish, type Fish } from '../fauna/reef/swim';
 import { waveShiftM, type SwellSpec } from './surge';
@@ -38,30 +39,9 @@ function grow(scene: Scene, form: ReefForm): readonly Part[] {
 export function reefForm(form: ReefForm, incidentByBandWm2?: readonly number[]): LaidScene {
   const scene = new Scene();
   const parts = grow(scene, form);
-  const entries = table(scene);
-  const meshes = scene.mesh.map(mesh => {
-    const raw = meshToLaid(mesh);
-    const colour = new Float32Array(3 * raw.corners);
-    const seen = new Uint8Array(raw.corners);
-    for (let i = 0; i < raw.triangles; i++) {
-      const material = entries[raw.m[i]!]!.s;
-      for (let k = 0; k < 3; k++) {
-        const index = raw.f[3 * i + k]!;
-        if (seen[index]) continue;
-        seen[index] = 1;
-        const offset = 3 * index;
-        colour.set(threeBandRgb(reflectance(material, raw.c[offset]!, raw.c[offset + 1]!)), offset);
-      }
-    }
-    return { ...raw, c: colour };
-  });
   return {
-    meshes,
-    materials: entries.map(({ s }) => {
-      const { rough, f0, bump, emit } = stuffToLaidMaterial(s, incidentByBandWm2);
-      // source: matter/dress/stuff.wgsl, diffuse vertex reflectance in the standing material layout.
-      return { kind: 11, refl: [1, 1, 1], rough, f0, bump, emit };
-    }),
+    meshes: scene.mesh.map(meshToLaid),
+    materials: table(scene).map(({ s }) => stuffToLaidMaterial(s, incidentByBandWm2)),
     copies: parts.flatMap(({ mesh, m, tint }) => mesh === undefined ? [] : [{ mesh, m, tint: tint ?? [1, 1, 1] }]),
   };
 }
@@ -74,8 +54,10 @@ export interface ReefRequest {
 export const reefJobs = {
   id: 'reef',
   jobs: {
+    // source: garden-2m took 6544 ms on one thread of the cloud machine
+    settle: { estimateMs: 6500, keep: 'reef-settle-1', run: ({ place }: { readonly place: ReefPlace }) => reefPlaceColonies(place) },
     // source: standing.test.ts, first inhabited site with schooling fish took 764 ms on the sandbox Mac.
-    grow: { estimateMs: 764, keep: 'reef-grow-1', run: ({ form, incidentByBandWm2 }: ReefRequest) =>
+    grow: { estimateMs: 764, keep: 'reef-grow-2', run: ({ form, incidentByBandWm2 }: ReefRequest) =>
       shapesOf({ reef: form }, reefForm(form, incidentByBandWm2)) },
   },
 };

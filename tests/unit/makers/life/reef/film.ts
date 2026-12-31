@@ -2,7 +2,7 @@
 import { linearToSrgbScalar, rec709Luma } from '../../../../../src/core/physics/light/srgb.twin';
 import { Rand } from '../../../../../src/makers/life/flora/growth/kit';
 import type { CpuImageMetrics } from '../../../../../src/makers/life/reef/picture';
-import type { ReefRenderHints } from '../../../../../src/makers/life/reef/proof';
+import type { ReefRenderHints } from '../../../../../src/makers/life/reef/views';
 
 function boxBlur1d(
   src: Float32Array,

@@ -33,7 +33,6 @@ import { StarTableCache } from '../../../../../src/kinds/cosmos/star/picture/cac
 import {
   daylightWhiteBalance,
   meanDiscRadianceNmgy,
-  mergeStarSurfaceHits,
   packStars,
   STAR_FLAG_FEEDING,
   STAR_FLAG_NEUTRON,
@@ -46,6 +45,7 @@ import {
 } from '../../../../../src/kinds/cosmos/star/picture/pack';
 import { packPulsarWebRows, pulsarWebSeedBuffer } from '../../../../../src/kinds/cosmos/star/picture/pulsar-web';
 import { starRecordFromSphere } from '../../../../../src/kinds/cosmos/star/picture/records';
+import { mergeHitGrid } from '../../../../../src/engine/render/light/hit-grids';
 import { starComposeCode } from '../../../../../src/kinds/cosmos/star/picture/shader-code';
 import { glowLogShift, glowRows } from '../../../../../src/kinds/cosmos/star/neutron/index';
 
@@ -406,7 +406,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     hits[3] = 0;
     hits[4] = 1e-4;
     hits[12] = 1; hits[13] = 1; hits[14] = 1;
-    mergeStarSurfaceHits(scene, { width: 2, height: 2, data: hits }, ['g>s>psr']);
+    mergeHitGrid(scene, { width: 2, height: 2, data: hits }, ['g>s>psr']);
     expect(scene.surfaceHits?.data[3]).toBe(0);
     expect(STAR_FLAG_PULSAR_WEB | STAR_FLAG_STAR_LIFE | STAR_FLAG_THREADS).toBeGreaterThan(0);
     expect(STAR_HEADER_VEC4S).toBe(16);

@@ -1,4 +1,4 @@
-import { BAR_Q, barShape } from '../../../physics/stellar/bar';
+import { BAR_Q, barRelative } from '../../../physics/stellar/bar';
 import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../../../../../../core/physics/dynamics/units';
 import { evalBarSweptGap, smoothstep01, type GalaxyStructureContext } from '../../galaxy-field';
 import { evalSpiralResponse } from '../../disc/stellar-response';
@@ -50,7 +50,7 @@ export function discDensity(ctx: GalaxyStructureContext, x: number, y: number, z
       const barEnv =
         p.bar *
         0.95 *
-        barShape(lx / bLen, ly / bLen, p.barWidth ?? BAR_Q) *
+        barRelative(lx / bLen, ly / bLen, p.barWidth ?? BAR_Q) *
         Math.exp(-Math.abs(dz) / (hz * 1.25));
       discD += barEnv * (1.0 - p.bulge);
 

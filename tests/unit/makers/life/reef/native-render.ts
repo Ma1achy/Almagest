@@ -5,7 +5,7 @@ import { developUnderwaterFilm } from './film';
 import { packReefGpuBuffers } from './layout';
 import { REEF_TRACE_WGSL } from './shader';
 import type { CpuReefImage, ReefPicturePacket } from '../../../../../src/makers/life/reef/picture';
-import type { ReefRenderHints } from '../../../../../src/makers/life/reef/proof';
+import type { ReefRenderHints } from '../../../../../src/makers/life/reef/views';
 
 export interface NativeReefRenderOptions {
   readonly widthPx: number;

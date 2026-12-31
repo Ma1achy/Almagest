@@ -345,6 +345,8 @@ export const FIRST_RAYS = 64;
 // source: OURS, the same near a world, some 28 milliseconds, and the longest that one pass there is meant to take
 export const FIRST_WORLD_RAYS = 16;
 const PASS_MS = 28;
+// source: OURS, a processor has no other work to give way to, and each frame costs it more than its rays do
+const PROCESSOR_RAYS = 2 ** 17;
 const BATCH_GROWTH = 4, JUDGED = 16, PASS_RAYS = 2048;
 
 /** Tiles side by side, counted from the left and the top of the frame. */
@@ -418,7 +420,7 @@ export class TileBatch {
   private times: readonly BatchTime[] = [];
   private readonly left = new Map<string, readonly BatchTime[]>();
 
-  constructor(private readonly stamped: boolean) {}
+  constructor(private readonly stamped: boolean, private readonly processor = false) {}
 
   /** `key` is all that may change the cost at once: the matter, the programs, the size, and jumps of the eye. `worlds`: air or water stand near the eye, whether their program is there yet or not. */
   open(key: string, volumes: boolean, worlds = false): void {
@@ -434,6 +436,7 @@ export class TileBatch {
   }
 
   room(perTile: number, estimate: number): number {
+    if (this.processor) return PROCESSOR_RAYS;
     const { times } = this, last = times.at(-1);
     if (!this.stamped || !this.volumes && !last) return estimate;
     if (!last) return Math.min(estimate, this.worlds ? FIRST_WORLD_RAYS : FIRST_RAYS);
