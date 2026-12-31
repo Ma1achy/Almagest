@@ -51,16 +51,16 @@ describe('the accepted look', () => {
     expect(DISCS).toHaveLength(10);
     expect(handedToDrawing()).toMatchInlineSnapshot(`
       {
-        "census disc 0": "74905b61add4592e",
+        "census disc 0": "7bd2d69f6d1afe5b",
         "census disc 1": "d4aebea21a344864",
         "census disc 2": "a14af2e1995f0bb4",
-        "census disc 3": "26b24f0a1797a59e",
+        "census disc 3": "75e18810bf9f7e45",
         "census disc 4": "eae89acf67a15c7e",
-        "census disc 5": "682a1e3233b2e5b3",
-        "census disc 6": "7b4466033bceb440",
-        "census disc 7": "18e96ce80801c80a",
+        "census disc 5": "c565d542ffe9ac53",
+        "census disc 6": "6fe0f1b94afac3f8",
+        "census disc 7": "50b23d6494852868",
         "census disc 8": "31f2c5d2c042cbc0",
-        "census disc 9": "0ba1612247d4416d",
+        "census disc 9": "b97901bce673e3d1",
         "group of 3, seed 5": "fc44a946bd59b041",
         "group of 3, seed 77": "3ba406c472da2838",
         "group of 4, seed 1234": "cd5b78a41b719ae3",

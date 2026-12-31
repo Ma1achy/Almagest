@@ -146,7 +146,7 @@ export const interstellarJobs = {
       alone: galaxyWorker,
       // source: tests/unit/engine/render/galaxies, 512 a side with its shadows on a loaded M3
       estimateMs: 8000,
-      keep: 'galaxy-matter-6',
+      keep: 'galaxy-matter-7',
       hungMs: 120000,
       key: matterKey,
       run: runMatter,
@@ -154,7 +154,7 @@ export const interstellarJobs = {
     regions: {
       alone: galaxyWorker,
       estimateMs: 400,
-      keep: 'interstellar-regions-3',
+      keep: 'interstellar-regions-4',
       remember: true,
       key: regionsKey,
       piece: (req: GalaxyRegionsAsk) => ({
@@ -169,7 +169,7 @@ export const interstellarJobs = {
       // source: 0.7 ms for the lines of each of 10 280 regions of seed 1, and its shells
       estimateMs: 9000,
       hungMs: 120000,
-      keep: 'interstellar-nebulae-2',
+      keep: 'interstellar-nebulae-3',
       key: (req: GalaxyRegionsAsk): string => `${req.seed}|${req.revision}|nebulae|${req.address}@${req.ticks}`,
       run: runNebulae,
     },
@@ -184,13 +184,13 @@ export const interstellarJobs = {
       alone: galaxyWorker,
       estimateMs: 2500,
       hungMs: 120000,
-      keep: 'interstellar-front-1',
+      keep: 'interstellar-front-2',
       run: runFront,
     },
     'shell-gas': {
       alone: galaxyWorker,
       estimateMs: 400,
-      keep: 'interstellar-shell-gas-1',
+      keep: 'interstellar-shell-gas-2',
       run: runShellGas,
     },
     filled: { estimateMs: 4000, keep: 'interstellar-filled-1', run: makeFilled },
