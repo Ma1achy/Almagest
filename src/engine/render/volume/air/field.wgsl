@@ -1,8 +1,8 @@
 fn airLevelInside(base: u32, q: vec3f) -> f32 {
-  if (airU32(base + AIR_H_HAS_LEVEL) == 0u) {
+  if (airHeadU32(base, AIR_H_HAS_LEVEL) == 0u) {
     return 0.0;
   }
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let nx = f32(airU32(lOff + 0u));
   let ny = f32(airU32(lOff + 1u));
   let nz = f32(airU32(lOff + 2u));
@@ -39,7 +39,7 @@ fn airZeroMom() -> AirMom {
 }
 
 fn airLevelClearMom(base: u32, q: vec3f) -> AirMom {
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let nz = airU32(lOff + 2u);
   let cz = airWord(lOff + 4u);
   let y = clamp(q.z / cz - 0.5, 0.0, f32(nz) - 1.001);
@@ -53,7 +53,7 @@ fn airLevelClearMom(base: u32, q: vec3f) -> AirMom {
 }
 
 fn airLevelRead(base: u32, q: vec3f, within: bool) -> AirMom {
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let nx = airU32(lOff + 0u);
   let ny = airU32(lOff + 1u);
   let nz = airU32(lOff + 2u);
@@ -154,7 +154,7 @@ fn airLevelRead(base: u32, q: vec3f, within: bool) -> AirMom {
 }
 
 fn airFieldBlend(base: u32, q: vec3f, within: bool) -> array<AirMom, 2> {
-  if (airU32(base + AIR_H_HAS_LEVEL) == 0u) {
+  if (airHeadU32(base, AIR_H_HAS_LEVEL) == 0u) {
     return array<AirMom, 2>(airZeroMom(), airZeroMom());
   }
   let c = airLevelClearMom(base, q);
@@ -171,10 +171,10 @@ fn airFieldBlend(base: u32, q: vec3f, within: bool) -> array<AirMom, 2> {
 }
 
 fn airLevelDepth(base: u32, q: vec3f, hills: bool, lamp: u32) -> vec4f {
-  if (airU32(base + AIR_H_HAS_LEVEL) == 0u) {
+  if (airHeadU32(base, AIR_H_HAS_LEVEL) == 0u) {
     return vec4f(0.0);
   }
-  let lOff = base + airU32(base + AIR_H_OFF_LEVEL);
+  let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
   let nfx = 2u * airU32(lOff + 0u);
   let nfy = 2u * airU32(lOff + 1u);
   let nfz = 2u * airU32(lOff + 2u);

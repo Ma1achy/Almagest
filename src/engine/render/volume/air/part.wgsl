@@ -33,7 +33,7 @@ fn airSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, 
   let up = prim_data[primOff + 4u].xyz;
   let axes = mat3x3f(east, cross(up, east), up);
   let base = bitcast<u32>(prim_data[primOff + 3u].x) * 4u;
-  let r = airWord(base + AIR_H_RADIUS_KM);
+  let r = airHead(base, AIR_H_RADIUS_KM);
   let outerKm = prim_data[primOff + 2u].w;
   let o = airLocal(axes, eyeF * unitM - up * (r * 1e3)) * 1e-3;
   let ray = normalize(airLocal(axes, frameRay));
@@ -42,7 +42,7 @@ fn airSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, 
   let exitM = ends.topFarKm * 1e3;
   if (ends.hitTop == 0u || opaqueM <= startM) { return vec2f(1.0, 0.0); }
   airHeldBy[slot] = AIR_UNASKED;
-  airPaths[slot] = AirPath(o, ray, startM, opaqueM <= exitM, airAlt(o, r) <= airWord(base + AIR_H_TOP_KM), seed);
+  airPaths[slot] = AirPath(o, ray, startM, opaqueM <= exitM, airAlt(o, r) <= airHead(base, AIR_H_TOP_KM), seed);
   return vec2f(startM, min(opaqueM, exitM));
 }
 
@@ -60,7 +60,7 @@ fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let escaped = last && !path.solidDepth && path.localSky;
   let segment = AirSegment(path.cursorM * 1e-3, toM * 1e-3, escaped, path.solidDepth, 4096u, primOff, path.seed, false, true);
   airHeld = airHeldBy[slot];
-  let sea = airU32(base + AIR_H_SEA) != 0u;
+  let sea = airHeadU32(base, AIR_H_SEA) != 0u;
   let part = airInterval(segment, base, path.eyeKm, path.direction, 1.0 / compose_cfg.focalPx, sea, path.localSky);
   airHeldBy[slot] = airHeld;
   airPaths[slot].cursorM = toM;

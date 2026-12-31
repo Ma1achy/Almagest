@@ -23,12 +23,12 @@ fn airGlowResponse(shell: u32, modes: u32, pKm: vec3f, radiusKm: f32, shellKm: f
 
 // source: planet-air.md section 13, five airglow shells in rationalized km coordinates.
 fn airGlowAlong(base: u32, oKm: vec3f, d: vec3f, beginKm: f32, limitKm: f32) -> vec4f {
-  let count = airU32(base + AIR_H_SHELL_COUNT);
+  let count = airHeadU32(base, AIR_H_SHELL_COUNT);
   if (count == 0u) {
     return vec4f(0.0);
   }
-  let r = airWord(base + AIR_H_RADIUS_KM);
-  let shOff = base + airU32(base + AIR_H_OFF_SHELLS);
+  let r = airHead(base, AIR_H_RADIUS_KM);
+  let shOff = base + airHeadU32(base, AIR_H_OFF_SHELLS);
   let h0 = airAlt(oKm, r);
   let b = dot(oKm, d) + r * d.z;
   let highKm = max(airAlt(oKm + d * beginKm, r), airAlt(oKm + d * limitKm, r));

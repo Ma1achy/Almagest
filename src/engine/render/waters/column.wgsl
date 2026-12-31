@@ -185,11 +185,11 @@ fn waterSky(frame: u32, path: WaterPath) -> vec3f {
     let view = airPaths[i];
     let origin = view.eyeKm + view.direction * (path.surfaceM * 1e-3);
     let base = blocks.x * 4u;
-    if (!path.resolved && airU32(base + AIR_H_HAS_DOME) != 0u && direction.z >= 0.0) {
-      let sky = airDomeAt(base + airU32(base + AIR_H_OFF_DOME), direction);
+    if (!path.resolved && airHeadU32(base, AIR_H_HAS_DOME) != 0u && direction.z >= 0.0) {
+      let sky = airDomeAt(base + airHeadU32(base, AIR_H_OFF_DOME), direction);
       return airCameraBands(blocks.y, AirRayResult(sky, vec4f(1.0), 0u, 0.0, 0u, 0u, 0u, 0u)).light;
     }
-    let ends = airSphereEnds(origin, direction, airWord(base + AIR_H_RADIUS_KM), airWord(base + AIR_H_TOP_KM));
+    let ends = airSphereEnds(origin, direction, airHead(base, AIR_H_RADIUS_KM), airHead(base, AIR_H_TOP_KM));
     let segment = AirSegment(0.0, ends.topFarKm, true, true, 4096u, air.primOff, view.seed, false, false);
     let back = airInterval(segment, base, origin, direction, 1.0 / compose_cfg.focalPx, false, false);
     waterSteps += back.steps;
