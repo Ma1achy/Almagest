@@ -6,7 +6,7 @@ import type { GalaxyColours, Observed } from '../volume/galaxies/part-colour';
 import { GALAXY_HOOK } from '../volume/galaxies/part';
 import { NEBULA_POINT_FLOATS, type NebulaPoints } from '../volume/nebulae/points';
 import { nebulaBlock } from '../volume/nebulae/rows';
-import type { MadeSheet, SeenNebula } from '../volume/nebulae/sheet.gpu';
+import type { MadeMap, SeenNebula } from '../volume/nebulae/maps.gpu';
 import type { FlatView } from '../debug-picture/view';
 import type { GalaxyLight, LuminousSpace } from '../volume/scene/radiance';
 import type { Channels } from './bands';
@@ -54,11 +54,20 @@ export interface MarchFrom {
   readonly shelf: VolumeShelf;
   readonly dark?: boolean;
   readonly pass?: number;
-  sheet?(address: string): MadeSheet | undefined;
-  readonly room?: { left: number };
+  sheet?(address: string): MadeMap | undefined;
+  readonly room?: { left: number; nebulae: number };
 }
 
 const rowsOf = (blocks: readonly (VolumeBlock | undefined)[]) => blocks.reduce((sum, block) => sum + (block ? Math.ceil(Math.max(block.data.length / 4, block.room ?? 0)) : 0), 0);
+
+// source: OURS, the maps of nebulae fill a share of their own first, then take the room that far galaxies would have; one that finds none stays an even light
+function fits(block: VolumeBlock, room: MarchFrom['room']): boolean {
+  if (!room) return true;
+  const rows = rowsOf([block]), from = rows <= room.nebulae ? 'nebulae' : 'left';
+  if (rows > room[from]) return false;
+  room[from] -= rows;
+  return true;
+}
 
 function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, room }: MarchFrom): number {
   const { address, parts, watts, nebulae } = field, whole = parts.reduce((sum, part) => sum + part.lum, 0);
@@ -74,7 +83,7 @@ function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, pe
     const colour = colours.of(part, observed);
     const kept = given === 0 && nebulae && [nebulae.stir, ...nebulae.list.map(({ map, address: name }) => map ?? sheet(name)?.block)].flatMap(block => {
       const found = typeof block === 'string' ? shelf.get(block) : block;
-      return found ? [found] : [];
+      return found && fits(found, room) ? [found] : [];
     });
     given++;
     const share = perSr * (whole > 0 ? part.lum / whole : 0) / unitM / unitM;

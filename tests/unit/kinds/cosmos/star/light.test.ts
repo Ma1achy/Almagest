@@ -4,6 +4,8 @@ import { expect, it } from 'vitest';
 import { lightTable, starLight, surfacesOf } from '../../../../../src/kinds/cosmos/star/sun/light';
 import { sunLaws } from '../../../../../src/makers/cosmos/magnetism/star/sun-rows';
 import sunWgsl from '../../../../../src/kinds/cosmos/star/sun/index.wgsl?raw';
+import { channelBands } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
+import { scenarioState } from '../../../engine/run/config/scenario-state';
 import { compute } from '../../../engine/render/shaders/compute';
 
 const k = JSON.parse(readFileSync(new URL('./sun/light.json', import.meta.url), 'utf8')) as { teff: number; logg: number; lum: number; radius: number; period: number; seed: number; um: number[]; T: number[]; mu: number[]; light: number[][][]; surfaces: number[] };
@@ -34,4 +36,10 @@ it('gives the light the study gives, from umbra to faculae and from the middle t
     k.um.forEach((___, c) => { most = Math.max(most, Math.abs(out[3 * idx + c]! / k.light[c]![i]![j]! - 1)); });
   }));
   expect(most).toBeLessThan(1e-3);
+});
+
+it('shows spots and penumbra redder than the quiet face, however the bands of titanium oxide lie', () => {
+  const asks = surfacesOf(sunLaws(k), k.logg), table = lightTable(asks.map(a => starLight.jobs.surface.run(a)), { channels: channelBands(scenarioState(800, 500).obs), z: 0 }), middle = 11;
+  const redOverGreen = asks.map((_, i) => table[4 * (12 * i + middle)]! - table[4 * (12 * i + middle) + 1]!);
+  for (let i = 1; i < asks.length; i++) expect(redOverGreen[i]!, `${asks[i]!.teff.toFixed(0)} K beside ${asks[i - 1]!.teff.toFixed(0)} K`).toBeGreaterThan(redOverGreen[i - 1]!);
 });

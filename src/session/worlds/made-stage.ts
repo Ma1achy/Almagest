@@ -11,8 +11,8 @@ import { MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection } from '../../m
 import { sceneFrame } from '../../universe/time/scene-frames';
 import { PICTURES } from '../../makers/built/made/pictures';
 import { RELATED, shipAsk, stationAsk } from './craft-asked';
-import { shipOf } from '../../kinds/built/space-ship/index';
-import { stationOf } from '../../kinds/built/space-station/index';
+import { shipOf } from '../../kinds/built/space-ship/world';
+import { stationOf } from '../../kinds/built/space-station/world';
 
 interface View {
   eye: readonly number[];

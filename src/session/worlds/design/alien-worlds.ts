@@ -1,30 +1,30 @@
-import { boltzmannJK, stefanWm2K4 } from '../../core/physics/constants';
+import { boltzmannJK, stefanWm2K4 } from '../../../core/physics/constants';
 // source: wild-worlds/airs.py, alien-lands
-import { mat3ToQuat } from '../../core/physics/frames/rotation';
-import { type CameraState } from '../../engine/render/camera/flight/state';
-import { PC_PER_KM, childFrame, convert, convertVector } from '../../core/physics/frames/coordinates';
-import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../makers/cosmos/galaxy/catalogue/milky-way';
-import { direction, faceOf } from '../../core/math/geometry/cube';
-import type { Vector3 } from '../../core/physics/light/sunlight';
-import { airOf, rayleigh, type Planet } from '../../makers/land/planet-sites/living/record';
-import { gasScaleM } from '../../core/physics/matter/gas-scale';
-import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/simulate/worlds/scene';
-import { flightFrames, sceneFrame } from '../../universe/time/scene-frames';
-import { spotOf } from '../../makers/land/local-ground/kept';
-import { inFrame, standing } from '../../core/physics/frames/stand';
-import { type AlienId, type AlienView, type LifeId, type StudioId, LIFE_RADIUS_M, isLife, isStudio, oldView, stageOf, isWild, homeWorld, sameWorld, folkOf, folkRadius, isFolk, type FolkPlace, cousinRadius, DARK_RADIUS_M } from '../../makers/life/alien/sites/index';
-import { HOMES } from '../../makers/life/alien/sites/homes';
-import { readPlace } from '../../makers/life/alien/body-plans/place.ts';
-import studio from '../../makers/life/alien/sites/studio.json';
-import { isCousin } from '../../makers/life/alien/sites/cousins';
-import { type OtherId, isOther, otherSky } from '../../makers/life/alien/species/others';
-import { ISLE_WORLD, isIsle, isleOf, isleSky } from '../../makers/life/alien-seas/isles';
-import { isSea, seaOf, seaSeen } from '../../makers/life/alien-seas/places';
-import { isDark, rockPlaceOf } from '../../makers/life/alien/rock-world/index';
-import { HOME, airAt, pull } from '../../makers/life/alien/rock-world/globe.ts';
-import { WORLDS as NEAR } from '../../makers/life/alien/earth/worlds.ts';
-import { PLACES } from '../../makers/life/alien/habitats/places.ts';
-import { WILD } from '../../makers/life/alien/habitats/record.ts';
+import { mat3ToQuat } from '../../../core/physics/frames/rotation';
+import { type CameraState } from '../../../engine/render/camera/flight/state';
+import { PC_PER_KM, childFrame, convert, convertVector } from '../../../core/physics/frames/coordinates';
+import { galacticDirection, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION } from '../../../makers/cosmos/galaxy/catalogue/milky-way';
+import { direction, faceOf } from '../../../core/math/geometry/cube';
+import type { Vector3 } from '../../../core/physics/light/sunlight';
+import { airOf, rayleigh, type Planet } from '../../../makers/land/planet-sites/living/record';
+import { gasScaleM } from '../../../core/physics/matter/gas-scale';
+import { livingSphere, AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../../engine/simulate/worlds/scene';
+import { flightFrames, sceneFrame } from '../../../universe/time/scene-frames';
+import { spotOf } from '../../../makers/land/local-ground/kept';
+import { inFrame, standing } from '../../../core/physics/frames/stand';
+import { type AlienId, type AlienView, type LifeId, type StudioId, LIFE_RADIUS_M, isLife, isStudio, oldView, stageOf, isWild, homeWorld, sameWorld, folkOf, folkRadius, isFolk, type FolkPlace, cousinRadius, DARK_RADIUS_M } from '../../../makers/life/alien/sites/index';
+import { HOMES } from '../../../makers/life/alien/sites/homes';
+import { readPlace } from '../../../makers/life/alien/body-plans/place.ts';
+import studio from '../../../makers/life/alien/sites/studio.json';
+import { isCousin } from '../../../makers/life/alien/sites/cousins';
+import { type OtherId, isOther, otherSky } from '../../../makers/life/alien/species/others';
+import { ISLE_WORLD, isIsle, isleOf, isleSky } from '../../../makers/life/alien-seas/isles';
+import { isSea, seaOf, seaSeen } from '../../../makers/life/alien-seas/places';
+import { isDark, rockPlaceOf } from '../../../makers/life/alien/rock-world/index';
+import { HOME, airAt, pull } from '../../../makers/life/alien/rock-world/globe.ts';
+import { WORLDS as NEAR } from '../../../makers/life/alien/earth/worlds.ts';
+import { PLACES } from '../../../makers/life/alien/habitats/places.ts';
+import { WILD } from '../../../makers/life/alien/habitats/record.ts';
 
 type Air = Pick<Planet, 'pressure' | 'gases' | 'warmth' | 'haze' | 'hazeKind'>;
 const SEA = { o2: 0.21, co2: 0.0004 };
@@ -157,9 +157,22 @@ export function alienWorld(view: AlienView, time: BodyScene['time'] = 0n): BodyS
   }
 }
 interface Hung { of: string; c?: readonly number[]; c2?: readonly number[]; in?: number; out?: number; seed?: number; az?: number; el?: number; half?: number }
-export function alienCamera(scene: BodyScene, view: AlienView, kpcPerUnit = MILKY_WAY_KPC_PER_UNIT): Partial<CameraState> {
-  const old = oldView(view), known = systemFrames(scene), frames = flightFrames(kpcPerUnit, known), g = known.solid.find(s => s.ground.id.endsWith('/world/ground'))!, ball = scene.spheres.find(s => s.id === 'world')!, place = ball.land?.place, { at: mid, heading } = place ?? siteOf(view.id), up = direction(...mid), turn = standing(up, heading);
+function standOf(scene: BodyScene, view: AlienView) {
+  const old = oldView(view), ground = systemFrames(scene).solid.find(s => s.ground.id.endsWith('/world/ground'))!.ground;
+  const ball = scene.spheres.find(s => s.id === 'world')!, place = ball.land?.place;
+  const { at: mid, heading } = place ?? siteOf(view.id), up = direction(...mid), turn = standing(up, heading);
   const foot = ball.radiusM + (place?.level ?? 0), put = (v: readonly number[]): Vector3 => inFrame(turn, v as Vector3).map((x, i) => x + up[i]! * foot) as Vector3;
-  const eye = put(old.eye), back = unit(convertVector(eye.map((x, i) => x - put(old.look)[i]!) as Vector3, g.ground, frames.scene)), upS = unit(convertVector([...up] as Vector3, g.ground, frames.scene)), right = unit(cross(back, upS)), at = { frame: g.ground, cell: [0, 0, 0] as Vector3, offset: eye }, flyPos = [...convert(at, frames.scene).offset] as Vector3;
-  return { mode: 'fly', flyPos, place: { at, flyPos: [...flyPos] }, flyQuat: mat3ToQuat([...right, ...cross(back, right), ...back]), fovYDeg: 360 / Math.PI * Math.atan(Math.tan(old.fov * Math.PI / 360) * old.size[1] / old.size[0]), flyBankRad: 0, flyVel: [0, 0, 0], aim: undefined };
+  const eyeM = put(old.eye), to = put(old.look);
+  return { ground, up: [...up] as Vector3, eyeM, back: eyeM.map((x, i) => x - to[i]!) as Vector3,
+    fovYDeg: 360 / Math.PI * Math.atan(Math.tan(old.fov * Math.PI / 360) * old.size[1] / old.size[0]) };
+}
+export function alienLook(scene: BodyScene, view: AlienView): NonNullable<BodyScene['look']> {
+  const { ground, up, eyeM, back, fovYDeg } = standOf(scene, view);
+  return { eye: [...convert({ frame: ground, cell: [0, 0, 0], offset: eyeM }, scene.frame).offset] as Vector3,
+    fwd: unit(convertVector(back.map(x => -x) as Vector3, ground, scene.frame)), up: unit(convertVector(up, ground, scene.frame)), fov: fovYDeg };
+}
+export function alienCamera(scene: BodyScene, view: AlienView, kpcPerUnit = MILKY_WAY_KPC_PER_UNIT): Partial<CameraState> {
+  const { ground, up, eyeM, back: behind, fovYDeg } = standOf(scene, view), frames = flightFrames(kpcPerUnit, systemFrames(scene));
+  const back = unit(convertVector(behind, ground, frames.scene)), upS = unit(convertVector(up, ground, frames.scene)), right = unit(cross(back, upS)), at = { frame: ground, cell: [0, 0, 0] as Vector3, offset: eyeM }, flyPos = [...convert(at, frames.scene).offset] as Vector3;
+  return { mode: 'fly', flyPos, place: { at, flyPos: [...flyPos] }, flyQuat: mat3ToQuat([...right, ...cross(back, right), ...back]), fovYDeg, flyBankRad: 0, flyVel: [0, 0, 0], aim: undefined };
 }

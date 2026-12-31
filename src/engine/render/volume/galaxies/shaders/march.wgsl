@@ -96,6 +96,8 @@ fn galEnter(slot: u32) {
   let lists = bitcast<vec4u>(volume_store[ray.tree + TREE_CHIP_LISTS]).x;
   let clouds = galHeadU(ray.base, GALAXY_HEAD_GAS_MISC).w;
   var held = 0u;
+  neb_galaxy = ray.base;
+  neb_draw = ray.jitter;
   for (var i = 0u; i < count; i++) {
     let item = tree_words(ray.tree, lists, (listed >> 10u) + i);
     if (item >= clouds) {
@@ -115,12 +117,6 @@ fn galEnter(slot: u32) {
     held += 1u;
   }
   gal_rays[slot].cloudCount = held;
-}
-
-// source: good-march dust-volume-march.wgsl b_self, mean of exp(-kx) over a step.
-fn galStepMean(x: vec3f) -> vec3f {
-  let small = vec3f(1.0) - 0.5 * x + x * x * 0.16666667;
-  return select((vec3f(1.0) - exp(-min(x, vec3f(60.0)))) / max(x, vec3f(1e-4)), small, x < vec3f(1e-3));
 }
 
 // source: e0d9805e3 march/light.wgsl dv_hit_light: the light table is the light round a cloud, its inside is in its own shade. A Gaussian cloud in an even field (Monte Carlo, albedo .67, g .54) sends out the mean of exp(-x) along a third of the depth through its centre.

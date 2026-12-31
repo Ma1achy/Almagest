@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  PROOF_WORLDS,
   type WorldProofResult,
   buildWorldScenarioShot,
   runOldVsNewParity,
   runWorldProof,
 } from '../../../../../src/makers/life/reef/proof';
+import { PROOF_WORLDS } from '../../../../../src/makers/life/reef/sea-worlds';
 
 const yieldLoop = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
 

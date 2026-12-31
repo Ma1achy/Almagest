@@ -47,6 +47,7 @@ export interface CloudColumn {
 
 export interface Clouds {
   readonly finestM?: number;
+  readonly widestM?: number;
   holds?(centreM: Vector3, reachM: number): boolean;
   brick(box: AtmosphericBox, cellM: number): Answer<CloudBrick>;
   column(spot: Spot): Answer<CloudColumn>;

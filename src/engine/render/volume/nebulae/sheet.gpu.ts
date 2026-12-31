@@ -1,24 +1,13 @@
-import { attemptAsync, broken } from '../../../../core/result';
-import { heard, noteFault } from '../../../../core/workers/spawn';
+import { broken } from '../../../../core/result';
 import { computePipeline } from '../../gpu/pipelines.gpu';
-import { mapSizes } from '../../../run/level/visible';
-import type { VolumeBlock } from '../../picture/volume-store';
-import { NEBULA_FORM, type DrawnNebula, type GasGrid, type SheetShape } from './contract';
+import { NEBULA_FORM, type GasGrid, type SheetShape } from './contract';
+import type { MadeMap } from './maps.gpu';
 import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
-import { ENTRIES, JOB_BYTES, lightWords, SHEET_SIZES, SHEET_STATE, shapeSize, shapeWords, sheetBlocks, sheetBuildCode, sheetPasses, workFloats, type Entry, type SheetPass } from './sheet-job';
+import { ENTRIES, JOB_BYTES, lightWords, SHEET_STATE, shapeSize, shapeWords, sheetBlocks, sheetBuildCode, sheetPasses, workFloats, type Entry, type SheetPass } from './sheet-job';
 
-export interface MadeSheet { readonly shape: SheetShape; readonly block: VolumeBlock }
-export interface SeenNebula { readonly nebula: DrawnNebula; readonly radiusPx: number }
-interface Built { readonly n: number; made?: MadeSheet }
-
-export class SheetMaps {
-  private readonly held = new Map<string, Built>();
+export class SheetMaker {
   private pipes?: Promise<{ layout: GPUBindGroupLayout; of: Partial<Record<Entry, GPUComputePipeline>> }>;
-  private making: Promise<void> = Promise.resolve();
-  private gone = false;
-  omitted = 0;
-  revision = 0;
-  constructor(private readonly device: GPUDevice, private readonly ready: () => void) {}
+  constructor(private readonly device: GPUDevice) {}
 
   private open() {
     return this.pipes ??= (async () => {
@@ -40,7 +29,7 @@ export class SheetMaps {
     })();
   }
 
-  private async build(key: string, shell: Shell, gas: GasGrid, n: number): Promise<MadeSheet> {
+  async build(key: string, shell: Shell, gas: GasGrid, n: number): Promise<MadeMap> {
     const { layout, of } = await this.open(), { device } = this;
     const own = (size: number, usage: GPUBufferUsageFlags) => device.createBuffer({ label: 'Shell of a nebula', size: Math.ceil(size / 16) * 16, usage });
     const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
@@ -76,41 +65,9 @@ export class SheetMaps {
     for (const buffer of [job, work, cells, state, around_, back]) buffer.destroy();
     return madeSheet(`${key}/${n}`, made, n, shell.radiusPc);
   }
-
-  choose(seen: readonly SeenNebula[]): void {
-    const { want, omitted } = mapSizes(SHEET_SIZES, seen.filter(({ nebula }) => nebula.sheet?.gas), ({ nebula: { address }, radiusPx }) => ({
-      key: address, radiusPx, held: this.held.get(address)?.n ?? 0,
-    }));
-    this.omitted = omitted;
-    const wanted = new Set([...want.keys()].map(({ nebula }) => nebula.address));
-    for (const address of this.held.keys()) if (!wanted.has(address)) this.held.delete(address);
-    for (const [{ nebula: { address, sheet } }, n] of want) {
-      const had = this.held.get(address);
-      if (had?.n === n) continue;
-      const built: Built = { n, made: had?.made };
-      this.held.set(address, built);
-      this.making = this.making.then(async () => {
-        if (this.gone || this.held.get(address) !== built) return;
-        const made = await this.build(address, sheet!.shell, sheet!.gas!, n);
-        if (this.held.get(address) !== built) return;
-        built.made = made;
-        this.revision++;
-        this.ready();
-      });
-      heard(attemptAsync(() => this.making, cause => ({ kind: 'shell', cause } as const)).then(done => {
-        if (done.ok) return;
-        this.making = Promise.resolve();
-        noteFault('The shell of a nebula could not be made; it keeps an even shell', String(done.error.cause));
-      }), 'The shell of a nebula');
-    }
-  }
-
-  of(address: string): MadeSheet | undefined { return this.held.get(address)?.made; }
-  get waiting() { return [...this.held.values()].filter(built => built.made?.shape.n !== built.n).length; }
-  destroy() { this.gone = true; this.held.clear(); }
 }
 
-export function madeSheet(key: string, made: ArrayBuffer, n: number, radiusPc: number): MadeSheet {
+export function madeSheet(key: string, made: ArrayBuffer, n: number, radiusPc: number): MadeMap {
   const words = shapeWords(n) + lightWords(n), state = new Float32Array(made, 4 * words, SHEET_STATE);
   const shape: SheetShape = { form: NEBULA_FORM.sheet, n, shapeN: shapeSize(n), least: state[1]! / radiusPc, most: state[2]! / radiusPc, behind: state[3]!, strands: state[12]! };
   return { shape, block: { key, revision: 0, data: new Float32Array(made, 0, words).slice() } };

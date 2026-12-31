@@ -1,0 +1,40 @@
+import lattice from '../../../core/random/lattice.wgsl?raw';
+import noise from '../../../makers/land/terrain/rock-look/solid/noise.wgsl?raw';
+import { EAST, NORTH, PLACE } from '../../../makers/land/terrain/landforms/scene';
+import { heard } from '../../../core/workers/spawn';
+import type { Bands } from '../../../core/physics/light/emission/bands';
+import { GROUND_CELL_M } from '../matter/surface/soil';
+import skin from './law.wgsl?raw';
+
+export interface GroundLaw { readonly id: string; readonly radiusM: number }
+const written = import.meta.glob<string>('../../../makers/land/terrain/patterns/chip/*.wgsl', { query: '?raw', import: 'default' });
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.wgsl'.length);
+const files = new Map(Object.entries(written).map(([path, open]) => [nameOf(path), open]));
+const texts = new Map<string, string | 'coming'>();
+
+/** The chip's side of a law, once it has come; whoever asks is woken then. */
+export function lawText(id: string, wake: () => void): string | undefined {
+  const had = texts.get(id);
+  if (had) return had === 'coming' ? undefined : had;
+  const open = files.get(id);
+  if (!open) return undefined;
+  texts.set(id, 'coming');
+  heard(open().then(text => { texts.set(id, text); wake(); }), 'Loading the law of ' + id);
+  return undefined;
+}
+
+// source: the eye's range; the laws give colours as an eye sees them, and beyond them the soils' own spectra answer
+const EYE_UM = [.38, .75] as const;
+export const seesLaws = ({ channels, z }: Bands) => channels.every(channel => channel.every(([um, weight]) => !weight || um / (1 + z) > EYE_UM[0] && um / (1 + z) < EYE_UM[1]));
+
+const vec = (v: readonly number[], kind = 'f') => `vec3${kind}(${v.map(x => kind === 'f' ? Math.fround(x).toPrecision(9) : String(x)).join(', ')})`;
+
+export function lawCode(text: string, { radiusM }: GroundLaw) {
+  const middleM = PLACE.map(x => x * radiusM), cell = middleM.map(x => Math.round(x / GROUND_CELL_M));
+  // the materials of a pixel bring a lattice of their own, of which only a part may be left
+  return [lattice, noise.replace(/^\/\/ #import.*$/m, ''), `const LAW_RADIUS_M = ${radiusM.toFixed(1)};
+const LAW_CELL = ${vec(cell, 'i')};
+const LAW_REST = ${vec(middleM.map((x, i) => x - cell[i]! * GROUND_CELL_M))};
+const LAW_EAST = ${vec(EAST)};
+const LAW_NORTH = ${vec(NORTH)};`, text, skin].join('\n').replaceAll('lattice_', 'law_lattice_');
+}

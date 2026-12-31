@@ -301,6 +301,10 @@ export function totalEmissionSpec(
   return fluoSpec.map((f, i) => f + glow[i]! * scale);
 }
 
+// source: alien-seas/core.ts SUN, the light of a day is 19.6 in the matter of the standing things; sea-worlds.ts gives it 420 W/m2 in sixteen bands; a surface sends its light every way
+const DAY_LIGHT = 19.6, DAY_WM2 = 420;
+const GLOW_PER_WM2 = DAY_LIGHT / (DAY_WM2 / BANDS) / Math.PI;
+
 export function stuffToLaidMaterial(value: Stuff, incidentByBandWm2?: readonly number[]): LaidMaterial {
   const baseRgb = threeBandRgb(value.base ?? BASE.tissue);
   const p1Rgb = threeBandRgb(value.p1 ?? PIG.none);
@@ -318,7 +322,6 @@ export function stuffToLaidMaterial(value: Stuff, incidentByBandWm2?: readonly n
     bump: value.bump ?? 0.15,
     ...emit && (emit[0] > 0 || emit[1] > 0 || emit[2] > 0) && { emit },
     raw: [
-      61,
       ...baseRgb,
       ...p1Rgb,
       ...p2Rgb,
@@ -329,9 +332,7 @@ export function stuffToLaidMaterial(value: Stuff, incidentByBandWm2?: readonly n
       value.bump ?? 0.15,
       value.fine ?? 300,
       value.skin ?? 0,
-      0,
-      0,
-      0,
+      ...(emit ?? [0, 0, 0]).map(wm2 => wm2 * GLOW_PER_WM2),
     ],
   };
 }
