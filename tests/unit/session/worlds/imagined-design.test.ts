@@ -34,5 +34,7 @@ it.each(['shallows', 'purple', 'vents'] as const)('opens the sea of %s with its 
   expect(read.value.column.optics.pigmentScatteringPerM).toBeCloseTo(0.3 * chl ** 0.62, 5);
   const ground = await designedFace('ground', absent, take).of(asked) as Answer<Ground>;
   if (!ground.ok) return broken(JSON.stringify(ground.error));
-  expect(ground.value.heightAt!({ direction: unit(seen), cellM: 0.5 })).toMatchObject({ ok: true, value: expect.any(Number) });
+  const bed = ground.value.heightAt!({ direction: unit(seen), cellM: 0.5 });
+  if (!bed.ok) return broken(JSON.stringify(bed.error));
+  expect(Math.abs(bed.value - read.value.bedHeightM)).toBeLessThan(0.5);
 });
