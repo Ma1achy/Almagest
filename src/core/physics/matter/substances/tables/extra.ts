@@ -2,7 +2,7 @@ import { formulaElements, mixElementShares, type ElementShares } from './element
 import { scatteringBed } from './scattering';
 import type { StuffSeed } from './numbers';
 import { METAL_7_GRID_UM, ROCK_GRID_UM } from './grids';
-import { SRC_MINERALS, SRC_RADIO, mineralSeed, EXTRA_MINERALS } from './minerals';
+import { SRC_MINERALS, SRC_RADIO, mineralSeed, EXTRA_MINERALS } from './minerals/rows';
 
 const SRC_ROCKS = 'PRIOR: Jaeger, Cook & Zimmerman Rock Mechanics & Mavko et al. Rock Physics Handbook';
 const SRC_SMALL = 'PRIOR: Carry (2012) asteroid densities & DeMeo et al. (2009) Bus-DeMeo asteroid taxonomy';

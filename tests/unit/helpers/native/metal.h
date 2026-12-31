@@ -47,6 +47,7 @@ template <class T, class A, class B> static inline T clamp(T x, A a, B b) { retu
 template <class T, class S> static inline T mix(T a, T b, S t) { return a + (b - a) * t; }
 EACH static inline float dot(V a, V b) { float s = 0; for (int i = 0; i < n; i++) s += a[i] * b[i]; return s; }
 EACH static inline float length(V a) { return std::sqrt(dot(a, a)); } EACH static inline V normalize(V a) { return a / length(a); }
+EACH static inline V refract(V i, decltype(V()) n0, float eta) { float d = dot(n0, i), k = 1.0f - eta * eta * (1.0f - d * d); return k < 0.0f ? V(0.0f) : eta * i - (eta * d + std::sqrt(k)) * n0; }
 static inline float3 cross(float3 a, float3 b) { return float3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 template <class T> static inline T smoothstep(T a, T b, T x) { T t = clamp((x - a) / (b - a), (T)0.0f, (T)1.0f); return t * t * (3.0f - 2.0f * t); }
 template <class T, class C> static inline T select(T a, T b, C c) { if constexpr (std::is_arithmetic_v<C>) return c ? b : a; else { T o; for (int i = 0; i < N<T>; i++) o[i] = c[i] ? b[i] : a[i]; return o; } }
@@ -63,6 +64,9 @@ template <class V, class... A> static inline V make(A... a) { V o; int i = 0; (l
 namespace metal {
 struct float3x3 { float3 c[3]; float3x3() : c{} {} float3x3(float3 x, float3 y, float3 z) : c{x, y, z} {} float3& operator[](int i) { return c[i]; } const float3& operator[](int i) const { return c[i]; } };
 struct float2x3 { float3 c[2]; float2x3() : c{} {} float2x3(float3 x, float3 y) : c{x, y} {} float3& operator[](int i) { return c[i]; } const float3& operator[](int i) const { return c[i]; } };
+struct float2x2 { float2 c[2]; float2x2() : c{} {} float2x2(float2 x, float2 y) : c{x, y} {} float2x2(float a, float b, float d, float e) : c{{a, b}, {d, e}} {} float2& operator[](int i) { return c[i]; } const float2& operator[](int i) const { return c[i]; } };
+static inline float2 operator*(const float2x2& m, float2 v) { return m.c[0] * v.x + m.c[1] * v.y; }
+static inline float2 operator*(float2 v, const float2x2& m) { return float2{dot(v, m.c[0]), dot(v, m.c[1])}; }
 static inline float3 operator*(const float3x3& m, float3 v) { return m.c[0] * v.x + m.c[1] * v.y + m.c[2] * v.z; }
 static inline float3x3 operator*(const float3x3& m, float s) { return {m.c[0] * s, m.c[1] * s, m.c[2] * s}; }
 }

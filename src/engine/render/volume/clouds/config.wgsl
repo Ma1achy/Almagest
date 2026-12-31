@@ -27,7 +27,6 @@ struct VolumeSkyStep {
   c: array<f32, 24>,
 }
 
-const CLOUD_K: u32 = 24u;
 const CLOUD_PAGES: u32 = 2u;
 const CLOUD_WORDS: u32 = 8u;
 const CLOUD_VOXS: u32 = 2u;

@@ -7,10 +7,11 @@ import type { FlatSpace } from '../../debug-picture/scene';
 import type { FlatFrame, Host } from '../../frame/hosts';
 import { skyBandsUm } from '../../light/sky/bands';
 import type { Channels } from '../../picture/bands';
-import type { LightScene, BodyShaderPart } from '../../picture/contract';
+import type { Clouded, LightScene, BodyShaderPart } from '../../picture/contract';
 import type { VolumeBlock } from '../../picture/volume-store';
-import { cloudBlock, cloudModules } from '../clouds/block';
-import { airLaws } from './laws';
+import { cloudBlock, cloudModules, steamModules } from '../clouds/block';
+import type { VolumeBoundRecord, VolumeSpace } from '../march/layout';
+import { airLaws, airModules } from './laws';
 import part from './part.wgsl?raw';
 
 export interface AirColumnBlock {
@@ -26,10 +27,10 @@ export interface AirSpace extends FlatSpace {
   readonly airColumns: AirColumnBlock[];
 }
 
-export const airPart: BodyShaderPart = {
-  id: 'air', space: 'body', hookId: 2, modules: [...airLaws, ...cloudModules, part],
-  spanFn: 'airSpan', goFn: 'airGo', beginFn: 'airBegin', readingFn: 'airReading',
-};
+const air = { space: 'body', hookId: 2, spanFn: 'airSpan', goFn: 'airGo', beginFn: 'airBegin', readingFn: 'airReading' } as const;
+export const airPart = { ...air, id: 'air', modules: [...airLaws, ...cloudModules, part],
+  steamy: { ...air, id: 'air with steam', modules: [...airLaws, ...steamModules, part] },
+  cloudless: { ...air, id: 'air without clouds', modules: [...airModules, part] } } satisfies BodyShaderPart;
 
 function cameraBands({ windows }: Channels): VolumeBlock {
   const data = new Float32Array(3 * skyBandsUm.length);
@@ -45,7 +46,33 @@ function cameraBands({ windows }: Channels): VolumeBlock {
   return { key: 'air-bands/' + data.join(','), revision: 0, data };
 }
 
-function giveLight(revision: number, { scene }: FlatFrame, picture: LightScene, channels: Channels): Answer<void> {
+type Detail = Extract<ReturnType<typeof cloudBlock>, { ok: true }>['value'];
+interface KeptClouds { readonly records: readonly VolumeBoundRecord[]; readonly detail: Detail; used: boolean }
+
+export function keptClouds() {
+  const kept = new Map<string, KeptClouds>();
+  let revision = 0;
+  return {
+    begin() {
+      for (const [address, clouds] of kept) {
+        if (!clouds.used) kept.delete(address);
+        clouds.used = false;
+      }
+    },
+    of(space: FlatSpace, address: string): Answer<Detail> {
+      const records = (space as Partial<VolumeSpace>).volumes ?? [], before = kept.get(address);
+      if (before && before.records.length === records.length && records.every((record, i) => record === before.records[i])) {
+        before.used = true;
+        return succeeded(before.detail);
+      }
+      const made = cloudBlock(space, address, ++revision);
+      if (made.ok) kept.set(address, { records: [...records], detail: made.value, used: true });
+      return made;
+    },
+  };
+}
+
+function giveLight(held: ReturnType<typeof keptClouds>, { scene }: FlatFrame, picture: LightScene, channels: Channels, seen: (steam: boolean) => void): Answer<void> {
   let bands: VolumeBlock | undefined;
   for (const [frame, space] of scene.spaces.entries()) {
     const columns = (space as Partial<AirSpace>).airColumns;
@@ -56,9 +83,10 @@ function giveLight(revision: number, { scene }: FlatFrame, picture: LightScene, 
       if (!block) return failed({ kind: 'part-not-in-yet', what: 'Solved air at ' + address });
       const radius = (radiusM + outerKm * 1e3) / unitM;
       bands ??= cameraBands(channels);
-      const clouds = cloudBlock(space, address, revision);
+      const clouds = held.of(space, address);
       if (!clouds.ok) return clouds;
       const detail = clouds.value;
+      if (detail) seen(detail.steam);
       picture.add({
         kind: 'custom-volume', address, frame, emitterId: 0, hookId: airPart.hookId, unitM,
         least: [-radius, -radius, -radius], edge: 2 * radius,
@@ -70,10 +98,15 @@ function giveLight(revision: number, { scene }: FlatFrame, picture: LightScene, 
 }
 
 export function airHost(): Host<FlatFrame> {
-  let revision = 0;
+  const held = keptClouds();
+  let clouded: Clouded = 'cloudless';
   return {
-    name: 'volume', needs: ['scene'], volumeShaderParts: () => [airPart],
-    giveLight: (frame, picture, channels) => giveLight(++revision, frame, picture, channels),
+    name: 'volume', needs: ['scene'], volumeShaderParts: () => [airPart], clouded: () => clouded,
+    expects: ({ air: thin, planet }) => !!thin || !!planet && !planet.giant && planet.pressure > 0,
+    giveLight: (frame, picture, channels) => {
+      held.begin();
+      return giveLight(held, frame, picture, channels, steam => { if (clouded !== 'clouded') clouded = steam ? 'steamy' : 'clouded'; });
+    },
     prepare: () => false, draw: () => false, destroy() {}, bytes: 0, chipMs: null,
   };
 }

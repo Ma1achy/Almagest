@@ -1,19 +1,13 @@
-import { attemptAsync, failed, succeeded } from '../../../core/result';
-import { heard } from '../../../core/workers/spawn';
+import { failed, succeeded } from '../../../core/result';
 import type { LightOf } from '../../../makers/shared/light/gives';
 import type { Daylight, WithDaylight } from '../../../makers/shared/light/sources/daylight';
 import { vUnit } from '../../../makers/shared/motion/det';
-import type { Answer, AnswerFault, PlaceAsked, Take } from '../../../universe/address/faces';
-import { placeParts, touches } from '../../../universe/address/place-key';
+import type { Answer, PlaceAsked, Take } from '../../../universe/address/faces';
+import { placeParts } from '../../../universe/address/place-key';
+import { DAYLIGHT_LASTS, readFace, Readings } from '../../../universe/address/readings';
 import type { FlatFrame } from '../frame/hosts';
 import { inWatts, type Channels } from '../picture/bands';
 import type { MotionAtmosphereSpec, MotionScene, MotionSpace } from './contract';
-
-interface CachedLight {
-  readonly moment: bigint;
-  answer?: Answer<LightOf & WithDaylight>;
-  stop?: () => void;
-}
 
 export function extractFrameMotionScene(frame: FlatFrame): MotionScene | undefined {
   const spaces = frame.scene?.spaces as readonly MotionSpace[] | undefined;
@@ -82,50 +76,23 @@ export function applyLiveDaylight(scene: MotionScene, daylight: Daylight, channe
 }
 
 export class LiveLightReader {
-  private readonly cache = new Map<string, CachedLight>();
+  private readonly readings: Readings<LightOf & WithDaylight>;
 
-  constructor(private readonly take: Take, private readonly wake?: () => void) {}
+  constructor(take: Take, wake: () => void = () => {}) {
+    this.readings = new Readings({ face: 'light', lasts: DAYLIGHT_LASTS, wake, read: (asked, watch) => readFace<LightOf & WithDaylight>(take('light'), asked, watch) });
+  }
 
   read(asked: PlaceAsked, channels: Channels): Answer<Daylight | undefined> {
     const parsed = placeParts(asked.address);
     if (!parsed.ok || !parsed.value.body) return succeeded(undefined);
-    let entry = this.cache.get(asked.address);
-    if (!entry || entry.moment !== asked.moment) {
-      entry?.stop?.();
-      entry = { moment: asked.moment };
-      this.cache.set(asked.address, entry);
-      heard(this.load(asked, entry), 'Motion light at ' + asked.address);
-    }
-    if (!entry.answer) return succeeded(undefined);
-    if (!entry.answer.ok) return entry.answer;
-    if (!entry.answer.value.daylight) {
-      return failed({ kind: 'part-not-in-yet', what: 'daylight on light face' });
-    }
-    return entry.answer.value.daylight(channels.bands);
-  }
-
-  private async load(asked: PlaceAsked, entry: CachedLight): Promise<void> {
-    const opened = await attemptAsync(async (): Promise<Answer<LightOf & WithDaylight>> => {
-      const face = await this.take('light');
-      if (!face.ok) return face;
-      if (this.cache.get(asked.address) === entry) {
-        entry.stop = face.value.moved?.(moved => {
-          if (touches(moved, asked.address) && this.cache.get(asked.address) === entry) {
-            entry.stop?.();
-            this.cache.delete(asked.address);
-            this.wake?.();
-          }
-        });
-      }
-      return face.value.of(asked);
-    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'light', why: String(why) }));
-    if (this.cache.get(asked.address) !== entry) return;
-    entry.answer = opened.ok ? opened.value : opened;
-    this.wake?.();
+    const answer = this.readings.at(asked);
+    if (!answer) return succeeded(undefined);
+    if (!answer.ok) return answer;
+    if (!answer.value.daylight) return failed({ kind: 'part-not-in-yet', what: 'daylight on light face' });
+    return answer.value.daylight(channels.bands);
   }
 
   destroy(): void {
-    for (const entry of this.cache.values()) entry.stop?.();
-    this.cache.clear();
+    this.readings.clear();
   }
 }

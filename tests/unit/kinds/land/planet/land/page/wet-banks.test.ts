@@ -18,5 +18,6 @@ it('keeps the film of water that runs off a hot spring, and none on dry sand', (
   const film = wetOf('spring-pool', 20);
   expect(Math.max(...film)).toBeGreaterThan(0.8);
   expect(new Set(film).size).toBeGreaterThan(20);
+  expect(Math.max(...wetOf('tidal-flat', 14))).toBeGreaterThan(0.5);
   expect(Math.max(...wetOf('star-dunes', 14))).toBeLessThan(0.05);
 }, 60000);

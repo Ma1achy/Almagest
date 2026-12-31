@@ -4,6 +4,7 @@ import groundBase from '../../ground/base.wgsl?raw';
 import geometry from '../../ground/geometry.wgsl?raw';
 import identity from '../../ground/identity.wgsl?raw';
 import laidFlat from '../../ground/flat.wgsl?raw';
+import distant from '../../ground/distant.wgsl?raw';
 import resolve from '../../ground/resolve.wgsl?raw';
 import groundPixel from '../../ground/pixel.wgsl?raw';
 import groundSky from '../../ground/sky.wgsl?raw';
@@ -45,7 +46,7 @@ import srgb from '../../shaders/srgb.wgsl?raw';
 import exposure from './exposure.wgsl?raw';
 import sample from './sample.wgsl?raw';
 import { surfaceChannels } from './channels';
-import flat from '../../debug-picture/pass.wgsl?raw';
+import { flat } from '../../debug-picture/code';
 import footprint from './footprint.wgsl?raw';
 import hit from './hit.wgsl?raw';
 import pass from './pass.wgsl?raw';
@@ -117,23 +118,26 @@ export function surfaceSkyCode(): string {
 }`].join('\n'));
 }
 
+// source: OURS, a discarded pixel runs on to the end of its shader on a processor; the return after it is what ends the work
 const stonesOnly = `if ((identityAtPixel.y & 0x80000000u) != 0u) {
     cover.weights = array<f32, 9>();
     cover.weights[8] = 1.0;
   }`;
 
 function groundPlaces(mode?: 'probe' | 'resolve' | 'geometry' | 'hit'): string {
-  const moved = { resolve: 'p = alongRay(vertex, shapeAtPixel.w - length(vertex.toEyeM));', geometry: 'p = enterPage(vertex);\n  if (pages[p.page].relief != 0u && !pagePlace.met) { discard; }',
+  const moved = { resolve: 'p = alongRay(vertex, shapeAtPixel.w - length(vertex.toEyeM));', geometry: 'p = enterPage(vertex);\n  if (pages[p.page].relief != 0u && !pagePlace.met) { discard; return GroundGeometry(); }',
     probe: 'p = enterPage(vertex);', hit: '' };
   const turned = { resolve: 'face.normal = shapeAtPixel.xyz;', geometry: 'if (pagePlace.met) { face.normal = pagePlace.normal; }', probe: 'if (pagePlace.met) { face.normal = pagePlace.normal; }', hit: '' };
   const pixel = mode === 'resolve' || mode === 'geometry' ? 'let fp = groundPixelSizeM(p, face.normal);\n  seenPixelM = fp;' : 'let fp = givenM;';
-  return fillSlot(fillSlot(groundBase, 'moved', mode ? moved[mode] : ''), 'turned', pixel + (mode ? '\n  ' + turned[mode] : ''));
+  // source: a facet is a chord of its ball and dips below it, by a kilometre on a whole globe; a page holds the height itself
+  const height = mode && mode !== 'hit' ? 'altitudeM = select(altitudeM, pages[page].shell.z + pageHeightM(max(pages[page].relief, 1u) - 1u, p.pageUV * RELIEF_CELLS), pages[page].relief != 0u);' : '';
+  return fillSlot(fillSlot(fillSlot(groundBase, 'moved', mode ? moved[mode] : ''), 'height', height), 'turned', pixel + (mode ? '\n  ' + turned[mode] : ''));
 }
 
 function fragmentPass(ground: string, target: Sampled, includeRead: boolean, only?: ReadonlySet<string>, far = false, standing = true, mode?: 'probe' | 'resolve' | 'geometry' | 'hit', law?: string): string {
   const rock = !only || only.has('crystal') || only.has('layered');
   const grains = !far && (!only || only.has('grains'));
-  const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish') : cover;
+  const layers = mode === 'geometry' ? withoutBlocks(cover, 'optics', 'response', 'mix', 'finish', 'tone') : cover;
   const deposits = fillSlot(fillSlot(layers, 'bed', rock ? bed : ''), 'transport', grains ? transport : '');
   const modules = [standing ? STANDING : BARE, ground, neighbours, sizes, weights, deposits, varyings, passage, fillSlot(additional, 'grey', includeRead ? channelValues(grey) : '')];
   modules.push(mode && mode !== 'hit' && target !== 'triangles' ? reliefCover() : nodeCover);
@@ -142,12 +146,14 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
     : probe ? 'if (visible > 0.0) { visible *= groundShadow(shaft.sun, fp); }' : '';
   const contact = mode === 'resolve' && !law ? stonesOnly : '', spread = mode === 'resolve' && !law ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
   const seen = mode === 'resolve';
-  const lit = fillSlot(fillSlot(groundLight, 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
-    seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, mirrorRay);');
+  // source: ground/sky.wgsl, where the way to a sun was followed over the ground itself, that and not the horizon of a smooth ball says whether it is up
+  const overlooks = seen ? 'max(altitudeM, 1e12 * f32(min(pages[page].relief, 1u)))' : 'max(altitudeM, 0.0)';
+  const lit = fillSlot(fillSlot(fillSlot(groundLight, 'shaft', `let shaft = shaftAt(body, i, pointM, up, altitudeM, ${overlooks});`), 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
+    seen ? 'let terrain = seenLight(i, sentBack(lying), shaft);' : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
   const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',
-    law ? 'var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
+    law ? 'pixelOnPage = p;\n  var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
   const body = fillSlot(asked, 'base', groundPlaces(mode));
-  if (law) modules.push(law);
+  if (law) modules.push('var<private> pixelOnPage: SurfaceVertex;', law);
   const source = mode === 'resolve' || mode === 'hit' ? withoutBlocks(body, 'air', 'transmission') : body;
   const light = fillSlot(fillSlot(fillSlot(source, 'contact', contact), 'intersection', probe ? `
   contactPoint = groundContact(p, face, skin.local, skin.recipe, skin.cause, fp);
@@ -175,11 +181,12 @@ export function groundHitSampling(ground: string, standing: boolean) {
 
 export function surfaceGeometryCode(ground: string, stage: GroundStage, id?: string): string {
   if (stage === 'flat') return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, identity, laidFlat].join('\n'), ['groundGeometry']);
+  if (stage === 'distant') return reachableShader(['const NO_ROW = 0xffffffffu;', ...views, reliefCover(), pageEntry(true), inBasisCode, identity, distant].join('\n'), ['groundGeometry']);
   const only = new Set(id ? [id, 'columnar'] : []);
   const sample = buildSample(only, { groundTrace: true, detail: 'near', extras: false, mixed: false, read: false }, false, 'soil');
-  const reject = id ? 'if (skin.recipe.family != ' + family(id) + 'u) { discard; }' : '';
+  const reject = id ? 'if (skin.recipe.family != ' + family(id) + 'u) { discard; return GroundGeometry(); }' : '';
   const entry = fillSlot(fillSlot(fillSlot(geometry, 'base', groundPlaces('geometry')), 'family', reject), 'cliff',
-    'if (field.cliff == ' + Boolean(id) + ') { discard; }');
+    'if (field.cliff == ' + Boolean(id) + ') { discard; return GroundGeometry(); }');
   const code = [reachableShader(flat, ['views']), sample, fragmentPass(ground, 'soil', false, only, false, false, 'geometry'), footprint, groundTrace(stage), identity, entry];
   return reachableShader(code.join('\n'), ['groundGeometry']);
 }
@@ -191,7 +198,7 @@ export function surfaceHitCode(ground: string, id: string | undefined, target: S
   const modules = fragmentPass(ground, target, false, only, !id, true, deferred ? 'resolve' : 'hit', law);
   const traced = deferred ? `
   identityAtPixel = textureLoad(groundIdentity, vec2i(p.pos.xy), 0);
-  if (identityAtPixel.x != p.page + 1u || (identityAtPixel.y & 0x7fffffffu) != p.triangle) { discard; }
+  if (identityAtPixel.x != p.page + 1u || (identityAtPixel.y & 0x7fffffffu) != p.triangle) { discard; return GroundHit(); }
   var row = identityAtPixel.z;
   shapeAtPixel = bitcast<vec4f>(textureLoad(groundShape, vec2i(p.pos.xy), 0));
   let offsetM = shapeAtPixel.w - length(p.toEyeM);
@@ -202,7 +209,7 @@ export function surfaceHitCode(ground: string, id: string | undefined, target: S
   let offsetM = 0.0;
   var row: u32;
   if (p.page == NO_ROW) { row = triangles[p.triangle].row; }`;
-  const reject = id ? 'if (unpack_material(row).family != ' + family(id) + 'u) { discard; }' : '';
+  const reject = id ? 'if (unpack_material(row).family != ' + family(id) + 'u) { discard; return GroundHit(); }' : '';
   const entry = fillSlot(fillSlot(hit, 'identity', traced + '\n  ' + reject), 'placement', target !== 'triangles' && !id
     ? 'if (p.page != NO_ROW) { row = soilRow(pages[p.page].body, u32(sample.placement)); }' : '');
   return reachableShader([reachableShader(flat, ['views']), sample, modules, footprint, deferred ? resolve : '',

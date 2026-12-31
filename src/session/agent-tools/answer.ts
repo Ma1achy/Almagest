@@ -1,4 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
+import { profileMs } from '../../core/tape/profile';
 import type { Inquiry } from '../../engine/render/frame/choice';
 import type { PictureReply } from '../../engine/render/frame/questions';
 import type { Live, VerbAsk, VerbFault } from '../plug/contract';
@@ -9,6 +10,8 @@ export const unusable = (say: string): Result<never, Usage> => failed({ kind: 'u
 
 // source: OURS, a frame worker that is healthy answers within a second
 const HEARD_MS = 10_000;
+// source: OURS, a turn longer than this was work of this thread, in which no answer could be heard
+const TURN_MOST_MS = 1000;
 
 export function liveIn({ live }: VerbAsk): Result<Live, VerbFault> {
   return live ? succeeded(live) : unusable('No open picture to ask. Start a session with: open --session NAME, then go or look');
@@ -17,7 +20,12 @@ export function liveIn({ live }: VerbAsk): Result<Live, VerbFault> {
 export async function inquired<T>(live: Pick<Live, 'inquire' | 'failure' | 'turn'>, question: Inquiry): Promise<Result<T, Usage>> {
   let told: PictureReply | undefined;
   void live.inquire(question).then(reply => { told = reply; }, why => { told = failed({ kind: 'picture failed', say: String(why) }); });
-  for (const deadline = AbortSignal.timeout(HEARD_MS); !told && !deadline.aborted;) await live.turn();
+  for (let waited = 0, last = profileMs(); !told && waited < HEARD_MS;) {
+    await live.turn();
+    const now = profileMs();
+    waited += Math.min(now - last, TURN_MOST_MS);
+    last = now;
+  }
   if (told?.ok) return succeeded(told.value as T);
   const why = told?.error.say ?? live.failure();
   return unusable(why ? `The frame worker failed: ${why.slice(0, 300)}. Next: mend that, then open again` :

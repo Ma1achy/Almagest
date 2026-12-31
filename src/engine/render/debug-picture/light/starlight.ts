@@ -1,7 +1,7 @@
 import { PC_PER_KM } from '../../../../core/physics/frames/coordinates';
 import { len, unit, type Vector3 } from '../../../../core/math/vec';
 import { STELLAR_POINT_FLOATS as stride } from '../../../../makers/cosmos/galaxy/types';
-import { compileBandLut } from '../../../../makers/cosmos/galaxy/spectrum/transport';
+import { bandTable, type BandTable } from '../../picture/band-table';
 import { makeDefaultObs } from '../../camera/defaults';
 import { starSky } from '../../light/lens/sky/points';
 import { bandRadiance } from '../../light/planck-table';
@@ -13,7 +13,7 @@ import type { SurfaceRange } from '../../matter/surface/patches';
 
 export class Starlight {
   private bands?: FrameLight['bands'];
-  private table?: ReturnType<typeof compileBandLut>;
+  private table?: BandTable;
 
   collect({ spectra, spaces }: FlatScene, view: FlatView, light: FrameLight, exposure: number) {
     const { rows } = view;
@@ -57,7 +57,7 @@ export class Starlight {
         this.bands = light.bands;
         const obs = light.observation ?? { ...makeDefaultObs(), surveyPreset: 'custom_lambda' as const,
           bandWavelengthsUm: light.bands.channels.map(channel => channel[0]![0]) as Vector3 };
-        this.table = compileBandLut({ ...obs, distanceMpc: 1, redshiftZ: light.bands.z });
+        this.table = bandTable({ ...obs, distanceMpc: 1, redshiftZ: light.bands.z });
       }
       const records = new Float32Array(indices.length * stride), raw = new Uint32Array(records.buffer);
       indices.forEach((i, j) => raw.set(spectra.words.subarray(i+4, i+4+stride), j * stride));

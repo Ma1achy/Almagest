@@ -29,7 +29,7 @@ fn groundContact(p: SurfaceVertex, face: Facet, local: GroundFrame, recipe: Mate
   if (field.cliff) {
     field.reachM = reachM;
   } else {
-    field.grain = recipe.relief > fp;
+    field.grain = recipe.relief > fp && !pagePainted(page);
     if (field.grain) {
       field.recipe = recipe;
       field.cause = cause;

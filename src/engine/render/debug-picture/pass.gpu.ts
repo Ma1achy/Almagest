@@ -24,7 +24,7 @@ import { FlatView, NEAR_M } from './view';
 import { uploadRows, type FlatRows } from './rows/upload.gpu';
 import type { FlatScene } from './scene';
 import { surfacePass } from './surface/pass.gpu';
-import code from './pass.wgsl?raw';
+import { flat as code } from './code';
 import { BareLayers, type BareLayer, type Draw, kinds } from './draws';
 
 export { FlatScene } from './scene';
@@ -103,6 +103,7 @@ export class FlatHost implements Host<FlatFrame> {
   private frameMarks?: readonly OverlayRows[];
   private marksKey?: string;
   private occluders?: GpuSurfaceHitTarget;
+  private laid?: { readonly by: LightScreen; readonly key: string; readonly target: GpuSurfaceHitTarget };
 
   get catalogueMarks() {
     return this.screenMode ? !!this.markOverlays?.some(({ marks }) => marks.catalogue) : !this.markView || !!this.markView.catalogue;
@@ -134,6 +135,7 @@ export class FlatHost implements Host<FlatFrame> {
     }), 'The overlay pipelines could not open');
   }
   set layers(choice: readonly BareLayer[] | undefined) { this.visible.layers = choice; }
+  get volumeBytes() { return Math.min(this.device.limits.maxBufferSize, this.device.limits.maxStorageBufferBindingSize); }
   get lightMode() { return this.screenMode; }
   set lightMode(mode: LightMode | undefined) {
     if (this.screenMode === mode) return;
@@ -147,7 +149,6 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screen) this.screen.exact = on;
     this.redraw();
   }
-  /** The eye still gets used to the light of the picture. */
   get adapting() { return !!this.screenMode && !!this.instrument?.reading.look?.following; }
   get lightWaiting() { return this.marksOpening || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
   get lightShown() { return !!this.screenMode && !!this.screen?.ready; }
@@ -385,11 +386,13 @@ export class FlatHost implements Host<FlatFrame> {
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
     this.occluders = undefined;
     if (this.screenMode && this.screen) {
-      if (this.picture.hasSurfaceHitEncoders && this.prepared) {
+      const key = `${width}/${height}/${this.screen.surfacesKey}`, { laid } = this;
+      if (laid?.by === this.screen && laid.key === key) this.occluders = laid.target;
+      else if (this.picture.hasSurfaceHitEncoders && this.prepared) {
         const target = this.screen.beginSurfaceHits(width, height);
         if (target.ok) {
           const hitSent = this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder });
-          if (hitSent.ok) this.occluders = target.value;
+          if (hitSent.ok) { this.occluders = target.value; this.laid = this.picture.waiting ? undefined : { by: this.screen, key, target: target.value }; }
           else {
             const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
             const msg = JSON.stringify(hitSent.error);

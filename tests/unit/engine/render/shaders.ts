@@ -1,4 +1,4 @@
-import ratioWgsl from '../../../../src/core/physics/light/ratio.wgsl?raw';
+import ratioWgsl from '../../../../src/core/physics/light/emission/ratio.wgsl?raw';
 import radiationWgsl from '../../../../src/core/physics/light/planck.gen.wgsl?raw';
 import fresnelWgsl from '../../../../src/core/physics/light/fresnel.wgsl?raw';
 import erfWgsl from '../../../../src/core/math/integration/erf.wgsl?raw';
@@ -46,7 +46,7 @@ import remnantMedium from '../../../../src/engine/render/volume/march/remnant.wg
 import { composeCode } from '../../../../src/engine/render/picture/shader-code';
 import leakSource from '../../../../src/engine/render/film/instant/leak.wgsl?raw';
 import instantSource from '../../../../src/engine/render/film/shaders/instant.wgsl?raw';
-import flat from '../../../../src/engine/render/debug-picture/pass.wgsl?raw';
+import { flat } from '../../../../src/engine/render/debug-picture/code';
 import rowsCode from '../../../../src/engine/render/views/rows.wgsl?raw';
 import paintCode from '../../../../src/engine/render/views/paint.wgsl?raw';
 import censusCode from '../../../../src/engine/render/views/census.wgsl?raw';

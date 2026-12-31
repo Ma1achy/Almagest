@@ -1,7 +1,7 @@
 import { noteFault } from '../../core/workers/spawn';
 import { succeeded } from '../../core/result';
 import { type Loading } from '../../core/loading/held-file';
-import { ALIEN_SYSTEMS, type AlienSystem, UNLISTED_SYSTEMS } from '../../session/worlds/design/alien-systems';
+import { ALIEN_SYSTEMS, type AlienSystem, REEF_SYSTEMS, UNLISTED_SYSTEMS } from '../../session/worlds/design/alien-systems';
 import { alienCamera, alienWorld } from '../../session/worlds/design/alien-worlds';
 import { ATLAS } from '../../guide/atlas';
 import { auroraWorlds } from '../../kinds/cosmos/aurora/planet-views';
@@ -60,7 +60,7 @@ const upOver = (scene: BodyScene): Vector3 => { const { ground } = systemFrames(
 const imagined = (a: AlienSystem): Named => ({ id: a.id, name: a.name, soon: a.soon, make: t => { const s = alienWorld(a.view, t); return { ...s, ...a.sensed && { sensed: a.sensed }, frame: { ...s.frame, id: a.id } }; }, up: upOver, camera: (s, k) => alienCamera(s, a.view, k) });
 export const NAMED: readonly Named<BodyScene | null>[] = [
   ...([
-    ...ALIEN_SYSTEMS.map(imagined),
+    ...[...ALIEN_SYSTEMS, ...REEF_SYSTEMS].map(imagined),
     ...[...AGE_CASTS, ...ELSE_CASTS].map((c): Named<BodyScene | null> => ({ id: `age-${c}`, name: AGE_NAMES[c], soon: c.startsWith('ossar') ? townSoon : async () => succeeded(undefined), make: () => {
       const scene = ageWorld(c);
       if (scene.ok) return scene.value;

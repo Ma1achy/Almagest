@@ -1,7 +1,7 @@
 // source: cloud/settlements d2f53bc62 settlements/history.ts
 import { type People, habits } from '../../../../life/alien/town-plans/people.ts';
 import { people } from './people.ts';
-import { CELL_WIDTH_M, GRID_SIDE, Region, SETTINGS, WIDE, sat, smooth } from '../land/index.ts';
+import { CELL_WIDTH_M, GRID_SIDE, Region, SETTINGS, sat, smooth } from '../land/index.ts';
 import { Net, type Way, tightest } from '../land/ways.ts';
 import { type Place, type Sites, settle } from '../places.ts';
 import { Fields } from '../land/fields.ts';
@@ -30,4 +30,4 @@ export class World {
     once('motorway', 1972, () => this.go(chief, null, { avoid, mover: 'lorry', span: 3, dig: 150, sea: 5, worn: 0.95 }, 'motorway', 1972, 28, 12, 'lorries from the port inland; it cuts the hills that carts went round')); }
   why(): string[] { return [...this.places.map(p => `${p.id} (${p.at.map(v => (v / 1000).toFixed(1)).join(', ')} km), ${['hamlet', 'village', 'market town', 'chief town'][p.rank]}${p.port ? ' with boats' : ''}, ${p.founded}: ${p.why}`), ...this.net.ways.map(w => { const s = w.pts, L = s.reduce((a, p, i) => i ? a + dist(p, s[i - 1]!) : 0, 0), D = dist(s[0]!, s[s.length - 1]!); let g = 0; for (let i = 1; i < s.length; i++) g = Math.max(g, Math.abs(w.z[i]! - w.z[i - 1]!) / (dist(s[i]!, s[i - 1]!) || 1)); return `${w.id} (${w.year}, ${w.mover}) ${w.from} to ${w.to}: ${w.why}; ${(L / 1000).toFixed(1)} km, ${(100 * (L / Math.max(1, D) - 1)).toFixed(0)} % longer than straight, steepest ${w.mover === 'barge' ? 'level between locks' : '1 in ' + Math.round(1 / Math.max(g, 0.002))}, tightest curve ${Math.min(9999, tightest(s)).toFixed(0)} m`; })]; }
 }
-export { CELL_WIDTH_M, GRID_SIDE, WIDE };
+export { CELL_WIDTH_M, GRID_SIDE };

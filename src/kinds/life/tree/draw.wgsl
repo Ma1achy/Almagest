@@ -12,11 +12,13 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
     return Vertex(size * (way * tree.thick * mix(1.2, 0.35, high) + vec3f(0.0, 0.0, high * 0.75 * tree.crown.z)), way, vec2f(0.25, 0.0), 0u, 0.0, 0.5);
   }
   if (it.level == 0u) {
-    if (gone > 0.5) { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.5), 1u, 0.0, 0.5); }
-    let d = ball_corner(v, 2u);
+    let spray = flora_crown(v / 6u, TREE_SPRAYS, tree.own);
+    let q = flora_spray(v % 6u, spray.outline);
     let half = 0.5 * (tree.crown.z - tree.crown.y);
-    let p = vec3f(0.85 * tree.crown.x * d.xy, tree.crown.y + half * (1.0 + 0.95 * d.z));
-    return Vertex(size * p, d, vec2f(0.5), 1u, clamp(0.55 + 0.35 * d.z, 0.0, 1.0), 0.5);
+    let middle = vec3f(0.85 * tree.crown.x * spray.at.xy, tree.crown.y + half * (1.0 + 0.85 * spray.at.z));
+    // source: OURS, sprays enough to lay the crown's own ground four times over
+    let side = sqrt(4.0 * 3.14159265 / f32(TREE_SPRAYS)) * tree.crown.x * far_stays(f32(v / 6u), tree.own, 1.0 - gone);
+    return Vertex(size * (middle + side * (spray.up * q.x + cross(spray.along, spray.up) * q.y + spray.along * q.z)), spray.up, vec2f(0.5), 1u, spray.deep, 0.6 * spray.tone + 0.25);
   }
   if (it.mesh == 0u) {
     let c = flora_corner(it.made + 6u * v);
@@ -44,22 +46,18 @@ fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let n = normalize(h.n);
   let p = h.p / tree.size;
   let up = dot(n, it.up);
-  if (h.part == 1u) {
-    var m = mat_at(tree.leaf, p, n, fp, Cause(0.0, h.own, up, 0.2));
-    let shown = select(0.0, leaf_shown(corner_span), it.level > 3u);
-    leaf_marks = leaf_marked(u32(tree.veins.x), tree.veins.y, tree.veins.z, corner_blade, h.p + 31.0 * tree.own, shown);
-    m.n = leaf_quilted(m.n, corner_blade, shown);
+  if (h.part > 0u) {
+    var m = mat_at(array<u32, 3>(tree.leaf, tree.twig, tree.tip)[min(h.part - 1u, 2u)], p, n, fp, Cause(0.0, h.own, up, 0.2));
+    if (h.part == 2u) { return m; }
+    if (h.part == 1u) {
+      let shown = select(0.0, leaf_shown(corner_span), it.level > 3u);
+      leaf_marks = leaf_marked(u32(tree.veins.x), tree.veins.y, tree.veins.z, corner_blade, h.p + 31.0 * tree.own, shown);
+      m.n = leaf_quilted(m.n, corner_blade, shown);
+    }
     m.shade *= 0.8 + 0.4 * h.own;
     m.open *= 0.25 + 0.75 * h.edge;
     return m;
   }
-  if (h.part == 3u) {
-    var m = mat_at(tree.tip, p, n, fp, Cause(0.0, h.own, up, 0.2));
-    m.shade *= 0.8 + 0.4 * h.own;
-    m.open *= 0.25 + 0.75 * h.edge;
-    return m;
-  }
-  if (h.part == 2u) { return mat_at(tree.twig, p, n, fp, Cause(0.0, h.own, up, 0.2)); }
   // source: living-ground snagMatter, silica dries on the trunk as high as the wood draws the water, thinning towards its edge
   let wet = silica_foot(tree.silica, h.p.z + 0.3 * tree.silica * (h.edge - 0.5));
   let crust = max(h.uv.x * (1.0 - h.uv.y) * f32(tree.silica <= 0.0), 0.97 * wet);

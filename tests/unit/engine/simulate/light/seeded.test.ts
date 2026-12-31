@@ -8,6 +8,7 @@ import { facesFor } from '../../../../../src/session/plug/faces';
 import { NONE } from '../../../../../src/universe/common';
 import { TWELVE_BANDS } from '../../../../../src/core/physics/light/spectrum/bands';
 import light from '../../../../../src/makers/shared/light/plug';
+import volume from '../../../../../src/engine/render/volume/plug';
 
 const world = '10/263/248/270/0>0/0/0/0/24222>C5';
 const lampSample = { normal: [1, 0, 0], toEye: [0, 0, 1], asymmetryG: 0, pixelRad: .001 } as const;
@@ -67,9 +68,12 @@ it('opens a real world at the visit date, with parked towns and wired fire, weat
 
 it('opens a catalogue nebula by the same address as its gas census', async () => {
   const take = facesFor(plugs, { seed: 1, how: NONE })(light);
-  const face = await take('light');
+  const face = await take('light'), census = await facesFor(plugs, { seed: 1, how: NONE })(volume)('nebulae');
   assert.isTrue(face.ok);
-  const address = '10/273/448/247/0>1/3/0/10/2147483696>hii-region';
+  assert.isTrue(census.ok);
+  const found = await census.value.of({ address: '10/273/448/247/0', moment: 0n });
+  assert.isTrue(found.ok);
+  const address = found.value.children.find(child => child.address.endsWith('>hii-region'))!.address;
   const reading = await face.value.of({ address, moment: 0n });
   assert.isTrue(reading.ok, JSON.stringify(reading.ok ? null : reading.error));
   const glow = reading.value.gives(TWELVE_BANDS[5]!);

@@ -159,23 +159,6 @@ export function detectorDarkCurrentEPerS(detector: DetectorRecord, ambientC = 10
   return detector.darkCurrentEPerSec * Math.pow(2, (tempC - detector.darkRefC) / Math.max(1, detector.darkDoublesC));
 }
 
-export function vignettingTransmission(
-  x: number,
-  y: number,
-  width: Pixels,
-  height: Pixels,
-  lens: LensDesignRecord,
-): number {
-  if (!(lens.vignettingStops > 0)) return 1;
-  const cx = (width - 1) * 0.5;
-  const cy = (height - 1) * 0.5;
-  const corner = Math.max(1, Math.hypot(cx, cy));
-  const rFrac = Math.hypot(x - cx, y - cy) / corner;
-  const cos4 = 1 / Math.pow(1 + 0.12 * rFrac * rFrac, 2);
-  const barrel = Math.pow(2, -lens.vignettingStops * rFrac * rFrac * rFrac);
-  return clamp(cos4 * barrel, 0.05, 1);
-}
-
 export function estimateLuminanceCdM2(
   radianceWm2Sr: Float32Array,
   width: Pixels,

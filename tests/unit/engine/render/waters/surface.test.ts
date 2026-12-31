@@ -13,7 +13,7 @@ import { FlatScene, WATER_VERTEX_WORDS } from '../../../../../src/engine/render/
 import { GROUND_SIDE } from '../../../../../src/engine/render/debug-picture/surface/sphere';
 import { resolveWgslModule } from '../../../../../src/engine/render/gpu/wgsl-modules';
 import type { GroundSamples } from '../../../../../src/engine/render/matter/gives';
-import { cornerWaves, pageWaves, waterFaces } from '../../../../../src/engine/render/waters/record';
+import { cornerWaves, pageWaves, waterFaces, wavesOn } from '../../../../../src/engine/render/waters/record';
 import { waterTile } from '../../../../../src/engine/render/waters/tile';
 import { openWaters } from '../../../../../src/makers/land/waters/face';
 import { waterLightAt } from '../../../../../src/makers/land/waters/light/incident';
@@ -25,6 +25,7 @@ import surface from '../../../../../src/engine/render/waters/surface/shade.wgsl?
 import wavesWgsl from '../../../../../src/engine/render/waters/surface/waves.wgsl?raw';
 import { eastNorthAt } from '../../../../../src/makers/land/waters/compass';
 import { evaluate3DLatticeModes, latticeSizeM } from '../../../../../src/makers/land/waters/sea/wave-modes';
+import { steps } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
 
 const radiusM = 6_000_000;
@@ -54,10 +55,10 @@ function record(windMS: number, bedM: number) {
   const tile = valueOf(waterTile(page(bedM), water, (spot, reading) => waterLightAt({ incident }, spot, reading)));
   const waves = valueOf(pageWaves(water, 0n, tile));
   let words: readonly number[] = [], faces = 0;
-  waterFaces(tile, tile.pointsM, waves, 0, a => { faces++; words = words.length ? words : a.words; });
+  waterFaces(tile, tile.pointsM, waves, 0, 0, a => { faces++; words = words.length ? words : a.words; });
   expect(faces).toBeGreaterThan(0);
   // As the eye sees it from so far that every wave is in the spread: level water, and the slopes of all its waves.
-  const much = words[7]!, spread = much * much * waves.rows.slice(2).reduce((s, m) => s + 0.5 * (m[0] ** 2 + m[1] ** 2) * m[2] ** 2, waves.rows[0]![3]);
+  const much = words[7]!, spread = much * much * waves.rows.slice(2, 2 + waves.rows[1]![3]).reduce((s, m) => s + 0.5 * (m[0] ** 2 + m[1] ** 2) * m[2] ** 2, waves.rows[0]![3]);
   const level = [...unit(tile.pointsM[0]!), words[3]!, words[4]!, words[5]!, words[6]!, spread, ...words.slice(8)];
   return { water, words: level, corner: words, faces, tile, waves };
 }
@@ -138,7 +139,8 @@ it('is the old sea\'s froth and floe where they cover the water whole', () => {
   const words = open.words, n = words.slice(0, 3), sun = words.slice(4, 7), beam = words.slice(8, 11), sky = words.slice(12, 15), up = unit(at);
   const d = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
   const oldFroth = [0, 1, 2].map(c => (beam[c]! * Math.max(Math.max(d(n, sun), 0) * 0.7 + 0.3 * Math.max(sun.length && d(up, sun), 0), 0.15) + sky[c]!) * Math.min(Math.max(0.32 + 0.26 * 0.8 + 0.10, 0.08), 0.85) / Math.PI);
-  const oldFloe = [0.86, 0.87, 0.885].map((al, c) => al / Math.PI * (beam[c]! * Math.max(d(n, sun), 0) + sky[c]! * (0.5 + 0.5 * d(n, up)) + 0.3 * al * sky[c]! * (1 - d(n, up))));
+  // source: the snow of the old sea, 0.86, 0.87, 0.885 of red, green and blue, in the bands of the cones (colour.test.ts holds them to the law)
+  const oldFloe = [0.86648, 0.86856, 0.88332].map((al, c) => al / Math.PI * (beam[c]! * Math.max(d(n, sun), 0) + sky[c]! * (0.5 + 0.5 * d(n, up)) + 0.3 * al * sky[c]! * (1 - d(n, up))));
   for (const [set, old] of [[{ 11: 1, 15: 0.8 }, oldFroth], [{ 23: 1 }, oldFloe]] as const) {
     const whole = words.map((x, i) => (set as Record<number, number>)[i] ?? x);
     const worst = Math.max(...shade(whole, false).flatMap(s => s.light.map((x, c) => Math.abs(x - old[c]!) / old[c]!)));
@@ -174,7 +176,7 @@ it('from below shows the old sea\'s bright circle: sky inside it, the water mirr
 it('carries its corners from the worker to the page unchanged', () => {
   const made = new FlatScene(), page_ = new FlatScene();
   const table = made.waveTable(open.waves.rows);
-  waterFaces(open.tile, open.tile.pointsM, open.waves, table, (a, b, c) => { for (const v of [a, b, c]) made.waterVertex(0, v.pointM, v.words); });
+  waterFaces(open.tile, open.tile.pointsM, open.waves, table, 0, (a, b, c) => { for (const v of [a, b, c]) made.waterVertex(0, v.pointM, v.words); });
   const transfer: ArrayBuffer[] = [];
   page_.apply(structuredClone({ spaces: made.spaces, edits: made.take(transfer) }, { transfer }));
   expect(page_.water.count).toBe(3 * open.faces);
@@ -202,7 +204,7 @@ it('adds each page\'s waves as the processor adds them, and spreads what is too 
 fn sea_row(row: u32) -> vec4f { return seaModes[row]; }
 ${harmonic}
 ${wavesWgsl}
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = spots[id.x]; let s = sea_tilt(0u, p.xy, p.z, 1.0); answer[id.x] = vec4f(s.slope, s.spread, 0.0); }`;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = spots[id.x]; let s = sea_tilt(0u, p.xy, water_round_foot(p.z), 1.0); answer[id.x] = vec4f(s.slope, s.spread, 0.0); }`;
   const read = (given: number[]) => {
     const out = new Float32Array(given.length);
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', [given.length / 4, 1, 1], { 0: { 0: rows, 1: new Float32Array(given), 2: out } });
@@ -235,8 +237,36 @@ it('makes the same anchor on the shared edge when the two pages have different d
   expect(left[0]!.rows).not.toEqual(left[1]!.rows);
   expect(left.map(a => a.rows)).toEqual(right.reverse().map(a => a.rows));
   const vertices = new Set<number>();
-  waterFaces(tile, tile.pointsM, waves, 0, (a, b, c) => {
+  waterFaces(tile, tile.pointsM, waves, 0, 0, (a, b, c) => {
     for (const v of [a, b, c]) vertices.add(v.words[0]!);
   }, left.map((waves, table) => ({ waves, table })));
   expect(vertices.size).toBe(tile.pointsM.length);
+});
+
+it('runs the waves of an older reading on as a reading of the new date would have them', () => {
+  const { tile, water, waves } = open, later = steps(3.25), run = wavesOn(waves, later), read = valueOf(pageWaves(water, later, tile));
+  expect(run.moment).toBe(later);
+  expect(wavesOn(waves, waves.moment)).toBe(waves);
+  expect(run.rows).toHaveLength(read.rows.length);
+  let moved = 0;
+  run.rows.slice(2, 2 + waves.rows[1]![3]).forEach((row, i) => {
+    const other = read.rows[2 + i]!, before = waves.rows[2 + i]!;
+    expect(row.slice(0, 3)).toEqual(before.slice(0, 3));
+    expect(Math.cos(row[3] - other[3])).toBeCloseTo(1, 6);
+    moved = Math.max(moved, Math.abs(row[3] - before[3]));
+  });
+  expect(moved).toBeGreaterThan(0.5);
+});
+
+it('moves the waves of corners as their own reading at the new date would, though one place is read once for all its tiles', () => {
+  const { tile, water, waves } = open, later = steps(3.25), known = new Map();
+  const held = valueOf(cornerWaves(water, tile, waves, known)), again = valueOf(cornerWaves(water, tile, waves, known));
+  const read = valueOf(cornerWaves(water, tile, valueOf(pageWaves(water, later, tile))));
+  expect(again.every((one, i) => one === held[i])).toBe(true);
+  held.forEach((one, i) => {
+    const moved = wavesOn(one, later);
+    expect(moved.bubbles).toBe(one.bubbles);
+    moved.rows.slice(2, 2 + one.radPerS.length).forEach((row, mode) => { expect(Math.cos(row[3] - read[i]!.rows[2 + mode]![3])).toBeCloseTo(1, 6); });
+    expect(one.moment).toBe(waves.moment);
+  });
 });

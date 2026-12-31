@@ -110,11 +110,10 @@ export function runGpuPicture(
         1: packed.views,
         2: packed.tileData,
         3: packed.primitives,
-        4: packed.cloudBricks,
-        5: new Float32Array(16),
-        6: packed.surfaceHits,
-        7: walked,
-        8: packed.volumeStore,
+        4: new Float32Array(16),
+        5: packed.surfaceHits,
+        6: walked,
+        7: packed.volumeStore,
       },
     });
   }
@@ -375,11 +374,10 @@ export function runGpuBinnedPicture(
           1: views,
           2: tileData,
           3: matter.primitives,
-          4: matter.cloudBricks,
-          5: new Float32Array(16),
-          6: matter.surfaceHits,
-          7: sparseBuf,
-          8: volumeStore,
+          4: new Float32Array(16),
+          5: matter.surfaceHits,
+          6: sparseBuf,
+          7: volumeStore,
         },
       });
     }

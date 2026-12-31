@@ -8,6 +8,8 @@ import { SOIL_WORDS } from '../matter/surface/soil';
 import { Spectra } from './light/spectra';
 import { broken } from '../../../core/result';
 import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/coordinates';
+import { withRows } from '../volume/nebulae/sent';
+import { webLightAfter } from '../web/arrived';
 import { FlatRows, type FlatEdits } from './rows';
 import { SolidScene, SolidSender, type SolidEdit } from '../things/scene';
 import type { PackedWebLight, WebLightUpdate } from '../picture/contract';
@@ -18,7 +20,7 @@ export type FlatPoint = readonly [number, number, number];
 export type BitmapFont = Readonly<Record<string, string>>;
 export const SCREEN = 0xffffffff;
 export const waterRows = new Table('WATER', {
-  high: 1, low: 1, location: 1, sun: 1, beam: 1, sky: 1, extinction: 1, deep: 1, boundary: 1, spectrum: 1, grains: 1, spread: 1, returned: 1, returnedSpread: 1,
+  high: 1, low: 1, location: 1, sun: 1, beam: 1, sky: 1, extinction: 1, deep: 1, boundary: 1, spectrum: 1, grains: 1, spread: 1, returned: 1, returnedSpread: 1, foam: 1,
 } as const);
 export const WATER_VERTEX_WORDS = 4 * waterRows.rows;
 const ZERO: Vec3 = [0, 0, 0], MARK = new Float64Array(3);
@@ -95,15 +97,10 @@ export class FlatScene {
     if (solids) this.solids.apply(solids);
     if (webLight === null) this.webLight = undefined;
     else if (webLight) {
-      const { revision, generalCandidates } = webLight;
-      const bands = webLight.bands ?? this.webLight?.bands;
-      const data = webLight.rows ?? this.webLight?.data;
-      const count = webLight.count ?? this.webLight?.count;
-      if (!bands || !data || count === undefined) broken('The first web light update must carry bands and points');
-      this.webLight = { revision, generalCandidates, bands, data, count, hasOpaque: false };
+      this.webLight = webLightAfter(this.webLight, webLight);
     }
     this.spaces.length = 0;
-    for (const space of spaces) this.spaces.push(space);
+    for (const space of spaces) this.spaces.push(withRows(space, this.volumes));
     for (let i = 0; i < edits.length; i++) {
       const edit = edits[i];
       if (edit) (this.groups[i] ?? [this.spectra, this.soil, this.water, this.waves, this.relief][i - this.groups.length]!).apply(edit);

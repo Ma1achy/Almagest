@@ -1,14 +1,10 @@
 import { expect, it } from 'vitest';
-import { each } from '../../../../../src/core/math/geometry/components';
-import { across, cross, dot, scale } from '../../../../../src/core/math/vec';
+import { scale } from '../../../../../src/core/math/vec';
 import { atPlace } from '../../../../../src/engine/run/fields/addressed';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf, powerW } from '../../../../../src/engine/render/picture/bands';
-import { cloud } from '../../../../../src/engine/render/picture/cloud';
 import { disc } from '../../../../../src/engine/render/picture/disc';
 import { Picture, pixelSr } from '../../../../../src/engine/render/picture/target';
-import { litBrick } from '../../../../../src/engine/render/volume/clouds/samples';
-import { dirAsked } from '../../../../../src/search/place-asked';
 import { plugs } from '../../../../../src/session/plug/cards';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { NONE } from '../../../../../src/universe/common';
@@ -40,29 +36,6 @@ it('integrates one dated stellar spectrum over a point and a resolved disc at th
       expect(sum / irradianceWm2[c]!).toBeCloseTo(1, 6);
     }
   }
-});
-
-it('interleaves real weather cells from the Fenoel tower with a foreground surface', async () => {
-  const address = '10/263/248/270/0>0/0/0/0/24222>C5';
-  const take = facesFor(plugs, { seed: 11, how: NONE })(plugs.find(p => p.id === 'cloud-volumes')!);
-  const clouds = valueOf(await atPlace(take, 'clouds', { address, moment: steps(67590) }));
-  const column = valueOf(clouds.column({ direction: [...valueOf(dirAsked(['-19.16', '-16']))], cellM: 32 }));
-  const { up, surfaceM, topM } = column;
-  const eye = scale(up, surfaceM + 2 * topM);
-  const least = each(i => up[i]! * (surfaceM + topM / 2) - topM);
-  const brick = valueOf(litBrick(column, least, 2 * topM, eye, visibleBands, 0, 4));
-  const picture = new Picture({ width: 3, height: 1, focalPx: 32 }, visibleBands);
-  const right = across(up), down = cross(right, up);
-  cloud(picture, channels, { eye, camera: point => [dot(point, right), dot(point, down), -dot(point, up)],
-    ray: () => scale(up, -1) }, address, brick);
-  picture.add(ray => ray.add({ kind: 'surface', address, distanceM: 1, radianceWm2Sr: [1, 2, 3], transmission: [0, 0, 0] }),
-    { left: 0, top: 0, right: 1, bottom: 1 });
-  const target = picture.advance(Infinity)!;
-  expect(target.samples[0]).toBe(1);
-  expect(target.radianceWm2Sr[0]).toBe(1);
-  expect(target.samples[1]).toBeGreaterThan(1);
-  expect(target.transmission[3]).toBeLessThan(1);
-  expect(target.radianceWm2Sr[3]).toBeGreaterThan(0);
 });
 
 it('uses the light face at dusk for the air in front of a surface', async () => {

@@ -74,7 +74,7 @@ fn meter_block(light: vec3f, cell: vec2u) {
   if (u_ae.world.x > 0.) {
     let off = (vec2f(cell)*4.+2.-.5*scr)*sqrt(obs.flux_cfg.x)/206264.806;
     let even = select(1.,pow(1.+dot(off,off),1.5),(u32(u_ae.world.w)&2u)!=0u);
-    atomicAdd(&sh_bins[192u+world_bin(surface*even/u_ae.world.x)],1u);
+    atomicAdd(&sh_bins[192u+world_bin(surface*even/u_ae.world.x)], 1u);
   }
   let meter_w = u32(round(1024.0*w_f));
   if (meter_w > 0u) {
@@ -92,10 +92,10 @@ fn publish_bins(lane: u32, lanes: u32) {
 fn world_bin(light: f32) -> u32 {
   if (!(light > exp2(-20.))) { return 0u; }
   let l = log2(light);
-  if (l < -5.) { return min(15u,1u+u32(l+20.)); }
-  return min(63u,16u+u32((l+5.)*8.));
+  if (l < -10.) { return min(10u,1u+u32(l+20.)); }
+  return min(63u,11u+u32((l+10.)*4.));
 }
-fn world_start(i: u32) -> f32 { return select(-5.+(f32(i)-16.)/8.,f32(i)-21.,i < 16u); }
+fn world_start(i: u32) -> f32 { return select(-10.+(f32(i)-11.)/4.,f32(i)-21.,i < 11u); }
 
 fn lum_bin(lum: f32) -> u32 {
   if (lum <= exp2(AUTO_EXPOSURE_MIN_LOG2)) { return 0u; }

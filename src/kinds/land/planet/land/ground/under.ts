@@ -26,14 +26,6 @@ function projectedRadii(face: number, coarse: readonly Vec3[], fine: readonly Ve
   }
 }
 
-export function overM(face: number, coarse: readonly Vec3[], fine: readonly Vec3[], q: number): number {
-  let most = -Infinity;
-  projectedRadii(face, coarse, fine, q, (point, ratio) => {
-    most = Math.max(most, radius(point) * (1 / ratio - 1));
-  });
-  return most;
-}
-
 function fitRatio(face: number, coarse: readonly Vec3[], fine: readonly Vec3[], q: number): number {
   let least = 1;
   projectedRadii(face, coarse, fine, q, (_, ratio) => {
@@ -89,6 +81,11 @@ export class Underlay {
     }
   }
 
+  cover(pages: readonly { slot: number }[], above: (slot: number) => number, quarterOf: (slot: number) => number) {
+    this.begin(pages.map(({ slot }) => slot));
+    for (const { slot } of pages) { const up = above(slot); if (up >= 0) this.covered[up]! |= 1 << quarterOf(slot); }
+  }
+
   draw(slot: number, up: number, i: number, j: number, texelM: number) {
     let keep = 1;
     if (this.covered[slot]) {
@@ -107,7 +104,6 @@ export class Underlay {
   }
 
   mesh(slot: number, points: Vec3[]): Vec3[] {
-    // a page that still shows in some quarter stays where its ground is, for only its covered quarters are left out of the picture
     const keep = this.covered[slot] === ALL ? this.keep[slot]! : 1;
     if (keep >= 1) return points;
     const had = this.lowered[slot];
@@ -145,7 +141,7 @@ export function walls(out: FlatScene, frame: number, { face, i, j }: PageName, m
   if (!mask) return;
   const foot: Vec3[] = [];
   const lower = (p: Vec3, ratio: number) => foot.push([p[0] / ratio, p[1] / ratio, p[2] / ratio]);
-  if (parent) projectedRadii(face, parent, points, (i & 1) + 2 * (j & 1), lower);
+  if (parent) projectedRadii(face, parent, points, (i & 1) + 2 * (j & 1), (p, ratio) => lower(p, Math.max(1, ratio)));
   else for (const p of points) lower(p, Math.max(1, radius(p) / footM));
   for (let side = 0; side < borders.length; side++) if (mask & 1 << side) {
     const edge = borders[side]!;

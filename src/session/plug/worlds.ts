@@ -9,7 +9,7 @@ import { drawsMarkLayer } from '../../engine/render/debug-picture/marks';
 import type { Cell, FrameReading, WorldLevel } from '../../engine/render/level/world';
 import type { PlaceAsked } from '../../universe/address/faces';
 import type { WebRequest } from '../../universe/web/gives';
-import { groundThings } from '../worlds/ground-things';
+import { systemThings } from '../worlds/system-things';
 import { untilLoaded } from '../until-loaded';
 import type { Plug } from './contract';
 import { facesFor } from './faces';
@@ -46,6 +46,10 @@ export class OpenWorlds {
 
   start() {
     for (const plug of this.later?.plugs ?? []) if (!plug.world!.under && !plug.world!.when) this.ask(plug);
+  }
+
+  async ahead(level: string) {
+    for (const plug of this.later?.plugs ?? []) if (this.under.get(plug.id)?.includes(level) && !plug.world?.when) await this.load(plug);
   }
 
   prime(place: PlaceAsked) {
@@ -98,7 +102,7 @@ export class OpenWorlds {
       const made = attempt(() => world.levels({ ...ask, request: viewForWorld(id, ask.request) }), why => ({ kind: 'threw', why: String(why) }));
       if (!made.ok) { this.told.push(`${id}: ${made.error.why}`); continue; }
       for (const [name, level] of Object.entries(made.value)) {
-        if (mayName(id, name)) levels[name] = name === 'things' ? groundThings(world, ask) : level;
+        if (mayName(id, name)) levels[name] = name === 'things' ? systemThings(world, ask) : level;
         else this.told.push(`${id}: name the level ${name} ${id} or ${id}/...`);
       }
       if (!this.under.has(id)) roots.push(...world.roots);

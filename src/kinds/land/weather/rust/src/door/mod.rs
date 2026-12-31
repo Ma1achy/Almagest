@@ -119,7 +119,7 @@ fn make_sky(world: usize, cells: usize, w: usize, hours: f64) -> Result<(), Faul
         fog: None,
         vox: vec![],
         hold: None,
-        hold2: None,
+        storms_held: vec![],
         catch: None,
     });
     Ok(())
@@ -133,6 +133,19 @@ fn make_fine() -> Result<(), Fault> {
     let k = s.sky.as_mut().ok_or(Fault::MissingInput)?;
     k.fine = Fine::build(&k.model, k.fine.w, k.hours, None);
     s.out = k.fine.d.clone();
+    Ok(())
+}
+#[no_mangle]
+pub extern "C" fn fine_about(cx: f64, cy: f64, cz: f64, reach_km: f64) -> i32 {
+    make_fine_about(unit([cx, cy, cz]), reach_km).map_or_else(|fault| fault as i32, |()| 0)
+}
+fn make_fine_about(c: V, reach_km: f64) -> Result<(), Fault> {
+    if !(reach_km > 0.0) {
+        return Err(Fault::InvalidRecord);
+    }
+    let k = now().sky.as_mut().ok_or(Fault::MissingInput)?;
+    let share = (reach_km / k.r).min(std::f64::consts::PI);
+    k.fine = Fine::build(&k.model, k.fine.w, k.hours, Some((c, share.cos())));
     Ok(())
 }
 #[no_mangle]

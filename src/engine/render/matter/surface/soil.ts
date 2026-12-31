@@ -19,6 +19,8 @@ export const BORDER = GROUND_SIDE / 2;
 export const ACROSS = GROUND_SIDE + 2 * BORDER;
 // source: SoilPage in soil.wgsl, in 32-bit words
 export const HEADER = 8 + ACROSS ** 2;
+// source: the face, level and place of a page behind its first four words, SoilPage
+export const TILE_AT = 4;
 export const FACET_WORDS = 12, NODE_WORDS = 12;
 export const SOIL_NODES = (GROUND_SIDE + 1) ** 2, DEPOSIT_WORDS = 16;
 export const RELIEF_AT = HEADER + FACET_WORDS * FACETS + NODE_WORDS * SOIL_NODES;
@@ -70,6 +72,14 @@ export function soilRows({ pointsM, names, shares, radiusM, datum }: GroundSampl
     data[at + DEPOSIT_WORDS * i + 7] = len(p) - (datum ? datumRadiusM(datum, p) : radiusM);
   }
   return words;
+}
+
+export function movedRows(grid: GroundSamples) {
+  const from = grid.rows!, fields = new Float32Array(4 * grid.pointsM.length);
+  for (let n = 0; n < grid.pointsM.length; n++) fields.set(nodeFields(from, n), 4 * n);
+  const rows = soilRows(grid, fields);
+  rows.set(from.subarray(ROCK_AT - HEADER, ROCK_AT - HEADER + ROCK_WORDS), ROCK_AT - HEADER);
+  return rows;
 }
 
 export function nodeFields(rows: Uint32Array, index: number) {

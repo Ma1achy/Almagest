@@ -20,15 +20,25 @@ const HII_CLUMP: f32 = 0.35;
 const HII_SHINE: f32 = 0.4;
 const HII_SHINE_LEAST: f32 = 0.55;
 const HII_SHINE_PC: f32 = 12.0;
-struct HiiGas { clump: f32, shine: f32, grain: f32 }
+struct HiiGas { clump: f32, shine: f32, grain: f32, cloud: f32 }
 fn hii_shine_mean(wide_pc: f32) -> f32 { return HII_SHINE_LEAST + (1.0 - HII_SHINE_LEAST) * wide_pc / (wide_pc + HII_SHINE_PC); }
+// source: scene/regions/hii-clusters.ts birthGas, atoms a square centimetre in one mean front
+fn hii_cloud(off: u32, p: vec3f) -> f32 {
+  let form = neb_row(off, NEBULA_SHAPE);
+  let clump = neb_row(off, NEBULA_CLOUD);
+  let giant = neb_row(off, NEBULA_GIANT);
+  if (giant.w <= 0.0) { return 0.0; }
+  let a = p - clump.xyz;
+  let b = p - giant.xyz;
+  return form.y * exp(-0.5 * min(dot(a, a) / (clump.w * clump.w), 160.0)) + form.z * max(exp(-4.5 * dot(b, b) / (giant.w * giant.w)) - 0.011109, 0.0) / 0.988891;
+}
 fn hii_gas(m: HiiMap, off: u32, p: vec3f, wide: f32, around: f32) -> HiiGas {
   let unit = neb_row(off, NEBULA_SIZE).x;
   let patch_wide = max(hii_patch(m) * length(p), wide);
   let gas = neb_gas(neb_row(off, NEBULA_PLACE).xyz + p * unit, wide * unit, patch_wide * unit);
   let over = gas.x / gas.y;
   return HiiGas(clamp(HII_CLUMP * (1.0 - wide / patch_wide) + log(over), -2.0, 2.0),
-    pow(gas.x / around, HII_SHINE) * hii_shine_mean(m.radius_pc) / hii_shine_mean(wide * m.radius_pc), clamp(over, 0.2, 4.0));
+    pow(gas.x / around, HII_SHINE) * hii_shine_mean(m.radius_pc) / hii_shine_mean(wide * m.radius_pc), clamp(over, 0.2, 4.0), gas.x * hii_cloud(off, p));
 }
 struct HiiTexel { a: vec4f, b: vec4f }
 
@@ -200,18 +210,22 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
   let scatters = neb_row(off, NEBULA_SCATTERS);
   let all = neb_colour(off, vec4f(1.0));
   let around = neb_gas(neb_row(off, NEBULA_PLACE).xyz, size.x, size.x).x;
+  var shade: array<vec3f, NEB_PIECES>;
   var t = from_t;
-  var A = hii_knot(m, oc + t * d, max(t, 0.0) * pixel);
-  var gasA = hii_gas(m, off, oc + t * d, max(t * pixel, 0.35 * HII_DEEP * reach), around);
-  for (var step = 1u; step <= HII_KNOTS && t < to_t; step++) {
+  var A: HiiKnot;
+  var gasA: HiiGas;
+  for (var step = 0u; step <= HII_KNOTS && t < to_t; step++) {
     let px = max(t, 0.0) * pixel;
     let p0 = oc + t * d;
-    var go = hii_far(m, A.r, dot(p0, d), A, true, px);
+    var go = 0.0;
+    if (step > 0u) { go = hii_far(m, A.r, dot(p0, d), A, true, px); }
     go = max(go, (to_t - t) / f32(HII_KNOTS + 1u - step) * clamp((f32(step) - HII_KNOT_WALL) / (f32(HII_KNOTS) - HII_KNOT_WALL), 0.0, 1.0));
     let u = min(to_t, t + go * select(1.0, 0.1 + 0.9 * neb_draw, step == 1u));
     let p1 = oc + u * d;
     let B = hii_knot(m, p1, px);
     let ds = u - t;
+    let gasB = hii_gas(m, off, p1, max(px, select(0.5 * ds, 0.35 * HII_DEEP * reach, step == 0u)), around);
+    if (step == 0u) { A = B; gasA = gasB; continue; }
     let middle = 0.5 * (p0 + p1);
     let rs = max(length(middle), 1e-6);
     let bound = 1.0 - smoothstep(0.85 * reach, reach, rs);
@@ -222,7 +236,6 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let a = 0.5 * (A.soft + B.soft);
     let k = K / R;
     let D = R * (1.0 - w);
-    let gasB = hii_gas(m, off, p1, max(px, 0.5 * ds), around);
     let lag = HII_LAG * hii_patch(m) * R;
     let d0 = A.front - A.r - lag * gasA.clump;
     let d1 = B.front - B.r - lag * gasB.clump;
@@ -233,13 +246,15 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let used = 0.5 * (A.used + B.used);
     let J = used / (12.566371 * (R * R * R * V + 2.0 * a * a * R * hii_depth(K, w)));
     let fold = 0.3 * w * R;
-    let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * gasA.clump, d1 - D - fold * gasB.clump, k, a);
+    let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * A.eddy, d1 - D - fold * B.eddy, k, a);
     let glow = window * max(glow0, 0.0) * J * 0.5 * (gasA.shine + gasB.shine);
     let at = min(u32((0.5 * (t + u) - from_t) / piece), NEB_PIECES - 1u);
     let share = ds / piece;
+    var shines = vec3f(0.0);
+    var sigma = vec3f(0.0);
     if (glow > 0.0) {
       let s = 1.0 - used * (1.0 - 0.5 * (hii_left(K, w, 1.0 - d0 / R, V) + hii_left(K, w, 1.0 - d1 / R, V)));
-      lit.emission[at] += neb_colour(off, hii_layers(s, rs / R, edge)) * (glow * share);
+      shines = neb_colour(off, hii_layers(s, rs / R, edge)) * glow;
     }
     let W = max(0.5 * (A.wall + B.wall), a);
     let e = W / R;
@@ -249,17 +264,29 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     var wall = select(0.0, exp(dm / W), dm < 0.0);
     if (abs(dd) >= 0.02 * W) { wall = (W * (x1 - x0)) / dd; }
     wall *= bound * nw * 0.5 * (gasA.grain + gasB.grain);
+    // source: cloud/pillars tools/nebular/craft/march.ts: what the front has not reached keeps its clouds, and the glowing gas its own dust
+    let inside = window * select(1.0 - 0.5 * exp(-min(dm / a, 80.0)), 0.5 * exp(max(dm / a, -80.0)), dm < 0.0);
+    let cloud = bound * 0.5 * (gasA.cloud + gasB.cloud) * (1.0 - inside);
+    let ionised = neb_row(off, NEBULA_SHAPE).w * sqrt(glow);
+    wall += cloud + ionised;
     if (wall > 0.0) {
-      let through = nw * W * (1.0 - exp(min(dm, 0.0) / W));
+      let through = nw * W * (1.0 - exp(min(dm, 0.0) / W)) + max(-dm, 0.0) * cloud;
       let mu = dot(middle / rs, -d);
-      let sigma = dust * wall;
+      sigma = dust * wall;
       let flux = (star / (rs * rs) + all / (rs * rs + 0.5 * R * R)) * exp(-min(dust * through, vec3f(60.0)));
-      lit.extinction[at] += sigma * (share / size.x);
-      lit.emission[at] += sigma * scatters.xyz * flux * (phase_cs(clamp(mu, -1.0, 1.0), scatters.w) * share);
+      shines += sigma * scatters.xyz * flux * phase_cs(clamp(mu, -1.0, 1.0), scatters.w);
     }
+    // source: the march gives a piece the mean of what comes through it; here each step stands in the shade of those before it
+    let thick = sigma * ds;
+    lit.emission[at] += shines * exp(-min(shade[at], vec3f(60.0))) * galStepMean(thick) * share;
+    shade[at] += thick;
     t = u;
     A = B;
     gasA = gasB;
+  }
+  for (var i = 0u; i < NEB_PIECES; i++) {
+    lit.emission[i] /= galStepMean(shade[i]);
+    lit.extinction[i] = shade[i] / (piece * size.x);
   }
   return lit;
 }

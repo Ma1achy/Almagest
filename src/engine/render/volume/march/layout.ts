@@ -59,12 +59,13 @@ export interface VolumeBoundRecord {
   readonly extras?: readonly Float32Array[];
   readonly offsets?: readonly VolumeOffset[];
   readonly sharedBillows?: boolean;
+  readonly dense?: boolean;
 }
 
 export interface VolumeOffset {
   readonly word: number;
   readonly buffer: number;
-  readonly wordsPerUnit: 1 | 4;
+  readonly wordsPerUnit: 1 | 2;
 }
 
 export function placeVolumeOffsets(record: VolumeBoundRecord, firstWord: readonly number[], config: Float32Array) {

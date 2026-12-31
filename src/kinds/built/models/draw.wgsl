@@ -2,6 +2,9 @@
 fn made_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn made_v(o: u32) -> vec3f { return vec3f(made_f(o), made_f(o + 1u), made_f(o + 2u)); }
 
+// source: OURS, a plain box wider than this is seen as a box and not as what it stands for
+const BOX_MOST_PX = 6.0;
+
 struct Spot { x: vec3f, y: vec3f, z: vec3f, at: vec3f }
 fn made_spot(piece: u32) -> Spot { return Spot(made_v(piece + SPOT_X), made_v(piece + SPOT_Y), made_v(piece + SPOT_Z), made_v(piece + SPOT_AT)); }
 fn made_put(s: Spot, p: vec3f) -> vec3f { return s.x * p.x + s.y * p.y + s.z * p.z; }
@@ -22,6 +25,17 @@ fn made_thing_pose(it: Head, piece: u32, v: u32) -> Vertex {
   if (pool[it.row + TURNS] != 0u) { let k = made_after(it); let axis = made_v(it.row + TURN_AXIS); let at = made_v(it.row + TURN_AT); c.p = at + made_about(axis, k, c.p - at); c.n = made_about(axis, k, c.n); }
   return c;
 }
+fn made_eye(it: Head) -> vec3f {
+  let eye = -vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z));
+  if (pool[it.row + TURNS] == 0u) { return eye; }
+  let k = made_after(it); let at = made_v(it.row + TURN_AT);
+  return at + made_about(made_v(it.row + TURN_AXIS), vec2f(k.x, -k.y), eye - at);
+}
+// source: made/rust/src/less.rs HAS_BACK_SKIN, of two skins in the same cells the one that faces the eye is drawn
+fn made_turned_off(it: Head, s: Spot, o: u32) -> bool {
+  let n = unfolded(unpack2x16snorm(pool[o + 9u])) + unfolded(unpack2x16snorm(pool[o + 10u])) + unfolded(unpack2x16snorm(pool[o + 11u]));
+  return dot(made_side(s, n), made_put(s, made_v(o)) + s.at - made_eye(it)) > 0.0;
+}
 fn made_still(it: Head, piece: u32, v: u32) -> Vertex {
   let s = made_spot(piece);
   let which = (piece - it.pieces) / PIECE_WORDS;
@@ -31,13 +45,16 @@ fn made_still(it: Head, piece: u32, v: u32) -> Vertex {
     var q = vec3f(far, a, b); var n = vec3f(far, 0.0, 0.0);
     if (face / 2u == 1u) { q = vec3f(b, far, a); n = vec3f(0.0, far, 0.0); } else if (face / 2u == 2u) { q = vec3f(a, b, far); n = vec3f(0.0, 0.0, far); }
     let low = made_v(it.row + BOX_LOW); let high = made_v(it.row + BOX_HIGH);
+    let middle = it.at + mat3x3f(it.x, it.y, it.z) * (made_put(s, 0.5 * (low + high)) + s.at);
+    if (length(made_put(s, high - low)) > BOX_MOST_PX * it.pixel * length(middle)) { return Vertex(s.at, vec3f(0.0, 0.0, 1.0), vec2f(0.0), which, 0.0, 0.0); }
     return Vertex(made_put(s, mix(low, high, 0.5 + 0.5 * q)) + s.at, made_side(s, n), vec2f(0.0), which, 0.0, 0.0);
   }
   let o = it.made + 19u * (v / 3u); let k = v % 3u;
+  if (pool[o + 18u] >> 31u == 1u && made_turned_off(it, s, o)) { return Vertex(s.at, vec3f(0.0, 0.0, 1.0), vec2f(0.0), which, 0.0, 0.0); }
   return Vertex(made_put(s, made_v(o + 3u * k)) + s.at, made_side(s, unfolded(unpack2x16snorm(pool[o + 9u + k]))), vec2f(f32(o & 4095u), f32((o >> 12u) & 4095u)) - 2048.0, which, f32(o >> 24u) / 255.0, 0.0);
 }
 
-// #import ../../../core/physics/light/ratio.wgsl
+// #import ../../../core/physics/light/emission/ratio.wgsl
 fn made_shine(kelvin: f32) -> f32 {
   let x = RADIATION_UM_K / vec3f(0.61, 0.55, 0.465);
   return 133.0 / 6.794e-5 * rec709_luma(radiation_ratio(x / SOLAR_TEMPERATURE_K, x / kelvin));
@@ -70,9 +87,10 @@ fn made_built(it: Head, h: Hit, fp: f32, eye: vec3f) -> Matter {
   let flat_ = cross(e1, e2);
   var ng = made_side(s, flat_); if (dot(ng, d) > 0.0) { ng = -ng; }
   var n = made_side(s, unfolded(unpack2x16snorm(pool[o + 9u])) * (1.0 - u - w) + unfolded(unpack2x16snorm(pool[o + 10u])) * u + unfolded(unpack2x16snorm(pool[o + 11u])) * w);
-  if (dot(n, ng) < 0.0) { n = -n; }
+  let snapped = it.level < MADE_EXACT;
+  if (select(dot(n, ng) < 0.0, dot(n, d) > 0.0, snapped)) { n = -n; }
   let smooth_ = 1.0 - abs(dot(n, ng));
-  if (dot(n, d) > -0.02) { n = ng; }
+  if (dot(n, d) > -0.02) { n = select(ng, normalize(n - d * (dot(n, d) + 0.02)), snapped); }
   let a = vec2f(made_f(o + 12u), made_f(o + 13u)); let d1 = vec2f(made_f(o + 14u), made_f(o + 15u)) - a; let d2 = vec2f(made_f(o + 16u), made_f(o + 17u)) - a; let det = d1.x * d2.y - d2.x * d1.y;
   var tu = vec3f(0.0); var tv = vec3f(0.0);
   if (abs(det) > 1e-20) { tu = (e1 * d2.y - e2 * d1.y) / det; tv = (e2 * d1.x - e1 * d2.x) / det; }
@@ -82,7 +100,7 @@ fn made_built(it: Head, h: Hit, fp: f32, eye: vec3f) -> Matter {
   for (var i = 0u; i < 4u; i++) { let c = piece + SPOT_CELLS + 2u * i; own.grime[i] = Big(pool[c], made_f(c + 1u)); own.foil[i] = Big(pool[c + 8u], made_f(c + 9u)); }
   for (var i = 0u; i < 5u; i++) { let c = piece + SPOT_CELLS + 16u + 2u * i; own.soot[i] = Big(pool[c], made_f(c + 1u)); }
   for (var i = 0u; i < 8u; i++) { let c = piece + SPOT_CELLS + 26u + 2u * i; own.vein[i] = Big(pool[c], made_f(c + 1u)); }
-  let which = pool[o + 18u]; let local = (q0 + e1 * u + e2 * w) * size;
+  let which = pool[o + 18u] & 0xffffu; let local = (q0 + e1 * u + e2 * w) * size;
   var k = made_skin(row, which, own, local, (a + d1 * u + d2 * w) * size, tu, tv, ng, n, fp);
   let dirt = made_f(row + BOX_DIRT); let kind = pool[row + MADE_STUFF + 24u * which]; let pat = kind & 63u;
   if (dirt > 0.0 && k.dust < 0.5 && (kind & 256u) == 0u && pat != 2u && pat != 12u) {

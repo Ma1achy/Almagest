@@ -1,5 +1,5 @@
 import { standing, inFrame } from '../../core/physics/frames/stand';
-import { convert, PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
+import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../core/physics/frames/coordinates';
 import { dot, len, scale, sub, type Vector3 } from '../../core/math/vec';
 import { inCell as seedInCell } from '../../core/random/chain';
 import { attemptAsync, succeeded } from '../../core/result';
@@ -17,7 +17,7 @@ import { seaLife } from '../../kinds/life/sea-life/world';
 import { readHabitatFromFaces, type SeaHabitat } from '../../makers/life/reef/habitat';
 import { occupants } from '../../makers/life/reef/occupants';
 import { isReef } from '../../makers/life/alien-seas/places';
-import { type Colonies, reefPlace, type ReefPlace } from '../../makers/life/reef/places';
+import { type Colonies, reefPlaceLight, type ReefPlace } from '../../makers/life/reef/places';
 import { KELP_RECORD } from '../../makers/life/reef/records';
 import { SCHOOL_RADIUS_M } from '../../makers/life/reef/schools';
 import { reefJobs, type ReefRequest } from '../../makers/life/reef/standing';
@@ -27,6 +27,8 @@ import type { GroundSamples } from '../../engine/render/matter/gives';
 import type { Waters } from '../../makers/land/waters/gives';
 import type { Answer, AnswerFault, PlaceAsked } from '../../universe/address/faces';
 import { placeKey, placeParts } from '../../universe/address/place-key';
+import { readFace, Readings } from '../../universe/address/readings';
+import { SECOND } from '../../universe/time/clock';
 import { sayFault } from '../plug/register';
 import { designNamed } from '../worlds/design';
 import { each } from '../../core/math/geometry/components';
@@ -47,18 +49,8 @@ interface Growth {
   used: boolean;
 }
 
-interface Reading {
-  asked: PlaceAsked;
-  result?: Answer<SeaHabitat>;
-  used: boolean;
-}
-
-interface Sea {
-  asked: PlaceAsked;
-  waters?: Answer<Waters>;
-  readonly beds: WeakMap<GroundSamples, Answer<readonly number[]>>;
-  used: boolean;
-}
+// source: ESTIMATE, half a minute of tide or of the Sun does not change what lives on a sea floor
+const SEA_LASTS = 30n * SECOND;
 
 function siteOf({ tile: { face, i, j }, pointsM, radiusM }: GroundSamples, node: number, level: number) {
   const x = node % (GROUND_SIDE + 1), y = Math.floor(node / (GROUND_SIDE + 1));
@@ -88,25 +80,10 @@ function gardenOf(galaxy: string, body: string) {
 }
 
 export function reefWorld(host: WorldHost): OpenWorld {
-  const seas = new Map<string, Sea>();
   const opening = new Set<string>();
-  function seaOf(asked: PlaceAsked) {
-    const known = seas.get(asked.address);
-    if (known) {
-      known.used = true;
-      return known;
-    }
-    const sea: Sea = { asked, beds: new WeakMap(), used: true };
-    seas.set(asked.address, sea);
-    heard(attemptAsync(async () => {
-      const face = await host.take('waters');
-      return face.ok ? face.value.of(asked) : face;
-    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'waters', why: String(why) })).then(result => {
-      sea.waters = result.ok ? result.value : result;
-      if (seas.get(asked.address) === sea) host.wake();
-    }), 'Waters at ' + asked.address);
-    return sea;
-  }
+  const wake = () => host.wake();
+  const seas = new Readings<Waters>({ face: 'waters', lasts: SEA_LASTS, wake, read: (asked, watch) => readFace(host.take('waters'), asked, watch) });
+  const beds = new WeakMap<Waters, WeakMap<GroundSamples, Answer<readonly number[]>>>();
   const planted = new Set<string>();
   const growing = new Map<string, Growth>();
   function grow(request: ReefRequest) {
@@ -136,7 +113,8 @@ export function reefWorld(host: WorldHost): OpenWorld {
     }), 'Settling ' + place);
     return undefined;
   }
-  const readings = new Map<string, Reading>();
+  const readings = new Readings<SeaHabitat, PlaceAsked & { readonly body: PlaceAsked; readonly spot: { direction: Vec3; cellM: number } }>({ face: 'waters', lasts: SEA_LASTS, wake, within: ({ body }) => body.address,
+    read: ({ body, spot }) => readHabitatFromFaces(host.take, body, spot, host.seed, host.how) });
   const faults = new Set<string>();
   const level: WorldLevel<SiteCell, Bed> = {
     *here(parent, eye) {
@@ -160,14 +138,16 @@ export function reefWorld(host: WorldHost): OpenWorld {
       if (designNamed(galaxy)) return;
       const siteLevel = cellLevel(page.radiusM, KELP_RECORD.spacingM);
       if (level + Math.log2(GROUND_SIDE) !== siteLevel) return;
-      const sea = seaOf(asked);
-      if (!sea.waters) { opening.add(asked.address); return; }
-      if (!sea.waters.ok) {
-        if (sea.waters.error.kind !== 'nothing-there') faults.add(asked.address + ' ' + sayFault(sea.waters.error));
+      const sea = seas.at(asked);
+      if (!sea) { opening.add(asked.address); return; }
+      if (!sea.ok) {
+        if (sea.error.kind !== 'nothing-there') faults.add(asked.address + ' ' + sayFault(sea.error));
         return;
       }
-      let bed = sea.beds.get(page);
-      if (!bed) sea.beds.set(page, bed = wetNodes(page, sea.waters.value, siteLevel));
+      let known = beds.get(sea.value);
+      if (!known) beds.set(sea.value, known = new WeakMap());
+      let bed = known.get(page);
+      if (!bed) known.set(page, bed = wetNodes(page, sea.value, siteLevel));
       if (!bed.ok) { faults.add(parent.pictureKey + ' ' + sayFault(bed.error)); return; }
       const frame = parent.frame;
       const eyeM = scale(convert(eye.at, frame).offset, frame.unitPc * 1000 / PC_PER_KM);
@@ -183,14 +163,14 @@ export function reefWorld(host: WorldHost): OpenWorld {
     children: () => [],
     flat({ address, garden, site, frame, asked, direction, radiusM, extent }, eye, out) {
       if (garden) {
-        const { patch: { habitat } } = reefPlace(garden), place = { frame: frame.id, offset: scale(direction, radiusM / (frame.unitPc * 1000 / PC_PER_KM)), turn: standing(direction) };
+        const incidentByBandWm2 = reefPlaceLight(garden), place = { frame: frame.id, offset: scale(direction, radiusM / (frame.unitPc * 1000 / PC_PER_KM)), turn: standing(direction) };
         const settled = coloniesOf(garden);
         if (!settled) return [address];
         if (!settled.ok) { faults.add(address + ' ' + sayFault(settled.error)); return; }
         const items = [];
         let waiting = false;
         for (const { form, stands } of settled.value) {
-          const made = grow({ form, incidentByBandWm2: habitat.bandIrradianceWm2 });
+          const made = grow({ form, incidentByBandWm2 });
           if (!made) { waiting = true; continue; }
           if (!made.ok) { faults.add(address + ' ' + sayFault(made.error)); continue; }
           for (const { shape, copies } of made.value) items.push(item(items.length, place, { shape,
@@ -201,25 +181,13 @@ export function reefWorld(host: WorldHost): OpenWorld {
         out.standing.push(...index.all());
         return waiting ? [address] : undefined;
       }
-      let reading = readings.get(address);
-      if (!reading) {
-        const entry: Reading = { used: true, asked };
-        readings.set(address, entry);
-        const spot = { direction, cellM: extent.radiusM };
-        heard(attemptAsync(() => readHabitatFromFaces(host.take, asked, spot, host.seed, host.how),
-          (why): AnswerFault => ({ kind: 'not-loaded', face: 'waters', why: String(why) })).then(result => {
-          entry.result = result.ok ? result.value : result;
-          if (readings.get(address) === entry) host.wake();
-        }), 'Reef habitat at ' + address);
-        return [address];
-      }
-      reading.used = true;
-      if (!reading.result) return [address];
-      if (!reading.result.ok) {
-        if (reading.result.error.kind !== 'nothing-there') faults.add(asked.address + ' reef ' + sayFault(reading.result.error));
+      const reading = readings.at({ address, moment: asked.moment, body: asked, spot: { direction, cellM: extent.radiusM } });
+      if (!reading) return [address];
+      if (!reading.ok) {
+        if (reading.error.kind !== 'nothing-there') faults.add(asked.address + ' reef ' + sayFault(reading.error));
         return;
       }
-      const habitat = reading.result.value;
+      const habitat = reading.value;
       if (!habitat.submerged || !habitat.habitable) return;
       if (habitat.missingFaces.length) {
         for (const { face, reason } of habitat.missingFaces) faults.add(asked.address + ' reef ' + face + ' ' + reason);
@@ -257,20 +225,14 @@ export function reefWorld(host: WorldHost): OpenWorld {
   };
   return {
     roots: ['reef'],
-    begin(request) {
+    begin() {
       faults.clear();
       opening.clear();
       planted.clear();
-      for (const [key, sea] of seas) {
-        if (!sea.used || sea.asked.moment !== request.time) seas.delete(key);
-        sea.used = false;
-      }
+      seas.begin();
+      readings.begin();
       for (const [key, entry] of growing) {
         if (!entry.used) growing.delete(key);
-        entry.used = false;
-      }
-      for (const [key, entry] of readings) {
-        if (!entry.used || entry.asked.moment !== request.time) readings.delete(key);
         entry.used = false;
       }
     },

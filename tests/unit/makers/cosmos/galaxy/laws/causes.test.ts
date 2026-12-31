@@ -8,6 +8,7 @@ import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD, proceduralParamsFromRecord, reco
 import { shapeFromCauses, tidalIndexFromNeighbours } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/shape';
 import { buildMeetingParcelGrid, meetingGridAt, sampleMeetingMatter } from '../../../../../../src/makers/cosmos/galaxy/laws/local/parcels';
 import { openMeetingContext, starAtMeetingMoment } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/meetings';
+import { withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { unevenOfBulge } from '../../../../../../src/universe/census/galaxy';
 import { steps, YEAR_S } from '../../../../../../src/universe/time/clock';
@@ -29,11 +30,9 @@ describe('shape from causes', () => {
   });
 });
 
-describe('the usual look is one record among others', () => {
-  it('gives the preset\'s parts back', () => {
-    const p = proceduralParamsFromRecord(recordFromProceduralParams(PRESETS.spiral));
-    expect(p).toEqual(PRESETS.spiral);
-    expect(proceduralParamsFromRecord(recordFromProceduralParams(PRESETS.antennae_merger))).toEqual(PRESETS.antennae_merger);
+describe('a preset as a record', () => {
+  it('gives the parts of the preset back, by the measured laws', () => {
+    for (const given of [PRESETS.spiral, PRESETS.antennae_merger]) expect(proceduralParamsFromRecord(recordFromProceduralParams(given))).toEqual(withGenerator(given, 'measured'));
   });
 });
 

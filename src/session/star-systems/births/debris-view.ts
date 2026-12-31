@@ -10,10 +10,10 @@ import { placeParts } from '../../../universe/address/place-key';
 import { sayFault } from '../../plug/register';
 import type { FormationScene } from './dated';
 import { orbitFrame } from '../placement';
-import { SystemReading } from './reading';
+import { DatedReading } from '../../../universe/address/readings';
 
 export class DebrisView {
-  private readonly readings = new BoundedMap<string, SystemReading<SmallBodies>>(128);
+  private readonly readings = new BoundedMap<string, DatedReading<SmallBodies>>(128);
   private readonly refused = new Set<string>();
   private readonly waiting = new Set<string>();
 
@@ -35,7 +35,7 @@ export class DebrisView {
     const { address, moment } = asked;
     const parts = placeParts(address);
     if (!parts.ok || !parts.value.star) return;
-    const reading = this.readings.getOrMake(address, () => new SystemReading<SmallBodies>());
+    const reading = this.readings.getOrMake(address, () => new DatedReading<SmallBodies>());
     const found = reading.at(moment, () => this.read(asked), () => { this.host.wake(); });
     if (!found) { this.waiting.add(address); return; }
     this.waiting.delete(address);

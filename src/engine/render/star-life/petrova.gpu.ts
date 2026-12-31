@@ -409,7 +409,7 @@ export class PetrovaPass {
         });
         veilPass.setPipeline(this.pipes.veils);
         veilPass.setBindGroup(0, bind(this.pipes.veils, { 0: { buffer: this.veilBuf }, 1: { buffer: up.net } }));
-        veilPass.draw(2 * NET.cols, up.clothCount * (NET.rows - 1));
+        veilPass.draw((2 * NET.cols + 2) * up.clothCount * (NET.rows - 1));
         veilPass.end();
       }
 

@@ -46,6 +46,7 @@ export interface ClosedBasinSample {
   readonly levelM: number;
   readonly salty: boolean;
   readonly spring?: SpringWater;
+  readonly reachM?: number;
 }
 
 export interface WatersSpatialIndex {

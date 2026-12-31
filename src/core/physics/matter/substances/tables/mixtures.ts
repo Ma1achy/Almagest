@@ -1,6 +1,6 @@
 import { formulaElements, mixElementShares } from './elements';
 import { SRC_EARTHS, SRC_GRAINS, SRC_LIVING, SRC_RADIO, SRC_ROCKS, SRC_SNOW } from './ingredients';
-import { MINERAL_UM, intimateSent, type Mineral, type MineralShares } from './mineral-light';
+import { MINERAL_UM, intimateSent, type Mineral, type MineralShares } from './minerals/light';
 import type { StuffSeed } from './numbers';
 
 // source: mineral formulas of tables/minerals.ts; living stuff as humus, cellulose and water
@@ -73,10 +73,12 @@ export const MIXTURES = {
   'snow of vents': { lies: 'ice', of: { snow: 1 } },
   'bare ice': { lies: 'ice', of: { ice: 1 } },
   'sulphur dioxide frost': { lies: 'ice', of: { so2Ice: 1, sulphur: 0.03 } },
+  'fresh sulphur dioxide frost': { lies: 'ice', of: { so2Ice: 1 } },
   'yellow sulphur': { lies: 'crust', of: { sulphur: 0.9, so2Ice: 0.2, goethite: 0.004 } },
   'orange sulphur': { lies: 'crust', of: { sulphur: 0.35, redSulphur: 0.7 } },
   'olive sulphur': { lies: 'crust', of: { sulphur: 0.5, augite: 0.12, illite: 0.3 } },
   'red plume fallout': { lies: 'crust', of: { redSulphur: 0.8, haematite: 0.08, sulphur: 0.2 } },
+  'fresh plume fallout': { lies: 'crust', of: { redSulphur: 0.5, haematite: 0.5 } },
   'black lava crust': { lies: 'rock', of: { augite: 0.5, volcanicGlass: 0.4 } },
   'tar sand': { lies: 'earth', of: { tholin: 0.7, humus: 0.12, ice: 0.1 } },
   'tar-stained soil': { lies: 'earth', of: { tholin: 0.42, ice: 0.3, illite: 0.3 } },

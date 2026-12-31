@@ -5,12 +5,7 @@ import { populationLight } from '../../../../makers/cosmos/galaxy/subsystems/sta
 import { dustColumns, type DustColumn } from './escape';
 import { GALAXY_LIGHT_GROUPS } from './layout';
 
-export interface StarShare {
-  readonly population: number;
-  readonly light: number;
-  readonly logAge: number;
-  readonly logZ: number;
-}
+export const STAR_SHARE_FLOATS = 4;
 
 export interface LightGroup {
   readonly centre: readonly [number, number, number];
@@ -21,7 +16,9 @@ export interface LightGroup {
 
 export interface GalaxyMixture {
   readonly kpcPerUnit: number;
-  readonly stars: readonly StarShare[];
+  readonly stars: readonly number[];
+  /** Light in R, in millions of suns, of the stars that the regions of glowing gas draw with them. */
+  readonly embedded: number;
   readonly hii: number;
   readonly dig: number;
   readonly scattered: number;
@@ -45,10 +42,11 @@ function lightGroups(bulgeRe: number, barLen: number, barAngleRad: number): Ligh
 }
 
 export function galaxyMixture(ctx: GalaxyStructureContext): GalaxyMixture {
-  const p = ctx.params, { stars, ionised1e6LsunR } = populationLight(ctx);
+  const p = ctx.params, { stars: all, ionised1e6LsunR } = populationLight(ctx), stars = all.filter(({ embedded }) => !embedded);
   return {
     kpcPerUnit: ctx.units.kpcPerUnit,
-    stars: stars.map(({ population, lum1e6LsunR: light, logAge, logZ }) => ({ population, light, logAge, logZ })),
+    stars: stars.flatMap(({ population, lum1e6LsunR, logAge, logZ }) => [population, lum1e6LsunR, logAge, logZ]),
+    embedded: all.reduce((sum, { embedded, lum1e6LsunR }) => sum + (embedded ? lum1e6LsunR : 0), 0),
     hii: 0,
     dig: ionised1e6LsunR,
     scattered: scatteredLight(p),

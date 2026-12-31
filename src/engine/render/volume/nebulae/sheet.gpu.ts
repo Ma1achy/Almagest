@@ -53,10 +53,9 @@ export class SheetMaker {
       pass.end();
       keep(encoder);
       device.queue.submit([encoder.finish()]);
-      return device.queue.onSubmittedWorkDone();
     };
-    await run(passes.shape, encoder => encoder.copyBufferToBuffer(cells, 0, back, 0, shapes));
-    await run(passes.light, encoder => {
+    run(passes.shape, encoder => encoder.copyBufferToBuffer(cells, 0, back, 0, shapes));
+    run(passes.light, encoder => {
       encoder.copyBufferToBuffer(cells, 0, back, shapes, lights);
       encoder.copyBufferToBuffer(state, 0, back, shapes + lights, 4 * SHEET_STATE);
     });

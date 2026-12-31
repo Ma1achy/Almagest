@@ -1,16 +1,15 @@
 import { convert, type Frame } from '../../../core/physics/frames/coordinates';
 import { magnitude, sub } from '../../../core/math/vec';
-import { attemptAsync } from '../../../core/result';
-import { heard } from '../../../core/workers/spawn';
 import type { BareRequest } from '../../../engine/render/frame/choice';
 import type { OpenWorld, WorldAsk, WorldHost } from '../../../engine/render/level/open-world';
 import { designPlace, type SystemStar } from '../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../engine/render/level/world';
 import type { Sphere } from '../../../engine/simulate/worlds/scene';
+import { faceOfLived, STAR_LIFE_LASTS } from '../../../engine/render/star-life/record';
 import type { StarLifeFace } from '../../../makers/life/star-life/face';
 import { galaxySeed, placeOf } from '../../../universe/address';
-import type { Answer, AnswerFault } from '../../../universe/address/faces';
-import { placeKey, touches } from '../../../universe/address/place-key';
+import { placeKey } from '../../../universe/address/place-key';
+import { readFace, Readings } from '../../../universe/address/readings';
 import { catalogueAddress } from '../../../universe/catalogue/address';
 import type { Moment } from '../../../universe/time/clock';
 import { accretionView } from './accretion-view';
@@ -25,52 +24,19 @@ interface PictureStarCell extends Cell {
   readonly moment: Moment;
 }
 
-interface PendingStarLife {
-  used: boolean;
-  moment: Moment;
-  answer?: Answer<StarLifeFace>;
-  stop?: () => void;
-}
-
 const PICTURE_LEVEL = 'stellar/pictures';
 const ACCRETION_LEVEL = 'stellar/accretion';
 
 export function starWorld(host?: WorldHost): OpenWorld {
   const accretion = accretionView();
-  const lifePending = new Map<string, PendingStarLife>();
   let imaginedEnabled = false;
-
-  const loadStarLife = async (address: string, entry: PendingStarLife): Promise<void> => {
-    if (!host) return;
-    const read = await attemptAsync(async (): Promise<Answer<StarLifeFace>> => {
-      const face = await host.take('star-life');
-      if (!face.ok) return face;
-      if (lifePending.get(address) === entry) {
-        entry.stop = face.value.moved?.(moved => {
-          if (touches(moved, address) && lifePending.get(address) === entry) {
-            entry.stop?.();
-            lifePending.delete(address);
-            host.wake();
-          }
-        });
-      }
-      return face.value.of({ address, moment: entry.moment });
-    }, (why): AnswerFault => ({ kind: 'not-loaded', face: 'star-life', why: String(why) }));
-    if (lifePending.get(address) !== entry) return;
-    entry.answer = read.ok ? read.value : read;
-    host.wake();
-  };
+  const lives = new Readings<StarLifeFace>({ face: 'star-life', lasts: STAR_LIFE_LASTS, wake: () => host?.wake(),
+    read: (asked, watch) => readFace(host!.take('star-life'), asked, watch) });
 
   const starLifeFor = (address: string, moment: Moment): StarLifeFace | undefined => {
     if (!host || !imaginedEnabled) return undefined;
-    let entry = lifePending.get(address);
-    if (!entry) {
-      entry = { used: true, moment };
-      lifePending.set(address, entry);
-      heard(loadStarLife(address, entry), 'Star life for ' + address);
-    }
-    entry.used = true;
-    return entry.answer?.ok ? entry.answer.value : undefined;
+    const answer = lives.at({ address, moment });
+    return answer?.ok ? answer.value : undefined;
   };
 
   const pictureLevel: WorldLevel<PictureStarCell> = {
@@ -122,7 +88,7 @@ export function starWorld(host?: WorldHost): OpenWorld {
     },
     children: () => [],
     flat({ sphere, companion, frame, pictureAddress, galaxyAddress, moment }, _, out) {
-      const starLife = starLifeFor(pictureAddress, moment);
+      const starLife = sphere.life ? imaginedEnabled ? faceOfLived(sphere.life) : undefined : starLifeFor(pictureAddress, moment);
       const record = starRecordFromSphere(sphere, pictureAddress, galaxyAddress, moment, { companion, starLife, preserveCepheidBeat: true });
       const space: StarSpace = out.spaces[out.space(frame)]!;
       (space.stars ??= []).push(record);
@@ -133,14 +99,7 @@ export function starWorld(host?: WorldHost): OpenWorld {
     roots: [ACCRETION_LEVEL, PICTURE_LEVEL],
     begin(request: BareRequest) {
       imaginedEnabled = !!host?.how.imagined;
-      for (const [address, entry] of lifePending) {
-        if (!imaginedEnabled || !entry.used || request.time !== entry.moment) {
-          entry.stop?.();
-          lifePending.delete(address);
-        } else {
-          entry.used = false;
-        }
-      }
+      lives.begin(imaginedEnabled);
       accretion.begin?.(request);
     },
     levels(ask: WorldAsk): Readonly<Record<string, WorldLevel<Cell>>> {

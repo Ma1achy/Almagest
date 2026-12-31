@@ -13,7 +13,7 @@ export default {
     const [{ openThings }, { drawnCode }, { lightHere }] = await Promise.all([import('../../engine/render/things/host.gpu'), import('../../kinds/shared/registry/drawn'), import('../surface/sphere')]);
     return openThings(lease, asked => lightHere(take, asked), drawnCode);
   } },
-  world: { under: ['ground'], open: host => import('./crew').then(m => m.pageThings(host)) },
+  world: { under: ['stars', 'ground'], open: host => import('./crew').then(m => m.pageThings(host)) },
   levelViews: () => import('../../kinds/shared/registry/world').then(m => m.WORLD_KINDS.map(kind => kind.id)),
   views: [{
     order: 7.6, id: 'thing-marks', label: 'Thing marks', sentence: 'Show the pins, outlines and labels for things on the ground.',
@@ -26,7 +26,7 @@ export default {
     order: 41, name: 'things', words: 'ADDRESS X Y Z RADIUS_M METRES_PER_PIXEL COUNT',
     inputs: 'address:string x:number y:number z:number radius:number:m size:number:m-per-px count:number',
     help: 'Read placed things at a direction and picture scale',
-    example: 'things 10/35/-9/-16/0>9/0/1/1/69>A1 -0.215997254 -0.140378502 0.96625 10 0.1 8',
+    example: 'things 10/35/-9/-16/0>9/0/1/1/69>A1 -0.514496 0.514496 -0.685994 10 0.1 8',
     answer: ask => import('./nearby-verb').then(m => m.nearbyVerb(ask)),
   }],
   fields: { open: () => import('../../search/field/world/things').then(m => m.thingFields) },

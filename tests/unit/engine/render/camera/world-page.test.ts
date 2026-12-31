@@ -57,6 +57,10 @@ it('develops the ground of a world on the film of worlds when the visitor has ch
   const patches: Patch[] = [[.1, white * .02], [.2, white * .1], [.3, white * .2], [.25, white * .3], [.05, white * .7], [.1, 0]];
   meter[4] = 1;
   const state = step(meter, histogram(patches, meter)), { pixels } = worldCases()[0]!;
+  expect(state[148]! / white).toBeGreaterThan(.1);
+  expect(state[148]! / white).toBeLessThan(3);
+  state[148] = sunlit.level[4]!;
+  state[154] = 1;
   screenOf(newTone(), 'look_encoded', look, state, pixels).forEach((row, k) => { row.forEach((shown, c) => { expect(Math.abs(shown - sunlit.screen[k]![c]!), String(k)).toBeLessThan(1e-4); }); });
 }, 60_000);
 

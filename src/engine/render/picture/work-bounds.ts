@@ -241,16 +241,16 @@ function splitWide(tileCount: number, wideCap: number): DispatchChunk[] {
 }
 
 // source: bin.wgsl, the words that follow the counters of the tiles
-export const BIN_TOTAL_WORDS = 8;
-export const cloudsLeftAt = (tileCount: number) => 4 * tileCount + 5;
-export interface LightLost { readonly entries: number; readonly points: number; readonly cloudRays: number; readonly cutRays: number; readonly fullRays: number }
+export const BIN_TOTAL_WORDS = 7;
+export const raysLeftAt = (tileCount: number) => 4 * tileCount + 5;
+export interface LightLost { readonly entries: number; readonly points: number; readonly cutRays: number; readonly fullRays: number }
 export function lightLost(totals: ArrayLike<number>, { maxWidePrims }: Pick<BinLayout, 'maxWidePrims'>): LightLost {
-  return { entries: totals[3]! + Math.max(0, totals[2]! - maxWidePrims), points: totals[4]!, cloudRays: totals[5]!, cutRays: totals[6]!, fullRays: totals[7]! };
+  return { entries: totals[3]! + Math.max(0, totals[2]! - maxWidePrims), points: totals[4]!, cutRays: totals[5]!, fullRays: totals[6]! };
 }
 
 const LEFT_OUT = 'Light left out for want of room: ';
-export const sayLost = ({ entries, points, cloudRays, cutRays, fullRays }: LightLost) => entries + points + cloudRays + cutRays + fullRays
-  ? LEFT_OUT + [entries && entries + ' entries in the lists of the tiles', points && points + ' points in the pixels', cloudRays && 'the farthest cloud of ' + cloudRays + ' rays', cutRays && 'the end of ' + cutRays + ' rays that took all their steps', fullRays && 'the farther lights of ' + fullRays + ' rays'].filter(Boolean).join(' and ') : '';
+export const sayLost = ({ entries, points, cutRays, fullRays }: LightLost) => entries + points + cutRays + fullRays
+  ? LEFT_OUT + [entries && entries + ' entries in the lists of the tiles', points && points + ' points in the pixels', cutRays && 'the end of ' + cutRays + ' rays that took all their steps', fullRays && 'the farther lights of ' + fullRays + ' rays'].filter(Boolean).join(' and ') : '';
 export function tellLost(faults: string[], lost: LightLost): void {
   const now = sayLost(lost), at = faults.findIndex(fault => fault.startsWith(LEFT_OUT));
   if (at >= 0) faults.splice(at, 1);
@@ -334,20 +334,30 @@ export function exactTilesPerSlice(tilePx: number, generalCount: number, lampCou
 
 // source: OURS, milliseconds of the chip for one submission that count as too long; the guard's limit is a hundred
 export const BATCH_LATE_MS = 60;
-const BATCH_REACH_MS = 55;
+const BATCH_REACH_MS = 48;
 // source: MEASURED at 960 x 600 (30 December 2026), sixteen rays of one tile through the dearest program
 const DEAREST_RAY_MS = 10 / 16;
 // source: MEASURED at 480 x 270 beside the giant (31 December 2026), 64 rays through a galaxy's middle and air took 110 ms
 const DEAREST_WORLD_RAY_MS = 110 / 64;
+// source: OURS, a standing eye sends many large batches of the same tiles one after another, so what comes once in fifty must not be late either
+const STANDING_DEVIATIONS = 3;
+const DEVIATIONS = 2.2;
 const GOLDEN = 2 / (1 + Math.sqrt(5));
-// source: OURS, the rays of a batch before anything of a new view has been timed, forty milliseconds in the dearest program without a world; the most growth from one batch to the next; the batches it is judged by; the most rays in one dispatch
-export const FIRST_RAYS = 64;
-// source: OURS, the same near a world, some 28 milliseconds, and the longest that one pass there is meant to take
-export const FIRST_WORLD_RAYS = 16;
+// source: MEASURED at 960 x 600, 4.3 lengths from a galaxy full of nebulae (31 December 2026), one pass took 101 ms after a view that began with 64 rays, how many it held was not read; OURS, a new view begins with fewer than half of those; the most growth from one batch to the next; the batches it is judged by; the most rays in one dispatch
+export const FIRST_RAYS = 24;
+// source: OURS, the same near a world, some 28 milliseconds
+const FIRST_WORLD_RAYS = 16;
+// source: MEASURED before two galaxies at 960 x 600 (30 and 31 December 2026), a pass waits 15 to 25 ms for its slowest ray: one tile took 20 ms, and seventy of them 17; OURS, the share of the shortest batch that may be such a wait, and the growth after three batches that did little but wait: two tiles where there was one
+const CLIMB = 2.1, CLIMB_JUDGED = 3, WAIT_MS = 30, WAIT_SHARE = .9;
+// source: OURS, the longest that one pass is meant to take
 const PASS_MS = 28;
 // source: OURS, a processor has no other work to give way to, and each frame costs it more than its rays do
 const PROCESSOR_RAYS = 2 ** 17;
 const BATCH_GROWTH = 4, JUDGED = 16, PASS_RAYS = 2048;
+// source: OURS, once the chip's clock has told what rays cost: all pixels of a frame of two megapixels; one pass, whose rays each keep 64 bytes a body beside the eye; the times that are kept to have seen each tile
+const TIMED_RAYS = 2 ** 21, TIMED_PASS_RAYS = 2 ** 16, TIMES_KEPT = 512;
+// source: OURS, a tile that got fewer rays than this in one visit has not shown what its dearest cost
+const SHOWN_RAYS = 12;
 
 /** Tiles side by side, counted from the left and the top of the frame. */
 export interface TileArea { readonly left: number; readonly top: number; readonly wide: number; readonly high: number }
@@ -360,7 +370,11 @@ export function tilesUnder(rects: readonly (readonly [left: number, top: number,
 export interface TileRun { readonly first: number; readonly count: number }
 // source: OURS, what a view cost is known when the eye's work comes back to it from a place of new matter
 const VIEWS_KEPT = 4;
-export interface SentTiles extends TileRun { readonly view: number; readonly rays: number; readonly passes: readonly TileRun[] }
+export interface SentTiles extends TileRun { readonly view: number; readonly rays: number; readonly perTile: number; readonly fineness: number; readonly passes: readonly TileRun[] }
+
+// source: MEASURED natively in the disc of a galaxy (31 December 2026), a ray 8 pixels wide reads the gas 1.7 times as often as one of 16, one of a pixel 1.9 times as often as one of 8; the rays of the rounds take steps half as long
+const FINER_COST = 2;
+export const finenessOf = ({ stride, rays }: Pick<RaySweep, 'stride' | 'rays'>, round: number) => round ? 4 : rays === 'next' ? 3 : Math.min(3, 4 - Math.log2(stride));
 
 /** What a ray of a tile costs beside one of an empty tile, by the place of the tile in the order of the sweep. */
 export type TileWeight = (place: number) => number;
@@ -409,7 +423,8 @@ export function tileSpread(tiles: number): number {
   return step;
 }
 
-interface BatchTime { readonly rays: number; readonly ms: number }
+interface BatchTime { readonly rays: number; readonly ms: number; readonly count: number; readonly perTile: number; readonly fineness: number }
+export interface NextRays { readonly fineness: number; readonly tiles: number; readonly stands: boolean }
 
 /** The rays of a frame, each counted by the weight of its tile. Any run of tiles in their spread order is a fair sample of the picture, so what one batch cost for each ray tells what the next will. */
 export class TileBatch {
@@ -418,6 +433,7 @@ export class TileBatch {
   private volumes = false;
   private worlds = false;
   private times: readonly BatchTime[] = [];
+  private coming: NextRays = { fineness: 0, tiles: Infinity, stands: false };
   private readonly left = new Map<string, readonly BatchTime[]>();
 
   constructor(private readonly stamped: boolean, private readonly processor = false) {}
@@ -435,32 +451,75 @@ export class TileBatch {
     if (this.left.size > VIEWS_KEPT) this.left.delete(this.left.keys().next().value!);
   }
 
-  room(perTile: number, estimate: number): number {
+  comes(next: NextRays): void { this.coming = next; }
+
+  private priced({ ms, fineness }: BatchTime, wait = 0): number { return (ms - wait) * FINER_COST ** Math.max(0, this.coming.fineness - fineness); }
+
+  room(perTile: number, estimate: number, visits = 1): number {
     if (this.processor) return PROCESSOR_RAYS;
-    const { times } = this, last = times.at(-1);
+    const { times } = this, stands = this.coming.stands && !this.galaxyOnly, last = times.at(-1);
     if (!this.stamped || !this.volumes && !last) return estimate;
     if (!last) return Math.min(estimate, this.worlds ? FIRST_WORLD_RAYS : FIRST_RAYS);
-    const raysPerMs = this.pace(last), dear = perTile * (this.worlds ? DEAREST_WORLD_RAY_MS : DEAREST_RAY_MS);
-    // source: Poisson, dear tiles come by chance: the mean with twice its deviation stays under the limit
-    const aimMs = (Math.sqrt(dear + BATCH_REACH_MS) - Math.sqrt(dear)) ** 2;
-    return Math.max(1, Math.min(estimate, BATCH_GROWTH * Math.max(...times.map(one => one.rays)), aimMs * raysPerMs));
+    const judged = times.slice(-JUDGED), recent = this.galaxyOnly ? judged.map(one => ({ ...one, ms: this.priced(one), fineness: Math.max(one.fineness, this.coming.fineness) })) : judged, latest = recent.slice(-CLIMB_JUDGED), wait = this.wait(recent), visit = this.wholeVisit(), dear = visits * perTile * this.dearest(recent, visit), pace = Math.min(this.pace(recent, wait), visit ? this.pace(visit, wait) : Infinity);
+    // source: Poisson, dear tiles come by chance: the mean with 2.2 times its deviation stays under the limit
+    const chance = dear * (stands ? STANDING_DEVIATIONS : DEVIATIONS) ** 2 / 4, aimMs = (Math.sqrt(chance + Math.max(1, BATCH_REACH_MS - wait * this.priced({ ...recent.at(-1)!, ms: 1 }))) - Math.sqrt(chance)) ** 2;
+    const most = BATCH_LATE_MS / Math.max(...latest.map(one => this.priced(one) / one.rays));
+    const few = Math.max(...latest.map(one => one.rays)), climbs = !this.worlds && visits === 1 && few <= CLIMB * perTile && latest.every(one => one.ms <= WAIT_MS + 5) ? CLIMB * few : 0;
+    return Math.max(1, Math.min(stands ? TIMED_RAYS : estimate, BATCH_GROWTH * Math.max(...recent.map(one => one.rays)), Math.max(climbs, Math.min(most, aimMs * pace))));
   }
 
-  private pace(last: BatchTime): number {
-    const { times } = this, rays = times.reduce((sum, one) => sum + one.rays, 0), ms = times.reduce((sum, one) => sum + one.ms, 0);
+  private wait(recent: readonly BatchTime[]): number {
+    const least = Math.min(WAIT_MS, WAIT_SHARE * Math.min(...recent.map(one => one.ms)));
+    if (!this.worlds) return least;
+    // source: least squares, the time of a batch of no rays; one world's rays may cost so much each that the least batch is no wait at all
+    const n = recent.length, rays = recent.reduce((sum, one) => sum + one.rays, 0) / n, ms = recent.reduce((sum, one) => sum + one.ms, 0) / n;
+    const spread = recent.reduce((sum, one) => sum + (one.rays - rays) ** 2, 0);
+    return spread > 0 ? Math.max(0, Math.min(least, ms - rays * recent.reduce((sum, one) => sum + (one.rays - rays) * (one.ms - ms), 0) / spread)) : 0;
+  }
+
+  private pace(recent: readonly BatchTime[], wait: number): number {
+    const rays = recent.reduce((sum, one) => sum + one.rays, 0), ms = recent.reduce((sum, one) => sum + this.priced(one, wait), 0);
     // the few rays at the end of a sweep wait as long as many, and say little when that is short
-    const speaks = [...times].reverse().find(one => one.rays * times.length * 2 >= rays || one.ms > BATCH_LATE_MS / 3) ?? last;
-    return Math.min(rays / ms, speaks.rays / speaks.ms);
+    const speaks = [...recent].reverse().find(one => one.rays * recent.length * 2 >= rays || this.priced(one) > BATCH_LATE_MS / 3) ?? recent.at(-1)!;
+    return Math.min(rays / ms, speaks.rays / this.priced(speaks, wait));
   }
 
-  next(first: number, tiles: number, perTile: number, estimate: number, weight = EVEN): SentTiles {
-    const run = fitting({ first, count: tiles }, perTile, this.room(perTile, estimate), weight);
-    const last = this.times.at(-1), most = !this.worlds ? PASS_RAYS : last ? Math.min(PASS_RAYS, Math.max(FIRST_WORLD_RAYS, PASS_MS * this.pace(last))) : FIRST_WORLD_RAYS;
-    return { ...run, view: this.view, passes: this.stamped ? passesOf(run, perTile, weight, most) : [{ first, count: run.count }] };
+  // source: MEASURED before the opening galaxy (31 December 2026), a pass there waits 11 to 47 ms for its slowest ray however few they are, so its times tell nothing of the dearest tile; what is feared stays, and finer rays are expected to wait longer too
+  private get galaxyOnly(): boolean { return this.volumes && !this.worlds; }
+
+  private wholeVisit(): readonly BatchTime[] | undefined {
+    const visit: BatchTime[] = [];
+    for (let i = this.times.length - 1, seen = 0; seen < this.coming.tiles; i--) {
+      const one = this.times[i];
+      if (!this.coming.stands || this.galaxyOnly || !one || one.perTile < SHOWN_RAYS) return undefined;
+      visit.push(one);
+      seen += one.count;
+    }
+    return visit;
   }
 
-  told({ view, rays }: SentTiles, passMs: readonly number[]): void {
+  private dearest(recent: readonly BatchTime[], visit = this.wholeVisit()): number {
+    const feared = this.worlds ? DEAREST_WORLD_RAY_MS : DEAREST_RAY_MS;
+    if (!visit) return feared;
+    const wait = Math.min(this.wait(recent), ...visit.map(one => one.ms)), least = Math.min(...visit.map(one => this.priced(one, wait) / one.rays));
+    return Math.min(feared, Math.max(0, ...visit.map(one => (this.priced(one, wait) - least * one.rays) / one.perTile)));
+  }
+
+  get timed(): boolean { return this.times.length > 0; }
+
+  leaves(perTile: number, estimate: number, sent: readonly SentTiles[]): number {
+    return this.room(perTile, estimate, sent.length + 1) - sent.reduce((sum, { rays }) => sum + rays, 0);
+  }
+
+  next(first: number, tiles: number, perTile: number, estimate: number, weight = EVEN, sent: readonly SentTiles[] = []): SentTiles {
+    const run = fitting({ first, count: tiles }, perTile, this.leaves(perTile, estimate, sent), weight);
+    const latest = this.times.slice(-CLIMB_JUDGED), least = this.worlds ? FIRST_WORLD_RAYS : PASS_RAYS;
+    const most = latest.length ? Math.min(TIMED_PASS_RAYS, Math.max(least, PASS_MS / Math.max(...latest.map(one => this.priced(one) / one.rays)))) : least;
+    return { ...run, view: this.view, perTile, fineness: this.coming.fineness, passes: this.stamped ? passesOf(run, perTile, weight, most) : [{ first, count: run.count }] };
+  }
+
+  told({ view, rays, count, perTile, fineness }: Pick<SentTiles, 'view' | 'rays' | 'count' | 'perTile' | 'fineness'>, passMs: readonly number[]): void {
     const ms = passMs.reduce((sum, one) => sum + one, 0);
-    if (this.stamped && view === this.view && ms > 0 && passMs.every(one => one >= 0)) this.times = [...this.times, { rays, ms }].slice(-JUDGED);
+    if (this.stamped && view === this.view && ms > 0 && passMs.every(one => one >= 0)) this.times = [...this.times, { rays, ms, count, perTile, fineness }].slice(-TIMES_KEPT);
   }
 }

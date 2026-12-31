@@ -11,7 +11,7 @@ import { eyeLamps, seaLamps, seaMaker, seaScene, type SeaLife, type SeaPlace } f
 
 type Ask = { reef: ReefForm } | { garden: ReefPlace } | { sea: SeaPlace } | { rock: SeaPlace } | { allSea: AllSeaView };
 const maker: LaidMaker<Ask> = {
-  version: `${seaMaker.version} ${allSeaMaker.version} reef-growth-3`,
+  version: `${seaMaker.version} ${allSeaMaker.version} reef-growth-4`,
   scene: a => 'reef' in a ? reefForm(a.reef) : 'garden' in a ? reefPlaceScene(a.garden) : 'sea' in a ? seaMaker.scene(a) : 'rock' in a ? rockScene(a.rock) : allSeaMaker.scene(a),
 };
 export const allSeaLaid = (allSea: AllSeaView) => shapesOf({ allSea }, allSeaScene(allSea));
@@ -26,7 +26,7 @@ function lifeAt(sea: SeaView) {
 }
 const moved = ({ shape, copies }: Laid, by: readonly number[]): Laid => ({ shape, copies: copies.map((c): Copy => { const m = [...c.m]; m[3]! += by[0]!; m[7]! += by[1]!; m[11]! += by[2]!; return { m, tint: c.tint }; }) });
 export const seaLife = laidKind('sea-life', maker, {
-  under: ['body'], imagined: true, sceneMs: 60000, soft: (a: Ask) => !('rock' in a),
+  under: ['body'], imagined: true, sceneMs: 60000, wears: ['sea', 'bed', 'reef'], soft: (a: Ask) => !('rock' in a),
   wanted: s => s.spheres.some(x => x.land?.place?.sea) ? {} : null,
   layers: [{ cellM: 6000, reachM: 20000 }],
   *items(ctx, cell) {

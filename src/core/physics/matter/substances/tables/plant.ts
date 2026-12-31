@@ -120,6 +120,7 @@ function makerLeafSeeds(label: string, thinFactor: number): StuffSeed[] {
         sent: slotMap.map(slot => (slot === channel ? 0.5 : 0.02)),
         lossPerM: stepLosses.map(val => val / LEAF_M),
         scatterPerM: scatter / LEAF_M,
+        sheetM: LEAF_M,
       },
       SRC_DRAW,
     );

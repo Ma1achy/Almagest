@@ -2,13 +2,14 @@ import { attempt, attemptAsync, failed, type Result } from '../../../core/result
 import { heard } from '../../../core/workers/spawn';
 import srgb from '../shaders/srgb.wgsl?raw';
 import join from './hits/compose.wgsl?raw';
-import { compiled, renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
+import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 
 import type { SolidProgram } from './scene';
 
 export const SAMPLES = 4;
+const STAGES = ['see', 'shade', 'depth', 'hit'] as const;
 export type DrawnCode = (program: SolidProgram) => Promise<Result<string, { readonly kind: 'no-drawing'; readonly source: string }>>;
-export interface ThingPipes { readonly hit: GPURenderPipeline; readonly see: GPURenderPipeline; readonly shade: GPURenderPipeline }
+export type Stage = typeof STAGES[number];
 
 export function thingLayouts(device: GPUDevice) {
   const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT;
@@ -21,12 +22,14 @@ export function thingLayouts(device: GPUDevice) {
     { binding: 11, visibility: F, sampler: { type: 'comparison' } },
   ] });
   const matter = device.createBindGroupLayout({ label: 'Things matter', entries: [storage(0, F)] });
-  return { placed, both: device.createPipelineLayout({ label: 'Things', bindGroupLayouts: [placed, matter] }),
+  const foremost = device.createBindGroupLayout({ label: 'Things foremost', entries: [{ binding: 0, visibility: F, texture: { sampleType: 'depth' } }] });
+  return { placed, foremost, hits: device.createPipelineLayout({ label: 'Things hits', bindGroupLayouts: [placed, matter, foremost] }), both: device.createPipelineLayout({ label: 'Things', bindGroupLayouts: [placed, matter] }),
     alone: device.createPipelineLayout({ label: 'Things shade', bindGroupLayouts: [placed] }) };
 }
 
 export class ProgramPipes {
-  private readonly made = new Map<string, Result<ThingPipes, PipelineFault> | 'coming'>();
+  private readonly made = new Map<string, Result<GPURenderPipeline, PipelineFault> | 'coming'>();
+  private readonly modules = new Map<string, Promise<Result<GPUShaderModule, PipelineFault>>>();
   readonly layouts;
   waiting = 0;
   readonly seenFormat: GPUTextureFormat;
@@ -46,32 +49,44 @@ export class ProgramPipes {
       depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' } });
   }
 
-  of(program: SolidProgram) {
-    const { id } = program;
-    const known = this.made.get(id);
+  of(program: SolidProgram, stage: Stage) {
+    const { id } = program, key = `${id} ${stage}`;
+    const known = this.made.get(key);
     if (known) return known;
-    this.made.set(id, 'coming');
+    this.made.set(key, 'coming');
     this.waiting++;
-    heard(this.make(program).then(pipes => { this.made.set(id, pipes); this.waiting--; }), `Could not open the shaders of '${id}'`);
+    heard(this.make(program, stage).then(pipe => { this.made.set(key, pipe); this.waiting--; }), `Could not open the shaders of '${id}'`);
     return 'coming';
   }
 
-  private async make(program: SolidProgram): Promise<Result<ThingPipes, PipelineFault>> {
-    const { device, layouts, seenFormat: format } = this, { id } = program, label = 'Things ' + id;
+  faultsOf({ id }: SolidProgram): PipelineFault[] {
+    return STAGES.flatMap(stage => { const made = this.made.get(`${id} ${stage}`); return !made || made === 'coming' || made.ok ? [] : [made.error]; });
+  }
+
+  private async open(program: SolidProgram): Promise<Result<GPUShaderModule, PipelineFault>> {
+    const { id } = program, label = 'Things ' + id;
     const text = await attemptAsync(() => this.codeOf(program), (cause): PipelineFault => ({ kind: 'pipeline', label, cause, message: `Could not load the drawing of '${id}'` }));
     if (!text.ok) return text;
     if (!text.value.ok) return failed({ kind: 'pipeline', label, cause: text.value.error, message: `There is no drawing beside ${text.value.error.source}` });
     const code = text.value.value;
-    const opened = attempt(() => device.createShaderModule({ label, code }), (cause): PipelineFault => ({ kind: 'pipeline', label, cause, message: `Could not read the shader of '${id}'` }));
+    return attempt(() => this.device.createShaderModule({ label, code }), (cause): PipelineFault => ({ kind: 'pipeline', label, cause, message: `Could not read the shader of '${id}'` }));
+  }
+
+  private async make(program: SolidProgram, stage: Stage): Promise<Result<GPURenderPipeline, PipelineFault>> {
+    const { device, layouts, seenFormat: format, modules } = this, { id } = program, label = `Things ${id} ${stage}`;
+    let opening = modules.get(id);
+    if (!opening) modules.set(id, opening = this.open(program));
+    const opened = await opening;
     if (!opened.ok) return opened;
     const module = opened.value, primitive: GPUPrimitiveState = { topology: 'triangle-list', cullMode: 'none' };
     const depthStencil: GPUDepthStencilState = { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' };
-    const pipes = await compiled([
-      renderPipeline(device, label, { label, layout: layouts.both, primitive, depthStencil, multisample: { count: SAMPLES }, vertex: { module, entryPoint: 'thingVertex' }, fragment: { module, entryPoint: 'thingPixel', targets: [{ format }] } }),
-      renderPipeline(device, label + ' shade', { label: label + ' shade', layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'shadeVertex' } }),
-      renderPipeline(device, label + ' hit', { label: label + ' hit', layout: layouts.both, primitive, depthStencil,
-        vertex: { module, entryPoint: 'thingVertex' }, fragment: { module, entryPoint: 'thingHit', targets: [{ format: 'rgba32uint' }, { format: 'rgba32uint' }] } }),
-    ]);
-    return pipes.ok ? { ok: true, value: { see: pipes.value[0], shade: pipes.value[1], hit: pipes.value[2] } } : pipes;
+    const vertex: GPUVertexState = { module, entryPoint: 'thingVertex' };
+    const described: Record<Stage, GPURenderPipelineDescriptor> = {
+      see: { label, layout: layouts.both, primitive, depthStencil, vertex, multisample: { count: SAMPLES }, fragment: { module, entryPoint: 'thingPixel', targets: [{ format }] } },
+      shade: { label, layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'shadeVertex' } },
+      depth: { label, layout: layouts.alone, primitive, depthStencil, vertex },
+      hit: { label, layout: layouts.hits, primitive, depthStencil: { ...depthStencil, depthWriteEnabled: false, depthCompare: 'equal' }, vertex, fragment: { module, entryPoint: 'thingHit', targets: [{ format: 'rgba32uint' }, { format: 'rgba32uint' }] } },
+    };
+    return renderPipeline(device, label, described[stage]);
   }
 }

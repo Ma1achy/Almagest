@@ -33,16 +33,19 @@ function page() {
   return { flat, session, prepare, requests, render, answer };
 }
 
-it('draws held rows at the live eye and saves its own axes before the worker catches up', () => {
+it('holds the picture after a leap to another galaxy and saves its own axes before the worker catches up', () => {
   const { session, prepare, answer, render } = page();
   answer({});
   enterFlyFromOrbit(session.camera);
   session.orbitIn({ frame: second, params: PRESETS.barred });
   render();
-  expect(prepare.mock.calls.at(-1)![0].frames.scene.id).toBe(second.id);
+  expect(prepare).not.toHaveBeenCalled();
   const world = new BareWorld(session, new URLSearchParams(), undefined, () => {});
   expect(new URLSearchParams(world.saved().hash).get('at')).toBe(second.id);
   expect(world.name()).toBe(second.id);
+  answer({});
+  render();
+  expect(prepare.mock.calls.at(-1)![0].frames.scene.id).toBe(second.id);
 });
 
 it('cannot pick a star from old axes while the destination only has its first dots', async () => {

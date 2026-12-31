@@ -1,6 +1,6 @@
 import { Rand } from '../rand';
 import { exitanceWm2 } from '../../../../core/physics/light/stellar';
-import { Air, type AirKind } from '../../surfaces/air.ts';
+import { Air, type AirKind } from '../../../../core/physics/light/ball-air';
 import { cie, planck } from '../../surfaces/materials.ts';
 import { xyzTo2020, spectrum } from './thermal.ts';
 import { fbm, sat, shared } from './fast.ts';

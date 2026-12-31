@@ -11,12 +11,14 @@ import { KNOT_LIFE } from '../../../physics/galaxy-model';
 import { BAR_Q, barPoint } from '../../../physics/stellar/bar';
 import { emissionBudget } from '../../../presets/procedural/budget';
 import { stellarLight } from '../../../scene/stellar/populations';
+import { NEBULA_LOG_AGE } from '../../../spectrum/emission/nebular';
 import { barHookDeriv, smoothstep01, type GalaxyStructureContext } from '../../galaxy-field';
 import { emitStarClustersSubsystem, type ObRootDonor } from '../star-clusters';
 import { stellarPlan } from './allocation';
 import { discStars } from './disc';
 
-export interface PopulationLight { readonly population: number; readonly lum1e6LsunR: number; readonly logAge: number; readonly logZ: number }
+/** `embedded`: stars still in the gas they light, whose place is their region and not the map of the clusters. */
+export interface PopulationLight { readonly population: number; readonly lum1e6LsunR: number; readonly logAge: number; readonly logZ: number; readonly embedded?: true }
 
 const BAR_IDS = 200000, BAR_ROWS = 640, STARS = 8400;
 const OLDEST_MYR = 12;
@@ -47,12 +49,12 @@ function barStars(plan: ReturnType<typeof stellarPlan>, lum1e6LsunR: number): Po
 
 interface Births { readonly clusters: NonNullable<GalaxyStructureContext['clusters']>; readonly donors: readonly ObRootDonor[] }
 
-function birthsOf(ctx: GalaxyStructureContext, ob: number): Births | undefined {
+function birthsOf(ctx: GalaxyStructureContext, ob: number, unplaced: boolean): Births | undefined {
   const p = ctx.params, { nObMax, sfActivity, exactBudgetMode } = emissionBudget(p, {});
   if (!(ob > 0) || !nObMax) return undefined;
   const own = { ...ctx, anchors: [], clusters: [] }, donors: ObRootDonor[] = [];
   emitStarClustersSubsystem(own, { nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0, nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0, nObMax, obLum1e6LsunR: ob, sfActivity, exactBudgetMode },
-    { sceneRevision: 'mixture', records: donors }, showcaseRegions(p) ? showcaseClusters : undefined);
+    { sceneRevision: 'mixture', records: donors, unplaced }, showcaseRegions(p) ? showcaseClusters : undefined);
   return { clusters: own.clusters, donors };
 }
 
@@ -81,13 +83,13 @@ function ionisedLight(ctx: GalaxyStructureContext, light1e6LsunR: number, { dono
 }
 
 // source: e0d9805e3 stellar-spectra.wgsl population_aged, the eight groups of stars of one galaxy with the ages and metals they hold
-export function populationLight(ctx: GalaxyStructureContext): { readonly stars: readonly PopulationLight[]; readonly ionised1e6LsunR: number } {
+export function populationLight(ctx: GalaxyStructureContext, unplaced = false): { readonly stars: readonly PopulationLight[]; readonly ionised1e6LsunR: number } {
   const p = ctx.params, accepted = isAccepted(p), light = accepted ? acceptedLight(p, ctx) : stellarLight(p, ctx), all = p.intrinsicLum1e6LsunR;
   const plan = stellarPlan(ctx, STARS, all * light.diffuse, false, light, accepted ? catalogueStars : undefined), smooth = all * light.diffuse;
   const bar = barStars(plan, smooth * plan.wBar), barML = bar.reduce((sum, row) => sum + row.lum1e6LsunR * plan.stellarML(row.logAge, row.logZ), 0) / Math.max(smooth, 1e-12);
-  const births = birthsOf(ctx, all * light.ob), disc = discStars(plan, barML), out: PopulationLight[] = [
+  const births = birthsOf(ctx, all * light.ob, unplaced), disc = discStars(plan, barML), out: PopulationLight[] = [
     { population: 0, lum1e6LsunR: smooth * plan.wBulge, logAge: 10, logZ: 0 }, { population: 1, lum1e6LsunR: smooth * plan.wHalo, logAge: 10, logZ: 0 },
-    ...bar, ...births ? youngStars(ctx, births) : [],
+    ...bar, ...births ? youngStars(ctx, births) : [], { population: 5, lum1e6LsunR: births ? all * light.hii : 0, logAge: NEBULA_LOG_AGE, logZ: 0, ...!accepted && { embedded: true } },
   ];
   disc?.lum1e6LsunR.forEach((lum1e6LsunR, i) => {
     const logAge = disc.logAge[i]!, logZ = disc.logZ[i]!, row = (population: number, share = 1) => { out.push({ population, lum1e6LsunR: lum1e6LsunR * share, logAge, logZ }); };

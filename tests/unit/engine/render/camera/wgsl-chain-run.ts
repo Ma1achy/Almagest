@@ -26,7 +26,7 @@ import {
 } from '../../../../../src/engine/render/camera/lens/gpu-pack';
 import { prescriptionFromLensDesign, type LensPrescription } from '../../../../../src/engine/render/camera/lens/prescription';
 import srgbWgsl from '../../../../../src/engine/render/shaders/srgb.wgsl?raw';
-import { bokehCode } from '../../../../../src/engine/render/camera/lens/defocus.gpu';
+import { bokehCode, halveCode, levelsBytes } from '../../../../../src/engine/render/camera/lens/defocus.gpu';
 import { PassBook } from '../../../../../src/engine/render/camera/lens/passes.gpu';
 import { Transform } from '../../../../../src/engine/render/camera/lens/transform.gpu';
 import focusMotionSource from '../../../../../src/engine/render/camera/shaders/focus-motion.wgsl?raw';
@@ -114,7 +114,9 @@ export function runDefocusNative(
   const map = mapped.value;
   const config = sensorParams(map, settings, !!behind, embedded && sources.length > 0, sources.length);
   const output = new Float32Array(stride * height * 4);
-  const buffers = [config, map.lines, map.splats.data, packBrightSourcesBuffer(sources, map.splats.debits), plane, aux, behind ?? DUMMY_BUF, output];
+  const lights = packBrightSourcesBuffer(sources, map.splats.debits);
+  const levels = new Float32Array(drawCameraWgslNative(halveCode(), [config, map.splats.data, lights, plane, aux, new Float32Array(levelsBytes(stride, height) / 4)], [width, height], threads, 'bokeh_levels'));
+  const buffers = [config, map.lines, map.splats.data, lights, levels, aux, behind ?? DUMMY_BUF, output];
   const image = new Float32Array(drawCameraWgslNative(bokehCode(source), buffers, [width, height], threads, 'bokeh'));
   return { image, map };
 }

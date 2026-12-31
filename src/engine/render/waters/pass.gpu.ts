@@ -1,15 +1,16 @@
 import { ThingHits } from '../things/hits/pass.gpu';
 import type { LightScene } from '../picture/contract';
 import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
+import { LitCorners } from './lit-corners.gpu';
 import { waterPart, waterVolumes } from './part';
 import type { Answer } from '../../../universe/address/faces';
 import froth from './foam/froth.wgsl?raw';
 import harmonic from '../clear/harmonic.wgsl?raw';
 import glitter from '../clear/glitter.wgsl?raw';
 import attenuation from '../clear/attenuation.wgsl?raw';
-import { attempt, failed, type Result } from '../../../core/result';
+import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import srgb from '../shaders/srgb.wgsl?raw';
-import flat from '../debug-picture/pass.wgsl?raw';
+import { flat } from '../debug-picture/code';
 import fresnel from '../../../core/physics/light/fresnel.wgsl?raw';
 import beckmann from '../../../core/physics/light/within/beckmann.wgsl?raw';
 import erf from '../../../core/math/integration/erf.wgsl?raw';
@@ -64,36 +65,43 @@ class WaterHost implements Host<FlatFrame> {
   readonly reusable = true;
   readonly chipMs = null;
   private rows?: GPUBuffer;
+  private readonly lit: LitCorners;
   private modes?: GPUBuffer;
   private exposure?: GPUBuffer;
   private readonly word = new Float32Array(4);
   drawnRows = 0;
   private revision = 0;
   constructor(private readonly device: GPUDevice, private readonly ready: Ready,
-    private readonly crossing: Ready, private readonly hits: ThingHits) {}
+    private readonly crossing: Ready, private readonly hits: ThingHits) { this.lit = new LitCorners(device); }
 
   volumeShaderParts() { return [waterPart]; }
 
   giveLight({ scene, points }: FlatFrame, picture: LightScene) {
+    this.lit.give(scene.water);
     return waterVolumes(scene, picture, ++this.revision, points?.view);
   }
 
-  encodeSurfaceHits({ views, points, scene }: FlatFrame, step: SurfaceHitEncodeStep, preserve = false): Answer<void> {
+  lightStands() { this.lit.stand(); }
+
+  encodeSurfaceHits({ views, points }: FlatFrame, step: SurfaceHitEncodeStep, preserve = false): Answer<void> {
     if (!this.crossing.ok) return failed({ kind: 'outside-law', law: 'waters', says: this.crossing.error.message });
-    if (!views || !points || !this.rows) return failed({ kind: 'part-not-in-yet', what: 'Water camera and corners' });
-    const pipeline = this.crossing.value;
+    if (!views || !points) return failed({ kind: 'part-not-in-yet', what: 'Water camera' });
+    const pipeline = this.crossing.value, corners = this.lit.buffer();
+    if (!corners.ok) return corners;
+    if (!corners.value) return succeeded(undefined);
+    const { buffer, count } = corners.value;
     return this.hits.encode(step, preserve, points.light.bands, pass => {
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: views } }, { binding: 4, resource: { buffer: this.rows! } },
+        { binding: 0, resource: { buffer: views } }, { binding: 7, resource: { buffer } },
       ] }));
-      pass.draw(scene.water.count);
-      return scene.water.count;
+      pass.draw(count);
+      return count;
     });
   }
 
   get needs() { return this.ready.ok ? ['scene', 'surface', 'views', 'pass'] as const : []; }
-  get bytes() { return this.hits.bytes + (this.rows?.size ?? 0) + (this.modes?.size ?? 0) + (this.exposure?.size ?? 0); }
+  get bytes() { return this.hits.bytes + this.lit.bytes + (this.rows?.size ?? 0) + (this.modes?.size ?? 0) + (this.exposure?.size ?? 0); }
 
   private tell(frame: FlatFrame, text: string) {
     const faults = frame.reading?.faults;
@@ -145,5 +153,5 @@ class WaterHost implements Host<FlatFrame> {
     return drawn.ok || this.tell(frame, 'Water device error. ' + String(drawn.error.cause));
   }
 
-  destroy() { this.hits.destroy(); this.rows?.destroy(); this.modes?.destroy(); this.exposure?.destroy(); }
+  destroy() { this.hits.destroy(); this.lit.destroy(); this.rows?.destroy(); this.modes?.destroy(); this.exposure?.destroy(); }
 }

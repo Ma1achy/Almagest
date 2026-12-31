@@ -20,6 +20,7 @@ import { drawCausePanel } from './inquiry/cause-panel';
 import type { FieldViews } from './field/view';
 import { worldLevels, type BareShot } from './levels';
 import type { OpenUniverse } from './world';
+import { withoutRows } from '../engine/render/volume/nebulae/sent';
 import type { ByKind } from '../engine/render/level/open-world';
 import { frameMarks, vectorMarks } from './views/mark-selection';
 import type { OpenWorlds } from './plug/worlds';
@@ -65,7 +66,7 @@ export class BareSelection {
     const marks = this.out.markCollection = frameMarks(data);
     this.scenes.clear();
     for (const [id, scene] of this.supplied) {
-      if (scene.time !== time || !frames.known.some(frame => frame.id === id)) this.supplied.delete(id);
+      if (scene.time !== time && id !== this.focus || !frames.known.some(frame => frame.id === id)) this.supplied.delete(id);
     }
     if (data.bodies !== undefined) {
       this.focus = data.bodies?.frame.id;
@@ -148,7 +149,7 @@ export class BareSelection {
     const fresh = !!stars && stars !== this.told;
     if (stars) this.told = stars;
     reading.selectionId = ++this.selectionId;
-    const edits = out.take(transfer), volumes = out.volumes.take(transfer);
+    const edits = out.take(transfer), spaces = withoutRows(out.spaces, out.volumes), volumes = out.volumes.take(transfer);
     const solids = out.solidsOut.take();
     if (reading.soil) for (const item of reading.made!) if (item.packed) delete item.page;
     const base = fresh ? stars.base.baseStars.slice() : undefined;
@@ -162,7 +163,7 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits, volumes, solids,
+    const result: BareAnswer & { workMs?: number } = { workMs, coarse, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces, edits, volumes, solids,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, webLight, patches, things: count, late: reading.late.length, coming: reading.coming, error: reading.faults.join('\n'),
       workerMs: profileMs() - start };

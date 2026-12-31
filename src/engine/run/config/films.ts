@@ -1,5 +1,6 @@
+interface CoupledCurve { gain: number; contrast: number; deep: number; glare: number }
 export interface OldFilm { mix: readonly (readonly [number, number, number])[]; card: number;
-  power: number; curve?: { gain: number; a: number; b: number; c: number; d: number; e: number; wide?: true };
+  power: number; curve?: { gain: number; a: number; b: number; c: number; d: number; e: number; wide?: true } | CoupledCurve;
   meter?: { key: number; share: number; all?: true } }
 const PLAIN = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const, ACES = { a: 2.51, b: .03, c: 2.43, d: .59, e: .14 } as const;
 export const OLD_FILMS = {
@@ -15,5 +16,8 @@ export const OLD_FILMS = {
   'planet-lava': { mix: [[.93, .035, .035], [.035, .93, .035], [.014, .035, .951]], power: 0, curve: { ...ACES, gain: .82, wide: true }, card: 1 },
   // source: cloud/planet-geology (optics.rs, view.rs)
   'planet-geology': { mix: PLAIN, power: 0, curve: { gain: 1.05, a: 1.506, b: .06, c: 1.458, d: .59, e: .1 }, card: 1 },
+  // source: cloud/disc-volume-4 disc-volume/develop.py `curve` with film 1 and shots.py TONE, TONES: each layer goes through n^contrast / (n^contrast + k), middle grey to itself, after the couplers have raised the shares of warm light to the power `deep`; `high` puts the brightest hundredth of the light `at` times over white, so that blazing parts burn out as in a photograph of a fire; `a` of the light is spread by the lens
+  'disc-volume': { mix: PLAIN, power: 0, curve: { gain: 1, contrast: 1.2, deep: 1.6, glare: .065 }, card: 1, meter: { key: 8, share: .99 } },
+  'disc-volume-thick': { mix: PLAIN, power: 0, curve: { gain: 1, contrast: 1.9, deep: 2.6, glare: .1 }, card: 1, meter: { key: 2.3, share: .99 } },
 } as const satisfies Record<string, OldFilm>;
 export type OldFilmId = keyof typeof OLD_FILMS;

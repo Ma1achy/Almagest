@@ -4,7 +4,7 @@ import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../src/core
 import { universeFrame, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
-import { BOUNDS_WORDS, pageRelief, raisedM } from '../../../../../src/engine/render/ground/relief';
+import { BOUNDS_WORDS, pageRelief } from '../../../../../src/engine/render/ground/relief';
 import { RELIEF_AT, SHELL_AT, allCovered } from '../../../../../src/engine/render/matter/surface/soil';
 import { SIDE } from '../../../../../src/kinds/land/planet/land/ground/under';
 import { FlatGround } from '../../../../../src/session/things/ground';
@@ -25,7 +25,7 @@ function pageOf({ face, level, i, j }: { face: number; level: number; i: number;
     ...level <= finest && { relief: pageRelief({ height }, SIDE, texelM(R, level)) } };
 }
 
-it('lays pages that borrow the heights of one above them where that one lies, and inside their own shells', () => {
+it('lays pages that borrow the heights of one above them where that one lies, and their corners on those heights', () => {
   const eye = scale(base, R + 60), back = unit(sub(scale(base, .5), north)), right = unit(cross(base, back)), down = cross(back, right).map(x => -x) as Vec3;
   const view = { eye: scale(eye, 1e-3), axes: [right, down, back] as [Vec3, Vec3, Vec3], focalPx: 400, widthPx: 480, heightPx: 270 };
   const ground = new FlatGround({ seed: 1, gravity: 9, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => done(pageOf(job) as never, 0) });
@@ -42,8 +42,9 @@ it('lays pages that borrow the heights of one above them where that one lies, an
   gatherSoil(reading as never, scene);
   expect(reading.faults).toEqual([]);
   const { soil, relief } = scene;
-  let borrowed = 0, worstM = 0, outsideM = 0;
-  patches.forEach(({ name, edges }, slot) => {
+  let borrowed = 0, worstM = 0, apartM = 0;
+  patches.forEach((patch, slot) => {
+    const { name, edges } = patch, { pointsM } = ground.page(patch)!;
     if (name.level <= FINEST || allCovered(edges)) return;
     const at = slot * soil.stride, row = soil.words[at + RELIEF_AT]! - 1;
     expect(row).toBeGreaterThanOrEqual(0);
@@ -55,17 +56,16 @@ it('lays pages that borrow the heights of one above them where that one lies, an
       const h = (i: number, j: number) => heightM(direction(name.face, nodeAt(FINEST, i), nodeAt(FINEST, j)));
       return (1 - t) * ((1 - s) * h(a, b) + s * h(a + 1, b)) + t * ((1 - s) * h(a, b + 1) + s * h(a + 1, b + 1));
     };
+    const own = (x: number, y: number) => heightM(direction(name.face, nodeAt(name.level, name.i * CELLS + x), nodeAt(name.level, name.j * CELLS + y)));
     for (let y = 0; y <= CELLS; y += CELLS / SIDE) for (let x = 0; x <= CELLS; x += CELLS / SIDE) {
-      worstM = Math.max(worstM, Math.abs(surface(x, y) - above(x, y)));
-      const own = heightM(direction(name.face, nodeAt(name.level, name.i * CELLS + x), nodeAt(name.level, name.j * CELLS + y)));
-      const over = surface(x, y) - own, [low, high] = [soil.floats[at + SHELL_AT]!, soil.floats[at + SHELL_AT + 1]!];
-      outsideM = Math.max(outsideM, over - high, low - over);
+      if (Math.min(x, y, CELLS - x, CELLS - y) >= CELLS / 4) worstM = Math.max(worstM, Math.abs(surface(x, y) - (levels > 4 ? own(x, y) : above(x, y))));
+      apartM = Math.max(apartM, Math.abs(Math.hypot(...pointsM[(y / CELLS * (SIDE + 1) + x / CELLS) * SIDE]!) - R - surface(x, y)));
     }
   });
-  console.log({ borrowed, worstM, outsideM });
+  console.log({ borrowed, worstM, apartM });
   expect(borrowed).toBeGreaterThan(20);
   expect(worstM, 'the heights lie where the page above has them').toBeLessThan(.2);
-  expect(outsideM, 'the shell holds them').toBeLessThan(.2);
+  expect(apartM, 'the corners stand on the heights').toBeLessThan(1e-3);
 });
 
 it('passes a page over to its own heights by no more than a pixel a frame', () => {
@@ -88,7 +88,7 @@ it('passes a page over to its own heights by no more than a pixel a frame', () =
     return (1 - t) * ((1 - s) * h(a, b) + s * h(a + 1, b)) + t * ((1 - s) * h(a, b + 1) + s * h(a + 1, b + 1));
   });
   const surfaces = () => new Map(ground.select(view, false, nowS).filter(patch => patch.slot >= 0 && patch.name.level > FINEST && !allCovered(patch.edges)).map(patch => {
-    const page = ground.page(patch)!, relief = page.relief!, zeroM = Math.hypot(...page.pointsM[0]!) - R - relief[BOUNDS_WORDS + STORE + 1]! + raisedM(relief);
+    const page = ground.page(patch)!, relief = page.relief!, zeroM = Math.hypot(...page.pointsM[0]!) - R - relief[BOUNDS_WORDS + STORE + 1]!;
     const awayM = Math.min(...page.pointsM.map(p => Math.hypot(...p.map((x, i) => x - eye[i]!))));
     return [[patch.name.face, patch.name.level, patch.name.i, patch.name.j].join('/'), { name: patch.name, px: view.focalPx / awayM, h: Array.from({ length: 64 }, (_, n) => zeroM + relief[BOUNDS_WORDS + (n % 8 * 8 + 6) * STORE + Math.floor(n / 8) * 8 + 4]!) }];
   }));

@@ -23,6 +23,7 @@ import type { Chosen } from '../../run/things';
 import type { TreePicture } from '../volume/scene/look';
 import type { Span } from '../../run/profile/span-log.dev';
 import type { WebLightUpdate } from '../picture/contract';
+import type { StructurePiece } from './structure-pieces';
 
 export interface ChangeMark {
   frame: string;
@@ -43,12 +44,14 @@ export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
 export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
   | { readonly of: 'galaxy'; readonly at?: readonly [number, number] }
   | { readonly of: 'galaxy-address'; readonly address: string }
+  | { readonly of: 'nebula'; readonly address: string; readonly galaxy: string; readonly moment: Moment }
   | { readonly of: 'galaxy-near'; readonly start: string; readonly fromMpc: readonly [number, number, number] };
 
 export interface BareRequest {
   litStars?: boolean;
   picture?: boolean;
   pictureBands?: import('../../../core/physics/light/emission/bands').Bands;
+  volumeBytes?: number;
   inquire?: Inquiry;
   inquiryId?: number;
   profile?: boolean;
@@ -120,6 +123,6 @@ export interface WebOpening {
   centre: Place;
   frames: FlightFrames;
 }
-export type BareMessage = BareAnswer | { refused: string } | { opened: Opening } | { webOpened: WebOpening } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
+export type BareMessage = BareAnswer | { structurePiece: StructurePiece } | { refused: string } | { opened: Opening } | { webOpened: WebOpening } | { openingFault: string } | { inquiryId: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
 export interface BareParts { pictures?: import('./guests').PictureParts; font: BitmapFont; worker(): Worker; learn(news: unknown): void;
     buffers?(): Record<string, unknown> }

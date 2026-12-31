@@ -1,10 +1,10 @@
 import { siteOf } from '../../../../../makers/land/planet-sites/site-place';
-import { lawOf as madeLawOf } from '../../../../../makers/land/planet-sites/made/index';
+import { brightOf, lawOf as madeLawOf } from '../../../../../makers/land/planet-sites/made/index';
 import { soilNames } from '../../../../../makers/land/planet-sites/made/soils';
 import { len, unit } from '../../../../../core/math/vec';
 import { datumRadiusM } from '../../../../../makers/land/planet-sites/land/ground/datum';
 import { soilRows } from '../../../../../engine/render/matter/surface/soil';
-import { coverOf, heatCode, heatOf, packCoverShares, pageRelief } from '../../../../../engine/render/ground/relief';
+import { coverOf, heatCode, heatOf, lightTold, packCoverShares, pageRelief, toneCode, toneOf, toneOver } from '../../../../../engine/render/ground/relief';
 import { CELLS, STORE, texelM } from '../../../../../core/math/geometry/cube';
 import { whole } from '../../../../../core/math/det';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
@@ -13,6 +13,7 @@ import { listOf, type Land } from '../../../../../makers/land/planet-sites/land/
 import { PAINTED } from '../../../../../makers/land/planet-sites/land/paint';
 import type { TileAt } from '../../../../../universe/address/place-key';
 import type { Patch } from '../ground/patch';
+import { soilsSend } from './tone';
 import { SIDE } from '../ground/under';
 import { shareOf, type Page } from './index';
 
@@ -47,7 +48,7 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
       }
       samples = { ...samples, names, shares };
     }
-    return { ...samples, ...law && { law }, rows: soilRows(samples, fields, 'stones' in page ? page.stones : undefined) };
+    return { ...samples, ...law && { law }, ...'painted' in page && page.painted && { painted: true as const }, rows: soilRows(samples, fields, 'stones' in page ? page.stones : undefined) };
   }
   const fields = new Float32Array(4 * pointsM.length);
   if ('heightM' in page) {
@@ -97,7 +98,16 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
   }
   if (width && width <= 8 && !land.minerals) {
     const cover = coverOf(relief);
-    for (let k = 0; k < cover.length; k++) cover[k] = packCoverShares(soilsAt(k % STORE, Math.floor(k / STORE), k));
+    const tone = toneOf(relief), told = !page.soils || !!page.soilNames, sent = told ? soilsSend(names) : [], bright = land.made ? brightOf({ made: land.made }) : 1;
+    for (let k = 0; k < cover.length; k++) {
+      const parts = soilsAt(k % STORE, Math.floor(k / STORE), k), word = cover[k] = packCoverShares(parts);
+      if (!told || isPainted && !page.soils) continue;
+      if (!isPainted) { tone[k] = toneCode(word, parts, sent, bright); continue; }
+      let painted = 0;
+      for (let c = 0; c < 3; c++) painted += (page.share[4 * k + c]! / 255) ** 2;
+      const soils = lightTold(word, sent);
+      tone[k] = toneOver(soils > 0 ? painted / soils : 1);
+    }
   }
   const samples = { ...land.datum && { datum: land.datum }, tile, radiusM, pointsM, names, shares };
   return packed({ ...samples, relief });

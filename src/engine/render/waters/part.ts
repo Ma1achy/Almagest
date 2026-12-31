@@ -9,6 +9,7 @@ import focus from '../clear/focus.wgsl?raw';
 import harmonic from '../clear/harmonic.wgsl?raw';
 import glitter from '../clear/glitter.wgsl?raw';
 import attenuation from '../clear/attenuation.wgsl?raw';
+import { BUBBLE_ROWS } from '../../../makers/land/waters/light/bubbles';
 import { waterRows, type FlatScene } from '../debug-picture/scene';
 import type { LightScene, BodyShaderPart } from '../picture/contract';
 import { airPart } from '../volume/air/part';
@@ -19,12 +20,12 @@ import surface from './surface/shade.wgsl?raw';
 import waves from './surface/waves.wgsl?raw';
 import column from './column.wgsl?raw';
 
-export const waterPart: BodyShaderPart = {
-  id: 'waters', space: 'body', hookId: 3,
-  modules: [...airPart.modules, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, waterRows.wgsl(),
-    `const WATER_AIR_HOOK = ${airPart.hookId}u;`, column],
-  spanFn: 'waterSpan', goFn: 'waterGo', beginFn: 'waterBegin', readingFn: 'waterReading',
-};
+const water = { space: 'body', hookId: 3, spanFn: 'waterSpan', goFn: 'waterGo', beginFn: 'waterBegin', readingFn: 'waterReading' } as const;
+const under = (air: readonly string[]) => [...air, grains, focus, erf, harmonic, glitter, attenuation, laceStore, lace, froth, surface, waves, waterRows.wgsl(),
+  `const WATER_AIR_HOOK = ${airPart.hookId}u;\nconst BUBBLE_ROWS = ${BUBBLE_ROWS}u;`, column];
+export const waterPart = { ...water, id: 'waters', modules: under(airPart.modules),
+  steamy: { ...water, id: 'waters with steam', modules: under(airPart.steamy.modules) },
+  cloudless: { ...water, id: 'waters without clouds', modules: under(airPart.cloudless.modules) } } satisfies BodyShaderPart;
 
 export function waterVolumes({ water, waves, spaces, volumes }: FlatScene, picture: LightScene, revision: number, view?: Pick<FlatView, 'eye'>): Answer<void> {
   const immersed = new Map<number, Immersion>();

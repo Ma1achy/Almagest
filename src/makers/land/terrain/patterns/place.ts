@@ -1,6 +1,8 @@
 // source: cloud/land-kinds, cloud/rock-look
+import { brightnessTemperatureK, planckUm } from '../../../../core/physics/light/planck';
+import { exitanceWm2 } from '../../../../core/physics/light/stellar';
 import { BoundedMap } from '../../../../core/memory/cache';
-import { type Vector3, dot, len } from '../../surfaces/core.ts';
+import { type Vector3, dot, len, unit } from '../../surfaces/core.ts';
 import { EAST, NORTH, PLACE } from '../landforms/scene.ts';
 import { HOLDS_TOPS, type HangingRock, hasHanging } from '../hanging.ts';
 import type { Painting, SiteMaker } from '../site.ts';
@@ -12,7 +14,7 @@ import { mix, sat, smooth } from './lib.ts';
 import { standingWater } from './standing.ts';
 import { risingSteam } from './steam.ts';
 import { Exposed } from './exposed.ts';
-import { type Out, type Site, blank, exposing, reset } from './tiles.ts';
+import { type Out, type Site, blank, exposing, reset, wetted } from './tiles.ts';
 
 const entryOf = (id: string): Entry | undefined => id.startsWith('kind-') ? KINDS[id.slice(5)] : id.startsWith('rock-') ? ROCKS[id.slice(5)] : undefined;
 export const isLandKind = (id: string): boolean => !!entryOf(id);
@@ -85,7 +87,6 @@ class Place implements Site {
     this.own = this.level(texelM); const q = this.B.smooth(this.own, x, y); this.x = this.X = x; this.y = this.Y = y; this.z = this.at = this.z0 = q.h; this.cut = 0; this.gx = q.x; this.gy = q.y; this.slope = Math.hypot(q.x, q.y); this.k = Math.sqrt(1 + this.slope ** 2);
     this.up = this.nz = 1 / this.k; this.nx = -this.gx * this.nz; this.ny = -this.gy * this.nz; this.fp = fp; this.solid = false; this.hollows.clear(); this.rises.clear();
   }
-  // a texel reads no finer ground than its own, however narrow the hollow: finer nodes lie far apart there, each in a block of its own
   private broadLevel(R: number): number { return Math.max(this.own, Math.floor(Math.log2(R / this.B.c0)) - 1); }
   hollow(R: number): number { let v = this.hollows.get(R); if (v === undefined) { const { X: x, Y: y, B } = this, d = 0.7 * R, k = this.broadLevel(R), b = (p: number, q: number) => B.read(k, p, q); v = ((b(x + R, y) + b(x - R, y) + b(x, y + R) + b(x, y - R) + b(x + d, y + d) + b(x - d, y + d) + b(x + d, y - d) + b(x - d, y - d)) / 8 - b(x, y)) / R; this.hollows.set(R, v); } return v; }
   rise(R: number): number { let v = this.rises.get(R); if (v === undefined) { const k = this.broadLevel(R), z = this.B.read(k, this.X, this.Y); v = 0; for (let i = 0; i < 8; i++) { const a = i * 0.7854; v = Math.max(v, (this.B.read(k, this.X + R * Math.cos(a), this.Y + R * Math.sin(a)) - z) / R); } this.rises.set(R, v); } return v; }
@@ -96,12 +97,30 @@ export const heldPlaces = () => places as ReadonlyMap<string, LandPlace> & { rea
 export function landKind(id: string): LandPlace {
   return places.getOrMake(id, () => placeOf(id, entryOf(id)!.make()));
 }
+// source: the old pictures count light in the sunlight that falls on the ground; Planck 1901, the heat that sends so much of it at the red end
+const RED_UM = 0.62, SUN_K = 5772;
+export function glowK(red: number, sunWm2 = 1361): number {
+  return red > 0 ? brightnessTemperatureK(RED_UM, red * Math.PI * planckUm(RED_UM, SUN_K) * sunWm2 / exitanceWm2(SUN_K)) : 0;
+}
 export const LIFT_M = 60;
 const CLOSE = { side: 2, tops: 0.12 }, WIDE = { side: 16, tops: HOLDS_TOPS };
 export const closeRock = (id: string): boolean => id.startsWith('rock-') || id === 'kind-column-coast' || id === 'kind-tafoni';
 function placeOf(id: string, L: Land): LandPlace {
   const R = L.R ?? 6371e3, c0 = finest(L), B = new Broad(L, c0), Q = new Place(B), S: Out = blank(), lift = L.water ? LIFT_M : 0, table = L.water ? waterTable(L.water) : null, steep = L.steep ?? 5, size = closeRock(id) ? CLOSE : WIDE, solid = L.solid && hasHanging(id) ? L.solid : undefined;
   const soils = L.soils && new Exposed(L.soils);
+  // source: cloud/rock-look land-kinds/render.ts face, the slope of the stuff over the slope of the body it lies on
+  const bumped = (x: number, y: number, z: number, fp: number, n: Vector3): Vector3 => {
+    const e = Math.max(0.7 * fp, 2e-5);
+    const height = (a: number, b: number, c: number) => {
+      Q.x = x + a; Q.y = y + b; Q.z = Q.at = z + c;
+      L.matter(Q, reset(S));
+      return S.h;
+    };
+    const rise: Vector3 = [height(e, 0, 0), height(0, e, 0), height(0, 0, e)], h = height(0, 0, 0);
+    for (const k of [0, 1, 2] as const) rise[k] = (rise[k] - h) / e;
+    const out = dot(rise, n);
+    return unit([0, 1, 2].map(k => n[k]! - rise[k]! + out * n[k]!) as Vector3);
+  };
   const open = (x: number, y: number, fp: number, heightOnly = true, texelM = fp): number => { Q.set(x, y, fp, texelM); Q.fp = fp * Math.min(Q.k, 4); L.matter(Q, reset(S), heightOnly); return L.base(x, y, fp) + S.h * Math.min(Q.k, 1.8) / (1 + (Q.k / steep) ** 2); };
   const top = (x: number, y: number): number => Math.max(L.roof?.(x, y) ?? -1e9, L.base(x, y, 0.5) + (L.tall ?? 14));
   const over = (x: number, y: number, h: number, fp: number): number => {
@@ -112,7 +131,7 @@ function placeOf(id: string, L: Land): LandPlace {
   const standing = L.water && standingWater(L, L.water, lift);
   const shoreShare = (depthM: number) => smooth(0, 0.02, depthM);
   const water = (x: number, y: number) => L.water ? L.water.level(x, y) : -1e9, seen = (o: Painting): void => {
-    const wetter = (v: number) => mix(v, v / (1.777 * (1 - v) + v), S.wet); o.sent[0] = wetter(S.r); o.sent[1] = wetter(S.g); o.sent[2] = wetter(S.b); o.closed = 1 - sat(S.open); o.rough = Math.max(0, S.lost); o.soil = false; o.water = 0; o.warm = 0;
+    o.sent[0] = wetted(S.r, S.wet); o.sent[1] = wetted(S.g, S.wet); o.sent[2] = wetted(S.b, S.wet); o.closed = 1 - sat(S.open); o.rough = Math.max(0, S.lost); o.matte = S.a; o.wet = S.wet; o.soil = false; o.water = 0; o.warm = 0;
   };
   const hangs: HangingRock | undefined = solid && {
     gap: (x, y, z, fp) => { const h = L.base(x, y, Math.max(fp, c0)); const g = z - lift - h, d = solid(x, y, z - lift, g, fp); return d < g - 1e-6 ? d : Math.abs(g) + 1e-3; }, scale: 0.7, R, from: [0, 0], side: size.side,
@@ -124,14 +143,25 @@ function placeOf(id: string, L: Land): LandPlace {
     within: (x, y, fp, texelM) => over(x, y, open(x, y, fp, true, texelM), fp) + lift,
     bed: (x, y, fp) => over(x, y, open(x, y, fp), fp) + lift,
     height: (x, y, fp) => Math.max(over(x, y, open(x, y, fp), fp), water(x, y)) + lift,
+    dressed: (x, y, fp, o) => exposing(soils, () => {
+      const h = open(x, y, fp, false), z = over(x, y, h, fp);
+      if (solid && z > h) {
+        // source: the top of what hangs over is level for the stuff on it
+        solid(x, y, z, z - h, fp);
+        Object.assign(Q, { solid: true, z, at: z, up: 1, gx: 0, gy: 0, slope: 0, k: 1, nx: 0, ny: 0, nz: 1 });
+        L.matter(Q, reset(S));
+      }
+      seen(o);
+      return z + lift;
+    }),
     paint: (x, y, z, rise, fp, o, n) => exposing(soils, () => {
       z -= lift;
-      if (n && solid) { const h = L.base(x, y, Math.max(fp, c0)); Q.set(x, y, fp); solid(x, y, z, z - h, fp); Q.solid = true; Q.z = Q.at = z; Q.up = n[2]; Q.gx = -n[0] / Math.max(n[2], 0.05); Q.gy = -n[1] / Math.max(n[2], 0.05); Q.slope = Math.min(12, Math.hypot(n[0], n[1]) / Math.max(n[2], 0.05)); Q.k = Math.sqrt(1 + Q.slope ** 2); [Q.nx, Q.ny, Q.nz] = n; L.matter(Q, reset(S)); seen(o); return; }
+      if (n && solid) { const h = L.base(x, y, Math.max(fp, c0)); Q.set(x, y, fp); solid(x, y, z, z - h, fp); Q.solid = true; Q.z = Q.at = z; Q.up = n[2]; Q.gx = -n[0] / Math.max(n[2], 0.05); Q.gy = -n[1] / Math.max(n[2], 0.05); Q.slope = Math.min(12, Math.hypot(n[0], n[1]) / Math.max(n[2], 0.05)); Q.k = Math.sqrt(1 + Q.slope ** 2); [Q.nx, Q.ny, Q.nz] = n; o.facing = bumped(x, y, z, fp, n); L.matter(Q, reset(S)); seen(o); return; }
       const w = water(x, y), h = open(x, y, fp), deep = w - h; Q.set(x, y, fp); Q.cut = rise; Q.at = deep > 0 ? h : z; if (Q.slope > 1) Q.z = Q.at; L.matter(Q, reset(S)); seen(o);
       if (deep > 0) {
         const u = lengthIndex(2 * deep), i = u | 0, a = u - i, v = lengthIndex(deep), j = v | 0, b = v - j, T = table!.T, W = table!.S, shore = shoreShare(deep);
         for (let c = 0; c < 3; c++) { const t = T[i * 3 + c]! * (1 - a) + T[i * 3 + 3 + c]! * a, s = W[j * 3 + c]! * (1 - b) + W[j * 3 + 3 + c]! * b; o.sent[c] = o.sent[c]! * t * 0.9 + 0.54 * s; } o.water = shore; o.closed = 0; return;
       }
-      if (L.own) { const e = new Float64Array(3); L.own(Q, e); if (e[0]! > 0.02) o.warm = 850 + 350 * sat(e[0]! / 1.5); }
+      if (L.own) { const e = new Float64Array(3); L.own(Q, e); o.warm = glowK(e[0]!, L.sunWm2); }
     }) };
 }

@@ -5,7 +5,7 @@ import { GalaxyColour } from '../../../../../../src/engine/render/volume/galaxie
 import type { GalaxyMixture } from '../../../../../../src/engine/render/volume/galaxies/mixture';
 
 const bands = { ...makeDefaultObs(), surveyPreset: 'custom_bands' as const, bandIds: ['hst.acs.f814w', 'hst.acs.f555w', 'hst.acs.f435w'] as [string, string, string], redshiftZ: 0 };
-const old = (light: number): GalaxyMixture => ({ kpcPerUnit: 4, stars: [{ population: 3, light, logAge: 10, logZ: 0 }], hii: 0, dig: 0, scattered: 0, groups: [], columns: [] });
+const old = (light: number): GalaxyMixture => ({ kpcPerUnit: 4, stars: [3, light, 10, 0], hii: 0, dig: 0, embedded: 0, scattered: 0, groups: [], columns: [] });
 const grain = (light: number, distanceMpc: number, row: 'grainOld' | 'grainYoung' = 'grainOld') => {
   const rows = galaxyColour(old(light), { ...bands, distanceMpc }), at = GalaxyColour.float(row, 'r');
   return [rows[at]!, rows[at + 1]!, rows[at + 2]!];

@@ -1,8 +1,8 @@
 import type { SolidBody, Substance } from '../types';
 import { broken, failed, succeeded, type Result } from '../../../result';
-import { BASE_STUFF_SEEDS } from './tables/base';
+import { BASE_STUFF_SEEDS, SAMPLE_STUFF_SEEDS } from './tables/base';
 import { EXTRA_STUFF_SEEDS } from './tables/extra';
-import { mineralSeed } from './tables/minerals';
+import { mineralSeed } from './tables/minerals/rows';
 import { buildStuff } from './tables/build';
 import { bedOf, expansionOf, heatOf, poresOf, type NamedPhysicalNumber, type Stuff, type StuffSeed } from './tables/numbers';
 import { PLANT_STUFF_SEEDS } from './tables/plant';
@@ -23,7 +23,7 @@ const galena = {
   opticsSource: 'ESTIMATE, opaque PbS frost without a measured grain spectrum, visible index 3–5 and absorption 50000–200000 per cm.',
 };
 const SEEDS: readonly StuffSeed[] = [...BASE_STUFF_SEEDS, ...PLANT_STUFF_SEEDS, ...EXTRA_STUFF_SEEDS, crystalIce, galena,
-  ...(Object.keys(MIXTURES) as Mixture[]).map(mixtureSeed)];
+  ...(Object.keys(MIXTURES) as Mixture[]).map(mixtureSeed), ...SAMPLE_STUFF_SEEDS];
 
 const ROWS: ReadonlyMap<string, number> = new Map(SEEDS.map(({ id }, row) => [id, row]));
 if (ROWS.size !== SEEDS.length) broken('two stuffs of one name');
@@ -94,10 +94,10 @@ function bodyOf(seed: StuffSeed): SolidBody {
 }
 
 function substanceOf(seed: StuffSeed): Substance {
-  const { id, wavelengthUm, sent, metal, lossPerM, scatterPerM, index, opticsSource } = seed;
+  const { id, wavelengthUm, sent, metal, lossPerM, scatterPerM, sheetM, index, opticsSource } = seed;
   return {
     id, um: wavelengthUm, sent, index, inertia: heatOf(seed).inertia, body: bodyOf(seed), source: opticsSource, measured: false,
-    ...(metal !== undefined && { metal }), ...(lossPerM !== undefined && { lossPerM }), ...(scatterPerM !== undefined && { scatterPerM }),
+    ...(metal !== undefined && { metal }), ...(lossPerM !== undefined && { lossPerM }), ...(scatterPerM !== undefined && { scatterPerM }), ...(sheetM !== undefined && { sheetM }),
   };
 }
 export const STUFF_SUBSTANCES: readonly Substance[] = SEEDS.map(substanceOf);

@@ -31,7 +31,7 @@ export interface StarAnswer {
   readonly snapshot: CivilisationSnapshot | null;
   readonly waiting: readonly Hold[];
   readonly ruins: readonly Hold[];
-  readonly cost: { readonly beginnings: number; readonly starsAsked: number };
+  readonly cost: { readonly beginnings: number; readonly starsAsked: number; readonly homesNotInYet?: number };
   readonly why: readonly string[];
 }
 

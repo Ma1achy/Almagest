@@ -77,9 +77,9 @@ function picture({ stars, air }: Made, bodies: readonly { readonly eye: Vector3;
 const lamp = (scene: LightScene, address: string, at: Vector3, watts: number) =>
   scene.add({ kind: 'point', address, centreM: at, radiusM: 0, irradianceWm2: [1, 1, 1].map(x => x * watts / (4 * Math.PI * at.reduce((sum, m) => sum + m * m, 0))) as Vector3 });
 
-function apart(a: Float32Array, b: Float32Array) {
+function apart(a: Float32Array, b: Float32Array, drawn: (x: number, y: number) => boolean = () => true) {
   const most = [0, 0], peak = [0, 1, 2].map(c => Math.max(...Array.from({ length: W * H }, (_, i) => b[12 * i + c]!)));
-  for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) {
+  for (let i = 0; i < W * H; i++) if (drawn(i % W, Math.floor(i / W))) for (let c = 0; c < 3; c++) {
     most[0] = Math.max(most[0]!, Math.abs(a[12 * i + c]! - b[12 * i + c]!) / (Math.abs(b[12 * i + c]!) + 1e-4 * peak[c]!));
     most[1] = Math.max(most[1]!, Math.abs(a[12 * i + 4 + c]! - b[12 * i + 4 + c]!));
   }
@@ -145,9 +145,13 @@ it.runIf(able)('leaves the seeded galaxy alone and stops at the bed inside the b
   expect(stars.some((x, i) => i % 12 === 0 && x > 0)).toBe(true);
   let sparse: Float32Array | undefined;
   for (let phase = 0; phase < 16; phase++) {
-    sparse = drawSplit(sky.scene, sky.view, { deep, body: [], runs: 0, stride: 4, phase, sparse });
+    sparse = drawSplit(sky.scene, sky.view, { deep, body: [], runs: 0, stride: 4, phase, sparse, edit: code => code.replaceAll(/pic_ray_px = max[^;]*;/g, '') });
   }
-  expect(apart(finish(sky.scene, sparse!, 1, true, sky.view), stars)).toEqual({ light: 0, through: 0 });
+  // source: compose.wgsl pic_nested_rank and pic_ray_px, the first ray of each four by four pixels takes the mean of the light over two pixels
+  const seen = finish(sky.scene, sparse!, 1, true, sky.view), first = (x: number, y: number) => x % 4 === 0 && y % 4 === 0;
+  expect(apart(seen, stars, (x, y) => !first(x, y))).toEqual({ light: 0, through: 0 });
+  const firsts = (picture: Float32Array) => picture.reduce((sum, light, i) => sum + (i % 12 === 0 && first(i / 12 % W, Math.floor(i / 12 / W)) ? light : 0), 0);
+  expect(firsts(seen) / firsts(stars)).toBeCloseTo(1, 1);
 
   const { scene, view } = picture(data, [{ eye: [0, -(R + 60), 0], solid: false }]);
   const grid = createSurfaceHitGrid(W, H);

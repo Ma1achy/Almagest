@@ -42,6 +42,15 @@ function unitRandom(a: number, b: number, c: number, seed: number): number {
   return hash4(a, b, c, seed) / 4294967296;
 }
 
+const turnsHeld = new Map<number, number>();
+let turnsAt: Moment | undefined;
+function turnsOf(periodS: number, at: Moment): number {
+  if (at !== turnsAt || turnsHeld.size > 4096) { turnsHeld.clear(); turnsAt = at; }
+  let held = turnsHeld.get(periodS);
+  if (held === undefined) turnsHeld.set(periodS, held = phase(at, rate(periodS)));
+  return held;
+}
+
 function evaluateCornerModes(
   cornerSeed: number,
   relX: number,
@@ -72,7 +81,7 @@ function evaluateCornerModes(
     const kx = mode.kPerM * mode.cosDir;
     const ky = mode.kPerM * mode.sinDir;
     const spatialPhase = kx * localEastM + ky * localNorthM + mode.shoalPhaseRad;
-    const timeTurns = phase(at, rate(mode.periodS));
+    const timeTurns = turnsOf(mode.periodS, at);
     const seedPhase = 2 * Math.PI * unitRandom(mode.modeId, 17, 3, cornerSeed);
     const totalPhase = spatialPhase - 2 * Math.PI * timeTurns + seedPhase;
     const cosP = Math.cos(totalPhase);
@@ -183,6 +192,7 @@ export interface LocalMode {
   readonly northPerM: number;
   readonly ampM: number;
   readonly phaseRad: number;
+  readonly radPerS: number;
 }
 
 export function modesAt(worldPosM: Vector3, latticeM: number, east: Vector3, north: Vector3, seed: number,
@@ -193,7 +203,7 @@ export function modesAt(worldPosM: Vector3, latticeM: number, east: Vector3, nor
       [{ ...mode, shoalPhaseRad: mode.shoalPhaseRad - Math.PI / 2 }], at, false);
     const ampM = Math.hypot(one.heightM, turned.heightM);
     return { eastPerM: mode.kPerM * mode.cosDir, northPerM: mode.kPerM * mode.sinDir,
-      ampM: ampM * mode.shoalKScale, phaseRad: Math.atan2(turned.heightM, one.heightM) };
+      ampM: ampM * mode.shoalKScale, phaseRad: Math.atan2(turned.heightM, one.heightM), radPerS: mode.omegaRadS };
   });
 }
 

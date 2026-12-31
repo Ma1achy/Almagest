@@ -56,21 +56,7 @@ struct RayPoint {
   narrow: u32,
 }
 
-// source: OURS, the fine bricks a slanting ray crosses in the steam of a spring, and below the 32 bits of openCloud
-const RAY_CLOUDS: u32 = 24u;
-// source: OURS, one grey level of 256: a ray in cloud ends when all that lies behind would add less than this share
-const CLOUD_SPENT = 1.0 / 256.0;
 fn pic_most(light: vec3f) -> f32 { return max(light.x, max(light.y, light.z)); }
-struct RayCloud {
-  primOff: u32,
-  frame: u32,
-  startM: f32,
-  stopM: f32,
-  groundM: f32,
-  hasGround: u32,
-  event: u32,
-}
-
 struct RayAir {
   primOff: u32,
   beginM: f32,
@@ -103,18 +89,16 @@ struct MediumEval {
 @group(0) @binding(1) var<storage, read> pic_views: array<PictureView>;
 @group(0) @binding(2) var<storage, read> tile_data: array<u32>;
 @group(0) @binding(3) var<storage, read> prim_data: array<vec4f>;
-@group(0) @binding(4) var<storage, read> cloud_bricks: array<vec4f>;
-@group(0) @binding(5) var<storage, read_write> space_pixels: array<SpacePixel>;
-@group(0) @binding(6) var<storage, read> surface_grid: array<vec4f>;
-@group(0) @binding(7) var<storage, read_write> radiance_buf: array<SparsePixel>;
-@group(0) @binding(8) var<storage, read> volume_store: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> space_pixels: array<SpacePixel>;
+@group(0) @binding(5) var<storage, read> surface_grid: array<vec4f>;
+@group(0) @binding(6) var<storage, read_write> radiance_buf: array<SparsePixel>;
+@group(0) @binding(7) var<storage, read> volume_store: array<vec4f>;
 
 const KIND_SURFACE_HIT: u32 = 0u;
 const KIND_VOL_BOX: u32 = 1u;
 const KIND_VOL_SPHERE: u32 = 2u;
 const KIND_VOL_SLAB: u32 = 3u;
 const KIND_POINT: u32 = 4u;
-const KIND_CLOUD: u32 = 5u;
 const KIND_ATMOSPHERE: u32 = 6u;
 const KIND_SURFACE_SPHERE: u32 = 7u;
 const KIND_SURFACE_TRIANGLE: u32 = 8u;
@@ -123,14 +107,12 @@ const KIND_CUSTOM_VOL: u32 = 10u;
 const CUSTOM_VOLS: u32 = 8u;
 
 const ORDER_VOL_EXIT: u32 = 0u;
-const ORDER_CLOUD_EXIT: u32 = 1u;
 const ORDER_AIR_EXIT: u32 = 2u;
 const ORDER_CUSTOM_EXIT: u32 = 3u;
 const ORDER_SPACE: u32 = 4u;
 const ORDER_SURFACE: u32 = 5u;
 const ORDER_POINT: u32 = 6u;
 const ORDER_VOL_ENTER: u32 = 7u;
-const ORDER_CLOUD_ENTER: u32 = 8u;
 const ORDER_AIR_ENTER: u32 = 9u;
 const ORDER_CUSTOM_ENTER: u32 = 10u;
 
@@ -140,7 +122,7 @@ const FLAG_VOLUME_DEPTH: u32 = 32u;
 const NO_FRAME: u32 = 0xffffffffu;
 // #place space
 fn pic_frame_rel(v: PictureView, p: vec3f) -> vec3f {
-  return (p - v.origin) - v.residual - v.shift * v.back;
+  return apart(p, vec3f(0.0), v.origin, v.residual, v.spare) - v.shift * v.back;
 }
 
 fn pic_frame_eye(v: PictureView) -> vec3f {
@@ -306,63 +288,6 @@ fn pic_lamp_scatter(sigma: vec3f, g: f32, selfEmitter: u32, camRay: vec3f, midM:
   return total;
 }
 
-fn pic_cloud_crossings(eyeHeightM: f32, surfaceM: f32, projM: f32, heightM: f32) -> vec2f {
-  let delta = (eyeHeightM - heightM) * (2.0 * surfaceM + eyeHeightM + heightM);
-  let root = sqrt(max(0.0, projM * projM - delta));
-  let large = -projM - select(-root, root, projM >= 0.0);
-  if (root == 0.0) { return vec2f(-projM); }
-  let small = delta / large;
-  return vec2f(min(small, large), max(small, large));
-}
-
-fn pic_cloud_plane(offset: u32, side: f32, axis: u32, start: u32, point: vec3f) -> vec4f {
-  let uv = vec2f(point[(axis + 1u) % 3u], point[(axis + 2u) % 3u]);
-  let xy = clamp(uv * side - 0.5, vec2f(0.0), vec2f(side - 1.0));
-  let lo = vec2u(u32(xy.x), u32(xy.y));
-  let hi = min(lo + 1u, vec2u(u32(side) - 1u));
-  let base = offset + start;
-  let a = base + lo.y * u32(side);
-  let b = base + hi.y * u32(side);
-  let frac = fract(xy);
-  return mix(
-    mix(cloud_bricks[a + lo.x], cloud_bricks[a + hi.x], frac.x),
-    mix(cloud_bricks[b + lo.x], cloud_bricks[b + hi.x], frac.x),
-    frac.y,
-  );
-}
-
-fn pic_cloud_voxel(primOff: u32, layerIdx: u32, point: vec3f, heightM: f32) -> vec4f {
-  let v2 = prim_data[primOff + 2u];
-  let v3 = prim_data[primOff + 3u];
-  let side = v2.y;
-  let axis = u32(v2.w);
-  let offset = bitcast<u32>(v3.z);
-  let l0 = cloud_bricks[2u * layerIdx];
-  let l1 = cloud_bricks[2u * layerIdx + 1u];
-  let baseM = l0.x;
-  let topM = l0.y;
-  let start = u32(l0.z);
-  let thicknessM = l0.w;
-  let levels = l1.x;
-  let belowM = l1.y;
-  let aboveM = l1.z;
-  let position = (heightM - baseM) * levels / (topM - baseM) - 0.5;
-  let z = clamp(position, 0.0, levels - 1.0);
-  let stride = u32(side * side);
-  let planeBase = start + u32(z) * stride;
-  let low = pic_cloud_plane(offset, side, axis, planeBase, point);
-  if (position < 0.0 && belowM > 0.0) {
-    let w = -position * 2.0 * thicknessM / (thicknessM + belowM);
-    return mix(low, pic_cloud_plane(offset, side, axis, planeBase - stride, point), w);
-  }
-  if (position > z && aboveM > 0.0) {
-    let w = (position - z) * 2.0 * thicknessM / (thicknessM + aboveM);
-    return mix(low, pic_cloud_plane(offset, side, axis, planeBase + stride, point), w);
-  }
-  if (fract(z) == 0.0) { return low; }
-  return mix(low, pic_cloud_plane(offset, side, axis, planeBase + stride, point), fract(z));
-}
-
 fn pic_air_at(primOff: u32, camRay: vec3f, midM: f32) -> MediumEval {
   let v0 = prim_data[primOff];
   let v1 = prim_data[primOff + 1u];
@@ -384,38 +309,6 @@ fn pic_air_at(primOff: u32, camRay: vec3f, midM: f32) -> MediumEval {
   let phase = phase_cs(clamp(dot(camRay, sun), -1.0, 1.0), v1.z);
   let scat = v3.xyz * (logT * v5.xyz / denom) * densityPerM * phase;
   return MediumEval(scat, ext, 1u);
-}
-
-fn pic_cloud_at(primOff: u32, frame: u32, frameRay: vec3f, midM: f32) -> MediumEval {
-  let v0 = prim_data[primOff];
-  let v1 = prim_data[primOff + 1u];
-  let v2 = prim_data[primOff + 2u];
-  let v3 = prim_data[primOff + 3u];
-  let v4 = prim_data[primOff + 4u];
-  let isFrameLocal = (bitcast<u32>(v4.w) & 0x40000000u) != 0u;
-  let pv = pic_views[frame];
-  let leastM = select(v0.xyz, pic_frame_rel(pv, v0.xyz), isFrameLocal);
-  let edgeM = v0.w;
-  let eyeM = select(v1.xyz, pic_frame_eye(pv), isFrameLocal);
-  let surfaceM = v1.w;
-  let eyeHeightM = select(v2.x, pic_len(eyeM) - surfaceM, isFrameLocal);
-  let firstLayer = bitcast<u32>(v3.x);
-  let layerCount = bitcast<u32>(v3.y);
-  let wm2 = v4.xyz;
-  let projM = dot(eyeM, frameRay);
-  let radiusM = surfaceM + eyeHeightM;
-  let delta = midM * (midM + 2.0 * projM);
-  let heightM = eyeHeightM + delta / (radiusM + sqrt(max(0.0, radiusM * radiusM + delta)));
-  let point = (frameRay * midM - leastM) / edgeM;
-  for (var j = 0u; j < layerCount; j++) {
-    let layerIdx = firstLayer + j;
-    let l0 = cloud_bricks[2u * layerIdx];
-    if (heightM < l0.x || heightM >= l0.y) { continue; }
-    let voxel = pic_cloud_voxel(primOff, layerIdx, point, heightM);
-    if (voxel.w <= 0.0) { return MediumEval(vec3f(0.0), vec3f(0.0), 1u); }
-    return MediumEval(voxel.xyz * wm2, vec3f(voxel.w), 1u);
-  }
-  return MediumEval(vec3f(0.0), vec3f(0.0), 0u);
 }
 
 // #place volume_functions
@@ -446,12 +339,18 @@ var<private> pic_custom_seen: vec2f;
 var<private> pic_custom_count: u32;
 var<private> pic_narrow: bool;
 
+// source: Roberts (2018), the plastic steps: rounds after the first walk clouds and air through other places of the pixel, so that a deck thinner than a pixel keeps its share of it
+var<private> pic_aside: vec2f = vec2f(0.0);
+fn pic_step_aside(round: u32, seed: f32) -> vec2f {
+  return select(fract(f32(round) * vec2f(0.7548777, 0.5698403) + seed) - 0.5, vec2f(0.0), round == 0u);
+}
+
 fn pic_custom_add(off: u32, sx: f32, sy: f32, opaqueM: f32, seed: f32) -> bool {
   let v1 = prim_data[off + 1u];
   let frame = bitcast<u32>(v1.y) & 0x3fffffffu;
   let hookId = bitcast<u32>(v1.z);
   if (pic_custom_count >= CUSTOM_VOLS || !pic_here(hookId)) { return false; }
-  let frameRay = pic_frame_ray(frame, sx, sy, compose_cfg.focalPx);
+  let frameRay = pic_frame_ray(frame, sx + pic_aside.x, sy + pic_aside.y, compose_cfg.focalPx);
   let span = pic_custom_vol_span(pic_custom_count, hookId, off, frameRay, pic_frame_eye(pic_views[frame]), opaqueM, seed);
   if (!(span.y > span.x)) { return false; }
   // source: OURS, a galaxy's cube is about twice as wide as what shines in it
@@ -585,6 +484,9 @@ fn pic_bayer_rank(dx: u32, dy: u32, stride: u32, phase: u32) -> u32 {
   return (idx * 7u + 3u) % n;
 }
 
+// source: Shannon (1949), rays that stand n pixels apart carry nothing finer than 2n: each takes the mean of the light over half of n
+var<private> pic_ray_px: f32 = 1.0;
+
 @compute @workgroup_size(8, 8, 1)
 fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   let tilePx = compose_cfg.tilePx;
@@ -611,6 +513,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   var px = tileX + blockX;
   var py = tileY + blockY;
   if (live == LIVE_COVER) {
+    pic_ray_px = max(1.0, 0.5 * f32(stride));
     if (px >= compose_cfg.width || py >= compose_cfg.height) { return; }
     let first = select(0u, LEAST_FIXED, stride > LEAST_FIXED);
     px = min(px + first, compose_cfg.width - 1u);
@@ -644,6 +547,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       }
     }
     if (!found) { return; }
+    pic_ray_px = max(1.0, 0.5 * f32(min(stride, 4u)) * f32(compose_cfg.round == 0u && pic_nested_rank(px - tileX - blockX, py - tileY - blockY) == 0u));
   }
   if (px >= compose_cfg.width || py >= compose_cfg.height) { return; }
 
@@ -657,6 +561,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   var turn = 0u;
   if (compose_cfg.round > 0u) { turn = 1u + pic_round(radiance_buf[py * compose_cfg.width + px].samples); }
   let raySeed = pic_ray_seed(px, py, turn);
+  pic_aside = pic_step_aside(turn, raySeed);
   let itemStart = tile_data[hdr + 1u];
   let opaqueCount = min(tile_data[hdr + 2u], RAY_MOST_ENTRIES);
   let listed = tile_data[hdr + 2u] + tile_data[hdr + 3u];
@@ -735,10 +640,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   var ptCount: u32 = 0u;
   // source: OURS, the far web hides nothing and nothing marched lies between its parts, so its lights in a pixel are one light at their mean way
   var webWm2SrAndAt: array<vec4f, 2>;
-  var clouds: array<RayCloud, RAY_CLOUDS>;
-  var cloudCount: u32 = 0u;
   var leftOut = select(0u, FLAG_LIGHTS_LEFT, listed > itemCount);
-  var behindWm2Sr = 0.0;
   var airs: array<RayAir, 4>;
   var airCount: u32 = 0u;
   // #place volume_begin
@@ -779,18 +681,17 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   let stopM = min(opaqueM, window.y);
 
   var gridSlot = 16u;
+  var veil = -1.0;
   if (compose_cfg.hasSurfaceHits != 0u) {
     let sBase = 5u * pixelIdx;
     let s0 = surface_grid[sBase];
     if (pic_hit(s0.x) && s0.x <= opaqueM && pic_within(s0.x, window) && surfCount < 16u && eventCount < 192u) {
       let s1 = surface_grid[sBase + 1u];
-      var leaving = vec3f(0.0);
-      if (s0.x == gridStopM) { gridSlot = surfCount; }
-      else { leaving = surface_grid[sBase + 2u].xyz + surface_grid[sBase + 3u].xyz; }
+      gridSlot = surfCount;
       let s4 = surface_grid[sBase + 4u];
       let eId = bitcast<u32>(s0.w);
       let sFlags = bitcast<u32>(s1.w);
-      surfs[surfCount] = RaySurface(leaving, s4.xyz, eId, s0.yz, sFlags & 1u);
+      surfs[surfCount] = RaySurface(vec3f(0.0), s4.xyz, eId, s0.yz, sFlags & 1u);
       evDist[eventCount] = s0.x;
       evOrderArr[eventCount] = ORDER_SURFACE;
       evSlotArr[eventCount] = surfCount;
@@ -828,7 +729,6 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       let v4 = prim_data[off + 4u];
       let hit = pic_sphere_hit(camRay, v0.xyz, v0.w);
       if (!(hit.y > hit.x) || hit.x > opaqueM) { continue; }
-      behindWm2Sr = max(behindWm2Sr, pic_most(v1.xyz));
       if (!pic_within(hit.x, window)) { continue; }
       if (surfCount >= 16u || eventCount >= 192u) { leftOut |= FLAG_LIGHTS_LEFT; continue; }
       var refl = v2.xyz;
@@ -935,49 +835,6 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       evSlotArr[eventCount + 1u] = volCount;
       volCount += 1u;
       eventCount += 2u;
-    } else if (kind == KIND_CLOUD) {
-      let v0 = prim_data[off];
-      let v1 = prim_data[off + 1u];
-      let v2 = prim_data[off + 2u];
-      let v4 = prim_data[off + 4u];
-      let frameBits = bitcast<u32>(v4.w);
-      let frame = frameBits & 0x3fffffffu;
-      let isFrameLocal = (frameBits & 0x40000000u) != 0u;
-      let pv = pic_views[frame];
-      let leastRel = select(v0.xyz, pic_frame_rel(pv, v0.xyz), isFrameLocal);
-      let eyeM = select(v1.xyz, pic_frame_eye(pv), isFrameLocal);
-      let eyeHeightM = select(v2.x, pic_len(eyeM) - v1.w, isFrameLocal);
-      let frameRay = pic_frame_ray(frame, sx, sy, focalPx);
-      let hit = pic_box_hit(frameRay, leastRel, leastRel + vec3f(v0.w));
-      if (!(hit.y > hit.x) || hit.x >= opaqueM) { continue; }
-      let projM = dot(eyeM, frameRay);
-      let ground = pic_cloud_crossings(eyeHeightM, v1.w, projM, 0.0);
-      let lands = ground.x >= 0.0 && ground.x < ground.y;
-      let fromM = max(hit.x, window.x);
-      let toM = min(select(hit.y, min(hit.y, ground.x), lands), stopM);
-      if (toM <= fromM) { continue; }
-      var slot = cloudCount;
-      if (slot >= RAY_CLOUDS || eventCount + 2u > 192u) {
-        leftOut |= FLAG_CLOUDS_LEFT;
-        if (cloudCount == 0u) { continue; }
-        slot = 0u;
-        for (var i = 1u; i < cloudCount; i++) { if (clouds[i].startM > clouds[slot].startM) { slot = i; } }
-        if (fromM >= clouds[slot].startM) { continue; }
-      }
-      let added = slot == cloudCount;
-      let event = select(clouds[slot].event, eventCount, added);
-      let hasGround = select(0u, 1u, v2.z < 1.0 && lands && ground.x > fromM && ground.x <= min(hit.y, stopM));
-      clouds[slot] = RayCloud(off, frame, fromM, toM, ground.x, hasGround, event);
-      evDist[event] = fromM;
-      evOrderArr[event] = ORDER_CLOUD_ENTER;
-      evSlotArr[event] = slot;
-      evDist[event + 1u] = toM;
-      evOrderArr[event + 1u] = ORDER_CLOUD_EXIT;
-      evSlotArr[event + 1u] = slot;
-      if (added) {
-        cloudCount += 1u;
-        eventCount += 2u;
-      }
     } else if (kind == KIND_ATMOSPHERE) {
       let v0 = prim_data[off];
       let v1 = prim_data[off + 1u];
@@ -1037,7 +894,6 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       let frac = select(0.0, min(1.0, deltaPx / radiusPx), radiusPx > 0.0);
       let nearM = distM - v0.w * sqrt(max(0.0, 1.0 - frac * frac));
       if (nearM > opaqueM) { continue; }
-      behindWm2Sr = max(behindWm2Sr, pic_most(v1.xyz) * share / solidAngleSr);
       if (!pic_within(nearM, window)) { continue; }
       if (ptCount >= 64u) { leftOut |= FLAG_LIGHTS_LEFT; continue; }
       let cov = select(min(1.0, covered), 0.0, (flags & 1u) != 0u);
@@ -1064,7 +920,9 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         let toM = min(hit.y, stopM);
         if (!(toM > fromM)) { continue; }
         if (volCount >= 64u || eventCount + 2u > 192u) { leftOut |= FLAG_LIGHTS_LEFT; continue; }
-        let em = falloff(max((v1.xyz * v2.w) / ((4.0 * PI_RAD / 3.0) * radM), vec3f(0.0)), radM);
+        // source: OURS, the ball thins outwards as 1 - (r / R)^2, so that it has no edge: 5/3 of an even one times what is left of the square of the radius where the ray passes the middle
+        let aside = pic_len(cross(centreM, camRay)) / radM;
+        let em = falloff(max((v1.xyz * v2.w) / ((4.0 * PI_RAD / 3.0) * radM), vec3f(0.0)), radM) * ((1.0 - aside * aside) * 5.0 / 3.0);
         vols[volCount] = RayVolume(em, vec3f(0.0), vec3f(0.0), vec3f(0.0), 0.0, eId, vec2f(0.0), 0u);
         evDist[eventCount] = fromM;
         evOrderArr[eventCount] = ORDER_VOL_ENTER;
@@ -1096,7 +954,6 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         let frac = select(0.0, min(1.0, deltaPx / radiusPx), radiusPx > 0.0);
         let nearM = distM - radM * sqrt(max(0.0, 1.0 - frac * frac));
         if (nearM > opaqueM) { continue; }
-        behindWm2Sr = max(behindWm2Sr, pic_most(irrad) * share / solidAngleSr);
         if (!pic_within(nearM, window)) { continue; }
         if (web) {
           let wm2Sr = irrad * (share / solidAngleSr);
@@ -1173,22 +1030,14 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   var lastM = 0.0;
   var openVolLo = 0u;
   var openVolHi = 0u;
-  var openCloud = 0u;
   var openAir = 0u;
   pic_slot_cursor = 0u;
   while (IN_BODY_SPACE && pic_slot_cursor < pxPtCount && pic_slot_m(pxPtStart + pic_slot_cursor) < window.x) { pic_slot_cursor += 1u; }
   var laidM = -1.0;
   var pointLight = vec3f(0.0);
   var ownRad = vec3f(0.0);
-  if (cloudCount != 0u) {
-    for (var i = 0u; i < pxPtCount; i++) {
-      let base = compose_cfg.ptSlotsOffset + 8u * (pxPtStart + i);
-      behindWm2Sr = max(behindWm2Sr, pic_most(vec3f(bitcast<f32>(tile_data[base]), bitcast<f32>(tile_data[base + 1u]), bitcast<f32>(tile_data[base + 2u]))) / solidAngleSr);
-    }
-  }
 
   for (var i = 0u; i <= eventCount; i++) {
-    if (cloudCount != 0u && pic_most(trans) < CLOUD_SPENT && pic_most(trans) * behindWm2Sr <= CLOUD_SPENT * pic_most(rad)) { trans = vec3f(0.0); }
     if (!any(trans > vec3f(0.0))) { break; }
     let atEnd = i == eventCount;
     var distM = stopM;
@@ -1202,7 +1051,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       allowEq = evOrder > ORDER_POINT;
     }
     let hasVol = openVolLo != 0u || openVolHi != 0u;
-    let hasHetero = openCloud != 0u || openAir != 0u || pic_custom_open != 0u;
+    let hasHetero = openAir != 0u || pic_custom_open != 0u;
     if (distM > lastM && hasHetero) {
       let segLen = distM - lastM;
       var homogJ = vec3f(0.0);
@@ -1227,14 +1076,6 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
           subSteps = max(subSteps, max(1u, u32(round(16.0 * segLen / airSpan))));
         }
       }
-      if (openCloud != 0u) {
-        for (var left = openCloud; left != 0u; left &= left - 1u) {
-          let cOff = clouds[firstTrailingBit(left)].primOff;
-          let edgeM = prim_data[cOff].w;
-          let side = prim_data[cOff + 2u].y;
-          subSteps = max(subSteps, max(1u, u32(ceil(segLen * side / max(edgeM, 1e-6)))));
-        }
-      }
       subSteps = min(subSteps, max(1u, compose_cfg.maxSubSteps));
       let stepLen = segLen / f32(subSteps);
       for (var s = 0u; s < subSteps; s++) {
@@ -1249,16 +1090,6 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
           for (var aIdx = 0u; aIdx < airCount; aIdx++) {
             if ((openAir & (1u << aIdx)) == 0u) { continue; }
             let m = pic_air_at(airs[aIdx].primOff, camRay, midStep);
-            stepJ += m.emission;
-            stepK += m.extinction;
-            samples += m.samples;
-          }
-        }
-        if (openCloud != 0u) {
-          for (var left = openCloud; left != 0u; left &= left - 1u) {
-            let cIdx = firstTrailingBit(left);
-            let frameRay = pic_frame_ray(clouds[cIdx].frame, sx, sy, focalPx);
-            let m = pic_cloud_at(clouds[cIdx].primOff, clouds[cIdx].frame, frameRay, midStep);
             stepJ += m.emission;
             stepK += m.extinction;
             samples += m.samples;
@@ -1340,26 +1171,11 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
     if (evOrder == ORDER_VOL_EXIT) {
       if (evSlot < 32u) { openVolLo &= ~(1u << evSlot); }
       else { openVolHi &= ~(1u << (evSlot - 32u)); }
-    } else if (evOrder == ORDER_CLOUD_EXIT) {
-      openCloud &= ~(1u << evSlot);
-      let cl = clouds[evSlot];
-      if (cl.hasGround != 0u && abs(distM - cl.groundM) <= 1e-3 * max(1.0, cl.groundM)) {
-        let v0 = prim_data[cl.primOff];
-        let v2 = prim_data[cl.primOff + 2u];
-        let v3 = prim_data[cl.primOff + 3u];
-        let v4 = prim_data[cl.primOff + 4u];
-        let isFrameLocal = (bitcast<u32>(v4.w) & 0x40000000u) != 0u;
-        let leastRel = select(v0.xyz, pic_frame_rel(pic_views[cl.frame], v0.xyz), isFrameLocal);
-        let frameRay = pic_frame_ray(cl.frame, sx, sy, focalPx);
-        let pt = (frameRay * cl.groundM - leastRel) / v0.w;
-        let gPass = pic_cloud_plane(bitcast<u32>(v3.z), v2.y, u32(v2.w), bitcast<u32>(v3.w), pt).w;
-        trans *= vec3f(gPass);
-        samples += 1u;
-      }
     } else if (evOrder == ORDER_AIR_EXIT) {
       openAir &= ~(1u << evSlot);
     } else if (evOrder == ORDER_CUSTOM_EXIT) {
       pic_custom_open &= ~(1u << evSlot);
+// #only deep
     } else if (evOrder == ORDER_SPACE) {
       let laid = space_pixels[evSlot];
       if (laid.depthM < depthM) {
@@ -1369,7 +1185,8 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         if ((laid.flags & FLAG_HAS_MOTION) != 0u) { motionPx = laid.motionPx; hasMotion = true; }
       }
       rad += trans * laid.radiance;
-      ownRad += trans * laid.radiance * pic_own(laid.samples);
+      ownRad += trans * laid.radiance * pic_kept(laid.samples, laid.flags);
+      veil = max(veil, pic_most(trans) * pic_own(laid.samples) - f32(FLAG_VEIL - (laid.flags & FLAG_VEIL)));
       pic_custom_seen += trans.y * laid.seen;
       trans *= laid.transmission;
       samples += laid.samples & SAMPLES_MASK;
@@ -1378,6 +1195,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       laidM = max(laidM, laid.endM);
       lastM = laidM;
       while (pic_slot_cursor < pxPtCount && pic_slot_m(pxPtStart + pic_slot_cursor) <= laidM) { pic_slot_cursor += 1u; }
+// #only end
     } else if (evOrder == ORDER_SURFACE) {
       let srf = surfs[evSlot];
       if (distM < depthM) {
@@ -1386,7 +1204,8 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         if (srf.hasMotion != 0u) { motionPx = srf.motionPx; hasMotion = true; }
       }
       samples += 1u;
-      if (evSlot == gridSlot) { gridStop = true; break; }
+      if (evSlot == gridSlot && distM == gridStopM) { gridStop = true; break; }
+      veil = max(veil, pic_most(trans) - 2.0 * f32(evSlot != gridSlot));
       rad += trans * srf.radiance;
       trans *= srf.transmission;
     } else if (evOrder == ORDER_POINT) {
@@ -1409,9 +1228,6 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       }
       if (evSlot < 32u) { openVolLo |= (1u << evSlot); }
       else { openVolHi |= (1u << (evSlot - 32u)); }
-    } else if (evOrder == ORDER_CLOUD_ENTER) {
-      if (distM < depthM) { depthM = distM; }
-      openCloud |= (1u << evSlot);
     } else if (evOrder == ORDER_AIR_ENTER) {
       if (distM < depthM) { depthM = distM; firstEmitter = airs[evSlot].emitterId; }
       openAir |= (1u << evSlot);
@@ -1425,14 +1241,18 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   if (compose_cfg.reading > 1u) { samples = pic_custom_reading(compose_cfg.reading) + select(laidSamples, 0u, IN_BODY_SPACE); }
 
   var own = pic_most(ownRad) / max(pic_most(rad), 1e-37);
+  veil = max(veil, f32(!IN_BODY_SPACE && compose_cfg.hasSurfaceHits != 0u && gridStopM >= FAR_DEPTH_M && pic_hit(surface_grid[5u * pixelIdx].x)) - 1.0);
+  let veiled = FLAG_VEIL * u32(veil >= 0.0);
+  own = mix(own, veil, f32(veil >= 0.0));
   if (IN_BODY_SPACE) {
-    let marks = leftOut | select(0u, FLAG_HAS_MOTION, hasMotion) | select(0u, FLAG_VOLUME_DEPTH, depthOfVolume);
+    let marks = leftOut | veiled | select(0u, FLAG_HAS_MOTION, hasMotion) | select(0u, FLAG_VOLUME_DEPTH, depthOfVolume);
     space_pixels[spaceCell + compose_cfg.spaceRun] = SpacePixel(
       rad, depthM, trans, pic_pack_ray(samples, 0u, own), motionPx, firstEmitter, marks | select(0u, FLAG_GRID_STOP, gridStop), window.x, window.y, pic_custom_seen,
     );
     return;
   }
 
+// #only deep
   let farRad = vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB);
   if (!gridStop && any(trans > vec3f(0.0)) && any(farRad > vec3f(0.0))) {
     rad += trans * farRad;
@@ -1455,9 +1275,10 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
     if (points != 0u && before.points != 0u) { points = pic_pack_share(mix(pic_share(before.points), pic_share(points), share)); }
   }
 
-  if (pic_narrow && stride > LEAST_FIXED) { own = 1.0; }
-  let outFlags = leftOut | select(0u, FLAG_HAS_MOTION, hasMotion) | FLAG_TRACED | FLAG_HISTORY_VALID;
+  if (pic_narrow && stride > LEAST_FIXED && veiled == 0u) { own = 1.0; }
+  let outFlags = leftOut | veiled | select(0u, FLAG_HAS_MOTION, hasMotion) | FLAG_TRACED | FLAG_HISTORY_VALID;
   radiance_buf[pixelIdx] = SparsePixel(
     rad, depthM, trans, pic_pack_ray(samples, turn, own), pack2x16float(motionPx), points, firstEmitter, outFlags,
   );
+// #only end
 }

@@ -19,6 +19,10 @@ fn bend(n: vec3f, g: vec3f) -> vec3f { return normalize(n - (g - n * dot(g, n)))
 // The grid of all noise stands askew: a floor or a wall that lay along it would cut it at one height and get more, or less, than its share.
 fn askew(p: vec3f) -> vec3f { return vec3f(0.8 * p.y + 0.6 * p.z, -0.8 * p.x + 0.36 * p.y - 0.48 * p.z, -0.6 * p.x - 0.48 * p.y + 0.64 * p.z); }
 fn upright(q: vec3f) -> vec3f { return vec3f(-0.8 * q.y - 0.6 * q.z, 0.8 * q.x + 0.36 * q.y - 0.48 * q.z, 0.6 * q.x - 0.48 * q.y + 0.64 * q.z); }
+fn mh_four(words: vec4u) -> vec4u {
+  let first = (words ^ ((words >> vec4u(15u)) & vec4u(0x1ffffu))) * 0x2C1B3C6Du;
+  return (((first ^ ((first >> vec4u(12u)) & vec4u(0xfffffu))) * 0x297A2D39u) >> vec4u(8u)) & vec4u(0xffffffu);
+}
 // Smooth noise: slope for each cell (xyz) and value (w), -1 to 1.
 fn wave3(at: vec3f, s: u32) -> vec4f {
   let p = askew(at);
@@ -26,16 +30,18 @@ fn wave3(at: vec3f, s: u32) -> vec4f {
   let f = p - i;
   let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   let d = 30.0 * f * f * (f - 1.0) * (f - 1.0);
-  let c = vec3i(i);
-  var v: array<f32, 8>;
-  for (var k = 0; k < 8; k++) { v[k] = f32(mh(c.x + (k & 1), c.y + ((k >> 1u) & 1), c.z + ((k >> 2u) & 1), s)) / 8388608.0 - 1.0; }
-  let x0 = mix(v[0], v[1], u.x);
-  let x1 = mix(v[2], v[3], u.x);
-  let x2 = mix(v[4], v[5], u.x);
-  let x3 = mix(v[6], v[7], u.x);
+  let c = vec3u(vec3i(i));
+  // source: the lattice sum is linear in each coordinate, so the four corners of a face differ by constants; a loop here multiplies the cost of every loop around it
+  let face = vec4u(lattice_sum(c.x, c.y, c.z) + lattice_mul((s & 0xffffffu), 0x165667b1u)) + vec4u(0u, 0x8da6b343u, 0xd8163841u, 0x65bceb84u);
+  let a = vec4f(mh_four(face)) / 8388608.0 - 1.0;
+  let b = vec4f(mh_four(face + 0xcb1ab31fu)) / 8388608.0 - 1.0;
+  let x0 = mix(a.x, a.y, u.x);
+  let x1 = mix(a.z, a.w, u.x);
+  let x2 = mix(b.x, b.y, u.x);
+  let x3 = mix(b.z, b.w, u.x);
   let y0 = mix(x0, x1, u.y);
   let y1 = mix(x2, x3, u.y);
-  let gx = mix(mix(v[1] - v[0], v[3] - v[2], u.y), mix(v[5] - v[4], v[7] - v[6], u.y), u.z);
+  let gx = mix(mix(a.y - a.x, a.w - a.z, u.y), mix(b.y - b.x, b.w - b.z, u.y), u.z);
   let gy = mix(x1 - x0, x3 - x2, u.z);
   return vec4f(upright(vec3f(gx, gy, y1 - y0) * d), mix(y0, y1, u.z));
 }
@@ -73,14 +79,23 @@ fn spacedCells(p: vec2f, s: u32, alignment: vec2f) -> Cell {
   var db = 99.0;
   var id = 0u;
   var other = 0u;
-  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+  for (var k = 0; k < 9; k++) {
+    let x = k % 3 - 1;
+    let y = k / 3 - 1;
     let h = mh(i32(i.x) + x, i32(i.y) + y, 0, s);
     let corner = i + vec2f(f32(x), f32(y));
     let centre = corner + 0.1 + 0.8 * vec2f(f32(h & 4095u), f32((h >> 12u) & 4095u)) / 4096.0;
     let to = vec3f(mix(centre, corner + 0.5, alignment) - p, 0.0);
     let d = dot(to, to);
-    if (d < da) { db = da; b = a; other = id; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; other = h; }
-  } }
+    let first = d < da;
+    let second = d < db;
+    b = select(select(b, to, second), a, first);
+    other = select(select(other, h, second), id, first);
+    db = select(select(db, d, second), da, first);
+    a = select(a, to, first);
+    id = select(id, h, first);
+    da = select(da, d, first);
+  }
   return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a, other, b);
 }
 // Eight middles, each within 0.3 of the centre of its cell.
@@ -98,7 +113,14 @@ fn cells3(at: vec3f, s: u32) -> Cell {
     let h = mh(i32(i.x + o.x), i32(i.y + o.y), i32(i.z + o.z), s);
     let to = i + o + 0.2 + 0.6 * vec3f(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u)) / 255.0 - p;
     let d = dot(to, to);
-    if (d < da) { db = da; b = a; other = id; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; other = h; }
+    let first = d < da;
+    let second = d < db;
+    b = select(select(b, to, second), a, first);
+    other = select(select(other, h, second), id, first);
+    db = select(select(db, d, second), da, first);
+    a = select(a, to, first);
+    id = select(id, h, first);
+    da = select(da, d, first);
   }
   return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a, other, b);
 }
@@ -122,25 +144,22 @@ fn patches_of(p: vec3f, size: f32, share: f32, soft: f32, fp: f32, s: u32) -> ve
 struct Flat { q: vec2f, u: vec3f, v: vec3f }
 fn flat_of(p: vec3f, n: vec3f) -> Flat {
   let a = abs(n);
-  if (a.z >= max(a.x, a.y)) { return Flat(p.xy, vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0)); }
-  if (a.x > a.y) { return Flat(p.yz, vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0)); }
-  return Flat(p.xz, vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0));
+  let level = a.z >= max(a.x, a.y);
+  let side = !level & (a.x > a.y);
+  return Flat(select(select(p.xz, p.yz, side), p.xy, level), select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), side), select(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 0.0), level));
 }
 
 // Which of the first k substances a piece is made of; all of it one, or their mean as pieces fall under a pixel (f: 1 to 0).
 fn one_of(share: vec4f, k: u32, x: f32, f: f32) -> vec4f {
-  var w = vec4f(0.0);
-  var all = 0.0;
-  for (var i = 0u; i < k; i++) { w[i] = share[i]; all += share[i]; }
-  if (all <= 0.0) { return vec4f(1.0, 0.0, 0.0, 0.0); }
-  w /= all;
-  var one = vec4f(0.0);
-  var past = 0.0;
-  var found = k - 1u;
-  for (var i = 0u; i < k - 1u; i++) { past += w[i]; if (x < past) { found = i; break; } }
-  if (w[found] <= 0.0) { found = 0u; }
-  one[found] = 1.0;
-  return mix(w, one, f);
+  let order = vec4u(0u, 1u, 2u, 3u);
+  let own = select(vec4f(0.0), share, order < vec4u(k));
+  let all = own.x + own.y + own.z + own.w;
+  let some = all > 0.0;
+  let w = own / select(1.0, all, some);
+  let past = vec3f(w.x, w.x + w.y, w.x + w.y + w.z);
+  let found = select(select(select(k - 1u, 2u, x < past.z && k > 3u), 1u, x < past.y && k > 2u), 0u, x < past.x && k > 1u);
+  let one = vec4f(order == vec4u(found));
+  return select(vec4f(1.0, 0.0, 0.0, 0.0), mix(w, select(vec4f(1.0, 0.0, 0.0, 0.0), one, dot(w, one) > 0.0), f), some);
 }
 // Substance i of a material alone, or the first when a material leaves it out.
 fn slot(r: MaterialRow, i: u32) -> vec4f {

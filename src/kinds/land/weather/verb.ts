@@ -1,3 +1,4 @@
+import { visibleBands } from '../../../core/physics/matter/substances/paint';
 import { dirAsked } from '../../../core/math/geometry/direction';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { atPlace } from '../../../engine/run/fields/addressed';
@@ -90,37 +91,17 @@ export async function columnAsked(ask: WeatherVerbAsk): Promise<Result<object, W
   const spot = giant ? succeeded(point) : water.ok ? overSurface(water.value, point) : water;
   const clouds = await atPlace(take, 'clouds', asked);
   const volume = !spot.ok ? spot : !clouds.ok ? clouds : cloudAt(clouds.value, spot.value, giant);
-  const light = clouds.ok ? daylight(clouds.value, point) : clouds;
+  const light = clouds.ok ? daylight(clouds.value, point, visibleBands) : clouds;
   const why = [...reasons];
   if (light.ok) why.push('Optical depth ' + light.value.opticalDepth + ' through ' + cellM + ' m. Direct and diffuse light include cloud shadows.');
   if (flags.why !== undefined && light.ok) {
     if (light.value.fogDepthM !== undefined && light.value.fogDepthM !== sky.fog.depthM)
       why.push(`Fog depth changes from ${sky.fog.depthM} m to ${light.value.fogDepthM} m over the local ground.`);
-    why.push(`Light used ${light.value.samples} medium samples. First scattering and diffuse returns are given in nanomaggies per steradian.`);
+    why.push(`Light used ${light.value.samples} medium samples. First scattering and diffuse returns are given in nanomaggies per steradian at ${visibleBands.channels.map(([sample]) => sample![0]).join(', ')} µm.`);
     const { cloudForms } = await import('../../../makers/land/weather/sky/forms');
     for (const { baseM, topM, widthM, flow, cause } of cloudForms(reading.value)) {
       if (heightM < baseM || heightM > topM) continue;
       why.push(`${cause} spans ${baseM}–${topM} m. Cells ${widthM} m wide rise at ${flow.riseMS} m/s. Wind changes by ${flow.shearEastMS} m/s east and ${flow.shearNorthMS} m/s north.`);
-    }
-    if (clouds.ok && clouds.value.volume && point.radiusM) {
-      const spanM = Math.max(cellM * 16, 4000);
-      const rM = point.radiusM + heightM;
-      const cM: [number, number, number] = [point.direction[0] * rM, point.direction[1] * rM, point.direction[2] * rM];
-      const box = {
-        leastM: [cM[0] - spanM, cM[1] - spanM, cM[2] - spanM] as [number, number, number],
-        mostM: [cM[0] + spanM, cM[1] + spanM, cM[2] + spanM] as [number, number, number],
-        radiusM: point.radiusM, giant,
-      };
-      const { visibleBands } = await import('../../../engine/render/matter/surface/answers');
-      const vol = clouds.value.volume(box, cM, visibleBands, cellM);
-      if (vol.ok && vol.value) {
-        const hdr = vol.value.extras?.[0];
-        const nClusters = Math.round(hdr?.[13] ?? 0);
-        const nSheets = Math.round(hdr?.[15] ?? 0);
-        const nPuffs = vol.value.extras?.[2] ? Math.floor(vol.value.extras[2].length / 8) : 0;
-        const g = vol.value.lightGrid;
-        why.push(`Volume march bound holds ${nClusters} puff clusters (${nPuffs} puffs), ${nSheets} sheets/roofs, ${vol.value.lamps.length} lamps, light grid ${g ? `${g.nx}×${g.ny}×${g.nz}` : 'none'}.`);
-      }
     }
   }
   const particles = spot.ok ? await grain(take, asked, spot.value, strike) : spot;
@@ -140,7 +121,7 @@ export async function checkColumn({ address, moment }: WeatherDoctorAsk, take?: 
     if (!answer.ok) return { of, state: answer.error.kind === 'circle' || answer.error.kind === 'not-loaded' ? 'fails' : 'late',
       says: surfaceFault(answer.error), next: 'cloud-column ' + address + ' 0 0 --distance 100 --why' };
     if ('column' in answer.value) {
-      const beam = daylight(answer.value, { direction: [1, 0, 0], cellM: 100 });
+      const beam = daylight(answer.value, { direction: [1, 0, 0], cellM: 100 }, visibleBands);
       if (!beam.ok) return { of, state: 'late', says: surfaceFault(beam.error) };
       if (!(beam.value.transmission >= 0 && beam.value.transmission <= beam.value.totalTransmission && beam.value.totalTransmission <= 1))
         return { of, state: 'fails', says: 'Keep the direct beam within the total transmitted light.' };

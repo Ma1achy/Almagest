@@ -7,8 +7,9 @@ import { systemFrames, type BodyScene } from '../../engine/simulate/worlds/scene
 import { placeParts } from '../../universe/address/place-key';
 import type { SystemCharts } from '../map/charts';
 import type { FormationScene } from '../star-systems/births/dated';
-import { designSystem } from './design';
+import { isDesigned } from './design';
 import { isDesignBranch } from './design/branches';
+import type { StandingDesigns } from './design/standing';
 import type { NearbySystems } from './nearby';
 
 type Orbit = ReturnType<SystemCharts['here']> extends Generator<infer T> ? T : never;
@@ -17,7 +18,7 @@ interface ChartStar extends SystemStar { orbit: Orbit; charts: SystemCharts; cat
 type Star = ChartStar | SystemStar & { scene: BodyScene };
 
 export function starBranches(request: BareRequest, selection: StarSelection, delivered: ReadonlyMap<string, BodyScene>,
-  scenes: Map<string, SystemView>, charts: SystemCharts | undefined, nearby: NearbySystems | undefined, shot: boolean, ground: boolean) {
+  scenes: Map<string, SystemView>, charts: SystemCharts | undefined, nearby: NearbySystems | undefined, designs: StandingDesigns, shot: boolean, ground: boolean) {
   const field = stars(request, selection, shot);
   const known = charts?.byFrame;
   function* chartStars(source: SystemCharts, eye: Eye, placeNearby?: () => SystemView, radiusM?: number): Generator<ChartStar> {
@@ -53,12 +54,13 @@ export function starBranches(request: BareRequest, selection: StarSelection, del
         const home = parent as StarHome;
         yield* field.here(home, eye);
         if (nearby) for (const star of nearby.in(home, eye, known)) yield* chartStars(star.charts, star.eye, star.place, star.radiusM);
+        for (const scene of designs.in(home, eye, delivered)) yield suppliedStar(scene, eye, true);
         return;
       }
       if (charts) yield* chartStars(charts, eye);
       for (const bodies of delivered.values()) {
         if (known?.has(bodies.frame.id)) continue;
-        if (designSystem(bodies.frame.id)) continue;
+        if (isDesigned(bodies.frame.id)) continue;
         yield suppliedStar(bodies, eye);
       }
     },

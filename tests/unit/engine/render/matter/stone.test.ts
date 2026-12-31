@@ -39,6 +39,6 @@ it('binds the single rock of each loose stone bed at every shape level', async (
   for (let i = 2 + POINT_WORDS - 1; i < valley.length; i += POINT_WORDS) expect(valley[i]).toBe(0);
   const mixed = groundPieces.fixed({ ...patch, maker: 'moon' });
   expect(mixed.keyed).toBe(0);
-  expect(mixed.mat.sub).toEqual(['maker colour 1','maker colour 2','maker colour 3','maker dark'].map(substance));
+  expect(mixed.mat.sub).toEqual(['maker sample 1','maker sample 2','maker sample 3','maker dark'].map(substance));
   expect(packMaterial(mixed.mat)).toHaveLength(packMaterial(KINDS.granite()).length);
 });

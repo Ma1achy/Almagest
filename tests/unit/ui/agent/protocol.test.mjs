@@ -36,3 +36,7 @@ it('hands out a handle for a film at once, tells its progress and stops it, answ
   expect((await tool('do', { verb: 'film', args: ['["turn 1 0"]', '--page', 'live'] })).ok).toBe(false);
   await server.close();
 });
+
+it('lets every verb that a picture of a named view sends on take the rays to wait for', () => {
+  for (const name of ['go', 'view']) expect(Object.keys(verbs.find(verb => verb.name === name).options), name).toContain('rays');
+});

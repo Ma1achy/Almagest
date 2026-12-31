@@ -1,6 +1,6 @@
 import type { Picture } from '../picture/target';
 import type { Channels } from '../picture/bands';
-import type { LightScene } from '../picture/contract';
+import type { Clouded, LightScene } from '../picture/contract';
 import type { GpuSurfaceHitTarget, GpuVolumeShaderPart, SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import type { Answer } from '../../../universe/address/faces';
 import type { PointPass } from '../debug-picture/points/pass.gpu';
@@ -14,6 +14,7 @@ import type { PictureEncoder, PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
 import type { StandingShade } from '../things/shade/binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
+import type { Sphere } from '../../simulate/worlds/scene';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
 export interface FlatFrame extends Partial<PicturePass> {
@@ -25,6 +26,7 @@ export interface FlatFrame extends Partial<PicturePass> {
   camera: CameraState;
   frames: FlightFrames;
   scene: FlatScene;
+  readonly bodies?: readonly Sphere[];
   force: boolean;
   readonly reading?: FrameReading & BareEnds;
 }
@@ -36,10 +38,14 @@ export interface Host<F> {
   readonly needs: readonly Need<F>[];
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
   giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
+  /** What the last giveLight gave now stands in the buffers of the picture. */
+  lightStands?(): void;
   readonly surfaceRevision?: string;
   prepareSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
   encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep, preserve?: boolean): Answer<void>;
   volumeShaderParts?(): readonly GpuVolumeShaderPart[];
+  clouded?(): Clouded;
+  expects?(body: Sphere): boolean;
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
@@ -106,6 +112,8 @@ export class Hosts<F> {
     return succeeded(undefined);
   }
 
+  lightStands() { for (const { host } of this.active) host.lightStands?.(); }
+
   get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight || host.encodeSurfaceHits)); }
   get hasLightGivers() { return this.active.some(({ host }) => !!host.giveLight); }
   get surfaceRevision() { return this.active.map(({ host }) => host.surfaceRevision ?? 0).join(','); }
@@ -130,7 +138,14 @@ export class Hosts<F> {
     for (const { host } of this.active) if (host.volumeShaderParts) {
       for (const part of host.volumeShaderParts()) parts.push(part);
     }
-    return parts;
+    const asked = new Set(this.active.map(({ host }) => host.clouded?.()));
+    if (asked.has('clouded')) return parts;
+    const sky = asked.has('steamy') ? 'steamy' : 'cloudless';
+    return parts.map(part => part[sky] ?? part);
+  }
+
+  expectedParts(bodies: readonly Sphere[] = []): readonly GpuVolumeShaderPart[] {
+    return this.active.flatMap(({ host }) => host.expects && bodies.some(body => host.expects!(body)) ? host.volumeShaderParts?.() ?? [] : []);
   }
 
   prepare(frame: F) {
