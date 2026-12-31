@@ -46,7 +46,7 @@ interface Core {
   runs(each: number): number; run(i: number, from: number, to: number, cell: number): number;
   skin(i: number, from: number, nth: number, u: number, w: number, foot: number, low: number, high: number): number;
 }
-const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), 'f0849b2e0e5a');
+const core = wasmCore<Core>('made', () => new URL('./made.wasm', import.meta.url), 'eacc70688090');
 export const MADE_MAKER = core.version;
 export const madeHere = (onHere?: () => void): boolean => core.here(onHere);
 export const madeSoon = () => core.soon();

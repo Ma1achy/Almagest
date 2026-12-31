@@ -1,4 +1,6 @@
 use std::collections::{HashMap, HashSet};
+/// Set on the number of a stuff when the same cells hold a skin that faces the other way.
+pub const TWIN: u16 = 1 << 15;
 pub type Tri = ([[f32; 3]; 3], [[f32; 3]; 3], [[f32; 2]; 3], u16);
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -12,6 +14,11 @@ fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 fn area(p: &[[f32; 3]; 3]) -> f32 {
     let c = cross(sub(p[1], p[0]), sub(p[2], p[0]));
     0.5 * dot(c, c).sqrt()
+}
+fn facing(t: &Tri) -> [f32; 3] {
+    let n = [0, 1, 2].map(|k| t.1[0][k] + t.1[1][k] + t.1[2][k]);
+    let l = dot(n, n).sqrt().max(1e-30);
+    n.map(|x| x / l)
 }
 fn bodies(all: &[Tri]) -> Vec<u32> {
     let mut points: HashMap<[u32; 3], u32> = HashMap::new();
@@ -97,8 +104,20 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
             }
         }
     }
-    let mut seen: HashSet<[[i32; 3]; 3]> = HashSet::new();
-    let mut out = vec![];
+    let mut faces: HashMap<[i32; 3], Vec<[f32; 3]>> = HashMap::new();
+    for t in &all {
+        let (key, n) = (t.0.map(|p| at(p, cell)), facing(t));
+        if !flat(&key) {
+            for c in key {
+                let held = faces.entry(c).or_default();
+                if held.len() < 8 && held.iter().all(|m| dot(*m, n) < 0.7) {
+                    held.push(n)
+                }
+            }
+        }
+    }
+    let mut seen: HashMap<[[i32; 3]; 3], Vec<(usize, [f32; 3], f32)>> = HashMap::new();
+    let mut out: Vec<Tri> = vec![];
     for (t, b) in all.into_iter().zip(body) {
         let (low, high, skin, many) = size[&b];
         let long = dot(sub(high, low), sub(high, low)).sqrt();
@@ -112,10 +131,23 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
             continue;
         }
         let p = key.map(|c| best[&c].0);
-        let first = (0..3).min_by_key(|&k| key[k]).expect("each triangle has three corners");
-        key.rotate_left(first);
-        if seen.insert(key) {
-            out.push((p, t.1, t.2, t.3))
+        let n = facing(&t);
+        let twin = key.iter().all(|c| faces[c].iter().any(|m| dot(*m, n) < -0.5));
+        // source: OURS, of two skins that lie on each other the outer one shows
+        let out_by = dot(n, [0, 1, 2].map(|k| (t.0[0][k] + t.0[1][k] + t.0[2][k]) / 3.0));
+        let made = (p, t.1, t.2, if twin { t.3 | TWIN } else { t.3 });
+        key.sort();
+        let held = seen.entry(key).or_default();
+        match held.iter_mut().find(|old| dot(old.1, n) > 0.0) {
+            None => {
+                held.push((out.len(), n, out_by));
+                out.push(made)
+            }
+            Some(old) if out_by > old.2 => {
+                (old.1, old.2) = (n, out_by);
+                out[old.0] = made
+            }
+            Some(_) => {}
         }
     }
     out
@@ -176,6 +208,28 @@ mod tests {
             both.extend(less(whole[half..].to_vec(), cell * 1.02));
             assert_eq!(open_edges(&both), 0, "{cell}")
         }
+    }
+
+    fn skins(radius: f32, outward: f32, stuff: u16) -> Vec<Tri> {
+        tube(96, 48, radius, 1.0)
+            .into_iter()
+            .map(|t| (t.0, t.0.map(|p| [outward * p[0] / radius, outward * p[1] / radius, 0.0]), t.2, stuff))
+            .collect()
+    }
+
+    #[test]
+    fn thin_layers_of_a_hull_know_which_side_shows() {
+        let mut hull = skins(0.46, -1.0, 0);
+        hull.extend(skins(0.465, 1.0, 1));
+        hull.extend(skins(0.47, 1.0, 2));
+        let few = less(hull.clone(), 0.13);
+        let (twins, single): (Vec<&Tri>, Vec<&Tri>) = few.iter().partition(|t| t.3 & TWIN != 0);
+        assert!(single.len() * 20 < twins.len(), "{} {}", single.len(), twins.len());
+        for side in [0, 2] {
+            assert!(twins.iter().any(|t| t.3 & !TWIN == side), "{side}")
+        }
+        assert!(!twins.iter().any(|t| t.3 & !TWIN == 1), "the layer under the tiles shows");
+        assert!(less(hull, 0.004).iter().all(|t| t.3 & TWIN == 0));
     }
 
     #[test]

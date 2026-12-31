@@ -22,7 +22,9 @@ pub extern "C" fn run(i: usize, a: usize, b: usize, cell: f64) -> i32 {
             for q in t.2 {
                 o.s(&q)
             }
-            o.push(l.binary_search(&t.3).expect("each triangle retains a material from the sorted input palette") as u32)
+            let (stuff, twin) = (t.3 & !crate::less::TWIN, t.3 & crate::less::TWIN != 0);
+            let at = l.binary_search(&stuff).expect("each triangle retains a material from the sorted input palette") as u32;
+            o.push(at | (twin as u32) << 31)
         }
         Ok(())
     })
