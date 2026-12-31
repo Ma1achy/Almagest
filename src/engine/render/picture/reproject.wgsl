@@ -206,7 +206,6 @@ fn renewPicture(@builtin(global_invocation_id) gid: vec3u) {
   let otherLayer = (shown.flags & LAYER_MASK) != layer;
   if (reproj_cfg.hasSurfaceHits != 0u) {
     let depthM = surface_grid[5u * idx].x;
-    // a ray that ends on a body before all that has changed sees none of it
     changed = changed && !((layer & LAYER_OPAQUE) != 0u && depthM < reproj_cfg.behindM);
     changed = changed || otherLayer || (pic_hit(depthM) && abs(shown.depthM - depthM) > LAYER_TOLERANCE * max(depthM, 1e-6));
   }

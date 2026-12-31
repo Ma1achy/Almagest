@@ -10,7 +10,6 @@ const HIT_REACH_PX = 256;
 
 struct Before { radiance: vec3f, transmission: vec3f, own: vec3f, depthM: f32 }
 
-// What lies before the hits of a standing eye: the rays of the last whole picture that end on the same thing, nearest in the picture first, and else this pixel's own ray, taken as even air.
 fn hit_before(idx: u32, px: i32, py: i32, layer: u32, depthM: f32) -> Before {
   let old = next_history[idx];
   let solid = (layer & LAYER_OPAQUE) != 0u;
@@ -53,7 +52,6 @@ fn hit_before(idx: u32, px: i32, py: i32, layer: u32, depthM: f32) -> Before {
   return Before(old.radiance, old.transmission, vec3f(1.0), FAR_DEPTH_M);
 }
 
-// The hits of this frame before a standing eye whose rays are still on their way.
 @compute @workgroup_size(8, 8, 1)
 fn showNewHits(@builtin(global_invocation_id) gid: vec3u) {
   let py = resolve_cfg.rowStart + gid.y;

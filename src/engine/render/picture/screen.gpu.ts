@@ -632,7 +632,6 @@ export class LightScreen {
   private get lightNow() { return { round: this.liveRound, settled: this.exactMode ? !this.pendingExact : this.liveSettled }; }
   private get owesLook(): boolean { return this.gpuSurfaceHitsWritten && this.means.owes(this.lightNow); }
   private get dueLook(): boolean { return this.gpuSurfaceHitsWritten && this.means.asks(this.lightNow); }
-  // the last whole picture is that of this eye, so that hits can be shown with the light before them
   private get keepsEye(): boolean { return this.hasHistory && this.shownReady && !!this.beforeBuf && this.historyEye === this.hitsEye; }
   get asksLook(): boolean { return !!this.scheduled && (this.scheduled.runResolve || this.keepsEye && !this.scheduled.reexposeOnly) && this.dueLook; }
   endLook(): void { this.means.ended(); }
@@ -706,7 +705,6 @@ export class LightScreen {
 
   private coversOf(sweeps: readonly RaySweep[]): readonly RaySweep[] { return sweeps.slice(0, coverSweeps(sweeps)); }
 
-  // each block of the coarsest lattice that every later sweep only refines has its ray, in the frame and in all places renewed
   private get covered(): boolean {
     return this.liveSettled || this.mainCovered && this.catching.every(({ sweeps, phase }) => !!sweeps && phase >= coverSweeps(sweeps));
   }
@@ -1258,7 +1256,7 @@ export class LightScreen {
         // source: reproject.wgsl renewPicture, pixels anywhere may have lost their ray, and only the round after the running one is sure to pass over all of them
         this.roundsToFill = 2;
         if (isNewScene) {
-          // a cover of the frame that is on its way ends first, or one would never end where the ground changes in every frame
+          // source: OURS, a cover of the frame that is on its way ends first, or one would never end where the ground changes in every frame
           const under = this.catching.find(({ tiles, sweeps }) => tiles === geom.tileCount && !!sweeps);
           if (under) this.coverAgain ||= under.phase + under.cursor > 0;
           else this.catching = [this.place([0, 0, width, height], geom, this.coversOf(sweepsFor(geom.tileCount)))];

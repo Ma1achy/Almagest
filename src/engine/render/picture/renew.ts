@@ -104,8 +104,7 @@ export class RenewedPlaces {
   }
 
   private compared(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string, drawnBy: (hookId: number) => string | undefined): readonly PixelRect[] | 'goes on' | undefined {
-    // source: MEASURED on the ground of spring-air (31 December 2026), its hits are written on the chip and not told here; renewPicture finds the pixels whose hit is another
-    const world = scene.customVolumes.some(({ hookId }) => !this.alone.has(hookId)), before = this.places, plain = !world && !scene.surfaces.length && balls(scene.volumes) && !scene.surfaceHits;
+    const before = this.places, plain = !scene.surfaces.length && balls(scene.volumes) && !scene.surfaceHits;
     const seen = JSON.stringify(scene.view), same = seen === this.seen, { width, height } = scene.view;
     this.seen = seen;
     const found = (changed: readonly Place[]) => {
@@ -143,7 +142,7 @@ export class RenewedPlaces {
       const alone = this.alone.has(volume.hookId), by = alone ? '' : drawnBy(volume.hookId);
       if (by === undefined) continue;
       const { least, edge, frame, address, unitM } = volume, sight = sightOf(frame), box = (at: Vector3, wide: number) => boxPx(sight, at, wide, scene.view);
-      set(volumeKey(volume, filled) + (alone ? '' : by + '|' + (volume.bySurface ? '' : tablesOf(volume))), box(least, edge), edge * unitM, [...volume.params, ...volume.more ?? []]);
+      set(volumeKey(volume, filled) + (alone ? '' : by + '|' + (volume.bySurface ? '' : tablesOf(volume))), box(least, edge), edge * unitM, volume.bySurface ? [] : [...volume.params, ...volume.more ?? []]);
       for (const { key, at, radius } of volume.inside ?? []) set([address, key].join('|'), box([at[0] - radius, at[1] - radius, at[2] - radius], 2 * radius), 2 * radius * unitM);
     }
     for (const volume of scene.volumes) {
