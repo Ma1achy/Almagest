@@ -12,6 +12,7 @@ export interface CragCore extends Exports {
 }
 const core = wasmCore<CragCore>('crags', () => new URL('./crags.wasm', import.meta.url), '95afcb3acf86');
 export const CRAG_MAKER = core.version;
+export const cragSoon = () => core.soon();
 export const told = (c: CragCore): Float32Array<ArrayBuffer> => new Float32Array(c.memory.buffer.slice(c.at(), c.at() + 4 * c.size()));
 export const wordsOf = (c: CragCore): Uint32Array<ArrayBuffer> => new Uint32Array(c.memory.buffer.slice(c.words(), c.words() + 4 * c.count()));
 type V = [number, number, number];
