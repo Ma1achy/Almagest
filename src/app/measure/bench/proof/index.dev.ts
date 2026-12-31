@@ -28,7 +28,8 @@ const failure = (cause: unknown) => ({ kind: 'proof', reason: cause instanceof E
 
 export async function proof(ask: MeasureAsk): Answer {
   const { args, flags, live } = ask.request, [which] = args;
-  if (which === 'list' && args.length === 1) return succeeded({ names, lines: [names.join(', ')] });
+  if (which === 'list' && args.length === 1) return succeeded({ names, bones: Object.keys((await import('./bones/index.dev')).bones), lines: [names.join(', ')] });
+  if (which === 'bones') return (await import('./bones/index.dev')).boneProof(ask, args.slice(1));
   const chosen = names.filter(name => !which || name.toLowerCase() === which.toLowerCase());
   if (args.length > 1 || !chosen.length) return unusable('Choose one check from proof list');
   const rows: Row[] = [], began = profileMs();

@@ -234,11 +234,11 @@ export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i:
     height[2 * at] = sum[at]! - middleM;
     let first = -1, alike = true;
     for (let k = 0; k < read.length; k++) {
-      const one = read[k]!;
-      if (one.weights && !one.weights[at]) continue;
-      const word = one.soils[one.y.near[y]! * STORE + one.x.near[x]!]!;
+      const { weights, soils, x: across, y: down } = read[k]!;
+      if (weights && !weights[at]) continue;
+      const word = soils[down.near[y]! * STORE + across.near[x]!]!;
       if (first < 0) first = word;
-      else alike &&= word === first;
+      else if (word !== first) { alike = false; break; }
     }
     if (alike) { cover[at] = first; continue; }
     mixed.fill(0);
@@ -253,27 +253,32 @@ export function blendSheets(parts: readonly SheetPart[], { i, j }: { readonly i:
   else coverOf(relief).set(cover);
   [heatOf(relief), toneOf(relief)].forEach((plane, k) => {
     if (!read.some(({ planes }) => planes[k]!.some(code => code > 0))) return;
-    // source: toneCode, no tone is told at 0, so only sheets that tell one have a say
-    const told = k === 1;
+    // source: cover.wgsl pageTone, a page that tells no tone is drawn as its soils are, so beside one that does it counts as that and not as nothing, which would be the darkest tone of all
+    const untold = k === 1 ? toneOver(1) : 0;
     for (let y = 0, at = 0; y < STORE; y++) for (let x = 0; x < STORE; x++, at++) {
-      let sum = 0, all = 0;
+      let sum = 0;
       for (const { planes, x: across, y: down, weights } of read) {
         const from = planes[k]!, w = Math.max(0, weights?.[at] ?? 1), o = down.at[y]! * STORE + across.at[x]!, s = across.part[x]!, t = down.part[y]!;
-        if (!w || told && !from[o]) continue;
-        sum += w * ((1 - t) * ((1 - s) * from[o]! + s * from[o + 1]!) + t * ((1 - s) * from[o + STORE]! + s * from[o + STORE + 1]!));
-        all += w;
+        if (!w) continue;
+        const code = (n: number) => from[n]! || untold;
+        sum += w * ((1 - t) * ((1 - s) * code(o) + s * code(o + 1)) + t * ((1 - s) * code(o + STORE) + s * code(o + STORE + 1)));
       }
-      plane[at] = all ? Math.round(sum / (told ? all : 1)) : 0;
+      plane[at] = Math.round(sum);
     }
   });
-  for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++) {
-    let word = 0;
-    for (let shift = 0; shift < 32; shift += 8) {
-      let sum = 0;
-      for (const { wide, x0, y0, fields, weights } of read) sum += (weights?.[(2 * y + 1) * STORE + 2 * x + 1] ?? 1) * (fields[Math.round((y0 / 2 + y) / wide) * FIELD_SIDE + Math.round((x0 / 2 + x) / wide)]! >>> shift & 255);
-      word |= Math.min(255, Math.max(0, Math.round(sum))) << shift;
+  const nodes = read.map(({ wide, x0, y0 }) => [x0, y0].map(from => Int32Array.from({ length: FIELD_SIDE }, (_, n) => Math.round((from / 2 + n) / wide))));
+  for (let y = 0, node = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++, node++) {
+    const at = (2 * y + 1) * STORE + 2 * x + 1;
+    let first = -1, alike = true, wet = 0, slopes = 0, pebbles = 0, water = 0;
+    for (let k = 0; k < read.length; k++) {
+      const { weights, fields } = read[k]!, w = weights ? weights[at]! : 1;
+      if (!w) continue;
+      const word = fields[nodes[k]![1]![y]! * FIELD_SIDE + nodes[k]![0]![x]!]!;
+      if (first < 0) first = word;
+      else alike &&= word === first;
+      slopes += w * (word & 255); wet += w * (word >>> 8 & 255); pebbles += w * (word >>> 16 & 255); water += w * (word >>> 24);
     }
-    to[y * FIELD_SIDE + x] = word >>> 0;
+    to[node] = alike ? first : (byte(slopes / 255) | byte(wet / 255) << 8 | byte(pebbles / 255) << 16 | byte(water / 255) << 24) >>> 0;
   }
   return { relief, middleM };
 }

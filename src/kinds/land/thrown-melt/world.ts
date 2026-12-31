@@ -66,7 +66,7 @@ export const thrownMelt = worldKind({
   wanted: s => s.spheres.some(x => {
     const m = x.land?.made && siteOf(x.land.made);
     if (m && throwing(m.site)) return true;
-    return !!(x.land && !x.land.small && !x.land.made && ((x.land.inside ?? 0) > 0.35 || x.land.planet));
+    return !!(x.land && !x.land.small && !x.land.made && ((x.land.inside ?? 0) > 0.35 || x.land.planet?.tectonics));
   }) ? {} : null,
   place: {
     layers: [{ cellM: 2000, reachM: 20000 }],

@@ -15,13 +15,30 @@ const LAYER_MASK = LAYER_OPAQUE | LAYER_TRANSPARENT | LAYER_CROSSING;
 // source: picture reprojection and bilateral resolve use a quarter of the ray depth as their layer tolerance.
 const LAYER_TOLERANCE = 0.25;
 
-fn pic_layer(idx: u32, enabled: u32) -> u32 {
-  if (enabled == 0u) { return 0u; }
-  let base = 5u * idx;
-  let through = surface_grid[base + 4u];
+const SAME_DEPTH = 1e-3;
+
+// source: Rybicki & Lightman §1.4, the light and loss of an even medium along another length of the same ray; no more than sixteen times the length it is known for
+fn pic_even_air(known: LightHistory, depthM: f32) -> LightHistory {
+  let longer = min(depthM / max(known.depthM, 1e-6), 16.0);
+  if (abs(longer - 1.0) <= SAME_DEPTH) { return known; }
+  let loss = -log(clamp(known.transmission, vec3f(1e-30), vec3f(1.0)));
+  let gone = 1.0 - exp(-loss);
+  let light = select(vec3f(longer), (1.0 - exp(-longer * loss)) / max(gone, vec3f(1e-6)), gone > vec3f(1e-3));
+  return LightHistory(known.radiance * light, depthM, exp(-longer * loss), known.flags);
+}
+
+fn hit_layer(distanceM: f32, through: vec4f) -> u32 {
   var layer = select(0u, LAYER_CROSSING, through.w < 0.0);
-  if (pic_hit(surface_grid[base].x)) {
+  if (pic_hit(distanceM)) {
     layer |= select(LAYER_TRANSPARENT, LAYER_OPAQUE, pic_opaque(through.xyz));
   }
   return layer;
 }
+
+fn pic_layer(idx: u32, enabled: u32) -> u32 {
+  if (enabled == 0u) { return 0u; }
+  return hit_layer(surface_grid[5u * idx].x, surface_grid[5u * idx + 4u]);
+}
+
+fn history_flags(flags: u32, before: f32) -> u32 { return (flags & 0xffffu) | (u32(clamp(before, 0.0, 1.0) * 255.0 + 0.5) << 24u); }
+fn history_before(flags: u32) -> f32 { return f32(flags >> 24u) / 255.0; }

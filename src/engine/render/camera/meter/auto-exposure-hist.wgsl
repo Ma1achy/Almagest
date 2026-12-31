@@ -80,6 +80,9 @@ fn level_percentile(q: f32, total: f32) -> f32 {
 }
 
 // Meter each optical image independently. A replay follows its saved reading.
+// source: scene-exposure.ts worldMeter, thin gas photographed by its own light however faint it is
+const OWN_NIGHT = 16u;
+
 fn display_levels() {
   if (u_ae.look.y < 0.) { aim[5] = 0.; aim[6] = u_ae.look.z; aim[7] = u_ae.look.w; return; }
   var total = 0.;
@@ -109,7 +112,7 @@ fn display_levels() {
   aim[6] = white;
   if (wide) {
     aim[6] = visual_level(white/margin,margin);
-    if (u_ae.world.x > 0. && (u32(u_ae.world.w)&4u) == 0u) {
+    if (u_ae.world.x > 0. && (u32(u_ae.world.w)&(4u|OWN_NIGHT)) == 0u) {
       let of_day = select(top,log2(max(aim_world.y,1e-30)),(u32(u_ae.world.w)&8u) != 0u);
       let sun = max(sunlight(of_day+log2(CD_PER_NMGY)),u_ae.world_.y);
       aim_world.x *= sun;

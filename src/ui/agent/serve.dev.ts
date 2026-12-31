@@ -37,7 +37,7 @@ export function placeOf(session: BareSession) {
 
 function state(session: BareSession) {
   const { camera, debug, travel } = session;
-  return { view: selectedView(session), seconds: session.clock.seconds, uncapped: session.uncapped, held: session.held, late: session.flat?.numbers.late ?? 0, coming: session.flat?.numbers.coming ?? 0, debug,
+  return { view: selectedView(session), seconds: session.clock.seconds, uncapped: session.uncapped, held: session.held, late: session.flat?.numbers.late ?? 0, coming: session.flat?.numbers.coming ?? 0, leftOut: session.flat?.answer?.reading.leftOut ?? 0, debug,
     camera: { widthPx: camera.width, heightPx: camera.height, ...moves.poseOf(session) },
     system: travel ? { body: travel.target || null, bodies: travel.targets.map(b => b.id) } : null };
 }
@@ -46,7 +46,7 @@ export function frameCounts(session: BareSession) {
   const flat = session.flat;
   if (!flat) usage('The graphics device is not open yet. Ask again');
   return { numbers: { ...flat.numbers }, startup: { ...flat.startup }, host: { ...flat.host.stats }, bytes: flat.host.bytes,
-    chosen: flat.answer?.reading.chosen ?? {}, late: flat.numbers.late, coming: flat.numbers.coming, errors: flat.numbers.error ? flat.numbers.error.split('\n') : [] };
+    chosen: flat.answer?.reading.chosen ?? {}, late: flat.numbers.late, coming: flat.numbers.coming, leftOut: flat.answer?.reading.leftOut ?? 0, errors: flat.numbers.error ? flat.numbers.error.split('\n') : [] };
 }
 
 const settingsOf = (session: BareSession) => session.travel?.obs ?? session.obs;
@@ -104,11 +104,13 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
       return { ...numbers, late: flat.answer ? numbers.late : Math.max(1, numbers.late), firstMs: numbers.firstMs ?? -1, error: 0, faults: numbers.error ? numbers.error.split('\n').length : 0,
         frame: stats.frame, seconds: session.clock.seconds, ...Object.fromEntries(chosen) };
     },
+    layings: host => flat.host.picture.states()[host]?.layings ?? [],
     failure: () => flat.numbers.error,
     refusal: () => session.gpu.faults.refusal,
     ms: () => flat.seenMs,
     turn: () => { session.markDirty(); return turnOf(waits); },
-    inquire: ask => { const told = flat.inquire(ask); session.markDirty(); return told; },
+    aside: ask => flat.askAside(ask),
+    inquire: ask => { if (session.held) return flat.inquireHeld(ask); const told = flat.inquire(ask); session.markDirty(); return told; },
   };
 }
 
@@ -136,7 +138,7 @@ async function answerOfSystem(session: BareSession, ask: Request, given: Waits, 
     visit: { ...commandVisit(session, waits, readySteer, (name, withinS) => showView(session, waits, name, withinS === undefined ? undefined : withinS * 1000), faces),
       get inspection() { return inspectVisit(session, faces, request); } },
     get agent() { return agentVisit(session, () => state(session), () => frameCounts(session), readySteer); },
-    measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits),
+    measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits, readySteer),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledSoFar(session, waits, lateMs(ask)) }) };
   trace?.start(plug.id, request.address);
   const answering = card.calculates && !card.liveActions?.includes(args[0] ?? '') && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request);

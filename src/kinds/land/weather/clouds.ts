@@ -1,11 +1,12 @@
 import type { StarHome } from '../../../engine/render/star-life/level';
+import type { Clouds } from '../../../engine/render/volume/clouds/gives';
 import { CloudSlots } from '../../../engine/render/volume/clouds/store';
 import type { Result } from '../../../core/result';
 import type { OpenWorld, WorldHost } from '../../../engine/render/level/open-world';
 import type { GroundBody } from '../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../engine/render/level/world';
 import { ParticleFrameWriter } from '../../../engine/render/particles/frame';
-import { nearby } from '../../../engine/render/particles/nearby';
+import { fallSeen, nearby } from '../../../engine/render/particles/nearby';
 import type { Contact } from '../../../engine/simulate/solid/gives';
 import type { Particles } from '../../../makers/shared/particles/gives';
 import type { Answer, Face, FaceFault, Faces } from '../../../universe/address/faces';
@@ -21,6 +22,7 @@ type Read<K extends keyof Faces> = Faces[K] extends Face<infer T> ? T : never;
 interface DatedBody extends Cell {
   body: GroundBody;
   atmosphere?: Atmosphere;
+  clouds?: Clouds;
   particles?: Particles;
   contact?: Answer<Contact>;
 }
@@ -90,19 +92,21 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           const address = placeKey(place);
           shown.add(address);
           const asked = { address, moment: eye.time }, clouds = opened.at(asked);
-          const contact = outlines ? touched.at(asked) : undefined, particles = outlines ? grains.at(asked) : undefined;
+          const contact = outlines ? touched.at(asked) : undefined, particles = outlines || request.picture && fallSeen(body, eye.focalPx) ? grains.at(asked) : undefined;
           for (const reading of [clouds, particles]) if (reading && !reading.ok && reading.error.kind !== 'nothing-there') tell(JSON.stringify(reading.error));
           const galaxy = slots.over(body.system) ?? (slots.at(place.galaxy) && place.galaxy);
           if (clouds?.ok && !galaxy) waiting.add('the galaxy round the air of ' + address);
           const atmosphere = clouds?.ok && galaxy ? { address, own, place, galaxy, radiusM: sphere.radiusM, giant: sphere.planet?.giant, clouds: clouds.value } : undefined;
-          yield { address, body, atmosphere, contact, particles: particles?.ok ? particles.value : undefined };
+          yield { address, body, clouds: clouds?.ok ? clouds.value : undefined, contact, atmosphere, particles: particles?.ok ? particles.value : undefined };
         },
         size: ({ body }) => ({ distanceM: body.distanceM, radiusM: body.sphere.radiusM, errorM: 0 }),
         children: () => [],
         attached: ({ atmosphere }) => !atmosphere ? [] : outlines || atmosphere.clouds.volume ? ['cloud-volumes/cells'] : skies && atmosphere.clouds.sky ? ['cloud-volumes/sky'] : [],
-        flat({ address, body, particles, contact }, eye, out) {
+        flat({ address, body, particles, contact, clouds }, eye, out) {
           if (!particles) return;
-          const reading = nearby(body, particles, eye, out, writer, tell, contact);
+          const { pictureBands: bands } = request;
+          if (!outlines && !(clouds && bands)) return;
+          const reading = nearby(body, particles, eye, out, writer, tell, contact, outlines ? undefined : { clouds: clouds!, bands: bands! });
           if (reading) drawn.set(address, reading);
         },
       };

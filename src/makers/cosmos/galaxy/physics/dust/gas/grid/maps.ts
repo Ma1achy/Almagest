@@ -14,7 +14,7 @@ import { HOLE_TWIST, STRUCTURE_TWIST } from '../../../gas/flow/disc-structure';
 import { KAPPA_D } from '../../../gas/light/metallicity';
 import { GAS_TABLE, GasParams } from '../rows';
 import { GAS_MAP_R, GAS_MAP_PHI, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FRACTION, DIG_GRID, logVariance, TAU_PER_H, packClouds } from './map-parts';
-export { GAS_MAP_R, GAS_MAP_PHI, CLOUD_ROWS, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FRACTION, DIG_GRID, logVariance, TAU_PER_H, packClouds } from './map-parts';
+export { GAS_MAP_R, GAS_MAP_PHI, CLOUD_ROWS, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FRACTION, DIG_GRID, TAU_PER_H, packClouds } from './map-parts';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../../../../../../../core/physics/light/spectrum/domain';
 import { leakedPhotons } from '../../../nebular/regions/leaks';
 import { atomicColumn, molecularColumn } from '../../../gas/profiles';
@@ -22,6 +22,7 @@ import { cloudComponents, nearClouds, NEAR_WARM } from '../../../../subsystems/l
 import { namedClouds } from '../../named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../../../gas/flow/vertical';
 import { type GalaxyStructureContext } from '../../../../subsystems/galaxy-field';
+import { atOnce } from '../../../../slices';
 import { evalYoungMidplaneZ } from '../../../../subsystems/disc/warp';
 
 export { GAS_TABLE };
@@ -188,7 +189,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
 }
 
 // source: cloud/galaxy-real gas-maps.ts spreadDig, the photons that escape the regions ionise gas a kiloparsec round them
-export function spreadIonised({ aux }: Pick<GasMaps, 'aux'>, { rows, rMin, lnSpan, leaks }: ReturnType<typeof prepareGasMaps>, nPhi: number, kpcPerUnit: number): void {
+export function* spreadIonised({ aux }: Pick<GasMaps, 'aux'>, { rows, rMin, lnSpan, leaks }: ReturnType<typeof prepareGasMaps>, nPhi: number, kpcPerUnit: number): Generator<void, void> {
   const nR = rows.length, m = Math.min(DIG_GRID, nR, nPhi), block = nR / m, sub = Math.max(1, nPhi / m), turn = 2 * Math.PI, rMinKpc = rMin * kpcPerUnit;
   const norm = digNorms(rMinKpc, lnSpan, m), src = new Float64Array(m * m), out = new Float64Array(m * m), cosine = Float64Array.from({ length: m }, (_, j) => Math.cos(turn * j / m));
   const born = (i: number, phi: number) => {
@@ -204,7 +205,7 @@ export function spreadIonised({ aux }: Pick<GasMaps, 'aux'>, { rows, rMin, lnSpa
     }
     src[I * m + J] = sum / area * cell(I) * norm[I]! * (1 - leaks.share) + (leaks.share > 0 ? leaks.grid[I * m + J]! : 0);
   }
-  for (let I = 0; I < m; I++) for (let J = 0; J < m; J++) {
+  for (let I = 0; I < m; I++, yield) for (let J = 0; J < m; J++) {
     let sum = 0;
     for (let i = 0; i < m; i++) {
       const p = radius(I) ** 2 + radius(i) ** 2, q = 2 * radius(I) * radius(i);
@@ -233,8 +234,10 @@ function hasClouds(w: ReturnType<typeof catalogueWeights>): w is ReturnType<type
   return 'clumped' in w;
 }
 
-export function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
-  rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number, catalogue = isAccepted(ctx.params)): GasMaps {
+export const rasterRows = (...from: Parameters<typeof rasterSteps>): GasMaps => atOnce(rasterSteps(...from));
+
+export function* rasterSteps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
+  rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number, catalogue = isAccepted(ctx.params)): Generator<void, GasMaps> {
   const weights = catalogue ? catalogueWeights : ringWeights;
   const nR = rows.length;
   const t = gas.tables, g = t.profiles;
@@ -264,6 +267,7 @@ export function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
       aux[o + 2] = row.young * h2;
       aux[o + 3] = !clumped ? row.clumped * h2 : left * row.clumped * clumped[j]!;
     }
+    yield;
   }
   return { ...header, map, aux };
 }

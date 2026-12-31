@@ -5,6 +5,7 @@ import type { GpuSurfaceHitTarget, GpuVolumeShaderPart, SurfaceHitEncodeStep } f
 import type { Answer } from '../../../universe/address/faces';
 import type { PointPass } from '../debug-picture/points/pass.gpu';
 import type { SurfacePass } from '../matter/surface/picture.gpu';
+import type { LightPart } from '../matter/surface/light-parts';
 import { succeeded, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
 import type { CameraState } from '../camera/flight/state';
@@ -14,6 +15,7 @@ import type { PictureEncoder, PicturePass } from '../debug-picture/passes.gpu';
 import type { FrameReading } from '../level/world';
 import type { StandingShade } from '../things/shade/binding.gpu';
 import type { FlatScene } from '../debug-picture/scene';
+import type { GroundWords } from '../views/ground/readings.gpu';
 import type { Sphere } from '../../simulate/worlds/scene';
 
 export type HostName = 'flat' | 'volume' | 'body' | 'surface' | 'water' | 'solid' | 'point' | 'lens' | 'telescope' | 'film' | 'photograph';
@@ -33,12 +35,23 @@ export interface FlatFrame extends Partial<PicturePass> {
 
 type Need<F> = F extends unknown ? keyof F : never;
 
+export interface HostState {
+  readonly layings?: readonly Laying[];
+  readonly laid: readonly string[];
+  readonly coming: readonly string[];
+  readonly refused: readonly string[];
+  readonly shaders: Readonly<Record<string, 'ready' | 'coming' | { readonly why: string }>>;
+  readonly counts: Readonly<Record<string, number>>;
+  readonly forms?: readonly number[];
+  readonly lacking?: readonly import('../things/state').Lacking[];
+  readonly hits?: { readonly prepared: string; readonly laid?: string; readonly laidFrame?: number };
+}
+
 export interface Host<F> {
   readonly name: HostName;
   readonly needs: readonly Need<F>[];
   illuminate?(frame: F, picture: Picture, channels: Channels): Answer<void>;
   giveLight?(frame: F, scene: LightScene, channels: Channels): Answer<void>;
-  /** What the last giveLight gave now stands in the buffers of the picture. */
   lightStands?(): void;
   readonly surfaceRevision?: string;
   prepareSurfaceHits?(frame: F, step: SurfaceHitEncodeStep): Answer<void>;
@@ -49,8 +62,14 @@ export interface Host<F> {
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
+  showPart?(part?: LightPart): void;
+  openGround?(): Promise<Answer<void>>;
+  readGround?(): Promise<Answer<GroundWords>>;
   draw(frame: F): boolean;
   destroy(): void;
+  state?(): HostState;
+  laying?(ready: boolean): LayingNote;
+  probe?(views: GPUBuffer, at: readonly [number, number], part: number): Promise<object>;
   readonly reusable?: boolean;
   readonly waiting?: boolean;
   readonly making?: boolean;
@@ -58,6 +77,10 @@ export interface Host<F> {
   readonly bytes: number;
   readonly chipMs: number | null;
 }
+
+export interface LayingNote { readonly says: string; readonly laid: boolean; readonly draws?: number; counts?: Readonly<Record<string, number>> }
+export interface Laying { readonly atMs: number; readonly again: boolean; readonly ready: boolean; readonly note: LayingNote }
+const LAYINGS_KEPT = 24;
 
 export type HostFault = { kind: 'canvas' | 'setup'; message: string; cause?: unknown };
 export interface Guest<F> {
@@ -68,6 +91,7 @@ export interface Guest<F> {
 
 export class Hosts<F> {
   private readonly active: { host: Host<F>; ready: boolean }[] = [];
+  private readonly layings = new Map<HostName, Laying[]>();
   readonly readings: { name: HostName; drawn: boolean; prepareMs: number; drawMs: number; bytes: number; chipMs: number | null }[] = [];
   private generation = 0;
 
@@ -115,12 +139,26 @@ export class Hosts<F> {
   lightStands() { for (const { host } of this.active) host.lightStands?.(); }
 
   get hasSurfaceLight() { return this.active.some(({ host }) => host.name === 'surface' && (host.illuminate || host.giveLight || host.encodeSurfaceHits)); }
+  probe(name: HostName, views: GPUBuffer, at: readonly [number, number], part: number) { return this.active.find(({ host }) => host.name === name)?.host.probe?.(views, at, part); }
+  laidRows(name: HostName) { const note = this.layings.get(name)?.filter(({ again }) => !again).at(-1)?.note; return note?.laid ? note.draws ?? 0 : 0; }
   get hasLightGivers() { return this.active.some(({ host }) => !!host.giveLight); }
+  get surfacesThere() { return this.active.map(({ host }) => host.surfaceRevision ? 1 : 0).join(''); }
   get surfaceRevision() { return this.active.map(({ host }) => host.surfaceRevision ?? 0).join(','); }
   get hasSurfaceHitEncoders() { return this.active.some(({ host, ready }) => ready && !!host.encodeSurfaceHits); }
 
-  encodeSurfaceHits(frame: F, step: SurfaceHitEncodeStep): Answer<void> {
-    for (const { host, ready } of this.active) if (ready && host.prepareSurfaceHits) {
+  encodeSurfaceHits(frame: F, step: SurfaceHitEncodeStep, again = false): Answer<void> {
+    const sent = this.layHits(frame, step, again), atMs = profileMs();
+    for (const { host, ready } of this.active) if (host.laying) {
+      const kept = this.layings.get(host.name) ?? [];
+      this.layings.set(host.name, kept);
+      kept.push({ atMs, again, ready, note: sent.ok ? host.laying(ready) : { laid: false, says: 'the laying broke off: ' + JSON.stringify(sent.error) } });
+      if (kept.length > LAYINGS_KEPT) kept.shift();
+    }
+    return sent;
+  }
+
+  private layHits(frame: F, step: SurfaceHitEncodeStep, again: boolean): Answer<void> {
+    for (const { host, ready } of this.active) if (!again && ready && host.prepareSurfaceHits) {
       const sent = host.prepareSurfaceHits(frame, step);
       if (!sent.ok) return sent;
     }
@@ -146,6 +184,16 @@ export class Hosts<F> {
 
   expectedParts(bodies: readonly Sphere[] = []): readonly GpuVolumeShaderPart[] {
     return this.active.flatMap(({ host }) => host.expects && bodies.some(body => host.expects!(body)) ? host.volumeShaderParts?.() ?? [] : []);
+  }
+
+  showPart(part?: LightPart) { for (const { host } of this.active) host.showPart?.(part); }
+  openGround(): Promise<Answer<void>> | undefined {
+    for (const { host, ready } of this.active) if (ready && host.openGround) return host.openGround();
+    return undefined;
+  }
+  readGround(): Promise<Answer<GroundWords>> | undefined {
+    for (const { host, ready } of this.active) if (ready && host.readGround) return host.readGround();
+    return undefined;
   }
 
   prepare(frame: F) {
@@ -176,6 +224,7 @@ export class Hosts<F> {
   }
   submitted() { for (const { host, ready } of this.active) if (ready) host.submitted?.(); }
 
+  states(): Record<string, HostState> { return Object.fromEntries(this.active.flatMap(({ host }) => host.state ? [[host.name, { ...host.state(), layings: this.layings.get(host.name) ?? [] }]] : [])); }
   get reusable() { return this.active.every(part => part.host.reusable); }
   get waiting() { return this.active.some(part => part.host.waiting); }
   get making() { return this.active.some(part => part.host.making); }

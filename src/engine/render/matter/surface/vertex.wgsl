@@ -24,7 +24,6 @@ fn shellRiseM(page: u32, i: u32) -> f32 {
   return raised * select(pages[page].shell.y, pages[page].shell.x, foot);
 }
 
-// the bare facets of a quarter that a finer page stands on; a page drawn from its shell leaves the quarter out along each ray; one covered whole is left out too, or lies under the finer ones where they have no texels
 fn leftOut(page: u32, facet: u32) -> bool {
   let gone = (pages[page].edges >> COVERED_AT) & 15u;
   if (gone == 15u) { return pages[page].relief != 0u; }

@@ -17,6 +17,7 @@
     "validate:wgsl": "node tools/checks/wgsl/validate.mjs",
     "bindings": "node tools/checks/bindings/record.mjs .",
     "chrome:wgsl": "node tools/checks/wgsl/chrome.mjs",
+    "chip:apart": "node tools/checks/wgsl/apart-chip.mjs --chip",
     "test:unit": "vitest run tests/unit tools/ --exclude 'tools/studies/objects/**'",
     "test:parity": "playwright test",
     "generate:instruments": "node tools/build/instruments/generate.mjs"

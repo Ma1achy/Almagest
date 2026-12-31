@@ -3,7 +3,7 @@ import { nextTurn } from '../../core/workers/turn';
 import { BARRIER_GRID, barrierRows } from '../../makers/life/biospheres/habitat/barriers';
 import { atPlace } from '../../engine/run/fields/addressed';
 import { lifeWorldOf } from '../../kinds/land/planet/living/life-of-body';
-import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
+import { planetOf } from '../deep-field/dated-surface';
 import { conditionsDoor, measuredWorldLife, type WorldLife } from '../../makers/life/biospheres';
 import type { ConditionsFault } from '../../makers/life/biospheres/habitat/conditions';
 import { burialWindows, type BurialWindow } from '../../makers/life/biospheres/habitat/fuels';
@@ -23,7 +23,8 @@ export async function datedHabitat(take: Take, asked: PlaceAsked, how: Common, e
   if (!body || body.kind === 'star' || ageGyr === null || !system || phase === 'gone' || phase === 'not yet') {
     return failed({ kind: 'nothing-there', address: asked.address, what: 'a world at this date' });
   }
-  const planet = livingPlanet(system.system, body);
+  const planet = planetOf(system.system, body, asked.moment);
+  if (!planet) return failed({ kind: 'part-not-in-yet', what: 'the inside or past of this world' });
   if (planet.giant || planet.pressure <= 0) {
     return failed({ kind: 'part-not-in-yet', what: planet.giant ? 'life in giant atmospheres' : 'life without air' });
   }

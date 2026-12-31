@@ -1,4 +1,5 @@
 // node tools/cli/twin/opening.mjs [seconds]: opens the page in node and tells which of its tasks hold the thread, which frames send much to the chip and which answers copy much
+import { usedMs as cpuMs } from './processor.mjs';
 import { Session } from 'node:inspector/promises';
 import { serialize } from 'node:v8';
 import { pathToFileURL } from 'node:url';
@@ -14,7 +15,6 @@ const GALAXY_BYTES = 20e6, LONGEST_MS = 300_000;
 const CALM_SUM_MS = 4.3;
 
 const COMMON = new Set(['frame', 'tick', 'tick2', 'tick3', 'task', 'turn', 'run', 'attempt', 'runMicrotasks', 'runNextTicks', 'processImmediate', 'processTimers', 'listOnTimeout', 'showFrame', 'draw', 'render', 'prepare', '(garbage collector)']);
-const cpuMs = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
 function sumMs() {
   let sum = 0;
   const from = performance.now();

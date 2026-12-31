@@ -13,14 +13,14 @@ it('reclaims retired meshes before staging the 59 MB body and keeps its parent t
     return { level: 1, errorM: 1, needs: [key], mesh: key, corners: 3 };
   };
   // source: things-drawn bench at 45 m and skin.test.ts measured coarse size.
-  const parent = add('parent', 20520);
+  const parent = { ...add('parent', 20520), level: 0 };
   scene.forms.push({ program: 0, slot: 0, levels: [add('left', 40 << 20), parent] });
   expect(store.update(scene, () => 0, 1)).toBeUndefined();
   scene.meshes.delete('left');
   scene.forms[0] = { program: 0, slot: 0, levels: [add('close', 59 << 20), parent] };
   for (let frame = 2; frame <= 5; frame++) {
     expect(store.update(scene, () => 0, frame)).toBeUndefined();
-    const levels = store.forms(scene).archetypes[0]!.lods;
+    const levels = store.forms(scene, 0).archetypes[0]!.lods;
     expect(levels[1]!.resident).toBe(true);
     expect(levels[0]!.resident).toBe(frame === 5);
   }

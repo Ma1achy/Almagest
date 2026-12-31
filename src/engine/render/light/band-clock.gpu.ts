@@ -25,11 +25,15 @@ export class Pace {
 }
 
 export const PARTS = 16;
-export interface Round { readonly rowPx: number; readonly columnPx: number; readonly reachPx: number }
+export interface Round { readonly rowPx: number; readonly columnPx: number; readonly reachPx: number; readonly core?: { readonly reachPx: number; readonly times: number } }
 export type CellWork = (band: number, part: number) => number;
 export const workOn = (bodies: readonly Round[], widthPx: number, bandPx: number): CellWork => {
   const wide = widthPx / PARTS, half = Math.hypot(wide, bandPx) / 2;
-  return (band, part) => bodies.reduce((most, { rowPx, columnPx, reachPx }) => Math.max(most, Math.min(1, (reachPx + half - Math.hypot((band + .5) * bandPx - rowPx, (part + .5) * wide - columnPx)) / (2 * half))), EMPTY);
+  const share = (reachPx: number, offPx: number) => Math.min(1, (reachPx + half - offPx) / (2 * half));
+  return (band, part) => bodies.reduce((most, { rowPx, columnPx, reachPx, core }) => {
+    const offPx = Math.hypot((band + .5) * bandPx - rowPx, (part + .5) * wide - columnPx);
+    return Math.max(most, share(reachPx, offPx), core ? core.times * share(core.reachPx, offPx) : 0);
+  }, EMPTY);
 };
 
 export interface Piece { readonly band: number; readonly bands: number; readonly part: number; readonly parts: number; readonly work: number }

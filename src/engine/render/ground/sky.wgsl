@@ -23,95 +23,110 @@ fn pageAltitudeM(page: u32, uv: vec2f) -> f32 {
 }
 
 // source: Bavoil and Sainz 2008, the sky a slope sees by the highest ground in eight directions, sines squared for a matte surface;
-// Losasso and Hoppe 2004, twice as far is read from a page twice as wide
+// Losasso and Hoppe 2004, farther ground is read as much wider. How wide goes by the pixel and the way alone, never by the page that happens to stand, so the light is the same on both sides of any edge
 const SKY_STEPS = 14u;
-const SKY_WIDER = 24.0;
+const SKY_FIRST = 1.5;
+const SKY_NEXT = 1.8;
+const SKY_NARROWS = 13.0;
+// source: texels.ts, two texels of the widest ground that an eye at rest is given
+const SKY_PX = 2.0 * TEXEL_PX;
 // source: OURS, suns whose light is followed back from the ground around, one byte each
 const RETURN_SUNS = 4u;
+// source: OURS, a strip that sends back less than a hundredth of what the shade of a low hill gets
+const LEAST_SHARE = 0.0001;
 struct SkySeen { open: f32, returned: vec4f }
 
-fn slopeAt(page: u32, uv: vec2f, wide: f32) -> vec3f {
-  let at = clamp(uv, vec2f(0.0), vec2f(RELIEF_CELLS - 1.0));
-  let hereM = pageAltitudeM(page, at);
-  let alongM = pageAltitudeM(page, at + vec2f(1.0, 0.0)) - hereM;
-  let downM = pageAltitudeM(page, at + vec2f(0.0, 1.0)) - hereM;
-  return normalize(vec3f(-(alongM * pagePlace.du + downM * pagePlace.dv) / wide, 1.0));
-}
-
-// source: four doubling steps, the horizon of Bavoil and Sainz 2008 toward one sun alone
-fn sunReaches(page: u32, uv: vec2f, wide: f32, sun: vec3f) -> f32 {
-  let along = vec2f(dot(pagePlace.du, sun.xy), dot(pagePlace.dv, sun.xy)) / wide;
-  let perM = length(along);
-  if (perM < 1e-20) { return 1.0; }
-  let baseM = pageAltitudeM(page, uv);
-  for (var texels = 2.0; texels < 32.0; texels *= 2.0) {
-    var there = page;
-    var at = uv + along * (texels / perM);
-    if (any(at < vec2f(0.0)) || any(at > vec2f(RELIEF_CELLS))) {
-      let beside = besidePage(page, at, vec2f(0.0));
-      if (beside.page == NO_ROW) { break; }
-      there = beside.page;
-      at = clamp(beside.uv, vec2f(0.0), vec2f(RELIEF_CELLS));
-    }
-    if (pageAltitudeM(there, at) - baseM > sun.z * texels / perM) { return 0.0; }
+// land as wide as asked: a page, the one above it, and how far the width lies between the two
+struct Land { page: u32, uv: vec2f, above: u32, uvAbove: vec2f, part: f32, scale: f32 }
+fn landUp(from_: Land, wideM: f32) -> Land {
+  var land = from_;
+  let level = max(0.0, log2(wideM / texelWideM(land.page)));
+  for (var k = 0u; k < u32(level) && (pages[land.page].edges >> 8u) != 0u; k++) {
+    land.uv = uvAbove(land.page, land.uv);
+    land.page = (pages[land.page].edges >> 8u) - 1u;
+    land.scale *= 0.5;
   }
-  return 1.0;
+  let up = pages[land.page].edges >> 8u;
+  land.above = max(up, 1u) - 1u;
+  land.uvAbove = uvAbove(land.page, land.uv);
+  land.part = select(0.0, clamp(log2(wideM / texelWideM(land.page)), 0.0, 1.0), up != 0u);
+  return land;
+}
+fn layerM(page: u32, uv: vec2f) -> f32 {
+  let there = besideLevel(page, uv);
+  return pageAltitudeM(there.page, clamp(there.uv, vec2f(0.0), vec2f(RELIEF_CELLS)));
+}
+fn landM(land: Land, awayM: vec2f) -> f32 {
+  let texels = land.scale * vec2f(dot(pagePlace.du, awayM), dot(pagePlace.dv, awayM));
+  let here = layerM(land.page, land.uv + texels);
+  if (land.part <= 0.0) { return here; }
+  return mix(here, layerM(land.above, land.uvAbove + 0.5 * texels), land.part);
 }
 
-fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u32) -> SkySeen {
+// source: four doubling steps, the horizon of Bavoil and Sainz 2008 toward one sun alone; one place stands for ground as wide as an eighth of the way round, which comes into the light bit by bit
+const SUN_COMES = 0.2;
+fn sunReaches(land: Land, at: vec2f, hereM: f32, wideM: f32, sun: vec3f) -> f32 {
+  let level = length(sun.xy);
+  if (level < 1e-6) { return 1.0; }
+  var clear = 1.0;
+  for (var k = 1.0; k < 16.0; k *= 2.0) {
+    let awayM = 2.0 * k * wideM;
+    clear = min(clear, 0.5 + (sun.z / level - (landM(land, at + sun.xy * (awayM / level)) - hereM) / awayM) * level / SUN_COMES);
+    if (clear <= 0.0) { return 0.0; }
+  }
+  return clear;
+}
+
+fn openSky(start: u32, normal: vec3f, suns: array<vec3f, RETURN_SUNS>, lamps: u32, pixelM: f32) -> SkySeen {
   var returned = vec4f(0.0);
-  let baseM = pageAltitudeM(start, pagePlace.uv);
-  let radiusM = pages[start].shell.w + baseM;
+  let leastM = max(SKY_PX * pixelM, texelWideM(start));
+  let first = landUp(Land(start, pagePlace.uv, 0u, vec2f(0.0), 0.0, 1.0), leastM);
+  let radiusM = pages[start].shell.w + pageAltitudeM(start, pagePlace.uv);
   var hidden = 0.0;
   for (var way = 0u; way < 8u; way++) {
     let angle = f32(way) * 0.78539816;
-    let step = vec2f(cos(angle), sin(angle));
-    let ground = acrossM(step);
-    var page = start;
-    var uv = pagePlace.uv;
-    var wide = 1.0;
+    let toward = vec2f(cos(angle), sin(angle));
+    var land = first;
+    let baseM = landM(first, vec2f(0.0));
     var highest = 0.0;
-    var seen = PageBeside(NO_ROW, uv, 1.0);
-    var reach = 1.5;
+    var awayM = SKY_FIRST * leastM;
     for (var k = 0u; k < SKY_STEPS; k++) {
-      var at = uv + step * reach;
-      var there = page;
-      var span = wide;
-      if (any(at < vec2f(0.0)) || any(at > vec2f(RELIEF_CELLS))) {
-        let beside = besidePage(page, at, vec2f(0.0));
-        if (beside.page == NO_ROW) { break; }
-        there = beside.page;
-        span = wide / beside.wider;
-        at = clamp(beside.uv, vec2f(0.0), vec2f(RELIEF_CELLS));
-      }
-      let across = ground * (reach * wide);
-      let rise = pageAltitudeM(there, at) - baseM - dot(across, across) / (2.0 * radiusM);
-      let height = dot(normalize(vec3f(across, rise)), normal);
+      let wideM = max(leastM, awayM / SKY_NARROWS);
+      land = landUp(land, wideM);
+      let at = toward * awayM;
+      let thereM = landM(land, at);
+      let height = dot(normalize(vec3f(at, thereM - baseM - awayM * awayM / (2.0 * radiusM))), normal);
       if (height > highest) {
+        // source: the same integral strip by strip, each new height hides the sky between it and the last and sends back what light falls on it
+        let share = (height * height - highest * highest) / 8.0;
         highest = height;
-        seen = PageBeside(there, at, span);
+        hidden += share;
+        if (share > LEAST_SHARE && lamps > 0u) {
+          let slope = normalize(vec3f(landM(land, at - vec2f(wideM, 0.0)) - landM(land, at + vec2f(wideM, 0.0)),
+            landM(land, at - vec2f(0.0, wideM)) - landM(land, at + vec2f(0.0, wideM)), 2.0 * wideM));
+          for (var star = 0u; star < lamps; star++) {
+            let faces = dot(slope, suns[star]);
+            if (faces > 0.0) { returned[star] += share * faces * sunReaches(land, at, thereM, wideM, suns[star]); }
+          }
+        }
       }
-      reach *= 1.8;
-      if (reach > SKY_WIDER) {
-        let above = pages[page].edges >> 8u;
-        if (above == 0u) { break; }
-        uv = uvAbove(page, uv);
-        page = above - 1u;
-        wide *= 2.0;
-        reach *= 0.5;
-      }
-    }
-    let share = highest * highest / 8.0;
-    hidden += share;
-    if (seen.page == NO_ROW || lamps == 0u) { continue; }
-    let slope = slopeAt(seen.page, seen.uv, seen.wider);
-    for (var star = 0u; star < lamps; star++) {
-      let sun = suns[star];
-      let faces = dot(slope, sun);
-      if (faces > 0.0) { returned[star] += share * faces * sunReaches(seen.page, seen.uv, seen.wider, sun); }
+      awayM *= SKY_NEXT;
     }
   }
   return SkySeen(1.0 - hidden, returned);
+}
+
+// source: four doubling steps along the ground of one page and those beside it, for ground that has no heights of its own to follow
+fn facetSun(page: u32, sun: vec3f) -> f32 {
+  let land = Land(page, pagePlace.uv, 0u, vec2f(0.0), 0.0, 1.0);
+  return step(0.5, sunReaches(land, vec2f(0.0), landM(land, vec2f(0.0)), texelWideM(page), sun));
+}
+
+// source: picture/within-pixel/places.ts lookAside, an eye that looks through another place of the pixel has its right and down leaning on its back by that place over the focal length
+fn wayThrough(v: View, atPx: vec2f) -> vec3f {
+  let aside = vec2f(dot(v.right, v.back), dot(v.down, v.back));
+  let across = atPx / v.focalPx + aside;
+  return normalize(across.x * (v.right - aside.x * v.back) + across.y * (v.down - aside.y * v.back) - v.back);
 }
 
 const SKY_KNOWN = 0x800000u;
@@ -130,8 +145,7 @@ const SKY_KNOWN = 0x800000u;
       let v = views[pages[page].frame];
       let first = pages[page].first + 3u * triangle;
       let eyeM = (apartToEye(first) + apartToEye(first + 1u) + apartToEye(first + 2u)) / 3.0;
-      let across = (vec2f(pixel) + 0.5 - 0.5 * vec2f(size)) / v.focalPx;
-      let offsetM = eyeM + shape.w * normalize(across.x * v.right + across.y * v.down - v.back);
+      let offsetM = eyeM + shape.w * wayThrough(v, vec2f(pixel) + 0.5 - 0.5 * vec2f(size));
       let nodes = facetNodes(page, triangle);
       let slopes = uvPerM(first, nodes);
       let centreM = vec3f(face.cell) * GROUND_CELL + face.restM;
@@ -141,6 +155,7 @@ const SKY_KNOWN = 0x800000u;
       pagePlace.met = true;
       let middle = (nodeUV(nodes.x) + nodeUV(nodes.y) + nodeUV(nodes.z)) / 3.0;
       pagePlace.uv = clamp(middle + vec2f(dot(slopes[0], level), dot(slopes[1], level)), vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
+      if (onGlobe(page)) { pagePlace.uv = uvOver(page, up); }
       standOver(page, up, face.altitudeM);
       let body = atmosphere(pages[page].body);
       var suns: array<vec3f, RETURN_SUNS>;
@@ -149,13 +164,13 @@ const SKY_KNOWN = 0x800000u;
         let sun = normalize(disc.xyz - centreM - offsetM);
         var reaches = f32(dot(sun, shape.xyz) > 0.0);
         if (reaches > 0.0 && pages[page].relief != 0u) { reaches = pageShadow(sun, page); }
-        else if (reaches > 0.0) { reaches = sunReaches(page, pagePlace.uv, 1.0, inBasis(pagePlace.basis, sun)); }
+        else if (reaches > 0.0) { reaches = facetSun(page, inBasis(pagePlace.basis, sun)); }
         if (reaches == 0.0) { known.x |= 1u << star; }
         if (star < RETURN_SUNS) { suns[star] = inBasis(pagePlace.basis, sun); }
       }
-      let sky = openSky(page, inBasis(pagePlace.basis, shape.xyz), suns, min(body.stars, RETURN_SUNS));
+      let sky = openSky(page, inBasis(pagePlace.basis, shape.xyz), suns, min(body.stars, RETURN_SUNS), length(offsetM) / v.focalPx);
       known.x |= SKY_KNOWN | (u32(round(255.0 * clamp(sky.open, 0.0, 1.0))) << 24u);
-      known.y = pack4x8unorm(sky.returned);
+      known.y = pack4x8unorm(sqrt(sky.returned));
     }
   }
   textureStore(groundSkyOut, pixel, vec4u(known, 0u, 0u));

@@ -8,12 +8,16 @@ import type { Answer } from '../../../universe/address/faces';
 import { SHORT_MS } from '../../../engine/run/jobs/priority';
 import type { Jobs, Plan, Reason } from '../../../engine/run/jobs/queue';
 import { work } from '../../../engine/run/jobs/index';
+import { noteFault } from '../../../core/workers/spawn';
+import { chipSheetOf, chipSheets } from './land/page/chip';
 import { GROUND_MAP } from '../../../engine/run/fields/near';
 import type { StandJob } from './stand-job';
 import type { Stand } from '../../../makers/land/planet-sites/standing';
 import type { PageJob, pageOf } from './land/page/work';
 import type { Land } from '../../../makers/land/planet-sites/land/ground/relief';
 import { inWorker } from '../../../makers/land/planet-sites/made';
+import type { ShoreJob } from './land/page/shore';
+import type { ShoreMap } from '../../../makers/land/waters/shore/solve';
 import type { LifeJob } from './living/jobs';
 import type { Planet } from '../../../makers/land/planet-sites/living/record';
 import type { Globe } from '../../../makers/land/planet-sites/living/globe';
@@ -40,7 +44,7 @@ function columnKey({ pages, planet, radiusM }: LifeAsk) {
   const { at, cells, finest, side, way } = pages!;
   return JSON.stringify([planet, radiusM, finest, side, way, cells.map(({ page, step }) => [page, step, at[page]])]);
 }
-const stageKey = ({ preview, ...job }: PageJob) => JSON.stringify([preview && ('h' in preview ? 'form' : 'season'), job]);
+const stageKey = ({ preview, chip, ...job }: PageJob) => JSON.stringify([preview && ('h' in preview ? 'form' : 'season'), job]);
 const fixed = (j: LifeAsk) => keyOf(j.planet, j.radiusM);
 
 // source: tools/perf/arrivals.test.ts, land/store.ts for geology, maps/ground.ts and living/clouds.ts
@@ -63,14 +67,16 @@ export const planetPlan = { id: 'planet', jobs: {
   relief: { sector, shared: 'preview', estimateMs: 12, openingMs, alone: regionOwner, remember: true, key: stageKey },
   deep: { estimateMs: 60000, keep: 'deep-1', openingMs, alone: regionOwner, remember: true, sector, sliceMs: () => SHORT_MS },
   // source: seed 1 A1, twin 3713 ms for the climate and globe.
-  globe: { estimateMs: 3700, key: fixed, keep: 'globe-1', remember: true },
-  weather: { estimateMs: 80, keep: 'weather-1', key: fixed, remember: true },
-  pages: { estimateMs: 250, keep: 'pages-1', remember: true, key: columnKey },
+  globe: { estimateMs: 3700, key: fixed, keep: 'globe-2', remember: true },
+  weather: { estimateMs: 80, keep: 'weather-2', key: fixed, remember: true },
+  pages: { estimateMs: 250, keep: 'pages-2', remember: true, key: columnKey },
   sea: { estimateMs: 75, keep: 'sea-1', alone: water, remember: true },
   lumps: { estimateMs: 1500, remember: true, keep: 'billows-1' },
   sheet: { estimateMs: 1500, keep: 'sheet-1', alone: water, remember: true },
   light: { estimateMs: 75, alone: water },
   river: { estimateMs: 1000 },
+  // source: seed 1 A3 in Node on a loaded Mac, 1.3 s for the ground of a square of 400 m and its waves.
+  shore: { estimateMs: 1300, keep: 'shore-1', alone: water, remember: true },
   ground: { estimateMs: 1000, keep: 'ground-1', openingMs, alone: regionOwner, remember: true },
   marks: { estimateMs: 1000, keep: 'marks-1', openingMs, alone: regionOwner, remember: true },
   stand: { estimateMs: 1000, openingMs, alone: regionOwner },
@@ -84,8 +90,13 @@ export function tellMap(jobs: Jobs, note: MapNote | null): void {
   if (note) jobs.know(GROUND_MAP, note.map, note);
 }
 
+export function holdClimate(planet: Planet, radiusM: number, { globe, weather }: Climate): void {
+  maps.set(globe, weather);
+  hold(keyOf(planet, radiusM), globe);
+}
+
 export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, reason: Reason, signal?: AbortSignal, errorPx?: () => number): Promise<Climate> {
-  const job = { planet, radiusM }, k = keyOf(planet, radiusM);
+  const job = { planet, radiusM };
   const ready = jobs.peek<Climate>(planetPlan, 'globe', job);
   const have = held(planet, radiusM);
   if (!ready && have) {
@@ -98,8 +109,8 @@ export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, rea
     return { globe: have, weather };
   }
   const made = ready ?? await jobs.request<Climate>(planetPlan, 'globe', job, reason, signal, errorPx);
-  maps.set(made.globe, made.weather);
-  if (reason === 'screen' || reason === 'standing' || reason === 'sheet') hold(k, made.globe);
+  if (reason === 'screen' || reason === 'standing' || reason === 'sheet') holdClimate(planet, radiusM, made);
+  else maps.set(made.globe, made.weather);
   return made;
 }
 
@@ -119,7 +130,17 @@ export function askLife<T>(jobs: Jobs, job: LifeAsk, reason: Reason, signal?: Ab
 
 export function groundPage(jobs: Jobs, job: PageJob, reason: Reason, signal?: AbortSignal, errorPx?: () => number) {
   if (job.district) return jobs.request<Answer<ReturnType<typeof pageOf>>>(planetPlan, 'district', job, reason, signal, errorPx);
+  const ask = chipSheetOf(job);
+  if (ask) return jobs.request<Awaited<ReturnType<typeof chipSheets.run>>>(chipSheets, 'sheet', ask, reason, signal, errorPx).then(async made => {
+    if (!made.ok) noteFault('A sheet of ground came from its maker and not from the chip.', made.error.why);
+    return succeeded(await jobs.request<ReturnType<typeof pageOf>>(planetPlan, 'relief', made.ok ? { ...job, chip: made.value.texels } : job, reason, signal, errorPx));
+  });
   return jobs.request<ReturnType<typeof pageOf>>(planetPlan, job.relief ? 'relief' : job.preview ? 'preview' : job.side ? 'patch' : inWorker(job.land) ? 'deep' : 'page', job, reason, signal, errorPx).then(succeeded);
+}
+
+export function askShore(jobs: Jobs, job: ShoreJob): Promise<ShoreMap> {
+  tellMap(jobs, mapNote(job.land, job.radiusM));
+  return jobs.request(planetPlan, 'shore', job, 'standing');
 }
 
 export function stands(job: StandJob): Promise<Stand[]> {

@@ -5,7 +5,9 @@ import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu'
 import { ChipStore } from '../memory/arena.gpu';
 import type { StoreBudget } from '../memory/types';
 import {
+  COMPACT_WORDS,
   compactUniformWords,
+  CULL_WORDS,
   cullUniformWords,
   decodeCrowdCounts,
   drawUniformWords,
@@ -15,6 +17,7 @@ import {
   type PackedHizLayout,
 } from './pack';
 import { compactCode, crowdDrawCode, cullCode, hizCode } from './shader-code';
+import { DrawnCopies } from './drawn-copies';
 import {
   INDIRECT_WORDS,
   PASS_BIT,
@@ -76,9 +79,9 @@ interface CrowdPipelines {
   readonly cullClear: GPUComputePipeline;
   readonly cullCells: GPUComputePipeline;
   readonly cullInstances: GPUComputePipeline;
+  readonly prefixBins: GPUComputePipeline;
   readonly prefixBuckets: GPUComputePipeline;
   readonly scatterInstances: GPUComputePipeline;
-  readonly sortSubBuckets: GPUComputePipeline;
   readonly draw: GPURenderPipeline;
 }
 
@@ -120,9 +123,9 @@ export async function openCrowdPipeline(
     computePipeline(device, 'Crowd clear', { label: 'Crowd clear', layout: cullLayout.pipeline, compute: { module: cullMod, entryPoint: 'cullClear' } }),
     computePipeline(device, 'Crowd cells', { label: 'Crowd cells', layout: cullLayout.pipeline, compute: { module: cullMod, entryPoint: 'cullCells' } }),
     computePipeline(device, 'Crowd instances', { label: 'Crowd instances', layout: cullLayout.pipeline, compute: { module: cullMod, entryPoint: 'cullInstances' } }),
+    computePipeline(device, 'Crowd bins', { label: 'Crowd bins', layout: compactLayout.pipeline, compute: { module: compactMod, entryPoint: 'prefixBins' } }),
     computePipeline(device, 'Crowd prefix', { label: 'Crowd prefix', layout: compactLayout.pipeline, compute: { module: compactMod, entryPoint: 'prefixBuckets' } }),
     computePipeline(device, 'Crowd scatter', { label: 'Crowd scatter', layout: compactLayout.pipeline, compute: { module: compactMod, entryPoint: 'scatterInstances' } }),
-    computePipeline(device, 'Crowd sort', { label: 'Crowd sort', layout: compactLayout.pipeline, compute: { module: compactMod, entryPoint: 'sortSubBuckets' } }),
     renderPipeline(device, 'Crowd indirect draw', {
       label: 'Crowd indirect draw',
       layout: drawLayout.pipeline,
@@ -147,7 +150,7 @@ export async function openCrowdPipeline(
     if (ownsStore) store.destroy();
     return failed({ kind: 'crowd-device', label: pipes.error.label, cause: pipes.error.message });
   }
-  const [hizSeed, hizReduce, cullClear, cullCells, cullInstances, prefixBuckets, scatterInstances, sortSubBuckets, draw] = pipes.value;
+  const [hizSeed, hizReduce, cullClear, cullCells, cullInstances, prefixBins, prefixBuckets, scatterInstances, draw] = pipes.value;
   const hasIndirectFirstInstance = device.features?.has('indirect-first-instance') ?? false;
   return succeeded(new CrowdPipeline(device, store, ownsStore, hasIndirectFirstInstance, {
     layouts: { hiz: hizLayout.group, cull: cullLayout.group, compact: compactLayout.group, draw: drawLayout.group },
@@ -156,9 +159,9 @@ export async function openCrowdPipeline(
     cullClear,
     cullCells,
     cullInstances,
+    prefixBins,
     prefixBuckets,
     scatterInstances,
-    sortSubBuckets,
     draw,
   }));
 }
@@ -188,8 +191,12 @@ export class CrowdPipeline {
   private written?: PackedCrowd['instances'];
   private copiedStats = false;
   private destroyed = false;
-  private lastPackedMeta: Pick<PackedCrowd, 'slices' | 'bufferBytes'> = { slices: [], bufferBytes: 0 };
+  private lastPackedMeta: Pick<PackedCrowd, 'slices' | 'bufferBytes' | 'bucketArchetype' | 'bucketLod'> = { slices: [], bufferBytes: 0, bucketArchetype: new Uint32Array(), bucketLod: new Uint32Array() };
   latestCounts?: CrowdCounts;
+  encoded = 0;
+  onCounts?: (turn: number, counts: CrowdCounts) => void;
+  private copiedTurn = 0;
+  readonly drawnCopies = new DrawnCopies();
 
   constructor(
     private readonly device: GPUDevice,
@@ -234,7 +241,7 @@ export class CrowdPipeline {
     const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     const uniform = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
     this.hizLayout = depthInput ? hizPyramidLayout(depthInput.width, depthInput.height) : hizPyramidLayout(0, 0);
-    this.lastPackedMeta = { slices: packed.slices, bufferBytes: packed.bufferBytes };
+    this.lastPackedMeta = { slices: packed.slices, bufferBytes: packed.bufferBytes, bucketArchetype: packed.bucketArchetype, bucketLod: packed.bucketLod };
 
     const sliceCount = Math.max(1, packed.slices.length);
     const hizSlots = Math.max(1, this.hizLayout.levels);
@@ -272,21 +279,14 @@ export class CrowdPipeline {
       this.scratchBuf = sc.buffer; cullDirty ||= sc.changed; compactDirty ||= sc.changed;
       const ct = this.ensureBuffer(this.countersBuf, packed.counterWords * 4, storage | GPUBufferUsage.COPY_SRC, 'Crowd counters');
       this.countersBuf = ct.buffer; cullDirty ||= ct.changed; compactDirty ||= ct.changed; drawDirty ||= ct.changed;
-      const ind = this.ensureBuffer(this.indirectBuf, packed.indirectWords * 4, storage | GPUBufferUsage.INDIRECT, 'Crowd indirect args');
+      const ind = this.ensureBuffer(this.indirectBuf, packed.indirectWords * 4, storage | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC, 'Crowd indirect args');
       this.indirectBuf = ind.buffer; compactDirty ||= ind.changed;
       const vis = this.ensureBuffer(this.visibleBuf, packed.visibleWords * 4, storage, 'Crowd visible instances');
       this.visibleBuf = vis.buffer; compactDirty ||= vis.changed; drawDirty ||= vis.changed;
 
-      if (!this.readbackBuf) {
-        this.readbackBuf = this.device.createBuffer({
-          label: 'Crowd stats readback',
-          size: STATS_WORDS * 4,
-          usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-        });
-      }
+      if (!this.mapping) this.readbackBuf = this.ensureBuffer(this.readbackBuf, (STATS_WORDS + packed.indirectWords) * 4, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ, 'Crowd stats readback').buffer;
 
       const slices = packed.slices.length > 0 ? packed.slices : [{ firstInstance: 0, instanceCount: 0, workgroups: 0 }];
-      const doSort = (packed.flags & PASS_BIT.sort) !== 0;
 
       const hizTable = new Uint32Array(hizSlots * UNIFORM_STRIDE_WORDS);
       if (this.hizLayout.levels > 0) {
@@ -321,7 +321,7 @@ export class CrowdPipeline {
       for (let i = 0; i < slices.length; i++) {
         const slice = slices[i]!;
         cullTable.set(cullUniformWords(packed, slice.firstInstance, slice.instanceCount, this.hizLayout), i * UNIFORM_STRIDE_WORDS);
-        compactTable.set(compactUniformWords(packed, slice.firstInstance, slice.instanceCount, doSort, this.hasIndirectFirstInstance), i * UNIFORM_STRIDE_WORDS);
+        compactTable.set(compactUniformWords(packed, slice.firstInstance, slice.instanceCount, this.hasIndirectFirstInstance), i * UNIFORM_STRIDE_WORDS);
       }
 
       this.device.queue.writeBuffer(this.hizUniform, 0, hizTable);
@@ -345,12 +345,12 @@ export class CrowdPipeline {
         this.cullGroup = makeGroup(this.device, this.pipes.layouts.cull, [
           this.cullUniform, this.viewsBuf, this.cellsBuf, this.instancesBuf,
           this.lodsBuf, this.hizBuf, this.scratchBuf, this.countersBuf,
-        ], 96);
+        ], 4 * CULL_WORDS);
       }
       if (compactDirty || !this.compactGroup) {
         this.compactGroup = makeGroup(this.device, this.pipes.layouts.compact, [
           this.compactUniform, this.lodsBuf, this.scratchBuf, this.countersBuf, this.indirectBuf, this.visibleBuf,
-        ], 48);
+        ], 4 * COMPACT_WORDS);
       }
       if (drawDirty || !this.drawGroup) {
         this.drawGroup = makeGroup(this.device, this.pipes.layouts.draw, [
@@ -364,6 +364,7 @@ export class CrowdPipeline {
     if (!this.cullGroup || !this.compactGroup) {
       return failed({ kind: 'invalid-crowd', says: 'Call prepare() before encodeCompute().' });
     }
+    this.encoded++;
     return attempt(() => {
       if ((packed.flags & PASS_BIT.occlusion) !== 0 && this.hizLayout.levels > 0 && this.hizGroup) {
         const hizPass = encoder.beginComputePass({ label: 'Crowd Hi-Z' });
@@ -398,9 +399,10 @@ export class CrowdPipeline {
       }
       cullPass.end();
 
-      const doSort = (packed.flags & PASS_BIT.sort) !== 0;
-      const cmpPass = encoder.beginComputePass({ label: 'Crowd compact and sort' });
+      const cmpPass = encoder.beginComputePass({ label: 'Crowd compact' });
       cmpPass.setBindGroup(0, this.compactGroup!, [0]);
+      cmpPass.setPipeline(this.pipes.prefixBins);
+      cmpPass.dispatchWorkgroups(Math.ceil(packed.bucketCount / 64), 1, 1);
       cmpPass.setPipeline(this.pipes.prefixBuckets);
       cmpPass.dispatchWorkgroups(1, 1, 1);
       cmpPass.setPipeline(this.pipes.scatterInstances);
@@ -410,16 +412,13 @@ export class CrowdPipeline {
         cmpPass.setBindGroup(0, this.compactGroup!, [i * UNIFORM_STRIDE_BYTES]);
         cmpPass.dispatchWorkgroups(slice.workgroups, 1, 1);
       }
-      if (doSort) {
-        cmpPass.setBindGroup(0, this.compactGroup!, [0]);
-        cmpPass.setPipeline(this.pipes.sortSubBuckets);
-        cmpPass.dispatchWorkgroups(Math.ceil((packed.bucketCount * packed.sortBins) / 64), 1, 1);
-      }
       cmpPass.end();
 
       if (!this.mapping && this.readbackBuf && this.countersBuf) {
         encoder.copyBufferToBuffer(this.countersBuf, 0, this.readbackBuf, 0, STATS_WORDS * 4);
+        encoder.copyBufferToBuffer(this.indirectBuf!, 0, this.readbackBuf, STATS_WORDS * 4, packed.indirectWords * 4);
         this.copiedStats = true;
+        this.copiedTurn = this.encoded;
       }
     }, deviceFault('CrowdPipeline.encodeCompute'));
   }
@@ -473,11 +472,13 @@ export class CrowdPipeline {
     this.copiedStats = false;
     this.mapping = true;
     const buf = this.readbackBuf;
-    const meta = this.lastPackedMeta;
+    const meta = this.lastPackedMeta, turn = this.copiedTurn;
     heard(buf.mapAsync(GPUMapMode.READ).then(() => {
       if (this.destroyed) return;
       const words = new Uint32Array(buf.getMappedRange());
       this.latestCounts = decodeCrowdCounts(words, meta);
+      this.onCounts?.(turn, this.latestCounts);
+      this.drawnCopies.read(words.subarray(STATS_WORDS), meta);
       buf.unmap();
     }).finally(() => {
       this.mapping = false;

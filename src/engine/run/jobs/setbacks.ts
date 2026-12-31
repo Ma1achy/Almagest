@@ -39,7 +39,7 @@ export class Setbacks {
   over(key: string) { if (this.all.delete(key)) this.schedule(); }
   clear() { this.all.clear(); this.deadline.cancel(); }
 
-  get retries() { return [...this.all].map(([key, { why, tries }]) => ({ key, why, tries })); }
+  get retries() { const now = this.nowMs(); return [...this.all].map(([key, { why, tries, dueMs }]) => ({ key, why, tries, againMs: Math.max(0, dueMs - now) })); }
 
   get told() { return [...this.all].filter(([, { tries }]) => tries >= TOLD).map(([key, { why, tries }]) => `${key.split(/[[{]/, 1)[0]}: ${why.split('\n', 1)[0]} (${tries} times, tried again)`); }
 }

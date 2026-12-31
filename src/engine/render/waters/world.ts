@@ -1,5 +1,6 @@
 import type { Frame } from '../../../core/physics/frames/coordinates';
 import { seaCore } from '../../../makers/land/sea/core';
+import { octaveTiles } from '../../../makers/land/sea/octaves';
 import { lacePyramid } from '../../../makers/land/sea/lace';
 import { attempt, succeeded } from '../../../core/result';
 import type { WaterLightAt } from '../../../makers/land/waters/light/incident';
@@ -11,31 +12,45 @@ import type { Moment } from '../../../universe/time/clock';
 import { answerWords } from '../../simulate/settlements/face-fault';
 import type { OpenWorld, WorldHost } from '../level/open-world';
 import type { Cell, Extent, WorldLevel } from '../level/world';
-import type { GroundSamples } from '../matter/gives';
+import { BoundedMap } from '../../../core/memory/cache';
+import type { TileAt } from '../../../universe/address/place-key';
 import { drawWaterTile, enteringLightNmgy, waterView } from './surface/mesh';
-import { cornerWaves, pageWaves, waterFaces, wavesOn, type KnownWaves, type PageWaves } from './record';
+import { tileWaves, waterFaces, type BubbleRows, type CornerWaves } from './record';
 import { openSidesOf } from './hems';
-import { waterTile, type WaterTile } from './tile';
+import { LACE_KEY, wavesKey } from './part';
+import { Shores } from './shores';
+import { washed } from './wash';
+import type { ShoreMap } from '../../../makers/land/waters/shore/solve';
+import { seaCorner, waterTile, type Bed, type WaterTile } from './tile';
 import { lowerWater, type DrawTile, type WaterUnderlay } from './underlay';
 
 interface SurfaceReading {
   readonly water: Waters;
-  readonly moment: Moment;
   readonly lightAt?: WaterLightAt;
-  readonly tiles: WeakMap<GroundSamples, Answer<WaterTile>>;
-  readonly waves: WeakMap<GroundSamples, Answer<PageWaves>>;
-  readonly anchors: WeakMap<GroundSamples, Answer<PageWaves[]>>;
-  readonly known: KnownWaves;
+  readonly tiles: WeakMap<Bed, Answer<WaterTile>>;
+  readonly waves: WeakMap<Bed, { readonly tile: WaterTile; readonly corners: CornerWaves[]; readonly shore?: ShoreMap }>;
 }
 
 
 interface GroundCell extends Cell {
   readonly patch?: Extent;
+  readonly tile?: TileAt;
+  readonly radiusM?: number;
   readonly frame?: Frame;
 }
+
+// source: OURS, twice the pieces of ground that a picture asks for at most
+const PLACES = 4096;
+// source: OURS, some 50 ms of a picture; the rest comes in the next ones, coarse before fine, and the coarser stand for them
+const MADE_AT_ONCE = 48;
+// source: OURS, waves begin to feel a shore enough to be seen some four of their heights deep
+const SURF_DEPTHS = 4, SHORE_CELL_M = 200;
+// source: OURS, a wash is a few centimetres of water, seen from no farther
+const WASH_M = 400;
 interface WaterCell extends DrawTile {
-  readonly waves?: PageWaves;
-  readonly anchors?: PageWaves[];
+  readonly waves: SurfaceReading['waves'];
+  readonly waters: Waters;
+  readonly lightAt?: WaterLightAt;
   readonly pictureKey: string;
   readonly size: Extent;
 }
@@ -46,11 +61,15 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
   const waters = face.value;
   const selected: WaterCell[] = [];
   const faults = new Set<string>();
+  const places = new BoundedMap<string, Bed>(PLACES);
+  let made = 0, waiting = 0;
   let active: ReturnType<typeof waterView>;
   let pictured = false;
   let inLight = false;
+  const held = new Map<string, { readonly named: string; readonly revision: number; readonly data: Float32Array }>();
   let laceMap: Answer<Float32Array> | undefined;
   let nearFoam = false;
+  const shores = new Shores(() => host.wake());
   const readings = (lit: boolean) => new Readings<SurfaceReading>({ face: 'waters', lasts: DAYLIGHT_LASTS, wake: () => host.wake(),
     async read(asked, watch) {
       watch(waters);
@@ -58,7 +77,7 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       if (!water.ok) return water;
       const light = lit ? await lightAt(asked) : undefined;
       if (light && !light.ok) return light;
-      return succeeded({ water: water.value, moment: asked.moment, lightAt: light?.value, tiles: new WeakMap(), waves: new WeakMap(), anchors: new WeakMap(), known: new Map() });
+      return succeeded({ water: water.value, lightAt: light?.value, tiles: new WeakMap(), waves: new WeakMap() });
     } });
   const lit = readings(true), plain = readings(false);
   let now: Moment = 0n;
@@ -66,8 +85,11 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
   const level: WorldLevel<WaterCell, GroundCell> = {
     steady: true,
     *here(parent, eye) {
-      const page = parent.picturePage?.(), key = parent.pictureKey;
-      if (!page || !key || !parent.patch || !parent.frame) return;
+      const { tile, radiusM, pictureKey: key } = parent;
+      if (!key || !parent.patch || !parent.frame) return;
+      const page: Bed | undefined = parent.picturePage?.() ?? (tile && radiusM ? places.getOrMake(key, () => ({ tile, radiusM,
+        ...tile.level && { above: { face: tile.face, level: tile.level - 1, i: tile.i >> 1, j: tile.j >> 1 } } })) : undefined);
+      if (!page) return;
       const place = placeParts(key);
       if (!place.ok || !place.value.body) return;
       const { galaxy, star, body } = place.value;
@@ -81,32 +103,14 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       const visit = reading.value;
       let surface = visit.tiles.get(page);
       if (!surface) {
+        if (made >= MADE_AT_ONCE) { waiting++; return; }
+        made++;
         surface = waterTile(page, visit.water, visit.lightAt);
         visit.tiles.set(page, surface);
       }
       if (!surface.ok) { faults.add(key + ' ' + answerWords(surface.error)); return; }
-      let waves: PageWaves | undefined;
-      let anchors: PageWaves[] | undefined;
-      if (pictured) {
-        let found = visit.waves.get(page);
-        if (!found) {
-          found = pageWaves(visit.water, visit.moment, surface.value);
-          visit.waves.set(page, found);
-        }
-        if (!found.ok) { faults.add(key + ' ' + answerWords(found.error)); return; }
-        waves = found.value;
-        if (inLight && parent.patch.distanceM - parent.patch.radiusM < waves.longestM * eye.focalPx) {
-          let local = visit.anchors.get(page);
-          if (!local) {
-            local = cornerWaves(visit.water, surface.value, waves, visit.known);
-            visit.anchors.set(page, local);
-          }
-          if (!local.ok) { faults.add(key + ' ' + answerWords(local.error)); return; }
-          anchors = local.value;
-        }
-      }
       yield { address: placeKey({ ...place.value, thing: 'water' }), pictureKey: key, body: address,
-        frame: parent.frame, page, tile: surface.value, waves, anchors, size: parent.patch };
+        frame: parent.frame, page, tile: surface.value, waves: visit.waves, waters: visit.water, lightAt: visit.lightAt, size: parent.patch };
     },
     size: ({ size }) => size,
     children: () => [],
@@ -128,6 +132,8 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
     begin(request) {
       inLight = !!request.pictureBands;
       nearFoam = false;
+      made = waiting = 0;
+      shores.begin();
       active = waterView(request.debug.system);
       pictured = !request.debug.system || request.debug.system === 'bare' || !!request.pictureBands;
       now = request.time;
@@ -136,39 +142,61 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
       faults.clear();
     },
     levels: (): Readonly<Record<string, WorldLevel<Cell>>> => active || pictured ? { waters: level } : {},
-    get late() { return [...lit.late, ...plain.late]; },
-    get faults() { return [...faults]; },
+    get late() { return [...lit.late, ...plain.late, ...Array.from({ length: waiting }, (_, i) => 'water ' + (i + 1)), ...Array.from({ length: shores.asking }, (_, i) => 'shore ' + (i + 1))]; },
+    get faults() { return [...faults, ...shores.faults]; },
     drawPicture(out) {
+      if (waiting) host.wake();
       if (!pictured || !selected.length) return;
-      if (nearFoam && laceMap?.ok) out.volumes.hold({ key: 'waters/lace', revision: 1, data: laceMap.value });
+      if (nearFoam && laceMap?.ok) out.volumes.hold({ key: LACE_KEY, revision: 1, data: laceMap.value });
       const under = lowerWater(selected, underlay);
-      const previous = out.by, run = new Map<PageWaves, PageWaves>(), tables = new Map<PageWaves['rows'], number>(), bubbled = new Map<string, number>();
-      const on = (waves: PageWaves) => {
-        const moved = run.get(waves) ?? wavesOn(waves, now);
-        run.set(waves, moved);
-        return moved;
-      };
-      const tableOf = ({ rows }: PageWaves) => {
-        const at = tables.get(rows) ?? out.waveTable(rows);
-        tables.set(rows, at);
+      const previous = out.by, tables = new Map<CornerWaves, number>(), bubbled = new Map<string, number>();
+      const tableOf = (corner: CornerWaves) => {
+        const at = tables.get(corner) ?? out.waveTable(corner.rows);
+        tables.set(corner, at);
         return at;
       };
-      const bubblesOf = ({ bubbles }: PageWaves) => {
+      const bubblesOf = (bubbles: BubbleRows) => {
         const colours = bubbles[1] + '/' + bubbles.at(-1), at = bubbled.get(colours) ?? out.waveTable(bubbles);
         bubbled.set(colours, at);
         return at;
       };
       const nameOf = (body: string, tile: { face: number; level: number; i: number; j: number }) => [body, tile.face, tile.level, tile.i, tile.j].join('/');
-      const drawn = new Set(selected.map(({ body, page }) => nameOf(body, page.tile)));
-      selected.forEach(({ address, body, page, frame, tile, waves: read, anchors }, slot) => {
+      // source: OURS, a tile with finer ones over it does not meet its neighbour corner for corner
+      const drawn = new Set(selected.filter((_, slot) => !under.covered[slot]).map(({ body, page }) => nameOf(body, page.tile)));
+      const running = new Map<number, { readonly tile: WaterTile; octaves: number }>();
+      selected.forEach(({ address, body, page, frame, tile: still, waves, waters, lightAt, size }, slot) => {
         // source: OURS, the four quarters of a tile that finer ones hide
-        if (!read || under.covered[slot] === 15) return;
+        if (under.covered[slot] === 15) return;
         out.by = address;
-        const waves = on(read), space = out.space(frame), table = tableOf(waves);
-        waterFaces(tile, under.mesh(slot, tile.pointsM), waves, table, bubblesOf(waves), (a, b, c) => {
+        const space = out.space(frame);
+        if (still.corners.some(({ clearanceM, reading }) => Math.abs(clearanceM) < Math.max(SURF_DEPTHS * reading.wave.significantHeightM, SURF_DEPTHS / 2))) shores.want(space, body, page.tile, page.radiusM, size.distanceM - size.radiusM, waters);
+        const shore = size.distanceM - size.radiusM < WASH_M ? shores.standing(body, page.tile, page.radiusM, map => seaCorner(map.seaward, SHORE_CELL_M, waters, lightAt)) : undefined;
+        const kept = waves.get(page), tile = kept?.shore === shore?.map ? kept?.tile ?? still : shore ? washed(still, shore.map, shore.sea) : still;
+        const corners = kept?.tile === tile ? kept.corners : tileWaves(page, tile);
+        waves.set(page, { tile, corners, shore: shore?.map });
+        if (!corners.length) return;
+        const wet = running.get(space) ?? { tile, octaves: 0 };
+        running.set(space, wet);
+        for (const { octaves } of corners) wet.octaves |= octaves;
+        const placed = corners.map(corner => ({ table: tableOf(corner), bubbles: bubblesOf(corner.bubbles) }));
+        waterFaces(tile, under.mesh(slot, tile.pointsM), corners, placed, now, (a, b, c) => {
           for (const { pointM, words } of [a, b, c]) out.waterVertex(space, pointM, words);
-        }, anchors?.map(on).map(local => ({ waves: local, table: tableOf(local) })), openSidesOf(page.tile, name => drawn.has(nameOf(body, name))));
+        }, openSidesOf(page.tile, name => drawn.has(nameOf(body, name))));
       });
+      const [first] = running.values();
+      if (first) shores.lay(out, now, first.tile.corners[0]!.reading.wave.windSea.shape.state.gravityMS2, 1);
+      for (const [space, { tile, octaves }] of running) {
+        const { gravityMS2, liquid } = tile.corners[0]!.reading.wave.windSea.shape.state, key = wavesKey(space);
+        const named = [gravityMS2, liquid.id, octaves, now].join('/'), before = held.get(key);
+        if (before?.named !== named) {
+          const tiles = attempt(() => octaveTiles({ gravityMS2, tensionM3S2: liquid.tensionOverDensityM3S2 }, octaves, now),
+            (why): AnswerFault => ({ kind: 'not-loaded', face: 'waters', why: String(why) }));
+          if (!tiles.ok) { faults.add(answerWords(tiles.error)); continue; }
+          held.set(key, { named, revision: (before?.revision ?? 0) + 1, data: tiles.value.rows });
+        }
+        const { revision, data } = held.get(key)!;
+        out.volumes.hold({ key, revision, data });
+      }
       out.by = previous;
     },
     drawView(out, view) {

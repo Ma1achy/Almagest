@@ -6,7 +6,9 @@ import { surfaceOf } from '../../session/star-systems/scene';
 import { world, sheet, matter, DRY, listOf } from '../../makers/land/planet-sites/land/ground/relief';
 import { steep } from '../../kinds/land/planet/land/page/index';
 import { globe } from '../../makers/land/planet-sites/living/globe';
-import { globeOf, growing, hold, keyOf, livingMatter, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { globeOf, hold, keyOf, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { growing } from '../../makers/land/planet-sites/living/ground/growing';
+import { livingMatter } from '../../makers/land/planet-sites/living/ground/soils';
 import { TREES } from '../../makers/life/flora/trees/all';
 import { grow } from '../../makers/life/flora/growth/grow';
 import { openCatalogue, NOW } from '../../universe/catalogue/index';
@@ -54,7 +56,7 @@ const bodyOf = (s: StarSystem, id: string): Body => s.bodies.find(b => b.id.toLo
 function ground(words: string[], inputs: Changes) {
   const [seed, id, face, level, x, y] = words;
   const system = systemFor(seed, inputs), body = bodyOf(system, id ?? usage('Use ground:SEED/BODY/FACE/LEVEL/X/Y'));
-  const surface = surfaceOf(system, body);
+  const surface = surfaceOf(system, body, 0n);
   if (!surface.land) usage('This body has no ground. Choose a rocky or icy one');
   const land = { ...surface.land, ...inputs.gravity !== undefined && { gravity: inputs.gravity }, ...inputs.oldestGyr !== undefined && { oldestGyr: inputs.oldestGyr } };
   if (land.planet) land.planet = { ...land.planet, ...Object.fromEntries(['water', 'warmth', 'pressure'].flatMap(k => inputs[k] !== undefined ? [[k, inputs[k]]] : [])) };
@@ -125,7 +127,7 @@ export function make(address: string, change?: string) {
       const system = systemFor(words[0], inputs);
       if (words[1]) {
         const body = bodyOf(system, words[1]);
-        tape?.step('body ' + body.id, { seed: system.spec.seed }, { body, ...surfaceOf(system, body) });
+        tape?.step('body ' + body.id, { seed: system.spec.seed }, { body, ...surfaceOf(system, body, 0n) });
         return body;
       }
       return system;
@@ -211,7 +213,7 @@ async function compared(a: Step[], b: Step[]) {
 async function why(address: string, species: string | undefined, change?: string) {
   const [kind, tail = ''] = address.split(':'), [seed, id, face, level, x, y] = tail.split('/');
   if (kind !== 'ground' || y === undefined) usage('Use gen why ground:SEED/BODY/FACE/LEVEL/X/Y [SPECIES]');
-  const { inputs } = changesOf(change), system = systemFor(seed, inputs), surface = surfaceOf(system, bodyOf(system, id!));
+  const { inputs } = changesOf(change), system = systemFor(seed, inputs), surface = surfaceOf(system, bodyOf(system, id!), 0n);
   const planet = surface.land?.planet ?? usage('Nothing grows here: a dry world or a ball of gas. Choose a wet one');
   const [{ growthOf }, { whyAt }] = await Promise.all([import('../../makers/life/flora/sites/grown'), import('../../makers/life/flora/sites/why.dev')]);
   const radiusM = surface.radiusM, growth = growthOf({ planet, radiusM, globe: globeOf(planet, radiusM) });

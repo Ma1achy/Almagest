@@ -1,6 +1,6 @@
 import { byName, childOf, draw } from '../../../../core/random/chain';
 import type { Here } from '../../../land/planet-sites/living/ground/causes';
-import type { Planet } from '../../../land/planet-sites/living/record';
+import type { PlanetSort } from '../../../land/planet-sites/living/record';
 import { levelAt } from '../../../land/planet-sites/living/globe';
 import { clamp, mix, noise, sat, smooth } from '../../../land/terrain/noise';
 import { leafColour } from '../../../../core/physics/light/colour/pigment';
@@ -39,12 +39,12 @@ export interface LandKey { name: LandName; seed: number; home: Home; still?: tru
 export interface Land extends LandKey { needs: Needs; sorts: readonly Sort[]; holds: number; soil: V3; kin: Kin }
 
 const OVER = [0, 0.12, 2, 3] as const;
-function homeFor(seed: number, p: Planet, star: number): Home {
+function homeFor(seed: number, p: PlanetSort, star: number): Home {
   const r = (x: number, n: number) => Number(x.toPrecision(n));
   return { seed: seed % 1e6, g: r(p.gravity / 9.81, 2), air: r(p.pressure / 101325 * 288 / p.warmth, 2), T: Math.round(p.warmth - 273.15) + 0, wet: r(p.water, 2), wind: 0.3, star: Math.round(star / 100) * 100, light: r(p.past?.light ?? 1, 2) };
 }
 const WAYS: readonly V3[] = Array.from({ length: 41 }, (_, i) => { const s = i / 20 - 1, r = Math.sqrt(1 - s * s); return [[s, r, 0], [s, 0, r]] as V3[]; }).flat(), UP = [0, 7] as const;
-export function meets(n: Needs, p: Planet, star: number): number {
+export function meets(n: Needs, p: PlanetSort, star: number): number {
   if (n.gas && !((p.gases[n.gas] ?? 0) > 0)) return 0;
   if (n.still !== undefined && n.still !== !!p.still || n.suns !== undefined && n.suns > (p.suns ?? 1)) return 0;
   let has = 0; for (const d of WAYS) { const lit = p.still ? within(n.height ?? OVER, d[0]) : 1; if (lit > has) for (const up of UP) has = Math.max(has, lit * within(n.T, levelAt(p, d) - 273.15 - up)); }
@@ -55,19 +55,19 @@ function near(name: LandName, k: Kin): number {
   const g = plansOf(name).filter(p => p.glow).map(p => p.glow!.peak); if (!g.length) return 1;
   return k.glowNm === null ? 0.25 : 0.4 + 1.2 * Math.max(...g.map(nm => Math.exp(-(((nm - k.glowNm!) / 40) ** 2))));
 }
-export function fitting(seed: number, p: Planet, star: number): { name: LandName; weight: number }[] {
+export function fitting(seed: number, p: PlanetSort, star: number): { name: LandName; weight: number }[] {
   const k = kinOf(seed, star);
   return LANDS.filter(name => plansOf(name).length).map(name => ({ name, met: meets(NEEDS[name], p, star) })).filter(x => x.met > LEAST).map(({ name, met }) => ({ name, weight: met * near(name, k) }));
 }
 
 const lands = new Map<string, Land>();
-export function landNameOf(seed: number | undefined, p: Planet, star: number): LandName | null {
+export function landNameOf(seed: number | undefined, p: PlanetSort, star: number): LandName | null {
   if (seed === undefined) return null;
   let name: LandName | null = null, best = Infinity;
   for (const x of fitting(seed, p, star)) { const t = -Math.log(1 - draw(byName(seed, 'land', x.name), 'wild.land')) / x.weight; if (t < best) { best = t; name = x.name; } }
   return name;
 }
-export function landOf(seed: number | undefined, p: Planet, star: number): Land | null {
+export function landOf(seed: number | undefined, p: PlanetSort, star: number): Land | null {
   const name = landNameOf(seed, p, star); return name && landFrom({ name, seed: seed!, home: homeFor(seed!, p, star), ...p.still && { still: true } });
 }
 export function landFrom({ name, seed, home, still }: LandKey): Land {

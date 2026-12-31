@@ -1,3 +1,4 @@
+import laws from '../../../../../makers/land/terrain/patterns/chip/index.gen.json';
 import { siteOf } from '../../../../../makers/land/planet-sites/site-place';
 import { brightOf, lawOf as madeLawOf } from '../../../../../makers/land/planet-sites/made/index';
 import { soilNames } from '../../../../../makers/land/planet-sites/made/soils';
@@ -10,6 +11,7 @@ import { whole } from '../../../../../core/math/det';
 import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import type { GroundSamples } from '../../../../../engine/render/matter/gives';
 import { listOf, type Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { CROWNS_M } from '../../../../../makers/life/flora/sites/places';
 import { PAINTED } from '../../../../../makers/land/planet-sites/land/paint';
 import type { TileAt } from '../../../../../universe/address/place-key';
 import type { Patch } from '../ground/patch';
@@ -27,12 +29,12 @@ export function paintedSoilIndex(way: number, count: number): number {
   return soil < count ? soil : Math.min(3, count - 1);
 }
 
-// source: patterns/place.ts, the lands of that maker are named with this before their own name
-const KIND = 'kind-';
-function lawOf(land: Land) {
-  const site = siteOf(land.made)?.site;
-  return site?.startsWith(KIND) ? site.slice(KIND.length) : undefined;
-}
+// source: tools/build/law/write.mjs, the law of each recorded place that has one on the chip
+const LAWS: Readonly<Record<string, string>> = laws;
+const lawOf = (land: Land) => LAWS[siteOf(land.made)?.site ?? ''];
+
+// source: flora/sites/places.ts CROWNS_M, where a texel is wider than a crown the crowns are the ground that is seen, and nearer the floor under them
+const seenAt = (names: readonly string[], texel: number): string[] => names.map(name => name === 'leaves' && texel >= CROWNS_M[0] ? 'crowns' : name);
 
 export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: Page | Patch, pointsM: Vec3[]): GroundSamples {
   const law = lawOf(land);
@@ -52,7 +54,7 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
   }
   const fields = new Float32Array(4 * pointsM.length);
   if ('heightM' in page) {
-    const samples = { relief: page.relief, ...land.datum && { datum: land.datum }, tile, radiusM, pointsM, names: page.names, shares: page.shares, missing: page.missing };
+    const samples = { relief: page.relief, ...land.datum && { datum: land.datum }, tile, radiusM, pointsM, names: land.planet ? seenAt(page.names, texelM(radiusM, tile.level)) : page.names, shares: page.shares, missing: page.missing };
     for (let n = 0; n < pointsM.length; n++) {
       fields[4 * n] = page.damp?.[n] ?? 0;
       if (land.planet && page.warmthK) fields[4 * n + 1] = page.warmthK[n]!;
@@ -104,11 +106,11 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
       if (!told || isPainted && !page.soils) continue;
       if (!isPainted) { tone[k] = toneCode(word, parts, sent, bright); continue; }
       let painted = 0;
-      for (let c = 0; c < 3; c++) painted += (page.share[4 * k + c]! / 255) ** 2;
+      for (let c = 0; c < 3; c++) painted += whole(page.share[4 * k + c]! / 255, 2);
       const soils = lightTold(word, sent);
       tone[k] = toneOver(soils > 0 ? painted / soils : 1);
     }
   }
-  const samples = { ...land.datum && { datum: land.datum }, tile, radiusM, pointsM, names, shares };
+  const samples = { ...land.datum && { datum: land.datum }, tile, radiusM, pointsM, names: land.planet ? seenAt(names, texelM(radiusM, tile.level)) : names, shares };
   return packed({ ...samples, relief });
 }

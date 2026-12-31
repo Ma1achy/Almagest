@@ -1,6 +1,7 @@
 import { temperatureKFromPower } from '../../../core/physics/light/stellar';
 import { astronomicalUnitM, solarRadiusM } from '../../../core/physics/constants';
 import type { CandelaPerM2, Degrees, Kelvin, Metres, MetresPerSecond2, ThermalInertiaJPerM2KRootS } from '../../../core/units';
+import type { StoredFlowPlacement } from '../../../makers/cosmos/jets/record';
 import type { AuroraOver } from '../../../makers/cosmos/aurora/curtains';
 import type { LaidRecord } from '../../../makers/shared/records/things';
 import type { Fell } from '../../../makers/land/planet-sites/ejecta';
@@ -43,6 +44,7 @@ import { airOf, landOf, type Planet } from '../../../makers/land/planet-sites/li
 import { waitsForMap } from '../../../makers/land/planet-sites/living/ground/relief';
 
 export interface StarLived { readonly arrival: SpreadArrival; readonly host: StarHost; readonly epoch: Moment; readonly orbitAngleAtEpochRad: number }
+export type Outflow = Omit<StoredFlowPlacement, 'centreUnit'> & { readonly unitM: number; readonly veiledTauV: number };
 export interface Sphere {
   moon?: boolean;
   id: string;
@@ -63,7 +65,7 @@ export interface Sphere {
   inertia?: ThermalInertiaJPerM2KRootS;
   reflects?: readonly (readonly [um: number, share: number])[];
   land?: Land;
-  groundDesign?: { gases?: Planet['gases']; wetSurface: boolean };
+  groundDesign?: { gases?: Planet['gases']; wetSurface: boolean; airRecipe?: Planet };
   air?: Air; gravity?: MetresPerSecond2;
   lamps?: readonly Lamp[];
   planet?: Planet;
@@ -72,6 +74,7 @@ export interface Sphere {
   ringWorld?: RingWorld & { axes: readonly [Vector3, Vector3, Vector3] };
   tilted?: Tilted;
   aurora?: AuroraOver;
+  outflow?: Outflow;
   thrown?: 'plumes' | 'disc' | Fell;
   spin?: { pole: Vector3; periodS: number; axes?: number[];   way?: 1 | -1 };
 }

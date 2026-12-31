@@ -79,7 +79,7 @@ fn meterBins(@builtin(global_invocation_id) gid: vec3u) {
       localSamples += pix.samples;
       localMaxSamples = max(localMaxSamples, pix.samples);
       let lum = rec709_luma(screen_rgb(pix.radiance));
-      if (lum > 0.0) {
+      if (lum > 0.0 && !pic_unsound(pix.radiance)) {
         localLit += 1u;
         let t = clamp((log2(lum) - expose_cfg.logMin) * invSpan, 0.0, 0.999999);
         let bin = min(expose_cfg.binCount - 1u, u32(floor(t * f32(expose_cfg.binCount))));
@@ -132,7 +132,7 @@ fn developScreen(@builtin(global_invocation_id) gid: vec3u) {
   let refWm2Sr = bitcast<f32>(atomicLoad(&meter_buf[METER_REF_IDX]));
   let seen = screen_rgb(pix.radiance);
   let lum = rec709_luma(seen);
-  if (refWm2Sr > 0.0 && lum > 0.0) {
+  if (refWm2Sr > 0.0 && lum > 0.0 && !pic_unsound(pix.radiance)) {
     let scaled = lum / refWm2Sr * expose_cfg.grey * expose_cfg.gain;
     let mapped = neutral_film_tone(scaled, expose_cfg);
     let rgb = linear_to_srgb(seen * (mapped / lum));

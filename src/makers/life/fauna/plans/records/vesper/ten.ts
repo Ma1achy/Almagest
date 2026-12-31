@@ -1,5 +1,5 @@
 // source: docs/objects/aliens-vesper.md (m, deg)
-import type { Axis, Eye, Flesh, Piece, Plan, Sheet } from '../../anatomy';
+import type { Axis, Eye, Flesh, Plan, Sheet } from '../../anatomy';
 import { makeAxis } from '../ideas';
 type P3 = [string, number, number, number];
 const m = (from: P3, to: P3, w: number, d = w, o: Partial<Flesh> = {}): Flesh => ({ from, to, w, d, ...o });
@@ -144,4 +144,3 @@ export const lanternbell: Plan = { name: 'lanternbell', density: 780, cell: 0.00
   sheets: [sheet('bell', { over: Array.from({ length: 12 }, (_, i) => 'rib' + i), from: 0.02, to: 0.985, hollow: 0.05, sag: 0.12, thick: 0.0010, hide: 'bell' })] };
 
 export const TEN: Record<string, Plan> = { veil, deadfall, grove, scroll, dabble, coatrack, cortege, fanhand, shadeglider, lanternbell };
-export type { Piece };

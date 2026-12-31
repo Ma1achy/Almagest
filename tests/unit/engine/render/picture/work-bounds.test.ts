@@ -385,7 +385,7 @@ it('proves Seed 1 view interstellar/light 640x360 has <= 8 slots/pixel, bounded 
 }, 120000);
 
 it('verifies dispatch chunk bounds across every pass up to 4K and 200k primitives, plus analytical disc area flux conservation', () => {
-  expect(PASS_WORK_BOUNDS.length).toBe(26);
+  expect(PASS_WORK_BOUNDS.length).toBe(29);
   const layout = valueOf(computeBinLayout(3840, 2160, 16, 200_000, 12_000, 512 << 20));
   const plan = planBinDispatches(layout);
   assertCoversExactRange(plan.clearMeta, layout.metaWideBase, MAX_META_WORDS_PER_DISPATCH, 'clearMeta');
@@ -446,6 +446,9 @@ it('counts and names every entry that finds no room, and never lets a crowd push
   tellLost(faults, { entries: 5, points: 0, cutRays: 0, fullRays: 0 });
   tellLost(faults, { entries: 7, points: 2, cutRays: 4, fullRays: 5 });
   expect(faults).toEqual(['another', 'Light left out for want of room: 7 entries in the lists of the tiles and 2 points in the pixels and the end of 4 rays that took all their steps and the farther lights of 5 rays']);
+  tellLost(faults, { entries: 0, points: 0, cutRays: 0, fullRays: 0, unsound: { pixels: 9, x: 350, y: 30 } });
+  tellLost(faults, { entries: 0, points: 0, cutRays: 0, fullRays: 0, unsound: { pixels: 3, x: 34, y: 82 } });
+  expect(faults).toEqual(['another', 'Light that is infinite or no number: 3 pixels, one at 34 82']);
   tellLost(faults, { entries: 0, points: 0, cutRays: 0, fullRays: 0 });
   expect(faults).toEqual(['another']);
 }, 60000);

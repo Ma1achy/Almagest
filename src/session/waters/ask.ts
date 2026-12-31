@@ -1,6 +1,7 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import { atPlace } from '../../engine/run/fields/addressed';
-import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
+import { planetOf } from '../deep-field/dated-surface';
+import type { Moment } from '../../universe/time/clock';
 import { EARTH_HEAT_WM2 } from '../../makers/land/waters/face';
 import { chooseWorldLiquid, type LiquidKind } from '../../makers/land/waters/liquids';
 import { sayWatersFault, waterMoment, watersAsked } from '../../makers/land/waters/verb';
@@ -13,9 +14,9 @@ import { watersAtDate } from './face';
 
 const refused = (say: string): Result<never, VerbFault> => failed({ kind: 'usage', say });
 
-function liquidOf(system: StarSystem, body: Body): LiquidKind | 'none' | 'not in yet' {
-  const planet = livingPlanet(system, body);
-  if (planet.giant) return 'not in yet';
+function liquidOf(system: StarSystem, body: Body, moment: Moment): LiquidKind | 'none' | 'not in yet' {
+  const planet = planetOf(system, body, moment);
+  if (!planet || planet.giant) return 'not in yet';
   return chooseWorldLiquid({ warmthK: planet.warmth, localWarmthK: planet.warmth, pressurePa: planet.pressure, waterShare: planet.water, saltGKg: planet.solution?.saltGKg ?? 34.8,
     gases: planet.gases, hazeKind: planet.hazeKind, geothermalHeatWm2: planet.tectonics?.heat ?? EARTH_HEAT_WM2 })?.kind ?? 'none';
 }
@@ -24,7 +25,7 @@ export async function waterAsked({ system, moment, args: [action = 'worlds', nam
   if (action === 'worlds') {
     if (!system) return refused('Visit a star first with go star');
     const worlds = system.bodies.filter(b => b.kind !== 'star');
-    return succeeded({ worlds: worlds.map(b => ({ id: b.id, name: b.name, liquid: liquidOf(system, b) })) });
+    return succeeded({ worlds: worlds.map(b => ({ id: b.id, name: b.name, liquid: liquidOf(system, b, moment) })) });
   }
   const place = waterPlace(named, address, system);
   if (!place.ok) return place;

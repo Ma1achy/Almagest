@@ -13,6 +13,7 @@ import { readRows, depthGrey } from './values.dev';
 import { poseOf } from '../../flight/moves.dev';
 import { addressOfVisit } from '../../../session/inquiry/visit-address';
 import { selectedView } from '../../../engine/render/views/view-choice.dev';
+import { lateKinds } from '../../../session/inquiry/survey/kinds';
 import { USUAL_UNIVERSE } from '../../../core/random/universe';
 
 export interface Pass { name: string; reads: string[]; writes: string[]; rows?: Record<string, [before: number, after: number]>; detail?: unknown; ms?: number; bytes?: number }
@@ -106,7 +107,7 @@ export function rememberHold(s: BareSession, isApart: boolean) {
 
 function lateOf(s: BareSession) {
   const { late } = lateness(s);
-  return late.length ? { count: flatOf(s).numbers.late, what: late.slice(0, 16) } : null;
+  return late.length ? { count: flatOf(s).numbers.late, kinds: lateKinds(late), what: late } : null;
 }
 
 export async function stop(s: BareSession, waits: Waits, withinS = 0, atCapture?: () => void) {

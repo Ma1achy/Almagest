@@ -7,6 +7,7 @@ import { COVERED_AT } from '../../../../../../../src/engine/render/matter/surfac
 import { SIDE } from '../../../../../../../src/kinds/land/planet/land/ground/under';
 import type { PageJob } from '../../../../../../../src/kinds/land/planet/land/page/work';
 import { FlatGround } from '../../../../../../../src/session/things/ground';
+import { inPicture, overHorizon } from '../../../../../../../src/session/things/wishes';
 
 const R = 1e6;
 const places: [string, Vec3][] = [['inside a face', unit([.3, .2, 1])], ['at an edge between faces', unit([1.0002, .2, 1])], ['at a corner of three faces', unit([1.0001, .9999, 1])]];
@@ -79,10 +80,28 @@ it.each(places)('joins the ground of all pages with no step and no gap at every 
       }
     }
   }
-  console.log({ looked, worst, where, facets, fading, gaps, levels: levels.size });
+  for (let k = 0; k < 40; k++) { for (const answer of waiting.splice(0)) answer(); ground.askRoots(1); ground.select(view(600), false, 10 + k); ground.end(); }
+  const seen = view(600), stands = new Map(ground.select(seen, false, 60).filter(({ slot }) => slot >= 0).map(patch => [[patch.name.face, patch.name.level, patch.name.i, patch.name.j].join('/'), { patch, heights: ground.page(patch)!.relief!.subarray(BOUNDS_WORDS) }]));
+  let folds = 0, fold = 0;
+  // the slope over a line, which each of its two pages works out from the texel on either side of it; pixels read it from the pages above too
+  for (const { patch: { name: { face, level, i, j } }, heights } of stands.values()) for (const [right, across, down] of [[1, 1, STORE], [0, STORE, 1]] as const) {
+    const two = stands.get([face, level, i + right, j + 1 - right].join('/'));
+    // the widest pages lie beside some out of the picture, which have no texels to share
+    if (!two || level < 5) continue;
+    for (let n = 1; n < CELLS; n += 3) {
+      const d = onFace(face, 2 * (i + (right ? 1 : n / CELLS)) / 2 ** level - 1, 2 * (j + (right ? n / CELLS : 1)) / 2 ** level - 1), way = unit(d.map(c => c / Math.abs(d[axisOf(face)]!)) as Vec3);
+      if (!overHorizon(seen.eye, way, 0, R / 1000, R / 1000) || !inPicture(seen, scale(way, R / 1000), 0)) continue;
+      const slope = (page: Float32Array, at: number) => { const o = STORE + 1 + n * down + at * across; return (page[o + across]! - page[o - across]!) / 2 / texelM(R, level); };
+      folds++;
+      fold = Math.max(fold, Math.abs(slope(heights, CELLS) - slope(two.heights, 0)));
+    }
+  }
+  console.log({ folds, fold, looked, worst, where, facets, fading, gaps, levels: levels.size });
   expect(gaps).toBe(0);
   expect(levels.size).toBeGreaterThan(8);
   expect(fading, 'ground passes over while we look').toBeGreaterThan(5);
   expect(facets, 'the corners of a page stand on its heights, in texels').toBeLessThan(1e-3);
+  expect(folds).toBeGreaterThan(300);
+  expect(fold, 'the largest fold between two pages as wide once all stands, as a slope').toBeLessThan(.002);
   expect(worst, 'the largest step between two pages, in texels of the wider one').toBeLessThan(.02);
 });
