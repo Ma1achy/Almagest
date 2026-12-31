@@ -103,6 +103,7 @@ export class FlatHost implements Host<FlatFrame> {
   private frameMarks?: readonly OverlayRows[];
   private marksKey?: string;
   private occluders?: GpuSurfaceHitTarget;
+  private laid?: { readonly by: LightScreen; readonly key: string; readonly target: GpuSurfaceHitTarget };
 
   get catalogueMarks() {
     return this.screenMode ? !!this.markOverlays?.some(({ marks }) => marks.catalogue) : !this.markView || !!this.markView.catalogue;
@@ -383,11 +384,13 @@ export class FlatHost implements Host<FlatFrame> {
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
     this.occluders = undefined;
     if (this.screenMode && this.screen) {
-      if (this.picture.hasSurfaceHitEncoders && this.prepared) {
+      const key = `${width}/${height}/${this.screen.surfacesKey}`, { laid } = this;
+      if (laid?.by === this.screen && laid.key === key) this.occluders = laid.target;
+      else if (this.picture.hasSurfaceHitEncoders && this.prepared) {
         const target = this.screen.beginSurfaceHits(width, height);
         if (target.ok) {
           const hitSent = this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder });
-          if (hitSent.ok) this.occluders = target.value;
+          if (hitSent.ok) { this.occluders = target.value; this.laid = this.picture.waiting ? undefined : { by: this.screen, key, target: target.value }; }
           else {
             const faults = ('reading' in input ? input.reading : this.prepared?.reading)?.faults;
             const msg = JSON.stringify(hitSent.error);

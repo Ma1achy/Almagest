@@ -587,6 +587,8 @@ export class LightScreen {
     }), 'Could not compile custom volume shader parts');
   }
 
+  get surfacesKey(): string { return this.standing + '/' + this.nearMatter; }
+
   beginSurfaceHits(width: number, height: number): Result<GpuSurfaceHitTarget, ScreenFault> {
     const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     const byteLength = Math.max(80, width * height * SURFACE_HIT_FLOATS * 4);
