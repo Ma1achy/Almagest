@@ -11,7 +11,9 @@ import { lineAt, site } from '../../../engine/simulate/nods/stand';
 import { standing } from '../../../core/physics/frames/stand';
 
 export const CELLS = [10, 25, 60, 150, 400, 1000, 0] as const, FINEST = 6000;
-const offOf = (t: MadeThing, l: number) => t.sizeM * t.spanM / (CELLS[l] || FINEST);
+// source: OURS, walls, ribs and sheaths a quarter of a pixel apart must not be snapped through each other
+const LAYERS_APART = 4;
+const offOf = (t: MadeThing, l: number) => t.sizeM * t.spanM / (CELLS[l] ? CELLS[l] / LAYERS_APART : FINEST);
 const keys = new Map<string, object>(), ofRun = (t: MadeThing) => { const k = `${t.line}|${t.run.shape}|${t.run.from}`; return keys.get(k) ?? keys.set(k, { line: t.line, shape: t.run.shape, from: t.run.from, to: t.run.to, spanM: t.spanM, ...t.run.shape === ROUND && { low: t.run.low, high: t.run.high } }).get(k)!; };
 interface Asked { line: string; shape: number; from: number; to: number; spanM: number; low?: Vector3; high?: Vector3 }
 const run = (l: number) => (q: Asked) => { const words = q.shape === ROUND ? roundWords(q.low!, q.high!) : trianglesOf(q.line, q, CELLS[l] ? q.spanM / CELLS[l]! : 0), n = words.length / TRIANGLE; return { index: Uint32Array.from({ length: 3 * n }, (_, i) => i), words }; };
