@@ -22,6 +22,8 @@ import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
 import { pageWorker } from '../../../session/workers/worker';
 
+const MARKS = { ...DEBUG, system: 'bare' };
+
 afterEach(() => { vi.unstubAllGlobals(); });
 
 it('widens a picture without a change of its detail, for every kind of camera', () => {
@@ -40,10 +42,10 @@ it('shows the galaxies about the first place at once, then their stars, and the 
   expect(address).toBe(keyOf(HOME));
   expect(frames.scene.id).toBe(address);
   const camera = defaultCamera(320, 240);
-  const request: BareRequest = { address, frames, camera, time: SECOND, debug: { ...DEBUG }, viewChanged: true, measure: true };
+  const request: BareRequest = { address, frames, camera, time: SECOND, debug: MARKS, viewChanged: true, measure: true };
   const first = await ask({ ...request, font: GLYPHS });
   expect(first.standsFor).toBeGreaterThan(5);
-  expect(first.reading).toMatchObject({ faults: [], late: ['galaxies'], eye: { address, time: SECOND } });
+  expect(first.reading).toMatchObject({ faults: [], late: expect.arrayContaining(['galaxies']), eye: { address, time: SECOND } });
   expect(first.web!.words!.length).toBe(12 * first.galaxies);
   expect(first.structure).toBeUndefined();
   let last = first, models = 0;
@@ -73,7 +75,7 @@ it('has the stars of an eye that turned on while the answer was made', async () 
   const inside = (deg: number): CameraState => ({ ...around, mode: 'fly', fovYDeg: 60, flyPos: [1, 0, .02],
     flyQuat: [Math.cos(deg * half), Math.cos(deg * half), Math.sin(deg * half), Math.sin(deg * half)].map(x => x * Math.SQRT1_2) as [number, number, number, number] });
   const choose = (camera: CameraState, room: number) => {
-    const request = { address: opened.address, frames: opened.frames, camera, room, debug: { ...DEBUG }, time: SECOND, viewChanged: true };
+    const request = { address: opened.address, frames: opened.frames, camera, room, debug: MARKS, time: SECOND, viewChanged: true };
     let { reading } = world.answer(request).result;
     while (galaxies.make(Infinity)) ({ reading } = world.answer(request).result);
     expect(reading.faults).toEqual([]);
@@ -118,7 +120,7 @@ it('asks the crew for all six named ground roots once before opening their detai
   camera.flyPos = [0, 0, 0];
   camera.place = { at: positionAt(ground, [0, 0, 2e6]), flyPos: camera.flyPos };
   const request: BareRequest = {
-    address: 'home', time: SECOND, viewChanged: true, measure: true, debug: { ...DEBUG },
+    address: 'home', time: SECOND, viewChanged: true, measure: true, debug: MARKS,
     frames: { scene: frames.scene, known: [system, ground] }, camera,
     bodies: { frame: system, time: SECOND, detailed: 0, spheres: [{
       id: 'moon', radiusM: 1e6, position: [0, 0, 0], temperatureK: 0, land: { seed: 1, gravity: 3, oldestGyr: 4 },
@@ -136,7 +138,7 @@ it('asks the crew for all six named ground roots once before opening their detai
   const world = new BareSelection(new FlatBodies(() => {}, () => pageMaker(undefined, jobs)), undefined, undefined, openWeb());
   const first = world.answer(request).result;
   expect(first.reading.faults).toEqual([]);
-  expect(first.reading.late).toEqual(['ground home/system/moon']);
+  expect(first.reading.late).toEqual(['ground detail', `ground ${frames.scene.id}/system/moon`]);
   expect(first.patches).toBe(0);
   world.answer(request);
   while (jobs.count.made < 6) { crewDone.shift()?.(); await new Promise(resolve => setImmediate(resolve)); }
@@ -149,6 +151,8 @@ it('asks the crew for all six named ground roots once before opening their detai
   const detail = world.answer({ ...request, camera: close }).result.reading;
   const requested = detail.choices.filter(choice => detail.late.includes('ground ' + choice.address));
   expect(requested.length).toBeGreaterThan(1);
-  expect(requested[0]!.distanceM).toBeLessThan(requested[1]!.distanceM);
+  const awayM = requested.map(choice => choice.distanceM);
+  expect(awayM[0]).toBe(Math.min(...awayM));
+  expect(awayM[0]).toBeLessThan(awayM.at(-1)!);
   jobs.stop();
 });

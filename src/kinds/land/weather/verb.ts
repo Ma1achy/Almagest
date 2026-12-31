@@ -102,26 +102,6 @@ export async function columnAsked(ask: WeatherVerbAsk): Promise<Result<object, W
       if (heightM < baseM || heightM > topM) continue;
       why.push(`${cause} spans ${baseM}–${topM} m. Cells ${widthM} m wide rise at ${flow.riseMS} m/s. Wind changes by ${flow.shearEastMS} m/s east and ${flow.shearNorthMS} m/s north.`);
     }
-    if (clouds.ok && clouds.value.volume && point.radiusM) {
-      const spanM = Math.max(cellM * 16, 4000);
-      const rM = point.radiusM + heightM;
-      const cM: [number, number, number] = [point.direction[0] * rM, point.direction[1] * rM, point.direction[2] * rM];
-      const box = {
-        leastM: [cM[0] - spanM, cM[1] - spanM, cM[2] - spanM] as [number, number, number],
-        mostM: [cM[0] + spanM, cM[1] + spanM, cM[2] + spanM] as [number, number, number],
-        radiusM: point.radiusM, giant,
-      };
-      const { visibleBands } = await import('../../../engine/render/matter/surface/answers');
-      const vol = clouds.value.volume(box, cM, visibleBands, cellM);
-      if (vol.ok && vol.value) {
-        const hdr = vol.value.extras?.[0];
-        const nClusters = Math.round(hdr?.[13] ?? 0);
-        const nSheets = Math.round(hdr?.[15] ?? 0);
-        const nPuffs = vol.value.extras?.[2] ? Math.floor(vol.value.extras[2].length / 8) : 0;
-        const g = vol.value.lightGrid;
-        why.push(`Volume march bound holds ${nClusters} puff clusters (${nPuffs} puffs), ${nSheets} sheets/roofs, ${vol.value.lamps.length} lamps, light grid ${g ? `${g.nx}×${g.ny}×${g.nz}` : 'none'}.`);
-      }
-    }
   }
   const particles = spot.ok ? await grain(take, asked, spot.value, strike) : spot;
   return succeeded({ ...location, ...flags.why !== undefined && { why }, windMS: wind.velocityMS,

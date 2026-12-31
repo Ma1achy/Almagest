@@ -7,8 +7,11 @@ export const cloudInterval = [coupled, scatter, air
   var detail = vec3i(0);
   var gone = vec3f(1.0);
   var coarseDepth = 0.0;
+  // source: OURS, thin cloud is lit once for so much depth and not at each step, which spares its walks toward the star
+  var owed = CloudOwed();
   let swap = 1.2 / (0.45 + 1.1 * segment.jitter);`)
   .replace('// #place cloud_region', `if (t >= region.endKm - dist) {
+      owed = CloudOwed();
       let left = region.present;
       region = cloudRegion(segment.bound, oKm, d, max(region.endKm, dist + t));
       if (left || region.present) { airHeld.nextT = -1.0; }
@@ -36,13 +39,19 @@ export const cloudInterval = [coupled, scatter, air
         shade = mix(fineShade, 1.0, coarseShare);
       }`)
   .replace('// #place cloud_light', `if (sample.depth > 0.0) {
-      let point = region.axes * (p + d * (ds * hz)) + region.offsetKm;
-      let coarsePerKm = ext.x + ext.y + ext.w + ext.z * mistCol;
-      let lit = cloudLight(base, region, sample, point, d, cloudFootKm, swap, hz, max(0.0, t1 - coarseDepth), gone, (ea + coarsePerKm) * ds);
+      owed.sample = sample;
+      owed.point = region.axes * (p + d * (ds * hz)) + region.offsetKm;
+      owed.air += (ea + ext.x + ext.y + ext.w + ext.z * mistCol) * ds;
+      owed.depth += sample.depth;
+      extraDepth = sample.depth;
+    }
+    if (owed.depth > select(0.0, 0.04, sample.depth > 0.0 && t + ds < min(endKm, region.endKm - dist) - 1e-6)) {
+      owed.sample.depth = owed.depth;
+      let lit = cloudLight(base, region, owed.sample, owed.point, d, cloudFootKm, swap, hz, max(0.0, t1 + extraDepth - owed.depth - coarseDepth), gone, owed.air);
       gone = lit.gone;
       lum += ta * airEx(-coarseDepth) * lit.radiance;
       reads.z += lit.shadowSteps;
-      extraDepth = sample.depth;
+      owed = CloudOwed();
     }`)
   .replace('// #place cloud_stop', `ray_worked += cloudWalked;
     cloudWalked = 0u;

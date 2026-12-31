@@ -1,5 +1,6 @@
 import * as det from '../../core/math/det';
-import { attempt, attemptAsync, broken, failed, succeeded, type Result } from '../../core/result';
+import { readHead } from '../../core/memory/headed';
+import { attemptAsync, broken, failed, succeeded, type Result } from '../../core/result';
 import { ENTRY_BYTES, type FarEntries, type Place, type Vec3 } from '../interface';
 
 /** What was asked for and answered to the end: from home, `half` in radians. */
@@ -27,22 +28,18 @@ type SkyFault = { kind: 'header' | 'rows'; message: string } | { kind: 'download
   | { kind: 'response'; message: string; status: number };
 export function unpackSky(bytes: Uint8Array): Result<FirstSky, SkyFault> {
   const invalid = { kind: 'header', message: 'The first sky has a damaged header' } as const;
-  if (bytes.length < 4) return failed(invalid);
-  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), long = v.getUint32(0, true);
-  if (long > bytes.length - 4) return failed(invalid);
-  const header = attempt(() => JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + long))) as
-    { count: number; from: Place; rowBytes?: number; looks: FirstLook[] }, () => invalid);
-  if (!header.ok) return header;
-  if (!header.value) return failed(invalid);
-  const { count: n, from, looks, rowBytes = ROW - 2 } = header.value;
+  const headed = readHead(bytes);
+  if (!headed.ok || !headed.value.head) return failed(invalid);
+  const { head, dataAt } = headed.value, v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const { count: n, from, looks, rowBytes = ROW - 2 } = head as { count: number; from: Place; rowBytes?: number; looks: FirstLook[] };
   const vector = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
   if (!Number.isSafeInteger(n) || n < 0 || !vector(from?.cell) || !vector(from?.offset) || !Array.isArray(looks)
     || looks.some(look => !vector(look?.axis) || !Number.isFinite(look.half) || !Number.isFinite(look.magnitude))) return failed(invalid);
-  if ((rowBytes !== ROW && rowBytes !== ROW - 2) || bytes.byteLength !== 4 + long + n * rowBytes) {
+  if ((rowBytes !== ROW && rowBytes !== ROW - 2) || bytes.byteLength !== dataAt + n * rowBytes) {
     return failed({ kind: 'rows', message: 'The first sky is cut short' });
   }
   const gpu = new ArrayBuffer(n * ENTRY_BYTES), rows = new Uint8Array(gpu), e: FarEntries = { count: n, missing: 0, gpu, name: new Uint32Array(2 * n), light: new Float32Array(8 * n), rank: new Float32Array(n), eta: new Float64Array(n), address: new Int32Array(7 * n), offset: new Float64Array(3 * n), velocity: new Float32Array(3 * n) };
-  for (let i = 0, o = 4 + long; i < n; i++, o += rowBytes) {
+  for (let i = 0, o = dataAt; i < n; i++, o += rowBytes) {
     rows.set(bytes.subarray(o, o + ENTRY_BYTES), i * ENTRY_BYTES);
     for (let a = 0; a < 3; a++) e.offset[3 * i + a] = (v.getUint16(o + 12 + 2 * a, true) + 0.5) * STEP - 0.5;
     let p = o + ENTRY_BYTES;

@@ -76,8 +76,8 @@ it('gets the field, view and diagnosis from the same planted plug', async () => 
   const session = {
     faces: async () => open({ seed: 23, how: NONE }, store),
     camera: { mode: 'orbit', width: 24, height: 24 }, gpu: { phase: 'ready', faults: {} },
-    flat: { numbers: {}, answer: { reading: { eye: { address: address }, late: [] } }, host: { stats: {} } },
-    clock: { now: 17n }, obs: { universeSeed: 23 },
+    flat: { numbers: {}, startup: {}, answer: { reading: { eye: { address: address }, late: [] } }, host: { stats: {} } },
+    clock: { now: 17n }, obs: { universeSeed: 23 }, debug: { system: 'bare' },
   };
   expect((await doctor(session)).checks).toContainEqual({ of: 'planted', state: 'healthy', says: [23, address, 17, 'Found'].join(' ') });
 });

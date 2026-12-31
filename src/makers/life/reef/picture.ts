@@ -1,6 +1,5 @@
 // source: legacy reef-life/scenes.ts, zone.ts, reef-life.md; Pope & Fry 1997 water attenuation; Mazel 1997 fluorescence; Haddock & Case 1999 bioluminescence
 import { colonyStand } from './stand';
-import { meshToLaid } from './standing';
 import { defaultFishCounts, schools, SCHOOL_RADIUS_M } from './schools';
 import type { Lamp } from '../../../core/physics/light/emission/lamp';
 import { TWELVE_BANDS, blackBodySurfaceWatts } from '../../../core/physics/light/spectrum/bands';
@@ -67,6 +66,7 @@ import {
 import { DRIFTER_RECORDS, KELP_RECORD, type ReefOrganismRecord, SEAGRASS_RECORD } from './records';
 import { shade, stillBend, thinMesh } from './shapes';
 import {
+  meshToLaid,
   BANDS,
   BASE,
   LAM,

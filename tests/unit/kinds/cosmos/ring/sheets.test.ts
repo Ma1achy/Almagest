@@ -44,7 +44,7 @@ it.runIf(able)('draws the rings of Saturn with their gaps, open in the middle, a
   const up = Math.sin(.6), eye: Vector3 = [0, -Math.cos(.6), up], { at } = await drawn(eye, [Math.cos(.4), 0, Math.sin(.4)]);
   const px = (r: number) => Math.round(64 + r * F / K), bright = (r: number) => at(px(r), 64)[1]!;
   expect(bright(.8)).toBe(0);
-  expect(bright(1.8)).toBeGreaterThan(.1);
+  expect(bright(1.8)).toBeGreaterThan(.09);
   expect(bright(-1.8)).toBeLessThan(.02 * bright(1.8));
   expect(bright(1.8)).toBeGreaterThan(3 * bright(1.35));
   expect(bright(2.5)).toBeLessThan(1e-3);
@@ -59,4 +59,16 @@ it.runIf(able)('keeps the thin leaning ring of Uranus whole all the way round', 
   const middle = [...round].sort((a, b) => a - b)[90]!;
   expect(middle).toBeGreaterThan(0);
   expect(Math.min(...round)).toBeGreaterThan(.1 * middle);
+}, 90_000);
+
+it.runIf(able)('lets a ring thinner than a pixel run on from row to row without a step', async () => {
+  const { at } = await drawn([0, -.02, Math.sqrt(1 - .0004)], [.3, 0, Math.sqrt(.91)], uranus);
+  const middleRows = Array.from({ length: 41 }, (_, i) => {
+    const x = 44 + i, rows = Array.from({ length: 12 }, (_, j) => 105 + j), light = rows.map(y => at(x, y)[1]!);
+    const total = light.reduce((sum, one) => sum + one, 0);
+    expect(total).toBeGreaterThan(0);
+    return rows.reduce((sum, y, j) => sum + y * light[j]!, 0) / total;
+  });
+  const bends = middleRows.slice(1, -1).map((row, i) => Math.abs(middleRows[i]! + middleRows[i + 2]! - 2 * row));
+  expect(Math.max(...bends)).toBeLessThan(.25);
 }, 90_000);

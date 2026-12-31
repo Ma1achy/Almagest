@@ -9,6 +9,10 @@ import { groundPrograms } from './programs';
 
 const stages = groundPrograms();
 
+it('leaves the shader where a pixel is thrown away, since a processor would run on to its end', () => {
+  for (const [name, code] of Object.entries(stages)) expect(code.replace(/discard;\s*return\b/g, ''), name + ': write { discard; return ...; }').not.toMatch(/\bdiscard;/);
+});
+
 it('bounds each pipeline and compiles only the requested geometry or shading law', () => {
   const report: Record<string, ReturnType<typeof shaderStats>> = {};
   for (const [name, code] of Object.entries(stages)) {

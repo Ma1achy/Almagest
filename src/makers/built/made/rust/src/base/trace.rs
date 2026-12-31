@@ -114,6 +114,7 @@ impl Scene {
         self.lamps.push(Lamp { p, r, flow, kelvin, dir: dir.norm(), cone: half.cos() })
     }
     pub fn ready(&mut self) {
+        self.meshes.iter_mut().for_each(Blas::trace_ready);
         let bx: Vec<([f32; 3], [f32; 3])> = self
             .inst
             .iter()
