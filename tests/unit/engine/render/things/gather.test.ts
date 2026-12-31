@@ -55,5 +55,5 @@ it('asks for every level that a copy of a thing needs, from the eye among them t
   index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [one]);
   const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
   new SolidGather(jobs, () => 'spread').show(new SolidSender(), { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: visibleBands });
-  expect(asked.sort()).toEqual(['cut0', 'cut1', 'cut2', 'cut3']);
+  expect(asked.sort()).toEqual(['cut0', 'cut1', 'cut2', 'cut3', 'cut4']);
 });

@@ -37,8 +37,10 @@ const turnedBy = (v: Vector3, q: readonly number[]): Vector3 => {
 };
 
 const RUN = 40;
-const COARSE = [14, 45, 150] as const;
-export const LEVELS = 4;
+// source: OURS, each step keeps about three times the detail of the one before; the first is for a thing ten pixels wide
+const COARSE = [5, 14, 45, 150] as const;
+export const LEVELS = COARSE.length + 1;
+const cutLevel = (level: number) => Math.max(0, level - 1);
 
 const stretch = (m: Rows) => Math.max(Math.hypot(m[0]!, m[4]!, m[8]!), Math.hypot(m[1]!, m[5]!, m[9]!), Math.hypot(m[2]!, m[6]!, m[10]!));
 function runs(all: readonly Copy[]): (readonly Copy[])[] {
@@ -73,12 +75,21 @@ export function item(n: number, place: {
     pieces: parts.flat(),
     groups };
 }
-const offByM = (t: Thing, l: number) => t.grow * ('cut' in t.of ? 0.3 * t.of.cellsM[l]! : l === LEVELS - 1 ? 1e-5 * Math.max(...t.half) : Math.max(...t.half) / COARSE[l]!);
+const offByM = (t: Thing, l: number) => t.grow * ('cut' in t.of ? 0.3 * t.of.cellsM[cutLevel(l)]! : l === LEVELS - 1 ? 1e-5 * Math.max(...t.half) : Math.max(...t.half) / COARSE[l]!);
 const keys = new Map<string, Source>(), keyOf = (t: Thing): Source => { const k = JSON.stringify(t.of); return keys.get(k) ?? keys.set(k, t.of).get(k)!; };
+
+// source: OURS, whoever has laid a scene cuts all of its shapes; a sea took 37 s and a gigabyte on every hand
+const scenes = new WeakMap<Source, string>();
+function sceneOf(id: string, q: Source): string | undefined {
+  if (!('ask' in q)) return undefined;
+  const known = scenes.get(q) ?? `${id} ${JSON.stringify(q.ask)}`;
+  scenes.set(q, known);
+  return known;
+}
 
 export function wordsOf(maker: LaidMaker, q: Source, level: number, skied = false) {
   if ('cut' in q) {
-    const all = gather([maker.cut!(q.cut, level)], [{ mesh: 0 }], (q.cut as { mats?: readonly number[] }).mats); let o = all;
+    const all = gather([maker.cut!(q.cut, cutLevel(level))], [{ mesh: 0 }], (q.cut as { mats?: readonly number[] }).mats); let o = all;
     for (let n = 400; o.index.length / 3 > (maker.most ?? Infinity); n *= 0.7) o = coarser(all, spanOf(all) / n);
     return pack(o, skied);
   }
@@ -100,7 +111,7 @@ function firm(maker: LaidMaker, q: Source): Faces {
       f.push(w);
     }
   };
-  if ('cut' in q) lay(maker.cut!(q.cut, LEVELS - 2), undefined, () => false);
+  if ('cut' in q) lay(maker.cut!(q.cut, cutLevel(LEVELS - 2)), undefined, () => false);
   else { const { meshes, materials } = maker.scene(q.ask), gives = (m: number) => GIVES.has(materials[m]?.kind ?? 4);
   for (const { mesh, m } of q.parts) lay(meshes[mesh]!, m, gives); }
   return { p: Float32Array.from(p), f: Uint32Array.from(f) };
@@ -145,7 +156,7 @@ export function laidKind<T extends SettingsSpec = Record<never, never>>(id: stri
         faces: (q: Source) => firm(maker, q) } },
     jobs: Object.fromEntries(Array.from(
       { length: LEVELS },
-      (_, l) => [`cut${l}`, { estimateMs: o.sceneMs ?? 8000, keep: `${maker.version}|laid-${o.skied ? 2 : 1}`, of: keyOf, run: (q: Source) => wordsOf(maker, q, l, o.skied) }]
+      (_, l) => [`cut${l}`, { estimateMs: o.sceneMs ?? 8000, keep: `${maker.version}|laid-${o.skied ? 4 : 3}`, of: keyOf, alone: (q: Source) => sceneOf(id, q), run: (q: Source) => wordsOf(maker, q, l, o.skied) }]
     )),
   }), { laid: { skied: !!o.skied, moving: !!o.moving, heat: !!o.heat } });
 }
