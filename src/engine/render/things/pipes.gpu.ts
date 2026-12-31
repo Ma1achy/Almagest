@@ -21,7 +21,8 @@ export function thingLayouts(device: GPUDevice) {
     { binding: 11, visibility: F, sampler: { type: 'comparison' } },
   ] });
   const matter = device.createBindGroupLayout({ label: 'Things matter', entries: [storage(0, F)] });
-  return { placed, both: device.createPipelineLayout({ label: 'Things', bindGroupLayouts: [placed, matter] }),
+  const foremost = device.createBindGroupLayout({ label: 'Things foremost', entries: [{ binding: 0, visibility: F, texture: { sampleType: 'depth' } }] });
+  return { placed, foremost, hits: device.createPipelineLayout({ label: 'Things hits', bindGroupLayouts: [placed, matter, foremost] }), both: device.createPipelineLayout({ label: 'Things', bindGroupLayouts: [placed, matter] }),
     alone: device.createPipelineLayout({ label: 'Things shade', bindGroupLayouts: [placed] }) };
 }
 
@@ -70,7 +71,7 @@ export class ProgramPipes {
       renderPipeline(device, label, { label, layout: layouts.both, primitive, depthStencil, multisample: { count: SAMPLES }, vertex: { module, entryPoint: 'thingVertex' }, fragment: { module, entryPoint: 'thingPixel', targets: [{ format }] } }),
       renderPipeline(device, label + ' shade', { label: label + ' shade', layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'shadeVertex' } }),
       renderPipeline(device, label + ' depth', { label: label + ' depth', layout: layouts.alone, primitive, depthStencil, vertex: { module, entryPoint: 'thingVertex' } }),
-      renderPipeline(device, label + ' hit', { label: label + ' hit', layout: layouts.both, primitive, depthStencil: { ...depthStencil, depthWriteEnabled: false, depthCompare: 'equal' },
+      renderPipeline(device, label + ' hit', { label: label + ' hit', layout: layouts.hits, primitive, depthStencil: { ...depthStencil, depthWriteEnabled: false, depthCompare: 'equal' },
         vertex: { module, entryPoint: 'thingVertex' }, fragment: { module, entryPoint: 'thingHit', targets: [{ format: 'rgba32uint' }, { format: 'rgba32uint' }] } }),
     ]);
     return pipes.ok ? { ok: true, value: { see: pipes.value[0], shade: pipes.value[1], depth: pipes.value[2], hit: pipes.value[3] } } : pipes;

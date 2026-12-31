@@ -62,7 +62,7 @@ export class ThingHits {
           const last = i === strips.length - 1;
           const pass = encoder.beginRenderPass({
             label, colorAttachments: targets.map(view => ({ view, loadOp: i ? 'load' : 'clear', storeOp: 'store' } as const)),
-            depthStencilAttachment: { view: depth.createView(), depthLoadOp: i || holds.before ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last && !holds.after ? 'discard' : 'store' },
+            depthStencilAttachment: holds.before ? { view: depth.createView(), depthReadOnly: true } : { view: depth.createView(), depthLoadOp: i ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last && !holds.after ? 'discard' : 'store' },
           });
           if (strips.length > 1) pass.setScissorRect(0, rowStart, width, rowCount);
           drawn += draw(pass);
@@ -81,6 +81,7 @@ export class ThingHits {
       }
       // source: OURS, a sea bed laid 70 triangles over each pixel and shaded every one; only the foremost is shaded now
       if (front && !raster('Solid front', [], front, { after: true })) return false;
+      if (front) contacts = [depth.createView()];
       if (!raster('Solid hits', views, pass => paint(pass, contacts), { before: !!front })) return false;
       const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
       const words = new Uint32Array(slices.length * stride / 4);

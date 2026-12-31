@@ -43,6 +43,7 @@ struct Bucket {
 @group(0) @binding(10) var shadeDepth: texture_depth_2d_array;
 @group(0) @binding(11) var shadeNear: sampler_comparison;
 @group(1) @binding(0) var<storage, read> matter_table: array<vec4u>;
+@group(2) @binding(0) var foremost: texture_depth_2d;
 
 fn material_row(own: u32) -> u32 { return pool[bucket.materials + own]; }
 
@@ -154,11 +155,7 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
   let eyeOwn = vec3f(dot(ax, eye), dot(ay, eye), dot(az, eye));
   var n = normalize(c.n);
   if (dot(n, eyeOwn) < 0.0) { n = -n; }
-  let acrossM = dpdx(c.p);
-  let downM = dpdy(c.p);
-  pixelAcrossM = acrossM;
-  pixelDownM = downM;
-  let fp = max(length(acrossM), length(downM));
+  let fp = max(length(pixelAcrossM), length(pixelDownM));
   corner_sky = c.sky;
   let m = KIND_matter(it, Hit(c.p, n, c.wear.xy, c.item.z, c.wear.z, c.wear.w), fp);
   let skin = matter_skin(m);
@@ -190,12 +187,18 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
 }
 
 @fragment fn thingPixel(c: ThingCorner) -> @location(0) vec4f {
+  pixelAcrossM = dpdx(c.p);
+  pixelDownM = dpdy(c.p);
   let s = thingLight(c, true);
   return vec4f(clamp((s.through * s.leaving + s.between) * s.exposure, vec3f(0.0), vec3f(1.0)), 1.0) * clamp(c.share, 0.0, 1.0);
 }
 
 struct ThingHit { @location(0) geometry: vec4u, @location(1) radiance: vec4u }
 @fragment fn thingHit(c: ThingCorner) -> ThingHit {
+  pixelAcrossM = dpdx(c.p);
+  pixelDownM = dpdy(c.p);
+  // source: OURS, a processor shades what the depth test will refuse; one part in a hundred thousand is far over the rounding of a depth
+  if (c.pos.z < textureLoad(foremost, vec2i(c.pos.xy), 0) * 0.99999) { discard; return ThingHit(); }
   let s = thingLight(c, false);
   let item = placedItems[c.item.x];
   let eye = eyes[placedCells[item.cellIndex].frameIndex];

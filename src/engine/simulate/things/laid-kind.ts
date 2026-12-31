@@ -7,7 +7,8 @@ import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import type { Faces } from '../../run/things/solid';
 import type { Lamp } from '../../../core/physics/light/emission/lamp';
 import type { Mist } from '../../../makers/shared/records/air/mist';
-import { OLD_MAT } from '../../../makers/shared/laid/dress/pass';
+import { dressOf, OLD_MAT, type Dress } from '../../../makers/shared/laid/dress/pass';
+import { broken } from '../../../core/result';
 import { MOST_MATS, coarser, gather, pack, placeOn, spanOf } from '../../../makers/shared/laid/mesh';
 import type { LaidCopy, LaidMaker, LaidMesh, Rows, Vector3 } from '../../../makers/shared/laid/scene';
 import type { Copy, Laid, Shape, Source } from '../../../makers/shared/laid/shapes';
@@ -129,7 +130,11 @@ export function laidKind<T extends SettingsSpec = Record<never, never>>(id: stri
   soft?: true | { test(ask: unknown): boolean }['test'];
   sceneMs?: number;
   moving?: true;
+  wears?: readonly Dress[];
   heat?: true }) {
+  const worn = (mats: readonly number[]) => {
+    for (let at = 0; o.wears && at < mats.length; at += OLD_MAT) if (!o.wears.includes(dressOf(mats[at]!))) broken(`'${id}' wears a dress it does not name. Add '${dressOf(mats[at]!)}' to its wears`);
+  };
   const still = [0, 0, 0, 1, 0, 0, 0, 1];
   return Object.assign(worldKind({
     id, under: o.under, ...o.moving
@@ -148,7 +153,7 @@ export function laidKind<T extends SettingsSpec = Record<never, never>>(id: stri
       ...Array.from({ length: LEVELS }, (_, l) => ({ error: (t: Thing) => ({ lengthM: offByM(t, l), light: 0.01 }), needs: { job: `cut${l}` }, bytes: () => 1e5 * 4 ** l })),
     ],
     row: { fixed: { mid: 'vec3f', half: 'vec3f', ...Object.fromEntries(NAMES.map(n => [n, 'f32' as const])) } },
-    fixed: (t: Thing) => ({ mid: t.mid, half: t.half, ...Object.fromEntries(NAMES.map((n, i) => [n, t.mats[i] ?? 0])) }) as never,
+    fixed: (t: Thing) => (worn(t.mats), { mid: t.mid, half: t.half, ...Object.fromEntries(NAMES.map((n, i) => [n, t.mats[i] ?? 0])) }) as never,
     piece: { row: { fixed: { a: 'vec4f', b: 'vec4f', c: 'vec4f', tint: 'vec3f' } }, values: (c: Copy) => ({ a: c.m.slice(0, 4), b: c.m.slice(4, 8), c: c.m.slice(8, 12), tint: c.tint }) },
     ...o.soft !== true
       && { solid: {
@@ -161,6 +166,6 @@ export function laidKind<T extends SettingsSpec = Record<never, never>>(id: stri
       { length: LEVELS },
       (_, l) => [`cut${l}`, { estimateMs: o.sceneMs ?? 8000, keep: `${maker.version}|laid-${o.skied ? 4 : 3}`, of: keyOf, alone: (q: Source) => sceneOf(id, q), run: (q: Source) => wordsOf(maker, q, l, o.skied) }]
     )),
-  }), { laid: { skied: !!o.skied, moving: !!o.moving, heat: !!o.heat } });
+  }), { laid: { skied: !!o.skied, moving: !!o.moving, heat: !!o.heat, ...o.wears && { wears: o.wears } } });
 }
 export type { LaidCopy };

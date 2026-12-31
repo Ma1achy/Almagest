@@ -272,7 +272,10 @@ class ThingHost implements Host<FlatFrame> {
     if (!this.prepared) return succeeded(undefined);
     this.draws = 0;
     if (!this.paintable(frame)) return succeeded(undefined);
-    return this.hits.encode(step, preserve, this.prepared.bands, pass => this.draws = this.paint(pass, frame, 0, 'hit'), 'things', undefined, undefined, pass => this.paint(pass, frame, 0, 'depth'));
+    return this.hits.encode(step, preserve, this.prepared.bands, (pass, [foremost]) => {
+      pass.setBindGroup(2, this.device.createBindGroup({ label: 'Things foremost', layout: this.pipes.layouts.foremost, entries: [{ binding: 0, resource: foremost! }] }));
+      return this.draws = this.paint(pass, frame, 0, 'hit');
+    }, 'things', undefined, undefined, pass => this.paint(pass, frame, 0, 'depth'));
   }
 
   beforePass(encoder: GPUCommandEncoder, frame: FlatFrame): void {
