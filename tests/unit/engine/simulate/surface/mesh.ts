@@ -204,16 +204,18 @@ export function checkCoarse(entry: Entry, pixelM: number) {
     // source: tree.wgsl level zero.
     const [r, base, top] = data.crown, half = (top - base) / 2;
     radiusM = Math.hypot(1.2 * data.thickM, .75 * top);
-    for (let i = 0; i < 240; i++) {
-      const [x, y, z] = ballCorner(i, 2);
-      radiusM = Math.max(radiusM, Math.hypot(.85 * r * x, .85 * r * y, base + half * (1 + .95 * z)));
+    // source: flora.wgsl flora_crown and flora_spray, a spray at the crown's edge with its longest corner outward.
+    const sprayM = Math.sqrt(4 * Math.PI / 96) * r * 0.87;
+    for (let i = 0; i <= 90; i++) {
+      const a = i / 90 * Math.PI;
+      radiusM = Math.max(radiusM, Math.hypot(.85 * r * Math.sin(a), base + half * (1 + .85 * Math.cos(a))) + sprayM);
     }
     radiusM *= item.size!;
   } else {
     const row = kind.fixed(data) as { across: number; high: number };
     for (const p of item.pieces!) {
-      // source: herb.wgsl and far-wood/wood.wgsl level zero, maximum blade or octahedron extent.
-      const extentM = kind.id === 'herb' ? p.size * Math.hypot(.5 * row.across, .98 * row.high) : Math.max(1.0275 * p.tallM, Math.hypot(.7525 * p.tallM, .46 * pixelM));
+      // source: herb.wgsl and far-wood/wood.wgsl level zero, maximum blade extent; for far-wood its trunk, its crown and a spray of the least count.
+      const extentM = kind.id === 'herb' ? p.size * Math.hypot(.5 * row.across, .98 * row.high) : Math.hypot(.7525 * p.tallM, .46 * pixelM);
       radiusM = Math.max(radiusM, Math.hypot(...p.at) + extentM);
     }
   }
