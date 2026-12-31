@@ -20,31 +20,32 @@ interface StarDesign {
   readonly eye: Vector3;
   readonly at?: Vector3;
   readonly up?: Vector3;
-  readonly fovDeg: number;
+  readonly acrossDeg: number;
+  readonly aspect: number;
 }
 
 const orbit = (from: number, poleDeg: number, roundDeg: number, at: Vector3 = [0, 0, 0]): Vector3 => {
   const pole = poleDeg * Math.PI / 180, round = roundDeg * Math.PI / 180;
   return add(at, [Math.sin(pole) * Math.cos(round), Math.sin(pole) * Math.sin(round), Math.cos(pole)], from);
 };
-const paired = (name: string, compact: string, from: number, poleDeg: number, roundDeg: number, fovDeg: number, at: Vector3 = [.4, 0, 0]): StarDesign =>
-  ({ name, of: { compact }, in: 'apart', eye: orbit(from, poleDeg, roundDeg, at), at, fovDeg });
-const disc = (name: string, state: 'thin' | 'opaque' | 'thick', mass: number, fed: number, from: number, poleDeg: number, fovDeg: number): StarDesign =>
-  ({ name, of: { fed, disc: state, mass }, in: 'gravity', eye: orbit(from, poleDeg, 90), fovDeg });
+const paired = (name: string, compact: string, from: number, poleDeg: number, roundDeg: number, acrossDeg: number, at: Vector3 = [.4, 0, 0]): StarDesign =>
+  ({ name, of: { compact }, in: 'apart', eye: orbit(from, poleDeg, roundDeg, at), at, acrossDeg, aspect: 16 / 9 });
+const disc = (name: string, state: 'thin' | 'opaque' | 'thick', mass: number, fed: number, from: number, poleDeg: number, acrossDeg: number): StarDesign =>
+  ({ name, of: { fed, disc: state, mass }, in: 'gravity', eye: orbit(from, poleDeg, 90), acrossDeg, aspect: 16 / 9 });
 const sunward = (from: number): Vector3 => scale(unit([1, .2, .12]), from);
 
 // source: cloud/stars-look-3 stars-look/scenes.py, cloud/disc-volume-4 disc-volume/shots.py (VIEWS), cloud/compact-look-4 compact-look/scenes3.py (VIEWS3)
 const STARS: Readonly<Record<string, StarDesign>> = {
-  'star-sun': { name: 'Sun', of: { compact: 'sun' }, in: 'radius', eye: sunward(7), fovDeg: 22 },
-  'star-sun-ejection': { name: 'Sun throwing out gas', of: { compact: 'sun-ejection' }, in: 'radius', eye: sunward(30), fovDeg: 28 },
-  'star-sun-eclipse': { name: 'Sun at a total eclipse', of: { compact: 'sun-eclipse' }, in: 'radius', eye: sunward(16), fovDeg: 26 },
-  'star-supergiant': { name: 'Red supergiant', of: { compact: 'supergiant-deep' }, in: 'radius', eye: [0, -9, 1.2], fovDeg: 24 },
-  'star-red-dwarf': { name: 'Fast red dwarf', of: { compact: 'red-dwarf' }, in: 'radius', eye: [0, -7, 1.6], fovDeg: 24 },
-  'star-brown-dwarf': { name: 'Brown dwarf', of: { compact: 'brown-dwarf' }, in: 'radius', eye: [0, -7, 1.9], fovDeg: 22 },
-  'star-carbon': { name: 'Carbon star in its dust', of: { compact: 'carbon-star' }, in: 'radius', eye: [-20, -230, 40], fovDeg: 36 },
-  'star-o': { name: 'O star with its wind', of: { compact: 'o-star' }, in: 'radius', eye: [-4, -17, 13], fovDeg: 32 },
-  'star-fast': { name: 'Fast flattened star', of: { compact: 'fast-star' }, in: 'radius', eye: [-1.6, -9, 3.1], fovDeg: 38 },
-  'star-rubble': { name: 'White dwarf with a ring of rubble', of: { compact: 'white-dwarf-rubble' }, in: 'radius', eye: [-14, -118, 21], fovDeg: 42 },
+  'star-sun': { name: 'Sun', of: { compact: 'sun' }, in: 'radius', eye: sunward(7), acrossDeg: 22, aspect: 1 },
+  'star-sun-ejection': { name: 'Sun throwing out gas', of: { compact: 'sun-ejection' }, in: 'radius', eye: sunward(30), acrossDeg: 28, aspect: 1.5 },
+  'star-sun-eclipse': { name: 'Sun at a total eclipse', of: { compact: 'sun-eclipse' }, in: 'radius', eye: sunward(16), acrossDeg: 26, aspect: 1.5 },
+  'star-supergiant': { name: 'Red supergiant', of: { compact: 'supergiant-deep' }, in: 'radius', eye: [0, -9, 1.2], acrossDeg: 24, aspect: 1 },
+  'star-red-dwarf': { name: 'Fast red dwarf', of: { compact: 'red-dwarf' }, in: 'radius', eye: [0, -7, 1.6], acrossDeg: 24, aspect: 1 },
+  'star-brown-dwarf': { name: 'Brown dwarf', of: { compact: 'brown-dwarf' }, in: 'radius', eye: [0, -7, 1.9], acrossDeg: 22, aspect: 1 },
+  'star-carbon': { name: 'Carbon star in its dust', of: { compact: 'carbon-star' }, in: 'radius', eye: [-20, -230, 40], acrossDeg: 36, aspect: 4 / 3 },
+  'star-o': { name: 'O star with its wind', of: { compact: 'o-star' }, in: 'radius', eye: [-4, -17, 13], acrossDeg: 32, aspect: 1.5 },
+  'star-fast': { name: 'Fast flattened star', of: { compact: 'fast-star' }, in: 'radius', eye: [-1.6, -9, 3.1], acrossDeg: 38, aspect: 1 },
+  'star-rubble': { name: 'White dwarf with a ring of rubble', of: { compact: 'white-dwarf-rubble' }, in: 'radius', eye: [-14, -118, 21], acrossDeg: 42, aspect: 1.6 },
   'star-pair-outburst': paired('Dwarf nova in outburst', 'dwarf-nova', 3, 62, -62, 38),
   'star-pair-quiet': paired('Dwarf nova between outbursts', 'dwarf-nova-quiet', 3, 62, -62, 38),
   'star-pair-polar': paired('Magnetic white dwarf with no disc', 'polar', 2.1, 72, -70, 42, [.42, 0, 0]),
@@ -71,6 +72,9 @@ function axesOf(sphere: Sphere): readonly number[] {
   return sphere.eats?.axes ?? sphere.hole?.axes ?? sphere.compact?.still ?? sphere.gassy?.axes ?? sphere.star?.axes ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
 }
 
+// source: common.py and look.py Camera, the angle of an original lies across its picture
+const uprightDeg = ({ acrossDeg, aspect }: StarDesign) => 360 / Math.PI * Math.atan(Math.tan(acrossDeg * Math.PI / 360) / aspect);
+
 export function designedStar(id: string) {
   const design = Object.hasOwn(STARS, id) ? STARS[id] : undefined;
   if (!design) return;
@@ -85,5 +89,5 @@ export function designedStar(id: string) {
     radius: Math.max(40 * astronomicalUnitM, 400 * unitM) });
   const at = (time: Moment, own = frame): BodyScene => placed(system, own, time, null);
   return { name: design.name, seed: system.spec.seed, body: sphere.id, at,
-    scene: { ...at(0n), look: { eye, fwd, up, fov: design.fovDeg } } };
+    scene: { ...at(0n), look: { eye, fwd, up, fov: uprightDeg(design) } } };
 }

@@ -19,10 +19,12 @@ function cardOf(scene: BodyScene, bands: Bands): [number, number, number] | null
   )) as [number, number, number];
 }
 export const shines = ({ albedo, temperatureK }: BodyScene['spheres'][number]) => albedo === undefined && temperatureK > 0;
+// source: OURS, the inner edge of a disc or the hot deck of a brown dwarf sends some thirty times the mean light of its surface, and the meter reads up to 1.8 times its card
+const SHINE_ROOM = 32;
 function shineOf(scene: BodyScene, bands: Bands): [number, number, number] | null {
   const hottest = Math.max(0, ...scene.spheres.filter(shines).map(({ temperatureK }) => temperatureK));
   if (!hottest || scene.spheres.some(({ albedo }) => albedo !== undefined)) return null;
-  return [0, 1, 2].map(c => bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(hottest, um, bands.z), 0)) as [number, number, number];
+  return [0, 1, 2].map(c => SHINE_ROOM * bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(hottest, um, bands.z), 0)) as [number, number, number];
 }
 const starWhite = (scene: BodyScene, bands: Bands) => { const card = cardOf(scene, bands); return card && card.every(x => x > 0) ? { card } : null; };
 export const seenIn = (scene: BodyScene): LookId | undefined => scene.seenIn ?? (scene.spheres.some(s => s.albedo !== undefined) && !scene.spheres.some(s => s.hole) ? 'world' : undefined);
