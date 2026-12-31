@@ -10,13 +10,21 @@ const HII_KNOTS: u32 = 128u;
 // source: cloud/pillars tools/nebular/craft/march.ts, no step longer than .15 of what is lit; here half, since the light carries the gas's own detail
 const HII_DEEP: f32 = 0.03;
 const HII_KNOT_WALL: f32 = 6.0;
-// source: cloud/pillars tools/nebular/craft/march.ts: a clump holds the front back by .8 of a patch for each e-fold it stands over the gas round it, and gas shines as its density to the .4, whose mean falls to .55 where 12 pc are resolved
+// source: cloud/pillars tools/nebular/craft/march.ts: a clump holds the front back by .8 of a patch for each e-fold it stands over the gas round it
 const HII_LAG: f32 = 0.8;
 const HII_CLUMP: f32 = 0.35;
-const HII_SHINE: f32 = 0.4;
+// source: cloud/pillars tools/nebular/craft/march.ts ionClumps: light that fills a share e of its volume goes as the field to the power .518 sqrt(-ln e), e .03 at 30 pc and as the square of the radius; the mean of the field to the .4 falls to .55 where 12 pc are resolved
+const HII_FILLS_PC2: f32 = 27.0;
+const HII_SHINE: f32 = 0.518;
 const HII_SHINE_LEAST: f32 = 0.55;
 const HII_SHINE_PC: f32 = 12.0;
-struct HiiGas { clump: f32, shine: f32, grain: f32, cloud: f32 }
+fn hii_shine(m: HiiMap) -> f32 { return HII_SHINE * sqrt(-log(clamp(HII_FILLS_PC2 / (m.radius_pc * m.radius_pc), 0.01, 0.3))); }
+// source: the same march: gas denser than the light can reach through stays dark, though light stands all round it
+fn hii_reached(cloud: f32, over: f32, thin: f32, r: f32) -> f32 {
+  let y = cloud / (1.6 * cloud / max(over, 1e-3) + 4.0 * thin * pow(max(r, 1e-3), -1.5) + 1e-20);
+  return 1.0 / (1.0 + y * y * y * y);
+}
+struct HiiGas { clump: f32, shine: f32, grain: f32, cloud: f32, reached: f32 }
 fn hii_shine_mean(wide_pc: f32) -> f32 { return HII_SHINE_LEAST + (1.0 - HII_SHINE_LEAST) * wide_pc / (wide_pc + HII_SHINE_PC); }
 // source: scene/regions/hii-clusters.ts birthGas, atoms a square centimetre in one mean front
 fn hii_cloud(off: u32, p: vec3f) -> f32 {
@@ -33,8 +41,11 @@ fn hii_gas(m: HiiMap, off: u32, p: vec3f, wide: f32, around: f32) -> HiiGas {
   let patch_wide = max(hii_patch(m) * length(p), wide);
   let gas = neb_gas(neb_row(off, NEBULA_PLACE).xyz + p * unit, wide * unit, patch_wide * unit);
   let over = gas.x / gas.y;
+  let p_shine = hii_shine(m);
+  let cloud = gas.x * hii_cloud(off, p);
   return HiiGas(clamp(HII_CLUMP * (1.0 - wide / patch_wide) + log(over), -2.0, 2.0),
-    pow(gas.x / around, HII_SHINE) * hii_shine_mean(m.radius_pc) / hii_shine_mean(wide * m.radius_pc), clamp(over, 0.2, 4.0), gas.x * hii_cloud(off, p));
+    pow(gas.x / around, p_shine) * pow(hii_shine_mean(m.radius_pc) / hii_shine_mean(wide * m.radius_pc), p_shine * (1.0 - p_shine) / 0.24),
+    clamp(over, 0.2, 4.0), cloud, hii_reached(cloud, over, m.thin, length(p)));
 }
 fn hii_layers(s: f32, rho: f32, edge: vec4f) -> vec4f {
   let r = pow(1.0 - edge.x, 0.3333333) / max(rho, 0.05);
@@ -114,7 +125,8 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * A.eddy, d1 - D - fold * B.eddy, k, a);
     let grain = 0.5 * (gasA.grain + gasB.grain);
     let craft = crf_step(m, p0, p1, middle, px, grain, R, K, w, V, used);
-    let glow = craft.glow * window * max(glow0, 0.0) * J * 0.5 * (gasA.shine + gasB.shine);
+    let reached = 0.5 * (gasA.reached + gasB.reached);
+    let glow = reached * craft.glow * window * max(glow0, 0.0) * J * 0.5 * (gasA.shine + gasB.shine);
     let skin = window * craft.skin;
     let at = min(u32((0.5 * (t + u) - from_t) / piece), NEB_PIECES - 1u);
     let share = ds / piece;
@@ -136,7 +148,7 @@ fn neb_front(off: u32, oc: vec3f, d: vec3f, pixel: f32) -> NebPieces {
     if (abs(dd) >= 0.02 * W) { wall = (W * (x1 - x0)) / dd; }
     wall *= bound * nw * grain;
     // source: cloud/pillars tools/nebular/craft/march.ts: what the front has not reached keeps its clouds, and the glowing gas its own dust
-    let inside = window * select(1.0 - 0.5 * exp(-min(dm / a, 80.0)), 0.5 * exp(max(dm / a, -80.0)), dm < 0.0);
+    let inside = window * reached * select(1.0 - 0.5 * exp(-min(dm / a, 80.0)), 0.5 * exp(max(dm / a, -80.0)), dm < 0.0);
     let cloud = bound * 0.5 * (gasA.cloud + gasB.cloud) * (1.0 - inside);
     let ionised = neb_row(off, NEBULA_SHAPE).w * sqrt(glow + skin);
     wall += cloud + ionised + craft.gas * (1.0 - inside * (1.0 - craft.shade));

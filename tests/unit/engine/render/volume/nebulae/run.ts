@@ -15,8 +15,8 @@ export function drawn(shape: FrontShape | SheetShape | FilledShape | undefined, 
   return { address: 'g>0/3/0/0/1>nebula', at: [0, 0, 0], radius: 1, radiusPc: 1, phase: [.1, .2, .3], groupsW: unitPower, dustToGas: 0, map: 'map', ...shape && 'widest' in shape ? { shape } : {}, ...more };
 }
 
-// source: shaders/front.wgsl hii_shine_mean, even gas that shines as the mean of the galaxy's
-export const evenGas = `fn neb_gas(p: vec3f, fine: f32, wide: f32) -> vec2f { return vec2f(pow(0.55 + 0.45 * fine / (fine + 12.0), 2.5)); }`;
+// source: shaders/front.wgsl hii_shine and hii_shine_mean at one parsec, even gas that shines as the mean of the galaxy's
+export const evenGas = `fn neb_gas(p: vec3f, fine: f32, wide: f32) -> vec2f { return vec2f(pow(0.55 + 0.45 * fine / (fine + 12.0), 1.8)); }`;
 export interface Told { readonly light: Vector3; readonly depth: number }
 
 export function walkRays(nebula: DrawnNebula, texels: Words, rays: readonly { readonly eye: Vector3; readonly way: Vector3 }[], pixel: number,
