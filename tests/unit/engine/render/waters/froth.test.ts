@@ -34,7 +34,7 @@ ${waves}
 ${froth}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let at = vec2f(f32((id.x * 7919u) % 9973u), f32((id.x * 6101u) % 9967u)) * 0.31;
-  let broken = sea_broken(0u, at, 0.05);
+  let broken = sea_broken(0u, at, water_round_foot(0.05));
   let level = froth_level(${share});
   let near = froth_of(broken.recent, broken.recent.xxyz, BROKE_RECENT_S, BROKE_RECENT_S.xxyz, level);
   let far = froth_of(broken.older, vec4f(broken.recent.w, broken.older.xyz), BROKE_OLDER_S, vec4f(BROKE_RECENT_S.w, BROKE_OLDER_S.xyz), level);

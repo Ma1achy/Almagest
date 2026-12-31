@@ -9,11 +9,11 @@ struct WaterPatch {
   weights: vec3f,
 }
 
-fn wavePatch(anchors: WaterPatch, shiftM: vec2f, footM: f32) -> Sea {
+fn wavePatch(anchors: WaterPatch, shiftM: vec2f, foot: WaterFoot) -> Sea {
   var sea = Sea(vec2f(0.0), 0.0, 0.0);
   for (var i = 0u; i < 3u; i++) {
     let atM = vec2f(anchors.eastM[i], anchors.northM[i]) + shiftM;
-    let s = sea_tilt(anchors.tables[i], atM, footM, anchors.tilt[i]);
+    let s = sea_tilt(anchors.tables[i], atM, foot, anchors.tilt[i]);
     sea.heightM += anchors.weights[i] * s.heightM;
     sea.slope += anchors.weights[i] * s.slope;
     sea.spread += anchors.weights[i] * s.spread;
@@ -22,12 +22,12 @@ fn wavePatch(anchors: WaterPatch, shiftM: vec2f, footM: f32) -> Sea {
 }
 
 // source: sea-maker/core foam.rs read, foam where the waves of this place fold and folded; what the pixel does not resolve of them has the mean cover, and the wash of a shore lies over both
-fn waterFroth(anchors: WaterPatch, shiftM: vec2f, footM: f32, foam: vec4f, torn: f32) -> Froth {
+fn waterFroth(anchors: WaterPatch, shiftM: vec2f, foot: WaterFoot, foam: vec4f, torn: f32) -> Froth {
   var recent = vec4f(0.0);
   var older = vec4f(0.0);
   var drawn = 0.0;
   for (var i = 0u; i < 3u; i++) {
-    let broken = sea_broken(anchors.tables[i], vec2f(anchors.eastM[i], anchors.northM[i]) + shiftM, footM);
+    let broken = sea_broken(anchors.tables[i], vec2f(anchors.eastM[i], anchors.northM[i]) + shiftM, foot);
     recent += anchors.weights[i] * broken.recent;
     older += anchors.weights[i] * broken.older;
     drawn += anchors.weights[i] * broken.drawn;
@@ -208,10 +208,15 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
   anchors.weights = weights;
   var atM = vec2f(0.0);
   var normal = up;
+  var foot = water_round_foot(footM);
   let resolved = boundary.w > 0.0 && wave_filter(6.2831853 / boundary.w, footM) > 0.0;
   if (resolved) {
     let east = sea_row(table).xyz;
     let north = sea_row(table + 1u).xyz;
+    // source: cloud/ocean-2 render.rs light, no strip is taken longer than forty times its width
+    let acrossM = surfaceM / compose_cfg.focalPx;
+    let flatRay = vec2f(dot(frameRay, east), dot(frameRay, north));
+    foot = WaterFoot(normalize(flatRay + vec2f(1e-9)) * acrossM / clamp(abs(dot(frameRay, up)), 0.025, 1.0), acrossM);
     var planeM = 0.0;
     for (var i = 0u; i < 3u; i++) {
       let vertex = first + i * WATER_ROWS;
@@ -222,21 +227,23 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
       anchors.eastM[i] = loc.y + dot(delta, sea_row(anchor).xyz);
       anchors.northM[i] = loc.z + dot(delta, sea_row(anchor + 1u).xyz);
       anchors.tilt[i] = volume_store[vertex + WATER_SUN].w;
-      if (crossed) { planeM += weights[i] * sea_tilt(anchor, loc.yz, footM, anchors.tilt[i]).heightM; }
+      if (crossed) { planeM += weights[i] * sea_tilt(anchor, loc.yz, foot, anchors.tilt[i]).heightM; }
     }
-    sea = wavePatch(anchors, atM, footM);
+    sea = wavePatch(anchors, atM, foot);
     if (crossed) {
       // source: Newton intersection with the height remaining above the interpolated triangle.
       let flatM = surfaceM;
       let along = vec2f(dot(frameRay, east), dot(frameRay, north));
       for (var i = 0u; i < 2u; i++) {
-        let slope = dot(frameRay, up) - dot(along, sea.slope);
+        // source: OURS, where the water runs along the ray a whole Newton step lands on another wave, so it is taken as if the ray sank as in still water
+        let still = dot(frameRay, up);
+        let slope = select(still - dot(along, sea.slope), still, (still - dot(along, sea.slope)) * sign(still) < abs(still));
         if (slope == 0.0) { break; }
         let deltaM = (sea.heightM - planeM - (surfaceM - flatM) * dot(frameRay, up)) / slope;
         if (surfaceM + deltaM <= 0.0) { break; }
         surfaceM += deltaM;
         atM += along * deltaM;
-        sea = wavePatch(anchors, atM, footM);
+        sea = wavePatch(anchors, atM, foot);
       }
     }
     normal = normalize(up - east * sea.slope.x - north * sea.slope.y);
@@ -270,7 +277,7 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     if (abs(up.x) > abs(up.z)) { plane = lowM.yz; origin = baseM.yz; }
     if (abs(up.y) > max(abs(up.x), abs(up.z))) { plane = lowM.zx; origin = baseM.zx; }
     let place = lace_drawn_out(origin, plane, u32(volume_store[first + WATER_SPECTRUM].z));
-    if (resolved) { froth = waterFroth(anchors, atM, footM, foam, foam_torn(place.originM, place.x, footM)); }
+    if (resolved) { froth = waterFroth(anchors, atM, foot, foam, foam_torn(place.originM, place.x, footM)); }
     lace = lace_local(place.originM, place.x, froth.life, footM);
   }
   water.foam = froth.life;
@@ -296,7 +303,7 @@ fn waterUnderAir(frame: u32) -> bool {
 
 fn clr_focus_slope(slot: u32, atM: vec2f, footprintM: f32) -> vec2f {
   let path = waterPaths[slot];
-  return wavePatch(path.anchors, atM, footprintM).slope;
+  return wavePatch(path.anchors, atM, water_round_foot(footprintM)).slope;
 }
 
 // source: Born and Wolf ray tubes, projected solar diameter and camera pixel set the footprint.

@@ -48,7 +48,7 @@ struct WaterFragment {
 @fragment fn waterPixel(f: WaterFragment) -> @location(0) vec4f {
   let up = normalize(f.up);
   let across = fwidth(f.atM);
-  let sea = sea_tilt(f.table, f.atM, max(across.x, across.y), f.more.y);
+  let sea = sea_tilt(f.table, f.atM, water_round_foot(max(across.x, across.y)), f.more.y);
   let normal = normalize(up - seaModes[f.table].xyz * sea.slope.x - seaModes[f.table + 1u].xyz * sea.slope.y);
   let w = WaterAt(up, max(f.more.x, 0.0), normal, max(sea.spread, 0.0), normalize(f.sun), f.extinction.w,
     f.beam.rgb, f.beam.w, f.sky.rgb, f.sky.w, water_loss(f.extinction, f.spread, f.returned, f.returnedSpread), f.deep.w, f.deep.rgb);

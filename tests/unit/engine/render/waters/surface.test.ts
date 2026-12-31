@@ -202,7 +202,7 @@ it('adds each page\'s waves as the processor adds them, and spreads what is too 
 fn sea_row(row: u32) -> vec4f { return seaModes[row]; }
 ${harmonic}
 ${wavesWgsl}
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = spots[id.x]; let s = sea_tilt(0u, p.xy, p.z, 1.0); answer[id.x] = vec4f(s.slope, s.spread, 0.0); }`;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = spots[id.x]; let s = sea_tilt(0u, p.xy, water_round_foot(p.z), 1.0); answer[id.x] = vec4f(s.slope, s.spread, 0.0); }`;
   const read = (given: number[]) => {
     const out = new Float32Array(given.length);
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', [given.length / 4, 1, 1], { 0: { 0: rows, 1: new Float32Array(given), 2: out } });
