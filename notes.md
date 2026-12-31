@@ -4,19 +4,20 @@ ORIGINAL left, NEW right. NEW is always the engine's own page (`--page bare`), d
 
 ## Pairs
 
-### [sea-breeze](pairs/sea-breeze.jpg), 480x270 enlarged. **Not done. It does not hold beside the original.**
+### [sea-breeze](pairs/sea-breeze.jpg), 480x270 enlarged. **Not done. It does not hold beside the original yet.**
 
-Drawn by the page after 23 minutes and taken before it was finished: about half of the pixels had a ray of their own, the rest are filled in from their neighbours.
+Drawn by the page in 40 minutes, one whole round: every pixel has a ray of its own. It was taken as the time ran out; the page did not call it settled.
 
-Right: place, horizon, light from the left, dark near water, bright far water, whitecaps where waves break.
+Right: long waves with ripples on them, dark near water, sky mirrored far away, a whitecap, horizon and light in their places.
 
 Worse, largest first:
 
-1. Not finished. The checkered pixels and the dark dotted line at the horizon are rays still to come.
-2. The waves are blotches where the original has thin crests. At this size and at one ray no judgement of the waves is possible.
-3. Light and dark lie too far apart: the far water is as bright as the sky, the near water almost black.
-4. No clouds. The original has them, this place has none.
-5. No swell from afar.
+1. Dark dashed lines run across the water. Tiles of different sizes meet there with a gap between them, and the dark behind shows. **Not mended yet.**
+2. Too much contrast: the far water is nearly as bright as the sky, the near water nearly black. The original is an even, deep blue.
+3. Hard bright and dark specks on far waves: one ray a pixel.
+4. The whitecap is a soft spot without lace at this size.
+5. No clouds and no swell from afar; the original has both.
+6. No sparkle of the sun on the left, only a pale patch.
 
 No other water view has finished a picture on this machine. `water-column`, `reef-garden-2m` and `basalt-shore` were asked for first: the first has no address that is found, the last no place on its world, and the reef has not been drawn yet.
 
