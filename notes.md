@@ -17,9 +17,12 @@ None finished yet.
 | Scattered light in the portraits (it fills the lanes) | all of it | 15 %, as in every census galaxy | none |
 | Scatter of finitely many stars | none | the original telescope's numbers | in the picture tool only |
 
-## Needed in `src/engine/render/picture` (not changed here, it belongs to someone else)
+## Drawing on a processor
 
-Pictures on a processor are slow because of the batch, not because of the light. `work-bounds.ts` aims at 55 ms of rays a frame, to protect a graphics chip, and the fixed work of a frame costs a processor many times that. At 480x270 the barred galaxy did not get past quarter resolution in 26 minutes.
-For the pictures here a private copy had, never committed:
-- `BATCH_REACH_MS` 55 to 6000, `BATCH_LATE_MS` 60 to 6000, `FIRST_RAYS` 64 to 8192, `FILL_STEPS_PER_FRAME` 8 to 64;
-- `tools/cli/session/hand-page.mjs` without the two waits for the opening galaxy, which `look --shot` never shows.
+- Before `pr/bones-2` of 31 December, 03:30: 480x270 was at quarter resolution after 26 minutes, because a frame held only some 40 ms of rays. With larger batches the first ray in every pixel took 18 minutes and each further one 3 to 6, on 4 cores, with about 9.5 GB of memory free. `pr/bones-2` now does the same by itself.
+- A picture asked for after N rays was never taken: light that goes on marked every frame as changed. Mended in `src/ui/agent/settled.ts` on `cloud/look-galaxies`.
+
+## Originals
+
+- No old pictures of the Milky Way views were found in the image branches. They have to be drawn with the old engine first.
+- `merger-tails` has only a small one, `cloud/port-galaxies-images` antennae.png.
