@@ -13,6 +13,17 @@ The pair below is older than these changes. A new page picture is being drawn; u
 
 Questions: is there an address for `water-column` in today's catalogue? Does the session of the ground know why the near columns of `column-coast` are missing?
 
+## The four points on column-coast
+
+1. **Columns missing: neither proven late nor a missing port.** The kind that draws them exists, `kinds/land/hanging-rock`, and its list names `kind-column-coast`. Tried alone it finds 169 blocks of columns within 12 m of the eye, and makes their shapes.
+   - Time the page had: 28 minutes. All ground had come after some 16 minutes. From then on it named one late thing, "picture work", and no `things`. The counts by kind were not kept; that was my omission. The next run logs them.
+   - Suspected, not proven: they were never asked for. Things of this layer are asked for when the eye is within 45 m of the ground. This place is lifted 60 m over its ball, so the eye stands 65 m over the ball and 7 m over the ground. If the page does not hand over the height of the ground (`highM` in `engine/simulate/surface/level/near-grounds.ts`), the eye counts as 65 m up and nothing is asked for. The next run logs this number.
+   - Slow too: one block takes 0.2, 0.9 and 4.2 s at three sharpnesses, beside a drawing page. The code expects 0.01, 0.06 and 0.3 s.
+   - The slopes in the picture are the foot of the columns, which the place lays 3 m under their tops.
+2. **Camera and Sun.** Both are the ones recorded for this place: 11 degrees down, Sun 23 degrees high. The eye is 5.3 m over the sea and should stand on the columns; without them it hangs in the air over the foot, which looks lower and nearer to the water. Whether the recorded Sun equals the original's is not checked. The light looked like evening at 23 degrees, which is wrong and not explained.
+3. **Pale green sheets**: most likely ledges of the foot close under the surface, lit through shallow water. With the columns standing they would be hidden. **Round pale spots**: single bright rays, of glint or foam, spread to discs by the coarse passes of an unfinished picture; the same discs on sea-breeze shrank to small whitecaps when it filled. Both read from the picture and the code, not proven.
+4. **Dots in the glare**: half of the pixels had no ray yet, which gives the checkered pattern. Under it the short waves do lie in too regular rows; that part is a true fault and still open.
+
 ## Pairs
 
 ### [sea-breeze](pairs/sea-breeze.jpg), 480x270 enlarged. **Not done. It does not hold beside the original yet.**
