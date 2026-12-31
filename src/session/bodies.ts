@@ -42,6 +42,7 @@ const groundKey = (id: string, radiusM: number, land: Land, depth?: number) => J
 export class FlatBodies {
   private nowS = 0;
   private searchFault?: string;
+  private pictured = false;
   private readonly nearby = new Map<string, PageMaker<Page | Patch>>();
   readonly ledger;
   private readonly active = new Set<string>();
@@ -70,6 +71,9 @@ export class FlatBodies {
   get sheets() { return [...this.active].reduce((sum, key) => sum + this.ground(key).sheets, 0); }
   get opening() { return [...this.active].flatMap(key => this.ground(key).opening); }
   get faults() { return [...this.searchFault ? [this.searchFault] : [], ...[...this.active].flatMap(key => this.ground(key).faults), ...this.setbacks.told.map(text => 'world ' + text)]; }
+
+  // source: src/kinds/land/planet/giants/globe draws the tops of a giant's clouds in a picture, and no ground stands there
+  private unseen({ planet }: Land) { return this.pictured && !!planet?.giant; }
 
   private ground(key: string) {
     const value = this.ledger.get(key);
@@ -122,12 +126,13 @@ export class FlatBodies {
     if (land.planet) this.ensureGlobe(land.planet, radiusM, 'chosen', 0);
   }
 
-  level(patches?: PatchView, depthBar?: number, dated?: { universe?: UniverseAsked; take: Take; moment: Moment }): WorldLevel<PatchCell, GroundBody> {
+  level(patches?: PatchView, depthBar?: number, dated?: { universe?: UniverseAsked; take: Take; moment: Moment }, pictured = false): WorldLevel<PatchCell, GroundBody> {
+    this.pictured = pictured && !patches;
     return {
       steady: true,
       here: ({ sphere, own, view, address, place, distanceM, system }) => {
         const { radiusM, planet } = sphere, land = surface(sphere);
-        if (!land || !own || !view) return [];
+        if (!land || !own || !view || this.unseen(land)) return [];
         const depth = land.planet?.giant ? depthBar : undefined;
         const radiusPx = radiusM * view.focalPx / Math.max(distanceM, 1);
         const key = groundKey(own.id, radiusM, land, depth);
@@ -157,7 +162,7 @@ export class FlatBodies {
           const key = place && placeKey({ ...place, ground: patch.name });
           return { standing: () => ({ is: patch.slot >= 0 ? 'ready' : level ? 'coarse' : 'missing', frame: own, position: ground.middle(patch) }),
             patch, ground, frame: own, view, address: [address, face, level, i, j].join('/'), pictureKey: key,
-            ...key && { picturePage: () => !planet?.giant && !patches ? ground.page(patch) : undefined } };
+            ...key && { picturePage: () => !patches ? ground.page(patch) : undefined } };
         });
       },
       size: ({ patch }) => patch,
@@ -207,7 +212,7 @@ export class FlatBodies {
       for (const sphere of scene.spheres) {
         if (!near && sought?.body && sought.body !== sphere.id) continue;
         const land = surface(sphere), { radiusM } = sphere;
-        if (!land) continue;
+        if (!land || this.unseen(land)) continue;
         const awayM = near && focalPx ? Math.hypot(...convert(at, scene.frame).offset.map((x, i) => x - sphere.position[i]!)) : Infinity;
         const chosen = near && sought?.body === sphere.id;
         const radiusPx = radiusM * (focalPx ?? 0) / Math.max(awayM, radiusM), visible = radiusPx >= WORLD_GLOBE_START_PX;

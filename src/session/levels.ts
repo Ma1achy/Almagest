@@ -41,7 +41,7 @@ export function worldLevels(request: BareRequest, { around, selection, webSelect
     ...surroundings,
     galaxies: designBranches(surroundings.galaxies, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : [])),
     ...starBranches(request, selection, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []), scenes, around.charts, around.nearby, around.designs, !!shot, !!ground),
-    ...ground && { ground: ground.level(patches, request.depthBar, worlds?.groundTake && { universe: worlds.universe, take: worlds.groundTake, moment: request.time }) },
+    ...ground && { ground: ground.level(patches, request.depthBar, worlds?.groundTake && { universe: worlds.universe, take: worlds.groundTake, moment: request.time }, !!request.pictureBands) },
     ...plugged?.levels,
     ...changeMarks?.length && { changes: changeLevel(changeMarks) },
   };

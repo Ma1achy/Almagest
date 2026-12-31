@@ -222,3 +222,19 @@ it('asks the dated ground face for resolved district pages of the ordinary globe
   expect(ask.mock.calls[0]![0].land).toBe(resolved);
   bodies.end();
 });
+
+it('asks for no ground under the clouds of a giant in a picture, and for the ground of any other world', () => {
+  const view = { eye: [0, 0, 9e4], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 400, widthPx: 800, heightPx: 600 };
+  const giant = { address: 'giant', own: universeFrame(), view, sphere: { radiusM: 7e7, planet: { giant: {}, seed: 5, gravity: 24, age: 4.5 } } } as unknown as GroundBody;
+  const rock = { ...giant, address: 'rock', sphere: { radiusM: 7e7, land: { seed: 1, gravity: 9.8, oldestGyr: 4 } } } as GroundBody;
+  const asked = (body: GroundBody, pictured: boolean) => {
+    const ask = vi.fn(), bodies = new FlatBodies(() => {}, () => ({ ask, stop() {} }));
+    const level = bodies.level(undefined, undefined, undefined, pictured);
+    bodies.begin([], FADE);
+    for (const _ of level.here(body, {} as Eye)) continue;
+    return ask.mock.calls.length + bodies.late;
+  };
+  expect(asked(giant, false)).toBeGreaterThan(0);
+  expect(asked(rock, true)).toBeGreaterThan(0);
+  expect(asked(giant, true)).toBe(0);
+});
