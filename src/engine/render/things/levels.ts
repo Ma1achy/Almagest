@@ -71,5 +71,6 @@ export function levelAt(errors: readonly number[], allowedM: number): number {
 
 export const cornersOf = (use: SlotUse, facts: ReadonlyMap<string, MeshFacts>): number => {
   const mesh = use.key ? facts.get(use.key) : undefined;
-  return mesh ? mesh.corners || mesh.index : use.key ? 0 : use.corners;
+  const all = mesh && (mesh.corners || mesh.index);
+  return all ? Math.min(all, use.corners || all) : use.key ? 0 : use.corners;
 };

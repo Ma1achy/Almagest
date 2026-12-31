@@ -4,6 +4,7 @@ import { MatterTable } from '../../../../../../src/engine/render/matter/table';
 import { draw, EYE } from '../../../../../../src/engine/render/matter/sheet.dev';
 import { SHEETS } from '../../../../../../src/engine/render/matter/panels.dev';
 import { able, runNative } from '../../../../helpers/native';
+import { matterOf } from '../../../../../../src/engine/simulate/life/tree/record';
 import { materialProbe } from '../probe';
 
 function panelPixels(view: string) {
@@ -87,4 +88,18 @@ it('mirrors the open sky overhead under leaves, and the wood towards the horizon
   expect(seen[3 * 1]).toBeLessThan(0.05);
   expect(seen[3 * 8]).toBeGreaterThan(0.9);
   for (let i = 0; i < 9; i++) expect(seen[3 * i + 1]).toBeCloseTo(seen[3 * i + 2]!, 5);
+});
+
+it('lets a rough surface seen aslant mirror hardly more of the sky than one seen straight on', () => {
+  const table = new MatterTable();
+  const bark = table.add(matterOf('kapok').ridge);
+  const probe = materialProbe(2, `
+    let n = vec3f(0.0, 0.0, 1.0);
+    let s = matter_skin(mat_at(${bark}u, vec3f(0.0), n, 0.01, Cause(0.0, 0.5, 1.0, 0.0)));
+    out[o] = skyParts(s, select(1.0, 0.15, i == 1u)).reflected.x;
+    out[o + 1u] = s.rough;`);
+  const seen = probe(table.words(EYE), new Float32Array(8), 2);
+  expect(seen[1]).toBeGreaterThan(0.7);
+  expect(seen[2]).toBeLessThan(0.08);
+  expect(seen[2]).toBeGreaterThan(seen[0]!);
 });

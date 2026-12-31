@@ -255,14 +255,17 @@ function openings(f: Pick<Form, 'S' | 'K' | 'puts'>): Float64Array {
 }
 const FAR = [600, 2400, 9500] as const;
 const SEEN = [2, 2.4, 2.8] as const;
+// source: flora.wgsl flora_spray, the same two leaves
+export function spray(corner: number, outline: number): Vector3 {
+  const side = corner >= 3 ? 1 : -1, turn = side * (0.42 + 0.12 * outline), long = 1.6 + 0.2 * outline, wide = 1.41 / long;
+  const [x, y] = ([[0, 0], [side * 0.5 * wide, 0.42 * long], [-side * 0.5 * wide, long]] as const)[corner % 3]!, c = Math.cos(turn), s = Math.sin(turn);
+  return [0.12 * side * y, c * x + s * y, c * y - s * x - 0.55 * long];
+}
 export function crown(k: FormKey, level: number): Made {
   const { puts } = gathered(k, FAR[level - 1]!, SEEN[level - 1]!), n = puts.length;
   const forms = [0, 1, 2, 3].map(v => {
-    const M = new Mesh(),
-      w = 0.62 + 0.12 * v,
-      h = 1 / w,
-      ids = ([[0, 0, -h * 0.5], [0.12, w, -h * (0.12 - 0.08 * v)], [0, 0, h * 0.5], [0.12, -w, -h * (0.02 + 0.06 * v)]] as Vector3[]).map(p => M.vert(p, [1, 0, 0], 0, 0.5));
-    M.tri(ids[0]!, ids[1]!, ids[2]!, LEAF); M.tri(ids[0]!, ids[2]!, ids[3]!, LEAF);
+    const M = new Mesh(), ids = Array.from({ length: 6 }, (_, corner) => M.vert(spray(corner, v), [1, 0, 0], 0, 0.5));
+    M.tri(ids[0]!, ids[1]!, ids[2]!, LEAF); M.tri(ids[3]!, ids[4]!, ids[5]!, LEAF);
     return { mesh: M, four: () => [0, 0.5, 0.5, 0.5] as const };
   });
   return heldTo(k, withShares(bunches(forms, puts, n), k), level);

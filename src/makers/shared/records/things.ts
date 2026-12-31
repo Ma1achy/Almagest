@@ -48,6 +48,7 @@ export interface PieceGroup {
   at: readonly [number, number, number];
   reachM: number;
   mesh?: number;
+  postM?: number;
 }
 
 export interface Place {

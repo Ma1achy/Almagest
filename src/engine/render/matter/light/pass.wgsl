@@ -392,13 +392,14 @@ fn gloss_multi(f0: vec3f, a: f32, mi: f32, mo: f32) -> vec3f {
 // source: area-weighted separation of metal and dielectric microfacet components for partially coated surfaces
 struct SkyParts { diffuse: vec3f, reflected: vec3f }
 fn skyParts(s: Skin, mu: f32) -> SkyParts {
-  if (s.eon <= 0.5) { return SkyParts(s.sent * past_front(s, mu), mirror_metal(s, mu) + mirror_glass(s, mu)); }
   let a = max(LEAST_ROUGH, s.rough);
   let metal = 1.0 - s.clear;
   var parts: SkyParts;
   if (s.clear > 1e-4) {
     let ge = gloss_e(vec3f(s.front / s.clear), a, mu);
-    parts.diffuse = s.clear * eon_matte_all(s.sent / s.clear, s.rough, mu) * (vec3f(1.0) - ge);
+    var sent = s.sent;
+    if (s.eon > 0.5) { sent = s.clear * eon_matte_all(s.sent / s.clear, s.rough, mu); }
+    parts.diffuse = sent * (vec3f(1.0) - ge);
     parts.reflected = s.clear * ge;
   }
   if (metal > 1e-4) { parts.reflected += metal * gloss_e(s.mirror / metal, a, mu); }

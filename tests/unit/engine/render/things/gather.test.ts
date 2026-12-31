@@ -11,7 +11,7 @@ import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { INSTANCE_BIT, INSTANCE_WORDS } from '../../../../../src/engine/render/crowds/types';
 import { scenes } from '../../../../../src/kinds/life/tree/scenes';
 import { scenes as animals } from '../../../../../src/kinds/life/animal/scenes';
-import { levelsOf } from '../../../../../src/engine/render/things/levels';
+import { cornersOf, levelsOf } from '../../../../../src/engine/render/things/levels';
 import { sourceOfKind, WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
 
 it('gives each leaf bunch of an oak its own sphere on the crown', () => {
@@ -68,4 +68,23 @@ it('keeps what the picture shows when there are more things than it can hold', (
   scene.apply(sender.take()!);
   expect(scene.items.size).toBe(4096);
   expect([...scene.items.keys()].some(key => key.endsWith('|5000'))).toBe(true);
+});
+
+it('chooses the leaves of a near tree bunch by bunch and its trunk beside the eye, not from the ball about the whole tree', () => {
+  const kind = WORLD_KINDS.find(k => k.id === 'tree')!, index = new ItemIndex(), tree = scenes[0]!.items[0]!, tallM = kind.heightM!(tree.data);
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [tree]);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), sender = new SolidSender(), scene = new SolidScene();
+  const eye: [number, number, number] = [0, -0.9 * tallM, 2], now = { time: 0n, in: () => ({ eye, axes: [[1, 0, 0], [0, 0, 1], [0, 1, 0]].map(a => a.map(x => x)) as [number, number, number][], metres: 1 }) };
+  new SolidGather(jobs, sourceOfKind).show(sender, { entries: index.all(), now, ahead: [], camera: { width: 1920, height: 1080 }, focalPx: 1500, bands: visibleBands });
+  scene.apply(sender.take()!);
+  const [solid] = scene.items.values(), rows = Array.from({ length: solid!.placed.length / INSTANCE_WORDS }, (_, i) => solid!.placed.subarray(i * INSTANCE_WORDS + 28, i * INSTANCE_WORDS + 32));
+  const away = rows.map(([x, y, z, r]) => Math.hypot(x! - eye[0], y! - eye[1], z! - eye[2]) - r!);
+  expect(away[0]).toBeGreaterThan(0.6 * tallM);
+  expect(Math.max(...away.slice(1, -1)) - Math.min(...away.slice(1, -1))).toBeGreaterThan(0.1 * tallM);
+});
+
+it('draws of a mesh no more corners than the level asks for', () => {
+  const wood = WORLD_KINDS.find(k => k.id === 'far-wood')!, [, , coarse, , fine] = wood.levels, facts = new Map([['made', { index: 3612, corners: 0 }]]);
+  expect([coarse, fine].map(level => cornersOf({ key: 'made', corners: level!.corners! }, facts))).toEqual([252, 3612]);
+  expect(cornersOf({ key: 'made', corners: 0 }, facts)).toBe(3612);
 });

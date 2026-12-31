@@ -32,11 +32,16 @@ fn far_stays(bladeIndex: f32, own: f32, keptShare: f32) -> f32 {
   let turn_ = fract(0.618034 * bladeIndex + 7.31 * own);
   return clamp((1.05 * keptShare - turn_) / 0.05, 0.0, 1.0);
 }
-// source: far-wood draw.wgsl, one spray of leaves as two triangles in three outlines
+// source: OURS, a spray as two pointed leaves fanned from its foot, together of the area one: the area and the triangles of the one flat blade that stood here
 fn flora_spray(corner: u32, outline: f32) -> vec3f {
-  let w = 0.62 + 0.12 * outline;
-  let h = 1.0 / w;
-  return array<vec3f, 6>(vec3f(0.0, 0.0, -0.5 * h), vec3f(0.12, w, -h * (0.12 - 0.08 * outline)), vec3f(0.0, 0.0, 0.5 * h), vec3f(0.0, 0.0, -0.5 * h), vec3f(0.0, 0.0, 0.5 * h), vec3f(0.12, -w, -h * (0.02 + 0.06 * outline)))[corner];
+  let side = select(-1.0, 1.0, corner >= 3u);
+  let turn = side * (0.42 + 0.12 * outline);
+  let long = 1.6 + 0.2 * outline;
+  let wide = 1.41 / long;
+  let leaf = array<vec2f, 3>(vec2f(0.0, 0.0), vec2f(side * 0.5 * wide, 0.42 * long), vec2f(-side * 0.5 * wide, long))[corner % 3u];
+  let c = cos(turn);
+  let s = sin(turn);
+  return vec3f(0.12 * side * leaf.y, c * leaf.x + s * leaf.y, c * leaf.y - s * leaf.x - 0.55 * long);
 }
 // source: OURS, a crown whose boughs are not grown yet, by its outline alone: a golden spiral over a ball that swells and sinks in lobes, a quarter of its sprays within
 struct CrownSpray { at: vec3f, along: vec3f, up: vec3f, deep: f32, tone: f32, outline: f32 }
