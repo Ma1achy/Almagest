@@ -68,6 +68,9 @@ export interface WaveReading {
   readonly breakingShare: number;
   readonly breakerKind: BreakerKind;
   readonly iribarrenNumber: number;
+  readonly meanFoamShare: number;
+  readonly washFoamShare: number;
+  readonly washFreshShare: number;
   readonly foamShare: number;
   readonly freshFoamShare: number;
   readonly bubblePlumeShare: number;
@@ -157,6 +160,9 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
       breakingShare: 0,
       breakerKind: 'none',
       iribarrenNumber: 0,
+      meanFoamShare: 0,
+      washFoamShare: 0,
+      washFreshShare: 0,
       foamShare: 0,
       freshFoamShare: 0,
       bubblePlumeShare: 0,
@@ -327,6 +333,9 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
     breakingShare: foam.breakingShare,
     breakerKind: foam.breakerKind,
     iribarrenNumber: foam.iribarrenNumber,
+    meanFoamShare: foam.meanFoamShare,
+    washFoamShare: swash.swashFoamShare,
+    washFreshShare: swash.swashFreshShare,
     foamShare: foam.foamShare,
     freshFoamShare: foam.freshFoamShare,
     bubblePlumeShare: foam.bubblePlumeShare,

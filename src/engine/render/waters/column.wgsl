@@ -21,6 +21,27 @@ fn wavePatch(anchors: WaterPatch, shiftM: vec2f, footM: f32) -> Sea {
   return sea;
 }
 
+// source: sea-maker/core foam.rs read, foam where the waves of this place fold and folded; what the pixel does not resolve of them has the mean cover, and the wash of a shore lies over both
+fn waterFroth(anchors: WaterPatch, shiftM: vec2f, footM: f32, foam: vec4f, torn: f32) -> Froth {
+  var recent = vec4f(0.0);
+  var older = vec4f(0.0);
+  var drawn = 0.0;
+  for (var i = 0u; i < 3u; i++) {
+    let broken = sea_broken(anchors.tables[i], vec2f(anchors.eastM[i], anchors.northM[i]) + shiftM, footM);
+    recent += anchors.weights[i] * broken.recent;
+    older += anchors.weights[i] * broken.older;
+    drawn += anchors.weights[i] * broken.drawn;
+  }
+  let level = froth_level(foam.x);
+  let near = froth_of(recent + torn * (0.35 + 0.65 * smoothstep(vec4f(0.0), vec4f(0.8), BROKE_RECENT_S)), BROKE_RECENT_S, level);
+  let far = froth_of(older + torn, BROKE_OLDER_S, level);
+  let resolved = smoothstep(0.1, 0.6, drawn);
+  let share = foam.x;
+  return Froth(max(foam.y, mix(share, max(near.life, far.life), resolved)),
+    max(foam.z, mix(0.3, max(near.fresh, far.fresh), resolved)),
+    max(foam.y, mix(share, max(near.plume, far.plume), resolved)), 0.0);
+}
+
 struct WaterPath {
   water: WaterAt,
   eye: vec3f,
@@ -214,7 +235,7 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     }
     normal = normalize(up - east * sea.slope.x - north * sea.slope.y);
   }
-  let water = WaterAt(up, location.w, normal, sea.spread, normalize(sun.xyz), loss.w,
+  var water = WaterAt(up, location.w, normal, sea.spread, normalize(sun.xyz), loss.w,
     beam.xyz * bands.xyz, beam.w, sky.xyz * bands.xyz, sky.w, water_loss(loss, waterCornerRow(first, weights, WATER_SPREAD),
     waterCornerRow(first, weights, WATER_RETURNED), waterCornerRow(first, weights, WATER_RETURNED_SPREAD)), deep.w, deep.xyz);
   let bottomM = surfaceM + location.w / water_below_cos(max(0.0, dot(-frameRay, up)), loss.w);
@@ -227,8 +248,10 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     if (endM == FAR_DEPTH_M) { return vec2f(0.0); }
   }
   if (endM <= beginM) { return vec2f(0.0); }
+  let foam = waterCornerRow(first, weights, WATER_FOAM);
+  var froth = Froth(water.foam, water.fresh, foam.w, 0.0);
   var lace = vec2f(water.foam, 0.0);
-  if (bands.w > 0.0 && footM < 31.0 / 4.0 && water.foam > 0.0) {
+  if (bands.w > 0.0 && footM < 31.0 / 4.0 && max(foam.x, foam.y) > 0.0) {
     laceFirst = blocks.z;
     let highM = view.origin * view.metres;
     let lowM = fract(highM) + (view.residual + view.shift * view.back) * view.metres + relative;
@@ -237,12 +260,15 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     var origin = baseM.xy;
     if (abs(up.x) > abs(up.z)) { plane = lowM.yz; origin = baseM.yz; }
     if (abs(up.y) > max(abs(up.x), abs(up.z))) { plane = lowM.zx; origin = baseM.zx; }
-    lace = lace_local(origin, plane, water.foam, footM);
+    if (resolved) { froth = waterFroth(anchors, atM, footM, foam, foam_torn(origin, plane, footM)); }
+    lace = lace_local(origin, plane, froth.life, footM);
   }
+  water.foam = froth.life;
+  water.fresh = froth.fresh;
   var bed = WaterBed(frameRay, endM - beginM, 1.0, vec2f(pixel) + 0.5);
   if (!below) { bed = waterBed(view, water, frameRay, surfaceM, endM - beginM); }
   waterPaths[slot] = WaterPath(water, -frameRay, surfaceM, beginM, boundary.x, boundary.y, below, crossed && below && surfaceM <= opaqueM,
-    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, spectrum.z, bed);
+    table, atM, anchors, grain, u32(spectrum.y), immersed.w, hit, resolved, lace, froth.plume, bed);
   airDisplace(slot, frame, endM);
   let skyward = water_sky_ray(water, -frameRay, below);
   // source: the air is marched after the water of the same stretch, so a mirror finds its sky ready and a window hands its share on

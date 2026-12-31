@@ -57,7 +57,7 @@ function record(windMS: number, bedM: number) {
   waterFaces(tile, tile.pointsM, waves, 0, a => { faces++; words = words.length ? words : a.words; });
   expect(faces).toBeGreaterThan(0);
   // As the eye sees it from so far that every wave is in the spread: level water, and the slopes of all its waves.
-  const much = words[7]!, spread = much * much * waves.rows.slice(2).reduce((s, m) => s + 0.5 * (m[0] ** 2 + m[1] ** 2) * m[2] ** 2, waves.rows[0]![3]);
+  const much = words[7]!, spread = much * much * waves.rows.slice(2, 2 + waves.rows[1]![3]).reduce((s, m) => s + 0.5 * (m[0] ** 2 + m[1] ** 2) * m[2] ** 2, waves.rows[0]![3]);
   const level = [...unit(tile.pointsM[0]!), words[3]!, words[4]!, words[5]!, words[6]!, spread, ...words.slice(8)];
   return { water, words: level, corner: words, faces, tile, waves };
 }

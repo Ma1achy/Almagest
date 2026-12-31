@@ -55,6 +55,7 @@ function wavesAt(water: Waters, moment: Moment, originM: Vector3): Answer<PageWa
   return succeeded({ originM, east, north, longestM, farSpread, moment, slopeVariance: wave.totalSlopeVariance, rows: [
     [...east, Math.max(0, wave.totalSlopeVariance - drawn)], [...north, local.length],
     ...local.map(m => [m.eastPerM, m.northPerM, m.ampM, m.phaseRad] as const),
+    ...Array.from({ length: Math.ceil(local.length / 4) }, (_, i) => [0, 1, 2, 3].map(j => local[4 * i + j]?.radPerS ?? 0) as [number, number, number, number]),
     ...liquidRecord ? bubbleRows(liquidRecord, column.optics.matter) : [],
   ] });
 }
@@ -98,11 +99,12 @@ function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: numbe
     ...extinctionLmsPerM, water.liquidRecord.refractiveIndex,
     ...deepReflectanceLms, water.iceCoverShare,
     light.angularRadiusRad, water.ice.lightTransmissionShare, len(pointM), waves.longestM,
-    waves.farSpread * much * much, water.wave.seed, water.wave.bubblePlumeShare, 0,
+    waves.farSpread * much * much, water.wave.seed, 0, 0,
     cellM, radiusM, grainShare, fallM,
     ...extinctionSpreadLms.variancePerM2, extinctionSpreadLms.leastPerM[0],
     ...extinctionSpreadLms.returnedPerM, extinctionSpreadLms.leastPerM[1],
     ...extinctionSpreadLms.returnedVariancePerM2, extinctionSpreadLms.leastPerM[2],
+    water.wave.meanFoamShare, water.wave.washFoamShare, water.wave.washFreshShare, water.wave.bubblePlumeShare,
   ] };
 }
 

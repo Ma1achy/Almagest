@@ -124,6 +124,7 @@ export function evaluateWaveFoam(spec: {
   readonly iribarrenNumber: number;
   readonly breakingShare: number;
   readonly breakerKind: BreakerKind;
+  readonly meanFoamShare: number;
   readonly foamShare: number;
   readonly freshFoamShare: number;
   readonly bubblePlumeShare: number;
@@ -143,6 +144,8 @@ export function evaluateWaveFoam(spec: {
     : 0;
 
   let foamShare = sat(openWhitecap + (1 - openWhitecap) * 0.5 * openStreak);
+  // source: ours, the mean of surfFoam below over the height of a wave
+  const meanFoamShare = sat(Math.max(foamShare, 0.675 * surfZoneBreaking * Math.min(1.2, foamLifeRatio)));
   let freshFoamShare = 0.3 * openWhitecap;
   let bubblePlumeShare = openWhitecap;
 
@@ -191,5 +194,5 @@ export function evaluateWaveFoam(spec: {
 
   const breakingShare = sat(Math.max(surfZoneBreaking, freshFoamShare));
   const breakerKind = classifyBreaker(iribarrenNumber, breakingShare);
-  return { iribarrenNumber, breakingShare, breakerKind, foamShare, freshFoamShare, bubblePlumeShare };
+  return { iribarrenNumber, breakingShare, breakerKind, meanFoamShare, foamShare, freshFoamShare, bubblePlumeShare };
 }
