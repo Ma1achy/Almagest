@@ -66,7 +66,7 @@ fn ring_noise(x: f32, y: f32, s: i32, wrap: i32) -> f32 {
   if (wrap > 0) { a = ((i % wrap) + wrap) % wrap; b = (((i + 1) % wrap) + wrap) % wrap; }
   return mix(mix(ring_hash(a, j, s), ring_hash(b, j, s), f), mix(ring_hash(a, j + 1, s), ring_hash(b, j + 1, s), f), g) * 2.0 - 1.0;
 }
-fn ring_round(R: Ring, r: f32, phi: f32) -> vec2f {
+fn ring_round(R: Ring, r: f32, phi: f32, w: f32) -> vec2f {
   let at = R.part.x;
   if (R.kind == 1u && r > at - 0.02 && r < at + 0.02) {
     var k = 0.0; var q = 0.0; var a = 1.0; var n = 7;
@@ -77,11 +77,11 @@ fn ring_round(R: Ring, r: f32, phi: f32) -> vec2f {
     }
     return vec2f(r - 0.0011 * k - 0.0006 * sin(phi * 3.0 + 1.0), exp(0.75 * q));
   }
-  if (R.kind == 2u && r > at - 0.02) {
+  if (R.kind == 2u && r > at - 0.02 - w) {
     let c = cos(phi - 0.6);
     let a = at * (1.0 - R.part.y * c);
     let f = 1.0 - R.part.z * c;
-    return vec2f(select(r + 0.05, at + (r - a) / f, abs(r - a) < 0.01), 1.0 / f);
+    return vec2f(select(r + 0.05, at + (r - a) / f, abs(r - a) < max(0.01, w)), 1.0 / f);
   }
   if (R.kind == 3u && abs(r - at) < 6.0 * R.part.y) {
     let d = fract(phi / 6.2831853) * 360.0;
@@ -144,6 +144,7 @@ fn ring_clumps(r: f32, phi: f32, w: f32, t: f32) -> f32 {
   }
   return s;
 }
+fn ring_stretched(R: Ring, w: f32, stretch: f32) -> f32 { return select(w, w * max(stretch, 1.0), R.kind == 2u); }
 fn ring_way(R: Ring, x: f32, y: f32) -> f32 { return atan2(y * R.turn.x - x * R.turn.y, x * R.turn.x + y * R.turn.y); }
 
 fn ring_passed(R: Ring, sun: u32, at: vec3f, s: vec3f, foot: f32, starWide: f32) -> f32 {
@@ -155,8 +156,8 @@ fn ring_passed(R: Ring, sun: u32, at: vec3f, s: vec3f, foot: f32, starWide: f32)
   let ms = max(abs(s.z), 1e-4);
   let w = sqrt(0.5 * sq(foot * along / ms) + sq(1.6 * starWide * t * sqrt(sq(along / ms) + 1.0)));
   let phi = ring_way(R, q.x, q.y);
-  let turned = ring_round(R, r, phi);
-  let span = ring_span(R, turned.x, w);
+  let turned = ring_round(R, r, phi, w);
+  let span = ring_span(R, turned.x, ring_stretched(R, w, turned.y));
   if (span.z <= 0.0) { return 1.0; }
   let means = ring_mean(R.means, R.across, span.x, span.y, span.w);
   var g = turned.y;

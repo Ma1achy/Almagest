@@ -45,12 +45,13 @@ fn ring_formed(R: Ring, r: f32, phi: f32, w: f32) -> RingForm {
   let k = form_part(w);
   return RingForm(o.shift * k, o.deep * k, o.high, o.dust * k);
 }
-fn ring_light(R: Ring, sun: u32, x: f32, y: f32, v: vec3f, s: vec3f, w: f32, form: RingForm) -> RingSeen {
+fn ring_light(R: Ring, sun: u32, x: f32, y: f32, v: vec3f, s: vec3f, pixel: f32, form: RingForm) -> RingSeen {
   let r = length(vec2f(x, y));
   let phi = ring_way(R, x, y);
   let mu = clamp(abs(v.z), RING_LOW, 1.0);
   let front = v.z * s.z > 0.0;
-  let turned = ring_round(R, r, phi);
+  let turned = ring_round(R, r, phi, pixel);
+  let w = ring_stretched(R, pixel, turned.y);
   let g = turned.y * exp(form.deep);
   let at = turned.x + form.shift / RING_KM;
   let span = ring_span(R, at, w);

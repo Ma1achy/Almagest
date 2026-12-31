@@ -17,9 +17,10 @@ import { valueOf } from '../../../names/value';
 import { drawSplit } from '../../../engine/render/picture/split';
 
 const R = 6.0268e7, W = 128, H = 128, K = 8, F = 64 * K / 2.6;
-const ring = { inner: 1.11 * R, outer: 2.35 * R, depth: 1.1, ice: .93, seed: 7, like: 'saturn' as const };
+const saturn = { inner: 1.11 * R, outer: 2.35 * R, depth: 1.1, ice: .93, seed: 7, like: 'saturn' as const };
+const uranus = { ...saturn, inner: 1.6 * R, outer: 2.02 * R, like: 'uranus' as const };
 
-async function drawn(eye: Vector3, sun: Vector3) {
+async function drawn(eye: Vector3, sun: Vector3, ring: typeof saturn | typeof uranus = saturn) {
   const book = await RingBook.make(ring, R, { sines: [sun[2]], bands: visibleBands, kelvin: 5772 }, [1024, 1024]);
   const face = eye[2] * sun[2] > 0 ? 0 as const : 1 as const, block = (key: string, data: Float32Array): VolumeBlock => ({ key, revision: 1, data });
   const lit: Rungs[] = [{ rung: 18, each: 2, blocks: Array.from({ length: 8 }, (_, j) => block('look' + j, book.look(0, 0, face, 18 + 2 * j))) }];
@@ -45,4 +46,15 @@ it.runIf(able)('draws the rings of Saturn with their gaps, open in the middle, a
   expect(bright(-1.8)).toBeLessThan(.02 * bright(1.8));
   expect(bright(1.8)).toBeGreaterThan(3 * bright(1.35));
   expect(bright(2.5)).toBeLessThan(1e-3);
+}, 90_000);
+
+it.runIf(able)('keeps the thin leaning ring of Uranus whole all the way round', async () => {
+  const { at } = await drawn([0, -.02, Math.sqrt(1 - .0004)], [.3, 0, Math.sqrt(.91)], uranus);
+  const round = Array.from({ length: 180 }, (_, i) => {
+    const turn = 2 * Math.PI * i / 180, along = Array.from({ length: 90 }, (_, j) => (1.94 + .001 * 1.3 * j) * F / K);
+    return Math.max(...along.map(r => at(Math.floor(64 + r * Math.cos(turn)), Math.floor(64 + r * Math.sin(turn)))[1]!));
+  });
+  const middle = [...round].sort((a, b) => a - b)[90]!;
+  expect(middle).toBeGreaterThan(0);
+  expect(Math.min(...round)).toBeGreaterThan(.1 * middle);
 }, 90_000);
