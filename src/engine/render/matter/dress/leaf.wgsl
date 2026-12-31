@@ -1,5 +1,4 @@
 // source: cloud/living-places adea8756b living-ground/draw main.rs dress
-// shown: the share of these marks that a pixel can hold, so that finer ones go to their mean and not to grain
 fn leaf_marked(vein: u32, veins: f32, spot: f32, uv: vec2f, p: vec3f, shown: f32) -> LeafMarks {
   if (vein == 0u || shown <= 0.0) { return LEAF_UNMARKED; }
   let u = uv.x;

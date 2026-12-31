@@ -122,8 +122,8 @@ function runShots({ args, flags }) {
   return checkShots(args.slice(1), async setup => (await import('../twin/page.mjs')).bareTwin(setup, settings.define), flags.within);
 }
 
-// A place of its own design has no galaxy to open in, so the flight goes there.
-const openingPage = ({ address }) => /^-?\d+\//.test(address) ? 'bare?at=' + encodeURIComponent(address) : 'bare';
+const isGalaxyAddress = address => /^-?\d+\//.test(address);
+const openingPage = ({ address }) => isGalaxyAddress(address) ? 'bare?at=' + encodeURIComponent(address) : 'bare';
 
 async function shotVisit(ask) {
   const { flags } = ask;

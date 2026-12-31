@@ -5,7 +5,6 @@ const BIT = new Set(['&', '|', '^']), SHIFT = new Set(['<<', '>>']), LOGIC = new
 const ENDS = new Set([',', ';', '=', '{', '}', ':', 'return']), OPENS = new Set(['(', '[']), CLOSES = new Set([')', ']']);
 const isTerm = token => !!token && (/^[\w.]+$/.test(token) && token !== 'return' || CLOSES.has(token));
 
-/** The first line that mixes operators no browser takes without parentheses. The reflection parser lets them pass. */
 export function mixedOperators(source) {
   const tokens = new WgslScanner(source).scanTokens(), open = [new Set()];
   for (const [i, { lexeme, line }] of tokens.entries()) {
