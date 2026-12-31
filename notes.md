@@ -20,7 +20,9 @@ Holds: a lens evenly filled with blue glow, a cage of teal and red threads on it
 Asked: why a core within a ring before? That one was 700 years old, its bubble (0.7 pc) had not reached the ejecta (1.7 pc). This is 1216368635: 1300 years,
 stretched 0.78, threads at 1.5 pc against ejecta at 1.7. And the glow was a round Gaussian from the old GPU port; the original's own law is back.
 Worse: the glow is several times brighter against its threads than in the original, which set both levels by hand (here both come from the census), so the threads
-in front of it lose contrast; the threads themselves are thicker at this size; the picture is not centred on the lens.
+in front of it lose contrast; the threads themselves are thicker at this size; the picture is not centred on the lens (the view stands a third further off now).
+Asked: is the glow too bright? The census gives this one 3.3e22 erg/s/Hz in red light at the Crab's age, and the real Crab's V 8.4 behind 1.6 magnitudes of dust
+at 2 kpc is the same 3.3e22 (recalled, not looked up). Photographs that show blue-grey haze behind sharp threads take the lines through narrow filters. So it stays.
 
 ## nebula-remnant (320x180; now the view nebula-remnant-loop)
 Original: the 7th object of the same sheet, another object. Holds: rippled filaments, bright limb on one side.
@@ -40,10 +42,13 @@ dust too; each step stands in the shade of those before it.
 Worse: the dust ends too roundly on the right and looks net-like; ridges softer than the original's (its map had 512 directions, this has 128);
 no pillars with bright tips (`crafted` is still not in the march).
 
-## Pillars and threads (new in the code since the pictures above; page pictures are being drawn)
+## nebula-pillars (480x270, two rays a pixel)
+Original: region 10 of `pillars/03-close-views.png`, another region of another galaxy, in hydrogen light; ours is the page's own signature film.
+Holds: folded ionised rims, fine bright threads, a bright pillar head before the stars, dark hollows behind the rims, violet dust round the cluster.
 The original's pillars, towers, hooks, arches, comets, globules, dark lanes and jets are now in the new march, and its eddies tear the front as far as
-they have turned in the region's age. This answers "fine threads of bright gas are rare" and "lanes of one width". `page/lab-check-pillars-eddies.png` is only
-a check: single regions drawn by the same shaders without the galaxy round them, two directions each. It is no result.
+they have turned in the region's age.
+Worse: grain in the dark hollows (two rays); the right half is smoother than the original, whose gas shines more unevenly. That law
+is mended since (glowing gas fills only a share of its volume; clumps too dense for the light stay dark), and this picture was taken before it.
 
 ## Mended on the way
 - A planetary map pushed the volumes past 128 MB and the page then drew no light at all: maps are now counted in the room of the picture.
