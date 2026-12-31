@@ -5,11 +5,6 @@ struct SkySlice { rowStart: u32, rows: u32 }
 @group(0) @binding(14) var<uniform> skySlice: SkySlice;
 
 var<private> placeLevel: u32;
-fn acrossM(texels: vec2f) -> vec2f {
-  let du = pagePlace.du;
-  let dv = pagePlace.dv;
-  return vec2f(texels.x * dv.y - texels.y * du.y, texels.y * du.x - texels.x * dv.x) / (du.x * dv.y - du.y * dv.x);
-}
 fn facetAltitudeM(page: u32, uv: vec2f) -> f32 {
   let at = max(uv, vec2f(0.0)) * (f32(SOIL_SIDE) / RELIEF_CELLS);
   let square = min(vec2u(at), vec2u(u32(SOIL_SIDE) - 1u));

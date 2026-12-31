@@ -186,8 +186,7 @@ fn enterPage(vertex: SurfaceVertex) -> SurfaceVertex {
   let own = ownShare(page, length(vertex.toEyeM) + pagePlace.movedM);
   if (own < 1.0) { steep = mix(0.5 * pageSteep(reliefAbove(page) - 1u, uvAbove(page, at)), steep, own); }
   let rest = share * (steep - plane.xy);
-  let placeM = vertex.offsetM - normalize(vertex.toEyeM) * pagePlace.movedM;
-  let slope = rest.x * pagePlace.du + rest.y * pagePlace.dv - normal.xy / normal.z - ballLean(page, inBasis(pagePlace.basis, placeM));
+  let slope = rest.x * pagePlace.du + rest.y * pagePlace.dv - normal.xy / normal.z - ballLean(page, vertex.triangle, at);
   pagePlace.steep = steep;
   pagePlace.uv = at;
   pagePlace.normal = pagePlace.basis * normalize(vec3f(-slope, 1.0));
@@ -196,10 +195,24 @@ fn enterPage(vertex: SurfaceVertex) -> SurfaceVertex {
   return p;
 }
 
-// source: a facet is a chord of its ball, square to it at its middle; the ball leans on by the way from there over its radius
-fn ballLean(page: u32, fromMiddleM: vec3f) -> vec2f {
+fn acrossM(texels: vec2f) -> vec2f {
+  let du = pagePlace.du;
+  let dv = pagePlace.dv;
+  return vec2f(texels.x * dv.y - texels.y * du.y, texels.y * du.x - texels.x * dv.x) / (du.x * dv.y - du.y * dv.x);
+}
+// source: a triangle whose corners lie on a ball is square to it at the centre of the circle through them; the ball leans on by the way from there over its radius
+fn ballLean(page: u32, triangle: u32, uv: vec2f) -> vec2f {
   let radiusM = pages[page].shell.w;
-  return select(vec2f(0.0), fromMiddleM.xy / max(radiusM, 1.0), radiusM > 0.0);
+  if (radiusM <= 0.0) { return vec2f(0.0); }
+  let stride = RELIEF_CELLS / f32(SOIL_SIDE);
+  let square = triangle / 2u;
+  let second = f32(triangle & 1u);
+  let corner = (vec2f(f32(square % u32(SOIL_SIDE)), f32(square / u32(SOIL_SIDE))) + second) * stride;
+  let along = acrossM(vec2f(stride, 0.0) * (1.0 - 2.0 * second));
+  let down = acrossM(vec2f(0.0, stride) * (1.0 - 2.0 * second));
+  let half = 0.5 * vec2f(dot(along, along), dot(down, down));
+  let centre = vec2f(half.x * down.y - half.y * along.y, half.y * along.x - half.x * down.x) / (along.x * down.y - along.y * down.x);
+  return (acrossM(uv - corner) - centre) / radiusM;
 }
 
 fn pagePlane(row: u32, triangle: u32, uv: vec2f) -> vec3f {
