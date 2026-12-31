@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../core/memory/cache';
 import { failed, succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
 
@@ -359,7 +360,6 @@ const TIMED_RAYS = 2 ** 21, TIMED_PASS_RAYS = 2 ** 16, TIMES_KEPT = 512;
 // source: OURS, a tile that got fewer rays than this in one visit has not shown what its dearest cost
 const SHOWN_RAYS = 12;
 
-/** Tiles side by side, counted from the left and the top of the frame. */
 export interface TileArea { readonly left: number; readonly top: number; readonly wide: number; readonly high: number }
 
 export function tilesUnder(rects: readonly (readonly [left: number, top: number, right: number, bottom: number])[], tilePx: number): TileArea {
@@ -376,11 +376,9 @@ export interface SentTiles extends TileRun { readonly view: number; readonly ray
 const FINER_COST = 2;
 export const finenessOf = ({ stride, rays }: Pick<RaySweep, 'stride' | 'rays'>, round: number) => round ? 4 : rays === 'next' ? 3 : Math.min(3, 4 - Math.log2(stride));
 
-/** What a ray of a tile costs beside one of an empty tile, by the place of the tile in the order of the sweep. */
 export type TileWeight = (place: number) => number;
 const EVEN: TileWeight = () => 1;
 
-/** The tiles from `first` on that fit in `rays` together, and one at least. */
 export function fitting({ first, count }: TileRun, raysPerTile: number, rays: number, weight: TileWeight): TileRun & { readonly rays: number } {
   let sum = weight(first) * raysPerTile, n = 1;
   for (; n < count; n++) {
@@ -404,10 +402,8 @@ export function passesOf({ first, count }: TileRun, raysPerTile: number, weight 
 export const raysPerTile = (tilePx: number, stride: number) => Math.max(1, Math.floor(tilePx / stride)) ** 2;
 
 export type LiveStride = 16 | 8 | 4 | 2 | 1;
-/** One visit to all tiles. `missing` puts a ray in each block of `stride` pixels a side that holds none, `next` one more in each block. */
 export interface RaySweep { readonly stride: LiveStride; readonly rays: 'missing' | 'next'; readonly share: number }
 
-/** The sweeps that give each pixel its ray. The first is a whole picture within `rays` where that can be, and no tile gets more than sixteen rays at once but in a frame that fits as a whole. */
 export function raySweeps(tiles: number, tilePx: number, finest: 4 | 2 | 1, rays: (perTile: number) => number): RaySweep[] {
   const fits = ([1, 2, 4, 8, 16] as const).find(stride => stride >= finest && tiles * raysPerTile(tilePx, stride) <= rays(raysPerTile(tilePx, stride))) ?? 16;
   const last = Math.min(fits, 4) as 4 | 2 | 1;
@@ -415,7 +411,6 @@ export function raySweeps(tiles: number, tilePx: number, finest: 4 | 2 | 1, rays
   return [...covers, ...Array.from({ length: last * last - 1 }, (): RaySweep => ({ stride: last, rays: 'next', share: 1 }))];
 }
 
-/** How far the order of the tiles goes from one to the next, so that any share of them lies all over the frame. */
 export function tileSpread(tiles: number): number {
   const shares = (a: number, b: number): number => b ? shares(b, a % b) : a;
   let step = Math.max(1, Math.round(tiles * GOLDEN));
@@ -426,7 +421,6 @@ export function tileSpread(tiles: number): number {
 interface BatchTime { readonly rays: number; readonly ms: number; readonly count: number; readonly perTile: number; readonly fineness: number }
 export interface NextRays { readonly fineness: number; readonly tiles: number; readonly stands: boolean }
 
-/** The rays of a frame, each counted by the weight of its tile. Any run of tiles in their spread order is a fair sample of the picture, so what one batch cost for each ray tells what the next will. */
 export class TileBatch {
   private key?: string;
   view = 0;
@@ -434,21 +428,20 @@ export class TileBatch {
   private worlds = false;
   private times: readonly BatchTime[] = [];
   private coming: NextRays = { fineness: 0, tiles: Infinity, stands: false };
-  private readonly left = new Map<string, readonly BatchTime[]>();
+  private readonly left = new BoundedMap<string, readonly BatchTime[]>(VIEWS_KEPT);
 
   constructor(private readonly stamped: boolean, private readonly processor = false) {}
 
-  /** `key` is all that may change the cost at once: the matter, the programs, the size, and jumps of the eye. `worlds`: air or water stand near the eye, whether their program is there yet or not. */
   open(key: string, volumes: boolean, worlds = false): void {
     if (this.key === key) return;
+    const known = this.left.get(key) ?? [];
+    this.left.delete(key);
     if (this.key !== undefined) this.left.set(this.key, this.times);
     this.key = key;
     this.volumes = volumes;
     this.worlds = worlds;
     this.view++;
-    this.times = this.left.get(key) ?? [];
-    this.left.delete(key);
-    if (this.left.size > VIEWS_KEPT) this.left.delete(this.left.keys().next().value!);
+    this.times = known;
   }
 
   comes(next: NextRays): void { this.coming = next; }
@@ -479,7 +472,6 @@ export class TileBatch {
 
   private pace(recent: readonly BatchTime[], wait: number): number {
     const rays = recent.reduce((sum, one) => sum + one.rays, 0), ms = recent.reduce((sum, one) => sum + this.priced(one, wait), 0);
-    // the few rays at the end of a sweep wait as long as many, and say little when that is short
     const speaks = [...recent].reverse().find(one => one.rays * recent.length * 2 >= rays || this.priced(one) > BATCH_LATE_MS / 3) ?? recent.at(-1)!;
     return Math.min(rays / ms, speaks.rays / this.priced(speaks, wait));
   }

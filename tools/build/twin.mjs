@@ -82,6 +82,12 @@ export const TWINS = {
     from: 'src/engine/render/shaders/phase.wgsl',
     functions: ['INV_FOUR_PI', 'THREE_OVER_EIGHT_PI', 'phase_span', 'phase_hg', 'phase_hg3', 'phase_cs'],
   },
+  'src/makers/cosmos/galaxy/physics/stellar/bar.twin.ts': {
+    from: 'src/makers/cosmos/galaxy/physics/stellar/bar.wgsl', wide: true,
+    functions: ['BAR_N', 'BAR_C', 'BAR_Q', 'BAR_K', 'LENS_SHARE', 'LENS_LENGTH', 'LENS_C', 'BAR_THIN', 'lens_axis', 'bar_part', 'bar_shape'],
+  },
+  'src/engine/render/matter/feature.twin.ts': { from: 'src/engine/render/matter/feature.wgsl', functions: ['largest_feature'] },
+  'src/engine/render/volume/clouds/voxels.twin.ts': { from: 'src/engine/render/volume/clouds/voxels.wgsl', functions: ['vox_slot'] },
   'src/core/physics/light/srgb.twin.ts': {
     from: 'src/engine/render/shaders/srgb.wgsl',
     functions: ['REC709_LUMA', 'rec709_luma', 'linear_to_srgb_scalar', 'linear_to_srgb', 'srgb_to_linear_scalar', 'srgb_to_linear'],

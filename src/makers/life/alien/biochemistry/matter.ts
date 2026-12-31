@@ -1,5 +1,5 @@
 // source: cloud/studio-life d31d98f8d other-life/matter.ts
-import { Scene, clamp, mix, smooth } from '../living-ground/kit.ts';
+import { Scene, clamp } from '../living-ground/kit.ts';
 import { stuffMaterial } from '../stuff';
 type V3 = [number, number, number];
 export type Band = 'visible' | 'near' | 'heat';
@@ -25,6 +25,6 @@ export const GLASS_EPS = steps([[8, 0.92], [8.8, 0.62], [9.4, 0.55], [10.5, 0.84
 export const sulphurLoss = (T: number) => (u: number): number => clamp(3e4 * Math.exp((1.2398 / u - (2.63 - 1.1e-3 * (T - 300))) / (0.045 + 5e-5 * (T - 300))), 0.3, 4e5);
 // source: solvated electrons in ammonia at 1.5 um, ESTIMATE (shape)
 export const electron = (a: number) => (u: number): number => a * Math.exp(-(((1 / u - 1 / 1.5) / 0.62) ** 2));
-export { clamp, mix, smooth };
+export { clamp };
 // source: ESTIMATE, Ta/Nb anodising ~2 nm/V
 export const film = (volts: number): number => 2 * volts;

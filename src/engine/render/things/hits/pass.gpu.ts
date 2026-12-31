@@ -14,6 +14,10 @@ const fault = (cause: unknown): AnswerFault => ({ kind: 'outside-law', law: 'sol
 // source: OURS, a shaded ground pixel took 0.8 us on an M3 with every page still coarse, so one pass of these stays near 50 ms at the worst
 const GROUND_PIXELS_PER_PASS = 65_536;
 
+// source: OURS, three ground programs in one pass held an M3 for 104 ms; each has a pass of its own, which can be sent and timed alone
+export interface HitParts { readonly geometry: number; readonly hits: number }
+const ONE_PART: HitParts = { geometry: 1, hits: 1 };
+
 export class ThingHits {
   private textures?: { geometry: GPUTexture; radiance: GPUTexture; depth: GPUTexture };
   private contacts?: GPUTexture[];
@@ -44,9 +48,9 @@ export class ThingHits {
     return this.textures = { geometry: make('rgba32uint'), radiance: make('rgba32uint'), depth: make('depth32float') };
   }
 
-  encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[]) => number,
-    source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder) => number,
-    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder) => number): Answer<void> {
+  encode({ target, encoder }: SurfaceHitEncodeStep, preserve: boolean, bands: Bands, paint: (pass: GPURenderPassEncoder, contacts: GPUTextureView[], part: number) => number,
+    source: 'ground' | 'things' = 'things', trace?: (pass: GPURenderPassEncoder, part: number) => number,
+    light?: (encoder: GPUCommandEncoder, contacts: GPUTextureView[]) => GPUTextureView, front?: (pass: GPURenderPassEncoder) => number, parts: HitParts = ONE_PART): Answer<void> {
     if (!this.pipeline.ok) return failed(fault(this.pipeline.error.message));
     const { width, height, buffer } = target, { device, pipeline: { value: pipeline } } = this;
     const channels = channelsOf(bands);
@@ -56,16 +60,16 @@ export class ThingHits {
       const views = [geometry.createView(), radiance.createView()];
       const slices = planRowDispatches(width, height);
       const strips = source === 'ground' ? planRowDispatches(width, height, GROUND_PIXELS_PER_PASS) : [{ rowStart: 0, rowCount: height }];
-      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder) => number, holds: { before?: boolean; after?: boolean } = {}) => {
+      const raster = (label: string, targets: GPUTextureView[], draw: (pass: GPURenderPassEncoder, part: number) => number, count: number, holds: { before?: boolean; after?: boolean } = {}) => {
         let drawn = 0;
-        for (const [i, { rowStart, rowCount }] of strips.entries()) {
-          const last = i === strips.length - 1;
+        for (const [i, { rowStart, rowCount }] of strips.entries()) for (let part = 0; part < count; part++) {
+          const going = i + part > 0, last = i === strips.length - 1 && part === count - 1;
           const pass = encoder.beginRenderPass({
-            label, colorAttachments: targets.map(view => ({ view, loadOp: i ? 'load' : 'clear', storeOp: 'store' } as const)),
-            depthStencilAttachment: holds.before ? { view: depth.createView(), depthReadOnly: true } : { view: depth.createView(), depthLoadOp: i ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last && !holds.after ? 'discard' : 'store' },
+            label, colorAttachments: targets.map(view => ({ view, loadOp: going ? 'load' : 'clear', storeOp: 'store' } as const)),
+            depthStencilAttachment: holds.before ? { view: depth.createView(), depthReadOnly: true } : { view: depth.createView(), depthLoadOp: going ? 'load' : 'clear', depthClearValue: 0, depthStoreOp: last && !holds.after ? 'discard' : 'store' },
           });
           if (strips.length > 1) pass.setScissorRect(0, rowStart, width, rowCount);
-          drawn += draw(pass);
+          drawn += draw(pass, part);
           pass.end();
         }
         return drawn;
@@ -76,13 +80,13 @@ export class ThingHits {
           label, format: 'rgba32uint', size: [width, height], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
         }));
         contacts = this.contacts.map(texture => texture.createView());
-        if (!raster('Ground geometry', contacts, trace)) return false;
+        if (!raster('Ground geometry', contacts, trace, parts.geometry)) return false;
         if (light) contacts.push(light(encoder, contacts));
       }
       // source: OURS, a sea bed laid 70 triangles over each pixel and shaded every one; only the foremost is shaded now
-      if (front && !raster('Solid front', [], front, { after: true })) return false;
+      if (front && !raster('Solid front', [], front, 1, { after: true })) return false;
       if (front) contacts = [depth.createView()];
-      if (!raster('Solid hits', views, pass => paint(pass, contacts), { before: !!front })) return false;
+      if (!raster('Solid hits', views, (pass, part) => paint(pass, contacts, part), parts.hits, { before: !!front })) return false;
       const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
       const words = new Uint32Array(slices.length * stride / 4);
       const floats = new Float32Array(words.buffer);

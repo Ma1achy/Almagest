@@ -1,5 +1,5 @@
-import { type Cooling, type Glow, crustOf, glow, skinT } from '../planet-lava/thermal.ts';
-import { CELL_SAMPLE, cell2, fbm, mix, noise3D, rnd, sat, smooth } from '../planet-lava/fast.ts';
+import { type Cooling, type Glow, glow, skinT } from '../planet-lava/thermal.ts';
+import { CELL_SAMPLE, cell2, fbm, noise3D, rnd, sat, smooth } from '../planet-lava/fast.ts';
 import { type LakeMap } from './lake.ts';
 import { LIGHT_WORDS, type Lights } from '../planet-lava/trace.ts';
 
@@ -21,7 +21,6 @@ export function heatAt(m: LakeMap, c: Cooling, x: number, y: number, fp: number,
   let share = 0, hot = 60; for (const [S, w, p] of [[17, 0.16, 0.34], [4.2, 0.05, 0.2]] as [number, number, number][]) { if (fp > S * 0.5) continue; const j = 0.10 * S * fbm(u, v, id + S, S * 0.6, 5, 0.6, fp); cell2((u + j) / S, (v - j) / S, (CRUST_SAMPLE.id | 0) + (S | 0)); const e = CELL_SAMPLE.edge * S, op = (((CELL_SAMPLE.id >>> 5) & 255) / 255 < p ? 1 : 0) * smooth(-0.25, 0.35, noise3D(u / (S * 0.8), v / (S * 0.8), id + 3)), ww = w * (0.3 + 1.2 * rnd(CELL_SAMPLE.id | 0, 1, 2)) * op; if (ww > 0) { const q = sat((ww + fp * 0.5 - e) / Math.max(fp, 0.25 * ww)) * Math.min(1, ww / Math.max(fp, 1e-3) + (fp < ww ? 1 : 0)); if (q > share) { share = q; hot = 6 + 90 * rnd(CELL_SAMPLE.id | 0, 3, 3); } } }
   if (share > 0 && a > 25) { out[1] = skinT(c, Math.min(hot, a)); out[2] = share; }
 }
-export { crustOf, mix };
 export function lakeLights(m: LakeMap, c: Cooling, g: Glow, level: number, N = 11): Lights {
   const L: number[] = [], b = Math.floor(m.n / N), cell = m.size / m.n; for (let J = 0; J < N; J++) for (let I = 0; I < N; I++) { const s = [0, 0, 0], h = [0, 0, 0]; let k = 0, X = 0, Y = 0, w = 0; for (let j = J * b; j < (J + 1) * b; j++) for (let i = I * b; i < (I + 1) * b; i++) { const q = j * m.n + i; if (m.id[q]! < 0) continue; k++; const o = [0, 0, 0]; glow(g, skinT(c, m.age[q]!), o); h[0] = o[0]!; for (let e = 0; e < 3; e++) s[e]! += o[e]!; X += ((i + 0.5) * cell - m.size / 2) * o[0]!; Y += ((j + 0.5) * cell - m.size / 2) * o[0]!; w += o[0]!; } if (k * 4 < b * b * 0.2 || w <= 0) continue; const A = cell * cell; L.push(X / w, Y / w, level, 0, 0, 1, s[0]! * A, s[1]! * A, s[2]! * A, k * A); } return Float32Array.from(L);
 }

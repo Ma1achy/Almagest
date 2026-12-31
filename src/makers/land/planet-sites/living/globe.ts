@@ -108,6 +108,19 @@ export { eastOf };
 
 export function globe(p: Planet, radiusM: number, keepRouting = false): Globe { return atOnce(globeSteps(p, radiusM, keepRouting)); }
 
+// source: OURS, every seventh corner of the finished net, so that the first form of a world has the sea of the finished one
+const SHORE_EVERY = 7;
+function shoreOf(p: Planet, landAt = (i: number) => Math.fround(large(p, place(GLOBE_SIDE, i)).land)): number {
+  if (p.outlines) return 0;
+  const count = Math.ceil(NODES(GLOBE_SIDE) / SHORE_EVERY), land = new Float32Array(count), dirs = new Float32Array(3 * count);
+  for (let k = 0; k < count; k++) { land[k] = landAt(k * SHORE_EVERY); dirs.set(place(GLOBE_SIDE, k * SHORE_EVERY), 3 * k); }
+  const lowestFirst = Array.from(land, (_, k) => k).sort((a, b) => land[a]! - land[b]!), area = (k: number) => areaWeight(dirs, k);
+  const whole = lowestFirst.reduce((sum, k) => sum + area(k), 0);
+  let shore = land[lowestFirst[0]!]! - 1, drowned = 0;
+  for (const k of lowestFirst) { drowned += area(k); if (drowned > p.water * whole) break; shore = land[k]!; }
+  return shore;
+}
+
 function* continents(p: Planet, side: number) {
   const n1 = NODES(side), h = new Float32Array(n1), dirs = new Float32Array(3 * n1), all = new Float32Array(n1), parts: Large[] = new Array(n1);
   for (let i = 0; i < n1; i++) {
@@ -116,10 +129,7 @@ function* continents(p: Planet, side: number) {
     dirs[3 * i] = d[0]; dirs[3 * i + 1] = d[1]; dirs[3 * i + 2] = d[2];
     if ((i + 1) % (NODES(side) / 6) === 0) yield;
   }
-  const by = Array.from({ length: Math.ceil(n1 / 7) }, (_, i) => i * 7).sort((a, b) => all[a]! - all[b]!), area = (i: number) => areaWeight(dirs, i);
-  const whole = by.reduce((a, i) => a + area(i), 0);
-  let shore = p.outlines ? 0 : all[by[0]!]! - 1, run = 0;
-  if (!p.outlines) for (const i of by) { run += area(i); if (run > p.water * whole) break; shore = all[i]!; }
+  const shore = side === GLOBE_SIDE ? shoreOf(p, i => all[i]!) : shoreOf(p);
   for (let i = 0; i < n1; i++) h[i] = broad(parts[i]!, shore, p);
   tape?.step('globe: plates and shore', { water: p.water, seed: p.seed }, { shore, height: h }, { kind: 'faces', side: side + 1, values: h.slice() });
   yield;

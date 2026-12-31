@@ -6,7 +6,6 @@ export default {
   ticket: 'stuffs',
   changes: async () => (await import('./edits')).patternChanges,
   reads: ['substances', 'minerals', 'climate', 'waters', 'life', 'ground', 'changes'],
-  jobs: async takeFor => (await import('../../engine/render/matter/surface/deposit-jobs')).depositJobs(takeFor),
   gives: {
     substances: { from: ['minerals', 'climate', 'waters', 'life', 'ground', 'changes'], open: async (take, { seed }) => (await import('./catalogue')).catalogue(seed, take) },
   },

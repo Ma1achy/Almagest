@@ -63,7 +63,6 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
   full_rad[idx] = finished;
 }
 
-// The points of the pixel, through as much dust as its ray has met before them. Without a ray: through all of it behind the middle of the light, through none before.
 fn res_points(ray: RadiancePixel, idx: u32, known: u32, px: i32, py: i32, layer: u32) -> RadiancePixel {
   var lit = ray;
   let info = tile_data[resolve_cfg.pxInfoOffset + idx];
@@ -94,7 +93,6 @@ fn res_points(ray: RadiancePixel, idx: u32, known: u32, px: i32, py: i32, layer:
   return lit;
 }
 
-// What a pixel knows of itself while it reads the rays round it.
 struct Asker {
   layer: u32, hasHit: u32, hasHist: u32, byDepth: u32,
   normal: vec3f, hasNormal: u32,
@@ -195,7 +193,6 @@ fn res_spline(x: f32) -> f32 {
 // source: OURS, a ray so many times brighter than the next bright one round a pixel has met a star
 const LONE_LIGHT = 256.0;
 
-// The nine rays round the pixel of the lattice whose rays stand `step` pixels apart, compose.wgsl. Whether all of them have come.
 fn res_lattice(px: i32, py: i32, w: i32, h: i32, step: i32) -> bool {
   var first = 0;
   if (step > i32(LEAST_FIXED)) { first = i32(LEAST_FIXED); }
@@ -213,7 +210,6 @@ fn res_lattice(px: i32, py: i32, w: i32, h: i32, step: i32) -> bool {
       res_take(nIdx, res_spline(at.x - f32(k.x)) * res_spline(at.y - f32(k.y)), false);
     }
   }
-  // a lone light among dark ones is its own pixel's
   if (found.count > 1u && found.most > LONE_LIGHT * found.second && found.radW > found.mostW) {
     found.rad -= found.mostRad;
     found.radW -= found.mostW;
@@ -253,8 +249,6 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
   }
   let selfDepth = asks.depthM;
   let selfFinite = selfDepth < 1e37;
-
-  // the finest lattice whose rays have all come round the pixel
   var blockPx = 2;
   var whole = false;
   loop {
@@ -274,7 +268,6 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
 
   let radius = i32(LEAST_FIXED);
   if (!whole) {
-    // rays that stand in no lattice, as after a move of the eye
     res_forget();
     blockPx = i32(LEAST_FIXED);
     let side = 2 * radius + 1;
@@ -298,7 +291,6 @@ fn res_fill(idx: u32, px: i32, py: i32, w: i32, h: i32, layer: u32) -> SparsePix
 
   // source: the 25% depth tolerance above, with every traced neighbour on the near side of the old layer.
   let arrived = !hasHit && found.depth > 0.0 && found.farthestM < 1e37 && (!selfFinite || found.farthestM < (1.0 - LAYER_TOLERANCE) * selfDepth);
-  // new matter stands here (age 0), and nothing round the pixel is like what was shown
   let other = found.sameCount == 0u && found.count > 0u && fresh;
   let litSince = other || (found.sameCount == 0u && found.dimmestLog < 1e37 && found.dimmestLog > asks.logLum);
   if (!hasHist || arrived || litSince) {

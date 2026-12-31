@@ -72,6 +72,51 @@ it('keeps what the picture shows when there are more things than it can hold', (
   expect([...scene.items.keys()].some(key => key.endsWith('|5000'))).toBe(true);
 });
 
+it('gives the room for copies to the picture first, and lays nothing again for a second copy of the same bands', () => {
+  const kind = { ...laidKind('spread', { version: '1', scene: () => broken('Nothing is made here') }, { under: [], layers: [], items: () => [] }) } as unknown as AnyKind;
+  const copies = Array.from({ length: 5000 }, () => ({ m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], tint: [1, 1, 1] as const }));
+  const at = (n: number, offset: [number, number, number]) => item(n, { frame: 'site', offset, turn: [0, 0, 0, 1] }, { shape: { mid: [0, 0, 0], half: [0.5, 0.5, 0.5], mats: [], of: { ask: 'tuft', parts: [] } }, copies } as never);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), index = new ItemIndex(), sender = new SolidSender(), scene = new SolidScene();
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [...Array.from({ length: 40 }, (_, n) => at(n, [n / 10, 0, 5])), ...Array.from({ length: 20 }, (_, n) => at(100 + n, [n / 10, 0, -40]))]);
+  const now = { time: 0n, in: () => ({ eye: [0, 0, 0] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [number, number, number][], metres: 1 }) };
+  const gather = new SolidGather(jobs, () => 'spread'), show = () => gather.show(sender, { entries: index.all(), now, ahead: [], camera: { width: 480, height: 270 }, focalPx: 400, bands: structuredClone(visibleBands) });
+  show();
+  scene.apply(sender.take()!);
+  const laid = [...scene.items.keys()].map(key => Number(key.split('|').at(-1)));
+  expect(laid.filter(n => n >= 100)).toHaveLength(20);
+  expect(laid.length).toBeLessThan(60);
+  expect(gather.numbers).toMatchObject({ asked: 300_000, dropped: 0 });
+  show();
+  expect(sender.take()?.items ?? []).toHaveLength(0);
+});
+
+it('thins small plants by their size on the picture when all have no room, and leaves out no bed of them', () => {
+  const kind = WORLD_KINDS.find(k => k.id === 'herb')!, index = new ItemIndex(), across = 20, blocks = 25;
+  const beds = Array.from({ length: 80 }, (_, n) => bed(n, 'daisy', { frame: 'site', offset: [n % 8 * 10 - 35, 6 + Math.floor(n / 8) * 10, 0], turn: [0, 0, 0, 1] }, Array.from({ length: blocks }, (_, b) =>
+    Array.from({ length: 100 }, (_, i) => ({ at: [b % 5 * 2 + i % 10 / 5 - 5, Math.floor(b / 5) * 2 + Math.floor(i / 10) / 5 - 5, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number], size: 1, form: 0, own: 0.5 }))), 200)!);
+  index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, beds);
+  const jobs = new Jobs({ size: 1, run: () => new Promise(() => undefined), stop() {} }), sender = new SolidSender(), scene = new SolidScene(), gather = new SolidGather(jobs, sourceOfKind);
+  const eye: [number, number, number] = [0, 0, 1.7], now = { time: 0n, in: () => ({ eye, axes: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] as [number, number, number][], metres: 1 }) };
+  const show = () => gather.show(sender, { entries: index.all(), now, ahead: [], camera: { width: 800, height: 500 }, focalPx: 750, bands: visibleBands });
+  show();
+  scene.apply(sender.take()!);
+  const { asked, placed, dropped, leastPx } = gather.numbers;
+  expect(asked).toBe(80 * blocks * 100);
+  expect(dropped).toBe(0);
+  expect(placed).toBeLessThanOrEqual(120_000);
+  expect(leastPx).toBeGreaterThan(across / 4);
+  const count = (n: number) => { const item = [...scene.items].find(([key]) => key.endsWith('|' + n)); return item ? item[1].placed.length / INSTANCE_WORDS : 0; };
+  const fullest = (n: number) => {
+    const { placed } = [...scene.items].find(([key]) => key.endsWith('|' + n))![1], blocks = new Map<string, number>();
+    for (let i = 0; i < placed.length; i += INSTANCE_WORDS) { const at = [0, 1].map(k => Math.floor((placed[i + 28 + k]! - k + 1e-3) / 2)).join(); blocks.set(at, (blocks.get(at) ?? 0) + 1); }
+    return Math.max(...blocks.values());
+  };
+  expect(fullest(3), 'a part of the bed at the feet that is in the picture').toBeGreaterThan(fullest(75));
+  expect(count(75), 'a far bed in the picture').toBeGreaterThan(20);
+  show();
+  expect(sender.take()?.items ?? [], 'a standing eye').toHaveLength(0);
+});
+
 it('chooses the leaves of a near tree bunch by bunch and its trunk beside the eye, not from the ball about the whole tree', () => {
   const kind = WORLD_KINDS.find(k => k.id === 'tree')!, index = new ItemIndex(), tree = scenes[0]!.items[0]!, tallM = kind.heightM!(tree.data);
   index.put({ frame: 'site', level: 0, at: [0, 0, 0] }, kind, [tree]);

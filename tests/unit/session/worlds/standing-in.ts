@@ -91,7 +91,7 @@ export function standingIn(name: string, widthPx = 320, heightPx = 200) {
       camera: structuredClone(camera), frames: session.flightFrames(), ...bodies ? { bodies } : {} } as unknown as BareRequest;
     const { reading } = selection.answer(request).result, eye = { address: request.address, frames: request.frames } as never;
     const level = things.level(selection.scene, request.camera, request, true);
-    late.clear(); places.clear();
+    late.clear(); places.clear(); thingsOut.spaces.length = 0;
     for (const { level, address } of reading.choices) if (level === 'ground' || level === 'systems') places.add(address);
     for (const cell of level.here(eye, eye)) {
       places.add(cell.address);
@@ -109,7 +109,8 @@ export function standingIn(name: string, widthPx = 320, heightPx = 200) {
     }
     return [...places].sort();
   };
-  return { asked, hands, late, drawn, things, turn, settle, jobs, seat: async (n: number) => {
+  const seen = () => ({ camera: structuredClone(camera), frames: session.flightFrames(), spaces: [...selection['out'].spaces, ...thingsOut.spaces] });
+  return { asked, hands, late, drawn, things, turn, settle, seen, jobs, seat: async (n: number) => {
     const galaxy = childFrame(scene.parent!, { id: `10/${n}/354/264/0`, kind: 'galaxy', unitPc: 1800, cell: [30 * n, 1, 2], rotation: [Math.cos(n), 0, Math.sin(n), 0, 1, 0, -Math.sin(n), 0, Math.cos(n)], radius: 40 });
     find(succeeded({ frame: galaxy, params: session.params }));
     await vi.waitFor(() => expect(trip.stars.frame!.parent!.parent!.id).toBe(galaxy.id));

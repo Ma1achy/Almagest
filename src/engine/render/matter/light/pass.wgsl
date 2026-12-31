@@ -250,11 +250,14 @@ fn surface_skin(m: Matter) -> Skin {
     scatterRatio = mix(f.wetScatterRatio, scatterRatio, bare);
   }
   // #place leaf-begin
-  let unmarked = sent + through;
-  let rgb = rgb_columns();
-  sent = leaf_sent(sent, leaf_marks, rgb);
-  through = leaf_through(through, leaf_marks, rgb);
-  warm = max(warm + unmarked - sent - through, vec3f(0.0));
+  // source: MatterTable.words compact, the table of a ground holds its own stuffs alone, and not the three colours of a screen
+  if (leaf_is_marked(leaf_marks)) {
+    let unmarked = sent + through;
+    let rgb = rgb_columns();
+    sent = leaf_sent(sent, leaf_marks, rgb);
+    through = leaf_through(through, leaf_marks, rgb);
+    warm = max(warm + unmarked - sent - through, vec3f(0.0));
+  }
   // #place leaf-end
   // #place maker-begin
   through += maker_through;

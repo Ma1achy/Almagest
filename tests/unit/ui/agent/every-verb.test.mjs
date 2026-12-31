@@ -97,7 +97,13 @@ it.each([
 ])('judges the advertised %s answer by its measured effect', async (name, load, plant, { address = null, scope = [] } = {}) => {
   const { default: plug } = await load();
   const [verb, ...args] = examples('twin').find(words => words[0] === name);
-  const asked = parse([verb, ...args, ...scope]);
+  const replaced = new Set(scope.filter(word => word.startsWith('--')));
+  const kept = [];
+  for (let i = 0; i < args.length; i++) {
+    if (replaced.has(args[i])) { i++; continue; }
+    kept.push(args[i]);
+  }
+  const asked = parse([verb, ...kept, ...scope]);
   const answer = await plug.verbs.find(card => card.name === name).answer({
     ...asked, seed: 1, how: NONE, moment: 0n, address,
   });

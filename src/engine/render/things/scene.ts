@@ -20,6 +20,7 @@ export interface SolidLevel {
   readonly needs: readonly string[];
   readonly mesh?: string;
   readonly corners: number;
+  readonly stands?: true;
 }
 export interface SolidForm {
   readonly program: number;

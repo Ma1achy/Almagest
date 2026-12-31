@@ -1,9 +1,12 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import type { Vector3 } from '../../../../../../src/core/math/vec';
+import type { DrawnNebula, Words } from '../../../../../../src/engine/render/volume/nebulae/contract';
+import { hasCrafted } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/crafted/index';
 import { packFrontMap } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front/map';
 import { frontOf, octDirection, type FrontAsk } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front/ask';
 import { octEncode } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/octa';
 import { fbm, rnd } from '../../../../../../src/makers/cosmos/galaxy/physics/planetary/shape';
-import { makeFront } from '../../../../../../src/engine/render/volume/nebulae/make';
+import { makeFront, makeStir, stirRead } from '../../../../../../src/engine/render/volume/nebulae/make';
 import { able } from '../../../../helpers/native';
 import { walkHii } from './old-front';
 import { drawn, walkRays, wholeLight } from './run';
@@ -57,4 +60,28 @@ it.runIf(able)('lets the clouds round the young stars stand dark before the ligh
   const rays = [{ eye: [0, 0, -100] as [number, number, number], way: [0, 0, 1] as [number, number, number] }], lit = { groupsW: [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [0, 0, 0], [0, 0, 0]] as never, dustToGas: 1, radiusPc: map.meanPc };
   const [bare] = walkRays(drawn({ ...map, clouds: undefined, thinCm3: 0 }, lit), map.texels, rays, 1e-4), [dusty] = walkRays(drawn({ ...map, clouds, thinCm3: 0 }, lit), map.texels, rays, 1e-4);
   expect(dusty!.depth).toBeGreaterThan(bare!.depth + .5);
+});
+
+describe.runIf(able)('a region with pillars and eddies', () => {
+  const seed = Array.from({ length: 50 }, (_, i) => i).find(key => hasCrafted(key, key, ask.ageMyr))!, stir = makeStir().words;
+  const shaped = makeFront({ ...ask, seed, massMsun: 3000 }, 64, stirRead), across = 40;
+  const rays = Array.from({ length: across ** 2 }, (_, i) => ({ eye: [3 * ((i % across + .5) / across - .5), 3 * ((Math.floor(i / across) + .5) / across - .5), -1e3] as Vector3, way: [0, 0, 1] as Vector3 }));
+  const seen = (nebula: DrawnNebula, texels: Words) => walkRays(nebula, texels, rays, 3 / across / 1e3, { stir });
+
+  it('holds dark pieces whose skins shine, and gives off no more light for them', () => {
+    expect(shaped.craftedAt).toBeGreaterThan(0);
+    const [, hydrogen] = wholeLight(drawn(shaped), shaped.texels, 60, 1.3 * shaped.widest, undefined, stir), [, plain] = wholeLight(nebula, map.texels, 60, 1.3 * map.widest);
+    expect(hydrogen / plain).toBeGreaterThan(.8);
+    expect(hydrogen / plain).toBeLessThan(1.25);
+    const dusty = { dustToGas: 1, radiusPc: shaped.meanPc }, depth = seen(drawn(shaped, dusty), shaped.texels).map(told => told.depth), bare = seen(drawn({ ...shaped, craftedAt: 0 }, dusty), shaped.texels).map(told => told.depth);
+    expect(depth.filter((x, i) => x > bare[i]! + .3).length).toBeGreaterThan(5);
+  }, 60000);
+
+  it('is torn into threads by its eddies, as far as they have turned in its age', () => {
+    const [still, slow, fast] = [0, .02, 2].map(eddyKmS => seen(drawn({ ...shaped, eddyKmS, craftedAt: 0 }, { radiusPc: shaped.meanPc }), shaped.texels).map(told => told.light[1])) as [number[], number[], number[]];
+    const all = still.reduce((sum, x) => sum + x, 0), moved = (light: number[]) => light.reduce((sum, x, i) => sum + Math.abs(x - still[i]!), 0) / all;
+    expect(moved(fast)).toBeGreaterThan(.1);
+    expect(moved(fast)).toBeGreaterThan(4 * moved(slow));
+    expect(Math.abs(fast.reduce((sum, x) => sum + x, 0) / all - 1)).toBeLessThan(.1);
+  }, 60000);
 });

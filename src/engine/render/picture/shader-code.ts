@@ -2,7 +2,7 @@ import lattice from '../../../core/random/lattice.wgsl?raw';
 import rayWork from '../../../core/math/integration/ray-work.wgsl?raw';
 import phase from '../shaders/phase.wgsl?raw';
 import srgb from '../shaders/srgb.wgsl?raw';
-import apart from '../gpu/apart.wgsl?raw';
+import apart from '../../../core/physics/frames/apart.wgsl?raw';
 import bin from './bin.wgsl?raw';
 import compose from './compose.wgsl?raw';
 import expose from './expose.wgsl?raw';

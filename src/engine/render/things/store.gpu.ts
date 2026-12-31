@@ -5,6 +5,7 @@ import { INSTANCE_WORDS, type CrowdArchetypeSpec, type PackedInstances } from '.
 import { ChipStore } from '../memory/arena.gpu';
 import { defaultStoreBudget } from '../memory/ledger';
 import type { AllocationHandle, StoreFault } from '../memory/types';
+import { outdone } from './levels';
 import type { SolidForm, SolidItem, SolidScene } from './scene';
 
 const OWNER = 'things';
@@ -22,7 +23,6 @@ export class ThingStore {
   private laid = '';
   private placed?: PackedInstances & { readonly items: readonly SolidItem[] };
   waiting = false;
-  /** The meshes for which there was no room. */
   without: readonly string[] = [];
 
   private constructor(readonly store: ChipStore) {}
@@ -98,9 +98,10 @@ export class ThingStore {
   forms(scene: SolidScene): LaidForms {
     const { ledger } = this.store, counting = (ledger.get('mesh', 'counting/' + this.counting)?.secondaryOffset ?? 0) / 4;
     const buckets: LaidForms['buckets'][number][] = [];
+    const shown = ({ levels }: SolidForm) => { const meshes = levels.filter(({ needs }) => needs.length && needs.every(key => this.ready(key))); return levels.filter(one => !outdone(one, meshes)); };
     const archetypes = scene.forms.map((form, at): CrowdArchetypeSpec => ({
       key: String(at), emittedWm2Sr: [0, 0, 0], transmission: 0, pointRadiusM: 0,
-      lods: form.levels.map(({ level, errorM, needs, mesh, corners }) => {
+      lods: shown(form).map(({ level, errorM, needs, mesh, corners }) => {
         const handle = mesh ? ledger.get('mesh', mesh) : undefined, made = mesh ? scene.meshes.get(mesh) : undefined;
         const resident = needs.every(key => this.ready(key)), listed = !!made?.index.length;
         buckets.push({ form, level, made: (handle?.offset ?? 0) / 4, corners });

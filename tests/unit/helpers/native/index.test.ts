@@ -57,3 +57,10 @@ struct FILE { x: f32 }
   const result = runNative(code, [new Float32Array([3.5]), new Float32Array(1)], 1);
   expect([...result]).toEqual([7]);
 });
+
+it('refuses a comparison made into numbers, which it would read with the wrong sign', () => {
+  const code = `
+@group(0) @binding(0) var<storage, read_write> answer: array<f32>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let row = vec4u(0u, 1u, 2u, 3u); let one = vec4f(row == vec4u(2u)); answer[id.x] = one.z; }`;
+  expect(() => runNative(code, [new Float32Array(1)], 1)).toThrow('Choose between two rows with select');
+});

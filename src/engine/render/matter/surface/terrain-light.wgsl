@@ -27,9 +27,7 @@ fn diffuseReturn(page: u32, triangle: u32, shaft: Shaft) -> vec3f {
   for (var k = 0u; k < 8u; k++) { sent += weights[k] * soilSent[k]; }
   return sent * (shaft.sky + shaft.visible * shaft.flux * clamp(dot(neighbour.normal, shaft.sun), 0.0, 1.0));
 }
-// the share of the sky that ground in the picture sees, worked out before its light
 var<private> openHere: f32 = 1.0;
-// of each sun, the share that the ground in sight sends back were it white
 var<private> returnedHere: vec4f;
 struct TerrainLight { visible: f32, open: f32, bounce: vec3f, reflected: vec3f }
 
@@ -77,12 +75,15 @@ fn terrainLight(page: u32, triangle: u32, shaft: Shaft, mirrorRay: vec3f) -> Ter
   return result;
 }
 
-// source: the same integral over the horizon of each pixel, ground/sky.wgsl; the ground in sight is taken to be of the soils that lie here
-fn seenLight(star: u32, sent: vec3f, shaft: Shaft) -> TerrainLight {
+// source: the same integral over the horizon of each pixel, ground/sky.wgsl; the ground in sight is taken to send back what the land around sends back in the mean
+// a side of a stone that turns from the sky sees the ground before it, though the ground it lies on sees none; the more of the sky hills hide, the more they are what it sees
+const HILLS_FROM = 0.1;
+fn seenLight(star: u32, sent: vec3f, shaft: Shaft, level: f32) -> TerrainLight {
   let hidden = 1.0 - openHere;
   let returned = returnedHere[min(star, 3u)] * f32(star < 4u);
   let bounce = sent * (hidden * shaft.sky + returned * shaft.visible * shaft.flux);
-  return TerrainLight(shaft.visible, openHere, bounce, bounce / (3.14159265 * max(hidden, 1.0 / 255.0)));
+  let before = sent * (openHere * shaft.sky + level * shaft.visible * shaft.flux);
+  return TerrainLight(shaft.visible, openHere, bounce, mix(before, bounce / max(hidden, 1.0 / 255.0), clamp(hidden / HILLS_FROM, 0.0, 1.0)) / 3.14159265);
 }
 fn sentBack(weights: array<f32, 9>) -> vec3f {
   var sent = vec3f(0.0);

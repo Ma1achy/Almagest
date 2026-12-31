@@ -47,7 +47,6 @@ export class FlatThings implements OpenWorld {
     this.skeletons = new Skeletons(WORLD_KINDS, jobs);
     this.solids = new SolidGather(jobs, sourceOfKind);
     jobs.onDone(() => { if (!this.batch || !jobs.active) wake(); });
-    this.things.placer.tallies = true;
   }
 
   set({ override, entries }: FlatItems) {
@@ -91,6 +90,8 @@ export class FlatThings implements OpenWorld {
       children: () => [],
       flat: ({ address }, { frames }, out) => {
         this.batch = !!byKind;
+        // source: MEASURED in the meadow's arrival (31 December 2026), 553 tallies took 18.8 s of the hands while 84 cells of plants took 5.3; they feed only the marks of what is not made yet
+        this.things.placer.tallies = !pictureBands || !!byKind;
         const now = scene && this.place(scene, camera, frames, ahead, systems);
         if (!now || !shown) return;
         const pictured = !!picture && (!!pictureBands || !debug.items) && !byKind;

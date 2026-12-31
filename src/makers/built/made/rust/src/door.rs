@@ -145,6 +145,29 @@ pub extern "C" fn grown() -> i32 {
         Ok(())
     })
 }
+const GROWS_ON: i32 = 1;
+#[no_mangle]
+#[allow(static_mut_refs)]
+pub extern "C" fn grows(points: usize) -> i32 {
+    let mut more = false;
+    let done = status(|| {
+        let given = unsafe { GIVEN.clone() };
+        if unsafe { HELD.as_ref() }.is_some_and(|h| h.line.as_bytes() == given) {
+            return Ok(());
+        }
+        let line = String::from_utf8(given).map_err(|_| Fault::InvalidRecord)?;
+        match crate::rest::piece(&line, points, || grow(&line)) {
+            None => more = true,
+            Some(set) => unsafe { HELD = Some(Held { set: set?, line }) },
+        }
+        Ok(())
+    });
+    if more {
+        GROWS_ON
+    } else {
+        done
+    }
+}
 
 #[no_mangle]
 pub extern "C" fn about() -> i32 {

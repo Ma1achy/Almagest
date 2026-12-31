@@ -106,3 +106,22 @@ it('keeps independent soil palettes pending until the rock faces answer and reus
   expect(tell).not.toHaveBeenCalled();
   expect(read).toHaveBeenCalledTimes(2);
 });
+
+it('gives each program of the ground a pass of its own, in the order in which one pass drew them', () => {
+  const { device, encoder } = mockGpuDevice(), passes: { label: string; clears: boolean; keeps: boolean; row: number; parts: number[] }[] = [];
+  Object.assign(device.limits, { minUniformBufferOffsetAlignment: 256 });
+  Object.assign(encoder, { clearBuffer: vi.fn(), beginComputePass: () => ({ setPipeline: vi.fn(), setBindGroup: vi.fn(), dispatchWorkgroups: vi.fn(), end: vi.fn() }),
+    beginRenderPass: ({ label, colorAttachments, depthStencilAttachment: depth }: GPURenderPassDescriptor) => {
+      const made = { label: label!, clears: depth!.depthLoadOp === 'clear' && [...colorAttachments].every(at => at!.loadOp === 'clear'), keeps: depth!.depthStoreOp === 'store', row: 0, parts: [] as number[] };
+      passes.push(made);
+      return { made, setScissorRect: (_x: number, y: number) => { made.row = y; }, end: vi.fn() };
+    } });
+  const hits = new ThingHits(device, succeeded({ getBindGroupLayout: () => ({}) } as unknown as GPUComputePipeline));
+  const target = { width: 1024, height: 128, buffer: {} as GPUBuffer, strideFloats: 20 as const, markWritten: vi.fn() };
+  const draw = (pass: GPURenderPassEncoder, part: number) => { (pass as unknown as { made: typeof passes[number] }).made.parts.push(part); return 1; };
+  const sent = hits.encode({ target, encoder: encoder as unknown as GPUCommandEncoder }, false, visibleBands, (pass, _, part) => draw(pass, part), 'ground', draw, undefined, undefined, { geometry: 3, hits: 2 });
+  expect(sent).toEqual(succeeded(undefined));
+  const of = (label: string) => passes.filter(pass => pass.label === label).map(({ row, parts, clears, keeps }) => [row, ...parts, clears, keeps]);
+  expect(of('Ground geometry')).toEqual([[0, 0, true, true], [0, 1, false, true], [0, 2, false, true], [64, 0, false, true], [64, 1, false, true], [64, 2, false, false]]);
+  expect(of('Solid hits')).toEqual([[0, 0, true, true], [0, 1, false, true], [64, 0, false, true], [64, 1, false, false]]);
+});

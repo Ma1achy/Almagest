@@ -1,7 +1,7 @@
 import { steep } from '../../../../../makers/land/planet-sites/land/ground/tangent';
 import { cos, hypot, log2, sin, two } from '../../../../../core/math/det';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
-import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { listOf, matter, sheet, type Matter, type Sheet, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { add, cross, mix, scale, smooth, unit } from '../../../../../makers/land/terrain/noise';
 import { PAINTED, PAINT_UM, type paint } from '../../../../../makers/land/planet-sites/made/placed';
 import { reflectance, type Substance } from '../../../../../makers/land/planet-sites/land/spectra';
@@ -138,4 +138,3 @@ function* horizonSteps(w: World, face: number, level: number, i: number, j: numb
   }
 }
 const clampTo = (x: number, n: number) => Math.min(Math.max(x, 0), n - 1.0001);
-export { FIELDS };

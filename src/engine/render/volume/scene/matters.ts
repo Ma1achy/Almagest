@@ -130,6 +130,7 @@ export class GalaxyMatters {
       }
       if (system === 0) held!.cells.hold(nebulae);
       held!.chip.sync();
+      if (held!.chip.lost) tell({ kind: 'outside-law', law: 'clouds in one cell of a galaxy', says: `${held!.chip.lost} clouds or nebulae found no place in the lists of ${name}` });
       const frame = flat.frames[system]!;
       const { chip } = held!;
       return { galaxy: own, side: matter.side, radiusPx, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
