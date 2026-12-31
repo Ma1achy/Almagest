@@ -16,7 +16,7 @@ const HEAD = 11, SPECTRUM = HEAD, HEAT = SPECTRUM + 8, HEATS = 64, LAMPS = HEAT 
 export const GLOBE_CONSTANTS = [`const GAS_SPECTRUM: u32 = ${SPECTRUM}u;`, `const GAS_HEAT: u32 = ${HEAT}u;`, `const GAS_LAMPS: u32 = ${LAMPS}u;`,
   `const GAS_ACROSS: u32 = ${ACROSS}u;`, `const GAS_DOWN: u32 = ${DOWN}u;`].join('\n');
 
-export interface GlobeLamp { readonly way: Vector3; readonly wm2: Vector3 }
+export interface GlobeLamp { readonly way: Vector3; readonly wideRad?: number; readonly wm2: Vector3 }
 
 export const columnsOf = (kind: KindName) => KINDS[kind].far ? 0 : KINDS[kind].depths.length * KINDS[kind].dyes.length;
 const inverseOf = (planet: Planet, radiusM: number) => 1 / (1 - flatOf(planet, radiusM));
@@ -66,6 +66,6 @@ export function globeRows(planet: Planet, radiusM: number, map: MapWork, finest:
     const T = cool + (warm - cool) * i / (HEATS - 1);
     out[4 * (HEAT + i) + c] = Math.max(-80, Math.log(Math.max(wm2PerNmgy[c]! * bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(T, um, bands.z), 0), 1e-34)));
   }
-  lamps.forEach(({ way, wm2 }, i) => { row(LAMPS + 2 * i, ...way); row(LAMPS + 2 * i + 1, ...wm2.map(x => x / Math.PI)); });
+  lamps.forEach(({ way, wideRad = 0, wm2 }, i) => { row(LAMPS + 2 * i, ...way, wideRad); row(LAMPS + 2 * i + 1, ...wm2.map(x => x / Math.PI)); });
   return out;
 }
