@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import page from '../../../../../src/engine/render/ground/page.wgsl?raw';
 import { reachableShader } from '../../../../../src/engine/render/matter/surface/reachable';
 import { add, cross, dot, scale, sub, unit } from '../../../../../src/core/math/vec';
+import { direction, faceOf } from '../../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { able, runNative } from '../../../helpers/native';
 
@@ -68,4 +69,33 @@ ${code.slice(code.indexOf('fn rayRiseM(')).split('\n}\n')[0]}
   };
   for (const off of rises(page)) expect(off).toBeLessThan(2e-3);
   expect(Math.max(...rises(page.replace('/ cos(elevation + turn);', ';')))).toBeGreaterThan(0.05);
+});
+
+it.skipIf(!able)('follows a straight way round a ball from page to page and over the edges of its cube', () => {
+  const at = [[0, 3, 5, 2], [1, 0, 0, 0], [3, 1, 1, 1], [4, 8, 200, 31]] as const, count = at.length;
+  const given: number[] = [], wanted: number[] = [], step = 1e-4;
+  for (const [face, level, i, j] of at) {
+    const wide = 2 ** level, texel = (d: Vec3) => { const on = faceOf(d); expect(on.face).toBe(face); return [((on.u + 1) / 2 * wide - i) * CELLS, ((on.v + 1) / 2 * wide - j) * CELLS]; };
+    const up = direction(face, 2 * (i + 0.3) / wide - 1, 2 * (j + 0.6) / wide - 1), way = unit(cross(up, [0.3, -0.5, 0.81]));
+    const here = texel(up), ahead = texel(unit(add(up, scale(way, step)))), behind = texel(unit(sub(up, scale(way, step))));
+    given.push(face, level, i, j, ...up, 0, ...way, 0);
+    wanted.push(...here, ...ahead.map((x, c) => (x - behind[c]!) / (2 * step)));
+  }
+  const cut = (name: string) => page.slice(page.indexOf(`fn ${name}(`)).split('\n}\n')[0] + '\n}';
+  const seen = runNative(`
+const RELIEF_CELLS = ${CELLS}.0;
+struct Page { tile: vec4u }
+struct Given { tile: vec4f, up: vec4f, way: vec4f }
+@group(0) @binding(0) var<storage, read> given: array<Given>;
+@group(0) @binding(1) var<storage, read_write> output: array<vec4f>;
+var<private> pages: array<Page, 1>;
+${cut('texelsOver')}
+${cut('uvOver')}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let g = given[id.x];
+  pages[0].tile = vec4u(g.tile);
+  let over = texelsOver(0u, g.up.xyz);
+  output[id.x] = vec4f(uvOver(0u, g.up.xyz), dot(g.way.xyz, over[0]), dot(g.way.xyz, over[1]));
+}`, [new Float32Array(given), new Float32Array(4 * count)], count);
+  for (let k = 0; k < 4 * count; k++) expect(Math.abs(seen[k]! - wanted[k]!), `${k}`).toBeLessThan(k % 4 < 2 ? 0.02 : 1e-3 * Math.hypot(wanted[4 * (k >> 2) + 2]!, wanted[4 * (k >> 2) + 3]!));
 });

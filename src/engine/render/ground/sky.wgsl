@@ -139,12 +139,9 @@ const SKY_KNOWN = 0x800000u;
       let level = offsetM - up * (dot(offsetM, face.normal) / dot(up, face.normal));
       placeLevel = pages[page].tile.y;
       pagePlace.met = true;
-      pagePlace.basis = pageBasis(up);
-      let normal = inBasis(pagePlace.basis, face.normal);
-      pagePlace.du = acrossGround(slopes[0], normal);
-      pagePlace.dv = acrossGround(slopes[1], normal);
       let middle = (nodeUV(nodes.x) + nodeUV(nodes.y) + nodeUV(nodes.z)) / 3.0;
       pagePlace.uv = clamp(middle + vec2f(dot(slopes[0], level), dot(slopes[1], level)), vec2f(0.0), vec2f(1.0)) * RELIEF_CELLS;
+      standOver(page, up, face.altitudeM);
       let body = atmosphere(pages[page].body);
       var suns: array<vec3f, RETURN_SUNS>;
       for (var star = 0u; star < min(body.stars, 23u); star++) {

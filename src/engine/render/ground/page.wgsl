@@ -149,6 +149,35 @@ fn pageSteep(row: u32, at: vec2f) -> vec2f {
     pageHeightM(row, at + vec2f(0.0, 0.5)) - pageHeightM(row, at - vec2f(0.0, 0.5)));
 }
 
+// source: core/math/geometry/cube.ts onFace, how a face of the cube measures a ball: how many texels a page goes by for each radian round it
+fn texelsOver(page: u32, up: vec3f) -> mat2x3f {
+  let tile = pages[page].tile;
+  let axis = tile.x >> 1u;
+  let first = (axis + 1u) % 3u;
+  let second = (axis + 2u) % 3u;
+  var u = vec3f(0.0);
+  var v = vec3f(0.0);
+  u[first] = 1.0;
+  v[second] = 1.0;
+  u[axis] = -up[first] / up[axis];
+  v[axis] = -up[second] / up[axis];
+  let scale = 0.5 * RELIEF_CELLS * exp2(f32(tile.y)) / abs(up[axis]);
+  return mat2x3f(scale * u, scale * v);
+}
+fn uvOver(page: u32, up: vec3f) -> vec2f {
+  let tile = pages[page].tile;
+  let axis = tile.x >> 1u;
+  let at = vec2f(up[(axis + 1u) % 3u], up[(axis + 2u) % 3u]) / abs(up[axis]);
+  return clamp((0.5 * (at + 1.0) * exp2(f32(tile.y)) - vec2f(tile.zw)) * RELIEF_CELLS, vec2f(0.0), vec2f(RELIEF_CELLS));
+}
+fn standOver(page: u32, up: vec3f, altitudeM: f32) {
+  let over = texelsOver(page, up);
+  let radiusM = pages[page].shell.w + altitudeM;
+  pagePlace.basis = pageBasis(up);
+  pagePlace.du = inBasis(pagePlace.basis, over[0]).xy / radiusM;
+  pagePlace.dv = inBasis(pagePlace.basis, over[1]).xy / radiusM;
+}
+
 fn enterPage(vertex: SurfaceVertex) -> SurfaceVertex {
   pagePlace = PagePlace();
   let page = vertex.page;
@@ -186,12 +215,13 @@ fn enterPage(vertex: SurfaceVertex) -> SurfaceVertex {
   if (own < 1.0) { steep = mix(0.5 * pageSteep(reliefAbove(page) - 1u, uvAbove(page, at)), steep, own); }
   // source: on a ball a slope is what its heights rise along the ground there, whatever its facets lean; a flat page has only its facets
   let bent = pages[page].shell.w > 0.0;
+  var p = alongRay(vertex, pagePlace.movedM);
+  if (bent) { standOver(page, uprightAt(p), pages[page].shell.z + pageHeightM(row, at)); }
   let rest = share * (steep - plane.xy) + select(vec2f(0.0), plane.xy, bent);
   let slope = rest.x * pagePlace.du + rest.y * pagePlace.dv - select(normal.xy / normal.z, vec2f(0.0), bent);
   pagePlace.steep = steep;
   pagePlace.uv = at;
   pagePlace.normal = pagePlace.basis * normalize(vec3f(-slope, 1.0));
-  var p = alongRay(vertex, pagePlace.movedM);
   p.pageUV = at / RELIEF_CELLS;
   return p;
 }
@@ -229,12 +259,15 @@ fn pagePlane(row: u32, triangle: u32, uv: vec2f) -> vec3f {
 // source: a fiftieth of a texel keeps the ground a ray leaves from standing in its own light
 const PAGE_LIFT = 0.02;
 struct PageBeside { page: u32, uv: vec2f, wider: f32 }
-fn besidePage(page: u32, uv: vec2f, outward: vec2f) -> PageBeside {
+fn pageAt(page: u32, uv: vec2f, outward: vec2f) -> u32 {
   let quad = vec2i(floor(uv * (f32(SOIL_SIDE) / RELIEF_CELLS) + 0.01 * outward)) + vec2i(BORDER);
-  if (any(quad < vec2i(0)) || any(quad >= vec2i(ACROSS))) { return PageBeside(NO_ROW, uv, 1.0); }
+  if (any(quad < vec2i(0)) || any(quad >= vec2i(ACROSS))) { return NO_ROW; }
   let slot = pages[page].halo[quad.x + quad.y * ACROSS];
-  if (slot == NO_ROW) { return PageBeside(NO_ROW, uv, 1.0); }
-  let next = slot / (FACETS / 2u);
+  return select(slot / (FACETS / 2u), NO_ROW, slot == NO_ROW);
+}
+fn besidePage(page: u32, uv: vec2f, outward: vec2f) -> PageBeside {
+  let next = pageAt(page, uv, outward);
+  if (next == NO_ROW) { return PageBeside(NO_ROW, uv, 1.0); }
   let here = pages[page].tile;
   let there = pages[next].tile;
   if (here.x != there.x || next == page) { return PageBeside(NO_ROW, uv, 1.0); }
@@ -257,21 +290,25 @@ fn rayRiseM(radiusM: f32, elevation: f32, turn: f32) -> f32 {
 // source: OURS, a chord over a fortieth of a radian leaves a ray 0.00008 of a radius too high at its middle, and a sixth more at each step lets 24 go round the ball
 const FIRST_TURN = 0.025;
 const NEXT_TURN = 0.15;
+// source: OURS, down to here a texel is an 8000th of the radius or wider, and 24 bits tell a place in it to a thousandth
+const GLOBE_LEVELS = 8u;
 fn pageShadow(sun: vec3f, start: u32) -> f32 {
   if (!pagePlace.met) { return 1.0; }
   let direction = inBasis(pagePlace.basis, sun);
   var page = start;
   var uv = pagePlace.uv;
   var along = vec2f(dot(pagePlace.du, direction.xy), dot(pagePlace.dv, direction.xy));
-  let outward = 2.0 * step(vec2f(0.0), along) - 1.0;
   let first = pages[page].relief - 1u;
   let startM = pages[page].shell.z + pageHeightM(first, uv) + PAGE_LIFT * reliefPages[first].bounds.w;
   let radiusM = pages[page].shell.w + startM;
   let level = max(length(direction.xy), 1e-6);
   let elevation = atan2(direction.z, level);
+  let up = pagePlace.basis[2];
+  let toward = (sun - direction.z * up) / level;
   var s = 0.0;
   var heightM = startM;
   for (var k = 0u; k < SHADOW_PAGES; k++) {
+    let outward = 2.0 * step(vec2f(0.0), along) - 1.0;
     let room = max((RELIEF_CELLS * step(vec2f(0.0), along) - uv) * outward, vec2f(0.0)) / max(abs(along), vec2f(1e-20));
     let spanM = min(min(room.x, room.y), REACH_M);
     let widthM = min(spanM, FIRST_TURN * radiusM / level + NEXT_TURN * s);
@@ -290,6 +327,16 @@ fn pageShadow(sun: vec3f, start: u32) -> f32 {
     s = end;
     heightM = endM;
     uv += along * widthM;
+    if (pages[page].tile.y <= GLOBE_LEVELS) {
+      if (widthM >= spanM) { page = pageAt(page, uv, outward * step(room, vec2f(widthM))); }
+      if (page == NO_ROW) { break; }
+      let here = up * cos(turn) + toward * sin(turn);
+      let over = texelsOver(page, here);
+      uv = uvOver(page, here);
+      let way = (toward * cos(turn) - up * sin(turn)) * (level / radiusM);
+      along = vec2f(dot(way, over[0]), dot(way, over[1]));
+      continue;
+    }
     if (widthM < spanM) { continue; }
     let next = besidePage(page, uv, outward * step(room, vec2f(widthM)));
     if (next.page == NO_ROW) { break; }
