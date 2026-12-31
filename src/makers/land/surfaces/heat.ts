@@ -1,3 +1,4 @@
+import { brightnessTemperatureK, planckUm } from '../../../core/physics/light/planck';
 import { SIGMA } from './materials.ts';
 import { clamp } from './core.ts';
 
@@ -33,4 +34,10 @@ export function lookup(t: DayTable, lat: number, h: number): number {
 export function crustT(hours: number, T0: number, erupt = 1420): number {
   const h = Math.max(hours, 1e-7), hon = 576 - 140 * Math.log10(h), radiative = erupt * (1 + h * 3600 / 1.2) ** -0.105;
   const T = Math.min(hon, radiative, erupt); return (Math.max(T, 0) ** 4 + T0 ** 4) ** 0.25;
+}
+// source: planet-surfaces render.ts glow, fresh melt shows for half a thousandth of an hour in the share of the ground that is cracked, and its light joins that of the crust; read at the red end
+const FRESH_HOURS = 10 ** -3.3, RED_UM = 0.62;
+export function crackedT(crustK: number, share: number): number {
+  if (!(share > 0)) return crustK;
+  return brightnessTemperatureK(RED_UM, share * planckUm(RED_UM, crustT(FRESH_HOURS, crustK)) + (1 - share) * planckUm(RED_UM, crustK));
 }

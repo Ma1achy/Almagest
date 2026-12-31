@@ -13,6 +13,7 @@ import { listOf, type Land } from '../../../../../makers/land/planet-sites/land/
 import { PAINTED } from '../../../../../makers/land/planet-sites/land/paint';
 import type { TileAt } from '../../../../../universe/address/place-key';
 import type { Patch } from '../ground/patch';
+import { crackedT } from '../../../../../makers/land/surfaces/heat';
 import { soilsSend } from './tone';
 import { SIDE } from '../ground/under';
 import { shareOf, type Page } from './index';
@@ -93,8 +94,11 @@ export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: P
   }
   const relief = pageRelief(page, SIDE, texelM(radiusM, tile.level));
   if (land.made && madeLawOf({ made: land.made }).hot !== 0) {
-    const heat = heatOf(relief);
-    for (let k = 0; k < heat.length; k++) heat[k] = heatCode(page.height[2 * k + 1]!);
+    const heat = heatOf(relief), cracks = madeLawOf({ made: land.made }).hot > 0;
+    for (let k = 0; k < heat.length; k++) {
+      const crustK = page.height[2 * k + 1]!;
+      heat[k] = heatCode(cracks ? crackedT(crustK, (page.state[4 * k + 2]! / 255) ** 2) : crustK);
+    }
   }
   if (width && width <= 8 && !land.minerals) {
     const cover = coverOf(relief);
