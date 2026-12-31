@@ -11,6 +11,7 @@ import type { StarHome } from '../../../engine/render/star-life/level';
 import type { JetSystemRecord } from '../../../makers/cosmos/jets/record';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { touches } from '../../../universe/address/place-key';
+import { OUTFLOW_LEVEL, Outflows } from './outflow/level';
 import { createJetHistoryCache, resolveJet } from './resolve';
 
 const VIEW_ID = 'jets/flow';
@@ -121,6 +122,7 @@ function drawJetOverlay(out: FlatScene, space: number, record: JetSystemRecord, 
 }
 
 export function jetWorld(host: WorldHost): OpenWorld {
+  const outflows = new Outflows(host);
   const pending = new Map<string, PendingJet>();
   const historyOf = createJetHistoryCache();
   let changed = false;
@@ -202,28 +204,30 @@ export function jetWorld(host: WorldHost): OpenWorld {
   };
 
   return {
-    roots: [VIEW_ID],
+    roots: [VIEW_ID, OUTFLOW_LEVEL],
     begin(request) {
       changed = false;
+      outflows.begin();
       for (const entry of pending.values()) {
         if (!entry.used || request.time !== entry.moment || request.debug.system !== VIEW_ID) forget(entry);
         entry.used = false;
       }
     },
     get late() {
-      return [...pending.values()].filter(e => e.used && !e.answer).map(e => e.address);
+      return [...outflows.late, ...[...pending.values()].filter(e => e.used && !e.answer).map(e => e.address)];
     },
     get faults() {
-      return [...pending.values()].flatMap(e =>
+      return [...outflows.faults, ...[...pending.values()].flatMap(e =>
         e.answer && !e.answer.ok && e.answer.error.kind !== 'nothing-there'
           ? [JSON.stringify(e.answer.error)]
           : [],
-      );
+      )];
     },
     about: key => pending.get(key)?.answer,
-    news: () => changed,
-    levels({ request }): Record<string, WorldLevel<Cell>> {
-      return request.debug.system === VIEW_ID ? { [VIEW_ID]: level } : {};
+    news: () => changed || outflows.news,
+    levels({ request }): Readonly<Record<string, WorldLevel<Cell>>> {
+      if (request.debug.system === VIEW_ID) return { [VIEW_ID]: level };
+      return request.pictureBands ? { [OUTFLOW_LEVEL]: outflows.level(request.pictureBands) } : {};
     },
   };
 }

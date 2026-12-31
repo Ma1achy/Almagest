@@ -15,7 +15,7 @@ import { bandRadiance } from '../../../../engine/render/light/planck-table';
 import { channelsOf, type Channels } from '../../../../engine/render/picture/bands';
 import type { LightScene, PackedFramePointBatch, SurfaceHitGrid } from '../../../../engine/render/picture/contract';
 import { frameSight, sight, type Sight } from '../../../../engine/render/picture/projection';
-import { skyBend, type SkyBend } from '../../../../core/physics/light/sweep';
+import { catchAngle, skyBend, type SkyBend } from '../../../../core/physics/light/sweep';
 import { paths } from '../../../../core/physics/light/bent-paths';
 import type { Answer } from '../../../../universe/address/faces';
 import { seconds } from '../../../../universe/time/clock';
@@ -40,6 +40,8 @@ const HitRows = new Table('HOLE_HITS', { size: ['width:u32', 'height:u32', 'slot
 const PATHS = 256;
 // source: bent-host.wgsl, the rows of a workgroup
 const BAND_ROWS = 4;
+// source: ../bent-host.wgsl, twelve rays a pixel on the ring of light against four beside it at most, and gas that they go round in: a guess on the dear side
+const RING_WIDE = 1.15, RING_DEARER = 5;
 // source: OURS, each march sends its rays through other places of a pixel and begins its steps elsewhere, so that the grain of thin gas averages out
 const ROUNDS = 6;
 // source: Roberts (2018), the R2 sequence, from the middle of the pixel
@@ -239,7 +241,8 @@ class HolePicture implements Host<FlatFrame> {
     const size = this.filled('Hole hit size', HitRows.write({ size: { width, height, slot: 1, round: 0 }, wm2: rgb(channels.wm2PerNmgy as Vector3) }), UNIFORM);
     const hits = this.buffer('Hole hits', width * height * HIT_BYTES, STORAGE | GPUBufferUsage.COPY_SRC);
     this.buffer('Hole hits read', width * height * HIT_BYTES, GPUBufferUsage.MAP_READ);
-    return { strip: view, wide, high, body: { columnPx: (width / 2 + centreM[0] / -centreM[2] * focalPx - window.x) / texel, rowPx: (height / 2 - centreM[1] / -centreM[2] * focalPx - window.y) / texel, reachPx: reachRg(hole.disc) / r * focalPx / texel }, hits: { 0: size, 1: hits, 20: place, 21: this.seen.createView() },
+    return { strip: view, wide, high, body: { columnPx: (width / 2 + centreM[0] / -centreM[2] * focalPx - window.x) / texel, rowPx: (height / 2 - centreM[1] / -centreM[2] * focalPx - window.y) / texel, reachPx: reachRg(hole.disc) / r * focalPx / texel,
+      core: { reachPx: RING_WIDE * Math.tan(catchAngle(r)) * focalPx / texel, times: RING_DEARER } }, hits: { 0: size, 1: hits, 20: place, 21: this.seen.createView() },
       paths: { 0: made.rows, 1: this.unread.gas, 2: this.unread.gas, 3: this.unread.sampler, 4: table, 5: swept, 6: this.buffer('Hole strip', view.byteLength, UNIFORM), 7: this.seen.createView(), 10: heats, 11: ages } };
   }
 
