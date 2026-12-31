@@ -15,6 +15,19 @@ fn area(p: &[[f32; 3]; 3]) -> f32 {
     let c = cross(sub(p[1], p[0]), sub(p[2], p[0]));
     0.5 * dot(c, c).sqrt()
 }
+// source: OURS, a cell with more is foliage or gravel, where no layer lies on another
+const MOST_FACES: usize = 24;
+struct Face {
+    body: u32,
+    way: [f32; 3],
+    sum: [f32; 3],
+    many: f32,
+}
+impl Face {
+    fn high(&self, way: [f32; 3]) -> f32 {
+        dot(way, self.sum) / self.many
+    }
+}
 fn facing(t: &Tri) -> [f32; 3] {
     let n = [0, 1, 2].map(|k| t.1[0][k] + t.1[1][k] + t.1[2][k]);
     let l = dot(n, n).sqrt().max(1e-30);
@@ -104,18 +117,30 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
             }
         }
     }
-    let mut faces: HashMap<[i32; 3], Vec<[f32; 3]>> = HashMap::new();
-    for t in &all {
+    let mut faces: HashMap<[i32; 3], Vec<Face>> = HashMap::new();
+    for (t, b) in all.iter().zip(&body) {
         let (key, n) = (t.0.map(|p| at(p, cell)), facing(t));
         if !flat(&key) {
-            for c in key {
-                let held = faces.entry(c).or_default();
-                if held.len() < 8 && held.iter().all(|m| dot(*m, n) < 0.7) {
-                    held.push(n)
+            for (c, p) in key.iter().zip(t.0) {
+                let held = faces.entry(*c).or_default();
+                match held.iter_mut().find(|f| f.body == *b && dot(f.way, n) > 0.7) {
+                    Some(f) => {
+                        f.sum = [0, 1, 2].map(|k| f.sum[k] + p[k]);
+                        f.many += 1.0
+                    }
+                    None if held.len() >= MOST_FACES => {}
+                    None => held.push(Face { body: *b, way: n, sum: p, many: 1.0 }),
                 }
             }
         }
     }
+    let under = |key: &[[i32; 3]; 3], b: u32, n: [f32; 3]| {
+        let over = |c: &[i32; 3], other: u32| {
+            let own = faces[c].iter().find(|f| f.body == b && dot(f.way, n) > 0.5).map(|f| f.high(n));
+            own.is_some_and(|own| faces[c].iter().any(|f| f.body == other && dot(f.way, n) > 0.5 && f.high(n) > own))
+        };
+        faces[&key[0]].iter().any(|f| f.body != b && key.iter().all(|c| over(c, f.body)))
+    };
     let mut seen: HashMap<[[i32; 3]; 3], Vec<(usize, [f32; 3], f32)>> = HashMap::new();
     let mut out: Vec<Tri> = vec![];
     for (t, b) in all.into_iter().zip(body) {
@@ -132,8 +157,11 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
         }
         let p = key.map(|c| best[&c].0);
         let n = facing(&t);
-        let twin = key.iter().all(|c| faces[c].iter().any(|m| dot(*m, n) < -0.5));
-        // source: OURS, of two skins that lie on each other the outer one shows
+        // source: OURS, of two layers that lie on each other the outer one shows
+        if under(&key, b, n) {
+            continue;
+        }
+        let twin = key.iter().any(|c| faces[c].iter().any(|f| dot(f.way, n) < -0.5));
         let out_by = dot(n, [0, 1, 2].map(|k| (t.0[0][k] + t.0[1][k] + t.0[2][k]) / 3.0));
         let made = (p, t.1, t.2, if twin { t.3 | TWIN } else { t.3 });
         key.sort();
@@ -230,6 +258,14 @@ mod tests {
         }
         assert!(!twins.iter().any(|t| t.3 & !TWIN == 1), "the layer under the tiles shows");
         assert!(less(hull, 0.004).iter().all(|t| t.3 & TWIN == 0));
+    }
+
+    #[test]
+    fn a_rivet_takes_nothing_from_the_hull_under_it() {
+        let mut hull = skins(0.47, 1.0, 0);
+        let bare = less(hull.clone(), 0.13).iter().filter(|t| t.3 & !TWIN == 0).count();
+        hull.extend(skins(0.01, 1.0, 1).into_iter().map(|t| (t.0.map(|p| [p[0] + 0.48, p[1], p[2] * 0.01 + 0.5]), t.1, t.2, t.3)));
+        assert_eq!(less(hull, 0.13).iter().filter(|t| t.3 & !TWIN == 0).count(), bare)
     }
 
     #[test]
