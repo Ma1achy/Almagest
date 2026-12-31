@@ -2,6 +2,7 @@ import { withoutBlocks } from '../gpu/wgsl-modules';
 import type { GroundStage } from './stages';
 import { TEXEL_PX, WHOLE_AT } from '../../run/level/texels';
 import { CELLS, STORE } from '../../../core/math/geometry/cube';
+import rayStep from '../../../core/math/integration/ray-step.wgsl?raw';
 import noise from '../../../makers/land/terrain/rock-look/solid/noise.wgsl?raw';
 import helpers from '../../../makers/land/terrain/rock-look/solid/blocks/placement.wgsl?raw';
 import blocks from '../../../makers/land/terrain/rock-look/solid/blocks/field.wgsl?raw';
@@ -70,5 +71,5 @@ export function groundTrace(stage?: Exclude<GroundStage, 'flat' | 'distant'>) {
     }
     start = start.replace('// #place role', 'if (field.cliff == ' + soil + ') { return flat; }');
   }
-  return [noise, helpers, blocks, columns, crag, boulders, solid, pageEntry(!!stage), cone, gap, trace, start].join('\n');
+  return [rayStep, noise, helpers, blocks, columns, crag, boulders, solid, pageEntry(!!stage), cone, gap, trace, start].join('\n');
 }

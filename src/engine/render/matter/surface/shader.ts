@@ -141,7 +141,7 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   modules.push(mode && mode !== 'hit' && target !== 'triangles' ? reliefCover() : nodeCover);
   const probe = mode === 'probe';
   const shade = mode === 'resolve' ? 'if ((identityAtPixel.w & (1u << i)) != 0u) { visible = 0.0; }'
-    : probe ? 'if (visible > 0.0) { visible *= groundShadow(shaft.sun, fp); }' : '';
+    : probe ? 'if ((contactPoint.blocked & (1u << i)) != 0u) { visible = 0.0; }' : '';
   const contact = mode === 'resolve' && !law ? stonesOnly : '', spread = mode === 'resolve' && !law ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
   const seen = mode === 'resolve';
   const lit = fillSlot(fillSlot(groundLight, 'lying', seen ? 'let lying = cover.weights;' : ''), 'around',
@@ -152,7 +152,7 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   if (law) modules.push(law);
   const source = mode === 'resolve' || mode === 'hit' ? withoutBlocks(body, 'air', 'transmission') : body;
   const light = fillSlot(fillSlot(fillSlot(source, 'contact', contact), 'intersection', probe ? `
-  contactPoint = groundContact(p, face, skin.local, skin.recipe, skin.cause, fp);
+  contactPoint = groundContact(body, pointM, p, face, skin.local, skin.recipe, skin.cause, fp);
   if (contactPoint.found) {
 ${intersection}
     skin = groundSkin(cover, area, altitudeM, face.normal, fp, cause);

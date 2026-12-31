@@ -1,4 +1,4 @@
-fn groundContact(p: SurfaceVertex, face: Facet, local: GroundFrame, recipe: MaterialRow, cause: Cause, fp: f32) -> GroundContact {
+fn groundContact(body: Atmosphere, pointM: vec3f, p: SurfaceVertex, face: Facet, local: GroundFrame, recipe: MaterialRow, cause: Cause, fp: f32) -> GroundContact {
   field = GroundField();
   var flat: GroundContact;
   flat.normal = face.normal;
@@ -50,7 +50,8 @@ fn groundContact(p: SurfaceVertex, face: Facet, local: GroundFrame, recipe: Mate
 // #place stones-end
   }
   if (field.reachM == 0.0) { return flat; }
-  var result = traceGround(groundDirection, fp, length(p.toEyeM));
+  var result = traceGround(body, pointM, fp, length(p.toEyeM));
+  flat.blocked = result.blocked;
   if (!result.found) { return flat; }
   result.steps += pageSteps;
   result.normal = groundBasis * result.normal;

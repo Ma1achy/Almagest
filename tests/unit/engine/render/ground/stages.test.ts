@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { validateWgsl } from '../../../helpers/native/validate';
-import { shaderStats } from '../../../../../src/engine/render/matter/surface/shader';
+import { shaderStats, surfaceGeometryCode } from '../../../../../src/engine/render/matter/surface/shader';
+import { materialFrame } from '../../../../../src/kinds/land/planet/land/page/material';
 import { groundDraws, programName } from '../../../../../src/engine/render/ground/draws';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import { groundRows } from '../../../../../src/engine/render/matter/surface/ground';
@@ -82,4 +83,9 @@ it('draws a page by its mean light alone once every feature of its soils is smal
   expect(plan.shading.get('Ground distant soil')).toEqual([{ firstPage: 0, pages: 1, vertices: 96 }]);
   expect(plan.geometry.get('Ground relief grains')).toEqual([{ firstPage: 1, pages: 1, vertices: 96 }]);
   expect(plan.shading.get('Ground soil shading grains')).toEqual([{ firstPage: 1, pages: 1, vertices: 96 }]);
+});
+
+// source: OURS, the walk to the ground, its slope and the ways to the stars share one call, for a compiler that copies functions into their callers copies the whole rock with each
+it.each(['crystal', 'grains', 'layered'])('asks for the gap over %s from one place alone', family => {
+  expect(surfaceGeometryCode(materialFrame(), 'stones', family).match(/(?<!fn )\bgroundGap\(/g)).toHaveLength(1);
 });

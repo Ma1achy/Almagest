@@ -1,6 +1,6 @@
 @fragment fn groundGeometry(vertex: SurfaceVertex) -> GroundGeometry {
   let p = enterPage(vertex);
-  if (pages[p.page].relief != 0u && !pagePlace.met) { discard; }
+  if (pages[p.page].relief != 0u && !pagePlace.met) { discard; return GroundGeometry(); }
   let facet = pages[p.page].facets[p.triangle];
   let basis = pageBasis(uprightAt(p));
   let chord = inBasis(basis, facet.normal);
