@@ -1,3 +1,4 @@
+// #import ../../../../core/math/integration/ray-step.wgsl
 // #import ../../../../core/math/integration/erf.wgsl
 // #import ../noise.wgsl
 // #import ../layer.wgsl
@@ -100,7 +101,7 @@ fn along(q0: vec3f, d: vec3f, s0: f32, s1: f32) -> Told {
   for (var i = 0; i < 6000; i++) {
     if (at >= s1) { break; }
     let from_ = q0 + at * d; var ds = min(step_size(from_, fine, sand), s1 - at); ds = min(ds, 1.5 * step_size(from_ + ds * d, fine, sand) + 1e-6);
-    let p = from_ + 0.5 * ds * d; let mid = at + 0.5 * ds; at += ds; let sl = dens(p); if (sl.x + sl.y <= 0.0) { continue; }
+    let p = from_ + 0.5 * ds * d; let mid = at + 0.5 * ds; at += ray_step(at, ds, 0.0); let sl = dens(p); if (sl.x + sl.y <= 0.0) { continue; }
     let r2 = dot(p, p); let r = sqrt(r2); let ca = mid / r; let R = length(p.xy) + 1e-12; let th = acos(clamp(p.z / r, -1.0, 1.0)); let round = fract(atan2(p.y, p.x) / 6.2831853);
     let kt = (sl.x * (ka + ks) + sl.y * (la + ls)) * ds; let ss = sl.x * ks; let sb = sl.y * ls; var src = vec3f(0.0);
     if (!sand) {

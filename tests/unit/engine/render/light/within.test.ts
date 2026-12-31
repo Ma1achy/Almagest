@@ -98,7 +98,7 @@ it.runIf(able)('resolves sparse scattering samples only across a continuous obje
   writeSurfaceHit(grid, 0, 0, surface(white));
   function resolve(right: SurfaceHitSample) {
     writeSurfaceHit(grid, 1, 0, right);
-    return drawNative(resolveCode(), [new Uint32Array([2, 1, 2, 1, 0, 1, 0, 0]), sparse, grid.data, new Float32Array(2 * HISTORY_PIXEL_BYTES / 4), new Float32Array(24), new Uint32Array(1)], [2, 1], 2, 4)[12];
+    return drawNative(resolveCode(), [new Uint32Array([2, 1, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0]), sparse, grid.data, new Float32Array(2 * HISTORY_PIXEL_BYTES / 4), new Float32Array(24), new Uint32Array(3), new Uint32Array(3)], [2, 1], 2, 4)[12];
   }
   expect(resolve(surface(dark))).toBeCloseTo(1);
   expect(resolve({ ...surface(dark), emitterId: 99 })).toBe(0);

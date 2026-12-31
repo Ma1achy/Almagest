@@ -3,7 +3,7 @@ import { attempt, failed, succeeded } from '../../../../core/result';
 import type { Answer } from '../../../../universe/address/faces';
 import type { FlatSpace } from '../../debug-picture/scene';
 import type { VolumeBlock } from '../../picture/volume-store';
-import { placeVolumeOffsets, VOLUME_FLAG_PORTED_SKY, type VolumeSpace } from '../march/layout';
+import { placeVolumeOffsets, VOLUME_FLAG_PORTED_SKY, type VolumeBoundRecord, type VolumeSpace } from '../march/layout';
 import { cloudInterval } from '../march/interval';
 import box from '../march/box.wgsl?raw';
 import { cloudGiverCode } from './laws';
@@ -14,7 +14,24 @@ const cell = new Table('CLOUD_CELL', {
   size: ['xM', 'yM', 'zM', 'minStepM'],
 } as const);
 
-export const cloudModules = [box, cell.wgsl(), cloudGiverCode(region), ...cloudInterval];
+const CONFIG_BITS = 26;
+
+export function joinedFaces(boxes: readonly Pick<VolumeBoundRecord, 'leastM' | 'sizeM'>[]): number[] {
+  const place = (atM: readonly number[], edgeM: number) => [edgeM, ...atM.map(x => Math.floor(x / edgeM))].join('/');
+  const middle = ({ leastM, sizeM }: typeof boxes[number]) => leastM.map((x, i) => x + sizeM[i]! / 2);
+  const held = new Map(boxes.map(box => [place(middle(box), box.sizeM[0]), box])), edgesM = [...new Set(boxes.map(({ sizeM }) => sizeM[0]))];
+  const holds = (atM: readonly number[]) => edgesM.some(edgeM => {
+    const box = held.get(place(atM, edgeM));
+    return box && atM.every((x, i) => x >= box.leastM[i]! && x < box.leastM[i]! + box.sizeM[i]!);
+  });
+  return boxes.map(box => [-1, 1].reduce((bits, side, high) => [0, 1, 2].reduce((sum, axis) => {
+    const beyondM = middle(box);
+    beyondM[axis]! += side * 0.501 * box.sizeM[axis]!;
+    return sum | Number(holds(beyondM)) << (3 * high + axis);
+  }, bits), 0));
+}
+
+export const cloudModules = [box, `const CLOUD_CONFIG_MASK: u32 = ${2 ** CONFIG_BITS - 1}u;`, cell.wgsl(), cloudGiverCode(region), ...cloudInterval];
 
 export function cloudBlock(space: FlatSpace, address: string, revision: number): Answer<{ block: VolumeBlock; count: number } | undefined> {
   const records = (space as Partial<VolumeSpace>).volumes?.filter(v => v.flags & VOLUME_FLAG_PORTED_SKY);
@@ -44,13 +61,13 @@ export function cloudBlock(space: FlatSpace, address: string, revision: number):
   if (!made.ok) return made;
   const data = made.value;
   for (const [source, first] of offsets) data.set(source, first);
-  const placed = new Set<number>();
+  const placed = new Set<number>(), joined = joinedFaces(records);
   for (const [i, record] of records.entries()) {
     const at = placements[i]!;
     const config = at[0]! / 4;
     const [xM, yM, zM] = record.leastM;
     const [dx, dy, dz] = record.sizeM;
-    cell.write({ least: { xM, yM, zM, config }, size: { xM: dx, yM: dy, zM: dz, minStepM: record.minStepM } }, data, i * cell.rows);
+    cell.write({ least: { xM, yM, zM, config: (config + joined[i]! * 2 ** CONFIG_BITS) >>> 0 }, size: { xM: dx, yM: dy, zM: dz, minStepM: record.minStepM } }, data, i * cell.rows);
     if (placed.has(config)) continue;
     placed.add(config);
     placeVolumeOffsets(record, at, data.subarray(at[0]!));

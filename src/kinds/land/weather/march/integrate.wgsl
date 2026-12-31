@@ -80,7 +80,7 @@ fn depth_along(p: vec3f, to: vec3f, foot: f32, n: u32, first: f32, jit: f32) -> 
   if (height_of(p) > sky.top) { return 0.0; } var l = max(crosses(p, to, sky.top, true), 0.0); let ground = crosses(p, to, 0.0, false); if (ground > 0.0) { l = min(l, ground); } l = min(l, 420.0 * sky.top / 19.0); if (l < 1e-4) { return 0.0; }
   var g = 1.05; for (var i = 0; i < 14; i++) { let s = first * (pow(g, f32(n)) - 1.0) / (g - 1.0); g = max(g * pow(l / s, 1.0 / f32(n)), 1.0001); }
   var t = 0.0; var d = first; var s = 0.0;
-  for (var i = 0u; i < n; i++) { let x = p + to * (t + d * fract(jit + f32(i) * 0.618)); let a = cloud_at(x, max(foot, d * 0.5)); var k = a.drops + a.ice; if (a.c[11] > 0.5) { k += rain_at(x, foot, a); } s += k * d; t += d; d *= g; if (t >= l || s > 90.0) { break; } }
+  for (var i = 0u; i < n; i++) { let x = p + to * (t + d * fract(jit + f32(i) * 0.618)); let a = cloud_at(x, max(foot, d * 0.5)); var k = a.drops + a.ice; if (a.c[11] > 0.5) { k += rain_at(x, foot, a); } s += k * d; t += ray_step(t, d, 0.0); d *= g; if (t >= l || s > 90.0) { break; } }
   return s;
 }
 fn star_depth(p: vec3f, foot: f32, n: u32, first: f32, jit: f32, ns: u32) -> f32 {
@@ -88,7 +88,7 @@ fn star_depth(p: vec3f, foot: f32, n: u32, first: f32, jit: f32, ns: u32) -> f32
   for (var v = 0u; v < way.vols; v++) {
     let cell = way.vol[v].k.x; let reach = min(max(1.3 * cell, vol_step(v, z) / m), 6.0 * cell); let rest = vol_read(v, p + way.star.xyz * reach); if (rest < 0.0) { continue; } if (rest > 40.0) { return rest; }
     var s = 0.0; var t = 0.0;
-    for (var i = 0u; i < ns; i++) { let d = reach * select(W2[i & 1u], W4[i], ns == 4u); let a = cloud_at(p + way.star.xyz * (t + d * fract(jit + f32(i) * 0.618)), max(foot, d * 0.5)); s += (a.drops + a.ice) * d; t += d; }
+    for (var i = 0u; i < ns; i++) { let d = reach * select(W2[i & 1u], W4[i], ns == 4u); let a = cloud_at(p + way.star.xyz * (t + d * fract(jit + f32(i) * 0.618)), max(foot, d * 0.5)); s += (a.drops + a.ice) * d; t += ray_step(t, d, 0.0); }
     return s + rest;
   }
   return depth_along(p, way.star.xyz, foot, n, first, jit);
@@ -225,7 +225,7 @@ fn ray_to(o: vec3f, d: vec3f, px: f32, jit: f32, far: f32) -> Seen {
       tc += dd; seen_at += vec2f(t + dt * hz, 1.0) * (tcl * (1.0 - exp(-dd)));
     }
     out.left = mul_(left_before, exp_(by_(w_air, -1.0)));
-    t += dt;
+    t += ray_step(t, dt, 0.0);
   }
   out.cloud = tc; out.ground = select(0.0, t1, hit); out.steps = n; out.place = seen_at.x / max(seen_at.y, 1e-9); return out;
 }

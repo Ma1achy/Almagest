@@ -12,6 +12,7 @@ import { STUDY_HOST_WGSL, withStudy } from '../../../../src/engine/render/nebula
 import { PLANETARY_BUILD_WGSL } from '../../../../src/engine/render/nebulae/planetary/grids';
 import { NET_BUILD_WGSL } from '../../../../src/engine/render/nebulae/net/channels';
 import { skyStandIn } from './sky-stand-in';
+import rayStepWgsl from '../../../../src/core/math/integration/ray-step.wgsl?raw';
 import cellWgsl from '../../../../src/kinds/life/microscopic/cell.wgsl?raw';
 import srgbWgsl from '../../../../src/engine/render/shaders/srgb.wgsl?raw';
 import sandWgsl from '../../../../src/kinds/life/microscopic/ground/sand.wgsl?raw';
@@ -19,7 +20,7 @@ import filmWgsl from '../../../../src/kinds/life/microscopic/view/film.wgsl?raw'
 import swarmWgsl from '../../../../src/kinds/life/microscopic/cell/swarm.wgsl?raw';
 import hideWgsl from '../../../../src/kinds/life/microscopic/tissues/skin.wgsl?raw';
 import zWgsl from '../../../../src/kinds/life/microscopic/tissues/geometry.wgsl?raw';
-import { layersCode, pictureCode, pointsCode as skyPoints, raysCode, sweepCode } from '../../../../src/kinds/land/weather/march/sky';
+import { layersCode, pictureCode, pointsCode as skyPoints, sweepCode } from '../../../../src/kinds/land/weather/march/sky';
 import { blurCode, domeCode } from '../../../../src/kinds/land/weather/march/dome';
 import { towardCode } from '../../../../src/kinds/land/weather/march/fill';
 import { mapCodes } from '../../../../src/kinds/land/weather/columns/windows';
@@ -36,6 +37,7 @@ import earlyStampsWgsl from '../../../../src/kinds/cosmos/primordial/web/stamps.
 import { drawnShader } from '../../../../src/engine/render/drawn/records';
 import { galaxyPart } from '../../../../src/engine/render/volume/galaxies/part';
 import { gatherCode, meterCode, pyramidCode, toneCode } from '../../../../src/engine/render/camera/developed/code';
+import { giantPart } from '../../../../src/kinds/land/planet/giants/globe/part';
 import { airPart } from '../../../../src/engine/render/volume/air/part';
 import { waterPart } from '../../../../src/engine/render/waters/part';
 import { sheetBuildCode } from '../../../../src/engine/render/volume/nebulae/sheet-job';
@@ -60,7 +62,7 @@ export const studies = (): Record<string, string> => ({
 
 export const shaders = (): Record<string, string> => ({
   ...Object.fromEntries((['cells', 'marks', 'page'] as const).map(k => [`drawn-${k}`, drawnShader(k)])), 'light-compose': composeCode([]),
-  'light-compose-galaxies': composeCode([galaxyPart]), 'look-gather': gatherCode(), 'look-meter': meterCode(), 'look-pyramid': pyramidCode(), 'look-tone': toneCode(), 'light-compose-air': composeCode([airPart], 'body'), 'light-compose-waters': composeCode([airPart, waterPart], 'body'), 'light-measure-galaxies': galaxyPart.measure!.modules.join('\n'), 'nebula-shell': sheetBuildCode(),
+  'light-compose-galaxies': composeCode([galaxyPart]), 'look-gather': gatherCode(), 'look-meter': meterCode(), 'look-pyramid': pyramidCode(), 'look-tone': toneCode(), 'light-compose-air': composeCode([airPart], 'body'), 'light-compose-giants': composeCode([giantPart], 'body'), 'light-compose-waters': composeCode([airPart, waterPart], 'body'), 'light-measure-galaxies': galaxyPart.measure!.modules.join('\n'), 'nebula-shell': sheetBuildCode(),
   'volume-remnant': volumeCode(remnantMedium), 'volume-remnant-sweep': volumeSweepCode(remnantMedium),
   'film-leak': leakSource, 'film-instant': instantSource, 'look-rows': flat + rowsCode, 'look-census': flat + rowsCode + censusCode, 'look-paint': paintCode, 'gas-maps': latticeWgsl + gasMaps, 'gas-maps-accepted': acceptedGasMaps,
   'birth-boiled': boiledCode(), 'birth-belts': beltsCode(), 'birth-field': fieldCode(),
@@ -75,11 +77,11 @@ export const shaders = (): Record<string, string> => ({
   seen[0] = vec4f(matter_sun(s, vec3f(0.0, 0.0, 1.0), 0.005, vec3f(0.0, 0.0, 1.0)) + matter_sky(s, vec3f(1.0), vec3f(0.0, 0.0, 1.0)) + matter_warm(s, 300.0), 1.0);
 }`,
   ...Object.fromEntries((['path', 'cluster', 'flight', 'warp', 'fall', 'space'] as const).map(k => [`bent-${k}`, viewCode(k, skyStandIn)])),
-  'small-cell': srgbWgsl + zWgsl + cellWgsl,
-  'small-sand': srgbWgsl + zWgsl + filmWgsl + fresnelWgsl + sandWgsl,
-  'small-hide': srgbWgsl + zWgsl + filmWgsl + fresnelWgsl + radiationWgsl + ratioWgsl + hideWgsl,
+  'small-cell': srgbWgsl + rayStepWgsl + zWgsl + cellWgsl,
+  'small-sand': srgbWgsl + rayStepWgsl + zWgsl + filmWgsl + fresnelWgsl + sandWgsl,
+  'small-hide': srgbWgsl + rayStepWgsl + zWgsl + filmWgsl + fresnelWgsl + radiationWgsl + ratioWgsl + hideWgsl,
   'small-swarm': swarmWgsl,
   'study-planetary-build': PLANETARY_BUILD_WGSL, 'study-net-build': NET_BUILD_WGSL,
   warmth: heatCode,
-  'matter-tiles': bakeCode(), water: waterCode(), 'early-first-light': firstLightWgsl, 'early-web': srgbWgsl + earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-rays': raysCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
+  'matter-tiles': bakeCode(), water: waterCode(), 'early-first-light': firstLightWgsl, 'early-web': srgbWgsl + earlyWebWgsl, 'early-stamps': earlyStampsWgsl, 'early-dark': earlyDarkWgsl, ...mapCodes(), 'cloud-toward': towardCode(), 'cloud-field': skyPoints(), 'cloud-layers': layersCode(), 'cloud-sweep': sweepCode(), 'cloud-picture': pictureCode(), 'cloud-dome': domeCode(), 'cloud-dome-blur': blurCode(),
 });

@@ -1,4 +1,3 @@
-import { tellLost } from '../picture/work-bounds';
 import type { MarkOverlay, MarkView } from '../../../core/plugs/views';
 import type { OverlayRows } from './marks';
 import type { openMarks } from './marks/pass.gpu';
@@ -17,6 +16,7 @@ import { WebMarks } from '../web/marks.gpu';
 import type { PictureMatter } from '../matter/surface/binding.gpu';
 import { rayReading, type LightMode } from '../picture/mode';
 import type { GpuCameraChain, LightScreen } from '../picture/screen.gpu';
+import type { tellLost } from '../picture/work-bounds';
 import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
 import { FlatTime } from './time.gpu';
@@ -85,6 +85,7 @@ export class FlatHost implements Host<FlatFrame> {
   private revision = -1;
   private refresh = false;
   private screen?: LightScreen;
+  private tellLost?: typeof tellLost;
   private screenMode?: LightMode;
   private screenExact = false;
   private openingScreen = false;
@@ -235,17 +236,18 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screen || this.openingScreen || this.screenFault) return;
     this.openingScreen = true;
     const loaded = attemptAsync(() => Promise.all([import('../picture/screen.gpu').then(({ openScreen }) => openScreen(this.device, this.format)),
-      import('../camera/chosen.gpu')]),
+      import('../camera/chosen.gpu'), import('../picture/work-bounds')]),
       cause => ({ kind: 'light modules', message: 'Could not load the light picture. ' + String(cause) }));
     heard(loaded.then(result => {
       this.openingScreen = false;
       if (!result.ok) this.screenFault = result.error.message;
       else {
-        const [opened, { ChosenInstrument }] = result.value;
+        const [opened, { ChosenInstrument }, bounds] = result.value;
         if (!opened.ok) this.screenFault = opened.error.message;
         else if (this.destroyed) opened.value.destroy();
         else {
           this.screen = opened.value;
+          this.tellLost = bounds.tellLost;
           this.screen.exact = this.screenExact;
           this.instrument = new ChosenInstrument(this.device, this.wake, this.stir, this.view, chain => { if (!this.givenChain) this.fitChain(chain); });
           if (this.asked) this.see(...this.asked);
@@ -349,7 +351,7 @@ export class FlatHost implements Host<FlatFrame> {
           if (faults && !faults.includes(prepared.error.message)) faults.push(prepared.error.message);
           else if (!faults) noteFault(prepared.error.message);
         }
-        if (frame.reading) tellLost(frame.reading.faults, this.screen.lost);
+        if (frame.reading) this.tellLost!(frame.reading.faults, this.screen.lost);
       }
     }
     scene.spectra.clean();

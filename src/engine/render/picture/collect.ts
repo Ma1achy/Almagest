@@ -47,6 +47,10 @@ const INV_FOUR_PI = 1 / FOUR_PI;
 // source: starSky reference distance 1 Mpc in metres, 4 * pi * (1e6 pc)^2 converts reference-distance flux to watts.
 const REFERENCE_SPHERE_M2 = FOUR_PI * (1e6 * parsecM) ** 2;
 
+const BYTES_PER_ROW = 16;
+// source: OURS, the rest is for the nebulae, and for the gaps that blocks leave which have come and gone
+const VOLUME_SHARE = 0.8;
+
 export class Collector {
   readonly light = new FrameLight();
   dark = false;
@@ -239,7 +243,7 @@ export class Collector {
     return answer;
   }
 
-  collectMatter(frame: FlatFrame, hosts: Hosts<FlatFrame>): Answer<LightScene> {
+  collectMatter(frame: FlatFrame, hosts: Hosts<FlatFrame>, limitBytes = Infinity): Answer<LightScene> {
     const { camera, scene } = frame;
     const { width, height } = camera;
     const channels = this.channels();
@@ -293,11 +297,12 @@ export class Collector {
       }
     }
 
-    for (let i = 0; i < spaces.length; i++) {
+    const room = { left: Math.floor(VOLUME_SHARE * limitBytes / BYTES_PER_ROW) }, wide = (i: number) => spaces[i]!.light?.parts[0]?.radiusPx ?? 0;
+    for (const i of spaces.map((_, at) => at).sort((a, b) => wide(b) - wide(a))) {
       const space = spaces[i]!;
       if (!space.light) continue;
       const points = this.ensurePoints(space.light.regions, channels.value, space.frame.unitPc, i);
-      const result = galaxyScene(out, space.light, space.frame.unitPc, i, pointsW.get(space.light.address) ?? [0, 0, 0], this.marchFrom(scene), points);
+      const result = galaxyScene(out, space.light, space.frame.unitPc, i, pointsW.get(space.light.address) ?? [0, 0, 0], { ...this.marchFrom(scene), room }, points);
       if (!result.ok) return result;
     }
 

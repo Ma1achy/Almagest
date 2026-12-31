@@ -188,7 +188,8 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       give({ source, job, data: null, estimateMs: 0, yes, no }, hand)))),
     available: (alone, sector) => {
       const own = alone === undefined ? undefined : all.find(h => h.holds.has(alone));
-      if (own) return !own.calls.size;
+      // source: half of AHEAD_MS, so that a hand which alone keeps a place has its next short piece at hand and does not wait for whoever holds the queue
+      if (own) return !own.calls.size || load(own) < AHEAD_MS / 2;
       const local = preferred(sector);
       return local ? !local.calls.size : all.length < hands || all.some(h => !h.calls.size);
     },

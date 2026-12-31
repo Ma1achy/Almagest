@@ -61,7 +61,7 @@ fn pw_look(d: vec3f, id: vec2u) -> vec3f {
   var s = max(-B - sqrt(D), 0.05); var end = -B + sqrt(D); if (B * B - away * away + ball * ball > 0.0 && B < 0.0) { end = -B; } let t = ns_row(PW_ROWS + 2u).x + ns_row(4u).y * 6.2831853 * ns_rnd(id, 0u, 91u); s += 0.05 * ns_rnd(id, 0u, 92u); var sum = 0.0;
   for (var k = 0u; k < 500u && s < end; k++) {
     let p = e.xyz + w * s; let r = max(length(p), ball); let q = pw_gas(p, r, -w, t, s - away, g.xyz); let h = min(min(max(0.55 * q.y, 0.45 * q.z), 0.05 + 0.10 * r), 0.25 * r + 0.004);
-    sum += h * q.x * (1.0 - sn_smooth(min(9.0, 0.55 * away), min(14.0, 0.85 * away), r)); s += h;
+    sum += h * q.x * (1.0 - sn_smooth(min(9.0, 0.55 * away), min(14.0, 0.85 * away), r)); s += ray_step(s, h, 0.0);
   }
   return vec3f(sum * e.w);
 }

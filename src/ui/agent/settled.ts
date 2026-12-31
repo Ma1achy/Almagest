@@ -1,4 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
+import type { Refusal } from '../../engine/render/gpu/recovery/faults';
 import type { BareSession } from '../../session/index';
 
 export interface Waits {
@@ -9,10 +10,15 @@ export interface Late { kind: 'late'; late: string[]; seconds: number }
 const nextFrame = () => new Promise<void>(done => { requestAnimationFrame(() => done()); });
 export const turnOf = (waits: Waits) => (waits.turn ?? nextFrame)();
 
+// source: OURS, the first words of a validation error name the thing refused
+export const sayRefusal = ({ frames, why }: Refusal) => `the frame itself: the device has refused ${frames}, so the picture stands still. ${why.slice(0, 300)}`;
+
 export function lateness(session: BareSession) {
   const flat = session.flat;
   if (!flat?.answer) return { busy: true, late: ['the first picture'] };
   const late = [...flat.answer.reading.late];
+  const { refusal } = session.gpu.faults;
+  if (refusal) late.unshift(sayRefusal(refusal));
   if (flat.numbers.late && !late.length) late.push('picture work');
   return { busy: flat.waiting || session.changed && !session.uncapped, late };
 }

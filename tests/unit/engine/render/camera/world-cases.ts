@@ -16,7 +16,7 @@ export const REFLECTS = { white: [1, 1, 1], ochre: [.42, .3, .1], cream: [.72, .
 
 export function seenAt(share: number, obs = signature.obs, ground = 0): WorldSeen {
   const beside = besideLook(scene, obs, bands), own = lookIn(scene, obs, bands);
-  return { own, beside, share, ground, system: true, meter: worldMeter(scene, beside ?? own, bands) };
+  return { own, beside, share, ground, mean: .12, sunUp: .8, system: true, meter: worldMeter(scene, beside ?? own, bands) };
 }
 // source: Planck's law through the cones of the look, the sun of the scene over a white card in light units of the meter
 function card(level: number): number[] {

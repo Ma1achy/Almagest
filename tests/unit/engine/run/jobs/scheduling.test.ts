@@ -36,6 +36,20 @@ describe('short jobs behind long ones', () => {
     expect(of('short')).toEqual([all]);
     jobs.stop();
   });
+  it('hands a worker that alone keeps a place its next short pieces, and one long piece at a time', async () => {
+    const made = async (estimateMs: number) => {
+      const { jobs, sent, of } = crewed(8), place = { id: 'place', jobs: { sheet: { estimateMs, alone: () => 'fire place', run: () => ({}) } } };
+      for (let i = 0; i < 20; i++) jobs.ask(place, 'sheet', i, 9);
+      jobs.begin(place);
+      await later();
+      const counts = of('place').filter(n => n > 0);
+      expect(sent.length).toBeGreaterThan(0);
+      jobs.stop();
+      return counts;
+    };
+    expect(await made(12), 'on one hand, as many as half a slow frame holds').toEqual([5]);
+    expect(await made(1000)).toEqual([1]);
+  });
   it('lets the ground at the feet go before far galaxies where there is one worker alone', async () => {
     const { jobs, sent, reply } = crewed(1);
     for (let i = 0; i < 6; i++) jobs.ask(long, 'cell', i, 1);

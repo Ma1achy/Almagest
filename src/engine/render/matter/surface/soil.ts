@@ -1,8 +1,8 @@
-import { rockSeed } from '../../../../makers/land/terrain/rock-look/solid';
+import { rockSeed } from '../../../../makers/land/terrain/rock-look/seed';
 import type { ScreeSpec } from '../../../../makers/land/terrain/rock-look/records';
 import { stoneDiametersM } from '../../../../makers/land/terrain/relief/detail/cover';
 import type { Page } from '../../../../makers/land/planet-sites/land/pack';
-import { datumRadiusM } from '../../../../makers/land/planet-sites/land/ground/datum';
+import { datumRadiusM } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { add, cross, dot, len, scale, sub, unit } from '../../../../core/math/vec';
 import { broken } from '../../../../core/result';
 import { GROUND_SIDE, gridFaces } from '../../debug-picture/surface/sphere';

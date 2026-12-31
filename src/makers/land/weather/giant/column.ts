@@ -19,7 +19,7 @@ export function giantColumnWeatherAt(
   solarElevationDeg: number,
   options: WeatherOptions,
 ): Result<WeatherSample, WeatherError> {
-  const giant = giantWeatherAt(giantRecord, world, d, altitudeM, moment);
+  const giant = giantWeatherAt(giantRecord, world, d, altitudeM, moment, options.detailM);
   const windRes = windAt(world, undefined, d, altitudeM, moment, options);
   if (!windRes.ok) return windRes;
   const stormsRes = options.storms ? succeeded([...options.storms]) : activeStormsAt(world, undefined, moment);
@@ -53,9 +53,10 @@ export function giantColumnWeatherAt(
       sheets: giant.cloudDecks.map(deck => ({
         condensate: deck.condensate,
         baseM: deck.cloudBaseAltitudeM,
-        topM: deck.cloudBaseAltitudeM + 8000,
-        cover: deck.cover,
-        extinctionPerKm: 12,
+        topM: deck.cloudBaseAltitudeM + deck.thicknessM,
+        // source: deckExtinctionPerM in decks.ts, a band has more or less of the cloud, not more or fewer holes
+        cover: Math.ceil(deck.cover),
+        extinctionPerKm: 1e3 * deck.extinctionPerM * deck.cover,
         iceShare: deck.condensate.name === 'ammonia' || deck.condensate.name === 'methane' ? 0.85 : 0.2,
         cellWidthM: 40000,
         lumpiness: 0.4,

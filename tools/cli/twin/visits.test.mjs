@@ -61,3 +61,18 @@ it('returns a useful twin refusal without embedding the compiled page in its sta
   `]);
   expect(JSON.parse(stdout)).toMatchObject({ message: expect.stringContaining('Unknown setting'), status: 2, namedPage: true, includesBundle: false });
 }, 60_000);
+
+it('stays awake for a question that waits only for a timer of the page', async () => {
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+    import { parse } from './src/ui/verbs.mjs';
+    import { settings } from './tools/cli/session/driver.mjs';
+    import { bareTwin } from './tools/cli/twin/page.mjs';
+    const visit = await bareTwin({ size: '64x48', seed: '1' }, settings.define);
+    for (let k = 0; k < 40; k++) await visit.turn();
+    window.almagest.ask = () => new Promise(done => { window.setTimeout(() => done({ ok: true, data: 'answered' }), 300); });
+    await visit.run(parse(['where'])).catch(() => {});
+    console.log('settled');
+    await visit.close();
+  `]);
+  expect(stdout).toContain('settled');
+}, 60_000);

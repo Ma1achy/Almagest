@@ -1,3 +1,4 @@
+import { heard } from '../../../core/workers/spawn';
 import type { Radians, Seconds } from '../../../core/units';
 import type { Answer } from '../../../universe/address/faces';
 import { attemptAsync, succeeded } from '../../../core/result';
@@ -10,9 +11,10 @@ import { resolveInstrumentRecord } from './capture/presets';
 import type { InstrumentRecord } from './capture/records';
 import { lampsInScene, type LampInScene } from './lamps';
 import { coneProjection, lightAsked, lightBands } from './page-light';
+import type { MeterReading } from './meter/histogram';
 import { CameraPictureChain, type GpuRadianceTarget as Lit } from './picture-chain.gpu';
 
-export interface PageMoment { readonly moment: bigint; readonly viewerS: Seconds; readonly sightOf: (frame: number) => Sight }
+export interface PageMoment { readonly moment: bigint; readonly viewerS: Seconds; readonly sightOf: (frame: number) => Sight; readonly awaited?: (come: Pick<GpuRadianceTarget, 'swept' | 'solid'>) => MeterReading | undefined }
 type Stage<Name extends 'sensor' | 'film' | 'look'> = Parameters<CameraPictureChain[Name]>[0];
 
 // source: ESTIMATE: a lamp this much weaker than the light of the whole view is not told apart from it
@@ -38,11 +40,11 @@ export class PageChain implements GpuCameraChain<unknown, unknown, unknown> {
     this.chain = new CameraPictureChain(device, record, {}, format, { wake, stir });
     if (medium.kind !== 'film') return;
     this.films = false;
-    void attemptAsync(() => Promise.all([FilmPass.warmup(device, format), FilmPass.loadFilm(medium.stockId)]), why => ({ kind: 'not-loaded', why: String(why) } as const)).then(ready => {
+    heard(attemptAsync(() => Promise.all([FilmPass.warmup(device, format), FilmPass.loadFilm(medium.stockId)]), why => ({ kind: 'not-loaded', why: String(why) } as const)).then(ready => {
       this.films = true;
       if (!ready.ok) this.fault = ready.error.why;
       wake();
-    });
+    }), 'The film could not be loaded');
   }
 
   get open(): boolean { return this.films && this.chain.open; }
@@ -100,8 +102,8 @@ export class PageChain implements GpuCameraChain<unknown, unknown, unknown> {
     return this.owed > 0;
   }
 
-  private lit({ width, height, buffer, bytes, channels, focalPx, matter, viewKey }: GpuRadianceTarget): Lit {
-    const { viewerS, sightOf } = this.now(), key = [viewKey, width, height, focalPx].join(), pixelRad: Radians = 1 / focalPx, pixelScaleArcsec = pixelRad * ARCSEC_PER_RADIAN;
+  private lit({ width, height, buffer, bytes, channels, focalPx, matter, viewKey, swept, solid }: GpuRadianceTarget): Lit {
+    const { viewerS, sightOf, awaited } = this.now(), key = [viewKey, width, height, focalPx].join(), pixelRad: Radians = 1 / focalPx, pixelScaleArcsec = pixelRad * ARCSEC_PER_RADIAN;
     if (this.seen?.key !== key) this.seen = { key, lamps: matter ? lampsInScene(matter, sightOf, { width, height, focalPx }) : [] };
     const bands = lightBands(channels), projection = coneProjection(channels, this.record), { glanced } = this.chain;
     const usualLux = (this.chain.usualCdM2 ?? 0) * VIEW_SR, sr = pixelRad * pixelRad;
@@ -112,7 +114,7 @@ export class PageChain implements GpuCameraChain<unknown, unknown, unknown> {
       return [{ xPx, yPx, depthM, radiusPx, fluxRgb: flux }];
     });
     return {
-      width, height, buffer, bytes, bands, channels: bands.length, projection, pixelScaleArcsec, viewerS, sources,
+      width, height, buffer, bytes, bands, channels: bands.length, projection, pixelScaleArcsec, viewerS, sources, expected: awaited?.({ swept, solid }),
       meanRgb: glanced?.meanRgb, nearestDepthM: glanced?.nearestDepthM,
       spots: lamps.filter(({ inView }) => inView).map(({ id, xPx, yPx, radiusPx = 0 }) => ({ id, xPx: xPx + 0.5, yPx: yPx + 0.5, radiusPx: radiusPx > 1 ? radiusPx + 1 : 0.5 })),
     };

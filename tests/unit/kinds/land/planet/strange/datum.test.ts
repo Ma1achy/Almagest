@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { CELLS, direction } from '../../../../../../src/core/math/geometry/cube';
 import { dot, len, type Vector3 } from '../../../../../../src/core/math/vec';
 import { STRANGE_WORLDS } from '../../../../../../src/makers/cosmos/strange/catalogue';
-import { surfaceRadiusAlong } from '../../../../../../src/makers/cosmos/strange/shape';
+import { surfaceRadiusAlong } from '../../../../../../src/makers/cosmos/strange/radius';
 import { datumOf, plumbUp } from '../../../../../../src/makers/land/planet-sites/land/ground/datum';
 import { endsOf, groundRelief, sheet, unevenOf, world } from '../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { ball } from '../../../../../../src/engine/render/debug-picture/surface/sphere';

@@ -15,7 +15,7 @@ import { frameWorker } from './worker';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-it('draws the first ground of an arrival after its form and the pages of the path alone, then finishes each sheet it begins', async () => {
+it('draws the first ground of an arrival after its form and the pages of the path alone, then makes each sheet in one piece', async () => {
   const done: string[] = [], begun = new Set<number>();
   let going = false, mostBegun = 0;
   const { next, ask } = await frameWorker({ at: null, seed: 21 }, ({ id, source }) =>
@@ -60,7 +60,7 @@ it('draws the first ground of an arrival after its form and the pages of the pat
   expect(new Set(first)).toEqual(new Set(['planet/form', 'planet/patch']));
   while (done.filter(name => name === 'planet/relief').length < 30) await frame();
   expect(done.indexOf('planet/relief'), 'the whole path comes before the first sheet').toBeGreaterThan(20);
-  expect(mostBegun, 'one hand makes one sheet at a time').toBe(1);
+  expect(mostBegun, 'a sheet is made in one piece, for between two the hand waits for the frame worker').toBe(0);
   (await import('../../../../src/engine/run/jobs/index')).stopWork();
 }, 120000);
 

@@ -175,6 +175,8 @@ function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
   return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(reachM, own.radius), rotation: s.planet ? onPole([x, y, z], turned) : turned });
 }
 
+export const turnedFrame = (scene: BodyScene, sphere: Sphere): Frame => groundFrame(scene, sphere, sphereFrame(scene, sphere));
+
 function onPole(p: Vector3, turned: readonly number[]): number[] {
   const l = Math.hypot(1 - p[0] * p[0], p[0] * p[1], p[0] * p[2]),
     a: Vector3 = l > 1e-6 ? [(1 - p[0] * p[0]) / l, -p[0] * p[1] / l, -p[0] * p[2] / l] : [0, 1, 0],

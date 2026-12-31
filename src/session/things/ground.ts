@@ -10,7 +10,7 @@ import { ParentPages } from '../../kinds/land/planet/land/page/parents';
 import { madeBytes } from '../../engine/run/memory/buffers';
 import { existingWork } from '../../engine/run/jobs/index';
 import { COVERED, edgedPages, nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
-import { windowRelief } from '../../engine/render/ground/relief';
+import { overCornerM, windowRelief } from '../../engine/render/ground/relief';
 import { refineGrid } from '../../engine/run/level/refine';
 import { groundSamples } from '../../kinds/land/planet/land/page/samples';
 import type { GroundSamples } from '../../engine/render/matter/gives';
@@ -197,16 +197,21 @@ export class FlatGround {
       this.heights.low[slot] = bounds.low; this.heights.high[slot] = bounds.high;
       const pointsM = patchMesh(radiusM, name, page);
       const own = groundSamples(this.land, radiusM, name, page, pointsM);
-      this.lent[slot] = own.relief ? name.level : 0;
-      const fine = { ...own, pointsM, ...!own.relief && { relief: this.lend(slot, name) } };
-      this.terms.begin(slot, previous < 0 ? undefined : this.blending.get(slot) ?? this.samples[slot], fine, view, nowS);
+      this.lent[slot] = 0;
+      const relief = own.relief ?? this.lend(slot, name, page);
+      if (own.relief) this.lent[slot] = name.level;
+      const fine = { ...own, pointsM, relief };
+      // a new page begins as the page above shows the ground at this moment
+      const above = previous < 0 && relief ? this.shownAbove(slot, name, page) : undefined;
+      const shown = previous >= 0 ? this.blending.get(slot) ?? this.samples[slot] : above && { ...fine, relief: above };
+      const fading = this.terms.begin(slot, shown, fine, view, nowS);
       this.arrivals++;
       this.bare[slot] = Number(!!bare);
       this.fields[slot] = 'heightM' in page ? page : undefined;
       this.blending.delete(slot);
       this.shares[slot] = 1;
       if (previous < 0) this.fresh.add(slot);
-      this.mesh(slot, fine);
+      this.mesh(slot, fading && shown ? shown : fine);
     }
     answers.length = 0;
     answers.push(...waiting);
@@ -238,7 +243,7 @@ export class FlatGround {
     this.parents.fit(pages, table, this.under, this.samples, this.blending);
     this.bytes += this.parents.bytes;
     this.lower(pages, widthKm);
-    if (this.renew(pages)) this.wake();
+    if (this.renew(pages, view, nowS)) this.wake();
     if (this.whole) this.wish(pages, view, new Set(waiting.map(({ name }) => nameKey(name))));
     else this.askRoots(view.focalPx);
     for (const { name, slot } of pages) {
@@ -286,29 +291,37 @@ export class FlatGround {
     this.contentFrom = this.asks ? undefined : seenFrom;
   }
 
-  private lend(slot: number, name: PageName) {
-    if (!this.relief) return undefined;
+  private lend(slot: number, name: PageName, own: Page | Patch | undefined) {
+    if (!this.relief || !own || !('heightM' in own)) return undefined;
     for (let above = this.table.above(slot), levels = 1; above >= 0; above = this.table.above(above), levels++) {
       const level = name.level - levels;
       if (level <= this.lent[slot]!) return undefined;
-      const relief = this.fields[above]?.relief;
-      if (!relief) continue;
+      const from = this.fields[above];
+      if (!from?.relief) continue;
       this.lent[slot] = level;
-      return windowRelief(relief, levels, name, SIDE, texelM(this.radiusM, name.level));
+      return windowRelief(from.relief, levels, name, SIDE, texelM(this.radiusM, name.level), own.heightM.map(h => h - (from.lowM + from.highM) / 2));
     }
     return undefined;
   }
 
-  private renew(pages: readonly Read[]) {
+  private shownAbove(slot: number, name: PageName, own: Page | Patch) {
+    const from = this.samples[this.table.above(slot)];
+    if (!from?.relief || !('heightM' in own)) return undefined;
+    const middleM = Math.hypot(...from.pointsM[0]!) - this.radiusM + overCornerM(from.relief);
+    return windowRelief(from.relief, 1, name, SIDE, texelM(this.radiusM, name.level), own.heightM.map(h => h - middleM));
+  }
+
+  private renew(pages: readonly Read[], view: GroundView, nowS: number) {
     let left = LENT_AT_ONCE;
     for (const { slot, name } of pages) {
       if (!left) return true;
       if (slot < 0 || this.under.covered[slot] === 15 || this.lent[slot] === name.level || this.blending.has(slot) || this.terms.changing(slot)) continue;
-      const relief = this.lend(slot, name);
+      const relief = this.lend(slot, name, this.fields[slot]);
       if (!relief) continue;
       left--;
       const samples = this.samples[slot]!;
-      this.mesh(slot, { ...samples, pointsM: this.points[slot]!, relief, rows: samples.rows!.slice() });
+      const next = { ...samples, pointsM: this.points[slot]!, relief, rows: samples.rows!.slice() };
+      if (!samples.relief || !this.terms.begin(slot, samples, next, view, nowS)) this.mesh(slot, next);
     }
     return false;
   }

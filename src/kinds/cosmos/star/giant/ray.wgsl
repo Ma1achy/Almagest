@@ -39,12 +39,12 @@ fn giant_ray(o: vec3f, d: vec3f, jit: f32, pix: f32) -> GiantRay {
       if (t >= shell.y) { break; }
       let p = o + d * t; let r = length(p); let n = p / r; if (r < 1.0 - 3.0 * lump - 6.0 * H) { hit = 1.0; tSum += t * phThrough.y; wSum += phThrough.y; phThrough = vec3f(0.0); break; }
       let first = select(1.0, jit + 0.05, i == 0); let R0 = 1.0 + lump * 0.9 * sn_noise(n * (0.75 / giant.cell) + vec3f(0.0, giant.t / giant.life * 0.3, 0.0), s + 5u); let clear = (r - R0 - 0.54 * lump) / H;
-      if (clear > 5.5) { t += max(0.3 * (clear - 5.0), 0.3) * H * first; continue; }
-      let fl = huge_flux(p, giant.cell, giant.t / giant.life, u32(giant.seed), t * pix); let x = (r - R0 - lump * 0.45 * clamp(fl, -1.0, 1.2)) / H; let ds = H * clamp(0.45 + 0.32 * max(x, 0.0), 0.3, 3.0) * first; if (x > 9.0) { t += ds; continue; }
+      if (clear > 5.5) { t += ray_step(t, max(0.3 * (clear - 5.0), 0.3) * H * first, 0.0); continue; }
+      let fl = huge_flux(p, giant.cell, giant.t / giant.life, u32(giant.seed), t * pix); let x = (r - R0 - lump * 0.45 * clamp(fl, -1.0, 1.2)) / H; let ds = H * clamp(0.45 + 0.32 * max(x, 0.0), 0.3, 3.0) * first; if (x > 9.0) { t += ray_step(t, ds, 0.0); continue; }
       let g = clamp(-dot(n, d) * ds / H, -4.0, 4.0); var mean = 1.0 + 0.5 * g; if (abs(g) > 0.02) { mean = (exp(g) - 1.0) / g; } let tau = exp(-x) * mean; let dt = min(tau / H * ds, 6.0);
       let T = giant.kelvin * pow(max(1.0 + giant.contrast * fl, 0.10) * 0.75 * (min(tau, 4.0) + 0.60), 0.25); let low = sn_smooth(3150.0, 2500.0, T);
       let e = exp(-dt); let contrib = phThrough.y * (1.0 - e); tSum += t * contrib; wSum += contrib;
-      phLight += phThrough * (1.0 - e) * giant_glow(T) * mix(vec3f(1.0), giant.cool, low); phThrough *= e; hit = 1.0 - phThrough.y; if (phThrough.y < 0.004) { break; } t += ds;
+      phLight += phThrough * (1.0 - e) * giant_glow(T) * mix(vec3f(1.0), giant.cool, low); phThrough *= e; hit = 1.0 - phThrough.y; if (phThrough.y < 0.004) { break; } t += ray_step(t, ds, 0.0);
     }
     let tMid = select(0.5 * (max(shell.x, 0.0) + shell.y), tSum / wSum, wSum > 1e-4);
     gi_veil(o, d, a0, tMid, jit);

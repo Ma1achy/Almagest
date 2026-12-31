@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { able, runNative } from '../../../helpers/native';
 import erfWgsl from '../../../../../src/core/math/integration/erf.wgsl?raw';
+import rayStepWgsl from '../../../../../src/core/math/integration/ray-step.wgsl?raw';
 import latticeWgsl from '../../../../../src/core/random/lattice.wgsl?raw';
 import netPassWgsl from '../../../../../src/engine/render/nebulae/net/pass.wgsl?raw';
 import noiseWgsl from '../../../../../src/engine/render/shaders/star-noise.wgsl?raw';
@@ -166,6 +167,7 @@ var<private> view: StarView;
 fn ns_row(i: u32) -> vec4f { return tbl[i]; }
 fn ns_own(v: vec3f) -> vec3f { return v; }
 fn ns_rnd(_p: vec2u, _r: u32, _k: u32) -> f32 { return 0.5; }
+${rayStepWgsl}
 ${windWgsl}
 @compute @workgroup_size(1)
 fn main(@builtin(global_invocation_id) gid: vec3u) {

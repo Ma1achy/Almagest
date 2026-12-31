@@ -141,6 +141,7 @@ export function cloudRecordsFromWeather(
     readonly lightGrid?: VolumeLightGridRecord;
     readonly fog?: CloudFogGridInput;
     readonly extraSheets?: readonly CloudSheetInput[];
+    readonly sheetsAt?: CloudVolumeInput['sheetsAt'];
     readonly maxPuffs?: number;
     readonly puffReachM?: number;
     readonly airData?: Float32Array;
@@ -282,6 +283,7 @@ export function cloudRecordsFromWeather(
     clusters,
     puffs,
     sheets,
+    sheetsAt: options?.sheetsAt,
     grainSheets,
     fog: options?.fog,
     lamps: options?.lamps ?? [],

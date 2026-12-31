@@ -79,3 +79,23 @@ it('bins and composes cell-relative galaxies with the same light as camera-space
     expect(mismatch / brightest).toBeLessThan(1e-4);
   }
 });
+
+it('keeps the whole light of more galaxies in one pixel than a ray can hold apart', () => {
+  const law = defaultCosmology(), channels = valueOf(channelsOf(visibleBands)), bands = webBands(channels, law);
+  const view = { width: 6, height: 4, focalPx: 6 };
+  const brightest = (count: number, lightSun: number) => {
+    const scene = new LightScene(view, visibleBands, channels);
+    const data = new Float32Array(FRAME_POINT_WORDS * count), words = new Uint32Array(data.buffer);
+    for (let index = 0; index < count; index++) {
+      const at = index * FRAME_POINT_WORDS;
+      data.set([0, 0, mpcToMetres(3000) / parsecM, mpcToMetres(600), lightSun, 0, 0, 0, parsecM, 0, 0, bands.limitM], at);
+      words[at + 6] = (bands.rows.length + at) / 4;
+      words[at + 10] = WEB_POINT_FLAG | 1;
+    }
+    scene.webLight = { count, data, generalCandidates: count, hasOpaque: false, bands, revision: 1 };
+    return Math.max(...runGpuBinnedPicture(scene).radianceWm2Sr);
+  };
+  const one = brightest(1, 200e10);
+  expect(one).toBeGreaterThan(0);
+  expect(brightest(200, 1e10) / one).toBeCloseTo(1, 3);
+});

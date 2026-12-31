@@ -151,6 +151,7 @@ fn walk_along(base: u32, w: CloudWalk) -> WalkSteps {
   return steps;
 }
 
+var<private> cloudWalked: u32;
 fn cloud_walk(base: u32, w: CloudWalk) -> f32 {
   var w4 = array<f32, 4>(0.08, 0.17, 0.30, 0.45);
   var w2 = array<f32, 2>(0.32, 0.68);
@@ -164,13 +165,14 @@ fn cloud_walk(base: u32, w: CloudWalk) -> f32 {
   var grown = w.first;
   var s = 0.0;
   for (var i = 0u; i < count; i++) {
+    cloudWalked += 1u;
     let d = select(grown, steps.reach * select(w2[i & 1u], w4[i & 3u], w.near == 4u), stored);
     let x = w.at + w.toward * (t + d * fract(w.jitter + f32(i) * 0.618));
     let a = cloud_only(base, x, max(w.foot, d * 0.5));
     var k = a.drops + a.ice;
     if (!stored && a.c[11] > 0.5) { k += page_rain_at(base, x, w.foot, a); }
     s += k * d;
-    t += d;
+    t += ray_step(t, d, 0.0);
     grown *= steps.growth;
     if (!stored && (t >= steps.length || s > 90.0)) { break; }
   }

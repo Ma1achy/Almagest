@@ -1,3 +1,4 @@
+import { eastNorth } from '../../../../core/physics/frames/stand';
 import { each } from '../../../../core/math/geometry/components';
 import { smoothstep01 } from '../../../../core/math/smooth';
 import { add, cross, scale, unit, type Vector3 } from '../../../../core/math/vec';
@@ -153,6 +154,7 @@ export interface CloudVolumeInput extends CloudVolumeSceneOptions {
   readonly clusters: readonly CloudClusterInput[];
   readonly puffs: readonly CloudPuffInput[];
   readonly sheets: readonly CloudSheetInput[];
+  readonly sheetsAt?: (direction: Vector3) => readonly CloudSheetInput[];
   readonly fog?: CloudFogGridInput;
   readonly sky?: CloudSkyInput;
 }
@@ -322,24 +324,46 @@ function sheetWorley2(x: number, y: number, seed: number): [number, number] {
 }
 
 // source: cloud/planet-clouds-4 clouds.rs (Page::slopes & Page::bound) and anvil.rs (Rankine half-body plume).
+// source: OURS, the weather is read as often as the picture asks for, VT_INTERIOR times across a box
+const WEATHER_TEXELS = 3;
+// source: Hansen and Travis (1974), asymmetry of cloud drops and of ice near 0.85
+const ONWARD = 0.85;
+
+function evenPerKm(perKm: number, thickKm: number, cover: number): number {
+  // source: two-stream reflection of a sheet that takes no light, x / (2 + x) with x = (1 - g) depth, and columns apart from each other
+  const depth = (1 - ONWARD) * perKm * thickKm, back = Math.min(cover, 1) * depth / (2 + depth);
+  return 2 * back / (1 - back) / ((1 - ONWARD) * thickKm);
+}
+
 function buildPageFromSheets(
   up: Vector3,
   radiusKm: number,
   halfKm: number,
-  sheets: readonly CloudSheetInput[],
-): CloudPageInput {
+  even: readonly CloudSheetInput[],
+  sheetsAt?: (direction: Vector3) => readonly CloudSheetInput[],
+): { readonly page: CloudPageInput; readonly laid: readonly CloudSheetInput[] } {
   const size = 48;
   const clampedHalf = Math.min(Math.max(halfKm, 8), radiusKm * 0.5);
   const texelKm = (2 * clampedHalf) / size;
   const cols = new Float32Array(size * size * 24);
   const c = new Float32Array(24);
+  const [east, north] = eastNorth(up), across = Math.ceil(size / WEATHER_TEXELS);
+  const read = sheetsAt && Array.from({ length: across * across }, (_, k) => {
+    const [e, n] = [k % across, Math.floor(k / across)].map(x => ((x + 0.5) * WEATHER_TEXELS - size * 0.5) * texelKm) as [number, number];
+    return sheetsAt(sphereOffset(up, east, north, radiusKm, e, n));
+  });
   for (let j = 0; j < size; j++) {
     const nKm = (j + 0.5 - size * 0.5) * texelKm;
     for (let i = 0; i < size; i++) {
       const eKm = (i + 0.5 - size * 0.5) * texelKm;
       c.fill(0);
+      const sheets = read?.[Math.floor(j / WEATHER_TEXELS) * across + Math.floor(i / WEATHER_TEXELS)] ?? even;
       for (const s of sheets) {
-        if (s.kind === 0) {
+        if ((s.kind === 0 || s.kind === 1) && texelKm > s.cellWidthM * 1e-3) {
+          const baseKm = s.baseM * 1e-3, topKm = s.topM * 1e-3, k = topKm > baseKm ? evenPerKm(s.extPerM * 1e3, topKm - baseKm, s.cover) : 0;
+          const at = s.kind === 0 ? 0 : 6;
+          if (topKm > 0 && k > c[at + 2]!) c.set([baseKm, topKm, k], at);
+        } else if (s.kind === 0) {
           const baseKm = s.baseM * 1e-3;
           const topKm = s.topM * 1e-3;
           const thickKm = Math.max(topKm - baseKm, 0.05);
@@ -544,7 +568,7 @@ function buildPageFromSheets(
       }
     }
   }
-  return { c: unit(up), halfKm: clampedHalf, size, words, spans };
+  return { page: { c: unit(up), halfKm: clampedHalf, size, words, spans }, laid: read?.flat() ?? even };
 }
 
 function sphereOffset(up: Vector3, east: Vector3, north: Vector3, radiusKm: number, eKm: number, nKm: number): Vector3 {
@@ -774,7 +798,7 @@ export function packCloudVolume(input: CloudVolumeInput): VolumeBoundRecord {
     });
   }
 
-  const hasClouds = input.puffs.length > 0 || input.sheets.length > 0 || Boolean(input.fog);
+  const hasClouds = input.puffs.length > 0 || input.sheets.length > 0 || Boolean(input.sheetsAt) || Boolean(input.fog);
   if (!hasClouds) {
     return {
       leastM: input.leastM,
@@ -797,8 +821,9 @@ export function packCloudVolume(input: CloudVolumeInput): VolumeBoundRecord {
   }
 
   const radiusKm = input.surfaceM * 1e-3;
-  const halfKm = Math.max(input.sizeM[0], input.sizeM[1], input.sizeM[2]) * 0.5e-3;
-  const sheets = input.sheets.length ? [buildPageFromSheets(input.up, radiusKm, halfKm, input.sheets)] : [];
+  // source: OURS, the arc from the middle of a box to its farthest corner, so that no ray in the box misses the page
+  const cornerKm = Math.hypot(...input.sizeM) * 0.5e-3, halfKm = 2 * radiusKm * Math.asin(Math.min(1, cornerKm / (2 * radiusKm)));
+  const drawn = input.sheets.length || input.sheetsAt ? buildPageFromSheets(input.up, radiusKm, halfKm, input.sheets, input.sheetsAt) : undefined;
   const vox = buildVoxFromPuffs(input.up, input.east, input.north, radiusKm, input.puffs);
   const fogPair = input.fog ? buildFogAndRelief(input.up, input.fog) : undefined;
   const starDir = input.lamps[0]?.direction ?? input.up;
@@ -807,7 +832,7 @@ export function packCloudVolume(input: CloudVolumeInput): VolumeBoundRecord {
   let maxTopKm = 2.0;
   for (const v of vox) maxTopKm = Math.max(maxTopKm, (v.nz - 1) * v.cellKm + 0.5);
   if (input.fog && input.fog.extPerM > 0) maxExt = Math.max(maxExt, input.fog.extPerM);
-  for (const s of input.sheets) {
+  for (const s of drawn?.laid ?? []) {
     maxTopKm = Math.max(maxTopKm, s.topM * 1e-3 + 0.5);
     if (s.kind === 0 || s.kind === 2) maxExt = Math.max(maxExt, s.extPerM * 1.4);
     else if (s.kind === 1) maxExt = Math.max(maxExt, s.extPerM * 2.0);
@@ -827,7 +852,7 @@ export function packCloudVolume(input: CloudVolumeInput): VolumeBoundRecord {
       drawClouds: true,
       shafts: false,
       billowSide: COMPACT_BILLOW_SIDE,
-      sheets,
+      sheets: drawn ? [drawn.page] : [],
       billows: compactBillows(),
       vox,
       fog: fogPair?.fog,

@@ -1,0 +1,49 @@
+import { expect, it } from 'vitest';
+import { scale, unit } from '../../../../../src/core/math/vec';
+import { positionAt, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
+import { facingRows, cameraQuaternionFromRows } from '../../../../../src/engine/render/camera/flight/orientation';
+import { pictureNow } from '../../../../../src/engine/render/level/picture-now';
+import { behindSolid, DARK, shareOfWhite } from '../../../../../src/engine/run/level/picture-error';
+import { EndlessWeb } from '../../../../../src/session/web/stream';
+import { designNamed } from '../../../../../src/session/worlds/design/index';
+
+function standing() {
+  const { scene } = designNamed('kind-w-europa-ridges')!, { look, frame } = scene, camera = defaultCamera(480, 270);
+  const frames = { scene: frame, known: [frame] };
+  Object.assign(camera, { mode: 'fly', flyPos: [...look!.eye], place: { at: positionAt(frame, look!.eye), flyPos: [...look!.eye] }, flyQuat: cameraQuaternionFromRows(facingRows(look!.fwd, look!.up).flat()) });
+  return { scene, camera, frames };
+}
+
+it('takes the white of a lit world from its sun, and nothing where no world is in view', () => {
+  const { scene, camera, frames } = standing(), now = pictureNow(scene, camera, frames);
+  const world = scene.spheres.find(s => s.albedo !== undefined)!, sun = scene.spheres.find(s => s.albedo === undefined && s.temperatureK > 0)!;
+  const awayM = Math.hypot(...sun.position.map((x, i) => x - world.position[i]!));
+  expect(now.whiteWm2Sr).toBeCloseTo(5.670374e-8 * sun.temperatureK ** 4 * (sun.radiusM / awayM) ** 2 / Math.PI, 1);
+  expect(shareOfWhite(now.whiteWm2Sr, now)).toBe(1);
+  expect(shareOfWhite(now.whiteWm2Sr / 50, now)).toBeCloseTo(.02);
+  expect(pictureNow(null, camera, frames)).toBe(DARK);
+  expect(shareOfWhite(1e-20, DARK), 'with nothing brighter a galaxy counts whole').toBe(1);
+  const down = now.solids.reduce((a, b) => a.halfRad > b.halfRad ? a : b).way;
+  expect(behindSolid(down, .1, now)).toBe(true);
+  expect(behindSolid(unit(scale(down, -1)), .1, now)).toBe(false);
+});
+
+it('lets a tile of the far web weigh less than any sheet of ground in view of a lit world, and whole in the dark', () => {
+  const { scene, camera, frames } = standing(), eye = { frame: universeFrame(), cell: [0, 0, 0] as [number, number, number], offset: [0, 0, 0] as [number, number, number] };
+  const most = (now: typeof DARK) => {
+    const says: (() => number)[] = [];
+    const web = new EndlessWeb((_tile, _signal, urgency) => { says.push(urgency); return new Promise(() => {}); });
+    web.look(eye, { seen: { camera, frames }, now });
+    const answer = { asked: says.length, px: Math.max(...says.map(px => px())), late: web.late };
+    web.destroy();
+    return answer;
+  };
+  const dark = most(DARK), lit = most(pictureNow(scene, camera, frames));
+  expect(dark.px).toBeGreaterThan(15);
+  expect(dark.late).toBeGreaterThan(0);
+  expect(lit.asked).toBeGreaterThan(0);
+  // source: groundWishes, a page in view asks with more than one pixel
+  expect(lit.px).toBeLessThan(1);
+  expect(lit.late).toBe(0);
+});

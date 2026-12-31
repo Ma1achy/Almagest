@@ -9,6 +9,8 @@ import type { Radians } from '../../../laws/types';
 // crossings per ring), the clouds and the young stars.
 import { randF32 } from '../../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../../universe/stream/names';
+import { G } from '../../../../../../core/physics/dynamics/units';
+import { params as p } from '../../data/params';
 import type { GalaxyPotential } from '../../potential';
 import { evalSpiralKinematics, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext } from '../../../subsystems/disc-pattern';
 import { armScatter } from './disc-structure';
@@ -25,6 +27,14 @@ const CONTRAST = [.8, 3.2] as const;
 // source: ESTIMATE, 100 pc at the Sun
 const THICKNESS = .3;
 const STEPS = 512, MAX_SITES = 512, turn = 2 * Math.PI;
+
+// source: ESTIMATE, below the first number the gas an arm has gathered draws together by its own weight, past the second its pressure and shear hold it apart
+const GATHERS = [3, 8] as const;
+
+/** Toomre's (1964) number of the gas in the middle of its turn. */
+export const gasStability = (m: GalaxyPotential, r: number) => m.sample('kappa', r) * p.cEff / (Math.PI * G * Math.max(m.sample('sigmaGas', r), 1));
+/** How far the gas sheds feathers from an arm: Kim & Ostriker (2002, 2006), the lumps of an arm grow by the weight of its gas. */
+export const gasGathers = (m: GalaxyPotential, r: number) => 1 - smoothstep01(GATHERS[0], GATHERS[1], gasStability(m, r));
 
 interface Site { arm: number; at: number; r: number; reach: number; gain: number }
 interface Table { sites: Site[]; lo: number; hi: number; time: Float64Array[]; omega: Float64Array; pattern: number; corotation: number; bins: Site[][]; span: number }
@@ -89,7 +99,7 @@ export function feathersAt(ctx: GalaxyStructureContext, m: GalaxyPotential, r: n
   if (t === undefined) cache.set(ctx, t = build(ctx, m));
   if (!t || r <= t.lo || r >= t.hi || !(strength > 0)) return [];
   const k = m.kpcPerUnit, out: Crossing[] = [], arms = ctx.arms.length, sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch), d = read(t.omega, t, r) - t.pattern;
-  const kin = evalSpiralKinematics(ctx, r / k), live = strength * smoothstep01(.05, .3, kin.shockGate);
+  const kin = evalSpiralKinematics(ctx, r / k), live = strength * smoothstep01(.05, .3, kin.shockGate) * gasGathers(m, r);
   if (!live) return out;
   const edge = Math.min(1, (r - t.lo) / (.1 * t.lo), (t.hi - r) / (.1 * t.hi)), h = .005 * r, sense = -ctx.winding * Math.sign(d);
   const angles = new Map<number, [number, number]>();

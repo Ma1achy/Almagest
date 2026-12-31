@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../../core/memory/cache';
 import { gradientLength2D, CELL_SAMPLE, WAVE_SAMPLE, bit, cell2D, crest, fractalNoise2D, hash, hex, mix, noise2D, noise3D, ridgedNoise2D, sat, smooth, wave } from '../lib.ts'; import { type RGB, blend, mixed } from '../light.ts'; import { MIXTURES } from '../../../../../core/physics/matter/substances/tables/mixtures'; import { type Entry, mapCache } from '../scenes.ts'; import type { Land } from '../render.ts';
 import { type Out, type Site, blank, over, stain, tint } from '../tiles.ts'; import { COATS, COL, ROCK, type Rock, lay, rock, rubble, sand } from '../matter.ts'; import { country, fresh } from './ground.ts'; import { type Carved, carve, readMap } from '../carve.ts'; import { braid } from './springs.ts';
 const B = blank(), G = (r: number): number => r * 1000;
@@ -8,10 +9,20 @@ const icy = (Q: Site, S: Out, big: number, c: readonly number[], s: number): voi
 // source: Europa double ridges, Greenland 2022 (search)
 const EUR = Array.from({ length: 34 }, (_, i) => { const h = hash(i, 1, 601), g = hash(i, 2, 601), fam = [0.35, 1.15, 2.05, 2.7][i % 4]!, big = i > 28 ? 1 : 0.25 + 0.55 * bit(g, 10) ** 2; const angle = fam + 0.35 * (bit(h, 0) - 0.5); return { cosine: Math.cos(angle), sine: Math.sin(angle), o: (bit(h, 10) - 0.5) * 34000, w: 620 * big, h: 230 * big, s: i }; });
 const ridgeWanderM = 900;
+// source: a cell of 1,024 m keeps the ridges that any point of it may meet, by the bound in eur widened by half its diagonal; the last cells of a page and its neighbours
+const RIDGE_CELL_M = 1024, ridgesIn = new BoundedMap<number, typeof EUR>(256);
+let ridgeCell = NaN, ridges = EUR;
+function ridgesNear(x: number, y: number): typeof EUR {
+  const i = Math.floor(x / RIDGE_CELL_M), j = Math.floor(y / RIDGE_CELL_M), cell = i * 65536 + j;
+  if (cell === ridgeCell) return ridges;
+  ridgeCell = cell;
+  return ridges = ridgesIn.getOrMake(cell, () => EUR.filter(r => Math.abs(((j + .5) * RIDGE_CELL_M - 9000) * r.cosine - (i + .5) * RIDGE_CELL_M * r.sine - r.o)
+    <= 3 * r.w + ridgeWanderM * gradientLength2D / 2 + RIDGE_CELL_M));
+}
 const eur = (x: number, y: number, fp: number, stainOnly = false) => {
   let heightM = stainOnly ? 0 : 14 * fractalNoise2D(x, y, 2600, 0.8, fp, 602, 7), stain = 0;
   const northM = y - 9000;
-  for (const r of EUR) {
+  for (const r of ridgesNear(x, y)) {
     const offsetM = northM * r.cosine - x * r.sine - r.o;
     // source: lib.ts noise2D at integer y. The quintic weights favour the nearer corner, bounding the mean distance by half a cell.
     if (Math.abs(offsetM) > 3 * r.w + ridgeWanderM * gradientLength2D / 2) continue;

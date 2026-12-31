@@ -6,7 +6,7 @@ import { failed } from '../../../../src/core/result';
 
 const camera = () => ({ width: 320, height: 240, mode: 'fly', azDeg: 0, inclDeg: 0, zoom: 1, orbitDistance: 1, flyPos: [0, 0, 0], flyQuat: [0, 0, 0, 1], fovYDeg: 50 });
 const sound = () => ({
-  gpu: { phase: 'ready' }, camera: camera(), clock: { now: 0n, seconds: 0 }, debug: {}, held: false, changed: false, uncapped: false,
+  gpu: { phase: 'ready', faults: {} as { refusal?: { frames: number; why: string } } }, camera: camera(), clock: { now: 0n, seconds: 0 }, debug: {}, held: false, changed: false, uncapped: false,
   flat: { waiting: false, startup: { firstLightMs: 1 }, numbers: { framesPerSecond: 60, worstMs: 5, late: 0, error: '' }, host: { stats: { frame: 1 }, bytes: 1 },
     answer: { reading: { late: [], faults: [], over: 0, chosen: {}, eye: { address: 'a' } } } },
 });
@@ -14,6 +14,7 @@ const lineOf = (of: string, session: ReturnType<typeof sound>) => CORE_CHECKS.ma
 
 const planted: readonly [of: string, plant: (s: ReturnType<typeof sound>) => void][] = [
   ['graphics', s => { s.gpu.phase = 'lost'; }],
+  ['graphics', s => { s.gpu.faults.refusal = { frames: 7, why: 'Binding size 143 MB is larger than 128 MB' }; }],
   ['frames', s => { s.flat.numbers.worstMs = 500; }],
   ['what is wanted', s => { (s.flat.answer.reading.late as string[]).push('a tile'); }],
   ['errors', s => { s.flat.numbers.error = 'planted'; }],
@@ -25,7 +26,7 @@ const planted: readonly [of: string, plant: (s: ReturnType<typeof sound>) => voi
 ];
 
 it('has a planted fault for every core check, and each one bites', () => {
-  expect(planted.map(([of]) => of)).toEqual(CORE_CHECKS.map(check => check(sound() as never).of));
+  expect([...new Set(planted.map(([of]) => of))]).toEqual(CORE_CHECKS.map(check => check(sound() as never).of));
   for (const [of, plant] of planted) {
     expect(lineOf(of, sound()).state, of).toBe('healthy');
     const session = sound();

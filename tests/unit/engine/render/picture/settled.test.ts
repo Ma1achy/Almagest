@@ -29,12 +29,12 @@ function bed() {
 }
 
 function compare(scene: LightScene, parts: SplitFrame = frame, view?: FlatView) {
-  const before = drawSplit(scene, view, { ...parts, edit: immediate });
+  const before = finish(scene, drawSplit(scene, view, { ...parts, edit: immediate }), 1, false, view);
   let walked: Float32Array | undefined;
   for (let phase = 0; phase < 16; phase++) {
     walked = drawSplit(scene, view, { ...parts, phase, stride: 4, sparse: walked });
   }
-  const after = finish(scene, walked!);
+  const after = finish(scene, walked!, 1, true, view);
   expect(new Uint32Array(after.buffer)).toEqual(new Uint32Array(before.buffer));
   return after;
 }

@@ -7,6 +7,9 @@ import { blank, pickRows, slice } from './entries';
 export { pickRows } from './entries';
 import { addressRow, cellIndex, type CellFault, checkTile, compareAddress, keyOf } from '../rows';
 export { addressRow, keyOf } from '../rows';
+import { mpcOf, PC, placeOf } from './place';
+export { mpcOf, placeOf } from './place';
+import { catalogueKey } from './key';
 import { judgeOf, SkyMean, Z_STOP, type Judge } from '../sky/mean';
 import type { Name } from '../census/chance';
 import { FURTHEST_GYR } from '../time/limit';
@@ -26,18 +29,14 @@ import { family, memberAt, momentAt, orbit, type Member, type Moment } from './m
 import { release } from '../kernels';
 import { massOfRung } from '../web/peaks';
 import { standShares, standsPerOctant, tileMpc, type Stood } from '../web/stands';
-import { galaxiesOf } from '../census/causes';
 import type { Now } from '../time/now';
 import { FINEST, Web } from '../web/tree';
 import { contains, GALAXY_REACH_MPC, inclinationTo, rankGalaxies, type GalaxyBatch, type GalaxyCandidate, type GalaxyMatch, type GalaxySearch } from './search';
 
 const cosmos = defaultCosmology();
 
-const PC = 1e6;
 const FAR_PULL_MPC = 32;
 const less = (a: Place, b: Place): Vec3 => [0, 1, 2].map(i => a.cell[i]! - b.cell[i]! + (a.offset[i]! - b.offset[i]!) / PC) as Vec3;
-export const placeOf = (x: Vec3): Place => ({ cell: x.map(Math.round) as Vec3, offset: x.map(v => (v - Math.round(v)) * PC) as Vec3 });
-export const mpcOf = (p: Place): Vec3 => p.cell.map((c, i) => c + p.offset[i]! / PC) as Vec3;
 export const NOW: Clock = { etaNow: cosmos.etaNowMpc, s: 0, origin: { cell: [0, 0, 0], offset: [0, 0, 0] } };
 
 const topOf = (level: number) => level <= COARSEST ? 6e15 : level <= FINEST ? massOfRung(level, 2) * 3.2 : level === FINEST + 1 ? 1.6e13 : LEAST[level - FINEST - 2]!;
@@ -90,12 +89,6 @@ const shellMpc = Array.from({ length: STEPS + 2 }, (_, i) => D0_MPC * whole(RATI
 const SLACK_MPC = 0.25, TURN_RAD = 0.05;
 
 export interface Options { seed?: number; causes?: CatalogueCauses;   hostRoom?: number; fieldRoom?: number }
-
-export function catalogueKey(seed: number, causes?: CatalogueCauses): string {
-  const laws = causes && galaxiesOf(causes);
-  if (causes?.cosmology) return seed + '/' + JSON.stringify({ ...laws, cosmology: causes.cosmology });
-  return laws ? seed + '/' + JSON.stringify(laws) : String(seed);
-}
 
 export class Sky implements Catalogue {
   readonly law;

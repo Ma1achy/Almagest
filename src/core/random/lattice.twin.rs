@@ -27,8 +27,13 @@ pub fn lattice_finish(word: u32) -> u32 {
 }
 
 #[inline]
+pub fn lattice_terrain_word(x: u32, y: u32, z: u32, seed: u32) -> u32 {
+    lattice_sum(x, y, z).wrapping_add(seed.wrapping_mul(374761393u32))
+}
+
+#[inline]
 pub fn lattice_terrain(x: u32, y: u32, z: u32, seed: u32) -> u32 {
-    lattice_finish(lattice_sum(x, y, z).wrapping_add(seed.wrapping_mul(374761393u32)))
+    lattice_finish(lattice_terrain_word(x, y, z, seed))
 }
 
 #[inline]

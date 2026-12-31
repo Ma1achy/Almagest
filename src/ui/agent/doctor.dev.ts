@@ -11,7 +11,7 @@ import { addressOfVisit } from '../../session/inquiry/visit-address';
 import { isOn, listPlugs, plugFaults } from '../../session/plug/register';
 import { bodyFaults } from '../inspect/body-faults.dev';
 import { poseOf } from '../flight/moves.dev';
-import { lateness } from './settled';
+import { lateness, sayRefusal } from './settled';
 import { firstLightWaiting } from '../../engine/render/frame/light-readiness';
 
 type Line = DoctorLine;
@@ -39,7 +39,8 @@ function notFinite(value: unknown, path: string): string[] {
 }
 
 function graphics(s: BareSession): Line {
-  const { phase, adapter } = s.gpu;
+  const { phase, adapter, faults: { refusal } } = s.gpu;
+  if (phase === 'ready' && refusal) return line('graphics', 'fails', sayRefusal(refusal), 'why-late');
   return phase === 'ready' ? line('graphics', 'healthy', `${adapter?.info.vendor ?? 'unnamed'} ${adapter?.info.architecture ?? ''}, ${s.camera.width} by ${s.camera.height} px`) : line('graphics', 'fails', `the device is ${phase}`, 'frame');
 }
 function frames({ flat }: BareSession): Line {

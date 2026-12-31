@@ -21,7 +21,7 @@ import { EyeSenses } from './lens/eye/senses.gpu';
 import { EyeSight, type EyeScene } from './lens/eye/sight.gpu';
 import { PassBook, Pipelines, type Made } from './lens/passes.gpu';
 import { Glance, type LampSpot } from './meter/glance.gpu';
-import { METER_WORDS, stretchOf } from './meter/histogram';
+import { METER_WORDS, noDarker, stretchNoDarker, type MeterReading } from './meter/histogram';
 import { asExposed, cameraFollows, type CameraNow } from './meter/programme';
 import { MeterTap } from './meter/tap.gpu';
 import { prescriptionFromLensDesign } from './lens/prescription';
@@ -62,6 +62,7 @@ export interface GpuRadianceTarget {
   readonly nearestDepthM?: number;
   readonly meanRgb?: readonly [number, number, number];
   readonly adaptingCdM2?: number;
+  readonly expected?: MeterReading;
   readonly viewerS?: number;
   readonly sources?: readonly GpuBrightSource[];
   readonly behind?: RearLayer;
@@ -145,6 +146,8 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
   private unmetered = false;
   private eyeRuns = 0;
   private readonly meterTap: MeterTap;
+  private reading?: MeterReading;
+  private expected?: MeterReading;
   private chosen: InstrumentRecord;
   private driven?: CameraNow;
   private readonly glareParamsBuf: GPUBuffer;
@@ -253,7 +256,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
 
   get eyeWaiting(): number { return this.eyeSight?.waiting ?? 0; }
   get eyeWaitsForFirst(): boolean { return !!this.eyeSight && !this.eyeSight.finedOnce && this.eyeRuns < MOST_EYE_WAITS; }
-  get usualCdM2(): number | undefined { return this.meterTap.latest?.usualCdM2; }
+  get usualCdM2(): number | undefined { return this.reading?.usualCdM2; }
 
   setEye(record: EyeRecord, state?: EyeState) {
     this.eye = { record, state };
@@ -270,7 +273,9 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
 
   private liveOn(scene: GpuRadianceTarget, step: GpuCameraStep, pixelScaleArcsec: number): void {
     this.meterTap.collect();
-    const reading = this.meterTap.latest, momentS = scene.viewerS ?? Number(step.moment) * 1e-6, { medium } = this.chosen;
+    this.reading = this.meterTap.latest ? noDarker(this.meterTap.latest, scene.expected) : scene.expected;
+    this.expected = scene.expected;
+    const { reading } = this, momentS = scene.viewerS ?? Number(step.moment) * 1e-6, { medium } = this.chosen;
     if (medium.kind === 'eye') {
       const metered = scene.adaptingCdM2 ?? reading?.usualCdM2, usual = metered ?? BEFORE_METERED_CDM2;
       if (this.unmetered) this.life = undefined;
@@ -641,7 +646,7 @@ export class CameraPictureChain implements GpuCameraChain<BridgeOptical, BridgeS
       alreadySrgb: developed.alreadySrgb,
       refGreyCdM2: developed.refCdM2,
       bands: this.bandsOf(developed.scene),
-      ...this.page && this.meterTap.latest && stretchOf(this.meterTap.latest, this.instrument.tone),
+      ...this.page && this.meterTap.latest && stretchNoDarker(this.meterTap.latest, this.expected, this.instrument.tone),
     });
     this.device.queue.writeBuffer(this.bridgeParamsBuf, 0, bridgeBuf);
     const group = this.device.createBindGroup({

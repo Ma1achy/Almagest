@@ -103,6 +103,8 @@ fn display_levels() {
       if (key > 0.) { white = max(white*pow(key*u_ae.lit.y/white,u_ae.lit.x),aim[5]*1.01); }
     }
   }
+  let held = u_ae.world_.z > white;
+  white = max(white,u_ae.world_.z);
   aim[6] = white;
   if (wide) {
     aim[6] = visual_level(white/margin,margin);
@@ -116,7 +118,8 @@ fn display_levels() {
     }
   } else if (u_ae.look.y > 0.) { aim[6] = max(white,STARLIGHT); }
   if (u_ae.look.y > 0.) {
-    let mean = lit_log_mean(total,aim[5],white-aim[5]);
+    // source: ESTIMATE, the log mean of a disc of stars under its white, before its light has come
+    let mean = max(lit_log_mean(total,aim[5],white-aim[5]),select(0.,.1,held));
     aim[7] = look_stretch(max(mean,u_ae.look.y*(1.-white/aim[6])));
   }
 }
@@ -255,7 +258,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     return;
   }
   if (lit > 0u) {
-    if (u_ae.world.x > 0.) { aim_world = world_light(); } else { aim_world = vec2f(0); }
+    if (u_ae.world.x > 0.) { aim_world = world_light(); aim_world.y = max(aim_world.y,u_ae.world_.w); } else { aim_world = vec2f(0); }
     read_light();
     for (var i=0u; i<8u; i++) { if (!sound(aim[i])) { aim[i] = auto_exp_state[8u+i]; } auto_exp_state[8u+i] = aim[i]; }
     auto_exp_state[145] = aim_starlit;

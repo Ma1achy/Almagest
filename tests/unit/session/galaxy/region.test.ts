@@ -11,21 +11,21 @@ it('reads a region source and a sibling from one complex without making the gala
   const census = vi.spyOn(clouds, 'drawCensus');
   const stars = vi.spyOn(clusters, 'memberStar');
   const read = (rank: number) => valueOf(starAtAddress({
-    address: '10/273/448/247/0>1/280/0/0/' + rank, seed: 1, moment: 0n, how: NONE,
+    address: '10/273/448/247/0>1/9/0/0/' + rank, seed: 1, moment: 0n, how: NONE,
   }));
   try {
-    // source: seed 1 at tick zero, original full stellar census.
-    expect(read(2147483693)).toStrictEqual({
+    // source: seed 1 at tick zero, stellar census of the measured gas.
+    expect(read(2147483650)).toStrictEqual({
       unitPc: 9142.227597343579,
       star: {
-        seed: 2093204290564551, in: [1, 280, 0, 0, 2147483693],
-        at: [-0.543218920168353, -0.9607924677645513, -0.00925300260107533],
-        atPc: [-4966.231003362296, -8783.783414116922, -84.5930557378428],
-        massSun: 117.47394026112484, age: 0.001123994956715233, light: 58192.130514043616, metals: 0.031694495129334754,
+        seed: 8521093470972447, in: [1, 9, 0, 0, 2147483650],
+        at: [-0.06279803079595364, 1.6215265344354057, -0.024963528760764762],
+        atPc: [-574.1138902015994, 14824.36463294026, -228.22226156374379],
+        massSun: 11.852152072663118, age: 0.015813369245194622, light: 704.8476519206943, metals: -0.032048998960307884,
       },
     });
     expect(stars).not.toHaveBeenCalled();
-    expect(read(3221306736).star.in[4]).toBe(3221306736);
+    expect(read(3221226472).star.in[4]).toBe(3221226472);
     expect(stars.mock.calls.length).toBeGreaterThan(0);
     expect(stars.mock.calls.length).toBeLessThanOrEqual(256);
     expect(census).toHaveBeenCalledOnce();

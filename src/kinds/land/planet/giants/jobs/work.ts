@@ -2,6 +2,7 @@ import { type FileFault } from '../../../../../core/loading/held-file';
 import { succeeded, type Result } from '../../../../../core/result';
 import { work } from '../../../../../engine/run/jobs/index';
 import type { Plan, Reason, Jobs } from '../../../../../engine/run/jobs/queue';
+import type { KindName } from '../kinds';
 import { levels, pieceLevels, unpack, unpackPiece, type PieceHead } from '../pack';
 
 export interface MapJob { file: ArrayBuffer; radiusKm: number; steep: number }
@@ -24,6 +25,7 @@ export async function layPiece(file: ArrayBuffer): Promise<Result<PieceWork, Fil
 }
 
 export interface NamedMap extends MapJob { name: string }
+export interface ColumnLight { name: KindName; channels: readonly (readonly number[])[] }
 export interface NamedPiece { file: ArrayBuffer; name: string }
 const move = (j: NamedPiece) => [j.file];
 
@@ -31,6 +33,7 @@ const move = (j: NamedPiece) => [j.file];
 export const giantPlan = { id: 'giants', jobs: {
   map: { estimateMs: 1100, keep: 'giant-map-1', key: (j: NamedMap) => JSON.stringify([j.name, j.radiusKm, j.steep]), move },
   piece: { estimateMs: 1100, keep: 'giant-piece-1', key: (j: NamedPiece) => j.name, move },
+  light: { estimateMs: 400, keep: 'giant-light-1', key: (j: ColumnLight) => JSON.stringify([j.name, j.channels]) },
 } } satisfies Plan;
 
 export function mapLaid(j: NamedMap, reason: Reason, jobs?: Jobs, signal?: AbortSignal): Promise<Result<MapWork, FileFault>> {

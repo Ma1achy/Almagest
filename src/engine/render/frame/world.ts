@@ -8,7 +8,6 @@ import { ask, choose, make } from '../level/choice';
 import type { FrameReading, Limits, View, World } from '../level/world';
 import type { BareEnds } from '../debug-picture/draws';
 import type { FlatScene } from '../debug-picture/scene';
-import type { Hosts } from './hosts';
 
 const rowBytes = (scene: FlatScene) => scene.soil.allocatedBytes + scene.groups.reduce((n, group) => n + group.allocatedBytes, 0);
 
@@ -38,21 +37,4 @@ export function makeFrame(world: World, view: View, limits: Limits, scene: FlatS
   reading.allocatedRowBytes = rowBytes(scene) - before;
   for (const rows of scene.groups) { reading.bytes += rows.bytes; bareEnds.push(rows.count); }
   return reading;
-}
-
-export function showFrame<F>(hosts: Pick<Hosts<F>, 'prepare' | 'draw' | 'readings'>, frame: F, reading?: FrameReading) {
-  const begin = profileMs();
-  hosts.prepare(frame);
-  const placed = profileMs();
-  const drawn = hosts.draw(frame);
-  const submitted = profileMs();
-  if (reading) {
-    reading.drawn = drawn;
-    reading.hostBytes = 0;
-    for (const host of hosts.readings) reading.hostBytes += host.bytes;
-    reading.ms.place = placed - begin;
-    reading.ms.draw = submitted - placed;
-    reading.ms.count = profileMs() - submitted;
-  }
-  return drawn;
 }

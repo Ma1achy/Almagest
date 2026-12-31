@@ -21,39 +21,74 @@ export function finest(L: Land): number { const c = L.cam, W = L.W ?? 1600, H = 
 
 // source: 32 MiB mobile ledger / three / eight workers, split between two neighbourhoods of 32 by 32 doubles.
 export const BLOCK = 32, KEPT = 64;
+// source: a page of 64 texels and the ground read round it lie over at most four blocks each way, at each level of width
+const ACROSS = 4;
+interface Block { readonly nodes: Float64Array; k: number; at: number; a: number; b: number }
 class Broad {
-  private readonly blocks = new BoundedMap<string, Float64Array>(KEPT); private last = ''; private at: Float64Array | null = null;
+  private readonly levels: (Block | undefined)[][] = [];
+  private readonly kept: Block[] = [];
+  private next = 0;
+  private readonly widths: number[] = [];
   readonly L: Land; readonly c0: number;
   constructor(L: Land, c0: number) { this.L = L; this.c0 = c0; }
-  node(k: number, i: number, j: number): number {
-    const a = Math.floor(i / BLOCK), b = Math.floor(j / BLOCK), key = `${k} ${a} ${b}`;
-    if (key !== this.last) {
-      this.at = this.blocks.getOrMake(key, () => new Float64Array(BLOCK * BLOCK).fill(NaN));
-      this.last = key;
-    }
-    const o = (j - b * BLOCK) * BLOCK + i - a * BLOCK, had = this.at![o]!; if (had === had) return had;
-    const c = this.c0 * 2 ** k; return this.at![o] = this.L.base(i * c, j * c, c);
+  widthM(k: number): number { return this.widths[k] ??= this.c0 * 2 ** k; }
+  private block(k: number, a: number, b: number): Float64Array {
+    const at = (a & ACROSS - 1) + ACROSS * (b & ACROSS - 1), had = this.levels[k]?.[at];
+    return had && had.a === a && had.b === b ? had.nodes : this.fresh(k, at, a, b, had);
   }
-  read(k: number, x: number, y: number): number { const c = this.c0 * 2 ** k, u = x / c, v = y / c, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = this.node(k, i, j), q = this.node(k, i, j + 1); return mix(p + (this.node(k, i + 1, j) - p) * a, q + (this.node(k, i + 1, j + 1) - q) * a, b); }
+  private fresh(k: number, at: number, a: number, b: number, had?: Block): Float64Array {
+    let block = had;
+    if (!block && this.kept.length < KEPT) this.kept.push(block = { nodes: new Float64Array(BLOCK * BLOCK), k, at, a, b });
+    if (!block) {
+      block = this.kept[this.next]!;
+      this.next = (this.next + 1) % KEPT;
+      this.levels[block.k]![block.at] = undefined;
+    }
+    Object.assign(block, { k, at, a, b });
+    (this.levels[k] ??= [])[at] = block;
+    return block.nodes.fill(NaN);
+  }
+  private make(nodes: Float64Array, o: number, k: number, i: number, j: number): number {
+    const c = this.widthM(k); return nodes[o] = this.L.base(i * c, j * c, c);
+  }
+  node(k: number, i: number, j: number): number {
+    const a = Math.floor(i / BLOCK), b = Math.floor(j / BLOCK), nodes = this.block(k, a, b), o = (j - b * BLOCK) * BLOCK + i - a * BLOCK, had = nodes[o]!;
+    return had === had ? had : this.make(nodes, o, k, i, j);
+  }
+  read(k: number, x: number, y: number): number {
+    const c = this.widthM(k), u = x / c, v = y / c, i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j;
+    const a = Math.floor(i / BLOCK), b = Math.floor(j / BLOCK), m = i - a * BLOCK, n = j - b * BLOCK;
+    let p: number, q: number, r: number, w: number;
+    if (m < BLOCK - 1 && n < BLOCK - 1) {
+      const nodes = this.block(k, a, b), o = n * BLOCK + m;
+      p = nodes[o]!; r = nodes[o + 1]!; q = nodes[o + BLOCK]!; w = nodes[o + BLOCK + 1]!;
+      if (p !== p) p = this.make(nodes, o, k, i, j);
+      if (r !== r) r = this.make(nodes, o + 1, k, i + 1, j);
+      if (q !== q) q = this.make(nodes, o + BLOCK, k, i, j + 1);
+      if (w !== w) w = this.make(nodes, o + BLOCK + 1, k, i + 1, j + 1);
+    } else { p = this.node(k, i, j); q = this.node(k, i, j + 1); r = this.node(k, i + 1, j); w = this.node(k, i + 1, j + 1); }
+    return mix(p + (r - p) * s, q + (w - q) * s, t);
+  }
   smooth(k: number, x: number, y: number): { h: number; x: number; y: number } {
-    const c = this.c0 * 2 ** k, u = x / c, v = y / c, i = Math.floor(u + 0.5), j = Math.floor(v + 0.5), a = u - i, b = v - j, A = [0.5 * (0.5 - a) ** 2, 0.75 - a * a, 0.5 * (0.5 + a) ** 2], B = [0.5 * (0.5 - b) ** 2, 0.75 - b * b, 0.5 * (0.5 + b) ** 2], D = [a - 0.5, -2 * a, a + 0.5], E = [b - 0.5, -2 * b, b + 0.5];
+    const c = this.widthM(k), u = x / c, v = y / c, i = Math.floor(u + 0.5), j = Math.floor(v + 0.5), a = u - i, b = v - j, A = [0.5 * (0.5 - a) ** 2, 0.75 - a * a, 0.5 * (0.5 + a) ** 2], B = [0.5 * (0.5 - b) ** 2, 0.75 - b * b, 0.5 * (0.5 + b) ** 2], D = [a - 0.5, -2 * a, a + 0.5], E = [b - 0.5, -2 * b, b + 0.5];
     let h = 0, X = 0, Y = 0; for (let q = 0; q < 3; q++) for (let p = 0; p < 3; p++) { const g = this.node(k, i + p - 1, j + q - 1); h += A[p]! * B[q]! * g; X += D[p]! * B[q]! * g; Y += A[p]! * E[q]! * g; }
     return { h, x: X / c, y: Y / c };
   }
 }
 class Place implements Site {
-  x = 0; y = 0; z = 0; slope = 0; gx = 0; gy = 0; k = 1; fp = 1; at = 0; z0 = 0; cut = 0; solid = false; up = 1; nx = 0; ny = 0; nz = 1; private X = 0; private Y = 0;
+  x = 0; y = 0; z = 0; slope = 0; gx = 0; gy = 0; k = 1; fp = 1; at = 0; z0 = 0; cut = 0; solid = false; up = 1; nx = 0; ny = 0; nz = 1; private X = 0; private Y = 0; private own = 0;
   private readonly hollows = new Map<number, number>(); private readonly rises = new Map<number, number>();
   readonly B: Broad;
   constructor(B: Broad) { this.B = B; }
   level(fp: number): number { return Math.max(0, Math.round(Math.log2(fp / this.B.c0))); }
   set(x: number, y: number, fp: number): void {
-    const q = this.B.smooth(this.level(fp), x, y); this.x = this.X = x; this.y = this.Y = y; this.z = this.at = this.z0 = q.h; this.cut = 0; this.gx = q.x; this.gy = q.y; this.slope = Math.hypot(q.x, q.y); this.k = Math.sqrt(1 + this.slope ** 2);
+    this.own = this.level(fp); const q = this.B.smooth(this.own, x, y); this.x = this.X = x; this.y = this.Y = y; this.z = this.at = this.z0 = q.h; this.cut = 0; this.gx = q.x; this.gy = q.y; this.slope = Math.hypot(q.x, q.y); this.k = Math.sqrt(1 + this.slope ** 2);
     this.up = this.nz = 1 / this.k; this.nx = -this.gx * this.nz; this.ny = -this.gy * this.nz; this.fp = fp; this.solid = false; this.hollows.clear(); this.rises.clear();
   }
-  private broad(x: number, y: number, R: number): number { return this.B.read(Math.max(0, Math.floor(Math.log2(R / this.B.c0)) - 1), x, y); }
-  hollow(R: number): number { let v = this.hollows.get(R); if (v === undefined) { const x = this.X, y = this.Y, d = 0.7 * R, b = (p: number, q: number) => this.broad(p, q, R); v = ((b(x + R, y) + b(x - R, y) + b(x, y + R) + b(x, y - R) + b(x + d, y + d) + b(x - d, y + d) + b(x + d, y - d) + b(x - d, y - d)) / 8 - b(x, y)) / R; this.hollows.set(R, v); } return v; }
-  rise(R: number): number { let v = this.rises.get(R); if (v === undefined) { const z = this.broad(this.X, this.Y, R); v = 0; for (let i = 0; i < 8; i++) { const a = i * 0.7854; v = Math.max(v, (this.broad(this.X + R * Math.cos(a), this.Y + R * Math.sin(a), R) - z) / R); } this.rises.set(R, v); } return v; }
+  // a texel reads no finer ground than its own, however narrow the hollow: finer nodes lie far apart there, each in a block of its own
+  private broadLevel(R: number): number { return Math.max(this.own, Math.floor(Math.log2(R / this.B.c0)) - 1); }
+  hollow(R: number): number { let v = this.hollows.get(R); if (v === undefined) { const { X: x, Y: y, B } = this, d = 0.7 * R, k = this.broadLevel(R), b = (p: number, q: number) => B.read(k, p, q); v = ((b(x + R, y) + b(x - R, y) + b(x, y + R) + b(x, y - R) + b(x + d, y + d) + b(x - d, y + d) + b(x + d, y - d) + b(x - d, y - d)) / 8 - b(x, y)) / R; this.hollows.set(R, v); } return v; }
+  rise(R: number): number { let v = this.rises.get(R); if (v === undefined) { const k = this.broadLevel(R), z = this.B.read(k, this.X, this.Y); v = 0; for (let i = 0; i < 8; i++) { const a = i * 0.7854; v = Math.max(v, (this.B.read(k, this.X + R * Math.cos(a), this.Y + R * Math.sin(a)) - z) / R); } this.rises.set(R, v); } return v; }
 }
 export interface LandPlace extends SiteMaker { land: Land; R: number; lift: number; c0: number; broad: Broad }
 const places = new BoundedMap<string, LandPlace>(2, { onEvict: (_, id) => entryOf(id)?.cache?.clear() });

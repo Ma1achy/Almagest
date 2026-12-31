@@ -1,6 +1,7 @@
 import { clamp } from '../../../../core/math/vec';
 import type { Metres, UnitInterval } from '../../../../core/units';
 import type { RockFaceRecord } from './records';
+import { rockSeed } from './seed';
 import {
   rockBouldersEval,
   rockFacets,
@@ -56,9 +57,6 @@ export interface RockBoulderEval {
 }
 
 const packedCache = new WeakMap<RockFaceRecord, readonly number[]>();
-
-// source: binary32 stores all 24-bit nonnegative integers exactly
-export const rockSeed = (seed: number) => seed & 0xffffff;
 
 export function packRockSolidRecord(record: RockFaceRecord): readonly number[] {
   const cached = packedCache.get(record);

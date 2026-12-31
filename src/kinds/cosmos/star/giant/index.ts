@@ -2,6 +2,7 @@ import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import { broken } from '../../../../core/result';
 // source: cloud/stars-look-3
 import { Table } from '../../../../core/memory/table';
+import rayStepWgsl from '../../../../core/math/integration/ray-step.wgsl?raw';
 import giantWgsl from './index.wgsl?raw';
 import rayWgsl from './ray.wgsl?raw';
 import cellsWgsl from '../cells.wgsl?raw';
@@ -30,7 +31,7 @@ export function giantRows(s: Sphere, row: number, view: BodyFrame['view'], bands
     ext: { r: ext[0], g: ext[1], b: ext[2] }, albedo: { r: albedo[0], g: albedo[1], b: albedo[2] }, cool: { r: cool[0], g: cool[1], b: cool[2] } }, out);
   return out;
 }
-export const giantPart: TracePart = { id: 'giant', shares: [latticeWgsl, noiseWgsl, cellsWgsl], module: `${rayWgsl}\n${giantWgsl}`, tables: 1, at: {
+export const giantPart: TracePart = { id: 'giant', shares: [latticeWgsl, noiseWgsl, cellsWgsl, rayStepWgsl], module: `${rayWgsl}\n${giantWgsl}`, tables: 1, at: {
   surface: 'if (b.star > 0.5 && r_px > GIANT_PX && giant_row(0u).w == f32(b.id)) { let g = giant_seen(b, d, m, sin_t, cos_t, pixel); light += through * g.light; if (dist == 0.0 && g.hit > 0.5) { dist = b.dist - b.radius; } through *= g.through; continue; }',
 } };
 export class GiantLayer implements PartLayer {

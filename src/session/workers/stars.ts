@@ -35,13 +35,13 @@ export async function crewStar(jobs: Jobs, question: StarQuestion): Promise<Answ
     const draw = point.draw = made.value;
     if (star[0]) {
       const root = await attemptAsync(() => jobs.request<Answer<StellarRoot>>(catalogueJobs, 'stellarRoot',
-        { question, draw } satisfies RootAsk, 'chosen'), unavailable);
+        { question, draw } satisfies RootAsk, 'screen'), unavailable);
       if (!root.ok) return root;
       if (!root.value.ok) return root.value;
       point.root = root.value.value;
     }
   }
-  const read = await attemptAsync(() => jobs.request<Answer<StarReading>>(catalogueJobs, 'star', point, 'chosen'), unavailable);
+  const read = await attemptAsync(() => jobs.request<Answer<StarReading>>(catalogueJobs, 'star', point, 'screen'), unavailable);
   if (!read.ok) return read;
   const reply = read.value;
   if (reply.ok) rememberStar({ key: questionKey(question), reading: reply.value }, jobs);
@@ -54,7 +54,7 @@ export async function crewDraw(jobs: Jobs, question: DrawQuestion, source?: Draw
     { address: question.galaxy, etaMpc: visit.etaMpc }, false) : undefined;
   if (made && !made.ok) return made;
   const input: TreeAsk = { question, draw: made?.value };
-  const read = await attemptAsync(() => jobs.request<Answer<PreparedStars>>(catalogueJobs, 'stellarDraw', input, 'chosen'),
+  const read = await attemptAsync(() => jobs.request<Answer<PreparedStars>>(catalogueJobs, 'stellarDraw', input, 'screen'),
     cause => ({ kind: 'not-loaded', face: 'star-tree', why: String(cause) } as const));
   return read.ok ? read.value : read;
 }

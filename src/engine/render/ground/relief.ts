@@ -10,6 +10,9 @@ const FIELDS_AT = COVER_AT + TEXELS_PER_PAGE;
 export const FIELD_SIDE = CELLS / 2 + 1;
 // source: WGSL 14.4.1, a structure that holds a vec4f is a whole number of 16 bytes long
 export const RELIEF_WORDS = 4 * Math.ceil((FIELDS_AT + FIELD_SIDE ** 2) / 4);
+// source: OURS, a word left over by the rounding, how far the heights lie above the first corner of the page that draws them
+const RAISED_AT = RELIEF_WORDS - 1;
+export const raisedM = (relief: Float32Array) => relief[RAISED_AT]!;
 export const heightsOf = (relief: Float32Array) => relief.subarray(BOUNDS_WORDS, COVER_AT);
 export const fieldsOf = (relief: Float32Array) => new Uint32Array(relief.buffer, relief.byteOffset + 4 * FIELDS_AT, FIELD_SIDE ** 2);
 // source: eight shares of four bits in one word, fifteen parts in all
@@ -42,7 +45,7 @@ export function packFields(relief: Float32Array, x: number, y: number, { slopeVa
 export const FIELDS_PRESENT = 0x80000000;
 export function soilsPresent(relief: Float32Array): number {
   let present = 0;
-  for (let k = FIELDS_AT; k < RELIEF_WORDS && !present; k++) if (relief[k] !== 0) present = FIELDS_PRESENT;
+  for (let k = FIELDS_AT; k < FIELDS_AT + FIELD_SIDE ** 2 && !present; k++) if (relief[k] !== 0) present = FIELDS_PRESENT;
   for (const word of coverOf(relief)) for (let i = 0; i < 8; i++) if (word >>> SHARE_BITS * i & PARTS) present |= 1 << i;
   return present >>> 0;
 }
@@ -90,8 +93,9 @@ export function pageRelief(page: Pick<Page, 'height'>, side: number, texelM: num
   return result;
 }
 
-// source: Clark 1976, the detail of a page seen through the window of one some levels below it, until that one has its own
-export function windowRelief(above: Float32Array, levels: number, { i, j }: { readonly i: number; readonly j: number }, side: number, texelM: number) {
+// source: Clark 1976, the detail of a page seen through the window of one some levels below it, until that one has its own;
+// cornersM are the corners of that one over the middle height of the page above
+export function windowRelief(above: Float32Array, levels: number, { i, j }: { readonly i: number; readonly j: number }, side: number, texelM: number, cornersM: ArrayLike<number>) {
   const heights = heightsOf(above), soils = coverOf(above), wide = 2 ** levels;
   const height = new Float32Array(2 * TEXELS_PER_PAGE), cover = new Uint32Array(TEXELS_PER_PAGE);
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
@@ -102,10 +106,49 @@ export function windowRelief(above: Float32Array, levels: number, { i, j }: { re
   }
   const window = pageRelief({ height }, side, texelM);
   coverOf(window).set(cover);
+  let lowM = Infinity, highM = -Infinity;
+  for (let n = 0; n < cornersM.length; n++) {
+    const at = (Math.floor(n / (side + 1)) * CELLS / side + 1) * STORE + n % (side + 1) * CELLS / side + 1, overM = height[2 * at]! - cornersM[n]!;
+    if (!n) window[RAISED_AT] = overM;
+    lowM = Math.min(lowM, overM);
+    highM = Math.max(highM, overM);
+  }
+  // source: between corners the two planes part by no more than at the corners
+  for (let at = 0; at < BOUNDS_WORDS; at += 4) {
+    window[at]! += lowM;
+    window[at + 1]! += highM;
+  }
   const from = fieldsOf(above), to = fieldsOf(window);
   for (let y = 0; y < FIELD_SIDE; y++) for (let x = 0; x < FIELD_SIDE; x++)
     to[y * FIELD_SIDE + x] = from[Math.round((j % wide * CELLS / 2 + y) / wide) * FIELD_SIDE + Math.round((i % wide * CELLS / 2 + x) / wide)]!;
   return window;
+}
+
+/** The middle that the heights of a sheet are over, above the first corner of its page. */
+export const overCornerM = (relief: Float32Array) => relief[RAISED_AT]! - relief[BOUNDS_WORDS + STORE + 1]!;
+/** How far two sheets over the same corners lie apart at most: every texel is read, since a page and the one above agree at each texel that both have. */
+export function reliefApartM(a: Float32Array, b: Float32Array) {
+  const over = overCornerM(b) - overCornerM(a);
+  let most = 0;
+  for (let y = 0; y <= CELLS; y++) for (let x = 0; x <= CELLS; x++) {
+    const at = BOUNDS_WORDS + (y + 1) * STORE + x + 1;
+    most = Math.max(most, Math.abs(b[at]! - a[at]! + over));
+  }
+  return most;
+}
+
+// source: heights, their bounds and their lift are linear in the share; soils are fifteen parts of eight, mixed part by part
+export function mixRelief(a: Float32Array, b: Float32Array, share: number) {
+  const mixed = b.slice();
+  for (let k = 0; k < COVER_AT; k++) mixed[k] = a[k]! + (b[k]! - a[k]!) * share;
+  mixed[RAISED_AT] = a[RAISED_AT]! + (b[RAISED_AT]! - a[RAISED_AT]!) * share;
+  const from = coverOf(a), to = coverOf(mixed), parts = new Float64Array(8);
+  for (let k = 0; k < to.length; k++) {
+    if (from[k] === to[k] || !from[k]) continue;
+    for (let i = 0; i < 8; i++) parts[i] = (1 - share) * (from[k]! >>> SHARE_BITS * i & PARTS) + share * (to[k]! >>> SHARE_BITS * i & PARTS);
+    to[k] = packCoverShares(parts);
+  }
+  return mixed;
 }
 
 export function reliefBounds(pages: readonly { page: Pick<GroundSamples, 'tile' | 'relief'> }[]) {

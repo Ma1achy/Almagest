@@ -39,18 +39,18 @@ it('asks for those texels on every world with ground, and says how many pages in
   const ground = new FlatGround(land, radiusM, () => {}, {
     stop() {},
     ask(job, done) {
+      // as if the texels never came
       if (job.relief) fine++;
-      // corners alone, as if the texels never came
-      done(groundJobs.patch.run({ ...job, side: SIDE, relief: undefined }).page, 0);
+      else done(groundJobs.patch.run({ ...job, side: SIDE }).page, 0);
     },
   });
   const out = new FlatScene();
-  for (let frame = 0; frame < 6 && !ground.sheets; frame++) {
+  for (let frame = 0; frame < 6; frame++) {
     out.clear();
     ground.draw(out, 0, { eye: [3 * radiusM / 1000, 0, 0], axes: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], widthPx: 120, heightPx: 90, focalPx: 100 });
     ground.end();
   }
   expect(fine).toBeGreaterThan(0);
-  expect(ground.sheets).toBeGreaterThan(0);
+  expect(ground.late).toBeGreaterThan(0);
   ground.close();
 });

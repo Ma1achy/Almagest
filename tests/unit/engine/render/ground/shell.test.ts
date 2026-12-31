@@ -50,6 +50,8 @@ function build() {
   const view = { eye: scale(eye, 1e-3), axes: [right, down, back] as [Vec3, Vec3, Vec3], focalPx: focal, widthPx: W, heightPx: H };
   let patches = ground.select(view, false, 0);
   const scene = new FlatScene(), frame = universeFrame();
+  // pages that have just come still pass over from the ground above them, so all must stand for two looks
+  let stood = false;
   for (let k = 0; k < 40; k++) {
     scene.clear();
     ground.askRoots(1);
@@ -58,7 +60,8 @@ function build() {
     const more = ground.select(view, false, k * 100);
     const done = more.length === patches.length && more.length > 6 && more.every(patch => patch.slot >= 0);
     patches = more;
-    if (done) break;
+    if (done && stood) break;
+    stood = done;
   }
   scene.clear();
   scene.space(frame);

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { OLD, room, seats } from '../../../../../../src/kinds/life/microscopic/cell';
 import { runNative, runReference } from '../../../../helpers/native';
+import rayStep from '../../../../../../src/core/math/integration/ray-step.wgsl?raw';
 import z from '../../../../../../src/kinds/life/microscopic/tissues/geometry.wgsl?raw';
 import cell from '../../../../../../src/kinds/life/microscopic/cell.wgsl?raw';
 import gold from './index.json';
@@ -13,7 +14,8 @@ it('seats the same crowd and its rays meet the same bodies', () => {
   const { people, balls, grid, shape } = seats(130, 1);
   const crowd = Float32Array.from([...OLD.eye, 0, ...shape]);
   const directions = Float64Array.from(gold.rays.flatMap(([x, y, z]) => [x!, y!, z!, 0.048]));
-  const shader = `${z}
+  const shader = `${rayStep}
+${z}
     ${cell.slice(0, cell.indexOf('const DARK')).replace(/^@group\(0\) @binding\([045]\).*$/gm, '')}
     var<private> crowd: Crowd;
     @group(0) @binding(0) var<storage, read> room: array<vec4f>;

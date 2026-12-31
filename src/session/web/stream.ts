@@ -1,9 +1,15 @@
 import { cameraFocalPx, type CameraState } from '../../engine/render/camera/flight/state';
 import { type FlightFrames } from '../../core/physics/frames/flight';
+import { scale } from '../../core/math/vec';
 import { convert, universeFrame, type FramePosition } from '../../core/physics/frames/coordinates';
 import { defaultCosmology } from '../../core/physics/cosmology';
 import type { FlatSpace } from '../../engine/render/debug-picture/scene';
+import { ERROR_PX as QUEUE_ERROR_PX } from '../../engine/run/level/choose';
 import { workCancelled, type Jobs } from '../../engine/run/jobs/queue';
+import { solarLuminosityW } from '../../core/physics/constants';
+import { irradianceWm2 } from '../../core/physics/light/stellar';
+import { mpcToMetres } from '../../engine/simulate/web/entries';
+import { behindSolid, DARK, pictureErrorPx, shareOfWhite, type PictureNow } from '../../engine/run/level/picture-error';
 import { Setbacks } from '../../engine/run/jobs/setbacks';
 import type { TileBounds } from '../../engine/simulate/web/entries';
 import { WebTree } from '../../engine/render/web/tree';
@@ -57,6 +63,7 @@ export interface Look {
   ahead?: readonly FramePosition[];
   nowS?: number;
   seen?: { camera: CameraState; frames: FlightFrames };
+  now?: PictureNow;
 }
 interface HeldTile extends LatticeCell { galaxies: number; eta: number; bounds?: TileBounds }
 interface Rated { readonly tile: Wanted; readonly wide: number; readonly errorMpc: number; readonly box: Box; errorPx: number; seen: boolean; here: boolean; late: boolean }
@@ -147,7 +154,7 @@ export class EndlessWeb {
     return level;
   }
 
-  look(eye: FramePosition, { about, ahead = [], nowS, seen, epoch = TODAY }: Look = {}) {
+  look(eye: FramePosition, { about, ahead = [], nowS, seen, epoch = TODAY, now = DARK }: Look = {}) {
     const nearest = [eye, ...about ? [about] : []], places = [...nearest, ...ahead].map(p => this.mpc(p));
     const at = places[0]!;
     if (nowS !== undefined) {
@@ -179,12 +186,12 @@ export class EndlessWeb {
       this.rated = new Map([...this.rated.values()].map(({ tile }) => [tile.name, ratedOf(tile, this.tree.originCell)]));
       this.space.cell = [...this.tree.originCell];
     }
-    this.rate(places.slice(0, nearest.length), seen);
+    this.rate(places.slice(0, nearest.length), seen, now);
     this.take();
     this.ask();
   }
 
-  private rate(looked: readonly Vec3[], seen: Look['seen']) {
+  private rate(looked: readonly Vec3[], seen: Look['seen'], now: PictureNow) {
     const frustum = seen && webFrustum(seen.camera, seen.frames, this.space, this.tree.originCell), focalPx = seen ? cameraFocalPx(seen.camera) : 1;
     const solidAngle = seen ? seen.camera.width * seen.camera.height / focalPx ** 2 : Infinity;
     const finest = this.finestForSpeed();
@@ -199,16 +206,29 @@ export class EndlessWeb {
       const tooFineForSpeed = tile.level > finest;
       const expected = this.finer[tile.level]! * wide * Math.min(wide ** 2, solidAngle * (awayMpc(tile, looked[0]!, bounds) + wide / 2) ** 2);
       one.seen = !tooFineForSpeed && (one.here || expected > LEAST_EXPECTED && (!frustum || classifyFrustum(box, frustum) > 0));
-      one.errorPx = tooFineForSpeed ? 0 : one.errorMpc * focalPx / Math.max(NEAREST_MPC, away);
-      one.late = !tooFineForSpeed && (one.here || one.seen && one.errorPx > ERROR_PX);
+      const nearestMpc = Math.max(NEAREST_MPC, away), share = this.share(one, looked[0]!, nearestMpc, focalPx, now);
+      one.errorPx = tooFineForSpeed ? 0 : pictureErrorPx(one.errorMpc * focalPx / nearestMpc, share);
+      one.late = !tooFineForSpeed && (one.here && share === 1 || one.seen && one.errorPx > ERROR_PX);
       turned ||= one.late !== late && this.asked.has(tile.name);
     }
     if (turned) this.turned();
   }
 
+  // the galaxies of a tile are points: the light of the mean one, on one pixel
+  private share({ tile, wide, box }: Rated, eye: Vec3, awayMpc: number, focalPx: number, now: PictureNow) {
+    if (now === DARK) return 1;
+    const origin = this.tree.originCell, to = [box.midX + origin[0] - eye[0], box.midY + origin[1] - eye[1], box.midZ + origin[2] - eye[2]] as Vec3;
+    const middleMpc = Math.hypot(...to), cornerMpc = Math.sqrt(3) * wide / 2;
+    if (middleMpc > cornerMpc && behindSolid(scale(to, 1 / middleMpc), Math.asin(cornerMpc / middleMpc), now)) return 0;
+    const { lightSun, number } = stoodFor(tile.level - 1), meanSun = number ? lightSun / number : 0;
+    return shareOfWhite(irradianceWm2(meanSun * solarLuminosityW, mpcToMetres(awayMpc)) * focalPx ** 2, now);
+  }
+
   private urgency(name: string) {
     const one = this.rated.get(name);
-    return one?.seen ? MOST_URGENT * one.errorPx / (MOST_URGENT + one.errorPx) : 0;
+    if (!one?.seen) return 0;
+    const px = one.errorPx * QUEUE_ERROR_PX / ERROR_PX;
+    return MOST_URGENT * px / (MOST_URGENT + px);
   }
 
   private mpc(place: FramePosition): Vec3 {

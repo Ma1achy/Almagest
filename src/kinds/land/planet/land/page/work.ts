@@ -59,7 +59,7 @@ export const groundJobs = {
   preview: { ...planetPlan.jobs.preview, run: pageOf, steps: pageSteps },
   page: { ...page, run: pageOf, steps: pageSteps },
   patch: { ...patch, run: pageOf, steps: pageSteps },
-  relief: { ...relief, run: pageOf, steps: pageSteps },
+  relief: { ...relief, run: pageOf },
   deep: { ...deep, run: pageOf, steps: pageSteps },
   held: { ...held, run: () => ownerBytes({ sites: heldPlaces(), region: heldRegion(), maps: heldGlobes(), worlds: heldWorlds() }) },
 };

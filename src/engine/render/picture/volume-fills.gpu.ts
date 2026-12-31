@@ -8,7 +8,7 @@ import { FILL_STEPS_PER_FRAME, UNIFORM_ALIGN_BYTES } from './work-bounds';
 export interface PartFill extends VolumeFill { readonly hookId: number }
 
 const UNIFORM_BYTES = 16;
-interface Filled { readonly work: string; readonly revision: number; readonly at: string; readonly store: GPUBuffer; step: number }
+interface Filled { readonly work: string; readonly revision: number; readonly at: string; readonly store: GPUBuffer; step: number; whole?: boolean }
 
 export class VolumeFills {
   finished = 0;
@@ -21,6 +21,8 @@ export class VolumeFills {
   private bindings?: GPUBindGroupLayout;
 
   constructor(private readonly device: GPUDevice, private readonly fills: readonly PartFill[], private readonly wake: () => void) {}
+
+  done(colour: string): boolean { return !!this.filled.get(colour)?.whole; }
 
   get bytes(): number { return (this.uniform?.size ?? 0) + (this.work?.size ?? 0); }
 
@@ -92,7 +94,10 @@ export class VolumeFills {
       going.step++;
       if (going.step === fill.bandsFrom) this.inWork = going.work;
     }
-    if (going.step === fill.steps.length) this.finished++;
+    if (going.step === fill.steps.length) {
+      this.finished++;
+      going.whole = true;
+    }
     this.wake();
   }
 

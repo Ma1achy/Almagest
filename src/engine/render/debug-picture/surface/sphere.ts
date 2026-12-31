@@ -1,4 +1,4 @@
-import { datumRadiusM, type Datum } from '../../../../makers/land/planet-sites/land/ground/datum';
+import { datumRadiusM, type Datum } from '../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { direction } from '../../../../core/math/geometry/cube';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { FlatScene } from '../scene';

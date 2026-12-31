@@ -1,3 +1,5 @@
+// #import ../../../../../core/math/integration/ray-step.wgsl
+// #import ../../../../../core/math/integration/ray-work.wgsl
 // #import ../../tree/walk.wgsl
 // #import ./record.wgsl
 // #import ./profile.wgsl
@@ -9,16 +11,13 @@
 // #import ../../nebulae/shaders/ray.wgsl
 
 const GAL_RAYS: u32 = 8u;
-const GAL_LONG_PLAIN: f32 = 320.0;
-const GAL_SHORT_PLAIN: f32 = 2048.0;
-const GAL_DOUBLE_IN: f32 = 6.0;
-const GAL_ROUNDS: u32 = 4096u;
 const GAL_LEAST_FOOT: f32 = 1e-7;
 const GAL_THIN: f32 = 1e-4;
-const GAL_DARK: f32 = 7.0;
+// source: OURS, the depth past which less than a 256th of any light comes through
+const GAL_DARK: f32 = 5.545177;
 const GAL_LONG_UP: f32 = 0.35;
 const GAL_STEP_ACROSS: f32 = 0.35;
-const GAL_READ_SHARE: f32 = 0.004;
+const GAL_READ_SHARE: f32 = 0.002;
 const GAL_MOST_READS: f32 = 256.0;
 const GAL_STAR_STEPS: f32 = 2.0;
 
@@ -143,11 +142,6 @@ fn galDraw(slot: u32) -> f32 {
   return next;
 }
 
-// source: steps double every few once a ray has had its share, so that any ray ends within a known count.
-fn galHurry(taken: u32, plain: f32) -> f32 {
-  return exp2(max(0.0, f32(taken) - plain) / GAL_DOUBLE_IN);
-}
-
 // source: e0d9805e3 stars.wgsl local_level, the grid that grows away from the middle of a galaxy, as its content does.
 fn galLevel(base: u32, p: vec3f) -> f32 {
   let least = galHead(base, GALAXY_HEAD_MAP_EXTENTS).x / 2048.0;
@@ -171,7 +165,7 @@ fn galLongStep(ray: GalRay) -> f32 {
   let p = ray.o + ray.d * ray.at;
   let along = GAL_STAR_STEPS * 1.4 * max(ray.pixel * ray.at, galLevel(ray.base, p));
   let up = GAL_LONG_UP * max(0.25 * galHead(ray.base, GALAXY_HEAD_STELLAR_DISC).x, 0.5 * abs(p.z)) / max(abs(ray.d.z), 1e-6);
-  return max(min(along, up), ray.pixel * ray.at) * galHurry(ray.long, GAL_LONG_PLAIN);
+  return max(min(along, up), ray.pixel * ray.at) * ray_hurry();
 }
 
 // source: e0d9805e3 dust-reads.wgsl with its candidate share .03 and most reads 64: light varies slowly along a ray and dust fast, so each read may change the picture by at most that share, or stand a pixel from the last. A step that turns out to hold more is taken again, shorter.
@@ -181,9 +175,8 @@ fn galReads(ray: GalRay, step: f32, rate: f32) -> f32 {
   return exp2(round(log2(clamp(min(shows / GAL_READ_SHARE, step / max(ray.pixel * ray.at, 1e-9)), 1.0, GAL_MOST_READS))));
 }
 
-fn galShortStep(ray: GalRay) -> f32 {
-  let step = galPlainStep(ray);
-  return step / galReads(ray, step, ray.rate) * galHurry(ray.short, GAL_SHORT_PLAIN / gal_share);
+fn galShortStep(ray: GalRay, step: f32, rate: f32) -> f32 {
+  return step / galReads(ray, step, rate) * ray_hurry();
 }
 
 // source: OURS, a first step of a drawn length, so that the rays of one row do not all step at the same distances and draw a line.
@@ -210,14 +203,14 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
   let dig = volume_store[gal_rays[slot].colour + GALAXY_COLOUR_DIG].xyz;
   let least = min(extinction.x, min(extinction.y, extinction.z));
   let to = min(stop, gal_rays[slot].stop);
-  for (var n = 0u; n < GAL_ROUNDS; n++) {
+  loop {
     if (gal_rays[slot].at >= to || (!gal_rays[slot].measures && least * gal_rays[slot].depth > GAL_DARK)) { break; }
+    if (ray_cut) { break; }
     if (gal_rays[slot].at >= gal_rays[slot].leaveAt) { galEnter(slot); }
     let long = galLongStep(gal_rays[slot]) * galFirst(gal_rays[slot].long, gal_rays[slot].jitter);
     let start = gal_rays[slot].at;
     if (!last && to - start < 0.5 * long) { break; }
-    var end = min(min(start + long, gal_rays[slot].leaveAt), to);
-    if (n + 1u == GAL_ROUNDS) { end = to; }
+    let end = min(min(start + ray_step(start, long, 0.0), gal_rays[slot].leaveAt), to);
     gal_rays[slot].long += 1u;
     part.samples += 1u;
 
@@ -234,14 +227,16 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
     let haze = galHaloColumn(base, o + d * start, o + d * end, whole, jitter) / whole;
     let gassy = gal_rays[slot].dustMost * extinction.w * (gal_rays[slot].leaveAt - start) > GAL_THIN || gal_rays[slot].youngMost > 0.0;
     if (!gassy) { gal_rays[slot].empty += 1u; }
-    for (var m = 0u; m < GAL_ROUNDS; m++) {
+    loop {
       let begin = gal_rays[slot].at;
-      if (begin >= end) { break; }
+      if (begin >= end || !ray_may_step()) { break; }
       var upTo = end;
+      var plain = 0.0;
       if (gassy) {
         if (gal_rays[slot].sheetAt != begin) { gal_rays[slot].sheet = galSheetD(base, o + d * begin, foot); }
-        let short = galShortStep(gal_rays[slot]) * galFirst(gal_rays[slot].short, galDraw(slot));
-        if (begin + 1.35 * short < end && m + 1u < GAL_ROUNDS) { upTo = begin + short; }
+        plain = galPlainStep(gal_rays[slot]);
+        let short = galShortStep(gal_rays[slot], plain, gal_rays[slot].rate) * galFirst(gal_rays[slot].short, galDraw(slot));
+        if (begin + 1.35 * short < end) { upTo = begin + ray_step(begin, short, 0.0); }
       }
       if (gal_rays[slot].cloudNext < gal_rays[slot].cloudCount) { upTo = min(upTo, max(begin, gal_rays[slot].clouds[gal_rays[slot].cloudNext].at)); }
       if (upTo <= begin) {
@@ -254,34 +249,28 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
       var depth = haze * stepLen;
       var glow = stars * stepLen;
       var sampled = mix(a, b, jitter);
-      var strand = 1.0;
-      var deep = 0.0;
+      var strand = vec2f(1.0, 0.0);
       if (gassy) {
         let stepFoot = max(begin * gal_rays[slot].pixel, GAL_LEAST_FOOT);
         let sheetB = galSheetD(base, b, stepFoot);
         let column = galGasColumn(base, a, b, gal_rays[slot].sheet, sheetB, stepLen, stepFoot, galDraw(slot));
-        if (galReads(gal_rays[slot], stepLen, column.plain / stepLen) > 2.0 && m + 2u < GAL_ROUNDS) {
-          gal_rays[slot].rate = column.plain / stepLen;
-          gal_rays[slot].short += 1u;
-          part.samples += 1u;
-          continue;
-        }
+        gal_rays[slot].rate = column.plain / stepLen;
+        gal_rays[slot].short += 1u;
+        part.samples += 1u;
+        // taken again where it holds more than its share, but only if the next one is shorter: in the thickest dust none is
+        if (ray_step(begin, galShortStep(gal_rays[slot], plain, gal_rays[slot].rate), 0.0) < 0.5 * stepLen) { continue; }
         depth += column.dust;
         glow += hii * column.hii + dig * column.dig;
         if (column.dust > haze * stepLen) { sampled = mix(a, b, column.at); }
-        strand = column.strand;
-        deep = column.deep;
+        strand = vec2f(column.strand, column.deep);
         gal_rays[slot].sheet = sheetB;
-        gal_rays[slot].rate = column.plain / stepLen;
         gal_rays[slot].smooth_depth += column.plain;
         gal_rays[slot].sheetAt = upTo;
         gal_rays[slot].leastH = column.leastH;
-        gal_rays[slot].short += 1u;
-        part.samples += 1u;
       }
       if (gal_rays[slot].measures) { gal_rays[slot].bare += glow; }
       if (depth > 1e-7) {
-        glow += galDustLight(base, colour, sampled, d) * galStrandShade(extinction.xyz, strand, deep) * depth;
+        glow += galDustLight(base, colour, sampled, d) * galStrandShade(extinction.xyz, strand.x, strand.y) * depth;
       }
       var held = 0.0;
       var back = begin;

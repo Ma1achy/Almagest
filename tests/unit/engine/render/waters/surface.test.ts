@@ -80,11 +80,11 @@ function shade(words: readonly number[], under: boolean) {
     eyes.set([...v, 3], 4 * i);
   }
   const code = `${resolveWgslModule('engine/render/waters/surface/shade.wgsl', sources)}
-@group(0) @binding(0) var<storage, read> given: array<vec4f, 6>;
+@group(0) @binding(0) var<storage, read> given: array<vec4f, 12>;
 @group(0) @binding(1) var<storage, read> eyes: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> answer: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let w = WaterAt(vec3f(${up.join(', ')}), given[0].w, given[0].xyz, given[1].w, given[1].xyz, given[4].w, given[2].xyz, given[2].w, given[3].xyz, given[3].w, given[4].xyz, given[5].w, given[5].xyz);
+  let w = WaterAt(vec3f(${up.join(', ')}), given[0].w, given[0].xyz, given[1].w, given[1].xyz, given[4].w, given[2].xyz, given[2].w, given[3].xyz, given[3].w, water_loss(given[4], given[9], given[10], given[11]), given[5].w, given[5].xyz);
   let eye = eyes[id.x];
   var seen: WaterSeen;
   if (dot(eye.xyz, w.up) >= 0.0) { seen = water_above(w, eye.xyz); } else { seen = water_under(w, eye.xyz, eye.w); }
@@ -150,6 +150,9 @@ it('is the old sea\'s froth and floe where they cover the water whole', () => {
 it('from below shows the old sea\'s bright circle: sky inside it, the water mirrored whole outside', () => {
   const calm = still.words.map((x, i) => i === 7 ? 1e-6 : i === 11 ? 0 : i === 8 || i === 9 || i === 10 ? 0 : i === 0 ? unit(at)[0]! : i === 1 ? unit(at)[1]! : i === 2 ? unit(at)[2]! : x);
   const ior = calm[19]!, sky = calm.slice(12, 15), deep = calm.slice(20, 23), extinction = calm.slice(16, 19);
+  // The old sea lost light at one rate in each band, so this water does too.
+  const [r, g, b] = extinction as [number, number, number];
+  calm.splice(36, 12, 0, 0, 0, r, r, g, b, g, 0, 0, 0, b);
   const seen = shade(calm, true);
   let worst = 0, mirrored = 0, open_ = 0;
   for (const { light, eye } of seen) {

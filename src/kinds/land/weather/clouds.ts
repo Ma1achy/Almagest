@@ -13,6 +13,7 @@ import type { Particles } from '../../../makers/shared/particles/gives';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { placeKey, touches } from '../../../universe/address/place-key';
 import { hasWorkers, work } from '../../../engine/run/jobs/index';
+import { cloudsOfGiantShow } from '../planet/giants/globe/near';
 import { bricksAhead } from './columns/ahead';
 import { cloudLevels, type Atmosphere, type Volume } from './columns/levels';
 
@@ -103,6 +104,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           }
           const { own, place, sphere } = body;
           if (!own || !place || body.ring || sphere.albedo === undefined) return;
+          if (sphere.planet?.giant && !outlines && !cloudsOfGiantShow(sphere.radiusM, body.distanceM, eye.focalPx)) return;
           const address = placeKey(place);
           let entry = pending.get(address);
           if (!entry) {
@@ -116,8 +118,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
           }
           entry.used = true;
           const { clouds, particles } = entry;
-          for (const reading of [clouds, particles]) if (reading && !reading.ok &&
-              !(reading.error.kind === 'nothing-there' && reading.error.what === 'an atmosphere')) tell(JSON.stringify(reading.error));
+          for (const reading of [clouds, particles]) if (reading && !reading.ok && reading.error.kind !== 'nothing-there') tell(JSON.stringify(reading.error));
           const galaxy = slots.over(body.system) ?? (slots.at(place.galaxy) && place.galaxy);
           if (clouds?.ok && !galaxy) waiting.add('the galaxy round the air of ' + address);
           const atmosphere = clouds?.ok && galaxy ? { address, own, place, galaxy, radiusM: sphere.radiusM, giant: sphere.planet?.giant, clouds: clouds.value } : undefined;

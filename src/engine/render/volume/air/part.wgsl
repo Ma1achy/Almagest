@@ -10,6 +10,7 @@ struct AirPath {
 }
 
 var<private> airPaths: array<AirPath, CUSTOM_VOLS>;
+var<private> airHeldBy: array<AirHeld, CUSTOM_VOLS>;
 var<private> airSteps: u32;
 var<private> airDisplaced: array<vec2f, CUSTOM_VOLS>;
 
@@ -40,6 +41,7 @@ fn airSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, 
   let startM = ends.topNearKm * 1e3;
   let exitM = ends.topFarKm * 1e3;
   if (ends.hitTop == 0u || opaqueM <= startM) { return vec2f(1.0, 0.0); }
+  airHeldBy[slot] = AIR_UNASKED;
   airPaths[slot] = AirPath(o, ray, startM, opaqueM <= exitM, airAlt(o, r) <= airWord(base + AIR_H_TOP_KM), seed);
   return vec2f(startM, min(opaqueM, exitM));
 }
@@ -56,9 +58,11 @@ fn airGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let blocks = bitcast<vec4u>(prim_data[primOff + 3u]);
   let base = blocks.x * 4u;
   let escaped = last && !path.solidDepth && path.localSky;
-  let segment = AirSegment(path.cursorM * 1e-3, toM * 1e-3, escaped, path.solidDepth, 4096u, primOff, path.seed, false);
+  let segment = AirSegment(path.cursorM * 1e-3, toM * 1e-3, escaped, path.solidDepth, 4096u, primOff, path.seed, false, true);
+  airHeld = airHeldBy[slot];
   let sea = airU32(base + AIR_H_SEA) != 0u;
   let part = airInterval(segment, base, path.eyeKm, path.direction, 1.0 / compose_cfg.focalPx, sea, path.localSky);
+  airHeldBy[slot] = airHeld;
   airPaths[slot].cursorM = toM;
   airSteps += part.steps;
   return airCameraBands(blocks.y, part);

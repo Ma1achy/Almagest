@@ -243,7 +243,10 @@ const { setTimeout, clearTimeout, requestAnimationFrame, cancelAnimationFrame, M
       close,
       async call(ask, progress) {
         const heap = ['bench', 'watch'].includes(ask.name) ? await import('../profile/heap.mjs') : undefined;
-        return window.almagest.ask(pageWords(ask), undefined, { turn, pending, measureHeap: heap?.measureHeap, doctorProgress: progress, findProgress: progress });
+        // The page's own timers let Node end (unref), so a question that waits for one of them holds it open.
+        const open = setInterval(() => {}, 1000);
+        try { return await window.almagest.ask(pageWords(ask), undefined, { turn, pending, measureHeap: heap?.measureHeap, doctorProgress: progress, findProgress: progress }); }
+        finally { clearInterval(open); }
       },
     }, { graphics: false, engine: 'bare' });
     // A step of the mouse wheel on the picture, as the page hears it.

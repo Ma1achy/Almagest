@@ -35,7 +35,7 @@ export const TWINS = {
     uses: { lattice_star: 'src/core/random/lattice.twin.ts' },
     wide: true,
   },
-  'src/core/random/lattice.twin.ts': { from: lattice, functions: ['lattice_xor', 'lattice_sum', 'lattice_finish', 'lattice_terrain', 'lattice_material', 'lattice_bark', 'lattice_star', 'lattice_weather', 'lattice_water', 'lattice_flight', 'lattice_page', 'lattice_skin', 'lattice_mix', 'lattice_debris', 'lattice_ring', 'lattice_gas'] },
+  'src/core/random/lattice.twin.ts': { from: lattice, functions: ['lattice_xor', 'lattice_sum', 'lattice_finish', 'lattice_terrain_word', 'lattice_terrain', 'lattice_material', 'lattice_bark', 'lattice_star', 'lattice_weather', 'lattice_water', 'lattice_flight', 'lattice_page', 'lattice_skin', 'lattice_mix', 'lattice_debris', 'lattice_ring', 'lattice_gas'] },
   'src/makers/land/terrain/rock-look/solid.twin.ts': {
     from: 'src/makers/land/terrain/rock-look/solid.wgsl', resolveImports: true,
     functions: [

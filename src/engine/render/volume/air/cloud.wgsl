@@ -43,10 +43,12 @@ fn airCloud(base: u32, p: vec3f, q: vec3f, d: vec3f, m: vec4f, foot: f32, jit: f
   let all = m.x + m.y + m.z + m.w;
   var a = vec4f(0.0);
   var b = vec4f(0.0);
+  let most = airStrongest(base, max(q.z, 0.0) * 1e3, airUp(p, airWord(base + AIR_H_RADIUS_KM)));
   for (var lamp = 0u; lamp < sunCount; lamp++) {
     let sunOff = sunBase + lamp * AIR_SUN_WORDS;
     let sunD = airV3(sunOff);
     let sunE = airV4(sunOff + 4u);
+    if (lamp > 0u && !airLampCounts(sunE, most)) { continue; }
     let plateRel = airU32(sunOff + 8u);
     let c = dot(d, sunD);
     let e = airSunAt(base, p, sunD) * sunE;
@@ -117,11 +119,13 @@ fn airAtmosphere(base: u32, p: vec3f, q: vec3f, d: vec3f, shade: f32, coarseShar
   let fRain = airV4(phaseBase + (scatCount + 3u) * AIR_PHASE_WORDS + 4u).y;
   let lvlK = coarseShare * airLevelInside(base, q);
   var lum = vec4f(0.0);
+  let most = airStrongest(base, h * 1e3, u);
 
   for (var i = 0u; i < sunCount; i++) {
     let sunOff = sunBase + i * AIR_SUN_WORDS;
     let sunD = airV3(sunOff);
     let sunE = airV4(sunOff + 4u);
+    if (!airLampCounts(sunE, most)) { continue; }
     let ms = dot(u, sunD);
     let c = dot(d, sunD);
     let e = airSunAt(base, p, sunD);

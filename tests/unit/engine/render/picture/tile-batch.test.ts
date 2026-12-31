@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { weightOf } from '../../../../../src/engine/render/picture/tile-lists.gpu';
 import { BATCH_LATE_MS, FIRST_RAYS, liveRaysPerFrame, passesOf, raySweeps, raysPerTile, TileBatch, tileSpread, type SentTiles } from '../../../../../src/engine/render/picture/work-bounds';
 
 const TILE_PX = 16, GUARD_MS = 100, ESTIMATE = liveRaysPerFrame(0, 4, 2);
@@ -94,6 +95,18 @@ it('gives each pixel one ray in its sweeps, and never a tile more than sixteen a
   }
 });
 
+it('sends a tile with thousands of entries alone, and tells its weight', () => {
+  const batch = opened(), heavy = weightOf(13000), weight = (place: number) => place === 2 ? heavy : 1;
+  batch.told(batch.next(0, 400, 16, ESTIMATE), [1]);
+  expect(batch.next(0, 400, 16, ESTIMATE, weight)).toMatchObject({ count: 2, rays: 32 });
+  const alone = batch.next(2, 398, 16, ESTIMATE, weight);
+  expect(alone).toMatchObject({ first: 2, count: 1 });
+  expect(alone.rays).toBeCloseTo(16 * heavy);
+  expect(batch.next(3, 397, 16, ESTIMATE, weight).count).toBeGreaterThan(1);
+  expect(passesOf({ first: 0, count: 5 }, 16, weight).map(({ count }) => count)).toEqual([2, 1, 2]);
+  expect(batch.next(0, 400, 16, ESTIMATE, () => Infinity).count).toBe(1);
+});
+
 it('does not hear of a view that is gone', () => {
   const batch = opened();
   look(batch, sky, large);
@@ -102,6 +115,29 @@ it('does not hear of a view that is gone', () => {
   const { count } = batch.next(0, 2280, 16, ESTIMATE);
   batch.told(old, old.passes.map(() => .1));
   expect(batch.next(0, 2280, 16, ESTIMATE).count).toBe(count);
+});
+
+it('sends no pass of more than thirty milliseconds beside a world, where a ray may take two', () => {
+  const batch = new TileBatch(true), rayMs = 110 / 64, waiting: { sent: SentTiles; each: number[] }[] = [];
+  batch.open('beside the giant', true, true);
+  for (let first = 0; first < 510;) {
+    const sent = batch.next(first, 510 - first, 1, ESTIMATE), each = sent.passes.map(({ count }) => count * rayMs);
+    expect(Math.max(...each)).toBeLessThanOrEqual(30);
+    expect(each.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(GUARD_MS);
+    waiting.push({ sent, each });
+    if (waiting.length > 3) { const done = waiting.shift()!; batch.told(done.sent, done.each); }
+    first += sent.count;
+  }
+});
+
+it('begins small at a place of new matter, and goes on where it was when the work comes back', () => {
+  const batch = opened();
+  look(batch, sky, large);
+  const usual = batch.next(0, 2280, 16, ESTIMATE).rays;
+  batch.open('here/place 1', true);
+  expect(batch.next(0, 40, 16, ESTIMATE).rays).toBeLessThanOrEqual(FIRST_RAYS);
+  batch.open('here', true);
+  expect(batch.next(0, 2280, 16, ESTIMATE).rays).toBe(usual);
 });
 
 it('holds each tile once in its passes', () => {

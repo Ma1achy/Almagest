@@ -11,6 +11,9 @@ struct WaterVertex {
   boundary: vec4f,
   spectrum: vec4f,
   grains: vec4f,
+  spread: vec4f,
+  returned: vec4f,
+  returnedSpread: vec4f,
 }
 @group(0) @binding(4) var<storage, read> waters: array<WaterVertex>;
 @group(0) @binding(5) var<uniform> waterExposure: vec4f;
@@ -29,6 +32,9 @@ struct WaterFragment {
   @location(7) deep: vec4f,
   @location(8) more: vec2f,
   @location(9) @interpolate(flat) table: u32,
+  @location(10) spread: vec4f,
+  @location(11) returned: vec4f,
+  @location(12) returnedSpread: vec4f,
 }
 
 @vertex fn waterVertex(@builtin(vertex_index) i: u32) -> WaterFragment {
@@ -36,7 +42,7 @@ struct WaterFragment {
   let v = views[w.point.frame];
   let toEyeM = ((v.origin - w.point.high) + (v.residual - w.point.low) + v.shift * v.back) * v.metres;
   return WaterFragment(clip(w.point), toEyeM, normalize(w.point.high), vec2f(w.eastM, w.northM), w.sun, vec4f(w.beam, w.foam), vec4f(w.sky, w.fresh),
-    vec4f(w.extinction, w.ior), vec4f(w.deep, w.ice), vec2f(w.depthM, w.much), u32(w.table));
+    vec4f(w.extinction, w.ior), vec4f(w.deep, w.ice), vec2f(w.depthM, w.much), u32(w.table), w.spread, w.returned, w.returnedSpread);
 }
 
 @fragment fn waterPixel(f: WaterFragment) -> @location(0) vec4f {
@@ -45,7 +51,7 @@ struct WaterFragment {
   let sea = sea_tilt(f.table, f.atM, max(across.x, across.y), f.more.y);
   let normal = normalize(up - seaModes[f.table].xyz * sea.slope.x - seaModes[f.table + 1u].xyz * sea.slope.y);
   let w = WaterAt(up, max(f.more.x, 0.0), normal, max(sea.spread, 0.0), normalize(f.sun), f.extinction.w,
-    f.beam.rgb, f.beam.w, f.sky.rgb, f.sky.w, f.extinction.rgb, f.deep.w, f.deep.rgb);
+    f.beam.rgb, f.beam.w, f.sky.rgb, f.sky.w, water_loss(f.extinction, f.spread, f.returned, f.returnedSpread), f.deep.w, f.deep.rgb);
   let eyeM = length(f.toEyeM);
   let toEye = f.toEyeM / max(eyeM, 1e-6);
   var seen: WaterSeen;

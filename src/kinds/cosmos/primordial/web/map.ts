@@ -4,7 +4,8 @@ import { boltzmannJK, lightSpeedUmS, megaparsecCm, protonKg, solarLuminosityErgS
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { noteFault } from '../../../../core/workers/spawn';
 // source: cloud/early-universe web_view.py (Region, matter)
-import { catalogueKey, keyOf, openCatalogue, placeOf, type Sky } from '../../../../universe/catalogue/index';
+import { catalogueKey } from '../../../../universe/catalogue/key';
+import { keyOf, openCatalogue, placeOf, type Sky } from '../../../../universe/catalogue/index';
 import type { CatalogueCauses } from '../../../../universe/catalogue/cosmology';
 import { defaultCosmology } from '../../../../core/physics/cosmology';
 import { clear } from '../../../../universe/kernels';

@@ -10,7 +10,8 @@ import type { GroundBody } from '../../../../engine/render/level/system';
 import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
 import { readStrangeFromFaces } from '../../../../makers/cosmos/strange/face';
 import type { StrangeChemistry, StrangeWorldReading } from '../../../../makers/cosmos/strange/record';
-import { sampleShapeSpot, surfaceRadiusAlong } from '../../../../makers/cosmos/strange/shape';
+import { surfaceRadiusAlong } from '../../../../makers/cosmos/strange/radius';
+import { sampleShapeSpot } from '../../../../makers/cosmos/strange/shape';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../../universe/address/faces';
 import { placeKey, touches } from '../../../../universe/address/place-key';
 

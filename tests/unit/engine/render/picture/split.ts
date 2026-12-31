@@ -15,10 +15,11 @@ interface Sweep extends SplitFrame {
   readonly round?: number;
   readonly sparse?: Float32Array;
   readonly lose?: number;
+  readonly reading?: number;
   readonly batches?: readonly { readonly first: number; readonly count: number }[];
 }
 
-export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep, body, runs, edit = code => code, stride = 1, phase = 0, round = 0, sparse, lose, batches }: Sweep): Float32Array {
+export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep, body, runs, edit = code => code, stride = 1, phase = 0, round = 0, sparse, lose, batches, reading = 0 }: Sweep): Float32Array {
   const packed = valueOf(packLightScene(scene, view, 512 << 20, TILE)), { width, height, tileCount } = packed;
   const crowded = packed.tileData.slice();
   if (lose !== undefined) for (let t = 0; t < tileCount; t++) {
@@ -29,7 +30,7 @@ export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep,
   let walked = sparse ?? new Float32Array(width * height * RADIANCE_PIXEL_BYTES / 4), spaces: Float32Array = new Float32Array(Math.max(1, most * blocks * blocks * runs) * SPACE_PIXEL_BYTES / 4);
   for (const { first, count } of sent) {
     const across = [count * blocks, blocks] as const;
-    const buffers = (run: number, tiles = packed.tileData) => [composeUniformWords(packed, first, count, stride, phase, stride > 1 ? 'next' : 'all', round, 0, { run, runs }), packed.views, tiles, packed.primitives,
+    const buffers = (run: number, tiles = packed.tileData) => [composeUniformWords(packed, first, count, stride, phase, stride > 1 ? 'next' : 'all', round, reading, { run, runs }), packed.views, tiles, packed.primitives,
       packed.cloudBricks, spaces, packed.surfaceHits, walked, packed.volumeStore];
     for (let run = 0; run < runs; run++) spaces = drawNative(edit(composeCode(body, 'body')), buffers(run, crowded), across, 2, 5);
     walked = drawNative(edit(composeCode(deep, 'deep')), buffers(runs), across, 2, 7);
@@ -39,10 +40,11 @@ export function drawSplit(scene: LightScene, view: FlatView | undefined, { deep,
 
 export const immediate = (code: string) => code.replace('if (s0.x == gridStopM)', 'if (false)');
 
-export function finish(scene: LightScene, walked: Float32Array, stride = 1) {
-  const { width, height } = scene.view;
-  const uniform = resolveUniformWords(width, height, stride, !!scene.surfaceHits);
+/** The whole picture of what the rays gathered. Without `ground` for rays that have added the light of the surfaces themselves. */
+export function finish(scene: LightScene, walked: Float32Array, stride = 1, ground = true, view?: FlatView) {
+  const { width, height, focalPx } = scene.view, { pxInfoOffset, ptSlotsOffset, tileData } = valueOf(packLightScene(scene, view, 512 << 20, TILE));
+  const uniform = resolveUniformWords(width, height, stride, ground && !!scene.surfaceHits, 0, height, 0, { pxInfoOffset, ptSlotsOffset, focalPx });
   const hits = scene.surfaceHits?.data ?? new Float32Array(SURFACE_HIT_FLOATS);
   const history = new Float32Array(width * height * HISTORY_PIXEL_BYTES / 4);
-  return drawNative(resolveCode(), [uniform, walked, hits, history, new Float32Array(walked.length), new Uint32Array(1)], [width, height], 2, 4);
+  return drawNative(resolveCode(), [uniform, walked, hits, history, new Float32Array(walked.length), new Uint32Array(3), tileData], [width, height], 2, 4);
 }

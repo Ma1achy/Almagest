@@ -32,7 +32,7 @@ fn marchVolumeCoupled(boundIndex: u32, ray: vec3f, pixelRad: f32, jitter: f32, l
   let eyeKm = volumeLocal(bound, bound.eyeM - bound.up * (r * 1e3)) * 1e-3;
   let sea = (bound.flags & VOL_FLAG_SEA_SURFACE) != 0u;
   let segment = AirSegment(0.0, limitM * 1e-3, limitM >= 1e28, false,
-    clamp(bound.maxSteps, 1u, 4096u), boundIndex, jitter, sea);
+    clamp(bound.maxSteps, 1u, 4096u), boundIndex, jitter, sea, false);
   let disc = (bound.flags & VOL_FLAG_SUN_DISC) != 0u;
   let res = airInterval(segment, base, eyeKm, volumeLocal(bound, ray), pixelRad, sea, disc);
   return VolumeSpectralRay(res.radiance, res.transmission, airDaylightRgb(base, res.radiance),
@@ -101,7 +101,7 @@ fn marchVolumeUnpaired(boundIndex: u32, ray: vec3f, pixelRad: f32, jitter: f32, 
 
     if (extMean <= 1e-8 && emSum <= 1e-12) {
       let leap = select(dt, max(dt, medium.stepHintM * 0.85), medium.stepHintM > dt);
-      t += min(leap, t1 - t);
+      t += min(ray_step(t, leap, 0.0), t1 - t);
       inCloud = false;
       refine = max(refine - 1, 0);
       hz = fract(hz + 0.618034);
@@ -169,7 +169,7 @@ fn marchVolumeUnpaired(boundIndex: u32, ray: vec3f, pixelRad: f32, jitter: f32, 
       refine = max(refine - 1, 0);
     }
 
-    t += dt;
+    t += min(ray_step(t, dt, 0.0), t1 - t);
     hz = fract(hz + 0.618034);
 
     let maxT = max(result.transmission.x, max(result.transmission.y, result.transmission.z));

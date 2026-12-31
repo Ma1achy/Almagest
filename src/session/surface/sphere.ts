@@ -1,6 +1,7 @@
-import { sub } from '../../core/math/vec';
+import { convert } from '../../core/physics/frames/coordinates';
 import { failed, succeeded } from '../../core/result';
-import type { Sphere } from '../../engine/simulate/worlds/scene';
+import { turnedFrame, type Sphere } from '../../engine/simulate/worlds/scene';
+import type { Moment } from '../../universe/time/clock';
 import type { DesignSky } from '../../makers/shared/light/sources/design';
 import { lightAtBody } from '../../engine/render/matter/surface/answers';
 import { designNamed, type Design } from '../worlds/design';
@@ -10,8 +11,11 @@ import { systemWithAge } from '../../universe/systems/dated';
 import { surfaceOf } from '../star-systems/surface';
 import { landAtDate } from '../star-systems/terrain';
 
-const starsOver = ({ scene }: Design, sphere: Sphere) => scene.spheres.filter(sun => sun.temperatureK > 0 && sun.albedo === undefined)
-  .map(sun => ({ id: sun.id, radiusM: sun.radiusM, positionM: sub(sun.position, sphere.position), temperatureK: sun.temperatureK }));
+export function starsOver({ scene }: Design, sphere: Sphere, time: Moment) {
+  const own = turnedFrame({ ...scene, time }, sphere);
+  return scene.spheres.filter(sun => sun.temperatureK > 0 && sun.albedo === undefined)
+    .map(sun => ({ id: sun.id, radiusM: sun.radiusM, positionM: convert({ frame: scene.frame, cell: [0, 0, 0], offset: sun.position }, own).offset, temperatureK: sun.temperatureK }));
+}
 
 export async function pictureSphere(take: Take, asked: PlaceAsked, parts: PlaceParts): Promise<Answer<{ sphere: Pick<Sphere, 'land' | 'radiusM' | 'air'>; design?: DesignSky }>> {
   const { address } = asked;
@@ -25,7 +29,7 @@ export async function pictureSphere(take: Take, asked: PlaceAsked, parts: PlaceP
     const air = sphere.air;
     const { gases, wetSurface } = sphere.groundDesign;
     if (air && !gases) return failed({ kind: 'part-not-in-yet', what: 'gas mixture for ' + design.name });
-    return succeeded({ sphere, design: { radiusM: sphere.radiusM, stars: starsOver(design, sphere), air: air && gases && {
+    return succeeded({ sphere, design: { radiusM: sphere.radiusM, stars: starsOver(design, sphere, asked.moment), air: air && gases && {
       kind: 'air-windows', address, areaM2: 1, observerAltitudeM: 0, surfacePressurePa: air.pressurePa, gravityMS2: sphere.land.gravity,
       temperatureK: air.temperatureK, gases, dustDepthV: air.dust.depth, wetSurface,
     } } });
@@ -47,7 +51,7 @@ export async function lightHere(take: Take, asked: PlaceAsked): ReturnType<typeo
   const design = parts.ok && designNamed(parts.value.galaxy);
   if (!parts.ok || !design) return lightAtBody(face.value, asked);
   const giant = design.scene.spheres.find(({ id, planet }) => id === parts.value.body && planet?.giant);
-  if (giant) return lightAtBody(face.value, asked, { radiusM: giant.radiusM, stars: starsOver(design, giant) });
+  if (giant) return lightAtBody(face.value, asked, { radiusM: giant.radiusM, stars: starsOver(design, giant, asked.moment) });
   const lit = await pictureSphere(take, asked, parts.value);
   return lit.ok ? lightAtBody(face.value, asked, lit.value.design) : lit;
 }

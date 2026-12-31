@@ -12,6 +12,7 @@ interface Going { step: number }
 
 export class VolumeMeasures {
   finished = 0;
+  private readonly answered = new Map<string, number>();
   private readonly going = new Map<string, Going>();
   private uniform?: GPUBuffer;
   private back?: GPUBuffer;
@@ -21,6 +22,9 @@ export class VolumeMeasures {
   constructor(private readonly device: GPUDevice, private readonly pipes: MeasurePipes, private readonly measures: readonly PartMeasure[], private readonly wake: () => void) {}
 
   get bytes(): number { return (this.uniform?.size ?? 0) + (this.back?.size ?? 0); }
+
+  /** How often this colour's own measure has been read. */
+  done(colour: string): number { return this.answered.get(colour) ?? 0; }
 
   private next(matter: PackedMatter, volumes: VolumeStore) {
     for (const { hookId, keys } of matter.customBlocks) {
@@ -58,7 +62,7 @@ export class VolumeMeasures {
     if (left > 1) return;
     this.back ??= this.device.createBuffer({ label: 'Volume measures, read', size: ANSWER_BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     encoder.copyBufferToBuffer(store, 16 * volumes.first(block.key) + 4 * measure.answerFloat, this.back, 0, ANSWER_BYTES);
-    this.copied = answer => block.learn?.(answer);
+    this.copied = answer => { block.learn?.(answer); this.answered.set(block.key, this.done(block.key) + 1); };
   }
 
   submitted(): void {

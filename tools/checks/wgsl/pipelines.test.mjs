@@ -16,7 +16,7 @@ test('every shipping entry has a pipeline and a per-stage storage count', async 
     }
     for (const p of plans) if (p.buffers > 8) oversize.push([name, p.compute ?? p.fragment, p.buffers]);
   }
-  for (const issue of oversize) expect(issue, 'Reduce to eight storage buffers per stage').toEqual(['cloud-rays', 'trace', 9]);
+  expect(oversize, 'Reduce to eight storage buffers per stage').toEqual([]);
   for (const name of ['groundGeometry', 'surfaceHit', 'thingHit', 'crossingHit', 'readPixel']) expect(entries.has(name), name).toBe(true);
 }, 60000);
 

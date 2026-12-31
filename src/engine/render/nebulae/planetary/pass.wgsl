@@ -106,7 +106,7 @@ fn st_look(o: vec3f, d: vec3f, a: f32, b: f32, px: f32, jitter: f32) {
     st_out[3] += L.n2 * e;
     st_out[4] += L.s2 * e;
     tau += dk;
-    t += dt;
+    t += ray_step(t, dt, 0.0);
     if (t < zg) { let q = min(PNS_DEPTHS - 1u, u32(max(0.0, (t / R + 1.0) * 0.5 * f32(PNS_DEPTHS)))); for (; done < q; done++) { pns_tau[done] = tau; } }
   }
   for (; done < PNS_DEPTHS; done++) { pns_tau[done] = tau; }

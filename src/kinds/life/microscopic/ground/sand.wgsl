@@ -1,3 +1,4 @@
+// #import ../../../../core/math/integration/ray-step.wgsl
 // source: cloud/inner-zoom draw/sand.cpp, draw/grain.h; twin: sand.ts; um
 
 struct Sand {
@@ -138,7 +139,7 @@ fn walk(o: vec3f, d0: vec3f, px: f32, spread: f32, reach: f32, skip: i32) -> Met
       for (var k = 0u; k < 160u && t < end; k++) {
         let fp = max(px + spread * t, gr * 1e-7); let f = solid(o + d * t, fp);
         if (f < fp * 0.12) { if (f < 0.0 && k > 0u && fl > 0.0) { t = last + (t - last) * fl / (fl - f); } best = Met(t, g); break; }
-        last = t; fl = f; t += max(f * 0.72, fp * 0.25);
+        last = t; fl = f; t += ray_step(t, f * 0.72, fp * 0.25);
       }
     }
     let axis = select(select(2u, 1u, tm.y < tm.z), select(2u, 0u, tm.x < tm.z), tm.x < tm.y);

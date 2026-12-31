@@ -1,6 +1,7 @@
 import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import { Table } from '../../../../core/memory/table';
 import { resolveWgslModule } from '../../gpu/wgsl-modules';
+import rayStepWgsl from '../../../../core/math/integration/ray-step.wgsl?raw';
 import viewWgsl from './view/project.wgsl?raw';
 import lookWgsl from './view/look.wgsl?raw';
 import noiseWgsl from './sky/noise.wgsl?raw';
@@ -103,7 +104,7 @@ const files = {
   'engine/render/light/lens/cluster.wgsl': clusterWgsl,
   'engine/render/light/lens/view/observer.wgsl': observerWgsl,
   'engine/render/light/lens/view/round.wgsl': roundWgsl,
-  'engine/render/light/lens/view/station.wgsl': latticeWgsl + stationWgsl,
+  'engine/render/light/lens/view/station.wgsl': latticeWgsl + rayStepWgsl + stationWgsl,
   'engine/render/light/lens/view/fall.wgsl': fallWgsl };
 export const viewCode = (kind: Kind, sky = '') => resolveWgslModule(
   'engine/render/light/lens/shaders/whole.wgsl',

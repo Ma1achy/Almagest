@@ -1,6 +1,6 @@
 import { catalogueJobs, type CatalogueAsk, type GalaxyAnswer } from '../workers/catalogue-plan';
 import type { StarQuestion } from '../../search/distance/addressed';
-import { catalogueKey } from '../../universe/catalogue';
+import { catalogueKey } from '../../universe/catalogue/key';
 import { attempt, attemptAsync, failed, succeeded } from '../../core/result';
 import { galaxyJobs, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
 import type { Jobs } from '../../engine/run/jobs/queue';
@@ -30,10 +30,10 @@ export async function galaxyDraw(sky: Sky, jobs: Jobs, { address, etaMpc }: Draw
 async function drawRecord(jobs: Jobs, key: string, record: GalaxyRecord, params: GalaxyAsk['params'], preview = true): Promise<Answer<GalaxyDraw>> {
   const ask: GalaxyAsk = { address: keyOf(record.address), epoch: key + '@' + record.eta, params };
   if (preview) {
-    const first = await attemptAsync(() => jobs.request<FirstStars>(galaxyJobs, 'first', ask, 'going'), unavailable);
+    const first = await attemptAsync(() => jobs.request<FirstStars>(galaxyJobs, 'first', ask, 'screen'), unavailable);
     if (!first.ok) return first;
   }
-  const made = await attemptAsync(() => jobs.request<GalaxyMade>(galaxyJobs, 'made', ask, 'going'), unavailable);
+  const made = await attemptAsync(() => jobs.request<GalaxyMade>(galaxyJobs, 'made', ask, 'screen'), unavailable);
   if (!made.ok) return made;
   const { data, bright } = made.value;
   return succeeded({ record, ctx: data.structureCtx, light: data.resolvedStarLum1e6LsunR, bright });
@@ -41,7 +41,7 @@ async function drawRecord(jobs: Jobs, key: string, record: GalaxyRecord, params:
 
 export async function sendDraw(catalogue: CatalogueAsk, jobs: Jobs, { draw, port }: DrawMessage) {
   const reply = draw === 'hosts'
-    ? await attemptAsync(() => jobs.request<ArrayBuffer>(catalogueJobs, 'savedHosts', catalogue, 'chosen'), unavailable)
+    ? await attemptAsync(() => jobs.request<ArrayBuffer>(catalogueJobs, 'savedHosts', catalogue, 'screen'), unavailable)
     : 'star' in draw ? await sendStar(jobs, draw.star)
     : await queuedDraw(catalogue, jobs, draw);
   const sent = attempt(() => port.postMessage(reply, reply.ok && reply.value instanceof ArrayBuffer ? [reply.value] : []), unavailable);

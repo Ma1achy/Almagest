@@ -16,10 +16,11 @@ const NO_SUBJECT: Subject = [0, 0, 0, 1];
 
 export const meterCells = (px: number) => Math.ceil((px - 1) / METER_BLOCK_PX);
 
-export interface MeterAsked { readonly subject?: Subject; readonly seen?: WorldSeen; readonly share?: number }
+export interface Awaited { readonly white: number; readonly ground: number }
+export interface MeterAsked { readonly subject?: Subject; readonly seen?: WorldSeen; readonly share?: number; readonly awaited?: Awaited }
 
 // source: e0d9805e3 src/engine/renderer.ts
-export function meterNumbers(obs: ObsState, width: number, height: number, { subject = NO_SUBJECT, seen, share = 1 }: MeterAsked = {}): Float32Array<ArrayBuffer> {
+export function meterNumbers(obs: ObsState, width: number, height: number, { subject = NO_SUBJECT, seen, share = 1, awaited }: MeterAsked = {}): Float32Array<ArrayBuffer> {
   const out = new Float32Array(METER_FLOATS);
   out.set([1, 0, .48, .985, share, 0, 0, .012, .94, 1.06, 1, 1, ...subject]);
   out.set(displayLevels(obs), 36);
@@ -32,6 +33,7 @@ export function meterNumbers(obs: ObsState, width: number, height: number, { sub
     out[56] = seen.share;
     out[57] = seen.ground;
   }
+  if (awaited) out.set([awaited.white, awaited.ground], 58);
   return out;
 }
 

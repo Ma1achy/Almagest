@@ -26,7 +26,7 @@ import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { transport, transportProgram } from '../../../../../src/kinds/land/planet/living/air/transport';
 import { oldEarthAir } from '../../../kinds/land/weather/earth-air';
 import { openGalaxy } from '../volume/galaxies/run';
-import { drawSplit, finish, immediate } from './split';
+import { drawSplit, finish, immediate, type SplitFrame } from './split';
 
 const W = 128, H = 64, FOCAL = 90, KPC_M = 3.0857e19, R = 6.371e6;
 const GALAXY_EYE: Vector3 = [0.12, 0.2, -0.3];
@@ -44,8 +44,8 @@ async function galaxy() {
     { key: 'nebulae', revision: 0, data: nebulaRows({ key: 'one', list: [nebula] }, open.colour, 1e-2, none) }] };
 }
 
-async function earthAir() {
-  const air = oldEarthAir(), cells = { width: 8, layers: 4, data: new Float32Array(64 * 17), cellM: 500, layerM: 250, sea: false, ice: false, rain: false };
+async function earthAir(cellM = 500, layerM = 250, cloud = 0) {
+  const air = oldEarthAir(), cells = { width: 8, layers: 4, data: new Float32Array(64 * 17).fill(cloud, 64, 64 + 256), cellM, layerM, sea: false, ice: false, rain: false };
   air[9] = 4.8e-5;
   const lamp = { id: 'sun', eastNorthUp: [0.3, -0.7, 0.648] as Vector3, radiusRad: air[8]!, fluxWm2Um: [...air.slice(14, 18)], reflected: false };
   return valueOf(valueOf(transport(valueOf(await transportProgram()), air, [lamp], cells, 60, 11)).pack!());
@@ -105,12 +105,14 @@ function lit(made: Made, name: string) {
 
 it.runIf(able).each(Object.entries(views))('gives the split march the light of the single march, %s', async (name, bodies) => {
   const { scene, view } = lit(await made(), name);
-  const single = drawSplit(scene, view, { deep: [galaxyPart, airPart], body: [], runs: 0 });
-  const split = drawSplit(scene, view, { deep: [galaxyPart], body: [airPart], runs: bodies.length });
-  const without = drawSplit(scene, view, { deep: [galaxyPart], body: [], runs: 0 });
+  const seen = (frame: SplitFrame) => finish(scene, drawSplit(scene, view, frame), 1, false, view);
+  const single = seen({ deep: [galaxyPart, airPart], body: [], runs: 0 });
+  const split = seen({ deep: [galaxyPart], body: [airPart], runs: bodies.length });
+  const without = seen({ deep: [galaxyPart], body: [], runs: 0 });
   expect(apart(without, single).light).toBeGreaterThan(0.1);
   const { light, through } = apart(split, single);
-  expect(light).toBeLessThan(1e-5);
+  // source: ten bits for the root of the share of a point
+  expect(light).toBeLessThan(1e-3);
   expect(through).toBeLessThan(1e-6);
 }, 600000);
 
@@ -131,7 +133,7 @@ it.runIf(able)('marches a body the same in several batches of tiles that share o
 it.runIf(able)('breaks when the outer march does not skip what a body has marched', async () => {
   const { scene, view } = lit(await made(), 'from space');
   const frame = { deep: [galaxyPart], body: [airPart], runs: 1 };
-  const right = drawSplit(scene, view, frame), wrong = drawSplit(scene, view, { ...frame, edit: code => code.replace('<= laidM) { pic_slot', '< 0.0) { pic_slot') });
+  const right = finish(scene, drawSplit(scene, view, frame), 1, false, view), wrong = finish(scene, drawSplit(scene, view, { ...frame, edit: code => code.replace('<= laidM) { pic_slot', '< 0.0) { pic_slot') }), 1, false, view);
   expect(apart(wrong, right).light).toBeGreaterThan(0.01);
 }, 600000);
 
@@ -139,13 +141,13 @@ it.runIf(able)('leaves the seeded galaxy alone and stops at the bed inside the b
   const data = await made();
   const sky = picture(data, []);
   const deep = [galaxyPart];
-  const stars = drawSplit(sky.scene, sky.view, { deep, body: [], runs: 0, edit: immediate });
+  const stars = finish(sky.scene, drawSplit(sky.scene, sky.view, { deep, body: [], runs: 0, edit: immediate }), 1, false, sky.view);
   expect(stars.some((x, i) => i % 12 === 0 && x > 0)).toBe(true);
   let sparse: Float32Array | undefined;
   for (let phase = 0; phase < 16; phase++) {
     sparse = drawSplit(sky.scene, sky.view, { deep, body: [], runs: 0, stride: 4, phase, sparse });
   }
-  expect(apart(finish(sky.scene, sparse!), stars)).toEqual({ light: 0, through: 0 });
+  expect(apart(finish(sky.scene, sparse!, 1, true, sky.view), stars)).toEqual({ light: 0, through: 0 });
 
   const { scene, view } = picture(data, [{ eye: [0, -(R + 60), 0], solid: false }]);
   const grid = createSurfaceHitGrid(W, H);
@@ -154,9 +156,31 @@ it.runIf(able)('leaves the seeded galaxy alone and stops at the bed inside the b
   }
   scene.surfaceHits = grid;
   const frame = { deep, body: [airPart], runs: 1 };
-  const before = drawSplit(scene, view, { ...frame, edit: immediate });
+  const before = finish(scene, drawSplit(scene, view, { ...frame, edit: immediate }), 1, false, view);
   const walked = drawSplit(scene, view, frame);
   expect(walked[4]).toBeGreaterThan(0);
   expect(walked[4]).toBeLessThan(1);
-  expect(apart(finish(scene, walked), before).light).toBeLessThan(1e-6);
+  expect(apart(finish(scene, walked, 1, true, view), before).light).toBeLessThan(1e-6);
+}, 600000);
+
+it.runIf(able)('brings every ray through the air to its end, near a world and far from it', async () => {
+  const data = { ...await made(), air: await earthAir(60_000, 1_000, 1e-6) }, frame = { deep: [], body: [airPart], runs: 1, reading: 2 };
+  const steps = (eye: Vector3, edit?: (code: string) => string) => {
+    const { scene, view } = picture(data, [{ eye, solid: false }]);
+    const words = new Uint32Array(drawSplit(scene, view, { ...frame, edit }).buffer);
+    return { most: Math.max(...words.filter((_, i) => i % 12 === 7)), cut: words.filter((word, i) => i % 12 === 11 && word & 256).length };
+  };
+  const still = (code: string) => code.replace(/bd\.y = ray_step\([^\n]*\n/, '\n').replaceAll('t += ray_step(t, ds, 0.0)', 't += ds');
+  const stuck = steps([0, 0, -3 * R], code => still(code).replace(/RAY_PLAIN_STEPS: f32 = [\d.]+/, 'RAY_PLAIN_STEPS: f32 = 1e9'));
+  expect(stuck.most, 'the ceiling ends the ray').toBe(1024);
+  expect(stuck.cut, 'and says so').toBeGreaterThan(0);
+  expect(steps([0, 0, -3 * R], still).most, 'without the least step a ray stands on the lowest cell until its steps double').toBeGreaterThan(800);
+  const crowded = steps([0, 0, -3 * R], code => still(code).replace('ray_worked = ', 'ray_worked = 1000u + '));
+  expect(crowded.most, 'what the list took is not there for the air').toBeLessThanOrEqual(24);
+  expect(crowded.most).toBeGreaterThan(0);
+  for (const far of [1.02, 1.3, 3, 8]) {
+    const { most, cut } = steps([0, 0, -far * R]);
+    expect(most, far + ' radii').toBeLessThan(256);
+    expect(cut).toBe(0);
+  }
 }, 600000);

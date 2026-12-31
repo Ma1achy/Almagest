@@ -40,7 +40,10 @@ fn cloudRegion(primOff: u32, eyeKm: vec3f, d: vec3f, atKm: f32) -> CloudRegion {
       region.sizeKm = sizeM * 1e-3;
       region.ray = ray;
       region.stepKm = cell.w * 1e-3;
-      region.cfg = bitcast<u32>(least.w);
+      let held = bitcast<u32>(least.w);
+      region.cfg = held & CLOUD_CONFIG_MASK;
+      region.joinedLow = vec3f((vec3u(held) >> vec3u(26u, 27u, 28u)) & vec3u(1u));
+      region.joinedHigh = vec3f((vec3u(held) >> vec3u(29u, 30u, 31u)) & vec3u(1u));
     }
   }
   if (region.present) {

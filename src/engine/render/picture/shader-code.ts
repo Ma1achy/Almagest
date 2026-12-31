@@ -1,4 +1,5 @@
 import lattice from '../../../core/random/lattice.wgsl?raw';
+import rayWork from '../../../core/math/integration/ray-work.wgsl?raw';
 import phase from '../shaders/phase.wgsl?raw';
 import srgb from '../shaders/srgb.wgsl?raw';
 import bin from './bin.wgsl?raw';
@@ -51,9 +52,9 @@ export const bodySpaces = (parts: readonly VolumeShaderPart[], held: readonly { 
 export function composeCode(volumeParts: readonly VolumeShaderPart[] = [], space: Space = 'deep'): string {
   const cases = (call: (part: VolumeShaderPart) => string) =>
     volumeParts.map(part => `  if (hookId == ${part.hookId}u) { return ${call(part)}; }`).join('\n');
-  return [phase, lattice, webCode('prim_data'), radiance, compose]
+  return [phase, lattice, rayWork, webCode('prim_data'), radiance, compose]
     .join('\n')
-    .replace('// #place volume_functions', () => [...new Set(volumeParts.flatMap(part => part.modules))].filter(code => code !== lattice).join('\n'))
+    .replace('// #place volume_functions', () => [...new Set(volumeParts.flatMap(part => part.modules))].filter(code => code !== lattice && code !== rayWork).join('\n'))
     .replace('// #place space', () => `const IN_BODY_SPACE: bool = ${space === 'body'};`)
     .replace('  // #place volume_here', () => volumeParts.map(part => `  if (hookId == ${part.hookId}u) { return true; }`).join('\n'))
     .replace('  // #place volume_span_cases', () => cases(part => `${part.spanFn}(slot, primOff, frameRay, eyeF, opaqueM, seed)`))

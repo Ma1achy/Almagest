@@ -1,3 +1,4 @@
+import { add, cross, dot, scale, sub, unit } from '../../../../core/math/vec';
 import { gasConstantJMolK } from '../../../../core/physics/constants';
 // source: cloud/planet-land-2 planet-surfaces/sheets.ts
 import views from '../../../../makers/land/terrain/views/index.json';
@@ -82,7 +83,12 @@ const atmospheres = {
 const METHANE = { index: 1.28, freezes: 90.7 };
 // source: NASA Jupiter fact sheet, equatorial radius; albedo ESTIMATE; the turn about its pole as the old scenes had it
 const JUPITER_RADIUS_M = 7.15e7;
-const jupiterAt = (id: string, positionOf: (farM: number) => Vector3, farM: number) => ({ id, position: positionOf(farM), radiusM: JUPITER_RADIUS_M, temperatureK: 0, albedo: 0.45, gravity: JUPITER.gravity, inertia: 20000, planet: JUPITER, spin: { pole: [-0.03, 0.02, 1] as Vector3, periodS: JUPITER.day } });
+// source: ESTIMATE, these moons travel in the plane of Jupiter's equator, so its bands lie across the way to it; its pole leans from the picture's up by its own tilt
+function jupiterAt(id: string, from: (way: Vector3, farM: number) => Vector3, way: Vector3, { up, fwd }: Pick<LandView, 'up' | 'fwd'>, farM: number) {
+  const right = unit(cross(fwd, up)), level = unit(sub(up, scale(way, dot(up, way))));
+  const pole = add(scale(level, Math.cos(JUPITER.tilt)), right, Math.sin(JUPITER.tilt));
+  return { id, position: from(way, farM), radiusM: JUPITER_RADIUS_M, temperatureK: 0, albedo: 0.45, gravity: JUPITER.gravity, inertia: 20000, planet: JUPITER, spin: { pole, periodS: JUPITER.day } };
+}
 export function landScene(v: LandView): BodyScene {
   const w = oldWorld(v.made), far = Math.sin(w.star.radius), dir = galacticDirection(75, 18), k = 4.1 / (1e3 * MILKY_WAY_KPC_PER_UNIT), radiusM = SUN_RADIUS_M * (w.star.T < 5000 ? 0.72 : w.star.T < 5500 ? 0.86 : 1), at: Vector3 = [radiusM / far, 0, 0];
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: v.id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as Vector3, radius: 40 * AU_M });
@@ -92,8 +98,8 @@ export function landScene(v: LandView): BodyScene {
     : sortOf(v.made) === 'mars' || geologyOf(v.made)?.geology === 'rust' ? atmospheres.mars
     : geologyOf(v.made)?.geology === 'terra' || sortOf(v.made) === 'earth' || v.made === 'first-earth' ? atmospheres.earth : undefined;
   const trace = site && !atmosphere && hasCloud(site.site) ? { pressurePa: 1e-7, temperatureK: 15000 * 0.04 * w.g / gasConstantJMolK, molarKg: 0.04, rayleighM2: 1e-31, dust: { ...thinAir.dust, depth: 0 } } : undefined;
-  const giant = v.id === 'io-day' ? [jupiterAt('giant', farM => from(v.fwd, farM), 4.217e8)] : [];
-  const b = v.behind, FAR_OFF = 3e8, behind = !b ? [] : b.giant ? [jupiterAt('behind', farM => from(b.way, farM), JUPITER_RADIUS_M / Math.sin(b.rad))] : [{ id: 'behind', position: from(b.way, FAR_OFF), radiusM: FAR_OFF * Math.sin(b.rad), temperatureK: 0, albedo: 0.4, gravity: 10, inertia: 20000 }];
+  const giant = v.id === 'io-day' ? [jupiterAt('giant', from, v.fwd, v, 4.217e8)] : [];
+  const b = v.behind, FAR_OFF = 3e8, behind = !b ? [] : b.giant ? [jupiterAt('behind', from, b.way, v, JUPITER_RADIUS_M / Math.sin(b.rad))] : [{ id: 'behind', position: from(b.way, FAR_OFF), radiusM: FAR_OFF * Math.sin(b.rad), temperatureK: 0, albedo: 0.4, gravity: 10, inertia: 20000 }];
   const s2 = v.second, twin = s2 ? [{ id: 'sun b', position: from(s2.way, 2 * radiusM / Math.sin(s2.rad)), radiusM: 2 * radiusM, temperatureK: w.star.T * (s2.share * (far / Math.sin(s2.rad)) ** 2) ** .25 }] : [];
   return { frame, detailed: twin.length ? 2 : 1, time: 0n, look: { eye: from(v.eye), fwd: v.fwd, up: v.up, fov: v.fov }, ...(v.hours === undefined ? {} : { hours: v.hours }), ...oldPicture(v), spheres: [
     { id: 'sun a', position: from(v.sun, radiusM / far), radiusM, temperatureK: w.star.T },

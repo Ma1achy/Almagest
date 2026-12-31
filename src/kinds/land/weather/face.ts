@@ -4,7 +4,7 @@ import { each } from '../../../core/math/geometry/components';
 import { add, len, scale, sub, unit, type Vector3 } from '../../../core/math/vec';
 import type { Clouds } from '../../../engine/render/volume/clouds/gives';
 import { packCloudVolume, type CloudFogGridInput } from '../../../engine/render/volume/clouds/records';
-import type { Answer, Faces, Take } from '../../../universe/address/faces';
+import type { Answer, AnswerFault, Faces, Take } from '../../../universe/address/faces';
 import type { VolumeBoundRecord, VolumeLampRecord, VolumeLightGridRecord } from '../../../engine/render/volume/march/layout';
 import { localEastNorth } from '../../../makers/land/weather/math';
 import { solveFogPatch } from '../../../makers/land/weather/sky/drainage';
@@ -20,6 +20,9 @@ import { cloudRecordsFromWeather, openPuffGrower } from './columns/puffs';
 import { openColumn } from './columns/profile';
 import { overRelief } from './columns/relief';
 import { cloudBrick } from './columns/brick';
+
+// source: OURS, a box wider than the storms and bands of a world reads the weather all over, not at its middle
+const WIDE_M = 2e5;
 
 export function cloudsFrom(take: Take, seed: number, grow = true): Faces['clouds'] {
   return { async of(asked): Promise<Answer<Clouds>> {
@@ -79,8 +82,9 @@ export function cloudsFrom(take: Take, seed: number, grow = true): Faces['clouds
         const local = overRelief(air.value, { direction: up, cellM }, waters.ok ? waters.value : undefined, groundM, weather.value);
         if (!local.ok) return local;
         const sky = local.value.sky;
+        const wide = Math.max(...sizeM) >= WIDE_M;
         let topM = sky.fog.depthM;
-        for (const s of sky.sheets) if (s.cover > 0) topM = Math.max(topM, s.topM);
+        for (const s of sky.sheets) if (wide || s.cover > 0) topM = Math.max(topM, s.topM);
         if (sky.heaps.cover > 0) topM = Math.max(topM, sky.heaps.baseM + sky.heaps.depthM);
         if (sky.storm.intensity > 0) topM = Math.max(topM, sky.storm.topM + 1100);
         if (topM <= 0 || lowM > topM + 500 || highM < -200) return succeeded(undefined);
@@ -164,6 +168,13 @@ export function cloudsFrom(take: Take, seed: number, grow = true): Faces['clouds
           groundNmgy,
           localReachM: Math.max(cellM * 2.5, Math.min(2 * halfM / 12, gridHeightM / 8) * 1.3),
         };
+        let unread: AnswerFault | undefined;
+        const sheetsAt = wide ? (direction: Vector3) => {
+          const there = weather.value.at({ direction, cellM, heightM: 0 }, 'sustained');
+          if (there.ok) return cloudRecordsFromWeather(there.value, bodySeed, direction, surfaceM, halfM, cellM).sheets;
+          unread ??= there.error;
+          return [];
+        } : undefined;
         const record = cloudRecordsFromWeather(local.value, bodySeed, up, surfaceM, halfM, cellM, grower, {
           leastM: box.leastM,
           sizeM,
@@ -171,8 +182,10 @@ export function cloudsFrom(take: Take, seed: number, grow = true): Faces['clouds
           lamps,
           lightGrid,
           fog,
+          sheetsAt,
         });
         const packed = packCloudVolume(record);
+        if (unread) return failed(unread);
         if (packed.maxExtinctionPerM <= 0) return succeeded(undefined);
         return succeeded(packed);
       },

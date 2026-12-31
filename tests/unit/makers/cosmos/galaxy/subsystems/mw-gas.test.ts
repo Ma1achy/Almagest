@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { localCavity } from '../../../../../../src/makers/cosmos/galaxy/subsystems/local-ism';
 import { findScenario } from '../../../../helpers/presets';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
-import { discDustRatio } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/field';
+import { discDustRatio } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/dust-ratio';
 import { dispersionHI, dispersionH2 } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/vertical';
 import { atomicColumn } from '../../../../../../src/makers/cosmos/galaxy/physics/gas/profiles';
 import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../../../../../src/core/physics/light/spectrum/domain';

@@ -3,6 +3,7 @@ import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { CandelaPerM2, Pixels, Seconds } from '../../../../core/units';
 import type { PhysicalCameraConfig } from '../../../run/config/camera';
+import { trackedSeconds } from '../../../../makers/cosmos/galaxy/spectrum/film-device';
 import { pupilDiameterMm } from '../lens/eye/vision';
 import { exposureLimits, shutter } from '../meter/exposure';
 import { computeEffectiveCollectingAreaM2 } from '../telescope/optics/pupil';
@@ -231,8 +232,15 @@ export function estimateLuminanceCdM2(
   return { meteredCdM2, p98CdM2, meanCdM2, adaptingCdM2 };
 }
 
+const LONGEST_S: Seconds = 30;
+// source: e0d9805e3 src/engine/renderer.ts, a camera on its stand keeps the shutter open this long; film-device.ts for how long each film is left open to the sky
+const LONGEST_ON_STAND_S: Seconds = 1200;
+const longestS = ({ medium, mount }: InstrumentRecord): Seconds =>
+  medium.kind === 'film' ? Math.max(LONGEST_ON_STAND_S, trackedSeconds(medium.stockId)) : mount.kind === 'fixed' && !mount.handHeldJitterArcsec ? LONGEST_ON_STAND_S : LONGEST_S;
+
 export function wantedExposure(instrument: InstrumentRecord, meteredCdM2: CandelaPerM2): Pick<MeteredExposure, 'exposureS' | 'fNumber' | 'iso' | 'stackCount'> {
   const { exposure, lens, medium } = instrument, L = Math.max(1e-9, meteredCdM2);
+  const longest = longestS(instrument);
   const compScale = Math.pow(2, exposure.compensationEv ?? 0);
   const [fLo, fHi] = lens.fNumberRange;
   let fNumber = clamp(exposure.fNumber, fLo, fHi);
@@ -246,14 +254,14 @@ export function wantedExposure(instrument: InstrumentRecord, meteredCdM2: Candel
     if (exposure.program === 'Tv') {
       fNumber = clamp(Math.sqrt(Math.max(1e-9, rate * exposureS)), fLo, fHi);
     } else if (exposure.program === 'Av') {
-      exposureS = clamp((fNumber * fNumber) / Math.max(1e-9, rate), 1 / 8000, 30);
+      exposureS = clamp((fNumber * fNumber) / Math.max(1e-9, rate), 1 / 8000, longest);
     } else {
       fNumber = clamp(Math.sqrt(Math.max(1e-9, rate * (1 / 60))), fLo, fHi);
-      exposureS = clamp((fNumber * fNumber) / Math.max(1e-9, rate), 1 / 8000, 30);
+      exposureS = clamp((fNumber * fNumber) / Math.max(1e-9, rate), 1 / 8000, longest);
       if (exposure.program === 'Auto' && exposureS >= 1 / 15 && medium.kind === 'digital') {
         const neededIso = (12.5 * fNumber * fNumber) / Math.max(1e-9, targetLuminance * (1 / 15));
         iso = clamp(neededIso, 100, 6400);
-        exposureS = clamp((fNumber * fNumber) / Math.max(1e-9, (targetLuminance * iso) / 12.5), 1 / 8000, 30);
+        exposureS = clamp((fNumber * fNumber) / Math.max(1e-9, (targetLuminance * iso) / 12.5), 1 / 8000, longest);
       }
     }
     if (medium.kind === 'digital' && medium.timing) {

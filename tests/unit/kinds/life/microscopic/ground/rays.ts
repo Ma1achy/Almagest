@@ -3,10 +3,12 @@ import { runNative, runReference } from '../../../../helpers/native';
 import { hash } from '../../../../../../src/kinds/life/microscopic/noise';
 import { Rng, add, scale, unit } from '../../../../../../src/kinds/life/microscopic/view/geometry';
 import { type Sand, type Sight } from '../../../../../../src/kinds/life/microscopic/sand';
+import rayStep from '../../../../../../src/core/math/integration/ray-step.wgsl?raw';
 import z from '../../../../../../src/kinds/life/microscopic/tissues/geometry.wgsl?raw';
 import source from '../../../../../../src/kinds/life/microscopic/ground/sand.wgsl?raw';
 
-const shader = `${z}
+const shader = `${rayStep}
+${z}
 ${fresnel}
 ${source.slice(0, source.indexOf('@compute'))
   .replace('@group(0) @binding(0) var<uniform> sand: Sand;', 'var<private> sand: Sand;')

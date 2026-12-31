@@ -30,7 +30,8 @@ interface Kept {
   fault?: AnswerFault;
 }
 
-const MOST_KEPT = 64;
+// source: OURS, more than the galaxies whose matter a view shows at once: with fewer each would throw out the next in every frame, and all be made for ever
+export const GALAXIES_KEPT = 64;
 // source: a galaxy's gas and stars turn over in some hundred million years, far longer than this.
 const LASTS: Moment = 1_000_000n * YEAR_STEPS;
 const FIRST_SIDE = 64;
@@ -39,7 +40,7 @@ const SIDES = [128, 256, 512] as const;
 const sideFor = (radiusPx: number) => SIDES.find(side => 2 * radiusPx < 0.6 * side) ?? SIDES.at(-1)!;
 
 export class GalaxyMatters {
-  private readonly kept = new BoundedMap<string, Kept>(MOST_KEPT);
+  private readonly kept = new BoundedMap<string, Kept>(GALAXIES_KEPT);
   private readonly trees = new WeakMap<GalaxyMatter, { tree: VtTree; cells: GalaxyCells; chip: TreeOnChip }>();
   private seen = new Set<string>();
 
@@ -126,7 +127,7 @@ export class GalaxyMatters {
       held!.chip.sync();
       const frame = flat.frames[system]!;
       const { chip } = held!;
-      return { galaxy: `${address}/${system}/${revision}`, side: matter.side, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
+      return { galaxy: `${address}/${system}/${revision}`, side: matter.side, radiusPx, matter: out.volumes.hold({ key: name, revision: 0, data: matter.rows }), tree: out.volumes.hold(chip), treeRoom: chip.room,
         radius: matter.radius, mixture: matter.mixture, frame: out.space(frame), unitPc: frame.unitPc, lum: matter.lum, ...system === 0 && { near: galaxy.stars?.near.kept } };
     });
   }

@@ -1,4 +1,5 @@
 // #import ../../../core/random/lattice.wgsl
+// #import ../../../core/math/integration/ray-step.wgsl
 // #import ../../../engine/render/shaders/phase.wgsl
 
 // source: engine/render/volume/bindings.ts VT_FLOW_BINDINGS (27..30) and live-jets/cost.py stepping parameters.
@@ -99,7 +100,7 @@ fn fl_march_span(
         let face = select(bf - vec3f(cf) + vec3f(1.0), bf + vec3f(cf), rd_cells > vec3f(0.0)) * 8.0;
         let run = (face - pos) * inv_rd;
         let skip_dist = min(run.x, min(run.y, run.z));
-        t_cur += max(skip_dist, 0.0) + 0.05;
+        t_cur += ray_step(t_cur, skip_dist + 0.05, 0.05);
         continue;
       }
     }
@@ -113,7 +114,7 @@ fn fl_march_span(
     let emit = vec3f(dot(groups, band_r), dot(groups, band_g), dot(groups, band_b));
     acc_rgb += emit * dt * trans;
     acc_tau += decoded.w * rec.decades_dust_kind.y * dt;
-    t_cur += step_cells;
+    t_cur += ray_step(t_cur, step_cells, 0.0);
   }
   return FlSpanResult(acc_rgb, acc_tau, steps, reads);
 }

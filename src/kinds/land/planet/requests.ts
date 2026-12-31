@@ -1,5 +1,6 @@
 import { latticePage } from '../../../core/random/lattice.twin';
 import { siteOf } from '../../../makers/land/planet-sites/site-place';
+import { isFire } from '../../../makers/land/terrain/landforms/fire/place';
 import { isWater } from '../../../makers/land/terrain/landforms/water/place';
 import { succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
@@ -23,10 +24,11 @@ export interface Climate { globe: Globe; weather: Uint8Array<ArrayBuffer> }
 const surfaceKey = ({ land, radiusM }: Surface) => JSON.stringify([land, radiusM]);
 // source: region.ts retains eight planes of at least 1024 squared floats per water region, before cover and the pyramid.
 function regionOwner({ land }: { land: Land | null }) {
-  const site = siteOf(land?.made);
-  return site && isWater(site.site) ? 'water region' : undefined;
+  const site = siteOf(land?.made)?.site;
+  // source: fire/place.ts solves a whole place at once, 14 planes of up to 1,536 squared floats; fire-strato-air held 273 MB.
+  return site && (isWater(site) ? 'water region' : isFire(site) ? 'fire place' : undefined);
 }
-// source: water-meander-air, 35.4 s cold in Node to migrate the channel and solve its floodplain.
+// source: water-meander-air, 35.4 s cold in Node to migrate the channel and solve its floodplain; fire-strato-air, 67 s on a loaded Mac.
 const openingMs = (data: { land: Land | null }) => regionOwner(data) ? 35400 : undefined;
 const sector = ({ face, level, i, j }: PageJob) => latticePage(face, i >> 1, j >> 1, level) / 2 ** 32;
 const water = () => 'sea core';
@@ -50,8 +52,9 @@ export const planetPlan = { id: 'planet', jobs: {
   patch: { estimateMs: 2, remember: true, sector, openingMs, alone: regionOwner,
     // source: seed 1 A1 twin, 0.9 to 4.1 ms per open planet patch, including every row.
     sliceMs: ({ land, radiusM }: PageJob) => inWorker(land) || land.planet && held(land.planet, radiusM) ? SHORT_MS : 0 },
-  // source: Europa ridges in Node, 12 ms a page over 2,278 pages, up to 280 ms for the first on a new place.
-  relief: { sector, shared: 'preview', estimateMs: 12, openingMs, alone: regionOwner, remember: true, sliceMs: () => SHORT_MS, key: stageKey },
+  // source: Europa ridges in Node on a loaded Mac, 12 ms a page over 2,278 pages of an arrival and 60 ms over 214 near ones. Made in one piece, for a hand that asks after
+  // each slice waits for the frame worker; and longer than SHORT_MS, for shorter work has one hand alone while tiles of the far web wait.
+  relief: { sector, shared: 'preview', estimateMs: 12, openingMs, alone: regionOwner, remember: true, key: stageKey },
   deep: { estimateMs: 60000, keep: 'deep-1', openingMs, alone: regionOwner, remember: true, sector, sliceMs: () => SHORT_MS },
   // source: seed 1 A1, twin 3713 ms for the climate and globe.
   globe: { estimateMs: 3700, key: fixed, keep: 'globe-1', remember: true },

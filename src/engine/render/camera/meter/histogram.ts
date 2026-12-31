@@ -28,6 +28,24 @@ export function stretchOf(reading: Pick<MeterReading, 'shares'>, tone: ToneRecip
   return { blackFloor, whiteSpan: Math.max(1e-12, lightBelow(reading, high) - blackFloor) };
 }
 
+export function stretchNoDarker(seen: MeterReading, expected: MeterReading | undefined, tone: ToneRecipeRecord): ReturnType<typeof stretchOf> {
+  const own = stretchOf(seen, tone), least = expected && stretchOf(expected, tone).whiteSpan;
+  return own.whiteSpan !== undefined && least ? { ...own, whiteSpan: Math.max(own.whiteSpan, least) } : own;
+}
+
+export function readingOf(lights: readonly CandelaPerM2[]): MeterReading {
+  const words = new Uint32Array(METER_WORDS);
+  for (const light of lights) if (light > 0) {
+    words[Math.min(LIGHT_BINS - 1, Math.max(0, Math.floor((Math.log2(light) + 16) * 255 / 32)))]!++;
+    words[LIT_WORD]!++;
+  }
+  return readMeter(words, lights.length);
+}
+
+export const noDarker = (seen: MeterReading, expected?: MeterReading): MeterReading => expected ? {
+  ...seen, meanCdM2: Math.max(seen.meanCdM2, expected.meanCdM2), usualCdM2: Math.max(seen.usualCdM2, expected.usualCdM2), meteredCdM2: Math.max(seen.meteredCdM2, expected.meteredCdM2),
+} : seen;
+
 export function readMeter(words: Uint32Array, pixels: number): MeterReading {
   const dark = Math.max(0, pixels - words[LIT_WORD]!), from = 0.05 * pixels, to = 0.95 * pixels;
   const shares = new Float64Array(LIGHT_BINS + 1).fill(dark / Math.max(1, pixels));

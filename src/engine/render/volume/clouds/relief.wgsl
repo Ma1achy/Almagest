@@ -110,13 +110,13 @@ fn rel_hit(base: u32, o: vec3f, d: vec3f, t0: f32, t1: f32, px: f32) -> f32 {
     let am = -dot(up, d);
     if (z > rk.z) {
       if (am <= 0.0) { return -1.0; }
-      t += clamp((z - rk.z) / max(am, 0.02), 0.02, 5.0);
+      t += ray_step(t, min((z - rk.z) / max(am, 0.02), 5.0), 0.02);
       last = t;
       continue;
     }
     let uv = rel_uv_up(base, up);
     if (uv.x < 0.0) {
-      t += 0.4 + 0.01 * t;
+      t += ray_step(t, 0.01 * t, 0.4);
       last = t;
       continue;
     }
@@ -134,7 +134,7 @@ fn rel_hit(base: u32, o: vec3f, d: vec3f, t0: f32, t1: f32, px: f32) -> f32 {
       }
     }
     if (go > 0.0) {
-      t += max(go, fine);
+      t += ray_step(t, go, fine);
       last = t;
       continue;
     }
@@ -172,7 +172,7 @@ fn rel_hit(base: u32, o: vec3f, d: vec3f, t0: f32, t1: f32, px: f32) -> f32 {
       return y;
     }
     last = t;
-    t += clamp(0.45 * gap, fine * 0.7, rk.x * 1.5);
+    t += ray_step(t, min(0.45 * gap, rk.x * 1.5), fine * 0.7);
   }
   return -1.0;
 }

@@ -1,6 +1,5 @@
 import type { Seconds } from '../../../../core/units';
 import { failed, succeeded } from '../../../../core/result';
-import type { FlightFrames } from '../../../../core/physics/frames/flight';
 import type { BandObservation } from '../../../../makers/cosmos/galaxy/spectrum/observation-key';
 import { heard } from '../../../../core/workers/spawn';
 import type { Answer } from '../../../../universe/address/faces';
@@ -8,15 +7,15 @@ import { SR_PER_ARCSEC2 } from '../../../simulate/light/lens/units';
 import { compiled, computePipeline } from '../../gpu/pipelines.gpu';
 import type { GpuCameraChain, GpuCameraStep, GpuRadianceTarget, GpuScreenTarget } from '../../picture/screen.gpu';
 import { planRowDispatches, WORKGROUP_2D } from '../../picture/work-bounds';
-import { cameraViewKey, type CameraState } from '../flight/state';
+import { cameraViewKey } from '../flight/state';
 import { WHOLE_GALAXY_LOOK } from '../default-look';
 import { cameraIn } from '../flight/view-axes';
 import type { LookId } from '../graph/looks';
+import type { Aim, Arrivals } from '../meter/arrivals';
 import { Follow } from '../meter/follow';
 import { StateWatch } from '../meter/watch.gpu';
 import { subjectOf } from '../meter/subject';
 import { worldSeen } from '../meter/world-seen';
-import type { BodyScene } from '../../../simulate/worlds/scene';
 import { gatherCode, meterCode, pyramidCode, toneCode } from './code';
 import { lookedAt, lookNumbers, type LookAsked, meterCells, meterNumbers, METER_STATE_WORDS, METER_WORDS, viewNumbers } from './numbers';
 import { Pyramid } from './pyramid.gpu';
@@ -42,7 +41,7 @@ interface Sized {
   gathered?: { readonly from: GPUBuffer; readonly groups: readonly GPUBindGroup[] };
 }
 
-export interface Aimed { readonly camera: CameraState; readonly frames: FlightFrames; readonly galaxy: string; readonly bodies: BodyScene | null; readonly viewerS: Seconds }
+export interface Aimed extends Aim { readonly viewerS: Seconds }
 
 export const LOOK_COMPUTE_PIPELINES = 7;
 
@@ -53,16 +52,18 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
   asked?: LookAsked;
   private readonly follow = new Follow();
   private runs = 0;
+  private white?: number;
   private watch?: StateWatch;
 
-  constructor(private readonly device: GPUDevice, private readonly wake: () => void, private readonly stir: () => void) {}
+  constructor(private readonly device: GPUDevice, private readonly wake: () => void, private readonly stir: () => void, private readonly arrivals: Arrivals) {}
 
   see(obs: BandObservation | undefined, look: LookId | undefined): void { this.asked = look && lookedAt(obs, look); }
   aim({ camera, frames, galaxy, bodies, viewerS }: Aimed, chosen: boolean): void {
     const { asked } = this, frame = frames.known.find(({ id }) => id === galaxy);
     this.follow.at(viewerS, cameraViewKey(camera));
     if (!asked) return;
-    asked.subject = frame && subjectOf(cameraIn(camera, frames, frame), [], 1);
+    const within = frame && cameraIn(camera, frames, frame);
+    asked.subject = within && subjectOf(within, [], 1);
     asked.seen = asked.look === WHOLE_GALAXY_LOOK ? undefined : worldSeen(bodies, chosen ? { ...asked.obs, lookChosen: true } : asked.obs, camera, frames);
   }
 
@@ -71,6 +72,7 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
     if (!this.pipes) heard(this.open(), 'The look could not be opened');
     return !!this.pipes;
   }
+  get reading() { return { whiteNmgyArcsec2: this.white, expectedNmgyArcsec2: this.arrivals.expectedWhite, following: this.follow.following }; }
   get waiting() { return this.opening || !!this.asked && this.follow.lags; }
   get turn() { return Number(!!this.pipes) + this.runs; }
 
@@ -95,7 +97,8 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
     if (!asked || !pipes) return failed({ kind: 'part-not-in-yet', what: 'The look of the picture' });
     const key = [asked.look, asked.obs.displayGainMult, width, height].join();
     this.watch?.collect();
-    const share = this.follow.share([scene.viewKey, ...asked.seen ? [asked.seen.meter, asked.seen.share, asked.seen.ground] : []].join());
+    const awaited = this.arrivals.awaited(scene, { obs: asked.obs, subject: asked.subject, world: asked.seen });
+    const share = this.follow.share([scene.viewKey, awaited.white, awaited.ground, ...asked.seen ? [asked.seen.meter, asked.seen.share, asked.seen.ground] : []].join());
     if (this.sized?.key !== key) this.change(this.size(key, asked, pipes, width, height));
     const before = this.follow.pictureBefore;
     if (this.sized!.before && !before) this.endEase(this.sized!);
@@ -108,7 +111,7 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
       device.queue.writeBuffer(buffers.view, i * 2 * ROW_BYTES, viewNumbers(width, height, pixelSr / SR_PER_ARCSEC2, rowStart, this.sized!.before ? before : 0));
     });
     device.queue.writeBuffer(buffers.gather, 0, gather);
-    device.queue.writeBuffer(buffers.meter, 0, meterNumbers(asked.obs, width, height, { subject: asked.subject, seen: asked.seen, share }));
+    device.queue.writeBuffer(buffers.meter, 0, meterNumbers(asked.obs, width, height, { subject: asked.subject, seen: asked.seen, share, awaited }));
     const words = lookNumbers(asked.look, height, asked.seen), held = words.join();
     if (this.sized!.lookHeld !== held) { this.sized!.lookHeld = held; device.queue.writeBuffer(buffers.look, 0, words); }
     if (sized.gathered?.from !== buffer) this.sized!.gathered = { from: buffer, groups: rows.map((_, i) => device.createBindGroup({ layout: pipes.gather.getBindGroupLayout(0), entries: [
@@ -139,7 +142,7 @@ export class LookChain implements GpuCameraChain<Sized, Sized, Sized> {
     this.byRows(encoder, 'Look tone', this.pipes!.tone, sized.toned, sized.rows, width);
     sized.drawn = true;
     if (this.follow.following) {
-      this.watch ??= new StateWatch(this.device, (run, state) => { this.follow.told(run, state); }, () => { this.follow.unread(); });
+      this.watch ??= new StateWatch(this.device, (run, state) => { this.white = state[6]; this.follow.told(run, state); }, () => { this.follow.unread(); });
       this.watch.copy(encoder, sized.buffers.state, this.follow.run);
       this.follow.runsAgain();
       this.runs++;

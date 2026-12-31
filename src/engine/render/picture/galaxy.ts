@@ -12,6 +12,7 @@ import type { GalaxyLight, LuminousSpace } from '../volume/scene/radiance';
 import type { Channels } from './bands';
 import type { LightScene, PackedFramePointBatch } from './contract';
 import type { VolumeShelf } from './volume-shelf';
+import type { VolumeBlock } from './volume-store';
 
 export interface Inventory {
   watts: Vector3;
@@ -54,10 +55,19 @@ export interface MarchFrom {
   readonly dark?: boolean;
   readonly pass?: number;
   sheet?(address: string): MadeSheet | undefined;
+  /** The rows of four numbers that the volumes of the picture may still take. A galaxy that finds no room is a disc of light, not a reason to draw nothing. */
+  readonly room?: { left: number };
 }
 
-function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined }: MarchFrom): number {
+const rowsOf = (blocks: readonly (VolumeBlock | undefined)[]) => blocks.reduce((sum, block) => sum + (block ? Math.ceil(Math.max(block.data.length / 4, block.room ?? 0)) : 0), 0);
+
+function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, perSr: number, { observed, colours, shelf, dark, pass = 0, sheet = () => undefined, room }: MarchFrom): number {
   const { address, parts, watts, nebulae } = field, whole = parts.reduce((sum, part) => sum + part.lum, 0);
+  if (room) {
+    const wanted = parts.reduce((sum, part) => sum + rowsOf([shelf.get(part.matter), colours.of(part, observed), shelf.get(part.tree), part.near]), 0);
+    if (wanted > room.left) return 0;
+    room.left -= wanted;
+  }
   let given = 0;
   for (const part of parts) {
     const { frame, unitPc, radius } = part, unitM = unitPc * parsecM, matter = shelf.get(part.matter), tree = shelf.get(part.tree);
@@ -74,6 +84,7 @@ function giveMarch(scene: LightScene, field: GalaxyLight, resolvedW: Vector3, pe
       least: [-radius, -radius, -radius], edge: 2 * radius,
       params: [...scale(watts, share), dark ? 1 : 0], more: [...scale(resolvedW, share), 0], beside: part.near,
       blocks: [matter, colour, tree],
+      ...kept && { inside: nebulae.list.map(({ address: name, map, at, radius: wide }) => ({ key: name + (map ? '+' : ''), at, radius: wide })) },
       ...kept && { kept, rows: first => nebulaBlock(part.matter, pass, nebulae!, colour, perSr / unitM / unitM, { first, sheet }) },
     });
   }

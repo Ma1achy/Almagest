@@ -105,6 +105,7 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
         frame: stats.frame, seconds: session.clock.seconds, ...Object.fromEntries(chosen) };
     },
     failure: () => flat.numbers.error,
+    refusal: () => session.gpu.faults.refusal,
     ms: () => flat.seenMs,
     turn: () => { session.markDirty(); return turnOf(waits); },
     inquire: ask => { const told = flat.inquire(ask); session.markDirty(); return told; },

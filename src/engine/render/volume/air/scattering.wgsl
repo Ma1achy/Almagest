@@ -59,6 +59,23 @@ fn airLit(base: u32, zM: f32, ms: f32) -> vec4f {
   );
 }
 
+// source: OURS, a lamp whose whole light is under a thousandth of the strongest that arrives here changes no grey level
+const AIR_LAMP_SHARE: f32 = 1e-3;
+
+fn airStrongest(base: u32, zM: f32, up: vec3f) -> f32 {
+  let sunBase = base + airU32(base + AIR_H_OFF_SUNS);
+  let count = airU32(base + AIR_H_SUN_COUNT);
+  if (count < 2u) { return 0.0; }
+  var most = 0.0;
+  for (var i = 0u; i < count; i++) {
+    let sun = sunBase + i * AIR_SUN_WORDS;
+    most = max(most, airBmax(airLit(base, zM, dot(up, airV3(sun))) * airV4(sun + 4u)));
+  }
+  return most;
+}
+
+fn airLampCounts(fluxAbove: vec4f, most: f32) -> bool { return airBmax(fluxAbove) >= AIR_LAMP_SHARE * most; }
+
 fn airSunBareAt(base: u32, p: vec3f, s: vec3f) -> vec4f {
   if (airU32(base + AIR_H_HAS_BARE) == 0u) {
     return vec4f(1.0);

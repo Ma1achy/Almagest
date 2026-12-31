@@ -362,6 +362,13 @@ export function builtInInstrumentRecords(): Readonly<Record<string, InstrumentRe
     tone: { kind: 'natural', whiteKelvin: 5772, keyLuminance: 0.18, contrast: 1.08, shoulder: 3.5, saturation: 1.02 },
   };
 
+  // source: OURS, a Petzval of 1840 as portraits were taken with it, wide open and set to a sitter; what is far lies in turning discs
+  const petzval85: InstrumentRecord = {
+    ...camera50, id: 'petzval85', name: 'Petzval 85 mm f/1.8, set near',
+    lens: LENS_DESIGNS['petzval-85']!, focus: { focusDistanceM: 12, fNumber: 1.8 },
+    exposure: { ...camera50.exposure, fNumber: 1.8 },
+  };
+
   const portra400 = filmPointerRecord({ id: 'portra400', stockId: 'portra', name: 'Canon AE-1 · Portra 400', stockLabel: 'Kodak Portra 400', process: 'negative', iso: 400, kelvin: 5500, formatMm: [36, 24] });
   const cinestill800t = filmPointerRecord({ id: 'cinestill800t', stockId: 'cinestill', name: 'Canon AE-1 · CineStill 800T', stockLabel: 'CineStill 800T', process: 'negative', iso: 800, kelvin: 3200, formatMm: [36, 24] });
   const ektar100 = filmPointerRecord({ id: 'ektar100', stockId: 'ektar', name: 'Canon AE-1 · Ektar 100', stockLabel: 'Kodak Ektar 100', process: 'negative', iso: 100, kelvin: 5500, formatMm: [36, 24] });
@@ -622,6 +629,7 @@ export function builtInInstrumentRecords(): Readonly<Record<string, InstrumentRe
     eye,
     phone,
     camera50,
+    petzval85,
     portra400,
     cinestill800t,
     ektar100,

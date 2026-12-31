@@ -9,15 +9,21 @@ import type { Setbacks } from '../../engine/run/jobs/setbacks';
 import type { GroundSamples } from '../../engine/render/matter/gives';
 import type { Vec3 } from '../../core/physics/frames/coordinates';
 import { nodeFields, soilRows } from '../../engine/render/matter/surface/soil';
+import { mixRelief, reliefApartM } from '../../engine/render/ground/relief';
 import { refineGrid } from '../../engine/run/level/refine';
 import { FADE } from '../../kinds/land/planet/land/page/table';
 import { SIDE } from '../../kinds/land/planet/land/ground/under';
 import type { GroundView } from '../../kinds/land/planet/land/ground/ask';
 
+// source: OURS, half a pixel, which no eye sees move
+const STILL_PX = .5, SAME_PX = .05;
+// source: FADE at 60 frames a second
+const MOST_STEPS = Math.round(60 * FADE);
+
 type Grid = GroundSamples & { pointsM: Vec3[] };
 
 export class GroundTerms {
-  private readonly changes = new Map<number, { from: Grid; to: Grid; startS: number }>();
+  private readonly changes = new Map<number, { from: Grid; to: Grid; startS: number; steps: number; taken: number; flat: boolean }>();
   preview?: PageJob['preview'];
   preparing?: 'screen' | 'chosen';
   private formed = false;
@@ -64,36 +70,52 @@ export class GroundTerms {
 
   largestPx = 0;
 
-  begin(slot: number, from: Grid | undefined, to: Grid, view: GroundView, nowS: number) {
+  /** Passes a page over from what it shows to what has come for it, and says whether that takes more than one step. */
+  begin(slot: number, from: Grid | undefined, to: Grid, view: GroundView, nowS: number): boolean {
     this.changes.delete(slot);
-    if (!from) return;
-    let pixels = 0;
+    if (!from) return false;
+    let pixels = 0, nearestM = Infinity;
     for (const [i, point] of from.pointsM.entries()) {
-      const awayM = Math.hypot(...point.map((x, k) => x - 1000 * view.eye[k]!));
+      const awayM = Math.max(Number.EPSILON, Math.hypot(...point.map((x, k) => x - 1000 * view.eye[k]!)));
       const movedM = Math.hypot(...point.map((x, k) => x - to.pointsM[i]![k]!));
-      pixels = Math.max(pixels, movedM * view.focalPx / Math.max(awayM, Number.EPSILON));
+      pixels = Math.max(pixels, movedM * view.focalPx / awayM);
+      nearestM = Math.min(nearestM, awayM);
     }
+    const flat = pixels <= STILL_PX, detailPx = from.relief && to.relief ? reliefApartM(from.relief, to.relief) * view.focalPx / nearestM : 0;
+    pixels = Math.max(pixels, detailPx);
     if (pixels > 1) {
       this.moves++;
       this.largestPx = Math.max(this.largestPx, pixels);
     }
-    this.changes.set(slot, { from, to, startS: nowS });
+    // source: OURS, a sheet that moves the ground by n pixels takes n steps, so that none moves it by more than one, and no more than FADE has frames
+    const steps = from.relief && to.relief && flat ? Math.min(MOST_STEPS, Math.max(1, Math.ceil(detailPx))) : MOST_STEPS;
+    // pages of several levels may come at once, each a little off from the last, so only one that is not off at all is done at once
+    if (flat && detailPx < SAME_PX && from.relief && to.relief) return false;
+    this.changes.set(slot, { from, to, startS: nowS, steps, taken: -1, flat });
+    return true;
   }
 
   changing(slot: number) { return this.changes.has(slot); }
   get moving() { return this.changes.size; }
 
   advance(nowS: number, apply: (slot: number, grid: Grid) => void) {
-    for (const [slot, { from, to, startS }] of this.changes) {
-      const share = Math.max(0, (nowS - startS) / FADE);
-      if (share >= 1) {
+    for (const [slot, change] of this.changes) {
+      const { from, to, startS, steps, flat } = change, step = Math.floor(steps * Math.max(0, (nowS - startS) / FADE));
+      if (step >= steps) {
         this.changes.delete(slot);
         apply(slot, to);
-      } else {
-        const { pointsM, fields, shares } = refineGrid(from, to, SIDE, to.tile, share, nodeFields, true);
-        const grid = { ...to, pointsM, shares, ...to.relief && !from.relief && { detailShare: share } };
-        apply(slot, { ...grid, rows: soilRows(grid, fields) });
+        continue;
       }
+      if (step === change.taken) continue;
+      change.taken = step;
+      const share = step / steps, relief = from.relief && to.relief ? mixRelief(from.relief, to.relief, share) : to.relief;
+      if (flat && from.relief) {
+        apply(slot, { ...to, relief, rows: to.rows!.slice() });
+        continue;
+      }
+      const { pointsM, fields, shares } = refineGrid(from, to, SIDE, to.tile, share, nodeFields, true);
+      const grid = { ...to, pointsM, shares, relief, ...to.relief && !from.relief && { detailShare: share } };
+      apply(slot, { ...grid, rows: soilRows(grid, fields) });
     }
   }
 }

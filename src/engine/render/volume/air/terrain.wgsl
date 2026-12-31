@@ -119,7 +119,7 @@ fn airGroundHit(base: u32, o: vec3f, d: vec3f, farKm: f32) -> vec2f {
     }
     lastT = t;
     lastZ = z;
-    t += st;
+    t += ray_step(t, st, 1e-5);
     if (t >= stopKm) {
       return baseHit;
     }
@@ -146,7 +146,7 @@ fn airGroundOver(base: u32, p: vec3f, s: vec3f, radiusRad: f32, foot: f32) -> f3
     let h = q.z - airGroundZ(base, q.x, q.y);
     m = min(m, airSmooth(-1.0, 1.0, (h + 0.25 * foot) / (t * radiusRad + 0.0015 + 0.35 * foot)));
     if (m <= 0.0) { return 0.0; }
-    t += max(max(0.5 * max(h, 0.0), 0.45 * cell), 0.6 * foot);
+    t += ray_step(t, max(0.5 * max(h, 0.0), 0.45 * cell), 0.6 * foot);
   }
   return m;
 }

@@ -82,6 +82,19 @@ it('says that nothing is late and no job is under way when the picture and queue
   expect(answer).toMatchObject({ ok: true, value: { summary: 'Nothing is late in this picture and no job is under way', jobs: [] } });
 });
 
+it('says that the device refuses the frames, and why, when nothing is late', async () => {
+  const why = 'Binding size (143000000) is larger than the maximum binding size (134217728).';
+  const answer = await whyLate({
+    args: [], flags: {}, address: null, moment: 0n, seed: 1, how: NONE,
+    take: async face => failed({ kind: 'not-in-yet', face, asker: 'why-late test' }),
+    live: {
+      numbers: () => ({ late: 0 }), failure: () => 'a part of the page said this', refusal: () => ({ frames: 7, why }), ms: () => 0, turn: async () => {},
+      inquire: async () => succeeded({ late: [], jobs: [], failing: [], faults: ['the worker said this'] }),
+    },
+  });
+  expect(answer).toMatchObject({ ok: true, value: { summary: expect.stringMatching(/^The device refuses the frames \(7 so far\)/), refused: why, faults: ['a part of the page said this', 'the worker said this'] } });
+});
+
 it('points at lines of code that are there', async () => {
   const gone = [];
   for (const [, file, text, at] of Object.values(LAWS).flat()) if (!(await text()).includes(at)) gone.push(`${file}: ${at}`);

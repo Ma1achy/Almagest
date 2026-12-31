@@ -141,7 +141,8 @@ fn waterSpan(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32
     normal = normalize(up - east * sea.slope.x - north * sea.slope.y);
   }
   let water = WaterAt(up, location.w, normal, sea.spread, normalize(sun.xyz), loss.w,
-    beam.xyz * bands.xyz, beam.w, sky.xyz * bands.xyz, sky.w, loss.xyz, deep.w, deep.xyz);
+    beam.xyz * bands.xyz, beam.w, sky.xyz * bands.xyz, sky.w, water_loss(loss, waterCornerRow(first, weights, WATER_SPREAD),
+    waterCornerRow(first, weights, WATER_RETURNED), waterCornerRow(first, weights, WATER_RETURNED_SPREAD)), deep.w, deep.xyz);
   let bottomM = surfaceM + location.w / water_below_cos(max(0.0, dot(-frameRay, up)), loss.w);
   let beginM = select(surfaceM, 0.0, below);
   var endM = min(opaqueM, select(bottomM, surfaceM, below));
@@ -189,7 +190,7 @@ fn waterSky(frame: u32, path: WaterPath) -> vec3f {
       return airCameraBands(blocks.y, AirRayResult(sky, vec4f(1.0), 0u, 0.0, 0u, 0u, 0u, 0u)).light;
     }
     let ends = airSphereEnds(origin, direction, airWord(base + AIR_H_RADIUS_KM), airWord(base + AIR_H_TOP_KM));
-    let segment = AirSegment(0.0, ends.topFarKm, true, true, 4096u, air.primOff, view.seed, false);
+    let segment = AirSegment(0.0, ends.topFarKm, true, true, 4096u, air.primOff, view.seed, false, false);
     let back = airInterval(segment, base, origin, direction, 1.0 / compose_cfg.focalPx, false, false);
     waterSteps += back.steps;
     return airCameraBands(blocks.y, back).light;
@@ -241,15 +242,19 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   let leaving = path.below && path.exits && last;
   var sky = vec3f(0.0);
   if (entering || leaving) { sky = waterSky(frame, path); }
-  var seen = water_column(w.extinction, interior, distanceM);
-  if (!path.below) {
+  var seen: WaterSeen;
+  if (path.below) {
+    seen = water_column(w.loss, interior, path.cursorM, distanceM);
+  } else {
     let downCos = water_below_cos(max(dot(w.up, w.sun), 0.0), w.ior);
     let outCos = water_below_cos(max(dot(w.up, path.eye), 0.0), w.ior);
-    seen = water_column(w.extinction, interior / (w.ior * w.ior), distanceM * (1.0 + outCos / downCos));
+    let there = 1.0 + outCos / downCos;
+    seen = water_column(w.loss, interior / (w.ior * w.ior), (path.cursorM - path.surfaceM) * there, distanceM * there);
     if (entering) {
       seen = water_join(water_entry(w, path.eye, sky, path.radiusRad, path.lace), seen);
     }
-  } else if (leaving) {
+  }
+  if (leaving) {
     let window = water_window(w, path.eye, sky, path.radiusRad, path.iceTransmission);
     seen = water_join(seen, WaterSeen(window, vec3f(0.0)));
   }
@@ -259,7 +264,8 @@ fn waterGo(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
     var ratio = illumination / max(vec3f(1e-30), water_below_beam(w, 1.0));
     if (path.below) {
       let depthM = max(0.0, path.eyeDepthM + toM * dot(w.up, path.eye));
-      ratio *= exp(-w.extinction * depthM / water_below_cos(max(0.0, dot(w.sun, w.up)), w.ior));
+      let downM = depthM / water_below_cos(max(0.0, dot(w.sun, w.up)), w.ior);
+      ratio *= exp(water_loss_depth(w.loss, toM) - water_loss_depth(w.loss, toM + downM));
     }
     let bed = surface_grid[path.hit + 2u].xyz + surface_grid[path.hit + 3u].xyz * ratio;
     seen = water_join(seen, WaterSeen(bed, vec3f(0.0)));

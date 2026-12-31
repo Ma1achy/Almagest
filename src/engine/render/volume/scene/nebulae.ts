@@ -24,7 +24,7 @@ import { hydrogenWatts, nebulaPoints, type NebulaPoints } from '../nebulae/point
 import { farthest } from '../nebulae/reach';
 import { sheetPhase } from '../nebulae/sheet-job';
 import { interstellarJobs, type GalaxyRegionsAsk, type GalaxyRegionsResult, type NebulaLightAsk, type NebulaLightResult, type NebulaFrontAsk, type NebulaFrontResult, type ShellGasAsk, type ShellGasResult } from './jobs';
-import type { MatterQueue } from './matters';
+import { GALAXIES_KEPT, type MatterQueue } from './matters';
 
 // source: e0d9805e3 kinds/nebula/pn-gpu.ts SIZES and hii-gpu.ts SIZES: maps by size, how many, and the radius in pixels that wants one
 const FILLED = [{ n: 160, m: 60, px: 60, count: 1 }, { n: 96, m: 40, px: 3, count: 4 }] as const;
@@ -32,7 +32,6 @@ const FRONTS = [{ n: 128, px: 60, count: 2 }, { n: 64, px: 3, count: 40 }] as co
 const SHELLS = [{ n: 1, px: 3, count: 76 }] as const;
 // source: a shell of a young remnant grows by a thousandth of its radius in about a year; the census moves with the date that is asked
 const LASTS: Moment = 10n * YEAR_STEPS;
-const MOST_KEPT = 16;
 const FORMS_KEPT = 72;
 // source: the widest regions of a galaxy reach a hundredth of its radius, and show a form from three pixels on
 const SHAPED_PX = 100;
@@ -68,7 +67,7 @@ const phaseOf = (seed: number): Vec3 => [0.6180339 * (seed % 4096) % 1, 0.754877
 const viewed = (words: Uint32Array<ArrayBuffer>) => new Float32Array(words.buffer, words.byteOffset, words.length);
 
 export class GalaxyNebulae {
-  private readonly kept = new BoundedMap<string, Kept>(MOST_KEPT);
+  private readonly kept = new BoundedMap<string, Kept>(GALAXIES_KEPT);
   private stir?: Float32Array;
   private seen = new Set<string>();
 

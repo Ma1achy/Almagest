@@ -144,10 +144,10 @@ it('carries the water column beneath ice into the sheet and never substitutes sh
   Object.assign(water, { surfacePresent: true, warmthK: 270, liquidRecord: { opticalBase: 'water' }, iceThicknessM: .6, iceCoverShare: 1 });
   const answer = substances.verbs[0]!.answer;
   expect(await answer(request)).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet', what: 'light from the water column' } });
-  const deepReflectanceRgb = [.01, .02, .04];
-  Object.assign(water, { column: { optics: { deepReflectanceRgb } } });
+  const deepReflectanceLms = [.01, .02, .04];
+  Object.assign(water, { column: { optics: { deepReflectanceLms } } });
   const sheet = sure<unknown>(await answer(request)) as { panels: { waterReturn: number[] }[] };
-  for (const panel of sheet.panels) expect(panel.waterReturn).toEqual(deepReflectanceRgb);
+  for (const panel of sheet.panels) expect(panel.waterReturn).toEqual(deepReflectanceLms);
 });
 
 it('opens deposits and saved pattern edits without constructing the world life web', async () => {

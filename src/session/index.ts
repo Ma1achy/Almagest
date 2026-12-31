@@ -86,6 +86,7 @@ export class BareSession {
   onWake?: () => void;
   get start() { return this.destination.start ?? 'spiral'; }
   get params() { return this.axes.get(this.address)!.params; }
+  get galaxyRecord() { return this.axes.get(this.address)?.params; }
   get address() { return this.eye?.scene.kind === 'universe' ? '' : this.eye?.scene.id ?? ''; }
   get findingStart() { return this.eye?.scene.kind === 'universe' && !this.startRefused; }
   private startRefused?: string;

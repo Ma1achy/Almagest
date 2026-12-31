@@ -18,7 +18,15 @@ import type { WebSea } from './sea';
 import { WEB_BAND_STEPS, webForm, type WebBands } from './spectrum';
 import type { WebTree } from './tree';
 
+function* unopened(samples: Iterable<WebSample>, open: ReadonlySet<string>) {
+  for (const sample of samples) if (!open.has(sample.address)) yield sample;
+}
+
 export const webLightOf = (scene: FlatScene) => scene.webLight;
+
+const TABLE_WORD = 6;
+
+interface PointBlock { key: string; rows: Float32Array<ArrayBuffer>; general: number }
 
 export class WebEmission {
   private readonly points = new FloatArena();
@@ -27,6 +35,7 @@ export class WebEmission {
   constructor(private readonly crew?: { jobs: Pick<Jobs, 'request'>; wake(): void }) {}
   private bandsKey?: string;
   private geometryKey?: string;
+  private readonly blocks = new WeakMap<object, PointBlock>();
   private readonly identities = new WeakMap<object, number>();
   private nextIdentity = 0;
   private previous = new Float32Array(0);
@@ -40,6 +49,15 @@ export class WebEmission {
     const id = ++this.nextIdentity;
     this.identities.set(part, id);
     return id;
+  }
+
+  private block(part: object | undefined, key: string, fill: (out: FloatArena) => number): PointBlock {
+    const had = part && this.blocks.get(part);
+    if (had?.key === key) return had;
+    const points = new FloatArena(), general = fill(points);
+    const made = { key, rows: points.f32.slice(0, points.length), general };
+    if (part) this.blocks.set(part, made);
+    return made;
   }
 
   clear() {
@@ -91,30 +109,46 @@ export class WebEmission {
     const [xMpc, yMpc, zMpc] = tree.originCell;
     const unitsPerMpc = UNIVERSE_CELL_PC / space.frame.unitPc;
     const unitM = space.frame.unitPc * parsecM;
+    const { limitM } = table;
+    const bandRows = table.rows.length / 4;
+    const encode = (samples: Iterable<Omit<WebSample, 'address'>>) => (out: FloatArena) => {
+      let general = 0;
+      for (const { positionMpc, lightSun, spreadMpc, form } of samples) {
+        if (!(lightSun > 0)) continue;
+        const radiusM = mpcToMetres(spreadMpc);
+        if (radiusM > 0) general++;
+        out.push4((positionMpc[0] - xMpc) * unitsPerMpc, (positionMpc[1] - yMpc) * unitsPerMpc,
+          (positionMpc[2] - zMpc) * unitsPerMpc, radiusM);
+        out.push4Bits(lightSun, webForm(form) * (WEB_BAND_STEPS + 1), 0, 0, 12);
+        out.push4Bits(unitM, frame, WEB_POINT_FLAG | 1, limitM, 6);
+      }
+      return general;
+    };
     const points = this.points;
     points.reset();
     let generalCandidates = 0;
-    const { limitM } = table;
-    const bandRows = table.rows.length / 4;
-    const add = ({ positionMpc, lightSun, spreadMpc, form }: Omit<WebSample, 'address'>) => {
-      if (!(lightSun > 0)) return;
-      const radiusM = mpcToMetres(spreadMpc);
-      if (radiusM > 0) generalCandidates++;
-      const distanceToTable = bandRows + points.vec4Count;
-      points.push4((positionMpc[0] - xMpc) * unitsPerMpc, (positionMpc[1] - yMpc) * unitsPerMpc,
-        (positionMpc[2] - zMpc) * unitsPerMpc, radiusM);
-      points.push4Bits(lightSun, webForm(form) * (WEB_BAND_STEPS + 1), distanceToTable, 0, 12);
-      points.push4Bits(unitM, frame, WEB_POINT_FLAG | 1, limitM, 6);
+    const add = ({ rows, general }: PointBlock) => {
+      const start = points.length;
+      points.pushSlice(rows);
+      for (let at = start; at < points.length; at += FRAME_POINT_WORDS) points.u32[at + TABLE_WORD] = bandRows + at / 4;
+      generalCandidates += general;
     };
-    for (const sample of webSamples(tree, chosen.chosenCells)) if (!open.has(sample.address)) add(sample);
-    if (sea) for (const { tile, octants } of chosen.seaCells ?? []) for (const octant of octants) {
-      for (const sample of sea.standSamples(tile, octant)) add(sample);
+    const placing = JSON.stringify([frame, unitM, tree.originCell, limitM]);
+    const openKey = placing + [...open].join();
+    for (const cell of chosen.chosenCells) {
+      add(this.block(cell, openKey, encode(unopened(webSamples(tree, [cell]), open))));
     }
-    const current = points.f32.subarray(0, points.length);
-    const changed = !this.delivered || current.length !== this.previous.length || current.some((value, i) => value !== this.previous[i]);
+    if (sea) for (const { tile, octants } of chosen.seaCells ?? []) {
+      const key = placing + this.identity(sea.standPopulation(tile.level));
+      for (const octant of octants) add(this.block(tile.samples[octant], key, encode(sea.standSamples(tile, octant))));
+    }
+    const current = points.u32.subarray(0, points.length);
+    const before = new Uint32Array(this.previous.buffer);
+    let changed = !this.delivered || current.length !== before.length;
+    for (let i = 0; !changed && i < current.length; i++) changed = current[i] !== before[i];
     if (!changed && !bandsChanged) return succeeded(undefined);
     if (changed) {
-      this.previous = current.slice();
+      this.previous = points.f32.slice(0, points.length);
       this.generalCandidates = generalCandidates;
     }
     const rows = changed ? this.previous.slice() : undefined;

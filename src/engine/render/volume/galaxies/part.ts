@@ -1,3 +1,5 @@
+import rayWork from '../../../../core/math/integration/ray-work.wgsl?raw';
+import rayStep from '../../../../core/math/integration/ray-step.wgsl?raw';
 import lattice from '../../../../core/random/lattice.wgsl?raw';
 import gradient from '../../../../core/random/gradient.wgsl?raw';
 import noise from '../march/noise.wgsl?raw';
@@ -24,7 +26,7 @@ import phase from '../../shaders/phase.wgsl?raw';
 export const GALAXY_HOOK = 1;
 const ESCAPE_GROUPS = 2;
 
-const laws = [lattice, gradient, noise, walk, record, profile, threads, gas, stars, lightTable, scatter, clouds, erf, ...nebulaShaders, march];
+const laws = [rayStep, rayWork, lattice, gradient, noise, walk, record, profile, threads, gas, stars, lightTable, scatter, clouds, erf, ...nebulaShaders, march];
 
 export const galaxyPart: VolumeShaderPart = {
   id: 'galaxies',

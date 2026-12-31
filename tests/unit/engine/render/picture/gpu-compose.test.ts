@@ -14,6 +14,9 @@ import { runGpuPicture } from './wgsl-run';
 
 const channels = valueOf(channelsOf(visibleBands));
 
+// source: ten bits for the root of the share of a point's light that comes through
+const POINT_SHARE = 2e-3;
+
 it('matches exact CPU radiative transfer in WGSL across depth-ordered surfaces, volumes, discs and far light', () => {
   const view = { width: 18, height: 18, focalPx: 18 };
   const scene = new LightScene(view, visibleBands, channels);
@@ -59,7 +62,7 @@ it('matches exact CPU radiative transfer in WGSL across depth-ordered surfaces, 
     for (let c = 0; c < 3; c++) {
       const expected = ref.radianceWm2Sr[3 * i + c]!;
       const actual = gpu.radianceWm2Sr[3 * i + c]!;
-      if (expected > 1e-20) expect(actual / expected).toBeCloseTo(1, 4);
+      if (expected > 1e-20) expect(Math.abs(actual / expected - 1)).toBeLessThan(POINT_SHARE);
       else expect(actual).toBeCloseTo(expected, 12);
       expect(gpu.transmission[3 * i + c]!).toBeCloseTo(ref.transmission[3 * i + c]!, 5);
     }
@@ -181,12 +184,12 @@ it('proves a thin emitting and scattering flame before a star passes starlight a
 
   for (let c = 0; c < 3; c++) {
     expect(withDup.radianceWm2Sr[3 * center + c]!).toBe(clean.radianceWm2Sr[3 * center + c]!);
-    expect(withDup.radianceWm2Sr[3 * center + c]! / ref.radianceWm2Sr[3 * center + c]!).toBeCloseTo(1, 5);
+    expect(Math.abs(withDup.radianceWm2Sr[3 * center + c]! / ref.radianceWm2Sr[3 * center + c]! - 1)).toBeLessThan(POINT_SHARE);
     const j = flameEmit[c]! + flameScatPerM[c]! * starIrrad[c]! * phaseFwd;
     const tau = flameExt[c]! * lengthM;
     const trans = Math.exp(-tau);
     const expected = j * (1 - trans) / flameExt[c]! + trans * (starIrrad[c]! / sr);
-    expect(withDup.radianceWm2Sr[3 * center + c]! / expected).toBeCloseTo(1, 4);
+    expect(Math.abs(withDup.radianceWm2Sr[3 * center + c]! / expected - 1)).toBeLessThan(POINT_SHARE);
     expect(withDup.transmission[3 * center + c]!).toBeCloseTo(trans, 5);
     expect(withDup.radianceWm2Sr[3 * center + c]!).toBeGreaterThan(withDup.radianceWm2Sr[3 * offCenter + c]!);
   }

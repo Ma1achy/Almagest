@@ -41,7 +41,7 @@ export function lightBands({ bands, wm2PerNmgy }: Channels): readonly LightBand[
 }
 
 // source: luminance of three cone channels, 683 lm/W over their CIE 1931 colour; a channel holds the mean of the light per hertz, and d nu = c / wavelength d ln wavelength
-const CD_PER_NMGY_SR = PHOTOPIC_LM_PER_W * lightSpeedUmS * W_M2_HZ_PER_NMGY * CONE_XYZ[1]!.reduce((sum, share) => sum + share, 0);
+export const CD_PER_NMGY_SR = PHOTOPIC_LM_PER_W * lightSpeedUmS * W_M2_HZ_PER_NMGY * CONE_XYZ[1]!.reduce((sum, share) => sum + share, 0);
 
 export function coneProjection({ bands, wm2PerNmgy }: Channels, { tone, medium }: InstrumentRecord): Projection3 | undefined {
   if (!throughCones(bands) || medium.kind === 'film') return undefined;

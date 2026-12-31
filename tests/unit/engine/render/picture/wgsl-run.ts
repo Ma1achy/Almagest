@@ -120,9 +120,9 @@ export function runGpuPicture(
   }
 
   const { width, height, surfaceHits, hasSurfaceHits } = packed;
-  const uniform = resolveUniformWords(width, height, 1, hasSurfaceHits, 0, height);
+  const uniform = resolveUniformWords(width, height, 1, hasSurfaceHits, 0, height, 0, packed);
   resolveExec().dispatchWorkgroups('resolvePicture', [Math.ceil(width / WORKGROUP_2D), Math.ceil(height / WORKGROUP_2D), 1], {
-    0: { 0: { uniform }, 1: walked, 2: surfaceHits, 3: new Float32Array(pixels * HISTORY_PIXEL_BYTES / 4), 4: radianceBuf, 5: new Uint32Array(1) },
+    0: { 0: { uniform }, 1: walked, 2: surfaceHits, 3: new Float32Array(pixels * HISTORY_PIXEL_BYTES / 4), 4: radianceBuf, 5: new Uint32Array(3), 6: packed.tileData },
   });
   const meterBuf = new Uint32Array(METER_WORDS);
   const screenBuf = new Uint32Array(1 + pixels);
@@ -387,9 +387,9 @@ export function runGpuBinnedPicture(
 
   const settled = totalPhases >= stride * stride;
   for (const chunk of rowChunks) {
-    const resUniform = resolveUniformWords(width, height, settled ? 1 : stride, matter.hasSurfaceHits, chunk.rowStart, chunk.rowCount);
+    const resUniform = resolveUniformWords(width, height, settled ? 1 : stride, matter.hasSurfaceHits, chunk.rowStart, chunk.rowCount, 0, { ...layout, focalPx });
     resolveExec().dispatchWorkgroups('resolvePicture', [gx, Math.ceil(chunk.rowCount / WORKGROUP_2D), 1], {
-      0: { 0: { uniform: resUniform }, 1: sparseBuf, 2: matter.surfaceHits, 3: history, 4: resolvedBuf, 5: new Uint32Array(1) },
+      0: { 0: { uniform: resUniform }, 1: sparseBuf, 2: matter.surfaceHits, 3: history, 4: resolvedBuf, 5: new Uint32Array(3), 6: tileData },
     });
   }
 

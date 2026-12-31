@@ -100,6 +100,29 @@ export function reprojectTransform(prev: CameraSnap | undefined, curr: CameraSna
 // source: OURS, a tenth of a right angle and a little, and four times the way of the frame before
 const TURN_COS = Math.cos(0.15), STRIDE_GROWTH = 4;
 
+// source: OURS, a flight does not go a thousand times the way of its last frame, nor a hundredth of the way to the middle of its frame of reference from rest
+const LEAP_STRIDES = 1000, LEAP_SHARE = 0.01;
+
+/** Whether the light that was gathered round the eye of one moment is that of another place than the eye of now. */
+export class LightPlace {
+  private asked?: CameraSnap;
+  private light?: CameraSnap;
+  private last?: CameraSnap;
+  private strideM = 0;
+
+  ask(eye: CameraSnap): void { this.asked = eye; }
+  answered(): void { this.light = this.asked; }
+
+  isLeft(now: CameraSnap, frames: FlightFrames): boolean {
+    const { light, last } = this, way = (from: CameraSnap) => Math.hypot(...reprojectTransform(from, now, frames).deltaEyePrevCamM);
+    this.last = now;
+    const strideM = last ? way(last) : 0, leaps = (from: CameraSnap, m: number) => m > Math.max(LEAP_STRIDES * this.strideM, LEAP_SHARE * Math.hypot(...from.eyeUnits) * from.unitM);
+    if (light && leaps(light, way(light))) return true;
+    this.strideM = strideM;
+    return false;
+  }
+}
+
 /** Whether the eye has gone where the last frames cannot tell what a ray costs: another frame of reference, a sharp turn or a sudden stride. */
 export class EyeJumps {
   private was?: CameraSnap;

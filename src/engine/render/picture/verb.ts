@@ -29,6 +29,8 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     entriesLost: n.lightEntriesLost ?? 0,
     pointsLost: n.lightPointsLost ?? 0,
     cloudRaysLost: n.lightCloudRaysLost ?? 0,
+    raysCut: n.lightRaysCut ?? 0,
+    raysFull: n.lightRaysFull ?? 0,
     primitives: n.lightPrimitiveCount ?? 0,
     maxSamplesPerRay: n.maxRaySamples ?? 0,
     referenceWm2Sr: n.referenceWm2Sr ?? 0,

@@ -14,14 +14,17 @@ import { SystemRecords } from '../../run/worlds/records';
 import type { LayerChoice } from '../debug-picture/draws';
 import { FlatScene } from '../debug-picture/scene';
 import { BareQuestions } from './questions';
+import type { ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
+import type { LuminousSpace } from '../volume/scene/radiance';
 import type { FlatHost } from '../debug-picture/pass.gpu';
 import type { FlatFrame, Hosts } from './hosts';
 import { ownerBytes } from '../../run/memory/owner-bytes';
 import { jobTimes } from '../../run/jobs/crew';
-import { showFrame } from './world';
+import { showFrame } from './show';
 import type { FrameReading } from '../level/world';
 import type { Moment } from '../../../universe/time/clock';
 import type { GpuContext } from '../gpu/context.gpu';
+import { LightPlace, snapshotCamera } from '../picture/reproject';
 import { pictureExact, pictureInstrument, pictureMode } from '../picture/mode';
 import { lightStillComing } from './light-readiness';
 import type { FrameTelemetry } from './telemetry';
@@ -32,6 +35,7 @@ export interface Visit {
   address: string;
   clock: { now: Moment };
   obs?: { universeSeed?: number };
+  galaxyRecord?: ProceduralGalaxyParams;
   travel?: { obs: BandObservation };
   workState?: WorkState;
   forecast?: TravelPlan<CameraState>;
@@ -58,6 +62,7 @@ export class BareRenderer {
   workMs?: number;
   private plan?: TravelPlan<CameraState>;
   private readonly forecast = makeForecast();
+  private readonly lightPlace = new LightPlace();
   private sent = '';
   private time?: Moment;
   private begun = false;
@@ -241,6 +246,7 @@ export class BareRenderer {
     if (time) this.onGalaxyTime?.(data.reading.eye.address, time);
     if ('workMs' in data && typeof data.workMs === 'number') this.workMs = data.workMs;
     this.answer = data;
+    this.lightPlace.answered();
     if (data.inquiryId !== undefined && data.told !== undefined) this.questions.answer(data.inquiryId, data.told);
     const { scene, numbers, telemetry } = this;
     scene.apply(data);
@@ -306,6 +312,7 @@ export class BareRenderer {
     if (!sent.ok) return this.refused('Cannot send the view to the worker. ' + String(sent.error.cause));
     if (query) this.questions.sent(query.id);
     this.numbers.requests++;
+    this.lightPlace.ask(snapshotCamera(camera, frames));
     this.plan = visit.forecast;
     this.sent = key; this.begun = true; this.bodies = bodies; this.edits = edits; this.time = time; this.marks = marks;
     this.busy = true;
@@ -327,7 +334,7 @@ export class BareRenderer {
     if (this.host.catalogueMarks) this.host.webMarks.uploadReceived();
     telemetry.activeMarkCount = (this.host.catalogueMarks ? this.host.webMarks.count : 0) + this.scene.marks.count;
     this.host.lightExact = pictureExact(visit.debug.system);
-    const seenFrom = { camera, frames, galaxy: visit.address, bodies: this.gpu.bodies, moment: visit.clock.now, viewerS: this.nowS };
+    const seenFrom = { camera, frames, galaxy: visit.address, bodies: this.gpu.bodies, record: visit.galaxyRecord, galaxyLit: (this.scene.spaces as LuminousSpace[]).some(({ light }) => light?.address === visit.address && light.parts.length > 0), moment: visit.clock.now, viewerS: this.nowS };
     if (this.host.see(visit.travel?.obs, pictureInstrument(visit.debug.system, camera.instrument), seenFrom)) this.host.redraw();
     this.host.view.allFar = !!visit.debug.allFar;
     if (this.host.view.nowS < this.growsUntilS) {
@@ -341,12 +348,12 @@ export class BareRenderer {
     numbers.receiveMs = this.receivedMs;
     this.receivedMs = 0;
     numbers.chooseMs = profileMs() - start;
-    const { answer } = this, shown = !!answer;
+    const { answer } = this, left = !!answer && this.lightPlace.isLeft(snapshotCamera(camera, frames), frames), shown = !!answer && !left;
     numbers.coming = answer?.coming ?? 0;
     this.countLate(false);
     telemetry.stands = shown;
     telemetry.held = !shown;
-    if (answer && (frames.scene.kind !== 'universe' || !this.host.lightMode || this.scene.webLight?.count)) {
+    if (answer && !left && (frames.scene.kind !== 'universe' || !this.host.lightMode || this.scene.webLight?.count)) {
       const done = this.draw(this.scene, camera, frames, force || !!this.onFree, start, answer.reading, !numbers.late, behind);
       if (done && !answer.coarse) this.startup.detailMs ||= profileMs() - this.started;
     }

@@ -1,3 +1,5 @@
+import { parsecM, solarLuminosityW } from '../../core/physics/constants';
+import { DARK, pictureErrorPx, shareOfWhite, type PictureNow } from '../../engine/run/level/picture-error';
 import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
 import { heard } from '../../core/workers/spawn';
 import { wishName, type GalaxyWish } from './search';
@@ -35,6 +37,9 @@ export interface QueuedGalaxies {
   seek(wish: GalaxyWish): Promise<Result<Address, StartFault>>;
 }
 
+// source: Freeman 1970, the middle of a disc at 21.65 B magnitudes a square arc second, 140 Suns a square parsec
+const DISC_WM2SR = 140 * solarLuminosityW / parsecM ** 2 / (4 * Math.PI);
+
 interface Held extends OpenGalaxy { params: ProceduralGalaxyParams; epoch: number; arrivalEtaMpc: number; observation: string; tile?: LatticeCell; seen: number; radiusPx: number; came?: FirstStars; made?: GalaxyMade; atMs?: number; growth?: number; asked: Partial<Record<GalaxyJob, { abort: AbortController; ahead: boolean }>>; pinned?: boolean }
 type GalaxyJob = 'first' | 'made';
 const JOBS = ['first', 'made'] as const;
@@ -48,6 +53,7 @@ export class OpenGalaxies implements Galaxies {
   private readonly before = new Map<string, Held>();
   private readonly wanted = new Map<string, { address: Address; radiusPx: number }>();
   private picture = 0;
+  shows: PictureNow = DARK;
   private own?: string;
   private readonly missing = new Map<string, RecordFault>();
   private readonly found = new Map<string, Result<Address, StartFault>>();
@@ -338,7 +344,8 @@ export class OpenGalaxies implements Galaxies {
     if (before && (ahead || !before.ahead)) return;
     const abort = new AbortController();
     g.asked[job] = { abort, ahead };
-    const made = jobs.request<FirstStars | GalaxyMade>(galaxyJobs, job, this.askOf(g), reason, abort.signal, () => this.lacks(g) ? g.radiusPx : Math.min(1, g.radiusPx));
+    const made = jobs.request<FirstStars | GalaxyMade>(galaxyJobs, job, this.askOf(g), reason, abort.signal,
+      () => pictureErrorPx(this.lacks(g) ? g.radiusPx : Math.min(1, g.radiusPx), shareOfWhite(DISC_WM2SR, this.shows)));
     before?.abort.abort();
     made.then(made => {
       if (abort.signal.aborted) return;

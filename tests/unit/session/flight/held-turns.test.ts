@@ -12,7 +12,7 @@ it('reads a held picture without advancing the queue for late work', async () =>
     answer: answer([]), look: false, draw() {}, numbers: { late: 0 },
   };
   const session = {
-    flat, gpu: { lease: { device } }, camera: { width: 1, height: 1 }, markDirty() {}, flightFrames() {},
+    flat, gpu: { lease: { device }, faults: {} }, camera: { width: 1, height: 1 }, markDirty() {}, flightFrames() {},
     frame() { flat.look = false; flat.answer = answer(['web']); },
   } as unknown as BareSession;
   const turn = vi.fn(async () => {});

@@ -1,0 +1,18 @@
+import { expect, it } from 'vitest';
+import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
+import { channelsOf } from '../../../../../src/engine/render/picture/bands';
+import { LightScene, type PackedFramePointBatch } from '../../../../../src/engine/render/picture/contract';
+import { galaxyScene, type MarchFrom } from '../../../../../src/engine/render/picture/galaxy';
+import type { GalaxyLight } from '../../../../../src/engine/render/volume/scene/radiance';
+import { valueOf } from '../../../names/value';
+
+it('gives a galaxy that finds no room among the volumes as a disc of the same light', () => {
+  const scene = new LightScene({ width: 32, height: 32, focalPx: 32 }, visibleBands, valueOf(channelsOf(visibleBands)));
+  const block = (key: string, rows: number) => ({ key, revision: 0, data: new Float32Array(4 * rows) }), room = { left: 250 };
+  const march = { observed: {}, colours: { of: () => block('colour', 20) }, shelf: { get: (key: string) => block(key, 50) }, room } as unknown as MarchFrom;
+  const field = (address: string) => ({ address, watts: [1, 2, 3], regions: { takenW: [0, 0, 0] }, parts: [{ matter: address, tree: address + '/tree', frame: 0, unitPc: 1, radius: 1, lum: 1 }] }) as unknown as GalaxyLight;
+  for (const address of ['a', 'b', 'c']) valueOf(galaxyScene(scene, field(address), 1, 0, [0, 0, 0], march, { count: 0 } as PackedFramePointBatch));
+  expect(scene.customVolumes.map(({ address }) => address)).toEqual(['a', 'b']);
+  expect(scene.framePoints.map(({ address, powerW }) => [address, powerW])).toEqual([['c', [1, 2, 3]]]);
+  expect(room.left).toBe(10);
+});

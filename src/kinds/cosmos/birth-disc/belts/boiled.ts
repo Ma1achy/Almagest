@@ -1,6 +1,7 @@
 import gradientWgsl from '../../../../core/random/gradient.wgsl?raw';
 // source: photoreal/tools/objects/planet-discs-3/proplyd.py; au, unit ESTIMATE
 import { Table } from '../../../../core/memory/table';
+import rayStepWgsl from '../../../../core/math/integration/ray-step.wgsl?raw';
 import noiseWgsl from '../noise.wgsl?raw';
 import layerWgsl from '../layer.wgsl?raw';
 import boiledWgsl from './boiled.wgsl?raw';
@@ -24,7 +25,7 @@ export const RIM_NMGY = 1.66e15;
 const WALL = { right: [0.99980006, -0.019996, 0], up: [0.00507097, 0.25354859, 0.96730936], fwd: [0.01934232, 0.96711596, -0.2535993], wide: 1600 * 1.7011753385265442e-4, cells: 5, seed: 4, hot: [16.48771067445008, -6.087689053454687], light: 1 / 12 } as const;
 export const BoilRows = new Table('BOIL', { near: ['x', 'y', 'z', 'away'], right: ['x', 'y', 'z', 'pixel'], up: ['x', 'y', 'z', 'width'], fwd: ['x', 'y', 'z', 'height'],
   wallRight: ['x', 'y', 'z', 'cells'], wallUp: ['x', 'y', 'z', 'seed'], wallFwd: ['x', 'y', 'z', 'light'], hot: ['x', 'y'], unit: ['r', 'g', 'b'], turn: ['done:u32', 'first:u32', 'count:u32'], all: 48 } as const);
-export const boiledCode = () => resolveWgslModule('kinds/cosmos/birth-disc/belts/boiled.wgsl', { 'kinds/cosmos/birth-disc/belts/boiled.wgsl': boiledWgsl, 'kinds/cosmos/birth-disc/noise.wgsl': noiseWgsl, 'core/random/gradient.wgsl': gradientWgsl, 'kinds/cosmos/birth-disc/layer.wgsl': layerWgsl });
+export const boiledCode = () => resolveWgslModule('kinds/cosmos/birth-disc/belts/boiled.wgsl', { 'core/math/integration/ray-step.wgsl': rayStepWgsl, 'kinds/cosmos/birth-disc/belts/boiled.wgsl': boiledWgsl, 'kinds/cosmos/birth-disc/noise.wgsl': noiseWgsl, 'core/random/gradient.wgsl': gradientWgsl, 'kinds/cosmos/birth-disc/layer.wgsl': layerWgsl });
 const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! });
 export const BOIL_UNIT = 1 / 32;
 export function boiledNumbers(e: { eye: Vector3; near: Vector3; away: number; right: Vector3; up: Vector3; fwd: Vector3; pixel: number; width: number; height: number }): Float32Array<ArrayBuffer> {

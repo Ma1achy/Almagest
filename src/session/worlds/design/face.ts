@@ -4,7 +4,7 @@ import type { Answer, Face, FaceName, PlaceAsked, Take } from '../../../universe
 import { catalogueAddress } from '../../../universe/catalogue/address';
 
 export function designedFace(face: FaceName, base: Face<unknown>, take: Take): Face<unknown> {
-  if (face !== 'ground' && face !== 'ages' && face !== 'waters' && face !== 'clouds' && face !== 'weather') return base;
+  if (face !== 'ground' && face !== 'ages' && face !== 'waters' && face !== 'clouds' && face !== 'weather' && face !== 'air') return base;
   return {
     moved: base.moved,
     async of(asked: PlaceAsked): Promise<Answer<unknown>> {
@@ -24,6 +24,7 @@ export function designedFace(face: FaceName, base: Face<unknown>, take: Take): F
         if (face === 'weather') return base.of(asked);
       }
       if (face === 'clouds') return (await import('./clouds')).designClouds(asked, design, body, take);
+      if (face === 'air') return (await import('./air')).designAir(asked, design, body, take);
       if (face === 'waters') return (await import('./waters')).designWaters(asked, design, body);
       return failed({ kind: 'part-not-in-yet', what: 'dated formation and orbital records for ' + design.name });
     },

@@ -1,6 +1,7 @@
 import { attemptAsync, failed, succeeded, type Result } from '../../core/result';
 import type { Jobs } from '../../engine/run/jobs/queue';
-import { catalogueKey, keyOf, webTileOf } from '../../universe/catalogue';
+import { catalogueKey } from '../../universe/catalogue/key';
+import { keyOf, webTileOf } from '../../universe/catalogue';
 import type { Address, LatticeCell, Place, RecordFault, Wish } from '../../universe/interface';
 import type { Now } from '../../universe/time/now';
 import type { Opening } from '../../engine/render/frame/choice';

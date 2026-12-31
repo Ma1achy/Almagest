@@ -6,7 +6,7 @@ import type { GpuContext, Lease } from '../gpu/context.gpu';
 import { Hosts, type FlatFrame, type Host } from './hosts';
 import type { PhotographFrame } from './photograph';
 import { openPictures } from './guests';
-import { showFrame } from './world';
+import { showFrame } from './show';
 
 interface ChainConsumer {
   setCameraChain?(chain?: unknown): void;

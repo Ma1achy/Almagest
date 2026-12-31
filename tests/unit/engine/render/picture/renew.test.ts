@@ -1,0 +1,94 @@
+import { expect, it } from 'vitest';
+import type { Vector3 } from '../../../../../src/core/math/vec';
+import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
+import { channelsOf } from '../../../../../src/engine/render/picture/bands';
+import { LightScene, type CustomVolumeGiver } from '../../../../../src/engine/render/picture/contract';
+import type { FlatView } from '../../../../../src/engine/render/debug-picture/view';
+import { defaultViewRows, RENEW_RECTS } from '../../../../../src/engine/render/picture/pack';
+import { sight } from '../../../../../src/engine/render/picture/projection';
+import { RenewedPlaces } from '../../../../../src/engine/render/picture/renew';
+import { valueOf } from '../../../names/value';
+
+const view = { width: 960, height: 600, focalPx: 600 }, channels = valueOf(channelsOf(visibleBands));
+const galaxy = (at: Vector3, side = 512, more: Partial<CustomVolumeGiver> = {}): CustomVolumeGiver => ({
+  kind: 'custom-volume', address: 'g' + at.join(), frame: 0, unitM: 3e19, hookId: 1, least: [at[0] - 1, at[1] - 1, at[2] - 1], edge: 2, params: [1, 2, 3, 0],
+  blocks: [{ key: 'matter/' + side, revision: 0, data: new Float32Array(4) }, { key: 'colour', revision: 0, data: new Float32Array(4) }], ...more,
+});
+const scene = (...volumes: CustomVolumeGiver[]) => { const one = new LightScene(view, visibleBands, channels); volumes.forEach(volume => one.add(volume)); return one; };
+const rectsOf = (found: ReturnType<RenewedPlaces['since']>) => found === 'goes on' ? expect.fail('A sky without worlds has places') : found;
+const seen = (now: readonly (LightScene | [LightScene, string])[]) => { const places = new RenewedPlaces(); return now.map(one => { const [what, filled] = Array.isArray(one) ? one : [one, 'yes'] as const; return rectsOf(places.since(what, undefined, () => filled)); }); };
+const home = galaxy([0, 0, 10]), far = galaxy([12, 4, 40]);
+
+it('asks for the whole frame at first, and for nothing when only points have come', () => {
+  expect(seen([scene(home), scene(home)])).toEqual([undefined, []]);
+});
+
+it('asks for the place of one galaxy that has come, gone or grown finer, and for no other', () => {
+  const [, came, finer, gone] = seen([scene(home), scene(home, far), scene(home, galaxy([12, 4, 40], 64)), scene(home)]);
+  for (const rects of [came, finer, gone]) {
+    expect(rects).toHaveLength(1);
+    const [left, top, right, bottom] = rects![0]!, x = 480 + 600 * 12 / 40, y = 300 + 600 * 4 / 40;
+    expect([left < x, top < y, right > x, bottom > y]).toEqual([true, true, true, true]);
+    expect((right - left) * (bottom - top)).toBeLessThan(50 * 50);
+  }
+});
+
+it('asks only for the place of a nebula that has come into its galaxy', () => {
+  const [, came] = seen([scene({ ...home, inside: [] }), scene({ ...home, inside: [{ key: 'nebula', at: [.5, 0, 10], radius: .05 }] })]);
+  expect(came).toHaveLength(1);
+  expect((came![0]![2] - came![0]![0]) * (came![0]![3] - came![0]![1])).toBeLessThan(12 * 12);
+});
+
+it('asks again when its light has been filled in, but not for a change of a hundredth', () => {
+  const [, dimmer, filled] = seen([[scene(home), 'no'], [scene({ ...home, params: [1.01, 2, 3, 0] }), 'no'], [scene(home), 'yes']]);
+  expect(dimmer).toEqual([]);
+  expect(filled).toHaveLength(1);
+});
+
+it('never asks for more places than the pass takes, and leaves none out', () => {
+  const many = Array.from({ length: 20 }, (_, i) => galaxy([4 * (i % 5) - 8, 3 * Math.floor(i / 5) - 5, 20]));
+  const [, rects] = seen([scene(home), scene(home, ...many)]);
+  expect(rects!.length).toBeLessThanOrEqual(RENEW_RECTS);
+  for (const { least } of many) { const x = 480 + 600 * (least[0] + 1) / 20, y = 300 + 600 * (least[1] + 1) / 20; expect(rects!.some(([a, b, c, d]) => x >= a && y >= b && x < c && y < d)).toBe(true); }
+});
+
+it('asks for the place of a ball of gas that has come, not for the frame', () => {
+  const withGas = (light: number) => { const one = scene(home); one.add({ kind: 'volume', address: 'gas', shape: { type: 'sphere', centreM: [0, 0, 1000], radiusM: 20 }, emissionWm3Sr: [light, light, light], extinctionPerM: [0, 0, 0], scatteringWm3Sr: [0, 0, 0] }); return one; };
+  const [, came, same, drifted, brighter] = seen([scene(home), withGas(1), withGas(1.015), withGas(1.025), withGas(2)]);
+  expect(came).toHaveLength(1);
+  expect((came![0]![2] - came![0]![0]) * (came![0]![3] - came![0]![1])).toBeLessThan(30 * 30);
+  expect([same!.length, drifted!.length, brighter!.length]).toEqual([0, 1, 1]);
+});
+
+it('sees a galaxy where the picture has it, from an eye away from the middle, and asks for nothing when only the numbers of the frames change', () => {
+  const rows = defaultViewRows({ width: 960, height: 600, focalPx: 600 }), stride = rows.length, floats = new Float32Array(2 * stride), eye: Vector3 = [4, -3, -30];
+  for (const n of [0, 1]) { floats.set(rows, n * stride); floats.set(eye, n * stride); }
+  const flat = { rows: { floats, count: 2, stride }, eye: () => eye } as unknown as FlatView, places = new RenewedPlaces(), ask = (one: LightScene) => rectsOf(places.since(one, flat, () => 'yes'));
+  ask(scene(home));
+  const at: Vector3 = [6, -1, 10], [rect, ...none] = ask(scene(home, galaxy(at)))!;
+  expect(none).toEqual([]);
+  const [x, y, z] = sight(flat, 1).camera([at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]), px = 480 + 600 * x / z, py = 300 + 600 * y / z;
+  expect([rect![0] < px, rect![2] > px, rect![1] < py, rect![3] > py, rect![2] - rect![0] < 60]).toEqual([true, true, true, true, true]);
+  expect(ask(scene(home, { ...galaxy(at), frame: 1 }))).toEqual([]);
+});
+
+it('asks for the place of a galaxy that comes as an even ball before its matter, and again when the matter takes its place', () => {
+  const ball = scene(home);
+  ball.add({ kind: 'frame-point', address: 'companion', frame: 0, position: [3, 1, 30], unitM: 3e19, radiusM: 3e19, powerW: [1, 1, 1], transparent: true, volumeWhenResolved: true });
+  const [, came, still, taken] = seen([scene(home), ball, ball, scene(home, galaxy([3, 1, 30]))]);
+  expect([came!.length, still!.length, taken!.length]).toEqual([1, 0, 1]);
+  const [left, top, right, bottom] = came![0]!;
+  expect([left < 540, right > 540, top < 320, bottom > 320, right - left < 60]).toEqual([true, true, true, true, true]);
+});
+
+it('goes on with the rays of a world that gains ground, trees and a second on the clock, and begins again for a body that comes', () => {
+  const world = (...volumes: CustomVolumeGiver[]) => Object.assign(scene(...volumes), { surfaceHits: {} as NonNullable<LightScene['surfaceHits']> });
+  const places = new RenewedPlaces(), since = (one: LightScene) => places.since(one, undefined, () => 'yes');
+  expect(since(scene(home))).toBeUndefined();
+  expect(since(world(home))).toBeUndefined();
+  expect(since(world(home))).toBe('goes on');
+  expect(since(world({ ...home, params: [1.5, 2, 3, 0] }))).toBe('goes on');
+  expect(since(world(home, far))).toBeUndefined();
+  expect(since(world(home, far))).toBe('goes on');
+  expect(since(scene(home, far))).toBeUndefined();
+});

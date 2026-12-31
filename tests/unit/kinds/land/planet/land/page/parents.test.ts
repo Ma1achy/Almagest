@@ -5,7 +5,7 @@ import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/
 import { over, patchFrom, picture } from '../ground/under';
 
 it('restricts a complete family to its parent and leaves the original height under an unfinished family', () => {
-  const radiusM = 10000, view = over([1, 0, 0], 1000, radiusM);
+  const radiusM = 10000, view = over([1, 0, 0], 12000, radiusM);
   const measure = (omit: number) => {
     const ground = new FlatGround({ seed: 2, gravity: 1, oldestGyr: 1 }, radiusM, () => {}, {
       stop() {}, ask(job, done) {

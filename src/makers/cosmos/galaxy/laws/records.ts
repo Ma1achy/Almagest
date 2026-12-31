@@ -41,6 +41,9 @@ export const MEASURED_LOOK: GalaxyLookRecord = {
   localBubbleStrength: 0,
 };
 
+// source: OURS, measured on seed 1, 10/273/448/247/0, at 87 pc a pixel: with all of the light that dust scatters a lane 2.5 deep darkens a disc by .15, with this share by .24
+export const CENSUS_LOOK: GalaxyLookRecord = { ...MEASURED_LOOK, id: 'look:census', name: 'Dark lanes look', scatteredShare: SCATTERED };
+
 export const MILKY_WAY_LOOK: GalaxyLookRecord = {
   id: 'look:milky-way',
   name: 'Milky Way local neighbourhood record',
@@ -110,7 +113,7 @@ export function recordFromCensusGalaxy(
     causes,
     shape: { ...drawnShape(causes, drawn, seed), barLengthKpc: galaxy.barLength },
     censusKind: galaxy.kind,
-    look: options.look ?? MEASURED_LOOK,
+    look: options.look ?? CENSUS_LOOK,
   };
 }
 
@@ -242,10 +245,15 @@ export const USUAL_SPIRAL_RECORD: GalaxyLawRecord = recordFromProceduralParams(
 
 export const MILKY_WAY_RECORD: GalaxyLawRecord = recordFromProceduralParams(findScenario(MILKY_WAY_SCENARIO_ID)!.params, 'record/milky-way');
 
+const measured = (params: ProceduralGalaxyParams, name: string) => recordFromProceduralParams({ ...params, generator: 'measured', uneven: 1 }, 'record/' + name);
+
 export const BASE_GALAXY_RECORDS: readonly GalaxyLawRecord[] = [
   USUAL_SPIRAL_RECORD,
   MILKY_WAY_RECORD,
   recordFromProceduralParams(PRESETS.barred, 'record/barred-spiral'),
   recordFromProceduralParams(PRESETS.flocculent, 'record/flocculent-spiral'),
   recordFromProceduralParams(PRESETS.elliptical, 'record/giant-elliptical'),
+  measured(PRESETS.barred, 'barred-spiral-measured'),
+  measured(PRESETS.spiral, 'usual-spiral-measured'),
+  measured(PRESETS.flocculent, 'flocculent-spiral-measured'),
 ];

@@ -14,6 +14,7 @@ import { jobKey } from '../../../../../engine/run/jobs/queue';
 import { written } from '../../../../../universe/time/clock';
 import { sayFault, type Answer, type AnswerFault, type PlaceAsked } from '../../../../../universe/address/faces';
 import { placeKey, touches } from '../../../../../universe/address/place-key';
+import { cloudsOfGiantShow } from '../../giants/globe/near';
 import { airJobs, airSpot, makeAir, type AirRequest, type SolvedAir } from './jobs';
 
 interface PendingAir extends PlaceAsked {
@@ -105,6 +106,7 @@ export function airWorld(host: WorldHost): OpenWorld {
           const distanceM = len(eyeM);
           if (distanceM === 0) return;
           const radiusM = body.sphere.radiusM;
+          if (body.sphere.planet?.giant && !cloudsOfGiantShow(radiusM, distanceM, eye.focalPx)) return;
           const spot = airSpot(eyeM, radiusM, eye.focalPx);
           const request = { address, seed: host.seed, how: host.how, ticks: written(eye.time), spot, revision: changes };
           const spotKey = jobKey(airJobs, 'solve', request);

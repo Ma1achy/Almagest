@@ -28,7 +28,7 @@ it('fills the basin of a hot spring to the level its land keeps, hot and tinted 
   expect(pool.surfaceLevelM).toBeCloseTo(60, 1);
   expect(pool.depthM).toBeGreaterThan(8);
   expect(pool.warmthK).toBeGreaterThan(340);
-  const [red, , blue] = pool.column.optics.deepReflectanceRgb;
+  const [red, , blue] = pool.column.optics.deepReflectanceLms;
   expect(blue).toBeGreaterThan(4 * red);
   expect(bank.surfacePresent).toBe(false);
   expect(bank.stillLevelM).toBeCloseTo(60, 6);

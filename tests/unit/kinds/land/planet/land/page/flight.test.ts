@@ -6,14 +6,15 @@ import { type Height, patchFrom, rough, type Drawn, picture, over, breathe } fro
 import { tops } from '../ground/tops';
 
 it('changes no more than a twentieth of the picture at once, coming down and going up in small steps', async () => {
-  const R = 1e6, due: (() => void)[] = [], hills = rough(R), height: Height = (face, level, u, v) => .02 * hills(face, level, u, v);
-  const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, R, () => {}, { stop() {}, ask: (job, done) => { due.push(() => done(patchFrom(height, job as unknown as PageName), 0)); } } as PageMaker<Patch>);
+  const R = 1e6, due: { px: () => number; answer: () => void }[] = [], hills = rough(R), height: Height = (face, level, u, v) => .02 * hills(face, level, u, v);
+  const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, R, () => {}, { stop() {}, ask: (job, done, _failed, _reason, px = () => 0) => { due.push({ px, answer: () => done(patchFrom(height, job as unknown as PageName), 0) }); } } as PageMaker<Patch>);
   const ups: number[] = [];
   for (let up = 3e6; up > 500; up /= 1.02) ups.push(up);
-  let before: Map<string, Drawn> | undefined, worst = 0, seed = 7;
+  let before: Map<string, Drawn> | undefined, worst = 0;
   const step = (up: number) => {
     const view = over([1, .2, .1], up, R);
-    for (let k = 0; k < 24 && due.length; k++) due.splice((seed = Math.imul(seed, 48271) >>> 0) % due.length, 1)[0]!();
+    // source: engine/run/jobs/priority.ts compare, the greatest lack first
+    for (const { answer } of due.sort((a, b) => b.px() - a.px()).splice(0, 24)) answer();
     const drawn = picture(ground, view);
     if (before) {
       const was = tops(before, view, R), now = tops(drawn, view, R);

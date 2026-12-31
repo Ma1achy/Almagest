@@ -1,5 +1,6 @@
 import { VolumeKind } from '../../../src/makers/cosmos/galaxy/types';
-import { discDustRatio, type AnalyticDiscGas } from '../../../src/makers/cosmos/galaxy/physics/gas/field';
+import type { AnalyticDiscGas } from '../../../src/makers/cosmos/galaxy/physics/gas/field';
+import { discDustRatio } from '../../../src/makers/cosmos/galaxy/physics/gas/dust-ratio';
 import {
   cameraScalePx,
   cameraRotationMatrix,

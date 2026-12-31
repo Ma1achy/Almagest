@@ -11,7 +11,7 @@ import { discPixelArea } from './disc';
 import { bounds, frameSight } from './projection';
 import { projectCameraBox, projectCameraPoints } from './reference';
 import { VOLUME_BLOCKS, VolumeStore } from './volume-store';
-import { MAX_HETERO_SUBSTEPS, MAX_PIXEL_POINT_SLOTS, type BinLayout, type DispatchChunk } from './work-bounds';
+import { MAX_HETERO_SUBSTEPS, MAX_PIXEL_POINT_SLOTS, type BinLayout, type DispatchChunk, type TileArea } from './work-bounds';
 
 // source: LightHistory in history.wgsl, two aligned rows.
 export const HISTORY_PIXEL_BYTES = 32;
@@ -1064,8 +1064,9 @@ export function composeUniformWords(
   reading = 0,
   spaces: SpaceRuns = { run: 0, runs: 0 },
   spread = 1,
+  area?: TileArea,
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(24);
+  const words = new Uint32Array(28);
   const floats = new Float32Array(words.buffer);
   words[0] = packed.width;
   words[1] = packed.height;
@@ -1091,8 +1092,13 @@ export function composeUniformWords(
   words[21] = spaces.runs;
   words[22] = packed.customFirst;
   words[23] = packed.customCount;
+  if (area) words.set([area.left | area.top << 16, area.wide | area.high << 16], 24);
   return words;
 }
+
+/** Left, top, right and bottom, the last two outside. */
+export type PixelRect = readonly [number, number, number, number];
+export const RENEW_RECTS = 8;
 
 export function reprojectUniformWords(
   width: number,
@@ -1109,8 +1115,9 @@ export function reprojectUniformWords(
   deltaEyePrevCamM: readonly [number, number, number],
   rowStart = 0,
   rowCount = height,
+  renew: readonly PixelRect[] = [],
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(28);
+  const words = new Uint32Array(28 + 4 * RENEW_RECTS);
   const floats = new Float32Array(words.buffer);
   words[0] = width;
   words[1] = height;
@@ -1134,10 +1141,12 @@ export function reprojectUniformWords(
   floats[22] = deltaEyePrevCamM[2];
   words[24] = rowStart >>> 0;
   words[25] = rowCount >>> 0;
-  words[26] = 0;
-  words[27] = 0;
+  words[26] = renew.length;
+  renew.forEach((rect, i) => words.set(rect, 28 + 4 * i));
   return words;
 }
+
+export interface PointsPlace { readonly pxInfoOffset: number; readonly ptSlotsOffset: number; readonly focalPx: number }
 
 export function resolveUniformWords(
   width: number,
@@ -1147,8 +1156,9 @@ export function resolveUniformWords(
   rowStart = 0,
   rowCount = height,
   leftAt = 0,
+  points: PointsPlace = { pxInfoOffset: 0, ptSlotsOffset: 0, focalPx: 1 },
 ): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(8);
+  const words = new Uint32Array(12);
   words[0] = width;
   words[1] = height;
   words[2] = Math.max(1, stride);
@@ -1156,6 +1166,8 @@ export function resolveUniformWords(
   words[4] = rowStart >>> 0;
   words[5] = rowCount >>> 0;
   words[6] = leftAt >>> 0;
-  words[7] = 0;
+  words[7] = points.pxInfoOffset >>> 0;
+  words[8] = points.ptSlotsOffset >>> 0;
+  new Float32Array(words.buffer)[9] = points.focalPx;
   return words;
 }

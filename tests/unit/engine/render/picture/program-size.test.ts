@@ -4,12 +4,14 @@ import { composeCode } from '../../../../../src/engine/render/picture/shader-cod
 import { airPart } from '../../../../../src/engine/render/volume/air/part';
 import { galaxyPart } from '../../../../../src/engine/render/volume/galaxies/part';
 import { waterPart } from '../../../../../src/engine/render/waters/part';
+import { giantPart } from '../../../../../src/kinds/land/planet/giants/globe/part';
 import { programSize } from './program-size';
 
 // source: OURS, inlined as SwiftShader and Metal compile it; galaxy, air, clouds and water in one text were 425 703 lines and no browser built them
 const BUDGET: Readonly<Record<string, readonly [Space, readonly VolumeShaderPart[], number, number]>> = {
   'deep space': ['deep', [galaxyPart], 8_000, 560],
   'air and clouds': ['body', [airPart], 25_000, 860],
+  'a giant': ['body', [giantPart], 8_000, 560],
   'air, clouds and water': ['body', [airPart, waterPart], 50_000, 950],
 };
 
@@ -18,7 +20,7 @@ it.each(Object.entries(BUDGET))('keeps the program of %s in its budget, with eig
   expect(size.inlined).toBeLessThan(lines);
   expect(size.branches).toBeLessThan(branches);
   expect(code.match(/var<storage/g)).toHaveLength(8);
-  for (const other of ['fn galGo', 'fn airInterval']) expect(code.includes(other)).toBe((space === 'deep') === (other === 'fn galGo'));
+  for (const other of ['fn galGo', 'fn airInterval']) expect(code.includes(other)).toBe(parts.some(({ modules }) => modules.some(code => code.includes(other))));
 });
 
 it('counts a call once for each place that makes it', () => {

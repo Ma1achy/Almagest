@@ -1,7 +1,7 @@
 import { STORE, faceOf, onFace } from '../../../core/math/geometry/cube';
 import { NONE } from '../../../core/physics/matter/types';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
-import { BOUNDS_WORDS, reliefBounds, soilsPresent } from '../ground/relief';
+import { BOUNDS_WORDS, raisedM, reliefBounds, soilsPresent } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
 import { ACROSS, BORDER, COVERED, EDGES_AT, GROUND_SIDE as SIDE, HEADER, RELIEF_AT, SHELL_AT, SOILS_AT } from '../matter/surface/soil';
 import type { FlatScene } from '../debug-picture/scene';
@@ -151,7 +151,7 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
           const share = soil.floats[at + RELIEF_AT + 1]!, raised = !(soil.words[at + EDGES_AT]! & COVERED);
           const nodeM = Math.hypot(...page.pointsM[0]!);
           soil.floats.set([raised ? share * Math.min(0, page.relief[0]!) : 0, raised ? share * Math.max(0, page.relief[1]!) : 0,
-            nodeM - page.radiusM - page.relief[BOUNDS_WORDS + STORE + 1]!, page.radiusM], at + SHELL_AT);
+            nodeM - page.radiusM - page.relief[BOUNDS_WORDS + STORE + 1]! + raisedM(page.relief), page.radiusM], at + SHELL_AT);
           soil.dirty(at + RELIEF_AT, at + SHELL_AT + 4);
         } else if (envelope.some((value, i) => relief.floats[start + i] !== value)) {
           relief.floats.set(envelope, start);

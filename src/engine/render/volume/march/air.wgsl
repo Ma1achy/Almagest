@@ -9,6 +9,16 @@
 // #import ../air/glow.wgsl
 // #import ../air/sight.wgsl
 
+// source: OURS, the light of the air as last asked along this ray, so that the next interval asks again only where it has changed
+struct AirHeld {
+  sample: AirLocalSample,
+  share: f32,
+  nextT: f32,
+  lastT: f32,
+}
+const AIR_UNASKED = AirHeld(AirLocalSample(vec4f(0.0), vec4f(0.0)), 1.0, -1.0, -1e9);
+var<private> airHeld: AirHeld;
+
 struct AirSegment {
   beginKm: f32,
   limitKm: f32,
@@ -18,6 +28,7 @@ struct AirSegment {
   bound: u32,
   jitter: f32,
   sea: bool,
+  resumes: bool,
 }
 
 fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32, includeGround: bool, includeDisc: bool) -> AirRayResult {
@@ -81,10 +92,7 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
   var t2 = vec4f(0.0);
   var t = max(0.0, segment.beginKm - dist);
   var hz = segment.jitter;
-  var airCached = AirLocalSample(vec4f(0.0), vec4f(0.0));
-  var cachedShare = 1.0;
-  var nextT = -1.0;
-  var lastT = -1e9;
+  if (!segment.resumes) { airHeld = AIR_UNASKED; }
   let lvlOff = base + airU32(base + AIR_H_OFF_LEVEL);
   let hasLevel = airU32(base + AIR_H_HAS_LEVEL) != 0u;
   let lvlCell = select(1.0, airWord(lvlOff + 3u), hasLevel);
@@ -92,7 +100,9 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
   // #place cloud_path
   for (var nStep = 0u; nStep < segment.budget; nStep++) {
     if (t >= endKm - 1e-6) { break; }
+    if (!ray_may_step()) { break; }
     steps++;
+    let hurry = ray_hurry();
     hz = fract(hz + 0.618034);
     let p = p0 + d * t;
     let q = airArc(p, r);
@@ -113,11 +123,13 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
       let bound = airDenseBound(base, p, d);
       bd = vec2f(bound.x, min(bound.y, bd.y));
     }
+    // source: OURS, a ray that lands stands on the lower face of the lowest cell, where the way to the next face is zero
+    bd.y = ray_step(t, bd.y, 1e-3 * da);
     let m = bd.x;
-    var ds = min(min(da, endKm - t), bd.y);
+    var ds = min(min(da, bd.y) * hurry, endKm - t);
     if (m > 0.0) {
       let nearD = min(max(0.010 + 0.7 * foot, min(0.12 / m, 0.5 * minCell)) * (1.0 + 0.35 * min(t1, 8.0)), 2.0);
-      ds = min(ds, nearD);
+      ds = min(ds, nearD * hurry);
     }
     // #place cloud_step
     var ext = vec4f(0.0);
@@ -128,19 +140,16 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
       qx = airArc(x, r);
       ext = coarseShare * airDenseExtQ(base, qx);
     }
-    if (coarseShare != cachedShare || t >= nextT || t - lastT > da || (t + 0.5 * ds > nextT && ds > 1.6 * (nextT - lastT))) {
+    if (coarseShare != airHeld.share || t >= airHeld.nextT || t - airHeld.lastT > da || (t + 0.5 * ds > airHeld.nextT && ds > 1.6 * (airHeld.nextT - airHeld.lastT))) {
       let overlap = coarseShare > 0.0 && coarseShare < 1.0;
-      let reach = select(min(max(ds, 0.5 * da), segment.limitKm - dist - t), ds, overlap);
+      let reach = select(min(max(ds, 0.5 * da), farKm - t), ds, overlap);
       let c = p + d * (0.5 * reach);
       var shade = 1.0;
       // #place cloud_shadow
-      airCached = airAtmosphere(base, c, airArc(c, r), d, shade, coarseShare);
-      cachedShare = coarseShare;
-      lastT = t;
-      nextT = t + 0.7 * da;
+      airHeld = AirHeld(airAtmosphere(base, c, airArc(c, r), d, shade, coarseShare), coarseShare, t + 0.7 * da, t);
     }
-    let a = airCached.radiance;
-    let ea = airCached.ext;
+    let a = airHeld.sample.radiance;
+    let ea = airHeld.sample.ext;
     var extraDepth = 0.0;
     // #place cloud_light
     let all = ext.x + ext.y + ext.z + ext.w;
@@ -176,7 +185,7 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
     t1 += extraDepth;
     t2 += vec4f(extraDepth);
     // #place cloud_stop
-    t += ds;
+    t += ray_step(t, ds, 0.0);
   }
 
   let c1 = airEx(-t1);

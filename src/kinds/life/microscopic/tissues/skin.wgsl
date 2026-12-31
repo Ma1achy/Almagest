@@ -1,3 +1,4 @@
+// #import ../../../../core/math/integration/ray-step.wgsl
 // source: cloud/inner-zoom draw/hide.cpp; mm
 struct Hide {
   eye: vec3f, px: f32,
@@ -62,7 +63,7 @@ fn path(o0: vec3f, d0: vec3f) -> vec3f {
     var t = 0.0; var s = Met(0.0, 0, 0.0, 0.0); var hit = false;
     for (var i = 0; i < 300 && t < reach; i++) {
       s = scene(o + d * t); let f = select(s.d, -s.d, inn); if (f < FP * 0.3 && i > 0) { hit = true; break; }
-      t += max(f, FP * 0.35); if (!inn && o.z + d.z * t > 45.0 && d.z > 0.0) { break; }
+      t += ray_step(t, f, FP * 0.35); if (!inn && o.z + d.z * t > 45.0 && d.z > 0.0) { break; }
     }
     if (!hit) { if (!inn) { L += T * dusk(d); } break; }
     let p = o + d * t; if (inn) { T *= exp(vec3f(0.05, 0.035, 0.06) * -t); } var n = normal_at(p, FP * 0.8); if (inn) { n = -n; } if (dot(n, d) > 0.0) { n = normalize(n - d * (dot(n, d) * 1.02)); } let c = -dot(n, d);

@@ -3,6 +3,7 @@ import { gravityM3KgS2, lightSpeedMS } from '../../../../core/physics/constants'
 import { broken } from '../../../../core/result';
 // source: cloud/compact-look-4 compact-look/star3.cpp
 import { Table } from '../../../../core/memory/table';
+import rayStepWgsl from '../../../../core/math/integration/ray-step.wgsl?raw';
 import noiseWgsl from '../../../../engine/render/shaders/star-noise.wgsl?raw';
 import windWgsl from './pulsar-wind.wgsl?raw';
 import neutronWgsl from './index.wgsl?raw';
@@ -87,7 +88,7 @@ export function neutronRows(s: Sphere, row: number, view: (v: readonly number[])
 }
 const CRUST_LAYERS = Math.ceil(CRUST.rows * CRUST.columns / 4 / LAYER_TEXELS);
 export const crustAsk = (c: CompactLook, t: Moment): CrustAsk | null => c.star.buried ? { seed: c.seed, buried: c.star.buried, fault: Math.round(20 * (c.star.slipped === undefined ? slipAt(c.star, c.seed, c.day, t) : slipHeat(c.star.slipped + seconds(t - c.since) / 86400))) / 20, rows: CRUST.rows } : null;
-export const neutronPart: TracePart = { id: 'neutron', shares: [latticeWgsl, noiseWgsl], module: `${neutronWgsl}\n${windWgsl}`, tables: 2 + CRUST_LAYERS, at: {
+export const neutronPart: TracePart = { id: 'neutron', shares: [latticeWgsl, noiseWgsl, rayStepWgsl], module: `${neutronWgsl}\n${windWgsl}`, tables: 2 + CRUST_LAYERS, at: {
   ball: `if (b.star > 0.5 && ns_here(b)) {
   let seen = ns_look(b, p, d, ahead, id.xy);
   light += through * seen.light;

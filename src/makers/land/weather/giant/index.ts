@@ -117,7 +117,7 @@ function plumesAt(giant: GiantRecord, world: WeatherWorld, moment: Moment): Plum
   return plumes;
 }
 
-export function giantWeatherAt(giant: GiantRecord, world: WeatherWorld, dir: Vector3, altitudeM: number, moment: Moment): GiantWeatherState {
+export function giantWeatherAt(giant: GiantRecord, world: WeatherWorld, dir: Vector3, altitudeM: number, moment: Moment, detailM = 0): GiantWeatherState {
   const air: GiantAir = { seed: world.seed, gravityMS2: world.gravityMS2, warmthK: world.meanTemperatureK, molarKg: world.molarMassKg, locked: world.sky.locked };
   const scaleM = giantScaleHeightM(world.meanTemperatureK, air), bar = clampDepthBar(Math.exp(-altitudeM / scaleM));
   const mean = giantMeanAt(giant, air, dir, bar), byDepth = jetByDepth(bar, world.gravityMS2);
@@ -176,11 +176,13 @@ export function giantWeatherAt(giant: GiantRecord, world: WeatherWorld, dir: Vec
   }
 
   const bandDye = interp(latDeg, giant.bandLats, giant.bandDyes), bandRough = interp(latDeg, giant.bandLats, giant.bandRoughs);
-  const eddyVal = advectedSpherePatch(
+  const eddyM = Math.max(giant.deformationRadiusM * 1.4, 4e5);
+  // source: ESTIMATE, the mean of eddies over a cell of this width, as a filter of first order
+  const eddyVal = 1 / (1 + (detailM / eddyM) ** 2) * advectedSpherePatch(
     dir,
     moment,
     world.radiusM,
-    Math.max(giant.deformationRadiusM * 1.4, 4e5),
+    eddyM,
     4 * 86400,
     wind,
     world.seed,

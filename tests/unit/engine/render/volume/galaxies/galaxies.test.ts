@@ -204,6 +204,18 @@ describe('a galaxy marched through the tree', () => {
     mean.forEach((x, c) => expect(Math.abs(x * (side * pixel * far) ** 2 / (2 * (c + 1)) - 1)).toBeLessThan(0.05));
   }, 120000);
 
+  // the eye of a flight that goes to the giant beside the middle, ten parsecs from it, and one low over the disc
+  it.runIf(able).each<[string, Shot]>([
+    ['ten parsecs from the middle', { eye: [0.00066014, 0.00057869, 0.00070245], at: [-0.26131, -0.71928, -0.64208], fov: 50 }],
+    ['in the disc', { eye: [2.1, 0.3, 0.006], at: [1.12, 0.13, 0.026], fov: 50 }],
+  ])('ends every ray within its steps %s, with the light of fine even steps', async (_, shot) => {
+    const w = 64, h = 40, open = await seedOne(), cone = 1 / 643, now = draw(open, { ...shot, cone }, w, h), fine = draw(open, { ...shot, cone }, w, h, evenSteps(0.5), 0.4);
+    const steps = Array.from({ length: w * h }, (_, i) => now.rows[16 * i + 8]! + now.rows[16 * i + 9]!).sort((a, b) => a - b);
+    expect(steps.at(-1)).toBeLessThan(1024);
+    expect(steps[steps.length >> 1]).toBeLessThan(600);
+    now.mean.forEach((light, c) => expect(Math.abs(light / fine.mean[c]! - 1)).toBeLessThan(0.02));
+  }, 120000);
+
   it.runIf(able)('breaks when one line of its shader is broken', async () => {
     const open = await seedOne(), right = draw(open, SHOTS.edge, W, H);
     const wrong = draw(open, SHOTS.edge, W, H, code => code.replace('gal_rays[slot].at = upTo;', 'gal_rays[slot].at = end;'));

@@ -1,4 +1,5 @@
 // #import ../../../engine/render/shaders/srgb.wgsl
+// #import ../../../core/math/integration/ray-step.wgsl
 // source: cloud/inner-zoom draw/crowd.cpp, distances in nm.
 
 struct Crowd {
@@ -86,7 +87,7 @@ fn walk(o: vec3f, d0: vec3f, fp: f32, most: f32) -> Met {
       for (var k = 0u; k < 90u && t < end; k++) {
         let f = far_of(who, o + d * t);
         if (f < fp * 0.3) { best = Met(t, who); break; }
-        t += max(f, fp * 0.3);
+        t += ray_step(t, f, fp * 0.3);
       }
     }
     let axis = select(select(2u, 1u, tm.y < tm.z), select(2u, 0u, tm.x < tm.z), tm.x < tm.y);

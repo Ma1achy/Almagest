@@ -178,7 +178,7 @@ fn galFillGather(cell: u32) {
           }
           tau += dt;
         }
-        s0 += ds;
+        s0 += ray_step(s0, ds, 0.0);
         if (s0 > 12.0) { break; }
       }
       let y = galLightMoments(way.d);

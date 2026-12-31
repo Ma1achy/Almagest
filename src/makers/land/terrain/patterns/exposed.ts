@@ -4,27 +4,27 @@ import { spectrumOf, toRgb } from '../history/minerals.ts';
 
 export const MOST_SOILS = 8;
 
-const distance = (a: readonly number[], b: readonly number[]) => a.reduce((sum, x, i) => sum + (x - b[i]!) ** 2, 0);
-
 // source: linear unmixing of a reflectance into area shares of end members (Adams et al. 1986), at most two of them
 function unmix(sent: readonly number[], ends: readonly (readonly number[])[]): Float64Array {
-  let best = Infinity;
+  let best = Infinity, first = 0, other = 0, part = 0;
+  for (let i = 0; i < ends.length; i++) {
+    const end = ends[i]!;
+    let left = 0;
+    for (let k = 0; k < sent.length; k++) left += (sent[k]! - end[k]!) ** 2;
+    if (left < best) { best = left; first = other = i; part = 0; }
+  }
+  for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
+    const a = ends[i]!, b = ends[j]!;
+    let across = 0, along = 0, left = 0;
+    for (let k = 0; k < a.length; k++) { across += (a[k]! - b[k]!) ** 2; along += (sent[k]! - a[k]!) * (b[k]! - a[k]!); }
+    if (across === 0) continue;
+    const second = Math.min(1, Math.max(0, along / across));
+    for (let k = 0; k < sent.length; k++) left += (sent[k]! - (a[k]! + (b[k]! - a[k]!) * second)) ** 2;
+    if (left < best) { best = left; first = i; other = j; part = second; }
+  }
   const shares = new Float64Array(MOST_SOILS);
-  const keep = (left: number, i: number, j: number, second: number) => {
-    if (left >= best) return;
-    best = left;
-    shares.fill(0);
-    shares[i]! += 1 - second;
-    shares[j]! += second;
-  };
-  ends.forEach((end, i) => keep(distance(sent, end), i, i, 0));
-  ends.forEach((a, i) => ends.forEach((b, j) => {
-    if (j <= i) return;
-    const across = distance(a, b);
-    if (across === 0) return;
-    const second = Math.min(1, Math.max(0, a.reduce((sum, x, k) => sum + (sent[k]! - x) * (b[k]! - x), 0) / across));
-    keep(distance(sent, a.map((x, k) => x + (b[k]! - x) * second)), i, j, second);
-  }));
+  shares[first]! += 1 - part;
+  shares[other]! += part;
   return shares;
 }
 

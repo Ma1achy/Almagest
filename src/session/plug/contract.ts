@@ -33,6 +33,7 @@ export interface Live {
   measureHeap?(): () => { heapChangeBytes: number; allocatedHeapBytes: number | null; reclaimedHeapBytes: number };
   numbers(): Readonly<Record<string, number>>;
   failure(): string;
+  refusal?(): import('../../engine/render/gpu/recovery/faults').Refusal | undefined;
   ms(): number;
   turn(): Promise<void>;
   inquire(question: Inquiry): Promise<PictureReply>;

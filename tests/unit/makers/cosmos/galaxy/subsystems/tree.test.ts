@@ -118,8 +118,8 @@ it('traces the strongest catalogue front to a live star and gas at the same mome
   if (!('front' in result.value) || !('source' in result.value)) throw Error('Expected a traced region');
   expect([result.value.front.address, result.value.source.address]).toMatchInlineSnapshot(`
     [
-      "10/273/448/247/0>1/3/0/10/2147483696>hii-region",
-      "10/273/448/247/0>1/3/0/10/2147483696",
+      "10/273/448/247/0>1/127/0/164/2147483648>hii-region",
+      "10/273/448/247/0>1/127/0/164/2147483648",
     ]
   `);
   expect(result.value).toMatchObject({ galaxy: address, momentTicks: '0', source: { address: expect.stringContaining(address) },

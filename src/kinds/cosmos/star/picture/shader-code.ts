@@ -1,4 +1,5 @@
 import erfWgsl from '../../../../core/math/integration/erf.wgsl?raw';
+import rayStepWgsl from '../../../../core/math/integration/ray-step.wgsl?raw';
 import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import netBuildWgsl from '../../../../engine/render/nebulae/net/build.wgsl?raw';
 import netPassWgsl from '../../../../engine/render/nebulae/net/pass.wgsl?raw';
@@ -35,6 +36,7 @@ export function starComposeCode(): string {
   return [
     latticeWgsl,
     erfWgsl,
+    rayStepWgsl,
     srgbWgsl,
     noiseWgsl,
     cellsWgsl,

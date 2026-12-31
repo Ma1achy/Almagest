@@ -12,6 +12,7 @@ import { dwarfRadius, PAIRS } from '../../../../../src/universe/systems/stars/fe
 import { DAY, SUN_K, SUN_M } from '../../../../../src/universe/systems/record';
 import { steps } from '../../../../../src/universe/time/clock';
 import { able, runNative, runReference } from '../../../helpers/native';
+import rayStepWgsl from '../../../../../src/core/math/integration/ray-step.wgsl?raw';
 import latticeWgsl from '../../../../../src/core/random/lattice.wgsl?raw';
 import noiseWgsl from '../../../../../src/engine/render/shaders/star-noise.wgsl?raw';
 import surfaceWgsl from '../../../../../src/kinds/cosmos/star/sun/surface.wgsl?raw';
@@ -507,6 +508,7 @@ struct Ball { dir: vec3f, dist: f32, radius: f32, glow: vec3f, albedo: f32, id: 
 @group(0) @binding(2) var<storage, read_write> out_rgb: array<vec4f>;
 var<private> view: StarView;
 fn table_texel(_slot: u32, i: u32) -> vec4f { return tbl[i]; }
+${rayStepWgsl}
 ${giantRayWgsl}
 ${giantIndexWgsl}
 @compute @workgroup_size(1)

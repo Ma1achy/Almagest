@@ -34,7 +34,7 @@ export function overHorizon(eyeKm: Vec3, middle: Vec3, reachRad: number, lowestK
   return turn - reachRad <= dip(away) + dip(highKm);
 }
 
-// source: greedy order of work by picture error mended, Hoppe 1997: pixels times the width by which their texels shrink
+// source: Hoppe 1997, first what mends the most of the picture; the pixels stay true to within a half, for tiles of the web and things say theirs in the same queue
 export function groundWishes(pages: readonly Read[], view: GroundView, radiusKm: number, here: GroundHere): GroundWish[] {
   const key = ({ face, level, i, j }: Omit<PageName, 'ball'>) => [face, level, i, j].join('/');
   const all = new Map<string, Standing>(), wide = texelKm(radiusKm);
@@ -71,7 +71,7 @@ export function groundWishes(pages: readonly Read[], view: GroundView, radiusKm:
     const relief = areaPx > 0 && name.level > 0 && least <= COARSE_FIRST && (slot >= 0 || levels <= COARSE_FIRST) && here.relief(page.read) === 'wanted';
     if (slot >= 0 && !relief) continue;
     const after = wide(name.level) * (relief ? 1 : CORNERS), before = Math.min(widthKm, 2 * CORNERS * wide(name.level - 1));
-    const mendsPx = areaPx ? 1 + Math.max(0, before - after) * pxPerKm * Math.min(1, areaPx / pixels) : BESIDE_PX * 2 ** -name.level;
+    const mendsPx = areaPx ? 1 + Math.max(0, before - after) * pxPerKm * (1 + Math.min(1, areaPx / pixels)) / 2 : BESIDE_PX * 2 ** -name.level;
     // nothing stands before the page above it does
     const errorPx = Math.max(mendsPx, page.waitedPx);
     if (parent && slot < 0) parent.waitedPx = Math.max(parent.waitedPx, errorPx * (1 + 1e-6));

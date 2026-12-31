@@ -1,4 +1,5 @@
 import beckmann from '../../../core/physics/light/within/beckmann.wgsl?raw';
+import rayStepWgsl from '../../../core/math/integration/ray-step.wgsl?raw';
 import grains from './grains.wgsl?raw';
 import focus from './focus.wgsl?raw';
 import harmonic from './harmonic.wgsl?raw';
@@ -59,6 +60,7 @@ const modules = {
   'engine/render/clear/events.wgsl': events,
   'engine/render/clear/compose.wgsl': compose,
   'engine/render/clear/distance-field.wgsl': distanceField,
+  'core/math/integration/ray-step.wgsl': rayStepWgsl,
   'engine/render/clear/film.wgsl': film,
   'engine/render/clear/glitter.wgsl': glitter,
   'engine/render/clear/lamps.wgsl': lamps,

@@ -1,12 +1,26 @@
 // #import ../../clear/glitter.wgsl
 // #import ../../clear/attenuation.wgsl
+// source: ours, the losses of one cone's wavelengths as a gamma distribution above the least of them; `returned` is the same weighed by the light sent back
+struct WaterLoss {
+  least: vec3f,
+  mean: vec3f,
+  variance: vec3f,
+  returned: vec3f,
+  returnedVariance: vec3f,
+}
+fn water_even_loss(perM: vec3f) -> WaterLoss { return WaterLoss(perM, perM, vec3f(0.0), perM, vec3f(0.0)); }
+
+fn water_loss(mean: vec4f, spread: vec4f, returned: vec4f, returnedSpread: vec4f) -> WaterLoss {
+  return WaterLoss(vec3f(spread.w, returned.w, returnedSpread.w), mean.xyz, spread.xyz, returned.xyz, returnedSpread.xyz);
+}
+
 struct WaterAt {
   up: vec3f, depthM: f32,
   normal: vec3f, spread: f32,
   sun: vec3f, ior: f32,
   beam: vec3f, foam: f32,
   sky: vec3f, fresh: f32,
-  extinction: vec3f, ice: f32,
+  loss: WaterLoss, ice: f32,
   deep: vec3f,
 }
 struct WaterSeen { light: vec3f, lets: vec3f }
@@ -40,10 +54,24 @@ fn water_down(w: WaterAt, iceTransmission: f32, focus: f32) -> vec3f {
 
 fn water_below_cos(c: f32, ior: f32) -> f32 { return sqrt(max(1.0 - (1.0 - c * c) / (ior * ior), 0.05)); }
 
-// source: homogeneous solution of the radiative transfer equation with source function equilibrium.
-fn water_column(extinctionPerM: vec3f, equilibrium: vec3f, distanceM: f32) -> WaterSeen {
-  let absorbed = extinctionPerM * clr_eff_vec(extinctionPerM, distanceM);
-  return WaterSeen(equilibrium * absorbed, exp(-extinctionPerM * distanceM));
+// source: the Laplace transform of a gamma distribution, the mean of exp(-k L) over k; the colours a water takes soon are gone first and the way on is clearer.
+fn water_depth(least: vec3f, mean: vec3f, variance: vec3f, distanceM: f32) -> vec3f {
+  let over = max(mean - least, vec3f(0.0));
+  let grown = variance / max(over, vec3f(1e-12)) * distanceM;
+  let slowed = select(log(1.0 + grown) / max(grown, vec3f(1e-3)), 1.0 - 0.5 * grown, grown < vec3f(1e-3));
+  return (least + over * slowed) * distanceM;
+}
+
+fn water_loss_depth(loss: WaterLoss, distanceM: f32) -> vec3f { return water_depth(loss.least, loss.mean, loss.variance, distanceM); }
+
+// source: homogeneous solution of the radiative transfer equation with source function equilibrium, between two places of one way through the water.
+fn water_column(loss: WaterLoss, equilibrium: vec3f, beginM: f32, distanceM: f32) -> WaterSeen {
+  let endM = beginM + distanceM;
+  let before = water_loss_depth(loss, beginM);
+  let returnedBefore = water_depth(loss.least, loss.returned, loss.returnedVariance, beginM);
+  let returned = max(vec3f(0.0), water_depth(loss.least, loss.returned, loss.returnedVariance, endM) - returnedBefore);
+  return WaterSeen(equilibrium * exp(before - returnedBefore) * returned * clr_eff_vec(returned, 1.0),
+    exp(min(vec3f(0.0), before - water_loss_depth(loss, endM))));
 }
 
 fn water_join(front: WaterSeen, behind: WaterSeen) -> WaterSeen {
@@ -98,11 +126,11 @@ fn water_above(w: WaterAt, toEye: vec3f) -> WaterSeen {
   let outCos = water_below_cos(max(dot(w.up, toEye), 0.05), w.ior);
   let pathM = w.depthM * (1.0 / downCos + 1.0 / outCos);
   let body = w.deep * water_below_beam(w, 1.0) / (CLR_PI * w.ior * w.ior);
-  return water_join(water_entry(w, toEye, w.sky / CLR_PI, SUN_DISC_RAD, vec2f(w.foam, 0.0)), water_column(w.extinction, body, pathM));
+  return water_join(water_entry(w, toEye, w.sky / CLR_PI, SUN_DISC_RAD, vec2f(w.foam, 0.0)), water_column(w.loss, body, 0.0, pathM));
 }
 
 fn water_under(w: WaterAt, toEye: vec3f, eyeM: f32) -> WaterSeen {
   let light = water_window(w, toEye, w.sky / CLR_PI, SUN_DISC_RAD, 1.0 - clamp(w.ice, 0.0, 1.0));
   let inside = w.deep * water_below_beam(w, 1.0) / CLR_PI;
-  return water_join(water_column(w.extinction, inside, eyeM), WaterSeen(light, vec3f(0.0)));
+  return water_join(water_column(w.loss, inside, 0.0, eyeM), WaterSeen(light, vec3f(0.0)));
 }

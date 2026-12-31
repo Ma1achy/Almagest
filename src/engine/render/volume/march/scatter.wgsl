@@ -79,10 +79,12 @@ fn cloudLight(base: u32, region: CloudRegion, sample: CloudSample, x: vec3f, d: 
   var minM0 = 0.15;
   var anySunLit = false;
 
+  let most = airStrongest(base, max(zx, 0.0) * 1e3, airLocal(region.axes, ux));
   for (var li = 0u; li < lamps; li++) {
     let sun = sunBase + li * AIR_SUN_WORDS;
     let sunDir = airV3(sun);
     let sunE = airV4(sun + 4u);
+    if (!airLampCounts(sunE, most)) { continue; }
     let s = region.axes * sunDir;
     let cs = dot(d, sunDir);
     let ms = dot(ux, s);

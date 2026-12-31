@@ -1,3 +1,4 @@
+// #import ../../../../core/math/integration/ray-step.wgsl
 // #import ../noise.wgsl
 // #import ../layer.wgsl
 // source: photoreal/tools/objects/planet-discs-3/proplyd.py
@@ -60,7 +61,7 @@ fn boiled(@builtin(global_invocation_id) id: vec3u) {
       }
       let j = e * CH + eo * CO * 0.55 + en * CN * 0.6 + kap * KE * 0.55 * o.more.y * (sh + 0.03) / (r * r + 9.0) * vec3f(1.25, 1.0, 0.62);
       if (s + from_eye > 0.0) { let dt = kap * KE * ds; let w1 = select(dt, 1.0 - exp(-dt), dt > vec3f(1e-3)); c += T * j * select(vec3f(1.0), w1 / max(dt, vec3f(1e-30)), dt > vec3f(1e-3)) * ds; T *= 1.0 - w1; }
-      s += ds;
+      s += ray_step(s, ds, 0.0);
       if (dist == 0.0 && T.y < 0.7) { dist = max(s + from_eye, 1e-6); }
       if (T.x < 2e-3) { break; }
     }

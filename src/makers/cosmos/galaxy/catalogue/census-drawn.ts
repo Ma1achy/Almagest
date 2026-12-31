@@ -1,10 +1,11 @@
 import { coldGasShare } from '../../../../universe/census/gas';
 import { defaultParams } from '../presets/procedural/index';
 import { params as laws } from '../physics/data/params';
+import { SCATTERED } from '../generator';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import type { ProceduralGalaxyParams } from '../types';
 import { absolutePitchOffset, galaxyInput } from '../physics/galaxy-model';
-import { discDustRatio } from '../physics/gas/field';
+import { discDustRatio } from '../physics/gas/dust-ratio';
 import { GalaxyPotential } from '../physics/potential';
 import { packAges } from '../physics/stars/star-ages';
 import { uniform } from '../../../../universe/census/chance';
@@ -34,7 +35,7 @@ export function drawnParams(g: Galaxy, f: Formation = recall(g), seed = 1 + (g.n
   const kpcPerUnit = g.discScale / SCENE_RD, gas = g.hi + g.h2, round = g.bulge > 0.7;
   const scale = round ? g.bulgeRadius / 0.4 : kpcPerUnit, unit = (kpc: number) => kpc / scale;
   const p = defaultParams({
-    seed, kpcPerUnit: scale, winding: uniform(g.name, 50) < 0.5 ? -1 : 1, vary: 0.35 + 0.6 * uniform(g.name, 51),
+    generator: 'measured', scatteredLight: SCATTERED, seed, kpcPerUnit: scale, winding: uniform(g.name, 50) < 0.5 ? -1 : 1, vary: 0.35 + 0.6 * uniform(g.name, 51),
     bulge: g.bulge, bulgeSize: clamp(unit(g.bulgeRadius), 0.03, 0.6), bulgeFlat: round ? g.spheroidAxis : 0.6 + 0.35 * uniform(g.name, 52),
     sersicN: round ? clamp(4 + 1.2 * (Math.log10(g.stars) - 11), 1.5, 6) : 1.05 + 2.6 * g.bulge, halo: round ? 0.12 : 0.05,
     thick: clamp(g.thickness * SCENE_RD * 0.55 / (0.55 * Math.sqrt(2 / Math.PI)), 0.05, 0.4),

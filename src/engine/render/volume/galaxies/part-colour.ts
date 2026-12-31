@@ -19,6 +19,7 @@ export interface GalaxyPart {
   readonly unitPc: number;
   readonly lum: number;
   readonly near?: VolumeBlock;
+  readonly radiusPx?: number;
 }
 
 export interface Observed {

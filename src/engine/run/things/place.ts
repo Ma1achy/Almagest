@@ -134,11 +134,14 @@ interface Held {
   stale?: boolean;
   made?: Item<object, object>[];
   radiusPx: number;
+  offPx: number;
   far: number;
   late: boolean }
 /** source: exp/near-first (fceff68fa). */
 const NEAR_M = 60;
 
+// source: ESTIMATE, a layer reaches as far as its things still stand a pixel high, through a lens of 800 pixels to the radian
+const PIXEL_AT_REACH = 1 / 800;
 export const MOST_CELLS = 3000;
 const NOWHERE: readonly NearGround[] = [];
 
@@ -231,6 +234,8 @@ export class Placer {
               made: same ? had!.made : undefined,
               tally: same ? had!.tally : undefined,
               radiusPx: apparentCell(g, cell, focalPx, l.fromM),
+              // without its things the picture is off by their height, however wide the cell
+              offPx: Math.min(apparentCell(g, cell, focalPx, l.fromM), focalPx * PIXEL_AT_REACH * l.reachM / Math.max(distanceM, cellMiddle(cell, g.radiusM).reachM)),
               far: rank + Math.max(0, nth + 1 - grounds.length),
               late: !kind.place!.steps && (distanceM > NEAR_M || nth >= grounds.length),
               ask }
@@ -263,7 +268,7 @@ export class Placer {
       if (!made) {
         h.failed ||= queue.hopeless(name);
         const visible = h.far < 1;
-        queue.ask(source, 'cell', h.ask, visible ? h.radiusPx : 0.8 * PERHAPS_PX / h.far, h.sector, h.late, visible);
+        queue.ask(source, 'cell', h.ask, visible ? h.offPx : 0.8 * PERHAPS_PX / h.far, h.sector, h.late, visible);
         if (h.far < 1) { this.waiting++; if (!h.failed) coming++; }
         const some = early.get(name);
         if (some && h.far < 1 && !h.there) {
@@ -275,7 +280,7 @@ export class Placer {
         if (this.tallies && !h.there && h.far < 1 && h.kind.place!.tally) {
           const tallied = jobKey(source, 'tally', h.ask), got = came.get(tallied)?.tally;
           if (got !== undefined) { h.tally = got; changed = true; }
-          else if (h.tally === undefined && !queue.hopeless(tallied)) queue.ask(source, 'tally', h.ask, h.radiusPx, h.sector, false, true);
+          else if (h.tally === undefined && !queue.hopeless(tallied)) queue.ask(source, 'tally', h.ask, h.offPx, h.sector, false, true);
         }
         continue;
       }

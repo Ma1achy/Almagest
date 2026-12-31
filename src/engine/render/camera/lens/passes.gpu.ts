@@ -1,3 +1,4 @@
+import { heard } from '../../../../core/workers/spawn';
 import { broken } from '../../../../core/result';
 import { computePipeline } from '../../gpu/pipelines.gpu';
 
@@ -16,11 +17,11 @@ export class Pipelines {
     if (!beside) return { pipeline: this.device.createComputePipeline(descriptor) };
     const made: Made = {};
     this.asked++;
-    void computePipeline(this.device, label, descriptor).then(answer => {
+    heard(computePipeline(this.device, label, descriptor).then(answer => {
       if (answer.ok) made.pipeline = answer.value;
       else this.fault = answer.error.message;
       if (--this.asked === 0) beside();
-    });
+    }), label + ' could not be made');
     return made;
   }
 }

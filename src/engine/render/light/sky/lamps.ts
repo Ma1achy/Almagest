@@ -14,7 +14,7 @@ function bandAt(um: number) {
   return band.ok ? band.value : broken('The visible sky bands must lie in the spectrum.');
 }
 
-interface Lighting {
+export interface Lighting {
   lamps: AirLamp[];
   albedo: number[];
   oxygenCdM2: number;

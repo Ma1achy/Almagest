@@ -21,7 +21,7 @@ export const observed = {
   bandWavelengthsUm: visibleBands.channels.map(samples => samples[0]![0]) as Vector3,
 };
 
-export interface Shot { readonly eye: Vector3; readonly at: Vector3; readonly fov: number }
+export interface Shot { readonly eye: Vector3; readonly at: Vector3; readonly fov: number; readonly up?: Vector3; /** The width of a ray over its length, where the picture has fewer rays than pixels. */ readonly cone?: number }
 export interface Open { readonly matter: GalaxyMatter; readonly colour: Float32Array; readonly tree: FlatTree; readonly chip: TreeOnChip; readonly cells: GalaxyCells; nebulae?: readonly Float32Array[] }
 
 export function openGalaxy(ctx: GalaxyStructureContext, side: number): Open {
@@ -58,7 +58,7 @@ export const constant = (code: string, name: string, value: string) => {
 
 export const evenSteps = (share: number) => (code: string) => {
   let out = code;
-  for (const [name, value] of [['GAL_LONG_PLAIN', '1e9'], ['GAL_SHORT_PLAIN', '1e9'], ['GAL_ROUNDS', '1000000u'], ['GAL_THIN', '0.0'], ['GAL_READ_SHARE', `${0.004 * share}`], ['GAL_MOST_READS', '4096.0'],
+  for (const [name, value] of [['RAY_PLAIN_STEPS', '1e9'], ['RAY_MOST_STEPS', '1000000000u'], ['GAL_THIN', '0.0'], ['GAL_READ_SHARE', `${0.004 * share}`], ['GAL_MOST_READS', '4096.0'],
     ['GAL_LONG_UP', `${0.35 * share}`], ['GAL_STAR_STEPS', `${2 * share}`]] as const) out = constant(out, name, value);
   return out.replace('gal_share: f32 = 1.0', `gal_share: f32 = ${share}`).replaceAll('step / max(ray.pixel * ray.at, 1e-9)', '1e9').replace('max(min(along, across), pixel)', 'min(along, across)');
 };
@@ -69,7 +69,7 @@ export function draw(open: Open, shot: Shot, width: number, height: number, edit
   const camera = { ...defaultCamera(width, height), mode: 'fly' as const, flyPos: shot.eye, flyQuat: [0, 0, 0, 1] as [number, number, number, number], fovYDeg: shot.fov };
   const focal = height / 2 / Math.tan(shot.fov * Math.PI / 360);
   open.tree.select(camera, 2 / focal);
-  const { rows, at } = store(open), ahead = unit(sub(shot.at, shot.eye)), right = unit(cross(ahead, [0, 0, 1])), down = cross(ahead, right);
+  const { rows, at } = store(open), ahead = unit(sub(shot.at, shot.eye)), right = unit(cross(ahead, shot.up ?? [0, 0, 1])), down = cross(ahead, right);
   const ask = new Float32Array([...right, focal, ...down, seed, ...ahead, open.matter.halfZ, ...shot.eye, open.matter.radius, 0, 0, 0, 0]);
   new Uint32Array(ask.buffer).set(at, 16);
   const code = `${marchCode(edit)}
@@ -87,7 +87,7 @@ export function draw(open: Open, shot: Shot, width: number, height: number, edit
   let at = bitcast<vec4u>(ask[4]);
   gal_noise_reads = 0u;
   neb_none();
-  galOpen(0u, at.x, at.y, at.z, ask[3].xyz, d, start, stop, 1.0 / ask[0].w, fract(ask[1].w + f32(lattice_weather(id.x, id.y, 0u, 7u) & 0xffffu) / 65536.0));
+  galOpen(0u, at.x, at.y, at.z, ask[3].xyz, d, start, stop, ${(shot.cone ?? 1 / focal).toExponential()}, fract(ask[1].w + f32(lattice_weather(id.x, id.y, 0u, 7u) & 0xffffu) / 65536.0));
   gal_rays[0].nebulae = at.w;
   let part = galGo(0u, 1e30, true);
   let ray = gal_rays[0];

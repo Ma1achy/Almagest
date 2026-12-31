@@ -44,7 +44,7 @@ export function groundAt(source: Sources, seed: number, asked: PlaceAsked, arran
     const { rainMmDay, snowCover, soilWetness } = sky.value;
     const { surfacePresent, iceThicknessM, iceCoverShare } = liquid.value;
     const overWater = iceCoverShare > 0 && iceThicknessM > 0 && liquid.value.liquidRecord?.opticalBase === 'water';
-    const waterReturn = overWater ? liquid.value.column?.optics?.deepReflectanceRgb : undefined;
+    const waterReturn = overWater ? liquid.value.column?.optics?.deepReflectanceLms : undefined;
     if (overWater && !waterReturn) return failed({ kind: 'part-not-in-yet', what: 'light from the water column' });
     const kelvin = surfacePresent ? liquid.value.warmthK : sky.value.kelvin;
     const wet = surfacePresent ? Number(liquid.value.liquidRecord?.opticalBase === 'water') : soilWetness;

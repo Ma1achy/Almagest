@@ -77,7 +77,7 @@ function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: numbe
   const away = sub(pointM, waves.originM);
   // source: waves die as depth and ice take them, as this corner's reading has it against the middle's
   const much = waves.slopeVariance > 0 ? Math.min(1.5, Math.sqrt(water.wave.totalSlopeVariance / waves.slopeVariance)) : 0;
-  const { extinctionRgbPerM, deepReflectanceRgb, pigmentScatteringPerM } = water.column.optics;
+  const { extinctionLmsPerM, deepReflectanceLms, extinctionSpreadLms, pigmentScatteringPerM } = water.column.optics;
   const { body, emission } = PARTICLE_DESIGNS.plankton!.parts;
   const [smallM, largeM] = body.diameterRangeM;
   const radiusM = (smallM + largeM) / 4;
@@ -93,11 +93,14 @@ function waterCorner(tile: WaterTile, waves: PageWaves, table: number, at: numbe
     ...light.sun, much,
     ...light.beamNmgy, water.wave.foamShare,
     ...light.skyNmgy, water.wave.freshFoamShare,
-    ...extinctionRgbPerM, water.liquidRecord.refractiveIndex,
-    ...deepReflectanceRgb, water.iceCoverShare,
+    ...extinctionLmsPerM, water.liquidRecord.refractiveIndex,
+    ...deepReflectanceLms, water.iceCoverShare,
     light.angularRadiusRad, water.ice.lightTransmissionShare, len(pointM), waves.longestM,
     waves.farSpread * much * much, water.wave.seed, water.wave.breakingShare, water.wave.shoreWetnessShare,
     cellM, radiusM, grainShare, fallM,
+    ...extinctionSpreadLms.variancePerM2, extinctionSpreadLms.leastPerM[0],
+    ...extinctionSpreadLms.returnedPerM, extinctionSpreadLms.leastPerM[1],
+    ...extinctionSpreadLms.returnedVariancePerM2, extinctionSpreadLms.leastPerM[2],
   ] };
 }
 

@@ -9,8 +9,9 @@ export const cloudInterval = [coupled, scatter, air
   var coarseDepth = 0.0;
   let swap = 1.2 / (0.45 + 1.1 * segment.jitter);`)
   .replace('// #place cloud_region', `if (t >= region.endKm - dist) {
+      let left = region.present;
       region = cloudRegion(segment.bound, oKm, d, max(region.endKm, dist + t));
-      nextT = -1.0;
+      if (left || region.present) { airHeld.nextT = -1.0; }
     }
     let coverage = cloudCoverage(region, dist + t, foot);
     needCoarse = coverage.x < 1.0 || cloudCoverage(region, dist + t + coverage.y, foot).x < 1.0;
@@ -23,7 +24,9 @@ export const cloudInterval = [coupled, scatter, air
       detail = sample.detail;
       reads.x += sample.reads;
       if (sample.refine) { continue; }
-      ds = sample.lengthKm;
+      let longer = min(hurry, max(1.0, ds / max(sample.lengthKm, 1e-9)));
+      ds = sample.lengthKm * longer;
+      sample.depth *= longer;
       let fineShare = cloudCoverage(region, dist + t + 0.5 * ds, foot).x;
       sample.depth *= fineShare;
       coarseShare = 1.0 - fineShare;
@@ -41,7 +44,9 @@ export const cloudInterval = [coupled, scatter, air
       reads.z += lit.shadowSteps;
       extraDepth = sample.depth;
     }`)
-  .replace('// #place cloud_stop', `coarseDepth += all * ds;
+  .replace('// #place cloud_stop', `ray_worked += cloudWalked;
+    cloudWalked = 0u;
+    coarseDepth += all * ds;
     if (gone.z < 0.008) {
       return AirRayResult(lum, vec4f(0.0), 0u, dist, steps, reads.x, reads.y, reads.z);
     }`),

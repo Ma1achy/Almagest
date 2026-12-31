@@ -1,4 +1,5 @@
 import { luminance as blackbodyLuminanceCdM2 } from '../../../../core/physics/light/colour/luminance';
+import { coneShares } from '../../../../core/physics/light/filters/cones';
 import { fresnel as fresnelMirrorShare } from '../../../../core/physics/light/fresnel.twin';
 import { planckWeight } from '../../../../core/physics/light/planck';
 import { clamp, sat, smooth } from '../../terrain/noise';
@@ -30,6 +31,15 @@ export interface DissolvedMatter {
   readonly anoxicPurpleShare?: number;
 }
 
+type Lms = readonly [l: number, m: number, s: number];
+
+export interface ExtinctionSpread {
+  readonly leastPerM: Lms;
+  readonly variancePerM2: Lms;
+  readonly returnedPerM: Lms;
+  readonly returnedVariancePerM2: Lms;
+}
+
 export interface DepthOpticsReading {
   readonly bandWavelengthsNm: readonly number[];
   readonly bandIrradianceWm2: Float32Array;
@@ -40,15 +50,38 @@ export interface DepthOpticsReading {
   readonly pigmentScatteringPerM: number;
   readonly minAttenuationPerM: number;
   readonly clearnessM: number;
-  readonly deepReflectanceRgb: readonly [r: number, g: number, b: number];
-  readonly extinctionRgbPerM: readonly [r: number, g: number, b: number];
+  readonly deepReflectanceLms: readonly [l: number, m: number, s: number];
+  readonly extinctionLmsPerM: readonly [l: number, m: number, s: number];
+  readonly extinctionSpreadLms: ExtinctionSpread;
   readonly thermalLuminanceCdM2: number;
 }
 
 const BAND_WAVELENGTHS_NM: readonly number[] = Array.from({ length: VISIBLE_BAND_COUNT }, (_, i) => 400 + 10 * i);
 
+// source: the light over the water is carried in the bands of the cones, incident.ts, so its loss is the mean over the same curves
+const CONE_SHARES = coneShares(BAND_WAVELENGTHS_NM.map(nm => nm / 1000));
+
 export function bandWavelengthNm(index: number): number {
   return 400 + 10 * index;
+}
+
+// source: ESTIMATE, a band with less of a cone than this does not carry its light however deep the water
+const SEEN_SHARE = 1e-3;
+
+function spreadOf(lossPerM: readonly number[], returned: readonly number[]): ExtinctionSpread {
+  const meanAndVariance = (weights: readonly number[]) => {
+    const all = weights.reduce((sum, weight) => sum + weight, 0);
+    const mean = weights.reduce((sum, weight, i) => sum + weight * lossPerM[i]!, 0) / all;
+    return [mean, weights.reduce((sum, weight, i) => sum + weight * (lossPerM[i]! - mean) ** 2, 0) / all] as const;
+  };
+  const cones = CONE_SHARES.map(shares => {
+    const sent = shares.map((share, i) => share * returned[i]!);
+    const [, variance] = meanAndVariance(shares);
+    const [back, backVariance] = meanAndVariance(sent.some(share => share > 0) ? sent : shares);
+    return [Math.min(...lossPerM.filter((_, i) => shares[i]! > SEEN_SHARE)), variance, back, backVariance] as const;
+  });
+  const lms = (part: 0 | 1 | 2 | 3): Lms => [cones[0]![part], cones[1]![part], cones[2]![part]];
+  return { leastPerM: lms(0), variancePerM2: lms(1), returnedPerM: lms(2), returnedVariancePerM2: lms(3) };
 }
 
 export { fresnelMirrorShare };
@@ -196,9 +229,8 @@ export function opticsAtDepth(
   let minBeamC = Infinity;
   let minKd = Infinity;
 
-  const reflAcc = [0, 0, 0];
-  const reflNorm = [0, 0, 0];
-  const lostAcc = [0, 0, 0];
+  const deepReflectanceLms: [number, number, number] = [0, 0, 0], extinctionLmsPerM: [number, number, number] = [0, 0, 0];
+  const lossPerM: number[] = [], returned: number[] = [];
 
   for (let i = 0; i < VISIBLE_BAND_COUNT; i++) {
     const nm = 400 + 10 * i;
@@ -222,13 +254,13 @@ export function opticsAtDepth(
 
     const r0 = 0.33 * backscatteringPerM / Math.max(absorptionPerM + backscatteringPerM, 1e-6);
     const deepR = 0.52 * r0 / Math.max(1 - 0.48 * r0, 0.1);
-    const wBlue = Math.exp(-0.5 * Math.pow((nm - 450) / 35, 2));
-    const wGreen = Math.exp(-0.5 * Math.pow((nm - 550) / 40, 2));
-    const wRed = Math.exp(-0.5 * Math.pow((nm - 640) / 40, 2));
-    const lost = absorptionPerM + backscatteringPerM;
-    reflAcc[2]! += deepR * wBlue; lostAcc[2]! += lost * wBlue; reflNorm[2]! += wBlue;
-    reflAcc[1]! += deepR * wGreen; lostAcc[1]! += lost * wGreen; reflNorm[1]! += wGreen;
-    reflAcc[0]! += deepR * wRed; lostAcc[0]! += lost * wRed; reflNorm[0]! += wRed;
+    lossPerM.push(absorptionPerM + backscatteringPerM);
+    returned.push(deepR);
+    for (let cone = 0; cone < 3; cone++) {
+      const share = CONE_SHARES[cone]![i]!;
+      deepReflectanceLms[cone]! += share * deepR;
+      extinctionLmsPerM[cone]! += share * (absorptionPerM + backscatteringPerM);
+    }
   }
 
   const blueWm2 = bandIrradianceWm2[5]!;
@@ -248,12 +280,9 @@ export function opticsAtDepth(
     pigmentScatteringPerM: pigmentScattering(matter.chlorophyllMgM3),
     minAttenuationPerM: Number.isFinite(minKd) ? minKd : 400,
     clearnessM,
-    deepReflectanceRgb: [
-      reflNorm[0]! > 0 ? reflAcc[0]! / reflNorm[0]! : 0,
-      reflNorm[1]! > 0 ? reflAcc[1]! / reflNorm[1]! : 0,
-      reflNorm[2]! > 0 ? reflAcc[2]! / reflNorm[2]! : 0,
-    ],
-    extinctionRgbPerM: [lostAcc[0]! / reflNorm[0]!, lostAcc[1]! / reflNorm[1]!, lostAcc[2]! / reflNorm[2]!],
+    deepReflectanceLms,
+    extinctionLmsPerM,
+    extinctionSpreadLms: spreadOf(lossPerM, returned),
     thermalLuminanceCdM2,
   };
 }

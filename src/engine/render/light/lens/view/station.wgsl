@@ -48,7 +48,7 @@ fn station(p: vec3f) -> vec2f {
 }
 fn station_meet(o: vec3f, d: vec3f, most: f32) -> vec2f {
   let b = dot(o, d); let q = b * b - dot(o, o) + 112.36; if (q < 0.0) { return vec2f(-1.0, 0.0); } var t = max(-b - sqrt(q), 0.0); let end = min(most, -b + sqrt(q));
-  for (var k = 0; k < 260; k++) { let h = station(o + t * d); if (h.x < 2.5e-4 * (1.0 + 0.15 * t)) { return vec2f(t, h.y); } t += h.x * 0.92; if (t > end) { break; } }
+  for (var k = 0; k < 260; k++) { let h = station(o + t * d); if (h.x < 2.5e-4 * (1.0 + 0.15 * t)) { return vec2f(t, h.y); } t += ray_step(t, h.x * 0.92, 0.0); if (t > end) { break; } }
   return vec2f(-1.0, 0.0);
 }
 const ST_UM = array<f32, 22>(0.03, 0.1, 0.2, 0.3, 0.4, 0.47, 0.55, 0.65, 0.75, 0.89, 1.0, 1.15, 1.3, 1.4, 1.6, 1.75, 2.0, 2.3, 3.0, 5.0, 10.0, 1000.0);

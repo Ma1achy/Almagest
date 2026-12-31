@@ -1,6 +1,6 @@
 import { convert, UNIVERSE_CELL_PC } from '../../core/physics/frames/coordinates';
 import { cameraPlace } from '../../engine/render/camera/flight/state';
-import { placeOf } from '../../universe/catalogue';
+import { placeOf } from '../../universe/catalogue/place';
 import type { Place, Vec3 } from '../../universe/interface';
 import type { BareSession } from '../index';
 import { placeKey } from '../../universe/address/place-key';

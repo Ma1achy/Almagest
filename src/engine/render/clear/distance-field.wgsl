@@ -1,3 +1,4 @@
+// #import ../../../core/math/integration/ray-step.wgsl
 // #import ./optics.wgsl
 
 struct ClrBrickHit {
@@ -209,7 +210,7 @@ fn clr_shadow_sdf_bricks(orig: vec3f, toLight: vec3f, maxDistM: f32) -> vec3f {
     for (var st = 0u; st < 48u; st++) {
       let d = clr_sdf_brick_raw(bi, orig + toLight * t);
       if (d <= 0.01) { hitSolid = true; break; }
-      t += max(0.04, 0.9 * d);
+      t += ray_step(t, 0.9 * d, 0.04);
       if (t >= tHi) { break; }
     }
     if (hitSolid) {

@@ -3,8 +3,8 @@ import { attempt, failed } from '../../core/result';
 import type { DrawMessage, DrawRequest, GalaxyDraw } from '../../session/galaxy/draw';
 import type { Answer } from '../../universe/address/faces';
 import type { Common } from '../../universe/common';
-import { catalogueKey } from '../../universe/catalogue';
-import { catalogueCauses } from '../../session/web/recipe';
+import { catalogueCauses } from '../../universe/catalogue/causes';
+import { catalogueKey } from '../../universe/catalogue/key';
 
 // source: FarStars keeps three galaxy fields per catalogue.
 export const HELD_DRAWS = 3;

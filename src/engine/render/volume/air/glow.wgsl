@@ -31,6 +31,7 @@ fn airGlowAlong(base: u32, oKm: vec3f, d: vec3f, beginKm: f32, limitKm: f32) -> 
   let shOff = base + airU32(base + AIR_H_OFF_SHELLS);
   let h0 = airAlt(oKm, r);
   let b = dot(oKm, d) + r * d.z;
+  let highKm = max(airAlt(oKm + d * beginKm, r), airAlt(oKm + d * limitKm, r));
   var g = vec3f(0.0);
   var so = shOff + 12u;
   for (var sIdx = 0u; sIdx < count; sIdx++) {
@@ -41,7 +42,8 @@ fn airGlowAlong(base: u32, oKm: vec3f, d: vec3f, beginKm: f32, limitKm: f32) -> 
     let up = airWord(so + 3u);
     let col = airV3(so + AIR_SHELL_LIGHT);
     var w = 0.0;
-    for (var i = 0u; i < 13u; i++) {
+    let layers = select(13u, 0u, highKm < zShell - 2.6 * loKm);
+    for (var i = 0u; i < layers; i++) {
       let x = (f32(i) + 0.5) / 13.0 * 5.2 - 2.6;
       let h = select(hiKm, loKm, x < 0.0);
       let z = zShell + x * h;

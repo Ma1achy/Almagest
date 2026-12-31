@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../../helpers/presets';
 import { makeGalaxyPopulation } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { armDepth, spheroidFit, stellarPattern } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
+import { armDepth, stellarPattern } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
+import { spheroidFit } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/spheroid';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { SCENE_RD } from '../../../../../../../src/core/physics/dynamics/units';
 

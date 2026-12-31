@@ -11,6 +11,7 @@ import { initialGalaxy, rememberedGalaxy } from './start-work';
 import { TODAY } from '../../universe/time/now';
 import { webPopulation } from './web-population';
 import { prepareStands } from '../../engine/render/waters/level';
+import { pictureNow } from '../../engine/render/level/picture-now';
 import { webFrustum } from '../../engine/render/level/web';
 import { galaxyWorkKey, sendDraw, type DrawMessage } from '../galaxy/draw';
 import type { LandingWish } from '../things/landing';
@@ -138,7 +139,9 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     }
     const ahead = (request.ahead ?? []).map(then => cameraPlace(then.camera, then.frames));
     if (picture.ahead) ahead.push(picture.ahead);
-    const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, epoch: epoch.value, nowS: request.nowS, seen: { camera, frames },
+    const shows = pictureNow(picture.request.bodies, camera, frames);
+    galaxies.shows = shows;
+    const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, epoch: epoch.value, nowS: request.nowS, seen: { camera, frames }, now: shows,
       about: frames.scene.kind !== 'universe' && (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined }); };
     if (!first && !finding) lookRound();
     const stands = prepareStands(web.sea, webFrustum(camera, frames, web.space, web.sea.originCell), jobs,
