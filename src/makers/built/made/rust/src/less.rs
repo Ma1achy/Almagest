@@ -122,12 +122,13 @@ pub fn less(all: Vec<Tri>, asked: f32) -> Vec<Tri> {
         if !flat(&key) {
             for (c, p) in key.iter().zip(t.0) {
                 let held = faces.entry(*c).or_default();
+                let full = held.len() >= MOST_FACES;
                 match held.iter_mut().find(|f| f.body == *b && dot(f.way, n) > 0.7) {
                     Some(f) => {
                         f.sum = [0, 1, 2].map(|k| f.sum[k] + p[k]);
                         f.many += 1.0
                     }
-                    None if held.len() >= MOST_FACES => {}
+                    None if full => {}
                     None => held.push(Face { body: *b, way: n, sum: p, many: 1.0 }),
                 }
             }

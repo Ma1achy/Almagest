@@ -113,6 +113,7 @@ export class FlatGround {
   private readonly costs = new Float64Array(KEPT);
   private readonly sizes = new Uint32Array(KEPT);
   private readonly guesses = new Map<number, object>();
+  private readonly made: (object | undefined)[] = [];
   costMs = 0;
   bytes: number;
   private readonly fields: (Patch | undefined)[] = [];
@@ -198,6 +199,7 @@ export class FlatGround {
       }
       this.costMs += ms - this.costs[slot]!;
       this.costs[slot] = ms;
+      this.made[slot] = page;
       if (ahead) this.guesses.set(slot, page);
       else this.guesses.delete(slot);
       const bounds = boundsKm(page);
@@ -269,7 +271,6 @@ export class FlatGround {
     return [...shown, ...lacking.sort((a, b) => b.errorM / b.distanceM - a.errorM / a.distanceM)];
   }
 
-  /** What stands on each page that a view reads. */
   private here(): GroundHere {
     const { heights, texels, fields } = this;
     const heightKm = ({ slot, name }: Read) => {
@@ -409,7 +410,8 @@ export class FlatGround {
       const guess = this.guesses.get(slot);
       if (guess) { existingWork()?.measures.used(guess); this.guesses.delete(slot); }
       const points = this.drawn(slot), covered = this.under.covered[slot]!;
-      const field = this.fields[slot];
+      const field = this.fields[slot], drawn = this.made[slot];
+      if (drawn && covered !== 15) { existingWork()?.drawn(drawn); this.made[slot] = undefined; }
       if (patches && field) patches.add(frame, points, name.level, field, seen(squaresPx(points, view, this.uneven), covered));
       else grid(out, frame, points, SIDE, groundColour(name.level));
       const parent = this.table.above(slot);
@@ -477,7 +479,6 @@ export class FlatGround {
           if (slot >= 0) table.want(slot, picture);
           else this.ask(name, 1 / (2 + turn + ++asks / MOST_ASKED), true, view.chosen);
         }
-        // the sheets of a view to come are made on the way there too, once all its pages stand
         if (pages.some(({ slot }) => slot < 0)) continue;
         for (const { name, relief } of groundWishes(pages, view, this.radiusM / 1000, this.here())) {
           if (asks >= MOST_ASKED) break;

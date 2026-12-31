@@ -34,6 +34,8 @@ interface Recipe<R, Q> {
   whole?: number;
   meshes: readonly MeshRecipe<Q>[];
 }
+// source: ESTIMATE, the nearest leaves of a large tree take two seconds of a free core, and fifty times that beside a picture drawn by the processor
+const HUNG_MS = 300_000;
 const copyMesh = (m: Made): Made => ({ ...m, index: m.index.slice(), words: m.words.slice() });
 // source: at most a quarter of the surface pool (pool.ts) per worker.
 const MAX_BYTES = 32 * 2 ** 20;
@@ -85,7 +87,7 @@ export function meshLevels<R extends object, Q extends object>(recipe: Recipe<R,
       if (jobs[name]) broken('Use a distinct job name for each mesh');
       const level = start.length + i;
       jobs[name] = {
-        of, estimateMs: mesh.estimateMs, keep: version,
+        of, estimateMs: mesh.estimateMs, hungMs: HUNG_MS, keep: version,
         alone: record => hand(version + recordText(record)),
         run(record) {
           const reference = (index: number) => shared(version + '|' + index + '|' + recordText(record), () => {

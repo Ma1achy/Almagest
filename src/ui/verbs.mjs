@@ -6,7 +6,7 @@ const each = part => Object.assign({}, ...cards.map(part));
 const fields = {
   ...each(v => v.flags),
   ...diagnosticOptions, on: 'twin|soft|chip|screen', session: 'session name', soft: 'flag', json: 'flag', title: 'flag', idle: 'seconds',
-  march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'URL, live or local. Alone on look or film, include the interface', band: 'band id or three comma-separated ids',
+  march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'URL, live, local, or built for the built page of this tree. Alone on look or film, include the interface', band: 'band id or three comma-separated ids',
   within: 'seconds', rays: 'rays through each pixel to wait for', why: 'flag', arrive: 'flag', as: 'WGSL struct or scalar', rows: 'first:end (exclusive)',
   before: 'pass label', after: 'pass label', with: 'input JSON file', seconds: 'seconds', at: 'seconds', spot: 'latitude,longitude in degrees on a body', aim: 'bearing,pitch in degrees', stand: 'X,Y,Z in kiloparsecs from the centre of a galaxy', lens: 'vertical field of view in degrees', ticks: 'integer clock ticks (2^-32 s)',
   seed: 'universe seed', change: 'name=value[,name=value] to make again with', kind: 'kind or body id', distance: 'metres', height: 'metres', strip: 'flag', settled: 'flag', scene: 'place or address',

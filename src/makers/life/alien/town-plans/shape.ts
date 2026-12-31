@@ -1,6 +1,6 @@
 // source: cloud/other-peoples f08aa4ddc other-peoples/shape.ts
 // Plain pieces that every building of every people is put together from: lofts and shells, single stones, walls of courses, cords, sheets. Metres, z up. No piece knows who uses it.
-import { type Vector3, Mesh, Rand, TAU, add, basis, cross, dot, len, mad, mix, noise, scale, sub, tube, unit } from '../living-ground/kit.ts';
+import { type Vector3, Mesh, Rand, TAU, add, cross, dot, len, mad, mix, noise, scale, sub, tube, unit } from '../living-ground/kit.ts';
 export { Mesh, Rand, TAU, add, cross, dot, len, mad, mix, noise, scale, sub, unit, tube, type Vector3 };
 export { smooth, sat, clamp, hash4 } from '../living-ground/kit.ts';
 export function sheet(M: Mesh, P: Vector3[][], mat: number, o: { ring?: boolean; flip?: boolean; tone?: (i: number, j: number, p: Vector3) => Vector3; skip?: (i: number, j: number) => boolean; open?: number } = {}): void {
@@ -23,6 +23,5 @@ export function courses(M: Mesh, line: Vector3[], o: { top: (t: number) => numbe
 export function cord(M: Mesh, a: Vector3, b: Vector3, sag: number, r: number, mat: number, sides = 5, n = 12): Vector3[] { const p: Vector3[] = []; for (let i = 0; i <= n; i++) { const t = i / n; p.push([mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t) - 4 * sag * t * (1 - t)]); } tube(M, p, p.map(() => r), sides, mat); return p; }
 export const pole = (M: Mesh, a: Vector3, b: Vector3, r0: number, r1: number, mat: number, sides = 6): void => { tube(M, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], b], [r0, (r0 + r1) / 2, r1], sides, mat, { cap: true }); };
 export const turned = (n: number, m: number, f: (t: number, a: number) => Vector3): Vector3[][] => Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m }, (_, j) => f(i / n, TAU * j / m)));
-export const frameOf = (d: Vector3): [Vector3, Vector3] => basis(d);
 export function flat(M: Mesh): Float32Array { const o = new Float32Array(9 * M.nt); let k = 0; for (let i = 0; i < 3 * M.nt; i++) { const v = 3 * M.f.a[i]!; o[k++] = M.p.a[v]!; o[k++] = M.p.a[v + 1]!; o[k++] = M.p.a[v + 2]!; } return o; }
 export function pierce(P: Vector3[][], snap: (p: Vector3) => Vector3 | null, ring = false): { P: Vector3[][]; skip: (i: number, j: number) => boolean } { const n = P.length, m = P[0]!.length, S = P.map(r => r.map(snap)), gone = S.map((r, i) => r.map((q, j) => { if (!q) return false; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const y = i + a, x = ring ? (j + b + m) % m : j + b; if (y >= 0 && y < n && x >= 0 && x < m && !S[y]![x]) return false; } return true; })); return { P: P.map((r, i) => r.map((p, j) => S[i]![j] && !gone[i]![j] ? S[i]![j]! : p)), skip: (i, j) => { const k = (y: number, x: number) => gone[Math.min(n - 1, y)]![ring ? x % m : Math.min(m - 1, x)]! || !!S[Math.min(n - 1, y)]![ring ? x % m : Math.min(m - 1, x)]; return k(i, j) && k(i + 1, j) && k(i, j + 1) && k(i + 1, j + 1); } }; }

@@ -46,7 +46,6 @@ const VEIL = { fromSigma: 0.1, toSigma: 0.45, driest: 0.75, moister: 0.3, spread
 const WATER_ALOFT_KG_M2_S = 1.26e7;
 const ICE_CLOUD_M = 5000;
 
-/** How moist the air aloft is, and how fast it condenses, where the page's own weather has a veil of ice of this cover. */
 export function veilAloft(cover: number): { readonly humidity: number; readonly condensedPerS: number } {
   const share = clamp(cover, 0.02, 0.98), humidity = VEIL.driest + VEIL.moister * share;
   // source: Tukey (1960), the normal quantile within one percent
@@ -62,7 +61,6 @@ const WATER_MIDDLE_KG_M2_S = 7.5e6, DECK_WATER_KG_M2 = 0.1;
 // source: rust/src/clouds/column.rs, `cr`, rain of storms in mm a day for each kg/m2 of water in the middle layer, and for each mm a day of the page's own
 const STORMS_OF_DECK = 20 / 1.15;
 
-/** How moist the air between the rain clouds and the ice is, and how fast it condenses, where the page's own weather has a middle deck of this cover. */
 export const deckAloft = (cover: number) => ({ humidity: DECK.driest + DECK.moister * clamp(cover, 0, 1), condensedPerS: DECK_WATER_KG_M2 * clamp(cover, 0, 1) / WATER_MIDDLE_KG_M2_S });
 
 const HIGH_CLOUD_M = 7000, LOW_CLOUD_M = 2500;

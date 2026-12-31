@@ -12,6 +12,8 @@ fn ownShare(page: u32, distanceM: f32) -> f32 {
   let texelPx = reliefPages[pages[page].relief - 1u].bounds.w * views[pages[page].frame].focalPx / max(distanceM, 1e-3);
   return mix(1.0, clamp((2.0 * texelPx / TEXEL_PX - 1.0) / (WHOLE_AT - 1.0), 0.0, 1.0), f32(min(reliefAbove(page), 1u)));
 }
+// source: cube.ts texelM, a quarter of the way round over the texels of a face; halves exactly from level to level
+fn texelWideM(page: u32) -> f32 { return pages[page].shell.w * 1.5707963 / (RELIEF_CELLS * exp2(f32(pages[page].tile.y))); }
 fn uvAbove(page: u32, uv: vec2f) -> vec2f { return 0.5 * (uv + vec2f(pages[page].tile.zw & vec2u(1u)) * RELIEF_CELLS); }
 fn soilsOver(row: u32, uv: vec2f, share: f32) -> Soils {
   let cell = vec2u(uv + 1.0);

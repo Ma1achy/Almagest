@@ -106,3 +106,13 @@ it('asks only for the place of a galaxy that comes behind a world, and not again
   since(world(far));
   expect(since(world(galaxy([12, 4, 40], 64)))).toBe('goes on');
 });
+
+it('goes on while pages of ground add corners to the water round the eye, and begins again when air comes', () => {
+  const water = (corners: number) => galaxy([0, 0, 0], 512, { address: 'world>water', hookId: 3, params: [1, 1, 1, corners] }), air = galaxy([0, 0, 0], 512, { address: 'world/air', hookId: 2 });
+  const places = new RenewedPlaces(new Set([1])), since = (one: LightScene) => places.since(one, undefined, () => 'yes');
+  expect(since(scene(home))).toBeUndefined();
+  expect(since(scene(home, water(45)))).toBeUndefined();
+  for (const corners of [51, 63, 75, 1933]) expect(since(scene(home, water(corners)))).toBe('goes on');
+  expect(since(scene(home, water(1933), air))).toBeUndefined();
+  expect(since(scene(home, water(1940), air))).toBe('goes on');
+});

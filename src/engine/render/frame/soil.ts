@@ -3,7 +3,7 @@ import { NONE } from '../../../core/physics/matter/types';
 import { placeKey, placeParts, type TileAt } from '../../../universe/address/place-key';
 import { BOUNDS_WORDS, reliefBounds, soilsPresent } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
-import { ACROSS, BORDER, EDGES_AT, GROUND_SIDE as SIDE, HEADER, RELIEF_AT, SHELL_AT, SOILS_AT, allCovered } from '../matter/surface/soil';
+import { ACROSS, BORDER, EDGES_AT, RING_AT, GROUND_SIDE as SIDE, HEADER, RELIEF_AT, SHELL_AT, SOILS_AT, allCovered } from '../matter/surface/soil';
 import type { FlatScene } from '../debug-picture/scene';
 import type { FrameReading } from '../level/world';
 
@@ -42,6 +42,16 @@ function neighbour(slots: Slots, tile: TileAt, x: number, y: number) {
   for (; level >= 0; level--, a = Math.floor(a / 2), b = Math.floor(b / 2)) {
     const index = slots.get(level * 6 + face)?.get(Math.floor(a / SIDE) + Math.floor(b / SIDE) * 2 ** level);
     if (index !== undefined) return (index * SIDE + b % SIDE) * SIDE + a % SIDE;
+  }
+  return NONE;
+}
+
+function besideOf(slots: Slots, { face, level, i, j }: TileAt, x: number, y: number) {
+  let a = i + x, b = j + y;
+  if (a < 0 || b < 0 || a >= 2 ** level || b >= 2 ** level) return NONE;
+  for (; level >= 0; level--, a >>= 1, b >>= 1) {
+    const index = slots.get(level * 6 + face)?.get(a + b * 2 ** level);
+    if (index !== undefined) return index;
   }
   return NONE;
 }
@@ -120,6 +130,7 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
       header.set([first, count, batches.length, batch.frame, tile.face, tile.level, tile.i, tile.j]);
       for (let y = 0; y < ACROSS; y++) for (let x = 0; x < ACROSS; x++)
         header[8 + y * ACROSS + x] = neighbour(slots, tile, x - BORDER, y - BORDER);
+      for (let n = 0; n < 9; n++) header[RING_AT + n] = besideOf(slots, tile, n % 3 - 1, Math.floor(n / 3) - 1);
       soilSlots.set(page.rows!, slot);
       const refresh = previous.get(page.rows!) !== slot;
       const oldRelief = soil.words[at + RELIEF_AT];

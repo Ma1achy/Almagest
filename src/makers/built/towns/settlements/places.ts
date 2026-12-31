@@ -1,5 +1,5 @@
 // source: cloud/settlements d2f53bc62 settlements/places.ts
-import { CELL_WIDTH_M, GRID_SIDE, type Region, WIDE, noise, sat, smooth } from './land/index.ts';
+import { CELL_WIDTH_M, GRID_SIDE, type Region, noise, sat, smooth } from './land/index.ts';
 import type { People } from '../../../life/alien/town-plans/people.ts';
 import type { Point2 } from '../../../life/alien/town-plans/plot.ts';
 import { Net } from './land/ways.ts';
@@ -138,4 +138,3 @@ export function settle(R: Region, net: Net, p: People, most = 90): { places: Pla
   }
   return { places, of: own, sites: S };
 }
-export { WIDE };

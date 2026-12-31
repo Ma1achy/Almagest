@@ -23,7 +23,6 @@ export class VolumeMeasures {
 
   get bytes(): number { return (this.uniform?.size ?? 0) + (this.back?.size ?? 0); }
 
-  /** How often this colour's own measure has been read. */
   done(colour: string): number { return this.answered.get(colour) ?? 0; }
 
   private next(matter: PackedMatter, volumes: VolumeStore) {

@@ -3,7 +3,7 @@ import cull from './visibility/cull.wgsl?raw';
 import draw from './draw.wgsl?raw';
 import hiz from './visibility/hiz.wgsl?raw';
 import thin from './thin.wgsl?raw';
-import apart from '../gpu/apart.wgsl?raw';
+import apart from '../../../core/physics/frames/apart.wgsl?raw';
 
 export const hizCode = () => hiz;
 export const cullCode = () => [apart, thin, cull].join('\n');

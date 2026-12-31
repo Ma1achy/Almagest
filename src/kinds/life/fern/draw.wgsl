@@ -13,11 +13,11 @@ fn fern_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let blade = array<vec3f, 3>(out * 0.04 - side * 0.02, out * 0.36 + side * 0.13 + vec3f(0.0, 0.0, 0.34), out * 0.6 - side * 0.05 + vec3f(0.0, 0.0, 0.22));
     let n = normalize(cross(blade[1] - blade[0], blade[2] - blade[0]));
     let p = FERN_FAR * blade[v % 3u];
-    return Vertex(one.at + turned(p * size, one.turn), turned(select(-n, n, n.z > 0.0), one.turn), vec2f(0.5), 1u, clamp(p.z / 0.3, 0.2, 1.0), own);
+    return Vertex(one.at + herb_swayed(turned(p * size, one.turn), one.at, 0.4 * size), turned(select(-n, n, n.z > 0.0), one.turn), vec2f(0.5), 1u, clamp(p.z / 0.3, 0.2, 1.0), own);
   }
   let g = flora_bunch(it.made, one.form & 255u, v);
   corner_blade = g.blade;
-  return Vertex(one.at + turned(g.p * size, one.turn), turned(g.n, one.turn), g.four.zw, select(1u, 0u, g.four.x > 0.5), clamp(g.p.z / 0.3, 0.2, 1.0), clamp(own * 0.5 + g.four.y * 0.5, 0.0, 1.0));
+  return Vertex(one.at + herb_swayed(turned(g.p * size, one.turn), one.at, 0.4 * size), turned(g.n, one.turn), g.four.zw, select(1u, 0u, g.four.x > 0.5), clamp(g.p.z / 0.3, 0.2, 1.0), clamp(own * 0.5 + g.four.y * 0.5, 0.0, 1.0));
 }
 
 fn fern_matter(it: Head, h: Hit, fp: f32) -> Matter {

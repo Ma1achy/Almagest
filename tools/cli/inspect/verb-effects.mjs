@@ -71,6 +71,7 @@ export const effects = {
     (d.hitShare === null || finite(d.hitShare) && d.hitShare >= 0 && d.hitShare <= 1) &&
     (d.usedShare === null || finite(d.usedShare) && d.usedShare >= 0 && d.usedShare <= 1) &&
     d.makers.length + ' makers, ' + d.latePxS + ' px·s late',
+  arrival: d => finite(d.sinceMs) && list(d.rows) && d.rows.every(r => r.maker && count(r.asked) && count(r.done) && finite(r.workMs) && finite(r.firstAskedMs)) && d.rows.length + ' kinds of pieces timed',
   pops: d => d?.passed === true && list(d.checks) && d.checks.length > 0 &&
     d.checks.every(r => r.name && r.caught === true && finite(r.size) && r.size >= 0) &&
     d.units?.size === 'px-or-ratio' && d.checks.length + ' planted pop checks caught',

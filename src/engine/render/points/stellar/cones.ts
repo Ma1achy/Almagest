@@ -1,7 +1,7 @@
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from '../../camera/flight/state';
 import { MIN_VOLUME_SIGMA, SCENE_RD } from '../../../../core/physics/dynamics/units';
 import { discMetals, stellarBudget, thickMetals } from '../../../../makers/cosmos/galaxy/physics/galaxy-model';
-import { BAR_Q, barShape } from '../../../../makers/cosmos/galaxy/physics/stellar/bar';
+import { BAR_Q, barShape } from '../../../../makers/cosmos/galaxy/physics/stellar/bar.twin';
 import { evalTngStellarPopulation } from '../../../../makers/cosmos/galaxy/subsystems/disc/features';
 import { evalDiscWarpZ } from '../../../../makers/cosmos/galaxy/subsystems/disc/warp';
 import {
