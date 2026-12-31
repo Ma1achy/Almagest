@@ -1,10 +1,7 @@
 // source: cloud/reef-life living-ground/draw/src/sea.rs dress, noise_hash, cells3, nv3; its sixteen bands are read at 610, 550 and 465 nm
 fn reef_hash(q: vec3f, s: u32) -> f32 {
   let c = bitcast<vec3u>(vec3i(q));
-  var h = (c.x * 0x8da6b343u) ^ (c.y * 0xd8163841u) ^ (c.z * 0xcb1ab31fu) ^ (s * 0x9E3779B1u);
-  h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-  h = (h ^ (h >> 12u)) * 0x297a2d39u;
-  return f32((h ^ (h >> 15u)) >> 8u) / 16777216.0;
+  return f32(lattice_star(c.x, c.y, c.z, s) >> 8u) / 16777216.0;
 }
 struct ReefCell { nearest: f32, to: vec3f, id: f32 }
 fn reef_cells(p: vec3f) -> ReefCell {

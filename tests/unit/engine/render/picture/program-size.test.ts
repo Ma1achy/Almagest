@@ -11,6 +11,8 @@ import { programSize } from './program-size';
 const BUDGET: Readonly<Record<string, readonly [Space, readonly VolumeShaderPart[], number, number]>> = {
   'deep space': ['deep', [galaxyPart], 8_000, 560],
   'air and clouds': ['body', [airPart], 25_000, 860],
+  'air alone': ['body', [airPart.cloudless], 14_000, 700],
+  'air and water': ['body', [airPart.cloudless, waterPart.cloudless], 30_000, 850],
   'a giant': ['body', [giantPart], 8_000, 560],
   'air, clouds and water': ['body', [airPart, waterPart], 50_000, 950],
 };
