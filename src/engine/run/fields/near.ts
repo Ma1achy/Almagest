@@ -51,6 +51,10 @@ export function groundOfCell(land: Land | undefined, radiusM: number, cell: Cell
   return cache.getOrMake(key, () => groundPage(w, cell));
 }
 
+export const whenRead = (page: () => GroundNow): GroundNow => ({
+  height: d => page().height(d), broken: d => page().broken(d), water: d => page().water?.(d) ?? null, depth: d => page().depth?.(d) ?? 0, seasons: d => page().seasons!(d),
+});
+
 function groundPage(w: World, cell: Cell): GroundNow {
   const [face, i, j] = cell.at, nodes = CELLS / 2 * 2 ** cell.level, side = CELLS + 1;
   type Samples = Pick<Sheet, 'h' | 'rubble' | 'reliefM' | 'poolsM'> & Partial<Pick<LivingSheet, 'water'>>;

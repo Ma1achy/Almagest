@@ -31,6 +31,13 @@ impl Struct {
     }
 
     pub fn base(&self, d: V, dx: f32) -> f32 {
+        let at = Spot::at(self.n, d);
+        self.floating(&at) + self.over_float(d, &at, dx) + self.sea
+    }
+    pub fn floating(&self, at: &Spot) -> f32 {
+        if self.lid.plates == 1 { 0.0 } else { at.of(&self.float) }
+    }
+    pub fn over_float(&self, d: V, at: &Spot, dx: f32) -> f32 {
         let rc = &self.rc;
         let rad = rc.radius;
         let p = [d[0] as f64 * rad, d[1] as f64 * rad, d[2] as f64 * rad];
@@ -46,16 +53,16 @@ impl Struct {
             };
             let (a, _) = fbm(p, rad * 1.25, 60.0, dx as f64 * 2.0, 0.95, rc.seed + 400);
             let (b, _) = fbm(p, 4.0e4, 20.0, dx as f64 * 1.5, 0.75, rc.seed + 401);
-            return a * 1.5 * big * roof + b * 0.0022 * roof.min(9000.0) + self.sea;
+            return a * 1.5 * big * roof + b * 0.0022 * roof.min(9000.0);
         }
-        let mut h = self.rd(&self.float, d);
-        let t = self.rd(&self.thick, d);
+        let mut h = 0.0;
+        let t = at.of(&self.thick);
         let land = smooth(12.0, 26.0, t);
-        let x = self.rd(&self.trench, d);
+        let x = at.of(&self.trench);
         let x = if self.off.is_empty() {
             x
         } else {
-            let a = self.rd(&self.off, d);
+            let a = at.of(&self.off);
             if a > 2.5 * (rad * 1.5708 / self.n as f64) as f32 && x.abs() < 0.9 * a {
                 if x < 0.0 {
                     -a
@@ -66,7 +73,7 @@ impl Struct {
                 x
             }
         };
-        let v = self.rd(&self.speed, d);
+        let v = at.of(&self.speed);
         let s = smooth(4.0, 40.0, v);
         if x < 6e5 && x > -4e5 {
             let k = x * 1e-3;
@@ -81,14 +88,14 @@ impl Struct {
                     - (1.0 - land) * 500.0 * bell((k - 420.0) / 90.0)
             }
         }
-        let r = self.rd(&self.rift, d);
-        let o = self.rd(&self.open, d);
+        let r = at.of(&self.rift);
+        let o = at.of(&self.open);
         if r.abs() < 3.5e5 && o > 0.2 {
             h += self.graben(d, r, o) * smooth(10.0, 24.0, t)
         }
         h += land * (170.0 * swell(d, 2600.0, rc.seed + 340) + 120.0 * swell(d, 900.0, rc.seed + 341));
         let (n, _) = fbm(p, 2.2e5, 300.0, dx as f64 * 2.0, 0.8, rc.seed + 342);
-        h += n * mix(210.0, 62.0 + 60.0 * smooth(4.0, 25.0, self.rd(&self.strain, d)), land) + self.sea;
+        h += n * mix(210.0, 62.0 + 60.0 * smooth(4.0, 25.0, at.of(&self.strain)), land);
         h
     }
 

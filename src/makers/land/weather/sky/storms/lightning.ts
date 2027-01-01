@@ -54,6 +54,23 @@ export function speedOfSoundMS(world: WeatherWorld, temperatureK: number): numbe
   return gasSoundMS(gamma, rDry * Math.max(temperatureK, 20));
 }
 
+// source: whole-weather ground.rs, storms stand on a shifting lattice of 24 km, in two generations that overlap
+const CELL_SPACING_M = 24000, GENERATIONS = 2, LEAST_INTENSE = 0.6, MORE_INTENSE = 0.4, GROWN_AT = 0.25, FADES_AT = 0.72;
+const cellChance = (activity: number): number => 0.12 + 0.45 * activity;
+const spacingOf = (world: WeatherWorld): number => CELL_SPACING_M * clampValue(depthScaleRatio(world), 0.4, 6);
+const ALIVE = GROWN_AT / 2 + (FADES_AT - GROWN_AT) + (1 - FADES_AT) / 2, MEAN_STRENGTH = LEAST_INTENSE + MORE_INTENSE / 2, STORM_RADIUS_M = 3200;
+const stormsPerKm2 = (world: WeatherWorld, stormIntensity: number): number =>
+  GENERATIONS * cellChance(stormIntensity) / (spacingOf(world) / 1000) ** 2 * ALIVE;
+// source: Petersen and Rutledge 1998, J. Geophys. Res. 103, 14025, abstract: the rain that comes with one flash to the ground, 1e8 kg over the middle of a continent, 4e8 over tropical land, 1e10 over the tropical ocean
+const LAND_KG = 1e8, TROPICAL_LAND_KG = 4e8, SEA_KG = 1e10;
+// source: whole-weather ground.rs, the share of flashes that reach the ground
+const TO_GROUND = 0.28;
+export function flashesPerKm2H(world: WeatherWorld, stormIntensity: number, rainMmH: number, landShare: number, tropicalShare: number): number {
+  const wetShare = stormsPerKm2(world, stormIntensity) * Math.PI * (STORM_RADIUS_M * clampValue(depthScaleRatio(world), 0.4, 6) / 1000) ** 2;
+  const landKg = LAND_KG * (TROPICAL_LAND_KG / LAND_KG) ** tropicalShare;
+  return rainMmH * wetShare * 1e6 * (landShare / landKg + (1 - landShare) / SEA_KG) / TO_GROUND;
+}
+
 export function convectiveCellsAt(
   world: WeatherWorld,
   dir: Vector3,
@@ -75,7 +92,7 @@ export function convectiveCellsAt(
 
   const d = checkedDir.value;
   const depth = clampValue(depthScaleRatio(world), 0.4, 6);
-  const spacingM = 24000 * depth;
+  const spacingM = spacingOf(world);
   const lifeS = 5400 * Math.sqrt(depth);
   const lifeTicks = steps(lifeS);
   const halfTicks = lifeTicks >> 1n;
@@ -94,10 +111,10 @@ export function convectiveCellsAt(
   const radiusSq = searchRadiusM * searchRadiusM;
   const margin = Math.ceil(searchRadiusM / spacingM) + 1;
 
-  for (let gen = 0; gen < 2; gen++) {
+  for (let gen = 0; gen < GENERATIONS; gen++) {
     const win = window(moment, lifeTicks, gen === 0 ? 0n : halfTicks);
     const age = win.share;
-    const envelope = smoothRange(0, 0.25, age) * smoothRange(1, 0.72, age);
+    const envelope = smoothRange(0, GROWN_AT, age) * smoothRange(1, FADES_AT, age);
     if (envelope < 0.02) continue;
 
     const dtFromMidS = (age - 0.5) * lifeS;
@@ -110,13 +127,13 @@ export function convectiveCellsAt(
       for (let i = i0 - margin; i <= i0 + margin; i++) {
         const cellHash = ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0);
         const seed = windowSeed(world.seed, 'weather.cell', win.number, (cellHash ^ (gen << 16)) | 0);
-        if (drawUnit(seed, 0) > 0.12 + 0.45 * activity) continue;
+        if (drawUnit(seed, 0) > cellChance(activity)) continue;
 
         const cx = (i + 0.15 + 0.7 * drawUnit(seed, 1)) * spacingM + driftX - baseX;
         const cy = (j + 0.15 + 0.7 * drawUnit(seed, 2)) * spacingM + driftY - baseY;
         if (cx * cx + cy * cy > radiusSq) continue;
 
-        const cellIntensity = activity * (0.6 + 0.4 * drawUnit(seed, 3)) * envelope;
+        const cellIntensity = activity * (LEAST_INTENSE + MORE_INTENSE * drawUnit(seed, 3)) * envelope;
         if (cellIntensity < 0.02) continue;
         cells.push({
           id: cellHash & 0xffff,
@@ -127,7 +144,7 @@ export function convectiveCellsAt(
           speedEastMS: steerEastMS,
           speedNorthMS: steerNorthMS,
           isStorm,
-          radiusM: isStorm ? 3200 * depth : 1400 * depth,
+          radiusM: isStorm ? STORM_RADIUS_M * depth : 1400 * depth,
           rainRateMmH: (isStorm ? rainRateMmH : 3 * rainRateMmH) * smoothRange(0.12, 0.45, age),
         });
       }
@@ -198,10 +215,11 @@ export function flashesInInterval(
 
     if (cachedCtx.stormIntensity < 0.12 || cachedCtx.flashRatePerKm2H <= 0) continue;
 
+    const flashesPerMin = cachedCtx.flashRatePerKm2H / 60 / (stormsPerKm2(world, cachedCtx.stormIntensity) * cachedCtx.stormIntensity * MEAN_STRENGTH);
     for (let i = 0; i < cachedCells.length; i++) {
       const cell = cachedCells[i]!;
       const seed = windowSeed(world.seed, 'weather.flash', slot, cell.id);
-      const prob = Math.min(0.9, (cachedCtx.flashRatePerKm2H * cell.intensity * 2) / 60);
+      const prob = Math.min(0.9, (flashesPerMin * cell.intensity * 2) / 60);
       if (drawUnit(seed, 0) >= prob) continue;
 
       const offsetInSlot = BigInt(Math.floor(drawUnit(seed, 1) * 65536)) * (slotTicks >> 16n);
@@ -210,7 +228,7 @@ export function flashesInInterval(
 
       const dist = cell.radiusM * 0.9 * Math.sqrt(drawUnit(seed, 2));
       const angle = 2 * Math.PI * drawUnit(seed, 3);
-      const cloudToGround = drawUnit(seed, 4) < 0.28;
+      const cloudToGround = drawUnit(seed, 4) < TO_GROUND;
       const strokeDraw = drawUnit(seed, 6);
       const strokeCount = cloudToGround ? 1 + Math.floor(strokeDraw * strokeDraw * 7) : 1 + Math.floor(strokeDraw * 3);
       const relativePower = Math.exp(1.1 * (drawUnit(seed, 7) - 0.5)) * (cloudToGround ? 1 : 0.5);

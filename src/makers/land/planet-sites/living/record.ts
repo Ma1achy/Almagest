@@ -11,6 +11,7 @@ import type { Air } from '../air';
 import type { StandJob, Sun, Ground } from '../standing';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 
+export type PlanetSort = Omit<Planet, 'seed'>;
 export interface Planet {
   crust?: import('../../../../universe/elements').Inventory;
   solution?: import('../../../../universe/systems/air/layers').PlanetMix['solution'];
@@ -73,7 +74,8 @@ export function airOf(p: Planet): Air | undefined {
 }
 export const DROWNED_KM = -0.06;
 export const wetGround = (l: { planet?: Planet }) => !!l.planet && wet(l.planet);
-export const landOf = (p: Planet, field = 0) => p.giant ? undefined : { ...liftOf(p, field), ...p.crust && { crust: p.crust }, seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), close: true, ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
+export const bearsLife = (p: PlanetSort): boolean => !p.giant && (wet(p) || p.pressure > 2e4);
+export const landOf = (p: Planet, field = 0) => p.giant ? undefined : { ...liftOf(p, field), ...p.crust && { crust: p.crust }, seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), close: true, ...bearsLife(p) && { planet: p } };
 
 export interface BodyLike { mix?: import('../../../../universe/systems/air/layers').PlanetMix; make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number;   still?: boolean }
 export interface Past { world: number; star: number; light: number }

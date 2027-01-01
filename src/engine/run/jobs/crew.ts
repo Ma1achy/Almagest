@@ -154,7 +154,6 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
     return h;
   };
   const took = new Map<string, number>();
-  // how long an answer lies before whoever holds the queue hears it: for that long a hand needs work at hand
   let awayMs = 0;
   const heard = (endedMs: number) => { const ms = Math.min(MOST_AWAY_MS, Math.max(0, performance.timeOrigin + profileMs() - endedMs)); awayMs = Math.max(ms, (7 * awayMs + ms) / 8); };
   const costMs = (source: string, job: string, estimateMs: number) => took.get(source + '|' + job) ?? estimateMs;

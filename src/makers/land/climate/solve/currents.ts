@@ -8,9 +8,9 @@ import {
   mix,
   shareBelow,
   smooth,
-} from '../math';
-import { spreadWm2K } from '../heat-laws';
-import { airDensityKgM3, spinRadS } from '../record';
+} from '../../../../universe/systems/air/climate/math';
+import { spreadWm2K } from '../../../../universe/systems/air/climate/heat-laws';
+import { airDensityKgM3, spinRadS } from '../../../../universe/systems/air/climate/record';
 import { MONTHS, type SolverState } from './state';
 
 // source: Stommel 1948 wind-driven gyres + Welander 1959 thermocline scaling + coastal Ekman upwelling

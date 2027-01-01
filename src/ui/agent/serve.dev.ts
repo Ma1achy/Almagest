@@ -136,7 +136,7 @@ async function answerOfSystem(session: BareSession, ask: Request, given: Waits, 
     visit: { ...commandVisit(session, waits, readySteer, (name, withinS) => showView(session, waits, name, withinS === undefined ? undefined : withinS * 1000), faces),
       get inspection() { return inspectVisit(session, faces, request); } },
     get agent() { return agentVisit(session, () => state(session), () => frameCounts(session), readySteer); },
-    measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits),
+    measure: async () => (await import('../../app/measure/visit.dev')).measureVisit(session, waits, readySteer),
     page: async verb => (await import('../page/verbs.dev')).pageVerb(verb, { session, request, ask, waits, host: pageHost, steer: readySteer, settle: () => settledSoFar(session, waits, lateMs(ask)) }) };
   trace?.start(plug.id, request.address);
   const answering = card.calculates && !card.liveActions?.includes(args[0] ?? '') && !plug.reads?.length && typeof Worker !== 'undefined' ? askApart(card.name, request) : card.answer(request);

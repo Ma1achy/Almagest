@@ -19,7 +19,7 @@ export default {
     order: 7.6, id: 'thing-marks', label: 'Thing marks', sentence: 'Show the pins, outlines and labels for things on the ground.',
     bare: true, marks: { levels: ['things'], layers: ['marks', 'lines', 'letters'] },
   }, {
-    id: 'things/census', label: 'Animal census', sentence: 'Mark animal census tiles on the measured ground.',
+    id: 'census', label: 'Animal census', sentence: 'Mark animal census tiles on the measured ground.',
     scale: 'Each label gives the number of animals represented by its tile.', flat: true,
   }],
   verbs: [{

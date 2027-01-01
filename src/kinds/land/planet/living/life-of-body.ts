@@ -14,7 +14,6 @@ import { worldSeed, type Body, type StarSystem } from '../../../../universe/syst
 import { broadGroundM } from './ground/broad';
 import { finerClimate, readAt, type Globe } from '../../../../makers/land/planet-sites/living/globe';
 import { groundCauses } from './ground/changes';
-import { livingPlanet } from '../../../../makers/land/planet-sites/living/of-body';
 import { wet, type Planet } from '../../../../makers/land/planet-sites/living/record';
 import { globeOf } from '../../../../makers/land/planet-sites/living/ground/relief';
 import { watersWorldOf } from './sea/waters-of';
@@ -72,8 +71,7 @@ function soilOf(system: StarSystem, body: Body, planet: Planet, globe: Globe): S
   };
 }
 
-export function lifeOfBody(system: StarSystem, body: Body, how: Common, changes: readonly LifeChange[] = []): Result<WorldLife, NoLife> {
-  const planet = livingPlanet(system, body);
+export function lifeOfBody(system: StarSystem, body: Body, planet: Planet, how: Common, changes: readonly LifeChange[] = []): Result<WorldLife, NoLife> {
   if (planet.giant) return failed({ kind: 'no-ground', body: body.id });
   if (planet.pressure <= 0) return failed({ kind: 'no-air', body: body.id });
   const globe = globeOf(planet, body.radius), world = lifeWorldOf(planet, body.radius, `${system.spec.seed}/${body.id}`, body.carries?.imagined === undefined ? 0 : how.imagined, changes);

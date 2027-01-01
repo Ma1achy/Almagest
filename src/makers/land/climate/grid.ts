@@ -1,6 +1,6 @@
 import { eastNorth } from '../../../core/physics/frames/stand';
 import { broken } from '../../../core/result';
-import { PI, QUARTER_PI, asin, atan, atan2, clamp, tan } from './math';
+import { PI, QUARTER_PI, asin, atan, atan2, clamp, tan } from '../../../universe/systems/air/climate/math';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 
 const FOUR_OVER_PI = 4 / PI;

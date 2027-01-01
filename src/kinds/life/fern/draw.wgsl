@@ -1,5 +1,5 @@
-// source: OURS, the far fern hides as much as the full one in a bank at 16 m
-const FERN_FAR = 0.9;
+// source: OURS, eight blades of this size cover as much as the leaves of a full fern, 0.378 square metres in the mean of its four forms (tests/unit/kinds/life/fern/levels.test.ts)
+const FERN_FAR = 0.773;
 fn fern_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = fern_piece_read(piece);
   let own = f32(one.form >> 8u) / 255.0;

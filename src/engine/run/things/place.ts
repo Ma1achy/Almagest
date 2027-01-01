@@ -5,10 +5,11 @@ import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { direction, faceOf } from '../../../core/math/geometry/cube';
 import type { Land } from '../../../makers/land/planet-sites/land/ground/relief';
 import type { Fields } from '../fields/index';
-import { fieldsWith, groundOfCell } from '../fields/near';
+import { fieldsWith, groundOfCell, whenRead } from '../fields/near';
 import type { FieldId } from '../fields/index';
 import type { ItemIndex } from './items';
 import { largest } from '../level/visible';
+import { sphereInView } from '../level/choose';
 import { jobKey, PERHAPS_PX, type JobSource, type Jobs, type Opened } from '../jobs/queue';
 import { cellKey, type AnyKind, type Cell, type PlaceContext, type SettingsSpec, type SettingsOf, type Tally } from './kind';
 import type { Item } from '../../../makers/shared/records/things';
@@ -16,7 +17,8 @@ import { atOnce } from '../../../makers/cosmos/galaxy/slices';
 import type { Vector3 } from '../../../core/physics/matter/types';
 import { cellLevel, chanceIn } from './ground/strewn';
 
-export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land }
+export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; highM?: number; land?: Land; view?: GroundPicture; early?: true }
+export interface GroundPicture { axes: readonly Vector3[]; width: number; height: number }
 
 export { cellLevel };
 export function cellMiddle(c: Cell, radiusM: number): { dir: Vector3; reachM: number } {
@@ -83,7 +85,9 @@ export interface Counted extends Tally { at: Vector3 }
 
 export const placing = (kinds: readonly AnyKind[], nowMs = profileMs): JobSource => {
   const told = (a: PlaceAsk) => {
-    const kind = kinds.find(k => k.id === a.kind)!, fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), groundOfCell(a.ground.land, a.ground.radiusM, a.cell));
+    const kind = kinds.find(k => k.id === a.kind)!, { land, radiusM, body: id, gravity } = a.ground, page = () => groundOfCell(land, radiusM, a.cell);
+    const early = !!land?.planet && kind.place!.layers[a.cell.layer ?? 0]!.early?.({ id, radiusM, gravity, land }, a.cell);
+    const fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), early ? whenRead(page) : page());
     return { kind, place: kind.place!, ctx: { ...placeContext(kind, a.cell, a.ground, fields, a.settings), whole: a.whole } };
   };
   function* count(a: PlaceAsk): Generator<void, { tally: Counted | null }> {
@@ -137,6 +141,7 @@ interface Held {
   there: boolean;
   stale?: boolean;
   made?: Item<object, object>[];
+  shows: boolean;
   radiusPx: number;
   offPx: number;
   far: number;
@@ -148,6 +153,19 @@ const NEAR_M = 60;
 const PIXEL_AT_REACH = 1 / 800;
 export const MOST_CELLS = 3000;
 const NOWHERE: readonly NearGround[] = [];
+// source: ESTIMATE, a tree that stands on the edge of a cell reaches this far beyond it and above it
+const TREE_M = 30;
+// source: the same as BESIDE_PX of session/things/wishes.ts, after all that shows
+const BESIDE_PX = 0.9;
+// source: OURS, an eye that turns by a twentieth of a radian has the cells of its picture chosen anew
+const TURNS = 20;
+
+function inPicture({ view, eyeM, radiusM, highM = 0 }: NearGround, cell: Cell, focalPx: number): boolean {
+  if (!view) return true;
+  const { dir, reachM } = cellMiddle(cell, radiusM), to = dir.map((x, i) => x * (radiusM + highM) - eyeM[i]!);
+  const [right, down, back] = view.axes.map(axis => axis[0] * to[0]! + axis[1] * to[1]! + axis[2] * to[2]!);
+  return sphereInView([right!, down!, back!], reachM + TREE_M, view, focalPx);
+}
 
 function apparentCell(g: NearGround, cell: Cell, focalPx: number, fromM = 0) {
   const { dir, reachM } = cellMiddle(cell, g.radiusM);
@@ -198,7 +216,7 @@ export class Placer {
           g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, [...choices].map(([kind, chosen]) => [kind.id, chosen]),
         ])))].sort()
       ]);
-    const key = JSON.stringify([whole, focalPx, grounds.map(g => [g.highM, ...g.eyeM.map(x => Math.round(x / least))])]);
+    const key = JSON.stringify([whole, focalPx, grounds.map(g => [g.early, g.highM, ...g.eyeM.map(x => Math.round(x / least)), ...g.view?.axes.flatMap(axis => axis.map(x => Math.round(x * TURNS))) ?? []])]);
     if (key !== this.key || ahead !== this.ahead) {
       this.ahead = ahead;
       const want = new Map<string, Held>();
@@ -210,11 +228,12 @@ export class Placer {
         const reads = fieldSources(kind, [...choices.keys()]);
         const cause = JSON.stringify([g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, chosen, reads, revision]);
         kind.place!.layers.forEach((l, layer) => {
-        if (l.applies && !l.applies(g.land)) return;
+        if (l.applies && !l.applies(g.land) || g.early && !l.early) return;
+        const body = { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land };
         const eye = faceOf(g.eyeM), heightM = Math.max(0, Math.hypot(...g.eyeM) - g.radiusM - (g.highM ?? 0));
         for (const { cell: c, far } of byDistance(g, l.cellM, l.reachM)) {
           const cell: Cell = { ...c, layer }, name = `${kind.id}|${cellKey(cell)}`, had = this.held.get(name);
-          if (want.has(name)) continue;
+          if (want.has(name) || g.early && !l.early!(body, cell)) continue;
           const n = 2 ** c.level, x = (eye.u + 1) * n / 2, y = (eye.v + 1) * n / 2;
           const under = c.at[0] === eye.face && c.at[1] === Math.floor(x) && c.at[2] === Math.floor(y);
           const distanceM = Math.hypot(Math.max(l.fromM ?? 0, far, 0), heightM);
@@ -222,7 +241,7 @@ export class Placer {
           const sector = under || c.at[0] !== eye.face ? undefined : 0.5 + Math.atan2(c.at[2] + 0.5 - y, c.at[1] + 0.5 - x) / (2 * Math.PI);
           const same = had?.cause === cause, ask: PlaceAsk = same ? had!.ask : {
             kind: kind.id, cell, whole: true, ...import.meta.env.DEV && { revision },
-            ground: { ...g, eyeM: [0, 0, 0], highM: undefined }, settings: chosen, on: reads,
+            ground: { ...g, eyeM: [0, 0, 0], highM: undefined, view: undefined, early: undefined }, settings: chosen, on: reads,
           };
           const stood = had?.there || !!had?.some && !same;
           want.set(
@@ -237,6 +256,7 @@ export class Placer {
               some: same ? had!.some : undefined,
               made: same ? had!.made : undefined,
               tally: same ? had!.tally : undefined,
+              shows: inPicture(g, cell, focalPx),
               radiusPx: apparentCell(g, cell, focalPx, l.fromM),
               offPx: Math.min(apparentCell(g, cell, focalPx, l.fromM), focalPx * PIXEL_AT_REACH * (l.goneM ?? l.reachM) / Math.max(distanceM, cellMiddle(cell, g.radiusM).reachM)),
               far: rank + Math.max(0, nth + 1 - grounds.length),
@@ -271,7 +291,7 @@ export class Placer {
       if (!made) {
         h.failed ||= queue.hopeless(name);
         const visible = h.far < 1;
-        queue.ask(source, 'cell', h.ask, visible ? h.offPx : 0.8 * PERHAPS_PX / h.far, h.sector, h.late, visible);
+        queue.ask(source, 'cell', h.ask, !visible ? 0.8 * PERHAPS_PX / h.far : h.shows ? h.offPx : BESIDE_PX * h.offPx / (h.offPx + focalPx), h.sector, h.late, visible && h.shows);
         if (h.far < 1) { this.waiting++; if (!h.failed) coming++; }
         const some = early.get(name);
         if (some && h.far < 1 && !h.there) {
@@ -283,7 +303,7 @@ export class Placer {
         if (this.tallies && !h.there && h.far < 1 && h.kind.place!.tally) {
           const tallied = jobKey(source, 'tally', h.ask), got = came.get(tallied)?.tally;
           if (got !== undefined) { h.tally = got; changed = true; }
-          else if (h.tally === undefined && !queue.hopeless(tallied)) queue.ask(source, 'tally', h.ask, h.offPx, h.sector, false, true);
+          else if (h.tally === undefined && !queue.hopeless(tallied)) queue.ask(source, 'tally', h.ask, h.shows ? h.offPx : BESIDE_PX * h.offPx / (h.offPx + focalPx), h.sector, false, h.shows);
         }
         continue;
       }

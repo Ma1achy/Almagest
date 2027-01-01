@@ -12,7 +12,7 @@ import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/
 import type { PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
 import { Underlay } from '../../../../../../../src/kinds/land/planet/land/ground/under';
 import { FlatGround, SIDE, patchMesh, type Patch } from '../../../../../../../src/session/things/ground';
-import { key, over, patchFrom, picture, through } from './under';
+import { key, over, patchFrom, picture, twiceAndNever } from './under';
 
 function findTwoLobeComet(radiusM = 2200): SmallBody {
   for (let i = 0; i < 50; i++) {
@@ -62,7 +62,7 @@ it('never inverts coarse patches through the centre on a deeply waisted small wo
   }
 });
 
-it('keeps every coarse patch strictly under fine and positive when landed on a two-lobe comet', () => {
+it('draws every place of a two-lobe comet once and no patch turned inside out when landed on it', () => {
   const comet = findTwoLobeComet(2200);
   const form = formOf(comet);
   const land: Land = {
@@ -91,9 +91,10 @@ it('keeps every coarse patch strictly under fine and positive when landed on a t
   };
   const ground = new FlatGround(land, comet.radiusM, () => {}, maker);
   let drawn = picture(ground, view);
-  for (let i = 0; i < 40; i++) {
+  // source: session/things/ground.ts, an eye at rest asks for finer ground one picture after the first quiet one
+  for (let i = 0, quiet = 0; i < 40 && quiet < 3; i++) {
     drawn = picture(ground, view);
-    if (!ground.late) break;
+    quiet = ground.late ? 0 : quiet + 1;
   }
   const out = new FlatScene();
   ground.draw(out, 0, view);
@@ -105,8 +106,8 @@ it('keeps every coarse patch strictly under fine and positive when landed on a t
       expect(p[0] * d[0] + p[1] * d[1] + p[2] * d[2], `patch ${key(name)} inverted`).toBeGreaterThan(0);
     }
   }
-  const seen = through(drawn);
-  expect(seen.most).toBeLessThan(1e-6);
+  const { twice, never } = twiceAndNever(drawn);
+  expect([twice, never]).toEqual([[], []]);
   ground.close();
 });
 

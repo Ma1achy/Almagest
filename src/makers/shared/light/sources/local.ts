@@ -2,7 +2,7 @@ import { len, scale, sub, unit, type Vector3 } from '../../../../core/math/vec';
 import { failed } from '../../../../core/result';
 import type { Answer, PlaceAsked, Spot } from '../../../../universe/address/faces';
 import type { Moment } from '../../../../universe/time/clock';
-import type { LocalLamps } from '../gives';
+import type { LocalLamps, SourceFilter } from '../gives';
 import type { AirWindowsRecord, Vec3 } from '../records';
 import { lightAnswer } from './answer';
 import type { orbitSources } from './orbits';
@@ -14,7 +14,7 @@ const position = (at: Position, time: Moment) => typeof at === 'function' ? at(t
 
 export function localSources(asked: PlaceAsked, radiusM: number, local: (v: Vec3) => Vector3,
   orbit: ReturnType<typeof orbitSources>, airAbove: AirWindowsRecord | undefined,
-  spot: Spot, band: PlaceSourcesReading['band'], lamps: LocalLamps): Answer<PlaceSourcesReading> {
+  spot: Spot, band: PlaceSourcesReading['band'], lamps: LocalLamps, filter?: SourceFilter): Answer<PlaceSourcesReading> {
   const { direction, heightM = 0, cellM } = spot;
   if (!(len(direction) > 0 && Number.isFinite(len(direction)) && cellM > 0 && Number.isFinite(cellM) && Number.isFinite(heightM)))
     return failed({ kind: 'outside-law', law: 'Light', says: 'Give a direction, height and positive cell width in metres.' });
@@ -33,6 +33,7 @@ export function localSources(asked: PlaceAsked, radiusM: number, local: (v: Vec3
     observerPositionM: scale(up, radiusM + heightM),
     candidates: [...candidates, ...lamps.candidates ?? []], reflectors: [...reflectors, ...lamps.reflectors ?? []],
     contact: lamps.contact, sample: lamps.sample, excludeIds: lamps.excludeIds,
+    onlyAddresses: filter?.onlyAddresses, includeEchoes: filter?.includeEchoes,
     occluders: [{ id: asked.address, positionM: [0, 0, 0], radiusM }, ...lamps.occluders ?? []],
   }));
 }

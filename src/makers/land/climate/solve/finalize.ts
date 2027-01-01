@@ -1,4 +1,5 @@
-import { EARTH_YEAR_S, clamp, sat, smooth } from '../math';
+import { EARTH_YEAR_S, clamp, sat, smooth } from '../../../../universe/systems/air/climate/math';
+import { beltAt, beltMeans } from '../belts';
 import { MONTHS, type ClimateSolution, type SolverState } from './state';
 
 export function finalize(st: SolverState): ClimateSolution {
@@ -46,19 +47,10 @@ export function finalize(st: SolverState): ClimateSolution {
 
   const currentWarmingK = new Float32Array(c);
   if (st.record.hasWater && !st.record.sky.locked) {
-    const B = 45;
-    const zSum = new Float32Array(B), zW = new Float32Array(B);
+    const BELTS = 45, isSea = (i: number) => st.sea[i]! > 0.5, seaK = beltMeans(g, meanSeaLevelK, BELTS, isSea);
     for (let i = 0; i < c; i++) {
-      if (st.sea[i]! <= 0.5) continue;
-      const k = Math.min(B - 1, Math.max(0, Math.floor((g.dir[3 * i + 2]! + 1) * 0.5 * B)));
-      zSum[k] = zSum[k]! + meanSeaLevelK[i]! * g.area[i]!;
-      zW[k] = zW[k]! + g.area[i]!;
-    }
-    for (let k = 0; k < B; k++) zSum[k] = zW[k]! > 0 ? zSum[k]! / zW[k]! : 0;
-    for (let i = 0; i < c; i++) {
-      if (st.sea[i]! <= 0.5) continue;
-      const k = Math.min(B - 1, Math.max(0, Math.floor((g.dir[3 * i + 2]! + 1) * 0.5 * B)));
-      currentWarmingK[i] = clamp(meanSeaLevelK[i]! - zSum[k]!, -12, 12);
+      if (!isSea(i)) continue;
+      currentWarmingK[i] = clamp(meanSeaLevelK[i]! - seaK[beltAt(g.dir[3 * i + 2]!, BELTS)]!, -12, 12);
     }
   }
 

@@ -10,9 +10,9 @@ import {
   sat,
   shareBelow,
   smooth,
-} from '../math';
-import { LATENT_VAPOUR_JKG } from '../heat-laws';
-import { redness } from '../record';
+} from '../../../../universe/systems/air/climate/math';
+import { LATENT_VAPOUR_JKG } from '../../../../universe/systems/air/climate/heat-laws';
+import { redness } from '../../../../universe/systems/air/climate/record';
 import { cellAlbedo } from './albedo';
 import {
   MONTHS,

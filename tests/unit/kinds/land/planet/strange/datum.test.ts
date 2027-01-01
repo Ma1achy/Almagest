@@ -8,7 +8,7 @@ import { endsOf, groundRelief, sheet, unevenOf, world } from '../../../../../../
 import { ball } from '../../../../../../src/engine/render/debug-picture/surface/sphere';
 import { FlatScene } from '../../../../../../src/engine/render/debug-picture/scene';
 import { formSystem } from '../../../../../../src/universe/systems/make';
-import { surfaceOf } from '../../../../../../src/session/star-systems/surface';
+import { surfaceOf } from '../../../../../../src/session/deep-field/dated-surface';
 
 it.each(['tidal-egg', 'fast-spinner', 'contact-binary'])('uses the same %s datum in the globe and every page', id => {
   const { shape } = STRANGE_WORLDS.find(record => record.id === id)!;
@@ -43,7 +43,7 @@ it.each(['tidal-egg', 'fast-spinner', 'contact-binary'])('uses the same %s datum
 
 it('derives two distinct figures in one seeded system', () => {
   const system = formSystem({ mass: 0.55, age: 4.6, seed: 1, metals: 0 });
-  const figure = (id: string) => surfaceOf(system, system.bodies.find(b => b.id === id)!).land?.datum?.figure;
+  const figure = (id: string) => surfaceOf(system, system.bodies.find(b => b.id === id)!, 0n).land?.datum?.figure;
   expect(figure('B4')?.kind).toBe('oblate');
   expect(figure('A3-a')?.kind).toBe('tidal-egg');
   expect(figure('A1')).toBeUndefined();

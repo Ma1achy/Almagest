@@ -1,4 +1,6 @@
 import { failed, succeeded, type Result } from '../../../core/result';
+import { inquired, liveIn } from '../../../session/agent-tools/answer';
+import { asksHere, type Asks } from '../../../engine/run/fields/asks';
 import type { Plug, VerbFault } from '../../../session/plug/contract';
 import { listPlugs } from '../../../session/plug/register';
 import type { Common } from '../../../universe/common';
@@ -32,8 +34,29 @@ export function connections(cards: readonly Plug[], how: Common, match = '', ful
   };
 }
 
-export function joined(ask: InspectionAsk): Result<ReturnType<typeof connections>, VerbFault> {
+export function askedOnPage(cards: readonly Plug[], here: readonly Asks[], frame: readonly Asks[], match = '') {
+  const giver = (face: string) => cards.find(card => face in (card.gives ?? {}))?.id;
+  const rows = [...here.map(row => ({ ...row, on: 'page' })), ...frame.map(row => ({ ...row, on: 'picture' }))]
+    .map(row => ({ ...row, giver: giver(row.face) }))
+    .filter(row => [row.face, row.asker, row.giver].some(name => name?.includes(match)));
+  const given = cards.flatMap(card => Object.keys(card.gives ?? {}));
+  const answered = new Set(rows.filter(row => row.on === 'picture' && row.answered > 0).map(row => row.face));
+  return {
+    summary: { asks: rows.length, facesAnswered: answered.size, facesSilent: given.filter(face => !answered.has(face)).length },
+    units: { asks: 'pairs of asker and face', facesAnswered: 'count', facesSilent: 'count', asked: 'questions', answered: 'questions' },
+    asks: rows, silent: given.filter(face => !answered.has(face) && face.includes(match)),
+    next: 'joined --full',
+  };
+}
+
+export async function joined(ask: InspectionAsk): Promise<Result<unknown, VerbFault>> {
   if (!ask.inspection) return failed({ kind: 'usage', say: 'Open a visit and ask joined again.' });
-  if (ask.args.length > 1) return failed({ kind: 'usage', say: 'Use joined [MATCH] [--full].' });
+  if (ask.flags.live) {
+    const live = liveIn(ask);
+    if (!live.ok) return live;
+    const here = asksHere(), frame = await inquired<Asks[]>(live.value, { of: 'asks' });
+    return frame.ok ? succeeded(askedOnPage(ask.inspection.cards, here, frame.value, ask.args[0])) : frame;
+  }
+  if (ask.args.length > 1) return failed({ kind: 'usage', say: 'Use joined [MATCH] [--full] or joined [MATCH] --live.' });
   return succeeded(connections(ask.inspection.cards, ask.how, ask.args[0], Boolean(ask.flags.full)));
 }

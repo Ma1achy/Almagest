@@ -14,11 +14,11 @@ import { keyOf } from '../../../../../src/universe/catalogue';
 import { sessionFor } from '../../../engine/render/frame/session';
 import { woodland } from '../../../search/field/woodland';
 
-it('reads the seed 12 animal census and accounts for the groups in its home tile', async () => {
-  const address = '10/35/0/47/0>12/0/-1/-1/2>A3';
-  const seed = 12;
-  // source: seed 12 in the ten-seed survey, at the first tool user's founding date
-  const moment = -810502146811166774176222876n;
+it('reads the seed 14 animal census and accounts for the groups in its home tile', async () => {
+  const address = '10/-6/-17/16/0>10/-2/2/0/35>A1';
+  const seed = 14;
+  // source: the world of seeded.test.ts, at the date when its first tool users come
+  const moment = -60694338286500613397301040n;
   const take = (await sessionFor(seed, defaultCamera()).faces()).take(minds);
   const ground = valueOf(await atPlace(take, 'ground', { address, moment }));
   const life = valueOf(await atPlace(take, 'life', { address, moment }));

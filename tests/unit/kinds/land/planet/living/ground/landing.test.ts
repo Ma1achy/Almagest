@@ -20,8 +20,8 @@ it('shares exact crust samples and rules out submerged plants before opening gro
   expect(fieldNode(living, 0, 2, 32, 64)).toBe(sample);
   // source: SHA-256 of every patch array and tally on the seed 1 A1 twin landing with eastward prograde spin.
   for (const [level, i, j, digest] of [
-    [1, 0, 0, 'ef216eef31ba40b81a575c8ec2076f71bf94a9559ee7297e13605353684b2740'],
-    [9, 213, 249, 'ce4375f885b941a08caa8871b80b7a524ebb7ddf4c4232b03390250f9a1f9404'],
+    [1, 0, 0, 'd82411c53b2d4b2436847083538c11d1c38c17e63ff8a148654d8eedd99c71a7'],
+    [9, 213, 249, 'e3fe25f559a2a525a04f1c9e93e646b94e794b4873011d3ae2662bbb8c9e57b3'],
   ] as const) {
     const job = { land, radiusM, face: 0, level, i, j, side: 4 };
     const { page } = pageOf(job);
