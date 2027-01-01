@@ -7,6 +7,7 @@ use super::super::{
     size::Burn,
 };
 use super::flight::*;
+use std::cell::RefCell;
 
 #[derive(Clone, Copy)]
 pub struct Knot {
@@ -53,7 +54,7 @@ fn apart(a: &[f64; 4], b: &[f64; 4]) -> f64 {
 }
 struct Path<'a> {
     f: &'a Flight,
-    rows: Vec<Group>,
+    rows: &'a [Group],
 }
 impl Path<'_> {
     fn group(&self, t: f64) -> Group {
@@ -105,7 +106,7 @@ impl Flight {
                 rows.push(last.clone())
             }
             let ends = (first.t, last.t);
-            let path = Path { f: self, rows };
+            let path = Path { f: self, rows: &rows };
             let from = path.knot(ends.0, ends);
             let mut knots = vec![from];
             if ends.1 > ends.0 {
@@ -119,43 +120,79 @@ impl Flight {
         legs
     }
 }
-// source: pad.rs `trail`, smoke of the last 25 s; the sea is at the radius of the world
-pub fn trail_of(id: &str, t: f64) -> Option<Vec<Puff>> {
+struct Smoker {
+    burn: Burn,
+    centre: V,
+    dir: V,
+    wide: f64,
+    from: f64,
+    to: f64,
+    rows: Vec<Group>,
+    seed: u64,
+}
+struct Smokers {
+    id: String,
+    f: Flight,
+    all: Vec<Smoker>,
+}
+thread_local! {
+    static SMOKERS: RefCell<Option<Smokers>> = const { RefCell::new(None) };
+}
+fn smokers_of(id: &str) -> Option<Smokers> {
     let (j, _) = load(id, &[]);
     let f = Flight::read(&j, World::of(&j))?;
     let c = parted(id, &[]).ok()?;
-    let mut puffs = vec![];
+    let mut all = vec![];
     for (n, e) in f.engines.iter().enumerate() {
         let pieces = &f.bodies[e.on].pieces;
         let fires: Vec<Fire> = c.fires.iter().filter(|x| x.stage == e.stage && !x.small && pieces.contains(&c.pieces[x.piece].name)).copied().collect();
         let (Some(first), Some(from), Some(to)) = (fires.first(), e.share.first(), e.share.last()) else { continue };
         // source: OURS, only solid fuel and kerosene leave a trail that one sees
-        if !matches!(first.burn, Burn::Solid | Burn::Kero) || t <= from.0 {
+        if !matches!(first.burn, Burn::Solid | Burn::Kero) {
             continue;
         }
         let mouths: Vec<V> = fires.iter().map(|x| c.pieces[x.piece].at.ap(x.p)).collect();
         let centre = mouths.iter().fold(V::default(), |a, p| a + *p) / mouths.len() as f64;
         let wide = mouths.iter().map(|p| (*p - centre).len()).fold(0.0, f64::max) + first.re;
-        let dir = c.pieces[first.piece].at.m.ap(first.dir).norm();
-        let end = t.min(to.0);
         let mut rows = vec![f.start()];
-        while rows[rows.len() - 1].t < end {
+        while rows[rows.len() - 1].t < to.0 {
             let last = rows[rows.len() - 1].clone();
-            let next = f.all((last.t + 0.25).min(end)).into_iter().find(|g| g.bodies.contains(&e.on))?;
+            let t = (last.t + 0.25).min(to.0);
+            let parted = f.parts.iter().any(|p| p.at > last.t && p.at <= t);
+            let next = if parted { f.all(t).into_iter().find(|g| g.bodies.contains(&e.on))? } else { f.carry(last, t) };
             rows.push(next)
         }
-        let flown = Path { f: &f, rows };
-        let turn = |tb: f64| M::rot(v(0.0, 1.0, 0.0), f.air.turn / f.air.r * (t - tb));
-        let path = |tb: f64| {
-            if tb > end {
-                return (V(0.0, 0.0, -f.air.r), v(0.0, 0.0, -1.0));
-            }
-            let at = f.place(&flown.group(tb));
-            (turn(tb).ap(at.ap(centre)), turn(tb).ap(at.m.ap(dir)))
-        };
-        puffs.extend(pad::trail(t, first.burn, &path, wide, 7 + n as u64, V::default(), from.0).into_iter().filter(|p| p.p.len() > f.air.r))
+        all.push(Smoker { burn: first.burn, centre, dir: c.pieces[first.piece].at.m.ap(first.dir).norm(), wide, from: from.0, to: to.0, rows, seed: 7 + n as u64 })
     }
-    Some(puffs)
+    Some(Smokers { id: id.to_string(), f, all })
+}
+impl Smokers {
+    fn at(&self, t: f64) -> Vec<Puff> {
+        let f = &self.f;
+        let mut puffs = vec![];
+        for s in self.all.iter().filter(|s| t > s.from) {
+            let flown = Path { f, rows: &s.rows };
+            let turn = |tb: f64| M::rot(v(0.0, 1.0, 0.0), f.air.turn / f.air.r * (t - tb));
+            let path = |tb: f64| {
+                if tb > s.to {
+                    return (V(0.0, 0.0, -f.air.r), v(0.0, 0.0, -1.0));
+                }
+                let at = f.place(&flown.group(tb));
+                (turn(tb).ap(at.ap(s.centre)), turn(tb).ap(at.m.ap(s.dir)))
+            };
+            puffs.extend(pad::trail(t, s.burn, &path, s.wide, s.seed, V::default(), s.from).into_iter().filter(|p| p.p.len() > f.air.r))
+        }
+        puffs
+    }
+}
+// source: pad.rs `trail`, smoke of the last 25 s; the sea is at the radius of the world
+pub fn trail_of(id: &str, t: f64) -> Option<Vec<Puff>> {
+    SMOKERS.with_borrow_mut(|held| {
+        if held.as_ref().is_none_or(|s| s.id != id) {
+            *held = smokers_of(id)
+        }
+        held.as_ref().map(|s| s.at(t))
+    })
 }
 pub fn legs_of(id: &str, until: f64) -> Option<(Flight, Vec<Leg>)> {
     let (j, _) = load(id, &[]);

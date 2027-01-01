@@ -1,3 +1,4 @@
+// #import ./faces.wgsl
 struct ShadeSquare { middle: vec3f, halfM: f32 }
 struct ShadeView {
   x: vec3f, squares: f32,
@@ -5,10 +6,13 @@ struct ShadeView {
   z: vec3f, deepM: f32,
   leaf: vec3f, frame: f32,
   square: array<ShadeSquare, 3>,
+  lampM: vec3f, lampWideM: f32,
+  lampLight: u32,
 }
 fn onLight(fromEyeM: vec3f) -> vec3f { return vec3f(dot(shadeView.x, fromEyeM), dot(shadeView.y, fromEyeM), dot(shadeView.z, fromEyeM)); }
 
 fn shadeClip(fromEyeM: vec3f, square: u32) -> vec4f {
+  if (square >= u32(shadeView.squares)) { return lampClip(fromEyeM - shadeView.lampM, square - u32(shadeView.squares), shadeView.lampWideM); }
   let s = shadeView.square[square];
   let at = onLight(fromEyeM) - s.middle;
   return vec4f(at.x / s.halfM, at.y / s.halfM, 0.5 + 0.5 * at.z / shadeView.deepM, 1.0);

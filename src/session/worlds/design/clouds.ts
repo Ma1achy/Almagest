@@ -39,12 +39,13 @@ function near({ middle: [x, y], halfM }: RisingSteam, atX: number, atY: number, 
 interface Rising { readonly steam: RisingSteam; readonly middle: Vector3; at(direction: Vector3): readonly [x: number, y: number, here: boolean] }
 // source: OURS, of the trail of a craft the part that is seen from beside it; farther back it thins out and is left away
 const TRAIL_M = 2500;
-async function trailBehind(craft: string, design: Design, sphere: Sphere, moment: Moment): Promise<Rising | undefined> {
-  const [{ madeSoon, trailOf }, { smokeFrom }, { flightSeconds, fromFlight }] = await Promise.all([import('../../../makers/built/made/core'), import('../../../makers/built/made/plumes/smoke'), import('./flights')]);
-  await madeSoon();
-  const scene = { ...design.scene, time: moment }, ground = turnedFrame(scene, sphere), all = trailOf(craft, flightSeconds(moment)), { radiusM } = sphere;
+async function trailBehind(craft: string, design: Design, sphere: Sphere, moment: Moment): Promise<Answer<Rising | undefined>> {
+  const [{ trailSoon }, { smokeFrom }, { flightSeconds, fromFlight }] = await Promise.all([import('../../../kinds/built/plume/jobs'), import('../../../makers/built/made/plumes/smoke'), import('./flights')]);
+  const made = await trailSoon(craft, flightSeconds(moment));
+  if (!made.ok) return made;
+  const scene = { ...design.scene, time: moment }, ground = turnedFrame(scene, sphere), all = made.value, { radiusM } = sphere;
   const last = all.length - 5;
-  if (last < 0) return;
+  if (last < 0) return succeeded(undefined);
   const placeOf = (i: number) => convertVector(fromFlight([all[i]!, all[i + 1]!, all[i + 2]!]), ground.parent!, ground) as Vector3;
   const head = placeOf(last), up = unit(head), [x, y] = eastNorth(up), puffs: number[] = [];
   for (let i = 0; i <= last; i += 5) {
@@ -52,24 +53,24 @@ async function trailBehind(craft: string, design: Design, sphere: Sphere, moment
     if (len(sub(at, head)) < TRAIL_M) puffs.push(dot(at, x), dot(at, y), len(at) - radiusM, all[i + 3]!, all[i + 4]!);
   }
   const steam = smokeFrom(puffs, 0);
-  if (!steam) return;
-  return { steam, ...flatOver(steam, { x, y, up }, radiusM) };
+  return succeeded(steam && { steam, ...flatOver(steam, { x, y, up }, radiusM) });
 }
 function flatOver({ middle: [midX, midY] }: RisingSteam, { x, y, up }: { readonly x: Vector3; readonly y: Vector3; readonly up: Vector3 }, radiusM: number): Pick<Rising, 'middle' | 'at'> {
   return { middle: unit(add(add(up, x, midX / radiusM), y, midY / radiusM)), at: direction => [radiusM * dot(direction, x), radiusM * dot(direction, y), dot(direction, up) > 0] };
 }
-async function risingOver(design: Design, sphere: Sphere, moment: Moment): Promise<Rising | undefined> {
+async function risingOver(design: Design, sphere: Sphere, moment: Moment): Promise<Answer<Rising | undefined>> {
   const { land, smoke, radiusM } = sphere, site = land && siteOf(land.made), place = site && recordedSite(site.site, PAINT_UM);
-  if (place?.steam) return { steam: place.steam, at: direction => place.flat(direction), middle: unit(there({ R: radiusM, from: [0, 0] }, ...place.steam.middle, 0)) };
+  if (place?.steam) return succeeded({ steam: place.steam, at: direction => place.flat(direction), middle: unit(there({ R: radiusM, from: [0, 0] }, ...place.steam.middle, 0)) });
   if (smoke && 'flight' in smoke) return trailBehind(smoke.flight, design, sphere, moment);
   const steam = smoke && (await import('../../../makers/built/made/plumes/smoke')).smokeOf(smoke.line);
-  if (!steam) return;
-  return { steam, ...flatOver(steam, smoke, radiusM) };
+  return succeeded(steam && { steam, ...flatOver(steam, smoke, radiusM) });
 }
 
 export async function designClouds(asked: PlaceAsked, design: Design, body: string | undefined, take: Take): Promise<Answer<Clouds>> {
   const sphere = design.scene.spheres.find(({ id }) => id === body);
-  const rising = sphere && await risingOver(design, sphere, asked.moment);
+  const found = sphere ? await risingOver(design, sphere, asked.moment) : succeeded(undefined);
+  if (!found.ok) return found;
+  const rising = found.value;
   if (!sphere || !rising) return failed({ kind: 'nothing-there', address: asked.address, what: 'clouds or steam in this design' });
   const light = await lightHere(take, asked);
   if (!light.ok) return light;
@@ -96,13 +97,15 @@ export async function designClouds(asked: PlaceAsked, design: Design, body: stri
   const [east, north] = eastNorth(middle), stepRad = 1e-6;
   const [midX, midY] = at(middle), [xE, yE] = at(unit(add(middle, east, stepRad))), [xN, yN] = at(unit(add(middle, north, stepRad)));
   const [xOfE, yOfE, xOfN, yOfN] = [xE - midX, yE - midY, xN - midX, yN - midY].map(x => x / (stepRad * radiusM)) as [number, number, number, number];
+  // source: OURS, the square of the smoke stands turned in that of the block, which is as wide as it needs for it
+  const wideM = steam.halfM * Math.max(Math.abs(xOfE) + Math.abs(yOfE), Math.abs(xOfN) + Math.abs(yOfN));
   const star = starsOver(design, sphere, asked.moment)[0]?.positionM ?? middle;
   const scene = sceneOfDesign(design, asked.moment), flames = flamesOver(scene, turnedFrame(scene, sphere));
   const volume = (box: AtmosphericBox, _eyeM: Vector3, _bands: Bands, cellM: number): Answer<VolumeBoundRecord | undefined> => {
     const edgeM = box.mostM[0] - box.leastM[0];
     if (edgeM > WIDEST_BOX * steam.halfM) return succeeded(undefined);
     const fineM = Math.max(steam.finestM, cellM / FINER);
-    return succeeded(packDenseVolume({ up: middle, halfM: steam.halfM * Math.SQRT2, lowM: steam.lowM, topM: steam.topM, cellM: fineM, flames,
+    return succeeded(packDenseVolume({ up: middle, halfM: wideM, lowM: steam.lowM, topM: steam.topM, cellM: fineM, flames,
       extinctionPerKm: (eastM, northM, heightM) => M_PER_KM * steam.lossPerM(midX + xOfE * eastM + xOfN * northM, midY + yOfE * eastM + yOfN * northM, heightM, fineM) },
     radiusM, { leastM: each(i => middleM[i]! - spanM / 2), sizeM: [spanM, spanM, spanM] }, star));
   };

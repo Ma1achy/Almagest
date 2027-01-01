@@ -14,6 +14,8 @@ import headWgsl from './head.wgsl?raw';
 import { layoutsOf } from './layouts';
 import motionWgsl from '../../../makers/shared/motion/law.wgsl?raw';
 import windWgsl from './wind/bend.wgsl?raw';
+import facesWgsl from './shade/faces.wgsl?raw';
+import lampWgsl from './shade/lamp.wgsl?raw';
 import shadeWgsl from './shade/sample.wgsl?raw';
 
 // source: matter/families/section.wgsl reads the rock that a fragment was cut from
@@ -25,5 +27,5 @@ export function programCode(kind: AnyDrawnKind): string {
   const { row, piece } = layoutsOf(kind), name = wgslName(kind.id), films = /\bposed_film\b/.test(kind.gpu.wgsl);
   return reachableShader([apart, srgbWgsl, phaseWgsl, sunlightWgsl, shaftWgsl, thinWgsl, SWAY, windWgsl, `const PIECE_WORDS = ${piece.words}u;`, kindWgsl, headWgsl,
     matterCode(FAMILIES, new Set(kind.matter ?? ROCKS)), row.wgsl(name), piece.fields.length ? piece.wgsl(name + '_piece') : '', kind.gpu.wgsl,
-    shadeWgsl, `fn film_posed() -> bool { return ${films ? 'posed_film' : 'false'}; }`, drawWgsl.replace(PLACE, name + '_')].join('\n'));
+    facesWgsl, shadeWgsl, lampWgsl, `fn film_posed() -> bool { return ${films ? 'posed_film' : 'false'}; }`, drawWgsl.replace(PLACE, name + '_')].join('\n'));
 }

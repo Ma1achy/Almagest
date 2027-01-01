@@ -34,6 +34,8 @@ import { ACROSS, BORDER, COVERED_AT, FACETS, GROUND_CELL_M, GROUND_SIDE } from '
 import { SURROUNDING } from './triangles';
 import phase from '../../shaders/phase.wgsl?raw';
 import sunlight from './sunlight.wgsl?raw';
+import faces from '../../things/shade/faces.wgsl?raw';
+import lampShade from '../../things/shade/lamp.wgsl?raw';
 import shade from '../../things/shade/sample.wgsl?raw';
 import soil from './soil.wgsl?raw';
 import neighbours from './neighbours.wgsl?raw';
@@ -64,11 +66,14 @@ const NODES = ${(1 + GROUND_SIDE) ** 2}u;
 const SURROUNDING = ${SURROUNDING}u;
 const COVERED_AT = ${COVERED_AT}u;`;
 const inBasisCode = sample.split('\n').find(line => line.startsWith('fn inBasis('))!;
-const STANDING = `${shade}
+const STANDING = `${faces}
+${shade}
+${lampShade}
 @group(2) @binding(0) var<uniform> shadeView: ShadeView;
 @group(2) @binding(1) var shadeDepth: texture_depth_2d_array;
 @group(2) @binding(2) var shadeNear: sampler_comparison;`;
-const BARE = 'fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f) -> f32 { return 1.0; }';
+const BARE = `fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f) -> f32 { return 1.0; }
+fn lampShare(frame: u32, fromEyeM: vec3f, n: vec3f, light: u32) -> f32 { return 1.0; }`;
 
 const view = reachableShader(flat, ['vertices', 'clip', 'corner']);
 const views = [`const GROUND_CELL = ${GROUND_CELL_M}.0;`, view, debug, sunlight, sizes, weights, soil, facing, corners, varyings, vertex];

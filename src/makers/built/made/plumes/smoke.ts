@@ -19,19 +19,24 @@ export function smokeFrom(puffs: readonly number[], groundM: number): RisingStea
     most[k] = Math.max(most[k]!, at(i, k) + ROUND * at(i, 3));
   }
   const halfM = Math.max(most[0]! - least[0]!, most[1]! - least[1]!) / 2, middle = [(least[0]! + most[0]!) / 2, (least[1]! + most[1]!) / 2] as const, lowM = Math.max(groundM, least[2]!), topM = most[2]!;
-  const finestM = Math.max(2 * halfM, topM - lowM) / CELLS, binM = 8 * finestM, bins = new Map<string, number[]>(), bin = (x: number) => Math.floor(x / binM);
+  const finestM = Math.max(2 * halfM, topM - lowM) / CELLS, binM = 8 * finestM, bin = (x: number) => Math.floor(x / binM);
+  // source: OURS, a puff thinner than a cell reaches a little beyond the cloud, hence the bins about it
+  const firstBin = [0, 1, 2].map(k => bin(least[k]!) - 2) as [number, number, number], many = [0, 1, 2].map(k => bin(most[k]!) + 3 - firstBin[k]!) as [number, number, number];
+  const bins: (number[] | undefined)[] = Array(many[0] * many[1] * many[2]);
+  const binAt = (x: number, y: number, z: number) => x < 0 || y < 0 || z < 0 || x >= many[0] || y >= many[1] || z >= many[2] ? -1 : (z * many[1] + y) * many[0] + x;
   for (let i = 0; i < count; i++) {
-    const reach = ROUND * Math.max(at(i, 3), 1.25 * finestM), [from, to] = [-reach, reach].map(off => [0, 1, 2].map(k => bin(at(i, k) + off)));
+    const reach = ROUND * Math.max(at(i, 3), 1.25 * finestM), [from, to] = [-reach, reach].map(off => [0, 1, 2].map(k => bin(at(i, k) + off) - firstBin[k]!));
     for (let x = from![0]!; x <= to![0]!; x++) for (let y = from![1]!; y <= to![1]!; y++) for (let z = from![2]!; z <= to![2]!; z++) {
-      const key = `${x} ${y} ${z}`, held = bins.get(key);
-      if (held) held.push(i); else bins.set(key, [i]);
+      const key = binAt(x, y, z);
+      if (key >= 0) (bins[key] ??= []).push(i);
     }
   }
   return { middle, halfM, lowM, topM, finestM,
     lossPerM(x, y, z, wideM) {
+      const held = z < groundM ? undefined : bins[binAt(bin(x) - firstBin[0], bin(y) - firstBin[1], bin(z) - firstBin[2])];
+      if (!held) return 0;
       let sum = 0;
-      if (z < groundM) return 0;
-      for (const i of bins.get(`${bin(x)} ${bin(y)} ${bin(z)}`) ?? []) {
+      for (const i of held) {
         // source: smoke.rs, a puff smaller than a cell is spread over it and keeps what it holds across
         const own = at(i, 3), radius = Math.max(own, 1.25 * Math.min(wideM, binM / 8)), away = ((x - at(i, 0)) ** 2 + (y - at(i, 1)) ** 2 + (z - at(i, 2)) ** 2) / (ROUND * radius) ** 2;
         if (away < 1) sum += at(i, 4) * (own / radius) ** 2 * (1 - away) ** 2;

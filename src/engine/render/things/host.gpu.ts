@@ -1,9 +1,8 @@
 import { attempt, failed, succeeded, unhandled, type Result } from '../../../core/result';
 import { scale, sub, type Vector3 } from '../../../core/math/vec';
-import type { Daylight } from '../../../makers/shared/light/sources/daylight';
 import type { Answer, AnswerFault, PlaceAsked } from '../../../universe/address/faces';
 import { sayFault } from '../../../universe/address/faces';
-import { daylightIn, withNearLamps, type DaylightIn } from '../light/near-lamps';
+import { daylightIn, strongestNear, withNearLamps, type DaylightIn } from '../light/near-lamps';
 import { groundPlaces, litPlace } from './grounds';
 import { seconds } from '../../../universe/time/clock';
 import { DAYLIGHT_LASTS, Readings } from '../../../universe/address/readings';
@@ -21,7 +20,7 @@ import { attachMemoryReader } from '../memory/inspect';
 import type { StoreFault } from '../memory/types';
 import { ProgramPipes, SAMPLES, type DrawnCode, type Stage } from './pipes.gpu';
 import { makeShade, shadeDepth, type StandingShade } from './shade/binding.gpu';
-import { HALF_M, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, shadeWords, squareFocalPx, squareView, sunSquares, type SunSquares } from './shade';
+import { HALF_M, LAMP_FACES, LAMP_FOCAL_PX, SHADE_FLOATS, SQUARE_NEAR_M, TEXELS, lampView, shadeWords, squareFocalPx, squareView, sunSquares, type ShadeLamp, type SunSquares } from './shade';
 import { ThingHits } from './hits/pass.gpu';
 import { MistPass, type MistSeen } from './mist/pass.gpu';
 import { mistRows } from './mist/rows';
@@ -109,7 +108,7 @@ class ThingHost implements Host<FlatFrame> {
   get waiting(): boolean { return this.lightWaiting || this.drawsWaiting || this.pipes.waiting > 0 || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
   get reusable(): boolean { return !this.waiting; }
   get bytes(): number {
-    let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + 4 * TEXELS * TEXELS * HALF_M.length;
+    let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + 4 * TEXELS * TEXELS * this.standing.depth.depthOrArrayLayers;
     if (this.ready.ok) bytes += this.ready.value.store.store.allocatedGpuBytes;
     for (const eye of this.eyes) bytes += eye.bytes;
     return bytes + this.hits.bytes + this.mist.bytes + (this.seen ? (8 * SAMPLES + 4) * this.seen.one.width * this.seen.one.height : 0);
@@ -164,11 +163,14 @@ class ThingHost implements Host<FlatFrame> {
     const focalPx = cameraFocalPx(camera), sun = this.sunOf(frame, crowd.items.map(item => item.frame), spaces, sky);
     const levelsBy = { rows: points.view.rows.floats, nearM: NEAR_M, targetErrorPx: solids.view.errorPx };
     const plans = [packPlaced(seen, crowd, points.view, focalPx, limit)];
-    if (sun) for (let i = 0; i < HALF_M.length; i++) {
-      const count = points.view.rows.count, floats = squareView(sun.squares, i, count, sun.row, sun.metres);
+    if (sun) for (let i = 0; i < this.layersFor(sun); i++) {
+      const { squares, row, metres, lamp } = sun, { count } = points.view.rows, face = i - HALF_M.length, [floats, nearM, focal] = lamp && face >= 0
+        ? [lampView(squares, lamp, face, count, row, metres), lamp.wideM, LAMP_FOCAL_PX] : [squareView(squares, i, count, row, metres), SQUARE_NEAR_M, squareFocalPx(i)];
       const rows = Object.assign(Object.create(points.view.rows) as typeof points.view.rows, { floats });
-      plans.push(packPlaced({ ...seen, width: TEXELS, height: TEXELS, nearM: SQUARE_NEAR_M, levelsBy, minSizePx: SHADE_LEAST_PX }, crowd, { rows }, squareFocalPx(i), limit));
+      plans.push(packPlaced({ ...seen, width: TEXELS, height: TEXELS, nearM, levelsBy, minSizePx: SHADE_LEAST_PX }, crowd, { rows }, focal, limit));
     }
+    while (this.eyes.length < plans.length) this.eyes.push(this.ready.value.crowd.beside());
+    if (sun) this.layer(this.layersFor(sun));
     const crowds: PackedCrowd[] = [];
     for (const [i, plan] of plans.entries()) {
       if (!plan.ok) return this.tell(frame, plan.error);
@@ -184,6 +186,13 @@ class ThingHost implements Host<FlatFrame> {
     this.drawnRows = crowd.count;
     if (sun) frame.standing = this.standing;
     return true;
+  }
+
+  private layersFor({ lamp }: { readonly lamp?: ShadeLamp }): number { return HALF_M.length + (lamp ? LAMP_FACES : 0); }
+  private layer(layers: number): void {
+    if (this.standing.depth.depthOrArrayLayers === layers) return;
+    this.standing.depth.destroy();
+    this.standing.depth = shadeDepth(this.device, TEXELS, layers);
   }
 
   private lightOf(id: string): number {
@@ -211,13 +220,13 @@ class ThingHost implements Host<FlatFrame> {
     return out;
   }
 
-  private sunOf({ points }: FlatFrame, frames: readonly string[], spaces: ReadonlyMap<string, number>, sky: ReadonlyMap<string, Daylight>) {
+  private sunOf({ points }: FlatFrame, frames: readonly string[], spaces: ReadonlyMap<string, number>, sky: ReadonlyMap<string, DaylightIn>) {
     const counts = new Map<string, number>();
     for (const id of frames) if (sky.get(id)?.lamps.length && spaces.has(id)) counts.set(id, (counts.get(id) ?? 0) + 1);
     const [id] = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0] ?? [];
     if (id === undefined) return;
     const row = spaces.get(id)!, { view } = points!, metres = view.rows.floats[row * view.rows.stride + 15]!, eyeM = scale(view.eye(row) as Vector3, metres);
-    return { id, squares: sunSquares(eyeM, sub(sky.get(id)!.lamps[0]!.disc.positionM as Vector3, eyeM)), row, metres };
+    return { id, squares: sunSquares(eyeM, sub(sky.get(id)!.lamps[0]!.disc.positionM as Vector3, eyeM)), row, metres, lamp: strongestNear(sky.get(id)!, eyeM) };
   }
 
   private windOf(id: string): WindWaveField {
@@ -239,7 +248,7 @@ class ThingHost implements Host<FlatFrame> {
     return this.device.createBuffer({ label, size: Math.ceil(size / 256) * 512, usage: usage | GPUBufferUsage.COPY_DST });
   }
 
-  private lay(frame: FlatFrame, forms: LaidForms, crowds: readonly PackedCrowd[], sky: ReadonlyMap<string, DaylightIn>, sun: { readonly id: string; readonly squares: SunSquares; readonly row: number } | undefined, store: ThingStore, leastPx: number): GPUBindGroup[] {
+  private lay(frame: FlatFrame, forms: LaidForms, crowds: readonly PackedCrowd[], sky: ReadonlyMap<string, DaylightIn>, sun: { readonly id: string; readonly squares: SunSquares; readonly row: number; readonly lamp?: ShadeLamp } | undefined, store: ThingStore, leastPx: number): GPUBindGroup[] {
     const { queue } = this.device, { light } = frame.points!;
     let exposure = light.exposure;
     const own = { get exposure() { return exposure; }, meter: (most: number) => { if (most > 0) exposure = light.gain * Math.PI / most; } };
@@ -248,7 +257,7 @@ class ThingHost implements Host<FlatFrame> {
     for (const [id, { centreM }] of sky) lit.set(centreM, 20 * this.lightOf(id) + 8);
     this.sunlight = this.buffer(this.sunlight, 'Things sunlight', Math.max(80, lit.byteLength), GPUBufferUsage.STORAGE);
     queue.writeBuffer(this.sunlight, 0, lit);
-    queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row, leafSent(light.bands)) : new Float32Array(SHADE_FLOATS));
+    queue.writeBuffer(this.standing.uniform, 0, sun ? shadeWords(sun.squares, sun.row, leafSent(light.bands), sun.lamp) : new Float32Array(SHADE_FLOATS));
 
     this.wind = this.buffer(this.wind, 'Things wind', 4 * WIND_FLOATS, GPUBufferUsage.UNIFORM);
     queue.writeBuffer(this.wind, 0, sun && sky.get(sun.id)!.angles ? windWords(this.windOf(sun.id), sun.squares.eyeM, seconds(frame.reading!.eye.time)) : new Float32Array(WIND_FLOATS));
@@ -279,7 +288,7 @@ class ThingHost implements Host<FlatFrame> {
       const sent = this.eyes[i]!.encodeCompute(encoder, crowd);
       if (!sent.ok) this.tell(frame, sent.error);
     }
-    if (prepared.shade) HALF_M.forEach((_, i) => {
+    if (prepared.shade) prepared.crowds.slice(1).forEach((_, i) => {
       const view = this.standing.depth.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 });
       const pass = encoder.beginRenderPass({ label: 'Things shade', colorAttachments: [], depthStencilAttachment: { view, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' } });
       this.paint(pass, frame, i + 1, 'shade');

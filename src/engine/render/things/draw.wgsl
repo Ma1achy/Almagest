@@ -2,6 +2,7 @@
 // #import ../matter/surface/sunlight.wgsl
 // #import ./head.wgsl
 // #import ./shade/sample.wgsl
+// #import ./shade/lamp.wgsl
 // #import ./wind/bend.wgsl
 struct EyeView {
   origin: vec3f, pixelX: f32,
@@ -182,7 +183,10 @@ fn thingLight(c: ThingCorner, path: bool) -> ThingLight {
     let shaft = shaftAt(body, i, pointM, up, altitudeM, altitudeM);
     let sun = vec3f(dot(ax, shaft.sun), dot(ay, shaft.sun), dot(az, shaft.sun));
     var clear = shaft.visible;
-    if (i == 0u && clear > 0.0) { clear *= shadeShare(placedCells[item.cellIndex].frameIndex, c.fromEyeM, placedTurn(item, n)); }
+    if (clear > 0.0) {
+      let frame = placedCells[item.cellIndex].frameIndex;
+      if (i == 0u) { clear *= shadeShare(frame, c.fromEyeM, placedTurn(item, n)); } else { clear *= lampShare(frame, c.fromEyeM, placedTurn(item, n), i); }
+    }
     light += shaft.flux * clear * matter_sun(skin, sun, shaft.radiusRad, eyeOwn);
     let open = clamp(c.sky, 0.0, 1.0);
     let level = shaft.sky + shaft.flux * shaft.visible * max(dot(up, shaft.sun), 0.0);
