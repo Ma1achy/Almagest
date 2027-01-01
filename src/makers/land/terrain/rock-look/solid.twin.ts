@@ -22,8 +22,25 @@ export function rockNoise2(x: number, y: number, seed: number): number {
   const n11: number = rockGrad2(rockHash2(((ix + 1) | 0), ((iy + 1) | 0), seed), Math.fround(fx - 1), Math.fround(fy - 1));
   return ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(n00, n10, ux), ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(n01, n11, ux), uy);
 }
+function cragHash(a: number, b: number, c: number, seed: number): number {
+  return latticeWeather((a >>> 0), (b >>> 0), (c >>> 0), seed);
+}
 function rockHash3(a: number, b: number, c: number, seed: number): number {
   return latticeTerrain((a >>> 0), (b >>> 0), (c >>> 0), seed);
+}
+function rockCorners(x: number, y: number, z: number, seed: number, crag: boolean): readonly (number)[] {
+  const h: number[] = Array(8).fill(0);
+  for (let c: number = 0; (c < 8); c = ((c + 1) | 0)) {
+    const a: number = ((x + ((c & 1) | 0)) | 0);
+    const b: number = ((y + (((c >> 1 | 0) & 1) | 0)) | 0);
+    const d: number = ((z + (c >> 2 | 0)) | 0);
+    if (crag) {
+      h[c] = cragHash(a, b, d, seed);
+    } else {
+      h[c] = rockHash3(a, b, d, seed);
+    }
+  }
+  return h;
 }
 function rockGrad3(h: number, dx: number, dy: number, dz: number): number {
   const idx: number = Math.fround(((h & 255) >>> 0));
@@ -42,20 +59,18 @@ export function rockNoise3(x: number, y: number, z: number, seed: number): numbe
   const ux: number = Math.fround(Math.fround(Math.fround(fx * fx) * fx) * Math.fround(Math.fround(fx * Math.fround(Math.fround(fx * 6) - 15)) + 10));
   const uy: number = Math.fround(Math.fround(Math.fround(fy * fy) * fy) * Math.fround(Math.fround(fy * Math.fround(Math.fround(fy * 6) - 15)) + 10));
   const uz: number = Math.fround(Math.fround(Math.fround(fz * fz) * fz) * Math.fround(Math.fround(fz * Math.fround(Math.fround(fz * 6) - 15)) + 10));
-  const c000: number = rockGrad3(rockHash3(ix, iy, iz, seed), fx, fy, fz);
-  const c100: number = rockGrad3(rockHash3(((ix + 1) | 0), iy, iz, seed), Math.fround(fx - 1), fy, fz);
-  const c010: number = rockGrad3(rockHash3(ix, ((iy + 1) | 0), iz, seed), fx, Math.fround(fy - 1), fz);
-  const c110: number = rockGrad3(rockHash3(((ix + 1) | 0), ((iy + 1) | 0), iz, seed), Math.fround(fx - 1), Math.fround(fy - 1), fz);
-  const c001: number = rockGrad3(rockHash3(ix, iy, ((iz + 1) | 0), seed), fx, fy, Math.fround(fz - 1));
-  const c101: number = rockGrad3(rockHash3(((ix + 1) | 0), iy, ((iz + 1) | 0), seed), Math.fround(fx - 1), fy, Math.fround(fz - 1));
-  const c011: number = rockGrad3(rockHash3(ix, ((iy + 1) | 0), ((iz + 1) | 0), seed), fx, Math.fround(fy - 1), Math.fround(fz - 1));
-  const c111: number = rockGrad3(rockHash3(((ix + 1) | 0), ((iy + 1) | 0), ((iz + 1) | 0), seed), Math.fround(fx - 1), Math.fround(fy - 1), Math.fround(fz - 1));
+  const h: readonly (number)[] = rockCorners(ix, iy, iz, seed, false);
+  const c000: number = rockGrad3(h[0]!, fx, fy, fz);
+  const c100: number = rockGrad3(h[1]!, Math.fround(fx - 1), fy, fz);
+  const c010: number = rockGrad3(h[2]!, fx, Math.fround(fy - 1), fz);
+  const c110: number = rockGrad3(h[3]!, Math.fround(fx - 1), Math.fround(fy - 1), fz);
+  const c001: number = rockGrad3(h[4]!, fx, fy, Math.fround(fz - 1));
+  const c101: number = rockGrad3(h[5]!, Math.fround(fx - 1), fy, Math.fround(fz - 1));
+  const c011: number = rockGrad3(h[6]!, fx, Math.fround(fy - 1), Math.fround(fz - 1));
+  const c111: number = rockGrad3(h[7]!, Math.fround(fx - 1), Math.fround(fy - 1), Math.fround(fz - 1));
   const z0: number = ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(c000, c100, ux), ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(c010, c110, ux), uy);
   const z1: number = ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(c001, c101, ux), ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(c011, c111, ux), uy);
   return ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(z0, z1, uz);
-}
-function cragHash(a: number, b: number, c: number, seed: number): number {
-  return latticeWeather((a >>> 0), (b >>> 0), (c >>> 0), seed);
 }
 function cragGrad(h: number, x: number, y: number, z: number): number {
   const k: number = ((h & 15) >>> 0);
@@ -104,14 +119,15 @@ function cragGn(px: number, py: number, pz: number, seed: number): number {
   const ux: number = Math.fround(Math.fround(Math.fround(fx * fx) * fx) * Math.fround(Math.fround(fx * Math.fround(Math.fround(fx * 6) - 15)) + 10));
   const uy: number = Math.fround(Math.fround(Math.fround(fy * fy) * fy) * Math.fround(Math.fround(fy * Math.fround(Math.fround(fy * 6) - 15)) + 10));
   const uz: number = Math.fround(Math.fround(Math.fround(fz * fz) * fz) * Math.fround(Math.fround(fz * Math.fround(Math.fround(fz * 6) - 15)) + 10));
-  const g000: number = cragGrad((cragHash(ix, iy, iz, seed) >>> 7 >>> 0), fx, fy, fz);
-  const g100: number = cragGrad((cragHash(((ix + 1) | 0), iy, iz, seed) >>> 7 >>> 0), Math.fround(fx - 1), fy, fz);
-  const g010: number = cragGrad((cragHash(ix, ((iy + 1) | 0), iz, seed) >>> 7 >>> 0), fx, Math.fround(fy - 1), fz);
-  const g110: number = cragGrad((cragHash(((ix + 1) | 0), ((iy + 1) | 0), iz, seed) >>> 7 >>> 0), Math.fround(fx - 1), Math.fround(fy - 1), fz);
-  const g001: number = cragGrad((cragHash(ix, iy, ((iz + 1) | 0), seed) >>> 7 >>> 0), fx, fy, Math.fround(fz - 1));
-  const g101: number = cragGrad((cragHash(((ix + 1) | 0), iy, ((iz + 1) | 0), seed) >>> 7 >>> 0), Math.fround(fx - 1), fy, Math.fround(fz - 1));
-  const g011: number = cragGrad((cragHash(ix, ((iy + 1) | 0), ((iz + 1) | 0), seed) >>> 7 >>> 0), fx, Math.fround(fy - 1), Math.fround(fz - 1));
-  const g111: number = cragGrad((cragHash(((ix + 1) | 0), ((iy + 1) | 0), ((iz + 1) | 0), seed) >>> 7 >>> 0), Math.fround(fx - 1), Math.fround(fy - 1), Math.fround(fz - 1));
+  const h: readonly (number)[] = rockCorners(ix, iy, iz, seed, true);
+  const g000: number = cragGrad((h[0]! >>> 7 >>> 0), fx, fy, fz);
+  const g100: number = cragGrad((h[1]! >>> 7 >>> 0), Math.fround(fx - 1), fy, fz);
+  const g010: number = cragGrad((h[2]! >>> 7 >>> 0), fx, Math.fround(fy - 1), fz);
+  const g110: number = cragGrad((h[3]! >>> 7 >>> 0), Math.fround(fx - 1), Math.fround(fy - 1), fz);
+  const g001: number = cragGrad((h[4]! >>> 7 >>> 0), fx, fy, Math.fround(fz - 1));
+  const g101: number = cragGrad((h[5]! >>> 7 >>> 0), Math.fround(fx - 1), fy, Math.fround(fz - 1));
+  const g011: number = cragGrad((h[6]! >>> 7 >>> 0), fx, Math.fround(fy - 1), Math.fround(fz - 1));
+  const g111: number = cragGrad((h[7]! >>> 7 >>> 0), Math.fround(fx - 1), Math.fround(fy - 1), Math.fround(fz - 1));
   return ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(g000, g100, ux), ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(g010, g110, ux), uy), ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(g001, g101, ux), ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(g011, g111, ux), uy), uz);
 }
 export function rockStratHeightM(posM: readonly number[], dipSlope: number, dipWayRad: number, foldAmpM: number, foldWaveM: number, seed: number): number {
@@ -151,12 +167,9 @@ function rockStretch(coord: number, seed: number, jitter: number): number {
 }
 const ROCK_PI: number = 3.1415927410125732;
 const ROCK_R3: number = 0.8660253882408142;
-function rockColPx(ci: number, cj: number, uneven: number, seed: number): number {
+function rockColAxis(ci: number, cj: number, uneven: number, hC: number): readonly number[] {
   const odd: number = ((((cj & 1) | 0) !== 0) ? 0.5 : 0);
-  return Math.fround(Math.fround(Math.fround(ci) + odd) + Math.fround(uneven * Math.fround(rockBit(rockHash2(ci, cj, seed), 0) - 0.5)));
-}
-function rockColPy(ci: number, cj: number, uneven: number, seed: number): number {
-  return Math.fround(Math.fround(Math.fround(cj) + Math.fround(uneven * Math.fround(rockBit(rockHash2(ci, cj, seed), 10) - 0.5))) * ROCK_R3);
+  return [Math.fround(Math.fround(Math.fround(ci) + odd) + Math.fround(uneven * Math.fround(rockBit(hC, 0) - 0.5))), Math.fround(Math.fround(Math.fround(cj) + Math.fround(uneven * Math.fround(rockBit(hC, 10) - 0.5))) * ROCK_R3)];
 }
 function rockHashU(a: number, b: number, seed: number): number {
   return latticeTerrain(a, b, 0, seed);
@@ -171,21 +184,16 @@ function rockBlunt(a: number, b: number, r: number): number {
   const mb: number = Math.max(bb, 0);
   return Math.fround(Math.fround(Math.min(Math.max(aa, bb), 0) + Math.fround(Math.sqrt(Math.fround(Math.fround(ma * ma) + Math.fround(mb * mb))))) - r);
 }
-function rockColEvalOne(posM: readonly number[], pxW: number, pyW: number, ci: number, cj: number, reachZ: number, w: number, uneven: number, pieceH: number, openM: number, wornM: number, tierGrooveM: number, seed: number, tierSeed: number, own: boolean, curBest: number): readonly (number)[] {
-  const hC: number = rockHash2(ci, cj, tierSeed);
-  const oddC: number = ((((cj & 1) | 0) !== 0) ? 0.5 : 0);
-  const cx: number = Math.fround(Math.fround(Math.fround(ci) + oddC) + Math.fround(uneven * Math.fround(rockBit(hC, 0) - 0.5)));
-  const cy: number = Math.fround(Math.fround(Math.fround(cj) + Math.fround(uneven * Math.fround(rockBit(hC, 10) - 0.5))) * ROCK_R3);
-  const pxC: number = Math.fround(cx * w);
-  const pyC: number = Math.fround(cy * w);
-  const qx: number = Math.fround(pxW - pxC);
-  const qy: number = Math.fround(pyW - pyC);
+function rockColEvalOne(posM: readonly number[], pxW: number, pyW: number, ci: number, cj: number, hC: number, reachZ: number, w: number, uneven: number, pieceH: number, openM: number, wornM: number, tierGrooveM: number, seed: number, tierSeed: number, own: boolean, curBest: number): readonly (number)[] {
+  const axis: readonly number[] = rockColAxis(ci, cj, uneven, hC);
+  const qx: number = Math.fround(pxW - Math.fround(axis[0]! * w));
+  const qy: number = Math.fround(pyW - Math.fround(axis[1]! * w));
   const pillarId: number = rockHashU(hC, 1, 7);
   const gLim: number = Math.fround(reachZ + Math.fround(Math.fround(0.8999999761581421 * w) * Math.fround(rockBit(pillarId, 0) - 0.5)));
   const k0: number = Math.trunc(Math.floor(Math.fround(gLim / pieceH)));
   const kTop: number = ((rockColJointZ(k0, pillarId, pieceH) > gLim) ? ((k0 - 1) | 0) : k0);
   const topZ: number = rockColJointZ(kTop, pillarId, pieceH);
-  if ((!own && (Math.max(Math.fround(Math.fround(Math.sqrt(Math.fround(Math.fround(qx * qx) + Math.fround(qy * qy)))) - Math.fround(0.8500000238418579 * w)), Math.fround(Math.fround(posM[2]! - topZ) - Math.fround(0.10000000149011612 * w))) > curBest))) {
+  if ((!own && (Math.fround(Math.fround(posM[2]! - topZ) - Math.fround(0.10000000149011612 * w)) > curBest))) {
     return [curBest, 0, 0, 9, 9, 0, 0];
   }
   const bow: number = Math.fround(0.10000000149011612 * Math.fround(rockBit(pillarId, 20) - 0.3499999940395355));
@@ -203,12 +211,9 @@ function rockColEvalOne(posM: readonly number[], pxW: number, pyW: number, ci: n
       }
       const ni: number = ((ci + da) | 0);
       const nj: number = ((cj + db) | 0);
-      const hN: number = rockHash2(ni, nj, tierSeed);
-      const oddN: number = ((((nj & 1) | 0) !== 0) ? 0.5 : 0);
-      const nxC: number = Math.fround(Math.fround(Math.fround(ni) + oddN) + Math.fround(uneven * Math.fround(rockBit(hN, 0) - 0.5)));
-      const nyC: number = Math.fround(Math.fround(Math.fround(nj) + Math.fround(uneven * Math.fround(rockBit(hN, 10) - 0.5))) * ROCK_R3);
-      const dx: number = Math.fround(Math.fround(nxC - cx) * w);
-      const dy: number = Math.fround(Math.fround(nyC - cy) * w);
+      const to: readonly number[] = ((p0: readonly number[], p1: number) => [Math.fround(p0[0]! * p1), Math.fround(p0[1]! * p1)])(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!)])(rockColAxis(ni, nj, uneven, rockHash2(ni, nj, tierSeed)), axis), w);
+      const dx: number = to[0]!;
+      const dy: number = to[1]!;
       const nd: number = Math.fround(Math.sqrt(Math.fround(Math.fround(dx * dx) + Math.fround(dy * dy))));
       if ((nd < 0.000009999999747378752)) {
         continue;
@@ -267,43 +272,48 @@ function rockColEvalOne(posM: readonly number[], pxW: number, pyW: number, ci: n
   }
   return [curBest, 0, 0, 9, 9, 0, 0];
 }
+function rockFacetTilt(h: number, way: readonly number[], seed: number, stepShare: number): number {
+  const g: number = rockHashU(h, 1, seed);
+  return Math.fround(Math.fround(((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])([rockBit(g, 0), rockBit(g, 10), rockBit(g, 20)], Array<number>(3).fill(0.5)), way) * 2) + Math.fround(stepShare * Math.fround(rockBit(g, 5) - 0.5)));
+}
 function rockFacets3(px: number, py: number, pz: number, scaleM: number, lean: number, seed: number, stepShare: number): number {
-  const qx: number = Math.fround(px / scaleM);
-  const qy: number = Math.fround(py / scaleM);
-  const qz: number = Math.fround(pz / scaleM);
-  const i0: number = Math.trunc(Math.floor(Math.fround(qx - 0.5)));
-  const j0: number = Math.trunc(Math.floor(Math.fround(qy - 0.5)));
-  const k0: number = Math.trunc(Math.floor(Math.fround(qz - 0.5)));
+  const q: readonly number[] = ((p0: readonly number[], p1: number) => [Math.fround(p0[0]! / p1), Math.fround(p0[1]! / p1), Math.fround(p0[2]! / p1)])([px, py, pz], scaleM);
+  const base: readonly number[] = ((p0: readonly number[]) => [Math.floor(p0[0]!), Math.floor(p0[1]!), Math.floor(p0[2]!)])(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(q, Array<number>(3).fill(0.5)));
+  const at: readonly number[] = ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(q, base), Array<number>(3).fill(0.5));
+  const first: number = ((((((at[0]! > 0.5) ? 1 : 0) + ((at[1]! > 0.5) ? 2 : 0)) | 0) + ((at[2]! > 0.5) ? 4 : 0)) | 0);
   let dA: number = 1000000000;
   let dB: number = 1000000000;
   let hA: number = 0;
   let hB: number = 0;
+  let wA: readonly number[] = Array<number>(3).fill(0);
+  let wB: readonly number[] = Array<number>(3).fill(0);
   for (let n: number = 0; (n < 8); n = ((n + 1) | 0)) {
-    const i: number = ((i0 + ((n & 1) | 0)) | 0);
-    const j: number = ((j0 + (((n >> 1 | 0) & 1) | 0)) | 0);
-    const k: number = ((k0 + (n >> 2 | 0)) | 0);
-    const h: number = rockHash3(i, j, k, seed);
-    const u: number = Math.fround(Math.fround(Math.fround(qx - Math.fround(i)) - 0.5) - Math.fround(0.699999988079071 * Math.fround(rockBit(h, 0) - 0.5)));
-    const v: number = Math.fround(Math.fround(Math.fround(qy - Math.fround(j)) - 0.5) - Math.fround(0.699999988079071 * Math.fround(rockBit(h, 10) - 0.5)));
-    const w: number = Math.fround(Math.fround(Math.fround(qz - Math.fround(k)) - 0.5) - Math.fround(0.699999988079071 * Math.fround(rockBit(h, 20) - 0.5)));
-    const d: number = Math.fround(Math.fround(Math.fround(u * u) + Math.fround(v * v)) + Math.fround(w * w));
-    if ((d >= dB)) {
+    const c: number = ((n ^ first) | 0);
+    const cell: readonly number[] = [Math.fround(((c & 1) | 0)), Math.fround((((c >> 1 | 0) & 1) | 0)), Math.fround((c >> 2 | 0))];
+    const gap: readonly number[] = ((p0: readonly number[], p1: readonly number[]) => [Math.max(p0[0]!, p1[0]!), Math.max(p0[1]!, p1[1]!), Math.max(p0[2]!, p1[2]!)])(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(((p0: readonly number[]) => [Math.abs(p0[0]!), Math.abs(p0[1]!), Math.abs(p0[2]!)])(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(at, cell)), Array<number>(3).fill(0.3499999940395355)), Array<number>(3).fill(0));
+    if ((((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(gap, gap) >= dB)) {
       continue;
     }
-    const g: number = rockHashU(h, 1, seed);
-    const tilt: number = Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(rockBit(g, 0) - 0.5) * u) + Math.fround(Math.fround(rockBit(g, 10) - 0.5) * v)) + Math.fround(Math.fround(rockBit(g, 20) - 0.5) * w)) * 2) + Math.fround(stepShare * Math.fround(rockBit(g, 5) - 0.5)));
+    const h: number = rockHash3(((Math.trunc(base[0]!) + ((c & 1) | 0)) | 0), ((Math.trunc(base[1]!) + (((c >> 1 | 0) & 1) | 0)) | 0), ((Math.trunc(base[2]!) + (c >> 2 | 0)) | 0), seed);
+    const way: readonly number[] = ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(at, cell), ((p0: number, p1: readonly number[]) => [Math.fround(p0 * p1[0]!), Math.fround(p0 * p1[1]!), Math.fround(p0 * p1[2]!)])(0.699999988079071, ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])([rockBit(h, 0), rockBit(h, 10), rockBit(h, 20)], Array<number>(3).fill(0.5))));
+    const d: number = ((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(way, way);
     if ((d < dA)) {
       dB = dA;
       hB = hA;
+      wB = wA;
       dA = d;
-      hA = tilt;
-    } else {
+      hA = h;
+      wA = way;
+    } else if ((d < dB)) {
       dB = d;
-      hB = tilt;
+      hB = h;
+      wB = way;
     }
   }
+  const tA: number = rockFacetTilt(hA, wA, seed, stepShare);
+  const tB: number = rockFacetTilt(hB, wB, seed, stepShare);
   const blend: number = rockStep(0, 0.10000000149011612, Math.fround(dB - dA));
-  return Math.fround(Math.fround(scaleM * lean) * Math.fround(Math.fround(0.5 * Math.fround(hA + hB)) + Math.fround(Math.fround(0.5 * blend) * Math.fround(hA - hB))));
+  return Math.fround(Math.fround(scaleM * lean) * Math.fround(Math.fround(0.5 * Math.fround(tA + tB)) + Math.fround(Math.fround(0.5 * blend) * Math.fround(tA - tB))));
 }
 function rockColSurfaceDetail(posM: readonly number[], dIn: number, pixelM: number, seed: number): number {
   let dVal: number = dIn;
@@ -330,24 +340,25 @@ function rockColSurfaceDetail(posM: readonly number[], dIn: number, pixelM: numb
   }
   return dVal;
 }
-function rockColumnsEval(posM: readonly number[], outlineDM: number, outlineGrad: readonly number[], pixelM: number, rec: readonly (number)[]): readonly (number)[] {
+const ROCK_COLUMN_STEP: number = 0.6000000238418579;
+function rockColumnsEval(posM: readonly number[], pixelM: number, rec: readonly (number)[], rockFieldOutline: (p: readonly number[]) => number): readonly (number)[] {
   const seed: number = Math.trunc(Math.min(Math.max(rec[0]!, 0), 4294967295));
   const openM: number = rec[14]!;
   const wornM: number = rec[15]!;
   const w: number = Math.max(rec[18]!, 0.05000000074505806);
   const uneven: number = rec[19]!;
-  const pieceRatio: number = Math.max(rec[20]!, 0.4000000059604645);
+  const pieceH: number = Math.fround(Math.max(rec[20]!, 0.4000000059604645) * w);
   const tierM: number = rec[21]!;
   const farBlend: number = rockStep(0.3199999928474426, 0.6800000071525574, Math.fround(pixelM / w));
   const errBound: number = Math.fround(Math.fround(0.3499999940395355 + Math.fround(0.5 * farBlend)) * w);
+  const oHere: number = rockFieldOutline(posM);
   if ((farBlend >= 1)) {
-    return [outlineDM, Math.max(Math.fround(Math.abs(outlineDM) * 0.699999988079071), 0), errBound, 0, 0, 0.75, 0.5, 9, w, 0, 0, 1];
+    return [oHere, Math.fround(Math.abs(oHere) * 0.3499999940395355), errBound, 0, 0, 0.7799999713897705, 0.5, 9, w, 0, 0, 1];
   }
-  const gz: number = outlineGrad[2]!;
-  const overM: number = ((gz > 0.25) ? Math.fround(Math.fround(outlineDM / Math.max(gz, 0.25)) - Math.fround(1.100000023841858 * w)) : Math.fround(outlineDM - Math.fround(1.100000023841858 * w)));
-  if ((overM > w)) {
-    const dFar: number = Math.fround(0.800000011920929 * overM);
-    return [dFar, Math.fround(dFar * 0.75), errBound, 0, 0, 0.75, 0.5, 9, w, 0, 0, 1];
+  const over: number = Math.fround(oHere - Math.fround(1.100000023841858 * w));
+  if ((over > w)) {
+    const dFar: number = Math.fround(0.800000011920929 * over);
+    return [dFar, Math.fround(dFar * 0.38999998569488525), errBound, 0, 0, 0.7799999713897705, 0.5, 9, w, 0, 0, 1];
   }
   const tierSeed: number = seed;
   let tierBendM: number = 0;
@@ -379,8 +390,9 @@ function rockColumnsEval(posM: readonly number[], outlineDM: number, outlineGrad
     const i0: number = Math.trunc(Math.floor(Math.fround(Math.fround(uGrid - odd) + 0.5)));
     for (let da: number = -1; (da <= 1); da = ((da + 1) | 0)) {
       const ii: number = ((i0 + da) | 0);
-      const dx: number = Math.fround(rockColPx(ii, jj, uneven, tierSeed) - uGrid);
-      const dy: number = Math.fround(rockColPy(ii, jj, uneven, tierSeed) - Math.fround(pyW / w));
+      const axis: readonly number[] = rockColAxis(ii, jj, uneven, rockHash2(ii, jj, tierSeed));
+      const dx: number = Math.fround(axis[0]! - uGrid);
+      const dy: number = Math.fround(axis[1]! - Math.fround(pyW / w));
       const d2: number = Math.fround(Math.fround(dx * dx) + Math.fround(dy * dy));
       if ((d2 < nearSq)) {
         nearSq = d2;
@@ -389,9 +401,7 @@ function rockColumnsEval(posM: readonly number[], outlineDM: number, outlineGrad
       }
     }
   }
-  const pieceH: number = Math.fround(pieceRatio * w);
-  const gzSafe: number = Math.max(gz, 0.14000000059604645);
-  const hHere: number = Math.fround(posM[2]! - Math.fround(outlineDM / gzSafe));
+  const rise: number = Math.fround(1 / Math.max(Math.fround(Math.fround(rockFieldOutline(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(posM, [0, 0, w])) - oHere) / w), 0.14000000059604645));
   let best: number = 8999999488;
   let hitId: number = 0;
   let hitPillar: number = 0;
@@ -403,11 +413,13 @@ function rockColumnsEval(posM: readonly number[], outlineDM: number, outlineGrad
     const nb: number = ((nOrd <= 2) ? 0 : ((((nOrd === 4) || (nOrd === 7)) || (nOrd === 8)) ? 1 : -1));
     const ci: number = ((bi + na) | 0);
     const cj: number = ((bj + nb) | 0);
-    const pxC: number = Math.fround(rockColPx(ci, cj, uneven, tierSeed) * w);
-    const pyC: number = Math.fround(rockColPy(ci, cj, uneven, tierSeed) * w);
-    const dLat: number = Math.fround(Math.fround(outlineGrad[0]! * Math.fround(pxC - pxW)) + Math.fround(outlineGrad[1]! * Math.fround(pyC - pyW)));
-    const reachZ: number = Math.fround(hHere + Math.min(Math.max(Math.fround((-dLat) / gzSafe), Math.fround(-3.5 * w)), Math.fround(3.5 * w)));
-    const r: readonly (number)[] = rockColEvalOne(posM, pxW, pyW, ci, cj, reachZ, w, uneven, pieceH, openM, wornM, tierGrooveM, seed, tierSeed, (nOrd === 0), best);
+    const hC: number = rockHash2(ci, cj, tierSeed);
+    const axisM: readonly number[] = ((p0: readonly number[], p1: number) => [Math.fround(p0[0]! * p1), Math.fround(p0[1]! * p1)])(rockColAxis(ci, cj, uneven, hC), w);
+    if ((Math.fround(((p: readonly number[], q = p) => Math.fround(Math.sqrt(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)))))(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!)])([pxW, pyW], axisM)) - Math.fround(0.8500000238418579 * w)) > best)) {
+      continue;
+    }
+    const reachZ: number = Math.fround(posM[2]! - Math.fround(rise * rockFieldOutline([axisM[0]!, axisM[1]!, posM[2]!])));
+    const r: readonly (number)[] = rockColEvalOne(posM, pxW, pyW, ci, cj, hC, reachZ, w, uneven, pieceH, openM, wornM, tierGrooveM, seed, tierSeed, (nOrd === 0), best);
     if ((r[6]! > 0.5)) {
       best = r[0]!;
       hitId = r[1]!;
@@ -418,10 +430,10 @@ function rockColumnsEval(posM: readonly number[], outlineDM: number, outlineGrad
     }
   }
   const dVal: number = rockColSurfaceDetail(posM, best, pixelM, seed);
-  const dScaled: number = ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(Math.fround(dVal * 0.800000011920929), outlineDM, farBlend);
-  const safeStep: number = Math.max(Math.fround(Math.abs(dScaled) * 0.7200000286102295), 0);
-  return [dScaled, safeStep, errBound, hitId, hitPillar, 0.7799999713897705, 0.5, Math.min(hitSide, hitJoint), hitJoint, 0, hitFace, 1];
+  const dScaled: number = ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(Math.fround(dVal * 0.800000011920929), oHere, farBlend);
+  return [dScaled, Math.fround(Math.abs(dScaled) * ROCK_COLUMN_STEP), errBound, hitId, hitPillar, 0.7799999713897705, 0.5, Math.min(hitSide, hitJoint), hitJoint, 0, hitFace, 1];
 }
+const ROCK_HOP: number = 0.25;
 function rockVecNoise3(px: number, py: number, pz: number, seed: number): readonly number[] {
   const ix: number = Math.trunc(Math.floor(px));
   const iy: number = Math.trunc(Math.floor(py));
@@ -432,6 +444,7 @@ function rockVecNoise3(px: number, py: number, pz: number, seed: number): readon
   const ux: number = Math.fround(Math.fround(fx * fx) * Math.fround(3 - Math.fround(2 * fx)));
   const uy: number = Math.fround(Math.fround(fy * fy) * Math.fround(3 - Math.fround(2 * fy)));
   const uz: number = Math.fround(Math.fround(fz * fz) * Math.fround(3 - Math.fround(2 * fz)));
+  const corner: readonly (number)[] = rockCorners(ix, iy, iz, seed, true);
   let ax: number = 0;
   let ay: number = 0;
   let az: number = 0;
@@ -439,7 +452,7 @@ function rockVecNoise3(px: number, py: number, pz: number, seed: number): readon
     const a: number = ((c & 1) | 0);
     const b: number = (((c >> 1 | 0) & 1) | 0);
     const d: number = (c >> 2 | 0);
-    const h: number = cragHash(((ix + a) | 0), ((iy + b) | 0), ((iz + d) | 0), seed);
+    const h: number = corner[c]!;
     const w: number = Math.fround(Math.fround(((a === 1) ? ux : Math.fround(1 - ux)) * ((b === 1) ? uy : Math.fround(1 - uy))) * ((d === 1) ? uz : Math.fround(1 - uz)));
     ax = Math.fround(ax + Math.fround(Math.fround(((h & 1023) >>> 0)) * w));
     ay = Math.fround(ay + Math.fround(Math.fround((((h >>> 10 >>> 0) & 1023) >>> 0)) * w));
@@ -447,6 +460,19 @@ function rockVecNoise3(px: number, py: number, pz: number, seed: number): readon
   }
   const inv: number = Math.fround(2 / 1023);
   return [Math.fround(Math.fround(ax * inv) - 1), Math.fround(Math.fround(ay * inv) - 1), Math.fround(Math.fround(az * inv) - 1)];
+}
+const ROCK_FIRST_WAVE: number = 0.1599999964237213;
+const ROCK_CHIPS: number = 4;
+function cragCellStep(n: number, at: number): number {
+  const near: number = ((at > 0.5) ? 1 : -1);
+  return ((n === 0) ? 0 : ((n === 1) ? near : ((0 - near) | 0)));
+}
+function cragCellGap(step: number, at: number): number {
+  const gap: number = Math.max(Math.max(Math.fround(Math.fround(Math.fround(step) + 0.05000000074505806) - at), Math.fround(Math.fround(at - Math.fround(step)) - 0.949999988079071)), 0);
+  return Math.fround(gap * gap);
+}
+function cragCellMiddle(h: number): readonly number[] {
+  return ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(((p0: readonly number[], p1: number) => [Math.fround(p0[0]! * p1), Math.fround(p0[1]! * p1), Math.fround(p0[2]! * p1)])([Math.fround(((h & 1023) >>> 0)), Math.fround((((h >>> 10 >>> 0) & 1023) >>> 0)), Math.fround((((h >>> 20 >>> 0) & 1023) >>> 0))], Math.fround(0.8999999761581421 / 1023)), Array<number>(3).fill(0.05000000074505806));
 }
 function rockMul(a: number, b: number): number {
   return (Math.imul(a, b) >>> 0);
@@ -457,23 +483,36 @@ function cragBit(h: number, k: number): number {
   const w2: number = rockMul(((w1 ^ (w1 >>> 16 >>> 0)) >>> 0), 73244475);
   return Math.fround(Math.fround((((w2 ^ (w2 >>> 16 >>> 0)) >>> 0) >>> 8 >>> 0)) * Math.fround(1 / 16777216));
 }
-function cragChipVec(px: number, py: number, pz: number, seed: number): readonly number[] {
-  const ix: number = Math.trunc(Math.floor(px));
-  const iy: number = Math.trunc(Math.floor(py));
-  const iz: number = Math.trunc(Math.floor(pz));
+function cragChipVec(px: number, py: number, pz: number, seed: number): readonly (number)[] {
+  const base: readonly number[] = ((p0: readonly number[]) => [Math.floor(p0[0]!), Math.floor(p0[1]!), Math.floor(p0[2]!)])([px, py, pz]);
+  const ix: number = Math.trunc(base[0]!);
+  const iy: number = Math.trunc(base[1]!);
+  const iz: number = Math.trunc(base[2]!);
+  const at: readonly number[] = ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])([px, py, pz], base);
   let dA: number = 9;
   let dB: number = 9;
   let hA: number = 0;
   let hB: number = 0;
-  const inv: number = Math.fround(0.8999999761581421 / 1023);
-  for (let dz: number = -1; (dz <= 1); dz = ((dz + 1) | 0)) {
-    for (let dy: number = -1; (dy <= 1); dy = ((dy + 1) | 0)) {
-      for (let dx: number = -1; (dx <= 1); dx = ((dx + 1) | 0)) {
+  for (let c: number = 0; (c < 3); c = ((c + 1) | 0)) {
+    const dz: number = cragCellStep(c, at[2]!);
+    const gapZ: number = cragCellGap(dz, at[2]!);
+    if ((gapZ >= dB)) {
+      continue;
+    }
+    for (let b: number = 0; (b < 3); b = ((b + 1) | 0)) {
+      const dy: number = cragCellStep(b, at[1]!);
+      const gapY: number = Math.fround(gapZ + cragCellGap(dy, at[1]!));
+      if ((gapY >= dB)) {
+        continue;
+      }
+      for (let a: number = 0; (a < 3); a = ((a + 1) | 0)) {
+        const dx: number = cragCellStep(a, at[0]!);
+        if ((Math.fround(gapY + cragCellGap(dx, at[0]!)) >= dB)) {
+          continue;
+        }
         const h: number = cragHash(((ix + dx) | 0), ((iy + dy) | 0), ((iz + dz) | 0), seed);
-        const rx: number = Math.fround(Math.fround(Math.fround(Math.fround(((ix + dx) | 0)) + 0.05000000074505806) + Math.fround(inv * Math.fround(((h & 1023) >>> 0)))) - px);
-        const ry: number = Math.fround(Math.fround(Math.fround(Math.fround(((iy + dy) | 0)) + 0.05000000074505806) + Math.fround(inv * Math.fround((((h >>> 10 >>> 0) & 1023) >>> 0)))) - py);
-        const rz: number = Math.fround(Math.fround(Math.fround(Math.fround(((iz + dz) | 0)) + 0.05000000074505806) + Math.fround(inv * Math.fround((((h >>> 20 >>> 0) & 1023) >>> 0)))) - pz);
-        const d2: number = Math.fround(Math.fround(Math.fround(rx * rx) + Math.fround(ry * ry)) + Math.fround(rz * rz));
+        const to: readonly number[] = ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(cragCellMiddle(h), [Math.fround(dx), Math.fround(dy), Math.fround(dz)]), at);
+        const d2: number = ((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(to, to);
         if ((d2 < dA)) {
           dB = dA;
           hB = hA;
@@ -493,7 +532,9 @@ function cragChipVec(px: number, py: number, pz: number, seed: number): readonly
   const sa: readonly number[] = ((p0: readonly number[], p1: number) => [Math.fround(p0[0]! * p1), Math.fround(p0[1]! * p1), Math.fround(p0[2]! * p1)])(va, Math.fround(0.11999999731779099 + Math.fround(Math.fround(Math.fround(0.8799999952316284 * ba) * ba) * ba)));
   const sb: readonly number[] = ((p0: readonly number[], p1: number) => [Math.fround(p0[0]! * p1), Math.fround(p0[1]! * p1), Math.fround(p0[2]! * p1)])(vb, Math.fround(0.11999999731779099 + Math.fround(Math.fround(Math.fround(0.8799999952316284 * bb) * bb) * bb)));
   const k: number = rockStep(0, 0.14000000059604645, Math.fround(Math.fround(Math.sqrt(dB)) - Math.fround(Math.sqrt(dA))));
-  return ((p0: readonly number[], p1: readonly number[], p2: number) => [((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(p0[0]!, p1[0]!, p2), ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(p0[1]!, p1[1]!, p2), ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(p0[2]!, p1[2]!, p2)])(((p0: number, p1: readonly number[]) => [Math.fround(p0 * p1[0]!), Math.fround(p0 * p1[1]!), Math.fround(p0 * p1[2]!)])(0.5, ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(sa, sb)), sa, k);
+  const apart: number = Math.fround(Math.fround(Math.sqrt(dB)) - Math.fround(Math.sqrt(dA)));
+  const shift: readonly number[] = ((p0: readonly number[], p1: readonly number[], p2: number) => [((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(p0[0]!, p1[0]!, p2), ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(p0[1]!, p1[1]!, p2), ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(p0[2]!, p1[2]!, p2)])(((p0: number, p1: readonly number[]) => [Math.fround(p0 * p1[0]!), Math.fround(p0 * p1[1]!), Math.fround(p0 * p1[2]!)])(0.5, ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(sa, sb)), sa, k);
+  return [shift[0]!, shift[1]!, shift[2]!, Math.max(Math.fround(0.5 * Math.fround(apart - 0.14000000059604645)), 0), ((p: readonly number[], q = p) => Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!)))))(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(sa, sb))];
 }
 function rockBedGone(k: number, massiveShare: number, seed: number): boolean {
   return ((massiveShare > 0) && (rockBit(rockHash2(k, 21, seed), 0) < massiveShare));
@@ -518,6 +559,22 @@ function rockBedTop(k0: number, massiveShare: number, seed: number): number {
   }
   return k;
 }
+const ROCK_JOLT: number = 0.699999988079071;
+const ROCK_FACE: number = 0.800000011920929;
+function rockJointReach(offM: number, slope: number, s: readonly number[]): number {
+  const way: number = Math.fround(ROCK_FACE * offM);
+  return Math.max(Math.min(Math.fround(way / slope), s[0]!), Math.max(Math.fround(Math.fround(way - s[1]!) / slope), Math.fround(way / Math.fround(slope + s[2]!))));
+}
+function rockJointWay(backM: number, frontM: number, slope: number, s: readonly number[]): number {
+  if ((slope > 1.5)) {
+    return rockJointReach(Math.min(backM, frontM), 1, s);
+  }
+  const steep: number = Math.max(Math.abs(slope), 0.019999999552965164);
+  const ahead: number = rockJointReach(((slope > 0) ? frontM : backM), steep, s);
+  const behindM: number = Math.fround(ROCK_FACE * ((slope > 0) ? backM : frontM));
+  const behind: number = ((behindM < s[1]!) ? Math.max(s[0]!, Math.fround(behindM / Math.max(Math.fround(s[2]! - steep), 0.0010000000474974513))) : 1000000000);
+  return Math.min(ahead, behind);
+}
 function cragRowEdge(k: number, jit: number, seed: number): number {
   return Math.fround(Math.fround(k) + Math.fround(jit * Math.fround(cragBit(cragHash(k, 13, 0, seed), 1) - 0.5)));
 }
@@ -541,62 +598,89 @@ function cragLuck(h: number, k: number): number {
   const x: number = Math.fround(Math.fround(cragBit(h, k) * 2) - 1);
   return Math.fround(x * Math.fround(0.3499999940395355 + Math.fround(Math.fround(0.6499999761581421 * x) * x)));
 }
-function cragPoly(px: number, py: number, pz: number, seed: number): readonly (number)[] {
-  const ix: number = Math.trunc(Math.floor(px));
-  const iy: number = Math.trunc(Math.floor(py));
-  const iz: number = Math.trunc(Math.floor(pz));
+function cragPoly(px: number, py: number, pz: number, way: readonly number[], seed: number): readonly (number)[] {
+  const base: readonly number[] = ((p0: readonly number[]) => [Math.floor(p0[0]!), Math.floor(p0[1]!), Math.floor(p0[2]!)])([px, py, pz]);
+  const ix: number = Math.trunc(base[0]!);
+  const iy: number = Math.trunc(base[1]!);
+  const iz: number = Math.trunc(base[2]!);
+  const at: readonly number[] = ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])([px, py, pz], base);
   let bestD2: number = 9;
-  let mx: number = px;
-  let my: number = py;
-  let mz: number = pz;
+  let middle: readonly number[] = at;
   let bestH: number = 0;
-  const inv: number = Math.fround(0.8999999761581421 / 1023);
-  for (let dz: number = -1; (dz <= 1); dz = ((dz + 1) | 0)) {
-    for (let dy: number = -1; (dy <= 1); dy = ((dy + 1) | 0)) {
-      for (let dx: number = -1; (dx <= 1); dx = ((dx + 1) | 0)) {
+  for (let c: number = 0; (c < 3); c = ((c + 1) | 0)) {
+    const dz: number = cragCellStep(c, at[2]!);
+    const gapZ: number = cragCellGap(dz, at[2]!);
+    if ((gapZ >= bestD2)) {
+      continue;
+    }
+    for (let b: number = 0; (b < 3); b = ((b + 1) | 0)) {
+      const dy: number = cragCellStep(b, at[1]!);
+      const gapY: number = Math.fround(gapZ + cragCellGap(dy, at[1]!));
+      if ((gapY >= bestD2)) {
+        continue;
+      }
+      for (let a: number = 0; (a < 3); a = ((a + 1) | 0)) {
+        const dx: number = cragCellStep(a, at[0]!);
+        if ((Math.fround(gapY + cragCellGap(dx, at[0]!)) >= bestD2)) {
+          continue;
+        }
         const h: number = cragHash(((ix + dx) | 0), ((iy + dy) | 0), ((iz + dz) | 0), seed);
-        const cx: number = Math.fround(Math.fround(Math.fround(((ix + dx) | 0)) + 0.05000000074505806) + Math.fround(inv * Math.fround(((h & 1023) >>> 0))));
-        const cy: number = Math.fround(Math.fround(Math.fround(((iy + dy) | 0)) + 0.05000000074505806) + Math.fround(inv * Math.fround((((h >>> 10 >>> 0) & 1023) >>> 0))));
-        const cz: number = Math.fround(Math.fround(Math.fround(((iz + dz) | 0)) + 0.05000000074505806) + Math.fround(inv * Math.fround((((h >>> 20 >>> 0) & 1023) >>> 0))));
-        const rx: number = Math.fround(cx - px);
-        const ry: number = Math.fround(cy - py);
-        const rz: number = Math.fround(cz - pz);
-        const d2: number = Math.fround(Math.fround(Math.fround(rx * rx) + Math.fround(ry * ry)) + Math.fround(rz * rz));
+        const to: readonly number[] = ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(cragCellMiddle(h), [Math.fround(dx), Math.fround(dy), Math.fround(dz)]);
+        const d2: number = ((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(to, at), ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(to, at));
         if ((d2 < bestD2)) {
           bestD2 = d2;
-          mx = cx;
-          my = cy;
-          mz = cz;
+          middle = to;
           bestH = h;
         }
       }
     }
   }
+  const ownD: number = Math.fround(Math.sqrt(bestD2));
   let edgeD: number = 9;
-  for (let dz: number = -1; (dz <= 1); dz = ((dz + 1) | 0)) {
-    for (let dy: number = -1; (dy <= 1); dy = ((dy + 1) | 0)) {
-      for (let dx: number = -1; (dx <= 1); dx = ((dx + 1) | 0)) {
-        const h: number = cragHash(((ix + dx) | 0), ((iy + dy) | 0), ((iz + dz) | 0), seed);
-        const qx: number = Math.fround(Math.fround(Math.fround(((ix + dx) | 0)) + 0.05000000074505806) + Math.fround(inv * Math.fround(((h & 1023) >>> 0))));
-        const qy: number = Math.fround(Math.fround(Math.fround(((iy + dy) | 0)) + 0.05000000074505806) + Math.fround(inv * Math.fround((((h >>> 10 >>> 0) & 1023) >>> 0))));
-        const qz: number = Math.fround(Math.fround(Math.fround(((iz + dz) | 0)) + 0.05000000074505806) + Math.fround(inv * Math.fround((((h >>> 20 >>> 0) & 1023) >>> 0))));
-        const gx: number = Math.fround(qx - mx);
-        const gy: number = Math.fround(qy - my);
-        const gz: number = Math.fround(qz - mz);
-        const gl2: number = Math.fround(Math.fround(Math.fround(gx * gx) + Math.fround(gy * gy)) + Math.fround(gz * gz));
+  let ahead: number = 9;
+  let mostD2: number = 1000000000;
+  const asked: boolean = ((p0: readonly number[], p1: readonly number[]) => [(p0[0]! !== p1[0]!), (p0[1]! !== p1[1]!), (p0[2]! !== p1[2]!)])(way, Array<number>(3).fill(0)).some(Boolean);
+  for (let c: number = 0; (c < 3); c = ((c + 1) | 0)) {
+    const dz: number = cragCellStep(c, at[2]!);
+    const gapZ: number = cragCellGap(dz, at[2]!);
+    if ((gapZ >= mostD2)) {
+      continue;
+    }
+    for (let b: number = 0; (b < 3); b = ((b + 1) | 0)) {
+      const dy: number = cragCellStep(b, at[1]!);
+      const gapY: number = Math.fround(gapZ + cragCellGap(dy, at[1]!));
+      if ((gapY >= mostD2)) {
+        continue;
+      }
+      for (let a: number = 0; (a < 3); a = ((a + 1) | 0)) {
+        const dx: number = cragCellStep(a, at[0]!);
+        if ((Math.fround(gapY + cragCellGap(dx, at[0]!)) >= mostD2)) {
+          continue;
+        }
+        const to: readonly number[] = ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(cragCellMiddle(cragHash(((ix + dx) | 0), ((iy + dy) | 0), ((iz + dz) | 0), seed)), [Math.fround(dx), Math.fround(dy), Math.fround(dz)]);
+        const g: readonly number[] = ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(to, middle);
+        const gl2: number = ((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(g, g);
         if ((gl2 < 9.999999717180685e-10)) {
           continue;
         }
-        const hx: number = Math.fround(Math.fround(0.5 * Math.fround(qx + mx)) - px);
-        const hy: number = Math.fround(Math.fround(0.5 * Math.fround(qy + my)) - py);
-        const hz: number = Math.fround(Math.fround(0.5 * Math.fround(qz + mz)) - pz);
-        edgeD = Math.min(edgeD, Math.fround(Math.fround(Math.fround(Math.fround(hx * gx) + Math.fround(hy * gy)) + Math.fround(hz * gz)) / Math.fround(Math.sqrt(gl2))));
+        const off: number = ((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! - p1[0]!), Math.fround(p0[1]! - p1[1]!), Math.fround(p0[2]! - p1[2]!)])(((p0: number, p1: readonly number[]) => [Math.fround(p0 * p1[0]!), Math.fround(p0 * p1[1]!), Math.fround(p0 * p1[2]!)])(0.5, ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(to, middle)), at), g);
+        edgeD = Math.min(edgeD, Math.fround(off / Math.fround(Math.sqrt(gl2))));
+        let far: number = Math.max(edgeD, 0);
+        if (asked) {
+          const rate: number = ((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(way, g);
+          if ((rate > 9.999999974752427e-7)) {
+            ahead = Math.min(ahead, Math.fround(Math.max(off, 0) / rate));
+          }
+          far = Math.max(far, Math.fround(ahead * ((p: readonly number[], q = p) => Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!)))))(way)));
+        }
+        mostD2 = Math.fround(Math.fround(ownD + Math.fround(2 * far)) * Math.fround(ownD + Math.fround(2 * far)));
       }
     }
   }
-  return [mx, my, mz, Math.max(edgeD, 0), Math.fround(((bestH & 16777215) >>> 0))];
+  const m: readonly number[] = ((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(base, middle);
+  return [m[0]!, m[1]!, m[2]!, Math.max(edgeD, 0), Math.fround(((bestH & 16777215) >>> 0)), ahead];
 }
-function rockCragEval(posM: readonly number[], outlineDM: number, outlineGrad: readonly number[], pixelM: number, rec: readonly (number)[]): readonly (number)[] {
+function rockCragEval(posM: readonly number[], pixelM: number, rec: readonly (number)[], rockFieldOutline: (p: readonly number[]) => number, rockRayWay: () => readonly number[]): readonly (number)[] {
   const px0: number = posM[0]!;
   const py0: number = posM[1]!;
   const pz0: number = posM[2]!;
@@ -624,11 +708,12 @@ function rockCragEval(posM: readonly number[], outlineDM: number, outlineGrad: r
   const shapeC: number = Math.min(Math.max(Math.fround(bedM / Math.max(0.800000011920929, Math.fround(Math.sqrt(Math.fround(shapeA * shapeB))))), 0.23999999463558197), 1.899999976158142);
   const shapeLen: number = Math.max(Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(shapeA * shapeA) + Math.fround(shapeB * shapeB)) + Math.fround(shapeC * shapeC)))), 1);
   const wideWear: number = Math.min(Math.max(Math.fround(0.05999999865889549 + Math.fround(Math.fround(0.10000000149011612 * wearRatio) / 0.07999999821186066)), 0.05000000074505806), 0.1599999964237213);
+  const shapeBound: number = Math.fround(0.6200000047683716 * Math.max(Math.fround(shapeLen * 1.2999999523162842), 1.4500000476837158));
+  const openFlag: number = ((openShare > 0) ? 1 : 0);
   let curL: number = bigM;
   let restPre: number = 1;
   let bTotal: number = 0;
-  const shapeBound: number = Math.fround(0.6200000047683716 * Math.max(Math.fround(shapeLen * 1.2999999523162842), 1.4500000476837158));
-  const openFlag: number = ((openShare > 0) ? 1 : 0);
+  let unresolved: number = 0;
   for (let li: number = 0; (li < 14); li = ((li + 1) | 0)) {
     if ((curL <= 0.0020000000949949026)) {
       break;
@@ -638,250 +723,295 @@ function rockCragEval(posM: readonly number[], outlineDM: number, outlineGrad: r
     restPre = Math.fround(restPre - kp);
     const lk: number = Math.fround(Math.fround(luckBase * curL) * ((curL < 10) ? Math.fround(Math.pow(qR, calm)) : Math.fround(Math.pow(Math.fround(curL / 10), -0.25))));
     const wr: number = Math.fround(Math.fround(Math.fround(wearRatio * curL) * Math.fround(Math.pow(qR, Math.fround(0.5 * calm)))) * ((curL > 10) ? Math.fround(10 / curL) : 1));
+    unresolved = Math.fround(unresolved + ((curL <= pixelM) ? Math.fround(0.3499999940395355 * lk) : 0));
     bTotal = Math.fround(bTotal + Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(kp * curL) * shapeBound) + Math.fround(lk * ((curL > 20) ? 1 : 2))) + wr) + Math.fround(Math.fround(0.10000000149011612 * curL) * openFlag)));
     curL = Math.fround(curL * 0.4399999976158142);
   }
   const reachM: number = Math.fround(Math.fround(bTotal + Math.fround(eaten * 2)) + Math.fround(Math.fround(chipShare * 4.199999809265137) * 3));
+  const outlineDM: number = rockFieldOutline(posM);
   const m0: number = (-outlineDM);
   if ((Math.abs(m0) > reachM)) {
-    const dOut: number = Math.fround(outlineDM - ((outlineDM > 0) ? reachM : (-reachM)));
-    return [outlineDM, Math.max(Math.fround(Math.abs(dOut) * 0.550000011920929), 0), Math.fround(0.11999999731779099 * bigM), 0, 0, 0.5, 0.5, 9, bedM, 0, 0, 0];
+    const safeFar: number = Math.max(Math.fround(Math.fround(0.3799999952316284 * Math.fround(Math.abs(m0) - reachM)) + 0.3499999940395355), Math.fround(0.550000011920929 * Math.fround(Math.abs(m0) - reachM)));
+    return [outlineDM, safeFar, Math.fround(0.11999999731779099 * bigM), 0, 0, 0.5, 0.5, 9, bedM, 0, 0, 0];
   }
+  const hopM: number = Math.fround(ROCK_HOP * pixelM);
+  const way: readonly number[] = rockRayWay();
+  const marched: boolean = ((p0: readonly number[], p1: readonly number[]) => [(p0[0]! !== p1[0]!), (p0[1]! !== p1[1]!), (p0[2]! !== p1[2]!)])(way, Array<number>(3).fill(0)).some(Boolean);
   const broken: number = Math.min(2, Math.fround(Math.exp(Math.fround(Math.fround(Math.fround(1.899999976158142 * rockVecNoise3(Math.fround(px0 / 120), Math.fround(py0 / 120), Math.fround(pz0 / 120), ((seed + 77) >>> 0))[0]!) + rockVecNoise3(Math.fround(px0 / 37), Math.fround(py0 / 37), Math.fround(pz0 / 37), ((seed + 78) >>> 0))[0]!) - 0.15000000596046448))));
+  const flatC: number = Math.min(Math.max(shapeC, 0.3499999940395355), 1);
+  const chipAmp: number = Math.fround(chipShare * Math.fround(0.44999998807907104 + Math.fround(0.550000011920929 * broken)));
+  const chipNear: number = rockStep(Math.fround(reachM * 0.7200000286102295), Math.fround(0.2199999988079071 * reachM), Math.abs(m0));
+  let movedM: number = Math.fround(Math.fround(Math.fround(Math.fround(2 * chipAmp) * chipNear) * 4.199999809265137) / Math.fround(1 - 0.4699999988079071));
+  for (let wl: number = Math.fround(34 * ROCK_FIRST_WAVE); (wl > 0.30000001192092896); wl = Math.fround(wl * 0.4000000059604645)) {
+    movedM = Math.fround(movedM + Math.fround(wavy * Math.fround(Math.pow(wl, 0.8500000238418579))));
+  }
   let qx: number = px0;
   let qy: number = py0;
   let qz: number = pz0;
   let wl: number = 34;
-  for (let wi: number = 0; (wi < 6); wi = ((wi + 1) | 0)) {
-    const kw: number = rockStep(1.600000023841858, 4, Math.fround(wl / Math.max(pixelM, 0.00009999999747378752)));
-    if ((kw <= 0)) {
-      break;
-    }
-    const vn: readonly number[] = rockVecNoise3(Math.fround(px0 / wl), Math.fround(py0 / wl), Math.fround(pz0 / wl), (((((Math.imul(seed, 17) >>> 0) + 900) >>> 0) + (wi >>> 0)) >>> 0));
-    const wSc: number = Math.fround(Math.fround(wavy * Math.fround(Math.pow(wl, 0.8500000238418579))) * kw);
-    qx = Math.fround(qx + Math.fround(vn[0]! * wSc));
-    qy = Math.fround(qy + Math.fround(vn[1]! * wSc));
-    qz = Math.fround(qz + Math.fround(vn[2]! * wSc));
-    wl = Math.fround(wl * 0.4000000059604645);
-  }
-  const flatC: number = Math.min(Math.max(shapeC, 0.3499999940395355), 1);
-  const chipAmp: number = Math.fround(chipShare * Math.fround(0.44999998807907104 + Math.fround(0.550000011920929 * broken)));
-  const chipNear: number = rockStep(Math.fround(reachM * 0.75), Math.fround(0.25 * reachM), Math.abs(m0));
-  if ((chipNear > 0)) {
-    let cl: number = 4.199999809265137;
-    for (let ci: number = 0; (ci < 5); ci = ((ci + 1) | 0)) {
-      if (((cl < Math.fround(2 * pixelM)) || (cl < 0.02500000037252903))) {
+  for (let passN: number = 0; (passN < 2); passN = ((passN + 1) | 0)) {
+    const whole: boolean = (passN === 1);
+    for (let wi: number = (whole ? 2 : 0); (wi < (whole ? 6 : 2)); wi = ((wi + 1) | 0)) {
+      const kw: number = rockStep(1.600000023841858, 4, Math.fround(wl / Math.max(pixelM, 0.00009999999747378752)));
+      if ((kw <= 0)) {
         break;
       }
-      const kc: number = Math.fround(rockStep(2, 4, Math.fround(cl / Math.max(pixelM, 0.00009999999747378752))) * chipNear);
-      const cv: readonly number[] = cragChipVec(Math.fround(px0 / cl), Math.fround(py0 / cl), Math.fround(pz0 / Math.fround(cl * flatC)), ((((seed + 610) >>> 0) + Math.trunc(Math.min(Math.max(Math.fround(cl * 1000), 0), 4294967295))) >>> 0));
-      const cSc: number = Math.fround(Math.fround(chipAmp * cl) * kc);
-      qx = Math.fround(qx + Math.fround(cv[0]! * cSc));
-      qy = Math.fround(qy + Math.fround(cv[1]! * cSc));
-      qz = Math.fround(qz + Math.fround(cv[2]! * cSc));
-      cl = Math.fround(cl * 0.4699999988079071);
+      const vn: readonly number[] = rockVecNoise3(Math.fround(px0 / wl), Math.fround(py0 / wl), Math.fround(pz0 / wl), (((((Math.imul(seed, 17) >>> 0) + 900) >>> 0) + (wi >>> 0)) >>> 0));
+      const wSc: number = Math.fround(Math.fround(wavy * Math.fround(Math.pow(wl, 0.8500000238418579))) * kw);
+      qx = Math.fround(qx + Math.fround(vn[0]! * wSc));
+      qy = Math.fround(qy + Math.fround(vn[1]! * wSc));
+      qz = Math.fround(qz + Math.fround(vn[2]! * wSc));
+      wl = Math.fround(wl * 0.4000000059604645);
     }
-  }
-  const upStrat: number = rockStratHeightM([qx, qy, qz], dip, dipWay, foldAmp, foldWave, seed);
-  const kBed: number = rockBedBottom(rockStretch(Math.fround(upStrat / bedM), ((seed + 2) >>> 0), 0.8199999928474426), massive, seed);
-  const kBedNext: number = rockBedTop(kBed, massive, seed);
-  const bLo: number = Math.fround(rockLine(kBed, ((seed + 2) >>> 0), 0.8199999928474426) * bedM);
-  const bHi: number = Math.fround(rockLine(kBedNext, ((seed + 2) >>> 0), 0.8199999928474426) * bedM);
-  const bThick: number = Math.max(Math.fround(bHi - bLo), 0.07999999821186066);
-  const bId: number = cragHash(kBed, 7, 1, seed);
-  const bHard: number = Math.min(Math.max(Math.fround(0.20000000298023224 + Math.fround(0.75 * cragBit(bId, 1))), 0.05000000074505806), 0.9800000190734863);
-  const bUp: number = Math.min(Math.max(Math.fround(Math.fround(upStrat - bLo) / bThick), 0), 1);
-  const eBed: number = Math.min(Math.fround(upStrat - bLo), Math.fround(bHi - upStrat));
-  const stepB: number = Math.fround(Math.pow(Math.min(Math.fround(broken * 0.75), 1), Math.fround(1 + Math.fround(1.5 * Math.max(calm, 0)))));
-  const nbLen: number = Math.fround(Math.sqrt(Math.fround(Math.fround(dip * dip) + 1)));
-  const nbx: number = Math.fround(Math.fround(dip * Math.fround(Math.cos(dipWay))) / nbLen);
-  const nby: number = Math.fround(Math.fround(dip * Math.fround(Math.sin(dipWay))) / nbLen);
-  const nbz: number = Math.fround(1 / nbLen);
-  let vSum: number = 0;
-  let rest: number = 1;
-  let safeFace: number = 1000000000;
-  let minEdge: number = 9;
-  let hitBlk: number = bId;
-  let unresolved: number = 0;
-  let beforeB: number = bTotal;
-  if ((eaten > 0)) {
-    const kb: number = rockStep(1.2000000476837158, 3, Math.fround(bThick / Math.max(pixelM, 0.00009999999747378752)));
-    const kAdj: number = ((Math.fround(upStrat - bLo) < Math.fround(bHi - upStrat)) ? rockBedBottom(((kBed - 1) | 0), massive, seed) : kBedNext);
-    const adjHard: number = Math.min(Math.max(Math.fround(0.20000000298023224 + Math.fround(0.75 * cragBit(cragHash(kAdj, 7, 1, seed), 1))), 0.05000000074505806), 0.9800000190734863);
-    const bedH: number = ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(Math.fround(0.5 * Math.fround(bHard + adjHard)), bHard, rockStep(0, Math.max(Math.fround(1.2000000476837158 * pixelM), 0.019999999552965164), eBed));
-    vSum = Math.fround(vSum - Math.fround(Math.fround(Math.fround(eaten * Math.min(bThick, 3)) * Math.fround(0.550000011920929 - bedH)) * kb));
-    vSum = Math.fround(vSum - Math.fround(Math.fround(Math.fround(Math.fround(0.10000000149011612 * eaten) * Math.min(bThick, 1)) * kb) * Math.max(0, Math.fround(1 - Math.fround(eBed / Math.fround(0.05999999865889549 + Math.fround(0.10000000149011612 * bThick)))))));
-    minEdge = Math.min(minEdge, eBed);
-  }
-  let lCur: number = bigM;
-  let restLv: number = 1;
-  let bRem: number = bTotal;
-  for (let lv: number = 0; (lv < 14); lv = ((lv + 1) | 0)) {
-    if ((lCur <= 0.0020000000949949026)) {
-      break;
-    }
-    const qR: number = Math.fround(Math.min(lCur, 10) / 10);
-    const kpLv: number = Math.fround(Math.fround(restLv * keepBase) * Math.fround(Math.pow(qR, Math.fround(Math.max(calm, 0) * 1.5))));
-    restLv = Math.fround(restLv - kpLv);
-    const lkLv: number = Math.fround(Math.fround(luckBase * lCur) * ((lCur < 10) ? Math.fround(Math.pow(qR, calm)) : Math.fround(Math.pow(Math.fround(lCur / 10), -0.25))));
-    const wrLv: number = Math.fround(Math.fround(Math.fround(wearRatio * lCur) * Math.fround(Math.pow(qR, Math.fround(0.5 * calm)))) * ((lCur > 10) ? Math.fround(10 / lCur) : 1));
-    const lvTerm: number = Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(kpLv * lCur) * shapeBound) + Math.fround(lkLv * ((lCur > 20) ? 1 : 2))) + wrLv) + Math.fround(Math.fround(0.10000000149011612 * lCur) * openFlag));
-    bRem = Math.max(0, Math.fround(bRem - lvTerm));
-    const kv: number = rockStep(1, 2.200000047683716, Math.fround(lCur / Math.max(pixelM, 0.00009999999747378752)));
-    if ((kv <= 0)) {
-      unresolved = Math.fround(unresolved + Math.fround(0.3499999940395355 * lkLv));
-      lCur = Math.fround(lCur * 0.4399999976158142);
-      continue;
-    }
-    const lvSeed: number = (((((Math.imul(seed, 31) >>> 0) + 100) >>> 0) + (lv >>> 0)) >>> 0);
-    const turnAmp: number = Math.fround(Math.fround(Math.fround(1 - order) * 1.2000000476837158) + 0.10000000149011612);
-    const hLv: number = cragHash(lv, 5, 1, ((seed + 19) >>> 0));
-    const turn: number = Math.fround(Math.fround(Math.fround(cragBit(hLv, 1) - 0.5) * 2) * turnAmp);
-    const a0Ang: number = Math.fround(strike0 + turn);
-    const a1Ang: number = Math.fround(Math.fround(strike1 + turn) + Math.fround(Math.fround(cragBit(hLv, 2) - 0.5) * 0.25));
-    const tcx: number = Math.fround(nbx + Math.fround(Math.fround(0.5 * Math.fround(cragBit(hLv, 3) - 0.5)) * turnAmp));
-    const tcy: number = Math.fround(nby + Math.fround(Math.fround(0.5 * Math.fround(cragBit(hLv, 4) - 0.5)) * turnAmp));
-    const tcz: number = nbz;
-    const icl: number = Math.fround(1 / Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(tcx * tcx) + Math.fround(tcy * tcy)) + Math.fround(tcz * tcz)))));
-    const gcx: number = Math.fround(tcx * icl);
-    const gcy: number = Math.fround(tcy * icl);
-    const gcz: number = Math.fround(tcz * icl);
-    const vax: number = (-Math.fround(Math.sin(a0Ang)));
-    const vay: number = Math.fround(Math.cos(a0Ang));
-    const vaz: number = Math.fround(Math.fround(cragBit(hLv, 5) - 0.5) * 0.3499999940395355);
-    const daC: number = Math.fround(Math.fround(Math.fround(Math.fround(vax * gcx) + Math.fround(vay * gcy)) + Math.fround(vaz * gcz)) * 0.8500000238418579);
-    const tax: number = Math.fround(vax - Math.fround(gcx * daC));
-    const tay: number = Math.fround(vay - Math.fround(gcy * daC));
-    const taz: number = Math.fround(vaz - Math.fround(gcz * daC));
-    const ial: number = Math.fround(1 / Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(tax * tax) + Math.fround(tay * tay)) + Math.fround(taz * taz)))));
-    const gax: number = Math.fround(tax * ial);
-    const gay: number = Math.fround(tay * ial);
-    const gaz: number = Math.fround(taz * ial);
-    const vbx: number = (-Math.fround(Math.sin(a1Ang)));
-    const vby: number = Math.fround(Math.cos(a1Ang));
-    const vbz: number = Math.fround(Math.fround(cragBit(hLv, 6) - 0.5) * 0.3499999940395355);
-    const dbC: number = Math.fround(Math.fround(Math.fround(Math.fround(vbx * gcx) + Math.fround(vby * gcy)) + Math.fround(vbz * gcz)) * 0.8500000238418579);
-    const tbx: number = Math.fround(vbx - Math.fround(gcx * dbC));
-    const tby: number = Math.fround(vby - Math.fround(gcy * dbC));
-    const tbz: number = Math.fround(vbz - Math.fround(gcz * dbC));
-    const ibl: number = Math.fround(1 / Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(tbx * tbx) + Math.fround(tby * tby)) + Math.fround(tbz * tbz)))));
-    const gbx: number = Math.fround(tbx * ibl);
-    const gby: number = Math.fround(tby * ibl);
-    const gbz: number = Math.fround(tbz * ibl);
-    const pick: number = Math.fround(Math.fround(rockVecNoise3(Math.fround(qx * Math.fround(0.23000000417232513 / lCur)), Math.fround(qy * Math.fround(0.23000000417232513 / lCur)), Math.fround(qz * Math.fround(0.23000000417232513 / lCur)), ((lvSeed + 3) >>> 0))[0]! * 0.8999999761581421) + 0.5);
-    let mX: number = qx;
-    let mY: number = qy;
-    let mZ: number = qz;
-    let eBlk: number = lCur;
-    let hBlk: number = lvSeed;
-    let gapVal: number = 0;
-    let lkVal: number = 0;
-    if ((pick < Math.fround(order - Math.fround(0.41999998688697815 * Math.max(Math.fround(broken - 0.800000011920929), 0))))) {
-      const sz: number = Math.fround(shapeC * lCur);
-      const rz: readonly number[] = cragRow(Math.fround(upStrat / sz), 0.8999999761581421, lvSeed);
-      const zn: number = Math.trunc(rz[0]!);
-      const k1: number = cragHash(zn, 1, 1, lvSeed);
-      const bk1: number = cragBit(k1, 7);
-      const sx: number = Math.fround(Math.fround(shapeA * lCur) * Math.fround(0.6200000047683716 + Math.fround(Math.fround(0.949999988079071 * bk1) * bk1)));
-      const xOff: number = Math.fround(7 * cragBit(k1, 2));
-      const qA: number = Math.fround(Math.fround(Math.fround(qx * gax) + Math.fround(qy * gay)) + Math.fround(qz * gaz));
-      const rx: readonly number[] = cragRow(Math.fround(Math.fround(qA / sx) + xOff), 0.8500000238418579, k1);
-      const xn: number = Math.trunc(rx[0]!);
-      const k2: number = cragHash(zn, xn, 2, lvSeed);
-      const bk2: number = cragBit(k2, 7);
-      const sy: number = Math.fround(Math.fround(shapeB * lCur) * Math.fround(0.6200000047683716 + Math.fround(Math.fround(0.949999988079071 * bk2) * bk2)));
-      const yOff: number = Math.fround(9 * cragBit(k2, 3));
-      const qB: number = Math.fround(Math.fround(Math.fround(qx * gbx) + Math.fround(qy * gby)) + Math.fround(qz * gbz));
-      const ry: readonly number[] = cragRow(Math.fround(Math.fround(qB / sy) + yOff), 0.8500000238418579, k2);
-      const yn: number = Math.trunc(ry[0]!);
-      const ez: number = Math.fround(Math.min(rz[1]!, rz[2]!) * sz);
-      const ex: number = Math.fround(Math.min(rx[1]!, rx[2]!) * sx);
-      const ey: number = Math.fround(Math.min(ry[1]!, ry[2]!) * sy);
-      eBlk = Math.min(ez, Math.min(ex, ey));
-      const dZ: number = Math.fround(Math.fround(rz[3]! - Math.fround(upStrat / sz)) * sz);
-      const dX: number = Math.fround(Math.fround(Math.fround(rx[3]! - Math.fround(qA / sx)) - xOff) * sx);
-      const dY: number = Math.fround(Math.fround(Math.fround(ry[3]! - Math.fround(qB / sy)) - yOff) * sy);
-      mX = Math.fround(Math.fround(Math.fround(qx + Math.fround(gcx * dZ)) + Math.fround(gax * dX)) + Math.fround(gbx * dY));
-      mY = Math.fround(Math.fround(Math.fround(qy + Math.fround(gcy * dZ)) + Math.fround(gay * dX)) + Math.fround(gby * dY));
-      mZ = Math.fround(Math.fround(Math.fround(qz + Math.fround(gcz * dZ)) + Math.fround(gaz * dX)) + Math.fround(gbz * dY));
-      hBlk = cragHash(yn, xn, zn, lvSeed);
-      const rampW: number = Math.max(Math.fround(1.2000000476837158 * pixelM), 0.004000000189989805);
-      const lOwn: number = cragLuck(hBlk, 1);
-      if ((eBlk < rampW)) {
-        let nxN: number = xn;
-        let nyN: number = yn;
-        let nzN: number = zn;
-        if (((ex <= ey) && (ex <= ez))) {
-          nxN = ((rx[1]! < rx[2]!) ? ((xn - 1) | 0) : ((xn + 1) | 0));
-        } else if ((ey <= ez)) {
-          nyN = ((ry[1]! < ry[2]!) ? ((yn - 1) | 0) : ((yn + 1) | 0));
-        } else {
-          nzN = ((rz[1]! < rz[2]!) ? ((zn - 1) | 0) : ((zn + 1) | 0));
+    let chipFree: number = 1000000000;
+    let jolts: number = 0;
+    let bends: number = 0;
+    if ((whole && (chipNear > 0))) {
+      let cl: number = 4.199999809265137;
+      for (let ci: number = 0; (ci < ROCK_CHIPS); ci = ((ci + 1) | 0)) {
+        if (((cl < Math.fround(2.200000047683716 * pixelM)) || (cl < 0.029999999329447746))) {
+          break;
         }
-        const lNbr: number = cragLuck(cragHash(nyN, nxN, nzN, lvSeed), 1);
-        lkVal = ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(Math.fround(0.5 * Math.fround(lOwn + lNbr)), lOwn, rockStep(0, rampW, eBlk));
+        const kc: number = Math.fround(rockStep(2.200000047683716, 4, Math.fround(cl / Math.max(pixelM, 0.00009999999747378752))) * chipNear);
+        const cv: readonly (number)[] = cragChipVec(Math.fround(px0 / cl), Math.fround(py0 / cl), Math.fround(pz0 / Math.fround(cl * flatC)), ((((seed + 610) >>> 0) + Math.trunc(Math.min(Math.max(Math.fround(cl * 1000), 0), 4294967295))) >>> 0));
+        const cSc: number = Math.fround(Math.fround(chipAmp * cl) * kc);
+        qx = Math.fround(qx + Math.fround(cv[0]! * cSc));
+        qy = Math.fround(qy + Math.fround(cv[1]! * cSc));
+        qz = Math.fround(qz + Math.fround(cv[2]! * cSc));
+        chipFree = Math.min(chipFree, Math.fround(Math.fround(cv[3]! * cl) * flatC));
+        jolts = Math.fround(jolts + Math.fround(Math.fround(Math.fround(cv[4]! * cSc) * cv[4]!) * cSc));
+        const bend: number = Math.fround(Math.fround(Math.fround(Math.fround(10.699999809265137 * chipAmp) * kc) * cv[4]!) / flatC);
+        bends = Math.fround(bends + Math.fround(bend * bend));
+        cl = Math.fround(cl * 0.4699999988079071);
+      }
+    }
+    const upStrat: number = rockStratHeightM([qx, qy, qz], dip, dipWay, foldAmp, foldWave, seed);
+    const kBed: number = rockBedBottom(rockStretch(Math.fround(upStrat / bedM), ((seed + 2) >>> 0), 0.8199999928474426), massive, seed);
+    const kBedNext: number = rockBedTop(kBed, massive, seed);
+    const bLo: number = Math.fround(rockLine(kBed, ((seed + 2) >>> 0), 0.8199999928474426) * bedM);
+    const bHi: number = Math.fround(rockLine(kBedNext, ((seed + 2) >>> 0), 0.8199999928474426) * bedM);
+    const bThick: number = Math.max(Math.fround(bHi - bLo), 0.07999999821186066);
+    const bId: number = cragHash(kBed, 7, 1, seed);
+    const bHard: number = Math.min(Math.max(Math.fround(0.20000000298023224 + Math.fround(0.75 * cragBit(bId, 1))), 0.05000000074505806), 0.9800000190734863);
+    const bUp: number = Math.min(Math.max(Math.fround(Math.fround(upStrat - bLo) / bThick), 0), 1);
+    const eBed: number = Math.min(Math.fround(upStrat - bLo), Math.fround(bHi - upStrat));
+    const shift: readonly number[] = [chipFree, Math.fround(ROCK_JOLT * Math.fround(Math.sqrt(jolts))), Math.fround(ROCK_JOLT * Math.fround(Math.sqrt(bends)))];
+    let rise: number = 2;
+    if (marched) {
+      const stepM: number = Math.fround(0.10000000149011612 * bedM);
+      rise = Math.fround(Math.fround(rockStratHeightM(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])([qx, qy, qz], ((p0: number, p1: readonly number[]) => [Math.fround(p0 * p1[0]!), Math.fround(p0 * p1[1]!), Math.fround(p0 * p1[2]!)])(stepM, way)), dip, dipWay, foldAmp, foldWave, seed) - upStrat) / stepM);
+    }
+    const stepB: number = Math.fround(Math.pow(Math.min(Math.fround(broken * 0.75), 1), Math.fround(1 + Math.fround(1.5 * Math.max(calm, 0)))));
+    const nbLen: number = Math.fround(Math.sqrt(Math.fround(Math.fround(dip * dip) + 1)));
+    const nbx: number = Math.fround(Math.fround(dip * Math.fround(Math.cos(dipWay))) / nbLen);
+    const nby: number = Math.fround(Math.fround(dip * Math.fround(Math.sin(dipWay))) / nbLen);
+    const nbz: number = Math.fround(1 / nbLen);
+    let vSum: number = 0;
+    let rest: number = 1;
+    let minEdge: number = 9;
+    let hitBlk: number = bId;
+    const faceW: number[] = Array(16).fill(0);
+    const faceC: number[] = Array(16).fill(0);
+    let nf: number = 0;
+    if ((eaten > 0)) {
+      const kb: number = rockStep(1.2000000476837158, 3, Math.fround(bThick / Math.max(pixelM, 0.00009999999747378752)));
+      const kAdj: number = ((Math.fround(upStrat - bLo) < Math.fround(bHi - upStrat)) ? rockBedBottom(((kBed - 1) | 0), massive, seed) : kBedNext);
+      const adjHard: number = Math.min(Math.max(Math.fround(0.20000000298023224 + Math.fround(0.75 * cragBit(cragHash(kAdj, 7, 1, seed), 1))), 0.05000000074505806), 0.9800000190734863);
+      const bedH: number = ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(Math.fround(0.5 * Math.fround(bHard + adjHard)), bHard, rockStep(0, Math.max(Math.fround(1.2000000476837158 * pixelM), 0.019999999552965164), eBed));
+      vSum = Math.fround(vSum - Math.fround(Math.fround(Math.fround(eaten * Math.min(bThick, 3)) * Math.fround(0.550000011920929 - bedH)) * kb));
+      vSum = Math.fround(vSum - Math.fround(Math.fround(Math.fround(Math.fround(0.10000000149011612 * eaten) * Math.min(bThick, 1)) * kb) * Math.max(0, Math.fround(1 - Math.fround(eBed / Math.fround(0.05999999865889549 + Math.fround(0.10000000149011612 * bThick)))))));
+      minEdge = ((kb > 0) ? Math.min(minEdge, eBed) : minEdge);
+      faceW[0] = rockJointWay(Math.fround(upStrat - bLo), Math.fround(bHi - upStrat), Math.fround(Math.min(Math.max(rise, -1.5), 1.5) + (marched ? 0 : 0.5)), shift);
+      faceC[0] = Math.fround(Math.fround(0.5 * eaten) * Math.min(Math.fround(bedM * ((massive > 0) ? 5 : 1.899999976158142)), 3));
+      nf = 1;
+    }
+    let lCur: number = bigM;
+    let restLv: number = 1;
+    let bRem: number = bTotal;
+    for (let lv: number = 0; (lv < 14); lv = ((lv + 1) | 0)) {
+      if ((((lCur <= 0.0020000000949949026) || (lCur <= pixelM)) || (!whole && (bRem < movedM)))) {
+        break;
+      }
+      const qR: number = Math.fround(Math.min(lCur, 10) / 10);
+      const kpLv: number = Math.fround(Math.fround(restLv * keepBase) * Math.fround(Math.pow(qR, Math.fround(Math.max(calm, 0) * 1.5))));
+      restLv = Math.fround(restLv - kpLv);
+      const lkLv: number = Math.fround(Math.fround(luckBase * lCur) * ((lCur < 10) ? Math.fround(Math.pow(qR, calm)) : Math.fround(Math.pow(Math.fround(lCur / 10), -0.25))));
+      const wrLv: number = Math.fround(Math.fround(Math.fround(wearRatio * lCur) * Math.fround(Math.pow(qR, Math.fround(0.5 * calm)))) * ((lCur > 10) ? Math.fround(10 / lCur) : 1));
+      const lvTerm: number = Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(kpLv * lCur) * shapeBound) + Math.fround(lkLv * ((lCur > 20) ? 1 : 2))) + wrLv) + Math.fround(Math.fround(0.10000000149011612 * lCur) * openFlag));
+      bRem = Math.max(0, Math.fround(bRem - lvTerm));
+      const kv: number = rockStep(1, 2.200000047683716, Math.fround(lCur / Math.max(pixelM, 0.00009999999747378752)));
+      const lvSeed: number = (((((Math.imul(seed, 31) >>> 0) + 100) >>> 0) + (lv >>> 0)) >>> 0);
+      const turnAmp: number = Math.fround(Math.fround(Math.fround(1 - order) * 1.2000000476837158) + 0.10000000149011612);
+      const hLv: number = cragHash(lv, 5, 1, ((seed + 19) >>> 0));
+      const turn: number = Math.fround(Math.fround(Math.fround(cragBit(hLv, 1) - 0.5) * 2) * turnAmp);
+      const a0Ang: number = Math.fround(strike0 + turn);
+      const a1Ang: number = Math.fround(Math.fround(strike1 + turn) + Math.fround(Math.fround(cragBit(hLv, 2) - 0.5) * 0.25));
+      const tcx: number = Math.fround(nbx + Math.fround(Math.fround(0.5 * Math.fround(cragBit(hLv, 3) - 0.5)) * turnAmp));
+      const tcy: number = Math.fround(nby + Math.fround(Math.fround(0.5 * Math.fround(cragBit(hLv, 4) - 0.5)) * turnAmp));
+      const tcz: number = nbz;
+      const icl: number = Math.fround(1 / Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(tcx * tcx) + Math.fround(tcy * tcy)) + Math.fround(tcz * tcz)))));
+      const gcx: number = Math.fround(tcx * icl);
+      const gcy: number = Math.fround(tcy * icl);
+      const gcz: number = Math.fround(tcz * icl);
+      const vax: number = (-Math.fround(Math.sin(a0Ang)));
+      const vay: number = Math.fround(Math.cos(a0Ang));
+      const vaz: number = Math.fround(Math.fround(cragBit(hLv, 5) - 0.5) * 0.3499999940395355);
+      const daC: number = Math.fround(Math.fround(Math.fround(Math.fround(vax * gcx) + Math.fround(vay * gcy)) + Math.fround(vaz * gcz)) * 0.8500000238418579);
+      const tax: number = Math.fround(vax - Math.fround(gcx * daC));
+      const tay: number = Math.fround(vay - Math.fround(gcy * daC));
+      const taz: number = Math.fround(vaz - Math.fround(gcz * daC));
+      const ial: number = Math.fround(1 / Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(tax * tax) + Math.fround(tay * tay)) + Math.fround(taz * taz)))));
+      const gax: number = Math.fround(tax * ial);
+      const gay: number = Math.fround(tay * ial);
+      const gaz: number = Math.fround(taz * ial);
+      const vbx: number = (-Math.fround(Math.sin(a1Ang)));
+      const vby: number = Math.fround(Math.cos(a1Ang));
+      const vbz: number = Math.fround(Math.fround(cragBit(hLv, 6) - 0.5) * 0.3499999940395355);
+      const dbC: number = Math.fround(Math.fround(Math.fround(Math.fround(vbx * gcx) + Math.fround(vby * gcy)) + Math.fround(vbz * gcz)) * 0.8500000238418579);
+      const tbx: number = Math.fround(vbx - Math.fround(gcx * dbC));
+      const tby: number = Math.fround(vby - Math.fround(gcy * dbC));
+      const tbz: number = Math.fround(vbz - Math.fround(gcz * dbC));
+      const ibl: number = Math.fround(1 / Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(tbx * tbx) + Math.fround(tby * tby)) + Math.fround(tbz * tbz)))));
+      const gbx: number = Math.fround(tbx * ibl);
+      const gby: number = Math.fround(tby * ibl);
+      const gbz: number = Math.fround(tbz * ibl);
+      const pick: number = Math.fround(Math.fround(rockVecNoise3(Math.fround(qx * Math.fround(0.23000000417232513 / lCur)), Math.fround(qy * Math.fround(0.23000000417232513 / lCur)), Math.fround(qz * Math.fround(0.23000000417232513 / lCur)), ((lvSeed + 3) >>> 0))[0]! * 0.8999999761581421) + 0.5);
+      let mX: number = qx;
+      let mY: number = qy;
+      let mZ: number = qz;
+      let eBlk: number = lCur;
+      let hBlk: number = lvSeed;
+      let gapVal: number = 0;
+      let lkVal: number = 0;
+      let jointM: number = 1000000000;
+      if ((pick < Math.fround(order - Math.fround(0.41999998688697815 * Math.max(Math.fround(broken - 0.800000011920929), 0))))) {
+        const sz: number = Math.fround(shapeC * lCur);
+        const rz: readonly number[] = cragRow(Math.fround(upStrat / sz), 0.8999999761581421, lvSeed);
+        const zn: number = Math.trunc(rz[0]!);
+        const k1: number = cragHash(zn, 1, 1, lvSeed);
+        const bk1: number = cragBit(k1, 7);
+        const sx: number = Math.fround(Math.fround(shapeA * lCur) * Math.fround(0.6200000047683716 + Math.fround(Math.fround(0.949999988079071 * bk1) * bk1)));
+        const xOff: number = Math.fround(7 * cragBit(k1, 2));
+        const qA: number = Math.fround(Math.fround(Math.fround(qx * gax) + Math.fround(qy * gay)) + Math.fround(qz * gaz));
+        const rx: readonly number[] = cragRow(Math.fround(Math.fround(qA / sx) + xOff), 0.8500000238418579, k1);
+        const xn: number = Math.trunc(rx[0]!);
+        const k2: number = cragHash(zn, xn, 2, lvSeed);
+        const bk2: number = cragBit(k2, 7);
+        const sy: number = Math.fround(Math.fround(shapeB * lCur) * Math.fround(0.6200000047683716 + Math.fround(Math.fround(0.949999988079071 * bk2) * bk2)));
+        const yOff: number = Math.fround(9 * cragBit(k2, 3));
+        const qB: number = Math.fround(Math.fround(Math.fround(qx * gbx) + Math.fround(qy * gby)) + Math.fround(qz * gbz));
+        const ry: readonly number[] = cragRow(Math.fround(Math.fround(qB / sy) + yOff), 0.8500000238418579, k2);
+        const yn: number = Math.trunc(ry[0]!);
+        const ez: number = Math.fround(Math.min(rz[1]!, rz[2]!) * sz);
+        const ex: number = Math.fround(Math.min(rx[1]!, rx[2]!) * sx);
+        const ey: number = Math.fround(Math.min(ry[1]!, ry[2]!) * sy);
+        eBlk = Math.min(ez, Math.min(ex, ey));
+        const sa: number = (marched ? ((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(way, [gax, gay, gaz]) : 2);
+        const sb: number = (marched ? ((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(way, [gbx, gby, gbz]) : 2);
+        jointM = Math.min(rockJointWay(Math.fround(rx[1]! * sx), Math.fround(rx[2]! * sx), sa, shift), rockJointWay(Math.fround(ry[1]! * sy), Math.fround(ry[2]! * sy), sb, shift));
+        jointM = Math.min(jointM, rockJointWay(Math.fround(rz[1]! * sz), Math.fround(rz[2]! * sz), Math.fround(Math.min(Math.max(rise, -1.5), 1.5) + (marched ? 0 : 0.5)), shift));
+        const dZ: number = Math.fround(Math.fround(rz[3]! - Math.fround(upStrat / sz)) * sz);
+        const dX: number = Math.fround(Math.fround(Math.fround(rx[3]! - Math.fround(qA / sx)) - xOff) * sx);
+        const dY: number = Math.fround(Math.fround(Math.fround(ry[3]! - Math.fround(qB / sy)) - yOff) * sy);
+        mX = Math.fround(Math.fround(Math.fround(qx + Math.fround(gcx * dZ)) + Math.fround(gax * dX)) + Math.fround(gbx * dY));
+        mY = Math.fround(Math.fround(Math.fround(qy + Math.fround(gcy * dZ)) + Math.fround(gay * dX)) + Math.fround(gby * dY));
+        mZ = Math.fround(Math.fround(Math.fround(qz + Math.fround(gcz * dZ)) + Math.fround(gaz * dX)) + Math.fround(gbz * dY));
+        hBlk = cragHash(yn, xn, zn, lvSeed);
+        const rampW: number = Math.max(Math.fround(1.2000000476837158 * pixelM), 0.004000000189989805);
+        const lOwn: number = cragLuck(hBlk, 1);
+        if ((eBlk < rampW)) {
+          let nxN: number = xn;
+          let nyN: number = yn;
+          let nzN: number = zn;
+          if (((ex <= ey) && (ex <= ez))) {
+            nxN = ((rx[1]! < rx[2]!) ? ((xn - 1) | 0) : ((xn + 1) | 0));
+          } else if ((ey <= ez)) {
+            nyN = ((ry[1]! < ry[2]!) ? ((yn - 1) | 0) : ((yn + 1) | 0));
+          } else {
+            nzN = ((rz[1]! < rz[2]!) ? ((zn - 1) | 0) : ((zn + 1) | 0));
+          }
+          const lNbr: number = cragLuck(cragHash(nyN, nxN, nzN, lvSeed), 1);
+          lkVal = ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(Math.fround(0.5 * Math.fround(lOwn + lNbr)), lOwn, rockStep(0, rampW, eBlk));
+        } else {
+          lkVal = lOwn;
+        }
+        const bJ: number = ((rx[1]! < rx[2]!) ? xn : ((xn + 1) | 0));
+        const dJ: number = Math.min(rx[1]!, rx[2]!);
+        const jh: number = cragHash(bJ, zn, 6, lvSeed);
+        if ((cragBit(jh, 1) < openShare)) {
+          const bj2: number = cragBit(jh, 2);
+          const wG: number = Math.fround(0.004000000189989805 + Math.fround(Math.fround(0.05000000074505806 * bj2) * bj2));
+          gapVal = Math.min(Math.max(Math.fround(1 - Math.fround(dJ / Math.max(Math.fround(wG * sx), 9.999999974752427e-7))), 0), 1);
+        }
       } else {
-        lkVal = lOwn;
+        const shZ: number = Math.max(shapeC, 0.5);
+        const ux: number = Math.fround(Math.fround(Math.fround(Math.fround(qx * gax) + Math.fround(qy * gay)) + Math.fround(qz * gaz)) / lCur);
+        const uy: number = Math.fround(Math.fround(Math.fround(Math.fround(qx * gbx) + Math.fround(qy * gby)) + Math.fround(qz * gbz)) / lCur);
+        const uz: number = Math.fround(Math.fround(Math.fround(Math.fround(qx * gcx) + Math.fround(qy * gcy)) + Math.fround(qz * gcz)) / Math.fround(lCur * shZ));
+        const along: readonly number[] = ((p0: readonly number[], p1: number) => [Math.fround(p0[0]! / p1), Math.fround(p0[1]! / p1), Math.fround(p0[2]! / p1)])([((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(way, [gax, gay, gaz]), ((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(way, [gbx, gby, gbz]), Math.fround(((p: readonly number[], q: readonly number[]) => [Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!))][0]!)(way, [gcx, gcy, gcz]) / shZ)], lCur);
+        const pr: readonly (number)[] = cragPoly(ux, uy, uz, along, ((lvSeed + 1) >>> 0));
+        const dx: number = Math.fround(pr[0]! - ux);
+        const dy: number = Math.fround(pr[1]! - uy);
+        const dz: number = Math.fround(pr[2]! - uz);
+        mX = Math.fround(Math.fround(qx + Math.fround(Math.fround(Math.fround(gax * dx) + Math.fround(gbx * dy)) * lCur)) + Math.fround(gcx * Math.fround(Math.fround(dz * lCur) * shZ)));
+        mY = Math.fround(Math.fround(qy + Math.fround(Math.fround(Math.fround(gay * dx) + Math.fround(gby * dy)) * lCur)) + Math.fround(gcy * Math.fround(Math.fround(dz * lCur) * shZ)));
+        mZ = Math.fround(Math.fround(qz + Math.fround(Math.fround(Math.fround(gaz * dx) + Math.fround(gbz * dy)) * lCur)) + Math.fround(gcz * Math.fround(Math.fround(dz * lCur) * shZ)));
+        eBlk = Math.fround(Math.fround(pr[3]! * lCur) * Math.min(shZ, 1));
+        if (marched) {
+          const slope: number = Math.min(Math.max(Math.fround(eBlk / Math.max(pr[5]!, 0.00009999999747378752)), 0.05000000074505806), 1);
+          jointM = rockJointWay(eBlk, Math.fround(pr[5]! * slope), slope, shift);
+        } else {
+          jointM = rockJointWay(eBlk, eBlk, 2, shift);
+        }
+        hBlk = Math.trunc(Math.min(Math.max(pr[4]!, 0), 4294967295));
+        lkVal = Math.fround(cragLuck(hBlk, 1) * rockStep(0, Math.max(Math.fround(1.2000000476837158 * pixelM), 0.004000000189989805), eBlk));
       }
-      const bJ: number = ((rx[1]! < rx[2]!) ? xn : ((xn + 1) | 0));
-      const dJ: number = Math.min(rx[1]!, rx[2]!);
-      const jh: number = cragHash(bJ, zn, 6, lvSeed);
-      if ((cragBit(jh, 1) < openShare)) {
-        const bj2: number = cragBit(jh, 2);
-        const wG: number = Math.fround(0.004000000189989805 + Math.fround(Math.fround(0.05000000074505806 * bj2) * bj2));
-        gapVal = Math.min(Math.max(Math.fround(1 - Math.fround(dJ / Math.max(Math.fround(wG * sx), 9.999999974752427e-7))), 0), 1);
+      const dm: number = (-rockFieldOutline([mX, mY, mZ]));
+      const keepEff: number = Math.fround(Math.fround(kpLv * kv) * ((lCur > 20) ? 1 : stepB));
+      rest = Math.fround(rest - keepEff);
+      const softEff: number = ((lCur > 20) ? 1 : broken);
+      const airDamp: number = ((lkVal > 0) ? rockStep(Math.fround(-0.30000001192092896 * lCur), Math.fround(0.15000000596046448 * lCur), dm) : 1);
+      vSum = Math.fround(vSum + Math.fround(Math.fround(keepEff * dm) + Math.fround(Math.fround(Math.fround(Math.fround(softEff * kv) * lkLv) * lkVal) * airDamp)));
+      const xWear: number = Math.fround(1 - Math.fround(eBlk / Math.fround(wideWear * lCur)));
+      if ((xWear > 0)) {
+        vSum = Math.fround(vSum - Math.fround(Math.fround(Math.fround(kv * wrLv) * xWear) * xWear));
       }
-    } else {
-      const shZ: number = Math.max(shapeC, 0.5);
-      const ux: number = Math.fround(Math.fround(Math.fround(Math.fround(qx * gax) + Math.fround(qy * gay)) + Math.fround(qz * gaz)) / lCur);
-      const uy: number = Math.fround(Math.fround(Math.fround(Math.fround(qx * gbx) + Math.fround(qy * gby)) + Math.fround(qz * gbz)) / lCur);
-      const uz: number = Math.fround(Math.fround(Math.fround(Math.fround(qx * gcx) + Math.fround(qy * gcy)) + Math.fround(qz * gcz)) / Math.fround(lCur * shZ));
-      const pr: readonly (number)[] = cragPoly(ux, uy, uz, ((lvSeed + 1) >>> 0));
-      const dx: number = Math.fround(pr[0]! - ux);
-      const dy: number = Math.fround(pr[1]! - uy);
-      const dz: number = Math.fround(pr[2]! - uz);
-      mX = Math.fround(Math.fround(qx + Math.fround(Math.fround(Math.fround(gax * dx) + Math.fround(gbx * dy)) * lCur)) + Math.fround(gcx * Math.fround(Math.fround(dz * lCur) * shZ)));
-      mY = Math.fround(Math.fround(qy + Math.fround(Math.fround(Math.fround(gay * dx) + Math.fround(gby * dy)) * lCur)) + Math.fround(gcy * Math.fround(Math.fround(dz * lCur) * shZ)));
-      mZ = Math.fround(Math.fround(qz + Math.fround(Math.fround(Math.fround(gaz * dx) + Math.fround(gbz * dy)) * lCur)) + Math.fround(gcz * Math.fround(Math.fround(dz * lCur) * shZ)));
-      eBlk = Math.fround(Math.fround(pr[3]! * lCur) * Math.min(shZ, 1));
-      hBlk = Math.trunc(Math.min(Math.max(pr[4]!, 0), 4294967295));
-      lkVal = Math.fround(cragLuck(hBlk, 1) * rockStep(0, Math.max(Math.fround(1.2000000476837158 * pixelM), 0.004000000189989805), eBlk));
+      if ((gapVal > 0)) {
+        vSum = Math.fround(vSum - Math.fround(Math.fround(Math.fround(kv * 0.10000000149011612) * lCur) * gapVal));
+      }
+      faceW[nf] = jointM;
+      faceC[nf] = lvTerm;
+      nf = ((nf + 1) | 0);
+      const curSum: number = Math.fround(vSum + Math.fround(rest * m0));
+      const signSmooth: number = Math.min(Math.max(Math.fround(curSum / Math.max(Math.fround(0.03999999910593033 * lCur), pixelM)), -1), 1);
+      vSum = Math.fround(vSum + Math.fround(Math.fround(Math.fround(kv * 0.75) * Math.min(eBlk, Math.fround(0.4000000059604645 * lCur))) * signSmooth));
+      const allCur: number = Math.fround(vSum + Math.fround(rest * m0));
+      const mCur: number = Math.abs(allCur);
+      minEdge = Math.min(minEdge, eBlk);
+      if (((lCur >= 2) && (lCur <= 14))) {
+        hitBlk = hBlk;
+      }
+      if ((mCur > Math.fround(bRem * 1.0499999523162842))) {
+        break;
+      }
+      lCur = Math.fround(lCur * 0.4399999976158142);
     }
-    const dm: number = Math.fround(m0 - Math.fround(Math.fround(Math.fround(outlineGrad[0]! * Math.fround(mX - px0)) + Math.fround(outlineGrad[1]! * Math.fround(mY - py0))) + Math.fround(outlineGrad[2]! * Math.fround(mZ - pz0))));
-    const keepEff: number = Math.fround(Math.fround(kpLv * kv) * ((lCur > 20) ? 1 : stepB));
-    rest = Math.fround(rest - keepEff);
-    const softEff: number = ((lCur > 20) ? 1 : broken);
-    const airDamp: number = ((lkVal > 0) ? rockStep(Math.fround(-0.30000001192092896 * lCur), Math.fround(0.15000000596046448 * lCur), dm) : 1);
-    vSum = Math.fround(vSum + Math.fround(Math.fround(keepEff * dm) + Math.fround(Math.fround(Math.fround(Math.fround(softEff * kv) * lkLv) * lkVal) * airDamp)));
-    const xWear: number = Math.fround(1 - Math.fround(eBlk / Math.fround(wideWear * lCur)));
-    if ((xWear > 0)) {
-      vSum = Math.fround(vSum - Math.fround(Math.fround(Math.fround(kv * wrLv) * xWear) * xWear));
+    const allV: number = Math.fround(vSum + Math.fround(rest * m0));
+    const mEnd: number = Math.abs(allV);
+    let safeOut: number = (((mEnd > Math.fround(bRem * 1.0499999523162842)) && (bRem > 0)) ? Math.fround(Math.fround(mEnd - bRem) * 0.550000011920929) : Math.fround(mEnd * 0.5));
+    for (let fi: number = 0; (fi < nf); fi = ((fi + 1) | 0)) {
+      safeOut = Math.min(safeOut, Math.max(Math.fround(faceW[fi]! + hopM), Math.fround(0.4000000059604645 * Math.fround(mEnd - Math.fround(2 * faceC[fi]!)))));
     }
-    if ((gapVal > 0)) {
-      vSum = Math.fround(vSum - Math.fround(Math.fround(Math.fround(kv * 0.10000000149011612) * lCur) * gapVal));
+    if (!whole) {
+      safeOut = Math.fround(Math.min(safeOut, Math.fround(Math.fround(mEnd - bRem) * 0.550000011920929)) - movedM);
+      if ((safeOut < Math.fround(Math.fround(2 * pixelM) + Math.fround(0.10000000149011612 * movedM)))) {
+        continue;
+      }
     }
-    const curSum: number = Math.fround(vSum + Math.fround(rest * m0));
-    const signSmooth: number = Math.min(Math.max(Math.fround(curSum / Math.max(Math.fround(0.05000000074505806 * lCur), pixelM)), -1), 1);
-    vSum = Math.fround(vSum + Math.fround(Math.fround(Math.fround(kv * 0.75) * Math.min(eBlk, Math.fround(0.4000000059604645 * lCur))) * signSmooth));
-    const mCur: number = Math.abs(Math.fround(vSum + Math.fround(rest * m0)));
-    safeFace = Math.min(safeFace, Math.max(Math.fround(0.699999988079071 * eBlk), Math.fround(0.4000000059604645 * Math.fround(mCur - Math.fround(2 * beforeB)))));
-    beforeB = bRem;
-    minEdge = Math.min(minEdge, eBlk);
-    if (((lCur >= 2) && (lCur <= 14))) {
-      hitBlk = hBlk;
-    }
-    if ((mCur > Math.fround(bRem * 1.0499999523162842))) {
-      const sOut: number = Math.min(Math.fround(Math.fround(mCur - bRem) * 0.550000011920929), safeFace);
-      const dOut: number = (-Math.fround(vSum + Math.fround(rest * m0)));
-      const freshS: number = ((cragBit(hitBlk, 21) < 0.14000000059604645) ? Math.fround(0.6499999761581421 * Math.fround(1 - Math.fround(cragBit(hitBlk, 21) / 0.14000000059604645))) : 0);
-      return [dOut, Math.max(sOut, 0), unresolved, Math.fround(((hitBlk & 16777215) >>> 0)), Math.fround(((bId & 16777215) >>> 0)), bHard, bUp, Math.max(0, minEdge), bThick, freshS, 0, 0];
-    }
-    lCur = Math.fround(lCur * 0.4399999976158142);
+    const freshShare: number = ((cragBit(hitBlk, 21) < 0.14000000059604645) ? Math.fround(0.6499999761581421 * Math.fround(1 - Math.fround(cragBit(hitBlk, 21) / 0.14000000059604645))) : 0);
+    return [(-allV), Math.max(safeOut, 0), unresolved, Math.fround(((hitBlk & 16777215) >>> 0)), Math.fround(((bId & 16777215) >>> 0)), bHard, bUp, Math.max(0, minEdge), bThick, freshShare, 0, 0];
   }
-  const allV: number = Math.fround(vSum + Math.fround(rest * m0));
-  const safeOut: number = Math.max(Math.min(Math.fround(Math.abs(allV) * 0.5), safeFace), 0);
-  const freshShare: number = ((cragBit(hitBlk, 21) < 0.14000000059604645) ? Math.fround(0.6499999761581421 * Math.fround(1 - Math.fround(cragBit(hitBlk, 21) / 0.14000000059604645))) : 0);
-  return [(-allV), safeOut, unresolved, Math.fround(((hitBlk & 16777215) >>> 0)), Math.fround(((bId & 16777215) >>> 0)), bHard, bUp, Math.max(0, minEdge), bThick, freshShare, 0, 0];
+  return [outlineDM, 0, unresolved, 0, 0, 0.5, 0.5, 9, bedM, 0, 0, 0];
 }
 function rockMacroBenches(px: number, py: number, pz: number, benchM: number, backM: number, dip: number, dipWay: number, pixelM: number, seed: number): readonly number[] {
   if ((benchM <= 0.5)) {
@@ -947,6 +1077,13 @@ function rockBlockFrame(way: number, angle: number, standV: boolean, dip: number
 function rockPart3(px: number, py: number, pz: number, bedM: number, raggedM: number, seed: number): number {
   return Math.fround(Math.fround(Math.fround(0.1469999998807907 * raggedM) * rockNoise3(Math.fround(px / Math.fround(3.0999999046325684 * bedM)), Math.fround(py / Math.fround(3.0999999046325684 * bedM)), Math.fround(pz / Math.fround(2.200000047683716 * bedM)), ((seed + 95) >>> 0))) + rockFacets3(px, py, pz, Math.fround(1.2999999523162842 * bedM), 0.44999998807907104, ((seed + 96) >>> 0), 0.699999988079071));
 }
+function rockBlockRow(k: number, bedM: number, uJit: number, massive: number, wide: number, longR: number, seed: number): readonly number[] {
+  const lo: number = Math.fround(rockLine(k, ((seed + 2) >>> 0), uJit) * bedM);
+  const hi: number = Math.fround(rockLine(rockBedTop(k, massive, seed), ((seed + 2) >>> 0), uJit) * bedM);
+  const thick: number = Math.max(Math.fround(hi - lo), 0.05000000074505806);
+  const span: number = Math.fround(Math.fround(0.44999998807907104 * bedM) + Math.fround(0.550000011920929 * thick));
+  return [lo, hi, Math.fround(Math.fround(wide * span) * ((thick > Math.fround(2 * bedM)) ? 0.699999988079071 : 1)), Math.fround(longR * span)];
+}
 function rockRowSeed(k: number, jset: number, seed: number): number {
   const kGrp: number = Math.trunc(Math.floor(Math.fround(Math.fround(k) * 0.25)));
   const grouped: boolean = (rockBit(rockHash2(kGrp, jset, seed), 0) < 0.6000000238418579);
@@ -958,6 +1095,9 @@ function rockCrossSeed(i: number, k: number, seed: number): number {
   const pick: number = ((rockBit(rockHash2(i, k, seed), 0) < 0.44999998807907104) ? i : 0);
   return rockHashU(r2, (pick >>> 0), 5);
 }
+function rockBlockKnown(_id: number): number {
+  return 0;
+}
 function rockBlockStandsRaw(oM: number, mx: number, my: number, mz: number, blkId: number, hard: number, bedM: number, backM: number, raggedM: number, keepM: number, seed: number): boolean {
   const softBack: number = Math.fround(backM * Math.fround(1 - hard));
   const cond1: boolean = (Math.fround(Math.fround(oM + softBack) + Math.fround(raggedM * Math.fround(Math.fround(0.41999998688697815 * rockNoise3(Math.fround(mx / Math.fround(3.0999999046325684 * bedM)), Math.fround(my / Math.fround(3.0999999046325684 * bedM)), Math.fround(mz / Math.fround(2.200000047683716 * bedM)), ((seed + 95) >>> 0))) + Math.fround(0.14000000059604645 * Math.fround(rockBit(blkId, 0) - 0.5))))) < keepM);
@@ -967,16 +1107,37 @@ function rockBlockStandsRaw(oM: number, mx: number, my: number, mz: number, blkI
   const b20: number = rockBit(blkId, 20);
   return (Math.fround(Math.fround(Math.fround(oM + Math.fround(softBack * 0.800000011920929)) - Math.fround(bedM * Math.fround(0.05000000074505806 + Math.fround(Math.fround(0.4000000059604645 * b20) * b20)))) + rockPart3(mx, my, mz, bedM, raggedM, seed)) < Math.fround(keepM - Math.fround(0.15000000596046448 * bedM)));
 }
+function rockBlockWayDown(i: number, j: number, k: number, x: number, y: number, z: number, bedM: number, uJit: number, massive: number, wide: number, longR: number, fr: readonly (number)[], seed: number): number {
+  const row: readonly number[] = rockBlockRow(k, bedM, uJit, massive, wide, longR, seed);
+  const sa: number = rockRowSeed(k, 1, seed);
+  const sb: number = rockCrossSeed(i, k, seed);
+  const mid: number = Math.fround(0.5 * Math.fround(row[0]! + row[1]!));
+  const c: number = Math.fround(Math.fround(Math.fround(x * fr[6]!) + Math.fround(y * fr[7]!)) + Math.fround(z * fr[8]!));
+  const leanA: number = Math.fround(0.36000001430511475 * Math.fround(rockBit(sa, 10) - 0.5));
+  const leanB: number = Math.fround(0.30000001192092896 * Math.fround(rockBit(sb, 10) - 0.5));
+  const skew: number = Math.fround(0.10000000149011612 * Math.fround(rockBit(sb, 20) - 0.5));
+  const a: number = Math.fround(Math.fround(Math.fround(Math.fround(x * fr[0]!) + Math.fround(y * fr[1]!)) + Math.fround(z * fr[2]!)) + Math.fround(Math.fround(c - mid) * leanA));
+  const b: number = Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(x * fr[3]!) + Math.fround(y * fr[4]!)) + Math.fround(z * fr[5]!)) + Math.fround(Math.fround(c - mid) * leanB)) + Math.fround(skew * a));
+  const downA: number = Math.fround(fr[2]! + Math.fround(fr[8]! * leanA));
+  const downB: number = Math.fround(Math.fround(fr[5]! + Math.fround(fr[8]! * leanB)) + Math.fround(skew * downA));
+  const oa: number = rockBit(sa, 0);
+  const ob: number = rockBit(sb, 0);
+  const wayA: number = Math.fround(((downA < 0) ? Math.fround(a - Math.fround(Math.fround(rockLine(((i + 1) | 0), sa, 0.75) - oa) * row[2]!)) : Math.fround(a - Math.fround(Math.fround(rockLine(i, sa, 0.75) - oa) * row[2]!))) / ((downA < 0) ? Math.min(downA, -0.00009999999747378752) : Math.max(downA, 0.00009999999747378752)));
+  const wayB: number = Math.fround(((downB < 0) ? Math.fround(b - Math.fround(Math.fround(rockLine(((j + 1) | 0), sb, 0.75) - ob) * row[3]!)) : Math.fround(b - Math.fround(Math.fround(rockLine(j, sb, 0.75) - ob) * row[3]!))) / ((downB < 0) ? Math.min(downB, -0.00009999999747378752) : Math.max(downB, 0.00009999999747378752)));
+  const wayC: number = Math.fround(((fr[8]! < 0) ? Math.fround(c - row[1]!) : Math.fround(c - row[0]!)) / ((fr[8]! < 0) ? Math.min(fr[8]!, -0.00009999999747378752) : Math.max(fr[8]!, 0.00009999999747378752)));
+  const way: number = Math.min(wayA, Math.min(wayB, wayC));
+  return Math.min(Math.max(((Math.trunc(Math.floor(Math.fround(Math.fround(way / Math.fround(0.30000001192092896 * bedM)) - 0.009999999776482582))) + 1) | 0), 1), 15);
+}
 function rockBlockIndexAt(px: number, py: number, pz: number, bedM: number, uJit: number, massive: number, wide: number, longR: number, fr: readonly (number)[], seed: number): readonly number[] {
   const a: number = Math.fround(Math.fround(Math.fround(px * fr[0]!) + Math.fround(py * fr[1]!)) + Math.fround(pz * fr[2]!));
   const b: number = Math.fround(Math.fround(Math.fround(px * fr[3]!) + Math.fround(py * fr[4]!)) + Math.fround(pz * fr[5]!));
   const c: number = Math.fround(Math.fround(Math.fround(px * fr[6]!) + Math.fround(py * fr[7]!)) + Math.fround(pz * fr[8]!));
   const k2: number = rockBedBottom(rockStretch(Math.fround(c / bedM), ((seed + 2) >>> 0), uJit), massive, seed);
-  const lo: number = Math.fround(rockLine(k2, ((seed + 2) >>> 0), uJit) * bedM);
-  const hi: number = Math.fround(rockLine(rockBedTop(k2, massive, seed), ((seed + 2) >>> 0), uJit) * bedM);
-  const thick: number = Math.max(Math.fround(hi - lo), 0.05000000074505806);
-  const laM: number = Math.fround(Math.fround(wide * Math.fround(Math.fround(0.44999998807907104 * bedM) + Math.fround(0.550000011920929 * thick))) * ((thick > Math.fround(2 * bedM)) ? 0.699999988079071 : 1));
-  const lbM: number = Math.fround(longR * Math.fround(Math.fround(0.44999998807907104 * bedM) + Math.fround(0.550000011920929 * thick)));
+  const row: readonly number[] = rockBlockRow(k2, bedM, uJit, massive, wide, longR, seed);
+  const lo: number = row[0]!;
+  const hi: number = row[1]!;
+  const laM: number = row[2]!;
+  const lbM: number = row[3]!;
   const sa: number = rockRowSeed(k2, 1, seed);
   const oa: number = rockBit(sa, 0);
   const mC: number = Math.fround(0.5 * Math.fround(lo + hi));
@@ -989,12 +1150,12 @@ function rockBlockIndexAt(px: number, py: number, pz: number, bedM: number, uJit
   return [i2, j2, k2];
 }
 function rockBlockCenter(i: number, j: number, k: number, bedM: number, uJit: number, massive: number, wide: number, longR: number, ca: number, invSn2: number, fr: readonly (number)[], seed: number): readonly number[] {
-  const lo: number = Math.fround(rockLine(k, ((seed + 2) >>> 0), uJit) * bedM);
-  const hi: number = Math.fround(rockLine(rockBedTop(k, massive, seed), ((seed + 2) >>> 0), uJit) * bedM);
-  const thick: number = Math.max(Math.fround(hi - lo), 0.05000000074505806);
+  const row: readonly number[] = rockBlockRow(k, bedM, uJit, massive, wide, longR, seed);
+  const lo: number = row[0]!;
+  const hi: number = row[1]!;
+  const laM: number = row[2]!;
+  const lbM: number = row[3]!;
   const hard: number = rockBit(rockHash2(k, 11, seed), 10);
-  const laM: number = Math.fround(Math.fround(wide * Math.fround(Math.fround(0.44999998807907104 * bedM) + Math.fround(0.550000011920929 * thick))) * ((thick > Math.fround(2 * bedM)) ? 0.699999988079071 : 1));
-  const lbM: number = Math.fround(longR * Math.fround(Math.fround(0.44999998807907104 * bedM) + Math.fround(0.550000011920929 * thick)));
   const sa: number = rockRowSeed(k, 1, seed);
   const oa: number = rockBit(sa, 0);
   const sb: number = rockCrossSeed(i, k, seed);
@@ -1009,46 +1170,34 @@ function rockBlockCenter(i: number, j: number, k: number, bedM: number, uJit: nu
   const mz: number = Math.fround(Math.fround(Math.fround(fr[2]! * pC) + Math.fround(fr[5]! * rC)) + Math.fround(fr[8]! * cC));
   return [mx, my, mz, hard];
 }
-function rockBlockBackHoldsLinear(curI: number, curJ: number, curK: number, curX: number, curY: number, curZ: number, curId: number, px0: number, py0: number, pz0: number, oHere: number, og: readonly number[], reachM: number, bedM: number, uJit: number, massive: number, wide: number, longR: number, backM: number, raggedM: number, keepM: number, ca: number, invSn2: number, fr: readonly (number)[], seed: number): boolean {
-  const gXy: number = Math.fround(Math.sqrt(Math.fround(Math.fround(og[0]! * og[0]!) + Math.fround(og[1]! * og[1]!))));
-  if (((rockBit(curId, 10) >= 0.6000000238418579) || (gXy <= 0.5))) {
-    return false;
+function rockBlockFindBack(curI: number, curJ: number, curK: number, curX: number, curY: number, curZ: number, curId: number, curO: number, bedM: number, uJit: number, massive: number, wide: number, longR: number, fr: readonly (number)[], seed: number, rockFieldOutline: (p: readonly number[]) => number): readonly number[] {
+  if ((rockBit(curId, 10) >= 0.6000000238418579)) {
+    return [0, 0, 0, 0];
+  }
+  const e: number = Math.fround(0.10000000149011612 * bedM);
+  const gx: number = Math.fround(Math.fround(rockFieldOutline([Math.fround(curX + e), curY, curZ]) - curO) / e);
+  const gy: number = Math.fround(Math.fround(rockFieldOutline([curX, Math.fround(curY + e), curZ]) - curO) / e);
+  const gXy: number = Math.fround(Math.sqrt(Math.fround(Math.fround(gx * gx) + Math.fround(gy * gy))));
+  if ((gXy <= 0.5)) {
+    return [0, 0, 0, 0];
   }
   const invG: number = Math.fround(1 / gXy);
   for (let stepN: number = 1; (stepN <= 14); stepN = ((stepN + 1) | 0)) {
-    const ux: number = Math.fround(curX - Math.fround(Math.fround(Math.fround(Math.fround(og[0]! * invG) * Math.fround(stepN)) * 0.30000001192092896) * bedM));
-    const uy: number = Math.fround(curY - Math.fround(Math.fround(Math.fround(Math.fround(og[1]! * invG) * Math.fround(stepN)) * 0.30000001192092896) * bedM));
-    const oB: number = Math.fround(Math.fround(Math.fround(oHere + Math.fround(og[0]! * Math.fround(ux - px0))) + Math.fround(og[1]! * Math.fround(uy - py0))) + Math.fround(og[2]! * Math.fround(curZ - pz0)));
-    const oBa: number = Math.fround(oB + Math.fround(Math.fround(og[2]! * 1.5) * bedM));
+    const ux: number = Math.fround(curX - Math.fround(Math.fround(Math.fround(Math.fround(gx * invG) * Math.fround(stepN)) * 0.30000001192092896) * bedM));
+    const uy: number = Math.fround(curY - Math.fround(Math.fround(Math.fround(Math.fround(gy * invG) * Math.fround(stepN)) * 0.30000001192092896) * bedM));
+    const oB: number = rockFieldOutline([ux, uy, curZ]);
+    const oBa: number = rockFieldOutline([ux, uy, Math.fround(curZ + Math.fround(1.5 * bedM))]);
     if (!((oB < Math.fround(-0.25 * bedM)) && (oBa < 0))) {
-      return false;
+      return [0, 0, 0, 0];
     }
     const idx2: readonly number[] = rockBlockIndexAt(ux, uy, curZ, bedM, uJit, massive, wide, longR, fr, seed);
     if ((((idx2[0]! !== curI) || (idx2[1]! !== curJ)) || (idx2[2]! !== curK))) {
-      const bid: number = rockHash3(idx2[0]!, idx2[1]!, idx2[2]!, ((seed + 9) >>> 0));
-      const bc: readonly number[] = rockBlockCenter(idx2[0]!, idx2[1]!, idx2[2]!, bedM, uJit, massive, wide, longR, ca, invSn2, fr, seed);
-      const bo: number = Math.fround(Math.fround(Math.fround(oHere + Math.fround(og[0]! * Math.fround(bc[0]! - px0))) + Math.fround(og[1]! * Math.fround(bc[1]! - py0))) + Math.fround(og[2]! * Math.fround(bc[2]! - pz0)));
-      if (!rockBlockStandsRaw(bo, bc[0]!, bc[1]!, bc[2]!, bid, bc[3]!, bedM, backM, raggedM, keepM, seed)) {
-        return false;
-      }
-      if ((bo < Math.fround(Math.fround((-reachM) - backM) - raggedM))) {
-        return true;
-      }
-      for (let dn: number = 1; (dn <= 14); dn = ((dn + 1) | 0)) {
-        const uidx: readonly number[] = rockBlockIndexAt(bc[0]!, bc[1]!, Math.fround(bc[2]! - Math.fround(Math.fround(Math.fround(dn) * 0.30000001192092896) * bedM)), bedM, uJit, massive, wide, longR, fr, seed);
-        if ((((uidx[0]! !== idx2[0]!) || (uidx[1]! !== idx2[1]!)) || (uidx[2]! !== idx2[2]!))) {
-          const uid: number = rockHash3(uidx[0]!, uidx[1]!, uidx[2]!, ((seed + 9) >>> 0));
-          const uc: readonly number[] = rockBlockCenter(uidx[0]!, uidx[1]!, uidx[2]!, bedM, uJit, massive, wide, longR, ca, invSn2, fr, seed);
-          const uo: number = Math.fround(Math.fround(Math.fround(oHere + Math.fround(og[0]! * Math.fround(uc[0]! - px0))) + Math.fround(og[1]! * Math.fround(uc[1]! - py0))) + Math.fround(og[2]! * Math.fround(uc[2]! - pz0)));
-          return rockBlockStandsRaw(uo, uc[0]!, uc[1]!, uc[2]!, uid, uc[3]!, bedM, backM, raggedM, keepM, seed);
-        }
-      }
-      return true;
+      return [idx2[0]!, idx2[1]!, idx2[2]!, 1];
     }
   }
-  return false;
+  return [0, 0, 0, 0];
 }
-function rockBlockSupportedLinear(i: number, j: number, k: number, mx: number, my: number, mz: number, blkId: number, oM: number, px0: number, py0: number, pz0: number, oHere: number, og: readonly number[], reachM: number, bedM: number, uJit: number, massive: number, wide: number, longR: number, backM: number, raggedM: number, keepM: number, ca: number, invSn2: number, fr: readonly (number)[], seed: number): boolean {
+function rockBlockSupported(i: number, j: number, k: number, mx: number, my: number, mz: number, blkId: number, oM: number, reachM: number, bedM: number, uJit: number, massive: number, wide: number, longR: number, backM: number, raggedM: number, keepM: number, ca: number, invSn2: number, fr: readonly (number)[], seed: number, rockFieldOutline: (p: readonly number[]) => number): boolean {
   if ((oM < Math.fround(Math.fround((-reachM) - backM) - raggedM))) {
     return true;
   }
@@ -1060,7 +1209,10 @@ function rockBlockSupportedLinear(i: number, j: number, k: number, mx: number, m
   let curZ: number = mz;
   let curId: number = blkId;
   let curO: number = oM;
-  for (let depth: number = 0; (depth < 10); depth = ((depth + 1) | 0)) {
+  let prevI: number = i;
+  let prevJ: number = j;
+  let prevK: number = k;
+  for (let depth: number = 0; (depth < 16); depth = ((depth + 1) | 0)) {
     if ((curO < Math.fround(Math.fround((-reachM) - backM) - raggedM))) {
       return true;
     }
@@ -1074,19 +1226,23 @@ function rockBlockSupportedLinear(i: number, j: number, k: number, mx: number, m
     let uZ: number = curZ;
     let uId: number = curId;
     let uO: number = curO;
-    for (let stepN: number = 1; (stepN <= 14); stepN = ((stepN + 1) | 0)) {
+    for (let stepN: number = rockBlockWayDown(curI, curJ, curK, curX, curY, curZ, bedM, uJit, massive, wide, longR, fr, seed); (stepN <= 14); stepN = ((stepN + 1) | 0)) {
       const idx2: readonly number[] = rockBlockIndexAt(curX, curY, Math.fround(curZ - Math.fround(Math.fround(Math.fround(stepN) * 0.30000001192092896) * bedM)), bedM, uJit, massive, wide, longR, fr, seed);
       if ((((idx2[0]! !== curI) || (idx2[1]! !== curJ)) || (idx2[2]! !== curK))) {
         foundUnder = true;
         uI = idx2[0]!;
         uJ = idx2[1]!;
         uK = idx2[2]!;
+        if ((((uI === prevI) && (uJ === prevJ)) && (uK === prevK))) {
+          underOk = false;
+          break;
+        }
         uId = rockHash3(uI, uJ, uK, ((seed + 9) >>> 0));
         const uc: readonly number[] = rockBlockCenter(uI, uJ, uK, bedM, uJit, massive, wide, longR, ca, invSn2, fr, seed);
         uX = uc[0]!;
         uY = uc[1]!;
         uZ = uc[2]!;
-        uO = Math.fround(Math.fround(Math.fround(oHere + Math.fround(og[0]! * Math.fround(uX - px0))) + Math.fround(og[1]! * Math.fround(uY - py0))) + Math.fround(og[2]! * Math.fround(uZ - pz0)));
+        uO = rockFieldOutline([uX, uY, uZ]);
         underOk = rockBlockStandsRaw(uO, uX, uY, uZ, uId, uc[3]!, bedM, backM, raggedM, keepM, seed);
         break;
       }
@@ -1095,9 +1251,9 @@ function rockBlockSupportedLinear(i: number, j: number, k: number, mx: number, m
       return true;
     }
     if (underOk) {
-      if (rockBlockBackHoldsLinear(curI, curJ, curK, curX, curY, curZ, curId, px0, py0, pz0, oHere, og, reachM, bedM, uJit, massive, wide, longR, backM, raggedM, keepM, ca, invSn2, fr, seed)) {
-        return true;
-      }
+      prevI = curI;
+      prevJ = curJ;
+      prevK = curK;
       curI = uI;
       curJ = uJ;
       curK = uK;
@@ -1108,9 +1264,32 @@ function rockBlockSupportedLinear(i: number, j: number, k: number, mx: number, m
       curO = uO;
       continue;
     }
-    return rockBlockBackHoldsLinear(curI, curJ, curK, curX, curY, curZ, curId, px0, py0, pz0, oHere, og, reachM, bedM, uJit, massive, wide, longR, backM, raggedM, keepM, ca, invSn2, fr, seed);
+    const bk: readonly number[] = rockBlockFindBack(curI, curJ, curK, curX, curY, curZ, curId, curO, bedM, uJit, massive, wide, longR, fr, seed, rockFieldOutline);
+    if (((bk[3]! === 0) || (((bk[0]! === prevI) && (bk[1]! === prevJ)) && (bk[2]! === prevK)))) {
+      return false;
+    }
+    const bId: number = rockHash3(bk[0]!, bk[1]!, bk[2]!, ((seed + 9) >>> 0));
+    const bc: readonly number[] = rockBlockCenter(bk[0]!, bk[1]!, bk[2]!, bedM, uJit, massive, wide, longR, ca, invSn2, fr, seed);
+    const bO: number = rockFieldOutline([bc[0]!, bc[1]!, bc[2]!]);
+    if (!rockBlockStandsRaw(bO, bc[0]!, bc[1]!, bc[2]!, bId, bc[3]!, bedM, backM, raggedM, keepM, seed)) {
+      return false;
+    }
+    prevI = curI;
+    prevJ = curJ;
+    prevK = curK;
+    curI = bk[0]!;
+    curJ = bk[1]!;
+    curK = bk[2]!;
+    curX = bc[0]!;
+    curY = bc[1]!;
+    curZ = bc[2]!;
+    curId = bId;
+    curO = bO;
   }
   return true;
+}
+function rockBlockKeep(_id: number, state: number): number {
+  return state;
 }
 function rockBlocksSurfaceDetail(posM: readonly number[], dIn: number, bedM: number, roughM: number, freshF: number, pixelM: number, seed: number): number {
   let dVal: number = dIn;
@@ -1137,13 +1316,11 @@ function rockBlocksSurfaceDetail(posM: readonly number[], dIn: number, bedM: num
   }
   return dVal;
 }
-function rockBlocksEval(posM: readonly number[], outlineDM: number, outlineGrad: readonly number[], pixelM: number, rec: readonly (number)[]): readonly (number)[] {
+const ROCK_BLOCK_STEP: number = 0.8999999761581421;
+function rockBlocksEval(posM: readonly number[], pixelM: number, rec: readonly (number)[], rockFieldOutline: (p: readonly number[]) => number): readonly (number)[] {
   const px0: number = posM[0]!;
   const py0: number = posM[1]!;
   const pz0: number = posM[2]!;
-  const ogx: number = outlineGrad[0]!;
-  const ogy: number = outlineGrad[1]!;
-  const ogz: number = outlineGrad[2]!;
   const seed: number = Math.trunc(Math.min(Math.max(rec[0]!, 0), 4294967295));
   const bedM: number = Math.max(rec[1]!, 0.07999999821186066);
   const uneven: number = rec[2]!;
@@ -1163,6 +1340,7 @@ function rockBlocksEval(posM: readonly number[], outlineDM: number, outlineGrad:
   const roughM: number = rec[16]!;
   const freshF: number = rec[17]!;
   const benchM: number = rec[31]!;
+  const outlineDM: number = rockFieldOutline(posM);
   const bench: readonly number[] = rockMacroBenches(px0, py0, pz0, benchM, backM, dip, dipWay, pixelM, seed);
   const farBlend: number = rockStep(0.20000000298023224, 0.44999998807907104, Math.fround(pixelM / bedM));
   const oHere: number = Math.fround(outlineDM + ((Math.abs(outlineDM) < Math.fround(2 * Math.max(benchM, 1))) ? Math.fround(bench[0]! * farBlend) : 0));
@@ -1171,14 +1349,14 @@ function rockBlocksEval(posM: readonly number[], outlineDM: number, outlineGrad:
   const errBound: number = Math.fround(bench[1]! + Math.fround(farBlend * Math.fround(Math.fround(Math.fround(0.44999998807907104 * raggedM) + Math.fround(0.44999998807907104 * backM)) + Math.fround(0.5 * bedM))));
   if ((oHere > Math.fround(reachM + Math.fround(0.25 * bedM)))) {
     const dFar: number = Math.fround(oHere - reachM);
-    return [dFar, Math.fround(dFar * 0.7799999713897705), errBound, 0, 0, 0.5, 0.5, 9, bedM, 0, 0, 0];
+    return [dFar, Math.fround(dFar * 0.38999998569488525), errBound, 0, 0, 0.5, 0.5, 9, bedM, 0, 0, 0];
   }
   if ((oHere < Math.fround(Math.fround((-reachM) - backM) - raggedM))) {
     const dIn: number = Math.max(oHere, (-bedM));
-    return [dIn, Math.fround(Math.abs(dIn) * 0.75), errBound, 0, 0, 0.5, 0.5, 9, bedM, 0, 0, 0];
+    return [dIn, Math.fround(Math.abs(dIn) * 0.3799999952316284), errBound, 0, 0, 0.5, 0.5, 9, bedM, 0, 0, 0];
   }
   if ((farBlend >= 1)) {
-    return [oHere, Math.fround(Math.abs(oHere) * 0.7200000286102295), errBound, 0, 0, 0.5, 0.5, 9, bedM, 0, 0, 0];
+    return [oHere, Math.fround(Math.abs(oHere) * 0.36000001430511475), errBound, 0, 0, 0.5, 0.5, 9, bedM, 0, 0, 0];
   }
   const fr: readonly (number)[] = rockBlockFrame(way, angle, standV, dip, dipWay);
   const ca: number = (standV ? 0 : Math.fround(Math.cos(angle)));
@@ -1211,12 +1389,13 @@ function rockBlocksEval(posM: readonly number[], outlineDM: number, outlineGrad:
     if ((kk === 1)) {
       k = ((cMid > 0) ? k1 : rockBedBottom(((k0 - 1) | 0), massive, seed));
     }
-    const lo: number = Math.fround(rockLine(k, ((seed + 2) >>> 0), uJit) * bedM);
-    const hi: number = Math.fround(rockLine(rockBedTop(k, massive, seed), ((seed + 2) >>> 0), uJit) * bedM);
+    const row: readonly number[] = rockBlockRow(k, bedM, uJit, massive, wide, longR, seed);
+    const lo: number = row[0]!;
+    const hi: number = row[1]!;
+    const laM: number = row[2]!;
+    const lbM: number = row[3]!;
     const thick: number = Math.max(Math.fround(hi - lo), 0.05000000074505806);
     const hard: number = rockBit(rockHash2(k, 11, seed), 10);
-    const laM: number = Math.fround(Math.fround(wide * Math.fround(Math.fround(0.44999998807907104 * bedM) + Math.fround(0.550000011920929 * thick))) * ((thick > Math.fround(2 * bedM)) ? 0.699999988079071 : 1));
-    const lbM: number = Math.fround(longR * Math.fround(Math.fround(0.44999998807907104 * bedM) + Math.fround(0.550000011920929 * thick)));
     const sa: number = rockRowSeed(k, 1, seed);
     const oa: number = rockBit(sa, 0);
     const aVal: number = Math.fround(aBase + Math.fround(Math.fround(Math.fround(cCoord - Math.fround(0.5 * Math.fround(lo + hi))) * 0.36000001430511475) * Math.fround(rockBit(sa, 10) - 0.5)));
@@ -1265,19 +1444,24 @@ function rockBlocksEval(posM: readonly number[], outlineDM: number, outlineGrad:
         if ((!isOwn && (near0 >= best))) {
           continue;
         }
-        const aCenter: number = Math.fround(0.5 * Math.fround(a0 + a1));
-        const bCenter: number = Math.fround(Math.fround(0.5 * Math.fround(b0 + b1)) - Math.fround(Math.fround(0.10000000149011612 * Math.fround(rockBit(sb, 20) - 0.5)) * aCenter));
-        const cCenter: number = Math.fround(0.5 * Math.fround(lo + hi));
-        const pC: number = Math.fround(Math.fround(aCenter - Math.fround(bCenter * ca)) * invSn2);
-        const rC: number = Math.fround(Math.fround(bCenter - Math.fround(aCenter * ca)) * invSn2);
-        const mx: number = Math.fround(Math.fround(Math.fround(fr[0]! * pC) + Math.fround(fr[3]! * rC)) + Math.fround(fr[6]! * cCenter));
-        const my: number = Math.fround(Math.fround(Math.fround(fr[1]! * pC) + Math.fround(fr[4]! * rC)) + Math.fround(fr[7]! * cCenter));
-        const mz: number = Math.fround(Math.fround(Math.fround(fr[2]! * pC) + Math.fround(fr[5]! * rC)) + Math.fround(fr[8]! * cCenter));
-        const oM: number = Math.fround(Math.fround(Math.fround(oHere + Math.fround(ogx * Math.fround(mx - px0))) + Math.fround(ogy * Math.fround(my - py0))) + Math.fround(ogz * Math.fround(mz - pz0)));
-        let stands: boolean = rockBlockStandsRaw(oM, mx, my, mz, blkId, hard, bedM, backM, raggedM, keepM, seed);
-        if (stands) {
-          stands = rockBlockSupportedLinear(i, j, k, mx, my, mz, blkId, oM, px0, py0, pz0, oHere, outlineGrad, reachM, bedM, uJit, massive, wide, longR, backM, raggedM, keepM, ca, invSn2, fr, seed);
+        let state: number = rockBlockKnown(blkId);
+        if ((state === 0)) {
+          const aCenter: number = Math.fround(0.5 * Math.fround(a0 + a1));
+          const bCenter: number = Math.fround(Math.fround(0.5 * Math.fround(b0 + b1)) - Math.fround(Math.fround(0.10000000149011612 * Math.fround(rockBit(sb, 20) - 0.5)) * aCenter));
+          const cCenter: number = Math.fround(0.5 * Math.fround(lo + hi));
+          const pC: number = Math.fround(Math.fround(aCenter - Math.fround(bCenter * ca)) * invSn2);
+          const rC: number = Math.fround(Math.fround(bCenter - Math.fround(aCenter * ca)) * invSn2);
+          const mx: number = Math.fround(Math.fround(Math.fround(fr[0]! * pC) + Math.fround(fr[3]! * rC)) + Math.fround(fr[6]! * cCenter));
+          const my: number = Math.fround(Math.fround(Math.fround(fr[1]! * pC) + Math.fround(fr[4]! * rC)) + Math.fround(fr[7]! * cCenter));
+          const mz: number = Math.fround(Math.fround(Math.fround(fr[2]! * pC) + Math.fround(fr[5]! * rC)) + Math.fround(fr[8]! * cCenter));
+          const oM: number = rockFieldOutline([mx, my, mz]);
+          let stood: boolean = rockBlockStandsRaw(oM, mx, my, mz, blkId, hard, bedM, backM, raggedM, keepM, seed);
+          if (stood) {
+            stood = rockBlockSupported(i, j, k, mx, my, mz, blkId, oM, reachM, bedM, uJit, massive, wide, longR, backM, raggedM, keepM, ca, invSn2, fr, seed, rockFieldOutline);
+          }
+          state = rockBlockKeep(blkId, (stood ? 1 : 2));
         }
+        const stands: boolean = (state === 1);
         if (isOwn) {
           hId = blkId;
           hBed = k;
@@ -1295,7 +1479,7 @@ function rockBlocksEval(posM: readonly number[], outlineDM: number, outlineGrad:
         if ((((near0 < best) && (near0 < Math.fround(0.10000000149011612 * bedM))) && (cutD > Math.fround(-0.3499999940395355 * bedM)))) {
           const ma: number = Math.fround(Math.fround(0.5 * Math.fround(a0 + a1)) - aVal);
           const mb: number = Math.fround(Math.fround(0.5 * Math.fround(b0 + b1)) - bVal);
-          const mc: number = Math.fround(cCenter - cCoord);
+          const mc: number = Math.fround(Math.fround(0.5 * Math.fround(lo + hi)) - cCoord);
           const gp: number = Math.fround(Math.fround(ma - Math.fround(mb * ca)) * invSn2);
           const gr: number = Math.fround(Math.fround(mb - Math.fround(ma * ca)) * invSn2);
           const tmx: number = Math.fround(Math.fround(Math.fround(fr[0]! * gp) + Math.fround(fr[3]! * gr)) + Math.fround(fr[6]! * mc));
@@ -1307,15 +1491,11 @@ function rockBlocksEval(posM: readonly number[], outlineDM: number, outlineGrad:
           const dym: number = Math.fround(tmy * invTo);
           const dzm: number = Math.fround(tmz * invTo);
           const e1: number = Math.min(toLen, Math.fround(0.11999999731779099 * bedM));
-          const p1x: number = Math.fround(pwx + Math.fround(dxm * e1));
-          const p1y: number = Math.fround(pwy + Math.fround(dym * e1));
-          const p1z: number = Math.fround(pwz + Math.fround(dzm * e1));
-          cutD = Math.max(cutD, Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(oHere + Math.fround(ogx * Math.fround(p1x - px0))) + Math.fround(ogy * Math.fround(p1y - py0))) + Math.fround(ogz * Math.fround(p1z - pz0))) + ownOff) + rockPart3(p1x, p1y, p1z, bedM, raggedM, seed)));
+          const p1: readonly number[] = [Math.fround(pwx + Math.fround(dxm * e1)), Math.fround(pwy + Math.fround(dym * e1)), Math.fround(pwz + Math.fround(dzm * e1))];
+          cutD = Math.max(cutD, Math.fround(Math.fround(rockFieldOutline(p1) + ownOff) + rockPart3(p1[0]!, p1[1]!, p1[2]!, bedM, raggedM, seed)));
           const e2: number = Math.min(toLen, Math.fround(0.2800000011920929 * bedM));
-          const p2x: number = Math.fround(pwx + Math.fround(dxm * e2));
-          const p2y: number = Math.fround(pwy + Math.fround(dym * e2));
-          const p2z: number = Math.fround(pwz + Math.fround(dzm * e2));
-          cutD = Math.max(cutD, Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(oHere + Math.fround(ogx * Math.fround(p2x - px0))) + Math.fround(ogy * Math.fround(p2y - py0))) + Math.fround(ogz * Math.fround(p2z - pz0))) + ownOff) + rockPart3(p2x, p2y, p2z, bedM, raggedM, seed)));
+          const p2: readonly number[] = [Math.fround(pwx + Math.fround(dxm * e2)), Math.fround(pwy + Math.fround(dym * e2)), Math.fround(pwz + Math.fround(dzm * e2))];
+          cutD = Math.max(cutD, Math.fround(Math.fround(rockFieldOutline(p2) + ownOff) + rockPart3(p2[0]!, p2[1]!, p2[2]!, bedM, raggedM, seed)));
         }
         const dd: number = Math.max(dBox, cutD);
         if ((dd < best)) {
@@ -1335,50 +1515,27 @@ function rockBlocksEval(posM: readonly number[], outlineDM: number, outlineGrad:
   const dRaw: number = Math.min(best, capD);
   const dVal: number = rockBlocksSurfaceDetail(posM, dRaw, bedM, roughM, freshF, pixelM, seed);
   const dFinal: number = ((farBlend > 0) ? Math.fround(dVal + Math.fround(Math.fround(oHere - dVal) * farBlend)) : Math.fround(dVal * 0.800000011920929));
-  const safeStep: number = Math.max(Math.fround(Math.abs(dFinal) * 0.7200000286102295), 0);
+  const safeStep: number = Math.fround(Math.abs(dFinal) * ROCK_BLOCK_STEP);
   const freshShare: number = ((rockBit(hId, 15) < 0.14000000059604645) ? Math.fround(0.6499999761581421 * Math.fround(1 - Math.fround(rockBit(hId, 15) / 0.14000000059604645))) : 0);
   return [dFinal, safeStep, errBound, Math.fround(((hId & 16777215) >>> 0)), Math.fround((((hBed >>> 0) & 16777215) >>> 0)), hHard, hUp, Math.max(0, hEdge), hThick, freshShare, 0, 0];
 }
-export function rockSolidEval(posM: readonly number[], outlineDM: number, outlineGrad: readonly number[], pixelM: number, rec: readonly (number)[]): readonly (number)[] {
+export function rockSolidEval(posM: readonly number[], pixelM: number, rec: readonly (number)[], rockFieldOutline: (p: readonly number[]) => number, rockRayWay: () => readonly number[]): readonly (number)[] {
   if ((rec[18]! > 0.0010000000474974513)) {
-    return rockColumnsEval(posM, outlineDM, outlineGrad, pixelM, rec);
+    return rockColumnsEval(posM, pixelM, rec, rockFieldOutline);
   }
-  const cragShare: number = Math.min(Math.max(rec[24]!, 0), 1);
-  if ((cragShare >= 0.9900000095367432)) {
-    return rockCragEval(posM, outlineDM, outlineGrad, pixelM, rec);
+  if ((rec[24]! >= 0.9900000095367432)) {
+    return rockCragEval(posM, pixelM, rec, rockFieldOutline, rockRayWay);
   }
-  if ((cragShare <= 0.009999999776482582)) {
-    return rockBlocksEval(posM, outlineDM, outlineGrad, pixelM, rec);
-  }
-  const bedM: number = Math.max(rec[1]!, 0.10000000149011612);
-  const coarsePx: number = Math.max(pixelM, Math.fround(2.799999952316284 * bedM));
-  const cragCoarse: readonly (number)[] = rockCragEval(posM, outlineDM, outlineGrad, coarsePx, rec);
-  const macroD: number = ((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(outlineDM, cragCoarse[0]!, cragShare);
-  if ((pixelM > Math.fround(0.44999998807907104 * bedM))) {
-    return [macroD, Math.min(Math.fround(Math.abs(macroD) * 0.550000011920929), Math.max(cragCoarse[1]!, Math.fround(Math.abs(macroD) * 0.25))), Math.fround(Math.fround(cragCoarse[2]! + Math.fround(0.44999998807907104 * rec[11]!)) + Math.fround(0.44999998807907104 * rec[12]!)), cragCoarse[3]!, cragCoarse[4]!, cragCoarse[5]!, cragCoarse[6]!, cragCoarse[7]!, cragCoarse[8]!, cragCoarse[9]!, 0, 0];
-  }
-  return rockBlocksEval(posM, macroD, outlineGrad, pixelM, rec);
+  return rockBlocksEval(posM, pixelM, rec, rockFieldOutline);
 }
-export function rockSolidNormal(posM: readonly number[], outlineDM: number, outlineGrad: readonly number[], pixelM: number, rec: readonly (number)[]): readonly number[] {
-  const eps: number = Math.min(Math.max(Math.fround(0.44999998807907104 * pixelM), 0.001500000013038516), 2.5);
-  const px: number = posM[0]!;
-  const py: number = posM[1]!;
-  const pz: number = posM[2]!;
-  const gx: number = outlineGrad[0]!;
-  const gy: number = outlineGrad[1]!;
-  const gz: number = outlineGrad[2]!;
-  const d0: number = rockSolidEval([Math.fround(px + eps), Math.fround(py - eps), Math.fround(pz - eps)], Math.fround(outlineDM + Math.fround(Math.fround(Math.fround(gx - gy) - gz) * eps)), outlineGrad, pixelM, rec)[0]!;
-  const d1: number = rockSolidEval([Math.fround(px - eps), Math.fround(py - eps), Math.fround(pz + eps)], Math.fround(outlineDM + Math.fround(Math.fround(Math.fround((-gx) - gy) + gz) * eps)), outlineGrad, pixelM, rec)[0]!;
-  const d2: number = rockSolidEval([Math.fround(px - eps), Math.fround(py + eps), Math.fround(pz - eps)], Math.fround(outlineDM + Math.fround(Math.fround(Math.fround((-gx) + gy) - gz) * eps)), outlineGrad, pixelM, rec)[0]!;
-  const d3: number = rockSolidEval([Math.fround(px + eps), Math.fround(py + eps), Math.fround(pz + eps)], Math.fround(outlineDM + Math.fround(Math.fround(Math.fround(gx + gy) + gz) * eps)), outlineGrad, pixelM, rec)[0]!;
-  const nx: number = Math.fround(Math.fround(Math.fround(d0 - d1) - d2) + d3);
-  const ny: number = Math.fround(Math.fround(Math.fround((-d0) - d1) + d2) + d3);
-  const nz: number = Math.fround(Math.fround(Math.fround((-d0) + d1) - d2) + d3);
-  const gl: number = Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(nx * nx) + Math.fround(ny * ny)) + Math.fround(nz * nz))));
-  if ((gl < 1.0000000116860974e-7)) {
-    return outlineGrad;
-  }
-  return [Math.fround(nx / gl), Math.fround(ny / gl), Math.fround(nz / gl)];
+export function rockSolidNormal(posM: readonly number[], pixelM: number, rec: readonly (number)[], rockFieldOutline: (p: readonly number[]) => number, rockRayWay: () => readonly number[]): readonly number[] {
+  const e: number = Math.min(Math.max(Math.fround(0.44999998807907104 * pixelM), 0.001500000013038516), 2.5);
+  const d0: number = rockSolidEval(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(posM, [e, (-e), (-e)]), pixelM, rec, rockFieldOutline, rockRayWay)[0]!;
+  const d1: number = rockSolidEval(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(posM, [(-e), (-e), e]), pixelM, rec, rockFieldOutline, rockRayWay)[0]!;
+  const d2: number = rockSolidEval(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(posM, [(-e), e, (-e)]), pixelM, rec, rockFieldOutline, rockRayWay)[0]!;
+  const d3: number = rockSolidEval(((p0: readonly number[], p1: readonly number[]) => [Math.fround(p0[0]! + p1[0]!), Math.fround(p0[1]! + p1[1]!), Math.fround(p0[2]! + p1[2]!)])(posM, [e, e, e]), pixelM, rec, rockFieldOutline, rockRayWay)[0]!;
+  const g: readonly number[] = [Math.fround(Math.fround(Math.fround(d0 - d1) - d2) + d3), Math.fround(Math.fround(Math.fround((-d0) - d1) + d2) + d3), Math.fround(Math.fround(Math.fround((-d0) + d1) - d2) + d3)];
+  return ((p0: readonly number[], p1: number) => [Math.fround(p0[0]! / p1), Math.fround(p0[1]! / p1), Math.fround(p0[2]! / p1)])(g, Math.max(((p: readonly number[], q = p) => Math.fround(Math.sqrt(Math.fround(Math.fround(Math.fround(p[0]! * q[0]!) + Math.fround(p[1]! * q[1]!)) + Math.fround(p[2]! * q[2]!)))))(g), 1.0000000116860974e-7));
 }
 export function rockBouldersEval(posM: readonly number[], groundHM: number, groundGradXy: readonly number[], pixelM: number, sizesM: readonly number[], covers: readonly number[], wornShare: number, roughShare: number, seed: number): readonly number[] {
   const px0: number = posM[0]!;

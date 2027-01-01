@@ -114,7 +114,7 @@ fn airWaveGlitter(w: AirWaves, v: vec3f, s: vec3f, n: vec3f) -> f32 {
   let sy = -dot(hv, w.north) / cb - w.gy;
   let tb = sx * sx + sy * sy;
   let pdf = airEx(-tb / w.left) / (AIR_PI * w.left);
-  let f = fresnel(ci, 1.333);
+  let f = fresnel(ci, SEA_INDEX);
   let hide = 1.0 / (1.0 + airWaveMasking(clamp(dot(v, n), 0.0, 1.0), w.v2)
     + airWaveMasking(clamp(ms, 0.0, 1.0), w.v2));
   let cb2 = cb * cb;
@@ -203,7 +203,7 @@ fn airGround(base: u32, sea: bool, p: vec3f, d: vec3f, foot: f32, jit: f32) -> v
         if (rn < 0.004) {
           refl = normalize(refl + soil.normal * (0.008 - 2.0 * rn));
         }
-        let fr = fresnel(co, 1.333);
+        let fr = fresnel(co, SEA_INDEX);
         let wt = qWts[j1] * qWts[j2] * co;
         ws += wt;
         fSum += wt * fr;

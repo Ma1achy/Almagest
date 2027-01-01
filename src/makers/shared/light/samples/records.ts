@@ -1,4 +1,4 @@
-import { parsecM } from '../../../../core/physics/constants';
+import { parsecM, jupiterMeanRadiusM } from '../../../../core/physics/constants';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { Moment } from '../../../../universe/time/clock';
 import { specIn, withLife, type Common } from '../../../../universe/common';
@@ -144,7 +144,7 @@ export function resolveSample(trimmed: string, moment: Moment, seed: number, how
         seed: seed + 41,
         worldMake: isGiant ? 'giant' : 'sea',
         massKg: isGiant ? JUPITER_KG : EARTH_KG,
-        radiusM: isGiant ? 6.9911e7 : EARTH_M,
+        radiusM: isGiant ? jupiterMeanRadiusM : EARTH_M,
         warmthK: isGiant ? 124 : 288,
         pressurePa: isGiant ? 1e5 : 101325,
         rotationDayS: isGiant ? 35730 : 86400,

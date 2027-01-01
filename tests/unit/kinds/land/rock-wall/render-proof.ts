@@ -11,6 +11,7 @@ import {
   rockNoise3,
   type RockSolidEval,
 } from '../../../../../src/makers/land/terrain/rock-look/solid';
+import { plane } from '../../../makers/land/terrain/rock-look/plane';
 import { rockWeatheringAt } from '../../../../../src/makers/land/terrain/rock-look/weathering';
 
 export interface RenderImage {
@@ -487,7 +488,7 @@ function evalSceneSolid(
   if (needSolid) {
     if (scene.kind === 'mountain') {
       const inv = 1 / Math.hypot(gx, gy, 1);
-      const sEval = evalRockSolid([x, y, z], dFloor, [-gx * inv, -gy * inv, inv], pixelM, scene.packed);
+      const sEval = evalRockSolid([x, y, z], plane([x, y, z], dFloor, [-gx * inv, -gy * inv, inv]), pixelM, scene.packed);
       const rockOn = smooth(0.62, 1.05, slope);
       bestD = mix(dFloor, sEval.distanceM, rockOn);
       bestSafe = Math.min(bestSafe, mix(bestSafe, sEval.safeStepM, rockOn));
@@ -506,7 +507,7 @@ function evalSceneSolid(
       } else {
         const oEps = scene.kind === 'causeway' ? Math.max(0.35, Math.min(2.5, pixelM * 4)) : Math.max(1.4, Math.min(4.5, pixelM * 6));
         const og = sceneOutlineGrad(scene, x, y, z, oEps);
-        const sEval = evalRockSolid([x, y, z], og.d, og.grad, pixelM, scene.packed);
+        const sEval = evalRockSolid([x, y, z], plane([x, y, z], og.d, og.grad), pixelM, scene.packed);
         if (scene.kind === 'causeway') {
           bestD = sEval.distanceM;
           bestSafe = sEval.safeStepM;
@@ -728,7 +729,7 @@ function hitNormal(scene: ProofScene, hit: TraceHit, pixelM: number): [number, n
   if (hit.kind === 'rock' && scene.kind !== 'mountain') {
     const oEps = scene.kind === 'causeway' ? Math.max(0.35, Math.min(2.5, pixelM * 4)) : Math.max(1.4, Math.min(4.5, pixelM * 6));
     const og = sceneOutlineGrad(scene, x, y, z, oEps);
-    return normalRockSolid([x, y, z], og.d, og.grad, pixelM, scene.packed);
+    return normalRockSolid([x, y, z], plane([x, y, z], og.d, og.grad), pixelM, scene.packed);
   }
   const eps = clamp(0.45 * pixelM, 0.002, 1.8);
   const d0 = evalSceneSolid(scene, x + eps, y - eps, z - eps, pixelM, hit.kind === 'rock').distM;

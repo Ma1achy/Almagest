@@ -67,7 +67,6 @@ export interface BareRequest {
     look?: boolean;
   viewChanged: boolean;
   nowS?: number;
-  frameMs?: number;
   font?: BitmapFont;
   camera: CameraState;
     room?: number;

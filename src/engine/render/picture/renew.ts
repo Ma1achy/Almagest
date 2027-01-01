@@ -13,6 +13,7 @@ const near = (a: readonly number[], b: readonly number[]) => a.length === b.leng
 const meet = (a: PixelRect, b: PixelRect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 const areaPx = ([left, top, right, bottom]: PixelRect) => (right - left) * (bottom - top);
 
+/** Places apart from each other, so that one can be whole while another still waits. No more of them than `most`: those that waste the fewest pixels go together. */
 export function apart(all: readonly (PixelRect | undefined)[], most = RENEW_RECTS): PixelRect[] {
   let rects: PixelRect[] = [];
   const join = (rect: PixelRect) => {
@@ -75,6 +76,7 @@ export const sharePx = (rects: readonly PixelRect[], width: number, height: numb
 export class RenewedPlaces {
   private places?: ReadonlyMap<string, Place>;
   private seen = '';
+  /** A body nearer than this many metres stands before all that `since` found changed, so that a ray which ends on it is as it was. */
   behindM = 0;
   private bodies?: string;
   private far?: ReadonlyMap<string, Place>;
@@ -102,7 +104,7 @@ export class RenewedPlaces {
   }
 
   private compared(scene: LightScene, view: FlatView | undefined, filled: (colour: string) => string, drawnBy: (hookId: number) => string | undefined): readonly PixelRect[] | 'goes on' | undefined {
-    const before = this.places, struck = !!scene.surfaceHits || scene.hitEmitters.size > 0, plain = !scene.surfaces.length && balls(scene.volumes) && !struck;
+    const before = this.places, plain = !scene.surfaces.length && balls(scene.volumes) && !scene.surfaceHits;
     const seen = JSON.stringify(scene.view), same = seen === this.seen, { width, height } = scene.view;
     this.seen = seen;
     const found = (changed: readonly Place[]) => {
@@ -111,7 +113,7 @@ export class RenewedPlaces {
     };
     this.behindM = 0;
     const { bodies, far, near: closer } = this, sightOf = frameSight(view), name = ({ address, hookId }: CustomVolumeGiver) => address + '|' + hookId;
-    this.bodies = plain ? undefined : JSON.stringify([scene.view, struck]);
+    this.bodies = plain ? undefined : JSON.stringify([scene.view, !!scene.surfaceHits]);
     // source: Rybicki & Lightman 1.4, a galaxy far behind a world gives light to the rays that cross it and to no others
     this.far = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId }) => this.alone.has(hookId)).flatMap(volume => {
       const sight = sightOf(volume.frame);

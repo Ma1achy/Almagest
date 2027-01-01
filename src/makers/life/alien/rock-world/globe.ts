@@ -1,4 +1,4 @@
-import { gasConstantJMolK, gravityM3KgS2 } from '../../../../core/physics/constants';
+import { gasConstantJMolK, gravityM3KgS2, earthMassKg } from '../../../../core/physics/constants';
 import { ATM, type Air, air, column, sinks } from './air.ts';
 type Kilograms = number;
 type Metres = number;
@@ -18,7 +18,7 @@ export interface Rec {
 }
 const G = gravityM3KgS2;
 export const pull = (w: Rec): number => G * w.mass / w.radius ** 2;
-export const HOME: Rec = { seed: 7, mass: 5.8 * 5.972e24, radius: 1.7 * 6.371e6, day: 6 * 3600, flux: 260, teff: 4300, T: 483, p: 103 * ATM, gas: { CO2: 0.985, SO2: 0.0004, CO: 0.003, H2: 0.0006, Ar: 0.011 }, water: 0.02, inner: 0.9, melt: 6, field: 1.9e-4, dust: 0.05, grain: 1.0e-6, basin: 9000 };
+export const HOME: Rec = { seed: 7, mass: 5.8 * earthMassKg, radius: 1.7 * 6.371e6, day: 6 * 3600, flux: 260, teff: 4300, T: 483, p: 103 * ATM, gas: { CO2: 0.985, SO2: 0.0004, CO: 0.003, H2: 0.0006, Ar: 0.011 }, water: 0.02, inner: 0.9, melt: 6, field: 1.9e-4, dust: 0.05, grain: 1.0e-6, basin: 9000 };
 export function unfit(w: Rec): string | null {
   const g = pull(w) / 9.81, co2 = (w.gas.CO2 ?? 0) * w.p / ATM;
   if (g < 1.5) return 'too light: its air would not thicken fast enough with depth';

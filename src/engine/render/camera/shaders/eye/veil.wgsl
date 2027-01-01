@@ -22,11 +22,8 @@ struct VeilPass {
 
 const PI = 3.14159265;
 
-// source: Fresnel equations averaged over both polarisations, Schlick (1994)
-fn mirror(cosine: f32) -> f32 {
-  let f0 = 0.0465;
-  return f0 + (1.0 - f0) * pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0);
-}
+// source: Marschner et al. 2003, the cuticle of hair, index 1.55
+fn mirror(cosine: f32) -> f32 { return fresnel(cosine, 1.55); }
 
 fn bell(x: f32, wide: f32) -> f32 {
   return exp(-0.5 * x * x / (wide * wide)) / (wide * 2.5066283);

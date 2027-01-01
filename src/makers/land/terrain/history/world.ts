@@ -1,5 +1,6 @@
-import { cbrt, exp, positivePower, pow } from '../../../../core/math/det';
+import { cbrt, positivePower, pow } from '../../../../core/math/det';
 import { gasConstantJMolK } from '../../../../core/physics/constants';
+import { constantHeatPa, waterPressurePa } from '../../../../core/physics/matter/vapour';
 export const GAS = gasConstantJMolK, DAY = 86400, YEAR = 3.156e7;
 export interface Liquid { freeze: number; crit: number; triple: number; rho: number; visc: number; Lv: number; M: number;   solvent: number }
 export const LIQUID = {
@@ -34,9 +35,8 @@ export const WORLDS: Record<string, World> = {
 };
 export const airDensity = (w: World, T = w.T): number => w.p * w.mu / (GAS * T);
 export const airColumn = (w: World): number => w.p / w.g;
-// source: Clausius-Clapeyron
 export function stands(w: World, T: number, l = w.liquid): boolean { if (!l || w.p <= l.triple || T < l.freeze || T > l.crit) return false; return w.p > boilP(l, T); }
-export const boilP = (l: Liquid, T: number): number => l.triple * exp(-l.Lv * l.M / GAS * (1 / T - 1 / l.freeze));
+export const boilP = (l: Liquid, T: number): number => l === LIQUID.water ? waterPressurePa(T) : constantHeatPa(T, l.triple, l.freeze, l.Lv * l.M / GAS, false);
 // source: fit to Solar System worlds
 export function derive(a: { g: number; p: number; mu: number; sun: number; star: number; liquid: Liquid | null; age: number; day: number; o2?: number; life?: number; albedo?: number; greenhouse?: number; surfaceWarmthK?: number }): World {
   const teq = 278.5 * positivePower(a.sun * (1 - (a.albedo ?? 0.25)), 0.25), T = a.surfaceWarmthK ?? teq * (1 + (a.greenhouse ?? 0.13) * positivePower(a.p / 1e5, 0.35)), col = a.p / a.g, rho = a.p * a.mu / (GAS * T);

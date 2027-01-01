@@ -35,8 +35,7 @@ fn tiny_film(f: vec3f, c0: f32) -> vec3f {
   if (f.x < 0.0) {
     let n = f.y;
     let ct = sqrt(1.0 - (1.0 - c * c) / (n * n));
-    let front = normalShare(n);
-    let r = front + (1.0 - front) * pow(1.0 - c, 5.0);
+    let r = fresnel(c, n);
     let ph = 12.566371 * n * -f.x * ct / TINY_NM;
     let e = ph * TINY_WIDE / TINY_NM;
     let s = 0.5 - 0.5 * cos(ph) * exp(-0.5 * e * e);

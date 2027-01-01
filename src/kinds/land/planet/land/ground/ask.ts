@@ -2,26 +2,21 @@ import { direction, directionInto, texelM } from '../../../../../core/math/geome
 import { TEXEL_PX, WHOLE_AT } from '../../../../../engine/run/level/texels';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 
-export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number; roundCoarser?: number }
+export interface GroundView { eye: Vector3; axes: readonly [right: Vector3, down: Vector3, back: Vector3]; focalPx: number; widthPx: number; heightPx: number }
 // source: ESTIMATE, the least share of its face that ground seen aslant shows, a ridge standing up in it
 export const ASLANT = .05;
 const UNSEEN = 0.075, MARGIN = 1.15;
 
 export interface Patch { mid: Vector3; reach: number; low: number; high: number }
 
-function standing(v: GroundView, radius: number, g: Patch, uneven: boolean, unsureKm: number) {
+export function reads(v: GroundView, radius: number, floor: number, texelPx: number, g: Patch, voxel: number, uneven = false, unsureKm = 0): boolean {
   const m = radius + (g.low + g.high) / 2;
   const wider = uneven ? Math.max(m / radius, 0.05) : 1;
   const r = Math.hypot(uneven ? g.reach * Math.max(1, 1 + g.high / radius) : g.reach, (g.high - g.low) / 2);
   const to = g.mid.map((x, i) => x * m - v.eye[i]!) as Vector3, l = Math.hypot(...to), d = Math.hypot(...v.eye);
   // source: OURS, the eye is as far from a page as from the flat block between its lowest and its highest ground; over a ball that is not round, from the ball about them
   const along = dot(v.eye, g.mid), beyond = Math.sqrt(Math.max(0, d * d - along * along)) - g.reach, over = Math.max(along - radius - g.high, radius + g.low - g.reach ** 2 / (2 * radius) - along, 0);
-  const near = Math.max(uneven ? l - r : Math.max(l - r, Math.hypot(Math.max(0, beyond), over)), unsureKm);
-  return { r, to, l, d, near, stretch: wider * Math.max(...g.mid.map(Math.abs)) ** 1.5 };
-}
-
-export function reads(v: GroundView, radius: number, floor: number, texelPx: number, g: Patch, voxel: number, uneven = false, unsureKm = 0): boolean {
-  const { r, to, l, d, near, stretch } = standing(v, radius, g, uneven, unsureKm), width = voxel * stretch, fine = (angle: number) => width > 0.5 * angle * near;
+  const near = Math.max(uneven ? l - r : Math.max(l - r, Math.hypot(Math.max(0, beyond), over)), unsureKm), width = voxel * wider * Math.max(...g.mid.map(Math.abs)) ** 1.5, fine = (angle: number) => width > 0.5 * angle * near;
   if (!fine(texelPx / v.focalPx)) return false;
   if (l <= Math.max(r, unsureKm)) return true;
   // source: a chord of length 2 r sin(angle / 2) on a sphere of radius r
@@ -30,7 +25,7 @@ export function reads(v: GroundView, radius: number, floor: number, texelPx: num
   const off = Math.acos(Math.min(1, Math.max(-1, dot(v.eye, g.mid) / d))) - reachRad;
   if (off > Math.acos(Math.min(1, bottom / d)) + Math.acos(Math.min(1, bottom / Math.max(radius + g.high, bottom)))) return false;
   const ahead = -dot(to, v.axes[2]), wide = Math.asin(Math.min(1, r / l)), beside = (across: number, half: number) => Math.atan2(Math.abs(across), ahead) - Math.atan(MARGIN * half / v.focalPx) - wide;
-  return fine(Math.max(texelPx / v.focalPx, Math.min((v.roundCoarser ?? Infinity) * texelPx / v.focalPx, UNSEEN * Math.max(beside(dot(to, v.axes[0]), v.widthPx / 2), beside(dot(to, v.axes[1]), v.heightPx / 2)))));
+  return fine(Math.max(texelPx / v.focalPx, UNSEEN * Math.max(beside(dot(to, v.axes[0]), v.widthPx / 2), beside(dot(to, v.axes[1]), v.heightPx / 2))));
 }
 export function patchOf(radiusKm: number, face: number, level: number, i: number, j: number): Pick<Patch, 'mid' | 'reach'> {
   const wide = 2 ** level, mid = direction(face, 2 * (i + 0.5) / wide - 1, 2 * (j + 0.5) / wide - 1);
@@ -48,9 +43,10 @@ export function fitted(texelPx: number, read: number, room: number): number {
   if (read > room) return texelPx * Math.min(Math.sqrt(read / (0.9 * room)), 1.5);
   return Math.max(TEXEL_PX, read < 0.75 * room ? texelPx * Math.max(Math.sqrt(Math.max(read, 1) / (0.85 * room)), 0.9) : texelPx);
 }
-export function detailShare(v: GroundView, radiusKm: number, parent: Patch, voxelKm: number, texelPx: number, uneven = false): number {
-  const { near, stretch } = standing(v, radiusKm, parent, uneven, 0);
-  const size = near > 0 ? 2 * voxelKm * stretch * v.focalPx / (texelPx * near) : Infinity;
+export function detailShare({ eye, focalPx }: GroundView, radiusKm: number, { mid, reach }: Pick<Patch, 'mid' | 'reach'>, heightKm: number, voxelKm: number, texelPx: number): number {
+  const at = radiusKm + heightKm, away = Math.hypot(...mid.map((x, i) => x * at - eye[i]!)) - reach;
+  const widthKm = voxelKm * Math.max(...mid.map(Math.abs)) ** 1.5;
+  const size = away > 0 ? 2 * widthKm * focalPx / (texelPx * away) : Infinity;
   return Math.min(1, Math.max(0, (size - 1) / (WHOLE_AT - 1)));
 }
 export const texelKm = (radiusKm: number) => (level: number) => texelM(radiusKm, level);

@@ -6,7 +6,7 @@ import { succeeded } from '../../../../../src/core/result';
 import { MatterBuffers, STAGE_BYTES } from '../../../../../src/engine/render/picture/matter-stage.gpu';
 import { PointPlaces } from '../../../../../src/engine/render/picture/point-places';
 import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/picture/screen.gpu';
-import { VolumeStore, type VolumeBlock, type VolumeWrite } from '../../../../../src/engine/render/picture/volume-store';
+import { VolumeStore, type VolumeWrite } from '../../../../../src/engine/render/picture/volume-store';
 import type { LuminousSpace } from '../../../../../src/engine/render/volume/scene/radiance';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
@@ -213,32 +213,3 @@ it('goes on with the hits of the matter that stands while the next is on its way
   expect(host.lightStats!.lightRestarts).toBeGreaterThan(lightRestarts);
   host.destroy();
 }, 60_000);
-
-it('keeps on the chip what the eye has turned from, up to its room, and the longest rested goes first', () => {
-  const store = new VolumeStore(), block = (key: string, vec4s: number): VolumeBlock => ({ key, revision: 0, data: new Float32Array(4 * vec4s) }), frame = (...blocks: VolumeBlock[]) => { store.begin(); for (const one of blocks) store.place(one); store.end(); store.settle(); return [...store.writes()].length; };
-  const first = block('first', 1 << 20), second = block('second', 1 << 20), third = block('third', 1 << 20);
-  expect(frame(first, second, third)).toBe(3);
-  frame(); frame();
-  expect(store.block('first')).toBeUndefined();
-  expect(frame(second, third)).toBe(0);
-});
-
-it('tells where a block lies in the table that stands until the one under way is whole, also when all places are given anew', () => {
-  const store = new VolumeStore(), data = (revision: number): VolumeBlock => ({ key: 'waves', revision, data: new Float32Array(4 * 20_000).fill(revision) });
-  store.staged = true;
-  const lay = (revision: number) => { store.begin(); store.place(data(revision)); store.end(); };
-  const sent = () => { while (store.waits) store.stage(1 << 18); store.settle(); };
-  lay(1);
-  sent();
-  const old = store.first('waves');
-  expect(store.standing('waves')).toBe(old);
-  lay(2);
-  expect(store.first('waves')).not.toBe(old);
-  store.stage(1 << 17);
-  expect(store.standing('waves')).toBe(old);
-  sent();
-  expect(store.standing('waves')).toBe(store.first('waves'));
-  const before = store.standing('waves');
-  store.clear();
-  expect(store.standing('waves')).toBe(before);
-});

@@ -1,4 +1,3 @@
-import { RowRoom, type FreePlaces } from '../engine/render/debug-picture/rows/places';
 import { siteGridOnly } from '../makers/land/planet-sites/site-place';
 import type { LandingWish } from './things/landing';
 import { heard } from '../core/workers/spawn';
@@ -25,7 +24,7 @@ import type { Jobs, Reason } from '../engine/run/jobs/queue';
 import { WORLD_GLOBE_START_PX } from '../engine/run/level/field-levels';
 import { Setbacks } from '../engine/run/jobs/setbacks';
 import type { GroundView } from '../kinds/land/planet/land/ground/ask';
-import { FlatGround, pagesIn, rowsIn, RESTING_ROWS, pageRequest, root, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
+import { FlatGround, pageRequest, root, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
 
 interface PatchCell extends Cell { patch: GroundPatch; readonly tile: GroundPatch['name']; readonly radiusM: number; frame: Frame; ground: FlatGround; view: GroundView }
 
@@ -42,8 +41,6 @@ const groundKey = (id: string, radiusM: number, land: Land, depth?: number) => J
 
 export class FlatBodies {
   private nowS = 0;
-  private room = new RowRoom();
-  private mostPages = pagesIn();
   private searchFault?: string;
   private readonly nearby = new Map<string, PageMaker<Page | Patch>>();
   readonly ledger;
@@ -70,15 +67,10 @@ export class FlatBodies {
     }).filter(row => row.needed);
   }
   get standingFrom() { return Object.fromEntries([...this.active].map(key => [this.keep.get(key)?.id ?? key, this.ground(key).standingFrom()])); }
-  get refining() { return [...this.active].some(key => this.ground(key).late > 0); }
-  get passing() { return [...this.active].some(key => this.ground(key).passing); }
-  get roomWaits() {
-    const all = [...this.active].map(key => this.ground(key).waitsForRoom(this.nowS));
-    return { pages: all.reduce((sum, { pages }) => sum + pages, 0), longestS: Math.max(0, ...all.map(({ longestS }) => longestS)) };
-  }
+  get refining() { return [...this.active].some(key => this.ground(key).passing || this.ground(key).late > 0); }
   get sheets() { return [...this.active].reduce((sum, key) => sum + this.ground(key).sheets, 0); }
   get opening() { return [...this.active].flatMap(key => this.ground(key).opening); }
-  get grounds() { return [...this.active].map(key => { const ground = this.ground(key); return { frame: this.keep.get(key)?.id ?? key, planet: ground.land.planet, radiusM: ground.radiusM, eyeOverM: ground.eyeOverM, stages: ground.stages.rows, fields: ground.shownFields }; }); }
+  get grounds() { return [...this.active].map(key => { const ground = this.ground(key); return { frame: this.keep.get(key)?.id ?? key, planet: ground.land.planet, radiusM: ground.radiusM, stages: ground.stages.rows, fields: ground.shownFields }; }); }
   get retries() { return [...this.setbacks.retries, ...[...this.active].flatMap(key => this.ground(key).retries.map(row => ({ ...row, frame: this.keep.get(key)?.id })))]; }
   get faults() { return [...this.searchFault ? [this.searchFault] : [], ...[...this.active].flatMap(key => this.ground(key).faults), ...this.setbacks.told.map(text => 'world ' + text)]; }
 
@@ -160,7 +152,7 @@ export class FlatBodies {
         ground.seen(seaLeftOut);
         const prepared = ground.prepare(radiusPx, view, this.nowS);
         if (land.planet) this.ensureGlobe(land.planet, radiusM, 'screen', radiusPx);
-        const pages = prepared ? ground.select(view, true, this.nowS, this.room, this.mostPages) : [];
+        const pages = prepared ? ground.select(view, true, this.nowS) : [];
         this.active.add(key);
         this.ledger.put(key, ground, { pinned: true, ms: ground.costMs, bytes: ground.bytes });
         if (!ground.whole) {
@@ -193,11 +185,8 @@ export class FlatBodies {
     };
   }
 
-  begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = [], nowS = 0, frameMs?: number, bufferBytes?: number, rows?: FreePlaces<Float32Array>) {
-    if (rows) { rows.most = rowsIn(bufferBytes); rows.mostResting = RESTING_ROWS; }
-    this.mostPages = pagesIn(bufferBytes);
+  begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = [], nowS = 0) {
     this.nowS = nowS;
-    this.room = this.room.next(frameMs);
     this.keep.clear();
     for (const key of this.loadingGlobes.keys()) this.loadingGlobes.set(key, 0);
     this.patches = this.late = this.unmade = this.balls.length = 0;

@@ -59,7 +59,6 @@ export function surveyed(selection: BareSelection, reading: FrameReading) {
   const work = existingWork();
   return { late: late(reading, selection), coarse: coarse(reading), caps: caps(selection),
     stages: (selection.ground?.grounds ?? []).flatMap(({ frame, stages }) => stages.map(row => ({ of: frame, ...row }))),
-    inside: (selection.ground?.grounds ?? []).flatMap(({ frame, eyeOverM }) => eyeOverM !== undefined && eyeOverM < 0 ? [{ of: frame, underM: -eyeOverM }] : []),
     refusals: work?.refusals.list ?? [], refusalsDropped: work?.refusals.dropped ?? 0, ground: selection.ground?.retries ?? [],
     over: reading.over, leftOut: reading.leftOut ?? 0, room: selection.worlds?.room, homes: selection.homes.moves, nowMs: profileMs(), chosen: reading.chosen };
 }

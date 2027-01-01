@@ -109,6 +109,7 @@ function dropped({ survey, counts }: LiveFacts): DoctorLine[] {
     count ? [line('dropped', 'fails', `${count} ${what} are left out`, { value: count, limit: 0, next: 'lod' })] : []);
 }
 
+// A flight to another galaxy changes it as well, so it is told and not called a fault by itself
 const home = ({ survey }: LiveFacts): DoctorLine[] => (survey?.homes ?? []).filter(({ from }) => from).slice(-3).map(move =>
   line('home of the eye', 'late', `${homeSays(move, `${number((survey!.nowMs - move.atMs) / 1000)} s ago`)}. What was open round the first is let go`, { address: move.to, value: 1, limit: 0, next: 'timeline' }));
 
@@ -129,9 +130,6 @@ const moved = ({ survey }: LiveFacts): DoctorLine[] => (survey?.stages ?? []).fl
     { address: at, value: share, limit: MOST_MOVED, next: 'pops landing' })] : [];
 });
 
-const inside = ({ survey }: LiveFacts): DoctorLine[] => (survey?.inside ?? []).map(({ of, underM }) =>
-  line('inside the ground', 'fails', `The eye stands ${number(underM)} m under the ground that is drawn on ${of}`, { address: of, value: underM, limit: 0, next: 'where' }));
-
 const late = ({ survey }: LiveFacts): DoctorLine[] => (survey?.late ?? []).map(({ kind, names, blockedBy, longestMs }) => {
   const blocks = Object.entries(blockedBy).sort(([, a], [, b]) => b - a).map(([why, count]) => `${count} ${why}`).join(', ');
   return line('late', 'late', `${names.length} ${kind}: ${blocks}${longestMs ? `. The longest waits ${number(longestMs / 1000)} s` : ''}`, { address: names[0], value: names.length, limit: 0, next: 'why-late --all' });
@@ -142,7 +140,7 @@ function off({ without, layers, view }: LiveFacts): DoctorLine[] {
     ...layers ? [line('switched off', 'fails', `Only these layers are drawn: ${layers.join(', ') || 'none'}`, { value: layers.length, next: 'view' })] : []];
 }
 
-export const LIVE_CHECKS = { refused, unlit, undrawn, laying, scanned, coarse, dropped, home, room, capped, moved, inside, late, off };
+export const LIVE_CHECKS = { refused, unlit, undrawn, laying, scanned, coarse, dropped, home, room, capped, moved, late, off };
 const ORDER: Record<DoctorLine['state'], number> = { fails: 0, late: 1, healthy: 2 };
 export const worstFirst = (lines: readonly DoctorLine[]) => [...lines].sort((a, b) => ORDER[a.state] - ORDER[b.state] || (b.value ?? 0) - (a.value ?? 0));
 export const liveLines = (facts: LiveFacts, checks: Readonly<Record<string, (facts: LiveFacts) => DoctorLine[]>> = LIVE_CHECKS) => Object.entries(checks).flatMap(([name, check]) => {

@@ -1,3 +1,4 @@
+import { WATER_VAPOUR } from '../../../core/physics/matter/vapour';
 import { each } from '../../../core/math/geometry/components';
 import { add, scale, unit, type Vector3 } from '../../../core/math/vec';
 import { eastNorth } from '../../../core/physics/frames/stand';
@@ -15,7 +16,7 @@ import { lightHere, starsOver } from '../../surface/sphere';
 import type { Design } from './index';
 
 // source: ESTIMATE, drops of steam fog over hot water are 4 to 10 um across the radius; index of water at 0.55 um
-const DROP_RADIUS_UM = 6, WATER_INDEX = 1.333;
+const DROP_RADIUS_UM = 6;
 const WATER_KG_M3 = 1000, M_PER_KM = 1000;
 // source: OURS, a box of steam holds its block of densities so many times finer than its own cells; the first box is at most so many half widths of the steam
 const FINER = 8, WIDEST_BOX = 8;
@@ -25,7 +26,7 @@ function mediumOf(lossPerM: number): Medium {
   if (!(lossPerM > 0)) return CLEAR;
   // source: large drops take twice their cross-section, so mass = 2/3 density radius extinction
   const waterKgM3 = 2 / 3 * WATER_KG_M3 * DROP_RADIUS_UM * 1e-6 * lossPerM;
-  return { ...CLEAR, waterKgM3, extinctionPerKm: lossPerM * M_PER_KM, radiusUm: DROP_RADIUS_UM, refractiveIndex: WATER_INDEX, cover: 1 };
+  return { ...CLEAR, waterKgM3, extinctionPerKm: lossPerM * M_PER_KM, radiusUm: DROP_RADIUS_UM, refractiveIndex: WATER_VAPOUR.refractiveIndex, cover: 1 };
 }
 
 function near({ middle: [x, y], halfM }: RisingSteam, atX: number, atY: number, reachM: number) {

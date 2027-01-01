@@ -1,12 +1,14 @@
-import { moveOnChip, roomyBuffer } from '../memory/grown.gpu';
 import type { PlaceCopy, PointPlaces } from './point-places';
 import type { VolumeStore } from './volume-store';
 
 // source: OURS, measured on an M3 in Chrome: a megabyte takes the page's thread some 3 ms
 export const STAGE_BYTES = 3 << 20;
+const HEAD_ROOM = 1.25;
 // source: OURS, said by the page on a loaded M3: 92 MB of new buffer held the chip 296 ms at its first use, whatever was copied into it. A galaxy of 73 MB fits the first room, which is a quarter of what the device binds at once and so a phone's is smaller. MEASURED above a sea world (31 December 2026), 220 MB in use: a store that doubled itself took 512, and as it was made ahead it held 768 at once; later rooms are as large as what they hold, in steps of half the first
 const VOLUMES_FIRST_BYTES = 128 << 20;
 const ASIDE_KEPT_BYTES = 16 << 20;
+// source: ESTIMATE, so much of a copy is one submission, a millisecond or less of an M3
+const COPY_VEC4S = (8 << 20) / 16;
 
 type Rows = Float32Array<ArrayBuffer>;
 
@@ -28,10 +30,24 @@ export class MatterBuffers {
 
   constructor(private readonly device: GPUDevice) {}
 
-  private make(label: string, bytes: number, limit: number, wanted?: number): GPUBuffer { return roomyBuffer(this.device, label, bytes, limit, wanted); }
+  private make(label: string, bytes: number, limit: number, least = HEAD_ROOM * bytes): GPUBuffer {
+    const { STORAGE, COPY_DST, COPY_SRC } = GPUBufferUsage, size = 16 * Math.ceil(Math.max(16, bytes) / 16);
+    return this.device.createBuffer({ label, size: Math.max(size, Math.min(16 * Math.floor(limit / 16), 16 * Math.ceil(least / 16))), usage: STORAGE | COPY_DST | COPY_SRC });
+  }
 
   private copy(label: string, from: GPUBuffer, to: GPUBuffer, copies: readonly PlaceCopy[]): void {
-    moveOnChip(this.device, label, from, to, copies.map(({ from, to, vec4s }) => ({ from: 16 * from, to: 16 * to, bytes: 16 * vec4s })));
+    const { device } = this;
+    let encoder = device.createCommandEncoder({ label }), left = COPY_VEC4S;
+    for (const { from: a, to: b, vec4s } of copies) for (let at = 0; at < vec4s;) {
+      const n = Math.min(left, vec4s - at);
+      encoder.copyBufferToBuffer(from, 16 * (a + at), to, 16 * (b + at), 16 * n);
+      at += n;
+      if (left -= n) continue;
+      device.queue.submit([encoder.finish()]);
+      encoder = device.createCommandEncoder({ label });
+      left = COPY_VEC4S;
+    }
+    device.queue.submit([encoder.finish()]);
   }
 
   private following(label: string, now: GPUBuffer | undefined, vec4s: number, limit: number, moved?: readonly PlaceCopy[], least?: number): GPUBuffer {

@@ -3,7 +3,7 @@ import { kardashev as scaleOfPower } from '../../makers/shared/kardashev';
 import { equilibriumRangeM } from '../../core/physics/orbits/tides';
 import { hillFraction, rocheLimitM } from '../../core/physics/orbits/roche';
 import { solvents, liquidSpanK, meltVapourPa, type Solvent } from '../../core/physics/matter/solvents';
-import { astronomicalUnitM, atomicMassKg, boltzmannJK, gravityM3KgS2, solarMassKg, solarRadiusM, stefanWm2K4 } from '../../core/physics/constants';
+import { astronomicalUnitM, atomicMassKg, boltzmannJK, gravityM3KgS2, solarMassKg, solarRadiusM, stefanWm2K4, earthMassKg, earthMeanRadiusM } from '../../core/physics/constants';
 import { kepler3 } from '../../core/physics/orbits/period';
 import { exp, positivePower as pow } from '../../core/math/det';
 import { PI, clamp } from '../../core/math/vec';
@@ -15,7 +15,7 @@ type ThousandKm = number;
 type Degrees = number;
 type WattsPerSqM = number;
 
-export const G = gravityM3KgS2, SB = stefanWm2K4, ME = 5.972e24, RE = 6.371e6, MS = solarMassKg;
+export const G = gravityM3KgS2, SB = stefanWm2K4, ME = earthMassKg, RE = earthMeanRadiusM, MS = solarMassKg;
 export const RS = solarRadiusM, AU = astronomicalUnitM, KB = boltzmannJK, AMU = atomicMassKg, SUN = 1361;
 export const gravity = (m: number, r: number): number => G * m * ME / (r * RE * (r * RE));
 export const density = (m: number, r: number): number =>

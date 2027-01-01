@@ -1,3 +1,4 @@
+import { solarVisualMagnitude } from '../core/physics/constants';
 import { succeeded } from '../core/result';
 import type { Answer, PlaceAsked, Take } from '../universe/address/faces';
 import {
@@ -249,7 +250,7 @@ export async function sampleStarsFromTree(
     const dz = star.atPc[2] - middlePc[2];
     const distancePc = Math.max(1e-3, Math.hypot(dx, dy, dz));
     const lumSun = Math.max(1e-4, star.lightLsunR ?? Math.pow(Math.max(0.08, star.massSun), 3.5));
-    const absMag = 4.83 - 2.5 * Math.log10(lumSun);
+    const absMag = solarVisualMagnitude - 2.5 * Math.log10(lumSun);
     const vMag = absMag + 5 * Math.log10(distancePc / 10);
     return { address: star.address, distancePc, vMag };
   });

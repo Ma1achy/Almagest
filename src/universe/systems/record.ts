@@ -1,5 +1,5 @@
 import { luminosityW } from '../../core/physics/light/stellar';
-import { astronomicalUnitM, solarMassKg, solarRadiusM, solarTemperatureK, stefanWm2K4 } from '../../core/physics/constants';
+import { astronomicalUnitM, solarMassKg, solarRadiusM, solarTemperatureK, stefanWm2K4, earthMassKg, earthMeanRadiusM } from '../../core/physics/constants';
 /**
  * The record of a star system: stars, planets, moons, rings, belts and comets as plain numbers. It is made once from a seed (make.ts),
  * may be edited (edit.ts), and says where everything is at any moment (orbit.ts). Metres, kilograms, seconds, radians, kelvins.
@@ -78,7 +78,7 @@ export interface Spec { elements?: import('../elements').Inventory; seed: number
     birth?: string; since?: string;   compact?: string }
 export interface StarSystem { discs?: Record<string, import('./orbits/birth-disc').BirthDisc>; spec: Spec; bodies: Body[]; pairs: Pair[]; belts: Belt[] }
 
-export const AU = astronomicalUnitM, SUN_KG = solarMassKg, SUN_M = solarRadiusM, SUN_K = solarTemperatureK, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = stefanWm2K4;
+export const AU = astronomicalUnitM, SUN_KG = solarMassKg, SUN_M = solarRadiusM, SUN_K = solarTemperatureK, EARTH_KG = earthMassKg, EARTH_M = earthMeanRadiusM, DAY = 86400, STEFAN = stefanWm2K4;
 
 export const ownSeed = (s: StarSystem, b: Body): number => b.seed ?? byName(s.spec.seed, 'body', b.id);
 export const faceSeed = (s: StarSystem, b: Body): number => (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0;

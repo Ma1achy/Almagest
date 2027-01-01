@@ -51,7 +51,7 @@ it('tells nobody an answer that comes after the reading was cleared', async () =
   expect(tell.mock.calls).toEqual([[succeeded(1n)]]);
 });
 
-it('stands through a running clock, keeps what is not looked at, and reads again what was moved', async () => {
+it('stands through a running clock, forgets what is not looked at, and reads again what was moved', async () => {
   const address = placeKey({ galaxy: '10/1/2/3/0', star: [1, 0, 0, 0, 1] }), wake = vi.fn(), asked: Moment[] = [];
   let move: (keys: readonly string[]) => void = () => {};
   const face = { moved(hear: typeof move) { move = hear; return () => {}; } };
@@ -77,24 +77,5 @@ it('stands through a running clock, keeps what is not looked at, and reads again
   expect(asked.length).toBe(before + 1);
   readings.begin();
   readings.begin();
-  expect(readings.at({ address, moment: 59n }), 'two frames away and back').toEqual(succeeded(59n));
-  expect(asked.length).toBe(before + 1);
-  for (let other = 0; other < 65; other++) readings.at({ address: 'other ' + other, moment: 0n });
-  readings.begin();
-  readings.begin();
-  expect(readings.peek(address), 'the longest rested goes first').toBeUndefined();
-  readings.begin(false);
-  expect(readings.at({ address, moment: 59n })).toBeUndefined();
-});
-
-it('leaves the good answer standing when its renewal is lost, and tells the fault beside it', async () => {
-  const address = placeKey({ galaxy: '10/1/2/3/0', star: [1, 0, 0, 0, 1] });
-  let turnOf = 0;
-  const readings = new Readings<Moment>({ face: 'ages', wake() {}, read: async ({ moment }) => { if (turnOf++) throw Error('lost hand'); return succeeded(moment); } });
-  readings.at({ address, moment: 0n });
-  await vi.waitFor(() => { expect(readings.at({ address, moment: 0n })).toBeDefined(); });
-  readings.begin();
-  readings.at({ address, moment: 1n });
-  await vi.waitFor(() => { expect(readings.faults).toMatchObject([[address, { kind: 'not-loaded', why: 'Error: lost hand' }]]); });
-  expect(readings.at({ address, moment: 1n })).toEqual(succeeded(0n));
+  expect(readings.peek(address)).toBeUndefined();
 });

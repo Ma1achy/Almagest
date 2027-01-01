@@ -1,5 +1,5 @@
 import { each } from '../../../../core/math/geometry/components';
-import { len, scale, sub, type Vector3 } from '../../../../core/math/vec';
+import { len, sub, type Vector3 } from '../../../../core/math/vec';
 import { lightSpeedMS, parsecM } from '../../../../core/physics/constants';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
@@ -63,8 +63,6 @@ export const STAR_FLAG_THREADS = 1 << 12;
 export interface StarInput {
   readonly record: StarPictureRecord;
   readonly sight: Sight;
-  readonly frame: number;
-  readonly unitM: number;
   readonly emitterId: number;
   readonly occulter?: readonly [number, number];
 }
@@ -105,8 +103,6 @@ export function meanDiscRadianceNmgy(temperatureK: number, bands: Bands): Vec3 {
     return sum;
   });
 }
-
-export const meanDiscWm2Sr = (temperatureK: number, channels: Channels): Vec3 => inWatts(channels, meanDiscRadianceNmgy(temperatureK, channels.bands));
 
 export function daylightWhiteBalance(channels: Channels): Vec3 {
   const refNmgy = each(c => channels.bands.channels[c]!.reduce((s, [um, w]) => s + w * radiance(DAYLIGHT_K, um, channels.bands.z), 0));
@@ -613,15 +609,17 @@ export function addStarLampsAndFallback(
   inputs: readonly StarInput[],
   scene: LightScene,
   channels: Channels,
+  hasSurfaceHits: boolean,
 ): void {
   const { focalPx } = scene.view;
-  const drawn = new Set([...scene.hitEmitters, ...[...scene.points, ...scene.framePoints].map(point => point.emitterId)]);
+  const drawn = new Set([...scene.points, ...scene.framePoints].map(point => point.emitterId));
   for (const input of inputs) {
     const rec = input.record;
     const centreM = input.sight.camera(sub(rec.positionM, input.sight.eye));
     const distM = len(centreM);
     if (!(distM > 0)) continue;
-    const meanWm2Sr = meanDiscWm2Sr(rec.temperatureK, channels);
+    const meanNmgy = meanDiscRadianceNmgy(rec.temperatureK, channels.bands);
+    const meanWm2Sr = inWatts(channels, meanNmgy);
     const areaM2 = 4 * Math.PI * rec.radiusM * rec.radiusM;
     const powerW: Vec3 = each(c => Math.PI * areaM2 * meanWm2Sr[c]!);
     scene.addLamp({
@@ -630,11 +628,19 @@ export function addStarLampsAndFallback(
       positionM: centreM,
       powerW,
     });
-    if (drawn.has(input.emitterId)) continue;
+    if (hasSurfaceHits || drawn.has(input.emitterId)) continue;
     const ratio = Math.min(0.999999, rec.radiusM / distM);
     const radiusPx = focalPx * (rec.radiusM / distM) / Math.sqrt(Math.max(1e-12, 1 - ratio * ratio));
     if (radiusPx < RESOLVED_DISC_PX) continue;
-    // source: OURS, the even disc stands in the frame of its system, so that a table made for another view has it where it belongs
-    scene.add({ kind: 'frame-point', address: rec.address, emitterId: input.emitterId, frame: input.frame, position: scale(rec.positionM, 1 / input.unitM), unitM: input.unitM, radiusM: rec.radiusM, powerW });
+    if (centreM[2] + rec.radiusM <= 0) continue;
+    scene.add({
+      kind: 'surface',
+      address: rec.address,
+      emitterId: input.emitterId,
+      shape: { type: 'sphere', centreM, radiusM: rec.radiusM },
+      emittedWm2Sr: meanWm2Sr,
+      reflectedWm2Sr: [0, 0, 0],
+      transmission: [0, 0, 0],
+    });
   }
 }

@@ -32,9 +32,9 @@ it('measures a galaxy one piece a frame, eases to the answer and keeps it', asyn
   const measures = new VolumeMeasures(device, { layout: {} as GPUBindGroupLayout, of: ['piece', 'sum', 'blend'] as never }, [{ hookId: GALAXY_HOOK, ...measure }], () => {});
   const store = new VolumeStore(), data = new Float32Array(4 * GalaxyColour.rows), colour: VolumeBlock = { key: 'colour', revision: 0, data, learn: answer => data.set(answer, measure.answerFloat) };
   const blocks: VolumeBlock[] = [{ key: 'matter', revision: 0, data: new Float32Array(4) }, colour, { key: 'tree', revision: 0, data: new Float32Array(4) }];
-  const visit = () => { store.begin(); for (const block of blocks) store.place(block); store.end(); return [...store.writes()].length; };
+  const visit = () => { store.begin(); for (const block of blocks) store.place(block); store.end(); expect([...store.writes()].length).toBeGreaterThan(0); };
   const matter = { customBlocks: [{ hookId: GALAXY_HOOK, keys: blocks.map(({ key }) => key) }] } as unknown as PackedMatter;
-  expect(visit()).toBeGreaterThan(0);
+  visit();
   let turns = 0;
   for (; measures.waiting(matter, store) && turns < 100; turns++) {
     measures.encode(encoder, matter, store, {} as GPUBuffer);
@@ -49,7 +49,7 @@ it('measures a galaxy one piece a frame, eases to the answer and keeps it', asyn
   expect(words.slice(measure.pieces)).toEqual(Array.from({ length: MEASURE_BLEND_FRAMES }, (_, i) => MEASURE_BLEND_FRAMES - i));
   expect(measures.finished).toBe(1);
   expect(data[measure.knownFloat]).toBe(1);
-  for (let frame = 0; frame < 2; frame++) { store.begin(); store.end(); }
-  expect(visit(), 'two frames away and back sends nothing again').toBe(0);
+  store.begin(); store.end();
+  visit();
   expect(measures.waiting(matter, store)).toBe(false);
 });

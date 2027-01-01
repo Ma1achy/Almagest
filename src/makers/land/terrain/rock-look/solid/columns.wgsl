@@ -9,13 +9,9 @@ fn rock_blunt(a: f32, b: f32, r: f32) -> f32 {
   return min(max(aa, bb), 0.0) + sqrt(ma * ma + mb * mb) - r;
 }
 
-fn rock_col_px(ci: i32, cj: i32, uneven: f32, seed: u32) -> f32 {
+fn rock_col_axis(ci: i32, cj: i32, uneven: f32, h_c: u32) -> vec2f {
   let odd = select(0.0, 0.5, (cj & 1) != 0);
-  return f32(ci) + odd + uneven * (rock_bit(rock_hash2(ci, cj, seed), 0u) - 0.5);
-}
-
-fn rock_col_py(ci: i32, cj: i32, uneven: f32, seed: u32) -> f32 {
-  return (f32(cj) + uneven * (rock_bit(rock_hash2(ci, cj, seed), 10u) - 0.5)) * ROCK_R3;
+  return vec2f(f32(ci) + odd + uneven * (rock_bit(h_c, 0u) - 0.5), (f32(cj) + uneven * (rock_bit(h_c, 10u) - 0.5)) * ROCK_R3);
 }
 
 fn rock_col_joint_z(k: i32, pillar_id: u32, piece_h: f32) -> f32 {
@@ -29,6 +25,7 @@ fn rock_col_eval_one(
   py_w: f32,
   ci: i32,
   cj: i32,
+  h_c: u32,
   reach_z: f32,
   w: f32,
   uneven: f32,
@@ -41,21 +38,16 @@ fn rock_col_eval_one(
   own: bool,
   cur_best: f32
 ) -> array<f32, 7> {
-  let h_c = rock_hash2(ci, cj, tier_seed);
-  let odd_c = select(0.0, 0.5, (cj & 1) != 0);
-  let cx = f32(ci) + odd_c + uneven * (rock_bit(h_c, 0u) - 0.5);
-  let cy = (f32(cj) + uneven * (rock_bit(h_c, 10u) - 0.5)) * ROCK_R3;
-  let px_c = cx * w;
-  let py_c = cy * w;
-  let qx = px_w - px_c;
-  let qy = py_w - py_c;
+  let axis = rock_col_axis(ci, cj, uneven, h_c);
+  let qx = px_w - axis.x * w;
+  let qy = py_w - axis.y * w;
   let pillar_id = rock_hash_u(h_c, 1u, 7u);
   let g_lim = reach_z + 0.9 * w * (rock_bit(pillar_id, 0u) - 0.5);
   let k0 = i32(floor(g_lim / piece_h));
   let k_top = select(k0, k0 - 1, rock_col_joint_z(k0, pillar_id, piece_h) > g_lim);
   let top_z = rock_col_joint_z(k_top, pillar_id, piece_h);
 
-  if (!own && max(sqrt(qx * qx + qy * qy) - 0.85 * w, pos_m.z - top_z - 0.1 * w) > cur_best) {
+  if (!own && pos_m.z - top_z - 0.1 * w > cur_best) {
     return array<f32, 7>(cur_best, 0.0, 0.0, 9.0, 9.0, 0.0, 0.0);
   }
 
@@ -75,12 +67,9 @@ fn rock_col_eval_one(
       }
       let ni = ci + da;
       let nj = cj + db;
-      let h_n = rock_hash2(ni, nj, tier_seed);
-      let odd_n = select(0.0, 0.5, (nj & 1) != 0);
-      let nx_c = f32(ni) + odd_n + uneven * (rock_bit(h_n, 0u) - 0.5);
-      let ny_c = (f32(nj) + uneven * (rock_bit(h_n, 10u) - 0.5)) * ROCK_R3;
-      let dx = (nx_c - cx) * w;
-      let dy = (ny_c - cy) * w;
+      let to = (rock_col_axis(ni, nj, uneven, rock_hash2(ni, nj, tier_seed)) - axis) * w;
+      let dx = to.x;
+      let dy = to.y;
       let nd = sqrt(dx * dx + dy * dy);
       if (nd < 1e-5) {
         continue;
@@ -174,26 +163,29 @@ fn rock_col_surface_detail(pos_m: vec3f, d_in: f32, pixel_m: f32, seed: u32) -> 
   return d_val;
 }
 
-// source: legacy rock-look/rock-look/columns.ts columns
-fn rock_columns_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m: f32, rec: array<f32, 32>) -> array<f32, 12> {
+// source: legacy rock-look/rock-look/columns.ts columns, over the outline its caller gives as fn rock_field_outline(p: vec3f) -> f32
+// source: measured against steps of an eighth of a pixel: at 0.6 as many pixels agree as at 0.36, at 0.9 a tenth no longer do
+const ROCK_COLUMN_STEP: f32 = 0.6;
+
+fn rock_columns_eval(pos_m: vec3f, pixel_m: f32, rec: array<f32, 32>) -> array<f32, 12> {
   let seed = u32(rec[0]);
   let open_m = rec[14];
   let worn_m = rec[15];
   let w = max(rec[18], 0.05);
   let uneven = rec[19];
-  let piece_ratio = max(rec[20], 0.4);
+  let piece_h = max(rec[20], 0.4) * w;
   let tier_m = rec[21];
 
   let far_blend = rock_step(0.32, 0.68, pixel_m / w);
   let err_bound = (0.35 + 0.50 * far_blend) * w;
+  let o_here = rock_field_outline(pos_m);
   if (far_blend >= 1.0) {
-    return array<f32, 12>(outline_d_m, max(abs(outline_d_m) * 0.7, 0.0), err_bound, 0.0, 0.0, 0.75, 0.5, 9.0, w, 0.0, 0.0, 1.0);
+    return array<f32, 12>(o_here, abs(o_here) * 0.35, err_bound, 0.0, 0.0, 0.78, 0.5, 9.0, w, 0.0, 0.0, 1.0);
   }
-  let gz = outline_grad.z;
-  let over_m = select(outline_d_m - 1.1 * w, outline_d_m / max(gz, 0.25) - 1.1 * w, gz > 0.25);
-  if (over_m > w) {
-    let d_far = 0.8 * over_m;
-    return array<f32, 12>(d_far, d_far * 0.75, err_bound, 0.0, 0.0, 0.75, 0.5, 9.0, w, 0.0, 0.0, 1.0);
+  let over = o_here - 1.1 * w;
+  if (over > w) {
+    let d_far = 0.8 * over;
+    return array<f32, 12>(d_far, d_far * 0.39, err_bound, 0.0, 0.0, 0.78, 0.5, 9.0, w, 0.0, 0.0, 1.0);
   }
 
   let tier_seed = seed;
@@ -218,7 +210,6 @@ fn rock_columns_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_
   let u_grid = px_w / w;
   let v_grid = py_w / (w * ROCK_R3);
   let j0 = i32(floor(v_grid + 0.5));
-
   var bi: i32 = 0;
   var bj: i32 = j0;
   var near_sq: f32 = 1e9;
@@ -228,8 +219,9 @@ fn rock_columns_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_
     let i0 = i32(floor(u_grid - odd + 0.5));
     for (var da: i32 = -1; da <= 1; da++) {
       let ii = i0 + da;
-      let dx = rock_col_px(ii, jj, uneven, tier_seed) - u_grid;
-      let dy = rock_col_py(ii, jj, uneven, tier_seed) - py_w / w;
+      let axis = rock_col_axis(ii, jj, uneven, rock_hash2(ii, jj, tier_seed));
+      let dx = axis.x - u_grid;
+      let dy = axis.y - py_w / w;
       let d2 = dx * dx + dy * dy;
       if (d2 < near_sq) {
         near_sq = d2;
@@ -239,27 +231,26 @@ fn rock_columns_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_
     }
   }
 
-  let piece_h = piece_ratio * w;
-  let gz_safe = max(gz, 0.14);
-  let h_here = pos_m.z - outline_d_m / gz_safe;
-
+  // source: legacy rock-look/rock-look/columns.ts pillar, the top follows the height of the ground over the axis; the outline is a distance, which a rise of one metre changes by less on a steeper wall
+  let rise = 1.0 / max((rock_field_outline(pos_m + vec3f(0.0, 0.0, w)) - o_here) / w, 0.14);
   var best: f32 = 9e9;
   var hit_id: f32 = 0.0;
   var hit_pillar: f32 = 0.0;
   var hit_side: f32 = 9.0;
   var hit_joint: f32 = 9.0;
   var hit_face: f32 = 0.0;
-
   for (var n_ord: i32 = 0; n_ord < 9; n_ord++) {
     let na = select(select(select(-1, 1, n_ord == 1 || n_ord == 5 || n_ord == 8), 0, n_ord == 0 || n_ord == 3 || n_ord == 4), -1, n_ord == 2 || n_ord == 6 || n_ord == 7);
     let nb = select(select(-1, 1, n_ord == 4 || n_ord == 7 || n_ord == 8), 0, n_ord <= 2);
     let ci = bi + na;
     let cj = bj + nb;
-    let px_c = rock_col_px(ci, cj, uneven, tier_seed) * w;
-    let py_c = rock_col_py(ci, cj, uneven, tier_seed) * w;
-    let d_lat = outline_grad.x * (px_c - px_w) + outline_grad.y * (py_c - py_w);
-    let reach_z = h_here + clamp(-d_lat / gz_safe, -3.5 * w, 3.5 * w);
-    let r = rock_col_eval_one(pos_m, px_w, py_w, ci, cj, reach_z, w, uneven, piece_h, open_m, worn_m, tier_groove_m, seed, tier_seed, n_ord == 0, best);
+    let h_c = rock_hash2(ci, cj, tier_seed);
+    let axis_m = rock_col_axis(ci, cj, uneven, h_c) * w;
+    if (length(vec2f(px_w, py_w) - axis_m) - 0.85 * w > best) {
+      continue;
+    }
+    let reach_z = pos_m.z - rise * rock_field_outline(vec3f(axis_m, pos_m.z));
+    let r = rock_col_eval_one(pos_m, px_w, py_w, ci, cj, h_c, reach_z, w, uneven, piece_h, open_m, worn_m, tier_groove_m, seed, tier_seed, n_ord == 0, best);
     if (r[6] > 0.5) {
       best = r[0];
       hit_id = r[1];
@@ -269,13 +260,11 @@ fn rock_columns_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_
       hit_face = r[5];
     }
   }
-
   let d_val = rock_col_surface_detail(pos_m, best, pixel_m, seed);
-  let d_scaled = mix(d_val * 0.8, outline_d_m, far_blend);
-  let safe_step = max(abs(d_scaled) * 0.72, 0.0);
+  let d_scaled = mix(d_val * 0.8, o_here, far_blend);
   return array<f32, 12>(
     d_scaled,
-    safe_step,
+    abs(d_scaled) * ROCK_COLUMN_STEP,
     err_bound,
     hit_id,
     hit_pillar,

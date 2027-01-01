@@ -2,6 +2,7 @@
 import * as det from '../../../../../core/math/det';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
 import { radiance } from '../../../../../core/physics/light/planck';
+import { PAINT_UM } from '../../../../../core/physics/matter/substances/paint';
 import { draw } from '../../../../../core/random/chain';
 import type { CloudColumn } from '../../../../../engine/render/volume/clouds/gives';
 import { giantStormsAt, type GiantStorm } from '../../../../../makers/land/weather/giant/index';
@@ -40,7 +41,6 @@ export interface GiantPlace {
   sample(altitudeM: number, halfM?: number): DeepSample;
 }
 
-const BANDS_UM: Colour = [0.65, 0.55, 0.45];
 // source: scene.py, falling snow and rain take 0.16 per length unit per km and hardly absorb; g 0.9.
 const FALLING_PER_KM = 0.16, FALLING_FORWARD = 0.9, FALLING_GRAIN_M = 5e-4;
 // source: decks.py SOLAR methane.
@@ -50,7 +50,7 @@ const UNIT_KM = 27, MOST_PER_DEPTH = 4.2, MOST_STORM = 11;
 
 const colours = (of: (k: 0 | 1 | 2) => number): Colour => [of(0), of(1), of(2)];
 
-const degreesOf = (kelvin: number): Colour => [radiance(kelvin, BANDS_UM[0]), radiance(kelvin, BANDS_UM[1]), radiance(kelvin, BANDS_UM[2])];
+const degreesOf = (kelvin: number): Colour => [radiance(kelvin, PAINT_UM[0]), radiance(kelvin, PAINT_UM[1]), radiance(kelvin, PAINT_UM[2])];
 
 function layersOf(stack: Stack): { layers: Layer[]; unit: number; stormDeck: number } {
   const decks = stack.decks, unit = decks[0]!.thicknessM / 1000 / 0.52 / UNIT_KM;

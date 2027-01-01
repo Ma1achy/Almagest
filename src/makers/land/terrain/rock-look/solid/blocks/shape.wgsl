@@ -1,13 +1,163 @@
 // #import ./placement.wgsl
 
-// source: legacy rock-look/rock-look/blocks.ts blocks
-fn rock_blocks_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m: f32, rec: array<f32, 32>) -> array<f32, 12> {
+// source: legacy rock-look/rock-look/blocks.ts here, what holds a block up, asked of the outline its caller gives
+fn rock_block_find_back(
+  cur_i: i32,
+  cur_j: i32,
+  cur_k: i32,
+  cur_x: f32,
+  cur_y: f32,
+  cur_z: f32,
+  cur_id: u32,
+  cur_o: f32,
+  bed_m: f32,
+  u_jit: f32,
+  massive: f32,
+  wide: f32,
+  long_r: f32,
+  fr: array<f32, 9>,
+  seed: u32
+) -> vec4i {
+  if (rock_bit(cur_id, 10u) >= 0.6) {
+    return vec4i(0, 0, 0, 0);
+  }
+  let e = 0.1 * bed_m;
+  let gx = (rock_field_outline(vec3f(cur_x + e, cur_y, cur_z)) - cur_o) / e;
+  let gy = (rock_field_outline(vec3f(cur_x, cur_y + e, cur_z)) - cur_o) / e;
+  let g_xy = sqrt(gx * gx + gy * gy);
+  if (g_xy <= 0.5) {
+    return vec4i(0, 0, 0, 0);
+  }
+  let inv_g = 1.0 / g_xy;
+  for (var step_n: i32 = 1; step_n <= 14; step_n++) {
+    let ux = cur_x - gx * inv_g * f32(step_n) * 0.3 * bed_m;
+    let uy = cur_y - gy * inv_g * f32(step_n) * 0.3 * bed_m;
+    let o_b = rock_field_outline(vec3f(ux, uy, cur_z));
+    let o_ba = rock_field_outline(vec3f(ux, uy, cur_z + 1.5 * bed_m));
+    if (!(o_b < -0.25 * bed_m && o_ba < 0.0)) {
+      return vec4i(0, 0, 0, 0);
+    }
+    let idx2 = rock_block_index_at(ux, uy, cur_z, bed_m, u_jit, massive, wide, long_r, fr, seed);
+    if (idx2.x != cur_i || idx2.y != cur_j || idx2.z != cur_k) {
+      return vec4i(idx2.x, idx2.y, idx2.z, 1);
+    }
+  }
+  return vec4i(0, 0, 0, 0);
+}
+
+fn rock_block_supported(
+  i: i32,
+  j: i32,
+  k: i32,
+  mx: f32,
+  my: f32,
+  mz: f32,
+  blk_id: u32,
+  o_m: f32,
+  reach_m: f32,
+  bed_m: f32,
+  u_jit: f32,
+  massive: f32,
+  wide: f32,
+  long_r: f32,
+  back_m: f32,
+  ragged_m: f32,
+  keep_m: f32,
+  ca: f32,
+  inv_sn2: f32,
+  fr: array<f32, 9>,
+  seed: u32
+) -> bool {
+  if (o_m < -reach_m - back_m - ragged_m) {
+    return true;
+  }
+  var cur_i = i;
+  var cur_j = j;
+  var cur_k = k;
+  var cur_x = mx;
+  var cur_y = my;
+  var cur_z = mz;
+  var cur_id = blk_id;
+  var cur_o = o_m;
+  var prev_i = i;
+  var prev_j = j;
+  var prev_k = k;
+
+  for (var depth: i32 = 0; depth < 16; depth++) {
+    if (cur_o < -reach_m - back_m - ragged_m) {
+      return true;
+    }
+    var found_under = false;
+    var under_ok = false;
+    var u_i = cur_i;
+    var u_j = cur_j;
+    var u_k = cur_k;
+    var u_x = cur_x;
+    var u_y = cur_y;
+    var u_z = cur_z;
+    var u_id = cur_id;
+    var u_o = cur_o;
+
+    for (var step_n: i32 = rock_block_way_down(cur_i, cur_j, cur_k, cur_x, cur_y, cur_z, bed_m, u_jit, massive, wide, long_r, fr, seed); step_n <= 14; step_n++) {
+      let idx2 = rock_block_index_at(cur_x, cur_y, cur_z - f32(step_n) * 0.3 * bed_m, bed_m, u_jit, massive, wide, long_r, fr, seed);
+      if (idx2.x != cur_i || idx2.y != cur_j || idx2.z != cur_k) {
+        found_under = true;
+        u_i = idx2.x;
+        u_j = idx2.y;
+        u_k = idx2.z;
+        if (u_i == prev_i && u_j == prev_j && u_k == prev_k) {
+          under_ok = false;
+          break;
+        }
+        u_id = rock_hash3(u_i, u_j, u_k, seed + 9u);
+        let uc = rock_block_center(u_i, u_j, u_k, bed_m, u_jit, massive, wide, long_r, ca, inv_sn2, fr, seed);
+        u_x = uc.x;
+        u_y = uc.y;
+        u_z = uc.z;
+        u_o = rock_field_outline(vec3f(u_x, u_y, u_z));
+        under_ok = rock_block_stands_raw(u_o, u_x, u_y, u_z, u_id, uc.w, bed_m, back_m, ragged_m, keep_m, seed);
+        break;
+      }
+    }
+    if (!found_under) {
+      return true;
+    }
+    if (under_ok) {
+      prev_i = cur_i; prev_j = cur_j; prev_k = cur_k;
+      cur_i = u_i; cur_j = u_j; cur_k = u_k;
+      cur_x = u_x; cur_y = u_y; cur_z = u_z;
+      cur_id = u_id; cur_o = u_o;
+      continue;
+    }
+    let bk = rock_block_find_back(
+      cur_i, cur_j, cur_k, cur_x, cur_y, cur_z, cur_id, cur_o,
+      bed_m, u_jit, massive, wide, long_r, fr, seed
+    );
+    if (bk.w == 0 || (bk.x == prev_i && bk.y == prev_j && bk.z == prev_k)) {
+      return false;
+    }
+    let b_id = rock_hash3(bk.x, bk.y, bk.z, seed + 9u);
+    let bc = rock_block_center(bk.x, bk.y, bk.z, bed_m, u_jit, massive, wide, long_r, ca, inv_sn2, fr, seed);
+    let b_o = rock_field_outline(vec3f(bc.x, bc.y, bc.z));
+    if (!rock_block_stands_raw(b_o, bc.x, bc.y, bc.z, b_id, bc.w, bed_m, back_m, ragged_m, keep_m, seed)) {
+      return false;
+    }
+    prev_i = cur_i; prev_j = cur_j; prev_k = cur_k;
+    cur_i = bk.x; cur_j = bk.y; cur_k = bk.z;
+    cur_x = bc.x; cur_y = bc.y; cur_z = bc.z;
+    cur_id = b_id; cur_o = b_o;
+  }
+  return true;
+}
+
+// source: legacy rock-look/rock-look/blocks.ts blocks, over the outline its caller gives as fn rock_field_outline(p: vec3f) -> f32
+// source: measured against steps of an eighth of a pixel: as many pixels agree at 1.0 as at 0.44
+const ROCK_BLOCK_STEP: f32 = 0.9;
+
+fn rock_blocks_eval(pos_m: vec3f, pixel_m: f32, rec: array<f32, 32>) -> array<f32, 12> {
   let px0 = pos_m.x;
   let py0 = pos_m.y;
   let pz0 = pos_m.z;
-  let ogx = outline_grad.x;
-  let ogy = outline_grad.y;
-  let ogz = outline_grad.z;
   let seed = u32(rec[0]);
   let bed_m = max(rec[1], 0.08);
   let uneven = rec[2];
@@ -28,6 +178,7 @@ fn rock_blocks_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m
   let fresh_f = rec[17];
   let bench_m = rec[31];
 
+  let outline_d_m = rock_field_outline(pos_m);
   let bench = rock_macro_benches(px0, py0, pz0, bench_m, back_m, dip, dip_way, pixel_m, seed);
   let far_blend = rock_step(0.20, 0.45, pixel_m / bed_m);
   let o_here = outline_d_m + select(0.0, bench.x * far_blend, abs(outline_d_m) < 2.0 * max(bench_m, 1.0));
@@ -37,14 +188,14 @@ fn rock_blocks_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m
 
   if (o_here > reach_m + 0.25 * bed_m) {
     let d_far = o_here - reach_m;
-    return array<f32, 12>(d_far, d_far * 0.78, err_bound, 0.0, 0.0, 0.5, 0.5, 9.0, bed_m, 0.0, 0.0, 0.0);
+    return array<f32, 12>(d_far, d_far * 0.39, err_bound, 0.0, 0.0, 0.5, 0.5, 9.0, bed_m, 0.0, 0.0, 0.0);
   }
   if (o_here < -reach_m - back_m - ragged_m) {
     let d_in = max(o_here, -bed_m);
-    return array<f32, 12>(d_in, abs(d_in) * 0.75, err_bound, 0.0, 0.0, 0.5, 0.5, 9.0, bed_m, 0.0, 0.0, 0.0);
+    return array<f32, 12>(d_in, abs(d_in) * 0.38, err_bound, 0.0, 0.0, 0.5, 0.5, 9.0, bed_m, 0.0, 0.0, 0.0);
   }
   if (far_blend >= 1.0) {
-    return array<f32, 12>(o_here, abs(o_here) * 0.72, err_bound, 0.0, 0.0, 0.5, 0.5, 9.0, bed_m, 0.0, 0.0, 0.0);
+    return array<f32, 12>(o_here, abs(o_here) * 0.36, err_bound, 0.0, 0.0, 0.5, 0.5, 9.0, bed_m, 0.0, 0.0, 0.0);
   }
 
   let fr = rock_block_frame(way, angle, stand_v, dip, dip_way);
@@ -81,12 +232,13 @@ fn rock_blocks_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m
     if (kk == 1) {
       k = select(rock_bed_bottom(k0 - 1, massive, seed), k1, c_mid > 0.0);
     }
-    let lo = rock_line(k, seed + 2u, u_jit) * bed_m;
-    let hi = rock_line(rock_bed_top(k, massive, seed), seed + 2u, u_jit) * bed_m;
+    let row = rock_block_row(k, bed_m, u_jit, massive, wide, long_r, seed);
+    let lo = row.x;
+    let hi = row.y;
+    let la_m = row.z;
+    let lb_m = row.w;
     let thick = max(hi - lo, 0.05);
     let hard = rock_bit(rock_hash2(k, 11, seed), 10u);
-    let la_m = wide * (0.45 * bed_m + 0.55 * thick) * select(1.0, 0.7, thick > 2.0 * bed_m);
-    let lb_m = long_r * (0.45 * bed_m + 0.55 * thick);
     let sa = rock_row_seed(k, 1, seed);
     let oa = rock_bit(sa, 0u);
     let a_val = a_base + (c_coord - 0.5 * (lo + hi)) * 0.36 * (rock_bit(sa, 10u) - 0.5);
@@ -136,28 +288,31 @@ fn rock_blocks_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m
         let d_box = sqrt(mpb * mpb + mqb * mqb + mrb * mrb) + min(max(pb, max(qb, rb)), 0.0) - wear_r;
         var cut_d = o_here + own_off + parted;
         let near0 = max(d_box, cut_d);
-
         if (!is_own && near0 >= best) {
           continue;
         }
 
-        let a_center = 0.5 * (a0 + a1);
-        let b_center = 0.5 * (b0 + b1) - 0.10 * (rock_bit(sb, 20u) - 0.5) * a_center;
-        let c_center = 0.5 * (lo + hi);
-        let p_c = (a_center - b_center * ca) * inv_sn2;
-        let r_c = (b_center - a_center * ca) * inv_sn2;
-        let mx = fr[0] * p_c + fr[3] * r_c + fr[6] * c_center;
-        let my = fr[1] * p_c + fr[4] * r_c + fr[7] * c_center;
-        let mz = fr[2] * p_c + fr[5] * r_c + fr[8] * c_center;
-        let o_m = o_here + ogx * (mx - px0) + ogy * (my - py0) + ogz * (mz - pz0);
-
-        var stands = rock_block_stands_raw(o_m, mx, my, mz, blk_id, hard, bed_m, back_m, ragged_m, keep_m, seed);
-        if (stands) {
-          stands = rock_block_supported_linear(
-            i, j, k, mx, my, mz, blk_id, o_m, px0, py0, pz0, o_here, outline_grad,
-            reach_m, bed_m, u_jit, massive, wide, long_r, back_m, ragged_m, keep_m, ca, inv_sn2, fr, seed
-          );
+        var state = rock_block_known(blk_id);
+        if (state == 0.0) {
+          let a_center = 0.5 * (a0 + a1);
+          let b_center = 0.5 * (b0 + b1) - 0.10 * (rock_bit(sb, 20u) - 0.5) * a_center;
+          let c_center = 0.5 * (lo + hi);
+          let p_c = (a_center - b_center * ca) * inv_sn2;
+          let r_c = (b_center - a_center * ca) * inv_sn2;
+          let mx = fr[0] * p_c + fr[3] * r_c + fr[6] * c_center;
+          let my = fr[1] * p_c + fr[4] * r_c + fr[7] * c_center;
+          let mz = fr[2] * p_c + fr[5] * r_c + fr[8] * c_center;
+          let o_m = rock_field_outline(vec3f(mx, my, mz));
+          var stood = rock_block_stands_raw(o_m, mx, my, mz, blk_id, hard, bed_m, back_m, ragged_m, keep_m, seed);
+          if (stood) {
+            stood = rock_block_supported(
+              i, j, k, mx, my, mz, blk_id, o_m,
+              reach_m, bed_m, u_jit, massive, wide, long_r, back_m, ragged_m, keep_m, ca, inv_sn2, fr, seed
+            );
+          }
+          state = rock_block_keep(blk_id, select(2.0, 1.0, stood));
         }
+        let stands = state == 1.0;
 
         if (is_own) {
           h_id = blk_id;
@@ -173,10 +328,11 @@ fn rock_blocks_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m
         if (!stands) {
           continue;
         }
+
         if (near0 < best && near0 < 0.1 * bed_m && cut_d > -0.35 * bed_m) {
           let ma = 0.5 * (a0 + a1) - a_val;
           let mb = 0.5 * (b0 + b1) - b_val;
-          let mc = c_center - c_coord;
+          let mc = 0.5 * (lo + hi) - c_coord;
           let gp = (ma - mb * ca) * inv_sn2;
           let gr = (mb - ma * ca) * inv_sn2;
           let tmx = fr[0] * gp + fr[3] * gr + fr[6] * mc;
@@ -188,15 +344,11 @@ fn rock_blocks_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m
           let dym = tmy * inv_to;
           let dzm = tmz * inv_to;
           let e1 = min(to_len, 0.12 * bed_m);
-          let p1x = pwx + dxm * e1;
-          let p1y = pwy + dym * e1;
-          let p1z = pwz + dzm * e1;
-          cut_d = max(cut_d, o_here + ogx * (p1x - px0) + ogy * (p1y - py0) + ogz * (p1z - pz0) + own_off + rock_part3(p1x, p1y, p1z, bed_m, ragged_m, seed));
+          let p1 = vec3f(pwx + dxm * e1, pwy + dym * e1, pwz + dzm * e1);
+          cut_d = max(cut_d, rock_field_outline(p1) + own_off + rock_part3(p1.x, p1.y, p1.z, bed_m, ragged_m, seed));
           let e2 = min(to_len, 0.28 * bed_m);
-          let p2x = pwx + dxm * e2;
-          let p2y = pwy + dym * e2;
-          let p2z = pwz + dzm * e2;
-          cut_d = max(cut_d, o_here + ogx * (p2x - px0) + ogy * (p2y - py0) + ogz * (p2z - pz0) + own_off + rock_part3(p2x, p2y, p2z, bed_m, ragged_m, seed));
+          let p2 = vec3f(pwx + dxm * e2, pwy + dym * e2, pwz + dzm * e2);
+          cut_d = max(cut_d, rock_field_outline(p2) + own_off + rock_part3(p2.x, p2.y, p2.z, bed_m, ragged_m, seed));
         }
         let dd = max(d_box, cut_d);
         if (dd < best) {
@@ -217,7 +369,7 @@ fn rock_blocks_eval(pos_m: vec3f, outline_d_m: f32, outline_grad: vec3f, pixel_m
   let d_raw = min(best, cap_d);
   let d_val = rock_blocks_surface_detail(pos_m, d_raw, bed_m, rough_m, fresh_f, pixel_m, seed);
   let d_final = select(d_val * 0.8, d_val + (o_here - d_val) * far_blend, far_blend > 0.0);
-  let safe_step = max(abs(d_final) * 0.72, 0.0);
+  let safe_step = abs(d_final) * ROCK_BLOCK_STEP;
   let fresh_share = select(0.0, 0.65 * (1.0 - rock_bit(h_id, 15u) / 0.14), rock_bit(h_id, 15u) < 0.14);
   return array<f32, 12>(
     d_final,

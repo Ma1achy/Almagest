@@ -184,7 +184,7 @@ export async function openWaterWorld(host: WorldHost, underlay: (slots: number) 
         }, openSidesOf(page.tile, name => drawn.has(nameOf(body, name))));
       });
       const [first] = running.values();
-      if (first) shores.lay(out, now, first.tile.corners[0]!.reading.wave.windSea.shape.state.gravityMS2);
+      if (first) shores.lay(out, now, first.tile.corners[0]!.reading.wave.windSea.shape.state.gravityMS2, 1);
       for (const [space, { tile, octaves }] of running) {
         const { gravityMS2, liquid } = tile.corners[0]!.reading.wave.windSea.shape.state, key = wavesKey(space);
         const named = [gravityMS2, liquid.id, octaves, now].join('/'), before = held.get(key);

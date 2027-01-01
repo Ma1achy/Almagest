@@ -24,8 +24,7 @@ export function saidBefore(text, picture) {
     else if (verb === 'frame') frame = answer.numbers;
     else if (verb === 'pixel') { const water = /"waterTriangle":(null|\d+)/.exec(said[3]); if (water) pixels.push({ waterTriangle: parsed(water[1]) }); }
   }
-  const light = lines.slice(0, looks).flatMap(line => [...line.matchAll(/\blight-picture\/([a-z][\w-]*)/g)]).at(-1)?.[1];
-  return { status, late, frame, pixels, lost, light, endedEarly: lines.slice(looks).find(ended) };
+  return { status, late, frame, pixels, lost, endedEarly: lines.slice(looks).find(ended) };
 }
 
 export function visitOf(picture) {

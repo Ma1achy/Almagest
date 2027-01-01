@@ -1,3 +1,4 @@
+import { jupiterMassKg } from '../../../../core/physics/constants';
 import { radiusOf } from '../../../../universe/systems/bodies';
 import { EARTH_KG, EARTH_M } from '../../../../universe/systems/record';
 import { integrateHydrostaticGrid } from '../../../../core/physics/dynamics/hydrostatic';
@@ -10,7 +11,6 @@ const METALLIC_HYDROGEN_PA = 1.4e11;
 const SUPERIONIC_ICE_PA = 5.0e10;
 // source: Spiegel, Burrows & Milsom 2011 ApJ 727, 57 deuterium burning threshold ~13 Jupiter masses (2.468e28 kg)
 const DEUTERIUM_THRESHOLD_KG = 2.468e28;
-const JUPITER_KG = 1.89819e27;
 
 export function giantStructure(input: InsideBodyInput) {
   const gasShare = Math.min(0.98, Math.max(1e-4, input.gasShare));
@@ -87,7 +87,7 @@ export function giantStructure(input: InsideBodyInput) {
   // source: Burrows et al. 1997 ApJ 491, 856 giant & brown dwarf Kelvin-Helmholtz cooling L ~ 3.35e17 W * (M/M_J)^1.64 * (4.5/t)^1.2
   const ageClampedGyr = Math.max(0.02, input.ageGyr);
   const khCoolingW = 3.35e17
-    * ((input.massKg / JUPITER_KG) ** 1.64)
+    * ((input.massKg / jupiterMassKg) ** 1.64)
     * ((4.5 / ageClampedGyr) ** 1.2)
     * (isGasGiant || isBrownDwarf ? 1 : 0.16);
   const radiogenicW = input.massKg * rockIronMassShare * 3.5e-12 * radiogenicDecayFactor(input.ageGyr);

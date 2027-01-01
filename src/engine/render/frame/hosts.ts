@@ -69,7 +69,6 @@ export interface Host<F> {
   prepare(frame: F): boolean;
   beforePass?(encoder: PictureEncoder, frame: F): void;
   submitted?(): void;
-  readonly groundSeen?: { readonly identity: GPUTextureView; readonly sky: GPUTextureView };
   readonly unshaded?: Unshaded & { readonly behind: boolean };
   showPart?(part?: LightPart): void;
   openGround?(): Promise<Answer<void>>;
@@ -258,7 +257,6 @@ export class Hosts<F> {
   beforePass(encoder: PictureEncoder, frame: F) {
     for (const { host, ready } of this.active) if (ready) host.beforePass?.(encoder, frame);
   }
-  get groundSeen() { return this.active.map(({ host }) => host.groundSeen).find(found => found); }
   get unshaded() { return this.active.map(({ host }) => host.unshaded).find(found => found); }
   submitted() { for (const { host, ready } of this.active) if (ready) host.submitted?.(); }
 

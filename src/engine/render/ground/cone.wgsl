@@ -14,6 +14,10 @@ fn pageRiseM(delta: vec2f) -> f32 {
   return field.share * (pageHeightM(field.relief - 1u, field.uv + offset) - field.plane.z - dot(field.plane.xy, offset));
 }
 
+// The way of the ray that asks the rock: it need not slow down at a joint it has passed.
+var<private> rayWay: vec3f;
+fn rock_ray_way() -> vec3f { return rayWay; }
+
 fn rock_field_outline(p: vec3f) -> f32 {
   let delta = p - field.baseM;
   return dot(delta, field.normal) - field.normal.z * pageRiseM(delta.xy);

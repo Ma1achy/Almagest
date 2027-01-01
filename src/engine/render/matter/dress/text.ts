@@ -1,4 +1,5 @@
 import frontWgsl from '../../../../core/physics/light/front.wgsl?raw';
+import fresnelWgsl from '../../../../core/physics/light/fresnel.wgsl?raw';
 import leafWgsl from './leaf.wgsl?raw';
 import noiseWgsl from './noise.wgsl?raw';
 import wgsl from './pass.wgsl?raw';
@@ -29,5 +30,5 @@ ${seaWgsl}
 ${isleWgsl}
 ${seabedWgsl}
 ${reefWgsl}
-${frontWgsl}\n${smallWgsl}
+${frontWgsl}\n${fresnelWgsl}\n${smallWgsl}
 ${builtWgsl}`;

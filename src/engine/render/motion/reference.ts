@@ -1,5 +1,7 @@
 import { succeeded, type Result } from '../../../core/result';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
+import { fresnel } from '../../../core/physics/light/fresnel.twin';
+import { WATER_VAPOUR } from '../../../core/physics/matter/vapour';
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { rec709Luma } from '../../../core/physics/light/srgb.twin';
 import { clamp, dcos, dsin, frac, mix, qTurn, smoothStep, vAdd, vCross, vDot, vLen, vSub, vUnit } from '../../../makers/shared/motion/det';
@@ -657,8 +659,8 @@ export function rasterMotionReference(
           specScale = mix(0.06, 1.35, gloss);
         }
         const cosV = Math.max(0, vDot(nUse, viewWorld));
-        const fresnel = f0 + (1 - f0) * (1 - cosV) ** 5;
-        const spec = Math.max(0, vDot(nUse, halfV)) ** shininess * fresnel * specScale;
+        const mirrored = isWater ? fresnel(cosV, WATER_VAPOUR.refractiveIndex) : f0 + (1 - f0) * (1 - cosV) ** 5;
+        const spec = Math.max(0, vDot(nUse, halfV)) ** shininess * mirrored * specScale;
         const skyShare = 0.5 + 0.5 * nUse[2];
         let rR = alb[0] * (sunFlux[0] * nDotL * sunVis * INV_PI + mix(gndBounce[0], skyRad[0], skyShare)) + sunFlux[0] * spec * sunVis * INV_PI;
         let rG = alb[1] * (sunFlux[1] * nDotL * sunVis * INV_PI + mix(gndBounce[1], skyRad[1], skyShare)) + sunFlux[1] * spec * sunVis * INV_PI;
@@ -672,7 +674,7 @@ export function rasterMotionReference(
           rB += alb[2] * glow * (skyRad[2] + 0.32);
         }
         if (isWater) {
-          const reflShare = clamp(fresnel * 0.88, 0, 0.92);
+          const reflShare = clamp(mirrored * 0.88, 0, 0.92);
           rR = mix(rR, skyRad[0] * 1.45, reflShare);
           rG = mix(rG, skyRad[1] * 1.45, reflShare);
           rB = mix(rB, skyRad[2] * 1.45, reflShare);

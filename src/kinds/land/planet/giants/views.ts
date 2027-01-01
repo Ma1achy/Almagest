@@ -1,4 +1,5 @@
 // source: cloud/ringed-giants views.py and invented.py, cloud/planet-giants finals.sh, near.py and giants.py: the cameras and stars of the original pictures
+import { jupiterRadiusM } from '../../../../core/physics/constants';
 import { add, cross, dot, scale, sub, unit, type Vector3 } from '../../../../core/math/vec';
 import { childFrame, PC_PER_KM } from '../../../../core/physics/frames/coordinates';
 import { AU_M, livingSphere, SUN_RADIUS_M, type BodyScene } from '../../../../engine/simulate/worlds/scene';
@@ -29,7 +30,7 @@ const ringed = (radiusM: number, inner: number, outer: number, depth: number, ic
   ({ inner: inner * radiusM, outer: outer * radiusM, depth, ice, seed: 7, like });
 // source: NASA planetary fact sheets, equatorial radii and distances; views.py AU
 const GIANTS: Record<Known, Giant> = {
-  jupiter: { planet: { ...JUPITER, ...upright }, radiusM: 7.1492e7, au: 5.2 },
+  jupiter: { planet: { ...JUPITER, ...upright }, radiusM: jupiterRadiusM, au: 5.2 },
   saturn: { planet: { ...WORLDS.giant, ...upright }, radiusM: 6.0268e7, au: 9.58, ring: ringed(6.0268e7, 1.11, 2.35, 1.1, .93, 'saturn') },
   uranus: { planet: { ...WORLDS.giant, ...upright, like: 'uranus', seed: 6, gravity: 8.87, warmth: 59, day: 62064 }, radiusM: 2.5559e7, au: 19.2, ring: ringed(2.5559e7, 1.6, 2.02, .4, .05, 'uranus') },
   neptune: { planet: { ...WORLDS.giant, ...upright, like: 'neptune', seed: 9, gravity: 11.15, warmth: 59, day: 57996 }, radiusM: 2.4764e7, au: 30.1, ring: ringed(2.4764e7, 1.65, 2.57, .004, .05, 'neptune') },

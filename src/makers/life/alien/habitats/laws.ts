@@ -1,9 +1,9 @@
 import { luminosityW } from '../../../../core/physics/light/stellar';
 import { waterTemperatureK } from '../../../../core/physics/matter/vapour';
-import { astronomicalUnitM, gasConstantJMolK, gravityM3KgS2, solarLuminosityW, solarMassKg, solarRadiusM, stefanWm2K4 } from '../../../../core/physics/constants';
+import { astronomicalUnitM, gasConstantJMolK, gravityM3KgS2, solarLuminosityW, solarMassKg, solarRadiusM, stefanWm2K4, earthMassKg, earthMeanRadiusM, jupiterMassKg, jupiterMeanRadiusM } from '../../../../core/physics/constants';
 import { kepler3 } from '../../../../core/physics/orbits/period';
 // source: cloud/wild-worlds a1f5b459d wild-worlds/laws.ts
-export const G = gravityM3KgS2, SB = stefanWm2K4, RGAS = gasConstantJMolK, AU = astronomicalUnitM, LSUN = solarLuminosityW, MSUN = solarMassKg, RSUN = solarRadiusM, EARTH_MASS_KG = 5.972e24, EARTH_RADIUS_M = 6.371e6, JUPITER_MASS_KG = 1.898e27, JUPITER_RADIUS_M = 6.991e7, C2K = 273.15;
+export const G = gravityM3KgS2, SB = stefanWm2K4, RGAS = gasConstantJMolK, AU = astronomicalUnitM, LSUN = solarLuminosityW, MSUN = solarMassKg, RSUN = solarRadiusM, EARTH_MASS_KG = earthMassKg, EARTH_RADIUS_M = earthMeanRadiusM, JUPITER_MASS_KG = jupiterMassKg, JUPITER_RADIUS_M = jupiterMeanRadiusM, C2K = 273.15;
 // source: Stefan-Boltzmann law (W)
 export const shineOf = (teff: number, rsun: number): number => luminosityW(rsun * RSUN, teff);
 export const orbitFor = (L: number, flux: number): number => Math.sqrt(L / (4 * Math.PI * flux));

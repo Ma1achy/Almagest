@@ -1,3 +1,4 @@
+import { solarTemperatureK } from '../../../../core/physics/constants';
 import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 // source: cloud/stars-look-3 stars-look/threads.py
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
@@ -21,7 +22,7 @@ function hAlphaNonLteSource(r: number, heightMm: number, spic: number): number {
   const ne = 1.0e11 * Math.exp(-Math.min(Math.max(heightMm, 0) / Math.max(1.6 * spic, 0.1), 40));
   const c32 = ne * 1.4e-5;
   const eps = c32 / (c32 + 4.41e7);
-  const bRatio = (Math.exp(21927 / 5778) - 1) / (Math.exp(21927 / 6300) - 1);
+  const bRatio = (Math.exp(21927 / solarTemperatureK) - 1) / (Math.exp(21927 / 6300) - 1);
   return (1 - eps) * jBar + eps * bRatio;
 }
 

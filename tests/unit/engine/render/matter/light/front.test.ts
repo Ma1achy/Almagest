@@ -14,7 +14,7 @@ it('keeps the reflected share in the substance slot read by the shader', () => {
   expect(substances.map(s => substanceFloats(s, bands)[3])).toEqual(front);
   const words = new MatterTable(substances).words(bands);
   const output = run(words, new Float32Array(4), indices.length, 2, 'out[o] = substance_row(i).front; out[o + 1u] = WATER_FRONT;');
-  expect([...output]).toEqual(front.flatMap(value => [value, front[1]]));
+  expect([...output]).toEqual(front.flatMap(value => [value, 0.020373184233903885]));
 });
 
 it('integrates grain returns over the incident hemisphere before mixing wet and dry layers', async () => {

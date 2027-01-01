@@ -1,3 +1,4 @@
+import { solarTemperatureK } from '../../../core/physics/constants';
 import latticeWgsl from '../../../core/random/lattice.wgsl?raw';
 import { broken } from '../../../core/result';
 // source: cloud/stars-look-3
@@ -30,7 +31,7 @@ export const SunRows = new Table('SUN', {
   count: ['poles', 'layer', 'pad1', 'pad2'], relief: ['high', 'r', 'g', 'b'], light: SURFACES * ANGLES, pole: SUN_POLES, flare: FlareRows.rows * FLARES, hot: ['r', 'g', 'b', 'flares'], line: ['fib', 'spic', 'proms', 'curves'], share: ['r', 'g', 'b', 'any'], middle: ['r', 'g', 'b', 'pad4'], prom: 3 * PROMS,
 } as const);
 // source: cloud/stars-close stars-close/corona.py `spicules`, the scale height of the low atmosphere
-const lowAirRadii = (s: Sphere) => 1.8e5 * (s.temperatureK / 5777) * (274 / s.star!.gravity) / s.radiusM;
+const lowAirRadii = (s: Sphere) => 1.8e5 * (s.temperatureK / solarTemperatureK) * (274 / s.star!.gravity) / s.radiusM;
 const hours = (t: Moment, life: number) => window(t, steps(2 * life * 3600 * 65536)).share * 2 * life * 65536;
 export function sunRows(s: Sphere, now: SunNow, t: Moment, row: number, view: (v: readonly number[]) => Vector3, asks: readonly SurfaceAsk[], light: Float32Array, bands: Bands, combed = false): Float32Array {
   const out = new Float32Array(LAYER_TEXELS * 4), w = now.laws, a = s.star!.axes, axis = (i: number) => { const v = view(a.slice(3 * i, 3 * i + 3)); return { x: v[0], y: v[1], z: v[2] }; }, from = 1 / asks[0]!.teff, red = linesShare(bands, HYDROGEN), most = Math.max(...red, 1e-30);

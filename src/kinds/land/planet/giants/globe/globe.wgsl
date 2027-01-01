@@ -113,7 +113,8 @@ fn gas_column(light: u32, info: u32, s: GasSeen, cloud: f32, dye: f32) -> vec3f 
 fn gas_day(m0: f32) -> f32 { let x = m0 / 0.025; return 0.025 * (log(1.0 + exp(-abs(x))) + max(x, 0.0)); }
 fn gas_heat(info: u32, kelvin: f32) -> vec3f {
   let ends = gas_row(info, 6u).xy;
-  let at = clamp((kelvin - ends.x) / (ends.y - ends.x), 0.0, 1.0) * 63.0;
+  let k = clamp(kelvin, ends.x, ends.y);
+  let at = ends.y * (k - ends.x) / (k * (ends.y - ends.x)) * 63.0;
   let row = min(u32(at), 62u);
   return exp(mix(gas_row(info, GAS_HEAT + row).xyz, gas_row(info, GAS_HEAT + row + 1u).xyz, at - f32(row)));
 }

@@ -18,7 +18,7 @@ export function settle(h: Float32Array, thickKm: Float32Array, { same, near }: N
   return { shut, at: new Uint16Array(n), lift: new Float32Array(n), level: [-1], salt: [false], low };
 }
 
-export interface Ways { h: Float32Array; ground(i: number): number; fill: Float32Array; spill: Float32Array; to: Int32Array; flow: Float64Array; order: number[]; needs(i: number): number; runs: Float64Array; keeps: Float64Array; sea(i: number): boolean; step(i: number): number }
+export interface Ways { h: Float32Array; ground(i: number): number; fill: Float32Array; /** How high water must stand to run off to the sea over the land as it is drawn. */ spill: Float32Array; to: Int32Array; flow: Float64Array; order: number[]; needs(i: number): number; runs: Float64Array; keeps: Float64Array; sea(i: number): boolean; step(i: number): number }
 export function balance(b: Basins, { same, near }: Nodes, w: Ways): Uint8Array {
   const { h, fill, spill, to, flow } = w, n = h.length, wet = new Uint8Array(n), least = (l: number[]) => l.reduce((a, i) => fill[i]! < fill[a]! ? i : a, l[0]!), brim = (l: number[]) => l.reduce((a, i) => Math.min(a, spill[i]!), Infinity), owner = new Uint16Array(n);
   for (const low of [...b.low].sort((x, y) => brim(y) - brim(x))) {

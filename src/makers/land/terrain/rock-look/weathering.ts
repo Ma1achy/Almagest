@@ -8,6 +8,7 @@ import {
   packRockSolidRecord,
   rockNoise2,
   rockNoise3,
+  type RockOutline,
   type RockSolidEval,
   type RockSolidSample,
 } from './solid';
@@ -199,16 +200,15 @@ export function faultScarpAt(
   return { lowM, highM, wallDistanceM, lean, damageShare, talusShare };
 }
 
-function defaultWallOutline(record: RockFaceRecord, alongM: Metres, awayM: Metres, heightM: Metres): {
-  distanceM: Metres;
-  grad: [number, number, number];
-} {
+// The front of a wall: how far it stands out at a place along it and a height.
+function wallFront(record: RockFaceRecord) {
   const wallH = Math.max(record.wallHeightM, 4);
   const slopeRecess = record.weathering.shoreActive
     ? 0.06
     : 1 / Math.max(1.4, 2.2 + 2.0 * (1 - record.strata.eatenShare));
   const buttressSpan = Math.max(wallH * 1.1, 14);
-  const frontOf = (ax: number, az: number): number => {
+  const stepM = Math.max(0.5, wallH * 0.01);
+  const frontM = (ax: number, az: number): number => {
     let f = Math.min(wallH * 0.14, 26) * rockNoise2(ax / buttressSpan, 0.7, record.seed + 223)
       + Math.min(wallH * 0.06, 9) * rockNoise2(ax / (buttressSpan * 0.34), az / Math.max(wallH * 0.8, 12), record.seed + 227)
       - slopeRecess * az;
@@ -219,14 +219,12 @@ function defaultWallOutline(record: RockFaceRecord, alongM: Metres, awayM: Metre
     }
     return f;
   };
-  const front0 = frontOf(alongM, heightM);
-  const eps = Math.max(0.5, wallH * 0.01);
-  const dfDx = (frontOf(alongM + eps, heightM) - frontOf(alongM - eps, heightM)) / (2 * eps);
-  const dfDz = (frontOf(alongM, heightM + eps) - frontOf(alongM, heightM - eps)) / (2 * eps);
-  const invLen = 1 / Math.hypot(-dfDx, 1, -dfDz);
-  return {
-    distanceM: (awayM - front0) * invLen,
-    grad: [-dfDx * invLen, invLen, -dfDz * invLen],
+  // As on a page of the ground: the way the wall faces is taken at one place, and the front is asked wherever the rock looks.
+  return (alongM: Metres, heightM: Metres): { outline: RockOutline; grad: [number, number, number] } => {
+    const dfDx = (frontM(alongM + stepM, heightM) - frontM(alongM - stepM, heightM)) / (2 * stepM);
+    const dfDz = (frontM(alongM, heightM + stepM) - frontM(alongM, heightM - stepM)) / (2 * stepM);
+    const invLen = 1 / Math.hypot(-dfDx, 1, -dfDz);
+    return { outline: ([x, y, z]) => (y! - frontM(x!, z!)) * invLen, grad: [-dfDx * invLen, invLen, -dfDz * invLen] };
   };
 }
 
@@ -240,36 +238,32 @@ export function rockWallSurfaceSampleAt(
   const safeCellM = Math.max(cellM, 0.002);
   const packed = packRockSolidRecord(record);
   const reachM = Math.max(12, record.strata.raggedM * 2 + record.strata.backM * 2 + record.crag.bigBlockM * 0.65);
-  const out0 = defaultWallOutline(record, alongM, 0, heightM);
-  let awayM = -out0.distanceM / Math.max(out0.grad[1], 0.25);
+  const facing = wallFront(record);
+  const { outline, grad } = facing(alongM, heightM);
+  let awayM = -outline([alongM, 0, heightM]) / Math.max(grad[1], 0.25);
   const tolM = Math.max(0.005, 0.35 * safeCellM);
-  let hitOut = out0;
-  let lastEval = evalRockSolid([alongM, awayM, heightM], 0, out0.grad, safeCellM, packed);
+  let lastEval = evalRockSolid([alongM, awayM, heightM], outline, safeCellM, packed);
 
   for (let step = 0; step < 10; step++) {
-    hitOut = defaultWallOutline(record, alongM, awayM, heightM);
-    lastEval = evalRockSolid([alongM, awayM, heightM], hitOut.distanceM, hitOut.grad, safeCellM, packed);
+    lastEval = evalRockSolid([alongM, awayM, heightM], outline, safeCellM, packed);
     if (Math.abs(lastEval.distanceM) <= tolM) break;
     const moveM = clamp(lastEval.distanceM * 0.85, -reachM * 0.45, reachM * 0.45);
-    awayM -= moveM / Math.max(hitOut.grad[1], 0.25);
+    awayM -= moveM / Math.max(grad[1], 0.25);
   }
 
   const normal: readonly [number, number, number] = computeNormal
-    ? normalRockSolid([alongM, awayM, heightM], hitOut.distanceM, hitOut.grad, safeCellM, packed)
-    : hitOut.grad;
+    ? normalRockSolid([alongM, awayM, heightM], outline, safeCellM, packed)
+    : grad;
   const solid: RockSolidSample = { ...lastEval, normal };
   const weathering = rockWeatheringAt(
     record,
     [alongM, awayM, heightM],
     solid.normal,
     solid,
-    (xM, yM, zM, cM) => {
-      const o = defaultWallOutline(record, xM, yM, zM);
-      return evalRockSolid([xM, yM, zM], o.distanceM, o.grad, cM, packed).distanceM;
-    },
+    (xM, yM, zM, cM) => evalRockSolid([xM, yM, zM], facing(xM, zM).outline, cM, packed).distanceM,
     safeCellM,
   );
-  const cleftDepthM = Math.max(0, -hitOut.distanceM - solid.distanceM);
+  const cleftDepthM = Math.max(0, -outline([alongM, awayM, heightM]) - solid.distanceM);
   const talusShare = sat(smooth(record.scree.apronHeightM * 1.15, record.scree.apronHeightM * 0.2, heightM) * smooth(-0.1, 0.45, solid.normal[2]));
   return {
     alongM,

@@ -1,17 +1,16 @@
 import { HitTrace } from '../things/hits/trace.gpu';
 import { AsideViews } from './aside.gpu';
-import { holdsOf, HoldsWatch } from '../picture/shown/holds';
 import type { MarkOverlay, MarkView } from '../../../core/plugs/views';
 import type { OverlayRows } from './marks';
 import type { openMarks } from './marks/pass.gpu';
-import type { GpuSurfaceHitTarget, LightWatch } from '../picture/screen.gpu';
+import type { GpuSurfaceHitTarget } from '../picture/screen.gpu';
 import type { BandObservation } from '../../../makers/cosmos/galaxy/spectrum/observation-key';
 import type { ChosenInstrument, SeenFrom } from '../camera/chosen.gpu';
 import { FrameLight } from './light';
 import { heard, noteFault } from '../../../core/workers/spawn';
 import { attemptAsync, attempt, failed, type Result } from '../../../core/result';
 import { profileMs } from '../../../core/tape/profile';
-import { cameraRotationMatrix, cameraViewKey, type CameraState } from '../camera/flight/state';
+import { cameraViewKey, type CameraState } from '../camera/flight/state';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import { Hosts, type FlatFrame, type HitsLack, type Host } from '../frame/hosts';
 import { compiled, type Compiled, renderPipeline } from '../gpu/pipelines.gpu';
@@ -25,7 +24,7 @@ import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
 import { FlatTime } from './time.gpu';
 import { FlatView, NEAR_M } from './view';
-import { RowTable, type FlatRows } from './rows/upload.gpu';
+import { uploadRows, type FlatRows } from './rows/upload.gpu';
 import type { FlatScene } from './scene';
 import { surfacePass } from './surface/pass.gpu';
 import { flat as code } from './code';
@@ -61,18 +60,21 @@ export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
 }
 
 class Storage {
-  table?: RowTable;
+  buffer?: GPUBuffer;
   group?: GPUBindGroup;
   again = 0;
   private held = 0;
-  get buffer() { return this.table?.buffer; }
   upload(device: GPUDevice, rows: FlatRows, name: string) {
-    const table = this.table ??= new RowTable(device, name), first = !table.buffer, { made } = table;
-    if (first && !rows.count) return 0;
-    const bytes = table.send(rows);
-    if (table.made !== made) this.group = undefined;
-    this.again = first ? 0 : Math.max(0, bytes - Math.max(0, rows.bytes - this.held));
-    this.held = Math.max(this.held, rows.bytes);
+    const fresh = !this.buffer || rows.bytes > this.buffer.size;
+    if (fresh && rows.count) {
+      this.buffer?.destroy();
+      this.buffer = device.createBuffer({ label: name, size: Math.min(rows.words.byteLength, device.limits.maxStorageBufferBindingSize),
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      this.group = undefined;
+    }
+    const bytes = uploadRows(rows, device.queue, this.buffer!, fresh);
+    this.again = fresh ? 0 : Math.max(0, bytes - Math.max(0, rows.bytes - this.held));
+    this.held = fresh ? rows.bytes : Math.max(this.held, rows.bytes);
     return bytes;
   }
 }
@@ -158,14 +160,6 @@ export class FlatHost implements Host<FlatFrame> {
   get adapting() { return !!this.screenMode && !!this.instrument?.reading.look?.following; }
   get undrawn() { return this.screenMode && this.screen?.undrawn || []; }
   private get laysAgain(): boolean { return this.hitsLack.length > 0 && (this.laid!.misses < MOST_MISSES || profileMs() - this.laid!.atMs >= RETRY_MS); }
-  holds(): readonly string[] {
-    return holdsOf({ light: this.screen?.drawnScene, flat: this.prepared?.scene, laidRows: part => this.picture.laidRows(part), carried: this.picture.surfacesThere });
-  }
-  private watch?: HoldsWatch;
-  watchHolds(starts: boolean) {
-    if (starts && this.prepared) this.watch = new HoldsWatch(this.holds(), cameraRotationMatrix(this.prepared.camera));
-    return this.watch?.told;
-  }
   get hitsLack() { return this.screenMode ? this.laid?.lack ?? [] : []; }
   get lightOlder() { return !!this.screenMode && !!this.screen?.showsOlder; }
   get lightWaiting() { return this.marksOpening || this.heldFrame || this.hitsLack.length > 0 || !!this.screenMode && (this.openingScreen || !!this.screen?.waiting || !!this.instrument?.opening); }
@@ -183,8 +177,6 @@ export class FlatHost implements Host<FlatFrame> {
   }
   probeWater(x: number, y: number, part: number) { return this.camera.buffer && this.picture.probe('water', this.camera.buffer, [x, y], part); }
   capturedLight() { return this.screenMode ? this.screen?.captured() : undefined; }
-  get lightWatch() { return this.screen?.watch; }
-  set lightWatch(watch: LightWatch | undefined) { if (this.screen) this.screen.watch = watch; }
   watchShown(by?: Pick<ShownWatch, 'encode'>) { if (this.screen) this.screen.watching = by; }
   scanLight() { return this.screenMode ? this.screen?.scan() : undefined; }
   get lightStats() { return this.screen?.stats; }
@@ -506,7 +498,6 @@ export class FlatHost implements Host<FlatFrame> {
     this.picture.submitted();
     this.look?.submitted();
     stats.frame++;
-    if (this.watch && this.prepared) this.watch.see(this.holds(), this.hitsLack.map(({ part, says }) => `${part}: ${says}`), cameraRotationMatrix(this.prepared.camera));
     time?.measure(stats.frame, this.onTime);
     stats.submitMs = profileMs() - submit;
     return true;
@@ -517,8 +508,8 @@ export class FlatHost implements Host<FlatFrame> {
   // source: OURS, a look that has lost what the shown laying holds does not go to the chip, and is asked for again
   private layLook(encoder: GPUCommandEncoder, screen: LightScreen, { short }: ShownLaying, width: number, height: number, input: FlatScene | FlatFrame): boolean {
     const target = screen.beginLook(width, height);
-    const turn = screen.nextLook(), sent = target.ok ? this.aside.through(encoder, this.camera.buffer!, this.view.rows, turn,
-      () => this.picture.encodeSurfaceHits(this.framed(), { target: { ...target.value, turn }, encoder }, true)) : target;
+    const sent = target.ok ? this.aside.through(encoder, this.camera.buffer!, this.view.rows, screen.nextLook(),
+      () => this.picture.encodeSurfaceHits(this.framed(), { target: target.value, encoder }, true)) : target;
     if (target.ok && this.looksAside < MOST_MISSES && lostSince(short, this.picture.lookLack).length) {
       this.looksAside++;
       this.picture.layingAside(true);

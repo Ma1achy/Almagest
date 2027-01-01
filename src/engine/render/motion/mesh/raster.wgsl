@@ -282,8 +282,8 @@ fn rasterMotionHits(@builtin(global_invocation_id) gid: vec3u) {
     specScale = mix(0.06, 1.35, gloss);
   }
   let cosV = max(0.0, dot(nUse, viewWorld));
-  let fresnel = f0 + (1.0 - f0) * pow(1.0 - cosV, 5.0);
-  let spec = pow(max(0.0, dot(nUse, halfV)), shininess) * fresnel * specScale;
+  let mirrored = select(f0 + (1.0 - f0) * pow(1.0 - cosV, 5.0), fresnel(cosV, 1.333), isWater);
+  let spec = pow(max(0.0, dot(nUse, halfV)), shininess) * mirrored * specScale;
   let skyShare = 0.5 + 0.5 * nUse.z;
   let ambient = mix(ras_cfg.groundBounce, ras_cfg.skyRadiance, skyShare);
   var reflected = alb * (ras_cfg.sunFlux * (nDotL * sunVis * RAS_INV_PI) + ambient) + ras_cfg.sunFlux * (spec * sunVis * RAS_INV_PI);
@@ -294,7 +294,7 @@ fn rasterMotionHits(@builtin(global_invocation_id) gid: vec3u) {
     reflected += alb * glow * (ras_cfg.skyRadiance + vec3f(0.35, 0.30, 0.32));
   }
   if (isWater) {
-    reflected = mix(reflected, ras_cfg.skyRadiance * 1.45, clamp(fresnel * 0.88, 0.0, 0.92));
+    reflected = mix(reflected, ras_cfg.skyRadiance * 1.45, clamp(mirrored * 0.88, 0.0, 0.92));
   }
   let emitted = alb * emitScale;
 

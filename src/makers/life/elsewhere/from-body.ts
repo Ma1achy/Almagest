@@ -1,11 +1,11 @@
 import * as det from '../../../core/math/det';
-import { gravity, ownSeed, type Body, type StarSystem } from '../../../universe/systems/record';
+import { gravity, ownSeed, type Body, type StarSystem, EARTH_KG } from '../../../universe/systems/record';
 import { sea } from './kinds';
 import type { Place } from './place';
 import { solvePlace, type Verdict } from './solver';
 
 // source: PRIOR for the heat a rocky body keeps of its own, W/m2, by its mass over the Earth's (Earth 0.09, Davies & Davies 2010)
-const heatOf = (body: Body) => (body.tide ?? 0) + 0.09 * det.pow(Math.max(1e-6, body.mass / 5.9722e24), 0.45);
+const heatOf = (body: Body) => (body.tide ?? 0) + 0.09 * det.pow(Math.max(1e-6, body.mass / EARTH_KG), 0.45);
 
 export function placesOfBody(system: StarSystem, body: Body): Place[] {
   if (body.kind === 'star') return [];

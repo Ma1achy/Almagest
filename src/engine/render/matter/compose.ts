@@ -43,6 +43,7 @@ export interface MatterCodeOptions {
   readonly read?: boolean;
   readonly columnar?: boolean;
   readonly groundTrace?: boolean;
+  // every row has its layers, as those of the ground do
   readonly layered?: boolean;
 }
 
@@ -366,6 +367,7 @@ const GRAINS_ALONE: readonly (readonly [string | RegExp, string])[] = [
   [/select\((mix\(0\.06, 0\.35, surfaceOptics\.thinShare\)), 0\.35, r\.family == CRYSTAL_ROCK \|\| r\.family == ICE_BED\)/, '$1'],
   [/ *switch r\.family \{\n *case \d+u: \{ (return mat_grains\(.*;) \}\n *default: .*\n *\}\n/, '  $1\n'],
 ];
+// each of these stands in the code, or the code has moved on and this list with it
 // source: skins.ts, only brushed and sawn metal writes these two, so elsewhere they stay at nothing
 const unbrushed = (code: string) => code
   .replace(/^ *(?:var<private> (?:brushVariance|bundleSlope): |(?:brushVariance|bundleSlope) = |let \w+ = (?:brushVariance|bundleSlope);).*\n/gm, '').replaceAll(' brushVariance = 0.0; bundleSlope = vec4f(0.0);', '').replaceAll('r * r - brushVariance', 'r * r');

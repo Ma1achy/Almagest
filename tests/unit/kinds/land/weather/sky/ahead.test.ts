@@ -45,18 +45,3 @@ it('keeps a refusal and does not ask again until something has moved', async () 
   skies.moved();
   expect(skies.need(address, moment, here, 100)).toBeUndefined();
 });
-
-it('keeps a sky while the eye is turned from it, when its world moves and when its successor is lost', async () => {
-  let lost = false;
-  const { skies, woken } = opened(({ seen }) => lost ? failed({ kind: 'not-loaded', face: 'clouds', why: 'lost hand' }) : succeeded(seen)), here = { up, ahead: up, set: 0 };
-  skies.need(address, moment, here, 100);
-  await woken();
-  for (let frame = 0; frame < 2; frame++) skies.begin();
-  expect(skies.need(address, moment, here, 100)).toEqual(succeeded({ ...here, sharp: 0 }));
-  lost = true;
-  skies.moved();
-  const next = woken();
-  expect(skies.need(address, moment, here, 100)?.ok).toBe(true);
-  await next;
-  expect(skies.need(address, moment, here, 100)?.ok).toBe(true);
-});

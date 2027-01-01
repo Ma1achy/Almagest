@@ -1,5 +1,5 @@
 import { planckCgs as planck } from '../../../core/physics/light/planck';
-import { boltzmannErgK, lightSpeedCmS, planckErgS, protonG, stefanErgCm2SK4 } from '../../../core/physics/constants';
+import { boltzmannErgK, lightSpeedCmS, planckErgS, protonG, stefanErgCm2SK4, solarTemperatureK } from '../../../core/physics/constants';
 import { photosphere, type Photosphere } from './sun/photosphere';
 import type { Inventory } from '../../../universe/elements';
 // source: cloud/stars-look-3 stars-close/atmosphere.py; cgs, um
@@ -70,7 +70,7 @@ let sections: ReturnType<typeof crossSections>[] | undefined;
 function opacity(t: number, pg: number, mix: Photosphere, cloud: number, out: Float64Array, at: number, depth: ReturnType<typeof thermal>): number {
   const z = mix.iron, A_HE = mix.helium;
   const { pe, n0, xh, h2, he1, he2, ne } = gasAt(t, pg, mix), nele = pe / (KB * t), sig = (x: number) => 1 / (1 + exp(min(x, 300)));
-  const neut = 1 / (1 + (t / 9500) ** 8) / (1 + exp((1600 - t) / 150)), veils = (5777 / t) ** 1.5 * (1 + (4700 / t) ** 9 / (1 + (2700 / t) ** 8)) * (.6 + .4 * (pg / 1e5) ** .3), iron = 1.2e-25 * z * exp(-((log(t / 22000) / .6) ** 2));
+  const neut = 1 / (1 + (t / 9500) ** 8) / (1 + exp((1600 - t) / 150)), veils = (solarTemperatureK / t) ** 1.5 * (1 + (4700 / t) ** 9 / (1 + (2700 / t) ** 8)) * (.6 + .4 * (pg / 1e5) ** .3), iron = 1.2e-25 * z * exp(-((log(t / 22000) / .6) ** 2));
   const tio = z ** 1.3 * 6e-23 * sig((t - 3150) / 190) / (1 + exp((2050 - t) / 120)), water = mix.oxygen ** .8 * 1.2e-23 * sig((t - 2700) / 260), methane = mix.carbonScale ** .8 * 2.5e-23 * sig((t - 1150) / 90), alk = mix.sodiumScale * min(pg / 1e6, 3) ** .8 * sig((t - 3000) / 300) / (1 + exp((700 - t) / 60)), prof = exp(-.5 * ((t - 1500) / 210) ** 2);
   const spectrum = sections ??= LAM.map(crossSections);
   const shielding = z ** .7 * neut, free = 3.692e8 * t ** -.5;

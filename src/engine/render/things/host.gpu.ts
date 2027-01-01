@@ -134,7 +134,7 @@ class ThingHost implements Host<FlatFrame> {
     attachMemoryReader(store.store.ledger);
   }
 
-  get waiting(): boolean { return this.lightWaiting || this.lights.late.length > 0 || this.drawsWaiting || this.misses > 0 && this.misses < MOST_MISSES || this.pipes.waiting > 0 || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
+  get waiting(): boolean { return this.lightWaiting || this.drawsWaiting || this.misses > 0 && this.misses < MOST_MISSES || this.pipes.waiting > 0 || this.ready.ok && (this.ready.value.store.waiting || this.ready.value.store.without.length > 0); }
   get reusable(): boolean { return !this.waiting && !this.easing; }
   get bytes(): number {
     let bytes = (this.uniform?.size ?? 0) + (this.sunlight?.size ?? 0) + this.standing.uniform.size + this.ranks.size + this.look.size + 4 * TEXELS * TEXELS * HALF_M.length;
@@ -264,6 +264,7 @@ class ThingHost implements Host<FlatFrame> {
       if (!day) this.tell(frame, { kind: 'part-not-in-yet', what: 'daylight at ' + address });
       else if (day.ok) out.set(id, day.value); else this.tell(frame, day.error);
     }
+    this.lightWaiting ||= this.lights.late.length > 0;
     return out;
   }
 

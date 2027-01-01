@@ -372,7 +372,7 @@ interface PendingExact {
 }
 
 type RayChunk = Pick<ComposeChunk, 'firstTile' | 'tileBatch'> & { readonly stride: number; readonly phase: number; readonly rays: LiveRays };
-export interface LightWatch { encode(encoder: GPUCommandEncoder, light: { readonly rays: GPUBuffer; readonly history: GPUBuffer; readonly finished: GPUBuffer; readonly hits?: GPUBuffer; readonly widthPx: number; readonly heightPx: number }): void }
+export interface LightWatch { encode(encoder: GPUCommandEncoder, light: { readonly rays: GPUBuffer; readonly history: GPUBuffer; readonly finished: GPUBuffer; readonly widthPx: number; readonly heightPx: number }): void }
 type Told = Pick<SentTiles, 'view' | 'first' | 'rays' | 'count' | 'perTile' | 'fineness' | 'passes' | 'full'>;
 
 interface ScheduledFrame {
@@ -719,8 +719,8 @@ export class LightScreen {
   // source: OURS, matter that is in the scene and not in the picture, for its program is not made yet or was refused
   get undrawn(): readonly string[] {
     const asked = new Set(this.uploadedMatter?.customBlocks.map(({ hookId }) => hookId)), refused = !!this.refusedKey && this.refusedKey === partsKey(this.wantedParts);
-    return [...this.collector.late.map(({ address, what }) => `${address}: ${what}`), ...this.wantedParts.filter(({ hookId }) => asked.has(hookId) && !this.bodyParts.some(part => part.hookId === hookId))
-      .map(({ id }) => id + (refused ? ': the device refused its program' : ': its program is being made'))];
+    return this.wantedParts.filter(({ hookId }) => asked.has(hookId) && !this.bodyParts.some(part => part.hookId === hookId))
+      .map(({ id }) => id + (refused ? ': the device refused its program' : ': its program is being made'));
   }
 
   syncVolumeParts(parts: readonly GpuVolumeShaderPart[], wake: () => void): void {
@@ -755,7 +755,7 @@ export class LightScreen {
 
   get volumeRows(): SurfaceHitEncodeStep['volumes'] {
     const { volumes: buffer } = this.buffers;
-    return buffer && this.uploadedMatter && { buffer, first: key => this.arenas.volumes.standing(key) };
+    return this.staging || !buffer ? undefined : { buffer, first: key => this.arenas.volumes.first(key) };
   }
 
   // source: OURS, where a page of ground brings water with it, the frame is asked for anew at each: a standing eye whose picture is not whole yet asks for no more pages for so long. Bodies alone hold nothing up, for each answer brings the wishes for the next pieces
@@ -775,7 +775,6 @@ export class LightScreen {
   }
 
   get hits(): GPUBuffer | undefined { return this.surfaceHitsBuf; }
-  get drawnScene(): LightScene | undefined { return this.packed; }
   get surfacesKey(): string { return [this.standing, this.nearMatter, this.tablesSent].join('/'); }
 
   lightAt(x: number, y: number) {
@@ -1867,7 +1866,7 @@ export class LightScreen {
       }
     }, fault);
     if (!ran.ok) return ran;
-    this.watch?.encode(encoder, { rays: this.sparseBuf!, history: this.historyBuf!, finished: this.radianceBuf!, hits: this.surfaceHitsBuf, widthPx: geom.width, heightPx: geom.height });
+    this.watch?.encode(encoder, { rays: this.sparseBuf!, history: this.historyBuf!, finished: this.radianceBuf!, widthPx: geom.width, heightPx: geom.height });
     this.stats.lightBinDispatches = binDispatches;
     this.stats.lightComposeDispatches = composeDispatches;
     if (!finishes && !showsHits) return succeeded(undefined);

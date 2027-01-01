@@ -52,6 +52,12 @@ export interface RockBoulderEval {
   readonly sizeM: Metres;
 }
 
+// How far a place lies outside the land the rock stands on, asked wherever the law looks: the chip gives its page's, a wall its own front.
+export type RockOutline = (p: readonly number[]) => Metres;
+
+// The placed walls march no ray, and so ask for the nearest joint on every side.
+const noRay = () => [0, 0, 0];
+
 const packedCache = new WeakMap<RockFaceRecord, readonly number[]>();
 
 export function packRockSolidRecord(record: RockFaceRecord): readonly number[] {
@@ -109,14 +115,13 @@ function faceKindOf(code: number): RockFaceKind {
 // source: SEAMLESS.md coarse-under-fine rule
 export function evalRockSolid(
   posM: readonly [number, number, number],
-  outlineDistanceM: Metres,
-  outlineGrad: readonly [number, number, number],
+  outline: RockOutline,
   pixelM: Metres,
   recordOrPacked: RockFaceRecord | readonly number[],
 ): RockSolidEval {
   const safePixelM = Math.max(pixelM, 0.0005);
   const packed = asPacked(recordOrPacked);
-  const raw = rockSolidEval(posM, outlineDistanceM, outlineGrad, safePixelM, packed);
+  const raw = rockSolidEval(posM, safePixelM, packed, outline, noRay);
   const distanceM = raw[0]!;
   const safeStepM = raw[1]!;
   const errorBoundM = raw[2]!;
@@ -139,26 +144,24 @@ export function evalRockSolid(
 
 export function normalRockSolid(
   posM: readonly [number, number, number],
-  outlineDistanceM: Metres,
-  outlineGrad: readonly [number, number, number],
+  outline: RockOutline,
   pixelM: Metres,
   recordOrPacked: RockFaceRecord | readonly number[],
 ): [number, number, number] {
   const safePixelM = Math.max(pixelM, 0.0005);
-  const n = rockSolidNormal(posM, outlineDistanceM, outlineGrad, safePixelM, asPacked(recordOrPacked));
+  const n = rockSolidNormal(posM, safePixelM, asPacked(recordOrPacked), outline, noRay);
   return [n[0]!, n[1]!, n[2]!];
 }
 
 export function sampleRockSolid(
   posM: readonly [number, number, number],
-  outlineDistanceM: Metres,
-  outlineGrad: readonly [number, number, number],
+  outline: RockOutline,
   pixelM: Metres,
   recordOrPacked: RockFaceRecord | readonly number[],
 ): RockSolidSample {
   const packed = asPacked(recordOrPacked);
-  const evaluated = evalRockSolid(posM, outlineDistanceM, outlineGrad, pixelM, packed);
-  const normal = normalRockSolid(posM, outlineDistanceM, outlineGrad, pixelM, packed);
+  const evaluated = evalRockSolid(posM, outline, pixelM, packed);
+  const normal = normalRockSolid(posM, outline, pixelM, packed);
   return { ...evaluated, normal };
 }
 

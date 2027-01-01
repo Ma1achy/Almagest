@@ -22,5 +22,5 @@ it('asks aside where it can, and never calls a standing fault of the picture the
   expect(live.inquire).not.toHaveBeenCalled();
   vi.useFakeTimers({ toFake: ['performance'] });
   const silent = await inquired({ ...live, inquire: () => new Promise(() => {}), turn: async () => { vi.advanceTimersByTime(1000); } }, { of: 'what' });
-  expect(silent).toMatchObject({ ok: false, error: { say: expect.stringMatching(/gave no answer in 10 s\..*need not be why: There is no galaxy/) } });
+  expect(silent).toMatchObject({ ok: false, error: { say: expect.stringMatching(/gave no answer in 10 s\. Why is not known.*need not be the reason: There is no galaxy/) } });
 });

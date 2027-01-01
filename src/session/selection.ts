@@ -99,7 +99,7 @@ export class BareSelection {
     views?.begin(data);
     const made = worldLevels(data, { around, selection, webSelection: web, bodies, scenes: this.scenes, supplied: this.supplied, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
-    ground?.begin(data.ahead, data.nowS, data.frameMs, data.volumeBytes, out.reliefPlaces);
+    ground?.begin(data.ahead, data.nowS);
     const reading = makeFrame(world, { seed: data.seed, address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.picture || data.look || debug.items || marks.rows.some(({ marks }) => marks.world));
     ground?.end(this.scenes.values(), reading.eye.at, data.depthBar, data.search, reading.eye.focalPx);
     if (ground) reading.faults.push(...ground.faults);
@@ -110,7 +110,6 @@ export class BareSelection {
     reading.faults.push(...around.faults);
     if (ground?.sheets) for (let i = 1; i <= ground.sheets; i++) reading.late.push('ground detail ' + i);
     else if (ground?.refining) reading.late.push('ground detail');
-    if (ground?.passing) reading.late.push('ground passing to finer');
     if (ground?.loading) reading.late.push('globes');
     for (const address of ground?.balls ?? []) reading.late.push('ground ' + address);
     const finish = () => {

@@ -6,7 +6,7 @@ export type LightPictureFault = AnswerFault | { readonly kind: 'usage'; readonly
 
 export interface LightPictureAsk {
   readonly args: readonly string[];
-  readonly live?: { numbers(): Readonly<Record<string, number>>; failure?(): string; lacks?(): readonly { readonly part: string; readonly says: string }[]; layings?(host: string): readonly object[]; holds?(): readonly string[]; watchHolds?(starts: boolean): object | undefined; refused?(): { readonly count: number; readonly said: readonly string[] } };
+  readonly live?: { numbers(): Readonly<Record<string, number>>; lacks?(): readonly { readonly part: string; readonly says: string }[]; layings?(host: string): readonly object[]; refused?(): { readonly count: number; readonly said: readonly string[] } };
 }
 
 // source: OURS, a standing eye is judged after so long, and its chip must be at rays for at least this share of the time in which pixels lack their first ray
@@ -24,15 +24,10 @@ export function chipWaits(n: Readonly<Record<string, number>>): Result<unknown, 
 }
 
 export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightPictureFault> {
-  const [action = '', also] = ask.args;
-  if (!['status', 'waits', 'holds'].includes(action)) return failed({ kind: 'usage', say: 'Use light-picture status, light-picture waits or light-picture holds.' });
+  const [action = ''] = ask.args;
+  if (!['status', 'waits'].includes(action)) return failed({ kind: 'usage', say: 'Use light-picture status or light-picture waits.' });
   const n = ask.live?.numbers();
   if (!n) return failed({ kind: 'part-not-in-yet', what: 'live light picture statistics' });
-  if (action === 'holds' && also) {
-    if (also !== 'watch' && also !== 'watched') return failed({ kind: 'usage', say: 'Use light-picture holds, holds watch to begin to count the frames that lack something, or holds watched to read the count.' });
-    return succeeded(ask.live?.watchHolds?.(also === 'watch') ?? 'nothing is watched');
-  }
-  if (action === 'holds') return succeeded({ frame: n.frame ?? 0, holds: ask.live?.holds?.() ?? [], lacks: ask.live?.lacks?.() ?? [], failure: ask.live?.failure?.() ?? '' });
   if (action === 'waits') {
     const waited = chipWaits(n);
     if (waited.ok) return waited;

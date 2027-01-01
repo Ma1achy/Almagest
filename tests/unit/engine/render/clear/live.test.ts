@@ -16,7 +16,7 @@ it('reads real seeded light face through clear why, doctor, and field', async ()
   if (why.ok) {
     const data = why.value as { sourceWatts: number[]; waterSnellWindowDeg: number };
     expect(data.sourceWatts[0]!).toBeGreaterThan(1e20);
-    expect(data.waterSnellWindowDeg).toBeCloseTo(48.37, 1);
+    expect(data.waterSnellWindowDeg).toBeCloseTo(48.27, 1);
   }
   const doc = await checkClear({ address: starAddress, moment: 0n }, take);
   expect(doc?.state).toBe('healthy');

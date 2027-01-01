@@ -8,7 +8,6 @@ import { spectrumView } from '../../../../../engine/render/light/sky/spectrum';
 import type { AirColumnBlock, AirSpace } from '../../../../../engine/render/volume/air/part';
 import type { VolumeBlock } from '../../../../../engine/render/picture/volume-store';
 import { localEastNorth } from '../../../../../makers/land/weather/math';
-import { rest } from '../../../../../core/memory/rested';
 import { hasWorkers, work } from '../../../../../engine/run/jobs/index';
 import { SECOND, written } from '../../../../../universe/time/clock';
 import { sayFault, type Answer, type AnswerFault } from '../../../../../universe/address/faces';
@@ -20,8 +19,6 @@ import { airJobs, airSpot, makeAir, type AirRequest, type SolvedAir } from './jo
 
 // source: OURS, an air is solved in some fifteen seconds, and in one minute the Sun goes a quarter of a degree over it
 const AIR_LASTS = 60n * SECOND;
-// source: ESTIMATE, the airs of a system that the eye has turned from
-const MOST_RESTED = 8;
 
 interface AirOverSpot { readonly solved?: SolvedAir; readonly up: AirRequest['spot']['direction'] }
 interface PendingAir {
@@ -50,6 +47,7 @@ export function airWorld(host: WorldHost): OpenWorld {
   let watched = false;
 
   function forget(entry: PendingAir) {
+    pending.delete(entry.address);
     entry.abort.abort();
     entry.reading.clear();
   }
@@ -86,8 +84,8 @@ export function airWorld(host: WorldHost): OpenWorld {
     return solved.ok ? succeeded({ solved: solved.value, up: request.spot.direction }) : solved;
   }
 
-  function stand(entry: PendingAir) {
-    const { address, reading: { answer } } = entry, over = answer?.ok ? answer.value : undefined, solved = over?.solved;
+  function stand(entry: PendingAir, answer: Answer<AirOverSpot>) {
+    const { address } = entry, over = answer.ok ? answer.value : undefined, solved = over?.solved;
     if (solved) entry.block = { key: 'air/' + address, revision: ++revision, data: solved.data };
     entry.column = solved && { address, key: entry.block!.key, east: localEastNorth(over!.up).east, up: over!.up, radiusM: solved.radiusM, outerKm: solved.outerKm };
     changed = true;
@@ -101,11 +99,10 @@ export function airWorld(host: WorldHost): OpenWorld {
       changed = false;
       faults.clear();
       const visible = Boolean(request.pictureBands);
-      for (const [address, entry] of pending) if (!visible || !entry.used && entry.reading.answer?.ok === false) {
-        forget(entry);
-        pending.delete(address);
+      for (const entry of pending.values()) {
+        if (!visible || !entry.used) forget(entry);
+        entry.used = false;
       }
-      rest(pending, { most: MOST_RESTED, drop: forget });
     },
     news: request => changed || Boolean(column.news?.(request)),
     get late() {
@@ -135,7 +132,7 @@ export function airWorld(host: WorldHost): OpenWorld {
           if (entry.spotKey !== undefined && entry.spotKey !== spotKey) entry.reading.renew();
           entry.spotKey = spotKey;
           entry.reading.at(eye.time, () => solve(one, { address, seed: host.seed, how: host.how, ticks: written(eye.time), spot, revision: changes }, radiusM * eye.focalPx / distanceM),
-            () => { stand(one); });
+            answer => { stand(one, answer); });
           entry.used = true;
           yield { address, body, entry };
         },
@@ -143,14 +140,13 @@ export function airWorld(host: WorldHost): OpenWorld {
         children: () => [],
         flat({ body, entry }, _eye, out) {
           const { own } = body;
-          const { answer, fault: lost } = entry.reading;
+          const { answer } = entry.reading;
           if (!own || !answer) return;
           if (!answer.ok) {
             const fault = answer.error;
             if (fault.kind !== 'nothing-there' || fault.what !== 'a world for air') tell(sayFault(fault));
             return;
           }
-          if (lost) tell(sayFault(lost));
           if (!entry.column || !entry.block) return;
           out.volumes.hold(entry.block);
           const index = out.space(own);

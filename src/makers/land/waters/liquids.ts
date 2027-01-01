@@ -1,4 +1,5 @@
 import { METHANE_VAPOUR, WATER_VAPOUR } from '../../../core/physics/matter/vapour';
+import { seawaterIndex } from '../../../core/physics/light/gas/planet-albedo';
 import { boilingK, solvents } from '../../../core/physics/matter/solvents';
 import type { Gases } from '../../../universe/systems/air/sea';
 
@@ -33,7 +34,7 @@ export const LIQUID_RECORDS: Readonly<Record<LiquidKind, LiquidRecord>> = {
     id: 'water',
     kind: 'water',
     baseDensityKgM3: 999,
-    refractiveIndex: 1.338,
+    refractiveIndex: seawaterIndex,
     tensionOverDensityM3S2: 7.3e-5,
     kinematicViscosityM2S: 1.05e-6,
     freezingAt1AtmK: solvents['water'].melt,

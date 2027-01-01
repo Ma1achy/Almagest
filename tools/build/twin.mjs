@@ -43,12 +43,8 @@ export const TWINS = {
       'rock_solid_normal', 'rock_boulders_eval', 'rock_golombek_cover', 'rock_subpixel_stone_cover',
       'rock_subpixel_roughness',
     ],
+    given: { rock_field_outline: '(p: vec3f) -> f32', rock_ray_way: '() -> vec3f' },
     uses: { lattice_terrain: 'src/core/random/lattice.twin.ts', lattice_weather: 'src/core/random/lattice.twin.ts' },
-  },
-  'src/makers/land/waters/shore/noise.twin.ts': {
-    from: 'src/engine/render/waters/surface/shore/noise.wgsl', resolveImports: true,
-    functions: ['shore_hash', 'shore_bit', 'shore_bell', 'shore_grad', 'shore_noise', 'shore_size', 'shore_late'],
-    uses: { lattice_weather: 'src/core/random/lattice.twin.ts' },
   },
   'src/core/random/lattice.twin.rs': { from: lattice, functions: ['lattice_star', 'lattice_weather', 'lattice_water', 'lattice_skin', 'lattice_flight'], emit: rustWords },
   'src/core/physics/matter/hapke.twin.ts': {
@@ -156,7 +152,7 @@ function op(o, t, a, b) {
   return wrap(`(${a} ${o} ${b})`);
 }
 
-export function translate(source, functions, buffers = {}, inputs = {}, uses = {}, wide = false, samples = {}) {
+export function translate(source, functions, buffers = {}, inputs = {}, uses = {}, wide = false, samples = {}, given = {}) {
   const decimals = new Map();
   if (wide) {
     source = source.replace(/\* \((\d+\.\d+) \/ (\d+\.\d+)\)/g, '* $1 / $2')
@@ -167,6 +163,8 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
       });
   }
   const sampled = new Set(Object.values(samples));
+  // Functions the law is given by whoever asks: each translated function that reaches one takes it as a last argument.
+  const reached = [];
   const out = [], constants = new Map(), made = new Map(), wanted = new Set(functions);
   const parse = name => {
     const text = declaration(source, name);
@@ -226,6 +224,10 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
   function call(name, args, typeArg, scope) {
     const a = args.map(x => expression(x, scope));
     if (sampled.has(name)) return { type: { kind: 'f32' }, code: camel(name) + '(' + a.map(x => x.code).join(', ') + ')' };
+    if (Object.hasOwn(given, name)) {
+      reached.at(-1).add(name);
+      return { type: typeOf(new WgslParser().parse(`fn given_${given[name]} {}`)[0].returnType), code: camel(name) + '(' + a.map(x => x.code).join(', ') + ')' };
+    }
     if (Object.hasOwn(uses, name)) return { type: { kind: 'u32' }, code: camel(name) + '(' + a.map(x => x.code).join(', ') + ')' };
     const conversion = { f32: 'f32', u32: 'u32', i32: 'i32' }[name];
     if (conversion) return { type: { kind: conversion }, code: convert(a[0], conversion) };
@@ -252,6 +254,7 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
     if (name === 'min' || name === 'max') return each(a, widest, (x, y) => `Math.${name}(${x}, ${y})`);
     if (name === 'clamp') return each(a, widest, (x, lo, hi) => `Math.min(Math.max(${x}, ${lo}), ${hi})`);
     if (name === 'select') { const t = a[1].type.kind === 'vec' ? a[1].type : a[0].type; return each(a, t, (no, yes, c) => `(${c} ? ${yes} : ${no})`); }
+    if (name === 'any') return { type: { kind: 'bool' }, code: `${a[0].code}.some(Boolean)` };
     if (name === 'dot') return { type: one, code: `((p: readonly number[], q: readonly number[]) => ${dot(a[0], a[1])}[0]!)(${a[0].code}, ${a[1].code})` };
     if (wide && name === 'length') return { type: one, code: 'Math.hypot(...' + a[0].code + ')' };
     if (name === 'length' || name === 'normalize') {
@@ -261,7 +264,8 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
     }
     if (made.has(name) || wanted.has(name) || declaration(source, name)?.startsWith('fn')) {
       const g = fn(name);
-      const values = [...a.map(x => x.code), ...(buffers[name] ?? []).map(camel)];
+      for (const asked of g.given) reached.at(-1).add(asked);
+      const values = [...a.map(x => x.code), ...(buffers[name] ?? []).map(camel), ...[...g.given].map(camel)];
       return { type: g.type, code: `${camel(name)}(${values.join(', ')})` };
     }
     throw Error(`the builtin ${name}`);
@@ -313,12 +317,13 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
           const type = s.type && !/^x/.test(s.type.name) ? typeOf(s.type) : v.type;
           if (v?.abstract) v = { ...v, type };
           inner.set(s.name, { type, code: camel(s.name) });
+          if (type.kind === 'array' && !v) return `const ${camel(s.name)}: ${tsType(type.of)}[] = Array(${type.n}).fill(0);`;
           return `${s.astNodeType === 'var' ? 'let' : 'const'} ${camel(s.name)}: ${wide && s.astNodeType === 'var' ? tsType(type).replace(/^readonly /, '') : tsType(type)} = ${v?.code ?? '0'};`;
         }
         case 'assign': case 'increment': {
           const target = expression(s.variable, inner);
           if (s.variable.postfix) {
-            if (!wide || !s.variable.postfix.index || s.operator !== '=') throw Error('a write into a part');
+            if (!(wide || inner.get(s.variable.name)?.type.kind === 'array') || !s.variable.postfix.index || s.operator !== '=') throw Error('a write into a part');
             const v = expression(s.value, inner);
             return target.code.slice(0, -1) + ' = ' + v.code + ';';
           }
@@ -358,12 +363,18 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
       args.push(new WgslParser().parse(storage[0])[0]);
     }
     const type = typeOf(node.returnType), scope = new Map(args.map(a => [a.name, { type: typeOf(a.type), code: camel(a.name) }]));
-    const made_ = { type };
+    const made_ = { type, given: new Set() };
     made.set(name, made_);
+    reached.push(made_.given);
     const body = statements(node.body, scope, 1);
+    reached.pop();
+    const asked = [...made_.given].map(g => {
+      const head = new WgslParser().parse(`fn given_${given[g]} {}`)[0];
+      return `, ${camel(g)}: (${head.args.map(a => `${camel(a.name)}: ${tsType(typeOf(a.type))}`).join(', ')}) => ${tsType(typeOf(head.returnType))}`;
+    }).join('');
     const sample = samples[name];
     const callback = sample ? ', ' + camel(sample) + ': (x: number, y: number, z: number, seed: number) => number' : '';
-    out.push(`${wanted.has(name) ? 'export ' : ''}function ${camel(name)}(${args.map(a => `${camel(a.name)}: ${tsType(typeOf(a.type))}`).join(', ')}${callback}): ${tsType(type)} {\n${body}\n}`);
+    out.push(`${wanted.has(name) ? 'export ' : ''}function ${camel(name)}(${args.map(a => `${new RegExp(`\\b${camel(a.name)}\\b`).test(body) ? '' : '_'}${camel(a.name)}: ${tsType(typeOf(a.type))}`).join(', ')}${callback}${asked}): ${tsType(type)} {\n${body}\n}`);
     return made_;
   }
   for (const name of functions) if (declaration(source, name)?.startsWith('const')) constant(name); else fn(name);
@@ -372,7 +383,7 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
 }
 
 export function write(root, path) {
-  const { from, functions, emit, buffers, inputs, uses = {}, wide, common, samples, resolveImports } = TWINS[path];
+  const { from, functions, emit, buffers, inputs, uses = {}, wide, common, samples, given, resolveImports } = TWINS[path];
   const readSource = file => readFileSync(join(root, file), 'utf8');
   const source = (common ? readSource(common) : '') + (resolveImports ? resolveWgslImports(from, readSource) : readSource(from));
   const imports = Object.entries(uses).map(([fn, file]) => {
@@ -380,7 +391,7 @@ export function write(root, path) {
     const location = posix.relative(posix.dirname(path), file).replace(/\.ts$/, '');
     return "import { " + camel(fn) + " } from '" + (location.startsWith('.') ? '' : './') + location + "';\n";
   }).join('');
-  const body = emit ? emit(source, functions, camel, declaration, path) : translate(source, functions, buffers, inputs, uses, wide, samples);
+  const body = emit ? emit(source, functions, camel, declaration, path) : translate(source, functions, buffers, inputs, uses, wide, samples, given);
   return `// Generated by tools/build/twin.mjs from ${from} (${functions.join(', ')}). Do not edit.\n${imports}${body}\n`;
 }
 

@@ -53,18 +53,12 @@ export function findSteps({ widthPx: wide, heightPx: high, values }) {
     for (const { x0, y0, x1, y1, all } of groupsOf(is, wide, high)) {
       const longPx = Math.max(x1 - x0, y1 - y0) + 1;
       if (longPx < LEAST_LONG_PX || all.length < longPx || (flip ? x1 - x0 < y1 - y0 : y1 - y0 < x1 - x0)) continue;
-      // a sharp edge marks the pixel on either side of it, so the line goes through the middle of the marks of each row or column
-      const marks = new Map();
-      for (const n of all) {
-        const u = flip ? n % wide : Math.floor(n / wide), t = flip ? Math.floor(n / wide) : n % wide, mark = marks.get(u) ?? [0, 0];
-        marks.set(u, [mark[0] + t, mark[1] + 1]);
-      }
-      const line = [...marks].map(([u, [sum, count]]) => [u, sum / count]);
       let mu = 0, mt = 0;
-      for (const [u, t] of line) { mu += u / line.length; mt += t / line.length; }
+      const u = all.map(n => flip ? n % wide : Math.floor(n / wide)), t = all.map(n => flip ? Math.floor(n / wide) : n % wide);
+      for (let k = 0; k < all.length; k++) { mu += u[k] / all.length; mt += t[k] / all.length; }
       let uu = 0, ut = 0;
-      for (const [u, t] of line) { uu += (u - mu) ** 2; ut += (u - mu) * (t - mt); }
-      const slope = ut / uu, off = Math.sqrt(line.reduce((sum, [u, t]) => sum + (t - mt - slope * (u - mu)) ** 2, 0) / line.length);
+      for (let k = 0; k < all.length; k++) { uu += (u[k] - mu) ** 2; ut += (u[k] - mu) * (t[k] - mt); }
+      const slope = ut / uu, off = Math.sqrt(all.reduce((sum, _, k) => sum + (t[k] - mt - slope * (u[k] - mu)) ** 2, 0) / all.length);
       if (off > OFF_PX) continue;
       const jumps = all.map(n => Math.abs(values[n + across] - values[n - across])).sort((a, b) => a - b);
       found.push({ x: x0, y: y0, widthPx: x1 - x0 + 1, heightPx: y1 - y0 + 1, longPx, levels: jumps[jumps.length >> 1] });

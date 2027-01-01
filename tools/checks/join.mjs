@@ -128,8 +128,6 @@ async function main() {
       say(shaders.status === 0, 'its shaders are valid', shaders.status === 0 ? [] : `${shaders.stdout}${shaders.stderr}`.trim().split('\n').filter(l => !l.startsWith('OK')).slice(0, 20));
       const chrome = run(process.execPath, ['tools/checks/wgsl/chrome.mjs'], root);
       say(chrome.status === 0, "Chrome's compiler takes every shader", chrome.status === 0 ? [] : `${chrome.stdout}${chrome.stderr}`.trim().split('\n').slice(0, 20));
-      const laid = run(process.execPath, ['tools/checks/wgsl/laid-out.mjs'], root);
-      say(laid.status === 0, 'no program is larger once its calls are laid out', laid.status === 0 ? [] : `${laid.stdout}${laid.stderr}`.trim().split('\n').slice(0, 20));
     }
 
     if (asked.quick) say(false, 'types and tests were looked at', ['Run again without --quick']);

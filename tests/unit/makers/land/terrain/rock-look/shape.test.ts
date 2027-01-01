@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { plane } from './plane';
 import { blendRockProfiles, CRAG_PROFILES } from '../../../../../../src/makers/land/terrain/crags/rock-profiles';
 import { sampleBlocks, type Cut } from '../../../../../../src/makers/land/terrain/rock-look/blocks';
 import { sampleBoulders, type Heap } from '../../../../../../src/makers/land/terrain/rock-look/boulders';
@@ -76,7 +77,7 @@ describe('rock-look structural laws and records', () => {
     for (let i = 0; i < 60; i++) {
       const alongM = i * 9;
       const heightM = 20 + i * 2.5;
-      const hit = evalRockSolid([alongM, 0, heightM], 0.1, [0, 1, 0], 0.15, packed);
+      const hit = evalRockSolid([alongM, 0, heightM], plane([alongM, 0, heightM], 0.1, [0, 1, 0]), 0.15, packed);
       thicknesses.add(Math.round(hit.bedThicknessM * 100));
       const st = rockStratHeightM(
         [alongM, 0, 100],
@@ -136,13 +137,13 @@ describe('rock-look structural laws and records', () => {
     const packed = packRockSolidRecord(rec.value);
 
     const scales = [5000, 1000, 100, 10, 1, 0.1, 0.01];
-    const bounds = scales.map(cellM => evalRockSolid([45, 0.5, 80], 0.5, [0, 1, 0], cellM, packed).errorBoundM);
+    const bounds = scales.map(cellM => evalRockSolid([45, 0.5, 80], plane([45, 0.5, 80], 0.5, [0, 1, 0]), cellM, packed).errorBoundM);
     for (let i = 1; i < bounds.length; i++) {
       expect(bounds[i]!).toBeLessThanOrEqual(bounds[i - 1]! + 1e-4);
     }
 
-    const coarse = evalRockSolid([45, 0.5, 80], 0.5, [0, 1, 0], 100, packed);
-    const fine = evalRockSolid([45, 0.5, 80], 0.5, [0, 1, 0], 0.05, packed);
+    const coarse = evalRockSolid([45, 0.5, 80], plane([45, 0.5, 80], 0.5, [0, 1, 0]), 100, packed);
+    const fine = evalRockSolid([45, 0.5, 80], plane([45, 0.5, 80], 0.5, [0, 1, 0]), 0.05, packed);
     expect(coarse.coarseLoweredDistanceM).toBeGreaterThanOrEqual(coarse.distanceM);
     expect(fine.safeStepM).toBeLessThanOrEqual(Math.abs(fine.distanceM) + 1e-5);
   });
@@ -157,7 +158,7 @@ describe('rock-look structural laws and records', () => {
     const faces = new Set<number>();
     let jointNear = 0;
     for (let x = 0; x < 16; x += 0.25) {
-      const hit = evalRockSolid([x, 0.2, 12], 0.15, [0, 0.9, 0.4359], 0.03, packed);
+      const hit = evalRockSolid([x, 0.2, 12], plane([x, 0.2, 12], 0.15, [0, 0.9, 0.4359]), 0.03, packed);
       faces.add(hit.columnFace);
       if (hit.edgeM < 0.08) jointNear++;
     }

@@ -443,6 +443,7 @@ export function raySweeps(tiles: number, tilePx: number, finest: 4 | 2 | 1, rays
   return [...covers, ...Array.from({ length: last * last - 1 }, (): RaySweep => ({ stride: last, rays: 'next', share: 1 }))];
 }
 
+/** The sweeps with which a place is whole: each block of the last of them has a ray. */
 export const coverSweeps = (sweeps: readonly RaySweep[]) => sweeps.filter(({ rays }) => rays === 'missing').length;
 
 export function tileSpread(tiles: number): number {

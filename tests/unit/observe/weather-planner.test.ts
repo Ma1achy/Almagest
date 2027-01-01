@@ -174,7 +174,7 @@ describe('weather above telescope, directional dark/bright skies, planner and ve
 
     const stars = unwrap(await inst.nearbyStars!([0, 0, 0], 50, 8));
     expect(stars.count).toBe(1);
-    expect(stars.stars[0]!.vMag).toBeCloseTo(4.83, 2);
+    expect(stars.stars[0]!.vMag).toBeCloseTo(4.81, 2);
 
     const seeingSampler = unwrap(await seeingField({ address, moment: 0n }, take));
     const skySampler = unwrap(await skyBrightnessField({ address, moment: 0n }, take));

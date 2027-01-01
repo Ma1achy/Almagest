@@ -16,7 +16,7 @@ it('masks unresolved waves by the same Gaussian slopes toward the star and the e
       let variance = 0.04;
       let wave = AirWaves(0.0, 0.0, variance, variance, cosine, east, north, east, north, up);
       let reflected = airWaveGlitter(wave, vec3f(-side, 0.0, cosine), vec3f(side, 0.0, cosine), up);
-      let unmasked = fresnel(cosine, 1.333) / (4.0 * cosine * AIR_PI * variance);
+      let unmasked = fresnel(cosine, SEA_INDEX) / (4.0 * cosine * AIR_PI * variance);
       answers[id.x] = reflected / unmasked;
     }`,
   ].join('\n');

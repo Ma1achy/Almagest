@@ -17,8 +17,9 @@ import sea from './sea.wgsl?raw';
 import airglow from '../../../../core/physics/light/gas/airglow.wgsl?raw';
 import glow from './glow.wgsl?raw';
 import sight from './sight.wgsl?raw';
+import { seawaterIndex } from '../../../../core/physics/light/gas/planet-albedo';
 import closure from '../march/closure.wgsl?raw';
 import interval from '../march/air.wgsl?raw';
 
-export const airLaws = [rayStep, rayWork, closure, erf, beckmann, fresnel, lattice, gradient, srgb, airOffsets(), tables, scattering, terrain, field, density, cloud, sea, airglow, glow, sight];
+export const airLaws = [rayStep, rayWork, closure, erf, beckmann, fresnel, lattice, gradient, srgb, airOffsets(), tables, scattering, terrain, field, density, cloud, `const SEA_INDEX = ${seawaterIndex};`, sea, airglow, glow, sight];
 export const airModules = [...airLaws, interval];

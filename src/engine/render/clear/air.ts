@@ -1,3 +1,4 @@
+import { earthMeanRadiusM, solarTemperatureK } from '../../../core/physics/constants';
 import { clamp, dot, unit, type Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { phaseCs } from '../../../core/physics/light/phase.twin';
@@ -19,7 +20,7 @@ export interface AirRecord {
 
 // source: ocean-2/planet-ocean/src/air.rs EARTH and TITAN records.
 export const EARTH_AIR: AirRecord = {
-  radiusM: 6.371e6,
+  radiusM: earthMeanRadiusM,
   topM: 9e4,
   rayleigh550PerM: 1.16e-5,
   rayleighScaleM: 8000,
@@ -29,7 +30,7 @@ export const EARTH_AIR: AirRecord = {
   mieSsaBlueRed: [0.96, 0.95],
   asymmetryG: 0.76,
   ozoneScale: 1.0,
-  starKelvin: 5778,
+  starKelvin: solarTemperatureK,
 };
 
 export const TITAN_AIR: AirRecord = {
@@ -43,7 +44,7 @@ export const TITAN_AIR: AirRecord = {
   mieSsaBlueRed: [0.60, 0.97],
   asymmetryG: 0.62,
   ozoneScale: 0.0,
-  starKelvin: 5778,
+  starKelvin: solarTemperatureK,
 };
 
 const AIR_BANDS = 10;

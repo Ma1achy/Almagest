@@ -1,3 +1,4 @@
+import { constantHeatK } from '../../../core/physics/matter/vapour';
 import { decay } from '../terrain/history/laws';
 import { LIQUID } from '../terrain/history/world';
 import { clamp, smooth } from '../terrain/noise';
@@ -28,9 +29,7 @@ const ICE_CLAUSIUS: Record<IceSpecies, readonly [tripleK: number, triplePa: numb
 
 export function iceSublimationK(species: IceSpecies, pressurePa: number): number {
   const [tripleK, triplePa, latentOverRK] = ICE_CLAUSIUS[species];
-  const p = clamp(pressurePa, 1e-4, triplePa);
-  const invT = 1 / tripleK - Math.log(p / triplePa) / latentOverRK;
-  return invT > 0 ? Math.min(tripleK, 1 / invT) : tripleK;
+  return Math.min(tripleK, constantHeatK(clamp(pressurePa, 1e-4, triplePa), triplePa, tripleK, latentOverRK));
 }
 
 export function stableIceShares(

@@ -298,8 +298,6 @@ export interface CameraChain<Optical, Signal, Developed, Scene = unknown, Output
   look(image: Developed): Answer<Output>;
 }
 
-export interface LateBody { readonly address: string; readonly what: string; readonly waitsFor: readonly string[] }
-
 export class LightScene {
   readonly surfaces: SurfaceGiver[] = [];
   readonly volumes: VolumeGiver[] = [];
@@ -311,10 +309,6 @@ export class LightScene {
   readonly far: FarLightGiver[] = [];
   readonly lamps: LampGiver[] = [];
   surfaceHits?: SurfaceHitGrid;
-  // source: OURS, whom the chip itself lays as hits: their own points are not counted beside them
-  readonly hitEmitters = new Set<number>();
-  readonly late: LateBody[] = [];
-  standing?: (hookId: number, address: string) => CustomVolumeGiver | undefined;
   private readonly ids = new Map<string, number>();
 
   constructor(readonly view: Projection, readonly bands: Bands, readonly channels: Channels) {}
@@ -326,13 +320,6 @@ export class LightScene {
       this.ids.set(address, id);
     }
     return id;
-  }
-
-  // source: OURS, a body whose next blocks are not there yet stands as it stood in the table before, and holds up nothing but itself
-  comesLate(hookId: number, body: LateBody): void {
-    this.late.push(body);
-    const before = this.standing?.(hookId, body.address);
-    if (before) this.customVolumes.push(before);
   }
 
   add(giver: LightGiver): void {

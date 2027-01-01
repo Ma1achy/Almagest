@@ -107,7 +107,8 @@ export function globeRows(planet: Planet, radiusM: number, map: MapWork, finest:
   words.set(firsts, 4 * 7);
   sumsOf(bands, kelvin, () => 1).channels.forEach((channel, c) => channel.forEach((share, l) => { out[4 * (SPECTRUM + l) + c] = share; }));
   for (let i = 0; i < HEATS; i++) for (let c = 0; c < 3; c++) {
-    const T = cool + (warm - cool) * i / (HEATS - 1);
+    // source: Wien approximation, log radiance is linear in reciprocal temperature
+    const T = 1 / (1 / cool + (1 / warm - 1 / cool) * i / (HEATS - 1));
     out[4 * (HEAT + i) + c] = Math.max(-80, Math.log(Math.max(bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(T, um, bands.z), 0), 1e-34)));
   }
   lamps.forEach(({ way, wideRad = 0, wm2 }, i) => { row(LAMPS + 2 * i, ...way, wideRad); row(LAMPS + 2 * i + 1, ...wm2.map(x => x / Math.PI)); });

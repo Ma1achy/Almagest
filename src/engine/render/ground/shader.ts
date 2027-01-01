@@ -4,11 +4,12 @@ import { STILL_TEXEL_PX, WHOLE_AT } from '../../run/level/texels';
 import { CELLS, STORE } from '../../../core/math/geometry/cube';
 import noise from '../../../makers/land/terrain/rock-look/solid/noise.wgsl?raw';
 import helpers from '../../../makers/land/terrain/rock-look/solid/blocks/placement.wgsl?raw';
-import blocks from '../../../makers/land/terrain/rock-look/solid/blocks/field.wgsl?raw';
+import blocks from '../../../makers/land/terrain/rock-look/solid/blocks/shape.wgsl?raw';
 import columns from '../../../makers/land/terrain/rock-look/solid/columns.wgsl?raw';
-import crag from '../../../makers/land/terrain/rock-look/solid/crag-field.wgsl?raw';
+import crag from '../../../makers/land/terrain/rock-look/solid/crag.wgsl?raw';
+import kept from '../../../makers/land/terrain/rock-look/solid/kept.wgsl?raw';
 import boulders from '../../../makers/land/terrain/rock-look/solid/boulders.wgsl?raw';
-import solid from '../../../makers/land/terrain/rock-look/solid/field.wgsl?raw';
+import solid from '../../../makers/land/terrain/rock-look/solid.wgsl?raw';
 import { BLOCK_CELLS, BLOCK_SIDE, BLOCKS_PER_PAGE, TEXELS_PER_PAGE } from './bounds';
 import { FIELD_SIDE, HEAT_K, HEAT_WORDS, TONE_LOG2 } from './relief';
 import cone from './cone.wgsl?raw';
@@ -50,7 +51,7 @@ const RELIEF_CELLS = ${CELLS}.0;
 const RELIEF_STORE = ${STORE}u;
 `;
 
-const fields = { columns: 'rock_columns_field_eval', crags: 'rock_crag_field_eval', blocks: 'rock_blocks_field_eval' };
+const fields = { columns: 'rock_columns_eval', crags: 'rock_crag_eval', blocks: 'rock_blocks_eval' };
 
 export const reliefCover = () => [sizes, reliefPage, cover].join('\n');
 // source: OURS, a drawn page stands as a shell around its ground, so a ray begins where it comes in; a bare facet lies inside, and its ray goes back first
@@ -59,16 +60,17 @@ export const pageMoves = page.slice(page.indexOf('fn pageHeightM('), page.indexO
 export const nodeCover = 'struct Soils { low: vec4f, high: vec4f }\nfn pageSoils(p: SurfaceVertex) -> Soils { return Soils(p.low, p.high); }\nfn pageTone(p: SurfaceVertex) -> f32 { return 1.0; }\nfn pagePainted(page: u32) -> bool { return false; }';
 
 export function groundTrace(stage?: Exclude<GroundStage, 'flat' | 'distant'>) {
-  let gap = stones, start = contact;
+  let gap = stones, start = contact, walk = trace;
   if (stage) {
     const soil = stage === 'relief' || stage === 'stones';
+    if (soil) walk = withoutBlocks(walk, 'cliff', 'shade');
     gap = soil ? withoutBlocks(gap, 'cliff')
-      : withoutBlocks(gap, 'grain').replace('rock_solid_field_eval', fields[stage]);
+      : withoutBlocks(gap, 'grain').replace('rock_solid_eval', fields[stage]);
     if (stage !== 'stones') {
       gap = withoutBlocks(gap, 'stones');
       start = withoutBlocks(start, 'stones');
     }
     start = start.replace('// #place role', 'if (field.cliff == ' + soil + ') { return flat; }');
   }
-  return [noise, helpers, blocks, columns, crag, boulders, solid, pageEntry(!!stage), cone, gap, trace, start].join('\n');
+  return [withoutBlocks(noise, 'corners'), withoutBlocks(helpers, 'blocks'), kept, blocks, columns, crag, boulders, solid, pageEntry(!!stage), cone, gap, walk, start].join('\n');
 }

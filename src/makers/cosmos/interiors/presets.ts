@@ -1,7 +1,7 @@
+import { jupiterMassKg } from '../../../core/physics/constants';
 import { AU, EARTH_KG, SUN_K, SUN_KG, SUN_M } from '../../../universe/systems/record';
 import type { InsideBodyInput } from './records';
 
-const JUPITER_KG = 1.89819e27;
 
 // source: NASA Planetary Fact Sheet (Williams 2024) & Asplund et al. 2021 solar parameters; radii omitted on planets so solveInside proves its mass-composition-age solver
 export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
@@ -99,7 +99,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     ironShare: 0.20,
     waterShare: 0,
     gasShare: 0,
-    tidalOrbit: { hostMassKg: JUPITER_KG, semiMajorAxisM: 4.217e8, eccentricity: 0.0041 },
+    tidalOrbit: { hostMassKg: jupiterMassKg, semiMajorAxisM: 4.217e8, eccentricity: 0.0041 },
   },
   europa: {
     id: 'europa',
@@ -113,7 +113,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
     ironShare: 0.18,
     waterShare: 0.08,
     gasShare: 0,
-    tidalOrbit: { hostMassKg: JUPITER_KG, semiMajorAxisM: 6.7103e8, eccentricity: 0.009 },
+    tidalOrbit: { hostMassKg: jupiterMassKg, semiMajorAxisM: 6.7103e8, eccentricity: 0.009 },
   },
   ganymede: {
     id: 'ganymede',
@@ -133,7 +133,7 @@ export const SOLAR_SYSTEM_PRESETS: Readonly<Record<string, InsideBodyInput>> = {
   jupiter: {
     id: 'jupiter',
     seed: 109,
-    massKg: JUPITER_KG,
+    massKg: jupiterMassKg,
     ageGyr: 4.54,
     spinPeriodS: 9.925 * 3600,
     surfaceWarmthK: 165,

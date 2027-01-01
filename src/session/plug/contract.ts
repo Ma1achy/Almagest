@@ -35,8 +35,6 @@ export interface Live {
   layings?(host: string): readonly object[];
   failure(): string;
   lacks?(): readonly { readonly part: string; readonly says: string }[];
-  holds?(): readonly string[];
-  watchHolds?(starts: boolean): object | undefined;
   refusal?(): import('../../engine/render/gpu/recovery/faults').Refusal | undefined;
   refused?(): { readonly count: number; readonly said: readonly string[] };
   ms(): number;

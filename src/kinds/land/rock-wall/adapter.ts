@@ -295,7 +295,7 @@ export function wallVolumeForPicture(
   cellM: Metres,
 ): WallVolumeAdapter {
   const packed = packRockSolidRecord(record);
-  const res = evalRockSolid([alongM, depthM, heightM], depthM, [0, 1, 0], cellM, packed);
+  const res = evalRockSolid([alongM, depthM, heightM], p => p[1]!, cellM, packed);
   const surface = rockWallSurfaceSampleAt(record, alongM, heightM, cellM);
   return {
     signedDistanceM: res.distanceM,

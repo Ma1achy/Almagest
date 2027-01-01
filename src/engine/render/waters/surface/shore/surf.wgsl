@@ -9,6 +9,20 @@ struct Surf {
 }
 struct Breaker { n: i32, behindM: f32, ageS: f32, highM: f32, pastS: f32, size: f32 }
 
+// source: coast/sea.rs size, waves of a sea differ in height as Rayleigh has it, and neighbours are alike
+fn shore_size(map: ShoreMap, n: i32, crestM: f32) -> f32 {
+  var parts = vec2f(0.0);
+  for (var k = 1u; k <= 2u; k++) {
+    let g = (0.55 * shore_bell(shore_hash(n - 1, i32(k), 0, map.seed), 1u) + shore_bell(shore_hash(n, i32(k), 0, map.seed), 1u)
+      + 0.55 * shore_bell(shore_hash(n + 1, i32(k), 0, map.seed), 1u)) / 1.267;
+    let v = 3.6 * shore_noise(vec3f(crestM / 85.0, f32(n) * 0.71, f32(k) * 3.7), map.seed + 5u);
+    parts[k - 1u] = (0.86 * g + 0.5 * v) * 0.5;
+  }
+  return clamp(length(parts), 0.12, 1.9);
+}
+fn shore_late(map: ShoreMap, n: i32, crestM: f32) -> f32 {
+  return clamp(0.10 * shore_bell(shore_hash(n, 9, 9, map.seed), 2u) + 0.10 * shore_noise(vec3f(crestM / 60.0, f32(n) * 0.63, 0.5), map.seed + 6u), -0.33, 0.33);
+}
 const SHORE_SIZES = vec4f(0.35, 0.8, 1.25, 1.8);
 fn shore_pick(v: vec4f, z: f32) -> f32 {
   let i = u32(z > SHORE_SIZES[1]) + u32(z > SHORE_SIZES[2]);
@@ -23,14 +37,14 @@ fn shore_beat(map: ShoreMap, lateS: f32) -> Beat {
 fn shore_last(map: ShoreMap, beat: Beat, crestM: f32) -> i32 {
   var n = 1;
   for (var i = 0u; i < 3u; i++) {
-    if (f32(n) + shore_late(map.seed, beat.wave + n, crestM) <= beat.share) { break; }
+    if (f32(n) + shore_late(map, beat.wave + n, crestM) <= beat.share) { break; }
     n--;
   }
   return beat.wave + n;
 }
 fn shore_wave(map: ShoreMap, l: ShorePlace, ragS: f32, beat: Beat, n: i32) -> Breaker {
-  let z = shore_size(map.seed, n, l.crestM);
-  let age = (f32(beat.wave - n) + beat.share - shore_late(map.seed, n, l.crestM)) * map.periodS;
+  let z = shore_size(map, n, l.crestM);
+  let age = (f32(beat.wave - n) + beat.share - shore_late(map, n, l.crestM)) * map.periodS;
   return Breaker(n, age * 6.2831853 / map.periodS / l.number, age, max(shore_pick(l.high, z), 0.0), shore_pick(l.past, z) + ragS, z);
 }
 
@@ -43,7 +57,7 @@ fn shore_runup(map: ShoreMap, slope: f32, heightM: f32) -> vec2f {
 fn shore_wash(map: ShoreMap, l: ShorePlace, n: i32, ageS: f32) -> vec3f {
   let swash = shore_runup(map, l.slope, map.heightM * clamp(l.share, 0.05, 1.3)).y;
   let row = f32(n) * 1.37;
-  let r = 0.5 * swash * 1.1 / 1.4 * shore_size(map.seed, n, l.crestM)
+  let r = 0.5 * swash * 1.1 / 1.4 * shore_size(map, n, l.crestM)
     * (1.0 + 0.22 * shore_noise(vec3f(l.at.y / 17.0, row, l.at.x / 40.0), map.seed + 21u)
       + 0.22 * shore_noise(vec3f(l.at.y / 4.6, row, 0.4), map.seed + 22u) + 0.08 * shore_noise(vec3f(l.at.y / 1.1, row, 0.4), map.seed + 23u));
   let len = clamp(2.0 * sqrt(max(2.0 * r / map.gravity, 0.0)) / l.slope, 1.0, 2.6 * map.periodS);
@@ -181,7 +195,7 @@ fn shore_surf(map: ShoreMap, place: ShorePlace, bedM: f32, smoothBedM: f32, full
   let mean = part * min(0.33 + 0.10 * shore_smooth(0.0, 3.0, l.past.y), 0.42);
   let turn = 6.2831853 * (beat.share + l.timeS / map.periodS);
   let amount = 0.5 * hs * shore_smooth(0.0, 0.7, l.deepM) * 1.15
-    * max(mix(shore_size(map.seed, n0 - 1, l.crestM), shore_size(map.seed, n0, l.crestM), clamp(ws[1].ageS / gap, 0.0, 1.0)), 0.35);
+    * max(mix(shore_size(map, n0 - 1, l.crestM), shore_size(map, n0, l.crestM), clamp(ws[1].ageS / gap, 0.0, 1.0)), 0.35);
   let cap = 0.55 * max(dep, 0.05) + 0.1;
   o.heightM = sum - mean + l.setM + cap * tanh(dot(l.back, vec2f(cos(turn), sin(turn))) * amount / cap);
   let e = clamp(ws[1].ageS / map.periodS, 0.0, 1.0);
@@ -239,8 +253,8 @@ fn shore_surf(map: ShoreMap, place: ShorePlace, bedM: f32, smoothBedM: f32, full
     let m = shore_last(map, hit, l.crestM);
     for (var k = 0; k < 2; k++) {
       let n = m - k;
-      let a = (f32(hit.wave - n) + hit.share - shore_late(map.seed, n, l.crestM)) * map.periodS;
-      let strength = q * shore_size(map.seed, n, l.crestM) * 0.95;
+      let a = (f32(hit.wave - n) + hit.share - shore_late(map, n, l.crestM)) * map.periodS;
+      let strength = q * shore_size(map, n, l.crestM) * 0.95;
       let pulse = exp(-a / 2.6) * shore_smooth(-0.1, 0.5, a);
       let nz = 1.0 + 1.3 * shore_noise(vec3f(l.at / 3.4, shore_name(n)), sd + 61u) + 0.9 * shore_noise(vec3f(l.at / 1.2, shore_name(n)), sd + 62u);
       let touch = 0.97 * shore_smooth(3.4, 0.3, lag) * shore_smooth(0.10, 0.55, strength) * min(1.0 + 0.5 * min(nz, 1.0) - 0.4, 1.0);
@@ -288,14 +302,14 @@ fn shore_wet(map: ShoreMap, l: ShorePlace, ws: array<Breaker, 4>, n0: i32, hb: f
   var thick = 0.0;
   for (var k = 0; k < 5; k++) {
     let n = n0 - k;
-    let a = (f32(beat.wave - n) + beat.share - shore_late(map.seed, n, l.crestM)) * map.periodS;
+    let a = (f32(beat.wave - n) + beat.share - shore_late(map, n, l.crestM)) * map.periodS;
     let wash = shore_wash(map, l, n, a);
     let s = wash.x;
     let r = wash.y;
     let len = wash.z;
     high = max(high, s);
     if (s > -5.0) {
-      even = max(even, s / max(r, 1e-3) * 0.5 * min(hb, 2.0) * (0.3 + 0.7 * shore_smooth(0.02, 0.12, l.slope)) * shore_size(map.seed, n, 0.0));
+      even = max(even, s / max(r, 1e-3) * 0.5 * min(hb, 2.0) * (0.3 + 0.7 * shore_smooth(0.02, 0.12, l.slope)) * shore_size(map, n, 0.0));
       let dx = (s - e) / l.slope;
       let rise = a < 0.44 * len;
       let wide = select(0.10, 0.30 + 0.5 * r, rise);

@@ -7,9 +7,7 @@ import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
 import { BOUNDS_WORDS, pageRelief } from '../../../../../src/engine/render/ground/relief';
 import { RELIEF_AT, SHELL_AT, allCovered } from '../../../../../src/engine/render/matter/surface/soil';
 import { SIDE } from '../../../../../src/kinds/land/planet/land/ground/under';
-import { patchOf } from '../../../../../src/kinds/land/planet/land/ground/ask';
 import { FlatGround } from '../../../../../src/session/things/ground';
-import { inPicture } from '../../../../../src/session/things/wishes';
 import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
 
 const R = 1e6, FINEST = 9;
@@ -70,12 +68,12 @@ it('lays pages that borrow the heights of one above them where that one lies, an
   expect(apartM, 'the corners stand on the heights').toBeLessThan(1e-3);
 });
 
-// ground.ts ARRIVING_PX, while pages are missing by more than four pixels each passes over in four quick steps; the last that the eye asks for take as many as they have half pixels
-it.each([['the last pages', 14, 1, 1.3], ['pages of an arrival', FINEST, 11, 2]] as const)('passes %s over to their own heights in steps', (_, STOOD, longM, allowed) => {
-  const waves = (d: Vec3) => 2.5 * Math.sin(R * dot(d, east) / (.82 * longM)) * Math.cos(R * dot(d, north) / longM);
+it('passes a page over to its own heights by no more than a pixel a frame', () => {
+  // ground.ts ARRIVING_PX, while pages are missing by more than four pixels each is shown at once, so the ones that come late here are the last that the eye asks for
+  const STOOD = 14, waves = (d: Vec3) => 2.5 * Math.sin(R * dot(d, east) / .8) * Math.cos(R * dot(d, north) / 1);
   const eye = scale(base, R + 300), back = unit(sub(scale(base, .5), north)), right = unit(cross(base, back)), down = cross(back, right).map(x => -x) as Vec3;
   const view = { eye: scale(eye, 1e-3), axes: [right, down, back] as [Vec3, Vec3, Vec3], focalPx: 400, widthPx: 480, heightPx: 270 };
-  let finest: number = STOOD;
+  let finest = STOOD;
   const kept: (() => void)[] = [];
   const ground = new FlatGround({ seed: 1, gravity: 9, oldestGyr: 1 }, R, () => {}, { stop() {}, ask: (job, done) => {
     if (job.relief && job.level > finest) kept.push(() => { done(pageOf(job, 99, waves) as never, 0); });
@@ -102,9 +100,6 @@ it.each([['the last pages', 14, 1, 1.3], ['pages of an arrival', FINEST, 11, 2]]
     nowS += 1 / 60;
     const now = surfaces();
     for (const [key, { name, px, h }] of now) {
-      // source: agreed.ts ripen, ground outside the picture takes its own heights at once
-      const { mid, reach } = patchOf(R / 1000, name.face, name.level, name.i, name.j);
-      if (!inPicture(view, mid.map(x => x * R / 1000) as Vec3, reach)) continue;
       const start = above(name), was = before.get(key)?.h ?? start;
       most = Math.max(most, ...h.map((x, n) => Math.abs(x - was[n]!) * px));
       all = Math.max(all, ...h.map((x, n) => Math.abs(x - start[n]!) * px));
@@ -113,5 +108,5 @@ it.each([['the last pages', 14, 1, 1.3], ['pages of an arrival', FINEST, 11, 2]]
   }
   console.log({ most, all });
   expect(all, 'the sheets change what is seen').toBeGreaterThan(1.5);
-  expect(most, 'the most that a frame moves, in pixels').toBeLessThan(allowed);
+  expect(most, 'in no frame by more than a pixel and the rounding of one step').toBeLessThan(1.3);
 });

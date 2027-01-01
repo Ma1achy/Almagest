@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { LIVE_CHECKS, liveLines, worstFirst, type LiveFacts } from '../../../../../src/ui/agent/checks/live.dev';
 
 const BODY = 'place-l-meadow>0/3/0/0/11>world';
-const survey: NonNullable<LiveFacts['survey']> = { late: [], coarse: [], caps: [], stages: [], inside: [], refusals: [], refusalsDropped: 0, ground: [], over: 0, leftOut: 0, room: undefined, homes: [], nowMs: 60_000, chosen: {} };
+const survey: NonNullable<LiveFacts['survey']> = { late: [], coarse: [], caps: [], stages: [], refusals: [], refusalsDropped: 0, ground: [], over: 0, leftOut: 0, room: undefined, homes: [], nowMs: 60_000, chosen: {} };
 const surface = { laid: [BODY], coming: [], refused: [], shaders: { 'Ground far': 'ready' as const }, counts: {} };
 const solid = { laid: ['world'], coming: [], refused: [], shaders: { 'oak shade': 'ready' as const, 'oak depth': 'ready' as const, 'oak hit': 'ready' as const }, counts: { placed: 9, drawnInstances: 9, forms: 2, formsHere: 2 } };
 const none = { pixels: 0 };
@@ -35,7 +35,6 @@ const planted: readonly [check: keyof typeof LIVE_CHECKS, says: RegExp, state: '
   ['room', /wrong by 240 px, 98 of 98 MB, 300000 copies asked, 4096 placed of 60 things, 9 forms, 1000 triangles, 0 things dropped/, 'fails', { survey: { ...survey, room: { ...crowd, errorPx: 240 } } }],
   ['capped', /wind of the climate of world stands at its most of 24 m\/s over 9% of its places/, 'fails', { survey: { ...survey, caps: [{ of: 'world', field: 'wind of the climate', unit: 'm/s', limit: 24, side: 'most', share: .09, count: 900 }] } }],
   ['moved', /moved by 1\.29 m in the median from coarse to solved, 32\.3% of the height of a page/, 'fails', { survey: { ...survey, stages: [stage] } }],
-  ['inside', /The eye stands 47 m under the ground that is drawn on world/, 'fails', { survey: { ...survey, inside: [{ of: 'world', underM: 47 }] } }],
   ['moved', /20% changed between land and water/, 'fails', { survey: { ...survey, stages: [{ ...stage, medianM: 0, shoreShare: .2 }] } }],
   ['late', /60 ground: 50 planet\/relief waiting for a hand, 10 no job works on it\. The longest waits 12 s/, 'late', { survey: { ...survey, late: [{ kind: 'ground', names: Array.from({ length: 60 }, (_, i) => 'ground ' + i), blockedBy: { 'planet/relief waiting for a hand': 50, 'no job works on it': 10 }, longestMs: 12_000 }] } }],
   ['off', /galaxies left out of the picture, so the view volume shows nothing of it/, 'fails', { without: ['galaxies'], view: 'volume' }],

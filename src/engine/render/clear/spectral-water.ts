@@ -1,3 +1,4 @@
+import { solarTemperatureK } from '../../../core/physics/constants';
 import { clamp } from '../../../core/math/vec';
 import { smoothstep01 } from '../../../core/math/smooth';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
@@ -186,7 +187,7 @@ export class SpectralBands8 {
   private readonly liftLogRatio: Float32Array;
   private readonly liftLuma: Float32Array;
 
-  constructor(range: SpectralRangeName = 'visible', starKelvin = 5778) {
+  constructor(range: SpectralRangeName = 'visible', starKelvin = solarTemperatureK) {
     this.name = range;
     this.minNm = range === 'nir' ? 700 : range === 'uv' ? 300 : 400;
     this.maxNm = range === 'nir' ? 900 : range === 'uv' ? 400 : 700;
@@ -304,7 +305,7 @@ export interface SpectralWaterMedium {
 export function buildSpectralWaterMedium(
   liquid: LiquidRecord,
   matter: DissolvedMatter,
-  bands: SpectralBands8 = new SpectralBands8('visible', 5778),
+  bands: SpectralBands8 = new SpectralBands8('visible', solarTemperatureK),
   phase: PetzoldPhaseTable = SHARED_PETZOLD_PHASE,
 ): SpectralWaterMedium {
   const absorptionPerM = bands.bandMean(nm => {
@@ -381,7 +382,7 @@ export interface LiquidOpticsTable {
 export function buildLiquidOpticsTable(
   liquid: LiquidRecord,
   matter: DissolvedMatter,
-  starKelvin = 5778,
+  starKelvin = solarTemperatureK,
 ): LiquidOpticsTable {
   const eyeW = starEyeWeights31(starKelvin);
   const integrateRgb = (sampleBand: (bandIdx: number) => number): Vec3 => {

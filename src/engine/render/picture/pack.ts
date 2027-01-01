@@ -212,7 +212,7 @@ export function packLightMatter(
   const lampCount = packLamps(scene, prims);
   let hasOpaque = !!scene.surfaceHits;
   let generalCount = 0;
-  const nonPointEmitters = new Set(scene.hitEmitters);
+  const nonPointEmitters = new Set<number>();
   const emitEntry = (kind: number, off: number) => {
     primIndex.push(((kind & 0xf) << 28) | (off & 0x0fffffff));
   };
@@ -479,7 +479,7 @@ export function packLightScene(
   const opqCounts = new Uint32Array(tileCount);
   const nonCounts = new Uint32Array(tileCount);
   const pixelPoints = new Map<number, CpuPixelPoint[]>();
-  const nonPointEmitters = new Set(scene.hitEmitters);
+  const nonPointEmitters = new Set<number>();
 
   let primitiveCount = 0;
   let hasOpaque = !!scene.surfaceHits;

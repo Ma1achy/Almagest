@@ -1,3 +1,4 @@
+import { PAINT_UM } from '../../../core/physics/matter/substances/paint';
 import { lightSpeedKmS, lightSpeedUmS } from '../../../core/physics/constants';
 import {
   TWELVE_BANDS,
@@ -40,7 +41,7 @@ export const OPENING_FILTER_ROWS: readonly [
 
 // source: jets-2/yso.py & jets-nuclei/nucleus.py, representative visible, near-IR, mid-IR and radio wavelengths.
 export const BAND_WAVELENGTHS_UM = {
-  visible: [0.63, 0.54, 0.45] as const,
+  visible: PAINT_UM,
   nearIr: [2.12, 1.64, 1.26] as const,
   midIr: [30.0, 12.0, 3.6] as const,
   radioGHz: RADIO.ghz,

@@ -10,12 +10,13 @@ import response from '../../shaders/eye/response.wgsl?raw';
 import retina from '../../shaders/eye/retina.wgsl?raw';
 import seen from '../../shaders/eye/seen.wgsl?raw';
 import spread from '../../shaders/eye/spread.wgsl?raw';
+import fresnel from '../../../../../core/physics/light/fresnel.wgsl?raw';
 import veil from '../../shaders/eye/veil.wgsl?raw';
 import wave from '../../shaders/eye/wave.wgsl?raw';
 
 export const eyeWaveCode = anatomy + wave;
 export const eyeSpreadCode = anatomy + across + spread;
-export const eyeVeilCode = lattice + anatomy + noise + lid + veil;
+export const eyeVeilCode = lattice + fresnel + anatomy + noise + lid + veil;
 export const eyeSeenCode = across + seen;
 export const eyeOpeningCode = opening;
 export const eyeRetinaCode = pigment + retina;

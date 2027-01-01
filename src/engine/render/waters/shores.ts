@@ -1,7 +1,6 @@
 import { BoundedMap } from '../../../core/memory/cache';
 import { len, scale } from '../../../core/math/vec';
 import { shoreTile, SHORE_HALF_M, SHORE_NODES } from '../../../makers/land/waters/shore/frame';
-import { shoreBeat, SHORE_SEED } from '../../../makers/land/waters/shore/beat';
 import type { Waters } from '../../../makers/land/waters/gives';
 import type { ShoreMap } from '../../../makers/land/waters/shore/solve';
 import type { Answer } from '../../../universe/address/faces';
@@ -16,8 +15,8 @@ export const SHORES = 4;
 const SEEN_M = 1000;
 // source: near.wgsl SHORE_HEAD, seven rows
 export const SHORE_HEAD_FLOATS = 28;
-// source: OURS, seconds for the foam that drifts before they begin anew, a little over an hour
-const SECONDS = 4096;
+// source: OURS, waves counted before the count begins anew, some days; and seconds for the foam that drifts, a little over an hour
+const WAVES = 2 ** 15, SECONDS = 4096;
 
 export const shoreKey = (frame: number, slot: number) => 'waters/shore/' + frame + '/' + slot;
 export const shoresKey = (frame: number) => 'waters/shores/' + frame;
@@ -64,7 +63,7 @@ export class Shores {
     return { map: square.map, sea: square.sea.value };
   }
 
-  lay(out: FlatScene, now: Moment, gravityMS2: number) {
+  lay(out: FlatScene, now: Moment, gravityMS2: number, seed: number) {
     for (const [space, wanted] of this.wanted) {
       const maps = [...wanted.values()].sort((a, b) => a.distanceM - b.distanceM).flatMap(({ name }) => this.squares.get(name)?.map ?? []).slice(0, SHORES);
       if (!maps.length) continue;
@@ -77,11 +76,11 @@ export class Shores {
           free.delete(slot);
           this.slots.set(shoreKey(space, slot), { map, revision: (this.slots.get(shoreKey(space, slot))?.revision ?? 0) + 1 });
         }
-        const key = shoreKey(space, slot), { frame, periodS, heightM, way, levelM } = map;
+        const key = shoreKey(space, slot), { frame, periodS, heightM, way, levelM, lateS } = map;
         out.volumes.hold({ key, revision: this.slots.get(key)!.revision, data: map.rows });
-        const middleM = scale(frame.middle, map.radiusM + levelM), high = middleM.map(Math.fround), beat = shoreBeat(map, now);
-        head.set([...high, slot, ...middleM.map((x, i) => x - high[i]!), SHORE_HALF_M, ...frame.out, heightM, ...frame.along, periodS, ...way, gravityMS2, SHORE_SEED,
-          beat.share, beat.wave, SECONDS * phase(now, rate(SECONDS)), SHORE_NODES, ...frame.atM, len(middleM), 0], SHORE_HEAD_FLOATS * n);
+        const middleM = scale(frame.middle, map.radiusM + levelM), high = middleM.map(Math.fround), beat = WAVES * phase(now, rate(periodS * WAVES)) - lateS / periodS;
+        head.set([...high, slot, ...middleM.map((x, i) => x - high[i]!), SHORE_HALF_M, ...frame.out, heightM, ...frame.along, periodS, ...way, gravityMS2, seed,
+          beat - Math.floor(beat), Math.floor(beat), SECONDS * phase(now, rate(SECONDS)), SHORE_NODES, ...frame.atM, len(middleM), 0], SHORE_HEAD_FLOATS * n);
       });
       out.volumes.hold({ key: shoresKey(space), revision: ++this.told, data: head });
     }

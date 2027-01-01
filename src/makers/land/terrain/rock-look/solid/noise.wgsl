@@ -25,6 +25,24 @@ fn rock_mul(a: u32, b: u32) -> u32 {
   return a * b;
 }
 
+// The eight corners of a cell. A ray asks a wide cell again and again: the ground's shader keeps them instead, see kept.wgsl.
+// #place corners-begin
+fn rock_corners(x: i32, y: i32, z: i32, seed: u32, crag: bool) -> array<u32, 8> {
+  var h: array<u32, 8>;
+  for (var c: i32 = 0; c < 8; c++) {
+    let a = x + (c & 1);
+    let b = y + ((c >> 1) & 1);
+    let d = z + (c >> 2);
+    if (crag) {
+      h[c] = crag_hash(a, b, d, seed);
+    } else {
+      h[c] = rock_hash3(a, b, d, seed);
+    }
+  }
+  return h;
+}
+// #place corners-end
+
 fn crag_bit(h: u32, k: u32) -> f32 {
   let w0 = h ^ (rock_mul(k, 0x9e3779b9u) + 0x7f4a7c15u);
   let w1 = rock_mul(w0 ^ (w0 >> 16u), 0x45d9f3bu);
@@ -89,14 +107,15 @@ fn rock_noise3(x: f32, y: f32, z: f32, seed: u32) -> f32 {
   let ux = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0);
   let uy = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0);
   let uz = fz * fz * fz * (fz * (fz * 6.0 - 15.0) + 10.0);
-  let c000 = rock_grad3(rock_hash3(ix, iy, iz, seed), fx, fy, fz);
-  let c100 = rock_grad3(rock_hash3(ix + 1, iy, iz, seed), fx - 1.0, fy, fz);
-  let c010 = rock_grad3(rock_hash3(ix, iy + 1, iz, seed), fx, fy - 1.0, fz);
-  let c110 = rock_grad3(rock_hash3(ix + 1, iy + 1, iz, seed), fx - 1.0, fy - 1.0, fz);
-  let c001 = rock_grad3(rock_hash3(ix, iy, iz + 1, seed), fx, fy, fz - 1.0);
-  let c101 = rock_grad3(rock_hash3(ix + 1, iy, iz + 1, seed), fx - 1.0, fy, fz - 1.0);
-  let c011 = rock_grad3(rock_hash3(ix, iy + 1, iz + 1, seed), fx, fy - 1.0, fz - 1.0);
-  let c111 = rock_grad3(rock_hash3(ix + 1, iy + 1, iz + 1, seed), fx - 1.0, fy - 1.0, fz - 1.0);
+  let h = rock_corners(ix, iy, iz, seed, false);
+  let c000 = rock_grad3(h[0], fx, fy, fz);
+  let c100 = rock_grad3(h[1], fx - 1.0, fy, fz);
+  let c010 = rock_grad3(h[2], fx, fy - 1.0, fz);
+  let c110 = rock_grad3(h[3], fx - 1.0, fy - 1.0, fz);
+  let c001 = rock_grad3(h[4], fx, fy, fz - 1.0);
+  let c101 = rock_grad3(h[5], fx - 1.0, fy, fz - 1.0);
+  let c011 = rock_grad3(h[6], fx, fy - 1.0, fz - 1.0);
+  let c111 = rock_grad3(h[7], fx - 1.0, fy - 1.0, fz - 1.0);
   let z0 = mix(mix(c000, c100, ux), mix(c010, c110, ux), uy);
   let z1 = mix(mix(c001, c101, ux), mix(c011, c111, ux), uy);
   return mix(z0, z1, uz);
@@ -129,14 +148,15 @@ fn crag_gn(px: f32, py: f32, pz: f32, seed: u32) -> f32 {
   let ux = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0);
   let uy = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0);
   let uz = fz * fz * fz * (fz * (fz * 6.0 - 15.0) + 10.0);
-  let g000 = crag_grad(crag_hash(ix, iy, iz, seed) >> 7u, fx, fy, fz);
-  let g100 = crag_grad(crag_hash(ix + 1, iy, iz, seed) >> 7u, fx - 1.0, fy, fz);
-  let g010 = crag_grad(crag_hash(ix, iy + 1, iz, seed) >> 7u, fx, fy - 1.0, fz);
-  let g110 = crag_grad(crag_hash(ix + 1, iy + 1, iz, seed) >> 7u, fx - 1.0, fy - 1.0, fz);
-  let g001 = crag_grad(crag_hash(ix, iy, iz + 1, seed) >> 7u, fx, fy, fz - 1.0);
-  let g101 = crag_grad(crag_hash(ix + 1, iy, iz + 1, seed) >> 7u, fx - 1.0, fy, fz - 1.0);
-  let g011 = crag_grad(crag_hash(ix, iy + 1, iz + 1, seed) >> 7u, fx, fy - 1.0, fz - 1.0);
-  let g111 = crag_grad(crag_hash(ix + 1, iy + 1, iz + 1, seed) >> 7u, fx - 1.0, fy - 1.0, fz - 1.0);
+  let h = rock_corners(ix, iy, iz, seed, true);
+  let g000 = crag_grad(h[0] >> 7u, fx, fy, fz);
+  let g100 = crag_grad(h[1] >> 7u, fx - 1.0, fy, fz);
+  let g010 = crag_grad(h[2] >> 7u, fx, fy - 1.0, fz);
+  let g110 = crag_grad(h[3] >> 7u, fx - 1.0, fy - 1.0, fz);
+  let g001 = crag_grad(h[4] >> 7u, fx, fy, fz - 1.0);
+  let g101 = crag_grad(h[5] >> 7u, fx - 1.0, fy, fz - 1.0);
+  let g011 = crag_grad(h[6] >> 7u, fx, fy - 1.0, fz - 1.0);
+  let g111 = crag_grad(h[7] >> 7u, fx - 1.0, fy - 1.0, fz - 1.0);
   return mix(mix(mix(g000, g100, ux), mix(g010, g110, ux), uy), mix(mix(g001, g101, ux), mix(g011, g111, ux), uy), uz);
 }
 
@@ -151,6 +171,7 @@ fn rock_vec_noise3(px: f32, py: f32, pz: f32, seed: u32) -> vec3f {
   let ux = fx * fx * (3.0 - 2.0 * fx);
   let uy = fy * fy * (3.0 - 2.0 * fy);
   let uz = fz * fz * (3.0 - 2.0 * fz);
+  let corner = rock_corners(ix, iy, iz, seed, true);
   var ax: f32 = 0.0;
   var ay: f32 = 0.0;
   var az: f32 = 0.0;
@@ -158,7 +179,7 @@ fn rock_vec_noise3(px: f32, py: f32, pz: f32, seed: u32) -> vec3f {
     let a = c & 1;
     let b = (c >> 1) & 1;
     let d = c >> 2;
-    let h = crag_hash(ix + a, iy + b, iz + d, seed);
+    let h = corner[c];
     let w = select(1.0 - ux, ux, a == 1) * select(1.0 - uy, uy, b == 1) * select(1.0 - uz, uz, d == 1);
     ax += f32(h & 1023u) * w;
     ay += f32((h >> 10u) & 1023u) * w;
@@ -205,81 +226,118 @@ fn crag_row(x: f32, jit: f32, seed: u32) -> vec4f {
   return vec4f(f32(n), x - a, b - x, 0.5 * (a + b));
 }
 
-// source: legacy crags/crags/src/mass.rs poly (3x3x3 Voronoi cell center, edge distance, hash)
-fn crag_poly(px: f32, py: f32, pz: f32, seed: u32) -> array<f32, 5> {
-  let ix = i32(floor(px));
-  let iy = i32(floor(py));
-  let iz = i32(floor(pz));
+// The n-th of the cells before, at and after the one that holds a place along an axis, the nearer side first.
+fn crag_cell_step(n: i32, at: f32) -> i32 {
+  let near = select(-1, 1, at > 0.5);
+  return select(select(0 - near, near, n == 1), 0, n == 0);
+}
+
+// A middle lies 0.05 or more inside its cell: no middle of that cell is nearer than this, squared.
+fn crag_cell_gap(step: i32, at: f32) -> f32 {
+  let gap = max(max(f32(step) + 0.05 - at, at - f32(step) - 0.95), 0.0);
+  return gap * gap;
+}
+
+fn crag_cell_middle(h: u32) -> vec3f {
+  return vec3f(f32(h & 1023u), f32((h >> 10u) & 1023u), f32((h >> 20u) & 1023u)) * (0.9 / 1023.0) + vec3f(0.05);
+}
+
+// source: legacy crags/crags/src/mass.rs poly (3x3x3 Voronoi cell center, edge distance, hash); then how far along a way the next face lies. Cells too far to matter are left out, which changes no answer.
+fn crag_poly(px: f32, py: f32, pz: f32, way: vec3f, seed: u32) -> array<f32, 6> {
+  let base = floor(vec3f(px, py, pz));
+  let ix = i32(base.x);
+  let iy = i32(base.y);
+  let iz = i32(base.z);
+  let at = vec3f(px, py, pz) - base;
   var best_d2: f32 = 9.0;
-  var mx: f32 = px;
-  var my: f32 = py;
-  var mz: f32 = pz;
+  var middle = at;
   var best_h: u32 = 0u;
-  let inv = 0.9 / 1023.0;
-  for (var dz: i32 = -1; dz <= 1; dz++) {
-    for (var dy: i32 = -1; dy <= 1; dy++) {
-      for (var dx: i32 = -1; dx <= 1; dx++) {
+  for (var c: i32 = 0; c < 3; c++) {
+    let dz = crag_cell_step(c, at.z);
+    let gap_z = crag_cell_gap(dz, at.z);
+    if (gap_z >= best_d2) { continue; }
+    for (var b: i32 = 0; b < 3; b++) {
+      let dy = crag_cell_step(b, at.y);
+      let gap_y = gap_z + crag_cell_gap(dy, at.y);
+      if (gap_y >= best_d2) { continue; }
+      for (var a: i32 = 0; a < 3; a++) {
+        let dx = crag_cell_step(a, at.x);
+        if (gap_y + crag_cell_gap(dx, at.x) >= best_d2) { continue; }
         let h = crag_hash(ix + dx, iy + dy, iz + dz, seed);
-        let cx = f32(ix + dx) + 0.05 + inv * f32(h & 1023u);
-        let cy = f32(iy + dy) + 0.05 + inv * f32((h >> 10u) & 1023u);
-        let cz = f32(iz + dz) + 0.05 + inv * f32((h >> 20u) & 1023u);
-        let rx = cx - px;
-        let ry = cy - py;
-        let rz = cz - pz;
-        let d2 = rx * rx + ry * ry + rz * rz;
+        let to = crag_cell_middle(h) + vec3f(f32(dx), f32(dy), f32(dz));
+        let d2 = dot(to - at, to - at);
         if (d2 < best_d2) {
           best_d2 = d2;
-          mx = cx;
-          my = cy;
-          mz = cz;
+          middle = to;
           best_h = h;
         }
       }
     }
   }
+  // The face towards a middle lies at least half as far as that middle is farther than the nearest.
+  let own_d = sqrt(best_d2);
   var edge_d: f32 = 9.0;
-  for (var dz: i32 = -1; dz <= 1; dz++) {
-    for (var dy: i32 = -1; dy <= 1; dy++) {
-      for (var dx: i32 = -1; dx <= 1; dx++) {
-        let h = crag_hash(ix + dx, iy + dy, iz + dz, seed);
-        let qx = f32(ix + dx) + 0.05 + inv * f32(h & 1023u);
-        let qy = f32(iy + dy) + 0.05 + inv * f32((h >> 10u) & 1023u);
-        let qz = f32(iz + dz) + 0.05 + inv * f32((h >> 20u) & 1023u);
-        let gx = qx - mx;
-        let gy = qy - my;
-        let gz = qz - mz;
-        let gl2 = gx * gx + gy * gy + gz * gz;
-        if (gl2 < 1e-9) {
-          continue;
+  var ahead: f32 = 9.0;
+  var most_d2: f32 = 1e9;
+  let asked = any(way != vec3f(0.0));
+  for (var c: i32 = 0; c < 3; c++) {
+    let dz = crag_cell_step(c, at.z);
+    let gap_z = crag_cell_gap(dz, at.z);
+    if (gap_z >= most_d2) { continue; }
+    for (var b: i32 = 0; b < 3; b++) {
+      let dy = crag_cell_step(b, at.y);
+      let gap_y = gap_z + crag_cell_gap(dy, at.y);
+      if (gap_y >= most_d2) { continue; }
+      for (var a: i32 = 0; a < 3; a++) {
+        let dx = crag_cell_step(a, at.x);
+        if (gap_y + crag_cell_gap(dx, at.x) >= most_d2) { continue; }
+        let to = crag_cell_middle(crag_hash(ix + dx, iy + dy, iz + dz, seed)) + vec3f(f32(dx), f32(dy), f32(dz));
+        let g = to - middle;
+        let gl2 = dot(g, g);
+        if (gl2 < 1e-9) { continue; }
+        let off = dot(0.5 * (to + middle) - at, g);
+        edge_d = min(edge_d, off / sqrt(gl2));
+        var far = max(edge_d, 0.0);
+        if (asked) {
+          let rate = dot(way, g);
+          if (rate > 1e-6) {
+            ahead = min(ahead, max(off, 0.0) / rate);
+          }
+          far = max(far, ahead * length(way));
         }
-        let hx = 0.5 * (qx + mx) - px;
-        let hy = 0.5 * (qy + my) - py;
-        let hz = 0.5 * (qz + mz) - pz;
-        edge_d = min(edge_d, (hx * gx + hy * gy + hz * gz) / sqrt(gl2));
+        most_d2 = (own_d + 2.0 * far) * (own_d + 2.0 * far);
       }
     }
   }
-  return array<f32, 5>(mx, my, mz, max(edge_d, 0.0), f32(best_h & 16777215u));
+  let m = base + middle;
+  return array<f32, 6>(m.x, m.y, m.z, max(edge_d, 0.0), f32(best_h & 16777215u), ahead);
 }
 
-// source: legacy crags/crags/src/mass.rs at_near chips smoothed across Voronoi borders
-fn crag_chip_vec(px: f32, py: f32, pz: f32, seed: u32) -> vec3f {
-  let ix = i32(floor(px));
-  let iy = i32(floor(py));
-  let iz = i32(floor(pz));
+// source: legacy crags/crags/src/mass.rs at_near chips smoothed across Voronoi borders; then how far this shift holds before the next begins to blend in, and how much the next differs
+fn crag_chip_vec(px: f32, py: f32, pz: f32, seed: u32) -> array<f32, 5> {
+  let base = floor(vec3f(px, py, pz));
+  let ix = i32(base.x);
+  let iy = i32(base.y);
+  let iz = i32(base.z);
+  let at = vec3f(px, py, pz) - base;
   var d_a: f32 = 9.0;
   var d_b: f32 = 9.0;
   var h_a: u32 = 0u;
   var h_b: u32 = 0u;
-  let inv = 0.9 / 1023.0;
-  for (var dz: i32 = -1; dz <= 1; dz++) {
-    for (var dy: i32 = -1; dy <= 1; dy++) {
-      for (var dx: i32 = -1; dx <= 1; dx++) {
+  for (var c: i32 = 0; c < 3; c++) {
+    let dz = crag_cell_step(c, at.z);
+    let gap_z = crag_cell_gap(dz, at.z);
+    if (gap_z >= d_b) { continue; }
+    for (var b: i32 = 0; b < 3; b++) {
+      let dy = crag_cell_step(b, at.y);
+      let gap_y = gap_z + crag_cell_gap(dy, at.y);
+      if (gap_y >= d_b) { continue; }
+      for (var a: i32 = 0; a < 3; a++) {
+        let dx = crag_cell_step(a, at.x);
+        if (gap_y + crag_cell_gap(dx, at.x) >= d_b) { continue; }
         let h = crag_hash(ix + dx, iy + dy, iz + dz, seed);
-        let rx = f32(ix + dx) + 0.05 + inv * f32(h & 1023u) - px;
-        let ry = f32(iy + dy) + 0.05 + inv * f32((h >> 10u) & 1023u) - py;
-        let rz = f32(iz + dz) + 0.05 + inv * f32((h >> 20u) & 1023u) - pz;
-        let d2 = rx * rx + ry * ry + rz * rz;
+        let to = crag_cell_middle(h) + vec3f(f32(dx), f32(dy), f32(dz)) - at;
+        let d2 = dot(to, to);
         if (d2 < d_a) {
           d_b = d_a;
           h_b = h_a;
@@ -299,47 +357,55 @@ fn crag_chip_vec(px: f32, py: f32, pz: f32, seed: u32) -> vec3f {
   let sa = va * (0.12 + 0.88 * ba * ba * ba);
   let sb = vb * (0.12 + 0.88 * bb * bb * bb);
   let k = rock_step(0.0, 0.14, sqrt(d_b) - sqrt(d_a));
-  return mix(0.5 * (sa + sb), sa, k);
+  let apart = sqrt(d_b) - sqrt(d_a);
+  let shift = mix(0.5 * (sa + sb), sa, k);
+  return array<f32, 5>(shift.x, shift.y, shift.z, max(0.5 * (apart - 0.14), 0.0), length(sa - sb));
 }
 
-// source: legacy rock-look/rock-look/blocks.ts facets
+// source: legacy rock-look/rock-look/blocks.ts facets: the lean of the nearest cell and of the next. Cells too far to matter are left out, which changes no answer.
+fn rock_facet_tilt(h: u32, way: vec3f, seed: u32, step_share: f32) -> f32 {
+  let g = rock_hash_u(h, 1u, seed);
+  return dot(vec3f(rock_bit(g, 0u), rock_bit(g, 10u), rock_bit(g, 20u)) - vec3f(0.5), way) * 2.0 + step_share * (rock_bit(g, 5u) - 0.5);
+}
+
 fn rock_facets3(px: f32, py: f32, pz: f32, scale_m: f32, lean: f32, seed: u32, step_share: f32) -> f32 {
-  let qx = px / scale_m;
-  let qy = py / scale_m;
-  let qz = pz / scale_m;
-  let i0 = i32(floor(qx - 0.5));
-  let j0 = i32(floor(qy - 0.5));
-  let k0 = i32(floor(qz - 0.5));
+  let q = vec3f(px, py, pz) / scale_m;
+  let base = floor(q - vec3f(0.5));
+  let at = q - base - vec3f(0.5);
+  let first = select(0, 1, at.x > 0.5) + select(0, 2, at.y > 0.5) + select(0, 4, at.z > 0.5);
   var d_a: f32 = 1e9;
   var d_b: f32 = 1e9;
-  var h_a: f32 = 0.0;
-  var h_b: f32 = 0.0;
+  var h_a: u32 = 0u;
+  var h_b: u32 = 0u;
+  var w_a = vec3f(0.0);
+  var w_b = vec3f(0.0);
   for (var n: i32 = 0; n < 8; n++) {
-    let i = i0 + (n & 1);
-    let j = j0 + ((n >> 1) & 1);
-    let k = k0 + (n >> 2);
-    let h = rock_hash3(i, j, k, seed);
-    let u = qx - f32(i) - 0.5 - 0.7 * (rock_bit(h, 0u) - 0.5);
-    let v = qy - f32(j) - 0.5 - 0.7 * (rock_bit(h, 10u) - 0.5);
-    let w = qz - f32(k) - 0.5 - 0.7 * (rock_bit(h, 20u) - 0.5);
-    let d = u * u + v * v + w * w;
-    if (d >= d_b) {
+    let c = n ^ first;
+    let cell = vec3f(f32(c & 1), f32((c >> 1) & 1), f32(c >> 2));
+    let gap = max(abs(at - cell) - vec3f(0.35), vec3f(0.0));
+    if (dot(gap, gap) >= d_b) {
       continue;
     }
-    let g = rock_hash_u(h, 1u, seed);
-    let tilt = ((rock_bit(g, 0u) - 0.5) * u + (rock_bit(g, 10u) - 0.5) * v + (rock_bit(g, 20u) - 0.5) * w) * 2.0 + step_share * (rock_bit(g, 5u) - 0.5);
+    let h = rock_hash3(i32(base.x) + (c & 1), i32(base.y) + ((c >> 1) & 1), i32(base.z) + (c >> 2), seed);
+    let way = at - cell - 0.7 * (vec3f(rock_bit(h, 0u), rock_bit(h, 10u), rock_bit(h, 20u)) - vec3f(0.5));
+    let d = dot(way, way);
     if (d < d_a) {
       d_b = d_a;
       h_b = h_a;
+      w_b = w_a;
       d_a = d;
-      h_a = tilt;
-    } else {
+      h_a = h;
+      w_a = way;
+    } else if (d < d_b) {
       d_b = d;
-      h_b = tilt;
+      h_b = h;
+      w_b = way;
     }
   }
+  let t_a = rock_facet_tilt(h_a, w_a, seed, step_share);
+  let t_b = rock_facet_tilt(h_b, w_b, seed, step_share);
   let blend = rock_step(0.0, 0.10, d_b - d_a);
-  return scale_m * lean * (0.5 * (h_a + h_b) + 0.5 * blend * (h_a - h_b));
+  return scale_m * lean * (0.5 * (t_a + t_b) + 0.5 * blend * (t_a - t_b));
 }
 
 // source: legacy crags/crags/src/relief.rs Lie::up

@@ -11,12 +11,14 @@ fn groundAdvance(gap: vec4f, direction: vec3f, fp: f32) -> f32 {
   var stepM = gap.y / max(rate, 1e-6);
   if (field.cliff || field.grain) { stepM = min(gap.y, stepM); }
   if (field.sizesM.x > 0.0) { stepM = min(gap.w / max(1.0, rate), stepM); }
-  // source: contact.test.ts, half the rock step resolves the first folded face within one pixel against fp/16 samples.
-  if (field.cliff) { return max(0.25 * fp, stepM * 0.5); }
   return max(0.25 * fp, stepM);
 }
 
 fn traceGround(direction: vec3f, fp: f32, eyeM: f32) -> GroundContact {
+// #place cliff-begin
+  if (field.cliff) { forgetBlocks(); }
+  rayWay = direction;
+// #place cliff-end
   var hit: GroundContact;
   hit.normal = field.normal;
   let fall = -dot(field.normal, direction);
@@ -82,8 +84,12 @@ fn traceGround(direction: vec3f, fp: f32, eyeM: f32) -> GroundContact {
 
 fn groundShadow(sun: vec3f, fp: f32) -> f32 {
   if (!contactPoint.found || field.reachM == 0.0) { return 1.0; }
+// #place shade-begin
+  if (field.cliff) { forgetBlocks(); }
+// #place shade-end
   let origin = field.baseM + groundDirection * contactPoint.offsetM + inBasis(groundBasis, contactPoint.normal) * (0.5 * fp);
   let direction = inBasis(groundBasis, sun);
+  rayWay = direction;
   var t = fp;
   for (var i = 0u; i < GROUND_SHADOW; i++) {
     let p = origin + direction * t;

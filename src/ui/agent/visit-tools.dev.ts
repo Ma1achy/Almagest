@@ -43,7 +43,6 @@ export function visitTools(s: BareSession, waits: Waits, steer: () => Promise<Ba
       return flags.end ? captureEnd(s) : flags.part ? capturePiece(s, flags.part) : flags.zip ? captureSaved(s, name, turn) : captureHeld(s, name, turn);
     },
     ground: async (args, flags) => (await import('../inspect/ground.dev')).inspectGround(s, waits, steer, args, flags),
-    kinds: async () => (await import('../inspect/kinds.dev')).inspectKinds(s, waits),
     dump: async (args, flags) => (await import('../field/dump.dev')).dumpAsked(s, args, flags),
   };
 }

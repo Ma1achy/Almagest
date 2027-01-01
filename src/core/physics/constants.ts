@@ -20,6 +20,14 @@ export const solarMassKg = solarGravityM3S2 / gravityM3KgS2;
 export const solarRadiusM = 6.957e8;
 export const solarLuminosityW = 3.828e26;
 export const solarTemperatureK = 5772;
+// source: Willmer 2018, ApJS 236, 47, Johnson V of the Sun at ten parsecs, Vega magnitudes.
+export const solarVisualMagnitude = 4.81;
+// source: IAU 2015 B3 nominal GM and equatorial radius at one bar; Archinal et al. 2018 and IUGG mean radii.
+export const earthMassKg = 5.9722e24;
+export const earthMeanRadiusM = 6.371e6;
+export const jupiterMassKg = 1.2668653e17 / gravityM3KgS2;
+export const jupiterRadiusM = 7.1492e7;
+export const jupiterMeanRadiusM = 6.9911e7;
 
 // source: SI prefixes and CGS conversions, 1 erg = 10⁻⁷ J.
 export const lightSpeedKmS = lightSpeedMS / 1e3;

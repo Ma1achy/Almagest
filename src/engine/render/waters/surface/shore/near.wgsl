@@ -94,7 +94,7 @@ fn shores_beat(alongM: f32) -> f32 {
   let near = nearShores[0];
   let place = shore_place(near.map, near.at + alongM * near.ray, false);
   let q = near.map.wave - place.timeS / near.map.periodS;
-  return q - shore_late(near.map.seed, near.map.waves + i32(round(q)), place.crestM);
+  return q - shore_late(near.map, near.map.waves + i32(round(q)), place.crestM);
 }
 // source: OURS, where between two places the count passes a whole number, as if it ran evenly
 fn shores_crest(fromM: f32, toM: f32, a: f32, b: f32) -> f32 {

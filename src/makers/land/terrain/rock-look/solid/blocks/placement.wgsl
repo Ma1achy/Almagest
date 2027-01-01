@@ -85,6 +85,15 @@ fn rock_block_frame(way: f32, angle: f32, stand_v: bool, dip: f32, dip_way: f32)
   return array<f32, 9>(fax, fay, faz, fbx, fby, fbz, fcx, fcy, fcz);
 }
 
+// source: legacy rock-look/rock-look/blocks.ts bedOf: foot and head of a bed, then the length of its blocks along both joint sets
+fn rock_block_row(k: i32, bed_m: f32, u_jit: f32, massive: f32, wide: f32, long_r: f32, seed: u32) -> vec4f {
+  let lo = rock_line(k, seed + 2u, u_jit) * bed_m;
+  let hi = rock_line(rock_bed_top(k, massive, seed), seed + 2u, u_jit) * bed_m;
+  let thick = max(hi - lo, 0.05);
+  let span = 0.45 * bed_m + 0.55 * thick;
+  return vec4f(lo, hi, wide * span * select(1.0, 0.7, thick > 2.0 * bed_m), long_r * span);
+}
+
 // source: legacy rock-look/rock-look/blocks.ts here (center world coords of block i,j,k)
 fn rock_block_center(
   i: i32,
@@ -100,12 +109,12 @@ fn rock_block_center(
   fr: array<f32, 9>,
   seed: u32
 ) -> vec4f {
-  let lo = rock_line(k, seed + 2u, u_jit) * bed_m;
-  let hi = rock_line(rock_bed_top(k, massive, seed), seed + 2u, u_jit) * bed_m;
-  let thick = max(hi - lo, 0.05);
+  let row = rock_block_row(k, bed_m, u_jit, massive, wide, long_r, seed);
+  let lo = row.x;
+  let hi = row.y;
+  let la_m = row.z;
+  let lb_m = row.w;
   let hard = rock_bit(rock_hash2(k, 11, seed), 10u);
-  let la_m = wide * (0.45 * bed_m + 0.55 * thick) * select(1.0, 0.7, thick > 2.0 * bed_m);
-  let lb_m = long_r * (0.45 * bed_m + 0.55 * thick);
   let sa = rock_row_seed(k, 1, seed);
   let oa = rock_bit(sa, 0u);
   let sb = rock_cross_seed(i, k, seed);
@@ -161,11 +170,11 @@ fn rock_block_index_at(
   let b = px * fr[3] + py * fr[4] + pz * fr[5];
   let c = px * fr[6] + py * fr[7] + pz * fr[8];
   let k2 = rock_bed_bottom(rock_stretch(c / bed_m, seed + 2u, u_jit), massive, seed);
-  let lo = rock_line(k2, seed + 2u, u_jit) * bed_m;
-  let hi = rock_line(rock_bed_top(k2, massive, seed), seed + 2u, u_jit) * bed_m;
-  let thick = max(hi - lo, 0.05);
-  let la_m = wide * (0.45 * bed_m + 0.55 * thick) * select(1.0, 0.7, thick > 2.0 * bed_m);
-  let lb_m = long_r * (0.45 * bed_m + 0.55 * thick);
+  let row = rock_block_row(k2, bed_m, u_jit, massive, wide, long_r, seed);
+  let lo = row.x;
+  let hi = row.y;
+  let la_m = row.z;
+  let lb_m = row.w;
   let sa = rock_row_seed(k2, 1, seed);
   let oa = rock_bit(sa, 0u);
   let m_c = 0.5 * (lo + hi);
@@ -178,171 +187,41 @@ fn rock_block_index_at(
   return vec3i(i2, j2, k2);
 }
 
-fn rock_block_back_holds_linear(
-  cur_i: i32,
-  cur_j: i32,
-  cur_k: i32,
-  cur_x: f32,
-  cur_y: f32,
-  cur_z: f32,
-  cur_id: u32,
-  px0: f32,
-  py0: f32,
-  pz0: f32,
-  o_here: f32,
-  og: vec3f,
-  reach_m: f32,
-  bed_m: f32,
-  u_jit: f32,
-  massive: f32,
-  wide: f32,
-  long_r: f32,
-  back_m: f32,
-  ragged_m: f32,
-  keep_m: f32,
-  ca: f32,
-  inv_sn2: f32,
-  fr: array<f32, 9>,
-  seed: u32
-) -> bool {
-  let g_xy = sqrt(og.x * og.x + og.y * og.y);
-  if (rock_bit(cur_id, 10u) >= 0.6 || g_xy <= 0.5) {
-    return false;
-  }
-  let inv_g = 1.0 / g_xy;
-  for (var step_n: i32 = 1; step_n <= 14; step_n++) {
-    let ux = cur_x - og.x * inv_g * f32(step_n) * 0.3 * bed_m;
-    let uy = cur_y - og.y * inv_g * f32(step_n) * 0.3 * bed_m;
-    let o_b = o_here + og.x * (ux - px0) + og.y * (uy - py0) + og.z * (cur_z - pz0);
-    let o_ba = o_b + og.z * 1.5 * bed_m;
-    if (!(o_b < -0.25 * bed_m && o_ba < 0.0)) {
-      return false;
-    }
-    let idx2 = rock_block_index_at(ux, uy, cur_z, bed_m, u_jit, massive, wide, long_r, fr, seed);
-    if (idx2.x != cur_i || idx2.y != cur_j || idx2.z != cur_k) {
-      let bid = rock_hash3(idx2.x, idx2.y, idx2.z, seed + 9u);
-      let bc = rock_block_center(idx2.x, idx2.y, idx2.z, bed_m, u_jit, massive, wide, long_r, ca, inv_sn2, fr, seed);
-      let bo = o_here + og.x * (bc.x - px0) + og.y * (bc.y - py0) + og.z * (bc.z - pz0);
-      if (!rock_block_stands_raw(bo, bc.x, bc.y, bc.z, bid, bc.w, bed_m, back_m, ragged_m, keep_m, seed)) {
-        return false;
-      }
-      if (bo < -reach_m - back_m - ragged_m) {
-        return true;
-      }
-      for (var dn: i32 = 1; dn <= 14; dn++) {
-        let uidx = rock_block_index_at(bc.x, bc.y, bc.z - f32(dn) * 0.3 * bed_m, bed_m, u_jit, massive, wide, long_r, fr, seed);
-        if (uidx.x != idx2.x || uidx.y != idx2.y || uidx.z != idx2.z) {
-          let uid = rock_hash3(uidx.x, uidx.y, uidx.z, seed + 9u);
-          let uc = rock_block_center(uidx.x, uidx.y, uidx.z, bed_m, u_jit, massive, wide, long_r, ca, inv_sn2, fr, seed);
-          let uo = o_here + og.x * (uc.x - px0) + og.y * (uc.y - py0) + og.z * (uc.z - pz0);
-          return rock_block_stands_raw(uo, uc.x, uc.y, uc.z, uid, uc.w, bed_m, back_m, ragged_m, keep_m, seed);
-        }
-      }
-      return true;
-    }
-  }
-  return false;
+// What is known of a block: 1 it stands, 2 it has fallen, 0 not asked yet. A ray asks the same few blocks at every step: the ground's shader keeps the answers, see ../kept.wgsl.
+// #place blocks-begin
+fn rock_block_known(id: u32) -> f32 {
+  return 0.0;
 }
 
-// source: legacy rock-look/rock-look/blocks.ts here (non-recursive support check using linearized outline)
-fn rock_block_supported_linear(
-  i: i32,
-  j: i32,
-  k: i32,
-  mx: f32,
-  my: f32,
-  mz: f32,
-  blk_id: u32,
-  o_m: f32,
-  px0: f32,
-  py0: f32,
-  pz0: f32,
-  o_here: f32,
-  og: vec3f,
-  reach_m: f32,
-  bed_m: f32,
-  u_jit: f32,
-  massive: f32,
-  wide: f32,
-  long_r: f32,
-  back_m: f32,
-  ragged_m: f32,
-  keep_m: f32,
-  ca: f32,
-  inv_sn2: f32,
-  fr: array<f32, 9>,
-  seed: u32
-) -> bool {
-  if (o_m < -reach_m - back_m - ragged_m) {
-    return true;
-  }
-  var cur_i = i;
-  var cur_j = j;
-  var cur_k = k;
-  var cur_x = mx;
-  var cur_y = my;
-  var cur_z = mz;
-  var cur_id = blk_id;
-  var cur_o = o_m;
+fn rock_block_keep(id: u32, state: f32) -> f32 {
+  return state;
+}
+// #place blocks-end
 
-  for (var depth: i32 = 0; depth < 10; depth++) {
-    if (cur_o < -reach_m - back_m - ragged_m) {
-      return true;
-    }
-    var found_under = false;
-    var under_ok = false;
-    var u_i = cur_i;
-    var u_j = cur_j;
-    var u_k = cur_k;
-    var u_x = cur_x;
-    var u_y = cur_y;
-    var u_z = cur_z;
-    var u_id = cur_id;
-    var u_o = cur_o;
-
-    for (var step_n: i32 = 1; step_n <= 14; step_n++) {
-      let idx2 = rock_block_index_at(cur_x, cur_y, cur_z - f32(step_n) * 0.3 * bed_m, bed_m, u_jit, massive, wide, long_r, fr, seed);
-      if (idx2.x != cur_i || idx2.y != cur_j || idx2.z != cur_k) {
-        found_under = true;
-        u_i = idx2.x;
-        u_j = idx2.y;
-        u_k = idx2.z;
-        u_id = rock_hash3(u_i, u_j, u_k, seed + 9u);
-        let uc = rock_block_center(u_i, u_j, u_k, bed_m, u_jit, massive, wide, long_r, ca, inv_sn2, fr, seed);
-        u_x = uc.x;
-        u_y = uc.y;
-        u_z = uc.z;
-        u_o = o_here + og.x * (u_x - px0) + og.y * (u_y - py0) + og.z * (u_z - pz0);
-        under_ok = rock_block_stands_raw(u_o, u_x, u_y, u_z, u_id, uc.w, bed_m, back_m, ragged_m, keep_m, seed);
-        break;
-      }
-    }
-    if (!found_under) {
-      return true;
-    }
-    if (under_ok) {
-      if (rock_block_back_holds_linear(
-        cur_i, cur_j, cur_k, cur_x, cur_y, cur_z, cur_id, px0, py0, pz0, o_here, og,
-        reach_m, bed_m, u_jit, massive, wide, long_r, back_m, ragged_m, keep_m, ca, inv_sn2, fr, seed
-      )) {
-        return true;
-      }
-      cur_i = u_i;
-      cur_j = u_j;
-      cur_k = u_k;
-      cur_x = u_x;
-      cur_y = u_y;
-      cur_z = u_z;
-      cur_id = u_id;
-      cur_o = u_o;
-      continue;
-    }
-    return rock_block_back_holds_linear(
-      cur_i, cur_j, cur_k, cur_x, cur_y, cur_z, cur_id, px0, py0, pz0, o_here, og,
-      reach_m, bed_m, u_jit, massive, wide, long_r, back_m, ragged_m, keep_m, ca, inv_sn2, fr, seed
-    );
-  }
-  return true;
+// The steps of 0.3 beds straight down that stay inside a block for certain: its three pairs of faces are planes, so where a line leaves them is known.
+fn rock_block_way_down(
+  i: i32, j: i32, k: i32, x: f32, y: f32, z: f32,
+  bed_m: f32, u_jit: f32, massive: f32, wide: f32, long_r: f32, fr: array<f32, 9>, seed: u32
+) -> i32 {
+  let row = rock_block_row(k, bed_m, u_jit, massive, wide, long_r, seed);
+  let sa = rock_row_seed(k, 1, seed);
+  let sb = rock_cross_seed(i, k, seed);
+  let mid = 0.5 * (row.x + row.y);
+  let c = x * fr[6] + y * fr[7] + z * fr[8];
+  let lean_a = 0.36 * (rock_bit(sa, 10u) - 0.5);
+  let lean_b = 0.30 * (rock_bit(sb, 10u) - 0.5);
+  let skew = 0.10 * (rock_bit(sb, 20u) - 0.5);
+  let a = x * fr[0] + y * fr[1] + z * fr[2] + (c - mid) * lean_a;
+  let b = x * fr[3] + y * fr[4] + z * fr[5] + (c - mid) * lean_b + skew * a;
+  let down_a = fr[2] + fr[8] * lean_a;
+  let down_b = fr[5] + fr[8] * lean_b + skew * down_a;
+  let oa = rock_bit(sa, 0u);
+  let ob = rock_bit(sb, 0u);
+  let way_a = select(a - (rock_line(i, sa, 0.75) - oa) * row.z, a - (rock_line(i + 1, sa, 0.75) - oa) * row.z, down_a < 0.0) / select(max(down_a, 1e-4), min(down_a, -1e-4), down_a < 0.0);
+  let way_b = select(b - (rock_line(j, sb, 0.75) - ob) * row.w, b - (rock_line(j + 1, sb, 0.75) - ob) * row.w, down_b < 0.0) / select(max(down_b, 1e-4), min(down_b, -1e-4), down_b < 0.0);
+  let way_c = select(c - row.x, c - row.y, fr[8] < 0.0) / select(max(fr[8], 1e-4), min(fr[8], -1e-4), fr[8] < 0.0);
+  let way = min(way_a, min(way_b, way_c));
+  return clamp(i32(floor(way / (0.3 * bed_m) - 0.01)) + 1, 1, 15);
 }
 
 // source: legacy rock-look/rock-look/sides.ts benches

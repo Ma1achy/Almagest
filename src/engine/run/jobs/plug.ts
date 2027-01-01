@@ -46,8 +46,8 @@ export default {
         if (!live.ok) return live;
         const result = await inquired<Waiting>(live.value, { of: 'late', ...ask.args[0] === 'start' && { restart: true } });
         if (!result.ok) return result;
-        const { arrival, standing, late, grounds } = result.value ?? {};
-        return arrival ? { ok: true, value: { ...arrival, standing, grounds, late, units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
+        const { arrival, standing, late } = result.value ?? {};
+        return arrival ? { ok: true, value: { ...arrival, standing, late, units: { sinceMs: 'ms', workMs: 'ms', waitedMs: 'ms' } } }
           : { ok: false, error: { kind: 'part-not-in-yet', what: 'work queue for this picture' } };
       },
     },

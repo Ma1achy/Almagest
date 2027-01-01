@@ -1,4 +1,4 @@
-import { astronomicalUnitM, lightSpeedUmS, protonKg, solarLuminosityW } from '../../../../../core/physics/constants';
+import { astronomicalUnitM, lightSpeedUmS, protonKg, solarLuminosityW, jupiterMassKg } from '../../../../../core/physics/constants';
 import { FULL_SPECTRUM_BAND, integrateBandWatts, planckRadianceSiWPerM2SrHz } from '../../../../../core/physics/light/spectrum/bands';
 import { exitanceWm2, irradianceWm2, starIrradianceWm2, temperatureKFromFlux } from '../../../../../core/physics/light/stellar';
 import type { Gases } from '../../../../../universe/systems/air/sea';
@@ -12,8 +12,7 @@ import type { EmitterRecord, ExcitedSpectrum, SurfaceLayer, SurfaceOptics } from
 const MU0 = 4e-7 * Math.PI;
 const PROTON_KG = protonKg;
 
-// source: NASA Jupiter Fact Sheet, mass in kg.
-export const JUPITER_KG = 1.898e27;
+export const JUPITER_KG = jupiterMassKg;
 const SUN_W = solarLuminosityW;
 const AU_M = astronomicalUnitM;
 

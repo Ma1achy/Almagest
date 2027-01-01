@@ -1,4 +1,3 @@
-import { RowRoom } from '../../../../../../../src/engine/render/debug-picture/rows/places';
 import { expect, it } from 'vitest';
 import { cross, dot, len, scale, sub, unit } from '../../../../../../../src/core/math/vec';
 import { CELLS, STORE, axisOf, direction, faceOf, nodeAt, onFace, texelM } from '../../../../../../../src/core/math/geometry/cube';
@@ -31,7 +30,7 @@ function pageOf({ face, level, i, j }: PageJob, texels: boolean, stage: number) 
     ...!stage && { stage: 'coarse' as const }, ...texels && { relief: pageRelief({ height }, SIDE, texelM(R, level)) } };
 }
 
-it.each(places.flatMap(([where, base]) => [[where, base, Infinity], [where + ', with room for 24 pages a frame', base, 24 * 62_656]] as [string, Vec3, number][]))('joins the ground of all pages with no step and no gap at every moment of loading, %s', (_, base, bytes) => {
+it.each(places)('joins the ground of all pages with no step and no gap at every moment of loading, %s', (_, base) => {
   const east = unit(cross([0, 1, 0], base)), back = unit(sub(scale(base, .3), east)), right = unit(cross(base, back)), down = scale(cross(back, right), -1);
   const view = (upM: number) => ({ eye: scale(base, (R + heightM(base, 12, 1) + upM) / 1000), axes: [right, down, back] as [Vec3, Vec3, Vec3], focalPx: 130, widthPx: 150, heightPx: 90 });
   let seed = 7, stage = 0;
@@ -46,7 +45,7 @@ it.each(places.flatMap(([where, base]) => [[where, base, Infinity], [where + ', 
     else for (let n = 0; n < 9 && waiting.length; n++) waiting.splice(Math.floor(chance() * waiting.length), 1)[0]!();
     const seen = view(frame < 50 ? 4e4 : frame < 100 ? 3000 : 600);
     ground.askRoots(1);
-    const patches = ground.select(seen, false, frame / 60, new RowRoom(bytes)).filter(({ slot }) => slot >= 0);
+    const patches = ground.select(seen, false, frame / 60).filter(({ slot }) => slot >= 0);
     ground.end();
     if (frame < 8 || frame % 5) continue;
     const drawn = new Map(patches.map(patch => {
@@ -112,7 +111,7 @@ it.each(places.flatMap(([where, base]) => [[where, base, Infinity], [where + ', 
   }
   console.log({ turns, meetings, off, folds, fold, looked, worst, where, facets, fading, gaps, levels: levels.size });
   expect(gaps).toBe(0);
-  expect(levels.size).toBeGreaterThan(bytes === Infinity ? 8 : 6);
+  expect(levels.size).toBeGreaterThan(8);
   expect(fading, 'ground passes over while we look').toBeGreaterThan(3);
   expect(facets, 'the corners of a page stand on its heights, in texels').toBeLessThan(1e-3);
   expect(meetings).toBeGreaterThan(5);

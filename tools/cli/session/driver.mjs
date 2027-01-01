@@ -91,7 +91,6 @@ export async function start(ask, connected) {
     let result = await host.run(request, progress);
     if (name==='look' && flags.describe) result=await (await import('../inspect/evidence.mjs')).describeLook(result,flags,host);
     if (name==='look' && lightView(result.view ?? flags.view) && /\.png$/i.test(result.out ?? '')) result={...result,findings:[...result.findings ?? [],...(await import('../inspect/pattern.mjs')).patternFindings(result.out)]};
-    if (name==='look' && flags.kinds && result.out) result={...result,kinds:(await import('../inspect/kinds-file.mjs')).saveKinds(result.out, await host.run(parse(['inspect','kinds'])))};
     if (name === 'check') {
       const until = performance.now() + Number(flags.within ?? 0)*1000;
       while (!result.pass && performance.now() < until) {

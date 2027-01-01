@@ -1,23 +1,19 @@
 import { SILICATE_VAPOUR } from '../../../core/physics/matter/vapour';
 import { failed, succeeded, type Result } from '../../../core/result';
-import { astronomicalUnitM, solarMassKg, solarRadiusM } from '../../../core/physics/constants';
+import { astronomicalUnitM, solarMassKg, solarRadiusM, earthMassKg, jupiterMassKg, jupiterMeanRadiusM } from '../../../core/physics/constants';
 import { angularHalfWidthDeg, orbitDistanceForFluxM, orbitalPeriodS, starPowerW } from './laws';
 import type { StrangeFault, StrangeWorldRecord } from './record';
-
-const EARTH_MASS_KG = 5.9722e24;
-const JUPITER_MASS_KG = 1.898e27;
-const JUPITER_RADIUS_M = 6.9911e7;
 
 const RED_DWARF_W = starPowerW(3050, 0.16);
 const LIMN_ORBIT_M = orbitDistanceForFluxM(RED_DWARF_W, 1080);
 const LIMN_DAY_S = orbitalPeriodS(LIMN_ORBIT_M, 0.13 * solarMassKg);
 const TETHRA_ORBIT_M = 4.3e8;
-const TETHRA_DAY_S = orbitalPeriodS(TETHRA_ORBIT_M, 1.1 * JUPITER_MASS_KG);
+const TETHRA_DAY_S = orbitalPeriodS(TETHRA_ORBIT_M, 1.1 * jupiterMassKg);
 const ROCK_VAPOUR_DAY_S = orbitalPeriodS(2.2e9, 0.72 * solarMassKg);
-const TIDAL_EGG_DAY_S = orbitalPeriodS(7.6e8, 0.22 * solarMassKg + 0.55 * EARTH_MASS_KG);
-const CONTACT_BINARY_DAY_S = orbitalPeriodS(6.1e6, 0.30 * EARTH_MASS_KG);
-const DOUBLE_PLANET_DAY_S = orbitalPeriodS(2.8e7, (0.82 + 0.65) * EARTH_MASS_KG);
-const SUBMOON_HOST_DAY_S = orbitalPeriodS(1.6e9, 0.35 * JUPITER_MASS_KG + 0.08 * EARTH_MASS_KG);
+const TIDAL_EGG_DAY_S = orbitalPeriodS(7.6e8, 0.22 * solarMassKg + 0.55 * earthMassKg);
+const CONTACT_BINARY_DAY_S = orbitalPeriodS(6.1e6, 0.30 * earthMassKg);
+const DOUBLE_PLANET_DAY_S = orbitalPeriodS(2.8e7, (0.82 + 0.65) * earthMassKg);
+const SUBMOON_HOST_DAY_S = orbitalPeriodS(1.6e9, 0.35 * jupiterMassKg + 0.08 * earthMassKg);
 const DEAD_STAR_DAY_S = orbitalPeriodS(2.24e9, 0.62 * solarMassKg);
 const CRUMBLING_DAY_S = orbitalPeriodS(1.9e9, 0.78 * solarMassKg);
 
@@ -55,7 +51,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
       massKg: 8.932e22,
       spinPeriodS: 152853,
       momentOfInertiaFactor: 0.378,
-      companionMassKg: JUPITER_MASS_KG,
+      companionMassKg: jupiterMassKg,
       companionDistanceM: 4.217e8,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -64,8 +60,8 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     stars: [{ azimuthDeg: 52, elevationDeg: 22, temperatureK: 5772, angularRadiusDeg: 0.051, fluxWm2: 50.3, massSun: 1.0, semiMajorAxisM: 5.2 * astronomicalUnitM }],
     companion: {
       name: 'Banded gas giant',
-      massKg: JUPITER_MASS_KG,
-      radiusM: JUPITER_RADIUS_M,
+      massKg: jupiterMassKg,
+      radiusM: jupiterMeanRadiusM,
       distanceM: 4.217e8,
       azimuthDeg: 112,
       elevationDeg: 28,
@@ -164,7 +160,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'tidal-egg',
       meanRadiusM: 9.6e6,
-      massKg: 4.9 * EARTH_MASS_KG,
+      massKg: 4.9 * earthMassKg,
       spinPeriodS: ROCK_VAPOUR_DAY_S,
       momentOfInertiaFactor: 0.33,
       companionMassKg: 0.72 * solarMassKg,
@@ -261,7 +257,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 5.6e6,
-      massKg: 0.63 * EARTH_MASS_KG,
+      massKg: 0.63 * earthMassKg,
       spinPeriodS: 86400,
       momentOfInertiaFactor: 0.335,
       companionMassKg: 0,
@@ -360,10 +356,10 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 4.7e6,
-      massKg: 0.39 * EARTH_MASS_KG,
+      massKg: 0.39 * earthMassKg,
       spinPeriodS: TETHRA_DAY_S,
       momentOfInertiaFactor: 0.34,
-      companionMassKg: 1.1 * JUPITER_MASS_KG,
+      companionMassKg: 1.1 * jupiterMassKg,
       companionDistanceM: TETHRA_ORBIT_M,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -372,8 +368,8 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     stars: [{ azimuthDeg: 18, elevationDeg: 33, temperatureK: 5300, angularRadiusDeg: 0.27, fluxWm2: 1170.5, massSun: 0.9, semiMajorAxisM: 0.92 * astronomicalUnitM }],
     companion: {
       name: 'Ringed giant',
-      massKg: 1.1 * JUPITER_MASS_KG,
-      radiusM: 1.05 * JUPITER_RADIUS_M,
+      massKg: 1.1 * jupiterMassKg,
+      radiusM: 1.05 * jupiterMeanRadiusM,
       distanceM: TETHRA_ORBIT_M,
       azimuthDeg: 96,
       elevationDeg: 24,
@@ -472,7 +468,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 6.0e6,
-      massKg: 0.81 * EARTH_MASS_KG,
+      massKg: 0.81 * earthMassKg,
       spinPeriodS: 86400,
       momentOfInertiaFactor: 0.33,
       companionMassKg: 0,
@@ -568,7 +564,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 5.9e6,
-      massKg: 0.75 * EARTH_MASS_KG,
+      massKg: 0.75 * earthMassKg,
       spinPeriodS: LIMN_DAY_S,
       momentOfInertiaFactor: 0.335,
       companionMassKg: 0.13 * solarMassKg,
@@ -664,7 +660,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 6.6e6,
-      massKg: 1.15 * EARTH_MASS_KG,
+      massKg: 1.15 * earthMassKg,
       spinPeriodS: 68000,
       momentOfInertiaFactor: 0.33,
       companionMassKg: 0,
@@ -760,10 +756,10 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 3.1e6,
-      massKg: 0.046 * EARTH_MASS_KG,
+      massKg: 0.046 * earthMassKg,
       spinPeriodS: 1.2e6,
       momentOfInertiaFactor: 0.34,
-      companionMassKg: 0.3 * JUPITER_MASS_KG,
+      companionMassKg: 0.3 * jupiterMassKg,
       companionDistanceM: 1.22e9,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -856,10 +852,10 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 6.7e6,
-      massKg: 1.06 * EARTH_MASS_KG,
+      massKg: 1.06 * earthMassKg,
       spinPeriodS: 9.4e4,
       momentOfInertiaFactor: 0.33,
-      companionMassKg: 0.032 * EARTH_MASS_KG,
+      companionMassKg: 0.032 * earthMassKg,
       companionDistanceM: 3.0e8,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -868,7 +864,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     stars: [{ azimuthDeg: 30, elevationDeg: 24, temperatureK: 5600, angularRadiusDeg: 0.26, fluxWm2: 1293, massSun: 0.98, semiMajorAxisM: 0.99 * astronomicalUnitM }],
     companion: {
       name: 'Great moon',
-      massKg: 0.032 * EARTH_MASS_KG,
+      massKg: 0.032 * earthMassKg,
       radiusM: 2.2e6,
       distanceM: 3.0e8,
       azimuthDeg: 91,
@@ -967,7 +963,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 7.2e6,
-      massKg: 1.63 * EARTH_MASS_KG,
+      massKg: 1.63 * earthMassKg,
       spinPeriodS: 7e4,
       momentOfInertiaFactor: 0.325,
       companionMassKg: 0,
@@ -1063,7 +1059,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'oblate',
       meanRadiusM: 6.4e6,
-      massKg: 1.02 * EARTH_MASS_KG,
+      massKg: 1.02 * earthMassKg,
       spinPeriodS: 19800,
       momentOfInertiaFactor: 0.34,
       companionMassKg: 0,
@@ -1160,7 +1156,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 6.2e6,
-      massKg: 1.1 * EARTH_MASS_KG,
+      massKg: 1.1 * earthMassKg,
       spinPeriodS: 78000,
       momentOfInertiaFactor: 0.32,
       companionMassKg: 0,
@@ -1256,7 +1252,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 3.1e6,
-      massKg: 0.45 * EARTH_MASS_KG,
+      massKg: 0.45 * earthMassKg,
       spinPeriodS: 41000,
       momentOfInertiaFactor: 0.39,
       companionMassKg: 0,
@@ -1352,7 +1348,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 6.5e6,
-      massKg: 1.2 * EARTH_MASS_KG,
+      massKg: 1.2 * earthMassKg,
       spinPeriodS: 72000,
       momentOfInertiaFactor: 0.32,
       companionMassKg: 0,
@@ -1448,7 +1444,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'oblate',
       meanRadiusM: 1.45e7,
-      massKg: 11.5 * EARTH_MASS_KG,
+      massKg: 11.5 * earthMassKg,
       spinPeriodS: 1.9e5,
       momentOfInertiaFactor: 0.28,
       companionMassKg: 0.8 * solarMassKg,
@@ -1544,7 +1540,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 7.4e6,
-      massKg: 1.55 * EARTH_MASS_KG,
+      massKg: 1.55 * earthMassKg,
       spinPeriodS: 64000,
       momentOfInertiaFactor: 0.31,
       companionMassKg: 0,
@@ -1640,7 +1636,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'tidal-egg',
       meanRadiusM: 5.8e6,
-      massKg: 0.55 * EARTH_MASS_KG,
+      massKg: 0.55 * earthMassKg,
       spinPeriodS: TIDAL_EGG_DAY_S,
       momentOfInertiaFactor: 0.34,
       companionMassKg: 0.22 * solarMassKg,
@@ -1736,7 +1732,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'oblate',
       meanRadiusM: 6.4e6,
-      massKg: 0.92 * EARTH_MASS_KG,
+      massKg: 0.92 * earthMassKg,
       spinPeriodS: 14400,
       momentOfInertiaFactor: 0.34,
       companionMassKg: 0,
@@ -1832,10 +1828,10 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'contact-binary',
       meanRadiusM: 3.6e6,
-      massKg: 0.18 * EARTH_MASS_KG,
+      massKg: 0.18 * earthMassKg,
       spinPeriodS: CONTACT_BINARY_DAY_S,
       momentOfInertiaFactor: 0.36,
-      companionMassKg: 0.12 * EARTH_MASS_KG,
+      companionMassKg: 0.12 * earthMassKg,
       companionDistanceM: 6.1e6,
       secondLobeRadiusM: 3.1e6,
       lobeSeparationM: 6.1e6,
@@ -1844,7 +1840,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     stars: [{ ...BASE_STAR, azimuthDeg: 32, elevationDeg: 24, temperatureK: 5500, fluxWm2: 1180 }],
     companion: {
       name: 'Twin lobe',
-      massKg: 0.12 * EARTH_MASS_KG,
+      massKg: 0.12 * earthMassKg,
       radiusM: 3.1e6,
       distanceM: 6.1e6,
       azimuthDeg: 82,
@@ -1943,10 +1939,10 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'tidal-egg',
       meanRadiusM: 5.9e6,
-      massKg: 0.82 * EARTH_MASS_KG,
+      massKg: 0.82 * earthMassKg,
       spinPeriodS: DOUBLE_PLANET_DAY_S,
       momentOfInertiaFactor: 0.33,
-      companionMassKg: 0.65 * EARTH_MASS_KG,
+      companionMassKg: 0.65 * earthMassKg,
       companionDistanceM: 2.8e7,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -1955,7 +1951,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     stars: [{ ...BASE_STAR, azimuthDeg: 28, elevationDeg: 28, temperatureK: 5700, fluxWm2: 1280 }],
     companion: {
       name: 'Sister world',
-      massKg: 0.65 * EARTH_MASS_KG,
+      massKg: 0.65 * earthMassKg,
       radiusM: 5.4e6,
       distanceM: 2.8e7,
       azimuthDeg: 92,
@@ -2054,10 +2050,10 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 2.6e6,
-      massKg: 0.08 * EARTH_MASS_KG,
+      massKg: 0.08 * earthMassKg,
       spinPeriodS: SUBMOON_HOST_DAY_S,
       momentOfInertiaFactor: 0.35,
-      companionMassKg: 0.35 * JUPITER_MASS_KG,
+      companionMassKg: 0.35 * jupiterMassKg,
       companionDistanceM: 1.6e9,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -2066,7 +2062,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     stars: [{ ...BASE_STAR, azimuthDeg: 34, elevationDeg: 24, temperatureK: 5600, fluxWm2: 880, semiMajorAxisM: 1.2 * astronomicalUnitM }],
     companion: {
       name: 'Ringed giant',
-      massKg: 0.35 * JUPITER_MASS_KG,
+      massKg: 0.35 * jupiterMassKg,
       radiusM: 6.2e7,
       distanceM: 1.6e9,
       azimuthDeg: 90,
@@ -2166,10 +2162,10 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 6.1e6,
-      massKg: 0.9 * EARTH_MASS_KG,
+      massKg: 0.9 * earthMassKg,
       spinPeriodS: 82000,
       momentOfInertiaFactor: 0.33,
-      companionMassKg: 0.85 * EARTH_MASS_KG,
+      companionMassKg: 0.85 * earthMassKg,
       companionDistanceM: astronomicalUnitM,
       secondLobeRadiusM: 0,
       lobeSeparationM: 0,
@@ -2178,7 +2174,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     stars: [{ ...BASE_STAR, azimuthDeg: 24, elevationDeg: 22, temperatureK: 5800, fluxWm2: 1320 }],
     companion: {
       name: 'Trojan sister',
-      massKg: 0.85 * EARTH_MASS_KG,
+      massKg: 0.85 * earthMassKg,
       radiusM: 6.0e6,
       distanceM: 6.0e7,
       azimuthDeg: 84,
@@ -2277,7 +2273,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 6.3e6,
-      massKg: 0.96 * EARTH_MASS_KG,
+      massKg: 0.96 * earthMassKg,
       spinPeriodS: 74000,
       momentOfInertiaFactor: 0.33,
       companionMassKg: 0,
@@ -2374,7 +2370,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 6.0e6,
-      massKg: 0.88 * EARTH_MASS_KG,
+      massKg: 0.88 * earthMassKg,
       spinPeriodS: 92000,
       momentOfInertiaFactor: 0.33,
       companionMassKg: 0,
@@ -2470,7 +2466,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'tidal-egg',
       meanRadiusM: 5.7e6,
-      massKg: 0.72 * EARTH_MASS_KG,
+      massKg: 0.72 * earthMassKg,
       spinPeriodS: DEAD_STAR_DAY_S,
       momentOfInertiaFactor: 0.34,
       companionMassKg: 0.62 * solarMassKg,
@@ -2566,7 +2562,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'tidal-egg',
       meanRadiusM: 1.9e6,
-      massKg: 0.032 * EARTH_MASS_KG,
+      massKg: 0.032 * earthMassKg,
       spinPeriodS: CRUMBLING_DAY_S,
       momentOfInertiaFactor: 0.36,
       companionMassKg: 0.78 * solarMassKg,
@@ -2663,7 +2659,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 6.4e6,
-      massKg: 1.03 * EARTH_MASS_KG,
+      massKg: 1.03 * earthMassKg,
       spinPeriodS: 84000,
       momentOfInertiaFactor: 0.33,
       companionMassKg: 0,
@@ -2759,7 +2755,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 7.0e6,
-      massKg: 1.42 * EARTH_MASS_KG,
+      massKg: 1.42 * earthMassKg,
       spinPeriodS: 9.8e5,
       momentOfInertiaFactor: 0.32,
       companionMassKg: 0.25 * solarMassKg,
@@ -2855,7 +2851,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 6.05e6,
-      massKg: 0.82 * EARTH_MASS_KG,
+      massKg: 0.82 * earthMassKg,
       spinPeriodS: 2.1e7,
       momentOfInertiaFactor: 0.335,
       companionMassKg: 0,
@@ -2951,7 +2947,7 @@ export const STRANGE_WORLDS: readonly StrangeWorldRecord[] = [
     shape: {
       kind: 'sphere',
       meanRadiusM: 4.6e6,
-      massKg: 0.34 * EARTH_MASS_KG,
+      massKg: 0.34 * earthMassKg,
       spinPeriodS: 1.1e5,
       momentOfInertiaFactor: 0.35,
       companionMassKg: 0,
