@@ -28,7 +28,7 @@ it('keeps a visit in a different galaxy and sends its system to the same worker 
   const address = Array.from({ length: initial.near.rows.count }, (_, i) => keyOf(addressRow(initial.near.rows, i)))
     .find(key => key !== initial.opened.address)!;
   const { opened } = valueOf(await openAddress({ ...destination, at: address }));
-  const session = new BareSession(canvas, destination, {}, () => {}, recovery(undefined));
+  const session = new BareSession(canvas, destination, () => {}, recovery(undefined));
   await session.gpu.connect();
   const original = worker.latest()!;
   worker.deliver({ opened: initial.opened });
@@ -59,7 +59,7 @@ it('keeps a visit in a different galaxy and sends its system to the same worker 
   expect(worker.sent).toHaveLength(2);
 
   expect(worker.sent.at(-1)).toMatchObject({
-    address, time, font: {}, viewChanged: true, frames: { scene: frames.scene, known: frames.known }, systemRecords: new Map([[travel.stars.frame!.id, system]]),
+    address, time, afresh: true, viewChanged: true, frames: { scene: frames.scene, known: frames.known }, systemRecords: new Map([[travel.stars.frame!.id, system]]),
   });
   session.gpu.close();
   expect(original.terminate).toHaveBeenCalledOnce();

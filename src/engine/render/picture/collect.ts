@@ -19,7 +19,7 @@ import { bandRadiance } from '../light/planck-table';
 import type { BodySpace } from '../volume/scene/bodies';
 import type { LuminousSpace } from '../volume/scene/radiance';
 import { channelsOf, inWatts, type Channels } from './bands';
-import { LightScene, type PackedFramePointBatch } from './contract';
+import { LightScene, type CustomVolumeGiver, type LateBody, type PackedFramePointBatch } from './contract';
 import { GALAXY_HOOK } from '../volume/galaxies/part';
 import { GalaxyColours, type Observed } from '../volume/galaxies/part-colour';
 import { galaxyScene, type MarchFrom } from './galaxy';
@@ -209,6 +209,9 @@ export class Collector {
     return this.starCache;
   }
 
+  late: readonly LateBody[] = [];
+  private stood: ReadonlyMap<string, { readonly giver: CustomVolumeGiver; readonly frameId: string }> = new Map();
+
   matterSignature(frame: FlatFrame, hosts: Hosts<FlatFrame>): string {
     const { scene } = frame;
     for (const [key, revision] of this.bodyBlocks) {
@@ -228,14 +231,17 @@ export class Collector {
     for (let i = 0; i < spaces.length; i++) {
       const s = spaces[i]!;
       if (s.light) {
-        sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.key}:${s.light.nebulae ? this.sheets?.revision : ''}`;
+        sig += `|L:${s.light.address}:${s.light.watts[1]}:${s.light.regions.key}:${s.light.own ?? 1}:${s.light.shown ?? 1}:${s.light.nebulae ? this.sheets?.revision : ''}`;
         for (const part of s.light.parts) sig += `:${part.matter}:${part.treeRoom}:${part.lum}:${part.near?.revision ?? 0}:${part.knots ? 1 : 0}`;
       }
       if (s.emitters?.length) {
         sig += `|E:${i}:${s.emitters.length}`;
+        // source: OURS, steps of a fiftieth, so that a world that turns its phase does not have the light laid anew in every picture
+        for (const { light, watts } of s.emitters) if (light) sig += ':' + Math.round(50 * Math.log(Math.max(watts[1], 1e-30)));
       }
     }
     if (scene.webLight) sig += `|W:${scene.webLight.revision}`;
+    if (this.late.length) sig += `|N:${this.late.reduce((sum, { waitsFor }) => sum + waitsFor.filter(key => scene.volumes.get(key)).length, 0)}`;
     if (hosts.hasLightGivers) {
       sig += `|H:${frame.reading?.selectionId ?? 0}`;
     }
@@ -311,8 +317,15 @@ export class Collector {
     }
 
     out.webLight = scene.webLight;
+    const placeOf = (id: string) => spaces.findIndex(space => space.frame.id === id), { stood } = this;
+    out.standing = (hookId, address) => {
+      const before = stood.get(hookId + '|' + address), at = before ? placeOf(before.frameId) : -1;
+      return at < 0 ? undefined : { ...before!.giver, frame: at };
+    };
     const sent = hosts.giveLight(frame, out, channels.value);
     if (!sent.ok) return sent;
+    this.late = out.late;
+    this.stood = new Map(out.customVolumes.filter(({ hookId }) => hookId !== GALAXY_HOOK).map(giver => [giver.hookId + '|' + giver.address, { giver, frameId: spaces[giver.frame]!.frame.id }]));
     this.bodyBlocks = new Map(out.customVolumes.filter(({ hookId, bySurface }) => hookId !== GALAXY_HOOK && !bySurface).flatMap(({ blocks = [] }) => blocks.map(({ key, revision }) => [key, revision] as const)));
     return succeeded(out);
   }

@@ -1,5 +1,5 @@
 import { each } from '../../../../core/math/geometry/components';
-import { len, sub, type Vector3 } from '../../../../core/math/vec';
+import { len, scale, sub, type Vector3 } from '../../../../core/math/vec';
 import { lightSpeedMS, parsecM } from '../../../../core/physics/constants';
 import type { Vec3 } from '../../../../core/physics/frames/coordinates';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
@@ -20,12 +20,14 @@ import { shellRadius } from '../../../../universe/systems/stars/nova';
 import type { Answer } from '../../../../universe/address/faces';
 import { showsHot, showsLine } from '../corona/lines';
 import { FEED_OFFSETS, feedingRows } from '../feeding/index';
+import { APART, type FedLook, type Turn } from '../feeding/take-over';
 import { leaves } from '../flares';
 import { gasRows } from '../gas/star';
 import { giantRows } from '../giant/index';
 import { crustAsk, neutronRows } from '../neutron/index';
 import { CRUST } from '../neutron/crust';
 import { sunRows } from '../sun';
+import { unspotted } from '../sun/sunspots';
 import type { StarTableCache } from './cache';
 import {
   packCmeThreadPass,
@@ -45,6 +47,8 @@ import { sphereFromRecord, type StarPictureRecord } from './records';
 export const STAR_HEADER_VEC4S = 16;
 export const MAX_RESOLVED_STARS = 16;
 export const RESOLVED_DISC_PX = 1.5;
+// source: OURS, the maps of a fed star are asked for from sixteen times as far as they are seen
+const FEEDING_SHOWN_PX = 4, FEEDING_AHEAD_PX = FEEDING_SHOWN_PX / 16;
 
 export const STAR_FLAG_SUN = 1 << 0;
 export const STAR_FLAG_HALPHA = 1 << 1;
@@ -59,12 +63,22 @@ export const STAR_FLAG_PULSAR_WEB = 1 << 9;
 export const STAR_FLAG_STAR_LIFE = 1 << 10;
 export const STAR_FLAG_SIMPLE_CORONA = 1 << 11;
 export const STAR_FLAG_THREADS = 1 << 12;
+export const STAR_FLAG_GOES = 1 << 13;
+export const STAR_FLAG_COMES = 1 << 14;
 
 export interface StarInput {
   readonly record: StarPictureRecord;
   readonly sight: Sight;
+  readonly frame: number;
+  readonly unitM: number;
   readonly emitterId: number;
   readonly occulter?: readonly [number, number];
+  readonly laid: SunNow | undefined;
+}
+
+export function reachPxOf({ record, sight }: Pick<StarInput, 'record' | 'sight'>, focalPx: number): number {
+  const distanceM = len(sub(record.positionM, sight.eye)), reachM = record.radiusM * record.reachRadii;
+  return focalPx * (reachM / Math.max(distanceM - reachM, record.radiusM * 0.1));
 }
 
 export interface PackedStars {
@@ -75,6 +89,11 @@ export interface PackedStars {
   readonly wm2PerNmgy: Vec3;
   readonly addresses: readonly string[];
   readonly flags: number;
+  readonly comesShare: number;
+  readonly told: string;
+  readonly ways: readonly number[];
+  readonly distancesM: readonly number[];
+  readonly emitterIds: readonly number[];
   readonly headers: Float32Array<ArrayBuffer>;
   readonly tables: Float32Array<ArrayBuffer>;
   readonly threadPass?: ThreadPassData;
@@ -209,6 +228,11 @@ class TableArena {
   }
 }
 
+// source: OURS, a donor that the gas of a pair has taken in is no star of its own
+const HIDDEN = -1;
+const sidesOf = ({ stands, comes }: Turn): readonly (readonly [look: FedLook, side: number])[] =>
+  comes ? [[stands, STAR_FLAG_GOES], [comes, STAR_FLAG_COMES]] : [[stands, 0]];
+
 export function packStars(
   inputs: readonly StarInput[],
   view: Projection,
@@ -221,7 +245,7 @@ export function packStars(
     return failed({ kind: 'outside-law', law: 'star-picture', says: 'Supply positive image dimensions and focal length.' });
   }
   const bands = channels.bands;
-  const suppressedDonors = new Set<string>();
+  const turns = new Map<string, Turn>(), donors = new Map<string, number>();
   for (const input of inputs) {
     const feeding = input.record.traits.feeding;
     if (!feeding) continue;
@@ -229,11 +253,13 @@ export function packStars(
     const distM = len(starCam(sub(input.record.positionM, input.sight.eye)));
     if (!(distM > 0)) continue;
     const sepM = apart(feeding.look.feeds);
-    if ((sepM / distM) * focalPx < 4) continue;
+    const apartPx = (sepM / distM) * focalPx;
+    if (apartPx < (immediate ? FEEDING_SHOWN_PX : FEEDING_AHEAD_PX)) continue;
     const sphere = sphereFromRecord(input.record);
-    if (cache.feedingFor(sphere, immediate)) {
-      suppressedDonors.add(`${input.record.galaxyAddress}|${feeding.companion.id}`);
-    }
+    const built = cache.feedingFor(sphere, immediate), wanted = apartPx >= FEEDING_SHOWN_PX ? built?.look : APART;
+    const turn = immediate ? { stands: wanted ?? APART, share: 0 } : cache.takeOver.of(input.record.address, wanted);
+    turns.set(input.record.address, turn);
+    donors.set(`${input.record.galaxyAddress}|${feeding.companion.id}`, sidesOf(turn).filter(([look]) => !look.maps).reduce((flags, [, side]) => flags | side, turn.stands.maps && (!turn.comes || turn.comes.maps) ? HIDDEN : 0));
   }
 
   const candidates: {
@@ -243,10 +269,11 @@ export function packStars(
     readonly radiusPx: number;
     readonly reachPx: number;
     readonly starCam: (v: Vector3) => Vector3;
+    readonly side: number;
+    readonly look?: FedLook;
   }[] = [];
 
   for (const input of inputs) {
-    if (suppressedDonors.has(`${input.record.galaxyAddress}|${input.record.id}`)) continue;
     const starCam = starCameraFromSight(input.sight);
     const rel = sub(input.record.positionM, input.sight.eye);
     const posStarCam = starCam(rel);
@@ -256,13 +283,16 @@ export function packStars(
     if (-posStarCam[2] + reachM <= 0) continue;
     const ratio = Math.min(0.999999, input.record.radiusM / distM);
     const radiusPx = focalPx * (input.record.radiusM / Math.max(distM, 1)) / Math.sqrt(Math.max(1e-12, 1 - ratio * ratio));
-    const reachPx = focalPx * (reachM / Math.max(distM - reachM, input.record.radiusM * 0.1));
+    const reachPx = reachPxOf(input, focalPx);
     if (reachPx < RESOLVED_DISC_PX) continue;
-    candidates.push({ input, posStarCam, distM, radiusPx, reachPx, starCam });
+    const turn = turns.get(input.record.address), donor = donors.get(`${input.record.galaxyAddress}|${input.record.id}`) ?? 0;
+    for (const [look, side] of turn ? sidesOf(turn) : [[undefined, donor] as const]) candidates.push({ input, posStarCam, distM, radiusPx, reachPx, starCam, side, look });
   }
 
   candidates.sort((a, b) => a.distM - b.distM);
-  const chosen = candidates.slice(0, MAX_RESOLVED_STARS);
+  const chosen = candidates.filter(({ side }) => side !== HIDDEN).slice(0, MAX_RESOLVED_STARS);
+  // source: OURS, each star once that has its light in the picture, also one that the gas of a pair has taken in
+  const bodies = candidates.filter(({ input, side }, i) => candidates.findIndex(other => other.input === input) === i && (side === HIDDEN || chosen.some(one => one.input === input)));
   const headers = new Float32Array(Math.max(1, chosen.length) * STAR_HEADER_VEC4S * 4);
   const arena = new TableArena();
   const isEuv = showsHot(bands);
@@ -273,7 +303,7 @@ export function packStars(
   let everyFlag = 0;
 
   for (let slot = 0; slot < chosen.length; slot++) {
-    const { input, posStarCam, distM, radiusPx, starCam } = chosen[slot]!;
+    const { input, posStarCam, distM, radiusPx, starCam, side, look } = chosen[slot]!;
     const rec = input.record;
     const sphere: Sphere = sphereFromRecord(rec);
     const dirStarCam = unitVec(posStarCam);
@@ -289,7 +319,7 @@ export function packStars(
     const ax1 = viewDir(rec.axes.slice(3, 6));
     const ax2 = viewDir(rec.axes.slice(6, 9));
 
-    let flags = 0;
+    let flags = side;
     let sunOff = 0;
     let coronaOff = 0;
     let giantOff = 0;
@@ -305,27 +335,21 @@ export function packStars(
     let starLogShift = 0;
     let sunNowBuilt: SunNow | undefined;
 
-    if (rec.traits.feeding) {
-      const built = cache.feedingFor(sphere, immediate);
-      if (built) {
-        const { pair, star, flow } = built;
-        const sepM = apart(rec.traits.feeding.look.feeds);
-        if ((sepM / Math.max(distM, 1)) * focalPx >= 4) {
-          const glow = cache.glowScaled(bands);
-          const eyeKm = [posStarCam[0] / 1e3, posStarCam[1] / 1e3, posStarCam[2] / 1e3];
-          const rows = feedingRows(pair, rec.traits.feeding.look, [slot, slot + 100], viewDir, eyeKm, bands, rec.moment, 2, glow.logShift);
-          const feedBuf = new Float32Array(FEED_OFFSETS.all * LAYER_TEXELS * 4);
-          feedBuf.set(rows, 0);
-          feedBuf.set(glow.rows, FEED_OFFSETS.light * LAYER_TEXELS * 4);
-          feedBuf.set(layers(pair.near, 3), FEED_OFFSETS.near * LAYER_TEXELS * 4);
-          feedBuf.set(layers(star.warm, 4), FEED_OFFSETS.warm * LAYER_TEXELS * 4);
-          feedBuf.set(layers(star.skin, 49), FEED_OFFSETS.skin * LAYER_TEXELS * 4);
-          feedBuf.set(layers(flow.flow, FEED_OFFSETS.all - FEED_OFFSETS.flow), FEED_OFFSETS.flow * LAYER_TEXELS * 4);
-          feedingOff = arena.append(feedBuf);
-          starLogShift = glow.logShift;
-          flags |= STAR_FLAG_FEEDING;
-        }
-      }
+    if (rec.traits.feeding && look?.maps) {
+      const { star, flow } = look.maps, pair = cache.pairFor(sphere)!;
+      const glow = cache.glowScaled(bands);
+      const eyeKm = [posStarCam[0] / 1e3, posStarCam[1] / 1e3, posStarCam[2] / 1e3];
+      const rows = feedingRows(pair, rec.traits.feeding.look, [slot, slot + 100], viewDir, eyeKm, bands, rec.moment, 2, glow.logShift);
+      const feedBuf = new Float32Array(FEED_OFFSETS.all * LAYER_TEXELS * 4);
+      feedBuf.set(rows, 0);
+      feedBuf.set(glow.rows, FEED_OFFSETS.light * LAYER_TEXELS * 4);
+      feedBuf.set(layers(pair.near, 3), FEED_OFFSETS.near * LAYER_TEXELS * 4);
+      feedBuf.set(layers(star.warm, 4), FEED_OFFSETS.warm * LAYER_TEXELS * 4);
+      feedBuf.set(layers(star.skin, 49), FEED_OFFSETS.skin * LAYER_TEXELS * 4);
+      feedBuf.set(layers(flow.flow, FEED_OFFSETS.all - FEED_OFFSETS.flow), FEED_OFFSETS.flow * LAYER_TEXELS * 4);
+      feedingOff = arena.append(feedBuf);
+      starLogShift = glow.logShift;
+      flags |= STAR_FLAG_FEEDING;
     }
 
     if (rec.traits.compact && !(flags & STAR_FLAG_FEEDING)) {
@@ -365,11 +389,13 @@ export function packStars(
     }
 
     if (rec.traits.photosphere && !(flags & (STAR_FLAG_FEEDING | STAR_FLAG_NEUTRON | STAR_FLAG_GAS | STAR_FLAG_GIANT))) {
-      const now = cache.sunNowFor(sphere, rec.moment);
+      const meanSphere = { ...sphere, radiusM: rec.meanRadiusM, temperatureK: rec.meanTemperatureK };
+      const beat = rec.temperatureK / rec.meanTemperatureK, laid = input.laid ?? unspotted(meanSphere);
+      const now = beat === 1 ? laid : { ...laid, t0: laid.t0 * beat };
       sunNowBuilt = now;
-      const table = cache.sunTableFor(sphere, bands, immediate);
+      const table = cache.sunTableFor(meanSphere, rec.temperatureK, bands, immediate);
       let combedHAlpha = false;
-      if (isHAlpha && !threadPass && radiusPx >= 8) {
+      if (input.laid && isHAlpha && !threadPass && radiusPx >= 8) {
         const eyeRadii: Vector3 = [posStarCam[0] / rec.radiusM, posStarCam[1] / rec.radiusM, posStarCam[2] / rec.radiusM];
         const builtPass = packHAlphaThreadPass(
           sphere,
@@ -380,7 +406,7 @@ export function packStars(
           width,
           height,
           focalPx,
-          (key, build) => cache.hAlphaCurvesFor(key, build, immediate),
+          (key, ask) => cache.hAlphaCurvesFor(key, ask, immediate),
         );
         if (builtPass) {
           threadPass = builtPass;
@@ -397,7 +423,7 @@ export function packStars(
         const coRows = packEuvCoronaRows(sphere, now, rec.moment, slot, viewDir, bands);
         coronaOff = arena.append(coRows);
         flags |= STAR_FLAG_CORONA_EUV;
-        if (!threadPass && radiusPx >= 4) {
+        if (input.laid && !threadPass && radiusPx >= 4) {
           const eyeRadii: Vector3 = [posStarCam[0] / rec.radiusM, posStarCam[1] / rec.radiusM, posStarCam[2] / rec.radiusM];
           const builtPass = packEuvThreadPass(
             sphere,
@@ -417,7 +443,7 @@ export function packStars(
           }
         }
       } else if (!isHAlpha && (input.occulter || rec.traits.photosphere.look.mask || rec.traits.photosphere.look.thrown || radiusPx >= 12)) {
-        const lines = cache.whiteCoronaLines(now, immediate);
+        const lines = input.laid && cache.whiteCoronaLines(rec.address, now, immediate);
         if (lines) {
           const eruptions = starEruptions(sphere, now, rec.moment);
           const coRows = packWhiteCoronaRows(
@@ -435,7 +461,8 @@ export function packStars(
           flags |= STAR_FLAG_CORONA_WHITE;
           if (!threadPass && eruptions.length > 0) {
             const eyeRadii: Vector3 = [posStarCam[0] / rec.radiusM, posStarCam[1] / rec.radiusM, posStarCam[2] / rec.radiusM];
-            const builtPass = packCmeThreadPass(sphere, eruptions, eyeRadii, viewDir, width, height, focalPx);
+            const builtPass = packCmeThreadPass(sphere, eruptions, eyeRadii, viewDir, width, height, focalPx,
+              ask => cache.ropeFor(rec.address, ask, immediate));
             if (builtPass) {
               threadPass = builtPass;
               flags |= STAR_FLAG_THREADS;
@@ -561,7 +588,7 @@ export function packStars(
     headers.set([dirStarCam[0], dirStarCam[1], dirStarCam[2], distM], base + 0);
     headers.set([rec.radiusM, rec.reachRadii, limb, u32Bits(input.emitterId)], base + 4);
     headers.set([centerGlowNmgy[0], centerGlowNmgy[1], centerGlowNmgy[2], u32Bits(flags)], base + 8);
-    headers.set([ax0[0], ax0[1], ax0[2], slot], base + 12);
+    headers.set([ax0[0], ax0[1], ax0[2], (rec.seed >>> 0) % 65536], base + 12);
     headers.set([ax1[0], ax1[1], ax1[2], radiusPx], base + 16);
     headers.set([ax2[0], ax2[1], ax2[2], atX], base + 20);
     headers.set([atY, ahead ? 1 : 0, u32Bits(sunOff), u32Bits(coronaOff)], base + 24);
@@ -584,6 +611,11 @@ export function packStars(
     wm2PerNmgy: channels.wm2PerNmgy,
     addresses: chosen.map(item => item.input.record.address),
     flags: everyFlag,
+    comesShare: immediate ? 0 : cache.takeOver.share,
+    told: immediate ? '' : cache.takeOver.told,
+    ways: bodies.flatMap(({ input: { record: { axes } }, posStarCam, starCam }) => [unitVec(posStarCam), ...[0, 3, 6].map(at => starCam([axes[at]!, axes[at + 1]!, axes[at + 2]!]))].flat()),
+    distancesM: bodies.map(({ distM }) => distM),
+    emitterIds: bodies.map(({ input }) => input.emitterId),
     headers,
     tables: arena.finish(),
     ...(threadPass && { threadPass }),
@@ -593,7 +625,7 @@ export function packStars(
 
 export interface StarRays { readonly round: number; readonly rounds: number; readonly firstRow: number; readonly firstColumn: number }
 export function starComposeUniformWords(packed: PackedStars, { round, rounds, firstRow, firstColumn }: StarRays = { round: 0, rounds: 1, firstRow: 0, firstColumn: 0 }): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(12);
+  const words = new Uint32Array(16);
   const floats = new Float32Array(words.buffer);
   words[0] = packed.width;
   words[1] = packed.height;
@@ -604,6 +636,7 @@ export function starComposeUniformWords(packed: PackedStars, { round, rounds, fi
   floats[6] = packed.wm2PerNmgy[1];
   floats[7] = packed.wm2PerNmgy[2];
   words.set([firstRow, round, rounds, firstColumn], 8);
+  floats[12] = packed.comesShare;
   return words;
 }
 
@@ -632,15 +665,7 @@ export function addStarLampsAndFallback(
     const ratio = Math.min(0.999999, rec.radiusM / distM);
     const radiusPx = focalPx * (rec.radiusM / distM) / Math.sqrt(Math.max(1e-12, 1 - ratio * ratio));
     if (radiusPx < RESOLVED_DISC_PX) continue;
-    if (centreM[2] + rec.radiusM <= 0) continue;
-    scene.add({
-      kind: 'surface',
-      address: rec.address,
-      emitterId: input.emitterId,
-      shape: { type: 'sphere', centreM, radiusM: rec.radiusM },
-      emittedWm2Sr: meanWm2Sr,
-      reflectedWm2Sr: [0, 0, 0],
-      transmission: [0, 0, 0],
-    });
+    // source: OURS, the even disc stands in the frame of its system, so that a table made for another view has it where it belongs
+    scene.add({ kind: 'frame-point', address: rec.address, emitterId: input.emitterId, frame: input.frame, position: scale(rec.positionM, 1 / input.unitM), unitM: input.unitM, radiusM: rec.radiusM, powerW });
   }
 }

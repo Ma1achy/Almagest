@@ -56,7 +56,7 @@ export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): Disc
       const aa = 2.0 * Math.PI * randF32(seed, STREAM_PHOTO_VARIATION, 700 + c, 1);
       const zz = (randF32(seed, STREAM_PHOTO_VARIATION, 700 + c, 2) - 0.5) * 0.35;
       const rad = 0.22 + 0.38 * randF32(seed, STREAM_PHOTO_VARIATION, 700 + c, 3);
-      irrCenters.push([rr * Math.cos(aa), rr * Math.sin(aa), zz, rad]);
+      irrCenters.push([rr * Math.cos(aa), ctx.hand * rr * Math.sin(aa), zz, rad]);
     }
   }
 
@@ -81,7 +81,7 @@ export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): Disc
   // (Rix & Zaritsky 1995). Normalize each light pool after weighting.
   const m1 = wave * (1 - .55 * multi) * smoothstep01(0, .55, p.vary ?? .42)
     * (.19 + .11 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 1));
-  const direction = ctx.arms[0]!.beat;
+  const { hand } = ctx, direction = hand * ctx.arms[0]!.beat;
   const residuals: number[] = [];
   const transient = mixing * smoothstep01(0, .38, p.vary ?? .42) * (1 - .6 * multi);
   for (let i = 0; i < nDisc; i++) {
@@ -95,7 +95,7 @@ export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): Disc
     const t = Math.max(1e-10, -Math.log(1 - .998 * u));
     let radius = sampleExponentialRadius(u);
     let r = radius * SCENE_RD * (isThick ? 1.16 : .92);
-    let phi = 2 * Math.PI * ((rotation + .4 * lane + sample * .5698402909980532) % 1);
+    let phi = hand * 2 * Math.PI * ((rotation + .4 * lane + sample * .5698402909980532) % 1);
 
     const segment = !isPureIrregular && i % 5 === 1 && wave > 0;
     let knot = 0;
@@ -107,8 +107,8 @@ export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): Disc
         const arc = ctx.flocWavelets[Math.floor(i / 10) % ctx.flocWavelets.length]!;
         const along = (u - .5) * 3 * arc.dPhiHalf;
         segmentPitch = arc.tanPitchLocal;
-        phi = arc.phi0 + along;
-        r = arc.r0 * Math.exp(ctx.winding * along * segmentPitch + .055 * scatter);
+        phi = arc.phi0 + hand * along;
+        r = arc.r0 * Math.exp(ctx.winding * hand * along * segmentPitch + .055 * scatter);
         segmentWeight = (.15 + 1.6 * ctx.wFlocc) * arc.amp * r * Math.exp(1.65 - r / SCENE_RD);
       } else {
         r = start + .38 * radius + barVal * (.46 * t - .38 * radius);
@@ -120,12 +120,12 @@ export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): Disc
         const phase = (1 - blend) * ctx.arms[k]!.beat + blend * ctx.arms[other]!.beat;
         const compression = Math.sin(9*r + phase) + .75 * Math.sin(17*r - 2*phase);
         const azimuth = angle + blend * (next - angle);
-        const beat = (1 - .6 * multi) * Math.sin(azimuth - direction - ctx.winding * 1.65 * (r - start));
+        const beat = hand * (1 - .6 * multi) * Math.sin(azimuth - direction - ctx.winding * 1.65 * (r - start));
         const envelope = smoothstep01(start, start + .5, r);
         width = 1 - .22 * compression + .16 * beat * envelope;
         crest = smoothstep01(.15, 1.6, compression);
         phi = azimuth + ctx.winding * envelope * ((.28 - .15 * shock) * beat * mScale + .065 * compression)
-          + scatter * width * (.055 + .29 * p.armWidth);
+          + hand * scatter * width * (.055 + .29 * p.armWidth);
         segmentPitch *= (1 - blend) * ctx.arms[k]!.pitchMult + blend * ctx.arms[other]!.pitchMult;
         const launch = barVal * (1 - smoothstep01(start, start + .38, r));
         const distance = r - start;
@@ -133,24 +133,24 @@ export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): Disc
           + .68 * Math.sin(121 * distance - phase);
         knot = shock * focus * smoothstep01(.01, .07, distance)
           * smoothstep01(.18, 1.15, packets);
-        phi -= .82 * knot * scatter * width * (.055 + .29 * p.armWidth);
+        phi -= hand * .82 * knot * scatter * width * (.055 + .29 * p.armWidth);
         crest += (1 - crest) * knot;
         segmentPitch *= 1 - .5 * launch;
         const outerStream = trapping * envelope;
         const packet = Math.sin(14 * distance + 2 * phase + .85 * Math.sin(9 * r - phase));
         const loss = transient * envelope * smoothstep01(-.25, .82, packet);
-        phi += bend * Math.cos(azimuth - ctx.barAngleRad) * (1 - envelope);
-        phi += transient * (.21 * packet * envelope
+        phi += hand * bend * Math.cos(azimuth - ctx.barAngleRad) * (1 - envelope);
+        phi += hand * transient * (.21 * packet * envelope
           + .28 * launch * Math.sin(phase) * smoothstep01(0, .11, distance));
         const weak = .5 - .5 * Math.cos(azimuth - direction - ctx.winding * 3 * distance);
         const gap = smoothstep01(-.25, .8, Math.sin(19 * distance + phase)
           + .45 * Math.sin(33 * distance - phase));
         const occupancy = smoothstep01(-.8, .75, packets);
         const drift = trapping * Math.min(1, lop * 3) * smoothstep01(.05, .4, distance);
-        phi += drift * (.21 * Math.sin(17 * distance + phase) + .13 * scatter);
+        phi += hand * drift * (.21 * Math.sin(17 * distance + phase) + .13 * scatter);
         const disperse = outerStream * gap * (1 - knot);
         width *= 1 + 1.4 * disperse + .7 * loss;
-        phi += .16 * disperse * scatter;
+        phi += hand * .16 * disperse * scatter;
         phi += ctx.winding * outerStream * .065 * Math.sin(31 * distance + phase);
         segmentWeight = .30 * (1 - .76 * loss) * (1 - .83 * disperse) * (1 - ctx.wFlocc) * (1.28 + .68 * compression * (1 - launch) + launch * mix(1.45, .62 + .54 * Math.cos(phase)))
           * (1 - .81 * beat * envelope)
@@ -161,7 +161,7 @@ export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): Disc
     }
 
     if (lop > 0) {
-      r *= 1.0 + lop * 0.42 * Math.tanh(r) * Math.cos(phi - 0.6);
+      r *= 1.0 + lop * 0.42 * Math.tanh(r) * Math.cos(phi - hand * 0.6);
     }
 
     const gZ = boxMullerF32(
@@ -180,7 +180,7 @@ export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): Disc
       const gx = boxMullerF32(u1, randF32(seed, STREAM_PHOTO_STELLAR, id, 6));
       const gy = boxMullerF32(u2, randF32(seed, STREAM_PHOTO_STELLAR, id, 7));
       x = cc[0] + gx * cc[3];
-      y = cc[1] + gy * cc[3];
+      y = cc[1] + hand * gy * cc[3];
       z = cc[2] + gZ * cc[3] * 0.52;
       r = Math.hypot(x, y);
       phi = Math.atan2(y, x);
@@ -251,7 +251,7 @@ export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): Disc
       const pot = evalSpiralPotentialResponse(ctx, r, phi, residuals);
       const response = shock * wave * smoothstep01(start - .15, start + .35, r);
       normW *= 1 + response * (2.1 * pot - .72);
-      const packet = .72 + .28 * Math.sin(12*r + 3*phi + seed);
+      const packet = .72 + .28 * Math.sin(12*r + 3*hand*phi + seed);
       const young = 1 - smoothstep01(8.35, 9.45, logAge);
       const ridge = sp.ridge * packet + 1.25 * sp.spurRidge;
       normW *= barGap * (1 + aStr * (.12 * pot +
@@ -270,12 +270,12 @@ export function discStars(plan: ReturnType<typeof stellarPlan>, barML = 0): Disc
     }
     if (!isPureIrregular && m1 > 0) {
       const phase = phi - direction;
-      const response = Math.sin(phase) + .36 * Math.sin(3 * phase - ctx.winding * 7 * r);
+      const response = hand * (Math.sin(phase) + .36 * Math.sin(3 * phase - ctx.winding * 7 * r));
       normW *= 1 - m1 * smoothstep01(.65, 2.25, r / SCENE_RD) * response;
     }
     if (lop > 0 && !isPureIrregular) {
       const tide = Math.min(1, lop) * smoothstep01(1.3, 2.9, r / SCENE_RD);
-      normW *= 1 + tide * (segment ? .98 : .68) * Math.cos(phi - .6);
+      normW *= 1 + tide * (segment ? .98 : .68) * Math.cos(phi - hand * .6);
     }
     let ml: number;
     if (isYoung(i)) {

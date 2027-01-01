@@ -27,9 +27,9 @@ export function waterLightAt(light: Pick<LightOf, 'incident'>, spot: Spot, water
   if (!water.surfacePresent || !liquidRecord) return succeeded(null);
   const incident = light.incident({ ...spot, heightM: water.surfaceLevelM }, bands);
   if (!incident.ok) return incident;
-  const direction = unit(spot.direction);
-  const [east, north] = eastNorthAt(direction);
-  const normal = unit(add(add(direction, east, -water.wave.slopeEast), north, -water.wave.slopeNorth));
+  const up = water.levelUp ?? unit(spot.direction);
+  const [east, north] = eastNorthAt(up);
+  const normal = unit(add(add(up, east, -water.wave.slopeEast), north, -water.wave.slopeNorth));
   const incidentDirectNmgy: Vector3 = [0, 0, 0], throughDirectNmgy: Vector3 = [0, 0, 0];
   const beam = incident.value;
   const beamNmgy: Vector3 = [0, 0, 0];

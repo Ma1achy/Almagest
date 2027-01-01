@@ -147,6 +147,6 @@ export const hangingRock = worldKind({
   row: { fixed: { low: 'vec3f', high: 'vec3f', sent: 'vec3f' } },
   fixed: (c: Column) => ({ low: c.from, high: c.to, sent: c.sent }),
   solid: { estimateMs: 300, keep: 'hanging-2', faces: (c: Column) => facesOf(mesh(c, FINE[2]), WORDS) },
-  jobs: Object.fromEntries(FINE.map((n, i) => [`cut${i}`, { estimateMs: MS[i]!, ...i && { keep: 'hanging-2' }, run: (c: Column) => mesh(c, n),
+  jobs: Object.fromEntries(FINE.map((n, i) => [`cut${i}`, { estimateMs: MS[i]!, keep: 'hanging-2', run: (c: Column) => mesh(c, n),
     steps: (c: Column) => meshSteps(c, n), sliceMs: () => SLICE_MS }])),
 });

@@ -50,7 +50,8 @@ export function matchesOld(name: string, old: Seen, { shadeMoved = false, evenly
       if (herb === evenly) continue;
       const s = sprouts.get(`${herb}${thin! - 1}`)!.find(s => Math.hypot(s.x + ex - x!, s.y + ey - y!) < SAME_M);
       if (!s) { lost++; continue; }
-      [s.z - z!, s.turn - turn!, s.form - form!, shadeMoved ? 0 : s.size - size!].forEach(d => expect(Math.abs(d)).toBeLessThan(SMALL));
+      // source: sites/wood/floor.ts Sprout.wide, the old picture made a plant that stands for several as large all round as it covers; now it is as high as one and wider, over the same ground
+      [s.z - z!, s.turn - turn!, s.form - form!, shadeMoved ? 0 : s.size * Math.sqrt(s.wide ?? 1) - size!].forEach(d => expect(Math.abs(d)).toBeLessThan(SMALL));
     }
     expect(lost).toBeLessThanOrEqual(shadeMoved ? 3 : 0);
   }, 90_000);

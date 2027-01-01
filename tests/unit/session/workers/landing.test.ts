@@ -37,7 +37,7 @@ it('keeps the landing note while the ground makers load and replays it before th
   worker.postMessage({ landing: { star, land, frame: asked.address, radiusM: 6000000, asked } });
   expect(starNote(ask)).toStrictEqual(star);
   await vi.dynamicImportSettled();
-  expect(jobs.map(job => job.name)).toContain('form');
+  expect(jobs.map(job => job.name)).toContain('charter');
   for (const job of jobs) expect(job.note).toStrictEqual(star);
 });
 

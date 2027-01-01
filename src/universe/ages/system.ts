@@ -7,6 +7,7 @@ import * as det from '../../core/math/det';
 import { elapsedGyr } from '../time/now';
 import { balance, life } from '../systems/bodies';
 import { acos } from '../systems/chance';
+import { datedFrom } from '../systems/dated';
 import { makeSystem } from '../systems/make';
 import { eccentricAnomaly, meanTurnFromEccentric } from '../../core/physics/orbits/ellipse';
 import { surfaceAt } from '../systems/air/planet';
@@ -226,7 +227,7 @@ export class SystemLife {
     const system = moment === 0n ? s : formation?.system ?? this.moved(moment, ageGyr, tracks, gone), suns = stars(system).reduce((sum, b) => sum + luminosity(b), 0) / SUN_WATTS;
     // source: BARE warmth between which water stays liquid, systems/planet.ts.
     const edge = (kelvin: number) => det.whole(278.3 / kelvin, 2) * Math.sqrt(suns);
-    return succeeded({ ageGyr, moment, system, tracks, water: { innerAu: edge(330), outerAu: edge(235) }, gone, ...early });
+    return succeeded({ ageGyr, moment, system: datedFrom(s, system), tracks, water: { innerAu: edge(330), outerAu: edge(235) }, gone, ...early });
   }
 
   private moved(moment: Moment, ageGyr: number, tracks: ReadonlyMap<string, StellarPoint>, gone: ReadonlyMap<string, SystemChange>): StarSystem {

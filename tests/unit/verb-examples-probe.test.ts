@@ -30,8 +30,8 @@ it.each([8, 5000])('reports landforms or their named coverage gap at %i m', asyn
 it('finds the ground with the laser at the woodland fixture', async () => {
   const faces = await session.faces();
   const ground = valueOf(await atPlace(faces.take(groundPlug), 'ground', { address, moment: 0n }));
-  const { heightM } = valueOf(ground.at({ direction, cellM: 1 }));
-  const origin = scale(direction, ground.radiusM + heightM + 10);
+  const { reliefM, figureRiseM } = valueOf(ground.at({ direction, cellM: 1 }));
+  const origin = scale(direction, ground.radiusM + figureRiseM + reliefM + 10);
   const reply = await ask(['sense', 'laser', address, ...origin.map(String), ...scale(direction, -1).map(String), '100', '1', '10']);
   expect(reply.value).toMatchObject({ what: 'ground', unit: 'm', value: expect.any(Number) });
 }, 120_000);

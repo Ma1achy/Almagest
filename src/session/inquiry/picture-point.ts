@@ -1,6 +1,6 @@
 import { cameraFocalPx } from '../../engine/render/camera/flight/state';
 import type { BareRequest } from '../../engine/render/frame/choice';
-import { SCREEN, type FlatScene } from '../../engine/render/debug-picture/scene';
+import { SCREEN, spaceAt, type FlatScene } from '../../engine/render/debug-picture/scene';
 import { FlatView, NEAR_M } from '../../engine/render/debug-picture/view';
 import { EMERGE_SHAPE_BIT, GROW_SHAPE_BIT } from '../../engine/run/level/growth';
 
@@ -10,7 +10,7 @@ export const pixelOf = ({ x, y }: Point) => [Math.round(x), Math.round(y)] as co
 
 function projector(rows: Float32Array, width: number, height: number, focalPx: number) {
   return (floats: Float32Array, words: Uint32Array, at: number, emerging: boolean): Point | undefined => {
-    const space = words[at + 7]!;
+    const space = spaceAt(words[at + 7]!);
     if (space === SCREEN) return;
     const s = space * 24;
     const d = [0, 1, 2].map(k => floats[at + k]! - rows[s + k]! + (emerging ? 0 : floats[at + 4 + k]! - rows[s + 4 + k]!));

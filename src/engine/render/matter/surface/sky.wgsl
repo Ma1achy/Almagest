@@ -7,7 +7,9 @@ fn chordColumns(body: Atmosphere, midM: vec3f, stepM: vec3f) -> f32 {
 }
 
 // source: ray chords through an exponential spherical atmosphere, 16 transport samples to a remaining column below float32 epsilon
-fn skyColour(body: Atmosphere, eyeM: vec3f, ray: vec3f) -> vec4f {
+fn skyColour(body: Atmosphere, seenFromM: vec3f, seenAlong: vec3f) -> vec4f {
+  let eyeM = body.toBall * seenFromM;
+  let ray = normalize(body.toBall * seenAlong);
   let edgeM = body.radiusM + 16.0 * body.scaleM;
   let along = dot(eyeM, ray);
   let side = length(cross(eyeM, ray));
@@ -28,9 +30,9 @@ fn skyColour(body: Atmosphere, eyeM: vec3f, ray: vec3f) -> vec4f {
     let columns = chordColumns(body, pointM, ray * stepM);
     var layer = vec3f(1.0);
     for (var j = 0u; j < body.stars; j++) {
-      let shaft = shaftAt(body, j, pointM, normalize(pointM), altitudeM, altitudeM);
+      let shaft = shaftAt(body, j, pointM / body.toBall, normalize(body.toBall * pointM), altitudeM, altitudeM);
       layer = pow(shaft.vertical, vec3f(columns));
-      light += through * airLight(shaft, ray, layer);
+      light += through * airLight(shaft, seenAlong, layer);
     }
     through *= layer;
   }

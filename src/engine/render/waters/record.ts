@@ -25,11 +25,14 @@ export function tileWaves(page: Bed, tile: WaterTile): CornerWaves[] {
   if (!tile.raisedM && !tile.corners.some(({ clearanceM }) => clearanceM > 0)) return [];
   const { face, level, i: across, j: down } = page.tile, at = (n: number) => nodeAt(level, (n + 0.5) * CELLS);
   const beside = besideFace(face, direction(face, at(across), at(down)));
-  return tile.corners.map(({ reading: { wave, liquidRecord, column } }, i) => {
+  return tile.corners.map(({ reading: { wave, liquidRecord, column, levelUp } }, i) => {
     const light = liquidRecord && bubbleLight(liquidRecord, column.optics.matter);
-    return { ...drive(wave, tile.groundM[i]!, page.radiusM, face, beside), bubbles: light ? [...light.rows, [...light.turned, wave.significantHeightM]] : [] };
+    return { ...drive(wave, tile.groundM[i]!, page.radiusM, face, beside, levelUp), bubbles: light ? [...light.rows, [...light.turned, wave.significantHeightM]] : [] };
   });
 }
+
+// source: OURS, a round world leaves the row empty, and its up is the way from its middle to the last bit
+const levelRow = (up: Vector3 | undefined) => up ? [...up, 1] : [0, 0, 0, 0];
 
 function waterCorner(tile: WaterTile, waves: CornerWaves, table: number, bubbles: number, at: number, from: number, pointM: Vector3, now: Moment): WaterVertex | undefined {
   const { reading: water, light } = tile.corners[from]!;
@@ -53,12 +56,13 @@ function waterCorner(tile: WaterTile, waves: CornerWaves, table: number, bubbles
     ...extinctionLmsPerM, water.liquidRecord.refractiveIndex,
     ...deepReflectanceLms, water.iceCoverShare,
     light.angularRadiusRad, water.ice.lightTransmissionShare, len(pointM), waves.longestM,
-    waves.slopeVariance, water.wave.seed, drawnOut(pointM, water.wave.windMS), bubbles,
+    waves.slopeVariance, water.wave.seed, drawnOut(pointM, water.wave.windMS, water.levelUp), bubbles,
     cellM, radiusM, grainShare, fallM,
     ...extinctionSpreadLms.variancePerM2, extinctionSpreadLms.leastPerM[0],
     ...extinctionSpreadLms.returnedPerM, extinctionSpreadLms.leastPerM[1],
     ...extinctionSpreadLms.returnedVariancePerM2, extinctionSpreadLms.leastPerM[2],
     water.wave.meanFoamShare, water.wave.washFoamShare, water.wave.washFreshShare, water.wave.bubblePlumeShare,
+    ...levelRow(tile.corners[at]!.reading.levelUp),
   ] };
 }
 

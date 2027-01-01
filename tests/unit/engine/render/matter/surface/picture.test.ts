@@ -20,6 +20,7 @@ import { PictureMatter } from '../../../../../../src/engine/render/matter/surfac
 import { surfaceCode } from '../../../../../../src/engine/render/matter/surface/shader';
 import { plugs } from '../../../../../../src/session/plug/cards';
 import type { Plug } from '../../../../../../src/session/plug/contract';
+import { wholePart } from '../../../../helpers/whole-part';
 import { picturesOf } from '../../../../../../src/session/plug/pictures';
 import { NONE } from '../../../../../../src/universe/common';
 import { flightFrames } from '../../../../../../src/universe/time/scene-frames';
@@ -59,7 +60,7 @@ async function open(withAnswers: boolean, ground = false) {
   });
   if (withAnswers) list.push(fixture);
   const [part] = picturesOf(list, { seed: 42, how: NONE });
-  const host = await part!.open(new Lease(device, 1, vi.fn()));
+  const host = await wholePart(await part!.open(new Lease(device, 1, vi.fn())));
   const matter = new PictureMatter(device), scene = new FlatScene(), frames = flightFrames(1), camera = defaultCamera();
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address, time: 0n }, { budget: 1, errorPx: 1 }, scene, true);
   scene.space(frames.scene);
@@ -129,11 +130,7 @@ it('uses the selected triangles, exposure, table and shared depth again on a hel
   expect(draw).toHaveBeenCalledWith(6, 1, 3, 3);
   expect(frame.surface.covered).toHaveBeenCalledWith([{ first: 3, count: 6 }]);
   const modules = (device.createShaderModule as ReturnType<typeof vi.fn>).mock.calls.map(([d]) => d as { label?: string; code: string });
-  const near = modules.find(m => m.label?.startsWith('Surface near'));
-  expect(near?.code).toContain('fn mat_crystal');
-  expect(near?.code).toContain('fn mat_metal');
-  expect(near?.code).not.toContain('fn mat_leaf');
-  expect(near?.code).not.toContain('fn mat_sawn');
+  expect(modules.filter(m => m.label?.startsWith('Surface')).map(m => m.label)).toEqual(['Surface vertex', 'Surface far triangles']);
   const sent = write.mock.calls.find(([b]) => b.label === 'Surface triangles')![2] as Float32Array;
   expect(sent[23]).toEqual(.5);
   expect(new Uint32Array(sent.buffer)[27]).toBe(1);
@@ -143,7 +140,7 @@ it('uses the selected triangles, exposure, table and shared depth again on a hel
     expect(matter.readSurface!(held, {} as GPUBuffer, matter.forPass(held)).ok).toBe(true);
   });
   expect(pipeline.mock.calls.map(([d]) => [d.label, d.depthStencil?.depthCompare])).toEqual([
-    ['Surface near triangles:crystal,metal', 'greater-equal'], ['Surface read triangles', 'equal'],
+    ['Surface far triangles', 'greater-equal'], ['Surface read triangles', 'equal'],
   ]);
   expect(sample).toHaveBeenCalledTimes(2);
   expect(held.setBindGroup).toHaveBeenCalledTimes(3);
@@ -257,7 +254,7 @@ it('supplies uploaded corners, wakes a still frame, and replays only uncovered f
   flat.draw(automatic);
   expect(draw).toHaveBeenCalledWith(9);
   await awake;
-  await finishShaders(host, wake => { flat.onPicture = wake; }, () => {
+  await finishShaders(host, wake => { flat.onPicture = flat.onStir = wake; }, () => {
     expect(flat.prepare(automatic)).toBe(true);
     draw.mockClear();
     flat.draw(automatic);

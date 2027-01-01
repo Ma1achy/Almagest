@@ -2,7 +2,7 @@ import { add, len, scale, sub } from '../../../core/math/vec';
 import { atTime, circle, period, through, type Elements, type State } from '../../../core/physics/orbits/conic';
 import type { StarSystem } from '../../../universe/systems/record';
 import type { Moment } from '../../../universe/time/clock';
-import { outward } from '../../../session/star-systems/placement';
+import { outward } from '../../../universe/systems/orbits/outward';
 import { rootOf, systemOf } from '../../worlds/bodies';
 import type { System } from '../../worlds/system';
 

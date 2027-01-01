@@ -135,7 +135,7 @@ it('reports device storage limit failures and wires pictureBands through BareRen
   const sim = simulatedCompute();
   const lease = new Lease(sim.device, 0, vi.fn());
   const gpu = { lease, submitted: vi.fn(), onOpticsReady: vi.fn() } as unknown as GpuContext;
-  const pictures = new PictureHosts({ font: {}, worker: () => new Worker('test'), learn: vi.fn() });
+  const pictures = new PictureHosts({ worker: () => new Worker('test'), learn: vi.fn() });
   expect((await pictures.open(lease, gpu, sim.canvas)).ok).toBe(true);
   const frames = flightFrames(1);
   const state = {

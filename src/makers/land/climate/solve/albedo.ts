@@ -1,5 +1,5 @@
 import { drySoilReflectance, planetAlbedo, wetSoilReflectance } from '../../../../core/physics/light/gas/planet-albedo';
-import { iceAlbedo, mix, shareBelow, smooth, snowAlbedo } from '../math';
+import { iceAlbedo, mix, shareBelow, smooth, snowAlbedo } from '../../../../universe/systems/air/climate/math';
 import { oceanReflectance } from './ocean';
 import type { SolverState } from './state';
 

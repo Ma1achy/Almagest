@@ -78,6 +78,12 @@ export function speciesSharesAtTemperature(elements: Inventory, temperatureK: nu
   };
 }
 
+// source: isothermal sound speed c_s = sqrt(R T / mu), mean molecular weight mu = 2.34 g/mol for H2+He, over the speed of the orbit
+export function heightAt(hostKg: number, temperatureK: number, radiusM: number): { readonly soundMs: number; readonly omega: number; readonly aspect: number } {
+  const soundMs = gasSoundMS(1, pressurePerDensityM2S2(temperatureK, 0.00234)), omega = Math.sqrt(G * hostKg / det.whole(radiusM, 3));
+  return { soundMs, omega, aspect: soundMs / (omega * radiusM) };
+}
+
 export function grainProfileAt(ctx: GrainContext, radiusAu: number): GrainProfileAtRadius {
   const rAu = Math.max(radiusAu, 0.01);
   const rM = rAu * AU;
@@ -101,9 +107,7 @@ export function grainProfileAt(ctx: GrainContext, radiusAu: number): GrainProfil
   const dustBase = det.exp(-rAu / dustScaleAu) / (2 * Math.PI * (dustScaleAu * AU) * rM);
   const dustSurfaceKgM2 = ctx.dustMassKg * dustBase * innerTaper * outerTaper * gap.dustFactor * gap.trapBoost * condenseFactor;
 
-  // source: isothermal sound speed c_s = sqrt(R T / mu), mean molecular weight mu = 2.34 g/mol for H2+He
-  const soundMs = gasSoundMS(1, pressurePerDensityM2S2(temperatureK, 0.00234));
-  const omega = Math.sqrt(G * Math.max(ctx.hostKg, 0.05 * SUN_KG) / (rM * rM * rM));
+  const { soundMs, omega } = heightAt(Math.max(ctx.hostKg, 0.05 * SUN_KG), temperatureK, rM);
   const gasScaleHeightM = soundMs / omega;
   const gasScaleHeightAu = gasScaleHeightM / AU;
   const keplerMs = omega * rM;

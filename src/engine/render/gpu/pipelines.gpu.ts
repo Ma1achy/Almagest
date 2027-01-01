@@ -3,6 +3,8 @@ import { mark } from '../../../core/tape/start';
 import { lastWords, noteRefused } from './recovery/last-words';
 
 const AT_ONCE = 2;
+// source: ESTIMATE, most programs are made in far less; one that takes longer gives up its place, so that two long ones never stand in the way of those behind them
+const HOLDS_PLACE_MS = 500;
 export const shaders: { asked: number; made: number; onShaderProgress?: (label: string, made: boolean) => void } = { asked: 0, made: 0 };
 
 export type PipelineFault = { kind: 'pipeline'; label: string; cause: unknown; message: string };
@@ -26,6 +28,13 @@ class Maker {
     if (!shaders.asked) mark('first shader requested');
     shaders.asked++; shaders.onShaderProgress?.(label, false);
     if (urgent) this.busy++; else if (this.busy >= AT_ONCE) await new Promise<void>(go => this.waiting.push(go)); else this.busy++;
+    let holds = true;
+    const leave = () => {
+      if (!holds) return;
+      holds = false;
+      const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined;
+      if (next) next(); else this.busy--;
+    }, long = setTimeout(leave, HOLDS_PLACE_MS);
     try {
       const result = await attemptAsync(() => make(this.device), (cause): PipelineFault => {
         const detail = lastWords(cause instanceof Error ? cause.message : String(cause));
@@ -34,7 +43,7 @@ class Maker {
       if (result.ok) mark('first shader ready');
       else noteRefused(result.error.message);
       return result;
-    } finally { shaders.made++; shaders.onShaderProgress?.(label, true); const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined; if (next) next(); else this.busy--; }
+    } finally { clearTimeout(long); shaders.made++; shaders.onShaderProgress?.(label, true); leave(); }
   }
 }
 const makers = new WeakMap<GPUDevice, Maker>();

@@ -56,6 +56,9 @@ function hillAt(x: number, y: number): number {
       + 0.08 * gradientNoise2D(x / 70, y / 70, 805),
   );
 }
+export function placeHeightM(p: PlacedLand, { lie, level }: { readonly lie: Lie; readonly level: number }, d: Vector3, radiusM: number): number {
+  return level + broadAt(p.maker, [dot(d, lie.x) * radiusM, dot(d, lie.y) * radiusM])[0]!;
+}
 export function broaden(p: PlacedLand, l: Lie, level: number, radiusM: number, n: number, at: (i: number) => Vector3, h: Float64Array, water?: Float32Array): void {
   const globe = globeOf(p, l);
   if (globe) { const a = at(0), b = n > 1 ? at(1) : a, fp = Math.max(1e-7, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); for (let i = 0; i < n; i++) { h[i] = globe(at(i), fp).h; if (water) water[i] = 0; } }

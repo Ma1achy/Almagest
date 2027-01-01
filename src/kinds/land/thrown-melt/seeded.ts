@@ -1,5 +1,6 @@
 import { inFrame, standing } from '../../../core/physics/frames/stand';
-import { add, clamp, scale, unit } from '../../../core/math/vec';
+import { add, clamp, unit } from '../../../core/math/vec';
+import { placedOver, plumbUp } from '../../../makers/land/planet-sites/land/ground/datum';
 import type { Quat, Vector3 } from '../../../core/physics/matter/types';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Kelvin, Metres, MetresPerSecond2, Seconds, WattsPerM2 } from '../../../core/units';
@@ -22,6 +23,7 @@ export interface SeededVentSpec {
   readonly timeS: Seconds;
   readonly shutterS: Seconds;
   readonly ventOriginM: Vector3;
+  readonly upright: Vector3;
 }
 
 export interface SeededMelt {
@@ -137,7 +139,7 @@ export function seededMeltFromVent(spec: SeededVentSpec): Result<SeededMelt, Mel
 export function seededMeltClotPoints(melt: SeededMelt): readonly MeltClotPoint[] {
   const data = seededClotData(melt.spec);
   const out: MeltClotPoint[] = [];
-  const turn = standing(unit(melt.spec.ventOriginM));
+  const turn = standing(melt.spec.upright);
   for (let offset = 0; offset < data.length; offset += 10) {
     const lx = data[offset]!;
     const ly = data[offset + 1]!;
@@ -183,10 +185,11 @@ export function* seededMeltsInCell(
 
   const mid = cellMiddle(cell, body.radiusM);
   if (body.land.planet && !erupts(worldFor(body.land, body.radiusM).living?.globe.crust, mid, body.radiusM)) return;
-  const heightM = ctx.fields.at('land.height', { body: body.id, dir: mid.dir, radiusM: body.radiusM });
+  const heightM = ctx.fields.at('land.relief', { body: body.id, dir: mid.dir, radiusM: body.radiusM });
   if (body.land.planet && heightM < -2) return;
 
-  const ventOriginM = scale(unit(mid.dir), body.radiusM + heightM);
+  const upright = plumbUp(body.land.datum, unit(mid.dir));
+  const ventOriginM = placedOver(body, unit(mid.dir), heightM);
   const heatWm2 = 0.18 + 0.35 * activity + 0.12 * bit(ventHash, 10);
   const jetHeightM = clamp(4 + 18 * bit(ventHash, 20) * (0.6 + activity), 3, 28);
   const built = seededMeltFromVent({
@@ -199,10 +202,11 @@ export function* seededMeltsInCell(
     timeS: 2.0,
     shutterS: 1 / 30,
     ventOriginM,
+    upright,
   });
   if (!built.ok) return;
 
-  const turn = standing(unit(ventOriginM));
+  const turn = standing(upright);
   const offset = add(ventOriginM, inFrame(turn, built.value.mid));
   yield {
     n: 0,

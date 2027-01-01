@@ -1,3 +1,4 @@
+import { iceGrip } from '../../../core/physics/matter/ice-bearing';
 import { eastNorthAt } from './compass';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
@@ -9,7 +10,6 @@ import {
   particlesWaterAt,
   soundWaterAt,
   waterHappeningAt,
-  waysWaterAt,
 } from './givers';
 import { iceAt } from './sea/ice';
 import type { InlandWaterHit, LevelReading } from './sea/level';
@@ -172,12 +172,13 @@ export function dryWaterReading(spec: {
     clearnessM: 0,
     iceThicknessM: 0,
     iceCoverShare: 0,
+    iceCarriesKg: 0,
+    iceGrip: iceGrip(climate.warmthK),
     ice: emptyIce,
     level: lvl,
     current: emptyCurrent,
     wave: emptyWave,
     column: emptyColumn,
-    ways: waysWaterAt(false, 'none', refLiquid, 0, 0, 0, 0, 0),
     particles: particlesWaterAt(false, refLiquid, refDensity, 0, emptyWave, 0),
     sound: soundWaterAt(false, refDensity, world.pressurePa, world.gravityMS2, 0, 0, 0, emptyWave),
     harbour: harbourAt(false, 0, 0, 0, 0, 0, 0, 0, 0),

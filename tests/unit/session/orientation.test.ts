@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { cross, dot, type Vector3 } from '../../../src/core/math/vec';
 import { birthScene, fedHole, type Sphere } from '../../../src/engine/simulate/worlds/scene';
-import { outward, placed } from '../../../src/session/star-systems/scene';
+import { placed } from '../../../src/session/star-systems/scene';
+import { outward } from '../../../src/universe/systems/orbits/outward';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { places, turnOf } from '../../../src/universe/systems/orbits/orbit';
 import { steps } from '../../../src/universe/time/clock';

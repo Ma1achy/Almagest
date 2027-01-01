@@ -1,7 +1,7 @@
 // source: commit f69cebb74
 import { params as p } from '../params';
 import type { GalaxyPotential } from '../../physics/potential';
-import { bins, normalise, turn } from '../../physics/gas/structure/azimuth';
+import { bins, normalise, ringAngle, turn } from '../../physics/gas/structure/azimuth';
 import { spiralRing } from '../../physics/gas/structure/spiral';
 import { armShock, ringProfile } from '../../physics/gas/structure/rings';
 import { distributeGas, compressGas } from '../../physics/gas/structure/mixture';
@@ -38,7 +38,7 @@ function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: numb
   const { centre, front } = barFront(ctx, flow, sceneR);
   if (!front) return { front, lanes };
   for (let i = 0; i < n; i++) {
-    const phi = turn * (i + .5) / n + offset;
+    const phi = ringAngle(i, n, offset, ctx.hand);
     for (const s of [0, Math.PI]) {
       const d = phi - centre - s;
       lanes[i]! += gaussian(r * (d - turn * Math.round(d / turn)) / .095);
@@ -62,11 +62,11 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   const params = ringParameters(ctx, m, g, r, n);
   const { sceneR, response, phase, drift, activity, local, compression, capture, sheetWidth } = params;
   const upstream = ringSpurs(ctx, sceneR, phase);
-  const barProfile = barRow(ctx, flow, sceneR, p.barMinimum);
+  const barProfile = barRow(ctx, flow, sceneR, p.barMinimum, ctx.hand);
   const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
   const sheet = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    const phi = turn * (i + .5) / n + offset;
+    const phi = ringAngle(i, n, offset, ctx.hand);
     const { shock, lane, sheet: captured } = armShock(params, phi, r, .095, sheetWidth);
     if (capture) sheet[i] = captured;
     const fl = ctx.wFlocc || activity ? evalFlocculentResponse(local, sceneR, phi).fleece : 0;
@@ -80,7 +80,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
       }
     }
     const excess = shock - 1 + wake * Math.max(0, response.profile[0]! - 1);
-    W[i] = ringProfile(ctx, params, phi, fl, excess) * (flow ? barWeight(barProfile, phi - ctx.barAngleRad, flow.density) : 1);
+    W[i] = ringProfile(ctx, params, phi, fl, excess) * (flow ? barWeight(barProfile, ctx.hand * (phi - ctx.barAngleRad), flow.density) : 1);
   }
   const { cold } = distributeGas(m, g, r, params, .49, W, HI, H2, lanes, fragments);
   const bar = n > bins ? barLane(ctx, flow, sceneR, r, n, offset) : { front: 0, lanes: W };
@@ -92,7 +92,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
 export function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: number) {
   const radius = r / c.units.kpcPerUnit;
   const phase = c.arms[k]!.wigglePhase;
-  const bend = (.035 * Math.sin(6 * r + phase) + .012 * Math.sin(15 * r - phase)) /
+  const bend = c.hand * (.035 * Math.sin(6 * r + phase) + .012 * Math.sin(15 * r - phase)) /
     Math.max(.35, r * Math.sin(Math.atan(c.tanPitch)));
   return spiralArmAngleAtR(c, k, radius, phaseShift + bend);
 }
@@ -135,9 +135,9 @@ export function spurIndex(frame: ReturnType<typeof featherFrame>) {
   return byRadius;
 }
 
-export function scatterRing(HI: Float64Array, H2: Float64Array, seed: number, index: number) {
+export function scatterRing(HI: Float64Array, H2: Float64Array, seed: number, index: number, hand: 1 | -1 = 1) {
   for (let j = 0; j < bins; j++) {
-    const id = index * bins + j;
+    const id = index * bins + (hand < 0 ? bins - 1 - j : j);
     const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, randF32(seed, STREAM_PHOTO_DUST, id, 54)))) *
       Math.cos(turn * randF32(seed, STREAM_PHOTO_DUST, id, 55));
     const log = .3 * z + .12 * Math.max(0, z - 1.5) ** 2;

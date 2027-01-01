@@ -31,7 +31,8 @@ function program() {
     @group(0) @binding(1) var<storage,read> lights: array<vec4f>;
     @group(0) @binding(2) var<storage,read_write> result: array<vec4f>;
     var<private> exposure: vec4f;
-    var<private> sh_counts: array<u32,128>;
+    var<private> sh_counts: array<u32,192>;
+    ${part('// source: OURS, how light lies within one bin', '// source: metric_place')}
     ${part('fn reading_at', '// A common layout')}
     ${part('fn meterAperture', '// The scene texture is mutable')}
     ${part('const METER_FROM', 'var<workgroup> group_bins')}
@@ -45,7 +46,7 @@ function program() {
       for (var k=0u; k<${N}u; k++) {
         let l = lights[k]; if (l.x<=0.) { continue; }
         let at = clamp(log2(l.y)-METER_FROM,-1.,62.999); let bin = u32(max(0.,1.+floor(at))); let w = u32(round(4096.*l.x));
-        sh_counts[bin] += w; if (bin>0u) { sh_counts[64u+bin] += u32(round(255.*fract(at)*f32(w))); }
+        sh_counts[bin] += w; if (bin>0u) { sh_counts[64u+bin] += u32(round(255.*fract(at)*f32(w))); sh_counts[128u+bin] += u32(round(255.*fract(at)*fract(at)*f32(w))); }
       }
       ${part('      var metered = light_reading(false);', '      state.measured')}
       let ev = log_+log2(100./cfg[4].w);

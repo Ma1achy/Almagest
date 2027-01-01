@@ -20,6 +20,7 @@ describe('the light meter held at a recorded place', () => {
     const scene = (id: string) => landScene(LAND_VIEWS.find(v => v.id === id)!);
     expect(scene('kind-stone-circles').exposed).toBeCloseTo(Math.log2(1.09 * 13.21), 1);
     expect(scene('land-delta').exposed).toBeCloseTo(Math.log2(7.5), 9);
+    for (const { id } of LAND_VIEWS.filter(v => v.id.startsWith('dry-'))) expect(scene(id).exposed, id).toBeUndefined();
     expect(scene('fault-io').exposed).toBeUndefined();
     // source: cloud/land-kinds whiteCard, a Sun 21 degrees high over Europa is read on a card tilted half-way to it
     expect(scene('kind-w-europa-ridges').exposed).toBeCloseTo(Math.log2(1.09 * 1.5 * Math.PI / .5), 2);

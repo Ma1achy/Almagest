@@ -6,6 +6,7 @@ fn log_little(x: f32) -> f32 {
 }
 fn log_one_plus(x: f32) -> f32 { return select(log(1.0 + x), log_little(x), abs(x) < LOG_LITTLE); }
 fn log_one_plus3(x: vec3f) -> vec3f { return vec3f(log_one_plus(x.x), log_one_plus(x.y), log_one_plus(x.z)); }
+fn softplus(x: f32) -> f32 { return log_one_plus(exp(-abs(x))) + max(x, 0.0); }
 
 // source: Box and Muller (1958), how many widths from the middle a normal draw in two dimensions lies, of a share between nought and one
 fn normal_radius(share: f32) -> f32 {

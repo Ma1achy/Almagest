@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { roughEdges } from './edges.mjs';
 import { mixedOperators } from './operators.mjs';
 import { lostBits } from './shifts.mjs';
 import { resolveWgslImports } from '../../../src/engine/render/gpu/wgsl-imports.mjs';
@@ -47,6 +48,8 @@ function resolveImports(filePath) {
     validateIdentifiers(src, name);
     const [mixed] = mixedOperators(src);
     if (mixed) throw new Error(`${name}:${mixed.line}: Put parentheses where '${mixed.pair[0]}' and '${mixed.pair[1]}' meet. Chrome refuses the shader without them`);
+    const [rough] = roughEdges(src, name);
+    if (rough) throw new Error(`${name}:${rough.line}: Give ${rough.call} ${rough.use}. A chip may answer with no number here`);
     return src;
   });
 }

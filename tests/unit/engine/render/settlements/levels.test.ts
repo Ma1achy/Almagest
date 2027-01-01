@@ -23,7 +23,7 @@ it('draws the same ground direction and radius that the settlement sampled', () 
   const radiusM = 6_371_000, elevationM = 87, loweredM = 4;
   const centre = [0, 0.6, 0.8] as const, point = [9200, -7100] as const;
   const direction = localToSphereDir(centre, ...point, radiusM);
-  const projected = localPointToBody3(makeBodyTangentFrame(0, centre, radiusM), point, elevationM, loweredM);
+  const projected = localPointToBody3(makeBodyTangentFrame(0, centre, { radiusM }), point, elevationM, loweredM);
   expect(projected).toEqual(direction.map(value => value * (radiusM + elevationM - loweredM)));
   expect(Math.hypot(...projected)).toBeCloseTo(radiusM + elevationM - loweredM, 8);
 });
@@ -108,7 +108,7 @@ describe('settlements bones', () => {
     }
 
     const fields = newFields().change(makeSettlementHeightChange(worldCiv)).seal();
-    const levelled = fields.at('land.height', { body: causes.bodyAddress, dir: firstRegion.centreDir, radiusM: causes.radiusM });
+    const levelled = fields.at('land.relief', { body: causes.bodyAddress, dir: firstRegion.centreDir, radiusM: causes.radiusM });
     expect(Number.isFinite(levelled)).toBe(true);
 
     const verbSummary = runSettlementsVerb({ action: 'summary' }, worldCiv, cost);

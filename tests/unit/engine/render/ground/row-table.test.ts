@@ -3,7 +3,9 @@ import type { Vec3 } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
 import type { FlatRows } from '../../../../../src/engine/render/debug-picture/rows';
 import { ROWS_A_FRAME_BYTES, RowRoom } from '../../../../../src/engine/render/debug-picture/rows/places';
+import { RowsAhead } from '../../../../../src/engine/render/debug-picture/rows/ahead.gpu';
 import { RowTable } from '../../../../../src/engine/render/debug-picture/rows/upload.gpu';
+import { SentBytes } from '../../../../../src/engine/render/memory/sent.gpu';
 import { gatherSoil } from '../../../../../src/engine/render/frame/soil';
 import { RELIEF_WORDS } from '../../../../../src/engine/render/ground/relief';
 import type { FrameReading } from '../../../../../src/engine/render/level/world';
@@ -29,7 +31,7 @@ function chip(most = 1 << 30) {
       copyBufferToBuffer(from: unknown, a: number, to: unknown, b: number, bytes: number) { wordsOf(to).set(wordsOf(from).subarray(a / 4, (a + bytes) / 4), b / 4); },
       finish() {},
     }),
-    queue: { submit() {}, writeBuffer(to: GPUBuffer, at: number, from: ArrayBuffer, start: number, bytes: number) {
+    queue: { submit() {}, writeTexture() {}, writeBuffer(to: GPUBuffer, at: number, from: ArrayBuffer, start: number, bytes: number) {
       wordsOf(to).set(new Uint32Array(from, start, bytes / 4), at / 4);
       writes.push({ label: to.label, bytes });
     } },
@@ -229,4 +231,70 @@ it('sends more in a frame while frames have time to spare, and never less than t
   expect(.64 * between.most * 1.5 + 4).toBeLessThan(1000 / 60);
   const idle = new RowRoom().next();
   expect(idle.next(1).next(1).wholeBytes).toBe(ROWS_A_FRAME_BYTES);
+});
+
+it('brings more rows than a frame may send in parts, draws the last whole rows meanwhile, and lays the new ones all at once', () => {
+  const { device, writes } = chip(), worker = new FlatScene(), page = new FlatScene(), bound = ROWS_A_FRAME_BYTES;
+  const tables = [page.soil, page.relief].map((rows, n) => ({ rows, table: new RowTable(device, 'rows ' + n) }));
+  type News = { spaces: []; edits: ReturnType<FlatScene['take']>; n: number };
+  const ahead = new RowsAhead<News>(() => device, () => 1 << 30, () => [0, 5, 8]), shown: number[] = [], sent: number[] = [];
+  const pages = Array.from({ length: 200 }, (_, n) => pageAt(n)), image = () => tables.map(({ table }) => table.buffer && wordsOf(table.buffer).slice());
+  const lay = (news: News, parts?: Parameters<FlatScene['apply']>[1]) => {
+    page.apply(news, parts);
+    for (const { rows, table } of tables) table.send(rows);
+    for (const { rows, table } of tables) expect(Buffer.compare(Buffer.from(wordsOf(table.buffer).buffer, 0, rows.bytes), Buffer.from(rows.words.buffer, 0, rows.bytes))).toBe(0);
+    shown.push(news.n);
+  };
+  const frame = (news?: News) => {
+    writes.length = 0;
+    const before = image(), count = shown.length;
+    if (news && !ahead.hold(news)) lay(news);
+    else { const next = ahead.next(); if (next && !('laterRows' in next.news)) lay(next.news, next.ahead); }
+    if (shown.length === count) expect(image()).toEqual(before);
+    sent.push(writes.reduce((sum, { bytes }) => sum + bytes, 0));
+  };
+  const news = (n: number, of: typeof pages): News => { gathered(worker, of); return { spaces: [], edits: worker.take([]), n }; };
+  frame(news(0, pages.slice(0, 10)));
+  expect(shown).toEqual([0]);
+  frame(news(1, pages));
+  frame(news(2, [...pages.slice(0, 150), pageAt(300)]));
+  while (ahead.holds) frame();
+  frame(news(3, [...pages.slice(0, 149), pageAt(301)]));
+  expect(shown).toEqual([0, 1, 2, 3]);
+  expect(Math.max(...sent)).toBeLessThanOrEqual(bound);
+  expect(sent.reduce((a, b) => a + b, 0)).toBeGreaterThan(3 * bound);
+});
+
+it('does not let the first ground wait for the water, which follows in parts', () => {
+  const { device, writes } = chip(), worker = new FlatScene(), page = new FlatScene();
+  const water = new RowTable(device, 'water'), soil = new RowTable(device, 'soil'), relief = new RowTable(device, 'relief');
+  const ahead = new RowsAhead<{ edits: ReturnType<FlatScene['take']> }>(() => device, () => 1 << 30, () => [0, 5, 6, 7, 8], [6, 7]);
+  gathered(worker, Array.from({ length: 20 }, (_, n) => pageAt(n)));
+  const words = new Float32Array(worker.water.stride - 8).fill(3);
+  for (let n = 0; n < 40_000; n++) worker.waterVertex(0, [n, 1, 2], words);
+  expect(worker.water.bytes).toBeGreaterThan(2 * ROWS_A_FRAME_BYTES);
+  expect(ahead.hold({ edits: worker.take([]) }, 0, false)).toBe(true);
+  const counts: [number, number][] = [];
+  while (ahead.holds) {
+    writes.length = 0;
+    const next = ahead.next();
+    if (next) { page.applyRows(next.news.edits, next.ahead); for (const [table, rows] of [[soil, page.soil], [relief, page.relief], [water, page.water]] as const) table.send(rows); }
+    expect(writes.reduce((sum, { bytes }) => sum + bytes, 0)).toBeLessThanOrEqual(ROWS_A_FRAME_BYTES);
+    counts.push([page.relief.count, page.water.count]);
+  }
+  expect(counts[0]).toEqual([20, 0]);
+  expect(counts.at(-1)).toEqual([20, 40_000]);
+  expect(Buffer.compare(Buffer.from(wordsOf(water.buffer).buffer, 0, page.water.bytes), Buffer.from(worker.water.words.buffer, 0, worker.water.bytes))).toBe(0);
+});
+
+it('counts what all others send into the same bound, and keeps half of the named number for the rows', () => {
+  const { device } = chip(), sent = SentBytes.on(device.queue), rows = new FlatScene().relief, table = new RowTable(device, 'rows'), other = device.createBuffer({ label: 'stars', size: 4096, usage: 0 });
+  rows.dirty(rows.next());
+  table.send(rows);
+  device.queue.writeBuffer(other, 0, new Float32Array(1024).buffer, 0, 4096);
+  expect([sent.total - sent.rows, sent.others(), sent.others()]).toEqual([4096, 4096, 0]);
+  expect(SentBytes.on(device.queue)).toBe(sent);
+  const mb = 2 ** 20;
+  expect(new RowRoom().next(undefined, mb).leftBytes).toBeCloseTo(.64 * 2 * mb);
+  expect(new RowRoom().next(undefined, 50 * mb).leftBytes).toBeCloseTo(.64 * 1.5 * mb);
 });

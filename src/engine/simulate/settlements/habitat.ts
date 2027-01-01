@@ -18,12 +18,14 @@ export async function habitatAt(take: Take, asked: PlaceAsked, seed: number,
   if (!reserves.ok) return reserves;
   const interior = await atPlace(take, 'interior', asked);
   if (!interior.ok) return interior;
+  const crust = await atPlace(take, 'crust', asked);
+  if (!crust.ok) return crust;
   const { fossilFuelJ, rainMYr, woodShare } = history;
   const { waterShare, arableShare, oreRichness, uraniumKg, reliefM } = reserves.value;
   const oxygenFraction = minerals.value.profile.airSea.gases.o2 ?? 0;
   const causes = causesFromReadings(system.system, body, asked.address, seed, ageGyr, interior.value.heat.surfaceFluxWm2, {
     waterShare, rainMYr, woodShare, arableShare, oreRichness, oxygenFraction,
     resources: { fossilFuelJ, uraniumKg, reliefM },
-  });
+  }, crust.value.surface?.land);
   return causes ? succeeded(causes) : absent;
 }

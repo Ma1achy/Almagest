@@ -1,3 +1,4 @@
+import { farthestRadiusM } from '../../cosmos/strange/of-body';
 import { workAddress } from './address';
 import { irradianceWm2, temperatureKFromFlux } from '../../../core/physics/light/stellar';
 import { byName, draw } from '../../../core/random/chain';
@@ -164,10 +165,10 @@ export function checkRigidDysonShellLaw(
 
 // source: Pearson 1975, Acta Astronautica 2, 785: a cable that bears the same stress everywhere is A(r) = A0 exp(rho / sigma (G M (1/R - 1/r) - w^2 (r^2 - R^2) / 2)); a weight at its end holds it up
 export function solveOrbitalLift(system: StarSystem, body: Body, site: Site): Result<GreatWorkRecord, SpaceWorkFault> {
-  const syncM = synchronousOrbitRadiusM(body), hillM = hillRadiusM(system, body), least = body.radius + Math.max(50 * atmosphericScaleHeightM(body), 0.12 * body.radius);
+  const syncM = synchronousOrbitRadiusM(body), hillM = hillRadiusM(system, body), footM = farthestRadiusM(system, body), least = footM + Math.max(50 * atmosphericScaleHeightM(body), 0.12 * footM);
   if (!(syncM > least && syncM < 0.45 * hillM)) return failed({ kind: 'no-synchronous-orbit', bodyId: body.id, syncRadiusM: syncM, hillRadiusM: hillM, bodyRadiusM: body.radius });
   const mu = GRAVITATIONAL_CONSTANT * body.mass, turn = FULL_TURN_RAD / Math.abs(body.day), { people, allowImagined } = site;
-  const climb = (r: Metres) => mu * (1 / body.radius - 1 / r) - 0.5 * turn * turn * (r * r - body.radius * body.radius);
+  const climb = (r: Metres) => mu * (1 / footM - 1 / r) - 0.5 * turn * turn * (r * r - footM * footM);
   const material = bestMaterialForTension(people.techLevel, people.elements, allowImagined, 'spun');
   if (!material) return unavailableWorkMaterial('orbital lift', people.techLevel);
   const { workingStressPa, densityKgM3 } = material, taperTo = (r: Metres) => Math.exp(densityKgM3 * climb(r) / workingStressPa), taper = taperTo(syncM);
@@ -175,28 +176,28 @@ export function solveOrbitalLift(system: StarSystem, body: Body, site: Site): Re
     return failed({ kind: 'tether-tears', bodyId: body.id, taperRatio: Math.min(taper, Number.MAX_VALUE), maxTaperRatio: MAX_PRACTICAL_TETHER_TAPER, materialId: material.id, neededStrengthPa: densityKgM3 * climb(syncM) / Math.log(MAX_PRACTICAL_TETHER_TAPER) });
   }
   // source: OURS, cars of 25 t, one at a time
-  const topM = Math.min(0.48 * hillM, 1.44 * syncM), footM2 = 25000 * gravity(body) / workingStressPa, STEPS = 400, step = (topM - body.radius) / STEPS;
+  const topM = Math.min(0.48 * hillM, 1.44 * syncM), footM2 = 25000 * gravity(body) / workingStressPa, STEPS = 400, step = (topM - footM) / STEPS;
   let cableKg = 0;
-  for (let i = 0; i < STEPS; i++) cableKg += footM2 * taperTo(body.radius + (i + 0.5) * step) * step * densityKgM3;
+  for (let i = 0; i < STEPS; i++) cableKg += footM2 * taperTo(footM + (i + 0.5) * step) * step * densityKgM3;
   const endKg = footM2 * taperTo(topM) * workingStressPa / (turn * turn * topM - mu / (topM * topM)), massNeededKg = cableKg + endKg;
   return built(system, site, material, massNeededKg * BUILD_J_KG, {
-    kind: 'orbital-lift', name: `${body.name} lift`, hostBodyId: body.id, massNeededKg, radiusM: body.radius, topRadiusM: topM, spanM: topM - body.radius, fullDimmedStarlightW: 0, fullHeatOutW: 1.6e7, wasteHeatTempK: 315,
+    kind: 'orbital-lift', name: `${body.name} lift`, hostBodyId: body.id, massNeededKg, radiusM: footM, topRadiusM: topM, spanM: topM - footM, fullDimmedStarlightW: 0, fullHeatOutW: 1.6e7, wasteHeatTempK: 315,
     anchorLongitudeRad: FULL_TURN_RAD * draw(byName(people.seed, 'individual', body.id), 'lift.lon'),
     cable: { footSectionM2: footM2, footWorkingTensionN: footM2 * workingStressPa, footPretensionN: footM2 * workingStressPa },
-    standing: { stands: true, materialId: material.id, workingStressPa, materialLimitPa: workingStressPa, note: `the same stress all the way, ${taper.toFixed(2)} times thicker over the turning height of ${Math.round((syncM - body.radius) / 1000)} km` },
+    standing: { stands: true, materialId: material.id, workingStressPa, materialLimitPa: workingStressPa, note: `the same stress all the way, ${taper.toFixed(2)} times thicker over the turning height of ${Math.round((syncM - footM) / 1000)} km` },
     why: `${material.name} bears its own weight here`,
   });
 }
 
 // source: Birch 1982, JBIS 35, 475: a stream faster than its orbit carries a casing that stands still: m_s g = m_r (v^2 / r - g)
 export function solveWorldRing(system: StarSystem, body: Body, site: Site): Result<GreatWorkRecord, SpaceWorkFault> {
-  const { people, allowImagined } = site, radiusM = body.radius + Math.max(55 * atmosphericScaleHeightM(body), 0.03 * body.radius), longM = FULL_TURN_RAD * radiusM, pull = GRAVITATIONAL_CONSTANT * body.mass / (radiusM * radiusM);
+  const { people, allowImagined } = site, farthestM = farthestRadiusM(system, body), radiusM = farthestM + Math.max(55 * atmosphericScaleHeightM(body), 0.03 * farthestM), longM = FULL_TURN_RAD * radiusM, pull = GRAVITATIONAL_CONSTANT * body.mass / (radiusM * radiusM);
   // source: OURS, half a tonne of casing to a metre and as much of stream; 320 W/m lost in its magnets
   const casingKgM = 500, streamKgM = 500, lostWM = 320, streamMs = Math.sqrt(pull * radiusM * (1 + casingKgM / streamKgM)), massNeededKg = longM * (casingKgM + streamKgM), material = bestMaterialForTension(people.techLevel, people.elements, allowImagined, 'weld');
   if (!material) return unavailableWorkMaterial('world ring', people.techLevel);
   return built(system, site, material, massNeededKg * BUILD_J_KG + 0.5 * longM * streamKgM * streamMs * streamMs, {
     kind: 'world-ring', name: `${body.name} ring`, hostBodyId: body.id, massNeededKg, radiusM, topRadiusM: radiusM, spanM: 2 * radiusM, fullDimmedStarlightW: 0, fullHeatOutW: longM * lostWM, wasteHeatTempK: 305,
-    standing: { stands: true, materialId: material.id, materialLimitPa: material.workingStressPa, note: `a stream of ${Math.round(streamMs)} m/s holds a casing of ${casingKgM} kg/m that stands still` }, why: `rides on a stream ${Math.round((radiusM - body.radius) / 1000)} km up`,
+    standing: { stands: true, materialId: material.id, materialLimitPa: material.workingStressPa, note: `a stream of ${Math.round(streamMs)} m/s holds a casing of ${casingKgM} kg/m that stands still` }, why: `rides on a stream ${Math.round((radiusM - farthestM) / 1000)} km up`,
   });
 }
 

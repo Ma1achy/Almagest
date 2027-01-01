@@ -16,11 +16,13 @@ const SEEN = PLACES.filter(p => p.id in SUMS);
 const say = (x: unknown) => JSON.stringify(x, (k, v: unknown) => k === 'moon' || k === 'land' && typeof v === 'number' ? undefined : typeof v === 'bigint' ? String(v) : v);
 it('systems that people were led to are the same to the last bit, planets, moons, ground and picture', () => {
   expect(Object.keys(SUMS).filter(id => !PLACES.some(p => p.id === id))).toEqual([]);
+  const now: Record<string, string> = {};
   for (const p of SEEN) {
     const { at, bent: _b, ...spec } = p.system, s = makeSystem(spec), f = systemFrame(s, sceneFrame(1), at); void _b;
     const plain = spec.fed || spec.birth, out = plain ? JSON.stringify([s, f.radius], (_, v: unknown) => typeof v === 'number' ? Number(v.toPrecision(10)) : v) : say([s, f.radius, s.bodies.filter(b => b.kind !== 'star').map(b => livingPlanet(s, b)), ...[null, [1e11, 2e10, 3e10] as Vector3].map(e => placed(s, f, 123456789012345n, e).spheres), s.bodies.map(b => b.id)]);
-    expect(createHash('sha256').update(out).digest('hex').slice(0, 16), p.id).toBe((SUMS as Record<string, string>)[p.id]);
+    now[p.id] = createHash('sha256').update(out).digest('hex').slice(0, 16);
   }
+  expect(now).toEqual(SUMS);
 });
 it('every accepted system is one of them', () => { for (const p of PLACES) if (p.id in accepted && !p.system.fed && !p.system.birth) { const { at: _a, bent: _b, ...spec } = p.system; void _a; void _b; expect(KEPT[keptAs(spec)], p.id).toBeDefined(); } });
 function* told(x: unknown): Generator<number | string> { if (typeof x === 'number') yield x; else if (typeof x === 'string' || typeof x === 'bigint') yield String(x); else if (ArrayBuffer.isView(x)) yield* x as unknown as Iterable<number>; else if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { if (!Array.isArray(x)) yield k; yield* told(v); } }

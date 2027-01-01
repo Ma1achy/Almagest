@@ -1,7 +1,7 @@
 import type { PlaceWeb } from './web';
 import { direction, faceOf } from '../../../core/math/geometry/cube';
 import { two } from '../../../core/math/det';
-import { fireRiskOf } from '../../../core/physics/matter/fire-weather';
+import { fireRiskOf } from '../../../core/physics/matter/weather/fire-weather';
 import type { Spot } from '../../../universe/address/faces';
 
 export interface SphereCell { readonly face: number; readonly level: number; readonly i: number; readonly j: number }

@@ -6,7 +6,7 @@ import { seconds } from '../../../../universe/time/clock';
 import { BUILDING } from '../architecture/buildings/practice';
 import { Hands } from '../architecture/buildings/solid';
 import { Scene } from '../ground/kit';
-import { worksLaid } from '../scenes';
+import { worksLaid } from '../scenes/laid';
 import { moor } from './boat/mooring';
 import { localPoint } from './footprint';
 import type { BuildingSite, PlotFrame, WorkMesh } from './gives';
@@ -23,7 +23,7 @@ async function workAt(take: Take, seed: number, asked: PlaceAsked): Promise<Answ
   if (!work) return failed({ kind: 'nothing-there', address: asked.address, what: 'a work in this town survey' });
   const built = builtAt(work.builtYear);
   if (built > asked.moment) return failed({ kind: 'nothing-there', address: work.id, what: 'the works before construction' });
-  const site: BuildingSite = { centreDir: [...centreDir], radiusM: record.causes.radiusM };
+  const site: BuildingSite = { centreDir: [...centreDir], radiusM: record.causes.radiusM, land: record.causes.land };
   const spot = (at: readonly [number, number], cellM: number): Spot => ({
     direction: [...directionAt(centreDir, ...at, site.radiusM)], cellM,
   });
@@ -38,7 +38,7 @@ async function workAt(take: Take, seed: number, asked: PlaceAsked): Promise<Answ
     if (!ground.ok) return ground;
     const sample = ground.value.at(spot(work.at, record.baseRecord.body.stepRiseM));
     if (!sample.ok) return sample;
-    placement = { originM: [...work.at, sample.value.heightM], along: [1, 0] };
+    placement = { originM: [...work.at, sample.value.reliefM], along: [1, 0] };
     put = hands => well(hands, work.wellDepthM, occupied);
   } else if (work.kind === 'quay') {
     const [end, start] = work.frontM, lengthM = work.lengthM;

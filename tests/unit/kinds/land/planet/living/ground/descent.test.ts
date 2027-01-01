@@ -40,7 +40,7 @@ it('descends to that bank and meets the ground used by feet', () => {
     const scale = 2 ** (level - BANK_LEVEL), a = Math.floor(x * scale), b = Math.floor(y * scale);
     const page = livingSheet(living, face, level, a - 1, b - 1, 3, 3);
     const sample = host.ground(direction(face, nodeAt(level, a), nodeAt(level, b)), level);
-    expect(sample.fields.at('land.height', sample.point)).toBeCloseTo(page.h[4]!, 5);
+    expect(sample.fields.at('land.relief', sample.point)).toBeCloseTo(page.h[4]!, 5);
     if (level === BANK_LEVEL) expect(sample.point.dir).toEqual(direction(face, nodeAt(level, x), nodeAt(level, y)));
   }
 }, 60000);

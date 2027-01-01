@@ -31,12 +31,12 @@ const TINY_DUSK = 1.0;
 const TINY_NM = vec3f(610.0, 550.0, 465.0);
 const TINY_WIDE = vec3f(34.0, 38.0, 24.0);
 fn tiny_film(f: vec3f, c0: f32) -> vec3f {
-  let c = abs(c0);
+  let c = min(abs(c0), 1.0);
   if (f.x < 0.0) {
     let n = f.y;
     let ct = sqrt(1.0 - (1.0 - c * c) / (n * n));
     let front = normalShare(n);
-    let r = front + (1.0 - front) * pow(1.0 - c, 5.0);
+    let r = schlick(front, c);
     let ph = 12.566371 * n * -f.x * ct / TINY_NM;
     let e = ph * TINY_WIDE / TINY_NM;
     let s = 0.5 - 0.5 * cos(ph) * exp(-0.5 * e * e);

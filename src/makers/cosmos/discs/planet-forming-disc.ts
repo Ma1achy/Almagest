@@ -1,17 +1,17 @@
 import { hillFraction } from '../../../core/physics/orbits/roche';
 // source: photoreal/tools/objects/planet-discs-3, planet-discs-2/volume.py; au
 export const NAMES = ('sig_s sig_m rs gam rd rin h100 flare rmap contrast turb corr wind rbreak tiltin tiltnode warp env cavw cavp cloud edgew seed time '
-  + 'hm_ratio tau_in hin inner_rag inner_tilt inner_node env_rag halo gapmin rot tail fallr billow bsize snow1 snow2 snow3 snowd dcrop cutr cutw rag cell').split(' ');
+  + 'hm_ratio tau_in hin inner_rag inner_tilt inner_node env_rag halo gapmin rot tail fallr billow bsize snow1 snow2 snow3 snowd dcrop cutr cutw rag cell taper gapw1 gapw2 gapw3 gapd1 gapd2 gapd3').split(' ');
 export type Numbers = Readonly<Record<string, number>>;
 export const BASE: Numbers = { sig_s: 4e-4, sig_m: 3.5e-3, rs: 50, gam: 1.0, rd: 110, rin: 0.1, h100: 7.5, flare: 0.2, rmap: 50, contrast: 1, turb: 0.6, corr: 0.10, wind: 0.0, cavw: 0.9, cavp: 0.62, edgew: 0.22, seed: 1,
-  time: 0, hm_ratio: 0.8, tau_in: 1.5e-3, hin: 0.06, inner_rag: 0.5, env_rag: 0.8, halo: 0.0008, gapmin: 0.02, tail: 4.4, fallr: 250, billow: 0.24, bsize: 1.0 };
+  time: 0, hm_ratio: 0.8, tau_in: 1.5e-3, hin: 0.06, inner_rag: 0.5, env_rag: 0.8, halo: 0.0008, gapmin: 0.02, tail: 4.4, fallr: 250, billow: 0.24, bsize: 1.0, taper: 2.2 };
 // source: planet-discs-2/light.py (Scene.__init__)
 export const BASE_2: Numbers = { sig_s: 1.5e-3, sig_m: 4e-3, rs: 50, gam: 1.0, rd: 130, rin: 0.1, h100: 9.5, flare: 0.18, rmap: 50, contrast: 1, turb: 0.32, corr: 0.28, wind: 5e-4, cavw: 0.9, cavp: 0.62, edgew: 0.35, seed: 1, time: 0, hm_ratio: 0.7, tau_in: 3e-3, hin: 0.10, inner_rag: 0.35, env_rag: 0.8, halo: 0.006, gapmin: 0.03, tail: 3.3, fallr: 250 };
 export type FlowName = 'trio' | 'cavity' | 'heavy' | 'fed' | 'giants' | 'companion' | 'vortex';
 // source: tools/studies/birth/pack-flows.py
 export interface Flow { nr: number; nf: number; nt: number; nq: number; edge: number; cavity: boolean; planets: [number, number, number][]; rc: Float64Array; s: Float32Array; d: Float32Array; t: Float32Array }
 export interface Birth { kind: BirthKind; params: Numbers; flow?: FlowName; blur?: number; streams: readonly (readonly (readonly number[])[])[]; planets: boolean; other?: { lum: number; teff: number };
-  lum: number; teff: number; rim: number; r0: number; rmax: number; wind: number;   jet?: { lum: number; unit: number };
+  lum: number; teff: number; rim: number; r0: number; rmax: number; winds?: { oxygenSuns: number; hydrogenSuns: number };   jet?: { lum: number; unit: number };
     second?: { jet: boolean; wind: boolean; shown: readonly [number, number] } }
 
 const RAD = Math.PI / 180;
@@ -28,7 +28,7 @@ const JET = { lum: 3e-4, unit: 10 } as const;
 const EDGE = { sig_s: 4e-3, sig_m: 1.2e-2, rs: 50, rd: 105, h100: 4.9, flare: 0.24, hin: 0.05, corr: 0.12 };
 export const BIRTH_KINDS = ['heavy', 'young', 'giants', 'main', 'vortex', 'snow', 'companion', 'infall', 'broken', 'main-2', 'broken-2'] as const;
 export type BirthKind = (typeof BIRTH_KINDS)[number];
-type Make = Omit<Birth, 'kind' | 'streams' | 'planets' | 'rim' | 'r0' | 'rmax' | 'wind'> & Partial<Birth>;
+type Make = Omit<Birth, 'kind' | 'streams' | 'planets' | 'rim' | 'r0' | 'rmax'> & Partial<Birth>;
 const MAKE: Record<BirthKind, () => Make> = {
   main: () => ({ params: { ...EDGE, rmap: 52, contrast: 2.2, billow: 0.20, seed: 3, inner_tilt: 0.05, inner_node: 1.0 }, flow: 'trio', blur: 4.5, planets: true, lum: 1.2, teff: 4400, jet: JET }),
   giants: () => ({ params: { sig_s: 4e-3, sig_m: 1.2e-2, rs: 60, rd: 120, h100: 5.4, flare: 0.2, rmap: 64, contrast: 3.2, gapmin: 0.05, hin: 0.05, tau_in: 3e-5, dcrop: 34.0, rag: 0.9, billow: 0.36, seed: 33 }, flow: 'giants', planets: true, lum: 1.0, teff: 4300 }),
@@ -48,10 +48,12 @@ const MAKE: Record<BirthKind, () => Make> = {
 
 export function birthOf(kind: BirthKind, params: Numbers = {}): Birth {
   const m = MAKE[kind]();
-  return { kind, streams: [], planets: false, rim: .12, r0: .7, rmax: 2500, wind: 1, ...m, params: { ...m.params, ...params } };
+  return { kind, streams: [], planets: false, rim: .12, r0: .7, rmax: 2500, ...m, params: { ...m.params, ...params } };
 }
 export const recordOf = (b: Birth): number[] => { const all: Numbers = { ...BASE, ...b.params }; return NAMES.map(n => all[n] ?? 0); };
 export const birthParameter = (b: Birth, name: string): number => b.params[name] ?? BASE[name] ?? 0;
+// source: src/kinds/cosmos/birth-disc/rust/src/disc.rs (ends)
+export const endsAu = (b: Birth): number => birthParameter(b, 'rd') * Math.max(5, 18.42 ** (1 / birthParameter(b, 'taper')));
 export interface Young { pos: [number, number, number]; disc: number; hill: number }
 export function bodies(b: Birth, f: Flow, disc = .33): Young[] {
   const rmap = birthParameter(b, 'rmap'), rot = birthParameter(b, 'rot');

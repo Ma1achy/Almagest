@@ -57,9 +57,9 @@ export interface Drive {
 const rowsOf = (values: readonly number[], count: number): Row[] =>
   Array.from({ length: count }, (_, i) => [values[4 * i] ?? 0, values[4 * i + 1] ?? 0, values[4 * i + 2] ?? 0, values[4 * i + 3] ?? 0]);
 
-export function drive(wave: WaveReading, pointM: Vector3, radiusM: number, face: number, beside: number): Drive {
+export function drive(wave: WaveReading, pointM: Vector3, radiusM: number, face: number, beside: number, levelUp?: Vector3): Drive {
   const { shape, share, directionRad } = wave.windSea, { gravityMS2 } = shape.state;
-  const way = unit(pointM), [east, north] = eastNorthAt(way), here = chartOn(face, pointM, radiusM);
+  const way = unit(pointM), [east, north] = eastNorthAt(levelUp ?? way), here = chartOn(face, pointM, radiusM);
   const other = besideShare(face, beside, way, radiusM), there = other > 0 ? chartOn(beside, pointM, radiusM) : undefined;
   const heading = (rad: number): Row => {
     const runs = add(scale(east, Math.cos(rad)), scale(north, Math.sin(rad)));

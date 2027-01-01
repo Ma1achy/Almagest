@@ -18,7 +18,7 @@ import { MAX_HETERO_SUBSTEPS, MAX_PIXEL_POINT_SLOTS, type BinLayout, type Dispat
 // source: LightHistory in history.wgsl, two aligned rows.
 export const HISTORY_PIXEL_BYTES = 32;
 export const RADIANCE_PIXEL_BYTES = 48;
-export const METER_WORDS = 260;
+export { METER_WORDS } from './work-bounds';
 export const PT_FLAG_MAY_DEDUP = 16;
 
 export const PRIM_KIND = {
@@ -992,6 +992,7 @@ export function composeUniformWords(
   spread = 1,
   area?: TileArea,
   into = new ArrayBuffer(COMPOSE_UNIFORM_BYTES),
+  clockRound = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(into, 0, COMPOSE_UNIFORM_BYTES / 4);
   words.fill(0);
@@ -1021,6 +1022,7 @@ export function composeUniformWords(
   words[22] = packed.customFirst;
   words[23] = packed.customCount;
   if (area) words.set([area.left | area.top << 16, area.wide | area.high << 16], 24);
+  words[26] = clockRound;
   return words;
 }
 

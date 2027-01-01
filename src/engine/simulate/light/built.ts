@@ -1,5 +1,5 @@
+import { placedOver } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { orbitPosition } from '../../../makers/shared/light/sources/orbits';
-import { scale } from '../../../core/math/vec';
 import { failed, succeeded } from '../../../core/result';
 import type { Answer, PlaceAsked, Take } from '../../../universe/address/faces';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
@@ -34,7 +34,7 @@ export async function townLights(take: Take, world: PlaceAsked): Promise<Answer<
         measured: { lampPowerW: town.nightLightPowerW * burning(sky.value.solarElevationDeg), wasteHeatW: town.wasteHeatPowerW },
         normal: direction,
       });
-      lamps.push({ id: townAddress, address, emittingRadiusM: site.urbanRadiusM, positionAt: scale(direction, radiusM + site.elevationM), surfaceNormal: direction });
+      lamps.push({ id: townAddress, address, emittingRadiusM: site.urbanRadiusM, positionAt: placedOver(plan.value.worldCiv.causes, [...direction], site.elevationM), surfaceNormal: direction });
     }
   }
   return succeeded(lamps);

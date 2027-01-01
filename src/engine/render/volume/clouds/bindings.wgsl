@@ -9,3 +9,5 @@ fn cl_billow_texel(i: u32) -> vec4f { let halves = cloudBillows[i]; return vec4f
 fn cl_page_word(i: u32) -> f32 { return cloudPagesRaw[i]; }
 fn cl_vox_word(i: u32) -> f32 { return cloudVoxRaw[i]; }
 fn cl_field(i: u32) -> f32 { return cloudFields[i]; }
+fn cl_live(i: u32) -> vec4f { return vec4f(0.0); }
+fn cl_puff(first: u32, i: u32) -> vec4f { let at = first + 4u * i; return vec4f(cloudFields[at], cloudFields[at + 1u], cloudFields[at + 2u], cloudFields[at + 3u]); }

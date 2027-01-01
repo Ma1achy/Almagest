@@ -4,7 +4,7 @@ import type { MotionFrame } from '../../../makers/shared/motion/gives';
 import type { Answer, Spot } from '../../../universe/address/faces';
 import type { Contact } from '../solid/gives';
 
-interface GroundSurface { readonly radiusM: number; at(spot: Spot): Answer<{ readonly heightM: number }> }
+interface GroundSurface { readonly radiusM: number; at(spot: Spot): Answer<{ readonly reliefM: number; readonly figureRiseM: number }> }
 
 export function contactGround(
   ground: GroundSurface,
@@ -18,8 +18,8 @@ export function contactGround(
     const along = add(scale(east, xM), north, yM);
     const rough = ground.at({ direction: unit(add(originM, along)), cellM });
     if (!rough.ok) return rough;
-    const { heightM } = rough.value;
-    const raisedM = ground.radiusM + heightM, alongM2 = dot(along, along);
+    const { reliefM, figureRiseM } = rough.value;
+    const raisedM = ground.radiusM + figureRiseM + reliefM, alongM2 = dot(along, along);
     if (alongM2 >= raisedM * raisedM) {
       return failed({ kind: 'outside-law', law: 'foothold coordinates', says: 'Give a path inside its local tangent frame.' });
     }

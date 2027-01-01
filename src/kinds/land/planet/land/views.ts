@@ -47,6 +47,8 @@ function oldPicture(v: LandView): Partial<BodyScene> {
   if (v.id.startsWith('water-')) return { film: 'landforms-water', ...own };
   // source: cloud/land-kinds land-kinds/draw.ts, its worlds without air are metered by the beam alone
   const air = site.air ?? (site.site.startsWith('kind-') ? 'none' : undefined);
+  // source: cloud/landforms-dry landforms/draw.ts, its pictures are metered by their own brightest twentieth; the makers after it hold a card
+  if (v.id.startsWith('dry-')) return { film: 'landforms', ...own };
   const exposed = air === 'earth' || air === 'dusty' || air === 'none' ? handMetered(site.site, air, v.eye, v.sun) : undefined;
   return { film: 'landforms', ...(exposed === undefined ? {} : { exposed }), ...own };
 }

@@ -19,14 +19,20 @@ import erf from '../../../core/math/integration/erf.wgsl?raw';
 import surfaceWgsl from './surface/shade.wgsl?raw';
 import waves from './surface/waves.wgsl?raw';
 import arc from './surface/arc.wgsl?raw';
+import levelUp from './surface/level-up.wgsl?raw';
 import lattice from '../../../core/random/lattice.wgsl?raw';
 import pass from './pass.wgsl?raw';
 import type { FlatFrame, Host, HostState, LayingNote } from '../frame/hosts';
 import type { Lease } from '../gpu/lease.gpu';
 import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import { NEAR_M } from '../debug-picture/view';
-import { uploadRows, type FlatRows } from '../debug-picture/rows/upload.gpu';
+import { wet } from '../../../makers/land/planet-sites/wet';
+import { laterHost } from '../frame/later';
+import type { Seconds, UnitInterval } from '../../../core/units';
+import { passes } from '../../run/level/passing';
+import { RowTable } from '../debug-picture/rows/upload.gpu';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
+import numbers from '../../../core/math/numbers.wgsl?raw';
 
 const SOURCES = {
   'core/random/lattice.wgsl': lattice,
@@ -34,6 +40,7 @@ const SOURCES = {
   'engine/render/clear/harmonic.wgsl': harmonic,
   'engine/render/clear/glitter.wgsl': glitter,
   'engine/render/clear/attenuation.wgsl': attenuation,
+  'core/math/numbers.wgsl': numbers,
   'core/math/integration/erf.wgsl': erf,
   'core/physics/light/within/beckmann.wgsl': beckmann,
   'core/physics/light/fresnel.wgsl': fresnel,
@@ -41,6 +48,7 @@ const SOURCES = {
   'engine/render/waters/pass.wgsl': pass,
   'engine/render/waters/surface/waves.wgsl': waves,
   'engine/render/waters/surface/arc.wgsl': arc,
+  'engine/render/waters/surface/level-up.wgsl': levelUp,
   'engine/render/waters/surface/tiles/rows.wgsl': tileRows,
 };
 
@@ -63,30 +71,44 @@ async function prepareWater(device: GPUDevice, crossing = false): Promise<Ready>
   });
 }
 
-export async function openWaterPass(lease: Lease): Promise<Host<FlatFrame>> {
-  return new WaterHost(lease.device, await prepareWater(lease.device), await prepareWater(lease.device, true), await ThingHits.open(lease.device), await WaterFinder.open(lease.device));
-}
+const wetAhead = ({ bodies }: FlatFrame) => !!bodies?.some(({ planet }) => planet && wet(planet));
+export const waterLater = ({ device }: Lease): Host<FlatFrame> => laterHost({
+  name: 'water', needs: ['scene', 'surface', 'views', 'pass'], laysHits: true, asks: ({ scene }) => scene.water.count > 0,
+  async open() {
+    const [drawn, crossing, hits, finder] = await Promise.all([prepareWater(device), prepareWater(device, true), ThingHits.open(device), WaterFinder.open(device)]);
+    return new WaterHost(device, drawn, crossing, hits, finder);
+  },
+});
 
 class WaterHost implements Host<FlatFrame> {
   readonly name = 'water';
   readonly reusable = true;
   readonly chipMs = null;
-  private rows?: GPUBuffer;
+  private readonly rows: RowTable;
   private readonly lit: LitCorners;
-  private modes?: GPUBuffer;
+  private readonly modes: RowTable;
   private tiles?: { buffer: GPUBuffer; key: string; revision: number };
   private exposure?: GPUBuffer;
   private readonly word = new Float32Array(4);
   drawnRows = 0;
   private laidRows = 0;
-  waiting = false;
+  private volumesWait = false;
+  get waiting() { return this.volumesWait || this.finder.coming && this.drawnRows > 0; }
+  // source: OURS, how far the waves have risen over the even sea that stood until they could be found
+  private rise: UnitInterval = 0;
+  private risenAtS?: Seconds;
+  get surfaceRevision() { return 'risen ' + this.rise; }
   private hitsSay = 'nothing has been laid';
   private unready = 'no scene has been prepared';
   private readonly told = { corners: { of: '', revision: 0 }, modes: { of: '', revision: 0 }, given: 0 };
   private given?: StandingWaters;
   private standing: StandingWaters = { waters: [], laced: false };
   constructor(private readonly device: GPUDevice, private readonly ready: Ready,
-    private readonly crossing: Ready, private readonly hits: ThingHits, private readonly finder: WaterFinder) { this.lit = new LitCorners(device); }
+    private readonly crossing: Ready, private readonly hits: ThingHits, private readonly finder: WaterFinder) {
+    this.lit = new LitCorners(device);
+    this.rows = new RowTable(device, 'Water corners');
+    this.modes = new RowTable(device, 'Water waves');
+  }
 
   volumeShaderParts() { return [waterPart]; }
 
@@ -125,7 +147,7 @@ class WaterHost implements Host<FlatFrame> {
     if (!corners.value) return succeeded(scene.water.count ? [this.hitsSay] : []);
     const { buffer, count } = corners.value;
     // source: OURS, water that is marked and not found would be read from an old picture, so none is marked until its volumes stand
-    if (!looks) this.waiting = !step.volumes;
+    if (!looks) this.volumesWait = !step.volumes;
     if (!looks && !step.volumes) { this.hitsSay = 'the volumes of the light are on their way'; return succeeded([this.hitsSay]); }
     const marked = this.hits.encode(step, preserve, points.light.bands, pass => {
       pass.setPipeline(pipeline);
@@ -142,7 +164,7 @@ class WaterHost implements Host<FlatFrame> {
     const waters = this.standing.waters.flatMap(water => { const view = this.lit.viewOf(water.frame, scene.spaces); return view === undefined ? [] : [{ ...water, view }]; }), gone = this.standing.waters.length - waters.length;
     const first = corners.value.views, seen = this.standing.waters.map(({ frame }) => `${frame} through view ${this.lit.viewOf(frame, scene.spaces) ?? 'none'}`);
     this.hitsSay = `${count / 3} triangles drawn through views ${first}; waves of ${seen.join(', ') || 'no water'}`;
-    const found = this.finder.encode(step, { views, triangles: count / 3, laced: this.standing.laced, waters });
+    const found = this.finder.encode(step, { views, triangles: count / 3, laced: this.standing.laced, waters, rise: this.rise });
     if (!found.ok) return found;
     return succeeded([...gone ? [`the row of the frame of ${gone} waters`] : [], ...this.standing.waters.length ? [] : ['its waves']]);
   }
@@ -167,7 +189,7 @@ class WaterHost implements Host<FlatFrame> {
 
   get needs() { return this.ready.ok ? ['scene', 'surface', 'views', 'pass'] as const : []; }
   get drawnMarks() { return this.hits.drawn; }
-  get bytes() { return this.hits.bytes + this.lit.bytes + this.finder.bytes + (this.rows?.size ?? 0) + (this.modes?.size ?? 0) + (this.tiles?.buffer.size ?? 0) + (this.exposure?.size ?? 0); }
+  get bytes() { return this.hits.bytes + this.lit.bytes + this.finder.bytes + this.rows.bytes + this.modes.bytes + (this.tiles?.buffer.size ?? 0) + (this.exposure?.size ?? 0); }
 
   private tell(frame: FlatFrame, text: string) {
     const faults = frame.reading?.faults;
@@ -178,6 +200,8 @@ class WaterHost implements Host<FlatFrame> {
   prepare(frame: FlatFrame) {
     this.drawnRows = 0;
     const { water, waves, volumes, spaces } = frame.scene;
+    // source: OURS, the search for the waves is the longest program of the sea: it is made for a scene with water or for a wet world on the way, and an even sea stands until it is there
+    if (water.count || wetAhead(frame)) this.finder.ask();
     if (!water.count) { this.unready = 'the scene has no water'; return false; }
     // source: OURS, the view of the bare engine shows the waves of one water at a time, the first that is drawn
     const tiles = spaces.map((_, space) => volumes.get(wavesKey(space))).find(block => block);
@@ -187,17 +211,8 @@ class WaterHost implements Host<FlatFrame> {
     if (Math.max(water.bytes, waves.bytes) > Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize))
       return this.tell(frame, 'Water draw fewer corners than ' + water.count + ' on this device');
     const sent = attempt(() => {
-      const upload = (buffer: GPUBuffer | undefined, rows: FlatRows, label: string) => {
-        const fresh = !buffer || rows.bytes > buffer.size;
-        if (fresh) {
-          buffer?.destroy();
-          buffer = device.createBuffer({ label, size: rows.bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-        }
-        uploadRows(rows, device.queue, buffer!, fresh);
-        return buffer!;
-      };
-      this.rows = upload(this.rows, water, 'Water corners');
-      this.modes = upload(this.modes, waves, 'Water waves');
+      this.rows.send(water);
+      this.modes.send(waves);
       if (this.tiles?.key !== tiles.key || this.tiles.revision !== tiles.revision) {
         if (!this.tiles || this.tiles.buffer.size !== tiles.data.byteLength) {
           this.tiles?.buffer.destroy();
@@ -209,6 +224,8 @@ class WaterHost implements Host<FlatFrame> {
       this.exposure ??= device.createBuffer({ label: 'Water exposure', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     }, deviceFault);
     if (!sent.ok) return this.tell(frame, 'Water device error. ' + String(sent.error.cause));
+    if (this.finder.finds) this.rise = passes(frame.passing, this.rise, 1, this.risenAtS);
+    this.risenAtS = frame.passing?.nowS;
     this.drawnRows = water.count / 3;
     return true;
   }
@@ -223,12 +240,12 @@ class WaterHost implements Host<FlatFrame> {
       this.device.queue.writeBuffer(this.exposure!, 0, this.word);
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: views } }, { binding: 4, resource: { buffer: this.rows! } }, { binding: 5, resource: { buffer: this.exposure! } }, { binding: 6, resource: { buffer: this.modes! } }, { binding: 8, resource: { buffer: this.tiles!.buffer } },
+        { binding: 0, resource: { buffer: views } }, { binding: 4, resource: { buffer: this.rows.buffer! } }, { binding: 5, resource: { buffer: this.exposure! } }, { binding: 6, resource: { buffer: this.modes.buffer! } }, { binding: 8, resource: { buffer: this.tiles!.buffer } },
       ] }));
       pass.draw(frame.scene.water.count);
     }, deviceFault);
     return drawn.ok || this.tell(frame, 'Water device error. ' + String(drawn.error.cause));
   }
 
-  destroy() { this.hits.destroy(); this.finder.destroy(); this.lit.destroy(); this.rows?.destroy(); this.modes?.destroy(); this.tiles?.buffer.destroy(); this.exposure?.destroy(); }
+  destroy() { this.hits.destroy(); this.finder.destroy(); this.lit.destroy(); this.rows.destroy(); this.modes.destroy(); this.tiles?.buffer.destroy(); this.exposure?.destroy(); }
 }

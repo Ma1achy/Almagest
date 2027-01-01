@@ -31,10 +31,12 @@ import { PassBook } from '../../../../../src/engine/render/camera/lens/passes.gp
 import { Transform } from '../../../../../src/engine/render/camera/lens/transform.gpu';
 import focusMotionSource from '../../../../../src/engine/render/camera/shaders/focus-motion.wgsl?raw';
 import glareSource from '../../../../../src/engine/render/camera/shaders/glare.wgsl?raw';
+import numbersWgsl from '../../../../../src/core/math/numbers.wgsl?raw';
 import lookPackWgsl from '../../../../../src/engine/render/camera/shaders/look-pack.wgsl?raw';
-import sensorSource from '../../../../../src/engine/render/camera/shaders/sensor.wgsl?raw';
+import sensorWgsl from '../../../../../src/engine/render/camera/shaders/sensor.wgsl?raw';
 
-const lookPackSource = srgbWgsl + lookPackWgsl;
+const sensorSource = numbersWgsl + sensorWgsl;
+const lookPackSource = numbersWgsl + srgbWgsl + lookPackWgsl;
 import {
   eyeColourSense,
   packBridgeParams,

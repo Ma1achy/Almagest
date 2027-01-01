@@ -75,7 +75,7 @@ describe('a galaxy marched through the tree', () => {
     const points = new Float32Array([
       SUN_POSITION[0] - 0.036, 0.002, 0.006, 0.0008, SUN_POSITION[0] - 0.048, -0.005, 0.012, 0.0010, 0.12, -0.05, 0, 0.0030,
     ]);
-    const drawn = withGenerator(MILKY_WAY_RECORD.drawn!, 'accepted'), turned = madeGalaxy({ ...drawn, winding: -1, barAngleDeg: -drawn.barAngleDeg, warpAngleDeg: -drawn.warpAngleDeg! }).data.structureCtx;
+    const drawn = withGenerator(MILKY_WAY_RECORD.drawn!, 'accepted'), turned = madeGalaxy({ ...drawn, hand: 1, winding: -1, barAngleDeg: -drawn.barAngleDeg, warpAngleDeg: -drawn.warpAngleDeg! }).data.structureCtx;
     const read = askPoints(openGalaxy(turned, 64), '  let t = galThreads(base, q.xyz, q.w, max(q.w, galCavity(base, q.xyz).wall));\n  told[id.x] = vec4f(t.fine, t.coarse, t.first, 0.0);', points);
     // source: 23 December good march, dust-field.wgsl at the same points, for a disc that turned the other way, NOTES.md section 5
     for (const [i, value] of [[0, 0.0606], [1, 0.0680], [4, 0.0411], [5, 0.0690], [8, 1.4905]] as const) expect(read[i]!).toBeCloseTo(value, 2);

@@ -1,10 +1,13 @@
 import { attempt, failed, succeeded, type Result } from '../../../../core/result';
 import { heard } from '../../../../core/workers/spawn';
-import type { Answer, Take } from '../../../../universe/address/faces';
-import { readFace, Readings } from '../../../../universe/address/readings';
-import type { AgeState } from '../../../../universe/ages/face';
-import { SECOND } from '../../../../universe/time/clock';
+import { sayFault, type Answer, type PlaceAsked, type Take } from '../../../../universe/address/faces';
+import { Readings, type Watch } from '../../../../universe/address/readings';
+import { window, type Moment } from '../../../../universe/time/clock';
+import type { SunNow } from '../../../../makers/cosmos/magnetism/star/sun-rows';
+import { existingWork, hasWorkers, work } from '../../../../engine/run/jobs';
+import type { Passing } from '../../../../engine/run/level/passing';
 import type { Vector3 } from '../../../../core/math/vec';
+import { parsecM } from '../../../../core/physics/constants';
 import { cameraFocalPx } from '../../../../engine/render/camera/flight/state';
 import { NEAR_M } from '../../../../engine/render/debug-picture/view';
 import type { FlatFrame, Host } from '../../../../engine/render/frame/hosts';
@@ -14,7 +17,6 @@ import { channelsOf, type Channels } from '../../../../engine/render/picture/ban
 import type { LightScene } from '../../../../engine/render/picture/contract';
 import { sight } from '../../../../engine/render/picture/projection';
 import type { SurfaceHitEncodeStep } from '../../../../engine/render/picture/screen.gpu';
-import type { BodySpace } from '../../../../engine/render/volume/scene/bodies';
 import { PIECES_A_PASS, ThreadRows } from '../corona/threads/rows';
 import { BandClock, cellsOf, columnsOf, PARTS, workOn, type Round } from '../../../../engine/render/light/band-clock.gpu';
 import { CarriedHits, KEPT_BYTES } from '../../../../engine/render/light/carried/pass.gpu';
@@ -25,6 +27,8 @@ import {
   daylightWhiteBalance,
   meanDiscWm2Sr,
   packStars,
+  reachPxOf,
+  RESOLVED_DISC_PX,
   STAR_FLAG_FEEDING,
   STAR_FLAG_NEUTRON,
   STAR_HEADER_VEC4S,
@@ -32,7 +36,8 @@ import {
   type PackedStars,
   type StarInput,
 } from './pack';
-import { starRecordFromAge, type StarSpace } from './records';
+import { LAID, strongestPoles } from '../sun/sunspots';
+import type { StarPictureRecord, StarSpace } from './records';
 import { starComposeCode, starKeepCode, starNetBuildCode, starOverCode, starFamilies, starPresentCode, starThreadCode } from './shader-code';
 
 // source: OURS, one ray at once so that a star stands in the first picture, then as many as let the finest threads of its spots lie smooth; the original took four to nine
@@ -41,8 +46,6 @@ const STAGES = [1, 8] as const, STAGES_OF_FOUR = [1, 2] as const;
 const sendsFour = ({ flags }: PackedStars) => (flags & (STAR_FLAG_FEEDING | STAR_FLAG_NEUTRON)) !== 0;
 const stagesOf = (packed: PackedStars): readonly [first: number, whole: number] => sendsFour(packed) ? STAGES_OF_FOUR : STAGES;
 const BAND_ROWS = 8;
-// source: OURS, a star ages over years and its picture is turned by the clock of the frame: what its age gives is asked again each second, and the last stands meanwhile
-const AGE_LASTS = SECOND;
 const NET_MAP_SIDE = 1024;
 const NET_SLICE_ROWS = 128;
 
@@ -150,21 +153,28 @@ async function buildPipelines(device: GPUDevice): Promise<Result<StarPipelines, 
   return succeeded({ composeLayout, threads, keep, overLayout, over, netLayout, netBuild, presentLayout, present });
 }
 
+const SAMPLED_WORDS = 256;
+function sampleOf({ buffer, byteOffset, length }: Float32Array<ArrayBuffer>): string {
+  const words = new Uint32Array(buffer, byteOffset, length), step = Math.max(1, Math.floor(length / SAMPLED_WORDS));
+  let hash = 2166136261;
+  for (let i = 0; i < length; i += step) hash = Math.imul(hash ^ words[i]!, 16777619);
+  return `${length}:${hash >>> 0}`;
+}
+
 // source: Fowler, Noll & Vo, FNV-1a over the packed words: the same numbers are the same picture
-function contentOf({ headers, tables, starCount, threadPass }: PackedStars): string {
+function contentOf({ headers, tables, starCount, threadPass, told }: PackedStars): string {
   let hash = 2166136261;
   for (const { buffer, byteOffset, length } of [headers, tables]) for (const word of new Uint32Array(buffer, byteOffset, length)) hash = Math.imul(hash ^ word, 16777619);
-  const threads = threadPass ? [...threadPass.sets ?? [], ...(threadPass.layers ?? []).flatMap(layer => layer.sets)].map(set => set.points.length) : [];
-  return [starCount, tables.length, hash >>> 0, ...threads].join('.');
+  const threads = threadPass ? [...threadPass.sets ?? [], ...(threadPass.layers ?? []).flatMap(layer => layer.sets)].map(set => sampleOf(set.points)) : [];
+  return [starCount, tables.length, hash >>> 0, ...threads, told].join('.');
 }
 
 // source: pack.ts, the camera of a packed star looks along minus z with y upwards; the picture's looks along z with y downwards
-const pictured = (row: Float32Array, at: number): Vector3 => [row[at]!, -row[at + 1]!, -row[at + 2]!];
-function viewFrom({ headers, starCount, width, height, focalPx }: PackedStars, inputs: readonly StarInput[], channels: Channels): CarriedView {
-  const words = STAR_HEADER_VEC4S * 4, slots = new Uint32Array(headers.buffer, headers.byteOffset, headers.length);
-  const bodies = Array.from({ length: starCount }, (_, star): CarriedBody => {
-    const row = headers.subarray(star * words, (star + 1) * words), slot = slots[star * words + 7]!, { address, radiusM, temperatureK } = inputs[slot - 1]!.record;
-    return { slot, address, way: pictured(row, 0), distanceM: row[3]!, axes: [12, 16, 20].map(at => pictured(row, at)), solidM: radiusM, glowWm2Sr: meanDiscWm2Sr(temperatureK, channels) };
+const pictured = (ways: readonly number[], at: number): Vector3 => [ways[at]!, -ways[at + 1]!, -ways[at + 2]!];
+function viewFrom({ width, height, focalPx, ways, distancesM, emitterIds }: PackedStars, inputs: readonly StarInput[], channels: Channels): CarriedView {
+  const bodies = emitterIds.map((slot, i): CarriedBody => {
+    const { address, radiusM, temperatureK } = inputs[slot - 1]!.record, at = 12 * i;
+    return { slot, address, way: pictured(ways, at), distanceM: distancesM[i]!, axes: [3, 6, 9].map(k => pictured(ways, at + k)), solidM: radiusM, glowWm2Sr: meanDiscWm2Sr(temperatureK, channels) };
   });
   return { width, height, focalPx, bodies };
 }
@@ -204,12 +214,15 @@ class StarPictureHost implements Host<FlatFrame> {
   private readonly carried: CarriedHits;
   private computed = '';
   private shownLight?: number | string;
+  private toldNow = '';
+  private toldShown?: string;
+  private steppedS?: number;
   private job?: Job;
   private readonly clock: BandClock;
   get surfaceRevision(): string { return this.carried.revision; }
 
-  private readonly cache = new StarTableCache();
-  private readonly ages: Readings<AgeState>;
+  private readonly cache = new StarTableCache(() => hasWorkers() ? existingWork() ?? work() : undefined);
+  private readonly surfaces = new Readings<SunNow | null>({ face: 'stars', wake: () => this.wakeCallback?.(), read: (asked, watch) => this.laidAt(asked, watch) });
   private uniformBuf?: GPUBuffer;
   private headersBuf?: GPUBuffer;
   private tablesBuf?: GPUBuffer;
@@ -235,12 +248,11 @@ class StarPictureHost implements Host<FlatFrame> {
   ) {
     this.clock = new BandClock(device);
     this.carried = new CarriedHits(device, () => this.wakeCallback?.());
-    this.ages = new Readings({ face: 'ages', lasts: AGE_LASTS, wake: () => this.wakeCallback?.(), read: (asked, watch) => readFace<AgeState>(this.take('ages'), asked, watch) });
     this.cache.onReady(() => this.wakeCallback?.());
   }
 
   get waiting(): boolean {
-    return this.building || !!this.job || this.carried.waiting || this.composers.some(({ made }) => !made) || this.cache.waiting || this.ages.late.length > 0;
+    return this.building || !!this.job || this.carried.waiting || this.composers.some(({ made }) => !made) || this.cache.waiting || this.cache.takeOver.moving || this.surfaces.late.length > 0;
   }
 
   get bytes(): number {
@@ -297,34 +309,31 @@ class StarPictureHost implements Host<FlatFrame> {
     this.netSampler ??= device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge' });
   }
 
-  private collectInputs(frame: FlatFrame, emitterOf: (address: string) => number): StarInput[] {
+  private readonly laidAt = async (asked: PlaceAsked, watch: Watch): Promise<Answer<SunNow | null>> => {
+    const face = await this.take('stars');
+    if (!face.ok) return face;
+    watch(face.value);
+    const star = await face.value.of(asked);
+    return star.ok ? succeeded(star.value.laid && strongestPoles(star.value.laid)) : star;
+  };
+
+  private laidOn({ address, traits }: StarPictureRecord, moment: Moment): SunNow | undefined {
+    if (!traits.photosphere) return undefined;
+    const answer = this.surfaces.at({ address, moment: window(moment, LAID).number * LAID });
+    return answer?.ok && answer.value || undefined;
+  }
+
+  private collectInputs(frame: FlatFrame, emitterOf: (address: string) => number, focalPx?: number): StarInput[] {
     const view = frame.points?.view;
     if (!view) return [];
-    const moment = frame.reading?.eye.time ?? 0n;
-    const out: StarInput[] = [];
-    const seen = new Set<string>();
-    const spaces: (StarSpace & BodySpace)[] = frame.scene.spaces;
-    for (let i = 0; i < spaces.length; i++) {
-      const space = spaces[i]!;
-      const axis = sight(view, i);
-      if (space.stars) {
-        for (const record of space.stars) {
-          seen.add(record.address);
-          out.push({ record, sight: axis, emitterId: emitterOf(record.address) });
-        }
-      }
-      if (space.emitters) {
-        for (const em of space.emitters) {
-          if (seen.has(em.address)) continue;
-          const age = this.ages.at({ address: em.address, moment });
-          const record = age?.ok ? starRecordFromAge(age.value, em.address, em.galaxyAddress, [em.positionM[0], em.positionM[1], em.positionM[2]], moment) : undefined;
-          if (!record) continue;
-          seen.add(em.address);
-          out.push({ record, sight: axis, emitterId: emitterOf(em.address) });
-        }
-      }
-    }
-    return out;
+    const spaces: StarSpace[] = frame.scene.spaces;
+    return spaces.flatMap((space, i) => {
+      const axis = sight(view, i), unitM = space.frame.unitPc * parsecM;
+      return (space.stars ?? []).map(record => ({
+        record, sight: axis, frame: i, unitM, emitterId: emitterOf(record.address),
+        laid: focalPx !== undefined && reachPxOf({ record, sight: axis }, focalPx) >= RESOLVED_DISC_PX ? this.laidOn(record, record.moment) : undefined,
+      }));
+    });
   }
 
   private encodeNetBuild(encoder: GPUCommandEncoder, pipes: StarPipelines, packed: PackedStars): void {
@@ -528,6 +537,12 @@ class StarPictureHost implements Host<FlatFrame> {
     return undefined;
   }
 
+  private passOver(passing: Passing | undefined): void {
+    const { takeOver } = this.cache, isSeen = !takeOver.moving || this.toldShown === this.toldNow;
+    takeOver.step(passing, isSeen ? this.steppedS : passing?.nowS);
+    if (isSeen) this.steppedS = passing?.nowS;
+  }
+
   prepare(frame: FlatFrame): boolean {
     this.drawnRows = 0;
     this.standing = undefined;
@@ -540,14 +555,19 @@ class StarPictureHost implements Host<FlatFrame> {
     const channels = channelsOf(bands);
     if (!channels.ok) return this.fault(frame, 'Star picture channels invalid.');
 
-    this.ages.begin();
-    const inputs: StarInput[] = this.collectInputs(frame, () => 0).map((item, idx) => ({ ...item, emitterId: idx + 1 }));
-    if (!inputs.length) return false;
+    this.surfaces.begin();
+    const inputs: StarInput[] = this.collectInputs(frame, () => 0, cameraFocalPx(camera)).map((item, idx) => ({ ...item, emitterId: idx + 1 }));
+    if (!inputs.length) { this.cache.takeOver.step(undefined); return false; }
+    this.passOver(frame.passing);
+    for (const [address, why] of this.surfaces.faults) this.fault(frame, `Surface of the star ${address}: ${sayFault(why)}`);
+    for (const why of this.cache.faults) this.fault(frame, why);
 
     const projection = { width: camera.width, height: camera.height, focalPx: cameraFocalPx(camera) };
     const packed = packStars(inputs, projection, channels.value, this.cache, this.clock.atOnce);
     if (!packed.ok) return this.fault(frame, packed.error.kind === 'outside-law' ? packed.error.says : 'Could not pack stars.');
     if (!packed.value.starCount) return false;
+    this.toldNow = packed.value.told;
+    if (this.toldNow) this.wakeCallback?.();
     this.standing = viewFrom(packed.value, inputs, channels.value);
     this.carried.open();
     if (!ready) { this.build(); return false; }
@@ -585,7 +605,7 @@ class StarPictureHost implements Host<FlatFrame> {
   private lay(packed: PackedStars, hitsBytes: number): void {
     const { device } = this, storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, uniform = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
     this.ensureTextures(packed.width, packed.height);
-    this.uniformBuf = this.ensureBuffer(this.uniformBuf, 48, uniform, 'Star compose uniform');
+    this.uniformBuf = this.ensureBuffer(this.uniformBuf, 64, uniform, 'Star compose uniform');
     this.headersBuf = this.ensureBuffer(this.headersBuf, packed.headers.byteLength, storage, 'Star headers');
     this.tablesBuf = this.ensureBuffer(this.tablesBuf, packed.tables.byteLength, storage, 'Star tables');
     this.hitsBuf = this.ensureBuffer(this.hitsBuf, hitsBytes, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC, 'Star surface hits');
@@ -626,6 +646,7 @@ class StarPictureHost implements Host<FlatFrame> {
     if (endsRound) job.round = shows ? 0 : job.round + 1;
     if (shows) {
       this.shownLight = job.light;
+      this.toldShown = packed.told;
       if (++job.stage === stagesOf(packed).length) { this.computed = job.key; this.job = undefined; }
     } else if (clock.atOnce) this.advance(job, pipes, compose);
   }
@@ -680,6 +701,7 @@ class StarPictureHost implements Host<FlatFrame> {
   }
 
   destroy(): void {
+    this.surfaces.clear();
     this.clock.destroy();
     this.uniformBuf?.destroy();
     this.headersBuf?.destroy();

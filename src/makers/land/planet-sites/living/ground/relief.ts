@@ -2,18 +2,19 @@ import { positivePower } from '../../../../../core/math/det';
 import { BoundedMap } from '../../../../../core/memory/cache';
 import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geometry/cube';
 import { tape } from '../../../../../core/tape/record';
-import { add, dot, fbm, len, lost, mix, ridges, sat, shown, scale, smooth, unit } from '../../../terrain/noise';
-import { coursesAt } from './courses';
+import { add, dot, fbm, len, lost, mix, ridges, sat, scale, shown, smooth, unit } from '../../../terrain/noise';
+import { NEAR_WORDS, coursesAt } from './courses';
 import { bankRiseM } from '../../../terrain/relief/bank';
 import type { Sheet } from '../../land/ground/relief';
 import { bentPlaceM, lakeEdgeM, lakeSeed, riverDepthM, riverHalfWidthM } from '../../../waters/rivers/inland';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
-import { GLOBE_SIDE, VALLEY_M, BIN_SIDE, broad, cellOf, finerClimate, globe, large, readAt, shape, type Globe, type GlobeForm } from '../globe';
+import { GLOBE_SIDE, VALLEY_M, BIN_SIDE, broad, cellOf, finerClimate, globe, large, readAt, shape, type Air, type Globe, type Charter } from '../globe';
 import { smoothAt, ventsNear, volcano } from '../crust';
 import type { Planet } from '../record';
 
 export interface Living { planet: Planet; radiusM: number; globe: Globe;   grown?: boolean }
-export interface Forming { planet: Planet; radiusM: number; globe: GlobeForm }
+export interface Forming { planet: Planet; radiusM: number; globe: Charter; grown?: boolean }
+export const airOf = ({ globe }: Living | Forming): Air | undefined => 'seasonal' in globe ? globe : globe.air;
 const made = new BoundedMap<string, Globe>(2);
 export const heldGlobes = () => made as ReadonlyMap<string, Globe>;
 export function letGlobesGo(): void { made.clear(); }
@@ -36,8 +37,10 @@ export const DEEP_M = 60;
 // source: MEASURED on 20,000 places, the spread of `ridges` 34 km wide and 0.72 high
 const CREST = 0.5;
 const SLOPE = 0.6, RISE_M = 190, RISE_OVER_M = 1500, RISE_POWER = 1.35;
+// source: ESTIMATE, the outer side of the ground that holds a lake grows steeper with the way down until it lies as steep as any other side
+const DAM_SLOPE = 0.3, DAM_BENDS_PER_M = 3e-4, DAM_BENDS_M = (SLOPE - DAM_SLOPE) / DAM_BENDS_PER_M;
+const damFallM = (outM: number): number => { const bentM = Math.min(outM, DAM_BENDS_M); return DAM_SLOPE * bentM + DAM_BENDS_PER_M / 2 * bentM * bentM + SLOPE * (outM - bentM); };
 const plainM = (halfWidthM: number) => 260 + 5 * halfWidthM;
-/** From brim to brim of the valley that a river has cut to this depth. */
 const valleyWidthM = (halfWidthM: number, deepM: number) => 2 * (halfWidthM + plainM(halfWidthM) + RISE_OVER_M * positivePower(Math.max(deepM, 0) / RISE_M, 1 / RISE_POWER));
 
 const F = 5;
@@ -46,10 +49,11 @@ export const smoothFields = (radiusM: number, texelM: number) => texelM * CELLS 
 const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
 function fields(w: Living | Forming, d: Vector3, o: Float64Array, i: number): void {
   const c = w.globe.crust, own = c && shape(c, w.planet, d);
-  const l = own ? { land: own.h + ('basins' in w.globe && w.globe.basins ? smoothAt(w.globe.basins.lift, GLOBE_SIDE, d, readAt) : 0), range: own.range, rough: own.rough } : large(w.planet, d);
+  const l = own ? { land: own.h + (w.globe.lift ? smoothAt(w.globe.lift, c.n, d, readAt) : 0), range: own.range, rough: own.rough } : large(w.planet, d);
   o[i] = l.land; o[i + 1] = l.range; o[i + 2] = l.rough;
-  if (!('warmth' in w.globe)) return;
-  const { seaLevelKelvin, annualRainMYr } = finerClimate(w.globe, d, own?.swell);
+  const air = airOf(w);
+  if (!air) { o[i + 3] = NaN; return; }
+  const { seaLevelKelvin, annualRainMYr } = finerClimate({ ...air, seed: w.planet.seed, crust: c }, d, own?.swell);
   o[i + 3] = seaLevelKelvin; o[i + 4] = annualRainMYr;
 }
 
@@ -92,6 +96,9 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
   const plates = tape && new Float64Array(n), ranged = tape && new Float64Array(n), watered = tape && new Float64Array(n);
   const courses = 'rivers' in w.globe ? coursesAt({ globe: w.globe, radiusM: R }, texel) : undefined;
   const crust = w.globe.crust, basins = 'basins' in w.globe ? w.globe.basins : undefined, fires = crust ? ventsNear(crust, net(at, page.x0, page.y0, page.nx, page.ny), texel) : [], low = crust ? 40 : 90;
+  const { shut: shutAt } = w.globe;
+  // source: OURS, a shut hollow is dry land; the share runs to nought at the side of the last square with a shut corner, so that its floor ends in a slope
+  const dried = (d: Vector3, h: number) => h >= 1 || !crust || !shutAt ? h : mix(h, Math.max(1 + 0.02 * h, 0.6), smooth(0, 0.25, readAt(shutAt, crust.n, d)));
   const fill = (i: number) => {
     const x = i % nx, y = (i - x) / nx, o = i * F;
     if (smoothed) smoothed(x, y, o);
@@ -107,38 +114,47 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
     for (const v of fires) h = volcano(crust!, v, d, R, h, texel);
     if (h < 1 && base > 0) h = mix(h, 8 - 0.02 * h, smooth(0, 45, base));
     if (!courses) {
+      h = dried(d, h);
       out.h[i] = shoreHeightM(h);
       out.lost[i] = lost.v;
+      out.warm[i] = m[o + 3]!;
+      out.rain[i] = m[o + 4]!;
       return;
     }
     const originalM = h;
-    let water = 0, damp = 0, cutM = 0;
+    let water = 0, damp = 0, cut = false;
     const { reaches, lakes, distances: at_ } = courses.inCell(cellOf(d));
     if (reaches.length || lakes.length) {
       let bed = 0, bank = -Infinity;
-      let cap = Infinity, capShown = 1, byRiver = true; const nR = reaches.length, nL = lakes.length;
+      let cap = Infinity; const nR = reaches.length, nL = lakes.length;
       const b = bentPlaceM(q, texel, R, s);
       for (let k = 0; k < nR; k++) {
         const e = reaches[k]!, t = sat(dot(add(b, scale(e.a, -1)), e.ab) / e.l2);
         const widthM = riverHalfWidthM(e.qa + (e.qb - e.qa) * t);
         const farM = len(add(b, scale(unit(add(e.a, scale(e.ab, t))), -R)));
         const offM = farM - widthM;
-        at_[3 * k] = t;
-        at_[3 * k + 1] = offM;
-        at_[3 * k + 2] = widthM;
+        at_[NEAR_WORDS * k] = t;
+        at_[NEAR_WORDS * k + 1] = offM;
+        at_[NEAR_WORDS * k + 2] = widthM;
         const lowM = e.za + (e.zb - e.za) * t + 1.6, sideM = lowM + SLOPE * Math.max(offM, 0);
-        if (offM <= VALLEY_M && sideM < cap) { cap = sideM; capShown = shown(valleyWidthM(widthM, h - lowM), texel); }
+        const reached = offM <= VALLEY_M;
+        at_[NEAR_WORDS * k + 3] = reached ? sideM : Infinity;
+        at_[NEAR_WORDS * k + 4] = reached ? shown(valleyWidthM(widthM, h - lowM), texel) : 0;
+        if (reached) cap = Math.min(cap, sideM);
       }
       for (let k = 0; k < nL; k++) {
         const e = lakes[k]!, far = len(add(b, scale(e.c, -1))), edge = lakeEdgeM(q, e.r, lakeSeed(s, e.index));
-        const o = 3 * (nR + k);
+        const o = NEAR_WORDS * (nR + k);
         at_[o] = far;
         at_[o + 1] = edge;
-        if (far - edge <= e.marginM) { const sideM = e.z + 1.6 + SLOPE * Math.max(far - edge, 0); if (sideM < cap) { cap = sideM; capShown = 1; byRiver = false; } }
+        const sideM = far - edge <= e.marginM ? e.z + 1.6 + SLOPE * Math.max(far - edge, 0) : Infinity;
+        at_[o + 3] = sideM;
+        at_[o + 4] = 1;
+        cap = Math.min(cap, sideM);
       }
       const pour = (code: number, z: number) => { if (z > cap || water > 0 && z > bed + 3 || code < 0.02 || water > 0 && Math.abs(z - bed) <= 3 && code <= water) return; water = code; bed = z; };
       for (let k = 0; k < nR; k++) {
-        const e = reaches[k]!, t = at_[3 * k]!, off = at_[3 * k + 1]!, W = at_[3 * k + 2]!, flow = e.qa + (e.qb - e.qa) * t, z = e.za + (e.zb - e.za) * t, far = off + W;
+        const e = reaches[k]!, t = at_[NEAR_WORDS * k]!, off = at_[NEAR_WORDS * k + 1]!, W = at_[NEAR_WORDS * k + 2]!, flow = e.qa + (e.qb - e.qa) * t, z = e.za + (e.zb - e.za) * t, far = off + W;
         if (off > VALLEY_M) continue;
         const plain = plainM(W), side = Math.max(off - plain, 0) / RISE_OVER_M;
         const riseM = RISE_M * positivePower(side, RISE_POWER);
@@ -151,24 +167,34 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
         const share = sat((W - far) / texel + 0.5) * Math.min(1, 2 * W / texel);
         if (share > 0) { const fw = far / W, deep = riverDepthM(flow) * Math.max(1 - fw * fw, 0), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, z); }
       }
-      cutM = Math.max(0, originalM - h);
+      cut = h < originalM;
       for (let k = 0; k < nL; k++) {
-        const e = lakes[k]!, far = at_[3 * (nR + k)]!, edge = at_[3 * (nR + k) + 1]!, off = far - edge;
+        const e = lakes[k]!, far = at_[NEAR_WORDS * (nR + k)]!, edge = at_[NEAR_WORDS * (nR + k) + 1]!, off = far - edge;
         if (off > e.marginM) continue;
         const out_ = Math.max(off, 0); h = Math.min(h, e.z + 2 + 0.05 * out_ + 6e-5 * out_ * out_); const down = Math.max(out_ - 0.15 * e.r - 200, 0);
-        bank = Math.max(bank, e.z + 1.5 - 0.004 * out_ - 0.3 * down - 1.5e-4 * down * down); if (off > 0) damp = Math.max(damp, sat(1 - off / 900));
+        bank = Math.max(bank, e.z + 1.5 - 0.004 * out_ - damFallM(down)); if (off > 0) damp = Math.max(damp, sat(1 - off / 900));
         const share = sat(0.5 - off / texel) * Math.min(1, 2 * edge / texel);
         if (share > 0) { const fe = Math.min(far / edge, 1), deep = e.deep * (1 - fe * fe * Math.sqrt(fe)), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, e.z); }
       }
-      h = Math.max(h, bank); if (h > cap) { const wornM = (h - cap) * capShown; h -= wornM; if (byRiver) cutM += wornM; }
+      h = Math.max(h, bank);
+      if (h > cap) {
+        const high = h;
+        let byRiver = false;
+        for (let k = 0; k < nR + nL; k++) {
+          const sideM = at_[NEAR_WORDS * k + 3]!, worn = high > sideM ? mix(high, sideM, at_[NEAR_WORDS * k + 4]!) : high;
+          if (worn < h) { h = worn; byRiver = k < nR; }
+        }
+        if (byRiver) cut = true;
+      }
       if (water > 0) { if (bed <= 0.5 && h < 0.5) water = 0; else h = mix(h, bed, Math.min(1, 2 * water)); }
     }
     const shut = basins ? basins.at[nodeNear(d)]! : 0, stands = shut ? basins!.level[shut]! : -1;
     if (stands > 0 && h < stands) { water = 0.5 + 0.5 * Math.sqrt(sat((stands - h) / DEEP_M)); h = stands; }
-    else if (shut && water === 0) { damp = Math.max(damp, stands > 0 ? sat(1 - (h - stands) / 12) : 0); if (h < 1) h = Math.max(1 + 0.02 * h, 0.6); }
+    else if (shut && water === 0) { damp = Math.max(damp, stands > 0 ? sat(1 - (h - stands) / 12) : 0); }
+    if (water === 0) h = dried(d, h);
     if (watered) watered[i] = h;
     if (water === 0) h = shoreHeightM(h);
-    if (cutM > 0) out.incisionM[i] = Math.min(cutM, Math.max(0, shoreHeightM(originalM) - h));
+    if (cut) out.incisionM[i] = Math.max(0, shoreHeightM(originalM) - h);
     out.h[i] = h; out.lost[i] = lost.v; out.water[i] = water; out.warm[i] = m[o + 3]!; out.rain[i] = Math.max(m[o + 4]!, 0); out.damp[i] = damp; out.rubble[i] = 0.4 * range; out.age[i] = 1;
   };
   const record = () => {

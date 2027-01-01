@@ -6,7 +6,7 @@ import { evOfNu, umOfNu } from '../../../../core/physics/light/spectrum/domain';
 import type { Moment } from '../../../../universe/time/clock';
 import { plasmaFrequency } from '../../../../core/physics/light/gas/freefree';
 import { gasCrossSection, kleinNishina } from '../../../../core/physics/light/spectrum/opacity';
-import { integrateBandMean, integrateBandWatts, planckRadianceSiWPerM2SrHz } from '../../../../core/physics/light/spectrum/bands';
+import { integrateBandMean, integrateBandWatts, maxPlanckArgumentInBand, planckRadianceSiWPerM2SrHz } from '../../../../core/physics/light/spectrum/bands';
 import type { SpectralBand, SpectralLine } from '../../../../core/physics/light/spectrum/bands';
 import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
 import {
@@ -167,12 +167,14 @@ export function airGives(
   }
 
   const effectiveAirK = Math.max(30, 0.88 * r.temperatureK);
-  const thermal = integrateBandWatts(band, nuHz => {
-    const opt = airOpticsAtNu(r, nuHz);
-    if (opt.ionosphereReflected) return 0;
-    const emissivity = 1 - (opt.tauAbs > 700 ? 0 : Math.exp(-opt.tauAbs));
-    return areaM2 * Math.PI * emissivity * planckRadianceSiWPerM2SrHz(nuHz, effectiveAirK);
-  });
+  const thermal = maxPlanckArgumentInBand(band, effectiveAirK) <= 710
+    ? integrateBandWatts(band, nuHz => {
+      const opt = airOpticsAtNu(r, nuHz);
+      if (opt.ionosphereReflected) return 0;
+      const emissivity = 1 - (opt.tauAbs > 700 ? 0 : Math.exp(-opt.tauAbs));
+      return areaM2 * Math.PI * emissivity * planckRadianceSiWPerM2SrHz(nuHz, effectiveAirK);
+    })
+    : { watts: 0, meanWattsPerHz: 0 };
 
   const parts: EmissionPart[] = [];
   if (thermal.watts > 0) {

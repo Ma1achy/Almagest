@@ -64,7 +64,9 @@ fn look_developed(seen: vec3f, p: vec2f) -> vec3f {
 }
 
 fn film_light(seen: vec3f, p: vec2f, even: bool) -> vec3f {
-  let level = film_level(meter[6], meter[148], look);
+  var level = film_level(meter[6], meter[148], look);
+  // source: OURS, without a look a galaxy stands at its own middle and a world at the light that falls on it, by the share of it in the view
+  if (film_is_neutral(look) && meter[148] > 0.0) { level = exp2(mix(log2(max(meter[6], 1e-30)), log2(meter[148]), meter[146])); }
   var light = max(seen, vec3f(0.0)) / max(level * obs.flux_cfg.x, 1e-30);
   if (look.mix1.w > 0.0) { light = mix(light, textureSampleLevel(look_sum, look_sampler, p / obs.screen_cfg.xy, 0.0).rgb * meter[6] / max(level, 1e-30), look.mix1.w); }
   return light * select(1.0, film_even(p, obs.screen_cfg.xy, obs.flux_cfg.x), even);
@@ -72,6 +74,10 @@ fn film_light(seen: vec3f, p: vec2f, even: bool) -> vec3f {
 
 // source: e0d9805e3 src/engine/light/sky/look.wgsl look_output: the two pictures are mixed as they stand on the screen, by the share of a world in the view
 fn look_encoded(seen: vec3f, p: vec2f) -> vec3f {
+  if (film_is_neutral(look)) {
+    let light = film_held(film_light(seen, p, look.mix0.w > 0.5), pow(max(meter[154], 1.0), meter[146]));
+    return linear_to_srgb(own_film(light, look)) * mix(1.0, select(1.0, meter[152], meter[152] > 0.0), meter[146]);
+  }
   if (look.m0.w > 2.5) { return linear_to_srgb(own_film(film_light(seen, p, look.mix0.w > 0.5), look)); }
   let world = select(0.0, meter[146], look.q0.w > 0.5);
   if (world <= 0.0) { return linear_to_srgb(look_developed(seen, p)); }

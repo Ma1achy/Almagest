@@ -4,7 +4,7 @@ import { CELLS, direction, nodeAt, texelM } from '../../../../../core/math/geome
 import { len } from '../../../../../makers/land/terrain/noise';
 import { exitanceWm2 } from '../../../../../core/physics/light/stellar';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../giants/profile';
-import { wet } from '../../../../../makers/land/planet-sites/wet';
+import { holdsSea, wet } from '../../../../../makers/land/planet-sites/wet';
 import type { Planet } from '../../../../../makers/land/planet-sites/living/record';
 import { lavaSoils, molten, sortOf } from '../../../../../makers/land/planet-sites/made/index';
 import { steep } from '../page/index';
@@ -15,7 +15,7 @@ import type { PageJob } from '../page/work';
 
 export interface Patch {
   relief?: Float32Array;
-  stage?: 'form' | 'climate' | 'coarse';
+  stage?: 'form' | 'coarse';
   missing?: string;
   painted?: true;
   heightM: Float64Array;
@@ -108,7 +108,7 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
   const soilArr = new Float32Array(count), damp = new Float32Array(count), pebbles = new Float32Array(count);
   const biome = new Uint8Array(count);
   const life = new Uint8Array(count);
-  const living = w.living, planet = living?.planet, globe = living?.globe, crust = globe?.crust;
+  const living = w.living, planet = living?.planet, watered = planet ?? w.forming?.planet, globe = living?.globe, crust = globe?.crust;
   const isWet = !!planet && wet(planet);
   const isMadeLava = !!w.made && molten(w.made.kind);
   const isMadeIce = !!w.made && sortOf(w.made.kind) === 'ice';
@@ -125,7 +125,7 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
   const plateVelMmYr = crust ? new Float32Array(count * 3) : undefined;
   const floorAgeMyr = crust ? new Float32Array(count) : undefined;
   const volcanicHeatWm2 = hasVolcanic ? new Float32Array(count) : undefined;
-  const waterDepthM = isWet || w.skins?.length || w.reliefSites?.length ? new Float32Array(count) : undefined;
+  const waterDepthM = !!watered && holdsSea(watered) || w.skins?.length || w.reliefSites?.length ? new Float32Array(count) : undefined;
   const riverFlowM3S = isWet && globe!.rivers.length > 0 ? new Float32Array(count) : undefined;
   const ice = hasIce ? new Float32Array(count) : undefined;
   const soil: Matter = { share: new Float64Array(names.length), loose: 0, cover: [0, 0, 0, 0] };
@@ -142,7 +142,8 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
     lowM = Math.min(lowM, h);
     highM = Math.max(highM, h);
     if (w.forming) {
-      formingReading(w.forming, up, soil.share);
+      const reading = formingReading(w.forming, up, page, 4, texel, soil);
+      if (waterDepthM) waterDepthM[n] = reading.waterDepthM;
       shares.set(soil.share, n * names.length);
       continue;
     }
@@ -194,14 +195,13 @@ export function* samplePatchSteps(w: World, { face, level, i, j }: Pick<PageJob,
     }
     const iceHere = iceShareAt(w, soil, ch, chOff) ?? 0;
     if (ice) ice[n] = iceHere;
-    biome[n] = biomeIndexAt(w, h, T, wDepth, iceHere, wood, grass, soil.loose, lavaShare);
+    biome[n] = biomeIndexAt(w, page.reliefM?.[4] ?? h, T, wDepth, iceHere, wood, grass, soil.loose, lavaShare);
     life[n] = lifeIndexAt(planet, up, T, wDepth, R, wood, grass);
     }
   }
 
-  if (w.forming) return { stage: 'form', heightM, lowM, highM, names, shares, waters };
+  if (w.forming) return { stage: 'form', heightM, lowM, highM, names, shares, waters, waterDepthM };
   return {
-    ...globe?.climateSide && { stage: 'climate' as const },
     heightM, lowM, highM, names, shares, waters, slope, warmthK, rainMYear,
     craterAge, plate, ...(crust ? { plateCount } : {}),
     plateSpeedMmYr, plateVelMmYr, floorAgeMyr, volcanicHeatWm2,

@@ -69,20 +69,21 @@ export function lateNote(said) {
 
 // source: OURS, two values of a held exposure are one within the rounding of a 32-bit float
 const SAME_EXPOSURE = 1e-5;
-const heldOf = ({ status, light }) => {
-  const picture = status.picture ?? light;
-  return status.exposure === 'held' ? 'held' : picture === 'plain' ? 'metered' : picture ? 'by the look' : 'not told';
-};
+// source: 59795afef, before the status named the picture only plain light could be held
+const pictureOf = ({ status, light }) => status.picture ?? (status.exposure === 'held' || light === 'plain' ? 'plain' : light && 'look');
 /** Whether a change of brightness between two pictures is the scene's own, or that of their metering. */
 export function exposureNote(now, before) {
   if (!now?.status || !before?.status) return [];
-  const [a, b] = [now, before].map(said => ({ how: heldOf(said), wm2Sr: said.status.referenceWm2Sr }));
-  if ([a, b].some(({ how }) => how === 'by the look')) return ['metered by the look, exposure not known: brightness cannot be compared with the earlier picture'];
-  if ([a, b].some(({ how }) => how === 'not told')) return ['the log does not say how the light was metered: brightness cannot be compared with the earlier picture'];
+  const same = 'same exposure as the earlier picture: a change of brightness is the scene\'s own';
+  const [a, b] = [now, before].map(said => ({ picture: pictureOf(said), held: said.status.exposure === 'held', hold: said.status.hold, wm2Sr: said.status.referenceWm2Sr }));
+  if (a.picture && a.picture === b.picture && a.hold && String(a.hold) === String(b.hold)) return [same];
+  // source: src/engine/render/picture/verb.ts, what holds a look is its black, white, stretch and the light of its world, and no one exposure
+  if (a.picture === 'look' || b.picture === 'look') return [`${a.hold && b.hold ? 'shown by another measure of the look' : 'metered by the look, exposure not known'}: brightness cannot be compared with the earlier picture`];
+  if (!a.picture || !b.picture) return ['the log does not say how the light was metered: brightness cannot be compared with the earlier picture'];
   if (!(a.wm2Sr > 0 && b.wm2Sr > 0)) return ['no exposure in the status: brightness cannot be compared with the earlier picture'];
   const stops = Math.log2(a.wm2Sr / b.wm2Sr);
-  if (Math.abs(a.wm2Sr / b.wm2Sr - 1) < SAME_EXPOSURE) return ['same exposure as the earlier picture: a change of brightness is the scene\'s own'];
-  return [`shown ${Math.abs(stops).toFixed(2)} stops ${stops > 0 ? 'darker' : 'brighter'} than the earlier picture by ${a.how === 'held' && b.how === 'held' ? 'two held exposures' : 'its metering'}`];
+  if (Math.abs(a.wm2Sr / b.wm2Sr - 1) < SAME_EXPOSURE) return [same];
+  return [`shown ${Math.abs(stops).toFixed(2)} stops ${stops > 0 ? 'darker' : 'brighter'} than the earlier picture by ${a.held && b.held ? 'two held exposures' : 'its metering'}`];
 }
 
 const alike = name => name.replace(/\d+/g, '');

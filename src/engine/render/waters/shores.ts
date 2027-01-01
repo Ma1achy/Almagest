@@ -77,9 +77,9 @@ export class Shores {
           free.delete(slot);
           this.slots.set(shoreKey(space, slot), { map, revision: (this.slots.get(shoreKey(space, slot))?.revision ?? 0) + 1 });
         }
-        const key = shoreKey(space, slot), { frame, periodS, heightM, way, levelM } = map;
+        const key = shoreKey(space, slot), { frame, periodS, heightM, way, levelM, figureRiseM = 0 } = map;
         out.volumes.hold({ key, revision: this.slots.get(key)!.revision, data: map.rows });
-        const middleM = scale(frame.middle, map.radiusM + levelM), high = middleM.map(Math.fround), beat = shoreBeat(map, now);
+        const middleM = scale(frame.middle, map.radiusM + figureRiseM + levelM), high = middleM.map(Math.fround), beat = shoreBeat(map, now);
         head.set([...high, slot, ...middleM.map((x, i) => x - high[i]!), SHORE_HALF_M, ...frame.out, heightM, ...frame.along, periodS, ...way, gravityMS2, SHORE_SEED,
           beat.share, beat.wave, SECONDS * phase(now, rate(SECONDS)), SHORE_NODES, ...frame.atM, len(middleM), 0], SHORE_HEAD_FLOATS * n);
       });

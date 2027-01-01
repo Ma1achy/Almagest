@@ -2,6 +2,7 @@ import { CELLS, faceOf } from '../../../../../core/math/geometry/cube';
 import { hypot, two } from '../../../../../core/math/det';
 import type { Vector3 } from '../../../../../core/math/vec';
 import { sheet, groundHeight, type Land, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { figureRiseM } from '../../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { smooth } from '../../../../../makers/land/terrain/noise';
 import { shoreFrame, shoreLevel, shoreNodes, SHORE_HALF_M, SHORE_NODES } from '../../../../../makers/land/waters/shore/frame';
 import type { ShoreSea } from '../../../../../makers/land/waters/shore/sea';
@@ -27,15 +28,18 @@ function groundAt(w: World, level: number, ways: readonly Vector3[]): Float32Arr
 }
 
 export function shoreOf({ land, radiusM, tile, levelM, sea }: ShoreJob): ShoreMap {
+  // source: OURS, levelM stands over the world's own figure, whose rise over the ball of the mean radius each place takes off its ground
+  const riseM = (way: Vector3) => figureRiseM(land.datum, radiusM, way);
   const w = worldFor(land, radiusM), broad = groundHeight(w, shoreLevel(radiusM) - 2);
-  const frame = shoreFrame(tile, radiusM, way => broad(way) - levelM);
+  const frame = shoreFrame(tile, radiusM, way => broad(way) - riseM(way) - levelM);
   // source: OURS, a tile of a shore has 64 texels a side, some three to four metres each, as its nodes are
-  const bedM = groundAt(w, shoreLevel(radiusM), [...shoreNodes(frame, radiusM)]).map(h => h - levelM);
+  const nodes = [...shoreNodes(frame, radiusM)], bedM = groundAt(w, shoreLevel(radiusM), nodes).map((h, i) => h - riseM(nodes[i]!) - levelM);
   const stepM = 2 * SHORE_HALF_M / SHORE_NODES, at = (x: number, y: number) => bedM[Math.min(SHORE_NODES - 1, Math.max(0, y)) * SHORE_NODES + Math.min(SHORE_NODES - 1, Math.max(0, x))]!;
   // source: ESTIMATE, sand lies no steeper than some 32 degrees, so ground steeper than that is rock
   const hard = bedM.map((_, i) => {
     const x = i % SHORE_NODES, y = Math.floor(i / SHORE_NODES);
     return smooth(0.45, 0.75, hypot(at(x + 1, y) - at(x - 1, y), at(x, y + 1) - at(x, y - 1)) / (2 * stepM));
   });
-  return solveShore(frame, radiusM, sea, bedM, hard, levelM, land.gravity);
+  const map = solveShore(frame, radiusM, sea, bedM, hard, levelM, land.gravity);
+  return land.datum ? { ...map, figureRiseM: riseM(frame.middle) } : map;
 }

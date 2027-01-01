@@ -1,7 +1,7 @@
 import { CELLS, STORE, axisOf, faceOf, onFace, texelM } from '../../../../../core/math/geometry/cube';
 import { two } from '../../../../../core/math/det';
 import type { Vector3 } from '../../../../../core/math/vec';
-import { blendSheets, isPainted, sheetAtM, sheetsApartM, type Sheet } from '../../../../../engine/render/ground/relief';
+import { blendSheets, isPainted, sheetsApartM, type Sheet } from '../../../../../engine/render/ground/relief';
 import type { GroundView } from './ask';
 import { FADE, type PageName, type PageTable } from '../page/table';
 import { SIDE } from './under';
@@ -18,10 +18,8 @@ const CORNER_LEVELS = Math.log2(CELLS / SIDE);
 const MOST_FADING = 3;
 // source: OURS, with more changes than this at once every page is agreed anew, which costs less than to ask which
 const MOST_APART = 300;
-// source: OURS, how far before it an eye that walks is to see the ground it treads
-const STEP_M = 2, EYE_STEPS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const;
-// source: OURS, a page whose neighbour is in the picture changes a line that shows: three times its own reach holds all beside it
-const BESIDE = 3;
+// source: a line changes the ground on both its sides as far as the ramp of a page reaches, a quarter of its width; a wider page beside it does not change
+const LINE_REACHES = 1 + 2 * RAMP / CELLS;
 type Seen = (slot: number, reaches: number) => boolean;
 const EDGE = 1e-9, NODES = CELLS + 1, FINEST = two(26);
 
@@ -72,6 +70,8 @@ export class AgreedGround {
     this.laid[slot] = undefined;
     this.changed.add(slot);
   }
+
+  settled(slot: number) { return !!this.stored[slot]?.length && this.stored[slot]!.every(({ held }) => held.ripe === 1 && held.joint === 1); }
 
   whole(slot: number) { return !!this.stored[slot]?.some(({ held }) => held.ripe === 1); }
 
@@ -276,23 +276,11 @@ export class AgreedGround {
     return out;
   }
 
-  // source: OURS, ground under the eye and a step around it that stands above the eye is none that was ever seen from there, so what is finer takes its place at once
-  private overEye({ face, level, i, j }: Omit<PageName, 'ball'>, { content, sheet }: Held, eyeM: readonly number[]) {
-    const way = eyeM as Vector3, a = axisOf(face);
-    if ((face & 1 ? -1 : 1) * way[a]! <= 0) return false;
-    const wide = two(level), up = Math.abs(way[a]!), { u, v } = this.on(face, [way[0] / up, way[1] / up, way[2] / up]), step = STEP_M / (texelM(this.radiusM, level) * CELLS);
-    const s = (u + 1) / 2 * wide - i, t = (v + 1) / 2 * wide - j, from = two(level - depthOf(content)), altitudeM = Math.hypot(...eyeM) - this.radiusM;
-    return EYE_STEPS.some(([x, y]) => {
-      const p = s + x * step, q = t + y * step;
-      return p >= 0 && p <= 1 && q >= 0 && q <= 1 && sheetAtM(sheet(), (i % from + p) / from * CELLS, (j % from + q) / from * CELLS) > altitudeM;
-    });
-  }
-
   private ripen(pages: readonly Standing[], view: GroundView, nowS: number, changed: Set<number>, quick: boolean, most: number, seen?: Seen) {
     // source: OURS, what comes and what leaves has changed these already, and they are laid in this frame whatever passes; one with new ground of its own is counted where it comes, and here for the quarter of a page that it changes beside it, measured on a turn
     let forced = 0;
     if (most < Infinity) for (const slot of changed) if (this.standing[slot]) forced += this.laid[slot] ? 1 : 1 / 4;
-    const urgent = new Set<number>(), passing = new Map<number, { kept: Kept; ripe: number; joint: number }[]>(), pausedS = nowS - this.lastS;
+    const passing = new Map<number, { kept: Kept; ripe: number; joint: number }[]>(), pausedS = nowS - this.lastS;
     this.lastS = nowS;
     const eyeM = view.eye.map(x => 1000 * x), fadeS = quick ? QUICK_S : FADE;
     this.moving = false;
@@ -301,9 +289,8 @@ export class AgreedGround {
       if (held.ripe === 1 && held.joint === 1) continue;
       // source: OURS, over as many steps as it moves half pixels, and at once on ground that has only just come itself
       const stepsOver = (is: 'ripe' | 'joint') => {
-        if (seen && !seen(slot, is === 'joint' ? BESIDE : 1)) return 0;
+        if (seen && !seen(slot, is === 'joint' ? LINE_REACHES : 1)) return 0;
         const under = this.chain(slot).filter(({ content }) => content < held.content);
-        if (under.some(one => one[is] && this.overEye({ face, level, i, j }, one, eyeM))) { urgent.add(slot); return 0; }
         if (!under.some(({ wholeS }) => nowS - wholeS >= fadeS)) return 0;
         const wide = two(level), mid = onFace(face, (2 * i + 1) / wide - 1, (2 * j + 1) / wide - 1), long = Math.hypot(...mid), half = texelM(this.radiusM, level) * CELLS / 2;
         const awayM = Math.max(half / CELLS, Math.hypot(...mid.map((x, k) => x / long * this.radiusM - eyeM[k]!)) - half);
@@ -324,7 +311,7 @@ export class AgreedGround {
       else if (ripe === 1) { held.passes = false; if (joint === 1) held.joins = false; }
       if (ripe < 1 || joint < 1) this.moving = true;
     }
-    for (const slot of this.inTurn(passing, most - forced, urgent)) {
+    for (const slot of this.inTurn(passing, most - forced)) {
       for (const { kept, ripe, joint } of passing.get(slot)!) {
         const { held } = kept;
         if (ripe === 1 && held.ripe < 1) held.wholeS = nowS;
@@ -345,18 +332,18 @@ export class AgreedGround {
     }
   }
 
-  // source: OURS, a ground passes further only in a frame that has room for all pages it touches, so that every line is told alike by both its pages; the widest first, for finer ones wait for it, then the longest waiting
-  private inTurn(passing: ReadonlyMap<number, readonly { readonly kept: Kept }[]>, most: number, urgent: ReadonlySet<number>) {
+  // source: OURS, a ground passes further only in a frame that has room for all pages it touches, so that every line is told alike by both its pages; the widest first, for finer ones wait for it, then the longest waiting. One that finds no room keeps none from those elsewhere that do
+  private inTurn(passing: ReadonlyMap<number, readonly { readonly kept: Kept }[]>, most: number) {
     if (most === Infinity) return [...passing.keys()];
-    const first = [...passing.keys()].filter(slot => urgent.has(slot));
-    if (most < 1) return first;
+    if (most < 1) return [];
     const waited = new Map(Array.from(passing, ([slot, all]) => [slot, Math.min(...all.map(({ kept }) => kept.movedS))]));
     const levelOf = (slot: number) => this.standing[slot]!.name.level;
-    const turn = [...passing.keys()].filter(slot => !urgent.has(slot)).sort((a, b) => levelOf(a) - levelOf(b) || waited.get(a)! - waited.get(b)!), touched = new Set(first.flatMap(slot => this.beside(slot))), out = first;
+    const turn = [...passing.keys()].sort((a, b) => levelOf(a) - levelOf(b) || waited.get(a)! - waited.get(b)!), touched = new Set<number>(), out: number[] = [];
     for (const slot of turn) {
       // source: OURS, a wider page beside it does not hold this ground, so nothing of it changes there
-      for (const other of this.beside(slot)) if (levelOf(other) >= levelOf(slot)) touched.add(other);
-      if (touched.size > most && out.length) break;
+      const more = this.beside(slot).filter(other => !touched.has(other) && levelOf(other) >= levelOf(slot));
+      if (touched.size + more.length > most && out.length) continue;
+      for (const other of more) touched.add(other);
       out.push(slot);
     }
     return out;

@@ -1,7 +1,7 @@
 import type { RowChunk } from '../work-bounds';
 
-// source: mean.wgsl and apart.wgsl, the mean of a pixel's looks, what is shown of it without its points, and a further look
-export const MEAN_PIXEL_BYTES = 16, SHOWN_PIXEL_BYTES = 8, LOOK_PIXEL_BYTES = 16;
+// source: mean.wgsl and apart.wgsl, the mean of a pixel's looks, what is shown of it without its points, a further look, and stood.wgsl, what stood there
+export const MEAN_PIXEL_BYTES = 16, SHOWN_PIXEL_BYTES = 8, LOOK_PIXEL_BYTES = 16, STOOD_PIXEL_BYTES = 4;
 
 export interface MeanStep { readonly begins: boolean; readonly takes: boolean; readonly looks: number; readonly whitePerRef: number }
 

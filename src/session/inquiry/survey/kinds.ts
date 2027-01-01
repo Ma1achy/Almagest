@@ -1,11 +1,11 @@
 export interface LateKind { readonly kind: string; readonly count: number; readonly first: string }
 
-export const kindOf = (name: string) => name.replace(/[ /](?:place-|[^ ]*\d).*$/, '').replace(/ \d+$/, '');
+export const lateKindOf = (name: string) => name.replace(/[ /](?:place-|[^ ]*\d).*$/, '').replace(/ \d+$/, '');
 
 export function lateKinds(names: readonly string[]): LateKind[] {
   const kinds = new Map<string, { kind: string; count: number; first: string }>();
   for (const name of names) {
-    const kind = kindOf(name), row = kinds.get(kind);
+    const kind = lateKindOf(name), row = kinds.get(kind);
     if (row) row.count++;
     else kinds.set(kind, { kind, count: 1, first: name });
   }

@@ -42,7 +42,7 @@ it('shows bed transmission at the picture date and reports a missing column on t
     const ready = new Promise<void>(resolve => { wake = resolve; });
     world.begin!(ask.request);
     const level = world.levels(ask).clear!;
-    expect([...level.here(ground, eye)]).toEqual([]);
+    expect([...level.here(ground, eye)]).toHaveLength(time === 1n ? 0 : 1);
     expect(world.late).toEqual([ground.address]);
     await ready;
     world.begin!(ask.request);

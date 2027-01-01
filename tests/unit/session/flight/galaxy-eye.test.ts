@@ -9,7 +9,7 @@ import { openAddress } from '../../../../src/session/workers/address';
 import { STILL } from '../../../../src/ui/controls/pilot';
 
 const destination = { at: null, seed: 1 };
-const page = () => new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
+const page = () => new BareSession({} as HTMLCanvasElement, destination, () => {}, recovery(undefined));
 const star = { seed: 101, mass: 1, age: 4.6, metals: 0, at: [.1, .2, .3] as [number, number, number], star: true };
 
 it('opens close enough that the disc fills the picture, with an ordinary lens that the first wheel step keeps', () => {

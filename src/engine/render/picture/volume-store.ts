@@ -5,6 +5,8 @@ export interface VolumeBlock {
   readonly key: string;
   readonly revision: number;
   readonly data: Float32Array;
+  // source: OURS, what of a table that changes with the clock counts as another table, so that the light gathered over it stays while only time goes on
+  readonly steady?: string;
   readonly room?: number;
   learn?(answer: Float32Array): void;
 }
@@ -24,6 +26,7 @@ export class VolumeStore {
   private anew = false;
   private readonly held = new Map<string, Held>();
   private leaving: { first: number; vec4s: number }[] = [];
+  private stood: ReadonlyMap<string, number> = new Map();
   staged = false;
 
   get vec4s(): number { return Math.max(1, this.ranges.end); }
@@ -77,7 +80,11 @@ export class VolumeStore {
   settle(): void {
     for (const { first, vec4s } of this.leaving) this.ranges.give(first, vec4s);
     this.leaving = [];
+    this.stood = new Map([...this.held].map(([key, { first }]) => [key, first]));
   }
+
+  // source: OURS, where a block lies in the table that stands, while the next one is on its way to the chip beside it
+  standing(key: string): number { return this.stood.get(key) ?? 0; }
 
   get waits(): boolean { return [...this.held.values()].some(({ sent }) => sent !== undefined); }
 

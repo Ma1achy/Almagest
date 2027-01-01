@@ -2,12 +2,13 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import bins from '../../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import srgbWgsl from '../../../../../../src/engine/render/shaders/srgb.wgsl?raw';
 import hist from '../../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
+import { spread } from './counted';
 import reading from '../../../../../../src/engine/render/camera/meter/light-reading.wgsl?raw';
 import constants from '../../../../../../src/generated/shaders/constants.gen.wgsl?raw';
 import { installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
 import type { LookId } from '../../../../../../src/engine/render/camera/graph/looks';
 import { displayLevels, lookLevel, meterWeights } from '../../../../../../src/engine/render/camera/observe/tone';
-import { METER_STATE_WORDS } from '../../../../../../src/engine/render/camera/developed/numbers';
+import { METER_STATE_WORDS, METER_WORDS } from '../../../../../../src/engine/render/camera/developed/numbers';
 import { besideLook, worldMeter } from '../../../../../../src/engine/render/camera/meter/scene-exposure';
 import { worldShare } from '../../../../../../src/engine/render/camera/meter/share';
 import { meterSubject, type Subject } from '../../../../../../src/engine/render/camera/meter/subject';
@@ -29,7 +30,7 @@ export const beside = besideLook(scene, obs, bands)!;
 const card = worldMeter(scene, beside, bands);
 const blocks = W * H / 16;
 export function uniform({ wide = true, world, subject = [0, 0, 0, 1], look = 'gallery' }: View) {
-  const u = new Float32Array(72), camera = { ...obs };
+  const u = new Float32Array(80), camera = { ...obs };
   installLook(camera, look);
   u.set([2, 0, 12, 12, 1, AREA, 3600, 100, 12, 300, 0, wide ? 1e-12 : .05]);
   u.set(subject, 12);
@@ -56,12 +57,14 @@ export function part(s: string, from: string, to: string) {
 }
 const meter = `
 ${srgbWgsl}
+${spread}
 ${constants.match(/^const AUTO_EXPOSURE_.*$/gm)!.join('\n')}
 ${part(bins, 'struct AutoExposureUniform', '// Bins 0-63 hold')}
 @group(0) @binding(0) var<storage, read> u_ae: AutoExposureUniform;
 ${bins.slice(bins.indexOf('fn world_bin('))}
 `;
-const build = new WgslParser().parse(`${meter}
+// each light takes two rows: its three channels with the blocks it fills, and its cell
+export const binsRun = `${meter}
 struct Obs { screen_cfg: vec4f, flux_cfg: vec4f, display_weights: vec4f }
 @group(0) @binding(1) var<storage, read> obs: Obs;
 @group(0) @binding(2) var<storage, read> samples: array<vec4f>;
@@ -69,23 +72,24 @@ struct Obs { screen_cfg: vec4f, flux_cfg: vec4f, display_weights: vec4f }
 var<private> copies: u32;
 ${part(bins, 'fn metering_weight', 'fn publish_bins').replace(/atomicAdd\(&sh_bins\[(.*?)\], (.*)\);/g, 'sh_bins[$1] += copies * ($2);')}
 @compute @workgroup_size(1) fn main() {
-  for (var i = 0u; i < arrayLength(&samples); i++) {
+  for (var i = 0u; i < arrayLength(&samples); i += 2u) {
     let p = samples[i];
     copies = u32(p.w);
-    meter_block(vec3f(p.x * obs.flux_cfg.x), vec2u(p.yz));
+    meter_block(p.xyz * obs.flux_cfg.x, vec2u(samples[i + 1u].xy));
   }
-}`);
-const adapt = new WgslParser().parse(`${meter}
+}`;
+export const adaptRun = `${meter}
 @group(0) @binding(1) var<storage, read> sh_counts: array<u32>;
 @group(0) @binding(2) var<storage, read_write> auto_exp_state: array<f32>;
 ${part(hist, 'var<private> aim:', 'fn optical_pixel')}
 ${part(hist, '// A dark lane', '@compute @workgroup_size(64)')}
 ${reading}
 @compute @workgroup_size(1) fn main() {
-${hist.slice(hist.indexOf('  for (var i=0u; i<8u; i++) { aim[i] = auto_exp_state'))}`);
+${hist.slice(hist.indexOf('  for (var i=0u; i<8u; i++) { aim[i] = auto_exp_state'))}`;
+const build = new WgslParser().parse(binsRun), adapt = new WgslParser().parse(adaptRun);
 export function histogram(patches: Patch[], u: Float32Array) {
-  const input = patches.flatMap(([fraction, s, on]) => [s, on ? W / 8 : 1, on ? H / 8 : 1, Math.round(fraction * blocks)]);
-  const out = new Uint32Array(256);
+  const input = patches.flatMap(([fraction, s, on]) => [s, s, s, Math.round(fraction * blocks), on ? W / 8 : 1, on ? H / 8 : 1, 0, 0]);
+  const out = new Uint32Array(METER_WORDS);
   new WgslExec(build).dispatchWorkgroups('main', 1, { 0: [u, Float32Array.of(W,H,0,0,AREA,1,1,0,1,1,1,1), new Float32Array(input), out] });
   return out;
 }

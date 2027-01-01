@@ -1,3 +1,4 @@
+import { atan2, cos, sin } from '../../../../core/math/det';
 import { draw } from '../../../../core/random/chain';
 import type { CivilisationSnapshot, WorldPeopleRecord } from '../people';
 import { LAND_USE_CODE, type RegionSettlements } from '../siting/sites';
@@ -49,7 +50,7 @@ export interface RegionFieldPiece {
 
 // source: cloud/settlements d2f53bc62 settlements/fields.ts sway(t)
 export function ploughSway(fraction: number): number {
-  return Math.sin(2 * Math.PI * (fraction - 0.5)) * 0.035;
+  return sin(2 * Math.PI * (fraction - 0.5)) * 0.035;
 }
 
 // source: cloud/settlements d2f53bc62 settlements/fields.ts strips(p)
@@ -60,8 +61,8 @@ export function openFieldStrips(
   seed: number,
   pieceId: number,
 ): readonly (readonly LocalPoint2[])[] {
-  const cosD = Math.cos(ploughDirRad);
-  const sinD = Math.sin(ploughDirRad);
+  const cosD = cos(ploughDirRad);
+  const sinD = sin(ploughDirRad);
   const nx = -sinD;
   const ny = cosD;
   const stripWidthM = 7.5 + 3.5 * draw(seed, 'field.strip.width', pieceId);
@@ -113,8 +114,8 @@ function splitFieldPiece(
   const frame = orientedBoxFrame(ring);
   const gx = sampleGridField(grid, grid.gradEast, frame.centre[0], frame.centre[1]);
   const gy = sampleGridField(grid, grid.gradNorth, frame.centre[0], frame.centre[1]);
-  const gradAngle = Math.atan2(gy, gx);
-  let cutAngle = Math.atan2(frame.longAxis[1], frame.longAxis[0]) + Math.PI * 0.5;
+  const gradAngle = atan2(gy, gx);
+  let cutAngle = atan2(frame.longAxis[1], frame.longAxis[0]) + Math.PI * 0.5;
   const slopeWeight = clampUnit((slope - 0.05) / 0.12);
   let bestDelta = Infinity;
   for (const candidate of [gradAngle, gradAngle + Math.PI * 0.5]) {
@@ -135,12 +136,12 @@ function splitFieldPiece(
   const cut = cutPolygon(
     ring,
     origin,
-    [Math.cos(cutAngle), Math.sin(cutAngle)],
+    [cos(cutAngle), sin(cutAngle)],
     ruler
       ? undefined
       : (fraction, lengthM) =>
-          Math.sin(Math.PI * fraction) * Math.min(14, lengthM * 0.045) * Math.sin(fraction * Math.PI * 3 + phase) +
-          sign * curl * 0.035 * lengthM * Math.sin(2 * Math.PI * fraction),
+          sin(Math.PI * fraction) * Math.min(14, lengthM * 0.045) * sin(fraction * Math.PI * 3 + phase) +
+          sign * curl * 0.035 * lengthM * sin(2 * Math.PI * fraction),
   );
   return cut ? [cut.left, cut.right] : null;
 }
@@ -191,7 +192,7 @@ export function buildLocalFieldPatchwork(
     const isHill = elev > 420 || soil < 0.08 || slope > 0.42;
     const woodRoll = draw(seed, 'field.wood', seq);
     // source: cloud/settlements d2f53bc62 settlements/fields.ts share() woodland clearance law
-    const groveWave = Math.sin(mid[0] / 430 + seed * 0.13) * Math.cos(mid[1] / 410 - seed * 0.09) * 0.45 + (woodRoll - 0.5) * 0.7;
+    const groveWave = sin(mid[0] / 430 + seed * 0.13) * cos(mid[1] / 410 - seed * 0.09) * 0.45 + (woodRoll - 0.5) * 0.7;
     const farWoodBias = clampUnit((distFromCentreM - 650) / 1700) * 1.1;
     const isWood = !isHill && (
       landCode === LAND_USE_CODE.wood ||
@@ -219,7 +220,7 @@ export function buildLocalFieldPatchwork(
     const frame = orientedBoxFrame(item.ring);
     const gx = sampleGridField(grid, grid.gradEast, mid[0], mid[1]);
     const gy = sampleGridField(grid, grid.gradNorth, mid[0], mid[1]);
-    const ploughDirRad = slope > 0.12 ? Math.atan2(gx, -gy) : Math.atan2(frame.longAxis[1], frame.longAxis[0]);
+    const ploughDirRad = slope > 0.12 ? atan2(gx, -gy) : atan2(frame.longAxis[1], frame.longAxis[0]);
     const hedged = !isHill && !isWood && (hedgedByAge || distFromCentreM < 360);
     const roll = draw(seed, 'field.cover', id);
     let cover: FieldCoverKind;

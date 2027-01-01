@@ -1,3 +1,4 @@
+// #import ../../../core/math/numbers.wgsl
 // #import ../../../generated/shaders/constants.gen.wgsl
 
 struct TileProjectedPrim {
@@ -34,15 +35,4 @@ struct ObsUniform {
 fn has_layer(obs: ObsUniform) -> bool { return obs.layer_cfg.x > .5; }
 fn packs_light(obs: ObsUniform) -> bool { return (u32(obs.low_down.w)&2u) != 0u; }
 
-fn softplus_f32(x: f32) -> f32 {
-  if (x > 20.0) {
-    return x;
-  }
-  let e = exp(x);
-  if (x < -8.0) {
-    return e * (1.0 + e * (-0.5 + e / 3.0));
-  }
-  return log(1.0 + e);
-}
-
-fn galaxy_flux(log_amp: f32, share: vec4f) -> vec3f { return softplus_f32(log_amp) * share.xyz; }
+fn galaxy_flux(log_amp: f32, share: vec4f) -> vec3f { return softplus(log_amp) * share.xyz; }

@@ -1,4 +1,4 @@
-const codeOf = (dot: number) => `@group(0) @binding(0) var<storage, read> dots: array<u32>;
+export const stampCode = (dot = 4) => `@group(0) @binding(0) var<storage, read> dots: array<u32>;
 @vertex fn corner(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0); }
 @fragment fn ink(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let cell = (vec2u(at.xy) - vec2u(dots[1], dots[2])) / ${dot}u;
@@ -11,7 +11,7 @@ export function dotsIntoPicture(dot: number, rows: number) {
   return (texture: GPUTexture, { device, format }: { device: GPUDevice; format: GPUTextureFormat }, { width, lit }: { width: number; lit: Uint8Array }) => {
     if (owner !== device) {
       owner = device;
-      const module = device.createShaderModule({ label: 'Screen stamp', code: codeOf(dot) });
+      const module = device.createShaderModule({ label: 'Screen stamp', code: stampCode(dot) });
       pipe = device.createRenderPipeline({ label: 'Screen stamp', layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format }] } });
       store = device.createBuffer({ label: 'Screen stamp', size: 256, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     }

@@ -1,3 +1,4 @@
+// #import ../../../../core/math/numbers.wgsl
 // #import ../../../../core/math/integration/ray-step.wgsl
 // #import ../noise.wgsl
 // #import ../layer.wgsl
@@ -15,7 +16,7 @@ fn front(ax: f32, rc: f32, a: f32, L: f32) -> f32 {
   if (ax > 0.0) { return sqrt(ax * ax + rc * rc) / a - 1.0; }
   let s = -ax / L;
   if (s >= 1.0) { return 1.0 + s; }
-  let w = a * pow(1.0 - pow(max(s, 0.0), 1.7), 1.25) * (1.0 + 0.30 * s * (1.0 - s)); return rc / max(w, 0.02 * a) - 1.0;
+  let w = a * pow(max(1.0 - pow(max(s, 0.0), 1.7), 0.0), 1.25) * (1.0 + 0.30 * s * (1.0 - s)); return rc / max(w, 0.02 * a) - 1.0;
 }
 fn wall(d: vec3f) -> vec3f {
   let z = dot(d, m.wall_fwd.xyz); if (z < 0.05) { return vec3f(0.0); }
@@ -57,7 +58,7 @@ fn boiled(@builtin(global_invocation_id) id: vec3u) {
         let w = 1.0 + 0.5 * fbm(p / rd * 5.0, 3, key + 30); let zh = exp(-0.5 * (zd / H) * (zd / H)); let x = Rd / rd + 0.05;
         kap += 26.0 / rd / x / (0.09 * pow(x, 0.25)) * exp(-pow(Rd / rd, 5.0)) * zh * w;
         if (zd * dot(sun, pole) > 0.0 && Rd < rd) { let y = (abs(zd) / H - 3.2) / 0.5; en += 0.35 * rim / rd * exp(-0.5 * y * y) * 0.4; }
-        sh = exp(-min(26.0 * 0.8 * zh * log(1.0 + Rd / rd / 0.05) / 0.09, 60.0));
+        sh = exp(-min(26.0 * 0.8 * zh * log_one_plus(Rd / rd / 0.05) / 0.09, 60.0));
       }
       let j = e * CH + eo * CO * 0.55 + en * CN * 0.6 + kap * KE * 0.55 * o.more.y * (sh + 0.03) / (r * r + 9.0) * vec3f(1.25, 1.0, 0.62);
       if (s + from_eye > 0.0) { let dt = kap * KE * ds; let w1 = select(dt, 1.0 - exp(-dt), dt > vec3f(1e-3)); c += T * j * select(vec3f(1.0), w1 / max(dt, vec3f(1e-30)), dt > vec3f(1e-3)) * ds; T *= 1.0 - w1; }

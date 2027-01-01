@@ -222,3 +222,23 @@ it('keeps on the chip what the eye has turned from, up to its room, and the long
   expect(store.block('first')).toBeUndefined();
   expect(frame(second, third)).toBe(0);
 });
+
+it('tells where a block lies in the table that stands until the one under way is whole, also when all places are given anew', () => {
+  const store = new VolumeStore(), data = (revision: number): VolumeBlock => ({ key: 'waves', revision, data: new Float32Array(4 * 20_000).fill(revision) });
+  store.staged = true;
+  const lay = (revision: number) => { store.begin(); store.place(data(revision)); store.end(); };
+  const sent = () => { while (store.waits) store.stage(1 << 18); store.settle(); };
+  lay(1);
+  sent();
+  const old = store.first('waves');
+  expect(store.standing('waves')).toBe(old);
+  lay(2);
+  expect(store.first('waves')).not.toBe(old);
+  store.stage(1 << 17);
+  expect(store.standing('waves')).toBe(old);
+  sent();
+  expect(store.standing('waves')).toBe(store.first('waves'));
+  const before = store.standing('waves');
+  store.clear();
+  expect(store.standing('waves')).toBe(before);
+});

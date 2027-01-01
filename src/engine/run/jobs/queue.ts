@@ -27,6 +27,7 @@ export interface JobPlan<R = unknown> {
   opens?: number;
   sliceMs?(data: R): number;
   keep?: string;
+  into?: string;
   remember?: boolean;
   piece?(r: R): Piece;
   alone?(r: R): string | undefined;
@@ -105,7 +106,8 @@ export function jobKey(source: Plan, job: string, data: unknown): string {
 }
 const no = (answer: unknown) => !!answer && typeof answer === 'object' && 'ok' in answer && answer.ok === false;
 const refused = (made: object) => no(made) || 'result' in made && no(made.result);
-const nameOnShelf = (w: Wish) => `${lawsOf(w.source.id)}|${w.plan.keep}|${w.key}`;
+const nameOnShelf = (source: Plan, { keep }: JobPlan, key: string) => `${lawsOf(source.id)}|${keep}|${key}`;
+const UNREAD = 'Saved work cannot be read. It will be made again.';
 export const workCancelled = Object.freeze(new DOMException('Work cancelled', 'AbortError'));
 
 const SHORTS_SHARE = 4;
@@ -172,6 +174,12 @@ export class Jobs {
     const made = this.memory?.get(jobKey(source, job, data));
     if (made) this.hit(source, job, data, made, true);
     return made as T | undefined;
+  }
+
+  async kept<T extends object>(source: Plan, job: string, data: unknown): Promise<T | undefined> {
+    const plan = source.jobs?.[job], held = this.peek<T>(source, job, data);
+    if (held || !plan?.keep || !this.shelf) return held;
+    return this.shelf.take(nameOnShelf(source, plan, jobKey(source, job, data))).then(made => made as T | undefined, (why: unknown) => { this.say(UNREAD, why); return undefined; });
   }
 
   private hit(source: Plan, job: string, data: unknown, made: object, visible: boolean) {
@@ -273,7 +281,7 @@ export class Jobs {
       }
       this.next();
     };
-    shelf.take(nameOnShelf(w)).then(ready, (why: unknown) => { this.say('Saved work cannot be read. It will be made again.', why); ready(); });
+    shelf.take(nameOnShelf(w.source, w.plan, w.key)).then(ready, (why: unknown) => { this.say(UNREAD, why); ready(); });
   }
   private pend(w: Wish): void {
     if (this.pending.get(w.key) !== w) { this.pending.set(w.key, w); if (w.short) this.waiting++;
@@ -449,7 +457,7 @@ export class Jobs {
     if (!size.ok) this.say('This result cannot be sized or kept for another visit.', size.error.cause);
     if (fresh) {
       if (makerMs.has(made)) row.plannedMs = w.source.jobs![w.job]!.estimateMs;
-      if (plan.keep && plan.estimateMs >= DEAR_MS && ms >= DEAR_MS && !refused(made)) this.shelf?.give(nameOnShelf(w), made, { ms, coarse });
+      if (plan.keep && plan.estimateMs >= DEAR_MS && ms >= DEAR_MS && !refused(made)) this.shelf?.give(nameOnShelf(w.source, w.plan, w.key), made, { ms, coarse });
       this.measures.made(row, made, ms, size.ok ? size.value : undefined, guessed, guessed && !visible ? () => this.memory?.get(key) : undefined);
       if (visible) this.measures.used(made);
     }

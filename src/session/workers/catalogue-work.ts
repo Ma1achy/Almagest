@@ -1,10 +1,10 @@
 import type { PointAsk, RootAsk, TreeAsk } from './catalogue-plan';
 import { universeFrame } from '../../core/physics/frames/coordinates';
 import { broken, failed, succeeded, type Result } from '../../core/result';
+import { atOnce } from '../../makers/cosmos/galaxy/slices';
 import { webCatalogue } from '../../engine/simulate/web/work';
 import type { JobSource } from '../../engine/run/jobs/queue';
 import type { Address, PickFault } from '../../universe/interface';
-import { atOnce } from '../../makers/cosmos/galaxy/slices';
 import { galaxyIn } from '../galaxy/frame';
 import { stateAt } from '../../universe/ages/face';
 import { read } from '../../universe/time/clock';
@@ -21,13 +21,6 @@ function* pickSteps({ seed, causes, wish, centre }: StartAsk): Generator<void, R
   return nearest ? succeeded(nearest) : failed({ kind: 'no match', wish, message: 'Nothing like that within reach' } satisfies PickFault);
 }
 
-function pick(ask: StartAsk) {
-  for (const steps = pickSteps(ask);;) {
-    const step = steps.next();
-    if (step.done) return step.value;
-  }
-}
-
 function agesOf({ seed, causes, how, address }: Omit<AgeAsk, 'ticks'>) {
   const place = { sky: webCatalogue(seed, causes), address, how };
   return (ticks: string) => {
@@ -36,12 +29,21 @@ function agesOf({ seed, causes, how, address }: Omit<AgeAsk, 'ticks'>) {
   };
 }
 
+function* agesSteps(ask: AgesAsk): Generator<void, ReturnType<ReturnType<typeof agesOf>>[]> {
+  const ages: ReturnType<ReturnType<typeof agesOf>>[] = [], at = agesOf(ask);
+  for (const ticks of ask.ticks) {
+    ages.push(at(ticks));
+    yield;
+  }
+  return ages;
+}
+
 export const catalogueWork = { ...catalogueJobs, jobs: {
-  pick: { ...catalogueJobs.jobs.pick, steps: pickSteps, run: pick },
+  pick: { ...catalogueJobs.jobs.pick, steps: pickSteps, run: (ask: StartAsk) => atOnce(pickSteps(ask)) },
   record: { ...catalogueJobs.jobs.record, run: ({ seed, causes, how, address, now, observer }: GalaxyAsk) =>
     galaxyIn(webCatalogue(seed, causes), universeFrame(), address, now, observer, how) },
   age: { ...catalogueJobs.jobs.age, run: (ask: AgeAsk) => agesOf(ask)(ask.ticks) },
-  ages: { ...catalogueJobs.jobs.ages, run: (ask: AgesAsk) => ask.ticks.map(agesOf(ask)) },
+  ages: { ...catalogueJobs.jobs.ages, steps: agesSteps, run: (ask: AgesAsk) => atOnce(agesSteps(ask)) },
   stellarRoot: { ...catalogueJobs.jobs.stellarRoot, run: async (ask: RootAsk) => atOnce((await import('./stellar-work')).stellarRootSteps(ask)),
     async *steps(ask: RootAsk) { return yield* (await import('./stellar-work')).stellarRootSteps(ask); } },
   star: { ...catalogueJobs.jobs.star, run: async ({ question, draw, root, record }: PointAsk) =>

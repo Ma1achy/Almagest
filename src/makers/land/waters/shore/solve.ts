@@ -17,6 +17,7 @@ export interface ShoreMap {
   readonly periodS: number;
   readonly way: readonly [number, number];
   readonly levelM: number;
+  readonly figureRiseM?: number;
   readonly lateS: number;
   readonly seaward: Vector3;
 }

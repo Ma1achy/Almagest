@@ -11,7 +11,10 @@ import type { Frame, FramePosition, Vec3 } from '../../../core/physics/frames/co
 import { withRows } from '../volume/nebulae/sent';
 import { webLightAfter } from '../web/arrived';
 import { FlatRows, type FlatEdits } from './rows';
+import type { Ahead } from './rows/ahead.gpu';
 import { FreePlaces, RunPlaces } from './rows/places';
+import { passingStep, passingWord } from '../crowds/passing.twin';
+import type { Shows } from '../../run/level/comings';
 import { SolidScene, SolidSender, type SolidEdit } from '../things/scene';
 import type { PackedWebLight, WebLightUpdate } from '../picture/contract';
 
@@ -20,8 +23,10 @@ export type MarkShape = typeof Shape[keyof typeof Shape];
 export type FlatPoint = readonly [number, number, number];
 export type BitmapFont = Readonly<Record<string, string>>;
 export const SCREEN = 0xffffffff;
+// source: ./pass.wgsl space_of, the upper half of the word is the share of the pixels
+export const spaceAt = (word: number) => word === SCREEN ? SCREEN : word & 0xffff;
 export const waterRows = new Table('WATER', {
-  high: 1, low: 1, location: 1, sun: 1, beam: 1, sky: 1, extinction: 1, deep: 1, boundary: 1, spectrum: 1, grains: 1, spread: 1, returned: 1, returnedSpread: 1, foam: 1,
+  high: 1, low: 1, location: 1, sun: 1, beam: 1, sky: 1, extinction: 1, deep: 1, boundary: 1, spectrum: 1, grains: 1, spread: 1, returned: 1, returnedSpread: 1, foam: 1, level: 1,
 } as const);
 export const WATER_VERTEX_WORDS = 4 * waterRows.rows;
 const ZERO: Vec3 = [0, 0, 0], MARK = new Float64Array(3);
@@ -49,6 +54,9 @@ function glyph(art: string) {
   });
   return { bits, width, height: rows.length };
 }
+
+// source: FlatScene.take, the places of the water's corners and waves among the tables
+export const WATER_TABLES: readonly number[] = [6, 7];
 
 export interface FlatSpace { frame: Frame; cell: FlatPoint }
 // source: ESTIMATE, scenes for which the place of a body that is gone is kept free, far longer than any picture stands
@@ -100,7 +108,7 @@ export class FlatScene {
     });
   }
 
-  apply({ spaces, edits, volumes, solids, webLight }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[]; volumes?: VolumeNews; solids?: SolidEdit; webLight?: WebLightUpdate | null }) {
+  apply({ spaces, edits, volumes, solids, webLight }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[]; volumes?: VolumeNews; solids?: SolidEdit; webLight?: WebLightUpdate | null }, ahead?: readonly (Ahead | undefined)[]) {
     if (volumes) this.volumes.apply(volumes);
     if (solids) this.solids.apply(solids);
     if (webLight === null) this.webLight = undefined;
@@ -109,9 +117,21 @@ export class FlatScene {
     }
     this.spaces.length = 0;
     for (const space of spaces) this.spaces.push(withRows(space, this.volumes));
+    this.applyRows(edits, ahead);
+  }
+
+  // source: OURS, a body goes on along its way while the rows of the next answer are still brought; the rows that stand name it by the same place
+  moveSpaces(spaces: readonly FlatSpace[]) {
+    for (const [i, { frame, cell }] of spaces.entries()) {
+      const stands = this.spaces[i];
+      if (stands?.frame.id === frame.id && stands.cell.every((x, k) => x === cell[k])) this.spaces[i] = { ...stands, frame };
+    }
+  }
+
+  applyRows(edits: readonly (FlatEdits | undefined)[], ahead?: readonly (Ahead | undefined)[]) {
     for (let i = 0; i < edits.length; i++) {
       const edit = edits[i];
-      if (edit) (this.groups[i] ?? [this.spectra, this.soil, this.water, this.waves, this.relief][i - this.groups.length]!).apply(edit);
+      if (edit) (this.groups[i] ?? [this.spectra, this.soil, this.water, this.waves, this.relief][i - this.groups.length]!).apply(edit, ahead?.[i]);
     }
   }
 
@@ -227,6 +247,18 @@ export class FlatScene {
       changed = true;
     }
     if (changed) r.dirty(i);
+  }
+
+  pass(from: ArrayLike<number>, [begins, ends]: Shows) {
+    const word = passingWord(passingStep(begins), passingStep(ends));
+    if (word) this.groups.forEach((rows, n) => {
+      for (let i = from[n]!; i < rows.count; i++) {
+        const at = i * rows.stride + 7;
+        if (rows.words[at] === SCREEN) continue;
+        rows.words[at] = spaceAt(rows.words[at]!) | word;
+        rows.dirty(at - 7);
+      }
+    });
   }
 
   lettersEnd(from: number) {

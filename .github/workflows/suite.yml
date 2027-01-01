@@ -40,8 +40,6 @@ jobs:
       - run: npx vite build
         env: { NODE_OPTIONS: '--max-old-space-size=8192' }
         if: always()
-      - run: npx playwright install --with-deps chromium-headless-shell
-        if: always()
       - uses: actions/cache@v4
         if: always()
         id: naga
@@ -50,8 +48,20 @@ jobs:
         if: always() && steps.naga.outputs.cache-hit != 'true'
       - run: npm run laid:out
         if: always()
-      - run: npm run chrome:wgsl
-        if: always()
+  programs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run chrome:wgsl -- --part=${{ matrix.part }}/6
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 90

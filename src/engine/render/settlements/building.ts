@@ -25,7 +25,7 @@ interface BuiltCell extends PlotCell {
 }
 
 export function plotExtent({ context, region, plot }: PlotCell, eye: Eye): Extent {
-  const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes.radiusM);
+  const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes);
   const pos = localPointToBody3(tangent, plot.centre, plot.building.baseElevationM);
   const radiusM = Math.max(...plot.building.footprint.map(([eastM, northM]) =>
     Math.hypot(eastM - plot.centre[0], northM - plot.centre[1], plot.building.heightM)));
@@ -56,12 +56,12 @@ export function plottedBuildings(face: Face<Building>, wake: () => void) {
         faults.set(address, answerWords(mesh.error));
         return [];
       }
-      return [{ ...plotCell, building, mesh: mesh.value, extent: { ...extent, errorM: 0 } }];
+      return [{ ...plotCell, passKey: address + '/' + cellM, building, mesh: mesh.value, extent: { ...extent, errorM: 0 } }];
     },
     size: built => built.extent,
     children: () => [],
     flat({ building, context, region, mesh }, _, scene) {
-      const tangent = makeBodyTangentFrame(scene.space(context.bodyFrame), region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(scene.space(context.bodyFrame), region.centreDir, context.world.causes);
       drawLaid(scene, tangent, building.placement, mesh);
     },
   };

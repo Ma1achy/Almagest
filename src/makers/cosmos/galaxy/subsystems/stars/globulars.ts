@@ -41,7 +41,7 @@ export function emitGlobulars(input: {
 
         const uR = randF32(seed, STREAM_PHOTO_KNOTS, id, 0);
         const uCos = 2 * randF32(seed, STREAM_PHOTO_KNOTS, id, 1) - 1;
-        const phi = 2 * Math.PI * randF32(seed, STREAM_PHOTO_KNOTS, id, 2);
+        const phi = ctx.hand * 2 * Math.PI * randF32(seed, STREAM_PHOTO_KNOTS, id, 2);
         const uColor = randF32(seed, STREAM_PHOTO_KNOTS, id, 5);
 
         const r3 = rScale * (0.16 + 3.4 * Math.pow(uR, 1.18));

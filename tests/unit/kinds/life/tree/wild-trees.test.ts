@@ -8,7 +8,8 @@ import { half } from '../../../../../src/makers/life/flora/growth/leaf';
 import { TREES } from '../../../../../src/makers/life/flora/trees/all';
 import { LINEAGES, addressOf, climateOf, homeOf, kindsNear, lineageOf, nameFor, wildNamed } from '../../../../../src/makers/life/flora/trees/wild';
 import { matterOf } from '../../../../../src/engine/simulate/life/tree/record';
-import { crown, formOf, leaves, timber } from '../../../../../src/engine/simulate/life/tree/form';
+import { boughs } from '../../../../../src/engine/simulate/life/tree/boughs';
+import { formOf, leaves, timber } from '../../../../../src/engine/simulate/life/tree/form';
 
 const home = (i: number, star = 5772, g = 9.81) => homeOf({ world: childOf(11, 'world', i), star, light: 1 }, g, 101325);
 const all = Array.from({ length: 24 }, (_, i) => home(i)).flatMap(h => [[-6, 0.5], [9, 0.5], [16, 0.3], [25, 0.85]].flatMap(([T, w]) => [0, 1, 2].flatMap(l => kindsNear(h, T!, w!, l))));
@@ -31,6 +32,6 @@ it('its colours are mixed from what the table holds, near to what its pigments s
   for (const n of all.filter((_, i) => i % 9 === 0)) { const S = wildNamed(n), m = leafMix(S.pigment); expect(m.ids.every(x => ids.has(x))).toBe(true); expect(m.share.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6); expect(m.ids.length).toBeLessThanOrEqual(4); expect(paintMix(S.bark.top).ids.every(x => ids.has(x))).toBe(true); void matterOf(n); void matterOf(n, 5); worst = Math.max(worst, leafColour(S.pigment).refl[1]!); }
   expect(worst).toBeLessThan(0.4);
 });
-it('grows: wood, leaves and a far crown for one of each layer', () => {
-  for (const l of [0, 1, 2]) { const n = kindsNear(home(3), 12, 0.6, l)[0]!, key = { species: n, stand: 0, g: 10, as: { age: 0.8, seed: 5, crowd: 0.2 } }, f = formOf(key); expect(f.K.H).toBeGreaterThan(0.2); for (const m of [timber(key, 5), leaves(key, 5), crown(key, 2)]) expect(m.words.length, n).toBeGreaterThan(20); }
+it('grows: wood, leaves and the marks of a far crown for one of each layer', () => {
+  for (const l of [0, 1, 2]) { const n = kindsNear(home(3), 12, 0.6, l)[0]!, key = { species: n, stand: 0, g: 10, as: { age: 0.8, seed: 5, crowd: 0.2 } }, f = formOf(key); expect(f.K.H).toBeGreaterThan(0.2); for (const m of [timber(key, 5), leaves(key, 5), boughs(key)]) expect(m.words.length, n).toBeGreaterThan(20); }
 });

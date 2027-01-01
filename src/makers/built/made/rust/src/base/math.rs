@@ -135,7 +135,7 @@ pub fn frame(n: V) -> (V, V) {
     let b = n.0 * n.1 * a;
     (V(1.0 + s * n.0 * n.0 * a, s * b, -s * n.0), V(b, s + n.1 * n.1 * a, -n.1))
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct M(pub V, pub V, pub V);
 impl M {
     pub const ONE: M = M(V(1., 0., 0.), V(0., 1., 0.), V(0., 0., 1.));

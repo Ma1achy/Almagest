@@ -34,10 +34,10 @@ export function half(s: LeafSpec, v: number): number {
 }
 const ROWS = (s: LeafSpec, level: number) => level ? (level === 1 ? 2 : 1) : s.shape === 'lobed' ? 7 * (s.lobes ?? 4) : s.shape === 'drawn' ? s.lobes ? 6 * s.lobes : s.teeth ? Math.min(28, 2 * s.teeth) : 8 : s.lobes ? 2 * s.lobes : s.shape === 'linear' ? 6 : 6;
 export function fill(s: LeafSpec): number { const n = ROWS(s, 0), h = (i: number) => half(s, Math.min(Math.max(i / n, 1e-4), 1 - 1e-4)); let a = 0; for (let i = 0; i < n; i++) a += (h(i) + h(i + 1)) / 2 / n; return a; }
-export function leaf(M: Mesh, s: LeafSpec, m: Affine, mat: number, k = 1, col: Vector3 = [1, 1, 1], level = 0, wood = mat, open = 1): void {
+export function leaf(M: Mesh, s: LeafSpec, m: Affine, mat: number, k = 1, col: Vector3 = [1, 1, 1], level = 0, wood = mat, open = 1, leaflets?: number): void {
   const L = s.L * k, W = s.W * k / 2;
   if (s.shape === 'needle') { const y: Vector3 = [m[1]!, m[5]!, m[9]!], x: Vector3 = [m[0]!, m[4]!, m[8]!], c = (s.curl ?? 0) * L * 0.35, a = transformPoint(m, [0, -W, 0]), b = transformPoint(m, [0, W, 0]), t = transformPoint(m, [-c, 0, L]), n1 = unit(mad(x, y, -0.7)), n2 = unit(mad(x, y, 0.7)); if (level || !s.curl) { const h = transformPoint(m, [0, W * 0.8, L * 0.55]), g = transformPoint(m, [0, -W * 0.8, L * 0.55]), i = [M.vert(a, n1, -1, 0, col, open), M.vert(b, n2, 1, 0, col, open), M.vert(h, n2, 1, 0.5, col, open), M.vert(g, n1, -1, 0.5, col, open), M.vert(t, x, 0, 1, col, open)]; M.tri(i[0]!, i[1]!, i[2]!, mat); M.tri(i[0]!, i[2]!, i[3]!, mat); M.tri(i[3]!, i[2]!, i[4]!, mat); } else { const mid = (v: number, w: number) => transformPoint(m, [-c * v * v, w, L * v]); let p0 = M.vert(a, n1, -1, 0, col, open), p1 = M.vert(b, n2, 1, 0, col, open); for (let i = 1; i <= 4; i++) { const v = i / 4, w = W * (1 - v ** 4), q0 = M.vert(mid(v, -w), n1, -1, v, col, open), q1 = M.vert(mid(v, w), n2, 1, v, col, open); M.tri(p0, p1, q1, mat); M.tri(p0, q1, q0, mat); p0 = q0; p1 = q1; } } return; }
-  if (s.shape === 'feather') { feather(M, s, m, mat, k, col, level, wood, open); return; }
+  if (s.shape === 'feather') { feather(M, s, m, mat, k, col, level, wood, open, leaflets); return; }
   if (s.shape === 'fan') { fan(M, s, m, mat, k, col, level, open); return; }
   const st = (s.stalk ?? 0) * L, n = ROWS(s, level), F = s.fold ?? 0.25, C = s.curl ?? 0.4, wv = s.wave ?? 0, nar = level ? fill(s) / (level === 1 ? 0.5 : 0.5) : 1; let pl = -1, pm = -1, pr = -1;
   if (st && level === 0) { const r = Math.max(0.0006, L * 0.008), a = transformPoint(m, [r, 0, 0]), b = transformPoint(m, [r, 0, st]), y: Vector3 = scale([m[1]!, m[5]!, m[9]!], r * 1.6), x: Vector3 = [m[0]!, m[4]!, m[8]!], i = [M.vert(sub(a, y), x, 0, 0, col, open), M.vert(mad(a, y, 1), x, 0, 0, col, open), M.vert(mad(b, y, 1), x, 0, 0, col, open), M.vert(sub(b, y), x, 0, 0, col, open)]; M.tri(i[0]!, i[1]!, i[2]!, wood); M.tri(i[0]!, i[2]!, i[3]!, wood); }
@@ -48,9 +48,9 @@ export function leaf(M: Mesh, s: LeafSpec, m: Affine, mat: number, k = 1, col: V
     const l = M.vert(P(-sd, up + rip), N(-1), -1, v, col, open), c = M.vert(P(0, 0), N(0), 0, v, col, open), r = M.vert(P(sd, up - rip), N(1), 1, v, col, open); if (i) { if (i > 1 || w >= 0) { M.tri(pl, pm, c, mat); M.tri(pl, c, l, mat); M.tri(pm, pr, r, mat); M.tri(pm, r, c, mat); } } pl = l; pm = c; pr = r;
   }
 }
-function feather(M: Mesh, s: LeafSpec, m: Affine, mat: number, k: number, col: Vector3, level: number, wood: number, open: number): void {
-  const L = s.L * k, W = s.W * k / 2, n = Math.max(2, level ? Math.ceil((s.pairs ?? 8) / (level === 1 ? 2 : 5)) : s.pairs ?? 8), C = s.curl ?? 0.6, wide = (s.pairs ?? 8) / n, st = (s.stalk ?? 0.12), P = (v: number): Vector3 => { const a = C * v; return [C > 1e-3 ? -L * (1 - Math.cos(a)) / C : 0, 0, C > 1e-3 ? L * Math.sin(a) / C : L * v]; }, pts: Vector3[] = [], rad: number[] = [], q = level ? 3 : 7;
-  for (let i = 0; i <= q; i++) { pts.push(transformPoint(m, P(i / q))); rad.push(L * 0.0065 * (1 - 0.85 * i / q)); } tube(M, pts, rad, 3, wood, { col, open });
+function feather(M: Mesh, s: LeafSpec, m: Affine, mat: number, k: number, col: Vector3, level: number, wood: number, open: number, leaflets = Infinity): void {
+  const L = s.L * k, W = s.W * k / 2, n = Math.min(leaflets, Math.max(2, level ? Math.ceil((s.pairs ?? 8) / (level === 1 ? 2 : 5)) : s.pairs ?? 8)), C = s.curl ?? 0.6, wide = (s.pairs ?? 8) / n, st = (s.stalk ?? 0.12), P = (v: number): Vector3 => { const a = C * v; return [C > 1e-3 ? -L * (1 - Math.cos(a)) / C : 0, 0, C > 1e-3 ? L * Math.sin(a) / C : L * v]; }, pts: Vector3[] = [], rad: number[] = [], q = level ? 3 : 7;
+  for (let i = 0; i <= q; i++) { pts.push(transformPoint(m, P(i / q))); rad.push(L * 0.0065 * (1 - 0.85 * i / q)); } if (leaflets === Infinity) tube(M, pts, rad, 3, wood, { col, open });
   for (let i = 0; i <= n; i++) for (const sd of i === n ? [0] : [-1, 1]) { const v = st + (1 - st) * (i + 0.5 + 0.12 * sd) / (n + 0.5), a = C * v, e = Math.sin(Math.PI * Math.min(1, 0.12 + 0.88 * (v - st) / (1 - st)) ** 0.7) ** 0.7, l = Math.max(0.12, e) * W, t: Vector3 = [-Math.sin(a), 0, Math.cos(a)], nn: Vector3 = [Math.cos(a), 0, Math.sin(a)], y: Vector3 = [0, 1, 0], fw = 0.35 + 0.5 * v, d = sd ? unit(mad(mad(scale(y, sd * Math.cos(fw)), t, Math.sin(fw)), nn, 0.16)) : t, o = transformPoint(m, P(Math.min(v, 1))), D: Vector3 = [m[0]! * d[0] + m[1]! * d[1] + m[2]! * d[2], m[4]! * d[0] + m[5]! * d[1] + m[6]! * d[2], m[8]! * d[0] + m[9]! * d[1] + m[10]! * d[2]], U: Vector3 = [m[0]! * nn[0] + m[2]! * nn[2], m[4]! * nn[0] + m[6]! * nn[2], m[8]! * nn[0] + m[10]! * nn[2]];
     const fr = along(D, U, o); if (s.twice && level < 2) leaf(M, { shape: 'pinna', L: l, W: Math.min(l * 0.17, 0.62 * L * (1 - st) / n), lobes: level ? 0 : Math.max(5, Math.min(13, Math.round(l / 0.009))), deep: 0.55, curl: 0.35, fold: 0.12 }, fr, mat, 1, col, level + 1, wood, open); else { const one: LeafSpec = { shape: 'lance', L: l, W: l * (s.deep ?? 0.24) * (level ? wide : 1), fold: 0.12, curl: 0.45 }; blade(M, one, fr, mat, col, level ? 1 : 3, open); } }
 }
@@ -98,18 +98,27 @@ export function shoot(S: ShootSpec, l: LeafSpec, seed: number): Shoot {
   };
   stem([0, 0, 0], [0, 0, 1], S.len, S.r, 0); return out;
 }
+// source: OURS, a shoot told so costs about the same whatever its leaf: no more than `most` leaves, and `keep` of its own where that is given, each wider for those left out
+// A leaf of many leaflets is then flat blades along its rib, `leaflets` pairs of them and one at its end; with none of them, one blade of its outline.
+export interface Alike { readonly most?: number; readonly keep?: number; readonly leaflets?: number }
+export const FLAT: ReadonlySet<string> = new Set(['umbel', 'rose', 'posy', 'blossom']);
 // source: measure.py (level 3 area reduced 20%)
 interface ShootPaints { leaf: number; wood: number; extra?: number }
-export function drawShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh(), sent: Sent = () => [1, 1, 1]): Mesh {
+export function drawShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh(), sent: Sent = () => [1, 1, 1], alike?: Alike): Mesh {
   if (!level) return thinnedShoot(s, mat, 0, bare, M);
-  M.add(holdingCover(thinnedShoot(s, mat, level, bare), thinnedShoot(s, mat, 0, bare), { sharedOutBy: sent }), UNIT);
+  M.add(holdingCover(thinnedShoot(s, mat, level, bare, new Mesh(), alike), thinnedShoot(s, mat, 0, bare), { sharedOutBy: sent }), UNIT);
   return M;
 }
-export function thinnedShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh()): Mesh {
-  const keep = (s.leaf.shape === 'needle' ? [1, 1, 0.07, 0.014] : [1, 1, 0.25, 0.07])[level]!, L = s.spec.len, full = s.leaves.filter(l => l.rank * 0.999 >= bare), want = Math.max(Math.min(3, full.length), Math.round(full.length * keep)), left = keep === 1 ? full : Array.from({ length: want }, (_, i) => full[Math.floor((i + 0.5) / want * full.length)]!), sq = (a: LeafAt[]) => a.reduce((q, l) => q + l.k * l.k, 0), few = level === 3 && s.leaf.shape !== 'needle' ? 0.89 : 1, grow = few * Math.sqrt(sq(s.leaves) * (1 - bare) / Math.max(1e-6, sq(left)));
+export function thinnedShoot(s: Shoot, mat: ShootPaints, level: number, bare = 0, M = new Mesh(), alike?: Alike): Mesh {
+  const keep = alike?.keep ?? (s.leaf.shape === 'needle' ? [1, 1, 0.07, 0.014] : [1, 1, 0.25, 0.07])[level]!, L = s.spec.len, full = s.leaves.filter(l => l.rank * 0.999 >= bare), want = Math.max(Math.min(3, full.length), Math.min(alike?.most ?? Infinity, Math.round(full.length * keep))), left = keep === 1 ? full : Array.from({ length: want }, (_, i) => full[Math.floor((i + 0.5) / want * full.length)]!), sq = (a: LeafAt[]) => a.reduce((q, l) => q + l.k * l.k, 0), few = level === 3 && s.leaf.shape !== 'needle' ? 0.89 : 1, grow = few * Math.sqrt(sq(s.leaves) * (1 - bare) / Math.max(1e-6, sq(left)));
   s.stems.forEach((t, i) => { if (level === 3 || (level === 2 && i > 1)) return; tube(M, level ? [t.p[0]!, t.p[t.p.length >> 1]!, t.p[t.p.length - 1]!] : t.p, level ? [t.r[0]!, t.r[t.r.length >> 1]!, t.r[t.r.length - 1]!] : t.r, level ? 3 : 5, mat.wood, { per: 0.3, open: 0.8 }); });
-  for (const l of left) { const z = sat(l.m[11]! / L); leaf(M, s.leaf, l.m, mat.leaf, l.k * grow, level === 3 ? scale(l.col, 0.9) : l.col, level === 0 ? 0 : level === 1 ? 1 : 2, mat.wood, 0.6 + 0.4 * z); }
-  const e = s.spec.extra; if (e && level < 3) { const R = new Rand(99); for (const t of s.ends) { if (R.u() > e.share) continue; tip(M, e.kind, t.p, t.d, e.size, mat.extra ?? mat.wood, mat.leaf, level, R); } } return M;
+    const as: LeafSpec = alike?.leaflets === 0 && (s.leaf.shape === 'feather' || s.leaf.shape === 'fan') ? { shape: 'ovate', L: s.leaf.L, W: s.leaf.W, stalk: s.leaf.stalk, curl: s.leaf.curl } : s.leaf;
+  // source: OURS, the stalk and the midrib of a leaf are green and bend with it, so they are leaf and not wood
+  for (const l of left) { const z = sat(l.m[11]! / L); leaf(M, as, l.m, mat.leaf, l.k * grow, level === 3 ? scale(l.col, 0.9) : l.col, level === 0 ? 0 : level === 1 ? 1 : 2, mat.leaf, 0.6 + 0.4 * z, alike?.leaflets); }
+  // source: ESTIMATE, blossom and fruit stand all year on every tree, near and far; they are to come by the clock and the year of the place, from a season in the record of each species
+  // source: OURS, a shoot told by few leaves tells each of its blossoms and fruits by one flat blade of the same width, or its largest leaves would take their colour
+  if (alike && level > 1 && s.spec.extra) { const { kind, share, size } = s.spec.extra, R = new Rand(99), flat = FLAT.has(kind), wide = flat ? 2 * size : size; for (const t of s.ends) { if (R.u() > share) continue; const [a] = basis(t.d); leaf(M, { shape: 'round', L: wide, W: flat ? wide : 0.3 * wide, curl: 0 }, flat ? along(a, t.d, mad(t.p, a, -wide / 2)) : along(t.d, a, t.p), mat.extra ?? mat.wood, 1, [1, 1, 1], 2); } }
+  const e = s.spec.extra; if (e && level < (alike ? 2 : 3)) { const R = new Rand(99); for (const t of s.ends) { if (R.u() > e.share) continue; tip(M, e.kind, t.p, t.d, e.size, mat.extra ?? mat.wood, mat.leaf, level, R); } } return M;
 }
 function petal5(M: Mesh, o: Vector3, d: Vector3, r: number, mat: number, q: number): void { const [a, b] = basis(d), c = M.vert(o, d, 0, 0); let f = -1, l = -1; for (let i = 0; i <= 10; i++) { const t = q + TAU * i / 10, k = i % 2 ? r * 0.55 : r, v = M.vert(mad(mad(mad(o, a, k * Math.cos(t)), b, k * Math.sin(t)), d, r * 0.15), d, 0, 0.8); if (l >= 0) M.tri(c, l, v, mat); if (f < 0) f = v; l = v; } }
 function tip(M: Mesh, kind: string, p: Vector3, d: Vector3, size: number, mat: number, green: number, level: number, R: Rand): void {

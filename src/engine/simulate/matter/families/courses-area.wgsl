@@ -15,7 +15,6 @@ fn clastFootprint(many: f32, packed: bool) -> f32 {
   // source: pairwise occlusion scales with density squared.
   return select(ISOLATED_AREA, mix(ISOLATED_AREA, 0.41, many), packed);
 }
-// what a bed is made of, whatever the width of a pixel: whether leaves lie on it, whether its pieces are packed, how many courses it has and the grain that ends them
 struct Courses { fallen: bool, packed: bool, count: u32, sedimentM: f32 }
 fn coursesOf(r: MaterialRow) -> Courses {
   let fallen = r.own[7] > 0.0 && r.own[8] > 0.0 && r.piece.y > 0.0;
@@ -23,7 +22,6 @@ fn coursesOf(r: MaterialRow) -> Courses {
   // source: the supporting sizes start one grade finer, down to the smallest pieces that fill pores.
   return Courses(fallen, packed, select(3u, 5u, packed), select(0.0, rockFabric(r).grainM, packed));
 }
-// the share of cells with a piece and the area they cover, in the mean, of one course whose pieces are s wide
 fn courseArea(r: MaterialRow, bed: Courses, density: f32, level: u32, s: f32) -> vec2f {
   // source: projected diameter is twice the mean radius. A pixel spanning several clasts retains their area-averaged variance.
   let diskM = 2.0 * CLAST_RADIUS * s;
@@ -34,7 +32,6 @@ fn courseArea(r: MaterialRow, bed: Courses, density: f32, level: u32, s: f32) ->
   let litterArea = r.own[7] * select(2.0 / 3.0, mix(twig, 2.0 / 3.0, BLADE_SHARE), r.layers > 0u);
   return vec2f(many, many * select(clastFootprint(many, bed.packed), litterArea, bed.fallen));
 }
-// the light of the sky between pieces: what one lets in, and what it hides from those below
 fn courseSky(r: MaterialRow, bed: Courses, many: f32) -> vec2f {
   let spaced = repeatLayer(r, 0u).spacingM > 0.0 && !bed.fallen;
   // source: OURS, the mean over a round piece of what mat_grains draws on it, and over the ground about it of the shade at its foot
@@ -42,7 +39,6 @@ fn courseSky(r: MaterialRow, bed: Courses, many: f32) -> vec2f {
 }
 // source: the mean over a disc of the smoothstep from 0.82 of its radius to its rim
 const BURIED_RIM = 0.1703;
-// the share of a piece that the ground about it covers, in the mean
 fn buriedShare(sunk: bool, level: u32) -> f32 { return select(0.0, BURIED_RIM * select(0.28, 0.48, level >= 1u), sunk); }
 // source: mat_grains with every piece inside the pixel, the share of ground left bare and the sky seen in the mean
 fn coursesFar(r: MaterialRow) -> vec2f {

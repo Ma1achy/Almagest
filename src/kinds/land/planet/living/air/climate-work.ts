@@ -6,8 +6,8 @@ import { weatherMap } from './weather';
 import { shoreOf } from '../../land/page/shore';
 import { seaCore } from '../../../../../makers/land/sea/core';
 
-function* climate({ planet, radiusM }: LifeAsk) {
-  const globe = yield* globeSteps(planet, radiusM);
+function* climate({ planet, radiusM, told }: LifeAsk) {
+  const globe = yield* globeSteps(planet, radiusM, told);
   yield;
   return { globe, weather: weatherMap(planet, globe) };
 }

@@ -17,7 +17,7 @@ export function makeFrame(world: World, view: View, limits: Limits, scene: FlatS
   const clock = profileMs();
   const { address, camera, frames } = view;
   const at = cameraPlace(camera, frames);
-  const eye = { seed: view.seed, address, camera, frames, time, at, sceneOffset: convert(at, frames.scene).offset, focalPx: cameraFocalPx(camera) };
+  const eye = { seed: view.seed, passing: view.passing, address, camera, frames, time, at, sceneOffset: convert(at, frames.scene).offset, focalPx: cameraFocalPx(camera) };
   const seen = profileMs();
   const ms = { clock: clock - begin, eye: seen - clock, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
   const bareEnds: number[] = [];

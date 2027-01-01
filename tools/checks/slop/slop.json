@@ -3,7 +3,7 @@
   "comment-unsure": 1
  },
  "all of src": {
-  "repeated": 15
+  "repeated": 14
  },
  "aurora/door.rs": {
   "comment-unsure": 4
@@ -63,9 +63,6 @@
  "crags/crag.rs": {
   "comment-unsure": 2
  },
- "crags/door.rs": {
-  "comment-unsure": 3
- },
  "crags/mass.rs": {
   "comment-unsure": 10
  },
@@ -116,9 +113,6 @@
  },
  "land/relief.rs": {
   "comment-unsure": 6
- },
- "land/valley.rs": {
-  "comment-unsure": 1
  },
  "local-ground/cinders.rs": {
   "comment-unsure": 1

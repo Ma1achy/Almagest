@@ -70,8 +70,12 @@ function sweptMolecular(mH2: number, l: number, bar: Bar): Swept {
   const s: Swept = { step, outside: new Float64Array(n + 1), share, length: bar.length, scale: 1, core: 0, coreScale: MW_CMZ_SCALE * bar.length / 5 };
   let disc = 0;
   for (let i = 0; i < n; i++) disc += sweptColumn(s, l, (i + .5) * step) * area * (i + .5) * step * step;
-  s.core = SWEPT_CORE * share * mH2;
-  s.scale = (mH2 - s.core) / disc;
+  s.core = 1;
+  let core = 0;
+  for (let i = 0; i < n; i++) core += coreColumn(s, (i + .5) * step) * area * (i + .5) * step * step;
+  const coreMsun = SWEPT_CORE * share * mH2;
+  s.core = coreMsun / core;
+  s.scale = (mH2 - coreMsun) / disc;
   let sum = 0;
   for (let i = n - 1; i >= 0; i--) {
     sum += sweptColumn(s, l, (i + .5) * step) * area * (i + .5) * step * step;

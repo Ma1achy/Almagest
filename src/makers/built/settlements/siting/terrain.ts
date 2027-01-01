@@ -1,3 +1,4 @@
+import { hypot } from '../../../../core/math/det';
 import { succeeded, unhandled, type Fault, type Result } from '../../../../core/result';
 import { clampUnit, distance2M, type Kelvin, type LocalPoint2, type Metres, type Ratio } from '../units';
 import {
@@ -227,7 +228,7 @@ export function* readRegionGrid<E extends Fault>(
       const idx = iy * size + ix;
       gradEast[idx] = (elevationM[idx + 1]! - elevationM[idx - 1]!) / (2 * stepM);
       gradNorth[idx] = (elevationM[idx + size]! - elevationM[idx - size]!) / (2 * stepM);
-      slopeRatio[idx] = Math.hypot(gradEast[idx]!, gradNorth[idx]!);
+      slopeRatio[idx] = hypot(gradEast[idx]!, gradNorth[idx]!);
       if (isSea[idx]) {
         flowDownIndex[idx] = -1;
         continue;

@@ -1,5 +1,6 @@
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { paths } from '../../../../../src/core/physics/light/lens/bent-paths';
+import numbersWgsl from '../../../../../src/core/math/numbers.wgsl?raw';
 import pathsWgsl from '../../../../../src/engine/render/light/lens/path/paths.wgsl?raw';
 import bentHost from '../../../../../src/kinds/cosmos/black-hole/bent-host.wgsl?raw';
 import type { DiscTables } from '../../../../../src/kinds/cosmos/black-hole/core';
@@ -25,6 +26,7 @@ fn store_cells(row: u32) -> vec3f { return vec3f(1.0); }
 fn store_age(row: u32, uvw: vec3f) -> f32 { return 0.0; }
 fn store_read(row: u32, at: vec3f, cells: f32) -> vec4f { return vec4f(0.0); }
 ${rowsWgsl}
+${numbersWgsl}
 ${discWgsl}
 ${pathsWgsl.replace(/@group\(0\) @binding\([45]\)[^\n]*\n/g, '')}
 ${bentHost.slice(0, bentHost.indexOf('@group(0) @binding(6)'))}

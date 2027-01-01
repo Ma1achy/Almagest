@@ -150,6 +150,7 @@ function runAction(
         clearnessM: r.clearnessM,
         iceThicknessM: r.iceThicknessM,
         iceCoverShare: r.iceCoverShare,
+        iceCarriesKg: r.iceCarriesKg,
         zone: r.column.zone,
         wildZone: r.column.wildZone,
         why: r.why,

@@ -18,7 +18,7 @@ import { bodyAsked } from './body';
 import { atPlace } from '../../engine/run/fields/addressed';
 import { globeSoon } from './globe';
 
-export async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile, dated?: WorldState): Promise<Result<CrustGrid, AnswerFault>> {
+async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile, dated?: WorldState): Promise<Result<CrustGrid, AnswerFault>> {
   if (inside.bodyClass !== 'rocky' && inside.bodyClass !== 'icy') {
     return failed({ kind: 'nothing-there', address, what: 'solid crust' });
   }
@@ -77,8 +77,8 @@ export function crustFrom(take: Take): Faces['crust'] {
     if (!parts.ok || !parts.value.star || !parts.value.body) {
       return Promise.resolve(failed({ kind: 'nothing-there', address: asked.address, what: 'body with a crust' }));
     }
-    const { galaxy, star, body } = parts.value;
-    const address = placeKey({ galaxy, star, body });
+    const { galaxy, star, body, thing } = parts.value;
+    const address = placeKey({ galaxy, star, body, thing });
     const key = `${address}@${asked.moment}`;
     const pending = kept.getOrMake(key, () => open({ ...asked, address }).then(answer => {
       if (!answer.ok && kept.peek(key) === pending) kept.delete(key);

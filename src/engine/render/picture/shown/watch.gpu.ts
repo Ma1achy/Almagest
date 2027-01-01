@@ -4,7 +4,7 @@ import { computePipeline } from '../../gpu/pipelines.gpu';
 import { LightPlace, reprojectTransform, type CameraSnap } from '../reproject';
 import { shownCode } from '../shader-code';
 import { MAX_PIXELS_PER_DISPATCH, WORKGROUP_2D } from '../work-bounds';
-import { BLOCK_WORDS, blocksOf, spacingMs, TURN_WORDS, type ShownRecord, type ShownTurn } from './record';
+import { BLOCK_WORDS, blocksOf, shownNumbers, spacingMs, TURN_WORDS, type ShownRecord, type ShownTurn } from './record.dev';
 
 export interface ShownPicture { readonly screen: GPUBuffer; readonly before: GPUBuffer; readonly light: GPUBuffer; readonly widthPx: number; readonly heightPx: number; readonly passed: number; readonly eye: CameraSnap; readonly frames: FlightFrames }
 export interface ShownFault { readonly kind: 'watch'; readonly message: string }
@@ -13,6 +13,8 @@ export interface ShownFault { readonly kind: 'watch'; readonly message: string }
 const MOST_TURNS = 16_384, MOST_SAMPLES = 280, SAMPLE_BYTES = 1 << 26, NONE = 0xffffffff, UNIFORM_BYTES = 112;
 const same = (a: CameraSnap, b: CameraSnap) => a.focalPx === b.focalPx && a.place.frame.id === b.place.frame.id && (['right', 'down', 'forward', 'eyeUnits'] as const).every(key => a[key].every((x, i) => x === b[key][i]));
 const fault = (cause: unknown): ShownFault => ({ kind: 'watch', message: 'The shown picture could not be watched. ' + String(cause) });
+
+export const shownWgsl = () => shownCode(shownNumbers);
 
 export class ShownWatch {
   private readonly shown: readonly [GPUBuffer, GPUBuffer];
@@ -38,7 +40,7 @@ export class ShownWatch {
   }
 
   static async open(device: GPUDevice, clockMs: () => number, widthPx: number, heightPx: number): Promise<Result<ShownWatch, ShownFault>> {
-    const label = 'Shown picture', pipe = await computePipeline(device, label, { label, layout: 'auto', compute: { module: device.createShaderModule({ label, code: shownCode() }), entryPoint: 'watchShown' } });
+    const label = 'Shown picture', pipe = await computePipeline(device, label, { label, layout: 'auto', compute: { module: device.createShaderModule({ label, code: shownWgsl() }), entryPoint: 'watchShown' } });
     return pipe.ok ? succeeded(new ShownWatch(device, pipe.value, clockMs, widthPx, heightPx)) : failed(fault(pipe.error.message));
   }
 

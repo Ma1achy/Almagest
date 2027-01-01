@@ -26,16 +26,16 @@ const FRAME_MS = 1000 / 60;
 // source: OURS, as a line that is shared is filled: up by little while there is time, down by half when a frame is late (Jacobson 1988)
 const QUICK = .7, UP = 1.25, DOWN = .5;
 
+// source: OURS, rows and all others share one bound; rows keep half of the named number, so that ground still comes while others send much
+export const besideOthers = (boundBytes: number, othersBytes: number) => Math.max(ROWS_A_FRAME_BYTES / 2, boundBytes - othersBytes);
+
 export class RowRoom {
-  lies?: (relief: Float32Array) => boolean;
   constructor(public leftBytes = Infinity, readonly wholeBytes = ROWS_A_FRAME_BYTES) {}
-  next(frameMs?: number) {
+  next(frameMs?: number, othersBytes = 0) {
     const used = PAGES_SHARE * this.wholeBytes - this.leftBytes > this.wholeBytes / 3;
     const factor = frameMs === undefined ? 1 : frameMs > FRAME_MS ? DOWN : used && frameMs < QUICK * FRAME_MS ? UP : 1;
     const whole = Math.min(MOST_ROWS_BYTES, Math.max(ROWS_A_FRAME_BYTES, factor * this.wholeBytes));
-    const next = new RowRoom(PAGES_SHARE * whole + Math.min(0, this.leftBytes), whole);
-    next.lies = this.lies;
-    return next;
+    return new RowRoom(PAGES_SHARE * besideOthers(whole, othersBytes) + Math.min(0, this.leftBytes), whole);
   }
   take(bytes: number) {
     if (this.leftBytes < bytes) return false;
@@ -55,7 +55,6 @@ export class FreePlaces<K> {
   end = 0;
 
   get resting() { let count = 0; for (const { wanted } of this.all.values()) count += Number(wanted < this.now); return count; }
-  has(key: K) { return this.all.has(key); }
   begin() { this.now++; }
 
   keep(key: K) {

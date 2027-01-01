@@ -138,6 +138,6 @@ export function designedStar(id: string) {
     const scene = placed(system, inFrame, time, null);
     return design.throws ? { ...scene, spheres: scene.spheres.map(one => one.id === sphere.id ? { ...one, outflow: { ...design.throws!, axis: turned(design.throws!.axis as Vector3) } } : one) } : scene;
   };
-  return { name: design.name, seed: system.spec.seed, body: sphere.id, at,
+  return { name: design.name, seed: system.spec.seed, body: sphere.id, at, system,
     scene: { ...at(0n), look: { eye, fwd, up, fov: uprightDeg(design) } } };
 }

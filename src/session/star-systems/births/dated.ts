@@ -8,11 +8,14 @@ import { AU, type StarSystem } from '../../../universe/systems/record';
 import { systemWithAge } from '../../../universe/systems/dated';
 import { systemReachM } from '../../../engine/simulate/worlds/system/reach';
 import type { BodyScene } from '../../../engine/simulate/worlds/scene';
-import { orbitAxesInScene, outward, systemFrame, type Axes } from '../placement';
+import { orbitAxesInScene, sceneOrbits, systemFrame, type Axes } from '../placement';
+import { outward } from '../../../universe/systems/orbits/outward';
 import { placed } from '../scene';
 import { bornDiscs } from '../disc';
 import type { BodyLand } from '../lands';
 import type { BodyOval } from '../ovals';
+import type { SmallBodies } from '../../../makers/cosmos/small-bodies/gives';
+import { piecesShown } from '../pieces';
 import { ringsAt, withDatedRings } from './rings';
 
 interface SystemPlace extends PlaceAsked {
@@ -26,7 +29,7 @@ interface SystemFrame {
   readonly reachM: number;
 }
 
-export type SystemDate = Pick<AgeState, 'phase' | 'stage' | 'born'> & SystemAgeState & { readonly rings?: Answer<readonly RingOriginRecord[]> };
+export type SystemDate = Pick<AgeState, 'phase' | 'stage' | 'born'> & SystemAgeState & { readonly rings?: Answer<readonly RingOriginRecord[]>; readonly debris?: Answer<SmallBodies> };
 export interface FormationScene extends BodyScene { readonly formation?: SystemAtMoment; readonly orbitAxes?: Axes }
 
 export function datedReachM(date: SystemDate, system = date.system) {
@@ -52,11 +55,30 @@ export async function systemDate(take: Take, asked: PlaceAsked): Promise<Result<
   return succeeded({ ...system, phase, stage, born, rings });
 }
 
+export async function systemDateWithPieces(take: Take, asked: PlaceAsked): Promise<Result<SystemDate, AnswerFault>> {
+  const date = await systemDate(take, asked);
+  return date.ok ? succeeded({ ...date.value, debris: await debrisAt(take, asked, date.value.system) }) : date;
+}
+
+async function debrisAt(take: Take, asked: PlaceAsked, system: StarSystem): Promise<Answer<SmallBodies> | undefined> {
+  if (!system.belts.length && !system.bodies.some(body => body.ring)) return undefined;
+  const face = await take('small-bodies');
+  if (!face.ok) return face;
+  const read = await attemptAsync(() => face.value.of(asked), why => ({ kind: 'not-loaded', face: 'small-bodies', why: String(why) } as const));
+  return read.ok ? read.value : read;
+}
+
 export function datedScene(date: SystemDate, frame: Frame, eyeM: Vec3 | null, focalPx = 1, system = date.system, oval?: BodyOval, lands?: BodyLand, wanted?: string): FormationScene {
   const atDate = systemWithAge(system, date.ageGyr);
   const dressed = date.rings ? withDatedRings(atDate, date.rings) : atDate;
-  const scene = { ...placed(dressed, frame, date.moment, eyeM, undefined, undefined, { focalPx, before: [], all: true, dated: true, oval, lands, wanted }),
+  const scene: FormationScene = { ...placed(dressed, frame, date.moment, eyeM, undefined, undefined, { focalPx, before: [], all: true, dated: true, oval, lands, wanted }),
     orbitAxes: orbitAxesInScene(outward(dressed)) };
+  if (eyeM && date.debris?.ok) {
+    const rings = dressed.bodies.flatMap(({ id, ring }) => ring ? [{ body: id, inner: ring.inner, outer: ring.outer }] : []);
+    const pieces = piecesShown(date.debris.value, dressed, rings, sceneOrbits(dressed, date.moment), [...eyeM], focalPx, lands);
+    scene.spheres.push(...pieces.spheres);
+    if (pieces.owed) scene.piecesOwed = true;
+  }
   if (!date.formation) return scene;
   bornDiscs(scene.spheres, date.formation, system);
   return { ...scene, formation: date.formation };
@@ -79,9 +101,11 @@ export class SystemScenes {
   }
 
   async at(take: Take, { address, moment, parent, atGalaxyUnits }: SystemPlace, eyeM: Vec3 | null = null): Promise<Result<BodyScene, AnswerFault>> {
-    const date = await systemDate(take, { address, moment });
+    const date = await (eyeM ? systemDateWithPieces : systemDate)(take, { address, moment });
     if (!date.ok) return date;
     const frame = this.frame(date.value.system, parent, atGalaxyUnits, address, datedReachM(date.value));
-    return succeeded(datedScene(date.value, frame, eyeM));
+    let scene = datedScene(date.value, frame, eyeM);
+    while (scene.piecesOwed) scene = datedScene(date.value, frame, eyeM);
+    return succeeded(scene);
   }
 }

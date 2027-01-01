@@ -117,11 +117,11 @@ export const groundPieces = worldKind({
   id: 'ground-pieces',
   under: ['body'],
   wanted: s => s.spheres.some(x => x.land?.strewn || x.land?.place || hasLoad(x.land)) ? {} : null,
-  fields: { reads: ['land.height'] },
+  fields: { reads: ['land.relief'] },
   place: {
     layers: CLASSES.map(l => ({ cellM: CELL * classM(l), reachM: SEEN * classM(l) })),
     *items(ctx, cell) {
-      const l = CLASSES[cell.layer ?? 0]!, d = classM(l), body = ctx.body, made = body && madeCell(body, cell, dir => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM })), maker = made?.maker;
+      const l = CLASSES[cell.layer ?? 0]!, d = classM(l), body = ctx.body, made = body && madeCell(body, cell, dir => ctx.fields.at('land.relief', { body: body.id, dir, radiusM: body.radiusM })), maker = made?.maker;
       if (!made || !maker || !isStony(maker) || maker === 'beech wood') return;
       const w = piecesIn(maker, l, made.box), f = new Float32Array(w.buffer), wet = 0.85 * (body.land?.place?.wetRock ?? 0), over = overWater(maker, w, f, wet), blocks: Lump[][][] = USED.map(() => Array.from({ length: BLOCKS * BLOCKS }, () => []));
       for (let o = 0; o < w.length; o += PIECE) {

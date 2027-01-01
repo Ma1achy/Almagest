@@ -72,7 +72,7 @@ const STANDING = `${shade}
 @group(2) @binding(0) var<uniform> shadeView: ShadeView;
 @group(2) @binding(1) var shadeDepth: texture_depth_2d_array;
 @group(2) @binding(2) var shadeNear: sampler_comparison;`;
-const BARE = 'fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f) -> f32 { return 1.0; }';
+const BARE = 'fn shadeShare(frame: u32, fromEyeM: vec3f, n: vec3f, light: u32) -> f32 { return 1.0; }';
 
 const view = reachableShader(flat, ['vertices', 'clip', 'corner']);
 const views = [`const GROUND_CELL = ${GROUND_CELL_M}.0;`, view, debug, sunlight, sizes, weights, soil, facing, corners, varyings, vertex];
@@ -152,8 +152,8 @@ function fragmentPass(ground: string, target: Sampled, includeRead: boolean, onl
   const contact = mode === 'resolve' && !law ? stonesOnly : '', spread = mode === 'resolve' && !law ? 'skin.optics.rough = lose(skin.optics.rough, pageSlope2);' : '';
   const seen = mode === 'resolve';
   // source: ground/sky.wgsl, where the way to a sun was followed over the ground itself, that and not the horizon of a smooth ball says whether it is up
-  const overlooks = seen ? 'max(altitudeM, 1e12 * f32(min(pages[page].relief, 1u)))' : 'max(altitudeM, 0.0)';
-  const lit = fillSlot(fillSlot(fillSlot(groundLight, 'shaft', `let shaft = shaftAt(body, i, pointM, up, altitudeM, ${overlooks});`), 'lying', seen && !law ? 'let lying = cover.weights;' : ''), 'around',
+  const overlooks = seen ? 'max(aboveM, 1e12 * f32(min(pages[page].relief, 1u)))' : 'max(aboveM, 0.0)';
+  const lit = fillSlot(fillSlot(fillSlot(groundLight, 'shaft', `let shaft = shaftAt(body, i, pointM, up, aboveM, ${overlooks});`), 'lying', seen && !law ? 'let lying = cover.weights;' : ''), 'around',
     seen ? `let terrain = seenLight(i, landSent(${law ? 'skin.optics.sent' : 'sentBack(lying)'}), shaft, max(dot(up, shaft.sun), 0.0) * f32((identityAtPixel.w & (1u << i)) == 0u));` : 'let terrain = terrainLight(page, p.triangle, shaft, groundRay(view, up));');
   const asked = fillSlot(law ? withoutBlocks(lit, 'soils', 'bumps') : lit, 'law',
     law ? 'pixelOnPage = p;\n  var skin = lawSkin(cover, face, restM, up, altitudeM, eye, reliefPages[max(pages[page].relief, 1u) - 1u].bounds.w, fp);' : '');
@@ -235,10 +235,6 @@ export function groundSkyCode(): string {
 
 export function surfaceFarCode(ground: string, target: SurfaceTarget): string {
   return reachableShader([buildSample(undefined, { detail: 'far', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, undefined, true), footprint, exposure, pass].join('\n'));
-}
-
-export function surfaceNearCode(ground: string, only: ReadonlySet<string>, target: SurfaceTarget): string {
-  return withoutUnread(reachableShader([buildSample(only, { detail: 'near', extras: false, mixed: false, read: false }, false, target), fragmentPass(ground, target, false, only), footprint, exposure, pass].join('\n')));
 }
 
 export function surfaceReadCode(ground: string, only: ReadonlySet<string> | undefined, target: SurfaceTarget): string {

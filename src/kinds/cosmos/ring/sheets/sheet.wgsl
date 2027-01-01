@@ -21,7 +21,7 @@ fn ring_near(R: Ring, r: f32, w: f32) -> RingNear {
   let mid = (r - near.x) / near.y * n;
   let span = ring_window(mid, w / near.y * n, n);
   let part = clamp(2.0 - w * f32(R.across) / R.wide, 0.0, 1.0) * clamp((min(mid, n - mid) - span.reach) / (0.04 * n), 0.0, 1.0);
-  return RingNear(span, part, u32(n), bitcast<u32>(near.w));
+  return RingNear(span, part * ring_texel(R.row + RING_NEAR + 1u).w, u32(n), bitcast<u32>(near.w));
 }
 fn ring_stones(R: Ring, c: f32) -> f32 {
   let a = acos(clamp(c, -1.0, 1.0));
@@ -187,5 +187,6 @@ fn sheet_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart {
   sheetHits[slot].reached = true;
   sheetSteps += 1u;
   let seen = sheet_light(ring_load(bitcast<vec4u>(prim_data[primOff + 3u]).w), hit);
-  return VolumePart(seen.light, vec3f(seen.pass_on), 1u);
+  let come = ring_come(bitcast<vec4u>(prim_data[primOff + 3u]).w);
+  return VolumePart(come * seen.light, vec3f(mix(1.0, seen.pass_on, come)), 1u);
 }

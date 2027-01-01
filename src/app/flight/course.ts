@@ -10,12 +10,13 @@ export const rowsOf = (flat: ArrayLike<number>) => [0, 3, 6].map(k => [flat[k]!,
 
 export class BareCourse {
   private u = 0;
+  private shownU = -1;
   private readonly way: Flight;
 
-  constructor(private readonly travel: BareTravel, to: Pose, centre: Vector3, radius: number, readonly end?: () => void, private readonly frame?: Frame) {
+  constructor(private readonly travel: BareTravel, to: Pose, centre: Vector3, radius: number, readonly end?: () => void, private readonly frame?: Frame, surfaceM?: (way: Vector3) => number) {
     if (travel.camera.mode !== 'fly') enterFlyFromOrbit(travel.camera);
     const from = travel.place(frame);
-    this.way = flight({ at: from.at, rows: rowsOf(from.rows) }, to, { centre, radius });
+    this.way = flight({ at: from.at, rows: rowsOf(from.rows) }, to, { centre, radius, surfaceM });
   }
 
   static toGalaxy(session: BareSession, travel: BareTravel, axes: GalaxyAxes) {
@@ -34,9 +35,15 @@ export class BareCourse {
 
   advance(dt: number) {
     this.u = Math.min(1, this.u + dt / this.way.seconds);
+    if (this.u === 1) this.show();
+    return this.u === 1;
+  }
+
+  show() {
+    if (this.u === this.shownU) return;
+    this.shownU = this.u;
     const { at, rows } = this.way.at(this.u);
     const frame = this.frame && (this.travel.flightFrames().known.find(known => known.id === this.frame!.id) ?? this.frame);
     this.travel.put({ at, rows: rows.flat() }, frame);
-    return this.u === 1;
   }
 }

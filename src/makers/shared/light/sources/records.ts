@@ -95,4 +95,6 @@ export interface PlaceSourcesQuery extends ResolveOptions {
   readonly occluders?: readonly OccluderSphere[];
   readonly contact?: ContactOcclusionFace;
   readonly excludeIds?: readonly string[];
+  readonly onlyAddresses?: readonly string[];
+  readonly includeEchoes?: boolean;
 }

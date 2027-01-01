@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import * as det from '../../../../src/core/math/det';
-import * as climate from '../../../../src/makers/land/climate/math';
+import * as climate from '../../../../src/universe/systems/air/climate/math';
 import * as body from '../../../../src/makers/life/alien/body-plans/num';
 import * as clock from '../../../../src/makers/life/alien/machines/clock';
 import * as motion from '../../../../src/makers/shared/motion/det';

@@ -13,7 +13,8 @@ export function sourceOfWorld({ address, radiusM, land, pressurePa, warmthK }: G
     const side = 2 ** level, step = (x: number) => Math.min(side - 1, Math.floor((x + 1) * side / 2));
     const page = (dir: Vec3) => { const { face, u, v } = faceOf(dir); return groundOfCell(land, radiusM, { frame: address, level, at: [face, step(u), step(v)] }); };
     return groundSourceFromPlanet({
-      worldAddress: address, radiusM, heightM: dir => page(dir).height(dir), waterSurfaceM: dir => page(dir).water?.(dir) ?? null,
+      worldAddress: address, radiusM, heightM: dir => page(dir).relief(dir),
+      waterSurfaceM: dir => page(dir).water?.(dir) ?? null,
       loose: dir => page(dir).broken(dir), kelvin: dir => page(dir).climate?.(dir).kelvin ?? warmthK, pressurePa: () => pressurePa,
     });
   };

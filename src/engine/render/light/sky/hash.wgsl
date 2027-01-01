@@ -1,4 +1,4 @@
-
+// #import ../../../../core/math/numbers.wgsl
 fn pcg3d_sky(a_in: u32, b_in: u32, c_in: u32) -> vec3<u32> {
   var x = a_in * 1664525u + 1013904223u;
   var y = b_in * 1664525u + 1013904223u;
@@ -32,7 +32,7 @@ fn seed_offset_uvw(seed: u32) -> vec3<f32> {
 }
 
 fn normal_pair(h: vec3<u32>) -> vec2<f32> {
-  let radius = sqrt(-2.0 * log(max(u32_to_u01(h.x), 5.96e-8)));
+  let radius = normal_radius(u32_to_u01(h.x));
   let angle = 6.283185307 * u32_to_u01(h.y);
   return radius * vec2<f32>(cos(angle), sin(angle));
 }
@@ -111,7 +111,7 @@ fn ideal_counts(mu: vec3f, key: vec2u, seed: u32) -> vec3f {
   var total = vec3f(0);
   if (any(mu >= vec3f(10))) {
     let h = pcg3d_sky(key.x,key.y,seed);
-    let radius = sqrt(-2.*log(max(vec2f(u32_to_u01(h.x),u32_to_u01(h.y)),vec2f(5.96e-8))));
+    let radius = vec2f(normal_radius(u32_to_u01(h.x)), normal_radius(u32_to_u01(h.y)));
     let angle = 6.283185307/65536.*(vec2f(vec2u(h.z & 0xffffu,h.z >> 16u))+.5);
     total = poisson_quantile(max(mu,vec3f(1)),vec3f(radius.x*vec2f(cos(angle.x),sin(angle.x)),radius.y*cos(angle.y)));
   }

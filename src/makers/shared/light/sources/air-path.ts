@@ -8,9 +8,9 @@ import { exp, expm1 } from '../../../../core/math/det';
 import { dot, len, sub, unit, type Vector3 } from '../../../../core/math/vec';
 
 // source: line integral of an isothermal exponential density between two heights in a plane-parallel atmosphere.
-export function airPath(fromM: Vector3, eyeM: Vector3, scaleM: number) {
+export function airPath(fromM: Vector3, eyeM: Vector3, scaleM: number, climbM = len(eyeM) - len(fromM)) {
   const to = sub(eyeM, fromM), distanceM = len(to);
-  const rise = Math.max(0, len(eyeM) - len(fromM)) / scaleM;
+  const rise = Math.max(0, climbM) / scaleM;
   const share = -expm1(-rise);
   return { columns: distanceM / scaleM * (rise ? share / rise : 1), full: share === 1, toEye: distanceM ? unit(to) : to };
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import meter from '../../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
-import { LOOKS, LUMA, STARLIGHT, SUNLIGHT, lookMatrix, rebalance, whiteFor, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
+import { LOOKS, whiteFor, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
+import { LUMA, STARLIGHT, SUNLIGHT, lookMatrix, rebalance } from '../../../../../../src/engine/render/camera/graph/white';
 import { installIdeal, installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
 import { scenarioState } from '../../../run/config/scenario-state';
 

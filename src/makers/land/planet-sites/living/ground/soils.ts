@@ -1,11 +1,14 @@
 import { exp } from '../../../../../core/math/det';
 import type { Vector3 } from '../../../../../core/math/vec';
-import { clamp, noise, sat, scale, shown, smooth } from '../../../terrain/noise';
+import { clamp, len, noise, sat, scale, shown, smooth } from '../../../terrain/noise';
 import { stoneBands } from '../../../terrain/relief/detail/cover';
 import { readAt } from '../globe';
-import { growing } from './growing';
-import type { Living, LivingSheet } from './relief';
+import { bareRock, growingUnder } from './growing';
+import { wet } from '../record';
+import { airOf, type Forming, type Living, type LivingSheet } from './relief';
 
+// source: OURS, ground of which only the relief is known is neither called dry nor wet
+const NEITHER = 0.5, UNGROWN = { damp: 0, wood: 0, grass: 0, snow: 0 };
 export const LIVE = ['basalt', 'sandstone', 'dust', 'stained soil', 'dark sand', 'shale', 'leaves', 'snow'] as const;
 export interface LivingMatter { share: Float64Array; loose: number; cover: [number, number, number, number]; wet?: number; water?: number }
 
@@ -16,7 +19,7 @@ export function rockShares(seed: number, d: Vector3, o: Float64Array, bare: numb
 
 const BARE_MYR = 10, SHELF_M = 130, PALE_TO_M = 4500;
 // source: ESTIMATE, young floor shows its basalt until some 10 million years of ooze lie on it, pale shells reach the floor down to 4.5 km and only clay lies deeper, and the shelf holds sand and mud
-function seaFloor({ globe: { crust } }: Living, d: Vector3, deepM: number, o: Float64Array) {
+function seaFloor({ globe: { crust } }: Living | Forming, d: Vector3, deepM: number, o: Float64Array) {
   const age = crust ? readAt(crust.floorAge, crust.n, d) : -1, bare = age >= 0 ? exp(-age / BARE_MYR) : 0, shelf = smooth(2 * SHELF_M, SHELF_M, deepM), pale = smooth(PALE_TO_M + 500, PALE_TO_M - 500, deepM);
   o[0] = bare;
   o[1] = (1 - bare) * shelf * 0.7;
@@ -24,10 +27,11 @@ function seaFloor({ globe: { crust } }: Living, d: Vector3, deepM: number, o: Fl
   o[5] = (1 - bare) * (shelf * 0.3 + (1 - shelf) * (1 - pale));
 }
 
-export function livingMatter(w: Living, d: Vector3, s: LivingSheet, i: number, rise: Vector3, texel: number, out: LivingMatter): void {
+export function livingMatter(w: Living | Forming, d: Vector3, s: LivingSheet, i: number, rise: Vector3, texel: number, out: LivingMatter): void {
   const p = w.planet, h = (s.reliefM ?? s.h)[i]!, seed = p.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), q = scale(d, w.radiusM);
   const fine = (l: number, k: number) => shown(l, texel) * noise(q[0] / l, q[1] / l, q[2] / l, seed + k);
-  const { moist, damp, tan, wood, grass, snow, rock } = growing(w, d, s, i, rise, texel);
+  const air = airOf(w), tan = len(rise);
+  const { moist, damp, wood, grass, snow, rock } = air ? growingUnder(w, air, d, s, i, rise, texel) : { ...UNGROWN, moist: wet(p) ? NEITHER : 0, rock: bareRock(tan, s.lost[i]!) };
   const beach = h > -400 && h < 5 ? smooth(5, 2.2, h) * smooth(0.16, 0.05, tan) : 0, dry = smooth(0.42, 0.1, moist), o = out.share;
   o.fill(0);
   if (h < 0) {

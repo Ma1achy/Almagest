@@ -1,4 +1,5 @@
 import { eastNorth } from '../../../core/physics/frames/stand';
+import { altitudeOver, placedOver, type Figured } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { len, scale, unit, add, type Vector3 } from '../../../core/math/vec';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import type { Answer, Face, Faces } from '../../../universe/address/faces';
@@ -34,6 +35,7 @@ export interface Around {
   readonly coverWeb?: (cellM: number) => ReturnType<Life['web']>;
   readonly atmosphere?: Answer<import('../../../universe/systems/air/sea').Gases>;
   readonly radiusM: number;
+  readonly land?: Figured['land'];
   readonly groundM: (direction: Vec3) => Answer<number>;
   readonly waters: Answer<Waters>;
   readonly weather: Answer<Weather>;
@@ -73,7 +75,8 @@ export function directionAway(here: Around, bearingRad: number, farM: number): V
   const flat = add(scale(east, Math.sin(bearingRad) * farM), scale(north, Math.cos(bearingRad) * farM));
   return unit(add(scale(up, here.radiusM), flat));
 }
-export const placedM = (here: Around, direction: Vec3, heightM: number): Vector3 => scale(unit(direction), here.radiusM + heightM);
+export const placedM = (here: Around, direction: Vec3, heightM: number): Vector3 => placedOver(here, unit(direction), heightM);
+export const heightOf = (here: Around, atM: Vec3): number => altitudeOver(here, [...atM]);
 export const farM = (here: Around, atM: Vec3): number => len(add(atM, here.walker.atM, -1));
 
 // source: an even scatter over a ring from a to b has a mean of 1 / r^2 of 2 ln(b / a) / (b^2 - a^2).

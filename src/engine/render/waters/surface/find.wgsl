@@ -6,15 +6,11 @@
 // #import ./tiles/sheets.wgsl
 // #import ./corner.wgsl
 // #import ./found.wgsl
+// #import ./search.wgsl
 // #import ./shore/noise.wgsl
 // #import ./shore/map.wgsl
 // #import ./shore/surf.wgsl
 // #import ./shore/near.wgsl
-alias PictureView = View;
-struct Find { width: u32, rowStart: u32, rowCount: u32, frame: u32, corners: u32, tables: u32, waves: u32, lace: u32, places: u32, triangles: u32, view: u32 }
-@group(0) @binding(4) var<uniform> find: Find;
-@group(0) @binding(5) var<storage, read> hits: array<vec4f>;
-@group(0) @binding(6) var<storage, read_write> volume_store: array<vec4f>;
 fn sea_row(row: u32) -> vec4f { return volume_store[row]; }
 fn shore_row(row: u32) -> vec4f { return volume_store[row]; }
 fn wave_row(row: u32) -> vec4f { return volume_store[find.waves + row]; }
@@ -65,64 +61,111 @@ fn water_with(a: Froth, b: Froth) -> Froth { return Froth(max(a.life, b.life), m
 const WATER_FILM_M = 0.002;
 const SURF_STEPS = 12u;
 const SURF_HALVES = 10u;
-// source: OURS, in the surf a front is narrower than any step that a pixel can pay for, but the map tells when each wave comes, so between two steps the ray is held against the crest that lies there; how far along the ray from the mean sea it first meets water
-fn water_first_breaker(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32) -> f32 {
-  let highM = 1.6 * shoreHighM + 0.65 * seaPlaces[0].significantM;
-  let fromM = max(-min(highM / max(abs(rise), 1e-6), 2.0 * shoreLongestM), nearestM);
-  let toM = min(min(highM / max(abs(rise), 1e-6), 2.0 * shoreLongestM), farthestM);
-  let stepM = (toM - fromM) / f32(SURF_STEPS);
-  let foot = water_round_foot(max(acrossM, 0.25 * stepM));
-  var openM = fromM;
-  var shutM = fromM;
-  var before = shores_beat(fromM);
-  var next = before;
+struct Surfed { alongM: f32, slope: vec3f }
+const SURF_CALM = 0u;
+const SURF_SEARCH = 1u;
+const SURF_FACE = 2u;
+// source: OURS, in the surf a front is narrower than any step that a pixel can pay for, but the map tells when each wave comes, so between two steps the ray is held against the crest that lies there; how far along the ray from the mean sea it first meets water, and the slope of the surf there by three places `apartM` from each other, with the foam of the first
+// source: OURS, the surf is the largest law of the water and a compiler lays every call of it out again, so how far it calms the sea, the search and the slope ask it in one loop
+fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32) -> Surfed {
+  let apartM = max(2.0 * acrossM, 0.12);
+  var o = Surfed(0.0, vec3f(0.0));
+  var phase = SURF_CALM;
+  var fromM = 0.0;
+  var toM = 0.0;
+  var stepM = 0.0;
+  var foot = WaterFoot(vec2f(0.0), 0.0);
+  var openM = 0.0;
+  var shutM = 0.0;
+  var before = 0.0;
+  var next = 0.0;
+  var begun = false;
   var step = 0u;
   var halves = 0u;
   var crested = false;
-  for (var i = 0u; i < 2u * SURF_STEPS + SURF_HALVES; i++) {
-    var atM = 0.5 * (openM + shutM);
-    let halving = halves > 0u;
-    if (!halving) {
-      if (!crested) {
-        if (step == SURF_STEPS) { break; }
-        step++;
-        before = next;
-        next = shores_beat(fromM + stepM * f32(step));
+  var looks = 0u;
+  var side = 0u;
+  var middleM = 0.0;
+  for (var i = 0u; i < 2u * SURF_STEPS + SURF_HALVES + 6u; i++) {
+    var atM = 0.0;
+    var halving = false;
+    if (phase == SURF_SEARCH) {
+      atM = 0.5 * (openM + shutM);
+      halving = halves > 0u;
+      if (!halving && !crested) {
+        if (step == SURF_STEPS) {
+          o.alongM = toM;
+          phase = SURF_FACE;
+        } else {
+          step += u32(begun);
+          before = next;
+          next = shores_beat(fromM + stepM * f32(step));
+          if (!begun) {
+            begun = true;
+            continue;
+          }
+        }
       }
-      let endM = fromM + stepM * f32(step);
-      let crestM = shores_crest(endM - stepM, endM, before, next);
-      crested = !crested && crestM > openM && crestM < endM;
-      atM = select(endM, crestM, crested);
+      if (!halving && phase == SURF_SEARCH) {
+        let endM = fromM + stepM * f32(step);
+        let crestM = shores_crest(endM - stepM, endM, before, next);
+        crested = !crested && crestM > openM && crestM < endM;
+        atM = select(endM, crestM, crested);
+      }
     }
-    let under = shores_here(atM, false, halving).heightM + sea_read(0u, way * atM, foot, WAVE_HEIGHTS).heightM >= rise * atM;
+    let faces = phase == SURF_FACE;
+    let aside = nearShores[0].axes[side >> 1u] * f32(faces && side > 0u);
+    if (faces) { atM = o.alongM; }
+    shoreAside = aside * apartM;
+    let surf = shores_here(atM, faces && side == 0u, halving || faces);
+    if (phase == SURF_CALM) {
+      sea_ashore(0u, surf.share, mix(1.0, surf.calm, surf.share), 0.3 * shoreLongestM);
+      let highM = 1.6 * shoreHighM + 0.65 * seaPlaces[0].significantM;
+      let reachM = min(highM / max(abs(rise), 1e-6), 2.0 * shoreLongestM);
+      fromM = max(-reachM, nearestM);
+      toM = min(reachM, farthestM);
+      stepM = (toM - fromM) / f32(SURF_STEPS);
+      foot = water_round_foot(max(acrossM, 0.25 * stepM));
+      openM = fromM;
+      shutM = fromM;
+      phase = SURF_SEARCH;
+      continue;
+    }
+    if (faces) {
+      if (side == 0u) { middleM = surf.heightM; }
+      o.slope += aside * (surf.heightM - middleM) / apartM;
+      side++;
+      if (side == 3u) { break; }
+      continue;
+    }
+    let under = surf.heightM + sea_read(0u, way * atM, foot, WAVE_HEIGHTS).heightM >= rise * atM;
     if (under) { shutM = atM; } else { openM = atM; }
-    if (halving) { halves--; if (halves == 0u) { return 0.5 * (openM + shutM); } } else if (under) { halves = SURF_HALVES; }
+    looks++;
+    if (halving) { halves--; } else if (under) { halves = SURF_HALVES; }
+    let met = halving && halves == 0u;
+    if (met || looks == 2u * SURF_STEPS + SURF_HALVES) {
+      o.alongM = select(toM, 0.5 * (openM + shutM), met);
+      phase = SURF_FACE;
+    }
   }
-  return toM;
+  shoreAside = vec3f(0.0);
+  return o;
 }
 
 fn water_find(pixel: vec2u) -> array<vec4f, 2> {
   let none = array<vec4f, 2>(vec4f(0.0), vec4f(0.0));
+  let mark = water_marked(pixel);
+  if (!mark.there) { return none; }
   let hit = 5u * (pixel.y * find.width + pixel.x);
-  let tag = -hits[hit + 4u].w;
-  if (tag < 1.0 || tag > f32(find.triangles)) { return none; }
-  if (bitcast<u32>(volume_store[find.corners + (u32(tag) - 1u) * 3u * WATER_ROWS + WATER_LOW].w) != find.frame) { return none; }
   let view = views[find.view];
-  let spot = waterMet(find.corners, tag, vec2f(hits[hit + 2u].w, hits[hit + 3u].w), view);
-  let first = spot.first;
-  let weights = spot.weights;
-  var relative = spot.relative;
-  var surfaceM = length(relative);
-  let frameRay = relative / surfaceM;
-  let up = normalize(waterCornerRow(first, weights, WATER_HIGH).xyz);
+  let first = mark.spot.first;
+  let weights = mark.spot.weights;
+  let relative = mark.spot.relative;
+  var surfaceM = mark.surfaceM;
+  let frameRay = mark.frameRay;
+  let up = mark.up;
   let below = dot(frameRay, up) > 0.0;
-  // source: OURS, over the sand the sheet that marks the water is raised, and the ray goes on to the mean sea under it
   let raisedM = waterCornerRow(first, weights, WATER_SUN).w;
-  if (raisedM > 0.0) {
-    if (dot(frameRay, up) > -0.002) { return none; }
-    surfaceM += raisedM / -dot(frameRay, up);
-    relative = frameRay * surfaceM;
-  }
   let groundM = hits[hit].x;
   let beam = waterCornerRow(first, weights, WATER_BEAM);
   let sky = waterCornerRow(first, weights, WATER_SKY);
@@ -148,24 +191,23 @@ fn water_find(pixel: vec2u) -> array<vec4f, 2> {
     var foot = WaterFoot(normalize(flatRay + vec2f(1e-9)) * acrossM / clamp(abs(still), 0.025, 1.0), acrossM);
     let flatM = surfaceM;
     shores_open(relative, up, frameRay, groundM);
-    var ashore = Ashore(0.0, 0.0, 1.0);
-    if (shoreCount > 0u) {
-      ashore = shores_here(0.0, false, false);
-      sea_ashore(0u, ashore.share, mix(1.0, ashore.calm, ashore.share), 0.3 * shoreLongestM);
-    }
     // source: OURS, a wave can hide what lies behind it only where the ray sinks more slowly than waves rise; the front of a breaker stands steeper than any ray
     if (!below && still < 0.0 && shoreCount == 0u && -still < 1.5 * sqrt(spectrum.x)) {
       surfaceM += water_first_wave(flatRay, still, acrossM, 0.95 * surfaceM);
     }
     if (shoreCount > 0u) {
-      surfaceM += water_first_breaker(flatRay, still, acrossM, 0.05 - flatM, select(1e9, groundM - flatM, groundM > 0.0));
-      sea = sea_read(0u, flatRay * (surfaceM - flatM), foot, WAVE_SLOPES | WAVE_HEIGHTS | WAVE_FINE);
-      atM = flatRay * (surfaceM - flatM) - sea.leanM;
-      ashoreSlope = shores_slope(surfaceM - flatM, max(2.0 * acrossM, 0.12));
+      let surf = water_surf(flatRay, still, acrossM, 0.05 - flatM, select(1e9, groundM - flatM, groundM > 0.0));
+      surfaceM += surf.alongM;
+      ashoreSlope = surf.slope;
     }
-    for (var i = 0u; i < 3u && shoreCount == 0u; i++) {
+    for (var i = 0u; i < 3u; i++) {
+      let surfs = shoreCount > 0u;
       atM = flatRay * (surfaceM - flatM) - sea.leanM;
-      sea = sea_read(0u, atM, foot, WAVE_SLOPES | WAVE_HEIGHTS | (u32(i == 2u) * WAVE_FINE));
+      sea = sea_read(0u, atM, foot, WAVE_SLOPES | WAVE_HEIGHTS | (u32(i == 2u || surfs) * WAVE_FINE));
+      if (surfs) {
+        atM = flatRay * (surfaceM - flatM) - sea.leanM;
+        break;
+      }
       // source: Newton intersection with the height remaining above the mean sea; OURS, where the water runs along the ray a whole step lands on another wave, so it is taken as if the ray sank as in still water
       let slope = select(still - dot(flatRay, sea.slope), still, (still - dot(flatRay, sea.slope)) * sign(still) < abs(still));
       let deltaM = (sea.heightM - (surfaceM - flatM) * still) / (slope - f32(slope == 0.0));
@@ -199,6 +241,19 @@ fn water_find(pixel: vec2u) -> array<vec4f, 2> {
     lace = lace_local(place.originM, place.x, froth.life, footM);
   }
   froth = water_with(froth, shoreFroth);
+  var foamed = vec3f(froth.life, froth.fresh, froth.plume);
+  // source: OURS, the waves rise over the even sea that stood until they could be found; the slopes that are not there yet lie in the roughness as their squares do, so that the light the sea sends back is as wide all the way
+  if (find.rise < 1.0) {
+    surfaceM = mix(mark.surfaceM, surfaceM, find.rise);
+    normal = normalize(mix(up, normal / max(dot(normal, up), 0.02), find.rise));
+    ashoreSlope *= find.rise;
+    sea.spread = mix(spectrum.x, sea.spread, find.rise * find.rise);
+    sea.heightM *= find.rise;
+    atM *= find.rise;
+    foamed = mix(vec3f(beam.w, sky.w, waterCornerRow(first, weights, WATER_FOAM).w), foamed, find.rise);
+    lace = mix(vec2f(beam.w, 0.0), lace, find.rise);
+    shoreShine *= find.rise;
+  }
   if (raisedM > 0.0 && groundM > 0.0 && (shoreCount == 0u || surfaceM > groundM - WATER_FILM_M)) {
     if (shoreShine < 0.04 || !resolved) { return none; }
     // source: OURS, sand that a wash has left keeps a film for some seconds, a mirror at first and rougher as it sinks in
@@ -207,15 +262,12 @@ fn water_find(pixel: vec2u) -> array<vec4f, 2> {
     sea.spread = 0.06 * (1.0 - shoreShine) * (1.0 - shoreShine);
     sea.heightM = 0.0;
   }
-  let found = WaterFound(surfaceM, normal, sea.spread, sea.heightM, atM, froth.life, froth.fresh, froth.plume, lace, resolved);
+  let found = WaterFound(surfaceM, normal, sea.spread, sea.heightM, atM, foamed.x, foamed.y, foamed.z, lace, resolved);
   return array<vec4f, 2>(water_found_first(found, up), water_found_second(found));
 }
 
 @compute @workgroup_size(8, 8) fn findWater(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= find.width || id.y >= find.rowCount) { return; }
   let pixel = vec2u(id.x, find.rowStart + id.y);
-  let rows = water_find(pixel);
-  let at = u32(volume_store[find.places].x) + WATER_FOUND_ROWS * (pixel.y * find.width + pixel.x);
-  volume_store[at] = rows[0];
-  volume_store[at + 1u] = rows[1];
+  water_tell(pixel, water_find(pixel));
 }

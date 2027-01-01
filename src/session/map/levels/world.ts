@@ -57,11 +57,11 @@ async function groundInside(take: Take, moment: Moment, record: StarSystem, body
     const way = tileWay(cell);
     const at = ground.at({ direction: way, cellM: step });
     if (!at.ok) { if (!missing.length) missing.push(at.error); continue; }
-    const { heightM, rockId, flowM3S = 0, forms = [] } = at.value;
+    const { reliefM, figureRiseM, rockId, flowM3S = 0, forms = [] } = at.value;
     
     const what = forms[0]?.id ?? rockId;
     nodes.push({ address: tile, kind: flowM3S > 0 ? 'water' : 'ground', brightness: 0, radiusM: 0, reachM: step,
-      name: `${what} ${heightM.toFixed(0)} m, ${degrees(asin(way[2]))} ${degrees(atan2(way[1], way[0]))}`, atM: fixed.out(scale(way, R + heightM)) });
+      name: `${what} ${reliefM.toFixed(0)} m, ${degrees(asin(way[2]))} ${degrees(atan2(way[1], way[0]))}`, atM: fixed.out(scale(way, R + figureRiseM + reliefM)) });
   }
   return succeeded({ nodes, paths: [], missing });
 }

@@ -1,9 +1,7 @@
-//! What a worker of the page calls: one place is made, then its ground, its rock as a solid, its colours, and what stands and lies on it are asked of it. Metres; the old camera stands over x = y = 0 and looks along y; water at height 0.
 use std::{collections::HashMap, rc::Rc};
 use crate::{contact::Bank, crag::*, lake::*, vector::*, net::*, places::*, scene::*};
 use crate::valley::{lay_within, Kinds, Spot, Within};
 pub struct Place { all: All, lake: Option<Lake>, valley: Option<crate::valley::Valley>, kind: usize, shapes: Rc<Vec<Shape>>, things: Option<Vec<Put>>, bank: Option<Bank>,   bed: Option<Bed> }
-/// How long a thing of `lay` is, m, by its matrix, and whether it stands on its own: wider than a hand on dry land. The others are in the ground's colours.
 fn long(m: &M) -> f32 { let c = |i: usize| V(m.0[i], m.0[i + 4], m.0[i + 8]).len(); c(0).max(c(1)).max(c(2)) }
 fn stands(m: &M) -> bool { let l = long(m); l > 0.04 && m.0[11] + 0.35 * l > 0.0 }
 static mut PLACE: Option<Place> = None; static mut OUT: Vec<f32> = vec![]; static mut WORDS: Vec<u32> = vec![];
@@ -37,11 +35,8 @@ fn rock(p: &Place, q: V, fp: f32) -> f32 { let a = p.all.at(q, fp); if a.v > 0.0
     if p.lake.is_none() || z >= 0.0 { return hold(vec![c.0, c.1, c.2, 0.0]) }
     let (mut c, mut z) = (c, z); if x.hypot(y) < 120.0 { if let Some(b) = small(p, x, y) { let (o, d) = (V(x, y, 3.0), V(0.0, 0.0, -1.0)); if let Some(h) = b.trace::<false>(o, d, 1e-4, 40.0) { let s = b.surf(&h, o, d); if s.p.2 > z { z = s.p.2; c = s.col; } } } } if z >= 0.0 { return hold(vec![c.0, c.1, c.2, 0.0]) }
     let sun = SUN.get(); let w = V(0.37, 0.078, 0.062); let q = (-(w * (-z + -z / sun.2.max(0.1)))).exp(); let near = net(V(x, y, z), sun); let body = V(0.0024, 0.0085, 0.0095) * 3.14159; let c = c * q * near + body * (V::all(1.0) - (-(w * -z)).exp()); hold(vec![c.0, c.1, c.2, 1.0]) }
-/// Ground of this breadth is given its small stones at one time, m, and this many such squares are held.
 const PATCH: f32 = 2.0; const HELD: usize = 64;
-/// How far from the feet a stone lies whose shelter the ground shows, m, and how thick the least of them is.
 const SHELTER: f32 = 70.0; const SHELTERS: f32 = 0.07;
-/// What is too small to stand on its own, or lies under water: it raises the shore and colours the ground.
 pub struct Bed { kinds: Kinds, held: HashMap<(i32, i32), Scene> }
 type At<'a> = &'a (dyn Fn(f32, f32, f32) -> Spot + Sync);
 fn bared<T>(p: &Place, f: impl FnOnce(At) -> T) -> Option<T> { match (&p.lake, &p.valley) { (Some(l), _) => Some(f(&|x, y, w| l.at(x, y, w))), (_, Some(v)) => Some(f(&|x, y, w| v.at(x, y, w))), _ => None } }
@@ -53,7 +48,6 @@ fn bared<T>(p: &Place, f: impl FnOnce(At) -> T) -> Option<T> { match (&p.lake, &
     p.bank = bared(p, |at| lay_within(at, &kinds, &p.shapes, &mut vec![], PIXEL, FOV, &near)).map(|lies| Bank::new(&lies, (0.0, way)));
     p.bed = Some(Bed { kinds, held: HashMap::new() });
 }
-/// The small stones of the square of ground a place lies in.
 fn small(p: &mut Place, x: f32, y: f32) -> Option<&Scene> {
     let mut bed = p.bed.take()?; let key = ((x / PATCH).floor() as i32, (y / PATCH).floor() as i32);
     if !bed.held.contains_key(&key) {
@@ -88,7 +82,6 @@ fn mesh_at(k: usize, share: f32) -> Result<(), MeshFault> {
     match if share < 1.0 && p.lake.is_some() { thinner(k as u32, share) } else { None } { Some(raw) => give(&Mesh::new(raw)), None => give(whole.mesh()) }
     Ok(())
 }
-/// The old picture's ray from its camera, u and v from -1 to 1 across and up: the rock it meets, how far (-1: none), and the place.
 #[no_mangle] pub extern "C" fn ray(ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, wide: f32) { let p = here(); let (o, d) = (V(ox, oy, oz), V(dx, dy, dz)); let mut t = 0f32; while t < 12000.0 { let fp = (t * wide).max(1e-3); let a = p.all.at(o + d * t, fp); if a.v > 0.0 { let q = o + d * t; return hold(vec![t, q.0, q.1, q.2, fp]) } t += a.safe.max(0.5 * fp) } hold(vec![-1.0; 5]) }
 
 #[no_mangle]

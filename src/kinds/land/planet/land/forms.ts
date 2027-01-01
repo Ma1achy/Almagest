@@ -28,7 +28,7 @@ export function formsFrom(take: Take): Face<Landforms> {
       at(spot): Answer<readonly LandformHere[]> {
         const site = ground.value.at(spot);
         if (!site.ok) return site;
-        const { normal, heightM, looseM, incisionM, flowM3S } = site.value;
+        const { normal, reliefM: heightM, figureRiseM, looseM, incisionM, flowM3S } = site.value;
         const direction = unit(spot.direction), here = { ...spot, direction, heightM };
         const plate = crust.value.at(here);
         if (!plate.ok) return plate;
@@ -55,7 +55,7 @@ export function formsFrom(take: Take): Face<Landforms> {
           crust: plate.value, climate: air.value, water: water.value, material: material.value });
         if (site.value.forms) forms.unshift(...site.value.forms);
         if (ground.value.passagesNear && spot.cellM <= OPENING_M / 4) {
-          const nearby = ground.value.passagesNear(scale(direction, surface.radiusM + heightM), PASSAGE_REACH_M);
+          const nearby = ground.value.passagesNear(scale(direction, surface.radiusM + figureRiseM + heightM), PASSAGE_REACH_M);
           if (!nearby.ok) return nearby;
           for (const passage of nearby.value) {
             if (passageRange(passage, spot.cellM)(direction) === undefined) continue;

@@ -13,7 +13,7 @@ interface GroundTold {
 }
 
 export function causesFromReadings(system: StarSystem, body: Body, bodyAddress: string, universeSeed: number,
-  systemAgeGyr: number, heatFlowWm2: number, habitat: GroundTold): WorldCauses | null {
+  systemAgeGyr: number, heatFlowWm2: number, habitat: GroundTold, land?: WorldCauses['land']): WorldCauses | null {
   if (body.kind !== 'planet' && body.kind !== 'moon') return null;
   const primary = body.kind === 'moon' ? system.bodies.find(other => other.id === body.about) : body;
   if (!primary?.about || !primary.orbit) return null;
@@ -21,7 +21,7 @@ export function causesFromReadings(system: StarSystem, body: Body, bodyAddress: 
   if (!suns.length) return null;
   const { waterShare, oxygenFraction, rainMYr, woodShare, arableShare, oreRichness, resources } = habitat;
   return {
-    universeSeed, bodyAddress, worldSeed: worldSeed(system, body), radiusM: body.radius,
+    universeSeed, bodyAddress, worldSeed: worldSeed(system, body), radiusM: body.radius, ...land?.datum && { land: { datum: land.datum } },
     gravityMs2: gravity(body), temperatureK: body.warmth, pressurePa: body.air, waterShare, rainMYr, oxygenFraction,
     starLuminosityW: suns.reduce((sum, star) => sum + luminosity(star), 0),
     orbitRadiusM: primary.orbit.a, systemAgeGyr, oreRichness, woodShare, arableShare,

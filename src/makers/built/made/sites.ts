@@ -142,5 +142,5 @@ export async function openMachineSites(take: Take, directionAt: RegionDirection)
 function measured(where: Omit<MachinePlace, 'heightM' | 'flowM3S'>, cellM: number, ground: Ground): Answer<MachinePlace> {
   const reading = ground.at({ direction: where.direction, cellM });
   if (!reading.ok) return reading;
-  return succeeded({ ...where, heightM: reading.value.heightM, flowM3S: reading.value.flowM3S });
+  return succeeded({ ...where, heightM: reading.value.reliefM, flowM3S: reading.value.flowM3S });
 }

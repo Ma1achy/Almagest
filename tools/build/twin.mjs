@@ -51,20 +51,28 @@ export const TWINS = {
     uses: { lattice_weather: 'src/core/random/lattice.twin.ts' },
   },
   'src/core/random/lattice.twin.rs': { from: lattice, functions: ['lattice_star', 'lattice_weather', 'lattice_water', 'lattice_skin', 'lattice_flight'], emit: rustWords },
+  'src/engine/simulate/surface/skin.twin.ts': { from: 'src/kinds/life/herb/skin.wgsl', functions: ['herb_even'], wide: true },
+  'src/engine/simulate/life/tree/spray.twin.ts': { from: 'src/kinds/life/tree/spray.wgsl', common: 'src/engine/render/shaders/flora.wgsl', functions: ['LIMB_SIDES', 'tree_limb_corner', 'tree_strewn', 'tree_spray_corner'], wide: true },
   'src/core/physics/matter/hapke.twin.ts': {
     from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide'], emit: scalarLaw,
   },
   'src/engine/run/level/share.twin.ts': {
     from: 'src/engine/run/level/share.wgsl', functions: ['coarser_share'], emit: scalarLaw,
   },
+  'src/engine/render/shaders/spread.twin.ts': {
+    from: 'src/engine/render/shaders/spread.wgsl', functions: ['spread_reach', 'spread_place', 'spread_halvings'],
+  },
   'src/engine/render/crowds/passing.twin.ts': {
-    from: 'src/engine/render/crowds/passing.wgsl', functions: ['passing_most', 'passing_step'],
+    from: 'src/engine/render/crowds/passing.wgsl', functions: ['passing_most', 'passing_step', 'passing_within', 'passing_word'],
   },
   'src/engine/render/crowds/thin.twin.ts': {
     from: 'src/engine/render/crowds/thin.wgsl', functions: ['thinned'], emit: scalarLaw,
   },
   'src/engine/render/camera/lens/eye/pigment.twin.ts': {
     from: 'src/engine/render/camera/shaders/eye/pigment.wgsl', functions: ['cone_gone', 'rod_gone'], emit: scalarLaw,
+  },
+  'src/core/math/geometry/crowded.twin.ts': {
+    from: 'src/core/math/geometry/crowded.wgsl', functions: ['crowded_row'], emit: scalarLaw,
   },
   'src/core/physics/light/fresnel.twin.ts': {
     from: 'src/core/physics/light/fresnel.wgsl', functions: ['fresnel'], emit: scalarLaw,
@@ -99,6 +107,7 @@ export const TWINS = {
   },
   'src/engine/render/matter/feature.twin.ts': { from: 'src/engine/render/matter/feature.wgsl', functions: ['largest_feature'] },
   'src/engine/render/volume/clouds/voxels.twin.ts': { from: 'src/engine/render/volume/clouds/voxels.wgsl', functions: ['vox_slot'] },
+  'src/engine/render/volume/clouds/puffs.twin.ts': { from: 'src/engine/render/volume/clouds/puffs.wgsl', functions: ['PUFF_ROUND', 'CLOCK_TURN_S', 'puff_radius', 'puff_thick', 'puff_shown'] },
   'src/core/physics/light/srgb.twin.ts': {
     from: 'src/engine/render/shaders/srgb.wgsl',
     functions: ['REC709_LUMA', 'rec709_luma', 'linear_to_srgb_scalar', 'linear_to_srgb', 'srgb_to_linear_scalar', 'srgb_to_linear'],
@@ -243,7 +252,7 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
       `((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(${x}, ${y}, ${t})`);
     if (name === 'smoothstep') return each(a, widest, (lo, hi, x) =>
       `((t: number) => Math.fround(Math.fround(t * t) * Math.fround(3 - Math.fround(2 * t))))(Math.min(1, Math.max(0, Math.fround(Math.fround(${x} - ${lo}) / Math.fround(${hi} - ${lo})))))`);
-    if (['sin', 'cos', 'cosh', 'exp', 'log'].includes(name)) return each(a, widest, x => `Math.fround(Math.${name}(${x}))`);
+    if (['sin', 'cos', 'cosh', 'exp', 'log', 'log2'].includes(name)) return each(a, widest, x => `Math.fround(Math.${name}(${x}))`);
     if (name === 'pow') return each(a, widest, (x, y) => `Math.fround(Math.pow(${x}, ${y}))`);
     if (name === 'fract') return each(a, widest, x => `Math.fround(${x} - Math.floor(${x}))`);
     if (name === 'sqrt') return each(a, widest, x => `Math.fround(Math.sqrt(${x}))`);
@@ -253,6 +262,7 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
     if (name === 'clamp') return each(a, widest, (x, lo, hi) => `Math.min(Math.max(${x}, ${lo}), ${hi})`);
     if (name === 'select') { const t = a[1].type.kind === 'vec' ? a[1].type : a[0].type; return each(a, t, (no, yes, c) => `(${c} ? ${yes} : ${no})`); }
     if (name === 'dot') return { type: one, code: `((p: readonly number[], q: readonly number[]) => ${dot(a[0], a[1])}[0]!)(${a[0].code}, ${a[1].code})` };
+    if (name === 'cross') { const part = (i, j) => `Math.fround(Math.fround(p[${i}]! * q[${j}]!) - Math.fround(p[${j}]! * q[${i}]!))`; return { type: a[0].type, code: `((p: readonly number[], q: readonly number[]) => [${part(1, 2)}, ${part(2, 0)}, ${part(0, 1)}])(${a[0].code}, ${a[1].code})` }; }
     if (wide && name === 'length') return { type: one, code: 'Math.hypot(...' + a[0].code + ')' };
     if (name === 'length' || name === 'normalize') {
       const sum = dot(a[0], a[0]).slice(1, -1), length = `Math.fround(Math.sqrt(${sum}))`;

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import numbers from '../../../../src/core/math/numbers.wgsl?raw';
 import types from '../../../../src/engine/render/points/point-types.wgsl?raw';
 import { metaArchetype, metaProvenance } from '../../../../src/generated/abi.gen';
 import { STELLAR_POINT_FLOATS as STRIDE, SourceShape, Word } from '../../../../src/makers/cosmos/galaxy/types';
@@ -17,7 +18,7 @@ it('keeps a galaxy\'s light and colours while it grows from a point to a disc', 
   const g = ahead(300, undefined, .07), d = Math.hypot(300, .3), want = WAVES.map(um => spectrumAt(g, um / 1.07) * dimming(d, .07));
   const record = pointRecords([g], WAVES, frame), way = Math.hypot(record[0]!, record[1]!, record[2]!);
   const code = `@group(0) @binding(0) var<storage, read_write> out: array<f32>;\n@group(0) @binding(1) var<storage, read> r: array<u32>;
-${types.match(/fn softplus_f32[\s\S]*?\n\}/)![0]}\n${types.match(/fn galaxy_flux[^\n]*/)![0]}
+${numbers}\n${types.match(/fn galaxy_flux[^\n]*/)![0]}
 @compute @workgroup_size(1) fn main() { let f = galaxy_flux(bitcast<f32>(r[${Word.log_amp}]), vec4f(unpack2x16float(r[${Word.spec01}]), unpack2x16float(r[${Word.spec23}]))); out[0] = f.x; out[1] = f.y; out[2] = f.z; }`;
   const out = new Float32Array(3); new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [out, new Uint32Array(record.buffer)] });
   let points = 0, rows = 0, both = 0;

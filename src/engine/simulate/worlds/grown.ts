@@ -27,7 +27,7 @@ export function sunOver(s: StarSystem, b: Body): { T: Kelvin; flux: WattsPerM2; 
 export const noon = (star: { T: Kelvin; radius: Radians }): Kelvin => .985 * star.T * Math.sqrt(star.radius);
 const MELTS_K = solvents.rock.melt, SEA_K = 2100;
 const VENTS_W_M2 = .8, EUROPA_W_M2 = .05;
-export function groundLaw(s: StarSystem, b: Body, oldest: number): GrownWorld | null {
+export function groundLaw(s: StarSystem, b: Body, oldest: number, icy = b.make === 'ice'): GrownWorld | null {
   const star = sunOver(s, b),
     of = (grown: GrownWorld['grown'], age: number, axis?: [number, number, number]): GrownWorld => ({
       grown,
@@ -37,7 +37,7 @@ export function groundLaw(s: StarSystem, b: Body, oldest: number): GrownWorld | 
       star,
       ...axis ? { axis } : {} }),
     warm = tide(s, b);
-  if (b.make === 'ice') return of('ice', Math.min(oldest, Math.max(.005, .06 * EUROPA_W_M2 / Math.max(warm, 1e-9))));
+  if (icy) return of('ice', Math.min(oldest, Math.max(.005, .06 * EUROPA_W_M2 / Math.max(warm, 1e-9))));
   if (b.make === 'cloud') return of('lava', .5);
   if (b.make !== 'rock') return null;
   if (warm > VENTS_W_M2) return of('io', .001);

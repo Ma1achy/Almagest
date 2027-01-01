@@ -18,7 +18,7 @@ export default {
   },
   world: { under: ['ground', 'galaxies'], open: () => import('../../../session/worlds/readiness').then(m => m.readyWorld()) },
   views: [{
-    id: 'work-queue/ready', label: 'Ready, coarse, missing', sentence: 'Mark each ground page and open galaxy by what of it is made.',
+    id: 'ready', label: 'Ready, coarse, missing', sentence: 'Mark each ground page and open galaxy by what of it is made.',
     scale: ['Green, made', 'Amber, a coarser level stands', 'Red, nothing made yet'], flat: true,
   }],
   verbs: [

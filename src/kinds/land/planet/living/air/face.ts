@@ -1,3 +1,4 @@
+import { toBall } from '../../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { len, unit } from '../../../../../core/math/vec';
 import { gasScaleM } from '../../../../../core/physics/matter/gas-scale';
 import { byName } from '../../../../../core/random/chain';
@@ -23,14 +24,14 @@ export interface AirMakings {
   readonly seed: number;
   readonly lighting: (point: Spot) => ReturnType<typeof skyLighting>;
   readonly cells: (point: Spot, radiusM: number) => Answer<AirCells>;
-  readonly state: (point: Spot) => Answer<{ readonly air: Air; readonly radiusM: number; readonly dust: NonNullable<Boundary['dust']>; readonly reasons: readonly string[] }>;
+  readonly state: (point: Spot) => Answer<{ readonly air: Air; readonly radiusM: number; readonly dust: NonNullable<Boundary['dust']>; readonly reasons: readonly string[]; readonly inland?: number }>;
 }
 
 export const airUnder = (weather: Weather, material: Air): AirMakings['state'] => point => {
   const sample = weather.at({ ...point, heightM: 0 }, 'sustained');
   if (!sample.ok) return sample;
-  const { surfacePressurePa: pressurePa, surfaceTemperatureK: temperatureK, radiusM, sky, wind, reasons } = sample.value;
-  return succeeded({ air: { ...material, pressurePa, temperatureK }, radiusM, reasons,
+  const { surfacePressurePa: pressurePa, surfaceTemperatureK: temperatureK, inlandShare: inland, radiusM, sky, wind, reasons } = sample.value;
+  return succeeded({ air: { ...material, pressurePa, temperatureK }, radiusM, reasons, inland,
     dust: { opticalDepth: sky.dust.opticalDepth, mixedDepthM: wind.mixedDepthM } });
 };
 
@@ -44,7 +45,7 @@ export async function airOver({ recipe, seed, lighting, cells, state }: AirMakin
     const point = { direction: unit(spot.direction, length), cellM: spot.cellM, heightM };
     const here = state(point);
     if (!here.ok) return here;
-    const { air, radiusM, dust, reasons } = here.value, { pressurePa, temperatureK } = air;
+    const { air, radiusM, dust, reasons, inland } = here.value, { pressurePa, temperatureK } = air;
     const world = { ...recipe, pressure: pressurePa, warmth: temperatureK };
     const scaleM = gasScaleM(air, world.gravity);
     const topM = airTopM(scaleM, radiusM);
@@ -54,7 +55,7 @@ export async function airOver({ recipe, seed, lighting, cells, state }: AirMakin
       const filled = cells(point, radiusM);
       if (!filled.ok) return filled;
       const { lamps, albedo, oxygenCdM2 } = lit.value;
-      return succeeded({ filled: filled.value, lit: lit.value, boundary: { ...lamps[0]!, radiusM, albedo, oxygenCdM2, dust } });
+      return succeeded({ filled: filled.value, lit: lit.value, boundary: { ...lamps[0]!, radiusM, albedo, oxygenCdM2, dust, inland } });
     };
     const optics = (): Answer<AirOptics> => {
       const inside = filling();
@@ -126,7 +127,7 @@ export function airFrom(take: Take, seed: number): Faces['air'] {
     if (!material) return failed({ kind: 'part-not-in-yet', what: 'gas optics at this pressure and gravity' });
     return airOver({
       recipe, seed: bodySeed,
-      lighting: point => skyLighting(light.value, point, (recipe.gases.o2 ?? 0) > 0),
+      lighting: point => skyLighting(light.value, point, (recipe.gases.o2 ?? 0) > 0, ground?.ok ? toBall(ground.value) : undefined),
       cells: (point, radiusM) => airCells(clouds.value, weather.value, waters?.ok ? waters.value : undefined, point, radiusM, giant),
       state: airUnder(weather.value, material),
     });

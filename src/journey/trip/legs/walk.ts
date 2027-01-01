@@ -9,7 +9,7 @@ import type { StarSystem } from '../../../universe/systems/record';
 import { SECOND, steps, type Moment } from '../../../universe/time/clock';
 import { rootOf, systemOf } from '../../worlds/bodies';
 import { turningWith } from '../../worlds/turning';
-import { outward } from '../../../session/star-systems/placement';
+import { outward } from '../../../universe/systems/orbits/outward';
 import type { Leg, TripPass } from '../leg';
 import type { Spot } from '../order';
 
@@ -29,7 +29,7 @@ export async function walkLeg(take: Take, record: StarSystem, address: PlaceKey,
   const sys = systemOf(record, departMoment), flip = outward(record), root = rootOf(sys);
   const bodyFixed = (i: number): Vec3 => {
     const knot = way.knots[i]!;
-    return scale(knot.dir, way.radiusM + knot.surfaceHeightM + knot.offsetFromSurfaceM + eyeM);
+    return scale(knot.dir, way.radiusM + (knot.figureRiseM ?? 0) + knot.surfaceHeightM + knot.offsetFromSurfaceM + eyeM);
   };
   const passes: TripPass[] = [];
   let last = '';

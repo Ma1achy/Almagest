@@ -8,7 +8,9 @@ import { worldFor } from '../../../engine/run/fields/near';
 import { cellMiddle, inCell } from '../../../engine/run/things/place';
 import { onPlace } from '../../../makers/land/planet-sites/site-place';
 import { facesOf, turnedRows } from '../../../engine/simulate/solid/geometry/bodies';
-import { inFrame, standing, turnTo } from '../../../core/physics/frames/stand';
+import { turnTo } from '../../../core/physics/frames/stand';
+import { groundFrame } from '../../../engine/run/things/ground/stand-frame';
+import { placedOver } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../../engine/run/things/ground/strewn';
 import { POINT_WORDS, REACH, SHAPES, cut, pointsOf } from './shape';
 
@@ -21,7 +23,7 @@ export const WIDTHS: Metres[] = ALL.slice(0, BODIES);
 const SEEN = 450;
 const SHAPE_BITS = 7;
 
-const minus = (a: Vector3, b: Vector3): Vector3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const minus = (a: Vector3, b: Vector3): Vector3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 export function patch(n: number, place: Item<Patch>['place'], widthM: number, material: MaterialRow, blocks: readonly (readonly Stone[])[]): Item<Patch, Stone> | null {
   const pieces = blocks.flat(), body = REACH * widthM;
@@ -47,9 +49,8 @@ export const looseStones = worldKind({
       const body = ctx.body, d = WIDTHS[cell.layer ?? 0]!;
       if (!body) return;
       const placed = body.land?.place && worldFor(body.land, body.radiusM).placed;
-      const middle = cellMiddle(cell, body.radiusM).dir, height = (dir: Vector3) => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }), base = body.radiusM + height(middle);
-      const turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, origin: Vector3 = [middle[0] * base, middle[1] * base, middle[2] * base];
-      const on = (dir: Vector3, h: number): Vector3 => { const r = body.radiusM + h, v = minus([dir[0] * r, dir[1] * r, dir[2] * r], origin); return [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])]; };
+      const middle = cellMiddle(cell, body.radiusM).dir, height = (dir: Vector3) => ctx.fields.at('land.relief', { body: body.id, dir, radiusM: body.radiusM });
+      const { origin, turn, own } = groundFrame(body, middle, height(middle)), on = (dir: Vector3, h: number): Vector3 => own(placedOver(body, [...dir], h));
       const [nu, nv] = lattice(cell, body.radiusM, d), side = [nu / BLOCKS, nv / BLOCKS] as const;
       const blocks: Stone[][] = [];
       for (let bj = 0; bj < BLOCKS; bj++) for (let bi = 0; bi < BLOCKS; bi++) {
@@ -88,5 +89,5 @@ export const looseStones = worldKind({
     estimateMs: 100, keep: 'stones-1', stuff: (p: Patch) => p.material, of: () => LIBRARY_KEY, at: (s: Stone) => s.sizeM < 0.12 ? null : { rows: turnedRows(s.turn, s.sizeM, s.at), part: s.shape },
     faces: () => { const made = cut(12), n = made.index.length, all = new Uint32Array(SHAPES * n), each = pointsOf(12); for (let k = 0; k < SHAPES; k++) for (let i = 0; i < n; i++) all[k * n + i] = made.index[i]! + k * each; return { ...facesOf({ words: made.words, index: all }, POINT_WORDS), parts: Uint32Array.from({ length: SHAPES + 1 }, (_, k) => k * n) }; },
   },
-  fields: { reads: ['land.height', 'land.matter', 'water.level'] },
+  fields: { reads: ['land.relief', 'land.matter', 'water.level'] },
 });

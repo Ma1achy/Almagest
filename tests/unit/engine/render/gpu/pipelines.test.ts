@@ -43,3 +43,24 @@ it('passes a render refusal through a group and frees its slot', async () => {
   });
   expect(await build('four')).toEqual({ ok: true, value: good });
 });
+
+it('lets those behind go on when two long ones stand first, and never gives one place away twice', async () => {
+  vi.useFakeTimers();
+  try {
+    const { device, open } = slow(), ask = (i: number) => computePipeline(device, `p${i}`, { layout: 'auto', compute: { module: {} as never, entryPoint: `e${i}` } });
+    const all = Array.from({ length: 7 }, (_, i) => ask(i));
+    await vi.advanceTimersByTimeAsync(499);
+    expect(open).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open.map(o => o.name)).toEqual(['e0{}', 'e1{}', 'e2{}', 'e3{}']);
+    open[0]!.done(); open[1]!.done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(open, 'the two had given up their places already').toHaveLength(4);
+    open[2]!.done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(open).toHaveLength(5);
+    for (let i = 3; i < 7; i++) { open[i]!.done(); await vi.advanceTimersByTimeAsync(0); }
+    expect(await Promise.all(all)).toHaveLength(7);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});

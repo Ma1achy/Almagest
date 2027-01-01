@@ -6,7 +6,7 @@ import type { Answer, Take } from '../../../universe/address/faces';
 import { placeKey, placeParts, type PlaceKey } from '../../../universe/address/place-key';
 import { luminosity, type StarSystem } from '../../../universe/systems/record';
 import type { Moment } from '../../../universe/time/clock';
-import { outward } from '../../star-systems/placement';
+import { outward } from '../../../universe/systems/orbits/outward';
 import type { Stand } from '../camera';
 import type { MapPath } from '../gives';
 import { systemMap } from '../system';

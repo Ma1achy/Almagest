@@ -41,7 +41,7 @@ export function azimuth(row: ReturnType<typeof radialPair>, atomic: boolean, q: 
     else hi = mid;
   }
   const start = lo ? at(lo - 1) : 0;
-  return turn * (lo + (target - start) / (at(lo) - start || 1)) / bins;
+  return row.a.hand * turn * (lo + (target - start) / (at(lo) - start || 1)) / bins;
 }
 
 export function column(t: GasFieldTables, phase: Phase, r: number, phi: number, a = radialPair(t, r)) {

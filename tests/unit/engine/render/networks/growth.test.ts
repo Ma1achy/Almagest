@@ -153,7 +153,7 @@ describe('civilisation infrastructure', () => {
     }
 
     const fields = newFields().change(makeInfrastructureDamHeightChange(jumped)).seal();
-    expect(Number.isFinite(fields.at('land.height', { body: causes.bodyAddress, dir: firstReg.centreDir, radiusM: causes.radiusM }))).toBe(true);
+    expect(Number.isFinite(fields.at('land.relief', { body: causes.bodyAddress, dir: firstReg.centreDir, radiusM: causes.radiusM }))).toBe(true);
     expect(infrastructureFields.length).toBe(7);
 
     for (const action of ['summary', 'net', 'trace', 'cut', 'years', 'slots', 'why'] as const) {

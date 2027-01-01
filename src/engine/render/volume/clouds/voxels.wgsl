@@ -32,9 +32,9 @@ fn vox_cell(off: u32, idx: u32) -> vec2f {
 fn vox_read(base: u32, vi: u32, p: vec3f) -> VoxRead {
   let vs = vox_slot(base, vi);
   let vk = cl_config(vs + 3u);
+  if (vk.w == PUFF_KIND) { return puff_read(vs, p); }
   let vat = bitcast<vec4u>(cl_config(vs + 4u));
   let q = vox_proj(base, vi, p);
-  if (q.z < 0.99) { return VoxRead(0.0, 0.0, 0.0, false); }
   let xy = vox_xy(base, q);
   let c = vk.x;
   let u = (xy.x + vk.y) / c - 0.5;
@@ -42,7 +42,7 @@ fn vox_read(base: u32, vi: u32, p: vec3f) -> VoxRead {
   let w = cl_height(base, p) / c;
   let nx = vat.z;
   let nz = vat.w;
-  if (u < 0.0 || vv < 0.0 || w < 0.0 || u >= f32(nx) - 1.001 || vv >= f32(nx) - 1.001 || w >= f32(nz) - 1.001) {
+  if (q.z < 0.99 || u < 0.0 || vv < 0.0 || w < 0.0 || u >= f32(nx) - 1.001 || vv >= f32(nx) - 1.001 || w >= f32(nz) - 1.001) {
     return VoxRead(0.0, 0.0, 0.0, false);
   }
   let i = u32(u);
@@ -82,7 +82,11 @@ fn vox_way_one(base: u32, vi: u32, p: vec3f) -> f32 {
 // source: OURS, a block that holds densities, and not ways to a face, is walked by its own cells; zero for the others
 fn vox_dense_km(base: u32) -> f32 {
   let vk = cl_config(vox_slot(base, 0u) + 3u);
-  return vk.x * vk.w;
+  return vk.x * min(vk.w, 1.0);
+}
+fn vox_reach(base: u32, p: vec3f) -> f32 {
+  let slot = vox_slot(base, 0u);
+  return puff_reach(slot, p);
 }
 
 // source: terrain/patterns/steam.ts, the churn of steam finer than the cells of a block
@@ -104,7 +108,6 @@ fn vox_wisps(base: u32, vi: u32, p: vec3f, foot: f32) -> f32 {
 
 fn vox_way(base: u32, p: vec3f) -> f32 {
   let nv = cl_counts(base).y;
-  if (nv == 0u) { return 1e9; }
   var best = 1e9;
   for (var i = 0u; i < nv; i++) {
     best = min(best, vox_way_one(base, i, p));

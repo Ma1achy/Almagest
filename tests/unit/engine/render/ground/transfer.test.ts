@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { Passing } from '../../../../../src/engine/run/level/passing';
 import { mockGpuDevice } from '../../../helpers/gpu';
 import { able, runNative } from '../../../helpers/native';
 import { FlatScene } from '../../../../../src/engine/render/debug-picture/scene';
@@ -10,6 +11,8 @@ import { ThingHits, thingHitsCode } from '../../../../../src/engine/render/thing
 import { RELIEF_WORDS } from '../../../../../src/engine/render/ground/relief';
 import { BLOCK_SIDE } from '../../../../../src/engine/render/ground/bounds';
 import { succeeded } from '../../../../../src/core/result';
+import { Waves, WAVES_APART_S } from '../../../../../src/engine/run/level/waves';
+import { valueOf } from '../../../names/value';
 
 it('propagates a late summit to its ancestor blocks and retracts it without sending unchanged pages', () => {
   const scene = new FlatScene(), received = new FlatScene();
@@ -84,7 +87,7 @@ it('keeps independent soil palettes pending until the rock faces answer and reus
   expect(record.ok).toBe(true);
   if (!record.ok) return;
   const read = vi.fn(async () => record);
-  const apply = rockPages(read);
+  const waves = new Waves(), apply = rockPages(read, waves);
   const batches = ['dust','shale'].map((name, i) => {
     const facet = soil.next() + HEADER;
     soil.words[facet+4] = 400 + i;
@@ -95,6 +98,7 @@ it('keeps independent soil palettes pending until the rock faces answer and reus
   await Promise.all(batches.map(batch => new Promise<void>(wake => {
     expect(apply(soil, batch, wake, tell)).toBe(true);
   })));
+  for (let i = 1; i <= 4; i++) { waves.frame(new Passing(i / 10)); for (const batch of batches) apply(soil, batch, vi.fn(), tell); }
   for (const batch of batches) {
     expect(apply(soil, batch, vi.fn(), tell)).toBe(false);
     const start = batch.firstPage * SOIL_WORDS + ROCK_AT;
@@ -105,6 +109,35 @@ it('keeps independent soil palettes pending until the rock faces answer and reus
   expect(soil.changed).toBe(false);
   expect(tell).not.toHaveBeenCalled();
   expect(read).toHaveBeenCalledTimes(2);
+});
+
+it('lets late rock grow out of the plain ground, and another rock in its place only once the first has gone', async () => {
+  const { rockPages, packRock } = await import('../../../../../src/engine/render/ground/rocks');
+  const { ROCK_AT, ROCK_LACKS_AT, ROCK_WORDS, SCREE_AT } = await import('../../../../../src/engine/render/matter/surface/soil');
+  const { rockFaceFromHistory, proofLandformHistories } = await import('../../../../../src/makers/land/terrain/rock-look/records');
+  const { soil } = new FlatScene(), address = '10/1/2/3/0>4/5/6/0/1>A1', histories = proofLandformHistories();
+  const faces = [1, 2].map(i => valueOf(rockFaceFromHistory(42, address, histories[i]!.history))), [first, second] = faces.map(packRock), cells = new Map();
+  let face = faces[0]!, nowS = 1;
+  const waves = new Waves(), start = soil.next();
+  soil.words[start + HEADER + 4] = 400;
+  soil.floats[start + HEADER + 11] = 10;
+  const batch = { address, names: ['dust'], frame: 0, firstPage: 0, pages: 1, vertices: 96, ranges: [] }, read = async () => succeeded(face);
+  const shown = (stamp: string) => {
+    waves.frame(new Passing(nowS += .1));
+    const waits = rockPages(read, waves, cells, stamp)(soil, batch, () => {}, vi.fn()), words = soil.floats.slice(start + ROCK_AT, start + ROCK_AT + ROCK_WORDS), cover = SCREE_AT - ROCK_AT + 6;
+    const whole = words.some(Boolean) ? [first!, second!].findIndex(rock => rock.every((value, i) => i === cover || value === words[i])) : -1;
+    return [whole, +(1 - soil.floats[start + ROCK_LACKS_AT]!).toFixed(2), waits];
+  };
+  const settled = () => new Promise(done => setTimeout(done));
+  expect(shown('one')).toEqual([-1, 1, true]);
+  await settled();
+  expect([0, 1, 2, 3].map(() => shown('one'))).toEqual([[0, .25, true], [0, .5, true], [0, .75, true], [0, 1, false]]);
+  face = faces[1]!;
+  nowS += WAVES_APART_S;
+  expect(shown('two')).toEqual([0, 1, true]);
+  await settled();
+  expect([0, 1, 2, 3].map(() => shown('two'))).toEqual([[0, .75, true], [0, .5, true], [0, .25, true], [-1, 1, true]]);
+  expect([0, 1, 2, 3].map(() => shown('two'))).toEqual([[1, .25, true], [1, .5, true], [1, .75, true], [1, 1, false]]);
 });
 
 it('gives each program of the ground a pass of its own, in the order in which one pass drew them', () => {

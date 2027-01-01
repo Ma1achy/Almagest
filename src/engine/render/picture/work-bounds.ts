@@ -7,6 +7,8 @@ export const WORKGROUP_1D = 64;
 export const WORKGROUP_2D = 8;
 export const ALLOC_STRIP = 8;
 export const METER_BLOCK_PX = 4;
+// source: ./expose.wgsl METER_ALL
+export const METER_WORDS = 772;
 export const METER_GROUP_PX = WORKGROUP_2D * METER_BLOCK_PX;
 export const UNIFORM_ALIGN_BYTES = 256;
 export const MAX_PIXEL_POINT_SLOTS = 8;
@@ -135,7 +137,7 @@ export const PASS_WORK_BOUNDS: readonly PassWorkBound[] = [
   { pass: 'carryPicture', maxWorkPerInvocation: '9 hits and 16 pixels of the last picture', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'takeLook', maxWorkPerInvocation: '9 neighbours for the look and 9 for the picture carried on', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'showMean', maxWorkPerInvocation: '1 pixel', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
-  { pass: 'meterClear', maxWorkPerInvocation: '1 atomic store', maxWorkPerDispatch: '260 words' },
+  { pass: 'meterClear', maxWorkPerInvocation: '1 atomic store', maxWorkPerDispatch: `${METER_WORDS} words` },
   { pass: 'meterBins', maxWorkPerInvocation: `<=${METER_BLOCK_PX * METER_BLOCK_PX} pixel reads + run-length coalesced bin atomics`, maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
   { pass: 'meterSolve', maxWorkPerInvocation: '256 histogram bins', maxWorkPerDispatch: '1 workgroup' },
   { pass: 'developScreen', maxWorkPerInvocation: '1 tone-map + sRGB conversion', maxWorkPerDispatch: `${MAX_PIXELS_PER_DISPATCH} pixels` },
@@ -443,7 +445,6 @@ export function raySweeps(tiles: number, tilePx: number, finest: 4 | 2 | 1, rays
   return [...covers, ...Array.from({ length: last * last - 1 }, (): RaySweep => ({ stride: last, rays: 'next', share: 1 }))];
 }
 
-/** The sweeps with which a place is whole: each block of the last of them has a ray. */
 export const coverSweeps = (sweeps: readonly RaySweep[]) => sweeps.filter(({ rays }) => rays === 'missing').length;
 
 export function tileSpread(tiles: number): number {

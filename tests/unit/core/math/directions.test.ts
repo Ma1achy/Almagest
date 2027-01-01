@@ -4,7 +4,7 @@ import * as solid from '../../../../src/engine/simulate/solid/geometry/vec';
 import * as terrain from '../../../../src/makers/land/terrain/noise';
 import * as surface from '../../../../src/makers/land/surfaces/core';
 import * as motion from '../../../../src/makers/shared/motion/det';
-import * as climate from '../../../../src/makers/land/climate/math';
+import * as climate from '../../../../src/universe/systems/air/climate/math';
 import * as flight from '../../../../src/ui/flight/travel';
 
 it('uses one vector algebra with the direction policy of each caller', () => {

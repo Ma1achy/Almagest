@@ -30,7 +30,7 @@ it.runIf(able)('leaves no hole in the ground and no false shade at any step whil
   const scene = new FlatScene(), parts = placeParts('10/35/-9/-16/0>9/0/1/1/69>A1');
   if (!parts.ok) throw Error('Give a body');
   const chip = new Map<FlatRows, Uint32Array>(), told: string[] = [];
-  let faults = 0, late = 0;
+  let faults = 0, late = 0, unbounded = 0;
   for (let step = 0, still = 0; step < 90 && still < 4; step++) {
     await new Promise(setImmediate);
     const patches = ground.select(view, false, step / 10);
@@ -58,8 +58,9 @@ it.runIf(able)('leaves no hole in the ground and no false shade at any step whil
       const light = skyWords(scene, view, sun, radiusM, seen);
       const [right, down, back] = view.axes, eye = scale(view.eye, 1000), floats = new Float32Array(24);
       floats.set(right, 8); floats[11] = view.focalPx; floats.set(down, 12); floats[15] = 1; floats.set(back, 16);
-      const boxes = pageBoxes(scene, { rows: { stride: 24, floats }, eye: () => eye } as unknown as FlatView, [W, H]), wide = boxes.length / scene.soil.count, beyond = new Map<string, number>();
+      const boxes = pageBoxes(scene.soil, { rows: { stride: 24, floats }, eye: () => eye } as unknown as FlatView, [W, H]), wide = boxes.length / scene.soil.count, beyond = new Map<string, number>();
       const holeAt: string[] = [];
+      for (let slot = 0; slot < scene.soil.count; slot++) if (boxes[wide * slot] === -Infinity) unbounded++;
       for (let n = 0; n < W * H; n++) {
         const x = n % W, y = Math.floor(n / W);
         const slot = seen.page[n]!;
@@ -84,5 +85,6 @@ it.runIf(able)('leaves no hole in the ground and no false shade at any step whil
     for (const [job, done] of asked.splice(0, EACH)) done(pageOf(land.made && job.level > 0 && !siteGridOnly(land) ? job : { ...job, side: SIDE }).page as never, 0);
   }
   expect(faults).toBe(0);
+  expect(unbounded, 'pages that are drawn in every strip for want of a bound').toBe(0);
   expect(late, 'pages that are wanted and that nobody asks for any more').toBe(0);
 }, 3600000);

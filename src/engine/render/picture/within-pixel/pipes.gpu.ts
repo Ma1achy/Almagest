@@ -21,7 +21,7 @@ export function makeMeanPipes(device: GPUDevice) {
     ...[...reads.map(binding => ({ binding, type: 'read-only-storage' as const })), ...writes.map(binding => ({ binding, type: 'storage' as const }))]
       .sort((a, b) => a.binding - b.binding).map(({ binding, type }) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type } })),
   ] });
-  const layouts: MeanLayouts = { mean: layout('Mean in the pixels', [2, 3, 7], [1, 4, 5, 6]), carry: layout('Carry the picture on', [2, 5], [6]) };
+  const layouts: MeanLayouts = { mean: layout('Mean in the pixels', [2, 3, 7, 8], [1, 4, 5, 6]), carry: layout('Carry the picture on', [2, 5, 7], [6, 8]) };
   const mean = device.createShaderModule({ label: 'Mean in the pixels', code: meanCode() }), carry = device.createShaderModule({ label: 'Carry the picture on', code: carryCode() });
   const pipe = (label: string, of: keyof MeanLayouts, module: GPUShaderModule, entryPoint: string) => computePipeline(device, label, {
     label, layout: device.createPipelineLayout({ label, bindGroupLayouts: [layouts[of]] }), compute: { module, entryPoint },

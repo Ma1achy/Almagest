@@ -19,7 +19,7 @@ struct SoilPage {
 }
 @group(0) @binding(8) var<storage, read> pages: array<SoilPage>;
 fn soilRow(body: u32, index: u32) -> u32 {
-  return sunlight[5u * body + 2u + index / 4u][index % 4u];
+  return sunlight[6u * body + 2u + index / 4u][index % 4u];
 }
 fn facetNodes(page: u32, triangle: u32) -> vec3u {
   return (vec3u(pages[page].facets[triangle].corners) >> vec3u(0u, 8u, 16u)) & vec3u(255u);

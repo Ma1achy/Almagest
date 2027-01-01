@@ -2,7 +2,7 @@ pub fn launch(o: &O) -> Result<(Scene, Cam), crate::request::Fault> {
     let mut ch = changes(o);
     let t = g(o, "t", -60.0);
     ch.push(("state.pad".into(), g(o, "frost", 1.0).to_string()));
-    let c = try_make(&o.get("id").cloned().unwrap_or("three-to-the-moon".into()), &ch)?;
+    let c = flown(&o.get("id").cloned().unwrap_or("three-to-the-moon".into()), &ch)?;
     let (_, rec) = load(&c.id, &ch);
     let hd = Hand::of(&rec);
     let mut s = Scene::new();

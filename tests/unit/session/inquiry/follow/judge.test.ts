@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { expectedThings, sentenceOf, stepsOf } from '../../../../../src/session/inquiry/follow/judge';
+import { expectedThings, sentenceOf, stepsOf } from '../../../../../src/session/inquiry/follow/judge.dev';
 import type { Followed, FollowReply, PageState } from '../../../../../src/session/inquiry/follow/told';
 
 const BODY = 'place-l-meadow>0/3/0/0/11>world';

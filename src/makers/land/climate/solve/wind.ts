@@ -11,9 +11,9 @@ import {
   log,
   mix,
   smooth,
-} from '../math';
+} from '../../../../universe/systems/air/climate/math';
 import { beltMeans } from '../belts';
-import { airDensityKgM3, spinRadS } from '../record';
+import { airDensityKgM3, spinRadS } from '../../../../universe/systems/air/climate/record';
 import type { SolverState } from './state';
 
 const EARTH_TURN_S = 7.292e-5, EARTH_RADIUS_M = 6.371e6, EARTH_EDGE_RAD = hadleyEdgeRad(EARTH_TURN_S), EARTH_AIR_KG_M3 = 1.2, EARTH_WARMTH_K = 288;
@@ -137,7 +137,8 @@ export function blowMonth(st: SolverState, m: number, sl: Float32Array, hs: Floa
   // source: the back pressure of Lindzen and Nigam 1987, told by Back and Bretherton 2009 as what keeps the inflow from gathering in one place: air that runs together lifts the layer near the ground and weighs against the push; ESTIMATE, for half an hour before the clouds carry it off. Solved as the pressure at which both stand, for a finer grid would else gather all in one cell
   const { sDif: spreads, sOwn: own, sB: b, sKs: across, sX: held } = st;
   const reachM2 = r.gravityMS2 * CLOUDS_TAKE_S * kk * LAYERS_HELD * heldM, gives = new Float32Array(c), pushed = p.slice(), still = new Float32Array(4 * c);
-  for (let round = 0; round < BACK_ROUNDS; round++) {
+  // source: OURS, without water the air near the ground is mixed to the same lapse as the air over it, so that lifting it costs no weight and nothing holds the inflow back
+  for (let round = 0; r.hasWater && round < BACK_ROUNDS; round++) {
     for (let i = 0; i < c; i++) {
       const f = 2 * om * g.dir[3 * i + 2]!;
       pushAt(i, gradP);

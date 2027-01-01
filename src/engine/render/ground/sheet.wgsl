@@ -40,26 +40,9 @@ fn sheetSmooth(cM: f32, at: vec2f) -> vec3f {
 }
 // source: patterns/place.ts Place.hollow and Place.rise
 fn sheetBroad(reachM: f32) -> f32 { return sheetWidth(max(sheetOwn, floor(log2(reachM / place.finestM)) - 1.0)); }
-fn lawHollow(reachM: f32) -> f32 {
-  let c = sheetBroad(reachM);
-  var round_ = 0.0;
-  var here = 0.0;
-  for (var i = 0u; i < LAW_WAYS; i++) {
-    here = sheetRead(c, sheetAt + reachM * lawWay(i));
-    if (i < 8u) { round_ += here; }
-  }
-  return (round_ / 8.0 - here) / reachM;
-}
-fn lawRise(reachM: f32) -> f32 {
-  let c = sheetBroad(reachM);
-  var here = 0.0;
-  var most = 0.0;
-  for (var i = 0u; i < LAW_WAYS; i++) {
-    let high = sheetRead(c, sheetAt + reachM * lawTurn(i));
-    if (i == 0u) { here = high; } else { most = max(most, (high - here) / reachM); }
-  }
-  return most;
-}
+fn lawHigh(at: vec2f, wideM: f32) -> f32 { return sheetRead(wideM, at); }
+fn lawHollow(reachM: f32) -> f32 { return lawRound(sheetAt, reachM, sheetBroad(reachM), false).x; }
+fn lawRise(reachM: f32) -> f32 { return lawRound(sheetAt, reachM, sheetBroad(reachM), true).y; }
 
 // source: Lagrange, five even nodes along each side of a page hold where it lies to a part of a texel
 fn sheetSpot(cell: vec2f) -> vec2f {

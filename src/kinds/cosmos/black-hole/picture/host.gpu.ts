@@ -19,8 +19,11 @@ import { frameSight, sight, type Sight } from '../../../../engine/render/picture
 import type { SurfaceHitEncodeStep } from '../../../../engine/render/picture/screen.gpu';
 import { catchAngle, skyBend, type SkyBend } from '../../../../core/physics/light/lens/sweep';
 import { paths } from '../../../../core/physics/light/lens/bent-paths';
-import type { Answer } from '../../../../universe/address/faces';
-import { seconds, steps } from '../../../../universe/time/clock';
+import { strongestAhead, type MassAhead } from '../../../../engine/render/light/lens/ahead';
+import type { Lens } from '../../../../engine/simulate/light/lens/gives';
+import { sayFault, type Answer, type Take } from '../../../../universe/address/faces';
+import { readFace, Readings } from '../../../../universe/address/readings';
+import { SECOND, seconds, steps } from '../../../../universe/time/clock';
 import type { DiscTables } from '../core';
 import { tableDistance, turned } from '../disc/distance';
 import { FEED_ROWS, feedRows, feedTime, TORN_STAR } from '../disc/feed';
@@ -30,7 +33,7 @@ import { hitsCode, marchCode } from './code';
 import { GasReading } from './gas.gpu';
 import type { HoleSpace, SeenHole } from './level';
 import { laidIn, throughGas, whiteOf } from './sky-exposure';
-import { starsBehind, type HoleAhead } from './stars-behind';
+import { starsBehind } from './stars-behind';
 import { eyeOf, windowOf } from './window';
 
 const HoleRows = new Table('HOLE', { unit: ['r', 'g', 'b', 'ball'], place: ['x', 'y', 'texel', 'km'], used: ['width', 'height', 'ready'] } as const);
@@ -58,6 +61,8 @@ const HEADROOM_STOPS = 12;
 const HORIZON_RG = 2;
 // source: Bardeen, Press & Teukolsky (1972), the gas at 6 rg goes round in 92 light times of one rg: in half of one it turns by two degrees
 const STILL = .5;
+// source: OURS, a star at 30 km/s moves 300 km in ten seconds, a quarter of a pixel at a million kilometres
+const BENDING_LASTS = 10n * SECOND;
 const xyz = ([x, y, z]: Vector3) => ({ x, y, z });
 const rgb = ([r, g, b]: Vector3) => ({ r, g, b });
 
@@ -66,9 +71,10 @@ interface Made { readonly key: string; readonly tables: DiscTables; readonly row
 interface Chosen { readonly hole: SeenHole; readonly sight: Sight; readonly centreM: Vector3 }
 interface Job { readonly key: string; readonly basis: string; readonly view: CarriedView; readonly strip: Float32Array; readonly wide: number; readonly high: number; readonly body: Round; readonly paths: Readonly<Record<number, Bound>>; readonly hits: Readonly<Record<number, Bound>>; cell: number; round: number }
 type Bound = GPUBindingResource;
+interface BentFrom { readonly width: number; readonly height: number; readonly focalPx: number; readonly ways: readonly number[]; readonly distancesM: readonly number[] }
 const whole = (buffer: GPUBuffer): GPUBufferBinding => ({ buffer });
 
-export const openHoles = ({ device }: Lease): Promise<Host<FlatFrame>> => Promise.resolve(new HolePicture(device));
+export const openHoles = ({ device }: Lease, take: Take): Promise<Host<FlatFrame>> => Promise.resolve(new HolePicture(device, take));
 
 class HolePicture implements Host<FlatFrame> {
   readonly name = 'body';
@@ -91,7 +97,8 @@ class HolePicture implements Host<FlatFrame> {
   private standing?: CarriedView;
   private shownBasis = '';
   private job?: Job;
-  private ahead?: HoleAhead;
+  private ahead?: MassAhead & { readonly sight: BentFrom };
+  private readonly lenses: Readings<Lens>;
   private shown = 0;
   private bend?: { readonly r: number; readonly sky: SkyBend };
   private bent?: { readonly key: string; readonly batches: readonly PackedFramePointBatch[] };
@@ -100,7 +107,8 @@ class HolePicture implements Host<FlatFrame> {
   private gone = false;
   private wake?: () => void;
 
-  constructor(private readonly device: GPUDevice) {
+  constructor(private readonly device: GPUDevice, take: Take) {
+    this.lenses = new Readings<Lens>({ face: 'lens', lasts: BENDING_LASTS, wake: () => this.wake?.(), read: (asked, watch) => readFace(take('lens'), asked, watch) });
     this.clock = new BandClock(device);
     this.carried = new CarriedHits(device, () => this.wake?.());
     this.gasRead = new GasReading(device, () => this.wake?.());
@@ -109,7 +117,7 @@ class HolePicture implements Host<FlatFrame> {
     this.unread = { gas: this.gas.createView(), sampler: device.createSampler({ label: 'Hole gas' }) };
   }
 
-  get waiting(): boolean { return !!this.compiling || !!this.job || this.carried.waiting || this.gasRead.waiting || [...this.pipes.values()].includes(undefined); }
+  get waiting(): boolean { return this.lenses.late.length > 0 || !!this.compiling || !!this.job || this.carried.waiting || this.gasRead.waiting || [...this.pipes.values()].includes(undefined); }
   get surfaceRevision(): string { return this.carried.revision; }
   get bytes(): number {
     const seen = this.seen ? 16 * this.seen.width * this.seen.height : 0;
@@ -184,12 +192,31 @@ class HolePicture implements Host<FlatFrame> {
     return nearest;
   }
 
+  private bendingAhead(frame: FlatFrame): void {
+    const { camera, points, scene } = frame, { width, height } = camera, focalPx = cameraFocalPx(camera);
+    this.lenses.begin();
+    this.ahead = undefined;
+    if (!points) return;
+    scene.spaces.forEach((space, i) => {
+      const { bending } = space as HoleSpace;
+      const lens = bending && this.lenses.at({ address: bending.system, moment: bending.moment });
+      if (!bending || !lens?.ok) return;
+      const seenFrom = sight(points.view, i), found = strongestAhead(lens.value, bending.frame, seenFrom, focalPx);
+      if (!found.ok) { this.fault(frame, 'Bent starlight: ' + sayFault(found.error)); return; }
+      if (!found.value || this.ahead && this.ahead.einsteinRad >= found.value.einsteinRad) return;
+      const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].flatMap(axis => seenFrom.camera(axis as Vector3));
+      this.ahead = { ...found.value, sight: { width, height, focalPx, ways: [...found.value.wayInCamera, ...axes], distancesM: [found.value.distanceM] } };
+    });
+    for (const [address, why] of this.lenses.faults) this.fault(frame, `Bent starlight at ${address}: ${sayFault(why)}`);
+  }
+
   prepare(frame: FlatFrame): boolean {
     this.drawnRows = 0;
     this.standing = undefined;
+    if (frame.surface?.wake) this.wake = () => frame.surface!.wake();
+    this.bendingAhead(frame);
     const { camera, points } = frame, chosen = this.nearest(frame);
     if (!points || !chosen) return false;
-    if (frame.surface?.wake) this.wake = () => frame.surface!.wake();
     const { hole, centreM, sight: seenFrom } = chosen, { disc } = hole, { width, height } = camera, focalPx = cameraFocalPx(camera), unitM = gravityM(disc.massSun);
     const r = len(centreM) / unitM, window = windowOf(centreM, reachRg(disc) * unitM, focalPx, width, height);
     if (r < 3 || !window || reachRg(disc) / r * focalPx < LEAST_DISC_PX) return false;
@@ -199,7 +226,6 @@ class HolePicture implements Host<FlatFrame> {
     this.carried.open();
     const { half, high } = viewOf(camera);
     this.shown = worldShare([{ eyeKm: [centreM[0], centreM[1], centreM[2]], radiusKm: reachRg(disc) * unitM }], half, high);
-    this.ahead = { wayInCamera: now.bodies[0]!.way, distanceM: away, distanceRg: r };
     this.renew(frame, points.light, chosen, window, now, { r, unitM });
     for (const says of [this.carried.fault, this.gasRead.fault]) if (says) this.fault(frame, says);
     const { kept } = this.carried;
@@ -301,12 +327,13 @@ class HolePicture implements Host<FlatFrame> {
   }
 
   giveLight({ points }: FlatFrame, scene: LightScene): Answer<void> {
-    const { standing, ahead } = this, address = standing?.bodies[0]?.address;
-    if (!standing || !address || !this.carried.holds(address)) return succeeded(undefined);
-    const emitter = scene.emitterId(address);
-    scene.hitEmitters.add(emitter);
-    this.carried.give(new Map([[address, emitter]]));
-    if (points && ahead) this.bendStars(scene, ahead, standing, frameSight(points.view));
+    const { standing, ahead } = this, address = standing?.bodies[0]?.address, stands = address !== undefined && this.carried.holds(address) ? standing : undefined;
+    if (stands) {
+      const emitter = scene.emitterId(address!);
+      scene.hitEmitters.add(emitter);
+      this.carried.give(new Map([[address!, emitter]]));
+    }
+    if (points && ahead && (stands || !standing)) this.bendStars(scene, ahead, stands, frameSight(points.view), points.light.revision);
     return succeeded(undefined);
   }
 
@@ -316,12 +343,14 @@ class HolePicture implements Host<FlatFrame> {
     return this.standing ? this.carried.encode(step, preserve, this.standing) : succeeded(undefined);
   }
 
-  private bendStars(scene: LightScene, ahead: HoleAhead, now: CarriedView, sightOf: (frame: number) => Sight): void {
+  private bendStars(scene: LightScene, ahead: NonNullable<HolePicture['ahead']>, disc: CarriedView | undefined, sightOf: (frame: number) => Sight, light: string | number): void {
     if (this.bend?.r !== ahead.distanceRg) this.bend = { r: ahead.distanceRg, sky: skyBend(ahead.distanceRg) };
-    const { address } = now.bodies[0]!, read = this.gasRead.last && bodyIn(this.gasRead.last.view, address) ? this.gasRead.last : undefined;
-    const { sky } = this.bend, own = [read?.key, JSON.stringify(now), this.shown, ...scene.framePointBatches.map(({ count }) => count)].join('/');
+    const address = disc?.bodies[0]!.address, { last } = this.gasRead, read = last && address !== undefined && bodyIn(last.view, address) ? last : undefined;
+    const { sky } = this.bend, own = [JSON.stringify([ahead.address, light, ahead.sight]), ...disc ? [read?.key, JSON.stringify(disc), this.shown] : [], ...scene.framePointBatches.map(({ count }) => count)].join('/');
     if (this.bent?.key !== own) {
-      const bent = scene.framePointBatches.map(batch => starsBehind(batch, ahead, sightOf, sky)), placeOf = read && placeThen(read.view, now, address);
+      // source: far from the ring a star moves by the square of the ring's angle over its own, here less than a quarter of a pixel
+      const reachRad = 4 * ahead.einsteinRad ** 2 * scene.view.focalPx;
+      const bent = scene.framePointBatches.map(batch => starsBehind(batch, ahead, sightOf, sky, reachRad)), placeOf = read && disc && placeThen(read.view, disc, address!);
       const laid = read ? laidIn(bent, scene.view, whiteOf(read.gas), this.shown, ahead.distanceM, sightOf) : bent;
       this.bent = { key: own, batches: read && placeOf ? throughGas(laid, read.gas, placeOf, ahead.distanceM, sightOf) : laid };
     }
@@ -332,6 +361,7 @@ class HolePicture implements Host<FlatFrame> {
 
   destroy(): void {
     this.gone = true;
+    this.lenses.clear();
     this.clock.destroy();
     this.carried.destroy();
     this.gasRead.destroy();

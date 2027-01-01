@@ -7,6 +7,13 @@ import type { FlatView } from '../../../../../src/engine/render/debug-picture/vi
 import { defaultViewRows, RENEW_RECTS } from '../../../../../src/engine/render/picture/pack';
 import { sight } from '../../../../../src/engine/render/picture/projection';
 import { RenewedPlaces } from '../../../../../src/engine/render/picture/renew';
+import { airHost, type AirSpace } from '../../../../../src/engine/render/volume/air/part';
+import { packPuffVolume, type Born } from '../../../../../src/engine/render/volume/clouds/puffs';
+import type { FlameSpace } from '../../../../../src/engine/render/volume/clouds/live';
+import type { VolumeSpace } from '../../../../../src/engine/render/volume/march/layout';
+import type { FlatFrame } from '../../../../../src/engine/render/frame/hosts';
+import { childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
+import { steps } from '../../../../../src/universe/time/clock';
 import { valueOf } from '../../../names/value';
 
 const view = { width: 960, height: 600, focalPx: 600 }, channels = valueOf(channelsOf(visibleBands));
@@ -117,4 +124,24 @@ it('goes on while pages of ground add corners to the water round the eye, and as
   for (const corners of [51, 63, 75, 1933]) expect(since(scene(home, water(corners)))).toEqual([]);
   expect(since(scene(home, water(1933), air))).toEqual([[0, 0, 960, 600]]);
   expect(since(scene(home, water(1940), air))).toEqual([]);
+});
+
+it('keeps the light round the eye while smoke only grows older, and asks again for a new birth and for a flame that comes or goes', () => {
+  const R = 6.371e6, up: Vector3 = [0, 0, 1], frame = childFrame(universeFrame(), { id: 'pad', kind: 'body', unitPc: PC_PER_KM / 1000 });
+  const puff = (bornS: number): Born => ({ bornS, atM: [0, 0, R + 200], drift: [1, 0, 2], grow: 3, wideM: 20, stuff: 1, longM: 0 });
+  const trail = (...births: number[]) => packPuffVolume({ born: births.map(puff), up, cellM: 10, untilS: 20 }, R, up);
+  const flame = { fromM: [-150, 0, R + 100] as Vector3, toM: [-150, 0, R + 104] as Vector3, radiusM: 1, wSrUm: [1, 2, 3, 4] };
+  const air = airHost(), places = new RenewedPlaces(new Set([1])), block = { key: 'air', revision: 1, data: new Float32Array(16) };
+  const look = (second: number, volumes: VolumeSpace['volumes'], flames: FlameSpace['flames']) => {
+    const space: AirSpace & VolumeSpace & FlameSpace = { cell: [0, 0, 0], frame, volumes, flames, airColumns: [{ address: 'pad', key: 'air', radiusM: R, outerKm: 60, east: [1, 0, 0], up }] };
+    const picture = Object.assign(scene(), { surfaceHits: {} as NonNullable<LightScene['surfaceHits']> });
+    valueOf(air.giveLight!({ scene: { spaces: [space], volumes: new Map([['air', block]]) }, reading: { eye: { time: steps(second) } } } as unknown as FlatFrame, picture, channels)!);
+    return { found: places.since(picture, undefined, () => 'yes'), live: picture.customVolumes[0]!.blocks![3]! };
+  };
+  const young = [trail(1)], older = [trail(1, 9)], first = look(10, young, [flame]);
+  const later = look(11, young, [flame]);
+  expect(later.live.revision).not.toBe(first.live.revision);
+  expect([later.found, look(12, young, [{ ...flame, toM: [-150, 0, R + 105] }]).found]).toEqual(['goes on', 'goes on']);
+  for (const changed of [look(13, older, [flame]), look(14, older, []), look(15, older, [flame])]) expect(changed.found).toHaveLength(1);
+  expect(look(16, older, [flame]).found).toBe('goes on');
 });

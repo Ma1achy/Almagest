@@ -354,7 +354,7 @@ async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
       for (let settle = 0; settle < 16; settle++) {
         runPass();
         late = ground.late;
-        if (!late) break;
+        if (!late && !ground.passing && !ground.roomWaits.pages) break;
         await new Promise<void>(resolve => setImmediate(resolve));
       }
       runPass();

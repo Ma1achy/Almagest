@@ -12,9 +12,9 @@ export type DiscPatches = (r: number, angle: number, cellKpc: number) => readonl
 
 export function discPatches(ctx: GalaxyStructureContext): DiscPatches {
   const gas = discStructure(ctx), kpc = ctx.units.kpcPerUnit;
-  const stars = { twist: TWIST * gas.twist, offset: [gas.offset[0] + PLACE[0], gas.offset[1] + PLACE[1]] as const, sun: 0, bend: 0 };
+  const stars = { twist: TWIST * gas.twist, offset: [gas.offset[0] + PLACE[0], gas.offset[1] + PLACE[1]] as const, sun: 0, bend: 0, hand: gas.hand };
   return (r, angle, cellKpc) => {
-    const { shift: log } = structureAt(stars, FINER * Math.max(r * kpc, .05), angle, FINER * cellKpc), shown = risingRamp(.15, .6, r);
+    const log = stars.hand * structureAt(stars, FINER * Math.max(r * kpc, .05), angle, FINER * cellKpc, true, false).shift, shown = risingRamp(.15, .6, r);
     const gain = (spread: number) => Math.exp(spread * shown * log - .5 * (spread * shown) ** 2);
     return [gain(PATCH_SPREAD[0]), gain(PATCH_SPREAD[1])];
   };

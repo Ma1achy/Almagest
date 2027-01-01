@@ -37,7 +37,7 @@ it('projects each count and its cell with the same lens and keeps near ground fi
   jobs.control('hidden');
   placer.tallies = true;
   const project = (focalPx: number) => {
-    placer.update([kind], [ground], () => ({}), () => jobs, source, 0, focalPx);
+    placer.update([kind], [ground], () => ({}), () => jobs, source, focalPx);
     return [...jobs.wishes()].map(w => ({ px: w.askedPx, cell: (w.data as PlaceAsk).cell, job: w.job }));
   };
   const before = project(400), after = project(800);
@@ -77,7 +77,7 @@ it('warns on a tenfold miss and uses the observed worker time for new work', asy
   jobs.stop();
 });
 
-it('asks for the globe by the live projected radius of the ground waiting for it', async () => {
+it('asks for the charter, the first work of a globe, by the live projected radius of the ground waiting for it', async () => {
   const { FlatBodies } = await import('../../../../../src/session/bodies');
   const { universeFrame } = await import('../../../../../src/core/physics/frames/coordinates');
   const { WORLDS } = await import('../../../../../src/makers/land/planet-sites/living/record');
@@ -95,9 +95,9 @@ it('asks for the globe by the live projected radius of the ground waiting for it
   };
   draw(radiusM * 2);
   await vi.dynamicImportSettled();
-  expect([...jobs.wishes()]).toMatchObject([{ job: 'globe', askedPx: 200 }]);
+  expect([...jobs.wishes()]).toMatchObject([{ job: 'charter', askedPx: 200 }]);
   draw(radiusM);
-  expect([...jobs.wishes()]).toMatchObject([{ job: 'globe', askedPx: 400 }]);
+  expect([...jobs.wishes()]).toMatchObject([{ job: 'charter', askedPx: 400 }]);
   jobs.stop();
 });
 

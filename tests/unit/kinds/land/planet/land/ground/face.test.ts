@@ -42,8 +42,8 @@ it('opens the body recipe for the requested date and applies a corner edit to co
     const sample = reply.value.at(spot);
     if (!sample.ok) throw new Error(sample.error.kind);
     const h = reply.value.contactGround.relief.heights(0, 2, 128, 128, 1);
-    expect(sample.value.heightM).toBe(h[0]);
-    expect(reply.value.heightAt(spot)).toEqual(succeeded(h[0]));
+    expect(sample.value.reliefM).toBe(h[0]);
+    expect(reply.value.reliefAt(spot)).toEqual(succeeded(h[0]));
     expect(reply.value.heatAt(spot)).toEqual(succeeded(0.05));
     const recipe = structuredClone(reply.value.land!);
     const page = makePage(world(recipe, radiusM), 0, 2, 1, 1);
@@ -75,7 +75,7 @@ it('grows the same weathered rock on either side of a fine page edge and gives i
   expect(row(left)).toEqual(row(right));
   const sample = right.at({ direction: [1, 0, 0], cellM: texelM(radiusM, level) });
   if (!sample.ok) throw new Error(sample.error.kind);
-  expect(sample.value.heightM).toBe(row(right)[0]);
+  expect(sample.value.reliefM).toBe(row(right)[0]);
   const coarse = await face.of({ address: address + '>ground 0/2/1/1', moment: 0n });
   if (!coarse.ok) throw new Error(coarse.error.kind);
   expect(coarse.value.at({ direction: [1, 0, 0], cellM: texelM(radiusM, level) })).toEqual(sample);
@@ -83,7 +83,7 @@ it('grows the same weathered rock on either side of a fine page edge and gives i
   expect(land.skins?.length).toBeGreaterThan(0);
   const weathered = makePage(world(land, radiusM), 0, level, mid, mid);
   const original = makePage(world({ ...land, skins: undefined }, radiusM), 0, level, mid, mid);
-  expect(weathered.midM + weathered.height[2 * (STORE + 1)]!).toBeCloseTo(sample.value.heightM, 4);
+  expect(weathered.midM + weathered.height[2 * (STORE + 1)]!).toBeCloseTo(sample.value.reliefM, 4);
   expect(weathered.height).not.toEqual(original.height);
   const patch = samplePatch(world(land, radiusM), { face: 0, level, i: mid, j: mid }, 2);
   expect(patch.waterDepthM?.[0]).toBe(1);
@@ -154,7 +154,7 @@ it('reports the wind-shaped sand resolved by the surface and leaves it out of st
     if (!reply.ok) throw new Error(reply.error.kind);
     const point = reply.value.at({ direction: [1, 0, 0], cellM: 0.005 });
     if (!point.ok) throw new Error(point.error.kind);
-    expect(Number.isFinite(point.value.heightM)).toBe(true);
+    expect(Number.isFinite(point.value.reliefM)).toBe(true);
     return point.value.forms?.map(f => f.id);
   };
   expect(await sample(10)).toContain('sand ripples');

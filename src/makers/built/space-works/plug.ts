@@ -6,7 +6,8 @@ export default {
   ticket: 'space-works',
   world: { under: ['stars'], async open(host) {
     const { openSpaceWorks } = await import('../../../engine/render/space-works/open');
-    const { orbitAxesInScene, orbitFrame, outward } = await import('../../../session/star-systems/placement');
+    const { orbitAxesInScene, orbitFrame } = await import('../../../session/star-systems/placement');
+    const { outward } = await import('../../../universe/systems/orbits/outward');
     return openSpaceWorks(host, (frame, system) => orbitFrame(frame, orbitAxesInScene(outward(system))));
   } },
   onlyWith: 'peoples',

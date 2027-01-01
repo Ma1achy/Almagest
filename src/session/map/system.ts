@@ -4,7 +4,7 @@ import { roundsOf, type Round } from '../../makers/built/craft/round';
 import type { Place } from '../../makers/shared/records/things';
 import { roundOf } from '../../makers/built/ways/way';
 import { onOrbit } from '../../makers/built/made/orbit';
-import { outward } from '../star-systems/scene';
+import { outward } from '../../universe/systems/orbits/outward';
 import type { Moment } from '../../universe/time/clock';
 import { along, eccentricAnomaly } from '../../core/physics/orbits/ellipse';
 import { orbitAxes, path, phaseOf, places } from '../../universe/systems/orbits/orbit';

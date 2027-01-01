@@ -9,6 +9,7 @@ import { NEAR_M, type FlatView } from '../view';
 import { flat } from '../code';
 import srgb from '../../shaders/srgb.wgsl?raw';
 import points from './pass.wgsl?raw';
+import { laterHost } from '../../frame/later';
 
 export interface PointPass {
   readonly light: FrameLight;
@@ -31,6 +32,10 @@ export async function openPoints({ device }: Lease): Promise<Host<FlatFrame>> {
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' },
   }));
 }
+
+export const pointsLater = (lease: Lease): Host<FlatFrame> => laterHost({
+  name: 'point', needs: ['scene', 'points', 'views', 'pass', 'reading'], bareOnly: true, asks: ({ scene }) => scene.spectra.count > 0, open: () => openPoints(lease),
+});
 
 class Points implements Host<FlatFrame> {
   readonly name = 'point';

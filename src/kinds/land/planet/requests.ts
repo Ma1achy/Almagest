@@ -20,10 +20,10 @@ import type { ShoreJob } from './land/page/shore';
 import type { ShoreMap } from '../../../makers/land/waters/shore/solve';
 import type { LifeJob } from './living/jobs';
 import type { Planet } from '../../../makers/land/planet-sites/living/record';
-import type { Globe } from '../../../makers/land/planet-sites/living/globe';
+import type { Air, Charter, Globe } from '../../../makers/land/planet-sites/living/globe';
 import { held, hold, keyOf, mapNote, type MapNote } from '../../../makers/land/planet-sites/living/ground/relief';
 
-export type LifeAsk = Omit<LifeJob, 'id'>;
+export type LifeAsk = Omit<LifeJob, 'id'> & { readonly told?: Charter };
 type Surface = { land: Land; radiusM: number };
 export interface SolvedPlace { fields: readonly Solved[] }
 export const SOLVED_PLACE = 'solved place';
@@ -44,18 +44,21 @@ function columnKey({ pages, planet, radiusM }: LifeAsk) {
   const { at, cells, finest, side, way } = pages!;
   return JSON.stringify([planet, radiusM, finest, side, way, cells.map(({ page, step }) => [page, step, at[page]])]);
 }
-const stageKey = ({ preview, chip, ...job }: PageJob) => JSON.stringify([preview && ('h' in preview ? 'form' : 'season'), job]);
+const stageKey = ({ preview, chip, ...job }: PageJob) => JSON.stringify([preview ? preview.air ? 'climate' : 'form' : false, job]);
 const fixed = (j: LifeAsk) => keyOf(j.planet, j.radiusM);
 
 // source: tools/perf/arrivals.test.ts, land/store.ts for geology, maps/ground.ts and living/clouds.ts
 export const planetPlan = { id: 'planet', jobs: {
   held: { estimateMs: 0 },
-  // source: seed 1 A1, 36 ms for the 4 by 8 crust and 9 ms for the six faces, 283 ms for the cold seasonal solve.
-  // source: the arrival at the meadow in the twin (31 December 2026), ms of the longest way behind each: the season and the first pages, the true pages, the air's own light and its dress
+  // source: ESTIMATE, six faces of a designed place on its own grid
+  // source: the arrival at the meadow in the twin (31 December 2026), ms of the longest way behind each: the true pages, the air's own light and its dress; ESTIMATE, before them the charter, the climate and the globe by their own times
   form: { estimateMs: 45, opens: 1000, keep: 'first-form-1', openingMs, alone: regionOwner, remember: true, key: surfaceKey },
   // source: dunes-transverse-air, 50 s in Node on a loaded Mac for 800 steps of wind and sand; slide-earth 26 s.
   solve: { estimateMs: 50000, hungMs: 600000, keep: 'solved-1', key: ({ land }: Surface) => siteOf(land.made)!.site },
-  season: { estimateMs: 283, opens: 300, keep: 'first-season-1', remember: true, key: surfaceKey },
+  // source: worlds of seeds 1, 16 and 22 in Node on a loaded Mac, 950 to 1400 ms with moving plates
+  charter: { estimateMs: 1100, opens: 4800, key: fixed, keep: 'charter-6', remember: true },
+  // source: worlds of seeds 1, 52 and 58 in Node on a loaded Mac, 1400 to 2900 ms of processor time
+  climate: { estimateMs: 1900, opens: 2900, key: fixed, keep: 'climate-1', remember: true },
   preview: { sector, shared: 'preview', estimateMs: 2, remember: true, sliceMs: () => SHORT_MS, key: stageKey },
   // source: seed 1 A1 in Node, .5 to .9 s for each hand's own opening once the star and the map are known, then 2 to 290 ms a page and 60 to 750 ms with its heights and soils.
   district: { estimateMs: 150, keep: 'district-1', remember: true, sector },
@@ -67,10 +70,10 @@ export const planetPlan = { id: 'planet', jobs: {
   // each slice waits for the frame worker; and longer than SHORT_MS, for shorter work has one hand alone while tiles of the far web wait.
   relief: { sector, shared: 'preview', estimateMs: 12, openingMs, alone: regionOwner, remember: true, key: stageKey },
   deep: { estimateMs: 60000, keep: 'deep-1', openingMs, alone: regionOwner, remember: true, sector, sliceMs: () => SHORT_MS },
-  // source: seed 1 A1, twin 3713 ms for the climate and globe.
-  globe: { estimateMs: 3700, opens: 2000, key: fixed, keep: 'globe-6', remember: true },
-  weather: { estimateMs: 80, opens: 2000, keep: 'weather-3', key: fixed, remember: true },
-  pages: { estimateMs: 250, keep: 'pages-5', remember: true, key: columnKey },
+  // source: the same worlds, 590 to 860 ms once their charter and climate are told, and the weather
+  globe: { estimateMs: 900, opens: 2000, key: fixed, keep: 'globe-7', remember: true },
+  weather: { estimateMs: 80, opens: 2000, keep: 'weather-4', key: fixed, remember: true },
+  pages: { estimateMs: 250, keep: 'pages-6', remember: true, key: columnKey },
   sea: { estimateMs: 75, keep: 'sea-1', alone: water, remember: true },
   lumps: { estimateMs: 1500, remember: true, keep: 'billows-1' },
   sheet: { estimateMs: 1500, keep: 'sheet-1', alone: water, remember: true },
@@ -95,6 +98,13 @@ export function holdClimate(planet: Planet, radiusM: number, { globe, weather }:
   maps.set(globe, weather);
   hold(keyOf(planet, radiusM), globe);
 }
+export const charterOf = (jobs: Jobs, planet: Planet, radiusM: number, reason: Reason, signal?: AbortSignal, errorPx?: () => number) =>
+  jobs.request<Charter>(planetPlan, 'charter', { planet, radiusM }, reason, signal, errorPx);
+
+export async function charterWithClimate(jobs: Jobs, planet: Planet, radiusM: number, reason: Reason, signal?: AbortSignal, errorPx?: () => number): Promise<Charter & { readonly air: Air }> {
+  const told = await charterOf(jobs, planet, radiusM, reason, signal, errorPx);
+  return { ...told, air: told.air ?? await jobs.request<Air>(planetPlan, 'climate', { planet, radiusM, told }, reason, signal, errorPx) };
+}
 
 export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, reason: Reason, signal?: AbortSignal, errorPx?: () => number): Promise<Climate> {
   const job = { planet, radiusM };
@@ -109,7 +119,7 @@ export async function climateOf(jobs: Jobs, planet: Planet, radiusM: number, rea
     }
     return { globe: have, weather };
   }
-  const made = ready ?? await jobs.request<Climate>(planetPlan, 'globe', job, reason, signal, errorPx);
+  const made = ready ?? await jobs.request<Climate>(planetPlan, 'globe', { ...job, told: await charterWithClimate(jobs, planet, radiusM, reason, signal, errorPx) }, reason, signal, errorPx);
   if (reason === 'screen' || reason === 'standing' || reason === 'sheet') holdClimate(planet, radiusM, made);
   else maps.set(made.globe, made.weather);
   return made;

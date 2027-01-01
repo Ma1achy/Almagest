@@ -6,6 +6,7 @@ import { TILE_AT } from '../../../../../../src/engine/render/matter/surface/soil
 import { facetAt } from '../../../../../../src/engine/render/views/ground/decode.dev';
 import type { GroundView } from '../../../../../../src/kinds/land/planet/land/ground/ask';
 import { drawNative } from '../../../../helpers/native';
+import { dayRows, lampAt } from '../../matter/surface/day-rows';
 import type { Cast } from './cast';
 
 const swap = (code: string, from: string, to: string) => { if (!code.includes(from)) throw Error('Name what the light of the ground reads: ' + from); return code.replaceAll(from, to); };
@@ -30,11 +31,9 @@ export function skyWords(scene: FlatScene, view: GroundView, sun: Vec3, radiusM:
     shape.set([...[0, 1, 2].map(k => a! * right[k]! + b! * down[k]! + c! * back[k]!), seen.awayM[n]!], 4 * n);
     identity.set([slot + 1, facetAt({ face: face!, level: level!, i: i!, j: j! }, unit(add(eye, scale(way, seen.awayM[n]!))))], 4 * n);
   }
-  const views = new Float32Array(24), high = eye.map(Math.fround) as Vec3, sunlight = new Float32Array(32);
+  const views = new Float32Array(24), high = eye.map(Math.fround) as Vec3;
+  const sunlight = dayRows({ radiusM, scaleM: 0, lamps: [lampAt(scale(sun, 1.5e11), 7e8, 0)] });
   views.set([...high, 2 / W, eye[0] - high[0], eye[1] - high[1], eye[2] - high[2], -2 / H, ...right, view.focalPx, ...down, 1, ...back, 0]);
-  sunlight.set([radiusM, 0, 0, 1]);
-  new Uint32Array(sunlight.buffer).set([5, 0, 1, 0], 4);
-  sunlight.set([...scale(sun, 1.5e11), 7e8], 20);
   const none = new Uint32Array(16), rows = (all: { words: Uint32Array; count: number; stride: number }) => all.count ? all.words.slice(0, all.count * all.stride) : none;
   const given = [views, rows(scene.patches), none, none, none, none, none, new Float32Array(64), rows(scene.soil), sunlight, rows(scene.relief).length > 16 ? rows(scene.relief) : new Uint32Array(16384), shape, identity, new Uint32Array(4 * W * H)];
   return new Uint32Array(drawNative(code, given, [W, H], 3).buffer);

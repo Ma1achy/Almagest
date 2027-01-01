@@ -7,6 +7,8 @@ import { galaxyInput } from '../../../../makers/cosmos/galaxy/physics/galaxy-mod
 import { discDustRatio } from '../../../../makers/cosmos/galaxy/physics/gas/dust-ratio';
 import { KAPPA_D } from '../../../../makers/cosmos/galaxy/physics/gas/light/metallicity';
 import { GalaxyPotential } from '../../../../makers/cosmos/galaxy/physics/potential';
+import { unevenParams } from '../../../../makers/cosmos/galaxy/physics/gas/flow/uneven';
+import { discWarp, evalDiscWarpZ } from '../../../../makers/cosmos/galaxy/subsystems/disc/warp';
 import { spheroidFit } from '../../../../makers/cosmos/galaxy/physics/stellar/spheroid';
 import { galaxyScale } from '../../../../makers/cosmos/galaxy/scene/units';
 import { channelBands } from '../../../../makers/cosmos/galaxy/spectrum/spectra';
@@ -42,26 +44,30 @@ function weightOnStars(obs: ObsState): number {
   return meterWeights(obs).reduce((sum, weight, c) => sum + weight * bands[c]!.reduce((light, [um, share]) => light + share * starsAt(um), 0), 0);
 }
 
+type Lift = (x: number, y: number, radius: number) => number;
+function warpOf(p: ProceduralGalaxyParams, profiles: GalaxyPotential['profiles']): Lift {
+  const warp = discWarp(p, profiles, galaxyScale(p));
+  return (x, y, radius) => evalDiscWarpZ(warp, radius, Math.atan2(y, x));
+}
+
 type Along = (x: number, y: number, z: number, radius: number) => number;
 
-function starsOf(p: ProceduralGalaxyParams): Along {
+function starsOf(p: ProceduralGalaxyParams, lift: Lift): Along {
   const h = Math.max(.01, p.thick), re = Math.max(.025, p.bulgeSize), flat = Math.max(.2, p.bulgeFlat), index = Math.min(8, Math.max(.7, p.sersicN || 1)), [bn, slope, norm, floor] = spheroidFit(index, END / (re * Math.max(1, flat)));
   const disc = (1 - p.bulge) / (4 * Math.PI * h * SCENE_RD ** 2), bulge = p.bulge / (flat * re ** 3);
   return (x, y, z, radius) => {
     const log = Math.log(Math.max(Math.hypot(x, y, z / flat) / re, 1e-6));
-    return disc * Math.exp(-radius / SCENE_RD - Math.abs(z) / h) + bulge * Math.max(0, norm * Math.exp(-bn * Math.exp(log / index) - slope * log) - floor);
+    return disc * Math.exp(-radius / SCENE_RD - Math.abs(z - lift(x, y, radius)) / h) + bulge * Math.max(0, norm * Math.exp(-bn * Math.exp(log / index) - slope * log) - floor);
   };
 }
 
-function dustOf(p: ProceduralGalaxyParams): Along | undefined {
-  if (!((p.dust ?? 1) > 0) || p.gasFraction === 0) return;
-  const { profiles } = new GalaxyPotential(galaxyInput(p, true));
-  if (!profiles) return;
+function dustOf(p: ProceduralGalaxyParams, profiles: GalaxyPotential['profiles'], lift: Lift): Along | undefined {
+  if (!((p.dust ?? 1) > 0) || p.gasFraction === 0 || !profiles) return;
   const kpc = galaxyScale(p), height = Math.max(.01, p.thick) * DUST_HEIGHT;
   const depth = Array.from({ length: DUST_ROWS }, (_, i) => { const r = Math.max(.05, (i / (DUST_ROWS - 1)) * END * kpc); return KAPPA_D * discDustRatio(profiles, r, p.dust) * (profiles.sigmaHI(r) + profiles.sigmaH2(r)) * SCATTERED_ON; });
-  return (_x, _y, z, radius) => {
+  return (x, y, z, radius) => {
     const at = radius / END * (DUST_ROWS - 1), i = Math.floor(at);
-    return i >= DUST_ROWS - 1 ? 0 : (depth[i]! + (at - i) * (depth[i + 1]! - depth[i]!)) * Math.exp(-Math.abs(z) / height) / (2 * height);
+    return i >= DUST_ROWS - 1 ? 0 : (depth[i]! + (at - i) * (depth[i + 1]! - depth[i]!)) * Math.exp(-Math.abs(z - lift(x, y, radius)) / height) / (2 * height);
   };
 }
 
@@ -82,7 +88,10 @@ function columnAlong(stars: Along, dust: Along | undefined, eye: readonly number
 
 const laws = new WeakMap<ProceduralGalaxyParams, readonly [Along, Along | undefined]>();
 function lawsOf(p: ProceduralGalaxyParams): readonly [Along, Along | undefined] {
-  const made = laws.get(p) ?? [starsOf(p), dustOf(p)] as const;
+  const known = laws.get(p);
+  if (known) return known;
+  const shaped = (p.dust ?? 1) > 0 && p.gasFraction !== 0 || unevenParams(p).warpStrength;
+  const { profiles } = shaped ? new GalaxyPotential(galaxyInput(p, true)) : { profiles: undefined }, lift = warpOf(p, profiles), made = [starsOf(p, lift), dustOf(p, profiles, lift)] as const;
   laws.set(p, made);
   return made;
 }

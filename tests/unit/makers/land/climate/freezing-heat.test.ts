@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { meanShareBelow, shareBelow } from '../../../../../src/makers/land/climate/math';
+import { meanShareBelow, shareBelow } from '../../../../../src/universe/systems/air/climate/math';
 
 it('stores nothing over a year that ends as warm as it began, however often the sea froze', () => {
   const way = [8, 3, -1, -9, -40, -90, -12, -2, 0.5, 60, 8];

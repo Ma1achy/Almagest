@@ -7,7 +7,7 @@ const GAL_LIGHT_LN: f32 = 6.9;
 const GAL_LIGHT_HEIGHTS: f32 = 2.0;
 const GAL_LIGHT_TOP: f32 = 1.27;
 
-fn galLightOpacity(k: f32) -> f32 { return log(1.0 + 3.0 * k); }
+fn galLightOpacity(k: f32) -> f32 { return log_one_plus(3.0 * k); }
 
 fn galLightHeight(d: f32, h: f32) -> f32 {
   let x = abs(d) / h;

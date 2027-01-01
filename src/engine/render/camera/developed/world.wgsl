@@ -1,4 +1,5 @@
 // #import ../look-common.wgsl
+// #import ../../shaders/neutral-film.wgsl
 
 // source: e0d9805e3 src/engine/light/sky/look.wgsl, the films of worlds
 fn old_film(rgb: vec3f, look: LookUniform) -> vec3f {
@@ -35,9 +36,17 @@ fn coupled_film(rgb: vec3f, look: LookUniform) -> vec3f {
   return filled / (filled + pow(0.18, look.curve.x) * (1.0 / 0.18 - 1.0));
 }
 
+fn film_is_neutral(look: LookUniform) -> bool { return look.curve_.z > 2.5; }
 fn film_is_coupled(look: LookUniform) -> bool { return look.curve_.z > 1.5; }
 
+fn plain_film(rgb: vec3f, look: LookUniform) -> vec3f {
+  let light = rec709_luma(rgb);
+  if (!(light > 0.0)) { return vec3f(0.0); }
+  return rgb * (neutral_film(look.curve_.y * light, look.curve_.x, look.curve.x, look.curve.y, look.curve.z, look.curve.w) / light);
+}
+
 fn film_developed(rgb: vec3f, look: LookUniform) -> vec3f {
+  if (film_is_neutral(look)) { return plain_film(rgb, look); }
   if (film_is_coupled(look)) { return coupled_film(rgb, look); }
   if (look.curve_.y > 0.0) { return curved_film(rgb, look); }
   return old_film(rgb, look);

@@ -31,7 +31,7 @@ const startsOutside = !location.search && !door;
 const { shelf, fault } = openingSaves(location.search, store);
 if (fault) noteFault('The list of saves could not be read', fault.kind);
 const query = worldQuery(location.search, shelf);
-const { font, uncapped, lightView } = pictureMode(query);
+const { uncapped, lightView } = pictureMode(query);
 const destination = door ? succeeded((await import('./picture/door')).pictureDestination(door)) : worldDestination(query, shelf);
 const time = read(door ? String(door.moment) : query.get('time') ?? '0');
 if (!destination.ok) status.value = destination.error.why;
@@ -39,7 +39,7 @@ else if (!time.ok) status.value = time.error.message;
 else launch(destination.value, time.value);
 
 function launch(place: import('../session/workers/address').Destination, time: Moment) {
-  const session = new BareSession(canvas, { ...place, time }, font, text => { status.value = text; }, recovery(store));
+  const session = new BareSession(canvas, { ...place, time }, text => { status.value = text; }, recovery(store));
   const visibility = (hidden: boolean) => {
     session.control(hidden ? 'hidden' : 'visible');
   };

@@ -89,7 +89,6 @@ export function gradientNoise3D(
   const kA = p * w0, kB = q * w0, kC = r * w0, kD = s * w0, kE = p * w1, kF = q * w1, kG = r * w1, kH = s * w1;
   if (gradOut) {
     const du = 30 * x0 * x0 * x1 * x1, dv = 30 * y0 * y0 * y1 * y1, dw = 30 * z0 * z0 * z1 * z1;
-    // the sums run corner by corner: their order sets the last bit
     const xA = du * v0 * w0, xC = du * v1 * w0, xE = du * v0 * w1, xG = du * v1 * w1;
     const yA = dv * u0 * w0, yB = dv * u1 * w0, yE = dv * u0 * w1, yF = dv * u1 * w1;
     const zA = dw * u0 * v0, zB = dw * u1 * v0, zC = dw * u0 * v1, zD = dw * u1 * v1;

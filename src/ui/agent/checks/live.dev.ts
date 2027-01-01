@@ -2,7 +2,7 @@ import { attempt } from '../../../core/result';
 import type { HostState } from '../../../engine/render/frame/hosts';
 import type { Refusal } from '../../../engine/run/jobs/refusals';
 import type { Scanned } from '../../../engine/render/picture/scan/index.gpu';
-import { heldBack, hitsBehind, lackingSays, layingSays } from '../../../session/inquiry/follow/judge';
+import { heldBack, hitsBehind, lackingSays, layingSays } from '../../../session/inquiry/follow/judge.dev';
 import { homeSays } from '../../../session/inquiry/survey/homes';
 import type { Survey } from '../../../session/inquiry/survey/index';
 import type { DoctorLine } from '../../../session/plug/cards';
@@ -109,7 +109,6 @@ function dropped({ survey, counts }: LiveFacts): DoctorLine[] {
     count ? [line('dropped', 'fails', `${count} ${what} are left out`, { value: count, limit: 0, next: 'lod' })] : []);
 }
 
-// A flight to another galaxy changes it as well, so it is told and not called a fault by itself
 const home = ({ survey }: LiveFacts): DoctorLine[] => (survey?.homes ?? []).filter(({ from }) => from).slice(-3).map(move =>
   line('home of the eye', 'late', `${homeSays(move, `${number((survey!.nowMs - move.atMs) / 1000)} s ago`)}. What was open round the first is let go`, { address: move.to, value: 1, limit: 0, next: 'timeline' }));
 

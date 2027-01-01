@@ -32,7 +32,6 @@ struct SurfaceOptics {
   glintN: vec3f,
   macroN: vec3f,
   enabled: f32,
-  // the share of the pixel that the thin piece takes
   thinShare: f32,
 }
 var<private> surfaceOptics: SurfaceOptics;
@@ -171,8 +170,8 @@ fn fur_light(fibre: TissueLight, to: vec3f, towardsViewer: vec3f) -> vec3f {
   let st = so / 1.55;
   let ct = sqrt(1.0 - st * st);
   let bent = sqrt(2.4025 - so * so) / co;
-  let sg = clamp(fibre.film.z / bent, -1.0, 1.0);
-  let gt = asin(sg);
+  let sg = fibre.film.z / bent;
+  let gt = asin(clamp(sg, -1.0, 1.0));
   let f0 = fur_front(co * cos(go));
   let f = f0 + (1.0 - f0) * 0.12 * wet;
   let k = min(fibre.spread.z, 0.95);
@@ -375,15 +374,24 @@ const GLOSS_AB = array<u32, 576>(
 const GLOSS_AVG = array<u32, 24>(0x0b2af4a2u,0x0b2af4a2u,0x0b2af4a2u,0x0b2af4a2u,0x0afcf49cu,0x0a76f466u,0x09b8f3d9u,0x08ccf290u,0x07c9edfdu,0x06d2ea1fu,0x05ebe6dcu,0x0511dfbcu,0x0451d9a0u,0x03a7d183u,0x0314c85bu,0x0297be6eu,0x022db3d0u,0x01d5a8d2u,0x018b9d88u,0x014d9231u,0x011886fcu,0x00ed7c16u,0x00c9719fu,0x00ab67b3u);
 const GLOSS_MEAN = array<f32, 24>(0.998928,0.998928,0.998928,0.998928,0.997755,0.994983,0.990204,0.982032,0.960527,0.941822,0.925622,0.894500,0.867746,0.833431,0.795492,0.754851,0.711823,0.667582,0.622423,0.577271,0.532824,0.489690,0.448358,0.409252);
 fn gloss_ab(word: u32) -> vec2f { return vec2f(f32(word & 0xffffu), f32(word >> 16u)) / 65535.0; }
-fn gloss_look(mu: f32, a: f32) -> vec3f {
-  let u = sqrt(clamp(a, 0.0, 1.0)) * 23.0; let v = clamp(mu, 0.0, 1.0) * 23.0;
-  let i = min(u32(u), 22u); let j = min(u32(v), 22u); let o = i * 24u + j;
-  // source: OURS, some compilers copy the whole table for each place that reads it
-  var near: array<vec2f, 4>;
-  for (var n = 0u; n < 4u; n++) { near[n] = gloss_ab(GLOSS_AB[o + (n & 1u) + 24u * (n >> 1u)]); }
-  let ab = mix(mix(near[0], near[1], v - f32(j)), mix(near[2], near[3], v - f32(j)), u - f32(i));
-  return vec3f(ab, mix(GLOSS_MEAN[i], GLOSS_MEAN[i + 1u], u - f32(i)));
+// source: OURS, some compilers copy the whole table for each place that reads it, so the looks of light and eye are found in one
+fn gloss_looks(mu: vec2f, count: u32, a: f32) -> array<vec3f, 2> {
+  let u = sqrt(clamp(a, 0.0, 1.0)) * 23.0; let i = min(u32(u), 22u); let s = u - f32(i);
+  let mean = mix(GLOSS_MEAN[i], GLOSS_MEAN[i + 1u], s);
+  var before: vec2f;
+  var row: vec2f;
+  var looks: array<vec2f, 2>;
+  for (var n = 0u; n < count; n++) {
+    let k = n >> 2u; let v = clamp(mu[k], 0.0, 1.0) * 23.0; let j = min(u32(v), 22u);
+    let here = gloss_ab(GLOSS_AB[i * 24u + j + (n & 1u) + 24u * ((n >> 1u) & 1u)]);
+    let across = mix(before, here, v - f32(j));
+    if ((n & 3u) == 1u) { row = across; }
+    if ((n & 3u) == 3u) { looks[k] = mix(row, across, s); }
+    before = here;
+  }
+  return array<vec3f, 2>(vec3f(looks[0], mean), vec3f(looks[1], mean));
 }
+fn gloss_look(mu: f32, a: f32) -> vec3f { return gloss_looks(vec2f(mu), 4u, a)[0]; }
 fn gloss_again(f0: vec3f, mean: f32) -> vec3f { let f = f0 + (vec3f(1.0) - f0) / 21.0; return f * f * mean / max(vec3f(1e-6), vec3f(1.0) - f * (1.0 - mean)); }
 fn gloss_seen(f0: vec3f, g: vec3f) -> vec3f { return f0 * g.x + vec3f(g.y) + (1.0 - g.x - g.y) * gloss_again(f0, g.z); }
 fn gloss_e(f0: vec3f, a: f32, mu: f32) -> vec3f { return gloss_seen(f0, gloss_look(mu, a)); }
@@ -462,8 +470,7 @@ fn surface_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f {
   if (s.eon > 0.5) {
     let li = dot(to, towardsViewer);
     let metal = 1.0 - s.clear;
-    var looks: array<vec3f, 2>;
-    for (var n = 0u; n < 2u; n++) { looks[n] = gloss_look(select(l, v, n == 1u), a); }
+    let looks = gloss_looks(vec2f(l, v), 8u, a);
     if (s.clear > 1e-4) {
       let fd = vec3f(s.front / s.clear);
       let rho = (s.sent - sub) / s.clear;

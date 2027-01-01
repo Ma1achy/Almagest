@@ -7,9 +7,11 @@
   // #place turned
   let restM = face.restM + p.offsetM;
   var pointM = vec3f(face.cell) * GROUND_CELL + restM;
-  let up = normalize(pointM);
+  var up = normalize(pointM);
   var altitudeM = face.altitudeM + dot(up, p.offsetM);
   // #place height
+  let aboveM = altitudeM - figureRiseM(body, up);
+  up = levelUp(body, up);
   var area = groundSupport(face.cell, restM);
   let eye = normalize(p.toEyeM);
   let rows = array<u32, 9>(soilRow(index, 0u), soilRow(index, 1u), soilRow(index, 2u), soilRow(index, 3u),

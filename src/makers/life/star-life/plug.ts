@@ -21,7 +21,7 @@ export default {
   },
   picture: {
     host: 'body',
-    open: async lease => (await import('../../../engine/render/star-life/host.gpu')).openStarLifeHost(lease),
+    open: async lease => (await import('../../../engine/render/star-life/host.gpu')).starLifeLater(lease),
   },
   views: [
     {

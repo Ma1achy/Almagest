@@ -1,20 +1,22 @@
 import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_DUST } from '../../../../../universe/stream/names';
+import { fromTable, MILKY_WAY } from '../../catalogue/milky-way';
 import localPlane from '../../physics/data/gas/local-plane.json';
 import { params as gasPriors } from '../../physics/data/params';
+import { unevenParams, unevenWarp } from '../../physics/gas/flow/uneven';
 import type { ProceduralGalaxyParams } from '../../types';
 import { type GalaxyStructureContext } from '../disc-pattern';
 
 // source: van der Kruit & Searle / NGC 4013 (scene units)
 // source: Radcliffe Wave / HI corrugations
 export interface Corrugation { amplitudePc: number; waves: number[] }
-export function corrugation(seed: number, pcRms: number, kpc: number): Corrugation {
+export function corrugation(seed: number, pcRms: number, kpc: number, hand: 1 | -1 = 1): Corrugation {
   const waves: number[] = [];
   for (let j = 0; j < 8; j++) {
     const angle = 2 * Math.PI * (j + randF32(seed, STREAM_PHOTO_DUST, j, 50)) / 8;
     const k = 2 * Math.PI / (kpc * 2 ** (randF32(seed, STREAM_PHOTO_DUST, j, 51) - .5));
-    waves.push(k * Math.cos(angle), k * Math.sin(angle), 2 * Math.PI * randF32(seed, STREAM_PHOTO_DUST, j, 52));
+    waves.push(k * Math.cos(angle), hand * k * Math.sin(angle), 2 * Math.PI * randF32(seed, STREAM_PHOTO_DUST, j, 52));
   }
   return { amplitudePc: pcRms * Math.SQRT2 / Math.sqrt(8), waves };
 }
@@ -38,7 +40,7 @@ export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: 
   const strength = ctx.params.localBubble ?? 0;
   if (!(strength > 0)) return background;
   const k = ctx.units.kpcPerUnit;
-  const dx = x * k - gasPriors.sunR, dy = y * k;
+  const [dx, dy] = fromTable(x * k - gasPriors.sunR, y * k, 0);
   if (Math.abs(dx) >= LOCAL_DISC_KPC || Math.abs(dy) >= LOCAL_DISC_KPC) return background;
   const d = Math.sqrt(dx * dx + dy * dy);
   if (d >= LOCAL_DISC_KPC) return background;
@@ -57,6 +59,21 @@ export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: 
 export type DiscWarp = Pick<GalaxyStructureContext, 'warpStart' | 'warpLimit' | 'warpSide' | 'warpWind' | 'warpAngleRad'> & {
   params: Pick<ProceduralGalaxyParams, 'warpStrength'>;
 };
+
+export function discWarp(
+  given: ProceduralGalaxyParams,
+  profiles: { readonly ring?: unknown; readonly r25: number } | null | undefined,
+  kpcPerUnit: number,
+): DiscWarp & { params: ProceduralGalaxyParams } {
+  const params = unevenParams(given), measured = MILKY_WAY.warp;
+  return {
+    ...(profiles && { warpStart: (profiles.ring ? measured.startKpc : profiles.r25) / kpcPerUnit }),
+    ...(profiles?.ring ? { warpLimit: measured.limit } : {}),
+    ...unevenWarp(params, (params.winding ?? 1) < 0 ? -1 : 1),
+    warpAngleRad: ((params.warpAngleDeg ?? 25) * Math.PI) / 180,
+    params,
+  };
+}
 
 export function evalDiscWarpZ(ctx: DiscWarp, r: number, phi: number): number {
   const wStr = ctx.params.warpStrength ?? 0;

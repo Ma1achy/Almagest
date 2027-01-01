@@ -6,6 +6,7 @@ export interface CensusMark {
   readonly inventory: AnimalInventory;
   readonly represented: number;
   readonly heightM: number;
+  readonly figureRiseM: number;
 }
 
 export function censusMarkFacts({ inventory, represented }: CensusMark) {
@@ -13,7 +14,7 @@ export function censusMarkFacts({ inventory, represented }: CensusMark) {
   return { ...tile, represented, groups: groups.map(({ address, groupIndex, count, population }) => ({ address, groupIndex, count, population })) };
 }
 
-export function censusMark(inventory: AnimalInventory): Answer<Omit<CensusMark, 'heightM'>> {
+export function censusMark(inventory: AnimalInventory): Answer<Omit<CensusMark, 'heightM' | 'figureRiseM'>> {
   const represented = inventory.groups.reduce((total, group) => total + group.count, 0);
   return represented === inventory.count
     ? succeeded({ inventory, represented })

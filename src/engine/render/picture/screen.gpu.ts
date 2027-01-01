@@ -545,6 +545,7 @@ export class LightScreen {
   private liveTileCursor = 0;
   private liveSweepStart = 0;
   private liveRound = 0;
+  private rounds = 0;
   private catching: readonly CatchUp[] = [];
   private catches = 0;
   private sweptOnce = false;
@@ -719,8 +720,8 @@ export class LightScreen {
   // source: OURS, matter that is in the scene and not in the picture, for its program is not made yet or was refused
   get undrawn(): readonly string[] {
     const asked = new Set(this.uploadedMatter?.customBlocks.map(({ hookId }) => hookId)), refused = !!this.refusedKey && this.refusedKey === partsKey(this.wantedParts);
-    return this.wantedParts.filter(({ hookId }) => asked.has(hookId) && !this.bodyParts.some(part => part.hookId === hookId))
-      .map(({ id }) => id + (refused ? ': the device refused its program' : ': its program is being made'));
+    return [...this.collector.late.map(({ address, what }) => `${address}: ${what}`), ...this.wantedParts.filter(({ hookId }) => asked.has(hookId) && !this.bodyParts.some(part => part.hookId === hookId))
+      .map(({ id }) => id + (refused ? ': the device refused its program' : ': its program is being made'))];
   }
 
   syncVolumeParts(parts: readonly GpuVolumeShaderPart[], wake: () => void): void {
@@ -755,7 +756,7 @@ export class LightScreen {
 
   get volumeRows(): SurfaceHitEncodeStep['volumes'] {
     const { volumes: buffer } = this.buffers;
-    return this.staging || !buffer ? undefined : { buffer, first: key => this.arenas.volumes.first(key) };
+    return buffer && this.uploadedMatter && { buffer, first: key => this.arenas.volumes.standing(key) };
   }
 
   // source: OURS, where a page of ground brings water with it, the frame is asked for anew at each: a standing eye whose picture is not whole yet asks for no more pages for so long. Bodies alone hold nothing up, for each answer brings the wishes for the next pieces
@@ -1471,6 +1472,7 @@ export class LightScreen {
       }
       endsRound = swept && phase + 1 >= (roundNow ? stride ** 2 : this.liveSweeps.length);
       if (endsRound && this.roundsToFill) this.roundsToFill--;
+      if (endsRound) this.rounds++;
       if (endsRound) this.liveRound = measuring && roundNow + 1 >= LIGHT_ROUNDS ? 1 : roundNow + 1;
       this.sweptOnce ||= endsRound;
       if (swept) {
@@ -1778,11 +1780,11 @@ export class LightScreen {
           customFirst: matter.customFirst,
           customCount: matter.customCount,
         };
-        const passes = spaceRuns + 1;
+        const passes = spaceRuns + 1, clockRound = this.renewed.clockRuns(profileMs()) ? 1 + this.rounds % 0xffff : 0;
         const scratch = this.scratchFor(chunks.length * passes);
         for (const [i, { firstTile: from, tileBatch: batch, stride: step = stride, phase: at = phase, rays }] of chunks.entries()) {
           for (let run = 0; run < passes; run++) {
-            const words = composeUniformWords(frame, from, batch, step, at, rays, round, rayReading(mode), { run, runs: spaceRuns }, spread, area, this.uniformWords);
+            const words = composeUniformWords(frame, from, batch, step, at, rays, round, rayReading(mode), { run, runs: spaceRuns }, spread, area, this.uniformWords, clockRound);
             scratch.set(words, (i * passes + run) * strideWords);
           }
         }

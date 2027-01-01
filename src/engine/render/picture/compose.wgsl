@@ -9,7 +9,7 @@ struct ComposeParams {
   stride: u32, phase: u32, liveMode: u32, pxInfoOffset: u32,
   ptSlotsOffset: u32, maxSubSteps: u32, round: u32, reading: u32,
   spaceRun: u32, spaceRuns: u32, customFirst: u32, customCount: u32,
-  areaAt: u32, areaSize: u32, pad0: u32, pad1: u32,
+  areaAt: u32, areaSize: u32, clockRound: u32, pad1: u32,
 }
 
 struct PictureView {
@@ -285,6 +285,7 @@ fn pic_lamp_scatter(sigma: vec3f, g: f32, selfEmitter: u32, camRay: vec3f, midM:
 
 // source: Shannon (1949), rays that stand n pixels apart carry nothing finer than 2n: each takes the mean of the light over half of n
 var<private> pic_ray_px: f32 = 1.0;
+var<private> pic_turn: u32;
 
 // #place volume_functions
 fn pic_custom_vol_span(slot: u32, hookId: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f {
@@ -307,6 +308,15 @@ fn pic_custom_reading(reading: u32) -> u32 {
   // #place volume_reading
   return 0u;
 }
+
+// source: OURS, a part answers 1 where its ray met fire or moving smoke, and 256 where it met what only turns with the day
+const READ_LIVES: u32 = 254u;
+fn pic_lives() -> u32 {
+  let met = pic_custom_reading(READ_LIVES);
+  return min(met & 255u, 1u) | (min(met >> 8u, 1u) << 1u);
+}
+// source: OURS, while the clock runs each new round weighs at least as much as one of four where fire is, and of 32 where the day turns: a twentieth of the old light is left after 11 rounds, and after 95
+fn pic_rounds_kept(lives: u32) -> u32 { return 4u * lives * lives * lives + 1024u * u32(lives == 0u); }
 
 var<private> pic_customs: array<RayCustomVol, CUSTOM_VOLS>;
 var<private> pic_custom_open: u32;
@@ -535,12 +545,17 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   let camRay = normalize(vec3f(sx, sy, focalPx));
   let solidAngleSr = pic_pixel_sr(w, h, focalPx, f32(px), f32(py));
   var turn = 0u;
+  var held = 0u;
   if (compose_cfg.round > 0u) {
     let had = radiance_buf[py * compose_cfg.width + px];
     turn = 1u + pic_round(had.samples) * u32((had.flags & FLAG_WIDE) == 0u);
+    held = ((had.flags >> LIVES_BIT) & 3u) * u32(compose_cfg.clockRound != 0u && (had.flags & FLAG_TRACED) != 0u);
   }
-  let raySeed = pic_ray_seed(px, py, turn);
-  pic_aside = pic_step_aside(turn, raySeed);
+  pic_turn = turn;
+  // source: Weyl 1916 with the golden ratio, any few rounds in a row lie evenly; a pixel that keeps few rounds counts no farther, so the clock's rounds lead its rays on
+  let onward = (compose_cfg.clockRound & 1023u) * u32(held != 0u);
+  let raySeed = fract(pic_ray_seed(px, py, turn) + 0.61803399 * f32(onward));
+  pic_aside = pic_step_aside(turn + onward, raySeed);
   let itemStart = tile_data[hdr + 1u];
   let opaqueCount = min(tile_data[hdr + 2u], RAY_MOST_ENTRIES);
   let listed = tile_data[hdr + 2u] + tile_data[hdr + 3u];
@@ -620,6 +635,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   // source: OURS, the far web hides nothing and nothing marched lies between its parts, so its lights in a pixel are one light at their mean way
   var webWm2SrAndAt: array<vec4f, 2>;
   var leftOut = select(0u, FLAG_LIGHTS_LEFT, listed > itemCount);
+  var lives = 0u;
   // #place volume_begin
   pic_custom_open = 0u;
   pic_custom_count = 0u;
@@ -1055,6 +1071,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       trans *= laid.transmission;
       samples += laid.samples & SAMPLES_MASK;
       leftOut |= laid.flags & FLAGS_COUNTED;
+      lives |= pic_round(laid.samples);
       if ((laid.flags & FLAG_GRID_STOP) != 0u) { gridStop = true; break; }
       laidM = max(laidM, laid.endM);
       lastM = laidM;
@@ -1115,7 +1132,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
 // #only body
   let marks = leftOut | veiled | select(0u, FLAG_HAS_MOTION, hasMotion) | select(0u, FLAG_VOLUME_DEPTH, depthOfVolume);
   space_pixels[spaceCell + compose_cfg.spaceRun] = SpacePixel(
-    rad, depthM, trans, pic_pack_ray(samples, 0u, own), motionPx, firstEmitter, marks | select(0u, FLAG_GRID_STOP, gridStop), window.x, window.y, pic_custom_seen,
+    rad, depthM, trans, pic_pack_ray(samples, pic_lives(), own), motionPx, firstEmitter, marks | select(0u, FLAG_GRID_STOP, gridStop), window.x, window.y, pic_custom_seen,
   );
 // #only end
 
@@ -1136,6 +1153,13 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   if (depthOfVolume && pic_custom_seen.x > 0.0) { depthM = pic_custom_seen.y / pic_custom_seen.x; }
   let before = radiance_buf[pixelIdx];
   let stops = pic_stops(rad, before);
+  // source: OURS, at a thin edge few rays meet the smoke: rays with it and without must weigh alike, or the edge would grow brighter than it is, so a pixel keeps its few rounds until none has met it for twelve to sixteen times as many
+  let now = (lives & (~lives + 1u)) * u32(compose_cfg.clockRound != 0u);
+  let missed = held != 0u && (now == 0u || now > held);
+  let absent = (((before.flags >> ABSENT_BIT) & 3u) + u32(compose_cfg.clockRound % (4u * pic_rounds_kept(held)) == 0u)) * u32(missed);
+  let stays = u32(missed && absent < 4u);
+  let keeps = held * stays + now * (1u - stays);
+  turn = min(turn, pic_rounds_kept(keeps));
   if (turn > 0u) {
     let share = 1.0 / f32(turn);
     rad = mix(before.radiance, rad, share);
@@ -1150,7 +1174,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   // source: OURS, a first ray as narrow as its pixel is a sample like those after it; a wide one has met the mean of its neighbours too, so the next ray takes its place
   let rounds = max(turn, u32(pic_ray_px <= 1.0));
   if (pic_narrow && stride > LEAST_FIXED && veiled == 0u) { own = 1.0; }
-  let outFlags = leftOut | veiled | select(0u, FLAG_HAS_MOTION, hasMotion) | FLAG_TRACED | FLAG_HISTORY_VALID | select(0u, FLAG_WIDE, pic_ray_px > 1.0) | stops;
+  let outFlags = leftOut | veiled | (FLAG_HAS_MOTION * u32(hasMotion)) | FLAG_TRACED | FLAG_HISTORY_VALID | (FLAG_WIDE * u32(pic_ray_px > 1.0)) | (((((absent & 3u) << 2u) | keeps) << LIVES_BIT) * u32(keeps != 0u)) | stops;
   radiance_buf[pixelIdx] = SparsePixel(
     rad, depthM, trans, pic_pack_ray(samples, rounds, own), pack2x16float(motionPx), points, firstEmitter, outFlags,
   );

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { blockOf, changedIn, sampleOf } from '../../../../../../src/engine/render/picture/shown/record';
-import { shownCode } from '../../../../../../src/engine/render/picture/shader-code';
+import { blockOf, changedIn, sampleOf } from '../../../../../../src/engine/render/picture/shown/record.dev';
+import { shownWgsl } from '../../../../../../src/engine/render/picture/shown/watch.gpu';
 import { able, drawNative } from '../../../../helpers/native';
 
 const WIDTH = 16, HEIGHT = 16, PIXELS = WIDTH * HEIGHT, FOCAL = 16, FAR = 1e38;
@@ -18,7 +18,7 @@ function drawn({ screen, depthM = () => 10, was = screen, wasM = depthM, movedM 
   each(depthM).forEach((m, n) => { light[12 * n + 3] = m; if (m >= FAR) light.fill(1, 12 * n + 4, 12 * n + 7); });
   each(was).forEach((value, n) => { last[2 * n] = grey(value); });
   each(wasM).forEach((m, n) => { lastM[2 * n + 1] = m; });
-  const out = drawNative(shownCode(), [words, Uint32Array.of(WIDTH, ...each(screen).map(grey)), Uint32Array.of(WIDTH, ...each(() => grey(before))), new Uint32Array(light.buffer), last, new Uint32Array(2 * PIXELS), new Uint32Array(8), new Uint32Array(2 * 3 * 4)], [WIDTH, HEIGHT], 1, output);
+  const out = drawNative(shownWgsl(), [words, Uint32Array.of(WIDTH, ...each(screen).map(grey)), Uint32Array.of(WIDTH, ...each(() => grey(before))), new Uint32Array(light.buffer), last, new Uint32Array(2 * PIXELS), new Uint32Array(8), new Uint32Array(2 * 3 * 4)], [WIDTH, HEIGHT], 1, output);
   return new Uint32Array(out.buffer);
 }
 const change = (scene: Scene) => changedIn({ changes: drawn(scene, 6), widthPx: WIDTH }, 1);

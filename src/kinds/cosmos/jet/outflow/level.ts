@@ -9,6 +9,7 @@ import type { Cell, WorldLevel } from '../../../../engine/render/level/world';
 import type { Outflow, Sphere } from '../../../../engine/simulate/worlds/scene';
 import { steadyBlocks } from '../../../../engine/render/picture/steady-blocks';
 import type { VolumeBlock } from '../../../../engine/render/picture/volume-store';
+import type { Moment } from '../../../../universe/time/clock';
 import type { FlowBricks } from './bricks';
 import type { FlowSpace } from './part';
 import { flowRows } from './rows';
@@ -18,7 +19,7 @@ export const OUTFLOW_LEVEL = 'jets/outflow';
 // source: OURS, shorter than this a flow is less than the light of a point
 const LEAST_PX = 2;
 
-interface OutflowCell extends Cell { readonly flow: Outflow; readonly star: Sphere; readonly system: Frame; readonly distanceM: number }
+interface OutflowCell extends Cell { readonly flow: Outflow; readonly star: Sphere; readonly system: Frame; readonly distanceM: number; readonly moment: Moment }
 
 export class Outflows {
   private bricks?: FlowBricks & { readonly block: VolumeBlock };
@@ -52,23 +53,23 @@ export class Outflows {
       *here(parent, eye) {
         const made = 'materialize' in parent ? parent.materialize() : undefined;
         if (!made) return;
-        const { frame, spheres } = made.scene;
+        const { frame, spheres, time: moment } = made.scene;
         for (const star of spheres) {
           const flow = star.outflow;
           if (!flow) continue;
           const unitM = frame.unitPc * parsecM, at = convert(eye.at, frame).offset, distanceM = unitM * Math.hypot(...star.position.map((x, i) => x / unitM - at[i]!));
-          if (flow.lengthUnit * flow.unitM * eye.focalPx >= LEAST_PX * distanceM) yield { address: [parent.address, star.id, 'outflow'].join('/'), flow, star, system: frame, distanceM };
+          if (flow.lengthUnit * flow.unitM * eye.focalPx >= LEAST_PX * distanceM) yield { address: [parent.address, star.id, 'outflow'].join('/'), flow, star, system: frame, distanceM, moment };
         }
       },
       size: ({ flow, distanceM }) => ({ distanceM, radiusM: flow.lengthUnit * flow.unitM / 2, errorM: 0 }),
       children: () => [],
-      flat: ({ address, flow, star, system }, _eye, out) => {
+      flat: ({ address, flow, star, system, moment }, _eye, out) => {
         this.wanted = true;
         const { bricks } = this;
         if (!bricks) { this.fetch(); return; }
         const space = out.spaces[out.space(system)]! as FlowSpace, frameM = system.unitPc * parsecM, centre = star.position.map(x => x / frameM) as Vector3;
         out.volumes.hold(bricks.block);
-        const { data, points, light } = flowRows(flow, bricks, bricks.block, centre, flow.unitM, bands);
+        const { data, points, light } = flowRows(flow, bricks, bricks.block, centre, flow.unitM, bands, moment);
         (space.outflows ??= []).push({ address, centre, halfUnits: flow.lengthUnit * flow.unitM / 2 / frameM * Math.hypot(1, 1 / 3), rows: { ...this.steady(address + '/rows', data), points, light } });
       },
     };

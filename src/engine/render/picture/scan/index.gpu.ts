@@ -1,7 +1,12 @@
 import { attemptAsync, failed, type Result } from '../../../../core/result';
 import { computePipeline } from '../../gpu/pipelines.gpu';
 import { MAX_PIXELS_PER_DISPATCH, WORKGROUP_2D } from '../work-bounds';
-import code from './scan.wgsl?raw';
+import law from './scan.wgsl?raw';
+
+// source: OURS, a solid that lets so much of the light behind it through is not to be seen
+export const CLEAR = 0.98;
+export const scanCode = `const CLEAR = ${CLEAR};
+${law}`;
 
 export const SCANNED = ['light that is no number', 'solids that are no number', 'solids', 'solids known to depth but not to be seen', 'solids that send no light', 'things'] as const;
 export type Scanned = Readonly<Record<typeof SCANNED[number], { readonly pixels: number; readonly at?: readonly [number, number] }>>;
@@ -16,7 +21,7 @@ export function scannedOf(words: ArrayLike<number>, width: number): Scanned {
 
 export async function scanLight(device: GPUDevice, hits: GPUBuffer, light: GPUBuffer, width: number, height: number, laid: boolean): Promise<Result<Scanned, ScanFault>> {
   const label = 'Scan of the light', kept: GPUBuffer[] = [];
-  const pipe = await computePipeline(device, label, { label, layout: 'auto', compute: { module: device.createShaderModule({ label, code }), entryPoint: 'scanLight' } });
+  const pipe = await computePipeline(device, label, { label, layout: 'auto', compute: { module: device.createShaderModule({ label, code: scanCode }), entryPoint: 'scanPixels' } });
   if (!pipe.ok) return failed({ kind: 'scan', message: pipe.error.message });
   const make = (size: number, usage: GPUBufferUsageFlags) => { const buffer = device.createBuffer({ label, size, usage }); kept.push(buffer); return buffer; };
   const read = await attemptAsync(async () => {

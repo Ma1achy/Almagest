@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import numbers from '../../../../../../src/core/math/numbers.wgsl?raw';
 import shader from '../../../../../../src/engine/render/camera/senses/night/pass.wgsl?raw';
 import { EYES, NIGHT_BYTES, electrons, nightObs, nightRow, pictureAt, shrinkOf } from '../../../../../../src/engine/render/camera/senses/night/palette';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
@@ -89,7 +90,7 @@ describe('night vision', () => {
       const tie = first.reduce((a, x, i) => a + (x[k]! - .5) * (next[i]![k]! - .5), 0) / N * 12;
       expect(Math.abs(tie)).toBeLessThan(.08);
     }
-    const made = new WgslParser().parse(`${line('bell')}\n${fn('counted')}\n@group(0) @binding(0) var<storage, read> u: array<f32>; @group(0) @binding(1) var<storage, read_write> out: array<f32>;
+    const made = new WgslParser().parse(`${numbers}\n${line('bell')}\n${fn('counted')}\n@group(0) @binding(0) var<storage, read> u: array<f32>; @group(0) @binding(1) var<storage, read_write> out: array<f32>;
       @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) g: vec3<u32>) { let i = g.x; out[i] = counted(u[0], vec2f(u[1u + 2u * i], u[2u + 2u * i])); }`);
     for (const mean of [0, .2, 3, 80]) { const out = new Float32Array(N);
     new WgslExec(made).dispatchWorkgroups('main', [N, 1, 1], { 0: { 0: new Float32Array([mean, ...first.flat()]), 1: out } });

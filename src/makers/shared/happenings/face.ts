@@ -23,7 +23,7 @@ import { landLaws } from './laws/land';
 import { placeHours } from './laws/place-hours';
 import { skySightLaws } from './laws/sky-sights';
 import type { Weather } from '../../land/weather/gives';
-import { fireRiskOf } from '../../../core/physics/matter/fire-weather';
+import { fireRiskOf } from '../../../core/physics/matter/weather/fire-weather';
 import type { BodyEnvironment } from '../../cosmos/magnetism/face';
 import { lives } from './lives';
 import { novae } from './novae';

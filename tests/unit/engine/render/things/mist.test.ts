@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { able, drawNative } from '../../../helpers/native';
 import { validateWgsl } from '../../../helpers/native/validate';
+import { dayRows, lampAt } from '../matter/surface/day-rows';
 import { mistCode } from '../../../../../src/engine/render/things/mist/pass.gpu';
 import { MIST_FLOATS, mistRows, standing } from '../../../../../src/engine/render/things/mist/rows';
 import { crownsOver, mistOfPlace, standingMist, MIST_M } from '../../../../../src/kinds/land/standing-mist/world';
@@ -22,8 +23,8 @@ it('takes the mist of a rainforest from its place, about the eye it was seen fro
 it('is a sound shader', () => { validateWgsl('mist', mistCode); });
 
 function seen(loss: number, struckM: number, shadeFromM = Infinity, under?: { open: number; highM: number }) {
-  const cut = mistCode.replace(/@group\(0\) @binding\((8|10|11)\)[^;]+;/g, '').replace(/fn shadeShare\([\s\S]*?\n}/, `fn shadeShare(frame: u32, atM: vec3f, n: vec3f) -> f32 { return select(1.0, 0.0, length(atM) > ${Number.isFinite(shadeFromM) ? shadeFromM.toFixed(1) : '1e9'}); }`)
-    .replace(/fn onLight[^\n]*\n/, '').replace(/fn shadeClip\([\s\S]*?\n}/, '').replace(/shadeView\.z/g, 'vec3f(0.0, 0.0, 1.0)').replace(/shadeView\.leaf/g, 'vec3f(0.12, 0.2, 0.04)')
+  const cut = mistCode.replace(/@group\(0\) @binding\((8|10|11)\)[^;]+;/g, '').replace(/fn shadeShare\([\s\S]*?\n}/, `fn shadeShare(frame: u32, atM: vec3f, n: vec3f, light: u32) -> f32 { return select(1.0, 0.0, length(atM) > ${Number.isFinite(shadeFromM) ? shadeFromM.toFixed(1) : '1e9'}); }`)
+    .replace(/fn onLight[^\n]*\n/, '').replace(/fn shadeClip\([^\n]*\n/, '').replace(/struct ShadeSquare[\s\S]*?struct ShadeView[^\n]*\n/, '').replace(/shadeView\.lights\[0\]\.at\.xyz/g, 'vec3f(0.0, 0.0, 1.0)').replace(/shadeView\.leaf/g, 'vec3f(0.12, 0.2, 0.04)')
     .replace('var<uniform> mistView: MistView', 'var<storage, read> mistViews: array<MistView>').replace(/\bmistView\./g, 'mistViews[0].')
     .replace(/@binding\(9\)/, '@binding(3)')
     .replace(/@compute[\s\S]*$/, '@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { hits[id.x] = throughMist(hits[id.x], vec3f(1.0, 0.0, 0.0), 0.5); }');
@@ -31,9 +32,7 @@ function seen(loss: number, struckM: number, shadeFromM = Infinity, under?: { op
   if (struckM) { hits[0] = struckM; hits.set([1, 2, 3], 12); }
   view.set([1, 1, 1], 0); view.set([0, 0, EARTH_M], 16); words[19] = 1;
   const rows = mistRows([{ at: [0, 0, 0], mist: { axes, size: 1, bodies: [{ is: 'even', at: [0, 0, 0], half: [160, 160, 160], loss, g: 0.72, ...under && { under } }] } }], [0, 0, 0], 1);
-  const sun = new Float32Array(20 + 8), sunWords = new Uint32Array(sun.buffer);
-  sun.set([EARTH_M, 8000, 0, 1]); sunWords.set([5, 0, 1, 0], 4);
-  sun.set([0, 0, SUN_M, 6.96e8, 100, 100, 100], 20); sunWords[27] = 0xffffffff;
+  const sun = dayRows({ radiusM: EARTH_M, scaleM: 8000, lamps: [lampAt([0, 0, SUN_M], 6.96e8, 100)] });
   return drawNative(cut, [hits, view, rows, sun], [1, 1], 1, 0);
 }
 

@@ -244,7 +244,7 @@ fn galGrain(slot: u32) -> vec3f {
   let level = log2(at * gal_rays[slot].pixel);
   let low = floor(level);
   let f = level - low;
-  let p = o + d * at;
+  let p = galOwnSide(gal_rays[slot].base, o + d * at);
   let draw = ((1.0 - f) * galGrainCell(p, low) + f * galGrainCell(p, low + 1.0)) / sqrt((1.0 - f) * (1.0 - f) + f * f);
   let variance = min(log_one_plus3(spread / max(mean * mean, vec3f(1e-30))), vec3f(1.0));
   return mean * (exp(sqrt(variance) * draw - 0.5 * variance) - vec3f(1.0));

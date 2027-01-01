@@ -44,6 +44,7 @@ export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: b
   if (gasParams && !lutReady) fp.drive = eddyDrive(gasParams, fp.topPeriod);
   if (!lutReady) fp.strength = 0;
   fp.flat = isAccepted(ctx.params);
+  fp.hand = ctx.hand;
   if (hasLanes(ctx)) {
     fp.lanes = true;
     // source: 129a8dc23, the largest eddies live 49 Myr, 3.7 turnovers of the layer at the Sun, and are half that old on average

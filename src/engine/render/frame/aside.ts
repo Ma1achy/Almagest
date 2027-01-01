@@ -3,20 +3,16 @@ import type { Inquiry } from './choice';
 
 export type AsideAsk = Extract<Inquiry, { of: 'late' | 'survey' | 'held' }>;
 export interface AsideRequest { readonly aside: number; readonly ask: AsideAsk }
-export interface AsideFault { readonly kind: 'no answer' | 'not sent' | 'closed'; readonly say: string }
-
-// source: ESTIMATE, a choice of the meadow took 300 ms on the crowded test Mac, and an answer waits for the one that runs
-const HEARD_MS = 5000;
+export interface AsideFault { readonly kind: 'not sent' | 'closed'; readonly say: string }
 
 export class AsideQuestions {
   private readonly waiting = new Map<number, (told: Result<unknown, AsideFault>) => void>();
   private next = 0;
 
-  ask(ask: AsideAsk, send: (request: AsideRequest) => Result<unknown, { kind: string }>, withinMs = HEARD_MS): Promise<Result<unknown, AsideFault>> {
+  ask(ask: AsideAsk, send: (request: AsideRequest) => Result<unknown, { kind: string }>): Promise<Result<unknown, AsideFault>> {
     const aside = ++this.next;
     return new Promise(tell => {
-      const timer = setTimeout(() => { this.end(aside, failed({ kind: 'no answer', say: `The frame worker gave no answer in ${withinMs / 1000} s, so what it alone knows is missing` })); }, withinMs);
-      this.waiting.set(aside, told => { clearTimeout(timer); tell(told); });
+      this.waiting.set(aside, tell);
       const sent = send({ aside, ask });
       if (!sent.ok) this.end(aside, failed({ kind: 'not sent', say: 'The question could not be sent to the frame worker' }));
     });

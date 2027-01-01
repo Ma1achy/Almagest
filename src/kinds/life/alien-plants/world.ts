@@ -27,7 +27,7 @@ export function wildOn(ground: Ground | undefined): Land | null {
 }
 
 export const alienWild = laidKind('alien-wild', wildMaker, {
-  under: ['body'], imagined: true, sceneMs: 150, fields: { reads: ['land.height', 'water.depth'] },
+  under: ['body'], imagined: true, sceneMs: 150, fields: { reads: ['land.relief', 'water.depth'] },
   wanted: s => s.spheres.some(x => wildOn(x.land)) ? {} : null,
   layers: BANDS.map(({ cellM, reachM }) => ({ cellM, reachM })),
   *items(ctx, cell) {

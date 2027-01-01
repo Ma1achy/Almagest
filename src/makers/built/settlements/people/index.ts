@@ -1,3 +1,4 @@
+import { type Figured } from '../../../land/planet-sites/land/ground/datum-radius';
 import type { ToolUseOrigin } from '../../../life/biospheres/gives';
 import { childOf, draw } from '../../../../core/random/chain';
 import { carriedBy } from '../../../../universe/common';
@@ -29,6 +30,7 @@ export interface WorldCauses {
   readonly bodyAddress: string;
   readonly worldSeed: number;
   readonly radiusM: Metres;
+  readonly land?: Figured['land'];
   readonly gravityMs2: number;
   readonly temperatureK: Kelvin;
   readonly foundingTemperatureK?: Kelvin;

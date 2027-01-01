@@ -2,7 +2,7 @@ import { attempt, attemptAsync, succeeded, type Result } from '../../../core/res
 import { profileMs } from '../../../core/tape/profile';
 import { existingWork } from '../../../engine/run/jobs/index';
 import { ShownWatch } from '../../../engine/render/picture/shown/watch.gpu';
-import { BLOCK_WORDS, blocksOf, sampleOf } from '../../../engine/render/picture/shown/record';
+import { BLOCK_WORDS, blocksOf, sampleOf } from '../../../engine/render/picture/shown/record.dev';
 import { unusable, type Answer } from '../../../session/agent-tools/answer';
 import type { Waiting } from '../../../session/inquiry';
 import { lateKinds } from '../../../session/inquiry/survey/kinds';
@@ -12,7 +12,7 @@ import { settled, turnOf } from '../../../ui/agent/settled';
 import { eyeOf, visitEye } from '../../flight/eye';
 import { round } from '../frame/stats.dev';
 import type { MeasureAsk } from '../visit.dev';
-import { differing, jumpsOf, thrownOf, wholeAt, WHOLE_SHARE } from './judge';
+import { differing, jumpsOf, thrownOf, wholeAt, WHOLE_SHARE } from './judge.dev';
 
 const WITHIN_S = 120, LAST_TURNS = 120, LINES = 12;
 interface Reference { readonly place: string; readonly widthPx: number; readonly heightPx: number; readonly build?: string; readonly costMs: number; readonly words: string }

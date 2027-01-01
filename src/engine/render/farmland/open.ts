@@ -3,6 +3,7 @@ import { atPlace } from '../../run/fields/addressed';
 import { answerWords } from '../../simulate/settlements/face-fault';
 import type { OpenWorld, WorldHost } from '../level/open-world';
 import { atBody, bodyFaceFault } from '../settlements/at-body';
+import { LevelPassing, passing } from '../level/passing';
 import { farmLevels } from './levels';
 import { farmSurveys } from './survey';
 
@@ -10,6 +11,7 @@ export async function openFarmView(host: WorldHost): Promise<OpenWorld> {
   const face = await host.take('farmland');
   if (!face.ok) return bodyFaceFault(face.error);
   const faults = new Set<string>();
+  const passes = new LevelPassing();
   let showing = false;
   const mounted = atBody(host, face.value, async ({ address, moment, regions, abandonedYears }) => {
     const ground = await atPlace(host.take, 'ground', { address, moment });
@@ -26,6 +28,6 @@ export async function openFarmView(host: WorldHost): Promise<OpenWorld> {
       faults.clear();
       mounted.begin?.(request);
     },
-    levels: ask => showing ? mounted.levels(ask) : {},
+    levels: ask => showing ? passing(mounted.levels(ask), passes) : {},
   };
 }

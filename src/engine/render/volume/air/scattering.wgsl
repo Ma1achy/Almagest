@@ -289,7 +289,7 @@ fn airBentDepth(k: u32) -> f32 {
 }
 
 fn airBentRow(t: f32) -> f32 {
-  return log2(1.0 + max(t, 0.0) / 0.3) / 8.0 * f32(AIR_NB - 1u);
+  return log_one_plus(max(t, 0.0) / 0.3) / (8.0 * 0.6931471806) * f32(AIR_NB - 1u);
 }
 
 fn airPhaseSeen(base: u32, idx: u32, c: f32, t: f32, less: bool) -> vec4f {

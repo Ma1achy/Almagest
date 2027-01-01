@@ -9,11 +9,11 @@ const OVER_M = 0.15;
 
 // source: OURS, the sheet of the water goes on over the sand as high as its waves can run, close over the ground, so that a ray asks there too whether a wash has come
 export function washed(tile: WaterTile, { radiusM, levelM, heightM }: ShoreMap, sea: WaterCorner): WaterTile {
-  const reachM = REACH * heightM, floorM = radiusM + levelM;
-  const clearances = tile.corners.map(({ clearanceM }, i) => clearanceM > 0 ? clearanceM : floorM - len(tile.groundM[i]!));
+  const reachM = REACH * heightM, floorsM = tile.corners.map(({ reading }) => radiusM + (reading.figureRiseM ?? 0) + levelM);
+  const clearances = tile.corners.map(({ clearanceM }, i) => clearanceM > 0 ? clearanceM : floorsM[i]! - len(tile.groundM[i]!));
   if (!clearances.some(c => c <= OVER_M) || !clearances.some(c => c > -reachM)) return tile;
   const raisedM = clearances.map(c => Math.max(0, OVER_M - c));
   return { groundM: tile.groundM, raisedM,
-    pointsM: tile.pointsM.map((point, i) => clearances[i]! > OVER_M ? point : scale(unit(tile.groundM[i]!), (clearances[i]! > 0 ? len(point) : floorM) + raisedM[i]!)),
+    pointsM: tile.pointsM.map((point, i) => clearances[i]! > OVER_M ? point : scale(unit(tile.groundM[i]!), (clearances[i]! > 0 ? len(point) : floorsM[i]!) + raisedM[i]!)),
     corners: tile.corners.map((corner, i) => corner.clearanceM > 0 && corner.light ? corner : { ...sea, clearanceM: clearances[i]! + reachM > 0 ? 0 : -1 }) };
 }

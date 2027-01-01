@@ -173,7 +173,7 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
       telescopePicturePart(builtInInstrumentRecords().hubble),
     ]);
     expect(opened.ok).toBe(true);
-    expect(hosts.readings.map(r => r.name)).toEqual(['lens', 'telescope', 'film']);
+    expect(hosts.readings.map(r => r.name)).toEqual(['ball', 'lens', 'telescope', 'film']);
 
     const frame: FlatFrame = {
       camera: defaultCamera(64, 48),
@@ -255,7 +255,6 @@ describe('frame camera hosts (lens, telescope, film) and portable WGSL GpuCamera
     const pictureHosts = new PictureHosts({
       pictures: async () => [lensPicturePart(), telescopePicturePart(), filmPicturePart('portra')],
       cameraChain: chain,
-      font: {},
       worker: () => new Worker('test'),
       learn: vi.fn(),
     });

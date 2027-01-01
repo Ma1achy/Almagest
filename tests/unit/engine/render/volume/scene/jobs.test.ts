@@ -3,7 +3,7 @@ import { planetPlan } from '../../../../../../src/kinds/land/planet/requests';
 import type { Slice } from '../../../../../../src/engine/run/jobs/queue';
 import * as clouds from '../../../../../../src/makers/cosmos/galaxy/physics/gas/clouds';
 import { failed, succeeded } from '../../../../../../src/core/result';
-import { galaxyMatter } from '../../../../../../src/engine/render/volume/galaxies/matter';
+import { galaxyMatter, starSideOf } from '../../../../../../src/engine/render/volume/galaxies/matter';
 import { interstellarJobs, matterKey, regionsKey, type GalaxyMatterAsk } from '../../../../../../src/engine/render/volume/scene/jobs';
 import { Jobs } from '../../../../../../src/engine/run/jobs/queue';
 import { catalogueGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/catalogue';
@@ -23,6 +23,18 @@ it('makes the same matter from the same question, whatever was asked between', a
   const first = await made(ask.address);
   await made('10/24/-26/-27/0');
   expect(await made(ask.address)).toEqual(first);
+});
+
+it('makes the same bytes of a galaxy from bands of its older stars as in one piece', async () => {
+  const { matter, 'older-stars': older } = interstellarJobs.jobs, rows = starSideOf(ask.side) / 4;
+  const whole = valueOf((await matter.run({ ...ask })).result);
+  const bands = await Promise.all([0, 1, 2, 3].map(async i => valueOf((await older.run({ ...ask, from: i * rows, to: (i + 1) * rows })).result)));
+  expect(new Set(bands.map(band => band[0]!.length))).toEqual(new Set([2 * rows * 4 * rows]));
+  const joined = valueOf((await matter.run({ ...ask, older: bands })).result);
+  expect(joined).toEqual(whole);
+  const other = bands.map(band => band.map(part => part.map(light => 2 * light)));
+  expect(valueOf((await matter.run({ ...ask, older: other })).result)[0]!.rows).not.toEqual(whole[0]!.rows);
+  expect(matterKey({ ...ask, older: bands })).toBe(matterKey(ask));
 });
 
 it('keeps matter on the shelf, and no refusal', async () => {

@@ -9,6 +9,6 @@ export function settlementReaders(seed: number, peoples: number) {
   const store = new UniverseChanges({ seed, recipe: how });
   return facesFor([savingFor(store, plugs).plug, ...plugs], { seed, how })({
     id: 'reader', name: 'Settlement survey', ticket: 'settlements',
-    reads: ['star-tree', 'native-peoples', 'life', 'ages', 'peoples', 'minerals', 'networks', 'buildings', 'town-works', 'farmland', 'waters', 'ground', 'climate'],
+    reads: ['star-tree', 'native-peoples', 'life', 'ages', 'peoples', 'minerals', 'networks', 'buildings', 'town-works', 'farmland', 'waters', 'ground', 'climate', 'world-land'],
   });
 }
