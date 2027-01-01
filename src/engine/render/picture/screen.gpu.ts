@@ -20,6 +20,7 @@ import { compiled, computePipeline, renderPipeline } from '../gpu/pipelines.gpu'
 import { bandsKey, type Channels } from './bands';
 import type { FlatScene } from '../debug-picture/scene';
 import type { LuminousSpace } from '../volume/scene/radiance';
+import { missedLight } from './missed-light';
 import { DEFAULT_METER, NEUTRAL_FILM, type Exposure, type NeutralFilmRecord } from './camera';
 import { Collector } from './collect';
 import { galaxyPart } from '../volume/galaxies/part';
@@ -57,7 +58,7 @@ import { WallTime, type Mark } from './wall-time.gpu';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { ShownWatch } from './shown/watch.gpu';
 import { EyeJumps, reprojectTransform, snapshotCamera, type CameraSnap } from './reproject';
-import { binCode, composeCode, exposeCode, exposeUniformWords, bodySpaces, partsHeld, partsKey, reprojectCode, resolveCode, newHitsCode, screenCode, screenColourMatrix } from './shader-code';
+import { binCode, composeCode, exposeCode, exposeUniformWords, bodySpaces, partsHeld, partsKey, reprojectCode, resolveCode, newHitsCode, screenCode, screenColourMatrix, oneCodeWm2Sr } from './shader-code';
 import {
   computeBinLayout,
   exactTilesPerSlice,
@@ -376,7 +377,7 @@ interface PendingExact {
 
 type RayChunk = Pick<ComposeChunk, 'firstTile' | 'tileBatch'> & { readonly stride: number; readonly phase: number; readonly rays: LiveRays };
 export interface LightWatch { encode(encoder: GPUCommandEncoder, light: { readonly rays: GPUBuffer; readonly history: GPUBuffer; readonly finished: GPUBuffer; readonly hits?: GPUBuffer; readonly widthPx: number; readonly heightPx: number }): void }
-type Told = Pick<SentTiles, 'view' | 'first' | 'rays' | 'count' | 'perTile' | 'fineness' | 'passes' | 'full'>;
+type Told = Pick<SentTiles, 'view' | 'tables' | 'first' | 'rays' | 'count' | 'perTile' | 'fineness' | 'passes' | 'full'>;
 
 interface ScheduledFrame {
   readonly geom: FrameGeometry;
@@ -637,6 +638,7 @@ export class LightScreen {
     lightSolidRays: 0,
     lightSolidSteps: 0,
     lightStepsBehind: 0,
+    lightBoundedRays: 0, lightLeftAtMostWm2: 0,
     lightShownMixed: 0,
     lightLongestMs: 0,
     lightEveryPixelMs: 0,
@@ -1384,6 +1386,7 @@ export class LightScreen {
     }
     const cost = [this.costly, hosts.surfacesThere, geom.tileCount, drawnKey, spaceRuns, this.eyeJumps.see(currSnap, frame.frames)].join('/'), sweepsFor = (tiles: number) => raySweeps(Math.ceil(tiles), geom.tilePx, roundStride, perTile => this.batch.room(perTile, estimate));
     const worlds = bodySpaces(hosts.volumeShaderParts().filter(({ space }) => space === 'body'), matter.customBlocks) > 0;
+    if (isNewScene && (this.renewed.recent().at(-1)?.atMs ?? -Infinity) >= startMs) this.batch.changes();
     this.batch.comes({ fineness: 0, tiles: geom.tileCount, stands: sameView });
     if (this.cost !== cost) { this.cost = cost; this.costView++; }
     if (found === 'goes on' && goesOn || stays && !sameEye) {
@@ -1810,9 +1813,10 @@ export class LightScreen {
         };
         const passes = spaceRuns + 1, clockRound = this.renewed.clockRuns(profileMs()) ? 1 + this.rounds % 0xffff : 0;
         const scratch = this.scratchFor(chunks.length * passes);
+        const oneCode = exact ? 0 : oneCodeWm2Sr(this.stats.referenceWm2Sr, gain, channels);
         for (const [i, { firstTile: from, tileBatch: batch, stride: step = stride, phase: at = phase, rays }] of chunks.entries()) {
           for (let run = 0; run < passes; run++) {
-            const words = composeUniformWords(frame, from, batch, step, at, rays, round, rayReading(mode), { run, runs: spaceRuns }, spread, area, this.uniformWords, clockRound);
+            const words = composeUniformWords(frame, from, batch, step, at, rays, round, rayReading(mode), { run, runs: spaceRuns }, spread, area, this.uniformWords, clockRound, oneCode);
             scratch.set(words, (i * passes + run) * strideWords);
           }
         }
@@ -2015,6 +2019,7 @@ export class LightScreen {
       this.stats.referenceWm2Sr = floats[3]!;
       const at = 4 + BIN_TOTAL_WORDS, place = words[at + 1]! - 1, bad = words[at]!;
       const lost: LightLost = { ...lightLost(words.subarray(4), layout), ...bad && { unsound: this.unsoundAt(bad, place % wide, Math.floor(place / wide), Math.ceil(wide / VT_INTERIOR)) } };
+      Object.assign(this.stats, missedLight(words.subarray(at)));
       this.stats.lightEntries = words[4]! - 4 * layout.tileCount;
       this.stats.lightEntriesLost = lost.entries;
       this.stats.lightPointsLost = lost.points;

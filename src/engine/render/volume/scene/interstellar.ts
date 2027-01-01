@@ -103,7 +103,7 @@ export function interstellar(host: WorldHost, jobsOverride?: MatterQueue): OpenW
       const req: GalaxyRegionsAsk = {
         seed: host.seed, how: host.how, address, ticks: written(moment), revision: revisions.get(address) ?? 0,
       };
-      const made = await queue.request<GalaxyRegionsResult>(interstellarJobs, 'regions', req, 'screen');
+      const made = await queue.request<GalaxyRegionsResult>(interstellarJobs, 'regions', req, 'finer');
       entry.regions = made.result;
     } else entry.answer = await face.value.of({ address, moment });
   }

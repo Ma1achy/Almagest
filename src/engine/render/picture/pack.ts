@@ -993,6 +993,7 @@ export function composeUniformWords(
   area?: TileArea,
   into = new ArrayBuffer(COMPOSE_UNIFORM_BYTES),
   clockRound = 0,
+  oneCodeWm2Sr = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(into, 0, COMPOSE_UNIFORM_BYTES / 4);
   words.fill(0);
@@ -1023,6 +1024,7 @@ export function composeUniformWords(
   words[23] = packed.customCount;
   if (area) words.set([area.left | area.top << 16, area.wide | area.high << 16], 24);
   words[26] = clockRound;
+  floats[27] = oneCodeWm2Sr;
   return words;
 }
 

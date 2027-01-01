@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { weightOf } from '../../../../../src/engine/render/picture/tile-lists.gpu';
-import { BATCH_LATE_MS, finenessOf, FIRST_RAYS, liveRaysPerFrame, passesOf, raySweeps, raysPerTile, TileBatch, tileSpread, type SentTiles } from '../../../../../src/engine/render/picture/work-bounds';
+import { BATCH_LATE_MS, DEARER, finenessOf, FIRST_RAYS, liveRaysPerFrame, passesOf, raySweeps, raysPerTile, TileBatch, tileSpread, type SentTiles } from '../../../../../src/engine/render/picture/work-bounds';
 
 const TILE_PX = 16, GUARD_MS = 100, ESTIMATE = liveRaysPerFrame(0, 4, 2);
 interface Size { readonly across: number; readonly down: number }
@@ -257,4 +257,32 @@ it('visits every tile once, and any eighth of a sweep lies in all sixteen parts 
       expect(parts.size, `${across} x ${down} from ${from}`).toBe(16);
     }
   }
+});
+
+describe('when other tables of the same bodies make every ray dearer', () => {
+  // source: core/math/integration/ray-work.wgsl, the most steps of a ray; MEASURED beside the giant (31 December 2026), such a ray took 110 / 64 ms
+  const MOST_STEPS = 1024, STEP_MS = 110 / 64 / MOST_STEPS, GUARD_STEPS = GUARD_MS / STEP_MS;
+  const sent = (worlds: boolean, stands: boolean, tells = true, dearer = DEARER) => {
+    const batch = new TileBatch(true), tiles = 2280, perTile = 16, steps: number[] = [], waiting: { sent: SentTiles; ms: number }[] = [];
+    batch.open('the same bodies', true, worlds);
+    batch.comes({ fineness: 3, tiles, stands });
+    for (let n = 0, first = 0; n < 1200; n++) {
+      if (n === 600 && tells) batch.changes();
+      const one = batch.next(first, tiles - first, perTile, ESTIMATE), took = one.count * perTile * (n < 600 ? MOST_STEPS / dearer : MOST_STEPS);
+      first = (first + one.count) % tiles;
+      steps.push(took);
+      waiting.push({ sent: one, ms: took * STEP_MS });
+      if (waiting.length > 3) { const done = waiting.shift()!; batch.told(done.sent, done.sent.passes.map(({ count }) => done.ms * count / done.sent.count)); }
+    }
+    return { share: Math.max(...steps.slice(600)) / GUARD_STEPS, before: steps[599]! / GUARD_STEPS, after: steps.at(-1)! / GUARD_STEPS };
+  };
+  it.each([['a galaxy', false, true], ['a galaxy and an eye that moves', false, false], ['a world', true, true], ['a world and an eye that moves', true, false]])('no batch before %s holds more steps than three fifths of what the guard allows, and the pace comes back', (_, worlds, stands) => {
+    for (const dearer of [2, 5, 10, DEARER]) {
+      const { share, before, after } = sent(worlds, stands, true, dearer);
+      expect(before, `${dearer} times`).toBeGreaterThan(.05);
+      expect(share, `${dearer} times`).toBeLessThanOrEqual(.6);
+      expect(after, `${dearer} times`).toBeGreaterThan(.1);
+    }
+  });
+  it('breaks where nobody tells of the change', () => { expect(sent(false, true, false).share).toBeGreaterThan(1); });
 });

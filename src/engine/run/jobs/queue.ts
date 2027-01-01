@@ -1,6 +1,6 @@
 import { lawsOf } from '../../../core/runtime/build';
 import { profileMs } from '../../../core/tape/profile';
-import { canStart, chance, compare, lack, leads, needed, order, rank, roomForUnseen, unseen, SHORT_MS, urgency, type Reason } from './priority';
+import { canWait, givesWay, canStart, chance, compare, isAhead, isFirstForm, lack, leads, needed, order, rank, roomForUnseen, roomToWait, unseen, SHORT_MS, urgency, type Reason } from './priority';
 export { PERHAPS_PX, SHORT_MS, type Reason } from './priority';
 import { makerMs, WorkMeasures } from './measure';
 import { noteFault } from '../../../core/workers/spawn';
@@ -26,6 +26,8 @@ export interface JobPlan<R = unknown> {
   hungMs?: number;
   opens?: number;
   sliceMs?(data: R): number;
+  // source: OURS, set for the cheap true form that a kind shows before its fine ones
+  first?: true;
   keep?: string;
   into?: string;
   remember?: boolean;
@@ -42,11 +44,12 @@ export interface Job<R = unknown, M extends object = object> extends JobPlan<R> 
 export interface Plan { id: string; revision?: number; jobs?: Readonly<Record<string, JobPlan>>;
     run?(job: string, data: unknown, errorPx?: number): Promise<object> }
 export interface JobSource extends Plan { jobs?: Readonly<Record<string, Job>> }
-export interface Slice { ready(): boolean; resume(): void; drop(): void }
+// source: OURS, the queue says by lacked that the picture still lacks what rests here
+export interface Slice { ready(): boolean; resume(): void; drop(): void; lacked?(): boolean }
 export interface Crew {
   readonly size: number;
   readonly hands?: number;
-  available?(alone?: string, sector?: number): boolean;
+  available?(alone?: string, sector?: number, leads?: boolean, unbroken?: boolean): boolean;
     readonly buffers?: unknown;
     each?(source: string, job: string): Promise<object[]>;
     spare?(hands: number): void;
@@ -66,7 +69,8 @@ export interface Crew {
     hungMs?: number,
     shared?: string,
     behind?: boolean,
-    through?: (stop: () => void) => void
+    through?: (stop: () => void) => void,
+    unbroken?: boolean
   ): Promise<object>;
   stop(): void;
 }
@@ -349,7 +353,7 @@ export class Jobs {
   }
   private turnOfLead(list: readonly Wish[]): boolean {
     const first = list.find(w => !w.slice || w.slice.ready());
-    return !!first && leads(first);
+    return !!first && isAhead(first);
   }
   private mayLieBehind(w: Wish): boolean {
     return canStart(w) && !this.isLate(w) && !w.slice && w.alone === undefined && !('steps' in w.plan) && w.plan.estimateMs <= MOST_BEHIND_MS;
@@ -400,7 +404,7 @@ export class Jobs {
     const end = () => {
       this.unpend(w);
       this.rest(w);
-      if (!w.short || this.crew.available?.() !== false) this.startLong();
+      if (!w.short || this.crew.available?.(undefined, undefined, true) !== false) this.startLong();
       this.startShort();
       this.startApart();
       if (w.priority !== undefined) for (const f of this.hear) f();
@@ -414,6 +418,7 @@ export class Jobs {
         for (const f of this.hear) f();
       }
       if (needed(w) && !this.stopped) {
+        slice.lacked = () => !canWait(w);
         w.slice = slice;
         this.pend(w);
       } else slice.drop();
@@ -427,7 +432,7 @@ export class Jobs {
       w.startedMs = this.clockMs();
       return needed(w) && !this.stopped
       ? w.source.run?.(w.job, w.data, lack(w)) ?? this.crew.run(id, w.job, w.data, estimateMs, w.alone, w.sector, move?.(w.data), pause, hungMs, w.plan.shared, w.behind,
-        leads(w) && this.hands > 1 ? stop => { w.stop = stop; } : undefined) : Promise.reject(workCancelled);
+        leads(w) && this.hands > 1 ? stop => { w.stop = stop; } : undefined, !givesWay(w)) : Promise.reject(workCancelled);
     };
     const cached = this.memory?.get(w.key, !guessed);
     (cached ? Promise.resolve(cached) : run()).then(made => {
@@ -519,7 +524,7 @@ export class Jobs {
   private turn(list: Wish[]): number {
     const held = new Map<string, number>(), most = Math.max(1, Math.floor(0.75 * this.hands));
     for (const w of this.running.values()) held.set(w.source.id, (held.get(w.source.id) ?? 0) + 1);
-    const perhaps = this.perhapsLeft(), late = this.hands > 1 ? this.lateLeft() : 1;
+    const perhaps = this.perhapsLeft(), late = this.hands > 1 ? this.lateLeft() : 1, hasRoom = roomToWait(this.hands, this.running, this.pending);
     const last = this.hands > 1 && this.busy === this.hands - 1 && this.long + this.waiting > 0;
     let heads = Math.max(1, Math.floor(this.hands * LEADS_SHARE));
     for (const w of this.running.values()) if (w.stop) heads--;
@@ -528,13 +533,14 @@ export class Jobs {
     for (let i = 0; i < list.length; i++) {
       const w = list[i]!;
       if (unseen(w) && !(spare ??= roomForUnseen(this.hands, this.running, this.pending))) continue;
-      if (w.slice ? !w.slice.ready() : this.crew.available?.(w.alone) === false) continue;
+      if (w.slice ? !w.slice.ready() : this.crew.available?.(w.alone, undefined, isAhead(w), !givesWay(w)) === false) continue;
       if (last && rank(w) <= urgency.marked && !(this.short && rank(w) === urgency.perhaps)) continue;
-      if (!this.mayStart(w) || perhaps <= 0 && rank(w) === urgency.perhaps) continue;
-      if (late <= 0 && this.isLate(w) || heads <= 0 && leads(w)) continue;
+      if (!this.mayStart(w) || perhaps <= 0 && rank(w) === urgency.perhaps || !hasRoom(w)) continue;
+      // source: a cold jump to the meadow on the twin (1 January 2027), the charter of its world, .11 s of work, stood 12.7 s behind two galaxies and two airs, for they held all places of the longest ways
+      if (late <= 0 && this.isLate(w) || heads <= 0 && leads(w) && !isFirstForm(w)) continue;
       if (first < 0) first = i;
       if (order(w) < order(list[first]!) && (w.waiters.size || list[first]!.waiters.size)) break;
-      const match = w.slice || this.crew.available?.(w.alone, w.sector) !== false;
+      const match = w.slice || this.crew.available?.(w.alone, w.sector, isAhead(w), !givesWay(w)) !== false;
       if ((held.get(w.source.id) ?? 0) >= most) {
         if (local < 0 && match) local = i;
         continue;

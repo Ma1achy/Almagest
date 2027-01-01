@@ -1,5 +1,6 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { AnswerFault } from '../../../universe/address/faces';
+import { lightLeft } from './missed-light';
 import { PASS_WORK_BOUNDS } from './work-bounds';
 
 export type LightPictureFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
@@ -69,6 +70,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     longestCoverMs: n.lightCoverMs ?? 0,
     shownMixed: n.lightShownMixed ?? 0,
     groundUnshaded: { pixels: n.groundUnshaded ?? 0, last: [n.groundUnshadedX ?? 0, n.groundUnshadedY ?? 0], ofEarlierHits: (n.groundUnshadedBehind ?? 0) !== 0 },
+    lightLeft: lightLeft(n),
     galaxySteps: {
       openRays: n.lightOpenRays ?? 0, ofOpenRays: n.lightOpenSteps ?? 0, solidRays: n.lightSolidRays ?? 0, ofSolidRays: n.lightSolidSteps ?? 0, behindBodies: n.lightStepsBehind ?? 0,
     },

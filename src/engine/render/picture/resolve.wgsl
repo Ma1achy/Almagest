@@ -41,7 +41,14 @@ fn resolvePicture(@builtin(global_invocation_id) gid: vec3u) {
   if ((traced & FLAG_TRACED) != 0u) {
     let marched = sparse_rad[idx].points;
     if (resolve_cfg.tailAt != 0u && (marched & POINTS_KNOWN) == 0u) {
-      let steps = marched >> 4u;
+      let steps = (marched & 0xffffu) >> 4u;
+      let energy = marched >> 16u;
+      if (energy != 0u) {
+        let exponent = energy >> 6u;
+        let units = (energy & 63u) + 64u * u32(exponent != 0u);
+        atomicAdd(&left_out[resolve_cfg.tailAt + 7u], 1u);
+        atomicAdd(&left_out[resolve_cfg.tailAt + 8u + exponent], units);
+      }
       let solid = 2u * u32((layer & LAYER_OPAQUE) != 0u);
       atomicAdd(&left_out[resolve_cfg.tailAt + 2u + solid], 1u);
       atomicAdd(&left_out[resolve_cfg.tailAt + 3u + solid], steps);

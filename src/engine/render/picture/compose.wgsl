@@ -1,4 +1,5 @@
 // #import ./radiance.wgsl
+// #import ./visibility.wgsl
 // #import ../shaders/phase.wgsl
 // #import ../volume/galaxies/shaders/picture.wgsl
 
@@ -9,7 +10,7 @@ struct ComposeParams {
   stride: u32, phase: u32, liveMode: u32, pxInfoOffset: u32,
   ptSlotsOffset: u32, maxSubSteps: u32, round: u32, reading: u32,
   spaceRun: u32, spaceRuns: u32, customFirst: u32, customCount: u32,
-  areaAt: u32, areaSize: u32, clockRound: u32, pad1: u32,
+  areaAt: u32, areaSize: u32, clockRound: u32, oneCodeWm2Sr: f32,
 }
 
 struct PictureView {
@@ -187,14 +188,13 @@ fn pic_circle_antideriv(t: f32, r: f32) -> f32 {
 }
 
 fn pic_circle_cap(a: f32, b: f32, r: f32, c: f32) -> f32 {
-  if (b <= a) { return 0.0; }
   let r2 = r * r;
-  let h0 = select(select(sqrt(max(0.0, r2 - c * c)), 0.0, -c >= r), r, -c <= 0.0);
+  let h0 = select(sqrt(max(0.0, r2 - c * c)), r, c >= 0.0);
   let lo = max(a, -h0);
   let hi = min(b, h0);
   if (hi <= lo) { return 0.0; }
   let d1 = 1.0 - c;
-  let h1 = select(select(sqrt(max(0.0, r2 - d1 * d1)), 0.0, d1 >= r), r, d1 <= 0.0);
+  let h1 = select(sqrt(max(0.0, r2 - d1 * d1)), r, d1 <= 0.0);
   let p = clamp(-h1, lo, hi);
   let q = clamp(h1, lo, hi);
   var area = q - p;
@@ -297,6 +297,13 @@ fn pic_custom_vol_go(slot: u32, hookId: u32, primOff: u32, toM: f32, last: bool)
   // #place volume_go_cases
   return VolumePart(vec3f(0.0), vec3f(1.0), 0u);
 }
+
+// #only deep
+fn pic_custom_peak(slot: u32, hookId: u32, primOff: u32) -> vec3f {
+  // #place volume_peak_cases
+  return vec3f(-1.0);
+}
+// #only end
 
 fn pic_here(hookId: u32) -> bool {
   // #place volume_here
@@ -420,7 +427,6 @@ fn pic_emitter(emitterId: u32) {
 
 const NO_EMITTER: u32 = 0xffffffffu;
 fn pic_known(emitterId: u32) -> bool {
-  if (emitterId == 0u) { return false; }
   for (var i = 0u; i < pic_emitter_count; i++) { if (pic_emitters[i] == emitterId) { return true; } }
   return false;
 }
@@ -453,7 +459,7 @@ fn pic_laid_samples(spaceCell: u32) -> u32 {
   var all = 0u;
   for (var i = 0u; i < compose_cfg.spaceRun; i++) {
     let laid = space_pixels[spaceCell + i];
-    all += select(0u, laid.samples & SAMPLES_MASK, laid.endM > laid.beginM);
+    all += (laid.samples & SAMPLES_MASK) * u32(laid.endM > laid.beginM);
   }
   return all;
 }
@@ -526,7 +532,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   if (live == LIVE_COVER) {
     pic_ray_px = max(1.0, 0.5 * f32(stride));
     if (px >= compose_cfg.width || py >= compose_cfg.height) { return; }
-    let first = select(0u, LEAST_FIXED, stride > LEAST_FIXED);
+    let first = LEAST_FIXED * u32(stride > LEAST_FIXED);
     px = min(px + first, compose_cfg.width - 1u);
     py = min(py + first, compose_cfg.height - 1u);
     let had = radiance_buf[py * compose_cfg.width + px].flags;
@@ -662,7 +668,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   var ptCount: u32 = 0u;
   // source: OURS, the far web hides nothing and nothing marched lies between its parts, so its lights in a pixel are one light at their mean way
   var webWm2SrAndAt: array<vec4f, 2>;
-  var leftOut = select(0u, FLAG_LIGHTS_LEFT, listed > itemCount);
+  var leftOut = FLAG_LIGHTS_LEFT * u32(listed > itemCount);
   var lives = 0u;
   // #place volume_begin
   pic_custom_open = 0u;
@@ -750,8 +756,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       let v3 = prim_data[off + 3u];
       let v4 = prim_data[off + 4u];
       let hit = pic_sphere_hit(camRay, v0.xyz, v0.w);
-      if (!(hit.y > hit.x) || hit.x > opaqueM) { continue; }
-      if (!pic_within(hit.x, window)) { continue; }
+      if (!(hit.y > hit.x) || hit.x > opaqueM || !pic_within(hit.x, window)) { continue; }
       if (surfCount >= 16u || eventCount >= 192u) { leftOut |= FLAG_LIGHTS_LEFT; continue; }
       var refl = v2.xyz;
       if (v4.w > 0.0) {
@@ -882,12 +887,11 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       let disc = pic_disc_in_pixel(u, v, px, py, radiusPx);
       if (disc.share <= 0.0) { continue; }
       let nearM = distM - v0.w * disc.bulge;
-      if (nearM > opaqueM) { continue; }
-      if (!pic_within(nearM, window)) { continue; }
+      if (nearM > opaqueM || !pic_within(nearM, window)) { continue; }
       if (ptCount >= 64u) { leftOut |= FLAG_LIGHTS_LEFT; continue; }
       let cov = select(min(1.0, disc.covered), 0.0, (flags & 1u) != 0u);
       let eId = bitcast<u32>(v1.w);
-      pts[ptCount] = RayPoint(v1.xyz * (disc.share / solidAngleSr), cov, eId, v2.zw, select(0u, 1u, (flags & 8u) != 0u), select(0u, 1u, radiusPx < narrowPx));
+      pts[ptCount] = RayPoint(v1.xyz * (disc.share / solidAngleSr), cov, eId, v2.zw, u32((flags & 8u) != 0u), u32(radiusPx < narrowPx));
       ptDist[ptCount] = nearM;
       ptCount += 1u;
     } else if (kind == KIND_FRAME_POINT) {
@@ -932,16 +936,15 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         let disc = pic_disc_in_pixel(u, v, px, py, radiusPx);
         if (disc.share <= 0.0) { continue; }
         let nearM = distM - radM * disc.bulge;
-        if (nearM > opaqueM) { continue; }
-        if (!pic_within(nearM, window)) { continue; }
+        if (nearM > opaqueM || !pic_within(nearM, window)) { continue; }
         if (web) {
           let wm2Sr = irrad * (disc.share / solidAngleSr);
-          webWm2SrAndAt[select(0u, 1u, radiusPx < narrowPx)] += vec4f(wm2Sr, dot(wm2Sr, vec3f(nearM)));
+          webWm2SrAndAt[u32(radiusPx < narrowPx)] += vec4f(wm2Sr, dot(wm2Sr, vec3f(nearM)));
           continue;
         }
         if (ptCount >= 64u) { leftOut |= FLAG_LIGHTS_LEFT; continue; }
         let cov = select(min(1.0, disc.covered), 0.0, (flags & 1u) != 0u);
-        pts[ptCount] = RayPoint(irrad * (disc.share / solidAngleSr), cov, eId, vec2f(0.0), 0u, select(0u, 1u, radiusPx < narrowPx));
+        pts[ptCount] = RayPoint(irrad * (disc.share / solidAngleSr), cov, eId, vec2f(0.0), 0u, u32(radiusPx < narrowPx));
         ptDist[ptCount] = nearM;
         ptCount += 1u;
       }
@@ -953,6 +956,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   for (var i = 0u; i < volCount; i++) { pic_emitter(vols[i].emitterId); }
   for (var i = 0u; i < pic_custom_count; i++) { pic_emitter(pic_customs[i].emitterId); }
 
+  let firstWeb = ptCount;
   for (var narrow = 0u; narrow < 2u; narrow++) {
     let web = webWm2SrAndAt[narrow];
     if (web.w <= 0.0) { continue; }
@@ -1006,8 +1010,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   var depthOfVolume = false;
   var gridStop = false;
   var lastM = 0.0;
-  var openVolLo = 0u;
-  var openVolHi = 0u;
+  var openVol = vec2u(0u);
   pic_slot_cursor = 0u;
 // #only body
   while (pic_slot_cursor < pxPtCount && pic_slot_m(pxPtStart + pic_slot_cursor) < window.x) { pic_slot_cursor += 1u; }
@@ -1017,6 +1020,16 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   var marchedBehind = 0u;
   var pointLight = vec3f(0.0);
   var ownRad = vec3f(0.0);
+// #only deep
+  let farRad = vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB);
+  var tail = vec2f(1.0, 0.0);
+  var diffuseFrom = eventCount;
+  while (diffuseFrom > 0u) {
+    let last = diffuseFrom - 1u;
+    if (evOrderArr[last] != ORDER_CUSTOM_EXIT && !(evOrderArr[last] == ORDER_POINT && evSlotArr[last] >= firstWeb)) { break; }
+    diffuseFrom = last;
+  }
+// #only end
 
   for (var i = 0u; i <= eventCount; i++) {
     if (!any(trans > vec3f(0.0))) { break; }
@@ -1031,9 +1044,24 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       evSlot = evSlotArr[i];
       allowEq = evOrder > ORDER_POINT;
     }
-    let hasVol = openVolLo != 0u || openVolHi != 0u;
+    let hasVol = any(openVol != vec2u(0u));
     let hasCustom = pic_custom_open != 0u && distM > lastM;
     let endM = select(distM, lastM + (distM - lastM), hasCustom);
+// #only deep
+    if (i == diffuseFrom && hasCustom && !hasVol && pxPtCount == 0u && opaqueM == FAR_DEPTH_M &&
+        compose_cfg.oneCodeWm2Sr > 0.0 && all(rad > vec3f(0.0))) {
+      var peak = vec3f(0.0);
+      for (var open = pic_custom_open; open != 0u; open &= open - 1u) {
+        let slot = firstTrailingBit(open);
+        let cu = pic_customs[slot];
+        let bound = pic_custom_peak(slot, cu.hookId, cu.primOff);
+        if (!all(bound >= vec3f(0.0))) { peak = vec3f(-1.0); break; }
+        peak += bound;
+      }
+      tail = pic_remaining(rad, trans, peak, farRad + webWm2SrAndAt[0].xyz + webWm2SrAndAt[1].xyz, compose_cfg.oneCodeWm2Sr);
+      if (tail.x == 0.0) { break; }
+    }
+// #only end
     var curM = lastM;
     while (any(trans > vec3f(0.0))) {
       let point = pic_slot_next(pxPtStart, pxPtCount, endM, allowEq, stopM);
@@ -1044,7 +1072,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         var openJ = vec3f(0.0);
         var openK = vec3f(0.0);
         for (var v = 0u; hasVol && v < volCount; v++) {
-          if ((select(openVolLo, openVolHi, v > 31u) & (1u << (v & 31u))) == 0u) { continue; }
+          if ((openVol[v >> 5u] & (1u << (v & 31u))) == 0u) { continue; }
           let vol = vols[v];
           openJ += vol.emission + vol.scattering + pic_lamp_scatter(vol.scatterPerM, vol.asymmetryG, vol.emitterId, camRay, midM);
           openK += vol.extinction;
@@ -1053,7 +1081,10 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         // source: formal solution of dI/ds = j - k I for a homogeneous interval, Rybicki & Lightman §1.4.
         let part = pic_customs_to(toM);
         let partK = pic_part_opacity(part, partLen);
-        let gained = trans * (openJ + pic_part_source(part, partK, partLen)) * pic_eff_vec(openK + partK, partLen);
+        var gained = trans * (openJ + pic_part_source(part, partK, partLen)) * pic_eff_vec(openK + partK, partLen);
+// #only deep
+        gained *= tail.x;
+// #only end
         rad += gained;
         if (hasCustom) { pic_custom_seen += vec2f(gained.y, gained.y * (curM + 0.5 * partLen)); }
         trans *= exp(-openK * partLen) * part.transmission;
@@ -1079,8 +1110,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
     if (distM <= laidM && (evOrder == ORDER_SURFACE || evOrder == ORDER_POINT)) { continue; }
 
     if (evOrder == ORDER_VOL_EXIT) {
-      if (evSlot < 32u) { openVolLo &= ~(1u << evSlot); }
-      else { openVolHi &= ~(1u << (evSlot - 32u)); }
+      openVol[evSlot >> 5u] &= ~(1u << (evSlot & 31u));
     } else if (evOrder == ORDER_CUSTOM_EXIT) {
       pic_custom_open &= ~(1u << evSlot);
 // #only deep
@@ -1124,8 +1154,12 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         firstEmitter = pt.emitterId;
         if (pt.hasMotion != 0u) { motionPx = pt.motionPx; hasMotion = true; }
       }
-      rad += trans * pt.radiance;
-      if (pt.narrow != 0u) { ownRad += trans * pt.radiance; }
+      var seen = trans * pt.radiance;
+// #only deep
+      seen *= tail.x;
+// #only end
+      rad += seen;
+      if (pt.narrow != 0u) { ownRad += seen; }
       trans *= vec3f(1.0 - pt.coverage);
       samples += 1u;
     } else if (evOrder == ORDER_VOL_ENTER) {
@@ -1135,8 +1169,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
         firstEmitter = vol.emitterId;
         if (vol.hasMotion != 0u) { motionPx = vol.motionPx; hasMotion = true; }
       }
-      if (evSlot < 32u) { openVolLo |= (1u << evSlot); }
-      else { openVolHi |= (1u << (evSlot - 32u)); }
+      openVol[evSlot >> 5u] |= 1u << (evSlot & 31u);
     } else if (evOrder == ORDER_CUSTOM_ENTER) {
       if (distM < depthM) { depthM = distM; firstEmitter = pic_customs[evSlot].emitterId; depthOfVolume = true; }
       pic_custom_open |= (1u << evSlot);
@@ -1165,10 +1198,9 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
 // #only end
 
 // #only deep
-  let farRad = vec3f(compose_cfg.farR, compose_cfg.farG, compose_cfg.farB);
-  if (!gridStop && any(trans > vec3f(0.0)) && any(farRad > vec3f(0.0))) {
-    rad += trans * farRad;
-    samples += select(0u, 1u, compose_cfg.reading <= 1u);
+  if (!gridStop && tail.x > 0.0 && any(trans > vec3f(0.0)) && any(farRad > vec3f(0.0))) {
+    rad += trans * farRad * tail.x;
+    samples += u32(compose_cfg.reading <= 1u);
   }
 
   var pointsAll = vec3f(0.0);
@@ -1177,7 +1209,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
     pointsAll += vec3f(bitcast<f32>(tile_data[base]), bitcast<f32>(tile_data[base + 1u]), bitcast<f32>(tile_data[base + 2u]));
   }
   var points = 0u;
-  if (pxPtCount > 0u) { points = pic_pack_share(pointLight / max(pointsAll, vec3f(1e-37))); } else { points = pic_pack_steps(marched, marchedBehind); }
+  if (pxPtCount > 0u) { points = pic_pack_share(pointLight / max(pointsAll, vec3f(1e-37))); } else { points = pic_pack_steps(marched, marchedBehind) | pic_left_energy(tail.y * abs(solidAngleSr)); }
   if (depthOfVolume && pic_custom_seen.x > 0.0) { depthM = pic_custom_seen.y / pic_custom_seen.x; }
   let before = radiance_buf[pixelIdx];
   let stops = pic_stops(rad, before);

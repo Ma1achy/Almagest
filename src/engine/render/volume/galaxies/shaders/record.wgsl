@@ -2,7 +2,7 @@
 // #import ../../march/noise.wgsl
 
 // rows of GALAXY_HEAD: written by tools/build/rows/write.mjs, do not edit
-const GALAXY_HEAD_ROWS: u32 = 169u;
+const GALAXY_HEAD_ROWS: u32 = 233u;
 const GALAXY_HEAD_PLACE: u32 = 0u;  // radiusLimit, halfZ, dustOn
 const GALAXY_HEAD_GAS_GEOM: u32 = 1u;  // rMin, lnSpan, nR, nPhi
 const GALAXY_HEAD_GAS_MISC: u32 = 2u;  // liftedHeight, digHeight, dustRise, clouds
@@ -32,6 +32,8 @@ const GALAXY_HEAD_HALO_GEOM: u32 = 31u;  // haloRe, haloFlat, haloN
 const GALAXY_HEAD_HALO_FIT: u32 = 32u;  // bn, slope, norm, floorNorm
 const GALAXY_HEAD_GROUPS: u32 = 33u;  // 8 rows
 const GALAXY_HEAD_GAS_ROWS: u32 = 41u;  // 128 rows
+const GALAXY_HEAD_STAR_PEAKS: u32 = 169u;  // 32 rows
+const GALAXY_HEAD_GAS_PEAKS: u32 = 201u;  // 32 rows
 // end of the rows of GALAXY_HEAD
 // rows of GALAXY_COLOUR: written by tools/build/rows/write.mjs, do not edit
 const GALAXY_COLOUR_ROWS: u32 = 239u;
@@ -47,7 +49,7 @@ const GALAXY_COLOUR_DUST_IR: u32 = 22u;  // 64 rows
 const GALAXY_COLOUR_ESCAPE: u32 = 86u;  // r, g, b, known
 const GALAXY_COLOUR_MEASURED: u32 = 87u;  // r, g, b
 const GALAXY_COLOUR_ESCAPE_PARTS: u32 = 88u;  // 128 rows
-const GALAXY_COLOUR_LIT: u32 = 216u;  // known
+const GALAXY_COLOUR_LIT: u32 = 216u;  // known, peakR, peakG, peakB
 const GALAXY_COLOUR_GRAIN_OLD: u32 = 217u;  // r, g, b
 const GALAXY_COLOUR_GRAIN_YOUNG: u32 = 218u;  // r, g, b
 const GALAXY_COLOUR_AGES: u32 = 219u;  // 4 rows

@@ -80,6 +80,9 @@ const POINTS_KNOWN: u32 = 0x40000000u;
 // source: OURS, a pixel without points of light keeps there the steps of its ray through the galaxies, and which share of them, in fifteenths, it took behind the air or water of a body
 fn pic_pack_steps(steps: u32, behind: u32) -> u32 { return (min(steps, 4095u) << 4u) | ((15u * behind + steps / 2u) / max(steps, 1u)); }
 
+// source: IEEE 754, round the sum over bands in W m^-2 upwards to six fraction bits. The low sixteen bits count steps, bit 30 belongs to points.
+fn pic_left_energy(wm2: f32) -> u32 { return ((bitcast<u32>(wm2) + 0x1ffffu) >> 17u) << 16u; }
+
 fn pic_pack_share(share: vec3f) -> u32 {
   let q = sqrt(clamp(share, vec3f(0.0), vec3f(1.0))) * 1023.0 + 0.5;
   return u32(q.x) | (u32(q.y) << 10u) | (u32(q.z) << 20u) | POINTS_KNOWN;

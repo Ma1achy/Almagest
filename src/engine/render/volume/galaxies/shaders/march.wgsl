@@ -231,13 +231,7 @@ fn galGrainCell(p: vec3f, level: f32) -> f32 {
   return normal_radius((f32(u >> 8u) + 0.5) / 16777216.0) * cos(GAL_TWO_PI * f32(v >> 8u) / 16777216.0);
 }
 
-// source: cloud/galaxy-real develop.py grain: the light of finitely many stars. Each place holds a draw about its mean with the scatter of its stars, the same in every band, for the same stars shine in all; a lognormal here instead of its gamma. The draw stands in the galaxy, where the ray passes nearest its middle, in cells of a pixel there.
-fn galGrain(slot: u32) -> vec3f {
-  let mean = gal_rays[slot].starry;
-  let spread = gal_rays[slot].grain;
-  gal_rays[slot].starry = vec3f(0.0);
-  gal_rays[slot].grain = vec3f(0.0);
-  if (gal_rays[slot].measures || !any(spread > vec3f(0.0))) { return vec3f(0.0); }
+fn galGrainDraw(slot: u32) -> f32 {
   let o = gal_rays[slot].o;
   let d = gal_rays[slot].d;
   let at = max(-dot(o, d), 1.0);
@@ -245,7 +239,20 @@ fn galGrain(slot: u32) -> vec3f {
   let low = floor(level);
   let f = level - low;
   let p = galOwnSide(gal_rays[slot].base, o + d * at);
-  let draw = ((1.0 - f) * galGrainCell(p, low) + f * galGrainCell(p, low + 1.0)) / sqrt((1.0 - f) * (1.0 - f) + f * f);
+  let weights = vec2f(1.0 - f, f);
+  var cells = vec2f(0.0);
+  for (var i = 0u; i < 2u; i++) { cells[i] = galGrainCell(p, low + f32(i)); }
+  return dot(weights, cells) / length(weights);
+}
+
+// source: cloud/galaxy-real develop.py grain: the light of finitely many stars. Each place holds a draw about its mean with the scatter of its stars, the same in every band, for the same stars shine in all; a lognormal here instead of its gamma. The draw stands in the galaxy, where the ray passes nearest its middle, in cells of a pixel there.
+fn galGrain(slot: u32) -> vec3f {
+  let mean = gal_rays[slot].starry;
+  let spread = gal_rays[slot].grain;
+  gal_rays[slot].starry = vec3f(0.0);
+  gal_rays[slot].grain = vec3f(0.0);
+  if (gal_rays[slot].measures || !any(spread > vec3f(0.0))) { return vec3f(0.0); }
+  let draw = galGrainDraw(slot);
   let variance = min(log_one_plus3(spread / max(mean * mean, vec3f(1e-30))), vec3f(1.0));
   return mean * (exp(sqrt(variance) * draw - 0.5 * variance) - vec3f(1.0));
 }

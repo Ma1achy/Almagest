@@ -46,3 +46,22 @@ it('goes back to a coarser map of a galaxy once that has its cells under a pixel
   for (const [i, side] of sides.entries()) if (side < (sides[i - 1] ?? 0)) expect(0.6 * side / (2 * 100)).toBeGreaterThan(1);
   expect(tell).not.toHaveBeenCalled();
 }, 120000);
+
+it('sends the stars of a galaxy once while a finer map passes in over a coarser one, and those of a changed galaxy beside the old', async () => {
+  const ctx = madeGalaxy(BASE_GALAXY_RECORDS[0]!.drawn!).data.structureCtx, made = galaxyMatter(ctx, 64), at = { revision: 0 };
+  const queue = { request: (_: unknown, __: unknown, { side }: { side: number }) => Promise.resolve({ result: succeeded([{ ...made, side, mixture: structuredClone(made.mixture) }]) }), peek: () => undefined };
+  const matters = new GalaxyMatters({ seed: 1, how: NONE } as never, vi.fn(), () => at.revision, queue as never), frame = sceneFrame(ctx.units.kpcPerUnit);
+  const home = { address: 'here', galaxy: { frame }, radiusM: 1, distanceM: 2, camera: {} } as never, out = { volumes: new VolumeShelf(), space: () => 0 } as never, eye = { time: 0n, focalPx: 1, frames: flightFrames(1) } as never;
+  const seen = async (radiusPx: number) => {
+    matters.prepare('here', 0n, radiusPx);
+    for (let n = 0; n < 2; n++) { await vi.waitFor(() => expect(matters.held.get('here')!.asked).toBeUndefined()); matters.partsOf(home, eye, out, vi.fn()); }
+    await vi.waitFor(() => expect(matters.held.get('here')!.asked).toBeUndefined());
+    return { now: matters.partsOf(home, eye, out, vi.fn())[0]!, older: matters.olderOf(home, out)?.[0] };
+  };
+  const finer = await seen(20);
+  expect([finer.older!.side, finer.now.side]).toEqual([64, 128]);
+  expect(finer.now.mixture).toBe(finer.older!.mixture);
+  at.revision = 1;
+  const changed = await seen(20);
+  expect(changed.now.mixture).not.toBe(finer.now.mixture);
+}, 120000);
