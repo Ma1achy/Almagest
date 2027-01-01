@@ -25,6 +25,8 @@ const MOST_ROWS_BYTES = 12 << 20;
 const FRAME_MS = 1000 / 60;
 // source: OURS, as a line that is shared is filled: up by little while there is time, down by half when a frame is late (Jacobson 1988)
 const QUICK = .7, UP = 1.25, DOWN = .5;
+// source: OURS, 3 ms a megabyte as above; a frame that is late anyway may spend a fifth of its time on rows
+const MS_A_BYTE = 3 / (1 << 20), OF_LATE = 1 / 5;
 
 // source: OURS, rows and all others share one bound; rows keep half of the named number, so that ground still comes while others send much
 export const besideOthers = (boundBytes: number, othersBytes: number) => Math.max(ROWS_A_FRAME_BYTES / 2, boundBytes - othersBytes);
@@ -33,8 +35,8 @@ export class RowRoom {
   constructor(public leftBytes = Infinity, readonly wholeBytes = ROWS_A_FRAME_BYTES) {}
   next(frameMs?: number, othersBytes = 0) {
     const used = PAGES_SHARE * this.wholeBytes - this.leftBytes > this.wholeBytes / 3;
-    const factor = frameMs === undefined ? 1 : frameMs > FRAME_MS ? DOWN : used && frameMs < QUICK * FRAME_MS ? UP : 1;
-    const whole = Math.min(MOST_ROWS_BYTES, Math.max(ROWS_A_FRAME_BYTES, factor * this.wholeBytes));
+    const factor = frameMs === undefined ? 1 : frameMs > FRAME_MS ? DOWN : used && frameMs < QUICK * FRAME_MS ? UP : 1, late = (frameMs ?? 0) > FRAME_MS ? OF_LATE * frameMs! / MS_A_BYTE : 0;
+    const whole = Math.min(MOST_ROWS_BYTES, Math.max(ROWS_A_FRAME_BYTES, late, factor * this.wholeBytes));
     return new RowRoom(PAGES_SHARE * besideOthers(whole, othersBytes) + Math.min(0, this.leftBytes), whole);
   }
   take(bytes: number) {

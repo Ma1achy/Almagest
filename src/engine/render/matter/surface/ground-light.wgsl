@@ -44,12 +44,10 @@ fn sampleGround(vertex: SurfaceVertex, givenM: f32, channel: u32) -> SurfaceSamp
       thingsOpen = standing;
       terrainOpen = visible;
       cardLight = shaft.flux / 3.14159265;
-      visible *= standing;
-      let light = Incident(shaft.sun, shaft.radiusRad, flux, 1.0 - visible, totalSky, body.exposure);
+      let light = Incident(shaft.sun, shaft.radiusRad, flux, 1.0 - visible * standing, totalSky, body.exposure);
       sample = lightMatter(skin.recipe, skin.matter, skin.optics, face.normal, eye, fp, skin.cause, f32(skin.index), light, skin.lost);
     } else {
-      visible *= standing;
-      sample = anotherSun(sample, shaft.sun, shaft.radiusRad, visible * flux, channel);
+      sample = anotherSun(sample, shaft.sun, shaft.radiusRad, visible * standing * flux, channel);
     }
   }
   sample.incident.sky = totalSky;

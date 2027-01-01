@@ -50,7 +50,7 @@ describe('ways to travel', () => {
       const j = seams(w.journey, w.sys); expect(j.place).toBeLessThan(1); expect(j.speed).toBeLessThan(.05); const last = line(w, b.id).at(-1)!;
       // source: kinds/land/planet/land/ground/gives.ts, the ground tells its relief over the figure of its world
       const figureM = figureRiseM(surfaceOf(s, b, now).land?.datum, b.radius, [Math.cos(w.lat) * Math.cos(w.lon), Math.cos(w.lat) * Math.sin(w.lon), Math.sin(w.lat)]); expect(len(last) - b.radius - figureM).toBeCloseTo(1201.7, 0);
-      const g = w.sys.spot(b.id, w.lat, w.lon, 1201.7, w.lasts); expect(len(sub(g.r, last))).toBeLessThan(5); good(w);
+      const g = w.sys.spot(b.id, w.lat, w.lon, 1201.7 + figureM, w.lasts); expect(len(sub(g.r, last))).toBeLessThan(5); good(w);
     }
     expect(n).toBeGreaterThan(15);
   });

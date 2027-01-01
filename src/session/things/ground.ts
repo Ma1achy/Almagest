@@ -6,7 +6,7 @@ import { forecastPages, Landing } from './landing';
 import { GroundTerms } from './terms';
 import { StageMoves } from './stages';
 import { groundWishes, inPicture, type GroundHere } from './wishes';
-import { RowRoom, keptPlaces } from '../../engine/render/debug-picture/rows/places';
+import { PAGES_SHARE, RowRoom, keptPlaces } from '../../engine/render/debug-picture/rows/places';
 import { withGroundStar } from '../ages/ground';
 import { addressedMaker, type GroundSource } from '../../kinds/land/planet/land/page/addressed';
 import { ParentPages } from '../../kinds/land/planet/land/page/parents';
@@ -330,7 +330,7 @@ export class FlatGround {
       this.agreed.settle(stood.map(({ slot, name }) => ({ slot, name, covered: under.covered[slot]! })), shownTo, nowS, (slot, sheet) => {
         if (this.places.has(slot)) room.leftBytes -= PAGE_BYTES;
         this.lay(slot, sheet);
-      }, this.arriving || this.waitingPx > ARRIVING_PX, Math.max(0, room.leftBytes / PAGE_BYTES - this.disturbed), (slot, reaches) => {
+      }, PAGE_BYTES * this.waitsSeen > PAGES_SHARE * room.wholeBytes ? 'whole' : this.arriving || this.waitingPx > ARRIVING_PX ? 'quick' : 'soft', Math.max(0, room.leftBytes / PAGE_BYTES - this.disturbed), (slot, reaches) => {
         const read = { slot, name: table.nameOf(slot), when: 0 };
         return !!was && seenFrom(read, shownTo, reaches) && seenFrom(read, was, reaches);
       });

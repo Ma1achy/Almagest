@@ -6,11 +6,12 @@ import { findSeams } from '../../../../../../src/engine/render/views/ground/seam
 import { findLightFaults } from '../../../../../../src/engine/render/views/ground/light.dev';
 import { shadeSources } from '../../../../../../src/engine/render/views/ground/shade.dev';
 import { groundTruth } from '../../../../../../src/engine/render/views/ground/truth.dev';
+import pageWgsl from '../../../../../../src/engine/render/ground/page.wgsl?raw';
 import { able } from '../../../../helpers/native';
 import { cast, groundOf, standAt, type Cast } from './cast';
 
-// source: page.wgsl PAGE_LIFT, how far off the ground a ray to the sun begins, in texels
-const LIFT = .02;
+// source: how far off the ground the shader's ray to the sun begins, in texels; 2ccdb0fc4 raised it from .02 to .1
+const LIFT = Number(/const PAGE_LIFT = ([\d.]+);/.exec(pageWgsl)![1]);
 const W = Number(process.env.WIDE ?? 320), H = W * 5 / 8, ONLY = process.env.PLACE;
 const findDots = (seen: Cast) => findLightFaults({ ...seen, light: seen.lit.map(x => Math.max(0, x)), sunHidden: Uint8Array.from(seen.lit, x => Number(!(x > 0))), facesSun: seen.faces }).dots.map(({ pixel }) => pixel);
 const PLACES = { 'ridges on Europa': 'kind-w-europa-ridges', 'a coast': 'kind-chalk-coast', 'a mountain': 'fire-strato-air', 'a plain': 'kind-salt-flat', 'the rim of a crater': 'fault-shield-rim', 'from orbit': 'fault-ladder-0' };

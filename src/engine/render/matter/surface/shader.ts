@@ -93,7 +93,7 @@ function buildSample(only: ReadonlySet<string> | undefined, options: MatterCodeO
   const matter = matterCode(FAMILIES, only, { ...options, unresolved: true, layered: target === 'soil', columnar: only?.has('columnar') }).replace(/\bout\b/g, 'towardsViewer');
   const measured = matter
     .replace(/(fn lose\([^{]+\{)/, '$1 reliefSlope2 += slope2;')
-    .replaceAll('return body + specular;', 'reflectedSun = specular; return body + specular;');
+    .replaceAll('return body + subScatter + (baseSpec + extraSpec);', 'reflectedSun = baseSpec + extraSpec; return body + subScatter + reflectedSun;');
   if (!measured.includes('reflectedSun =') || !measured.includes('reliefSlope2 +='))
     broken('Expose the shine in matter_sun and the slope variance in lose to surface readings');
   const familyConsts = [

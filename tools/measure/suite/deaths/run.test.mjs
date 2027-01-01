@@ -28,7 +28,7 @@ it('runs the other files to their end when a process dies, and keeps what they g
   try {
     for (const name of ['a', 'c', 'd', 'e']) file(name + '.test.mjs', test(''));
     file('b.test.mjs', test('process.abort();'));
-    file('config.mjs', `import { readFileSync } from 'node:fs';\nexport default { test: { pool: 'forks', exclude: JSON.parse(readFileSync(process.env.SUITE_LEFT_OUT, 'utf8')) } };\n`);
+    file('config.mjs', `import { readFileSync } from 'node:fs';\nexport default { server: { fs: { strict: false } }, test: { pool: 'forks', exclude: JSON.parse(readFileSync(process.env.SUITE_LEFT_OUT, 'utf8')) } };\n`);
     expect(await runPart(['--config', 'config.mjs', '--maxWorkers=1', '--minWorkers=1'], cwd)).toBe(1);
     const { testResults } = JSON.parse(readFileSync(join(cwd, 'result.json'), 'utf8'));
     expect(Object.fromEntries(testResults.map(({ name, status }) => [basename(name), status]))).toEqual({ 'a.test.mjs': 'passed', 'b.test.mjs': 'failed', 'c.test.mjs': 'passed', 'd.test.mjs': 'passed', 'e.test.mjs': 'passed' });

@@ -21,7 +21,8 @@ fn filmRough(r: MaterialRow, m: Matter, cover: f32) -> f32 {
   var part = min(cover, 1.0);
   ${metal ? `let first = matter_table[0].x;
   let under = bitcast<vec4f>(matter_table[first + 4u * m.sub.x + 1u]);
-  if (under.w > 0.5) { let film = part * bitcast<f32>(matter_table[first + 4u * r.film].w); part = film / max(film + (1.0 - part) * under.y, 1e-6); }` : ''}
+  // source: mean of Schlick's front over the half sphere, as gloss_again in light/pass.wgsl has it
+  if (under.w > 0.5) { let seen = mix(vec2f(bitcast<f32>(matter_table[first + 4u * r.film].w), under.y), vec2f(1.0), 1.0 / 21.0) * vec2f(part, 1.0 - part); part = seen.x / max(seen.x + seen.y, 1e-6); }` : ''}
   return mix_rough(m.rough, max(m.rough, 0.75), part);
 }`;
 

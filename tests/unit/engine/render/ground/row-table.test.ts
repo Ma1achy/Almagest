@@ -225,6 +225,8 @@ it('sends more in a frame while frames have time to spare, and never less than t
   const least = ROWS_A_FRAME_BYTES / 2 ** 20;
   expect(wholeMB(() => 40)).toEqual({ at: least, most: least });
   expect(wholeMB(sentMB => 14 + sentMB)).toEqual({ at: least, most: least });
+  // source: places.ts, a frame of six a second is slow for other work, and a fifth of it carries 11 MB
+  expect(wholeMB(() => 1000 / 6, 2).at).toBeCloseTo(1000 / 6 / 5 / 3, 1);
   expect(wholeMB(sentMB => 1 + .5 * sentMB).at).toBe(12);
   const between = wholeMB(sentMB => 4 + 1.5 * sentMB);
   expect(between.at).toBeGreaterThan(least);

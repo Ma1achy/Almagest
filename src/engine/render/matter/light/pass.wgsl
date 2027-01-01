@@ -291,23 +291,20 @@ fn surface_skin(m: Matter) -> Skin {
   // source: Lekner & Dorf (1988), diffuse internal returns under water. Coat Fresnel is applied by the lighting pass.
   let escape = (1.0 - 0.066) / (WATER_INDEX * WATER_INDEX);
   let wetFilm = escape * bed / (1.0 - (1.0 - escape) * bed);
-  var seen = clamp(mix(sent, wetFilm, wet) * max(m.shade, 0.0), vec3f(0.0), vec3f(1.0));
+  let seen = clamp(mix(sent, wetFilm, wet) * max(m.shade, 0.0), vec3f(0.0), vec3f(1.0));
   var coatN = vec3f(m.n);
   if (dot(surfaceOptics.coatN, surfaceOptics.coatN) > 0.5) { coatN = normalize(surfaceOptics.coatN); }
   // source: exponential decay over the grain chord in units of the spectral diffusion depth
   let diffuses = any(depthM > vec3f(0.0));
   let wrap = select(0.0, surfaceOptics.wrap, diffuses);
-  var transmitted = vec3f(0.0);
   // #place chord-begin
   if (surfaceOptics.thinM > 0.0) {
-    transmitted = surfaceOptics.thinShare * select(vec3f(0.0), seen * exp(-surfaceOptics.thinM / max(depthM, vec3f(1e-12))), diffuses);
+    through += surfaceOptics.thinShare * select(vec3f(0.0), seen * exp(-surfaceOptics.thinM / max(depthM, vec3f(1e-12))), diffuses);
   }
   // #place chord-end
   // source: OURS, only the pieces of a bed are thin, and behind a piece lies the bed, which sends back what comes through as the piece would were it thick
-  let clampedSeen = seen;
-  through += transmitted;
   warm += sent - seen;
-  let subsurface = select(vec3f(0.0), clampedSeen, diffuses);
+  let subsurface = select(vec3f(0.0), seen, diffuses);
   let baseRough = clamp(m.rough, LEAST_ROUGH, 1.0);
   let glint = clamp(surfaceOptics.glint, 0.0, 1.0);
   let glintRough = clamp(surfaceOptics.glintRough, LEAST_ROUGH, 0.4);
@@ -315,9 +312,9 @@ fn surface_skin(m: Matter) -> Skin {
   // #place glint-normal-begin
   if (dot(surfaceOptics.glintN, surfaceOptics.glintN) > 0.5) { glintN = normalize(surfaceOptics.glintN); }
   // #place glint-normal-end
-  return Skin(m.n, baseRough, clampedSeen, front,
+  return Skin(m.n, baseRough, seen, front,
     clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0)
-      - clampedSeen, vec3f(0.0))), vec2f(0.0), vec3f(0.0), coat, coatRough, coatN, wrap, subsurface, glint, glintN, glintRough, 1.0);
+      - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0), coat, coatRough, coatN, wrap, subsurface, glint, glintN, glintRough, 1.0);
 }
 
 fn mirror_grow(cosine: f32) -> f32 { let q = 1.0 - clamp(cosine, 0.0, 1.0); let q2 = q * q; return q2 * q2 * q; }
@@ -456,27 +453,25 @@ fn surface_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f {
     return s.through * past_front(s, -l) * past_front(s, v) * coatPass * -l / 3.14159265 + subScatter + extraSpec;
   }
   let a = clamp(s.rough + 0.5 * width * (1.0 - s.eon), LEAST_ROUGH, 1.0);
-  var body = (s.sent - sub) * past_front(s, l) * past_front(s, v) * coatPass * l / 3.14159265 + subScatter;
+  var body = (s.sent - sub) * past_front(s, l) * past_front(s, v) * coatPass * l / 3.14159265;
   var baseSpec = (mirror_metal(s, hv) + mirror_glass(s, hv)) * ggx_lobe(s.n, a, to, width * s.eon, towardsViewer, l, v) * coatPass * (1.0 - s.glint);
   if (s.eon > 0.5) {
     let li = dot(to, towardsViewer);
     let metal = 1.0 - s.clear;
     var looks: array<vec3f, 2>;
     for (var n = 0u; n < 2u; n++) { looks[n] = gloss_look(select(l, v, n == 1u), a); }
+    body = vec3f(0.0);
     if (s.clear > 1e-4) {
       let fd = vec3f(s.front / s.clear);
       let rho = (s.sent - sub) / s.clear;
-      body = s.clear * eon_matte(rho, s.rough, l, v, li) * gloss_pass(fd, a, looks[0], looks[1]) * (coatPass * l) + subScatter;
+      body = s.clear * eon_matte(rho, s.rough, l, v, li) * gloss_pass(fd, a, looks[0], looks[1]) * (coatPass * l);
       baseSpec += s.clear * gloss_multi(fd, looks[0], looks[1]) * (coatPass * (1.0 - s.glint) * l);
-    } else {
-      body = subScatter;
     }
     if (metal > 1e-4) {
       baseSpec += metal * gloss_multi(s.mirror / metal, looks[0], looks[1]) * (coatPass * (1.0 - s.glint) * l);
     }
   }
-  let specular = baseSpec + extraSpec;
-  return body + specular;
+  return body + subScatter + (baseSpec + extraSpec);
 }
 
 fn matter_sun(s: Skin, to: vec3f, width: f32, towardsViewer: vec3f) -> vec3f {

@@ -5,6 +5,7 @@ import { systemFrames, turnedFrame } from '../../../../src/engine/simulate/world
 import { madeThing } from '../../../../src/kinds/built/models/world';
 import { designNamed, sceneOfDesign } from '../../../../src/session/worlds/design';
 import { designClouds } from '../../../../src/session/worlds/design/clouds';
+import { TRAIL_LASTS_S } from '../../../../src/engine/render/volume/clouds/puffs';
 import { SECOND } from '../../../../src/universe/time/clock';
 
 const at = (name: string, t: number) => { const scene = sceneOfDesign(designNamed(name)!, BigInt(Math.round(t * 1000)) * SECOND / 1000n), frames = systemFrames(scene).known; return { scene, frames }; };
@@ -28,7 +29,7 @@ it('gives each body of the craft a frame of its own, in which its pieces stand s
   for (const { place } of items) { expect(frames.map(f => f.id)).toContain(place.frame); expect(place.way).toBeUndefined(); }
 });
 
-it('leaves a trail of smoke behind the boosters while they burn, in the air where they flew, and none later', async () => {
+it('leaves a trail of smoke behind the boosters while they burn, in the air where they flew, which stands for minutes and then is gone', async () => {
   const design = designNamed('flight-shuttle-fire')!, light = { of: async () => succeeded({ overDesign: () => ({ incident: () => succeeded({}) }) }) }, take = (async () => succeeded(light)) as never;
   const asked = async (t: bigint) => designClouds({ address: design.address, moment: t * SECOND }, design, 'world', take), clouds = await asked(40n);
   if (!clouds.ok) throw new Error(JSON.stringify(clouds.error));
@@ -39,5 +40,7 @@ it('leaves a trail of smoke behind the boosters while they burn, in the air wher
   };
   expect(thick(-60)).toBe(0);
   expect(Math.max(thick(250), thick(350), thick(450))).toBeGreaterThan(5);
-  expect((await asked(300n)).ok).toBe(false);
+  // source: src/engine/render/volume/clouds/puffs.ts TRAIL_LASTS_S after the last fire of the boosters, 125 s after lift-off; the trail of a real one is seen for minutes
+  expect((await asked(300n)).ok).toBe(true);
+  expect((await asked(BigInt(Math.ceil(125 + TRAIL_LASTS_S) + 10))).ok).toBe(false);
 });

@@ -355,7 +355,7 @@ export class Jobs {
   }
   private outranked(w: Wish): boolean {
     if (this.shortsDue <= 0) return false;
-    const [first] = this.shorts ??= this.pendingOf(true);
+    const perhaps = this.perhapsLeft(), first = (this.shorts ??= this.pendingOf(true)).find(short => rank(short) !== urgency.perhaps || perhaps > 0);
     return !!first && compare(first, w) < 0;
   }
   private shortsDue = Infinity;
@@ -486,13 +486,14 @@ export class Jobs {
     if (this.hands > 1 && rank(w) === urgency.going && this.long >= this.hands - 1 &&
         ![...this.running.values()].some(other => rank(other) >= urgency.screen)) return false;
     if (canStart(w)) return true;
-    if (this.hands < 3 || w.alone !== undefined || w.plan.estimateMs > LONGEST_GUESS_MS || !this.quiet) return false;
+    // source: OURS, a guess of the picture can be made in the next one as well; whoever waits for an answer is told even by the only hand, once nothing else is wanted
+    if (this.hands < 3 && !w.waiters.size || w.alone !== undefined || w.plan.estimateMs > LONGEST_GUESS_MS || !this.quiet) return false;
     let left = Math.max(1, Math.floor(this.hands / 3));
     for (const other of this.running.values()) if (!canStart(other)) left--;
     return left > 0;
   }
   private perhapsLeft(): number {
-    let left = this.quiet ? this.hands - 1 : Math.floor(this.hands / 2);
+    let left = this.quiet ? Math.max(1, this.hands - 1) : Math.floor(this.hands / 2);
     for (const w of this.running.values()) if (rank(w) === urgency.perhaps) left--;
     return left;
   }
@@ -518,7 +519,7 @@ export class Jobs {
     const held = new Map<string, number>(), most = Math.max(1, Math.floor(0.75 * this.hands));
     for (const w of this.running.values()) held.set(w.source.id, (held.get(w.source.id) ?? 0) + 1);
     const perhaps = this.perhapsLeft(), late = this.hands > 1 ? this.lateLeft() : 1;
-    const last = this.hands > 1 && this.busy === this.hands - 1;
+    const last = this.hands > 1 && this.busy === this.hands - 1 && this.long + this.waiting > 0;
     let heads = Math.max(1, Math.floor(this.hands * LEADS_SHARE));
     for (const w of this.running.values()) if (w.stop) heads--;
     let spare: boolean | undefined;

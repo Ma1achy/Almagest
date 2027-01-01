@@ -40,7 +40,13 @@ const MAKE_MS = 4;
 const scope = self;
 keepFrameOffCatalogue();
 
-scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
+// source: OURS, a question asked aside or a landing may come while the makers still load, and is answered once the world is open
+const early: MessageEvent[] = [];
+scope.onmessage = (first: MessageEvent<Destination>) => {
+  scope.onmessage = event => { early.push(event); };
+  open(first);
+};
+const open = answering(async ({ data }: MessageEvent<Destination>) => {
   const result = openingAt(data);
   if (!result.ok) { scope.postMessage({ refused: result.error.message } satisfies BareMessage); return; }
   const visitStart = result.value, { now, causes, centre, observer } = visitStart;
@@ -187,6 +193,7 @@ scope.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
     if (!crew) heard(crew = startCrew(), 'Could not open the ground makers');
     if (galaxies.make(MAKE_MS)) wake();
   });
+  for (const event of early.splice(0)) scope.onmessage(event);
   if (fromWeb) scope.postMessage({ webOpened: { centre, frames: { scene: root, known: [root] } } } satisfies BareMessage);
   else await openGalaxy();
 });
